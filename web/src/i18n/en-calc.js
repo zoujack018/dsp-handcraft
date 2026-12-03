@@ -95,6 +95,8 @@ export default {
   '这一组每分钟喷掉的增产剂': 'Proliferator this group sprays per minute',
   '台数': 'Count',
   '数量': 'Count',
+  '没有喷增产剂': 'No proliferator sprayed',
+  '{0}，每种设备每分钟用多少（增产剂从别处运来，不在这条线里做）': '{0} used per minute by each building type (brought in from elsewhere, not made in this line)',
   '换配方，或改成外部供应': 'Change recipe, or switch to external supply',
   '点清单里配方的下拉，选「外部供应」，那样东西就改从别处运来': 'Open a recipe dropdown in the list and pick "External supply" to bring that item in from elsewhere',
   '改台数，目标按比例跟着变（精确 {0} 台）': 'Change the building count; targets scale to match (exact {0})',

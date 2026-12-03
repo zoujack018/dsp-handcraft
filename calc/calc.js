@@ -271,7 +271,9 @@ function solveWith({ done, takes }, full, show = false) {
   while (todo.length) {
     const name = todo.pop();
     if (src.has(name)) continue;
-    const r = full.has(name) ? null : sourceOf(name);
+    // 喷涂用的增产剂不在这条线里做（用户 2026/12/04：「增产剂不纳入进产线」）：当外部供应、不列进清单，用量照算；目标里有它才做
+    const sprayOnly = sp && name === sp.name && !goals.some((g) => g.name === name) && !takes.has(name);
+    const r = full.has(name) || sprayOnly ? null : sourceOf(name);
     src.set(name, r);
     if (!r) continue;
     let u = runs.get(r);
@@ -739,6 +741,7 @@ function fabHtml(u) {
  * 和顶栏的喷法给它的不一样（单独选过）的描一圈，再点一下改回跟顶栏。指着哪个，提示换上它整条线跟着变多少
  */
 function sprayHtml(u, first = true) {
+  if (!state.spray.level) return '<span class="same">无</span>'; // 不喷增产剂：这一段照样在，写「无」
   if (u.r.noExtra === null || !u.r.q.length) return '<span class="same">—</span>';
   // 右头写这一组每分钟喷掉多少增产剂（同一组设备只写在第一行；不喷的不写）
   const use = first && u.sprayUse > EPS ? `<span class="spray-n" title="这一组每分钟喷掉的增产剂">${num(u.sprayUse)}<span class="u">/分</span></span>` : '';
@@ -794,7 +797,7 @@ function rowHtml(row, res) {
     return `<tr class="is-ext${recs ? ' has-rec' : ''}">
 <td class="c-item"><div class="it-row"><div class="it"${tip}>${ibox(row.name, 'ext')}<span class="nm">${esc(row.name)}</span></div>${rate}</div></td>
 <td class="c-fab"><span class="same">${row.need > EPS ? '从别处运来，这条线不做' : ''}</span></td>
-${res.sp ? '<td class="c-spray"></td>' : ''}
+<td class="c-spray"></td>
 <td class="c-recipe">${row.orphan ? '' : `<button class="cell recipe changed" type="button" data-act="recipe" data-item="${esc(row.name)}" title="改回这条线自己做">外部供应</button>`}</td>${res.hasRec ? '<td class="c-ext"></td>' : ''}</tr>${recs}`;
   }
   // 有别的做法、或者能改成外部供应（目标不能）才是下拉；目标又只有一种做法的就是字
@@ -805,7 +808,7 @@ ${res.sp ? '<td class="c-spray"></td>' : ''}
   return `<tr data-item="${esc(row.name)}"${cls ? ` class="${cls}"` : ''}>
 <td class="c-item"><div class="it-row"><button class="it" type="button" data-act="pick-row" data-item="${esc(row.name)}" aria-pressed="false" data-tip="${esc(tipText)}"${tip}>${ibox(row.name)}<span class="nm">${esc(row.name)}</span>${row.goal ? '<span class="tag">目标</span>' : ''}</button>${rate}</div></td>
 <td class="c-fab">${row.first ? fabHtml(row.u) : `<span class="same">和「${esc(row.u.leader)}」同一组设备</span>`}</td>
-${res.sp ? `<td class="c-spray">${sprayHtml(row.u, row.first)}</td>` : ''}
+<td class="c-spray">${sprayHtml(row.u, row.first)}</td>
 <td class="c-recipe">${recipe}</td>${res.hasRec ? '<td class="c-ext"></td>' : ''}</tr>${recs}`;
 }
 
@@ -817,7 +820,7 @@ function recHtml(x, row, res, last) {
   const p = x.part;
   const r = p?.recipe ? BY_KEY.get(p.recipe) : null;
   const fab = !p ? '' : p.count ? `<div class="fab"><span class="cell static">${p.machine ? `${ic(p.machine, 's24')}<span class="lbl">${shown(p.machine)}</span>` : ''}</span><span class="count"><b>${p.count}</b><span class="u">${unitOf(kindOfMachine(p.machine))}</span></span></div>` : x.sameAs ? `<span class="same">和「${esc(x.sameAs)}」同一组设备</span>` : '';
-  const spray = res.sp ? `<td class="c-spray"><span class="lbl muted">${!p ? '' : p.mode === 'extra' ? '增产' : p.mode === 'speed' ? '加速' : '不喷'}</span></td>` : '';
+  const spray = `<td class="c-spray"><span class="lbl muted">${!p ? '' : p.mode === 'extra' ? '增产' : p.mode === 'speed' ? '加速' : '无'}</span></td>`;
   const tag = x.parent
     ? `<span class="xtag done rec-tag"><i class="ico i-check" aria-hidden="true"></i>已完成<button class="rec-x" type="button" data-act="rec-rm" data-i="${x.i}" title="删掉这条记录，这张蓝图里的别的几样一起删" aria-label="删掉${esc(row.name)}的这条已完成记录">${X_ICON}</button></span>`
     : `<span class="xtag done rec-tag" title="在${esc(quoteAll(x.from))}的蓝图里，删那条记录时一起删"><i class="ico i-check" aria-hidden="true"></i>已完成</span>`;
@@ -838,11 +841,8 @@ const GENERATORS = [['火力发电厂', 2.16, '台'], ['微型聚变发电站', 
 function renderSummary(res) {
   const units = [...res.fleet.values()].reduce((a, b) => a + b, 0);
   const bring = res.raw.filter((x) => x.bring > EPS).length;
-  const sprayOn = !!res.sp; // 选了增产剂等级就有这一块（同下面清单有增产剂那一段，哪怕这会儿一点没喷）；不喷增产剂就不放，停在这栏的回到设备数量
-  if (view === 'spray' && !sprayOn) view = 'fleet';
-  if (dockView === 'spray' && !sprayOn) dockView = null;
   // 顺序同顶上细栏、同下面清单的列：用电、设备数量、增产剂、原料
-  const values = [['power', '用电约', num(res.power), 'MW'], ['fleet', '设备数量', units, '台'], ...(sprayOn ? [['spray', shown(res.sp.name), num(res.sprayUse), '个/分']] : []), ['raw', '原料', bring, '种']];
+  const values = [['power', '用电约', num(res.power), 'MW'], ['fleet', '设备数量', units, '台'], res.sp ? ['spray', shown(res.sp.name), num(res.sprayUse), '个/分'] : ['spray', '增产剂', '无', ''], ['raw', '原料', bring, '种']];
   const tile = ([v, k, value, unit]) =>
     `<button class="stat" type="button" role="tab" id="tab-${v}" aria-selected="${view === v}" aria-controls="tile-panel" data-act="view" data-v="${v}"><span class="k">${k}</span><span class="v"><b>${value}</b>${unit}</span></button>`;
   $('#stats').innerHTML = values.map(tile).join('');
@@ -853,9 +853,8 @@ function renderSummary(res) {
   // 设备数量对着设备，增产剂（只放图标）对着增产剂，原料对着配方、外部；点一个就在细栏下面展开那一栏，再点收起
   const at = Object.fromEntries(values.map((x) => [x[0], x]));
   const mini = ([v, k, value, unit]) =>
-    `<button class="dock-item" type="button" data-act="dock" data-v="${v}" aria-expanded="${dockView === v}" aria-controls="dock-panel"${v === 'spray' ? ` aria-label="${esc(k)}"` : ''}>${v === 'spray' ? ic(res.sp.name, 's18') : `<span class="k">${k}</span>`}<b>${value}</b>${unit}</button>`;
+    `<button class="dock-item" type="button" data-act="dock" data-v="${v}" aria-expanded="${dockView === v}" aria-controls="dock-panel"${v === 'spray' ? ` aria-label="${esc(k)}"` : ''}>${v === 'spray' && res.sp ? ic(res.sp.name, 's18') : `<span class="k">${k}</span>`}<b>${value}</b>${unit}</button>`;
   $('#dock-in').innerHTML = ['power', 'fleet', 'spray', 'raw'].filter((v) => at[v]).map((v) => mini(at[v])).join('');
-  $('#dock-in').classList.toggle('three', !at.spray);
   dockCols();
   const dp = $('#dock-panel');
   dp.hidden = !dockView;
@@ -904,8 +903,9 @@ function powerHtml(res) {
 
 /** 增产剂：每种设备每分钟喷掉多少 */
 function sprayUseHtml(res) {
+  if (!res.sp) return '<p class="cap">没有喷增产剂</p>';
   const by = [...res.sprayBy].map(([m, n]) => `<span class="unit">${ibox(m, 'sm')}${shown(m)}<b>${num(n)}</b><small>个/分</small></span>`).join('');
-  return `<p class="cap">${shown(res.sp.name)}，每种设备每分钟用多少（增产剂自己那条线也算在里面）</p><div class="units">${by}</div>`;
+  return `<p class="cap">${shown(res.sp.name)}，每种设备每分钟用多少（增产剂从别处运来，不在这条线里做）</p><div class="units">${by}</div>`;
 }
 
 /** 原料：每分钟要运进来多少 */
@@ -946,8 +946,8 @@ function renderSheet(res) {
   }
   // 改成外部供应在配方的下拉里；最右边一列只在有「已完成」记录时才有（放那几行的标记）
   res.hasRec = res.rows.some((row) => row.recs?.length);
-  const head = `<thead><tr><th class="c-item"><span class="th2"><span>物品</span><span>每分钟</span></span></th><th class="c-fab"><span class="th2"><span>设备</span><span>数量</span></span></th>${res.sp ? '<th class="c-spray"><span class="th2"><span>增产剂</span><span>用量/分</span></span></th>' : ''}<th class="c-recipe">配方</th>${res.hasRec ? '<th class="c-ext"><span class="sr">已完成</span></th>' : ''}</tr></thead>`;
-  const colgroup = `<colgroup>${'<col>'.repeat((res.sp ? 4 : 3) + (res.hasRec ? 1 : 0))}</colgroup>`; // 宽屏分段时 layoutCols 写每列宽
+  const head = `<thead><tr><th class="c-item"><span class="th2"><span>物品</span><span>每分钟</span></span></th><th class="c-fab"><span class="th2"><span>设备</span><span>数量</span></span></th><th class="c-spray"><span class="th2"><span>增产剂</span><span>用量/分</span></span></th><th class="c-recipe">配方</th>${res.hasRec ? '<th class="c-ext"><span class="sr">已完成</span></th>' : ''}</tr></thead>`;
+  const colgroup = `<colgroup>${'<col>'.repeat(4 + (res.hasRec ? 1 : 0))}</colgroup>`; // 宽屏分段时 layoutCols 写每列宽
   const table = res.rows.length ? `<section class="panel"><table class="list">${colgroup}${head}<tbody>${res.rows.map((row) => rowHtml(row, res)).join('')}</tbody></table></section>` : '';
   $('#body').innerHTML = table + surplusHtml(res); // 原料挪到上面合计的「原料」那栏
   fitSheet();
@@ -981,8 +981,6 @@ function dockCols() {
   stats.style.gridTemplateColumns = onS ? segPx.map((w) => `${w}px`).join(' ') : '';
   stats.style.setProperty('--seg-pad', `${segPad}px`);
 }
-/** 几段各占多宽（比例）：喷增产剂时四段一样宽；不喷时三段，中间「设备 · 数量」宽一点。顶上细栏照同样的比例分（.dock-in.three） */
-const segWeights = (n) => (n === 3 ? [1, 1.2, 1] : Array(n).fill(1));
 /**
  * 清单 900 像素以上（窗口大约 1250 以上）：分成和顶上细栏一样宽的几段——物品和每分钟、设备和台数、增产剂、配方和外部（不喷增产剂时三段），
  * 跟着清单变宽；名字从段首往里 20 像素起靠左（和细栏、表头一条线），每分钟、台数靠这一段的右边。配方长了在自己那段里折行
@@ -990,21 +988,19 @@ const segWeights = (n) => (n === 3 ? [1, 1.2, 1] : Array(n).fill(1));
 function layoutCols(list) {
   const cols = [...list.querySelectorAll('col')];
   const ext = !!list.querySelector('th.c-ext'); // 有「已完成」记录时最右边多一列放标记，和配方那段分一段的宽
-  const segs = cols.length - (ext ? 1 : 0);
-  const weights = segWeights(segs);
-  const W = list.parentElement.clientWidth; // 量清单卡片里面的宽：表格自己按内容排时可能已经撑出去了
-  const unit = W / weights.reduce((a, b) => a + b, 0);
-  // 每段最窄：四段时 240（设备名、增产剂按钮＋用量放得下），三段时 205；再窄就排卡片
+  const segs = cols.length - (ext ? 1 : 0); // 一律四段（不喷增产剂时增产剂那段写「无」）
+  const unit = list.parentElement.clientWidth / segs; // 量清单卡片里面的宽：表格自己按内容排时可能已经撑出去了
+  // 每段最窄 240（设备名、增产剂按钮＋用量放得下）；再窄就排卡片
   segPx = null;
-  if ($('#body').clientWidth <= 660 || unit < (segs === 4 ? 240 : 205)) return false;
+  if ($('#body').clientWidth <= 660 || unit < 240) return false;
   const EXT = 112; // 「已完成」标记
-  const w = weights.map((k) => k * unit);
+  const w = Array(segs).fill(unit);
   segPx = [...w];
   if (ext) w.push(EXT), (w[segs - 1] -= EXT);
   cols.forEach((c, i) => (c.style.width = `${w[i]}px`));
   list.classList.toggle('narrow', unit < 260); // 窄的时候增产剂按钮收紧一点
-  // 段和段之间的空以分隔线为轴两边一样宽：四段 60（两边各 30），三段 84（各 42），窄了 40（各 20）；顶上细栏的字跟着挪（dockCols）
-  segPad = unit < 300 ? 20 : segs === 3 ? 42 : 30;
+  // 段和段之间的空以分隔线为轴两边一样宽：60（两边各 30），窄了 40（各 20）；顶上细栏的字跟着挪（dockCols）
+  segPad = unit < 300 ? 20 : 30;
   list.style.setProperty('--seg-pad', `${segPad}px`);
   list.classList.add('quarters');
   numHeads(list);

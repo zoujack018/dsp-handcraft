@@ -359,7 +359,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .main:has(.list.cards) .dock-panel { margin-top: 8px; border-top: 1px solid var(--line); border-radius: 12px; }
 .dock-item { position: relative; flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; padding: 0 20px; font: inherit; font-size: 13px; color: var(--text-2); white-space: nowrap; text-align: left; background: transparent; border: 0; cursor: pointer; transition: background-color 0.12s var(--ease); }
 .dock-item + .dock-item { border-left: 1px solid var(--line); }
-.dock-in.three .dock-item[data-v="fleet"] { flex-grow: 1.2; } /* 三段时中间宽一点，同清单（calc.js 的 segWeights） */
 .dock-in.segs { display: grid; } /* 每格宽照清单每段（calc.js 的 dockCols） */
 .dock-in.segs .dock-item { padding-left: calc(var(--seg-pad, 30px) - 1px); } /* 格子左边 1 像素竖线，字和下面那段的段首对齐 */
 .dock-in.segs .dock-item:first-child { padding-left: 20px; }
@@ -848,13 +847,12 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
 <h3>常见问题</h3>
 <div class="faq">
 <details><summary>怎么用？</summary><p>左边加目标物品、填每分钟产量，右边就是生产清单：每样中间产物每分钟要多少、要几台设备。清单上方那排按钮换传送带、熔炉、制造台这些设备的型号和增产剂，数字跟着变。</p></details>
-<details><summary>「外部」是什么意思？</summary><p>清单里不想自己造的东西，点那一行右边的「外部」，它就改成从别处运来，不再算它上游的设备和原料。</p></details>
-<details><summary>D 和 S 两个模式有什么区别？</summary><p>D 是需求模式，只算整条线要多少。S 是供给模式：每生成一张蓝图，它做的东西就标成已完成、从清单里扣掉，清单剩下的就是还要做的，适合把一条大产线分成几张蓝图慢慢建。</p></details>
+<details><summary>「外部供应」是什么意思？</summary><p>清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂也当外部供应，不在这条线里做。</p></details>
 <details><summary>算好了怎么变成蓝图？</summary><p>在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，<a href="../">蓝图生成器</a>会在弹层里打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。</p></details>
 <details><summary>配方数据从哪来？</summary><p>配方数据和界面来自<a href="https://github.com/122474363/DSQ" target="_blank" rel="noopener">戴森球计划量产量化计算器（DSQ）</a>，开源（GPL-3.0）。</p></details>
 </div>
 </section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"怎么用？","acceptedAnswer":{"@type":"Answer","text":"左边加目标物品、填每分钟产量，右边就是生产清单：每样中间产物每分钟要多少、要几台设备。清单上方那排按钮换传送带、熔炉、制造台这些设备的型号和增产剂，数字跟着变。"}},{"@type":"Question","name":"「外部」是什么意思？","acceptedAnswer":{"@type":"Answer","text":"清单里不想自己造的东西，点那一行右边的「外部」，它就改成从别处运来，不再算它上游的设备和原料。"}},{"@type":"Question","name":"D 和 S 两个模式有什么区别？","acceptedAnswer":{"@type":"Answer","text":"D 是需求模式，只算整条线要多少。S 是供给模式：每生成一张蓝图，它做的东西就标成已完成、从清单里扣掉，清单剩下的就是还要做的，适合把一条大产线分成几张蓝图慢慢建。"}},{"@type":"Question","name":"算好了怎么变成蓝图？","acceptedAnswer":{"@type":"Answer","text":"在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，蓝图生成器会在弹层里打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。"}},{"@type":"Question","name":"配方数据从哪来？","acceptedAnswer":{"@type":"Answer","text":"配方数据和界面来自戴森球计划量产量化计算器（DSQ），开源（GPL-3.0）。"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"怎么用？","acceptedAnswer":{"@type":"Answer","text":"左边加目标物品、填每分钟产量，右边就是生产清单：每样中间产物每分钟要多少、要几台设备。清单上方那排按钮换传送带、熔炉、制造台这些设备的型号和增产剂，数字跟着变。"}},{"@type":"Question","name":"「外部供应」是什么意思？","acceptedAnswer":{"@type":"Answer","text":"清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂也当外部供应，不在这条线里做。"}},{"@type":"Question","name":"算好了怎么变成蓝图？","acceptedAnswer":{"@type":"Answer","text":"在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，蓝图生成器会在弹层里打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。"}},{"@type":"Question","name":"配方数据从哪来？","acceptedAnswer":{"@type":"Answer","text":"配方数据和界面来自戴森球计划量产量化计算器（DSQ），开源（GPL-3.0）。"}}]}</script>
   </main>
 </div>
 

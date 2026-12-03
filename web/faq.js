@@ -149,12 +149,8 @@ export const ABOUT = {
           a: ['左边加目标物品、填每分钟产量，右边就是生产清单：每样中间产物每分钟要多少、要几台设备。清单上方那排按钮换传送带、熔炉、制造台这些设备的型号和增产剂，数字跟着变。'],
         },
         {
-          q: '「外部」是什么意思？',
-          a: ['清单里不想自己造的东西，点那一行右边的「外部」，它就改成从别处运来，不再算它上游的设备和原料。'],
-        },
-        {
-          q: 'D 和 S 两个模式有什么区别？',
-          a: ['D 是需求模式，只算整条线要多少。S 是供给模式：每生成一张蓝图，它做的东西就标成已完成、从清单里扣掉，清单剩下的就是还要做的，适合把一条大产线分成几张蓝图慢慢建。'],
+          q: '「外部供应」是什么意思？',
+          a: ['清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂也当外部供应，不在这条线里做。'],
         },
         {
           q: '算好了怎么变成蓝图？',
@@ -176,12 +172,8 @@ export const ABOUT = {
           a: ['Add target items on the left and set a rate per minute. The production list on the right shows how much of every intermediate product you need per minute and how many buildings make it. The buttons above the list change the belt, smelter, assembler and other building tiers and the proliferator, and the numbers follow.'],
         },
         {
-          q: 'What does External mean?',
-          a: ['If you would rather not make something in the list yourself, click External at the right end of its row. It is then brought in from elsewhere, and the buildings and raw materials upstream of it are no longer counted.'],
-        },
-        {
-          q: 'What is the difference between the D and S modes?',
-          a: ['D is demand mode: it just shows what the whole line needs. S is supply mode: every time you generate a blueprint, what it makes is marked Done and taken off the list, so the list shows what is still left to build. That suits building a large line as several blueprints.'],
+          q: 'What does External supply mean?',
+          a: ['If you would rather not make something in the list yourself, open the recipe dropdown on its row and pick External supply. It is then brought in from elsewhere, and the buildings and raw materials upstream of it are no longer counted. Proliferator for spraying is treated as external supply too and is not made in the line.'],
         },
         {
           q: 'How do I turn the result into a blueprint?',

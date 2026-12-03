@@ -342,7 +342,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .main:has(.list.cards) .dock-panel { margin-top: 8px; border-top: 1px solid var(--line); border-radius: 12px; }
 .dock-item { position: relative; flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; padding: 0 20px; font: inherit; font-size: 13px; color: var(--text-2); white-space: nowrap; text-align: left; background: transparent; border: 0; cursor: pointer; transition: background-color 0.12s var(--ease); }
 .dock-item + .dock-item { border-left: 1px solid var(--line); }
-.dock-in.three .dock-item[data-v="fleet"] { flex-grow: 1.2; } /* 三段时中间宽一点，同清单（calc.js 的 segWeights） */
 .dock-in.segs { display: grid; } /* 每格宽照清单每段（calc.js 的 dockCols） */
 .dock-in.segs .dock-item { padding-left: calc(var(--seg-pad, 30px) - 1px); } /* 格子左边 1 像素竖线，字和下面那段的段首对齐 */
 .dock-in.segs .dock-item:first-child { padding-left: 20px; }
