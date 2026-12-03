@@ -115,15 +115,8 @@ function loadData() {
 
 const STORE = 'dsq-calc-tabs';
 const OLD_STORE = 'dsq-calc-next'; // 没分页时的旧存档：第一次打开时搬进「总页面」
-const MODE_KEY = 'dsq-calc-mode'; // 左上角 D / S：'demand' 需求（清单照整条线算，生成过的蓝图不算、也不记）/ 'supply' 供给（扣掉生成过的，看做了什么、还差什么）
-let mode = 'supply';
-try {
-  if (localStorage.getItem(MODE_KEY) === 'demand') mode = 'demand';
-} catch {
-  /* 存储被禁用：照供给 */
-}
-/** 这一页生成过的蓝图；需求模式下当没有 */
-const builtNow = () => (mode === 'supply' ? state.built : []);
+/** 这一页生成过的蓝图：不再记、也不从清单里扣（以前的供给模式，用户 2026/12/04 删了），清单总是照整条线算 */
+const builtNow = () => [];
 // recipe：{ 物品: 配方 key | 'raw' 当原料 | 'ext' 外部供应 }；machineOf、sprayOf：{ 配方 key: 型号 / 'none' | 'speed' | 'extra' }，只记和顶栏不同的
 const BASE = {
   goals: [{ name: '蓝矩阵', rate: 60 }],
@@ -851,7 +844,7 @@ function renderSummary(res) {
   // 顺序同顶上细栏、同下面清单的列：用电、设备数量、增产剂、原料
   const values = [['power', '用电约', num(res.power), 'MW'], ['fleet', '设备数量', units, '台'], ...(sprayOn ? [['spray', shown(res.sp.name), num(res.sprayUse), '个/分']] : []), ['raw', '原料', bring, '种']];
   const tile = ([v, k, value, unit]) =>
-    `<button class="stat" type="button" role="tab" id="tab-${v}" aria-selected="${view === v}" aria-controls="tile-panel" data-act="view" data-v="${v}"><span class="k">${k}</span><span class="v"><b>${value}</b>${unit}${shiftHtml(v)}</span></button>`;
+    `<button class="stat" type="button" role="tab" id="tab-${v}" aria-selected="${view === v}" aria-controls="tile-panel" data-act="view" data-v="${v}"><span class="k">${k}</span><span class="v"><b>${value}</b>${unit}</span></button>`;
   $('#stats').innerHTML = values.map(tile).join('');
   const panel = $('#tile-panel');
   panel.innerHTML = TILE_HTML[view](res);
@@ -860,7 +853,7 @@ function renderSummary(res) {
   // 设备数量对着设备，增产剂（只放图标）对着增产剂，原料对着配方、外部；点一个就在细栏下面展开那一栏，再点收起
   const at = Object.fromEntries(values.map((x) => [x[0], x]));
   const mini = ([v, k, value, unit]) =>
-    `<button class="dock-item" type="button" data-act="dock" data-v="${v}" aria-expanded="${dockView === v}" aria-controls="dock-panel"${v === 'spray' ? ` aria-label="${esc(k)}"` : ''}>${v === 'spray' ? ic(res.sp.name, 's18') : `<span class="k">${k}</span>`}<b>${value}</b>${unit}${shiftHtml(v)}</button>`;
+    `<button class="dock-item" type="button" data-act="dock" data-v="${v}" aria-expanded="${dockView === v}" aria-controls="dock-panel"${v === 'spray' ? ` aria-label="${esc(k)}"` : ''}>${v === 'spray' ? ic(res.sp.name, 's18') : `<span class="k">${k}</span>`}<b>${value}</b>${unit}</button>`;
   $('#dock-in').innerHTML = ['power', 'fleet', 'spray', 'raw'].filter((v) => at[v]).map((v) => mini(at[v])).join('');
   $('#dock-in').classList.toggle('three', !at.spray);
   dockCols();
@@ -870,23 +863,6 @@ function renderSummary(res) {
 }
 const TILE_HTML = { fleet: (res) => fleetHtml(res), power: (res) => powerHtml(res), raw: (res) => rawHtml(res), spray: (res) => sprayUseHtml(res) };
 
-/** 上一次改动让合计变了多少（{ fleet 台, power MW, spray 个/分 }），数字旁边一直标着到下一次改动；改目标、换页不算 */
-let shift = null;
-let shiftKey = '';
-function noteShift(before) {
-  const key = JSON.stringify([tabs[active]?.id, state.goals.filter((g) => g.name && g.rate > 0)]);
-  const after = totalsOf(last);
-  if (key !== shiftKey || !before) shift = null;
-  else if (after.units !== before.units || Math.abs(after.power - before.power) >= 0.05 || Math.abs(after.spray - before.spray) >= 0.05) {
-    shift = { fleet: after.units - before.units, power: after.power - before.power, spray: after.spray - before.spray };
-  }
-  shiftKey = key;
-}
-function shiftHtml(v) {
-  const d = shift?.[v];
-  if (!d || Math.abs(d) < 0.05) return '';
-  return `<small class="shift" title="上一次改动让它变了这么多">${d > 0 ? '+' : '−'}${v === 'fleet' ? Math.abs(d) : num(Math.abs(d))}</small>`;
-}
 let dockView = null; // 细栏点开的那一栏
 function closeDock() {
   if (!dockView) return;
@@ -1055,9 +1031,7 @@ function update({ goals = false, toolbar = false } = {}) {
   renderTabs();
   if (!RECIPES.length) return;
   pickAuto();
-  const before = last && totalsOf(last);
   last = solve();
-  noteShift(before);
   renderSheet(last);
   renderPick(last);
   renderRare(last);
@@ -1634,9 +1608,7 @@ function closeBlueprint() {
   box.replaceChildren(); // 连页面一起关掉：还在排布的话，后台的线程也停下（再点「生成蓝图」本来就是重开一页）
   document.body.style.overflow = '';
   if (bpDone && bpFrom === tabs[active]) {
-    const msg = bpDone.kind === 'beltless' ? '无带蓝图已复制' : '蓝图生成好了';
-    if (mode === 'supply') markDone(builtOf(bpDone), msg);
-    else toast(`${msg}；需求模式不记已完成`);
+    toast(bpDone.kind === 'beltless' ? '无带蓝图已复制' : '蓝图生成好了');
   }
   bpDone = null;
 }
@@ -1649,28 +1621,6 @@ addEventListener('message', (e) => {
 });
 
 const itemNames = () => new Map(Object.entries(GAME_IDS).map(([name, id]) => [id, name]));
-/**
- * 蓝图页报来的那张（目标：游戏物品 ID、每分钟）记成一张生成过的蓝图：目标里这一页自己做的哪几样、每分钟多少；
- * 每组工厂、从外面接的照那边报的（made，worker.js 的 madeOf）。那边没报的（无带蓝图）照开蓝图页时的外部供应、按目标的量在这边算
- */
-function builtOf({ targets, made }) {
-  const own = new Set(last ? last.rows.filter((row) => row.u).map((row) => row.name) : []);
-  const nameOf = itemNames();
-  const out = {};
-  for (const t of targets) {
-    const n = nameOf.get(Number(t.id));
-    if (own.has(n) && Number(t.rate) > 0) out[n] = (out[n] || 0) + Number(t.rate);
-  }
-  if (!Object.keys(out).length) return null;
-  if (!Array.isArray(made?.parts)) return entryFor(out, bpExt);
-  const takes = {};
-  for (const s of made.supplied || []) {
-    const n = nameOf.get(Number(s.id));
-    if (bpExt[n] && s.rate > EPS) takes[n] = (takes[n] || 0) + Number(s.rate);
-  }
-  const parts = made.parts.map((p) => ({ name: nameOf.get(Number(p.id)), rate: Number(p.rate), machine: nameOf.get(Number(p.factory)) ?? null, count: Number(p.count), recipe: `g${p.recipe}`, mode: p.spray, group: Number(p.group) }));
-  return cleanBuilt({ out, takes, parts }, true);
-}
 /** 照这一页的设置算一张生成过的蓝图：目标 out，ext 里的从外面接（记进 takes） */
 function entryFor(out, ext) {
   const keep = state;
@@ -1705,38 +1655,6 @@ function toastUndo(msg, before, tab) {
       update({ goals: true });
     },
   });
-}
-/**
- * 生成好的那张记进这一页：做出的够用了的就是已完成（这一页不再算它们，像外部供应，用到它们的从做好的那条线来），选的清掉；
- * 目标都已完成时生产清单右边出「归档」
- */
-function markDone(entry, msg) {
-  if (!entry) return;
-  const before = JSON.stringify(state);
-  state.built.push(entry);
-  state.pick = [];
-  update();
-  toastUndo(`${msg}；${quoteAll(Object.keys(entry.out))}标成已完成`, before, tabs[active]);
-}
-const MODE_TIP = {
-  demand: '需求模式：只算整条线要多少',
-  supply: '供给模式：每生成一张蓝图，它做的东西就标成已完成、从清单里扣掉，清单剩下的就是还要做的；点「已完成」旁边的 × 能撤回，别的页面做完了可以「归档」并进总页面',
-};
-/** 左上角 D / S：换了就重算、底下提示一句这个模式管什么；记在浏览器里，各页共用 */
-function setMode(m) {
-  if ((m !== 'demand' && m !== 'supply') || m === mode) return;
-  mode = m;
-  try {
-    localStorage.setItem(MODE_KEY, mode);
-  } catch {
-    /* 存不了就只管这一次 */
-  }
-  renderMode();
-  update();
-  toast(MODE_TIP[mode], null, mode === 'supply' ? 10000 : 0); // 供给那句长，多留一会儿
-}
-function renderMode() {
-  for (const b of document.querySelectorAll('#mode button')) b.setAttribute('aria-pressed', String(b.dataset.m === mode));
 }
 /** 删掉一张生成过的蓝图的记录（目标那条右边的 ×）：它的目标和里面的几样都改回这条线自己做 */
 function removeBuilt(i) {
@@ -1881,8 +1799,6 @@ document.addEventListener('click', (e) => {
       return archiveTab(i);
     case 'archive':
       return archiveTab(active);
-    case 'mode':
-      return setMode(t.dataset.m);
     case 'theme':
       return window.dsphcTheme?.(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     case 'lang':
@@ -2148,7 +2064,6 @@ document.documentElement.style.setProperty('--cols', ICON_COLS);
 renderTabs();
 renderGoals();
 renderToolbar();
-renderMode();
 renderTheme();
 watchSummary();
 renderLang();

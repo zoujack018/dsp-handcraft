@@ -151,13 +151,10 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- 最上面一行：名字 + 各个页面（像浏览器的标签页：选中的那页是白底卡片，别的只是字） ---------- */
 .strip { position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; height: var(--strip-h); background: var(--strip); border-bottom: 1px solid var(--line); }
-.brand { flex: none; display: flex; align-items: center; gap: 6px; width: 280px; padding: 0 12px 0 20px; border-right: 1px solid var(--line); } /* 左边和左栏对齐；logo、名字、D / S 挤一点才放得下 */
+.brand { flex: none; display: flex; align-items: center; gap: 6px; width: 280px; padding: 0 12px 0 20px; border-right: 1px solid var(--line); } /* 左边和左栏对齐 */
 .brand h1 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .brand span { font-size: 12px; color: var(--text-3); white-space: nowrap; }
-/* 左上角 D / S：需求（清单照整条线算，不记生成过的蓝图）/ 供给（扣掉生成过的，看做了什么、还差什么） */
 .brand .logo { flex: none; width: 20px; height: 20px; border-radius: 4px; }
-.brand .mode { margin-left: auto; }
-.mode button { height: 24px; min-width: 28px; padding: 0 8px; font-weight: 600; }
 .plans-row { display: flex; align-items: center; min-width: 0; padding: 0 32px 0 max(32px, calc((100% - 1760px) / 2 + 32px)); } /* 窗口很宽、右边内容居中时，页签跟内容的左边对齐（左栏 280 + 内容最宽 1480） */
 .plans { display: flex; align-items: center; gap: 4px; min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; }
 .plans::-webkit-scrollbar { display: none; }
@@ -370,14 +367,11 @@ button { -webkit-tap-highlight-color: transparent; }
 .dock-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dock-item .k { font-size: 12px; color: var(--text-3); }
 .dock-item b { margin-right: -4px; font-size: 16px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
-.dock-item .shift { margin-left: 4px; }
 .dock-item[aria-expanded="true"] { color: var(--text); }
 .dock-item[aria-expanded="true"]::after { content: ""; position: absolute; left: 20px; right: 20px; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
 
 /* 点开的明细：接在细栏下面，和细栏合成一张卡片盖在清单上 */
 .dock-panel { max-height: min(50vh, 360px); overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; box-shadow: var(--pop); }
-/* 上一次改动让合计变了多少 */
-.shift { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .menu-sub { margin-left: 6px; font-size: 12px; color: var(--text-3); }
 .docked .list th { top: calc(var(--strip-h) + var(--dock-h)); }
 .docked .list th:first-child, .docked .list th:last-child { border-radius: 0; } /* 贴着细栏，圆角里不再露出底下滚过去的行 */
@@ -692,7 +686,7 @@ html.i18n-wait body { visibility: hidden; }
 .faq details[open] > summary::after { transform: none; }
 .faq details > p:last-child { margin-bottom: 14px; }
 html[lang="en"] .about[lang="zh-CN"], html[lang="zh-CN"] .about[lang="en"] { display: none; }
-/* 英文的名字长：页头不写「戴森球计划」那行小字（D / S 才放得下），目标名两行，挑目标的格子按词折行 */
+/* 英文的名字长：页头不写「戴森球计划」那行小字，目标名两行，挑目标的格子按词折行 */
 html[lang="en"] .brand span { display: none; }
 html[lang="en"] .brand { gap: 5px; }
 html[lang="en"] .brand h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; letter-spacing: -0.015em; }
@@ -794,7 +788,7 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
 </head>
 <body>
 <header class="strip">
-  <div class="brand"><img class="logo" src="../../favicon.ico" alt=""><h1>量产计算器</h1><span>戴森球计划</span><div class="toggle mode" id="mode" role="group" aria-label="需求 / 供给"><button type="button" data-act="mode" data-m="demand" aria-pressed="false" title="需求模式：只算整条线要多少">D</button><button type="button" data-act="mode" data-m="supply" aria-pressed="true" title="供给模式：每生成一张蓝图，它做的东西就标成已完成、从清单里扣掉，清单剩下的就是还要做的；点「已完成」旁边的 × 能撤回，别的页面做完了可以「归档」并进总页面">S</button></div></div>
+  <div class="brand"><img class="logo" src="../../favicon.ico" alt=""><h1>量产计算器</h1><span>戴森球计划</span></div>
   <div class="plans-row">
     <div class="plans" id="plans" role="tablist" aria-label="各个页面"></div>
     <button class="plan-add" type="button" data-act="tab-add" title="添加页面" aria-label="添加页面"><i class="ico i-plus" aria-hidden="true"></i></button>
