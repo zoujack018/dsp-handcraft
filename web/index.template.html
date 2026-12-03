@@ -44,16 +44,10 @@
   --u-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --u-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
   --u-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
-  --u-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
   --u-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
-  --u-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M12 19l-7-7 7-7'/%3E%3C/svg%3E");
   --u-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   --u-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'/%3E%3C/svg%3E");
-  --u-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
-  --u-like: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z'/%3E%3C/svg%3E");
-  --u-expand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E");
   --u-shrink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'/%3E%3C/svg%3E");
-  --u-fit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2'/%3E%3Crect x='7' y='8' width='10' height='8' rx='1'/%3E%3C/svg%3E");
 }
 /* 黑夜：页面、左栏、卡片、按钮用一组深浅不一的黑，不用纯黑，--k0 到 --k6 一层比一层浅（页面底 k0、左栏 k1、卡片 k3、按钮和输入框 k4、指上去 k5、选中 k6）；
    图纸和图上的线另有一套（文件最后那段 --cv-*）：画图的代码不动，按颜色把图上的深蓝、网格、细线换掉 */
@@ -103,19 +97,9 @@ body.viewer-expanded { overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ico, .ico-btn::before { display: inline-block; flex: none; width: 16px; height: 16px; background-color: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.ico { display: inline-block; flex: none; width: 16px; height: 16px; background-color: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 .i-plus { --i: var(--u-plus); }
-.i-minus { --i: var(--u-minus); }
-.i-x { --i: var(--u-x); }
-.i-back { --i: var(--u-back); }
-.i-check { --i: var(--u-check); }
-.i-alert { --i: var(--u-alert); }
-.i-search { --i: var(--u-search); }
-.i-like { --i: var(--u-like); }
-.i-expand { --i: var(--u-expand); }
-.i-fit { --i: var(--u-fit); }
 .num { font-variant-numeric: tabular-nums; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* 物品图示：有 icons/ 目录或网站给图标时是游戏图标，否则是自绘线条图形 */
 .gl { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
@@ -268,7 +252,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .floor-thumb svg { display: block; width: 100%; height: 38px; }
 .viewer-status { display: flex; align-items: center; gap: 12px; min-height: 30px; padding: 5px 12px; font-size: 11px; color: #acc2da; border-top: 1px solid var(--rule); flex: none; }
 .viewer-status strong { font: 600 12px var(--num); color: #e6f0ff; }
-.viewer-hint { margin-left: auto; }
 .route-info { position: absolute; z-index: 3; bottom: 12px; left: 12px; width: min(310px, calc(100% - 24px)); padding: 14px; border: 1px solid #8cafcf; background: #173b60f5; color: #e6f0ff; box-shadow: 0 4px 18px #07172c66; font-size: 12px; user-select: text; }
 .route-info header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .route-info h2 { margin: 0; font-size: 16px; font-weight: 600; }
@@ -277,7 +260,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .route-info dl { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 6px 10px; margin: 0; }
 .route-info dt { color: #a9c1db; }
 .route-info dd { margin: 0; overflow-wrap: anywhere; }
-.route-info .route-flow { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
 /* 物流站简介（app.js 的 renderStation，照游戏里星际物流站的面板）：图纸右上角的深色框；上面站口示意，下面存储一格一行（左边色条是星际那头：
    供应蓝、需求橙、仓储灰；中间上限滑条；右边本地、星际两个按钮，点一下轮换），再下面物流站设置的滑条和勾选 */
 .station-info { position: absolute; z-index: 4; top: 10px; right: 10px; width: min(276px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; padding: 10px 12px; border: 1px solid #8cafcf; background: #173b60f5; color: #e6f0ff; box-shadow: 0 4px 18px #07172c66; font-size: 11.5px; }
@@ -352,7 +334,6 @@ body.viewer-expanded { overflow: hidden; }
 }
 @media (max-width: 850px) {
   .sheet { height: 78dvh; min-height: 460px; }
-  .viewer-hint { font-size: 10px; }
 }
 @media (max-width: 500px) {
   .layer-rail { width: 70px; flex-basis: 70px; padding: 5px; }
@@ -365,7 +346,6 @@ body.viewer-expanded { overflow: hidden; }
   .zoom button { padding: 6px; font-size: 11px; }
   .zoom output { display: none; }
   .viewer-status { padding-inline: 8px; gap: 6px; }
-  .viewer-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .route-info { padding: 10px; }
   .route-info dl { gap: 5px; grid-template-columns: 62px minmax(0, 1fr); }
 }
@@ -399,7 +379,6 @@ body.viewer-expanded { overflow: hidden; }
 .route-info header { margin-bottom: 8px; }
 .route-info h2 { font-size: 15px; }
 .route-info dl { grid-template-columns: 56px minmax(0, 1fr); gap: 5px 8px; font-size: 12px; }
-.route-info .route-flow { font-family: var(--num); }
 /* 单击工厂时写它的介绍（同悬停提示），一段一行 */
 .route-info p { margin: 0; overflow-wrap: anywhere; }
 .route-info p + p { margin-top: 5px; }

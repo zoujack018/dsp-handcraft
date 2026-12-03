@@ -6,47 +6,6 @@ import { STATION_COLS, TOL, gk } from './shared.js';
 import { sprayGapCells, roadStats } from './elevation.js';
 import { BELT_SPEED } from '../../gamedata.js';
 
-/**
- * 一段高架里升降和拐弯挨得多近（转弯后没过几个格子就升降、升降后直接转弯，看着挤）。只用来量，没进打分也没进选列：
- * 退火没有挪升降位置的动作，放进打分等于白加；选竖直穿行那一列（layout/positions.js 的 bestColumn）时要求两头直走几格，
- * 密的大产线能用的列本来就少，挑远的那列高架更长、层更挤。
- * 每一叠竖直升降往前、往后各看一眼：水平直走了 run 格就拐弯的，记 k − run（run ≥ k 不记）；直走到头或接着又是升降不算。
- * 升降那一格进出方向不同（一边转弯一边升降）按 run = 0 记。cells 是逐格的 [x, y, z]。
- */
-export function nearLiftTurns(cells, k) {
-  const moves = []; // 每一步：'v' 竖直，或水平方向 'dx,dy'
-  for (let i = 1; i < cells.length; i++) {
-    const dx = cells[i][0] - cells[i - 1][0], dy = cells[i][1] - cells[i - 1][1];
-    moves.push(dx || dy ? `${dx},${dy}` : 'v');
-  }
-  let n = 0;
-  for (let i = 0; i < moves.length; i++) {
-    if (moves[i] !== 'v' || moves[i - 1] === 'v') continue; // 只从一叠的第一步看
-    let j = i;
-    while (moves[j + 1] === 'v') j++;
-    const before = moves[i - 1], after = moves[j + 1];
-    if (before && after && after !== 'v' && before !== after) {
-      n += k; // 一边转弯一边升降
-      continue;
-    }
-    // 往后：升起（落下）之后直走几格就拐弯
-    if (after && after !== 'v') {
-      let r = 0;
-      while (moves[j + 1 + r] === after) r++;
-      const next = moves[j + 1 + r];
-      if (next && next !== 'v' && r < k) n += k - r;
-    }
-    // 往前：拐弯之后直走几格就升降
-    if (before && before !== 'v') {
-      let r = 0;
-      while (moves[i - 1 - r] === before) r++;
-      const prev = moves[i - 1 - r];
-      if (prev && prev !== 'v' && r < k) n += k - r;
-    }
-  }
-  return n;
-}
-
 /** 劈开的段按继续走的那一半算 */
 const segLen = (s) => (s.split == null ? s.b - s.a + 1 : s.cont === 'L' ? s.split - s.a : s.cont === 'R' ? s.b - s.split + 1 : Math.max(s.split - s.a, s.b - s.split + 1));
 /** 研究站夹带（layout/belts.js 的 labGaps）那一列的地面格数 */

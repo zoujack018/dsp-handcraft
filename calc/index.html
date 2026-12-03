@@ -129,7 +129,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .i-sun { --i: var(--u-sun); }
 .i-moon { --i: var(--u-moon); }
 .i-alert { --i: var(--u-alert); }
-.i-check { --i: var(--u-check); }
 
 /* 游戏图标：图集里的一格（make-icons.py），--s 是显示大小，--x / --y 是第几列第几行 */
 .ic {
@@ -147,7 +146,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .ibox { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--raised); }
 .ibox.sm { width: 32px; height: 32px; border-radius: 6px; }
 .ibox.ext { background: transparent; border: 1px dashed var(--line-3); }
-.ibox.done { background: var(--accent-soft); } /* 已完成（生成过蓝图）的 */
 
 /* ---------- 最上面一行：名字 + 各个页面（像浏览器的标签页：选中的那页是白底卡片，别的只是字） ---------- */
 .strip { position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; height: var(--strip-h); background: var(--strip); border-bottom: 1px solid var(--line); }
@@ -296,13 +294,6 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- 生产清单：合计、表、原料、多余的副产物 ---------- */
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-top: 8px; }
-/* 这一页的目标都已完成：生产清单右边「已完成」和「归档」（总页面不能归档，只有「已完成」）；出来时往上浮一下 */
-.sheet-done { display: flex; align-items: center; gap: 12px; animation: rise 0.3s var(--ease); }
-@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
-.done-mark { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--accent-ink); }
-.archive-btn { height: 32px; padding: 0 16px; font-size: 13px; font-weight: 500; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 8px; cursor: pointer; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(15 23 42 / 0.08); transition: background-color 0.15s var(--ease), transform 0.12s var(--ease); }
-.archive-btn:hover { background: var(--accent-hover); }
-.archive-btn:active { transform: scale(0.97); }
 .sheet-head h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; }
 .panel { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .sheet { display: grid; gap: 16px; min-width: 0; container: sheet / inline-size; }
@@ -371,7 +362,6 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* 点开的明细：接在细栏下面，和细栏合成一张卡片盖在清单上 */
 .dock-panel { max-height: min(50vh, 360px); overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; box-shadow: var(--pop); }
-.menu-sub { margin-left: 6px; font-size: 12px; color: var(--text-3); }
 .docked .list th { top: calc(var(--strip-h) + var(--dock-h)); }
 .docked .list th:first-child, .docked .list th:last-child { border-radius: 0; } /* 贴着细栏，圆角里不再露出底下滚过去的行 */
 .list { width: 100%; border-collapse: separate; border-spacing: 0; scroll-margin-top: calc(var(--strip-h) + 16px); }
@@ -396,35 +386,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .rate-n .n-edit, .count .n-edit { max-width: none; } /* 宽度按字数（calc.js 的 fitWidth） */
 .rate-n .u, .count .u { font-size: 12px; color: var(--text-3); }
 .c-item { width: 26%; min-width: 240px; }
-.c-fab, .c-spray, .c-ext { width: 1%; white-space: nowrap; }
-.list td.c-ext { text-align: right; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* 「外部」：虚线是这条线自己做，点了变实线（从别处运来） */
-.xtag { height: 24px; padding: 0 8px; font-size: 12px; line-height: 22px; color: var(--text-3); background: transparent; border: 1px dashed var(--line-3); border-radius: 6px; cursor: pointer; transition: color 0.15s var(--ease), border-color 0.15s var(--ease), background-color 0.15s var(--ease); }
-.xtag:hover { color: var(--text); border-color: var(--text-3); }
-.xtag.on { color: var(--text); background: var(--raised); border-style: solid; }
-/* 已完成（生成过蓝图）：实线、金橙字，点了改回这条线自己做 */
-.xtag.done { display: inline-flex; align-items: center; gap: 2px; padding: 0 8px 0 6px; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
-.xtag.done:hover { border-color: var(--accent); }
-.xtag.done .ico { width: 14px; height: 14px; }
-/*
- * 已完成的记录（calc.js 的 recHtml）：缩在那一行下面、和它算一组（中间不画线），减掉的量、设备、配方照那张蓝图，不能改；
- * 目标那条的「已完成」右边一个 ×，删掉这张蓝图的记录
- */
-.list tr.has-rec td, .list tr.is-rec:not(.rec-last) td { border-bottom-color: transparent; }
-.list tr.has-rec td { padding-bottom: 4px; }
-.list tr.is-rec td { padding-top: 4px; padding-bottom: 4px; }
-.list tr.is-rec.rec-last td { padding-bottom: 10px; }
-.list tr.is-rec .c-item .it { gap: 10px; padding-left: 28px; }
-.list tr.is-rec .nm { font-weight: 400; color: var(--text-2); }
-.list tr.is-rec .n, .list tr.is-rec .count b { color: var(--text-2); }
-.list tr.is-rec .cell.static { color: var(--text-2); }
-.list tbody tr.is-rec:hover td { background: transparent; }
-.rec-tag { cursor: default; }
-.rec-tag:has(.rec-x) { padding-right: 2px; }
-.rec-x { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; padding: 0; color: inherit; background: none; border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s var(--ease); }
-.rec-x:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.xtag.done .rec-x .ico { width: 12px; height: 12px; }
+.c-fab, .c-spray { width: 1%; white-space: nowrap; }
 .list tr.is-ext .nm, .list tr.is-ext .n { color: var(--text-2); }
 .it { display: flex; align-items: center; gap: 12px; min-width: 0; }
 button.it { padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer; }
@@ -498,14 +460,12 @@ button.it { padding: 0; font: inherit; color: inherit; text-align: left; backgro
 .cell.static:hover { background: transparent; border-color: transparent; }
 .cell.changed { border-style: dashed; border-color: var(--accent); }
 .cell .lbl { font-size: 13px; }
-.cell .muted { color: var(--text-3); }
 .cell.recipe { gap: 2px; flex-wrap: wrap; white-space: normal; }
 .io { display: inline-flex; align-items: flex-end; margin-right: 4px; }
 .io sub { margin-left: 1px; font: 500 11px/1 var(--mono); color: var(--text-3); bottom: 0; }
 .to { --i: var(--u-arrow); margin: 0 6px 0 2px; color: var(--text-3); }
 .sec { margin-left: 8px; font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .alt { margin-left: 8px; font-size: 12px; color: var(--text-3); white-space: nowrap; }
-.spray-on { color: var(--text); }
 
 .block { padding: 16px 20px 8px; }
 .block h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; font-weight: 500; }
@@ -621,7 +581,6 @@ dialog::backdrop { background: rgb(15 15 16 / 0.4); }
 /* 段和段之间的空以分隔线为轴两边一样宽（--seg-pad，calc.js 的 layoutCols 定）；最左边、最右边贴着卡片边的留 20 */
 .list.quarters th:first-child, .list.quarters td:first-child { padding-left: 20px; }
 .list.quarters th:last-child, .list.quarters td:last-child { padding-right: 20px; }
-.list.quarters th.c-ext, .list.quarters td.c-ext { padding-left: 0; padding-right: 20px; }
 .list.quarters td { padding-top: 10px; padding-bottom: 10px; }
 /* 名字长了（英文）在自己那段里省略，不伸进下一段 */
 .list.quarters td.c-item .it { max-width: 100%; }
@@ -641,8 +600,6 @@ dialog::backdrop { background: rgb(15 15 16 / 0.4); }
 .list.cards td.c-fab:has(+ .c-spray) { grid-column: 1; }
 .list.cards td.c-spray { grid-column: 2; align-self: center; }
 .cards .count { min-width: 0; }
-.list.cards td.c-recipe:has(+ .c-ext) { grid-column: 1; }
-.list.cards td.c-ext { grid-column: 2; align-self: center; }
 /* 窄的卡片：增产剂单独一行，设备名字不挤 */
 @container sheet (max-width: 520px) {
   .list.cards td.c-fab:has(+ .c-spray) { grid-column: 1 / -1; }
@@ -660,14 +617,6 @@ dialog::backdrop { background: rgb(15 15 16 / 0.4); }
 .list.cards tbody tr.sel { background: var(--sel); box-shadow: inset 3px 0 0 var(--accent); }
 .list.cards tbody tr.sel.hl { background: var(--sel-hover); }
 .list.cards tbody tr.flash { animation: flash 0.8s var(--ease); }
-/* 已完成的记录：整块缩进，和上面那一行算一组 */
-.list.cards tr.has-rec, .list.cards tr.is-rec:not(.rec-last) { border-bottom-color: transparent; }
-.list.cards tr.has-rec { padding-bottom: 4px; }
-.list.cards tr.has-rec td, .list.cards tr.is-rec td { padding: 0; }
-.list.cards tr.is-rec { padding: 4px 16px 4px 44px; }
-.list.cards tr.is-rec.rec-last { padding-bottom: 12px; }
-.list.cards tr.is-rec .c-item .it { padding-left: 0; }
-.list.cards tr.is-rec td.c-fab, .list.cards tr.is-rec td.c-recipe { margin-left: 42px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* ---------- 语言 ---------- */
 html.i18n-wait body { visibility: hidden; }
@@ -833,7 +782,6 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
     <nav class="toolbar" id="toolbar" aria-label="设备型号和增产剂"></nav>
     <header class="sheet-head">
       <h2 id="sheet-title">生产清单</h2>
-      <div class="sheet-done" id="sheet-done" hidden><span class="done-mark"><i class="ico i-check" aria-hidden="true"></i>已完成</span><button class="archive-btn" type="button" data-act="archive" title="这一页的目标并进总页面">归档</button></div>
     </header>
     <section class="panel summary" id="summary" aria-labelledby="sheet-title" hidden>
       <div class="stats" id="stats" role="tablist" aria-label="合计"></div>

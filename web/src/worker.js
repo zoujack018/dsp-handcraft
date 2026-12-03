@@ -47,8 +47,8 @@ function splitFraction(targets, raw0, recipes, rare = null) {
 /** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }，关着（量产计算器带过来的方案、以前存过设置的）为 null */
 const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : [] } : null);
 const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off) : { raw, recipes, auto: [], autoExt: [] });
-/** 有矿脉、也能在产线里做的珍奇：默认当原矿开采（外部供应） */
-const RARE_RAW = 1117; // 有机晶体
+/** 默认外部供应的：有机晶体（有矿脉，当珍奇开采）、氢和重氢（气态巨星的轨道采集器）；也能在产线里做，玩家关掉的照常做 */
+const AUTO_RAW = new Set([1117, 1120, 1121]); // 有机晶体、氢、重氢
 /** 配方出得最多的是不是这种物品（可燃冰做石墨烯：石墨烯是，顺带出的氢不是） */
 const mainOutput = (r, id) => r.outputs.reduce((a, b) => (b.count > a.count ? b : a)).id === id;
 /** 这种物品用珍奇做、它又是主产物的配方（没有为 null） */
@@ -58,7 +58,7 @@ function rareAlt(id) {
 }
 /**
  * 珍奇默认用上（同量产计算器左栏的珍奇矿默认都有）：现在这条线里（设了外部供应的不算）没自己选过配方的物品，
- * 有用珍奇做、它又是主产物的配方就换过去；有机晶体在产线里做的改成外部供应。
+ * 有用珍奇做、它又是主产物的配方就换过去；有机晶体、氢、重氢在产线里做的改成外部供应（AUTO_RAW）。
  * 氢不跟着可燃冰换：网页的计算不拿副产物抵需要，氢也用石墨烯（高效）做会多出几倍石墨烯（卡西米尔晶体要的氢是石墨烯的 6 倍）。
  * off 里的物品（玩家关掉的）照默认配方、照常在产线里做。换了配方线会变（卡西米尔晶体换了就不要钛块），反复推到不再变。
  * 返回换好的 raw、recipes，auto 是换了配方的物品 ID，autoExt 是改成外部供应的物品名（页面左栏照样列出来、能关）
@@ -81,7 +81,7 @@ function withRare(targets, raw0, recipes0, off) {
     let changed = false;
     for (const id of new Set([...c.targets.map((t) => t.itemId), ...c.units.map((u) => u.itemId)])) {
       if (skip.has(id) || recipes[id] != null) continue;
-      if (id === RARE_RAW && !goals.has(id)) {
+      if (AUTO_RAW.has(id) && !goals.has(id)) {
         const name = ITEMS.get(id).name;
         raw.push(name);
         autoExt.push(name);

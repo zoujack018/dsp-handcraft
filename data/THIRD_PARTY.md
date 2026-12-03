@@ -14,4 +14,4 @@
 本项目对这些文件的修改：
 
 - `Vanilla.json` 去掉了 UTF-8 BOM，方便以 JSON 模块直接导入；加了游戏 0.10.35 的黑雾引力透镜（物品 1211、配方 162，和 ProjectGenesis 的 ProtoID.cs、komonad/dsp-solver 2026/10/14 更新的数据一致），地基的格位跟着游戏挪到 1707。
-- `src/codec/` 的相对导入补全了 `.js` 扩展名，`pako` 改为命名空间导入，使其能在 Node 和 Vite 下同时运行。删除了与旧混带布局绑定的 `builder.js`、`constant.js` 和没用到的 `enumParamOpt.js`。
+- `src/codec/` 的相对导入补全了 `.js` 扩展名，`pako` 改为命名空间导入，使其能在 Node 和 Vite 下同时运行。删除了与旧混带布局绑定的 `builder.js`、`constant.js` 和没用到的 `enumParamOpt.js`，`itemsUtil.js` 只留编解码用到的几个判断（删了插槽翻转、悬空、堆叠、分拣器速度这些没用到的）。

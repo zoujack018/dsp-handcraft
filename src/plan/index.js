@@ -544,12 +544,6 @@ function* planFrame(calc, options) {
   return { graph, ...rest, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout: pick.layout, station, stationFallback: fallback, levelRelaxed, pileRelaxed: pick.pileModel ?? null, targetSpace: target, targetMet: met(pick.layout), stalled, searchRounds: rounds, ms: Date.now() - t };
 }
 
-/** 一份搜索任务（options 是发给帮手线程的那份：物流站已经折进 routeOptions）对应的后处理参数，和 planFrame 里的 ctx 一样 */
-export function finishContext(calc, options) {
-  const ro = options.routeOptions || {};
-  const station = ro.station ? { type: ro.station.type ?? 'ils', place: 'side', stack: ro.station.stack, slots: ro.station.slots } : ro.externalStack != null ? { type: ro.stationType ?? 'ils', place: 'edge', stack: ro.externalStack, slots: ro.stationSlots } : null;
-  return { station, power: ro.power ?? null, powerOptions: ro.powerOptions, maxWidth: ro.maxWidth, maxHeight: ro.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(ro), aw: ro.areaWeight ?? 1, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!ro.allowMissed, supply: options.supply ?? null, sorter: ro.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(ro), ...sorterStackCtx(ro), ...rerouteCtx(ro) };
-}
 /** 集装分拣器叠层（route.js 的 sorterStackOf）进 ctx：1 层时不加这一项 */
 function sorterStackCtx(ro) {
   const k = sorterStackOf(ro);

@@ -186,7 +186,7 @@ function loadSettings() {
   // 新配方：{ 物品 ID: 配方 ID }，只记开了新配方的物品
   state.recipes = s.recipes && typeof s.recipes === 'object' ? Object.fromEntries(Object.entries(s.recipes).filter(([, v]) => Number(v) > 0)) : {};
   // 珍奇默认用上（rare，worker.js 的 withRare）：新来的默认开；以前存过设置的没这一项，照旧不用（排惯了的线不变），弹窗里自己开。
-  // rareOff 是关掉的物品（照默认配方、有机晶体照常在产线里做），换目标也记着
+  // rareOff 是关掉的物品（照默认配方；有机晶体、氢、重氢照常在产线里做），换目标也记着
   state.rare = Object.keys(s).length ? s.rare === true : true;
   state.rareOff = Array.isArray(s.rareOff) ? [...new Set(s.rareOff.map(Number).filter((n) => n > 0))] : [];
   delete state.burn; // 「就地烧掉」已经删了，旧设置里的不认
@@ -1078,25 +1078,27 @@ function renderExt() {
 // 后面是不用珍奇的新配方（空间翘曲器（高级），重氢是目标时的重氢分馏），写配方名，图标是它特有的原料，下面一行配方
 const RAW_LIKE = [1117, 1120, 1121, 1116]; // 有机晶体、氢、重氢、硫酸
 const FRAC_RECIPE = 115; // 重氢分馏（分馏塔阵列），worker.js
-// 珍奇默认用上（worker.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体设成外部供应，页面不记这些；
+// 珍奇默认用上（worker.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体、氢、重氢设成外部供应，页面不记这些；
 // 玩家关掉的物品记进 state.rareOff，后台就照默认的来。量产计算器带过来的方案照那边选的配方，不再换
-const RARE_RAW = 1117; // 有机晶体：默认外部供应，关掉是在产线里做
+const AUTO_RAW = [1117, 1120, 1121]; // 有机晶体、氢、重氢：默认外部供应，关掉是在产线里做
+/** 默认外部供应的那几样里名字是 name 的物品 ID（不是为 undefined） */
+const autoRawId = (name) => AUTO_RAW.find((id) => byId.get(id)?.name === name);
 const rareParams = () => ({ rare: state.rare && !handoff, rareOff: [...state.rareOff] });
 const rareOffAdd = (id) => {
   if (!state.rareOff.includes(Number(id))) state.rareOff.push(Number(id));
 };
 const rareOffDrop = (id) => (state.rareOff = state.rareOff.filter((x) => x !== Number(id)));
 /** 这种物品现在是不是外部供应：自己设的，或珍奇默认设的（后台最近一次说的，关掉过的不算） */
-const extOn = (name) => state.ext.has(name) || (name === byId.get(RARE_RAW)?.name && !state.rareOff.includes(RARE_RAW) && !!(chainData?.autoExt ?? forecastData?.autoExt)?.includes(name));
-/** 设成 / 取消外部供应；取消的是有机晶体时记下关掉了，后台不再默认设 */
+const extOn = (name) => state.ext.has(name) || (!!autoRawId(name) && !state.rareOff.includes(autoRawId(name)) && !!(chainData?.autoExt ?? forecastData?.autoExt)?.includes(name));
+/** 设成 / 取消外部供应；取消的是默认外部供应的那几样时记下关掉了，后台不再默认设 */
 function setExt(name, on) {
-  const rare = name === byId.get(RARE_RAW)?.name;
+  const id = autoRawId(name);
   if (on) {
     state.ext.add(name);
-    if (rare) rareOffDrop(RARE_RAW);
+    if (id) rareOffDrop(id);
   } else {
     state.ext.delete(name);
-    if (rare) rareOffAdd(RARE_RAW);
+    if (id) rareOffAdd(id);
   }
 }
 function recipeGroups(d) {
@@ -1396,7 +1398,7 @@ function renderExtChips() {
   const inChain = forecastData?.chainItems ? new Set(forecastData.chainItems) : null;
   const used = forecastData?.supplied ? new Set(forecastData.supplied) : null; // 设了外部供应、可现在没人用的（只有硫酸用精炼油、硫酸也设了）不列
   // 珍奇默认的（后台说的）一起列，刚关掉、后台还没回话的不列
-  const autoExt = (forecastData?.autoExt ?? []).filter(() => !state.rareOff.includes(RARE_RAW));
+  const autoExt = (forecastData?.autoExt ?? []).filter((n) => !state.rareOff.includes(autoRawId(n)));
   const autoRecipes = (forecastData?.autoRecipes ?? []).filter((id) => !state.rareOff.includes(id));
   const ext = [...new Set([...state.ext, ...autoExt])].filter((n) => (!inChain || inChain.has(catalog.find((c) => c.name === n)?.id)) && (!used || used.has(n)));
   const alts = [...new Set([...Object.keys(state.recipes).map(Number), ...autoRecipes])]

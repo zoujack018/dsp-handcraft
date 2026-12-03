@@ -4,8 +4,6 @@
 
 /** 转一个点（转之前的宽 W） */
 export const rotatePoint = (x, y, W) => ({ x: y, y: W - 1 - x });
-/** 转一个方向向量 */
-export const rotateVec = (dx, dy) => [dy, -dx];
 
 /** 就地把解码后的蓝图对象顺时针转 90° */
 export function rotateBlueprint(bp) {

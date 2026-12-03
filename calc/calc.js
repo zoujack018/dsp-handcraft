@@ -115,17 +115,10 @@ function loadData() {
 
 const STORE = 'dsq-calc-tabs';
 const OLD_STORE = 'dsq-calc-next'; // 没分页时的旧存档：第一次打开时搬进「总页面」
-/** 这一页生成过的蓝图：不再记、也不从清单里扣（以前的供给模式，用户 2026/12/04 删了），清单总是照整条线算 */
-const builtNow = () => [];
 // recipe：{ 物品: 配方 key | 'raw' 当原料 | 'ext' 外部供应 }；machineOf、sprayOf：{ 配方 key: 型号 / 'none' | 'speed' | 'extra' }，只记和顶栏不同的
 const BASE = {
   goals: [{ name: '蓝矩阵', rate: 60 }],
   recipe: {},
-  // 生成过的蓝图，一张一条：out 这张的目标（这一页自己做的哪几样、每分钟多少）；takes 从外面接了这一页生成过的哪几样、每分钟多少；
-  // parts 这张里每组工厂：[{ name, rate 每分钟, machine 型号, count 台数（一组做几样的只记在第一样）, recipe 配方 key, mode 增产剂, group }]，
-  // 清单里每样东西下面缩进一行「已完成」照它写。算的时候目标做出的量先抵掉要的（够了的像外部供应一样不再往下算），接的量照样要有人做；
-  // 归档时跟着目标并进总页面
-  built: [],
   kind: { 冶炼设备: '电弧熔炉', 制作台: '制作台Mk.Ⅰ', 化工设备: '化工厂', 研究站: '矩阵研究站' },
   machineOf: {},
   spray: { level: 0, mode: 'extra' },
@@ -146,28 +139,12 @@ function filled(s) {
   const base = structuredClone(BASE);
   const rare = s.rare && typeof s.rare === 'object' && !Array.isArray(s.rare) ? { ...s.rare } : {};
   const pick = Array.isArray(s.pick) ? s.pick.filter((n) => typeof n === 'string') : [];
-  const built = (Array.isArray(s.built) ? s.built : []).map((b) => cleanBuilt(b)).filter((b) => Object.keys(b.out).length);
   const spray = { ...base.spray, ...s.spray };
   if (spray.mode === 'auto') spray.mode = 'machines';
   if (!['extra', 'speed', 'machines', 'raw', 'power'].includes(spray.mode)) spray.mode = 'extra';
-  return { ...base, ...s, kind: { ...base.kind, ...s.kind }, spray, rare, pick, built };
-}
-/** 存着的一条生成过的蓝图：只留写法对的；known 给了就只留认识的物品、配方 */
-function cleanBuilt(b, known = null) {
-  const name = (n) => typeof n === 'string' && (!known || PRODUCERS.has(n));
-  const rates = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([n, v]) => name(n) && Number.isFinite(v) && v > 0));
-  const parts = (Array.isArray(b?.parts) ? b.parts : [])
-    .filter((p) => p && name(p.name) && Number.isFinite(p.rate) && p.rate > 0)
-    .map((p) => ({
-      name: p.name,
-      rate: p.rate,
-      machine: typeof p.machine === 'string' ? p.machine : null,
-      count: Number.isFinite(p.count) && p.count > 0 ? Math.round(p.count) : 0,
-      recipe: typeof p.recipe === 'string' && (!known || BY_KEY.has(p.recipe)) ? p.recipe : null,
-      mode: p.mode === 'speed' || p.mode === 'extra' ? p.mode : null,
-      group: Number.isInteger(p.group) ? p.group : 0,
-    }));
-  return { out: rates(b?.out), takes: rates(b?.takes), parts };
+  const out = { ...base, ...s, kind: { ...base.kind, ...s.kind }, spray, rare, pick };
+  delete out.built; // 旧存档里记的生成过的蓝图（以前的供给模式），不再用
+  return out;
 }
 function restore() {
   try {
@@ -230,36 +207,11 @@ function sprayOf(r) {
   return m === 'none' ? null : m;
 }
 
-/** 生成过的蓝图合起来：每种物品做出了多少（done）、从外面接了多少（takes），每分钟 */
-function ledgerOf(built) {
-  const done = new Map();
-  const takes = new Map();
-  for (const b of built) {
-    for (const [n, v] of Object.entries(b.out)) done.set(n, (done.get(n) || 0) + v);
-    for (const [n, v] of Object.entries(b.takes)) takes.set(n, (takes.get(n) || 0) + v);
-  }
-  return { done, takes };
-}
-
 /**
  * 从目标沿选中的配方往下展开，算每组工厂每分钟做几次（x）。和老页面一样：原料、产物里同一种物品先抵消，增产剂自己也喷过；
- * 不一样的是副产物：别的配方顺带产出的先抵掉这种物品的需要，剩下的才由它自己的配方做，用不完的列进「多余的副产物」。
- * 清单、合计照整条线算，生成过的蓝图（state.built）缩在各行下面（recs）。还要做多少另算一遍（rem，选了生成蓝图照它的量）：
- * 生成过的蓝图做出的量先抵掉要的，从外面接的量算进要的；做出的够用了的（full）当外部供应再算一遍，不再往下展开
+ * 不一样的是副产物：别的配方顺带产出的先抵掉这种物品的需要，剩下的才由它自己的配方做，用不完的列进「多余的副产物」
  */
 function solve() {
-  const led = ledgerOf(builtNow());
-  let rem;
-  for (let full = new Set(); ; full = rem.full) {
-    rem = solveWith(led, full);
-    if (rem.full.size === full.size) break;
-  }
-  if (!builtNow().length) return rem;
-  const res = solveWith({ done: new Map(), takes: new Map() }, new Set(), true);
-  res.rem = rem;
-  return res;
-}
-function solveWith({ done, takes }, full, show = false) {
   const goals = state.goals.filter((g) => g.name && g.rate > 0);
   const sp = SPRAY[state.spray.level];
   const add = (map, k, v) => map.set(k, (map.get(k) || 0) + v);
@@ -267,13 +219,13 @@ function solveWith({ done, takes }, full, show = false) {
   // 每种物品从哪来；每个配方一组工厂（几种物品选了同一个配方就共用一组，比如精炼油和氢都用原油精炼）
   const src = new Map();
   const runs = new Map();
-  const todo = [...goals.map((g) => g.name), ...takes.keys()].reverse();
+  const todo = goals.map((g) => g.name).reverse();
   while (todo.length) {
     const name = todo.pop();
     if (src.has(name)) continue;
-    // 喷涂用的增产剂不在这条线里做（用户 2026/12/04：「增产剂不纳入进产线」）：当外部供应、不列进清单，用量照算；目标里有它才做
-    const sprayOnly = sp && name === sp.name && !goals.some((g) => g.name === name) && !takes.has(name);
-    const r = full.has(name) || sprayOnly ? null : sourceOf(name);
+    // 喷涂用的增产剂不在这条线里做：当外部供应、不列进清单，用量照算；目标里有它才做
+    const sprayOnly = sp && name === sp.name && !goals.some((g) => g.name === name);
+    const r = sprayOnly ? null : sourceOf(name);
     src.set(name, r);
     if (!r) continue;
     let u = runs.get(r);
@@ -301,31 +253,6 @@ function solveWith({ done, takes }, full, show = false) {
           moved = true;
         }
       }
-      // 生成过的蓝图从外面接的，比它做出的东西深一层；这张里自己做的几样（清单上原来没有的）照那张的配方从目标往下排
-      for (const b of builtNow()) {
-        const d = Math.min(...Object.keys(b.out).map((n) => depth.get(n) ?? Infinity)) + 1;
-        if (d === Infinity) continue;
-        for (const n of Object.keys(b.takes)) {
-          if (depth.get(n) >= d) continue;
-          depth.set(n, d);
-          moved = true;
-        }
-        const part = new Map(b.parts.map((p) => [p.name, p]));
-        const seen = new Set();
-        for (const queue = Object.keys(b.out).filter((n) => depth.has(n)); queue.length; ) {
-          const n = queue.shift();
-          if (seen.has(n)) continue;
-          seen.add(n);
-          for (const q of BY_KEY.get(part.get(n)?.recipe)?.in || []) {
-            if (!part.has(q.name)) continue;
-            if (!depth.has(q.name)) {
-              depth.set(q.name, depth.get(n) + 1);
-              moved = true;
-            }
-            queue.push(q.name);
-          }
-        }
-      }
     }
   };
   relax();
@@ -344,8 +271,6 @@ function solveWith({ done, takes }, full, show = false) {
     const made = new Map();
     let sprayUse = 0;
     for (const g of goals) add(need, g.name, g.rate);
-    for (const [n, v] of takes) if (src.has(n)) add(need, n, v);
-    for (const [n, v] of done) if (src.get(n)) add(made, n, v);
     for (const u of runs.values()) {
       const k = u.r.kind === '射线接收塔' ? 1 / u.a : 1; // 射线接收站加速的是光子，透镜照样一个用 10 分钟（同老页面的 fixGzSpeed）
       let fed = 0;
@@ -399,29 +324,7 @@ function solveWith({ done, takes }, full, show = false) {
     }
     const u = runs.get(r);
     const own = u.r.out.find((y) => y.name === name).n * u.v * u.x;
-    const part = done.get(name) || 0; // 生成过的蓝图做了的，剩下的才由这组工厂做
-    rows.push({ name, r, u, need: need.get(name) || 0, other: Math.max(0, (made.get(name) || 0) - own - part), part, goal: goals.some((g) => g.name === name) });
-  }
-  // 生成过的够用了的，下一遍当外部供应（solve 再算一遍）
-  const covered = rows.filter((row) => row.part > 0 && row.need - row.part - row.other <= 1e-3 + 1e-6 * row.need).map((row) => row.name);
-  // 做了一部分、还没被别的生成过的蓝图接走的：选别的东西生成蓝图时它从外面接（不然这部分白做），剩下的单独选
-  const cut = new Set(rows.filter((row) => row.part - (takes.get(row.name) || 0) > 1e-3 && !covered.includes(row.name)).map((row) => row.name));
-  // 生成过的蓝图：每样东西下面几行「已完成」（recs；目标那几行能删，这张里别的几样跟着删）。
-  // 清单上原来没有的（那张蓝图里做了、这一页当原料或用不到的）也列一行（orphan）
-  if (show) {
-    const recsOf = new Map();
-    builtNow().forEach((b, i) => {
-      const lead = new Map();
-      for (const p of b.parts) if (!lead.has(p.group)) lead.set(p.group, p.name);
-      const rec = (name, rate, parent, p) => recsOf.set(name, [...(recsOf.get(name) || []), { i, rate, parent, part: p ?? null, from: Object.keys(b.out), sameAs: p && lead.get(p.group) !== name ? lead.get(p.group) : null }]);
-      for (const [name, rate] of Object.entries(b.out)) rec(name, rate, true, b.parts.find((p) => p.name === name));
-      for (const p of b.parts) if (!(p.name in b.out)) rec(p.name, p.rate, false, p);
-    });
-    for (const [name, recs] of recsOf) {
-      let row = rows.find((x) => x.name === name);
-      if (!row) rows.push((row = { name, r: null, u: null, need: need.get(name) || 0, other: 0, goal: false, ext: true, orphan: true }));
-      row.recs = recs;
-    }
+    rows.push({ name, r, u, need: need.get(name) || 0, other: Math.max(0, (made.get(name) || 0) - own), goal: goals.some((g) => g.name === name) });
   }
   const grid = (name) => ICON_AT.get(name) ?? 1e6;
   rows.sort((a, b) => depthOf(a.name) - depthOf(b.name) || grid(a.name) - grid(b.name));
@@ -466,14 +369,14 @@ function solveWith({ done, takes }, full, show = false) {
     if (u.sprayUse > EPS) add(sprayBy, u.machine[0], u.sprayUse);
     power += w;
   }
-  // src：每种物品从哪来（配方或 null），生成无带蓝图用；done、takes：生成过的蓝图合起来（ledgerOf）；full：生成过的够用了的物品
-  return { goals, sp, rows, raw, surplus, fleet, powerBy, sprayBy, power, sprayUse, usedBy, runs, bad, src, done, takes, full: new Set([...full, ...covered]), cut };
+  // src：每种物品从哪来（配方或 null）
+  return { goals, sp, rows, raw, surplus, fleet, powerBy, sprayBy, power, sprayUse, usedBy, runs, bad, src };
 }
 
 /**
  * 顶栏增产剂的几种喷法：extra 全增产、speed 全加速（同以前），machines 设备最少、raw 原料最少、power 用电最少（这三种每组工厂自己挑）。
  * 自己挑的：从全增产出发，一组一组换到别的档，合计少了就留下，直到换哪组都不再少（比台数、原料每分钟加起来、用电，都不取整）。
- * 照整条线挑（生成过的蓝图不扣），不看哪几行自己选过（那几行盖在挑好的上面），所以改一行不会让别的行跟着变；同一份设置挑过就不再挑。
+ * 照整条线挑，不看哪几行自己选过（那几行盖在挑好的上面），所以改一行不会让别的行跟着变；同一份设置挑过就不再挑。
  * 规律（Mk.Ⅲ 设备最少）：上游所有工厂加起来超过这一级不喷时台数的 1.5 倍就增产（Mk.Ⅱ 1 倍、Mk.Ⅰ 0.8 倍），所以靠近原矿的多是加速。
  * 不算采矿机，原矿当白给
  */
@@ -495,9 +398,8 @@ function picksFor(s) {
   state = { ...s, sprayOf: {} };
   try {
     const sp = SPRAY[s.spray.level];
-    const whole = { done: new Map(), takes: new Map() };
     const score = () => {
-      const res = solveWith(whole, new Set());
+      const res = solve();
       let n = 0;
       if (way === 'raw') for (const x of res.raw) n += x.bring;
       else for (const u of res.runs.values()) if (u.machine) n += way === 'power' ? u.count * (POWER[u.machine[0]] || 0) * (u.mode ? sp.power : 1) : u.count;
@@ -550,7 +452,7 @@ function trial(s, keepPicks = false) {
   try {
     if (!keepPicks) autoMode = picksFor(s);
     state = s;
-    return solveWith({ done: new Map(), takes: new Map() }, new Set());
+    return solve();
   } finally {
     state = keepState;
     autoMode = keepMode;
@@ -563,7 +465,6 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const shown = (name) => SHOWN[name] || name;
 /** 设备的量词：熔炉、制造台论「台」，别的（化工厂、研究站、精炼厂、对撞机……）论「座」 */
 const unitOf = (kind) => (kind === '冶炼设备' || kind === '制作台' ? '台' : '座');
-const kindOfMachine = (name) => Object.keys(MACHINES).find((k) => MACHINES[k].some((m) => m[0] === name));
 /** 能改的数（每分钟、数量）：输入框按字数宽，不留一大截空，给名字让地方 */
 const fitWidth = (text) => `width: calc(${String(text).length}ch + 10px)`;
 /** 数字：100 以上留一位小数，1 以上两位，再小三位，末尾的 0 去掉 */
@@ -737,11 +638,10 @@ function fabHtml(u) {
 }
 
 /**
- * 每行的增产剂：等级图标（点开换整张表的等级）＋ 无 / 增产 / 加速 三个并排。亮的是这一行现在的档；
+ * 每行的增产剂：等级图标（点开换整张表的等级）＋ 无 / 增产 / 加速 三个并排。亮的是这一行现在的档（不喷增产剂时都停在「无」）；
  * 和顶栏的喷法给它的不一样（单独选过）的描一圈，再点一下改回跟顶栏。指着哪个，提示换上它整条线跟着变多少
  */
 function sprayHtml(u, first = true) {
-  if (!state.spray.level) return '<span class="same">无</span>'; // 不喷增产剂：这一段照样在，写「无」
   if (u.r.noExtra === null || !u.r.q.length) return '<span class="same">—</span>';
   // 右头写这一组每分钟喷掉多少增产剂（同一组设备只写在第一行；不喷的不写）
   const use = first && u.sprayUse > EPS ? `<span class="spray-n" title="这一组每分钟喷掉的增产剂">${num(u.sprayUse)}<span class="u">/分</span></span>` : '';
@@ -749,13 +649,10 @@ function sprayHtml(u, first = true) {
   const cur = u.mode || 'none';
   const key = esc(u.r.key);
   const seg = (v, label, off = false) => `<button class="seg-b" type="button" role="radio" aria-checked="${cur === v}" data-act="row-spray" data-key="${key}" data-v="${v}"${off ? ' disabled title="这个配方不能增产"' : ''}>${label}</button>`;
-  return `<div class="spray-row"><div class="spray-ctl"><button class="lv-pick" type="button" data-act="level" title="${esc(shown(sp.name))}，点开换等级（整张表一起换）">${ic(sp.name, 's18')}</button><div class="seg${state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速')}</div></div>${use}</div>`;
-}
-/** 顶栏的喷法给这一行的档：'extra' | 'speed' | 'none' */
-function wayMode(r) {
-  let m = PICKING.has(state.spray.mode) ? autoMode.get(r.key) || 'extra' : state.spray.mode;
-  if (m === 'extra' && r.noExtra) m = 'speed';
-  return m;
+  const lv = sp
+    ? `<button class="lv-pick" type="button" data-act="level" title="${esc(shown(sp.name))}，点开换等级（整张表一起换）">${ic(sp.name, 's18')}</button>`
+    : `<button class="lv-pick" type="button" data-act="level" title="不喷增产剂，点开选等级（整张表一起换）">${ic(SPRAY[3].name, 's18 off')}</button>`;
+  return `<div class="spray-row"><div class="spray-ctl">${lv}<div class="seg${sp && state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速')}</div></div>${use}</div>`;
 }
 /** 这一行换成 v（'none' | 'speed' | 'extra'）整条线的台数、用电变多少（别的行照现在的不动，和点了以后一样） */
 function sprayEffect(key, v) {
@@ -773,6 +670,7 @@ const SEG_LABEL = { none: '无', extra: '增产', speed: '加速' };
 function segTip(b) {
   const r = BY_KEY.get(b.dataset.key);
   const v = b.dataset.v;
+  if (!state.spray.level) return '不喷增产剂：要喷先点前面的图标选等级';
   if (b.getAttribute('aria-checked') === 'true') {
     return state.sprayOf[r.key] ? `这一行单独选的，再点一下改回跟顶栏（${wayFace(state.spray.mode)}：${SEG_LABEL[wayMode(r)]}）` : `跟顶栏（${wayFace(state.spray.mode)}）`;
   }
@@ -791,45 +689,23 @@ function rowHtml(row, res) {
   const n = row.need > EPS ? `<input class="n n-edit" type="number" min="0" step="any" inputmode="decimal" value="${shownNeed}" style="${fitWidth(shownNeed)}" data-item="${esc(row.name)}" title="改这个数，目标按比例跟着变" aria-label="${esc(row.name)}每分钟，改了目标按比例跟着变">` : `<span class="n">${num(row.need)}</span>`;
   // 物品和每分钟一栏：名字靠左、每分钟靠右（数字右边对齐成一列）
   const rate = `<span class="rate-n">${n}<span class="u">/分</span>${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</span>`;
-  const recs = (row.recs || []).map((x, k) => recHtml(x, row, res, k === row.recs.length - 1)).join('');
-  // 外部供应的；只因为生成过的蓝图里做了才列出来的（orphan：这一页当原料，或者用不到了）不能改成自己做
+  // 本来能做、改成外部供应（或原料）的：留一行，配方那格点了能改回来
   if (row.ext) {
-    return `<tr class="is-ext${recs ? ' has-rec' : ''}">
+    return `<tr class="is-ext">
 <td class="c-item"><div class="it-row"><div class="it"${tip}>${ibox(row.name, 'ext')}<span class="nm">${esc(row.name)}</span></div>${rate}</div></td>
 <td class="c-fab"><span class="same">${row.need > EPS ? '从别处运来，这条线不做' : ''}</span></td>
 <td class="c-spray"></td>
-<td class="c-recipe">${row.orphan ? '' : `<button class="cell recipe changed" type="button" data-act="recipe" data-item="${esc(row.name)}" title="改回这条线自己做">外部供应</button>`}</td>${res.hasRec ? '<td class="c-ext"></td>' : ''}</tr>${recs}`;
+<td class="c-recipe"><button class="cell recipe changed" type="button" data-act="recipe" data-item="${esc(row.name)}" title="改回这条线自己做">外部供应</button></td></tr>`;
   }
   // 有别的做法、或者能改成外部供应（目标不能）才是下拉；目标又只有一种做法的就是字
   const recipe = alts > 1 || !row.goal
     ? `<button class="cell recipe${state.recipe[row.name] ? ' changed' : ''}" type="button" data-act="recipe" data-item="${esc(row.name)}" title="${row.goal ? '换配方' : '换配方，或改成外部供应'}">${recipeHtml(row.r)}${alts > 1 ? `<span class="alt">${alts} 种</span>` : ''}</button>`
     : `<span class="cell recipe static">${recipeHtml(row.r)}</span>`;
-  const cls = [row.goal && 'is-goal', recs && 'has-rec'].filter(Boolean).join(' ');
-  return `<tr data-item="${esc(row.name)}"${cls ? ` class="${cls}"` : ''}>
+  return `<tr data-item="${esc(row.name)}"${row.goal ? ' class="is-goal"' : ''}>
 <td class="c-item"><div class="it-row"><button class="it" type="button" data-act="pick-row" data-item="${esc(row.name)}" aria-pressed="false" data-tip="${esc(tipText)}"${tip}>${ibox(row.name)}<span class="nm">${esc(row.name)}</span>${row.goal ? '<span class="tag">目标</span>' : ''}</button>${rate}</div></td>
 <td class="c-fab">${row.first ? fabHtml(row.u) : `<span class="same">和「${esc(row.u.leader)}」同一组设备</span>`}</td>
 <td class="c-spray">${sprayHtml(row.u, row.first)}</td>
-<td class="c-recipe">${recipe}</td>${res.hasRec ? '<td class="c-ext"></td>' : ''}</tr>${recs}`;
-}
-
-/**
- * 那一行下面缩进的一条「已完成」：减掉的量，设备、配方照那张蓝图写，不能改。
- * 这张蓝图的目标那条右边有 ×，删掉整张的记录（这张里别的几样跟着删）；别的几样只写已完成
- */
-function recHtml(x, row, res, last) {
-  const p = x.part;
-  const r = p?.recipe ? BY_KEY.get(p.recipe) : null;
-  const fab = !p ? '' : p.count ? `<div class="fab"><span class="cell static">${p.machine ? `${ic(p.machine, 's24')}<span class="lbl">${shown(p.machine)}</span>` : ''}</span><span class="count"><b>${p.count}</b><span class="u">${unitOf(kindOfMachine(p.machine))}</span></span></div>` : x.sameAs ? `<span class="same">和「${esc(x.sameAs)}」同一组设备</span>` : '';
-  const spray = `<td class="c-spray"><span class="lbl muted">${!p ? '' : p.mode === 'extra' ? '增产' : p.mode === 'speed' ? '加速' : '无'}</span></td>`;
-  const tag = x.parent
-    ? `<span class="xtag done rec-tag"><i class="ico i-check" aria-hidden="true"></i>已完成<button class="rec-x" type="button" data-act="rec-rm" data-i="${x.i}" title="删掉这条记录，这张蓝图里的别的几样一起删" aria-label="删掉${esc(row.name)}的这条已完成记录">${X_ICON}</button></span>`
-    : `<span class="xtag done rec-tag" title="在${esc(quoteAll(x.from))}的蓝图里，删那条记录时一起删"><i class="ico i-check" aria-hidden="true"></i>已完成</span>`;
-  return `<tr class="is-rec${last ? ' rec-last' : ''}">
-<td class="c-item"><div class="it-row"><div class="it">${ibox(row.name, 'done sm')}<span class="nm">${esc(row.name)}</span></div><span class="rate-n"><span class="n">−${num(x.rate)}</span><span class="u">/分</span></span></div></td>
-<td class="c-fab">${fab}</td>
-${spray}
-<td class="c-recipe">${r ? `<span class="cell recipe static">${recipeHtml(r)}</span>` : ''}</td>
-<td class="c-ext">${tag}</td></tr>`;
+<td class="c-recipe">${recipe}</td></tr>`;
 }
 
 // ---------- 合计：能点的方块（喷了增产剂四个，不喷三个），下面那块跟着换 ----------
@@ -934,9 +810,6 @@ function surplusHtml(res) {
 }
 
 function renderSheet(res) {
-  const done = res.goals.length > 0 && res.goals.every((g) => (res.rem || res).full.has(g.name));
-  $('#sheet-done').hidden = !done;
-  $('#sheet-done .archive-btn').hidden = !active;
   $('#summary').hidden = !res.goals.length;
   syncDock();
   if (res.goals.length) renderSummary(res);
@@ -944,10 +817,9 @@ function renderSheet(res) {
     $('#body').innerHTML = `<div class="panel empty"><p>先选一个想做的东西，再填每分钟要多少个</p><div class="quick">${QUICK.map((n) => `<button type="button" data-act="quick" data-item="${n}">${ibox(n, 'sm')}${n}</button>`).join('')}</div></div>`;
     return;
   }
-  // 改成外部供应在配方的下拉里；最右边一列只在有「已完成」记录时才有（放那几行的标记）
-  res.hasRec = res.rows.some((row) => row.recs?.length);
-  const head = `<thead><tr><th class="c-item"><span class="th2"><span>物品</span><span>每分钟</span></span></th><th class="c-fab"><span class="th2"><span>设备</span><span>数量</span></span></th><th class="c-spray"><span class="th2"><span>增产剂</span><span>用量/分</span></span></th><th class="c-recipe">配方</th>${res.hasRec ? '<th class="c-ext"><span class="sr">已完成</span></th>' : ''}</tr></thead>`;
-  const colgroup = `<colgroup>${'<col>'.repeat(4 + (res.hasRec ? 1 : 0))}</colgroup>`; // 宽屏分段时 layoutCols 写每列宽
+  // 改成外部供应在配方的下拉里
+  const head = '<thead><tr><th class="c-item"><span class="th2"><span>物品</span><span>每分钟</span></span></th><th class="c-fab"><span class="th2"><span>设备</span><span>数量</span></span></th><th class="c-spray"><span class="th2"><span>增产剂</span><span>用量/分</span></span></th><th class="c-recipe">配方</th></tr></thead>';
+  const colgroup = `<colgroup>${'<col>'.repeat(4)}</colgroup>`; // 宽屏分段时 layoutCols 写每列宽
   const table = res.rows.length ? `<section class="panel"><table class="list">${colgroup}${head}<tbody>${res.rows.map((row) => rowHtml(row, res)).join('')}</tbody></table></section>` : '';
   $('#body').innerHTML = table + surplusHtml(res); // 原料挪到上面合计的「原料」那栏
   fitSheet();
@@ -982,22 +854,17 @@ function dockCols() {
   stats.style.setProperty('--seg-pad', `${segPad}px`);
 }
 /**
- * 清单 900 像素以上（窗口大约 1250 以上）：分成和顶上细栏一样宽的几段——物品和每分钟、设备和台数、增产剂、配方和外部（不喷增产剂时三段），
- * 跟着清单变宽；名字从段首往里 20 像素起靠左（和细栏、表头一条线），每分钟、台数靠这一段的右边。配方长了在自己那段里折行
+ * 清单分成和顶上细栏一样宽的四段——物品和每分钟、设备和台数、增产剂（不喷时写「无」）、配方，跟着清单变宽；
+ * 名字从段首往里靠左（和细栏、表头一条线），每分钟、台数靠这一段的右边。配方长了在自己那段里折行
  */
 function layoutCols(list) {
   const cols = [...list.querySelectorAll('col')];
-  const ext = !!list.querySelector('th.c-ext'); // 有「已完成」记录时最右边多一列放标记，和配方那段分一段的宽
-  const segs = cols.length - (ext ? 1 : 0); // 一律四段（不喷增产剂时增产剂那段写「无」）
-  const unit = list.parentElement.clientWidth / segs; // 量清单卡片里面的宽：表格自己按内容排时可能已经撑出去了
+  const unit = list.parentElement.clientWidth / cols.length; // 量清单卡片里面的宽：表格自己按内容排时可能已经撑出去了
   // 每段最窄 240（设备名、增产剂按钮＋用量放得下）；再窄就排卡片
   segPx = null;
   if ($('#body').clientWidth <= 660 || unit < 240) return false;
-  const EXT = 112; // 「已完成」标记
-  const w = Array(segs).fill(unit);
-  segPx = [...w];
-  if (ext) w.push(EXT), (w[segs - 1] -= EXT);
-  cols.forEach((c, i) => (c.style.width = `${w[i]}px`));
+  segPx = cols.map(() => unit);
+  for (const c of cols) c.style.width = `${unit}px`;
   list.classList.toggle('narrow', unit < 260); // 窄的时候增产剂按钮收紧一点
   // 段和段之间的空以分隔线为轴两边一样宽：60（两边各 30），窄了 40（各 20）；顶上细栏的字跟着挪（dockCols）
   segPad = unit < 300 ? 20 : 30;
@@ -1122,8 +989,7 @@ function closeTab(i) {
   });
 }
 /**
- * 归档（页面上的 ×、右键菜单、拖到总页面上、做完时生产清单右边的按钮）：这一页的目标并进总页面，同种物品量加起来，
- * 生成过的蓝图也记进总页面（做好的那部分在总页面里是已完成，不会再生成一遍）；
+ * 归档（页面上的 ×、右键菜单、拖到总页面上）：这一页的目标并进总页面，同种物品量加起来；
  * 传送带、设备、增产剂这些都用总页面的，这一页自己的设置不要了。换到总页面看并进来的；几秒内能撤销
  */
 function archiveTab(i) {
@@ -1131,7 +997,6 @@ function archiveTab(i) {
   save();
   const total = tabs[0].state;
   const before = structuredClone(total.goals);
-  const builtBefore = total.built.slice();
   const [gone] = tabs.splice(i, 1);
   for (const g of gone.state.goals) {
     if (!g.name || !(g.rate > 0)) continue;
@@ -1139,7 +1004,6 @@ function archiveTab(i) {
     if (same) same.rate += g.rate;
     else total.goals.push({ name: g.name, rate: g.rate });
   }
-  total.built.push(...structuredClone(gone.state.built));
   active = 0;
   state = total;
   closeMenu();
@@ -1149,7 +1013,6 @@ function archiveTab(i) {
     run: () => {
       save();
       tabs[0].state.goals = before;
-      tabs[0].state.built = builtBefore;
       const at = Math.min(i, tabs.length);
       tabs.splice(at, 0, gone);
       if (at <= active) active++;
@@ -1319,10 +1182,7 @@ let picks = null; // 最近画的那次选择（指着一行时找和它相关�
 function pickOf(res) {
   const rows = res ? res.rows.filter((row) => row.u) : [];
   const runOf = new Map(rows.map((row) => [row.name, row.u]));
-  // 生成过的（做好了的、做了一部分还没被接走的）不跟着用它的一起做：那张蓝图从外面接，要再做就单独选
-  const rem = res?.rem;
-  const stop = rem ? new Set([...rem.full, ...rem.cut]) : new Set();
-  const below = (u) => [...u.r.in.map((q) => q.name), ...(u.mode && res.sp ? [res.sp.name] : [])].filter((n) => !stop.has(n)).map((n) => runOf.get(n)).filter((v) => v && v !== u);
+  const below = (u) => [...u.r.in.map((q) => q.name), ...(u.mode && res.sp ? [res.sp.name] : [])].map((n) => runOf.get(n)).filter((v) => v && v !== u);
   const reach = (u) => {
     const d = new Map();
     for (let level = [u], k = 1; level.length; k++) {
@@ -1439,7 +1299,7 @@ function lightRows(tr) {
 function nudgePick() {
   const list = $('.list');
   if (!last?.goals.length) return toast('先选一个目标，再生成蓝图');
-  if (!list || !pickOf(last).rows.length) return toast(!$('#sheet-done').hidden && active ? '这一页都做完了，点生产清单右边的「归档」并进总页面' : '这一页没有要自己做的东西了');
+  if (!list || !pickOf(last).rows.length) return toast('这一页没有要自己做的东西了');
   for (const el of [list, $('#pick-hint')]) {
     el.classList.remove('nudge');
     void el.offsetWidth;
@@ -1450,51 +1310,38 @@ function nudgePick() {
 }
 
 /**
- * 选上的那几样连同它们用到的，交给 fn 生成蓝图。选的正好是全部目标、这一页又没生成过就是整条线（和全选时一样）；
- * 不然每样选的照还要做的量（rem：减去没选进来的配方顺带产出的、生成过的）当目标，都做好了的照清单上的量重新生成一张；
- * 照这一页的设置重算一遍，台数和清单上一样。生成过的（做好了的、做了一部分还没被接走的）这张蓝图里从外面接
+ * 选上的那几样连同它们用到的，交给 fn 生成蓝图。选的正好是全部目标就是整条线（和全选时一样）；
+ * 不然每样选的照还要做的量（减去没选进来的配方顺带产出的）当目标，照这一页的设置重算一遍，台数和清单上一样
  */
 function picked(res, fn) {
   const { rows, tops, inside } = pickOf(res);
   const goalRows = rows.filter((row) => row.goal);
-  if (!builtNow().length && goalRows.length && goalRows.every((row) => tops.has(row.u))) return fn(res);
-  const rem = res.rem || res;
+  if (goalRows.length && goalRows.every((row) => tops.has(row.u))) return fn(res);
   const own = new Set(rows.filter((row) => tops.has(row.u) || inside.has(row.u)).map((row) => row.name));
-  // 在算出的 r 里还要这组工厂做多少：减去没选进来的配方顺带产出的、生成过的
-  const left = (r, name) => {
-    const row = r.rows.find((x) => x.name === name && x.u);
+  // 还要这组工厂做多少：减去没选进来的配方顺带产出的
+  const left = (name) => {
+    const row = res.rows.find((x) => x.name === name && x.u);
     if (!row) return 0;
     let other = 0;
-    for (const u of r.runs.values()) if (!u.by.some((n) => own.has(n))) for (const o of u.r.out) if (o.name === name) other += o.n * u.v * u.x;
-    return row.need - other - (row.part || 0);
+    for (const u of res.runs.values()) if (!u.by.some((n) => own.has(n))) for (const o of u.r.out) if (o.name === name) other += o.n * u.v * u.x;
+    return row.need - other;
   };
-  let goals = [];
+  const goals = [];
   // 顺序：原来的目标在前，再按清单
   for (const name of new Set([...res.goals.map((g) => g.name), ...rows.map((row) => row.name)])) {
     const row = rows.find((x) => x.name === name);
     if (!row || !tops.has(row.u)) continue;
-    let rate = left(rem, name);
-    if (rate <= 1e-6 && rem !== res) rate = left(res, name);
+    const rate = left(name);
     if (rate > 1e-6) goals.push({ name, rate });
   }
   if (!goals.length) {
     toast('选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西');
     return null;
   }
-  const ext = {};
-  for (const n of [...rem.full, ...rem.cut]) if (!goals.some((g) => g.name === n)) ext[n] = 'ext';
   const keep = state;
-  const sub = (list) => {
-    state = { ...keep, goals: list, recipe: { ...keep.recipe, ...ext }, built: [] };
-    return solve();
-  };
   try {
-    // 做了一部分的也选上了、这次别的选上的又要用它：在这张里一起做，它自己的目标只要还差的
-    if (goals.some((g) => rem.cut.has(g.name))) {
-      const used = sub(goals.filter((g) => !rem.cut.has(g.name)));
-      goals = goals.map((g) => (rem.cut.has(g.name) ? { ...g, rate: g.rate - needIn(used, g.name) } : g)).filter((g) => g.rate > 1e-6);
-    }
-    return fn(sub(goals));
+    state = { ...keep, goals };
+    return fn(solve());
   } finally {
     state = keep;
   }
@@ -1517,8 +1364,8 @@ function blueprintPlan(res) {
   const ids = GAME_IDS;
   const plan = { from: '量产量化计算器', targets: [], ext: [], recipes: {} };
   for (const g of res.goals) if (ids[g.name]) plan.targets.push({ id: ids[g.name], rate: Number(g.rate.toFixed(3)) });
-  // 外部供应：自己改成外部供应、原料的（同老页面的「排除」）；默认就当原料的（如轨道采集的氢）照旧由蓝图页自己定
-  // 生成过的也从外面来（picked 算的时候改成了外部供应）；左栏珍奇矿点成「有」、直接开采的（有机晶体这种本来能做的），蓝图页那边也得当原矿
+  // 外部供应：自己改成外部供应、原料的（同老页面的「排除」）；默认就当原料的（如轨道采集的氢）照旧由蓝图页自己定。
+  // 左栏珍奇矿点成「有」、直接开采的（有机晶体这种本来能做的），蓝图页那边也得当原矿
   const minedByChoice = (name) => state.rare[name] === true && (PRODUCERS.get(name) || []).some((r) => !r.source);
   for (const x of res.raw) if (ids[x.name] && (['ext', 'raw'].includes(state.recipe[x.name]) || minedByChoice(x.name))) plan.ext.push(ids[x.name]);
   const defs = { items: [], recipes: [] };
@@ -1563,8 +1410,7 @@ function blueprintPlan(res) {
 }
 
 let bpFrom = null; // 开蓝图页的那一页
-let bpExt = {}; // 那张蓝图从外面接的、这一页生成过的物品：{ 物品: 'ext' }（记 takes 用）
-let bpDone = null; // 蓝图页做好的那张：{ targets: [{ id, rate }] 做的是哪几样, kind: 无带蓝图是 'beltless' }，关弹层回来时标成已完成
+let bpDone = null; // 蓝图页做好了一张：'beltless'（无带蓝图，复制了）或 'belt'，关弹层回来时提示一下
 function openBlueprint() {
   if (!pickOf(last).tops.size) return nudgePick();
   const plan = picked(last, blueprintPlan);
@@ -1576,9 +1422,6 @@ function openBlueprint() {
 function openGenerator(plan) {
   bpFrom = tabs[active];
   bpDone = null;
-  const nameOf = itemNames();
-  const done = (last?.rem || last)?.done;
-  bpExt = Object.fromEntries(plan.ext.map((id) => nameOf.get(id)).filter((n) => done?.has(n)).map((n) => [n, 'ext']));
   let box = $('#bp-box');
   if (!box) {
     box = document.createElement('div');
@@ -1603,84 +1446,21 @@ function closeBlueprint() {
   box.hidden = true;
   box.replaceChildren(); // 连页面一起关掉：还在排布的话，后台的线程也停下（再点「生成蓝图」本来就是重开一页）
   document.body.style.overflow = '';
-  if (bpDone && bpFrom === tabs[active]) {
-    toast(bpDone.kind === 'beltless' ? '无带蓝图已复制' : '蓝图生成好了');
-  }
+  if (bpDone && bpFrom === tabs[active]) toast(bpDone === 'beltless' ? '无带蓝图已复制' : '蓝图生成好了');
   bpDone = null;
 }
-// 蓝图页最上面「返回计算器」在弹层里点时发 dsphc-close 过来；每排好一张（无带蓝图是复制了）发 dsphc-done，带着那张的目标（bridge.js，generator.html 开头引入）
+// 蓝图页最上面「返回计算器」在弹层里点时发 dsphc-close 过来；每排好一张（无带蓝图是复制了）发 dsphc-done（bridge.js，generator.html 开头引入）
 addEventListener('message', (e) => {
   // 只认弹层里的蓝图页（双击文件打开时来源一律是 null，按是不是那个框架认）和本页自己
   if (e.source !== $('#bp-box iframe')?.contentWindow && e.origin !== location.origin) return;
   if (e.data === 'dsphc-close') closeBlueprint();
-  else if (e.data?.type === 'dsphc-done' && Array.isArray(e.data.targets)) bpDone = { targets: e.data.targets, kind: e.data.kind, made: e.data.made };
+  else if (e.data?.type === 'dsphc-done') bpDone = e.data.kind === 'beltless' ? 'beltless' : 'belt';
 });
-
-const itemNames = () => new Map(Object.entries(GAME_IDS).map(([name, id]) => [id, name]));
-/** 照这一页的设置算一张生成过的蓝图：目标 out，ext 里的从外面接（记进 takes） */
-function entryFor(out, ext) {
-  const keep = state;
-  state = { ...keep, goals: Object.entries(out).map(([name, rate]) => ({ name, rate })), recipe: { ...keep.recipe, ...ext }, built: [] };
-  try {
-    const res = solve();
-    const takes = {};
-    for (const x of res.raw) if (ext[x.name] && x.bring > EPS) takes[x.name] = x.bring;
-    const parts = [];
-    [...res.runs.values()].forEach((u, group) => {
-      if (!(u.count > 1e-6)) return;
-      let count = Math.ceil(u.count - 1e-6);
-      for (const name of u.by) {
-        const rate = u.r.out.find((o) => o.name === name).n * u.v * u.x;
-        if (rate <= EPS) continue;
-        parts.push({ name, rate, machine: u.machine?.[0] ?? null, count, recipe: u.r.key, mode: u.mode, group });
-        count = 0;
-      }
-    });
-    return { out, takes, parts };
-  } finally {
-    state = keep;
-  }
-}
-/** 底部提示带「撤销」：撤回到 before（哪怕已经换到别的页面） */
-function toastUndo(msg, before, tab) {
-  toast(msg, {
-    label: '撤销',
-    run: () => {
-      tab.state = filled(JSON.parse(before));
-      if (tabs[active] === tab) state = tab.state;
-      update({ goals: true });
-    },
-  });
-}
-/** 删掉一张生成过的蓝图的记录（目标那条右边的 ×）：它的目标和里面的几样都改回这条线自己做 */
-function removeBuilt(i) {
-  const b = state.built[i];
-  if (!b) return;
-  const before = JSON.stringify(state);
-  state.built.splice(i, 1);
-  update();
-  toastUndo(`删掉了${quoteAll(Object.keys(b.out))}的已完成记录`, before, tabs[active]);
-}
-/** 旧存档的「已完成」（recipe 里写 'done'，没记量）：照现在要的量，每样记成一张生成过的蓝图 */
-function migrateDone(s) {
-  const names = Object.keys(s.recipe).filter((n) => s.recipe[n] === 'done');
-  if (!names.length) return;
-  const keep = state;
-  for (const n of names) s.recipe[n] = 'ext';
-  state = s;
-  try {
-    const needs = solve().raw.filter((x) => names.includes(x.name) && x.need > EPS);
-    for (const n of names) delete s.recipe[n];
-    for (const x of needs) s.built.push(entryFor({ [x.name]: x.need }, {}));
-  } finally {
-    state = keep;
-  }
-}
 
 // ---------- 生成无带蓝图：开蓝图生成器、标成无带的（beltless），到了那边点「生成蓝图」才照那边的设置出 ----------
 function makeBeltless() {
   if (!pickOf(last).tops.size) return nudgePick();
-  // 和「生成蓝图」一样开蓝图生成器：那边出图、看数、复制，复制了回来标成已完成
+  // 和「生成蓝图」一样开蓝图生成器：那边出图、看数、复制
   const plan = picked(last, blueprintPlan);
   if (!plan) return;
   plan.auto = false;
@@ -1793,8 +1573,6 @@ document.addEventListener('click', (e) => {
       return addTab();
     case 'tab-archive':
       return archiveTab(i);
-    case 'archive':
-      return archiveTab(active);
     case 'theme':
       return window.dsphcTheme?.(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     case 'lang':
@@ -1821,8 +1599,6 @@ document.addEventListener('click', (e) => {
       }, { goals: true });
     case 'ext-rm':
       return commit(() => delete state.recipe[t.dataset.item]);
-    case 'rec-rm':
-      return removeBuilt(i);
     case 'rare':
       // 实线（用着）点了是「这个星球没有」，虚线点了是「有」
       return commit(() => (state.rare[t.dataset.item] = t.getAttribute('aria-pressed') !== 'true'));
@@ -1862,6 +1638,11 @@ document.addEventListener('click', (e) => {
     case 'row-spray': {
       // 点自己单独选过的那档、或者正好是顶栏给的那档：改回跟顶栏；别的记成这一行单独选的
       const key = t.dataset.key;
+      if (!state.spray.level) {
+        // 不喷增产剂：停在「无」，点了不变；要喷先选等级
+        if (v !== 'none') toast('不喷增产剂：要喷先点前面的图标选等级');
+        return;
+      }
       return commit(() => {
         if (state.sprayOf[key] === v || v === wayMode(BY_KEY.get(key))) delete state.sprayOf[key];
         else state.sprayOf[key] = v;
@@ -1894,14 +1675,29 @@ document.addEventListener('click', (e) => {
 // 增产剂菜单要打开了：几种喷法的数还没算就马上算
 for (const ev of ['pointerover', 'focusin']) $('#toolbar').addEventListener(ev, (e) => e.target.closest?.('.spray-wrap') && fillWays(true));
 
-// 合计的方块：用鼠标时指上去就换下面那块明细，不用点（手指照旧点）
+// 合计的方块：用鼠标时指着停一下（HOVER_MS）再换下面那块明细，不用点；一路划过去不跟着换（手指照旧点）
+const HOVER_MS = 300;
+let hoverTile = null;
+let hoverTimer = 0;
+const dropHover = () => {
+  clearTimeout(hoverTimer);
+  hoverTile = null;
+};
 $('#stats').addEventListener('pointerover', (e) => {
   if (e.pointerType !== 'mouse' || !last) return;
-  const t = e.target.closest?.('.stat');
-  if (!t || t.dataset.v === view) return;
-  view = t.dataset.v;
-  renderSummary(last);
+  const v = e.target.closest?.('.stat')?.dataset.v ?? null;
+  if (v === hoverTile) return; // 还在同一块里（指到了里面的字）：接着等
+  dropHover();
+  if (!v || v === view) return;
+  hoverTile = v;
+  hoverTimer = setTimeout(() => {
+    hoverTile = null;
+    if (view === v || !last) return;
+    view = v;
+    renderSummary(last);
+  }, HOVER_MS);
 });
+$('#stats').addEventListener('pointerleave', dropHover);
 
 $('#body').addEventListener('pointerover', (e) => lightRows(e.target.closest?.('.list tbody tr[data-item]') || null));
 $('#body').addEventListener('pointerleave', () => lightRows(null));
@@ -2066,13 +1862,11 @@ renderLang();
 renderExt();
 try {
   loadData();
-  // 存着的设置里有这份 data.js 不认识的物品、配方：每一档都去掉
+  // 存着的设置里有这份 data.js 不认识的物品、配方（还有旧存档的 'done' 已完成）：每一档都去掉
   for (const { state: s } of tabs) {
     s.goals = s.goals.filter((g) => PRODUCERS.has(g.name) || ICON_AT.has(g.name));
-    for (const [k, v] of Object.entries(s.recipe)) if (!PRODUCERS.has(k) || (v !== 'raw' && v !== 'ext' && v !== 'done' && !BY_KEY.has(v))) delete s.recipe[k];
+    for (const [k, v] of Object.entries(s.recipe)) if (!PRODUCERS.has(k) || (v !== 'raw' && v !== 'ext' && !BY_KEY.has(v))) delete s.recipe[k];
     if (Array.isArray(s.pick)) s.pick = s.pick.filter((n) => PRODUCERS.has(n));
-    s.built = s.built.map((b) => cleanBuilt(b, true)).filter((b) => Object.keys(b.out).length);
-    migrateDone(s);
   }
   update({ goals: true });
 } catch (err) {
