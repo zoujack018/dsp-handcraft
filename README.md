@@ -10,7 +10,7 @@ Pick a product and a rate per minute, and get a complete production-line bluepri
 
 - Comes with a production calculator: **https://dspbp.com/en/calc/**. Pick targets and rates, see how many of each building and how much raw material you need, then click Generate blueprint to send the line to the generator (or make a beltless blueprint). Its recipe data comes from [DSQ](https://github.com/122474363/DSQ).
 - Runs entirely in your browser: no install, no account, works offline. To keep a copy, download the ZIP and open `en/index.html` (the calculator is `en/calc/index.html`).
-- Choose belts, sorters, smelters, assemblers, labs, proliferator, power (Tesla Towers or Satellite Substations) and logistics (belts in and out, storage, or Interstellar Logistics Stations).
+- Choose belts, sorters, smelters, assemblers, labs, proliferator, power (Tesla Towers or Satellite Substations) and logistics (belts in and out, storage, or Interstellar / Planetary Logistics Stations).
 - Every blueprint is checked independently before you copy it: collisions, belt connections, sorter reach, power coverage.
 - Also generates fractionator arrays for deuterium.
 - Game mechanics notes: **https://dspbp.com/en/tips/** (belt throughput and stacking, real Pile Sorter speeds, collision boxes, how latitude affects blueprints and more).
@@ -19,7 +19,7 @@ English is new in 3.3. If a name or sentence reads wrong, or a blueprint does no
 
 ## 中文
 
-选好目标产物和每分钟产量，自动排出产线蓝图，复制后贴进游戏。按玩家手搓的风格排：每种物品走自己的带，工厂分行、行间夹传送带通道，分拣器都紧挨着。当前版本 3.3.8（2026/11/21）。
+选好目标产物和每分钟产量，自动排出产线蓝图，复制后贴进游戏。按玩家手搓的风格排：每种物品走自己的带，工厂分行、行间夹传送带通道，分拣器都紧挨着。当前版本 3.3.9（2026/12/03）。
 
 **直接用：https://dspbp.com/** 打不开时点右上角绿色的 Code → Download ZIP，解压后双击 `index.html`，不用联网、不用安装。
 
@@ -33,6 +33,7 @@ English is new in 3.3. If a name or sentence reads wrong, or a blueprint does no
 
 ## 3.3 更新
 
+- 3.3.9：物流站可以选行星内物流运输站（感谢 MartinAlfie）；喷增产剂可以选「加速」；蓝图长宽比可以自己填，会尽量往这个比例排、也不会更细长；无带蓝图的物流站能点开改供需和上限，充能功率等设置以前写错了，现在照游戏默认；无带蓝图选「不配电」时不再放电力塔。
 - 3.3.8：量产计算器和生成器第一次打开时默认用上珍奇矿（光栅石、单极磁石、金伯利矿石、可燃冰等），星球上没有的点一下关掉；以前用过的设置照旧。
 - 3.3.7：首页底下的游戏机制小知识改成一张卡片，按分组点进去。
 - 3.3.6：游戏机制页改版（左边目录、每条标出关键数、页头直接去生成器），量产计算器左栏底下也能点进去。
