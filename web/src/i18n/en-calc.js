@@ -39,6 +39,8 @@ export default {
   'QQ 群 53309723': 'QQ group 53309723',
   '{0}（点击换一种）': '{0} (click to change)',
   '{0}每分钟产量': '{0} per minute',
+  '改这个数，目标按比例跟着变': 'Change this and the targets scale to match',
+  '{0}每分钟，改了目标按比例跟着变': '{0} per minute; changing it scales the targets',
   '移除{0}': 'Remove {0}',
   '/分': '/min',
   '改回自己生产': 'Make it in this line again',

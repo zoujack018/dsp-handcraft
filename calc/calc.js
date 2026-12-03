@@ -601,7 +601,10 @@ function rowHtml(row, res) {
   const used = res.usedBy.get(row.name);
   const tipText = used ? `用在：${[...new Set(used)].join('、')}` : '';
   const tip = tipText ? ` title="${esc(tipText)}"` : '';
-  const rate = `<td class="c-rate"><span class="n">${num(row.need)}</span>${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</td>`;
+  // 每分钟能改：改成多少，所有目标按同一个比例跟着变（这张表里的数都和目标成正比）
+  const shownNeed = Number(row.need.toFixed(row.need >= 100 ? 1 : row.need >= 1 ? 2 : 3));
+  const n = row.need > EPS ? `<input class="n n-edit" type="number" min="0" step="any" inputmode="decimal" value="${shownNeed}" data-item="${esc(row.name)}" title="改这个数，目标按比例跟着变" aria-label="${esc(row.name)}每分钟，改了目标按比例跟着变">` : `<span class="n">${num(row.need)}</span>`;
+  const rate = `<td class="c-rate">${n}${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</td>`;
   const recs = (row.recs || []).map((x, k) => recHtml(x, row, res, k === row.recs.length - 1)).join('');
   // 外部供应的；只因为生成过的蓝图里做了才列出来的（orphan：这一页当原料，或者用不到了）不能改成自己做
   if (row.ext) {
@@ -1536,7 +1539,7 @@ const closePills = (except) => {
 };
 
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#plans input')) return; // 正在改名
+  if (e.target.closest('#plans input, .n-edit')) return; // 正在改名、改每分钟
   const menuOpen = !$('#menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
   const pick = e.target.closest('[data-pick]');
   if (pick) return pickGoal(pick.dataset.pick);
@@ -1664,6 +1667,20 @@ document.addEventListener('click', (e) => {
 
 $('#body').addEventListener('pointerover', (e) => lightRows(e.target.closest?.('.list tbody tr[data-item]') || null));
 $('#body').addEventListener('pointerleave', () => lightRows(null));
+
+// 清单里改某样东西的每分钟：所有目标乘同一个比例，让这一样正好是填的数
+$('#body').addEventListener('change', (e) => {
+  const el = e.target.closest?.('.n-edit');
+  if (!el || !last) return;
+  const cur = needIn(last, el.dataset.item);
+  const v = parseFloat(el.value);
+  if (!(v > 0) || !(cur > EPS)) return update();
+  const k = v / cur;
+  commit(() => state.goals.forEach((g) => g.rate > 0 && (g.rate = Math.round(g.rate * k * 1e4) / 1e4)), { goals: true });
+});
+$('#body').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.closest?.('.n-edit')) e.target.blur();
+});
 
 $('#goals').addEventListener('input', (e) => {
   const i = Number(e.target.dataset.i);
