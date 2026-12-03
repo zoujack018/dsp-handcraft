@@ -177,7 +177,6 @@ export function calcPage(html, lang) {
   s = must(s, '/*__ALT__*/null', JSON.stringify({ lang: OTHER[lang], href: lang === 'en' ? '../../calc/' : '../en/calc/' }));
   s = must(s, "/*__GEN__*/'generator.html'", JSON.stringify('../index.html'));
   s = must(s, '<!--__ABOUT__-->', about('calc', CALC, lang));
-  s = must(s, '<a href="tips/index.html" id="tips-link">', '<a href="../tips/" id="tips-link">'); // 同语言的游戏机制页（/calc/ → /tips/，/en/calc/ → /en/tips/）
   const desc = /<meta name="description" content="[^"]*">\n/.exec(s);
   if (!desc) throw new Error('没找到计算器原来的 description');
   s = s.replace(desc[0], ''); // 换成下面网站的那句

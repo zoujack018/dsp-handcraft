@@ -5,6 +5,7 @@
 //   ext: [物品 ID]                                      外部供应
 //   recipes: { 物品 ID: 配方 ID }                        指定配方
 //   assembler / smelter / chemical / lab: 建筑 ID；belt: 1~3；sorter: 分拣器 ID；pile: 物流站出货叠几层 1~4；labstack: 1~15
+//   spray: 喷增产剂，同页面的选项值（'0' 不喷，'1'~'3' 增产，'1|speed'~'3|speed' 加速；这边只喷最终产物那一道）
 //   auto: 到了就自动生成一次（默认是；false 时只填好，等用户改好数量自己点）
 //   from: 来源网页的名字（页面上显示「从 xx 带过来的方案」）
 //   beltless: true 时出无带蓝图（量产计算器「生成无带蓝图」）：这边照常填好目标等，先不出；点「生成蓝图」照这边的设置出无带蓝图
@@ -16,7 +17,7 @@
 //   made: { parts: [{ id, rate, factory, count, recipe, spray, group }] 每组工厂做了什么, supplied: [{ id, rate }] 从外面接的 }（worker.js 的 madeOf，无带蓝图没有） }），
 // 嵌在别的网页里时 bridge.js 转给那边
 
-const OPTION_KEYS = ['assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'pile'];
+const OPTION_KEYS = ['assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'pile', 'spray'];
 
 /** 解析地址里的 #plan=，没有或格式不对返回 null */
 export function readHandoff(hash) {
