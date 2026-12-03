@@ -38,7 +38,7 @@ export default {
   '长度上限，自己填（0 是不限）': 'Max length, custom (0 is no limit)',
   '蓝图长宽比': 'Blueprint aspect ratio',
   '蓝图长宽比，自己填（0 是不限）': 'Blueprint aspect ratio, custom (0 is no limit)',
-  '0 是不限，可以填任意比例，比如 4 就是 4 : 1': '0 is no limit; enter any ratio, e.g. 4 means 4 : 1',
+  '0 是不限；填 4 就尽量排成 4 : 1，也不会比 4 : 1 更细长': '0 is no limit; 4 aims for 4 : 1 and never gets more elongated than 4 : 1',
   '不限': 'No limit',
   '制造台': 'Assembler',
   'Mk.I 制造台': 'Assembler Mk.I',

@@ -1,5 +1,5 @@
 // 无带流蓝图生成器：DSQ（戴森球计划量产量化计算器，github.com/122474363/DSQ，GPL-3.0）的 Scripts/blueprint.js。
-// 改成模块（开头引 pako、末尾导出），下面的代码原样不动；重新摆放见同目录的 repack.js
+// 改成模块（开头引 pako、末尾导出），下面的代码除了拆带子时补分拣器那里（挑空槽、没空槽时换一台拆，见 freeSlot）原样不动；重新摆放见同目录的 repack.js
 import * as pakoLib from "pako";
 import { GAME_ITEM_IDS } from "./ids.js";
 const pako = { default: pakoLib };
@@ -1899,6 +1899,39 @@ class Blueprint {
 		return newSummary;
   }
 
+  /**
+   * 本仓库加的：给生产建筑补进货分拣器时挑槽的先后（building 是 buildingMap 里的那项）。熔炉、制造台、研究站从 3 号往上，
+   * 对撞机 2、1、0（不紧凑布局时西边 3~5 号不用，同 newProductionBuilding），别的从 0 号往上。头一个是 DSQ 原来固定用的；
+   * 这些槽 newProductionBuilding 也会用，都在 calculateBuildingArea 给这台机器留的地方里
+   */
+  slotOrder(building) {
+    const from = (a) => Array.from({ length: building.slotMaxIndex - a + 1 }, (_, i) => a + i);
+    if ([productionCategory.assembling, productionCategory.smelter, productionCategory.lab].includes(building.category)) return from(3);
+    if (building.category === productionCategory.collider) return [2, 1, 0];
+    return from(0);
+  }
+
+  /** 本仓库加的：生产建筑 owner（编号）按 slotOrder 的先后还空着的第一个槽，都有分拣器接着了为 null */
+  freeSlot(owner, building) {
+    if (!this.usedSlots) {
+      // 各台机器已经接了分拣器的槽：第一次用时从建好的分拣器里数，以后补一根记一根
+      const sorterIds = new Set([2011, 2012, 2013, 2014]);
+      this.usedSlots = new Map();
+      const add = (idx, slot) => {
+        if (!this.usedSlots.has(idx)) this.usedSlots.set(idx, new Set());
+        this.usedSlots.get(idx).add(slot);
+      };
+      for (const b of this.buildings) {
+        if (!sorterIds.has(b.itemId)) continue;
+        if (b.outputObjIdx >= 0) add(b.outputObjIdx, b.outputToSlot);
+        if (b.inputObjIdx >= 0) add(b.inputObjIdx, b.inputFromSlot);
+      }
+    }
+    if (!this.usedSlots.has(owner)) this.usedSlots.set(owner, new Set());
+    const used = this.usedSlots.get(owner);
+    return this.slotOrder(building).find((s) => !used.has(s)) ?? null;
+  }
+
   generateConveyorBelts() {
     let itemSummary = {};
     // 计算物料统计信息，每个物料的产出速率、从多少个建筑产出、供给多少个建筑使用
@@ -2110,6 +2143,18 @@ class Blueprint {
               totalDoneRate + zero < item.rate &&
               outputRate + zero < this.sorters[itemName].input[j].rate
             ) {
+              // 本仓库加的：要拆的这台机器没有空槽了（补的分拣器只能和已有的落在同一格），在后面才接的里找最近一台有空槽的，
+              // 两项对调、这一项重来：那台拆开，这台整份从下一条带子接
+              const list = this.sorters[itemName].input;
+              if (this.freeSlot(list[j].ownerObjIdx, buildingMap[list[j].ownerName]) == null) {
+                let k = j - 1;
+                while (k >= 0 && this.freeSlot(list[k].ownerObjIdx, buildingMap[list[k].ownerName]) == null) k--;
+                if (k >= 0) {
+                  [list[j], list[k]] = [list[k], list[j]];
+                  j++;
+                  continue;
+                }
+              }
               // 当前带输出运力不能满足分拣器且还会生成新的传送带，则传送带新增一个节点单独该分拣器连接上，同时给对应建筑增加一个分拣器连到下一个节点
               // console.log(`${itemName}: need add sorter`)
               outputData.push([this.sorters[itemName].input[j].index]);
@@ -2126,27 +2171,13 @@ class Blueprint {
               newSorter.modelIndex = sorter.modelIndex;
               newSorter.outputObjIdx =
                 this.sorters[itemName].input[j].ownerObjIdx;
-              if (
-                [
-                  productionCategory.assembling,
-                  productionCategory.smelter,
-                  productionCategory.lab,
-                ].includes(
-                  buildingMap[this.sorters[itemName].input[j].ownerName]
-                    .category
-                )
-              ) {
-                // 熔炉、制造台和研究站追加到3号槽位
-                newSorter.outputToSlot = 3;
-              } else if (
-                buildingMap[this.sorters[itemName].input[j].ownerName]
-                  .category === productionCategory.collider
-              ) {
-                newSorter.outputToSlot = 2;
-              } else {
-                // 其他追加到0号槽位
-                newSorter.outputToSlot = 0;
-              }
+              // 本仓库改的：DSQ 原来固定接 3 号（熔炉、制造台、研究站）、2 号（对撞机）、0 号（别的），同一台机器要补第二根
+              // （两种原料都在带子交界处拆开，或一种拆过两次）或这个槽原来就有分拣器（原料多的配方）时，两根落在同一格、互相碰撞。
+              // 改成从同一个槽起挑这台机器还空着的（freeSlot），补第一根、槽又空着时照旧
+              const owner = buildingMap[this.sorters[itemName].input[j].ownerName];
+              newSorter.outputToSlot =
+                this.freeSlot(newSorter.outputObjIdx, owner) ?? this.slotOrder(owner)[0];
+              this.usedSlots.get(newSorter.outputObjIdx).add(newSorter.outputToSlot);
               newSorter.inputToSlot = 1;
               newSorter.parameters = { length: 1 };
               const offsetInfo = this.calculateSorterLocalOffsetAndYaw(

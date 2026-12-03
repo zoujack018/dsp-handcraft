@@ -884,12 +884,12 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
     options = {
       ...effort,
       restarts,
-      // 「蓝图长宽比」是生产设施阵列的**目标**比例（旧版计算器的 x_y_ratio：填 N 就排成约 N:1），交给排版内核 typeset 的 aspectTarget。
-      // UI 填了就覆盖档位默认（细档 1.78）；不再塞进 maxAspect 上限——否则填小于 1 的竖长比例时所有布局都会被判超限。
+      // 「蓝图长宽比」N：排版内核往宽 : 长 = N : 1 排（aspectTarget，覆盖档位默认的 16:9），长边比短边的上限 aspectCap 所有内核都守
       ...(p.aspect ? { aspectTarget: Number(p.aspect) } : {}),
       routeOptions: {
         belt: Number(p.belt),
         sorter: Number(p.sorter),
+        maxAspect: aspectCap(p),
         maxWidth: p.maxwidth ? Number(p.maxwidth) : null,
         maxHeight: p.maxheight ? Number(p.maxheight) : null,
         ...(p.core ? { core: p.core } : {}), // 内核 master / typeset / auto（src/plan/index.js 的 planCore），页面上没有开关；不写按档位（EFFORT 的 core）
@@ -1010,6 +1010,15 @@ function inspectBlueprint(str) {
 }
 
 /** 在简介里改了第 k 座站的存储格（storage[i] 为空的那格不动）、整站设置（set，整张图的站都改）：改这张蓝图里的参数，重出字符串 */
+/** edits：{ 第几座站: { 物品 ID: { localRole, remoteRole, max } } }（无带蓝图面板里改过的格子） */
+function withEdits(str, edits) {
+  if (!edits || !Object.keys(edits).length) return str;
+  const bp = fromStr(str);
+  bp.buildings.filter(isStation).forEach((st, k) => {
+    for (const x of st.parameters.storage) if (x.itemId && edits[k]?.[x.itemId]) Object.assign(x, edits[k][x.itemId]);
+  });
+  return toStr(bp);
+}
 function patchStation({ str, k, storage = [], set = null }) {
   const bp = fromStr(str);
   const all = bp.buildings.filter(isStation);
@@ -1174,7 +1183,9 @@ function energyTexts(e) {
  * 一律照原图竖着出：横着放时塔距和循环两头最外面那条带都到了东西向，离开赤道就撞（game-rules 第 42 条）；
  * 竖着出的在任何纬度都能贴（array.js 的 checkArray 按最窄纬度查过）
  */
-const arrayLimits = (p) => ({ maxWidth: p.maxwidth ? Number(p.maxwidth) : null, maxHeight: p.maxheight ? Number(p.maxheight) : null, maxAspect: p.aspect ? Number(p.aspect) : null, orient: 'v' });
+/** 「蓝图长宽比」填 N 时长边比短边的上限：N 和 1/N 大的那个（填小于 1 是竖长的） */
+const aspectCap = (p) => (Number(p.aspect) > 0 ? Math.max(Number(p.aspect), 1 / Number(p.aspect)) : null);
+const arrayLimits = (p) => ({ maxWidth: p.maxwidth ? Number(p.maxwidth) : null, maxHeight: p.maxheight ? Number(p.maxheight) : null, maxAspect: aspectCap(p), orient: 'v' });
 /** 分馏阵列退火排法（src/fractionate/anneal.js）每档的步数、重启几次（每档几秒以内） */
 const EFFORT_ARRAY = { quick: { steps: 200, restarts: 1 }, normal: { steps: 300, restarts: 1 }, fine: { steps: 600, restarts: 2 } };
 /** 分馏塔阵列：结果的字段和普通产线一样，页面照常画图、出检查和说明 */
@@ -1383,7 +1394,7 @@ self.onmessage = async (ev) => {
         if (frac.on && frac.isGoal) throw new Error('重氢选了分馏塔阵列，无带蓝图排不了');
         const calc = calculate(lineInput({ ...p, supply: '' }, targets, frac));
         const plan = dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack });
-        const { text, zone } = beltlessBlueprint(plan, {
+        const { text: raw, zone } = beltlessBlueprint(plan, {
           zoneAt: msg.zoneAt,
           partShift: msg.partShift,
           station: p.station === 'ils' || p.station === 'pls' ? { type: p.station, pile: Number(p.pile) || 1, warper: p.station === 'ils' && p.warper === '1', belt: Number(p.belt) } : null,
@@ -1391,10 +1402,11 @@ self.onmessage = async (ev) => {
           belt: Number(p.belt),
           power: p.power,
           wide: p.chemwide === '1',
-          // 「蓝图长宽比」是生产设施阵列的目标比例（旧版 x_y_ratio）：传给 repack 的 opt.aspect 挑机器排布宽度；不再当 maxAspect 上限
-          aspect: p.aspect ? Number(p.aspect) : undefined,
-          limits: { maxWidth: p.maxwidth ? Number(p.maxwidth) : null, maxHeight: p.maxheight ? Number(p.maxheight) : null },
+          aspect: p.aspect ? Number(p.aspect) : undefined, // 挑机器排布宽度时往这个比例靠
+          limits: { maxWidth: p.maxwidth ? Number(p.maxwidth) : null, maxHeight: p.maxheight ? Number(p.maxheight) : null, maxAspect: aspectCap(p) },
         });
+        // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍
+        const text = withEdits(withPrefs(raw, p.stationPrefs), msg.stationEdits);
         const look = inspectBlueprint(text);
         data = { ...look, text, zone, stationCfg: stationCfg(text), energy: flatEnergy(calc, look.buildings, p) };
       } catch (e) {

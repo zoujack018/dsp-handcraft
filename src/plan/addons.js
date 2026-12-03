@@ -8,7 +8,7 @@
 //     （上游的工厂吃到的是没喷的：只喷一部分原料不起作用，增产剂白耗）；走线已经保证不交错并留出直带空当（layout/belts.js 的 sprayHere / SPRAY_GAP）。
 import { chainTiles } from '../emit/blueprint.js';
 import { translateLayout } from './coordinates.js';
-import { obstacles, obstacleGrid, pathfind, dirIndex, STATION_PORTS, CUT } from './stations.js';
+import { obstacles, obstacleGrid, pathfind, dirIndex, STATION_PORTS, CUT, stationSlots } from './stations.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays } from './layout/shared.js';
 import { SPRAY_LEVELS, ITEMS, realItem, baseItem } from '../gamedata.js';
@@ -443,7 +443,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       const sources = [];
       (L.stations || []).forEach((st, k) => {
         const hasPro = st.items.some((it) => realItem(it.itemId) === eff.item);
-        if (!hasPro && st.items.length >= 5) return;
+        if (!hasPro && st.items.length >= stationSlots(L.stationType)) return;
         const usedSlots = new Set(st.ports.map((p) => p.slot));
         for (const q of STATION_PORTS) {
           if (usedSlots.has(q.slot)) continue;

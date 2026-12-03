@@ -15,8 +15,8 @@
 // 供电设施位重走前先选（L.powerReserve），放供电时现选的要往外加地、而这一组原样还能用，就用这一组。
 import { chainTiles } from '../emit/blueprint.js';
 import { sprayGuards } from './layout/elevation.js';
-import { portRays, STATION_SLOTS } from './layout/shared.js';
-import { STATION_PORTS, cropToContent } from './stations.js';
+import { portRays } from './layout/shared.js';
+import { STATION_PORTS, cropToContent, stationSlots } from './stations.js';
 import { placePower } from './power.js';
 import { powerCells, realItem, SUBSTATION_DISK } from '../gamedata.js';
 
@@ -630,7 +630,8 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   // 增产剂的空格（keepFree）：重走在放增产剂带之后，喷涂时增产剂已经占上一格了，不用再留
   const PRO_ITEMS = new Set([1141, 1142, 1143]);
   const keepNeed = slots?.keepFree && !stations.some((st) => st.items.some((it) => PRO_ITEMS.has(realItem(it.itemId)))) ? 1 : 0;
-  const freeTotal = () => stations.reduce((a, st, k) => a + STATION_SLOTS - itemCount(k), 0);
+  const slotCap = stationSlots(L.stationType);
+  const freeTotal = () => stations.reduce((a, st, k) => a + slotCap - itemCount(k), 0);
 
   // —— 四、A* ——
   const NS = NC * HN * 4;
@@ -1045,7 +1046,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         // 原来那座站：照旧能回去（拆掉时让出来的那一格还给它）
         if (!hasIt && !own) {
           if (supplies(k, it)) continue; // 同种物品的供应和需求不进同一座站（game-rules 第 37 条）
-          if (itemCount(k) >= STATION_SLOTS) continue;
+          if (itemCount(k) >= slotCap) continue;
           if (freeTotal() - 1 < keepNeed) continue;
           g0 += opts.newSlot;
         }

@@ -1049,7 +1049,7 @@ export function linkWarpers(L, { maxLevel = 6 } = {}) {
   L.warperNotes = [];
   const sts = L.stations || [];
   if (!sts.length) return L;
-  const free = (st) => STATION_SLOTS - st.items.length;
+  const free = (st) => stationSlots(L.stationType) - st.items.length;
   // 存翘曲器的站：空格最多的；一样多时离别的站总距离最近的（带子短）
   const dist = (a) => sts.reduce((n, b) => n + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
   const homes = sts.map((st, k) => ({ st, k })).filter(({ st }) => free(st) > 0).sort((a, b) => free(b.st) - free(a.st) || dist(a.st) - dist(b.st));

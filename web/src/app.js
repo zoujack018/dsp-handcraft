@@ -147,7 +147,9 @@ function handle(m) {
     flatWait = null;
     flatKeep = false;
     if (!wait && !m.data.error) resetLike(); // 点「生成蓝图」出的新一张：一次生成点一次赞（复制时照拖到的位置重出的不算）
+    const edits = wait ? flat?.edits : null; // 照拖到的位置重出的：面板里改过的格子接着记
     showFlat(m.data, keep);
+    if (edits && flat) flat.edits = edits;
     wait?.(m.data);
   } else if (m.type === 'patched') {
     patchWaiters.get(m.id)?.(m.data);
@@ -1785,7 +1787,7 @@ function regenFlat() {
   flatPending ||= new Promise((ok, fail) => {
     flatWait = (d) => (d.error ? fail(new Error(d.error)) : ok(d.text));
     flatKeep = true;
-    requestBeltless({ params: flatReq.params, ...arrangement() });
+    requestBeltless({ params: { ...flatReq.params, stationPrefs: state.stationPrefs }, stationEdits: flat.edits, ...arrangement() });
   }).finally(() => (flatPending = null));
   return flatPending;
 }
@@ -1876,7 +1878,9 @@ function fillFlatPorts() {
       .map((sl, i) => (sl.dir ? `${i + 1} 号口${sl.dir === 1 ? '出' : '进'} ${esc(byId.get(cfg.storage[sl.storageIdx - 1]?.itemId)?.name ?? '')}` : ''))
       .filter(Boolean)
       .join('，');
-    return `<li>物流站 ${k + 1}${Number.isFinite(st.x) ? `（中心第 <span class="num">${st.x}</span> 列、第 <span class="num">${st.y}</span> 行）` : ''}：${items}${ps ? `。${ps}` : ''}</li>`;
+    return Number.isFinite(st.x) && ps
+      ? `<li>物流站 ${k + 1}（中心第 <span class="num">${st.x}</span> 列、第 <span class="num">${st.y}</span> 行）：${items}。${ps}</li>`
+      : `<li>物流站 ${k + 1}：${items}</li>`;
   }).join('') + warperNote(flat.zone.warper, stations.findIndex((st) => st.warper) + 1);
 }
 /** 接站时翘曲器怎么放的（station.js 的 linkWarpers）；home：存翘曲器的是第几座站 */
@@ -2405,6 +2409,7 @@ function storageChanged(row) {
     state.stationPrefs = { ...state.stationPrefs, [keep]: val };
     saveSettings();
   }
+  if (d === flat) flat.edits = { ...flat.edits, [k]: { ...flat.edits?.[k], [itemId]: val } }; // 拖过以后复制会重出一张，照这个再改
   patchStationOf(d, k, d.stationCfg[k].storage.map((_, j) => (j === i ? val : null)), null);
 }
 $('station-body').addEventListener('click', (e) => {
