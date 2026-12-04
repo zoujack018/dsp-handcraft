@@ -33,7 +33,6 @@ export default {
   '储物仓': 'Storage',
 
   // web/calc/bridge.js
-  '← 返回计算器': '← Back to calculator',
 
   // src/beltless/dsq.js (DSQ name aliases and messages)
   '模板': 'Template',

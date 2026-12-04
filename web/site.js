@@ -148,6 +148,7 @@ export function sitePage(page, lang) {
   s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
   s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
   if (lang === 'en') s = must(s, '<link rel="icon" href="favicon.ico">', '<link rel="icon" href="../favicon.ico">');
+  if (lang === 'en') s = must(s, '<img class="logo" src="favicon.ico"', '<img class="logo" src="../favicon.ico"');
   s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
   s = must(s, '/*__ALT__*/null', JSON.stringify({ lang: OTHER[lang], href: lang === 'en' ? '../' : GEN.en.path }));
   s = must(s, '<!--__ABOUT__-->', about('gen', GEN, lang));
@@ -323,10 +324,10 @@ const TIPS_SPY =
   "var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;" +
   "if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}" +
   "addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();";
-// 计算器顶栏手动选过深浅色的（dsphc-theme，记着当时系统是深是浅；系统换过就不算）照它，同 web/index.template.html
+// 顶栏手动点过深浅色的（dsphc-theme）照它，同 web/index.template.html
 const TIPS_THEME =
-  "(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));var s=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';" +
-  "if(o&&(o.t==='dark'||o.t==='light')&&o.sys===s){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();";
+  "(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));" +
+  "if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();";
 
 /** 网站根目录的 sitemap.xml */
 export const sitemap = () =>

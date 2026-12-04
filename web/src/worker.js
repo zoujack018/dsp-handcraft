@@ -45,9 +45,9 @@ function splitFraction(targets, raw0, recipes, rare = null) {
   return { on, ...(isGoal ? rareDefaults(targets, fracRaw, rest, null) : rareDefaults(targets, fracRaw, rest, rare)), isGoal };
 }
 
-/** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }，关着（量产计算器带过来的方案、以前存过设置的）为 null */
-const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : [] } : null);
-const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off) : { raw, recipes, auto: [], autoExt: [] });
+/** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }；'gas'（量产计算器带过来的方案）只把氢、重氢改成外部供应；关着（以前存过设置的）为 null */
+const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : [], gasOnly: p.rare === 'gas' } : null);
+const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off, rare.gasOnly) : { raw, recipes, auto: [], autoExt: [] });
 
 // 搜索力度分档（quick 快、normal 标准、fine 细，细档也叫美观档）：空间利用率达到 targetSpace 就停，没达到就把面积的权重加倍再搜，最多 retries 轮。
 // 没达标（不可行或利用率不到这一档）就换种子接着搜，直到达标或到 untilTarget.maxMs；这个上限只防极端的长尾，按大约 95% 的人碰不到来定，

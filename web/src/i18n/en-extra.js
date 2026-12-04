@@ -57,15 +57,24 @@ export default {
   '没有能在产线里做的配方': 'has no recipe the line can make',
   // 原矿的默认来源（「新配方」里硅石那张的默认）
   '开采': 'Mined',
+  // 页头
+  '戴森球蓝图生成器': 'DSP Blueprint Generator',
+  '返回计算器': 'Back to calculator',
+  '返回量产量化计算器': 'Back to calculator',
+  '源代码': 'Source code',
+  '科技选项': 'Tech options',
+  '深色模式': 'Dark mode',
+  '浅色模式': 'Light mode',
   // 建筑超过 333 台时改出无带蓝图的弹窗
   '这条线太大，改出无带蓝图': 'Too big for belts: here is a beltless blueprint',
-  '这条线要 {0} 台建筑，超过了 {1} 台。这么大的线排传送带布局太慢，也排不紧凑，所以直接给你无带蓝图。想要传送带布局，就把产量调低，让建筑不超过 {2} 台。':
-    'This line needs {0} buildings, more than {1}. A line this big takes too long to lay out with belts and won\'t pack well, so you get a beltless blueprint instead. Want a belt layout? Lower the rate until it needs {2} buildings or fewer.',
-  '点「复制蓝图」，到游戏里贴下去，等它建好。': 'Click "Copy blueprint", paste it in the game and wait for it to finish building.',
-  '把传送带全部拆掉，在原地再贴一次。这样分拣器才会全部连上。': 'Dismantle all the belts, then paste the blueprint again in the same spot. That is what gets every sorter connected.',
-  '接了物流站的话，物流站和传送带之间会断开一小段，自己拉条传送带接上。': 'If it uses logistics stations, there will be a short gap between each station and its belts. Fill it in with a belt by hand.',
-  '复制之前，可以在图上把带子区拖到别的位置（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。':
-    'Before copying, you can drag the belt area to another spot on the drawing (with stations, the stations and intermediate belts can be dragged too). The copied blueprint matches what you see.',
+  '这条线要 {0} 台建筑，已经自动把任务路由到无带模式，无带模式会使用更少的传送带。':
+    'This line needs {0} buildings, so it was switched to beltless mode automatically. Beltless mode uses fewer belts.',
+  '你可以自由移动传送带区域（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。':
+    'You can move the belt area freely (with stations, the stations and intermediate belts can be dragged too). The copied blueprint matches what you see.',
+  '复制之后在游戏中请按照步骤执行：': 'After copying, do this in the game:',
+  '点「复制蓝图」，到游戏里贴下去，等它全部建好。': 'Click "Copy blueprint", paste it in the game and wait until everything is built.',
+  '把传送带全部拆掉，再在原地贴一次。这样分拣器才会全部连上。': 'Dismantle all the belts, then paste again in the same spot. That gets every sorter connected.',
+  '接了物流站的话，物流站和传送带之间会断开一小段，拉条传送带接上。': 'If it uses logistics stations, there is a short gap between each station and its belts. Fill it with a belt.',
   '贴下去建好后，把传送带全部拆掉、在原地再贴一次，分拣器才会全部连上。接了物流站的，物流站和传送带之间断开的一小段要自己接上。':
     'After it builds, dismantle all the belts and paste again in the same spot; only then do all sorters connect. With logistics stations, fill the short gap between each station and its belts by hand.',
   '知道了': 'Got it',

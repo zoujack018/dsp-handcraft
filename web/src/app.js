@@ -12,7 +12,7 @@ import { version as APP_VERSION } from '../../package.json';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
-const DEFAULTS = { targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '1', pilertech: '0', spray: '0', warper: '0', maxwidth: '', maxheight: '', aspect: '', orient: 'h', effort: 'normal', page: 1, chemwide: '0', defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', rare: true, rareOff: [] };
+const DEFAULTS = { targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '1', pilertech: '0', spray: '0', warper: '0', maxwidth: '', maxheight: '', aspect: '', orient: 'h', effort: 'normal', page: 1, chemwide: '0', defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', rare: true, rareOff: [], barOff: false };
 const OPTION_NAMES = ['assembler', 'smelter', 'chemical', 'chemwide', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'maxwidth', 'maxheight', 'aspect', 'effort', 'fracengine']; // 没有排布方向（统一横排），网页也不切块
 // 物品类别色条（游戏物品类型）：原矿、材料、组件、成品、物流、生产设施、防御、黑雾、矩阵
 const CAT_COLOR = { 1: '#9aa5b1', 2: '#6f8fb3', 3: '#5f9b8b', 4: '#b48b52', 5: '#7c80c0', 6: '#4f7cc9', 8: '#b56262', 9: '#b56262', 10: '#707070', 11: '#9a72cf' };
@@ -294,6 +294,17 @@ function pillItem(name, el) {
   const levels = [...field.querySelectorAll('input[type="radio"]')].map((r) => `<button type="button" role="menuitemradio" tabindex="-1" data-sub-value="${esc(r.value)}">${esc(pillText(r))}${r.nextElementSibling.dataset.note ? `<span class="pill-note">${esc(r.nextElementSibling.dataset.note)}</span>` : ''}</button>`).join('');
   return `${group}<div class="pill-sub" data-sub="${sub.option}">${item(' aria-haspopup="menu" aria-expanded="false"')}<button type="button" class="pill-sub-toggle" tabindex="-1" aria-hidden="true">▸</button><div class="pill-submenu" role="menu" aria-label="${esc(head)}"><div class="pill-sub-head" role="presentation">${esc(head)}</div>${levels}</div></div>`;
 }
+/** 开 / 关顶上那排下拉（页头右上角的「科技选项」，记在设置里，下次打开照旧） */
+function showBar(on) {
+  state.barOff = !on;
+  $('toolbar').hidden = !on;
+  $('bar-btn').setAttribute('aria-pressed', String(on));
+  $('toolbar').closest('.stage').classList.toggle('bar-off', !on);
+}
+$('bar-btn').addEventListener('click', () => {
+  showBar(state.barOff);
+  saveSettings();
+});
 function initPills() {
   const bar = $('toolbar');
   for (const name of PILL_NAMES) {
@@ -407,20 +418,22 @@ function closePill(wrap, shut) {
   wrap.classList.add('shut');
 }
 /** 选了一项：勾上藏着的单选、发 change（各处原有的处理照常跑），按钮上的字跟着换 */
-function pickPill(wrap, value) {
+function pickPill(wrap, value, keepLevel = false) {
   closePill(wrap, true);
   const add = PILL_ADDS[wrap.dataset.option];
-  if (add?.values.includes(value)) {
-    const radio = document.querySelector(`input[name="${add.field}"][value="${value}"]`);
-    if (radio && !radio.checked) {
-      radio.checked = true;
-      radio.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    syncOptionSelects();
-    return;
-  }
-  const radio = document.querySelector(`input[name="${wrap.dataset.option}"][value="${value}"]`);
+  const name = add?.values.includes(value) ? add.field : wrap.dataset.option;
+  const radio = document.querySelector(`input[name="${name}"][value="${value}"]`);
   if (radio && !radio.checked) {
+    // 新选上集装分拣器、物流站（挂着科技等级的那几项）：等级先调到最高；从二级菜单点的照点的那级
+    const sub = PILL_SUBS[wrap.dataset.option];
+    if (!keepLevel && sub?.values.includes(value)) {
+      const levels = document.querySelectorAll(`input[name="${sub.option}"]`);
+      const top = levels[levels.length - 1];
+      if (!top.checked) {
+        top.checked = true;
+        top.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
     radio.checked = true;
     radio.dispatchEvent(new Event('change', { bubbles: true }));
   }
@@ -455,7 +468,7 @@ function pickSub(wrap, sub, value) {
     radio.checked = true;
     radio.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  pickPill(wrap, sub.querySelector('[data-value]').dataset.value);
+  pickPill(wrap, sub.querySelector('[data-value]').dataset.value, true);
 }
 /** 物流方式：传送带 / 传送带+箱子 / 物流站，由「物流站」（藏着的单选，一律放进空地）「箱子」两个设置推出来；选了就把那两个设置改过去，箱子用上次选的 */
 const logisticsOf = () => (document.querySelector('input[name="station"]:checked')?.value ? 'station' : document.querySelector('input[name="supply"]:checked')?.value ? 'box' : '');
@@ -1090,11 +1103,11 @@ function renderExt() {
 const RAW_LIKE = [1117, 1120, 1121, 1116]; // 有机晶体、氢、重氢、硫酸
 const FRAC_RECIPE = 115; // 重氢分馏（分馏塔阵列），worker.js
 // 珍奇默认用上（worker.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体、氢、重氢设成外部供应，页面不记这些；
-// 玩家关掉的物品记进 state.rareOff，后台就照默认的来。量产计算器带过来的方案照那边选的配方，不再换
+// 玩家关掉的物品记进 state.rareOff，后台就照默认的来。量产计算器带过来的方案照那边选的配方，不再换，只把氢、重氢默认改成外部供应（'gas'）
 const AUTO_RAW = [1117, 1120, 1121]; // 有机晶体、氢、重氢：默认外部供应，关掉是在产线里做
 /** 默认外部供应的那几样里名字是 name 的物品 ID（不是为 undefined） */
 const autoRawId = (name) => AUTO_RAW.find((id) => byId.get(id)?.name === name);
-const rareParams = () => ({ rare: state.rare && !handoff, rareOff: [...state.rareOff] });
+const rareParams = () => ({ rare: handoff ? 'gas' : state.rare, rareOff: [...state.rareOff] });
 const rareOffAdd = (id) => {
   if (!state.rareOff.includes(Number(id))) state.rareOff.push(Number(id));
 };
@@ -1713,7 +1726,7 @@ $('spec').addEventListener('submit', (e) => {
 /** 建筑超过 BELTLESS_OVER 台：出无带蓝图，第一次弹窗说为什么、怎么用 */
 function bigFlat(machines) {
   genFlat();
-  $('flat-why').textContent = `这条线要 ${fmt(machines)} 台建筑，超过了 ${BELTLESS_OVER} 台。这么大的线排传送带布局太慢，也排不紧凑，所以直接给你无带蓝图。想要传送带布局，就把产量调低，让建筑不超过 ${BELTLESS_OVER} 台。`;
+  $('flat-why').textContent = `这条线要 ${fmt(machines)} 台建筑，已经自动把任务路由到无带模式，无带模式会使用更少的传送带。`;
   if (!bigNoticed) $('flat-dialog').showModal();
   bigNoticed = true;
 }
@@ -2910,6 +2923,7 @@ initOptionSelects();
 initPills();
 initLimits();
 loadSettings();
+showBar(!state.barOff);
 if (handoff) applyHandoff();
 initView();
 syncOptionSelects(); // 单选按读到的设置勾好了，图纸上方那排按钮跟着写
@@ -2928,13 +2942,25 @@ if (!window.DSPHC) {
   probe.src = `${ICONS}iron-ore.png`;
 }
 document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.page) === state.page)));
+// 右上角深浅色：点了换成另一种（换色在页面开头那段 window.dsphcTheme，同计算器顶栏的按钮，记在 dsphc-theme）
+{
+  const b = $('theme-btn');
+  const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+  const render = () => {
+    b.querySelector('.ti').className = `ti ${dark() ? 'ti-sun' : 'ti-moon'}`;
+    b.querySelector('span').textContent = dark() ? '浅色模式' : '深色模式';
+  };
+  addEventListener('themechange', render);
+  render();
+  b.addEventListener('click', () => window.dsphcTheme?.(dark() ? 'light' : 'dark'));
+}
 // 多线程：把打包好的脚本源码交给后台线程，由它再开帮手线程（线程数 = 逻辑核数）
 // 语言：英文时把搭好的页面整页翻过去、之后跟着翻；左栏最下面的按钮记下另一种语言、重新打开。
 // 网站上中文、英文各一个入口（/ 和 /en/，web/site.js）：要换的语言是另一个入口默认的就跳过去；嵌在别的网站里的照旧原地重开
 {
   const en = window.dsphcLang === 'en';
   const btn = $('lang-btn');
-  btn.textContent = en ? '中文' : 'English';
+  btn.querySelector('span').textContent = en ? '中文' : 'English';
   btn.lang = en ? 'zh-CN' : 'en';
   btn.addEventListener('click', () => {
     const to = en ? 'zh' : 'en';

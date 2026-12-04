@@ -15,6 +15,8 @@
 <script defer src="calc-icons.js"></script>
 <script defer src="calc.js"></script>
 <style>
+/* 深浅色换的时候整页慢慢淡过去（页面开头那段 window.dsphcTheme 用 startViewTransition） */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.5s; animation-timing-function: ease-in-out; }
 /* 界面只用中性灰（白天的偏冷一点），颜色留给游戏自己的物品图标；强调色只有一个，取戴森球外壳的金橙色，用在「生成蓝图」、选中、目标上。系统是深色就跟着深色 */
 :root {
   color-scheme: light;
@@ -680,21 +682,22 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
 })();
 </script>
 <script>
-/* 深浅色：平常跟系统（系统设成「自动」就是日出变浅、日落变深）；深色的几段 CSS 是 style.dark-css，媒体条件就是系统深色。
-   计算器顶栏的按钮手动选的记在浏览器里（dsphc-theme，连同当时系统是深是浅），计算器和蓝图生成器都认；系统自己换了就作废、又跟系统。
-   web/index.template.html 里有一样的一份 */
+/* 深浅色：默认跟系统（系统设成「自动」就是日出变浅、日落变深）；深色的几段 CSS 是 style.dark-css，媒体条件就是系统深色。
+   顶栏的按钮点一下就换成另一种，记在浏览器里（dsphc-theme），计算器和蓝图生成器都认，一直照点的来；
+   点回和系统一样的那种、或者系统自己换了深浅色，就不记了、又跟系统。web/calc/index.html 里有一样的一份 */
 (function () {
   var KEY = 'dsphc-theme';
-  var mq = matchMedia('(prefers-color-scheme: dark)');
+  // 系统是深是浅尽量从最外层页面读：放在别的页面的弹层（iframe）里时，这一页的 prefers-color-scheme 跟的是外面那页现在的颜色。
+  // 读不到最外层（本地文件、跨站）时，系统换色只由最外层那页去管，这里不听，免得外面一换色就把刚点的作废
+  var top = window;
+  try { if (window.top.matchMedia) top = window.top; } catch (e) {}
+  var mq = top.matchMedia('(prefers-color-scheme: dark)');
   var mem = null; // 浏览器不让存时只管这一页
   var sys = function () { return mq.matches ? 'dark' : 'light'; };
   var picked = function () {
     var o = mem;
     try { o = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (o && (o.t === 'dark' || o.t === 'light') && o.sys === sys()) return o.t;
-    mem = null; // 系统换过了（或者没记、坏了）：作废，免得系统再换回来时又冒出来
-    try { localStorage.removeItem(KEY); } catch (e) {}
-    return null;
+    return o && (o.t === 'dark' || o.t === 'light') ? o.t : null;
   };
   var apply = function () {
     var t = picked();
@@ -704,14 +707,16 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
     dispatchEvent(new Event('themechange'));
   };
   window.dsphcTheme = function (t) {
-    mem = t === sys() ? null : { t: t, sys: sys() };
+    mem = t === sys() ? null : { t: t };
     try {
       if (mem) localStorage.setItem(KEY, JSON.stringify(mem));
       else localStorage.removeItem(KEY);
     } catch (e) {}
-    apply();
+    // 点按钮换色：整页淡入淡出（样式里的 ::view-transition 定时长），浏览器不支持、或者设了少动画的直接换
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
+    else apply();
   };
-  mq.addEventListener('change', function () { window.dsphcTheme(sys()); });
+  if (top === window.top) mq.addEventListener('change', function () { window.dsphcTheme(sys()); }); // 系统换了深浅色：不记了、又跟系统
   addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
   apply();
 })();

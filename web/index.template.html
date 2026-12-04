@@ -7,6 +7,8 @@
 <title>产线蓝图生成器</title>
 <link rel="icon" href="favicon.ico">
 <style>
+/* 深浅色换的时候整页慢慢淡过去（页面开头那段 window.dsphcTheme 用 startViewTransition） */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.5s; animation-timing-function: ease-in-out; }
 /*
  * 左栏、图纸下面的卡片用量产计算器那一套（字号、间距、控件、按下去的反馈；白天的强调色是图纸蓝，黑夜同计算器的金橙），图纸下面的卡片方角；
  * 顶上一排下拉、图纸、两个弹窗用它们自己的一套颜色、字体（.stage 和 dialog 上定义），黑夜里换成深色
@@ -87,6 +89,11 @@
   --pop: 0 12px 32px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
   --paper: var(--k2);
 }
+/* 页头：黑夜里跟左栏一样黑，不用白天那条深蓝 */
+:root .topbar { color: var(--text); background: var(--k1); border-bottom: 1px solid var(--line); }
+:root .top-btn { color: var(--text-2); border-color: var(--line-2); }
+:root .top-btn:hover { color: var(--text); background: rgb(255 255 255 / 0.06); }
+:root .top-btn[aria-pressed="true"] { color: var(--text); background: rgb(255 255 255 / 0.08); border-color: var(--line-3); }
 </style>
 <style>
 * { box-sizing: border-box; }
@@ -209,7 +216,7 @@ button { -webkit-tap-highlight-color: transparent; }
   color: var(--ink);
 }
 /* 新版：紧凑工具栏与可平移缩放的大画布。 */
-.sheet { --ink: #e6f0ff; --ink-2: #acc2da; --rule: #416384; background: #112f52; color: var(--ink); border: 1px solid #25486c; min-width: 0; height: calc(100dvh - 120px); min-height: 580px; display: flex; flex-direction: column; }
+.sheet { --ink: #e6f0ff; --ink-2: #acc2da; --rule: #416384; background: #112f52; color: var(--ink); border: 1px solid #25486c; min-width: 0; height: calc(100dvh - 124px); min-height: 580px; display: flex; flex-direction: column; }
 .sheet-bar { display: flex; align-items: center; gap: 14px; padding: 9px 12px; border-bottom: 1px solid var(--rule); background: #163a63; flex: none; min-height: 48px; }
 .sheet-bar .name { font-size: 15px; font-weight: 600; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-controls, .overlays { display: flex; gap: 10px; align-items: center; flex: none; }
@@ -409,6 +416,9 @@ body.viewer-expanded { overflow: hidden; }
    按钮上只写当前选的，悬停、键盘聚焦或点一下展开（.open 是点开的，.shut 是刚选完、按了 Esc，鼠标和焦点再进来之前不弹出） */
 .stage { min-width: 0; display: grid; gap: 8px; align-content: start; }
 .toolbar { position: relative; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; }
+/* 这排下拉由页头右上角的「科技选项」开关；关掉后整行不占地方，图纸跟着变高 */
+.toolbar[hidden] { display: none; }
+.stage.bar-off .sheet { height: calc(100dvh - 80px); }
 .pill-wrap { position: relative; }
 .pill { display: flex; align-items: center; gap: 6px; font: 13px/1.4 var(--ui); color: var(--ink); background: var(--p-card); border: 1px solid var(--p-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
 .pill::after { content: "▾"; color: var(--ink-2); }
@@ -701,7 +711,7 @@ dialog::backdrop { background: rgba(17, 47, 82, 0.45); }
 .dlg-foot .go { margin: 0; padding: 10px 18px; }
 #flat-dialog { max-width: min(520px, calc(100vw - 32px)); }
 .flat-steps { display: grid; gap: 6px; margin: 0; padding-left: 20px; font-size: 13px; }
-.flat-tip { margin: 0; font-size: 13px; color: var(--ink-2); }
+.flat-tip { margin: 0; font-size: 13px; }
 /* 弹窗底部的「按建议设置」「完成」：原样的样子（左栏的同名按钮是新样子，这里盖回去） */
 dialog .linkish { display: inline-block; height: auto; gap: 0; font: 12px/1 var(--ui); color: var(--sheet); background: transparent; border: 1px solid var(--sheet); border-radius: 4px; padding: 6px 9px; cursor: pointer; transition: none; }
 dialog .linkish:hover { background: var(--d-on); }
@@ -875,10 +885,26 @@ html[lang="en"] .pill { gap: 5px; padding: 6px 8px; } /* 英文的名字长：�
 html[lang="en"] .sheet-stats > span { padding: 0 9px; }
 html[lang="en"] .xt .nm { font-size: 12px; letter-spacing: -0.01em; }
 html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-wrap: anywhere; font-size: 10px; line-height: 1.15; letter-spacing: -0.01em; } /* 选目标的格子：英文名按词折行、多给一行 */
-.lang-row { margin-top: auto; padding-top: 4px; }
-.lang-btn { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; line-height: 18px; color: var(--text-3); cursor: pointer; }
-.lang-btn:hover { color: var(--text); text-decoration: underline; }
-.lang-btn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+/* ---------- 最上面一行（深蓝那条，原来只有「返回计算器」）：左边 logo 和名字（字号同量产计算器的页头），右边依次返回计算器（bridge.js 填上地址才显示）、源代码、换语言、深浅色、科技选项。
+   名字不用 h1：页面底下简介的标题才是 h1（web/site.js） ---------- */
+.topbar { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px 0 16px; background: #1d3557; color: #e8eef6; }
+.brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.brand .name { font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand .logo { flex: none; width: 20px; height: 20px; border-radius: 4px; }
+.top-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.top-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: inherit; font-size: 13px; color: #e8eef6; text-decoration: none; white-space: nowrap; background: transparent; border: 1px solid rgb(232 238 246 / 0.28); border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
+.top-btn:hover { background: rgb(255 255 255 / 0.1); }
+.top-btn:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
+.top-btn[hidden] { display: none; }
+.top-btn[aria-pressed="true"] { background: rgb(255 255 255 / 0.14); border-color: rgb(232 238 246 / 0.5); } /* 科技选项开着 */
+.ti { flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.ti-sun { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'/%3E%3C/svg%3E"); }
+.ti-moon { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E"); }
+.ti-back { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M12 19l-7-7 7-7'/%3E%3C/svg%3E"); }
+.ti-tune { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E"); }
+.ti-code { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'/%3E%3C/svg%3E"); }
+.ti-lang { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'/%3E%3C/svg%3E"); }
+@media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#theme-btn, #back-calc, #bar-btn, #src-link) span { display: none; } } /* 手机：除了语言都只留图标 */
 </style>
 <script>
 /* 语言：记过的照记的（dsphc-lang），地址带 ?lang=en / zh 的这一次照它；都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里没有中文才出英文，
@@ -934,21 +960,22 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
 })();
 </script>
 <script>
-/* 深浅色：平常跟系统（系统设成「自动」就是日出变浅、日落变深）；深色的几段 CSS 是 style.dark-css，媒体条件就是系统深色。
-   计算器顶栏的按钮手动选的记在浏览器里（dsphc-theme，连同当时系统是深是浅），计算器和蓝图生成器都认；系统自己换了就作废、又跟系统。
-   web/calc/index.html 里有一样的一份 */
+/* 深浅色：默认跟系统（系统设成「自动」就是日出变浅、日落变深）；深色的几段 CSS 是 style.dark-css，媒体条件就是系统深色。
+   顶栏的按钮点一下就换成另一种，记在浏览器里（dsphc-theme），计算器和蓝图生成器都认，一直照点的来；
+   点回和系统一样的那种、或者系统自己换了深浅色，就不记了、又跟系统。web/calc/index.html 里有一样的一份 */
 (function () {
   var KEY = 'dsphc-theme';
-  var mq = matchMedia('(prefers-color-scheme: dark)');
+  // 系统是深是浅尽量从最外层页面读：放在别的页面的弹层（iframe）里时，这一页的 prefers-color-scheme 跟的是外面那页现在的颜色。
+  // 读不到最外层（本地文件、跨站）时，系统换色只由最外层那页去管，这里不听，免得外面一换色就把刚点的作废
+  var top = window;
+  try { if (window.top.matchMedia) top = window.top; } catch (e) {}
+  var mq = top.matchMedia('(prefers-color-scheme: dark)');
   var mem = null; // 浏览器不让存时只管这一页
   var sys = function () { return mq.matches ? 'dark' : 'light'; };
   var picked = function () {
     var o = mem;
     try { o = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (o && (o.t === 'dark' || o.t === 'light') && o.sys === sys()) return o.t;
-    mem = null; // 系统换过了（或者没记、坏了）：作废，免得系统再换回来时又冒出来
-    try { localStorage.removeItem(KEY); } catch (e) {}
-    return null;
+    return o && (o.t === 'dark' || o.t === 'light') ? o.t : null;
   };
   var apply = function () {
     var t = picked();
@@ -958,14 +985,16 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
     dispatchEvent(new Event('themechange'));
   };
   window.dsphcTheme = function (t) {
-    mem = t === sys() ? null : { t: t, sys: sys() };
+    mem = t === sys() ? null : { t: t };
     try {
       if (mem) localStorage.setItem(KEY, JSON.stringify(mem));
       else localStorage.removeItem(KEY);
     } catch (e) {}
-    apply();
+    // 点按钮换色：整页淡入淡出（样式里的 ::view-transition 定时长），浏览器不支持、或者设了少动画的直接换
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
+    else apply();
   };
-  mq.addEventListener('change', function () { window.dsphcTheme(sys()); });
+  if (top === window.top) mq.addEventListener('change', function () { window.dsphcTheme(sys()); }); // 系统换了深浅色：不记了、又跟系统
   addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
   apply();
 })();
@@ -973,6 +1002,16 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
 </head>
 <body>
 <!--__SPRITE__-->
+<header class="topbar">
+  <div class="brand"><img class="logo" src="favicon.ico" alt=""><span class="name">戴森球蓝图生成器</span></div>
+  <div class="top-end">
+    <a class="top-btn" id="back-calc" hidden><i class="ti ti-back" aria-hidden="true"></i><span>返回计算器</span></a>
+    <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
+    <span data-i18n="off"><button type="button" class="top-btn" id="lang-btn" lang="en"><i class="ti ti-lang" aria-hidden="true"></i><span>English</span></button></span>
+    <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
+    <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
+  </div>
+</header>
 <div class="app">
   <form class="side spec" id="spec" novalidate aria-label="目标和设置">
     <div class="field">
@@ -1182,7 +1221,6 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
         <label><input type="radio" name="pile" value="4"><span data-note="叠 4 层">3 级</span></label>
       </div>
     </fieldset>
-    <div class="lang-row" data-i18n="off"><button type="button" class="lang-btn" id="lang-btn" lang="en">English</button></div>
   </form>
 
   <main class="main">
@@ -1305,13 +1343,14 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
         <h2 id="flat-title">这条线太大，改出无带蓝图</h2>
         <button type="button" class="close" data-close aria-label="关闭" title="关闭">×</button>
         <p id="flat-why"></p>
+        <p>你可以自由移动传送带区域（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。</p>
       </div>
+      <p class="flat-tip">复制之后在游戏中请按照步骤执行：</p>
       <ol class="flat-steps">
-        <li>点「复制蓝图」，到游戏里贴下去，等它建好。</li>
-        <li>把传送带全部拆掉，在原地再贴一次。这样分拣器才会全部连上。</li>
-        <li>接了物流站的话，物流站和传送带之间会断开一小段，自己拉条传送带接上。</li>
+        <li>点「复制蓝图」，到游戏里贴下去，等它全部建好。</li>
+        <li>把传送带全部拆掉，再在原地贴一次。这样分拣器才会全部连上。</li>
+        <li>接了物流站的话，物流站和传送带之间会断开一小段，拉条传送带接上。</li>
       </ol>
-      <p class="flat-tip">复制之前，可以在图上把带子区拖到别的位置（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。</p>
       <div class="dlg-foot">
         <span class="grow"></span>
         <button type="button" class="go" data-close autofocus>知道了</button>

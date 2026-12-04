@@ -1,6 +1,6 @@
 // 「手搓产线蓝图」页嵌进「戴森球计划量产量化计算器」（DSQ）用的小桥：tools/build-web.js --dsq 打包时内联进 dsqnew/generator.html 的开头。
 // 1. 物品图标用本站 Scripts/data.json 里的（按 Scripts/data.js 的 GAME_ITEM_IDS 换成游戏物品 ID）；
-// 2. 页面最上面加一条：返回计算器、蓝图生成器的源码链接（在首页或简易版计算器的弹层里打开时，「返回」是关掉弹层）；
+// 2. 页头右边的返回计算器（页面里藏着的 #back-calc；在首页或简易版计算器的弹层里打开时，「返回」是关掉弹层）；
 // 3. 在简易版计算器（同目录的 index.html）的弹层里时，每排好一张（页面发 dsphc-done）转告那边这一张做的是哪几样，那边记成已完成。
 // 页面那边：window.DSPHC.icon(物品) 返回图片地址，图标准备好后收到 dsphc-icons 事件重画（见 web/src/handoff.js）。
 (function () {
@@ -46,15 +46,14 @@
   });
 
   document.addEventListener('DOMContentLoaded', function () {
-    var bar = document.createElement('div');
-    bar.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:8px 16px;font-size:13px;background:#1d3557;color:#e8eef6';
-    bar.innerHTML =
-      '<a href="../" style="color:inherit;text-decoration:none">← 返回量产量化计算器</a>' +
-      '<span>蓝图由 <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener" style="color:inherit">dsp-handcraft</a> 生成（源码）</span>';
-    document.body.insertBefore(bar, document.body.firstChild);
+    var back = document.getElementById('back-calc');
+    if (!back) return;
+    back.href = '../';
+    back.hidden = false;
+    back.lastChild.textContent = '返回量产量化计算器';
     // 在计算器页的弹层（iframe）里打开时，「返回」不跳转，让外面关掉弹层
     if (window.parent !== window) {
-      bar.firstChild.onclick = function (e) {
+      back.onclick = function (e) {
         e.preventDefault();
         window.parent.postMessage('dsphc-close', '*');
       };
