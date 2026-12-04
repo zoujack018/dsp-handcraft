@@ -530,7 +530,7 @@ export function checkBlueprint(str, opt = {}) {
   }
 
   // 4. 分拣器几何：直线、长度 1~3、端点落在所连对象上、槽位与位置一致、不太斜
-  const spans = new Map(); // x -> [{lo, hi, idx}]
+  const spans = []; // 每根分拣器占的一条（见下面）
   const steepSorters = []; // 赤道上不超过 24°、东西向最窄的格上会超过的
   for (const s of sorters) {
     const [p0, p1] = s.localOffset;
@@ -576,26 +576,44 @@ export function checkBlueprint(str, opt = {}) {
       if (tilt.equator > SORTER_MAX_TILT) err(`分拣器 ${s.index} 太斜：两头高差 ${+tilt.dz.toFixed(3)} 层、${tilt.equator.toFixed(1)}° > ${SORTER_MAX_TILT}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）`);
       else if (tilt.narrow > SORTER_MAX_TILT) steepSorters.push(s.index);
     }
-    // 按所接那格带子的列（横着的分拣器按行）分组：对齐槽位的分拣器（坐标带小数）和同一列整格上的分拣器算同一列
+    // 分拣器占的一条：顺着它的方向从一头到另一头（两头都算），横向各 0.25 格；free 是不接在工厂、仓上的那几头（接带子、接站、悬空的）
     const vertical = Math.abs(dx) <= 0.01;
-    const [a, b] = vertical ? [p0.y, p1.y] : [p0.x, p1.x];
-    const across = vertical ? p0.x : p0.y;
-    const key = `${vertical ? 'x' : 'y'}=${Math.round(across)}`;
-    if (!spans.has(key)) spans.set(key, []);
-    spans.get(key).push({ lo: Math.min(a, b), hi: Math.max(a, b), x: across, idx: s.index });
+    const W = 0.25 - 1e-6;
+    const onBody = (o) => !!o && (!!BODY[o.itemId] || isStore(o.itemId) || o.itemId === DISTRIBUTOR);
+    const free = [[p0, B[s.inputObjIdx]], [p1, B[s.outputObjIdx]]].filter(([, o]) => !onBody(o)).map(([q]) => q);
+    spans.push(vertical
+      ? { idx: s.index, v: true, free, x0: p0.x - W, x1: p0.x + W, y0: Math.min(p0.y, p1.y), y1: Math.max(p0.y, p1.y), z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) }
+      : { idx: s.index, v: false, free, x0: Math.min(p0.x, p1.x), x1: Math.max(p0.x, p1.x), y0: p0.y - W, y1: p0.y + W, z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) });
   }
   if (steepSorters.length) warnings.push(`有 ${steepSorters.length} 根分拣器接在高处的带子上，赤道上不超过 ${SORTER_MAX_TILT}°，离赤道远、东西向的格子变窄（或整张转 90° 贴）时可能太斜贴不上（如分拣器 ${steepSorters.slice(0, 3).join('、')}；实测低纬度 D1 D4 D6 D11 D13 变红）`);
   // 同一列上的两根竖直分拣器：占的格子有重叠（接到同一格带子或交叉）就会碰撞；各接各的带子、哪怕端点上下紧挨或中间隔着带子
   // 都没问题（实测，game-rules 第 1 条）。同一格带子上并排、x 错开 0.8 格的两根（对撞机 1/2 号、6/7 号槽都落在同一格）不碰撞，
   // 参考蓝图里就这么接（第 16 条）。
-  for (const [x, list] of spans) {
-    for (let i = 0; i < list.length; i++)
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i];
-        const b = list[j];
-        if (Math.abs(a.x - b.x) < 0.5 && a.lo <= b.hi && b.lo <= a.hi) err(`分拣器 ${a.idx} 与 ${b.idx} 在 ${x} 接到同一格或交叉，会碰撞`);
+  // 同向的两条有交（端点挨着也算）就撞：横向差不到 0.5、又接到同一格或交叉（分组不按四舍五入的列，176.4 和 176.6 也比）。
+  // 一横一竖的：一根接带子那头（不接工厂的那头）离另一根（中线，含两头）不到 0.5 格才算（无带流里出货分拣器的带子那头和旁边一台侧面
+  // 进货分拣器的带子那头只差 0.2 格，用户 2026/12/05 实测撞 b22；接带子那头离上面一台侧面进货分拣器的机器那头 0.22 格，实测撞 a17）；
+  // 两根都在工厂那头挨着（制造台角上的 5 号、6 号槽）不算，实测能用的无带蓝图里到处是。
+  // 按 1 格见方的桶找邻居
+  const grid = new Map();
+  const near = (q, r) => {
+    // 点到另一根的中线（一段）的距离；高度差半层以上的不比
+    if (q.z <= r.z0 - 0.5 || q.z >= r.z1 + 0.5) return false;
+    const [cx, cy] = [Math.min(Math.max(q.x, r.x0 + (r.v ? 0.25 : 0)), r.x1 - (r.v ? 0.25 : 0)), Math.min(Math.max(q.y, r.y0 + (r.v ? 0 : 0.25)), r.y1 - (r.v ? 0 : 0.25))];
+    return Math.hypot(q.x - cx, q.y - cy) < 0.5;
+  };
+  for (const a of spans)
+    for (let i = Math.floor(a.x0 - 0.5); i <= Math.floor(a.x1 + 0.5); i++)
+      for (let j = Math.floor(a.y0 - 0.5); j <= Math.floor(a.y1 + 0.5); j++) {
+        const k = `${i},${j}`;
+        for (const b of grid.get(k) ?? []) {
+          if (b.seen === a.idx) continue;
+          const hit = a.v === b.v ? a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 : a.free.some((q) => near(q, b)) || b.free.some((q) => near(q, a));
+          if (!hit) continue;
+          b.seen = a.idx;
+          err(`分拣器 ${b.idx} 与 ${a.idx} 在 ${a.v && b.v ? `x=${Math.round(a.x0 + 0.25)}` : !a.v && !b.v ? `y=${Math.round(a.y0 + 0.25)}` : `(${Math.round((a.x0 + a.x1) / 2)}, ${Math.round((a.y0 + a.y1) / 2)})`} 接到同一格或交叉，会碰撞`);
+        }
+        (grid.get(k) ?? grid.set(k, []).get(k)).push(a);
       }
-  }
 
   // 5. 物料语义：沿传送带链传播物品，检查每台工厂的每种原料都有带子供应、产物都有出路
   const carried = new Map(belts.map((b) => [b.index, new Set()]));

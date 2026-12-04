@@ -66,7 +66,7 @@ export default {
   '深色模式': 'Dark mode',
   '浅色模式': 'Light mode',
   // 建筑超过 333 台时改出无带蓝图的弹窗
-  '这条线太大，改出无带蓝图': 'Too big for belts: here is a beltless blueprint',
+  '已路由为无带蓝图': 'Routed to a beltless blueprint',
   '这条线要 {0} 台建筑，已经自动把任务路由到无带模式，无带模式会使用更少的传送带。':
     'This line needs {0} buildings, so it was switched to beltless mode automatically. Beltless mode uses fewer belts.',
   '你可以自由移动传送带区域（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。':

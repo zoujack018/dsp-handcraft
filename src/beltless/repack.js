@@ -84,13 +84,30 @@ function footprint(B, wide = false) {
   }
   return r;
 }
-/** 分拣器占的一段（同独立检查：竖着的按所在列、横着的按所在行分组，同组里横向差不到 0.5、又有重叠就算撞） */
-function spanOf(s) {
+/**
+ * 分拣器占的一段（同独立检查）：同向的横向差不到 0.5、又接到同一格或交叉就算撞；一横一竖的，一根接带子那头（free：不接在机器上的那头）
+ * 离另一根（中线，含两头）不到 0.5 格就算撞
+ */
+function spanOf(s, B) {
   const [p0, p1] = s.localOffset;
   const v = Math.abs(p1.x - p0.x) <= 0.01;
-  return v ? { v, across: p0.x, lo: Math.min(p0.y, p1.y), hi: Math.max(p0.y, p1.y) } : { v, across: p0.y, lo: Math.min(p0.x, p1.x), hi: Math.max(p0.x, p1.x) };
+  const free = [[p0, B[s.inputObjIdx]], [p1, B[s.outputObjIdx]]].filter(([, o]) => !(o && MACHINES.has(o.itemId))).map(([q]) => ({ x: q.x, y: q.y }));
+  return v ? { v, across: p0.x, lo: Math.min(p0.y, p1.y), hi: Math.max(p0.y, p1.y), free } : { v, across: p0.y, lo: Math.min(p0.x, p1.x), hi: Math.max(p0.x, p1.x), free };
 }
-const spanKey = (s, tx, ty) => `${s.v ? 'x' : 'y'}${Math.round(s.across + (s.v ? tx : ty))}`;
+/** 一段挪了 (tx, ty) 以后占的条（横向各 0.25 格，两头都算）和接带子那几头 */
+function spanRect(s, tx, ty) {
+  const W = 0.25 - 1e-6;
+  const [a, lo, hi] = [s.across + (s.v ? tx : ty), s.lo + (s.v ? ty : tx), s.hi + (s.v ? ty : tx)];
+  const r = s.v ? { x0: a - W, x1: a + W, y0: lo, y1: hi } : { x0: lo, x1: hi, y0: a - W, y1: a + W };
+  return { ...r, v: s.v, free: s.free.map((q) => ({ x: q.x + tx, y: q.y + ty })) };
+}
+/** 点到一根分拣器中线（一段）的距离不到 0.5 格 */
+const nearSpan = (q, r) => {
+  const cx = r.v ? (r.x0 + r.x1) / 2 : Math.min(Math.max(q.x, r.x0), r.x1);
+  const cy = r.v ? Math.min(Math.max(q.y, r.y0), r.y1) : (r.y0 + r.y1) / 2;
+  return Math.hypot(q.x - cx, q.y - cy) < 0.5;
+};
+const spansClash = (a, b) => (a.v === b.v ? a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 : a.free.some((q) => nearSpan(q, b)) || b.free.some((q) => nearSpan(q, a)));
 const overlap = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 - EPS && Math.abs(a.y - b.y) < (a.h + b.h) / 2 - EPS;
 
 /** 一块（机器、叠在上面的研究站、贴着它的分拣器）的外框，相对蓝图原点 */
@@ -116,7 +133,12 @@ function frameOf(u) {
 function occupancy(overBody) {
   const S = 4;
   const buckets = new Map();
-  const spans = new Map();
+  const spans = new Map(); // 1 格见方的桶 → 放好的分拣器条（spanRect）
+  const spanCells = (r) => {
+    const out = [];
+    for (let i = Math.floor(r.x0 - 0.5); i <= Math.floor(r.x1 + 0.5); i++) for (let j = Math.floor(r.y0 - 0.5); j <= Math.floor(r.y1 + 0.5); j++) out.push(`${i},${j}`); // 一横一竖的按 0.5 格的距离比，桶往外多占半格
+    return out;
+  };
   const stubs = [];
   let solid = false;
   const bucketKeys = (r) => {
@@ -137,10 +159,8 @@ function occupancy(overBody) {
         for (const k of bucketKeys(r)) for (const o of buckets.get(k) ?? []) if ((!overBody || o.solid) && overlap(r, o)) return false;
       }
     for (const s of u.spans) {
-      const across = s.across + (s.v ? tx : ty);
-      const lo = s.lo + (s.v ? ty : tx);
-      const hi = s.hi + (s.v ? ty : tx);
-      for (const o of spans.get(spanKey(s, tx, ty)) ?? []) if (Math.abs(across - o.across) < 0.5 && lo <= o.hi && o.lo <= hi) return false;
+      const r = spanRect(s, tx, ty);
+      for (const k of spanCells(r)) for (const o of spans.get(k) ?? []) if (spansClash(r, o)) return false;
     }
     return true;
   };
@@ -152,8 +172,8 @@ function occupancy(overBody) {
       for (const k of bucketKeys(r)) (buckets.get(k) ?? buckets.set(k, []).get(k)).push(r);
     }
     for (const s of u.spans) {
-      const k = spanKey(s, tx, ty);
-      (spans.get(k) ?? spans.set(k, []).get(k)).push({ across: s.across + (s.v ? tx : ty), lo: s.lo + (s.v ? ty : tx), hi: s.hi + (s.v ? ty : tx) });
+      const r = spanRect(s, tx, ty);
+      for (const k of spanCells(r)) (spans.get(k) ?? spans.set(k, []).get(k)).push(r);
     }
   };
   return { fits, put };
@@ -731,7 +751,7 @@ function repackOnce(buildings, opt) {
     const u = units.get(r) ?? units.set(r, { key: r, members: [], bodies: [], spans: [], kind: `${B[r].itemId}:${yawOf(B[r])}` }).get(r);
     u.members.push(b);
     if (isMachine(b) && b.localOffset[0].z <= 0.01) u.bodies.push(bodyOf(b, !!opt.wide, true));
-    if (SORTERS.has(b.itemId)) u.spans.push(spanOf(b));
+    if (SORTERS.has(b.itemId)) u.spans.push(spanOf(b, B));
   }
   const list = [...units.values()];
   for (const u of list) {
@@ -975,6 +995,12 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
         else if (wx > 0) r.x1 += v;
         else if (wy < 0) r.y0 -= v;
         else r.y1 += v;
+      }
+      // 叠层研究站东西两边再让 1.5 格：配电站的顶盘（5.49 格见方、离地 6~7 m，game-rules 第 35 条）在赤道上离研究站只空 0.03 格，
+      // 离开赤道东西向的格子变窄就压上（推断；用户 2026/12/05 实测研究站正西 5 格的配电站撞了）。中心东西隔 7 格时窄到 LAT_MIN 也不碰
+      if (stacked) {
+        r.x0 -= 1.5;
+        r.x1 += 1.5;
       }
       padded.push(r);
     }

@@ -1,5 +1,5 @@
 // 无带流蓝图生成器：DSQ（戴森球计划量产量化计算器，github.com/122474363/DSQ，GPL-3.0）的 Scripts/blueprint.js。
-// 改成模块（开头引 pako、末尾导出），下面的代码除了拆带子时补分拣器那里（挑空槽、没空槽时换一台拆，见 freeSlot）原样不动；重新摆放见同目录的 repack.js
+// 改成模块（开头引 pako、末尾导出），下面的代码除了拆带子时补分拣器那里（挑空槽、没空槽时换一台拆，见 freeSlot）、研究站补的第二根进货分拣器（newSorter2 写反了）原样不动；重新摆放见同目录的 repack.js
 import * as pakoLib from "pako";
 import { GAME_ITEM_IDS } from "./ids.js";
 const pako = { default: pakoLib };
@@ -1704,7 +1704,9 @@ class Blueprint {
           let newSorter2 = this.getBuildingTemplate();
           newSorter2.itemId = sorter.itemId;
           newSorter2.modelIndex = sorter.modelIndex;
-          newSorter2.inputObjIdx = nowBuildingIndex;
+          // 本仓库改的：DSQ 原来这根照出货那段抄的，写成从研究站往外拿（inputObjIdx）、登记成供应这种料的分拣器，
+          // 铺带时没人给它接带子，研究站下沿多出两头悬空的分拣器、这份料也少送一根。改成进货：指向研究站、登记进 input
+          newSorter2.outputObjIdx = nowBuildingIndex;
           newSorter2.outputToSlot = slotIndex - 3;
           newSorter2.inputToSlot = 1;
           newSorter2.filterId = itemMap[inputItem.name].iconId;
@@ -1721,8 +1723,8 @@ class Blueprint {
           sorterList.push(this.buildingIndex);
           if (this.sorters[inputItem.name]) {
             // 已存在就append
-            if (this.sorters[inputItem.name].output) {
-              this.sorters[inputItem.name].output.push({
+            if (this.sorters[inputItem.name].input) {
+              this.sorters[inputItem.name].input.push({
                 index: newSorter2.index,
                 rate: buildingMap.sorterMk3.sortingSpeed,
                 ownerObjIdx: nowBuildingIndex, // 分拣器附属生产建筑的index
@@ -1731,7 +1733,7 @@ class Blueprint {
                 recipeID: parseInt(subRecipe.recipeID),
               });
             } else {
-              this.sorters[inputItem.name].output = [
+              this.sorters[inputItem.name].input = [
                 {
                   index: newSorter2.index,
                   rate: buildingMap.sorterMk3.sortingSpeed,
@@ -1745,7 +1747,7 @@ class Blueprint {
           } else {
             // 不存在就新建
             this.sorters[inputItem.name] = {
-              output: [
+              input: [
                 {
                   index: newSorter2.index,
                   rate: buildingMap.sorterMk3.sortingSpeed,
