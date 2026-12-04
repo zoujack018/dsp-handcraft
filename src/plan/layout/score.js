@@ -250,7 +250,8 @@ export function scoreLayout(c) {
   // 不依赖分拣器的部分先算（流量、尺寸、带数、结构、叠层、口味）；这几项的惩罚先存在 late 里，排在分拣器、喷涂的惩罚之后记
   const late = [];
   // 每条带（原料每个入口一条，产物一种一条）的流量不能超过单条带运力（产物带是 layout/belts.js 的 pileCap：开集装机时按 pileModel，
-  // 集装分拣器叠层时按 sorterStack，说明文字跟着写）
+  // 集装分拣器叠层时按 sorterStack，说明文字跟着写）。按还差几条带罚（⌈流量 ÷ 运力⌉ − 1 条，每条 P.belt）：超不到一倍的照旧一份，
+  // 一条带塞好几条带的量时不比拆开以后站口不够（P.route 一条）便宜
   for (let i = 0; i < chains.length; i++) {
     const ch = chains[i];
     const parts = ch.parts;
@@ -261,7 +262,7 @@ export function scoreLayout(c) {
     }
     const it = graph.items.get(ch.itemId);
     const cap = it.producer === 'RAW' ? rawCap : pileCap;
-    if (rate > cap + TOL) late.push(['belt', P.belt, `${it.name} 流量 ${rate.toFixed(0)}/分 超过${cap > beltCap && it.producer !== 'RAW' ? (opt.sorterStack > 1 && cap === BELT_SPEED[opt.belt] * 60 * opt.sorterStack ? `一条带叠 ${opt.sorterStack} 层的` : opt.pileModel > 0 ? `一条带过 ${Math.floor(opt.pileModel)} 台集装机的` : '一条带叠 4 层的') : '单条带'}运力 ${opt.pileModel > 0 ? Math.round(cap) : cap}/分`, itemBids(ch.itemId)]);
+    if (rate > cap + TOL) late.push(['belt', P.belt * (Math.ceil(rate / cap - TOL / cap) - 1), `${it.name} 流量 ${rate.toFixed(0)}/分 超过${cap > beltCap && it.producer !== 'RAW' ? (opt.sorterStack > 1 && cap === BELT_SPEED[opt.belt] * 60 * opt.sorterStack ? `一条带叠 ${opt.sorterStack} 层的` : opt.pileModel > 0 ? `一条带过 ${Math.floor(opt.pileModel)} 台集装机的` : '一条带叠 4 层的') : '单条带'}运力 ${opt.pileModel > 0 ? Math.round(cap) : cap}/分`, itemBids(ch.itemId)]);
   }
 
   let maxX = xR - 1;

@@ -62,7 +62,10 @@ export const ABOUT = {
         },
         {
           q: '免费吗？要联网吗？',
-          a: [`免费，开源（GPL-3.0）。排布全在你自己的浏览器里算，不上传你的产线。想离线用，到 [GitHub](${REPO}) 下载整份，解压后打开 index.html 就行。`],
+          a: [
+            `免费，开源（GPL-3.0）。排布全在你自己的浏览器里算。想离线用，到 [GitHub](${REPO}) 下载整份，解压后打开 index.html 就行。`,
+            '只有生成失败时（没排出来、排出来不可行、检查没过），页面会把这一次的产线设置、报错和网页版本号发给我们，用来统计哪些产线要修。不带 IP 和个人信息，成功的产线不发；离线打开的不发。',
+          ],
         },
         {
           q: '我只想算配比，不要蓝图',
@@ -125,7 +128,10 @@ export const ABOUT = {
         },
         {
           q: 'Is it free? Does it need a connection?',
-          a: [`Free and open source (GPL-3.0). The layout is computed in your own browser and your production line is not uploaded. To use it offline, download the repository from [GitHub](${REPO}), unzip it and open en/index.html.`],
+          a: [
+            `Free and open source (GPL-3.0). The layout is computed in your own browser. To use it offline, download the repository from [GitHub](${REPO}), unzip it and open en/index.html.`,
+            'Only when generation fails (no layout found, the layout is infeasible, or checks fail) does the page send us that line\'s settings, the error and the page version, so we can count which lines need fixing. No IP address or personal data, nothing for lines that work, and nothing when opened offline.',
+          ],
         },
         {
           q: 'I only want the ratios, not a blueprint',
@@ -434,7 +440,7 @@ export const TIPS = {
             key: '√5 m',
             q: '无带流蓝图贴下去，分拣器没连上怎么办？',
             a: [
-              '分拣器隔空连传送带的无带流蓝图，贴下去建好一遍以后，把整片拆掉、在原地再贴一次，分拣器才会全部连上。接了物流站的，重贴时留着站和站口那几节带子。',
+              '分拣器隔空连传送带的无带流蓝图，贴下去建好一遍以后，把传送带全部拆掉、在原地再贴一次，分拣器才会全部连上。接了物流站的，重贴后物流站和传送带之间会断开一小段，自己拉条传送带接上。',
               '原因是：分拣器建好时，离它连着的传送带超过 √5 米（约 2.2 米）的连接会被断掉；整片重贴时，新建的传送带会把所有连接重新接一遍。',
             ],
           },
@@ -683,7 +689,7 @@ export const TIPS = {
             key: '√5 m',
             q: 'The sorters in a beltless blueprint did not connect. What now?',
             a: [
-              'For a beltless blueprint, where sorters link straight to belts across a gap, build it once, then dismantle the whole area and paste it again in the same place; only then do all the sorters connect. If it connects to logistics stations, keep the stations and the few belt pieces at their ports when you paste again.',
+              'In a beltless blueprint the sorters link to belts across a gap. Build it once, then dismantle all the belts and paste it again in the same spot; only then do all the sorters connect. If it uses logistics stations, the re-paste leaves a short gap between each station and its belts: fill it in with a belt by hand.',
               'The reason: when a sorter is built, its link to a belt more than √5 m (about 2.2 m) away is dropped; when the belts are pasted again, the new belts redo all their links.',
             ],
           },

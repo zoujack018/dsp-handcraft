@@ -125,7 +125,6 @@ export default {
   '选择预览楼层': 'Choose preview level',
   '传送带运的': 'Belt contents',
   '怎么用': 'How to use',
-  '蓝图贴下去建好一遍后，整片拆掉、原地重建一次，分拣器才会全部连上。': ' After pasting the blueprint and building it once, remove the whole area and rebuild it in place once more; only then will all sorters connect.',
   '等待生成': 'Waiting to generate',
   '蓝图字符串': 'Blueprint string',
   '生成后出现在这里': 'Appears here after generating',

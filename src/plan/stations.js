@@ -731,7 +731,28 @@ function stationGroups(L, slots = null) {
   return groups.sort((a, b) => b.reduce((n, q) => n + q.ports.length, 0) - a.reduce((n, q) => n + q.ports.length, 0));
 }
 
-/** 返回新布局，接不上时返回 null；绝不把没有接站的入口当成功。接线的 A* 用接站的预算（ATTACH_BUDGET） */
+/**
+ * 一组接不上站时拆成两组、各接一座站（attachStations 的 split）：有几种物品的按物品对半分（组里的物品已按位置排好），
+ * 只有一种物品的按口的位置对半分（沿口散得开的那个方向排）。拆不开（一种物品、不到 4 个口）返回 null
+ */
+function splitGroup(group) {
+  if (group.length > 1) {
+    const h = Math.ceil(group.length / 2);
+    return [group.slice(0, h), group.slice(h)];
+  }
+  const [it] = group;
+  if (it.ports.length < 4) return null;
+  const span = (k) => Math.max(...it.ports.map((p) => p[k])) - Math.min(...it.ports.map((p) => p[k]));
+  const [a, b] = span('x') >= span('y') ? ['x', 'y'] : ['y', 'x'];
+  const ports = it.ports.slice().sort((p, q) => p[a] - q[a] || p[b] - q[b]);
+  const h = Math.ceil(ports.length / 2);
+  return [[{ ...it, ports: ports.slice(0, h) }], [{ ...it, ports: ports.slice(h) }]];
+}
+
+/**
+ * 返回新布局，接不上时返回 null；绝不把没有接站的入口当成功。接线的 A* 用接站的预算（ATTACH_BUDGET）。
+ * split：哪一组在所有站位都接不上时拆成两组（splitGroup）各接一座站，拆到拆不开为止（不写时那一组接不上就返回 null）
+ */
 export function attachStations(source, opts = {}) {
   budgetCap = ATTACH_BUDGET;
   try {
@@ -740,7 +761,7 @@ export function attachStations(source, opts = {}) {
     budgetCap = PATH_BUDGET;
   }
 }
-function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null } = {}) {
+function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false } = {}) {
   // 要诊断信息时每个站位都接到底（哪个口接不上都记下来）；不要时，注定比已有最好站位贵的站位中途就放弃（见下）
   const prune = !diagnostics;
   const L = structuredClone(source);
@@ -775,7 +796,8 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     const t = tailOf(p);
     return t !== null && Math.abs(t - x) < Math.abs(p.x - x) ? t : p.x;
   };
-  for (const group of groups) {
+  for (let gi = 0; gi < groups.length; gi++) {
+    const group = groups[gi];
     const ports = group.flatMap((it) => it.ports);
     // 搜索范围：布局四周各多 1 格（最后会裁掉没用到的），再往外留几格给站；限宽 / 限长时站本身不许把外框撑过上限
     const W = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2, L.width + 10)) : L.width + 10;
@@ -936,7 +958,12 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       const score = (width * height - L.area) * 2 + cost;
       if (!best || score < best.score) best = { ...s, routes, width, height, score, ops };
     }
-    if (!best) return null;
+    if (!best) {
+      const parts = split ? splitGroup(group) : null;
+      if (!parts) return null;
+      groups.splice(gi + 1, 0, ...parts);
+      continue;
+    }
     const k = L.stations.length;
     L.stations.push({ x: best.x, y: best.y, stack, items: [...group.map(({ itemId, role }) => ({ itemId, role })), ], ports: [] });
     for (const r of best.routes) {

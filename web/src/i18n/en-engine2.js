@@ -151,6 +151,7 @@ export default {
   '接站、供电之后{0} {1} 格，超过上限 {2} 格': 'After stations and power, {0} is {1} cells, over the limit of {2}',
   '没重走': 'not rerouted',
   '产物带要的自动集装机放不下，改成一条带最多按 {0} 台集装机排（超了拆带）': 'The pilers needed on product belts did not fit, so each belt is planned for at most {0} pilers (more splits the belt)',
+  '产物带要的自动集装机放不下，改成产物带不放集装机、一条带不超过单条带运力（超了拆带）': "The pilers needed on product belts did not fit, so product belts get no pilers and each carries at most one belt's capacity (more splits the belt)",
 
   // src/plan/layout/belts.js
   '{0} 带上供给顺序不足 {1}/分': '{0}: belt supply runs short along the belt by {1}/min',

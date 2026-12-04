@@ -8,6 +8,7 @@ import { beltlessSvg } from './beltless.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
 import { startEnglish } from './i18n/index.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
+import { version as APP_VERSION } from '../../package.json';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
@@ -34,6 +35,7 @@ const floorAt = (z) => floors.find((f) => f.z === z);
 const view = { level: 'all', focus: '', selected: '', factory: '', station: null, machine: null, buildings: true, sorters: true, power: false }; // level：'all' 是总览，数字是那层的 z（0 = L1 地面，0.5 是半层）；selected 是单击的线段，factory 是单击的工厂的介绍，最多有一个；station 是单击的物流站（第几座）
 let last = null;
 let busy = false;
+let lastParams = null; // 最近一次排有带的用的设置（失败报告带上）
 let reqId = 0;
 const presses = new Map(); // 每套输入点过几次「生成蓝图」：第几次就用第几个种子（worker.js 的 AGAIN_SEED）
 let catId = 0;
@@ -42,8 +44,14 @@ let chainData = null;
 let extFocus = null; // 外部供应弹窗里悬停或聚焦着的物品（重画以后接着亮）
 let extG = null; // 外部供应弹窗现在画着的依赖图（extGraph）
 let extAnchor = null; // 外部供应弹窗里刚点的节点在画布上的位置（重画后让它留在原处）
-let forecastData = null; // 后台的预告（forecast）：建筑数、预计用时、用电、当前产线用到的物品
+let forecastData = null; // 后台的预告（forecast）：建筑数、预计用时、用电、当前产线用到的物品；key 是问它时的设置
 let forecastId = 0;
+let forecastKey = ''; // 最近一次问预告用的设置（JSON）
+let forecastWait = null; // 点「生成蓝图」时在等的那份预告（要看建筑数定出哪种蓝图）
+// 建筑超过这么多台的线不排有带的（整块排不出、要切块，慢且难排紧），点「生成蓝图」直接出无带蓝图；分馏塔阵列照旧
+const BELTLESS_OVER = 333;
+const bigLine = (d) => !!d && !d.error && !d.frac && d.machines > BELTLESS_OVER;
+let bigNoticed = false; // 转无带蓝图的说明这次打开页面弹过了（之后只在状态栏说）
 let forecastTimer = null;
 let autoSuggest = false;
 let firstVisit = false; // 第一次打开（没存过设置）：默认目标也先按建议补外部供应，和选目标时一样
@@ -93,6 +101,7 @@ try {
       fallBack();
     } else {
       setStatus(`后台计算出错：${e.message || '未知错误'}`, true);
+      if (busy) reportFail('crash', e.message || '未知错误', null, lastParams);
       setBusy(false);
     }
   };
@@ -136,7 +145,9 @@ function handle(m) {
   } else if (m.type === 'chain' && m.id === chainId) {
     onChain(m.data);
   } else if (m.type === 'forecast' && m.id === forecastId) {
-    forecastData = m.data;
+    forecastData = { ...m.data, key: forecastKey };
+    forecastWait?.(forecastData);
+    forecastWait = null;
     renderForecast();
     renderExtChips(); // 只重画外部供应那一栏：renderSpec 会重建目标的产量输入框，正在输入时会丢焦点
   } else if (m.type === 'result' && m.id === reqId) {
@@ -1649,14 +1660,28 @@ function buildParams() {
 function requestForecast() {
   if (!catalog.length || !state.targets.every((t) => byId.get(t.id))) return;
   clearTimeout(forecastTimer);
-  forecastTimer = setTimeout(() => send({ type: 'forecast', id: ++forecastId, params: buildParams() }), 250);
+  forecastTimer = setTimeout(() => sendForecast(buildParams()), 250);
+}
+function sendForecast(params) {
+  forecastKey = JSON.stringify(params);
+  send({ type: 'forecast', id: ++forecastId, params });
+}
+/** 和 params 对得上的预告：现成的就用，不然马上问一份（刚改完产量就点生成时，攒着的那份还没发） */
+function freshForecast(params) {
+  const key = JSON.stringify(params);
+  if (forecastData?.key === key) return Promise.resolve(forecastData);
+  clearTimeout(forecastTimer);
+  return new Promise((ok) => {
+    forecastWait = ok;
+    sendForecast(params);
+  });
 }
 /** 「生成蓝图」下面那一行：建筑几台（最多列 4 种工厂）、预计用时（分馏塔阵列不用搜，不写）、工厂满负荷用电；只动这一行，不碰目标的输入框 */
 function renderForecast() {
   const d = forecastData;
   if (!d || d.error || !d.machines) return ($('forecast').textContent = '');
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
-  const rest = [d.seconds > 0 && !handoff?.beltless ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
+  const rest = [d.seconds > 0 && !handoff?.beltless && !bigLine(d) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
   $('forecast').textContent = `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
 }
 $('spec').addEventListener('submit', (e) => {
@@ -1677,15 +1702,33 @@ $('spec').addEventListener('submit', (e) => {
   saveSettings();
   if (handoff?.beltless) return genFlat(); // 量产计算器「生成无带蓝图」带过来的：出无带蓝图
   const params = buildParams();
+  $('go').disabled = true; // 等预告回来这一下别再点
+  freshForecast(params).then((d) => {
+    $('go').disabled = busy;
+    if (busy) return;
+    if (bigLine(d)) return bigFlat(d.machines);
+    plan(params);
+  });
+});
+/** 建筑超过 BELTLESS_OVER 台：出无带蓝图，第一次弹窗说为什么、怎么用 */
+function bigFlat(machines) {
+  genFlat();
+  $('flat-why').textContent = `这条线要 ${fmt(machines)} 台建筑，超过了 ${BELTLESS_OVER} 台。这么大的线排传送带布局太慢，也排不紧凑，所以直接给你无带蓝图。想要传送带布局，就把产量调低，让建筑不超过 ${BELTLESS_OVER} 台。`;
+  if (!bigNoticed) $('flat-dialog').showModal();
+  bigNoticed = true;
+}
+/** 排有带的蓝图 */
+function plan(params) {
   // 同样的输入再点一次换一个种子（对这张不满意，再点就换一张）；改了输入再回来也接着换，不重复
   const key = JSON.stringify(params);
   params.again = presses.get(key) ?? 0;
   presses.set(key, params.again + 1);
   $('labstack').value = state.labstack;
+  lastParams = params;
   setBusy(true);
   reqId++;
   send({ type: 'plan', id: reqId, params });
-});
+}
 
 $('suggest').addEventListener('click', () => {
   state.ext.add($('suggest').dataset.item);
@@ -1697,6 +1740,7 @@ $('suggest').addEventListener('click', () => {
 // ---------- 结果 ----------
 function finish(d) {
   setBusy(false);
+  reportResult(d);
   if (d.error) {
     setStatus(d.error, true);
     if (flat && !last) drawFlat();
@@ -1797,6 +1841,7 @@ function regenFlat() {
 function showFlat(data, keepView = false) {
   if (data.error) {
     setStatus(`无带蓝图没生成出来：${data.error}`, true);
+    reportFail('beltless', data.error, null, flatReq?.params);
     return;
   }
   const parts = data.zone?.parts ?? null;
@@ -1811,7 +1856,7 @@ function showFlat(data, keepView = false) {
   if (data.check.warnings.length) console.info('[dsp-handcraft] 无带蓝图检查提醒：\n' + data.check.warnings.map((x) => `- ${x}`).join('\n'));
   // 不接站时回信回来之前又拖过的，图上照拖到的画
   const place = keepView && flat?.place && !parts ? flat.place : data.zone && { side: data.zone.side, offset: data.zone.offset };
-  flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: handoff.targets.map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
+  flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
   if (!flatWait)
     setStatus(
       data.zone?.shiftRejected ? '拖到的位置放不下（压到机器、和别的块重叠或两站太近），照原来的位置出了'
@@ -2666,14 +2711,26 @@ async function writeClipboard(text) {
 }
 $('copy').addEventListener('click', async () => {
   const fresh = zoneMoved() ? regenFlat() : null;
-  if (fresh) for (const b of [$('copy'), $('copy-top')]) b.textContent = '复制中…';
+  // 无带蓝图拖过要重出一张（几秒）：按钮里走进度条、转圈，出来了再写剪贴板
+  const loading = (on) => {
+    for (const b of [$('copy'), $('copy-top')]) {
+      b.classList.toggle('is-loading', on);
+      b.setAttribute('aria-busy', String(on));
+    }
+  };
+  if (fresh) {
+    loading(true);
+    for (const b of [$('copy'), $('copy-top')]) b.textContent = '复制中…';
+  }
   try {
     await writeClipboard(fresh ? fresh.then(outBlueprint) : $('bp').value);
   } catch (err) {
+    loading(false);
     for (const b of [$('copy'), $('copy-top')]) b.textContent = '复制蓝图';
     setStatus(`无带蓝图没生成出来：${err.message}`, true);
     return;
   }
+  loading(false);
   for (const b of [$('copy'), $('copy-top')]) b.textContent = '已复制';
   if (flat) window.dispatchEvent(new CustomEvent('dsphc-done', { detail: { targets: flat.targets, ok: !flat.issues.length, kind: 'beltless' } }));
   showLike();
@@ -2684,6 +2741,54 @@ $('copy').addEventListener('click', async () => {
 $('copy-top').addEventListener('click', () => $('copy').click());
 
 // ---------- 点赞：括号里是全站的总数；一次生成点一次 ----------
+// ---------- 生成失败报告：发到我们自己的服务器（server/report，Cloudflare Worker + D1），统计哪些线、哪种设置出问题，好知道先修什么 ----------
+// 只带设置、报错、版本、站点名，不带个人信息；常见问题里写明了。本地文件、localhost 打开的不发（开发时用 localStorage 的 REPORT_TEST 打开）
+const REPORT_URL = 'https://dspbp-report.zoujack018.workers.dev/report';
+const REPORT_TEST = 'dsp-handcraft:report-test';
+const reported = new Set(); // 同一种失败、同一份设置，打开页面期间只报一次（连点「生成蓝图」不刷）
+function reportOn() {
+  try {
+    if (localStorage.getItem(REPORT_TEST)) return true;
+  } catch {
+    /* 读不到就按站点判断 */
+  }
+  return location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.hostname.endsWith('.localhost');
+}
+/** kind：error 没排出来 / infeasible 不可行 / check 独立检查没过 / beltless 无带蓝图没出来 / crash 后台线程崩了 */
+function reportFail(kind, msg, details, params, ms) {
+  try {
+    if (!reportOn()) return;
+    const { again, ...same } = params ?? {};
+    const key = `${kind}|${JSON.stringify(same)}`;
+    if (reported.has(key)) return;
+    reported.add(key);
+    const body = JSON.stringify({
+      kind,
+      version: APP_VERSION,
+      lang: document.documentElement.lang === 'en' ? 'en' : 'zh',
+      host: location.hostname,
+      msg: String(msg ?? '').slice(0, 600),
+      details: details?.length ? details.slice(0, 8) : null,
+      targets: params?.targets ?? null,
+      machines: forecastData && forecastData.key === JSON.stringify(same) ? forecastData.machines ?? null : null,
+      ms: Number.isFinite(ms) ? ms : null,
+      params: params ?? null,
+    });
+    if (!navigator.sendBeacon?.(REPORT_URL, body)) fetch(REPORT_URL, { method: 'POST', body, mode: 'no-cors', keepalive: true }).catch(() => {});
+  } catch {
+    /* 报不出去不影响页面 */
+  }
+}
+/** 排有带的回来了：没排出来、不可行、独立检查没过的各报一次 */
+function reportResult(d) {
+  if (d.error) return reportFail('error', d.error, d.suggestRaw ? [`建议外部供应：${d.suggestRaw}`] : null, lastParams, d.ms);
+  if (!d.feasible) {
+    const msgs = [...(d.penalties ?? []).map((p) => p.msg), ...(d.validate?.errors ?? [])];
+    return reportFail('infeasible', msgs[0] ?? '不可行', msgs.slice(1), lastParams, d.ms);
+  }
+  if (!d.check?.ok) reportFail('check', d.check.errors[0] ?? '检查没过', d.check.errors.slice(1), lastParams, d.ms);
+}
+
 // 点赞总数存在公共计数服务上（全站共享，不记人），换地方改这里；无带蓝图另记一个数（beltless），不和排有带的合在一起
 const LIKES = { base: 'https://abacus.jasoncameron.dev', ns: 'dsp-handcraft', key: 'likes', beltless: 'beltless-likes' };
 let likes = null; // 总数，没取到时为空

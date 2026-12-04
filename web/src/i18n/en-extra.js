@@ -57,6 +57,18 @@ export default {
   '没有能在产线里做的配方': 'has no recipe the line can make',
   // 原矿的默认来源（「新配方」里硅石那张的默认）
   '开采': 'Mined',
+  // 建筑超过 333 台时改出无带蓝图的弹窗
+  '这条线太大，改出无带蓝图': 'Too big for belts: here is a beltless blueprint',
+  '这条线要 {0} 台建筑，超过了 {1} 台。这么大的线排传送带布局太慢，也排不紧凑，所以直接给你无带蓝图。想要传送带布局，就把产量调低，让建筑不超过 {2} 台。':
+    'This line needs {0} buildings, more than {1}. A line this big takes too long to lay out with belts and won\'t pack well, so you get a beltless blueprint instead. Want a belt layout? Lower the rate until it needs {2} buildings or fewer.',
+  '点「复制蓝图」，到游戏里贴下去，等它建好。': 'Click "Copy blueprint", paste it in the game and wait for it to finish building.',
+  '把传送带全部拆掉，在原地再贴一次。这样分拣器才会全部连上。': 'Dismantle all the belts, then paste the blueprint again in the same spot. That is what gets every sorter connected.',
+  '接了物流站的话，物流站和传送带之间会断开一小段，自己拉条传送带接上。': 'If it uses logistics stations, there will be a short gap between each station and its belts. Fill it in with a belt by hand.',
+  '复制之前，可以在图上把带子区拖到别的位置（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。':
+    'Before copying, you can drag the belt area to another spot on the drawing (with stations, the stations and intermediate belts can be dragged too). The copied blueprint matches what you see.',
+  '贴下去建好后，把传送带全部拆掉、在原地再贴一次，分拣器才会全部连上。接了物流站的，物流站和传送带之间断开的一小段要自己接上。':
+    'After it builds, dismantle all the belts and paste again in the same spot; only then do all sorters connect. With logistics stations, fill the short gap between each station and its belts by hand.',
+  '知道了': 'Got it',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名，图纸标题栏的统计是复数

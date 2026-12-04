@@ -21,6 +21,7 @@ import { annealedArray, annealedEstimate } from '../../src/fractionate/anneal.js
 import { fromStr, toStr } from '../../src/codec/parser.js';
 import { beltlessBlueprint } from '../../src/beltless/index.js';
 import { dsqInput } from '../../src/beltless/input.js';
+import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'; // 珍奇默认、默认外部供应（考卷也用这一份）
 
 // 重氢的「分馏塔阵列」：不是普通配方（分馏塔不接分拣器、带子从塔里穿过），选了它就单独生成一张分馏阵列蓝图
 const DEUTERIUM = 1121;
@@ -47,64 +48,6 @@ function splitFraction(targets, raw0, recipes, rare = null) {
 /** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }，关着（量产计算器带过来的方案、以前存过设置的）为 null */
 const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : [] } : null);
 const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off) : { raw, recipes, auto: [], autoExt: [] });
-/** 默认外部供应的：有机晶体（有矿脉，当珍奇开采）、氢和重氢（气态巨星的轨道采集器）；也能在产线里做，玩家关掉的照常做 */
-const AUTO_RAW = new Set([1117, 1120, 1121]); // 有机晶体、氢、重氢
-/** 配方出得最多的是不是这种物品（可燃冰做石墨烯：石墨烯是，顺带出的氢不是） */
-const mainOutput = (r, id) => r.outputs.reduce((a, b) => (b.count > a.count ? b : a)).id === id;
-/** 这种物品用珍奇做、它又是主产物的配方（没有为 null） */
-function rareAlt(id) {
-  const r = recipeChoices(id).slice(1).find((c) => c.inputs.some((x) => RARE_ORES.has(x.id)) && mainOutput(c, id));
-  return r ? r.id : null;
-}
-/**
- * 珍奇默认用上（同量产计算器左栏的珍奇矿默认都有）：现在这条线里（设了外部供应的不算）没自己选过配方的物品，
- * 有用珍奇做、它又是主产物的配方就换过去；有机晶体、氢、重氢在产线里做的改成外部供应（AUTO_RAW）。
- * 氢不跟着可燃冰换：网页的计算不拿副产物抵需要，氢也用石墨烯（高效）做会多出几倍石墨烯（卡西米尔晶体要的氢是石墨烯的 6 倍）。
- * off 里的物品（玩家关掉的）照默认配方、照常在产线里做。换了配方线会变（卡西米尔晶体换了就不要钛块），反复推到不再变。
- * 返回换好的 raw、recipes，auto 是换了配方的物品 ID，autoExt 是改成外部供应的物品名（页面左栏照样列出来、能关）
- */
-function withRare(targets, raw0, recipes0, off) {
-  let raw = [...raw0];
-  const recipes = { ...recipes0 };
-  let auto = [];
-  let autoExt = [];
-  const skip = new Set(off.map(Number));
-  const goals = new Set(targets.map((t) => Number(t.target)));
-  const input = targets.map((t) => ({ target: Number(t.target), rate: t.rate > 0 ? Number(t.rate) : 60 })); // 线上有哪些物品和产量无关
-  for (let round = 0; round < 10; round++) {
-    let c;
-    try {
-      c = calculate({ targets: input, raw, recipes });
-    } catch {
-      break; // 目标不认识这类：照原样，报错留给后面
-    }
-    let changed = false;
-    for (const id of new Set([...c.targets.map((t) => t.itemId), ...c.units.map((u) => u.itemId)])) {
-      if (skip.has(id) || recipes[id] != null) continue;
-      if (AUTO_RAW.has(id) && !goals.has(id)) {
-        const name = ITEMS.get(id).name;
-        raw.push(name);
-        autoExt.push(name);
-        changed = true;
-        continue;
-      }
-      const alt = rareAlt(id);
-      if (alt == null) continue;
-      recipes[id] = alt;
-      auto.push(id);
-      changed = true;
-    }
-    if (changed) continue;
-    // 推定了：前几轮换上、后来线上又用不着的（卡西米尔晶体换了配方就不要钛晶石，有机晶体也就不用接）不算
-    const inLine = new Set([...c.targets.map((t) => t.itemId), ...c.units.map((u) => u.itemId)]);
-    const used = new Set(c.raw.map((r) => r.item));
-    raw = raw.filter((n) => !autoExt.includes(n) || used.has(n));
-    autoExt = autoExt.filter((n) => used.has(n));
-    auto = auto.filter((id) => inLine.has(id));
-    break;
-  }
-  return { raw, recipes, auto, autoExt };
-}
 
 // 搜索力度分档（quick 快、normal 标准、fine 细，细档也叫美观档）：空间利用率达到 targetSpace 就停，没达到就把面积的权重加倍再搜，最多 retries 轮。
 // 没达标（不可行或利用率不到这一档）就换种子接着搜，直到达标或到 untilTarget.maxMs；这个上限只防极端的长尾，按大约 95% 的人碰不到来定，
@@ -174,19 +117,6 @@ function catalog(raw = []) {
   return out;
 }
 
-/** 依次把最靠近目标的「不支持的工厂」所产物品设为外部供应，直到整条线都能排；返回需要的外部供应列表 */
-function minimalExternal(targets, base, recipes = {}) {
-  const ext = [...base];
-  const goalIds = new Set();
-  for (let i = 0; i < 60; i++) {
-    const c = calculate({ targets, raw: ext, recipes });
-    c.targets.forEach((t) => goalIds.add(t.itemId));
-    const bad = c.units.find((u) => !goalIds.has(u.itemId) && !plannable(u.recipeId, u.factoryId));
-    if (!bad) return ext;
-    ext.push(bad.item);
-  }
-  return ext;
-}
 
 /** 配方写成一行：可燃冰×2 → 石墨烯×2 + 氢×1 */
 const recipeLine = (r) => `${r.inputs.map((x) => `${ITEMS.get(x.id).name}×${x.count}`).join(' + ')} → ${r.outputs.map((x) => `${ITEMS.get(x.id).name}×${x.count}`).join(' + ')}`;
@@ -330,8 +260,6 @@ function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, la
 
 // 弹窗里不列的新配方（不常用）：有机晶体（原始）。有机晶体在弹窗右栏当珍奇（有矿脉）直接设外部供应
 const UNLISTED_ALTS = new Set([54]);
-// 珍奇矿物（游戏里的稀有资源）：新配方那一栏按它们归拢，一种矿只列一次
-const RARE_ORES = new Set([1011, 1012, 1013, 1014, 1015, 1016]); // 可燃冰、金伯利矿石、分形硅石、光栅石、刺笋结晶、单极磁石
 /**
  * 新配方的「关键原料」：ore 是原料里的珍奇矿物；key 是弹窗里给它配图标的物品——有珍奇就是珍奇，没有就是默认配方不用的第一种原料
  * （有机晶体（原始）的木材、空间翘曲器（高级）的引力矩阵），重氢分馏是分馏塔；main：这种物品是不是它的主产物（用珍奇做的才看，见 withRare）
@@ -664,7 +592,8 @@ function tracked(helpers, id, est, restarts, preview = null) {
     size: helpers.size,
     run: (task) => {
       const k = n[task.kind];
-      if (!k) return helpers.run(task);
+      // 接站拆成两份时不预留的那份（planLineAsync 的 finishSplit）不另算一个候选；别的活（初始解分片、提前重走）不进进度
+      if (!k || task.twin) return helpers.run(task);
       k[1]++;
       // 给搜索任务标上第几段（没达标接着搜时一段一段来），快照带着它回来，预览好不认上一段的旧账。
       // 按 seg 变没变数（每段少开几轮时，routeOptions.lanes，一段的活数不等于 restarts）；没带 seg 的照活数推
@@ -848,7 +777,7 @@ function forecast(p) {
       const r = p.fracengine === 'anneal' ? annealedEstimate(targets[0].rate, { spray }) : fractionatorArray(targets[0].rate, { spray, ...arrayLimits(p) });
       const k = r.plan.copies;
       const e = fracEnergy(r);
-      return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, ...rare };
+      return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, ...rare };
     }
     const calc = calculate(lineInput(p, targets, frac));
     const by = new Map();
