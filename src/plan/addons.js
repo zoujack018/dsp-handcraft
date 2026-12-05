@@ -86,6 +86,12 @@ function alignCoaters(wants, blocked) {
   }
 }
 
+/**
+ * 带子从自动集装机头顶过最低走第几层（用户 2026/12/05 实测，game-rules 第 54 条）：集装机那一格和下游一格是第 2 层
+ * （机身高的那半边 2.52 m，伸进下游那格），上游那一格第 1 层就行。[上游, 集装机那格, 下游]
+ */
+export const PILER_OVER = [1, 2, 2];
+
 /** 产物带（原料带头一截是入口的高架段）里运的超过单条带运力 cap 的：开集装机时 layout/belts.js 按 pileCap 排成一条（route 选项 pileModel，不写是 4 倍） */
 const stackChain = (L, ch, cap) => {
   const q0 = ch.parts[0];
@@ -102,13 +108,13 @@ export const needsStacking = (L, stackCap, sorterStack = 1) => stackCap > 0 && L
 
 /**
  * 集装：产物带一条运的超过单条带的运力时（layout/belts.js 的 pileCap），分拣器放上带的是单个物品，一个占一个格位。沿流向数每分钟占了多少格位，
- * 过了 STACK_AT 就在下游第一格能放的直带上（can）放一台自动集装机，过一台按 plan/piling.js 的 pileOnce 算（一台只把相邻两个货物合成一个，
+ * 过了 STACK_AT 就在下游第一格能放的直带上（can，前后那两格头顶的带子也要够高 sides）放一台自动集装机，过一台按 plan/piling.js 的 pileOnce 算（一台只把相邻两个货物合成一个，
  * game-rules 第 36 条）。取料只减物品（保守，takeItems）；放料按每台工厂满速（取放事件和 layout/belts.js 一样），同一台工厂在这一段同一个方向
  * 有几根分拣器时平分。哪儿的格位超过单条带的运力（集装机放不下），记进 L.stackShort（finishOne 判不可行）。cap：单条带的格位（每分钟，极速带 1800）。
  * layers：集装分拣器往带上叠几层（route.js 的 sorterStack）：放料 e 个按 e ÷ layers 个 layers 层的货物记（游戏里还会补到 layers 层，这里不算，保守），
  * 一条带不靠集装机运 cap × layers，超过的链才集装
  */
-function stackPilers(L, tiles, cap, layers, can, used, name) {
+function stackPilers(L, tiles, cap, layers, can, sides, used, name) {
   const segChain = new Map();
   L.chains.forEach((ch, ci) => { if (stackChain(L, ch, cap * layers)) for (const q of ch.parts) if (q.seg != null) segChain.set(q.seg, ci); });
   const nSame = new Map();
@@ -156,7 +162,7 @@ function stackPilers(L, tiles, cap, layers, can, used, name) {
       };
       for (let k = 0; k < m.length; k++) {
         const [x, y, z] = m[k];
-        if (k >= 1 && k < m.length - 1 && straight(m, k) && can(x, y)) {
+        if (k >= 1 && k < m.length - 1 && straight(m, k) && can(x, y) && sides(m, k)) {
           const next = want ? pileOnce(c, cap, fresh) : null;
           // 格位降不到运力的 1%（上一台之后没放几个新的）：这台没用，不放，等下游放了新的再说
           if (next && slotsOf(c) - slotsOf(next) > cap / 100) put(k, next);
@@ -234,12 +240,17 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
   for (const g of L.labGaps || []) for (const t of g.taps) sorterCells.add(key(g.x, t.y)); // 研究站夹带上侧面分拣器接的格
   const overhead = new Set(); // 头顶有高架的格子（任何层）：集装机不放
   const levelsAt = new Map(); // 每格有带子的层（> 0）：喷涂机两层高，骑在第 z 层时 z+1、z+2 层不能有别的带（走线的保护区也只占这两层）
-  for (const t of tiles) for (const [x, y, z] of [...t.main, ...t.extra.flat()]) if (z > 0) {
-    overhead.add(key(x, y));
+  const air = ([x, y, z]) => {
+    if (!(z > 0)) return;
     const k = key(x, y);
+    overhead.add(k);
     if (!levelsAt.has(k)) levelsAt.set(k, []);
     levelsAt.get(k).push(z);
-  }
+  };
+  for (const t of tiles) for (const c of [...t.main, ...t.extra.flat()]) air(c);
+  for (const w of L.warperLinks || []) for (const c of w.cells) air(c); // 翘曲器带（站与站之间）
+  // 集装机放在 m[k]（流向 m[k] → m[k + 1]）时前后那两格头顶的带子够不够高（PILER_OVER：下游那格最低第 2 层，上游那格第 1 层）
+  const pilerSides = (m, k) => [-1, 1].every((j) => !(levelsAt.get(key(m[k + j][0], m[k + j][1])) ?? []).some((v) => v < PILER_OVER[j + 1]));
   const headBlocked = (x, y, z) => (levelsAt.get(key(x, y)) ?? []).some((v) => v > z && v <= z + 2);
   const nearStation = (x, y) => (L.stations || []).some((st) => Math.abs(st.x - x) <= 3 && Math.abs(st.y - y) <= 3);
   const used = new Set();
@@ -266,7 +277,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       const y1 = L.segments[s.segId].y;
       for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) span.add(key(s.col, y));
     }
-    stackPilers(L, tiles, stackCap, sorterStack, (x, y) => free(x, y) && !span.has(key(x, y)), used, name);
+    stackPilers(L, tiles, stackCap, sorterStack, (x, y) => free(x, y) && !span.has(key(x, y)), pilerSides, used, name);
   }
 
   if (pile) {
@@ -275,7 +286,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       if (!t.outStation && !t.outPort) return;
       const m = t.main;
       for (let k = m.length - 2; k >= 1; k--) {
-        if (!straight(m, k) || !free(m[k][0], m[k][1])) continue;
+        if (!straight(m, k) || !free(m[k][0], m[k][1]) || !pilerSides(m, k)) continue;
         L.pilers.push({ chain: ci, x: m[k][0], y: m[k][1], dx: m[k + 1][0] - m[k][0], dy: m[k + 1][1] - m[k][1], itemId: L.chains[ci].itemId });
         used.add(key(m[k][0], m[k][1]));
         return;
@@ -426,10 +437,14 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     //    挑离线头最近的那台，线头是站的空口和已开的增产剂带的带尾（带子不分叉，只能从带尾接着走）；哪座站近就从哪座站出。
     //    喷涂机不钉在一个位置上：那条带上能骑的位置都算，骑在离线头最近（从线头一圈圈往外扫最先碰到）的那个上（沿带子滑）。
     //    障碍是工厂、物流站、已有的带子（各层）、分拣器（地面）、已开的增产剂带，
-    //    集装机和选定的喷涂机头顶两层、往外接的入口那几节地面，边缘出入口往外那一行的地面（portRays：增产剂带只能从头顶横穿，不挡别的口）
+    //    集装机头顶两层和它下游那格头顶一层、选定的喷涂机头顶两层、往外接的入口那几节地面，边缘出入口往外那一行的地面（portRays：增产剂带只能从头顶横穿，不挡别的口）
     const O = { ...O0, belts: new Set(O0.belts), ground: new Set([...O0.ground, ...portRays(L).map(([x, y]) => key(x, y))]) };
     for (const w of wants) for (const o of w.options) for (const c of o.pre?.cells ?? []) O.belts.add(cell(...c));
-    for (const p of L.pilers) for (const z of [1, 2]) O.belts.add(cell(p.x, p.y, z));
+    for (const p of L.pilers) {
+      for (const z of [1, 2]) O.belts.add(cell(p.x, p.y, z));
+      // 下游那一格头顶也不能低于 PILER_OVER（集装机高的那半边伸到这一格）
+      for (let z = 1; z < PILER_OVER[2]; z++) O.belts.add(cell(p.x + p.dx, p.y + p.dy, z));
+    }
     // 障碍的格子版（obstacleGrid）：带子集合每加一格，网格的 belts 层跟着改（put）
     O.grid = obstacleGrid(O, W, H, PRO_MAX_Z);
     const mark = (T, x, y, z, b) => {

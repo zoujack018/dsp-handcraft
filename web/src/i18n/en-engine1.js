@@ -126,6 +126,8 @@ export default {
   '工厂 {0}（{1}）没有出料分拣器': 'Factory {0} ({1}) has no output sorter',
   '工厂 {0}（{1}）的产物「{2}」没有出料分拣器，堆满后会停机': 'Factory {0} ({1}): product "{2}" has no output sorter, it will stop once full',
   '自动集装机 {0} 没有进料带': 'Automatic piler {0} has no input belt',
+  '传送带 {0} 在第 {1} 层从自动集装机 {2} 头顶过，会撞（最低第 {3} 层）': 'Belt {0} passes over automatic piler {2} at level {1} and would collide (level {3} at least)',
+  '传送带 {0} 在第 {1} 层从自动集装机 {2} 下游那一格头顶过，会撞（最低第 {3} 层）': 'Belt {0} passes over the tile just downstream of automatic piler {2} at level {1} and would collide (level {3} at least)',
   '自动集装机 {0} 没有出料带': 'Automatic piler {0} has no output belt',
   '喷涂机 {0} 悬空：第 {1} 层脚下既没有传送带，也没有叠在另一台喷涂机上': 'Spray coater {0} is floating: no belt under it at level {1}, and not stacked on another spray coater',
   '喷涂机 {0} 叠在别的喷涂机上、脚下没有带子，什么也喷不到': 'Spray coater {0} is stacked on another spray coater with no belt under it, so it sprays nothing',

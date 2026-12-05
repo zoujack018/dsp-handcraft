@@ -7,6 +7,7 @@ import { POWER, powerReach } from '../plan/power.js';
 const isBelt = (id) => id >= 2001 && id <= 2003;
 const isSorter = (id) => id >= 2011 && id <= 2014;
 const PILER = 2040; // 自动集装机：带子 → 1 号口，0 号口 → 带子，进出两节挤在同一格里（各偏 0.2 格）
+const PILER_OVER_Z = 2; // 带子从集装机那一格、下游一格头顶过最低第几层（实测，game-rules 第 54 条）
 const COATER = 2313; // 喷涂机：骑在第 z 层的带子上，背后那格上方第 z + 1 层有增产剂带横穿；同一格可以上下叠（z 差 2），不能悬空（实测，game-rules 第 28 条）
 const SPRAYS = new Set([1141, 1142, 1143]);
 // 工厂的碰撞体 [宽, 高]、中心偏移，和槽位号 → 分拣器在工厂一端的落点相对中心的偏移；数和来由见 gamedata.js 的 FACTORY_GEOMETRY
@@ -708,6 +709,15 @@ export function checkBlueprint(str, opt = {}) {
   for (const p of pilers) {
     if (!belts.some((b) => b.outputObjIdx === p.index)) err(`自动集装机 ${p.index} 没有进料带`);
     if (!fromPiler.has(p.index)) err(`自动集装机 ${p.index} 没有出料带`);
+    // 带子从集装机头顶过要够高（实测，game-rules 第 54 条）：集装机那一格和下游一格（机身高的那半边伸到这一格）最低第 2 层
+    const [dx, dy] = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] }[((Math.round(p.yaw[0] / 90) * 90) % 360 + 360) % 360];
+    for (const j of [0, 1]) {
+      for (const b of cellBelts.get(`${P(p).x + j * dx},${P(p).y + j * dy}`) ?? []) {
+        if (!(Z(b) > 0.3 && Z(b) < PILER_OVER_Z - 0.01)) continue;
+        if (j) err(`传送带 ${b.index} 在第 ${Z(b)} 层从自动集装机 ${p.index} 下游那一格头顶过，会撞（最低第 ${PILER_OVER_Z} 层）`);
+        else err(`传送带 ${b.index} 在第 ${Z(b)} 层从自动集装机 ${p.index} 头顶过，会撞（最低第 ${PILER_OVER_Z} 层）`);
+      }
+    }
   }
   for (const c of coaters) {
     const cz = Math.round(P(c).z);
