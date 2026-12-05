@@ -804,6 +804,7 @@ function latBlocked(itemId, facs, g, o, station = true) {
 
 const TIDY_EXTRA = 2; // 排整齐最多比贪心多放几座配电站
 const FACE_TAKE = 1.5;
+const SHAPE_TOL = 0.15; // 挑排法时外框（16:9）比最好的大不超过 15% 的算差不多，里头挑用口少的（铁块 3 带照原图 6 个口的比 9 个口的外框大 11%）
 const FACE_PORTS = 3; // 份数一样时旧排法要比面对面双排少用几个口才换（普通双排两排并成一个口以后常少用 2 个，照原图优先就要 3 个） // 面对面双排要多分几份时，别的排法外框（16:9 外接框）大过它几倍才换
 
 /**
@@ -1100,7 +1101,7 @@ export function oneTower(itemId, belts = 1, opts = {}) {
   const gF = gF0 && (items.length === 4 && gF0.stubK ? { ...gF0, pitch: Math.max(gF0.pitch, 2 * gF0.stubK) } : { ...gF0, stubK: 0 });
   const sidesF = gF && faceSides(items, gF, o, main);
   // which：'face' 只要面对面双排，'plain' 只要别的，'all' 都要（命令行的 face 'only' / 'off' 比较用）
-  // 候选带 ports（一共几条带接站）：挑的时候带少的先（每条带尽量跑满，排长一点不要紧，用户 12/05：「一条传送带就 7200, 长度长不是问题」）
+  // 候选带 ports（一共几条带接站）：挑的时候外框接近 16:9 的先，外框差不多的里头带少的先（place）
   // 带子按要的量算运不运得过来（wantCopy 这一份要多少）：台数往上取整多出来的产能，工厂只是偶尔歇一下，带子照样满
   const fOf = (wantCopy, units) => Math.min(1, wantCopy / (units * main.rate));
   // 主产物的带（照用户原图「铁块-21600」）：一条带运不过来就分两段收（splitAt），收产物的带两两叠完并成一条（rowSlots 两条加起来不超过带速），一对一个口
@@ -1206,13 +1207,16 @@ export function oneTower(itemId, belts = 1, opts = {}) {
         return d && fits(d.box) && { p, score: box169(d.box) };
       })
       .filter(Boolean)
-      .sort((a, b) => a.p.ports - b.p.ports || a.score - b.score);
+      .sort((a, b) => a.score - b.score || a.p.ports - b.p.ports);
     return { plans, order, best: place(order, n) };
   };
+  // 挑排法：外框最接近 16:9 的先（用户 12/05：「能不能不用这么长,可以做成正常比例吗」）；外框差不多（不超过最好的 SHAPE_TOL）的里头挑用口少的
+  // （一条带多运点）。放了供电的外框只会更大，候选的不放供电外框已经超过这一档就不用再试
   const place = (order, n) => {
-    let best = null;
+    const got = [];
+    let top = Infinity;
     for (const { p: p0, score: s0 } of order) {
-      if (best && (p0.ports > best.ports || (p0.ports === best.ports && s0 > best.score + 1e-9))) break;
+      if (s0 > top * (1 + SHAPE_TOL) + 1e-9) break;
       // 卫星配电站：先看不留空位、只用空地能不能排成网格（tidyOnly），不能再留空位，最后才随便放
       const gp = p0.g;
       const tries = gapChoices(gp, o, p0.m).map((gap) => ({ gap }));
@@ -1243,11 +1247,13 @@ export function oneTower(itemId, belts = 1, opts = {}) {
         }
         if (!done) continue;
         const score = box169(done.d.box);
-        if (!best || p0.ports < best.ports || (p0.ports === best.ports && (score < best.score - 1e-9 || (Math.abs(score - best.score) < 1e-9 && done.machines < best.machines)))) best = { ...done, score, ports: p0.ports };
+        got.push({ ...done, score, ports: p0.ports });
+        top = Math.min(top, score);
         break;
       }
     }
-    return best;
+    const near = got.filter((x) => x.score <= top * (1 + SHAPE_TOL) + 1e-9);
+    return near.sort((a, b) => a.ports - b.ports || a.score - b.score || a.machines - b.machines)[0] ?? null;
   };
   // 一座站接不下（带的运力、站口）、按纬度区排图太高太宽、供电放不全，就多分几份（每份一样）。
   // 份数先一份一份加到 8 份；还不行就翻倍找到能排的，再二分回最少的份数（份数越多每份越小，越好排），直到每份一台
@@ -1279,6 +1285,22 @@ export function oneTower(itemId, belts = 1, opts = {}) {
         else lo = got.copies;
       }
       if (ok) res = ok;
+    }
+    // 一份就很长、或者几份叠起来很长（长宽比过 3）：再多分几份试试，叠起来（gridOf 排几行几列）更接近 16:9 就用；差不多的挑份数少的
+    const shapeOf = (r) => {
+      const b = withPower(r.best.d, r.best.pw);
+      const gap = o.station === 'pls' ? STATION_GAP_PLS : STATION_GAP;
+      const g2 = r.copies > 1 ? gridOf(r.copies, b.width, b.height, Math.max(b.width + 2, Math.ceil(gap / (lim?.ew ?? 1))), Math.max(b.height + 1, Math.ceil(gap)), lim) : { width: b.width, height: b.height };
+      return { score: box169(g2), ratio: Math.max(g2.width / g2.height, g2.height / g2.width) };
+    };
+    if (res.best && shapeOf(res).ratio > 3) {
+      const cands = [{ res, ...shapeOf(res) }];
+      for (let c = res.copies + 1; c <= Math.min(need, res.copies + 4); c++) {
+        const got = tryCopies(c);
+        if (got.best) cands.push({ res: got, ...shapeOf(got) });
+      }
+      const top = Math.min(...cands.map((x) => x.score));
+      res = cands.find((x) => x.score <= top * (1 + SHAPE_TOL) + 1e-9).res;
     }
     return res;
   };
@@ -1556,8 +1578,7 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts }) {
     return !latitudeClashes([...left, ...right], ew).some((c) => (c.a.index < left.length) !== (c.b.index < left.length));
   };
   while (!subsOk(Dx, 0) || !latOk(Dx)) Dx++;
-  const rowsPer = lim ? Math.max(1, Math.floor((lim.rows - res.height) / Dy) + 1) : copies;
-  const cols = Math.min(Math.ceil(copies / rowsPer), lim ? Math.max(1, Math.floor((lim.cells - res.width) / Dx) + 1) : Infinity);
+  const { rowsPer, cols } = gridOf(copies, res.width, res.height, Dx, Dy, lim);
   const count = Math.min(copies, rowsPer * cols);
   if (count <= 1) return one;
   const at = (j) => ({ col: Math.floor(j / rowsPer), row: j % rowsPer });
@@ -1650,6 +1671,28 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts }) {
   };
 }
 /** 叠成一张时画图的模型：每份照原样挪过去，增产剂带补的那几节另画 */
+/**
+ * 几份叠成一张时排几行几列（每列往北叠 rowsPer 份，往东 cols 列）：整张外框最接近 16:9 的（用户 12/05：「可以做成正常比例吗」），
+ * 按纬度区排时图高、图宽不超过那档；一张放不下就一列叠满、往东排满，剩下的要贴几张。返回 { rowsPer, cols, width, height, score }
+ */
+function gridOf(copies, W, H, Dx, Dy, lim) {
+  const maxRows = lim ? Math.max(1, Math.floor((lim.rows - H) / Dy) + 1) : copies;
+  const maxCols = lim ? Math.max(1, Math.floor((lim.cells - W) / Dx) + 1) : Infinity;
+  let best = null;
+  for (let r = 1; r <= Math.min(maxRows, copies); r++) {
+    const cols = Math.ceil(copies / r);
+    if (cols > maxCols) continue;
+    const width = W + (cols - 1) * Dx;
+    const height = H + (r - 1) * Dy;
+    const score = box169({ width, height });
+    if (!best || score < best.score - 1e-9) best = { rowsPer: r, cols, width, height, score };
+  }
+  if (best) return best;
+  const rowsPer = Math.min(maxRows, copies);
+  const cols = Math.min(Math.ceil(copies / rowsPer), maxCols);
+  return { rowsPer, cols, width: W + (cols - 1) * Dx, height: H + (rowsPer - 1) * Dy, score: Infinity };
+}
+
 function stackModel(m, count, at, Dx, Dy, width, height, fillers) {
   const offs = Array.from({ length: count }, (_, j) => at(j)).map(({ col, row }) => [col * Dx, row * Dy]);
   const pro = m.routes.find((r) => r.inPort)?.itemId;
