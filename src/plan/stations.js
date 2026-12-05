@@ -765,6 +765,9 @@ function splitGroup(group) {
 /**
  * 返回新布局，接不上时返回 null；绝不把没有接站的入口当成功。接线的 A* 用接站的预算（ATTACH_BUDGET）。
  * split：哪一组在所有站位都接不上时拆成两组（splitGroup）各接一座站，拆到拆不开为止（不写时那一组接不上就返回 null）
+ * keep：先替每个口把段头头顶那一列和进这一列的那一格（第 1 ~ keep 层）留着，别的口的接线不占，接这个口时才放开，
+ * 它那一组的站定下来以后放掉。段头在通道中间、四周地面都是别的带子的口只能从正上方落下来（寻路要先从段头上游那格
+ * 水平走进这一列再原地落下），先接的站线从这一列穿过去，轮到它就接不上了。不写是不留
  */
 export function attachStations(source, opts = {}) {
   budgetCap = ATTACH_BUDGET;
@@ -774,7 +777,7 @@ export function attachStations(source, opts = {}) {
     budgetCap = PATH_BUDGET;
   }
 }
-function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false } = {}) {
+function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0 } = {}) {
   // 要诊断信息时每个站位都接到底（哪个口接不上都记下来）；不要时，注定比已有最好站位贵的站位中途就放弃（见下）
   const prune = !diagnostics;
   const L = structuredClone(source);
@@ -793,6 +796,23 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   const gap = stationGap(type);
   const capSlots = { ...(slots ?? {}), cap: slots?.cap ?? stationSlots(type) };
   const groups = stationGroups(L, capSlots);
+  // 留着的格子（keep）：口的 leg → 格子。一格只归先留的那个口，本来就有带子或设施的格子不留；研究站夹带没有段头，不留
+  const keepOf = new Map();
+  if (keep && maxLevel) for (const p of groups.flat().flatMap((it) => it.ports)) {
+    const leg = L.legs[p.leg];
+    if (leg.gap != null) continue;
+    const seg = L.segments[p.kind === 'in' ? leg.to : leg.from];
+    const tx = p.kind === 'in' ? seg.entryX : seg.exitX;
+    const back = p.kind === 'in' ? -seg.dir : seg.dout; // 段头上游那一格在哪边（寻路的方向说：进这一列之前）
+    const list = [];
+    for (let z = 1; z <= Math.min(keep, maxLevel); z++) for (const x of [tx, tx + back]) {
+      const c = cell(x, seg.y, z);
+      if (O.belts.has(c) || O.solid.has(key(x, seg.y))) continue;
+      O.belts.add(c);
+      list.push(c);
+    }
+    if (list.length) keepOf.set(p.leg, list);
+  }
   // 只有一段的原料带（不串通道、不喷涂、段上全是取料口）流向无所谓：接站时哪头离站位近就从哪头进料，用了另一头就把这一段翻过来
   // （不翻的话站在另一边时，接线要沿着段绕回段头，成一个「小 C」白费一截带子）。段间高架、产物的段一律不动；搜索不管这个
   const single = new Set();
@@ -896,7 +916,9 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
         const gend = leg.gap != null ? gapEnd(L, leg) : null;
         const seg = gend ? null : L.segments[p.kind === 'in' ? leg.to : leg.from];
         const own = [...leg.cells.map((c) => cell(...c)), ...(leg.direct ? [] : [cell(leg.edge, leg.py, 0)])];
-        const ignore = new Set(own);
+        const kept = keepOf.get(p.leg) ?? null; // 替这个口留着的格子：接它的时候放开
+        const ignore = new Set(kept ? [...own, ...kept] : own);
+        const keptOnly = kept && new Set(kept);
         // 能翻的原料口：段尾离这个站位近就先接段尾（接上了这一段翻过来），接不上再接原来的段头；别的口照旧只接段头
         const tail = tailOf(p);
         const ends = tail !== null && headX(p, s.x) === tail ? [true, false] : [false];
@@ -931,13 +953,13 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
               // 直接接的路没找完：不设 cut 时要么找到一条用不上的路（不再退回），要么找不到（退回原来的出入口）。
               // 退回的那次也用不上，这个口就跳过；有用时直接接的那次不设 cut 再找一遍，才知道走的是哪一支
               if (!back) continue;
-              const alt = pathfind(start, [p.x, p.y, 0], trial, W, H, maxLevel, dir, null, portDir(p, leg), cutB, pre);
+              const alt = pathfind(start, [p.x, p.y, 0], trial, W, H, maxLevel, dir, keptOnly, portDir(p, leg), cutB, pre);
               if (!alt || alt === CUT) continue;
               path = pathfind(start, target, trial, W, H, maxLevel, dir, ignore, targetDir);
               direct = !!path;
               if (!path) path = alt;
             } else if (!path && back) {
-              path = pathfind(start, [p.x, p.y, 0], trial, W, H, maxLevel, dir, null, portDir(p, leg), cutB, pre);
+              path = pathfind(start, [p.x, p.y, 0], trial, W, H, maxLevel, dir, keptOnly, portDir(p, leg), cutB, pre);
               if (path === CUT) continue;
             }
             if (!path) continue;
@@ -1018,6 +1040,8 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       O.solid.add(key(best.x + dx, best.y + dy));
       fitCells.push(best.x + dx, best.y + dy);
     }
+    // 替这一组的口留着的格子放掉（接线真走了的，下面照增删再记回去）
+    for (const r of best.routes) for (const c of keepOf.get(r.port.leg) ?? []) O.belts.delete(c);
     for (let u = 0; u < best.ops.length; u += 2) {
       if (best.ops[u]) O.belts.delete(best.ops[u + 1]);
       else O.belts.add(best.ops[u + 1]);

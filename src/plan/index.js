@@ -108,10 +108,14 @@ function liftsLeft(L) {
   return n;
 }
 
+/** 接不上站再接的那两次，替每个口留着段头头顶的第 1 ~ 几层（attachStations 的 keep） */
+const ATTACH_KEEP = 3;
+
 /**
  * 一个搜索候选走完全部后处理；接不上物流站时返回 null。只用到布局本身，可以放到后台线程里做。
  * ctx：{ station, power, powerOptions, maxWidth, maxHeight, noGrounding, ground（高架落地的选项，ground.js 的 groundOptions，变层税没开时 null）, aw, spray, sprayItems, sprayTo, pile, sprayRate,
  *        stackCap（产物带上放集装机，route.js 的 stackCapOf，0 是关着）, sorterStack（集装分拣器往带上叠几层，1 时不写）,
+ *        attachKeep（接不上站再接的那两次留几层，写 0 是不再接；route 选项同名，不写是 ATTACH_KEEP）,
  *        supply（箱子供货，plan/storage.js，不接物流站时）, sorter（箱子组按它的速度算几根）, storeLayers（储物仓最多叠几层） }
  */
 export function finishOne(cand, ctx) {
@@ -134,21 +138,32 @@ export function finishOne(cand, ctx) {
     // 拆站只在有一组接不上时才起作用，在那之前和不拆的一步不差：不拆能接上的，带着拆也是那个结果；不拆接不上的，
     // 不用先不拆跑一遍、失败了再带着拆从头跑
     const bare = { ...opts, split: true };
-    if (ctx.attachTry === 'bare') L = attachStations(L, bare);
+    // 要供电时先在紧凑布局上选好塔位，接站时绕开它们，免得站的接线把塔唯一能放的空地占掉
+    const powerSites = (from) => {
+      if (!power) return { reserve: [], reserveItem: null };
+      const pre = placePower(from, power, { ...powerOptions, maxWidth, maxHeight });
+      return { reserve: pre.nodes.flatMap((n) => powerCells(pre.itemId, n.x, n.y)), reserveItem: pre.itemId };
+    };
+    // 这样都接不上的再接：先替每个口把段头头顶留出来（attachStations 的 keep），别的口的接线不从那儿穿，带着拆站。
+    // 有预留塔位的先带着塔位接一次（供电的位置留得住），再不预留接一次。只在前面都接不上时才走到这一步，
+    // 接得上的和以前一步不差；sites 是已经选好的塔位（'bare' 那份活没选过，到这儿现选，和带预留那份选的一样）
+    const keep = ctx.attachKeep ?? ATTACH_KEEP;
+    const keepTry = (from, sites) => {
+      if (!keep || from.noLift) return null;
+      const { reserve, reserveItem } = sites ?? powerSites(from);
+      const got = (reserve.length ? attachStations(from, { ...bare, reserve, reserveItem, keep }) : null) ?? attachStations(from, { ...bare, keep });
+      if (got) got.attachKept = keep;
+      return got;
+    };
+    if (ctx.attachTry === 'bare') L = attachStations(L, bare) ?? keepTry(L, null);
     else {
-      // 要供电时先在紧凑布局上选好塔位，接站时绕开它们，免得站的接线把塔唯一能放的空地占掉
-      let reserve = [];
-      let reserveItem = null;
-      if (power) {
-        const pre = placePower(L, power, { ...powerOptions, maxWidth, maxHeight });
-        reserve = pre.nodes.flatMap((n) => powerCells(pre.itemId, n.x, n.y));
-        reserveItem = pre.itemId;
-      }
+      const sites = powerSites(L);
+      const { reserve, reserveItem } = sites;
       // 没有要预留的塔位时这一次就是不预留的那次
       const got = attachStations(L, reserve.length ? { ...opts, reserve, reserveItem } : bare);
       if (!got && reserve.length && ctx.attachTry === 'reserve') return { attachRetry: true };
       // 预留的塔位挡住了所有站位或接线时，不预留再试一次（塔位之后另找）
-      L = got ?? (reserve.length ? attachStations(L, bare) : null);
+      L = got ?? (reserve.length ? attachStations(L, bare) : null) ?? keepTry(L, sites);
     }
     if (!L) return null;
   }
@@ -548,7 +563,7 @@ function* planFrame(calc, options) {
     // 帮手线程按 snapshotMs 开关自己装钩子（web/src/worker.js 的 task 分支）
     return o;
   };
-  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, supply: options.supply ?? null, sorter: routeOptions.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions) });
+  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, supply: options.supply ?? null, sorter: routeOptions.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}) });
 
   let result = yield { kind: 'search', graph, options: searchOpts(routeOptions, options.timeLimit ?? null) };
 
