@@ -185,27 +185,42 @@ function importBuilding(r) {
     }
     b.itemName = itemsMap.get(b.itemId)?.name || `未知物品_${b.itemId}`;
     b.parameters = null;
-    // 游戏 0.10.35 起前缀是 -102，每个建筑多了 4 个字节（dsp-handcraft 按用户贴的蓝图逆推，含义未知）。
-    // 只确定它在 filterId 之后；在参数长度之前还是参数之后看不出来，两种都试，挑下一个建筑前缀对得上的那种
-    let extraFirst = false;
-    if (num <= -102) {
-        const p = r.pos;
-        const view = r.view;
-        const marker = (at) => at + 4 > view.byteLength || view.getInt32(at, true) <= -100;
-        const lenX = view.getInt16(p, true);
-        const endX = p + 2 + Math.max(0, lenX) * 4 + 4;
-        const lenY = p + 6 <= view.byteLength ? view.getInt16(p + 4, true) : 0;
-        const endY = p + 4 + 2 + Math.max(0, lenY) * 4;
-        extraFirst = !marker(endX) && marker(endY);
-        if (extraFirst) b.extra102 = r.getInt32();
-    }
     const length = r.getInt16();
     if (length > 0) {
         const v = r.getView(length * Int32Array.BYTES_PER_ELEMENT);
         b.parameters = getParamParser(b.itemId).decode(v);
     }
-    if (num <= -102 && !extraFirst) b.extra102 = r.getInt32();
+    // 游戏 0.10.35 起前缀 -102：参数后面是文字（BlueprintBuilding.Import）：int32 字数，大于 0 时跟一个 C# 字符串（7 位变长的字节数 + UTF-8）。
+    // 全息信标的关键词、标签、名称、说明存在这里（BuildingParameters 的 content，四段用换行隔开，见 beacon.js）
+    if (num <= -102 && r.getInt32() > 0) b.content = readString(r);
     return b;
+}
+const utf8 = new TextEncoder();
+function readString(r) {
+    let n = 0;
+    for (let shift = 0; ; shift += 7) {
+        const c = r.getUint8();
+        n |= (c & 127) << shift;
+        if (!(c & 128)) break;
+    }
+    return new TextDecoder().decode(r.getView(n));
+}
+/** C# BinaryWriter.Write(string) 的字节：7 位变长的字节数 + UTF-8 */
+function stringBytes(s) {
+    const body = utf8.encode(s);
+    const head = [];
+    let n = body.length;
+    do {
+        head.push((n & 127) | (n > 127 ? 128 : 0));
+        n >>>= 7;
+    } while (n);
+    return [head, body];
+}
+/** 带文字的建筑（全息信标）多写的字节数：-102 的 int32 字数 + 字符串 */
+function contentSize(b) {
+    if (!b.content) return 0;
+    const [head, body] = stringBytes(b.content);
+    return 4 + head.length + body.length;
 }
 function exportBuilding(w, b) {
     function writeXYZ(v) {
@@ -214,7 +229,8 @@ function exportBuilding(w, b) {
         w.setFloat32(v.z);
     }
     // w.setInt32(-100); // 兼容(V0.10.30.22239)[2024/05/29]后更新的倾斜字段，新版蓝图数据前缀多个-100
-    w.setInt32(-101); // 兼容(V0.10.31.24646)[2024/11/30]更新，前缀改为-101
+    // 兼容(V0.10.31.24646)[2024/11/30]更新，前缀改为-101；带文字的（全息信标）写 0.10.35 的 -102，别的照旧 -101（老版本游戏也能贴）
+    w.setInt32(b.content ? -102 : -101);
     w.setInt32(b.index);
     w.setInt16(b.itemId);
     w.setInt16(b.modelIndex);
@@ -251,6 +267,13 @@ function exportBuilding(w, b) {
     }
     else {
         w.setInt16(0);
+    }
+    if (b.content) {
+        const [head, body] = stringBytes(b.content);
+        w.setInt32(b.content.length); // 游戏写的是 string.Length（UTF-16 字数），读时只看大于 0
+        for (const c of head) w.setUint8(c);
+        const v = w.getView(body.length);
+        new Uint8Array(v.buffer, v.byteOffset, v.byteLength).set(body);
     }
 }
 const START = 'BLUEPRINT:';
@@ -315,6 +338,7 @@ function encodedSize(bp) {
         + 4 // numBuildings
         + 81 * bp.buildings.length;
     for (const b of bp.buildings) {
+        result += contentSize(b);
         if (b.parameters === null)
             continue;
         const parser = getParamParser(b.itemId);

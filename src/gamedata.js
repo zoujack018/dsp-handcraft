@@ -609,6 +609,7 @@ export const BUILDING_BODY = new Map([
   ...Object.entries(STORE_BODY).map(([id, b]) => [Number(id), { w: b.w, h: b.h, sx: 0, sy: 0 }]),
   [2212, { w: 3, h: 3, sx: 0, sy: 0 }],
   [2204, { w: 3.5, h: 6.5, sx: -0.5, sy: 0 }],
+  [2311, { w: 4.34, h: 4.34, sx: 0, sy: 0 }], // 电磁轨道弹射器（弹射器阵列，src/launch）：建造盒 4.34 格见方
 ]);
 /** 建筑 id 摆在 (x, y)、朝向 yaw 时碰撞框盖住中心的格子，逐个交给 put(gx, gy)；不认识的建筑不算 */
 export function bodyCells(id, x, y, yaw, put) {

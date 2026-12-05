@@ -128,6 +128,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .goal { display: grid; grid-template-columns: minmax(0, 1fr) 76px 24px; align-items: center; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; }
 .goal:has(.rm[hidden]) { grid-template-columns: minmax(0, 1fr) 76px; }
+.goal:has(.rate.wide) { grid-template-columns: minmax(0, 1fr) 116px 24px; } /* 弹射器阵列：单位是「帆/分」，框宽一点 */
+.goal:has(.rate.wide):has(.rm[hidden]) { grid-template-columns: minmax(0, 1fr) 116px; }
 .target-btn { display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 2px 6px 2px 2px; text-align: left; background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
 .target-btn:hover { background: var(--raised); }
 .target-btn:active { background: var(--track); }
@@ -142,6 +144,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .rate input:focus { outline: none; border-color: var(--accent); background: var(--card); }
 .rate > span { position: absolute; right: 8px; top: 8px; font-size: 12px; line-height: 20px; color: var(--text-3); pointer-events: none; }
 .field.labstack .rate input { padding-left: 12px; text-align: left; } /* 研究站层数：数靠左 */
+.rate.wide input { padding-right: 44px; } /* 弹射器阵列：单位是「帆/分」 */
 .rm, .chips li button { display: grid; place-items: center; width: 24px; height: 28px; padding: 0; font-size: 0; color: var(--text-3); background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
 .rm::before, .chips li button::before { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--u-x) center / contain no-repeat; mask: var(--u-x) center / contain no-repeat; }
 .rm:hover, .chips li button:hover { color: var(--text); background: var(--raised); }
@@ -175,6 +178,13 @@ button { -webkit-tap-highlight-color: transparent; }
 .seg input:checked + span { color: var(--text); font-weight: 500; background: var(--knob); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .seg span[data-short] { font-size: 0; }
+/* 选项标题旁的说明：圈里一个问号，指着或点着时在标题下面浮出 aria-label 那段话（和这一项一样宽） */
+.seg:has(.help) { position: relative; }
+.help { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-3); border: 1px solid currentColor; border-radius: 50%; cursor: help; }
+.help:hover, .help:focus-visible { color: var(--text); outline: none; }
+.help:hover::after, .help:focus::after { content: attr(aria-label); position: absolute; top: 24px; left: 0; right: 0; z-index: 20; padding: 8px 10px; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--text); text-align: left; white-space: normal; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
+.seg:disabled .opts { opacity: 0.45; }
+.seg:disabled label > input[type="radio"] { cursor: not-allowed; }
 .seg span[data-short]::before { content: attr(data-short); font-size: 13px; }
 .modern-option { display: none; }
 /* 生成：金橙按钮（同计算器的「生成蓝图」），下面预告、进度、取消、状态 */
@@ -1072,11 +1082,18 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
         <label><input type="radio" name="warper" value="0"><span>不放</span></label>
       </div>
     </fieldset>
-    <fieldset class="seg" data-name="chemwide">
-      <legend>化工厂、精炼厂高纬度间距展开</legend>
+    <fieldset class="seg" data-name="beacon" id="beacon-field">
+      <legend>全息信标<span class="help" tabindex="0" role="note" aria-label="在蓝图里加一座全息信标，写这条线的产量、配方、原料、建筑和用电">?</span></legend>
       <div class="opts">
-        <label><input type="radio" name="chemwide" value="0"><span>关（只限赤道）</span></label>
-        <label><input type="radio" name="chemwide" value="1"><span>开（任何纬度）</span></label>
+        <label><input type="radio" name="beacon" value="1"><span>开</span></label>
+        <label><input type="radio" name="beacon" value="0"><span>关</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" data-name="chemwide">
+      <legend>高纬度间距展开<span class="help" tabindex="0" role="note" aria-label="化工厂、量子化工厂、原油精炼厂在赤道上可以挨得很紧；离开赤道东西向的格子变窄，挨得紧的会撞上。选「赤道」按紧凑间距排，只能贴在赤道附近；选「兼容」东西向多留间距，任何纬度都能贴，占地大一些">?</span></legend>
+      <div class="opts">
+        <label><input type="radio" name="chemwide" value="0"><span>赤道</span></label>
+        <label><input type="radio" name="chemwide" value="1"><span>兼容</span></label>
       </div>
     </fieldset>
     <div class="field labstack">
@@ -1215,10 +1232,10 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
     <fieldset class="seg" data-name="pile" hidden>
       <legend>运输站集装物流</legend>
       <div class="opts">
-        <label><input type="radio" name="pile" value="1"><span>未研究（默认）</span></label>
+        <label><input type="radio" name="pile" value="1"><span>未研究</span></label>
         <label><input type="radio" name="pile" value="2"><span data-note="叠 2 层">1 级</span></label>
         <label><input type="radio" name="pile" value="3"><span data-note="叠 3 层">2 级</span></label>
-        <label><input type="radio" name="pile" value="4"><span data-note="叠 4 层">3 级</span></label>
+        <label><input type="radio" name="pile" value="4"><span data-note="叠 4 层">3 级（默认）</span></label>
       </div>
     </fieldset>
   </form>
@@ -1322,6 +1339,7 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
         <div class="toggle" role="group" aria-label="物品页">
           <button type="button" data-page="1" aria-pressed="true">物品</button>
           <button type="button" data-page="2" aria-pressed="false">建筑</button>
+          <button type="button" data-page="3" aria-pressed="false">消耗</button>
         </div>
         <input class="find" id="find" type="search" placeholder="搜索物品" aria-label="搜索物品" autocomplete="off">
         <button type="button" class="close" data-close aria-label="关闭" title="关闭">×</button>

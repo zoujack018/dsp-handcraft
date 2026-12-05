@@ -6,7 +6,7 @@ import { SORTER_SPEED } from '../../src/plan/sorters.js';
 import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
 import { buildGraph } from '../../src/plan/graph.js';
-import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS } from '../../src/metrics/energy.js';
+import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
 import { validate } from '../../src/plan/validate.js';
 import { emitBlueprint, stationSettings, chainTiles } from '../../src/emit/blueprint.js';
@@ -17,8 +17,12 @@ import { renderModel, groupLabels } from './model.js';
 import { autoWatcher, previewShapeOk } from './autowatch.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
 import { fractionatorArray, checkArray, arrayModel, arrayPlan } from '../../src/fractionate/array.js';
+import { ejectorArray, ejectorModel, SPRAY as EJ_SPRAY, WORK_MW as EJ_WORK_MW, IDLE_MW as EJ_IDLE_MW } from '../../src/launch/ejector.js';
+import { checkLaunchArray } from '../../src/launch/check.js';
 import { annealedArray, annealedEstimate } from '../../src/fractionate/anneal.js';
 import { fromStr, toStr } from '../../src/codec/parser.js';
+import { addBeaconTo } from '../../src/codec/beacon.js';
+import { beaconWords, lineOfCalc, partsOf } from './beacon.js';
 import { beltlessBlueprint } from '../../src/beltless/index.js';
 import { dsqInput } from '../../src/beltless/input.js';
 import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'; // 珍奇默认、默认外部供应（考卷也用这一份）
@@ -27,22 +31,33 @@ import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'
 const DEUTERIUM = 1121;
 const FRAC_RECIPE = 115;
 const FRAC_CHOICE = { id: FRAC_RECIPE, name: '重氢分馏（分馏塔阵列）', line: '氢 → 重氢，分馏塔阵列，单独一张蓝图' };
+// 弹射器阵列（EXP）：目标是电磁轨道弹射器、选了这道「配方」时，每分钟产量当每分钟弹射的太阳帆，单独出一张弹射器阵列（src/launch/ejector.js）。
+// 不是游戏里的配方，编号只在这里和页面上用
+const EJECTOR = 2311;
+const SAIL = 1501;
+const EJ_RECIPE = 9311;
+const EJ_CHOICE = { id: EJ_RECIPE, name: '弹射器阵列', line: '每分钟弹射的太阳帆，单独一张蓝图' };
 // 原矿的默认「配方」是开采（从外面来）；有配方能做的（硅石用石矿炼）才在弹窗底部列出来开关
 const MINED = { id: null, name: '开采', line: '开采', inputs: [] };
 /**
  * 选了分馏：从配方里拿掉（计算器不认分馏塔），重氢不是目标时当外部供应。
  * 目标不当外部供应：页面记着以前的产线设过的外部供应，这一种又被选成目标时照常在产线里做（同 catalog）
  */
-function splitFraction(targets, raw0, recipes, rare = null) {
+function splitFraction(targets, raw0, recipes0, rare = null) {
+  // 弹射器阵列：从配方里拿掉（计算器不认），记下开没开、是不是目标
+  const ejOn = Number(recipes0?.[EJECTOR]) === EJ_RECIPE;
+  const recipes = { ...(recipes0 || {}) };
+  if (ejOn) delete recipes[EJECTOR];
+  const ej = { on: ejOn, isGoal: ejOn && targets.some((t) => Number(t.target) === EJECTOR) };
   const goals = new Set(targets.map((t) => ITEMS.get(Number(t.target))?.name));
   const raw = raw0.filter((n) => !goals.has(n));
   const on = Number(recipes?.[DEUTERIUM]) === FRAC_RECIPE;
-  if (!on) return { on, ...rareDefaults(targets, raw, recipes || {}, rare) };
+  if (!on) return { on, ej, ...rareDefaults(targets, raw, recipes, rare) };
   const rest = { ...recipes };
   delete rest[DEUTERIUM];
   const isGoal = targets.some((t) => Number(t.target) === DEUTERIUM);
   const fracRaw = isGoal || raw.includes('重氢') ? raw : [...raw, '重氢'];
-  return { on, ...(isGoal ? rareDefaults(targets, fracRaw, rest, null) : rareDefaults(targets, fracRaw, rest, rare)), isGoal };
+  return { on, ej, ...(isGoal ? rareDefaults(targets, fracRaw, rest, null) : rareDefaults(targets, fracRaw, rest, rare)), isGoal };
 }
 
 /** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }；'gas'（量产计算器带过来的方案）只把氢、重氢改成外部供应；关着（以前存过设置的）为 null */
@@ -144,7 +159,7 @@ const withShared = (calc) =>
  *   recipes：有新配方的物品，每个新配方带 ore（原料里的珍奇矿物，没有为 null）和 key（弹窗里给它配图标的物品）。
  *   suggested：让整条线可排的最少外部供应（基于当前选择补齐）。
  */
-function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, labStack = 15, rare = false, rareOff = [] }) {
+function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, labStack = 15, rare = false, rareOff = [], spray = '0' }) {
   const frac = splitFraction(targets, raw0, recipes0, rareOf({ rare, rareOff }));
   const raw = frac.raw;
   const recipes = frac.recipes;
@@ -194,10 +209,14 @@ function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, la
   };
   // 目标重氢选了分馏阵列：单独一张分馏阵列蓝图，只吃外面来的氢（1 个氢出 1 个重氢），完整产线里做氢的那些都不画
   const fracGoal = frac.on && frac.isGoal && targets.length === 1;
+  // 目标电磁轨道弹射器选了弹射器阵列：单独一张弹射器阵列，只吃外面来的太阳帆，做弹射器的那些都不画
+  const ejGoal = frac.ej.isGoal && targets.length === 1;
+  const special = fracGoal || ejGoal;
   const goals = full.targets.map((t) => ({ ...describe(unitByItem.get(t.itemId)), out: t.rate }));
   // 目标重氢选了分馏阵列：工厂、台数按分馏塔阵列算
   if (frac.on && frac.isGoal) for (const g of goals) if (g.id === DEUTERIUM) Object.assign(g, { factory: '分馏塔', count: arrayPlan(g.out).towers });
-  const units = fracGoal ? [] : withShared(full).filter((u) => !goalIds.has(u.itemId)).map(describe);
+  if (ejGoal) for (const g of goals) if (g.id === EJECTOR) Object.assign(g, { factory: '电磁轨道弹射器', count: Math.ceil(g.out / (20 * EJ_SPRAY[sprayOf({ spray }).level].speed) - 1e-9) });
+  const units = special ? [] : withShared(full).filter((u) => !goalIds.has(u.itemId)).map(describe);
   // 依赖边：只连中间产物和目标之间（原矿不在弹窗里）
   const curRate = new Map();
   for (const fl of cur.flows) if (fl.to !== 'OUT') curRate.set(`${fl.itemId}>${curOwner.get(fl.to)}`, fl.rate);
@@ -209,15 +228,18 @@ function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, la
     const key = `${fl.itemId}>${to}`;
     const live = curRate.get(key);
     const state = live != null ? (raw.includes(unitByItem.get(fl.itemId).item) ? 'external' : 'line') : 'dropped';
-    if (!fracGoal) edges.push({ from: fl.itemId, to, rate: live ?? fl.rate, state });
+    if (!special) edges.push({ from: fl.itemId, to, rate: live ?? fl.rate, state });
   }
   // 原料（原矿、黑雾掉落、临界光子这类没有配方的）→ 当前产线里用它的产物，同一对合成一条
   const raws = fracGoal
     ? [{ itemId: 1120, item: ITEMS.get(1120).name, rate: Number(targets[0].rate) }]
-    : cur.raw.filter((r) => !raw.includes(r.item));
+    : ejGoal
+      ? [{ itemId: SAIL, item: ITEMS.get(SAIL).name, rate: Number(targets[0].rate) }]
+      : cur.raw.filter((r) => !raw.includes(r.item));
   const rawIds = new Set(raws.map((r) => r.itemId));
   const rawEdges = new Map();
   if (fracGoal) rawEdges.set('1120>1121', { from: 1120, to: DEUTERIUM, rate: Number(targets[0].rate), state: 'raw' });
+  else if (ejGoal) rawEdges.set(`${SAIL}>${EJECTOR}`, { from: SAIL, to: EJECTOR, rate: Number(targets[0].rate), state: 'raw' });
   else
     for (const fl of cur.flows) {
       if (fl.to === 'OUT' || fl.byproduct || !rawIds.has(fl.itemId)) continue;
@@ -228,33 +250,33 @@ function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, la
     }
   edges.push(...rawEdges.values());
   // 同一组工厂一起出的：主产物 → 这种物品，画成副产物那样的点线
-  for (const u of withShared(cur)) if (u.coOf != null && !fracGoal) edges.push({ from: u.coOf, to: u.itemId, rate: u.outputRate, state: 'by' });
-  const mined = fracGoal ? [] : cur.raw.map((r) => r.itemId).filter((id) => RAW_ITEM_IDS.has(id));
+  for (const u of withShared(cur)) if (u.coOf != null && !special) edges.push({ from: u.coOf, to: u.itemId, rate: u.outputRate, state: 'by' });
+  const mined = special ? [] : cur.raw.map((r) => r.itemId).filter((id) => RAW_ITEM_IDS.has(id));
   return {
     title: full.targets.map((t) => `${t.name} ${t.rate}/分`).join(' + '),
     goals,
     units,
     edges,
     raws: raws.map((r) => ({ id: r.itemId, name: r.item, rate: r.rate, type: ITEMS.get(r.itemId).type })),
-    blocking: fracGoal ? [] : cur.units.filter((u) => !goalIds.has(u.itemId) && !plannable(u.recipeId, u.factoryId)).map((u) => u.item),
+    blocking: special ? [] : cur.units.filter((u) => !goalIds.has(u.itemId) && !plannable(u.recipeId, u.factoryId)).map((u) => u.item),
     suggested: minimalExternal(targets, raw, recipes).filter((n) => !frac.autoExt.includes(n)), // 珍奇默认改成外部供应的不算建议（页面不用再加）
     autoExt: frac.autoExt, // 珍奇默认改成外部供应的（有机晶体），弹窗里它的卡照样能点
     // 有新配方的物品（目标、还在产线里的中间产物和开采的原矿）：弹窗底部逐个开关
     recipes: [...full.targets.map((t) => t.itemId), ...withShared(full).map((u) => u.itemId), ...mined]
-      .filter((id, i, a) => a.indexOf(id) === i && ((id === DEUTERIUM && frac.on) || (!fracGoal && !raw.includes(ITEMS.get(id).name) && (curUnits.has(id) || mined.includes(id) || full.targets.some((t) => t.itemId === id)))))
-      .map((id) => ({ id, name: ITEMS.get(id).name, choices: (id === DEUTERIUM ? [...recipeChoices(id), FRAC_CHOICE] : RAW_ITEM_IDS.has(id) ? [MINED, ...recipeChoices(id)] : recipeChoices(id)).filter((r) => !UNLISTED_ALTS.has(r.id)) }))
+      .filter((id, i, a) => a.indexOf(id) === i && ((id === DEUTERIUM && frac.on) || (id === EJECTOR && ejGoal) || (!special && !raw.includes(ITEMS.get(id).name) && (curUnits.has(id) || mined.includes(id) || full.targets.some((t) => t.itemId === id)))))
+      .map((id) => ({ id, name: ITEMS.get(id).name, choices: (id === DEUTERIUM ? [...recipeChoices(id), FRAC_CHOICE] : id === EJECTOR && full.targets.some((t) => t.itemId === id) ? [...recipeChoices(id), EJ_CHOICE] : RAW_ITEM_IDS.has(id) ? [MINED, ...recipeChoices(id)] : recipeChoices(id)).filter((r) => !UNLISTED_ALTS.has(r.id)) }))
       .filter((x) => x.choices.length > 1)
       .map((x) => ({
         id: x.id,
         name: x.name,
         def: { id: x.choices[0].id, name: x.choices[0].name, line: x.choices[0].line ?? recipeLine(x.choices[0]) },
         alts: x.choices.slice(1).map((r) => ({ id: r.id, name: r.name, line: r.line ?? recipeLine(r), ...altKey(r, x.choices[0], x.id) })),
-        chosen: x.id === DEUTERIUM && frac.on ? FRAC_RECIPE : Number(recipes[x.id]) || null,
+        chosen: x.id === DEUTERIUM && frac.on ? FRAC_RECIPE : x.id === EJECTOR && frac.ej.on ? EJ_RECIPE : Number(recipes[x.id]) || null,
       })),
     // 几种物品选了同一道配方、合成一组时，用不完的那部分（calculator.js 的 flow.extra，跟着那条带送出）
-    surplus: fracGoal ? [] : cur.flows.filter((f) => f.extra).map((f) => ({ id: f.itemId, name: ITEMS.get(f.itemId).name, rate: f.rate })),
+    surplus: special ? [] : cur.flows.filter((f) => f.extra).map((f) => ({ id: f.itemId, name: ITEMS.get(f.itemId).name, rate: f.rate })),
     // 副产物：弹窗里画在出它的那组工厂下面，底部也说一句（单独一条带送出）
-    byproducts: fracGoal ? [] : cur.byproducts.map((b) => ({ id: b.itemId, name: b.item, type: ITEMS.get(b.itemId).type, rate: b.rate, of: ITEMS.get(b.of).name, ofId: b.of })),
+    byproducts: special ? [] : cur.byproducts.map((b) => ({ id: b.itemId, name: b.item, type: ITEMS.get(b.itemId).type, rate: b.rate, of: ITEMS.get(b.of).name, ofId: b.of })),
   };
 }
 
@@ -266,6 +288,7 @@ const UNLISTED_ALTS = new Set([54]);
  */
 function altKey(r, def, itemId) {
   if (r.id === FRAC_RECIPE) return { ore: null, key: { id: 2314, name: ITEMS.get(2314).name }, main: true };
+  if (r.id === EJ_RECIPE) return { ore: null, key: { id: SAIL, name: ITEMS.get(SAIL).name }, main: true };
   const ore = r.inputs.find((x) => RARE_ORES.has(x.id));
   const key = ore ?? r.inputs.find((x) => !def.inputs.some((y) => y.id === x.id)) ?? r.inputs[0];
   const it = (x) => (x ? { id: x.id, name: ITEMS.get(x.id).name } : null);
@@ -709,7 +732,7 @@ function sprayOf(p) {
 const earlyGame = (p) => !p.station && (!p.power || p.power === 'tesla') && String(p.belt) === '1' && String(p.smelter) === '2302' && String(p.assembler) === '2303' && !sprayOf(p).level;
 /** 页面的「箱子」+「物流配送器」→ plan/storage.js 的 SUPPLY 键：side-s / side-l 是左侧一列仓组，放配送器就是 sdist-s / sdist-l；box-s / box-l 也照旧认 */
 const supplyOf = (p) => (!p.station && p.supply ? (p.dist === '1' ? p.supply.replace(/^box/, 'dist').replace(/^side/, 'sdist') : p.supply) : null);
-/** 页面参数 → calculate() 的参数。chemwide：左栏「化工厂、精炼厂高纬度间距展开」，默认化工厂、量子化工厂、原油精炼厂按赤道的紧凑间距排（只在赤道附近放得下），开了才加宽（任何纬度都能放） */
+/** 页面参数 → calculate() 的参数。chemwide：左栏「高纬度间距展开」（赤道 / 兼容），默认化工厂、量子化工厂、原油精炼厂按赤道的紧凑间距排（只在赤道附近放得下），开了才加宽（任何纬度都能放） */
 function lineInput(p, targets, frac) {
   // 供货（不接物流站时）：原料、成品换成排进行里的储物仓（plan/storage.js 的 storeUnits），液体照旧在外面接储液罐
   const supply = supplyOf(p);
@@ -723,7 +746,11 @@ async function run(p, id = 0) {
   const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
   if (frac.on && frac.isGoal) {
     if (targets.length > 1) return { error: '重氢选了分馏塔阵列时，目标只能是重氢一种（分馏阵列单独一张蓝图）。可以把别的目标另外生成，重氢设为外部供应。' };
-    return fractionRun(targets[0].rate, sprayOf(p).level, arrayLimits(p), p.stationPrefs, p.fracengine === 'anneal' ? EFFORT_ARRAY[p.effort === 'fine' ? 'fine' : 'normal'] : null);
+    return fractionRun(targets[0].rate, sprayOf(p).level, arrayLimits(p), p.stationPrefs, p.fracengine === 'anneal' ? EFFORT_ARRAY[p.effort === 'fine' ? 'fine' : 'normal'] : null, p);
+  }
+  if (frac.ej.isGoal) {
+    if (targets.length > 1) return { error: EJ_ONLY };
+    return ejectorRun(targets[0].rate, p);
   }
   const input = lineInput(p, targets, frac);
   const pool = await poolReady();
@@ -763,7 +790,7 @@ function forecast(p) {
     const input = { targets: targets.map((t) => ({ ...t, rate: t.rate > 0 ? t.rate : 60 })), recipes: frac.recipes, lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15) };
     const c = calculate({ ...input, raw: [] });
     chainItems = [...new Set([...c.targets.map((t) => t.itemId), ...withShared(c).map((u) => u.itemId), ...c.raw.map((r) => r.itemId)])];
-    supplied = frac.on && frac.isGoal ? ['氢'] : calculate({ ...input, raw: frac.raw }).raw.map((r) => r.item);
+    supplied = frac.on && frac.isGoal ? ['氢'] : frac.ej.isGoal ? ['太阳帆'] : calculate({ ...input, raw: frac.raw }).raw.map((r) => r.item);
   } catch {
     chainItems = null;
   }
@@ -778,6 +805,14 @@ function forecast(p) {
       const k = r.plan.copies;
       const e = fracEnergy(r);
       return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, ...rare };
+    }
+    if (frac.ej.isGoal) {
+      // 弹射器阵列：照 ejectorRun 出一遍（不用搜）；一条带供不上时这张图要贴几份，台数、用电都乘上
+      if (targets.length > 1) return { error: EJ_ONLY, chainItems, supplied, ...rare };
+      const r = ejectorArray(targets[0].rate, ejOptions(p));
+      const k = r.copies;
+      const e = ejEnergy(r);
+      return { machines: r.ejectors * k, byFactory: [{ name: '电磁轨道弹射器', count: r.ejectors * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [EJECTOR], supplied, ...rare };
     }
     const calc = calculate(lineInput(p, targets, frac));
     const by = new Map();
@@ -1005,6 +1040,7 @@ function describePlan(plan, calc, p, effort, threadCount) {
   const check = checkBlueprint(str, { noTech: earlyGame(p) }); // 最低配置按没解锁超级磁场的存档查（原地竖直升降、太陡的坡都报错）
   const labels = groupLabels(plan.graph.groups); // 图例的字母和图上一样（熔炉用小写字母）
   const bs = beltStats(L); // 带子量，和重走守门同一个口径（src/plan/reroute.js）
+  const energy = energyOf(calc, L, p);
   return {
     target: calc.target,
     rate: calc.rate,
@@ -1077,11 +1113,29 @@ function describePlan(plan, calc, p, effort, threadCount) {
     feasible: L.feasible,
     validate: { ok: v.ok, errors: v.errors.slice(0, 10) },
     check: { ok: check.ok && !issues.length, errors: [...issues, ...check.errors].slice(0, 12), warnings: check.warnings },
-    blueprint: str,
+    blueprint: withBeacon(str, lineOfCalc(calc, energy), p), // 独立检查查的是加信标之前的
     stationCfg: stationCfg(str),
     parts: { belt: ITEMS.get(BELT_IDS[Number(p.belt)] ?? 2003)?.name, sorter: ITEMS.get(Number(p.sorter))?.name }, // 工厂小窗写传送带、分拣器是哪一级
-    energy: energyOf(calc, L, p),
+    energy,
   };
+}
+
+/**
+ * 蓝图里加一座写着这条线概要的全息信标（src/codec/beacon.js、web/src/beacon.js）；加不上就照原样出，不影响蓝图。
+ * 左栏「全息信标」p.beacon：'0' 关，别的（'1' 开、老设置没有这项）开；开着也只给接了物流站（行星内、星际）的蓝图加。
+ * near：有带的 'open'（左下角四周空的格子），无带的 'belt'（传送带附近）
+ */
+function withBeacon(str, line, p, near = 'open') {
+  if (p?.beacon === '0') return str;
+  try {
+    const bp = fromStr(str.trim());
+    if (!bp.buildings.some((b) => b.itemId === 2103 || b.itemId === 2104)) return str; // 只有接了物流站的才加
+    const words = beaconWords({ ...line, ...partsOf(bp), beltless: near === 'belt' }, p?.lang === 'en' ? 'en' : 'zh');
+    return addBeaconTo(bp, words, { near }) ? toStr(bp) : str;
+  } catch (e) {
+    console.warn('[dsp-handcraft] 全息信标没加上：', e);
+    return str;
+  }
 }
 
 /** 用电：数值和要显示的文字都在后台算好（页面不引游戏数据） */
@@ -1118,7 +1172,7 @@ const arrayLimits = (p) => ({ maxWidth: p.maxwidth ? Number(p.maxwidth) : null, 
 /** 分馏阵列退火排法（src/fractionate/anneal.js）每档的步数、重启几次（每档几秒以内） */
 const EFFORT_ARRAY = { quick: { steps: 200, restarts: 1 }, normal: { steps: 300, restarts: 1 }, fine: { steps: 600, restarts: 2 } };
 /** 分馏塔阵列：结果的字段和普通产线一样，页面照常画图、出检查和说明 */
-function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null) {
+function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, p = null) {
   const t0 = performance.now();
   // anneal：用退火排法（物流站在上、方形左右对称；不管宽、长、长宽比上限，说明里写一句）
   const r = anneal ? annealedArray(rate, { spray, ...anneal }) : fractionatorArray(rate, { spray, ...limits });
@@ -1138,6 +1192,7 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null) 
   }
   const area = r.width * r.height;
   const st = B.find((b) => b.itemId === 2104);
+  const energy = fracEnergy(r);
   const role = (n) => (n === 1 ? 'supply' : 'demand');
   const names = { 1120: '氢', 1121: '重氢', 1143: '增产剂 Mk.III', 1210: '空间翘曲器' };
   const storage = st.parameters.storage;
@@ -1181,11 +1236,122 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null) 
     feasible: true,
     validate: { ok: true, errors: [] },
     check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: check.warnings },
-    blueprint: withPrefs(r.str, prefs),
+    // 信标：1 个氢分出 1 个重氢，阵列按塔数出（可能比要的多）
+    blueprint: withBeacon(withPrefs(r.str, prefs), { targets: [{ id: 1121, rate }], inputs: [{ id: 1120, rate: r.fracs * r.plan.perTower }], rows: [{ id: 1121, rate: r.fracs * r.plan.perTower, factory: 2314, count: r.fracs }], energy }, p),
     stationCfg: stationCfg(withPrefs(r.str, prefs)),
     array: { notes: r.notes, plan: r.plan, fracs: r.fracs },
-    energy: fracEnergy(r),
+    energy,
   };
+}
+
+const EJ_ONLY = '电磁轨道弹射器选了弹射器阵列时，目标只能是它一种（弹射器阵列单独一张蓝图）。可以把别的目标另外生成。';
+/** 弹射器阵列：结果的字段和分馏塔阵列一样，页面照常画图、出检查和说明 */
+/**
+ * 弹射器阵列照左栏和顶上的选项：喷增产剂（只看等级，弹射器只能加速）、传送带、分拣器、物流站（不接站时照旧放星际站，说明里写一句）、
+ * 站出货叠几层、供电、翘曲器格、宽长和长宽比上限
+ */
+const ejOptions = (p) => ({
+  spray: sprayOf(p).level,
+  belt: Number(p.belt) || 3,
+  sorter: Number(p.sorter) || 2013,
+  station: p.station === 'pls' ? 'pls' : 'ils',
+  pile: Number(p.pile) || 1,
+  power: p.power === 'tesla' || p.power === 'substation' ? p.power : p.power === '' ? '' : 'substation',
+  warper: p.warper === '1',
+  ...arrayLimits(p),
+});
+function ejectorRun(rate, p) {
+  const t0 = performance.now();
+  const prefs = p.stationPrefs;
+  const r = ejectorArray(rate, ejOptions(p));
+  // 全息信标同分馏塔阵列（左栏开关，默认有物流站就放）：名称写弹射器阵列和太阳帆，说明写原料、弹射器台数、增产剂、用电；独立检查查加了信标的那张
+  const energy = ejEnergy(r);
+  const peak = r.ejectors * r.per;
+  const blueprint = withBeacon(withPrefs(r.str, prefs), { targets: [], launch: { id: SAIL, rate: peak }, inputs: [{ id: SAIL, rate: peak }], rows: [{ id: SAIL, rate: peak, factory: EJECTOR, count: r.ejectors, spray: r.spray ? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy }, p);
+  if (!p.station) r.notes.push('物流方式选的是不接物流站：弹射器阵列总要一座站出太阳帆，照旧放了星际物流站。');
+  const check = checkLaunchArray(blueprint);
+  const model = ejectorModel(r);
+  const B = r.bp.buildings;
+  const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
+  const ground = new Set();
+  const K = (x, y) => `${Math.round(x)},${Math.round(y)}`;
+  for (const b of B) {
+    const o = b.localOffset[0];
+    if (b.itemId >= 2001 && b.itemId <= 2003 && o.z > 0.25) continue;
+    const h = { 2104: 3, 2103: 3, 2311: 2, 2212: 1 }[b.itemId] ?? 0;
+    for (let dx = -h; dx <= h; dx++) for (let dy = -h; dy <= h; dy++) ground.add(K(o.x + dx, o.y + dy));
+  }
+  const area = r.width * r.height;
+  const st = B.find((b) => b.itemId === 2104 || b.itemId === 2103);
+  const role = (n) => (n === 1 ? 'supply' : 'demand');
+  const storage = st.parameters.storage;
+  return {
+    target: '电磁轨道弹射器',
+    rate: r.ejectors * r.per,
+    title: `太阳帆 ${rate}/分 · 弹射器阵列`,
+    ms: Math.round(performance.now() - t0),
+    threads: 1,
+    metrics: {
+      width: r.width,
+      height: r.height,
+      area,
+      belts: belts.length,
+      sorters: r.ejectors,
+      factories: r.ejectors,
+      airBelts: 0,
+      lifted: 0,
+      steep: 0,
+      maxLevel: 0,
+      roads: null,
+      fill: 1,
+      space: { space: ground.size / area, factory: (r.ejectors * 25) / area, rows: 1 },
+      longestBelt: belts.length,
+      sorterLengths: {},
+      power: r.power ? { name: r.power === 'substation' ? '卫星配电站' : '电力感应塔', count: r.power === 'substation' ? r.subs : r.towers, ext: '' } : null,
+    },
+    groups: [{ letter: 'A', item: '太阳帆', factory: '电磁轨道弹射器', count: r.ejectors }],
+    byproducts: [],
+    recipes: [{ item: '电磁轨道弹射器', recipe: '弹射器阵列' }],
+    model,
+    ports: [],
+    stations: [{
+      x: Math.round(st.localOffset[0].x),
+      y: Math.round(st.localOffset[0].y),
+      items: storage.filter((s) => s.itemId).map((s) => ({ name: ITEMS.get(s.itemId)?.name ?? String(s.itemId), role: role(s.localRole) })),
+      ports: st.parameters.slots.map((sl, slot) => ({ slot, sl })).filter(({ sl }) => sl.dir).map(({ slot, sl }) => ({ slot, dir: sl.dir === 1 ? 'out' : 'in', item: ITEMS.get(storage[sl.storageIdx - 1]?.itemId)?.name ?? '' })),
+    }],
+    penalties: [],
+    feasible: true,
+    validate: { ok: true, errors: [] },
+    check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: [] },
+    blueprint,
+    stationCfg: stationCfg(blueprint),
+    array: { notes: r.notes, legend: r.legend, plan: { copies: r.copies, engine: 'ejector' }, fracs: r.ejectors },
+    energy,
+  };
+}
+/** 弹射器阵列的用电（字段同 powerDemand）：弹射器、分拣器算工作，喷过的太阳帆让弹射器多耗的电算喷涂另加，物流站待机两边都算 */
+function ejEnergy(r) {
+  const n = r.ejectors;
+  const ew = EJ_WORK_MW * 1e6;
+  const stationIdle = STATION_IDLE_W;
+  const coaters = r.spray ? 1 : 0;
+  const sorters = n * SORTER_W[r.sorter];
+  const work = n * ew + sorters + stationIdle;
+  const sprayExtra = n * ew * (EJ_SPRAY[r.spray].power - 1) + coaters * COATER_W;
+  return energyTexts({
+    total: work + sprayExtra,
+    factories: n * ew,
+    sorters,
+    addons: coaters * COATER_W,
+    stationIdle,
+    stations: 1,
+    stationCharge: r.station === 'pls' ? STATION_CHARGE_W_PLS : STATION_CHARGE_W,
+    byFactory: [{ name: '电磁轨道弹射器', count: n, watts: n * ew }],
+    idle: n * EJ_IDLE_MW * 1e6 + n * SORTER_IDLE_W[r.sorter] + coaters * COATER_IDLE_W + stationIdle,
+    work,
+    sprayExtra,
+  });
 }
 
 /** 分馏塔阵列的用电（字段同 powerDemand）：分馏塔、自动集装机算工作，喷涂机算喷涂另加，物流站待机两边都算；电力感应塔、分流器、带子不耗电 */
@@ -1321,6 +1487,7 @@ self.onmessage = async (ev) => {
         const targets = p.targets.map((t) => ({ target: Number(t.target), rate: Number(t.rate) }));
         const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
         if (frac.on && frac.isGoal) throw new Error('重氢选了分馏塔阵列，无带蓝图排不了');
+        if (frac.ej.isGoal) throw new Error('电磁轨道弹射器选了弹射器阵列，无带蓝图排不了');
         const calc = calculate(lineInput({ ...p, supply: '' }, targets, frac));
         const plan = dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack });
         const { text: raw, zone } = beltlessBlueprint(plan, {
@@ -1337,7 +1504,9 @@ self.onmessage = async (ev) => {
         // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍
         const text = withEdits(withPrefs(raw, p.stationPrefs), msg.stationEdits);
         const look = inspectBlueprint(text);
-        data = { ...look, text, zone, stationCfg: stationCfg(text), energy: flatEnergy(calc, look.buildings, p) };
+        const energy = flatEnergy(calc, look.buildings, p);
+        // 图和独立检查照加信标之前的；蓝图码里加一座写概要的全息信标
+        data = { ...look, text: withBeacon(text, lineOfCalc(calc, energy), p, 'belt'), zone, stationCfg: stationCfg(text), energy };
       } catch (e) {
         data = { error: e.message };
       }

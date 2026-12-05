@@ -16,7 +16,7 @@ const POWER = '#ffd666'; // 供电设施
 const DIM = '#3d5f84';
 const SANS = '"DIN Alternate", "Bahnschrift", "PingFang SC", "Microsoft YaHei", sans-serif';
 // 平面图里方形机器画多大（格）：熔炉、制造台按碰撞体，研究站碰撞体 4.5 格，略收一点
-const FOOT = { smelter: 2.4, assembler: 3.2, lab: 4.3, fractionator: 2.4 };
+const FOOT = { smelter: 2.4, assembler: 3.2, lab: 4.3, fractionator: 2.4, ejector: 4.3 };
 /** 平面图里机器的框：方形机器按 FOOT；化工厂按碰撞体 7 格宽、上方比下方多占一行（框中心往上挪半格）；对撞机按碰撞体 9×5 略收 */
 export function footprint(g) {
   if (g.kind === 'chemical') return { w: (g.w ?? 8) - 0.4, h: (g.below ?? 1) + (g.above ?? 1) + 0.4, dy: ((g.above ?? 1) - (g.below ?? 1)) / 2 };
@@ -167,6 +167,7 @@ export function factoryShape(kind, cx, cy, w, h, o) {
     s += seg(rx - r - 0.35, y0 + 0.5, rx - r - 0.35, y1 - 0.5, FINE, THIN);
     return s + (letter ? label(lx, cy, 1.05, rx - r - 0.35 - x0 - 0.3) : '');
   }
+  if (kind === 'ejector') return s + (letter ? label(cx, cy, 1.1, w - 0.6) : ''); // 电磁轨道弹射器：还没有专门的图形，先是方块
   if (kind === 'fractionator') {
     const dir = (o.yaw ?? 90) > 180 ? -1 : 1; // 朝右（yaw 90）的塔产物口在右边，朝左（yaw 270）的在左边
     s += ring(cx, cy, w * 0.33, FINE, MED, PAPER) + `<path d="M${F3(cx + dir * w * 0.36)} ${F3(cy - 0.2)}L${F3(cx + dir * (w * 0.5 - 0.12))} ${F3(cy)}L${F3(cx + dir * w * 0.36)} ${F3(cy + 0.2)}Z" fill="${FINE}"/>`;

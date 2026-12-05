@@ -319,11 +319,22 @@ function minTurns(d, dx, dy) {
 
 /**
  * A* 每次最多出堆多少次（还受格数 × 层数 × 5 封顶）：接物流站时 24 万（6 万时常把预算耗完、接不上，再加大收益很小），
- * 别的（增产剂带、翘曲器带、接仓）6 万。attachStations 进出时切换（同步执行，不会串到别的活）
+ * 增产剂带不设上限（plan/addons.js：一张图只有几台喷涂机，6 万时大图上长一点的路找到一半就放弃，接不上的反而反复白找），
+ * 别的（翘曲器带、接仓）6 万。attachStations 进出时切换（同步执行，不会串到别的活）
  */
 const PATH_BUDGET = 60000;
 const ATTACH_BUDGET = 240000;
 let budgetCap = PATH_BUDGET;
+/** 换一个出堆次数的上限跑 fn，跑完换回来（Infinity：只受格数 × 层数 × 5 封顶，走得到的一定找得到） */
+export function withBudget(cap, fn) {
+  const old = budgetCap;
+  budgetCap = cap;
+  try {
+    return fn();
+  } finally {
+    budgetCap = old;
+  }
+}
 
 function pathfind0(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, endDir = 4, avoid = null, cut = Infinity, pre = false) {
   // 代价的下限（水平曼哈顿距离 + 至少要拐的弯 × TURN + 高度差 × 4）已经不小于 cut：找到的路也用不上，直接返回 CUT（见上）

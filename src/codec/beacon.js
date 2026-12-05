@@ -1,0 +1,138 @@
+// 全息信标（物品 2401）：往蓝图里加一座，名称、说明写这条线的概要，贴进游戏后在星球上、标记面板里看得到。
+// 文字存在建筑的 content 里（游戏 0.10.35 的 -102 格式，见 parser.js）：关键词、标签、名称、说明四段用换行隔开，
+// 每段里的反斜杠、换行转义成 \\、\n（BuildingParameters.ContentEscape）。参数 2048 个：0 颜色、1 高度 ×100、2 半径 ×100、
+// 3 可见范围（2 本星球）、4 显示详细程度（2 只显示标题）、5 图标、6 信号、7 黑雾吸引，47 说明的字数，48 起每个字的颜色（-2，游戏里存的蓝图就是这样）。
+// 信标要用电（MarkerComponent.SetPCState：高 12.5、半径 1.5 时约 60 W，推断），放在电力感应塔、卫星配电站够得着的空格上。
+// 放哪（用户 2026/12/05）：有带的优先左下角、周围 3×3 都空的格子（信标只占 1 格，四周空着才看得见）；无带蓝图放在传送带附近。
+import { fromStr, toStr } from './parser.js';
+import { BUILDING_BODY } from '../gamedata.js';
+
+export const BEACON_ID = 2401;
+const BEACON_MODEL = 664;
+const MAX_COMMENT = 2048 - 48;
+/** 用户在游戏里摆的那座：颜色 4、高 12.5、半径 1.5、本星球可见、只显示标题 */
+const LOOK = { color: 4, height: 1250, radius: 150, visibility: 2, detail: 2 };
+/**
+ * 信标离供电设施最远几格：覆盖半径按中心点判（plan/power.js 的 powerReach，实测），电力感应塔 10 m、配电站 26 m 在赤道折 7.96、20.7 格，
+ * 各留半格；离赤道远了格子变窄，同样格数的米数更短，只会更够得着
+ */
+const REACH = { 2201: 7.4, 2202: 7.4, 2212: 20.2 };
+const isBelt = (id) => id >= 2001 && id <= 2003;
+
+const escape = (s) => String(s).replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+const unescape = (s) => s.replace(/\\([\\n])/g, (_, c) => (c === 'n' ? '\n' : '\\'));
+
+/** 信标 content 拆成四段（读别人的蓝图用） */
+export function beaconText(content) {
+  const [word = '', tags = '', name = '', ...rest] = String(content ?? '').split('\n');
+  return { word: unescape(word), tags: unescape(tags), name: unescape(name), comment: unescape(rest.join('\n')) };
+}
+
+/**
+ * 蓝图里被占着的格子（按建筑碰撞框，四边各放宽 0.3 格：信标本身 0.4 格见方，挨着别人的碰撞框也不行）。
+ * 分拣器沿两头连线、带子和不认识的建筑按所在那格算；不分高低（高架带底下也不放）
+ */
+function occupied(buildings) {
+  const used = new Set();
+  const put = (x, y) => used.add(`${x},${y}`);
+  const box = (cx, cy, w, h) => {
+    const E = 0.3;
+    for (let gx = Math.ceil(cx - w / 2 - E); gx <= Math.floor(cx + w / 2 + E); gx++) for (let gy = Math.ceil(cy - h / 2 - E); gy <= Math.floor(cy + h / 2 + E); gy++) put(gx, gy);
+  };
+  for (const b of buildings) {
+    const [p, q] = b.localOffset;
+    const body = BUILDING_BODY.get(b.itemId);
+    if (body) {
+      const t = ((Math.round(b.yaw?.[0] ?? 0) % 360) + 360) % 360;
+      const [sx, sy] = t === 90 ? [body.sy, -body.sx] : t === 180 ? [-body.sx, -body.sy] : t === 270 ? [-body.sy, body.sx] : [body.sx, body.sy];
+      const [w, h] = t % 180 ? [body.h, body.w] : [body.w, body.h];
+      box(p.x + sx, p.y + sy, w, h);
+    } else if (b.itemId > 2010 && b.itemId < 2020) {
+      for (let k = 0; k <= 8; k++) box(p.x + ((q.x - p.x) * k) / 8, p.y + ((q.y - p.y) * k) / 8, 0.4, 0.4);
+    } else box(p.x, p.y, 1, 1);
+  }
+  return used;
+}
+
+/**
+ * 挑信标的格子：空格，先看供电够不够得着；near 'open'（有带的）再看周围 3×3 空不空（外框左下角外面两格也算），
+ * 'belt'（无带）再看离传送带多近；最后挑离左下角近的。一格空的都没有就放在左下角外面一格
+ */
+function spotFor(buildings, near = 'open') {
+  const xs = buildings.map((b) => b.localOffset[0].x);
+  const ys = buildings.map((b) => b.localOffset[0].y);
+  const x0 = Math.floor(Math.min(...xs));
+  const x1 = Math.ceil(Math.max(...xs));
+  const y0 = Math.floor(Math.min(...ys));
+  const y1 = Math.ceil(Math.max(...ys));
+  const used = occupied(buildings);
+  const powers = buildings.filter((b) => REACH[b.itemId]).map((b) => ({ x: b.localOffset[0].x, y: b.localOffset[0].y, r: REACH[b.itemId] }));
+  const powered = (x, y) => powers.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 <= p.r * p.r);
+  const free = (x, y) => !used.has(`${x},${y}`);
+  const freeAround = (x, y) => [-1, 0, 1].reduce((n, dx) => n + [-1, 0, 1].filter((dy) => (dx || dy) && free(x + dx, y + dy)).length, 0);
+  const open = (x, y) => freeAround(x, y) === 8;
+  const belts = near === 'belt' ? buildings.filter((b) => isBelt(b.itemId)).map((b) => b.localOffset[0]) : [];
+  const beltDist = (x, y) => Math.min(...belts.map((o) => Math.hypot(o.x - x, o.y - y)));
+  // 有带的四周常是一圈传送带：左下角外面两格也算（蓝图外框往外长一点；游戏不管建筑在不在蓝图区域里，无带蓝图的区域只写 1×1）
+  const out = near === 'open' ? 2 : 0;
+  let best = null;
+  for (let y = y0 - out; y <= y1; y++)
+    for (let x = x0 - out; x <= x1; x++) {
+      if (!free(x, y)) continue;
+      // 四周 8 格空几格：全空的最先；不全空的每少一格算离左下角远 3 格
+      const around = near === 'belt' && belts.length ? Math.round(beltDist(x, y) * 10) * 1e3 : near === 'open' ? (open(x, y) ? 0 : 1e5 + 3 * (8 - freeAround(x, y))) : 0;
+      const key = (powers.length && !powered(x, y) ? 1e7 : 0) + around + Math.abs(x - x0) + Math.abs(y - y0);
+      if (!best || key < best.key) best = { x, y, key };
+    }
+  return best ?? { x: x0 - 1, y: y0 };
+}
+
+/**
+ * 往蓝图对象里加一座全息信标（原地改 bp，返回加的那座）；名称一行，说明多行。蓝图里已经有信标的不再加。
+ * near：'open' 找四周空的格子（有带的），'belt' 找传送带附近（无带的）
+ */
+export function addBeaconTo(bp, { name = '', comment = '' }, { near = 'open' } = {}) {
+  if (!bp.buildings.length || bp.buildings.some((b) => b.itemId === BEACON_ID)) return null;
+  const text = String(comment).slice(0, MAX_COMMENT);
+  const at = spotFor(bp.buildings, near);
+  const parameters = new Int32Array(2048);
+  parameters[0] = LOOK.color;
+  parameters[1] = LOOK.height;
+  parameters[2] = LOOK.radius;
+  parameters[3] = LOOK.visibility;
+  parameters[4] = LOOK.detail;
+  parameters[47] = text.length;
+  parameters.fill(-2, 48, 48 + text.length);
+  const b = {
+    index: bp.buildings.length,
+    areaIndex: 0,
+    localOffset: [{ x: at.x, y: at.y, z: 0 }, { x: at.x, y: at.y, z: 0 }],
+    yaw: [0, 0],
+    tilt: 0,
+    tilt2: 0,
+    pitch: 0,
+    pitch2: 0,
+    itemId: BEACON_ID,
+    modelIndex: BEACON_MODEL,
+    outputObjIdx: -1,
+    inputObjIdx: -1,
+    outputToSlot: 0,
+    inputFromSlot: 0,
+    outputFromSlot: 0,
+    inputToSlot: 0,
+    outputOffset: 0,
+    inputOffset: 0,
+    recipeId: 0,
+    filterId: 0,
+    parameters: { _defaultParams: parameters },
+    content: ['', '', escape(name), escape(text)].join('\n'),
+  };
+  bp.buildings.push(b);
+  return b;
+}
+
+/** 同 addBeaconTo，进出都是蓝图字符串 */
+export function addBeacon(str, text, opt) {
+  const bp = fromStr(str.trim());
+  return addBeaconTo(bp, text, opt) ? toStr(bp) : str;
+}

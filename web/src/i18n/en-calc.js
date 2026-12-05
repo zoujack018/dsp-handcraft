@@ -227,6 +227,12 @@ export default {
   // 交给蓝图生成器的
   '量产量化计算器': 'Production Calculator',
   '手搓产线蓝图': 'Blueprint generator',
+  // 换目标弹窗的「消耗」页、弹射器阵列
+  '消耗': 'Consume',
+  '弹射器': 'Ejector',
+  '帆/分': 'sails/min',
+  '{0}每分钟弹射的太阳帆': '{0} solar sails launched per minute',
+  '垂直发射井阵列还没做': 'The silo array is not done yet',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）

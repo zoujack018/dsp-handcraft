@@ -160,6 +160,13 @@ export function finishOne(cand, ctx) {
   // 增产剂（最终产物的直接原料进工厂前喷）和自动集装机（产物出线前叠层；运的超过一条带的产物带上集装）：在供电之前加，供电要给喷涂机、集装机通电
   const stack = needsStacking(L, stackCap, sorterStack);
   if (spray || pile || stack) {
+    // 喷增产剂又要供电：增产剂带最后才连，先替供电选好一组设施位（L.powerReserve，同后处理重走），增产剂带绕开这些格；
+    // 放供电时现选的要往外加地或覆盖不全、而这一组原样还能用，就用这一组（finishTail）。不然增产剂带常把配电站唯一能放的空地占掉
+    if (spray && power && L.feasible) {
+      const pp = placePower(L, power, { ...powerOptions, maxWidth, maxHeight });
+      const e = pp.extend;
+      if (!pp.uncovered && !e.left && !e.right && !e.bottom && !e.top) L.powerReserve = { type: power, itemId: pp.itemId, nodes: pp.nodes.map(({ x, y }) => ({ x, y })) };
+    }
     addAddons(L, { spray, sprayItems, sprayTo, pile, sprayRate, supply: station ? null : supply, sorter, maxLayers: storeLayers, stackCap: stack ? stackCap : 0, sorterStack });
     // 集装机放不下（有一段带上单个物品占的格位超过一条带的运力）：那条带运不过来，按不可行处理
     if (L.stackShort) {

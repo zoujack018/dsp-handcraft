@@ -26,13 +26,14 @@ const MACHINES = {
   研究站: [['矩阵研究站', 1], ['自演化研究站', 3]],
   射线接收塔: [['射线接收塔', 1]],
   能量枢纽: [['能量枢纽', 1]],
+  弹射器: [['电磁轨道弹射器', 1]],
 };
 const KIND_ORDER = Object.keys(MACHINES); // 工厂合计按这个顺序：从冶炼到研究站
 /** 顶栏能换型号的四类 */
 const PICKABLE = ['冶炼设备', '制作台', '化工设备', '研究站'];
-const KIND_LABEL = { 冶炼设备: '熔炉', 原油精炼机: '原油精炼厂', 化工设备: '化工厂', 分馏塔: '分馏塔', 粒子对撞机: '粒子对撞机', 制作台: '制造台', 研究站: '研究站', 射线接收塔: '射线接收站', 能量枢纽: '能量枢纽' };
+const KIND_LABEL = { 冶炼设备: '熔炉', 原油精炼机: '原油精炼厂', 化工设备: '化工厂', 分馏塔: '分馏塔', 粒子对撞机: '粒子对撞机', 制作台: '制造台', 研究站: '研究站', 射线接收塔: '射线接收站', 能量枢纽: '能量枢纽', 弹射器: '电磁轨道弹射器' };
 /** 工作功率，MW（游戏数据）；喷了增产剂再乘 SPRAY 的 power */
-const POWER = { 电弧熔炉: 0.36, 位面熔炉: 1.44, 负熵熔炉: 2.88, 原油精炼机: 0.96, 化工厂: 0.72, 量子化工厂: 2.16, 分馏塔: 0.72, 粒子对撞机: 12, '制作台Mk.Ⅰ': 0.27, '制作台Mk.Ⅱ': 0.54, '制作台Mk.Ⅲ': 1.08, 重组式制造台: 2.7, 矩阵研究站: 0.48, 自演化研究站: 1.92, 射线接收塔: 0, 能量枢纽: 0 };
+const POWER = { 电弧熔炉: 0.36, 位面熔炉: 1.44, 负熵熔炉: 2.88, 原油精炼机: 0.96, 化工厂: 0.72, 量子化工厂: 2.16, 分馏塔: 0.72, 粒子对撞机: 12, '制作台Mk.Ⅰ': 0.27, '制作台Mk.Ⅱ': 0.54, '制作台Mk.Ⅲ': 1.08, 重组式制造台: 2.7, 矩阵研究站: 0.48, 自演化研究站: 1.92, 射线接收塔: 0, 能量枢纽: 0, 电磁轨道弹射器: 1.8 };
 /** 老页面数据里和游戏叫法不同的名字：页面上写游戏里的叫法，图标按图集里的名字找 */
 const SHOWN = { '制作台Mk.Ⅰ': '制造台 Mk.Ⅰ', '制作台Mk.Ⅱ': '制造台 Mk.Ⅱ', '制作台Mk.Ⅲ': '制造台 Mk.Ⅲ', 原油精炼机: '原油精炼厂', 粒子对撞机: '微型粒子对撞机', 射线接收塔: '射线接收站' };
 const ICON_NAME = { 原油精炼机: '原油精炼厂', 粒子对撞机: '微型粒子对撞机', 射线接收塔: '射线接收站', 火力发电厂: '火力发电机' };
@@ -51,6 +52,14 @@ const RARE = ['可燃冰', '金伯利矿石', '分形硅石', '有机晶体', '�
 /** 清单空着时给的几个常用目标 */
 const QUICK = ['蓝矩阵', '红矩阵', '黄矩阵', '紫矩阵', '绿矩阵', '宇宙矩阵'];
 const EPS = 1e-9;
+/**
+ * 「消耗」页的弹射器阵列：电磁轨道弹射器另加一道「弹射」配方（老页面数据里没有）：吃 1 个太阳帆，每台每分钟 20 个（3 秒一个），
+ * 只能加速（喷过的帆快一倍，同游戏）。选上它的目标每分钟产量就是每分钟弹射的太阳帆；配方的游戏 ID 9311 是本仓库自己定的，
+ * 生成蓝图时带过去，蓝图生成器按弹射器阵列出图（worker.js 的 EJ_RECIPE）
+ */
+const LAUNCH = { key: 'g9311', item: '电磁轨道弹射器', sail: '太阳帆', gameId: 9311 };
+/** 消耗页能选的：电磁轨道弹射器（弹射器阵列）；垂直发射井还没做 */
+const CONSUME = ['电磁轨道弹射器', '垂直发射井'];
 
 let RECIPES = [];
 const PRODUCERS = new Map(); // 物品 → 能做它的配方（抵消后产物里还有它的，按 data.js 的顺序，第一个是默认，同老页面的 find）
@@ -101,6 +110,11 @@ function loadData() {
     }
   }
   GAME_IDS = got.GAME_ITEM_IDS || {};
+  const launch = prepare({ m: '弹射器', t: 3, q: [{ name: LAUNCH.sail, n: 1 }], s: [{ name: LAUNCH.item, n: 1 }], noExtra: true, gameId: LAUNCH.gameId });
+  RECIPES.push(launch);
+  BY_KEY.set(launch.key, launch);
+  if (!PRODUCERS.has(LAUNCH.item)) PRODUCERS.set(LAUNCH.item, []);
+  PRODUCERS.get(LAUNCH.item).push(launch);
   for (const [name, list] of PRODUCERS) {
     for (const r of list) {
       const rare = r.q.find((x) => RARE.includes(x.name));
@@ -464,7 +478,9 @@ function trial(s, keepPicks = false) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const shown = (name) => SHOWN[name] || name;
 /** 设备的量词：熔炉、制造台论「台」，别的（化工厂、研究站、精炼厂、对撞机……）论「座」 */
-const unitOf = (kind) => (kind === '冶炼设备' || kind === '制作台' ? '台' : '座');
+const unitOf = (kind) => (kind === '冶炼设备' || kind === '制作台' || kind === '弹射器' ? '台' : '座');
+/** 这个目标是不是弹射器阵列（消耗页选的）：每分钟产量是每分钟弹射的太阳帆 */
+const isLaunch = (g) => g.name === LAUNCH.item && state.recipe[LAUNCH.item] === LAUNCH.key;
 /** 能改的数（每分钟、数量）：输入框按字数宽，不留一大截空，给名字让地方 */
 const fitWidth = (text) => `width: calc(${String(text).length}ch + 10px)`;
 /** 数字：100 以上留一位小数，1 以上两位，再小三位，末尾的 0 去掉 */
@@ -487,9 +503,9 @@ const X_ICON = '<i class="ico i-x" aria-hidden="true"></i>';
 function renderGoals() {
   $('#goals').innerHTML = state.goals
     .map(
-      (g, i) => `<li class="goal">
+      (g, i) => `<li class="goal${isLaunch(g) ? ' launch' : ''}">
   <button class="target-btn" type="button" data-act="pick" data-i="${i}" title="${esc(g.name)}（点击换一种）">${ibox(g.name)}<span class="pick-name">${esc(g.name)}</span></button>
-  <label class="rate"><input type="number" min="0" step="any" inputmode="decimal" value="${g.rate || ''}" data-i="${i}" aria-label="${esc(g.name)}每分钟产量"><span aria-hidden="true">/分</span></label>
+  <label class="rate"><input type="number" min="0" step="any" inputmode="decimal" value="${g.rate || ''}" data-i="${i}" aria-label="${isLaunch(g) ? `${esc(g.name)}每分钟弹射的太阳帆` : `${esc(g.name)}每分钟产量`}"><span aria-hidden="true">${isLaunch(g) ? '帆/分' : '/分'}</span></label>
   <button class="rm" type="button" data-act="rm-goal" data-i="${i}" aria-label="移除${esc(g.name)}">${X_ICON}</button>
 </li>`,
     )
@@ -688,7 +704,7 @@ function rowHtml(row, res) {
   const shownNeed = Number(row.need.toFixed(row.need >= 100 ? 1 : row.need >= 1 ? 2 : 3));
   const n = row.need > EPS ? `<input class="n n-edit" type="number" min="0" step="any" inputmode="decimal" value="${shownNeed}" style="${fitWidth(shownNeed)}" data-item="${esc(row.name)}" title="改这个数，目标按比例跟着变" aria-label="${esc(row.name)}每分钟，改了目标按比例跟着变">` : `<span class="n">${num(row.need)}</span>`;
   // 物品和每分钟一栏：名字靠左、每分钟靠右（数字右边对齐成一列）
-  const rate = `<span class="rate-n">${n}<span class="u">/分</span>${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</span>`;
+  const rate = `<span class="rate-n">${n}<span class="u">${row.r?.key === LAUNCH.key ? '帆/分' : '/分'}</span>${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</span>`;
   // 本来能做、改成外部供应（或原料）的：留一行，配方那格点了能改回来
   if (row.ext) {
     return `<tr class="is-ext">
@@ -1128,7 +1144,7 @@ let pickTab = 1;
 function openPicker(i) {
   pickAt = i;
   const cur = state.goals[i]?.name;
-  pickTab = cur && ICONS[ICON_AT.get(cur)]?.[1] === 2 ? 2 : 1;
+  pickTab = cur && isLaunch(state.goals[i]) ? 3 : cur && ICONS[ICON_AT.get(cur)]?.[1] === 2 ? 2 : 1;
   $('#picker-title').textContent = i < state.goals.length ? '更换目标产物' : '添加目标产物';
   $('#find').value = '';
   renderSlots();
@@ -1144,6 +1160,24 @@ function renderSlots() {
     return `<button class="tile${name === cur ? ' is-goal' : ''}${raw ? ' is-raw' : ''}" type="button" data-pick="${esc(name)}"${raw ? ' title="原料，直接开采"' : ''}>${ic(name, 's36')}<span class="nm">${esc(name)}</span></button>`;
   };
   const slots = $('#slots');
+  // 消耗页：格子照建筑页摆，只有消耗太阳帆、火箭的两样能点，其余灰掉
+  if (pickTab === 3) {
+    const off = (name) => `<span class="tile is-off" aria-hidden="true">${ic(name, 's36')}<span class="nm">${esc(name)}</span></span>`;
+    const on = (name) => `<button class="tile${name === cur && isLaunch(state.goals[pickAt] || {}) ? ' is-goal' : ''}" type="button" data-launch="${esc(name)}">${ic(name, 's36')}<span class="nm">${esc(name)}</span></button>`;
+    const builds = ICONS.filter((x) => x[1] === 2 && x[2] > 0);
+    const cell = (name) => (CONSUME.includes(name) ? on(name) : off(name));
+    if (q) {
+      const hits = builds.filter(([name]) => name.toLowerCase().includes(q) || !!window.dsphcTr?.(name).toLowerCase().includes(q));
+      slots.innerHTML = hits.length ? hits.map(([name]) => cell(name)).join('') : '<p class="pick-none">没找到</p>';
+      return;
+    }
+    const at3 = new Map(builds.map((x) => [`${x[2]}-${x[3]}`, x[0]]));
+    const rows3 = Math.max(...builds.map((x) => x[2]));
+    let html3 = '';
+    for (let r = 1; r <= rows3; r++) for (let c = 1; c <= 14; c++) html3 += at3.has(`${r}-${c}`) ? cell(at3.get(`${r}-${c}`)) : '<span class="slot"></span>';
+    slots.innerHTML = html3;
+    return;
+  }
   if (q) {
     const hits = ICONS.filter(([name]) => (!RECIPES.length || PRODUCERS.has(name)) && (name.toLowerCase().includes(q) || !!window.dsphcTr?.(name).toLowerCase().includes(q))); // 英文模式也认英文名
     slots.innerHTML = hits.length ? hits.map(([name]) => tile(name)).join('') : '<p class="pick-none">没找到</p>';
@@ -1157,11 +1191,16 @@ function renderSlots() {
   slots.innerHTML = html;
 }
 
-function pickGoal(name) {
+function pickGoal(name, launch = false) {
   $('#picker').close();
   commit(() => {
     if (pickAt < state.goals.length) state.goals[pickAt].name = name;
     else state.goals.push({ name, rate: 60 });
+    // 消耗页选的电磁轨道弹射器走「弹射」配方，太阳帆默认外部供应（清单里只看要多少帆）；建筑页选的改回做弹射器
+    if (launch) {
+      state.recipe[LAUNCH.item] = LAUNCH.key;
+      if (!state.recipe[LAUNCH.sail]) state.recipe[LAUNCH.sail] = 'ext';
+    } else if (name === LAUNCH.item && state.recipe[LAUNCH.item] === LAUNCH.key) delete state.recipe[LAUNCH.item];
     autoPick();
   }, { goals: true });
 }
@@ -1403,9 +1442,9 @@ function blueprintPlan(res) {
   // 都是加速就加速，目标都没喷就不喷
   const modes = state.spray.level ? res.goals.map((g) => res.runs.get(res.src.get(g.name))?.mode).filter(Boolean) : [];
   plan.spray = !modes.length ? '0' : modes.includes('extra') ? String(state.spray.level) : `${state.spray.level}|speed`;
-  // 研究站叠层、物流站出货叠几层：新页面不再单独设，照老页面参数设置里的默认带过去
+  // 研究站叠层、物流站出货叠几层：新页面不再单独设，照生成器的默认带过去（运输站集装物流 3 级，叠 4 层）
   plan.labstack = 15;
-  plan.pile = '1';
+  plan.pile = '4';
   return plan;
 }
 
@@ -1543,6 +1582,8 @@ document.addEventListener('click', (e) => {
   const menuOpen = !$('#menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
   const pick = e.target.closest('[data-pick]');
   if (pick) return pickGoal(pick.dataset.pick);
+  const launch = e.target.closest('[data-launch]');
+  if (launch) return launch.dataset.launch === LAUNCH.item ? pickGoal(LAUNCH.item, true) : toast('垂直发射井阵列还没做');
   const pillBtn = e.target.closest('.pill');
   if (pillBtn) {
     const w = pillBtn.parentElement;

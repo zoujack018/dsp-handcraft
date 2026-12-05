@@ -193,7 +193,10 @@ button { -webkit-tap-highlight-color: transparent; }
 .hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-3); }
 .goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .goal { display: grid; grid-template-columns: minmax(0, 1fr) 76px 24px; align-items: center; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; }
+.goal.launch { grid-template-columns: minmax(0, 1fr) 112px 24px; } /* 弹射器阵列：单位是「帆/分」，框宽一点 */
+.goal.launch .rate input { padding-right: 44px; }
 .goal:only-child { grid-template-columns: minmax(0, 1fr) 76px; }
+.goal.launch:only-child { grid-template-columns: minmax(0, 1fr) 112px; }
 .goal:only-child .rm { display: none; }
 .target-btn { display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 2px 6px 2px 2px; text-align: left; background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
 .target-btn:hover { background: var(--raised); }
@@ -518,6 +521,7 @@ dialog::backdrop { background: rgb(15 15 16 / 0.4); }
 .tile:hover { color: var(--text); background: var(--card); border-color: var(--line-3); }
 .tile.is-goal { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
 .tile.is-raw { opacity: 0.4; }
+.tile.is-off { opacity: 0.3; filter: grayscale(1); cursor: default; pointer-events: none; } /* 消耗页还不能选的建筑 */
 .slot { aspect-ratio: 1; border-radius: 8px; background: var(--raised); opacity: 0.45; }
 .pick-none { grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--text-3); }
 
@@ -816,6 +820,7 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
       <div class="toggle" id="tabs" role="group" aria-label="分类">
         <button type="button" data-tab="1" aria-pressed="true">物品</button>
         <button type="button" data-tab="2" aria-pressed="false">建筑</button>
+        <button type="button" data-tab="3" aria-pressed="false">消耗</button>
       </div>
       <label class="find-wrap"><i class="ico i-search"></i><input class="find" id="find" type="search" placeholder="搜索物品" autocomplete="off" aria-label="搜索物品"></label>
       <button class="close" type="button" data-act="close-picker" aria-label="关闭"><i class="ico i-x"></i></button>

@@ -12,8 +12,8 @@ import { version as APP_VERSION } from '../../package.json';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
-const DEFAULTS = { targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '1', pilertech: '0', spray: '0', warper: '0', maxwidth: '', maxheight: '', aspect: '', orient: 'h', effort: 'normal', page: 1, chemwide: '0', defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', rare: true, rareOff: [], barOff: false };
-const OPTION_NAMES = ['assembler', 'smelter', 'chemical', 'chemwide', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'maxwidth', 'maxheight', 'aspect', 'effort', 'fracengine']; // 没有排布方向（统一横排），网页也不切块
+const DEFAULTS = { targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', warper: '0', maxwidth: '', maxheight: '', aspect: '', orient: 'h', effort: 'normal', page: 1, chemwide: '0', defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false };
+const OPTION_NAMES = ['assembler', 'smelter', 'chemical', 'chemwide', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'maxwidth', 'maxheight', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
 // 物品类别色条（游戏物品类型）：原矿、材料、组件、成品、物流、生产设施、防御、黑雾、矩阵
 const CAT_COLOR = { 1: '#9aa5b1', 2: '#6f8fb3', 3: '#5f9b8b', 4: '#b48b52', 5: '#7c80c0', 6: '#4f7cc9', 8: '#b56262', 9: '#b56262', 10: '#707070', 11: '#9a72cf' };
 const STATUS_TEXT = {
@@ -575,8 +575,11 @@ const outBlueprint = (str) => {
 };
 // 搜物品：英文模式下也对英文名（不分大小写）
 const nameHas = (name, q) => name.includes(q) || (!!window.dsphcTr && window.dsphcTr(name).toLowerCase().includes(q.toLowerCase()));
+/** 「消耗」页（第 3 页）：格子照建筑页摆，只有电磁轨道弹射器（弹射器阵列）和垂直发射井（还没做）能点 */
+const CONSUME = [2311, 2312];
 function renderCatalog() {
-  const items = catalog.filter((x) => x.page === state.page);
+  const consume = state.page === 3;
+  const items = catalog.filter((x) => x.page === (consume ? 2 : state.page));
   if (!items.length) {
     $('slots').innerHTML = '<p class="hint">物品列表加载中…</p>';
     return;
@@ -592,9 +595,10 @@ function renderCatalog() {
         html.push('<div class="slot" aria-hidden="true"></div>');
         continue;
       }
-      const off = it.status !== 'ok' && it.status !== 'partial';
-      const cls = ['tile', `st-${it.status}`, state.targets.some((t) => t.id === it.id) ? 'is-target' : '', off ? 'is-off' : '', q ? (nameHas(it.name, q) ? 'is-hit' : 'is-dim') : ''].join(' ');
-      const tip = `${it.name}：${STATUS_TEXT[it.status]}`;
+      const off = consume ? !CONSUME.includes(it.id) : it.status !== 'ok' && it.status !== 'partial';
+      const target = state.targets.some((t) => t.id === it.id && (!consume || ejMode(t)));
+      const cls = ['tile', consume ? 'st-ok' : `st-${it.status}`, target ? 'is-target' : '', off ? 'is-off' : '', q ? (nameHas(it.name, q) ? 'is-hit' : 'is-dim') : ''].join(' ');
+      const tip = consume ? (off ? `${it.name}：消耗页只有电磁轨道弹射器和垂直发射井` : it.id === 2311 ? `${it.name}：弹射器阵列，每分钟弹射多少太阳帆` : `${it.name}：垂直发射井阵列还没做`) : `${it.name}：${STATUS_TEXT[it.status]}`;
       html.push(
         `<button type="button" class="${cls}" style="--cat:${CAT_COLOR[it.type] || '#9aa5b1'}" data-id="${it.id}" title="${esc(tip)}" aria-label="${esc(tip)}"${off ? ' aria-disabled="true"' : ''}>${tileInner(it)}</button>`,
       );
@@ -606,7 +610,12 @@ $('slots').addEventListener('click', (e) => {
   const t = e.target.closest('.tile');
   if (!t) return;
   const it = byId.get(Number(t.dataset.id));
-  if (it.status !== 'ok' && it.status !== 'partial') {
+  const consume = state.page === 3;
+  if (consume && it.id !== 2311) {
+    $('pick-msg').textContent = it.id === 2312 ? '垂直发射井阵列还没做。' : `${it.name}：消耗页只有电磁轨道弹射器和垂直发射井。`;
+    return;
+  }
+  if (!consume && it.status !== 'ok' && it.status !== 'partial') {
     $('pick-msg').textContent = `${it.name}：${STATUS_TEXT[it.status]}。`;
     return;
   }
@@ -626,6 +635,20 @@ $('slots').addEventListener('click', (e) => {
     // 只有一个目标时换目标，外部供应从头来
     if (state.targets.length === 1) state.ext = new Set();
   }
+  // 消耗页选的电磁轨道弹射器走弹射器阵列（新配方卡同一个开关）；建筑页选的是做弹射器，关掉
+  if (it.id === 2311) {
+    if (consume) state.recipes[2311] = EJ_RECIPE;
+    else if (Number(state.recipes[2311]) === EJ_RECIPE) delete state.recipes[2311];
+  }
+  if (consume) {
+    // 弹射器阵列只吃外面来的太阳帆，没有中间产物要挑，不开外部供应的弹窗
+    saveSettings();
+    renderSpec();
+    $('pick-dialog').close();
+    setStatus('');
+    requestChain();
+    return;
+  }
   if (changed) autoSuggest = true; // 新目标：先按建议把需要原油精炼厂等的中间产物设为外部供应
   saveSettings();
   renderSpec();
@@ -644,6 +667,12 @@ document.querySelectorAll('[data-page]').forEach((b) =>
 $('find').addEventListener('input', renderCatalog);
 function openPicker(mode) {
   pickMode = mode;
+  // 换的是弹射器阵列那个目标：直接翻到消耗页
+  const cur = mode.add ? null : state.targets[mode.index];
+  if (cur && ejMode(cur)) {
+    state.page = 3;
+    document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.page === '3')));
+  }
   $('pick-title').textContent = mode.add ? '添加目标产物' : '更换目标产物';
   $('pick-msg').textContent = '';
   renderCatalog();
@@ -672,7 +701,7 @@ document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('cli
 function requestChain() {
   if (!state.targets.every((t) => byId.get(t.id))) return;
   readOptions();
-  send({ type: 'chain', id: ++chainId, params: { targets: state.targets.map((t) => ({ target: t.id, rate: t.rate > 0 ? t.rate : 60 })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams(), lab: state.lab, labStack: state.labstack } });
+  send({ type: 'chain', id: ++chainId, params: { targets: state.targets.map((t) => ({ target: t.id, rate: t.rate > 0 ? t.rate : 60 })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams(), lab: state.lab, labStack: state.labstack, spray: state.spray } });
 }
 function openExt() {
   extFocus = null;
@@ -1102,6 +1131,8 @@ function renderExt() {
 // 后面是不用珍奇的新配方（空间翘曲器（高级），重氢是目标时的重氢分馏），写配方名，图标是它特有的原料，下面一行配方
 const RAW_LIKE = [1117, 1120, 1121, 1116]; // 有机晶体、氢、重氢、硫酸
 const FRAC_RECIPE = 115; // 重氢分馏（分馏塔阵列），worker.js
+const EJ_RECIPE = 9311; // 弹射器阵列（EXP），worker.js：目标电磁轨道弹射器的每分钟产量当每分钟弹射的太阳帆
+const ejMode = (t) => t.id === 2311 && Number(state.recipes?.[2311]) === EJ_RECIPE;
 // 珍奇默认用上（worker.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体、氢、重氢设成外部供应，页面不记这些；
 // 玩家关掉的物品记进 state.rareOff，后台就照默认的来。量产计算器带过来的方案照那边选的配方，不再换，只把氢、重氢默认改成外部供应（'gas'）
 const AUTO_RAW = [1117, 1120, 1121]; // 有机晶体、氢、重氢：默认外部供应，关掉是在产线里做
@@ -1403,7 +1434,7 @@ function renderSpec() {
         <button type="button" class="target-btn" data-i="${i}" aria-haspopup="dialog" aria-label="更换目标 ${esc(name)}" title="点一下换目标">
           <span class="ibox">${it ? pic(it) : ''}</span><span class="pick-name">${esc(name)}</span>
         </button>
-        <label class="rate"><input type="number" min="1" step="1" inputmode="numeric" data-i="${i}" value="${t.rate}" aria-label="${esc(name)} 每分钟产量"><span>/分</span></label>
+        <label class="rate${ejMode(t) ? ' wide' : ''}"><input type="number" min="1" step="1" inputmode="numeric" data-i="${i}" value="${t.rate}" aria-label="${ejMode(t) ? `${esc(name)} 每分钟弹射的太阳帆` : `${esc(name)} 每分钟产量`}"><span>${ejMode(t) ? '帆/分' : '/分'}</span></label>
         <button type="button" class="rm" data-i="${i}" aria-label="移除目标 ${esc(name)}"${many ? '' : ' hidden'}>×</button>
       </li>`;
     })
@@ -1511,6 +1542,13 @@ function togglePile() {
   $('supply-field').hidden = !boxed; // 箱子（左侧一列仓组）的大小只在传送带+箱子时有
   $('dist-field').hidden = !boxed; // 物流配送器：同上
   $('warper-field').hidden = station !== 'ils'; // 翘曲器格只在接星际物流站时有意义（增产剂格不用选：喷增产剂就留）
+  // 全息信标只在接物流站（行星内站、星际站）时能开：不接站时停在「关」、灰掉，接回站时换回原来选的
+  const beacon = $('beacon-field');
+  if (!station && !beacon.disabled) {
+    beacon.dataset.was = document.querySelector('input[name="beacon"]:checked')?.value ?? '1';
+    document.querySelector('input[name="beacon"][value="0"]').checked = true;
+  } else if (station && beacon.disabled) document.querySelector(`input[name="beacon"][value="${beacon.dataset.was ?? '1'}"]`).checked = true;
+  beacon.disabled = !station;
 }
 document.querySelectorAll('input[name="station"], input[name="supply"]').forEach((el) => el.addEventListener('change', togglePile));
 $('ext-list').addEventListener('click', (e) => {
@@ -1667,6 +1705,7 @@ function buildParams() {
   params.stationPrefs = state.stationPrefs; // 翘曲器格、增产剂格改过的设置（物流站简介里改的，出蓝图照这个设）
   params.orient = 'h';
   params.labstack = state.labstack;
+  params.lang = window.dsphcLang === 'en' ? 'en' : 'zh'; // 蓝图里那座全息信标的字（web/src/beacon.js）
   return params;
 }
 // 选完目标、改了选项就立刻算建筑数、预计用时、用电，写在「生成蓝图」下面；攒 250 毫秒再问，免得每敲一个数字问一次
@@ -2617,7 +2656,8 @@ function fillNotes(d) {
     for (const e of d.check.errors) li.push(`<li class="err">${esc(e)}</li>`);
     if (d.check.warnings.length) console.info('[dsp-handcraft] 检查提醒：\n' + d.check.warnings.map((x) => `- ${x}`).join('\n'));
     for (const n of d.array.notes) li.push(`<li>${esc(n)}</li>`);
-    if (d.array.plan?.engine === 'anneal') li.push('<li>图中字母是各个氢循环（每个接物流站一个出站口、一个进站口）；三角指向分馏塔的产物口。半层的是重氢跨过回程带的那一节，1 层的是增产剂带，分在 L2、L3 查看。</li>');
+    if (d.array.plan?.engine === 'ejector') li.push(`<li>${esc(d.array.legend ?? '')}</li>`);
+    else if (d.array.plan?.engine === 'anneal') li.push('<li>图中字母是各个氢循环（每个接物流站一个出站口、一个进站口）；三角指向分馏塔的产物口。半层的是重氢跨过回程带的那一节，1 层的是增产剂带，分在 L2、L3 查看。</li>');
     else li.push('<li>图中 A~D 是四个氢循环（各接物流站一个出站口）；三角指向分馏塔的产物口。原图的高架有两种高度（0.5 和 1 层），分在 L2、L3 查看。</li>');
     $('notes').innerHTML = li.join('');
     return;
@@ -2668,7 +2708,7 @@ function fillNotes(d) {
     if (o.alt) dev.push(`另一个方向 ${o.alt.width}×${o.alt.height}、${o.alt.area} 格、传送带 ${o.alt.belts}${o.alt.feasible ? '' : '（不可行）'}`);
   }
   if (!d.metrics.power) li.push('<li>没放供电，贴好后自己补。</li>');
-  if (d.latitude && !d.latitude.high) li.push(`<li>${esc(d.latitude.factory)}按赤道的紧凑间距排，只能贴在赤道附近。要贴到高纬度，打开「化工厂、精炼厂高纬度间距展开」。</li>`);
+  if (d.latitude && !d.latitude.high) li.push(`<li>${esc(d.latitude.factory)}按赤道的紧凑间距排，只能贴在赤道附近。要贴到高纬度，左栏「高纬度间距展开」选「兼容」。</li>`);
   const ad = d.addons;
   if (ad?.spray) {
     // 增产剂从哪进：只说哪几座物流站（站口编号进控制台），没有站时从边缘入口

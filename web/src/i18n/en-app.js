@@ -314,7 +314,7 @@ export default {
   '用到{0}，前期没解锁「超级磁场发生器」时建不了。': 'Uses {0}, which can\'t be built before "Super Magnetic Field Generator" is unlocked.',
   '竖排：整张已经转好 90°，贴的时候不用再转。': 'Vertical: the whole blueprint is already rotated 90°, no need to rotate when pasting.',
   '没放供电，贴好后自己补。': 'No power placed; add it yourself after pasting.',
-  '{0}按赤道的紧凑间距排，只能贴在赤道附近。要贴到高纬度，打开「化工厂、精炼厂高纬度间距展开」。': '{0} use the compact equator spacing and can only be pasted near the equator. To paste at high latitudes, turn on the high-latitude spacing option for Chemical Plants and refineries.',
+  '{0}按赤道的紧凑间距排，只能贴在赤道附近。要贴到高纬度，左栏「高纬度间距展开」选「兼容」。': '{0} use the compact equator spacing and can only be pasted near the equator. To paste at high latitudes, set High-latitude spacing in the left panel to Any latitude.',
   '储物仓': 'Storage',
   '物流站 {0} 里放增产剂': 'Put proliferator in station {0}',
   '增产剂放进储物仓': 'Put proliferator in the storage',

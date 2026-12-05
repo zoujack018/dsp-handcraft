@@ -3,15 +3,16 @@
 //     用在产物出线（进物流站或出边缘）之前，把产物叠成几层再送走（怎么叠见 game-rules 第 36 条）。
 //   喷涂机：骑在一节直带上（见 coaterFits），朝向沿着带子；它背后那一格正上方一层要有一条增产剂带横穿过去，喷涂机从那里取增产剂。
 //     增产剂带是一条死路：从物流站的一个空口（或边缘的一个入口）出来，按顺序横穿若干台喷涂机背后那格，最后一台之后再多走一节；
-//     喷涂机多时开几条（L.proLines），尽量都从同一座站出来（整张存增产剂只占一个物流站格，keepFreeSlot 留的那格）。
+//     可以有几条（L.proLines）。接物流站时每台喷涂机就近接：哪座站（存着增产剂或还有空的物品格的）的空口近就从哪座出，或者接在已有那条的带尾上；
+//     喷涂机在它那条带上能骑的一段里滑着挑位置，挑离增产剂带的线头最近的。
 //   喷什么：最终产物的直接原料（sprayItems），喷涂机放在最终那几组（sprayTo）的第一个取料口之前、最后一个放料口和别的消费者最后一个取料口之后
 //     （上游的工厂吃到的是没喷的：只喷一部分原料不起作用，增产剂白耗）；走线已经保证不交错并留出直带空当（layout/belts.js 的 sprayHere / SPRAY_GAP）。
 import { chainTiles } from '../emit/blueprint.js';
 import { translateLayout } from './coordinates.js';
-import { obstacles, obstacleGrid, pathfind, dirIndex, STATION_PORTS, CUT, stationSlots } from './stations.js';
+import { obstacles, obstacleGrid, pathfind, dirIndex, STATION_PORTS, CUT, stationSlots, withBudget } from './stations.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays } from './layout/shared.js';
-import { SPRAY_LEVELS, ITEMS, realItem, baseItem } from '../gamedata.js';
+import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, SUBSTATION_DISK } from '../gamedata.js';
 import { storeSites } from './storage.js';
 import { STACK_AT, pileOnce, slotsOf, takeItems } from './piling.js';
 
@@ -246,6 +247,12 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
   const gapGuard = new Set();
   if (eff) for (const s of L.segments) if (s.sprayGap) for (const x of sprayGapCells(s)) gapGuard.add(key(x, s.y));
   const PRO_MAX_Z = 6; // 增产剂带最高走到第 6 层（和接站的线一样），喷涂机最高骑在第 5 层
+  const HOP_TRIES = 4; // 接一台喷涂机时最多比最近的几个线头
+  const HOP_GIVE_UP = 8; // 一台喷涂机试过这么多线头都接不过去就先放一边
+  const HOP_NEAR = 1; // 接一台喷涂机时，从一个线头先试扫到的最近几个位置
+  // 扫到的步数乘这个数还不比已有的路省，就不去找了：真找出来的路有拐弯、升降，代价总比步数大一截。
+  // 为了算得快：多比几个位置、几个线头，增产剂带只再短 1% 左右，这一步却要慢好几倍
+  const HOP_SLACK = 1.6;
   const MAX_COATER_Z = PRO_MAX_Z - 1;
   const free = (x, y) => !sorterCells.has(key(x, y)) && !overhead.has(key(x, y)) && !nearStation(x, y) && !used.has(key(x, y)) && !gapGuard.has(key(x, y));
   const name = (id) => ITEMS.get(realItem(id))?.name ?? String(id);
@@ -290,6 +297,14 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     for (const [x, y] of O0.sprayGuard.guard1) unguard(cell(x, y, 1));
     for (const [x, y, z] of O0.sprayGuard.guardZ) unguard(cell(x, y, z)); // 高架上的窗口：头顶、两侧的保护区同样放开
     for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) O0.solid.add(key(st.x + dx, st.y + dy));
+    // 先替供电选好的设施位（L.powerReserve，finishOne 在喷涂之前选的）：增产剂带不占；卫星配电站的顶盘比底座宽一圈，
+    // 那一圈里顶盘高度的那一层也不走（game-rules 第 38 条）
+    if (L.powerReserve) for (const n of L.powerReserve.nodes) {
+      for (const [x, y] of powerCells(L.powerReserve.itemId, n.x, n.y)) O0.solid.add(key(x, y));
+      if (L.powerReserve.itemId !== 2212) continue;
+      const r = SUBSTATION_DISK.reach;
+      for (let z = 1; z <= PRO_MAX_Z; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) O0.belts.add(cell(n.x + dx, n.y + dy, z));
+    }
     const W = L.width, H = L.height;
     const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
     // 第 z1 层这一格能走增产剂带：没有带子（任何层的保护区已放开）、不在工厂和物流站身上
@@ -335,6 +350,9 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       }
       return r;
     };
+    const stationed = !!L.stations?.length;
+    // 一条带上最多看几个能骑的位置：接站时不限（连的时候沿带子滑着挑最省的），不接站 40 个
+    const optionCap = stationed ? Infinity : 40;
     const wants = []; // 每条要喷的带：{chain, itemId, rate, options: [...]}
     const missed = [];
     tiles.forEach((t, ci) => {
@@ -363,7 +381,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       }
       const openStart = !t.inStation;
       const options = [];
-      if (firstIn < Infinity) for (let k = Math.max(1, lastOut + 2); k < firstIn - 1 && options.length < 40; k++) {
+      if (firstIn < Infinity) for (let k = Math.max(1, lastOut + 2); k < firstIn - 1 && options.length < optionCap; k++) {
         if (!coaterFits(m, k, openStart)) continue;
         const z = m[k][2]; // 骑在第 z 层（0 地面；高架上的窗口见 layout/belts.js 的 legOut），增产剂带在 z+1 层横穿
         if (z > MAX_COATER_Z) continue;
@@ -402,8 +420,12 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       if (options.length) wants.push({ chain: ci, itemId: L.chains[ci].itemId, rate: sprayedRate(L.chains[ci]) / eff.sprays, options });
       else missed.push(name(L.chains[ci].itemId));
     });
-    alignCoaters(wants, (x, y) => !air(x, y));
-    // 2. 增产剂带：每条从一个源头出来，依次横穿就近的喷涂机背后那格。障碍是工厂、物流站、已有的带子（各层）、分拣器（地面）、已开的增产剂带，
+    // 不接站：挑几列对齐、每条带留 6 个位置按先后试。接站时位置都留着，连的时候沿带子滑着挑（见下）
+    if (!stationed) alignCoaters(wants, (x, y) => !air(x, y));
+    // 2. 增产剂带，最后连：别的带子都走完了、每条要喷的带上哪些位置能骑喷涂机也列出来了。接物流站时一台一台接——每次在还没接的喷涂机里
+    //    挑离线头最近的那台，线头是站的空口和已开的增产剂带的带尾（带子不分叉，只能从带尾接着走）；哪座站近就从哪座站出。
+    //    喷涂机不钉在一个位置上：那条带上能骑的位置都算，骑在离线头最近（从线头一圈圈往外扫最先碰到）的那个上（沿带子滑）。
+    //    障碍是工厂、物流站、已有的带子（各层）、分拣器（地面）、已开的增产剂带，
     //    集装机和选定的喷涂机头顶两层、往外接的入口那几节地面，边缘出入口往外那一行的地面（portRays：增产剂带只能从头顶横穿，不挡别的口）
     const O = { ...O0, belts: new Set(O0.belts), ground: new Set([...O0.ground, ...portRays(L).map(([x, y]) => key(x, y))]) };
     for (const w of wants) for (const o of w.options) for (const c of o.pre?.cells ?? []) O.belts.add(cell(...c));
@@ -433,28 +455,253 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     const hasB = (x, y, z) => (inGrid(x, y, z) ? GB[(z * H + y) * W + x] === 1 : O.belts.has(cell(x, y, z)));
     // 工厂、物流站、仓身（包括正在试的增产剂仓）：横穿喷涂机背后那格时前后两格也不能落在上面
     const solidAt = ([x, y]) => inside(x, y) && O.grid.solid[y * W + x] === 1;
+    // 增产剂带的寻路不设出堆上限（withBudget）：一张图只有几台喷涂机，走得到的都找得到
+    const find = (...args) => withBudget(Infinity, () => pathfind(...args));
     const unserved = [];
-    let todoAll = wants.slice();
-    while (todoAll.length) {
-      const all = todoAll.flatMap((w) => w.options);
-      const cx = all.reduce((a, c) => a + c.ix, 0) / Math.max(1, all.length);
-      const cy = all.reduce((a, c) => a + c.iy, 0) / Math.max(1, all.length);
-      // 源头：有站就用站的空口（优先已经存了增产剂的站；没存的站要有空的物品格才行），否则从左右边缘进来
-      const sources = [];
-      (L.stations || []).forEach((st, k) => {
-        const hasPro = st.items.some((it) => realItem(it.itemId) === eff.item);
-        if (!hasPro && st.items.length >= stationSlots(L.stationType)) return;
-        const usedSlots = new Set(st.ports.map((p) => p.slot));
-        for (const q of STATION_PORTS) {
-          if (usedSlots.has(q.slot)) continue;
-          const stub = [0, 1, 2].map((d) => [st.x + q.dx + q.nx * d, st.y + q.dy + q.ny * d, 0]);
-          if (stub.some(([x, y]) => !inside(x, y) || O.belts.has(cell(x, y, 0)))) continue;
-          const s = stub[2];
-          if (O.solid.has(key(s[0], s[1])) || O.ground.has(key(s[0], s[1]))) continue;
-          sources.push({ start: s, dir: dirIndex(q.nx, q.ny), lead: stub.slice(0, 2), station: { k, slot: q.slot }, needsItem: !hasPro, d: Math.abs(s[0] - cx) + Math.abs(s[1] - cy) });
+    if (L.stations?.length) {
+      // 接物流站：一台一台就近接
+      const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      let todo = wants.slice(); // 还没接上的
+      const lines = []; // 已开的增产剂带：{ cells, station: {k, slot}, cur 带尾, dir 带尾的走向, dead 到头了, done: [{ w, o }] }
+      const failed = new Set(); // 试过接不上的「喷涂机 × 线头」
+      const fails = new Map(); // 每台喷涂机有几个线头接不上
+      const widOf = new Map(wants.map((w, i) => [w, i]));
+      // 这一格是还没接的喷涂机（skip 除外）的取料格
+      const intakeOf = (x, y, z, skip) => todo.some((q) => q !== skip && q.options.some((o) => o.ix === x && o.iy === y && o.z + 1 === z));
+      // ……而且增产剂带沿 (dx, dy) 走能横穿它
+      const crossable = (x, y, z, dx, dy, skip) => todo.some((q) => q !== skip && q.options.some((o) => o.ix === x && o.iy === y && o.z + 1 === z && o.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy))));
+      // 现在能用的站口：站里已经存了增产剂或还有空的物品格，口空着，口外三格的地面也空着
+      const sourcesNow = () => {
+        const out = [];
+        L.stations.forEach((st, k) => {
+          const hasPro = st.items.some((it) => realItem(it.itemId) === eff.item);
+          if (!hasPro && st.items.length >= stationSlots(L.stationType)) return;
+          const usedSlots = new Set(st.ports.map((p) => p.slot));
+          for (const q of STATION_PORTS) {
+            if (usedSlots.has(q.slot)) continue;
+            const stub = [0, 1, 2].map((d) => [st.x + q.dx + q.nx * d, st.y + q.dy + q.ny * d, 0]);
+            if (stub.some(([x, y]) => !inside(x, y) || O.belts.has(cell(x, y, 0)))) continue;
+            const s = stub[2];
+            if (O.solid.has(key(s[0], s[1])) || O.ground.has(key(s[0], s[1]))) continue;
+            out.push({ id: `s${k}:${q.slot}`, start: s, dir: dirIndex(q.nx, q.ny), lead: stub.slice(0, 2), station: { k, slot: q.slot } });
+          }
+        });
+        return out;
+      };
+      // 从线头一圈圈往外扫（只看挡不挡，不管朝向和升降的规矩），依次碰到 entries 里的哪些格：返回头 limit 个，带上走了几步。
+      // 步数不会比真找出来的路的代价大，拿来排先后、当下限
+      const plane = W * H;
+      const SOLID = O.grid.solid, GROUND = O.grid.ground;
+      const seen = new Uint32Array(plane * (PRO_MAX_Z + 1));
+      const steps = new Int32Array(plane * (PRO_MAX_Z + 1));
+      let stamp = 0;
+      const sweep = ([sx, sy, sz], entries, limit) => {
+        stamp++;
+        const out = [];
+        const queue = [(sz * H + sy) * W + sx];
+        seen[queue[0]] = stamp;
+        steps[queue[0]] = 0;
+        for (let h = 0; h < queue.length && out.length < limit; h++) {
+          const c = queue[h];
+          const es = entries.get(c);
+          if (es) for (const e of es) out.push({ ...e, d: steps[c] });
+          const z = Math.floor(c / plane);
+          const c2 = c - z * plane;
+          const y = Math.floor(c2 / W);
+          const x = c2 - y * W;
+          for (let m = 0; m < 6; m++) {
+            const nx = x + (m === 0 ? 1 : m === 1 ? -1 : 0);
+            const ny = y + (m === 2 ? 1 : m === 3 ? -1 : 0);
+            const nz = z + (m === 4 ? 1 : m === 5 ? -1 : 0);
+            if (nx < 0 || ny < 0 || nz < 0 || nx >= W || ny >= H || nz > PRO_MAX_Z) continue;
+            const n2 = ny * W + nx;
+            const n = nz * plane + n2;
+            if (seen[n] === stamp || SOLID[n2] || GB[n] || (!nz && GROUND[n2])) continue;
+            seen[n] = stamp;
+            steps[n] = steps[c] + 1;
+            queue.push(n);
+          }
         }
-      });
-      if (!L.stations?.length) {
+        return out;
+      };
+      // 喷涂机两层高：头顶两层已经有带子的位置（先开的增产剂带从那儿过了）不能再骑，从还没接的喷涂机的候选里去掉
+      // （在两次试接之间调：这时网格里没有试接的记号）
+      const prune = () => {
+        for (const q of todo) q.options = q.options.filter((o) => !hasB(o.x, o.y, o.z + 1) && !hasB(o.x, o.y, o.z + 2));
+      };
+      // 试接一台：从线头 a 找一条路横穿 w 的取料格（mode 'cross'：到取料格前面那格，横着穿过去，带尾停在出口那格），或者从空的一侧
+      // 迈进取料格就停（'dead'：另一侧贴着工厂穿不过去时的退路，这条带到此为止；实测能喷，game-rules 第 28 条 Y 组）。
+      // 喷涂机在这条带上能骑的位置都算（喷涂机沿带子滑）：扫出离线头最近的那个位置，找一条路。
+      // 只改网格，试完改回去。cut：只要代价比它小的路
+      const hop = (a, w, mode, cut) => {
+        if (a.src) for (const c of [...a.src.lead, a.src.start]) tput(c);
+        // 还没接到的取料格先当障碍，免得增产剂带顺路压过去（方向不对）
+        for (const q of todo) for (const o of q.options) tput([o.ix, o.iy, o.z + 1]);
+        // 每个位置、每个方向的「取料格前面那格」
+        const entries = new Map();
+        for (const o of w.options) for (const [px, py] of mode === 'cross' ? o.perps : o.halfPerps) {
+          const p = [o.ix - px, o.iy - py, o.z + 1];
+          if (hasB(...p) || solidAt(p)) continue;
+          const b = mode === 'cross' ? [o.ix + px, o.iy + py, o.z + 1] : null; // 出口那格
+          // 出口那格正好是另一条要喷的带的取料格、而且也是横穿：可以接着穿过去（一条增产剂带顺路喂两台喷涂机）
+          if (b && ((hasB(...b) && !crossable(b[0], b[1], b[2], px, py, w)) || solidAt(b))) continue;
+          const c = (p[2] * H + p[1]) * W + p[0];
+          if (!entries.has(c)) entries.set(c, []);
+          entries.get(c).push({ o, px, py, p, b });
+        }
+        let got = null;
+        const tried = new Set();
+        let beaten = false; // 有位置不是走不到、是比不过已有的路
+        // 先试最近的；走不到（不是比不过）、而且还有没扫到的，再把扫得到的都试一遍
+        for (let limit = entries.size ? HOP_NEAR : 0; limit; ) {
+          const found = sweep(a.cur, entries, limit);
+          for (const e of found) {
+            const id = `${e.o.x},${e.o.y},${e.o.z},${e.px},${e.py}`;
+            if (tried.has(id)) continue;
+            if (e.d * HOP_SLACK >= (got ? got.cost : cut)) {
+              beaten = true;
+              break; // 后面的更远
+            }
+            tried.add(id);
+            const { o, px, py, p, b } = e;
+            // 取料格一直当障碍（找的是到它前面那格的路）：不然路会先穿过取料格、再掉头横穿回来，增产剂带压回自己；
+            // 这台喷涂机头顶两层、出口那格找路时也不许经过
+            const hold = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
+            if (b && !hasB(...b)) hold.push(b);
+            for (const c of hold) tput(c);
+            const path = find(a.cur, p, O, W, H, PRO_MAX_Z, a.dir, null, dirIndex(px, py), got ? got.cost : cut);
+            for (const c of hold) tdrop(c);
+            if (path === CUT) beaten = true;
+            if (path && path !== CUT && (!got || path.cost < got.cost)) got = { o, cells: [...path.cells.slice(1), [o.ix, o.iy, o.z + 1], ...(b ? [b] : [])], cost: path.cost, dir: dirIndex(px, py), dead: !b };
+          }
+          limit = got || beaten || found.length < limit ? 0 : Infinity;
+        }
+        for (let u = undo.length - 2; u >= 0; u -= 2) GB[undo[u]] = undo[u + 1];
+        undo.length = 0;
+        return got;
+      };
+      // 这条带喂上了 w（喷涂机放在 o）
+      const serve = (line, w, o) => {
+        line.done.push({ w, o });
+        todo = todo.filter((q) => q !== w);
+        L.coaters.push({ chain: w.chain, x: o.x, y: o.y, z: o.z, ix: o.ix, iy: o.iy, itemId: w.itemId });
+        used.add(key(o.x, o.y));
+        for (const z of [o.z + 1, o.z + 2]) put(O, [o.x, o.y, z]); // 后面的带让开这台喷涂机的头顶
+        if (o.pre) {
+          o.pre.leg.pre = o.pre.cells;
+          o.pre.port.x = o.pre.cells[0][0];
+          L.belts += o.pre.cells.length;
+        }
+      };
+      // 把试接的结果落到实处；a 是站口时先开一条新带（站里记上增产剂和站口）
+      const commit = (a, w, got) => {
+        let line = a.line;
+        if (!line) {
+          const src = a.src;
+          line = { cells: [...src.lead, src.start], station: src.station, cur: src.start, dir: src.dir, dead: false, done: [] };
+          lines.push(line);
+          for (const c of line.cells) put(O, c);
+          const st = L.stations[src.station.k];
+          if (!st.items.some((it) => realItem(it.itemId) === eff.item)) st.items.push({ itemId: eff.item, role: 'demand' });
+          st.ports.push({ slot: src.station.slot, itemId: eff.item, dir: 'out', spray: true });
+        }
+        for (const c of got.cells) put(O, c);
+        line.cells.push(...got.cells);
+        line.cur = got.cells.at(-1);
+        line.dir = got.dir;
+        line.dead = got.dead;
+        serve(line, w, got.o);
+        // 顺路：带尾正停在别的要喷的带的取料格上（方向横穿），再往前走一格就把那台也喂上
+        while (!line.dead) {
+          prune();
+          const [dx, dy] = DIR4[line.dir];
+          const cur = line.cur;
+          const onCur = (o) => o.ix === cur[0] && o.iy === cur[1] && o.z + 1 === cur[2] && o.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy));
+          const w2 = todo.find((q) => q.options.some(onCur));
+          const nxt = [cur[0] + dx, cur[1] + dy, cur[2]];
+          if (!w2 || !inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt)) break;
+          // 再往前那格又是一台的取料格：也能横穿才走上去
+          if (intakeOf(nxt[0], nxt[1], nxt[2], w2) && !crossable(nxt[0], nxt[1], nxt[2], dx, dy, w2)) break;
+          const o2 = w2.options.find(onCur);
+          put(O, nxt);
+          line.cells.push(nxt);
+          line.cur = nxt;
+          serve(line, w2, o2);
+        }
+      };
+      // 先只接横穿得过去的（带尾还能接着走）；横穿不了、只能当死胡同接的留到第二遍：那样一接，那条带就到头了
+      let later = [];
+      for (let pass = 0; pass < 2; pass++) {
+        for (;;) {
+          prune();
+          // 线头：已开的带的带尾，和站的空口（多出站口那两节）
+          const attaches = lines.map((line, i) => (line.dead ? null : { id: `t${i}:${line.cells.length}`, line, cur: line.cur, dir: line.dir, open: 0 })).filter(Boolean);
+          if (todo.length) for (const src of sourcesNow()) attaches.push({ id: src.id, src, cur: src.start, dir: src.dir, open: src.lead.length });
+          // 离线头最近的那台先接
+          let w = null;
+          let near = null;
+          for (const q of todo) {
+            const ps = [];
+            for (const a of attaches) {
+              if (failed.has(`${widOf.get(q)}|${a.id}`)) continue;
+              let d = Infinity;
+              for (const o of q.options) d = Math.min(d, Math.abs(o.ix - a.cur[0]) + Math.abs(o.iy - a.cur[1]));
+              ps.push({ a, est: d + a.open });
+            }
+            if (!ps.length) continue;
+            ps.sort((x, y) => x.est - y.est);
+            if (!near || ps[0].est < near[0].est) {
+              w = q;
+              near = ps;
+            }
+          }
+          if (!w) break; // 都接上了，或者剩下的哪个线头都试过了
+          // 从最近的线头找一条路；别的线头明显更近（见 HOP_SLACK）才也找一条来比，用最短的
+          const tries = near.slice(0, HOP_TRIES);
+          let best = null;
+          for (const mode of pass ? ['cross', 'dead'] : ['cross']) {
+            for (const { a, est } of tries) {
+              if (best && est - 1 >= best.total) break; // 路不会比曼哈顿距离短，后面的线头更远，比不过了
+              const got = hop(a, w, mode, best ? best.total - a.open : Infinity);
+              if (got && (!best || got.cost + a.open < best.total)) best = { a, got, total: got.cost + a.open };
+            }
+            if (best) break;
+          }
+          if (best) {
+            commit(best.a, w, best.got);
+            continue;
+          }
+          for (const { a } of tries) failed.add(`${widOf.get(w)}|${a.id}`);
+          fails.set(w, (fails.get(w) ?? 0) + tries.length);
+          if (fails.get(w) >= HOP_GIVE_UP) {
+            // 试了这么多线头都接不过去：先放一边
+            todo = todo.filter((q) => q !== w);
+            later.push(w);
+          }
+        }
+        if (pass) break;
+        // 第二遍：放一边的、没线头可试的都再来，这回也试死胡同
+        todo = [...todo, ...later];
+        later = [];
+        failed.clear();
+        fails.clear();
+      }
+      for (const line of lines) {
+        L.proLines.push({ cells: line.cells, station: line.station, itemId: eff.item, rate: line.done.reduce((a, { w }) => a + w.rate, 0), edge: null });
+        L.belts += line.cells.length;
+        L.airBelts += line.cells.filter((c) => c[2] > 0).length;
+      }
+      const served = new Set(lines.flatMap((line) => line.done.map((d) => d.w)));
+      for (const w of wants) if (!served.has(w)) unserved.push(name(w.itemId));
+    } else {
+      // 不接站（从边缘进来，或箱子供货）：每多一个源头玩家就多接一处，所以一条带从一个源头出来、按就近的顺序把喷涂机串到底，接不过去的再另开一条
+      let todoAll = wants.slice();
+      while (todoAll.length) {
+        const all = todoAll.flatMap((w) => w.options);
+        const cx = all.reduce((a, c) => a + c.ix, 0) / Math.max(1, all.length);
+        const cy = all.reduce((a, c) => a + c.iy, 0) / Math.max(1, all.length);
+        // 源头：蓝图里面的增产剂仓，或左右边缘
+        const sources = [];
         // 箱子供货：先在蓝图里面的空地上放一叠增产剂仓（storage.js 的 storeSites），带子从仓下面那截进料带出发；放不下才从左右边缘进来、
         // 在外面接仓组（storage.js 的 addProStores）
         if (supply) {
@@ -465,155 +712,149 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
           };
           const rate = todoAll.reduce((a, w) => a + w.rate, 0);
           for (const site of storeSites({ itemId: eff.item, rate, supply, sorter, maxLayers, W, H, free, cx, cy }))
-            sources.push({ start: [...site.store.gate, 0], dir: dirIndex(-site.store.side, 0), lead: site.feed, station: null, needsItem: false, site, d: site.d });
+            sources.push({ start: [...site.store.gate, 0], dir: dirIndex(-site.store.side, 0), lead: site.feed, site, d: site.d });
         }
         for (const [x, nx] of [[0, 1], [W - 1, -1]]) for (let y = 0; y < H; y++) {
           if (O.belts.has(cell(x, y, 0)) || O.solid.has(key(x, y)) || O.ground.has(key(x, y)) || O.belts.has(cell(x + nx, y, 0))) continue;
-          sources.push({ start: [x, y, 0], dir: dirIndex(nx, 0), lead: [], station: null, needsItem: false, d: Math.abs(x - cx) + Math.abs(y - cy) });
+          sources.push({ start: [x, y, 0], dir: dirIndex(nx, 0), lead: [], d: Math.abs(x - cx) + Math.abs(y - cy) });
         }
-      }
-      sources.sort((a, b) => (a.needsItem ? 1 : 0) - (b.needsItem ? 1 : 0) || a.d - b.d);
-      // 蓝图里面的仓位、边缘各试最近的 8 个；串上的台数一样时用里面的仓
-      const tries = [...sources.filter((q) => q.site).slice(0, 8), ...sources.filter((q) => !q.site).slice(0, 8)];
-      let best = null;
-      const better = (n, inside, len) => !best || n > best.done.length || (n === best.done.length && (!!inside !== !!best.src.site ? !!inside : len < best.cells.length));
-      for (const src of tries) {
-        const cells = [...src.lead, src.start];
-        for (const c of cells) tput(c);
-        // 试的仓位：仓身那几格当工厂挡住（进料带那一行已经当带子放上了）
-        const solidUndo = [];
-        if (src.site) {
-          const r = src.site.store.rect;
+        sources.sort((a, b) => a.d - b.d);
+        // 蓝图里面的仓位、边缘各试最近的 8 个；串上的台数一样时用里面的仓
+        const tries = [...sources.filter((q) => q.site).slice(0, 8), ...sources.filter((q) => !q.site).slice(0, 8)];
+        let best = null;
+        const better = (n, inside, len) => !best || n > best.done.length || (n === best.done.length && (!!inside !== !!best.src.site ? !!inside : len < best.cells.length));
+        for (const src of tries) {
+          const cells = [...src.lead, src.start];
+          for (const c of cells) tput(c);
+          // 试的仓位：仓身那几格当工厂挡住（进料带那一行已经当带子放上了）
+          const solidUndo = [];
+          if (src.site) {
+            const r = src.site.store.rect;
+            for (let x = r[0]; x <= r[2]; x++) for (let y = r[1] + 1; y <= r[3]; y++) {
+              const i = y * W + x;
+              solidUndo.push(i, O.grid.solid[i]);
+              O.grid.solid[i] = 1;
+            }
+          }
+          // 还没接到的取料格先当障碍，免得增产剂带顺路压过去（方向不对）
+          for (const o of all) tput([o.ix, o.iy, o.z + 1]);
+          let cur = src.start;
+          let dir = src.dir;
+          const todo = todoAll.slice();
+          const done = [];
+          let hopeless = false;
+          while (todo.length) {
+            // 剩下的全串上也比不过已有的最好那条（串的台数少，或者一样多但带子已经不比它短）：这个源头不用再串下去，结果一样
+            if (best && (done.length + todo.length < best.done.length || (done.length + todo.length === best.done.length && cells.length >= best.cells.length))) {
+              hopeless = true;
+              break;
+            }
+            const dist = (w) => Math.min(...w.options.map((o) => Math.abs(o.ix - cur[0]) + Math.abs(o.iy - cur[1])));
+            todo.sort((a, b) => dist(a) - dist(b));
+            const w = todo.shift();
+            let got = null;
+            for (const o of w.options) {
+              // 取料格一直当障碍（找的是到它前面那格 a 的路）：不然路会先穿过取料格走到 a、再掉头横穿回来，增产剂带压回自己
+              const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
+              for (const c of head) tput(c);
+              for (const [px, py] of o.perps) {
+                const a = [o.ix - px, o.iy - py, o.z + 1];
+                const b = [o.ix + px, o.iy + py, o.z + 1];
+                // 出口那格正好是另一条要喷的带的取料格、而且也是横穿：可以接着穿过去（一条增产剂带顺路喂两台喷涂机）
+                const serves = (x, y) => todo.some((w2) => w2.options.some((o2) => o2.ix === x && o2.iy === y && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(px) && Math.abs(qy) === Math.abs(py))));
+                if (hasB(...a) || (hasB(...b) && !serves(b[0], b[1])) || solidAt(a) || solidAt(b)) continue;
+                // 出口那格找路时也不许经过（不然先路过出口、再从 a 横穿回来，同样压回自己）
+                const bFree = !hasB(...b);
+                if (bFree) tput(b);
+                // 已经有一条了：只要更短的（pathfind 的 cut，返回 CUT 时原来找到的也不比它短）
+                const path = find(cur, a, O, W, H, PRO_MAX_Z, dir, null, dirIndex(px, py), got ? got.cost : Infinity);
+                if (bFree) tdrop(b);
+                if (path && path !== CUT && (!got || path.cost < got.cost)) got = { o, cells: [...path.cells.slice(1), [o.ix, o.iy, o.z + 1], b], cost: path.cost, dir: dirIndex(px, py) };
+              }
+              tput([o.ix, o.iy, o.z + 1]);
+              if (got) break;
+              for (const c of head) tdrop(c);
+            }
+            // 退路：横穿不过去（比如另一侧贴着工厂）时，带子从空的那一侧进来、在取料格上终止。
+            // 死胡同终点落在取料格上，这条增产剂带到此为止，剩下的喷涂机让下一条线管
+            if (!got) for (const o of w.options) {
+              const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
+              for (const c of head) tput(c);
+              for (const [px, py] of o.halfPerps) {
+                const a = [o.ix - px, o.iy - py, o.z + 1]; // 空的那一侧：先到它，再横着迈进取料格
+                if (hasB(...a) || solidAt(a)) continue;
+                const path = find(cur, a, O, W, H, PRO_MAX_Z, dir, null, dirIndex(px, py), got ? got.cost : Infinity);
+                if (path && path !== CUT && (!got || path.cost < got.cost)) got = { o, cells: [...path.cells.slice(1), [o.ix, o.iy, o.z + 1]], cost: path.cost, dir: dirIndex(px, py), dead: true };
+              }
+              tput([o.ix, o.iy, o.z + 1]);
+              if (got) break;
+              for (const c of head) tdrop(c);
+            }
+            if (!got) continue;
+            for (const p of got.cells) tput(p);
+            cells.push(...got.cells);
+            cur = got.cells.at(-1);
+            dir = got.dir;
+            done.push({ w, o: got.o });
+            if (got.dead) break; // 死胡同终点：这条线到头了
+            // 顺路：现在停在别的要喷的带的取料格上（方向横穿），再往前走一格就把那台也喂上
+            for (;;) {
+              const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][dir];
+              const hit = todo.findIndex((w2) => w2.options.some((o2) => o2.ix === cur[0] && o2.iy === cur[1] && o2.z + 1 === cur[2] && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy))));
+              const nxt = [cur[0] + dx, cur[1] + dy, cur[2]];
+              if (hit < 0 || !inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt)) break;
+              const w2 = todo.splice(hit, 1)[0];
+              const o2 = w2.options.find((q) => q.ix === cur[0] && q.iy === cur[1] && q.z + 1 === cur[2]);
+              for (const z of [o2.z + 1, o2.z + 2]) tput([o2.x, o2.y, z]);
+              tput(nxt);
+              cells.push(nxt);
+              cur = nxt;
+              done.push({ w: w2, o: o2 });
+            }
+          }
+          // 网格改回试串这个源头之前
+          for (let u = undo.length - 2; u >= 0; u -= 2) GB[undo[u]] = undo[u + 1];
+          undo.length = 0;
+          for (let u = solidUndo.length - 2; u >= 0; u -= 2) O.grid.solid[solidUndo[u]] = solidUndo[u + 1];
+          if (!hopeless && done.length && better(done.length, src.site, cells.length)) {
+            best = { done, cells, src };
+            if (done.length === todoAll.length) break;
+          }
+        }
+        if (!best) break; // 没有源头或一台都串不上：剩下的记为接不上
+        // 把这条线落到实处
+        for (const { w, o } of best.done) {
+          L.coaters.push({ chain: w.chain, x: o.x, y: o.y, z: o.z, ix: o.ix, iy: o.iy, itemId: w.itemId });
+          used.add(key(o.x, o.y));
+          for (const z of [o.z + 1, o.z + 2]) put(O, [o.x, o.y, z]); // 后开的线让开这台喷涂机的头顶
+          if (o.pre) {
+            o.pre.leg.pre = o.pre.cells;
+            o.pre.port.x = o.pre.cells[0][0];
+            L.belts += o.pre.cells.length;
+          }
+        }
+        for (const c of best.cells) put(O, c);
+        const rate = best.done.reduce((a, { w }) => a + w.rate, 0);
+        const site = best.src.site;
+        if (site) {
+          // 蓝图里面的增产剂仓：仓身挡住后开的线
+          L.stores ||= [];
+          L.stores.push({ ...site.store, rate, minutes: (site.store.minutes * site.store.rate) / Math.max(rate, 1e-9), leg: null, pro: true, inside: true });
+          const r = site.store.rect;
           for (let x = r[0]; x <= r[2]; x++) for (let y = r[1] + 1; y <= r[3]; y++) {
-            const i = y * W + x;
-            solidUndo.push(i, O.grid.solid[i]);
-            O.grid.solid[i] = 1;
+            O.solid.add(key(x, y));
+            O.grid.solid[y * W + x] = 1;
           }
         }
-        // 还没接到的取料格先当障碍，免得增产剂带顺路压过去（方向不对）
-        for (const o of all) tput([o.ix, o.iy, o.z + 1]);
-        let cur = src.start;
-        let dir = src.dir;
-        const todo = todoAll.slice();
-        const done = [];
-        let hopeless = false;
-        while (todo.length) {
-          // 剩下的全串上也比不过已有的最好那条（串的台数少，或者一样多但带子已经不比它短）：这个源头不用再串下去，结果一样
-          if (best && (done.length + todo.length < best.done.length || (done.length + todo.length === best.done.length && cells.length >= best.cells.length))) {
-            hopeless = true;
-            break;
-          }
-          const dist = (w) => Math.min(...w.options.map((o) => Math.abs(o.ix - cur[0]) + Math.abs(o.iy - cur[1])));
-          todo.sort((a, b) => dist(a) - dist(b));
-          const w = todo.shift();
-          let got = null;
-          for (const o of w.options) {
-            // 取料格一直当障碍（找的是到它前面那格 a 的路）：不然路会先穿过取料格走到 a、再掉头横穿回来，增产剂带压回自己
-            const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
-            for (const c of head) tput(c);
-            for (const [px, py] of o.perps) {
-              const a = [o.ix - px, o.iy - py, o.z + 1];
-              const b = [o.ix + px, o.iy + py, o.z + 1];
-              // 出口那格正好是另一条要喷的带的取料格、而且也是横穿：可以接着穿过去（一条增产剂带顺路喂两台喷涂机）
-              const serves = (x, y) => todo.some((w2) => w2.options.some((o2) => o2.ix === x && o2.iy === y && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(px) && Math.abs(qy) === Math.abs(py))));
-              if (hasB(...a) || (hasB(...b) && !serves(b[0], b[1])) || solidAt(a) || solidAt(b)) continue;
-              // 出口那格找路时也不许经过（不然先路过出口、再从 a 横穿回来，同样压回自己）
-              const bFree = !hasB(...b);
-              if (bFree) tput(b);
-              // 已经有一条了：只要更短的（pathfind 的 cut，返回 CUT 时原来找到的也不比它短）
-              const path = pathfind(cur, a, O, W, H, PRO_MAX_Z, dir, null, dirIndex(px, py), got ? got.cost : Infinity);
-              if (bFree) tdrop(b);
-              if (path && path !== CUT && (!got || path.cost < got.cost)) got = { o, cells: [...path.cells.slice(1), [o.ix, o.iy, o.z + 1], b], cost: path.cost, dir: dirIndex(px, py) };
-            }
-            tput([o.ix, o.iy, o.z + 1]);
-            if (got) break;
-            for (const c of head) tdrop(c);
-          }
-          // 退路：横穿不过去（比如另一侧贴着工厂）时，带子从空的那一侧进来、在取料格上终止。
-          // 死胡同终点落在取料格上，这条增产剂带到此为止，剩下的喷涂机让下一条线管
-          if (!got) for (const o of w.options) {
-            const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
-            for (const c of head) tput(c);
-            for (const [px, py] of o.halfPerps) {
-              const a = [o.ix - px, o.iy - py, o.z + 1]; // 空的那一侧：先到它，再横着迈进取料格
-              if (hasB(...a) || solidAt(a)) continue;
-              const path = pathfind(cur, a, O, W, H, PRO_MAX_Z, dir, null, dirIndex(px, py), got ? got.cost : Infinity);
-              if (path && path !== CUT && (!got || path.cost < got.cost)) got = { o, cells: [...path.cells.slice(1), [o.ix, o.iy, o.z + 1]], cost: path.cost, dir: dirIndex(px, py), dead: true };
-            }
-            tput([o.ix, o.iy, o.z + 1]);
-            if (got) break;
-            for (const c of head) tdrop(c);
-          }
-          if (!got) continue;
-          for (const p of got.cells) tput(p);
-          cells.push(...got.cells);
-          cur = got.cells.at(-1);
-          dir = got.dir;
-          done.push({ w, o: got.o });
-          if (got.dead) break; // 死胡同终点：这条线到头了
-          // 顺路：现在停在别的要喷的带的取料格上（方向横穿），再往前走一格就把那台也喂上
-          for (;;) {
-            const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][dir];
-            const hit = todo.findIndex((w2) => w2.options.some((o2) => o2.ix === cur[0] && o2.iy === cur[1] && o2.z + 1 === cur[2] && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy))));
-            const nxt = [cur[0] + dx, cur[1] + dy, cur[2]];
-            if (hit < 0 || !inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt)) break;
-            const w2 = todo.splice(hit, 1)[0];
-            const o2 = w2.options.find((q) => q.ix === cur[0] && q.iy === cur[1] && q.z + 1 === cur[2]);
-            for (const z of [o2.z + 1, o2.z + 2]) tput([o2.x, o2.y, z]);
-            tput(nxt);
-            cells.push(nxt);
-            cur = nxt;
-            done.push({ w: w2, o: o2 });
-          }
-        }
-        // 网格改回试串这个源头之前
-        for (let u = undo.length - 2; u >= 0; u -= 2) GB[undo[u]] = undo[u + 1];
-        undo.length = 0;
-        for (let u = solidUndo.length - 2; u >= 0; u -= 2) O.grid.solid[solidUndo[u]] = solidUndo[u + 1];
-        if (!hopeless && done.length && better(done.length, src.site, cells.length)) {
-          best = { done, cells, src };
-          if (done.length === todoAll.length) break;
-        }
+        L.proLines.push({ cells: best.cells, station: null, itemId: eff.item, rate, edge: site ? null : best.src.start.slice(0, 2), ...(site ? { store: L.stores.length - 1 } : null) });
+        if (!site) L.ports.push({ kind: 'in', itemId: eff.item, x: best.src.start[0], y: best.src.start[1], rate, spray: true });
+        L.belts += best.cells.length;
+        L.airBelts += best.cells.filter((c) => c[2] > 0).length;
+        const served = new Set(best.done.map((d) => d.w));
+        todoAll = todoAll.filter((w) => !served.has(w));
       }
-      if (!best) break; // 没有源头或一台都串不上：剩下的记为接不上
-      // 把这条线落到实处
-      for (const { w, o } of best.done) {
-        L.coaters.push({ chain: w.chain, x: o.x, y: o.y, z: o.z, ix: o.ix, iy: o.iy, itemId: w.itemId });
-        used.add(key(o.x, o.y));
-        for (const z of [o.z + 1, o.z + 2]) put(O, [o.x, o.y, z]); // 后开的线让开这台喷涂机的头顶
-        if (o.pre) {
-          o.pre.leg.pre = o.pre.cells;
-          o.pre.port.x = o.pre.cells[0][0];
-          L.belts += o.pre.cells.length;
-        }
-      }
-      for (const c of best.cells) put(O, c);
-      const rate = best.done.reduce((a, { w }) => a + w.rate, 0);
-      const site = best.src.site;
-      if (site) {
-        // 蓝图里面的增产剂仓：仓身挡住后开的线
-        L.stores ||= [];
-        L.stores.push({ ...site.store, rate, minutes: (site.store.minutes * site.store.rate) / Math.max(rate, 1e-9), leg: null, pro: true, inside: true });
-        const r = site.store.rect;
-        for (let x = r[0]; x <= r[2]; x++) for (let y = r[1] + 1; y <= r[3]; y++) {
-          O.solid.add(key(x, y));
-          O.grid.solid[y * W + x] = 1;
-        }
-      }
-      L.proLines.push({ cells: best.cells, station: best.src.station, itemId: eff.item, rate, edge: best.src.station || site ? null : best.src.start.slice(0, 2), ...(site ? { store: L.stores.length - 1 } : null) });
-      if (best.src.station) {
-        const st = L.stations[best.src.station.k];
-        if (!st.items.some((it) => realItem(it.itemId) === eff.item)) st.items.push({ itemId: eff.item, role: 'demand' });
-        st.ports.push({ slot: best.src.station.slot, itemId: eff.item, dir: 'out', spray: true });
-      } else if (!site) {
-        L.ports.push({ kind: 'in', itemId: eff.item, x: best.src.start[0], y: best.src.start[1], rate, spray: true });
-      }
-      L.belts += best.cells.length;
-      L.airBelts += best.cells.filter((c) => c[2] > 0).length;
-      const served = new Set(best.done.map((d) => d.w));
-      todoAll = todoAll.filter((w) => !served.has(w));
+      for (const w of todoAll) unserved.push(name(w.itemId));
     }
-    for (const w of todoAll) unserved.push(name(w.itemId));
     L.sprayMissed = missed.length + unserved.length;
     if (missed.length) L.addonNotes.push(`「${[...new Set(missed)].join('、')}」那条带没地方放喷涂机，没喷`);
     if (unserved.length) L.addonNotes.push(`「${[...new Set(unserved)].join('、')}」的喷涂机接不上增产剂带（${L.stations?.length ? '物流站的空口、空的物品格不够用，或绕不过去' : '边缘没有空位'}），没喷`);
