@@ -247,9 +247,11 @@ function readOptions() {
   // 一塔一物时输入框里是要几带（belts），手搓产线时是每分钟产量（rate），两个各记各的
   document.querySelectorAll('#goals input[data-i]').forEach((el) => (state.targets[Number(el.dataset.i)][el.dataset.belts ? 'belts' : 'rate'] = Number(el.value)));
 }
+/** 目标里有消耗页的阵列（发射、发电、分馏塔阵列）：不搜索、只有一种排法，「排列方案」「搜索力度」灰掉不管，按直接生成、标准档出 */
+const consumeMode = () => !!state.targets?.some((t) => launchMode(t) || fracMode(t));
 /** 左栏「排列方案」：直接生成（line，排有带的）/ 无带生成（flat）/ 一塔一物（tower） */
-const towerMode = () => state.layout === 'tower';
-const flatMode = () => state.layout === 'flat';
+const towerMode = () => state.layout === 'tower' && !consumeMode();
+const flatMode = () => state.layout === 'flat' && !consumeMode();
 /** 目标这一项要的数：一塔一物是几带，别的是每分钟产量 */
 const goalAmount = (t) => (towerMode() ? t.belts ?? 1 : t.rate);
 /**
@@ -258,6 +260,8 @@ const goalAmount = (t) => (towerMode() ? t.belts ?? 1 : t.rate);
  * 进一塔一物时还没接物流站的（传送带、箱子）换成上次选的站；进无带生成时选着箱子的换成普通物流
  */
 function applyLayout() {
+  const consume = consumeMode();
+  for (const name of ['layout', 'effort']) document.querySelector(`.seg[data-name="${name}"]`).disabled = consume; // 选着的那档留着，换回别的目标时照旧
   document.body.classList.toggle('tower-mode', towerMode());
   document.body.classList.toggle('flat-mode', flatMode());
   const station = document.querySelector('input[name="station"]:checked')?.value;
@@ -284,11 +288,12 @@ function saveSettings() {
   } catch {
     /* 忽略 */
   }
+  applyLayout(); // 目标换成、换掉消耗页的阵列时跟着灰掉、放开「排列方案」「搜索力度」
   requestForecast(); // 每一处改设置都经过这里
   syncTowerRates();
   toggleFracEngine();
 }
-/** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（默认照原图裁剪，另一种是退火排的）；「恒星光度」只在目标是太阳能环时有 */
+/** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（方案 1 照原图裁剪，默认；方案 2 是退火排的）；「恒星光度」只在目标是太阳能环时有 */
 function toggleFracEngine() {
   const field = document.getElementById('fracengine-field');
   if (field) field.hidden = !(Number(state.recipes?.[1121]) === 115 && state.targets?.some((t) => t.id === 1121));
@@ -1333,6 +1338,7 @@ $('preview-tabs').addEventListener('click', (e) => {
 function buildParams() {
   const params = { targets: state.targets.map((t) => ({ target: t.id, rate: goalAmount(t) })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams() };
   for (const name of OPTION_NAMES) params[name] = state[name];
+  if (consumeMode()) Object.assign(params, { layout: 'line', effort: 'normal' }); // 消耗页的阵列：两项灰掉，不按选着的出
   params.lat = state.lat.join(','); // 「建设纬度」选的那一档（worker.js 的 zoneOf）
   // 喷增产剂：1/2/3（含旧设置）是增产，1|speed 之类是加速；拆成等级、模式给后台
   const [sprayLevel, sprayMode] = String(params.spray || '0').split('|');

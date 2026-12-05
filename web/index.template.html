@@ -978,13 +978,6 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
         <button type="button" class="linkish" id="ext-edit" aria-haspopup="dialog">调整</button>
       </div>
     </div>
-    <fieldset class="seg" data-name="lat" id="lat-field">
-      <legend>建设纬度<span class="help" tabindex="0" role="note" aria-label="蓝图要建在星球的哪一片。离赤道越远，东西向的格子越窄，建筑大小不变，挨得紧的会撞上。选「赤道」按南北纬 23.4° 以内最窄的格子留间距，只能贴在赤道附近；选「高纬度」东西向多留间距，南北纬 64.8° 以内哪里都能贴（极地不行），占地大一些。图的长、宽不限：比纬度带高的蓝图贴的时候跨不过格子数变化的分割线。">?</span></legend>
-      <div class="opts">
-        <label><input type="radio" name="lat" value="equator"><span>赤道</span></label>
-        <label><input type="radio" name="lat" value="high"><span>高纬度</span></label>
-      </div>
-    </fieldset>
     <fieldset class="seg" data-name="layout">
       <legend>排列方案<span class="help" tabindex="0" role="note" aria-label="直接生成：工厂之间用传送带连好的手搓产线，搜索排布，贴一次就能用。无带生成：传送带集中在一块，分拣器隔空接，建筑多也几秒出图；贴进游戏后要拆掉传送带、原地再贴一次。一塔一物：一座物流站只供这一种东西，原料全从站里来、产物回站，工厂整整齐齐排成几排，几毫秒出图；产量按「带」算（1 带 = 传送带每分钟运的 × 站出货叠几层），一座站接不下就分几份上下贴，增产剂带上下贴几份连成一条">?</span></legend>
       <div class="opts">
@@ -1008,6 +1001,13 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <button class="suggest" type="button" id="suggest" hidden></button>
     </div>
+    <fieldset class="seg" data-name="lat" id="lat-field">
+      <legend>建设纬度<span class="help" tabindex="0" role="note" aria-label="蓝图要建在星球的哪一片。离赤道越远，东西向的格子越窄，建筑大小不变，挨得紧的会撞上。选「赤道」按南北纬 23.4° 以内最窄的格子留间距，只能贴在赤道附近；选「高纬度」东西向多留间距，南北纬 64.8° 以内哪里都能贴（极地不行），占地大一些。图的长、宽不限：比纬度带高的蓝图贴的时候跨不过格子数变化的分割线。">?</span></legend>
+      <div class="opts">
+        <label><input type="radio" name="lat" value="equator"><span>赤道</span></label>
+        <label><input type="radio" name="lat" value="high"><span>高纬度</span></label>
+      </div>
+    </fieldset>
     <fieldset class="seg" data-name="supply" id="supply-field" hidden>
       <legend>储物仓</legend>
       <div class="opts">
@@ -1026,10 +1026,10 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
     <fieldset class="seg" data-name="fracengine" id="fracengine-field" hidden>
       <legend>分馏阵列排法</legend>
       <div class="opts">
-        <label><input type="radio" name="fracengine" value="template"><span>照原图裁剪</span></label>
-        <label><input type="radio" name="fracengine" value="anneal"><span>站在上、方形（新）</span></label>
+        <label><input type="radio" name="fracengine" value="template"><span>方案 1</span></label>
+        <label><input type="radio" name="fracengine" value="anneal"><span>方案 2</span></label>
       </div>
-      <p class="hint">新排法还没进游戏验过</p>
+      <p class="hint">方案 2 还没进游戏验过</p>
     </fieldset>
     <fieldset class="seg" data-name="warper" id="warper-field">
       <legend>翘曲器格（星际需求）</legend>
