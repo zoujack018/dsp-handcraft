@@ -1267,7 +1267,7 @@ function ejectorRun(rate, p) {
   // 全息信标同分馏塔阵列（左栏开关，默认有物流站就放）：名称写弹射器阵列和太阳帆，说明写原料、弹射器台数、增产剂、用电；独立检查查加了信标的那张
   const energy = ejEnergy(r);
   const peak = r.ejectors * r.per;
-  const blueprint = withBeacon(withPrefs(r.str, prefs), { targets: [], launch: { id: SAIL, rate: peak }, inputs: [{ id: SAIL, rate: peak }], rows: [{ id: SAIL, rate: peak, factory: EJECTOR, count: r.ejectors, spray: r.spray ? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy }, p);
+  const blueprint = withBeacon(withPrefs(r.str, prefs), { targets: [], launch: { id: SAIL, rate: peak, by: EJECTOR }, inputs: [{ id: SAIL, rate: peak }], rows: [{ id: SAIL, rate: peak, factory: EJECTOR, count: r.ejectors, spray: r.spray ? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy }, p);
   if (!p.station) r.notes.push('物流方式选的是不接物流站：弹射器阵列总要一座站出太阳帆，照旧放了星际物流站。');
   const check = checkLaunchArray(blueprint);
   const model = ejectorModel(r);

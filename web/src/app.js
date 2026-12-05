@@ -2842,24 +2842,42 @@ function reportResult(d) {
   if (!d.check?.ok) reportFail('check', d.check.errors[0] ?? '检查没过', d.check.errors.slice(1), lastParams, d.ms);
 }
 
-// 点赞总数存在公共计数服务上（全站共享，不记人），换地方改这里；无带蓝图另记一个数（beltless），不和排有带的合在一起
-const LIKES = { base: 'https://abacus.jasoncameron.dev', ns: 'dsp-handcraft', key: 'likes', beltless: 'beltless-likes' };
-let likes = null; // 总数，没取到时为空
+// 点赞总数存在公共计数服务上（全站共享，不记人），换地方改这里。所有生成方案共用一个数（用户 2026/12/05）：新点的都记在 likes；
+// 无带蓝图以前另记在 beltless-likes，那边不再加，显示时加进来
+const LIKES = { base: 'https://abacus.jasoncameron.dev', ns: 'dsp-handcraft', key: 'likes', old: ['beltless-likes'] };
+let likes = null; // 显示的总数，没取到时为空
+let likesMain = null; // likes 那个计数
+let likesOld = null; // 不再加的那几个计数的和
 let likedThis = false; // 这一次生成的结果点过了
 function renderLike() {
   $('like-count').textContent = `${likedThis ? '已赞' : '点赞'}${likes == null ? '' : ` (${likes})`}`;
 }
-/** 问计数服务：get 只读总数（还没人点过时是 404，算 0），hit 加一再回总数；连不上就算了，不报错 */
+function sumLikes() {
+  if (likesMain == null || likesOld == null) return;
+  likes = likesMain + likesOld;
+  renderLike();
+}
+/** 问计数服务：get 只读（还没人点过时是 404，算 0），hit 加一再回这个计数的数；连不上就算了，不报错 */
+const askCounter = (op, key) =>
+  fetch(`${LIKES.base}/${op}/${LIKES.ns}/${key}`, { cache: 'no-store', referrerPolicy: 'no-referrer' })
+    .then((r) => (op === 'get' && r.status === 404 ? { value: 0 } : r.json()))
+    .then((j) => (Number.isFinite(j?.value) ? j.value : null));
 function askLikes(op) {
   try {
-    fetch(`${LIKES.base}/${op}/${LIKES.ns}/${handoff?.beltless ? LIKES.beltless : LIKES.key}`, { cache: 'no-store', referrerPolicy: 'no-referrer' })
-      .then((r) => (op === 'get' && r.status === 404 ? { value: 0 } : r.json()))
-      .then((j) => {
-        if (!Number.isFinite(j?.value) || (op === 'get' && likes != null)) return; // 点过以后才回来的 get 不认
-        likes = j.value;
-        renderLike();
-      })
-      .catch(() => {});
+    if (op === 'hit')
+      askCounter('hit', LIKES.key)
+        .then((v) => {
+          if (v == null) return;
+          likesMain = v;
+          sumLikes();
+        })
+        .catch(() => {});
+    else
+      Promise.all([askCounter('get', LIKES.key).catch(() => null), ...LIKES.old.map((k) => askCounter('get', k).catch(() => 0))]).then(([main, ...old]) => {
+        if (likesMain == null) likesMain = main; // 点过以后才回来的 get 不认
+        likesOld = old.reduce((n, x) => n + (x ?? 0), 0);
+        sumLikes();
+      });
   } catch {
     /* 没有 fetch 的老浏览器 */
   }
@@ -2908,7 +2926,7 @@ function initView() {
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次
 let handoff = readHandoff(location.hash);
-askLikes('get'); // 无带蓝图、排有带的各取各的数，所以等 handoff 定了再问
+askLikes('get');
 function applyHandoff() {
   state.targets = handoff.targets.map((t) => ({ ...t }));
   state.legacyTarget = null; // 带过来的目标为准，存着的老写法不再拿来换

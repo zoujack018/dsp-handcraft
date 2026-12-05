@@ -1,76 +1,71 @@
-// 蓝图里那座全息信标（src/codec/beacon.js）上写的字：名称是目标和产量；说明写产出、原料、配方、增产剂、建筑、尺寸、用电，
-// 无带蓝图再写怎么贴，最后是日期和本站链接。照用户在游戏里摆的那座（2026/12/05）的格式，用户让多写一点。
+// 蓝图里那座全息信标（src/codec/beacon.js）上写的字和标识：名称是目标和产量，标识是目标产物的图标；
+// 说明一项一行、短（用户 2026/12/05）：配方只写最终产物那条，物品、建筑有图标就不写名字，要提醒的（副产物要接走、怎么贴）才写字。
 // 物品前面的 \标记; 在游戏里显示成图标（src/codec/iconTags.js）。英文模式写英文
 import { ICON_TAG } from '../../src/codec/iconTags.js';
-import { ITEMS } from '../../src/gamedata.js';
+import { ITEMS, RECIPES, recipesProducing } from '../../src/gamedata.js';
 import EN from './i18n/en-names.js';
 
 const POWER_ICON = '\\s503;'; // 信号 503：闪电
 const WORDS = {
   zh: {
     perMin: '/分',
-    out: '产出:',
-    byproduct: '副产物（要接走）:',
-    inputs: '原料（从外面接进来）:',
-    recipes: '配方（产量 · 工厂台数）:',
+    recipe: '配方:',
+    inputs: '原料/分:',
+    byproduct: '副产物/分（要接走）:',
+    spray: '增产剂/分:',
     extra: '增产',
     speed: '加速',
-    spray: '增产剂:',
     parts: '建筑:',
     size: '尺寸:',
-    cells: (w, h) => `${w} × ${h} 格`,
     power: '用电:',
-    full: (x) => `满负荷 ${x}`,
     idle: (x) => `待机 ${x}`,
-    charge: (n, x) => `物流站 ${n} 座充电另算，最多 ${x}`,
+    charge: (x) => `物流站充电另算，最多 ${x}`,
     usage: '用法:',
-    beltless: ['贴下去，等全部建好', '拆掉所有传送带，在原地再贴一次，分拣器才会全部连上', '接了物流站的：手动接上站和传送带之间的空隙'],
-    date: '生成于:',
+    beltless: ['贴下去，等全部建好', '拆掉所有传送带，原地再贴一次，分拣器才全连上', '手动接上物流站和传送带之间的空隙'],
     by: 'Power by戴森球计划蓝图生成器',
-    launch: '弹射器阵列',
-    links: '快速链接：',
+    launch: { 2311: '弹射器阵列', 2312: '发射井阵列', 2208: '射线接收站阵列', 2205: '太阳能环', 2209: '能量枢纽阵列' },
     site: 'https://www.dspbp.com',
   },
   en: {
     perMin: '/min',
-    out: 'Output:',
-    byproduct: 'By-products (take them away):',
-    inputs: 'Inputs (bring in from outside):',
-    recipes: 'Recipes (rate · buildings):',
+    recipe: 'Recipe:',
+    inputs: 'Inputs/min:',
+    byproduct: 'By-products/min (take them away):',
+    spray: 'Proliferator/min:',
     extra: 'extra products',
     speed: 'speedup',
-    spray: 'Proliferator:',
     parts: 'Buildings:',
     size: 'Size:',
-    cells: (w, h) => `${w} × ${h} cells`,
     power: 'Power:',
-    full: (x) => `full load ${x}`,
     idle: (x) => `idle ${x}`,
-    charge: (n, x) => `${n} station(s) charging extra, up to ${x}`,
+    charge: (x) => `station charging extra, up to ${x}`,
     usage: 'How to paste:',
-    beltless: ['Paste it and wait until everything is built', 'Remove all belts and paste again in the same place so every sorter connects', 'With stations: connect the gaps between stations and belts by hand'],
-    date: 'Generated:',
+    beltless: ['Paste and wait until everything is built', 'Remove all belts and paste again in place so every sorter connects', 'Connect the gaps between stations and belts by hand'],
     by: 'Powered by DSP Blueprint Generator',
-    launch: 'Ejector array',
-    links: 'Links:',
+    launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array' },
     site: 'https://dspbp.com/en/',
   },
 };
 // 建筑按这个顺序列：工厂、物流站、仓和集装机这些、分拣器、传送带、供电
 const RANK = (id) => (id >= 2001 && id <= 2003 ? 4 : id >= 2011 && id <= 2014 ? 3 : id === 2201 || id === 2202 || id === 2212 ? 5 : id === 2103 || id === 2104 ? 1 : (id >= 2300 && id < 2400) || id === 2901 || id === 2902 ? 0 : 2);
-const ZH_UNIT = ['台', '座', '个', '个', '节', '座'];
-const zhUnit = (id) => (id === 2040 ? '台' : ZH_UNIT[RANK(id)]); // 自动集装机论台
 const icon = (id) => (ICON_TAG[id] ? `\\${ICON_TAG[id]};` : '');
 const num = (x) => String(Math.round(x * 10) / 10);
 const pad = (n) => String(n).padStart(2, '0');
 
+/** 这一行配方：rows 里给了 recipeId 用它，没给的找唯一一条在这种工厂里产它的 */
+function recipeOf(row) {
+  if (row.recipeId) return RECIPES.get(row.recipeId) ?? null;
+  const list = recipesProducing(row.id).filter((r) => r.factories.includes(row.factory));
+  return list.length === 1 ? list[0] : null;
+}
+
 /**
  * line：
- *   targets [{ id, rate }]；byproducts、inputs [{ id, rate }]；rows [{ id, rate, factory, count, spray: 'extra' | 'speed' | null }] 每组配方；
+ *   targets [{ id, rate }]；byproducts、inputs [{ id, rate }]；rows [{ id, rate, factory, count, spray: 'extra' | 'speed' | null, recipeId? }] 每组配方；
  *   spray { id, rate } | null；energy（worker 的 energyTexts：maxText、idleText、stations、stationChargeText）；
  *   parts [{ id, count }] 蓝图里数的建筑；size { w, h }；beltless 无带蓝图（多写怎么贴）；
- *   launch { id, rate } 弹射器阵列（src/launch）：名称写「弹射器阵列 · 太阳帆 每分钟几个」，不写产出
- * lang 'zh' | 'en'。返回 { name, comment }
+ *   launch { id, rate, by, mw } 发射阵列（src/launch；by 是电磁轨道弹射器或垂直发射井）：名称写「弹射器阵列 · 太阳帆 每分钟几个」，不写配方
+ * lang 'zh' | 'en'。返回 { name, comment, icon }：icon 是信标标识的物品编号
  */
 export function beaconWords(line, lang = 'zh', now = new Date()) {
   const w = WORDS[lang] ?? WORDS.zh;
@@ -80,28 +75,33 @@ export function beaconWords(line, lang = 'zh', now = new Date()) {
     return en ? EN[zh] ?? zh : zh;
   };
   const rate = (x) => `${icon(x.id)}${name(x.id)} ${num(x.rate)}${w.perMin}`;
+  const short = (x) => `${icon(x.id) || `${name(x.id)} `}${num(x.rate ?? x.count)}`; // 有图标只写数
   const out = [];
-  const block = (head, lines) => lines.length && out.push(head, ...lines);
-  block(w.out, line.targets.map(rate));
-  block(w.byproduct, (line.byproducts ?? []).map(rate));
-  block(w.inputs, (line.inputs ?? []).map(rate));
-  block(
-    w.recipes,
-    (line.rows ?? []).map((r) => `${rate(r)} · ${icon(r.factory)}${en ? `×${r.count}` : `${r.count}台`}${r.spray ? ` · ${w[r.spray]}` : ''}`),
-  );
-  if (line.spray) block(w.spray, [rate(line.spray)]);
-  block(
-    w.parts,
-    (line.parts ?? []).map((p) => `${icon(p.id)}${name(p.id)} ${en ? `×${p.count}` : `${p.count}${zhUnit(p.id)}`}`),
-  );
-  if (line.size) block(w.size, [w.cells(line.size.w, line.size.h)]);
+  const row = (head, items) => items.length && out.push(`${head} ${items.join(' ')}`);
+  if (!line.launch)
+    for (const t of line.targets) {
+      const rows = (line.rows ?? []).filter((r) => r.id === t.id);
+      if (!rows.length) continue;
+      const r = recipeOf(rows[0]);
+      const count = rows.reduce((n, x) => n + x.count, 0);
+      // 分馏塔的「配方」是每过一个按概率变，写个数会误会：只写图标
+      const side = (list) => list.map((x) => (rows[0].factory === 2314 ? icon(x.id) || name(x.id) : short(x))).join(' ');
+      const formula = r ? `${side(r.inputs)} → ${side(r.outputs)}` : short(t);
+      out.push(`${w.recipe} ${formula} · ${short({ id: rows[0].factory, count })}${rows[0].spray ? ` · ${w[rows[0].spray]}` : ''}`);
+    }
+  row(w.inputs, (line.inputs ?? []).map(short));
+  row(w.byproduct, (line.byproducts ?? []).map(short));
+  if (line.spray) row(w.spray, [short(line.spray)]);
+  row(w.parts, (line.parts ?? []).map(short));
+  if (line.size) out.push(`${w.size} ${line.size.w}×${line.size.h}`);
   const e = line.energy;
-  if (e) block(w.power, [`${POWER_ICON}${w.full(e.maxText)}`, w.idle(e.idleText), ...(e.stations ? [w.charge(e.stations, e.stationChargeText)] : [])]);
-  if (line.beltless) block(w.usage, w.beltless.map((s, i) => `${i + 1}. ${s}`));
-  out.push(w.date, `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`);
-  out.push('', w.by, w.links, w.site, 'https://github.com/zoujack018/dsp-handcraft');
-  const title = line.launch ? `${icon(2311)}${w.launch} · ${rate(line.launch)}` : line.targets.map(rate).join(' + ');
-  return { name: title, comment: out.join('\n') };
+  if (e) out.push(`${w.power} ${POWER_ICON}${e.maxText} · ${w.idle(e.idleText)}`, ...(e.stations ? [w.charge(e.stationChargeText)] : []));
+  if (line.beltless) out.push(w.usage, ...w.beltless.map((s, i) => `${i + 1}. ${s}`));
+  out.push(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`);
+  out.push('', w.by, w.site, 'https://github.com/zoujack018/dsp-handcraft');
+  const title = line.launch ? `${icon(line.launch.by)}${w.launch[line.launch.by]} · ${line.launch.mw ? `${num(line.launch.rate)} MW` : rate(line.launch)}` : line.targets.map(rate).join(' + ');
+  const mark = line.launch ? (line.launch.mw ? line.launch.by : line.launch.id) : line.targets[0]?.id ?? 0;
+  return { name: title, comment: out.join('\n'), icon: mark };
 }
 
 /** 产线计算结果（src/calc/calculator.js）→ beaconWords 要的 line（不含 parts、size：那两样照蓝图数，见 partsOf） */
@@ -115,7 +115,7 @@ export function lineOfCalc(calc, energy) {
     targets: calc.targets.map((t) => ({ id: t.itemId, rate: t.rate })),
     byproducts: calc.byproducts.map((b) => ({ id: b.itemId, rate: b.rate })),
     inputs: [...inputs].map(([id, rate]) => ({ id, rate })),
-    rows: units.map((u) => ({ id: u.itemId, rate: made(u), factory: u.factoryId, count: u.labs ?? u.count, spray: u.spray?.mode ?? null })),
+    rows: units.map((u) => ({ id: u.itemId, rate: made(u), factory: u.factoryId, count: u.labs ?? u.count, spray: u.spray?.mode ?? null, recipeId: u.recipeId })),
     spray: calc.spray ? { id: calc.spray.item, rate: calc.spray.rate } : null,
     energy,
   };

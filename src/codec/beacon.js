@@ -1,17 +1,26 @@
 // 全息信标（物品 2401）：往蓝图里加一座，名称、说明写这条线的概要，贴进游戏后在星球上、标记面板里看得到。
 // 文字存在建筑的 content 里（游戏 0.10.35 的 -102 格式，见 parser.js）：关键词、标签、名称、说明四段用换行隔开，
-// 每段里的反斜杠、换行转义成 \\、\n（BuildingParameters.ContentEscape）。参数 2048 个：0 颜色、1 高度 ×100、2 半径 ×100、
-// 3 可见范围（2 本星球）、4 显示详细程度（2 只显示标题）、5 图标、6 信号、7 黑雾吸引，47 说明的字数，48 起每个字的颜色（-2，游戏里存的蓝图就是这样）。
-// 信标要用电（MarkerComponent.SetPCState：高 12.5、半径 1.5 时约 60 W，推断），放在电力感应塔、卫星配电站够得着的空格上。
+// 每段里的反斜杠、换行转义成 \\、\n（BuildingParameters.ContentEscape）。参数 2048 个：0 颜色（游戏 256 色调色板的编号）、
+// 1 投影高度 ×100（游戏限 5～37.5 m）、2 投影半径 ×100（限 0～5）、3 可见范围（2 本星球）、4 显示详细程度（2 只显示标题）、
+// 5 标识图标（物品编号）、6 信号、7 黑雾吸引，47 说明的字数，48 起每个字的颜色（-2，游戏里存的蓝图就是这样）。
+// 用电（MarkerComponent.SetPCState）：每 tick 高度 × 0.08 + 0.2 × 半径² − 0.45，限 0.5～7.55，乘 60 是瓦：高 12.5、半径 1.5 约 60 W。
+// 放在电力感应塔、卫星配电站够得着的空格上。
 // 放哪（用户 2026/12/05）：有带的优先左下角、周围 3×3 都空的格子（信标只占 1 格，四周空着才看得见）；无带蓝图放在传送带附近。
+// 投影高度（用户 2026/12/05）：照蓝图大小，大的拉远看，投影跟着高；物流站这些高建筑（星际站顶 34 m、行星站 26 m，碰撞框）
+// 挨得近会挡住投影，挑格子时躲开，躲不开就把投影抬到看得见。
 import { fromStr, toStr } from './parser.js';
 import { BUILDING_BODY } from '../gamedata.js';
 
 export const BEACON_ID = 2401;
 const BEACON_MODEL = 664;
 const MAX_COMMENT = 2048 - 48;
-/** 用户在游戏里摆的那座：颜色 4、高 12.5、半径 1.5、本星球可见、只显示标题 */
-const LOOK = { color: 4, height: 1250, radius: 150, visibility: 2, detail: 2 };
+/** 用户在游戏里摆的那座：颜色 4（正红）、半径 1.5、本星球可见、只显示标题；高度见 heightFor */
+const LOOK = { color: 4, radius: 1.5, visibility: 2, detail: 2 };
+const CELL_M = 1.2567; // 赤道上一格几米（碰撞框数据里格和米的比）
+/**
+ * 会挡投影的高建筑：顶多高（米，游戏碰撞框）；BUILDING_BODY 里没有的给个占地边长（格）
+ */
+const TALL = { 2104: { top: 34 }, 2103: { top: 26 }, 2316: { top: 14.6, w: 9 }, 2310: { top: 13 }, 2210: { top: 10.3, w: 6.8 }, 2314: { top: 9, w: 3.6 }, 2212: { top: 7 }, 2309: { top: 6.6 } };
 /**
  * 信标离供电设施最远几格：覆盖半径按中心点判（plan/power.js 的 powerReach，实测），电力感应塔 10 m、配电站 26 m 在赤道折 7.96、20.7 格，
  * 各留半格；离赤道远了格子变窄，同样格数的米数更短，只会更够得着
@@ -32,6 +41,16 @@ export function beaconText(content) {
  * 蓝图里被占着的格子（按建筑碰撞框，四边各放宽 0.3 格：信标本身 0.4 格见方，挨着别人的碰撞框也不行）。
  * 分拣器沿两头连线、带子和不认识的建筑按所在那格算；不分高低（高架带底下也不放）
  */
+function footprint(b) {
+  const p = b.localOffset[0];
+  const body = BUILDING_BODY.get(b.itemId);
+  if (!body) return null;
+  const t = ((Math.round(b.yaw?.[0] ?? 0) % 360) + 360) % 360;
+  const [sx, sy] = t === 90 ? [body.sy, -body.sx] : t === 180 ? [-body.sx, -body.sy] : t === 270 ? [-body.sy, body.sx] : [body.sx, body.sy];
+  const [w, h] = t % 180 ? [body.h, body.w] : [body.w, body.h];
+  return { x: p.x + sx, y: p.y + sy, w, h };
+}
+
 function occupied(buildings) {
   const used = new Set();
   const put = (x, y) => used.add(`${x},${y}`);
@@ -41,13 +60,9 @@ function occupied(buildings) {
   };
   for (const b of buildings) {
     const [p, q] = b.localOffset;
-    const body = BUILDING_BODY.get(b.itemId);
-    if (body) {
-      const t = ((Math.round(b.yaw?.[0] ?? 0) % 360) + 360) % 360;
-      const [sx, sy] = t === 90 ? [body.sy, -body.sx] : t === 180 ? [-body.sx, -body.sy] : t === 270 ? [-body.sy, body.sx] : [body.sx, body.sy];
-      const [w, h] = t % 180 ? [body.h, body.w] : [body.w, body.h];
-      box(p.x + sx, p.y + sy, w, h);
-    } else if (b.itemId > 2010 && b.itemId < 2020) {
+    const f = footprint(b);
+    if (f) box(f.x, f.y, f.w, f.h);
+    else if (b.itemId > 2010 && b.itemId < 2020) {
       for (let k = 0; k <= 8; k++) box(p.x + ((q.x - p.x) * k) / 8, p.y + ((q.y - p.y) * k) / 8, 0.4, 0.4);
     } else box(p.x, p.y, 1, 1);
   }
@@ -55,8 +70,30 @@ function occupied(buildings) {
 }
 
 /**
+ * 投影高度（米）先照蓝图大小定：边长（面积开方）20 格约 12.5 m（游戏默认），每多 10 格高 3 m，最高 37.5。
+ * 蓝图大，看全图时镜头拉得远，投影低了贴着厂房看不清
+ */
+const baseHeight = (w, h) => Math.min(37.5, Math.max(8, 6.5 + 0.3 * Math.sqrt(w * h)));
+
+/**
+ * 高建筑挡不挡投影（推断，镜头按 45° 往下看算）：投影圆盘边到建筑占地边的水平距离（米）不小于「建筑顶 − 投影高度」，
+ * 从哪个方向看视线都从建筑头顶过去。返回还差几米（≤ 0 不挡），最差那座
+ */
+function blockedBy(tall, x, y, height) {
+  let worst = -Infinity;
+  for (const t of tall) {
+    const dx = Math.max(0, Math.abs(x - t.x) - t.w / 2);
+    const dy = Math.max(0, Math.abs(y - t.y) - t.h / 2);
+    const gap = Math.hypot(dx, dy) * CELL_M - LOOK.radius;
+    worst = Math.max(worst, t.top - height - gap);
+  }
+  return worst;
+}
+
+/**
  * 挑信标的格子：空格，先看供电够不够得着；near 'open'（有带的）再看周围 3×3 空不空（外框左下角外面两格也算），
- * 'belt'（无带）再看离传送带多近；最后挑离左下角近的。一格空的都没有就放在左下角外面一格
+ * 'belt'（无带）再看离传送带多近；然后看高建筑挡不挡投影；最后挑离左下角近的。一格空的都没有就放在左下角外面一格。
+ * 返回 { x, y, height }：挡着的把投影抬到挡不住（最高 37.5，星际站 34 m 也盖得过）
  */
 function spotFor(buildings, near = 'open') {
   const xs = buildings.map((b) => b.localOffset[0].x);
@@ -65,9 +102,13 @@ function spotFor(buildings, near = 'open') {
   const x1 = Math.ceil(Math.max(...xs));
   const y0 = Math.floor(Math.min(...ys));
   const y1 = Math.ceil(Math.max(...ys));
+  const base = baseHeight(x1 - x0 + 1, y1 - y0 + 1);
   const used = occupied(buildings);
   const powers = buildings.filter((b) => REACH[b.itemId]).map((b) => ({ x: b.localOffset[0].x, y: b.localOffset[0].y, r: REACH[b.itemId] }));
   const powered = (x, y) => powers.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 <= p.r * p.r);
+  const tall = buildings
+    .filter((b) => TALL[b.itemId] && TALL[b.itemId].top > base)
+    .map((b) => ({ top: TALL[b.itemId].top, ...(footprint(b) ?? { x: b.localOffset[0].x, y: b.localOffset[0].y, w: TALL[b.itemId].w ?? 1, h: TALL[b.itemId].w ?? 1 }) }));
   const free = (x, y) => !used.has(`${x},${y}`);
   const freeAround = (x, y) => [-1, 0, 1].reduce((n, dx) => n + [-1, 0, 1].filter((dy) => (dx || dy) && free(x + dx, y + dy)).length, 0);
   const open = (x, y) => freeAround(x, y) === 8;
@@ -81,26 +122,30 @@ function spotFor(buildings, near = 'open') {
       if (!free(x, y)) continue;
       // 四周 8 格空几格：全空的最先；不全空的每少一格算离左下角远 3 格
       const around = near === 'belt' && belts.length ? Math.round(beltDist(x, y) * 10) * 1e3 : near === 'open' ? (open(x, y) ? 0 : 1e5 + 3 * (8 - freeAround(x, y))) : 0;
-      const key = (powers.length && !powered(x, y) ? 1e7 : 0) + around + Math.abs(x - x0) + Math.abs(y - y0);
-      if (!best || key < best.key) best = { x, y, key };
+      // 挡着的：有带的排在四周全空的后面，无带的约等于离传送带远 5 格；差得越多越往后
+      const lack = blockedBy(tall, x, y, base);
+      const key = (powers.length && !powered(x, y) ? 1e7 : 0) + around + (lack > 0 ? 5e4 + Math.ceil(lack) * 100 : 0) + Math.abs(x - x0) + Math.abs(y - y0);
+      if (!best || key < best.key) best = { x, y, key, lack };
     }
-  return best ?? { x: x0 - 1, y: y0 };
+  const at = best ?? { x: x0 - 1, y: y0, lack: blockedBy(tall, x0 - 1, y0, base) };
+  return { x: at.x, y: at.y, height: Math.min(37.5, Math.ceil((base + Math.max(0, at.lack)) * 2) / 2) };
 }
 
 /**
- * 往蓝图对象里加一座全息信标（原地改 bp，返回加的那座）；名称一行，说明多行。蓝图里已经有信标的不再加。
+ * 往蓝图对象里加一座全息信标（原地改 bp，返回加的那座）；名称一行，说明多行，icon 是标识图标的物品编号（0 不设）。蓝图里已经有信标的不再加。
  * near：'open' 找四周空的格子（有带的），'belt' 找传送带附近（无带的）
  */
-export function addBeaconTo(bp, { name = '', comment = '' }, { near = 'open' } = {}) {
+export function addBeaconTo(bp, { name = '', comment = '', icon = 0 }, { near = 'open' } = {}) {
   if (!bp.buildings.length || bp.buildings.some((b) => b.itemId === BEACON_ID)) return null;
   const text = String(comment).slice(0, MAX_COMMENT);
   const at = spotFor(bp.buildings, near);
   const parameters = new Int32Array(2048);
   parameters[0] = LOOK.color;
-  parameters[1] = LOOK.height;
-  parameters[2] = LOOK.radius;
+  parameters[1] = Math.round(at.height * 100);
+  parameters[2] = Math.round(LOOK.radius * 100);
   parameters[3] = LOOK.visibility;
   parameters[4] = LOOK.detail;
+  parameters[5] = icon;
   parameters[47] = text.length;
   parameters.fill(-2, 48, 48 + text.length);
   const b = {
