@@ -305,8 +305,9 @@ function layoutBlock(plan, g, o, x0) {
   const J = jOf(x0 + lead + hl);
   const cxOf = (i) => x0 + lead + hl + g.pitch * i + cuts.filter((j) => j <= i).length * gapW;
   const cxs = Array.from({ length: m }, (_, i) => cxOf(i));
-  // 排里留了空位（放供电）时东头也留一个：长的一排最东那段也有地方放配电站，能排成网格
-  const lastRight = cxs[m - 1] + hr + (cuts.length ? gapW : 0);
+  // 排里留了空位（放供电）时东头也留一个：长的一排最东那段也有地方放配电站，能排成网格（放完供电没用上就不留再排一次，noTrail）
+  const trailOn = cuts.length > 0 && !plan.noTrail;
+  const lastRight = cxs[m - 1] + hr + (trailOn ? gapW : 0);
   const rowsOut = []; // { cy, cxs }
   const belts = []; // { item, role, y（接站那头的 y）, cells（按「从站往外」的顺序，不含站口那段）, sorterYs }
   const sorters = []; // { cx, cy, side, off, beltY, d, item, role, row }
@@ -400,7 +401,7 @@ function layoutBlock(plan, g, o, x0) {
     }
   }
   const { feeds, pilers } = col ? collectZone(belts, sorters, plan, J) : { feeds: [], pilers: [] };
-  return { rows: rowsOut, belts, sorters, stubs, feeds, pilers, top: y - 1, xEnd: xEnd + (kind === 'pair' ? plan.sides.outer.length : 0), trail: cuts.length ? lastRight : null };
+  return { rows: rowsOut, belts, sorters, stubs, feeds, pilers, top: y - 1, xEnd: xEnd + (kind === 'pair' ? plan.sides.outer.length : 0), trail: trailOn ? lastRight : null };
 }
 
 /**
@@ -496,7 +497,10 @@ function cutsOf(m, k, pile = [], lead = 0) {
   const out = new Set(pile);
   if (k > 0) {
     const ends = [0, ...pile, m];
-    for (let s = 0; s + 1 < ends.length; s++) for (let j = ends[s] + (s ? k : Math.max(1, k - lead)); j < ends[s + 1]; j += k) out.add(j);
+    for (let s = 0; s + 1 < ends.length; s++) {
+      if (ends[s + 1] - ends[s] <= k) continue; // 这一段本来就不长于 k 台，不用另留
+      for (let j = ends[s] + (s ? k : Math.max(2, k - lead)); j < ends[s + 1]; j += k) out.add(j);
+    }
   }
   return [...out].sort((a, b) => a - b);
 }
@@ -1243,7 +1247,18 @@ export function oneTower(itemId, belts = 1, opts = {}) {
           const pw = placePower(d, gp, o);
           if (!pw || (tidyOnly && (!pw.tidy || pw.lost.size)) || !fits(withPower(d, pw))) break;
           const machines = p.rows * per(p) * m - pw.lost.size;
-          if (machines >= n) done = { d, pw, machines };
+          if (machines < n) continue;
+          done = { d, pw, machines };
+          // 东头留的空位供电没用上：不留再排一次（省一个空位宽）
+          if (d.plan.cuts.length && !p.noTrail) {
+            const edge = Math.max(...d.rows.map((r) => Math.max(...r.cxs))) + bodyHalf(gp)[1];
+            if (!pw.nodes.some((nd) => nd.x > edge)) {
+              const p2 = { ...p, noTrail: true };
+              const d2 = draft(p2, gp, o, spray);
+              const pw2 = d2 && placePower(d2, gp, o);
+              if (pw2 && !(tidyOnly && (!pw2.tidy || pw2.lost.size)) && fits(withPower(d2, pw2)) && p.rows * per(p) * m - pw2.lost.size >= n) done = { d: d2, pw: pw2, machines: p.rows * per(p) * m - pw2.lost.size };
+            }
+          }
         }
         if (!done) continue;
         const score = box169(done.d.box);

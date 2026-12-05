@@ -56,7 +56,15 @@ export function dsqInput(calc, opt = {}) {
     return n;
   };
   const subRecipes = [];
-  const proliferator = calc.spray ? `proliferatorMk${calc.spray.level}` : null;
+  let proliferator = calc.spray ? `proliferatorMk${calc.spray.level}` : null;
+  // 喷涂用的增产剂这条线自己也产（目标是增产剂 Mk.III 喷 Mk.III、喷 Mk.II 时 Mk.II 是中间产物）：从外面供的那份另起名字（同一种东西，
+  // 标签、增产效果照抄），不然 DSQ 把两份并成一种、当成全是机器产的，分拣器接不满那么多，generateConveyorBelts 一直铺空带停不下来、内存爆
+  // （用户 12/06：「无带的代码现在在线上的那个还是在崩溃啊,生成不出来, 增产剂 mk3」）
+  if (proliferator && calc.units.some((u) => recipeOf(u.recipeId).outputs.some((o) => o.id === itemMap[proliferator].iconId))) {
+    const n = `${proliferator}Spray`;
+    itemMap[n] ??= { ...itemMap[proliferator], name: n };
+    proliferator = n;
+  }
   for (const o of order) {
     if (o.spray) {
       subRecipes.push({ building: null, output: [{ name: proliferator, rate: amount(calc.spray.rate) / 60 }], input: null, acceleratorMode: -1, recipeID: 0 });

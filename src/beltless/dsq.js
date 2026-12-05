@@ -1870,6 +1870,7 @@ class Blueprint {
     // 排序，增产剂(取最高等级)、原料、终产物、多余产物(精炼油、氢、石墨烯、重氢)、其余中间产物
 		let newSummary = {};
 		let proliferator = ['proliferatorMk3', 'proliferatorMk2', 'proliferatorMk1'];
+		if (this.recipe.proliferator && !proliferator.includes(this.recipe.proliferator)) proliferator.unshift(this.recipe.proliferator); // input.js 另起名的喷涂用那份（这条线自己也产）
 		let outItem = ['refinedOil', 'hydrogen', 'graphene', 'deuterium'];
 		for (let key in proliferator) {
 			if (itemSummary[proliferator[key]] && itemSummary[proliferator[key]].toBuildingNum === 0) {
