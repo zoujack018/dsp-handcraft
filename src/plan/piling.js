@@ -99,6 +99,16 @@ export function pileCapOf(slot, pileModel = null) {
 }
 
 /**
+ * 产物带一条最多运多少（layout/belts.js 的 pileCap，超了拆带；规划前凑整台数的 plan/splitfit.js 也按它算）。
+ * slot：单条带每分钟的格位（BELT_SPEED × 60）；stack、sorterStack、pilers、pileModel 是 route 选项（见 route.js 的 DEFAULTS）。
+ * 集装分拣器叠层（sorterStack > 1）时按格位 × 层数、不指望集装机；开自动集装机时按 pileCapOf；都没有时就是单条带
+ */
+export function productCap(slot, stack, sorterStack, pilers, pileModel) {
+  const beltCap = slot * stack;
+  return (sorterStack || 1) > 1 ? Math.max(beltCap, slot * sorterStack) : Math.max(pilers ? Math.max(beltCap, pileCapOf(slot, pileModel)) : beltCap, slot);
+}
+
+/**
  * 取料 e 个（每分钟）：保守，只减物品、格位不多于物品数（取料的分拣器拿的是整个货物，这里当它不减格位）。
  * 减哪些：先把 2 层的减成单个、再减 3 层的、最后减 4 层的（4 层的过集装机不再变少，留着它对后面的集装机更保守）；
  * 都是单个了才减格位。改写并返回 c

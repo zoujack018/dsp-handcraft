@@ -808,6 +808,7 @@ function latBlocked(itemId, facs, g, o, station = true) {
 
 const TIDY_EXTRA = 2; // 排整齐最多比贪心多放几座配电站
 const FACE_TAKE = 1.5;
+const LONG = 4; // 一张图长宽比过这个才算太长，为形状多分几份（处理器 2 带一座站 128×40 是 3.2，不算长）
 const SHAPE_TOL = 0.15; // 挑排法时外框（16:9）比最好的大不超过 15% 的算差不多，里头挑用口少的（铁块 3 带照原图 6 个口的比 9 个口的外框大 11%）
 const FACE_PORTS = 3; // 份数一样时旧排法要比面对面双排少用几个口才换（普通双排两排并成一个口以后常少用 2 个，照原图优先就要 3 个） // 面对面双排要多分几份时，别的排法外框（16:9 外接框）大过它几倍才换
 
@@ -1301,21 +1302,29 @@ export function oneTower(itemId, belts = 1, opts = {}) {
       }
       if (ok) res = ok;
     }
-    // 一份就很长、或者几份叠起来很长（长宽比过 3）：再多分几份试试，叠起来（gridOf 排几行几列）更接近 16:9 就用；差不多的挑份数少的
+    // 一份就太长、或者几份叠起来太长（长宽比过 LONG）：再多分几份，用叠起来（gridOf 排几行几列）不再太长的最少份数；
+    // 多分 4 份还都太长，就挑最接近 16:9 的，差不多的挑份数少的。不太长的不为形状多分
     const shapeOf = (r) => {
       const b = withPower(r.best.d, r.best.pw);
       const gap = o.station === 'pls' ? STATION_GAP_PLS : STATION_GAP;
       const g2 = r.copies > 1 ? gridOf(r.copies, b.width, b.height, Math.max(b.width + 2, Math.ceil(gap / o.ew)), Math.max(b.height + 1, Math.ceil(gap)), lim) : { width: b.width, height: b.height };
       return { score: box169(g2), ratio: Math.max(g2.width / g2.height, g2.height / g2.width) };
     };
-    if (res.best && shapeOf(res).ratio > 3) {
+    if (res.best && shapeOf(res).ratio > LONG) {
       const cands = [{ res, ...shapeOf(res) }];
-      for (let c = res.copies + 1; c <= Math.min(need, res.copies + 4); c++) {
+      let short = null;
+      for (let c = res.copies + 1; c <= Math.min(need, res.copies + 4) && !short; c++) {
         const got = tryCopies(c);
-        if (got.best) cands.push({ res: got, ...shapeOf(got) });
+        if (!got.best) continue;
+        const x = { res: got, ...shapeOf(got) };
+        cands.push(x);
+        if (x.ratio <= LONG) short = x;
       }
-      const top = Math.min(...cands.map((x) => x.score));
-      res = cands.find((x) => x.score <= top * (1 + SHAPE_TOL) + 1e-9).res;
+      if (short) res = short.res;
+      else {
+        const top = Math.min(...cands.map((x) => x.score));
+        res = cands.find((x) => x.score <= top * (1 + SHAPE_TOL) + 1e-9).res;
+      }
     }
     return res;
   };

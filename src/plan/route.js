@@ -19,6 +19,7 @@ import { liftLegs, estimateLegs, rampLegs } from './layout/elevation.js';
 import { scoreLayout, preLegFloor, preLegSorterFloor, preLegWantFloor, preLegElevFloor, sorterPlanOf } from './layout/score.js';
 import { powerHoles } from './layout/powerholes.js';
 import { BELT_SPEED } from '../gamedata.js';
+import { productCap } from './piling.js';
 
 export { STATION_SIZE, TRUNK, STATION_COLS, STATION_SLOTS } from './layout/shared.js';
 
@@ -102,6 +103,10 @@ export const DEFAULTS = {
 /** 自动集装机（pilers）开着时单条带的运力（后处理按它放集装机，plan/addons.js 的 stackPilers），关着时 0。ro 是 route() 的选项 */
 export function stackCapOf(ro = {}) {
   return (ro.pilers ?? DEFAULTS.pilers) ? BELT_SPEED[ro.belt ?? DEFAULTS.belt] * (ro.stack ?? DEFAULTS.stack) * 60 : 0;
+}
+/** 产物带一条最多运多少（layout/belts.js 的 pileCap，超了拆带）。ro 是 route() 的选项，没写的按 DEFAULTS */
+export function productCapOf(ro = {}) {
+  return productCap(BELT_SPEED[ro.belt ?? DEFAULTS.belt] * 60, ro.stack ?? DEFAULTS.stack, ro.sorterStack ?? DEFAULTS.sorterStack, ro.pilers ?? DEFAULTS.pilers, ro.pileModel ?? DEFAULTS.pileModel);
 }
 /** 集装分拣器往带上叠几层（route 选项 sorterStack，见 DEFAULTS）：不小于 1 的整数，后处理放集装机用（plan/index.js 的 finishOne） */
 export function sorterStackOf(ro = {}) {

@@ -1,7 +1,7 @@
 // 每种物品的路线：挂通道（贪心集合覆盖）、定访问顺序和流向、落实成地面段和高架段
 import { BELT_SPEED, LAB_GAP, baseItem } from '../../gamedata.js';
 import { CH_PITCH, STATION_COLS, TOL, permutations } from './shared.js';
-import { pileCapOf } from '../piling.js';
+import { productCap } from '../piling.js';
 
 /**
  * 喷增产剂（opt.sprayItems）时给喷涂机留的直带空当：入口（原料）或最后一个生产访问的段尾，在 1 格出入口之外再多留这么多格，
@@ -327,10 +327,10 @@ export function routeItems(c) {
   // 物流站输出原料时可以集装（科技解锁后 1~4 层），原料带的运力随之翻倍；产物带见下面的 pileCap
   const rawCap = beltCap * Math.max(1, opt.station?.stack ?? opt.externalStack ?? 1);
   // 产物带一条最多运 pileCap，不到这个量不拆带。自动集装机（opt.pilers）：分拣器放上带的是单个物品，带上每放约 1700/分过一台集装机
-  // （放在哪儿是后处理，plan/addons.js 的 stackPilers），一条带按 plan/piling.js 的 pileCapOf 算（opt.pileModel）；关掉时和单条带一样。
+  // （放在哪儿是后处理，plan/addons.js 的 stackPilers），一条带按 plan/piling.js 的 pileCapOf 算（opt.pileModel；整个式子是 piling.js 的 productCap）；关掉时和单条带一样。
   // 集装分拣器放上带的本来就叠 sorterStack 层（route.js 的 DEFAULTS）：大于 1 时按单条带格位 × 层数拆带、不指望集装机
   // （那要一条带好几台集装机，搜索看不见放不放得下）
-  const pileCap = (opt.sorterStack || 1) > 1 ? Math.max(beltCap, BELT_SPEED[opt.belt] * 60 * opt.sorterStack) : Math.max(opt.pilers ? Math.max(beltCap, pileCapOf(BELT_SPEED[opt.belt] * 60, opt.pileModel)) : beltCap, BELT_SPEED[opt.belt] * 60);
+  const pileCap = productCap(BELT_SPEED[opt.belt] * 60, opt.stack, opt.sorterStack, opt.pilers, opt.pileModel);
   // 排物品的顺序：只能走某一个通道的先排，能二选一的后排（让它们去轨道少的那边）；原料入口随时可以多开，最后排
   const flex = (f) => {
     if (f.producer === 'RAW') return 3;

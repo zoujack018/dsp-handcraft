@@ -6,6 +6,7 @@ import { SORTER_SPEED } from '../../src/plan/sorters.js';
 import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
 import { buildGraph } from '../../src/plan/graph.js';
+import { fitSplits } from '../../src/plan/splitfit.js';
 import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, SPRAY_POWER } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
 import { validate } from '../../src/plan/validate.js';
@@ -800,6 +801,14 @@ function sprayOf(p) {
  * 自动集装机多半也没解锁：带上不叠（route.js 的 pilers）
  */
 const earlyGame = (p) => !p.station && (!p.power || p.power === 'tesla') && String(p.belt) === '1' && String(p.smelter) === '2302' && String(p.assembler) === '2303' && !sprayOf(p).level;
+/**
+ * 规划器 routeOptions 里决定产物带运力的几项（route.js 的 productCapOf）：planOne 展开它，规划前凑整台数（fitSplits）也用它，两处一样
+ */
+const capOptions = (p) => ({
+  belt: Number(p.belt),
+  ...(earlyGame(p) ? { pilers: false } : {}), // 全部选最低配置：当作没解锁自动集装机
+  ...(sorterStackOf(p) > 1 ? { sorterStack: sorterStackOf(p) } : {}), // 集装分拣器往带上叠几层（route.js 的 sorterStack），1 层时不写
+});
 /** 页面的「箱子」+「物流配送器」→ plan/storage.js 的 SUPPLY 键：side-s / side-l 是左侧一列仓组，放配送器就是 sdist-s / sdist-l；box-s / box-l 也照旧认 */
 const supplyOf = (p) => (!p.station && p.supply ? (p.dist === '1' ? p.supply.replace(/^box/, 'dist').replace(/^side/, 'sdist') : p.supply) : null);
 /**
@@ -839,7 +848,9 @@ async function run(p, id = 0) {
   // 各轮退火分给各线程：轮数补成线程数的整数倍，墙上时间不变，搜得更广（4 线程时细档 6 轮补成 8 轮）
   const restarts = pool ? Math.ceil(effort.restarts / pool.size) * pool.size : effort.restarts;
   // 网页不切块：大产线切块只在命令行和 tools/exam 里（src/plan/modules.js）
-  const est = estimateSeconds(calculate(input), effort, p, pool ? pool.size : 1);
+  // 要拆带的中间产物整台凑不齐时给它的生产组多放一两台（src/plan/splitfit.js），估时和规划用同一份
+  const calc = fitSplits(calculate(input), capOptions(p));
+  const est = estimateSeconds(calc, effort, p, pool ? pool.size : 1);
   activeId = id;
   const preview = previewer(id, est, restarts, pool ? pool.size : 1, effort.untilTarget?.maxMs ?? null);
   curPreview = preview;
@@ -847,7 +858,7 @@ async function run(p, id = 0) {
   const helpers = tracked(pool, id, est, restarts, preview);
   // 每搜完一轮（含没达标接着搜的）报一次
   const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible, target: r.target });
-  return planOne(calculate(input), p, helpers, effort, restarts, onRound, preview);
+  return planOne(calc, p, helpers, effort, restarts, onRound, preview);
 }
 
 /**
@@ -919,7 +930,7 @@ function forecast(p) {
       const e = launchEnergy(LG, r);
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, ...rare };
     }
-    const calc = calculate(lineInput(p, targets, frac));
+    const calc = fitSplits(calculate(lineInput(p, targets, frac)), capOptions(p)); // 同 run()：台数、用电和生成出来的一样
     const by = new Map();
     for (const u of calc.units) by.set(u.factory, (by.get(u.factory) ?? 0) + (u.labs ?? u.count));
     const est = estimateSeconds(calc, EFFORT[p.effort || 'normal'], p, helperCount());
@@ -950,13 +961,14 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
   let options;
   let once;
   try {
+    const { belt, ...capMore } = capOptions(p);
     options = {
       ...effort,
       restarts,
       // 「蓝图长宽比」N：排版内核往宽 : 长 = N : 1 排（aspectTarget，覆盖档位默认的 16:9），长边比短边的上限 aspectCap 所有内核都守
       ...(p.aspect ? { aspectTarget: Number(p.aspect) } : {}),
       routeOptions: {
-        belt: Number(p.belt),
+        belt,
         sorter: Number(p.sorter),
         maxAspect: aspectCap(p),
         maxWidth: null, // 宽、长跟着「建设纬度」走（规划器按纬度区封顶，plan/index.js）
@@ -964,8 +976,8 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
         ...(p.core ? { core: p.core } : {}), // 内核 master / typeset / auto（src/plan/index.js 的 planCore），页面上没有开关；不写按档位（EFFORT 的 core）
         // 传送带重走（src/plan/reroute.js）：各档都开，只重走挑中的那张、哪一项都不比原来差才换上
         reroute: true,
-        ...(earlyGame(p) ? { noLift: true, pilers: false } : {}), // 全部选最低配置：当作没解锁超级磁场、自动集装机
-        ...(sorterStackOf(p) > 1 ? { sorterStack: sorterStackOf(p) } : {}), // 集装分拣器往带上叠几层（route.js 的 sorterStack），1 层时不写
+        ...(earlyGame(p) ? { noLift: true } : {}), // 全部选最低配置：当作没解锁超级磁场（自动集装机在 capOptions 里）
+        ...capMore, // pilers、sorterStack，见 capOptions
         ...(pilerTechOf(p) > 0 ? { pileTech: pilerTechOf(p) } : {}), // 「集装分拣器改良」等级（以后按它算分拣器速度，现在规划器还不读），没研究时不写
       },
       station: p.station ? { type: p.station === 'pls' ? 'pls' : 'ils', place: p.station === 'ils-side' ? 'side' : 'edge', stack: Number(p.pile || 1), slots: { warper: p.station !== 'pls' && p.warper === '1', keepFree: Number(p.spray || 0) > 0 } } : null,
@@ -1182,6 +1194,7 @@ function describePlan(plan, calc, p, effort, threadCount) {
       // 出图的是哪个内核（p.core 写明的为准，不写按档位）；auto 换过的 coreSwitch 记着排版内核搜了几段、热启动没有（warm）
       core: plan.coreSwitch ? 'master' : (p.core || effort.core) === 'auto' ? 'typeset' : p.core || effort.core || 'master',
       coreSwitch: plan.coreSwitch ?? null,
+      splitFit: calc.splitFit ?? null, // 规划前给拆带凑不齐的组多放了几台（src/plan/splitfit.js），控制台的规划细节每项写一行
       power: L.power
         ? {
             name: L.power.name,

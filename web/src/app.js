@@ -2337,6 +2337,8 @@ function fillNotes(d) {
   if (d.metrics.stationFallback) li.push('<li class="err">物流站没放进空地，改成了靠左侧站列。可以在「外部供应」里拆出一部分再试。</li>');
   if (d.metrics.coreSwitch) dev.push(`内核：排版内核搜了 ${d.metrics.coreSwitch.segments} 段还不可行，换主干内核${d.metrics.coreSwitch.warm ? '从排版内核最好那张接着排（热启动）' : '从头排了一遍'}`);
   else if (d.metrics.core === 'typeset') dev.push('内核：排版内核');
+  // 规划前给拆带凑不齐的组多放的台数（src/plan/splitfit.js）
+  for (const s of d.metrics.splitFit ?? []) dev.push(`拆带凑整：${s.item} 多放 ${s.to - s.from} 台${s.factory}（${s.from} → ${s.to}），分 ${s.belts} 条带才凑得齐`);
   if (!d.feasible && d.metrics.factories > 120) li.push(`<li class="err">产线太大，排不下。可以在「外部供应」里把电路板、处理器这类中间产物设为外部供应，分开生成。</li>`);
   // 要超级磁场的：原地竖直升降（垂直传送带）、一格升一层的陡坡（worker.js 的 steep）
   const tech = [d.metrics.lifted && '直上直下的垂直传送带', d.metrics.steep && '一格升一层的陡坡'].filter(Boolean);
