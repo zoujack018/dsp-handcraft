@@ -904,12 +904,12 @@ function forecast(p) {
   try {
     if (p.layout === 'tower') {
       // 一塔一物：照 towerRun 出一遍（几毫秒到一百多毫秒，不用搜）；几份叠成一张（这张的台数、用电已经是整张的），叠不下要贴几张再乘上
-      if (!targets.every((t) => t.rate > 0)) return { error: '要几带需要是正数。', chainItems, supplied, ...rare };
+      if (p.full !== '1' && !targets.every((t) => t.rate > 0)) return { error: '要几带需要是正数。', chainItems, supplied, ...rare };
       if (targets.length > 1) return { error: TOWER_ONLY, chainItems, supplied, ...rare };
-      const r = oneTower(targets[0].target, targets[0].rate, towerOptions(p, frac.recipes, targets[0].target));
+      const r = towerOf(targets[0].target, targets[0].rate, towerOptions(p, frac.recipes, targets[0].target));
       const k = r.sheets;
       const e = towerEnergy(r);
-      return { machines: r.machines * k, byFactory: [{ name: r.factoryName, count: r.machines * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [targets[0].target], supplied: r.inputs.map((x) => ITEMS.get(x.id)?.name), tower: { belts: r.belts, rate: r.outRate, stack: r.stack, sheets: k }, ...rare };
+      return { machines: r.machines * k, byFactory: [{ name: r.factoryName, count: r.machines * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [targets[0].target], supplied: r.inputs.map((x) => ITEMS.get(x.id)?.name), tower: { belts: r.belts, rate: r.outRate, stack: r.stack, sheets: k, full: r.full?.belts ?? null }, ...rare };
     }
     if (!targets.every((t) => t.rate > 0)) return { error: '每分钟产量需要是正数。', chainItems, supplied, ...rare };
     if (frac.on && frac.isGoal) {
@@ -1427,16 +1427,28 @@ function towerOptions(p, recipes, target) {
     power: p.power === 'tesla' || p.power === 'substation' ? p.power : '',
     warper: p.warper === '1',
     recipe: rid > 0 ? rid : null,
+    full: p.full === '1', // 左栏「满载模式」：不看几带，排一座站最多的带数
   };
+}
+// 满载模式找一座站最多几带要试好几次（大图几秒），预估和生成用同一份（只留最近几份）
+const towerCache = new Map();
+function towerOf(target, rate, opts) {
+  if (!opts.full) return oneTower(target, rate, opts);
+  const key = JSON.stringify([target, opts]);
+  if (!towerCache.has(key)) {
+    if (towerCache.size >= 4) towerCache.delete(towerCache.keys().next().value);
+    towerCache.set(key, oneTower(target, rate, opts));
+  }
+  return towerCache.get(key);
 }
 function towerRun(targets, frac, p) {
   const t0 = performance.now();
   if (targets.length > 1) return { error: TOWER_ONLY };
   const target = targets[0].target;
-  if (!(targets[0].rate > 0)) return { error: '要几带需要是正数。' };
+  if (p.full !== '1' && !(targets[0].rate > 0)) return { error: '要几带需要是正数。' };
   let r;
   try {
-    r = oneTower(target, targets[0].rate, towerOptions(p, frac.recipes, target));
+    r = towerOf(target, targets[0].rate, towerOptions(p, frac.recipes, target));
   } catch (e) {
     return { error: String(e.message).replace(/^一塔一物：/, '') };
   }

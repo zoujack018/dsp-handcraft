@@ -14,8 +14,8 @@ import { BELTLESS_OVER } from './limits.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
-const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', warper: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100 };
-const OPTION_NAMES = ['layout', 'assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
+const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', warper: '0', full: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100 };
+const OPTION_NAMES = ['layout', 'assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'full', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
 const STATUS_TEXT = {
   ok: '只用熔炉、制造台和化工厂就能做',
   partial: '产线里有原油精炼厂等，选中后会请你把相关中间产物设为外部供应',
@@ -819,9 +819,12 @@ $('goals').addEventListener('input', (e) => e.target.dataset.belts && syncTowerR
 const towerPerBelt = () => ({ 1: 360, 2: 720, 3: 1800 })[document.querySelector('input[name="belt"]:checked')?.value] * (Number(document.querySelector('input[name="pile"]:checked')?.value) || 1);
 /** 一塔一物：目标输入框下面写要的几带折成每分钟多少；换传送带、站叠层时跟着变（每处改设置都经过 saveSettings） */
 function syncTowerRates() {
+  const full = document.querySelector('input[name="full"]:checked')?.value === '1'; // 「满载模式」开着：不看几带，输入框灰掉
   document.querySelectorAll('#goals .goal-rate').forEach((el) => {
-    const belts = Number(document.querySelector(`#goals input[data-i="${el.dataset.i}"]`)?.value);
-    el.textContent = belts > 0 ? `= ${fmt(belts * towerPerBelt())}/分` : '';
+    const input = document.querySelector(`#goals input[data-i="${el.dataset.i}"]`);
+    if (input) input.disabled = full;
+    const belts = Number(input?.value);
+    el.textContent = full ? '满载：排一座站最多的带数' : belts > 0 ? `= ${fmt(belts * towerPerBelt())}/分` : '';
   });
 }
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
@@ -1379,7 +1382,7 @@ function renderForecast() {
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
   const rest = [d.seconds > 0 && !flatMode() && !bigLine(d) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
   // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）
-  if (d.tower) rest.unshift(`产量 ${fmt(d.tower.rate * d.tower.sheets)}/分${d.tower.stack > 1 ? `（${d.tower.stack} 份叠成一张）` : ''}${d.tower.sheets > 1 ? `（要贴 ${d.tower.sheets} 张，每张 ${fmt(d.tower.rate)}/分）` : ''}`);
+  if (d.tower) rest.unshift(`产量 ${fmt(d.tower.rate * d.tower.sheets)}/分${d.tower.full ? `（满载 ${fmt(d.tower.full)} 带）` : ''}${d.tower.stack > 1 ? `（${d.tower.stack} 份叠成一张）` : ''}${d.tower.sheets > 1 ? `（要贴 ${d.tower.sheets} 张，每张 ${fmt(d.tower.rate)}/分）` : ''}`);
   $('forecast').textContent = `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
 }
 $('spec').addEventListener('submit', (e) => {
@@ -1391,7 +1394,7 @@ $('spec').addEventListener('submit', (e) => {
     setStatus(catalog.length ? '先点左上角选一个目标产物。' : '物品列表还在加载，稍等一秒再点。', true);
     return;
   }
-  const badRate = state.targets.findIndex((t) => !(goalAmount(t) > 0));
+  const badRate = towerMode() && state.full === '1' ? -1 : state.targets.findIndex((t) => !(goalAmount(t) > 0)); // 满载不看几带
   if (badRate >= 0) {
     setStatus(towerMode() ? '要几带需要是正数。' : '每分钟产量需要是正数。', true);
     document.querySelector(`#goals input[data-i="${badRate}"]`)?.focus();

@@ -151,6 +151,7 @@ button { -webkit-tap-highlight-color: transparent; }
 body.tower-mode #ext-edit, body.tower-mode .seg[data-name="effort"], body.tower-mode #supply-field, body.tower-mode #dist-field,
 body.tower-mode #fracengine-field, body.tower-mode .seg[data-name="aspect"], body.flat-mode .seg[data-name="effort"], body.flat-mode #dist-field,
 body.tower-mode .pill-wrap[data-option="logistics"] .pill-menu > [data-value=""], body:is(.tower-mode, .flat-mode) .pill-wrap[data-option="logistics"] .pill-menu > [data-item="box"] { display: none; }
+body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有一塔一物有 */
 .rm, .chips li button { display: grid; place-items: center; width: 24px; height: 28px; padding: 0; font-size: 0; color: var(--text-3); background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
 .rm::before, .chips li button::before { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--u-x) center / contain no-repeat; mask: var(--u-x) center / contain no-repeat; }
 .rm:hover, .chips li button:hover { color: var(--text); background: var(--raised); }
@@ -984,6 +985,13 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
         <label><input type="radio" name="layout" value="line"><span>直接生成</span></label>
         <label><input type="radio" name="layout" value="flat"><span>无带生成</span></label>
         <label><input type="radio" name="layout" value="tower"><span>一塔一物</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" data-name="full" id="full-field">
+      <legend>满载模式<span class="help" tabindex="0" role="note" aria-label="打开时不看要几带，直接排这种产物一座物流站能接的最多带数：站有 12 个口，每个口一条带，原料、产物都占口，按每种东西要几个口算到 12 个为止">?</span></legend>
+      <div class="opts">
+        <label><input type="radio" name="full" value="1"><span>开</span></label>
+        <label><input type="radio" name="full" value="0"><span>关</span></label>
       </div>
     </fieldset>
     <fieldset class="seg" data-name="effort">
