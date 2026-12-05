@@ -378,17 +378,6 @@ export function emitBlueprint(graph, layout, opt = {}) {
     if (outPort) label(bs[bs.length - 1], chain.itemId, f.consumers.filter((c) => c.to === 'OUT').reduce((a, c) => a + c.rate, 0)); // 成品出口
   }
 
-  // ---------- 翘曲器带（plan/stations.js 的 linkWarpers）：从存翘曲器那座站的出站口到别的站的进站口 ----------
-  for (const w of layout.warperLinks || []) {
-    const bs = build(w.cells);
-    if (!bs.length) continue;
-    bs[0].inputObjIdx = stationB[w.from.k].index;
-    bs[0].inputFromSlot = w.from.slot;
-    const last = bs[bs.length - 1];
-    last.outputObjIdx = stationB[w.to.k].index;
-    last.outputToSlot = w.to.slot;
-  }
-
   // ---------- 增产剂带（可能几条）、喷涂机、自动集装机（plan/addons.js 的摆法） ----------
   for (const pl of layout.proLines || []) {
     const bs = build(pl.cells);

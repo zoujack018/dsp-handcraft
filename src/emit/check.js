@@ -1,7 +1,7 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
 import { fromStr, toStr } from '../codec/parser.js';
-import { RECIPES, ITEMS, EXTRA_MODELS, factory, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, POWER_OVER_Z, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SLOT_DEPTH, latZone } from '../gamedata.js';
+import { RECIPES, ITEMS, EXTRA_MODELS, factory, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, POWER_OVER_Z, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SLOT_DEPTH, latZone, narrowestEW } from '../gamedata.js';
 import { POWER, powerReach } from '../plan/power.js';
 import { latitudeClashes } from './latitude.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
@@ -272,12 +272,15 @@ export function checkBlueprint(str, opt = {}) {
     // 宽不能超过那条带一圈的格数（游戏代码：超了报区域放不下，BlueprintUtils.GenerateAreaGratBoxByBPData）
     const cols = bp.areas.length === 1 ? bp.areas[0].size.x : bp.dragBoxSize.x;
     if (bp.areas.length === 1 && cols > zone.cells) err(`图宽 ${cols} 格，${zone.name}的纬度带一圈只有 ${zone.cells} 格，贴不下`);
-    const clashes = latitudeClashes(B, zone.ew);
-    const pct = (zone.ew * 100).toFixed(1);
+    // 不封顶的那两档（网页左栏，gamedata.js 的 freeZone）：单区蓝图比纬度带高就贴不进那条带，按这么高的图在那一片能贴到的最窄的格查
+    // （无带蓝图照 DSQ 写 1×1，照那档最窄的查）
+    const ew = zone.free && bp.areas.length === 1 ? Math.max(zone.ew, narrowestEW(rows)) : zone.ew;
+    const clashes = latitudeClashes(B, ew);
+    const pct = (ew * 100).toFixed(1);
     for (const c of clashes) err(`东西向按${zone.name}最窄的格（赤道的 ${pct}%）算，${name(c.a.itemId)} ${c.a.index} 和${name(c.b.itemId)} ${c.b.index} 会撞`);
     const counts = {};
     for (const c of clashes) counts[c.what] = (counts[c.what] ?? 0) + 1;
-    latStats = { zone: zone.key, ew: zone.ew, rows: zone.rows, clashes: counts };
+    latStats = { zone: zone.key, ew, rows: zone.rows, clashes: counts };
   }
   // 坐标取整：垂直升降处较低的几节带子会错开 0.0016 的倍数（antian 的写法），按所在格子算
   const P = (b) => {
@@ -474,7 +477,7 @@ export function checkBlueprint(str, opt = {}) {
     if (twisted) warnings.push(`有 ${twisted} 处一边转弯一边升降（升降那一格进出方向不同），游戏里能用，但带子会拧着，不好看`);
   }
 
-  // 翘曲器带（plan/stations.js 的 linkWarpers）：进站口不对应存储格也行——顺着带子往上游找，源头是别的星际站存翘曲器那格的出站口
+  // 翘曲器带（站与站之间送翘曲器的带子，玩家自己的蓝图里有）：进站口不对应存储格也行——顺着带子往上游找，源头是别的星际站存翘曲器那格的出站口
   // （传送带送进星际物流站的翘曲器自动进站里专门的翘曲器仓，不占物品格）
   const warperFeed = (b) => {
     let cur = b;

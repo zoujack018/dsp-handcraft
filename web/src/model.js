@@ -72,11 +72,6 @@ export function renderModel(graph, L) {
   });
   // 增产剂带（可能几条：从物流站空口或边缘入口出来，横穿各台喷涂机背后那格）
   for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, cells: pl.cells, inPort: !pl.station, outPort: false });
-  // 翘曲器带（站与站之间）
-  if (L.warperLinks?.length) {
-    items[1210] = { name: ITEMS.get(1210).name, letter: 'w', rate: 0 };
-    for (const w of L.warperLinks) routes.push({ itemId: 1210, cells: w.cells, inPort: false, outPort: false });
-  }
   // 喷涂机、自动集装机画成压在带子上的小符号（drawing.js 的 devices）
   const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater' })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' }))];
   // 箱子供货的储物仓、储液罐（plan/storage.js）：各个仓（叠起来的画一个）、储液罐，仓口的分拣器和工厂的一起画

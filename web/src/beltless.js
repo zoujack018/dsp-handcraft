@@ -55,7 +55,7 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
   };
   // 带子区（接了站时每块）一组：站身、带子、分拣器、喷涂机、进出口的圈、图标，外沿
   const groups = (parts ?? [null]).map(() => ({ base: [], routes: [], arms: [], devices: [], ports: [], icons: [], x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }));
-  const free = []; // 不归哪一块的带子（站和站之间的翘曲器带：拖过以后要重接，app.js 先藏起来）
+  const free = []; // 不归哪一块的带子（增产剂带：拖过以后要重接，app.js 先藏起来）
   const zgrow = (g, x, y, hw, hh) => {
     g.x0 = Math.min(g.x0, x - hw);
     g.y0 = Math.min(g.y0, y - hh);

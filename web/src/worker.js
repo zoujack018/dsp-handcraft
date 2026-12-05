@@ -12,7 +12,7 @@ import { validate } from '../../src/plan/validate.js';
 import { emitBlueprint, stationSettings, chainTiles } from '../../src/emit/blueprint.js';
 import { beltStats } from '../../src/plan/reroute.js';
 import { checkBlueprint, checkAreas } from '../../src/emit/check.js';
-import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, latZone, crossBands, defaultRecipe, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
+import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, defaultRecipe, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
 import { renderModel, groupLabels } from './model.js';
 import { autoWatcher, previewShapeOk } from './autowatch.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
@@ -32,7 +32,7 @@ import { annealedFit, annealedEstimate } from '../../src/fractionate/anneal.js';
 import { fromStr, toStr } from '../../src/codec/parser.js';
 import { addBeaconTo } from '../../src/codec/beacon.js';
 import { beaconWords, lineOfCalc, partsOf } from './beacon.js';
-import { beltlessBlueprint, beltlessZoned, beltlessMulti, sizeArea, copiesPerPlanet, mergeAreas, crossPerPlanet } from '../../src/beltless/index.js';
+import { beltlessBlueprint } from '../../src/beltless/index.js';
 import { dsqInput } from '../../src/beltless/input.js';
 import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'; // 珍奇默认、默认外部供应（考卷也用这一份）
 
@@ -802,23 +802,22 @@ function sprayOf(p) {
 const earlyGame = (p) => !p.station && (!p.power || p.power === 'tesla') && String(p.belt) === '1' && String(p.smelter) === '2302' && String(p.assembler) === '2303' && !sprayOf(p).level;
 /** 页面的「箱子」+「物流配送器」→ plan/storage.js 的 SUPPLY 键：side-s / side-l 是左侧一列仓组，放配送器就是 sdist-s / sdist-l；box-s / box-l 也照旧认 */
 const supplyOf = (p) => (!p.station && p.supply ? (p.dist === '1' ? p.supply.replace(/^box/, 'dist').replace(/^side/, 'sdist') : p.supply) : null);
-/** 页面参数 → calculate() 的参数。lat：左栏「纬度」（赤道 / 中纬 / 高纬 / 极地，gamedata.js 的 LAT_ZONES），按那片最窄的格子排间距、图高不超过那片的纬度带；没有时按赤道 */
-/** 左栏「建设纬度」选中的几档（'equator,mid' 这样连着写），没有或不认识的按赤道 */
-const zonesOf = (p) => {
-  const ks = String(p.lat ?? '').split(',').filter((k) => LAT_ZONE_KEYS.includes(k));
-  return ks.length ? ks : ['equator'];
-};
 /**
- * 按哪一档排：只选一档就是它；连着选了几档本来要出跨过分割线的蓝图（还没做），先按选中最北的那档排（北边的图贴在南边那几档也不撞、也放得下）。
- * 'none' 是开页测速那条线用的，照改纬度区以前的赤道紧凑间距排（测速和 TIME_MODEL 拟合时一样）
+ * 左栏「建设纬度」两档（用户 12/05 晚：「改为赤道和高纬度吧,跟以前一样」，图高不封顶）：赤道（equator）、高纬度（high，到 64.8°，
+ * gamedata.js 的 freeZone）。以前存的中纬、高纬、极地（连着选几档的也是）都按高纬度。'none' 是开页测速那条线用的，
+ * 照改纬度区以前的赤道紧凑间距排（测速和 TIME_MODEL 拟合时一样）
  */
-const zoneOf = (p) => (p.lat === 'none' ? null : zonesOf(p).sort((a, b) => LAT_ZONE_KEYS.indexOf(a) - LAT_ZONE_KEYS.indexOf(b)).at(-1));
+const zoneOf = (p) => (p.lat === 'none' ? null : String(p.lat ?? '').split(',').some((k) => k !== 'equator' && LAT_ZONE_KEYS.includes(k)) ? 'high' : 'equator');
+/** 那一档不封顶的样子（gamedata.js 的 freeZone：间距照最窄的格，rows、cells 是 Infinity），没选（测速那条线）为 null */
+const zoneFor = (p) => (zoneOf(p) ? freeZone(zoneOf(p)) : null);
+/** 结果里给页面写「按哪档排」的那几项 */
+const zoneInfo = (z) => (z ? (({ name, from, to }) => ({ name, from, to }))(freeZone(typeof z === 'object' ? z.key : z)) : null);
 function lineInput(p, targets, frac) {
   // 供货（不接物流站时）：原料、成品换成排进行里的储物仓（plan/storage.js 的 storeUnits），液体照旧在外面接储液罐
   const supply = supplyOf(p);
   const store = supply ? { supply, storeSorter: Number(p.sorter), storeLayers: Number(p.labstack || 15), storeBelt: Number(p.belt || 3) } : null;
   const sp = sprayOf(p);
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zoneOf(p) ? { zone: zoneOf(p) } : null), ...store };
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zoneOf(p) ? { zone: zoneOf(p), zoneCap: false } : null), ...store };
 }
 
 async function run(p, id = 0) {
@@ -1003,7 +1002,7 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
   if (effort.untilTarget) {
     const blueprintOk = (pl) => {
       const r = emitBlueprint(pl.graph, pl.layout, { belt: Number(p.belt), sorter: Number(p.sorter) });
-      return !r.issues.length && checkBlueprint(r.str, { noTech: earlyGame(p), zone: zoneOf(p) }).ok;
+      return !r.issues.length && checkBlueprint(r.str, { noTech: earlyGame(p), zone: zoneFor(p) }).ok;
     };
     const stopAt = Date.now() + effort.untilTarget.maxMs - (plan.ms ?? 0);
     for (let k = 1; k <= 3 && plan.targetMet && !blueprintOk(plan) && stopAt - Date.now() > 5000; k++) {
@@ -1110,7 +1109,7 @@ function patchStation({ str, k, storage = [], set = null }) {
 
 /**
  * 陡坡的步数：相邻两节不在同一格、一格升降超过半层（要超级磁场，docs/game-rules.md 第 34、38 条）。
- * 带子和 beltStats（src/plan/reroute.js）一样：每条链的主链和劈开的那半、翘曲器带、增产剂带
+ * 带子和 beltStats（src/plan/reroute.js）一样：每条链的主链和劈开的那半、增产剂带
  */
 function steepSteps(L) {
   const runs = [];
@@ -1118,7 +1117,6 @@ function steepSteps(L) {
     const t = chainTiles(L, ch);
     runs.push(t.main, ...t.extra);
   }
-  for (const w of L.warperLinks || []) runs.push(w.cells);
   for (const pl of L.proLines || []) runs.push(pl.cells);
   let n = 0;
   for (const t of runs)
@@ -1148,7 +1146,7 @@ function describePlan(plan, calc, p, effort, threadCount) {
   const v = validate(plan.graph, L);
   const text = blueprintText(L, calc.label);
   const { str, issues } = emitBlueprint(plan.graph, L, { belt: Number(p.belt), sorter: Number(p.sorter), ...text, targetId: calc.targetId, icons: calc.targets.map((t) => t.itemId), stationPrefs: p.stationPrefs });
-  const check = checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone }); // 最低配置按没解锁超级磁场的存档查（原地竖直升降、太陡的坡都报错）；按选的纬度区查
+  const check = checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null }); // 最低配置按没解锁超级磁场的存档查（原地竖直升降、太陡的坡都报错）；按选的那档查（不查图高）
   const labels = groupLabels(plan.graph.groups); // 图例的字母和图上一样（熔炉用小写字母）
   const bs = beltStats(L); // 带子量，和重走守门同一个口径（src/plan/reroute.js）
   const energy = energyOf(calc, L, p);
@@ -1194,7 +1192,7 @@ function describePlan(plan, calc, p, effort, threadCount) {
     },
     groups: plan.graph.groups.map((g) => ({ letter: labels.get(g.id) ?? g.letter, item: g.item, factory: g.factory, count: g.count, levels: g.levels ?? 1 })),
     // 按哪片纬度排的（左栏「纬度」；页面检查栏写一句：别转 90°）
-    zone: calc.zone ? { ...(({ name, from, to }) => ({ name, from, to }))(latZone(calc.zone)), picked: zonesOf(p).map((k) => latZone(k).name) } : null,
+    zone: zoneInfo(calc.zone),
     byproducts: calc.byproducts.map((b) => ({ name: b.item, rate: b.rate, of: ITEMS.get(b.of).name })),
     made: madeOf(calc),
     recipes: calc.units.filter((u) => recipeChoices(u.itemId)[0]?.id !== u.recipeId).map((u) => ({ item: u.item, recipe: u.recipe })),
@@ -1203,9 +1201,9 @@ function describePlan(plan, calc, p, effort, threadCount) {
       coaters: L.coaters?.length ?? 0,
       pilers: L.pilers?.length ?? 0,
       notes: [...(L.addonNotes ?? []), ...(L.warperNotes ?? []), ...(L.storeNotes ?? [])],
-      // 翘曲器整张一格（plan/stations.js 的 linkWarpers）：哪座站存、送到哪几座
+      // 翘曲器每站一格（plan/stations.js 的 storeWarpers）：存了的几座、一共几座
       warper: (L.stations || []).some((st) => st.items.some((it) => it.role === 'warper'))
-        ? { home: (L.stations || []).findIndex((st) => st.items.some((it) => it.role === 'warper')) + 1, to: (L.warperLinks || []).map((w) => w.to.k + 1) }
+        ? { n: L.stations.filter((st) => st.items.some((it) => it.role === 'warper')).length, of: L.stations.length }
         : null,
       lines: (L.proLines || []).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : pl.store != null ? `储物仓（${L.stores[pl.store].side < 0 ? '左' : '右'}边）` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
     },
@@ -1249,12 +1247,10 @@ function withBeacon(str, line, p, near = 'open') {
 /**
  * 无带蓝图（量产计算器「生成无带蓝图」、无带生成）：照页面的设置算产线、拼 DSQ 无带流生成器的输入（src/beltless/input.js），出整张、重新摆放
  * （带子区、物流站照画布上拖到的地方放），解出建筑表、跑独立检查。
- * 左栏「建设纬度」：只选一档按那档排（东西向按那档最窄的格，图高、宽不超过那档的纬度带），一张放不下就把产量平分成几份、每份一样；
- * 连着选相邻的两档出跨线蓝图（beltlessMulti：整条线一张放得下南边那档就出单张，不然线南、线北各一条完整的线拼成两区蓝图）。
- * msg.copies、msg.latKey：照出图时的那一档、份数重出（复制时照拖到的位置重出）
+ * 左栏「建设纬度」：东西向按那档最窄的格（gamedata.js 的 freeZone）；一张出完、图高不封顶，区域照 DSQ 写 1×1（同 3.5.2，游戏不拦跨分割线）
  */
 function beltlessRun(msg, p, targets, frac) {
-  const keys = zoneOf(p) ? zonesOf(p) : null;
+  const lat = zoneFor(p);
   const opts = {
     zoneAt: msg.zoneAt,
     partShift: msg.partShift,
@@ -1262,59 +1258,19 @@ function beltlessRun(msg, p, targets, frac) {
     sorter: Number(p.sorter),
     belt: Number(p.belt),
     power: p.power,
-    ...(keys ? {} : { wide: true }), // 没选纬度（测速那条线）照老的：化工厂、精炼厂东西向多留间距
+    ...(lat ? { lat } : { wide: true }), // 没选纬度（测速那条线）照老的：化工厂、精炼厂东西向多留间距
     aspect: p.aspect ? Number(p.aspect) : undefined, // 挑机器排布宽度时往这个比例靠
     limits: { maxWidth: null, maxHeight: null, maxAspect: aspectCap(p) },
   };
-  // 整条线的 f 那么多那一块（f 是 1/k 时照 k 份除，同分几份）
-  const planOf = (f) => {
-    const k = Math.round(1 / f);
-    const part = f >= 1 ? targets : targets.map((t) => ({ ...t, rate: Math.abs(1 / f - k) < 1e-9 ? t.rate / k : t.rate * f }));
-    const calc = calculate(lineInput({ ...p, supply: '' }, part, frac));
-    return { calc, plan: dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack }) };
-  };
-  if (!keys) {
-    const { calc, plan } = planOf(1);
-    return flatDone(msg, p, { calc, k: 1, out: beltlessBlueprint(plan, opts) }, null, keys);
-  }
-  const got = msg.copies && msg.latKey ? { kind: 'zone', lat: msg.latKey, ...beltlessZoned((k) => planOf(1 / k), { ...opts, lat: msg.latKey }, { copies: msg.copies }) } : beltlessMulti(planOf, opts, keys);
-  if (got.kind === 'cross') return crossDone(msg, p, got, planOf, keys);
-  return flatDone(msg, p, got, latZone(got.lat), keys);
-}
-/** 无带蓝图（单区）收尾：套站设置、写区域大小、画图和独立检查、用电、信标；lat 是按哪档排的（latZone），没选纬度为 null */
-function flatDone(msg, p, got, lat, keys) {
-  const { calc, k, out } = got;
+  const calc = calculate(lineInput({ ...p, supply: '' }, targets, frac));
+  const plan = dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack });
+  const out = beltlessBlueprint(plan, opts);
   // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍
   const text = withEdits(withPrefs(out.text, p.stationPrefs), msg.stationEdits);
-  // 复制出去的写上真的区域大小（游戏照它判跨没跨分割线），整张平移到从 0 起；页面画图、拖带子区照没平移的坐标
-  const sized = lat ? sizeArea(text).text : text;
-  const look = inspectBlueprint(text, { text: sized, zone: lat?.key });
+  const look = inspectBlueprint(text, lat ? { text, zone: lat } : null);
   const energy = flatEnergy(calc, look.buildings, p);
-  // 一颗星球那一片放得下几份（份数多了要几颗星球）；why：连着选了两档却出单张的缘故（whole 整条线一张放得下南边那档，nocross 跨线排不了）
-  const why = keys?.length === 2 && crossBands(keys) && !msg.copies ? (got.fits && k === 1 ? 'whole' : 'nocross') : null;
-  const latInfo = lat ? { key: lat.key, name: lat.name, from: lat.from, to: lat.to, rows: lat.rows, cells: lat.cells, picked: keys.map((z) => latZone(z).name), why, fits: got.fits, height: got.sized.height, perPlanet: copiesPerPlanet(lat.key, got.sized.width, got.sized.height) } : null;
   // 图和独立检查照加信标之前的；蓝图码里加一座写概要的全息信标
-  return { ...look, text: withBeacon(sized, lineOfCalc(calc, energy), p, 'belt'), zone: out.zone, lat: latInfo, copies: k, stationCfg: stationCfg(text), energy };
-}
-/**
- * 跨线蓝图收尾：线南、线北两块各套站设置，拼成两区蓝图（mergeAreas），按区查；用电、信标照一份（两块合起来）的产线算，信标放在线南那块。
- * 不能拖（两块各有带子区、物流站），物流站面板照两块的站排（先南后北）
- */
-function crossDone(msg, p, got, planOf, keys) {
-  const { cross, K, parts: [S, N] } = got;
-  const calc = planOf(1 / K).calc;
-  const sText = withPrefs(S.sized.text, p.stationPrefs);
-  const nText = withPrefs(N.sized.text, p.stationPrefs);
-  const merge = (south) => withEdits(mergeAreas([{ text: south, band: cross.south }, { text: nText, band: cross.north }]), msg.stationEdits);
-  const plain = merge(sText);
-  const look = inspectBlueprint(plain, { text: plain, zones: [cross.south, cross.north] });
-  const energy = flatEnergy(calc, look.buildings, p);
-  const side = (t, band) => ({ name: band.name, rows: band.rows, cells: band.cells, w: t.sized.width, h: t.sized.height, share: t.f * K });
-  const crossInfo = { line: cross.line, south: side(S, cross.south), north: side(N, cross.north), perPlanet: crossPerPlanet(cross, S.sized, N.sized), picked: keys.map((z) => latZone(z).name) };
-  // 站的位置照图上的（各块写区域大小时平移过，线北那块摞在线南那块上面）
-  const moved = (t, up) => (t.out.zone?.stations ?? []).map((st) => (Number.isFinite(st.x) ? { ...st, x: st.x + t.sized.dx, y: st.y + t.sized.dy + up } : st));
-  const crossStations = [...moved(S, 0), ...moved(N, S.sized.height)];
-  return { ...look, text: merge(withBeacon(sText, lineOfCalc(calc, energy), p, 'belt')), zone: null, lat: null, cross: crossInfo, crossStations, copies: K, stationCfg: stationCfg(plain), energy };
+  return { ...look, text: withBeacon(text, lineOfCalc(calc, energy), p, 'belt'), zone: out.zone, lat: zoneInfo(lat), copies: 1, stationCfg: stationCfg(text), energy };
 }
 
 /** 用电：数值和要显示的文字都在后台算好（页面不引游戏数据） */
@@ -1348,7 +1304,7 @@ function energyTexts(e) {
  */
 /** 「蓝图长宽比」填 N 时长边比短边的上限：N 和 1/N 大的那个（填小于 1 是竖长的） */
 const aspectCap = (p) => (Number(p.aspect) > 0 ? Math.max(Number(p.aspect), 1 / Number(p.aspect)) : null);
-const arrayLimits = (p) => ({ maxWidth: null, maxHeight: null, maxAspect: aspectCap(p), orient: 'v', zone: zoneOf(p) });
+const arrayLimits = (p) => ({ maxWidth: null, maxHeight: null, maxAspect: aspectCap(p), orient: 'v', zone: zoneFor(p) });
 /** 分馏阵列退火排法（src/fractionate/anneal.js）每档的步数、重启几次（每档几秒以内） */
 const EFFORT_ARRAY = { quick: { steps: 200, restarts: 1 }, normal: { steps: 300, restarts: 1 }, fine: { steps: 600, restarts: 2 } };
 /** 分馏塔阵列：结果的字段和普通产线一样，页面照常画图、出检查和说明 */
@@ -1420,7 +1376,7 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, 
     blueprint: withBeacon(withPrefs(r.str, prefs), { targets: [{ id: 1121, rate }], inputs: [{ id: 1120, rate: r.fracs * r.plan.perTower }], rows: [{ id: 1121, rate: r.fracs * r.plan.perTower, factory: 2314, count: r.fracs }], energy }, p),
     stationCfg: stationCfg(withPrefs(r.str, prefs)),
     array: { notes: r.notes, plan: r.plan, fracs: r.fracs },
-    zone: limits.zone ? { ...(({ name, from, to }) => ({ name, from, to }))(latZone(limits.zone)), picked: zonesOf(p).map((k) => latZone(k).name) } : null,
+    zone: zoneInfo(limits.zone),
     energy,
   };
 }
@@ -1439,7 +1395,8 @@ function towerOptions(p, recipes, target) {
     chemical: Number(p.chemical || 2309),
     lab: Number(p.lab) || 2901,
     labstack: Number(p.labstack) || 15, // 顶上「研究站」二级菜单的「垂直建造」层数：研究站每个位置叠这么高
-    zone: zoneOf(p), // 左栏「建设纬度」按哪一档排（连着选几档时取最北那档）：工厂间距、供电设施照那档最窄的格，图高、图宽不超过那档
+    zone: zoneOf(p), // 左栏「建设纬度」按哪一档排：工厂间距、供电设施照那档最窄的格；图高、图宽不封顶（zoneCap）
+    zoneCap: false,
     belt: Number(p.belt) || 3,
     sorter: Number(p.sorter) || 2014,
     pile: Number(p.pile) || 1,
@@ -1467,7 +1424,7 @@ function towerRun(targets, frac, p) {
   const [main, ...by] = r.outputs;
   const blueprint = withBeacon(withPrefs(r.str, p.stationPrefs), { targets: [main], byproducts: by, inputs: r.inputs, rows: [{ id: main.id, rate: main.rate, factory: r.factory, count: r.machines, spray: r.spray?.mode ?? null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray.level], rate: r.proPerMin } : null, energy }, p);
   const zone = zoneOf(p);
-  const check = checkBlueprint(blueprint, { zone: zone ?? undefined });
+  const check = checkBlueprint(blueprint, { zone: zoneFor(p) ?? undefined });
   const B = r.bp.buildings;
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
   const area = r.width * r.height;
@@ -1522,7 +1479,7 @@ function towerRun(targets, frac, p) {
     array: { notes: r.notes, legend: towerLegend(r), plan: { copies: r.copies, engine: 'tower' }, fracs: r.machines },
     energy,
     // 按哪片纬度排的（同直接生成：页面检查栏写一句，别转 90°）
-    zone: zone ? { ...(({ name, from, to }) => ({ name, from, to }))(latZone(zone)), picked: zonesOf(p).map((k) => latZone(k).name) } : null,
+    zone: zoneInfo(zone),
   };
 }
 /** 图例（说明最后一条） */
@@ -1566,8 +1523,8 @@ function towerEnergy(r) {
  * 站出货叠几层、供电、翘曲器格、宽长和长宽比上限；发射井阵列的井距跟「高纬度间距展开」（赤道 / 兼容），弹射器阵列不看
  */
 const launchOptions = (p) => {
-  // 「建设纬度」选的那一片（连着选几片时按最北那片，同产线）：间距按那里最窄的格，图高、宽不超过那里的纬度带
-  const zone = latZone(zoneOf(p) ?? 'equator');
+  // 「建设纬度」选的那一档（同产线）：间距按那里最窄的格，图高、宽不封顶
+  const zone = freeZone(zoneOf(p) ?? 'equator');
   return {
     spray: sprayOf(p).level,
     belt: Number(p.belt) || 3,
@@ -1657,7 +1614,7 @@ function launchRun(L, rate, p) {
     stationCfg: st ? stationCfg(blueprint) : null,
     array: { notes: r.notes, legend: r.legend, plan: { copies: r.copies, engine: L.engine }, fracs: n },
     // 「建设纬度」：检查栏写一句按哪片排、贴的时候别转 90°（同直接生成，app.js 的 zoneNote）
-    zone: (({ name, from, to }) => ({ name, from, to, picked: zonesOf(p).map((k) => latZone(k).name) }))(latZone(zoneOf(p) ?? 'equator')),
+    zone: zoneInfo(zoneOf(p) ?? 'equator'),
     energy,
   };
 }

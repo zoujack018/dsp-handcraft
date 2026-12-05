@@ -42,7 +42,7 @@ export const ABOUT = {
         },
         {
           q: '蓝图能贴在星球的什么位置？',
-          a: ['产线里有化工厂、原油精炼厂时，默认的间距只适合贴在赤道附近。要贴到别的纬度，把左栏「高纬度间距展开」选成「兼容」再生成。'],
+          a: ['左栏「建设纬度」默认「赤道」，间距只适合贴在南北纬 23.4° 以内。要贴到别的纬度，选「高纬度」再生成：南北纬 64.8° 以内都能贴，极地不行。比纬度带高的蓝图跨不过格子数变化的分割线。'],
         },
         {
           q: '贴的时候游戏说设施数量超了怎么办？',
@@ -108,7 +108,7 @@ export const ABOUT = {
         },
         {
           q: 'Where on the planet can I paste it?',
-          a: ['If the line has Chemical Plants or Oil Refineries, the default spacing only fits near the equator. To paste at other latitudes, set "High-latitude spacing" in the left panel to "Any latitude" before you generate.'],
+          a: ['"Build latitude" in the left panel defaults to "Equator", whose spacing only fits within 23.4° N/S. To paste elsewhere, pick "High latitude" before you generate: it fits anywhere within 64.8° N/S, but not the polar caps. A blueprint taller than a latitude band cannot cross a line where the cell count changes.'],
         },
         {
           q: 'The game says the blueprint has too many facilities. What now?',

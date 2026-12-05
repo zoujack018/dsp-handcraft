@@ -572,10 +572,11 @@ document.querySelectorAll('input[name="station"], input[name="supply"]').forEach
 
 // 「建设纬度」：选一档（用户 2026/12/05：「现在只能选一个纬度地区」，跨线蓝图先不做），存成一档的数组。
 // 以前存的连着几档的照最北那档（以前也是按最北那档排的）
-const LAT_KEYS = ['equator', 'mid', 'high', 'polar'];
+// 「建设纬度」两档（用户 12/05 晚：「改为赤道和高纬度吧,跟以前一样」）：赤道、高纬度（值 high，南北纬 64.8° 以内）；以前存的中纬、极地也按高纬度
+const OLD_LAT = ['mid', 'high', 'polar'];
 function latOf(v) {
-  const idx = (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((k) => LAT_KEYS.indexOf(k)).filter((i) => i >= 0);
-  return idx.length ? [LAT_KEYS[Math.max(...idx)]] : [...DEFAULTS.lat];
+  const ks = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [];
+  return ks.some((k) => OLD_LAT.includes(k)) ? ['high'] : ks.includes('equator') ? ['equator'] : [...DEFAULTS.lat];
 }
 function showLat() {
   document.querySelectorAll('input[name="lat"]').forEach((el) => (el.checked = state.lat.includes(el.value)));
@@ -1523,7 +1524,7 @@ function regenFlat() {
   flatPending ||= new Promise((ok, fail) => {
     flatWait = (d) => (d.error ? fail(new Error(d.error)) : ok(d.text));
     flatKeep = true;
-    requestBeltless({ params: { ...flatReq.params, stationPrefs: state.stationPrefs }, stationEdits: flat.edits, copies: flat.copies, latKey: flat.latKey, ...arrangement() }); // 那一档、份数照出图时的（拖过的位置是那一份的）
+    requestBeltless({ params: { ...flatReq.params, stationPrefs: state.stationPrefs }, stationEdits: flat.edits, ...arrangement() });
   }).finally(() => (flatPending = null));
   return flatPending;
 }
@@ -1546,31 +1547,17 @@ function showFlat(data, keepView = false) {
   if (data.check.warnings.length) console.info('[dsp-handcraft] 无带蓝图检查提醒：\n' + data.check.warnings.map((x) => `- ${x}`).join('\n'));
   // 不接站时回信回来之前又拖过的，图上照拖到的画
   const place = keepView && flat?.place && !parts ? flat.place : data.zone && { side: data.zone.side, offset: data.zone.offset };
-  flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, copies: data.copies ?? 1, latKey: data.lat?.key ?? null, crossStations: data.crossStations ?? null, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
-  // 按「建设纬度」查出来的（图高、图宽超了那档的纬度带，东西向压窄了会撞）：贴的时候游戏会拦或者撞，别的检查只进控制台，这几条写在状态栏
-  const latErr = data.lat || data.cross ? issues.filter((e) => /^(?:[^：]*：)?(图高|图宽|东西向按|.*连到别的区)/.test(e)) : [];
-  const per = data.lat?.perPlanet ?? 0;
-  const planetNote = data.lat && per > 0 && data.copies > per ? `；一颗星球${data.lat.name}这一片放得下 ${per} 份，${data.copies} 份要 ${Math.ceil(data.copies / per)} 颗星球` : '';
-  const copiesNote = data.copies > 1 && data.lat?.fits ? `。一张放不下${data.lat.name}的纬度带（${data.lat.rows} 行），分 ${data.copies} 份粘贴，每份一样，产量各是 1/${data.copies}${planetNote}` : '';
+  flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
+  // 按「建设纬度」查出来的（东西向压窄了会撞）：贴的时候游戏里会撞，别的检查只进控制台，这几条写在状态栏
+  const latErr = data.lat ? issues.filter((e) => /^(?:[^：]*：)?东西向按/.test(e)) : [];
   const L = data.lat;
-  const latNote = !L ? ''
-    : L.why === 'whole' ? `。整条线一张放得下${L.name}，出的是单张：贴在${L.name}（${L.from}°~${L.to}°），别转 90°`
-    : L.why === 'nocross' ? `。跨线排不了（线北那条带连一小块都放不下），照${L.name}（${L.from}°~${L.to}°）排、贴在${L.name}，别转 90°`
-    : L.picked.length > 1 ? `。选了${L.picked.join('、')}：这张先按${L.name}（${L.from}°~${L.to}°）排，选中的几片都能贴，贴的时候别转 90°`
-    : `。按${L.name}（${L.from}°~${L.to}°）最窄的格子排的，贴的时候别转 90°`;
-  // 跨线蓝图（连着选相邻的两档）：两区、各是一条完整的线、贴的时候吸在分割线上
-  const C = data.cross;
-  const pct = (x) => Math.round(x * 100);
-  const crossNote = !C ? '' : `无带蓝图生成好了，复制就能用。这是跨 ${C.line}° 分割线的两区蓝图：线南 ${C.south.w}×${C.south.h}（${C.south.name}），线北 ${C.north.w}×${C.north.h}（${C.north.name}），两块各是一条完整的无带线（各自的带子区、物流站、供电），产量线南占 ${pct(C.south.share)}%、线北占 ${pct(C.north.share)}%。贴的时候游戏把它吸在 ${C.line}° 线上，只能东西挪、转 180°，别转 90°${data.copies > 1 ? `。一张装不下整条线，分 ${data.copies} 份粘贴，每份一样，产量各是 1/${data.copies}${C.perPlanet > 0 && data.copies > C.perPlanet ? `；一颗星球沿这条线放得下 ${C.perPlanet} 份，${data.copies} 份要 ${Math.ceil(data.copies / C.perPlanet)} 颗星球` : ''}` : ''}`;
+  const latNote = L ? `。按${L.name}（${L.from}°~${L.to}°）最窄的格子排的，贴的时候别转 90°` : '';
   if (!flatWait)
     setStatus(
       data.zone?.shiftRejected ? '拖到的位置放不下（压到机器、和别的块重叠或两站太近），照原来的位置出了'
-      : C && latErr.length ? `跨线蓝图出了，但${latErr[0]}${latErr.length > 1 ? `；还有 ${latErr.length - 1} 处，见控制台` : ''}`
-      : C ? crossNote
-      : data.lat?.fits === false && data.copies > 1 ? `这条线在${data.lat.name}放不下：分到每种机器只剩一台，一份还有 ${data.lat.height} 行高，${data.lat.name}的纬度带只有 ${data.lat.rows} 行。换低一点的纬度再出`
       : latErr.length ? `无带蓝图出了，但${latErr[0]}${latErr.length > 1 ? `；还有 ${latErr.length - 1} 处，见控制台` : ''}`
-      : `无带蓝图生成好了，复制就能用；${parts ? '物流站、中间产物带可以各自拖到别处' : '带子区可以围着机器拖到别的边上'}，复制时照拖到的位置出${data.zone?.limitMiss && !data.lat ? '。宽、长上限守不住，照最接近的出了' : ''}${copiesNote}${latNote}`,
-      !!data.zone?.shiftRejected || latErr.length > 0 || data.lat?.fits === false,
+      : `无带蓝图生成好了，复制就能用；${parts ? '物流站、中间产物带可以各自拖到别处' : '带子区可以围着机器拖到别的边上'}，复制时照拖到的位置出${data.zone?.limitMiss ? '。宽、长上限守不住，照最接近的出了' : ''}${latNote}`,
+      !!data.zone?.shiftRejected || latErr.length > 0,
     );
   last = null; // 楼层、线路、物流站、工厂小窗这些只给自己排的图
   Object.assign(view, { level: 'all', focus: '', selected: '', factory: '', station: null, machine: null });
@@ -1617,7 +1604,7 @@ function showFlat(data, keepView = false) {
 function fillFlatPorts() {
   if (!flat) return;
   const listOf = (ids) => ids.map((id) => esc(byId.get(id)?.name ?? id)).join('、');
-  const stations = flat.zone?.stations ?? flat.crossStations;
+  const stations = flat.zone?.stations;
   if (!stations) {
     $('ports').innerHTML =
       (flat.zone?.stationSkip ? `<li class="err">${flat.zone.stationSkip === 'spray' ? '喷了增产剂的线还接不了物流站（喷涂机和增产剂带要跟着挪）' : '物流站接不上'}，带子区的口照原样留着</li>` : '') +
@@ -1637,16 +1624,7 @@ function fillFlatPorts() {
     return Number.isFinite(st.x) && ps
       ? `<li>物流站 ${k + 1}（中心第 <span class="num">${st.x}</span> 列、第 <span class="num">${st.y}</span> 行）：${items}。${ps}</li>`
       : `<li>物流站 ${k + 1}：${items}</li>`;
-  }).join('') + warperNote(flat.zone?.warper, stations.findIndex((st) => st.warper) + 1);
-}
-/** 接站时翘曲器怎么放的（station.js 的 linkWarpers）；home：存翘曲器的是第几座站 */
-function warperNote(w, home) {
-  if (!w) return '';
-  const parts = [`物流站 ${home} 存一格翘曲器（星际需求）`];
-  if (w.linked) parts.push(`翘曲器带接到另外 ${w.linked} 座站`);
-  if (w.own) parts.push(`${w.own} 座接不上带子，自己也存一格`);
-  if (w.missed) parts.push(`${w.missed} 座接不上、也没空格放`);
-  return `<li${w.missed ? ' class="err"' : ''}>${parts.join('，')}</li>`;
+  }).join('') + (stations.some((st) => st.warper) ? '<li>每座物流站都存一格翘曲器（星际需求）</li>' : '');
 }
 /** 把无带蓝图画到图纸上（出了别的图、搜索预览之后要画回来时也用；拖过还没重出的照拖到的画）。keep：照原来的大小、位置画 */
 function drawFlat(keep = false) {
@@ -1759,7 +1737,7 @@ const zoneMoved = () => (flat?.moves ? flat.moves.some(([dx, dy]) => dx || dy) :
 /** 拖过了还没重出：蓝图码先空着（复制时照拖到的地方出） */
 function zoneStale() {
   const moved = zoneMoved();
-  $('drawing').querySelector('.bl-free')?.toggleAttribute('hidden', moved); // 站和站之间的翘曲器带：复制时照新位置重接
+  $('drawing').querySelector('.bl-free')?.toggleAttribute('hidden', moved); // 增产剂带：复制时照新位置重接
   $('bp').value = moved ? '' : flat.text;
   $('bp-meta').textContent = moved ? `${flat.moves ? '物流站、中间产物带' : '带子区'}挪过了，复制时照现在的位置出蓝图码` : `${flat.text.length.toLocaleString()} 字符`;
 }
@@ -2308,7 +2286,6 @@ function fillPorts(d) {
 
 /** 按哪片纬度排的（结果的 zone）：检查栏写一句，贴的时候别转 90°；直接生成、阵列、一塔一物都用 */
 function zoneNote(d) {
-  if (d.zone?.picked?.length > 1) return `<li>选了${esc(d.zone.picked.join('、'))}：跨过分割线的蓝图还在做，这张先按${esc(d.zone.name)}（${d.zone.from}°~${d.zone.to}°）排，选中的几片都能贴。贴的时候别转 90°。</li>`;
   if (d.zone) return `<li>按${esc(d.zone.name)}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。</li>`;
   return '';
 }
@@ -2382,7 +2359,7 @@ function fillNotes(d) {
     li.push(`<li>${where}，约 ${fmt(ad.spray.rate)}/分。</li>`);
     dev.push(`增产剂带 ${ad.lines?.length ?? 0} 条：${(ad.lines ?? []).join('、')}；吃到增产的配方：${ad.spray.units.join('、')}`);
   }
-  if (ad?.warper) li.push(`<li>空间翘曲器放进物流站 ${ad.warper.home}${ad.warper.to.length ? `，传送带会送到物流站 ${ad.warper.to.join('、')}` : ''}。</li>`);
+  if (ad?.warper) li.push(ad.warper.n === ad.warper.of ? '<li>每座物流站都存一格空间翘曲器（星际需求）。</li>' : `<li>${ad.warper.n} 座物流站存一格空间翘曲器（星际需求），另外 ${ad.warper.of - ad.warper.n} 座满了放不下。</li>`);
   dev.push(...(ad?.notes ?? []));
   if (d.byproducts?.length)
     li.push(`<li>副产物 ${d.byproducts.map((b) => `${esc(b.name)} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : d.byproducts.every((b) => (d.stores ?? []).some((s) => s.kind === 'out' && s.item === b.name)) ? '进储物仓 / 储液罐，满了要取走' : '，要接走，不然会堵'}。</li>`);

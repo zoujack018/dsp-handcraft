@@ -35,7 +35,6 @@ export function translateLayout(L, dx, dy) {
   for (const p of L.pilers || []) { p.x += dx; p.y += dy; }
   for (const c of L.coaters || []) { c.x += dx; c.y += dy; c.ix += dx; c.iy += dy; }
   for (const pl of L.proLines || []) { points(pl.cells); if (pl.edge) { pl.edge[0] += dx; pl.edge[1] += dy; } }
-  for (const w of L.warperLinks || []) points(w.cells);
   // 箱子供货的储物仓、储液罐（plan/storage.js）
   for (const b of L.stores || []) {
     points(b.boxes);

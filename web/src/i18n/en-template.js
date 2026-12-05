@@ -24,7 +24,7 @@ export default {
   '站在上、方形（新）': 'Station on top, square (new)',
   '新排法还没进游戏验过': 'The new layout has not been tested in the game yet',
   '翘曲器格（星际需求）': 'Warper slot (interstellar demand)',
-  '整张一格': 'One per blueprint',
+  '每站一格': 'One per station',
   '层': 'levels',
   '宽度上限': 'Max width',
   '宽度上限，自己填（0 是不限）': 'Max width, custom (0 is no limit)',

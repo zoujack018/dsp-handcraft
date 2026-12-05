@@ -239,9 +239,7 @@ export default {
   '未知分拣器 ID {0}': 'Unknown sorter ID {0}',
 
   // src/plan/stations.js
-  '物流站都满了，放不下翘曲器格': 'All stations are full, no slot for warpers',
-  '物流站 {0} 接不上翘曲器带，自己存一格翘曲器': 'Station {0} cannot reach the warper belt, so it keeps its own warper slot',
-  '物流站 {0} 接不上翘曲器带、也没有空格：它的运输船不用翘曲器（照样能跑，远路慢）': 'Station {0} cannot reach the warper belt and has no free slot: its vessels fly without warpers (they still work, slower over long trips)',
+  '物流站 {0} 满了，放不下翘曲器格：它的运输船不用翘曲器（照样能跑，远路慢）': 'Station {0} is full, no slot for warpers: its vessels fly without warpers (they still work, slower over long trips)',
 
   // src/plan/storage.js
   '储液罐供货': 'Storage Tank supply',

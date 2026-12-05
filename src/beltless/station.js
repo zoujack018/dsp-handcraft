@@ -1,12 +1,12 @@
 // 无带流接物流站：原料、产物那几条带（DSQ 排的都只有几节）整条挪到站口上，从站口那节起往外一字排开（原料从站出来往外流、产物往里流进站），
 // 机器那头的分拣器照旧隔空连着这几节；中间产物的带子一条一列、底边对齐，放在第一、二座站中间（只有一座站时放在它右边）。
 // 一座站最多 5 种物品，同一种进出不放同一座（game-rules 第 37 条）；先用站左右两侧的 6 个口（实测验证过），不够才用上面 3 个（口位推断），
-// 上面挂最短的几条，免得竖着伸太长；站排成一行，站心隔够 SPAN。
+// 上面挂最短的几条，出站往北到站身外面就往东拐（不往上伸）；站排成一行，站心隔够 SPAN。
 // 每座站（连它的带子）、中间产物带各是一块，页面上能各自拖（perimeter.js 的 partsFit）。
-// 翘曲器（左栏「翘曲器格：整张一格」）：一座站留一格存翘曲器（星际需求），别的站从它那里接一条翘曲器带（linkWarpers，位置定下来以后再接）
+// 翘曲器（左栏「翘曲器格：每站一格」）：每座站留一格存翘曲器（星际需求），所以每座站少放一种
 // 喷了增产剂：喷涂机跟着它骑的链挪，增产剂当一种原料分站口，位置定下来以后从站口在 1 层拉一条带走过每台喷涂机（linkSpray）
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
-import { STATION_PORTS, pathfind, DIRS, dirIndex } from '../plan/stations.js';
+import { STATION_PORTS, pathfind, dirIndex } from '../plan/stations.js';
 import { STATION_GAP, STATION_M, stationWorstM, factory } from '../gamedata.js';
 import { WARPER } from '../plan/layout/shared.js';
 
@@ -55,13 +55,13 @@ function chainsOf(B, zone) {
   return chains.reduce((n, c) => n + c.nodes.length, 0) === zone.length ? chains : null;
 }
 
-/** 原料、产物按物品分站：照 DSQ 的顺序装，一座满了（5 种、9 个口）或者同一种已经反着进出了就另开一座；超过 6 条的，最短的几条排到最后（挂上面的口） */
-function groupsOf(chains) {
+/** 原料、产物按物品分站：照 DSQ 的顺序装，一座满了（maxItems 种、9 个口）或者同一种已经反着进出了就另开一座；超过 6 条的，最短的几条排到最后（挂上面的口） */
+function groupsOf(chains, maxItems) {
   const groups = [];
   for (const c of chains) {
     const kinds = (g) => new Set(g.map((q) => `${q.itemId}${q.kind}`));
     let g = groups.find((g) => g.length < SLOTS.length && kinds(g).has(`${c.itemId}${c.kind}`));
-    g ||= groups.find((g) => g.length < SLOTS.length && kinds(g).size < MAX_ITEMS(STATION) && !g.some((q) => q.itemId === c.itemId));
+    g ||= groups.find((g) => g.length < SLOTS.length && kinds(g).size < maxItems && !g.some((q) => q.itemId === c.itemId));
     if (!g) groups.push((g = []));
     g.push(c);
   }
@@ -74,11 +74,14 @@ function groupsOf(chains) {
 
 /**
  * 带子区（zone：DSQ 排的带子、喷涂机）接到物流站：带子挪到新位置（同一批对象，编号、上下游照旧），站接在 B 后面。opt.pile：站往带上出货叠几层；
- * opt.warper：要不要留一格翘曲器（留在有空格的第一座站；都满了就把最后一种挪出去单开一座）；opt.buffer：站口先接几节空带子（默认 PORT_BUFFER）。
+ * opt.warper：每座站留一格翘曲器（每座少放一种）；opt.buffer：站口先接几节空带子（默认 PORT_BUFFER）。
  * 喷了增产剂的：喷涂机跟着它骑的那条链挪（还骑在同一节上，朝向顺着带子）；离站太近会撞站身的，在站口那头补几节带子把它推出去。
  * DSQ 的增产剂带和那条空的增产剂原料链（一根分拣器都不挂）不要了（dropped），增产剂当一种原料分站口，位置都定下来以后从那个口拉（linkSpray）。
- * 返回 { added 新加的站和带子, stations: [{ items: [{ itemId, kind }], warper 存不存翘曲器 }], parts: [{ kind: 'station' | 'mid', members 这一块的建筑 }],
- * box 新的外框（底边是站身的下沿）, spray 增产剂从哪儿拉 { station, slot, itemId, coaters }（没喷是 null） }；
+ * 带子太长的折回来（opt.fold === false 不折）：比站那块高的中间产物带折成几列；opt.foldSides 时站两侧口上的长带也出去一段拐到空着的行往回走
+ * （用户 2026/12/05：「不折物流站到暂时」，默认不折）。
+ * 返回 { added 新加的站和带子, stations: [{ x, y, items: [{ itemId, kind }], warper 存不存翘曲器 }], parts: [{ kind: 'station' | 'mid', members 这一块的建筑 }],
+ * box 新的外框（底边是站身的下沿）, spray 增产剂从哪儿拉 { station, slot, itemId, coaters }（没喷是 null），
+ * options 几种折法 [[编号, 宽, 高]]（第 0 种不折、越往后折得越多）, lay(编号) 照那种摆（改位置、站心、box） }，返回时照第 0 种摆好；
  * 接不了时返回 { skip: 'spray' }（喷涂机骑在增产剂带上、没有增产剂带）、{ skip: 'other' }（带子区里有带子、喷涂机以外的东西）或 null（有并线），都什么也不改
  */
 export function attachStations(B, zone, opt = {}) {
@@ -131,62 +134,108 @@ export function attachStations(B, zone, opt = {}) {
   if (coaters.length) chains.unshift({ nodes: [], kind: 'in', itemId: feeds[0].itemId, feed: true });
   for (const c of feeds) for (const b of c.nodes) b.dropped = true;
   const mids = chains.filter((c) => c.kind === 'mid');
-  const groups = groupsOf(chains.filter((c) => c.kind !== 'mid'));
+  const groups = groupsOf(chains.filter((c) => c.kind !== 'mid'), MAX_ITEMS(STATION) - (opt.warper ? 1 : 0));
   if (!groups.length) return null;
-  const kinds = (g) => new Set(g.map((c) => `${c.itemId}${c.kind}`)).size;
-  if (opt.warper && groups.every((g) => kinds(g) >= MAX_ITEMS(STATION))) {
-    const last = groups[groups.length - 1];
-    const k = `${last[last.length - 1].itemId}${last[last.length - 1].kind}`;
-    groups.push(last.filter((c) => `${c.itemId}${c.kind}` === k));
-    groups[groups.length - 2] = last.filter((c) => `${c.itemId}${c.kind}` !== k);
-  }
-  const warperAt = opt.warper ? groups.findIndex((g) => kinds(g) < MAX_ITEMS(STATION)) : -1;
   const place = (b, x, y, yaw) => {
     b.localOffset = [{ x, y, z: 0 }, { x, y, z: 0 }];
     b.yaw = [yaw, yaw];
   };
-  // 每座站的口：第 i 条带挂 SLOTS[i]；一面伸出去最长几节
+  // 每座站的口：第 i 条带挂 SLOTS[i]
   const port = (i) => STATION_PORTS.find((p) => p.slot === SLOTS[i]);
   const reach = (g, nx, ny) => Math.max(0, ...g.filter((_, i) => port(i).nx === nx && port(i).ny === ny).map((c) => c.nodes.length));
-  const half = (g, west) => Math.max(3, 1 + reach(g, west ? -1 : 1, 0)); // 站心往左 / 右占到第几格（站身或那一侧的带子）
-  // 站心 y 让站身、南边的带子都不低于 0（中间产物那一排从 0 起）；第一座站左边的带子从 x = 1 起，后面每座站离前一座（和中间产物）至少空一格、站心隔够 SPAN
-  const cy = Math.max(3, 1 + Math.max(...groups.map((g) => reach(g, 0, -1))));
-  const combX = (cx) => cx + half(groups[0], false) + 2; // 中间产物那一排从哪一列起
-  const xs = [];
-  for (let k = 0; k < groups.length; k++) {
-    if (!k) xs.push(1 + half(groups[0], true));
-    else {
-      const after = k === 1 && mids.length ? combX(xs[0]) + mids.length - 1 : xs[k - 1] + half(groups[k - 1], false);
-      xs.push(Math.max(xs[k - 1] + SPAN, after + 2 + half(groups[k], true)));
+  // 链上第 j 节离站口第几节（原料从站口往外数，产物倒着数），喷涂机骑在离站口第几节
+  const fromPort = (c, j) => (c.kind === 'in' ? j : c.nodes.length - 1 - j);
+  const coatAt = (c) => (c.coaters ?? []).map((t) => fromPort(c, t.j));
+  // 上面的口（站北边，东起 slot 0、1、2）：出站往北走到站身外面就往东拐，东边那条先拐、拐得低，西边的拐得高，不交叉；
+  // 喷涂机压着的 3 节和前后各一节不跨拐角。返回第 i 条带在离站口第几节拐（拐角那节），不拐的是 Infinity
+  const turnsOf = (g) => {
+    const T = new Map();
+    let top = 1; // 东边那几条在竖着那一段占到离站口第几节
+    const ups = g.map((c, i) => ({ c, i, q: port(i) })).filter(({ c, q }) => q.ny === 1 && c.nodes.length).sort((a, b) => b.q.dx - a.q.dx);
+    for (const { c, i } of ups) {
+      const n = c.nodes.length;
+      const at = coatAt(c);
+      let t = Math.max(2, top + 1); // 离站口 2 节起在站身外面
+      while (at.some((d) => Math.abs(d - t) < 2)) t++;
+      T.set(i, t < n - 1 ? t : Infinity);
+      top = Math.min(t, n - 1);
     }
-  }
+    return T;
+  };
+  // 两侧的口（西、东各 3 个，在站心往上 r = +1、0、-1 行）上要折的带子（fold 里的链）：出站顺着口那一行走到离站口 a 节，拐到回程那一行往回走，
+  // 回程都在站身外面、站那块的 7 行以内（±2、±3 行和没用的口那行空着）。±1 行的回 ±2 行；0 行的回空着的那行，要跨过别的带子时在它们外面拐
+  // （a 比跨过的那几行最远的一节还远）。喷涂机压着的 3 节和前后各一节不跨拐角。返回第 i 条带的 { a, row 回程那行, dr 拐过几行 }（折不了、折了不短的不在里面）
+  const bendsOf = (g, fold) => {
+    const out = new Map();
+    for (const nx of [-1, 1]) {
+      const side = g.map((c, i) => ({ c, i, q: port(i) })).filter(({ c, q }) => q.nx === nx && c.nodes.length);
+      const ext = new Map(); // 行 → 这一行最远到离站口第几节
+      const put = (row, d) => ext.set(row, Math.max(ext.get(row) ?? -1, d));
+      const taken = new Set(side.map(({ q }) => q.dy));
+      for (const { c, q } of side) if (!fold.has(c)) put(q.dy, c.nodes.length - 1);
+      for (const { c, i, q } of side.filter(({ c }) => fold.has(c)).sort((u, v) => Math.abs(v.q.dy) - Math.abs(u.q.dy))) {
+        const n = c.nodes.length;
+        const r = q.dy;
+        const at = coatAt(c);
+        let best = null;
+        for (const row of r ? [r + Math.sign(r)] : [1, -1, 2, -2, 3, -3]) {
+          if (taken.has(row)) continue;
+          const dr = Math.abs(row - r);
+          const cross = Array.from({ length: dr - 1 }, (_, k) => r + Math.sign(row - r) * (k + 1));
+          let a = Math.max(2, Math.ceil((n - dr + 1) / 2), ...cross.map((y) => (ext.get(y) ?? -1) + 1));
+          while (at.some((d) => d > a - 2 && d < a + dr + 2)) a++;
+          if (a < n - 1 && (!best || a < best.a)) best = { a, row, dr, cross };
+        }
+        if (!best) {
+          put(r, n - 1);
+          continue;
+        }
+        out.set(i, best);
+        taken.add(best.row);
+        for (const y of [r, best.row, ...best.cross]) put(y, best.a);
+      }
+    }
+    return out;
+  };
+  // 离站口第 d 节（往外为正）在哪：折了的走到 a 节拐到回程那行往回走
+  const cellOf = (q, d, bend, cx, cy) => {
+    if (!bend || d <= bend.a) return [cx + q.dx + q.nx * d, cy + q.dy + q.ny * d];
+    const s = Math.sign(bend.row - q.dy);
+    return d <= bend.a + bend.dr ? [cx + q.dx + q.nx * bend.a, cy + q.dy + s * (d - bend.a)] : [cx + q.dx + q.nx * (bend.a - (d - bend.a - bend.dr)), cy + bend.row];
+  };
+  // 中间产物带一条比 H 节长的，折成几列（第一列往上、第二列往下……每列一样高、不高过 H），喷涂机压着的 3 节和前后各一节不跨拐角；
+  // 每列 h 节，返回 h（不折、折不了返回 null）
+  const columnsOf = (c, H) => {
+    const n = c.nodes.length;
+    if (!(n > H)) return null;
+    const at = coatAt(c);
+    for (let h = Math.ceil(n / Math.ceil(n / H)); h >= 2; h--) {
+      let ok = true;
+      for (let e = h - 1; e < n - 1 && ok; e += h) if (at.some((d) => d > e - 2 && d < e + 3)) ok = false;
+      if (ok) return h;
+    }
+    return null;
+  };
+  // 先建站：参数、哪个口接哪条带；位置在 lay 里定
+  const sts = [];
   const stations = [];
   const parts = [];
   let spray = null;
   const riders = (c) => (c.coaters ?? []).map((t) => t.b);
-  // 喷涂机骑回它那一节上，朝向同那节带子
-  const ride = (c) => {
-    for (const t of c.coaters ?? []) {
-      const n = c.nodes[t.j];
-      place(t.b, n.localOffset[0].x, n.localOffset[0].y, n.yaw[0]);
-    }
-  };
-  groups.forEach((g, k) => {
-    const cx = xs[k];
+  groups.forEach((g) => {
     const st = structuredClone(TEMPLATE(STATION));
     delete st.itemName;
     delete st.attributes;
     st.index = B.length;
     B.push(st);
     added.push(st);
-    st.localOffset = [{ x: cx, y: cy, z: 0 }, { x: cx, y: cy, z: 0 }];
     st.yaw = [0, 0];
     const prm = st.parameters;
     const items = [...new Map(g.map((c) => [`${c.itemId}${c.kind}`, { itemId: c.itemId, kind: c.kind }])).values()];
     prm.storage = prm.storage.map((_, i) => {
       const it = items[i];
       const role = it?.kind === 'in' ? 2 : 1; // 原料需求、产物供应（本地、星际都是）
-      if (!it && k === warperAt && i === items.length) return { itemId: WARPER, localRole: 0, remoteRole: 2, max: 1000, lockAmount: 0 }; // 翘曲器：本地仓储、星际需求（同 emit/blueprint.js）
+      if (!it && opt.warper && i === items.length) return { itemId: WARPER, localRole: 0, remoteRole: 2, max: 1000, lockAmount: 0 }; // 翘曲器：本地仓储、星际需求（同 emit/blueprint.js）
       return it ? { itemId: it.itemId, localRole: role, remoteRole: role, max: 5000, lockAmount: 0 } : { itemId: 0, localRole: 0, remoteRole: 0, max: 0, lockAmount: 0 };
     });
     prm.slots = prm.slots.map(() => ({ dir: 0, storageIdx: 0 }));
@@ -199,105 +248,119 @@ export function attachStations(B, zone, opt = {}) {
         prm.slots[q.slot] = { dir: 1, storageIdx: items.findIndex((it) => it.itemId === c.itemId && it.kind === 'in') + 1 };
         return;
       }
-      // 原料：头一节在站口、往外流；产物：最后一节在站口、往里流进站
-      const f = c.kind === 'in' ? 1 : -1;
-      c.nodes.forEach((b, j) => {
-        const d = c.kind === 'in' ? j : n - 1 - j;
-        place(b, cx + q.dx + q.nx * d, cy + q.dy + q.ny * d, HEADING[`${q.nx * f},${q.ny * f}`]);
-      });
       prm.slots[q.slot] = { dir: c.kind === 'in' ? 1 : 2, storageIdx: items.findIndex((it) => it.itemId === c.itemId && it.kind === c.kind) + 1 };
       if (c.kind === 'in') Object.assign(c.nodes[0], { inputObjIdx: st.index, inputFromSlot: q.slot });
       else Object.assign(c.nodes[n - 1], { outputObjIdx: st.index, outputToSlot: q.slot });
-      ride(c);
     });
-    stations.push({ x: cx, y: cy, items, warper: k === warperAt });
+    sts.push(st);
+    stations.push({ x: 0, y: 0, items, warper: !!opt.warper });
     parts.push({ kind: 'station', members: [st, ...g.flatMap((c) => [...c.nodes, ...riders(c)])] });
   });
-  // 中间产物：一条一列，从 y = 0 往上流
-  mids.forEach((c, i) => {
-    c.nodes.forEach((b, j) => place(b, combX(xs[0]) + i, j, 0));
-    ride(c);
-  });
   if (mids.length) parts.push({ kind: 'mid', members: mids.flatMap((c) => [...c.nodes, ...riders(c)]) });
+  // 站心 y 让站身、南边的带子都不低于 0（中间产物那一排从 0 起）
+  const cy = Math.max(3, 1 + Math.max(...groups.map((g) => reach(g, 0, -1))));
+  const turns = groups.map(turnsOf);
+  // 站那块最高到第几行（站身、上面的口往北伸的带子）：中间产物带折到不比它高
+  const topRow = Math.max(...groups.map((g, k) => Math.max(cy + 3, ...g.map((c, i) => (port(i).ny === 1 && c.nodes.length ? cy + 2 + Math.min(turns[k].get(i), c.nodes.length - 1) : -Infinity)))));
   const box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
-  for (const b of [...zone, ...added]) {
-    if (b.dropped) continue;
-    const p = b.localOffset[0];
-    const h = b.itemId === STATION ? 3.5 : 0.5;
-    box.x0 = Math.min(box.x0, p.x - h);
-    box.x1 = Math.max(box.x1, p.x + h);
-    box.y0 = Math.min(box.y0, p.y - h);
-    box.y1 = Math.max(box.y1, p.y + h);
-  }
-  return { added, stations: stations.map((s) => ({ x: s.x, y: s.y, items: s.items, warper: s.warper })), parts, box, spray };
-}
-
-/**
- * 翘曲器带（位置都定下来以后接）：存翘曲器那座站的空口出、进别的站的空口（进星际站的翘曲器自动进它的翘曲器仓，不占物品格），
- * 用生成器接站的寻路，工厂、站身挡所有高度，带子挡它那一层。整条走 L2（站口那节在 1 层接，game-rules 第 87 条），
- * 底下还能过地面的带子；跨别的翘曲器带时上 L3，这样接不上才走地面。还接不上的站自己还有空格就也存一格。
- * B：整张建筑表（编号就是下标），新带子接在后面；opt.belt：带子型号 1~3。返回 { linked 接了几条, own 自己存的几座, missed 都没有的几座 }
- */
-export function linkWarpers(B, opt = {}) {
-  const stations = B.filter((b) => b.itemId === STATION);
-  const hasWarper = (st) => st.parameters.storage.some((x) => x.itemId === WARPER);
-  const home = stations.find(hasWarper);
-  const out = { linked: 0, own: 0, missed: 0 };
-  if (!home) return out;
-  const g = gridOf(B);
-  const { O, gx, gy, W, H } = g;
-  const high = { ...O, ground: { has: () => true } };
-  const used = (st) => new Set(st.parameters.slots.map((sl, i) => (sl.dir ? i : -1)).filter((i) => i >= 0));
-  const stub = (st, q, d, z = 1) => [Math.round(st.localOffset[0].x) + q.dx + q.nx * d - gx, Math.round(st.localOffset[0].y) + q.dy + q.ny * d - gy, z];
-  const beltId = { 1: 2001, 2: 2002, 3: 2003 }[opt.belt] ?? 2003;
-  const warperIdx = home.parameters.storage.findIndex((x) => x.itemId === WARPER) + 1;
-  for (const st of stations) {
-    if (st === home) continue;
-    // 两边的空口里挑离得近的几对试
-    const pairs = [];
-    for (const qa of STATION_PORTS) if (!used(home).has(qa.slot)) for (const qb of STATION_PORTS) if (!used(st).has(qb.slot)) {
-      const [ax, ay] = stub(home, qa, 2);
-      const [bx, by] = stub(st, qb, 2);
-      pairs.push({ qa, qb, d: Math.abs(ax - bx) + Math.abs(ay - by) });
-    }
-    pairs.sort((a, b) => a.d - b.d);
-    // 站口那节在 z 层接，grid 里走 tops 这几种最高层
-    const link = (z, grid, tops) => {
-      for (const { qa, qb } of pairs.slice(0, 6)) {
-        const sa = [0, 1, 2].map((d) => stub(home, qa, d, z));
-        const sb = [0, 1, 2].map((d) => stub(st, qb, d, z));
-        if ([...sa, ...sb].some(([x, y, l]) => O.belts.has(`${x},${y},${l}`)) || O.solid.has(`${sa[2][0]},${sa[2][1]}`) || O.solid.has(`${sb[2][0]},${sb[2][1]}`)) continue;
-        for (const top of tops) {
-          const r = pathfind(sa[2], sb[2], grid, W, H, top, dirIndex(qa.nx, qa.ny), null, dirIndex(-qb.nx, -qb.ny));
-          if (r && !r.cut) return { qa, qb, tiles: [sa[0], sa[1], ...r.cells, sb[1], sb[0]] };
-        }
-      }
-      return null;
+  // 照一种折法摆：v = { fold 两侧口上要折的链, midH 中间产物带每列最高几节（Infinity 不折） }；站、带子、喷涂机的位置和外框都改在原来的对象上
+  const lay = (v) => {
+    const bends = groups.map((g) => bendsOf(g, v.fold));
+    const ext = (k, nx) => Math.max(-1, ...groups[k].map((c, i) => (port(i).nx === nx && c.nodes.length ? bends[k].get(i)?.a ?? c.nodes.length - 1 : -1)));
+    // 站心往左 / 右占到第几格（站身、那一侧的带子、上面往东拐过来的带子）
+    const half = (k, west) => {
+      if (west) return Math.max(3, 2 + ext(k, -1));
+      const g = groups[k];
+      return Math.max(3, 2 + ext(k, 1), ...[...turns[k]].filter(([, t]) => t < Infinity).map(([i, t]) => port(i).dx + g[i].nodes.length - 1 - t));
     };
-    // 地面整个不走：先只走 1 层，跨别的翘曲器带走不通再许 2 层；都接不上再照地面也能走的接
-    const got = link(1, high, [1, MAXL]) ?? link(0, O, [MAXL]);
-    if (!got) {
-      // 接不上：自己还有空格就也存一格
-      const free = st.parameters.storage.findIndex((x) => !x.itemId);
-      if (free >= 0) {
-        st.parameters.storage[free] = { itemId: WARPER, localRole: 0, remoteRole: 2, max: 1000, lockAmount: 0 };
-        out.own++;
-      } else out.missed++;
-      continue;
+    const cols = mids.map((c) => columnsOf(c, v.midH));
+    const midW = mids.reduce((w, c, i) => w + (cols[i] ? Math.ceil(c.nodes.length / cols[i]) : 1), 0);
+    // 第一座站左边的带子从 x = 1 起，后面每座站离前一座（和中间产物）至少空一格、站心隔够 SPAN
+    const combX = (cx) => cx + half(0, false) + 2; // 中间产物那一排从哪一列起
+    const xs = [];
+    for (let k = 0; k < groups.length; k++) {
+      if (!k) xs.push(1 + half(0, true));
+      else {
+        const after = k === 1 && mids.length ? combX(xs[0]) + midW - 1 : xs[k - 1] + half(k - 1, false);
+        xs.push(Math.max(xs[k - 1] + SPAN, after + 2 + half(k, true)));
+      }
     }
-    const bs = lay(B, g, got.tiles, beltId);
-    Object.assign(bs[0], { inputObjIdx: home.index, inputFromSlot: got.qa.slot });
-    Object.assign(bs[bs.length - 1], { outputObjIdx: st.index, outputToSlot: got.qb.slot });
-    home.parameters.slots[got.qa.slot] = { dir: 1, storageIdx: warperIdx };
-    st.parameters.slots[got.qb.slot] = { dir: 2, storageIdx: 0 };
-    out.linked++;
+    // 一条带照它每节的格子摆，朝向是往下一节的方向（最后一节照前一节；只有一节的照 yaw0），喷涂机骑回它那一节上、朝向同那节
+    const layChain = (c, cells, yaw0) => {
+      const n = c.nodes.length;
+      c.nodes.forEach((b, j) => {
+        const [p, z] = j + 1 < n ? [cells[j], cells[j + 1]] : n > 1 ? [cells[j - 1], cells[j]] : [null, null];
+        place(b, cells[j][0], cells[j][1], p ? HEADING[`${z[0] - p[0]},${z[1] - p[1]}`] : yaw0);
+      });
+      for (const t of c.coaters ?? []) {
+        const nd = c.nodes[t.j];
+        place(t.b, nd.localOffset[0].x, nd.localOffset[0].y, nd.yaw[0]);
+      }
+    };
+    groups.forEach((g, k) => {
+      const cx = xs[k];
+      sts[k].localOffset = [{ x: cx, y: cy, z: 0 }, { x: cx, y: cy, z: 0 }];
+      Object.assign(stations[k], { x: cx, y: cy });
+      g.forEach((c, i) => {
+        if (c.feed) return;
+        const q = port(i);
+        const n = c.nodes.length;
+        // 原料：头一节在站口、往外流；产物：最后一节在站口、往里流进站。上面的口拐角以前顺着口往外，以后往东；两侧折了的照 cellOf
+        const T = turns[k].get(i) ?? Infinity;
+        const bend = bends[k].get(i);
+        const cells = c.nodes.map((_, j) => {
+          const d = fromPort(c, j);
+          if (bend) return cellOf(q, d, bend, cx, cy);
+          return d <= T ? [cx + q.dx + q.nx * d, cy + q.dy + q.ny * d] : [cx + q.dx + d - T, cy + q.dy + T];
+        });
+        const f = c.kind === 'in' ? 1 : -1;
+        layChain(c, cells, HEADING[`${q.nx * f},${q.ny * f}`]);
+      });
+    });
+    // 中间产物：一条一列（长的折成几列），从 y = 0 起往上流
+    let x = combX(xs[0]);
+    mids.forEach((c, i) => {
+      const h = cols[i];
+      layChain(c, c.nodes.map((_, j) => (h ? [x + Math.floor(j / h), Math.floor(j / h) % 2 ? h - 1 - (j % h) : j % h] : [x, j])), 0);
+      x += h ? Math.ceil(c.nodes.length / h) : 1;
+    });
+    Object.assign(box, { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
+    for (const b of [...zone, ...added]) {
+      if (b.dropped) continue;
+      const p = b.localOffset[0];
+      const h = b.itemId === STATION ? 3.5 : 0.5;
+      box.x0 = Math.min(box.x0, p.x - h);
+      box.x1 = Math.max(box.x1, p.x + h);
+      box.y0 = Math.min(box.y0, p.y - h);
+      box.y1 = Math.max(box.y1, p.y + h);
+    }
+    return box;
+  };
+  // 几种折法（opt.fold === false 只要不折的）：中间产物带不折、折到不比站那块高；opt.foldSides 时两侧口上的带子从最长的折起，多折一条外框窄了才算一种。
+  // 排在前面的折得少，repack 挑宽度时一起比，一样好时用前面的
+  const H = topRow + 1;
+  const side = groups.flatMap((g) => g.filter((c, i) => port(i).ny === 0 && c.nodes.length)).sort((a, b) => b.nodes.length - a.nodes.length);
+  const variants = [];
+  for (const midH of opt.fold === false || !mids.some((c) => c.nodes.length > H) ? [Infinity] : [Infinity, H]) {
+    let w = Infinity;
+    for (let k = 0; k <= (opt.fold === false || !opt.foldSides ? 0 : side.length); k++) {
+      const v = { fold: new Set(side.slice(0, k)), midH };
+      const b = lay(v);
+      if (b.x1 - b.x0 < w - 1e-9) variants.push([v, b.x1 - b.x0, b.y1 - b.y0]);
+      w = Math.min(w, b.x1 - b.x0);
+    }
   }
-  return out;
+  lay(variants[0][0]);
+  return {
+    added, stations, parts, box, spray,
+    options: variants.map(([, dw, dh], i) => [i, dw, dh]),
+    lay: (i) => lay(variants[i][0]),
+  };
 }
 
 /**
- * 增产剂带（各块位置都定下来以后接，翘曲器带之前）：从供增产剂那座站的口在 1 层出，依次走过每台喷涂机背后那格的正上方
- * （game-rules 第 24、43 条：横穿或伸到那儿断掉都行），到最后一台那儿断掉。寻路同翘曲器带：地面整个不走，先只走 1 层，走不通再许 2 层；
+ * 增产剂带（各块位置都定下来以后接）：从供增产剂那座站的口在 1 层出，依次走过每台喷涂机背后那格的正上方
+ * （game-rules 第 24、43 条：横穿或伸到那儿断掉都行），到最后一台那儿断掉。地面整个不走，先只走 1 层，走不通再许 2 层；
  * 每次去离得最近的那台，顺路经过的也算；那座站分给增产剂的口和别的空口都试，用整条最短的（上下两侧的口不到万不得已不用）。
  * spray：attachStations 返回的 { station, slot, itemId, coaters }；opt.belt：带子型号 1~3。
  * 都接上了返回 true；有一台够不着返回 false，什么也不加

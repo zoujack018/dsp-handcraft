@@ -78,7 +78,7 @@ function optionsOf(o) {
   const zk = zoneOfOpts(x);
   x.geoZone = zk; // 工厂几何按哪档
   x.ew = zk ? latZone(zk).ew : 1; // 东西向最窄的格宽（赤道的几分之几）
-  x.limits = x.zone ? latZone(x.zone) : null; // 图高、图宽的上限（只在给了 zone 时）
+  x.limits = x.zone && x.zoneCap !== false ? latZone(x.zone) : null; // 图高、图宽的上限（只在给了 zone、没说 zoneCap: false 时；网页左栏的两档不封，gamedata.js 的 freeZone）
   return x;
 }
 
@@ -1290,7 +1290,7 @@ export function oneTower(itemId, belts = 1, opts = {}) {
     const shapeOf = (r) => {
       const b = withPower(r.best.d, r.best.pw);
       const gap = o.station === 'pls' ? STATION_GAP_PLS : STATION_GAP;
-      const g2 = r.copies > 1 ? gridOf(r.copies, b.width, b.height, Math.max(b.width + 2, Math.ceil(gap / (lim?.ew ?? 1))), Math.max(b.height + 1, Math.ceil(gap)), lim) : { width: b.width, height: b.height };
+      const g2 = r.copies > 1 ? gridOf(r.copies, b.width, b.height, Math.max(b.width + 2, Math.ceil(gap / o.ew)), Math.max(b.height + 1, Math.ceil(gap)), lim) : { width: b.width, height: b.height };
       return { score: box169(g2), ratio: Math.max(g2.width / g2.height, g2.height / g2.width) };
     };
     if (res.best && shapeOf(res).ratio > 3) {
@@ -1563,7 +1563,7 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts }) {
   const subsOk = (dx, dy) => subs.every((a) => subs.every((b) => powerApart(SUB, SUB, b.x + dx - a.x, b.y + dy - a.y)));
   let Dy = Math.max(res.height + 1, Math.ceil(gap));
   while (!subsOk(0, Dy)) Dy++;
-  const ew = lim?.ew ?? 1;
+  const ew = o.ew; // 排间距用的那档（不封顶时没有 lim，照样按那档最窄的格隔开）
   let Dx = Math.max(res.width + 2, Math.ceil(gap / ew));
   // 往东并排时东西向按那档最窄的格压窄：前一份东头和后一份西头（站、配电站）的建造盒也不能碰，碰了就再往东挪（只拿交界那几格的建筑来查）
   const near = (keep, dx) => {

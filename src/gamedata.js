@@ -454,6 +454,7 @@ export const LAT_ZONE_KEYS = Object.keys(LAT_ZONES);
  * ew 最窄格宽, from / to 纬度（°） }
  */
 export function latZone(key) {
+  if (key && typeof key === 'object') return key; // 已经是 latZone() / freeZone() 的结果
   const z = LAT_ZONES[key];
   if (!z) throw new Error(`不认识的纬度区 ${key}（有：${LAT_ZONE_KEYS.join(' ')}）`);
   const bands = z.bands.map((i) => (z.edge ? { ...LAT_BANDS[i], lo: LAT_BANDS[i].lo + z.edge, hi: LAT_BANDS[i].hi - z.edge } : LAT_BANDS[i]));
@@ -467,6 +468,19 @@ export function latZone(key) {
     from: +(Math.max(0, bands[0].lo - 1) * 0.36).toFixed(1),
     to: +(bands.at(-1).hi * 0.36).toFixed(1),
   };
+}
+/**
+ * 网页左栏「建设纬度」的两档（用户 2026/12/05 晚：「把建设纬度改为赤道和高纬度吧,跟以前一样,我感觉分成 4 项没意义」，图高「不封顶，同 3.5.2」）：
+ * 赤道照 equator 那区、高纬度照 high 那区最窄的格（0.918、0.852）留东西向间距，工厂几何、检查照旧认 key。高纬度到 64.8° 为止、不含极地，
+ * 同以前的「兼容」（赤道带以外、极地以内那片）：按极地 0.829 排，直接生成的站和带子、一塔一物几份并排时会撞。
+ * 图高、图宽不封顶（rows、cells 是 Infinity，不分份）：比纬度带高的单区蓝图贴的时候跨不过分割线，同 3.5.2。
+ * 四区的 latZone（封顶、分份）留给命令行和测试
+ */
+export const FREE_ZONES = { equator: { name: '赤道', from: 0, to: 23.4 }, high: { name: '高纬度', from: 0, to: 64.8 } };
+export function freeZone(key) {
+  if (key && typeof key === 'object') return key;
+  if (!FREE_ZONES[key]) throw new Error(`「建设纬度」只有 ${Object.keys(FREE_ZONES).join(' ')}，没有 ${key}`);
+  return { ...latZone(key), ...FREE_ZONES[key], rows: Infinity, cells: Infinity, free: true };
 }
 /**
  * 跨线蓝图（连着选相邻的两档，用户 12/05：「相邻几档=跨线蓝图」）跨的那条分割线和两边的带：南边那档最北的一条带、北边那档最南的一条带，

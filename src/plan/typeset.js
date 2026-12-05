@@ -134,12 +134,12 @@ export function unitsOf(graph, caps = null) {
 
 /**
  * 边缘放站时大概要几座站（给站位的初始解定个数）：进出站的物品（原料和送出的产物）每座最多 STATION_SLOTS 种、12 条带，
- * 留空格（喷增产剂、翘曲器）各占一种。只是估个数，站位多了少了退火自己加减
+ * 喷增产剂留的空格占一种，放翘曲器的每座少一种。只是估个数，站位多了少了退火自己加减
  */
 export function stationEstimate(graph, ro = {}) {
   const beltCap = BELT_SPEED[ro.belt ?? DEFAULTS.belt] * (ro.stack ?? DEFAULTS.stack) * 60;
   const rawCap = beltCap * Math.max(1, ro.externalStack ?? DEFAULTS.externalStack);
-  let items = (ro.stationSlots?.keepFree ? 1 : 0) + (ro.stationSlots?.warper ? 1 : 0);
+  let items = ro.stationSlots?.keepFree ? 1 : 0;
   let belts = 0;
   for (const it of graph.items.values()) {
     const rate = it.producer === 'RAW' ? it.rate : it.consumers.reduce((a, c) => a + (c.to === 'OUT' ? c.rate : 0), 0);
@@ -147,7 +147,7 @@ export function stationEstimate(graph, ro = {}) {
     items++;
     belts += Math.ceil(rate / (it.producer === 'RAW' ? rawCap : beltCap) - 1e-9);
   }
-  return Math.max(1, Math.ceil(items / STATION_SLOTS), Math.ceil(belts / 12));
+  return Math.max(1, Math.ceil(items / (STATION_SLOTS - (ro.stationSlots?.warper ? 1 : 0))), Math.ceil(belts / 12));
 }
 
 /** 组之间的边权：有一股流就算 1，流量大的略多（一条极速带 1800/分） */

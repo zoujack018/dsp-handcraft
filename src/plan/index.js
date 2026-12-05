@@ -11,7 +11,7 @@ import { buildGraph } from './graph.js';
 import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands } from './place.js';
 import { addPower, placePower, fitPlacement } from './power.js';
 import { spaceStats } from '../metrics/space.js';
-import { attachStations, linkWarpers, cropToContent, stationSlots } from './stations.js';
+import { attachStations, storeWarpers, cropToContent, stationSlots } from './stations.js';
 import { groundRoutes, groundOptions } from './ground.js';
 import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute.js';
 import { addAddons, needsStacking } from './addons.js';
@@ -93,7 +93,7 @@ function trimSegmentEnds(L) {
   return cut;
 }
 
-/** 整张图的带子里有几处原地竖直升降（同一格前后两节高度不同）：各条物品带（含劈开的死胡同那半）、翘曲器带、增产剂带 */
+/** 整张图的带子里有几处原地竖直升降（同一格前后两节高度不同）：各条物品带（含劈开的死胡同那半）、增产剂带 */
 function liftsLeft(L) {
   let n = 0;
   const scan = (tiles) => {
@@ -104,7 +104,6 @@ function liftsLeft(L) {
     scan(main);
     for (const t of extra) scan(t);
   }
-  for (const w of L.warperLinks || []) scan(w.cells);
   for (const p of L.proLines || []) scan(p.cells);
   return n;
 }
@@ -155,8 +154,8 @@ export function finishOne(cand, ctx) {
   }
   // 高架落地（plan/ground.js）的升降是原地竖直的：不用原地升降（route.js 的 noLift）时不做
   if (!noGrounding && L.feasible && !L.noLift) groundRoutes(L, ground);
-  // 翘曲器整张一格：一座站存，别的站用传送带接（落地之后、增产剂和供电之前，后面的会让开这些带子）
-  if (station?.slots?.warper && L.stations?.length) linkWarpers(L, L.noLift ? { maxLevel: 0 } : undefined);
+  // 翘曲器每站一格（增产剂之前：增产剂挑有空格的站存）
+  if (station?.slots?.warper && L.stations?.length) storeWarpers(L);
   // 增产剂（最终产物的直接原料进工厂前喷）和自动集装机（产物出线前叠层；运的超过一条带的产物带上集装）：在供电之前加，供电要给喷涂机、集装机通电
   const stack = needsStacking(L, stackCap, sorterStack);
   if (spray || pile || stack) {
@@ -356,12 +355,12 @@ function hash128(s) {
 }
 
 /**
- * 后处理的后半段（finishOne 接完站、落地、翘曲器带、喷涂机、集装机之后）：开了重走时先重走，再放供电、查不用原地升降、尺寸上限，
+ * 后处理的后半段（finishOne 接完站、落地、翘曲器、喷涂机、集装机之后）：开了重走时先重走，再放供电、查不用原地升降、尺寸上限，
  * 算利用率和最终代价。L 原地改，返回 L；other 是搜索代价里除了面积和带数以外的部分
  */
 export function finishTail(L, ctx, other) {
   const { station, power, powerOptions, maxWidth, maxHeight, noGrounding } = ctx;
-  // 后处理重走（routeOptions.reroute，plan/reroute.js）：放供电之前把段间高架、站的接线、翘曲器带拆了重走，增产剂带、喷涂机、集装机当固定的让开
+  // 后处理重走（routeOptions.reroute，plan/reroute.js）：放供电之前把段间高架、站的接线拆了重走，增产剂带、喷涂机、集装机当固定的让开
   if (ctx.reroute && !noGrounding && station?.place !== 'side' && L.feasible) rerouteBelts(L, { opts: ctx.reroute, power, powerOptions, maxWidth, maxHeight, slots: station?.slots ?? null });
   if (power) {
     // 后处理重走：现选的要往外加地或有覆盖不到的，而重走前选好的那一组（L.powerReserve）原样还能用，就用那一组
@@ -506,8 +505,8 @@ function* planFrame(calc, options) {
   }
   // 按纬度区排（calc.zone，网页左栏「建设纬度」）：单张蓝图要整张落在那区最矮的纬度带里，图高不超过那几行、宽不超过一圈的格数（gamedata.js 的 latZone），
   // 是硬上限（超了不可行），比传进来的上限小时按它。放在长宽比目标后面：这两个上限不算用户写的上限，美观档照旧往 16:9 排。
-  // 竖排（orient 'v'）这一帧的长、宽是出图后的宽、长，不管
-  if (calc.zone && options.orient !== 'v') {
+  // 竖排（orient 'v'）这一帧的长、宽是出图后的宽、长，不管；calc.zoneCap 为 false（网页左栏的两档，gamedata.js 的 freeZone）不封
+  if (calc.zone && calc.zoneCap !== false && options.orient !== 'v') {
     const { rows, cells } = latZone(calc.zone);
     if (!(routeOptions.maxHeight > 0 && routeOptions.maxHeight <= rows)) routeOptions.maxHeight = rows;
     if (!(routeOptions.maxWidth > 0 && routeOptions.maxWidth <= cells)) routeOptions.maxWidth = cells;

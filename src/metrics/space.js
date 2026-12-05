@@ -26,7 +26,6 @@ export function spaceStats(L) {
     const edge = s.side === 'bottom' ? L.rowCy[p.row] - p.g.edgeBelow : L.rowCy[p.row] + p.g.edgeAbove;
     for (let y = Math.min(edge, seg.y); y <= Math.max(edge, seg.y); y++) ground.add(K(s.col, y));
   }
-  for (const w of L.warperLinks || []) for (const [x, y, z] of w.cells) if (z === 0) ground.add(K(x, y)); // 翘曲器带
   for (const pl of L.proLines || []) for (const [x, y, z] of pl.cells) if (z === 0) ground.add(K(x, y)); // 增产剂带（多半在第 1 层，落地的几节算占用）
   for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) ground.add(K(st.x + dx, st.y + dy));
   if (L.power) for (const n of L.power.nodes) for (const [x, y] of powerCells(L.power.itemId, n.x, n.y)) ground.add(K(x, y));

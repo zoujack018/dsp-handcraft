@@ -488,8 +488,8 @@ export function checkArray(str, { zone = null } = {}) {
   const z = zone == null ? null : typeof zone === 'object' ? zone : latZone(zone);
   if (z && Hh > z.rows) err(`图高 ${Hh} 格，「建设纬度」${z.name}的纬度带只有 ${z.rows} 行，贴不进去`);
   if (z && W > z.cells) err(`图宽 ${W} 格，「建设纬度」${z.name}一圈只有 ${z.cells} 格`);
-  // 碰撞：赤道上（东西向格宽 1）一遍，这张图能贴到的最窄纬度一遍
-  const ew = z && Hh <= z.rows ? Math.min(narrowestEW(Hh), z.ew) : narrowestEW(Hh);
+  // 碰撞：赤道上（东西向格宽 1）一遍，这张图能贴到的最窄纬度一遍（不封顶的那两档：那一片里这么高的图能贴到的最窄，gamedata.js 的 freeZone）
+  const ew = z?.free ? Math.max(z.ew, narrowestEW(Hh)) : z && Hh <= z.rows ? Math.min(narrowestEW(Hh), z.ew) : narrowestEW(Hh);
   const what = (b) => {
     const o = b.localOffset[0];
     return `${isBelt(b) ? '传送带' : NAMES[b.itemId] ?? b.itemId} ${b.index}（${+o.x.toFixed(2)},${+o.y.toFixed(2)}${isBelt(b) && o.z > 0.25 ? `，高 ${+o.z.toFixed(2)} 层` : ''}）`;

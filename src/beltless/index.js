@@ -1,6 +1,6 @@
 // 无带流蓝图：照量产计算器带来的 DSQ 生成器输入（calc.js 的 beltlessPlan）出整张（dsq.js），再重新摆放（repack.js）
 import { Blueprint, itemMap } from './dsq.js';
-import { repack, repackShape, outline } from './repack.js';
+import { repack, repackShape, outline, cellSize } from './repack.js';
 import { fromStr, toStr } from '../codec/parser.js';
 import { latZone, crossBands, LAT_ZONE_KEYS } from '../gamedata.js';
 
@@ -101,17 +101,14 @@ export function beltlessBlueprint(plan, opt = {}) {
  */
 export function sizeArea(text) {
   const bp = fromStr(text.trim());
-  const f = outline(bp.buildings);
-  const E = 1e-6;
-  const [cx0, cx1] = [Math.floor(f.x0 + 0.5 + E), Math.ceil(f.x1 - 0.5 - E)];
-  const [cy0, cy1] = [Math.floor(f.y0 + 0.5 + E), Math.ceil(f.y1 - 0.5 - E)];
-  const [dx, dy] = [Math.max(0, -cx0), Math.max(0, -cy0)];
+  const c = cellSize(outline(bp.buildings));
+  const [dx, dy] = [Math.max(0, -c.x0), Math.max(0, -c.y0)];
   for (const b of bp.buildings)
     for (const p of b.localOffset) {
       p.x += dx;
       p.y += dy;
     }
-  const size = { x: cx1 + dx + 1, y: cy1 + dy + 1 };
+  const size = { x: c.w, y: c.h };
   bp.dragBoxSize = { ...size };
   bp.areas[0].size = { ...size };
   bp.cursorOffset = { x: bp.cursorOffset.x + dx, y: bp.cursorOffset.y + dy };
@@ -120,6 +117,8 @@ export function sizeArea(text) {
 
 /** 出好的比估的高（宽）时，同一份数压低上限重出几次 */
 const RETRIES = 2;
+/** 找份数时照试排找、真排的次数（之后照高出的比例多分） */
+const FULLS = 4;
 /** 「建设纬度」那一档的纬度带（北半球的南北半球各一条；赤道那条连着南北两边）：[{ rows, cells, count 几条 }] */
 function bandsOf(z) {
   return z.bands.map((b) => ({ rows: b.hi - b.lo + 1, cells: b.cells, count: b.lo < 0 ? 1 : 2 }));
@@ -143,40 +142,49 @@ function layIn(plan, opt, z) {
   };
   const first = once(limits);
   let [t, lim] = [first, limits];
+  // 上限至少压掉超出的格数；挑宽度时估的外框（zone.est）比放好供电以后的矮（窄）多少也知道，压到估的加上这个差正好放得下
+  // （估的常比实际矮三四行，只压超出的那一两行，估的那张照样守得住，排出来一模一样）
+  const cut = (got, cells, now, est) => Math.min(now - Math.max(0, got - cells), est != null && got > cells ? Math.floor(cells - (got - est)) + 1 : Infinity);
   for (let i = 0; i < RETRIES && !t.fits && !t.out.zone?.limitMiss; i++) {
-    lim = { ...lim, maxWidth: lim.maxWidth - Math.max(0, t.sized.width - z.cells), maxHeight: lim.maxHeight - Math.max(0, t.sized.height - z.rows) };
+    const [was, est] = [t.sized, t.out.zone?.est];
+    lim = { ...lim, maxWidth: cut(was.width, z.cells, lim.maxWidth, est?.w), maxHeight: cut(was.height, z.rows, lim.maxHeight, est?.h) };
     t = once(lim);
+    if (t.sized.width === was.width && t.sized.height === was.height) break; // 排出来一样大：再压也多半一样
   }
-  // 带子区和机器并排的只高一两行没放下：再照摞在上头的排一次（原来的排法；高得多的摞上头只会更高）
-  if (!t.fits && first.out.zone?.side === 'beside' && first.sized.height <= z.rows + 2 && first.sized.width <= z.cells) {
+  // 带子区和机器并排的只高一两行没放下：再照摞在上头的排一次（原来的排法；高得多的摞上头只会更高；带子区（连站）加上一行机器就比那档高的不试）
+  const block = first.out.zone?.zone;
+  if (!t.fits && first.out.zone?.side === 'beside' && first.sized.height <= z.rows + 2 && first.sized.width <= z.cells && block && block.y1 - block.y0 + 4 <= z.rows) {
     const top = once(limits, ['top']);
     if (top.fits) return top;
   }
   return t.fits ? t : first;
 }
 /**
- * 试排：不放供电（快好几倍），看这一块在纬度带 z 里大概放不放得下：高多出 1 行也算（放供电时会试行里留空位、行间留供电道这些排法，
- * 有时比不放供电的还矮一行，用户 12/05 量的白矩阵满配极地 8 份：试排 16 行、真排 15 行），放不放得下最后照真排的算。返回 { sized, fits }
+ * 试排：不放供电（快好几倍），看这一块在纬度带 z 里大概放不放得下：默认高多出 1 行也算（放供电时会试行里留空位、行间留供电道这些排法，
+ * 有时比不放供电的还矮一行，用户 12/05 量的白矩阵满配极地 8 份：试排 16 行、真排 15 行），放不放得下最后照真排的算；
+ * room：{ h, w } 照这么高、宽排、查（找份数时真排比试排高出的，收紧了再试）。返回 { sized, fits }
  */
-function probeIn(plan, opt, z) {
-  const rows = z.rows + 1;
-  const out = beltlessBlueprint(plan, { ...opt, power: '', lat: z, limits: { ...opt.limits, maxWidth: z.cells, maxHeight: rows } });
+function probeIn(plan, opt, z, room = { h: z.rows + 1, w: z.cells }) {
+  const out = beltlessBlueprint(plan, { ...opt, power: '', lat: z, limits: { ...opt.limits, maxWidth: room.w, maxHeight: room.h } });
   const sized = sizeArea(out.text);
-  return { sized, fits: sized.height <= rows && sized.width <= z.cells };
+  return { sized, fits: sized.height <= room.h && sized.width <= room.w };
 }
 /**
- * 估得出这一块在纬度带 z 里一定放不下（beltlessShape，几毫秒）：最宽的一块、带子区比一圈宽，或者带子区（连站）摞在机器上头、和机器并排两种放法
- * 机器各块的面积按剩下的宽铺满也比 z 高
+ * 估这一块在纬度带 z 里的大小（beltlessShape，几毫秒）。tooBig：一定放不下（最宽的一块、带子区比一圈宽，或者带子区（连站）摞在机器上头、
+ * 和机器并排两种放法机器各块的面积按剩下的宽铺满也比 z 高）；natural：照常排（机器照 16:9 摆、带子区摞在上头）估的图高，
+ * 没被纬度带压着时和真排出来的差不到一成（12/05 量的几条：0.94–1.03 倍）
  */
-function tooBigIn(plan, opt, z) {
+function shapeIn(plan, opt, z) {
   const s = beltlessShape(plan, { station: opt.station, wide: opt.wide, lat: z, fold: opt.fold });
-  if (s.zw > z.cells - 1 || s.widest > z.cells - 1) return true;
-  if (!s.hasZone) return s.total / (z.cells - 1) > z.rows - 1;
+  const natural = Math.sqrt(s.total / (opt.aspect ?? 16 / 9)) + (s.hasZone ? 1 + s.zh : 0);
+  if (s.zw > z.cells - 1 || s.widest > z.cells - 1) return { tooBig: true, natural };
+  if (!s.hasZone) return { tooBig: s.total / (z.cells - 1) > z.rows - 1, natural };
   const top = s.total / (z.cells - 1) + 1 + s.zh;
   const room = z.cells - 2 - s.zw;
   const beside = room > s.widest ? Math.max(s.zh, s.total / room) + 1 : Infinity;
-  return Math.min(top, beside) > z.rows - 1;
+  return { tooBig: Math.min(top, beside) > z.rows - 1, natural };
 }
+const tooBigIn = (plan, opt, z) => shapeIn(plan, opt, z).tooBig;
 /**
  * 按「建设纬度」出无带蓝图，一张放不下那档的纬度带（图高超过那档最矮的带、图宽超过一圈）就把产量平分成几份、每份一样（同一塔一物、阵列）。
  * planOf(k)：k 份里一份的输入 { plan（DSQ 的输入）, …随便带的 }；opt 同 beltlessBlueprint（opt.lat 必给，limits 的宽长照那档封顶，长宽比照给的）；
@@ -194,11 +202,9 @@ export function beltlessZoned(planOf, opt, { copies = 0 } = {}) {
   if (copies >= 1) return make(Math.floor(copies));
   // 分到每种机器只剩一台为止（台数最多的那种的台数）
   const most = Math.max(1, Math.ceil(Math.max(0, ...got(1).plan.recipe.subRecipes.map((x) => x.building?.num ?? 0)) - 1e-9));
-  const tooBig = new Map();
-  const lower = (k) => {
-    if (!tooBig.has(k)) tooBig.set(k, tooBigIn(got(k).plan, opt, z));
-    return tooBig.get(k);
-  };
+  const shapes = new Map();
+  const shape = (k) => shapes.get(k) ?? shapes.set(k, shapeIn(got(k).plan, opt, z)).get(k);
+  const lower = (k) => shape(k).tooBig;
   // 份数翻倍找到估得下的，再二分回估得下的最少份数（比它少的一定放不下）
   let [lo, hi] = [0, 1];
   while (hi < most && lower(hi)) [lo, hi] = [hi, Math.min(most, hi * 2)];
@@ -208,27 +214,43 @@ export function beltlessZoned(planOf, opt, { copies = 0 } = {}) {
       if (lower(m)) lo = m;
       else hi = m;
     }
-  // 试排（不放供电）：还高就照高出的比例多分，放下了再在中间二分回最少的
+  // 试排（不放供电）：图高不过 room.h 行、宽不过一圈算放得下（起先高可以比那档多 1 行，见 probeIn）。
+  // 从 k 往上找：还高就照高出的比例多分，放下了再在中间二分回最少的（fail：已知放不下的最多份数）
   const probes = new Map();
-  const probe = (k) => probes.get(k) ?? probes.set(k, probeIn(got(k).plan, opt, z)).get(k);
-  let k = hi;
-  let fail = hi - 1; // 已知放不下的最多份数
-  while (!probe(k).fits && k < most) {
-    fail = k;
-    const p = probe(k).sized;
-    k = Math.min(most, Math.max(k + 1, Math.ceil(k * Math.max(p.height / (z.rows + 1), p.width / z.cells))));
-  }
-  if (probe(k).fits)
-    for (let top = k; top - fail > 1; ) {
-      const m = (fail + top) >> 1;
-      if (probe(m).fits) k = top = m;
-      else fail = m;
+  const room = { h: z.rows + 1, w: z.cells };
+  const probe = (k) => {
+    const key = `${k}:${room.h}`;
+    if (!probes.has(key)) {
+      const { width, height } = probeIn(got(k).plan, opt, z, { ...room }).sized; // 只留宽高（蓝图码不留着占内存）
+      probes.set(key, { width, height });
     }
-  // 真排（放供电）：还放不下就多分（只高一两行的一份份加，高得多的照比例）
-  let t = make(k);
-  while (!t.fits && t.k < most) {
+    return probes.get(key);
+  };
+  const ok = (k) => probe(k).height <= room.h && probe(k).width <= room.w;
+  const search = (k, fail, cap = most) => {
+    while (!ok(k) && k < cap) {
+      fail = k;
+      k = Math.min(cap, Math.max(k + 1, Math.ceil(k * Math.max(probe(k).height / room.h, probe(k).width / room.w))));
+    }
+    if (ok(k))
+      for (let top = k; top - fail > 1; ) {
+        const m = (fail + top) >> 1;
+        if (ok(m)) k = top = m;
+        else fail = m;
+      }
+    return k;
+  };
+  // 真排（放供电）：放不下就照高出（宽出）的比例多分；高了的再照真排比试排高出的行数（供电占的）收紧试排的标准（最多收到那档的一半），
+  // 用试排往上找到比例那份为止，找得到更少的就真排那份（真排贵好几倍：极地的一份试排 15 行、真排常是 17 行，以前只高一两行的一份份加，
+  // 真排几十次）；真排 FULLS 次以后只照比例
+  // 估得下的最少份数照常排估的图高留一成还在那档以内（赤道多半一份就放得下）：不试排，直接真排
+  let t = make(shape(hi).natural * 1.1 <= z.rows ? hi : search(hi, hi - 1));
+  for (let n = 1; !t.fits && t.k < most; n++) {
+    const p = probe(t.k); // 照这次真排时的标准试排的那张
+    if (t.sized.height > z.rows) room.h = Math.max(Math.ceil(z.rows / 2), Math.min(room.h, z.rows - Math.max(0, t.sized.height - p.height)));
     const over = Math.max(t.sized.height / z.rows, t.sized.width / z.cells);
-    t = make(Math.min(most, t.sized.height <= z.rows + 2 && t.sized.width <= z.cells ? t.k + 1 : Math.max(t.k + 1, Math.ceil(t.k * over))));
+    const next = Math.min(most, Math.max(t.k + 1, Math.ceil(t.k * over)));
+    t = make(n < FULLS ? search(t.k + 1, t.k, next) : next);
   }
   return t;
 }

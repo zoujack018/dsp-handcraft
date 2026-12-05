@@ -11,8 +11,9 @@ export default {
   // 左栏的两格选项窄，写短
   '建设纬度': 'Build latitude',
   '赤道': 'Equator',
-  '蓝图要建在星球的哪一片。离赤道越远，东西向的格子越窄，建筑大小不变：按选的那一片最窄的格子留间距，图的长、宽也不超过那一片（一张蓝图不能跨过格子数变化的分割线）。赤道：南北纬 23.4° 以内，离第一条分割线 15 格以内的那一条不进，图最高 131 格；中纬：28.8°~46.8°，最高 50 格；高纬：46.8°~64.8°，最高 25 格；极地：64.8°~75.6°，最高 15 格。': 'Which part of the planet the blueprint is built on. Away from the equator the east-west cells get narrower while buildings keep their size, so spacing follows the narrowest cells of the part you pick and the blueprint stays within its latitude band (a blueprint cannot cross a line where the cell count changes). Equator: within 23.4° N/S, keeping out of the 15 cells next to the first band line, at most 131 cells tall; Mid: 28.8°–46.8°, at most 50; High: 46.8°–64.8°, at most 25; Polar: 64.8°–75.6°, at most 15.',
-  '整张一格': 'One slot',
+  '高纬度': 'High latitude',
+  '「建设纬度」只有 {0}，没有 {1}': 'The build latitude has only {0}, not {1}',
+  '蓝图要建在星球的哪一片。离赤道越远，东西向的格子越窄，建筑大小不变，挨得紧的会撞上。选「赤道」按南北纬 23.4° 以内最窄的格子留间距，只能贴在赤道附近；选「高纬度」东西向多留间距，南北纬 64.8° 以内哪里都能贴（极地不行），占地大一些。图的长、宽不限：比纬度带高的蓝图贴的时候跨不过格子数变化的分割线。': 'Which part of the planet the blueprint is built on. Away from the equator the east-west cells get narrower while buildings keep their size, so tightly packed buildings collide. "Equator" spaces buildings for the narrowest cells within 23.4° N/S and only pastes near the equator; "High latitude" leaves more east-west room and pastes anywhere within 64.8° N/S (not the polar caps), taking a bit more space. Width and height are not limited: a blueprint taller than a latitude band cannot be pasted across a line where the cell count changes.',
   // 全息信标（游戏英文名 Holo Beacon）
   '全息信标': 'Holo Beacon',
   '开': 'On',
@@ -254,6 +255,7 @@ export default {
   '能量枢纽自己连成电网（连接长度 15.5 m）；没放供电设施，物流站要自己接电。': 'The Energy Exchangers link into their own grid (15.5 m connection length); no power buildings placed, so connect the station to power yourself.',
   '图中 A 是能量枢纽（先画成方块），满蓄电器带从物流站出来，每台西边一列骑一台四向分流器分过去、插进西口；东口出空蓄电器，空带往西并成一条回站': 'A marks the Energy Exchangers (plain squares for now); the full-accumulator belt leaves the station and a Four-way Splitter in the column west of each exchanger feeds its west port; empties leave the east port and the empty belts merge westward into one belt back to the station',
   // 阵列按「建设纬度」排（src/launch/common.js 的 zoneNote）
+  '{0}东西隔 {1} 格，按「建设纬度」{2}（南北纬 {3}°~{4}°）最窄的格（{5}）排，贴在那一片都不会撞。': '{0}s are {1} cells apart, spaced for the narrowest cells of the "{2}" build latitude ({3}°–{4}° N/S, {5}); they do not collide anywhere in that part.',
   '{0}东西隔 {1} 格，按「建设纬度」{2}（南北纬 {3}°~{4}°）最窄的格（{5}）排；图高 {6} 格，放得进那一片的纬度带（最矮 {7} 格），贴在那一片都不会撞。': '{0}s are {1} cells apart east-west, spaced for the narrowest cells of the "{2}" build latitude ({3}°–{4}° north or south, cell width {5}); the blueprint is {6} cells tall and fits the latitude bands there (the shortest is {7} cells), so nothing collides anywhere in that zone.',
   '发射井阵列在「建设纬度」{0}放不下：一排井连带子就有 {1} 格高，那里的纬度带只有 {2} 格': 'A silo array does not fit the "{0}" build latitude: one row of silos with its belt is {1} cells tall, but the latitude bands there are only {2} cells',
   '太阳能环先只做了绕赤道一圈：「建设纬度」选赤道。': 'The solar ring only exists as a ring around the equator for now: set the build latitude to Equator.',

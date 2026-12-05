@@ -35,11 +35,12 @@ const EPS = 1e-9;
  *   只影响排布，不影响台数；原样放进返回值，buildGraph 按它取工厂几何
  * @param {'equator'|'mid'|'high'|'polar'} [o.zone] 蓝图要贴的纬度区（gamedata.js 的 LAT_ZONES，网页左栏）：给了就不看 latitude，
  *   工厂间距按那区最窄的格排（gamedata.js 的 ZONE_GEOMETRY），原样放进返回值
+ * @param {boolean} [o.zoneCap] false：图高、图宽不封在那区的纬度带里（网页左栏的两档，gamedata.js 的 freeZone），写进返回值给 plan/index.js
  * @param {string} [o.supply] 箱子供货（不接物流站时，plan/storage.js 的 SUPPLY）：原料、成品、副产物换成排进行里的储物仓
  *   （plan/storage.js 的 storeUnits，液体、一条带装不下的原料除外）；storeSorter 左栏的分拣器、storeLayers 最多叠几层、
  *   storeBelt 传送带等级
  */
-export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', zone = null, supply = null, storeSorter = 2013, storeLayers = 15, storeBelt = 3 }) {
+export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', zone = null, zoneCap = true, supply = null, storeSorter = 2013, storeLayers = 15, storeBelt = 3 }) {
   const goals = (targets?.length ? targets : [{ target, rate }]).map((t) => ({ item: item(t.target), rate: Number(t.rate) }));
   const targetItem = goals[0].item;
   const extIds = new Set(raw.map((n) => item(n).id));
@@ -200,7 +201,7 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
     byproducts,
     flows,
     latitude: latitude === 'equator' ? 'equator' : 'high',
-    ...(zone ? { zone: latZone(zone).key } : null),
+    ...(zone ? { zone: latZone(zone).key, ...(zoneCap === false ? { zoneCap: false } : null) } : null),
   };
   return supply ? storeUnits(result, { supply, sorter: storeSorter, maxLayers: storeLayers, belt: storeBelt }) : result;
 }

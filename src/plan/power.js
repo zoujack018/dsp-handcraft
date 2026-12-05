@@ -169,7 +169,6 @@ function mark(L, rowGaps, power, occ, T) {
     }
   // 增产剂带（多半在高架上，塔也不能放在它下面）；喷涂机、自动集装机都要通电
   for (const pl of L.proLines || []) cells(pl.cells);
-  for (const w of L.warperLinks || []) cells(w.cells); // 翘曲器带
   for (const d of [...(L.coaters || []), ...(L.pilers || [])]) put(T, d.x, d.y, L.coaters?.includes(d) ? '喷涂机' : '自动集装机', NOBID);
   // 箱子供货的储物仓、储液罐（plan/storage.js）：那一块地不放设施；仓口的分拣器、仓顶的物流配送器要通电（配送器要电是推断）
   for (const b of L.stores || []) {
@@ -228,7 +227,6 @@ function markDisk(L, occ) {
     scan(t.main);
     for (const e of t.extra) scan(e);
   }
-  for (const w of L.warperLinks || []) scan(w.cells);
   for (const p of L.proLines || []) scan(p.cells);
 }
 

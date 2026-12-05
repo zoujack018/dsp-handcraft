@@ -8,7 +8,7 @@ import { factory, latZone, powerApart, powerCells, substationPad, STATION_CLEAR,
 import { latProbe } from '../emit/latitude.js';
 import { POWER, powerReach } from '../plan/power.js';
 import { SIDES, turn as quarter, placeZone, offsetRange, partsFit } from './perimeter.js';
-import { attachStations, linkWarpers, linkSpray, STATION, SPAN, setStation } from './station.js';
+import { attachStations, linkSpray, STATION, SPAN, setStation } from './station.js';
 
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const BELTS = new Set([2001, 2002, 2003]);
@@ -100,6 +100,15 @@ export function repackShape(buildings, opt = {}) {
 }
 /** 整张的外框（同 footprint：工厂按框，物流站 7×7，别的按端点那一格），给 index.js 写区域大小 */
 export const outline = (B) => footprint(B);
+/**
+ * 外框 f 写成蓝图区域占几格（index.js 的 sizeArea）：x0、y0 外框最左、最下那格，w、h 从第 0 格（跑到 0 以下的从那格）数到最远那格
+ */
+export function cellSize(f) {
+  const E = 1e-6;
+  const [x0, x1] = [Math.floor(f.x0 + 0.5 + E), Math.ceil(f.x1 - 0.5 - E)];
+  const [y0, y1] = [Math.floor(f.y0 + 0.5 + E), Math.ceil(f.y1 - 0.5 - E)];
+  return { x0, y0, w: x1 + Math.max(0, -x0) + 1, h: y1 + Math.max(0, -y0) + 1 };
+}
 /**
  * 分拣器占的一段（同独立检查）：同向的横向差不到 0.5、又接到同一格或交叉就算撞；一横一竖的，一根接带子那头（free：不接在机器上的那头）
  * 离另一根（中线，含两头）不到 0.5 格就算撞
@@ -420,11 +429,17 @@ export function repack(buildings, opt = {}) {
   // 有宽长上限时先挑守得住的）最小的；多的（每试一种都得整张重排）挑头一个都够得着的
   const all = buildings.filter((b) => MACHINES.has(b.itemId)).length <= 600;
   const aspect = opt.aspect ?? 16 / 9;
+  const latBand = opt.lat ? (typeof opt.lat === 'object' ? opt.lat : latZone(opt.lat)) : null;
   const cost = (r) => {
     const f = footprint(r.buildings, geoOf(opt));
     const [w, h] = [f.x1 - f.x0, f.y1 - f.y0];
-    // 按「建设纬度」排、宽长都守不住时，挑超得最少的（同挑宽度），外面照它估要少放多少
-    if (r.zone?.limitMiss && opt.lat && opt.limits?.maxHeight) return 1e12 * (1 + Math.max(h / opt.limits.maxHeight, opt.limits.maxWidth ? w / opt.limits.maxWidth : 0));
+    // 按「建设纬度」排：照放好供电以后实际占的格数（同 index.js 的 sizeArea）比那档的纬度带，超出的排在放得下的后面、超得少的在前
+    // （外面照它估要多分几份）；放得下的照常比
+    if (latBand) {
+      const c = cellSize(footprint(r.buildings));
+      const over = Math.max(c.h / latBand.rows, c.w / latBand.cells);
+      if (over > 1 + EPS) return 1e13 * over;
+    }
     return (r.zone?.limitMiss ? 1e12 : 0) + w * h * (1 + 0.4 * Math.abs(Math.log(w / h / aspect)));
   };
   let fewest = out.uncovered;
@@ -805,7 +820,7 @@ function repackOnce(buildings, opt) {
   }
   const hasZone = zone.length > 0;
   // 接物流站：带子重新排在站周围（station.js），站并进带子区整块放
-  const tried = hasZone && opt.station ? attachStations(B, zone, opt.station) : null;
+  const tried = hasZone && opt.station ? attachStations(B, zone, { ...opt.station, fold: opt.fold }) : null;
   const attached = tried?.added ? tried : null;
   const block = attached ? attached.box : { x0: zx0, x1: zx1, y0: zy0, y1: zy1 };
   if (attached) zone.push(...attached.added);
@@ -818,10 +833,13 @@ function repackOnce(buildings, opt) {
   const aspect = opt.aspect ?? 16 / 9;
   const total = list.reduce((a, u) => a + (u.frame.x1 - u.frame.x0) * (u.frame.y1 - u.frame.y0), 0);
   const widest = Math.max(...list.map((u) => u.frame.x1 - u.frame.x0));
-  // 只要大小（repackShape）：机器各块的面积和、最宽最高的一块、带子区（连站）的宽高（折了的最矮那种）
+  // 接了站的几种折法（station.js：中间产物带折不折、站两侧的长带折几条）同不接站的 folds 一起挑
+  const options = attached?.options ?? folds?.options;
+  // 只要大小（repackShape）：机器各块的面积和、最宽最高的一块、带子区（连站）的宽高（折了的最矮、最窄那种）
   if (opt.shapeOnly) {
-    const zoneH = folds ? Math.min(...folds.options.map(([, , dh]) => dh)) : zh;
-    return { total, widest, tallest: Math.max(...list.map((u) => u.frame.y1 - u.frame.y0)), zw, zh: zoneH, hasZone, machines: list.length };
+    const zoneH = options ? Math.min(...options.map(([, , dh]) => dh)) : zh;
+    const zoneW = attached ? Math.min(...options.map(([, dw]) => dw)) : zw;
+    return { total, widest, tallest: Math.max(...list.map((u) => u.frame.y1 - u.frame.y0)), zw: zoneW, zh: zoneH, hasZone, machines: list.length };
   }
   const base = Math.sqrt(total * aspect);
   const lim = opt.limits ?? {};
@@ -831,17 +849,28 @@ function repackOnce(buildings, opt) {
   // opt.fixed：{ order, W: [宽度…] } 照给的顺序、只在这几种宽度里挑（定点留空位、机器多的按网格快排时照默认那张的排法）
   let best = null;
   const byW = new Map(); // 每种（顺序、宽度）估分最好的：repack 再挑几种放好供电比
-  const widths = new Set();
-  for (let k = limited ? 0.3 : 0.5; k <= (limited ? 4 : 2); k += 0.05) widths.add(Math.max(Math.ceil(widest), Math.round(base * k)));
+  const span = (lo, hi) => {
+    const s = new Set();
+    for (let k = lo; k <= hi; k += 0.05) s.add(Math.max(Math.ceil(widest), Math.round(base * k)));
+    return s;
+  };
+  // 按「建设纬度」排、左栏没给长宽比上限的（宽、长上限只是那档纬度带的）：先照没上限时的那些宽度挑，有一种放法（带子区摞在上头、并排）
+  // 一个都守不住、或者守得住里最好的是最宽（最窄）那种，再往两头试到有上限时的那些（摞在上头的都太高、只有并排的放得下时，再宽些摞在上头的常更省地）
+  const zoneOnly = limited && !!opt.lat && !lim.maxAspect;
+  const widths = limited && !zoneOnly ? span(0.3, 4) : span(0.5, 2);
+  const ends = zoneOnly ? span(0.3, 4) : new Set();
+  for (const w of widths) ends.delete(w);
   // 按「建设纬度」排的（opt.lat，图高封在那档的纬度带）：上面那些宽度都守不住时，再往宽里试到那条带一圈，窄带里少分几份
   const wider = new Set();
   if (opt.lat && lim.maxWidth) {
     for (let w = Math.round(base * 4); w < lim.maxWidth - 1; w = Math.ceil(w * 1.08)) wider.add(Math.max(Math.ceil(widest), w));
     wider.add(Math.max(Math.ceil(widest), lim.maxWidth - 1));
-    for (const w of widths) wider.delete(w);
+    for (const w of [...widths, ...ends]) wider.delete(w);
   }
   // opt.band：供电行（repack 的 planBands）：不用给卫星配电站让的块（熔炉、制造台、单层研究站）另排成供电行，到了规划的高度插进去
   const bandSet = opt.band ? new Set(list.filter((u) => !u.pad)) : null;
+  const sides = opt.sides ?? (opt.lat && hasZone ? ['top', 'beside'] : ['top']);
+  const sideBest = new Map(); // 每种放法守得住的里分最好的宽度
   const tryWidths = (list) => orders.forEach((order, oi) => {
     if (opt.fixed && oi !== opt.fixed.order) return;
     for (const W of opt.fixed ? opt.fixed.W : list) {
@@ -851,8 +880,8 @@ function repackOnce(buildings, opt) {
       if (!r) continue;
       // 带子区默认放上面，底边贴着机器、隔一格（别的边是画布上拖过去的）；折不折按分数挑，一样好时不折
       // 按「建设纬度」排的也试带子区（连站）和机器并排（beside，不转、放西边）：窄的纬度带里摞在上头太高、旁边一大片空着
-      for (const side of opt.sides ?? (opt.lat && hasZone ? ['top', 'beside'] : ['top']))
-        for (const [H, dw, dh] of folds?.options ?? [[null, zw, zh]]) {
+      for (const side of sides)
+        for (const [H, dw, dh] of options ?? [[null, zw, zh]]) {
           const w = side === 'right' ? W + (hasZone ? 1 + dh : 0) : side === 'beside' ? W + 1 + dw : Math.max(W, dw);
           // beside 出好以后常比估的高一行（供电），估的时候先加上，守得住上头那种时照旧放上头
           const h = side === 'right' ? Math.max(r.top, dw) : side === 'beside' ? Math.max(r.top, dh) + 1 : r.top + (hasZone ? 1 + dh : 0);
@@ -862,6 +891,7 @@ function repackOnce(buildings, opt) {
           const over = opt.lat && lim.maxHeight ? Math.max(h / (lim.maxHeight - 1), lim.maxWidth ? w / (lim.maxWidth - 1) : 0) : 0;
           const better = !best || (fit && !best.fit) || (fit === best.fit && (fit || !over ? score < best.score - 1e-9 : over < best.over - 1e-9 || (Math.abs(over - best.over) <= 1e-9 && score < best.score - 1e-9)));
           if (better) best = { score, W, r, side, w, h, fit, oi, H, over };
+          if (fit && !(sideBest.get(side)?.score <= score)) sideBest.set(side, { score, W });
           const k = `${oi}:${W}`;
           const was = byW.get(k);
           if (!was || (fit && !was.fit) || (fit === was.fit && score < was.score - 1e-9)) byW.set(k, { oi, W, score, fit });
@@ -869,9 +899,12 @@ function repackOnce(buildings, opt) {
     }
   });
   tryWidths(widths);
+  const edge = (W) => W >= Math.max(...widths) || W <= Math.min(...widths);
+  if (!opt.fixed && ends.size && sides.some((side) => !sideBest.has(side) || edge(sideBest.get(side).W))) tryWidths(ends);
   if (!opt.fixed && wider.size && !best?.fit) tryWidths(wider);
   if (!best) return null;
   const { r, side, W } = best;
+  if (attached) Object.assign(block, attached.lay(best.H));
   if (folds && best.H < folds.top) {
     layFold(folds, best.H);
     [zx0, zx1, zy0, zy1] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -939,10 +972,9 @@ function repackOnce(buildings, opt) {
         part.shift = ds[i];
       });
       attached.shiftRejected = (moved0 && !ok) || !!opt.rejected;
-      // 位置都定下来了：先拉增产剂带，再接翘曲器带。增产剂带走不到每台喷涂机：拖过的照默认位置出，默认位置也不行就不接站
+      // 位置都定下来了：拉增产剂带。走不到每台喷涂机：拖过的照默认位置出，折过带子的照不折的出，都不行就不接站
       if (attached.spray && !linkSpray(B, attached.spray, { belt: opt.station.belt }))
-        return ds.some(([dx, dy]) => dx || dy) ? repackOnce(buildings, { ...opt, partShift: undefined, rejected: true }) : repackOnce(buildings, { ...opt, station: null, skipped: 'spray' });
-      if (opt.station.warper) attached.warper = linkWarpers(B, { belt: opt.station.belt });
+        return ds.some(([dx, dy]) => dx || dy) ? repackOnce(buildings, { ...opt, partShift: undefined, rejected: true }) : best.H ? repackOnce(buildings, { ...opt, fold: false }) : repackOnce(buildings, { ...opt, station: null, skipped: 'spray' });
     } else
       keepOut = (x, y) => {
         const [lx, ly] = quarter(-p.k, [x - p.tx, y - p.ty]);
@@ -953,7 +985,7 @@ function repackOnce(buildings, opt) {
       const [dx, dy] = q.shift ?? [0, 0];
       return { ...s, x: s.x + dx, y: s.y + dy };
     });
-    zoneAt = { side: want.side, offset, zone: block, machines: m, box: p.box, stations: stationCenters || null, stationSkip: opt.skipped ?? (opt.station && !attached ? (tried?.skip ?? 'other') : null), span: SPAN, shiftRejected: !!attached?.shiftRejected, warper: attached?.warper ?? null, limitMiss: limited && !best.fit };
+    zoneAt = { side: want.side, offset, zone: block, machines: m, box: p.box, stations: stationCenters || null, stationSkip: opt.skipped ?? (opt.station && !attached ? (tried?.skip ?? 'other') : null), span: SPAN, shiftRejected: !!attached?.shiftRejected, limitMiss: limited && !best.fit, est: { w: best.w, h: best.h } };
   }
 
   // 新的建筑表：DSQ 的电力感应塔不要了，重新编号

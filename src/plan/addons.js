@@ -248,7 +248,6 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     levelsAt.get(k).push(z);
   };
   for (const t of tiles) for (const c of [...t.main, ...t.extra.flat()]) air(c);
-  for (const w of L.warperLinks || []) for (const c of w.cells) air(c); // 翘曲器带（站与站之间）
   // 集装机放在 m[k]（流向 m[k] → m[k + 1]）时前后那两格头顶的带子够不够高（PILER_OVER：下游那格最低第 2 层，上游那格第 1 层）
   const pilerSides = (m, k) => [-1, 1].every((j) => !(levelsAt.get(key(m[k + j][0], m[k + j][1])) ?? []).some((v) => v < PILER_OVER[j + 1]));
   const headBlocked = (x, y, z) => (levelsAt.get(key(x, y)) ?? []).some((v) => v > z && v <= z + 2);
@@ -301,7 +300,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     //    增产剂带要在取料格正上方一层横穿过去，所以取料格两侧那一层至少有一个方向是空的。取料格不用下游那格：喷涂机倒过来机身伸向上游，
     //    接物流站时会撞站（game-rules 第 24 条）
     const O0 = obstacles(L);
-    // 保护区（obstacles 里替接站的线、翘曲器带挡着的那几格）在这里放开给增产剂带横穿；
+    // 保护区（obstacles 里替接站的线挡着的那几格）在这里放开给增产剂带横穿；
     // 真有带子的格（保护区没护住时才会有）照旧是障碍，增产剂带不能从带子里穿过去
     const unguard = (c) => { if (!O0.real.has(c)) O0.belts.delete(c); };
     for (const [x, y] of O0.sprayGuard.guard2) for (const z of [1, 2]) unguard(cell(x, y, z));

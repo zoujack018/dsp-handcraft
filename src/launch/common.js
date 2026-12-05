@@ -317,4 +317,6 @@ export function network({ B, add, base }, belt) {
 export const zoneOpt = (z) => (z && typeof z === 'object' ? z : latZone(z || 'equator'));
 /** 说明里讲纬度的那一句（name 机器名） */
 export const zoneNote = (name, p, height, z) =>
-  `${name}东西隔 ${p} 格，按「建设纬度」${z.name}（南北纬 ${z.from}°~${z.to}°）最窄的格（${+z.ew.toFixed(3)}）排；图高 ${height} 格，放得进那一片的纬度带（最矮 ${z.rows} 格），贴在那一片都不会撞。`;
+  z.free
+    ? `${name}东西隔 ${p} 格，按「建设纬度」${z.name}（南北纬 ${z.from}°~${z.to}°）最窄的格（${+z.ew.toFixed(3)}）排，贴在那一片都不会撞。`
+    : `${name}东西隔 ${p} 格，按「建设纬度」${z.name}（南北纬 ${z.from}°~${z.to}°）最窄的格（${+z.ew.toFixed(3)}）排；图高 ${height} 格，放得进那一片的纬度带（最矮 ${z.rows} 格），贴在那一片都不会撞。`;

@@ -979,12 +979,10 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
       </div>
     </div>
     <fieldset class="seg" data-name="lat" id="lat-field">
-      <legend>建设纬度<span class="help" tabindex="0" role="note" aria-label="蓝图要建在星球的哪一片。离赤道越远，东西向的格子越窄，建筑大小不变：按选的那一片最窄的格子留间距，图的长、宽也不超过那一片（一张蓝图不能跨过格子数变化的分割线）。赤道：南北纬 23.4° 以内，离第一条分割线 15 格以内的那一条不进，图最高 131 格；中纬：28.8°~46.8°，最高 50 格；高纬：46.8°~64.8°，最高 25 格；极地：64.8°~75.6°，最高 15 格。">?</span></legend>
+      <legend>建设纬度<span class="help" tabindex="0" role="note" aria-label="蓝图要建在星球的哪一片。离赤道越远，东西向的格子越窄，建筑大小不变，挨得紧的会撞上。选「赤道」按南北纬 23.4° 以内最窄的格子留间距，只能贴在赤道附近；选「高纬度」东西向多留间距，南北纬 64.8° 以内哪里都能贴（极地不行），占地大一些。图的长、宽不限：比纬度带高的蓝图贴的时候跨不过格子数变化的分割线。">?</span></legend>
       <div class="opts">
         <label><input type="radio" name="lat" value="equator"><span>赤道</span></label>
-        <label><input type="radio" name="lat" value="mid"><span>中纬</span></label>
-        <label><input type="radio" name="lat" value="high"><span>高纬</span></label>
-        <label><input type="radio" name="lat" value="polar"><span>极地</span></label>
+        <label><input type="radio" name="lat" value="high"><span>高纬度</span></label>
       </div>
     </fieldset>
     <fieldset class="seg" data-name="layout">
@@ -1036,7 +1034,7 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
     <fieldset class="seg" data-name="warper" id="warper-field">
       <legend>翘曲器格（星际需求）</legend>
       <div class="opts">
-        <label><input type="radio" name="warper" value="1"><span>整张一格</span></label>
+        <label><input type="radio" name="warper" value="1"><span>每站一格</span></label>
         <label><input type="radio" name="warper" value="0"><span>不放</span></label>
       </div>
     </fieldset>

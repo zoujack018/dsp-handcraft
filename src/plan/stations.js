@@ -44,11 +44,6 @@ export function obstacles(L) {
       projection.add(key(x, y));
     }
   }
-  // 翘曲器带（linkWarpers）：站与站之间的带子
-  for (const w of L.warperLinks || []) for (const [x, y, z] of w.cells) {
-    belts.add(cell(x, y, z));
-    projection.add(key(x, y));
-  }
   // 箱子供货的储物仓、储液罐那一块（plan/storage.js）：仓、分拣器、进料带，别的东西都不进
   for (const b of L.stores || []) for (let x = b.rect[0]; x <= b.rect[2]; x++) for (let y = b.rect[1]; y <= b.rect[3]; y++) solid.add(key(x, y));
   for (const s of L.sorterList) {
@@ -58,7 +53,7 @@ export function obstacles(L) {
     for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) ground.add(key(s.col, y));
   }
   // 喷涂机空当的保护区（喷增产剂时才有）：候选格头顶两层、取料格邻格第 1 层不许别的带子经过，
-  // 接站的线、翘曲器带都绕开（addAddons 自己会把这些格再放开，增产剂带就是要横穿这里；real 是放开前真有带子的格）
+  // 接站的线都绕开（addAddons 自己会把这些格再放开，增产剂带就是要横穿这里；real 是放开前真有带子的格）
   const real = new Set(belts);
   const g = sprayGuards(L.segments, L.legs);
   for (const [x, y] of g.guard2) for (const z of [1, 2]) belts.add(cell(x, y, z));
@@ -320,7 +315,7 @@ function minTurns(d, dx, dy) {
 /**
  * A* 每次最多出堆多少次（还受格数 × 层数 × 5 封顶）：接物流站时 24 万（6 万时常把预算耗完、接不上，再加大收益很小），
  * 增产剂带不设上限（plan/addons.js：一张图只有几台喷涂机，6 万时大图上长一点的路找到一半就放弃，接不上的反而反复白找），
- * 别的（翘曲器带、接仓）6 万。attachStations 进出时切换（同步执行，不会串到别的活）
+ * 别的（接仓）6 万。attachStations 进出时切换（同步执行，不会串到别的活）
  */
 const PATH_BUDGET = 60000;
 const ATTACH_BUDGET = 240000;
@@ -1037,7 +1032,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
 }
 
 /**
- * 裁到实际占用的格子（接线时四周留的边、没用到的去掉），重数带子。算工厂、物流站、各条线路、翘曲器带、仓；
+ * 裁到实际占用的格子（接线时四周留的边、没用到的去掉），重数带子。算工厂、物流站、各条线路、仓；
  * 增产剂带、喷涂机、自动集装机（plan/addons.js 加的）也算进去，带数照出图的数（集装机那一格拆成两节多算一节）。
  * 只有后处理重走（plan/reroute.js）在 addAddons 之后调它，别处调的时候这几样还没建
  */
@@ -1053,7 +1048,6 @@ export function cropToContent(L) {
     const t = chainTiles(L, ch);
     for (const [x, y] of [...t.main, ...t.extra.flat()]) include(x, y);
   }
-  for (const w of L.warperLinks || []) for (const [x, y] of w.cells) include(x, y);
   for (const b of L.stores || []) { include(b.rect[0], b.rect[1]); include(b.rect[2], b.rect[3]); } // 箱子供货的储物仓、储液罐（plan/storage.js）
   for (const pl of L.proLines || []) for (const [x, y] of pl.cells) include(x, y); // 增产剂带
   for (const c of L.coaters || []) { include(c.x, c.y); include(c.ix, c.iy); } // 喷涂机和它取料的那格
@@ -1074,10 +1068,6 @@ export function cropToContent(L) {
       if (path.length > L.longestBelt) { L.longestBelt = path.length; L.longestBeltItem = ch.itemId; }
     }
   }
-  for (const w of L.warperLinks || []) {
-    L.belts += w.cells.length;
-    L.airBelts += w.cells.filter((c) => c[2] > 0).length;
-  }
   for (const pl of L.proLines || []) {
     L.belts += pl.cells.length;
     L.airBelts += pl.cells.filter((c) => c[2] > 0).length;
@@ -1087,69 +1077,15 @@ export function cropToContent(L) {
 }
 
 /**
- * 翘曲器带（整张蓝图只存一格翘曲器）：挑一座有空格的站存空间翘曲器（星际需求），从它的空口各拉一条带到别的每座站的空口
- * （传送带送进星际物流站的翘曲器自动进站里专门的翘曲器仓，收的那座站不占物品格）。接不上的那座站有空格就自己存一格翘曲器，
- * 都不行就写进 L.warperNotes（那座站的运输船不用翘曲器，照样能跑，只是慢）。在接站、高架落地之后，增产剂和供电之前做，直接改 L。
+ * 翘曲器（左栏「翘曲器格：每站一格」）：每座站存一格空间翘曲器（星际需求，本地仓储）。装站时每座已经少放一种（stationItemCap），
+ * 都放得下；万一哪座满了写进 L.warperNotes（那座站的运输船不用翘曲器，照样能跑，只是远路慢）。直接改 L。
  */
-export function linkWarpers(L, { maxLevel = 6 } = {}) {
-  L.warperLinks = [];
+export function storeWarpers(L) {
   L.warperNotes = [];
-  const sts = L.stations || [];
-  if (!sts.length) return L;
-  const free = (st) => stationSlots(L.stationType) - st.items.length;
-  // 存翘曲器的站：空格最多的；一样多时离别的站总距离最近的（带子短）
-  const dist = (a) => sts.reduce((n, b) => n + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
-  const homes = sts.map((st, k) => ({ st, k })).filter(({ st }) => free(st) > 0).sort((a, b) => free(b.st) - free(a.st) || dist(a.st) - dist(b.st));
-  if (!homes.length) {
-    L.warperNotes.push('物流站都满了，放不下翘曲器格');
-    return L;
-  }
-  const { st: home, k: hk } = homes[0];
-  home.items.push({ itemId: WARPER, role: 'warper' });
-  if (sts.length === 1) return L;
-  // 四周留几格给接线绕（最后裁掉没用到的）
-  const PAD = 4;
-  translateLayout(L, PAD, PAD);
-  L.width += 2 * PAD;
-  L.height += 2 * PAD;
-  const W = L.width, H = L.height;
-  const O = obstacles(L);
-  for (const st of sts) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) O.solid.add(key(st.x + dx, st.y + dy));
-  O.grid = obstacleGrid(O, W, H, maxLevel);
-  const stubOf = (st, q) => [0, 1, 2].map((d) => [st.x + q.dx + q.nx * d, st.y + q.dy + q.ny * d, 0]);
-  const okStub = (stub) => stub.every(([x, y, z]) => x >= 0 && y >= 0 && x < W && y < H && !O.belts.has(cell(x, y, z)) && !O.ground.has(key(x, y)));
-  // 站的空口，按离对面那座站由近到远（只试最近的 4 个，同接站）
-  const nearPorts = (from, to) => {
-    const used = new Set(from.ports.map((p) => p.slot));
-    return STATION_PORTS.filter((q) => !used.has(q.slot)).sort((a, b) => Math.abs(from.x + a.dx * 2 - to.x) + Math.abs(from.y + a.dy * 2 - to.y) - (Math.abs(from.x + b.dx * 2 - to.x) + Math.abs(from.y + b.dy * 2 - to.y))).slice(0, 4);
-  };
-  const order = sts.map((st, k) => ({ st, k })).filter(({ k }) => k !== hk).sort((a, b) => Math.abs(a.st.x - home.x) + Math.abs(a.st.y - home.y) - (Math.abs(b.st.x - home.x) + Math.abs(b.st.y - home.y)));
-  for (const { st, k } of order) {
-    let best = null;
-    for (const qa of nearPorts(home, st)) for (const qb of nearPorts(st, home)) {
-      const sa = stubOf(home, qa);
-      const sb = stubOf(st, qb);
-      if (!okStub(sa) || !okStub(sb)) continue;
-      const da = DIRS.findIndex(([dx, dy]) => dx === qa.nx && dy === qa.ny); // 出站朝外
-      const db = DIRS.findIndex(([dx, dy]) => dx === -qb.nx && dy === -qb.ny); // 进站朝里
-      // 已经有一条了：只要更短的（cut；返回 CUT 时原来找到的也不比它短，换不上）
-      const path = pathfind(sa[2], sb[2], O, W, H, maxLevel, da, null, db, best ? best.cost : Infinity);
-      if (path && path !== CUT && (!best || path.cost < best.cost)) best = { qa, qb, cost: path.cost, cells: [sa[0], sa[1], ...path.cells, sb[1], sb[0]] };
-    }
-    if (!best) {
-      if (free(st) > 0) {
-        st.items.push({ itemId: WARPER, role: 'warper' });
-        L.warperNotes.push(`物流站 ${k + 1} 接不上翘曲器带，自己存一格翘曲器`);
-      } else L.warperNotes.push(`物流站 ${k + 1} 接不上翘曲器带、也没有空格：它的运输船不用翘曲器（照样能跑，远路慢）`);
-      continue;
-    }
-    for (const [x, y, z] of best.cells) {
-      O.belts.add(cell(x, y, z));
-      gridSet(O.grid, O.grid.belts, cell(x, y, z), 1);
-    }
-    home.ports.push({ slot: best.qa.slot, itemId: WARPER, dir: 'out', warper: true });
-    st.ports.push({ slot: best.qb.slot, itemId: WARPER, dir: 'in', warper: true });
-    L.warperLinks.push({ from: { k: hk, slot: best.qa.slot }, to: { k, slot: best.qb.slot }, cells: best.cells });
-  }
-  return cropToContent(L);
+  (L.stations || []).forEach((st, k) => {
+    if (st.items.some((it) => it.itemId === WARPER)) return;
+    if (stationSlots(L.stationType) - st.items.length > 0) st.items.push({ itemId: WARPER, role: 'warper' });
+    else L.warperNotes.push(`物流站 ${k + 1} 满了，放不下翘曲器格：它的运输船不用翘曲器（照样能跑，远路慢）`);
+  });
+  return L;
 }

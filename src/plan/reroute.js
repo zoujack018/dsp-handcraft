@@ -1,12 +1,12 @@
-// 后处理重走（routeOptions.reroute，默认关）：落地、翘曲器带、喷涂机、增产剂带、集装机都放完以后、放供电之前（plan/index.js 的 finishTail），
-// 别的都不动，把每条带上两个固定格之间的那几截（段间高架、站的接线、出入口的接线、翘曲器带）拆了重走。
+// 后处理重走（routeOptions.reroute，默认关）：落地、喷涂机、增产剂带、集装机都放完以后、放供电之前（plan/index.js 的 finishTail），
+// 别的都不动，把每条带上两个固定格之间的那几截（段间高架、站的接线、出入口的接线）拆了重走。
 // 默认只重走最后挑中的那张，哪一项都不比原来差才换上（plan/index.js 的 planFrame，守门是 rerouteWorse）。
 //
 // 每截在（格、高度档 h、朝向）上做 A*：h = 0 地面、1 半层、2 第 1 层……（z = h / 2，game-rules 第 38 条）。代价：
 //   水平走一格 1 + a[h′]；高度变一档 tau，一格变两档（陡坡，要超级磁场）另加 steep；拐弯 turn，变高同时拐弯另加 slopeTurn；
 //   原地竖直升降每层 2·tau + lift 加那一节带子，只在直行的格子里做（坡越缓越好，game-rules 第 6 条）；叠格另加 over，相遇再加 meet；
 //   外框（固定的东西加原来的接线围成的框）外每格另加 outer，每往外撑一列（行）另加那一边的长度 × exit；
-//   外框以内、固定的东西围成的框以外：外框最外一圈每格另加 ring，翘曲器带每格另加 ringWarper（往里收）。
+//   外框以内、固定的东西围成的框以外：外框最外一圈每格另加 ring（往里收）。
 //   不用原地升降（route.js 的 noLift）时一格最多变一档、不原地升降。
 // 固定格：地面段（trim 把段两头超出首尾分拣器的那几格并进相邻那截）、站口和站身边那格、边缘出入口那格；
 //   经过集装机、喷涂机的截，侧边总线、喷涂窗口、接仓的截整截不动。挡路的见「二、网格」。
@@ -26,7 +26,7 @@ import { powerCells, realItem, SUBSTATION_DISK, diskReach } from '../gamedata.js
  * maxH 最高几档（12 = 第 6 层）；budget 每次 A* 最多出堆几次；pad 布局四周多给几格绕路；power 先选供电设施位；resource、flip、trim 见文件开头；
  * mode：'pick' 只重走最后挑中的那张，'all' 每个候选都重走、重走后的代价参与挑选；repair：「五、相遇修补」（守门哪几次做见 planFrame）
  */
-export const REROUTE = { a: [0, 0.8, 0.4, 2, 4], tau: 3, steep: 1.5, lift: 6, turn: 5, slopeTurn: 0.5, over: 1, meet: 2, outer: 2, ring: 0.5, ringWarper: 1, exit: 1, newSlot: 2, passes: 3, maxH: 12, budget: 40000, pad: 4, resource: true, flip: true, power: true, trim: true, mode: 'pick', repair: true };
+export const REROUTE = { a: [0, 0.8, 0.4, 2, 4], tau: 3, steep: 1.5, lift: 6, turn: 5, slopeTurn: 0.5, over: 1, meet: 2, outer: 2, ring: 0.5, exit: 1, newSlot: 2, passes: 3, maxH: 12, budget: 40000, pad: 4, resource: true, flip: true, power: true, trim: true, mode: 'pick', repair: true };
 const KEYS = Object.keys(REROUTE);
 
 /** routeOptions → 重走的参数；没开时 null。ro.reroute 可以是 true 或参数对象，ro.rrXxx（如 ro.rrTau=2）也认 */
@@ -177,12 +177,12 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     const t = chainTiles(L, ch);
     for (const q of [...t.main, ...t.extra.flat()]) if (q[2] > 14.5) return L;
   }
-  for (const w of [...(L.warperLinks || []), ...(L.proLines || [])]) for (const q of w.cells) if (q[2] > 14.5) return L;
+  for (const w of L.proLines || []) for (const q of w.cells) if (q[2] > 14.5) return L;
   // —— 一、要重走的截 ——
   // 每截：start / goal 两个固定格 [x, y]、出发时的朝向（startDir，-1 不限）、只能直走出去（straight，站口）、
   // 进终点时不能从哪个方向来（goalBad：终点后面链接着走的那格）、原来的格子（old，两头固定格之间的，[x, y, h]）、写回的办法
   const nets = [];
-  const fixedTiles = []; // 不重走的带子：每条是一串 [x, y, z]，fixedChain 同一下标记它是哪条链（翘曲器带每条一个号，排在物品链后面）
+  const fixedTiles = []; // 不重走的带子：每条是一串 [x, y, z]，fixedChain 同一下标记它是哪条链（增产剂带每条一个号，排在物品链后面）
   const fixedChain = [];
   const pushFixed = (tiles, chain) => {
     fixedTiles.push(tiles);
@@ -331,20 +331,8 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     if (run.length) pushFixed(run, info.ci);
     for (const t of extra) pushFixed(t, info.ci);
   }
-  // 翘曲器带：站口、站身边那格固定，中间重走
-  (L.warperLinks || []).forEach((w, wi) => {
-    const c = w.cells;
-    const chain = L.chains.length + wi;
-    if (!edgeStations || c.length < 5) {
-      pushFixed(c, chain);
-      return;
-    }
-    nets.push({ type: 'warper', warper: w, chain, start: c[1], startDir: dirFromTo(c[0], c[1]), straight: true, goal: c[c.length - 2], goalOut: dirFromTo(c[c.length - 2], c[c.length - 1]), old: c.slice(2, -2).map(([x, y, z]) => [x, y, H2(z)]), itemId: 1210 });
-    pushFixed([c[0], c[1]], chain);
-    pushFixed([c[c.length - 2], c[c.length - 1]], chain);
-  });
   // 增产剂带（plan/addons.js，重走在它之后）：不动，当固定的让开
-  (L.proLines || []).forEach((pl, k) => pushFixed(pl.cells, L.chains.length + (L.warperLinks || []).length + k));
+  (L.proLines || []).forEach((pl, k) => pushFixed(pl.cells, L.chains.length + k));
   if (!nets.length) return L;
 
   // —— 二、网格 ——
@@ -373,11 +361,9 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     inc(b.rect[2], b.rect[3]);
   }
   const cx0 = x0, cx1 = x1, cy0 = y0, cy1 = y1;
-  // 外框（走出去要撑大的那个框）：固定的东西加上原来的接线，不算翘曲器带——翘曲器带接站时绕到外面撑大的那一圈，重走时算框外，
-  // 不然它让出来以后别的接线又占上去，外框缩不回去
-  for (const n of nets) if (n.type !== 'warper') for (const [x, y] of n.old) inc(x, y);
-  const fx0 = x0, fx1 = x1, fy0 = y0, fy1 = y1;
+  // 外框（走出去要撑大的那个框）：固定的东西加上原来的接线
   for (const n of nets) for (const [x, y] of n.old) inc(x, y);
+  const fx0 = x0, fx1 = x1, fy0 = y0, fy1 = y1;
   const W0 = L.width, H0 = L.height;
   const padX = maxWidth ? Math.max(0, Math.floor((maxWidth - Math.max(W0, x1 - x0 + 1)) / 2)) : opts.pad;
   const padY = maxHeight ? Math.max(0, Math.floor((maxHeight - Math.max(H0, y1 - y0 + 1)) / 2)) : opts.pad;
@@ -402,17 +388,13 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   const outer = new Float64Array(NC);
   // 外框的代价（见文件开头）：exit 进格时按这一格在框外第几列、第几行（DXO、DYO）比上一格多出来的算（面积在最终代价里按 1 倍算）
   const RING = new Float64Array(NC);
-  const RINGW = new Float64Array(NC);
   const DXO = new Int16Array(NC);
   const DYO = new Int16Array(NC);
   for (let y = Y0; y <= Y1; y++)
     for (let x = X0; x <= X1; x++) {
       const c = cid(x, y);
       if (x < fx0 || x > fx1 || y < fy0 || y > fy1) outer[c] = opts.outer;
-      else if (x < cx0 || x > cx1 || y < cy0 || y > cy1) {
-        RINGW[c] = opts.ringWarper;
-        if (x === fx0 || x === fx1 || y === fy0 || y === fy1) RING[c] = opts.ring;
-      }
+      else if ((x < cx0 || x > cx1 || y < cy0 || y > cy1) && (x === fx0 || x === fx1 || y === fy0 || y === fy1)) RING[c] = opts.ring;
       DXO[c] = x < fx0 ? fx0 - x : x > fx1 ? x - fx1 : 0;
       DYO[c] = y < fy0 ? fy0 - y : y > fy1 ? y - fy1 : 0;
     }
@@ -602,10 +584,6 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   const used = new Map(); // 站口 → 哪一截（-1 固定）
   const netOfLeg = new Map(nets.filter((n) => n.leg).map((n) => [n.leg.id, n]));
   for (const [k, st] of stations.entries()) for (const p of st.ports) used.set(portKey(k, p.slot), p.leg != null && netOfLeg.has(p.leg) ? netOfLeg.get(p.leg).id : -1);
-  for (const n of nets) if (n.type === 'warper') {
-    used.set(portKey(n.warper.from.k, n.warper.from.slot), n.id);
-    used.set(portKey(n.warper.to.k, n.warper.to.slot), n.id);
-  }
   // 每座站静态存的（不是重走的原料接线带来的）：供应、翘曲器、别的需求
   const feedNets = nets.filter((n) => n.type === 'feed');
   const feedLegs = new Set(feedNets.map((n) => n.leg.id));
@@ -690,7 +668,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   let mapMs = 0;
   let mapPops = 0;
   // U：只要代价不超过 U 的路时，只算起点到它、它到终点加起来可能不超过 U 的格（以起点、终点为焦点的椭圆），找到的路和不设 U 一样
-  const buildMap = (avoidMask, ringK, U = Infinity) => {
+  const buildMap = (avoidMask, U = Infinity) => {
     mstamp++;
     const ms = mstamp;
     let size = 0;
@@ -786,7 +764,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       const gi = goalAt[c2];
       const oc = others(c2);
       const isGoal = gi >= 0 && L2 === 0;
-      const edge = outer[c2] + RING[c2] + ringK * RINGW[c2];
+      const edge = outer[c2] + RING[c2];
       if (isGoal) enter = 1 + edge + goals[gi].g0;
       else if (L2 === 0) enter = 1 + edge + (oc ? over : 0);
       else enter = 1 + MINA[~(blk[c2] | occ[c2] | arm[c2]) & AIR] + edge + (oc ? over : 0);
@@ -857,13 +835,12 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   const search = (n, avoidMask = null, U = Infinity) => {
     markOwn(n);
     markOld(n);
-    const ringK = n.type === 'warper' ? 1 : 0;
     stamp++;
     const st = stamp;
     let size = 0;
     const tau = opts.tau;
     const tm = performance.now();
-    const ms = buildMap(avoidMask, ringK, U);
+    const ms = buildMap(avoidMask, U);
     mapMs += performance.now() - tm;
     const lim = front;
     const heur = (c, h, d) => {
@@ -921,7 +898,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         const hLo = Math.max(0, h - DMAX), hHi = Math.min(MAXH, h + DMAX);
         for (let h2 = hLo; h2 <= hHi; h2++) {
           const dh = h2 > h ? h2 - h : h - h2;
-          let cost = 1 + AH[h2] + tau * dh + (dh === 2 ? opts.steep : 0) + (turned ? opts.turn : 0) + (dh && turned ? opts.slopeTurn : 0) + outer[c2] + RING[c2] + ringK * RINGW[c2] + exitCost(c, c2);
+          let cost = 1 + AH[h2] + tau * dh + (dh === 2 ? opts.steep : 0) + (turned ? opts.turn : 0) + (dh && turned ? opts.slopeTurn : 0) + outer[c2] + RING[c2] + exitCost(c, c2);
           if (gi >= 0 && h2 === 0) {
             const q = goals[gi];
             if (nd === q.bad) continue;
@@ -965,7 +942,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
             if (here & (bits(lo, hi) & ~(1 << h))) break;
             extra += 2 * tau + opts.lift + 1 + AH[hl];
             const gi2 = goalAt[c2];
-            const cost = 1 + AH[hl] + outer[c2] + RING[c2] + ringK * RINGW[c2] + exitCost(c, c2) + extra;
+            const cost = 1 + AH[hl] + outer[c2] + RING[c2] + exitCost(c, c2) + extra;
             if (gi2 >= 0 && hl === 0) {
               const q = goals[gi2];
               if (nd === q.bad || !edgeOk(c, 0, c2, 0)) continue;
@@ -1185,7 +1162,6 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       bad = true;
       return -1;
     };
-    const warpers = L.warperLinks || [];
     const pros = L.proLines || [];
     let NR = 0;
     const chainRun = []; // 第 ci 条链的主链是第几条，劈开的几半接着排
@@ -1193,11 +1169,9 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       chainRun.push(NR);
       NR += 1 + info.extra.length;
     }
-    const warpRun = NR;
-    NR += warpers.length;
     const proRun = NR;
     NR += pros.length;
-    const runOf = (n) => (n.type === 'warper' ? warpRun + n.chain - L.chains.length : chainRun[n.chain]);
+    const runOf = (n) => chainRun[n.chain];
     const pkOf = (a, b) => (a < b ? a * NR + b : b * NR + a);
     // 每条带各格走过几次（cnt），每格有哪几条（at）
     const cnt = Array.from({ length: NR }, () => new Map());
@@ -1266,9 +1240,6 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       info.extra.forEach((e, k) => {
         for (const t of e) put(chainRun[ci] + 1 + k, t, 1);
       });
-    });
-    warpers.forEach((w, k) => {
-      for (const t of w.cells) put(warpRun + k, t, 1);
     });
     pros.forEach((p, k) => {
       for (const t of p.cells) put(proRun + k, t, 1);
@@ -1433,9 +1404,6 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
           n.port.slot = n.station.slot;
         }
       }
-    } else if (n.type === 'warper') {
-      const c = n.warper.cells;
-      n.warper.cells = [c[0], c[1], ...r, c[c.length - 2], c[c.length - 1]];
     }
   }
   // 站的口和存的东西照最后的接法重排：原料接线的口按现在接在哪座站；存储格先留原来还用得上的（顺序不变），再补新加的
@@ -1456,7 +1424,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
 }
 
 /**
- * 一张布局的带子量（守门用，口径照 src/metrics/crossings.js，只是直接看布局不出蓝图）：每条链的主链、劈开的死胡同那半、翘曲器带、增产剂带各算一条。
+ * 一张布局的带子量（守门用，口径照 src/metrics/crossings.js，只是直接看布局不出蓝图）：每条链的主链、劈开的死胡同那半、增产剂带各算一条。
  * nodes 节数、air 离地的节、lifts 原地升降的节（同一格前后两节高度不同）、top 最高层、stacked 叠格（一格里两条以上）、meet 相遇（两条共用的格按相邻连成一处处）
  */
 export function beltStats(L) {
@@ -1465,7 +1433,6 @@ export function beltStats(L) {
     const t = chainTiles(L, ch);
     runs.push(t.main, ...t.extra);
   }
-  for (const w of L.warperLinks || []) runs.push(w.cells);
   for (const p of L.proLines || []) runs.push(p.cells);
   let nodes = 0, air = 0, lifts = 0, top = 0, turns = 0;
   const at = new Map(); // "x,y" → 这一格有哪几条（序号）
@@ -1541,7 +1508,6 @@ export function diskHits(L) {
     scan(t.main);
     for (const e of t.extra) scan(e);
   }
-  for (const w of L.warperLinks || []) scan(w.cells);
   for (const p of L.proLines || []) scan(p.cells);
   return hits;
 }
