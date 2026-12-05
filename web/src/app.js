@@ -211,6 +211,7 @@ function loadSettings() {
   delete state.target;
   // 多个目标：旧版本只有 targetId/rate
   state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60, belts: Number(t.belts) > 0 ? Number(t.belts) : 1 })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate), belts: 1 }];
+  takeTech(readTech()); // 科技选项照全站那份（别的页面改过的）
   for (const name of OPTION_NAMES) {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`) || document.querySelector(`input[name="${name}"][value="${DEFAULTS[name]}"]`);
     el.checked = true;
@@ -223,7 +224,82 @@ function loadSettings() {
   $('lumino').value = state.lumino;
   state.wind = windOf(state.wind);
   $('wind').value = state.wind;
+  // 全站那份里还没有的几项（第一次打开、以前的版本没存过）：照这边的记上
+  const had = readTech();
+  const miss = TECH_NAMES.filter((name) => !(name in had));
+  if (miss.length) writeTech(Object.fromEntries(miss.map((name) => [name, techValue(name)])));
 }
+
+// ---------- 科技选项全站同步：localStorage 的 dsphc-tech，量产计算器（web/calc/calc.js）也读写这一份 ----------
+// 顶上那排下拉里除了「物流方式」的几项（物流方式跟着排列方案变，一塔一物、无带生成会自己换）：哪个页面改了（计算器、这一页、
+// 别的标签页、计算器弹层里的这一页、英文入口），别的页面马上跟着换，下次打开也照它。只在用户自己选的时候写，
+// 读设置、从计算器带过来的方案（每类设备取用得最多的那种）不写。写法：设备、传送带、分拣器、等级照这边单选的值（字符串）；
+// 增产剂是 { level: 0~3, mode }，mode 是计算器的四种喷法 extra / speed / machines（台数最少）/ power（用电最少），这边只分增产、加速，
+// 后两种这边当增产
+const TECH = 'dsphc-tech';
+const TECH_NAMES = ['power', 'belt', 'sorter', 'pilertech', 'smelter', 'assembler', 'chemical', 'lab', 'labstack', 'spray'];
+const SPRAY_MODES = ['extra', 'speed', 'machines', 'power'];
+function readTech() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TECH));
+    return t && typeof t === 'object' && !Array.isArray(t) ? t : {};
+  } catch {
+    return {};
+  }
+}
+function writeTech(patch) {
+  try {
+    localStorage.setItem(TECH, JSON.stringify({ ...readTech(), ...patch }));
+  } catch {
+    /* 存不了就只管这一页 */
+  }
+}
+/** 全站那份里的一项 → 这边单选的值；认不出的给 null */
+function techRadio(name, v) {
+  if (name !== 'spray') return v == null ? null : String(v);
+  const level = Number(v?.level);
+  if (![0, 1, 2, 3].includes(level)) return null;
+  return !level ? '0' : v.mode === 'speed' ? `${level}|speed` : String(level);
+}
+/** 这边的一项 → 全站那份的写法。增产剂：不喷时喷法照旧；选增产时计算器原来是台数最少、用电最少的照旧（这边看着都是增产） */
+function techValue(name) {
+  if (name !== 'spray') return String(state[name]);
+  const [l, m] = String(state.spray).split('|');
+  const old = readTech().spray?.mode;
+  const level = Number(l) || 0;
+  if (!level) return { level, mode: SPRAY_MODES.includes(old) ? old : 'extra' };
+  return { level, mode: m === 'speed' ? 'speed' : ['machines', 'power'].includes(old) ? old : 'extra' };
+}
+/** 把全站那份里的几项放进这一页（state 和单选）；有改动返回 true */
+function takeTech(t) {
+  let changed = false;
+  for (const name of TECH_NAMES) {
+    if (!(name in t)) continue;
+    const v = techRadio(name, t[name]);
+    if (v == null || !document.querySelector(`input[name="${name}"][value="${v}"]`)) continue;
+    if (String(state[name]) === v) continue;
+    state[name] = name === 'labstack' ? Number(v) : v;
+    setRadio(name, v);
+    changed = true;
+  }
+  return changed;
+}
+// 别的页面改了：只换它改的那几项（从计算器带过来的方案里别的设备照旧），不再写回去
+addEventListener('storage', (e) => {
+  if (e.key !== TECH) return;
+  let was = {};
+  try {
+    was = JSON.parse(e.oldValue) || {};
+  } catch {
+    /* 以前没有 */
+  }
+  const now = readTech();
+  const diff = Object.fromEntries(TECH_NAMES.filter((name) => name in now && JSON.stringify(now[name]) !== JSON.stringify(was[name])).map((name) => [name, now[name]]));
+  if (!takeTech(diff)) return;
+  readOptions();
+  syncOptionSelects();
+  saveSettings();
+});
 /** 恒星光度（只管太阳能环）：0.1~5，两位小数 */
 const luminoOf = (v) => (Number(v) > 0 ? Math.min(5, Math.max(0.1, Math.round(Number(v) * 100) / 100)) : DEFAULTS.lumino);
 /** 风能利用率（%）：1~1000，取整 */
@@ -611,6 +687,7 @@ function initOptionSelects() {
       select.value = radio.value;
       readOptions();
       saveSettings();
+      if (TECH_NAMES.includes(name)) writeTech({ [name]: techValue(name) }); // 科技选项：别的页面跟着换
     }));
   });
 }
@@ -2575,6 +2652,17 @@ function initView() {
   toggleFracEngine();
   renderMore();
 }
+// 页头「返回计算器」（bridge.js）点了：现在的目标带回计算器，那边开一个新页面放它们。给每分钟产量（一塔一物给几带 × 一带每分钟运多少），
+// 目标自己选了配方的带上配方 ID（消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机）
+window.dsphcGoals = () =>
+  state.targets
+    .filter((t) => t.id > 0)
+    .map((t) => {
+      const recipe = Number(state.recipes?.[t.id]);
+      return { id: t.id, rate: Number((towerMode() ? (t.belts ?? 1) * towerPerBelt() : t.rate).toFixed(3)), ...(recipe > 0 ? { recipe } : {}) };
+    })
+    .filter((t) => t.rate > 0);
+
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次
 let handoff = readHandoff(location.hash);

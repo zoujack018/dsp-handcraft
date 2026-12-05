@@ -171,7 +171,7 @@ function loadData() {
   }
 }
 
-// ---------- 设置（存在浏览器里，下次打开还在）：一页一份，一进来总是第一页「总页面」 ----------
+// ---------- 设置（存在浏览器里，下次打开还在）：一页一份（顶栏的科技选项全站一份，见下面的 TECH），一进来总是第一页「总页面」 ----------
 
 const STORE = 'dsq-calc-tabs';
 const OLD_STORE = 'dsq-calc-next'; // 没分页时的旧存档：第一次打开时搬进「总页面」
@@ -192,7 +192,17 @@ const BASE = {
 let tabs = []; // [{ id, name, state }]，第一个是「总页面」（别的页面归档时目标并进这里），不能删
 let active = 0;
 let state; // 当前这一档的设置，就是 tabs[active].state（改坏了撤回时会换成新对象，save() 再放回去）
+
+// 科技选项全站同步：顶栏的传送带、四类设备、增产剂（等级和喷法）存在 localStorage 的 dsphc-tech，蓝图生成器（web/src/app.js）也读写这一份。
+// 哪个页面改了（这一页的哪一档、别的标签页、蓝图生成器、英文入口），每一档和别的页面马上跟着换，下次打开也照它。
+// 写法照生成器的单选：传送带 '1'~'3'，设备是游戏建筑 ID（字符串），增产剂 { level: 0~3, mode }；生成器才有的几项（供电、分拣器等）这边不管
+const TECH = 'dsphc-tech';
+const TECH_KIND = { 冶炼设备: 'smelter', 制作台: 'assembler', 化工设备: 'chemical', 研究站: 'lab' };
+const MACHINE_ID = { 电弧熔炉: 2302, 位面熔炉: 2315, 负熵熔炉: 2319, '制作台Mk.Ⅰ': 2303, '制作台Mk.Ⅱ': 2304, '制作台Mk.Ⅲ': 2305, 重组式制造台: 2318, 化工厂: 2309, 量子化工厂: 2317, 矩阵研究站: 2901, 自演化研究站: 2902 };
+const SPRAY_MODES = ['extra', 'speed', 'machines', 'power'];
 restore();
+takeTech(readTech());
+seedTech();
 
 /** 存着的一份设置补齐成现在的样子（以后加了字段，旧设置照样能用） */
 function filled(s) {
@@ -228,6 +238,74 @@ function save() {
     /* 存不了就算了，页面照常用 */
   }
 }
+
+function readTech() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TECH));
+    return t && typeof t === 'object' && !Array.isArray(t) ? t : {};
+  } catch {
+    return {};
+  }
+}
+function writeTech(patch) {
+  try {
+    localStorage.setItem(TECH, JSON.stringify({ ...readTech(), ...patch }));
+  } catch {
+    /* 存不了就只管这一页 */
+  }
+}
+/** 一档的顶栏 → 全站那份的写法 */
+function techOf(s) {
+  const t = { belt: String(s.belt + 1), spray: { level: s.spray.level, mode: s.spray.mode } };
+  for (const [kind, key] of Object.entries(TECH_KIND)) if (MACHINE_ID[s.kind[kind]]) t[key] = String(MACHINE_ID[s.kind[kind]]);
+  return t;
+}
+/** 全站那份里的几项放进一档（认不出的不管）；单独选的型号和新顶栏一样了的不用再记（同顶栏自己换型号）。有改动返回 true */
+function putTech(s, t) {
+  const before = JSON.stringify([s.belt, s.kind, s.spray, s.machineOf]);
+  if (['1', '2', '3'].includes(t.belt)) s.belt = Number(t.belt) - 1;
+  for (const [kind, key] of Object.entries(TECH_KIND)) {
+    const name = MACHINES[kind].find(([n]) => String(MACHINE_ID[n]) === t[key])?.[0];
+    if (!name) continue;
+    s.kind[kind] = name;
+    for (const k of Object.keys(s.machineOf)) if (s.machineOf[k] === name && BY_KEY.get(k)?.kind === kind) delete s.machineOf[k];
+  }
+  const sp = t.spray;
+  if (sp && [0, 1, 2, 3].includes(sp.level)) s.spray = { level: sp.level, mode: SPRAY_MODES.includes(sp.mode) ? sp.mode : s.spray.mode };
+  return JSON.stringify([s.belt, s.kind, s.spray, s.machineOf]) !== before;
+}
+/** 放进每一档；有改动返回 true */
+function takeTech(t) {
+  let changed = false;
+  for (const [i, tab] of tabs.entries()) if (putTech(i === active ? state : tab.state, t)) changed = true;
+  return changed;
+}
+/** 全站那份里还没有的几项（第一次打开、以前的版本没存过）：照这一档记上 */
+function seedTech() {
+  const had = readTech();
+  const miss = Object.entries(techOf(state)).filter(([k]) => !(k in had));
+  if (miss.length) writeTech(Object.fromEntries(miss));
+}
+/** 顶栏改了：别的档跟着换，写进全站那份（别的页面收到 storage 跟着换） */
+function shareTech() {
+  const t = techOf(state);
+  takeTech(t);
+  save();
+  writeTech(t);
+}
+// 别的页面改了：只换它改的那几项，不再写回去
+addEventListener('storage', (e) => {
+  if (e.key !== TECH) return;
+  let was = {};
+  try {
+    was = JSON.parse(e.oldValue) || {};
+  } catch {
+    /* 以前没有 */
+  }
+  const now = readTech();
+  const diff = Object.fromEntries(Object.keys(now).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was[k])).map((k) => [k, now[k]]));
+  if (takeTech(diff)) update({ toolbar: true });
+});
 
 // ---------- 计算 ----------
 
@@ -1032,12 +1110,13 @@ function goTab(i) {
   el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (hadFocus) el?.focus();
 }
-/** 新的一档：目标空着，顶栏的设备和增产剂沿用当前这一档 */
-function addTab() {
+/** 新的一档，加在最右边：目标空着（蓝图生成器带回来的给 goals 和目标的配方 recipe），顶栏的设备和增产剂沿用当前这一档 */
+function addTab(goals = [], recipe = {}) {
   save();
   const n = 1 + Math.max(0, ...tabs.map((t) => Number(/^页面 (\d+)$/.exec(t.name)?.[1] || 0)));
   const s = structuredClone(BASE);
-  s.goals = [];
+  s.goals = goals;
+  s.recipe = recipe;
   s.kind = { ...state.kind };
   s.spray = { ...state.spray };
   s.belt = state.belt;
@@ -1198,6 +1277,7 @@ function pickFromMenu(act, v) {
     });
   } else if (act === 'pick-level') {
     commit(() => (state.spray = { ...state.spray, level: Number(v) }), { toolbar: true });
+    shareTech();
   }
 }
 
@@ -1654,6 +1734,7 @@ function blueprintPlan(res) {
 
 let bpFrom = null; // 开蓝图页的那一页
 let bpDone = null; // 蓝图页做好了一张：'beltless'（无带蓝图，复制了）或 'belt'，关弹层回来时提示一下
+let bpSent = null; // 带过去的目标 [{ id, rate }]：回来时目标没改就不开新页面
 function openBlueprint() {
   if (!pickOf(last).tops.size) return nudgePick();
   const plan = picked(last, blueprintPlan);
@@ -1665,6 +1746,7 @@ function openBlueprint() {
 function openGenerator(plan) {
   bpFrom = tabs[active];
   bpDone = null;
+  bpSent = plan.targets.map((t) => ({ ...t, recipe: plan.recipes?.[t.id] }));
   let box = $('#bp-box');
   if (!box) {
     box = document.createElement('div');
@@ -1692,13 +1774,59 @@ function closeBlueprint() {
   if (bpDone && bpFrom === tabs[active]) toast(bpDone === 'beltless' ? '无带蓝图已复制' : '蓝图生成好了');
   bpDone = null;
 }
-// 蓝图页最上面「返回计算器」在弹层里点时发 dsphc-close 过来；每排好一张（无带蓝图是复制了）发 dsphc-done（bridge.js，generator.html 开头引入）
+// 蓝图页最上面「返回计算器」在弹层里点时发 dsphc-close 过来（bridge.js 带上那边现在的目标 targets；DSQ 那份只发这几个字）；
+// 每排好一张（无带蓝图是复制了）发 dsphc-done（bridge.js，generator.html 开头引入）
 addEventListener('message', (e) => {
   // 只认弹层里的蓝图页（双击文件打开时来源一律是 null，按是不是那个框架认）和本页自己
   if (e.source !== $('#bp-box iframe')?.contentWindow && e.origin !== location.origin) return;
-  if (e.data === 'dsphc-close') closeBlueprint();
-  else if (e.data?.type === 'dsphc-done') bpDone = e.data.kind === 'beltless' ? 'beltless' : 'belt';
+  if (e.data === 'dsphc-close' || e.data?.type === 'dsphc-close') {
+    const sent = bpSent;
+    closeBlueprint();
+    if (Array.isArray(e.data?.targets) && !sameTargets(e.data.targets, sent)) bringBack(e.data.targets);
+  } else if (e.data?.type === 'dsphc-done') bpDone = e.data.kind === 'beltless' ? 'beltless' : 'belt';
 });
+const sameTargets = (a, b) =>
+  Array.isArray(b) && a.length === b.length && a.every((t) => b.some((x) => Number(x.id) === Number(t.id) && Math.abs(Number(x.rate) - Number(t.rate)) < 1e-6 && (Number(x.recipe) || 0) === (Number(t.recipe) || 0)));
+
+// ---------- 蓝图生成器带回来的目标：那边页头「返回计算器」点了，弹层里发 dsphc-close 带上 targets，单独打开的跳过来时地址带 #plan=（写法同 web/src/handoff.js，
+// 只用 targets：[{ id: 游戏物品 ID, rate: 每分钟, recipe?: 目标自己的配方 ID }]）。开一个新页面放它们（加在最右边，设备和增产剂照全站的科技选项；
+// 目标的配方照带回来的，消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机，别的配方、外部供应不带）；
+// 已经有一页目标一模一样的就切过去，不重复开；计算器里没有的物品不带 ----------
+function bringBack(targets) {
+  const names = new Map(Object.entries(GAME_IDS).map(([name, id]) => [Number(id), name]));
+  const goals = [];
+  const recipe = {};
+  for (const t of targets) {
+    const name = names.get(Number(t?.id));
+    const rate = Number(t?.rate);
+    if (!name || !(rate > 0) || !(PRODUCERS.has(name) || ICON_AT.has(name)) || goals.some((g) => g.name === name)) continue;
+    goals.push({ name, rate: Number(rate.toFixed(3)) });
+    const key = `g${Number(t.recipe)}`;
+    if ((PRODUCERS.get(name) || []).some((r) => r.key === key)) recipe[name] = key;
+  }
+  if (!goals.length) return toast('蓝图生成器的目标计算器里没有，没带回来');
+  const key = (gs, rs) => JSON.stringify(gs.filter((g) => g.name).map((g) => [g.name, Number(Number(g.rate).toFixed(3)), rs[g.name] || '']).sort());
+  const same = tabs.findIndex((t) => key(t.state.goals, t.state.recipe) === key(goals, recipe));
+  if (same >= 0) {
+    goTab(same);
+    return toast('这几样已经有一页了，切到了那一页');
+  }
+  addTab(goals, recipe);
+  toast('蓝图生成器的目标放进了新页面');
+}
+/** 地址里带回来的 #plan=：读完去掉（刷新不再开） */
+function bringBackFromHash() {
+  const m = /(?:^#|&)plan=([^&]*)/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  let p = null;
+  try {
+    p = JSON.parse(decodeURIComponent(m[1]));
+  } catch {
+    return;
+  }
+  if (Array.isArray(p?.targets)) bringBack(p.targets);
+}
 
 // ---------- 生成无带蓝图：开蓝图生成器、标成无带的（beltless），到了那边点「生成蓝图」才照那边的设置出 ----------
 function makeBeltless() {
@@ -1905,7 +2033,8 @@ document.addEventListener('click', (e) => {
   // 增产剂换等级：菜单留着，好比一比几种喷法的数
   if (t.dataset.act === 'spray-level') {
     t.closest('.pill-wrap').classList.add('open');
-    return commit(() => (state.spray = { ...state.spray, level: Number(v) }), { toolbar: true });
+    commit(() => (state.spray = { ...state.spray, level: Number(v) }), { toolbar: true });
+    return shareTech();
   }
   // 顶栏下拉里选了一项：关掉菜单，鼠标移开之前悬停也不再弹出
   const wrap = t.closest('.pill-wrap');
@@ -1923,6 +2052,7 @@ document.addEventListener('click', (e) => {
       for (const k of Object.keys(state.machineOf)) if (state.machineOf[k] === name && BY_KEY.get(k)?.kind === kind) delete state.machineOf[k];
     }, { toolbar: true });
   } else if (t.dataset.act === 'spray-way') commit(() => (state.spray = { level: Number(t.dataset.l), mode: v }), { toolbar: true });
+  if (['belt', 'kind', 'spray-way'].includes(t.dataset.act)) shareTech(); // 别的档、别的页面跟着换
 });
 
 // 增产剂菜单要打开了：几种喷法的数还没算就马上算
@@ -2122,6 +2252,7 @@ try {
     if (Array.isArray(s.pick)) s.pick = s.pick.filter((n) => PRODUCERS.has(n));
   }
   update({ goals: true });
+  bringBackFromHash();
 } catch (err) {
   $('#body').innerHTML = `<p class="loading">配方没载入成功（${esc(err.message)}），刷新一下试试。</p>`;
 }

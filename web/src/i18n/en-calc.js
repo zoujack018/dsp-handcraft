@@ -219,6 +219,9 @@ export default {
   '选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西': 'Byproducts of other recipes already cover what you picked, so the blueprint has nothing to make',
   '无带蓝图已复制': 'Beltless blueprint copied',
   '蓝图生成好了': 'Blueprint generated',
+  '蓝图生成器的目标放进了新页面': "The generator's targets are on a new page",
+  '这几样已经有一页了，切到了那一页': 'These targets already have a page; switched to it',
+  '蓝图生成器的目标计算器里没有，没带回来': "The calculator doesn't have the generator's targets, so nothing was brought back",
   '配方没载入成功（{0}），刷新一下试试。': 'Recipes failed to load ({0}); try refreshing.',
   'dsq-data.js 没载入': 'dsq-data.js did not load',
 
