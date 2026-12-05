@@ -7,6 +7,8 @@ import { TOL } from './layout/shared.js';
 
 /** 枚举的节点上限：超了返回 null（不知道），预告里也要调，宁可放弃也不能慢 */
 const NODE_CAP = 3e5;
+/** 带数超过这么多不枚举（返回 null）：递归一条带一层，带数上百时会把调用栈用光；这么大的流量网页也不排有带的 */
+const MAX_BELTS = 8;
 /** 整条线最多加几次台数（每次之后从头重看），防死循环 */
 const MAX_PASSES = 64;
 const OVER = Symbol('splittable node cap'); // 枚举超限时抛出、在 splittable 里接住
@@ -14,9 +16,10 @@ const OVER = Symbol('splittable node cap'); // 枚举超限时抛出、在 split
 /**
  * 整台能不能分成正好 k 条带：生产 P 台、每台 per，一条带最多 cap；消费者 types = [{ n 台, d 每台需求 }]。
  * 把各组消费者的台数分进 k 条带，每条带配整数台生产者（合计不超过 P，每条带不超过 ⌊cap ÷ per⌋ 台），每条带的生产够它的消费。
- * 前 k − 1 条带各挑一组消费者、最后一条拿剩下的，求各条带最少生产台数之和的最小值。返回 true / false / null（没枚举完）
+ * 前 k − 1 条带各挑一组消费者、最后一条拿剩下的，求各条带最少生产台数之和的最小值。返回 true / false / null（没枚举完，或者带数超过 MAX_BELTS）
  */
 export function splittable(P, per, types, k, cap) {
+  if (k > MAX_BELTS) return null;
   const maxP = Math.floor((cap + TOL) / per);
   if (k * maxP < P) return false;
   const need = (cnt) => cnt.reduce((a, c, i) => a + c * types[i].d, 0);

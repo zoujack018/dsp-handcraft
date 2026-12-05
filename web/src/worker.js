@@ -7,6 +7,7 @@ import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
 import { buildGraph } from '../../src/plan/graph.js';
 import { fitSplits } from '../../src/plan/splitfit.js';
+import { BELTLESS_OVER } from './limits.js';
 import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, SPRAY_POWER } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
 import { validate } from '../../src/plan/validate.js';
@@ -864,6 +865,7 @@ async function run(p, id = 0) {
 /**
  * 生成前的预告（选完目标、改了选项就看到，写在「生成蓝图」下面），参数和 run() 一样：
  *   machines、byFactory：建筑几台、按工厂分（研究站按实际台数，叠起来的每层都是一台）；
+ *   big：凑台数之前的台数超没超 BELTLESS_OVER（超了页面出无带蓝图，app.js 的 bigLine）；只有直接生成那一支给；
  *   seconds：预计用时，同开搜前的 estimateSeconds（帮手线程还没开时照 makePool 的条件猜几个）；分馏塔阵列不用搜，为 0；
  *   power：工厂满负荷用电（还没排，分拣器、喷涂机、物流站不算）；
  *   chainItems：不设外部供应时这条线用到的物品（目标、中间产物、原料），页面左栏只列当前产线用得上的外部供应、新配方；算不出来为 null
@@ -930,13 +932,18 @@ function forecast(p) {
       const e = launchEnergy(LG, r);
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, ...rare };
     }
-    const calc = fitSplits(calculate(lineInput(p, targets, frac)), capOptions(p)); // 同 run()：台数、用电和生成出来的一样
+    const base = calculate(lineInput(p, targets, frac));
+    // 有带的规划器只排直接生成、不超过 BELTLESS_OVER 台的线（app.js 的 flatMode、bigLine），凑台数（同 run()）只对它们做，台数、用电和生成出来的一样；
+    // 无带蓝图照原来的台数出。big 按凑之前的台数判：凑完多出一两台越过上限的线照样排有带的
+    const big = base.units.reduce((n, u) => n + (u.labs ?? u.count), 0) > BELTLESS_OVER;
+    const calc = big || p.layout === 'flat' ? base : fitSplits(base, capOptions(p));
     const by = new Map();
     for (const u of calc.units) by.set(u.factory, (by.get(u.factory) ?? 0) + (u.labs ?? u.count));
     const est = estimateSeconds(calc, EFFORT[p.effort || 'normal'], p, helperCount());
     const e = powerDemand(calc, { sorters: 0 }, { sorter: Number(p.sorter) });
     return {
       machines: [...by.values()].reduce((n, x) => n + x, 0),
+      big,
       byFactory: [...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       seconds: (est.search + est.finish) * est.segs,
       power: forecastPower(e.idle, e.work, e.sprayExtra),

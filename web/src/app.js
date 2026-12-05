@@ -10,6 +10,7 @@ import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/peri
 import { startEnglish } from './i18n/index.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
+import { BELTLESS_OVER } from './limits.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
@@ -44,9 +45,8 @@ let forecastData = null; // 后台的预告（forecast）：建筑数、预计�
 let forecastId = 0;
 let forecastKey = ''; // 最近一次问预告用的设置（JSON）
 let forecastWait = null; // 点「生成蓝图」时在等的那份预告（要看建筑数定出哪种蓝图）
-// 建筑超过这么多台的线不排有带的（整块排不出、要切块，慢且难排紧），点「生成蓝图」直接出无带蓝图；分馏塔阵列照旧
-const BELTLESS_OVER = 333;
-const bigLine = (d) => !!d && !d.error && !d.frac && d.machines > BELTLESS_OVER;
+// 建筑超过 BELTLESS_OVER 台的线出无带蓝图。后台的预告给了 big 就照它（按凑台数之前的台数判，worker.js 的 forecast），没给的按台数
+const bigLine = (d) => !!d && !d.error && !d.frac && (d.big ?? d.machines > BELTLESS_OVER);
 let bigNoticed = false; // 转无带蓝图的说明这次打开页面弹过了（之后只在状态栏说）
 let forecastTimer = null;
 let autoSuggest = false;
