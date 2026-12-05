@@ -11,8 +11,8 @@
 //   卫星配电站不进物流站身外那 1 格碰撞圈（gamedata.js 的 STATION_CLEAR，按 9×9 算）；电力感应塔可以贴着站身（实测 D4）。
 //   布局里找不到时，在外沿加一条地，取加得少的一边。
 // 选址是集合覆盖：贪心每次挑能新覆盖最多目标的位置，最后倒序删掉多余的；设施之间超出连接距离时，在两群之间补一座中继。
-import { STATION_CLEAR, STATION_EW, SUBSTATION_DISK, powerCells, powerApart, powerHugs, substationPad, slotPoint } from '../gamedata.js';
-import { portRays } from './layout/shared.js';
+import { STATION_CLEAR, STATION_EW, SUBSTATION_DISK, powerCells, powerApart, powerHugs, substationPad, slotPoint, zonePowerPad, diskReach, stationEwX } from '../gamedata.js';
+import { portRays, zoneEw } from './layout/shared.js';
 import { chainTiles } from '../emit/blueprint.js';
 
 export const CELL_M = 1.2566;
@@ -120,8 +120,10 @@ function mark(L, rowGaps, power, occ, T) {
     const above = (p.g.bodyHeight ?? 3) - 1 - below;
     // 本体外多算几格：卫星配电站按 gamedata.js 的 substationPad（game-rules 第 28 条 S 组）；
     // 别的设施能贴就不多算，不能贴左右各 1 格（只看工厂种类，同一组每台都一样，提到循环外）
+    // 按纬度区排时（gamedata.js 的 zonePowerPad）东西向再多让：电力感应塔不进制造台之间那 1 格缝（离制造台中心 2 格，要格宽 ≥ 0.879）；配电站见 substationPad
     const hug = power && powerHugs(power, p.g) ? 0 : 1;
-    const sp = rowGaps ? { left: 0, right: 0, below: 0, above: 0 } : power === 2212 ? substationPad(p.g).pad : { left: hug, right: hug, below: 0, above: 0 };
+    const zp = power && power !== 2212 ? zonePowerPad(power, p.g) : null;
+    const sp = rowGaps ? { left: 0, right: 0, below: 0, above: 0 } : power === 2212 ? substationPad(p.g).pad : zp ? { left: Math.max(hug, zp.left), right: Math.max(hug, zp.right), below: 0, above: 0 } : { left: hug, right: hug, below: 0, above: 0 };
     const exL = sp.below || sp.above ? sp.left : 0;
     const exR = sp.below || sp.above ? sp.right : 0;
     for (const cx of p.centers) {
@@ -179,7 +181,8 @@ function mark(L, rowGaps, power, occ, T) {
   for (const st of L.stations || []) {
     const c = power === 2212 ? STATION_CLEAR : 3;
     for (let dx = -c; dx <= c; dx++) for (let dy = -c; dy <= c; dy++) add(st.x + dx, st.y + dy);
-    if (power === 2212) for (const sx of [-STATION_EW.x, STATION_EW.x]) for (let dy = -STATION_EW.y; dy <= STATION_EW.y; dy++) add(st.x + sx, st.y + dy); // 东西向再让一列（gamedata.js 的 STATION_EW）
+    // 东西向再让一列（gamedata.js 的 STATION_EW）；按纬度区排、那区格子更窄时多让几列（stationEwX）
+    if (power === 2212) for (let k = STATION_EW.x, kx = stationEwX(zoneEw(L) ?? 1); k <= kx; k++) for (const sx of [-k, k]) for (let dy = -STATION_EW.y; dy <= STATION_EW.y; dy++) add(st.x + sx, st.y + dy);
     put(T, st.x, st.y, '物流站', NOBID);
   }
   // 同一台工厂的分拣器多半挨着排，上一根的工厂直接拿来用，省一次查表
@@ -214,9 +217,11 @@ function mark(L, rowGaps, power, occ, T) {
  * 只在放卫星配电站时用（placePower、fitPlacement；搜索里的 powerBands 不看高度），带子的范围和 plan/reroute.js 的 diskHits 一样
  */
 function markDisk(L, occ) {
-  const r = SUBSTATION_DISK.reach - 1; // 每节带子周围 r 格（3×3），加上底座半宽 1 正好是 reach
+  // 每节带子周围 r 格，加上底座半宽 1 正好是顶盘够得着的距离（赤道上两个方向都是 SUBSTATION_DISK.reach；按纬度区排时东西向更远，gamedata.js 的 diskReach）
+  const R = diskReach(zoneEw(L) ?? 1);
+  const [rx, ry] = [R.x - 1, R.y - 1];
   const scan = (t) => {
-    for (const [x, y, z] of t) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) occ.add(x + dx, y + dy);
+    for (const [x, y, z] of t) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -rx; dx <= rx; dx++) for (let dy = -ry; dy <= ry; dy++) occ.add(x + dx, y + dy);
   };
   for (const ch of L.chains) {
     const t = chainTiles(L, ch);

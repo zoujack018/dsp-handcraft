@@ -11,8 +11,8 @@ import { chainTiles } from '../emit/blueprint.js';
 import { translateLayout } from './coordinates.js';
 import { obstacles, obstacleGrid, pathfind, dirIndex, STATION_PORTS, CUT, stationSlots, withBudget } from './stations.js';
 import { sprayGapCells } from './layout/elevation.js';
-import { portRays } from './layout/shared.js';
-import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, SUBSTATION_DISK } from '../gamedata.js';
+import { portRays, zoneEw } from './layout/shared.js';
+import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, SUBSTATION_DISK, diskReach } from '../gamedata.js';
 import { storeSites } from './storage.js';
 import { STACK_AT, pileOnce, slotsOf, takeItems } from './piling.js';
 
@@ -313,8 +313,8 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     if (L.powerReserve) for (const n of L.powerReserve.nodes) {
       for (const [x, y] of powerCells(L.powerReserve.itemId, n.x, n.y)) O0.solid.add(key(x, y));
       if (L.powerReserve.itemId !== 2212) continue;
-      const r = SUBSTATION_DISK.reach;
-      for (let z = 1; z <= PRO_MAX_Z; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) O0.belts.add(cell(n.x + dx, n.y + dy, z));
+      const r = diskReach(zoneEw(L) ?? 1); // 按纬度区排时东西向够得更远
+      for (let z = 1; z <= PRO_MAX_Z; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O0.belts.add(cell(n.x + dx, n.y + dy, z));
     }
     const W = L.width, H = L.height;
     const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;

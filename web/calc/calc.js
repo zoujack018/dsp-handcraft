@@ -21,19 +21,26 @@ const MACHINES = {
   原油精炼机: [['原油精炼机', 1]],
   化工设备: [['化工厂', 1], ['量子化工厂', 2]],
   分馏塔: [['分馏塔', 30]],
+  分馏塔阵列: [['分馏塔', 1]],
   粒子对撞机: [['粒子对撞机', 1]],
   制作台: [['制作台Mk.Ⅰ', 0.75], ['制作台Mk.Ⅱ', 1], ['制作台Mk.Ⅲ', 1.5], ['重组式制造台', 3]],
   研究站: [['矩阵研究站', 1], ['自演化研究站', 3]],
   射线接收塔: [['射线接收塔', 1]],
   能量枢纽: [['能量枢纽', 1]],
+  太阳能板: [['太阳能板', 1]],
   弹射器: [['电磁轨道弹射器', 1]],
+  发射井: [['垂直发射井', 1]],
+  火力发电厂: [['火力发电厂', 1]],
+  微型聚变发电站: [['微型聚变发电站', 1]],
+  人造恒星: [['人造恒星', 1]],
+  风力涡轮机: [['风力涡轮机', 1]],
 };
 const KIND_ORDER = Object.keys(MACHINES); // 工厂合计按这个顺序：从冶炼到研究站
 /** 顶栏能换型号的四类 */
 const PICKABLE = ['冶炼设备', '制作台', '化工设备', '研究站'];
-const KIND_LABEL = { 冶炼设备: '熔炉', 原油精炼机: '原油精炼厂', 化工设备: '化工厂', 分馏塔: '分馏塔', 粒子对撞机: '粒子对撞机', 制作台: '制造台', 研究站: '研究站', 射线接收塔: '射线接收站', 能量枢纽: '能量枢纽', 弹射器: '电磁轨道弹射器' };
+const KIND_LABEL = { 冶炼设备: '熔炉', 原油精炼机: '原油精炼厂', 化工设备: '化工厂', 分馏塔: '分馏塔', 分馏塔阵列: '分馏塔阵列', 火力发电厂: '火力发电厂', 微型聚变发电站: '微型聚变发电站', 人造恒星: '人造恒星', 风力涡轮机: '风力涡轮机', 粒子对撞机: '粒子对撞机', 制作台: '制造台', 研究站: '研究站', 射线接收塔: '射线接收站', 能量枢纽: '能量枢纽', 弹射器: '电磁轨道弹射器', 发射井: '垂直发射井', 太阳能板: '太阳能板' };
 /** 工作功率，MW（游戏数据）；喷了增产剂再乘 SPRAY 的 power */
-const POWER = { 电弧熔炉: 0.36, 位面熔炉: 1.44, 负熵熔炉: 2.88, 原油精炼机: 0.96, 化工厂: 0.72, 量子化工厂: 2.16, 分馏塔: 0.72, 粒子对撞机: 12, '制作台Mk.Ⅰ': 0.27, '制作台Mk.Ⅱ': 0.54, '制作台Mk.Ⅲ': 1.08, 重组式制造台: 2.7, 矩阵研究站: 0.48, 自演化研究站: 1.92, 射线接收塔: 0, 能量枢纽: 0, 电磁轨道弹射器: 1.8 };
+const POWER = { 电弧熔炉: 0.36, 位面熔炉: 1.44, 负熵熔炉: 2.88, 原油精炼机: 0.96, 化工厂: 0.72, 量子化工厂: 2.16, 分馏塔: 0.72, 粒子对撞机: 12, '制作台Mk.Ⅰ': 0.27, '制作台Mk.Ⅱ': 0.54, '制作台Mk.Ⅲ': 1.08, 重组式制造台: 2.7, 矩阵研究站: 0.48, 自演化研究站: 1.92, 射线接收塔: 0, 能量枢纽: 0, 电磁轨道弹射器: 1.8, 垂直发射井: 18, 太阳能板: 0 , 火力发电厂: 0, 微型聚变发电站: 0, 人造恒星: 0 , 风力涡轮机: 0 };
 /** 老页面数据里和游戏叫法不同的名字：页面上写游戏里的叫法，图标按图集里的名字找 */
 const SHOWN = { '制作台Mk.Ⅰ': '制造台 Mk.Ⅰ', '制作台Mk.Ⅱ': '制造台 Mk.Ⅱ', '制作台Mk.Ⅲ': '制造台 Mk.Ⅲ', 原油精炼机: '原油精炼厂', 粒子对撞机: '微型粒子对撞机', 射线接收塔: '射线接收站' };
 const ICON_NAME = { 原油精炼机: '原油精炼厂', 粒子对撞机: '微型粒子对撞机', 射线接收塔: '射线接收站', 火力发电厂: '火力发电机' };
@@ -53,13 +60,48 @@ const RARE = ['可燃冰', '金伯利矿石', '分形硅石', '有机晶体', '�
 const QUICK = ['蓝矩阵', '红矩阵', '黄矩阵', '紫矩阵', '绿矩阵', '宇宙矩阵'];
 const EPS = 1e-9;
 /**
- * 「消耗」页的弹射器阵列：电磁轨道弹射器另加一道「弹射」配方（老页面数据里没有）：吃 1 个太阳帆，每台每分钟 20 个（3 秒一个），
- * 只能加速（喷过的帆快一倍，同游戏）。选上它的目标每分钟产量就是每分钟弹射的太阳帆；配方的游戏 ID 9311 是本仓库自己定的，
- * 生成蓝图时带过去，蓝图生成器按弹射器阵列出图（worker.js 的 EJ_RECIPE）
+ * 「消耗」页的发射阵列：电磁轨道弹射器、垂直发射井各加一道「发射」配方（老页面数据里没有）：弹射器吃 1 个太阳帆、每台每分钟 20 个（3 秒一个），
+ * 发射井吃 1 枚小型运载火箭、每台每分钟 5 枚（12 秒一枚）；只能加速（喷过的快一倍，同游戏）。选上它的目标每分钟产量就是每分钟发射多少；
+ * 射线接收站加一道「收光子」配方：每台每分钟 12 个临界光子（带引力透镜，5 秒一个），120 个光子用 1 个透镜（feedN），机器类型同老页面的
+ * 射线接收塔（透镜喷了增产剂光子更多、透镜不多用，见 fixGzSpeed 那段）；选上它的目标每分钟产量就是每分钟收多少光子。
+ * 太阳能板加一道「太阳能环」配方（每块一圈平均 0.36 MW × 0.546，没有原料），能量枢纽加一道「放电」配方（每台 54 MW，每分钟吃 6 个蓄电器（满）），
+ * 这两样每分钟产量当要多少 MW（unit 'MW'），不能喷增产剂。
+ * 配方的游戏 ID 9311~9315 是本仓库自己定的，生成蓝图时带过去，蓝图生成器按弹射器阵列、发射井阵列、射线接收站阵列出图（worker.js 的 LAUNCHERS）。
+ * 分馏塔（tile：消耗页那格是分馏塔，目标是重氢）加一道「分馏塔阵列」配方：氢集装 4 层流过每座塔 7200/分、分出 1%，每座每分钟 72 个重氢，
+ * 只能加速（Mk.I~Mk.III 概率 1.25%、1.5%、2%，同游戏），吃掉的氢等于出的重氢；游戏 ID 115 是游戏里重氢分馏的配方，蓝图生成器按分馏塔阵列出图
+ * （worker.js 的 FRAC_RECIPE）。老页面那道分馏塔配方（每座 18 个/分）照旧留着。
+ * 火力发电机（火力发电厂）、微型聚变发电站、人造恒星每种燃料一道「发电」配方（9316~9323，第一道是默认；蓝图生成器按燃料发电阵列出图，
+ * worker.js 的 FUEL_RECIPES、src/launch/fuel.js），每分钟产量当要多少 MW（满负荷）：火电每台 2.16 MW、烧 2.7 MW 的燃料，聚变 15 MW，
+ * 人造恒星 72 MW（奇异湮灭燃料棒 144 MW）；喷增产剂照游戏：能增产的燃料只能「增产」（多发 12.5%~25%、烧得一样快，onlyExtra），
+ * 反物质、奇异湮灭燃料棒只能「加速」（功率、烧燃料一起翻）。风力涡轮机加一道「风电」配方（9324，每台 0.3 MW，按风能 100% 算，没有原料；
+ * 生成器左栏填星球的风能利用率，src/launch/wind.js）
  */
-const LAUNCH = { key: 'g9311', item: '电磁轨道弹射器', sail: '太阳帆', gameId: 9311 };
-/** 消耗页能选的：电磁轨道弹射器（弹射器阵列）；垂直发射井还没做 */
-const CONSUME = ['电磁轨道弹射器', '垂直发射井'];
+const LAUNCHES = [
+  { key: 'g9311', item: '电磁轨道弹射器', feed: '太阳帆', gameId: 9311, kind: '弹射器', t: 3, unit: '帆/分', aria: '每分钟弹射的太阳帆' },
+  { key: 'g9312', item: '垂直发射井', feed: '小型运载火箭', gameId: 9312, kind: '发射井', t: 12, unit: '枚/分', aria: '每分钟发射的火箭' },
+  { key: 'g9313', item: '射线接收站', feed: '引力透镜', feedN: 1 / 120, gameId: 9313, kind: '射线接收塔', t: 5, unit: '光子/分', aria: '每分钟收的临界光子' },
+  { key: 'g9314', item: '太阳能板', feed: null, gameId: 9314, kind: '太阳能板', t: 60 / (0.36 * 0.546), unit: 'MW', aria: '要多少 MW（一圈平均）', noSpray: true },
+  { key: 'g9315', item: '能量枢纽', feed: '蓄电器（满）', feedN: 6 / 54, gameId: 9315, kind: '能量枢纽', t: 60 / 54, unit: 'MW', aria: '要多少 MW（放电）', noSpray: true },
+  { key: 'g115', item: '重氢', tile: '分馏塔', feed: '氢', gameId: 115, kind: '分馏塔阵列', t: 60 / 72, unit: '/分', aria: '每分钟产量' },
+  ...[['煤矿', 2.7], ['高级石墨', 6.75], ['精炼油', 4.5], ['氢', 9], ['液氢燃料棒', 54]].map(([feed, mj], i) => ({ key: `g${9316 + i}`, item: '火力发电机', feed, feedN: 75 / mj, gameId: 9316 + i, kind: '火力发电厂', t: 60 / 2.16, unit: 'MW', aria: '要多少 MW（满负荷）', onlyExtra: true })),
+  { key: 'g9321', item: '微型聚变发电站', feed: '氘核燃料棒', feedN: 0.1, gameId: 9321, kind: '微型聚变发电站', t: 60 / 15, unit: 'MW', aria: '要多少 MW（满负荷）', onlyExtra: true },
+  { key: 'g9322', item: '人造恒星', feed: '反物质燃烧棒', feedN: 1 / 120, gameId: 9322, kind: '人造恒星', t: 60 / 72, unit: 'MW', aria: '要多少 MW（满负荷）' },
+  { key: 'g9323', item: '人造恒星', feed: '奇异湮灭燃料棒', feedN: 1 / 1200, gameId: 9323, kind: '人造恒星', t: 60 / 144, unit: 'MW', aria: '要多少 MW（满负荷）' },
+  { key: 'g9324', item: '风力涡轮机', feed: null, gameId: 9324, kind: '风力涡轮机', t: 60 / 0.3, unit: 'MW', aria: '要多少 MW（风能 100%）', noSpray: true },
+];
+/** 物品 → 它的第一道（默认）阵列配方；燃料发电阵列一种建筑几道，LAUNCH_KEYS 是每种物品的全部 */
+const LAUNCH_OF = new Map();
+const LAUNCH_KEYS = new Map();
+for (const L of LAUNCHES) {
+  if (!LAUNCH_OF.has(L.item)) LAUNCH_OF.set(L.item, L);
+  if (!LAUNCH_KEYS.has(L.item)) LAUNCH_KEYS.set(L.item, new Set());
+  LAUNCH_KEYS.get(L.item).add(L.key);
+}
+const LAUNCH_BY_KEY = new Map(LAUNCHES.map((L) => [L.key, L]));
+/** 消耗页能选的：电磁轨道弹射器（弹射器阵列）、垂直发射井（发射井阵列）、射线接收站（射线接收站阵列）、太阳能板（太阳能环）、能量枢纽（能量枢纽阵列）、分馏塔（分馏塔阵列，目标是重氢） */
+const TILE_LAUNCH = new Map();
+for (const L of LAUNCHES) if (!TILE_LAUNCH.has(L.tile ?? L.item)) TILE_LAUNCH.set(L.tile ?? L.item, L);
+const CONSUME = [...TILE_LAUNCH.keys()];
 
 let RECIPES = [];
 const PRODUCERS = new Map(); // 物品 → 能做它的配方（抵消后产物里还有它的，按 data.js 的顺序，第一个是默认，同老页面的 find）
@@ -90,6 +132,7 @@ function prepare(d) {
     kind: d.m,
     t: Number(d.t) || 1,
     noExtra: d.noExtra, // 没写：能加速能增产；true：只能加速；null：都不行
+    onlyExtra: !!d.onlyExtra, // 只能增产（燃料发电阵列烧能增产的燃料）
     gameId: d.gameId || 0,
     source: !q.length, // 没有原料：采矿、抽水、轨道采集、黑雾掉落……当原料
     key: d.gameId ? `g${d.gameId}` : `${d.m}:${q.map((x) => x.name).join('+')}>${s.map((x) => x.name).join('+')}`,
@@ -110,11 +153,14 @@ function loadData() {
     }
   }
   GAME_IDS = got.GAME_ITEM_IDS || {};
-  const launch = prepare({ m: '弹射器', t: 3, q: [{ name: LAUNCH.sail, n: 1 }], s: [{ name: LAUNCH.item, n: 1 }], noExtra: true, gameId: LAUNCH.gameId });
-  RECIPES.push(launch);
-  BY_KEY.set(launch.key, launch);
-  if (!PRODUCERS.has(LAUNCH.item)) PRODUCERS.set(LAUNCH.item, []);
-  PRODUCERS.get(LAUNCH.item).push(launch);
+  for (const L of LAUNCHES) {
+    const launch = prepare({ m: L.kind, t: L.t, q: L.feed ? [{ name: L.feed, n: L.feedN ?? 1 }] : [], s: [{ name: L.item, n: 1 }], noExtra: L.noSpray ? null : L.onlyExtra ? undefined : true, onlyExtra: L.onlyExtra, gameId: L.gameId });
+    launch.source = false; // 太阳能环没有原料，也不是开采
+    RECIPES.push(launch);
+    BY_KEY.set(launch.key, launch);
+    if (!PRODUCERS.has(L.item)) PRODUCERS.set(L.item, []);
+    PRODUCERS.get(L.item).push(launch);
+  }
   for (const [name, list] of PRODUCERS) {
     for (const r of list) {
       const rare = r.q.find((x) => RARE.includes(x.name));
@@ -155,7 +201,7 @@ function filled(s) {
   const pick = Array.isArray(s.pick) ? s.pick.filter((n) => typeof n === 'string') : [];
   const spray = { ...base.spray, ...s.spray };
   if (spray.mode === 'auto') spray.mode = 'machines';
-  if (!['extra', 'speed', 'machines', 'raw', 'power'].includes(spray.mode)) spray.mode = 'extra';
+  if (!['extra', 'speed', 'machines', 'power'].includes(spray.mode)) spray.mode = 'extra'; // 以前的「原料最少」（raw）删了，回全增产（Mk.Ⅲ 下两种一样）
   const out = { ...base, ...s, kind: { ...base.kind, ...s.kind }, spray, rare, pick };
   delete out.built; // 旧存档里记的生成过的蓝图（以前的供给模式），不再用
   return out;
@@ -218,6 +264,7 @@ function sprayOf(r) {
   if (!state.spray.level || r.noExtra === null || !r.q.length) return null;
   let m = state.sprayOf[r.key] || (PICKING.has(state.spray.mode) ? autoMode.get(r.key) || 'extra' : state.spray.mode);
   if (m === 'extra' && r.noExtra) m = 'speed'; // 只能加速的配方按加速：游戏里这种工厂「额外产出」那档点不了
+  if (m === 'speed' && r.onlyExtra) m = 'extra'; // 只能增产的（发电阵列烧能增产的燃料）按增产
   return m === 'none' ? null : m;
 }
 
@@ -388,14 +435,14 @@ function solve() {
 }
 
 /**
- * 顶栏增产剂的几种喷法：extra 全增产、speed 全加速（同以前），machines 设备最少、raw 原料最少、power 用电最少（这三种每组工厂自己挑）。
- * 自己挑的：从全增产出发，一组一组换到别的档，合计少了就留下，直到换哪组都不再少（比台数、原料每分钟加起来、用电，都不取整）。
+ * 顶栏增产剂的几种喷法：extra 全增产、speed 全加速（同以前），machines 设备最少、power 用电最少（这两种每组工厂自己挑）。
+ * 自己挑的：从全增产出发，一组一组换到别的档，合计少了就留下，直到换哪组都不再少（比台数、用电，都不取整）。
  * 照整条线挑，不看哪几行自己选过（那几行盖在挑好的上面），所以改一行不会让别的行跟着变；同一份设置挑过就不再挑。
  * 规律（Mk.Ⅲ 设备最少）：上游所有工厂加起来超过这一级不喷时台数的 1.5 倍就增产（Mk.Ⅱ 1 倍、Mk.Ⅰ 0.8 倍），所以靠近原矿的多是加速。
  * 不算采矿机，原矿当白给
  */
-const WAYS = ['extra', 'speed', 'machines', 'raw', 'power'];
-const PICKING = new Set(['machines', 'raw', 'power']);
+const WAYS = ['machines', 'power', 'extra', 'speed']; // 菜单里的顺序：按目标挑的两种在上，按规则喷的两种在下，中间一条分隔
+const PICKING = new Set(['machines', 'power']);
 let autoMode = new Map(); // 现在这一页挑好的：配方 key → 'speed' | 'extra' | 'none'
 const picksCache = new Map();
 function picksFor(s) {
@@ -415,12 +462,11 @@ function picksFor(s) {
     const score = () => {
       const res = solve();
       let n = 0;
-      if (way === 'raw') for (const x of res.raw) n += x.bring;
-      else for (const u of res.runs.values()) if (u.machine) n += way === 'power' ? u.count * (POWER[u.machine[0]] || 0) * (u.mode ? sp.power : 1) : u.count;
+      for (const u of res.runs.values()) if (u.machine) n += way === 'power' ? u.count * (POWER[u.machine[0]] || 0) * (u.mode ? sp.power : 1) : u.count;
       return { res, n: res.bad ? Infinity : n };
     };
-    // 每组能换的档：设备最少只在增产、加速里挑；原料最少在增产、不喷里挑（加速不省原料，还费增产剂）；用电最少三档都试
-    const options = (r) => ({ machines: r.noExtra ? [] : ['extra', 'speed'], raw: r.noExtra ? ['speed', 'none'] : ['extra', 'none'], power: r.noExtra ? ['speed', 'none'] : ['extra', 'speed', 'none'] })[way];
+    // 每组能换的档：设备最少只在增产、加速里挑；用电最少三档都试（只能增产的燃料发电阵列只在增产、不喷里挑）
+    const options = (r) => ({ machines: r.noExtra || r.onlyExtra ? [] : ['extra', 'speed'], power: r.noExtra ? ['speed', 'none'] : r.onlyExtra ? ['extra', 'none'] : ['extra', 'speed', 'none'] })[way];
     let cur = score();
     const rows = [...cur.res.runs.values()].filter((u) => u.mode && options(u.r).length > 1).map((u) => [u.r.key, options(u.r)]);
     for (const [k, o] of rows) picks.set(k, o[0]);
@@ -478,9 +524,9 @@ function trial(s, keepPicks = false) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const shown = (name) => SHOWN[name] || name;
 /** 设备的量词：熔炉、制造台论「台」，别的（化工厂、研究站、精炼厂、对撞机……）论「座」 */
-const unitOf = (kind) => (kind === '冶炼设备' || kind === '制作台' || kind === '弹射器' ? '台' : '座');
-/** 这个目标是不是弹射器阵列（消耗页选的）：每分钟产量是每分钟弹射的太阳帆 */
-const isLaunch = (g) => g.name === LAUNCH.item && state.recipe[LAUNCH.item] === LAUNCH.key;
+const unitOf = (kind) => (kind === '冶炼设备' || kind === '制作台' || kind === '弹射器' || kind === '发射井' || kind === '能量枢纽' ? '台' : kind === '太阳能板' ? '块' : '座');
+/** 这个目标是不是发射阵列（消耗页选的）：每分钟产量是每分钟弹射的太阳帆（发射的火箭、收的临界光子） */
+const isLaunch = (g) => !!LAUNCH_KEYS.get(g.name)?.has(state.recipe[g.name]);
 /** 能改的数（每分钟、数量）：输入框按字数宽，不留一大截空，给名字让地方 */
 const fitWidth = (text) => `width: calc(${String(text).length}ch + 10px)`;
 /** 数字：100 以上留一位小数，1 以上两位，再小三位，末尾的 0 去掉 */
@@ -505,26 +551,33 @@ function renderGoals() {
     .map(
       (g, i) => `<li class="goal${isLaunch(g) ? ' launch' : ''}">
   <button class="target-btn" type="button" data-act="pick" data-i="${i}" title="${esc(g.name)}（点击换一种）">${ibox(g.name)}<span class="pick-name">${esc(g.name)}</span></button>
-  <label class="rate"><input type="number" min="0" step="any" inputmode="decimal" value="${g.rate || ''}" data-i="${i}" aria-label="${isLaunch(g) ? `${esc(g.name)}每分钟弹射的太阳帆` : `${esc(g.name)}每分钟产量`}"><span aria-hidden="true">${isLaunch(g) ? '帆/分' : '/分'}</span></label>
+  <label class="rate"><input type="number" min="0" step="any" inputmode="decimal" value="${g.rate || ''}" data-i="${i}" aria-label="${isLaunch(g) ? `${esc(g.name)}${LAUNCH_OF.get(g.name).aria}` : `${esc(g.name)}每分钟产量`}"><span aria-hidden="true">${isLaunch(g) ? LAUNCH_OF.get(g.name).unit : '/分'}</span></label>
   <button class="rm" type="button" data-act="rm-goal" data-i="${i}" aria-label="移除${esc(g.name)}">${X_ICON}</button>
 </li>`,
     )
     .join('');
 }
 
-function renderExt() {
+/**
+ * 左栏「外部供应」（同蓝图生成器的左栏）：设成外部供应（或当原料）的物品，后面跟这条线在用的珍奇矿（「X：珍奇矿」），× 都是改回去；
+ * 最后是用得上、还没开的珍奇矿，虚线，点一下用上（同「调整」弹窗右边那一列的卡）。res 没给（配方还没载入）时只列外部供应的
+ */
+function renderExt(res) {
   const list = Object.keys(state.recipe).filter((n) => state.recipe[n] === 'ext' || state.recipe[n] === 'raw');
+  const rare = res ? rareList(res).filter((n) => !list.includes(n)) : [];
   $('#ext').innerHTML = list
     .map((n) => `<li class="chip">${ic(n, 's18')}${esc(n)}<button type="button" data-act="ext-rm" data-item="${esc(n)}" title="改回自己生产" aria-label="${esc(n)}改回自己生产">${X_ICON}</button></li>`)
+    .concat(rare.filter((n) => rareInUse(res, n)).map((n) => `<li class="chip">${ic(n, 's18')}${esc(n)}：珍奇矿<button type="button" data-act="rare-off" data-item="${esc(n)}" title="这个星球没有：用它的配方换成别的" aria-label="${esc(n)}：这个星球没有">${X_ICON}</button></li>`))
+    .concat(rare.filter((n) => !rareInUse(res, n)).map((n) => `<li><button class="rare" type="button" data-act="rare" data-item="${esc(n)}" aria-pressed="false" title="${esc(n)}：这个星球有的话点一下就用上">${ic(n, 's18')}${esc(n)}：珍奇矿</button></li>`))
     .join('');
 }
 
 /** 这条线现在用着这种珍奇矿（当原料运进来、开采） */
 const rareInUse = (res, rare) => res.src.has(rare) && !res.src.get(rare);
 
-/** 左栏的珍奇矿：这条线用着的（实线）、用得上还没用的（虚线）才列出来 */
-function renderRare(res) {
-  const list = RARE.filter((rare) => {
+/** 这条线用着的、用得上还没用的珍奇矿（外部供应弹窗右边一列各一张卡，左栏各一块：用着的实线、没用的虚线） */
+function rareList(res) {
+  return RARE.filter((rare) => {
     if (rareInUse(res, rare)) return true;
     for (const [name, r] of res.src) {
       if (name === rare && r) return true; // 有机晶体这条线在自己做：有矿就能直接开采
@@ -532,13 +585,21 @@ function renderRare(res) {
     }
     return false;
   });
-  $('#rare').innerHTML = list
-    .map((n) => {
-      const on = rareInUse(res, n);
-      return `<li><button class="rare${on ? ' on' : ''}" type="button" data-act="rare" data-item="${esc(n)}" aria-pressed="${on}" title="${on ? '这个星球没有：用它的配方换成别的' : '这个星球有：用得上它的配方都换过去'}">${ic(n, 's18')}${esc(n)}</button></li>`;
-    })
-    .join('');
-  $('#rare-box').hidden = !list.length;
+}
+/** 这条线里用这种珍奇矿的物品：配方要它的，和开了它就换成用它的配方的 */
+function rareUsers(res, rare) {
+  const out = [];
+  for (const [name, r] of res.src) {
+    if (!r) continue;
+    if (r.in.some((q) => q.name === rare) || (state.recipe[name] === undefined && (RARE_ALT.get(name) || []).some(([x, alt]) => x === rare && alt !== r))) out.push(name);
+  }
+  return out;
+}
+/** 开 / 关一种珍奇矿（这个星球有 / 没有）；关掉时清单里自己选了用它的配方、把它设成外部供应的也改回默认（默认会挑不用它的） */
+function setRare(rare, on) {
+  state.rare[rare] = on;
+  if (on) return;
+  for (const [name, pick] of Object.entries(state.recipe)) if ((name === rare && (pick === 'ext' || pick === 'raw')) || BY_KEY.get(pick)?.in.some((q) => q.name === rare)) delete state.recipe[name];
 }
 
 const menuItem = (act, v, on, face, note = '', off = false) =>
@@ -570,16 +631,18 @@ function renderToolbar() {
   fillWays();
 }
 /** 顶栏上写的（增产、加速同以前）；「怎么喷」里写的；那一行的小字 */
-const wayFace = (w) => ({ extra: '增产', speed: '加速', machines: '设备最少', raw: '原料最少', power: '用电最少' })[w] || '增产';
-const wayName = (w) => ({ extra: '全增产', speed: '全加速', machines: '设备最少', raw: '原料最少', power: '用电最少' })[w];
-const wayNote = (w, l) =>
+const wayFace = (w) => ({ extra: '增产', speed: '加速', machines: '设备最少', power: '用电最少' })[w] || '增产';
+const wayName = (w) => ({ extra: '全增产', speed: '全加速', machines: '设备最少', power: '用电最少' })[w];
+// 标题说了目标，小字只说每行怎么挑（一行写得下）
+const wayNote = (w) =>
   ({
-    extra: '每行都增产（只能加速的照样加速）',
-    speed: '每行都加速，用的原料和不喷一样',
-    machines: '同样的工厂产量最大，每行自己挑增产或加速',
-    raw: '同样的矿产量最大，每行自己挑增产或不喷',
-    power: `有的行不喷：喷了用电 ×${SPRAY[l].power}`,
+    extra: '只能加速的照样加速',
+    speed: '原料和不喷一样',
+    machines: '靠近原矿的加速，越往后越增产', // 照挑出来的规律（见 picksFor 上面）
+    power: '每行挑增产、加速或不喷',
   })[w];
+/** 按目标挑的那几种，各自比的是哪一栏（菜单里那一格加粗） */
+const WAY_GOAL = { machines: 'units', power: 'power' };
 
 /**
  * 顶栏「怎么喷」：每种喷法换上去整条线算一遍（自己挑的几种要先挑，大线约 0.1 秒）。改了设置以后空下来再算，打开菜单时还没算就马上算
@@ -608,16 +671,18 @@ function fillWays(now = false) {
   const drawn = `${sig}|${state.spray.level}|${state.spray.mode}`;
   if (waysDrawn === drawn) return;
   waysDrawn = drawn;
-  const low = Object.fromEntries(['units', 'power', 'raw'].map((k) => [k, vals ? Math.min(...WAYS.map((w) => vals[w][k])) : 0]));
-  // 上千的不要小数，几行好比；每一栏最少的那个字亮一点
+  // 上千的不要小数，几行好比；按目标挑的那几行，自己比的那一栏加粗（选上哪行看底色和勾）
   const cell = (w, k) => {
     const v = vals?.[w][k];
     const text = v == null ? '—' : k === 'units' ? String(v) : v >= 1000 ? num(Math.round(v)) : num(v);
-    return `<span class="way-n${v != null && v <= low[k] * (1 + 1e-9) ? ' low' : ''}">${text}</span>`;
+    return `<span class="way-n${WAY_GOAL[w] === k ? ' own' : ''}">${text}</span>`;
   };
+  const row = (w) => `<button class="menu-item way" type="button" role="menuitemradio" aria-checked="${state.spray.level === L && state.spray.mode === w}" data-act="spray-way" data-v="${w}" data-l="${L}"><span class="way-t">${wayName(w)}<small>${wayNote(w)}</small></span>${cell(w, 'units')}${cell(w, 'power')}${cell(w, 'raw')}</button>`;
   box.innerHTML =
     `<span class="ways-h">怎么喷（${SPRAY[L].short}）</span><span class="ways-h">设备</span><span class="ways-h">用电 MW</span><span class="ways-h">原料/分</span><span></span>` +
-    WAYS.map((w) => `<button class="menu-item way" type="button" role="menuitemradio" aria-checked="${state.spray.level === L && state.spray.mode === w}" data-act="spray-way" data-v="${w}" data-l="${L}"><span class="way-t">${wayName(w)}<small>${wayNote(w, L)}</small></span>${cell(w, 'units')}${cell(w, 'power')}${cell(w, 'raw')}</button>`).join('');
+    WAYS.filter((w) => PICKING.has(w)).map(row).join('') +
+    '<span class="ways-sep" role="separator"></span>' +
+    WAYS.filter((w) => !PICKING.has(w)).map(row).join('');
   settle();
   fitPills(); // 填了数菜单变宽，重新看往哪边展开
 }
@@ -664,11 +729,11 @@ function sprayHtml(u, first = true) {
   const sp = SPRAY[state.spray.level];
   const cur = u.mode || 'none';
   const key = esc(u.r.key);
-  const seg = (v, label, off = false) => `<button class="seg-b" type="button" role="radio" aria-checked="${cur === v}" data-act="row-spray" data-key="${key}" data-v="${v}"${off ? ' disabled title="这个配方不能增产"' : ''}>${label}</button>`;
+  const seg = (v, label, off = false, why = '这个配方不能增产') => `<button class="seg-b" type="button" role="radio" aria-checked="${cur === v}" data-act="row-spray" data-key="${key}" data-v="${v}"${off ? ` disabled title="${why}"` : ''}>${label}</button>`;
   const lv = sp
     ? `<button class="lv-pick" type="button" data-act="level" title="${esc(shown(sp.name))}，点开换等级（整张表一起换）">${ic(sp.name, 's18')}</button>`
     : `<button class="lv-pick" type="button" data-act="level" title="不喷增产剂，点开选等级（整张表一起换）">${ic(SPRAY[3].name, 's18 off')}</button>`;
-  return `<div class="spray-row"><div class="spray-ctl">${lv}<div class="seg${sp && state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速')}</div></div>${use}</div>`;
+  return `<div class="spray-row"><div class="spray-ctl">${lv}<div class="seg${sp && state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速', u.r.onlyExtra, '这个配方不能加速')}</div></div>${use}</div>`;
 }
 /** 这一行换成 v（'none' | 'speed' | 'extra'）整条线的台数、用电变多少（别的行照现在的不动，和点了以后一样） */
 function sprayEffect(key, v) {
@@ -704,7 +769,7 @@ function rowHtml(row, res) {
   const shownNeed = Number(row.need.toFixed(row.need >= 100 ? 1 : row.need >= 1 ? 2 : 3));
   const n = row.need > EPS ? `<input class="n n-edit" type="number" min="0" step="any" inputmode="decimal" value="${shownNeed}" style="${fitWidth(shownNeed)}" data-item="${esc(row.name)}" title="改这个数，目标按比例跟着变" aria-label="${esc(row.name)}每分钟，改了目标按比例跟着变">` : `<span class="n">${num(row.need)}</span>`;
   // 物品和每分钟一栏：名字靠左、每分钟靠右（数字右边对齐成一列）
-  const rate = `<span class="rate-n">${n}<span class="u">${row.r?.key === LAUNCH.key ? '帆/分' : '/分'}</span>${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</span>`;
+  const rate = `<span class="rate-n">${n}<span class="u">${LAUNCH_BY_KEY.get(row.r?.key)?.unit ?? '/分'}</span>${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</span>`;
   // 本来能做、改成外部供应（或原料）的：留一行，配方那格点了能改回来
   if (row.ext) {
     return `<tr class="is-ext">
@@ -905,16 +970,16 @@ let last = null;
 function update({ goals = false, toolbar = false } = {}) {
   if (goals) renderGoals();
   if (toolbar) renderToolbar();
-  renderExt();
   save();
   renderTabs();
-  if (!RECIPES.length) return;
+  if (!RECIPES.length) return renderExt();
   pickAuto();
   last = solve();
+  renderExt(last);
   renderSheet(last);
   renderPick(last);
-  renderRare(last);
   fillWays();
+  drawExt();
 }
 /** 改设置：改完算不出来（两个配方互相当原料、越算越大）就撤回 */
 function commit(change, parts) {
@@ -1136,6 +1201,140 @@ function pickFromMenu(act, v) {
   }
 }
 
+// ---------- 外部供应弹窗：整条线画成依赖图（和蓝图生成器那个弹窗同一份代码，calc-ext.js），点中间产物设成 / 取消外部供应 ----------
+
+const EXT_GRAPH = window.dsphcExtGraph; // 没载入 calc-ext.js（直接开 web/calc 里没打包的源文件）时没有，左栏不显示「调整」
+let extView = null;
+const ITEM_NO = new Map(); // 物品名 → 图上的编号（依赖图按数字认物品）；一直用同一个，重画后高亮着的、刚点的那张卡还认得出
+function itemNo(name) {
+  if (!ITEM_NO.has(name)) ITEM_NO.set(name, ITEM_NO.size + 1);
+  return ITEM_NO.get(name);
+}
+const craftable = (name) => (PRODUCERS.get(name) || []).some((r) => !r.source);
+
+/**
+ * solve() 的结果拼成依赖图要的样子（同生成器后台 chain() 给的，见 web/src/ext-graph.js）：
+ * 目标；产线里做的中间产物（state line，几种物品共用一组工厂时，除了打头的那种都记 co，画成同一组出的）；
+ * 设成外部供应的（state external，能点回来）；原料（开采的、当原料的、外部供应但这条线做不了的）；
+ * 原料 → 用它的那组工厂的边（几种物品共用一组工厂时连到打头的那种）；一组工厂顺带出、线里也要用的，从那组连一条同一组出的点线；
+ * 多余的副产物：线里也要用的记进 surplus，用不上的画成副产物卡。目标本身是原料（直接开采）时只画目标卡。
+ * 喷涂用的增产剂（不在线里做）只在底部说明里写，不画卡、不连线（配方本身要用它的除外）
+ */
+function extData(res) {
+  const type = (name) => EXT_GRAPH.itemTypes[GAME_IDS[name]] ?? 0;
+  const own = (u, name) => (u.r.out.find((o) => o.name === name)?.n || 0) * u.v * u.x; // 这组工厂出多少这种物品
+  const fab = (u) => ({ factory: u.machine ? shown(u.machine[0]) : KIND_LABEL[u.r.kind] || u.r.kind, count: Math.ceil(u.count - 1e-6), levels: null });
+  const runs = [...res.runs.values()].filter((u) => u.x > EPS);
+  const goalNames = new Set(res.goals.map((g) => g.name));
+  const sprayOnly = (name) => res.sp && name === res.sp.name && !goalNames.has(name);
+  const isInput = (name) => runs.some((u) => u.r.in.some((q) => q.name === name));
+  const goals = res.goals.map((g) => {
+    const r = res.src.get(g.name);
+    const u = r && res.runs.get(r);
+    return { id: itemNo(g.name), name: g.name, type: type(g.name), out: g.rate, state: 'line', ...(u ? { ...fab(u), rate: own(u, g.name) } : { factory: '', count: 0, levels: null, rate: g.rate }) };
+  });
+  const units = [];
+  for (const row of res.rows) {
+    if (row.goal || state.recipe[row.name] === 'raw') continue;
+    if (row.ext) {
+      units.push({ id: itemNo(row.name), name: row.name, type: type(row.name), state: row.need > EPS ? 'external' : 'dropped', rate: Math.max(0, row.need - row.other) });
+      continue;
+    }
+    const u = row.u;
+    units.push({ id: itemNo(row.name), name: row.name, type: type(row.name), state: 'line', rate: own(u, row.name), co: u.leader !== row.name ? itemNo(u.leader) : null, ...fab(u) });
+  }
+  const raws = res.raw
+    .filter((x) => x.need > EPS && !goalNames.has(x.name) && !(state.recipe[x.name] === 'ext' && craftable(x.name)))
+    .map((x) => ({ id: sprayOnly(x.name) && !isInput(x.name) ? null : itemNo(x.name), name: x.name, type: type(x.name), rate: x.bring }));
+  const drawn = new Set([...goals, ...units.filter((u) => u.state !== 'dropped'), ...raws].map((u) => u.id));
+  const edges = [];
+  for (const u of runs) {
+    const to = itemNo(u.leader);
+    const k = u.r.kind === '射线接收塔' ? 1 / u.a : 1; // 同 solve()：射线接收站加速的是光子，透镜照样用
+    for (const q of u.r.in) edges.push({ from: itemNo(q.name), to, rate: q.n * u.x * k, state: res.src.get(q.name) ? 'line' : state.recipe[q.name] === 'ext' && craftable(q.name) ? 'external' : 'raw' });
+    for (const name of u.by) if (name !== u.leader) edges.push({ from: to, to: itemNo(name), rate: own(u, name), state: 'by' });
+    // 这组工厂顺带出的、线里也要用的（精炼油那组出的氢先抵掉氢的需要）：也画成同一组工厂出的点线
+    for (const o of u.r.out) if (!u.by.includes(o.name) && drawn.has(itemNo(o.name)) && own(u, o.name) > EPS) edges.push({ from: to, to: itemNo(o.name), rate: own(u, o.name), state: 'by' });
+  }
+  const surplus = [];
+  const byproducts = [];
+  for (const s of res.surplus) {
+    const id = itemNo(s.name);
+    if (drawn.has(id)) {
+      surplus.push({ id, name: s.name, rate: s.amount });
+      continue;
+    }
+    // 用不上的副产物：按各组工厂出的多少分给它们
+    const from = runs.filter((u) => own(u, s.name) > EPS);
+    const total = from.reduce((a, u) => a + own(u, s.name), 0);
+    for (const u of from) byproducts.push({ id, name: s.name, type: type(s.name), rate: (s.amount * own(u, s.name)) / total, of: u.leader, ofId: itemNo(u.leader) });
+  }
+  const unit = (g) => (isLaunch(g) ? LAUNCH_OF.get(g.name).unit : '/分');
+  return { title: res.goals.map((g) => `${g.name} ${num(g.rate)}${unit(g)}`).join(' + '), goals, units, raws, edges, surplus, byproducts, blocking: [], suggested: [] };
+}
+/** 当原料的那几样（有机晶体在珍奇矿里）：氢、重氢（气态巨星的轨道采集器）、硫酸（硫酸海），在线里时弹窗右边一列各一张卡 */
+const RAW_LIKE = ['氢', '重氢', '硫酸'];
+/** 设成当原料、由外部供给（默认就是开采的氢、重氢回到默认），或改回在产线里做（默认是开采的换成能做它的第一个配方） */
+function setRawLike(name, ext) {
+  delete state.recipe[name];
+  const r = sourceOf(name);
+  if (ext && r) state.recipe[name] = 'ext';
+  if (!ext && !r) state.recipe[name] = (PRODUCERS.get(name) || []).find((x) => !x.source)?.key;
+}
+/**
+ * 弹窗画布右边一列（同蓝图生成器，ext-graph.js 的 renderSide）：「珍奇和原矿」一段，这条线用着的、用得上的珍奇矿各一张卡（开着 = 在用），
+ * 线里有的氢、重氢、硫酸各一张（开着 = 由外部供给）。没有生成器的「新配方」一段：清单里每行有配方的下拉
+ */
+function drawSide(res) {
+  const goals = new Set(res.goals.map((g) => g.name));
+  const type = (name) => EXT_GRAPH.itemTypes[GAME_IDS[name]] ?? 0;
+  const users = (name) => [...res.src].filter(([, r]) => r && r.in.some((q) => q.name === name)).map(([n]) => n);
+  const card = (act, name, on, tip, uses) => ({ attrs: `data-act="${act}" data-item="${esc(name)}"`, on, tip, type: type(name), icon: ic(name, 's28 gl'), name, uses });
+  const used = (list) => (list.length ? `，用于 ${list.join('、')}` : '');
+  const rare = rareList(res).map((n) => {
+    const on = rareInUse(res, n);
+    const uses = rareUsers(res, n);
+    return card('rare', n, on, on ? `${n}：这个星球有${used(uses)}。点击改成没有：用它的配方换成别的` : `${n}：这个星球没有${used(uses)}。点击改成有：用得上它的配方都换过去`, uses);
+  });
+  const raw = RAW_LIKE.filter((n) => res.src.has(n) && craftable(n) && !goals.has(n)).map((n) => {
+    const on = !res.src.get(n);
+    const uses = users(n);
+    return card('raw-like', n, on, on ? `${n}：当原矿，由外部供给${used(uses)}。点击改回在产线里做` : `${n}：现在在产线里做${used(uses)}。点击当原矿，由外部供给`, uses);
+  });
+  EXT_GRAPH.renderSide($('#ext-recipes'), [{ title: '珍奇和原矿', cards: [...rare, ...raw] }]);
+}
+/** 弹窗开着时照最新的结果重画（每次改设置 update() 都调） */
+function drawExt() {
+  if (!extView || !last || !$('#ext-dialog').open) return;
+  drawSide(last);
+  extView.render(extData(last));
+}
+function openExt() {
+  if (!extView || !last) return;
+  if (!last.goals.length) return toast('先选一个想做的东西，再填每分钟要多少个');
+  extView.reset('');
+  $('#ext-dialog').showModal();
+  drawSide(last);
+  extView.render(extData(last));
+}
+if (EXT_GRAPH) {
+  extView = EXT_GRAPH.createExtGraph({
+    box: $('#tiers'),
+    foot: $('#ext-foot'),
+    title: $('#ext-title'),
+    fmt: num,
+    icon: (u) => ic(u.name, 's28 gl'),
+    settle,
+    // 点中间产物：同清单里配方的下拉选「外部供应」，再点改回默认配方；改完 update() 重画清单和这张图
+    onPick: (u) =>
+      commit(() => {
+        if (state.recipe[u.name] === 'ext') delete state.recipe[u.name];
+        else state.recipe[u.name] = 'ext';
+      }),
+  });
+  $('#ext-edit').hidden = false;
+}
+
 // ---------- 挑目标物品的弹窗 ----------
 
 let pickAt = 0; // 换第几个目标（等于目标数就是新加一个）
@@ -1160,10 +1359,13 @@ function renderSlots() {
     return `<button class="tile${name === cur ? ' is-goal' : ''}${raw ? ' is-raw' : ''}" type="button" data-pick="${esc(name)}"${raw ? ' title="原料，直接开采"' : ''}>${ic(name, 's36')}<span class="nm">${esc(name)}</span></button>`;
   };
   const slots = $('#slots');
-  // 消耗页：格子照建筑页摆，只有消耗太阳帆、火箭的两样能点，其余灰掉
+  // 消耗页：格子照建筑页摆，只有电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽、分馏塔能点，其余灰掉（分馏塔那格的目标是重氢）
   if (pickTab === 3) {
     const off = (name) => `<span class="tile is-off" aria-hidden="true">${ic(name, 's36')}<span class="nm">${esc(name)}</span></span>`;
-    const on = (name) => `<button class="tile${name === cur && isLaunch(state.goals[pickAt] || {}) ? ' is-goal' : ''}" type="button" data-launch="${esc(name)}">${ic(name, 's36')}<span class="nm">${esc(name)}</span></button>`;
+    const on = (name) => {
+      const goal = TILE_LAUNCH.get(name).item;
+      return `<button class="tile${goal === cur && isLaunch(state.goals[pickAt] || {}) ? ' is-goal' : ''}" type="button" data-launch="${esc(goal)}">${ic(name, 's36')}<span class="nm">${esc(name)}</span></button>`;
+    };
     const builds = ICONS.filter((x) => x[1] === 2 && x[2] > 0);
     const cell = (name) => (CONSUME.includes(name) ? on(name) : off(name));
     if (q) {
@@ -1196,11 +1398,13 @@ function pickGoal(name, launch = false) {
   commit(() => {
     if (pickAt < state.goals.length) state.goals[pickAt].name = name;
     else state.goals.push({ name, rate: 60 });
-    // 消耗页选的电磁轨道弹射器走「弹射」配方，太阳帆默认外部供应（清单里只看要多少帆）；建筑页选的改回做弹射器
+    // 消耗页选的电磁轨道弹射器（垂直发射井、射线接收站）走「发射」（收光子）配方，太阳帆（火箭、引力透镜）默认外部供应（清单里只看要多少）；建筑页选的改回做这种建筑
     if (launch) {
-      state.recipe[LAUNCH.item] = LAUNCH.key;
-      if (!state.recipe[LAUNCH.sail]) state.recipe[LAUNCH.sail] = 'ext';
-    } else if (name === LAUNCH.item && state.recipe[LAUNCH.item] === LAUNCH.key) delete state.recipe[LAUNCH.item];
+      // 燃料发电阵列：已经选着这种建筑的某种燃料就留着
+      if (!isLaunch({ name })) state.recipe[name] = LAUNCH_OF.get(name).key;
+      const L = LAUNCH_BY_KEY.get(state.recipe[name]);
+      if (L.feed && !state.recipe[L.feed]) state.recipe[L.feed] = 'ext';
+    } else if (isLaunch({ name })) delete state.recipe[name];
     autoPick();
   }, { goals: true });
 }
@@ -1583,7 +1787,7 @@ document.addEventListener('click', (e) => {
   const pick = e.target.closest('[data-pick]');
   if (pick) return pickGoal(pick.dataset.pick);
   const launch = e.target.closest('[data-launch]');
-  if (launch) return launch.dataset.launch === LAUNCH.item ? pickGoal(LAUNCH.item, true) : toast('垂直发射井阵列还没做');
+  if (launch) return pickGoal(launch.dataset.launch, true);
   const pillBtn = e.target.closest('.pill');
   if (pillBtn) {
     const w = pillBtn.parentElement;
@@ -1640,11 +1844,19 @@ document.addEventListener('click', (e) => {
       }, { goals: true });
     case 'ext-rm':
       return commit(() => delete state.recipe[t.dataset.item]);
+    case 'rare-off':
+      return commit(() => setRare(t.dataset.item, false));
     case 'rare':
-      // 实线（用着）点了是「这个星球没有」，虚线点了是「有」
-      return commit(() => (state.rare[t.dataset.item] = t.getAttribute('aria-pressed') !== 'true'));
+      // 弹窗右边一列的珍奇矿卡、左栏虚线的珍奇矿：开着（这条线在用）点了是「这个星球没有」，没开的点了是「有」
+      return commit(() => setRare(t.dataset.item, t.getAttribute('aria-pressed') !== 'true'));
+    case 'raw-like':
+      return commit(() => setRawLike(t.dataset.item, t.getAttribute('aria-pressed') !== 'true'));
     case 'close-picker':
       return $('#picker').close();
+    case 'ext-edit':
+      return openExt();
+    case 'close-ext':
+      return $('#ext-dialog').close();
     case 'view': {
       // 合计的方块：换下面那块；用键盘按的，焦点留在新选中的方块上
       const kept = !!document.activeElement?.closest?.('#stats');

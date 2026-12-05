@@ -4,7 +4,8 @@
 // 工厂碰撞框不重叠、分拣器不在同一列占同一格就行。分拣器、供电设施的判法照独立检查（src/emit/check.js）；
 // 工厂的框取独立检查的框和游戏的建造盒里大的（GAME_FOOT）。
 // 排法：同一种机器排成一行（中心对齐、靠左），一行排满或换了机器就另起一行，每行往下贴到不撞为止
-import { factory, powerApart, powerCells, substationPad, STATION_CLEAR, STATION_EW } from '../gamedata.js';
+import { factory, latZone, powerApart, powerCells, substationPad, STATION_CLEAR, STATION_EW } from '../gamedata.js';
+import { latProbe } from '../emit/latitude.js';
 import { POWER, powerReach } from '../plan/power.js';
 import { SIDES, turn as quarter, placeZone, offsetRange, partsFit } from './perimeter.js';
 import { attachStations, linkWarpers, linkSpray, STATION, SPAN, setStation } from './station.js';
@@ -41,8 +42,13 @@ const HIGH_LAT = new Set([2309, 2317, 2308]); // 高纬度间距展开时东西�
 // 两台东西挨着的贴到哪个纬度都不撞。HIGH_LAT 照旧由 wide 管（左栏的高纬度间距）
 const LAT_MIN = 0.82;
 /**
- * 工厂的框：独立检查的框（check.js 的 box）和游戏的建造盒取大的；wide：高纬度间距展开（HIGH_LAT 东西向两边各宽 1 格）；
- * lat：游戏的建造盒东西向按 LAT_MIN 放宽（排机器用；供电选址、外框照原来的框）。中心、宽高
+ * 排法的纬度设定（下面 wide 参数传的）：true / false 是老的「高纬度间距展开」开关；{ ew } 是按「建设纬度」那一档排
+ * （opt.lat，gamedata.js 的 latZone：东西向按那档最窄的格 ew，所有工厂的建造盒都按它放宽，不再另外展开化工厂、精炼厂；放供电照建造盒查）
+ */
+const geoOf = (opt) => (opt.lat ? { ew: (typeof opt.lat === 'object' ? opt.lat : latZone(opt.lat)).ew } : !!opt.wide);
+/**
+ * 工厂的框：独立检查的框（check.js 的 box）和游戏的建造盒取大的；wide：高纬度间距展开（HIGH_LAT 东西向两边各宽 1 格）或 { ew }（geoOf）；
+ * lat：游戏的建造盒东西向按 LAT_MIN（按纬度区排时按那档的 ew）放宽（排机器用；供电选址、外框照原来的框）。中心、宽高
  */
 function bodyOf(b, wide = false, lat = false) {
   const f = factory(b.itemId);
@@ -54,13 +60,13 @@ function bodyOf(b, wide = false, lat = false) {
   const g = GAME_FOOT[b.itemId];
   if (g) {
     const [a, c] = [turn(yaw, [g.x0, g.y0]), turn(yaw, [g.x1, g.y1])];
-    const k = lat && !HIGH_LAT.has(b.itemId) ? 1 / LAT_MIN : 1;
+    const k = !lat ? 1 : wide?.ew ? 1 / wide.ew : HIGH_LAT.has(b.itemId) ? 1 : 1 / LAT_MIN;
     x0 = Math.min(x0, p.x + Math.min(a[0], c[0]) * k);
     x1 = Math.max(x1, p.x + Math.max(a[0], c[0]) * k);
     y0 = Math.min(y0, p.y + Math.min(a[1], c[1]));
     y1 = Math.max(y1, p.y + Math.max(a[1], c[1]));
   }
-  if (wide && HIGH_LAT.has(b.itemId)) [x0, x1] = [x0 - 1, x1 + 1];
+  if (wide === true && HIGH_LAT.has(b.itemId)) [x0, x1] = [x0 - 1, x1 + 1];
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
 }
 /** 整张的外框（按占地：工厂的框，物流站 7×7，喷涂机 3×1，卫星配电站 3×3，带子、分拣器、电力感应塔每个端点那一格） */
@@ -84,6 +90,16 @@ function footprint(B, wide = false) {
   }
   return r;
 }
+/**
+ * 只算大小不排（给 index.js 估一张要分几份）：机器各块（连贴着的分拣器）的面积和 total、最宽 widest、最高 tallest 的一块，
+ * 带子区（接了站连站）的宽 zw、高 zh（不接站时按能折到的最矮那种）。接站、折带子照 repack 一样做，不排机器、不放供电
+ */
+export function repackShape(buildings, opt = {}) {
+  setStation(opt.station?.type);
+  return repackOnce(buildings, { ...opt, shapeOnly: true });
+}
+/** 整张的外框（同 footprint：工厂按框，物流站 7×7，别的按端点那一格），给 index.js 写区域大小 */
+export const outline = (B) => footprint(B);
 /**
  * 分拣器占的一段（同独立检查）：同向的横向差不到 0.5、又接到同一格或交叉就算撞；一横一竖的，一根接带子那头（free：不接在机器上的那头）
  * 离另一根（中线，含两头）不到 0.5 格就算撞
@@ -378,6 +394,7 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
  * opt.station：接物流站 { pile 出货叠几层 }（station.js：原料、产物带挪到站口上；接不了时照不接的出，zone.stationSkip 写为什么）；
  * opt.partShift：接了站时各块（站、中间产物带）在默认位置上再挪多少格 [[dx, dy], …]（页面上拖的；放不下时整个不挪，zone.shiftRejected 为真）；
  * opt.power：'substation' 放卫星配电站，别的放电力感应塔（行里留空位 HOLES、行间留供电道 STREETS 都试，挑外框小的）；opt.wide：化工厂、精炼厂高纬度间距展开；
+ * opt.lat：按「建设纬度」哪一档排（equator / mid / high / polar，或者 crossBands 给的一条带；给了就不看 opt.wide；geoOf）；
  * opt.limits：{ maxWidth, maxHeight, maxAspect } 左栏的宽、长、长宽比上限（挑宽度时先挑守得住的，守不住照最好的出，zone.limitMiss 为真）。
  * 返回 { buildings, towers 塔数, uncovered 没够着的（工厂、分拣器、喷涂机、站）, missed 框里够不着的 [x, y, 块的编号], fixed 挑中的 { order 顺序, W 宽度 },
  *   zone: { side, offset, zone 带子区（连站）原来的外框, machines 机器的外框, box 放好的外框, stations,
@@ -404,8 +421,10 @@ export function repack(buildings, opt = {}) {
   const all = buildings.filter((b) => MACHINES.has(b.itemId)).length <= 600;
   const aspect = opt.aspect ?? 16 / 9;
   const cost = (r) => {
-    const f = footprint(r.buildings, !!opt.wide);
+    const f = footprint(r.buildings, geoOf(opt));
     const [w, h] = [f.x1 - f.x0, f.y1 - f.y0];
+    // 按「建设纬度」排、宽长都守不住时，挑超得最少的（同挑宽度），外面照它估要少放多少
+    if (r.zone?.limitMiss && opt.lat && opt.limits?.maxHeight) return 1e12 * (1 + Math.max(h / opt.limits.maxHeight, opt.limits.maxWidth ? w / opt.limits.maxWidth : 0));
     return (r.zone?.limitMiss ? 1e12 : 0) + w * h * (1 + 0.4 * Math.abs(Math.log(w / h / aspect)));
   };
   let fewest = out.uncovered;
@@ -468,7 +487,7 @@ export function repack(buildings, opt = {}) {
   }
   // 卫星配电站整体规划（机器不多的）：框里的空地和顶掉不用让的机器留 3×3 空位，规划的位置交给放配电站那一步先放；同样照默认那张的顺序、宽度往上几格里排
   if (all && type === 'substation' && plainOut.missed.length) {
-    const plan = planSites(plainOut, type, !!opt.wide);
+    const plan = planSites(plainOut, type, geoOf(opt));
     if (plan) {
       const { half, pads } = HOLES[type][0];
       const fixed = around(AIM_WIDEN[type], plainOut);
@@ -750,7 +769,7 @@ function repackOnce(buildings, opt) {
     }
     const u = units.get(r) ?? units.set(r, { key: r, members: [], bodies: [], spans: [], kind: `${B[r].itemId}:${yawOf(B[r])}` }).get(r);
     u.members.push(b);
-    if (isMachine(b) && b.localOffset[0].z <= 0.01) u.bodies.push(bodyOf(b, !!opt.wide, true));
+    if (isMachine(b) && b.localOffset[0].z <= 0.01) u.bodies.push(bodyOf(b, geoOf(opt), true));
     if (SORTERS.has(b.itemId)) u.spans.push(spanOf(b, B));
   }
   const list = [...units.values()];
@@ -799,6 +818,11 @@ function repackOnce(buildings, opt) {
   const aspect = opt.aspect ?? 16 / 9;
   const total = list.reduce((a, u) => a + (u.frame.x1 - u.frame.x0) * (u.frame.y1 - u.frame.y0), 0);
   const widest = Math.max(...list.map((u) => u.frame.x1 - u.frame.x0));
+  // 只要大小（repackShape）：机器各块的面积和、最宽最高的一块、带子区（连站）的宽高（折了的最矮那种）
+  if (opt.shapeOnly) {
+    const zoneH = folds ? Math.min(...folds.options.map(([, , dh]) => dh)) : zh;
+    return { total, widest, tallest: Math.max(...list.map((u) => u.frame.y1 - u.frame.y0)), zw, zh: zoneH, hasZone, machines: list.length };
+  }
   const base = Math.sqrt(total * aspect);
   const lim = opt.limits ?? {};
   const limited = !!(lim.maxWidth || lim.maxHeight || lim.maxAspect);
@@ -809,29 +833,43 @@ function repackOnce(buildings, opt) {
   const byW = new Map(); // 每种（顺序、宽度）估分最好的：repack 再挑几种放好供电比
   const widths = new Set();
   for (let k = limited ? 0.3 : 0.5; k <= (limited ? 4 : 2); k += 0.05) widths.add(Math.max(Math.ceil(widest), Math.round(base * k)));
+  // 按「建设纬度」排的（opt.lat，图高封在那档的纬度带）：上面那些宽度都守不住时，再往宽里试到那条带一圈，窄带里少分几份
+  const wider = new Set();
+  if (opt.lat && lim.maxWidth) {
+    for (let w = Math.round(base * 4); w < lim.maxWidth - 1; w = Math.ceil(w * 1.08)) wider.add(Math.max(Math.ceil(widest), w));
+    wider.add(Math.max(Math.ceil(widest), lim.maxWidth - 1));
+    for (const w of widths) wider.delete(w);
+  }
   // opt.band：供电行（repack 的 planBands）：不用给卫星配电站让的块（熔炉、制造台、单层研究站）另排成供电行，到了规划的高度插进去
   const bandSet = opt.band ? new Set(list.filter((u) => !u.pad)) : null;
-  orders.forEach((order, oi) => {
+  const tryWidths = (list) => orders.forEach((order, oi) => {
     if (opt.fixed && oi !== opt.fixed.order) return;
-    for (const W of opt.fixed ? opt.fixed.W : widths) {
+    for (const W of opt.fixed ? opt.fixed.W : list) {
       const seq = bandSet ? order.filter((u) => !bandSet.has(u)) : order;
       const band = bandSet ? { ...opt.band, units: order.filter((u) => bandSet.has(u)) } : null;
       const r = packShelves(seq, W, opt.sorterOverBody ?? true, opt.street ?? null, opt.holes ?? null, band);
       if (!r) continue;
       // 带子区默认放上面，底边贴着机器、隔一格（别的边是画布上拖过去的）；折不折按分数挑，一样好时不折
-      for (const side of opt.sides ?? ['top'])
+      // 按「建设纬度」排的也试带子区（连站）和机器并排（beside，不转、放西边）：窄的纬度带里摞在上头太高、旁边一大片空着
+      for (const side of opt.sides ?? (opt.lat && hasZone ? ['top', 'beside'] : ['top']))
         for (const [H, dw, dh] of folds?.options ?? [[null, zw, zh]]) {
-          const w = side === 'right' ? W + (hasZone ? 1 + dh : 0) : Math.max(W, dw);
-          const h = side === 'right' ? Math.max(r.top, dw) : r.top + (hasZone ? 1 + dh : 0);
+          const w = side === 'right' ? W + (hasZone ? 1 + dh : 0) : side === 'beside' ? W + 1 + dw : Math.max(W, dw);
+          // beside 出好以后常比估的高一行（供电），估的时候先加上，守得住上头那种时照旧放上头
+          const h = side === 'right' ? Math.max(r.top, dw) : side === 'beside' ? Math.max(r.top, dh) + 1 : r.top + (hasZone ? 1 + dh : 0);
           const score = w * h * (1 + 0.4 * Math.abs(Math.log(w / h / aspect)));
           const fit = fits(w, h);
-          if (!best || (fit && !best.fit) || (fit === best.fit && score < best.score - 1e-9)) best = { score, W, r, side, w, h, fit, oi, H };
+          // 按「建设纬度」排、哪种宽度都守不住时，挑超得最少的（高、宽超出上限的倍数小的），给外面照它估要少放多少
+          const over = opt.lat && lim.maxHeight ? Math.max(h / (lim.maxHeight - 1), lim.maxWidth ? w / (lim.maxWidth - 1) : 0) : 0;
+          const better = !best || (fit && !best.fit) || (fit === best.fit && (fit || !over ? score < best.score - 1e-9 : over < best.over - 1e-9 || (Math.abs(over - best.over) <= 1e-9 && score < best.score - 1e-9)));
+          if (better) best = { score, W, r, side, w, h, fit, oi, H, over };
           const k = `${oi}:${W}`;
           const was = byW.get(k);
           if (!was || (fit && !was.fit) || (fit === was.fit && score < was.score - 1e-9)) byW.set(k, { oi, W, score, fit });
         }
     }
   });
+  tryWidths(widths);
+  if (!opt.fixed && wider.size && !best?.fit) tryWidths(wider);
   if (!best) return null;
   const { r, side, W } = best;
   if (folds && best.H < folds.top) {
@@ -867,7 +905,7 @@ function repackOnce(buildings, opt) {
   let keepOut = () => false;
   let zoneAt = null;
   if (hasZone) {
-    const want = SIDES.includes(opt.zoneAt?.side) ? opt.zoneAt : { side, offset: 0 };
+    const want = SIDES.includes(opt.zoneAt?.side) || opt.zoneAt?.side === 'beside' ? opt.zoneAt : { side, offset: 0 };
     const [lo, hi] = offsetRange(block, m, want.side);
     const offset = Math.min(hi, Math.max(lo, Math.round(Number(want.offset) || 0)));
     const p = placeZone(block, m, want.side, offset);
@@ -934,7 +972,7 @@ function repackOnce(buildings, opt) {
     // 规划好的位置先放：整体规划那一路的定点空位（中心）、供电行第一行的空位（骑在两行之间：往上多占了 1 格的在身子中心往上 2 格，不然 1 格）
     // 和 opt.seeds（planSites 挑的空地）；按网格留的、原来定点两路的空位不算（照旧全交给贪心）
     const seeds = [...r.holesAt.filter((h) => (h.kind === 'band' && h.row === 1) || (h.kind === 'before' && opt.holes?.align)).map((h) => [h.x, h.cy + (h.row ? (h.tall ? 2 : 1) : 0)]), ...(opt.seeds ?? [])];
-    ({ at: towers, uncovered, missed } = placeTowers(kept, keepOut, type, !!opt.wide, keyOf, seeds));
+    ({ at: towers, uncovered, missed } = placeTowers(kept, keepOut, type, geoOf(opt), keyOf, seeds));
     const template = towerTemplate ?? { areaIndex: 0, yaw: [0, 0], itemId: TOWER, modelIndex: 44, outputObjIdx: -1, inputObjIdx: -1, outputToSlot: 0, inputFromSlot: 0, outputFromSlot: 0, inputToSlot: 0, outputOffset: 0, inputOffset: 0, recipeId: 0, filterId: 0, parameters: null }; // 参数写 null（同 DSQ 的建筑模板；{} 编蓝图码时会被当成数组）
     for (const [x, y] of towers) {
       const t = structuredClone(template);
@@ -1034,8 +1072,11 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
     y0 = Math.min(y0, b.y - b.h / 2);
     y1 = Math.max(y1, b.y + b.h / 2);
   }
+  // 按「建设纬度」排时（wide 是 { ew }）：东西向压到那档最窄的格，供电设施的建造盒不碰工厂、站的（emit/latitude.js）
+  const hit = wide?.ew ? latProbe(B, wide.ew) : null;
   const free = (x, y) => {
     if (keepOut(x, y) || powerCells(id, x, y).some(([cx, cy]) => taken.has(`${cx},${cy}`))) return false;
+    if (hit?.(id, x, y)) return false;
     if (id !== 2212) return !bodies.some((b) => Math.abs(b.x - x) < b.w / 2 + 0.25 - EPS && Math.abs(b.y - y) < b.h / 2 + 0.25 - EPS);
     const near = (dx, dy) => (dx <= STATION_CLEAR + 1 && dy <= STATION_CLEAR + 1) || (dx <= STATION_EW.x + 1 && dy <= STATION_EW.y + 1);
     if (stations.some((c) => near(Math.abs(c.x - x), Math.abs(c.y - y)))) return false;

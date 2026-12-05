@@ -14,21 +14,13 @@
 //     （game-rules 第 14、24 条、43 条 Y2）；弹射器整体往东挪 2 格，让开喷涂机前后两格。
 //   一条带每分钟运多少：带速 × 站出货叠几层，按每台弹射器的弹射速度算一张图最多几台，超过就分几份粘贴（同分馏塔阵列）。
 import { toStr } from '../codec/parser.js';
-import { GAME_VERSION, stationSettings } from '../emit/blueprint.js';
+import { GAME_VERSION } from '../emit/blueprint.js';
 import { powerReach } from '../plan/power.js';
-import buildingsData from '../../data/Buildings.json' with { type: 'json' };
+import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, fits, records } from './common.js';
 
+export { SPRAY };
 const EJ = 2311;
-const SUB = 2212;
-const TESLA = 2201;
-const COATER = 2313;
 const SAIL = 1501;
-const WARPER = 1210;
-const BELTS = { 1: { id: 2001, model: 35, perMin: 360, name: '传送带' }, 2: { id: 2002, model: 36, perMin: 720, name: '高速传送带' }, 3: { id: 2003, model: 37, perMin: 1800, name: '极速传送带' } };
-const SORTER_MODEL = { 2011: 41, 2012: 42, 2013: 43, 2014: 483 };
-const STATION_ID = { ils: 2104, pls: 2103 };
-const PRO = [null, 1141, 1142, 1143]; // 增产剂 Mk.I~III
-const SPRAYS = [0, 12, 24, 60]; // 一个增产剂喷几次
 
 const ROW = 14; // 带和带南北隔几格
 const UP = 3; // 北排在带北几格
@@ -43,13 +35,6 @@ const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4
 /** 每条带上北排第一台离带子西头几格（南排再错开 5 格）；放喷涂机时往东挪 2 格 */
 const firstUp = (spray) => (spray ? 7 : 5);
 
-/** 喷增产剂：弹射速度、工作功率的倍数（Mk.I/II/III 加速 25/50/100%，耗电 +30/70/150%） */
-export const SPRAY = [
-  { name: '不喷', speed: 1, power: 1 },
-  { name: '增产剂 Mk.I', speed: 1.25, power: 1.3 },
-  { name: '增产剂 Mk.II', speed: 1.5, power: 1.7 },
-  { name: '增产剂 Mk.III', speed: 2, power: 2.5 },
-];
 const BASE_RATE = 20; // 每台每分钟（充能 120 帧 + 冷却 60 帧）
 export const WORK_MW = 1.8; // 工作功率（30000 J/帧）
 export const IDLE_MW = 0.06;
@@ -57,17 +42,6 @@ export const perEjector = (spray = 3) => BASE_RATE * SPRAY[spray].speed;
 
 /** 命令行的默认：极速带、极速分拣器、星际站出货叠 4 层、卫星配电站、喷 Mk.III（网页照左栏和顶上的选项传） */
 const DEFAULTS = { spray: 3, orbit: 1, belt: 3, sorter: 2013, station: 'ils', pile: 4, power: 'substation', warper: false, maxWidth: null, maxHeight: null, maxAspect: null };
-const optionsOf = (o) => {
-  const x = { ...DEFAULTS, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) };
-  x.spray = Math.max(0, Math.min(3, Math.floor(Number(x.spray)) || 0));
-  x.belt = BELTS[x.belt] ? Number(x.belt) : 3;
-  x.sorter = SORTER_MODEL[x.sorter] ? Number(x.sorter) : 2013;
-  x.station = x.station === 'pls' ? 'pls' : 'ils';
-  x.pile = Math.max(1, Math.min(4, Math.floor(Number(x.pile)) || 1));
-  x.power = ['substation', 'tesla'].includes(x.power) ? x.power : '';
-  x.warper = !!x.warper && x.station === 'ils';
-  return x;
-};
 
 /**
  * 一张图的格子：rows 条带、每条带上北排、南排各 m 个位。
@@ -102,104 +76,6 @@ function beltPath(rows, xL, xR, lastTo = null) {
     if (r < rows - 1) for (let y1 = y + 1; y1 < y + ROW; y1++) path.push([to, y1, 0]);
   }
   return path;
-}
-
-const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
-/** pts 里离 c 不超过 r 的下标：按 r 见方的格子分桶，只看周围 9 个桶 */
-function within(pts, r) {
-  const key = (x, y) => `${Math.floor(x / r)},${Math.floor(y / r)}`;
-  const buckets = new Map();
-  pts.forEach((p, j) => {
-    const k = key(p.x, p.y);
-    if (!buckets.has(k)) buckets.set(k, []);
-    buckets.get(k).push(j);
-  });
-  return (c) => {
-    const bx = Math.floor(c.x / r);
-    const by = Math.floor(c.y / r);
-    const out = [];
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of buckets.get(`${bx + dx},${by + dy}`) ?? []) if (d2(c, pts[j]) <= r * r) out.push(j);
-    return out;
-  };
-}
-
-/**
- * 贪心选址：targets 每个点要在某个选上的位置 cover 以内（own 是哪个候选位上的：那个位放了供电设施，这点就没了），
- * 选上的彼此连得上（link），最后倒序删掉去掉了也不缺的。init 是先放的。补不全返回 null
- */
-function greedy(targets, cands, init, cover, link) {
-  const l2 = link * link;
-  const pick = new Uint8Array(cands.length);
-  for (const i of init) pick[i] = 1;
-  const near = within(targets, cover);
-  const nbr = cands.map(near);
-  const linkOf = within(cands, link);
-  const adj = cands.map(linkOf);
-  const alive = (j) => targets[j].own == null || !pick[targets[j].own];
-  const cnt = new Int32Array(targets.length);
-  const recount = () => {
-    cnt.fill(0);
-    pick.forEach((v, i) => { if (v) for (const j of nbr[i]) cnt[j]++; });
-  };
-  recount();
-  for (;;) {
-    let left = false;
-    for (let j = 0; j < targets.length && !left; j++) left = alive(j) && !cnt[j];
-    if (!left) break;
-    let best = -1;
-    let gain = 0;
-    for (let i = 0; i < cands.length; i++) {
-      if (pick[i]) continue;
-      let g = 0;
-      for (const j of nbr[i]) if (targets[j].own !== i && alive(j) && !cnt[j]) g++;
-      if (g > gain) [best, gain] = [i, g];
-    }
-    if (best < 0) return null;
-    pick[best] = 1;
-    for (const j of nbr[best]) cnt[j]++;
-  }
-  const chosen = () => {
-    const list = [];
-    pick.forEach((v, i) => v && list.push(i));
-    return list;
-  };
-  // 从 list 第一座往外走，只走选上的（pick）
-  const linked = (list) => {
-    const reached = new Set(list.slice(0, 1));
-    const todo = [...reached];
-    while (todo.length) for (const j of adj[todo.pop()]) if (pick[j] && !reached.has(j)) { reached.add(j); todo.push(j); }
-    return reached;
-  };
-  for (;;) {
-    const list = chosen();
-    if (!list.length) return null;
-    const reached = linked(list);
-    const rest = list.filter((i) => !reached.has(i));
-    if (!rest.length) break;
-    let best = -1;
-    let score = Infinity;
-    for (let i = 0; i < cands.length; i++) {
-      if (pick[i]) continue;
-      const a = Math.min(...[...reached].map((j) => d2(cands[i], cands[j])));
-      const b = Math.min(...rest.map((j) => d2(cands[i], cands[j])));
-      if (a <= l2 && Math.max(a, b) < score) [best, score] = [i, Math.max(a, b)];
-    }
-    if (best < 0) return null;
-    pick[best] = 1;
-  }
-  recount();
-  for (let i = cands.length - 1; i >= 0; i--) {
-    if (!pick[i]) continue;
-    pick[i] = 0;
-    for (const j of nbr[i]) cnt[j]--;
-    let fine = true;
-    for (let j = 0; j < targets.length && fine; j++) fine = !alive(j) || cnt[j] > 0;
-    const list = chosen();
-    if (fine && list.length && linked(list).size === list.length) continue;
-    pick[i] = 1;
-    for (const j of nbr[i]) cnt[j]++;
-  }
-  return chosen();
 }
 
 /**
@@ -260,10 +136,6 @@ function extent(g, keep, pw, o, lastTo = null) {
   for (const t of pw.towers) at(t.x, t.y, 0);
   return { width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 };
 }
-
-/** 宽、长、长宽比上限 */
-const fits = (e, o) =>
-  (o.maxWidth == null || e.width <= o.maxWidth) && (o.maxHeight == null || e.height <= o.maxHeight) && (o.maxAspect == null || Math.max(e.width, e.height) / Math.min(e.width, e.height) <= o.maxAspect + 1e-9);
 
 /** 一张图放 n 台：挑带子条数、每条带的位数，装得下 n 台、在上限以内、外接 16:9 框最小的 */
 function sizeFor(n, o) {
@@ -345,7 +217,7 @@ export function ejectorModel(r) {
  * 一张图（一条带）放不下就分几份粘贴：返回其中一份。
  */
 export function ejectorArray(rate, opts = {}) {
-  const o = optionsOf(opts);
+  const o = optionsOf(DEFAULTS, opts);
   const per = perEjector(o.spray);
   const need = Math.ceil(rate / per - 1e-9);
   const beltMin = BELTS[o.belt].perMin * o.pile;
@@ -397,71 +269,11 @@ export function ejectorArray(rate, opts = {}) {
   const lastTo = lastToOf(keep);
 
   // ---------- 记录 ----------
-  const B = [];
-  const add = (b) => {
-    b.index = B.length;
-    B.push(b);
-    return b;
-  };
-  const base = (itemId, modelIndex, x, y, yaw = 0, z = 0) => ({
-    index: -1,
-    areaIndex: 0,
-    localOffset: [{ x, y, z }, { x, y, z }],
-    yaw: [yaw, yaw],
-    tilt: 0,
-    pitch: 0,
-    tilt2: 0,
-    pitch2: 0,
-    itemId,
-    modelIndex,
-    outputObjIdx: -1,
-    inputObjIdx: -1,
-    outputToSlot: 0,
-    inputFromSlot: 0,
-    outputFromSlot: 0,
-    inputToSlot: 0,
-    outputOffset: 0,
-    inputOffset: 0,
-    recipeId: 0,
-    filterId: 0,
-    parameters: null,
-  });
-  // 物流站：模板同排产线出的站；太阳帆（本地、星际都需求）10 号口送出，喷增产剂时增产剂需求、8 号口送出，星际站可再放一格翘曲器
-  const stId = STATION_ID[o.station];
-  const stTpl = Object.values(buildingsData.buildings).find((b) => b.itemId === stId);
-  const st = add(base(stId, stTpl.modelIndex, 0, 0));
-  const params = Object.assign(structuredClone(stTpl.parameters), stationSettings(null, stId));
-  params.storage = params.storage.map(() => ({ itemId: 0, localRole: 0, remoteRole: 0, max: 0, lockAmount: 0 }));
-  params.storage[0] = { itemId: SAIL, localRole: 2, remoteRole: 2, max: o.station === 'pls' ? 5000 : 10000, lockAmount: 0 };
-  params.slots = params.slots.map(() => ({ dir: 0, storageIdx: 0 }));
-  params.slots[PORT.slot] = { dir: 1, storageIdx: 1 };
-  if (o.spray) {
-    params.storage[1] = { itemId: PRO[o.spray], localRole: 2, remoteRole: 2, max: 1000, lockAmount: 0 };
-    params.slots[PRO_SLOT] = { dir: 1, storageIdx: 2 };
-  }
-  if (o.warper) params.storage[params.storage.length - 1] = { itemId: WARPER, localRole: 0, remoteRole: 2, max: 1000, lockAmount: 0 };
-  params.pilerCount = o.pile;
-  st.parameters = params;
-  // 带子：一条一条从站口接出来，方向照下一节，最后一节照上一节
+  const { B, add, base, station, chain: chainFrom } = records(o);
+  // 物流站：太阳帆（本地、星际都需求）10 号口送出，喷增产剂时增产剂需求、8 号口送出，星际站可再放一格翘曲器
+  const st = station(SAIL, PORT.slot, PRO_SLOT);
   const belt = BELTS[o.belt];
-  const HEAD = (dx, dy) => (dx > 0 ? 90 : dx < 0 ? 270 : dy > 0 ? 0 : 180);
-  const chain = (path, slot) => {
-    const list = path.map(([x, y, z]) => {
-      const b = add(base(belt.id, belt.model, x, y, 0, z));
-      Object.assign(b, { outputToSlot: 1, inputToSlot: 1 });
-      return b;
-    });
-    list.forEach((b, i) => {
-      const p = path[i];
-      const q = path[i + 1] ?? [2 * p[0] - path[i - 1][0], 2 * p[1] - path[i - 1][1]];
-      const h = HEAD(q[0] - p[0], q[1] - p[1]);
-      b.yaw = [h, h];
-      if (i + 1 < list.length) b.outputObjIdx = list[i + 1].index;
-      if (i > 0) b.inputObjIdx = list[i - 1].index;
-    });
-    Object.assign(list[0], { inputObjIdx: st.index, inputFromSlot: slot });
-    return list;
-  };
+  const chain = (path, slot) => chainFrom(st, path, slot);
   const sailPath = beltPath(rows, g.xL, g.xR, lastTo);
   const sail = chain(sailPath, PORT.slot);
   const beltAt = new Map(sailPath.map(([x, y], i) => [`${x},${y}`, sail[i]]));

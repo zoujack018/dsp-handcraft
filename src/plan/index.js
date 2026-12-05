@@ -17,7 +17,7 @@ import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute
 import { addAddons, needsStacking } from './addons.js';
 import { stackCapOf, sorterStackOf } from './route.js';
 import { addStores, addProStores, isColumnSupply } from './storage.js';
-import { powerCells } from '../gamedata.js';
+import { powerCells, latZone } from '../gamedata.js';
 import { chainTiles } from '../emit/blueprint.js';
 
 export const TARGET_SPACE = 0.8;
@@ -503,6 +503,14 @@ function* planFrame(calc, options) {
   if (options.aspectTarget > 0 && routeOptions.aspectTarget == null && routeOptions.maxWidth == null && routeOptions.maxHeight == null) {
     const a = routeOptions.maxAspect > 0 ? Math.min(options.aspectTarget, routeOptions.maxAspect) : options.aspectTarget;
     routeOptions.aspectTarget = options.orient === 'v' ? 1 / a : a;
+  }
+  // 按纬度区排（calc.zone，网页左栏「建设纬度」）：单张蓝图要整张落在那区最矮的纬度带里，图高不超过那几行、宽不超过一圈的格数（gamedata.js 的 latZone），
+  // 是硬上限（超了不可行），比传进来的上限小时按它。放在长宽比目标后面：这两个上限不算用户写的上限，美观档照旧往 16:9 排。
+  // 竖排（orient 'v'）这一帧的长、宽是出图后的宽、长，不管
+  if (calc.zone && options.orient !== 'v') {
+    const { rows, cells } = latZone(calc.zone);
+    if (!(routeOptions.maxHeight > 0 && routeOptions.maxHeight <= rows)) routeOptions.maxHeight = rows;
+    if (!(routeOptions.maxWidth > 0 && routeOptions.maxWidth <= cells)) routeOptions.maxWidth = cells;
   }
   // 喷增产剂：只喷最终产物的直接原料（calc.spray.items），走线给这几种带留喷涂机的空当（layout/belts.js），
   // 喷涂机放在最终那几组（calc.spray.to）取料之前、别的工厂取完之后

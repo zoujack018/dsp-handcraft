@@ -169,7 +169,7 @@ export function calcPage(html, lang) {
   s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
   s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
   if (lang === 'en') {
-    for (const f of ['dsq-data.js', 'calc-icons.js', 'calc.js']) s = must(s, `<script defer src="${f}"></script>`, `<script defer src="${lib}${f}"></script>`);
+    for (const f of ['dsq-data.js', 'calc-icons.js', 'calc-ext.js', 'calc.js']) s = must(s, `<script defer src="${f}"></script>`, `<script defer src="${lib}${f}"></script>`);
     s = must(s, '<link rel="preload" href="calc-icons.avif"', `<link rel="preload" href="${lib}calc-icons.avif"`);
     s = must(s, 'url(calc-icons.webp);', `url(${lib}calc-icons.webp);`);
     s = must(s, 'image-set(url(calc-icons.avif) type("image/avif"), url(calc-icons.webp) type("image/webp"))', `image-set(url(${lib}calc-icons.avif) type("image/avif"), url(${lib}calc-icons.webp) type("image/webp"))`);

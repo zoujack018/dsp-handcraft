@@ -15,10 +15,10 @@
 // 供电设施位重走前先选（L.powerReserve），放供电时现选的要往外加地、而这一组原样还能用，就用这一组。
 import { chainTiles } from '../emit/blueprint.js';
 import { sprayGuards } from './layout/elevation.js';
-import { portRays } from './layout/shared.js';
+import { portRays, zoneEw } from './layout/shared.js';
 import { STATION_PORTS, cropToContent, stationSlots } from './stations.js';
 import { placePower } from './power.js';
-import { powerCells, realItem, SUBSTATION_DISK } from '../gamedata.js';
+import { powerCells, realItem, SUBSTATION_DISK, diskReach } from '../gamedata.js';
 
 /**
  * 代价和开关（routeOptions.reroute 为 true 时用这些；写成对象的按它覆盖，ro.rrTau 这种也认，见 rerouteOptions）。代价见文件开头，
@@ -1527,10 +1527,11 @@ export function beltStats(L) {
  */
 export function diskHits(L) {
   if (L.power?.itemId !== 2212 || !L.power.nodes?.length) return 0;
-  const R = SUBSTATION_DISK.reach;
+  // 底座 3×3 外面、顶盘够得着的那一圈（赤道上离中心正好 reach 格；按纬度区排时东西向更远，gamedata.js 的 diskReach）
+  const R = diskReach(zoneEw(L) ?? 1);
   const ring = new Set();
   for (const n of L.power.nodes)
-    for (let x = n.x - R; x <= n.x + R; x++) for (let y = n.y - R; y <= n.y + R; y++) if (Math.max(Math.abs(x - n.x), Math.abs(y - n.y)) === R) ring.add(`${x},${y}`);
+    for (let x = n.x - R.x; x <= n.x + R.x; x++) for (let y = n.y - R.y; y <= n.y + R.y; y++) if (Math.max(Math.abs(x - n.x), Math.abs(y - n.y)) >= 2) ring.add(`${x},${y}`);
   let hits = 0;
   const scan = (t) => {
     for (const [x, y, z] of t) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi && ring.has(`${x},${y}`)) hits++;

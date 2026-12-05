@@ -8,11 +8,13 @@
 <meta name="description" content="《戴森球计划》量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料。">
 <link rel="icon" href="favicon.ico">
 <link rel="preload" href="calc-icons.avif" as="image" type="image/avif">
-<!-- 三个都是普通脚本（浏览器不让直接双击打开的网页用模块和 fetch），defer：一起下载、按顺序跑。
+<!-- 都是普通脚本（浏览器不让直接双击打开的网页用模块和 fetch），defer：一起下载、按顺序跑。
+     calc-ext.js 是外部供应弹窗的依赖图（和蓝图生成器共用，tools/build-web.js 打包；没有它时左栏的「调整」不显示）。
      dsq-data.js 是 DSQ 的 Scripts/data.js 原样抄来的，后半是老页面的 jQuery 代码，只有一个 $(function…)，$ 先换成空函数就不跑 -->
 <script>window.$ = window.jQuery = function () {};</script>
 <script defer src="dsq-data.js"></script>
 <script defer src="calc-icons.js"></script>
+<script defer src="calc-ext.js"></script>
 <script defer src="calc.js"></script>
 <style>
 /* 深浅色换的时候整页慢慢淡过去（页面开头那段 window.dsphcTheme 用 startViewTransition） */
@@ -176,7 +178,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .hint { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-3); }
 .goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .goal { display: grid; grid-template-columns: minmax(0, 1fr) 76px 24px; align-items: center; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; }
-.goal.launch { grid-template-columns: minmax(0, 1fr) 112px 24px; } /* 弹射器阵列：单位是「帆/分」，框宽一点 */
+.goal.launch { grid-template-columns: minmax(0, 1fr) 112px 24px; } /* 发射阵列：单位是「帆/分」「枚/分」，框宽一点 */
 .goal.launch .rate input { padding-right: 44px; }
 .goal:only-child { grid-template-columns: minmax(0, 1fr) 76px; }
 .goal.launch:only-child { grid-template-columns: minmax(0, 1fr) 112px; }
@@ -196,16 +198,16 @@ button { -webkit-tap-highlight-color: transparent; }
 .add:hover { color: var(--text); border-color: var(--line-3); }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .chips:empty { display: none; }
-/* 外部供应的物品：实线（已经选了从别处运来），× 改回自己做 */
-.chips .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 2px 0 6px; font-size: 13px; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; }
-.chips .chip button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--text-3); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+/* 外部供应的物品（已经选了从别处运来）、这条线在用的珍奇矿：× 改回自己做、改成这个星球没有 */
+.chips .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 30px; padding: 2px 2px 2px 6px; font-size: 13px; line-height: 18px; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; } /* 名字放不下一行时折行，小块跟着变高 */
+.chips .chip .ic { flex: none; }
+.chips .chip button { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--text-3); background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
 .chips .chip button:hover { color: var(--text); background: var(--raised); }
-/* 珍奇矿：虚线是这条线用得上、还没用；点了变实线 */
-.chips .rare { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 6px; font-size: 13px; color: var(--text-2); background: transparent; border: 1px dashed var(--line-3); border-radius: 8px; cursor: pointer; transition: color 0.15s var(--ease), border-color 0.15s var(--ease), background-color 0.15s var(--ease); }
+/* 珍奇矿：虚线是这条线用得上、还没用，整块是一个按钮，点了用上（变实线）；大小同实线的小块（同蓝图生成器左栏） */
+.chips .rare { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 30px; padding: 2px 10px 2px 6px; font-size: 13px; line-height: 18px; text-align: left; color: var(--text-2); background: transparent; border: 1px dashed var(--line-3); border-radius: 8px; cursor: pointer; transition: color 0.15s var(--ease), border-color 0.15s var(--ease); }
 .chips .rare:hover { color: var(--text); border-color: var(--text-3); }
-.chips .rare.on { color: var(--text); background: var(--card); border-style: solid; border-color: var(--line-3); }
-.chips .rare .ic { opacity: 0.6; }
-.chips .rare.on .ic, .chips .rare:hover .ic { opacity: 1; }
+.chips .rare .ic { flex: none; opacity: 0.6; transition: opacity 0.15s var(--ease); }
+.chips .rare:hover .ic { opacity: 1; }
 .go { height: 40px; font-size: 14px; font-weight: 500; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 10px; cursor: pointer; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(15 23 42 / 0.08); transition: background-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease), transform 0.12s var(--ease); }
 .go:hover { background: var(--accent-hover); }
 .go:active { transform: scale(0.98); }
@@ -278,7 +280,10 @@ button { -webkit-tap-highlight-color: transparent; }
 .way-t { display: grid; gap: 2px; min-width: 0; }
 .way-t small { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--text-3); white-space: normal; }
 .way-n { font-size: 13px; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
-.way-n.low { color: var(--text); font-weight: 500; }
+.way-n.own { color: var(--text); font-weight: 500; }
+.menu-item.way[aria-checked="true"] { font-weight: 400; background: var(--sel); } /* 选上的看底色和勾，粗体留给各行自己比的那一栏 */
+.menu-item.way[aria-checked="true"]:hover { background: var(--sel-hover); }
+.ways-sep { grid-column: 1 / -1; height: 1px; margin: 4px 8px; background: var(--line); }
 
 /* ---------- 生产清单：合计、表、原料、多余的副产物 ---------- */
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-top: 8px; }
@@ -508,6 +513,31 @@ dialog::backdrop { background: rgb(15 15 16 / 0.4); }
 .slot { aspect-ratio: 1; border-radius: 8px; background: var(--raised); opacity: 0.45; }
 .pick-none { grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--text-3); }
 
+/* ---------- 外部供应弹窗：整条线画成依赖图（原料在上、目标在最下面），点中间产物设成 / 取消外部供应。
+   画布右边一列开关珍奇矿、氢、重氢、硫酸。画布、卡片、连线、右边那一列和蓝图生成器那个弹窗是同一份（calc-ext.js，样式在 web/src/ext-graph.js 的 EXT_CSS），
+   这里定它用的颜色 --xg-*；深色的在后面那段 ---------- */
+#ext-dialog {
+  max-width: min(1180px, calc(100vw - 32px));
+  --num: var(--ui);
+  --xg-paper: var(--bg); --xg-edge: var(--line-2);
+  --xg-tools: color-mix(in srgb, var(--card) 94%, transparent); --xg-tools-ink: var(--text-2); --xg-tools-hover: var(--raised); --xg-tools-hover-ink: var(--text);
+  --xg-mark: var(--text); --xg-link: var(--text-3); --xg-link-on: var(--text);
+  --xg-ink: var(--text); --xg-ink2: var(--text-2); --xg-card: var(--card); --xg-card-edge: var(--line-2); --xg-raw: var(--raised);
+  --xg-hatch: color-mix(in srgb, var(--text) 9%, var(--card));
+  --xg-goal: color-mix(in srgb, var(--accent) 12%, var(--card)); --xg-goal-edge: var(--accent); --xg-tag: var(--text);
+  --xg-head: var(--text-3); --xg-on: var(--xg-goal); --xg-on-edge: var(--accent); --xg-on-ink: var(--accent-ink);
+}
+#ext-dialog .dlg { gap: 12px; }
+.dlg-head p { margin: 0; flex-basis: 100%; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.dlg-foot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.dlg-foot .grow { flex: 1 1 260px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.dlg-foot .go { padding: 0 24px; }
+/* 左栏「外部供应」：已选的几样后面一个「调整」（同蓝图生成器左栏） */
+.ext-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.linkish { display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 10px; font-size: 13px; color: var(--text); white-space: nowrap; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease), transform 0.12s var(--ease); }
+.linkish:hover { border-color: var(--line-3); }
+.linkish:active { transform: scale(0.97); background: var(--raised); }
+
 /* 生成蓝图、生成无带蓝图：在本页的弹层里开同目录的蓝图生成器 generator.html（载入时先是本页的底色） */
 #bp-box { position: fixed; inset: 0; z-index: 2000; background: var(--bg); }
 #bp-box iframe { display: block; width: 100%; height: 100%; border: 0; }
@@ -632,6 +662,14 @@ html[lang="en"] .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问�
 html[lang="en"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 13px; line-height: 16px; }
 html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; }
 </style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">
+/* 外部供应弹窗，深色：卡片比画布亮一档，原料卡在两者之间 */
+#ext-dialog {
+  --xg-card: var(--raised); --xg-raw: var(--card);
+  --xg-hatch: color-mix(in srgb, var(--text) 9%, var(--raised));
+  --xg-goal: color-mix(in srgb, var(--accent) 16%, var(--raised));
+}
+</style>
 <script>
 /* 语言：同蓝图生成器（web/index.template.html 里有一样的一份），记过的照记的（dsphc-lang，两页共用），地址带 ?lang=en / zh 的这一次照它；
    都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里没有中文才出英文，打包进 DSQ 的那份和公开网站的中文入口 calc/ 写死 'zh'，英文入口 en/calc/ 写死 'en'，只有自己点了才换。
@@ -746,14 +784,13 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
       <ul class="goals" id="goals"></ul>
       <button class="add" type="button" data-act="add-goal"><i class="ico i-plus"></i>添加目标</button>
     </div>
-    <div class="group" id="rare-box" hidden>
-      <span class="group-label">珍奇矿</span>
-      <ul class="chips" id="rare"></ul>
-    </div>
     <div class="group">
       <span class="group-label">外部供应</span>
-      <ul class="chips" id="ext"></ul>
-      <p class="hint">点清单里配方的下拉，选「外部供应」，那样东西就改从别处运来</p>
+      <div class="ext-row">
+        <ul class="chips" id="ext"></ul>
+        <button class="linkish" type="button" data-act="ext-edit" id="ext-edit" aria-haspopup="dialog" hidden>调整</button>
+      </div>
+      <p class="hint">点「调整」在图上选外部供应、开关珍奇矿；清单里配方的下拉也能选「外部供应」</p>
     </div>
     <div class="actions">
       <button class="go" type="button" data-act="blueprint" aria-disabled="true" aria-describedby="pick-hint">生成蓝图</button>
@@ -798,6 +835,23 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
       <button class="close" type="button" data-act="close-picker" aria-label="关闭"><i class="ico i-x"></i></button>
     </div>
     <div class="slots" id="slots"></div>
+  </div>
+</dialog>
+<dialog id="ext-dialog" aria-labelledby="ext-title">
+  <div class="dlg">
+    <div class="dlg-head">
+      <h2 id="ext-title">外部供应</h2>
+      <button class="close" type="button" data-act="close-ext" aria-label="关闭"><i class="ico i-x"></i></button>
+      <p>点中间产物设为外部供应（不在这条产线里做，由外部供给），再点一下取消。上面是原料、下面是用它的产物，最终产物在最下面；画布可以按住拖动。</p>
+    </div>
+    <div class="ext-body">
+      <div class="tiers" id="tiers"></div>
+      <div class="recipes" id="ext-recipes" hidden></div>
+    </div>
+    <div class="dlg-foot">
+      <span class="grow" id="ext-foot"></span>
+      <button class="go" type="button" data-act="close-ext">完成</button>
+    </div>
   </div>
 </dialog>
 <div class="menu" id="menu" role="menu" hidden></div>

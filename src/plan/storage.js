@@ -9,7 +9,7 @@
 //   仓排在带子上方、隔 1 行放分拣器（分拣器长 1），储液罐在带子的远头；组摆在产线外框外面、出入口原来那一侧，一组一组竖着排
 //   （上下隔 GAP_Y 行、和产线隔 GAP_X 列，放供电设施），组口用寻路接到那条带的段头 / 段尾，原来通到边缘的那截作废。在落地、增产剂、供电之前做。
 // 几个仓：先按流量 ÷ 分拣器速度（左栏的分拣器、长 1）喂得过来；再看要装得下整条线跑 STORE_MINUTES 分钟的量（成品也算），
-// 叠层不超过 maxLayers（左栏「研究站最多叠几层」：推断储物仓、储液罐的叠层也是「垂直建造」管），叠满还装不下就加仓。
+// 叠层不超过 maxLayers（顶上「研究站」二级菜单的「垂直建造」层数：推断储物仓、储液罐的叠层也是「垂直建造」管），叠满还装不下就加仓。
 // 间距（gamedata.js 的 STORE_BODY，体积测试第八张）：小型仓隔 3（实测能放），大型仓隔 6（隔 5 没测，先保守）。
 import { FLUIDS, ITEMS, STORE_COPY, BELT_SPEED, RAW_ITEM_IDS, realItem, stackSize, STORE_BODY, BOX_SLOT, TANK_PORT } from '../gamedata.js';
 import { obstacles, pathfind, dirIndex, cropToContent } from './stations.js';

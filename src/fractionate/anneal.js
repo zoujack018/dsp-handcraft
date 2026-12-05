@@ -12,6 +12,7 @@ import { collisions } from './compact.js';
 import { checkArray, SPRAY } from './array.js';
 import { flowCheck, loopYield, maxTowersPerBelt } from './flow.js';
 import { powerReach, CELL_M } from '../plan/power.js';
+import { latZone } from '../gamedata.js';
 
 const ST = 2104, FRAC = 2314, PILER = 2040, COATER = 2313, TESLA = 2201, BELT = 2003;
 const NAME = { [ST]: '物流站', [FRAC]: '分馏塔', [PILER]: '集装机', [COATER]: '喷涂机', [TESLA]: '电力感应塔' };
@@ -642,10 +643,10 @@ const maxPerStation = (p) => 3 * loopYield(maxTowersPerBelt(p), p);
  * @returns 和 array.js 的 fractionatorArray 一样形状的结果（str、bp、plan、buildings、tags、width、height、fracs、notes、spray、rotated），
  *   另加 util（利用率）、search（各次退火的代价、用时）
  */
-export function annealedArray(rate, { spray = 3, sprayD = spray > 0, pilerFresh = true, steps = 400, restarts = 2, seed = 7, aspectTarget = 1.25, title } = {}) {
+export function annealedArray(rate, { spray = 3, sprayD = spray > 0, pilerFresh = true, steps = 400, restarts = 2, seed = 7, aspectTarget = 1.25, title, copies: forced = null } = {}) {
   const t0 = Date.now();
   const p = p0(spray);
-  const copies = Math.max(1, Math.ceil(rate / (maxPerStation(p) * 0.995)));
+  const copies = forced ?? Math.max(1, Math.ceil(rate / (maxPerStation(p) * 0.995)));
   const per = rate / copies;
   const ctx = { rate: per, p, cap: maxTowersPerBelt(p), aspectTarget, opt: { spray, sprayD, pilerFresh } };
   const cache = new Map();
@@ -679,7 +680,7 @@ export function annealedArray(rate, { spray = 3, sprayD = spray > 0, pilerFresh 
       `退火排法：物流站在最上面正中，下面 ${cand.s.K} 组对列${cand.s.K > 1 ? '、左右对称' : ''}，每组一个氢循环（${counts.join('、')} 座）。按稳态算出重氢约 ${Math.round(total)}/分${copies > 1 ? `，这张贴 ${copies} 份共约 ${Math.round(total * copies)}/分` : ''}（一座塔最多流过 7200/分、分走 ${+(p * 100).toFixed(2)}%，串在一起的塔流过的氢一座比一座少，推断）。`,
       `新氢那条过一台集装机（站出货不到 4 层时叠到 4 层）${spray ? `、一台喷涂机，${sprayD ? '重氢回站前也喷；' : ''}物流站要供氢和${SPRAY[spray].name}` : '；物流站要供氢'}，收重氢。`,
     ];
-    if (copies > 1) notes.unshift(`一座物流站最多带 3 组（每条收集带一条极速带单层 1800/分），这张图粘贴 ${copies} 份。`);
+    if (copies > 1 && forced == null) notes.unshift(`一座物流站最多带 3 组（每条收集带一条极速带单层 1800/分），这张图粘贴 ${copies} 份。`);
     return {
       str: fin.str, bp: fin.bp, buildings: fin.bp.buildings, tags, width: fin.W, height: fin.H, fracs: fin.fracs, spray, rotated: false, notes, util: fin.util,
       plan: { towers: fin.fracs * copies, copies, per: fin.fracs, loops, perTower: total / fin.fracs, rate: total * copies, limits: null, engine: 'anneal' },
@@ -687,6 +688,36 @@ export function annealedArray(rate, { spray = 3, sprayD = spray > 0, pilerFresh 
     };
   }
   throw new Error(`退火排法排不出 ${rate}/分（${log.slice(0, 6).map((l) => JSON.stringify(l)).join(' ')}）`);
+}
+
+/**
+ * 按建设纬度排（zone，gamedata.js 的 latZone）：先照 annealedArray 排一张，图高、宽放得进那一片的纬度带就用它；
+ * 放不下就多贴几份、每份排小一点：先试最小的（每份只要一座塔的量），它都放不下（极地 15 行）就给原来那张、说明里写；
+ * 放得下就在两头之间二分，找放得进的最少份数（每次重新退火，份数多了每份塔少、图矮）。
+ */
+export function annealedFit(rate, { zone = null, ...opts } = {}) {
+  const base = annealedArray(rate, opts);
+  if (!zone) return base;
+  const z = typeof zone === 'object' ? zone : latZone(zone);
+  const fits = (r) => r && r.height <= z.rows && r.width <= z.cells;
+  if (fits(base)) return base;
+  const at = (copies) => { try { return annealedArray(rate, { ...opts, copies }); } catch { return null; } };
+  const band = `「建设纬度」${z.name}的纬度带（${z.rows} 行高）`;
+  let lo = base.plan.copies; // 放不下
+  let hi = Math.max(lo + 1, base.plan.towers); // 每份一座塔的量
+  let best = at(hi);
+  if (!fits(best)) {
+    base.notes.unshift(`${band}放不下一组氢循环（${best ? `最小一份也要 ${best.width}×${best.height}` : '排不出更小的'}），换个纬度（赤道、中纬、高纬放得下）。这张照不分纬度排，贴不进这一片。`);
+    return base;
+  }
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    const r = at(mid);
+    if (fits(r)) { hi = mid; best = r; } else lo = mid;
+  }
+  best.notes.unshift(`${band}放不下${base.plan.copies > 1 ? `每份 ${base.fracs} 座` : `一张 ${base.fracs} 座`}（${base.width}×${base.height}），每份少放几座（${best.width}×${best.height}），这张图粘贴 ${best.plan.copies} 份（每份 ${best.fracs} 座）。`);
+  best.search.zoneTries = { base: { copies: base.plan.copies, width: base.width, height: base.height } };
+  return best;
 }
 
 /**

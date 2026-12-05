@@ -30,11 +30,16 @@ export function placeBlocks(c) {
   // 辅路：生产区里预留的整列空地（相对生产区第一列的偏移），每一行的块都让开它，竖直走的高架带就能从内部穿过，
   // 不必都绕到外圈。由退火决定加不加（默认关，见 place.js）。
   const streetX = [];
-  /** 把块放在 x 处（含左边空列），返回下一块的起点 */
-  const put = (bid, r, x) => {
+  /**
+   * 把块放在 x 处（含左边空列），返回下一块的起点。prev：同一行左边紧挨着的那块的组。
+   * 按纬度区排时（组带 latL / latR，graph.js）两块交界的两台在那区最窄的格上也不能撞：中心距不够两边建造盒伸出的格数就补空列，
+   * 和退火给的左边空列取大的（制造台右边紧挨熔炉、研究站这种）
+   */
+  const put = (bid, r, x, prev) => {
     const b = blockOf(bid);
     const g = graph.byId.get(b.gid);
-    x += pads[bid] || 0;
+    const lp = prev && prev.latR != null && g.latL != null ? Math.ceil(prev.latR + g.latL - (prev.pitch + prev.trailing - prev.center + g.center) - 1e-6) : 0;
+    x += lp > (pads[bid] || 0) ? lp : pads[bid] || 0;
     const w0 = b.n * g.pitch + g.trailing;
     for (let i = 0; i < streetX.length; i++) {
       const sx = streetX[i];
@@ -60,7 +65,7 @@ export function placeBlocks(c) {
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     let x = x0;
-    for (let i = 0; i < row.length; i++) x = put(row[i], r, x);
+    for (let i = 0; i < row.length; i++) x = put(row[i], r, x, i ? graph.byId.get(blockOf(row[i - 1]).gid) : null);
     rowWidth = Math.max(rowWidth, x - opt.leftMargin);
   }
   // 卫星配电站的空位（第二遍，route.js 按第一遍挖好的 layout/powerholes.js）：照挖的先后把缝右边的工厂往右挪（同一块里缝右边那几台，

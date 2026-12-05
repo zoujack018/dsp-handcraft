@@ -23,7 +23,7 @@ const WORDS = {
     usage: '用法:',
     beltless: ['贴下去，等全部建好', '拆掉所有传送带，原地再贴一次，分拣器才全连上', '手动接上物流站和传送带之间的空隙'],
     by: 'Power by戴森球计划蓝图生成器',
-    launch: { 2311: '弹射器阵列', 2312: '发射井阵列', 2208: '射线接收站阵列', 2205: '太阳能环', 2209: '能量枢纽阵列' },
+    launch: { 2311: '弹射器阵列', 2312: '发射井阵列', 2208: '射线接收站阵列', 2205: '太阳能环', 2209: '能量枢纽阵列', 2204: '火力发电厂阵列', 2211: '微型聚变发电站阵列', 2210: '人造恒星阵列', 2203: '风电阵列' },
     site: 'https://www.dspbp.com',
   },
   en: {
@@ -42,7 +42,7 @@ const WORDS = {
     usage: 'How to paste:',
     beltless: ['Paste and wait until everything is built', 'Remove all belts and paste again in place so every sorter connects', 'Connect the gaps between stations and belts by hand'],
     by: 'Powered by DSP Blueprint Generator',
-    launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array' },
+    launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array', 2204: 'Thermal power plant array', 2211: 'Mini fusion power plant array', 2210: 'Artificial star array', 2203: 'Wind turbine array' },
     site: 'https://dspbp.com/en/',
   },
 };

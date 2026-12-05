@@ -12,10 +12,12 @@
 // 裁掉空出来的边。有宽、长、长宽比上限时每份从 4 个循环往少了试，取第一个放得下的。
 // 照原图竖着出（塔距 4 格在南北向）：东西向格子离开赤道会变窄（game-rules 第 26 条），南北向不变。整张转 90° 横着出（orient 'h'）以后
 // 塔距和循环两头最外面那条带（离塔心 2 格）都到了东西向，离开赤道就撞塔（game-rules 第 42 条），所以默认不转。
+// 建设纬度（zone，网页左栏）：竖着出的东西向按 0.8516 留够，赤道、中纬、高纬都能贴；图高、宽不超过那一片的纬度带（行数、一圈格数），
+// 4 个循环太高就少用几个循环，还太高就每个循环少放几座、多贴几份。一个循环最矮也有 18 行，极地（15 行）放不下。
 import { fromStr, toStr } from '../codec/parser.js';
 import { POWER, powerReach } from '../plan/power.js';
 import { rotateBlueprint } from '../emit/rotate.js';
-import { narrowestEW } from '../gamedata.js';
+import { narrowestEW, latZone } from '../gamedata.js';
 import { TEMPLATE } from './template.js';
 import { compact, collisions } from './compact.js';
 
@@ -136,13 +138,13 @@ export function analyzeTemplate(B) {
 
 /**
  * 要 n 座塔：分几份粘贴、每份几座、用哪几个循环、每个循环几座；maxLoops：每份最多几个循环（尺寸上限放不下时往少了试）；
- * loopCount：每份用几个循环（默认够装下的最少几个；多给的每个循环分得少几座）
+ * loopCount：每份用几个循环（默认够装下的最少几个；多给的每个循环分得少几座）；perLoop：每个循环最多几座（纬度带太矮时往少了试）
  */
-export function arrayPlan(rate, perTower = PER_TOWER, maxLoops = LOOPS.length, loopCount = null) {
+export function arrayPlan(rate, perTower = PER_TOWER, maxLoops = LOOPS.length, loopCount = null, perLoop = TOWERS_PER_LOOP) {
   const towers = Math.max(1, Math.ceil(rate / perTower - 1e-9));
-  const copies = Math.ceil(towers / (TOWERS_PER_LOOP * maxLoops));
+  const copies = Math.ceil(towers / (perLoop * maxLoops));
   const per = Math.ceil(towers / copies);
-  const nLoops = Math.min(LOOPS.length, per, Math.max(Math.ceil(per / TOWERS_PER_LOOP), loopCount ?? 0));
+  const nLoops = Math.min(LOOPS.length, per, Math.max(Math.ceil(per / perLoop), loopCount ?? 0));
   const base = Math.floor(per / nLoops);
   const extra = per % nLoops;
   const loops = LOOPS.slice(0, nLoops).map((l, i) => ({ key: l.key, towers: base + (i < extra ? 1 : 0) }));
@@ -161,9 +163,16 @@ export function arrayPlan(rate, perTower = PER_TOWER, maxLoops = LOOPS.length, l
  *   都放不下就用 1 个循环的那种、notes 里说一声。plan.limits 记着上限、试过哪几种、被哪条卡住
  * 每份的塔数要 3 个循环（31~45 塔）时，3 个、4 个循环各排一遍，放得下上限的里面挑面积小的（一样大挑 3 个）：3 个循环空着下半边左组那一角，
  *   4 个循环每个少几座、列短一截，面积更小（1、2 个循环只用上半边，没有空角，多用循环都更大）
+ * @param {string|object} [o.zone] 建设纬度（gamedata.js 的 latZone）：图高、宽再不超过那一片的纬度带。1 个循环还放不下时，每个循环最多放 14、13……1 座
+ *   挨个试，挑份数最少、一样多挑面积小的；都放不下（极地）就照上面放不下的那样给 1 个循环的、notes 里说一声
  * @returns {{str: string, plan: object, buildings: object[], width: number, height: number, tags: Map, notes: string[], rotated: boolean}}
  */
-export function fractionatorArray(rate, { spray = 3, perTower = perTowerOf(spray), title, orient = 'v', maxWidth = null, maxHeight = null, maxAspect = null } = {}) {
+export function fractionatorArray(rate, { spray = 3, perTower = perTowerOf(spray), title, orient = 'v', maxWidth = null, maxHeight = null, maxAspect = null, zone = null } = {}) {
+  const z = zone == null ? null : typeof zone === 'object' ? zone : latZone(zone);
+  if (z) {
+    maxWidth = Math.min(maxWidth ?? Infinity, z.cells);
+    maxHeight = Math.min(maxHeight ?? Infinity, z.rows);
+  }
   const over = (r) => [
     maxWidth != null && r.width > maxWidth && 'width',
     maxHeight != null && r.height > maxHeight && 'height',
@@ -184,13 +193,53 @@ export function fractionatorArray(rate, { spray = 3, perTower = perTowerOf(spray
     tried.push({ loops: r.plan.loops.length, copies: plan.copies, per: plan.per, width: r.width, height: r.height, over: pick.o });
     if (!pick.o.length) break;
   }
+  // 建设纬度的纬度带太矮，1 个循环 15 座也放不下：每个循环少放几座、多贴几份（挑份数最少、一样多挑面积小的）
+  let cap = null;
+  let low = null; // 试过的里面最矮的一份（都放不下时说明里写）
+  if (z && tried.at(-1).over.some((k) => k === 'width' || k === 'height')) {
+    let best = null;
+    const seen = new Set();
+    // 先试最矮的（每份 1 座）：它都放不下就不用挨个试了
+    const one = buildArray(arrayPlan(perTower, perTower, 1, null, 1), { spray, perTower, title, orient });
+    low = { width: one.width, height: one.height, per: 1 };
+    for (let c = over(one).length ? 0 : TOWERS_PER_LOOP - 1; c >= 1; c--) {
+      for (let k = LOOPS.length; k >= 1; k--) {
+        const plan = arrayPlan(rate, perTower, k, null, c);
+        if (best && plan.copies > best.plan.copies) continue;
+        for (const cand of plan.loops.length === LOOPS.length - 1 ? [plan, arrayPlan(rate, perTower, k, LOOPS.length, c)] : [plan]) {
+          const key = `${cand.copies}:${cand.loops.map((l) => l.towers).join(',')}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const res = buildArray(cand, { spray, perTower, title, orient });
+          if (!low || res.height < low.height || (res.height === low.height && res.width < low.width)) low = { width: res.width, height: res.height, per: cand.per };
+          if (over(res).length) continue;
+          if (!best || cand.copies < best.plan.copies || (cand.copies === best.plan.copies && res.width * res.height < best.width * best.height)) {
+            best = res;
+            cap = c;
+          }
+        }
+      }
+    }
+    if (best) {
+      r = best;
+      tried.push({ loops: r.plan.loops.length, cap, copies: r.plan.copies, per: r.plan.per, width: r.width, height: r.height, over: [] });
+    }
+  }
   const p = r.plan;
   const first = tried[0], last = tried.at(-1);
   const fit = !last.over.length;
-  const say = (names) => [...new Set(names)].map((k) => ({ width: `宽度上限 ${maxWidth} 格`, height: `长度上限 ${maxHeight} 格`, aspect: `长宽比上限 ${maxAspect} ` })[k]).join('、').replace(/ 、/g, '、');
+  const zoned = (k) => z && ((k === 'height' && maxHeight === z.rows) || (k === 'width' && maxWidth === z.cells));
+  const say = (names) => {
+    const ks = [...new Set(names)];
+    const lim = ks.filter((k) => !zoned(k)).map((k) => ({ width: `宽度上限 ${maxWidth} 格`, height: `长度上限 ${maxHeight} 格`, aspect: `长宽比上限 ${maxAspect} ` })[k]);
+    if (ks.some(zoned)) lim.unshift(`「建设纬度」${z.name}的纬度带（${ks.includes('height') && zoned('height') ? `${z.rows} 行高` : `一圈 ${z.cells} 格`}）`);
+    return lim.join('、').replace(/ 、/g, '、');
+  };
   const split = `要 ${p.towers} 座，这张图粘贴 ${p.copies} 份（每份 ${p.per} 座）。`;
   p.limits = maxWidth == null && maxHeight == null && maxAspect == null ? null : { maxWidth, maxHeight, maxAspect, fit, by: [...new Set(tried.flatMap((t) => t.over))], tried };
-  if (!fit) r.notes.unshift(`${say(last.over)}内放不下一个氢循环（最小 ${last.width}×${last.height}）。${p.copies > 1 ? split : ''}`);
+  if (!fit && low) r.notes.unshift(`${say(last.over)}内放不下一个氢循环（最小一份 ${low.per} 座也要 ${low.width}×${low.height}），换个纬度（赤道、中纬、高纬放得下）。这张按 1 个循环排，贴不进这一片。${p.copies > 1 ? split : ''}`);
+  else if (!fit) r.notes.unshift(`${say(last.over)}内放不下一个氢循环（最小 ${last.width}×${last.height}）。${p.copies > 1 ? split : ''}`);
+  else if (cap != null) r.notes.unshift(`${say(tried.slice(0, -1).flatMap((t) => t.over))}放不下 1 个循环 ${tried.at(-2).per} 座（${tried.at(-2).width}×${tried.at(-2).height}），每份少放几座（${r.width}×${r.height}）。${split}`);
   else if (last !== first) r.notes.unshift(`${say(tried.slice(0, -1).flatMap((t) => t.over))}放不下 ${first.loops} 个循环（${first.width}×${first.height}），每份改用 ${p.loops.length} 个循环。${split}`);
   else if (p.copies > 1) r.notes.unshift(`一座物流站最多带 ${MAX_TOWERS} 座塔（4 个循环）。${split}`);
   return r;
@@ -362,9 +411,10 @@ const NAMES = { [FRAC]: '分馏塔', [PILER]: '自动集装机', [COATER]: '喷�
  * 每条重氢都能流回站、每座用电建筑都在电塔覆盖范围内、电塔连成一张网，
  * 贴蓝图会不会撞（compact.js 的 collisions：建造盒、带子的球和胶囊、电塔中心距 3.5 m，照游戏贴图的判法取严的一边）：
  * 赤道上撞、贴到这张图的行数能到的最窄纬度才撞（东西向格宽 narrowestEW，第 41 条）都算错——阵列要在哪个纬度都能贴。
+ * zone（建设纬度，gamedata.js 的 latZone）：图高、宽不超过那一片的纬度带；放得进时碰撞再按那一片最窄的格查（取两者窄的）。
  * stats.collisions：{ equator 赤道上撞几对, narrow 最窄纬度多撞几对, ew 最窄的东西向格宽 }
  */
-export function checkArray(str) {
+export function checkArray(str, { zone = null } = {}) {
   const bp = fromStr(str.trim());
   const B = bp.buildings;
   const errors = [];
@@ -434,8 +484,12 @@ export function checkArray(str) {
     }
     if (seenT.size < towers.length) warnings.push('电力感应塔没有连成一张网');
   }
+  // 建设纬度：图高、宽放得进那一片的纬度带
+  const z = zone == null ? null : typeof zone === 'object' ? zone : latZone(zone);
+  if (z && Hh > z.rows) err(`图高 ${Hh} 格，「建设纬度」${z.name}的纬度带只有 ${z.rows} 行，贴不进去`);
+  if (z && W > z.cells) err(`图宽 ${W} 格，「建设纬度」${z.name}一圈只有 ${z.cells} 格`);
   // 碰撞：赤道上（东西向格宽 1）一遍，这张图能贴到的最窄纬度一遍
-  const ew = narrowestEW(Hh);
+  const ew = z && Hh <= z.rows ? Math.min(narrowestEW(Hh), z.ew) : narrowestEW(Hh);
   const what = (b) => {
     const o = b.localOffset[0];
     return `${isBelt(b) ? '传送带' : NAMES[b.itemId] ?? b.itemId} ${b.index}（${+o.x.toFixed(2)},${+o.y.toFixed(2)}${isBelt(b) && o.z > 0.25 ? `，高 ${+o.z.toFixed(2)} 层` : ''}）`;

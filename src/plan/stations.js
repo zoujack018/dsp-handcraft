@@ -3,8 +3,8 @@
 import { chainTiles } from '../emit/blueprint.js';
 import { translateLayout } from './coordinates.js';
 import { sprayGuards } from './layout/elevation.js';
-import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, stationSpan, realItem } from '../gamedata.js';
-import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap } from './layout/shared.js';
+import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES } from '../gamedata.js';
+import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap, zoneEw } from './layout/shared.js';
 
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
 export const stationGap = (type) => (type === 'pls' ? STATION_GAP_PLS : STATION_GAP);
@@ -675,6 +675,8 @@ function intCells(set, out) {
  * 用二维前缀和数），也不碰工厂的碰撞体（按 colliderShift 偏移后的中心，在每台工厂附近逐格标出站心）。站身按半宽 3.4（STATION_HALF）：
  * 制造台本体紧贴站身（中心隔 5）实测能放（体积测试 D6），按 3.5 + 1.6（制造台碰撞体半宽，C3、C4）> 5 是误报；站身外那 1 格碰撞圈只挡卫星配电站（D4~D10）
  */
+/** 物流站的建造盒东西向半宽（格，游戏数据，gamedata.js 的 GAME_BOXES） */
+const STATION_BOX_X = Math.max(...GAME_BOXES.get(2104).map((b) => b.x1));
 function stationFits(L, cells, W, H) {
   const W1 = W + 1;
   const mark = new Uint8Array(W * H);
@@ -692,14 +694,19 @@ function stationFits(L, cells, W, H) {
     }
   }
   const clash = new Uint8Array(W * H);
+  // 按纬度区排时（组带 latL / latR，graph.js）东西向还要按游戏的建造盒在那区最窄的格上不碰：站身东西 3.18 格，工厂往西 / 往东伸 latL / latR 格（都已折算）
+  const stEw = STATION_BOX_X / (zoneEw(L) ?? 1);
   for (const p of L.pos.values()) for (const cx of p.centers) {
     const [sx, sy] = p.g.colliderShift ?? [0, 0];
     const ax = STATION_HALF + p.g.collider[0] / 2;
     const ay = STATION_HALF + p.g.collider[1] / 2;
     const fx = cx + sx;
     const fy = L.rowCy[p.row] + sy;
-    for (let x = Math.max(0, Math.floor(fx - ax)); x <= Math.min(W - 1, Math.ceil(fx + ax)); x++) {
-      if (!(Math.abs(cx + sx - x) < ax)) continue;
+    const zl = p.g.latL != null;
+    const aw = zl ? stEw + p.g.latL : 0; // 站在工厂西边时站心离工厂中心至少这么远
+    const ae = zl ? stEw + p.g.latR : 0;
+    for (let x = Math.max(0, Math.floor(fx - (zl ? Math.max(ax, aw) + 1 : ax))); x <= Math.min(W - 1, Math.ceil(fx + (zl ? Math.max(ax, ae) + 1 : ax))); x++) {
+      if (!(Math.abs(cx + sx - x) < ax) && !(zl && (x < cx ? cx - x < aw : x - cx < ae))) continue;
       for (let y = Math.max(0, Math.floor(fy - ay)); y <= Math.min(H - 1, Math.ceil(fy + ay)); y++) if (Math.abs(L.rowCy[p.row] + sy - y) < ay) clash[y * W + x] = 1;
     }
   }
@@ -814,14 +821,16 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     const W = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2, L.width + 10)) : L.width + 10;
     const H = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2, L.height + 10)) : L.height + 10;
     const fits = stationFits(L, fitCells, W, H);
+    const ewX = stationEwX(zoneEw(L) ?? 1); // 配电站离站东西向（按纬度区排时那区更窄就多让，gamedata.js 的 stationEwX）
+    const ewSt = stationEwRatio(zoneEw(L)); // 两站东西向按哪个格宽折算
     const sites = [];
     for (let x = 3; x + 3 < W; x++) for (let y = 3; y + 3 < H; y++) {
       if (maxWidth && Math.max(L.width - 2, x + 3) - Math.min(1, x - 3) + 1 > maxWidth) continue;
       if (maxHeight && Math.max(L.height - 2, y + 3) - Math.min(1, y - 3) + 1 > maxHeight) continue;
       if (!fits(x, y)) continue;
       // 预留的是卫星配电站时，它的格子不进站身外那 1 格碰撞圈（电力感应塔可以贴着站身）
-      if (reserveItem === 2212 && reserve.some(([rx, ry]) => (Math.abs(rx + 1 - x) <= STATION_CLEAR && Math.abs(ry + 1 - y) <= STATION_CLEAR) || (Math.abs(rx + 1 - x) <= STATION_EW.x && Math.abs(ry + 1 - y) <= STATION_EW.y))) continue;
-      if (L.stations.some((st) => stationSpan(st.x - x, st.y - y) < gap)) continue; // 游戏要求两站隔开（东西向按最窄格宽折算，gamedata.js）
+      if (reserveItem === 2212 && reserve.some(([rx, ry]) => (Math.abs(rx + 1 - x) <= STATION_CLEAR && Math.abs(ry + 1 - y) <= STATION_CLEAR) || (Math.abs(rx + 1 - x) <= ewX && Math.abs(ry + 1 - y) <= STATION_EW.y))) continue;
+      if (L.stations.some((st) => stationSpan(st.x - x, st.y - y, ewSt) < gap)) continue; // 游戏要求两站隔开（东西向按最窄格宽折算，gamedata.js）
       const area = Math.max(L.width, x + 4) * Math.max(L.height, y + 4);
       // 候选站位按到原来段头的距离排（按近的那头排的话，离边远、撑大外框的站位会挤进前几名）
       const distance = ports.reduce((n, p) => n + Math.abs(p.x - x) + Math.abs(p.y - y), 0);

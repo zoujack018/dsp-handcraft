@@ -1,5 +1,5 @@
 // 生产图：配方组（同一配方的一排工厂）+ 物品流。规划器只认这个结构。
-import { factory, recipe as recipeOf, item as itemOf, BYPRODUCT, STORE_COPY, realItem, plannable } from '../gamedata.js';
+import { factory, recipe as recipeOf, item as itemOf, BYPRODUCT, STORE_COPY, realItem, plannable, latReach, latZone } from '../gamedata.js';
 
 const GROUP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** 工厂上下两侧里有槽位的列数少的那一侧（一般 3，对撞机 2） */
@@ -36,7 +36,7 @@ export function buildGraph(calc) {
   }
   const byKey = (from, itemId) => byKeys.get(`${from}:${itemId}`) ?? BYPRODUCT + itemId;
   const groups = calc.units.map((u, i) => {
-    const f = factory(u.factoryId, calc.latitude);
+    const f = factory(u.factoryId, calc.latitude, calc.zone);
     if (!f.supported || !plannable(u.recipeId, u.factoryId)) {
       const e = new Error(`「${u.item}」需要${f.name}（${u.recipe}），目前只能排熔炉、制造台、化工厂、研究站、粒子对撞机和精炼厂的等离子精炼。可以把它设为外部供应。`);
       e.item = u.item;
@@ -59,7 +59,7 @@ export function buildGraph(calc) {
     // 和主产物一起供产线的（u.shared，同一道配方被几种物品同时选中，calculator.js）也是正经产物
     const outputs = r.outputs.map((o) => ({ itemId: o.id === u.itemId || u.shared?.includes(o.id) ? o.id : byKey(u.id, o.id), perFactory: rateOf(o) }));
     const sideItem = sideItemOf(f, r, u, calc.flows);
-    const pitch = sideItem == null ? f.pitch : f.pitch + 1; // 夹带的组每台右边多一列（中心隔 6）
+    const pitch = sideItem == null ? f.pitch : Math.max(f.pitch, 6); // 夹带的组每台右边空一列（中心隔 6；按纬度区排时研究站本来就隔 6）
     return {
       id: u.id,
       letter: GROUP_LETTERS[i] ?? `G${i}`,
@@ -86,6 +86,7 @@ export function buildGraph(calc) {
       collider: f.collider,
       colliderShift: f.colliderShift,
       ...(f.latitude ? { latitude: f.latitude } : null), // 化工厂、量子化工厂、精炼厂按哪套间距排：high 加宽、equator 赤道压缩
+      ...(calc.zone ? { ...latReach(f.id, calc.zone), latEw: latZone(calc.zone).ew } : null), // 按纬度区排：和左右相邻的块之间按游戏建造盒补空列（layout/positions.js），供电设施多让（gamedata.js 的 zonePowerPad）
       levels,
       levelZ: f.levelZ ?? 0,
       // 一侧可用的分拣器列（中心 −1/0/+1）折算成和间距可比的数；对撞机每侧只有 2 列有槽位，就按 2 算；夹带的研究站多出来那列不放分拣器，按 3

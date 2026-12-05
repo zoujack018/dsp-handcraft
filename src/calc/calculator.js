@@ -1,5 +1,5 @@
 // 迷你量化计算器：给规划器生成输入（网页、命令行、测试都用它）。输出结构和 antian369/dsp-calc 的计算结果（produceUnits）对应。
-import { item, recipe as recipeOf, factory, RAW_ITEM_IDS, defaultRecipe, SPRAY_LEVELS } from '../gamedata.js';
+import { item, recipe as recipeOf, factory, RAW_ITEM_IDS, defaultRecipe, SPRAY_LEVELS, latZone } from '../gamedata.js';
 import { storeUnits } from '../plan/storage.js';
 
 const idOrName = (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v);
@@ -33,11 +33,13 @@ const EPS = 1e-9;
  * @param {'equator'|'high'} [o.latitude='high'] 化工厂、量子化工厂、原油精炼厂的间距：默认 'high' 加宽（任何纬度都能放，gamedata.js 的 GEOMETRY_HIGH_LATITUDE），
  *   'equator' 赤道压缩（化工厂隔 7、量子化工厂隔 8、精炼厂隔 3，只在赤道附近放得下；网页默认这套，左栏「化工厂、精炼厂高纬度间距展开」打开才加宽）。
  *   只影响排布，不影响台数；原样放进返回值，buildGraph 按它取工厂几何
+ * @param {'equator'|'mid'|'high'|'polar'} [o.zone] 蓝图要贴的纬度区（gamedata.js 的 LAT_ZONES，网页左栏）：给了就不看 latitude，
+ *   工厂间距按那区最窄的格排（gamedata.js 的 ZONE_GEOMETRY），原样放进返回值
  * @param {string} [o.supply] 箱子供货（不接物流站时，plan/storage.js 的 SUPPLY）：原料、成品、副产物换成排进行里的储物仓
  *   （plan/storage.js 的 storeUnits，液体、一条带装不下的原料除外）；storeSorter 左栏的分拣器、storeLayers 最多叠几层、
  *   storeBelt 传送带等级
  */
-export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', supply = null, storeSorter = 2013, storeLayers = 15, storeBelt = 3 }) {
+export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', zone = null, supply = null, storeSorter = 2013, storeLayers = 15, storeBelt = 3 }) {
   const goals = (targets?.length ? targets : [{ target, rate }]).map((t) => ({ item: item(t.target), rate: Number(t.rate) }));
   const targetItem = goals[0].item;
   const extIds = new Set(raw.map((n) => item(n).id));
@@ -198,6 +200,7 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
     byproducts,
     flows,
     latitude: latitude === 'equator' ? 'equator' : 'high',
+    ...(zone ? { zone: latZone(zone).key } : null),
   };
   return supply ? storeUnits(result, { supply, sorter: storeSorter, maxLayers: storeLayers, belt: storeBelt }) : result;
 }

@@ -5,6 +5,7 @@ import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE 
 import { createViewer } from './viewer.js';
 import { readHandoff, readDefs } from './handoff.js';
 import { beltlessSvg } from './beltless.js';
+import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
 import { startEnglish } from './i18n/index.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
@@ -12,10 +13,8 @@ import { version as APP_VERSION } from '../../package.json';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
-const DEFAULTS = { targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', warper: '0', maxwidth: '', maxheight: '', aspect: '', orient: 'h', effort: 'normal', page: 1, chemwide: '0', defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false };
-const OPTION_NAMES = ['assembler', 'smelter', 'chemical', 'chemwide', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'maxwidth', 'maxheight', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
-// 物品类别色条（游戏物品类型）：原矿、材料、组件、成品、物流、生产设施、防御、黑雾、矩阵
-const CAT_COLOR = { 1: '#9aa5b1', 2: '#6f8fb3', 3: '#5f9b8b', 4: '#b48b52', 5: '#7c80c0', 6: '#4f7cc9', 8: '#b56262', 9: '#b56262', 10: '#707070', 11: '#9a72cf' };
+const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', warper: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100 };
+const OPTION_NAMES = ['layout', 'assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
 const STATUS_TEXT = {
   ok: '只用熔炉、制造台和化工厂就能做',
   partial: '产线里有原油精炼厂等，选中后会请你把相关中间产物设为外部供应',
@@ -41,9 +40,6 @@ const presses = new Map(); // 每套输入点过几次「生成蓝图」：第�
 let catId = 0;
 let chainId = 0;
 let chainData = null;
-let extFocus = null; // 外部供应弹窗里悬停或聚焦着的物品（重画以后接着亮）
-let extG = null; // 外部供应弹窗现在画着的依赖图（extGraph）
-let extAnchor = null; // 外部供应弹窗里刚点的节点在画布上的位置（重画后让它留在原处）
 let forecastData = null; // 后台的预告（forecast）：建筑数、预计用时、用电、当前产线用到的物品；key 是问它时的设置
 let forecastId = 0;
 let forecastKey = ''; // 最近一次问预告用的设置（JSON）
@@ -183,8 +179,12 @@ function loadSettings() {
   if (state.orient === 'auto' && !s.orientPicked) state.orient = 'h';
   // 网页只有标准、美观两档：旧设置里的「快速」改成标准
   if (state.effort === 'quick') state.effort = 'normal';
-  // 化工厂间距用新键 chemwide（默认只限赤道）；旧键 chemtight 的默认是任何纬度，不认，存过的也拿新的默认值
+  // 「建设纬度」用新键 lat（连着的几档，默认赤道）：旧的化工厂间距开关 chemwide、chemtight 不认了；宽度、长度上限拿掉了（跟着纬度走）
   delete state.chemtight;
+  delete state.chemwide;
+  delete state.maxwidth;
+  delete state.maxheight;
+  state.lat = latOf(s.lat);
   // 箱子是左侧一列仓组（side-s / side-l），旧设置里排进行里的那种（box-s / box-l）换过来；「物流方式」的两个子选项记上次选的
   if (state.supply === 'box-s' || state.supply === 'box-l') state.supply = state.supply.replace('box', 'side');
   // 物流站一律放进空地、网页不切块：旧设置里的「靠左侧站列」改回放进空地，
@@ -210,17 +210,29 @@ function loadSettings() {
   state.legacyTarget = !(Array.isArray(s.targets) && s.targets.length) && typeof s.target === 'string' ? s.target : null;
   delete state.target;
   // 多个目标：旧版本只有 targetId/rate
-  state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60 })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate) }];
+  state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60, belts: Number(t.belts) > 0 ? Number(t.belts) : 1 })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate), belts: 1 }];
   for (const name of OPTION_NAMES) {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`) || document.querySelector(`input[name="${name}"][value="${DEFAULTS[name]}"]`);
     el.checked = true;
   }
   for (const name of LIMITS) setLimit(name, state[name]);
+  showLat();
   state.labstack = labStackOf(state.labstack);
-  $('labstack').value = state.labstack;
+  setRadio('labstack', state.labstack);
+  state.lumino = luminoOf(state.lumino);
+  $('lumino').value = state.lumino;
+  state.wind = windOf(state.wind);
+  $('wind').value = state.wind;
 }
-/** 研究站最多叠几层：1~15 的整数（游戏里垂直建造满级 15 层） */
-const labStackOf = (v) => Math.max(1, Math.min(15, Math.round(Number(v)) || DEFAULTS.labstack));
+/** 恒星光度（只管太阳能环）：0.1~5，两位小数 */
+const luminoOf = (v) => (Number(v) > 0 ? Math.min(5, Math.max(0.1, Math.round(Number(v) * 100) / 100)) : DEFAULTS.lumino);
+/** 风能利用率（%）：1~1000，取整 */
+const windOf = (v) => (Number(v) > 0 ? Math.min(1000, Math.max(1, Math.round(Number(v)))) : DEFAULTS.wind);
+/** 研究站最多叠几层：「垂直建造」的一档（未研究 3 层，1～6 级 5～15 层）；以前能填任意 1～15 层，往下取到最近的一档，不到 3 层的按 3 层 */
+const labStackOf = (v) => {
+  const n = Math.max(3, Math.min(15, Math.round(Number(v)) || DEFAULTS.labstack));
+  return n % 2 ? n : n - 1;
+};
 function migrateTarget() {
   if (!state.legacyTarget) return;
   const hit = catalog.find((x) => x.name === state.legacyTarget);
@@ -229,9 +241,41 @@ function migrateTarget() {
 }
 function readOptions() {
   for (const name of OPTION_NAMES) state[name] = document.querySelector(`input[name="${name}"]:checked`)?.value ?? DEFAULTS[name];
-  state.labstack = labStackOf($('labstack').value);
-  document.querySelectorAll('#goals input[data-i]').forEach((el) => (state.targets[Number(el.dataset.i)].rate = Number(el.value)));
+  state.labstack = labStackOf(document.querySelector('input[name="labstack"]:checked')?.value);
+  state.lumino = luminoOf($('lumino').value);
+  state.wind = windOf($('wind').value);
+  // 一塔一物时输入框里是要几带（belts），手搓产线时是每分钟产量（rate），两个各记各的
+  document.querySelectorAll('#goals input[data-i]').forEach((el) => (state.targets[Number(el.dataset.i)][el.dataset.belts ? 'belts' : 'rate'] = Number(el.value)));
 }
+/** 左栏「排列方案」：直接生成（line，排有带的）/ 无带生成（flat）/ 一塔一物（tower） */
+const towerMode = () => state.layout === 'tower';
+const flatMode = () => state.layout === 'flat';
+/** 目标这一项要的数：一塔一物是几带，别的是每分钟产量 */
+const goalAmount = (t) => (towerMode() ? t.belts ?? 1 : t.rate);
+/**
+ * 换排法：一塔一物页面加 tower-mode（藏掉用不上的选项，「物流方式」只留两种站），目标的输入框换单位；
+ * 无带生成加 flat-mode（不搜索、不用箱子，藏搜索力度和箱子存储）。
+ * 进一塔一物时还没接物流站的（传送带、箱子）换成上次选的站；进无带生成时选着箱子的换成普通物流
+ */
+function applyLayout() {
+  document.body.classList.toggle('tower-mode', towerMode());
+  document.body.classList.toggle('flat-mode', flatMode());
+  const station = document.querySelector('input[name="station"]:checked')?.value;
+  const boxed = !station && !!document.querySelector('input[name="supply"]:checked')?.value;
+  if ((towerMode() && !station) || (flatMode() && boxed)) {
+    setRadio('station', towerMode() ? state.stationPick || 'ils' : '');
+    setRadio('supply', '');
+    readOptions();
+    syncLogistics();
+    togglePile();
+  }
+}
+document.querySelectorAll('input[name="layout"]').forEach((el) => el.addEventListener('change', () => {
+  readOptions();
+  applyLayout();
+  saveSettings();
+  renderSpec();
+}));
 function saveSettings() {
   try {
     const rest = { ...state };
@@ -241,12 +285,32 @@ function saveSettings() {
     /* 忽略 */
   }
   requestForecast(); // 每一处改设置都经过这里
+  syncTowerRates();
   toggleFracEngine();
 }
-/** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（默认照原图裁剪，另一种是退火排的） */
+/** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（默认照原图裁剪，另一种是退火排的）；「恒星光度」只在目标是太阳能环时有 */
 function toggleFracEngine() {
   const field = document.getElementById('fracengine-field');
   if (field) field.hidden = !(Number(state.recipes?.[1121]) === 115 && state.targets?.some((t) => t.id === 1121));
+  const lum = document.getElementById('lumino-field');
+  if (lum) lum.hidden = !(Number(state.recipes?.[2205]) === 9314 && state.targets?.some((t) => t.id === 2205));
+  const wnd = document.getElementById('wind-field');
+  if (wnd) wnd.hidden = !(Number(state.recipes?.[2203]) === 9324 && state.targets?.some((t) => t.id === 2203));
+  // 「燃料」：目标是烧燃料的发电阵列、那种建筑能烧不止一种时有（火力发电厂、人造恒星）
+  const fuel = document.getElementById('fuel-field');
+  if (fuel) {
+    const t = state.targets?.find((x) => FUEL_RECIPES[x.id] && launchMode(x));
+    const list = t ? Object.entries(FUEL_RECIPES[t.id]) : [];
+    fuel.hidden = list.length < 2;
+    if (list.length >= 2) {
+      const box = document.getElementById('fuel-opts');
+      if (box.dataset.for !== String(t.id)) {
+        box.innerHTML = list.map(([rid, name]) => `<label><input type="radio" name="fuel" value="${rid}"><span>${esc(name)}</span></label>`).join('');
+        box.dataset.for = String(t.id);
+      }
+      for (const el of box.querySelectorAll('input[name="fuel"]')) el.checked = Number(el.value) === Number(state.recipes[t.id]);
+    }
+  }
 }
 
 // 图纸上方一排下拉按钮：供电、物流方式、传送带、分拣器、熔炉、制造台、化工厂、研究站、喷增产剂。
@@ -278,21 +342,30 @@ function pillIconOf(name, value) {
 }
 const legendOf = (field) => field.querySelector('legend').firstChild.textContent.trim(); // 图例后面可能跟着 beta 标
 const pillText = (radio) => radio.nextElementSibling.dataset.pill || radio.nextElementSibling.textContent;
-// 带二级菜单的项：「分拣器」的集装分拣器挂「集装分拣器改良」等级（pilertech），「物流方式」的物流站挂「运输站集装物流」等级（pile）。
-// 等级也是左栏里藏着的一组单选，二级菜单照它生成，最上面一行是那组的图例；选一级 = 勾上那一项 + 记下这一级，按钮上的字不变
-const PILL_SUBS = { sorter: { values: ['2014'], option: 'pilertech' }, logistics: { values: ['ils', 'pls'], option: 'pile' } };
+// 带二级菜单的项：「分拣器」的集装分拣器挂「集装分拣器改良」等级（pilertech），「物流方式」的物流站挂「运输站集装物流」等级（pile）、
+// 箱子存储挂储物仓大小（supply），「研究站」两种都挂「垂直建造」最多叠几层（labstack）。
+// 等级也是左栏里藏着的一组单选，二级菜单照它生成（藏着的「不用」不列），最上面一行是那组的图例；选一级 = 勾上那一项 + 记下这一级，按钮上的字不变
+const PILL_SUBS = {
+  sorter: [{ values: ['2014'], option: 'pilertech' }],
+  logistics: [{ values: ['ils', 'pls'], option: 'pile' }, { values: ['box'], option: 'supply' }],
+  lab: [{ values: ['2901', '2902'], option: 'labstack' }],
+};
+const subOf = (name, value) => PILL_SUBS[name]?.find((sub) => sub.values.includes(value));
+const subLevels = (option) => [...document.querySelectorAll(`input[name="${option}"][type="radio"]`)].filter((r) => !r.closest('label')?.hidden);
 const PILL_ADDS = { logistics: { field: 'station', values: ['ils', 'pls'] } };
+/** 写在一项右边的小字（同量产计算器顶栏：传送带每分钟运多少、工厂速度几倍、二级菜单里这级提升了什么） */
+const pillNote = (el) => (el.nextElementSibling.dataset.note ? `<span class="pill-note">${esc(el.nextElementSibling.dataset.note)}</span>` : '');
 /** 下拉菜单里的一项；挂着二级菜单的再加右边的 ▸（能点，触屏靠它开关）和二级菜单 */
 function pillItem(name, el) {
-  const item = (attrs = '') => `<button type="button" role="menuitemradio" tabindex="-1" data-value="${esc(el.value)}"${attrs}>${esc(pillText(el))}</button>`;
+  const item = (attrs = '') => `<button type="button" role="menuitemradio" tabindex="-1" data-value="${esc(el.value)}"${attrs}>${esc(pillText(el))}${pillNote(el)}</button>`;
   // 喷增产剂的下拉按「加速 / 增产」分组：小标题写在藏着的单选上（不进 data-value，不影响键盘导航）
   const group = el.dataset.pillGroup ? `<div class="pill-group" role="presentation">${esc(el.dataset.pillGroup)}</div>` : '';
-  const sub = PILL_SUBS[name];
-  const field = sub?.values.includes(el.value) && document.querySelector(`.seg[data-name="${sub.option}"]`);
+  const sub = subOf(name, el.value);
+  const field = sub && document.querySelector(`.seg[data-name="${sub.option}"]`);
   if (!field) return group + item();
   const head = legendOf(field);
-  const levels = [...field.querySelectorAll('input[type="radio"]')].map((r) => `<button type="button" role="menuitemradio" tabindex="-1" data-sub-value="${esc(r.value)}">${esc(pillText(r))}${r.nextElementSibling.dataset.note ? `<span class="pill-note">${esc(r.nextElementSibling.dataset.note)}</span>` : ''}</button>`).join('');
-  return `${group}<div class="pill-sub" data-sub="${sub.option}">${item(' aria-haspopup="menu" aria-expanded="false"')}<button type="button" class="pill-sub-toggle" tabindex="-1" aria-hidden="true">▸</button><div class="pill-submenu" role="menu" aria-label="${esc(head)}"><div class="pill-sub-head" role="presentation">${esc(head)}</div>${levels}</div></div>`;
+  const levels = subLevels(sub.option).map((r) => `<button type="button" role="menuitemradio" tabindex="-1" data-sub-value="${esc(r.value)}">${esc(pillText(r))}${pillNote(r)}</button>`).join('');
+  return `${group}<div class="pill-sub" data-sub="${sub.option}" data-item="${esc(el.value)}">${item(' aria-haspopup="menu" aria-expanded="false"')}<button type="button" class="pill-sub-toggle" tabindex="-1" aria-hidden="true">▸</button><div class="pill-submenu" role="menu" aria-label="${esc(head)}"><div class="pill-sub-head" role="presentation">${esc(head)}</div>${levels}</div></div>`;
 }
 /** 开 / 关顶上那排下拉（页头右上角的「科技选项」，记在设置里，下次打开照旧） */
 function showBar(on) {
@@ -424,10 +497,10 @@ function pickPill(wrap, value, keepLevel = false) {
   const name = add?.values.includes(value) ? add.field : wrap.dataset.option;
   const radio = document.querySelector(`input[name="${name}"][value="${value}"]`);
   if (radio && !radio.checked) {
-    // 新选上集装分拣器、物流站（挂着科技等级的那几项）：等级先调到最高；从二级菜单点的照点的那级
-    const sub = PILL_SUBS[wrap.dataset.option];
-    if (!keepLevel && sub?.values.includes(value)) {
-      const levels = document.querySelectorAll(`input[name="${sub.option}"]`);
+    // 新选上挂着二级菜单的那几项（集装分拣器、物流站、箱子存储、研究站）：等级先调到最高；从二级菜单点的照点的那级
+    const sub = subOf(wrap.dataset.option, value);
+    if (!keepLevel && sub) {
+      const levels = subLevels(sub.option);
       const top = levels[levels.length - 1];
       if (!top.checked) {
         top.checked = true;
@@ -461,7 +534,7 @@ function closeSub(sub, focusItem) {
   sub.querySelector('[data-value]').setAttribute('aria-expanded', 'false');
   if (focusItem) sub.querySelector('[data-value]').focus();
 }
-/** 二级菜单里选了一级：勾上藏着的等级单选、发 change，再照 pickPill 选上挂着它的那一项（集装分拣器 / 物流站） */
+/** 二级菜单里选了一级：勾上藏着的等级单选、发 change，再照 pickPill 选上挂着它的那一项（集装分拣器 / 物流站 / 箱子存储 / 研究站） */
 function pickSub(wrap, sub, value) {
   const radio = document.querySelector(`input[name="${sub.dataset.sub}"][value="${value}"]`);
   if (radio && !radio.checked) {
@@ -482,7 +555,7 @@ function syncLogistics() {
 }
 document.querySelectorAll('input[name="logistics"]').forEach((el) => el.addEventListener('change', () => {
   setRadio('station', el.value === 'station' ? (state.stationPick || 'ils') : '');
-  setRadio('supply', el.value === 'box' ? state.boxPick || 'side-s' : '');
+  setRadio('supply', el.value === 'box' ? state.boxPick || 'side-l' : '');
   syncOptionSelects();
   readOptions();
   saveSettings();
@@ -497,12 +570,30 @@ document.querySelectorAll('input[name="station"], input[name="supply"]').forEach
   saveSettings();
 }));
 
+// 「建设纬度」：选一档（用户 2026/12/05：「现在只能选一个纬度地区」，跨线蓝图先不做），存成一档的数组。
+// 以前存的连着几档的照最北那档（以前也是按最北那档排的）
+const LAT_KEYS = ['equator', 'mid', 'high', 'polar'];
+function latOf(v) {
+  const idx = (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((k) => LAT_KEYS.indexOf(k)).filter((i) => i >= 0);
+  return idx.length ? [LAT_KEYS[Math.max(...idx)]] : [...DEFAULTS.lat];
+}
+function showLat() {
+  document.querySelectorAll('input[name="lat"]').forEach((el) => (el.checked = state.lat.includes(el.value)));
+}
+document.querySelectorAll('input[name="lat"]').forEach((el) => el.addEventListener('change', () => {
+  if (!el.checked) return;
+  state.lat = [el.value];
+  showLat();
+  saveSettings();
+}));
+
 // 新版下拉框与旧版单选按钮共用同一组选项及设置。
 function initOptionSelects() {
   document.querySelectorAll('.seg[data-name]').forEach((field) => {
     const name = field.dataset.name;
     const label = legendOf(field);
     const options = [...field.querySelectorAll('input[type="radio"]')];
+    if (!options.length || name === 'lat') return; // 「建设纬度」有自己的处理（latOf、showLat），不配下拉框
     field.insertAdjacentHTML('beforeend', `<label class="modern-option"><span>${esc(label)}</span><select data-option-select="${name}" aria-label="${esc(label)}">${options.map((el) => `<option value="${esc(el.value)}">${esc(el.nextElementSibling.textContent)}</option>`).join('')}</select></label>`);
     const select = field.querySelector('select');
     select.addEventListener('change', () => {
@@ -575,8 +666,27 @@ const outBlueprint = (str) => {
 };
 // 搜物品：英文模式下也对英文名（不分大小写）
 const nameHas = (name, q) => name.includes(q) || (!!window.dsphcTr && window.dsphcTr(name).toLowerCase().includes(q.toLowerCase()));
-/** 「消耗」页（第 3 页）：格子照建筑页摆，只有电磁轨道弹射器（弹射器阵列）和垂直发射井（还没做）能点 */
-const CONSUME = [2311, 2312];
+/**
+ * 「消耗」页（第 3 页）：格子照建筑页摆，能点的是电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽（各自的阵列，LAUNCH_RECIPE）和分馏塔：
+ * 分馏塔那格的目标是重氢、配方走分馏塔阵列（FRAC_RECIPE，同外部供应弹窗里重氢那张新配方卡）
+ */
+const CONSUME = [2311, 2312, 2208, 2205, 2209, 2314, 2204, 2211, 2210, 2203];
+const FRAC_TILE = 2314;
+/** 目标是重氢、走分馏塔阵列（消耗页分馏塔那格选的，或外部供应弹窗里开了重氢那张卡） */
+const fracMode = (t) => t.id === 1121 && Number(state.recipes?.[1121]) === FRAC_RECIPE;
+/** 消耗页能点的几格的提示 */
+const CONSUME_TIP = {
+  2311: (name) => `${name}：弹射器阵列，每分钟弹射多少太阳帆`,
+  2312: (name) => `${name}：发射井阵列，每分钟发射多少小型运载火箭`,
+  2208: (name) => `${name}：射线接收站阵列，每分钟收多少临界光子`,
+  2205: (name) => `${name}：太阳能环，要多少 MW（绕赤道一整圈）`,
+  2209: (name) => `${name}：能量枢纽阵列，要多少 MW（放电）`,
+  2314: (name) => `${name}：分馏塔阵列，每分钟出多少重氢`,
+  2204: (name) => `${name}：火力发电厂阵列，要多少 MW（满负荷），左栏选燃料`,
+  2211: (name) => `${name}：微型聚变发电站阵列，要多少 MW（满负荷），烧氘核燃料棒`,
+  2210: (name) => `${name}：人造恒星阵列，要多少 MW（满负荷），左栏选燃料`,
+  2203: (name) => `${name}：风电阵列，要多少 MW，左栏填星球的风能利用率`,
+};
 function renderCatalog() {
   const consume = state.page === 3;
   const items = catalog.filter((x) => x.page === (consume ? 2 : state.page));
@@ -596,9 +706,9 @@ function renderCatalog() {
         continue;
       }
       const off = consume ? !CONSUME.includes(it.id) : it.status !== 'ok' && it.status !== 'partial';
-      const target = state.targets.some((t) => t.id === it.id && (!consume || ejMode(t)));
+      const target = state.targets.some((t) => (consume && it.id === FRAC_TILE ? fracMode(t) : t.id === it.id && (!consume || launchMode(t))));
       const cls = ['tile', consume ? 'st-ok' : `st-${it.status}`, target ? 'is-target' : '', off ? 'is-off' : '', q ? (nameHas(it.name, q) ? 'is-hit' : 'is-dim') : ''].join(' ');
-      const tip = consume ? (off ? `${it.name}：消耗页只有电磁轨道弹射器和垂直发射井` : it.id === 2311 ? `${it.name}：弹射器阵列，每分钟弹射多少太阳帆` : `${it.name}：垂直发射井阵列还没做`) : `${it.name}：${STATUS_TEXT[it.status]}`;
+      const tip = consume ? (off ? `${it.name}：消耗页只有电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽、分馏塔和几种发电建筑` : CONSUME_TIP[it.id](it.name)) : `${it.name}：${STATUS_TEXT[it.status]}`;
       html.push(
         `<button type="button" class="${cls}" style="--cat:${CAT_COLOR[it.type] || '#9aa5b1'}" data-id="${it.id}" title="${esc(tip)}" aria-label="${esc(tip)}"${off ? ' aria-disabled="true"' : ''}>${tileInner(it)}</button>`,
       );
@@ -611,8 +721,8 @@ $('slots').addEventListener('click', (e) => {
   if (!t) return;
   const it = byId.get(Number(t.dataset.id));
   const consume = state.page === 3;
-  if (consume && it.id !== 2311) {
-    $('pick-msg').textContent = it.id === 2312 ? '垂直发射井阵列还没做。' : `${it.name}：消耗页只有电磁轨道弹射器和垂直发射井。`;
+  if (consume && !CONSUME.includes(it.id)) {
+    $('pick-msg').textContent = `${it.name}：消耗页只有电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽、分馏塔和几种发电建筑。`;
     return;
   }
   if (!consume && it.status !== 'ok' && it.status !== 'partial') {
@@ -622,26 +732,29 @@ $('slots').addEventListener('click', (e) => {
   $('pick-msg').textContent = '';
   $('suggest').hidden = true;
   readOptions();
-  const dup = state.targets.findIndex((t) => t.id === it.id);
+  const id = consume && it.id === FRAC_TILE ? 1121 : it.id; // 消耗页的分馏塔：目标是重氢
+  const dup = state.targets.findIndex((t) => t.id === id);
   let changed = false;
   if (pickMode.add) {
     if (dup < 0) {
-      state.targets.push({ id: it.id, rate: 60 });
+      state.targets.push({ id, rate: 60 });
       changed = true;
     }
   } else if (dup < 0) {
-    state.targets[pickMode.index].id = it.id;
+    state.targets[pickMode.index].id = id;
     changed = true;
     // 只有一个目标时换目标，外部供应从头来
     if (state.targets.length === 1) state.ext = new Set();
   }
-  // 消耗页选的电磁轨道弹射器走弹射器阵列（新配方卡同一个开关）；建筑页选的是做弹射器，关掉
-  if (it.id === 2311) {
-    if (consume) state.recipes[2311] = EJ_RECIPE;
-    else if (Number(state.recipes[2311]) === EJ_RECIPE) delete state.recipes[2311];
+  // 消耗页选的电磁轨道弹射器、垂直发射井走发射阵列（新配方卡同一个开关）；建筑页选的是做这种建筑，关掉
+  if (LAUNCH_RECIPE[it.id]) {
+    // 燃料发电阵列：已经选着这种建筑的某种燃料就留着
+    if (consume) { if (!launchMode({ id: it.id })) state.recipes[it.id] = LAUNCH_RECIPE[it.id]; }
+    else if (launchMode({ id: it.id })) delete state.recipes[it.id];
   }
-  if (consume) {
-    // 弹射器阵列只吃外面来的太阳帆，没有中间产物要挑，不开外部供应的弹窗
+  if (consume && it.id === FRAC_TILE) state.recipes[1121] = FRAC_RECIPE;
+  if (consume || towerMode()) {
+    // 消耗页的阵列只吃外面来的料（太阳帆、火箭、透镜、满的蓄电器，太阳能环什么都不吃）、一塔一物的原料全从站里来，没有中间产物要挑，不开外部供应的弹窗
     saveSettings();
     renderSpec();
     $('pick-dialog').close();
@@ -667,9 +780,9 @@ document.querySelectorAll('[data-page]').forEach((b) =>
 $('find').addEventListener('input', renderCatalog);
 function openPicker(mode) {
   pickMode = mode;
-  // 换的是弹射器阵列那个目标：直接翻到消耗页
+  // 换的是发射阵列那个目标：直接翻到消耗页
   const cur = mode.add ? null : state.targets[mode.index];
-  if (cur && ejMode(cur)) {
+  if (cur && (launchMode(cur) || fracMode(cur))) {
     state.page = 3;
     document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.page === '3')));
   }
@@ -695,6 +808,16 @@ $('goals').addEventListener('change', () => {
   readOptions();
   saveSettings();
 });
+$('goals').addEventListener('input', (e) => e.target.dataset.belts && syncTowerRates());
+/** 一塔一物 1 带每分钟多少个：传送带每分钟运的 × 站出货叠几层（同 src/tower/onetower.js 的 perBelt） */
+const towerPerBelt = () => ({ 1: 360, 2: 720, 3: 1800 })[document.querySelector('input[name="belt"]:checked')?.value] * (Number(document.querySelector('input[name="pile"]:checked')?.value) || 1);
+/** 一塔一物：目标输入框下面写要的几带折成每分钟多少；换传送带、站叠层时跟着变（每处改设置都经过 saveSettings） */
+function syncTowerRates() {
+  document.querySelectorAll('#goals .goal-rate').forEach((el) => {
+    const belts = Number(document.querySelector(`#goals input[data-i="${el.dataset.i}"]`)?.value);
+    el.textContent = belts > 0 ? `= ${fmt(belts * towerPerBelt())}/分` : '';
+  });
+}
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 
 // ---------- 外部供应（弹窗） ----------
@@ -704,10 +827,7 @@ function requestChain() {
   send({ type: 'chain', id: ++chainId, params: { targets: state.targets.map((t) => ({ target: t.id, rate: t.rate > 0 ? t.rate : 60 })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams(), lab: state.lab, labStack: state.labstack, spray: state.spray } });
 }
 function openExt() {
-  extFocus = null;
-  extAnchor = null;
-  $('tiers').innerHTML = '<p class="hint">正在列出中间产物…</p>';
-  $('ext-foot').textContent = '';
+  extView.reset('<p class="hint">正在列出中间产物…</p>');
   if (!$('ext-dialog').open) $('ext-dialog').showModal();
   requestChain();
 }
@@ -739,390 +859,28 @@ function onChain(d) {
     $('spec').requestSubmit();
   }
 }
-/**
- * 外部供应弹窗的依赖图：一种物品只画一张卡，一个原料被几个产物用，就从那几个产物各拉一条线到它这张卡上；
- * 原料在上、产物在下，最终产物在最下面，直角细线从原料往下送进产物——下面几个函数照「产物在上」算，
- * renderExt 摆卡片时上下翻过来、连线整层翻过来。外部供应的没有原料（它的原料已不在产线里），不再需要的（dropped）不画。
- * 原矿（和黑雾掉落、临界光子这类没有配方的原料）也画，副产物画在出它的那组工厂上面
- */
-// 卡宽、量不到时的卡高、同层卡片的间距、层与层之间连线区的高、四周边距；产物底边到它横线的距离、同层产物的横线依次错开多少；
-// 重心法来回扫几遍、摆好以后松弛几轮、最后逐层对调相邻卡片试几轮
-const GRAPH = { w: 156, h: 50, gap: 12, link: 40, pad: 14, bar: 10, lane: 4, sweeps: 4, relax: 4, swaps: 2 };
-/**
- * 依赖图的节点和边（纯函数）：节点是目标、产线里还要的中间产物（含外部供应的）、原料（state raw）、副产物（state by，编号是 BY + 物品编号，
- * 和规划器一样当另一种物品），边是还在用的「原料 → 产物」（d.edges 的 from 是原料、to 是用它的产物；副产物的边 from 是出它的那组工厂的产物、
- * to 是副产物，state by），两头都在、重复的只留一条。初始顺序：目标在前，其余按在 edges 里第一次作为原料出现的先后
- */
-const BY = 100000;
-/** 原料卡上的小字：原矿、黑雾掉落，别的没有配方的（临界光子、分馏阵列吃的氢）是「由外部供给」 */
-const rawTag = (u) => (u.type === 1 ? '原矿' : u.type === 10 ? '黑雾掉落' : '由外部供给');
-function extGraph(d) {
-  const goals = d.goals.map((g) => g.id);
-  const raws = (d.raws || []).filter((r) => r.id != null).map((r) => ({ ...r, state: 'raw' }));
-  const mid = [...d.goals, ...d.units].filter((u) => goals.includes(u.id) || u.state !== 'dropped');
-  const inLine = new Set(mid.map((u) => u.id));
-  // 副产物：同一种物品几组工厂都出时合成一张卡
-  const bys = new Map();
-  const byEdges = [];
-  for (const b of d.byproducts || []) {
-    if (!inLine.has(b.ofId)) continue;
-    const id = BY + b.id;
-    if (bys.has(id)) bys.get(id).rate += b.rate;
-    else bys.set(id, { id, item: b.id, name: b.name, type: b.type, rate: b.rate, state: 'by' });
-    byEdges.push({ from: b.ofId, to: id, rate: b.rate, state: 'by' });
-  }
-  // 副产物、和主产物同一组工厂出的，也从出它的那组工厂的原料连下来（比如副产的氢连到可燃冰）；via 记着是借来的，
-  // 底部说明里不重复写流量
-  const into = (id) => d.edges.filter((e) => e.to === id && e.state !== 'dropped' && e.state !== 'by');
-  const via = [
-    ...(d.byproducts || []).filter((b) => inLine.has(b.ofId)).flatMap((b) => into(b.ofId).map((e) => ({ ...e, to: BY + b.id, via: true }))),
-    ...mid.filter((u) => u.co != null && u.state === 'line').flatMap((u) => into(u.co).map((e) => ({ ...e, to: u.id, via: true }))),
-  ];
-  const all = [...mid, ...raws, ...bys.values()];
-  const has = new Set(all.map((u) => u.id));
-  const seen = new Set();
-  const edges = [...d.edges, ...byEdges, ...via].filter((e) => {
-    const key = `${e.from}>${e.to}`;
-    if (e.state === 'dropped' || e.from === e.to || !has.has(e.from) || !has.has(e.to) || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const rank = new Map();
-  for (const id of [...goals, ...edges.map((e) => e.from), ...all.map((u) => u.id)]) if (!rank.has(id)) rank.set(id, rank.size);
-  return { nodes: all.sort((a, b) => rank.get(a.id) - rank.get(b.id)), edges };
-}
-/**
- * 依赖图的布局（纯函数，不碰页面）。nodes 是 [{ id }]（按初始顺序），edges 是 [{ from, to }]。
- * 分层：没人用的（没有以它为 from 的边）在第 0 层，其余 = 1 + 用它的产物里最深的那层，所以每条线都从上面的产物往下连到原料，可以跨几层。
- * 副产物（state by）不参与这个算法，放在出它的那组工厂上面一层（几组出它时按最上面那组），放不下（工厂在第 0 层）就整张往下挪一层。
- * 同层的顺序：从初始顺序起，重心法上下来回扫（自上而下按用它的产物的平均位置排，自下而上按它的原料的平均位置排），
- * 每扫一遍按真实画法数一次交叉和竖线穿过的卡片（graphCrossings），留最少的那个顺序；再逐层试着对调相邻两张卡，少了就留下。
- * 横坐标：从第 0 层起逐层放，目标是已放好的父节点（用它的产物）中心的平均，没有父的接着前一个放；再松弛几轮，每个节点挪向它的父和子中心的平均。
- * 每层都在「顺序不变、相邻中心距 ≥ 卡宽 + 间距」下求离目标最近的位置（加权最小二乘：挤在一起的合成一块，整块放在目标的加权平均处），
- * 所以一排原料在产物下面居中排开，不会一路往右推。纵向：每层卡高 + 连线区 o.link（这一层有原料的产物多、横线放不下时这层的连线区加高）。
- * 返回 pos（和 nodes 一一对应：x 卡片中心、y 卡片顶、level 层号、lane 这个产物的横线在本层的序号，没有原料的是 -1）和总宽高
- */
-function layoutGraph({ nodes, edges }, o = GRAPH) {
-  const n = nodes.length;
-  if (!n) return { pos: [], width: 2 * o.pad, height: 2 * o.pad };
-  const at = new Map(nodes.map((u, k) => [u.id, k]));
-  const ups = nodes.map(() => []); // 用它的产物
-  const downs = nodes.map(() => []); // 它的原料
-  for (const e of edges) {
-    const a = at.get(e.from);
-    const b = at.get(e.to);
-    if (a == null || b == null || a === b) continue;
-    ups[a].push(b);
-    downs[b].push(a);
-  }
-  // 分层（生产图无环；保险起见，递归路径上已经在算的不再往下走，那条边不算）
-  const by = nodes.map((u) => u.state === 'by');
-  const level = Array(n).fill(-1);
-  const busy = Array(n).fill(false);
-  const lv = (k) => {
-    if (level[k] >= 0 || busy[k]) return level[k];
-    busy[k] = true;
-    let l = 0;
-    for (const p of ups[k]) if (!by[p]) l = Math.max(l, lv(p) + 1);
-    busy[k] = false;
-    return (level[k] = l);
-  };
-  nodes.forEach((_, k) => lv(k));
-  nodes.forEach((_, k) => by[k] && downs[k].length && (level[k] = Math.min(...downs[k].map((c) => level[c])) - 1));
-  const lift = -Math.min(0, ...level);
-  if (lift) level.forEach((l, k) => (level[k] = l + lift));
-  const layer = Array.from({ length: Math.max(...level) + 1 }, () => []);
-  nodes.forEach((_, k) => layer[level[k]].push(k));
-  const top = [];
-  for (let l = 0, y = o.pad; l < layer.length; l++) {
-    top.push(y);
-    y += o.h + Math.max(o.link, 2 * o.bar + o.lane * (layer[l].filter((k) => downs[k].length).length - 1));
-  }
-  const height = top.at(-1) + o.h + o.pad;
-  const W = o.w + o.gap;
-  const x = Array(n).fill(0);
-  const avg = (ks) => ks.reduce((s, k) => s + x[k], 0) / ks.length;
-  // 一层按给的顺序放：相邻中心距 ≥ W，离目标 t 最近（权重 wt）。z = x − 序号 × W 要单调不减，就是带权的保序回归：从左往右，比前一块的平均小就并进去
-  const put = (ks, t, wt) => {
-    const blocks = [];
-    ks.forEach((_, i) => {
-      let b = { s: wt[i] * (t[i] - i * W), w: wt[i], from: i, to: i };
-      for (let a = blocks.at(-1); a && a.s / a.w >= b.s / b.w; a = blocks.at(-1)) {
-        blocks.pop();
-        b = { s: a.s + b.s, w: a.w + b.w, from: a.from, to: b.to };
-      }
-      blocks.push(b);
-    });
-    for (const b of blocks) for (let i = b.from; i <= b.to; i++) x[ks[i]] = b.s / b.w + i * W;
-  };
-  // 放第 l 层：每个节点的目标是 near(k) 里那些中心的平均（一个都没有时用 alone(k, 前一个的目标)）；sort 为真时先按目标重排（重心法，目标一样的保持原顺序）
-  const pass = (l, near, alone, sort) => {
-    let ks = layer[l];
-    const t = new Map();
-    const wt = new Map();
-    let prev = null;
-    for (const k of ks) {
-      const ns = near(k);
-      t.set(k, ns.length ? avg(ns) : alone(k, prev));
-      wt.set(k, Math.max(1, ns.length));
-      prev = t.get(k);
-    }
-    if (sort) ks = layer[l] = [...ks].sort((a, b) => t.get(a) - t.get(b));
-    put(ks, ks.map((k) => t.get(k)), ks.map((k) => wt.get(k)));
-  };
-  const parents = (l) => (k) => ups[k].filter((p) => level[p] < l);
-  const kids = (l) => (k) => downs[k].filter((c) => level[c] > l);
-  const stay = (k) => x[k];
-  const next = (k, prev) => (prev == null ? 0 : prev + W);
-  const down = (sort) => layer.forEach((_, l) => pass(l, parents(l), next, sort));
-  const up = (sort) => layer.map((_, l) => l).reverse().forEach((l) => pass(l, kids(l), stay, sort));
-  const place = () => {
-    down(false);
-    for (let r = 0; r < o.relax; r++) {
-      const ls = layer.map((_, l) => l);
-      for (const l of r % 2 ? ls.reverse() : ls) pass(l, (k) => [...ups[k], ...downs[k]], stay, false);
-    }
-  };
-  // 取整（中心距仍 ≥ W），整体挪到左边距；同层有原料的产物按 x 排出横线序号
-  const finish = () => {
-    const X = Array(n);
-    for (const ks of layer) ks.forEach((k, i) => (X[k] = i ? Math.max(Math.round(x[k]), X[ks[i - 1]] + W) : Math.round(x[k])));
-    const dx = o.pad + o.w / 2 - Math.min(...X);
-    const pos = nodes.map((_, k) => ({ x: X[k] + dx, y: top[level[k]], level: level[k], lane: -1 }));
-    for (const ks of layer) ks.filter((k) => downs[k].length).forEach((k, i) => (pos[k].lane = i));
-    return { pos, width: Math.max(...X) + dx + o.w / 2 + o.pad, height };
-  };
-  const cost = () => {
-    const c = graphCrossings({ nodes, edges }, finish(), o);
-    return c.crossings + c.passes;
-  };
-  place();
-  let best = { cost: cost(), order: layer.map((ks) => [...ks]) };
-  for (let i = 0; i < o.sweeps; i++)
-    for (const sweep of [down, up]) {
-      sweep(true);
-      place();
-      const c = cost();
-      if (c < best.cost) best = { cost: c, order: layer.map((ks) => [...ks]) };
-    }
-  best.order.forEach((ks, l) => (layer[l] = ks));
-  for (let r = 0, better = true; better && r < o.swaps; r++) {
-    better = false;
-    for (const ks of layer)
-      for (let i = 1; i < ks.length; i++) {
-        [ks[i - 1], ks[i]] = [ks[i], ks[i - 1]];
-        place();
-        const c = cost();
-        if (c < best.cost) {
-          best.cost = c;
-          better = true;
-        } else [ks[i - 1], ks[i]] = [ks[i], ks[i - 1]];
-      }
-  }
-  place();
-  return finish();
-}
-/**
- * 依赖图连线的走法（纯函数）：每个有原料的产物一组 { to, px, bottom, bar, drops: [{ from, x, top }] }（to、from 是 nodes 的下标）——
- * 从产物底边中点 (px, bottom) 往下到横线 y = bar（底边下 o.bar，同层的产物按 x 依次再错开 o.lane），横线从最左的落点延到最右的落点（含 px），
- * 再竖直往下到每个原料卡片顶边（top）上的落点 x。一个原料被 k 个产物用时，顶边上均匀分开 k 个落点，按产物的 x 从左到右分给它们；
- * 跨层的线落在均分点上会从中间层的卡片后面穿过时，在顶边上另找一个不被挡住的点（保持左右次序，相邻至少隔 8），找不到就还用均分点；
- * 产物的中点正对着原料卡的顶边时优先落在那里，一根竖线直通、不拐台阶（差几像素也拐一下很难看）；
- * 产物只有这一种原料、两张卡左右有重叠时，产物那头也不必在中点（返回的 px 跟着挪），从重叠里离产物中点最近的地方直通
- */
-function graphRoutes({ nodes, edges }, L, o = GRAPH) {
-  const at = new Map(nodes.map((u, k) => [u.id, k]));
-  const users = new Map(); // 原料 → 用它的产物
-  const groups = new Map(); // 产物 → 它的落点
-  const ings = new Map(); // 产物 → 它的原料
-  for (const e of edges) {
-    const a = at.get(e.from);
-    const b = at.get(e.to);
-    if (a == null || b == null || a === b) continue;
-    (users.get(a) || users.set(a, []).get(a)).push(b);
-    (ings.get(b) || ings.set(b, []).get(b)).push(a);
-    groups.set(b, []);
-  }
-  // 竖线能直通的位置：只有一种原料的产物在两张卡（各缩进 8）重叠的那段里取离产物中点最近的点，别的产物就是它的中点；
-  // 两张卡左右不重叠就没有（null）：退到重叠段的端点上的话，箭头会跑到产物卡外面、线悬在半空
-  const inner = (k) => [L.pos[k].x - o.w / 2 + 8, L.pos[k].x + o.w / 2 - 8];
-  const want = (p, a) => {
-    const [l, r] = ings.get(p).length === 1 ? [Math.max(inner(p)[0], inner(a)[0]), Math.min(inner(p)[1], inner(a)[1])] : [L.pos[p].x, L.pos[p].x];
-    return l <= r ? Math.min(Math.max(L.pos[p].x, l), r) : null;
-  };
-  const stem = new Map(); // 产物 → 竖线从它哪里出（挪了的才记）
-  const bar = (p) => L.pos[p].y + o.h + o.bar + o.lane * Math.max(0, L.pos[p].lane);
-  const cheapest = (xs) => xs.reduce((m, t) => (t.cost < m.cost ? t : m));
-  for (const [a, ps] of users) {
-    const P = L.pos[a];
-    const [lo, hi] = [P.x - o.w / 2 + 8, P.x + o.w / 2 - 8];
-    const gap = Math.min(8, Math.floor(o.w / (ps.length + 1)));
-    ps.sort((p, q) => L.pos[p].x - L.pos[q].x || L.pos[p].level - L.pos[q].level);
-    // 每条线的候选落点：产物正下方（直通，倒扣一点）、均分点、顶边两头、半路挡着的卡片两边（离卡片 4）；
-    // 落在挡路卡片范围里的罚 1000，其余按离均分点多远罚
-    const cands = ps.map((p, i) => {
-      const even = Math.round(P.x - o.w / 2 + (o.w * (i + 1)) / (ps.length + 1));
-      const walls = L.pos.filter((K, k) => k !== p && k !== a && K.y + o.h > bar(p) && K.y < P.y).map((K) => [K.x - o.w / 2 - 4, K.x + o.w / 2 + 4]);
-      const w = want(p, a);
-      const under = w != null && w >= lo && w <= hi ? [w] : [];
-      return [...under, even, lo, hi, ...walls.flat().filter((x) => x > lo && x < hi)].map((x, k) => ({ x, cost: (k < under.length ? -o.w : Math.abs(x - even)) + (walls.some(([l, r]) => l < x && x < r) ? 1000 : 0) }));
-    });
-    // 从左到右依次选、相邻至少隔 gap，总罚分最小（动态规划；全用均分点总是选得出来）
-    let paths = [{ x: -Infinity, cost: 0, xs: [] }];
-    for (const cs of cands)
-      paths = cs.flatMap((c) => {
-        const ok = paths.filter((t) => c.x >= t.x + gap);
-        if (!ok.length) return [];
-        const t = cheapest(ok);
-        return [{ x: c.x, cost: t.cost + c.cost, xs: [...t.xs, c.x] }];
-      });
-    const pick = cheapest(paths).xs;
-    ps.forEach((p, i) => {
-      groups.get(p).push({ from: a, x: pick[i], top: P.y });
-      if (ings.get(p).length === 1 && pick[i] === want(p, a)) stem.set(p, pick[i]);
-    });
-  }
-  return [...groups].map(([b, drops]) => ({ to: b, px: stem.get(b) ?? L.pos[b].x, bottom: L.pos[b].y + o.h, bar: bar(b), drops }));
-}
-/**
- * 依赖图连线的交叉（纯函数）：crossings 是相交的线的对数——不同产物的两条线（产物 → 原料），一条的横段穿过另一条的竖段、或两条竖线叠在一起；
- * passes 是竖线从别的卡片（不是它两头的）后面穿过去的次数
- */
-function graphCrossings(G, L, o = GRAPH) {
-  // 每条线：横段 y、x1–x2，产物底下那一小段竖线 (px, y0–y)，落到原料的竖线 (dx, d0–d1)
-  const ls = [];
-  for (const r of graphRoutes(G, L, o))
-    for (const q of r.drops) ls.push({ p: r.to, c: q.from, y: r.bar, x1: Math.min(r.px, q.x), x2: Math.max(r.px, q.x), px: r.px, y0: r.bottom, dx: q.x, d0: Math.min(r.bar, q.top), d1: Math.max(r.bar, q.top) });
-  const cross = (a, b) => (a.x1 < b.px && b.px < a.x2 && b.y0 < a.y && a.y < b.y) || (a.x1 < b.dx && b.dx < a.x2 && b.d0 < a.y && a.y < b.d1);
-  const stack = (x, lo, hi, b) => (x === b.px && Math.max(lo, b.y0) < Math.min(hi, b.y)) || (x === b.dx && Math.max(lo, b.d0) < Math.min(hi, b.d1));
-  let crossings = 0;
-  for (let i = 0; i < ls.length; i++)
-    for (let j = i + 1; j < ls.length; j++) {
-      const a = ls[i];
-      const b = ls[j];
-      if (a.p !== b.p && (cross(a, b) || cross(b, a) || stack(a.px, a.y0, a.y, b) || stack(a.dx, a.d0, a.d1, b))) crossings++;
-    }
-  // 产物底下那一小段在连线区里，碰不到卡片；只数落到原料的竖线
-  let passes = 0;
-  for (const a of ls) L.pos.forEach((P, k) => (passes += k !== a.p && k !== a.c && Math.abs(a.dx - P.x) < o.w / 2 && a.d0 < P.y + o.h && P.y < a.d1));
-  return { crossings, passes };
-}
-/**
- * 依赖图的连线（SVG，铺在卡片下面）：走法见 graphRoutes，都是直角细线；产物底边中点一个朝上的小实心三角（原料往上送进产物），
- * 进外部供应卡片的那段竖线是虚线，副产物的线整条是点线，跨层的竖线找不到空当时从中间层的卡片后面穿过去。横线在产物中心和各落点处切开，
- * 每段都记下连着谁（data-to 是产物，data-from 是这段通往的原料），悬停时只亮连着高亮卡片的
- */
-function graphLinks(G, L, o = GRAPH) {
-  const id = (k) => G.nodes[k].id;
-  const seg = (to, from, d, cls) => `<path class="ln${cls ? ` ${cls}` : ''}" data-to="${id(to)}" data-from="${from.map(id).join(' ')}" d="${d}"/>`;
-  const byKey = new Set(G.edges.filter((e) => e.state === 'by').map((e) => `${e.from}>${e.to}`)); // 副产物、同一组工厂一起出的
-  let s = '';
-  for (const r of graphRoutes(G, L, o)) {
-    const all = r.drops.map((q) => q.from);
-    const by = r.drops.every((q) => byKey.has(`${id(q.from)}>${id(r.to)}`)) ? 'by' : '';
-    s += `<path class="ar" data-to="${id(r.to)}" data-from="${all.map(id).join(' ')}" d="M${r.px} ${r.bottom + 1}l4 6h-8z"/>`;
-    s += seg(r.to, all, `M${r.px} ${r.bottom + 7}V${r.bar}`, by);
-    const xs = [...new Set([r.px, ...r.drops.map((q) => q.x)])].sort((a, b) => a - b);
-    for (let i = 1; i < xs.length; i++) {
-      const [a, b] = [xs[i - 1], xs[i]];
-      s += seg(r.to, r.drops.filter((q) => (b <= r.px ? q.x <= a : q.x >= b)).map((q) => q.from), `M${a} ${r.bar}H${b}`, by);
-    }
-    for (const q of r.drops) s += seg(r.to, [q.from], `M${q.x} ${r.bar}V${q.top}`, by || (G.nodes[q.from].state === 'external' ? 'ext' : ''));
-  }
-  return s;
-}
+// 弹窗的画布（依赖图、缩放、拖动、悬停说明）和右边一列卡的样子和量产计算器共用 ext-graph.js；那一列列哪些卡、点了怎么改，「按建议设置」是这一页自己的
+const extView = createExtGraph({
+  box: $('tiers'),
+  foot: $('ext-foot'),
+  title: $('ext-title'),
+  fmt: (n) => fmt(n),
+  icon: (u) => pic(u),
+  // 点中间产物：设成 / 取消外部供应，后台重新列一遍（回来时 onChain 重画）
+  onPick: (u) => {
+    setExt(u.name, !extOn(u.name));
+    $('suggest').hidden = true;
+    saveSettings();
+    renderSpec();
+    requestChain();
+  },
+});
 function renderExt() {
   const d = chainData;
   if (!d) return;
-  $('ext-title').textContent = `外部供应：${d.title}`;
-  const goalIds = new Set(d.goals.map((g) => g.id));
-  const G = (extG = extGraph(d));
-  const names = new Map(G.nodes.map((u) => [u.id, u.name]));
-  const usesOf = (id) => G.edges.filter((e) => e.from === id && e.state !== 'by').map((e) => names.get(e.to));
-  const byOf = (id) => G.edges.filter((e) => e.from === id && e.state === 'by').map((e) => `${names.get(e.to)} ${fmt(e.rate)}/分`);
-  // 一张卡：左边图标，右边物品名和一行小字（目标：出多少、几台；产线里的：多少、几台；外部供应：多少；排不了：需要什么设备；
-  // 原料：原矿、黑雾掉落或由外部供给多少；副产物：多少），量都是总量。原料、副产物点了不变
-  const card = (u) => {
-    const isGoal = goalIds.has(u.id);
-    const blocking = d.blocking.includes(u.name);
-    const fixed = isGoal || u.state === 'raw' || u.state === 'by';
-    const co = u.state === 'line' && u.co != null; // 和另一种物品同一组工厂出、也供产线（石墨烯、氢都选了石墨烯（高效））
-    const tag = u.state === 'raw' ? rawTag(u) : u.state === 'by' || co ? '副产' : '';
-    const cls = ['xt', isGoal && 'is-goal', u.state === 'external' && 'is-ext', u.state === 'raw' && 'is-raw', u.state === 'by' && 'is-by', co && 'is-co', blocking && 'is-blocking'].filter(Boolean).join(' ');
-    const n = u.levels ? `${u.count} 叠×${u.levels} 层` : `${u.count} 台`;
-    const sub = isGoal ? `出 ${fmt(u.out)}/分，${n}` : blocking ? `需要${u.factory}` : u.state === 'line' && !co ? `${fmt(u.rate)}/分，${n}` : `${fmt(u.rate)}/分`;
-    const uses = usesOf(u.id);
-    const by = byOf(u.id);
-    const left = (d.surplus || []).find((x) => x.id === u.id);
-    const usesTxt = (uses.length ? `，用于 ${uses.join('、')}` : '') + (by.length ? `，副产 ${by.join('、')}` : '') + (left ? `，其中 ${fmt(left.rate)}/分用不完、跟着这条带送出` : '');
-    const tip = isGoal
-      ? `${u.name}：最终目标，${u.factory} ${n}${usesTxt}`
-      : blocking
-        ? `${u.name}：需要${u.factory}，目前排不了，请设为外部供应${usesTxt}`
-        : u.state === 'external'
-          ? `${u.name}：外部供应 ${fmt(u.rate)}/分${usesTxt}。点击改回在产线里生产`
-          : u.state === 'raw'
-            ? `${u.name}：${tag} ${fmt(u.rate)}/分${usesTxt}`
-            : u.state === 'by'
-              ? `${u.name}：${G.edges.filter((e) => e.to === u.id).map((e) => names.get(e.from)).join('、')}那组工厂的副产物 ${fmt(u.rate)}/分，单独一条带送出产线`
-              : co
-                ? `${u.name}：和${names.get(u.co)}同一组工厂出（${u.factory} ${n}）${fmt(u.rate)}/分${usesTxt}。点击设为外部供应`
-                : `${u.name}：${u.factory} ${n}，${fmt(u.rate)}/分${usesTxt}。点击设为外部供应`;
-    return `<button type="button" class="${cls}" style="--cat:${CAT_COLOR[u.type] || '#9aa5b1'}" data-id="${u.id}" data-name="${esc(u.name)}" title="${esc(tip)}" aria-pressed="${u.state === 'external'}"${fixed ? ' aria-disabled="true"' : ''}>${pic(u)}<span class="nm">${esc(u.name)}</span><span class="sub"${tag ? ` data-tag="${tag}"` : ''}>${esc(sub)}</span></button>`;
-  };
-  const box = $('tiers');
-  const old = box.querySelector('.tree-canvas');
-  const view = old && { left: old.scrollLeft, top: old.scrollTop };
-  // 点一张卡会重画整张图：键盘焦点在哪种物品上，重画后放回去
-  const was = box.contains(document.activeElement) ? document.activeElement.closest('.xt[data-id]')?.dataset.id : null;
-  const keep = extFocus;
-  box.innerHTML = `<div class="tree-canvas"><div class="tree-zoom"><div class="tree-stage"><svg class="tree-links" aria-hidden="true"></svg>${G.nodes.map(card).join('')}</div></div></div>${ZOOM_TOOLS}`;
-  const raws = d.raws.map((r) => `${esc(r.name)} ${fmt(r.rate)}/分`).join('、');
-  const ext = d.units.filter((u) => u.state === 'external').map((u) => u.name); // 设了外部供应、可现在没人用的不算
-  $('ext-foot').innerHTML = d.blocking.length
-    ? `<span class="warn">${esc(d.blocking.join('、'))} 需要原油精炼厂等，产线排不了。${
-        d.suggested.length ? `建议把 ${esc(d.suggested.join('、'))} 设为外部供应，点「按建议设置」即可。` : '请把它们设为外部供应。'
-      }</span>`
-    : `由外部供给：${ext.length ? `${esc(ext.join('、'))}（外部供应），` : ''}${raws || '无'}。`;
-  if (d.byproducts?.length) $('ext-foot').innerHTML += ` 副产：${d.byproducts.map((b) => `${esc(b.name)} ${fmt(b.rate)}/分（${esc(b.of)}）单独一条带送出`).join('、')}。`;
-  if (d.surplus?.length) $('ext-foot').innerHTML += ` 用不完：${d.surplus.map((x) => `${esc(x.name)} ${fmt(x.rate)}/分`).join('、')}，跟着那条带送出。`;
-  $('ext-foot').dataset.base = $('ext-foot').innerHTML;
   $('ext-suggest').hidden = !d.suggested.some((n) => !state.ext.has(n));
   renderRecipes(d);
-  // 卡高按实际量（字体不同会差一两像素）；弹窗没打开时量不到，按默认的算（打开时会重画）
-  const cv = box.firstElementChild;
-  const wrap = cv.firstElementChild;
-  const stage = wrap.firstElementChild;
-  const els = [...stage.querySelectorAll('.xt')];
-  const o = { ...GRAPH, h: Math.max(0, ...els.map((el) => el.offsetHeight)) || GRAPH.h };
-  const L = layoutGraph(G, o);
-  // 布局按产物在上算的，这里上下翻过来：最终产物在最下面
-  els.forEach((el, k) => {
-    el.style.left = `${L.pos[k].x - o.w / 2}px`;
-    el.style.top = `${L.height - L.pos[k].y - o.h}px`;
-  });
-  stage.style.width = `${L.width}px`;
-  stage.style.height = `${L.height}px`;
-  stage.firstElementChild.innerHTML = `<g transform="matrix(1 0 0 -1 0 ${L.height})">${graphLinks(G, L, o)}</g>`;
-  // 画布高度按 100% 时的图定（最高 min(62vh, 640px)），缩放时不跟着变
-  cv.style.height = `${L.height + cv.offsetHeight - cv.clientHeight}px`;
-  sizeZoom(cv);
-  // 滚动：点了哪张卡就让它留在屏幕原处（图变了，别的卡会挪），别的原因重画就保持原来的滚动，刚打开时把第一个目标（最下面）放到中间
-  const anchor = extAnchor;
-  extAnchor = null;
-  const hit = anchor && stage.querySelector(`.xt[data-id="${anchor.id}"]`);
-  if (hit) {
-    cv.scrollLeft = wrap.offsetLeft + hit.offsetLeft * extZoom - anchor.x;
-    cv.scrollTop = wrap.offsetTop + hit.offsetTop * extZoom - anchor.y;
-  } else if (view) {
-    cv.scrollLeft = view.left;
-    cv.scrollTop = view.top;
-  } else {
-    cv.scrollLeft = wrap.offsetLeft + L.pos[0].x * extZoom - cv.clientWidth / 2;
-    cv.scrollTop = cv.scrollHeight;
-  }
-  if (was) stage.querySelector(`.xt[data-id="${was}"]`)?.focus({ preventScroll: true });
-  focusItem(keep);
+  extView.render(d);
 }
 
 // 画布右边一列：珍奇和原矿在前，一种一张卡，和画布里的卡一样大：左边图标、右边名字，下面一行小字「用于 物品」；只能整种开关。
@@ -1131,11 +889,18 @@ function renderExt() {
 // 后面是不用珍奇的新配方（空间翘曲器（高级），重氢是目标时的重氢分馏），写配方名，图标是它特有的原料，下面一行配方
 const RAW_LIKE = [1117, 1120, 1121, 1116]; // 有机晶体、氢、重氢、硫酸
 const FRAC_RECIPE = 115; // 重氢分馏（分馏塔阵列），worker.js
-const EJ_RECIPE = 9311; // 弹射器阵列（EXP），worker.js：目标电磁轨道弹射器的每分钟产量当每分钟弹射的太阳帆
-const ejMode = (t) => t.id === 2311 && Number(state.recipes?.[2311]) === EJ_RECIPE;
+// 发射阵列（消耗页），worker.js 的 LAUNCHERS：目标电磁轨道弹射器（垂直发射井）的每分钟产量当每分钟弹射的太阳帆（发射的火箭）
+const LAUNCH_RECIPE = { 2311: 9311, 2312: 9312, 2208: 9313, 2205: 9314, 2209: 9315, 2204: 9316, 2211: 9321, 2210: 9322, 2203: 9324 };
+/** 燃料发电阵列每种燃料一个配方（第一个是默认，同 worker.js 的 FUEL_RECIPES）：配方 ID → 燃料名，左栏「燃料」列这些 */
+const FUEL_RECIPES = { 2204: { 9316: '煤矿', 9317: '高能石墨', 9318: '精炼油', 9319: '氢', 9320: '液氢燃料棒' }, 2211: { 9321: '氘核燃料棒' }, 2210: { 9322: '反物质燃料棒', 9323: '奇异湮灭燃料棒' } };
+const launchMode = (t) => !!LAUNCH_RECIPE[t.id] && (Number(state.recipes?.[t.id]) === LAUNCH_RECIPE[t.id] || FUEL_RECIPES[t.id]?.[Number(state.recipes?.[t.id])] != null);
+const LAUNCH_UNIT = { 2311: ['帆/分', '每分钟弹射的太阳帆'], 2312: ['枚/分', '每分钟发射的火箭'], 2208: ['光子/分', '每分钟收的临界光子'], 2205: ['MW', '要多少 MW（一圈平均）'], 2209: ['MW', '要多少 MW（放电）'], 2204: ['MW', '要多少 MW（满负荷）'], 2211: ['MW', '要多少 MW（满负荷）'], 2210: ['MW', '要多少 MW（满负荷）'], 2203: ['MW', '要多少 MW'] };
 // 珍奇默认用上（worker.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体、氢、重氢设成外部供应，页面不记这些；
 // 玩家关掉的物品记进 state.rareOff，后台就照默认的来。量产计算器带过来的方案照那边选的配方，不再换，只把氢、重氢默认改成外部供应（'gas'）
 const AUTO_RAW = [1117, 1120, 1121]; // 有机晶体、氢、重氢：默认外部供应，关掉是在产线里做
+const ORGANIC = 1117; // 有机晶体：左栏和珍奇矿一起列
+/** 左栏珍奇矿的先后（同量产计算器）：可燃冰、金伯利矿石、分形硅石、有机晶体、光栅石、刺笋结晶、单极磁石 */
+const ORE_ORDER = (id) => (id === ORGANIC ? 1013.5 : id);
 /** 默认外部供应的那几样里名字是 name 的物品 ID（不是为 undefined） */
 const autoRawId = (name) => AUTO_RAW.find((id) => byId.get(id)?.name === name);
 const rareParams = () => ({ rare: handoff ? 'gas' : state.rare, rareOff: [...state.rareOff] });
@@ -1156,6 +921,22 @@ function setExt(name, on) {
     if (id) rareOffAdd(id);
   }
 }
+/**
+ * 开 / 关一组新配方（弹窗右边一列的一张卡、左栏的一种珍奇矿）：uses 是「物品:配方,物品:配方」；
+ * 开是这几样都换上，关是都改回默认，关掉的是珍奇（rare）时记下，后台不再默认开
+ */
+function setUses(uses, on, rare) {
+  for (const [item, r] of uses.split(',').map((p) => p.split(':').map(Number))) {
+    if (on) {
+      state.recipes[item] = r;
+      rareOffDrop(item);
+    } else {
+      delete state.recipes[item];
+      if (rare) rareOffAdd(item);
+    }
+  }
+}
+const usesAttr = (g) => g.uses.map((u) => `${u.item}:${u.recipe}`).join(',');
 function recipeGroups(d) {
   const goals = new Set(d.goals.map((g) => g.id));
   const groups = new Map();
@@ -1170,36 +951,28 @@ function recipeGroups(d) {
   return [...groups.values()];
 }
 function renderRecipes(d) {
-  const box = $('ext-recipes');
   const groups = recipeGroups(d);
   const live = (id) => d.edges.filter((e) => e.from === id && e.state !== 'dropped').map((e) => e.to);
   const raws = RAW_LIKE.map((id) => d.units.find((u) => u.id === id && u.state !== 'dropped')).filter(Boolean);
-  if (!groups.length && !raws.length) {
-    box.hidden = true;
-    return (box.innerHTML = '');
-  }
-  box.hidden = false;
-  const icon = (x) => (x ? pic(byId.get(x.id) ?? { name: x.name }) : '');
   const names = new Map([...d.goals, ...d.units].map((u) => [u.id, u.name]));
-  const users = (ids) => `<span class="rc-for">${ids.length ? `用于 ${esc([...new Set(ids)].map((id) => names.get(id) ?? byId.get(id)?.name ?? '').join('、'))}` : ''}</span>`;
-  const card = (attrs, on, tip, x, name, body) => `<button type="button" class="rc${on ? ' is-on' : ''}" style="--cat:${CAT_COLOR[byId.get(x?.id)?.type] || '#9aa5b1'}" ${attrs} aria-pressed="${on}" title="${esc(tip)}"><span class="rc-ico">${icon(x)}</span><span class="rc-name">${esc(name)}</span><span class="rc-state">${on ? '已开启' : ''}</span>${body}</button>`;
-  const ores = groups.filter((g) => g.ore);
-  const recipes = groups.filter((g) => !g.ore);
+  const users = (ids) => [...new Set(ids)].map((id) => names.get(id) ?? byId.get(id)?.name ?? '');
+  // 一张卡：x 是图标那样物品（{ id, name }），左边类别色照它的物品类型
+  const card = (attrs, on, tip, x, name, more) => ({ attrs, on, tip, type: byId.get(x?.id)?.type, icon: x ? pic(byId.get(x.id) ?? { name: x.name }) : '', name, ...more });
   const recipeCard = (g) => {
     const on = g.uses.every((u) => u.on);
     const what = g.uses.map((u) => `${u.name}改用「${u.recipeName}」（${u.line}）`).join('；');
-    return card(`data-uses="${g.uses.map((u) => `${u.item}:${u.recipe}`).join(',')}"${g.ore ? ' data-rare' : ''}`, on, `${g.ore ? `${g.name}：` : ''}${what}。点击${on ? '改回默认配方' : '开启'}`, g.icon, g.name, g.ore ? users(g.uses.map((u) => u.item)) : `<span class="rc-line">${esc(g.line)}</span>`);
+    return card(`data-uses="${usesAttr(g)}"${g.ore ? ' data-rare' : ''}`, on, `${g.ore ? `${g.name}：` : ''}${what}。点击${on ? '改回默认配方' : '开启'}`, g.icon, g.name, g.ore ? { uses: users(g.uses.map((u) => u.item)) } : { line: g.line });
   };
   const rawCard = (u) => {
     const on = u.state === 'external';
     const uses = live(u.id);
     const used = uses.length ? `，用于 ${uses.map((id) => names.get(id)).join('、')}` : '';
-    return card(`data-ext="${esc(u.name)}"`, on, `${u.name}：${on ? '当原矿，由外部供给' : '现在在产线里做'}${used}。点击${on ? '改回在产线里做' : '当原矿，由外部供给'}`, u, u.name, users(uses));
+    return card(`data-ext="${esc(u.name)}"`, on, `${u.name}：${on ? '当原矿，由外部供给' : '现在在产线里做'}${used}。点击${on ? '改回在产线里做' : '当原矿，由外部供给'}`, u, u.name, { uses: users(uses) });
   };
-  const top = [...ores.map(recipeCard), ...raws.map(rawCard)];
-  box.innerHTML =
-    (top.length ? `<h3>珍奇和原矿</h3><div class="rc-list">${top.join('')}</div>` : '') +
-    (recipes.length ? `<h3>新配方</h3><div class="rc-list">${recipes.map(recipeCard).join('')}</div>` : '');
+  renderSide($('ext-recipes'), [
+    { title: '珍奇和原矿', cards: [...groups.filter((g) => g.ore).map(recipeCard), ...raws.map(rawCard)] },
+    { title: '新配方', cards: groups.filter((g) => !g.ore).map(recipeCard) },
+  ]);
 }
 $('ext-recipes').addEventListener('click', (e) => {
   const b = e.target.closest('button.rc');
@@ -1212,202 +985,14 @@ $('ext-recipes').addEventListener('click', (e) => {
     if (on && name === '重氢' && Number(state.recipes[1121]) === FRAC_RECIPE) delete state.recipes[1121];
     $('suggest').hidden = true;
   } else {
-    // 珍奇和新配方：这几样都开着（卡片亮着，含珍奇默认开的）就都关掉，不然都开；关掉珍奇记下，后台不再默认开
-    const pairs = b.dataset.uses.split(',').map((p) => p.split(':').map(Number));
-    for (const [item, r] of pairs) {
-      if (on) {
-        delete state.recipes[item];
-        if (b.dataset.rare != null) rareOffAdd(item);
-      } else {
-        state.recipes[item] = r;
-        rareOffDrop(item);
-      }
-    }
+    // 珍奇和新配方：这几样都开着（卡片亮着，含珍奇默认开的）就都关掉，不然都开
+    setUses(b.dataset.uses, !on, b.dataset.rare != null);
   }
   saveSettings();
   renderSpec();
   requestChain();
 });
 
-// 悬停或聚焦一张卡：它和直接相连的卡（用它的产物、它的原料）亮着、别的淡下去，连着它的线变实色（画到最上面）、别的线淡下去，
-// 底部列出它供给谁、由谁供给；图里已经没有它（重画后）就恢复
-function focusItem(id) {
-  const d = chainData;
-  const box = $('tiers');
-  if (!d || !box) return;
-  const cards = [...box.querySelectorAll('.xt[data-id]')];
-  if (!cards.some((el) => Number(el.dataset.id) === id)) id = null;
-  extFocus = id;
-  box.classList.toggle('has-focus', id != null);
-  const live = extG?.edges ?? [];
-  const near = new Set(id == null ? [] : [id, ...live.filter((e) => e.from === id).map((e) => e.to), ...live.filter((e) => e.to === id).map((e) => e.from)]);
-  cards.forEach((el) => el.classList.toggle('near', near.has(Number(el.dataset.id))));
-  const svg = box.querySelector('.tree-links');
-  svg?.querySelectorAll('[data-to]').forEach((p) => p.classList.toggle('on', id != null && (Number(p.dataset.to) === id || p.dataset.from.split(' ').some((f) => Number(f) === id))));
-  if (id != null) svg?.firstElementChild?.append(...svg.querySelectorAll('.on')); // 挪到最上面，留在上下翻转的那一组里
-  const foot = $('ext-foot');
-  if (id == null) {
-    foot.innerHTML = foot.dataset.base || '';
-    return;
-  }
-  const names = new Map(extG.nodes.map((u) => [u.id, u.name]));
-  const down = live.filter((e) => e.from === id).map((e) => (e.via ? `${esc(names.get(e.to))}（同一组）` : `${esc(names.get(e.to))}${e.state === 'by' ? '（副产）' : ''} ${fmt(e.rate)}/分`));
-  const up = live.filter((e) => e.to === id && e.state !== 'by').map((e) => esc(names.get(e.from)));
-  const with_ = live.filter((e) => e.to === id && e.state === 'by').map((e) => esc(names.get(e.from))); // 出它的那组工厂（副产物、同组一起出的）
-  const node = extG.nodes.find((u) => u.id === id);
-  foot.innerHTML =
-    node?.state === 'by'
-      ? `<b>${esc(node.name)}</b>：${with_.join('、')}那组工厂的副产物 ${fmt(node.rate)}/分，单独一条带送出产线`
-      : `<b>${esc(names.get(id))}</b>${down.length ? ` → ${down.join('、')}` : ''}${with_.length ? `；和${with_.join('、')}同一组工厂出` : ''}${up.length ? `；原料来自 ${up.join('、')}` : node?.state === 'raw' ? `；${rawTag(node)}` : ''}`;
-}
-// 卡片之间的空处不算离开（不然鼠标移动时一闪一闪），移出整个画布才恢复
-for (const ev of ['mouseover', 'focusin'])
-  $('tiers').addEventListener(ev, (e) => {
-    const b = e.target.closest('.xt[data-id]');
-    if (b && Number(b.dataset.id) !== extFocus) focusItem(Number(b.dataset.id));
-  });
-$('tiers').addEventListener('mouseleave', () => focusItem(null));
-// 拖动画布：鼠标左键按住拖着看，移过 4 像素才算拖，松手时的那次 click 不算点；触摸、触控板滑动交给浏览器自己滚
-let pan = null;
-let panClick = false;
-$('tiers').addEventListener('pointerdown', (e) => {
-  const cv = e.target.closest('.tree-canvas');
-  if (e.pointerType !== 'mouse' || e.button !== 0 || !cv) return;
-  // 图比画布窄时两边的空白处也能拖；点在滚动条上的不管
-  const r = cv.getBoundingClientRect();
-  if (!e.target.closest('.tree-stage') && (e.clientX - r.left - cv.clientLeft >= cv.clientWidth || e.clientY - r.top - cv.clientTop >= cv.clientHeight)) return;
-  panClick = false;
-  pan = { cv, id: e.pointerId, x: e.clientX, y: e.clientY, left: cv.scrollLeft, top: cv.scrollTop, moved: false };
-});
-$('tiers').addEventListener('pointermove', (e) => {
-  if (!pan || e.pointerId !== pan.id) return;
-  if (!(e.buttons & 1)) return endPan(e); // 在别处松的手
-  const dx = e.clientX - pan.x;
-  const dy = e.clientY - pan.y;
-  if (!pan.moved) {
-    if (Math.hypot(dx, dy) <= 4) return;
-    pan.moved = true;
-    pan.cv.setPointerCapture(e.pointerId);
-    pan.cv.classList.add('is-panning');
-  }
-  pan.cv.scrollLeft = pan.left - dx;
-  pan.cv.scrollTop = pan.top - dy;
-});
-function endPan(e) {
-  if (!pan || e.pointerId !== pan.id) return;
-  if (pan.moved) {
-    pan.cv.classList.remove('is-panning');
-    panClick = true;
-    setTimeout(() => (panClick = false)); // 松手后紧跟着的 click 在这之前派发
-  }
-  pan = null;
-}
-$('tiers').addEventListener('pointerup', endPan);
-$('tiers').addEventListener('pointercancel', endPan);
-$('tiers').addEventListener('dragstart', (e) => e.preventDefault()); // 图标图片不要被拖走
-// 记下被点的卡在画布可视区里的位置，重画后让它留在原处
-function anchorOf(b) {
-  const cv = b.closest('.tree-canvas');
-  const wrap = cv.firstElementChild;
-  return { id: b.dataset.id, x: wrap.offsetLeft + b.offsetLeft * extZoom - cv.scrollLeft, y: wrap.offsetTop + b.offsetTop * extZoom - cv.scrollTop };
-}
-
-// 画布缩放：触控板两指捏合、按住 ⌘ / Ctrl 滚滚轮，以指针处为中心；画布右上角「− 100% + 全图」，点百分比回到 100%，
-// 「全图」缩到整张图放得下；画布里按 + − 0 也行。30%~150%，关了弹窗再开还是上次的比例。不按键的滚轮照旧滚动、按住拖照旧平移。
-// 卡片和连线照旧按原尺寸排，缩放的是外面一层（tree-zoom 按缩放后的大小占位，好让滚动条对得上）
-const ZOOM_STEPS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
-const ZOOM_TOOLS = '<div class="tree-tools" role="group" aria-label="缩放画布"><button type="button" data-tree-zoom="out" aria-label="缩小" title="缩小">−</button><button type="button" data-tree-zoom="reset" class="zoom-pct" title="回到 100%">100%</button><button type="button" data-tree-zoom="in" aria-label="放大" title="放大">+</button><button type="button" data-tree-zoom="fit" title="缩到整张图放得下">全图</button></div>';
-let extZoom = 1;
-/** 按 extZoom 设缩放：外层占缩放后的大小，里面的图整个缩放 */
-function sizeZoom(cv) {
-  const wrap = cv.firstElementChild;
-  const stage = wrap.firstElementChild;
-  wrap.style.width = `${parseFloat(stage.style.width) * extZoom}px`;
-  wrap.style.height = `${parseFloat(stage.style.height) * extZoom}px`;
-  stage.style.transform = extZoom === 1 ? '' : `scale(${extZoom})`;
-  const pct = cv.parentElement.querySelector('.zoom-pct');
-  if (pct) pct.textContent = `${Math.round(extZoom * 100)}%`;
-}
-/** 缩放到 z，画布可视区里 (fx, fy) 这一点下面的图不动（不给就是可视区中心） */
-function zoomExt(z, fx, fy) {
-  const cv = $('tiers').querySelector('.tree-canvas');
-  if (!cv) return;
-  const wrap = cv.firstElementChild;
-  z = Math.min(ZOOM_STEPS.at(-1), Math.max(ZOOM_STEPS[0], z));
-  fx ??= cv.clientWidth / 2;
-  fy ??= cv.clientHeight / 2;
-  const x = (cv.scrollLeft + fx - wrap.offsetLeft) / extZoom;
-  const y = (cv.scrollTop + fy - wrap.offsetTop) / extZoom;
-  extZoom = z;
-  sizeZoom(cv);
-  cv.scrollLeft = wrap.offsetLeft + x * z - fx;
-  cv.scrollTop = wrap.offsetTop + y * z - fy;
-}
-/** 按档位往大（dir 1）或往小（−1）走一档 */
-const stepZoom = (dir, fx, fy) => zoomExt(dir > 0 ? ZOOM_STEPS.find((z) => z > extZoom + 1e-6) ?? ZOOM_STEPS.at(-1) : ZOOM_STEPS.findLast((z) => z < extZoom - 1e-6) ?? ZOOM_STEPS[0], fx, fy);
-$('tiers').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-tree-zoom]');
-  if (!b) return;
-  const how = b.dataset.treeZoom;
-  if (how === 'in' || how === 'out') return stepZoom(how === 'in' ? 1 : -1);
-  if (how === 'reset') return zoomExt(1);
-  const cv = $('tiers').querySelector('.tree-canvas');
-  const stage = cv.firstElementChild.firstElementChild;
-  zoomExt(Math.min(1, cv.clientWidth / parseFloat(stage.style.width), cv.clientHeight / parseFloat(stage.style.height)));
-  cv.scrollLeft = 0;
-  cv.scrollTop = cv.scrollHeight;
-});
-// 指针在画布可视区里的位置
-const canvasPoint = (cv, e) => {
-  const r = cv.getBoundingClientRect();
-  return [e.clientX - r.left - cv.clientLeft, e.clientY - r.top - cv.clientTop];
-};
-let pinch = null; // Safari 的触控板捏合（gesture 事件）：开始时的缩放
-$('tiers').addEventListener(
-  'wheel',
-  (e) => {
-    const cv = e.target.closest('.tree-canvas');
-    if (!cv || !(e.ctrlKey || e.metaKey) || pinch != null) return;
-    e.preventDefault(); // 不让浏览器整页缩放
-    const [fx, fy] = canvasPoint(cv, e);
-    // 鼠标滚轮一格（deltaY 几十上百）走一档，触控板捏合（每次几个像素）连续缩放
-    if (e.deltaMode || Math.abs(e.deltaY) >= 50) stepZoom(-Math.sign(e.deltaY), fx, fy);
-    else zoomExt(extZoom * Math.exp(-e.deltaY * 0.01), fx, fy);
-  },
-  { passive: false },
-);
-$('tiers').addEventListener('gesturestart', (e) => {
-  if (!e.target.closest?.('.tree-canvas')) return;
-  e.preventDefault();
-  pinch = extZoom;
-});
-$('tiers').addEventListener('gesturechange', (e) => {
-  if (pinch == null) return;
-  e.preventDefault();
-  const cv = $('tiers').querySelector('.tree-canvas');
-  zoomExt(pinch * e.scale, ...canvasPoint(cv, e));
-});
-$('tiers').addEventListener('gestureend', () => (pinch = null));
-$('tiers').addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !e.target.closest('.tree-canvas, .tree-tools')) return;
-  if (e.key === '+' || e.key === '=') stepZoom(1);
-  else if (e.key === '-' || e.key === '_') stepZoom(-1);
-  else if (e.key === '0') zoomExt(1);
-  else return;
-  e.preventDefault();
-});
-$('tiers').addEventListener('click', (e) => {
-  if (panClick) return;
-  const b = e.target.closest('.xt');
-  if (!b || b.getAttribute('aria-disabled') === 'true') return;
-  const name = b.dataset.name;
-  setExt(name, !extOn(name));
-  extAnchor = anchorOf(b);
-  $('suggest').hidden = true;
-  saveSettings();
-  renderSpec();
-  requestChain();
-});
 $('ext-suggest').addEventListener('click', () => {
   if (!chainData) return;
   chainData.suggested.forEach((n) => state.ext.add(n));
@@ -1434,43 +1019,77 @@ function renderSpec() {
         <button type="button" class="target-btn" data-i="${i}" aria-haspopup="dialog" aria-label="更换目标 ${esc(name)}" title="点一下换目标">
           <span class="ibox">${it ? pic(it) : ''}</span><span class="pick-name">${esc(name)}</span>
         </button>
-        <label class="rate${ejMode(t) ? ' wide' : ''}"><input type="number" min="1" step="1" inputmode="numeric" data-i="${i}" value="${t.rate}" aria-label="${ejMode(t) ? `${esc(name)} 每分钟弹射的太阳帆` : `${esc(name)} 每分钟产量`}"><span>${ejMode(t) ? '帆/分' : '/分'}</span></label>
+        ${towerMode()
+          ? `<label class="rate"><input type="number" min="0.25" step="0.25" inputmode="decimal" data-i="${i}" data-belts="1" value="${t.belts ?? 1}" aria-label="${esc(name)} 要几带" title="1 带 = 传送带每分钟运的 × 站出货叠几层"><span>带</span></label>`
+          : `<label class="rate${launchMode(t) ? ' wide' : ''}"><input type="number" min="1" step="1" inputmode="numeric" data-i="${i}" value="${t.rate}" aria-label="${launchMode(t) ? `${esc(name)} ${LAUNCH_UNIT[t.id][1]}` : `${esc(name)} 每分钟产量`}"><span>${launchMode(t) ? LAUNCH_UNIT[t.id][0] : '/分'}</span></label>`}
         <button type="button" class="rm" data-i="${i}" aria-label="移除目标 ${esc(name)}"${many ? '' : ' hidden'}>×</button>
-      </li>`;
+      </li>${towerMode() ? `<li class="goal-rate" data-i="${i}" aria-live="polite"></li>` : ''}`;
     })
     .join('');
+  syncTowerRates();
   renderExtChips();
   renderMore();
 }
 /**
- * 左栏「外部供应」那一栏：外部供应的物品，开了新配方的物品也列在这里（在弹窗底部开关）。
- * 以前的目标用过的外部供应、新配方只在当前产线用得上时显示（免得越堆越多），按后台预告的 chainItems 筛；
+ * 左栏「外部供应」那一栏（同量产计算器的左栏）：外部供应的物品；这条线用着的珍奇矿一种一块「X：珍奇矿」（同弹窗右边一列的珍奇矿卡），
+ * × 是这个星球没有、用它的配方改回默认；开了不用珍奇的新配方的物品「X：新配方」；最后是用得上、还没开的珍奇矿，虚线，点一下用上。
+ * 以前的目标用过的外部供应、新配方只在当前产线用得上时显示（免得越堆越多），按后台预告的 chainItems 筛，珍奇矿照预告的 rareAlts（就是当前产线的）；
  * 看不见的照样记着，目标又用上时再出来。预告算不出产线（chainItems 为空）时全列
  */
 function renderExtChips() {
   // 第一份预告回来之前（刚打开页面）先不列，免得先列出一堆、再收掉；目标还没选好（不发预告）时照旧全列
   if (!forecastData && catalog.length && state.targets.every((t) => byId.get(t.id))) return ($('ext-list').innerHTML = '');
+  // 一塔一物：原料全从物流站来，只列出来看（后台预告的 supplied），不能删；目标开了新配方也列一块，要改切回直接生成
+  if (towerMode()) {
+    const t = state.targets[0];
+    const alt = t && state.recipes[t.id] != null && byId.get(t.id);
+    const chips = (forecastData?.supplied ?? []).map((n) => {
+      const x = catalog.find((c) => c.name === n);
+      return `<li>${x ? pic(x) : ''}${esc(n)}</li>`;
+    });
+    if (alt) chips.push(`<li class="rc-on">${pic(alt)}${esc(alt.name)}：新配方</li>`);
+    $('ext-list').innerHTML = chips.length ? chips.join('') : '<li class="none">无</li>';
+    return;
+  }
   const inChain = forecastData?.chainItems ? new Set(forecastData.chainItems) : null;
   const used = forecastData?.supplied ? new Set(forecastData.supplied) : null; // 设了外部供应、可现在没人用的（只有硫酸用精炼油、硫酸也设了）不列
   // 珍奇默认的（后台说的）一起列，刚关掉、后台还没回话的不列
   const autoExt = (forecastData?.autoExt ?? []).filter((n) => !state.rareOff.includes(autoRawId(n)));
   const autoRecipes = (forecastData?.autoRecipes ?? []).filter((id) => !state.rareOff.includes(id));
-  const ext = [...new Set([...state.ext, ...autoExt])].filter((n) => (!inChain || inChain.has(catalog.find((c) => c.name === n)?.id)) && (!used || used.has(n)));
+  let ext = [...new Set([...state.ext, ...autoExt])].filter((n) => (!inChain || inChain.has(catalog.find((c) => c.name === n)?.id)) && (!used || used.has(n)));
+  // 珍奇矿：照弹窗右边一列的分法（recipeGroups），一样换上了就算用着；后台还没回话时照页面刚改的设置算，点了马上变
+  const onNow = (u) => (state.recipes[u.item] != null ? Number(state.recipes[u.item]) === u.recipe : u.on && !state.rareOff.includes(u.item));
+  const ores = recipeGroups({ goals: [], recipes: forecastData?.rareAlts ?? [] })
+    .filter((g) => g.ore)
+    .map((g) => ({ id: g.ore.id, name: g.name, uses: g.uses, on: g.uses.some(onNow) }));
+  // 有机晶体（有矿脉）也算珍奇矿：设成外部供应（开采）的是用着，× 改回在产线里做；这条线自己在做的没开，点一下设成外部供应（同弹窗右边一列它那张卡）
+  const org = byId.get(ORGANIC)?.name;
+  const orgShown = ext.includes(org) || ((forecastData?.rareMade?.includes(ORGANIC) || used?.has(org)) && (!inChain || inChain.has(ORGANIC)));
+  if (org && orgShown) ores.push({ id: ORGANIC, name: org, uses: null, on: ext.includes(org) || extOn(org) });
+  ext = ext.filter((n) => n !== org);
+  ores.sort((a, b) => ORE_ORDER(a.id) - ORE_ORDER(b.id));
+  // 换上了用珍奇的配方的物品归珍奇矿那一块，别的新配方（空间翘曲器（高级）、重氢分馏这类）照旧一样一块
+  const byOre = new Set(ores.flatMap((o) => (o.uses ?? []).filter(onNow).map((u) => u.item)));
   const alts = [...new Set([...Object.keys(state.recipes).map(Number), ...autoRecipes])]
-    .filter((id) => !inChain || inChain.has(id))
+    .filter((id) => (!inChain || inChain.has(id)) && !byOre.has(id))
     .map((id) => byId.get(Number(id)))
     .filter(Boolean)
     .map((x) => `<li class="rc-on">${pic(x)}${esc(x.name)}：新配方<button type="button" data-recipe-off="${x.id}" aria-label="${esc(x.name)} 改回默认配方">×</button></li>`);
-  $('ext-list').innerHTML =
-    ext.length || alts.length
-      ? ext
-          .map((n) => {
-            const x = catalog.find((c) => c.name === n);
-            return `<li>${x ? pic(x) : ''}${esc(n)}<button type="button" data-ext="${esc(n)}" aria-label="移除外部供应 ${esc(n)}">×</button></li>`;
-          })
-          .concat(alts)
-          .join('')
-      : '<li class="none">无</li>';
+  const oreIcon = (o) => pic(byId.get(o.id) ?? { name: o.name });
+  const oreOn = (o) =>
+    `<li>${oreIcon(o)}${esc(o.name)}：珍奇矿<button type="button" ${o.uses ? `data-ore-off="${usesAttr(o)}"` : `data-ext="${esc(o.name)}"`} title="这个星球没有：用它的配方换成别的" aria-label="${esc(o.name)}：这个星球没有">×</button></li>`;
+  const oreOff = (o) =>
+    `<li class="off"><button type="button" class="rare" ${o.uses ? `data-ore-on="${usesAttr(o)}"` : `data-ext-on="${esc(o.name)}"`} aria-pressed="false" title="${esc(o.name)}：这个星球有的话点一下就用上">${oreIcon(o)}${esc(o.name)}：珍奇矿</button></li>`;
+  const chips = [
+    ...ext.map((n) => {
+      const x = catalog.find((c) => c.name === n);
+      return `<li>${x ? pic(x) : ''}${esc(n)}<button type="button" data-ext="${esc(n)}" aria-label="移除外部供应 ${esc(n)}">×</button></li>`;
+    }),
+    ...ores.filter((o) => o.on).map(oreOn),
+    ...alts,
+    ...ores.filter((o) => !o.on).map(oreOff),
+  ];
+  $('ext-list').innerHTML = chips.length ? chips.join('') : '<li class="none">无</li>';
 }
 // 折叠起来的「集装」「物流站格子」在标题上显示当前取值
 function renderMore() {
@@ -1478,7 +1097,7 @@ function renderMore() {
 }
 // 宽度、长度上限：第一格是能填的数（0 是不限，别的数自己填），后面是 25、50、100。
 // 填的数存在那一格单选的 value 里（0 存成空，即不限），存设置、带去后台都走单选，后台按数用（worker.js 的 maxWidth、maxHeight）
-const LIMITS = ['maxwidth', 'maxheight', 'aspect'];
+const LIMITS = ['aspect'];
 const limitOwn = (name) => document.querySelector(`input[name="${name}"][data-own]`);
 const limitNum = (name) => limitOwn(name).parentElement.querySelector('.limit-num');
 /** 把上限设成 v：0、空是不限；25、50、100 勾上那一格（能填的那格回到 0），别的数写进能填的那格并勾上它。长宽比留一位小数，宽/长取整 */
@@ -1513,33 +1132,39 @@ function initLimits() {
     }));
   }
 }
-// 长宽比上限和宽度、长度上限容易打架：开了长宽比，宽、长回到不限；开了宽或长，长宽比回到不限
+// 长宽比改了：存设置（宽度、长度上限拿掉了，长、宽跟着「建设纬度」走）
 $('spec').addEventListener('change', (e) => {
-  const name = e.target?.name;
-  if (!['aspect', 'maxwidth', 'maxheight'].includes(name)) return;
-  const set = (n, v) => {
-    const el = document.querySelector(`input[name="${n}"][value="${v}"]`);
-    if (el && !el.checked) el.checked = true;
-  };
-  if (name === 'aspect' && e.target.value) ['maxwidth', 'maxheight'].forEach((n) => setLimit(n, 0));
-  if ((name === 'maxwidth' || name === 'maxheight') && e.target.value) setLimit('aspect', 0);
+  if (e.target?.name !== 'aspect') return;
   syncOptionSelects();
   readOptions();
   saveSettings();
   renderMore();
 });
 document.querySelectorAll('input[name="station"]').forEach((el) => el.addEventListener('change', renderMore));
-$('labstack').addEventListener('change', () => {
-  $('labstack').value = labStackOf($('labstack').value);
+// 左栏「燃料」：换的是目标那种发电建筑的配方（每种燃料一个），设置照常存
+document.getElementById('fuel-opts').addEventListener('change', (e) => {
+  const el = e.target.closest('input[name="fuel"]');
+  const t = state.targets?.find((x) => FUEL_RECIPES[x.id] && launchMode(x));
+  if (!el || !t) return;
+  state.recipes[t.id] = Number(el.value);
   readOptions();
   saveSettings();
-  renderMore();
+  renderSpec();
 });
-// 「物流方式」的子选项：箱子的两项只在传送带+箱子时有，翘曲器格只在接物流站时有（站出货叠几层在顶栏「物流站」的二级菜单里）
+$('wind').addEventListener('change', () => {
+  $('wind').value = windOf($('wind').value);
+  readOptions();
+  saveSettings();
+});
+$('lumino').addEventListener('change', () => {
+  $('lumino').value = luminoOf($('lumino').value);
+  readOptions();
+  saveSettings();
+});
+// 「物流方式」的子选项：物流配送器只在传送带+箱子时有，翘曲器格只在接物流站时有（站出货叠几层、仓的大小在顶栏「物流方式」的二级菜单里）
 function togglePile() {
   const station = document.querySelector('input[name="station"]:checked')?.value;
   const boxed = !station && !!document.querySelector('input[name="supply"]:checked')?.value; // 「物流方式」选了传送带+箱子
-  $('supply-field').hidden = !boxed; // 箱子（左侧一列仓组）的大小只在传送带+箱子时有
   $('dist-field').hidden = !boxed; // 物流配送器：同上
   $('warper-field').hidden = station !== 'ils'; // 翘曲器格只在接星际物流站时有意义（增产剂格不用选：喷增产剂就留）
   // 全息信标只在接物流站（行星内站、星际站）时能开：不接站时停在「关」、灰掉，接回站时换回原来选的
@@ -1552,6 +1177,15 @@ function togglePile() {
 }
 document.querySelectorAll('input[name="station"], input[name="supply"]').forEach((el) => el.addEventListener('change', togglePile));
 $('ext-list').addEventListener('click', (e) => {
+  // 珍奇矿：× 是这种矿的新配方都改回默认，虚线那块点了都换上（同弹窗右边一列它那张卡）；有机晶体虚线那块点了设成外部供应
+  const ore = e.target.closest('button[data-ore-off], button[data-ore-on], button[data-ext-on]');
+  if (ore) {
+    if (ore.dataset.extOn != null) setExt(ore.dataset.extOn, true);
+    else setUses(ore.dataset.oreOff ?? ore.dataset.oreOn, ore.dataset.oreOn != null, true);
+    saveSettings();
+    renderSpec();
+    return;
+  }
   const off = e.target.closest('button[data-recipe-off]');
   if (off) {
     delete state.recipes[off.dataset.recipeOff];
@@ -1696,8 +1330,9 @@ $('preview-tabs').addEventListener('click', (e) => {
 
 /** 页面设置 → 后台的 params（生成和预告共用；生成时另加 again） */
 function buildParams() {
-  const params = { targets: state.targets.map((t) => ({ target: t.id, rate: t.rate })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams() };
+  const params = { targets: state.targets.map((t) => ({ target: t.id, rate: goalAmount(t) })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams() };
   for (const name of OPTION_NAMES) params[name] = state[name];
+  params.lat = state.lat.join(','); // 「建设纬度」选的那一档（worker.js 的 zoneOf）
   // 喷增产剂：1/2/3（含旧设置）是增产，1|speed 之类是加速；拆成等级、模式给后台
   const [sprayLevel, sprayMode] = String(params.spray || '0').split('|');
   params.spray = Number(sprayLevel) || 0;
@@ -1705,6 +1340,8 @@ function buildParams() {
   params.stationPrefs = state.stationPrefs; // 翘曲器格、增产剂格改过的设置（物流站简介里改的，出蓝图照这个设）
   params.orient = 'h';
   params.labstack = state.labstack;
+  params.lumino = state.lumino;
+  params.wind = state.wind;
   params.lang = window.dsphcLang === 'en' ? 'en' : 'zh'; // 蓝图里那座全息信标的字（web/src/beacon.js）
   return params;
 }
@@ -1733,7 +1370,9 @@ function renderForecast() {
   const d = forecastData;
   if (!d || d.error || !d.machines) return ($('forecast').textContent = '');
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
-  const rest = [d.seconds > 0 && !handoff?.beltless && !bigLine(d) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
+  const rest = [d.seconds > 0 && !flatMode() && !bigLine(d) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
+  // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）
+  if (d.tower) rest.unshift(`产量 ${fmt(d.tower.rate * d.tower.sheets)}/分${d.tower.stack > 1 ? `（${d.tower.stack} 份叠成一张）` : ''}${d.tower.sheets > 1 ? `（要贴 ${d.tower.sheets} 张，每张 ${fmt(d.tower.rate)}/分）` : ''}`);
   $('forecast').textContent = `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
 }
 $('spec').addEventListener('submit', (e) => {
@@ -1745,14 +1384,14 @@ $('spec').addEventListener('submit', (e) => {
     setStatus(catalog.length ? '先点左上角选一个目标产物。' : '物品列表还在加载，稍等一秒再点。', true);
     return;
   }
-  const badRate = state.targets.findIndex((t) => !(t.rate > 0));
+  const badRate = state.targets.findIndex((t) => !(goalAmount(t) > 0));
   if (badRate >= 0) {
-    setStatus('每分钟产量需要是正数。', true);
+    setStatus(towerMode() ? '要几带需要是正数。' : '每分钟产量需要是正数。', true);
     document.querySelector(`#goals input[data-i="${badRate}"]`)?.focus();
     return;
   }
   saveSettings();
-  if (handoff?.beltless) return genFlat(); // 量产计算器「生成无带蓝图」带过来的：出无带蓝图
+  if (flatMode()) return genFlat(); // 排法选了无带生成（量产计算器「生成无带蓝图」带过来的也是）：出无带蓝图
   const params = buildParams();
   $('go').disabled = true; // 等预告回来这一下别再点
   freshForecast(params).then((d) => {
@@ -1775,7 +1414,6 @@ function plan(params) {
   const key = JSON.stringify(params);
   params.again = presses.get(key) ?? 0;
   presses.set(key, params.again + 1);
-  $('labstack').value = state.labstack;
   lastParams = params;
   setBusy(true);
   reqId++;
@@ -1885,7 +1523,7 @@ function regenFlat() {
   flatPending ||= new Promise((ok, fail) => {
     flatWait = (d) => (d.error ? fail(new Error(d.error)) : ok(d.text));
     flatKeep = true;
-    requestBeltless({ params: { ...flatReq.params, stationPrefs: state.stationPrefs }, stationEdits: flat.edits, ...arrangement() });
+    requestBeltless({ params: { ...flatReq.params, stationPrefs: state.stationPrefs }, stationEdits: flat.edits, copies: flat.copies, latKey: flat.latKey, ...arrangement() }); // 那一档、份数照出图时的（拖过的位置是那一份的）
   }).finally(() => (flatPending = null));
   return flatPending;
 }
@@ -1908,12 +1546,31 @@ function showFlat(data, keepView = false) {
   if (data.check.warnings.length) console.info('[dsp-handcraft] 无带蓝图检查提醒：\n' + data.check.warnings.map((x) => `- ${x}`).join('\n'));
   // 不接站时回信回来之前又拖过的，图上照拖到的画
   const place = keepView && flat?.place && !parts ? flat.place : data.zone && { side: data.zone.side, offset: data.zone.offset };
-  flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
+  flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, copies: data.copies ?? 1, latKey: data.lat?.key ?? null, crossStations: data.crossStations ?? null, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
+  // 按「建设纬度」查出来的（图高、图宽超了那档的纬度带，东西向压窄了会撞）：贴的时候游戏会拦或者撞，别的检查只进控制台，这几条写在状态栏
+  const latErr = data.lat || data.cross ? issues.filter((e) => /^(?:[^：]*：)?(图高|图宽|东西向按|.*连到别的区)/.test(e)) : [];
+  const per = data.lat?.perPlanet ?? 0;
+  const planetNote = data.lat && per > 0 && data.copies > per ? `；一颗星球${data.lat.name}这一片放得下 ${per} 份，${data.copies} 份要 ${Math.ceil(data.copies / per)} 颗星球` : '';
+  const copiesNote = data.copies > 1 && data.lat?.fits ? `。一张放不下${data.lat.name}的纬度带（${data.lat.rows} 行），分 ${data.copies} 份粘贴，每份一样，产量各是 1/${data.copies}${planetNote}` : '';
+  const L = data.lat;
+  const latNote = !L ? ''
+    : L.why === 'whole' ? `。整条线一张放得下${L.name}，出的是单张：贴在${L.name}（${L.from}°~${L.to}°），别转 90°`
+    : L.why === 'nocross' ? `。跨线排不了（线北那条带连一小块都放不下），照${L.name}（${L.from}°~${L.to}°）排、贴在${L.name}，别转 90°`
+    : L.picked.length > 1 ? `。选了${L.picked.join('、')}：这张先按${L.name}（${L.from}°~${L.to}°）排，选中的几片都能贴，贴的时候别转 90°`
+    : `。按${L.name}（${L.from}°~${L.to}°）最窄的格子排的，贴的时候别转 90°`;
+  // 跨线蓝图（连着选相邻的两档）：两区、各是一条完整的线、贴的时候吸在分割线上
+  const C = data.cross;
+  const pct = (x) => Math.round(x * 100);
+  const crossNote = !C ? '' : `无带蓝图生成好了，复制就能用。这是跨 ${C.line}° 分割线的两区蓝图：线南 ${C.south.w}×${C.south.h}（${C.south.name}），线北 ${C.north.w}×${C.north.h}（${C.north.name}），两块各是一条完整的无带线（各自的带子区、物流站、供电），产量线南占 ${pct(C.south.share)}%、线北占 ${pct(C.north.share)}%。贴的时候游戏把它吸在 ${C.line}° 线上，只能东西挪、转 180°，别转 90°${data.copies > 1 ? `。一张装不下整条线，分 ${data.copies} 份粘贴，每份一样，产量各是 1/${data.copies}${C.perPlanet > 0 && data.copies > C.perPlanet ? `；一颗星球沿这条线放得下 ${C.perPlanet} 份，${data.copies} 份要 ${Math.ceil(data.copies / C.perPlanet)} 颗星球` : ''}` : ''}`;
   if (!flatWait)
     setStatus(
       data.zone?.shiftRejected ? '拖到的位置放不下（压到机器、和别的块重叠或两站太近），照原来的位置出了'
-      : `无带蓝图生成好了，复制就能用；${parts ? '物流站、中间产物带可以各自拖到别处' : '带子区可以围着机器拖到别的边上'}，复制时照拖到的位置出${data.zone?.limitMiss ? '。宽、长上限守不住，照最接近的出了' : ''}`,
-      !!data.zone?.shiftRejected,
+      : C && latErr.length ? `跨线蓝图出了，但${latErr[0]}${latErr.length > 1 ? `；还有 ${latErr.length - 1} 处，见控制台` : ''}`
+      : C ? crossNote
+      : data.lat?.fits === false && data.copies > 1 ? `这条线在${data.lat.name}放不下：分到每种机器只剩一台，一份还有 ${data.lat.height} 行高，${data.lat.name}的纬度带只有 ${data.lat.rows} 行。换低一点的纬度再出`
+      : latErr.length ? `无带蓝图出了，但${latErr[0]}${latErr.length > 1 ? `；还有 ${latErr.length - 1} 处，见控制台` : ''}`
+      : `无带蓝图生成好了，复制就能用；${parts ? '物流站、中间产物带可以各自拖到别处' : '带子区可以围着机器拖到别的边上'}，复制时照拖到的位置出${data.zone?.limitMiss && !data.lat ? '。宽、长上限守不住，照最接近的出了' : ''}${copiesNote}${latNote}`,
+      !!data.zone?.shiftRejected || latErr.length > 0 || data.lat?.fits === false,
     );
   last = null; // 楼层、线路、物流站、工厂小窗这些只给自己排的图
   Object.assign(view, { level: 'all', focus: '', selected: '', factory: '', station: null, machine: null });
@@ -1960,7 +1617,7 @@ function showFlat(data, keepView = false) {
 function fillFlatPorts() {
   if (!flat) return;
   const listOf = (ids) => ids.map((id) => esc(byId.get(id)?.name ?? id)).join('、');
-  const stations = flat.zone?.stations;
+  const stations = flat.zone?.stations ?? flat.crossStations;
   if (!stations) {
     $('ports').innerHTML =
       (flat.zone?.stationSkip ? `<li class="err">${flat.zone.stationSkip === 'spray' ? '喷了增产剂的线还接不了物流站（喷涂机和增产剂带要跟着挪）' : '物流站接不上'}，带子区的口照原样留着</li>` : '') +
@@ -1980,7 +1637,7 @@ function fillFlatPorts() {
     return Number.isFinite(st.x) && ps
       ? `<li>物流站 ${k + 1}（中心第 <span class="num">${st.x}</span> 列、第 <span class="num">${st.y}</span> 行）：${items}。${ps}</li>`
       : `<li>物流站 ${k + 1}：${items}</li>`;
-  }).join('') + warperNote(flat.zone.warper, stations.findIndex((st) => st.warper) + 1);
+  }).join('') + warperNote(flat.zone?.warper, stations.findIndex((st) => st.warper) + 1);
 }
 /** 接站时翘曲器怎么放的（station.js 的 linkWarpers）；home：存翘曲器的是第几座站 */
 function warperNote(w, home) {
@@ -2059,7 +1716,7 @@ function partFits(k, d) {
 }
 let zoneLive = null; // 正在拖：不接站时 { c: 按下时带子区的中心（游戏坐标）, place: 拖到的 }；接了站时 { part 第几块, d 拖到的格数 }
 function grabZone(el) {
-  if (!flat?.dom) return false;
+  if (!flat?.dom || !flat.zone) return false; // 跨线蓝图不能拖（两块各有带子区、物流站）
   if (!flat.moves) return !!el.closest?.('.bl-zone, .bl-zone-marks');
   const g = el.closest?.('.bl-part');
   if (!g) return false;
@@ -2649,6 +2306,12 @@ function fillPorts(d) {
   $('ports').innerHTML = [...stores, ...lines].join('') || '<li>没有外部接口。</li>';
 }
 
+/** 按哪片纬度排的（结果的 zone）：检查栏写一句，贴的时候别转 90°；直接生成、阵列、一塔一物都用 */
+function zoneNote(d) {
+  if (d.zone?.picked?.length > 1) return `<li>选了${esc(d.zone.picked.join('、'))}：跨过分割线的蓝图还在做，这张先按${esc(d.zone.name)}（${d.zone.from}°~${d.zone.to}°）排，选中的几片都能贴。贴的时候别转 90°。</li>`;
+  if (d.zone) return `<li>按${esc(d.zone.name)}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。</li>`;
+  return '';
+}
 function fillNotes(d) {
   const li = [];
   if (d.array) {
@@ -2656,7 +2319,8 @@ function fillNotes(d) {
     for (const e of d.check.errors) li.push(`<li class="err">${esc(e)}</li>`);
     if (d.check.warnings.length) console.info('[dsp-handcraft] 检查提醒：\n' + d.check.warnings.map((x) => `- ${x}`).join('\n'));
     for (const n of d.array.notes) li.push(`<li>${esc(n)}</li>`);
-    if (d.array.plan?.engine === 'ejector') li.push(`<li>${esc(d.array.legend ?? '')}</li>`);
+    li.push(zoneNote(d));
+    if (['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'tower', 'fuel', 'wind'].includes(d.array.plan?.engine)) li.push(`<li>${esc(d.array.legend ?? '')}</li>`);
     else if (d.array.plan?.engine === 'anneal') li.push('<li>图中字母是各个氢循环（每个接物流站一个出站口、一个进站口）；三角指向分馏塔的产物口。半层的是重氢跨过回程带的那一节，1 层的是增产剂带，分在 L2、L3 查看。</li>');
     else li.push('<li>图中 A~D 是四个氢循环（各接物流站一个出站口）；三角指向分馏塔的产物口。原图的高架有两种高度（0.5 和 1 层），分在 L2、L3 查看。</li>');
     $('notes').innerHTML = li.join('');
@@ -2708,7 +2372,7 @@ function fillNotes(d) {
     if (o.alt) dev.push(`另一个方向 ${o.alt.width}×${o.alt.height}、${o.alt.area} 格、传送带 ${o.alt.belts}${o.alt.feasible ? '' : '（不可行）'}`);
   }
   if (!d.metrics.power) li.push('<li>没放供电，贴好后自己补。</li>');
-  if (d.latitude && !d.latitude.high) li.push(`<li>${esc(d.latitude.factory)}按赤道的紧凑间距排，只能贴在赤道附近。要贴到高纬度，左栏「高纬度间距展开」选「兼容」。</li>`);
+  li.push(zoneNote(d));
   const ad = d.addons;
   if (ad?.spray) {
     // 增产剂从哪进：只说哪几座物流站（站口编号进控制台），没有站时从边缘入口
@@ -2939,9 +2603,7 @@ function applyHandoff() {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`);
     if (el) el.checked = true;
   }
-  $('labstack').value = state.labstack;
-  // 无带蓝图不退火：「搜索力度」用不上
-  if (handoff.beltless) document.querySelector('fieldset[data-name="effort"]').hidden = true;
+  setRadio('labstack', state.labstack);
   // 地址里的方案只用一次：刷新页面时保留自己后来的改动（设置已经存下了）
   history.replaceState(null, '', location.pathname + location.search);
 }
@@ -2983,6 +2645,12 @@ initLimits();
 loadSettings();
 showBar(!state.barOff);
 if (handoff) applyHandoff();
+// 量产计算器带过来的是每分钟产量：「生成无带蓝图」带过来的按无带生成，别的按直接生成
+if (handoff) {
+  state.layout = handoff.beltless ? 'flat' : 'line';
+  setRadio('layout', state.layout);
+}
+applyLayout();
 initView();
 syncOptionSelects(); // 单选按读到的设置勾好了，图纸上方那排按钮跟着写
 renderMore();

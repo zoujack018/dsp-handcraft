@@ -21,6 +21,11 @@ const FOOT = { smelter: 2.4, assembler: 3.2, lab: 4.3, fractionator: 2.4, ejecto
 export function footprint(g) {
   if (g.kind === 'chemical') return { w: (g.w ?? 8) - 0.4, h: (g.below ?? 1) + (g.above ?? 1) + 0.4, dy: ((g.above ?? 1) - (g.below ?? 1)) / 2 };
   if (g.kind === 'collider') return { w: (g.w ?? 10) - 0.4, h: (g.h ?? 5) - 0.4, dy: ((g.above ?? 2) - (g.below ?? 2)) / 2 };
+  if (g.kind === 'silo') return { w: 8.6, h: 7.6, dy: Math.sign((g.above ?? 0) - (g.below ?? 0)) * 0.72 }; // 垂直发射井：碰撞体主体，往背面偏（正面两角不画）
+  if (g.kind === 'receiver') return { w: 7.4, h: 7.4, dy: 0 }; // 射线接收站：盘面 7.48 格见方（离地 4.5 m，带子、分流器在底下）
+  if (g.kind === 'exchanger') return { w: 6.2, h: 6.2, dy: 0 }; // 能量枢纽：主体 6.21 格见方（顶上 9.31 格、离地 5.6 m）
+  if (g.kind === 'solar') return { w: 2.7, h: 2.7, dy: 0 }; // 太阳能板 2.79 格见方
+  if (g.kind === 'generator') return { w: g.w ?? 6, h: g.h ?? 3, dy: g.dy ?? 0 }; // 燃料发电阵列：火电、聚变朝东 6.6 × 3.3，人造恒星 6.84 见方（fuel.js 的 fuelModel 给）
   if (g.kind === 'refinery') return { w: (g.w ?? 2.8) - 0.2, h: (g.h ?? 5.4) - 0.2, dy: g.shift?.[1] ?? 0 }; // 原油精炼厂：长条，往南偏（gamedata.js）
   const s = FOOT[g.kind] ?? 3;
   return { w: s, h: s, dy: 0 };
@@ -167,7 +172,7 @@ export function factoryShape(kind, cx, cy, w, h, o) {
     s += seg(rx - r - 0.35, y0 + 0.5, rx - r - 0.35, y1 - 0.5, FINE, THIN);
     return s + (letter ? label(lx, cy, 1.05, rx - r - 0.35 - x0 - 0.3) : '');
   }
-  if (kind === 'ejector') return s + (letter ? label(cx, cy, 1.1, w - 0.6) : ''); // 电磁轨道弹射器：还没有专门的图形，先是方块
+  if (kind === 'ejector' || kind === 'silo' || kind === 'receiver' || kind === 'exchanger' || kind === 'solar' || kind === 'generator') return s + (letter ? label(cx, cy, 1.1, w - 0.6) : ''); // 电磁轨道弹射器、垂直发射井、射线接收站：还没有专门的图形，先是方块
   if (kind === 'fractionator') {
     const dir = (o.yaw ?? 90) > 180 ? -1 : 1; // 朝右（yaw 90）的塔产物口在右边，朝左（yaw 270）的在左边
     s += ring(cx, cy, w * 0.33, FINE, MED, PAPER) + `<path d="M${F3(cx + dir * w * 0.36)} ${F3(cy - 0.2)}L${F3(cx + dir * (w * 0.5 - 0.12))} ${F3(cy)}L${F3(cx + dir * w * 0.36)} ${F3(cy + 0.2)}Z" fill="${FINE}"/>`;

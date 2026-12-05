@@ -80,3 +80,9 @@ export function portRays(L, skip = null) {
 }
 /** portRays 往布局外延伸几格 */
 const RAY_OUT = 64;
+
+/** 按纬度区排时东西向最窄的格宽（graph.js 给每组记的 latEw，gamedata.js 的 latZone），不按区排时 null */
+export function zoneEw(L) {
+  for (const p of L.pos.values()) return p.g.latEw ?? null;
+  return null;
+}

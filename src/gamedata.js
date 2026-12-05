@@ -283,17 +283,65 @@ const FACTORY_KIND = {
 };
 
 /**
+ * 按纬度区排（zone，LAT_ZONES 的 key）时换的几何：同一块里相邻两台按游戏的建造盒（GAME_BOXES）在那区最窄的格上也不撞。
+ * 赤道那区让开了带边上 15 行（最窄 0.918），换得少，见 ZONE_GEOMETRY_EQUATOR；中纬、高纬、极地用这一套（极地最窄的 0.829 也够）。化工厂、量子化工厂隔 8（建造盒宽 6.61，要格宽 ≥ 0.826，量子化工厂和化工厂一样大，game-rules 第 35 条），
+ * 两边各空 1 列（本体按 9 列占格子：东边建造盒到 +3.42，带子的碰撞球要离开 0.18 格）；原油精炼厂隔 4（宽 2.79）；
+ * 对撞机隔 10（宽 8.20、往西偏 0.56），本体按 11 列占格子（西边建造盒到 −4.66，西边那列放带子会撞），块左边空 1 列；
+ * 研究站隔 6（宽 4.46，隔 5 要 0.891，赤道带 27° 以北就撞），右边空的那列夹带也用；大型储物仓隔 6（宽 4.66）。
+ * 熔炉隔 3（要 0.769）、制造台隔 4（要 0.760）、小型储物仓、储液罐不用换。块和块交界照建造盒另补空列（graph.js 的 latL / latR，layout/positions.js）
+ */
+const ZONE_GEOMETRY = {
+  2309: { pitch: 8, center: 4, trailing: 1, bodyWidth: 9 },
+  2317: { pitch: 8, center: 4, trailing: 1, bodyWidth: 9 },
+  2308: { pitch: 4, center: 2, trailing: 1, bodyWidth: 5 },
+  2310: { pitch: 10, center: 6, trailing: 2, bodyWidth: 11 },
+  2901: { pitch: 6 },
+  2902: { pitch: 6 },
+  2102: { pitch: 6 },
+};
+/**
+ * 赤道（南北纬 23.4° 以内，最窄 0.918）：研究站隔 5（要 0.891）、对撞机隔 9（0.911）、制造台右边紧挨熔炉（0.892）、电力感应塔进制造台的缝（0.879）都还行；
+ * 化工厂隔 8（隔 7 要 0.944），右边空一列（东边建造盒到 +3.42，那列的带子、塔离中心 4 格刚够）；精炼厂隔 4（隔 3 要 0.930），右边空一列；
+ * 对撞机西边那列放带子要离中心 6 格（建造盒到 −4.66），本体按 11 列占格子、块左边空 1 列、右边空 3 列（中心 6，块宽 9n + 3）；大型储物仓隔 6
+ */
+const ZONE_GEOMETRY_EQUATOR = {
+  2309: { pitch: 8 },
+  2308: { pitch: 4 },
+  2310: { pitch: 9, center: 6, trailing: 3, bodyWidth: 11 },
+  2102: { pitch: 6 },
+};
+/**
+ * 极地（最窄 0.829）再加的：带子紧挨制造台（离中心 2 格）要格宽 ≥ 0.852，极地不够，制造台按本体 5 列占格子（两台中间那 1 格缝不走带子），
+ * 块右边多空 1 列（左右两头的空列离中心 2 格，也不走带子）
+ */
+const POLAR_GEOMETRY = Object.fromEntries([2303, 2304, 2305, 2318].map((id) => [id, { trailing: 1, bodyWidth: 5 }]));
+/**
  * latitude：'high' 时化工厂、量子化工厂、原油精炼厂用高纬度版的间距（GEOMETRY_HIGH_LATITUDE），'equator' 用赤道压缩的间距，别的工厂不变。
  * 这里默认 'equator' 是工厂本来的几何（独立检查、体积测试按碰撞体查，和间距无关）；规划默认用哪套看 calculate() 的 latitude。
  * 这三种的返回值带 latitude，说明这次按哪套间距排。
+ * zone：按纬度区排（LAT_ZONES 的 key）时不看 latitude，换 ZONE_GEOMETRY，返回值带 zone
  */
-export function factory(id, latitude = 'equator') {
+export function factory(id, latitude = 'equator', zone = null) {
   const kind = FACTORY_KIND[id];
   if (!kind) throw new Error(`未知工厂 ID ${id}`);
   const it = ITEMS.get(id);
-  const high = latitude === 'high' ? GEOMETRY_HIGH_LATITUDE[id] : null;
-  const geo = kind === 'store' ? STORE_GEOMETRY[id] : { ...FACTORY_GEOMETRY[kind], ...GEOMETRY_BY_ID[id], ...high };
-  return { id, name: it.name, speed: it.speed, kind, ...geo, bodyHeight: (geo.bodyBelow ?? 1) + (geo.bodyAbove ?? 1) + 1, ...(id in GEOMETRY_HIGH_LATITUDE ? { latitude: high ? 'high' : 'equator' } : null) };
+  const high = !zone && latitude === 'high' ? GEOMETRY_HIGH_LATITUDE[id] : null;
+  const base = kind === 'store' ? STORE_GEOMETRY[id] : { ...FACTORY_GEOMETRY[kind], ...GEOMETRY_BY_ID[id], ...high };
+  const geo = zone ? { ...base, ...(zone === 'equator' ? ZONE_GEOMETRY_EQUATOR : ZONE_GEOMETRY)[id], ...(zone === 'polar' ? POLAR_GEOMETRY[id] : null) } : base;
+  return { id, name: it.name, speed: it.speed, kind, ...geo, bodyHeight: (geo.bodyBelow ?? 1) + (geo.bodyAbove ?? 1) + 1, ...(zone ? { zone } : id in GEOMETRY_HIGH_LATITUDE ? { latitude: high ? 'high' : 'equator' } : null) };
+}
+/** 游戏建造盒朝北时往西、往东伸出建筑位置多少格（GAME_BOXES 各框取最远的；没有数的建筑返回 null） */
+export function gameReach(id) {
+  const boxes = GAME_BOXES.get(id);
+  if (!boxes) return null;
+  return { west: Math.max(...boxes.map((b) => -b.x0)), east: Math.max(...boxes.map((b) => b.x1)) };
+}
+/** 按纬度区 zone 排时这台工厂往西、往东要占多少格（游戏建造盒 ÷ 那区最窄的格宽）：{ latL, latR }，没有数的返回 null */
+export function latReach(id, zone) {
+  const r = gameReach(id);
+  if (!r) return null;
+  const e = latZone(zone).ew;
+  return { latL: r.west / e, latR: r.east / e };
 }
 /** 这台工厂有没有高纬度版（化工厂、量子化工厂、原油精炼厂） */
 export const hasHighLatitude = (id) => id in GEOMETRY_HIGH_LATITUDE;
@@ -392,17 +440,95 @@ export function narrowestEW(rows) {
   return r;
 }
 export const STATION_EW_RATIO = narrowestEW(16);
+/**
+ * 纬度区（网页左栏「建设纬度」，用户 2026/12/05 定：赤道 / 中纬 / 高纬 / 极地）：每区是 LAT_BANDS 里的几条带。
+ * 选了哪区，蓝图就按那区最窄的格（带的北沿，ew）排东西向间距，单张的图高不超过那区最矮那条带的行数（rows）、宽不超过一圈的格数（cells），
+ * 整张落在带里、不跨分割线。赤道让开带边上 edge 行（用户 12/05：「赤道最边缘的 15 格……设为禁区」，南北纬 23.4° 以内，
+ * 最窄 0.918；那一条留给赤道 + 中纬的跨线蓝图）。
+ * 极地只算到 75.6°（两条 15 行的带）：再往北的带只有 10 行、5 行，放不下产线。82.8° 往北还有 4 条 5 行的带（100、80、40、20 格），LAT_BANDS 不列
+ */
+export const LAT_ZONES = { equator: { name: '赤道', bands: [0], edge: 15 }, mid: { name: '中纬', bands: [1] }, high: { name: '高纬', bands: [2, 3] }, polar: { name: '极地', bands: [4, 5] } };
+export const LAT_ZONE_KEYS = Object.keys(LAT_ZONES);
+/**
+ * 纬度区 key（equator / mid / high / polar）→ { key, name, bands（能用的那几条带，赤道让开了边上的行）, rows 单张最高几行, cells 单张最宽几格（一圈的格数）,
+ * ew 最窄格宽, from / to 纬度（°） }
+ */
+export function latZone(key) {
+  const z = LAT_ZONES[key];
+  if (!z) throw new Error(`不认识的纬度区 ${key}（有：${LAT_ZONE_KEYS.join(' ')}）`);
+  const bands = z.bands.map((i) => (z.edge ? { ...LAT_BANDS[i], lo: LAT_BANDS[i].lo + z.edge, hi: LAT_BANDS[i].hi - z.edge } : LAT_BANDS[i]));
+  return {
+    key,
+    name: z.name,
+    bands,
+    rows: Math.min(...bands.map((b) => b.hi - b.lo + 1)),
+    cells: Math.min(...bands.map((b) => b.cells)),
+    ew: Math.min(...bands.map(bandRatio)),
+    from: +(Math.max(0, bands[0].lo - 1) * 0.36).toFixed(1),
+    to: +(bands.at(-1).hi * 0.36).toFixed(1),
+  };
+}
+/**
+ * 跨线蓝图（连着选相邻的两档，用户 12/05：「相邻几档=跨线蓝图」）跨的那条分割线和两边的带：南边那档最北的一条带、北边那档最南的一条带，
+ * 整条用（赤道那条 161 行全用，用户 12/05：赤道 + 中纬时用上带边上那 15 行）。每条带同 latZone 的形状 { key, name, bands, rows, cells, ew, from, to }，
+ * ew 是那条带最窄处（靠北的边）的格宽。返回 { line 分割线纬度（°）, south, north, southKey, northKey }；不是相邻的两档返回 null
+ */
+export function crossBands(keys) {
+  const ks = [...new Set(keys)].sort((a, b) => LAT_ZONE_KEYS.indexOf(a) - LAT_ZONE_KEYS.indexOf(b));
+  if (ks.length !== 2 || LAT_ZONE_KEYS.indexOf(ks[1]) - LAT_ZONE_KEYS.indexOf(ks[0]) !== 1) return null;
+  const [s, n] = [Math.max(...LAT_ZONES[ks[0]].bands), Math.min(...LAT_ZONES[ks[1]].bands)];
+  const band = (i, zone) => {
+    const b = LAT_BANDS[i];
+    return { key: `band${i}`, name: `${LAT_ZONES[zone].name}那条带（一圈 ${b.cells} 格）`, bands: [b], rows: b.hi - b.lo + 1, cells: b.cells, ew: bandRatio(b), from: +(Math.max(0, b.lo - 1) * 0.36).toFixed(1), to: +(b.hi * 0.36).toFixed(1) };
+  };
+  return { line: +(LAT_BANDS[s].hi * 0.36).toFixed(1), south: band(s, ks[0]), north: band(n, ks[1]), southKey: ks[0], northKey: ks[1] };
+}
+/**
+ * 游戏的建造盒（out/colliders，模型的 buildColliders 前 5 个、不含总框；game-rules 第 35 条）：朝北（yaw 0）时相对建筑位置，
+ * x 东、y 北（格，赤道上一格 1.2566 m）、z 高（m，从建筑底座算起；蓝图 z 每 1 是 LEVEL_M）。贴蓝图时每个建造盒和别的建筑的建造盒做精确的有向盒相交，
+ * 没有余量；传送带按带子位置往上 0.2 m、半径 0.23 m 的球查（BELT_BALL）；分拣器只和分拣器互撞（这里不列）。
+ * 纬度检查（emit/latitude.js）拿它按纬度区最窄的格把东西向压窄了查
+ */
+const box = (x0, x1, y0, y1, z0, z1) => ({ x0, x1, y0, y1, z0, z1 });
+const SMELTER_BOX = [box(-1.154, 1.154, -1.154, 1.154, -0.5, 3.7)];
+const ASSEMBLER_BOX = [box(-1.52, 1.52, -1.52, 1.52, -0.32, 4.68)];
+const CHEM_BOX = [box(-3.183, -0.796, -1.226, 1.194, 0, 6.6), box(-2.268, 3.303, -1.273, 2.228, 0, 3.6), box(1.989, 3.422, -0.533, 1.456, 0, 3)];
+const LAB_BOX = [box(-2.228, 2.228, -2.228, 2.228, 0.1, 3.9)];
+const STATION_BOX = [box(-3.183, 3.183, -2.188, 2.188, 0, 26), box(-2.188, 2.188, -3.183, 3.183, 0, 26)];
+export const GAME_BOXES = new Map([
+  ...[2302, 2315, 2319].map((id) => [id, SMELTER_BOX]),
+  ...[2303, 2304, 2305, 2318].map((id) => [id, ASSEMBLER_BOX]),
+  [2309, CHEM_BOX],
+  [2317, CHEM_BOX],
+  [2308, [box(-1.389, 1.401, -3.104, 2.626, -0.55, 10.35)]],
+  [2310, [box(-4.655, 3.541, -2.4, 2.311, 1.37, 13.03), box(-4.138, 3.502, -2.212, 2.212, 0, 2)]],
+  [2901, LAB_BOX],
+  [2902, LAB_BOX],
+  [2103, STATION_BOX],
+  [2104, STATION_BOX],
+  [2212, [box(-2.746, 2.746, -2.746, 2.746, 6, 7), box(-1.05, 1.068, -1.194, 1.194, 0, 6)]],
+  [2201, [box(-0.239, 0.239, -0.239, 0.239, 0, 5.8)]],
+  [2204, [box(-2.109, 1.154, -3.104, 3.502, -0.5, 3.5)]],
+  [2313, [box(-0.279, 0.279, -1.273, 1.512, 0, 0.9), box(-0.279, 0.279, -1.273, 0.318, 0, 2.5)]],
+  [2040, [box(-0.398, 0.398, -0.139, 1.094, 0, 2.52), box(-0.398, 0.398, -1.154, 1.154, 0, 1)]],
+  [2101, [box(-1.194, 1.194, -1.194, 1.194, 0.1, 2.5)]],
+  [2102, [box(-2.328, 2.328, -1.552, 1.552, -0.15, 3.75)]],
+  [2106, [box(-1.791, 1.791, -1.194, 1.194, 0, 3.93), box(-1.791, 1.791, -1.791, 1.791, 0, 1.4)]],
+  [2107, [box(-1.233, 1.233, -1.313, 1.313, 0.15, 2.05)]],
+]);
+/** 传送带的碰撞球：带子位置往上 lift m、半径 r m（游戏代码，game-rules 第 35、38 条） */
+export const BELT_BALL = { lift: 0.2, r: 0.23 };
 /** 两座站中心偏 (dx, dy) 格（dx 东西）按最窄格宽折算后的格数，和 STATION_GAP 比（规划器、拼接用） */
 export const stationSpan = (dx, dy, ew = STATION_EW_RATIO) => Math.hypot(dx * ew, dy);
 /**
  * 两座站中心偏 (dx, dy) 格（dx 东西），贴在高 rows 行的蓝图能到的最坏纬度时的三维直线距离（m）和那条带的北沿纬度（°）：
- * 每条够高的带都把北边那座放在带的最北一行（东西向最窄），底座离地 0.2 m（独立检查用）
+ * 每条够高的带都把北边那座放在带的最北一行（东西向最窄），底座离地 0.2 m（独立检查用）；bands 给了就只看这几条带（纬度区，latZone）
  */
-export function stationWorstM(dx, dy, rows) {
+export function stationWorstM(dx, dy, rows, bands = LAT_BANDS) {
   const R = 200.2;
   const dir = (lon, lat) => [Math.cos(lat) * Math.sin(lon), Math.sin(lat), -Math.cos(lat) * Math.cos(lon)];
   let best = { m: Infinity, deg: 0 };
-  for (const b of LAT_BANDS) {
+  for (const b of bands) {
     if (b.hi - b.lo + 1 < Math.max(rows, Math.abs(dy) + 1)) continue;
     const p = dir(0, b.hi * ROW_RAD);
     const q = dir((Math.abs(dx) * 2 * Math.PI) / b.cells, (b.hi - Math.abs(dy)) * ROW_RAD);
@@ -423,6 +549,13 @@ export const STATION_CLEAR = 4;
  * 所以禁区只到南北错开 4 行（game-rules 第 39 条）
  */
 export const STATION_EW = { x: 5, y: 3 };
+/**
+ * 按纬度区排时（ew 东西向最窄的格宽）卫星配电站的格子离物流站中心东西向多少列以内不行：站的建造盒（东西 3.18 格）加配电站顶盘（2.75 格），
+ * 按最窄的格折算；赤道上就是 STATION_EW.x（中心要隔 7），极地要隔 8
+ */
+export const stationEwX = (ew = 1) => Math.max(STATION_EW.x, Math.ceil((3.183 + 2.746) / ew - 1e-9) - 2);
+/** 两座物流站按哪个东西向格宽折算（stationSpan）：照旧 STATION_EW_RATIO，按纬度区排、那区比它还窄时（极地）按那区的 */
+export const stationEwRatio = (ew) => (ew && ew < STATION_EW_RATIO ? ew : STATION_EW_RATIO);
 /**
  * 判物流站和工厂碰撞时站身的半宽（格）。站身占 7×7，但制造台本体紧贴站身（中心隔 5）实测能放，
  * 而制造台碰撞体确实大于 3 格（两台隔 3 撞，按 3.2 算），按 3.5 + 1.6 > 5 会误报，所以站这边取 3.4。
@@ -473,6 +606,12 @@ export function powerHugs(powerItemId, g) {
  * 熔炉、制造台、单层研究站可以贴（pad 都是 0，margin 为 null）。
  */
 export function substationPad(g) {
+  const r = substationPad0(g);
+  const z = zonePowerPad(2212, g);
+  if (!z || !['left', 'right', 'below', 'above'].some((k) => z[k] > r.pad[k])) return r;
+  return { ...r, pad: Object.fromEntries(['left', 'right', 'below', 'above'].map((k) => [k, Math.max(r.pad[k], z[k] ?? 0)])) };
+}
+function substationPad0(g) {
   // 化工厂左边、下沿紧贴撞，别的方向能贴；叠层研究站右边、上面紧贴和斜角都撞（单层能贴），四周都留；
   // 对撞机右边、上面隔 1 格能放，左边、下面隔 1 格还撞（按隔 2 留，隔 2 没量，推断）
   if (g.kind === 'chemical') return { pad: { left: 1, right: 0, below: 1, above: 0 }, margin: { left: 0.5, right: 0, below: 0.5, above: 0 } };
@@ -482,6 +621,43 @@ export function substationPad(g) {
   if (g.kind === 'refinery') return { pad: { left: 2, right: 2, below: 1, above: 2 }, margin: { left: 1.5, right: 1.5, below: 1, above: 1.5 } };
   if (g.kind === 'smelter' || g.kind === 'assembler' || g.kind === 'lab') return { pad: { left: 0, right: 0, below: 0, above: 0 }, margin: null };
   return { pad: { left: 1, right: 1, below: 0, above: 0 }, margin: null };
+}
+/**
+ * 按纬度区排时（组带 latEw，graph.js）供电设施（2201 电力感应塔、2212 卫星配电站）离这组工厂东西向还要在本体外多让几格：{ left, right }。
+ * 照游戏的建造盒（GAME_BOXES，高度有交叠的才算：配电站的顶盘 6~7 m 只碰叠层研究站、化工厂左边的塔、精炼厂、对撞机这种高的，
+ * 叠层研究站按叠的层数算高）在那区最窄的格上不碰；只管本体那几行，上下照 substationPad。不按纬度区排时返回 null
+ */
+export function zonePowerPad(power, g) {
+  const fb = g.latEw && GAME_BOXES.get(g.factoryId);
+  const pb = GAME_BOXES.get(power);
+  if (!fb || !pb) return null;
+  const lift = g.kind === 'lab' ? LEVEL_M * (g.levelZ || 3) * ((g.levels ?? 1) - 1) : 0;
+  let east = 0;
+  let west = 0;
+  let north = 0;
+  let south = 0;
+  for (const b of fb)
+    for (const f of pb) {
+      if (!(b.z0 < f.z1 && f.z0 < b.z1 + lift)) continue;
+      east = Math.max(east, (b.x1 - f.x0) / g.latEw);
+      west = Math.max(west, (f.x1 - b.x0) / g.latEw);
+      north = Math.max(north, b.y1 - f.y0);
+      south = Math.max(south, f.y1 - b.y0);
+    }
+  const hw = ((g.bodyWidth ?? 3) - 1) / 2;
+  const near = power === 2212 ? 1 : 0; // 设施中心离它占的最近那格几格（配电站 3×3）
+  const pad = (k) => Math.max(0, Math.ceil(k - 1e-9) - 1 - near - hw);
+  // 南北向不随纬度变，但东西向让多了以后斜角上会碰：配电站在本体外几行的斜角（比如对撞机西北角，顶盘南北还压进 0.06 格）也要让开。
+  // 上下多让的行只占本体那几列加左右让的列（power.js 的 mark），所以照南北够不着的行数补
+  const rows = (k, body) => Math.max(0, Math.ceil(k - 1e-9) - 1 - near - body);
+  return power === 2212 ? { left: pad(west), right: pad(east), below: rows(south, g.bodyBelow ?? 1), above: rows(north, g.bodyAbove ?? 1) } : { left: pad(west), right: pad(east) };
+}
+/**
+ * 卫星配电站顶盘（5.49 格见方、离地 6~7 m）那一截高度的带子离配电站中心要多远：{ x 东西向这么多格以内不行, y 南北 }。
+ * 赤道上两个方向都是 SUBSTATION_DISK.reach；ew 是东西向最窄的格宽（按纬度区排时），顶盘半宽 2.746 加带子碰撞球 0.23 m
+ */
+export function diskReach(ew = 1) {
+  return { x: Math.max(SUBSTATION_DISK.reach, Math.ceil((2.746 + BELT_BALL.r / CELL_M) / ew - 1e-9) - 1), y: SUBSTATION_DISK.reach };
 }
 /**
  * 分拣器在工厂一端的落点（相对工厂中心）。off = 分拣器所在列（接的那格带子的 x）− 工厂中心。
@@ -543,6 +719,12 @@ export const BOX_SLOT = {
 export const TANK_PORT = { 0: [0, 1.11], 1: [1.15, 0], 2: [0, -1.11], 3: [-1.15, 0] };
 /** 储液罐北、南口出来的两节带子（照参考图）：口上那节在中心外 1.113 格、高 0.0037，下一节在外 1.987 格、高 0.0117，再下一节才落到外 3 格的整格上 */
 export const TANK_STUB = { port: 1.113, mid: 1.987, zPort: 0.0037, zMid: 0.0117 };
+/**
+ * data/Buildings.json 里没有的建筑的模型号（从用户蓝图里读的：test/fixtures、out/one-tower/ref 共 115 张，2026/12/05）。
+ * 蓝图里模型号写 0 或写错，游戏贴图生成预览时崩（BlueprintUtils.InitBuildPreviewByBPData 报 NullReferenceException，用户 12/05 实测）。
+ * 四向分流器有三种样子（38、39、40），别的都是一种；出蓝图用第一个，独立检查认这几个
+ */
+export const EXTRA_MODELS = { 2212: [68], 2040: [257], 2401: [664], 2107: [371], 2106: [121], 2102: [52], 2204: [54], 2314: [119], 2020: [38, 39, 40] };
 export const STORE_BODY = { 2101: { w: 2.4, h: 2.4, lift: 2, cap: 30 }, 2102: { w: 4.4, h: 2.4, lift: 3, cap: 60 }, 2106: { w: 3.5, h: 3.5, lift: 3 } };
 export const DISTRIBUTOR_LIFT = { 2101: 1.875, 2102: 2.981 };
 /**
@@ -610,6 +792,12 @@ export const BUILDING_BODY = new Map([
   [2212, { w: 3, h: 3, sx: 0, sy: 0 }],
   [2204, { w: 3.5, h: 6.5, sx: -0.5, sy: 0 }],
   [2311, { w: 4.34, h: 4.34, sx: 0, sy: 0 }], // 电磁轨道弹射器（弹射器阵列，src/launch）：建造盒 4.34 格见方
+  [2312, { w: 11.94, h: 9.07, sx: 0, sy: 1.43 }], // 垂直发射井：正面两角之间 11.94 宽，朝向 0 时北到 +5.97、南到 −3.10（out/colliders 模型 74）
+  [2208, { w: 7.48, h: 7.48, sx: 0, sy: 0 }], // 射线接收站：盘面十字的外接方（out/colliders 模型 73）
+  [2209, { w: 9.31, h: 9.31, sx: 0, sy: 0 }], // 能量枢纽：顶上 9.31 格见方（out/colliders 模型 45）
+  [2205, { w: 2.79, h: 2.79, sx: 0, sy: 0 }], // 太阳能板（模型 55）
+  [2211, { w: 3.5, h: 6.5, sx: -0.5, sy: 0 }], // 微型聚变发电站：建造盒和火力发电厂一样（out/colliders 模型 118、54）
+  [2210, { w: 6.84, h: 6.84, sx: 0, sy: 0 }], // 人造恒星：离地 2.5 m 起的十字的外接方（out/colliders 模型 56）
 ]);
 /** 建筑 id 摆在 (x, y)、朝向 yaw 时碰撞框盖住中心的格子，逐个交给 put(gx, gy)；不认识的建筑不算 */
 export function bodyCells(id, x, y, yaw, put) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 打包网页：蓝图生成器的后台线程和页面逻辑都内联进一个 HTML 文件（仓库根目录的 index.html），双击即可离线打开。
-// 量产计算器在 calc/：web/calc 里的原样抄过去（make-icons.py 除外），另加英文模式用的 calc-en.js（web/src/i18n/calc.js 打包）；
+// 量产计算器在 calc/：web/calc 里的原样抄过去（make-icons.py 除外），另加英文模式用的 calc-en.js（web/src/i18n/calc.js 打包）
+// 和外部供应弹窗的 calc-ext.js（web/src/calc-ext.js 打包，依赖图和生成器共用 web/src/ext-graph.js）；
 // 计算器点「生成蓝图」在弹层里开同语言的生成器，生成器开头引入 calc/bridge.js（最上面「返回计算器」、排好了告诉计算器）。
 // 网站（GitHub Pages 放本仓库）中文、英文各一套入口：生成器 index.html 和 en/index.html，计算器 calc/index.html 和 en/calc/index.html；
 // 游戏机制实测一页 tips/index.html 和 en/tips/index.html（静态文字）。头上的标签、根目录的 sitemap.xml、robots.txt 见 web/site.js。
@@ -10,9 +11,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { sitePage, calcPage, tipsPage, sitemap, robots } from './site.js';
+import vanilla from '../data/Vanilla.json' with { type: 'json' };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const bundle = async (entry) => {
+const bundle = async (entry, define = {}) => {
   const r = await esbuild.build({
     entryPoints: [path.join(root, entry)],
     bundle: true,
@@ -23,12 +25,15 @@ const bundle = async (entry) => {
     write: false,
     legalComments: 'none',
     logLevel: 'error',
+    define,
   });
   return r.outputFiles[0].text;
 };
 
 const workerSrc = await bundle('web/src/worker.js');
 const calcEn = await bundle('web/src/i18n/calc.js');
+// 计算器的外部供应弹窗：卡片的类别色按游戏物品类型，计算器自己的数据里没有，打包时带上（物品 ID → 类型）
+const calcExt = await bundle('web/src/calc-ext.js', { ITEM_TYPES: JSON.stringify(Object.fromEntries(vanilla.items.map((i) => [i.ID, i.Type]))) });
 const appSrc = await bundle('web/src/app.js');
 // 防止脚本里出现 </script> 提前结束标签
 const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1');
@@ -48,13 +53,14 @@ const calcFiles = fs.readdirSync(calcDir).filter((f) => !f.endsWith('.py') && !f
 fs.mkdirSync(path.join(root, 'calc'), { recursive: true });
 for (const f of calcFiles) fs.copyFileSync(path.join(calcDir, f), path.join(root, 'calc', f));
 fs.writeFileSync(path.join(root, 'calc/calc-en.js'), calcEn);
+fs.writeFileSync(path.join(root, 'calc/calc-ext.js'), calcExt);
 const calcHtml = fs.readFileSync(path.join(calcDir, 'index.html'), 'utf8');
 for (const [lang, file] of [['zh', 'calc/index.html'], ['en', 'en/calc/index.html']]) {
   const html = calcPage(calcHtml, lang);
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), html);
 }
-console.log(`已生成计算器 calc/index.html、en/calc/index.html，${calcFiles.length + 1} 个文件放进 calc/（英文模式 calc-en.js ${(calcEn.length / 1024).toFixed(0)} KB）`);
+console.log(`已生成计算器 calc/index.html、en/calc/index.html，${calcFiles.length + 1} 个文件放进 calc/（英文模式 calc-en.js ${(calcEn.length / 1024).toFixed(0)} KB，外部供应弹窗 calc-ext.js ${(calcExt.length / 1024).toFixed(0)} KB）`);
 for (const [lang, file] of [['zh', 'tips/index.html'], ['en', 'en/tips/index.html']]) {
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), tipsPage(lang));

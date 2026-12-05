@@ -1,0 +1,669 @@
+// 燃料发电阵列（消耗页）：火力发电厂、微型聚变发电站、人造恒星，按要多少 MW 铺正好的台数。不走排产线的搜索。
+//
+// 分拣器接口照用户的蓝图量（游戏贴蓝图时按分拣器两头对着哪个口、朝向对不对来认口，BuildTool_BlueprintPaste；game-rules 第 27、55 条）：
+//   火力发电厂、微型聚变发电站（模型 54、118，建造盒一样 3.26 × 6.61 格）：朝向 0 时西面 0~2 号口（离中心 1.685 格，横向 +0.8 / 0 / −0.8），
+//     东面 3 号口（+0.692，横向 0）、4 号口（+0.692，+0.8）；横向那 0.8 是米折成赤道的格，朝东、朝西时在东西向，图上要除以格宽。
+//   人造恒星（模型 56）：2 号口在朝向 0 时的南面、离中心 1.789 格（「人造恒星10x2」）。
+// 分拣器一律南北向（南北向的格子不随纬度变）。物流站在西南角，一条燃料带从站东面中间的口（10 号）出来，东西向蛇形走完（同弹射器阵列 ejector.js）。
+//   火电、聚变（用户 2026/12/05：「可以首尾相接，后一个直接从前一个肚子里取货，能接多长看分拣器多快」，摆法照用户的火电组 test/fixtures/ref-thermal-bank.bp.txt）：
+//     一条链南北一列、相邻两台隔 4 格；链头离带 3 格，带上两个分拣器送进链头的 1、0 号口，往后每一节两个分拣器从上一台的 3、4 号口取、
+//     送进下一台的 1、0 号口（都长 1）。带南的链朝东（yaw 90）往南接，带北的链朝西（yaw 270）往北接，南北两边错开半个东西间距。
+//     一条链最多几台：两个分拣器（按长 1 的速度）运得过来的那么多（plan/sorters.js 的 SORTER_SPEED ÷ 每台每分钟烧的燃料）。
+//     带和带之间要放下两边的链：2 × (3 + 4 × (台数 − 1) + 1.15) 格。
+//   人造恒星：北排朝北（yaw 0）中心在带北 4 格、分拣器长 2，南排朝南（yaw 180）中心在带南 3 格、长 1（两排中心隔 7，十字隔开 0.16 格），
+//     南排往东错开 2 格（北排分拣器离北排恒星 4 格 = 5.03 m，够不着它 5 m 的覆盖，要靠南排那座）；十字离地 2.5 m 起，带子、分拣器从底下过；
+//     带和带隔 14 格。纬度带太矮（极地 15 行）放不下两排时只排带北一排（中心在带北 3 格、长 1，同原图），带和带隔 7 格。
+//   东西间距按「建设纬度」那一片最窄的格：建造盒东西宽（火电 6.60、恒星 6.84 格）÷ 格宽再加 0.1，取整往上。
+// 发电建筑自己就是电线杆（游戏数据：火电、聚变连接 11.75 m、覆盖 4.5 m，人造恒星 15 m、5 m；覆盖按贴地的水平距离，PowerSystem）：
+//   彼此连成一张网，也给分拣器供电（分拣器的插头在取料那头，game-rules 第 33 条）；站和喷涂机另放一座电力感应塔（站北 5 格）
+//   或卫星配电站（站北 6 格），照左栏的供电，接进发电建筑那张网。
+// 发电（游戏代码 PowerGeneratorComponent）：火电 2.16 MW（烧掉 2.7 MW 的燃料）、聚变 15 MW、人造恒星 72 MW（奇异湮灭燃料棒翻倍 144 MW）。
+//   喷增产剂：能增产的燃料（煤、精炼油、氢、液氢燃料棒、氘核燃料棒……）每台多发 12.5% / 20% / 25%，烧燃料的速度不变；
+//   反物质、奇异湮灭燃料棒只能加速：功率和烧燃料都 ×1.25 / 1.5 / 2。喷涂机骑在站口后面那段带上，增产剂带照弹射器阵列。
+import { toStr, fromStr } from '../codec/parser.js';
+import { GAME_VERSION } from '../emit/blueprint.js';
+import { powerReach, CELL_M } from '../plan/power.js';
+import { SORTER_SPEED } from '../plan/sorters.js';
+import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, records, zoneOpt, zoneNote } from './common.js';
+import { BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation, SORTER_HW, SORTER_TRIM } from './check.js';
+
+/** 燃料：热值（MJ）、能不能增产（反物质、奇异湮灭燃料棒只能加速）、人造恒星烧它功率翻倍（游戏数据 HeatValue、Productive，PowerGeneratorComponent） */
+export const FUELS = {
+  1006: { name: '煤矿', mj: 2.7, productive: true },
+  1109: { name: '高能石墨', mj: 6.75, productive: true },
+  1114: { name: '精炼油', mj: 4.5, productive: true },
+  1120: { name: '氢', mj: 9, productive: true },
+  1801: { name: '液氢燃料棒', mj: 54, productive: true },
+  1802: { name: '氘核燃料棒', mj: 600, productive: true },
+  1803: { name: '反物质燃料棒', mj: 7200, productive: false },
+  1804: { name: '奇异湮灭燃料棒', mj: 72000, productive: false, double: true },
+};
+/** 增产剂让能增产的燃料多发多少（incTableMilli，Mk.I~III） */
+export const EXTRA = [0, 0.125, 0.2, 0.25];
+
+/** 三种发电建筑：发电、烧燃料的功率（MW）、能烧的燃料（第一种是默认）、电线杆连接 / 覆盖（m）、排法、建造盒东西宽（米折成赤道的格） */
+export const GENS = {
+  2204: { id: 2204, model: 54, name: '火力发电厂', mw: 2.16, burn: 2.7, fuels: [1006, 1109, 1114, 1120, 1801], link: 11.75, cover: 4.5, geo: 'chain', width: 6.604 },
+  2211: { id: 2211, model: 118, name: '微型聚变发电站', mw: 15, burn: 15, fuels: [1802], link: 11.75, cover: 4.5, geo: 'chain', width: 6.604 },
+  2210: { id: 2210, model: 56, name: '人造恒星', mw: 72, burn: 72, fuels: [1803, 1804], link: 15, cover: 5, geo: 'star', width: 6.844 },
+};
+
+/** 各口在朝向 0 时离中心的位置 [东, 北]（格；东西那一维是米折成赤道的格） */
+const SLOT_POSE = {
+  chain: { 0: [-1.685, 0.8], 1: [-1.685, 0], 2: [-1.685, -0.8], 3: [0.692, 0], 4: [0.692, 0.8] },
+  star: { 2: [0, -1.789] },
+};
+/** 朝向 yaw 的建筑，自己坐标里的 (px, py) 转到图上（顺时针，同 check.js 的 boxesOf） */
+const turn = (px, py, yaw) => {
+  const t = ((Math.round(yaw) % 360) + 360) % 360;
+  return t === 90 ? [py, -px] : t === 180 ? [-px, -py] : t === 270 ? [-py, px] : [px, py];
+};
+/** 建筑 u（{x, y, yaw}）的口 slot 在图上的位置（东西按格宽 ew 放大） */
+const slotAt = (geo, u, slot, ew) => {
+  const [tx, ty] = turn(...SLOT_POSE[geo][slot], u.yaw);
+  return [u.x + tx / ew, u.y + ty];
+};
+/** 建造盒在图上占的范围（东西按格宽放大）：[x0, x1, y0, y1] */
+function bodyRect(id, u, ew) {
+  let r = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const p of boxesOf({ itemId: id, yaw: [u.yaw] })) {
+    r = [Math.min(r[0], u.x + (p.x - p.hx) / ew), Math.max(r[1], u.x + (p.x + p.hx) / ew), Math.min(r[2], u.y + p.y - p.hy), Math.max(r[3], u.y + p.y + p.hy)];
+  }
+  return r;
+}
+
+/** 链（火电、聚变）：链头离带几格、相邻两台隔几格 */
+const CHAIN = { head: 3, step: 4 };
+/** 人造恒星每一侧：中心离带 dy、朝向、分拣器长度 */
+const STAR = {
+  up: { dy: 4, yaw: 0, len: 2 },
+  down: { dy: -3, yaw: 180, len: 1 },
+  upOnly: { dy: 3, yaw: 0, len: 1 },
+  row: 14,
+  rowUp: 7,
+  stagger: 2,
+};
+
+const PORT = { slot: 10, dx: 2 }; // 站东面中间的口：口上那节带子在站中心东边 2 格
+const COATER_X = 6;
+const PRO_SLOT = 8;
+const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];
+const NODE_AT = { tesla: { x: 0, y: 5 }, substation: { x: 0, y: 6 } }; // 配电站顶盘 5.49 格见方、离地 6 m，离站身北沿 0.07 格
+
+/** 命令行的默认：火力发电厂烧煤、极速带、极速分拣器、星际站出货叠 4 层、电力感应塔、不喷、赤道（网页照左栏和顶上的选项传） */
+const DEFAULTS = { gen: 2204, fuel: null, spray: 0, belt: 3, sorter: 2013, station: 'ils', pile: 4, power: 'tesla', warper: false, zone: 'equator', maxWidth: null, maxHeight: null, maxAspect: null };
+
+/** 一台每分钟、满负荷：发多少 MW、烧几个燃料 */
+export function perUnit(genId, fuelId, spray = 0) {
+  const G = GENS[genId];
+  const F = FUELS[fuelId];
+  const boost = F.double ? 2 : 1;
+  const mw = G.mw * boost * (F.productive ? 1 + EXTRA[spray] : SPRAY[spray].speed);
+  const fuelPerMin = ((G.burn * boost * (F.productive ? 1 : SPRAY[spray].speed)) * 60) / F.mj;
+  return { mw, fuelPerMin };
+}
+
+/**
+ * 一张图的排法：rows 条带，每条带每一侧 m 列（链）或 m 个位（人造恒星），共 n 台；L 一条链最多几台（人造恒星为 1）；mode 'both' | 'up'（人造恒星只排带北）。
+ * 返回 { rows, row 带和带隔几格, xL, xR 带子东西两头, units: [{ x, y, yaw, r, feeds: [{ from: 'belt' | 上一台的下标, fromSlot, slot, pick, drop, len }] }] }，
+ * units 按顺着带子的先后排（链里从链头往下）
+ */
+function layout(n, L, rows, m, o, mode) {
+  const ew = o.zone.ew;
+  const geo = GENS[o.gen].geo;
+  const P = o.pitch;
+  const cols = [];
+  let row, xS, xN;
+  if (geo === 'chain') {
+    row = Math.ceil(2 * (CHAIN.head + CHAIN.step * (L - 1) + 1.154) + 0.3);
+    // 第一列离站：南边链头的建造盒西沿要让开站身（3.18）、喷的时候让开增产剂带（x = 5）和喷涂机前后两格；北边链头同样让开站身
+    xS = Math.ceil(Math.max(o.spray ? 9 : 7, 6.287 / ew + 0.02, o.spray ? 5.183 + 3.104 / ew + 0.02 : 0));
+    xN = Math.max(xS + Math.floor(P / 2), Math.ceil(6.684 / ew + 0.02));
+  } else {
+    row = mode === 'up' ? STAR.rowUp : STAR.row;
+    xN = Math.ceil(Math.max(o.spray ? 9 : 8, 6.61 / ew + 0.02));
+    xS = xN + STAR.stagger;
+  }
+  // 顺着带子的先后：同一个 k 南边那列（位）在前——人造恒星北排的分拣器靠南排那座供电，北排有的南排一定有
+  const sides = mode === 'up' ? ['N'] : ['S', 'N'];
+  for (let r = 0; r < rows; r++) {
+    const east = r % 2 === 0;
+    for (let k = 0; k < m; k++) for (const side of sides) cols.push({ r, k, side, x: (side === 'S' ? xS : xN) + P * k, along: r * 1e6 + (east ? k : -k) * 2 + (side === 'N' ? 1 : 0) });
+  }
+  cols.sort((a, b) => a.along - b.along);
+  const units = [];
+  let left = n;
+  for (const c of cols) {
+    if (left <= 0) break;
+    const Y = row * c.r;
+    if (geo === 'chain') {
+      const len = Math.min(L, left);
+      left -= len;
+      const south = c.side === 'S';
+      const yaw = south ? 90 : 270;
+      for (let k = 0; k < len; k++) {
+        const u = { x: c.x, y: south ? Y - CHAIN.head - CHAIN.step * k : Y + CHAIN.head + CHAIN.step * k, yaw, r: c.r, by: Y, feeds: [] };
+        const prev = k ? units.length - 1 : 'belt';
+        for (const [fromSlot, slot] of [[3, 1], [4, 0]]) {
+          const drop = slotAt('chain', u, slot, ew);
+          const pick = prev === 'belt' ? [drop[0], Y] : slotAt('chain', units[prev], fromSlot, ew);
+          u.feeds.push({ from: prev, fromSlot: prev === 'belt' ? -1 : fromSlot, slot, pick, drop, len: 1 });
+        }
+        units.push(u);
+      }
+    } else {
+      left--;
+      const s = mode === 'up' ? STAR.upOnly : c.side === 'N' ? STAR.up : STAR.down;
+      const u = { x: c.x, y: Y + s.dy, yaw: s.yaw, r: c.r, by: Y, feeds: [] };
+      const drop = slotAt('star', u, 2, ew);
+      u.feeds.push({ from: 'belt', fromSlot: -1, slot: 2, pick: [u.x, Y], drop, len: s.len });
+      units.push(u);
+    }
+  }
+  const lastX = Math.max(xS, xN) + P * (m - 1);
+  const end = geo === 'chain' ? Math.ceil(3.501 / ew + 0.25) : Math.ceil(1.85 / ew + 0.25);
+  return { rows, row, xL: PORT.dx, xR: lastX + end, end, units, mode, L };
+}
+
+/** 带子按流向的每一格：第 0 条带往东，到头往北拐上下一条，往西……（站口那节在最前）；最后一条带截到最远那台的取料处再往外 end 格 */
+function beltPath(g) {
+  const lastRow = g.rows - 1;
+  const xs = g.units.filter((u) => u.r === lastRow).flatMap((u) => u.feeds.filter((f) => f.from === 'belt').map((f) => Math.round(f.pick[0])));
+  const lastTo = !xs.length ? null : lastRow % 2 === 0 ? Math.min(g.xR, Math.max(...xs) + g.end) : Math.max(g.xL, Math.min(...xs) - g.end);
+  const path = [];
+  for (let r = 0; r < g.rows; r++) {
+    const y = g.row * r;
+    const east = r % 2 === 0;
+    const from = east ? g.xL : g.xR;
+    let to = east ? g.xR : g.xL;
+    if (r === lastRow && lastTo != null) to = lastTo;
+    const step = east ? 1 : -1;
+    for (let x = from; east ? x <= to : x >= to; x += step) path.push([x, y, 0]);
+    if (r < lastRow) for (let y1 = y + 1; y1 < y + g.row; y1++) path.push([to, y1, 0]);
+  }
+  return path;
+}
+
+/** 外框（宽、高、左下角）：站 7×7、带子、增产剂带、发电建筑的建造盒（东西按格宽放大）、供电设施 */
+function extent(g, o) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const at = (xa, xb, ya, yb) => {
+    x0 = Math.min(x0, Math.floor(xa + 1e-9));
+    y0 = Math.min(y0, Math.floor(ya + 1e-9));
+    x1 = Math.max(x1, Math.ceil(xb - 1e-9));
+    y1 = Math.max(y1, Math.ceil(yb - 1e-9));
+  };
+  at(-3, 3, -3, 3);
+  for (const [x, y] of beltPath(g)) at(x, x, y, y);
+  if (o.spray) for (const [x, y] of PRO_PATH) at(x, x, y, y);
+  for (const u of g.units) {
+    const [a, b, c, d] = bodyRect(o.gen, u, o.zone.ew);
+    at(a, b, c, d);
+  }
+  const s = NODE_AT[o.power];
+  const h = o.power === 'substation' ? 3 : 0;
+  if (s) at(s.x - h, s.x + h, s.y - h, s.y + h);
+  return { width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 };
+}
+
+/**
+ * 一张图放 n 台：人造恒星先试带北带南两排、放不下再试只排带北一排，挑带子条数，装得下、在上限以内、外接 16:9 框最小的。
+ * 火电、聚变（用户 2026/12/05：首尾相接，「能接多长看分拣器多快」）：一条链能接几台就尽量接几台（不超过 maxL），只要整张还是横的
+ * （宽不小于高）；每种链长各挑 16:9 框最小的带子条数，横的里面挑链最长的，都竖着才挑 16:9 框最小的
+ */
+function sizeFor(n, o, maxL) {
+  const chain = GENS[o.gen].geo === 'chain';
+  const bestOf = (L, mode) => {
+    let best = null;
+    const per = (mode === 'up' ? 1 : 2) * L;
+    for (let rows = 1; rows <= 400; rows++) {
+      const m = Math.ceil(n / (rows * per));
+      const g = layout(n, L, rows, m, o, mode);
+      if (!g.units.some((u) => u.r === rows - 1)) break; // 最后一条带上一台都没有：带子多了
+      const e = extent(g, o);
+      if (o.maxHeight != null && e.height > o.maxHeight) break;
+      if (!fits(e, o)) continue;
+      const box = Math.max(e.width / 16, e.height / 9);
+      if (!best || box < best.box - 1e-9) best = { L, rows, m, mode, box, wide: e.width >= e.height };
+    }
+    return best;
+  };
+  if (!chain) return bestOf(1, 'both') ?? bestOf(1, 'up');
+  const found = [];
+  for (let L = 1; L <= Math.min(maxL, n); L++) {
+    const g = layout(Math.min(n, 2 * L), L, 1, 1, o, 'both');
+    if (o.maxHeight != null && extent(g, o).height > o.maxHeight) break; // 链再长只会更高
+    const b = bestOf(L, 'both');
+    if (b) found.push(b);
+  }
+  const wide = found.filter((b) => b.wide);
+  if (wide.length) return wide.at(-1);
+  return found.reduce((a, b) => (!a || b.box < a.box - 1e-9 ? b : a), null);
+}
+
+/**
+ * 燃料发电阵列。mw 要多少 MW（满负荷）；选项见 DEFAULTS（gen 建筑 2204 / 2211 / 2210、fuel 燃料物品 ID（不给用那种建筑的第一种）、
+ * spray 燃料喷的增产剂 0~3、belt、sorter、station、pile、power 'tesla' | 'substation' | ''、warper、zone 建设纬度、maxWidth / maxHeight / maxAspect）。
+ * 一张图（一条带）放不下就分几份粘贴：返回其中一份。
+ */
+export function fuelArray(mw, opts = {}) {
+  const o = optionsOf(DEFAULTS, opts);
+  const G = GENS[o.gen] ?? GENS[2204];
+  o.gen = G.id;
+  o.fuel = G.fuels.includes(Number(o.fuel)) ? Number(o.fuel) : G.fuels[0];
+  o.zone = zoneOpt(o.zone);
+  o.maxHeight = Math.min(o.maxHeight ?? Infinity, o.zone.rows);
+  o.maxWidth = Math.min(o.maxWidth ?? Infinity, o.zone.cells);
+  o.pitch = Math.ceil(G.width / o.zone.ew + 0.1);
+  const F = FUELS[o.fuel];
+  const unit = perUnit(G.id, o.fuel, o.spray);
+  const need = Math.max(1, Math.ceil(mw / unit.mw - 1e-9));
+  const belt = BELTS[o.belt];
+  const beltMin = belt.perMin * o.pile;
+  const cap = Math.max(1, Math.floor(beltMin / unit.fuelPerMin + 1e-9));
+  // 一条链：链头那两个分拣器要运整条链烧的燃料
+  const sorterMin = SORTER_SPEED[o.sorter][1];
+  const maxL = G.geo === 'chain' ? Math.max(1, Math.floor((2 * sorterMin) / unit.fuelPerMin + 1e-9)) : 1;
+  let copies = Math.max(1, Math.ceil(need / cap));
+  let n = Math.ceil(need / copies);
+  let size = sizeFor(n, o, maxL);
+  while (!size && n > 1) {
+    copies++;
+    n = Math.ceil(need / copies);
+    size = sizeFor(n, o, maxL);
+  }
+  if (!size) throw new Error(`${G.name}阵列在「建设纬度」${o.zone.name}放不下：一台连着带子、物流站就超出那里的纬度带（${o.zone.rows} 行）。`);
+  const g = layout(n, size.L, size.rows, size.m, o, size.mode);
+
+  // ---------- 记录 ----------
+  const { B, add, base, station, chain: chainFrom } = records(o);
+  const st = station(o.fuel, PORT.slot, PRO_SLOT);
+  const path = beltPath(g);
+  const fuelBelt = chainFrom(st, path, PORT.slot);
+  const beltAt = new Map(path.map(([x, y], i) => [`${x},${y}`, fuelBelt[i]]));
+  if (o.spray) {
+    chainFrom(st, PRO_PATH, PRO_SLOT);
+    const c = add(base(COATER, 120, COATER_X, 0, 90));
+    Object.assign(c, { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 });
+  }
+  const gens = g.units.map((u) => add(base(G.id, G.model, u.x, u.y, u.yaw)));
+  g.units.forEach((u, i) => {
+    for (const f of u.feeds) {
+      const src = f.from === 'belt' ? beltAt.get(`${Math.round(f.pick[0])},${u.by}`) : gens[f.from];
+      if (!src) throw new Error(`${G.name}阵列：(${Math.round(f.pick[0])},${u.by}) 没有带子`);
+      const syaw = f.drop[1] > f.pick[1] ? 0 : 180;
+      const so = add(base(o.sorter, SORTER_MODEL[o.sorter], f.pick[0], f.pick[1], syaw));
+      so.localOffset = [{ x: f.pick[0], y: f.pick[1], z: 0 }, { x: f.drop[0], y: f.drop[1], z: 0 }];
+      so.parameters = { length: f.len };
+      Object.assign(so, { inputObjIdx: src.index, inputFromSlot: f.fromSlot, inputToSlot: 1, outputObjIdx: gens[i].index, outputToSlot: f.slot, outputFromSlot: 0 });
+    }
+  });
+  const node = NODE_AT[o.power];
+  if (node) add(base(o.power === 'substation' ? SUB : TESLA, o.power === 'substation' ? 68 : 44, node.x, node.y));
+
+  // ---------- 平移到从 0 开始、外框 ----------
+  const ext = extent(g, o);
+  for (const b of B) for (const q of b.localOffset) { q.x -= ext.x0; q.y -= ext.y0; }
+  const { width, height } = ext;
+  const s = SPRAY[o.spray];
+  const peak = n * unit.mw;
+  const fuelPerMin = n * unit.fuelPerMin;
+  const proPerMin = o.spray ? fuelPerMin / SPRAYS[o.spray] : 0;
+  const chains = G.geo === 'chain';
+  const bp = {
+    header: {
+      layout: 10,
+      icons: [G.id, o.fuel, 0, 0, 0],
+      time: new Date(),
+      gameVersion: GAME_VERSION,
+      shortDesc: opts.title ?? `${G.name}阵列 ${Math.round(peak)} MW`,
+      desc: `${width}×${height} 格；${G.name} ${n} 台，烧${F.name}${o.spray ? `（喷${s.name}）` : ''}，满负荷 ${Math.round(peak)} MW，每分钟烧 ${+fuelPerMin.toFixed(2)} 个。dsp-handcraft 生成`,
+    },
+    version: 2,
+    cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },
+    cursorTargetArea: 0,
+    dragBoxSize: { x: width, y: height },
+    primaryAreaIdx: 0,
+    areas: [{ index: 0, parentIndex: -1, tropicAnchor: 0, areaSegments: 200, anchorLocalOffset: { x: 0, y: 0 }, size: { x: width, y: height } }],
+    buildings: B,
+  };
+  const stName = o.station === 'pls' ? '行星内物流站' : '星际物流站';
+  const r2 = (v) => +v.toFixed(2);
+  const sprayText = !o.spray ? '' : F.productive ? `，${F.name}喷了${s.name}每台多发 ${Math.round(EXTRA[o.spray] * 100)}%、烧得一样快` : `，${F.name}只能加速，喷了${s.name}功率和烧得都 ×${s.speed}`;
+  const notes = [
+    `每台${G.name}烧${F.name}满负荷 ${r2(unit.mw)} MW、每分钟 ${r2(unit.fuelPerMin)} 个${F.double ? '（人造恒星烧奇异湮灭燃料棒功率翻倍）' : ''}${sprayText}；${n} 台满负荷 ${Math.round(peak)} MW，每分钟烧 ${r2(fuelPerMin)} 个。用电少的时候按用多少烧多少。`,
+    chains
+      ? `首尾相接：每条链只有链头从带上取料，后面每台用两个分拣器从上一台取燃料；这张一条链 ${size.L} 台（两个${SORTER_NAME[o.sorter]}每分钟运 ${2 * sorterMin} 个，最多接 ${maxL} 台）。`
+      : '',
+    zoneNote(G.name, o.pitch, height, o.zone),
+    o.spray
+      ? `${stName}需求${F.name}和${s.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}），站口后面那台喷涂机给燃料喷上，增产剂每分钟约 ${r2(proPerMin)} 个。`
+      : `${stName}需求${F.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}）。`,
+    `${G.name}自己就是电线杆，彼此连成一张网、也给分拣器供电；${o.power ? `站北那座${o.power === 'substation' ? '卫星配电站' : '电力感应塔'}给物流站${o.spray ? '和喷涂机' : ''}供电，` : '没放供电设施，物流站要自己接电；'}挨着你的电网贴上，发的电就并进去。`,
+  ].filter(Boolean);
+  if (size.mode === 'up') notes.splice(1, 0, `「建设纬度」${o.zone.name}的纬度带只有 ${o.zone.rows} 行，放不下带南那一排：每条带只在北边排一排。`);
+  if (copies > 1) notes.unshift(`要 ${need} 台；一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，一张图最多 ${cap} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);
+  const legend = [
+    chains
+      ? `图中 A 是${G.name}（先画成方块），一条${F.name}带从物流站出来蛇形走完，带南带北挂着一条条链，链头从带上取料、后面每台从上一台取`
+      : `图中 A 是${G.name}（先画成方块），一条${F.name}带从物流站出来蛇形走完，${size.mode === 'up' ? '带北一排' : '带北、带南各一排'}，每台一个分拣器取料`,
+    o.power === 'substation' ? '黄框是卫星配电站' : o.power === 'tesla' ? '黄圈是电力感应塔' : '',
+    o.spray ? '站口后面的菱形是喷涂机，增产剂带从站南边绕过来、坡上第 1 层接到它背后（在 L2、L3 查看）' : '',
+  ].filter(Boolean).join('；') + '。';
+  return {
+    str: toStr(bp), bp, width, height, units: n, gen: G.id, fuel: o.fuel, copies, need, per: unit.mw, mw: peak, rows: size.rows, m: size.m, L: size.L, maxL, mode: size.mode,
+    pitch: o.pitch, notes, legend, spray: o.spray, sprayMode: F.productive ? 'extra' : 'speed', power: o.power, station: o.station, sorter: o.sorter, cap, narrow: o.zone.ew, zone: o.zone.key,
+    feedId: o.fuel, feedPerMin: fuelPerMin, fuelPerUnit: unit.fuelPerMin, proPerMin, subs: o.power === 'substation' ? 1 : 0, towers: o.power === 'tesla' ? 1 : 0,
+    sorters: B.filter((b) => SORTER_MODEL[b.itemId]).length,
+  };
+}
+const SORTER_NAME = { 2011: '分拣器', 2012: '高速分拣器', 2013: '极速分拣器', 2014: '集装分拣器' };
+
+/**
+ * 蓝图生成器画图用的模型（字段同 ejectorModel）：发电建筑按排（同一个 y）一组、字母 A，分拣器从燃料带那节（或上一台）取料送进去，
+ * 供电设施、物流站、燃料带、增产剂带和喷涂机
+ */
+export function fuelModel(r) {
+  const B = r.bp.buildings;
+  const G = GENS[r.gen];
+  const F = FUELS[r.fuel];
+  const P = (b) => ({ x: Math.round(b.localOffset[0].x), y: Math.round(b.localOffset[0].y) });
+  const byY = new Map();
+  for (const e of B.filter((b) => b.itemId === G.id)) {
+    const p = P(e);
+    if (!byY.has(p.y)) byY.set(p.y, { xs: [], yaw: e.yaw[0] });
+    byY.get(p.y).xs.push(p.x);
+  }
+  // 火电、聚变朝东、朝西：东西 6.6、南北 3.3，框中心比建筑中心偏北（朝东）/ 偏南（朝西）0.48；人造恒星画外接的十字 6.84 见方
+  const box = (yaw) => (G.geo === 'chain' ? { w: 6.4, h: 3.1, dy: Math.round(yaw) === 270 ? -0.48 : 0.48 } : { w: 6.6, h: 6.6, dy: 0 });
+  const rows = [...byY]
+    .sort((a, b) => a[0] - b[0])
+    .map(([cy, { xs, yaw }]) => ({ cy, groups: [{ id: `g${cy}`, letter: 'A', item: F.name, factory: G.name, kind: 'generator', ...box(yaw), count: xs.length, centers: xs.sort((a, b) => a - b), below: 2, above: 2 }] }));
+  const sorters = B.filter((b) => b.itemId >= 2011 && b.itemId <= 2014).map((s) => ({ x: s.localOffset[0].x, y0: s.localOffset[1].y, y1: s.localOffset[0].y, io: 'in', itemId: r.fuel, factoryItem: F.name, len: s.parameters?.length ?? 1 }));
+  const st = B.find(isStation);
+  const pro = PRO[r.spray];
+  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === st?.index).map((h) => {
+    const cells = [];
+    for (let b = h; isBelt(b); b = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null) cells.push([P(b).x, P(b).y, Math.max(0, Math.round(b.localOffset[0].z * 2))]);
+    return { itemId: h.inputFromSlot === PRO_SLOT ? pro : r.fuel, cells, inPort: false, outPort: false };
+  });
+  const sub = r.power === 'substation';
+  const reach = powerReach(sub ? 'substation' : 'tesla');
+  return {
+    width: r.width,
+    height: r.height,
+    rotated: false,
+    origin: { x: 0, y: 0 },
+    rows,
+    items: { [r.fuel]: { name: F.name, letter: 'f', rate: r.feedPerMin }, ...(pro ? { [pro]: { name: SPRAY[r.spray].name, letter: 'p', rate: r.proPerMin } } : {}) },
+    segments: [],
+    legs: [],
+    sorters,
+    power: r.power ? { name: sub ? '卫星配电站' : '电力感应塔', size: sub ? 3 : 1, cover: reach.cover, nodes: B.filter((b) => b.itemId === (sub ? SUB : TESLA)).map(P) } : null,
+    stations: st ? [P(st)] : [],
+    stubs: [],
+    routes,
+    devices: B.filter((b) => b.itemId === COATER).map((b) => ({ ...P(b), kind: 'coater', yaw: b.yaw[0] })),
+    streets: [],
+    trunk: null,
+  };
+}
+
+/**
+ * 燃料发电阵列的独立检查：只读蓝图字符串。
+ * 带子：从物流站的口出来一节接一节；送燃料的那条只有一条；燃料对得上建筑（火电烧能烧的、聚变烧氘核燃料棒、人造恒星烧反物质 / 奇异湮灭燃料棒）。
+ * 分拣器：南北向；从燃料带上取（取料那头在带子那一行、离带子那节不到半格）或从同一种发电建筑的口取，送进发电建筑的口；两头对准量过的口
+ *   （南北那一维差不过 0.01 格；东西那一维是米，按 [narrow, 1] 里某个格宽对得上就算）；长度：两头不到 1.7 格算长 1（用户的火电组 1.62 格写的长 1），
+ *   再长按四舍五入；取料处不重复、分拣器之间不撞。每台发电建筑都有分拣器喂、喂它的都从同一处来（燃料带或同一台），顺着喂回去能到燃料带；
+ *   每个分拣器运的燃料（它后面那几台烧的，几个分拣器均分）不超过它的速度（plan/sorters.js 的 SORTER_SPEED）。
+ * 碰撞：建造盒两两、带子压建筑，赤道和 narrow（这一片最窄的格宽）各查一遍（同 check.js 的 checkLaunchArray）。
+ * 供电：发电建筑、电力感应塔、卫星配电站都是电线杆（各自的覆盖、连接半径，两座连得上按两者连接距离大的那个），连成一张网；
+ *   分拣器取料那头都在某座的覆盖里；放了塔或配电站时物流站、喷涂机、全息信标也要在覆盖里。供电设施中心距不小于 3.5 m。
+ * 运力：台数 × 每台每分钟烧的燃料不超过一条带（带速 × 站出货叠几层）。
+ */
+export function checkFuelArray(str, { narrow = null } = {}) {
+  const bp = fromStr(str.trim());
+  narrow ??= 0.829;
+  const B = bp.buildings;
+  const errors = [];
+  const err = (m) => errors.length < 100 && errors.push(m);
+  const P = (b, k = 0) => b.localOffset[k];
+  B.forEach((b, i) => {
+    if (b.index !== i) err(`建筑 ${i} 的 index 为 ${b.index}`);
+    for (const k of ['outputObjIdx', 'inputObjIdx']) if (b[k] < -1 || b[k] >= B.length) err(`建筑 ${i} 的 ${k}=${b[k]} 越界`);
+    const p = P(b);
+    if (b.itemId !== 2401 && (p.x < 0 || p.y < 0 || p.x >= bp.dragBoxSize.x || p.y >= bp.dragBoxSize.y)) err(`建筑 ${i} 在 (${p.x},${p.y})，超出 ${bp.dragBoxSize.x}×${bp.dragBoxSize.y}`);
+  });
+  const of = (f) => B.filter(f);
+  const isSorter = (b) => !!b && b.itemId >= 2011 && b.itemId <= 2014;
+  const kinds = Object.keys(GENS).map(Number).filter((id) => B.some((b) => b.itemId === id));
+  if (kinds.length !== 1) err(kinds.length ? '几种发电建筑混着放了' : '没有发电建筑');
+  const G = GENS[kinds[0]] ?? GENS[2204];
+  const gens = of((b) => b.itemId === G.id);
+  const belts = of(isBelt);
+  const stations = of(isStation);
+  if (stations.length !== 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
+  const st = stations[0];
+
+  // ---------- 带子 ----------
+  const chains = [];
+  const seen = new Set();
+  for (const head of belts.filter((t) => st && t.inputObjIdx === st.index)) {
+    const list = [];
+    for (let t = head; t; ) {
+      if (seen.has(t.index)) { err(`传送带 ${t.index} 成环`); break; }
+      seen.add(t.index);
+      list.push(t);
+      if (t.outputObjIdx < 0) break;
+      const nx = B[t.outputObjIdx];
+      if (!isBelt(nx)) { err(`传送带 ${t.index} 接到了非带子 ${nx.index}`); break; }
+      if (nx.inputObjIdx !== t.index) err(`传送带 ${nx.index} 的来路不是 ${t.index}`);
+      const flat = Math.hypot(P(nx).x - P(t).x, P(nx).y - P(t).y);
+      const dz = Math.abs(P(nx).z - P(t).z);
+      if (Math.abs(flat - 1) > 1e-6 || dz > 0.5 + 1e-6) err(`传送带 ${t.index} → ${nx.index} 水平相距 ${flat.toFixed(3)} 格、高差 ${dz.toFixed(2)} 层`);
+      t = nx;
+    }
+    const d = Math.hypot(P(head).x - P(st).x, P(head).y - P(st).y) * CELL_M;
+    if (d > 4 + 1e-6) err(`站口那节带子离站中心 ${d.toFixed(2)} m，超过 4 m`);
+    const slot = st.parameters?.slots?.[head.inputFromSlot];
+    const item = slot?.dir === 1 ? st.parameters.storage[slot.storageIdx - 1]?.itemId : null;
+    if (!item) err(`物流站 ${head.inputFromSlot} 号口没设成输出`);
+    chains.push({ list, item });
+  }
+  if (seen.size !== belts.length) err(`有 ${belts.length - seen.size} 节带子不在物流站出来的那条带上`);
+  const fuelChains = chains.filter((c) => FUELS[c.item]);
+  if (fuelChains.length !== 1) err(`物流站送燃料的带子 ${fuelChains.length} 条（应为 1 条）`);
+  const fuel = fuelChains[0]?.item;
+  if (fuel && !G.fuels.includes(fuel)) err(`${G.name}不烧${FUELS[fuel].name}`);
+  const fuelSet = new Set((fuelChains[0]?.list ?? []).map((b) => b.index));
+  const at = new Map();
+  for (const t of belts) {
+    const k = `${P(t).x},${P(t).y},${P(t).z}`;
+    if (at.has(k)) err(`传送带 ${at.get(k)} 和 ${t.index} 重叠于 ${k}`);
+    at.set(k, t.index);
+  }
+
+  // ---------- 碰撞 ----------
+  const solids = of((b) => BOXES[b.itemId]);
+  const portNear = new Set(chains.flatMap((c) => c.list.slice(0, 3).map((b) => b.index)));
+  for (const ratio of [1, narrow]) {
+    const tag = ratio === 1 ? '赤道' : `格宽 ${+ratio.toFixed(3)}`;
+    for (let i = 0; i < solids.length; i++) {
+      const a = solids[i];
+      for (let j = i + 1; j < solids.length; j++) {
+        const b = solids[j];
+        if (Math.abs(P(a).x - P(b).x) * ratio > 14 || Math.abs(P(a).y - P(b).y) > 14) continue;
+        const hit = boxesOf(a).some((p) => boxesOf(b).some((q) =>
+          Math.abs((P(a).x - P(b).x) * ratio + p.x - q.x) < p.hx + q.hx && Math.abs(P(a).y + p.y - P(b).y - q.y) < p.hy + q.hy && p.z0 < q.z1 && q.z0 < p.z1));
+        if (hit) err(`${tag}：建筑 ${a.index}（${a.itemId}）和 ${b.index}（${b.itemId}）相撞`);
+      }
+      for (const t of belts) {
+        if (isStation(a) && portNear.has(t.index)) continue;
+        if (Math.abs(P(a).x - P(t).x) * ratio > 8 || Math.abs(P(a).y - P(t).y) > 8) continue;
+        const z = beltZ(t);
+        const hit = boxesOf(a).some((p) =>
+          Math.abs((P(a).x - P(t).x) * ratio + p.x) < p.hx + BELT_R && Math.abs(P(a).y + p.y - P(t).y) < p.hy + BELT_R && p.z0 < z + BELT_R && z - BELT_R < p.z1);
+        if (hit) err(`${tag}：传送带 ${t.index} (${P(t).x},${P(t).y}) 压在建筑 ${a.index}（${a.itemId}）上`);
+      }
+    }
+  }
+
+  // ---------- 分拣器 ----------
+  const pose = SLOT_POSE[G.geo];
+  /** 分拣器那头 p 对不对得上建筑 e 的口 slot：南北那一维差不过 0.01；东西那一维的米按 [narrow, 1] 里的格宽折成格 */
+  const onSlot = (p, e, slot) => {
+    const sp = pose[slot];
+    if (!sp) return false;
+    const [tx, ty] = turn(sp[0], sp[1], e.yaw[0]);
+    if (Math.abs(p.y - (P(e).y + ty)) > 0.01) return false;
+    const dx = p.x - P(e).x;
+    if (Math.abs(tx) < 1e-6) return Math.abs(dx) <= 0.01;
+    return Math.sign(dx) === Math.sign(tx) && Math.abs(dx) >= Math.abs(tx) - 0.06 && Math.abs(dx) <= Math.abs(tx) / narrow + 0.06;
+  };
+  const feeds = new Map(); // 发电建筑 → 喂它的分拣器
+  const outs = new Map(); // 发电建筑 → 从它取料的分拣器
+  const starts = new Map();
+  for (const s of of(isSorter)) {
+    const t = B[s.inputObjIdx];
+    const e = B[s.outputObjIdx];
+    if (!e || e.itemId !== G.id) { err(`分拣器 ${s.index} 没送进${G.name}`); continue; }
+    if (isBelt(t)) {
+      if (!fuelSet.has(t.index)) { err(`分拣器 ${s.index} 不是从燃料带上取料`); continue; }
+      if (Math.abs(P(s).y - P(t).y) > 0.01 || Math.abs(P(s).x - P(t).x) > 0.5 + 1e-9) err(`分拣器 ${s.index} 取料那头不在带子 ${t.index} 上`);
+    } else if (t?.itemId === G.id) {
+      if (!onSlot(P(s), t, s.inputFromSlot)) err(`分拣器 ${s.index} 取料那头 (${P(s).x.toFixed(3)},${P(s).y.toFixed(3)}) 没对准${G.name} ${t.index} 的 ${s.inputFromSlot} 号口`);
+      if (!outs.has(t.index)) outs.set(t.index, []);
+      outs.get(t.index).push(s);
+    } else { err(`分拣器 ${s.index} 不是从燃料带或${G.name}取料`); continue; }
+    if (!pose[s.outputToSlot]) err(`分拣器 ${s.index} 送进${G.name}的 ${s.outputToSlot} 号口（没量过这个口）`);
+    else if (!onSlot(P(s, 1), e, s.outputToSlot)) err(`分拣器 ${s.index} 送料那头 (${P(s, 1).x.toFixed(3)},${P(s, 1).y.toFixed(3)}) 没对准${G.name} ${e.index} 的 ${s.outputToSlot} 号口`);
+    if (Math.abs(P(s, 1).x - P(s).x) > 0.01) err(`分拣器 ${s.index} 不是南北向的`);
+    const dir = P(s, 1).y > P(s).y ? 0 : 180;
+    if (Math.round(((s.yaw[0] % 360) + 360) % 360) !== dir) err(`分拣器 ${s.index} 朝向 ${s.yaw[0]}，应朝${dir ? '南' : '北'}`);
+    const len = Math.hypot(P(s, 1).x - P(s).x, P(s, 1).y - P(s).y);
+    const want = len < 1.7 ? 1 : Math.round(len);
+    if (s.parameters?.length !== want) err(`分拣器 ${s.index} 长度 ${s.parameters?.length}，两头相距 ${len.toFixed(2)}`);
+    if (!feeds.has(e.index)) feeds.set(e.index, []);
+    feeds.get(e.index).push(s);
+    const k = `${P(s).x.toFixed(2)},${P(s).y.toFixed(2)}`;
+    if (starts.has(k)) err(`分拣器 ${starts.get(k)} 和 ${s.index} 从同一处取料`);
+    starts.set(k, s.index);
+  }
+  // 每台：有分拣器喂、都从同一处来，顺着喂回去能到燃料带；每个分拣器运的不超过它的速度
+  const perMinOf = fuel && st ? perUnit(G.id, fuel, Math.max(0, PRO.indexOf(st.parameters.storage.find((x) => PRO.includes(x.itemId) && x.itemId)?.itemId ?? 0))).fuelPerMin : 0;
+  const srcOf = (e) => {
+    const list = feeds.get(e.index) ?? [];
+    const from = new Set(list.map((s) => (isBelt(B[s.inputObjIdx]) ? 'belt' : s.inputObjIdx)));
+    return from.size === 1 ? [...from][0] : null;
+  };
+  for (const e of gens) {
+    const list = feeds.get(e.index) ?? [];
+    if (!list.length) { err(`${G.name} ${e.index} 没有分拣器喂`); continue; }
+    const src = srcOf(e);
+    if (src == null) { err(`${G.name} ${e.index} 的几个分拣器不是从同一处取料`); continue; }
+    let cur = e;
+    for (let guard = 0; srcOf(cur) !== 'belt'; guard++) {
+      const up = srcOf(cur);
+      if (up == null || guard > gens.length) { err(`${G.name} ${e.index} 顺着喂回去到不了燃料带`); break; }
+      cur = B[up];
+    }
+  }
+  if (perMinOf) {
+    // 一台和它后面那几台烧的，由喂它的几个分拣器均分
+    const total = (e, seen2 = new Set()) => {
+      if (seen2.has(e.index)) return 0;
+      seen2.add(e.index);
+      let v = perMinOf;
+      for (const s of outs.get(e.index) ?? []) {
+        const nx = B[s.outputObjIdx];
+        if (nx && srcOf(nx) === e.index && !seen2.has(nx.index)) v += total(nx, seen2);
+      }
+      return v;
+    };
+    for (const e of gens) {
+      const list = feeds.get(e.index) ?? [];
+      if (!list.length) continue;
+      const need = total(e);
+      for (const s of list) {
+        const speed = SORTER_SPEED[s.itemId]?.[s.parameters?.length ?? 1] ?? 0;
+        if (need / list.length > speed + 1e-6) err(`分拣器 ${s.index} 每分钟要运 ${+(need / list.length).toFixed(1)} 个，它只运得了 ${speed} 个（这条链接太长了）`);
+      }
+    }
+  }
+  const bars = of(isSorter).map((s) => {
+    const a = P(s, 0), b = P(s, 1);
+    return { s, lo: Math.min(a.y, b.y) + SORTER_TRIM, hi: Math.max(a.y, b.y) - SORTER_TRIM, c: a.x };
+  });
+  for (const ratio of [1, narrow]) {
+    for (let i = 0; i < bars.length; i++) for (let j = i + 1; j < bars.length; j++) {
+      const p = bars[i], q = bars[j];
+      if (Math.abs(p.c - q.c) * ratio < 2 * SORTER_HW && Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) > 0) err(`${ratio === 1 ? '赤道' : `格宽 ${+ratio.toFixed(3)}`}：分拣器 ${p.s.index} 和 ${q.s.index} 相撞`);
+    }
+  }
+
+  // ---------- 喷涂机 ----------
+  const fuelAt = new Map((fuelChains[0]?.list ?? []).map((b) => [`${Math.round(P(b).x)},${Math.round(P(b).y)}`, b]));
+  const PROS = new Set(PRO.filter(Boolean));
+  for (const c of of((b) => b.itemId === COATER)) {
+    const cx = Math.round(P(c).x);
+    const cy = Math.round(P(c).y);
+    const dir = HEAD[Math.round(((c.yaw[0] % 360) + 360) % 360)];
+    if (!dir) { err(`喷涂机 ${c.index} 朝向 ${c.yaw[0]} 不是正东南西北`); continue; }
+    for (let k = -2; k <= 2; k++) {
+      const b = fuelAt.get(`${cx + dir[0] * k},${cy + dir[1] * k}`);
+      if (!b || Math.abs(P(b).z) > 0.01 || Math.round(b.yaw[0]) % 360 !== Math.round(c.yaw[0]) % 360) {
+        err(`喷涂机 ${c.index} 前后两格内的燃料带不是顺着它的地面直带（第 ${k} 格）`);
+        break;
+      }
+    }
+    for (const s of of(isSorter)) if (isBelt(B[s.inputObjIdx]) && Math.abs(P(s).y - cy) < 0.01 && Math.abs(P(s).x - cx) <= 1.5) err(`喷涂机 ${c.index} 压着的那几格上有分拣器取料`);
+    const ix = cx - dir[0];
+    const iy = cy - dir[1];
+    const pro = belts.find((b) => Math.round(P(b).x) === ix && Math.round(P(b).y) === iy && Math.abs(P(b).z - 1) < 0.01);
+    if (!pro) err(`喷涂机 ${c.index} 背后那格 (${ix},${iy}) 上方第 1 层没有增产剂带`);
+    else if (!PROS.has(chains.find((ch) => ch.list.includes(pro))?.item)) err(`喷涂机 ${c.index} 背后那节带子送的不是增产剂`);
+    const proSlot = st?.parameters.storage.find((x) => PROS.has(x.itemId));
+    if (!proSlot || proSlot.localRole !== 2 || proSlot.remoteRole !== 2) err('物流站里的增产剂要设成需求（本地、星际）');
+  }
+
+  // ---------- 供电 ----------
+  const subs = of((b) => b.itemId === SUB);
+  const towers = of((b) => b.itemId === TESLA);
+  const reachM = { [SUB]: { cover: 26, link: 53 }, [TESLA]: { cover: 10, link: 22 }, [G.id]: { cover: G.cover, link: G.link } };
+  const nodes = [...gens, ...subs, ...towers].map((b) => ({ b, cover: reachM[b.itemId].cover / CELL_M, link: reachM[b.itemId].link / CELL_M }));
+  // 覆盖、连接按贴地的水平距离；东西向在窄的格上更近，所以按赤道的格算才保守
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const covered = (p) => nodes.some((q) => dist(P(q.b), p) <= q.cover + 1e-9);
+  for (const s of of(isSorter)) if (!covered(P(s))) err(`分拣器 ${s.index} 取料那头不在供电范围内`);
+  if (subs.length + towers.length) {
+    if (st && !covered(P(st))) err('物流站不在供电范围内');
+    for (const c of of((b) => b.itemId === COATER)) if (!covered(P(c))) err(`喷涂机 ${c.index} 不在供电范围内`);
+    for (const c of of((b) => b.itemId === 2401)) if (!covered(P(c))) err(`全息信标 ${c.index} 不在供电范围内`);
+  }
+  if (nodes.length) {
+    const reached = new Set([0]);
+    for (const todo = [0]; todo.length; ) {
+      const i = todo.pop();
+      nodes.forEach((q, j) => {
+        if (reached.has(j)) return;
+        if (dist(P(nodes[i].b), P(q.b)) <= Math.max(nodes[i].link, q.link) + 1e-9) {
+          reached.add(j);
+          todo.push(j);
+        }
+      });
+    }
+    if (reached.size !== nodes.length) err(`电线杆（${G.name}、塔、配电站）有 ${nodes.length - reached.size} 座和其余的连不上`);
+    for (const ratio of [1, narrow]) for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = P(nodes[i].b), b = P(nodes[j].b);
+      if (Math.hypot((a.x - b.x) * ratio, a.y - b.y) < NODE_GAP) err(`${ratio === 1 ? '赤道' : `格宽 ${+ratio.toFixed(3)}`}：供电设施 ${nodes[i].b.index} 和 ${nodes[j].b.index} 离得不到 3.5 m`);
+    }
+  }
+
+  // ---------- 运力 ----------
+  if (fuel && st) {
+    const beltId = fuelChains[0]?.list[0]?.itemId;
+    const bm = (Object.values(BELTS).find((x) => x.id === beltId)?.perMin ?? 0) * (st.parameters.pilerCount || 1);
+    if (gens.length * perMinOf > bm + 1e-6) err(`${gens.length} 台每分钟烧 ${+(gens.length * perMinOf).toFixed(1)} 个${FUELS[fuel].name}，一条带只运 ${bm} 个`);
+  }
+  return { ok: errors.length === 0, errors, stats: { buildings: B.length, gens: gens.length, sorters: of(isSorter).length, belts: belts.length, substations: subs.length, towers: towers.length, coaters: of((b) => b.itemId === COATER).length } };
+}

@@ -1,8 +1,14 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
-import { fromStr } from '../codec/parser.js';
-import { RECIPES, ITEMS, factory, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, POWER_OVER_Z, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SLOT_DEPTH } from '../gamedata.js';
+import { fromStr, toStr } from '../codec/parser.js';
+import { RECIPES, ITEMS, EXTRA_MODELS, factory, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, POWER_OVER_Z, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SLOT_DEPTH, latZone } from '../gamedata.js';
 import { POWER, powerReach } from '../plan/power.js';
+import { latitudeClashes } from './latitude.js';
+import buildingsData from '../../data/Buildings.json' with { type: 'json' };
+
+/** 每种建筑能写的模型号（data/Buildings.json 加上 EXTRA_MODELS） */
+const MODELS = new Map(Object.values(buildingsData.buildings).map((b) => [b.itemId, new Set([b.modelIndex])]));
+for (const [id, ms] of Object.entries(EXTRA_MODELS)) MODELS.set(Number(id), new Set([...(MODELS.get(Number(id)) ?? []), ...ms]));
 
 const isBelt = (id) => id >= 2001 && id <= 2003;
 const isSorter = (id) => id >= 2011 && id <= 2014;
@@ -177,7 +183,7 @@ export function portRays(str) {
  * 所以 narrow 一律按最窄的格（NARROW_EW）算。
  * 返回 { dz 高差（层）, equator 赤道上的度数, narrow 最窄的格上的度数 }；两头一样高、两头都是带子或者认不出工厂那头时返回 null
  */
-function sorterTilt(s, B) {
+function sorterTilt(s, B, ew = NARROW_EW) {
   const [p0, p1] = s.localOffset;
   const dz = p1.z - p0.z;
   if (Math.abs(dz) < 0.01) return null;
@@ -197,12 +203,53 @@ function sorterTilt(s, B) {
   if (SLOT_DEPTH[f.itemId] != null && Math.abs(depth - 1) < 0.02) depth = SLOT_DEPTH[f.itemId];
   const R = 200.4; // 带子、分拣器所在的球面半径（星球 200 + 0.2 + 一点）
   const deg = (h) => (h > 0.05 ? (Math.atan((Math.abs(dz) * LEVEL_M + (h * h) / (2 * R)) / h) * 180) / Math.PI : 90);
-  return { dz, equator: deg((reach - depth) * CELL_M), narrow: deg(reach * CELL_M * NARROW_EW - depth * CELL_M) };
+  return { dz, equator: deg((reach - depth) * CELL_M), narrow: deg(reach * CELL_M * ew - depth * CELL_M) };
+}
+
+/**
+ * 多区域蓝图（跨线蓝图）按区查：每个区拆成一张单区蓝图（区里的坐标本来就从区的左下角算），各按那个区的纬度带查（zones[i]，同 checkBlueprint 的 opt.zone，
+ * 可以是 latZone 的 key 或 crossBands 给的一条带），错和提醒前面写是哪个区。连到别的区的建筑记一条错（跨线的无带蓝图两边各是一条完整的线，不该有）。
+ * 返回同 checkBlueprint：{ ok, errors, warnings, stats: { areas: [每个区的 stats] } }
+ */
+export function checkAreas(str, zones, opt = {}) {
+  const bp = fromStr(str.trim());
+  if (bp.areas.length < 2) return checkBlueprint(str, { ...opt, zone: zones?.[0] });
+  const errors = [];
+  const warnings = [];
+  const stats = [];
+  bp.areas.forEach((area, a) => {
+    const mine = bp.buildings.filter((b) => (b.areaIndex ?? 0) === a);
+    const at = new Map(mine.map((b, i) => [b.index, i]));
+    let cross = 0;
+    const buildings = mine.map((b, i) => {
+      const c = structuredClone(b);
+      c.index = i;
+      c.areaIndex = 0;
+      for (const k of ['inputObjIdx', 'outputObjIdx'])
+        if (c[k] >= 0) {
+          if (!at.has(c[k])) cross++;
+          c[k] = at.get(c[k]) ?? -1;
+        }
+      return c;
+    });
+    const one = { ...bp, areas: [{ ...area, index: 0, parentIndex: -1, anchorLocalOffset: { x: 0, y: 0 } }], dragBoxSize: { ...area.size }, primaryAreaIdx: 0, cursorTargetArea: 0, buildings };
+    const zone = zones?.[a];
+    const name = typeof zone === 'object' ? zone.name : `第 ${a + 1} 区`;
+    const c = checkBlueprint(toStr(one), { ...opt, zone });
+    if (cross) errors.push(`${name}：${cross} 个建筑连到别的区`);
+    errors.push(...c.errors.map((e) => `${name}：${e}`));
+    warnings.push(...c.warnings.map((w) => `${name}：${w}`));
+    stats.push(c.stats);
+  });
+  return { ok: errors.length === 0, errors, warnings, stats: { areas: stats } };
 }
 
 /**
  * opt.noTech：按没解锁「超级磁场发生器」的存档查（docs/game-rules.md 第 34、38 条）：原地竖直升降、一格升降超过 NO_TECH_MAX_DZ 层的坡都报错。
  * opt.maxErrors：最多记几条错（默认 200）；无带流的蓝图光隔空连带子就有几百条，后面供电这些要看全时给 Infinity
+ * opt.zone：按要贴的纬度区查（equator / mid / high / polar，gamedata.js 的 LAT_ZONES）：图高超过那区的纬度带、东西向按那区最窄的格
+ * 压窄了会撞的（游戏的建造盒，emit/latitude.js）、两座物流站按那区的带算不够远的都报错，东西向离得近的提醒换成按那区判。
+ * 不给时照旧：不知道贴在哪，按这张图的行数能贴到的最坏纬度记提醒
  */
 export function checkBlueprint(str, opt = {}) {
   const bp = fromStr(str.trim());
@@ -211,12 +258,46 @@ export function checkBlueprint(str, opt = {}) {
   const warnings = [];
   const cap = opt.maxErrors ?? 200;
   const err = (m) => errors.length < cap && errors.push(m);
+  // 模型号：写 0 或者不是这种建筑的，游戏贴图生成预览时就崩（NullReferenceException，用户 2026/12/05 实测：自动集装机写了 0）
+  for (const b of B) {
+    if (!b.modelIndex) err(`${name(b.itemId)} ${b.index} 的模型号是 0：游戏贴的时候会报错崩掉`);
+    else if (MODELS.has(b.itemId) && !MODELS.get(b.itemId).has(b.modelIndex)) err(`${name(b.itemId)} ${b.index} 的模型号 ${b.modelIndex} 不对（应为 ${[...MODELS.get(b.itemId)].join(' 或 ')}）：游戏贴的时候可能报错`);
+  }
+  const zone = opt.zone ? (typeof opt.zone === 'object' ? opt.zone : latZone(opt.zone)) : null;
+  let latStats = null;
+  if (zone) {
+    // 单张蓝图要整张落在一条纬度带里（游戏按区域的行数判，BlueprintUtils.GetAreaCount），不然报「非法跨越回归线」
+    const rows = bp.areas.length === 1 ? bp.areas[0].size.y : bp.dragBoxSize.y;
+    if (bp.areas.length === 1 && rows > zone.rows) err(`图高 ${rows} 行，${zone.name}（${zone.from}°~${zone.to}°）最矮的纬度带只有 ${zone.rows} 行，贴的时候会跨过分割线（游戏报「非法跨越回归线」）`);
+    // 宽不能超过那条带一圈的格数（游戏代码：超了报区域放不下，BlueprintUtils.GenerateAreaGratBoxByBPData）
+    const cols = bp.areas.length === 1 ? bp.areas[0].size.x : bp.dragBoxSize.x;
+    if (bp.areas.length === 1 && cols > zone.cells) err(`图宽 ${cols} 格，${zone.name}的纬度带一圈只有 ${zone.cells} 格，贴不下`);
+    const clashes = latitudeClashes(B, zone.ew);
+    const pct = (zone.ew * 100).toFixed(1);
+    for (const c of clashes) err(`东西向按${zone.name}最窄的格（赤道的 ${pct}%）算，${name(c.a.itemId)} ${c.a.index} 和${name(c.b.itemId)} ${c.b.index} 会撞`);
+    const counts = {};
+    for (const c of clashes) counts[c.what] = (counts[c.what] ?? 0) + 1;
+    latStats = { zone: zone.key, ew: zone.ew, rows: zone.rows, clashes: counts };
+  }
   // 坐标取整：垂直升降处较低的几节带子会错开 0.0016 的倍数（antian 的写法），按所在格子算
   const P = (b) => {
     const o = b.localOffset[0];
     return { x: Math.round(o.x), y: Math.round(o.y), z: Math.round(o.z) };
   };
   const factories = B.filter((b) => BODY[b.itemId]);
+  // 按 8 格见方分桶的工厂（碰撞体盖到哪几桶就进哪几桶，桶里照工厂原来的先后）：查「这一格压着哪些工厂」只看那一桶，
+  // 带子、供电设施逐台和工厂比在几万节带子的图上要几分钟，结果和逐台比一样（碰撞体盖不到这一格的工厂本来就不报）
+  const FB = 8;
+  const facBuckets = new Map();
+  for (const f of factories) {
+    const b = box(f, P);
+    for (let bx = Math.floor((b.x - b.w / 2) / FB); bx <= Math.floor((b.x + b.w / 2) / FB); bx++)
+      for (let by = Math.floor((b.y - b.h / 2) / FB); by <= Math.floor((b.y + b.h / 2) / FB); by++) {
+        const k = `${bx},${by}`;
+        (facBuckets.get(k) ?? facBuckets.set(k, []).get(k)).push(f);
+      }
+  }
+  const factoriesAt = (x, y) => facBuckets.get(`${Math.floor(x / FB)},${Math.floor(y / FB)}`) ?? [];
   const stations = B.filter((b) => isStation(b.itemId));
   const belts = B.filter((b) => isBelt(b.itemId));
   const sorters = B.filter((b) => isSorter(b.itemId));
@@ -313,7 +394,7 @@ export function checkBlueprint(str, opt = {}) {
     if (Z(b) < -0.01) err(`传送带 ${b.index} 在地面以下`);
     const off = Math.abs(b.localOffset[0].x - P(b).x) + Math.abs(b.localOffset[0].y - P(b).y);
     if (off > (pileLinked(b) || tankLinked.has(b.index) ? 0.21 : 0.02)) err(`传送带 ${b.index} 偏离格子 ${off.toFixed(4)}`);
-    for (const f of factories) {
+    for (const f of factoriesAt(P(b).x, P(b).y)) {
       // 熔炉、研究站、化工厂主体第 3 层，制造台第 3.6 层，化工厂的塔第 5 层（OVER_MIN_Z，实测）到第 OVERPASS_ZMAX 层
       // （7，只确认到这里）的带子能从头顶过；别的工厂、更低或更高（没确认）的带子照样报
       const dz = Z(b) - f.localOffset[0].z;
@@ -425,8 +506,9 @@ export function checkBlueprint(str, opt = {}) {
       else if (d < gap - 1e-9) err(`物流站 ${st.index} 与 ${o.index} 相距 ${d.toFixed(2)} 格，游戏里两站中心至少要隔 ${gap} 格（约 ${need} m）`);
       else {
         // 赤道上够、离赤道远了东西向格子变窄不够的：不知道贴在哪个纬度，记提醒（同第 39 条）。这张图高几行决定它最远能贴到哪条纬度带
-        const w = stationWorstM(P(o).x - c.x, P(o).y - c.y, bp.dragBoxSize.y);
-        if (w.m < need) warnings.push(`物流站 ${st.index} 和 ${o.index} 东西向离得近：这张图贴到 ${w.deg}° 附近时两站只隔 ${w.m.toFixed(1)} m，游戏要 ${need} m（离赤道远了东西向格子变窄）`);
+        const w = stationWorstM(P(o).x - c.x, P(o).y - c.y, bp.dragBoxSize.y, zone?.bands);
+        if (w.m < need && zone) err(`物流站 ${st.index} 和 ${o.index} 东西向离得近：贴到${zone.name}的 ${w.deg}° 附近时两站只隔 ${w.m.toFixed(1)} m，游戏要 ${need} m`);
+        else if (w.m < need) warnings.push(`物流站 ${st.index} 和 ${o.index} 东西向离得近：这张图贴到 ${w.deg}° 附近时两站只隔 ${w.m.toFixed(1)} m，游戏要 ${need} m（离赤道远了东西向格子变窄）`);
       }
     }
     // 接在这座站口上的带子，和顺着它往外两节以内的（游戏里带子接着的建筑往前往后 3 节以内不算撞，站口那几节可以在站身里抬高：
@@ -572,7 +654,7 @@ export function checkBlueprint(str, opt = {}) {
       } else err(`分拣器 ${s.index} ${which}连到了不支持的建筑`);
     }
     // 斜度：两头高差不为 0 时（带子那头写在高处），连线和两头朝向的夹角不能超过 24°（游戏报「太斜」）。见 sorterTilt
-    const tilt = sorterTilt(s, B);
+    const tilt = sorterTilt(s, B, zone?.ew);
     if (tilt) {
       if (tilt.equator > SORTER_MAX_TILT) err(`分拣器 ${s.index} 太斜：两头高差 ${+tilt.dz.toFixed(3)} 层、${tilt.equator.toFixed(1)}° > ${SORTER_MAX_TILT}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）`);
       else if (tilt.narrow > SORTER_MAX_TILT) steepSorters.push(s.index);
@@ -833,8 +915,8 @@ export function checkBlueprint(str, opt = {}) {
         // 站身外 1 格碰撞圈（按 9×9）只挡卫星配电站，电力感应塔可以贴着站身（实测，game-rules 第 19 条）
         else if (n.itemId === 2212 && Math.abs(P(st).x - x) <= STATION_CLEAR && Math.abs(P(st).y - y) <= STATION_CLEAR) err(`${what}离物流站 ${st.index} 太近（站身外还有 1 格碰撞圈）`);
         // 东西向隔 6 格这种：赤道附近能放，离赤道远了东西向格子变窄会撞（实测，game-rules 第 39 条）；不知道贴在哪个纬度，记提醒（规划器不这么摆，gamedata.js 的 STATION_EW）
-        else if (n.itemId === 2212 && Math.abs(P(st).x - x) <= STATION_EW.x && Math.abs(P(st).y - y) <= STATION_EW.y) warnNear.add(`${what}离物流站 ${st.index} 东西向太近：离赤道远了东西向格子变窄会撞（用户实测回归线下东西隔 6、南北错开 4 行以内的撞）`);
-        for (const f of factories) if (inside(f, x, y, P)) err(`${what}与工厂 ${f.index} 碰撞`);
+        else if (!zone && n.itemId === 2212 && Math.abs(P(st).x - x) <= STATION_EW.x && Math.abs(P(st).y - y) <= STATION_EW.y) warnNear.add(`${what}离物流站 ${st.index} 东西向太近：离赤道远了东西向格子变窄会撞（用户实测回归线下东西隔 6、南北错开 4 行以内的撞）`);
+        for (const f of factoriesAt(x, y)) if (inside(f, x, y, P)) err(`${what}与工厂 ${f.index} 碰撞`);
         for (const b of stores) {
           if (b.inputObjIdx >= 0) continue;
           const w = yawOf(b) % 180 ? STORE_BODY[b.itemId].h : STORE_BODY[b.itemId].w;
@@ -882,7 +964,7 @@ export function checkBlueprint(str, opt = {}) {
         const who = `${SPEC.get(a.itemId).name} ${a.index} 和 ${SPEC.get(b.itemId).name} ${b.index}`;
         if (a.itemId === 2212 && b.itemId === 2212) {
           if (dx < SUBSTATION_GAP && dy < SUBSTATION_GAP) err(`${who} 离得太近（顶盘相碰：中心要东西或南北隔 ${SUBSTATION_GAP} 格以上）`);
-          else if (dx < SUBSTATION_EW && dy < SUBSTATION_GAP) warnings.push(`${who} 东西向离得近：离赤道远了东西向格子变窄，顶盘会碰（东西隔 ${SUBSTATION_EW} 或南北隔 ${SUBSTATION_GAP} 格才保险）`);
+          else if (!zone && dx < SUBSTATION_EW && dy < SUBSTATION_GAP) warnings.push(`${who} 东西向离得近：离赤道远了东西向格子变窄，顶盘会碰（东西隔 ${SUBSTATION_EW} 或南北隔 ${SUBSTATION_GAP} 格才保险）`);
           continue;
         }
         const g = powerGap(a.itemId, b.itemId);
@@ -914,6 +996,6 @@ export function checkBlueprint(str, opt = {}) {
     ok: errors.length === 0,
     errors,
     warnings,
-    stats: { width: bp.dragBoxSize.x, height: bp.dragBoxSize.y, buildings: B.length, factories: factories.length, belts: belts.length, sorters: sorters.length, power: nodes.length, stations: stations.length, pilers: pilers.length, coaters: coaters.length, feedSorters, unsprayed: coaters.length ? unsprayed : null, mixed: coaters.length ? mixed : null, sprayedFactories: coaters.length ? sprayedFactories : null },
+    stats: { latitude: latStats, width: bp.dragBoxSize.x, height: bp.dragBoxSize.y, buildings: B.length, factories: factories.length, belts: belts.length, sorters: sorters.length, power: nodes.length, stations: stations.length, pilers: pilers.length, coaters: coaters.length, feedSorters, unsprayed: coaters.length ? unsprayed : null, mixed: coaters.length ? mixed : null, sprayedFactories: coaters.length ? sprayedFactories : null },
   };
 }
