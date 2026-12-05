@@ -767,7 +767,9 @@ function splitGroup(group) {
  * split：哪一组在所有站位都接不上时拆成两组（splitGroup）各接一座站，拆到拆不开为止（不写时那一组接不上就返回 null）
  * keep：先替每个口把段头头顶那一列和进这一列的那一格（第 1 ~ keep 层）留着，别的口的接线不占，接这个口时才放开，
  * 它那一组的站定下来以后放掉。段头在通道中间、四周地面都是别的带子的口只能从正上方落下来（寻路要先从段头上游那格
- * 水平走进这一列再原地落下），先接的站线从这一列穿过去，轮到它就接不上了。不写是不留
+ * 水平走进这一列再原地落下），先接的站线从这一列穿过去，轮到它就接不上了。不写是不留。
+ * fail：给一个对象，接不上（拆不开的那一组所有站位都不行）时往里记 wired——那一组有没有哪个口的头顶
+ * （同上那几格，第 1 ~ fail.levels 层）被先接的站线占着。占着的才值得留着头顶再接一次（finishOne）
  */
 export function attachStations(source, opts = {}) {
   budgetCap = ATTACH_BUDGET;
@@ -777,7 +779,7 @@ export function attachStations(source, opts = {}) {
     budgetCap = PATH_BUDGET;
   }
 }
-function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0 } = {}) {
+function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null } = {}) {
   // 要诊断信息时每个站位都接到底（哪个口接不上都记下来）；不要时，注定比已有最好站位贵的站位中途就放弃（见下）
   const prune = !diagnostics;
   const L = structuredClone(source);
@@ -796,23 +798,30 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   const gap = stationGap(type);
   const capSlots = { ...(slots ?? {}), cap: slots?.cap ?? stationSlots(type) };
   const groups = stationGroups(L, capSlots);
-  // 留着的格子（keep）：口的 leg → 格子。一格只归先留的那个口，本来就有带子或设施的格子不留；研究站夹带没有段头，不留
-  const keepOf = new Map();
-  if (keep && maxLevel) for (const p of groups.flat().flatMap((it) => it.ports)) {
+  /** 一个口头顶的格子：段头那一列和段头上游那一格（寻路进这一列之前那格）的第 1 ~ levels 层；研究站夹带没有段头，没有 */
+  const headCells = (p, levels) => {
     const leg = L.legs[p.leg];
-    if (leg.gap != null) continue;
+    if (leg.gap != null) return [];
     const seg = L.segments[p.kind === 'in' ? leg.to : leg.from];
     const tx = p.kind === 'in' ? seg.entryX : seg.exitX;
-    const back = p.kind === 'in' ? -seg.dir : seg.dout; // 段头上游那一格在哪边（寻路的方向说：进这一列之前）
+    const back = p.kind === 'in' ? -seg.dir : seg.dout;
+    const out = [];
+    for (let z = 1; z <= Math.min(levels, maxLevel); z++) for (const x of [tx, tx + back]) out.push([x, seg.y, z]);
+    return out;
+  };
+  // 留着的格子（keep）：口的 leg → 格子。一格只归先留的那个口，本来就有带子或设施的格子不留
+  const keepOf = new Map();
+  if (keep && maxLevel) for (const p of groups.flat().flatMap((it) => it.ports)) {
     const list = [];
-    for (let z = 1; z <= Math.min(keep, maxLevel); z++) for (const x of [tx, tx + back]) {
-      const c = cell(x, seg.y, z);
-      if (O.belts.has(c) || O.solid.has(key(x, seg.y))) continue;
+    for (const [x, y, z] of headCells(p, keep)) {
+      const c = cell(x, y, z);
+      if (O.belts.has(c) || O.solid.has(key(x, y))) continue;
       O.belts.add(c);
       list.push(c);
     }
     if (list.length) keepOf.set(p.leg, list);
   }
+  const wired = fail ? new Set() : null; // 已经定下来的站线占的格子（fail 要看）
   // 只有一段的原料带（不串通道、不喷涂、段上全是取料口）流向无所谓：接站时哪头离站位近就从哪头进料，用了另一头就把这一段翻过来
   // （不翻的话站在另一边时，接线要沿着段绕回段头，成一个「小 C」白费一截带子）。段间高架、产物的段一律不动；搜索不管这个
   const single = new Set();
@@ -829,6 +838,59 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     const t = tailOf(p);
     return t !== null && Math.abs(t - x) < Math.abs(p.x - x) ? t : p.x;
   };
+  // 注定接不上的口：从它能接的终点出发，只看接站前就有、接站时不会让出来的障碍（设施、分拣器、段间的带子、喷涂保护区；
+  // 各个口自己那截到边缘的高架接上以后可能作废，当空的；预留的塔位、替口留的格子这一次有下一次没有，也当空的），
+  // 六个方向漫出去不到 POCKET 格就走完了——哪条站线也进不来。寻路只比这样漫更受限，站身和站线只会多挡，
+  // 所以有这样的口这一次、下一次都接不上，不用把别的组接完、把站位都试过才知道
+  {
+    const Wd = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2, L.width + 10)) : L.width + 10;
+    const Hd = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2, L.height + 10)) : L.height + 10;
+    const open = new Set([...keepOf.values()].flat()); // 当空的带子格
+    for (const p of L.ports) {
+      const leg = L.legs[p.leg];
+      for (const q of leg.cells ?? []) open.add(cell(...q));
+      if (!leg.direct && leg.gap == null) open.add(cell(leg.edge, leg.py, 0));
+    }
+    const reserved = new Set(reserve.map(([x, y]) => key(x + 1, y + 1)));
+    const blocked = (x, y, z) => {
+      const k2 = key(x, y);
+      if (O.solid.has(k2) && !reserved.has(k2)) return true;
+      if (!z && O.ground.has(k2)) return true;
+      const c = cell(x, y, z);
+      return O.belts.has(c) && !open.has(c);
+    };
+    const pocket = (sx, sy) => {
+      const seen = new Set([cell(sx, sy, 0)]);
+      const st = [sx, sy, 0];
+      while (st.length) {
+        const cz = st.pop();
+        const cy = st.pop();
+        const cx = st.pop();
+        for (let k = 0; k < 6; k++) {
+          const nx = cx + (k === 0 ? 1 : k === 1 ? -1 : 0);
+          const ny = cy + (k === 2 ? 1 : k === 3 ? -1 : 0);
+          const nz = cz + (k === 4 ? 1 : k === 5 ? -1 : 0);
+          if (nx < 0 || ny < 0 || nx >= Wd || ny >= Hd || nz < 0 || nz > maxLevel) continue;
+          const c = cell(nx, ny, nz);
+          if (seen.has(c) || blocked(nx, ny, nz)) continue;
+          if (seen.size >= POCKET) return false;
+          seen.add(c);
+          st.push(nx, ny, nz);
+        }
+      }
+      return true;
+    };
+    for (const p of groups.flat().flatMap((it) => it.ports)) {
+      const leg = L.legs[p.leg];
+      if (leg.gap != null) continue; // 研究站夹带：终点是带尾那格，不查
+      const seg = L.segments[p.kind === 'in' ? leg.to : leg.from];
+      // 能接的终点：段头、原来的出入口格、能翻的原料段的段尾；都被围死才算
+      const ends = [[p.kind === 'in' ? seg.entryX : seg.exitX, seg.y], [p.x, p.y]];
+      const t = tailOf(p);
+      if (t !== null) ends.push([t, seg.y]);
+      if (ends.every(([x, y]) => pocket(x, y))) return null;
+    }
+  }
   for (let gi = 0; gi < groups.length; gi++) {
     const group = groups[gi];
     const ports = group.flatMap((it) => it.ports);
@@ -997,7 +1059,10 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     }
     if (!best) {
       const parts = split ? splitGroup(group) : null;
-      if (!parts) return null;
+      if (!parts) {
+        if (fail) fail.wired = ports.some((p) => headCells(p, fail.levels ?? 3).some((q) => wired.has(cell(...q))));
+        return null;
+      }
       groups.splice(gi + 1, 0, ...parts);
       continue;
     }
@@ -1044,7 +1109,10 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     for (const r of best.routes) for (const c of keepOf.get(r.port.leg) ?? []) O.belts.delete(c);
     for (let u = 0; u < best.ops.length; u += 2) {
       if (best.ops[u]) O.belts.delete(best.ops[u + 1]);
-      else O.belts.add(best.ops[u + 1]);
+      else {
+        O.belts.add(best.ops[u + 1]);
+        wired?.add(best.ops[u + 1]);
+      }
     }
     L.width = best.width;
     L.height = best.height;

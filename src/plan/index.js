@@ -108,14 +108,14 @@ function liftsLeft(L) {
   return n;
 }
 
-/** 接不上站再接的那两次，替每个口留着段头头顶的第 1 ~ 几层（attachStations 的 keep） */
+/** 接不上站再接的那一次，替每个口留着段头头顶的第 1 ~ 几层（attachStations 的 keep） */
 const ATTACH_KEEP = 3;
 
 /**
  * 一个搜索候选走完全部后处理；接不上物流站时返回 null。只用到布局本身，可以放到后台线程里做。
  * ctx：{ station, power, powerOptions, maxWidth, maxHeight, noGrounding, ground（高架落地的选项，ground.js 的 groundOptions，变层税没开时 null）, aw, spray, sprayItems, sprayTo, pile, sprayRate,
  *        stackCap（产物带上放集装机，route.js 的 stackCapOf，0 是关着）, sorterStack（集装分拣器往带上叠几层，1 时不写）,
- *        attachKeep（接不上站再接的那两次留几层，写 0 是不再接；route 选项同名，不写是 ATTACH_KEEP）,
+ *        attachKeep（接不上站再接的那一次留几层，写 0 是不再接；route 选项同名，不写是 ATTACH_KEEP）,
  *        supply（箱子供货，plan/storage.js，不接物流站时）, sorter（箱子组按它的速度算几根）, storeLayers（储物仓最多叠几层） }
  */
 export function finishOne(cand, ctx) {
@@ -144,26 +144,29 @@ export function finishOne(cand, ctx) {
       const pre = placePower(from, power, { ...powerOptions, maxWidth, maxHeight });
       return { reserve: pre.nodes.flatMap((n) => powerCells(pre.itemId, n.x, n.y)), reserveItem: pre.itemId };
     };
-    // 这样都接不上的再接：先替每个口把段头头顶留出来（attachStations 的 keep），别的口的接线不从那儿穿，带着拆站。
-    // 有预留塔位的先带着塔位接一次（供电的位置留得住），再不预留接一次。只在前面都接不上时才走到这一步，
-    // 接得上的和以前一步不差；sites 是已经选好的塔位（'bare' 那份活没选过，到这儿现选，和带预留那份选的一样）
+    // 这样都接不上的再接一次：先替每个口把段头头顶留出来（attachStations 的 keep），别的口的接线不从那儿穿，带着拆站，
+    // 有预留塔位的带着塔位（供电的位置留得住）。只在不预留那次卡住的那一组有口的头顶被先接的站线占着时才接（stuck.wired，
+    // attachStations 的 fail）：留头顶只治这一种，别的卡法（头顶压着段间高架、口贴着版面边上够不着站位）再接也是白接；
+    // 前面接得上的和以前一步不差。sites 是已经选好的塔位（'bare' 那份活没选过，到这儿现选，和带预留那份选的一样）
     const keep = ctx.attachKeep ?? ATTACH_KEEP;
+    const stuck = { levels: keep };
+    const lastTry = { ...bare, fail: stuck };
     const keepTry = (from, sites) => {
-      if (!keep || from.noLift) return null;
+      if (!keep || from.noLift || !stuck.wired) return null;
       const { reserve, reserveItem } = sites ?? powerSites(from);
-      const got = (reserve.length ? attachStations(from, { ...bare, reserve, reserveItem, keep }) : null) ?? attachStations(from, { ...bare, keep });
+      const got = attachStations(from, { ...bare, reserve, reserveItem, keep });
       if (got) got.attachKept = keep;
       return got;
     };
-    if (ctx.attachTry === 'bare') L = attachStations(L, bare) ?? keepTry(L, null);
+    if (ctx.attachTry === 'bare') L = attachStations(L, lastTry) ?? keepTry(L, null);
     else {
       const sites = powerSites(L);
       const { reserve, reserveItem } = sites;
       // 没有要预留的塔位时这一次就是不预留的那次
-      const got = attachStations(L, reserve.length ? { ...opts, reserve, reserveItem } : bare);
+      const got = attachStations(L, reserve.length ? { ...opts, reserve, reserveItem } : lastTry);
       if (!got && reserve.length && ctx.attachTry === 'reserve') return { attachRetry: true };
       // 预留的塔位挡住了所有站位或接线时，不预留再试一次（塔位之后另找）
-      L = got ?? (reserve.length ? attachStations(L, bare) : null) ?? keepTry(L, sites);
+      L = got ?? (reserve.length ? attachStations(L, lastTry) : null) ?? keepTry(L, sites);
     }
     if (!L) return null;
   }
