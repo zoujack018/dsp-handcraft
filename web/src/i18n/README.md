@@ -4,7 +4,7 @@
 
 翻不全的字（新加的、改过的、词典里没有的）在那种语言的页面上整段照旧显示中文，当占位。所以开发时只管中文：不用同时写英文，`npm test` 也不会因为缺翻译报错（只打一行「还有几条没翻」）。翻译隔一阵集中补一次。
 
-只补英文（`langs.js` 的 `MAINTAINED`）。别的语言（法、德、日、韩、西、俄）2026/12/06 封存了（用户：「把所有语言封存,仅留英语,在开发的时候有变动不更新其他语言,没有语言的地方直接显示英语」）：页面改了不补它们，它们的语言包里带着英文那套当 fallback，翻不全的整段显示英文（英文也没有才是中文），信标上缺的字和物品名也拿英文补；简介、日文的游戏机制页停在封存时的样子。`status.mjs` 不写语言时只查英文。
+只补英文（`langs.js` 的 `MAINTAINED`）。别的语言（法、德、日、韩、西、俄）2026/12/06 封存了（用户：「把所有语言封存,仅留英语,在开发的时候有变动不更新其他语言,没有语言的地方直接显示英语」）：页面改了不补它们，它们的语言包里带着英文那套当 fallback，翻不全的整段显示英文（英文也没有才是中文），信标上缺的字和物品名也拿英文补；简介停在封存时的样子。`status.mjs` 不写语言时只查英文。
 
 ## 文件
 
@@ -31,9 +31,9 @@
 2. 物品、建筑、配方名照游戏的官方译名：把游戏目录的 `Locale` 拷到 `out/locale/`，`node tools/i18n/game-names.mjs out/locale <编号> --prefix '[无中生有]=…' > <语言>/names-game.js`，对不上的列在标准错误里，手补进 `names.js`。游戏现在有 1031 德、1033 英、1036 法、1041 日、1042 韩、1049 俄、2052 简中、3082 西。游戏里的按钮、科技名用 `node tools/i18n/game-term.mjs out/locale <编号> <中文词>` 查。
 3. 页面上的字：先定一张用词表（照 `ja/glossary.md`），照英文那几份词典逐份翻，每份用 `node tools/i18n/check-dict.mjs en/<文件> <语言>/<文件>` 自检（键、顺序、占位符一样；日文加 `--ja` 查汉字，不用汉字的语言加 `--latin`）。几份可以分给几个人同时翻；还没登记时 `try.mjs --lang <语言>` 用文件夹里已有的几份试翻。
 4. 登记：`langs.js` 的 `PACKS`；`web/site.js` 的 `LANGS`；页面开头定语言那段脚本的 `LANGS` 和 `HINT`（抄 `meta.hint`；`web/index.template.html`、`web/calc/index.html`）；语言菜单上的叫法（`web/src/app.js` 的 `NAMES`、`web/calc/calc.js` 的 `LANG_NAMES`）。`test/site.test.js` 查这几处一致。
-5. 网站入口的简介、常见问题、游戏机制页和网页标题：照 `web/faq-ja.js` 写一份 `web/faq-<语言>.js`（`ABOUT_<语言>`、`TIPS_<语言>`、`SITE_<语言>`），在 `web/faq.js` 末尾的 `MORE` 接上。
+5. 网站入口的简介、常见问题和网页标题：照 `web/faq-ja.js` 写一份 `web/faq-<语言>.js`（`ABOUT_<语言>`、`SITE_<语言>`），在 `web/faq.js` 末尾的 `MORE` 接上。
 6. 蓝图里全息信标的字：`<语言>/beacon.js`（键同 `en/beacon.js`）。
-7. 字体：汉字的语言（日文、繁体）要换字体，不然汉字照简中字体的字形画；谚文同理。照 `html[lang="ja"]`、`html[lang="ko"]` 那几行（`web/index.template.html`、`web/calc/index.html`、`web/site.js` 的 `TIPS_CSS`）。
-8. 发布副本的 `web/build.js` 照 `tools/build-web.js`：入口、计算器、游戏机制页都照 `LANGS` 循环，新语言不用改；语言包（`genLangEntry`）那段要跟上。
+7. 字体：汉字的语言（日文、繁体）要换字体，不然汉字照简中字体的字形画；谚文同理。照 `html[lang="ja"]`、`html[lang="ko"]` 那几行（`web/index.template.html`、`web/calc/index.html`）。
+8. 发布副本的 `web/build.js` 照 `tools/build-web.js`：入口、计算器都照 `LANGS` 循环，新语言不用改；语言包（`genLangEntry`）那段要跟上。
 
 生成器的页面只带自己那种语言的语言包（2026/12/06 起）：中文页 1.25 MB（压缩后 428 KB），英文页多 0.2 MB、日文页多 0.3 MB；以前全部语言都打进每一页，加日文时已经到 1.85 MB。

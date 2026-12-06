@@ -4,7 +4,7 @@
 
 Tell it what you want to make and how much per minute, and it lays out a complete production line for [Dyson Sphere Program](https://store.steampowered.com/app/1366540/Dyson_Sphere_Program/) and gives you a blueprint to paste into the game. The layout follows the way players build by hand: every item rides its own belt, machines stand in rows with belt aisles between them, and every sorter sits right next to the belt and the machine it serves. It is built for the buildings you have actually unlocked, at exactly the rate you asked for.
 
-**Open it: https://dspbp.com/en/** · Production calculator: https://dspbp.com/en/calc/ · Game mechanics notes: https://dspbp.com/en/tips/
+**Open it: https://dspbp.com/en/** · Production calculator: https://dspbp.com/en/calc/
 
 Free and open source. It runs in your browser: no install, no account, no download.
 
@@ -97,7 +97,7 @@ Licensed under GPL-3.0, see `LICENSE`.
 
 选好要做的东西和每分钟产量，自动排出一整条《戴森球计划》产线，复制蓝图代码贴进游戏就能建。排法照玩家手搓的习惯：每种物品走自己的传送带，工厂分行，行与行之间夹着传送带通道，分拣器都紧挨着它服务的带子和工厂。照你存档里已经解锁的建筑、按你要的产量现排一张，不多不少。
 
-**直接用：https://dspbp.com/** · 量产计算器：https://dspbp.com/calc/ · 游戏机制小知识：https://dspbp.com/tips/
+**直接用：https://dspbp.com/** · 量产计算器：https://dspbp.com/calc/
 
 免费、开源，在浏览器里算，不用安装、不用注册、不用下载。
 
