@@ -167,14 +167,14 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
   }
   const roundOf = ({ b, cx, cy, w, h }) => {
     const ps = refEnds.get(b) ?? [];
-    const [lo, hi] = h >= w ? [ps.some(([, y]) => y < cy), ps.some(([, y]) => y > cy)] : [ps.some(([x]) => x < cx), ps.some(([x]) => x > cx)];
-    const [a, z] = h >= w ? ['top', 'bottom'] : ['left', 'right'];
-    return lo && hi ? 'none' : lo ? z : hi ? a : undefined;
+    if (h < w) return 'none'; // 横放的画成长方（圆头画法只有竖放的）
+    const lo = ps.some(([, y]) => y < cy), hi = ps.some(([, y]) => y > cy);
+    return lo && hi ? 'none' : lo ? 'bottom' : hi ? 'top' : undefined;
   };
   const boxes = placed.map((m) => {
     const num = (nth.get(m.g) ?? 0) + 1;
     nth.set(m.g, num);
-    return factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', levels: m.levels, sub: m.b.itemId === 2318 ? 'advanced' : undefined, round: m.kind === 'refinery' ? roundOf(m) : undefined });
+    return factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', levels: m.levels, sub: m.b.itemId === 2318 || m.b.itemId === 2317 ? 'advanced' : undefined, round: m.kind === 'refinery' ? roundOf(m) : undefined });
   });
   // 分拣器、喷涂机、供电；带子区里的放进那一组，物流站（站身垫在接站口的带子下面）放进那一组的 base
   const arms = [];

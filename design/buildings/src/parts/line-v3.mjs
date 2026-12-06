@@ -41,6 +41,34 @@ const filled = (d, t = '', c = FINE, w = MED) => `<path d="${d}" fill="${PAPER}"
 const band = (x, y, r1, r2, t = '') => tone(circD(x, y, r1) + circD(x, y, r2), t, ' fill-rule="evenodd"');
 const rpt = (px, py, x, y, deg) => { const a = deg * Math.PI / 180, dx = x - px, dy = y - py; return [px + dx * Math.cos(a) - dy * Math.sin(a), py + dx * Math.sin(a) + dy * Math.cos(a)]; };
 
+/**
+ * 化工厂的几何：机身是一块长方，左上和右下各切一个角（两条斜线平行），左下是直角，右上压着一个球罐。
+ * 右下那条斜线正好接到球罐的最低点（圆心正下方），机身右端藏在球罐底下。
+ * 尺寸按外框等比（6.4 × 3.4 时比例为 1）。dx、dy 是切角在横、竖方向上的长度；lm 是机身左边离外框的距离；gr、gb 是球罐右沿、机身下沿离阴影带的距离
+ */
+export function chemParts(x0, y0, x1, y1, { gr = 0.12, gb = 0.1, dx = 0.9, dy = 0.9, lm = 0.42 } = {}) {
+  const band = 0.3, u = Math.min((y1 - y0 - band) / 3.1, (x1 - x0 - band) / 6.1);
+  const r = 1.1 * u, qx = x1 - band - gr * u - r, qy = y0 + 1.35 * u;
+  const bx0 = x0 + lm * u, by0 = y0 + 0.65 * u, by1 = y1 - band - gb * u, cx = dx * u, cy = dy * u;
+  const xs = qx - (by1 - qy - r) * cx / cy, xe = xs + cx; // 右下斜线：从底边的 xs 起，穿过球罐最低点，藏进球罐里
+  const room = qx - r - bx0 - 0.5 * u;
+  return { r, qx, qy, body: [[bx0 + cx, by0], [xe, by0], [xe, by1 - cy], [xs, by1], [bx0, by1], [bx0, by0 + cy]], lx: (bx0 + 0.25 * u + qx - r) / 2, ly: (by0 + by1) / 2 + 0.08 * u, size: Math.min(1.0, room / 1.9) };
+}
+
+/** 精炼厂的三条路径：外轮廓、往里收 t 的内轮廓、右下两边的阴影带（圆头那边跟着弧走到 45 度） */
+export function refineryParts(x0, y0, x1, y1, round, t) {
+  const R = (x1 - x0) / 2, r = R - t, cx = (x0 + x1) / 2, q = Math.SQRT1_2, f = (...n) => n.map(F3).join(' ');
+  if (round === 'top') { const c = y0 + R; return {
+    outer: `M${f(x0, y1)}H${F3(x1)}V${F3(c)}A${f(R, R)} 0 0 0 ${f(x0, c)}Z`,
+    inner: `M${f(x0 + t, y1 - t)}H${F3(x1 - t)}V${F3(c)}A${f(r, r)} 0 0 0 ${f(x0 + t, c)}Z`,
+    band: `M${f(cx + R * q, c - R * q)}A${f(R, R)} 0 0 1 ${f(x1, c)}V${F3(y1)}H${F3(x0)}L${f(x0 + t, y1 - t)}H${F3(x1 - t)}V${F3(c)}A${f(r, r)} 0 0 0 ${f(cx + r * q, c - r * q)}Z` }; }
+  if (round === 'bottom') { const c = y1 - R; return {
+    outer: `M${f(x0, y0)}H${F3(x1)}V${F3(c)}A${f(R, R)} 0 0 1 ${f(x0, c)}Z`,
+    inner: `M${f(x0 + t, y0 + t)}H${F3(x1 - t)}V${F3(c)}A${f(r, r)} 0 0 1 ${f(x0 + t, c)}Z`,
+    band: `M${f(x1, y0)}V${F3(c)}A${f(R, R)} 0 0 1 ${f(cx - R * q, c + R * q)}L${f(cx - r * q, c + r * q)}A${f(r, r)} 0 0 0 ${f(x1 - t, c)}V${F3(y0 + t)}Z` }; }
+  return { outer: rectD(x0, y0, x1, y1), inner: rectD(x0 + t, y0 + t, x1 - t, y1 - t), band: `M${f(x1, y0)}V${F3(y1)}H${F3(x0)}L${f(x0 + t, y1 - t)}H${F3(x1 - t)}V${F3(y0 + t)}Z` };
+}
+
 export function factoryShape(kind0, cx, cy, w, h, o) {
   const { letter: mark, num, mini, text, tag, hidden, hatch, levels = 1 } = o;
   const kind = kind0 === 'generator' ? (o.sub ?? (w < 3 ? 'wind' : Math.abs(w - h) < 0.5 ? 'star' : 'thermal')) : kind0 === 'smelter' && mark === '罐' ? 'tank' : kind0;
@@ -61,12 +89,12 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
     return s + (mark ? (small ? tag(cx, cy - 0.09 * 0.92, mark, null, 0.92) : text(cx, cy, mark, 0.78, LINE, 500)) + corner(r) : '');
   }
   if (kind === 'assembler') {
-    // 制造台两种样式：Mk.I、Mk.II、Mk.III 是切角机壳一圈线；重组式制造台（o.sub === 'advanced'）是正八边形机壳双线
+    // 制造台两种样式：Mk.I、Mk.II、Mk.III 是最初的画法（里面收一圈细线方框）；重组式制造台（o.sub === 'advanced'）是正八边形机壳双线
     const oc = (q, cc) => polyD([[x0 + q + cc, y0 + q], [x1 - q - cc, y0 + q], [x1 - q, y0 + q + cc], [x1 - q, y1 - q - cc], [x1 - q - cc, y1 - q], [x0 + q + cc, y1 - q], [x0 + q, y1 - q - cc], [x0 + q, y0 + q + cc]]);
-    const k = 0.28;
-    if (o.sub === 'advanced') { const c = (w - 2 * k) / (2 + Math.SQRT2), n = 0.15; s += solid(oc(k, c)) + line(oc(k + n, c - n * 0.42), FAINT, THIN); }
-    else s += solid(oc(k, 0.5));
-    return s + label(cx, cy, 1.0, w - 1.24);
+    if (o.sub === 'advanced') { const k = 0.42, c = (w - 2 * k) / (2 + Math.SQRT2), n = 0.15; s += solid(oc(k, c)) + line(oc(k + n, c - n * 0.42), FAINT, THIN); return s + label(cx, cy, 1.0, w - 1.5); }
+    const k = 0.42;
+    s += line(rectD(x0 + k, y0 + k, x1 - k, y1 - k), FINE, THIN);
+    return s + label(cx, cy, 1.0, w - 2 * k - 0.2);
   }
   if (kind === 'lab') {
     // 研究站：四角方柱（密斜线）+ 圆罩，圆罩里一圈细线的六边核；标号和层数写在核里
@@ -77,28 +105,27 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
   }
   if (kind === 'collider') {
     // 粒子对撞机：三只圆盘排在一条轴线上、两两咬合；只留线，不填斜线
-    const r = Math.min(h * 0.38, w * 0.185), bx = cx - 0.35, r2 = r * 0.66, r3 = r * 0.46;
-    const xr = bx + r + r2 - 0.42, xl = bx - r - r3 + 0.32;
-    for (const d2 of [circD(xl, cy, r3), circD(xr, cy, r2), circD(bx, cy, r)]) s += `<path d="${d2}" fill="${PAPER}"/>`;
-    s += line(circD(xl, cy, r3)) + line(circD(xr, cy, r2)) + line(circD(bx, cy, r)) + ring(bx, cy, r * 0.7, FAINT, THIN);
-    return s + label(bx, cy, 1.05, r * 1.3);
+    const r = Math.min(h * 0.4, w * 0.212), bx = cx - 0.35, r2 = r * 0.66, r3 = r * 0.46;
+    const xr = bx + r + r2 - 0.46, xl = bx - r - r3 + 0.35;
+    const yc = cy - 0.1;
+    for (const d2 of [circD(xl, yc, r3), circD(xr, yc, r2), circD(bx, yc, r)]) s += `<path d="${d2}" fill="${PAPER}"/>`;
+    s += line(circD(xl, yc, r3)) + line(circD(xr, yc, r2)) + line(circD(bx, yc, r)) + ring(bx, yc, r * 0.7, FAINT, THIN);
+    return s + label(bx, yc, 1.05, r * 1.3);
   }
   if (kind === 'chemical') {
-    // 化工厂：尖头机身 + 一头的球罐（带一道高光）。标号直接写在机身上，不画舱室方框
-    const r = Math.min(h * 0.36, w * 0.16), sx = x1 - 0.42 - r, hy0 = y0 + 0.42, hy1 = y1 - 0.46, bow = 0.9, hx0 = x0 + 0.4;
-    s += poly([[hx0 + bow, hy0], [sx, hy0], [sx, hy1], [hx0 + bow, hy1], [hx0, cy + 0.3], [hx0, cy - 0.3]], FINE, MED, PAPER);
-    s += ring(sx, cy, r, FINE, MED, PAPER) + glint(sx, cy, r);
-    return s + (mark ? tag((hx0 + bow * 0.6 + sx - r) / 2, cy, mark, num, 0.95) : '');
+    // 化工厂：左上、右下切角的机身 + 右上角一个带高光的球罐，整体贴近右下的阴影带。标号写在机身上。
+    // 量子化工厂（o.sub === 'advanced'）是同一个机身，机身里再收一圈细线，球罐加一道箍
+    const P = chemParts(x0, y0, x1, y1), adv = o.sub === 'advanced';
+    s += solid(polyD(P.body));
+    if (adv) { const [[ax, ay], [xe], , [xs, yb], [bx0], [, cyl]] = P.body, dd = 0.2, k = dd * (Math.SQRT2 - 1); s += line(polyD([[ax + k, ay + dd], [xe, ay + dd], [xe, xs + yb - dd * Math.SQRT2 - xe], [xs - k, yb - dd], [bx0 + dd, yb - dd], [bx0 + dd, cyl + k]]), FAINT, THIN); }
+    s += solid(circD(P.qx, P.qy, P.r)) + (adv ? ring(P.qx, P.qy, P.r - 0.24, FINE, MED) : '') + glint(P.qx, P.qy, P.r - (adv ? 0.24 : 0));
+    return s + (mark ? tag(P.lx, P.ly, mark, num, F3(P.size)) : '');
   }
   if (kind === 'refinery') {
-    // 原油精炼厂：长方外框，一头整个是半圆，里面只写标号。
-    // 圆头只能放在没有分拣器的那一头：o.round 取 'bottom'（默认）、'top'、'left'、'right'、'none'；'none' 时两头都有分拣器，就画成普通长方
-    const tall = h >= w, R = Math.min(w, h) / 2, round = o.round ?? (tall ? 'bottom' : 'right');
-    const dd = round === 'bottom' ? `M${F3(x0)} ${F3(y0)}H${F3(x1)}V${F3(y1 - R)}A${F3(R)} ${F3(R)} 0 0 1 ${F3(x0)} ${F3(y1 - R)}Z`
-      : round === 'top' ? `M${F3(x0)} ${F3(y1)}H${F3(x1)}V${F3(y0 + R)}A${F3(R)} ${F3(R)} 0 0 0 ${F3(x0)} ${F3(y0 + R)}Z`
-      : round === 'right' ? `M${F3(x0)} ${F3(y0)}V${F3(y1)}H${F3(x1 - R)}A${F3(R)} ${F3(R)} 0 0 0 ${F3(x1 - R)} ${F3(y0)}Z`
-      : round === 'left' ? `M${F3(x1)} ${F3(y0)}V${F3(y1)}H${F3(x0 + R)}A${F3(R)} ${F3(R)} 0 0 1 ${F3(x0 + R)} ${F3(y0)}Z` : d;
-    return `<path d="${dd}" fill="${PAPER}" stroke="${LINE}" stroke-width="${HEAVY}" stroke-linejoin="miter"/>` + label(cx, cy, 1.0, Math.min(w, h) - 1.04);
+    // 原油精炼厂：长方外框，一头整个是半圆；里面收一圈细线，右下两边夹出来的那条带子铺斜线。
+    // 圆头只能放在没有分拣器的那一头：o.round 取 'bottom'（默认）、'top'、'none'；'none' 时两头都有分拣器，就画成普通长方
+    const P = refineryParts(x0, y0, x1, y1, o.round ?? 'bottom', 0.3);
+    return `<path d="${P.outer}" fill="${PAPER}"/>` + tone(P.band, '-l') + line(P.inner, FINE, THIN) + `<path d="${P.outer}" fill="none" stroke="${LINE}" stroke-width="${HEAVY}" stroke-linejoin="miter"/>` + label(cx, cy, 1.0, w - 1.04);
   }
   if (kind === 'fractionator') {
     // 分馏塔（第二版）：切角塔身 + 斜伸的塔筒（填密斜线）+ 产物口三角
@@ -202,27 +229,32 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
 }
 
 /**
- * 物流站（终稿）：八角轮廓；中心塔是一个实心圆加一圈窄环，环里八道等分的短线；
- * 四角各一块五边形停机坪（只画线，不铺斜线），离外轮廓四面都留 0.18 格的缝（切角那条边也是），里角是直角；
+ * 物流站（定稿）：八角轮廓，右下阴影带 0.45 格；里面往里收 0.45 格的一圈细线；
+ * 四角各一块线框（外沿压在那圈细线上），中间空出一个加号形的通道，带子从四个方向走进来；
+ * 中心塔是两圈粗白实线，中间四道粗实线对着四角；
  * 十二个站口画在实测的带子落点上：每边三个，横向 −1、0、+1，离站心 2 格（见 src/plan/stations.js 的 STATION_PORTS）。
  */
-export function stationShape(x, y, label, { hatch, text, mini = false }) {
-  const a = 3.4, b = 2.6;
+export function stationShape(x, y, label, { hatch, text, mini = false, shade = true }) {
+  const a = 3.4, b = 2.6, t = 0.45;
   const o = `M${x - b} ${y - a}H${x + b}L${x + a} ${y - b}V${y + b}L${x + b} ${y + a}H${x - b}L${x - a} ${y + b}V${y - b}Z`;
   if (mini) return `<path d="${o}" fill="${PAPER}" stroke="${FINE}" stroke-width="0.25"/>`;
   HID = hatch;
-  let s = `<path d="${o}" fill="${PAPER}" stroke="${LINE}" stroke-width="${HEAVY}"/>`;
-  // 四角停机坪
-  const g = 0.18, m = 1.55, e = a - g, c = 6.0 - g * Math.SQRT2;
-  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) s += solid(polyD([[m, m], [e, m], [e, c - e], [c - e, e], [m, e]].map(([u, v]) => [x + sx * u, y + sy * v])), FINE, THIN);
+  let s = `<path d="${o}" fill="${PAPER}"/>`;
+  if (shade) { const mm = a + b - t * Math.SQRT2, P = [[a, -b], [a, b], [b, a], [-b, a], [-b + t, a - t], [mm - (a - t), a - t], [a - t, mm - (a - t)], [a - t, -b + t]]; s += tone(polyD(P.map(([u, w2]) => [x + u, y + w2])), '-l'); }
+  s += `<path d="${o}" fill="none" stroke="${LINE}" stroke-width="${HEAVY}"/>`;
+  // 里面收一圈细线
+  const a2 = a - t, b2 = b - t * (Math.SQRT2 - 1), m = 1.55;
+  s += line(polyD([[-b2, -a2], [b2, -a2], [a2, -b2], [a2, b2], [b2, a2], [-b2, a2], [-a2, b2], [-a2, -b2]].map(([u, w2]) => [x + u, y + w2])), FINE, THIN);
+  // 四角线框
+  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) s += line(polyD([[m, m], [a2, m], [a2, b2], [b2, a2], [m, a2]].map(([u, w2]) => [x + sx * u, y + sy * w2])), FINE, THIN);
   // 十二个站口
   const q = 0.2;
-  for (const i of [-1, 0, 1]) for (const [u, v] of [[i, -2], [i, 2], [-2, i], [2, i]]) s += box(x + u - q, y + v - q, x + u + q, y + v + q, FINE, THIN, PAPER);
-  // 中心塔
-  const r0 = 1.25, r1 = 1.52;
+  for (const i of [-1, 0, 1]) for (const [u, w2] of [[i, -2], [i, 2], [-2, i], [2, i]]) s += box(x + u - q, y + w2 - q, x + u + q, y + w2 + q, FINE, THIN, PAPER);
+  // 中心塔：两圈粗白实线（和外框同级），中间四道粗实线对着四角，把环分成四段
+  const r0 = 1.34, r1 = 1.7;
   s += `<path d="${circD(x, y, r1)}" fill="${PAPER}"/>`;
-  for (let i = 0; i < 8; i++) s += spoke(x, y, r0, r1, 22.5 + i * 45, FINE, THIN);
-  s += ring(x, y, r1, FINE, MED) + solid(circD(x, y, r0));
+  for (const ang of [45, 135, 225, 315]) s += spoke(x, y, r0, r1, ang, LINE, HEAVY);
+  s += ring(x, y, r1, LINE, 0.11) + ring(x, y, r0, LINE, HEAVY);
   return s + text(x, y, label, 1.05, LINE, 500);
 }
 

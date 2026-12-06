@@ -232,7 +232,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
         const no = num ? ` · 编号 ${g.letter}${num}` : '';
         const hint = st ? `${g.factory}${st.dist ? ' + 物流配送器' : ''} · ${st.kind === 'in' ? '原料' : '成品'} ${g.item} · 叠 ${levels} 层` : g.kind === 'lab' ? `${g.item}${no} · ${g.factory} · 每叠 ${levels} 层` : `${g.item}${no} · ${g.factory} · 约三层体量示意`;
         // 单击工厂开小窗（app.js 的 renderMachine）：data-machine 是 行:组:第几台；储物仓照旧在线路简介框里写介绍
-        parts.push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '配' : '仓') : g.letter, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 ? 'advanced' : g.sub, round })}</g>`);
+        parts.push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '配' : '仓') : g.letter, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
       }
     }
     // 箱子供货的储物仓、储液罐（plan/storage.js）：仓画成方框写「仓」（顶上放了物流配送器的写「配」），储液罐画成圆写「罐」
