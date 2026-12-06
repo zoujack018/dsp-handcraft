@@ -231,7 +231,7 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
 /**
  * 物流站（定稿）：八角轮廓，右下阴影带 0.45 格；里面往里收 0.45 格的一圈细线；
  * 四角各一块线框（外沿压在那圈细线上），中间空出一个加号形的通道，带子从四个方向走进来；
- * 中心塔是两圈粗白实线，中间四道粗实线对着四角；
+ * 中心塔是两圈白实线，中间四道实线对着四角；
  * 十二个站口画在实测的带子落点上：每边三个，横向 −1、0、+1，离站心 2 格（见 src/plan/stations.js 的 STATION_PORTS）。
  */
 export function stationShape(x, y, label, { hatch, text, mini = false, shade = true }) {
@@ -241,20 +241,20 @@ export function stationShape(x, y, label, { hatch, text, mini = false, shade = t
   HID = hatch;
   let s = `<path d="${o}" fill="${PAPER}"/>`;
   if (shade) { const mm = a + b - t * Math.SQRT2, P = [[a, -b], [a, b], [b, a], [-b, a], [-b + t, a - t], [mm - (a - t), a - t], [a - t, mm - (a - t)], [a - t, -b + t]]; s += tone(polyD(P.map(([u, w2]) => [x + u, y + w2])), '-l'); }
-  s += `<path d="${o}" fill="none" stroke="${LINE}" stroke-width="${HEAVY}"/>`;
+  s += `<path d="${o}" fill="none" stroke="${LINE}" stroke-width="0.13"/>`; // 外框比别的建筑粗，压住里面
   // 里面收一圈细线
   const a2 = a - t, b2 = b - t * (Math.SQRT2 - 1), m = 1.55;
-  s += line(polyD([[-b2, -a2], [b2, -a2], [a2, -b2], [a2, b2], [b2, a2], [-b2, a2], [-a2, b2], [-a2, -b2]].map(([u, w2]) => [x + u, y + w2])), FINE, THIN);
+  s += line(polyD([[-b2, -a2], [b2, -a2], [a2, -b2], [a2, b2], [b2, a2], [-b2, a2], [-a2, b2], [-a2, -b2]].map(([u, w2]) => [x + u, y + w2])), FINE, 0.05);
   // 四角线框
-  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) s += line(polyD([[m, m], [a2, m], [a2, b2], [b2, a2], [m, a2]].map(([u, w2]) => [x + sx * u, y + sy * w2])), FINE, THIN);
+  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) s += line(polyD([[m, m], [a2, m], [a2, b2], [b2, a2], [m, a2]].map(([u, w2]) => [x + sx * u, y + sy * w2])), FINE, 0.05);
   // 十二个站口
   const q = 0.2;
-  for (const i of [-1, 0, 1]) for (const [u, w2] of [[i, -2], [i, 2], [-2, i], [2, i]]) s += box(x + u - q, y + w2 - q, x + u + q, y + w2 + q, FINE, THIN, PAPER);
-  // 中心塔：两圈粗白实线（和外框同级），中间四道粗实线对着四角，把环分成四段
+  for (const i of [-1, 0, 1]) for (const [u, w2] of [[i, -2], [i, 2], [-2, i], [2, i]]) s += box(x + u - q, y + w2 - q, x + u + q, y + w2 + q, FINE, 0.045, PAPER);
+  // 中心塔：两圈白实线，中间四道实线对着四角，把环分成四段；粗细从外往里：外框 0.13、塔 0.07 / 0.055、中间细线 0.05
   const r0 = 1.34, r1 = 1.7;
   s += `<path d="${circD(x, y, r1)}" fill="${PAPER}"/>`;
-  for (const ang of [45, 135, 225, 315]) s += spoke(x, y, r0, r1, ang, LINE, HEAVY);
-  s += ring(x, y, r1, LINE, 0.11) + ring(x, y, r0, LINE, HEAVY);
+  for (const ang of [45, 135, 225, 315]) s += spoke(x, y, r0, r1, ang, LINE, 0.055);
+  s += ring(x, y, r1, LINE, 0.07) + ring(x, y, r0, LINE, 0.055);
   return s + text(x, y, label, 1.05, LINE, 500);
 }
 
