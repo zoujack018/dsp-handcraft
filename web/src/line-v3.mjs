@@ -232,7 +232,7 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
  * 物流站（定稿）：八角轮廓，右下阴影带 0.45 格；里面往里收 0.45 格的一圈细线；
  * 四角各一块线框（外沿压在那圈细线上），中间空出一个加号形的通道，带子从四个方向走进来；
  * 中心塔是两圈白实线，中间四道实线对着四角；
- * 十二个站口画在实测的带子落点上：每边三个，横向 −1、0、+1，离站心 2 格（见 src/plan/stations.js 的 STATION_PORTS）。
+ * 十二个站口每边三个，横向 −1、0、+1 对着实测的带子落点（src/plan/stations.js 的 STATION_PORTS），往外挪到贴着里面那圈细线（离站心 2.75 格；带子实际接在 2 格处）。
  */
 export function stationShape(x, y, label, { hatch, text, mini = false, shade = true }) {
   const a = 3.4, b = 2.6, t = 0.45;
@@ -249,7 +249,8 @@ export function stationShape(x, y, label, { hatch, text, mini = false, shade = t
   for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) s += line(polyD([[m, m], [a2, m], [a2, b2], [b2, a2], [m, a2]].map(([u, w2]) => [x + sx * u, y + sy * w2])), FINE, 0.05);
   // 十二个站口
   const q = 0.2;
-  for (const i of [-1, 0, 1]) for (const [u, w2] of [[i, -2], [i, 2], [-2, i], [2, i]]) s += box(x + u - q, y + w2 - q, x + u + q, y + w2 + q, FINE, 0.045, PAPER);
+  const pd = a2 - q; // 站口贴着里面那圈细线
+  for (const i of [-1, 0, 1]) for (const [u, w2] of [[i, -pd], [i, pd], [-pd, i], [pd, i]]) s += box(x + u - q, y + w2 - q, x + u + q, y + w2 + q, FINE, 0.045, PAPER);
   // 中心塔：两圈白实线，中间四道实线对着四角，把环分成四段；粗细从外往里：外框 0.13、塔 0.07 / 0.055、中间细线 0.05
   const r0 = 1.34, r1 = 1.7;
   s += `<path d="${circD(x, y, r1)}" fill="${PAPER}"/>`;
@@ -258,11 +259,12 @@ export function stationShape(x, y, label, { hatch, text, mini = false, shade = t
   return s + text(x, y, label, 1.05, LINE, 500);
 }
 
-/** 供电：电力感应塔是圈里一个点；卫星配电站是切角方座里一个点 */
+/** 供电：电力感应塔是圈里一个点；卫星配电站是直角双线方框、淡黄底、中间一个加号 */
 export function powerShape(x, y, size) {
   if (size > 1) {
-    const hs = size / 2 - 0.12, c = size * 0.17;
-    return poly([[x - hs + c, y - hs], [x + hs - c, y - hs], [x + hs, y - hs + c], [x + hs, y + hs - c], [x + hs - c, y + hs], [x - hs + c, y + hs], [x - hs, y + hs - c], [x - hs, y - hs + c]], POWER, HEAVY, PAPER) + `<circle cx="${F3(x)}" cy="${F3(y)}" r="${F3(size * 0.075)}" fill="${POWER}"/>`;
+    // 卫星配电站：直角方框（外框 0.12、往里 0.22 再一圈细线），淡黄底，中间一个加号
+    const x0 = x - size / 2 + 0.1, y0 = y - size / 2 + 0.1, k = 0.22;
+    return box(x0, y0, x0 + size - 0.2, y0 + size - 0.2, POWER, 0.12, 'rgba(255,214,102,0.18)') + box(x0 + k, y0 + k, x0 + size - 0.2 - k, y0 + size - 0.2 - k, POWER, 0.04) + `<path d="M${F3(x)} ${F3(y - 0.8)}V${F3(y + 0.8)}M${F3(x - 0.8)} ${F3(y)}H${F3(x + 0.8)}" stroke="${POWER}" stroke-width="0.12"/>`;
   }
   return `<circle cx="${x}" cy="${y}" r="0.34" fill="${PAPER}" stroke="${POWER}" stroke-width="0.08"/><circle cx="${x}" cy="${y}" r="0.12" fill="${POWER}"/>`;
 }
