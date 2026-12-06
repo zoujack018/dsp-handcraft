@@ -13,10 +13,11 @@ const MARK_0 = 0xf700;
 const MARKS = /([-])/;
 
 /**
- * { names, dicts, style }（同 createTranslator），scoped：只在页面某一块里才这么翻的 [选择器, 词典]。
+ * { names, dicts, style, fallback }（同 createTranslator），scoped：只在页面某一块里才这么翻的 [选择器, 词典]；fallback 的 scoped 排在后面（这种语言没有的才用）。
  * 之后 window.dsphcTr 是翻一段字的函数（页面搜物品时拿它对译名），window.dsphcFlush 把还没处理的改动马上翻完（页面要量宽度之前调）
  */
-export function translatePage({ scoped = [], ...dictionaries }) {
+export function translatePage({ scoped: own = [], ...dictionaries }) {
+  const scoped = [...own, ...(dictionaries.fallback?.scoped ?? [])];
   const t = createTranslator(dictionaries);
   const doneText = new WeakMap(); // 翻过的字（值是翻完的样子）：译文自己带汉字的（日文、繁体）不会再翻一遍
   const done = (n) => (doneText.set(n, n.data), n);

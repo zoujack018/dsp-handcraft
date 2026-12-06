@@ -14,6 +14,8 @@ const PACKS = { en, fr, de, ja, ko, es, ru };
 const each = (k) => Object.fromEntries(Object.entries(PACKS).map(([l, p]) => [l, p[k]]));
 
 export const SOURCE = 'zh';
+// 还在跟着页面补翻译的语言（用户 2026/12/06：别的语言封存，开发时页面改了不补；封存的语言翻不全的整段显示英文，见 tools/build-web.js 的语言包）
+export const MAINTAINED = ['en'];
 export const META = each('meta'); // { name 语言自己的叫法, html <html lang>, game 游戏 Locale 目录的编号, style 译文怎么收拾（core.js 的 STYLES）, hint 中文入口的那条提示 }
 export const GENERATOR = each('generator');
 export const CALC = each('calc');

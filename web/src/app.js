@@ -2568,6 +2568,53 @@ function reportFail(kind, msg, details, params, ms) {
     /* 报不出去不影响页面 */
   }
 }
+// ---------- 页面最下面的反馈：用户写的字，勾了的再带设备信息、任务目标（目标和左栏的设置，同 buildParams），发到同一个服务器（kind: feedback）。
+// 用户自己点的，哪儿打开的都发（本地文件也发）；发没发出去写在按钮旁边 ----------
+{
+  const say = (msg, err = false) => {
+    $('fb-status').textContent = msg;
+    $('fb-status').classList.toggle('err', err);
+  };
+  const device = () => [
+    `ua: ${navigator.userAgent}`,
+    `cores: ${navigator.hardwareConcurrency ?? '?'}${navigator.deviceMemory ? `, memory: ${navigator.deviceMemory} GB` : ''}`,
+    `screen: ${screen.width}×${screen.height} @${devicePixelRatio}x, window: ${innerWidth}×${innerHeight}`,
+    `languages: ${(navigator.languages ?? [navigator.language]).join(', ')}`,
+    `page: ${location.protocol === 'file:' ? `file ${location.pathname.split('/').pop()}` : location.pathname}${window.parent !== window ? ' (in calculator)' : ''}`, // 本地文件只写文件名（路径里有电脑上的用户名）
+  ].map((s) => s.slice(0, 300));
+  $('fb-send').addEventListener('click', async () => {
+    const msg = $('fb-text').value.trim();
+    if (!msg) {
+      say('先写一下遇到的问题', true);
+      $('fb-text').focus();
+      return;
+    }
+    const params = $('fb-goal').checked ? buildParams() : null;
+    const body = JSON.stringify({
+      kind: 'feedback',
+      version: APP_VERSION,
+      lang: window.dsphcLang,
+      host: location.hostname,
+      msg: msg.slice(0, 4000),
+      details: $('fb-device').checked ? device() : null,
+      targets: params?.targets ?? null,
+      machines: params && forecastData ? forecastData.machines ?? null : null,
+      params,
+    });
+    $('fb-send').disabled = true;
+    say('发送中…');
+    try {
+      const r = await fetch(REPORT_URL, { method: 'POST', body });
+      if (!r.ok) throw new Error(String(r.status));
+      $('fb-text').value = '';
+      say('已发送，谢谢！');
+    } catch {
+      say('没发出去，请稍后再试', true);
+    } finally {
+      $('fb-send').disabled = false;
+    }
+  });
+}
 /** 排有带的回来了：没排出来、不可行、独立检查没过的各报一次 */
 function reportResult(d) {
   if (d.error) return reportFail('error', d.error, d.suggestRaw ? [`建议外部供应：${d.suggestRaw}`] : null, lastParams, d.ms);

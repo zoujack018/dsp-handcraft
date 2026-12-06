@@ -697,6 +697,10 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* ---------- 语言 ---------- */
 html.i18n-wait body { visibility: hidden; }
+/* 中文入口给没有中文的浏览器的那条语言提示（开头那段脚本放的 #lang-hint）：浅色白底，深色在 dark-css 里；按钮用这一页的强调色 */
+#lang-hint { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
+#lang-hint .hint-go { color: var(--on-accent); background: var(--accent); }
+#lang-hint .hint-x { color: #6b7685; }
 /* 公开网站入口底下的简介和常见问题（内容在 web/faq.js，web/site.js 的 calcPage 打包时按入口的语言放进来；开发仓库和 DSQ 的那份没有）。
    页面照记过的选择出了另一种语言时不显示 */
 .about { max-width: 760px; margin: 24px 0 0; padding: 0 4px; font-size: 14px; line-height: 24px; color: var(--text-2); }
@@ -724,6 +728,9 @@ html[lang="ja"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webki
 html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
+/* 语言提示条（#lang-hint），深色（html 打头：比后面浅色那条具体，不怕先后） */
+html #lang-hint { color: #ededef; background: #2a2a2d; border-color: rgb(255 255 255 / 0.14); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
+html #lang-hint .hint-x { color: #b4b4b8; }
 /* 外部供应弹窗，深色：卡片比画布亮一档，原料卡在两者之间 */
 #ext-dialog {
   --xg-card: var(--raised); --xg-raw: var(--card);
@@ -780,11 +787,11 @@ html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
       tip.setAttribute('data-nosnippet', '');
       tip.setAttribute('role', 'region');
       tip.setAttribute('aria-label', 'Language');
-      tip.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:3000;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:14px;box-sizing:border-box;padding:10px 10px 10px 16px;font:13px/18px system-ui,-apple-system,"Segoe UI",sans-serif;color:#ededef;background:#2a2a2d;border:1px solid rgb(255 255 255 / 0.14);border-radius:10px;box-shadow:0 12px 32px rgb(0 0 0 / 0.35)';
+      tip.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:3000;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:14px;box-sizing:border-box;padding:10px 10px 10px 16px;font:13px/18px system-ui,-apple-system,"Segoe UI",sans-serif;border-radius:10px'; // 颜色在样式表的 #lang-hint（跟深浅色）
       var btn = 'font:inherit;border:0;border-radius:6px;cursor:pointer;';
       tip.innerHTML = '<span>' + HINT[0] + '</span>' +
-        '<button type="button" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600;color:#1a1206;background:#f0913a">' + HINT[1] + '</button>' +
-        '<button type="button" aria-label="' + HINT[2] + '" title="' + HINT[2] + '" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;color:#b4b4b8;background:none">×</button>';
+        '<button type="button" class="hint-go" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600">' + HINT[1] + '</button>' +
+        '<button type="button" class="hint-x" aria-label="' + HINT[2] + '" title="' + HINT[2] + '" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;background:none">×</button>';
       var b = tip.getElementsByTagName('button');
       b[0].onclick = function () { if (window.dsphcSetLang) window.dsphcSetLang(hint); }; // 同语言菜单：记下、去那个入口
       b[1].onclick = function () { try { localStorage.setItem('dsphc-lang', 'zh'); } catch (e) {} tip.remove(); };

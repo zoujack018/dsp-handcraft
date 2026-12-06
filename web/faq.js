@@ -72,7 +72,7 @@ export const ABOUT = {
           a: ['用[量产计算器](calc/)：选目标和每分钟产量，列出每种设备要几台、要多少原料、大约用多少电。算好的产线点「生成蓝图」就带回这里排。'],
         },
       ],
-      tipsTitle: '游戏机制小知识',
+      tipsTitle: '已知游戏机制',
       tipsLead: '传送带运力、集装分拣器叠几层、物流站间距、建筑碰撞框……做这个生成器时整理的 {n} 条游戏机制。',
       tipsAll: '看全部 {n} 条',
     },
@@ -138,8 +138,8 @@ export const ABOUT = {
           a: ['Use the [production calculator](calc/): pick targets and rates per minute and it lists how many of each building, how much raw material and roughly how much power you need. From there, Generate blueprint brings the line back here.'],
         },
       ],
-      tipsTitle: 'Game mechanics notes',
-      tipsLead: 'Belt throughput, Pile Sorter stacking, station spacing, collision boxes and more: {n} game mechanics notes collected while building this generator.',
+      tipsTitle: 'Known game mechanics',
+      tipsLead: 'Belt throughput, Pile Sorter stacking, station spacing, collision boxes and more: {n} known game mechanics, collected while building this generator.',
       tipsAll: 'See all {n} notes',
     },
   },
@@ -194,14 +194,14 @@ export const ABOUT = {
   },
 };
 
-// 游戏机制小知识：网站上单独一页（中文 tips/、英文 en/tips/，web/site.js 的 tipsPage），生成器入口页面底下列出问题、链到这一页。
+// 已知游戏机制：网站上单独一页（中文 tips/、英文 en/tips/，web/site.js 的 tipsPage），生成器入口页面底下列出问题、链到这一页。
 // 内容来自 docs/game-rules.md（实测或读游戏代码得出的；推断的、实测和代码对不上的不写），页面上不标出处。
 // id 是网址里的锚点（#id），中英文共用，加了就别改（外面可能链着）；key 是这条的关键数，页面上画成标注尺寸的样子（没有就不写）。
 // 两种语言的分组、条目、每条的段数要一样（test/site.test.js 查）。游戏规则改了记得回来改这里。
 export const TIPS = {
   zh: {
-    title: '戴森球计划游戏机制小知识：传送带、分拣器、物流站、供电',
-    name: '戴森球计划游戏机制小知识',
+    title: '戴森球计划已知游戏机制：传送带、分拣器、物流站、供电',
+    name: '戴森球计划已知游戏机制',
     description: '戴森球计划里传送带运力和叠层、集装分拣器各级叠几层和实际速度、分拣器供电和角度、物流站间距、建筑碰撞框和最小间距、纬度对蓝图的影响、增产剂和分馏塔：26 条排产线、手搓、做蓝图用得上的游戏机制。',
     lead: ['做[戴森球计划蓝图生成器](../)时整理的游戏机制，排产线、手搓、做蓝图都用得上。格数都按赤道算，一格约 1.26 米。'],
     tocTitle: '目录',
@@ -449,8 +449,8 @@ export const TIPS = {
     ],
   },
   en: {
-    title: 'Dyson Sphere Program Game Mechanics: Belts, Sorters, Stations, Power',
-    name: 'Dyson Sphere Program game mechanics',
+    title: 'Dyson Sphere Program Known Game Mechanics: Belts, Sorters, Stations, Power',
+    name: 'Dyson Sphere Program known game mechanics',
     description: 'Belt throughput and stacking, Pile Sorter stack height and real speed per level, sorter power and angles, logistics station spacing, building collision boxes and minimum spacing, how latitude affects blueprints, proliferator and fractionators: 26 Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.',
     lead: ['Game mechanics collected while building the [DSP Blueprint Generator](../), useful whether you lay out lines, build by hand or make blueprints. Distances in cells are at the equator, where one cell is about 1.26 m.'],
     tocTitle: 'Contents',

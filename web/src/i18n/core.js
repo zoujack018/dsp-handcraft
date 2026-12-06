@@ -83,7 +83,9 @@ function splitAt(p, level) {
 }
 
 /** dicts：词典（后面的盖前面的），names：物品、建筑、配方名，style：STYLES 里的一种 */
-export function createTranslator({ dicts, names: rawNames, style = 'latin' }) {
+export function createTranslator({ dicts, names: rawNames, style = 'latin', fallback = null }) {
+  // fallback：这种语言翻不全的整段改用这一套（封存的语言用英文那套），还翻不全才出中文
+  const back = fallback ? createTranslator(fallback) : null;
   const { tidy: finish, pad } = STYLES[style] ?? STYLES.latin;
   const names = Object.fromEntries(Object.entries(rawNames).map(([k, v]) => [normKey(k), v]));
   // 物品、建筑、配方名：长的先换；单个字的（氢、水）只在两边都不是汉字时才算
@@ -240,12 +242,12 @@ export function createTranslator({ dicts, names: rawNames, style = 'latin' }) {
     cache.set(key, out);
     return out;
   };
-  /** 试着翻一段字（整行连标签那种）：翻不全返回 null，不算漏 */
+  /** 试着翻一段字（整行连标签那种）：翻不全返回 null，不算漏；有 fallback 的整段改用它试 */
   function attempt(text) {
     if (!CJK.test(text)) return text;
     const [head, key, tail] = split(text);
     const out = render(key);
-    if (out == null) return null;
+    if (out == null) return back ? back.attempt(text) : null;
     return (/^[,.;:)]/.test(out) ? '' : head) + out + tail; // 译文以逗号、右括号这类开头时，前面不留空格
   }
   /** 翻一段字；翻不全的原样返回（页面上照旧是中文），记进 missing */

@@ -471,6 +471,17 @@ export default {
   '每条出站的原料带上一台喷涂机，喷{0}（{1}），增产剂每分钟约 {2} 个：增产剂带在第 1 层从图的上沿通到下沿，上下贴几份就连成一条，从一头接进来。': 'One Spray Coater on every input belt leaving the station, spraying {0} ({1}), about {2} proliferator per minute: the proliferator belt runs on level 1 from the top edge to the bottom edge, so copies pasted one above another join into one line; feed it in at one end.',
   // 外部供应弹窗：目标卡片小字前面的标签（web/src/ext-graph.js 的 data-tag）
   '目标': 'Target',
+  // 页面最下面的反馈
+  '反馈问题': 'Report a problem',
+  '排不出来、贴进游戏不对、页面出错，或者有想要的功能，写在这里发给作者。': "Line won't lay out, blueprint wrong in the game, something broken on the page, or a feature you'd like? Write it here and it goes to the author.",
+  '遇到了什么问题？怎么操作时出现的？': 'What went wrong, and what were you doing when it happened?',
+  '附带设备信息（浏览器、系统、处理器核数、内存、屏幕大小）': 'Include device info (browser, OS, CPU cores, memory, screen size)',
+  '附带任务目标（目标产物、产量和左栏的设置）': 'Include the task (target products, rates and the settings on the left)',
+  '发送反馈': 'Send feedback',
+  '发送中…': 'Sending…',
+  '已发送，谢谢！': 'Sent, thank you!',
+  '没发出去，请稍后再试': "Couldn't send it, please try again later",
+  '先写一下遇到的问题': 'Please describe the problem first',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数

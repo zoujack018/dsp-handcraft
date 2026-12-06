@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { sitePage, calcPage, tipsPage, sitemap, robots, LANGS, TIPS_LANGS } from './site.js';
+import { MAINTAINED } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,15 +34,29 @@ const bundle = async (entry, define = {}) => {
 };
 
 const workerSrc = await bundle('web/src/worker.js');
-// 计算器的语言包：每种外语一份，只带那种语言的词典（同开发仓库 tools/build-web.js 的 calcLangEntry）
+// 封存的语言（不在 MAINTAINED 里的）翻不全的整段显示英文：语言包里带上英文那套当 fallback（同开发仓库 tools/build-web.js）
+const frozen = (lang) => !MAINTAINED.includes(lang);
+// 计算器的语言包：每种外语一份，只带那种语言的词典（封存的另带英文的）（同开发仓库 tools/build-web.js 的 calcLangEntry）
 const calcLangEntry = (lang) => ({
-  stdin: { contents: `import { startCalc } from './calc-start.js';\nimport { calc, meta } from './${lang}/index.js';\nstartCalc({ ...calc, style: meta.style });\n`, resolveDir: path.join(root, 'web/src/i18n'), loader: 'js' },
+  stdin: {
+    contents: frozen(lang)
+      ? `import { startCalc } from './calc-start.js';\nimport { calc, meta } from './${lang}/index.js';\nimport { calc as enCalc, meta as enMeta } from './en/index.js';\nstartCalc({ ...calc, style: meta.style, fallback: { ...enCalc, style: enMeta.style } });\n`
+      : `import { startCalc } from './calc-start.js';\nimport { calc, meta } from './${lang}/index.js';\nstartCalc({ ...calc, style: meta.style });\n`,
+    resolveDir: path.join(root, 'web/src/i18n'),
+    loader: 'js',
+  },
 });
 const foreign = Object.keys(LANGS).filter((l) => l !== 'zh');
 const calcLangs = Object.fromEntries(await Promise.all(foreign.map(async (l) => [l, await bundle(calcLangEntry(l))])));
 // 生成器的语言包：每种外语一份，挂在 window.dsphcPacks 上（同开发仓库 tools/build-web.js 的 genLangEntry）
 const genLangEntry = (lang) => ({
-  stdin: { contents: `import { generator, meta, beacon } from './${lang}/index.js';\n(window.dsphcPacks = window.dsphcPacks || {})[${JSON.stringify(lang)}] = { ...generator, style: meta.style, beacon };\n`, resolveDir: path.join(root, 'web/src/i18n'), loader: 'js' },
+  stdin: {
+    contents: frozen(lang)
+      ? `import { generator, meta, beacon } from './${lang}/index.js';\nimport { generator as enGen, meta as enMeta, beacon as enBeacon } from './en/index.js';\n(window.dsphcPacks = window.dsphcPacks || {})[${JSON.stringify(lang)}] = { ...generator, style: meta.style, beacon: { ...enBeacon, ...beacon, names: { ...enBeacon.names, ...beacon.names } }, fallback: { ...enGen, style: enMeta.style } };\n`
+      : `import { generator, meta, beacon } from './${lang}/index.js';\n(window.dsphcPacks = window.dsphcPacks || {})[${JSON.stringify(lang)}] = { ...generator, style: meta.style, beacon };\n`,
+    resolveDir: path.join(root, 'web/src/i18n'),
+    loader: 'js',
+  },
 });
 const genLangs = Object.fromEntries(await Promise.all(foreign.map(async (l) => [l, await bundle(genLangEntry(l))])));
 // 计算器的外部供应弹窗：卡片的类别色按游戏物品类型，计算器自己的数据里没有，打包时带上（物品 ID → 类型）

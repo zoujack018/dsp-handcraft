@@ -567,6 +567,20 @@ body.viewer-expanded { overflow: hidden; }
 /* 网站入口底下的简介和常见问题（内容在 web/faq.js，web/site.js 打包时按入口的语言放进来；嵌在别的网站里的那份没有）。
    页面照记过的选择出了另一种语言时、在计算器的弹层里时不显示 */
 .about { max-width: 760px; margin: 24px 0 8px; padding: 0 6px; font-size: 14px; line-height: 24px; color: var(--text-2); }
+/* 页面最下面的反馈（app.js 那段「反馈」）：写的字和勾了的设备信息、任务目标发到失败报告那个服务器（server/report，kind 是 feedback） */
+.feedback { max-width: 760px; margin: 28px 0 32px; padding: 0 6px; font-size: 14px; line-height: 22px; color: var(--text-2); }
+.feedback h2 { margin: 0 0 4px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
+.feedback p { margin: 0 0 10px; }
+.feedback textarea { display: block; width: 100%; box-sizing: border-box; min-height: 96px; padding: 8px 10px; font-size: 14px; line-height: 20px; color: var(--text); background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; resize: vertical; transition: border-color 0.15s var(--ease); }
+.feedback textarea:focus { outline: none; border-color: var(--accent); }
+.fb-opts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 12px; }
+.fb-opts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.fb-opts input { flex: none; margin: 0; accent-color: var(--accent); }
+.fb-foot { display: flex; align-items: center; gap: 12px; }
+.fb-foot .go { height: 34px; padding: 0 16px; }
+.fb-foot .go:disabled { opacity: 0.6; cursor: default; }
+#fb-status { font-size: 13px; color: var(--text-3); }
+#fb-status.err { color: var(--err); }
 .about h1 { margin: 0 0 10px; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--text); }
 .about h2 { margin: 28px 0 4px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
 .about p { margin: 0 0 10px; }
@@ -746,6 +760,9 @@ dialog::backdrop { background: rgb(8 8 10 / 0.6); }
    卡片：--cv-card 卡片、--cv-card-raw 原料、--cv-card-on 选中和目标、--cv-hatch 外部供应的斜纹 */
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
+/* 语言提示条（#lang-hint），深色（html 打头：比后面浅色那条具体，不怕先后） */
+html #lang-hint { color: #ededef; background: #2a2a2d; border-color: rgb(255 255 255 / 0.14); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
+html #lang-hint .hint-x { color: #b4b4b8; }
 :root {
   --cv-paper: #121212; --cv-chrome: #191919; --cv-raised: #232323; --cv-hover: #2c2c2c; --cv-select: #353535; --cv-edge: rgb(255 255 255 / 0.11);
   --cv-ink: #f0f0f0; --cv-ink2: #b5b5b5; --cv-grid1: #232323; --cv-grid2: #313131; --cv-line: #f2f2f2; --cv-fine: #c2c2c2; --cv-arm: #e2e2e2;
@@ -854,6 +871,10 @@ body > div:first-child:not(.app) { color: #ededef !important; background: var(--
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* ---------- 语言 ---------- */
 html.i18n-wait body { visibility: hidden; }
+/* 中文入口给没有中文的浏览器的那条语言提示（开头那段脚本放的 #lang-hint）：浅色白底，深色在 dark-css 里；按钮用这一页的强调色 */
+#lang-hint { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
+#lang-hint .hint-go { color: var(--on-accent); background: var(--accent); }
+#lang-hint .hint-x { color: #6b7685; }
 html:not([lang="zh-CN"]) .pill { gap: 5px; padding: 6px 8px; } /* 外语的名字长：顶上一排按钮收紧一点，宽屏上还排得进一行 */
 html:not([lang="zh-CN"]) .sheet-stats > span { padding: 0 9px; }
 html:is([lang="fr"], [lang="ru"]) .sheet-stats > span { padding: 0 5px; } /* 法文、俄文的图纸名和统计更长：统计再收紧；放不下时先截名字（省略号），数字不截 */
@@ -974,11 +995,11 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       tip.setAttribute('data-nosnippet', '');
       tip.setAttribute('role', 'region');
       tip.setAttribute('aria-label', 'Language');
-      tip.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:3000;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:14px;box-sizing:border-box;padding:10px 10px 10px 16px;font:13px/18px system-ui,-apple-system,"Segoe UI",sans-serif;color:#ededef;background:#2a2a2d;border:1px solid rgb(255 255 255 / 0.14);border-radius:10px;box-shadow:0 12px 32px rgb(0 0 0 / 0.35)';
+      tip.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:3000;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:14px;box-sizing:border-box;padding:10px 10px 10px 16px;font:13px/18px system-ui,-apple-system,"Segoe UI",sans-serif;border-radius:10px'; // 颜色在样式表的 #lang-hint（跟深浅色）
       var btn = 'font:inherit;border:0;border-radius:6px;cursor:pointer;';
       tip.innerHTML = '<span>' + HINT[0] + '</span>' +
-        '<button type="button" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600;color:#1a1206;background:#f0913a">' + HINT[1] + '</button>' +
-        '<button type="button" aria-label="' + HINT[2] + '" title="' + HINT[2] + '" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;color:#b4b4b8;background:none">×</button>';
+        '<button type="button" class="hint-go" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600">' + HINT[1] + '</button>' +
+        '<button type="button" class="hint-x" aria-label="' + HINT[2] + '" title="' + HINT[2] + '" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;background:none">×</button>';
       var b = tip.getElementsByTagName('button');
       b[0].onclick = function () { if (window.dsphcSetLang) window.dsphcSetLang(hint); }; // 同语言菜单：记下、去那个入口
       b[1].onclick = function () { try { localStorage.setItem('dsphc-lang', 'zh'); } catch (e) {} tip.remove(); };
@@ -1367,6 +1388,16 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
     </section>
     <details class="result-details" id="result-details" open hidden><summary>图纸数据与物品表</summary><div id="result-body"></div></details>
     <!--__ABOUT__-->
+    <section class="feedback" id="feedback" aria-labelledby="fb-title">
+      <h2 id="fb-title">反馈问题</h2>
+      <p>排不出来、贴进游戏不对、页面出错，或者有想要的功能，写在这里发给作者。</p>
+      <textarea id="fb-text" rows="4" maxlength="4000" placeholder="遇到了什么问题？怎么操作时出现的？"></textarea>
+      <div class="fb-opts">
+        <label><input type="checkbox" id="fb-device" checked> 附带设备信息（浏览器、系统、处理器核数、内存、屏幕大小）</label>
+        <label><input type="checkbox" id="fb-goal" checked> 附带任务目标（目标产物、产量和左栏的设置）</label>
+      </div>
+      <div class="fb-foot"><button type="button" class="go" id="fb-send">发送反馈</button><span id="fb-status" role="status" aria-live="polite"></span></div>
+    </section>
   </main>
 </div>
 
