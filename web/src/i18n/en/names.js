@@ -106,7 +106,7 @@ export default {
   '负熵奇点': 'Negentropy Singularity',
   '核心素': 'Core Element',
   '能量碎片': 'Energy Shard',
-  '传送带': 'Belt', // 页面上单说「传送带」「分拣器」多是泛指；一级的那种页面写「普通传送带」，在 en-template、en-extra 里
+  '传送带': 'Belt', // 页面上单说「传送带」「分拣器」多是泛指；一级的那种页面写「普通传送带」，在 template.js、extra.js 里
   '高速传送带': 'Conveyor Belt Mk.II',
   '极速传送带': 'Conveyor Belt Mk.III',
   '分拣器': 'Sorter',

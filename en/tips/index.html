@@ -9,6 +9,7 @@
 <link rel="canonical" href="https://dspbp.com/en/tips/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/">
 <link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/">
+<link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/tips/">
 <link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DSP Blueprint Generator">
@@ -22,6 +23,7 @@
 <meta property="og:image:alt" content="The generator with a Gravity Matrix 60/min line">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="ja_JP">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 :root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
@@ -29,6 +31,7 @@
   --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05); --cta: #fff; --cta-ink: #112f52; --cta-hover: #e6f0ff;
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
@@ -101,7 +104,7 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
 </head>
 <body>
 <div class="band">
-<header class="top shell"><a class="brand" href="../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>DSP Blueprint Generator</span></a><nav class="links"><a href="../">Blueprint generator</a><a href="../calc/">Production calculator</a><a href="../../tips/" hreflang="zh-CN" lang="zh-CN">中文</a></nav></header>
+<header class="top shell"><a class="brand" href="../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>DSP Blueprint Generator</span></a><nav class="links"><a href="../">Blueprint generator</a><a href="../calc/">Production calculator</a><a href="../../tips/" hreflang="zh-CN" lang="zh-CN">中文</a><a href="../../ja/tips/" hreflang="ja" lang="ja">日本語</a></nav></header>
 <div class="head shell">
 <h1>Dyson Sphere Program game mechanics</h1>
 <p class="lead">Game mechanics collected while building the <a href="../">DSP Blueprint Generator</a>, useful whether you lay out lines, build by hand or make blueprints. Distances in cells are at the equator, where one cell is about 1.26 m.</p>
@@ -163,7 +166,7 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
 <aside class="end"><p>Pick a product and a rate per minute and it lays out the whole line as a blueprint, following these rules.</p><a class="cta" href="../">Open the blueprint generator</a></aside>
 </main>
 </div>
-<footer class="shell"><nav class="links"><a href="../">Blueprint generator</a><a href="../calc/">Production calculator</a><a href="../../tips/" hreflang="zh-CN" lang="zh-CN">中文</a></nav></footer>
+<footer class="shell"><nav class="links"><a href="../">Blueprint generator</a><a href="../calc/">Production calculator</a><a href="../../tips/" hreflang="zh-CN" lang="zh-CN">中文</a><a href="../../ja/tips/" hreflang="ja" lang="ja">日本語</a></nav></footer>
 <script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();</script>
 </body>
 </html>

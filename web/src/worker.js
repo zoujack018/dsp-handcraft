@@ -1256,7 +1256,7 @@ function withBeacon(str, line, p, near = 'open') {
   try {
     const bp = fromStr(str.trim());
     if (!bp.buildings.some((b) => b.itemId === 2103 || b.itemId === 2104)) return str; // 只有接了物流站的才加
-    const words = beaconWords({ ...line, ...partsOf(bp), beltless: near === 'belt' }, p?.lang === 'en' ? 'en' : 'zh');
+    const words = beaconWords({ ...line, ...partsOf(bp), beltless: near === 'belt' }, p?.lang ?? 'zh');
     return addBeaconTo(bp, words, { near }) ? toStr(bp) : str;
   } catch (e) {
     console.warn('[dsp-handcraft] 全息信标没加上：', e);

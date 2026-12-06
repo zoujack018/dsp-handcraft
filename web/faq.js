@@ -1,5 +1,5 @@
 // 公开网站四个入口页面底下的简介和常见问题（给新访客和搜索引擎看）。web/site.js 打包时按入口的语言放进页面，同时出 FAQPage 结构化数据。
-// 中文、英文各写各的，同一页两种语言的问题条数、顺序要一样（test/site.test.js 查）。
+// 中文、英文各写各的（日文的在 web/faq-ja.js，接在本文件末尾），同一页各语言的问题条数、顺序要一样（test/site.test.js 查）。
 // 写法：lead、a 是一段一个字符串的纯文字；只认一种标记 [文字](网址)，网址写相对这一页的（calc/ 在两种语言的入口上都对）或 https:// 开头的。
 // 游戏里的按钮、科技名照游戏自带的文字写（粘贴蓝图代码 / Paste Blueprint Code，批量建造 / Mass Construction），页面上的按钮名照页面写。
 // tipsTitle、tipsLead、tipsAll（只有生成器有）：常见问题后面一张卡片，链到游戏机制那一页（下面的 TIPS）的各个分组；{n} 换成条数。
@@ -207,7 +207,7 @@ export const TIPS = {
     tocTitle: '目录',
     topicsTitle: '分组',
     cta: { label: '打开蓝图生成器', note: '选好产物和每分钟产量，自动排出整条产线的蓝图，照的就是这些规则。' },
-    nav: { gen: '蓝图生成器', calc: '量产计算器', other: 'English' },
+    nav: { gen: '蓝图生成器', calc: '量产计算器' },
     groups: [
       {
         id: 'belts',
@@ -456,7 +456,7 @@ export const TIPS = {
     tocTitle: 'Contents',
     topicsTitle: 'Topics',
     cta: { label: 'Open the blueprint generator', note: 'Pick a product and a rate per minute and it lays out the whole line as a blueprint, following these rules.' },
-    nav: { gen: 'Blueprint generator', calc: 'Production calculator', other: '中文' },
+    nav: { gen: 'Blueprint generator', calc: 'Production calculator' },
     groups: [
       {
         id: 'belts',
@@ -698,3 +698,10 @@ export const TIPS = {
     ],
   },
 };
+
+// 日文的（web/faq-ja.js）接在这里
+import { ABOUT_JA, TIPS_JA } from './faq-ja.js';
+
+ABOUT.gen.ja = ABOUT_JA.gen;
+ABOUT.calc.ja = ABOUT_JA.calc;
+TIPS.ja = TIPS_JA;

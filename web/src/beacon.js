@@ -1,9 +1,10 @@
 // 蓝图里那座全息信标（src/codec/beacon.js）上写的字和标识：名称是目标和产量，标识是目标产物的图标；
 // 说明一项一行、短（用户 2026/12/05）：配方只写最终产物那条，物品、建筑有图标就不写名字，要提醒的（副产物要接走、怎么贴）才写字。
-// 物品前面的 \标记; 在游戏里显示成图标（src/codec/iconTags.js）。英文模式写英文
+// 物品前面的 \标记; 在游戏里显示成图标（src/codec/iconTags.js）。外语模式写那种语言（有词表的：英文、日文），别的写中文
 import { ICON_TAG } from '../../src/codec/iconTags.js';
 import { ITEMS, RECIPES, recipesProducing } from '../../src/gamedata.js';
-import EN from './i18n/en-names.js';
+import EN from './i18n/en/names.js';
+import JA from './i18n/ja/names.js';
 
 const POWER_ICON = '\\s503;'; // 信号 503：闪电
 const WORDS = {
@@ -45,7 +46,27 @@ const WORDS = {
     launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array', 2204: 'Thermal power plant array', 2211: 'Mini fusion power plant array', 2210: 'Artificial star array', 2203: 'Wind turbine array' },
     site: 'https://dspbp.com/en/',
   },
+  ja: {
+    perMin: '/分',
+    recipe: 'レシピ:',
+    inputs: '原料/分:',
+    byproduct: '副産物/分（搬出が必要）:',
+    spray: '増産剤/分:',
+    extra: '追加産出',
+    speed: '生産加速',
+    parts: '施設:',
+    size: 'サイズ:',
+    power: '消費電力:',
+    idle: (x) => `待機 ${x}`,
+    charge: (x) => `物流ステーションの充電は別途、最大 ${x}`,
+    usage: '貼り付け方:',
+    beltless: ['貼り付けて、すべて建つまで待つ', 'ベルトを全部撤去して同じ場所にもう一度貼り付けると、仕分機が全部つながる', '物流ステーションとベルトの隙間は手でつなぐ'],
+    by: 'Powered by DSP 設計図ジェネレーター',
+    launch: { 2311: '電磁軌道射出機アレイ', 2312: '垂直発射サイロアレイ', 2208: '放射線レシーバーアレイ', 2205: 'ソーラーリング', 2209: 'エネルギー中枢アレイ', 2204: '火力発電所アレイ', 2211: 'ミニ核融合発電所アレイ', 2210: '人造恒星アレイ', 2203: '風力タービンアレイ' },
+    site: 'https://dspbp.com/ja/',
+  },
 };
+const NAMES = { en: EN, ja: JA }; // 物品、建筑名（游戏官方译名）
 // 建筑按这个顺序列：工厂、物流站、仓和集装机这些、分拣器、传送带、供电
 const RANK = (id) => (id >= 2001 && id <= 2003 ? 4 : id >= 2011 && id <= 2014 ? 3 : id === 2201 || id === 2202 || id === 2212 ? 5 : id === 2103 || id === 2104 ? 1 : (id >= 2300 && id < 2400) || id === 2901 || id === 2902 ? 0 : 2);
 const icon = (id) => (ICON_TAG[id] ? `\\${ICON_TAG[id]};` : '');
@@ -65,14 +86,14 @@ function recipeOf(row) {
  *   spray { id, rate } | null；energy（worker 的 energyTexts：maxText、idleText、stations、stationChargeText）；
  *   parts [{ id, count }] 蓝图里数的建筑；size { w, h }；beltless 无带蓝图（多写怎么贴）；
  *   launch { id, rate, by, mw } 发射阵列（src/launch；by 是电磁轨道弹射器或垂直发射井）：名称写「弹射器阵列 · 太阳帆 每分钟几个」，不写配方
- * lang 'zh' | 'en'。返回 { name, comment, icon }：icon 是信标标识的物品编号
+ * lang 'zh' | 'en' | 'ja'（别的照中文）。返回 { name, comment, icon }：icon 是信标标识的物品编号
  */
 export function beaconWords(line, lang = 'zh', now = new Date()) {
   const w = WORDS[lang] ?? WORDS.zh;
-  const en = lang === 'en';
+  const names = WORDS[lang] ? NAMES[lang] : null;
   const name = (id) => {
     const zh = ITEMS.get(id)?.name ?? String(id);
-    return en ? EN[zh] ?? zh : zh;
+    return names?.[zh] ?? zh;
   };
   const rate = (x) => `${icon(x.id)}${name(x.id)} ${num(x.rate)}${w.perMin}`;
   const short = (x) => `${icon(x.id) || `${name(x.id)} `}${num(x.rate ?? x.count)}`; // 有图标只写数

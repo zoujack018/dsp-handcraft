@@ -224,8 +224,8 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .suggest:hover { border-color: var(--accent); }
 .suggest:active { transform: scale(0.98); }
 
-/* ---------- 顶上一排下拉、图纸（下拉的白底、描边是变量，好让黑夜换深色） ---------- */
-.stage {
+/* ---------- 顶上一排下拉、图纸（下拉的白底、描边是变量，好让黑夜换深色）；页头的语言下拉同一套颜色 ---------- */
+.stage, .lang-menu {
   --ink: #172d46;
   --ink-2: #65768a;
   --rule: #c8d1de;
@@ -532,7 +532,7 @@ body.viewer-expanded { overflow: hidden; }
 .belt-key .howto b { display: block; margin-bottom: 2px; color: #e6f0ff; font-weight: 600; }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
-.stage {
+.stage, .lang-menu {
   --ink: #ededef;
   --ink-2: #a6a6ad;
   --sheet: #f0913a;
@@ -586,7 +586,7 @@ body.viewer-expanded { overflow: hidden; }
 .faq summary::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; transform: rotate(-90deg); transition: transform 0.15s; }
 .faq details[open] > summary::after { transform: none; }
 .faq details > p:last-child { margin-bottom: 14px; }
-html[lang="en"] .about[lang="zh-CN"], html[lang="zh-CN"] .about[lang="en"], html.in-frame .about { display: none; }
+html:not([lang="zh-CN"]) .about[lang="zh-CN"], html:not([lang="en"]) .about[lang="en"], html:not([lang="ja"]) .about[lang="ja"], html.in-frame .about { display: none; } /* 简介是这个入口的语言，页面照记过的选择换了语言就不显示 */
 .result-details > summary { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px; font-size: 15px; font-weight: 500; list-style: none; cursor: pointer; }
 .result-details > summary::-webkit-details-marker { display: none; }
 .result-details > summary::after { content: ""; width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; transform: rotate(-90deg); transition: transform 0.2s var(--ease); }
@@ -854,9 +854,12 @@ body > div:first-child:not(.app) { color: #ededef !important; background: var(--
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* ---------- 语言 ---------- */
 html.i18n-wait body { visibility: hidden; }
-html[lang="en"] .pill { gap: 5px; padding: 6px 8px; } /* 英文的名字长：顶上一排按钮收紧一点，宽屏上还排得进一行 */
-html[lang="en"] .sheet-stats > span { padding: 0 9px; }
+html:is([lang="en"], [lang="ja"]) .pill { gap: 5px; padding: 6px 8px; } /* 英文、日文的名字长：顶上一排按钮收紧一点，宽屏上还排得进一行 */
+html:is([lang="en"], [lang="ja"]) .sheet-stats > span { padding: 0 9px; }
 html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-wrap: anywhere; font-size: 10px; line-height: 1.15; letter-spacing: -0.01em; } /* 选目标的格子：英文名按词折行、多给一行 */
+html[lang="ja"] .tile .nm { -webkit-line-clamp: 3; font-size: 10px; line-height: 1.15; } /* 日文的片假名名字长：多给一行 */
+html[lang="ja"] .pick-name { font-size: 13px; line-height: 16px; } /* 目标卡片：「引力マトリクス」一行放得下，不在词中间折 */
+html[lang="ja"] .seg[data-name="layout"] label > span { padding: 0 2px; font-size: 12px; letter-spacing: -0.02em; } /* 排列方案三格一样宽：「ステーション」放得下 */
 /* ---------- 最上面一行（深蓝那条，原来只有「返回计算器」）：左边 logo 和名字（字号同量产计算器的页头），右边依次返回计算器（bridge.js 填上地址才显示）、源代码、换语言、深浅色、科技选项。
    名字不用 h1：页面底下简介的标题才是 h1（web/site.js） ---------- */
 .topbar { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px 0 16px; background: #1d3557; color: #e8eef6; }
@@ -868,6 +871,18 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
 .top-btn:hover { background: rgb(255 255 255 / 0.1); }
 .top-btn:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
 .top-btn[hidden] { display: none; }
+/* 语言：按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），样子同顶上那排下拉 */
+.lang-wrap { position: relative; display: inline-flex; }
+.lang-menu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; min-width: 132px; padding: 4px 0; background: var(--p-card); border-radius: 8px; box-shadow: var(--p-shadow); }
+.lang-menu[hidden] { display: none; }
+.lang-menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; font: 13px/1.4 var(--ui); color: var(--ink); background: transparent; border: 0; padding: 7px 12px; text-align: left; white-space: nowrap; cursor: pointer; }
+.lang-menu button::after { content: "✓"; margin-left: 14px; color: var(--sheet); visibility: hidden; }
+.lang-menu button[aria-checked="true"] { font-weight: 600; }
+.lang-menu button[aria-checked="true"]::after { visibility: visible; }
+.lang-menu button:hover, .lang-menu button:focus-visible { background: var(--p-hover); }
+.lang-menu button:focus-visible { outline: 2px solid #6398ca; outline-offset: -2px; }
+/* 日文：字体换成日文的（不然汉字照简中字体的字形画） */
+html[lang="ja"], html[lang="ja"] .stage, html[lang="ja"] .lang-menu, html[lang="ja"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
 .top-btn[aria-pressed="true"] { background: rgb(255 255 255 / 0.14); border-color: rgb(232 238 246 / 0.5); } /* 科技选项开着 */
 .ti { flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 .ti-sun { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'/%3E%3C/svg%3E"); }
@@ -879,52 +894,61 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
 @media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#theme-btn, #back-calc, #bar-btn, #src-link) span { display: none; } } /* 手机：除了语言都只留图标 */
 </style>
 <script>
-/* 语言：记过的照记的（dsphc-lang），地址带 ?lang=en / zh 的这一次照它；都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里没有中文才出英文，
-   打包嵌进中文网站的那份和网站的中文入口写死 'zh'，网站的英文入口 en/ 写死 'en'，只有自己点了才换。英文是页面搭好以后整页翻过去的（web/src/i18n），翻好之前先不显示。
-   网站的两个入口（web/site.js）打包时填上 ROOT（这页到网站根目录，图标从那儿找）和 ALT（另一种语言那页的相对地址，语言按钮跳过去） */
+/* 语言：记过的照记的（dsphc-lang），地址带 ?lang= 的这一次照它；都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里有中文出中文，
+   不然照浏览器的语言挑页面有的那种（都没有出英文）；打包嵌进中文网站的那份和网站的中文入口写死 'zh'，网站的外语入口写死各自的语言，只有自己选了才换。
+   外语是页面搭好以后整页翻过去的（web/src/i18n），翻好之前先不显示。LANGS 是页面有的语言和各自的 <html lang>，同 web/src/i18n/langs.js 登记的（test/site.test.js 查）。
+   网站的各个入口（web/site.js）打包时填上 ROOT（这页到网站根目录，图标从那儿找）和 ALT（{ 语言: 那种语言入口的相对地址 }，语言菜单跳过去） */
 (function () {
   var LANG = /*__LANG__*/'auto';
+  var LANGS = { zh: 'zh-CN', en: 'en', ja: 'ja' };
+  window.dsphcLangs = LANGS;
   window.dsphcRoot = /*__ROOT__*/'';
   window.dsphcAlt = /*__ALT__*/null;
   var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'zh'];
   var zhUser = false;
-  for (var i = 0; i < ls.length; i++) if (/^zh\b/i.test(ls[i])) zhUser = true;
+  var pref = null; // 浏览器的语言里排最前、页面也有的那种
+  for (var i = 0; i < ls.length; i++) {
+    var c = String(ls[i]).toLowerCase().split('-')[0];
+    if (c === 'zh') zhUser = true;
+    if (!pref && LANGS[c]) pref = c;
+  }
   var l = null;
   try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('dsphc-lang'); } catch (e) {}
-  var chosen = l === 'zh' || l === 'en';
-  if (!chosen) l = LANG === 'auto' ? (zhUser ? 'zh' : 'en') : LANG === 'en' ? 'en' : 'zh';
+  var chosen = !!(l && LANGS.hasOwnProperty(l));
+  if (!chosen) l = LANG === 'auto' ? (zhUser ? 'zh' : pref || 'en') : LANGS.hasOwnProperty(LANG) ? LANG : 'zh';
   window.dsphcLang = l;
   var h = document.documentElement;
   if (window.parent !== window) h.classList.add('in-frame'); // 在计算器的弹层里：页面底下的简介不显示
-  if (l === 'zh' && h.lang === 'en') { // 英文入口照记过的选择出中文
-    h.lang = 'zh-CN';
-    document.title = h.getAttribute('data-zh-title') || document.title;
+  if (h.lang !== LANGS[l]) { // 入口照记过的选择出别的语言：标题换成那种语言的（web/site.js 写在 data-title-语言 上）
+    document.title = h.getAttribute('data-title-' + l) || document.title;
+    h.lang = LANGS[l];
   }
-  if (l === 'en') {
-    if (h.lang !== 'en' && h.getAttribute('data-en-title')) document.title = h.getAttribute('data-en-title'); // 中文入口照记过的选择出英文
-    h.lang = 'en';
+  if (l !== 'zh') {
     h.classList.add('i18n-wait');
     // 保险：页面脚本万一没跑到翻译那一步，也别一直不显示
     addEventListener('load', function () { setTimeout(function () { document.documentElement.classList.remove('i18n-wait'); }, 1500); });
   }
-  // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），底下浮一条去英文入口的提示
-  window.dsphcLangHint = !chosen && l === 'zh' && !zhUser && !!window.dsphcAlt && window.dsphcAlt.lang === 'en' && window.parent === window;
+  // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），
+  // 底下浮一条去浏览器那种语言入口的提示（网站没有那种语言的给英文）；dsphcLangHint 是提示要去的语言，不提示是 false
+  var hint = pref && pref !== 'zh' ? pref : 'en';
+  var HINT = { en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'] }[hint];
+  window.dsphcLangHint = !chosen && l === 'zh' && !zhUser && !!HINT && !!window.dsphcAlt && !!window.dsphcAlt[hint] && window.parent === window && hint;
   if (window.dsphcLangHint) {
     addEventListener('DOMContentLoaded', function () {
       var tip = document.createElement('div');
       tip.id = 'lang-hint';
-      tip.lang = 'en';
+      tip.lang = LANGS[hint];
       tip.setAttribute('data-i18n', 'off');
       tip.setAttribute('data-nosnippet', '');
       tip.setAttribute('role', 'region');
       tip.setAttribute('aria-label', 'Language');
       tip.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:3000;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:14px;box-sizing:border-box;padding:10px 10px 10px 16px;font:13px/18px system-ui,-apple-system,"Segoe UI",sans-serif;color:#ededef;background:#2a2a2d;border:1px solid rgb(255 255 255 / 0.14);border-radius:10px;box-shadow:0 12px 32px rgb(0 0 0 / 0.35)';
       var btn = 'font:inherit;border:0;border-radius:6px;cursor:pointer;';
-      tip.innerHTML = '<span>This page is in Chinese.</span>' +
-        '<button type="button" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600;color:#1a1206;background:#f0913a">Switch to English</button>' +
-        '<button type="button" aria-label="Dismiss" title="Dismiss" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;color:#b4b4b8;background:none">×</button>';
+      tip.innerHTML = '<span>' + HINT[0] + '</span>' +
+        '<button type="button" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600;color:#1a1206;background:#f0913a">' + HINT[1] + '</button>' +
+        '<button type="button" aria-label="' + HINT[2] + '" title="' + HINT[2] + '" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;color:#b4b4b8;background:none">×</button>';
       var b = tip.getElementsByTagName('button');
-      b[0].onclick = function () { var x = document.getElementById('lang-btn'); if (x) x.click(); }; // 同语言按钮：记下英文、去英文入口
+      b[0].onclick = function () { if (window.dsphcSetLang) window.dsphcSetLang(hint); }; // 同语言菜单：记下、去那个入口
       b[1].onclick = function () { try { localStorage.setItem('dsphc-lang', 'zh'); } catch (e) {} tip.remove(); };
       document.body.appendChild(tip);
     });
@@ -979,7 +1003,7 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
   <div class="top-end">
     <a class="top-btn" id="back-calc" hidden><i class="ti ti-back" aria-hidden="true"></i><span>返回计算器</span></a>
     <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
-    <span data-i18n="off"><button type="button" class="top-btn" id="lang-btn" lang="en"><i class="ti ti-lang" aria-hidden="true"></i><span>English</span></button></span>
+    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
     <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
   </div>

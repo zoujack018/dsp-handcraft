@@ -7,7 +7,7 @@ import { readHandoff, readDefs } from './handoff.js';
 import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
-import { startEnglish } from './i18n/index.js';
+import { startTranslation } from './i18n/index.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELTLESS_OVER } from './limits.js';
@@ -1438,7 +1438,7 @@ function buildParams() {
   params.labstack = state.labstack;
   params.lumino = state.lumino;
   params.wind = state.wind;
-  params.lang = window.dsphcLang === 'en' ? 'en' : 'zh'; // 蓝图里那座全息信标的字（web/src/beacon.js）
+  params.lang = window.dsphcLang; // 蓝图里那座全息信标的字（web/src/beacon.js）
   return params;
 }
 // 选完目标、改了选项就立刻算建筑数、预计用时、用电，写在「生成蓝图」下面；攒 250 毫秒再问，免得每敲一个数字问一次
@@ -2555,7 +2555,7 @@ function reportFail(kind, msg, details, params, ms) {
     const body = JSON.stringify({
       kind,
       version: APP_VERSION,
-      lang: document.documentElement.lang === 'en' ? 'en' : 'zh',
+      lang: window.dsphcLang,
       host: location.hostname,
       msg: String(msg ?? '').slice(0, 600),
       details: details?.length ? details.slice(0, 8) : null,
@@ -2768,21 +2768,37 @@ document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pre
   b.addEventListener('click', () => window.dsphcTheme?.(dark() ? 'light' : 'dark'));
 }
 // 多线程：把打包好的脚本源码交给后台线程，由它再开帮手线程（线程数 = 逻辑核数）
-// 语言：英文时把搭好的页面整页翻过去、之后跟着翻；左栏最下面的按钮记下另一种语言、重新打开。
-// 网站上中文、英文各一个入口（/ 和 /en/，web/site.js）：要换的语言是另一个入口默认的就跳过去；嵌在别的网站里的照旧原地重开
+// 语言：外语时把搭好的页面整页翻过去、之后跟着翻。页头的语言按钮写这一页的语言，点开列出页面有的几种（写各自的叫法），选了记下、重新打开。
+// 网站上各语言一个入口（/、/en/、/ja/，web/site.js）：选的语言有入口就跳过去；嵌在别的网站里的（DSQ）原地重开
 {
-  const en = window.dsphcLang === 'en';
+  const NAMES = { zh: '中文', en: 'English', ja: '日本語' };
+  const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
+  const cur = window.dsphcLang;
   const btn = $('lang-btn');
-  btn.querySelector('span').textContent = en ? '中文' : 'English';
-  btn.lang = en ? 'zh-CN' : 'en';
-  btn.addEventListener('click', () => {
-    const to = en ? 'zh' : 'en';
-    const alt = window.dsphcAlt; // { lang: 那个入口默认的语言, href: 'en/' 或 '../' }，同名的文件
-    const url = new URL(alt?.lang === to ? alt.href + location.pathname.split('/').pop() : location.href, location.href);
-    if (alt?.lang === to) {
+  const menu = $('lang-menu');
+  btn.querySelector('span').textContent = NAMES[cur] ?? cur;
+  btn.lang = langs[cur] ?? cur;
+  menu.innerHTML = Object.keys(langs)
+    .map((l) => `<button type="button" role="menuitemradio" aria-checked="${l === cur}" data-lang="${l}" lang="${langs[l]}">${NAMES[l] ?? l}</button>`)
+    .join('');
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  };
+  btn.addEventListener('click', () => setOpen(menu.hidden));
+  document.addEventListener('click', (e) => !menu.hidden && !e.target.closest('.lang-wrap') && setOpen(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || menu.hidden) return;
+    setOpen(false);
+    btn.focus();
+  });
+  window.dsphcSetLang = (to) => {
+    const href = window.dsphcAlt?.[to]; // 网站上那种语言的入口（相对这一页），同名的文件
+    const url = new URL(href != null ? href + location.pathname.split('/').pop() : location.href, location.href);
+    if (href != null) {
       url.search = location.search;
       url.hash = location.hash;
-      if (url.protocol !== 'file:') url.pathname = url.pathname.replace(/\/index\.html$/, '/'); // 网站上走 / 和 /en/，本地文件照文件名
+      if (url.protocol !== 'file:') url.pathname = url.pathname.replace(/\/index\.html$/, '/'); // 网站上走目录（/、/en/ 这样），本地文件照文件名
     }
     try {
       localStorage.setItem('dsphc-lang', to);
@@ -2792,10 +2808,16 @@ document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pre
     }
     if (url.href === location.href) location.reload();
     else location.replace(url);
+  };
+  menu.addEventListener('click', (e) => {
+    const to = e.target.closest('[data-lang]')?.dataset.lang;
+    if (!to) return;
+    setOpen(false);
+    if (to !== cur) window.dsphcSetLang(to);
   });
-  if (en) {
+  if (cur !== 'zh') {
     try {
-      startEnglish();
+      startTranslation(cur);
     } finally {
       document.documentElement.classList.remove('i18n-wait');
     }

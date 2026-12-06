@@ -1538,7 +1538,7 @@ function pickOf(res) {
   return { rows, tops, inside };
 }
 const rowEl = (name) => [...document.querySelectorAll('.list tbody tr[data-item]')].find((tr) => tr.dataset.item === name);
-const quoteAll = (list) => list.map((n) => `「${n}」`).join(window.dsphcLang === 'en' ? '、' : ''); // 英文模式隔开，好翻成逗号
+const quoteAll = (list) => list.map((n) => `「${n}」`).join(window.dsphcLang !== 'zh' ? '、' : ''); // 外语模式隔开，好翻成那种语言的逗号
 
 /** 选上的、含在里面的几行铺色，两个生成按钮和下面那句说明跟着变（选的时候不重画清单：铺色的过渡、键盘焦点都留着） */
 /** 只选了一样目标以外的中间产物：第二个按钮出一塔一物（一塔一物一张图只做一种东西）；选了目标、选了两样以上都是无带蓝图 */
@@ -1758,7 +1758,7 @@ function openGenerator(plan) {
   const frame = document.createElement('iframe');
   frame.title = '手搓产线蓝图';
   frame.allow = 'clipboard-write';
-  const lang = window.dsphcLang === 'en' || new URLSearchParams(location.search).has('lang') ? `?lang=${window.dsphcLang}` : ''; // 蓝图页的语言跟这一页（只靠地址定的那次也一样）
+  const lang = window.dsphcLang !== 'zh' || new URLSearchParams(location.search).has('lang') ? `?lang=${window.dsphcLang}` : ''; // 蓝图页的语言跟这一页（只靠地址定的那次也一样）
   // 蓝图页：同目录的 generator.html；公开网站上是上一层的生成器入口（index.html 的 dsphcGen），网站上走 / 和 /en/，本地文件照文件名
   let gen = window.dsphcGen || 'generator.html';
   if (location.protocol !== 'file:') gen = gen.replace(/(^|\/)index\.html$/, '$1');
@@ -1858,23 +1858,24 @@ function renderTheme() {
 addEventListener('themechange', renderTheme);
 
 /**
- * 左栏最下面的语言按钮：写另一种语言；点了记下（dsphc-lang，蓝图生成器也认）、重新打开。浏览器不让存时带在地址上。
- * 公开网站上中文、英文各一个入口（/calc/ 和 /en/calc/，web/site.js）：要换的语言是另一个入口默认的就跳过去（同蓝图生成器 app.js）
+ * 左栏最下面的语言按钮：别的几种语言各一个（写那种语言自己的叫法）；点了记下（dsphc-lang，蓝图生成器也认）、重新打开。浏览器不让存时带在地址上。
+ * 公开网站上各语言一个入口（/calc/、/en/calc/、/ja/calc/，web/site.js）：选的语言有入口就跳过去（同蓝图生成器 app.js），嵌在别的网站里的原地重开
  */
+const LANG_NAMES = { zh: '中文', en: 'English', ja: '日本語' };
 function renderLang() {
-  const b = $('#lang-btn');
-  const en = window.dsphcLang === 'en';
-  b.textContent = en ? '中文' : 'English';
-  b.lang = en ? 'zh-CN' : 'en';
+  const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
+  $('#langs').innerHTML = Object.keys(langs)
+    .filter((l) => l !== window.dsphcLang)
+    .map((l) => `<button class="lang-btn" type="button" data-act="lang" data-lang="${l}" lang="${langs[l]}">${LANG_NAMES[l] ?? l}</button>`)
+    .join('');
 }
-function switchLang() {
-  const to = window.dsphcLang === 'en' ? 'zh' : 'en';
-  const alt = window.dsphcAlt; // { lang: 那个入口默认的语言, href: '../en/calc/' 或 '../../calc/' }，同名的文件
-  const url = new URL(alt?.lang === to ? alt.href + location.pathname.split('/').pop() : location.href, location.href);
-  if (alt?.lang === to) {
+function switchLang(to) {
+  const href = window.dsphcAlt?.[to]; // 网站上那种语言的入口（相对这一页），同名的文件
+  const url = new URL(href != null ? href + location.pathname.split('/').pop() : location.href, location.href);
+  if (href != null) {
     url.search = location.search;
     url.hash = location.hash;
-    if (url.protocol !== 'file:') url.pathname = url.pathname.replace(/\/index\.html$/, '/'); // 网站上走 /calc/ 和 /en/calc/，本地文件照文件名
+    if (url.protocol !== 'file:') url.pathname = url.pathname.replace(/\/index\.html$/, '/'); // 网站上走目录（/calc/、/en/calc/ 这样），本地文件照文件名
   }
   try {
     localStorage.setItem('dsphc-lang', to);
@@ -1885,6 +1886,7 @@ function switchLang() {
   if (url.href === location.href) location.reload();
   else location.replace(url);
 }
+window.dsphcSetLang = switchLang; // 页面底下「This page is in Chinese」那条提示点了也走这里
 
 /** 底部提示；action：{ label, run } 时右边多一个按钮（如「撤销」），多留几秒；ms：话长时自己定留多久 */
 function toast(msg, action, ms = 0) {
@@ -1967,7 +1969,7 @@ document.addEventListener('click', (e) => {
     case 'theme':
       return window.dsphcTheme?.(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     case 'lang':
-      return switchLang();
+      return switchLang(t.dataset.lang);
     case 'tab-close':
       closeMenu();
       return closeTab(i);
@@ -2275,10 +2277,10 @@ try {
   $('#body').innerHTML = `<p class="loading">配方没载入成功（${esc(err.message)}），刷新一下试试。</p>`;
 }
 requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('boot')));
-// 英文：页面搭好了，载入同目录的 calc-en.js 整页翻过去、之后跟着翻（tools/build-web.js 从 web/src/i18n/calc.js 打包）；中文不载入
-if (window.dsphcLang === 'en') {
+// 外语：页面搭好了，载入同目录的 calc-语言.js（calc-en.js、calc-ja.js）整页翻过去、之后跟着翻（tools/build-web.js 的 calcLangEntry 按语言各打一份）；中文不载入
+if (window.dsphcLang !== 'zh') {
   const s = document.createElement('script');
-  s.src = new URL('calc-en.js', document.currentScript?.src || location.href).href;
+  s.src = new URL(`calc-${window.dsphcLang}.js`, document.currentScript?.src || location.href).href;
   s.onerror = () => document.documentElement.classList.remove('i18n-wait');
   document.head.append(s);
 }

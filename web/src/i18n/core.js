@@ -1,5 +1,6 @@
-// 英文模式的翻译：页面照旧只出中文，这里按「中文原文 → 英文」的词典把出现在页面上的字翻过去。
+// 外语模式的翻译：页面照旧只出中文，这里按「中文原文 → 这种语言」的词典把出现在页面上的字翻过去。
 // 词典的键是中文原文，带 {0}、{1} 的是句式（占位符处是运行时代进去的数、物品名或别的片段，取出来再各自翻）。
+// 一段字翻不全（有一截词典里没有）就整段照旧出中文，当占位：页面上新加、改过的字在补上翻译之前显示中文，不出半中半外的拼凑。
 //
 // 一段字的翻法：整段查词典；查不到就按标点一层一层来（句号分号 → 间隔号 → 冒号 → 逗号 → 顿号，括号里的不算）：
 // 这段字里有某一层的标点时，只试字面里也带这层标点的句式，配不上就在这层标点处拆开、各自再翻。这样短句式
@@ -11,7 +12,7 @@ const TOKEN_0 = 0xe000; // 物品名先换成私用区的单个字符，句式�
 const TOKEN = /[\ue000-\uf8ff]/g;
 const PLACEHOLDER = /\{(\d+)\}/g;
 const IS_PLACEHOLDER = /^\{\d+\}$/;
-const PRE = '97'; // 「接在后面的一截」前面那段、「接在前面的一截」后面那段，在英文里的占位符编号
+const PRE = '97'; // 「接在后面的一截」前面那段、「接在前面的一截」后面那段，在译文里的占位符编号
 const POST = '98';
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 export const normKey = (s) => s.replace(/\s+/g, ' ').trim(); // \s 含不换行空格：游戏数据里的名字带着它，一律当普通空格
@@ -48,6 +49,14 @@ const tidy = (s) => {
     .replace(/[,;:] ?(?=[,.;:)])/g, '')
     .replace(/ +\n/g, '\n');
 };
+// 拼好的译文怎么收拾：latin 是词间有空格的（英、德、法、俄、韩……），中文标点换成半角带空格的；
+// cjk 是词间不空格、照用全角标点的（繁体中文），中文标点留着；ja 同 cjk，只是逗号用「、」、分号断成句号
+const cjkTidy = (s) => s.replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n');
+const STYLES = {
+  latin: { tidy, pad: ' ' },
+  cjk: { tidy: cjkTidy, pad: '' },
+  ja: { tidy: (s) => cjkTidy(s.replace(/，/g, '、').replace(/；/g, '。')), pad: '' },
+};
 
 // 在括号外面的某一层标点处拆开：返回 [片段, 标点, 片段, …]，没有这层标点返回 null。
 // 第 0 层的标点后面没字了（句末）不算；拆开时标点并进前一个片段，返回的全是片段
@@ -73,7 +82,9 @@ function splitAt(p, level) {
   return out;
 }
 
-export function createTranslator({ dicts, names: rawNames }) {
+/** dicts：词典（后面的盖前面的），names：物品、建筑、配方名，style：STYLES 里的一种 */
+export function createTranslator({ dicts, names: rawNames, style = 'latin' }) {
+  const { tidy: finish, pad } = STYLES[style] ?? STYLES.latin;
   const names = Object.fromEntries(Object.entries(rawNames).map(([k, v]) => [normKey(k), v]));
   // 物品、建筑、配方名：长的先换；单个字的（氢、水）只在两边都不是汉字时才算
   const nameList = Object.keys(names).sort((a, b) => b.length - a.length);
@@ -87,7 +98,7 @@ export function createTranslator({ dicts, names: rawNames }) {
         })
       : s;
   const nameAt = (c) => nameList[c.charCodeAt(0) - TOKEN_0];
-  const toEnglish = (s) => s.replace(TOKEN, (c) => names[nameAt(c)] ?? c);
+  const toTarget = (s) => s.replace(TOKEN, (c) => names[nameAt(c)] ?? c);
   const toChinese = (s) => s.replace(TOKEN, (c) => nameAt(c) ?? c); // 查整段词典用：词典的键是原文
 
   const exact = new Map();
@@ -135,14 +146,16 @@ export function createTranslator({ dicts, names: rawNames }) {
   patterns.sort((a, b) => b.weight - a.weight);
   const spanning = LEVELS.map((_, l) => patterns.filter((p) => p.levels[l]));
 
-  // 最后一招用的词表：不带占位符、两个字以上的词典条目，长的先换
+  // 最后一招用的词表：不带占位符、两个字以上的词典条目，长的先换。换完还剩汉字的，这一段算没翻全
   let glossRe = null;
+  let incomplete = false;
   const gloss = (p) => {
     if (!glossRe) {
       const words = [...exact.keys()].filter((k) => k.length >= 2 && CJK.test(k)).sort((a, b) => b.length - a.length);
       glossRe = words.length ? new RegExp(words.map(escapeRe).join('|'), 'g') : /(?!)/g;
     }
-    return p.replace(glossRe, (m) => ` ${exact.get(m)} `);
+    if (CJK.test(p.replace(glossRe, ''))) incomplete = true;
+    return p.replace(glossRe, (m) => `${pad}${exact.get(m)}${pad}`);
   };
 
   const whole = (p) => {
@@ -208,27 +221,40 @@ export function createTranslator({ dicts, names: rawNames }) {
 
   const missing = new Set();
   const cache = new Map();
-  // quiet：试着翻（整行连标签），翻不干净不算漏
-  function translate(text, quiet = false) {
-    if (!CJK.test(text)) return text;
+  // 两头的空白和中间的一段（词典的键：连续空白并成一个空格，换行留着）
+  const split = (text) => {
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
-    const key = m[2].replace(/[ \t\r\f\v\u00a0]*\n[ \t\r\f\v\u00a0]*/g, '\n').replace(/[ \t\r\f\v\u00a0]+/g, ' ');
-    let out = cache.get(key);
+    return [m[1], m[2].replace(/[ \t\r\f\v\u00a0]*\n[ \t\r\f\v\u00a0]*/g, '\n').replace(/[ \t\r\f\v\u00a0]+/g, ' '), m[3]];
+  };
+  // 一段的译文；翻不全是 null
+  const render = (key) => {
+    if (cache.has(key)) return cache.get(key);
+    const flat = key.replace(/\n/g, ' ');
+    let out = exact.get(flat) ?? names[flat];
     if (out == null) {
-      const flat = key.replace(/\n/g, ' ');
-      out = exact.get(flat) ?? names[flat];
-      if (out == null) {
-        out = tidy(toEnglish(core(protect(key), 0))).trim();
-        if (CJK.test(out)) {
-          if (quiet) return m[1] + out + m[3];
-          missing.add(key);
-        }
-      }
-      if (cache.size > 4000) cache.clear();
-      cache.set(key, out);
+      incomplete = false;
+      out = finish(toTarget(core(protect(key), 0))).trim();
+      if (incomplete) out = null;
     }
-    return (/^[,.;:)]/.test(out) ? '' : m[1]) + out + m[3]; // 英文以逗号、右括号这类开头时，前面不留空格
+    if (cache.size > 4000) cache.clear();
+    cache.set(key, out);
+    return out;
+  };
+  /** 试着翻一段字（整行连标签那种）：翻不全返回 null，不算漏 */
+  function attempt(text) {
+    if (!CJK.test(text)) return text;
+    const [head, key, tail] = split(text);
+    const out = render(key);
+    if (out == null) return null;
+    return (/^[,.;:)]/.test(out) ? '' : head) + out + tail; // 译文以逗号、右括号这类开头时，前面不留空格
+  }
+  /** 翻一段字；翻不全的原样返回（页面上照旧是中文），记进 missing */
+  function translate(text) {
+    const out = attempt(text);
+    if (out != null) return out;
+    missing.add(split(text)[1]);
+    return text;
   }
 
-  return { translate, missing, size: { exact: exact.size, patterns: patterns.length, names: nameList.length } };
+  return { translate, attempt, missing, size: { exact: exact.size, patterns: patterns.length, names: nameList.length } };
 }

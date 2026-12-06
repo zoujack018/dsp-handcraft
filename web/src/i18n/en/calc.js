@@ -1,4 +1,4 @@
-// 英文词典（量产计算器 web/calc 的页面）：键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是英文。物品、建筑名在 en-names.js。
+// 英文词典（量产计算器 web/calc 的页面）：键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是英文。物品、建筑名在 names.js。
 // 增产剂的两种用法照游戏叫 Extra products / Speedup；「总页面」是别的页面归档时并进去的那一页，叫 Main page。
 export default {
   // 页头
@@ -245,7 +245,7 @@ export default {
   '{0}每分钟收的临界光子': '{0} Critical Photons received per minute',
   '每分钟收的临界光子': 'Critical Photons received per minute',
 
-  // 外部供应弹窗（依赖图和蓝图生成器共用 web/src/ext-graph.js，英文同生成器 en-app.js 的）。
+  // 外部供应弹窗（依赖图和蓝图生成器共用 web/src/ext-graph.js，英文同生成器 app.js 的）。
   // 台数：生成器的「{0} 台」→「×{0}」这里不能照搬（会盖掉清单里「+3 台」的翻法），弹窗里带台数的几句连「台」写全
   '出 {0}/分，{1} 台': 'Makes {0}/min, ×{1}',
   '{0}/分，{1} 台': '{0}/min, ×{1}',

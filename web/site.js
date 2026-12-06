@@ -1,12 +1,22 @@
-// 公开网站（发布副本放在 GitHub Pages 上）：蓝图生成器中文在根目录、英文在 en/，量产计算器中文在 calc/、英文在 en/calc/。
+// 公开网站（发布副本放在 GitHub Pages 上）：每种语言一个入口，中文在根目录，外语在各自的子目录（下面的 LANGS）：
+// 蓝图生成器 /、/en/、/ja/，量产计算器 /calc/、/en/calc/、/ja/calc/，游戏机制页 /tips/、/en/tips/、/ja/tips/。
 // 打包时（tools/build-web.js、发布副本的 web/build.js）给页面头上加搜索引擎和分享卡片看的标签（canonical、互相指的 hreflang、description、Open Graph），
 // 标题换成带游戏名的，默认语言写死成这个入口的（中文入口不跟浏览器语言走：搜索引擎的抓取器自称英文浏览器，跟着走的话 / 和 /en/ 抓到的是同一份英文；
-// 英文浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。英文那份 lang 也写死英文。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js），
-// 带 FAQPage 结构化数据。计算器只有发布副本打包（calcPage）。嵌进 DSQ 的那份不经过这里。
+// 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js、日文的在 web/faq-ja.js），
+// 带 FAQPage 结构化数据。计算器的入口只有发布副本打包（calcPage）。嵌进 DSQ 的那份不经过这里。
 import { ABOUT, TIPS } from './faq.js';
+import { SITE_JA } from './faq-ja.js';
 
 export const SITE = 'https://dspbp.com/';
 const IMG = { w: 2880, h: 1800 }; // 发布副本 img/ 里的截图
+// 网站上的语言：html 写进 <html lang>，dir 是入口所在的子目录（中文在根目录），name 是语言自己的叫法（游戏机制页上互相链），
+// sep 是常见问题的几段话在结构化数据里接起来用的。页面开头定语言那段脚本的 LANGS 要和这里一致（test/site.test.js 查）
+export const LANGS = {
+  zh: { html: 'zh-CN', hreflang: 'zh-CN', locale: 'zh_CN', dir: '', name: '中文', sep: '' },
+  en: { html: 'en', hreflang: 'en', locale: 'en_US', dir: 'en/', name: 'English', sep: ' ' },
+  ja: { html: 'ja', hreflang: 'ja', locale: 'ja_JP', dir: 'ja/', name: '日本語', sep: '' },
+};
+const toRoot = (lang, depth = 0) => (LANGS[lang].dir ? '../' : '') + '../'.repeat(depth); // 入口到网站根目录（depth：入口再往下几层，计算器、游戏机制页是 1）
 
 const GEN = {
   zh: {
@@ -29,6 +39,7 @@ const GEN = {
     image: 'img/screenshot-en.webp',
     imageAlt: 'The generator with a Gravity Matrix 60/min line',
   },
+  ja: { path: 'ja/', hreflang: 'ja', locale: 'ja_JP', ...SITE_JA.gen, image: 'img/screenshot-en.webp' }, // 还没有日文截图，先用英文的
 };
 const CALC = {
   zh: {
@@ -51,12 +62,13 @@ const CALC = {
     image: 'img/calc-en.webp',
     imageAlt: 'The calculator with a Gravity Matrix 60/min production list',
   },
+  ja: { path: 'ja/calc/', hreflang: 'ja', locale: 'ja_JP', ...SITE_JA.calc, image: 'img/calc-en.webp' },
 };
-// 游戏机制实测：单独一页（中文 tips/、英文 en/tips/，内容在 web/faq.js 的 TIPS，tipsPage 出整页）
+// 游戏机制实测：单独一页（各语言入口下的 tips/，内容在 web/faq.js 的 TIPS，tipsPage 出整页）
 const TIPS_PAGES = Object.fromEntries(
-  ['zh', 'en'].map((l) => [l, { path: l === 'en' ? 'en/tips/' : 'tips/', hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: TIPS[l].name, title: TIPS[l].title, description: TIPS[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
+  Object.keys(LANGS).map((l) => [l, { path: `${LANGS[l].dir}tips/`, hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: TIPS[l].name, title: TIPS[l].title, description: TIPS[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
 );
-const OTHER = { zh: 'en', en: 'zh' };
+const others = (lang) => Object.keys(LANGS).filter((l) => l !== lang);
 
 const attr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const must = (s, a, b) => {
@@ -67,11 +79,12 @@ const url = (pages, lang) => SITE + pages[lang].path;
 const alternates = (pages, tag) =>
   [
     ...Object.keys(pages).map((l) => `<${tag} rel="alternate" hreflang="${pages[l].hreflang}" href="${url(pages, l)}"/>`),
-    `<${tag} rel="alternate" hreflang="x-default" href="${url(pages, 'en')}"/>`, // 既不是中文也不是英文的用户：给英文
+    `<${tag} rel="alternate" hreflang="x-default" href="${url(pages, 'en')}"/>`, // 网站没有的语言的用户：给英文
   ];
-/** <html> 标签：这个入口的 lang，另一种语言的标题带在 data-zh-title / data-en-title 上（照记过的选择出另一种语言时，页面开头那段脚本换上） */
-const htmlTag = (pages, lang, rest) =>
-  lang === 'en' ? `<html lang="en"${rest} data-zh-title="${attr(pages.zh.title)}">` : `<html lang="zh-CN"${rest} data-en-title="${attr(pages.en.title)}">`;
+/** <html> 标签：这个入口的 lang，别的语言的标题带在 data-title-语言 上（照记过的选择出别的语言时，页面开头那段脚本换上） */
+const htmlTag = (pages, lang, rest) => `<html lang="${LANGS[lang].html}"${rest}${others(lang).map((l) => ` data-title-${l}="${attr(pages[l].title)}"`).join('')}>`;
+/** 语言菜单跳去别的语言入口的相对地址：{ 语言: 地址 }（depth 同 toRoot） */
+const alts = (pages, lang, depth = 0) => Object.fromEntries(others(lang).map((l) => [l, toRoot(lang, depth) + pages[l].path]));
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g; // 文字里唯一认的标记：[文字](网址)
 const rich = (s) => esc(s).replace(LINK, (_, text, href) => `<a href="${href}"${/^https?:/.test(href) ? ' target="_blank" rel="noopener"' : ''}>${text}</a>`);
@@ -81,7 +94,7 @@ const faqLd = (items, inLanguage, lang) => ({
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
   inLanguage,
-  mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a.map(plain).join(lang === 'en' ? ' ' : '') } })),
+  mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a.map(plain).join(LANGS[lang].sep) } })),
 });
 const tipItems = (lang) => TIPS[lang].groups.flatMap((g) => g.items);
 /** 生成器页面底下去游戏机制页的卡片：一句说明、各分组（带条数）、看全部 */
@@ -100,7 +113,7 @@ const about = (kind, pages, lang) => {
   const h = kind === 'gen' ? 1 : 2;
   const ld = faqLd(a.faq, pages[lang].hreflang, lang);
   return [
-    `<section class="about" lang="${lang === 'en' ? 'en' : 'zh-CN'}" data-i18n="off" aria-labelledby="about-title">`,
+    `<section class="about" lang="${LANGS[lang].html}" data-i18n="off" aria-labelledby="about-title">`,
     `<h${h} id="about-title">${esc(a.title)}</h${h}>`,
     ...a.lead.map((p) => `<p>${rich(p)}</p>`),
     `<h${h + 1}>${esc(a.faqTitle)}</h${h + 1}>`,
@@ -116,7 +129,6 @@ const about = (kind, pages, lang) => {
 /** 头上加的标签（og:site_name 是整个网站的名字，用生成器的） */
 const headTags = (pages, lang) => {
   const p = pages[lang];
-  const o = pages[OTHER[lang]];
   return [
     `<meta name="description" content="${attr(p.description)}">`,
     `<link rel="canonical" href="${url(pages, lang)}">`,
@@ -132,50 +144,50 @@ const headTags = (pages, lang) => {
     `<meta property="og:image:height" content="${IMG.h}">`,
     `<meta property="og:image:alt" content="${attr(p.imageAlt)}">`,
     `<meta property="og:locale" content="${p.locale}">`,
-    `<meta property="og:locale:alternate" content="${o.locale}">`,
+    ...others(lang).map((l) => `<meta property="og:locale:alternate" content="${pages[l].locale}">`),
     '<meta name="twitter:card" content="summary_large_image">',
   ];
 };
 
 /**
- * 网站上蓝图生成器的一个入口：page 是打包好的页面（模板填好脚本），lang 'zh' | 'en'。英文那份放在 en/ 里（文件名同中文那份）：网站图标、icons/ 往上一层找。
+ * 网站上蓝图生成器的一个入口：page 是打包好的页面（模板填好脚本），lang 是 LANGS 里的一种。外语那份放在各自的子目录里（文件名同中文那份）：网站图标、icons/ 往上一层找。
  */
 export function sitePage(page, lang) {
   const p = GEN[lang];
-  const up = lang === 'en' ? '../' : '';
+  const up = toRoot(lang);
   let s = page;
   s = must(s, '<html lang="zh-CN">', htmlTag(GEN, lang, ''));
   s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
   s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
-  if (lang === 'en') s = must(s, '<link rel="icon" href="favicon.ico">', '<link rel="icon" href="../favicon.ico">');
-  if (lang === 'en') s = must(s, '<img class="logo" src="favicon.ico"', '<img class="logo" src="../favicon.ico"');
+  if (up) s = must(s, '<link rel="icon" href="favicon.ico">', `<link rel="icon" href="${up}favicon.ico">`);
+  if (up) s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
   s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
-  s = must(s, '/*__ALT__*/null', JSON.stringify({ lang: OTHER[lang], href: lang === 'en' ? '../' : GEN.en.path }));
+  s = must(s, '/*__ALT__*/null', JSON.stringify(alts(GEN, lang)));
   s = must(s, '<!--__ABOUT__-->', about('gen', GEN, lang));
   const icon = `<link rel="icon" href="${up}favicon.ico">`;
   return must(s, icon, `${icon}\n${headTags(GEN, lang).join('\n')}`);
 }
 
 /**
- * 网站上量产计算器的一个入口：html 是 web/calc/index.html。中文的在 calc/（计算器的脚本、图集都放这里），英文的在 en/calc/，
- * 脚本和图集回 calc/ 找；网站图标在根目录。「生成蓝图」开同语言的生成器（上一层的 index.html），语言按钮在两个入口之间跳。
+ * 网站上量产计算器的一个入口：html 是 web/calc/index.html。中文的在 calc/（计算器的脚本、图集、各语言的 calc-语言.js 都放这里），外语的在 en/calc/、ja/calc/，
+ * 脚本和图集回 calc/ 找；网站图标在根目录。「生成蓝图」开同语言的生成器（上一层的 index.html），语言按钮在各语言入口之间跳。
  */
 export function calcPage(html, lang) {
   const p = CALC[lang];
-  const up = lang === 'en' ? '../../' : '../'; // 到网站根目录
-  const lib = lang === 'en' ? '../../calc/' : ''; // 到 calc/
+  const up = toRoot(lang, 1); // 到网站根目录
+  const lib = LANGS[lang].dir ? `${up}calc/` : ''; // 到 calc/
   let s = html;
   s = must(s, '<html lang="zh-CN" class="boot">', htmlTag(CALC, lang, ' class="boot"'));
   s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
   s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
-  if (lang === 'en') {
+  if (lib) {
     for (const f of ['dsq-data.js', 'calc-icons.js', 'calc-ext.js', 'calc.js']) s = must(s, `<script defer src="${f}"></script>`, `<script defer src="${lib}${f}"></script>`);
     s = must(s, '<link rel="preload" href="calc-icons.avif"', `<link rel="preload" href="${lib}calc-icons.avif"`);
     s = must(s, 'url(calc-icons.webp);', `url(${lib}calc-icons.webp);`);
     s = must(s, 'image-set(url(calc-icons.avif) type("image/avif"), url(calc-icons.webp) type("image/webp"))', `image-set(url(${lib}calc-icons.avif) type("image/avif"), url(${lib}calc-icons.webp) type("image/webp"))`);
   }
   s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
-  s = must(s, '/*__ALT__*/null', JSON.stringify({ lang: OTHER[lang], href: lang === 'en' ? '../../calc/' : '../en/calc/' }));
+  s = must(s, '/*__ALT__*/null', JSON.stringify(alts(CALC, lang, 1)));
   s = must(s, "/*__GEN__*/'generator.html'", JSON.stringify('../index.html'));
   s = must(s, '<!--__ABOUT__-->', about('calc', CALC, lang));
   const desc = /<meta name="description" content="[^"]*">\n/.exec(s);
@@ -186,22 +198,21 @@ export function calcPage(html, lang) {
 }
 
 /**
- * 网站上「游戏机制小知识」的一页（中文 tips/index.html，英文 en/tips/index.html），整页在这里出，静态文字：
+ * 网站上「游戏机制小知识」的一页（各语言入口下的 tips/index.html），整页在这里出，静态文字：
  * 页头是蓝图色的一条（标题、去生成器的按钮、分组），下面左边目录、右边一栏正文；每个问题一个 h3 带锚点（#id，生成器页面底下链过来），
  * 关键数（key）画成图纸上标注尺寸的样子。强调色只用在去生成器的按钮、目录里正读到的那条和正文里的链接。
  * 头上同生成器的标签，FAQPage 结构化数据；颜色同生成器（系统深色时深色；计算器顶栏手动选过的照 dsphc-theme）。
  */
 export function tipsPage(lang) {
   const t = TIPS[lang];
-  const up = lang === 'en' ? '../../' : '../'; // 到网站根目录
-  const other = lang === 'en' ? '../../tips/' : '../en/tips/';
+  const up = toRoot(lang, 1); // 到网站根目录
   const items = tipItems(lang);
-  const otherLang = `hreflang="${GEN[OTHER[lang]].hreflang}" lang="${OTHER[lang] === 'en' ? 'en' : 'zh-CN'}"`;
-  const links = `<a href="../">${esc(t.nav.gen)}</a><a href="../calc/">${esc(t.nav.calc)}</a><a href="${other}" ${otherLang}>${esc(t.nav.other)}</a>`;
+  const langLinks = others(lang).map((l) => `<a href="${up}${TIPS_PAGES[l].path}" hreflang="${LANGS[l].hreflang}" lang="${LANGS[l].html}">${esc(LANGS[l].name)}</a>`);
+  const links = `<a href="../">${esc(t.nav.gen)}</a><a href="../calc/">${esc(t.nav.calc)}</a>${langLinks.join('')}`;
   const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
   return [
     '<!doctype html>',
-    `<html lang="${lang === 'en' ? 'en' : 'zh-CN'}">`,
+    `<html lang="${LANGS[lang].html}">`,
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -251,6 +262,7 @@ const TIPS_CSS = `
   --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05); --cta: #fff; --cta-ink: #112f52; --cta-hover: #e6f0ff;
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }

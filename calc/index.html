@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" class="boot" data-en-title="DSP Production Calculator · Dyson Sphere Program">
+<html lang="zh-CN" class="boot" data-title-en="DSP Production Calculator · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 生産計算機 · 生産ラインの比率計算">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,7 @@
 <link rel="canonical" href="https://dspbp.com/calc/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/">
 <link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/">
+<link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/">
 <link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="戴森球计划蓝图生成器">
@@ -23,6 +24,7 @@
 <meta property="og:image:alt" content="量产计算器：绿矩阵（引力矩阵）60/分的生产清单">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ja_JP">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="calc-icons.avif" as="image" type="image/avif">
 <!-- 都是普通脚本（浏览器不让直接双击打开的网页用模块和 fetch），defer：一起下载、按顺序跑。
@@ -263,6 +265,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .links { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
 .links a { color: inherit; text-decoration: none; }
 .links a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.langs { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; } /* 日文：字体换成日文的 */
 .lang-btn { padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .lang-btn:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
@@ -693,7 +697,7 @@ html.i18n-wait body { visibility: hidden; }
 .faq summary::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; transform: rotate(-90deg); transition: transform 0.15s; }
 .faq details[open] > summary::after { transform: none; }
 .faq details > p:last-child { margin-bottom: 14px; }
-html[lang="en"] .about[lang="zh-CN"], html[lang="zh-CN"] .about[lang="en"] { display: none; }
+html:not([lang="zh-CN"]) .about[lang="zh-CN"], html:not([lang="en"]) .about[lang="en"], html:not([lang="ja"]) .about[lang="ja"] { display: none; }
 /* 英文的名字长：页头不写「戴森球计划」那行小字，目标名两行，挑目标的格子按词折行 */
 html[lang="en"] .brand span { display: none; }
 html[lang="en"] .brand { gap: 5px; }
@@ -702,6 +706,8 @@ html[lang="en"] .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问�
 @media (max-width: 640px) { html[lang="en"] .brand h1 { display: none; } } /* 手机：英文名字太长，页头让给页面标签 */
 html[lang="en"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 13px; line-height: 16px; }
 html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; }
+html[lang="ja"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 16px; } /* 日文：目标卡片的名字折成两行，不截成「電磁マト…」 */
+html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
 /* 外部供应弹窗，深色：卡片比画布亮一档，原料卡在两者之间 */
@@ -712,52 +718,60 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
 }
 </style>
 <script>
-/* 语言：同蓝图生成器（web/index.template.html 里有一样的一份），记过的照记的（dsphc-lang，两页共用），地址带 ?lang=en / zh 的这一次照它；
-   都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里没有中文才出英文，打包进 DSQ 的那份和公开网站的中文入口 calc/ 写死 'zh'，英文入口 en/calc/ 写死 'en'，只有自己点了才换。
-   英文是 calc.js 搭好页面以后载入 calc-en.js 整页翻过去的，翻好之前先不显示。
-   公开网站的两个入口（web/site.js 的 calcPage）打包时填上 ALT（另一种语言那页的相对地址，语言按钮跳过去）和 GEN（同语言的蓝图生成器，相对这一页） */
+/* 语言：同蓝图生成器（web/index.template.html 里有一样的一份），记过的照记的（dsphc-lang，两页共用），地址带 ?lang= 的这一次照它；
+   都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里有中文出中文，不然照浏览器的语言挑页面有的那种（都没有出英文）；打包进 DSQ 的那份和公开网站的中文入口 calc/ 写死 'zh'，
+   外语入口（en/calc/、ja/calc/）写死各自的语言，只有自己选了才换。外语是 calc.js 搭好页面以后载入 calc-语言.js 整页翻过去的，翻好之前先不显示。
+   公开网站的各个入口（web/site.js 的 calcPage）打包时填上 ALT（{ 语言: 那种语言入口的相对地址 }，语言按钮跳过去）和 GEN（同语言的蓝图生成器，相对这一页） */
 (function () {
   var LANG = 'zh';
-  window.dsphcAlt = {"lang":"en","href":"../en/calc/"};
+  var LANGS = { zh: 'zh-CN', en: 'en', ja: 'ja' };
+  window.dsphcLangs = LANGS;
+  window.dsphcAlt = {"en":"../en/calc/","ja":"../ja/calc/"};
   window.dsphcGen = "../index.html";
   var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'zh'];
   var zhUser = false;
-  for (var i = 0; i < ls.length; i++) if (/^zh\b/i.test(ls[i])) zhUser = true;
+  var pref = null; // 浏览器的语言里排最前、页面也有的那种
+  for (var i = 0; i < ls.length; i++) {
+    var c = String(ls[i]).toLowerCase().split('-')[0];
+    if (c === 'zh') zhUser = true;
+    if (!pref && LANGS[c]) pref = c;
+  }
   var l = null;
   try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('dsphc-lang'); } catch (e) {}
-  var chosen = l === 'zh' || l === 'en';
-  if (!chosen) l = LANG === 'auto' ? (zhUser ? 'zh' : 'en') : LANG === 'en' ? 'en' : 'zh';
+  var chosen = !!(l && LANGS.hasOwnProperty(l));
+  if (!chosen) l = LANG === 'auto' ? (zhUser ? 'zh' : pref || 'en') : LANGS.hasOwnProperty(LANG) ? LANG : 'zh';
   window.dsphcLang = l;
   var h = document.documentElement;
-  if (l === 'zh' && h.lang === 'en') { // 英文入口照记过的选择出中文
-    h.lang = 'zh-CN';
-    document.title = h.getAttribute('data-zh-title') || document.title;
+  if (h.lang !== LANGS[l]) { // 入口照记过的选择出别的语言：标题换成那种语言的（web/site.js 写在 data-title-语言 上）
+    document.title = h.getAttribute('data-title-' + l) || document.title;
+    h.lang = LANGS[l];
   }
-  if (l === 'en') {
-    if (h.lang !== 'en' && h.getAttribute('data-en-title')) document.title = h.getAttribute('data-en-title'); // 中文入口照记过的选择出英文
-    h.lang = 'en';
+  if (l !== 'zh') {
     h.classList.add('i18n-wait');
-    // 保险：calc-en.js 万一没载入，也别一直不显示
+    // 保险：calc-语言.js 万一没跑到翻译那一步，也别一直不显示
     addEventListener('load', function () { setTimeout(function () { document.documentElement.classList.remove('i18n-wait'); }, 1500); });
   }
-  // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），底下浮一条去英文入口的提示
-  window.dsphcLangHint = !chosen && l === 'zh' && !zhUser && !!window.dsphcAlt && window.dsphcAlt.lang === 'en' && window.parent === window;
+  // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），
+  // 底下浮一条去浏览器那种语言入口的提示（网站没有那种语言的给英文）；dsphcLangHint 是提示要去的语言，不提示是 false
+  var hint = pref && pref !== 'zh' ? pref : 'en';
+  var HINT = { en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'] }[hint];
+  window.dsphcLangHint = !chosen && l === 'zh' && !zhUser && !!HINT && !!window.dsphcAlt && !!window.dsphcAlt[hint] && window.parent === window && hint;
   if (window.dsphcLangHint) {
     addEventListener('DOMContentLoaded', function () {
       var tip = document.createElement('div');
       tip.id = 'lang-hint';
-      tip.lang = 'en';
+      tip.lang = LANGS[hint];
       tip.setAttribute('data-i18n', 'off');
       tip.setAttribute('data-nosnippet', '');
       tip.setAttribute('role', 'region');
       tip.setAttribute('aria-label', 'Language');
       tip.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;z-index:3000;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:14px;box-sizing:border-box;padding:10px 10px 10px 16px;font:13px/18px system-ui,-apple-system,"Segoe UI",sans-serif;color:#ededef;background:#2a2a2d;border:1px solid rgb(255 255 255 / 0.14);border-radius:10px;box-shadow:0 12px 32px rgb(0 0 0 / 0.35)';
       var btn = 'font:inherit;border:0;border-radius:6px;cursor:pointer;';
-      tip.innerHTML = '<span>This page is in Chinese.</span>' +
-        '<button type="button" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600;color:#1a1206;background:#f0913a">Switch to English</button>' +
-        '<button type="button" aria-label="Dismiss" title="Dismiss" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;color:#b4b4b8;background:none">×</button>';
+      tip.innerHTML = '<span>' + HINT[0] + '</span>' +
+        '<button type="button" style="' + btn + 'flex:none;padding:6px 12px;font-weight:600;color:#1a1206;background:#f0913a">' + HINT[1] + '</button>' +
+        '<button type="button" aria-label="' + HINT[2] + '" title="' + HINT[2] + '" style="' + btn + 'flex:none;width:28px;height:28px;padding:0;font-size:16px;line-height:1;color:#b4b4b8;background:none">×</button>';
       var b = tip.getElementsByTagName('button');
-      b[0].onclick = function () { var x = document.getElementById('lang-btn'); if (x) x.click(); }; // 同语言按钮：记下英文、去英文入口
+      b[0].onclick = function () { if (window.dsphcSetLang) window.dsphcSetLang(hint); }; // 同语言菜单：记下、去那个入口
       b[1].onclick = function () { try { localStorage.setItem('dsphc-lang', 'zh'); } catch (e) {} tip.remove(); };
       document.body.appendChild(tip);
     });
@@ -843,7 +857,7 @@ html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit
     </div>
     <p class="forecast" id="forecast"></p>
     <footer class="links">
-      <button class="lang-btn" id="lang-btn" type="button" data-act="lang" data-i18n="off" lang="en">English</button>
+      <span class="langs" id="langs" data-i18n="off"></span>
       <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">源代码</a>
     </footer>
   </aside>

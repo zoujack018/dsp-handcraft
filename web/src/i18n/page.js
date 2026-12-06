@@ -1,5 +1,5 @@
-// 把一页翻成英文：页面搭好以后把整页的字翻一遍，之后页面每改一处字跟着翻（页面自己的代码照旧只出中文）。
-// 蓝图生成器（index.js）和量产计算器（calc.js）各带自己的词典来用。
+// 把一页翻成别的语言：页面搭好以后把整页的字翻一遍，之后页面每改一处字跟着翻（页面自己的代码照旧只出中文）。
+// 蓝图生成器（index.js）和量产计算器（calc.js）各带那种语言自己那份词典来用；翻不全的字照旧显示中文。
 import { createTranslator, CJK, normKey } from './core.js';
 
 // 直接显示出来的属性（data-* 那几个由样式表的 attr() 画出来）
@@ -13,12 +13,13 @@ const MARK_0 = 0xf700;
 const MARKS = /([-])/;
 
 /**
- * dictionaries：{ names, dicts }（同 createTranslator）；scoped：只在页面某一块里才这么翻的 [选择器, 词典]。
- * 之后 window.dsphcTr 是翻一段字的函数（页面搜物品时拿它对英文名），window.dsphcFlush 把还没处理的改动马上翻完（页面要量宽度之前调）
+ * { names, dicts, style }（同 createTranslator），scoped：只在页面某一块里才这么翻的 [选择器, 词典]。
+ * 之后 window.dsphcTr 是翻一段字的函数（页面搜物品时拿它对译名），window.dsphcFlush 把还没处理的改动马上翻完（页面要量宽度之前调）
  */
-export function translatePage(dictionaries, scoped = []) {
+export function translatePage({ scoped = [], ...dictionaries }) {
   const t = createTranslator(dictionaries);
-  const doneText = new WeakMap();
+  const doneText = new WeakMap(); // 翻过的字（值是翻完的样子）：译文自己带汉字的（日文、繁体）不会再翻一遍
+  const done = (n) => (doneText.set(n, n.data), n);
   const doneAttr = new WeakMap();
   const text = (n) => {
     const s = n.data;
@@ -50,11 +51,12 @@ export function translatePage(dictionaries, scoped = []) {
     if (kids.length < 2 || kids.length > 24 || SKIP.has(p.nodeName) || p.closest(OFF)) return;
     if (!kids.every((k) => k.nodeType === 3 || (k.nodeType === 1 && INLINE.has(k.nodeName))) || !kids.some((k) => k.nodeType === 1)) return;
     if (scoped.some(([sel, dict]) => kids.some((k) => k.nodeType === 3 && normKey(k.data) in dict) && p.closest(sel))) return; // 这一块另有翻法的照那个来
-    const out = t.translate(kids.map((k, i) => (k.nodeType === 1 ? String.fromCharCode(MARK_0 + i) : k.data)).join(''), true);
+    const out = t.attempt(kids.map((k, i) => (k.nodeType === 1 ? String.fromCharCode(MARK_0 + i) : k.data)).join(''));
+    if (out == null) return; // 没翻全：还是一段一段翻
     const parts = out.split(MARKS).filter((x) => x !== '');
     const used = parts.filter((x) => MARKS.test(x));
-    if (CJK.test(out) || used.length !== kids.filter((k) => k.nodeType === 1).length || new Set(used).size !== used.length) return; // 没翻干净、标签对不上：还是一段一段翻
-    p.replaceChildren(...parts.map((x) => (MARKS.test(x) ? kids[x.charCodeAt(0) - MARK_0] : x)));
+    if (used.length !== kids.filter((k) => k.nodeType === 1).length || new Set(used).size !== used.length) return; // 标签对不上：还是一段一段翻
+    p.replaceChildren(...parts.map((x) => (MARKS.test(x) ? kids[x.charCodeAt(0) - MARK_0] : done(document.createTextNode(x)))));
   };
   const tree = (root) => {
     if (root.nodeType === 3) {
@@ -77,7 +79,7 @@ export function translatePage(dictionaries, scoped = []) {
     }
   };
   tree(document.body);
-  document.title = t.translate(document.title);
+  document.title = t.attempt(document.title) ?? document.title; // 网站入口的标题打包时已经是这种语言的了（日文的也带汉字），翻不动就照旧、不算漏
   const handle = (list) => {
     for (const m of list) {
       if (m.type === 'characterData') text(m.target);
