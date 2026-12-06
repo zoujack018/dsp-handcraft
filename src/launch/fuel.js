@@ -378,7 +378,7 @@ export function fuelModel(r) {
   const box = (yaw) => (G.geo === 'chain' ? { w: 6.4, h: 3.1, dy: Math.round(yaw) === 270 ? -0.48 : 0.48 } : { w: 6.6, h: 6.6, dy: 0 });
   const rows = [...byY]
     .sort((a, b) => a[0] - b[0])
-    .map(([cy, { xs, yaw }]) => ({ cy, groups: [{ id: `g${cy}`, letter: 'A', item: F.name, factory: G.name, kind: 'generator', ...box(yaw), count: xs.length, centers: xs.sort((a, b) => a - b), below: 2, above: 2 }] }));
+    .map(([cy, { xs, yaw }]) => ({ cy, groups: [{ id: `g${cy}`, letter: 'A', item: F.name, factory: G.name, kind: 'generator', sub: { 2204: 'thermal', 2211: 'fusion', 2210: 'star' }[G.id], ...box(yaw), count: xs.length, centers: xs.sort((a, b) => a - b), below: 2, above: 2 }] }));
   const sorters = B.filter((b) => b.itemId >= 2011 && b.itemId <= 2014).map((s) => ({ x: s.localOffset[0].x, y0: s.localOffset[1].y, y1: s.localOffset[0].y, io: 'in', itemId: r.fuel, factoryItem: F.name, len: s.parameters?.length ?? 1 }));
   const st = B.find(isStation);
   const pro = PRO[r.spray];

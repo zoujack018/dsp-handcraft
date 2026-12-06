@@ -933,14 +933,14 @@ function powerHtml(res) {
     return `<span class="gen">${ibox(name)}<span class="gen-t"><span class="k">${name}</span><span class="v"><b>${Math.ceil(n - 1e-9)}</b>${unit}<small>${n.toFixed(2)}</small></span></span></span>`;
   }).join('');
   const by = [...res.powerBy].map(([m, w]) => `<span class="unit">${ibox(m, 'sm')}${shown(m)}<b>${num(w)}</b><small>MW</small></span>`).join('');
-  return `<p class="cap">满负荷用电约 ${num(res.power)} MW，按额定功率大约要</p><div class="gens">${gens}</div><p class="cap">各种设备</p><div class="units">${by}</div>`;
+  return `<div class="gens">${gens}</div><p class="cap">各种设备</p><div class="units">${by}</div>`;
 }
 
 /** 增产剂：每种设备每分钟喷掉多少 */
 function sprayUseHtml(res) {
   if (!res.sp) return '<p class="cap">没有喷增产剂</p>';
   const by = [...res.sprayBy].map(([m, n]) => `<span class="unit">${ibox(m, 'sm')}${shown(m)}<b>${num(n)}</b><small>个/分</small></span>`).join('');
-  return `<p class="cap">${shown(res.sp.name)}，每种设备每分钟用多少（增产剂从别处运来，不在这条线里做）</p><div class="units">${by}</div>`;
+  return `<div class="units">${by}</div>`;
 }
 
 /** 原料：每分钟要运进来多少 */
@@ -957,7 +957,7 @@ function rawHtml(res) {
       ? `<button class="row" type="button" data-act="recipe" data-item="${esc(x.name)}" title="也可以自己生产：点开换配方">${body}</button>`
       : `<div class="row">${body}</div>`;
   });
-  return `<p class="cap">每分钟要运进来多少（原料和外部供应）</p><div class="rows">${cards.join('')}</div>`;
+  return `<div class="rows">${cards.join('')}</div>`;
 }
 
 function surplusHtml(res) {
@@ -965,7 +965,7 @@ function surplusHtml(res) {
   const rows = res.surplus.map(
     (x) => `<div class="row">${ibox(x.name)}<span class="nm">${esc(x.name)}</span><span class="sub">${x.from.length ? `做${esc(x.from.join('、'))}时顺带的` : ''}</span><span class="v"><span class="n">${num(x.amount)}</span><small>每分钟</small></span></div>`,
   );
-  return `<section class="panel block"><h3><i class="ico i-alert" aria-hidden="true"></i>多余的副产物</h3><p>这些用不完，要运走、存进箱子或烧掉，不然会堵住产线</p><div class="rows">${rows.join('')}</div></section>`;
+  return `<section class="panel block"><h3><i class="ico i-alert" aria-hidden="true"></i>多余的副产物</h3><div class="rows">${rows.join('')}</div></section>`;
 }
 
 function renderSheet(res) {
@@ -1541,6 +1541,11 @@ const rowEl = (name) => [...document.querySelectorAll('.list tbody tr[data-item]
 const quoteAll = (list) => list.map((n) => `「${n}」`).join(window.dsphcLang === 'en' ? '、' : ''); // 英文模式隔开，好翻成逗号
 
 /** 选上的、含在里面的几行铺色，两个生成按钮和下面那句说明跟着变（选的时候不重画清单：铺色的过渡、键盘焦点都留着） */
+/** 只选了一样目标以外的中间产物：第二个按钮出一塔一物（一塔一物一张图只做一种东西）；选了目标、选了两样以上都是无带蓝图 */
+const towerPick = ({ rows, tops }) => {
+  const sel = rows.filter((row) => tops.has(row.u));
+  return sel.length === 1 && !sel[0].goal;
+};
 function renderPick(res) {
   picks = pickOf(res);
   const { rows, tops, inside } = picks;
@@ -1557,16 +1562,13 @@ function renderPick(res) {
     b.title = [inc ? `含在${quoteAll(inc.from.map((u) => u.leader))}里，跟着一起做` : '', b.dataset.tip].filter(Boolean).join('\n');
   }
   for (const b of document.querySelectorAll('[data-act="blueprint"], [data-act="beltless"]')) b.setAttribute('aria-disabled', String(!tops.size));
-  const names = rows.filter((row) => tops.has(row.u)).map((row) => row.name);
-  const goals = rows.filter((row) => row.goal);
-  const what = names.length > 3 ? `${quoteAll(names.slice(0, 3))}等 ${names.length} 样` : quoteAll(names);
-  $('#pick-hint').textContent = !rows.length
-    ? ''
-    : !tops.size
-      ? '点清单里的物品选进蓝图，可多选，它要用的东西一起做'
-      : goals.length && goals.every((row) => tops.has(row.u))
-        ? '蓝图做整条线'
-        : `蓝图做${what}，连同${names.length > 1 ? '它们' : '它'}要用的`;
+  // 第二个按钮：只选了一样目标以外的东西是「生成一塔一物蓝图」，别的（有目标、两样以上）是「生成无带蓝图」
+  const tower = towerPick(picks);
+  $('#beltless-help').classList.toggle('tower', tower);
+  $('[data-act="beltless"]').textContent = tower ? '生成一塔一物蓝图' : '生成无带蓝图';
+  $('#beltless-help .help-btn').setAttribute('aria-label', tower ? '一塔一物是什么' : '无带流是什么');
+  // 按钮下面只在一样都没选时说一句怎么选（选上了不再写做哪几样）
+  $('#pick-hint').textContent = rows.length && !tops.size ? '点清单里的物品选进蓝图，可多选，它要用的东西一起做' : '';
 }
 
 /** 几行闪一下（点了含在里面的一行：闪把它带进来的那几行） */
@@ -1829,13 +1831,19 @@ function bringBackFromHash() {
 }
 
 // ---------- 生成无带蓝图：开蓝图生成器、标成无带的（beltless），到了那边点「生成蓝图」才照那边的设置出 ----------
+// 只选了一样目标以外的东西时是生成一塔一物蓝图：标成 tower，产量往上取到 0.01 带（1 带 = 带速 × 站出货叠的层数，同蓝图页），那边照几带填
 function makeBeltless() {
-  if (!pickOf(last).tops.size) return nudgePick();
+  const pick = pickOf(last);
+  if (!pick.tops.size) return nudgePick();
   // 和「生成蓝图」一样开蓝图生成器：那边出图、看数、复制
   const plan = picked(last, blueprintPlan);
   if (!plan) return;
   plan.auto = false;
-  plan.beltless = true;
+  if (towerPick(pick)) {
+    plan.tower = true;
+    const perBelt = { 1: 360, 2: 720, 3: 1800 }[plan.belt] * Number(plan.pile);
+    for (const t of plan.targets) t.rate = Number((Math.ceil(t.rate / perBelt * 100 - 1e-9) / 100 * perBelt).toFixed(3));
+  } else plan.beltless = true;
   openGenerator(plan);
 }
 
@@ -1893,14 +1901,24 @@ function toast(msg, action, ms = 0) {
     b.type = 'button';
     b.textContent = action.label;
     b.addEventListener('click', () => {
-      t.hidden = true;
+      hideToast(t);
       action.run();
     });
     t.append(b);
   }
+  t.classList.remove('out'); // 正在退场时又来一条：原地回来，不闪
   t.hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), ms || (action ? 6000 : 3600));
+  toast.timer = setTimeout(() => hideToast(t), ms || (action ? 6000 : 3600));
+}
+/** 提示框退场：往下淡出（样式里 .toast.out，150ms），播完再藏起来 */
+function hideToast(t) {
+  t.classList.add('out');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => {
+    t.hidden = true;
+    t.classList.remove('out');
+  }, 150);
 }
 
 // ---------- 事件 ----------

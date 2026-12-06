@@ -447,7 +447,8 @@ body.viewer-expanded { overflow: hidden; }
 .toolbar[hidden] { display: none; }
 .stage.bar-off .sheet { height: calc(100dvh - 80px); }
 .pill-wrap { position: relative; }
-.pill { display: flex; align-items: center; gap: 6px; font: 13px/1.4 var(--ui); color: var(--ink); background: var(--p-card); border: 1px solid var(--p-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.pill { display: flex; align-items: center; gap: 6px; font: 13px/1.4 var(--ui); color: var(--ink); background: var(--p-card); border: 1px solid var(--p-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; white-space: nowrap; transition: scale 0.12s var(--ease); }
+.pill:active { scale: 0.97; } /* 按下缩一点（同「生成蓝图」等按钮）；用 scale 属性，不碰别处的 transform */
 .pill::after { content: "▾"; color: var(--ink-2); }
 .pill .pill-ico { display: inline-flex; flex: none; width: 14px; height: 14px; color: var(--ink-2); } /* 和字隔开靠 .pill 的 gap；14 像素比行高矮，按钮不变高 */
 .pill-wrap:hover > .pill, .pill-wrap.open > .pill { border-color: var(--p-edge-2); }
@@ -467,12 +468,20 @@ body.viewer-expanded { overflow: hidden; }
    .open 是点 ▸ 或按右键开的（触屏靠 ▸），二级菜单最上面一行是不能点的小标题 */
 .pill-sub { position: relative; display: flex; }
 .pill-menu .pill-sub > [data-value] { flex: 1 1 auto; width: auto; min-width: 0; }
-.pill-menu .pill-sub-toggle { flex: none; width: auto; padding: 7px 10px 7px 4px; color: var(--ink-2); }
+.pill-menu .pill-sub-toggle { flex: none; justify-content: center; width: 24px; padding: 7px 0; color: var(--ink-2); }
+.pill-menu:has(> .pill-sub) > button { padding-right: 36px; } /* 同一个下拉里有带 ▸ 的项：别的项右边让出 ▸ 那么宽，右边的说明、勾对齐 */
 .pill-menu .pill-sub-toggle::after { content: none; }
 .pill-sub.open > button { background: var(--p-hover); }
 .pill-submenu { display: none; position: absolute; z-index: 1; top: -4px; left: 100%; padding: 4px 0; background: var(--p-card); border-radius: 8px; box-shadow: var(--p-shadow); }
 .pill-sub.flip > .pill-submenu { left: auto; right: 100%; }
 .pill-sub.open > .pill-submenu { display: block; }
+/* 下拉展开：从按钮往下 4px 淡入，120ms；二级菜单只淡入（往左还是往右开是量过以后才定的，滑的方向跟不上）；收起不加动画（一天开好多次，收起要干脆）。没过渡的浏览器照旧直接出 */
+.pill-menu { transition: opacity 0.12s var(--ease), translate 0.12s var(--ease); }
+.pill-submenu { transition: opacity 0.12s var(--ease); }
+@starting-style {
+  .pill-menu { opacity: 0; translate: 0 -4px; }
+  .pill-submenu { opacity: 0; }
+}
 /* 鼠标从那一项斜着往下挪进二级菜单：两项都是菜单最后一行，斜着走会出菜单，那一行下面到二级菜单底这块三角也算悬停（高 --sub-drop，subReady 量的） */
 .pill-sub::after { content: ""; display: none; position: absolute; top: 100%; left: 0; right: 0; height: var(--sub-drop, 0); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .pill-sub.flip::after { clip-path: polygon(0 0, 100% 0, 0 100%); }
@@ -481,7 +490,7 @@ body.viewer-expanded { overflow: hidden; }
   .pill-sub:hover > .pill-submenu, .pill-sub:hover::after { display: block; }
 }
 .pill-sub-head { padding: 5px 12px 3px; font-size: 12px; color: var(--ink-2); white-space: nowrap; cursor: default; }
-.pill-note { margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 400; color: var(--ink-2); } /* 等级右边这级提升了什么 */
+.pill-note { margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; } /* 等级右边到这级为止是什么样 */
 /* 右侧栏两页：楼层、用电；选中的那页同选中的楼层卡片 */
 .rail-tabs { display: flex; gap: 4px; }
 .rail-tabs button { flex: 1 1 0; min-width: 0; font: 600 12px/1.2 var(--ui); color: #e6f0ff; background: transparent; border: 1px solid #3d6084; padding: 6px 4px; cursor: pointer; }
@@ -624,7 +633,9 @@ dialog {
   aspect-ratio: 1; position: relative; min-width: 0; border: 1px solid var(--rule); border-radius: 4px; background: var(--d-card);
   padding: 5px 2px 3px; display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; overflow: hidden; cursor: pointer;
   font: 11px/1.15 var(--ui); color: var(--ink); text-align: center;
+  transition: scale 0.12s var(--ease);
 }
+.tile:not(.is-off):active { scale: 0.97; }
 .tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--cat); }
 .tile .nm { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; max-width: 100%; }
 .tile:hover { border-color: var(--sheet); }
@@ -637,6 +648,14 @@ dialog {
 /* 弹窗 */
 dialog { border: 0; padding: 0; border-radius: 8px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 48px rgba(17, 47, 82, 0.35); max-width: min(940px, calc(100vw - 32px)); width: 100%; }
 dialog::backdrop { background: rgba(17, 47, 82, 0.45); }
+/* 弹窗开关：打开 200ms 淡入、从 0.97 放大到原大（中心不动），遮罩一起淡入；关掉 150ms 淡出。@starting-style 定打开那一下的起点，
+   display、overlay 要 allow-discrete 才等得到关掉的过渡播完；不支持的浏览器照旧直接开关 */
+dialog { transition: opacity 0.2s var(--ease), transform 0.2s var(--ease), overlay 0.2s allow-discrete, display 0.2s allow-discrete; }
+dialog:not([open]) { opacity: 0; transform: scale(0.97); transition-duration: 0.15s; }
+@starting-style { dialog[open] { opacity: 0; transform: scale(0.97); } }
+dialog::backdrop { transition: opacity 0.2s var(--ease), overlay 0.2s allow-discrete, display 0.2s allow-discrete; }
+dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
+@starting-style { dialog[open]::backdrop { opacity: 0; } }
 .dlg { display: grid; gap: 12px; padding: 18px 20px 18px; }
 .dlg-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .dlg-head h2 { margin: 0; font-size: 17px; font-weight: 600; flex: 1 1 auto; }
@@ -1021,7 +1040,7 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
       <div class="opts">
         <label hidden><input type="radio" name="supply" value=""><span>不用</span></label>
         <label><input type="radio" name="supply" value="side-s"><span data-short="小型仓" data-note="30 格">小型储物仓</span></label>
-        <label><input type="radio" name="supply" value="side-l"><span data-short="大型仓" data-note="60 格">大型储物仓（默认）</span></label>
+        <label><input type="radio" name="supply" value="side-l"><span data-short="大型仓" data-note="60 格">大型储物仓</span></label>
       </div>
     </fieldset>
     <fieldset class="seg" data-name="dist" id="dist-field">
@@ -1040,7 +1059,7 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
       <p class="hint">方案 2 还没进游戏验过</p>
     </fieldset>
     <fieldset class="seg" data-name="warper" id="warper-field">
-      <legend>翘曲器格（星际需求）</legend>
+      <legend>物流站自备翘曲器</legend>
       <div class="opts">
         <label><input type="radio" name="warper" value="1"><span>每站一格</span></label>
         <label><input type="radio" name="warper" value="0"><span>不放</span></label>
@@ -1119,10 +1138,10 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
     <fieldset class="seg" data-name="sorter" hidden>
       <legend>分拣器</legend>
       <div class="opts">
-        <label><input type="radio" name="sorter" value="2011"><span data-note="隔 1 格 90/分" data-pill="普通分拣器">普通</span></label>
-        <label><input type="radio" name="sorter" value="2012"><span data-note="隔 1 格 180/分" data-pill="高速分拣器">高速</span></label>
-        <label><input type="radio" name="sorter" value="2013"><span data-note="隔 1 格 360/分" data-pill="极速分拣器">极速</span></label>
-        <label><input type="radio" name="sorter" value="2014"><span data-note="隔 1 格 600/分" data-pill="集装分拣器">集装</span></label>
+        <label><input type="radio" name="sorter" value="2011"><span data-note="90/分" data-pill="普通分拣器">普通</span></label>
+        <label><input type="radio" name="sorter" value="2012"><span data-note="180/分" data-pill="高速分拣器">高速</span></label>
+        <label><input type="radio" name="sorter" value="2013"><span data-note="360/分" data-pill="极速分拣器">极速</span></label>
+        <label><input type="radio" name="sorter" value="2014"><span data-note="600/分" data-pill="集装分拣器">集装</span></label>
       </div>
     </fieldset>
     <fieldset class="seg" data-name="logistics" hidden>
@@ -1164,17 +1183,17 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
       </div>
     </fieldset>
     <!-- 两个科技等级挂在顶上下拉的二级菜单里：「分拣器」的集装分拣器、「物流方式」的物流站各挂一个，图例是二级菜单的小标题。
-         这两组单选不显示，只记设置；pile 的值照旧是站出货叠几层（= 等级 + 1），存过的设置、带过来的方案都认；data-note 是二级菜单里写在等级右边的这级提升了什么 -->
+         这两组单选不显示，只记设置；pile 的值照旧是站出货叠几层（= 等级 + 1），存过的设置、带过来的方案都认；data-note 是二级菜单里写在等级右边的到这级为止是什么样（集装分拣器改良 1、3、5 级加叠层，2、4 级加每趟个数，6 级双向，见 gamedata.js 的 PILE_SORTER_TECH） -->
     <fieldset class="seg" data-name="pilertech" hidden>
       <legend>集装分拣器改良科技水平</legend>
       <div class="opts">
-        <label><input type="radio" name="pilertech" value="0"><span>未研究（默认）</span></label>
-        <label><input type="radio" name="pilertech" value="1"><span data-note="叠 2 层">1 级</span></label>
-        <label><input type="radio" name="pilertech" value="2"><span data-note="一趟 3 个">2 级</span></label>
-        <label><input type="radio" name="pilertech" value="3"><span data-note="叠 3 层">3 级</span></label>
-        <label><input type="radio" name="pilertech" value="4"><span data-note="一趟 4 个">4 级</span></label>
-        <label><input type="radio" name="pilertech" value="5"><span data-note="叠 4 层">5 级</span></label>
-        <label><input type="radio" name="pilertech" value="6"><span data-note="双向">6 级</span></label>
+        <label><input type="radio" name="pilertech" value="0"><span data-note="带上叠 1 层，每趟 2 个">未研究</span></label>
+        <label><input type="radio" name="pilertech" value="1"><span data-note="带上叠 2 层，每趟 2 个">1 级</span></label>
+        <label><input type="radio" name="pilertech" value="2"><span data-note="带上叠 2 层，每趟 3 个">2 级</span></label>
+        <label><input type="radio" name="pilertech" value="3"><span data-note="带上叠 3 层，每趟 3 个">3 级</span></label>
+        <label><input type="radio" name="pilertech" value="4"><span data-note="带上叠 3 层，每趟 4 个">4 级</span></label>
+        <label><input type="radio" name="pilertech" value="5"><span data-note="带上叠 4 层，每趟 4 个">5 级</span></label>
+        <label><input type="radio" name="pilertech" value="6"><span data-note="带上叠 4 层，每趟 4 个，双向">6 级</span></label>
       </div>
     </fieldset>
     <!-- 研究站、储物仓最多叠几层（「垂直建造」1～6 级：5～15 层，BWIKI；每级加 2 层，未研究按 3 层是推断）：挂在顶上「研究站」两项的二级菜单里 -->
@@ -1187,16 +1206,16 @@ html[lang="en"] .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-
         <label><input type="radio" name="labstack" value="9"><span data-note="9 层">3 级</span></label>
         <label><input type="radio" name="labstack" value="11"><span data-note="11 层">4 级</span></label>
         <label><input type="radio" name="labstack" value="13"><span data-note="13 层">5 级</span></label>
-        <label><input type="radio" name="labstack" value="15"><span data-note="15 层">6 级（默认）</span></label>
+        <label><input type="radio" name="labstack" value="15"><span data-note="15 层">6 级</span></label>
       </div>
     </fieldset>
     <fieldset class="seg" data-name="pile" hidden>
       <legend>运输站集装物流</legend>
       <div class="opts">
-        <label><input type="radio" name="pile" value="1"><span>未研究</span></label>
+        <label><input type="radio" name="pile" value="1"><span data-note="叠 1 层">未研究</span></label>
         <label><input type="radio" name="pile" value="2"><span data-note="叠 2 层">1 级</span></label>
         <label><input type="radio" name="pile" value="3"><span data-note="叠 3 层">2 级</span></label>
-        <label><input type="radio" name="pile" value="4"><span data-note="叠 4 层">3 级（默认）</span></label>
+        <label><input type="radio" name="pile" value="4"><span data-note="叠 4 层">3 级</span></label>
       </div>
     </fieldset>
   </form>

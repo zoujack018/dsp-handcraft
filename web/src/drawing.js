@@ -1,3 +1,4 @@
+import { factoryShape, stationShape, powerShape, deviceShape } from './building-shapes.mjs';
 // 精确楼层切片：L1 对应 z=0；沿导出的逐格路径拆分，不按整段最高层猜测。
 export const COLORS = ['#ffd166', '#f4978e', '#7fd1ae', '#9ad0f5', '#e8b4f8', '#c5e17a', '#ffb877', '#8ee3e0', '#f7a6c3', '#d9c3ff', '#b8f2a1', '#ffe3a3'];
 const INK = '#e6f0ff';
@@ -6,12 +7,10 @@ const PAPER = '#112f52';
 // 轮廓就是规规矩矩的长方形（不出头），轮廓里面沿右边和下边排一道 45° 斜线的「手打阴影」，两头 45° 收口，阴影不出轮廓。
 export const LINE = '#eef5ff'; // 轮廓（粗）
 export const FINE = '#a9c4e0'; // 机壳、中心标记（细）
-const FAINT = '#6f90b3'; // 管道等次要线
 const HEAVY = 0.085;
 const MED = 0.05;
 const THIN = 0.03;
 const ARM = '#dbe8f7'; // 分拣器
-const POWER = '#ffd666'; // 供电设施
 // 选中一条线时，其他物品统一画成这一种灰蓝（不用半透明，免得黄色和底色混成橄榄色）
 const DIM = '#3d5f84';
 const SANS = '"DIN Alternate", "Bahnschrift", "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -115,103 +114,8 @@ export function linkedRuns(floors, level) {
 const F3 = (n) => +n.toFixed(3);
 const seg = (x1, y1, x2, y2, c, w, extra = '') => `<path d="M${F3(x1)} ${F3(y1)}L${F3(x2)} ${F3(y2)}" stroke="${c}" stroke-width="${w}" fill="none"${extra}/>`;
 const ring = (x, y, r, c, w, fill = 'none') => `<circle cx="${F3(x)}" cy="${F3(y)}" r="${F3(r)}" fill="${fill}" stroke="${c}" stroke-width="${w}"/>`;
-const rectD = (x0, y0, x1, y1) => `M${F3(x0)} ${F3(y0)}H${F3(x1)}V${F3(y1)}H${F3(x0)}Z`;
-/** 手打阴影（画在轮廓里面）：沿右边和下边内侧一道宽 t 的斜线带，两头 45° 收口 */
-const innerShade = (x0, y0, x1, y1, t, hatch) => `<path d="M${F3(x1)} ${F3(y0)}V${F3(y1)}H${F3(x0)}L${F3(x0 + t)} ${F3(y1 - t)}H${F3(x1 - t)}V${F3(y0 + t)}Z" fill="url(#${hatch})"/>`;
-/** 物流站八角形的内侧阴影：右边、右下斜边、下边三段往里收 t，两头 45° 收口（a 半边长 3.4，b 斜角处 2.6） */
-const stationShade = (x, y, t, hatch, a = 3.4, b = 2.6) => {
-  const m = a + b - t * Math.SQRT2; // 斜边往里收 t 以后：u + v = m
-  const P = [[a, -b], [a, b], [b, a], [-b, a], [-b + t, a - t], [m - (a - t), a - t], [a - t, m - (a - t)], [a - t, -b + t]];
-  return `<path d="M${P.map(([u, v]) => `${F3(x + u)} ${F3(y + v)}`).join('L')}Z" fill="url(#${hatch})"/>`;
-};
-
-/**
- * 工厂平面图（白线 + 轮廓内的手打阴影）：
- *   制造台：方形轮廓 + 内收一圈的细线机壳
- *   熔炉：方形轮廓 + 圆形炉口
- *   化工厂：左边横放的短筒（两端圆头），中间机箱写字母，
- *     右边大玻璃球罐（圆 + 左上一道高光弧）
- *   研究站：方形底座 + 玻璃穹顶（两道圆）+ 四角立柱，两道圆之间写这一叠有几层；叠得越高，阴影越宽
- *   粒子对撞机：长方形底座 + 环形加速器（两道同心圆）+ 中间对撞室（小方块），分拣器接口偏在左边
- *   分馏塔：方底座 + 圆塔身，一个小三角指向侧面的产物口（重氢从这边出来），塔身里写它属于哪个氢循环
- * letter 是这组的标号，num 是这一台是第几台。制造台、对撞机这类地方大的写成一行 A 12（drawingSvg 里的 tag），
- * 字号按这种设备放得下来定，同一种设备一样大。
- * 熔炉（小写字母 a、b、c…）、分馏塔圆圈里挤，字母照常居中，数字挪到右下角压着圆、描一圈底色。
- * hidden（这一层已经高过机器）按看不见的轮廓画成虚线，不画阴影。mini（楼层缩略图）只画轮廓。
- */
-export function factoryShape(kind, cx, cy, w, h, o) {
-  const { letter: mark, num, mini, text, tag, hidden, hatch, levels = 1 } = o;
-  const letter = mark;
-  // 标号写在宽 room 的地方：字号不超过 size；按「字母 + 细空 + 两位数」估宽：0.62 + 0.12 + 2 × 0.55 ≈ 1.9 个字号
-  const label = (x, y, size, room) => tag(x, y, mark, num, F3(Math.min(size, room / 1.9)));
-  const x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2;
-  const d = rectD(x0, y0, x1, y1);
-  if (mini) return `<path d="${d}" fill="${PAPER}" stroke="${FINE}" stroke-width="0.22"/>`;
-  if (hidden) return `<path d="${d}" fill="none" stroke="${FAINT}" stroke-width="${MED}" stroke-dasharray="0.3 0.18"/>`;
-  const t = kind === 'lab' ? Math.min(0.55, 0.28 + 0.04 * (levels - 1)) : kind === 'smelter' ? 0.24 : 0.3;
-  let s = `<path d="${d}" fill="${PAPER}"/>` + innerShade(x0, y0, x1, y1, t, hatch) + `<path d="${d}" fill="none" stroke="${LINE}" stroke-width="${HEAVY}" stroke-linejoin="miter"/>`;
-  if (kind === 'chemical') {
-    // 右边大球罐：圆 + 左上一道高光弧
-    const r = Math.min(h * 0.36, w * 0.16);
-    const sx = x1 - 0.42 - r;
-    s += ring(sx, cy, r, FINE, MED, PAPER) + `<path d="M${F3(sx - r * 0.62)} ${F3(cy - r * 0.25)}A${F3(r * 0.7)} ${F3(r * 0.7)} 0 0 1 ${F3(sx - r * 0.15)} ${F3(cy - r * 0.68)}" fill="none" stroke="${FINE}" stroke-width="${THIN}"/>`;
-    // 左边横放的短筒：两端圆头
-    const th = Math.min(1.0, h * 0.3), tx0 = x0 + 0.4, tx1 = x0 + Math.min(2.0, w * 0.27);
-    s += `<path d="M${F3(tx0 + th / 2)} ${F3(cy - th / 2)}H${F3(tx1 - th / 2)}A${F3(th / 2)} ${F3(th / 2)} 0 0 1 ${F3(tx1 - th / 2)} ${F3(cy + th / 2)}H${F3(tx0 + th / 2)}A${F3(th / 2)} ${F3(th / 2)} 0 0 1 ${F3(tx0 + th / 2)} ${F3(cy - th / 2)}Z" fill="none" stroke="${FINE}" stroke-width="${MED}"/>`;
-    // 中间机箱
-    const hx0 = tx1 + 0.35, hx1 = sx - r - 0.35;
-    s += `<path d="${rectD(hx0, y0 + 0.45, hx1, y1 - 0.45)}" fill="none" stroke="${FINE}" stroke-width="${THIN}"/>`;
-    return s + (letter ? label((hx0 + hx1) / 2, cy, 0.95, hx1 - hx0 - 0.2) : '');
-  }
-  if (kind === 'collider') {
-    // 环形加速器偏右（分拣器接口在左边，字母写在左边）
-    const r = Math.min(h * 0.4, w * 0.2);
-    const rx = x1 - 0.45 - r;
-    s += ring(rx, cy, r, FINE, MED, PAPER) + ring(rx, cy, r * 0.68, FINE, THIN) + `<path d="${rectD(rx - 0.32, cy - 0.32, rx + 0.32, cy + 0.32)}" fill="none" stroke="${FINE}" stroke-width="${THIN}"/>`;
-    const lx = (x0 + rx - r) / 2;
-    s += seg(rx - r - 0.35, y0 + 0.5, rx - r - 0.35, y1 - 0.5, FINE, THIN);
-    return s + (letter ? label(lx, cy, 1.05, rx - r - 0.35 - x0 - 0.3) : '');
-  }
-  if (kind === 'ejector' || kind === 'silo' || kind === 'receiver' || kind === 'exchanger' || kind === 'solar' || kind === 'generator') return s + (letter ? label(cx, cy, 1.1, w - 0.6) : ''); // 电磁轨道弹射器、垂直发射井、射线接收站：还没有专门的图形，先是方块
-  if (kind === 'fractionator') {
-    const dir = (o.yaw ?? 90) > 180 ? -1 : 1; // 朝右（yaw 90）的塔产物口在右边，朝左（yaw 270）的在左边
-    s += ring(cx, cy, w * 0.33, FINE, MED, PAPER) + `<path d="M${F3(cx + dir * w * 0.36)} ${F3(cy - 0.2)}L${F3(cx + dir * (w * 0.5 - 0.12))} ${F3(cy)}L${F3(cx + dir * w * 0.36)} ${F3(cy + 0.2)}Z" fill="${FINE}"/>`;
-    return s + (mark ? text(cx, cy, mark, 0.62, LINE, 500) + corner(cx, cy, w * 0.33, num, text) : '');
-  }
-  if (kind === 'smelter') {
-    s += ring(cx, cy, w * 0.31, FINE, MED);
-    // 小写字母（熔炉的标号）字号放大到 0.92、按 x 高度（约 0.52 个字号）垂直居中，基线在中心下 0.26 个字号；储液罐的「罐」照旧居中
-    const small = /^[a-z]$/.test(mark ?? '');
-    return s + (mark ? (small ? tag(cx, cy - 0.09 * 0.92, mark, null, 0.92) : text(cx, cy, mark, 0.78, LINE, 500)) + corner(cx, cy, w * 0.31, num, text) : '');
-  }
-  if (kind === 'lab') {
-    const k = 0.36;
-    s += ring(cx, cy, w * 0.36, FINE, MED) + ring(cx, cy, w * 0.25, FINE, THIN);
-    for (const [px, py] of [[x0 + 0.14, y0 + 0.14], [x1 - 0.14 - k, y0 + 0.14], [x0 + 0.14, y1 - 0.14 - k], [x1 - 0.14 - k, y1 - 0.14 - k]]) s += `<path d="${rectD(px, py, px + k, py + k)}" fill="${PAPER}" stroke="${FINE}" stroke-width="${THIN}"/>`;
-    return s + (letter ? label(cx, cy, 1.05, w * 0.5 - 0.1) : '') + (levels > 1 ? text(cx, cy + w * 0.305, `×${levels}`, 0.42, FINE, 500) : '');
-  }
-  const k = 0.42;
-  s += `<path d="${rectD(x0 + k, y0 + k, x1 - k, y1 - k)}" fill="none" stroke="${FINE}" stroke-width="${THIN}"/>`;
-  return s + (letter ? label(cx, cy, 1.0, w - 2 * k - 0.2) : '');
-}
-/** 物流站：粗线八角轮廓 + 两道细线圆 + 圆上的四个中心标记，中间写 label（T1、T2…）；mini（楼层缩略图）只画轮廓。text 同 factoryShape */
-export function stationShape(x, y, label, { hatch, text, mini = false }) {
-  const o = `M${x - 2.6} ${y - 3.4}H${x + 2.6}L${x + 3.4} ${y - 2.6}V${y + 2.6}L${x + 2.6} ${y + 3.4}H${x - 2.6}L${x - 3.4} ${y + 2.6}V${y - 2.6}Z`;
-  const marks = `<path d="M${x} ${y - 2.65}v0.7M${x} ${y + 1.95}v0.7M${x - 2.65} ${y}h0.7M${x + 1.95} ${y}h0.7" stroke="${FINE}" stroke-width="${THIN}"/>`;
-  return `<path d="${o}" fill="${PAPER}"/>${mini ? '' : stationShade(x, y, 0.45, hatch)}<path d="${o}" fill="none" stroke="${mini ? FINE : LINE}" stroke-width="${mini ? 0.25 : HEAVY}"/>${mini ? '' : `${ring(x, y, 2.3, FINE, MED)}${ring(x, y, 1.55, FINE, THIN)}${marks}${text(x, y, label, 1.05, LINE, 500)}`}`;
-}
-/** 供电设施：电力感应塔（size 1）是一个黄圈，里面一个「+」；卫星配电站（size 3）是圆角方框加「+」 */
-export function powerShape(x, y, size) {
-  return size > 1
-    ? `<rect x="${x - size / 2 + 0.1}" y="${y - size / 2 + 0.1}" width="${size - 0.2}" height="${size - 0.2}" rx="0.3" fill="rgba(255,214,102,0.18)" stroke="${POWER}" stroke-width="0.1"/><path d="M${x} ${y - 0.8}V${y + 0.8}M${x - 0.8} ${y}H${x + 0.8}" stroke="${POWER}" stroke-width="0.12"/>`
-    : `<circle cx="${x}" cy="${y}" r="0.36" fill="rgba(255,214,102,0.25)" stroke="${POWER}" stroke-width="0.09"/><path d="M${x} ${y - 0.22}V${y + 0.22}M${x - 0.22} ${y}H${x + 0.22}" stroke="${POWER}" stroke-width="0.08"/>`;
-}
-/** 压在带子上的小设备：自动集装机（piler）是小方框里三道横线，四向分流器（splitter）是方框加十字，喷涂机（别的）是菱形 */
-export function deviceShape(kind, x, y) {
-  if (kind === 'piler') return `<path d="${rectD(x - 0.3, y - 0.3, x + 0.3, y + 0.3)}" fill="${PAPER}" stroke="${LINE}" stroke-width="${MED}"/><path d="M${F3(x - 0.18)} ${F3(y - 0.12)}h0.36M${F3(x - 0.18)} ${F3(y)}h0.36M${F3(x - 0.18)} ${F3(y + 0.12)}h0.36" stroke="${FINE}" stroke-width="${THIN}"/>`;
-  if (kind === 'splitter') return `<path d="${rectD(x - 0.34, y - 0.34, x + 0.34, y + 0.34)}" fill="${PAPER}" stroke="${LINE}" stroke-width="${MED}"/><path d="M${F3(x)} ${F3(y - 0.22)}V${F3(y + 0.22)}M${F3(x - 0.22)} ${F3(y)}H${F3(x + 0.22)}" stroke="${FINE}" stroke-width="${THIN * 1.4}"/>`;
-  return `<path d="M${F3(x)} ${F3(y - 0.32)}L${F3(x + 0.32)} ${F3(y)}L${F3(x)} ${F3(y + 0.32)}L${F3(x - 0.32)} ${F3(y)}Z" fill="${PAPER}" stroke="${FINE}" stroke-width="${MED}"/>`;
-}
+// 建筑的画法（工厂、物流站、供电、带上的小设备）在 building-shapes.mjs
+export { factoryShape, stationShape, powerShape, deviceShape };
 /**
  * 分拣器（机械臂的平面符号）：工厂一端 (fx, fy) 一个空心转轴圈，一根臂伸到所接那格带子的中心 (bx, by)，那里一个实心圆点是爪（压在带子上）；
  * 臂竖着（vertical）或横着。臂中间一个开口箭头指向搬运方向（out：从工厂搬到带子），放在带子前面半格的空当里（两条轨道之间、不被带子压住）；
@@ -248,8 +152,20 @@ export function runShape(pts, cells, c, { width = 0.3, plain = false, dashed = f
 export const viaShape = (x, y, c) => `<rect x="${x - 0.27}" y="${y - 0.27}" width="0.54" height="0.54" fill="${PAPER}" stroke="${c}" stroke-width="0.1"/><path d="M${x - 0.12} ${y}H${x + 0.12}M${x} ${y - 0.12}V${y + 0.12}" stroke="${c}" stroke-width="0.08"/>`;
 /** 进出口：带子那一格外面一圈，原料入口（input）虚线、成品出口实线 */
 export const portShape = (x, y, c, input) => `<circle cx="${x}" cy="${y}" r="0.46" fill="none" stroke="${c}" stroke-width="0.1" ${input ? 'stroke-dasharray="0.18 0.12"' : ''}/>`;
-/** 熔炉、分馏塔的编号：圆（半径 r）右下角外面一点，压着圆，描一圈底色免得和圆线混在一起 */
-const corner = (cx, cy, r, num, text) => (num ? text(F3(cx + r * 0.82), F3(cy + r * 0.78), num, 0.46, LINE, 600, ` stroke="${PAPER}" stroke-width="0.14" paint-order="stroke" stroke-linejoin="round"`) : '');
+
+/** 建筑阴影的三档斜线（疏 -l、中、密 -d），画法里按 id、id-l、id-d 取 */
+export const hatchDefs = (id) => [['-l', 0.17, 0.022], ['', 0.11, 0.03], ['-d', 0.075, 0.036]].map(([k, p, w]) => `<pattern id="${id}${k}" width="${p}" height="${p}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M${p / 2} 0V${p}" stroke="${FINE}" stroke-width="${w}"/></pattern>`).join('');
+/** 喷涂机顺着带子画：给了 dir 用 dir（0 横、90 竖），给了游戏的 yaw 按 yaw（朝东西是横的），都没有就看压着的那格带子往哪走 */
+const coaterDir = (dv, routes) => {
+  if (dv.dir != null) return dv.dir;
+  if (dv.yaw != null) return Math.round(dv.yaw) % 180 ? 0 : 90;
+  for (const { cells } of routes || []) {
+    const i = cells.findIndex(([x, y]) => x === dv.x && y === dv.y);
+    const n = i < 0 ? null : cells[i + 1] ?? cells[i - 1];
+    if (n && (n[0] !== dv.x || n[1] !== dv.y)) return n[0] !== dv.x ? 0 : 90;
+  }
+  return 0;
+};
 
 // icon(物品编号)：原料入口旁边画的物品图标，返回以 (0, 0) 为中心、0.8 格见方的 SVG 标记（或 null）；页面给，不给就不画
 export function drawingSvg(model, floors, { level = 0, focus = '', selected = '', buildings = true, sorters = true, power = false, mini = false, id = 'main', label = '产线布线图', icon = null } = {}) {
@@ -275,7 +191,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
     `<text x="${x}" y="${F3(y + size * 0.35)}" fill="${LINE}" font-size="${size}" font-family='${SANS}' font-weight="500" text-anchor="middle"${spin ? ` transform="rotate(${-spin} ${x} ${y})"` : ''}>${escape(letter)}${num ? `<tspan dx="${F3(size * 0.12)}">${num}</tspan>` : ''}</text>`;
   // extra：另加的属性（熔炉编号描底色的那圈）
   const text = (x, y, value, size = 0.8, color = INK, weight = 400, extra = '') => `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-family='${SANS}' font-weight="${weight}" text-anchor="middle" dominant-baseline="central"${extra}${spin ? ` transform="rotate(${-spin} ${x} ${y})"` : ''}>${escape(value)}</text>`;
-  parts.push(`<defs><pattern id="${id}-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1b3d60" stroke-width="0.035"/></pattern><pattern id="${id}-major" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#${id}-grid)"/><path d="M5 0H0V5" fill="none" stroke="#294c70" stroke-width="0.055"/></pattern><pattern id="${id}-hatch" width="0.2" height="0.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0.1 0V0.2" stroke="${FINE}" stroke-width="0.03"/></pattern></defs>`);
+  parts.push(`<defs><pattern id="${id}-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1b3d60" stroke-width="0.035"/></pattern><pattern id="${id}-major" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#${id}-grid)"/><path d="M5 0H0V5" fill="none" stroke="#294c70" stroke-width="0.055"/></pattern>${hatchDefs(`${id}-hatch`)}</defs>`);
   const hatch = `${id}-hatch`;
   const c0 = parts.length; // 从这里起是布局本身（竖排时整组转 90°）
   parts.push(`<rect width="${W}" height="${H}" fill="${PAPER}"/>`);
@@ -305,10 +221,18 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
         const st = g.store;
         const above = !all && level >= (st ? Math.ceil(levels * (g.levelZ ?? 2)) : g.kind === 'lab' ? 3 * levels : 3);
         const num = nth.get(g)?.[i];
+        // 原油精炼厂的圆头放在没有分拣器的那一头（两头都有画成长方）
+        let round;
+        if (g.kind === 'refinery') {
+          const y0 = row.cy + dy - h / 2, y1 = row.cy + dy + h / 2;
+          const ends = model.sorters.filter((so) => so.x1 == null && so.x >= cx - w / 2 - 0.01 && so.x <= cx + w / 2 + 0.01 && so.y0 >= y0 - 0.5 && so.y0 <= y1 + 0.5);
+          const top = ends.some((so) => so.y1 > so.y0), bottom = ends.some((so) => so.y1 < so.y0);
+          round = top && bottom ? 'none' : top ? 'bottom' : bottom ? 'top' : undefined;
+        }
         const no = num ? ` · 编号 ${g.letter}${num}` : '';
         const hint = st ? `${g.factory}${st.dist ? ' + 物流配送器' : ''} · ${st.kind === 'in' ? '原料' : '成品'} ${g.item} · 叠 ${levels} 层` : g.kind === 'lab' ? `${g.item}${no} · ${g.factory} · 每叠 ${levels} 层` : `${g.item}${no} · ${g.factory} · 约三层体量示意`;
         // 单击工厂开小窗（app.js 的 renderMachine）：data-machine 是 行:组:第几台；储物仓照旧在线路简介框里写介绍
-        parts.push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '配' : '仓') : g.letter, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw })}</g>`);
+        parts.push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '配' : '仓') : g.letter, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 ? 'advanced' : g.sub, round })}</g>`);
       }
     }
     // 箱子供货的储物仓、储液罐（plan/storage.js）：仓画成方框写「仓」（顶上放了物流配送器的写「配」），储液罐画成圆写「罐」
@@ -404,7 +328,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
   if (!mini && (all || level === 0)) for (const dv of model.devices || []) {
     const x = X(dv.x), y = Y(dv.y);
     const name = { piler: '自动集装机', splitter: '四向分流器', coater: '喷涂机' }[dv.kind] ?? dv.kind;
-    parts.push(`<g class="device">${title(name)}${deviceShape(dv.kind, x, y)}</g>`);
+    parts.push(`<g class="device">${title(name)}${deviceShape(dv.kind, x, y, dv.kind === 'coater' ? coaterDir(dv, model.routes) : 0)}</g>`);
   }
   if (!mini && model.power && (all || level === 0 || power)) for (const n of model.power.nodes) {
     parts.push(`<g>${title(model.power.name)}${powerShape(X(n.x), Y(n.y), model.power.size)}</g>`);

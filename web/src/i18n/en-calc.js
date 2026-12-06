@@ -24,6 +24,11 @@ export default {
   '生成蓝图': 'Generate blueprint',
   '生成无带蓝图': 'Generate beltless blueprint',
   '无带流是什么': 'What is beltless?',
+  '生成一塔一物蓝图': 'Generate station blueprint',
+  '一塔一物是什么': 'What is one station, one item?',
+  '一座物流站只供这一种东西：原料全从站里来，产物回站，工厂整整齐齐排成几排。':
+    'A single logistics station serves only this item: every input comes from the station, the product goes back into it, and the factories stand in tidy rows.',
+  '贴一次就能用。产量按「带」算，选的每分钟产量往上取到 0.01 带。': 'Paste it once and it works. The amount is counted in belts; the picked rate per minute is rounded up to 0.01 belt.',
   '设备挤在一起，之间不铺传送带。旁边留一片传送带区，很多条传送带并排放着，分拣器直接从设备连到区里的带子上取货、放货，所以占地很小。':
     'Buildings sit packed together with no belts between them. Next to them is a belt area where many belts run side by side, and sorters reach straight from the buildings to those belts to take and drop items, so it takes very little space.',
   '怎么用：': 'How to use: ',
@@ -41,15 +46,8 @@ export default {
   '{0}{1}：珍奇矿': '{0}{1}: rare',
   '{0}：这个星球没有': '{0}: not on this planet',
   '{0}：这个星球有的话点一下就用上': '{0}: if this planet has it, click to use it',
-  // 选进蓝图的说明（{0} 是「物品」「物品」…，英文模式里用顿号隔开）
+  // 选进蓝图的说明
   '点清单里的物品选进蓝图，可多选，它要用的东西一起做': 'Click items in the list to put them in the blueprint (pick as many as you like); what they need is built too',
-  '蓝图做整条线': 'The blueprint builds the whole line',
-  '蓝图做{0}，连同它要用的': 'The blueprint builds {0}, plus what it needs',
-  '蓝图做{0}，连同它们要用的': 'The blueprint builds {0}, plus what they need',
-  '蓝图做{0}，连同{1}要用的': 'The blueprint builds {0}, plus what {1} need',
-  '它们': 'they',
-  '它': 'it',
-  '{0}等 {1} 样': '{0} and more ({1} in all)',
 
   // 顶栏的下拉
   '设备型号和增产剂': 'Building models and proliferator',
@@ -78,7 +76,6 @@ export default {
   '台数': 'Count',
   '数量': 'Count',
   '没有喷增产剂': 'No proliferator sprayed',
-  '{0}，每种设备每分钟用多少（增产剂从别处运来，不在这条线里做）': '{0} used per minute by each building type (brought in from elsewhere, not made in this line)',
   '换配方，或改成外部供应': 'Change recipe, or switch to external supply',
   '点清单里配方的下拉，选「外部供应」，那样东西就改从别处运来': 'Open a recipe dropdown in the list and pick "External supply" to bring that item in from elsewhere',
   '改台数，目标按比例跟着变（精确 {0} 台）': 'Change the building count; targets scale to match (exact {0})',
@@ -144,10 +141,8 @@ export default {
   '种': '',
   '个/分': '/min',
   '没有要建的设备': 'Nothing to build',
-  '满负荷用电约 {0} MW，按额定功率大约要': 'About {0} MW at full load, which at rated output takes about',
   '各种设备': 'By building',
   '不用运原料进来': 'No raw materials to bring in',
-  '每分钟要运进来多少（原料和外部供应）': 'What has to come in per minute (raw materials and external supply)',
   '，副产抵掉 {0}': ', {0} covered by byproducts',
   '{0} 条{1}': '{0} × {1}',
   '{0} 条传送带': '{0} Mk.I belts',
@@ -159,7 +154,6 @@ export default {
   '采矿': 'Mining',
   '黑雾掉落': 'Dark Fog drops',
   '多余的副产物': 'Surplus byproducts',
-  '这些用不完，要运走、存进箱子或烧掉，不然会堵住产线': 'These are not used up: ship them out, store them in boxes or burn them, or they will jam the line',
   '做{0}时顺带的': 'Byproduct of {0}',
   '做{0}、{1}时顺带的': 'Byproduct of {0}, {1}', // 几样用顿号隔开、句子里没有更大的标点时，带顿号的句式才配得上
 
@@ -259,7 +253,6 @@ export default {
   '{0}：{1} {2} 台，{3}/分{4}。点击设为外部供应': '{0}: {1} ×{2}, {3}/min{4}. Click to set as external supply',
   '{0}：和{1}同一组工厂出（{2} {3} 台）{4}/分{5}。点击设为外部供应': '{0}: made by the same factories as {1} ({2} ×{3}), {4}/min{5}. Click to set as external supply',
   '调整': 'Edit',
-  '点「调整」在图上选外部供应、开关珍奇矿；清单里配方的下拉也能选「外部供应」': 'Click "Edit" to pick external supply on the graph and turn rare resources on or off; recipe dropdowns in the list also offer "External supply"',
   '点中间产物设为外部供应（不在这条产线里做，由外部供给），再点一下取消。上面是原料、下面是用它的产物，最终产物在最下面；画布可以按住拖动。': 'Click an intermediate to set it to external supply (not made in this line, supplied externally); click again to undo. Inputs are above, the products that use them below, and the final product at the bottom. Drag the canvas to pan.',
   '完成': 'Done',
   '原矿': 'Raw ore',
@@ -315,6 +308,30 @@ export default {
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）
 export const scoped = [
+  // 顶栏按钮上写短名（同蓝图生成器顶上那排，下拉里写全名）
+  [
+    '.pill',
+    {
+      '传送带': 'Belt Mk.I',
+      '高速传送带': 'Belt Mk.II',
+      '极速传送带': 'Belt Mk.III',
+      '负熵熔炉': 'Neg. Smelter',
+      '制造台 Mk.Ⅰ': 'Asm. Mk.I',
+      '制造台 Mk.Ⅱ': 'Asm. Mk.II',
+      '制造台 Mk.Ⅲ': 'Asm. Mk.III',
+      '重组式制造台': 'Recomp. Asm.',
+      '化工厂': 'Chem. Plant',
+      '量子化工厂': 'Quantum Chem.',
+      '自演化研究站': 'Self-evo Lab',
+      '不喷增产剂': 'No spray',
+      'Mk.Ⅰ 增产': 'Extra Mk.I',
+      'Mk.Ⅱ 增产': 'Extra Mk.II',
+      'Mk.Ⅲ 增产': 'Extra Mk.III',
+      'Mk.Ⅰ 加速': 'Speed Mk.I',
+      'Mk.Ⅱ 加速': 'Speed Mk.II',
+      'Mk.Ⅲ 加速': 'Speed Mk.III',
+    },
+  ],
   // 顶栏的传送带下拉和三种带并排，一级的写全名（别处的「传送带」是泛指）
   ['#toolbar', { '传送带': 'Conveyor Belt Mk.I' }],
   // 挑目标的弹窗：两类

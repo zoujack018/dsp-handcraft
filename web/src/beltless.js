@@ -7,7 +7,7 @@
 // 无带流的分拣器摆在机器边上，和带子区里的带子隔空连着（蓝图里记的上下游，要原地重建一次才连上），连线不画（几百根太费）。研究站叠几层只画一个框、写 ×层数。
 // 带子区（传送带、喷涂机，两头都不接机器的分拣器）画在一组里（.bl-zone），外面一圈虚线框，整块能围着机器拖（app.js），进出口的图标和框上那行字
 // 另放一组（.bl-zone-marks），拖的时候跟着挪、不跟着转。接了物流站时每块（站连它的带子、中间产物带，repack.js 的 parts）各一组（.bl-part），各自拖。
-import { COLORS, LINE, FINE, factoryShape, stationShape, powerShape, deviceShape, sorterShape, runShape, viaShape, portShape, sliceRoutes, runPoints } from './drawing.js';
+import { COLORS, LINE, FINE, hatchDefs, factoryShape, stationShape, powerShape, deviceShape, sorterShape, runShape, viaShape, portShape, sliceRoutes, runPoints } from './drawing.js';
 
 const PAPER = '#112f52';
 const FAINT = '#6f90b3';
@@ -159,10 +159,22 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
   }
   placed.sort((a, b) => a.cy - b.cy || a.cx - b.cx);
   const nth = new Map();
+  // 原油精炼厂的圆头放在没有分拣器的那一头：先记下每台接分拣器的那几个点
+  const refEnds = new Map();
+  for (const b of buildings) {
+    if (!SORTERS.has(b.itemId)) continue;
+    for (const [m, p] of [[byIdx.get(b.out), b.at[1] ?? b.at[0]], [byIdx.get(b.in), b.at[0]]]) if (m && KIND[m.itemId] === 'refinery') (refEnds.get(m) || refEnds.set(m, []).get(m)).push(at(p));
+  }
+  const roundOf = ({ b, cx, cy, w, h }) => {
+    const ps = refEnds.get(b) ?? [];
+    const [lo, hi] = h >= w ? [ps.some(([, y]) => y < cy), ps.some(([, y]) => y > cy)] : [ps.some(([x]) => x < cx), ps.some(([x]) => x > cx)];
+    const [a, z] = h >= w ? ['top', 'bottom'] : ['left', 'right'];
+    return lo && hi ? 'none' : lo ? z : hi ? a : undefined;
+  };
   const boxes = placed.map((m) => {
     const num = (nth.get(m.g) ?? 0) + 1;
     nth.set(m.g, num);
-    return factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', levels: m.levels });
+    return factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', levels: m.levels, sub: m.b.itemId === 2318 ? 'advanced' : undefined, round: m.kind === 'refinery' ? roundOf(m) : undefined });
   });
   // 分拣器、喷涂机、供电；带子区里的放进那一组，物流站（站身垫在接站口的带子下面）放进那一组的 base
   const arms = [];
@@ -179,7 +191,7 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
       (g ? g.arms : arms).push(sorterShape(fx, fy, ex, ey, !into, ARM, Math.abs(ey - fy) > Math.abs(ex - fx)));
       if (g) for (const [x, y] of [[ax, ay], [bx, by]]) zgrow(g, x, y, 0.25, 0.25);
     } else if (b.itemId === COATER) {
-      (g ? g.devices : arms).push(deviceShape('coater', ax, ay));
+      (g ? g.devices : arms).push(deviceShape('coater', ax, ay, yawOf(b) % 180 ? 0 : 90));
       if (g) zgrow(g, ax, ay, yawOf(b) % 180 ? 1.5 : 0.5, yawOf(b) % 180 ? 0.5 : 1.5);
     } else if (isStation(b)) {
       const no = ++stations;
@@ -233,7 +245,7 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
   const box = { x: sheet.x - 1, y: sheet.y - 1, w: sheet.w + 2, h: sheet.h + 2 };
   const rect = (fill, more = '') => `<rect x="${F3(sheet.x)}" y="${F3(sheet.y)}" width="${F3(sheet.w)}" height="${F3(sheet.h)}" fill="${fill}"${more}/>`;
   // 网格、工厂和物流站的手打阴影同布线图（drawing.js）：1 格细线、5 格粗线
-  const grid = `<defs><pattern id="bl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1b3d60" stroke-width="0.035"/></pattern><pattern id="bl-major" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#bl-grid)"/><path d="M5 0H0V5" fill="none" stroke="#294c70" stroke-width="0.055"/></pattern><pattern id="bl-hatch" width="0.2" height="0.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0.1 0V0.2" stroke="${FINE}" stroke-width="0.03"/></pattern></defs>`;
+  const grid = `<defs><pattern id="bl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1b3d60" stroke-width="0.035"/></pattern><pattern id="bl-major" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#bl-grid)"/><path d="M5 0H0V5" fill="none" stroke="#294c70" stroke-width="0.055"/></pattern>${hatchDefs('bl-hatch')}</defs>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${F3(box.x)} ${F3(box.y)} ${F3(box.w)} ${F3(box.h)}" role="img" aria-label="无带蓝图平面图">${grid}${rect(PAPER)}${rect('url(#bl-major)')}${rect('none', ` stroke="${FRAME}" stroke-width="0.07"`)}${boxes.join('')}${arms.join('')}${zone}<g class="bl-free">${drawRoutes(free)}</g></svg>`;
   const factories = [...machines.values()].reduce((a, m) => a + m.levels, 0);
   return { svg, items: items.map((id) => ({ id, color: colorOf(id) })), ends, groups: [...groups0.values()], stats: { width: Math.round(x1 - x0), height: Math.round(y1 - y0), factories, sorters, belts: seen.size, power } };

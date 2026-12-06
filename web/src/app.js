@@ -546,12 +546,20 @@ function initPills() {
   // 点到别处就收起点开的菜单（触屏上靠这个）
   document.addEventListener('pointerdown', (e) => bar.querySelectorAll('.pill-wrap.open').forEach((w) => !w.contains(e.target) && closePill(w, false)));
 }
+/** 一个菜单里各项右边的说明（90/分、带上叠 2 层……）一样宽，左边对齐成一列（菜单要先显示出来才量得到；翻成英文后宽度会变，每次弹出前量） */
+function alignNotes(menu) {
+  const notes = [...menu.children].map((c) => (c.matches('.pill-sub') ? c.querySelector('[data-value]') : c).querySelector?.(':scope > .pill-note')).filter(Boolean);
+  notes.forEach((n) => (n.style.minWidth = ''));
+  const w = Math.max(0, ...notes.map((n) => n.getBoundingClientRect().width));
+  notes.forEach((n) => (n.style.minWidth = `${Math.ceil(w)}px`));
+}
 /** 鼠标、焦点刚进来：去掉「先别弹出」，别的点开的收起；菜单往右放不下就靠右展开 */
 function pillReady(wrap) {
   wrap.classList.remove('shut');
   document.querySelectorAll('.pill-wrap.open').forEach((w) => w !== wrap && closePill(w, false));
   const menu = wrap.querySelector('.pill-menu');
   menu.style.display = 'block'; // 量一下菜单多宽
+  alignNotes(menu);
   wrap.classList.toggle('flip', wrap.getBoundingClientRect().left + menu.offsetWidth > document.documentElement.clientWidth - 8);
   menu.style.display = '';
 }
@@ -597,6 +605,7 @@ function pickPill(wrap, value, keepLevel = false) {
 function subReady(sub) {
   const menu = sub.querySelector('.pill-submenu');
   menu.style.display = 'block'; // 量一下二级菜单多宽、多高
+  alignNotes(menu);
   sub.classList.toggle('flip', sub.getBoundingClientRect().right + menu.offsetWidth > document.documentElement.clientWidth - 8);
   sub.style.setProperty('--sub-drop', `${Math.max(0, menu.offsetTop + menu.offsetHeight - sub.offsetHeight)}px`);
   menu.style.display = '';
@@ -1636,13 +1645,12 @@ function showFlat(data, keepView = false) {
   flat = { text: data.text, blueprint: data.text, stationCfg: data.stationCfg ?? [], zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
   // 按「建设纬度」查出来的（东西向压窄了会撞）：贴的时候游戏里会撞，别的检查只进控制台，这几条写在状态栏
   const latErr = data.lat ? issues.filter((e) => /^(?:[^：]*：)?东西向按/.test(e)) : [];
-  const L = data.lat;
-  const latNote = L ? `。按${L.name}（${L.from}°~${L.to}°）最窄的格子排的，贴的时候别转 90°` : '';
   if (!flatWait)
     setStatus(
       data.zone?.shiftRejected ? '拖到的位置放不下（压到机器、和别的块重叠或两站太近），照原来的位置出了'
       : latErr.length ? `无带蓝图出了，但${latErr[0]}${latErr.length > 1 ? `；还有 ${latErr.length - 1} 处，见控制台` : ''}`
-      : `无带蓝图生成好了，复制就能用；${parts ? '物流站、中间产物带可以各自拖到别处' : '带子区可以围着机器拖到别的边上'}，复制时照拖到的位置出${data.zone?.limitMiss ? '。宽、长上限守不住，照最接近的出了' : ''}${latNote}`,
+      : data.zone?.limitMiss ? '宽、长上限守不住，照最接近的出了'
+      : '',
       !!data.zone?.shiftRejected || latErr.length > 0,
     );
   last = null; // 楼层、线路、物流站、工厂小窗这些只给自己排的图
@@ -2699,6 +2707,8 @@ function takeHandoffExt() {
   setStatus(
     handoff.beltless
       ? `已按${handoff.from ? `「${handoff.from}」` : ''}带过来的无带蓝图填好目标，点「生成蓝图」生成无带蓝图（物流方式选物流站时接站）`
+      : handoff.tower
+      ? `已按${handoff.from ? `「${handoff.from}」` : ''}带过来的方案填好一塔一物的目标，几带可以再改，好了点「生成蓝图」`
       : `已按${handoff.from ? `「${handoff.from}」` : ''}带过来的方案填好目标、配方和设备，${handoff.auto ? '正在排布…' : '数量可以再改，好了点「生成蓝图」'}`,
   );
   autoSuggest = true;
@@ -2721,10 +2731,11 @@ initLimits();
 loadSettings();
 showBar(!state.barOff);
 if (handoff) applyHandoff();
-// 量产计算器带过来的是每分钟产量：「生成无带蓝图」带过来的按无带生成，别的按直接生成
+// 量产计算器带过来的是每分钟产量：「生成无带蓝图」带过来的按无带生成，「生成一塔一物蓝图」的按一塔一物（每分钟产量折成几带），别的按直接生成
 if (handoff) {
-  state.layout = handoff.beltless ? 'flat' : 'line';
+  state.layout = handoff.beltless ? 'flat' : handoff.tower ? 'tower' : 'line';
   setRadio('layout', state.layout);
+  if (handoff.tower) for (const t of state.targets) t.belts = Math.round((t.rate / towerPerBelt()) * 1e4) / 1e4;
 }
 applyLayout();
 initView();

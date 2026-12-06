@@ -173,6 +173,6 @@ export function windModel(r) {
     if (!byY.has(y)) byY.set(y, []);
     byY.get(y).push(x);
   }
-  const rows = [...byY].sort((a, b) => a[0] - b[0]).map(([cy, xs]) => ({ cy, groups: [{ id: `w${cy}`, letter: 'A', item: '风力涡轮机', factory: '风力涡轮机', kind: 'generator', w: 2.3, h: 2.5, dy: 0, count: xs.length, centers: xs.sort((a, b) => a - b), below: 1, above: 1 }] }));
+  const rows = [...byY].sort((a, b) => a[0] - b[0]).map(([cy, xs]) => ({ cy, groups: [{ id: `w${cy}`, letter: 'A', item: '风力涡轮机', factory: '风力涡轮机', kind: 'generator', sub: 'wind', w: 2.3, h: 2.5, dy: 0, count: xs.length, centers: xs.sort((a, b) => a - b), below: 1, above: 1 }] }));
   return { width: r.width, height: r.height, rotated: false, origin: { x: 0, y: 0 }, rows, items: {}, segments: [], legs: [], sorters: [], power: null, stations: [], stubs: [], routes: [], devices: [], streets: [], trunk: null };
 }
