@@ -3,15 +3,16 @@
 // 量产计算器在 calc/：web/calc 里的原样抄过去（make-icons.py 除外），另加各外语模式用的 calc-语言.js（calcLangEntry，每种语言一份，只带那种语言的词典）
 // 和外部供应弹窗的 calc-ext.js（web/src/calc-ext.js 打包，依赖图和生成器共用 web/src/ext-graph.js）；
 // 计算器点「生成蓝图」在弹层里开同语言的生成器，生成器开头引入 calc/bridge.js（最上面「返回计算器」、排好了告诉计算器）。
-// 网站（GitHub Pages 放本仓库）每种语言一套入口（web/site.js 的 LANGS：中文在根目录，外语在 en/、ja/）：生成器 index.html、en/index.html、ja/index.html，
-// 计算器 calc/index.html、en/calc/index.html、ja/calc/index.html；游戏机制实测一页 tips/index.html、en/tips/、ja/tips/（静态文字）。
+// 网站（GitHub Pages 放本仓库）每种语言一套入口（web/site.js 的 LANGS：中文在根目录，外语在 en/、ja/、fr/ …）：生成器 index.html、<语言>/index.html，
+// 计算器 calc/index.html、<语言>/calc/index.html；游戏机制实测一页 tips/index.html、en/tips/、ja/tips/（静态文字，只有 TIPS_LANGS 那几种）。
+// 生成器每个入口只内联自己那种语言的语言包（genLangEntry，中文一份都不带），--embed 那份内联全部。
 // 头上的标签、根目录的 sitemap.xml、robots.txt 见 web/site.js。同开发仓库的 tools/build-web.js。
 // --embed <路径>：另出一份嵌进别的网站用的（开头引入同目录的 bridge.js，由它给图标；见 web/src/handoff.js）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { sitePage, calcPage, tipsPage, sitemap, robots, LANGS } from './site.js';
+import { sitePage, calcPage, tipsPage, sitemap, robots, LANGS, TIPS_LANGS } from './site.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,7 +37,13 @@ const workerSrc = await bundle('web/src/worker.js');
 const calcLangEntry = (lang) => ({
   stdin: { contents: `import { startCalc } from './calc-start.js';\nimport { calc, meta } from './${lang}/index.js';\nstartCalc({ ...calc, style: meta.style });\n`, resolveDir: path.join(root, 'web/src/i18n'), loader: 'js' },
 });
-const calcLangs = Object.fromEntries(await Promise.all(Object.keys(LANGS).filter((l) => l !== 'zh').map(async (l) => [l, await bundle(calcLangEntry(l))])));
+const foreign = Object.keys(LANGS).filter((l) => l !== 'zh');
+const calcLangs = Object.fromEntries(await Promise.all(foreign.map(async (l) => [l, await bundle(calcLangEntry(l))])));
+// 生成器的语言包：每种外语一份，挂在 window.dsphcPacks 上（同开发仓库 tools/build-web.js 的 genLangEntry）
+const genLangEntry = (lang) => ({
+  stdin: { contents: `import { generator, meta, beacon } from './${lang}/index.js';\n(window.dsphcPacks = window.dsphcPacks || {})[${JSON.stringify(lang)}] = { ...generator, style: meta.style, beacon };\n`, resolveDir: path.join(root, 'web/src/i18n'), loader: 'js' },
+});
+const genLangs = Object.fromEntries(await Promise.all(foreign.map(async (l) => [l, await bundle(genLangEntry(l))])));
 // 计算器的外部供应弹窗：卡片的类别色按游戏物品类型，计算器自己的数据里没有，打包时带上（物品 ID → 类型）
 const calcExt = await bundle('web/src/calc-ext.js', { ITEM_TYPES: JSON.stringify(Object.fromEntries(vanilla.items.map((i) => [i.ID, i.Type]))) });
 const appSrc = await bundle('web/src/app.js');
@@ -46,10 +53,15 @@ const tpl = fs.readFileSync(path.join(root, 'web/index.template.html'), 'utf8');
 const page = tpl
   .replace('/*__WORKER_SRC__*/""', () => safe(JSON.stringify(workerSrc)))
   .replace('/*__APP_SRC__*/', () => safe(appSrc));
+/** 带上这几种语言的语言包的页面 */
+const pageWith = (langs) => {
+  if (!page.includes('<!--__PACK__-->')) throw new Error('模板里没有 <!--__PACK__-->');
+  return page.replace('<!--__PACK__-->', () => langs.map((l) => `<script>${safe(genLangs[l])}</script>`).join('\n'));
+};
 for (const lang of Object.keys(LANGS)) {
   const file = `${LANGS[lang].dir}index.html`;
   const up = LANGS[lang].dir ? '../' : '';
-  const html = sitePage(page, lang).replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script src="${up}calc/bridge.js" data-calc="calc/index.html"></script>`);
+  const html = sitePage(pageWith(lang === 'zh' ? [] : [lang]), lang).replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script src="${up}calc/bridge.js" data-calc="calc/index.html"></script>`);
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), html);
   console.log(`已生成 ${file}（${(html.length / 1024).toFixed(0)} KB）`);
@@ -69,18 +81,18 @@ for (const lang of Object.keys(LANGS)) {
   fs.writeFileSync(path.join(root, file), html);
 }
 console.log(`已生成计算器 ${Object.keys(LANGS).map((l) => `${LANGS[l].dir}calc/index.html`).join('、')}，${calcFiles.length + Object.keys(calcLangs).length} 个文件放进 calc/（语言包 ${Object.entries(calcLangs).map(([l, src]) => `calc-${l}.js ${(src.length / 1024).toFixed(0)} KB`).join('、')}，外部供应弹窗 calc-ext.js ${(calcExt.length / 1024).toFixed(0)} KB）`);
-for (const lang of Object.keys(LANGS)) {
+for (const lang of TIPS_LANGS) {
   const file = `${LANGS[lang].dir}tips/index.html`;
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), tipsPage(lang));
 }
-console.log(`已生成游戏机制实测 ${Object.keys(LANGS).map((l) => `${LANGS[l].dir}tips/index.html`).join('、')}`);
+console.log(`已生成游戏机制实测 ${TIPS_LANGS.map((l) => `${LANGS[l].dir}tips/index.html`).join('、')}`);
 fs.writeFileSync(path.join(root, 'sitemap.xml'), sitemap());
 fs.writeFileSync(path.join(root, 'robots.txt'), robots());
 const args = process.argv.slice(2);
 if (args.includes('--embed')) {
   const dest = path.resolve(args[args.indexOf('--embed') + 1]);
-  const embed = page.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<script src="bridge.js"></script>')
+  const embed = pageWith(foreign).replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<script src="bridge.js"></script>')
     .replace('<link rel="icon" href="favicon.ico">', '<link rel="icon" href="../../favicon.ico">'); // 网站图标用那个网站根目录的
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, embed);

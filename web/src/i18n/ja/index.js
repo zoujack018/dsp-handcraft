@@ -7,7 +7,9 @@ import engine1 from './engine1.js';
 import engine2 from './engine2.js';
 import extra, { scoped as generatorScoped } from './extra.js';
 import calcDict, { scoped as calcScoped } from './calc.js';
+import beaconWords from './beacon.js';
 
-export const meta = { name: '日本語', html: 'ja', game: 1041, style: 'ja' };
+export const meta = { name: '日本語', html: 'ja', game: 1041, style: 'ja', hint: ['このページは中国語です。', '日本語に切り替え', '閉じる'] };
 export const generator = { names, dicts: [engine2, engine1, app, template, extra], scoped: generatorScoped }; // 后面的盖前面的
 export const calc = { names, dicts: [calcDict], scoped: calcScoped };
+export const beacon = { ...beaconWords, names }; // 蓝图里全息信标上的字（web/src/beacon.js）

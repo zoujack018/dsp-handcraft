@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" class="boot" data-title-zh="戴森球计划量产计算器 · 产线配比" data-title-en="DSP Production Calculator · Dyson Sphere Program">
+<html lang="ja" class="boot" data-title-zh="戴森球计划量产计算器 · 产线配比" data-title-en="DSP Production Calculator · Dyson Sphere Program" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-de="DSP-Produktionsrechner · Dyson Sphere Program" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,12 @@
 <link rel="canonical" href="https://dspbp.com/ja/calc/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/">
 <link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/">
+<link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/">
+<link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/">
 <link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/">
+<link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/">
+<link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/">
+<link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/">
 <link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DSP 設計図ジェネレーター">
@@ -25,6 +30,11 @@
 <meta property="og:locale" content="ja_JP">
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="ru_RU">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="../../calc/calc-icons.avif" as="image" type="image/avif">
 <!-- 都是普通脚本（浏览器不让直接双击打开的网页用模块和 fetch），defer：一起下载、按顺序跑。
@@ -272,6 +282,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .links a { color: inherit; text-decoration: none; }
 .links a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; } /* 日文：字体换成日文的 */
+html[lang="ko"] { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; } /* 韩文：谚文用韩文字体（简中字体没有） */
 
 /* ---------- 顶上一排下拉（同蓝图页的位置） ---------- */
 .toolbar { position: relative; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -699,15 +710,16 @@ html.i18n-wait body { visibility: hidden; }
 .faq summary::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; transform: rotate(-90deg); transition: transform 0.15s; }
 .faq details[open] > summary::after { transform: none; }
 .faq details > p:last-child { margin-bottom: 14px; }
-html:not([lang="zh-CN"]) .about[lang="zh-CN"], html:not([lang="en"]) .about[lang="en"], html:not([lang="ja"]) .about[lang="ja"] { display: none; }
+html.lang-other .about { display: none; }
 /* 英文的名字长：页头不写「戴森球计划」那行小字，目标名两行，挑目标的格子按词折行 */
-html[lang="en"] .lang-pick { padding: 0 7px; } html[lang="en"] .lang-pick span { display: none; } /* 英文名字长：语言按钮只留图标（悬停、读屏是 English），名字放得下 */
-html[lang="en"] .brand { gap: 5px; }
-html[lang="en"] .brand h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; letter-spacing: -0.015em; }
-html[lang="en"] .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问号 */
-@media (max-width: 640px) { html[lang="en"] .brand h1 { display: none; } } /* 手机：英文名字太长，页头让给页面标签 */
-html[lang="en"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 13px; line-height: 16px; }
-html[lang="en"] .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; }
+html:not([lang="zh-CN"]):not([lang="ja"]) .lang-pick { padding: 0 7px; } html:not([lang="zh-CN"]):not([lang="ja"]) .lang-pick span { display: none; } /* 词间有空格的语言名字长：语言按钮只留图标（悬停、读屏是语言名），名字放得下 */
+html:not([lang="zh-CN"]):not([lang="ja"]) .brand { gap: 5px; }
+html:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; letter-spacing: -0.015em; }
+html[lang="ru"]:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { font-size: 13px; } /* 俄文的名字（Калькулятор производства）再小一号才放得下（选择器写得和上面那条一样具体，才盖得住） */
+html:not([lang="zh-CN"]):not([lang="ja"]) .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问号 */
+@media (max-width: 640px) { html:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { display: none; } } /* 手机：名字太长，页头让给页面标签 */
+html:not([lang="zh-CN"]):not([lang="ja"]) .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 13px; line-height: 16px; }
+html:not([lang="zh-CN"]):not([lang="ja"]) .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; }
 html[lang="ja"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 16px; } /* 日文：目标卡片的名字折成两行，不截成「電磁マト…」 */
 html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
 </style>
@@ -726,9 +738,9 @@ html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
    公开网站的各个入口（web/site.js 的 calcPage）打包时填上 ALT（{ 语言: 那种语言入口的相对地址 }，语言按钮跳过去）和 GEN（同语言的蓝图生成器，相对这一页） */
 (function () {
   var LANG = 'ja';
-  var LANGS = { zh: 'zh-CN', en: 'en', ja: 'ja' };
+  var LANGS = { zh: 'zh-CN', en: 'en', fr: 'fr', de: 'de', ja: 'ja', ko: 'ko', es: 'es', ru: 'ru' };
   window.dsphcLangs = LANGS;
-  window.dsphcAlt = {"zh":"../../calc/","en":"../../en/calc/"};
+  window.dsphcAlt = {"zh":"../../calc/","en":"../../en/calc/","fr":"../../fr/calc/","de":"../../de/calc/","ko":"../../ko/calc/","es":"../../es/calc/","ru":"../../ru/calc/"};
   window.dsphcGen = "../index.html";
   var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'zh'];
   var zhUser = false;
@@ -744,9 +756,10 @@ html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
   if (!chosen) l = LANG === 'auto' ? (zhUser ? 'zh' : pref || 'en') : LANGS.hasOwnProperty(LANG) ? LANG : 'zh';
   window.dsphcLang = l;
   var h = document.documentElement;
-  if (h.lang !== LANGS[l]) { // 入口照记过的选择出别的语言：标题换成那种语言的（web/site.js 写在 data-title-语言 上）
+  if (h.lang !== LANGS[l]) { // 入口照记过的选择出别的语言：标题换成那种语言的（web/site.js 写在 data-title-语言 上），页面底下这个入口语言的简介不显示
     document.title = h.getAttribute('data-title-' + l) || document.title;
     h.lang = LANGS[l];
+    h.classList.add('lang-other');
   }
   if (l !== 'zh') {
     h.classList.add('i18n-wait');
@@ -756,7 +769,7 @@ html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
   // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），
   // 底下浮一条去浏览器那种语言入口的提示（网站没有那种语言的给英文）；dsphcLangHint 是提示要去的语言，不提示是 false
   var hint = pref && pref !== 'zh' ? pref : 'en';
-  var HINT = { en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'] }[hint];
+  var HINT = { en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], fr: ['Cette page est en chinois.', 'Passer en français', 'Fermer'], de: ['Diese Seite ist auf Chinesisch.', 'Auf Deutsch umschalten', 'Schließen'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'], ko: ['이 페이지는 중국어로 되어 있습니다.', '한국어로 전환', '닫기'], es: ['Esta página está en chino.', 'Cambiar a español', 'Cerrar'], ru: ['Эта страница на китайском.', 'Перейти на русский', 'Закрыть'] }[hint];
   window.dsphcLangHint = !chosen && l === 'zh' && !zhUser && !!HINT && !!window.dsphcAlt && !!window.dsphcAlt[hint] && window.parent === window && hint;
   if (window.dsphcLangHint) {
     addEventListener('DOMContentLoaded', function () {

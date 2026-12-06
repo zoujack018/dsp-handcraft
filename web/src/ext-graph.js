@@ -353,18 +353,14 @@ export const EXT_CSS = [
   '.xt:hover { border-color: var(--xg-mark); }',
   '.xt:focus-visible { outline: 2px solid var(--xg-mark); outline-offset: 1px; }',
   '.xt.is-goal { border-color: var(--xg-goal-edge); background: var(--xg-goal); cursor: inherit; }',
-  '.xt.is-goal .sub::before { content: "\\76EE\\6807\\3000"; color: var(--xg-tag); font-weight: 600; }',
   '.xt.is-ext { background: repeating-linear-gradient(135deg, var(--xg-card) 0 5px, var(--xg-hatch) 5px 10px); border-style: dashed; border-color: var(--xg-mark); border-left-style: solid; }',
-  '.xt.is-ext .sub::before { content: "\\5916\\90E8\\4F9B\\5E94\\3000"; color: var(--xg-tag); font-weight: 600; }',
   '.xt.is-raw { background: var(--xg-raw); cursor: inherit; }',
   '.xt.is-by { border-style: dotted; border-left-style: solid; cursor: inherit; }',
   '.xt.is-co { border-style: dotted; border-left-style: solid; }',
   '.xt .sub[data-tag]::before { content: attr(data-tag) "\\3000"; color: var(--xg-tag); font-weight: 600; }',
   '.xt.is-blocking { border-color: #c4882b; box-shadow: inset 0 0 0 1px #c4882b; }',
   '.xt.is-blocking .sub { color: var(--xg-blocking-ink); }',
-  'html[lang="en"] .xt.is-goal .sub::before { content: "Target  "; }',
-  'html[lang="en"] .xt.is-ext .sub::before { content: "External  "; }',
-  'html[lang="en"] .xt .nm { font-size: 12px; letter-spacing: -0.01em; }',
+  'html:not([lang="zh-CN"]):not([lang="ja"]) .xt .nm { font-size: 12px; letter-spacing: -0.01em; }',
   // 画布右边一列（renderSide）：每张卡和画布里的卡一样大（28 的图标、名字一行、小字一行「用于 …」），最高和画布一样，再多就自己滚
   '.recipes { flex: none; width: 168px; max-height: min(62vh, 640px); overflow: auto; }',
   '.recipes h3 { margin: 0 0 8px; font: 600 13px/1.2 var(--ui); color: var(--xg-head); }',
@@ -448,7 +444,8 @@ export function createExtGraph({ box, foot, title, fmt, icon, onPick, settle }) 
       const blocking = d.blocking.includes(u.name);
       const fixed = isGoal || u.state === 'raw' || u.state === 'by';
       const co = u.state === 'line' && u.co != null; // 和另一种物品同一组工厂出、也供产线（石墨烯、氢都选了石墨烯（高效））
-      const tag = u.state === 'raw' ? rawTag(u) : u.state === 'by' || co ? '副产' : '';
+      // 小字前面的标签（原矿、副产、目标、外部供应）：写在 data-tag 上由样式表画，外语页面照词典翻这个属性
+      const tag = u.state === 'raw' ? rawTag(u) : u.state === 'by' || co ? '副产' : isGoal ? '目标' : u.state === 'external' ? '外部供应' : '';
       const cls = ['xt', isGoal && 'is-goal', u.state === 'external' && 'is-ext', u.state === 'raw' && 'is-raw', u.state === 'by' && 'is-by', co && 'is-co', blocking && 'is-blocking'].filter(Boolean).join(' ');
       const n = u.levels ? `${u.count} 叠×${u.levels} 层` : `${u.count} 台`;
       // 目标没有工厂（计算器里直接开采的原料当目标）：只写出多少

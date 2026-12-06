@@ -1,0 +1,20 @@
+// 蓝图里那座全息信标上的字（英文）：键同 web/src/beacon.js 里中文那份，{0} 换成数。物品、建筑名用同目录 names.js（index.js 接上）
+export default {
+  perMin: '/min',
+  recipe: 'Recipe:',
+  inputs: 'Inputs/min:',
+  byproduct: 'By-products/min (take them away):',
+  spray: 'Proliferator/min:',
+  extra: 'extra products',
+  speed: 'speedup',
+  parts: 'Buildings:',
+  size: 'Size:',
+  power: 'Power:',
+  idle: 'idle {0}',
+  charge: 'station charging extra, up to {0}',
+  usage: 'How to paste:',
+  beltless: ['Paste and wait until everything is built', 'Remove all belts and paste again in place so every sorter connects', 'Connect the gaps between stations and belts by hand'],
+  by: 'Powered by DSP Blueprint Generator',
+  launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array', 2204: 'Thermal power plant array', 2211: 'Mini fusion power plant array', 2210: 'Artificial star array', 2203: 'Wind turbine array' },
+  site: 'https://dspbp.com/en/',
+};

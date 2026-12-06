@@ -63,7 +63,7 @@ A few settings worth knowing:
 - **Holo Beacon.** Blueprints with logistics stations include a Holo Beacon that lists the output, recipes, inputs, buildings and power of the line. You can switch it off.
 - **Warper slot.** Each Interstellar Logistics Station can keep one slot for space warpers.
 - **Aspect ratio.** Cap how elongated the blueprint may get (4:1, 3:1, 2:1 or your own number), or leave it free.
-- English and Chinese, light and dark theme (follows your system until you pick one).
+- The same eight languages as the game: English, Chinese, French, German, Japanese, Korean, Spanish and Russian (language menu at the top left). Light and dark theme (follows your system until you pick one).
 
 ## Offline copy
 
@@ -156,7 +156,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 - **全息信标。** 接物流站的蓝图里会放一座全息信标，写着这条线的产出、配方、原料、建筑和用电，不想要可以关。
 - **翘曲器格。** 每座星际物流站可以留一格放空间翘曲器。
 - **蓝图长宽比。** 可以限制蓝图最长能细长到几比一（4:1、3:1、2:1 或自己填），也可以不限。
-- 中文 / 英文，浅色 / 深色（默认跟系统，点过就记住）。
+- 同游戏的 8 种语言：中文、英文、法文、德文、日文、韩文、西班牙文、俄文（左上角的语言菜单）。浅色 / 深色（默认跟系统，点过就记住）。
 
 ## 离线使用
 

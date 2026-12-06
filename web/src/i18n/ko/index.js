@@ -1,0 +1,15 @@
+// 韩文：词典都是「中文原文 → 韩文」，生成器、计算器各用哪几份、谁盖谁同英文那份（en/index.js）。物品、建筑、配方名照游戏的官方韩文名（names.js）。
+// 用词照 glossary.md。
+import names from './names.js';
+import template from './template.js';
+import app from './app.js';
+import engine1 from './engine1.js';
+import engine2 from './engine2.js';
+import extra, { scoped as generatorScoped } from './extra.js';
+import calcDict, { scoped as calcScoped } from './calc.js';
+import beaconWords from './beacon.js';
+
+export const meta = { name: '한국어', html: 'ko', game: 1042, style: 'latin', hint: ['이 페이지는 중국어로 되어 있습니다.', '한국어로 전환', '닫기'] };
+export const generator = { names, dicts: [engine2, engine1, app, template, extra], scoped: generatorScoped }; // 后面的盖前面的
+export const calc = { names, dicts: [calcDict], scoped: calcScoped };
+export const beacon = { ...beaconWords, names }; // 蓝图里全息信标上的字（web/src/beacon.js）

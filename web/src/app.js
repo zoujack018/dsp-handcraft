@@ -1438,7 +1438,6 @@ function buildParams() {
   params.labstack = state.labstack;
   params.lumino = state.lumino;
   params.wind = state.wind;
-  params.lang = window.dsphcLang; // 蓝图里那座全息信标的字（web/src/beacon.js）
   return params;
 }
 // 选完目标、改了选项就立刻算建筑数、预计用时、用电，写在「生成蓝图」下面；攒 250 毫秒再问，免得每敲一个数字问一次
@@ -2769,15 +2768,15 @@ document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pre
 }
 // 多线程：把打包好的脚本源码交给后台线程，由它再开帮手线程（线程数 = 逻辑核数）
 // 语言：外语时把搭好的页面整页翻过去、之后跟着翻。页头的语言按钮写这一页的语言，点开列出页面有的几种（写各自的叫法），选了记下、重新打开。
-// 网站上各语言一个入口（/、/en/、/ja/，web/site.js）：选的语言有入口就跳过去；嵌在别的网站里的（DSQ）原地重开
+// 网站上各语言一个入口（/、/en/ …，web/site.js），每个入口只带自己那种语言的语言包：选的语言跳去它的入口；嵌在别的网站里的（DSQ，语言包都带着）原地重开
 {
-  const NAMES = { zh: '中文', en: 'English', ja: '日本語' };
+  const NAMES = { zh: '中文', en: 'English', fr: 'Français', de: 'Deutsch', ja: '日本語', ko: '한국어', es: 'Español', ru: 'Русский' };
   const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
   const cur = window.dsphcLang;
   const btn = $('lang-btn');
   const menu = $('lang-menu');
   btn.querySelector('span').textContent = NAMES[cur] ?? cur;
-  btn.title = NAMES[cur] ?? cur; // 英文、日文宽屏时按钮只有图标：悬停和读屏靠它
+  btn.title = NAMES[cur] ?? cur; // 外语宽屏时按钮只有图标：悬停和读屏靠它
   btn.setAttribute('aria-label', btn.title);
   btn.lang = langs[cur] ?? cur;
   menu.innerHTML = Object.keys(langs)
@@ -2825,6 +2824,6 @@ document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pre
     }
   }
 }
-send({ type: 'init', src: WORKER_SRC, threads: navigator.hardwareConcurrency || 4 });
+send({ type: 'init', src: WORKER_SRC, threads: navigator.hardwareConcurrency || 4, beacon: window.dsphcPacks?.[window.dsphcLang]?.beacon ?? null }); // beacon：蓝图里全息信标上的字（外语的在这种语言的语言包里）
 if (state.defs) send({ type: 'defs', defs: state.defs });
 send({ type: 'catalog', id: ++catId, raw: [] });

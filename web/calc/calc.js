@@ -1859,15 +1859,15 @@ addEventListener('themechange', renderTheme);
 
 /**
  * 左上角名字右边的语言下拉（同蓝图生成器页头）：按钮写这一页的语言，点开列出页面有的几种（写那种语言自己的叫法）；选了记下（dsphc-lang，蓝图生成器也认）、重新打开。浏览器不让存时带在地址上。
- * 公开网站上各语言一个入口（/calc/、/en/calc/、/ja/calc/，web/site.js）：选的语言有入口就跳过去（同蓝图生成器 app.js），嵌在别的网站里的原地重开
+ * 公开网站上各语言一个入口（/calc/、/en/calc/ …，web/site.js）：选的语言有入口就跳过去（同蓝图生成器 app.js），嵌在别的网站里的原地重开
  */
-const LANG_NAMES = { zh: '中文', en: 'English', ja: '日本語' };
+const LANG_NAMES = { zh: '中文', en: 'English', fr: 'Français', de: 'Deutsch', ja: '日本語', ko: '한국어', es: 'Español', ru: 'Русский' };
 function renderLang() {
   const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
   const cur = window.dsphcLang;
   const b = $('#lang-btn');
   b.querySelector('span').textContent = LANG_NAMES[cur] ?? cur;
-  b.title = LANG_NAMES[cur] ?? cur; // 英文、手机上按钮只有图标：悬停和读屏靠它
+  b.title = LANG_NAMES[cur] ?? cur; // 词间有空格的语言、手机上按钮只有图标：悬停和读屏靠它
   b.setAttribute('aria-label', b.title);
   b.lang = langs[cur] ?? cur;
   $('#lang-menu').innerHTML = Object.keys(langs)

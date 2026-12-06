@@ -469,6 +469,8 @@ export default {
   '{0} {1} 台，{2}，每排 {3} 台；{4}用了 {5} 个口。': '{0} ×{1}, {2}, {3} per row; the {4} uses {5} ports.',
   '原料：{0}；产物：{1}。': 'Inputs: {0}; products: {1}.',
   '每条出站的原料带上一台喷涂机，喷{0}（{1}），增产剂每分钟约 {2} 个：增产剂带在第 1 层从图的上沿通到下沿，上下贴几份就连成一条，从一头接进来。': 'One Spray Coater on every input belt leaving the station, spraying {0} ({1}), about {2} proliferator per minute: the proliferator belt runs on level 1 from the top edge to the bottom edge, so copies pasted one above another join into one line; feed it in at one end.',
+  // 外部供应弹窗：目标卡片小字前面的标签（web/src/ext-graph.js 的 data-tag）
+  '目标': 'Target',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数

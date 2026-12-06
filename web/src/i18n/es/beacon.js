@@ -1,0 +1,20 @@
+// 蓝图里那座全息信标上的字（西班牙文）：键同 web/src/beacon.js 里中文那份，{0} 换成数。物品、建筑名用同目录 names.js（index.js 接上）
+export default {
+  perMin: '/min',
+  recipe: 'Receta:',
+  inputs: 'Materias primas/min:',
+  byproduct: 'Subproductos/min (hay que retirarlos):',
+  spray: 'Proliferador/min:',
+  extra: 'productos adicionales',
+  speed: 'aceleración',
+  parts: 'Edificios:',
+  size: 'Tamaño:',
+  power: 'Consumo:',
+  idle: 'inactivo {0}',
+  charge: 'más la carga de las estaciones, hasta {0}',
+  usage: 'Cómo pegar:',
+  beltless: ['Pega y espera a que se construya todo', 'Desmantela todas las cintas y vuelve a pegar en el mismo sitio para que se conecten todos los clasificadores', 'Une a mano los huecos entre las estaciones y las cintas'],
+  by: 'Powered by Generador de planos DSP',
+  launch: { 2311: 'Conjunto de catapultas', 2312: 'Conjunto de silos', 2208: 'Conjunto de receptores de rayos', 2205: 'Anillo solar', 2209: 'Conjunto de intercambiadores de energía', 2204: 'Conjunto de plantas térmicas', 2211: 'Conjunto de plantas de fusión mini', 2210: 'Conjunto de estrellas artificiales', 2203: 'Conjunto de turbinas eólicas' },
+  site: 'https://dspbp.com/es/',
+};

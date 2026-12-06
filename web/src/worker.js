@@ -434,6 +434,7 @@ const toBlueprint = (L, x, y) => (L.rotated ? { x: y, y: L.width - 1 - x } : { x
 // 搜索的各轮退火、各个候选的后处理分给它们并行。浏览器不让后台线程再开线程时，退回单线程。
 let helperUrl = null;
 let threads = 1;
+let beaconPack = null; // 全息信标上外语的字和物品名：页面 init 时给（那种语言的语言包的 beacon），中文是 null
 let pool = null; // null 未建，false 不可用
 function makePool() {
   if (pool !== null) return pool;
@@ -1256,7 +1257,7 @@ function withBeacon(str, line, p, near = 'open') {
   try {
     const bp = fromStr(str.trim());
     if (!bp.buildings.some((b) => b.itemId === 2103 || b.itemId === 2104)) return str; // 只有接了物流站的才加
-    const words = beaconWords({ ...line, ...partsOf(bp), beltless: near === 'belt' }, p?.lang ?? 'zh');
+    const words = beaconWords({ ...line, ...partsOf(bp), beltless: near === 'belt' }, beaconPack);
     return addBeaconTo(bp, words, { near }) ? toStr(bp) : str;
   } catch (e) {
     console.warn('[dsp-handcraft] 全息信标没加上：', e);
@@ -1767,6 +1768,7 @@ self.onmessage = async (ev) => {
     return;
   }
   if (msg.type === 'init') {
+    beaconPack = msg.beacon ?? null;
     try {
       helperUrl = URL.createObjectURL(new Blob([msg.src], { type: 'text/javascript' }));
     } catch {

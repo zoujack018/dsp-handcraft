@@ -1,11 +1,10 @@
 // 公开网站（发布副本放在 GitHub Pages 上）：每种语言一个入口，中文在根目录，外语在各自的子目录（下面的 LANGS）：
-// 蓝图生成器 /、/en/、/ja/，量产计算器 /calc/、/en/calc/、/ja/calc/，游戏机制页 /tips/、/en/tips/、/ja/tips/。
+// 蓝图生成器 /、/en/、/ja/ …，量产计算器 /calc/、/en/calc/ …，游戏机制页 /tips/、/en/tips/ …。
 // 打包时（tools/build-web.js、发布副本的 web/build.js）给页面头上加搜索引擎和分享卡片看的标签（canonical、互相指的 hreflang、description、Open Graph），
 // 标题换成带游戏名的，默认语言写死成这个入口的（中文入口不跟浏览器语言走：搜索引擎的抓取器自称英文浏览器，跟着走的话 / 和 /en/ 抓到的是同一份英文；
-// 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js、日文的在 web/faq-ja.js），
+// 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js，中英以外的在 web/faq-<语言>.js），
 // 带 FAQPage 结构化数据。计算器的入口只有发布副本打包（calcPage）。嵌进 DSQ 的那份不经过这里。
-import { ABOUT, TIPS } from './faq.js';
-import { SITE_JA } from './faq-ja.js';
+import { ABOUT, TIPS, SITE_TEXT } from './faq.js';
 
 export const SITE = 'https://dspbp.com/';
 const IMG = { w: 2880, h: 1800 }; // 发布副本 img/ 里的截图
@@ -14,7 +13,12 @@ const IMG = { w: 2880, h: 1800 }; // 发布副本 img/ 里的截图
 export const LANGS = {
   zh: { html: 'zh-CN', hreflang: 'zh-CN', locale: 'zh_CN', dir: '', name: '中文', sep: '' },
   en: { html: 'en', hreflang: 'en', locale: 'en_US', dir: 'en/', name: 'English', sep: ' ' },
+  fr: { html: 'fr', hreflang: 'fr', locale: 'fr_FR', dir: 'fr/', name: 'Français', sep: ' ' },
+  de: { html: 'de', hreflang: 'de', locale: 'de_DE', dir: 'de/', name: 'Deutsch', sep: ' ' },
   ja: { html: 'ja', hreflang: 'ja', locale: 'ja_JP', dir: 'ja/', name: '日本語', sep: '' },
+  ko: { html: 'ko', hreflang: 'ko', locale: 'ko_KR', dir: 'ko/', name: '한국어', sep: ' ' },
+  es: { html: 'es', hreflang: 'es', locale: 'es_ES', dir: 'es/', name: 'Español', sep: ' ' },
+  ru: { html: 'ru', hreflang: 'ru', locale: 'ru_RU', dir: 'ru/', name: 'Русский', sep: ' ' },
 };
 const toRoot = (lang, depth = 0) => (LANGS[lang].dir ? '../' : '') + '../'.repeat(depth); // 入口到网站根目录（depth：入口再往下几层，计算器、游戏机制页是 1）
 
@@ -39,7 +43,6 @@ const GEN = {
     image: 'img/screenshot-en.webp',
     imageAlt: 'The generator with a Gravity Matrix 60/min line',
   },
-  ja: { path: 'ja/', hreflang: 'ja', locale: 'ja_JP', ...SITE_JA.gen, image: 'img/screenshot-en.webp' }, // 还没有日文截图，先用英文的
 };
 const CALC = {
   zh: {
@@ -62,11 +65,18 @@ const CALC = {
     image: 'img/calc-en.webp',
     imageAlt: 'The calculator with a Gravity Matrix 60/min production list',
   },
-  ja: { path: 'ja/calc/', hreflang: 'ja', locale: 'ja_JP', ...SITE_JA.calc, image: 'img/calc-en.webp' },
 };
-// 游戏机制实测：单独一页（各语言入口下的 tips/，内容在 web/faq.js 的 TIPS，tipsPage 出整页）
+// 中英以外的语言：标题、简介、图说在 web/faq-<语言>.js 的 SITE_<语言>；还没有这些语言的截图，分享卡片先用英文的
+for (const l of Object.keys(LANGS)) {
+  if (GEN[l]) continue;
+  const base = { hreflang: LANGS[l].hreflang, locale: LANGS[l].locale };
+  GEN[l] = { path: LANGS[l].dir, ...base, ...SITE_TEXT[l].gen, image: 'img/screenshot-en.webp' };
+  CALC[l] = { path: `${LANGS[l].dir}calc/`, ...base, ...SITE_TEXT[l].calc, image: 'img/calc-en.webp' };
+}
+// 游戏机制实测：单独一页（各语言入口下的 tips/，内容在 web/faq.js 的 TIPS，tipsPage 出整页）。只有中文、英文、日文有（用户 2026/12/06：后加的语言不翻这一页）
+export const TIPS_LANGS = Object.keys(LANGS).filter((l) => TIPS[l]);
 const TIPS_PAGES = Object.fromEntries(
-  Object.keys(LANGS).map((l) => [l, { path: `${LANGS[l].dir}tips/`, hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: TIPS[l].name, title: TIPS[l].title, description: TIPS[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
+  TIPS_LANGS.map((l) => [l, { path: `${LANGS[l].dir}tips/`, hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: TIPS[l].name, title: TIPS[l].title, description: TIPS[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
 );
 const others = (lang) => Object.keys(LANGS).filter((l) => l !== lang);
 
@@ -144,7 +154,7 @@ const headTags = (pages, lang) => {
     `<meta property="og:image:height" content="${IMG.h}">`,
     `<meta property="og:image:alt" content="${attr(p.imageAlt)}">`,
     `<meta property="og:locale" content="${p.locale}">`,
-    ...others(lang).map((l) => `<meta property="og:locale:alternate" content="${pages[l].locale}">`),
+    ...Object.keys(pages).filter((l) => l !== lang).map((l) => `<meta property="og:locale:alternate" content="${pages[l].locale}">`),
     '<meta name="twitter:card" content="summary_large_image">',
   ];
 };
@@ -207,7 +217,7 @@ export function tipsPage(lang) {
   const t = TIPS[lang];
   const up = toRoot(lang, 1); // 到网站根目录
   const items = tipItems(lang);
-  const langLinks = others(lang).map((l) => `<a href="${up}${TIPS_PAGES[l].path}" hreflang="${LANGS[l].hreflang}" lang="${LANGS[l].html}">${esc(LANGS[l].name)}</a>`);
+  const langLinks = TIPS_LANGS.filter((l) => l !== lang).map((l) => `<a href="${up}${TIPS_PAGES[l].path}" hreflang="${LANGS[l].hreflang}" lang="${LANGS[l].html}">${esc(LANGS[l].name)}</a>`);
   const links = `<a href="../">${esc(t.nav.gen)}</a><a href="../calc/">${esc(t.nav.calc)}</a>${langLinks.join('')}`;
   const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
   return [

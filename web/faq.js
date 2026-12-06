@@ -699,9 +699,20 @@ export const TIPS = {
   },
 };
 
-// 日文的（web/faq-ja.js）接在这里
-import { ABOUT_JA, TIPS_JA } from './faq-ja.js';
+// 别的语言的（web/faq-<语言>.js：简介和常见问题 ABOUT_<语言>、游戏机制页 TIPS_<语言>、网站标题和简介 SITE_<语言>）接在这里；SITE_TEXT 给 web/site.js。
+// 游戏机制页只有中文、英文、日文（用户 2026/12/06：后加的语言不翻这一页），后加的语言没有 TIPS，生成器页面底下也就没有去那一页的卡片
+import * as fr from './faq-fr.js';
+import * as de from './faq-de.js';
+import * as ja from './faq-ja.js';
+import * as ko from './faq-ko.js';
+import * as es from './faq-es.js';
+import * as ru from './faq-ru.js';
 
-ABOUT.gen.ja = ABOUT_JA.gen;
-ABOUT.calc.ja = ABOUT_JA.calc;
-TIPS.ja = TIPS_JA;
+const MORE = { fr: [fr.ABOUT_FR, null, fr.SITE_FR], de: [de.ABOUT_DE, null, de.SITE_DE], ja: [ja.ABOUT_JA, ja.TIPS_JA, ja.SITE_JA], ko: [ko.ABOUT_KO, null, ko.SITE_KO], es: [es.ABOUT_ES, null, es.SITE_ES], ru: [ru.ABOUT_RU, null, ru.SITE_RU] };
+export const SITE_TEXT = {};
+for (const [lang, [about, tips, site]] of Object.entries(MORE)) {
+  ABOUT.gen[lang] = about.gen;
+  ABOUT.calc[lang] = about.calc;
+  if (tips) TIPS[lang] = tips;
+  SITE_TEXT[lang] = site;
+}

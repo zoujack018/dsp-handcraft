@@ -1,72 +1,30 @@
 // 蓝图里那座全息信标（src/codec/beacon.js）上写的字和标识：名称是目标和产量，标识是目标产物的图标；
 // 说明一项一行、短（用户 2026/12/05）：配方只写最终产物那条，物品、建筑有图标就不写名字，要提醒的（副产物要接走、怎么贴）才写字。
-// 物品前面的 \标记; 在游戏里显示成图标（src/codec/iconTags.js）。外语模式写那种语言（有词表的：英文、日文），别的写中文
+// 物品前面的 \标记; 在游戏里显示成图标（src/codec/iconTags.js）。外语模式写那种语言：字和物品名是页面那种语言的语言包带来的（web/src/i18n/<语言>/index.js 的 beacon）
 import { ICON_TAG } from '../../src/codec/iconTags.js';
 import { ITEMS, RECIPES, recipesProducing } from '../../src/gamedata.js';
-import EN from './i18n/en/names.js';
-import JA from './i18n/ja/names.js';
 
 const POWER_ICON = '\\s503;'; // 信号 503：闪电
+// 中文的字；外语的在各语言的语言包里（web/src/i18n/<语言>/beacon.js），{0} 换成数
 const WORDS = {
-  zh: {
-    perMin: '/分',
-    recipe: '配方:',
-    inputs: '原料/分:',
-    byproduct: '副产物/分（要接走）:',
-    spray: '增产剂/分:',
-    extra: '增产',
-    speed: '加速',
-    parts: '建筑:',
-    size: '尺寸:',
-    power: '用电:',
-    idle: (x) => `待机 ${x}`,
-    charge: (x) => `物流站充电另算，最多 ${x}`,
-    usage: '用法:',
-    beltless: ['贴下去，等全部建好', '拆掉所有传送带，原地再贴一次，分拣器才全连上', '手动接上物流站和传送带之间的空隙'],
-    by: 'Power by戴森球计划蓝图生成器',
-    launch: { 2311: '弹射器阵列', 2312: '发射井阵列', 2208: '射线接收站阵列', 2205: '太阳能环', 2209: '能量枢纽阵列', 2204: '火力发电厂阵列', 2211: '微型聚变发电站阵列', 2210: '人造恒星阵列', 2203: '风电阵列' },
-    site: 'https://www.dspbp.com',
-  },
-  en: {
-    perMin: '/min',
-    recipe: 'Recipe:',
-    inputs: 'Inputs/min:',
-    byproduct: 'By-products/min (take them away):',
-    spray: 'Proliferator/min:',
-    extra: 'extra products',
-    speed: 'speedup',
-    parts: 'Buildings:',
-    size: 'Size:',
-    power: 'Power:',
-    idle: (x) => `idle ${x}`,
-    charge: (x) => `station charging extra, up to ${x}`,
-    usage: 'How to paste:',
-    beltless: ['Paste and wait until everything is built', 'Remove all belts and paste again in place so every sorter connects', 'Connect the gaps between stations and belts by hand'],
-    by: 'Powered by DSP Blueprint Generator',
-    launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array', 2204: 'Thermal power plant array', 2211: 'Mini fusion power plant array', 2210: 'Artificial star array', 2203: 'Wind turbine array' },
-    site: 'https://dspbp.com/en/',
-  },
-  ja: {
-    perMin: '/分',
-    recipe: 'レシピ:',
-    inputs: '原料/分:',
-    byproduct: '副産物/分（搬出が必要）:',
-    spray: '増産剤/分:',
-    extra: '追加産出',
-    speed: '生産加速',
-    parts: '施設:',
-    size: 'サイズ:',
-    power: '消費電力:',
-    idle: (x) => `待機 ${x}`,
-    charge: (x) => `物流ステーションの充電は別途、最大 ${x}`,
-    usage: '貼り付け方:',
-    beltless: ['貼り付けて、すべて建つまで待つ', 'ベルトを全部撤去して同じ場所にもう一度貼り付けると、仕分機が全部つながる', '物流ステーションとベルトの隙間は手でつなぐ'],
-    by: 'Powered by DSP 設計図ジェネレーター',
-    launch: { 2311: '電磁軌道射出機アレイ', 2312: '垂直発射サイロアレイ', 2208: '放射線レシーバーアレイ', 2205: 'ソーラーリング', 2209: 'エネルギー中枢アレイ', 2204: '火力発電所アレイ', 2211: 'ミニ核融合発電所アレイ', 2210: '人造恒星アレイ', 2203: '風力タービンアレイ' },
-    site: 'https://dspbp.com/ja/',
-  },
+  perMin: '/分',
+  recipe: '配方:',
+  inputs: '原料/分:',
+  byproduct: '副产物/分（要接走）:',
+  spray: '增产剂/分:',
+  extra: '增产',
+  speed: '加速',
+  parts: '建筑:',
+  size: '尺寸:',
+  power: '用电:',
+  idle: '待机 {0}',
+  charge: '物流站充电另算，最多 {0}',
+  usage: '用法:',
+  beltless: ['贴下去，等全部建好', '拆掉所有传送带，原地再贴一次，分拣器才全连上', '手动接上物流站和传送带之间的空隙'],
+  by: 'Power by戴森球计划蓝图生成器',
+  launch: { 2311: '弹射器阵列', 2312: '发射井阵列', 2208: '射线接收站阵列', 2205: '太阳能环', 2209: '能量枢纽阵列', 2204: '火力发电厂阵列', 2211: '微型聚变发电站阵列', 2210: '人造恒星阵列', 2203: '风电阵列' },
+  site: 'https://www.dspbp.com',
 };
-const NAMES = { en: EN, ja: JA }; // 物品、建筑名（游戏官方译名）
 // 建筑按这个顺序列：工厂、物流站、仓和集装机这些、分拣器、传送带、供电
 const RANK = (id) => (id >= 2001 && id <= 2003 ? 4 : id >= 2011 && id <= 2014 ? 3 : id === 2201 || id === 2202 || id === 2212 ? 5 : id === 2103 || id === 2104 ? 1 : (id >= 2300 && id < 2400) || id === 2901 || id === 2902 ? 0 : 2);
 const icon = (id) => (ICON_TAG[id] ? `\\${ICON_TAG[id]};` : '');
@@ -86,11 +44,11 @@ function recipeOf(row) {
  *   spray { id, rate } | null；energy（worker 的 energyTexts：maxText、idleText、stations、stationChargeText）；
  *   parts [{ id, count }] 蓝图里数的建筑；size { w, h }；beltless 无带蓝图（多写怎么贴）；
  *   launch { id, rate, by, mw } 发射阵列（src/launch；by 是电磁轨道弹射器或垂直发射井）：名称写「弹射器阵列 · 太阳帆 每分钟几个」，不写配方
- * lang 'zh' | 'en' | 'ja'（别的照中文）。返回 { name, comment, icon }：icon 是信标标识的物品编号
+ * pack：外语时是那种语言的语言包的 beacon（{ 同 WORDS 的字, names: 中文名 → 译名 }），不给写中文。返回 { name, comment, icon }：icon 是信标标识的物品编号
  */
-export function beaconWords(line, lang = 'zh', now = new Date()) {
-  const w = WORDS[lang] ?? WORDS.zh;
-  const names = WORDS[lang] ? NAMES[lang] : null;
+export function beaconWords(line, pack = null, now = new Date()) {
+  const w = pack ?? WORDS;
+  const names = pack?.names ?? null;
   const name = (id) => {
     const zh = ITEMS.get(id)?.name ?? String(id);
     return names?.[zh] ?? zh;
@@ -116,7 +74,7 @@ export function beaconWords(line, lang = 'zh', now = new Date()) {
   row(w.parts, (line.parts ?? []).map(short));
   if (line.size) out.push(`${w.size} ${line.size.w}×${line.size.h}`);
   const e = line.energy;
-  if (e) out.push(`${w.power} ${POWER_ICON}${e.maxText} · ${w.idle(e.idleText)}`, ...(e.stations ? [w.charge(e.stationChargeText)] : []));
+  if (e) out.push(`${w.power} ${POWER_ICON}${e.maxText} · ${w.idle.replace('{0}', e.idleText)}`, ...(e.stations ? [w.charge.replace('{0}', e.stationChargeText)] : []));
   if (line.beltless) out.push(w.usage, ...w.beltless.map((s, i) => `${i + 1}. ${s}`));
   out.push(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`);
   out.push('', w.by, w.site, 'https://github.com/zoujack018/dsp-handcraft');

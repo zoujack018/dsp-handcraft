@@ -1,0 +1,112 @@
+// 公开网站法文入口的简介和常见问题（ABOUT_FR）、网站标题和简介（SITE_FR）：结构同 web/faq-ja.js，但没有游戏机制页（没有 TIPS_FR，生成器那份也不带 tipsTitle、tipsLead、tipsAll），
+// 内容以中文为准，用词照 web/src/i18n/fr/glossary.md 和游戏法文版（对玩家用 vous；冒号、问号前不空格，同页面上别的字；« » 里面两边是不换行空格）。
+
+const REPO = 'https://github.com/zoujack018/dsp-handcraft';
+const DSQ = 'https://github.com/122474363/DSQ';
+
+export const ABOUT_FR = {
+  // 蓝图生成器
+  gen: {
+    title: 'Générateur de plans de lignes de production pour Dyson Sphere Program',
+    lead: [
+      "Choisissez un produit cible et indiquez combien vous en voulez par minute: l'outil dispose toute la ligne de production sur un seul plan. Il calcule combien de fours et d'assembleurs il faut, du minerai jusqu'au produit fini, et place aussi les convoyeurs, les trieurs et l'alimentation électrique. Il ne vous reste qu'à copier le code du plan et à le coller dans le jeu pour construire.",
+      "La disposition suit les habitudes des joueurs qui construisent à la main: chaque type d'objet circule sur son propre convoyeur, les machines sont alignées en rangées avec des allées de convoyeurs entre elles, et chaque trieur est placé juste à côté de sa machine. Gratuit et utilisable directement dans le navigateur, sans installation ni inscription.",
+    ],
+    faqTitle: 'Questions fréquentes',
+    faq: [
+      {
+        q: 'Comment coller le plan généré dans le jeu?',
+        a: [
+          "Une fois la disposition terminée, cliquez sur «\u00a0Copier le plan\u00a0»: le code du plan est copié dans le presse-papiers. Dans le jeu, appuyez sur Ctrl+V pour activer le mode coller le plan, cliquez sur «\u00a0Coller le code du plan\u00a0» dans le panneau du plan qui s'affiche, puis choisissez l'emplacement et construisez.",
+          "Vous pouvez aussi créer un nouveau plan dans la Bibliothèque de plans, y coller le code et l'enregistrer pour vous en resservir à tout moment. Dans le jeu, les plans ne sont disponibles qu'une fois la technologie «\u00a0Construction en lot\u00a0» recherchée.",
+        ],
+      },
+      {
+        q: 'Quelles lignes de production peut-on générer?',
+        a: [
+          "Presque tout ce qui se fabrique dans une machine du jeu peut servir de cible: Lingot de fer, Circuit imprimé, Processeur, et ainsi de suite jusqu'aux six matrices (Matrice électromagnétique, Matrice énergétique, Matrice structurelle, Matrice informationnelle, Matrice gravitationnelle et Matrice universelle, autrement dit les matrices bleue, rouge, jaune, violette, verte et blanche). Vous pouvez ajouter plusieurs cibles à la fois et les réunir sur un même plan.",
+          'Il sait aussi générer des réseaux de Machines à fractionnement pour produire du Deutérium.',
+        ],
+      },
+      {
+        q: "Je n'ai pas encore déverrouillé certains bâtiments du plan. Puis-je les changer?",
+        a: ["Oui. Les boutons au-dessus du schéma permettent de choisir le modèle de convoyeur, de trieur, de four, d'assembleur, d'usine chimique et de labo, de pulvériser ou non du multiplicateur, d'alimenter le tout avec des Tours de Tesla ou des Stations satellites, et de faire entrer et sortir les matières premières et les produits finis par convoyeur, par entrepôt ou par station logistique. Choisissez simplement ce que vous avez déjà déverrouillé dans votre partie."],
+      },
+      {
+        q: 'Peut-on pulvériser du multiplicateur?',
+        a: ['Oui. Le dernier bouton au-dessus du schéma sert à choisir le multiplicateur (MK I, MK II ou MK III); le plan inclut alors les pulvérisateurs et les convoyeurs qui leur apportent le multiplicateur.'],
+      },
+      {
+        q: 'Où peut-on coller le plan sur la planète?',
+        a: ["Dans le panneau de gauche, l'option «\u00a0Latitude de construction\u00a0» est réglée par défaut sur «\u00a0Équateur\u00a0», dont l'espacement ne convient qu'entre 23.4° N et 23.4° S. Pour coller le plan ailleurs, choisissez «\u00a0Haute latitude\u00a0» avant de générer: il se colle alors n'importe où jusqu'à 64.8° N ou S, mais pas dans les régions polaires. Un plan plus haut qu'une bande de latitude ne peut pas franchir un tropique, la ligne où le nombre de cases change."],
+      },
+      {
+        q: "Au collage, le jeu affiche «\u00a0Trop d'installations pour la limite technologique\u00a0». Que faire?",
+        a: ["Le nombre d'installations qu'un plan peut construire en une fois dépend du niveau de la technologie «\u00a0Construction en lot\u00a0»: à bas niveau, un grand plan ne passe pas. Recherchez les niveaux suivants de cette technologie, ou baissez la production par minute et répartissez la ligne sur plusieurs plans."],
+      },
+      {
+        q: 'Combien de temps faut-il pour générer un plan?',
+        a: ["Une petite ligne de quelques dizaines de machines prend de quelques secondes à quelques dizaines de secondes, une grande ligne de plusieurs centaines de machines quelques minutes. Avant de cliquer sur «\u00a0Générer le plan\u00a0», vous voyez la durée estimée sous le bouton. Choisir «\u00a0Soigné\u00a0» dans «\u00a0Effort de recherche\u00a0» prend un peu plus de temps, mais le plan est alors disposé autant que possible en largeur, dans une forme proche de celle de l'écran."],
+      },
+      {
+        q: 'Peut-on se fier au plan généré?',
+        a: ['Chaque plan est vérifié une seconde fois, indépendamment, après sa génération: collisions entre bâtiments, raccordement des convoyeurs, portée des trieurs et alimentation électrique. Le résultat est listé dans «\u00a0Vérifications\u00a0». Si un plan ne passe pas ces vérifications, la page le dit clairement et il vaut mieux ne pas le coller.'],
+      },
+      {
+        q: 'Quelle différence avec un plan tout fait téléchargé sur un site de plans?',
+        a: ["Un plan tout fait vient avec une production et des bâtiments choisis par quelqu'un d'autre. Ici, le plan est disposé sur mesure pour la production par minute que vous demandez, ni plus ni moins, avec les bâtiments que vous avez déjà déverrouillés."],
+      },
+      {
+        q: 'Est-ce gratuit? Faut-il une connexion Internet?',
+        a: [
+          `Gratuit et open source (GPL-3.0). La disposition est entièrement calculée dans votre propre navigateur. Pour l'utiliser hors ligne, téléchargez l'ensemble depuis [GitHub](${REPO}), décompressez-le et ouvrez fr/index.html.`,
+          "La page n'envoie des données qu'en cas d'échec de la génération (aucune disposition trouvée, disposition irréalisable ou échec des vérifications): les réglages de la ligne, l'erreur et la version de la page, pour savoir quelles lignes sont à corriger. Aucune adresse IP ni donnée personnelle; rien n'est envoyé pour les lignes réussies ni depuis une page ouverte hors ligne.",
+        ],
+      },
+      {
+        q: 'Je veux seulement calculer les ratios, sans plan',
+        a: ['Utilisez le [calculateur de production](calc/): choisissez les cibles et la production par minute, et il indique le nombre de machines de chaque type, la quantité de matières premières et la consommation électrique approximative. Une fois la ligne calculée, «\u00a0Générer le plan\u00a0» la ramène ici pour la disposer.'],
+      },
+    ],
+  },
+  // 量产计算器
+  calc: {
+    title: 'Calculateur de production pour Dyson Sphere Program',
+    lead: ['Choisissez les objets cibles et la production par minute: vous obtenez, pour toute la ligne, le nombre de machines de chaque type, la quantité de chaque matière première par minute et la consommation électrique approximative. La ligne calculée peut être envoyée directement au générateur de plans, qui en fait un plan à coller dans le jeu. Gratuit et utilisable directement dans le navigateur, sans installation ni inscription.'],
+    faqTitle: 'Questions fréquentes',
+    faq: [
+      {
+        q: "Comment l'utiliser?",
+        a: ['Ajoutez les objets cibles à gauche et indiquez la production par minute: la liste de production apparaît à droite, avec pour chaque produit intermédiaire la quantité nécessaire par minute et le nombre de machines. Les boutons au-dessus de la liste changent le modèle des convoyeurs, des fours, des assembleurs et des autres machines, ainsi que le multiplicateur, et les chiffres suivent.'],
+      },
+      {
+        q: 'Que signifie «\u00a0Approvisionnement externe\u00a0»?',
+        a: ["Si vous ne voulez pas fabriquer vous-même un objet de la liste, ouvrez le menu déroulant de sa recette et choisissez «\u00a0Approvisionnement externe\u00a0»: l'objet est alors fourni de l'extérieur, et les machines et matières premières en amont ne sont plus comptées. Le multiplicateur utilisé pour la pulvérisation est lui aussi traité comme un approvisionnement externe et n'est pas fabriqué dans la ligne."],
+      },
+      {
+        q: 'Comment transformer le résultat en plan?',
+        a: ["Dans la liste, cliquez sur les objets à fabriquer (vous pouvez en choisir plusieurs; ce qu'ils utilisent est fabriqué avec eux), puis sur «\u00a0Générer le plan\u00a0»: le [générateur de plans](../) s'ouvre par-dessus la page, avec la ligne déjà remplie. «\u00a0Générer le plan sans convoyeur\u00a0» donne à la place un plan sans convoyeur."],
+      },
+      {
+        q: "D'où viennent les données des recettes?",
+        a: [`Les données des recettes et l'interface viennent de [DSQ](${DSQ}), un calculateur open source (GPL-3.0) pour Dyson Sphere Program.`],
+      },
+    ],
+  },
+};
+
+// 网站标题、简介、分享卡片的图说：同 web/site.js 的 GEN.en、CALC.en
+export const SITE_FR = {
+  gen: {
+    name: 'Générateur de plans DSP',
+    title: 'Générateur de plans DSP · Dyson Sphere Program',
+    description: 'Choisissez un produit et une production par minute pour obtenir un plan de ligne de production Dyson Sphere Program disposé comme à la main. Gratuit, en ligne.',
+    imageAlt: 'Le générateur avec une ligne de Matrice gravitationnelle à 60/min',
+  },
+  calc: {
+    name: 'Calculateur de production DSP',
+    title: 'Calculateur de production DSP · Dyson Sphere Program',
+    description: 'Calculateur de production Dyson Sphere Program: les machines et matières premières pour une production par minute, puis un plan à coller dans le jeu. Gratuit.',
+    imageAlt: 'Le calculateur avec une liste de production de Matrice gravitationnelle à 60/min',
+  },
+};

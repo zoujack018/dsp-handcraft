@@ -4,42 +4,192 @@
     <loc>https://dspbp.com/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
   </url>
   <url>
     <loc>https://dspbp.com/en/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/fr/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/de/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
   </url>
   <url>
     <loc>https://dspbp.com/ja/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/ko/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/es/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/ru/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/"/>
   </url>
   <url>
     <loc>https://dspbp.com/calc/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
   </url>
   <url>
     <loc>https://dspbp.com/en/calc/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/fr/calc/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/de/calc/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
   </url>
   <url>
     <loc>https://dspbp.com/ja/calc/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/ko/calc/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/es/calc/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/ru/calc/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/calc/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/calc/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://dspbp.com/de/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/calc/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://dspbp.com/es/calc/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/calc/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/"/>
   </url>
   <url>
