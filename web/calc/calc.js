@@ -1858,16 +1858,26 @@ function renderTheme() {
 addEventListener('themechange', renderTheme);
 
 /**
- * 左栏最下面的语言按钮：别的几种语言各一个（写那种语言自己的叫法）；点了记下（dsphc-lang，蓝图生成器也认）、重新打开。浏览器不让存时带在地址上。
+ * 左上角名字右边的语言下拉（同蓝图生成器页头）：按钮写这一页的语言，点开列出页面有的几种（写那种语言自己的叫法）；选了记下（dsphc-lang，蓝图生成器也认）、重新打开。浏览器不让存时带在地址上。
  * 公开网站上各语言一个入口（/calc/、/en/calc/、/ja/calc/，web/site.js）：选的语言有入口就跳过去（同蓝图生成器 app.js），嵌在别的网站里的原地重开
  */
 const LANG_NAMES = { zh: '中文', en: 'English', ja: '日本語' };
 function renderLang() {
   const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
-  $('#langs').innerHTML = Object.keys(langs)
-    .filter((l) => l !== window.dsphcLang)
-    .map((l) => `<button class="lang-btn" type="button" data-act="lang" data-lang="${l}" lang="${langs[l]}">${LANG_NAMES[l] ?? l}</button>`)
+  const cur = window.dsphcLang;
+  const b = $('#lang-btn');
+  b.querySelector('span').textContent = LANG_NAMES[cur] ?? cur;
+  b.title = LANG_NAMES[cur] ?? cur; // 英文、手机上按钮只有图标：悬停和读屏靠它
+  b.setAttribute('aria-label', b.title);
+  b.lang = langs[cur] ?? cur;
+  $('#lang-menu').innerHTML = Object.keys(langs)
+    .map((l) => `<button class="menu-item" type="button" role="menuitemradio" aria-checked="${l === cur}" data-act="lang" data-lang="${l}" lang="${langs[l]}">${LANG_NAMES[l] ?? l}</button>`)
     .join('');
+}
+function closeLang() {
+  if ($('#lang-menu').hidden) return;
+  $('#lang-menu').hidden = true;
+  $('#lang-btn').setAttribute('aria-expanded', 'false');
 }
 function switchLang(to) {
   const href = window.dsphcAlt?.[to]; // 网站上那种语言的入口（相对这一页），同名的文件
@@ -1931,7 +1941,7 @@ const closePills = (except) => {
 
 document.addEventListener('click', (e) => {
   if (e.target.closest('#plans input, .n-edit')) return; // 正在改名、改每分钟
-  const menuOpen = !$('#menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
+  const menuOpen = !$('#menu').hidden || !$('#lang-menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
   const pick = e.target.closest('[data-pick]');
   if (pick) return pickGoal(pick.dataset.pick);
   const launch = e.target.closest('[data-launch]');
@@ -1947,6 +1957,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('.pill-wrap')) closePills();
   if (!e.target.closest('#dock')) closeDock();
   if (!e.target.closest('.help-btn')) closeHelp();
+  if (!e.target.closest('.lang-wrap')) closeLang();
   if (!e.target.closest('#menu') && !e.target.closest('[data-act="recipe"],[data-act="machine"],[data-act="level"]')) closeMenu();
   if (e.target === $('#picker')) return $('#picker').close(); // 点弹窗外面的暗处
   const t = e.target.closest('[data-act]');
@@ -1968,8 +1979,15 @@ document.addEventListener('click', (e) => {
       return archiveTab(i);
     case 'theme':
       return window.dsphcTheme?.(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    case 'lang-menu': {
+      const open = $('#lang-menu').hidden;
+      $('#lang-menu').hidden = !open;
+      t.setAttribute('aria-expanded', String(open));
+      return;
+    }
     case 'lang':
-      return switchLang(t.dataset.lang);
+      closeLang();
+      return t.dataset.lang === window.dsphcLang ? undefined : switchLang(t.dataset.lang);
     case 'tab-close':
       closeMenu();
       return closeTab(i);
@@ -2147,6 +2165,10 @@ document.addEventListener('keydown', (e) => {
     const a = menuFor?.anchor;
     closeMenu();
     a?.focus();
+  }
+  if (!$('#lang-menu').hidden) {
+    closeLang();
+    $('#lang-btn').focus();
   }
   closePills();
   closeHelp();

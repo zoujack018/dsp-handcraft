@@ -85,6 +85,7 @@
   --u-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'/%3E%3C/svg%3E");
   --u-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'/%3E%3C/svg%3E");
   --u-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E");
+  --u-lang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); /* 文A，同蓝图生成器页头 */
 }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
@@ -134,6 +135,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .i-search { --i: var(--u-search); }
 .i-sun { --i: var(--u-sun); }
 .i-moon { --i: var(--u-moon); }
+.i-lang { --i: var(--u-lang); }
 .i-alert { --i: var(--u-alert); }
 
 /* 游戏图标：图集里的一格（make-icons.py），--s 是显示大小，--x / --y 是第几列第几行 */
@@ -155,9 +157,13 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- 最上面一行：名字 + 各个页面（像浏览器的标签页：选中的那页是白底卡片，别的只是字） ---------- */
 .strip { position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; height: var(--strip-h); background: var(--strip); border-bottom: 1px solid var(--line); }
-.brand { flex: none; display: flex; align-items: center; gap: 6px; width: 280px; padding: 0 12px 0 20px; border-right: 1px solid var(--line); } /* 左边和左栏对齐 */
+.brand { flex: none; display: flex; align-items: center; gap: 6px; width: 280px; padding: 0 20px; border-right: 1px solid var(--line); } /* 左右都和左栏的内容对齐：logo 对着卡片左边，语言按钮对着卡片右边 */
 .brand h1 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; }
-.brand span { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+/* 语言：在名字右边（同蓝图生成器），按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），菜单同页面上别的下拉 */
+.lang-wrap { position: relative; display: inline-flex; flex: none; margin-left: auto; }
+.lang-pick .ico { width: 18px; height: 18px; }
+.lang-menu { position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; min-width: 140px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--pop); }
+.lang-menu[hidden] { display: none; }
 .brand .logo { flex: none; width: 20px; height: 20px; border-radius: 4px; }
 .plans-row { display: flex; align-items: center; min-width: 0; padding: 0 32px 0 max(32px, calc((100% - 1760px) / 2 + 32px)); } /* 窗口很宽、右边内容居中时，页签跟内容的左边对齐（左栏 280 + 内容最宽 1480） */
 .plans { display: flex; align-items: center; gap: 4px; min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -265,10 +271,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .links { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
 .links a { color: inherit; text-decoration: none; }
 .links a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
-.langs { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; }
 html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; } /* 日文：字体换成日文的 */
-.lang-btn { padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.lang-btn:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- 顶上一排下拉（同蓝图页的位置） ---------- */
 .toolbar { position: relative; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -595,7 +598,6 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 }
 @media (max-width: 860px) {
   .brand { width: auto; padding: 0 12px 0 16px; }
-  .brand span { display: none; }
   .plans-row { padding: 0 12px 0 8px; }
   .strip-end { padding: 0 12px 0 4px; }
   .app { grid-template-columns: minmax(0, 1fr); }
@@ -699,7 +701,7 @@ html.i18n-wait body { visibility: hidden; }
 .faq details > p:last-child { margin-bottom: 14px; }
 html:not([lang="zh-CN"]) .about[lang="zh-CN"], html:not([lang="en"]) .about[lang="en"], html:not([lang="ja"]) .about[lang="ja"] { display: none; }
 /* 英文的名字长：页头不写「戴森球计划」那行小字，目标名两行，挑目标的格子按词折行 */
-html[lang="en"] .brand span { display: none; }
+html[lang="en"] .lang-pick { padding: 0 7px; } html[lang="en"] .lang-pick span { display: none; } /* 英文名字长：语言按钮只留图标（悬停、读屏是 English），名字放得下 */
 html[lang="en"] .brand { gap: 5px; }
 html[lang="en"] .brand h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; letter-spacing: -0.015em; }
 html[lang="en"] .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问号 */
@@ -821,7 +823,7 @@ html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
 </head>
 <body>
 <header class="strip">
-  <div class="brand"><img class="logo" src="../../favicon.ico" alt=""><h1>量产计算器</h1><span>戴森球计划</span></div>
+  <div class="brand"><img class="logo" src="../../favicon.ico" alt=""><h1>量产计算器</h1><span class="lang-wrap" data-i18n="off"><button class="strip-btn lang-pick" id="lang-btn" type="button" data-act="lang-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ico i-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span></div>
   <div class="plans-row">
     <div class="plans" id="plans" role="tablist" aria-label="各个页面"></div>
     <button class="plan-add" type="button" data-act="tab-add" title="添加页面" aria-label="添加页面"><i class="ico i-plus" aria-hidden="true"></i></button>
@@ -857,7 +859,6 @@ html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
     </div>
     <p class="forecast" id="forecast"></p>
     <footer class="links">
-      <span class="langs" id="langs" data-i18n="off"></span>
       <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">源代码</a>
     </footer>
   </aside>
