@@ -2,81 +2,184 @@
 
 **English** · [中文](#中文)
 
-Pick a product and a rate per minute, and get a complete production-line blueprint for [Dyson Sphere Program](https://store.steampowered.com/app/1366540/Dyson_Sphere_Program/) that you can paste into the game. It lays the line out the way players build by hand: one belt per item, machines in rows with belt aisles between them, every sorter directly adjacent.
+Tell it what you want to make and how much per minute, and it lays out a complete production line for [Dyson Sphere Program](https://store.steampowered.com/app/1366540/Dyson_Sphere_Program/) and gives you a blueprint to paste into the game. The layout follows the way players build by hand: every item rides its own belt, machines stand in rows with belt aisles between them, and every sorter sits right next to the belt and the machine it serves. It is built for the buildings you have actually unlocked, at exactly the rate you asked for.
 
-**Use it now: https://dspbp.com/en/**
+**Open it: https://dspbp.com/en/** · Production calculator: https://dspbp.com/en/calc/ · Game mechanics notes: https://dspbp.com/en/tips/
 
-[![The generator with a Gravity Matrix 60/min line](img/screenshot-en.webp)](https://dspbp.com/en/)
+Free and open source. It runs in your browser: no install, no account, no download.
 
-- Comes with a production calculator: **https://dspbp.com/en/calc/**. Pick targets and rates, see how many of each building and how much raw material you need, then click Generate blueprint to send the line to the generator (or make a beltless blueprint). Its recipe data comes from [DSQ](https://github.com/122474363/DSQ).
-- Runs entirely in your browser: no install, no account, works offline. To keep a copy, download the ZIP and open `en/index.html` (the calculator is `en/calc/index.html`).
-- Choose belts, sorters, smelters, assemblers, labs, proliferator, power (Tesla Towers or Satellite Substations) and logistics (belts in and out, storage, or Interstellar / Planetary Logistics Stations).
-- Every blueprint is checked independently before you copy it: collisions, belt connections, sorter reach, power coverage.
-- Also generates fractionator arrays for deuterium.
-- Game mechanics notes: **https://dspbp.com/en/tips/** (belt throughput and stacking, real Pile Sorter speeds, collision boxes, how latitude affects blueprints and more).
+[![A Processor line, 120/min, in the generator's full view](img/readme/hero-en.webp)](https://dspbp.com/en/)
 
-English is new in 3.3. If a name or sentence reads wrong, or a blueprint does not paste cleanly, please [open an issue](https://github.com/zoujack018/dsp-handcraft/issues).
+<sub>Processor 120/min with every building at its best tier and proliferator Mk.III, search effort Polished: 20 buildings in 35×19 cells, checks passed. All screenshots are 2560×1440 in dark mode.</sub>
+
+## How to use it
+
+1. Pick one or more target items and a rate per minute on the left. Or start in the calculator and send a line over.
+2. In the bar above the drawing (Tech options), choose what your save has unlocked: belt, sorter, smelter, assembler, chemical plant, lab, proliferator, power (Tesla Tower or Satellite Substation) and logistics (belts in and out, storage, or Planetary / Interstellar Logistics Stations).
+3. Click Generate blueprint. Before it starts you see how many buildings the line needs, how long the search should take and how much power it draws.
+4. Click Copy blueprint. In the game press Ctrl+V, click Paste Blueprint Code on the blueprint panel and place it. You can also save it in the Blueprint Library. Blueprints need the Mass Construction research.
+
+![The whole page: targets on the left, tech options on top, the drawing with its levels on the right](img/readme/app-en.webp)
+
+## Three ways to lay out a line
+
+**Belted.** A handcrafted line with belts between the factories, found by search. Paste it once and it runs. The drawing shows every level: ground belts, elevated belts and half-level ramps, and you can click a belt or a building to see what it carries. With proliferator on, the spray coaters and the belt that feeds them are part of the blueprint; with logistics stations, the stations and their item slots are set up too. Search effort Standard is the default; Polished takes longer and aims for a wide, screen-shaped layout.
+
+![Gravity Matrix 60/min with the page's default buildings, Polished: 99 buildings in 58×52 cells](img/readme/gravity-en.webp)
+
+**Beltless.** All belts are gathered in one block and sorters reach across to the machines, so even big lines are ready in a few seconds. After pasting, remove the belts and paste again in place. Lines over 333 buildings use this automatically, because a belted search would be too slow and not compact. The stations and the intermediate belt block can be dragged to another spot before you copy.
+
+![Beltless: Electromagnetic Turbine 300/min](img/readme/beltless-en.webp)
+
+**One station, one item.** A single logistics station feeds one recipe: every input comes from the station and the product goes back into it, and the factories stand in tidy rows. The amount is counted in belts (1 belt = what one belt carries per minute × the station stack). If one station is not enough you get several copies to stack one above another. Full load mode finds the most one station can run.
+
+![One station, one item: Electromagnetic Turbine, 1 belt (7200/min)](img/readme/one-station-en.webp)
+
+## Arrays for launching and power
+
+The Consumption tab in the target picker builds fixed arrays instead of a production line: EM-Rail Ejectors, Vertical Launching Silos, Ray Receivers, a ring of Solar Panels, Energy Exchangers, Fractionators for deuterium, Thermal Power Plants, Mini Fusion Power Plants and Artificial Stars by fuel, and Wind Turbines. They follow the same tech options, logistics and latitude settings.
+
+![EM-Rail Ejector array, 1200 sails/min](img/readme/ejector-en.webp)
+
+## Production calculator
+
+https://dspbp.com/en/calc/ works out the ratios: pick targets and rates, and it lists how many of each building you need, how much raw material and roughly how much power. Change building tiers and proliferator for the whole list or row by row; the proliferator menu compares spray strategies (all extra products, all speedup, fewest buildings, least power). Keep several lines on separate pages.
+
+![The calculator: Universe Matrix 60/min](img/readme/calc-en.webp)
+
+Edit opens the whole production chain as a graph: click an intermediate product to bring it in from elsewhere, and switch rare resources on or off on the right.
+
+![External supply graph for Gravity Matrix 60/min](img/readme/calc-graph-en.webp)
+
+Click rows in the list and press Generate blueprint (or Generate beltless blueprint): the generator opens on top with that line filled in. Back to calculator brings the generator's targets back as a new page. Tech options are shared by the whole site, so whatever you change in one place applies everywhere.
+
+## Checked before you copy
+
+Every blueprint is checked independently after it is generated: building collisions, belt connections, sorter reach and power coverage. The result is listed under Checks. If a layout fails, the page says so and you should not paste it.
+
+A few settings worth knowing:
+
+- **Build latitude.** Equator (the default) fits within 23.4° N/S. High latitude leaves more east-west room and fits anywhere within 64.8° N/S, but not the polar caps.
+- **Holo Beacon.** Blueprints with logistics stations include a Holo Beacon that lists the output, recipes, inputs, buildings and power of the line. You can switch it off.
+- **Warper slot.** Each Interstellar Logistics Station can keep one slot for space warpers.
+- **Aspect ratio.** Cap how elongated the blueprint may get (4:1, 3:1, 2:1 or your own number), or leave it free.
+- English and Chinese, light and dark theme (follows your system until you pick one).
+
+## Offline copy
+
+Download this repository (Code → Download ZIP), unzip it and open `en/index.html`. The calculator is `en/calc/index.html`. Nothing needs to be installed.
+
+## Privacy
+
+Layouts are computed in your browser. Only when generation fails (no layout found, the layout is infeasible, or the checks fail) does the page send that line's settings, the error and the page version, so we can see which lines need fixing. No IP address or personal data, nothing for lines that work, and nothing when opened offline.
+
+## Recent changes
+
+- **3.6.10** Tech options are shared across the calculator and the generator (and other tabs). Back to calculator brings the generator's targets back as a new calculator page.
+- **3.6.8** One station, one item: when the station runs out of ports, two neighbouring groups share a raw-material belt; new Full load mode.
+- **3.6.6, 3.6.7** Lines whose intermediate product has to be split across several belts no longer fail when whole machines do not divide evenly: the producing group gets one or two extra machines.
+- **3.6.5, 3.6.9** Connecting logistics stations succeeds more often and takes less time.
+- **3.6.2** Build latitude is now Equator or High latitude. One warper slot per Interstellar Logistics Station. Beltless lines fold long intermediate belts and turn the station's top ports east.
+- **3.6.0** Build latitude. One station, one item. Consumption arrays for silos, ray receivers, solar panels, energy exchangers, fractionators, fuel power and wind. The calculator's external supply graph.
+- **3.5** Holo Beacon in blueprints. Shorter proliferator belts on lines with stations. Consumption tab with the EM-Rail Ejector array.
+
+Something reads wrong, or a blueprint does not paste cleanly? Please [open an issue](https://github.com/zoujack018/dsp-handcraft/issues).
+
+## Credits and license
+
+The calculator's recipe data and layout, and the beltless blueprint generator, come from [DSQ](https://github.com/122474363/DSQ) (Dyson Sphere Program production calculator). Game data comes from [antian369/dsp-calc](https://github.com/antian369/dsp-calc), and the blueprint codec is adapted from [cying314/edit-dspblue-print](https://github.com/cying314/edit-dspblue-print). The Planetary Logistics Station option was contributed by MartinAlfie. Sources and licenses of every third-party file are listed in `data/THIRD_PARTY.md`.
+
+Licensed under GPL-3.0, see `LICENSE`.
+
+---
 
 ## 中文
 
-选好目标产物和每分钟产量，自动排出产线蓝图，复制后贴进游戏。按玩家手搓的风格排：每种物品走自己的带，工厂分行、行间夹传送带通道，分拣器都紧挨着。当前版本 3.5.1（2026/12/05）。
+选好要做的东西和每分钟产量，自动排出一整条《戴森球计划》产线，复制蓝图代码贴进游戏就能建。排法照玩家手搓的习惯：每种物品走自己的传送带，工厂分行，行与行之间夹着传送带通道，分拣器都紧挨着它服务的带子和工厂。照你存档里已经解锁的建筑、按你要的产量现排一张，不多不少。
 
-**直接用：https://dspbp.com/** 打不开时点右上角绿色的 Code → Download ZIP，解压后双击 `index.html`，不用联网、不用安装。
+**直接用：https://dspbp.com/** · 量产计算器：https://dspbp.com/calc/ · 游戏机制小知识：https://dspbp.com/tips/
 
-**量产计算器：https://dspbp.com/calc/** 选目标和每分钟产量，算出每种设备要几台、要多少原料，点「生成蓝图」把整条线带进生成器排，也能出无带流蓝图（下载的那份是 `calc/index.html`）。配方数据和界面来自[戴森球计划量产量化计算器（DSQ）](https://github.com/122474363/DSQ)。
+免费、开源，在浏览器里算，不用安装、不用注册、不用下载。
 
-**游戏机制小知识：https://dspbp.com/tips/** 传送带运力和叠层、集装分拣器各级实际速度、建筑碰撞框、纬度对蓝图的影响等，做生成器时整理的。
+[![处理器 120/分，蓝图生成器的大图](img/readme/hero-zh.webp)](https://dspbp.com/)
 
-也嵌在[戴森球计划量产量化计算器](https://dsq.svlik.com/)里：在计算器里点「生成蓝图」打开。
+<sub>处理器 120/分，建筑全选最高级、喷 Mk.III 增产剂，搜索力度「美观」：20 台建筑，35×19 格，检查通过。截图都是 2560×1440、深色模式。</sub>
 
-![蓝图生成器：引力矩阵 60/分](img/screenshot-zh.webp)
+## 怎么用
 
-## 3.3 更新
+1. 左边加目标物品、填每分钟产量，可以加好几个。也可以先在量产计算器里算好再带过来。
+2. 图纸上方那排按钮（科技选项）照你存档已经解锁的选：传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂，供电用电力感应塔还是卫星配电站，原料和成品走传送带、箱子还是行星内 / 星际物流站。
+3. 点「生成蓝图」。点之前按钮下面就写着这条线要多少台建筑、预计排多久、用多少电。
+4. 点「复制蓝图」。进游戏按 Ctrl+V，在蓝图面板上点「粘贴蓝图代码」，选好位置建造；也可以存进蓝图库以后再用。游戏里要先研究「批量建造」才有蓝图功能。
 
-- 3.5.1：修了带上放自动集装机的产线贴下去会报红的一种情况：集装机下游那一格头顶正好有别的传送带在第 1 层横过时会和集装机相撞，现在放集装机会避开这样的位置。
-- 3.5.0：喷增产剂又接物流站的产线，增产剂带短了两成多：哪座物流站近就从哪座出，喷涂机会挪到离增产剂带近的位置，以前有时接不上增产剂的大线也更容易排出来。蓝图里多了一座全息信标，写着这张蓝图的产出、原料、配方、建筑数和用电（左栏「全息信标」可以关，接物流站时才有）。换目标的弹窗多了「消耗」页，先能出电磁轨道弹射器阵列（垂直发射井还没做）。物流站「运输站集装物流」默认 3 级；左栏「高纬度间距展开」改叫赤道 / 兼容。
-- 3.4.6：无带蓝图修了几处贴下去会撞或不干活的地方：叠得很高的研究站下沿多出来的、两头都没接的分拣器（这份料也少送了一根）；相邻两排机器之间挨得太近、贴图时会撞的分拣器；离叠层研究站太近、离开赤道会撞的卫星配电站。
-- 3.4.5：蓝图生成器有了页头：左上角是名字，右上角依次是返回计算器、源代码、语言、深浅色、科技选项（点一下收起或打开设备那排选项）。深浅色默认跟系统，点一下就换、会记住，换的时候慢慢淡过去。从量产计算器带过来的产线，氢和重氢也默认外部供应。在顶上的下拉里新选集装分拣器、行星内或星际物流站时，集装科技自动调到最高。
-- 3.4.4：建筑超过 333 台的产线，点「生成蓝图」直接出无带蓝图（这么大的线排传送带布局太慢，也排不紧凑），第一次会弹窗说明用法；想要传送带布局，把产量调低到 333 台以内。无带蓝图的用法重写了：贴下去建好后把传送带全部拆掉、在原地再贴一次，物流站和传送带之间断开的一小段自己拉带接上。一座物流站接不下的产线会拆成两座站来接（比如设备全最高时的增产剂 Mk.I 30000/分）。
-- 3.4.3：蓝图生成器的外部供应除了珍奇矿，氢和重氢也默认打开（不想要可以在「调整」里点掉）；量产计算器不喷增产剂时每行照样显示「无 / 增产 / 加速」、停在「无」，合计的几块要指着停一下才换下面的明细。
-- 3.4.2：量产计算器里喷涂用的增产剂改成外部供应，不在这条线里做、不列进清单（用量照算）；不喷增产剂时清单也分四栏，增产剂那栏写「无」。
-- 3.4.1：量产计算器合计上不再标改动前后差多少；去掉左上角的 D / S，清单总是照整条线算，生成过的蓝图不再从清单里扣掉。
-- 3.4：量产计算器的增产剂和清单重做。增产剂下拉里直接比几种喷法（全增产、全加速、设备最少、原料最少、用电最少）各要多少设备、用电和原料；每行「无 / 增产 / 加速」点一下就换，指着能看整条线多几台、少多少电；清单和上面的合计对齐分栏，数字带单位（/分、台 / 座），设备台数也能直接改；外部供应放进配方的下拉；生成蓝图时把增产剂设置一起带过去。
-- 3.3.10：量产计算器清单里每样东西的每分钟可以直接改，目标按比例跟着变（比如填「铁块 150」，看这些铁块够做多少）。
-- 3.3.9：物流站可以选行星内物流运输站（感谢 MartinAlfie）；喷增产剂可以选「加速」；蓝图长宽比可以自己填，会尽量往这个比例排、也不会更细长；无带蓝图的物流站能点开改供需和上限，充能功率等设置以前写错了，现在照游戏默认；无带蓝图选「不配电」时不再放电力塔。
-- 3.3.8：量产计算器和生成器第一次打开时默认用上珍奇矿（光栅石、单极磁石、金伯利矿石、可燃冰等），星球上没有的点一下关掉；以前用过的设置照旧。
-- 3.3.7：首页底下的游戏机制小知识改成一张卡片，按分组点进去。
-- 3.3.6：游戏机制页改版（左边目录、每条标出关键数、页头直接去生成器），量产计算器左栏底下也能点进去。
-- 3.3.5：多了一页[游戏机制实测](https://dspbp.com/tips/)（26 条，英文 dspbp.com/en/tips/）；量产计算器里硅石选「石矿炼」时生成器照做（以前报错）。
-- 3.3.4：没生成之前图纸上多了三步说明；页面底下加了一段简介和常见问题（生成的蓝图怎么贴进游戏、能排哪些产线等）。
-- 3.3.3：中文入口（dspbp.com、dspbp.com/calc/）固定显示中文，英文浏览器打开时页面底下有一条去英文入口的提示；网页标题带上「戴森球计划」。
-- 3.3.2：站点带上量产计算器（dspbp.com/calc/，英文 dspbp.com/en/calc/），从计算器点「生成蓝图」接着排；英文模式下蓝图自带的名字和说明也是英文。
-- 3.3.1：网址换成 dspbp.com，英文入口是 dspbp.com/en/；英文里的物品、建筑、科技名照游戏自带的英文核对过。
-- 英文模式：英文入口 dspbp.com/en/，或右上角的 English / 中文 切换。英文下选目标可以搜英文名。
-- 中文页面没有别的变化。
+![整个页面：左边目标和设置，上面科技选项，右边图纸和楼层](img/readme/app-zh.webp)
 
-## 3.2 更新
+## 三种排法
 
-- 无带流蓝图离开赤道也能贴：熔炉、制造台、研究站东西向留够间距，任何纬度都不撞（化工厂、精炼厂照旧看「高纬度间距」）。
-- 无带流蓝图选集装分拣器（或二级分拣器、二级带）时，分拣器不再写坏：以前贴图会乱报碰撞，建好的分拣器不干活。
-- 无带流接物流站：每个站口先接 4 节空带子。第二次贴之前留着物流站和它旁边那几节，拆掉别的带子再贴。
-- 开搜前的「预计用时」重新标定，更准。
-- 大产线里一条带要接很多台的（比如精炼油）不再卡死、报错。
+**直接生成。** 工厂之间用传送带连好的手搓产线，搜索排布，贴一次就能用。图纸分楼层画：地面的带子、高架的带子、半层的缓坡，点一条带子或一台工厂能看它运什么。喷增产剂时喷涂机和给它送增产剂的带子都在蓝图里；接物流站时站和站里的物品格也都设好。「搜索力度」默认「标准」，「美观」多花些时间，尽量排成和屏幕差不多的横向形状。
 
-## 3.1 更新
+![引力矩阵 60/分，网页默认的建筑，搜索力度「美观」：99 台建筑，58×52 格](img/readme/gravity-zh.webp)
 
-- 搜索力度只留「标准」「美观」两档，默认标准。
-- 美观档的蓝图尽量排成横的 16:9，和屏幕一个形状；大产线不再排成又细又长的长条。
-- 物流站、卫星配电站的间距按纬度算，离开赤道贴图不再撞；配电站让开头顶那圈的高架带。
-- 宇宙矩阵：两叠研究站中间夹一条带出货。
-- 自动集装机按「一台只叠一层」放够台数，带子不再堵。
-- 传送带重走更常生效：多用半层的缓坡，少用原地升降。
-- 重氢分馏阵列一律竖着出，任何纬度都能贴；物流站的增产剂格改成需求，运输机会往里送。新加「分馏阵列排法」选项，「站在上、方形（新）」还没在游戏里验完，默认仍是照原图裁剪。
+**无带生成。** 传送带集中在一块，分拣器隔空接，建筑再多也几秒出图。贴进游戏建好后把传送带拆掉，在原地再贴一次。超过 333 台建筑的线会自动走这种排法（这么大的线搜带子布局太慢，也排不紧凑）。复制之前，物流站和中间产物带那一块都可以拖到别处。
 
-## 重新打包（开发者）
+![无带生成：电磁涡轮 300/分](img/readme/beltless-zh.webp)
 
-需要 Node.js 20 以上：`npm install`，然后 `npm run build` 生成 `index.html`。
+**一塔一物。** 一座物流站只供这一道配方：原料全从站里来，产物回站，工厂整整齐齐排成几排。产量按「带」算（1 带 = 传送带每分钟运的 × 站出货叠几层），一座站接不下就分几份上下贴。「满载模式」自动找一座站最多能跑多少。
 
-## 许可
+![一塔一物：电磁涡轮 1 带（7200/分）](img/readme/one-station-zh.webp)
 
-GPL-3.0，见 `LICENSE`。游戏数据、计算器的配方数据和物品图标的来源见 `data/THIRD_PARTY.md`。
+## 发射和发电阵列
+
+换目标的弹窗里「消耗」一页，出的是固定排法的阵列，不是产线：电磁轨道弹射器、垂直发射井、射线接收站、太阳能环、能量枢纽、做重氢的分馏塔，按燃料分的火力发电厂、微型聚变发电站、人造恒星，还有风力涡轮机。科技选项、物流方式、建设纬度照样跟着。
+
+![电磁轨道弹射器阵列，每分钟弹射 1200 张太阳帆](img/readme/ejector-zh.webp)
+
+## 量产计算器
+
+https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出每种设备要几台、要多少原料、大约用多少电。设备型号和增产剂可以整张表换，也可以一行一行单独换；增产剂下拉里直接比几种喷法（全增产、全加速、设备最少、用电最少）。几条线可以分几个页面放。
+
+![量产计算器：宇宙矩阵 60/分](img/readme/calc-zh.webp)
+
+点「调整」把整条产线画成依赖图：点中间产物改成外部供应（不在这条线里做），右边开关珍奇矿。
+
+![外部供应依赖图：引力矩阵 60/分](img/readme/calc-graph-zh.webp)
+
+在清单里点选要做的物品，点「生成蓝图」（或「生成无带蓝图」），蓝图生成器在弹层里打开、填好这条线；在生成器里点「返回计算器」，生成器里的目标会带回计算器、开一个新页面。科技选项全站共用一份，在哪里改，计算器、生成器、别的标签页一起换。
+
+## 贴之前先检查
+
+每张蓝图出来以后都会另外检查一遍：建筑有没有相撞、传送带接没接上、分拣器够不够得着、电有没有供到，结果列在「检查」里。没通过的图页面会明说，不建议贴。
+
+几个值得知道的设置：
+
+- **建设纬度。** 默认「赤道」，适合贴在南北纬 23.4° 以内；「高纬度」东西向多留间距，南北纬 64.8° 以内都能贴，极地不行。
+- **全息信标。** 接物流站的蓝图里会放一座全息信标，写着这条线的产出、配方、原料、建筑和用电，不想要可以关。
+- **翘曲器格。** 每座星际物流站可以留一格放空间翘曲器。
+- **蓝图长宽比。** 可以限制蓝图最长能细长到几比一（4:1、3:1、2:1 或自己填），也可以不限。
+- 中文 / 英文，浅色 / 深色（默认跟系统，点过就记住）。
+
+## 离线使用
+
+在这个仓库点 Code → Download ZIP，解压后打开 `index.html` 就行，量产计算器是 `calc/index.html`。不用安装任何东西。
+
+## 隐私
+
+排布全在你自己的浏览器里算。只有生成失败时（没排出来、排出来不可行、检查没过），页面会把这一次的产线设置、报错和网页版本号发给我们，用来统计哪些产线要修。不带 IP 和个人信息，成功的产线不发，离线打开的不发。
+
+## 最近更新
+
+- **3.6.10** 科技选项在计算器、生成器（还有别的标签页）之间同步；生成器点「返回计算器」，目标带回计算器、开新页面。
+- **3.6.8** 一塔一物：站口不够时相邻两组共用一条原料带；新加「满载模式」。
+- **3.6.6、3.6.7** 中间产物要拆成几条带、整台数分不匀的线不再排不出来：给生产那组多放一两台。
+- **3.6.5、3.6.9** 接物流站更容易接上，也更快。
+- **3.6.2** 「建设纬度」改成赤道 / 高纬度两档；每座星际物流站一格翘曲器；无带蓝图的长中间产物带折回、站顶的口往东拐。
+- **3.6.0** 「建设纬度」；一塔一物；消耗页加垂直发射井、射线接收站、太阳能板、能量枢纽、分馏塔、燃料发电和风电阵列；量产计算器的外部供应依赖图。
+- **3.5** 蓝图里加全息信标；接物流站又喷增产剂的线，增产剂带短了两成多；「消耗」页，先有电磁轨道弹射器阵列。
+
+哪里写得不对、蓝图贴不干净，欢迎[提 issue](https://github.com/zoujack018/dsp-handcraft/issues)。
+
+## 致谢和许可
+
+量产计算器的配方数据和界面、无带蓝图的生成器来自[戴森球计划量产量化计算器（DSQ）](https://github.com/122474363/DSQ)，游戏数据来自 [antian369/dsp-calc](https://github.com/antian369/dsp-calc)，蓝图编解码改自 [cying314/edit-dspblue-print](https://github.com/cying314/edit-dspblue-print)，行星内物流运输站的选项来自 MartinAlfie 的贡献。各文件的来源和许可见 `data/THIRD_PARTY.md`。
+
+本项目以 GPL-3.0 发布，见 `LICENSE`。
