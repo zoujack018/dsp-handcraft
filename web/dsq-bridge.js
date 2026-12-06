@@ -1,6 +1,6 @@
 // 「手搓产线蓝图」页嵌进「戴森球计划量产量化计算器」（DSQ）用的小桥：tools/build-web.js --dsq 打包时内联进 dsqnew/generator.html 的开头。
 // 1. 物品图标用本站 Scripts/data.json 里的（按 Scripts/data.js 的 GAME_ITEM_IDS 换成游戏物品 ID）；
-// 2. 页头右边的返回计算器（页面里藏着的 #back-calc；在首页或简易版计算器的弹层里打开时，「返回」是关掉弹层）；
+// 2. 页头的返回计算器（页面里藏着的 #back-calc；在首页或简易版计算器的弹层里打开时，「返回」是关掉弹层）；
 // 3. 在简易版计算器（同目录的 index.html）的弹层里时，每排好一张（页面发 dsphc-done）转告那边这一张做的是哪几样，那边记成已完成。
 // 页面那边：window.DSPHC.icon(物品) 返回图片地址，图标准备好后收到 dsphc-icons 事件重画（见 web/src/handoff.js）。
 (function () {

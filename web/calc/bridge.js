@@ -1,5 +1,5 @@
 // 蓝图生成器（web/dist/generator.html，tools/build-web.js 打包时在开头引入本文件）和同目录的计算器（index.html）之间的小桥：
-// 1. 页头右边的「返回计算器」（#back-calc，页面里藏着）填上地址、显示出来：在计算器「生成蓝图」的弹层里打开时是关掉弹层（发 dsphc-close），单独打开时跳到计算器；
+// 1. 页头的「返回计算器」（#back-calc，页面里藏着）填上地址、显示出来：在计算器「生成蓝图」的弹层里打开时是关掉弹层（发 dsphc-close），单独打开时跳到计算器；
 //    两种都把生成器现在的目标（app.js 的 window.dsphcGoals：[{ id: 游戏物品 ID, rate: 每分钟, recipe?: 目标自己的配方 ID }]）带回去，计算器开一个新页面放它们：
 //    弹层里跟着 dsphc-close 发（{ type: 'dsphc-close', targets }），单独打开的写进计算器地址的 #plan=（写法同 web/src/handoff.js，只有 targets）；
 // 2. 在计算器的弹层里时，每排好一张（页面发 dsphc-done；无带蓝图是复制了才发，kind: 'beltless'）告诉计算器，关弹层回去时那边提示一下。

@@ -2777,6 +2777,8 @@ document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pre
   const btn = $('lang-btn');
   const menu = $('lang-menu');
   btn.querySelector('span').textContent = NAMES[cur] ?? cur;
+  btn.title = NAMES[cur] ?? cur; // 英文、日文宽屏时按钮只有图标：悬停和读屏靠它
+  btn.setAttribute('aria-label', btn.title);
   btn.lang = langs[cur] ?? cur;
   menu.innerHTML = Object.keys(langs)
     .map((l) => `<button type="button" role="menuitemradio" aria-checked="${l === cur}" data-lang="${l}" lang="${langs[l]}">${NAMES[l] ?? l}</button>`)

@@ -871,9 +871,19 @@ html[lang="ja"] .seg[data-name="layout"] label > span { padding: 0 2px; font-siz
 .top-btn:hover { background: rgb(255 255 255 / 0.1); }
 .top-btn:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
 .top-btn[hidden] { display: none; }
-/* 语言：在左上角名字右边，按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），样子同顶上那排下拉 */
+/* 语言：在左上角名字右边（宽屏时贴着左栏的右边，见下面 .top-left），按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），样子同顶上那排下拉 */
 .lang-wrap { position: relative; display: inline-flex; flex: none; }
-@media (min-width: 861px) { .topbar .brand { flex: none; width: 264px; } } /* 左栏 280、主区左边留 12：名字那块 280 − 16 − 12 宽，语言按钮的左边对着下面工具栏、图纸的左边 */
+.top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* 宽屏（左栏和主区并排）时同量产计算器：左边这块和左栏一样宽，logo 对着左栏卡片的左边、语言按钮对着卡片的右边；返回计算器接在后面，左边对着主区（工具栏、图纸）的左边。
+   英文、日文的名字长：小一号，语言按钮只留图标（悬停、读屏是语言名） */
+@media (min-width: 861px) {
+  .topbar { padding-left: 20px; }
+  .top-left { flex: none; width: 260px; padding-right: 21px; gap: 8px; }
+  .top-left .lang-wrap { margin-left: auto; }
+  html:is([lang="en"], [lang="ja"]) .brand .name { font-size: 14px; letter-spacing: -0.01em; }
+  html:is([lang="en"], [lang="ja"]) #lang-btn { padding: 0 7px; }
+  html:is([lang="en"], [lang="ja"]) #lang-btn span { display: none; }
+}
 #lang-btn .ti { width: 18px; height: 18px; }
 .lang-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 132px; padding: 4px 0; background: var(--p-card); border-radius: 8px; box-shadow: var(--p-shadow); }
 .lang-menu[hidden] { display: none; }
@@ -1001,10 +1011,12 @@ html[lang="ja"], html[lang="ja"] .stage, html[lang="ja"] .lang-menu, html[lang="
 <body>
 <!--__SPRITE__-->
 <header class="topbar">
-  <div class="brand"><img class="logo" src="favicon.ico" alt=""><span class="name">戴森球蓝图生成器</span></div>
-  <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
+  <div class="top-left">
+    <div class="brand"><img class="logo" src="favicon.ico" alt=""><span class="name">戴森球蓝图生成器</span></div>
+    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
+  </div>
+  <a class="top-btn" id="back-calc" hidden><i class="ti ti-back" aria-hidden="true"></i><span>返回计算器</span></a>
   <div class="top-end">
-    <a class="top-btn" id="back-calc" hidden><i class="ti ti-back" aria-hidden="true"></i><span>返回计算器</span></a>
     <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
     <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
