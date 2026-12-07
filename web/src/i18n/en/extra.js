@@ -24,6 +24,8 @@ export default {
   '查看线路简介': 'view route details',
   '{0} 布线图': '{0} layout',
   '{0} 乘 {1} 格': '{0} by {1} cells',
+  // 规划细节
+  '给自动集装机让位：头顶的 {0} 截高架带抬高一层或绕到旁边了': 'Made room for automatic pilers: {0} elevated belt segments overhead were raised one level or moved aside',
   // 泛指的「传送带」「分拣器」后面跟着一级的那种（游戏里一级的就叫这两个名字）
   '传送带：传送带': 'Belt: Conveyor Belt Mk.I',
   '分拣器：分拣器': 'Sorter: Sorter Mk.I',
@@ -72,10 +74,15 @@ export default {
   '科技选项': 'Technology',
   '深色模式': 'Dark mode',
   '浅色模式': 'Light mode',
-  // 建筑超过 333 台时改出无带蓝图的弹窗
+  // 排有带的超时（或预计用时太长）、改出无带蓝图的弹窗
+  '强制继续': 'Continue anyway',
+  '不管时限，用同一个种子把有带的蓝图排到底（可能要好几分钟，排的时候可以取消）':
+    'Ignore the time limit and finish the belted layout with the same seed (it may take several minutes; you can cancel while it runs).',
   '已路由为无带蓝图': 'Routed to a beltless blueprint',
-  '这条线要 {0} 台建筑，已经自动把任务路由到无带模式，无带模式会使用更少的传送带。':
-    'This line needs {0} buildings, so it was switched to beltless mode automatically. Beltless mode uses fewer belts.',
+  '有带的排了 {0} 秒还没排完，已经自动改成无带模式，无带模式会使用更少的传送带。':
+    'The belted layout was still not done after {0} seconds, so it was switched to beltless mode automatically. Beltless mode uses fewer belts.',
+  '这条线预计要排 {0} 秒，已经自动改成无带模式，无带模式会使用更少的传送带。':
+    'This line is expected to take {0} seconds, so it was switched to beltless mode automatically. Beltless mode uses fewer belts.',
   '你可以自由移动传送带区域（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。':
     'You can move the belt area freely (with stations, the stations and intermediate belts can be dragged too). The copied blueprint matches what you see.',
   '复制之后在游戏中请按照步骤执行：': 'After copying, do this in the game:',

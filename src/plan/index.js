@@ -4,18 +4,18 @@
 // 最后按「面积 + 传送带」和空间利用率挑：利用率达标（默认 80%）的候选里挑代价最小的。
 //
 // 流程写成一个生成器 planSteps：要搜索、要做后处理时 yield 一个请求，由驱动去执行。
-//   planLine       单线程驱动：请求就地执行（测试、命令行默认）。
-//   planLineAsync  多线程驱动：搜索的各轮退火、各个候选的后处理分给线程池并行（网页、命令行 --threads）。
-// 没有时间上限时，两种驱动的结果完全一致。
+//   planLine       单线程驱动：请求就地执行（测试、命令行 --threads 1、网页没有帮手线程时）。
+//   planLineAsync  多线程驱动：搜索的各轮退火、各个候选的后处理分给线程池并行（网页、命令行默认、考卷）。
+// 没有时间上限时，两种驱动的结果一致；只剩候选存档满了以后、代价并列的候选留哪个可能不同（见 handoff「已知问题」）。
 import { buildGraph } from './graph.js';
 import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands } from './place.js';
-import { addPower, placePower, fitPlacement } from './power.js';
+import { addPower, placePower, fitPlacement, STUB_KEEP } from './power.js';
 import { spaceStats } from '../metrics/space.js';
-import { attachStations, storeWarpers, cropToContent, stationSlots } from './stations.js';
+import { attachStations, storeWarpers, cropToContent, stationSlots, clearStubs } from './stations.js';
 import { groundRoutes, groundOptions } from './ground.js';
 import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute.js';
 import { addAddons, needsStacking } from './addons.js';
-import { stackCapOf, sorterStackOf } from './route.js';
+import { stackCapOf, sorterStackOf, DEFAULTS as ROUTE_DEFAULTS } from './route.js';
 import { addStores, addProStores, isColumnSupply } from './storage.js';
 import { powerCells, latZone } from '../gamedata.js';
 import { chainTiles } from '../emit/blueprint.js';
@@ -116,12 +116,13 @@ const ATTACH_KEEP = 3;
  * ctx：{ station, power, powerOptions, maxWidth, maxHeight, noGrounding, ground（高架落地的选项，ground.js 的 groundOptions，变层税没开时 null）, aw, spray, sprayItems, sprayTo, pile, sprayRate,
  *        stackCap（产物带上放集装机，route.js 的 stackCapOf，0 是关着）, sorterStack（集装分拣器往带上叠几层，1 时不写）,
  *        attachKeep（接不上站再接的那一次留几层，写 0 是不再接；route 选项同名，不写是 ATTACH_KEEP）,
+ *        pilerRoom（写 false 时集装机放不下不挪头顶的高架，plan/addons.js 的 pilerRoom；route 选项同名，不写是挪）,
  *        supply（箱子供货，plan/storage.js，不接物流站时）, sorter（箱子组按它的速度算几根）, storeLayers（储物仓最多叠几层） }
  */
 export function finishOne(cand, ctx) {
   const { station, power, powerOptions, maxWidth, maxHeight, noGrounding, ground = null, aw = 1, spray = 0, sprayItems = null, sprayTo = null, pile = false, sprayRate = 0, supply = null, sorter = 2013, storeLayers = 15, stackCap = 0, sorterStack = 1 } = ctx;
-  // 后处理改的是自己的一份。接物流站（edge）时 attachStations 自己先复制一份再改，供电预选只读布局，这里不用先复制
-  // （段两头直接裁在候选布局上，就地执行的驱动跳过候选时照样裁，见 finishTouch）
+  // 后处理改的是自己的一份。接物流站（edge）时 attachStations 自己先复制一份再改，供电预选只读布局，这里不用先复制；
+  // 只有段两头直接裁在交来的布局上，所以交来的得是调用的一方不再用的一份（线程池里是结构化克隆，就地执行的驱动先复制，见 runRequest）
   let L = station?.place !== 'edge' ? structuredClone(cand.layout) : cand.layout;
   if (station && station.place !== 'edge') L.stationType = station.type;
   // 搜索代价里除了面积和带数以外的部分（惩罚、分拣器长度、叠层……），后处理不改变它们
@@ -139,9 +140,12 @@ export function finishOne(cand, ctx) {
     // 不用先不拆跑一遍、失败了再带着拆从头跑
     const bare = { ...opts, split: true };
     // 要供电时先在紧凑布局上选好塔位，接站时绕开它们，免得站的接线把塔唯一能放的空地占掉
+    // holdHoles 1 以上：搜索估的站位（L.holes.sites）当成已有的站，供电让开这几块空地、也给它们供电（route.js 的 holdHoles）
+    const hold = (ctx.holdHoles ?? ROUTE_DEFAULTS.holdHoles) >= 1;
     const powerSites = (from) => {
       if (!power) return { reserve: [], reserveItem: null };
-      const pre = placePower(from, power, { ...powerOptions, maxWidth, maxHeight });
+      const sites = hold && from.holes?.sites?.length ? from.holes.sites : null;
+      const pre = placePower(sites ? { ...from, stations: sites.map(({ x, y }) => ({ x, y })) } : from, power, { ...powerOptions, maxWidth, maxHeight });
       return { reserve: pre.nodes.flatMap((n) => powerCells(pre.itemId, n.x, n.y)), reserveItem: pre.itemId };
     };
     // 这样都接不上的再接一次：先替每个口把段头头顶留出来（attachStations 的 keep），别的口的接线不从那儿穿，带着拆站，
@@ -169,6 +173,7 @@ export function finishOne(cand, ctx) {
       L = got ?? (reserve.length ? attachStations(L, lastTry) : null) ?? keepTry(L, sites);
     }
     if (!L) return null;
+    if (power && L.feasible) L = powerRoom(L, power, { ...powerOptions, maxWidth, maxHeight }, L.noLift ? 0 : 6);
   }
   // 高架落地（plan/ground.js）的升降是原地竖直的：不用原地升降（route.js 的 noLift）时不做
   if (!noGrounding && L.feasible && !L.noLift) groundRoutes(L, ground);
@@ -178,13 +183,18 @@ export function finishOne(cand, ctx) {
   const stack = needsStacking(L, stackCap, sorterStack);
   if (spray || pile || stack) {
     // 喷增产剂又要供电：增产剂带最后才连，先替供电选好一组设施位（L.powerReserve，同后处理重走），增产剂带绕开这些格；
-    // 放供电时现选的要往外加地或覆盖不全、而这一组原样还能用，就用这一组（finishTail）。不然增产剂带常把配电站唯一能放的空地占掉
-    if (spray && power && L.feasible) {
+    // 放供电时现选的要往外加地或覆盖不全、而这一组原样还能用，就用这一组（finishTail）。不然增产剂带常把配电站唯一能放的空地占掉。
+    // 要往外加地的一组也记：外面那几座增产剂带本来就到不了，记下来是让里面那几座的位置留着（这样的一组放供电时不能原样用，
+    // 位置留着现选还选得回来）；已经有一组（powerRoom 腾出来的）时，只换成不用加地的
+    const reserve = () => {
       const pp = placePower(L, power, { ...powerOptions, maxWidth, maxHeight });
       const e = pp.extend;
-      if (!pp.uncovered && !e.left && !e.right && !e.bottom && !e.top) L.powerReserve = { type: power, itemId: pp.itemId, nodes: pp.nodes.map(({ x, y }) => ({ x, y })) };
-    }
-    addAddons(L, { spray, sprayItems, sprayTo, pile, sprayRate, supply: station ? null : supply, sorter, maxLayers: storeLayers, stackCap: stack ? stackCap : 0, sorterStack });
+      const inside = !e.left && !e.right && !e.bottom && !e.top;
+      if (!pp.uncovered && (inside || !L.powerReserve)) L.powerReserve = { type: power, itemId: pp.itemId, nodes: pp.nodes.map(({ x, y }) => ({ x, y })) };
+    };
+    if (spray && power && L.feasible) reserve();
+    // 不喷增产剂时，给集装机让位（addAddons 里挪头顶的高架）之前才记预留位
+    addAddons(L, { spray, sprayItems, sprayTo, pile, sprayRate, supply: station ? null : supply, sorter, maxLayers: storeLayers, stackCap: stack ? stackCap : 0, sorterStack, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
     // 集装机放不下（有一段带上单个物品占的格位超过一条带的运力）：那条带运不过来，按不可行处理
     if (L.stackShort) {
       L.feasible = false;
@@ -204,18 +214,37 @@ export function finishOne(cand, ctx) {
   return pre ? { ...cand, layout: L, pre } : { ...cand, layout: L };
 }
 
+/**
+ * 给供电让位（接完站就做）：站的接线常把配电站、塔唯一能放的空地占掉（带着预留位接不上、不预留再接的那次尤其多），放供电时就有够不着的。
+ * 现在够不着、而当站的接线不存在就都够得着时，照那一组设施位把压着它们的接线拆了绕开重接（plan/stations.js 的 clearStubs），
+ * 设施位记进 L.powerReserve：后面的翘曲器带、增产剂带让开它，放供电时现选的不行就用它（finishTail）。
+ * 有一条接线绕不开（设施位正好堵在它进段头的路上之类）：把它当挪不了的，再选一组设施位重来，最多 ROOM_TRIES 次。
+ * 本来就都够得着的、挪开接线也不够的、试完还接不上的，原样返回。po：供电选项连同宽长上限
+ */
+const ROOM_TRIES = 8;
+function powerRoom(L, power, po, maxLevel) {
+  if (!placePower(L, power, po).uncovered) return L;
+  const keepStubs = new Set();
+  for (let k = 0; k < ROOM_TRIES; k++) {
+    const want = placePower(L, power, { ...po, skipStubs: true, keepStubs });
+    if (want.uncovered) return L;
+    const got = clearStubs(L, want.nodes, { type: power, itemId: want.itemId, keep: STUB_KEEP, maxLevel, maxWidth: po.maxWidth, maxHeight: po.maxHeight });
+    if (!got) return L;
+    if (got.failed != null) {
+      keepStubs.add(got.failed);
+      continue;
+    }
+    const moved = got.layout;
+    // 挪完要真的够得着：现选的一组，或者照着挪的那一组原样能用
+    if (placePower(moved, power, po).uncovered && !fitPlacement(moved, power, moved.powerReserve.nodes, po)) return L;
+    return moved;
+  }
+  return L;
+}
+
 /** 搜索代价里除了面积和带数以外的部分（finishOne 的 other）：L 是后处理之前的候选布局，aw 是这一段的面积权重 */
 function searchOther(L, aw) {
   return L.cost - (L.area + (L.powerPlan?.extraArea ?? 0)) * aw - L.belts;
-}
-
-/**
- * finishOne 直接改在候选布局上的那一步：接物流站（edge）时段两头裁在候选布局上（不先复制）。返回 null。
- * 就地执行的驱动跳过后处理记录里已有结果的候选时照样做这一步：同一个布局对象（比如搜索记下的初始解）之后再交来时，和不跳过一样是裁过的
- */
-function finishTouch(cand, ctx) {
-  if (ctx.station?.place === 'edge') trimSegmentEnds(cand.layout);
-  return null;
 }
 
 /**
@@ -423,7 +452,7 @@ export function finishTail(L, ctx, other) {
  * 规划流程。yield 三种请求：
  *   { kind: 'search', graph, options }  搜索，期待 optimize 的返回值
  *   { kind: 'finish', cands, ctx, cached?, ahead? }  后处理，期待 cands.map((c) => finishOne(c, ctx))；cached（Set）里的下标结果已经有了（planFrame 的后处理记录），
- *                                       驱动可以不做、那一项给什么都行（就地执行的驱动要做 finishTouch，见 runRequest）；
+ *                                       驱动可以不做、那一项给什么都行；交来的候选布局驱动不能改（搜索记下的初始解之后几段还会原样再交来）；
  *                                       ahead：提前重走的提示（见 planFrame 的 finish），驱动可以不理
  *   { kind: 'reroute', id, layout, ctx, other }  挑中那张的一次后处理重走，期待 rerouteTail(req)；id 不是 null 时是第一次重走，
  *                                       和 ahead.want 给过的同一个编号输入一样，驱动可以用提前算好的
@@ -454,8 +483,59 @@ export function* planSteps(calc, options = {}) {
     const pick = score(v) < score(h) ? v : h;
     return { ...pick, ms: h.ms + v.ms, orient: pick === v ? 'v' : 'h', orientTried: ['h', 'v'], orientAlt: { orient: pick === v ? 'h' : 'v', width: (pick === v ? h : v).layout.width, height: (pick === v ? h : v).layout.height, rotated: pick !== v, area: (pick === v ? h : v).layout.area, belts: (pick === v ? h : v).layout.belts, feasible: (pick === v ? h : v).layout.feasible, finalCost: (pick === v ? h : v).layout.finalCost } };
   }
-  const r = yield* planCore(calc, options);
+  const r = yield* planFresh(calc, options);
   return { ...r, orient: 'h', orientTried: ['h'] };
+}
+
+/** 换新种子从头再排时种子每次加多少：取个大质数，和规划器里各处的种子偏移（1013、7919、4099、1009、1000）、网页再点一次的 1000003 错开 */
+const FRESH_SEED = 100003;
+
+/**
+ * 卡住时换新种子从头再排（options.fresh，网页美观档）：一整次排完没达标、而且是连续几段没进步停下的（stalled），
+ * 换一个种子从头再排一整次（初始解、各段都重来，不接着上一张退火），最多再排 fresh 次，达标就停。
+ * 几次里交哪张：达标的先，再可行的，再不太细长的（同 planFrame 的 lanky），再利用率高的。
+ * 整次规划的时间（untilTarget.maxMs）、段数上限（maxSegments）是几次合计，用完就不再排；onRound 的段号接着往下编。
+ * 返回值的 fresh 记着排了几次、挑的第几次、每次的利用率、达没达标、可不可行、用时和段数
+ */
+function* planFresh(calc, options) {
+  const extra = Math.max(0, Math.floor(options.fresh ?? 0));
+  const base = { ...options };
+  delete base.fresh;
+  const first = yield* planCore(calc, base);
+  if (!extra || !options.untilTarget) return first;
+  const ro = options.routeOptions || {};
+  const free = !ro.maxWidth && !ro.maxHeight && !ro.maxAspect;
+  const lanky = (L) => free && Math.max(L.width, L.height) > 4 * Math.min(L.width, L.height);
+  const rank = (r) => [r.targetMet ? 1 : 0, r.layout.feasible ? 1 : 0, lanky(r.layout) ? 0 : 1, r.layout.space?.space ?? 0];
+  const better = (a, b) => {
+    const x = rank(a);
+    const y = rank(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i];
+    return false;
+  };
+  const ut = options.untilTarget;
+  const runs = [first];
+  let best = first;
+  let rounds = first.searchRounds ?? 0;
+  let ms = first.ms ?? 0;
+  for (let k = 1; k <= extra && !best.targetMet && runs.at(-1).stalled; k++) {
+    const leftMs = ut.maxMs != null ? ut.maxMs - ms : Infinity;
+    const leftSeg = ut.maxSegments != null ? ut.maxSegments - rounds : Infinity;
+    if (leftMs <= 2000 || leftSeg < 1) break;
+    const used = rounds;
+    const r = yield* planCore(calc, {
+      ...base,
+      seed: (options.seed ?? 7) + FRESH_SEED * k,
+      untilTarget: { ...ut, ...(ut.maxMs != null ? { maxMs: leftMs } : {}), ...(ut.maxSegments != null ? { maxSegments: leftSeg } : {}) },
+      ...(options.onRound ? { onRound: (x) => options.onRound({ ...x, round: x.round + used }) } : {}),
+    });
+    runs.push(r);
+    rounds += r.searchRounds ?? 0;
+    ms += r.ms ?? 0;
+    if (better(r, best)) best = r;
+  }
+  if (runs.length === 1) return first;
+  return { ...best, searchRounds: rounds, ms, fresh: { runs: runs.length, picked: runs.indexOf(best), spaces: runs.map((r) => r.layout.space?.space ?? null), met: runs.map((r) => !!r.targetMet), feasible: runs.map((r) => !!r.layout.feasible), ms: runs.map((r) => r.ms ?? null), rounds: runs.map((r) => r.searchRounds ?? null) } };
 }
 
 /**
@@ -514,6 +594,7 @@ function* planFrame(calc, options) {
   const power = options.power && options.power !== 'none' ? options.power : null;
   if (power) Object.assign(routeOptions, { power, powerOptions: options.powerOptions });
   if (options.powerHoles) routeOptions.powerHoles = true; // 卫星配电站在行里挖空位（route.js，标准档、细档开）
+  if (options.holdHoles != null && routeOptions.holdHoles == null) routeOptions.holdHoles = options.holdHoles; // 估的站位让供电（route.js 的 holdHoles，细档 2；routeOptions 里写明的为准）
   if (options.groundTax && routeOptions.groundTax == null) routeOptions.groundTax = true; // 高架落地加变层税（ground.js，细档开；routeOptions 里写明的为准）
   // 目标长宽比（只有排版内核看，typeset.js 的 widthRange）：档位给的 options.aspectTarget（美观档 16:9）在宽、长上限都没写时才交给 routeOptions，
   // 长宽比上限比它小时按上限；竖排（orient 'v'：这一帧横着排、出蓝图整张转 90°）取倒数，转完还是横的。routeOptions 里写明的为准（竖排也不取倒数）
@@ -566,7 +647,7 @@ function* planFrame(calc, options) {
     // 帮手线程按 snapshotMs 开关自己装钩子（web/src/worker.js 的 task 分支）
     return o;
   };
-  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, supply: options.supply ?? null, sorter: routeOptions.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}) });
+  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, supply: options.supply ?? null, sorter: routeOptions.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}) });
 
   let result = yield { kind: 'search', graph, options: searchOpts(routeOptions, options.timeLimit ?? null) };
 
@@ -604,17 +685,22 @@ function* planFrame(calc, options) {
     const r = rerouteOptions(routeOptions);
     return r && r.mode !== 'all' && !options.noGrounding ? r : null;
   })();
-  // 挑完重走最多试三次（见最后）：差了就把相遇、叠格的代价加重再试一次（重走完相遇还多时先做相遇修补），再差就照第二次、但原料接线不换站口、段不掉头再试一次。
+  // 挑完重走最多试四次（见最后）：差了就把相遇、叠格的代价加重再试一次（重走完相遇还多时先做相遇修补），再差就照第二次、但原料接线不换站口、段不掉头再试一次，
+  // 还差就照第一次的代价、每截当场验收再试一次。
   // 第三次原料接线不换站口、段不掉头（resource、flip 关）：每截两头都不动，相遇修补哪截都能退。修补跳过换了站口、掉了头的截，
   // 而被相遇拦住的多半是从站里出来的原料接线换了口
   const tries = (() => {
     if (!rrPick) return null;
-    const heavy = { ...rrPick, meet: rrPick.meet * 3, over: rrPick.over * 1.5 };
-    const t = [rrPick, heavy, { ...heavy, resource: false, flip: false }];
+    const plain = { ...rrPick, gate: false };
+    const heavy = { ...plain, meet: rrPick.meet * 3, over: rrPick.over * 1.5 };
+    const t = [plain, heavy, { ...heavy, resource: false, flip: false }];
     // 相遇修补（plan/reroute.js 的 rerouteBelts 里，把引起相遇的几截退回原来的路）第一次不做、第二次第三次都做：
     // 每次都修补的话第一次修补完就换上，本来第二次就换得上、原地升降更少的不再试
     if (rrPick.repair) t[0] = { ...t[0], repair: false };
-    return t;
+    // 第四次每截当场验收（rerouteBelts 的 gate）：前三次被拦多半只因相遇（每截各自最省，合起来交叠多了，加重代价、修补也有压不住的），
+    // 这一次哪截的新路会让全图相遇超过原图就不收那一截，相遇这一项不会再差。放在最后：前三次换得上的图照旧
+    t.push({ ...plain, gate: true });
+    return t.slice(0, Math.max(1, rrPick.tries || 0));
   })();
   // 挑中的那张第一次重走的请求：从它供电之前那份布局、照它那份 ctx 接着做后半段（id 是候选的编号，见 finish）
   const firstTry = (x) => ({ kind: 'reroute', id: x.rrId, layout: x.pre.layout, ctx: { ...x.srcCtx, reroute: tries[0] }, other: x.pre.other });
@@ -650,7 +736,6 @@ function* planFrame(calc, options) {
     let res;
     if (!memo) res = yield { kind: 'finish', cands, ctx: fc, ...hint((i, got) => got[i]) };
     else {
-      // 键、代价、other 都在交出去之前算：就地执行的驱动接物流站时直接在候选布局上裁段两头
       const { aw = 1 } = fc;
       const ck = canonical(fc, 'aw');
       const keys = cands.map((x) => {
@@ -800,7 +885,7 @@ function* planFrame(calc, options) {
   }
   // 后处理重走只做挑中的那张（mode 'pick'）：挑完拿这张供电之前的那份布局、照它那份 ctx 接着做后半段（finishTail，中间加重走），
   // 哪一项都不比原来差才换上（plan/reroute.js 的 rerouteWorse）；差了就把相遇、叠格的代价加重再试一次（重走完相遇还多时先做相遇修补），
-  // 再差就照第二次、但原料接线不换站口、段不掉头再试一次，还差就留原来那张（各次的参数见 tries）。
+  // 再差就照第二次、但原料接线不换站口、段不掉头再试一次，再差就每截当场验收再试一次，还差就留原来那张（各次的参数见 tries）。
   // 每次是一个 reroute 请求：就地执行的驱动在这里当场算（只有一张，排在别的活后面等线程反而慢）；多线程驱动第一次有提前算好的就用（见 aheadOn）。
   // 用时记在 layout.rerouteGuard（ms 合计、tryMs 每次）
   if (rrPick && pick?.pre && station?.place !== 'side') {
@@ -848,16 +933,21 @@ function rerouteCtx(ro) {
   return r && r.mode === 'all' ? { reroute: r } : {};
 }
 
-/** 就地执行一个请求。后处理记录里已有结果的候选（req.cached）不做，只做 finishOne 原地改候选布局的那一步（finishTouch） */
+/**
+ * 就地执行一个请求。后处理记录里已有结果的候选（req.cached）不做。
+ * 接物流站（edge）时 finishOne 把段两头直接裁在交来的布局上，这里先复制一份再交：搜索记下的初始解之后几段还会原样再交来，
+ * 多线程驱动交给线程的本来就是结构化克隆，这样两种驱动交给后处理的候选才一样
+ */
 export function runRequest(req) {
   if (req.kind === 'search') return optimize(req.graph, req.options);
   if (req.kind === 'reroute') return rerouteTail(req);
-  return req.cands.map((c, i) => (req.cached?.has(i) ? finishTouch(c, req.ctx) : finishOne(c, req.ctx)));
+  const own = (c) => (req.ctx.station?.place === 'edge' ? { ...c, layout: structuredClone(c.layout) } : c);
+  return req.cands.map((c, i) => (req.cached?.has(i) ? null : finishOne(own(c), req.ctx)));
 }
 
 /**
  * 挑中那张的一次后处理重走（planFrame 最后的 reroute 请求，线程池里提前算的 reroute 活也是它）：从供电之前那份布局的复制接着做后半段。
- * 先复制：那份布局之后还要再试（第二、三次），交来的活也可能没过结构化克隆
+ * 先复制：那份布局之后还要再试（之后几次），交来的活也可能没过结构化克隆
  */
 export function rerouteTail({ layout, ctx, other }) {
   return finishTail(structuredClone(layout), ctx, other);
@@ -891,7 +981,7 @@ async function finishBatch(req, pool, ahead, seen = null) {
     ahead.set(w.id, pool.run({ kind: 'reroute', layout: w.layout, ctx: w.ctx, other: w.other }).catch(() => null));
   };
   // 每个候选拿到后处理结果的那份 Promise：接物流站又要供电时接站拆成两份活（finishSplit），别的一份。
-  // 后处理记录里已有结果的候选（req.cached）不派。交给线程的是结构化克隆，主线程的候选布局本来就不会被改，不用补 finishTouch
+  // 后处理记录里已有结果的候选（req.cached）不派。交给线程的是结构化克隆，主线程的候选布局不会被改
   const results = seen ? finishSplit(req, pool, seen) : req.cands.map((cand, i) => (req.cached?.has(i) ? null : pool.run({ kind: 'finish', cand, ctx: req.ctx })));
   // 开批时先问一次（排在这批后处理的活后面派）
   if (want) {

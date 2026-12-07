@@ -1414,7 +1414,7 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
     </div>
   </dialog>
 
-  <!-- 建筑超过 333 台时点「生成蓝图」出的是无带蓝图：说为什么、怎么用（app.js 的 bigFlat） -->
+  <!-- 直接生成排有带的超时（app.js 的 beltTimeout）或预计用时太长（skipToFlat）改出无带蓝图：说为什么、怎么用；左下角「强制继续」不管时限把有带的排到底（flatFallback） -->
   <dialog id="flat-dialog" aria-labelledby="flat-title">
     <div class="dlg">
       <div class="dlg-head">
@@ -1430,6 +1430,7 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
         <li>接了物流站的话，物流站和传送带之间会断开一小段，拉条传送带接上。</li>
       </ol>
       <div class="dlg-foot">
+        <button type="button" class="linkish" id="flat-force" data-close title="不管时限，用同一个种子把有带的蓝图排到底（可能要好几分钟，排的时候可以取消）">强制继续</button>
         <span class="grow"></span>
         <button type="button" class="go" data-close autofocus>知道了</button>
       </div>

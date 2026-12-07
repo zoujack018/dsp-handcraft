@@ -91,6 +91,164 @@ function alignCoaters(wants, blocked) {
  * （机身高的那半边 2.52 m，伸进下游那格），上游那一格第 1 层就行。[上游, 集装机那格, 下游]
  */
 export const PILER_OVER = [1, 2, 2];
+const ROOM_MAX_Z = 6; // 让位的带子最高走到第 6 层（和接站的线一样）
+const ROOM_SPAN = [3, 2, 1, 4, 5, 6]; // 头顶那条带从压着的那几节往两头各放开几节重走：先试 3 节，前后的节不合适再试别的
+const ROOM_EXTRA = 30; // 重走的那一截最多比原来贵这么多（原地抬一层再落回来约贵 9，往旁边让一格再回来约贵 10）
+
+/** 先替供电选好的设施位（L.powerReserve）记进障碍 O：设施占的格全挡；卫星配电站的顶盘比底座宽一圈，那一圈里顶盘高度的那几层不走带子（game-rules 第 38 条） */
+function reservePower(L, O, maxZ) {
+  if (!L.powerReserve) return;
+  for (const n of L.powerReserve.nodes) {
+    for (const [x, y] of powerCells(L.powerReserve.itemId, n.x, n.y)) O.solid.add(key(x, y));
+    if (L.powerReserve.itemId !== 2212) continue;
+    const r = diskReach(zoneEw(L) ?? 1); // 按纬度区排时东西向够得更远
+    for (let z = 1; z <= maxZ; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O.belts.add(cell(n.x + dx, n.y + dy, z));
+  }
+}
+
+/**
+ * 给集装机让位：要集装的带常常头顶一路压着别的高架（段间的连接、站的接线顺着这条通道走在它正上方），没有一格头顶是空的，集装机放不下。
+ * 这时把要放的那一格和前后各一格头顶太低的带子（低于 PILER_OVER）挪开：每条只拆压着的那几节和两头各几节（ROOM_SPAN），
+ * 在原来的两个接头之间重走一截，原地抬到够高再落回来、或者绕到旁边都行（寻路挑省的），别的带子不动。
+ * 只挪接线（L.legs 的 cells、stub；站口那三节不动），不挪这条链自己的；别的带子压着、两头没有合适的接头、绕不过去的不放。
+ * tiles（各条链逐格）、levels（每格头顶有带子的层）跟着改（refresh 重数 levels）。chains：只给这几条链让位；base(x, y)：除了头顶别的都能放。
+ * 返回 { maybe(ci, x, y), clear(ci, m, k), block(m, k), undo(), delta() }：clear 挪成了返回 true（没挪成的不留痕迹）；
+ * block 把放了集装机的那 3 格头顶挡上；undo 全部撤销；delta 是带子节数变了多少 { belts, air, moved: 挪了几截 }
+ */
+function pilerRoom(L, tiles, { chains, base, refresh }) {
+  const W = L.width;
+  const H = L.height;
+  const O = obstacles(L);
+  for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) O.solid.add(key(st.x + dx, st.y + dy));
+  reservePower(L, O, ROOM_MAX_Z);
+  O.grid = obstacleGrid(O, W, H, ROOM_MAX_Z);
+  const chainOf = new Map(); // 接线 → 它在哪条链上
+  L.chains.forEach((ch, ci) => { for (const q of ch.parts) if (q.leg != null) chainOf.set(q.leg, ci); });
+  let above; // 每格头顶（高于地面）有哪条接线的哪一节：格 → [{ li, part, i, z }]
+  const scan = () => {
+    above = new Map();
+    L.legs.forEach((l, li) => {
+      for (const part of ['stub', 'cells']) (l[part] ?? []).forEach(([x, y, z], i) => {
+        if (!(z > 0)) return;
+        const k = key(x, y);
+        if (!above.has(k)) above.set(k, []);
+        above.get(k).push({ li, part, i, z });
+      });
+    });
+  };
+  scan();
+  // 改动都记账（障碍的格、接线），没挪成或者最后还是放不下时倒着撤回去
+  const log = [];
+  const setBelt = (x, y, z, on, real) => {
+    const c = cell(x, y, z);
+    log.push({ c, x, y, z, belt: O.belts.has(c), real: O.real.has(c) });
+    if (on) O.belts.add(c);
+    else O.belts.delete(c);
+    if (real) (on ? O.real.add(c) : O.real.delete(c));
+    if (Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(z) && x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z <= ROOM_MAX_Z) O.grid.belts[(z * H + y) * W + x] = on ? 1 : 0;
+  };
+  const touched = new Set(); // 接线改过、tiles 还没跟上的链
+  const sync = () => {
+    if (!touched.size) return;
+    scan();
+    for (const ci of touched) tiles[ci] = chainTiles(L, L.chains[ci]);
+    touched.clear();
+    refresh();
+  };
+  const rollback = (to) => {
+    while (log.length > to) {
+      const e = log.pop();
+      if (e.leg) {
+        e.leg[e.part] = e.old;
+        e.leg.level = e.level;
+        touched.add(e.ci);
+        continue;
+      }
+      if (e.belt) O.belts.add(e.c);
+      else O.belts.delete(e.c);
+      if (e.real) O.real.add(e.c);
+      else O.real.delete(e.c);
+      if (Number.isInteger(e.x) && Number.isInteger(e.y) && Number.isInteger(e.z) && e.x >= 0 && e.y >= 0 && e.z >= 0 && e.x < W && e.y < H && e.z <= ROOM_MAX_Z) O.grid.belts[(e.z * H + e.y) * W + e.x] = e.belt ? 1 : 0;
+    }
+    sync();
+  };
+  const flat = (a, b) => a[2] === b[2] && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+  // 一截带子按寻路的算法值多少（水平一步 1 + 0.12 × 层，竖直一节 4，拐弯 2）
+  const costOf = (arr, a, b) => {
+    let v = 0;
+    for (let i = a; i < b; i++) {
+      if (arr[i][0] === arr[i + 1][0] && arr[i][1] === arr[i + 1][1]) v += 4 * Math.abs(arr[i + 1][2] - arr[i][2]);
+      else v += 1 + 0.12 * arr[i][2];
+      if (i > a && flat(arr[i - 1], arr[i]) && flat(arr[i], arr[i + 1]) && (arr[i][0] - arr[i - 1][0] !== arr[i + 1][0] - arr[i][0] || arr[i][1] - arr[i - 1][1] !== arr[i + 1][1] - arr[i][1])) v += 2;
+    }
+    return v;
+  };
+  // 集装机压着的 3 格（上游、它自己、下游）头顶低于 PILER_OVER 的那几层挡上
+  const guard = (win) => win.forEach(([x, y], j) => { for (let z = 1; z < PILER_OVER[j]; z++) if (!O.belts.has(cell(x, y, z))) setBelt(x, y, z, true, false); });
+  return {
+    maybe: (ci, x, y) => chains.has(ci) && base(x, y),
+    clear(ci, m, k) {
+      const win = [m[k - 1], m[k], m[k + 1]];
+      const cols = new Set(win.map(([x, y]) => key(x, y)));
+      // 压在这 3 格头顶、太低的：按接线的哪一截归到一起（i0 ~ i1 是压着的那几节）
+      const hits = new Map();
+      let n = 0;
+      for (let j = 0; j < 3; j++) {
+        const [x, y] = win[j];
+        for (const e of above.get(key(x, y)) ?? []) {
+          if (e.z >= PILER_OVER[j]) continue;
+          if (!Number.isInteger(e.z) || chainOf.get(e.li) === ci) return false;
+          const id = `${e.li}|${e.part}`;
+          if (!hits.has(id)) hits.set(id, { li: e.li, part: e.part, i0: e.i, i1: e.i });
+          const h = hits.get(id);
+          h.i0 = Math.min(h.i0, e.i);
+          h.i1 = Math.max(h.i1, e.i);
+          n++;
+        }
+        for (let z = 1; z < PILER_OVER[j]; z++) if (O.real.has(cell(x, y, z))) n--;
+      }
+      if (n) return false; // 有不是接线的带子压着
+      const mark = log.length;
+      for (const h of hits.values()) {
+        const l = L.legs[h.li];
+        const arr = l[h.part];
+        const lo = h.part === 'stub' ? 3 : 1; // 站口那三节不动；头一节接着别的东西，也不当接头
+        // 两个接头：在压着的那几节之外、不在这 3 格头顶，进接头（出接头）那一步是水平的（接头上原来怎么走的还怎么走）
+        const a = ROOM_SPAN.map((d) => h.i0 - d).find((i) => i >= lo && !cols.has(key(arr[i][0], arr[i][1])) && flat(arr[i - 1], arr[i]));
+        const b = ROOM_SPAN.map((d) => h.i1 + d).find((i) => i <= arr.length - 2 && !cols.has(key(arr[i][0], arr[i][1])) && flat(arr[i], arr[i + 1]));
+        // 接头之间的几节里有不是压着的（比如已经在高处过这 3 格的）也一起重走
+        if (a == null || b == null) return rollback(mark), false;
+        for (let i = a + 1; i < b; i++) setBelt(...arr[i], false, true);
+        guard(win);
+        const A = arr[a];
+        const B = arr[b];
+        const path = pathfind(A, B, O, W, H, ROOM_MAX_Z, dirIndex(A[0] - arr[a - 1][0], A[1] - arr[a - 1][1]), null, dirIndex(arr[b + 1][0] - B[0], arr[b + 1][1] - B[1]), costOf(arr, a, b) + ROOM_EXTRA);
+        if (!path || path === CUT) return rollback(mark), false;
+        log.push({ leg: l, part: h.part, old: arr, level: l.level, ci: chainOf.get(h.li) });
+        l[h.part] = [...arr.slice(0, a), ...path.cells, ...arr.slice(b + 1)];
+        if (h.part === 'cells') l.level = Math.max(0, ...l.cells.map((q) => q[2]));
+        for (const q of path.cells.slice(1, -1)) setBelt(...q, true, true);
+        touched.add(chainOf.get(h.li));
+      }
+      guard(win);
+      sync();
+      return true;
+    },
+    block: (m, k) => guard([m[k - 1], m[k], m[k + 1]]),
+    undo: () => rollback(0),
+    delta() {
+      const first = new Map(); // 接线的哪一截 → 最早的样子
+      for (const e of log) if (e.leg && !first.has(`${L.legs.indexOf(e.leg)}|${e.part}`)) first.set(`${L.legs.indexOf(e.leg)}|${e.part}`, e);
+      let belts = 0;
+      let air = 0;
+      for (const e of first.values()) {
+        belts += e.leg[e.part].length - e.old.length;
+        air += e.leg[e.part].filter((q) => q[2] > 0).length - e.old.filter((q) => q[2] > 0).length;
+      }
+      return { belts, air, moved: first.size };
+    },
+  };
+}
 
 /** 产物带（原料带头一截是入口的高架段）里运的超过单条带运力 cap 的：开集装机时 layout/belts.js 按 pileCap 排成一条（route 选项 pileModel，不写是 4 倍） */
 const stackChain = (L, ch, cap) => {
@@ -112,9 +270,11 @@ export const needsStacking = (L, stackCap, sorterStack = 1) => stackCap > 0 && L
  * game-rules 第 36 条）。取料只减物品（保守，takeItems）；放料按每台工厂满速（取放事件和 layout/belts.js 一样），同一台工厂在这一段同一个方向
  * 有几根分拣器时平分。哪儿的格位超过单条带的运力（集装机放不下），记进 L.stackShort（finishOne 判不可行）。cap：单条带的格位（每分钟，极速带 1800）。
  * layers：集装分拣器往带上叠几层（route.js 的 sorterStack）：放料 e 个按 e ÷ layers 个 layers 层的货物记（游戏里还会补到 layers 层，这里不算，保守），
- * 一条带不靠集装机运 cap × layers，超过的链才集装
+ * 一条带不靠集装机运 cap × layers，超过的链才集装。
+ * room（pilerRoom，可不给）：要放的那格只是头顶有高架才不能放时，把头顶那几条带挪开再放（room.clear）。
+ * 返回 { short: 放不下的说明（没有是 ''）, chains: 放不下的链, notes: 放了几台的说明 }，不写 L.stackShort、L.addonNotes（调用方写）
  */
-function stackPilers(L, tiles, cap, layers, can, sides, used, name) {
+function stackPilers(L, tiles, cap, layers, can, sides, used, name, room = null) {
   const segChain = new Map();
   L.chains.forEach((ch, ci) => { if (stackChain(L, ch, cap * layers)) for (const q of ch.parts) if (q.seg != null) segChain.set(q.seg, ci); });
   const nSame = new Map();
@@ -135,6 +295,7 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name) {
   }
   const T = cap * STACK_AT;
   const short = [];
+  const chains = new Set(); // 放不下的链
   const count = new Map(); // 物品 → 台数
   tiles.forEach((t, ci) => {
     const ev = evOf.get(ci);
@@ -146,31 +307,29 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name) {
       let c = [0, 0, 0, 0, 0]; // 带上每分钟 1~4 层的货物各几个（plan/piling.js）
       let fresh = Infinity; // 上一台集装机之后新放上来的单个物品（带头起算不限）
       let want = false;
-      let back = -1; // 上一台集装机之后最近一格能放（没放）的，和到那儿时带上的货物
-      let backC = null;
-      let backFresh = 0;
+      // 上一台集装机之后能放（没放）的格，和到那儿时带上的货物，近的在后：{ k, c, fresh, clear: 要先把头顶的带挪开 }。
+      // 不让位时只有头顶没高架的格进这个表
+      let backs = [];
       const put = (k, next) => {
         const [x, y] = m[k];
         L.pilers.push({ chain: ci, x, y, dx: m[k + 1][0] - x, dy: m[k + 1][1] - y, itemId });
         // 集装机沿流向前后各伸进邻格大半格：邻格也不再放别的喷涂机、集装机
         for (const j of [k - 1, k, k + 1]) used.add(key(m[j][0], m[j][1]));
         count.set(itemId, (count.get(itemId) ?? 0) + 1);
+        room?.block(m, k);
         want = false;
-        back = -1;
+        backs = [];
         c = next;
         fresh = 0;
       };
       for (let k = 0; k < m.length; k++) {
         const [x, y, z] = m[k];
-        if (k >= 1 && k < m.length - 1 && straight(m, k) && can(x, y) && sides(m, k)) {
+        const ok = k >= 1 && k < m.length - 1 && straight(m, k) ? (can(x, y) && sides(m, k) ? 1 : room?.maybe(ci, x, y) ? 2 : 0) : 0;
+        if (ok) {
           const next = want ? pileOnce(c, cap, fresh) : null;
           // 格位降不到运力的 1%（上一台之后没放几个新的）：这台没用，不放，等下游放了新的再说
-          if (next && slotsOf(c) - slotsOf(next) > cap / 100) put(k, next);
-          else {
-            back = k;
-            backC = c.slice();
-            backFresh = fresh;
-          }
+          if (next && slotsOf(c) - slotsOf(next) > cap / 100 && (ok === 1 || room.clear(ci, m, k))) put(k, next);
+          else if (ok === 1 || !next || slotsOf(c) - slotsOf(next) <= cap / 100) backs.push({ k, c: c.slice(), fresh, clear: ok === 2 });
         }
         const es = z === 0 ? ev.get(key(x, y)) : undefined;
         if (es) {
@@ -180,26 +339,35 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name) {
         }
         const slots = slotsOf(c);
         // 超了运力还没等到能放的格（分拣器一格挨一格）：退回上一台之后最近一格能放的，放在那儿、从那儿重走（那儿放了也没用就不退）
-        if (slots > cap + 1e-6 && back >= 0) {
-          const next = pileOnce(backC, cap, backFresh);
-          if (slotsOf(backC) - slotsOf(next) > cap / 100) {
-            k = back;
-            put(k, next);
+        if (slots > cap + 1e-6 && backs.length) {
+          let at = null;
+          while (backs.length && !at) {
+            const b = backs.pop();
+            const next = pileOnce(b.c, cap, b.fresh);
+            if (!(slotsOf(b.c) - slotsOf(next) > cap / 100)) break; // 再往上游带上的货物更少，更没用
+            if (!b.clear || room.clear(ci, m, b.k)) at = { k: b.k, next };
+          }
+          backs = [];
+          if (at) {
+            k = at.k;
+            put(k, at.next);
             continue;
           }
-          back = -1;
         }
         if (slots > peak) peak = slots;
         if (slots > T + 1e-6) want = true;
       }
     }
-    if (peak > cap + 1e-6) short.push(`${name(itemId)}（有一段单个物品 ${Math.round(peak)}/分）`);
+    if (peak > cap + 1e-6) {
+      short.push(`${name(itemId)}（有一段单个物品 ${Math.round(peak)}/分）`);
+      chains.add(ci);
+    }
   });
-  for (const [id, n] of count) L.addonNotes.push(`${name(id)}带上放了 ${n} 台自动集装机（带运力不够一条带时集装）`);
-  if (short.length) {
-    L.stackShort = `${short.join('、')}带上放不下够用的自动集装机，超过一条带的运力 ${cap}/分`;
-    L.addonNotes.push(L.stackShort);
-  }
+  return {
+    short: short.length ? `${short.join('、')}带上放不下够用的自动集装机，超过一条带的运力 ${cap}/分` : '',
+    chains,
+    notes: [...count].map(([id, n]) => `${name(id)}带上放了 ${n} 台自动集装机（带运力不够一条带时集装）`),
+  };
 }
 
 /**
@@ -209,8 +377,9 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name) {
  *   L.coaters  [{chain, x, y, ix, iy, itemId}]   喷涂机所在格、取料格
  *   L.proLines [{cells, station: {k, slot} | null, edge, itemId, rate}]  增产剂带（逐格，从源头起），可能有几条
  *   L.addonNotes 放不下的说明；L.sprayMissed 没喷上的带数（应为 0，finishOne 据此判不可行）；L.stackShort 集装机放不下时的说明（有才写，finishOne 据此判不可行）
+ * 集装机放不下时挪头顶的高架再放一遍（pilerRoom；room 写 false 不挪；会改接线 L.legs 的 cells、stub），挪之前调 roomReserve 替供电记预留位
  */
-export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pile = false, sprayRate = 0, supply = null, sorter = 2013, maxLayers = 15, stackCap = 0, sorterStack = 1 } = {}) {
+export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pile = false, sprayRate = 0, supply = null, sorter = 2013, maxLayers = 15, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
   L.pilers = [];
   L.coaters = [];
   L.proLines = [];
@@ -240,14 +409,19 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
   for (const g of L.labGaps || []) for (const t of g.taps) sorterCells.add(key(g.x, t.y)); // 研究站夹带上侧面分拣器接的格
   const overhead = new Set(); // 头顶有高架的格子（任何层）：集装机不放
   const levelsAt = new Map(); // 每格有带子的层（> 0）：喷涂机两层高，骑在第 z 层时 z+1、z+2 层不能有别的带（走线的保护区也只占这两层）
-  const air = ([x, y, z]) => {
-    if (!(z > 0)) return;
-    const k = key(x, y);
-    overhead.add(k);
-    if (!levelsAt.has(k)) levelsAt.set(k, []);
-    levelsAt.get(k).push(z);
+  const scanAir = () => {
+    overhead.clear();
+    levelsAt.clear();
+    const put = ([x, y, z]) => {
+      if (!(z > 0)) return;
+      const k = key(x, y);
+      overhead.add(k);
+      if (!levelsAt.has(k)) levelsAt.set(k, []);
+      levelsAt.get(k).push(z);
+    };
+    for (const t of tiles) for (const c of [...t.main, ...t.extra.flat()]) put(c);
   };
-  for (const t of tiles) for (const c of [...t.main, ...t.extra.flat()]) air(c);
+  scanAir();
   // 集装机放在 m[k]（流向 m[k] → m[k + 1]）时前后那两格头顶的带子够不够高（PILER_OVER：下游那格最低第 2 层，上游那格第 1 层）
   const pilerSides = (m, k) => [-1, 1].every((j) => !(levelsAt.get(key(m[k + j][0], m[k + j][1])) ?? []).some((v) => v < PILER_OVER[j + 1]));
   const headBlocked = (x, y, z) => (levelsAt.get(key(x, y)) ?? []).some((v) => v > z && v <= z + 2);
@@ -276,7 +450,36 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       const y1 = L.segments[s.segId].y;
       for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) span.add(key(s.col, y));
     }
-    stackPilers(L, tiles, stackCap, sorterStack, (x, y) => free(x, y) && !span.has(key(x, y)), pilerSides, used, name);
+    const can = (x, y) => free(x, y) && !span.has(key(x, y));
+    let res = stackPilers(L, tiles, stackCap, sorterStack, can, pilerSides, used, name);
+    // 放不下：多半是那条带头顶一路压着别的高架。把要放的那几格头顶太低的带子抬高或挪开（pilerRoom）再放一遍，只动放不下的那几条链；
+    // 还是放不下就全撤回去、照第一遍的算。挪带子之前先替供电记好设施位（roomReserve），挪的带子不去占
+    if (res.short && room && L.feasible && !L.noLift) {
+      const kept = L.pilers.slice();
+      L.pilers.length = 0;
+      used.clear();
+      if (!L.powerReserve) roomReserve?.();
+      const make = pilerRoom(L, tiles, { chains: res.chains, base: (x, y) => !sorterCells.has(key(x, y)) && !nearStation(x, y) && !used.has(key(x, y)) && !gapGuard.has(key(x, y)) && !span.has(key(x, y)), refresh: scanAir });
+      const again = stackPilers(L, tiles, stackCap, sorterStack, can, pilerSides, used, name, make);
+      if (again.short) {
+        make.undo();
+        L.pilers.length = 0;
+        L.pilers.push(...kept);
+        used.clear();
+        for (const p of kept) for (const j of [-1, 0, 1]) used.add(key(p.x + j * p.dx, p.y + j * p.dy));
+      } else {
+        const d = make.delta();
+        L.belts += d.belts;
+        L.airBelts += d.air;
+        if (d.moved) again.notes.push(`给自动集装机让位：头顶的 ${d.moved} 截高架带抬高一层或绕到旁边了`);
+        res = again;
+      }
+    }
+    L.addonNotes.push(...res.notes);
+    if (res.short) {
+      L.stackShort = res.short;
+      L.addonNotes.push(res.short);
+    }
   }
 
   if (pile) {
@@ -309,12 +512,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) O0.solid.add(key(st.x + dx, st.y + dy));
     // 先替供电选好的设施位（L.powerReserve，finishOne 在喷涂之前选的）：增产剂带不占；卫星配电站的顶盘比底座宽一圈，
     // 那一圈里顶盘高度的那一层也不走（game-rules 第 38 条）
-    if (L.powerReserve) for (const n of L.powerReserve.nodes) {
-      for (const [x, y] of powerCells(L.powerReserve.itemId, n.x, n.y)) O0.solid.add(key(x, y));
-      if (L.powerReserve.itemId !== 2212) continue;
-      const r = diskReach(zoneEw(L) ?? 1); // 按纬度区排时东西向够得更远
-      for (let z = 1; z <= PRO_MAX_Z; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O0.belts.add(cell(n.x + dx, n.y + dy, z));
-    }
+    reservePower(L, O0, PRO_MAX_Z);
     const W = L.width, H = L.height;
     const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
     // 第 z1 层这一格能走增产剂带：没有带子（任何层的保护区已放开）、不在工厂和物流站身上

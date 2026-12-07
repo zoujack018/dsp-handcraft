@@ -574,14 +574,15 @@ export function scoreLayout(c) {
     const floor = area * opt.areaWeight + groundBelts + airBelts + pen + sorterLenCost + levelCost + shape.cost + taste.cost;
     if (early(floor)) return { rejected: true, cost: floor };
   }
-  // 供电可行性：附近没有空地插塔的工厂/分拣器只能靠外沿加地，加地面积计入成本
-  let powerPlan = null;
-  if (opt.power) {
-    powerPlan = powerBands({ pos, rowCy, chains, legs, segments, ports, stations, sorterList: sorterPlan.sorters, width, height, labGaps }, opt.power, { ...opt.powerOptions, maxWidth: opt.maxWidth, maxHeight: opt.maxHeight });
-    if (powerPlan.unreachable) addPenalty('power', P.power * powerPlan.unreachable, `${powerPlan.unreachable} 个工厂/分拣器离任何能放供电设施的地方都太远`, [...new Set((powerPlan.lonely || []).map((t) => t.bid).filter(Boolean))]);
-  }
   // 边缘放站：估算把站放进空地（或贴在边上）要多占的面积和接线长度，退火会主动留出空地
   const holes = opt.stationHoles ? stationHoles({ pos, rowCy, segments, legs, ports, sorterList: sorterPlan.sorters, width, height }, { slots: opt.stationSlots }) : null;
+  // 供电可行性：附近没有空地插塔的工厂/分拣器只能靠外沿加地，加地面积计入成本。holdHoles 2：估的站位当成已有的站，供电让开、也给它们供电
+  let powerPlan = null;
+  if (opt.power) {
+    const powerStations = opt.holdHoles >= 2 && holes?.sites.length ? [...stations, ...holes.sites] : stations;
+    powerPlan = powerBands({ pos, rowCy, chains, legs, segments, ports, stations: powerStations, sorterList: sorterPlan.sorters, width, height, labGaps }, opt.power, { ...opt.powerOptions, maxWidth: opt.maxWidth, maxHeight: opt.maxHeight });
+    if (powerPlan.unreachable) addPenalty('power', P.power * powerPlan.unreachable, `${powerPlan.unreachable} 个工厂/分拣器离任何能放供电设施的地方都太远`, [...new Set((powerPlan.lonely || []).map((t) => t.bid).filter(Boolean))]);
+  }
   let penalty = 0;
   for (let i = 0; i < penalties.length; i++) penalty += penalties[i].amount;
   // 和惩罚有关的块：按第一次出现的先后去重（和 [...new Set(各条惩罚的块依次排开)] 一样）

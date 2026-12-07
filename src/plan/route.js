@@ -34,6 +34,11 @@ export const DEFAULTS = {
   // 集装分拣器往带上叠几层（「集装分拣器改良」，game-rules 第 45 条），只在 sorter 2014 时由调用方传 >1：
   // 产物带一条按单条带格位 × 这个数排、超了拆带，后处理放料按这么多层记。原料带不看它
   sorterStack: 1,
+  // 估的站位让供电（边缘放站又要供电时）：搜索估站要放的空地（plan/holes.js 的 sites）和估供电各算各的，常常看中同一块空地，
+  // 后处理先替供电选位置时就把这块占了，站只好贴到外面把外框撑大。0 不让；1 后处理先替供电选位置时把估的站位当成已有的站让开
+  // （plan/index.js 的 finishOne）；2 搜索估供电时也让开（layout/score.js），两边对得上。
+  // 美观档开 2（web/src/worker.js、tools/exam/cells.js 的 EFFORT.fine，plan/index.js 的 planFrame 转进来）；标准档开了考卷里有几条线大 16%~22%，不开
+  holdHoles: 0,
   maxTracks: 3, // 分拣器最长 3 格 => 每个通道最多 3 条地面轨道
   // 第 4 条轨：每根分拣器都够得着时（下方那行接第 0~2 条、上方那行接第 1~3 条）一个通道排 4 条地面轨道（layout/tracks.js）。
   // 喷增产剂时 plan/index.js 打开

@@ -11,6 +11,7 @@
 // 固定格：地面段（trim 把段两头超出首尾分拣器的那几格并进相邻那截）、站口和站身边那格、边缘出入口那格；
 //   经过集装机、喷涂机的截，侧边总线、喷涂窗口、接仓的截整截不动。挡路的见「二、网格」。
 // 排法：原来长的先排，一截截拆了重走，整体重排 passes 遍（哪一遍谁都没变就停）；找不到路的截留着原来那条（它的格子一直空着）。
+//   每截当场验收（gate，守门最后一次开）：新路换上以后全图相遇（守门的口径）会超过进门时的数，这条新路不收，留着现在那条。
 // 原料接线可以换站口（resource，见 prepare），只有一段、全是取料口的原料带可以整段掉头（flip，同 stations.js）；
 // 供电设施位重走前先选（L.powerReserve），放供电时现选的要往外加地、而这一组原样还能用，就用这一组。
 import { chainTiles } from '../emit/blueprint.js';
@@ -24,9 +25,11 @@ import { powerCells, realItem, SUBSTATION_DISK, diskReach } from '../gamedata.js
  * 代价和开关（routeOptions.reroute 为 true 时用这些；写成对象的按它覆盖，ro.rrTau 这种也认，见 rerouteOptions）。代价见文件开头，
  * a 按高度档（按示范图校的，超出的每档加 2）；newSlot：原料接线换到一座还没存这种原料的站另加；passes 拆了重走几遍；
  * maxH 最高几档（12 = 第 6 层）；budget 每次 A* 最多出堆几次；pad 布局四周多给几格绕路；power 先选供电设施位；resource、flip、trim 见文件开头；
- * mode：'pick' 只重走最后挑中的那张，'all' 每个候选都重走、重走后的代价参与挑选；repair：「五、相遇修补」（守门哪几次做见 planFrame）
+ * mode：'pick' 只重走最后挑中的那张，'all' 每个候选都重走、重走后的代价参与挑选；repair：「五、相遇修补」（守门哪几次做见 planFrame）；
+ * gate：每截当场验收（逐截循环前的 admit：新路会让全图相遇超过进门时的数就不收），开了就用不着相遇修补；
+ * tries：守门最多试几次（planFrame：前三次不验收，第四次验收）
  */
-export const REROUTE = { a: [0, 0.8, 0.4, 2, 4], tau: 3, steep: 1.5, lift: 6, turn: 5, slopeTurn: 0.5, over: 1, meet: 2, outer: 2, ring: 0.5, exit: 1, newSlot: 2, passes: 3, maxH: 12, budget: 40000, pad: 4, resource: true, flip: true, power: true, trim: true, mode: 'pick', repair: true };
+export const REROUTE = { a: [0, 0.8, 0.4, 2, 4], tau: 3, steep: 1.5, lift: 6, turn: 5, slopeTurn: 0.5, over: 1, meet: 2, outer: 2, ring: 0.5, exit: 1, newSlot: 2, passes: 3, maxH: 12, budget: 40000, pad: 4, resource: true, flip: true, power: true, trim: true, mode: 'pick', repair: true, gate: false, tries: 4 };
 const KEYS = Object.keys(REROUTE);
 
 /** routeOptions → 重走的参数；没开时 null。ro.reroute 可以是 true 或参数对象，ro.rrXxx（如 ro.rrTau=2）也认 */
@@ -148,7 +151,7 @@ function chainSpans(L, chain) {
  * 后处理重走：直接改 L（各截的格子、站的接线和存储、翻过来的段），最后裁边、重数带子（cropToContent）。
  * ctx：{ opts（rerouteOptions 的结果）, power, powerOptions, maxWidth, maxHeight, slots（物流站的额外格子：keepFree 留增产剂的空格） }。
  * 结果统计记在 L.reroute：{ nets 截数, kept 留着原来的路的, switched 换了站或口的原料接线, flipped 翻过来的段, pops A* 出堆合计,
- *   meets 相遇 [进门时, 重走完, 修补完（修补跑了才有）], reverted 相遇修补退回原来的路的截数, ms }
+ *   meets 相遇 [进门时, 重走完, 修补完（修补跑了才有）], reverted 相遇修补退回原来的路的截数, gated 当场验收没收的新路（开了 gate 才有）, ms }
  */
 export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = null, maxWidth = null, maxHeight = null, slots = null } = {}) {
   const t0 = performance.now();
@@ -1057,6 +1060,42 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     return dup;
   };
 
+  // —— 相遇的账 ——
+  // 守门比的那个相遇（beltStats 的 meet）另记一本（meetLedger）：相遇修补（五）拿它数进门时和重走完的，
+  // 每截当场验收（opts.gate，下面的 admit）一路跟着收下的新路改。两样都不开时不建
+  const tally = opts.repair || opts.gate ? (() => {
+    const KW = GW + 2; // 格的编号左右各多留一列，±1 不会绕到别的行
+    const pros = L.proLines || [];
+    let NR = 0;
+    const chainRun = []; // 第 ci 条链的主链是第几条，劈开的几半接着排
+    for (const info of chainInfo) {
+      chainRun.push(NR);
+      NR += 1 + info.extra.length;
+    }
+    const proRun = NR;
+    NR += pros.length;
+    const led = meetLedger(NR, KW);
+    // 有不在网格里或不是整数的格（不会）：记 led.bad，不修补也不验收
+    const keyOf = (x, y) => {
+      if (Number.isInteger(x) && Number.isInteger(y) && inb(x, y)) return (y - Y0 + 1) * KW + (x - X0 + 1);
+      led.bad = true;
+      return -1;
+    };
+    const put = (r, t, d) => led.put(r, keyOf(t[0], t[1]), d);
+    // 进门时：链还是原来的格子（chainSpans 列的，和 chainTiles 一样）
+    chainInfo.forEach((info, ci) => {
+      for (const t of info.main) put(chainRun[ci], t, 1);
+      info.extra.forEach((e, k) => {
+        for (const t of e) put(chainRun[ci] + 1 + k, t, 1);
+      });
+    });
+    pros.forEach((p, k) => {
+      for (const t of p.cells) put(proRun + k, t, 1);
+    });
+    const pm0 = led.pairs();
+    return { led, NR, keyOf, put, runOf: (n) => chainRun[n.chain], pm0, meet0: led.total(pm0) };
+  })() : null;
+
   // 一截写回去之前先在表里放上它的新路
   const setupMs = performance.now() - t0;
   const order = nets.slice().sort((a, b) => b.old.length - a.old.length || a.id - b.id);
@@ -1064,6 +1103,34 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   let selfFix = 0;
   const totalBudget = opts.budget > 0 ? opts.budget : Infinity;
   const sameRoute = (a, b) => a.length === b.length && a.every((t, k) => t[0] === b[k][0] && t[1] === b[k][1] && t[2] === b[k][2]);
+  // 每截当场验收（opts.gate）：gatePm 是现在每一对带的相遇、gateNow 是全图合计，跟着收下的新路改
+  const gatePm = opts.gate ? new Map(tally.pm0) : null;
+  let gateNow = tally ? tally.meet0 : 0;
+  let gated = 0;
+  /**
+   * 这一截换成新路 r 以后，全图相遇（守门的口径）不超过进门时的数就收下（改账），返回 true；超了不收、账不动，返回 false。
+   * 换了站口的原料接线，站口和站身边那两格跟着换，一起算；掉头只是换接段的哪一头，段的格子不变
+   */
+  const admit = (n, r) => {
+    const { led, keyOf } = tally;
+    const port = n.type === 'feed' ? r.start.port : null;
+    const moved = !!port && (port.k !== n.station.k || port.slot !== n.station.slot);
+    if (!moved && sameRoute(r.tiles, n.route)) return true;
+    const key = (t) => keyOf(t[0], t[1]);
+    const del = n.route.map(key);
+    const add = r.tiles.map(key);
+    if (moved) {
+      del.push(key(n.portCell), key(n.start));
+      add.push(key(port.cell), keyOf(gx(r.start.c), gy(r.start.c)));
+    }
+    if (led.bad) return true;
+    const run = tally.runOf(n);
+    const sw = led.swap(gatePm, run, del, add);
+    if (gateNow + sw.d > tally.meet0) return false;
+    led.commit(gatePm, run, del, add, sw.after);
+    gateNow += sw.d;
+    return true;
+  };
   let passesRun = 0;
   for (let pass = 0; pass < opts.passes; pass++) {
     passesRun++;
@@ -1109,6 +1176,9 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         n.left = totalBudget;
         r = search(n, avoid);
       }
+      // 每截当场验收：没收下的留着现在这条（后面几遍别的截挪开了再找）
+      const refused = !!(r && gatePm && !admit(n, r));
+      if (refused) r = null;
       if (r) {
         if (!sameRoute(r.tiles, n.route) || !!r.goal.flip || (r.start.port && (r.start.port.k !== n.station.k || r.start.port.slot !== n.station.slot))) changed++;
         n.route = r.tiles;
@@ -1120,7 +1190,8 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         }
         n.flipped = !!r.goal.flip;
         n.goal = [r.goal.x, r.goal.y];
-      } else {
+      } else if (refused) gated++;
+      else {
         kept++;
         if (n.left < 0) n.dead = true;
       }
@@ -1154,98 +1225,12 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   let meets = null; // [进门时, 重走完]，修补跑了再加一个修补完的
   let reverted = 0;
   const tRepair = performance.now();
-  if (opts.repair) {
-    const KW = GW + 2; // 格的编号左右各多留一列，±1 不会绕到别的行
-    let bad = false; // 有不在网格里或不是整数的格（不会）：不修
-    const keyOf = (x, y) => {
-      if (Number.isInteger(x) && Number.isInteger(y) && inb(x, y)) return (y - Y0 + 1) * KW + (x - X0 + 1);
-      bad = true;
-      return -1;
-    };
-    const pros = L.proLines || [];
-    let NR = 0;
-    const chainRun = []; // 第 ci 条链的主链是第几条，劈开的几半接着排
-    for (const info of chainInfo) {
-      chainRun.push(NR);
-      NR += 1 + info.extra.length;
-    }
-    const proRun = NR;
-    NR += pros.length;
-    const runOf = (n) => chainRun[n.chain];
-    const pkOf = (a, b) => (a < b ? a * NR + b : b * NR + a);
-    // 每条带各格走过几次（cnt），每格有哪几条（at）
-    const cnt = Array.from({ length: NR }, () => new Map());
-    const at = new Map();
-    const put = (r, t, d) => {
-      const k = keyOf(t[0], t[1]);
-      if (k < 0) return;
-      const m = cnt[r];
-      const v = (m.get(k) ?? 0) + d;
-      if (v < 0) {
-        bad = true;
-        return;
-      }
-      if (v) m.set(k, v);
-      else m.delete(k);
-      if (d > 0 && v === 1) {
-        const l = at.get(k);
-        if (l) l.push(r);
-        else at.set(k, [r]);
-      } else if (d < 0 && !v) {
-        const l = at.get(k);
-        l.splice(l.indexOf(r), 1);
-        if (!l.length) at.delete(k);
-      }
-    };
-    // 一组格按相邻连成几处
-    const comps = (keys) => {
-      const left = new Set(keys);
-      let m = 0;
-      for (const k0 of keys) {
-        if (!left.delete(k0)) continue;
-        m++;
-        const q = [k0];
-        while (q.length) {
-          const k = q.pop();
-          for (const k2 of [k + 1, k - 1, k + KW, k - KW]) if (left.delete(k2)) q.push(k2);
-        }
-      }
-      return m;
-    };
-    // 每一对的相遇（对 → 几处）
-    const pairMeets = () => {
-      const lists = new Map();
-      for (const [k, rs] of at) {
-        if (rs.length < 2) continue;
-        for (let i = 0; i < rs.length; i++)
-          for (let j = i + 1; j < rs.length; j++) {
-            const pk = pkOf(rs[i], rs[j]);
-            const l = lists.get(pk);
-            if (l) l.push(k);
-            else lists.set(pk, [k]);
-          }
-      }
-      const pm = new Map();
-      for (const [pk, keys] of lists) pm.set(pk, comps(keys));
-      return pm;
-    };
-    const sum = (pm) => {
-      let s = 0;
-      for (const v of pm.values()) s += v;
-      return s;
-    };
-    // 进门时：链还是原来的格子（chainSpans 列的，和 chainTiles 一样）
-    chainInfo.forEach((info, ci) => {
-      for (const t of info.main) put(chainRun[ci], t, 1);
-      info.extra.forEach((e, k) => {
-        for (const t of e) put(chainRun[ci] + 1 + k, t, 1);
-      });
-    });
-    pros.forEach((p, k) => {
-      for (const t of p.cells) put(proRun + k, t, 1);
-    });
-    const pm0 = pairMeets();
-    const meet0 = sum(pm0);
+  if (gatePm) {
+    // 当场验收：账已经是重走完的，相遇不比进门时多，用不着修补
+    if (!tally.led.bad) meets = [tally.meet0, gateNow];
+  } else if (tally) {
+    const { led, NR, keyOf, put, runOf, pm0, meet0 } = tally;
+    const { cnt } = led;
     // 重走完：每截原来的格子换成新路；换了站的原料接线，站口和站身边那格也换（同下面写回的 stub）
     for (const n of nets) {
       const r = runOf(n);
@@ -1258,10 +1243,10 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         put(r, n.start, 1);
       }
     }
-    const pm = pairMeets();
-    const meet1 = sum(pm);
-    if (!bad) meets = [meet0, meet1];
-    if (!bad && meet1 > meet0) {
+    const pm = led.pairs();
+    const meet1 = led.total(pm);
+    if (!led.bad) meets = [meet0, meet1];
+    if (!led.bad && meet1 > meet0) {
       const byRun = new Map();
       for (const n of nets) {
         const r = runOf(n);
@@ -1276,13 +1261,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         for (let i = 1; i < P.length; i++) if (same2(P[i], P[i - 1]) && P[i][2] !== P[i - 1][2]) k++;
         return k;
       };
-      // 两条带共用的格连成几处（A、B：格 → 次数）
-      const shared = (A, B) => {
-        const [S, T] = A.size <= B.size ? [A, B] : [B, A];
-        const keys = [];
-        for (const k of S.keys()) if (T.has(k)) keys.push(k);
-        return keys.length ? comps(keys) : 0;
-      };
+      const key = (t) => keyOf(t[0], t[1]);
       // 这一截换成 route（[x, y, h]，两头之间）在现在的占用里行不行：先把它自己拆掉（边换版），逐格按 search 的规矩查，查完照原样放回去
       const fits = (n, route) => {
         unlay(n.marks);
@@ -1318,52 +1297,32 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
           if (v <= (pm0.get(pk) ?? 0)) continue;
           const a = Math.floor(pk / NR);
           const b = pk - a * NR;
-          for (const [r, s] of [[a, b], [b, a]]) for (const n of byRun.get(r) ?? []) if (!cand.has(n) && pure(n) && n.route.some((t) => cnt[s].has(keyOf(t[0], t[1])))) cand.add(n);
+          for (const [r, s] of [[a, b], [b, a]]) for (const n of byRun.get(r) ?? []) if (!cand.has(n) && pure(n) && n.route.some((t) => cnt[s].has(key(t)))) cand.add(n);
         }
         let best = null;
         for (const n of [...cand].sort((p, q) => p.id - q.id)) {
-          // 退回以后全图相遇变多少：只有这一截所在那条带和这一截新旧格子上的那几条配的对会变
+          // 退回以后全图相遇变多少（meetLedger 的 swap）
           const r = runOf(n);
-          const A = new Map(cnt[r]);
-          const bump = (t, d) => {
-            const k = keyOf(t[0], t[1]);
-            const v = (A.get(k) ?? 0) + d;
-            if (v > 0) A.set(k, v);
-            else A.delete(k);
-          };
-          for (const t of n.route) bump(t, -1);
-          for (const t of n.old) bump(t, 1);
-          const near = new Set();
-          for (const t of [...n.route, ...n.old]) for (const s of at.get(keyOf(t[0], t[1])) ?? []) if (s !== r) near.add(s);
-          let d = 0;
-          const after = [];
-          for (const s of near) {
-            const v = shared(A, cnt[s]);
-            after.push([s, v]);
-            d += v - (pm.get(pkOf(r, s)) ?? 0);
-          }
+          const del = n.route.map(key);
+          const add = n.old.map(key);
+          const { d, after } = led.swap(pm, r, del, add);
           if (d >= 0) continue;
           const dl = liftsOf(n, n.old) - liftsOf(n, n.route);
           const dn = n.old.length - n.route.length;
           if (best && (d > best.d || (d === best.d && (dl > best.dl || (dl === best.dl && dn >= best.dn))))) continue;
           if (!fits(n, n.old)) continue;
-          best = { n, r, d, dl, dn, after };
+          best = { n, r, d, dl, dn, del, add, after };
         }
         if (!best) break;
         const { n, r } = best;
         undo.push([n, n.route]);
-        for (const t of n.route) put(r, t, -1);
-        for (const t of n.old) put(r, t, 1);
-        for (const [s, v] of best.after) {
-          if (v) pm.set(pkOf(r, s), v);
-          else pm.delete(pkOf(r, s));
-        }
+        led.commit(pm, r, best.del, best.add, best.after);
         relay(n, n.old);
         now += best.d;
       }
       // 退不到进门时的数，或者退得一截都没变（和原图一样）：都换回新路
       const moved = (n) => !sameRoute(n.route, n.old) || !same2(n.start, n.from.start) || !same2(n.goal, n.from.goal) || (n.flips ?? 0) % 2 || (n.type === 'feed' && !same2(n.portCell, n.from.portCell));
-      const back = bad || now > meet0 || !nets.some(moved);
+      const back = led.bad || now > meet0 || !nets.some(moved);
       if (back) for (const [n, route] of undo.reverse()) relay(n, route);
       else reverted = undo.length;
       meets.push(back ? meet1 : now);
@@ -1419,8 +1378,117 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   }
   const flipped = nets.reduce((a, n) => a + (n.flips ?? 0) % 2, 0);
   cropToContent(L);
-  L.reroute = { nets: nets.length, passes: passesRun, kept, switched, flipped, selfFix, pops, mapPops, mapMs: Math.round(mapMs), powMs: Math.round(powMs), setupMs: Math.round(setupMs), passMs: Math.round(passMs), meets, reverted, repairMs: Math.round(repairMs), ms: Math.round(performance.now() - t0) };
+  L.reroute = { nets: nets.length, passes: passesRun, kept, switched, flipped, selfFix, pops, mapPops, mapMs: Math.round(mapMs), powMs: Math.round(powMs), setupMs: Math.round(setupMs), passMs: Math.round(passMs), meets, reverted, ...(gatePm ? { gated } : null), repairMs: Math.round(repairMs), ms: Math.round(performance.now() - t0) };
   return L;
+}
+
+/**
+ * 相遇的账，口径同 beltStats 的 meet（守门比的那个数）：NR 条带（每条链的主链、劈开的那半、增产剂带各一条），记每条带各格走过几次（cnt）、
+ * 每格有哪几条带（at）；一对带共用的格按相邻连成几处就是几次相遇。格用编号记：左右相邻差 1、上下相邻差 KW（每行左右各留一列空号，±1 不会绕到别的行）。
+ *   put(r, k, d)：第 r 条带在格 k 多走 d 次（负的是少走）；次数成了负的记 bad（账不能用了）
+ *   pairs()：整张重数，每一对的相遇（pk(a, b) → 几处）；total(pm) 合计
+ *   swap(pm, r, del, add)：第 r 条带少走 del、多走 add（格的编号各一串，可以重复）以后全图相遇变多少。只有这条带和这些格上别的带配的那几对
+ *     共用的格会变，只重数这几对；返回 { d, after: [[另一条带, 这一对新的相遇], …] }，账不动
+ *   commit(pm, r, del, add, after)：照 swap 的结果改账和 pm
+ */
+export function meetLedger(NR, KW) {
+  const cnt = Array.from({ length: NR }, () => new Map());
+  const at = new Map();
+  const led = { cnt, at, bad: false };
+  const pk = (a, b) => (a < b ? a * NR + b : b * NR + a);
+  const put = (r, k, d) => {
+    if (k < 0) return;
+    const m = cnt[r];
+    const v = (m.get(k) ?? 0) + d;
+    if (v < 0) {
+      led.bad = true;
+      return;
+    }
+    if (v) m.set(k, v);
+    else m.delete(k);
+    if (d > 0 && v === 1) {
+      const l = at.get(k);
+      if (l) l.push(r);
+      else at.set(k, [r]);
+    } else if (d < 0 && !v) {
+      const l = at.get(k);
+      l.splice(l.indexOf(r), 1);
+      if (!l.length) at.delete(k);
+    }
+  };
+  // 一组格按相邻连成几处
+  const comps = (keys) => {
+    const left = new Set(keys);
+    let m = 0;
+    for (const k0 of keys) {
+      if (!left.delete(k0)) continue;
+      m++;
+      const q = [k0];
+      while (q.length) {
+        const k = q.pop();
+        for (const k2 of [k + 1, k - 1, k + KW, k - KW]) if (left.delete(k2)) q.push(k2);
+      }
+    }
+    return m;
+  };
+  const pairs = () => {
+    const lists = new Map();
+    for (const [k, rs] of at) {
+      if (rs.length < 2) continue;
+      for (let i = 0; i < rs.length; i++)
+        for (let j = i + 1; j < rs.length; j++) {
+          const p = pk(rs[i], rs[j]);
+          const l = lists.get(p);
+          if (l) l.push(k);
+          else lists.set(p, [k]);
+        }
+    }
+    const pm = new Map();
+    for (const [p, keys] of lists) pm.set(p, comps(keys));
+    return pm;
+  };
+  const total = (pm) => {
+    let s = 0;
+    for (const v of pm.values()) s += v;
+    return s;
+  };
+  // 两条带共用的格连成几处（A、B：格 → 次数）
+  const shared = (A, B) => {
+    const [S, T] = A.size <= B.size ? [A, B] : [B, A];
+    const keys = [];
+    for (const k of S.keys()) if (T.has(k)) keys.push(k);
+    return keys.length ? comps(keys) : 0;
+  };
+  const swap = (pm, r, del, add) => {
+    const A = new Map(cnt[r]);
+    const bump = (k, d) => {
+      const v = (A.get(k) ?? 0) + d;
+      if (v > 0) A.set(k, v);
+      else A.delete(k);
+    };
+    for (const k of del) bump(k, -1);
+    for (const k of add) bump(k, 1);
+    const near = new Set();
+    for (const k of del) for (const s of at.get(k) ?? []) if (s !== r) near.add(s);
+    for (const k of add) for (const s of at.get(k) ?? []) if (s !== r) near.add(s);
+    let d = 0;
+    const after = [];
+    for (const s of near) {
+      const v = shared(A, cnt[s]);
+      after.push([s, v]);
+      d += v - (pm.get(pk(r, s)) ?? 0);
+    }
+    return { d, after };
+  };
+  const commit = (pm, r, del, add, after) => {
+    for (const k of del) put(r, k, -1);
+    for (const k of add) put(r, k, 1);
+    for (const [s, v] of after) {
+      if (v) pm.set(pk(r, s), v);
+      else pm.delete(pk(r, s));
+    }
+  };
+  return Object.assign(led, { pk, put, pairs, total, swap, commit });
 }
 
 /**
@@ -1434,6 +1502,11 @@ export function beltStats(L) {
     runs.push(t.main, ...t.extra);
   }
   for (const p of L.proLines || []) runs.push(p.cells);
+  return runStats(runs);
+}
+
+/** 一组带子（每条一串 [x, y, z]）的带子量，各项见 beltStats */
+export function runStats(runs) {
   let nodes = 0, air = 0, lifts = 0, top = 0, turns = 0;
   const at = new Map(); // "x,y" → 这一格有哪几条（序号）
   runs.forEach((t, ri) => {

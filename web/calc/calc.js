@@ -191,7 +191,7 @@ const BASE = {
 };
 let tabs = []; // [{ id, name, state }]，第一个是「总页面」（别的页面归档时目标并进这里），不能删
 let active = 0;
-let state; // 当前这一档的设置，就是 tabs[active].state（改坏了撤回时会换成新对象，save() 再放回去）
+let state; // 当前这一档的设置，就是 tabs[active].state（commit 改设置时换成新对象，save() 再放回去）
 
 // 科技选项全站同步：顶栏的传送带、四类设备、增产剂（等级和喷法）存在 localStorage 的 dsphc-tech，蓝图生成器（web/src/app.js）也读写这一份。
 // 哪个页面改了（这一页的哪一档、别的标签页、蓝图生成器、英文入口），每一档和别的页面马上跟着换，下次打开也照它。
@@ -403,7 +403,8 @@ function solve() {
   const order = [...runs.values()].sort((a, b) => Math.min(...a.by.map(depthOf)) - Math.min(...b.by.map(depthOf)));
 
   // 要的量 = 目标 + 下游工厂的原料 + 喷涂用的增产剂；每组工厂按「要的减去别的配方顺带产出的」最缺的那种产物定 x。
-  // 一层一层往下传，几遍就稳了；增产剂喷自己这种环每圈小一截，也收得住。两个配方互相当原料、越算越大的（如重整精炼配 X 射线裂解）算不出来
+  // 一层一层往下传，几遍就稳了；增产剂喷自己这种环每圈小一截，也收得住。收不住的（别的配方顺带出的抵掉需要时会来回跳）交给 fixedPoint 直接解；
+  // 它也解不出的（两个配方互相当原料、越算越大，如重整精炼配 X 射线裂解）才算不出来
   const charges = sp ? sp.sprays * (1 + sp.extra) - 1 : 1;
   const flows = () => {
     const need = new Map();
@@ -425,6 +426,11 @@ function solve() {
     return { need, made, sprayUse };
   };
   let bad = false;
+  // 认循环（Brent）：第 1、2、4、8……轮末存一份各组的 x，之后每轮和它逐位比。下一轮的 x 只由这一轮的 x 定，
+  // 逐位重复了就会永远转下去，每步挪的都不小于 1e-12、x 也都有限（不然当时就停了），照旧也是跑满轮数记 bad，
+  // 所以提前收手不改结果。fixedPoint 的解不看进来时的 x，当场试和跑满再试一样；试不出时它把 x 原样放回，接着跑完，留下的数也一样
+  let saved = null;
+  let tried = false;
   for (let it = 0; ; it++) {
     const { need, made } = flows();
     let moved = 0;
@@ -443,7 +449,22 @@ function solve() {
       bad = true;
       break;
     }
+    if (tried) continue;
+    if (saved) {
+      let j = order.length - 1; // 从后往前比：靠近原料的几组最后才稳，头几项先比不出不同
+      while (j >= 0 && Object.is(order[j].x, saved[j])) j--;
+      if (j < 0) {
+        if (plainOnly) {
+          bad = true;
+          break;
+        }
+        tried = true;
+        if (fixedPoint(order, goals, sp, charges, flows)) break;
+      }
+    }
+    if (it > 0 && (it & (it - 1)) === 0) saved = order.map((u) => u.x);
   }
+  if (bad && !plainOnly && !tried && fixedPoint(order, goals, sp, charges, flows)) bad = false;
   const { need, made, sprayUse } = flows();
 
   for (const u of runs.values()) {
@@ -513,6 +534,112 @@ function solve() {
 }
 
 /**
+ * solve() 收不住时的后备：直接解同一组方程 x = max(0, 这组管的每种物品（要的 − 别的配方顺带出的）÷ 自己每次出的量)。
+ * 策略迭代：先定每组由哪一项顶着（不开工，或它管的某一种物品），照这个定法解线性方程组（那种物品正好够：出的 = 要的），
+ * 再按解出的 x 用页面那条更新式重新定，定法不变就是不动点。几项并列时不换，免得在并列的几项间打转。
+ * 解不唯一或无解（方程组奇异）、x 为负、定法转回见过的、轮数到顶、代回去对不上，都放弃，不挑解。
+ * 解出来就把各组的 x 写进去、返回 true；放弃时各组的 x 原样留着
+ */
+function fixedPoint(order, goals, sp, charges, flows) {
+  const n = order.length;
+  const keep = order.map((u) => u.x);
+  const goal = new Map();
+  for (const g of goals) goal.set(g.name, (goal.get(g.name) || 0) + g.rate);
+  // 每种物品的净产出（出的 − 要的，不含目标）对各组 x 的系数，同 flows()
+  const coef = new Map();
+  const row = (name) => coef.get(name) || coef.set(name, new Array(n).fill(0)).get(name);
+  order.forEach((u, j) => {
+    const k = u.r.kind === '射线接收塔' ? 1 / u.a : 1;
+    let fed = 0;
+    for (const q of u.r.in) {
+      row(q.name)[j] -= q.n * k;
+      fed += q.n * k;
+    }
+    if (u.mode) row(sp.name)[j] -= fed / charges;
+    for (const o of u.r.out) row(o.name)[j] += o.n * u.v;
+  });
+  // 有得选的组：管两种以上物品，或者它管的物品别的组也出。其余的组只管一种、又只有它出，要的不会是负数，
+  // max(0, ·) 不起作用，永远由那种物品顶着（它解出负数只是别的组定法不对带出来的，跟着关掉会来回转）
+  const makers = new Map();
+  for (const u of order) for (const o of u.r.out) makers.set(o.name, (makers.get(o.name) || 0) + 1);
+  const free = order.map((u) => u.by.length > 1 || u.by.some((name) => makers.get(name) > 1));
+  // 页面那条更新式走一步：每组各项的值，[0] 是不开工；mags 是每一项相减前的量级（舍入噪声跟着它走，比大小时的容差按它算）
+  let mags = null;
+  const step = (x) => {
+    order.forEach((u, j) => (u.x = x[j]));
+    const { need, made } = flows();
+    const term = (u, name, f) => {
+      const own = u.r.out.find((y) => y.name === name).n * u.v;
+      return f(need.get(name) || 0, made.get(name) || 0, own) / own;
+    };
+    mags = order.map((u, j) => [0, ...u.by.map((name) => term(u, name, (a, b, own) => a + b + own * Math.abs(x[j])))]);
+    return order.map((u, j) => [0, ...u.by.map((name) => term(u, name, (a, b, own) => a - (b - own * x[j])))]);
+  };
+  // 列主元高斯消元；奇异返回 null。不开工的组直接写 0（消元剩下的噪声会在正好抵完的物品上带偏定法）
+  const linear = (pick) => {
+    const m = order.map((u, j) => {
+      const r = pick[j] ? [...row(u.by[pick[j] - 1])] : new Array(n).fill(0);
+      if (!pick[j]) r[j] = 1;
+      r.push(pick[j] ? goal.get(u.by[pick[j] - 1]) || 0 : 0);
+      return r;
+    });
+    let scale = 0;
+    for (const r of m) for (let c = 0; c < n; c++) scale = Math.max(scale, Math.abs(r[c]));
+    for (let c = 0; c < n; c++) {
+      let p = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+      if (!(Math.abs(m[p][c]) > 1e-12 * scale)) return null;
+      [m[c], m[p]] = [m[p], m[c]];
+      for (let r = c + 1; r < n; r++) {
+        const f = m[r][c] / m[c][c];
+        if (f) for (let k = c; k <= n; k++) m[r][k] -= f * m[c][k];
+      }
+    }
+    const x = new Array(n).fill(0);
+    for (let c = n - 1; c >= 0; c--) {
+      let s = m[c][n];
+      for (let k = c + 1; k < n; k++) s -= m[c][k] * x[k];
+      x[c] = s / m[c][c];
+    }
+    return x.map((v, j) => (pick[j] ? v : 0));
+  };
+  // 从「每组都由它管的第一种物品顶着」出发（从都不开工出发，副产物一圈圈抵来抵去时会转回原处）
+  let pick = new Array(n).fill(1);
+  let x = linear(pick);
+  let done = false;
+  const seen = new Set([pick.join()]);
+  for (let round = 0; x && round < 100; round++) {
+    const vals = step(x);
+    const tol = (j, m) => 1e-12 * (1 + Math.abs(vals[j][m]) + mags[j][m]);
+    const next = pick.map((p, j) => {
+      if (!free[j]) return p;
+      let best = p;
+      for (let m = 0; m < vals[j].length; m++) if (vals[j][m] > vals[j][best] + tol(j, best) + tol(j, m)) best = m;
+      return best;
+    });
+    if (next.every((p, j) => p === pick[j])) {
+      done = true;
+      break;
+    }
+    const sig = next.join();
+    if (seen.has(sig)) break;
+    seen.add(sig);
+    pick = next;
+    x = linear(pick);
+  }
+  if (done) {
+    const top = Math.max(0, ...x.map(Math.abs));
+    if (x.every((v) => Number.isFinite(v) && v > -1e-9 * (1 + top))) {
+      x = x.map((v) => Math.max(0, v));
+      const vals = step(x);
+      if (vals.every((v, j) => Math.abs(Math.max(...v) - x[j]) / (1 + Math.abs(Math.max(...v))) <= 1e-9)) return true;
+    }
+  }
+  order.forEach((u, j) => (u.x = keep[j]));
+  return false;
+}
+
+/**
  * 顶栏增产剂的几种喷法：extra 全增产、speed 全加速（同以前），machines 设备最少、power 用电最少（这两种每组工厂自己挑）。
  * 自己挑的：从全增产出发，一组一组换到别的档，合计少了就留下，直到换哪组都不再少（比台数、用电，都不取整）。
  * 照整条线挑，不看哪几行自己选过（那几行盖在挑好的上面），所以改一行不会让别的行跟着变；同一份设置挑过就不再挑。
@@ -523,6 +650,7 @@ const WAYS = ['machines', 'power', 'extra', 'speed']; // 菜单里的顺序：�
 const PICKING = new Set(['machines', 'power']);
 let autoMode = new Map(); // 现在这一页挑好的：配方 key → 'speed' | 'extra' | 'none'
 const picksCache = new Map();
+let plainOnly = false; // 挑喷法的头一遍：solve() 不走后备 fixedPoint
 function picksFor(s) {
   const way = s.spray.mode;
   const goals = s.goals.filter((g) => g.name && g.rate > 0);
@@ -533,7 +661,6 @@ function picksFor(s) {
   if (picks) return picks;
   const keepState = state;
   const keepMode = autoMode;
-  picks = autoMode = new Map();
   state = { ...s, sprayOf: {} };
   try {
     const sp = SPRAY[s.spray.level];
@@ -545,28 +672,35 @@ function picksFor(s) {
     };
     // 每组能换的档：设备最少只在增产、加速里挑；用电最少三档都试（只能增产的燃料发电阵列只在增产、不喷里挑）
     const options = (r) => ({ machines: r.noExtra || r.onlyExtra ? [] : ['extra', 'speed'], power: r.noExtra ? ['speed', 'none'] : r.onlyExtra ? ['extra', 'none'] : ['extra', 'speed', 'none'] })[way];
-    let cur = score();
-    const rows = [...cur.res.runs.values()].filter((u) => u.mode && options(u.r).length > 1).map((u) => [u.r.key, options(u.r)]);
-    for (const [k, o] of rows) picks.set(k, o[0]);
-    if (rows.length) cur = score();
-    for (let pass = 0, moved = true; moved && pass < 20; pass++) {
-      moved = false;
-      for (const [k, o] of rows) {
-        let best = picks.get(k);
-        for (const m of o) {
-          if (m === best) continue;
-          picks.set(k, m);
-          const t = score();
-          if (t.n < cur.n * (1 - 1e-9)) {
-            cur = t;
-            best = m;
-            moved = true;
+    // 先只认迭代收得住的组合挑一遍，挑得出就用它；一个都收不住才让后备解出来的组合也参加、重挑一遍
+    for (const plain of [true, false]) {
+      plainOnly = plain;
+      picks = autoMode = new Map();
+      let cur = score();
+      const rows = [...cur.res.runs.values()].filter((u) => u.mode && options(u.r).length > 1).map((u) => [u.r.key, options(u.r)]);
+      for (const [k, o] of rows) picks.set(k, o[0]);
+      if (rows.length) cur = score();
+      for (let pass = 0, moved = true; moved && pass < 20; pass++) {
+        moved = false;
+        for (const [k, o] of rows) {
+          let best = picks.get(k);
+          for (const m of o) {
+            if (m === best) continue;
+            picks.set(k, m);
+            const t = score();
+            if (t.n < cur.n * (1 - 1e-9)) {
+              cur = t;
+              best = m;
+              moved = true;
+            }
           }
+          picks.set(k, best);
         }
-        picks.set(k, best);
       }
+      if (cur.n < Infinity) break;
     }
   } finally {
+    plainOnly = false;
     state = keepState;
     autoMode = keepMode;
   }
@@ -1059,17 +1193,23 @@ function update({ goals = false, toolbar = false } = {}) {
   fillWays();
   drawExt();
 }
-/** 改设置：改完算不出来（两个配方互相当原料、越算越大）就撤回 */
+/** 改设置：改完算不出来（两个配方互相当原料、越算越大）就撤回；返回改没改成 */
 function commit(change, parts) {
-  const before = JSON.stringify(state);
+  // 改在副本上：撤回时原来那份（上一次的结果 last 里的目标还指着它）一个字没动，挑好的喷法也放回去
+  const keep = state;
+  const keepMode = autoMode;
+  state = JSON.parse(JSON.stringify(keep));
   change();
   if (RECIPES.length) pickAuto();
   if (RECIPES.length && solve().bad) {
-    state = JSON.parse(before);
+    state = keep;
+    autoMode = keepMode;
     toast('这样选，两种物品会互相当原料、越算越多，算不出来，已经改回去了');
-    return;
+    $('.toast').dataset.undone = '1';
+    return false;
   }
   update(parts);
+  return true;
 }
 
 // ---------- 分档：最上面一行，像浏览器的标签页 ----------
@@ -1908,6 +2048,7 @@ function toast(msg, action, ms = 0) {
     document.body.append(t);
   }
   t.replaceChildren(msg);
+  delete t.dataset.undone;
   if (action) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -2151,12 +2292,31 @@ $('#body').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.closest?.('.n-edit')) e.target.blur();
 });
 
+// 产量框：边打边算；改成这个数算不出来就撤回（框里的字先不动，还在打字），失焦或回车时框里的数对不上就写回现在的产量
+const rateBox = (e) => (e.target.matches?.('input[data-i]') && state.goals[Number(e.target.dataset.i)] ? Number(e.target.dataset.i) : -1);
+// 拿到焦点（或回车、失焦）时记下这个目标的产量：打到半路算不出来时回到它，不停在半路上碰巧算得出的数
+let rateFrom = null;
+$('#goals').addEventListener('focusin', (e) => {
+  const i = rateBox(e);
+  if (i >= 0) rateFrom = { i, rate: state.goals[i].rate };
+});
 $('#goals').addEventListener('input', (e) => {
-  const i = Number(e.target.dataset.i);
-  if (!state.goals[i]) return;
+  const i = rateBox(e);
+  if (i < 0) return;
   const v = parseFloat(e.target.value);
-  state.goals[i].rate = Number.isFinite(v) && v > 0 ? v : 0;
-  update();
+  if (commit(() => (state.goals[i].rate = Number.isFinite(v) && v > 0 ? v : 0))) {
+    const t = $('.toast'); // 接着打、算得出了：刚才那句「改回去了」还挂着就收起来
+    if (t?.dataset.undone && !t.hidden) hideToast(t);
+    return;
+  }
+  if (rateFrom?.i === i && state.goals[i].rate !== rateFrom.rate) commit(() => (state.goals[i].rate = rateFrom.rate));
+});
+$('#goals').addEventListener('change', (e) => {
+  const i = rateBox(e);
+  if (i < 0) return;
+  const v = parseFloat(e.target.value);
+  if ((Number.isFinite(v) && v > 0 ? v : 0) !== state.goals[i].rate) e.target.value = state.goals[i].rate || '';
+  rateFrom = { i, rate: state.goals[i].rate };
 });
 
 document.addEventListener('keydown', (e) => {

@@ -651,22 +651,25 @@ export function typesetStates(graph, usable = null, caps = null, stations = 0, g
       if (!widths.includes(W)) widths.push(W);
     }
   const states = [];
-  for (const seq of seqs) for (const W of widths) states.push({ seq, W, ...typeset(graph, seq, W, caps) });
+  // 初始排法不留断行缓存 dp（typeset 返回的）：几百个初始排法各存一份、每个帮手线程都存着，大线上很占内存
+  // （宇宙矩阵 1500 每个线程约 0.6 GB，6000 约 9 GB）；搜索从它出发走第一步时没有 dp 就从头断行，结果一样
+  const bare = ({ dp, ...st }) => st;
+  for (const seq of seqs) for (const W of widths) states.push({ seq, W, ...bare(typeset(graph, seq, W, caps)) });
   // 二维谱排序：每种行宽按它大约排几行切带
   for (const W of widths) {
     const seq = expand(spectralSnake(graph, Math.max(1, Math.round(total / W))));
-    states.push({ seq, W, ...typeset(graph, seq, W, caps) });
+    states.push({ seq, W, ...bare(typeset(graph, seq, W, caps)) });
   }
   // 电力感应塔时每个初始解再多一份「没有自带空列的组全开供电缝」：大线行里一长串熔炉、化工厂没处放塔，从全开缝出发让搜索往回关
   if (gapsOn) {
     const all = graph.groups.filter((g) => gapChunk(g) > 0).map((g) => g.id).sort();
-    if (all.length) for (const st of states.slice()) states.push({ seq: st.seq, W: st.W, gaps: all, ...typeset(graph, st.seq, st.W, caps, null, all) });
+    if (all.length) for (const st of states.slice()) states.push({ seq: st.seq, W: st.W, gaps: all, ...bare(typeset(graph, st.seq, st.W, caps, null, all)) });
   }
   if (stations > 0)
     for (const st of states.slice())
       for (const alternate of [false, true]) {
         const bays = spreadBays(st.rows.length, stations, alternate);
-        if (bays.length) states.push({ seq: st.seq, W: st.W, bays, ...(st.gaps ? { gaps: st.gaps } : {}), ...typeset(graph, st.seq, st.W, caps, bays, st.gaps) });
+        if (bays.length) states.push({ seq: st.seq, W: st.W, bays, ...(st.gaps ? { gaps: st.gaps } : {}), ...bare(typeset(graph, st.seq, st.W, caps, bays, st.gaps)) });
       }
   return states;
 }

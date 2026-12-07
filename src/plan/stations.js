@@ -3,7 +3,7 @@
 import { chainTiles } from '../emit/blueprint.js';
 import { translateLayout } from './coordinates.js';
 import { sprayGuards } from './layout/elevation.js';
-import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES } from '../gamedata.js';
+import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, SUBSTATION_DISK, powerCells, diskReach, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES } from '../gamedata.js';
 import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap, zoneEw } from './layout/shared.js';
 
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
@@ -930,6 +930,43 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       undo.push(A, i, A[i]);
       A[i] = b;
     };
+    // 判死用：每个口带子也能走的格子（自己那截高架和出入口格、替它留着的头顶，同寻路的 ignore），网格下标
+    const passOf = new Map();
+    if (prune && base) for (const p of ports) {
+      const leg = L.legs[p.leg];
+      const pass = leg.cells.map((q) => gridIndex(base, cell(...q)));
+      if (!leg.direct) pass.push(gridIndex(base, cell(leg.edge, leg.py, 0)));
+      for (const k of keepOf.get(p.leg) ?? []) pass.push(gridIndex(base, k));
+      passOf.set(p, pass.filter((i) => i >= 0));
+    }
+    /**
+     * 站位 s 上还没接的口（order 第 pk 个起）一定接不上时返回 true：还能用的站口比这些口少。每个口要占一个站口；
+     * 站口能用要它那 3 格（地面）在网格里、没有别的带子（这几个口自己能走的格子不算），站口外那格不是设施、分拣器。
+     * 接好的线只会多挡，所以这时寻路也一定接不上（只是必要条件，结果不变）。不够的多半是站贴着工厂、几面站口被堵。
+     * pass 是这几个口能走的格子，先不算：不算也够就不用算
+     */
+    const doomed = (s, order, pk, freeSlots) => {
+      const need = order.length - pk;
+      const count = (pass) => {
+        let n = 0;
+        for (const q of STATION_PORTS) {
+          if (!freeSlots.has(q.slot)) continue;
+          let ok = true;
+          for (let d = 0; d <= 2 && ok; d++) {
+            const x = s.x + q.dx + q.nx * d;
+            const y = s.y + q.dy + q.ny * d;
+            ok = x >= 0 && y >= 0 && x < W && y < H && !(base.belts[y * W + x] && !pass?.has(y * W + x));
+          }
+          const i = (s.y + q.dy + q.ny * 2) * W + s.x + q.dx + q.nx * 2;
+          if (ok && !base.solid[i] && !base.ground[i]) n++;
+        }
+        return n;
+      };
+      if (count(null) >= need) return false;
+      const pass = new Set();
+      for (let k = pk; k < order.length; k++) for (const i of passOf.get(order[k])) pass.add(i);
+      return count(pass) < need;
+    };
     for (const s of candidates) {
       // 这个站位得分的下限（站本身已经把外框撑到这么大，接线只会撑得更大，接线代价都不是负的）：下限加上已接的代价
       // 不比最好站位的得分低，这个站位就不可能被选上（要严格更低才换），后面的口不用再接
@@ -968,6 +1005,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
         const p = order[pk];
         if (prune && best && floor + cost >= best.score) break; // 注定选不上：少接几个口，下面按没接全跳过
         if (prune && best && floor + cost + rest[pk] >= best.score + 1e-6) break; // 加上还没接的下限也注定选不上（见 rest）
+        if (prune && doomed(s, order, pk, freeSlots)) break; // 还没接的口一定接不上（见 doomed）：不再寻路，下面按没接全跳过
         // 这个口的接线代价不比 need 低时，接上之后（加上后面几个口的下限）注定选不上，这个站位直接放弃（多加 1e-6 盖住浮点舍入）
         const need = prune && best ? best.score - floor - cost - rest[pk + 1] + 1e-6 : Infinity;
         // chosen 只记代价低于 need 的接法（都不低于 need 时 chosen 是空的，同样放弃）
@@ -1166,6 +1204,78 @@ export function cropToContent(L) {
   }
   L.belts += (L.pilers || []).length; // 集装机那一格拆成两节带子
   return L;
+}
+
+/**
+ * 给供电让位：站的接线压着 nodes 这组供电设施位的，拆了绕开这些位置重接。站位、站口、接到带子的哪一头都不变，只换中间那截路；
+ * 别的带子不动。压着的接线都重接上才算数：返回 { layout: 改好的一份布局 }（source 不动），供电设施位记在它的 powerReserve 里跟着平移；
+ * 有一条接不上返回 { failed: 那条接线在 L.legs 的下标 }（调用方把它当挪不了的再选一组设施位）；没有压着的、站口那几格压着的、
+ * 改完超了宽长上限的返回 null。
+ * nodes：设施中心 [{x, y}]（L 的坐标）；itemId：设施的物品编号（占几格、卫星配电站顶盘那一圈不让带子过，见 plan/power.js）；
+ * keep：每条接线从站口起挪不了的格数（plan/power.js 的 STUB_KEEP）
+ */
+export function clearStubs(source, nodes, { type, itemId, keep = 3, maxLevel = 6, maxWidth = null, maxHeight = null } = {}) {
+  const L = structuredClone(source);
+  // 四周留几格给接线绕（最后裁掉没用到的）
+  const PAD = 4;
+  translateLayout(L, PAD, PAD);
+  L.width += 2 * PAD;
+  L.height += 2 * PAD;
+  const W = L.width, H = L.height;
+  const sites = nodes.map((n) => ({ x: n.x + PAD, y: n.y + PAD }));
+  // 设施占的格（不分高度）和卫星配电站顶盘那一圈里顶盘那几层
+  const taken = new Set();
+  const ring = new Set();
+  for (const n of sites) {
+    for (const [x, y] of powerCells(itemId, n.x, n.y)) taken.add(key(x, y));
+    if (itemId !== 2212) continue;
+    const r = diskReach(zoneEw(L) ?? 1); // 按纬度区排时东西向够得更远
+    for (let z = 1; z <= maxLevel; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) ring.add(cell(n.x + dx, n.y + dy, z));
+  }
+  const hits = ([x, y, z]) => taken.has(key(x, y)) || ring.has(cell(x, y, z));
+  const moves = [];
+  L.legs.forEach((l, li) => {
+    if (l.stub && l.station && l.stub.slice(keep).some(hits)) moves.push(li);
+  });
+  if (!moves.length) return null;
+  // 站口那几格压着设施位的挪不了
+  if (moves.some((li) => L.legs[li].stub.slice(0, keep).some(hits))) return null;
+  const O = obstacles(L);
+  for (const st of L.stations) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) O.solid.add(key(st.x + dx, st.y + dy));
+  for (const k of taken) O.solid.add(k);
+  for (const k of ring) O.belts.add(k);
+  // 要挪的接线先都拆掉（站口那几格留着：站口外那一格是它自己重接的起点，别的接线不能从上面过），再一条条重接：短的先接
+  for (const li of moves) for (const c of L.legs[li].stub.slice(keep)) O.belts.delete(cell(...c));
+  O.grid = obstacleGrid(O, W, H, maxLevel);
+  moves.sort((a, b) => L.legs[a].stub.length - L.legs[b].stub.length || a - b);
+  for (const li of moves) {
+    const l = L.legs[li];
+    const p = L.ports.find((q) => q.leg === li);
+    const q = STATION_PORTS.find((s) => s.slot === l.station.slot);
+    const start = l.stub[keep - 1];
+    const dir = dirIndex(q.nx, q.ny);
+    // 终点和过了终点链往哪走，同接站（attachStations0）：直接接到段头的看段的流向，研究站夹带看带尾，退回原来出入口格的看原来那段高架
+    let endDir;
+    if (!l.direct) endDir = portDir(p, l);
+    else if (l.gap != null) {
+      const e = gapEnd(L, l);
+      endDir = dirIndex(-e.dx, -e.dy);
+    } else {
+      const seg = L.segments[p.kind === 'in' ? l.to : l.from];
+      endDir = p.kind === 'in' ? dirIndex(seg.dir, 0) : dirIndex(-seg.dout, 0);
+    }
+    const path = withBudget(Infinity, () => pathfind(start, [p.x, p.y, 0], O, W, H, maxLevel, dir, new Set([cell(...start)]), endDir));
+    if (!path || path === CUT) return { failed: li };
+    l.stub = [...l.stub.slice(0, keep - 1), ...path.cells.slice(0, -1)];
+    for (const c of l.stub.slice(keep)) {
+      O.belts.add(cell(...c));
+      gridSet(O.grid, O.grid.belts, cell(...c), 1);
+    }
+  }
+  L.powerReserve = { type, itemId, nodes: sites };
+  cropToContent(L);
+  if ((maxWidth && L.width > maxWidth) || (maxHeight && L.height > maxHeight)) return null;
+  return { layout: L };
 }
 
 /**

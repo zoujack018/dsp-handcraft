@@ -7,7 +7,6 @@ import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
 import { buildGraph } from '../../src/plan/graph.js';
 import { fitSplits } from '../../src/plan/splitfit.js';
-import { BELTLESS_OVER } from './limits.js';
 import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, SPRAY_POWER } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
 import { validate } from '../../src/plan/validate.js';
@@ -131,12 +130,14 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 // core：用哪个内核（src/plan/index.js 的 planCore；routeOptions.core 写明的为准），不写是主干内核。标准、细档 'auto'：先排版内核，
 // 第 2 段搜完还不可行换主干内核、从排版内核最好那张热启动（docs/history.md「内核分档」）；快档不用：面积不省、更费时。
 // 细档 autoSegments 4：排版内核搜满 4 段还不可行才换（大线常在第 3、4 段才排出）
+// 细档 fresh 2：整次排完没达标、是连续几段没进步停下的，换新种子从头再排一整次，最多再排 2 次（src/plan/index.js 的 planFresh）；
+// holdHoles 2：估的站位让供电（src/plan/route.js 的 holdHoles，只在细档开）
 // 细档 aspectTarget 1.78：排版内核的行宽瞄着横的 16:9（src/plan/index.js 的 planFrame；设了宽、长上限时不瞄，长宽比上限比它小时按上限）；
 // 不瞄时大线上排版内核会挑 3 行、400 来格宽的长条，到后处理又排不成
 const EFFORT = {
   quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 } },
   normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto' },
-  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78 },
+  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, fresh: 2, holdHoles: 2 },
 };
 
 // 别的网页带来的物品和配方（嵌在量产量化计算器里时，那边新出的物品随方案带过来，见 web/src/handoff.js 的 defs）。
@@ -147,6 +148,8 @@ function takeDefs(d) {
   defs = d;
   extraItems.push(...addGameData(d).items);
 }
+/** 木材、植物燃料：只能手采，物品陈列里不放，也没有图标（配方里用到时照常认名字，画线条图形） */
+const HAND_GATHERED = new Set([1030, 1031]);
 const LAST_ROW = Math.max(...vanilla.items.filter((x) => Math.floor(x.GridIndex / 1000) === 1).map((x) => Math.floor((x.GridIndex % 1000) / 100)));
 
 /**
@@ -184,8 +187,9 @@ function catalog(raw = []) {
       row: k >= 0 ? LAST_ROW + 1 + Math.floor(k / 14) : Math.floor((gi % 1000) / 100),
       col: k >= 0 ? 1 + (k % 14) : gi % 100,
       type: it.type,
-      icon: vanilla.items.find((x) => x.ID === it.id)?.IconName ?? '',
+      icon: HAND_GATHERED.has(it.id) ? '' : vanilla.items.find((x) => x.ID === it.id)?.IconName ?? '',
       status,
+      ...(HAND_GATHERED.has(it.id) && { hidden: true }),
     });
   }
   return out;
@@ -445,18 +449,21 @@ function makePool() {
     const queue = [];
     const waiting = new Map();
     let seq = 0;
+    let paused = false;
     const pump = () => {
-      while (idle.length && queue.length) {
+      while (!paused && idle.length && queue.length) {
         const w = idle.pop();
         const job = queue.shift();
         waiting.set(job.id, job);
         w.postMessage({ type: 'task', id: job.id, task: job.task });
       }
     };
-    const workers = Array.from({ length: threads }, () => {
+    let workers = [];
+    const spawn = () => {
       const w = new Worker(helperUrl);
       if (defs) w.postMessage({ type: 'defs', defs });
       w.onmessage = (ev) => {
+        if (!workers.includes(w)) return; // 暂停时关掉的线程迟到的回话：那份活已经放回队列了
         const { id, result, error, progress } = ev.data;
         const job = waiting.get(id);
         if (!job) return;
@@ -473,14 +480,17 @@ function makePool() {
       };
       w.onerror = (e) => {
         e.preventDefault?.();
+        if (!workers.includes(w)) return;
         for (const job of waiting.values()) job.reject(new Error(e.message || '帮手线程出错'));
         waiting.clear();
       };
       idle.push(w);
       return w;
-    });
+    };
+    const size = threads;
+    workers = Array.from({ length: size }, spawn);
     pool = {
-      size: workers.length,
+      size,
       run: (task) => new Promise((resolve, reject) => {
         queue.push({ id: ++seq, task, resolve, reject });
         pump();
@@ -488,10 +498,29 @@ function makePool() {
       // 取消本轮生成：停掉所有帮手线程（正在跑的退火没法中途叫停，只能整个关掉），没做完的活都按出错退回；下次生成再新开
       stop: () => {
         for (const w of workers) w.terminate();
+        workers = [];
         for (const job of [...waiting.values(), ...queue.splice(0)]) job.reject(new Error('已停止'));
         waiting.clear();
         pool = null;
       },
+      // 暂停（排有带的超时，页面的 beltTimeout）：停掉帮手线程，手上没做完的活按派出的先后放回队列最前面，排图流程原地等着、算完的都留着；
+      // 继续（resume，页面的「强制继续」）时重开同样多的帮手线程接着派。每份活的输入是定的，重做出来的一样，所以结果和不停一样
+      pause: () => {
+        if (paused) return;
+        paused = true;
+        for (const w of workers) w.terminate();
+        workers = [];
+        idle.length = 0;
+        queue.unshift(...[...waiting.values()].sort((a, b) => a.id - b.id));
+        waiting.clear();
+      },
+      resume: () => {
+        if (!paused) return;
+        paused = false;
+        workers = Array.from({ length: size }, spawn);
+        pump();
+      },
+      paused: () => paused,
     };
   } catch {
     pool = false;
@@ -782,6 +811,7 @@ function previewer(id, est, restarts, threads, maxMs) {
 }
 let curPreview = null; // 正在跑的那份规划的实时预览（页面的 watch 消息找它）
 let activeId = 0;
+let pausedId = null; // 排有带的超时暂停着的那一份（页面的 beltTimeout）：页面「强制继续」时接着排，开别的排图、取消时停掉
 const cancelled = new Set(); // 页面取消了的请求（取消本轮生成）：搜索那边后来再出结果就不发了
 const PREVIEW_EVERY = 25000; // 预览的图多久换一张
 
@@ -866,7 +896,6 @@ async function run(p, id = 0) {
 /**
  * 生成前的预告（选完目标、改了选项就看到，写在「生成蓝图」下面），参数和 run() 一样：
  *   machines、byFactory：建筑几台、按工厂分（研究站按实际台数，叠起来的每层都是一台）；
- *   big：凑台数之前的台数超没超 BELTLESS_OVER（超了页面出无带蓝图，app.js 的 bigLine）；只有直接生成那一支给；
  *   seconds：预计用时，同开搜前的 estimateSeconds（帮手线程还没开时照 makePool 的条件猜几个）；分馏塔阵列不用搜，为 0；
  *   power：工厂满负荷用电（还没排，分拣器、喷涂机、物流站不算）；
  *   chainItems：不设外部供应时这条线用到的物品（目标、中间产物、原料），页面左栏只列当前产线用得上的外部供应、新配方；算不出来为 null
@@ -934,17 +963,14 @@ function forecast(p) {
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, ...rare };
     }
     const base = calculate(lineInput(p, targets, frac));
-    // 有带的规划器只排直接生成、不超过 BELTLESS_OVER 台的线（app.js 的 flatMode、bigLine），凑台数（同 run()）只对它们做，台数、用电和生成出来的一样；
-    // 无带蓝图照原来的台数出。big 按凑之前的台数判：凑完多出一两台越过上限的线照样排有带的
-    const big = base.units.reduce((n, u) => n + (u.labs ?? u.count), 0) > BELTLESS_OVER;
-    const calc = big || p.layout === 'flat' ? base : fitSplits(base, capOptions(p));
+    // 直接生成（有带的规划器排的）凑整台数（同 run()），台数、用电和生成出来的一样；无带蓝图照原来的台数出
+    const calc = p.layout === 'flat' ? base : fitSplits(base, capOptions(p));
     const by = new Map();
     for (const u of calc.units) by.set(u.factory, (by.get(u.factory) ?? 0) + (u.labs ?? u.count));
     const est = estimateSeconds(calc, EFFORT[p.effort || 'normal'], p, helperCount());
     const e = powerDemand(calc, { sorters: 0 }, { sorter: Number(p.sorter) });
     return {
       machines: [...by.values()].reduce((n, x) => n + x, 0),
-      big,
       byFactory: [...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       seconds: (est.search + est.finish) * est.segs,
       power: forecastPower(e.idle, e.work, e.sprayExtra),
@@ -965,6 +991,7 @@ const AGAIN_SEED = 1000003;
 
 /** 排一张：搜索、出蓝图、检查，整理成页面要的结果 */
 async function planOne(calc, p, helpers, effort, restarts, onRound = null, preview = null) {
+  const myId = activeId; // 这一份的编号（排的时候 activeId 可能换成后来的一份：暂停着的被新的一份停掉时）
   let plan;
   let options;
   let once;
@@ -1010,7 +1037,7 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
       try {
         return helpers ? await planLineAsync(calc, o, helpers) : planLine(calc, o);
       } catch (e) {
-        if (!helpers || e.item || cancelled.has(activeId)) throw e; // 取消本轮生成停掉的：不再重来
+        if (!helpers || e.item || cancelled.has(myId)) throw e; // 取消本轮生成停掉的：不再重来
         return planLine(calc, o); // 帮手线程中途出错：单线程重来
       }
     };
@@ -1202,6 +1229,7 @@ function describePlan(plan, calc, p, effort, threadCount) {
       // 出图的是哪个内核（p.core 写明的为准，不写按档位）；auto 换过的 coreSwitch 记着排版内核搜了几段、热启动没有（warm）
       core: plan.coreSwitch ? 'master' : (p.core || effort.core) === 'auto' ? 'typeset' : p.core || effort.core || 'master',
       coreSwitch: plan.coreSwitch ?? null,
+      fresh: plan.fresh ?? null, // 卡住时换新种子从头再排过（src/plan/index.js 的 planFresh）：排了几次、挑的第几次、每次的利用率
       splitFit: calc.splitFit ?? null, // 规划前给拆带凑不齐的组多放了几台（src/plan/splitfit.js），控制台的规划细节每项写一行
       power: L.power
         ? {
@@ -1789,9 +1817,28 @@ self.onmessage = async (ev) => {
     // 取消本轮生成：停掉帮手线程（makePool 的 stop），planOne 那边见 cancelled 就不再单线程重来。
     // 单线程回退（没有帮手线程）时正在跑的 planLine 停不下来，这条消息等它跑完才轮到，结果照常发出去，页面那边编号已经加了一、不认
     cancelled.add(msg.id);
-    if (activeId === msg.id) {
+    if (activeId === msg.id || pausedId === msg.id) {
       pool?.stop?.();
       curPreview = null;
+      if (pausedId === msg.id) pausedId = null;
+    }
+    return;
+  }
+  if (msg.type === 'pause') {
+    // 排有带的超时（页面的 beltTimeout）：暂停正在排的这一份（makePool 的 pause），回 paused 让页面接着出无带蓝图。
+    // 没有帮手线程（单线程回退）的停不了，不回话，页面等不到就整个换掉后台线程
+    if (activeId === msg.id && pool?.pause) {
+      pool.pause();
+      pausedId = msg.id;
+      self.postMessage({ type: 'paused', id: msg.id });
+    }
+    return;
+  }
+  if (msg.type === 'resume') {
+    // 页面「强制继续」：暂停着的那一份接着排
+    if (pausedId === msg.id) {
+      pausedId = null;
+      pool?.resume?.();
     }
     return;
   }
@@ -1818,6 +1865,12 @@ self.onmessage = async (ev) => {
       self.postMessage({ type: 'inspected', id: msg.id, data });
     }
     else if (msg.type === 'plan') {
+      // 还有暂停着的一份（页面没点强制继续就排别的）：先停掉，不然新的活排在暂停的队列里派不出去
+      if (pausedId != null && pausedId !== msg.id) {
+        cancelled.add(pausedId);
+        pausedId = null;
+        pool?.stop?.();
+      }
       planning++;
       let data;
       try {

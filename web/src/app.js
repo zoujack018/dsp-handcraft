@@ -10,7 +10,7 @@ import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/peri
 import { startTranslation } from './i18n/index.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
-import { BELTLESS_OVER } from './limits.js';
+import { BELT_TIME_LIMIT_MS, BELT_SKIP_FACTOR, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
@@ -44,10 +44,13 @@ let chainData = null;
 let forecastData = null; // 后台的预告（forecast）：建筑数、预计用时、用电、当前产线用到的物品；key 是问它时的设置
 let forecastId = 0;
 let forecastKey = ''; // 最近一次问预告用的设置（JSON）
-let forecastWait = null; // 点「生成蓝图」时在等的那份预告（要看建筑数定出哪种蓝图）
-// 建筑超过 BELTLESS_OVER 台的线出无带蓝图。后台的预告给了 big 就照它（按凑台数之前的台数判，worker.js 的 forecast），没给的按台数
-const bigLine = (d) => !!d && !d.error && !d.frac && (d.big ?? d.machines > BELTLESS_OVER);
-let bigNoticed = false; // 转无带蓝图的说明这次打开页面弹过了（之后只在状态栏说）
+let forecastWait = null; // 点「生成蓝图」时在等的那份预告（直接生成要看预计用时定先不先排有带的）
+let pausedPlan = null; // 超时暂停着的那一份有带的 { id, params }（后台 makePool 的 pause）：说明框左下角「强制继续」接着排
+let pauseWait = null; // 发了暂停、等后台回话（paused）：{ id, params, why, timer }
+let forcedParams = null; // 暂停不了、整个换掉后台线程的那一份的设置（带种子）：「强制继续」只能同一个种子从头排到底
+let benchMs = null; // 开页测速的中位毫秒（worker.js 的 runBench），没测成为 null
+let beltTimer = null; // 排有带的计时（beltTimeout），出结果、取消、出错（setBusy(false)）时清掉
+const BELT_LIMIT_TEST = 'dsp-handcraft:belt-limit'; // 试超时用：localStorage 里写秒数就按它（两个档位都是），不换算
 let forecastTimer = null;
 let autoSuggest = false;
 let firstVisit = false; // 第一次打开（没存过设置）：默认目标也先按建议补外部供应，和选目标时一样
@@ -88,21 +91,43 @@ function fallBack() {
   attach(inlineRunner());
   for (const m of pending.splice(0)) send(m);
 }
-try {
-  const w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
-  attach(w);
-  w.onerror = (e) => {
-    if (!ready) {
-      e.preventDefault?.();
-      fallBack();
-    } else {
-      setStatus(`后台计算出错：${e.message || '未知错误'}`, true);
-      if (busy) reportFail('crash', e.message || '未知错误', null, lastParams);
-      setBusy(false);
-    }
-  };
-} catch {
-  attach(inlineRunner());
+function startWorker() {
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
+    attach(w);
+    w.onerror = (e) => {
+      if (!ready) {
+        e.preventDefault?.();
+        fallBack();
+      } else {
+        setStatus(`后台计算出错：${e.message || '未知错误'}`, true);
+        if (busy) reportFail('crash', e.message || '未知错误', null, lastParams);
+        setBusy(false);
+      }
+    };
+  } catch {
+    attach(inlineRunner());
+  }
+}
+startWorker();
+/**
+ * 停掉后台线程（连同它开的帮手线程）换一个新的：排有带的超时时用，正在跑的退火、卡在一大段同步计算里的都能停下。
+ * 新的照开页时那样给 init、defs（物品目录页面已经有了，不再要）；它的测速没了，预计用时按参照机估，时限照旧按页面记的 benchMs。
+ * 整个跑在主线程上的（inlineRunner）停不了，只能发取消（有帮手线程时停得下，没有时等它跑完、结果不认）
+ */
+function restartWorker() {
+  if (runner?.inline) {
+    send({ type: 'cancel', id: reqId });
+    return;
+  }
+  try {
+    runner.terminate();
+  } catch {
+    /* 已经停了 */
+  }
+  startWorker();
+  send({ type: 'init', src: WORKER_SRC, threads: navigator.hardwareConcurrency || 4 });
+  if (state.defs) send({ type: 'defs', defs: state.defs });
 }
 // 测速（worker.js 的 runBench）：页面好了、闲下来时让后台测一次这台机器多快，开搜前的预计按它折算；每次打开页面只测一次，页面上不显示。
 // 后台线程打不开、整个跑在主线程上时不测（会让页面卡一下），预计按参照机算
@@ -132,7 +157,8 @@ function handle(m) {
     requestForecast();
     scheduleBench();
   } else if (m.type === 'bench') {
-    console.info(`[dsp-handcraft] 测速 ${Math.round(m.ms)} 毫秒（${m.threads} 个线程）`);
+    benchMs = m.ms;
+    console.info(`[dsp-handcraft] 测速 ${Math.round(m.ms)} 毫秒（${m.threads} 个线程），排有带的时限标准档 ${Math.round(beltTimeLimit('normal') / 1000)} 秒、美观档 ${Math.round(beltTimeLimit('fine') / 1000)} 秒，预计超过标准档 ${Math.round(beltSkipOver('normal') / 1000)} 秒、美观档 ${Math.round(beltSkipOver('fine') / 1000)} 秒的直接出无带`);
     requestForecast(); // 测完速，预告的用时按这台机器重算一次
   } else if (m.type === 'progress' && m.id === reqId) {
     progress = { ...progress, ...m, est0: progress?.est0 ?? m.est ?? null }; // est0 是开搜前报的第一个预计，之后不改
@@ -148,6 +174,8 @@ function handle(m) {
     renderExtChips(); // 只重画外部供应那一栏：renderSpec 会重建目标的产量输入框，正在输入时会丢焦点
   } else if (m.type === 'result' && m.id === reqId) {
     finish(m.data);
+  } else if (m.type === 'paused') {
+    onPaused(m.id);
   } else if (m.type === 'inspected' && m.id === inspectId) {
     const wait = flatWait;
     const keep = flatKeep;
@@ -781,7 +809,7 @@ const CONSUME_TIP = {
 };
 function renderCatalog() {
   const consume = state.page === 3;
-  const items = catalog.filter((x) => x.page === (consume ? 2 : state.page));
+  const items = catalog.filter((x) => !x.hidden && x.page === (consume ? 2 : state.page));
   if (!items.length) {
     $('slots').innerHTML = '<p class="hint">物品列表加载中…</p>';
     return;
@@ -1305,6 +1333,7 @@ let timer = null;
 let progress = null; // 后台报来的进度：{ est: 估算秒数, search: [完成, 总数], finish: [完成, 总数] }
 function setBusy(on) {
   busy = on;
+  if (!on) clearTimeout(beltTimer);
   $('go').disabled = on;
   $('go').textContent = on ? '正在排布…' : '生成蓝图';
   clearInterval(timer);
@@ -1465,7 +1494,7 @@ function renderForecast() {
   const d = forecastData;
   if (!d || d.error || !d.machines) return ($('forecast').textContent = '');
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
-  const rest = [d.seconds > 0 && !flatMode() && !bigLine(d) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
+  const rest = [d.seconds > 0 && !flatMode() && d.seconds * 1000 <= beltSkipOver(state.effort) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火（预计超过 beltSkipOver 的也直接出无带），不写用时
   // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）
   if (d.tower) rest.unshift(`产量 ${fmt(d.tower.rate * d.tower.sheets)}/分${d.tower.full ? `（满载 ${fmt(d.tower.full)} 带）` : ''}${d.tower.stack > 1 ? `（${d.tower.stack} 份叠成一张）` : ''}${d.tower.sheets > 1 ? `（要贴 ${d.tower.sheets} 张，每张 ${fmt(d.tower.rate)}/分）` : ''}`);
   $('forecast').textContent = `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
@@ -1488,31 +1517,130 @@ $('spec').addEventListener('submit', (e) => {
   saveSettings();
   if (flatMode()) return genFlat(); // 排法选了无带生成（量产计算器「生成无带蓝图」带过来的也是）：出无带蓝图
   const params = buildParams();
+  if (!directMode()) return plan(params); // 一塔一物、消耗页的阵列不用搜，不看预计用时
+  // 直接生成：建筑多少都先排有带的，排不完（beltTimeout）再改出无带蓝图；预计用时超过 beltSkipOver 的不先排，直接出无带
   $('go').disabled = true; // 等预告回来这一下别再点
   freshForecast(params).then((d) => {
     $('go').disabled = busy;
     if (busy) return;
-    if (bigLine(d)) return bigFlat(d.machines);
+    if (d && !d.error && !d.frac && d.seconds * 1000 > beltSkipOver(params.effort)) return skipToFlat(params, d.seconds);
     plan(params);
   });
 });
-/** 建筑超过 BELTLESS_OVER 台：出无带蓝图，第一次弹窗说为什么、怎么用 */
-function bigFlat(machines) {
-  genFlat();
-  $('flat-why').textContent = `这条线要 ${fmt(machines)} 台建筑，已经自动把任务路由到无带模式，无带模式会使用更少的传送带。`;
-  if (!bigNoticed) $('flat-dialog').showModal();
-  bigNoticed = true;
+/** 直接生成（有带的规划器排、超时转无带的那种）：不是无带生成、一塔一物、消耗页的阵列 */
+const directMode = () => !flatMode() && !towerMode() && !consumeMode();
+/** 这台电脑比用户那台慢几倍：开页测速和用户那台的比，夹在 BELT_TIME_FACTOR 里；没测成按 1 */
+function machineFactor() {
+  const k = benchMs > 0 ? benchMs / BELT_TIME_REF_BENCH_MS : 1;
+  return Math.min(BELT_TIME_FACTOR[1], Math.max(BELT_TIME_FACTOR[0], k));
 }
-/** 排有带的蓝图 */
-function plan(params) {
-  // 同样的输入再点一次换一个种子（对这张不满意，再点就换一张）；改了输入再回来也接着换，不重复
+/** 预告的预计用时超过这么久的直接出无带：这一档时限的 BELT_SKIP_FACTOR 倍（不算试超时用的 BELT_LIMIT_TEST）；预计用时本身也按这台的测速折算过 */
+const beltSkipOver = (effort) => (BELT_TIME_LIMIT_MS[effort] ?? BELT_TIME_LIMIT_MS.normal) * machineFactor() * BELT_SKIP_FACTOR;
+/** 预计用时太长：不先排有带的，直接出无带蓝图、弹说明框；「强制继续」用这组设置这次的种子把有带的排到底 */
+function skipToFlat(params, seconds) {
   const key = JSON.stringify(params);
   params.again = presses.get(key) ?? 0;
   presses.set(key, params.again + 1);
+  dropPaused();
+  forcedParams = params;
+  flatFallback(`这条线预计要排 ${fmt(Math.ceil(seconds))} 秒，已经自动改成无带模式，无带模式会使用更少的传送带。`);
+}
+/** 排有带的最多排多久（limits.js 的 BELT_TIME_LIMIT_MS，按档位）：用户的电脑上标准档 50 秒、美观档 100 秒，别的电脑乘 machineFactor */
+function beltTimeLimit(effort) {
+  try {
+    const t = Number(localStorage.getItem(BELT_LIMIT_TEST));
+    if (t > 0) return t * 1000;
+  } catch {
+    /* 读不到就照常算 */
+  }
+  return (BELT_TIME_LIMIT_MS[effort] ?? BELT_TIME_LIMIT_MS.normal) * machineFactor();
+}
+/**
+ * 排有带的到了时限还没排完：上报（记成没排出来，消息里写超时），请后台暂停这一份（帮手线程停下、排图流程原地等，「强制继续」接着排），
+ * 回话了就改出无带蓝图；3 秒没回话（没有帮手线程、卡在一大段同步计算里）就整个换掉后台线程，「强制继续」只能同一个种子从头排
+ */
+function beltTimeout(id, params, t0) {
+  if (!busy || id !== reqId) return;
+  const ms = Math.round(performance.now() - t0);
+  const sec = Math.round(ms / 1000);
+  reportFail('error', `排有带的超时：${sec} 秒没排完（${params.effort} 时限 ${Math.round(beltTimeLimit(params.effort) / 1000)} 秒），改出无带蓝图`, [`测速 ${benchMs == null ? '-' : Math.round(benchMs)} 毫秒，${navigator.hardwareConcurrency || '?'} 个线程`], params, ms);
+  setBusy(false);
+  const why = `有带的排了 ${fmt(sec)} 秒还没排完，已经自动改成无带模式，无带模式会使用更少的传送带。`;
+  send({ type: 'pause', id });
+  const timer = setTimeout(() => {
+    if (pauseWait?.id !== id) return;
+    pauseWait = null;
+    restartWorker();
+    reqId++; // 迟到的进度、结果都不认
+    forcedParams = params;
+    flatFallback(why);
+  }, 3000);
+  pauseWait = { id, params, why, timer };
+}
+/** 后台暂停好了（worker.js 的 pause）：出无带蓝图，说明框左下角「强制继续」接着排这一份 */
+function onPaused(id) {
+  if (pauseWait?.id !== id) return;
+  clearTimeout(pauseWait.timer);
+  pausedPlan = { id, params: pauseWait.params };
+  forcedParams = null;
+  const { why } = pauseWait;
+  pauseWait = null;
+  flatFallback(why);
+}
+/** 不要暂停着的那一份了（排别的、关了说明框没点强制继续）：让后台停掉，放掉它占的内存 */
+function dropPaused() {
+  if (pauseWait) {
+    clearTimeout(pauseWait.timer);
+    pauseWait = null;
+  }
+  if (pausedPlan) send({ type: 'cancel', id: pausedPlan.id });
+  pausedPlan = null;
+  forcedParams = null;
+}
+/** 改出无带蓝图，弹窗说为什么、怎么用；左下角「强制继续」每次都在，所以每次超时都弹 */
+function flatFallback(why) {
+  genFlat();
+  $('flat-why').textContent = why;
+  $('flat-dialog').showModal();
+}
+// 强制继续：不管时限把有带的排到底，排完换掉无带那张，排的时候照常能取消。暂停着的接着排（结果和当时不停一样）；
+// 暂停不了、整个换掉了后台线程的，用同一个种子从头排
+$('flat-force').addEventListener('click', () => {
+  if (busy) return;
+  if (pausedPlan) {
+    const { id, params } = pausedPlan;
+    pausedPlan = null;
+    lastParams = params;
+    reqId = id; // 接着认这一份的进度和结果
+    setBusy(true);
+    send({ type: 'resume', id });
+    return;
+  }
+  const p = forcedParams;
+  forcedParams = null;
+  if (p) plan(p, { force: true });
+});
+// 关了说明框（知道了、×、Esc）没点强制继续：暂停着的那一份不要了（点强制继续时它已经接着排了，这里没东西）
+$('flat-dialog').addEventListener('close', () => {
+  if (!busy) dropPaused();
+});
+/** 排有带的蓝图；force：强制继续（种子照 params.again 不换，不计时）。只有直接生成计时（一塔一物、消耗页的阵列不用搜，转无带也没意义） */
+function plan(params, { force = false } = {}) {
+  dropPaused(); // 暂停着的那一份不接着排了
+  // 同样的输入再点一次换一个种子（对这张不满意，再点就换一张）；改了输入再回来也接着换，不重复
+  if (!force) {
+    const key = JSON.stringify(params);
+    params.again = presses.get(key) ?? 0;
+    presses.set(key, params.again + 1);
+  }
   lastParams = params;
   setBusy(true);
   reqId++;
   send({ type: 'plan', id: reqId, params });
+  if (force || !directMode()) return;
+  const id = reqId;
+  const t0 = performance.now();
+  beltTimer = setTimeout(() => beltTimeout(id, params, t0), beltTimeLimit(params.effort));
 }
 
 $('suggest').addEventListener('click', () => {

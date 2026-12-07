@@ -674,9 +674,14 @@ function makeArchive(limit) {
   };
 }
 
-/** 第 s 轮退火：从第 s 个初始解出发（用完了就从扰动后的解出发），更新 archive，返回这一轮结束时的 best */
-function runRound(P, s, roundEnd, archive, best) {
+/**
+ * 第 s 轮退火：从第 s 个初始解出发（用完了就从扰动后的解出发），更新 archive，返回这一轮自己最好的那张。
+ * 每轮的 best 都从排序后第 0 个初始解记起，和前面几轮搜到什么无关（定点精修修的是它），两种驱动才一样；跨轮取最好的由调用的一方做
+ * （optimize、mergeRounds）。carried：单线程驱动前面几轮最好的那张，只给实时预览报「目前最好」用，不影响结果
+ */
+function runRound(P, s, roundEnd, archive, carried = null) {
   const { graph, routeOptions, evalState, cands, step, iterations, seed, snapshotMs, onSnapshot, warmCand } = P;
+  let best = keep(cands[0].st, cands[0].L);
   const rand = rng(seed + s * 1013);
   // 接力：偶数轮都从上一段最好那张（主干内核热启动时是排版内核最好那张）出发，起始温度低十倍，是在它附近细修；各轮靠各自的随机数分开。
   // 不先随机挪几步：大线挪一步整张重新断行，一条惩罚的图挪完常常变成几十条，低温退不回来
@@ -731,7 +736,9 @@ function runRound(P, s, roundEnd, archive, best) {
       if (now > roundEnd) break;
       if (now >= nextSnap) {
         nextSnap = now + snapshotMs;
-        onSnapshot({ graph, s, i, iterations, T: t0 * Math.pow(t1 / t0, i / iterations), layout: cur, cost: cur.cost, best: best.layout, bestCost: best.layout.cost, feasible: cur.feasible, accepted });
+        // 目前最好：这一轮的没超过前面几轮带下来的那张（carried）时报带下来的
+        const top = carried && !better(best.layout, carried.layout) ? carried.layout : best.layout;
+        onSnapshot({ graph, s, i, iterations, T: t0 * Math.pow(t1 / t0, i / iterations), layout: cur, cost: cur.cost, best: top, bestCost: top.cost, feasible: cur.feasible, accepted });
       }
     }
     T = t0 * Math.pow(t1 / t0, i / iterations);
@@ -817,7 +824,7 @@ function conclude(P, best, history, archive) {
 }
 
 /**
- * 单线程搜索：restarts 轮退火依次跑，存档和 best 多轮共用。
+ * 单线程搜索：restarts 轮退火依次跑，存档多轮共用；各轮各记各的 best，按轮次顺序取（严格更好才换），同 searchRounds + mergeRounds。
  * @returns {{layout: ReturnType<typeof route>, rows: string[][], pads: object, blocks: object, history: number[], candidates: object[]}}
  */
 export function optimize(graph, options = {}) {
@@ -830,7 +837,8 @@ export function optimize(graph, options = {}) {
   const history = [];
   for (let s = 0; s < P.restarts; s++) {
     const roundEnd = Math.min(deadline, Date.now() + (deadline - Date.now()) / Math.max(1, P.restarts - s));
-    best = runRound(P, s, roundEnd, archive, best);
+    const own = runRound(P, s, roundEnd, archive, best);
+    if (better(own.layout, best.layout)) best = own;
     history.push(best.layout.cost);
   }
   return conclude(P, best, history, archive);
@@ -848,14 +856,15 @@ export function searchRounds(graph, options = {}, rounds = []) {
     for (const c of P.cands) if (c.L) archive.remember(c.st, c.L);
     // 这个线程分到的几轮平分剩余时间
     const roundEnd = Math.min(deadline, Date.now() + (deadline - Date.now()) / Math.max(1, rounds.length - i));
-    const best = runRound(P, s, roundEnd, archive, keep(P.cands[0].st, P.cands[0].L));
+    const best = runRound(P, s, roundEnd, archive);
     return { s, best, archive: [...archive.map.values()] };
   });
 }
 
 /**
  * 合并各线程跑出来的轮次：按轮次顺序取 best（严格更好才换，和单线程一样平局留先跑的），
- * 存档按宽 × 高取代价最低的、保留前 candidateLimit 个。没有时间上限时结果与 optimize 完全一致。
+ * 存档按宽 × 高取代价最低的、保留前 candidateLimit 个。没有时间上限时结果与 optimize 一致，
+ * 只有存档满了以后、代价并列的候选留哪个可能不同（optimize 多轮共用一份存档，这里每轮一份再合并）。
  */
 export function mergeRounds(graph, options = {}, parts = []) {
   const P = prepare(graph, options);

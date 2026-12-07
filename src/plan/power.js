@@ -59,6 +59,8 @@ function occGrid(W, H, buf = null) {
 
 /** 目标没有 bid 这个键（物流站、喷涂机这些）；有 bid 键、值是 undefined 的照样留着键 */
 const NOBID = Symbol('nobid');
+/** 站的接线从站口起的头几格挪不了（站身里的两节和站口外那一格，plan/stations.js 的 stub）：给供电让位时也照样算占着 */
+export const STUB_KEEP = 3;
 /** 需要供电的目标：坐标、what、bid 分开按顺序存，搜索时只给落单的那几个生成对象 */
 const sink = () => ({ n: 0, x: [], y: [], what: [], bid: [] });
 const put = (T, x, y, what, bid) => {
@@ -74,11 +76,13 @@ const target = (T, i) => (T.bid[i] === NOBID ? { x: T.x[i], y: T.y[i], what: T.w
  * 被占的格子（不分高度）与需要供电的目标点。power 是供电设施的物品编号（决定能不能贴着工厂本体放）。
  * 工厂本体左右各多算 1 格（同一行两台之间那 1 格缝也算占用），除非实测过这种设施可以贴着这种工厂放
  * （gamedata.js 的 powerHugs：电力感应塔贴所有工厂；卫星配电站按 substationPad，第六张体积测试）。rowGaps=true 时一律不多算。
+ * skipStubs=true 时站的接线（leg.stub）除了站口那 STUB_KEEP 格都当空地：看把接线挪开以后能放在哪（plan/index.js 的 powerRoom）；
+ * keepStubs 里的那几条（L.legs 的下标）挪不了，照样算占着。
  */
-export function occupancy(L, { rowGaps = false, power = null } = {}) {
+export function occupancy(L, { rowGaps = false, power = null, skipStubs = false, keepStubs = null } = {}) {
   const occ = occGrid(L.width, L.height);
   const T = sink();
-  mark(L, rowGaps, power, occ, T);
+  mark(L, rowGaps, power, occ, T, skipStubs, keepStubs);
   const targets = [];
   for (let i = 0; i < T.n; i++) targets.push(target(T, i));
   return { occ, targets };
@@ -88,7 +92,7 @@ export function occupancy(L, { rowGaps = false, power = null } = {}) {
  * occupancy 的主体：被占的格子记进 occ，需要供电的目标按顺序记进 T（powerBands 搜索时直接用，不生成目标对象）。
  * 位图里第 x 列记在第 x + M 列
  */
-function mark(L, rowGaps, power, occ, T) {
+function mark(L, rowGaps, power, occ, T, skipStubs = false, keepStubs = null) {
   const { bits, GW, GH, M } = occ;
   const add = (x, y) => {
     const gx = x + M;
@@ -145,7 +149,7 @@ function mark(L, rowGaps, power, occ, T) {
       if (part.leg != null) {
         const l = L.legs[part.leg];
         if (l.kind === 'in' || l.kind === 'out') {
-          if (l.stub) cells(l.stub);
+          if (l.stub) cells(skipStubs && !keepStubs?.has(part.leg) ? l.stub.slice(0, STUB_KEEP) : l.stub);
           if (l.kind === 'in' && l.pre) cells(l.pre);
           if (!l.direct) add(l.edge, l.py);
         }
@@ -213,14 +217,17 @@ function mark(L, rowGaps, power, occ, T) {
 /**
  * 卫星配电站的顶盘比 3×3 底座宽：离中心 SUBSTATION_DISK.reach（2）格那一圈里，4.18~5.27 层的带子会撞（实测，game-rules 第 38 条）。
  * occupancy 记格子不分高度，只挡得住底座压着的带子；这里把这种高度的每节带子周围 3×3 也记进 occ，底座和它重叠的中心就不能放。
- * 只在放卫星配电站时用（placePower、fitPlacement；搜索里的 powerBands 不看高度），带子的范围和 plan/reroute.js 的 diskHits 一样
+ * 只在放卫星配电站时用（placePower、fitPlacement；搜索里的 powerBands 不看高度），带子的范围和 plan/reroute.js 的 diskHits 一样。
+ * skipStubs、keepStubs：站的接线能挪的那截不算（同 occupancy）
  */
-function markDisk(L, occ) {
+function markDisk(L, occ, skipStubs = false, keepStubs = null) {
   // 每节带子周围 r 格，加上底座半宽 1 正好是顶盘够得着的距离（赤道上两个方向都是 SUBSTATION_DISK.reach；按纬度区排时东西向更远，gamedata.js 的 diskReach）
   const R = diskReach(zoneEw(L) ?? 1);
   const [rx, ry] = [R.x - 1, R.y - 1];
+  const loose = new Set();
+  if (skipStubs) L.legs.forEach((l, li) => { if (l.stub && !keepStubs?.has(li)) for (const [x, y, z] of l.stub.slice(STUB_KEEP)) loose.add(`${x},${y},${z}`); });
   const scan = (t) => {
-    for (const [x, y, z] of t) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -rx; dx <= rx; dx++) for (let dy = -ry; dy <= ry; dy++) occ.add(x + dx, y + dy);
+    for (const [x, y, z] of t) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi && !(skipStubs && loose.has(`${x},${y},${z}`))) for (let dx = -rx; dx <= rx; dx++) for (let dy = -ry; dy <= ry; dy++) occ.add(x + dx, y + dy);
   };
   for (const ch of L.chains) {
     const t = chainTiles(L, ch);
@@ -300,7 +307,7 @@ export function powerBands(L, type, opt = {}) {
   const T = BUF.T;
   T.n = 0;
   const { rowGaps = false } = opt;
-  mark(L, rowGaps, spec.itemId, occ, T);
+  mark(L, rowGaps, spec.itemId, occ, T, !!opt.skipStubs, opt.keepStubs ?? null);
   const h = (spec.size - 1) / 2;
   const r = ringOf(spec); // 等于 h
   const band = 1 + h + r; // 外沿加地的宽度（等于设施边长）
@@ -419,7 +426,7 @@ export function placePower(L, type, opt = {}) {
   if (!spec) throw new Error(`未知供电方式 ${type}`);
   const { cover, link } = powerReach(type, opt);
   const { occ, targets } = occupancy(L, { ...opt, power: spec.itemId });
-  if (spec.itemId === 2212) markDisk(L, occ); // 顶盘那一圈让开 4.18~5.27 层的带子
+  if (spec.itemId === 2212) markDisk(L, occ, !!opt.skipStubs, opt.keepStubs ?? null); // 顶盘那一圈让开 4.18~5.27 层的带子
   const W = L.width;
   const H = L.height;
   const h = (spec.size - 1) / 2;
@@ -542,6 +549,48 @@ export function placePower(L, type, opt = {}) {
     const band = 1 + h + ringOf(spec);
     const fits = (sd) => (sd === 'left' || sd === 'right' ? !opt.maxWidth || W + band <= opt.maxWidth : !opt.maxHeight || H + band <= opt.maxHeight);
     if (need.size) add(SIDES.filter((sd) => !plan.ext[sd] && fits(sd)));
+  }
+  // 还有够不着的：能盖住它的空位都和已选的某一座挨得太近（贪心先挑了旁边那格）。把挨着的那一两座换成这个空位，
+  // 只要它们独占的目标这个空位都盖得住；换一次够得着的只多不少，换到换不动为止
+  if (need.size) {
+    const cnt = new Map();
+    for (const c of nodes) for (const i of c.cov) cnt.set(i, (cnt.get(i) || 0) + 1);
+    let again = true;
+    while (again && need.size) {
+      again = false;
+      for (const t of [...need]) {
+        const tg = targets[t];
+        if (!finite(tg)) continue;
+        let swap = null;
+        for (const c of inner) {
+          if ((c.x - tg.x) ** 2 + (c.y - tg.y) ** 2 > r2 || nodes.includes(c)) continue;
+          const clash = nodes.filter((n) => !apart(spec, n, c));
+          if (!clash.length || clash.length > 2 || clash.some((n) => fixed.has(n))) continue;
+          c.cov ??= covers(c);
+          const set = new Set(c.cov);
+          // 挨着的那几座独占的目标（别的设施都盖不到的）这个空位得全盖住
+          const held = new Map();
+          for (const n of clash) for (const i of n.cov) held.set(i, (held.get(i) || 0) + 1);
+          let ok = true;
+          for (const [i, k] of held) if (cnt.get(i) === k && !set.has(i)) { ok = false; break; }
+          if (!ok) continue;
+          let gain = 0;
+          for (const i of c.cov) if (need.has(i)) gain++;
+          if (!swap || gain > swap.gain || (gain === swap.gain && clash.length < swap.clash.length)) swap = { c, clash, gain };
+        }
+        if (!swap) continue;
+        for (const n of swap.clash) {
+          for (const i of n.cov) cnt.set(i, cnt.get(i) - 1);
+          nodes.splice(nodes.indexOf(n), 1);
+        }
+        for (const i of swap.c.cov) {
+          cnt.set(i, (cnt.get(i) || 0) + 1);
+          need.delete(i);
+        }
+        nodes.push(swap.c);
+        again = true;
+      }
+    }
   }
   // 倒序删掉多余的：它覆盖的目标别的设施都覆盖了
   const count = new Map();
