@@ -15,7 +15,7 @@
 // 喷涂机：骑在太阳帆（火箭）带的地面直段上、朝向顺着带子，压着的那格和前后各两格都是同一方向的直带、上面没有分拣器取料，
 //   背后那格正上方第 1 层有增产剂带；站里的增产剂要设成需求（第 102 条）。
 // 供电：弹射器（发射井）中心、分拣器取料那头、物流站中心、喷涂机、全息信标都在覆盖半径内，供电设施彼此连得上（半径同 plan/power.js）；没放供电设施不查。
-import { fromStr } from '../codec/parser.js';
+import { fromStr } from '../vendor/codec/parser.js';
 import { powerReach, CELL_M } from '../plan/power.js';
 import { LEVEL_M, narrowestEW } from '../gamedata.js';
 

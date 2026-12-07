@@ -663,11 +663,15 @@ function* planFrame(calc, options) {
     // 排版内核的候选带着队、行宽、站位、供电缝（seq…），下一段接力用（见下面 warmOf）
     return list.slice(0, options.finishCount ?? 6).map(({ layout, rows, pads, blocks, streets, seq, W, bays, gaps }) => ({ layout, rows, pads, blocks, streets, ...(seq ? { seq, W, bays, gaps } : {}) }));
   };
+  // 利用率只看地面占得满不满：一长条单行利用率也能不低，面积却大得多。
+  // 所以没设宽 / 长 / 长宽比上限时，比 4:1 还瘦长的（lanky）不算达标，搜出来是这样的也加重面积再搜一轮（见下面）
+  const free = !routeOptions.maxWidth && !routeOptions.maxHeight && !routeOptions.maxAspect;
+  const lanky = (L) => free && Math.max(L.width, L.height) > 4 * Math.min(L.width, L.height);
   /**
    * 挑候选：先找代价最小的那个；传送带不超过它 (1 + BELT_SLACK) 倍的候选里，利用率达标的挑代价最小的，
    * 都不达标时挑「代价 + 8 × 差额」最小的（差额 = 达标还缺几格被占用的地）。
    */
-  const choose = (list) => {
+  const pickOf = (list) => {
     const ok = list.filter((c) => c.layout.feasible);
     const use = ok.length ? ok : list;
     const base = use.reduce((a, b) => (b.layout.finalCost < a.layout.finalCost ? b : a));
@@ -677,6 +681,19 @@ function* planFrame(calc, options) {
     const met = kept.filter((c) => short(c.layout) <= 0);
     if (met.length) return met.reduce((a, b) => (b.layout.finalCost < a.layout.finalCost ? b : a));
     return kept.reduce((a, b) => (b.layout.finalCost + 8 * short(b.layout) < a.layout.finalCost + 8 * short(a.layout) ? b : a));
+  };
+  /**
+   * 细长最后（routeOptions.lankyLast，默认关，写 true 开）：照 pickOf 挑中的太细长、手里又有不细长的可行候选时，只在那些里照同样的规矩再挑一次。
+   * 带子少的细长条常比方正的便宜，不这样的话挑中了又判不达标，接着搜还是挑细长的；别的情况照旧。
+   * 默认关：换上的那张带子多多少没有上限，小线会换成带子多一成、竖长的图
+   */
+  const choose = (list) => {
+    const p = pickOf(list);
+    if (routeOptions.lankyLast === true && lanky(p.layout)) {
+      const wide = list.filter((c) => c.layout.feasible && !lanky(c.layout));
+      if (wide.length) return pickOf(wide);
+    }
+    return p;
   };
 
   // 后处理重走只做挑中的那张时（routeOptions.reroute 的 mode 'pick'，默认，见最后）：每个候选的后处理多记一份供电之前的布局（finishOne 的 keepPre）
@@ -819,10 +836,6 @@ function* planFrame(calc, options) {
   // planCore 的内核 'auto' 用：搜完第 giveUpAfter 段最好那张还不可行就不往下搜了，交回去换主干内核，带上这张的行、块、空列给主干内核热启动
   const giveUp = () => rounds >= (options.giveUpAfter ?? Infinity) && !pick.layout.feasible;
   const handBack = () => ({ gaveUp: true, searchRounds: rounds, ms: Date.now() - t, warm: pick.rows?.length ? { rows: pick.rows, blocks: pick.blocks, pads: pick.pads } : null });
-  // 利用率只看地面占得满不满：一长条单行利用率也能不低，面积却大得多。
-  // 所以没设宽 / 长 / 长宽比上限时，搜出来比 4:1 还瘦长的也加重面积再搜一轮
-  const free = !routeOptions.maxWidth && !routeOptions.maxHeight && !routeOptions.maxAspect;
-  const lanky = (L) => free && Math.max(L.width, L.height) > 4 * Math.min(L.width, L.height);
   // 每段搜完报给 onRound（网页的进度条、考卷的逐段记录）：罚分合计、是否太细长只给考卷分析「什么时候该认输」用
   const roundInfo = () => ({ round: rounds, space: pick.layout.space.space, feasible: !!pick.layout.feasible, target, pen: pick.layout.penalties.reduce((a, x) => a + (x.amount ?? 0), 0), lanky: lanky(pick.layout) });
   // 可行优先：最好那张还不可行时，加重面积只会把图挤得更密、更难可行，这时面积权重不加，换个种子再搜；可行了才加重面积去压利用率

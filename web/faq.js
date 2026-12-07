@@ -3,7 +3,6 @@
 // 写法：lead、a 是一段一个字符串的纯文字；只认一种标记 [文字](网址)，网址写相对这一页的（calc/ 在两种语言的入口上都对）或 https:// 开头的。
 // 游戏里的按钮、科技名照游戏自带的文字写（粘贴蓝图代码 / Paste Blueprint Code，批量建造 / Mass Construction），页面上的按钮名照页面写。
 
-const REPO = 'https://github.com/zoujack018/dsp-handcraft';
 const DSQ = 'https://github.com/122474363/DSQ';
 
 export const ABOUT = {
@@ -58,13 +57,6 @@ export const ABOUT = {
         {
           q: '和从蓝图网站下载现成的蓝图有什么不同？',
           a: ['现成蓝图的产量和用的建筑是别人定的。这里按你要的每分钟产量、你已经解锁的建筑现排一张，不多不少。'],
-        },
-        {
-          q: '免费吗？要联网吗？',
-          a: [
-            `免费，开源（GPL-3.0）。排布全在你自己的浏览器里算。想离线用，到 [GitHub](${REPO}) 下载整份，解压后打开 index.html 就行。`,
-            '只有生成失败时（没排出来、排出来不可行、检查没过），页面会把这一次的产线设置、报错和网页版本号发给我们，用来统计哪些产线要修。不带 IP 和个人信息，成功的产线不发；离线打开的不发。',
-          ],
         },
         {
           q: '我只想算配比，不要蓝图',
@@ -123,13 +115,6 @@ export const ABOUT = {
           a: ['A ready-made blueprint comes with someone else\'s output rate and choice of buildings. This tool lays out a line for exactly the rate you ask for, with the buildings you have unlocked.'],
         },
         {
-          q: 'Is it free? Does it need a connection?',
-          a: [
-            `Free and open source (GPL-3.0). The layout is computed in your own browser. To use it offline, download the repository from [GitHub](${REPO}), unzip it and open en/index.html.`,
-            'Only when generation fails (no layout found, the layout is infeasible, or checks fail) does the page send us that line\'s settings, the error and the page version, so we can count which lines need fixing. No IP address or personal data, nothing for lines that work, and nothing when opened offline.',
-          ],
-        },
-        {
           q: 'I only want the ratios, not a blueprint',
           a: ['Use the [production calculator](calc/): pick targets and rates per minute and it lists how many of each building, how much raw material and roughly how much power you need. From there, Generate blueprint brings the line back here.'],
         },
@@ -153,7 +138,7 @@ export const ABOUT = {
         },
         {
           q: '算好了怎么变成蓝图？',
-          a: ['在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，[蓝图生成器](../)会在弹层里打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。'],
+          a: ['在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，[蓝图生成器](../)会在新标签页打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。'],
         },
         {
           q: '配方数据从哪来？',
@@ -176,7 +161,7 @@ export const ABOUT = {
         },
         {
           q: 'How do I turn the result into a blueprint?',
-          a: ['Click the items in the list that you want to build (you can pick several; what they use is built along with them), then click Generate blueprint. The [blueprint generator](../) opens in an overlay with the line filled in. Generate beltless blueprint makes a beltless layout instead.'],
+          a: ['Click the items in the list that you want to build (you can pick several; what they use is built along with them), then click Generate blueprint. The [blueprint generator](../) opens in a new tab with the line filled in. Generate beltless blueprint makes a beltless layout instead.'],
         },
         {
           q: 'Where does the recipe data come from?',

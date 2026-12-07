@@ -4,7 +4,7 @@
 
 Tell it what you want to make and how much per minute, and it lays out a complete production line for [Dyson Sphere Program](https://store.steampowered.com/app/1366540/Dyson_Sphere_Program/) and gives you a blueprint to paste into the game. The layout follows the way players build by hand: every item rides its own belt, machines stand in rows with belt aisles between them, and every sorter sits right next to the belt and the machine it serves. It is built for the buildings you have actually unlocked, at exactly the rate you asked for.
 
-**Open it: https://dspbp.com/en/** · Production calculator: https://dspbp.com/en/calc/
+**Open it: https://dspbp.com/en/** · Production calculator: https://dspbp.com/en/calc/ · Blueprint viewer: https://dspbp.com/en/viewer/ · Seed finder: https://dspbp.com/en/seed/
 
 Free and open source. It runs in your browser: no install, no account, no download.
 
@@ -51,7 +51,7 @@ Edit opens the whole production chain as a graph: click an intermediate product 
 
 ![External supply graph for Gravity Matrix 60/min](img/readme/calc-graph-en.webp)
 
-Click rows in the list and press Generate blueprint (or Generate beltless blueprint): the generator opens on top with that line filled in. Back to calculator brings the generator's targets back as a new page. Tech options are shared by the whole site, so whatever you change in one place applies everywhere.
+Click rows in the list and press Generate blueprint (or Generate beltless blueprint): the generator opens in a new tab with that line filled in. In the generator, the tool menu (click the name at the top left) takes you back to the calculator and brings the generator's targets along as a new page. Tech options are shared by the whole site, so whatever you change in one place applies everywhere.
 
 ## Checked before you copy
 
@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.0.0** Two new tools. Blueprint viewer: paste any blueprint string to see its floor plan, output, inputs, building list and power, and swap building tiers across the whole blueprint. Seed finder: enter a seed to see the star map and where the rare resources are, or tick conditions and search for seeds. The name at the top left is now a menu that switches between the four tools. One station, one item: Full load now takes a number of stations. Station hookup fixes for proliferated lines.
 - **3.6.10** Tech options are shared across the calculator and the generator (and other tabs). Back to calculator brings the generator's targets back as a new calculator page.
 - **3.6.8** One station, one item: when the station runs out of ports, two neighbouring groups share a raw-material belt; new Full load mode.
 - **3.6.6, 3.6.7** Lines whose intermediate product has to be split across several belts no longer fail when whole machines do not divide evenly: the producing group gets one or two extra machines.
@@ -97,7 +98,7 @@ Licensed under GPL-3.0, see `LICENSE`.
 
 选好要做的东西和每分钟产量，自动排出一整条《戴森球计划》产线，复制蓝图代码贴进游戏就能建。排法照玩家手搓的习惯：每种物品走自己的传送带，工厂分行，行与行之间夹着传送带通道，分拣器都紧挨着它服务的带子和工厂。照你存档里已经解锁的建筑、按你要的产量现排一张，不多不少。
 
-**直接用：https://dspbp.com/** · 量产计算器：https://dspbp.com/calc/
+**直接用：https://dspbp.com/** · 量产计算器：https://dspbp.com/calc/ · 蓝图预览器：https://dspbp.com/viewer/ · 种子查找器：https://dspbp.com/seed/
 
 免费、开源，在浏览器里算，不用安装、不用注册、不用下载。
 
@@ -144,7 +145,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ![外部供应依赖图：引力矩阵 60/分](img/readme/calc-graph-zh.webp)
 
-在清单里点选要做的物品，点「生成蓝图」（或「生成无带蓝图」），蓝图生成器在弹层里打开、填好这条线；在生成器里点「返回计算器」，生成器里的目标会带回计算器、开一个新页面。科技选项全站共用一份，在哪里改，计算器、生成器、别的标签页一起换。
+在清单里点选要做的物品，点「生成蓝图」（或「生成无带蓝图」），蓝图生成器在新标签页里打开、填好这条线；在生成器里点左上角的名字、选「量产计算器」，生成器里的目标会带回计算器、开一个新页面。科技选项全站共用一份，在哪里改，计算器、生成器、别的标签页一起换。
 
 ## 贴之前先检查
 
@@ -168,6 +169,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.0.0** 两个新工具。蓝图预览器：贴一段蓝图字符串，看平面图、产出、原料、建筑清单和用电，还能整张换建筑等级。种子查找器：填种子看星图和珍奇在哪，或者勾条件找种子。左上角的名字现在是菜单，四个工具互相切换。一塔一物满载模式改成填几座。喷增产剂的线接物流站修了几处。
 - **3.6.10** 科技选项在计算器、生成器（还有别的标签页）之间同步；生成器点「返回计算器」，目标带回计算器、开新页面。
 - **3.6.8** 一塔一物：站口不够时相邻两组共用一条原料带；新加「满载模式」。
 - **3.6.6、3.6.7** 中间产物要拆成几条带、整台数分不匀的线不再排不出来：给生产那组多放一两台。

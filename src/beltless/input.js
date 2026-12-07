@@ -1,9 +1,9 @@
-// 无带流生成器（dsq.js）的输入照生成器自己的产线计算出（src/calc/calculator.js 的 calculate，设置同排有带的蓝图）：
+// 无带流生成器（src/vendor/dsq）的输入照生成器自己的产线计算出（src/calc/calculator.js 的 calculate，设置同排有带的蓝图）：
 // 每组工厂一条（设备、台数、配方每台每秒的原料和产物、增产剂用法、游戏配方 ID），原料和外部供应各一条（每秒要多少），
 // 顺序从目标往下一路展开（同 DSQ 老页面的表）。只喷最终产物那一道（calc.spray.to），增产剂从外面供，在原料里列一条。
 // 一种东西既要运进来、又有配方顺带产出时（氢、精炼油这类）：产出的那份当另一种东西（氢是 DSQ 的 hydrogenOutput，别的照样加一个 …Output）
 // 单独送走，运进来的按全部用量算（同计算器 calc.js）。DSQ 只拆了氢；同一种东西两头都有时它的 generateConveyorBelts 凑不够量、停不下来
-import { itemMap, buildingMap } from './dsq.js';
+import { itemMap, buildingMap } from '../vendor/dsq/data.js';
 import { recipe as recipeOf } from '../gamedata.js';
 
 const H2 = 1120;
@@ -14,7 +14,7 @@ const buildingName = new Map(Object.entries(buildingMap).filter(([, v]) => v.cat
 
 /**
  * calc：calculate 的结果；opt：{ belt 1~3, sorter 分拣器 ID, labStack 研究站最多叠几层 }。
- * 返回 dsq.js 的 Blueprint 要的 { title, icons, recipe: { proliferator, subRecipes }, config, desc, layout }；有认不出的物品、设备时抛错
+ * 返回 src/vendor/dsq/blueprint.js 的 Blueprint 要的 { title, icons, recipe: { proliferator, subRecipes }, config, desc, layout }；有认不出的物品、设备时抛错
  */
 export function dsqInput(calc, opt = {}) {
   const unknown = [];

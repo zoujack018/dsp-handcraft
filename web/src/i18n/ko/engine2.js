@@ -34,7 +34,7 @@ export default {
 
   // web/calc/bridge.js
 
-  // src/beltless/dsq.js (DSQ name aliases and messages)
+  // src/vendor/dsq (DSQ name aliases and messages)
   '模板': '템플릿',
   '制造台Mk.I': '조립기 MK.I',
   '制造台MkⅡ': '조립기 MK.II',
@@ -54,7 +54,7 @@ export default {
   '无带流生成器不认识「{0}」，换一种设备再试': '무벨트 생성기에서 지원하지 않는 시설: "{0}". 다른 시설로 다시 시도하세요',
   '无带流生成器认不出这些物品：{0}': '무벨트 생성기가 인식하지 못하는 아이템: {0}',
 
-  // src/codec/parser.js
+  // src/vendor/codec/parser.js
   '未知物品_{0}': '알 수 없는 아이템 {0}',
 
   // src/fractionate/anneal.js

@@ -28,9 +28,9 @@ import { solarRing, solarModel, checkSolarRing } from '../../src/launch/solar.js
 import { windArray, windModel, checkWindArray, WIND_MW } from '../../src/launch/wind.js';
 import { fuelArray, fuelModel, checkFuelArray, perUnit as fuelPerUnit, GENS as FUEL_GENS, FUELS } from '../../src/launch/fuel.js';
 import { exchangerArray, exchangerModel, MW_PER as EXCHANGER_MW, PER_MIN as EXCHANGER_PER_MIN } from '../../src/launch/exchanger.js';
-import { oneTower } from '../../src/tower/onetower.js';
+import { oneTower, fullStations } from '../../src/tower/onetower.js';
 import { annealedFit, annealedEstimate } from '../../src/fractionate/anneal.js';
-import { fromStr, toStr } from '../../src/codec/parser.js';
+import { fromStr, toStr } from '../../src/vendor/codec/parser.js';
 import { addBeaconTo } from '../../src/codec/beacon.js';
 import { beaconWords, lineOfCalc, partsOf } from './beacon.js';
 import { beltlessBlueprint } from '../../src/beltless/index.js';
@@ -935,11 +935,12 @@ function forecast(p) {
     if (p.layout === 'tower') {
       // 一塔一物：照 towerRun 出一遍（几毫秒到一百多毫秒，不用搜）；几份叠成一张（这张的台数、用电已经是整张的），叠不下要贴几张再乘上
       if (p.full !== '1' && !targets.every((t) => t.rate > 0)) return { error: '要几带需要是正数。', chainItems, supplied, ...rare };
+      if (p.full === '1' && !targets.every((t) => stationsOk(t.rate))) return { error: '要几座需要是正整数。', chainItems, supplied, ...rare };
       if (targets.length > 1) return { error: TOWER_ONLY, chainItems, supplied, ...rare };
       const r = towerOf(targets[0].target, targets[0].rate, towerOptions(p, frac.recipes, targets[0].target));
       const k = r.sheets;
       const e = towerEnergy(r);
-      return { machines: r.machines * k, byFactory: [{ name: r.factoryName, count: r.machines * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [targets[0].target], supplied: r.inputs.map((x) => ITEMS.get(x.id)?.name), tower: { belts: r.belts, rate: r.outRate, stack: r.stack, sheets: k, full: r.full?.belts ?? null }, ...rare };
+      return { machines: r.machines * k, byFactory: [{ name: r.factoryName, count: r.machines * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [targets[0].target], supplied: r.inputs.map((x) => ITEMS.get(x.id)?.name), tower: { belts: r.belts, rate: r.outRate, stack: r.stack, sheets: k, full: r.full?.belts ?? null, stations: r.full ? r.copies : null }, ...rare };
     }
     if (!targets.every((t) => t.rate > 0)) return { error: '每分钟产量需要是正数。', chainItems, supplied, ...rare };
     if (frac.on && frac.isGoal) {
@@ -1456,25 +1457,61 @@ function towerOptions(p, recipes, target) {
     power: p.power === 'tesla' || p.power === 'substation' ? p.power : '',
     warper: p.warper === '1',
     recipe: rid > 0 ? rid : null,
-    full: p.full === '1', // 左栏「满载模式」：不看几带，排一座站最多的带数
+    full: p.full === '1', // 左栏「满载模式」：不看几带，每座站排到最多几带，目标框里填几座
   };
 }
-// 满载模式找一座站最多几带要试好几次（大图几秒），预估和生成用同一份（只留最近几份）
+// 满载模式找一座站最多几带要试好几次（大图几秒）：目标框下面的产量、预估、生成用同一份一座的（只留最近几份，排不下的原因也留）；
+// 几座是把这一份叠起来（fullStations），改座数不用重找
 const towerCache = new Map();
-function towerOf(target, rate, opts) {
-  if (!opts.full) return oneTower(target, rate, opts);
+function fullOne(target, opts) {
   const key = JSON.stringify([target, opts]);
   if (!towerCache.has(key)) {
     if (towerCache.size >= 4) towerCache.delete(towerCache.keys().next().value);
-    towerCache.set(key, oneTower(target, rate, opts));
+    let got;
+    try {
+      got = { r: oneTower(target, 1, opts) };
+    } catch (e) {
+      got = { e };
+    }
+    towerCache.set(key, got);
   }
-  return towerCache.get(key);
+  const got = towerCache.get(key);
+  if (got.e) throw got.e;
+  return got.r;
+}
+/** 一塔一物排一张：rate 是要几带；满载模式是几座（叠好的留最近一份：预估完接着生成同一份不再叠，几座、大图叠一次要一两秒） */
+let stackedLast = null;
+function towerOf(target, rate, opts) {
+  if (!opts.full) return oneTower(target, rate, opts);
+  const one = fullOne(target, opts);
+  if (stackedLast?.one !== one || stackedLast.n !== rate) stackedLast = { one, n: rate, r: fullStations(target, one, rate, opts) };
+  return stackedLast.r;
+}
+/** 满载模式几座要是正整数 */
+const stationsOk = (n) => Number.isInteger(n) && n >= 1;
+/**
+ * 满载模式一座站每分钟出多少（页面目标框下面「= X/分」，乘上座数）：目标照参数里的第一个，别的设置同生成；
+ * 排不下回 error（短的一句，写在那个目标下面，开头的物品名去掉）
+ */
+function fullRate(p) {
+  const target = Number(p.targets[0].target);
+  const targets = [{ target, rate: 1 }];
+  const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
+  try {
+    const r = fullOne(target, towerOptions({ ...p, full: '1' }, frac.recipes, target));
+    return { rate: r.outRate, belts: r.belts };
+  } catch (e) {
+    const name = ITEMS.get(target)?.name;
+    const why = String(e.message).replace(/^一塔一物：/, '');
+    return { error: name && why.startsWith(`${name} `) ? why.slice(name.length + 1) : why };
+  }
 }
 function towerRun(targets, frac, p) {
   const t0 = performance.now();
   if (targets.length > 1) return { error: TOWER_ONLY };
   const target = targets[0].target;
   if (p.full !== '1' && !(targets[0].rate > 0)) return { error: '要几带需要是正数。' };
+  if (p.full === '1' && !stationsOk(targets[0].rate)) return { error: '要几座需要是正整数。' };
   let r;
   try {
     r = towerOf(target, targets[0].rate, towerOptions(p, frac.recipes, target));
@@ -1498,7 +1535,7 @@ function towerRun(targets, frac, p) {
   return {
     target: name,
     rate: main.rate,
-    title: `${name} ${belts1} 带（${+r.outRate.toFixed(1)}/分）${r.stack > 1 ? `，${r.stack} 份叠成一张` : ''}${r.sheets > 1 ? ` × ${r.sheets} 张` : ''} · 一塔一物`,
+    title: `${name} ${belts1} 带（${+r.outRate.toFixed(1)}/分）${r.stack > 1 ? (r.full ? `，满载 ${r.stack} 座叠成一张` : `，${r.stack} 份叠成一张`) : ''}${r.sheets > 1 ? ` × ${r.sheets} 张` : ''} · 一塔一物`,
     ms: Math.round(performance.now() - t0),
     threads: 1,
     metrics: {
@@ -1846,6 +1883,7 @@ self.onmessage = async (ev) => {
     if (msg.type === 'catalog') self.postMessage({ type: 'catalog', id: msg.id, list: catalog(msg.raw || []) });
     else if (msg.type === 'chain') self.postMessage({ type: 'chain', id: msg.id, data: chain(msg.params) });
     else if (msg.type === 'forecast') self.postMessage({ type: 'forecast', id: msg.id, data: forecast(msg.params) });
+    else if (msg.type === 'fullrate') self.postMessage({ type: 'fullrate', key: msg.key, data: fullRate(msg.params) });
     else if (msg.type === 'patch') self.postMessage({ type: 'patched', id: msg.id, data: patchStation(msg) });
     else if (msg.type === 'beltless') {
       // 无带蓝图（量产计算器「生成无带蓝图」带过来的）：照页面的设置（同排有带的，msg.params）算产线、拼 DSQ 无带流生成器的输入（src/beltless/input.js），

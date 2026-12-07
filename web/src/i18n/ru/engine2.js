@@ -34,7 +34,7 @@ export default {
 
   // web/calc/bridge.js
 
-  // src/beltless/dsq.js (DSQ name aliases and messages)
+  // src/vendor/dsq (DSQ name aliases and messages)
   '模板': 'Шаблон',
   '制造台Mk.I': 'Сборочный автомат Mk.I',
   '制造台MkⅡ': 'Сборочный автомат Mk.II',
@@ -54,7 +54,7 @@ export default {
   '无带流生成器不认识「{0}」，换一种设备再试': 'Генератор бесконвейерных чертежей не знает сооружение «{0}». Выберите другое и попробуйте снова',
   '无带流生成器认不出这些物品：{0}': 'Генератор бесконвейерных чертежей не распознал эти предметы: {0}',
 
-  // src/codec/parser.js
+  // src/vendor/codec/parser.js
   '未知物品_{0}': 'Неизвестный предмет {0}',
 
   // src/fractionate/anneal.js

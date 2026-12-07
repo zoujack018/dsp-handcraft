@@ -7,7 +7,7 @@
 // 建造盒 2.35 × 2.59 格（中心偏西 0.24，out/colliders 模型 53），比间距小得多，不会撞。
 // 发电：每台 300 kW × 星球的风能利用率（游戏代码 PowerGeneratorComponent.EnergyCap_Wind = 风能 × genEnergyPerTick），昼夜、位置都不变。
 // 风机自己是电线杆（连接 16.5 m、覆盖 7.7 m），隔 10.5 m 连成一张网，挨着你的电网贴上就接上。
-import { toStr, fromStr } from '../codec/parser.js';
+import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 import { CELL_M } from '../plan/power.js';
 import { fits, zoneOpt, zoneNote } from './common.js';

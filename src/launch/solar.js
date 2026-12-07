@@ -8,7 +8,7 @@
 // 发电（游戏代码 PowerGeneratorComponent.EnergyCap_PV）：每块 360 kW × 恒星光度 × min(1, max(0, 2.5·cos θ + 0.857))，θ 是板和恒星的夹角：
 //   夹角 86.7° 以内满功率、110° 以外没有。绕一整圈平均 0.546（恒星偏离赤道面 0~30° 都在 0.546~0.553），所以一圈的出力不随星球自转变，
 //   每块平均约 0.197 MW × 光度，一排 333 块约 65.5 MW。
-import { toStr, fromStr } from '../codec/parser.js';
+import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 
 const PANEL = 2205;

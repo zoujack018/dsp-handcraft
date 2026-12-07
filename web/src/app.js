@@ -7,7 +7,8 @@ import { readHandoff, readDefs } from './handoff.js';
 import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
-import { startTranslation } from './i18n/index.js';
+import { initHead } from './head.js';
+import { initBarScroll } from './bar-scroll.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, BELT_SKIP_FACTOR, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
@@ -45,6 +46,10 @@ let forecastData = null; // 后台的预告（forecast）：建筑数、预计�
 let forecastId = 0;
 let forecastKey = ''; // 最近一次问预告用的设置（JSON）
 let forecastWait = null; // 点「生成蓝图」时在等的那份预告（直接生成要看预计用时定先不先排有带的）
+// 满载模式一座站每分钟出多少（后台 fullRate）：key 是问它时的设置（目标 + 左栏、顶上的选项，不含座数），值是 { rate } 或 { error }；
+// 改座数只乘一下。fullAsked 是问了还没回话的
+const fullRates = new Map();
+const fullAsked = new Set();
 let pausedPlan = null; // 超时暂停着的那一份有带的 { id, params }（后台 makePool 的 pause）：说明框左下角「强制继续」接着排
 let pauseWait = null; // 发了暂停、等后台回话（paused）：{ id, params, why, timer }
 let forcedParams = null; // 暂停不了、整个换掉后台线程的那一份的设置（带种子）：「强制继续」只能同一个种子从头排到底
@@ -128,6 +133,8 @@ function restartWorker() {
   startWorker();
   send({ type: 'init', src: WORKER_SRC, threads: navigator.hardwareConcurrency || 4 });
   if (state.defs) send({ type: 'defs', defs: state.defs });
+  fullAsked.clear(); // 旧线程没回话的满载产量不会回了：重问
+  syncTowerRates();
 }
 // 测速（worker.js 的 runBench）：页面好了、闲下来时让后台测一次这台机器多快，开搜前的预计按它折算；每次打开页面只测一次，页面上不显示。
 // 后台线程打不开、整个跑在主线程上时不测（会让页面卡一下），预计按参照机算
@@ -172,6 +179,11 @@ function handle(m) {
     forecastWait = null;
     renderForecast();
     renderExtChips(); // 只重画外部供应那一栏：renderSpec 会重建目标的产量输入框，正在输入时会丢焦点
+  } else if (m.type === 'fullrate') {
+    fullAsked.delete(m.key);
+    if (fullRates.size >= 32) fullRates.delete(fullRates.keys().next().value);
+    fullRates.set(m.key, m.data);
+    syncTowerRates();
   } else if (m.type === 'result' && m.id === reqId) {
     finish(m.data);
   } else if (m.type === 'paused') {
@@ -238,7 +250,7 @@ function loadSettings() {
   state.legacyTarget = !(Array.isArray(s.targets) && s.targets.length) && typeof s.target === 'string' ? s.target : null;
   delete state.target;
   // 多个目标：旧版本只有 targetId/rate
-  state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60, belts: Number(t.belts) > 0 ? Number(t.belts) : 1 })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate), belts: 1 }];
+  state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60, belts: Number(t.belts) > 0 ? Number(t.belts) : 1, stations: stationsOf(t.stations) })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate), belts: 1, stations: 1 }];
   takeTech(readTech()); // 科技选项照全站那份（别的页面改过的）
   for (const name of OPTION_NAMES) {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`) || document.querySelector(`input[name="${name}"][value="${DEFAULTS[name]}"]`);
@@ -260,7 +272,7 @@ function loadSettings() {
 
 // ---------- 科技选项全站同步：localStorage 的 dsphc-tech，量产计算器（web/calc/calc.js）也读写这一份 ----------
 // 顶上那排下拉里除了「物流方式」的几项（物流方式跟着排列方案变，一塔一物、无带生成会自己换）：哪个页面改了（计算器、这一页、
-// 别的标签页、计算器弹层里的这一页、英文入口），别的页面马上跟着换，下次打开也照它。只在用户自己选的时候写，
+// 别的标签页、英文入口），别的页面马上跟着换，下次打开也照它。只在用户自己选的时候写，
 // 读设置、从计算器带过来的方案（每类设备取用得最多的那种）不写。写法：设备、传送带、分拣器、等级照这边单选的值（字符串）；
 // 增产剂是 { level: 0~3, mode }，mode 是计算器的四种喷法 extra / speed / machines（台数最少）/ power（用电最少），这边只分增产、加速，
 // 后两种这边当增产
@@ -348,16 +360,25 @@ function readOptions() {
   state.labstack = labStackOf(document.querySelector('input[name="labstack"]:checked')?.value);
   state.lumino = luminoOf($('lumino').value);
   state.wind = windOf($('wind').value);
-  // 一塔一物时输入框里是要几带（belts），手搓产线时是每分钟产量（rate），两个各记各的
-  document.querySelectorAll('#goals input[data-i]').forEach((el) => (state.targets[Number(el.dataset.i)][el.dataset.belts ? 'belts' : 'rate'] = Number(el.value)));
+  // 一塔一物时输入框里是要几带（belts），满载模式时是几座（stations，取成 1 以上的整数），手搓产线时是每分钟产量（rate），各记各的
+  document.querySelectorAll('#goals input[data-i]').forEach((el) => {
+    const t = state.targets[Number(el.dataset.i)];
+    if (!el.dataset.stations) return (t[el.dataset.belts ? 'belts' : 'rate'] = Number(el.value));
+    t.stations = stationsOf(el.value);
+    if (el.value !== String(t.stations)) el.value = t.stations;
+  });
 }
+/** 满载模式几座：1 以上的整数（填的不是就取整，空的、不到 1 的当 1） */
+const stationsOf = (v) => Math.max(1, Math.round(Number(v)) || 1);
 /** 目标里有消耗页的阵列（发射、发电、分馏塔阵列）：不搜索、只有一种排法，「排列方案」「搜索力度」灰掉不管，按直接生成、标准档出 */
 const consumeMode = () => !!state.targets?.some((t) => launchMode(t) || fracMode(t));
 /** 左栏「排列方案」：直接生成（line，排有带的）/ 无带生成（flat）/ 一塔一物（tower） */
 const towerMode = () => state.layout === 'tower' && !consumeMode();
 const flatMode = () => state.layout === 'flat' && !consumeMode();
-/** 目标这一项要的数：一塔一物是几带，别的是每分钟产量 */
-const goalAmount = (t) => (towerMode() ? t.belts ?? 1 : t.rate);
+/** 一塔一物开着「满载模式」：目标填几座，每座排到满载 */
+const fullMode = () => towerMode() && document.querySelector('input[name="full"]:checked')?.value === '1';
+/** 目标这一项要的数：一塔一物是几带（满载模式是几座），别的是每分钟产量 */
+const goalAmount = (t) => (towerMode() ? (fullMode() ? t.stations ?? 1 : t.belts ?? 1) : t.rate);
 /**
  * 换排法：一塔一物页面加 tower-mode（藏掉用不上的选项，「物流方式」只留两种站），目标的输入框换单位；
  * 无带生成加 flat-mode（不搜索、不用箱子，藏搜索力度和箱子存储）。
@@ -476,6 +497,8 @@ function pillItem(name, el) {
   const levels = subLevels(sub.option).map((r) => `<button type="button" role="menuitemradio" tabindex="-1" data-sub-value="${esc(r.value)}">${esc(pillText(r))}${pillNote(r)}</button>`).join('');
   return `${group}<div class="pill-sub" data-sub="${sub.option}" data-item="${esc(el.value)}">${item(' aria-haspopup="menu" aria-expanded="false"')}<button type="button" class="pill-sub-toggle" tabindex="-1" aria-hidden="true">▸</button><div class="pill-submenu" role="menu" aria-label="${esc(head)}"><div class="pill-sub-head" role="presentation">${esc(head)}</div>${levels}</div></div>`;
 }
+/** 下拉菜单往右最多到哪：窗口右边留 8px，也不超过这排的右边（这排横向裁掉，超出去的看不见） */
+const barRight = () => Math.min(document.documentElement.clientWidth - 8, $('toolbar').getBoundingClientRect().right);
 /** 开 / 关顶上那排下拉（页头右上角的「科技选项」，记在设置里，下次打开照旧） */
 function showBar(on) {
   state.barOff = !on;
@@ -511,8 +534,9 @@ function initPills() {
     wrap.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && e.target.closest('[data-value]') && wrap.querySelectorAll('.pill-sub.open').forEach((s) => !s.contains(e.target) && closeSub(s, false)));
     wrap.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !wrap.classList.contains('open') && wrap.querySelectorAll('.pill-sub.open').forEach((s) => closeSub(s, false)));
     wrap.querySelectorAll('.pill-sub').forEach((s) => s.addEventListener('pointerenter', () => subReady(s)));
-    bar.append(wrap);
+    bar.querySelector('.bar-row').append(wrap);
   }
+  initBarScroll(bar);
   bar.addEventListener('click', (e) => {
     const wrap = e.target.closest('.pill-wrap');
     const level = e.target.closest('[data-sub-value]');
@@ -588,7 +612,7 @@ function pillReady(wrap) {
   const menu = wrap.querySelector('.pill-menu');
   menu.style.display = 'block'; // 量一下菜单多宽
   alignNotes(menu);
-  wrap.classList.toggle('flip', wrap.getBoundingClientRect().left + menu.offsetWidth > document.documentElement.clientWidth - 8);
+  wrap.classList.toggle('flip', wrap.getBoundingClientRect().left + menu.offsetWidth > barRight());
   menu.style.display = '';
 }
 /** 点开（触屏、键盘）；focusItem：焦点挪到当前选的那项 */
@@ -634,7 +658,7 @@ function subReady(sub) {
   const menu = sub.querySelector('.pill-submenu');
   menu.style.display = 'block'; // 量一下二级菜单多宽、多高
   alignNotes(menu);
-  sub.classList.toggle('flip', sub.getBoundingClientRect().right + menu.offsetWidth > document.documentElement.clientWidth - 8);
+  sub.classList.toggle('flip', sub.getBoundingClientRect().right + menu.offsetWidth > barRight());
   sub.style.setProperty('--sub-drop', `${Math.max(0, menu.offsetTop + menu.offsetHeight - sub.offsetHeight)}px`);
   menu.style.display = '';
 }
@@ -928,18 +952,48 @@ $('goals').addEventListener('change', () => {
   readOptions();
   saveSettings();
 });
-$('goals').addEventListener('input', (e) => e.target.dataset.belts && syncTowerRates());
+$('goals').addEventListener('input', (e) => (e.target.dataset.belts || e.target.dataset.stations) && syncTowerRates());
 /** 一塔一物 1 带每分钟多少个：传送带每分钟运的 × 站出货叠几层（同 src/tower/onetower.js 的 perBelt） */
 const towerPerBelt = () => ({ 1: 360, 2: 720, 3: 1800 })[document.querySelector('input[name="belt"]:checked')?.value] * (Number(document.querySelector('input[name="pile"]:checked')?.value) || 1);
-/** 一塔一物：目标输入框下面写要的几带折成每分钟多少；换传送带、站叠层时跟着变（每处改设置都经过 saveSettings） */
+/**
+ * 一塔一物：目标输入框下面写要的几带折成每分钟多少；换传送带、站叠层时跟着变（每处改设置都经过 saveSettings）。
+ * 满载模式：框里是几座，下面写一座满载的每分钟产量（后台算，fullRateOf）× 座数；还没算出来留空（占着一行，不跳），排不下写原因。
+ * 输入框的单位跟排法、满载模式对不上（刚切换）就整个重画
+ */
 function syncTowerRates() {
-  const full = document.querySelector('input[name="full"]:checked')?.value === '1'; // 「满载模式」开着：不看几带，输入框灰掉
+  const want = towerMode() ? (fullMode() ? 'stations' : 'belts') : 'rate';
+  const box = document.querySelector('#goals input[data-i]');
+  if (box && (box.dataset.stations ? 'stations' : box.dataset.belts ? 'belts' : 'rate') !== want) return renderSpec();
   document.querySelectorAll('#goals .goal-rate').forEach((el) => {
     const input = document.querySelector(`#goals input[data-i="${el.dataset.i}"]`);
-    if (input) input.disabled = full;
-    const belts = Number(input?.value);
-    el.textContent = full ? '满载：排一座站最多的带数' : belts > 0 ? `= ${fmt(belts * towerPerBelt())}/分` : '';
+    const n = Number(input?.value);
+    if (want !== 'stations') {
+      el.classList.remove('wait');
+      el.textContent = n > 0 ? `= ${fmt(n * towerPerBelt())}/分` : '';
+      return;
+    }
+    const got = fullRateOf(state.targets[Number(el.dataset.i)]);
+    el.classList.toggle('wait', !got);
+    el.textContent = !got ? '' : got.error ? got.error : Number.isInteger(n) && n >= 1 ? `= ${fmt(got.rate * n)}/分` : '';
   });
+}
+/** 问一座满载的产量用的设置：同生成（buildParams），目标只留这一个、不带座数 */
+function fullParams(t) {
+  const p = buildParams();
+  p.targets = [{ target: t.id, rate: 1 }];
+  return p;
+}
+/** 这个目标一座满载每分钟出多少：算过的直接给（{ rate } 或 { error }），没算过的让后台算（回话了 syncTowerRates 再写），先给 null */
+function fullRateOf(t) {
+  if (!t || !catalog.length || !byId.get(t.id)) return null;
+  const params = fullParams(t);
+  const key = JSON.stringify(params);
+  if (fullRates.has(key)) return fullRates.get(key);
+  if (!fullAsked.has(key)) {
+    fullAsked.add(key);
+    send({ type: 'fullrate', key, params });
+  }
+  return null;
 }
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 
@@ -1142,7 +1196,9 @@ function renderSpec() {
         <button type="button" class="target-btn" data-i="${i}" aria-haspopup="dialog" aria-label="更换目标 ${esc(name)}" title="点一下换目标">
           <span class="ibox">${it ? pic(it) : ''}</span><span class="pick-name">${esc(name)}</span>
         </button>
-        ${towerMode()
+        ${fullMode()
+          ? `<label class="rate"><input type="number" min="1" step="1" inputmode="numeric" data-i="${i}" data-stations="1" value="${t.stations ?? 1}" aria-label="${esc(name)} 要几座" title="每座一座物流站排到满载，几座叠成一张"><span>座</span></label>`
+          : towerMode()
           ? `<label class="rate"><input type="number" min="0.25" step="0.25" inputmode="decimal" data-i="${i}" data-belts="1" value="${t.belts ?? 1}" aria-label="${esc(name)} 要几带" title="1 带 = 传送带每分钟运的 × 站出货叠几层"><span>带</span></label>`
           : `<label class="rate${launchMode(t) ? ' wide' : ''}"><input type="number" min="1" step="1" inputmode="numeric" data-i="${i}" value="${t.rate}" aria-label="${launchMode(t) ? `${esc(name)} ${LAUNCH_UNIT[t.id][1]}` : `${esc(name)} 每分钟产量`}"><span>${launchMode(t) ? LAUNCH_UNIT[t.id][0] : '/分'}</span></label>`}
         <button type="button" class="rm" data-i="${i}" aria-label="移除目标 ${esc(name)}"${many ? '' : ' hidden'}>×</button>
@@ -1495,8 +1551,10 @@ function renderForecast() {
   if (!d || d.error || !d.machines) return ($('forecast').textContent = '');
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
   const rest = [d.seconds > 0 && !flatMode() && d.seconds * 1000 <= beltSkipOver(state.effort) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火（预计超过 beltSkipOver 的也直接出无带），不写用时
-  // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）
-  if (d.tower) rest.unshift(`产量 ${fmt(d.tower.rate * d.tower.sheets)}/分${d.tower.full ? `（满载 ${fmt(d.tower.full)} 带）` : ''}${d.tower.stack > 1 ? `（${d.tower.stack} 份叠成一张）` : ''}${d.tower.sheets > 1 ? `（要贴 ${d.tower.sheets} 张，每张 ${fmt(d.tower.rate)}/分）` : ''}`);
+  // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）；满载几座的写几座、每座几带（叠成一张不另写）
+  const tw = d.tower;
+  const full = tw?.full ? (tw.stations > 1 ? `（满载 ${tw.stations} 座，每座 ${+tw.full.toFixed(2)} 带）` : `（满载 ${fmt(tw.full)} 带）`) : '';
+  if (tw) rest.unshift(`产量 ${fmt(tw.rate * tw.sheets)}/分${full}${tw.stack > 1 && !tw.full ? `（${tw.stack} 份叠成一张）` : ''}${tw.sheets > 1 ? `（要贴 ${tw.sheets} 张，每张 ${fmt(tw.rate)}/分）` : ''}`);
   $('forecast').textContent = `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
 }
 $('spec').addEventListener('submit', (e) => {
@@ -1508,7 +1566,7 @@ $('spec').addEventListener('submit', (e) => {
     setStatus(catalog.length ? '先点左上角选一个目标产物。' : '物品列表还在加载，稍等一秒再点。', true);
     return;
   }
-  const badRate = towerMode() && state.full === '1' ? -1 : state.targets.findIndex((t) => !(goalAmount(t) > 0)); // 满载不看几带
+  const badRate = fullMode() ? -1 : state.targets.findIndex((t) => !(goalAmount(t) > 0)); // 满载的几座读的时候已经取成 1 以上的整数
   if (badRate >= 0) {
     setStatus(towerMode() ? '要几带需要是正数。' : '每分钟产量需要是正数。', true);
     document.querySelector(`#goals input[data-i="${badRate}"]`)?.focus();
@@ -2656,6 +2714,17 @@ $('copy').addEventListener('click', async () => {
   }, 2000);
 });
 $('copy-top').addEventListener('click', () => $('copy').click());
+// 页头工具菜单的「蓝图预览器」：在这个标签页里跳过去，自动带上现在这张蓝图（还没生成就不带）。
+// 放在 sessionStorage 的 dsphc-view-bp（同一个标签页里跳过去还在），预览器打开时取走（viewer-app.js）；太大存不下就不带
+$('tool-view')?.addEventListener('click', () => {
+  const text = $('bp').value.trim();
+  try {
+    if (text.startsWith('BLUEPRINT:')) sessionStorage.setItem('dsphc-view-bp', text);
+    else sessionStorage.removeItem('dsphc-view-bp');
+  } catch {
+    /* 存不下、浏览器不让存：不带 */
+  }
+});
 
 // ---------- 点赞：括号里是全站的总数；一次生成点一次 ----------
 // ---------- 生成失败报告：发到我们自己的服务器（server/report，Cloudflare Worker + D1），统计哪些线、哪种设置出问题，好知道先修什么 ----------
@@ -2834,14 +2903,16 @@ function initView() {
   toggleFracEngine();
   renderMore();
 }
-// 页头「返回计算器」（bridge.js）点了：现在的目标带回计算器，那边开一个新页面放它们。给每分钟产量（一塔一物给几带 × 一带每分钟运多少），
+// 页头工具菜单的「量产计算器」（bridge.js）点了：现在的目标带回计算器，那边开一个新页面放它们。给每分钟产量（一塔一物给几带 × 一带每分钟运多少），
 // 目标自己选了配方的带上配方 ID（消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机）
 window.dsphcGoals = () =>
   state.targets
     .filter((t) => t.id > 0)
     .map((t) => {
       const recipe = Number(state.recipes?.[t.id]);
-      return { id: t.id, rate: Number((towerMode() ? (t.belts ?? 1) * towerPerBelt() : t.rate).toFixed(3)), ...(recipe > 0 ? { recipe } : {}) };
+      // 满载模式：一座满载的产量 × 几座（还没算出来、排不下的照框里原来的几带）
+      const perStation = fullMode() ? fullRates.get(JSON.stringify(fullParams(t)))?.rate : null;
+      return { id: t.id, rate: Number((perStation > 0 ? perStation * (t.stations ?? 1) : towerMode() ? (t.belts ?? 1) * towerPerBelt() : t.rate).toFixed(3)), ...(recipe > 0 ? { recipe } : {}) };
     })
     .filter((t) => t.rate > 0);
 
@@ -2929,76 +3000,8 @@ if (!window.DSPHC) {
   probe.src = `${ICONS}iron-ore.png`;
 }
 document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.page) === state.page)));
-// 右上角深浅色：点了换成另一种（换色在页面开头那段 window.dsphcTheme，同计算器顶栏的按钮，记在 dsphc-theme）
-{
-  const b = $('theme-btn');
-  const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
-  const render = () => {
-    b.querySelector('.ti').className = `ti ${dark() ? 'ti-sun' : 'ti-moon'}`;
-    b.querySelector('span').textContent = dark() ? '浅色模式' : '深色模式';
-  };
-  addEventListener('themechange', render);
-  render();
-  b.addEventListener('click', () => window.dsphcTheme?.(dark() ? 'light' : 'dark'));
-}
+initHead();
 // 多线程：把打包好的脚本源码交给后台线程，由它再开帮手线程（线程数 = 逻辑核数）
-// 语言：外语时把搭好的页面整页翻过去、之后跟着翻。页头的语言按钮写这一页的语言，点开列出页面有的几种（写各自的叫法），选了记下、重新打开。
-// 网站上各语言一个入口（/、/en/ …，web/site.js），每个入口只带自己那种语言的语言包：选的语言跳去它的入口；嵌在别的网站里的（DSQ，语言包都带着）原地重开
-{
-  const NAMES = { zh: '中文', en: 'English', fr: 'Français', de: 'Deutsch', ja: '日本語', ko: '한국어', es: 'Español', ru: 'Русский' };
-  const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
-  const cur = window.dsphcLang;
-  const btn = $('lang-btn');
-  const menu = $('lang-menu');
-  btn.querySelector('span').textContent = NAMES[cur] ?? cur;
-  btn.title = NAMES[cur] ?? cur; // 外语宽屏时按钮只有图标：悬停和读屏靠它
-  btn.setAttribute('aria-label', btn.title);
-  btn.lang = langs[cur] ?? cur;
-  menu.innerHTML = Object.keys(langs)
-    .map((l) => `<button type="button" role="menuitemradio" aria-checked="${l === cur}" data-lang="${l}" lang="${langs[l]}">${NAMES[l] ?? l}</button>`)
-    .join('');
-  const setOpen = (open) => {
-    menu.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
-  };
-  btn.addEventListener('click', () => setOpen(menu.hidden));
-  document.addEventListener('click', (e) => !menu.hidden && !e.target.closest('.lang-wrap') && setOpen(false));
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || menu.hidden) return;
-    setOpen(false);
-    btn.focus();
-  });
-  window.dsphcSetLang = (to) => {
-    const href = window.dsphcAlt?.[to]; // 网站上那种语言的入口（相对这一页），同名的文件
-    const url = new URL(href != null ? href + location.pathname.split('/').pop() : location.href, location.href);
-    if (href != null) {
-      url.search = location.search;
-      url.hash = location.hash;
-      if (url.protocol !== 'file:') url.pathname = url.pathname.replace(/\/index\.html$/, '/'); // 网站上走目录（/、/en/ 这样），本地文件照文件名
-    }
-    try {
-      localStorage.setItem('dsphc-lang', to);
-      url.searchParams.delete('lang');
-    } catch (e) {
-      url.searchParams.set('lang', to); // 浏览器不让存：带在地址上
-    }
-    if (url.href === location.href) location.reload();
-    else location.replace(url);
-  };
-  menu.addEventListener('click', (e) => {
-    const to = e.target.closest('[data-lang]')?.dataset.lang;
-    if (!to) return;
-    setOpen(false);
-    if (to !== cur) window.dsphcSetLang(to);
-  });
-  if (cur !== 'zh') {
-    try {
-      startTranslation(cur);
-    } finally {
-      document.documentElement.classList.remove('i18n-wait');
-    }
-  }
-}
 send({ type: 'init', src: WORKER_SRC, threads: navigator.hardwareConcurrency || 4, beacon: window.dsphcPacks?.[window.dsphcLang]?.beacon ?? null }); // beacon：蓝图里全息信标上的字（外语的在这种语言的语言包里）
 if (state.defs) send({ type: 'defs', defs: state.defs });
 send({ type: 'catalog', id: ++catId, raw: [] });

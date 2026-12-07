@@ -1,7 +1,6 @@
 // 公开网站法文入口的简介和常见问题（ABOUT_FR）、网站标题和简介（SITE_FR）：结构同 web/faq-ja.js，但没有游戏机制页（没有 TIPS_FR，生成器那份也不带 tipsTitle、tipsLead、tipsAll），
 // 内容以中文为准，用词照 web/src/i18n/fr/glossary.md 和游戏法文版（对玩家用 vous；冒号、问号前不空格，同页面上别的字；« » 里面两边是不换行空格）。
 
-const REPO = 'https://github.com/zoujack018/dsp-handcraft';
 const DSQ = 'https://github.com/122474363/DSQ';
 
 export const ABOUT_FR = {
@@ -57,13 +56,6 @@ export const ABOUT_FR = {
         a: ["Un plan tout fait vient avec une production et des bâtiments choisis par quelqu'un d'autre. Ici, le plan est disposé sur mesure pour la production par minute que vous demandez, ni plus ni moins, avec les bâtiments que vous avez déjà déverrouillés."],
       },
       {
-        q: 'Est-ce gratuit? Faut-il une connexion Internet?',
-        a: [
-          `Gratuit et open source (GPL-3.0). La disposition est entièrement calculée dans votre propre navigateur. Pour l'utiliser hors ligne, téléchargez l'ensemble depuis [GitHub](${REPO}), décompressez-le et ouvrez fr/index.html.`,
-          "La page n'envoie des données qu'en cas d'échec de la génération (aucune disposition trouvée, disposition irréalisable ou échec des vérifications): les réglages de la ligne, l'erreur et la version de la page, pour savoir quelles lignes sont à corriger. Aucune adresse IP ni donnée personnelle; rien n'est envoyé pour les lignes réussies ni depuis une page ouverte hors ligne.",
-        ],
-      },
-      {
         q: 'Je veux seulement calculer les ratios, sans plan',
         a: ['Utilisez le [calculateur de production](calc/): choisissez les cibles et la production par minute, et il indique le nombre de machines de chaque type, la quantité de matières premières et la consommation électrique approximative. Une fois la ligne calculée, «\u00a0Générer le plan\u00a0» la ramène ici pour la disposer.'],
       },
@@ -85,7 +77,7 @@ export const ABOUT_FR = {
       },
       {
         q: 'Comment transformer le résultat en plan?',
-        a: ["Dans la liste, cliquez sur les objets à fabriquer (vous pouvez en choisir plusieurs; ce qu'ils utilisent est fabriqué avec eux), puis sur «\u00a0Générer le plan\u00a0»: le [générateur de plans](../) s'ouvre par-dessus la page, avec la ligne déjà remplie. «\u00a0Générer le plan sans convoyeur\u00a0» donne à la place un plan sans convoyeur."],
+        a: ["Dans la liste, cliquez sur les objets à fabriquer (vous pouvez en choisir plusieurs; ce qu'ils utilisent est fabriqué avec eux), puis sur «\u00a0Générer le plan\u00a0»: le [générateur de plans](../) s'ouvre dans un nouvel onglet, avec la ligne déjà remplie. «\u00a0Générer le plan sans convoyeur\u00a0» donne à la place un plan sans convoyeur."],
       },
       {
         q: "D'où viennent les données des recettes?",
@@ -108,5 +100,15 @@ export const SITE_FR = {
     title: 'Calculateur de production DSP · Dyson Sphere Program',
     description: 'Calculateur de production Dyson Sphere Program: les machines et matières premières pour une production par minute, puis un plan à coller dans le jeu. Gratuit.',
     imageAlt: 'Le calculateur avec une liste de production de Matrice gravitationnelle à 60/min',
+  },
+  view: {
+    name: 'Visionneuse de plans DSP',
+    title: 'Visionneuse de plans DSP · Dyson Sphere Program',
+    description: "Collez un code de plan Dyson Sphere Program pour voir son plan au sol, sa production, ses matériaux, ses bâtiments et sa consommation. Changez le niveau des fours, assembleurs et convoyeurs de tout le plan, puis copiez-le. Gratuit, en ligne.",
+  },
+  seed: {
+    name: 'Chercheur de graines DSP',
+    title: 'Chercheur de graines DSP · Dyson Sphere Program',
+    description: "Entrez une graine Dyson Sphere Program pour voir sa carte, son système natal, l'étoile O et le trou noir les plus proches, et où se trouvent les ressources rares. Cochez des critères pour chercher dans les 10 000 graines suivantes. Gratuit, en ligne.",
   },
 };

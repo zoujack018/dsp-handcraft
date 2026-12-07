@@ -4,6 +4,7 @@
 export default {
   // 页头
   '量产计算器': 'Calculateur de production',
+  '蓝图生成器': 'Générateur de plans',
   '戴森球计划': 'Dyson Sphere Program',
   '《戴森球计划》量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料。': 'Calculateur de production pour Dyson Sphere Program: choisissez les objets cibles et la production par minute pour connaître le nombre de machines de chaque type et la quantité de matières premières nécessaires.',
   '各个页面': 'Pages',
@@ -212,8 +213,6 @@ export default {
   '先选一个目标，再生成蓝图': "Choisissez d'abord une cible, puis générez le plan",
   '这一页没有要自己做的东西了': 'Plus rien à fabriquer sur cette page',
   '选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西': "Les sous-produits d'autres recettes couvrent déjà votre sélection: le plan n'a rien à fabriquer",
-  '无带蓝图已复制': 'Plan sans convoyeur copié',
-  '蓝图生成好了': 'Plan généré',
   '蓝图生成器的目标放进了新页面': 'Les cibles du générateur de plans ont été placées sur une nouvelle page',
   '这几样已经有一页了，切到了那一页': 'Ces cibles ont déjà leur page; elle est maintenant affichée',
   '蓝图生成器的目标计算器里没有，没带回来': "Le calculateur ne connaît pas les cibles du générateur de plans: rien n'a été repris",
@@ -222,7 +221,6 @@ export default {
 
   // 交给蓝图生成器的
   '量产量化计算器': 'Calculateur de production',
-  '手搓产线蓝图': 'Générateur de plans',
   // 换目标弹窗的「消耗」页、弹射器阵列
   '消耗': 'Consommation',
   '弹射器': 'Déployeur EM',
@@ -305,6 +303,14 @@ export default {
   '放大': 'Zoom avant',
   '缩到整张图放得下': 'Ajuster pour voir tout le graphe',
   '全图': 'Ajuster',
+  // 预览器和种子查找器的入口（三个工具的名字）
+  '蓝图预览器': 'Visionneuse de plans',
+  '种子查找器': 'Chercheur de graines',
+  // 排列方案的说明
+  '设备挤在一起，不铺传送带，占地很小。': 'Machines serrées, sans convoyeurs: peu de place.',
+  '建好后整片拆掉，原地再贴一次。': 'Après construction, démantelez tout et recollez au même endroit.',
+  '一座物流站只管一种产物：原料从站里来，产物回站里。': 'Une station par produit: matériaux et produit passent par la station.',
+  '贴一次就能用。': 'Un seul collage suffit.',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）

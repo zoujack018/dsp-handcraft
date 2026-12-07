@@ -306,6 +306,18 @@ addEventListener('storage', (e) => {
   const diff = Object.fromEntries(Object.keys(now).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was[k])).map((k) => [k, now[k]]));
   if (takeTech(diff)) update({ toolbar: true });
 });
+// 别的标签页存了整套页面（如蓝图生成器跳回来开的那个计算器加了一页）：这一页在后台时重新读入，免得回来一改就把那边的覆盖掉；
+// 正看着的不动（正在改的不打断）。还停在原来那一页（按编号找，没了回总页面）
+addEventListener('storage', (e) => {
+  if (e.key !== STORE || !document.hidden) return;
+  const id = tabs[active]?.id;
+  restore();
+  active = Math.max(0, tabs.findIndex((t) => t.id === id));
+  state = tabs[active].state;
+  closeMenu();
+  closePills();
+  update({ goals: true, toolbar: true });
+});
 
 // ---------- 计算 ----------
 
@@ -1874,9 +1886,6 @@ function blueprintPlan(res) {
   return plan;
 }
 
-let bpFrom = null; // 开蓝图页的那一页
-let bpDone = null; // 蓝图页做好了一张：'beltless'（无带蓝图，复制了）或 'belt'，关弹层回来时提示一下
-let bpSent = null; // 带过去的目标 [{ id, rate }]：回来时目标没改就不开新页面
 function openBlueprint() {
   if (!pickOf(last).tops.size) return nudgePick();
   const plan = picked(last, blueprintPlan);
@@ -1884,53 +1893,26 @@ function openBlueprint() {
   plan.auto = false; // 蓝图页先只填好，等用户改好数量自己点「生成蓝图」
   openGenerator(plan);
 }
-/** 在本页的弹层里开蓝图生成器，带上方案（#plan=）；生成无带蓝图时方案里标上 beltless */
-function openGenerator(plan) {
-  bpFrom = tabs[active];
-  bpDone = null;
-  bpSent = plan.targets.map((t) => ({ ...t, recipe: plan.recipes?.[t.id] }));
-  let box = $('#bp-box');
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'bp-box';
-    document.body.append(box);
-  }
-  const frame = document.createElement('iframe');
-  frame.title = '手搓产线蓝图';
-  frame.allow = 'clipboard-write';
-  const lang = window.dsphcLang !== 'zh' || new URLSearchParams(location.search).has('lang') ? `?lang=${window.dsphcLang}` : ''; // 蓝图页的语言跟这一页（只靠地址定的那次也一样）
-  // 蓝图页：同目录的 generator.html；公开网站上是上一层的生成器入口（index.html 的 dsphcGen），网站上走 / 和 /en/，本地文件照文件名
+/**
+ * 蓝图生成器的地址（不带 #）：同目录的 generator.html；公开网站上是上一层的生成器入口（index.html 的 dsphcGen），网站上走 / 和 /en/，本地文件照文件名。
+ * 语言跟这一页（只靠地址定的那次也一样）。「生成蓝图」开的新标签页和页头工具菜单的「蓝图生成器」都用它
+ */
+function genHref() {
+  const lang = window.dsphcLang !== 'zh' || new URLSearchParams(location.search).has('lang') ? `?lang=${window.dsphcLang}` : '';
   let gen = window.dsphcGen || 'generator.html';
   if (location.protocol !== 'file:') gen = gen.replace(/(^|\/)index\.html$/, '$1');
-  frame.src = `${gen}${lang}#plan=${encodeURIComponent(JSON.stringify(plan))}`;
-  box.replaceChildren(frame);
-  box.hidden = false;
-  document.body.style.overflow = 'hidden';
+  return gen + lang;
 }
-function closeBlueprint() {
-  const box = $('#bp-box');
-  if (!box) return;
-  box.hidden = true;
-  box.replaceChildren(); // 连页面一起关掉：还在排布的话，后台的线程也停下（再点「生成蓝图」本来就是重开一页）
-  document.body.style.overflow = '';
-  if (bpDone && bpFrom === tabs[active]) toast(bpDone === 'beltless' ? '无带蓝图已复制' : '蓝图生成好了');
-  bpDone = null;
+/**
+ * 在新标签页开蓝图生成器，带上方案（#plan=）；生成无带蓝图时方案里标上 beltless。
+ * 要在点击的处理里同步调用（浏览器只放行点击当下开的新页面，隔了 await 会被当弹窗拦下）；
+ * noopener：新页面单独一个进程，排布的内存不和计算器挤，那边也不用回传什么
+ */
+function openGenerator(plan) {
+  window.open(`${genHref()}#plan=${encodeURIComponent(JSON.stringify(plan))}`, '_blank', 'noopener');
 }
-// 蓝图页最上面「返回计算器」在弹层里点时发 dsphc-close 过来（bridge.js 带上那边现在的目标 targets；DSQ 那份只发这几个字）；
-// 每排好一张（无带蓝图是复制了）发 dsphc-done（bridge.js，generator.html 开头引入）
-addEventListener('message', (e) => {
-  // 只认弹层里的蓝图页（双击文件打开时来源一律是 null，按是不是那个框架认）和本页自己
-  if (e.source !== $('#bp-box iframe')?.contentWindow && e.origin !== location.origin) return;
-  if (e.data === 'dsphc-close' || e.data?.type === 'dsphc-close') {
-    const sent = bpSent;
-    closeBlueprint();
-    if (Array.isArray(e.data?.targets) && !sameTargets(e.data.targets, sent)) bringBack(e.data.targets);
-  } else if (e.data?.type === 'dsphc-done') bpDone = e.data.kind === 'beltless' ? 'beltless' : 'belt';
-});
-const sameTargets = (a, b) =>
-  Array.isArray(b) && a.length === b.length && a.every((t) => b.some((x) => Number(x.id) === Number(t.id) && Math.abs(Number(x.rate) - Number(t.rate)) < 1e-6 && (Number(x.recipe) || 0) === (Number(t.recipe) || 0)));
 
-// ---------- 蓝图生成器带回来的目标：那边页头「返回计算器」点了，弹层里发 dsphc-close 带上 targets，单独打开的跳过来时地址带 #plan=（写法同 web/src/handoff.js，
+// ---------- 蓝图生成器带回来的目标：那边页头工具菜单的「量产计算器」点了，跳过来时地址带 #plan=（写法同 web/src/handoff.js，
 // 只用 targets：[{ id: 游戏物品 ID, rate: 每分钟, recipe?: 目标自己的配方 ID }]）。开一个新页面放它们（加在最右边，设备和增产剂照全站的科技选项；
 // 目标的配方照带回来的，消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机，别的配方、外部供应不带）；
 // 已经有一页目标一模一样的就切过去，不重复开；计算器里没有的物品不带 ----------
@@ -2019,6 +2001,12 @@ function closeLang() {
   $('#lang-menu').hidden = true;
   $('#lang-btn').setAttribute('aria-expanded', 'false');
 }
+/** 左上角名字点开的工具菜单（量产计算器、蓝图生成器，同蓝图生成器页头）：「蓝图生成器」是去生成器的链接，不带目标（带目标的走「生成蓝图」） */
+function closeTool() {
+  if ($('#tool-menu').hidden) return;
+  $('#tool-menu').hidden = true;
+  $('#tool-btn').setAttribute('aria-expanded', 'false');
+}
 function switchLang(to) {
   const href = window.dsphcAlt?.[to]; // 网站上那种语言的入口（相对这一页），同名的文件
   const url = new URL(href != null ? href + location.pathname.split('/').pop() : location.href, location.href);
@@ -2082,7 +2070,7 @@ const closePills = (except) => {
 
 document.addEventListener('click', (e) => {
   if (e.target.closest('#plans input, .n-edit')) return; // 正在改名、改每分钟
-  const menuOpen = !$('#menu').hidden || !$('#lang-menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
+  const menuOpen = !$('#menu').hidden || !$('#lang-menu').hidden || !$('#tool-menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
   const pick = e.target.closest('[data-pick]');
   if (pick) return pickGoal(pick.dataset.pick);
   const launch = e.target.closest('[data-launch]');
@@ -2099,6 +2087,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#dock')) closeDock();
   if (!e.target.closest('.help-btn')) closeHelp();
   if (!e.target.closest('.lang-wrap')) closeLang();
+  if (!e.target.closest('.tool-wrap')) closeTool();
   if (!e.target.closest('#menu') && !e.target.closest('[data-act="recipe"],[data-act="machine"],[data-act="level"]')) closeMenu();
   if (e.target === $('#picker')) return $('#picker').close(); // 点弹窗外面的暗处
   const t = e.target.closest('[data-act]');
@@ -2120,8 +2109,18 @@ document.addEventListener('click', (e) => {
       return archiveTab(i);
     case 'theme':
       return window.dsphcTheme?.(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    case 'tool-menu': {
+      const open = $('#tool-menu').hidden;
+      closeLang();
+      $('#tool-menu').hidden = !open;
+      t.setAttribute('aria-expanded', String(open));
+      return;
+    }
+    case 'tool-here':
+      return closeTool();
     case 'lang-menu': {
       const open = $('#lang-menu').hidden;
+      closeTool();
       $('#lang-menu').hidden = !open;
       t.setAttribute('aria-expanded', String(open));
       return;
@@ -2330,6 +2329,10 @@ document.addEventListener('keydown', (e) => {
     closeLang();
     $('#lang-btn').focus();
   }
+  if (!$('#tool-menu').hidden) {
+    closeTool();
+    $('#tool-btn').focus();
+  }
   closePills();
   closeHelp();
   closeDock();
@@ -2444,6 +2447,13 @@ renderToolbar();
 renderTheme();
 watchSummary();
 renderLang();
+$('#tool-gen').href = genHref();
+// 页头工具菜单的「蓝图预览器」：同目录的 viewer.html；网站上是同语言的预览器入口（index.html 的 dsphcView），语言同生成器那样跟着这一页。
+// 嵌进 DSQ 网站的那份没有这一项
+if ($('#tool-view')) {
+  const view = location.protocol === 'file:' ? window.dsphcView || 'viewer.html' : (window.dsphcView || 'viewer.html').replace(/(^|\/)index\.html$/, '$1');
+  $('#tool-view').href = view + genHref().replace(/^[^?]*/, '');
+}
 renderExt();
 try {
   loadData();

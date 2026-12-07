@@ -6,13 +6,14 @@
 // 几何按最窄纬度 0.8516 算，任何纬度都能贴（塔南北隔 4、东西 ≥ 5，不相连的带离塔心东西 ≥ 3 或南北 ≥ 2，电塔离塔心一个方向 ≥ 3：
 //   同上文档第一节第 10 条；集装机盒子里只许它自己那条直带：game-rules 第 43 条）。设备之间每一步按建造盒查，出图前过 checkArray 和 flow.js。
 // 退火按步数走，种子定了结果就定了。
-import { fromStr, toStr } from '../codec/parser.js';
+import { fromStr, toStr } from '../vendor/codec/parser.js';
 import { TEMPLATE } from './template.js';
 import { collisions } from './compact.js';
 import { checkArray, SPRAY } from './array.js';
 import { flowCheck, loopYield, maxTowersPerBelt } from './flow.js';
 import { powerReach, CELL_M } from '../plan/power.js';
 import { latZone } from '../gamedata.js';
+import { STATION_PORT_AT } from '../rules/station.js';
 
 const ST = 2104, FRAC = 2314, PILER = 2040, COATER = 2313, TESLA = 2201, BELT = 2003;
 const NAME = { [ST]: '物流站', [FRAC]: '分馏塔', [PILER]: '集装机', [COATER]: '喷涂机', [TESLA]: '电力感应塔' };
@@ -21,8 +22,8 @@ const EWMIN = 0.8516; // 高于 15 行的蓝图能贴到的最窄东西向格宽
 let TPL = null;
 const tpl = () => (TPL ??= fromStr(TEMPLATE));
 const proto = (id) => tpl().buildings.find((b) => b.itemId === id);
-/** 站口（站朝向 0）：口号 → 相对站心的方向（同 src/plan/stations.js 的 STATION_PORTS） */
-const PORTS = { 0: [1, 2], 1: [0, 2], 2: [-1, 2], 3: [-2, 1], 4: [-2, 0], 5: [-2, -1], 6: [-1, -2], 7: [0, -2], 8: [1, -2], 9: [2, -1], 10: [2, 0], 11: [2, 1] };
+/** 站口（站朝向 0）：口号 → 相对站心的格 */
+const PORTS = STATION_PORT_AT;
 
 /** 可复现的伪随机数（同 plan/place.js 的 rng） */
 function rng(seed) {

@@ -24,10 +24,11 @@
 //     贪心挑；卫星配电站放在背靠背两排井的缝里（只有一条带时放在同一排两台井中间）和站北南各 7 格，先每隔一道缝、每隔两列放一座再贪心补。
 //     都要盖住每台井、每个分拣器（取料那头）、物流站、喷涂机，彼此连得上。
 //   喷增产剂：站口那条带上 x=6 骑一台喷涂机，站南面东边的口（8 号）出增产剂带绕到喷涂机背后那格上方第 1 层断头（同弹射器阵列）。
-import { toStr } from '../codec/parser.js';
+import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 import { powerReach } from '../plan/power.js';
 import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, fits, records, zoneOpt, zoneNote } from './common.js';
+import { STATION_PORT_AT } from '../rules/station.js';
 
 const SILO = 2312;
 const ROCKET = 1503;
@@ -46,7 +47,7 @@ const END = 8; // 带子拐弯那一竖离最近的井中心几格
 const TAIL = 2; // 最后一条带截到最后一个分拣器再往前几格
 const MAX_ROWS = 7; // 一张图最多几条带（高约 150 格）
 const maxM = (p) => Math.floor(280 / p) + 1; // 每条带每边最多几台（宽约 300 格）
-const PORT = { slot: 10, dx: 2 };
+const PORT = { slot: 10, dx: STATION_PORT_AT[10][0] };
 const COATER_X = 6;
 const PRO_SLOT = 8;
 const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];

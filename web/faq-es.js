@@ -1,7 +1,6 @@
 // 公开网站西班牙文入口的简介和常见问题（ABOUT_ES）、网站标题和简介（SITE_ES）：结构同 web/faq-ja.js，但没有游戏机制页（没有 TIPS_ES，生成器那份也不带 tipsTitle、tipsLead、tipsAll），
 // 内容以中文为准，用词照 web/src/i18n/es/glossary.md 和游戏西班牙文版（西班牙的西班牙文，对玩家用 tú）。
 
-const REPO = 'https://github.com/zoujack018/dsp-handcraft';
 const DSQ = 'https://github.com/122474363/DSQ';
 
 export const ABOUT_ES = {
@@ -57,13 +56,6 @@ export const ABOUT_ES = {
         a: ['En un plano ya hecho, la producción y los edificios los ha decidido otra persona. Aquí se distribuye uno al momento con la producción por minuto que tú quieras y los edificios que ya tengas desbloqueados, ni más ni menos.'],
       },
       {
-        q: '¿Es gratis? ¿Necesita conexión a internet?',
-        a: [
-          `Es gratis y de código abierto (GPL-3.0). Toda la distribución se calcula en tu propio navegador. Para usarlo sin conexión, descarga el proyecto completo de [GitHub](${REPO}), descomprímelo y abre es/index.html.`,
-          'Solo cuando la generación falla (no encuentra una distribución, la distribución no es viable o no supera las comprobaciones), la página nos envía la configuración de esa línea, el error y la versión de la página, para saber qué líneas hay que arreglar. No incluye tu IP ni datos personales, y no se envía nada de las líneas que salen bien ni cuando abres la página sin conexión.',
-        ],
-      },
-      {
         q: 'Solo quiero calcular las proporciones, sin plano',
         a: ['Usa la [calculadora de producción](calc/): elige los objetivos y la producción por minuto, y verás cuántos edificios de cada tipo hacen falta, cuántas materias primas y el consumo eléctrico aproximado. Cuando tengas la línea calculada, "Generar plano" la trae de vuelta aquí para distribuirla.'],
       },
@@ -85,7 +77,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Cómo convierto la línea calculada en un plano?',
-        a: ['En la lista, haz clic en los artículos que quieres fabricar (puedes elegir varios; también se fabrica lo que necesitan) y luego en "Generar plano": el [generador de planos](../) se abre encima de esta página con la línea ya cargada. Con "Generar plano sin cintas" obtienes en cambio un plano sin cintas.'],
+        a: ['En la lista, haz clic en los artículos que quieres fabricar (puedes elegir varios; también se fabrica lo que necesitan) y luego en "Generar plano": el [generador de planos](../) se abre en una pestaña nueva con la línea ya cargada. Con "Generar plano sin cintas" obtienes en cambio un plano sin cintas.'],
       },
       {
         q: '¿De dónde salen los datos de las recetas?',
@@ -108,5 +100,15 @@ export const SITE_ES = {
     title: 'Calculadora de producción DSP · Dyson Sphere Program',
     description: 'Calculadora de producción de Dyson Sphere Program: elige artículos y cuántos por minuto, calcula edificios y materias primas, y convierte la línea en un plano.',
     imageAlt: 'La calculadora con una lista de producción de Matriz Gravitacional de 60/min',
+  },
+  view: {
+    name: 'Visor de planos DSP',
+    title: 'Visor de planos DSP · Dyson Sphere Program',
+    description: 'Pega un código de plano de Dyson Sphere Program y míralo dibujado en planta, con su producción, las materias primas que necesita, los edificios y el consumo. Cambia el nivel de hornos, ensambladores y cintas de todo el plano y cópialo de vuelta al juego. Gratis, en tu navegador.',
+  },
+  seed: {
+    name: 'Buscador de semillas DSP',
+    title: 'Buscador de semillas DSP · Dyson Sphere Program',
+    description: 'Escribe una semilla de Dyson Sphere Program y mira su Mapa Estelar, el sistema inicial, la estrella O y el agujero negro más cercanos y dónde están los minerales raros. Marca unas condiciones y busca entre las 10 000 semillas siguientes. Gratis, en tu navegador.',
   },
 };

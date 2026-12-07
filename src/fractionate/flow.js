@@ -2,7 +2,7 @@
 //   一个氢循环里第 k 座流过 7200·(1−p)^(k−1)，n 座的循环出 7200·(1−(1−p)^n)，不是 n × 7200p；产物口放单层货物，收集带一条极速带最多 1800/分。
 // 从蓝图的链接认出每个循环（塔 2 号口 → 带 / 集装机 → 下一座塔 1 号口，绕回来）、并带点（新氢从侧面进来的那节）、每座塔 0 号口的带，
 // 算每座流过多少、每节收集带压着多少重氢。
-import { fromStr } from '../codec/parser.js';
+import { fromStr } from '../vendor/codec/parser.js';
 
 const FRAC = 2314, PILER = 2040, ST = 2104, SPLIT = 2020;
 const isBelt = (b) => b.itemId >= 2001 && b.itemId <= 2003;

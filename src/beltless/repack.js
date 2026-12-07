@@ -1,14 +1,16 @@
-// 无带流蓝图重新摆放：DSQ 的生成器（dsq.js）照原样出整张（分拣器、带子区、隔空连接都照它），这里把「机器连同贴着它的分拣器」
+// 无带流蓝图重新摆放：DSQ 的生成器（src/vendor/dsq）照原样出整张（分拣器、带子区、隔空连接都照它），这里把「机器连同贴着它的分拣器」
 // 当一整块重新紧排，带子区（传送带、喷涂机）整块挪到外面，电力感应塔重新放。
 // 贴蓝图时分拣器只和分拣器互撞，压在别的建筑上不算（游戏的 BuildTool_BlueprintPaste，game-rules 第 35 条），所以块与块之间只要
 // 工厂碰撞框不重叠、分拣器不在同一列占同一格就行。分拣器、供电设施的判法照独立检查（src/emit/check.js）；
 // 工厂的框取独立检查的框和游戏的建造盒里大的（GAME_FOOT）。
 // 排法：同一种机器排成一行（中心对齐、靠左），一行排满或换了机器就另起一行，每行往下贴到不撞为止
-import { factory, latZone, powerApart, powerCells, substationPad, STATION_CLEAR, STATION_EW } from '../gamedata.js';
+import { latZone, powerApart, powerCells, substationPad, STATION_CLEAR, STATION_EW } from '../gamedata.js';
 import { latProbe } from '../emit/latitude.js';
+import { yawOf, turnYaw as turn, colliderBox, boxesOverlap as overlap } from '../rules/geometry.js';
 import { POWER, powerReach } from '../plan/power.js';
 import { SIDES, turn as quarter, placeZone, offsetRange, partsFit } from './perimeter.js';
 import { attachStations, linkSpray, STATION, SPAN, setStation } from './station.js';
+import { padByYaw } from '../rules/power.js';
 
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const BELTS = new Set([2001, 2002, 2003]);
@@ -17,8 +19,6 @@ const TOWER = 2201;
 const MACHINES = new Set([2302, 2315, 2319, 2303, 2304, 2305, 2318, 2309, 2317, 2308, 2310, 2901, 2902]);
 const EPS = 1e-6;
 
-const yawOf = (b) => ((Math.round(b.yaw?.[0] ?? 0) % 360) + 360) % 360;
-const turn = (yaw, [dx, dy]) => (yaw === 90 ? [dy, -dx] : yaw === 180 ? [-dx, -dy] : yaw === 270 ? [-dy, dx] : [dx, dy]);
 
 /**
  * 游戏的建造盒比独立检查的框大出来的（朝北时相对建筑位置，格；out/colliders，game-rules 第 35 条）：
@@ -51,12 +51,10 @@ const geoOf = (opt) => (opt.lat ? { ew: (typeof opt.lat === 'object' ? opt.lat :
  * lat：游戏的建造盒东西向按 LAT_MIN（按纬度区排时按那档的 ew）放宽（排机器用；供电选址、外框照原来的框）。中心、宽高
  */
 function bodyOf(b, wide = false, lat = false) {
-  const f = factory(b.itemId);
   const yaw = yawOf(b);
-  const [sx, sy] = turn(yaw, f.colliderShift ?? [0, 0]);
-  const [w, h] = yaw % 180 ? [f.collider[1], f.collider[0]] : f.collider;
   const p = b.localOffset[0];
-  let [x0, x1, y0, y1] = [p.x + sx - w / 2, p.x + sx + w / 2, p.y + sy - h / 2, p.y + sy + h / 2];
+  const c = colliderBox(b.itemId, yaw, p.x, p.y);
+  let [x0, x1, y0, y1] = [c.x - c.w / 2, c.x + c.w / 2, c.y - c.h / 2, c.y + c.h / 2];
   const g = GAME_FOOT[b.itemId];
   if (g) {
     const [a, c] = [turn(yaw, [g.x0, g.y0]), turn(yaw, [g.x1, g.y1])];
@@ -133,7 +131,6 @@ const nearSpan = (q, r) => {
   return Math.hypot(q.x - cx, q.y - cy) < 0.5;
 };
 const spansClash = (a, b) => (a.v === b.v ? a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 : a.free.some((q) => nearSpan(q, b)) || b.free.some((q) => nearSpan(q, a)));
-const overlap = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 - EPS && Math.abs(a.y - b.y) < (a.h + b.h) / 2 - EPS;
 
 /** 一块（机器、叠在上面的研究站、贴着它的分拣器）的外框，相对蓝图原点 */
 function frameOf(u) {
@@ -1057,15 +1054,7 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
       const p = b.localOffset[0];
       const stacked = KIND[b.itemId] === 'lab' && B.some((u) => u !== b && MACHINES.has(u.itemId) && u.localOffset[0].z > 0.01 && Math.abs(u.localOffset[0].x - p.x) < 0.01 && Math.abs(u.localOffset[0].y - p.y) < 0.01);
       const m = substationPad({ kind: KIND[b.itemId], levels: stacked ? 2 : 1 }).margin ?? { left: 0, right: 0, below: 0, above: 0 };
-      const f = bodyOf(b, wide);
-      const r = { x0: f.x - f.w / 2, x1: f.x + f.w / 2, y0: f.y - f.h / 2, y1: f.y + f.h / 2 };
-      for (const [d, v] of [[[-1, 0], m.left], [[1, 0], m.right], [[0, -1], m.below], [[0, 1], m.above]]) {
-        const [wx, wy] = turn(yawOf(b), d);
-        if (wx < 0) r.x0 -= v;
-        else if (wx > 0) r.x1 += v;
-        else if (wy < 0) r.y0 -= v;
-        else r.y1 += v;
-      }
+      const r = padByYaw(bodyOf(b, wide), yawOf(b), m); // 间隔按工厂朝向转（rules/power.js）
       // 叠层研究站东西两边再让 1.5 格：配电站的顶盘（5.49 格见方、离地 6~7 m，game-rules 第 35 条）在赤道上离研究站只空 0.03 格，
       // 离开赤道东西向的格子变窄就压上（推断；用户 2026/12/05 实测研究站正西 5 格的配电站撞了）。中心东西隔 7 格时窄到 LAT_MIN 也不碰
       if (stacked) {

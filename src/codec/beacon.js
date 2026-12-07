@@ -8,7 +8,7 @@
 // 放哪（用户 2026/12/05）：有带的优先左下角、周围 3×3 都空的格子（信标只占 1 格，四周空着才看得见）；无带蓝图放在传送带附近。
 // 投影高度（用户 2026/12/05）：照蓝图大小，大的拉远看，投影跟着高；物流站这些高建筑（星际站顶 34 m、行星站 26 m，碰撞框）
 // 挨得近会挡住投影，挑格子时躲开，躲不开就把投影抬到看得见。
-import { fromStr, toStr } from './parser.js';
+import { fromStr, toStr } from '../vendor/codec/parser.js';
 import { BUILDING_BODY } from '../gamedata.js';
 
 export const BEACON_ID = 2401;

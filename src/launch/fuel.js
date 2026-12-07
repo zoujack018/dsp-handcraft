@@ -20,12 +20,13 @@
 // 发电（游戏代码 PowerGeneratorComponent）：火电 2.16 MW（烧掉 2.7 MW 的燃料）、聚变 15 MW、人造恒星 72 MW（奇异湮灭燃料棒翻倍 144 MW）。
 //   喷增产剂：能增产的燃料（煤、精炼油、氢、液氢燃料棒、氘核燃料棒……）每台多发 12.5% / 20% / 25%，烧燃料的速度不变；
 //   反物质、奇异湮灭燃料棒只能加速：功率和烧燃料都 ×1.25 / 1.5 / 2。喷涂机骑在站口后面那段带上，增产剂带照弹射器阵列。
-import { toStr, fromStr } from '../codec/parser.js';
+import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 import { powerReach, CELL_M } from '../plan/power.js';
 import { SORTER_SPEED } from '../plan/sorters.js';
 import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, records, zoneOpt, zoneNote } from './common.js';
 import { BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation, SORTER_HW, SORTER_TRIM } from './check.js';
+import { STATION_PORT_AT } from '../rules/station.js';
 
 /** 燃料：热值（MJ）、能不能增产（反物质、奇异湮灭燃料棒只能加速）、人造恒星烧它功率翻倍（游戏数据 HeatValue、Productive，PowerGeneratorComponent） */
 export const FUELS = {
@@ -84,7 +85,7 @@ const STAR = {
   stagger: 2,
 };
 
-const PORT = { slot: 10, dx: 2 }; // 站东面中间的口：口上那节带子在站中心东边 2 格
+const PORT = { slot: 10, dx: STATION_PORT_AT[10][0] }; // 站东面中间的口：口上那节带子在站中心东边 2 格
 const COATER_X = 6;
 const PRO_SLOT = 8;
 const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];

@@ -1,7 +1,8 @@
-// 无带流蓝图：照量产计算器带来的 DSQ 生成器输入（calc.js 的 beltlessPlan）出整张（dsq.js），再重新摆放（repack.js）
-import { Blueprint, itemMap } from './dsq.js';
+// 无带流蓝图：照量产计算器带来的 DSQ 生成器输入（calc.js 的 beltlessPlan）出整张（src/vendor/dsq），再重新摆放（repack.js）
+import { Blueprint } from '../vendor/dsq/blueprint.js';
+import { itemMap } from '../vendor/dsq/data.js';
 import { repack, repackShape, outline, cellSize } from './repack.js';
-import { fromStr, toStr } from '../codec/parser.js';
+import { fromStr, toStr } from '../vendor/codec/parser.js';
 import { latZone, crossBands, LAT_ZONE_KEYS } from '../gamedata.js';
 
 const MODEL = { 2002: 36, 2012: 42, 2014: 483 }; // 换型号时的模型编号（同 data/Buildings.json）

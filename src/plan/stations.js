@@ -3,26 +3,14 @@
 import { chainTiles } from '../emit/blueprint.js';
 import { translateLayout } from './coordinates.js';
 import { sprayGuards } from './layout/elevation.js';
-import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, SUBSTATION_DISK, powerCells, diskReach, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES } from '../gamedata.js';
+import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, powerCells, diskReach, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES } from '../gamedata.js';
 import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap, zoneEw } from './layout/shared.js';
+import { STATION_PORTS, GUESSED_PORTS } from '../rules/station.js';
+import { inDiskBand } from '../rules/power.js';
 
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
 export const stationGap = (type) => (type === 'pls' ? STATION_GAP_PLS : STATION_GAP);
 
-export const STATION_PORTS = [
-  { slot: 0, dx: 1, dy: 2, nx: 0, ny: 1 },
-  { slot: 1, dx: 0, dy: 2, nx: 0, ny: 1 },
-  { slot: 2, dx: -1, dy: 2, nx: 0, ny: 1 },
-  { slot: 3, dx: -2, dy: 1, nx: -1, ny: 0 },
-  { slot: 4, dx: -2, dy: 0, nx: -1, ny: 0 },
-  { slot: 5, dx: -2, dy: -1, nx: -1, ny: 0 },
-  { slot: 6, dx: -1, dy: -2, nx: 0, ny: -1 },
-  { slot: 7, dx: 0, dy: -2, nx: 0, ny: -1 },
-  { slot: 8, dx: 1, dy: -2, nx: 0, ny: -1 },
-  { slot: 9, dx: 2, dy: -1, nx: 1, ny: 0 },
-  { slot: 10, dx: 2, dy: 0, nx: 1, ny: 0 },
-  { slot: 11, dx: 2, dy: 1, nx: 1, ny: 0 },
-];
 
 const key = (x, y) => `${x},${y}`;
 const cell = (x, y, z) => `${x},${y},${z}`;
@@ -61,7 +49,14 @@ export function obstacles(L) {
   for (const [x, y, z] of g.guardZ) belts.add(cell(x, y, z)); // 高架上的喷涂窗口：头顶两层、取料格两侧一层
   // 物流站也别贴着喷涂机的空当（站身 ±3 格内不放喷涂机、增产剂带也进不去）
   const gapNear = new Set([...g.guard2, ...g.guard1, ...g.guardZ].map(([x, y]) => key(x, y)));
-  return { solid, ground, belts, real, projection, sprayGuard: g, gapNear };
+  // 替增产剂带留的站口（attachStations 记的 station.proSlot）：口外三格地面别的带子不走，addAddons 自己放开（proHold 是这样挡上的格）
+  const proHold = [];
+  for (const st of L.stations || []) if (st.proSlot != null) for (const c of portStub(st, st.proSlot)) {
+    if (belts.has(cell(...c))) continue;
+    belts.add(cell(...c));
+    proHold.push(c);
+  }
+  return { solid, ground, belts, real, projection, sprayGuard: g, gapNear, proHold };
 }
 
 // 在有界网格上找一条接线：地面优先，升降昂贵，每拐一次弯多付 TURN 格的代价（走线成直路，不在空地里蛇行）。水平走一步高度不变，
@@ -771,25 +766,35 @@ function splitGroup(group) {
  * fail：给一个对象，接不上（拆不开的那一组所有站位都不行）时往里记 wired——那一组有没有哪个口的头顶
  * （同上那几格，第 1 ~ fail.levels 层）被先接的站线占着。占着的才值得留着头顶再接一次（finishOne）
  */
+const PRO_OPEN = 200; // 留给增产剂带的站口：从口外走得到这么多格才算走得出去
+let proKept = false; // 这一次接站有没有替增产剂带留过口（attachStations 看）
 export function attachStations(source, opts = {}) {
   budgetCap = ATTACH_BUDGET;
   try {
-    return attachStations0(source, opts);
+    proKept = false;
+    const got = attachStations0(source, opts);
+    // 替增产剂带留了口、后面有一组接不上：不留口从头再接（和没有留口这回事时一步不差）
+    return got || !proKept ? got : attachStations0(source, { ...opts, noPro: true });
   } finally {
     budgetCap = PATH_BUDGET;
   }
 }
-function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null } = {}) {
+function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null, noPro = false } = {}) {
   // 要诊断信息时每个站位都接到底（哪个口接不上都记下来）；不要时，注定比已有最好站位贵的站位中途就放弃（见下）
   const prune = !diagnostics;
   const L = structuredClone(source);
-  translateLayout(L, 1, 1);
-  L.width += 2;
+  // 四周各留 1 格。喷涂机的直带空当会把原料的段头伸到第 0 列左边好几格（layout/belts.js 的 gIn，搜索的宽度不算这几格）：
+  // 照最左的段头往右挪，段头最左落在第 0 列，不然它在寻路的网格外面，哪条站线也接不到
+  let shiftX = 1;
+  for (const sg of L.segments) shiftX = Math.max(shiftX, -sg.a, -sg.b);
+  for (const p of L.ports) shiftX = Math.max(shiftX, -p.x);
+  translateLayout(L, shiftX, 1);
+  L.width += 1 + shiftX;
   L.height += 2;
   L.area = L.width * L.height;
   const O = obstacles(L);
   // 预留的格子（比如先按紧凑布局选好的电力塔位置）：站和接线都不占
-  for (const [x, y] of reserve) O.solid.add(key(x + 1, y + 1));
+  for (const [x, y] of reserve) O.solid.add(key(x + shiftX, y + 1));
   // 挡站身的整数格（solid、ground、projection、gapNear）：之后每放一座站，站身和接线的格子也接着记进来（和那几个集合同步）
   const fitCells = [];
   for (const set of [O.solid, O.ground, O.projection, O.gapNear]) if (set) intCells(set, fitCells);
@@ -798,6 +803,11 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   const gap = stationGap(type);
   const capSlots = { ...(slots ?? {}), cap: slots?.cap ?? stationSlots(type) };
   const groups = stationGroups(L, capSlots);
+  // 喷增产剂时增产剂带要从一座站的空口出来（plan/addons.js 最后才接）：有空物品格的站里挑一座，接完线留一个空口给它——
+  // 口外三格地面空着、从最外那格走得出去。先照这个要求接（会把最后一个能用的空口堵死的接法不要），所有站位都不行再照没有这个要求的接。
+  // 留下的口记在 station.proSlot，口外三格后面的站线不走（obstacles 的 proHold）。留了口以后别的组接不上时，attachStations 不留口从头再接一遍
+  let needPro = !!slots?.keepFree && !noPro;
+  const itemCap = stationItemCap(capSlots);
   /** 一个口头顶的格子：段头那一列和段头上游那一格（寻路进这一列之前那格）的第 1 ~ levels 层；研究站夹带没有段头，没有 */
   const headCells = (p, levels) => {
     const leg = L.legs[p.leg];
@@ -851,7 +861,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       for (const q of leg.cells ?? []) open.add(cell(...q));
       if (!leg.direct && leg.gap == null) open.add(cell(leg.edge, leg.py, 0));
     }
-    const reserved = new Set(reserve.map(([x, y]) => key(x + 1, y + 1)));
+    const reserved = new Set(reserve.map(([x, y]) => key(x + shiftX, y + 1)));
     const blocked = (x, y, z) => {
       const k2 = key(x, y);
       if (O.solid.has(k2) && !reserved.has(k2)) return true;
@@ -906,7 +916,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       if (maxHeight && Math.max(L.height - 2, y + 3) - Math.min(1, y - 3) + 1 > maxHeight) continue;
       if (!fits(x, y)) continue;
       // 预留的是卫星配电站时，它的格子不进站身外那 1 格碰撞圈（电力感应塔可以贴着站身）
-      if (reserveItem === 2212 && reserve.some(([rx, ry]) => (Math.abs(rx + 1 - x) <= STATION_CLEAR && Math.abs(ry + 1 - y) <= STATION_CLEAR) || (Math.abs(rx + 1 - x) <= ewX && Math.abs(ry + 1 - y) <= STATION_EW.y))) continue;
+      if (reserveItem === 2212 && reserve.some(([rx, ry]) => (Math.abs(rx + shiftX - x) <= STATION_CLEAR && Math.abs(ry + 1 - y) <= STATION_CLEAR) || (Math.abs(rx + shiftX - x) <= ewX && Math.abs(ry + 1 - y) <= STATION_EW.y))) continue;
       if (L.stations.some((st) => stationSpan(st.x - x, st.y - y, ewSt) < gap)) continue; // 游戏要求两站隔开（东西向按最窄格宽折算，gamedata.js）
       const area = Math.max(L.width, x + 4) * Math.max(L.height, y + 4);
       // 候选站位按到原来段头的距离排（按近的那头排的话，离边远、撑大外框的站位会挤进前几名）
@@ -967,7 +977,55 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       for (let k = pk; k < order.length; k++) for (const i of passOf.get(order[k])) pass.add(i);
       return count(pass) < need;
     };
-    for (const s of candidates) {
+    const wantPro = needPro && !!base && group.length < itemCap;
+    // 站位 s 上还空着、能用的站口：口外三格地面没有带子（pass 里的格子不算）、最外那格不是设施和分拣器
+    const usableFree = (s, freeSlots, pass) => {
+      const out = [];
+      for (const q of STATION_PORTS) {
+        if (!freeSlots.has(q.slot)) continue;
+        let ok = true;
+        for (let d = 0; d <= 2 && ok; d++) {
+          const x = s.x + q.dx + q.nx * d;
+          const y = s.y + q.dy + q.ny * d;
+          ok = x >= 0 && y >= 0 && x < W && y < H && !(base.belts[y * W + x] && !pass?.has(y * W + x));
+        }
+        const i = (s.y + q.dy + q.ny * 2) * W + s.x + q.dx + q.nx * 2;
+        if (ok && !base.solid[i] && !base.ground[i]) out.push(q.slot);
+      }
+      return out;
+    };
+    // 从站口最外那格六个方向漫出去走得到 PRO_OPEN 格：不到的是死胡同，增产剂带出不去
+    const openFrom = (s, slot) => {
+      const q = STATION_PORTS.find((x) => x.slot === slot);
+      const plane = W * H;
+      const start = (s.y + q.dy + q.ny * 2) * W + s.x + q.dx + q.nx * 2;
+      const seen = new Set([start]);
+      const st = [start];
+      while (st.length && seen.size < PRO_OPEN) {
+        const c = st.pop();
+        const z = Math.floor(c / plane);
+        const c2 = c - z * plane;
+        const y = Math.floor(c2 / W);
+        const x = c2 - y * W;
+        for (let m = 0; m < 6; m++) {
+          const nx = x + (m === 0 ? 1 : m === 1 ? -1 : 0);
+          const ny = y + (m === 2 ? 1 : m === 3 ? -1 : 0);
+          const nz = z + (m === 4 ? 1 : m === 5 ? -1 : 0);
+          if (nx < 0 || ny < 0 || nz < 0 || nx >= W || ny >= H || nz > maxLevel) continue;
+          const n2 = ny * W + nx;
+          const n = nz * plane + n2;
+          if (seen.has(n) || base.solid[n2] || base.belts[n] || (!nz && base.ground[n2])) continue;
+          seen.add(n);
+          st.push(n);
+        }
+      }
+      return seen.size >= PRO_OPEN;
+    };
+    // 要留口时每个站位先照留口的要求接一遍（proMode），都不行再照原来的接
+    const tries = wantPro ? [...candidates.map((s) => ({ s, proMode: true })), ...candidates.map((s) => ({ s, proMode: false }))] : candidates.map((s) => ({ s, proMode: false }));
+    for (const { s, proMode } of tries) {
+      if (!proMode && best?.pro) break; // 留着空口的接法有了
+      let proFree = null;
       // 这个站位得分的下限（站本身已经把外框撑到这么大，接线只会撑得更大，接线代价都不是负的）：下限加上已接的代价
       // 不比最好站位的得分低，这个站位就不可能被选上（要严格更低才换），后面的口不用再接
       const floor = (Math.max(L.width, s.x + 4) * Math.max(L.height, s.y + 4) - L.area) * 2;
@@ -1064,6 +1122,19 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
             }
             if (!path) continue;
             const cells = [...stub.slice(0, 2), ...path.cells.slice(0, -1)];
+            if (proMode) {
+              // 这条线接上以后，剩下能用的空口要比还没接的口多一个（还没接的口自己能走的格子不算挡）
+              const mark0 = undo.length;
+              for (const [x, y, z] of cells) put(base.belts, (z * H + y) * W + x, 1);
+              const left = new Set(freeSlots);
+              left.delete(q.slot);
+              const pass = new Set(own.map((k) => gridIndex(base, k)));
+              for (let k = pk + 1; k < order.length; k++) for (const i of passOf.get(order[k]) ?? []) pass.add(i);
+              const enough = usableFree(s, left, pass).length > order.length - pk - 1;
+              for (let u = undo.length - 3; u >= mark0; u -= 3) undo[u][undo[u + 1]] = undo[u + 2];
+              undo.length = mark0;
+              if (!enough) continue;
+            }
             const score = path.cost + 2 + (direct ? 0 : own.length);
             if (score < lim) chosen = { port: p, slot: q.slot, cells, cost: score, direct, target, own, flip };
             // 已找到地面最短路，无需再尝试朝向更远的口。
@@ -1086,14 +1157,17 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
         routes.push(chosen);
         cost += chosen.cost;
       }
+      // 留给增产剂带的口：能用、走得出去的里面先用左右两侧的（上下两侧的口位是推断的）
+      if (proMode && routes.length === ports.length) proFree = usableFree(s, freeSlots, null).filter((n) => openFrom(s, n)).sort((a, b) => (GUESSED_PORTS.has(a) ? 1 : 0) - (GUESSED_PORTS.has(b) ? 1 : 0));
       // 网格改回接这个站位之前
       for (let u = undo.length - 3; u >= 0; u -= 3) undo[u][undo[u + 1]] = undo[u + 2];
       undo.length = 0;
       if (routes.length !== ports.length) continue;
+      if (proMode && !proFree.length) continue;
       let width = Math.max(L.width, s.x + 4), height = Math.max(L.height, s.y + 4);
       for (const r of routes) for (const [x, y] of r.cells) { width = Math.max(width, x + 1); height = Math.max(height, y + 1); }
       const score = (width * height - L.area) * 2 + cost;
-      if (!best || score < best.score) best = { ...s, routes, width, height, score, ops };
+      if (!best || score < best.score) best = { ...s, routes, width, height, score, ops, pro: proMode, proSlot: proMode ? proFree[0] : null };
     }
     if (!best) {
       const parts = split ? splitGroup(group) : null;
@@ -1106,6 +1180,12 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     }
     const k = L.stations.length;
     L.stations.push({ x: best.x, y: best.y, stack, items: [...group.map(({ itemId, role }) => ({ itemId, role })), ], ports: [] });
+    if (best.pro) {
+      L.stations[k].proSlot = best.proSlot;
+      needPro = false;
+      proKept = true;
+      for (const c of portStub(best, best.proSlot)) O.belts.add(cell(...c));
+    }
     for (const r of best.routes) {
       const p = r.port;
       const leg = L.legs[p.leg];
@@ -1230,7 +1310,7 @@ export function clearStubs(source, nodes, { type, itemId, keep = 3, maxLevel = 6
     for (const [x, y] of powerCells(itemId, n.x, n.y)) taken.add(key(x, y));
     if (itemId !== 2212) continue;
     const r = diskReach(zoneEw(L) ?? 1); // 按纬度区排时东西向够得更远
-    for (let z = 1; z <= maxLevel; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) ring.add(cell(n.x + dx, n.y + dy, z));
+    for (let z = 1; z <= maxLevel; z++) if (inDiskBand(z)) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) ring.add(cell(n.x + dx, n.y + dy, z));
   }
   const hits = ([x, y, z]) => taken.has(key(x, y)) || ring.has(cell(x, y, z));
   const moves = [];
@@ -1291,3 +1371,9 @@ export function storeWarpers(L) {
   });
   return L;
 }
+
+/** 站口往外的三格地面（站口那节、站身里的一节、站身外的第一格） */
+const portStub = (st, slot) => {
+  const q = STATION_PORTS.find((x) => x.slot === slot);
+  return [0, 1, 2].map((d) => [st.x + q.dx + q.nx * d, st.y + q.dy + q.ny * d, 0]);
+};

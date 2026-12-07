@@ -34,7 +34,7 @@ export default {
 
   // web/calc/bridge.js
 
-  // src/beltless/dsq.js (DSQ name aliases and messages)
+  // src/vendor/dsq (DSQ name aliases and messages)
   '模板': 'テンプレート',
   '制造台Mk.I': '組立機 Mk.I',
   '制造台MkⅡ': '組立機 Mk.II',
@@ -54,7 +54,7 @@ export default {
   '无带流生成器不认识「{0}」，换一种设备再试': 'ベルトレス生成は「{0}」に対応していません。別の施設で試してください',
   '无带流生成器认不出这些物品：{0}': 'ベルトレス生成ではこれらのアイテムを認識できません：{0}',
 
-  // src/codec/parser.js
+  // src/vendor/codec/parser.js
   '未知物品_{0}': '不明なアイテム {0}',
 
   // src/fractionate/anneal.js

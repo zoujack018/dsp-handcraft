@@ -3,6 +3,7 @@
 export default {
   // 页头
   '量产计算器': 'Calculadora de producción',
+  '蓝图生成器': 'Generador de planos',
   '戴森球计划': 'Dyson Sphere Program',
   '《戴森球计划》量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料。': 'Calculadora de producción de Dyson Sphere Program: elige qué artículos quieres y cuántos por minuto, y verás cuántos edificios de cada tipo y cuántas materias primas necesitas.',
   '各个页面': 'Páginas',
@@ -211,8 +212,6 @@ export default {
   '先选一个目标，再生成蓝图': 'Elige primero un objetivo y luego genera el plano',
   '这一页没有要自己做的东西了': 'En esta página no queda nada que fabricar',
   '选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西': 'Los subproductos de otras recetas ya cubren lo que has elegido, así que el plano no tiene nada que fabricar',
-  '无带蓝图已复制': 'Plano sin cintas copiado',
-  '蓝图生成好了': 'Plano generado',
   '蓝图生成器的目标放进了新页面': 'Los objetivos del generador de planos están en una página nueva',
   '这几样已经有一页了，切到了那一页': 'Estos objetivos ya tienen una página; se ha cambiado a ella',
   '蓝图生成器的目标计算器里没有，没带回来': 'La calculadora no tiene los objetivos del generador de planos, así que no se ha traído nada',
@@ -221,7 +220,6 @@ export default {
 
   // 交给蓝图生成器的
   '量产量化计算器': 'Calculadora de producción',
-  '手搓产线蓝图': 'Generador de planos',
   // 换目标弹窗的「消耗」页、弹射器阵列
   '消耗': 'Consumo',
   '弹射器': 'Catapulta',
@@ -304,6 +302,14 @@ export default {
   '放大': 'Acercar',
   '缩到整张图放得下': 'Ajustar el zoom para ver todo el diagrama',
   '全图': 'Ajustar',
+  // 页头的工具菜单：蓝图预览器、种子查找器
+  '蓝图预览器': 'Visor de planos',
+  '种子查找器': 'Buscador de semillas',
+  // 排列方案的问号说明：无带、一塔一物各一段
+  '设备挤在一起，不铺传送带，占地很小。': 'Los edificios van juntos, sin cintas: ocupa muy poco.',
+  '建好后整片拆掉，原地再贴一次。': 'Tras construirlo, desmantela todo y vuelve a pegar en el mismo sitio.',
+  '一座物流站只管一种产物：原料从站里来，产物回站里。': 'Una estación logística por producto: las materias primas salen de ella y el producto vuelve a ella.',
+  '贴一次就能用。': 'Se pega una vez y listo.',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）

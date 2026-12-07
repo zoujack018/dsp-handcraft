@@ -34,7 +34,7 @@ export default {
 
   // web/calc/bridge.js
 
-  // src/beltless/dsq.js (DSQ name aliases and messages)
+  // src/vendor/dsq (DSQ name aliases and messages)
   '模板': 'Vorlage',
   '制造台Mk.I': 'Zusammens.-Masch. Typ I',
   '制造台MkⅡ': 'Zusammens.-Masch. Typ II',
@@ -54,7 +54,7 @@ export default {
   '无带流生成器不认识「{0}」，换一种设备再试': 'Der Generator für bandlose Baupläne kennt „{0}“ nicht. Versuche es mit einer anderen Anlage',
   '无带流生成器认不出这些物品：{0}': 'Der Generator für bandlose Baupläne erkennt diese Gegenstände nicht: {0}',
 
-  // src/codec/parser.js
+  // src/vendor/codec/parser.js
   '未知物品_{0}': 'Unbekannter Gegenstand {0}',
 
   // src/fractionate/anneal.js

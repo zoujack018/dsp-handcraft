@@ -14,7 +14,7 @@
 //   每到一条满带骑一台分流器往西分出去；空带都往西流，在站正北那一列（x = 0）并成一条竖带往南，进站北面中间的口（1 号）。
 //   空蓄电器一个一个出来不能叠，一条带的速度就是一张图的上限（极速带每分钟 1800 个，300 台），多了分几份。
 //   纬度同发射井、射线接收站阵列跟左栏「建设纬度」（图高、宽不超过那一片的纬度带）。
-import { toStr } from '../codec/parser.js';
+import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 import { SUB, TESLA, BELTS, SPLITTER, SLOT, NEAR_SPLIT, optionsOf, fits, records, zoneOpt, zoneNote, network } from './common.js';
 import { powerReach } from '../plan/power.js';

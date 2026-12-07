@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>ダイソンスフィアプログラム 生産計算機 · 生産ラインの比率計算</title>
 <link rel="icon" href="../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="Dyson Sphere Program（ダイソンスフィアプログラム）の生産計算機です。目標アイテムと毎分の生産量を選ぶと必要な設備の台数と原料の量を計算し、「設計図を生成」で設計図やベルトレス設計図にしてゲームに貼り付けられます（無料、ブラウザで動作）。">
 <link rel="canonical" href="https://dspbp.com/ja/calc/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/">
@@ -95,6 +96,7 @@
   --u-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'/%3E%3C/svg%3E");
   --u-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'/%3E%3C/svg%3E");
   --u-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E");
+  --u-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E"); /* 名字后面的小箭头：10 像素见方，线粗 1.5 像素（照 24 格画的 chevron 缩到这么小线太细） */
   --u-lang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); /* 文A，同蓝图生成器页头 */
 }
 </style>
@@ -146,6 +148,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .i-sun { --i: var(--u-sun); }
 .i-moon { --i: var(--u-moon); }
 .i-lang { --i: var(--u-lang); }
+.i-down { --i: var(--u-caret); }
 .i-alert { --i: var(--u-alert); }
 
 /* 游戏图标：图集里的一格（make-icons.py），--s 是显示大小，--x / --y 是第几列第几行 */
@@ -168,12 +171,21 @@ button { -webkit-tap-highlight-color: transparent; }
 /* ---------- 最上面一行：名字 + 各个页面（像浏览器的标签页：选中的那页是白底卡片，别的只是字） ---------- */
 .strip { position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; height: var(--strip-h); background: var(--strip); border-bottom: 1px solid var(--line); }
 .brand { flex: none; display: flex; align-items: center; gap: 6px; width: 280px; padding: 0 20px; border-right: 1px solid var(--line); } /* 左右都和左栏的内容对齐：logo 对着卡片左边，语言按钮对着卡片右边 */
-.brand h1 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.brand h1 { display: flex; min-width: 0; margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+/* 名字（logo + 名字 + 小箭头）整块是一个按钮，点开是工具菜单（量产计算器、蓝图生成器，同蓝图生成器页头）；按钮左边 6px 留给指上去的底色，用负边距抵掉，logo 还对着卡片左边；
+   小箭头和名字隔 4px，按钮左右都留 6px 底色。放不下时先截名字 */
+.tool-wrap { position: relative; display: flex; min-width: 0; margin-left: -6px; }
+.tool-pick { display: flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 6px; letter-spacing: inherit; background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
+.tool-pick:hover, .tool-pick[aria-expanded="true"] { background: var(--strip-hover); }
+.tool-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tool-pick .i-down { width: 10px; height: 10px; margin-left: -2px; color: var(--text-3); }
+html:not([lang="zh-CN"]):not([lang="ja"]) .tool-pick { padding-right: 2px; } html:not([lang="zh-CN"]):not([lang="ja"]) .tool-pick .i-down { margin-left: -4px; } /* 词间有空格的语言名字长：小箭头贴着名字，少截一点 */
 /* 语言：在名字右边（同蓝图生成器），按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），菜单同页面上别的下拉 */
 .lang-wrap { position: relative; display: inline-flex; flex: none; margin-left: auto; }
 .lang-pick .ico { width: 18px; height: 18px; }
-.lang-menu { position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; min-width: 140px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--pop); }
-.lang-menu[hidden] { display: none; }
+.lang-menu, .tool-menu { position: absolute; z-index: 50; top: calc(100% + 14px); left: 0; min-width: 140px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--pop); }
+.lang-menu[hidden], .tool-menu[hidden] { display: none; }
+.tool-menu { min-width: 160px; }
 .brand .logo { flex: none; width: 20px; height: 20px; border-radius: 4px; }
 .plans-row { display: flex; align-items: center; min-width: 0; padding: 0 32px 0 max(32px, calc((100% - 1760px) / 2 + 32px)); } /* 窗口很宽、右边内容居中时，页签跟内容的左边对齐（左栏 280 + 内容最宽 1480） */
 .plans { display: flex; align-items: center; gap: 4px; min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -303,8 +315,9 @@ html[lang="ko"] { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic N
 .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 6px 8px; font-size: 13px; line-height: 20px; text-align: left; white-space: nowrap; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
 .menu-item::after { content: ""; flex: none; width: 16px; height: 16px; margin-left: 8px; background: var(--accent-ink); -webkit-mask: var(--u-check) center / contain no-repeat; mask: var(--u-check) center / contain no-repeat; visibility: hidden; }
 .menu-item:not(:has(.menu-note))::after { margin-left: auto; padding-left: 0; }
-.menu-item[aria-checked="true"] { font-weight: 500; }
-.menu-item[aria-checked="true"]::after { visibility: visible; }
+.menu-item[aria-checked="true"], .menu-item[aria-current="page"] { font-weight: 500; }
+.menu-item[aria-checked="true"]::after, .menu-item[aria-current="page"]::after { visibility: visible; }
+a.menu-item { color: inherit; text-decoration: none; }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--raised); }
 .menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .menu-item:disabled { color: var(--text-3); cursor: default; }
@@ -593,9 +606,6 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 .linkish:hover { border-color: var(--line-3); }
 .linkish:active { transform: scale(0.97); background: var(--raised); }
 
-/* 生成蓝图、生成无带蓝图：在本页的弹层里开同目录的蓝图生成器 generator.html（载入时先是本页的底色） */
-#bp-box { position: fixed; inset: 0; z-index: 2000; background: var(--bg); }
-#bp-box iframe { display: block; width: 100%; height: 100%; border: 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 2100; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px); padding: 12px 16px; font-size: 13px; color: var(--toast-fg); background: var(--toast-bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--pop); }
 /* 提示框从底边往上 8px 淡入（200ms），退场原路往下淡出（150ms，calc.js 的 hideToast 播完再藏）；位移用 translate，不动居中用的 transform */
 .toast { transition: opacity 0.2s var(--ease), translate 0.2s var(--ease); }
@@ -718,10 +728,10 @@ html.lang-other .about { display: none; }
 /* 英文的名字长：页头不写「戴森球计划」那行小字，目标名两行，挑目标的格子按词折行 */
 html:not([lang="zh-CN"]):not([lang="ja"]) .lang-pick { padding: 0 7px; } html:not([lang="zh-CN"]):not([lang="ja"]) .lang-pick span { display: none; } /* 词间有空格的语言名字长：语言按钮只留图标（悬停、读屏是语言名），名字放得下 */
 html:not([lang="zh-CN"]):not([lang="ja"]) .brand { gap: 5px; }
-html:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; letter-spacing: -0.015em; }
+html:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { font-size: 14px; letter-spacing: -0.015em; }
 html[lang="ru"]:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { font-size: 13px; } /* 俄文的名字（Калькулятор производства）再小一号才放得下（选择器写得和上面那条一样具体，才盖得住） */
 html:not([lang="zh-CN"]):not([lang="ja"]) .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问号 */
-@media (max-width: 640px) { html:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { display: none; } } /* 手机：名字太长，页头让给页面标签 */
+@media (max-width: 640px) { html:not([lang="zh-CN"]):not([lang="ja"]) .tool-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* 手机：名字太长，页头让给页面标签，名字按钮只留 logo 和小箭头（读屏还念名字） */
 html:not([lang="zh-CN"]):not([lang="ja"]) .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 13px; line-height: 16px; }
 html:not([lang="zh-CN"]):not([lang="ja"]) .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; }
 html[lang="ja"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 16px; } /* 日文：目标卡片的名字折成两行，不截成「電磁マト…」 */
@@ -742,13 +752,14 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 /* 语言：同蓝图生成器（web/index.template.html 里有一样的一份），记过的照记的（dsphc-lang，两页共用），地址带 ?lang= 的这一次照它；
    都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里有中文出中文，不然照浏览器的语言挑页面有的那种（都没有出英文）；打包进 DSQ 的那份和公开网站的中文入口 calc/ 写死 'zh'，
    外语入口（en/calc/、ja/calc/）写死各自的语言，只有自己选了才换。外语是 calc.js 搭好页面以后载入 calc-语言.js 整页翻过去的，翻好之前先不显示。
-   公开网站的各个入口（web/site.js 的 calcPage）打包时填上 ALT（{ 语言: 那种语言入口的相对地址 }，语言按钮跳过去）和 GEN（同语言的蓝图生成器，相对这一页） */
+   公开网站的各个入口（web/site.js 的 calcPage）打包时填上 ALT（{ 语言: 那种语言入口的相对地址 }，语言按钮跳过去）、GEN 和 VIEW（同语言的蓝图生成器、蓝图预览器，相对这一页） */
 (function () {
   var LANG = 'ja';
   var LANGS = { zh: 'zh-CN', en: 'en', fr: 'fr', de: 'de', ja: 'ja', ko: 'ko', es: 'es', ru: 'ru' };
   window.dsphcLangs = LANGS;
   window.dsphcAlt = {"zh":"../../calc/","en":"../../en/calc/","fr":"../../fr/calc/","de":"../../de/calc/","ko":"../../ko/calc/","es":"../../es/calc/","ru":"../../ru/calc/"};
   window.dsphcGen = "../index.html";
+  window.dsphcView = "../viewer/index.html";
   var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'zh'];
   var zhUser = false;
   var pref = null; // 浏览器的语言里排最前、页面也有的那种
@@ -843,7 +854,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 </head>
 <body>
 <header class="strip">
-  <div class="brand"><img class="logo" src="../../favicon.ico" alt=""><h1>量产计算器</h1><span class="lang-wrap" data-i18n="off"><button class="strip-btn lang-pick" id="lang-btn" type="button" data-act="lang-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ico i-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span></div>
+  <div class="brand"><span class="tool-wrap"><h1><button class="tool-pick" id="tool-btn" type="button" data-act="tool-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="../../favicon.ico" alt=""><span class="tool-name">量产计算器</span><i class="ico i-down" aria-hidden="true"></i></button></h1><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden><button class="menu-item" type="button" role="menuitem" aria-current="page" data-act="tool-here">量产计算器</button><a class="menu-item" role="menuitem" id="tool-gen" href="generator.html">蓝图生成器</a><a class="menu-item" role="menuitem" id="tool-view" href="viewer.html">蓝图预览器</a><a class="menu-item" role="menuitem" id="tool-seed" href="../seed/">种子查找器</a></div></span><span class="lang-wrap" data-i18n="off"><button class="strip-btn lang-pick" id="lang-btn" type="button" data-act="lang-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ico i-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span></div>
   <div class="plans-row">
     <div class="plans" id="plans" role="tablist" aria-label="各个页面"></div>
     <button class="plan-add" type="button" data-act="tab-add" title="添加页面" aria-label="添加页面"><i class="ico i-plus" aria-hidden="true"></i></button>
@@ -873,7 +884,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
       <div class="go-row" id="beltless-help">
         <button class="go-2" type="button" data-act="beltless" aria-disabled="true" aria-describedby="pick-hint">生成无带蓝图</button>
         <button class="help-btn" type="button" data-act="help" aria-label="无带流是什么" aria-describedby="beltless-tip" aria-expanded="false">?</button>
-        <span class="tip" id="beltless-tip" role="tooltip"><span class="tip-flat"><b>无带流是什么</b>设备挤在一起，之间不铺传送带。旁边留一片传送带区，很多条传送带并排放着，分拣器直接从设备连到区里的带子上取货、放货，所以占地很小。<span><b>怎么用：</b>蓝图贴下去建好一遍后，整片拆掉、原地重建一次，分拣器才会全部连上。</span></span><span class="tip-tower"><b>一塔一物是什么</b>一座物流站只供这一种东西：原料全从站里来，产物回站，工厂整整齐齐排成几排。<span><b>怎么用：</b>贴一次就能用。产量按「带」算，选的每分钟产量往上取到 0.01 带。</span></span></span>
+        <span class="tip" id="beltless-tip" role="tooltip"><span class="tip-flat"><b>无带流是什么</b>设备挤在一起，不铺传送带，占地很小。<span><b>怎么用：</b>建好后整片拆掉，原地再贴一次。</span></span><span class="tip-tower"><b>一塔一物是什么</b>一座物流站只管一种产物：原料从站里来，产物回站里。<span><b>怎么用：</b>贴一次就能用。</span></span></span>
       </div>
       <p class="hint pick-hint" id="pick-hint" aria-live="polite"></p>
     </div>
@@ -900,11 +911,11 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 <div class="faq">
 <details><summary>どうやって使いますか？</summary><p>左側で目標アイテムを追加して毎分の生産量を入力すると、右側に生産リストが出ます。中間製品ごとに毎分どれだけ必要か、設備が何台要るかがわかります。リストの上に並んだボタンでベルト、溶鉱炉、組立機などの種類や増産剤を切り替えると、数字もそれに合わせて変わります。</p></details>
 <details><summary>「外部供給」とはどういう意味ですか？</summary><p>リストの中で自分で作りたくないものは、その行のレシピのプルダウンから「外部供給」を選ぶと、よそから運び込む扱いになり、その上流の設備や原料は計算に入らなくなります。塗布に使う増産剤も外部供給として扱い、このラインでは作りません。</p></details>
-<details><summary>計算したラインを設計図にするには？</summary><p>リストで作りたいアイテムをクリックして選び（複数選べます。それに使うものも一緒に作ります）、「設計図を生成」をクリックすると、<a href="../">設計図ジェネレーター</a>がこのページに重なって開き、このラインが入力された状態になります。「ベルトレス設計図を生成」を押すと、ベルトレスの設計図ができます。</p></details>
+<details><summary>計算したラインを設計図にするには？</summary><p>リストで作りたいアイテムをクリックして選び（複数選べます。それに使うものも一緒に作ります）、「設計図を生成」をクリックすると、<a href="../">設計図ジェネレーター</a>が新しいタブで開き、このラインが入力された状態になります。「ベルトレス設計図を生成」を押すと、ベルトレスの設計図ができます。</p></details>
 <details><summary>レシピのデータはどこから来ていますか？</summary><p>レシピのデータと画面は、オープンソース（GPL-3.0）のダイソンスフィアプログラム用計算機<a href="https://github.com/122474363/DSQ" target="_blank" rel="noopener">DSQ</a>を元にしています。</p></details>
 </div>
 </section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"どうやって使いますか？","acceptedAnswer":{"@type":"Answer","text":"左側で目標アイテムを追加して毎分の生産量を入力すると、右側に生産リストが出ます。中間製品ごとに毎分どれだけ必要か、設備が何台要るかがわかります。リストの上に並んだボタンでベルト、溶鉱炉、組立機などの種類や増産剤を切り替えると、数字もそれに合わせて変わります。"}},{"@type":"Question","name":"「外部供給」とはどういう意味ですか？","acceptedAnswer":{"@type":"Answer","text":"リストの中で自分で作りたくないものは、その行のレシピのプルダウンから「外部供給」を選ぶと、よそから運び込む扱いになり、その上流の設備や原料は計算に入らなくなります。塗布に使う増産剤も外部供給として扱い、このラインでは作りません。"}},{"@type":"Question","name":"計算したラインを設計図にするには？","acceptedAnswer":{"@type":"Answer","text":"リストで作りたいアイテムをクリックして選び（複数選べます。それに使うものも一緒に作ります）、「設計図を生成」をクリックすると、設計図ジェネレーターがこのページに重なって開き、このラインが入力された状態になります。「ベルトレス設計図を生成」を押すと、ベルトレスの設計図ができます。"}},{"@type":"Question","name":"レシピのデータはどこから来ていますか？","acceptedAnswer":{"@type":"Answer","text":"レシピのデータと画面は、オープンソース（GPL-3.0）のダイソンスフィアプログラム用計算機DSQを元にしています。"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"どうやって使いますか？","acceptedAnswer":{"@type":"Answer","text":"左側で目標アイテムを追加して毎分の生産量を入力すると、右側に生産リストが出ます。中間製品ごとに毎分どれだけ必要か、設備が何台要るかがわかります。リストの上に並んだボタンでベルト、溶鉱炉、組立機などの種類や増産剤を切り替えると、数字もそれに合わせて変わります。"}},{"@type":"Question","name":"「外部供給」とはどういう意味ですか？","acceptedAnswer":{"@type":"Answer","text":"リストの中で自分で作りたくないものは、その行のレシピのプルダウンから「外部供給」を選ぶと、よそから運び込む扱いになり、その上流の設備や原料は計算に入らなくなります。塗布に使う増産剤も外部供給として扱い、このラインでは作りません。"}},{"@type":"Question","name":"計算したラインを設計図にするには？","acceptedAnswer":{"@type":"Answer","text":"リストで作りたいアイテムをクリックして選び（複数選べます。それに使うものも一緒に作ります）、「設計図を生成」をクリックすると、設計図ジェネレーターが新しいタブで開き、このラインが入力された状態になります。「ベルトレス設計図を生成」を押すと、ベルトレスの設計図ができます。"}},{"@type":"Question","name":"レシピのデータはどこから来ていますか？","acceptedAnswer":{"@type":"Answer","text":"レシピのデータと画面は、オープンソース（GPL-3.0）のダイソンスフィアプログラム用計算機DSQを元にしています。"}}]}</script>
   </main>
 </div>
 

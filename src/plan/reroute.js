@@ -17,9 +17,12 @@
 import { chainTiles } from '../emit/blueprint.js';
 import { sprayGuards } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
-import { STATION_PORTS, cropToContent, stationSlots } from './stations.js';
+import { cropToContent, stationSlots } from './stations.js';
+import { STATION_PORTS } from '../rules/station.js';
 import { placePower } from './power.js';
-import { powerCells, realItem, SUBSTATION_DISK, diskReach } from '../gamedata.js';
+import { powerCells, realItem, diskReach } from '../gamedata.js';
+import { inDiskBand } from '../rules/power.js';
+import { slopesCross } from '../rules/belts.js';
 
 /**
  * 代价和开关（routeOptions.reroute 为 true 时用这些；写成对象的按它覆盖，ro.rrTau 这种也认，见 rerouteOptions）。代价见文件开头，
@@ -505,7 +508,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       if (own >= 0 && eVer[e - 1] !== ver[own]) continue;
       const a = flipE ? eB[e - 1] : eA[e - 1]; // 它在 c 的档
       const b = flipE ? eA[e - 1] : eB[e - 1]; // 在 c2 的
-      if ((h - a) * (h2 - b) < 0) return false;
+      if (slopesCross(h, h2, a, b)) return false; // 上下对调了（rules/belts.js）
     }
     return true;
   };
@@ -1574,7 +1577,7 @@ export function diskHits(L) {
     for (let x = n.x - R.x; x <= n.x + R.x; x++) for (let y = n.y - R.y; y <= n.y + R.y; y++) if (Math.max(Math.abs(x - n.x), Math.abs(y - n.y)) >= 2) ring.add(`${x},${y}`);
   let hits = 0;
   const scan = (t) => {
-    for (const [x, y, z] of t) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi && ring.has(`${x},${y}`)) hits++;
+    for (const [x, y, z] of t) if (inDiskBand(z) && ring.has(`${x},${y}`)) hits++;
   };
   for (const ch of L.chains) {
     const t = chainTiles(L, ch);

@@ -1,7 +1,6 @@
 // 公开网站德文入口的简介和常见问题（ABOUT_DE）、网站标题和简介（SITE_DE）：结构同 web/faq.js、web/site.js 里英文那份，内容以中文为准，用词照 web/src/i18n/de/glossary.md 和游戏德文版。
 // 德文没有游戏机制小知识那一页（不写 TIPS_DE），生成器的简介也就不带 tipsTitle、tipsLead、tipsAll（页面底下不放那张卡片）。
 
-const REPO = 'https://github.com/zoujack018/dsp-handcraft';
 const DSQ = 'https://github.com/122474363/DSQ';
 
 export const ABOUT_DE = {
@@ -57,13 +56,6 @@ export const ABOUT_DE = {
         a: ['Bei einem fertigen Bauplan hat jemand anderes die Produktionsmenge und die Gebäude festgelegt. Hier wird für genau deine Menge pro Minute und mit den Gebäuden, die du schon freigeschaltet hast, ein Bauplan neu angeordnet – nicht mehr und nicht weniger.'],
       },
       {
-        q: 'Ist das kostenlos? Brauche ich eine Internetverbindung?',
-        a: [
-          `Kostenlos und Open Source (GPL-3.0). Die Anordnung wird komplett in deinem eigenen Browser berechnet. Für die Offline-Nutzung lade das komplette Paket von [GitHub](${REPO}) herunter, entpacke es und öffne de/index.html.`,
-          'Nur wenn das Erstellen fehlschlägt (keine Anordnung gefunden, Anordnung nicht umsetzbar oder Prüfung nicht bestanden), schickt die Seite uns die Einstellungen dieser Linie, die Fehlermeldung und die Version der Seite, damit wir auswerten können, welche Linien noch repariert werden müssen. Ohne IP-Adresse und ohne persönliche Daten; für Linien, die funktionieren, und bei offline geöffneter Seite wird nichts gesendet.',
-        ],
-      },
-      {
         q: 'Ich brauche nur die Mengenverhältnisse, keinen Bauplan',
         a: ['Nimm den [Produktionsrechner](calc/): Wähle Ziele und Mengen pro Minute, und er listet auf, wie viele Anlagen jeder Art, welche Mengen an Rohstoffen und ungefähr wie viel Strom du brauchst. Mit „Bauplan erstellen“ kommt die berechnete Linie zum Anordnen hierher zurück.'],
       },
@@ -85,7 +77,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wie mache ich aus dem Ergebnis einen Bauplan?',
-        a: ['Klicke in der Liste die Gegenstände an, die du herstellen willst (mehrere sind möglich; was sie brauchen, wird mit hergestellt), und dann auf „Bauplan erstellen“. Der [Bauplan-Generator](../) öffnet sich über dieser Seite, mit der Linie schon eingetragen. „Bandlosen Bauplan erstellen“ liefert stattdessen einen bandlosen Bauplan.'],
+        a: ['Klicke in der Liste die Gegenstände an, die du herstellen willst (mehrere sind möglich; was sie brauchen, wird mit hergestellt), und dann auf „Bauplan erstellen“. Der [Bauplan-Generator](../) öffnet sich in einem neuen Tab, mit der Linie schon eingetragen. „Bandlosen Bauplan erstellen“ liefert stattdessen einen bandlosen Bauplan.'],
       },
       {
         q: 'Woher stammen die Entwurfsdaten?',
@@ -108,5 +100,15 @@ export const SITE_DE = {
     title: 'DSP-Produktionsrechner · Dyson Sphere Program',
     description: 'Produktionsrechner für Dyson Sphere Program: Er zeigt, wie viele Anlagen und Rohstoffe deine Linie braucht, und macht daraus einen Bauplan. Kostenlos, im Browser.',
     imageAlt: 'Der Produktionsrechner mit der Produktionsliste für Gravitationsmatrix, 60/min',
+  },
+  view: {
+    name: 'DSP-Bauplan-Vorschau',
+    title: 'DSP-Bauplan-Vorschau · Dyson Sphere Program',
+    description: 'Füge einen Bauplan-Code aus Dyson Sphere Program ein und sieh den Grundriss mit Ausgabe, Materialien, Gebäudeliste und Stromverbrauch. Tausche Schmelzöfen, Assemblierer und Fließbänder für den ganzen Bauplan gegen andere Stufen und kopiere ihn zurück ins Spiel. Kostenlos, im Browser.',
+  },
+  seed: {
+    name: 'DSP-Seed-Finder',
+    title: 'DSP-Seed-Finder · Dyson Sphere Program',
+    description: 'Gib einen Seed für Dyson Sphere Program ein und sieh die Sternenkarte, das Heimatsystem, den nächsten O-Stern und das nächste Schwarze Loch und wo die seltenen Erze liegen. Setze ein paar Haken und durchsuche die nächsten 10.000 Seeds. Kostenlos, im Browser.',
   },
 };

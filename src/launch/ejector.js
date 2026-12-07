@@ -13,10 +13,11 @@
 //   喷增产剂：站口那条带上 x=6 骑一台喷涂机（顺着带朝东），站南面东边的口（8 号）出增产剂带，绕到喷涂机背后那格上方第 1 层断头
 //     （game-rules 第 14、24 条、43 条 Y2）；弹射器整体往东挪 2 格，让开喷涂机前后两格。
 //   一条带每分钟运多少：带速 × 站出货叠几层，按每台弹射器的弹射速度算一张图最多几台，超过就分几份粘贴（同分馏塔阵列）。
-import { toStr } from '../codec/parser.js';
+import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 import { powerReach } from '../plan/power.js';
 import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, fits, records } from './common.js';
+import { STATION_PORT_AT } from '../rules/station.js';
 
 export { SPRAY };
 const EJ = 2311;
@@ -27,7 +28,7 @@ const UP = 3; // 北排在带北几格
 const DOWN = 4; // 南排在带南几格
 const PITCH = 10; // 一排里弹射器东西隔几格
 const END = 3; // 弹射器、配电站离带子拐弯那一竖至少几格
-const PORT = { slot: 10, dx: 2 }; // 站东面中间的口：口上那节带子在站中心东边 2 格
+const PORT = { slot: 10, dx: STATION_PORT_AT[10][0] }; // 站东面中间的口：口上那节带子在站中心东边 2 格
 const COATER_X = 6; // 喷涂机骑在站口那条带的 x=6 上（背后那格 x=5：再近的话，离开赤道东西向变窄，那节增产剂带碰站身）
 const PRO_SLOT = 8; // 增产剂从站南面东边的口出
 /** 增产剂带：站南面 8 号口往南两节，拐东到 x=5，往北坡上去（每格半层）到喷涂机背后那格上方第 1 层断头 */

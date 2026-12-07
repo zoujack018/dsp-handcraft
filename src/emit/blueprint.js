@@ -8,7 +8,7 @@
 //     一叠里按流向，进入的那一节往来路方向错开最多（还剩几节到出口就错几个 0.0016），逐节往前挪，出口那一节正好在格子中心。
 //     抬升、落下都这样，带子在游戏里看起来是一根往前走的直的垂直带（往去路方向错开的话，画出来是折返的）。
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
-import { toStr } from '../codec/parser.js';
+import { toStr } from '../vendor/codec/parser.js';
 import { BELT_IDS, realItem, slotPoint, STORE_BODY, DISTRIBUTOR_LIFT, TANK_STUB, LEVEL_M, BELT_LINK_M } from '../gamedata.js';
 import { coaterYaw } from '../plan/addons.js';
 import { rotateBlueprint } from './rotate.js';

@@ -1,6 +1,6 @@
 // 只换蓝图字符串头里的名字和说明（建筑数据原样不动），校验码跟着重算。
 // 蓝图字符串：BLUEPRINT:0,排法,图标×5,0,时间,游戏版本,名字,说明"压缩的建筑数据"校验码（名字、说明是 encodeURIComponent 过的）
-import { digest } from './md5.js';
+import { digest } from '../vendor/codec/md5.js';
 
 const START = 'BLUEPRINT:';
 const HASH_LEN = 32;

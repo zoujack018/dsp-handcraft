@@ -34,7 +34,7 @@ export default {
 
   // web/calc/bridge.js
 
-  // src/beltless/dsq.js (DSQ name aliases and messages)
+  // src/vendor/dsq (DSQ name aliases and messages)
   '模板': 'Modèle',
   '制造台Mk.I': 'Assembleur MK I',
   '制造台MkⅡ': 'Assembleur MK II',
@@ -54,7 +54,7 @@ export default {
   '无带流生成器不认识「{0}」，换一种设备再试': 'Le générateur sans convoyeur ne connaît pas «\u00a0{0}\u00a0». Essayez une autre machine',
   '无带流生成器认不出这些物品：{0}': 'Le générateur sans convoyeur ne reconnaît pas ces objets: {0}',
 
-  // src/codec/parser.js
+  // src/vendor/codec/parser.js
   '未知物品_{0}': 'Objet inconnu {0}',
 
   // src/fractionate/anneal.js

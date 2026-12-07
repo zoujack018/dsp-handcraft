@@ -3,6 +3,7 @@
 export default {
   // 页头
   '量产计算器': 'Production Calculator',
+  '蓝图生成器': 'Blueprint Generator',
   '戴森球计划': 'Dyson Sphere Program',
   '《戴森球计划》量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料。': 'Dyson Sphere Program production calculator: pick target items and a rate per minute to see how many of each building and how much raw material you need.',
   '各个页面': 'Pages',
@@ -211,8 +212,6 @@ export default {
   '先选一个目标，再生成蓝图': 'Pick a target first, then generate a blueprint',
   '这一页没有要自己做的东西了': 'Nothing left to make on this page',
   '选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西': 'Byproducts of other recipes already cover what you picked, so the blueprint has nothing to make',
-  '无带蓝图已复制': 'Beltless blueprint copied',
-  '蓝图生成好了': 'Blueprint generated',
   '蓝图生成器的目标放进了新页面': "The generator's targets are on a new page",
   '这几样已经有一页了，切到了那一页': 'These targets already have a page; switched to it',
   '蓝图生成器的目标计算器里没有，没带回来': "The calculator doesn't have the generator's targets, so nothing was brought back",
@@ -221,7 +220,6 @@ export default {
 
   // 交给蓝图生成器的
   '量产量化计算器': 'Production Calculator',
-  '手搓产线蓝图': 'Blueprint generator',
   // 换目标弹窗的「消耗」页、弹射器阵列
   '消耗': 'Consume',
   '弹射器': 'Ejector',
@@ -304,6 +302,13 @@ export default {
   '放大': 'Zoom in',
   '缩到整张图放得下': 'Zoom to fit the whole graph',
   '全图': 'Fit',
+  // 无带、一塔一物的说明（web/calc/index.html）和顶上的工具切换
+  '蓝图预览器': 'Blueprint Viewer',
+  '种子查找器': 'Seed Finder',
+  '设备挤在一起，不铺传送带，占地很小。': 'Machines packed together, no belts, very small footprint.',
+  '建好后整片拆掉，原地再贴一次。': 'After building, remove it all and paste again in place.',
+  '一座物流站只管一种产物：原料从站里来，产物回站里。': 'One logistics station handles one product: inputs come from the station, output goes back into it.',
+  '贴一次就能用。': 'Paste once and it works.',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）

@@ -12,7 +12,7 @@
 // 运量：产物不能叠（机器一个一个往外放），进站那条带每分钟要运 台数 × 每台每分钟几个，不能超过带速（射线接收站 12 × 透镜喷的增产剂加速，能量枢纽 6）。
 // 喷涂机、供电同 check.js：喷涂机骑在送料带的地面直段上、背后那格上方第 1 层有增产剂带；物流站、喷涂机、全息信标在供电范围内，
 // 供电设施连得上、相距 ≥ 3.5 m。全息信标（生成器加的）可以在外框外面，碰撞照 check.js 的盒子查。
-import { fromStr } from '../codec/parser.js';
+import { fromStr } from '../vendor/codec/parser.js';
 import { powerReach } from '../plan/power.js';
 import { narrowestEW } from '../gamedata.js';
 import { BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation } from './check.js';

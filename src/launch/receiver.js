@@ -19,7 +19,7 @@
 //   纬度同发射井阵列跟左栏「建设纬度」：东西向按那一片最窄的格排，图高、宽不超过那一片的纬度带。
 //   喷增产剂：站口那条透镜带上 x=6 骑一台喷涂机，站南面东边的口（8 号）出增产剂带绕到喷涂机背后那格上方第 1 层断头（同弹射器、发射井阵列）。
 //   供电只管物流站和喷涂机：电力感应塔在站东南 (3, −3)（增产剂带圈里），卫星配电站在站西 8 格。
-import { toStr } from '../codec/parser.js';
+import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 import { SUB, TESLA, COATER, BELTS, PRO, SPRAYS, SPRAY, SPLITTER, SLOT, optionsOf, fits, records, zoneOpt, zoneNote, network } from './common.js';
 import { powerReach } from '../plan/power.js';

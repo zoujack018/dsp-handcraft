@@ -1,0 +1,349 @@
+<!-- 种子查找器的页面：头（样式表、定语言和深浅色的两段脚本）照蓝图生成器的模板 web/index.template.html（tools/build-web.js 拿过来、换标题），
+     这里是种子查找器自己另加的样式和 body。页面逻辑在 web/src/seed-app.js。左栏种子和找种子，中间星图，右边两张卡片；手机上排成一列。
+     深色写在 html[data-theme="dark"] 下面（这段样式在生成器那两段脚本后面，dark-css 的开关管不到它） -->
+<style>
+/* ---------- 页头：高度、内边距、按钮、左边那块的宽同生成器（和 280 宽的左栏对齐）；白天浅色（同量产计算器），黑夜同生成器 ---------- */
+html:not([data-theme="dark"]) .topbar { color: var(--text); background: var(--side); border-bottom: 1px solid var(--line); }
+html:not([data-theme="dark"]) .topbar .top-left { border-right-color: var(--line); }
+html:not([data-theme="dark"]) .topbar .ti-down { color: var(--text-3); opacity: 1; }
+html:not([data-theme="dark"]) .tool-pick:hover, html:not([data-theme="dark"]) .tool-pick[aria-expanded="true"] { background: var(--wash); }
+html:not([data-theme="dark"]) .top-btn { color: var(--text-2); background: var(--card); border-color: var(--line-2); }
+html:not([data-theme="dark"]) .top-btn:hover { color: var(--text); background: var(--card); border-color: var(--line-3); }
+html:not([data-theme="dark"]) :is(.tool-pick, .top-btn):focus-visible { outline-color: var(--accent); }
+
+/* ---------- 左栏：种子和设置、找种子（标签、卡片、选项、次要按钮同生成器左栏） ---------- */
+.app.seed-app { grid-template-columns: 280px minmax(0, 1fr); }
+.seed-app .side { gap: 0; }
+.inputs { display: grid; gap: 0; }
+/* 种子：同生成器「目标产物」那张卡片，左边种子号，右边嵌一格「随机」（同产量那格） */
+.seed-box { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; transition: border-color 0.15s var(--ease); }
+.seed-box:hover { border-color: var(--line-3); }
+.seed-box:focus-within { border-color: var(--accent); }
+.seed-in { display: block; width: 100%; min-width: 0; height: 40px; padding: 0 8px; font: 500 18px/1 var(--mono); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; color: var(--text); background: transparent; border: 0; border-radius: 8px; }
+.seed-in:focus { outline: none; }
+.seed-rand { height: 36px; padding: 0; font-size: 13px; color: var(--text-2); background: var(--raised); border: 0; border-radius: 8px; cursor: pointer; transition: color 0.15s var(--ease), transform 0.12s var(--ease); }
+.seed-rand:hover { color: var(--text); }
+.seed-rand:active { transform: scale(0.97); }
+.seed-hint { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--err); }
+.seed-hint:empty { display: none; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 16px; }
+.sel { position: relative; display: block; }
+.sel select { display: block; width: 100%; height: 36px; padding: 0 32px 0 12px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text); background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; -webkit-appearance: none; appearance: none; cursor: pointer; transition: border-color 0.15s var(--ease); }
+.sel select:hover { border-color: var(--line-3); }
+.sel select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sel::after { content: ""; position: absolute; top: 50%; right: 12px; width: 16px; height: 16px; margin-top: -8px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; pointer-events: none; }
+.share { width: 100%; height: 36px; margin-top: 12px; }
+/* 找种子：标题一行能点（收起、展开条件）；点「往后找」时条件收起，标题下面一行写选了什么 */
+.finder { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+.find-title { margin: 0; }
+.find-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: calc(100% + 16px); height: 36px; margin: 0 -8px; padding: 0 8px; font-size: 15px; line-height: 20px; font-weight: 600; text-align: left; color: var(--text); background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
+.find-head:hover { background: var(--wash); }
+.find-sum { margin: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--text-2); }
+/* 三组条件：组名后面一条细线，组名离本组近、离上一组远；组里按类分小段，段之间一条虚线；所有格子一套三列的网格，左右沿都对齐 */
+.grp { display: flex; align-items: center; gap: 8px; margin: 24px 0 12px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-2); }
+.find-body > .grp:first-child { margin-top: 12px; }
+.grp::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--line); }
+.sec + .sec { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.cells .w2 { grid-column: span 2; }
+.cells .c1 { grid-column: 1; } /* 从新的一行第一格起 */
+/* 外语的词长，三格一行放不下字：两格一行，行星下拉占一格，字小一号 */
+html:not([lang="zh-CN"]) .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html:not([lang="zh-CN"]) .cells .w2 { grid-column: span 1; }
+html:not([lang="zh-CN"]) .cells :is(.opt, .sel.sm select) { font-size: 12px; }
+/* 母星系：行星 1、行星 2 两个下拉各占两格（没选时写「行星 1」，次要字色），后面各跟一格潮汐锁定 */
+.sel.sm select { height: 32px; padding: 0 16px 0 7px; font-size: 13px; text-overflow: ellipsis; }
+.sel.sm.ph select { color: var(--text-2); }
+.sel.sm select option { color: var(--text); }
+.sel.sm::after { right: 2px; width: 14px; height: 14px; margin-top: -7px; }
+/* 格子：内容靠左（加上边框，左边留 8、右边留 16 给勾），图标和字隔 4；选中的浅色底、强调色框，右边一个勾 */
+.opt { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 15px 0 7px; font-size: 13px; line-height: 20px; white-space: nowrap; text-align: left; color: var(--text); background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease), color 0.15s var(--ease), transform 0.12s var(--ease); }
+.opt > :is(.sd, .rt) { width: 10px; height: 10px; }
+.opt > .rt::after { inset: 2.5px; }
+/* 勾：同设计草图，比别处的勾粗一点 */
+.opt::after { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 4l3 3 5-6'/%3E%3C/svg%3E"); content: ""; position: absolute; top: 12px; right: 3px; width: 8px; height: 7px; background: currentColor; -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat; opacity: 0; transition: opacity 0.15s var(--ease); }
+.opt > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.opt:hover { border-color: var(--line-3); }
+.opt:active { transform: scale(0.97); }
+.opt[aria-pressed="true"] { font-weight: 500; color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.opt[aria-pressed="true"]::after { opacity: 1; }
+.opt:disabled { color: var(--text-3); background: transparent; border-color: var(--line); cursor: default; transform: none; }
+/* 往后找：同计算器的主按钮，深浅色都是金橙；找的时候照旧是金橙，点了不管 */
+.find-go { display: block; width: 100%; height: 40px; margin-top: 24px; padding: 0 16px; font-size: 14px; font-weight: 600; color: #161a22; background: #ee8a33; border: 0; border-radius: 10px; cursor: pointer; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(15 23 42 / 0.08); transition: background-color 0.2s var(--ease), color 0.2s var(--ease), transform 0.12s var(--ease); }
+.find-body[hidden] + .find-go { margin-top: 12px; }
+.find-go:hover { background: #e47d25; }
+.find-go:active { transform: scale(0.98); }
+.find-go[aria-busy="true"] { cursor: default; transform: none; }
+.find-go:disabled { color: var(--text-3); background: var(--raised); box-shadow: none; cursor: default; transform: none; }
+html[data-theme="dark"] .find-go:not(:disabled) { color: #141415; background: #f0913a; }
+html[data-theme="dark"] .find-go:not(:disabled):hover { background: #f5a052; }
+.find-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.find-stop { height: 20px; padding: 0; font-size: 13px; line-height: 20px; color: var(--accent); background: none; border: 0; cursor: pointer; }
+.find-stop:hover { text-decoration: underline; text-underline-offset: 3px; }
+.results { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.results button { display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); height: 32px; margin: 0 -8px; padding: 0 8px; font-size: 13px; line-height: 20px; text-align: left; color: var(--text-2); background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
+.results button:hover { background: var(--hover); }
+.results button[aria-current="true"] { background: var(--accent-soft); }
+.results b { flex: none; width: 72px; font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.results button[aria-current="true"] b { color: var(--accent); }
+.results span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 星图（深蓝图纸，黑夜同生成器的中性黑）和右边的卡片 ---------- */
+.seed-main { grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; padding: 16px 16px 24px; }
+.starmap { --map-paper: #112f52; --map-chrome: #0f2a49; --map-edge: #29476a; --map-btn: #3a5a80; --map-on: #2f5b8f; --home: #ffd76a; position: sticky; top: 16px; height: calc(100dvh - 72px); min-height: 560px; overflow: hidden; background: var(--map-paper); border: 0; border-radius: 12px; }
+html[data-theme="dark"] .starmap { --map-paper: #121212; --map-chrome: #191919; --map-edge: rgb(255 255 255 / 0.11); --map-btn: rgb(255 255 255 / 0.16); --map-on: #3a3a3a; }
+.starmap .sheet-bar { gap: 16px; min-height: 48px; padding: 0 20px 0 16px; background: var(--map-chrome); border-bottom: 1px solid var(--map-edge); }
+.starmap .sheet-bar .name { flex: none; margin-right: 0; font-size: 14px; line-height: 20px; }
+.starmap .preview-tabs { flex-wrap: nowrap; gap: 6px; }
+.starmap .preview-tabs button { height: 24px; padding: 0 10px; font-size: 12px; line-height: 22px; white-space: nowrap; color: var(--ink-2); background: transparent; border: 1px solid var(--map-btn); border-radius: 6px; }
+.starmap .preview-tabs button:hover { color: var(--ink); }
+.starmap .preview-tabs button[aria-pressed="true"] { color: #fff; background: var(--map-on); border-color: var(--map-on); }
+.starmap .zoom { gap: 0; margin-left: auto; }
+.starmap .zoom button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; font-size: 14px; line-height: 1; color: var(--ink-2); background: transparent; border: 1px solid var(--map-btn); border-radius: 4px; }
+.starmap .zoom button:hover { color: var(--ink); background: rgb(255 255 255 / 0.06); }
+.starmap .zoom output { width: 48px; min-width: 0; font: 12px var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.map { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--map-paper); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; outline: none; }
+.map:focus-visible { box-shadow: inset 0 0 0 1px var(--ink-2); }
+.map.is-panning { cursor: grabbing; }
+@media (pointer: coarse) { .map { touch-action: pan-y; } } /* 触屏：一指上下滑照旧滚页面，左右拖挪星图，两指缩放 */
+.map > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* 星图：星是白边带一点高光的圆豆；6、12 光年两个圈和行星轨道是细细的实线，比星座线还淡 */
+.map .ring { fill: none; stroke: var(--ink-2); stroke-opacity: 0.28; stroke-width: 1; }
+.map .ring-t { fill: var(--ink-2); font: 500 12px var(--ui); text-anchor: middle; paint-order: stroke; stroke: var(--map-paper); stroke-width: 12px; stroke-linejoin: round; }
+.map .glow { opacity: 0.2; }
+.map .bean { stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; }
+.map .bean-edge { fill: none; stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; }
+.map .shine { fill: #fff; opacity: 0.75; }
+.map .bh { fill: #0b1622; stroke: #9aa9bb; stroke-width: 1.5; }
+.map .bh + .shine { opacity: 0.35; }
+.map .far { opacity: 0.5; }
+.map .far :is(.glow, .shine) { display: none; }
+.map .far :is(.bean, .bh) { stroke-width: 0; }
+/* 星座线：细细的实线，在星和名字下面 */
+.map .con { fill: none; stroke: var(--ink-2); stroke-opacity: 0.4; stroke-width: 1.2; stroke-linecap: round; }
+.map .con.far { stroke-opacity: 0.18; }
+.map .home-ring { fill: none; stroke: var(--home); stroke-width: 2.5; }
+.map .sel-ring { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .map .sel-ring.pop { transform-box: fill-box; transform-origin: center; animation: sel-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+@keyframes sel-pop { from { transform: scale(0.55); opacity: 0; } }
+.map .orbit { fill: none; stroke: var(--ink-2); stroke-opacity: 0.28; stroke-width: 1; }
+.map .orbit.moon { stroke-opacity: 0.22; }
+.map-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+/* 名字是素字，描一圈底纸色压在圈和线上也读得清；珍奇色块挂在名字下面排一行，超过 4 个挤紧一点；放不下时退成只有名字（.bare） */
+.lab { position: absolute; top: 0; left: 0; padding: 0 2px; font-size: 12px; line-height: 15px; white-space: nowrap; color: var(--ink); text-shadow: 0 0 3px var(--map-paper), 0 0 2px var(--map-paper), 0 0 1px var(--map-paper); cursor: pointer; pointer-events: auto; }
+.lab b { display: block; font-weight: 400; }
+.lab.home b { font-weight: 600; color: var(--home); }
+.lab.picked b { font-weight: 600; }
+.lab .ics { display: flex; gap: 3px; margin-top: 2px; }
+.lab .ics.many { gap: 1px; }
+.lab.left { text-align: right; }
+.lab.left :is(.ics, .tags) { justify-content: flex-end; }
+.lab.bare .ics { display: none; }
+.lab.off { visibility: hidden; pointer-events: none; }
+/* 1 光年：行星名字下面一排小块（潮汐锁定填色，别的描边）和珍奇色块 */
+.lab.orb { font-size: 13px; line-height: 16px; cursor: default; }
+.lab .tags { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.tg { flex: none; height: 16px; padding: 0 6px; font-size: 12px; line-height: 14px; font-style: normal; color: var(--ink-2); text-shadow: none; background: var(--map-paper); border: 1px solid var(--map-btn); border-radius: 8px; }
+.tg.lock { color: #fff; background: var(--map-on); border-color: var(--map-on); }
+.sys-name { position: absolute; top: 16px; left: 16px; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--ink); pointer-events: none; }
+.map-legend { display: grid; flex: none; gap: 4px; padding: 8px 16px; font-size: 12px; line-height: 16px; color: var(--ink-2); background: var(--map-chrome); border-top: 1px solid var(--map-edge); }
+.lg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.map-legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.map-legend .sd { width: 9px; height: 9px; }
+/* 珍奇色块：圆角小方块，中间一颗白菱形（同设计草图） */
+.rt { position: relative; display: inline-block; flex: none; width: 11px; height: 11px; vertical-align: middle; background: var(--c); border-radius: 3px; }
+.rt::after { content: ""; position: absolute; inset: 3px; background: #fff; opacity: 0.6; transform: rotate(45deg) scale(0.8); }
+.map-legend .rt { width: 10px; height: 10px; }
+.map-legend .rt::after { inset: 2.5px; }
+.rt.dim { filter: grayscale(1); opacity: 0.45; }
+/* 恒星小图（图例、卡片、左栏）：格子还是原来那么大，图往外多出一圈（光圈），本体和原来的圆点差不多大；卡片上描一圈淡边，浅色的星在白卡片上也有轮廓 */
+.sd { display: inline-block; flex: none; width: 10px; height: 10px; }
+.sd > svg { display: block; width: 125%; height: 125%; margin: -12.5%; overflow: visible; }
+.sd .ol { color: #0f1d2e; opacity: 0.16; }
+.sd .shine { fill: #fff; opacity: 0.75; }
+html[data-theme="dark"] .sd .ol { color: #fff; opacity: 0.2; }
+.map-legend .sd .ol { display: none; }
+
+.cards { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.card { min-width: 0; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.card h2 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; }
+/* 上面一张：选中的恒星，标题一行能点（收起、展开，同左栏「找种子」）；下面一张：一行「几种珍奇都在多远内」，下面列最近的各类恒星、各种珍奇（每行点了选中那颗星） */
+.star-card { padding: 8px; }
+.star-card h2 { margin: 0; }
+.star-head { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 36px; padding: 0 8px; font: inherit; font-size: 16px; line-height: 22px; font-weight: 600; text-align: left; color: var(--text); background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
+.star-head:hover { background: var(--hover); }
+.star-head #star-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 箭头：16 的格子里图形左右各空 3.5，往外挪 3.5，让看得见的右沿和左边星点（「找种子」是左栏内容）对齐 */
+.star-head::after, .find-head::after { content: ""; flex: none; width: 16px; height: 16px; margin-right: -3.5px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; transition: transform 0.2s var(--ease); }
+.star-head[aria-expanded="true"]::after, .find-head[aria-expanded="true"]::after { transform: rotate(180deg); }
+.star-body { padding: 0 8px 8px; }
+.sum-head { display: flex; align-items: center; gap: 12px; margin: 0; padding-bottom: 12px; font-size: 15px; line-height: 22px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.sum-head > span:not(.mk) { flex: 1 1 auto; min-width: 0; }
+.mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; }
+.mk .sd { width: 13px; height: 13px; }
+.mk .rt.big { width: 17px; height: 17px; }
+.mk .rt.big::after { inset: 4.5px; }
+.mk-all { display: grid; grid-template-columns: 8px 8px; gap: 2px; }
+.mk-all .rt { width: 8px; height: 8px; border-radius: 2px; }
+.mk-all .rt::after { display: none; }
+.star-head .sd { width: 18px; height: 18px; margin: 0 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.star-chips { margin: 4px 0 12px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 22px; font-variant-numeric: tabular-nums; padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; background: var(--raised); border-radius: 6px; }
+.chip.tag { background: var(--card); box-shadow: inset 0 0 0 1px var(--line-2); }
+.chip.lock { font-weight: 500; color: var(--accent); background: var(--accent-soft); }
+.chip.home { font-weight: 500; color: #8a5a00; background: #fff4d6; }
+.chip.res { background: #f4f6f9; }
+html[data-theme="dark"] .chip.home { color: #ffd76a; background: rgb(255 215 106 / 0.14); }
+html[data-theme="dark"] .chip.res { background: var(--raised); }
+.planets { margin: 0; padding: 0; list-style: none; }
+.pl { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; column-gap: 8px; padding: 9px 0 8px; border-top: 1px solid var(--line); }
+.pl:first-child, .pl.moon { padding-bottom: 9px; border-top: 0; } /* 每行一样高：有分隔线的少 1 像素 */
+.pl.moon { padding-left: 22px; } /* 卫星往里缩，名字窄一点，小块照旧和行星的对齐 */
+/* 名字和小块排一行，放不下时小块整排换到名字下面 */
+.pl-main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; min-width: 0; }
+.pl-main .chips { flex: 0 1 auto; min-width: 0; }
+.pl.moon::before { content: ""; position: absolute; top: -8px; left: 11px; width: 12px; height: 28px; border: solid var(--line-2); border-width: 0 0 1.2px 1.2px; }
+.pg { display: block; width: 24px; height: 22px; }
+.pg .rim { fill: none; stroke: rgb(0 0 0 / 0.14); stroke-width: 1; }
+.pg .shine { fill: #fff; opacity: 0.75; }
+html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
+.pl-name { flex: none; width: 90px; min-width: 0; font-size: 14px; line-height: 22px; font-weight: 500; overflow-wrap: anywhere; }
+.pl.home .pl-name { font-weight: 600; }
+.pl.moon .pl-name { width: 68px; }
+/* 恒星、珍奇两张表同一套列（整张卡片一个网格，两张表借它的列）：图标、名字（照最长的那个，最宽 64）、星名（同一个起点，放不下省略）、距离（靠右） */
+.sum-card { display: grid; grid-template-columns: 16px fit-content(64px) minmax(0, 1fr) auto; column-gap: 8px; align-content: start; }
+.sum-card > * { grid-column: 1 / -1; }
+.near { display: grid; grid-template-columns: subgrid; margin: 8px 0 0; padding: 0; list-style: none; }
+.near-rares { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.near li { display: contents; }
+.near button, .near .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 8px; min-height: 32px; margin: 0 -8px; padding: 4px 8px; font-size: 14px; line-height: 20px; text-align: left; color: var(--text); background: transparent; border: 0; border-radius: 6px; }
+.near button { cursor: pointer; transition: background-color 0.15s var(--ease); }
+.near button:hover { background: var(--hover); }
+/* 点了某种珍奇那一行：星图上有这种珍奇的星都显示它的色块，这一行一直是选中的样子，再点一次取消 */
+.near button[aria-pressed="true"] { background: var(--accent-soft); }
+.near button[aria-pressed="true"] > :nth-child(2) { font-weight: 500; color: var(--accent); }
+.near .row { color: var(--text-3); }
+.near .mk { width: 16px; height: 16px; }
+.near .mk .sd { width: 11px; height: 11px; }
+.near .mk .rt { width: 13px; height: 13px; }
+.near .mk .rt::after { inset: 3.5px; }
+.near :is(button, .row) > :nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.near .d { justify-self: end; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.near .d.home { color: var(--accent); }
+.near .row .d { font-weight: 400; }
+
+/* ---------- 窄一点：卡片挪到星图下面；平板左栏两块并排；手机排成一列 ---------- */
+@media (max-width: 1180px) {
+  .seed-main { grid-template-columns: minmax(0, 1fr); }
+  .starmap { position: static; height: 68dvh; min-height: 460px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+}
+@media (max-width: 860px) {
+  .app.seed-app { grid-template-columns: minmax(0, 1fr); }
+  .seed-main { padding: 12px; }
+}
+@media (min-width: 641px) and (max-width: 860px) {
+  .seed-app .side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+  .finder { margin-top: 0; padding-top: 0; border-top: 0; }
+}
+@media (max-width: 640px) {
+  .app.seed-app { display: flex; flex-direction: column; gap: 12px; padding: 12px 8px 24px; }
+  .seed-app :is(.side, .main, .cards) { display: contents; }
+  #inputs { order: 1; } #map-box { order: 2; } #star-card { order: 3; } #summary { order: 4; } #finder { order: 5; }
+  #inputs, #finder { margin: 0; padding: 16px; background: var(--side); border: 1px solid var(--line); border-radius: 12px; }
+  .starmap { height: 420px; min-height: 0; }
+  .starmap .sheet-bar { gap: 8px; padding: 0 10px; }
+  .starmap .sheet-bar .name { display: none; }
+  .starmap .preview-tabs button { padding: 0 8px; }
+  .starmap .zoom output { display: none; }
+  .map-legend { padding: 8px 12px; }
+}
+</style>
+<!--BODY-->
+<body>
+<header class="topbar">
+  <div class="top-left">
+    <span class="tool-wrap"><button type="button" class="tool-pick" id="tool-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="favicon.ico" alt=""><span class="tool-name">种子查找器</span><i class="ti ti-down" aria-hidden="true"></i></button><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden>
+      <!-- 三个地址照本地 web/dist 里的摆法；网站上的入口由 web/site.js 的 seedPage 换成网站的 -->
+      <a class="tool-item" role="menuitem" id="tool-calc" href="index.html"><span>量产计算器</span></a>
+      <a class="tool-item" role="menuitem" id="tool-gen" href="generator.html"><span>蓝图生成器</span></a>
+      <a class="tool-item" role="menuitem" id="tool-view" href="viewer.html"><span>蓝图预览器</span></a>
+      <button type="button" class="tool-item" role="menuitem" aria-current="page">种子查找器</button>
+    </div></span>
+    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
+  </div>
+  <div class="top-end">
+    <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
+    <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
+  </div>
+</header>
+<div class="app seed-app">
+  <aside class="side" aria-label="种子和条件">
+    <section class="inputs" id="inputs">
+      <div class="field">
+        <label class="field-label" for="seed">种子</label>
+        <div class="seed-box"><input class="seed-in" id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="8 位数字" aria-describedby="seed-hint"><button type="button" class="seed-rand" id="random">随机</button></div>
+        <p class="seed-hint" id="seed-hint" role="status" aria-live="polite"></p>
+      </div>
+      <div class="pair">
+        <div class="field"><label class="field-label" for="stars">恒星数</label><span class="sel"><select id="stars"></select></span></div>
+        <div class="field"><label class="field-label" for="res">资源倍率</label><span class="sel"><select id="res"></select></span></div>
+      </div>
+      <button type="button" class="btn-2 share" id="share">复制分享链接</button>
+    </section>
+    <section class="finder" id="finder" aria-labelledby="find-title">
+      <h2 class="find-title" id="find-title"><button type="button" class="find-head" id="find-head" aria-expanded="true" aria-controls="find-body">找种子</button></h2>
+      <p class="find-sum" id="find-sum" hidden></p>
+      <div class="find-body" id="find-body">
+        <h3 class="grp">母星系</h3>
+        <div class="cells sec" id="home"></div>
+        <h3 class="grp">6 光年内</h3>
+        <div class="cells sec" id="near6" data-g="near6"></div>
+        <div class="cells sec" id="near6-rares" data-g="rares"></div>
+        <h3 class="grp">12 光年内</h3>
+        <div class="cells sec" id="near12" data-g="near12"></div>
+      </div>
+      <button type="button" class="find-go" id="find" disabled>往后找</button>
+      <div class="find-foot" id="find-foot" hidden><span id="find-n" role="status" aria-live="polite"></span><button type="button" class="find-stop" id="find-stop" hidden>停下</button></div>
+      <ol class="results" id="results"></ol>
+    </section>
+  </aside>
+  <main class="main seed-main">
+    <section class="sheet starmap" id="map-box" aria-label="星图">
+      <div class="sheet-bar">
+        <div class="name">星图</div>
+        <div class="preview-tabs" role="group" aria-label="看多远"><button type="button" data-range="1" aria-pressed="false">1 光年</button><button type="button" data-range="6" aria-pressed="false">6 光年</button><button type="button" data-range="12" aria-pressed="true">12 光年</button><button type="button" data-range="all" aria-pressed="false">全部</button></div>
+        <div class="preview-tabs"><button type="button" id="rare-tog" aria-pressed="false">珍奇</button><button type="button" id="con-tog" aria-pressed="true">连线</button></div>
+        <div class="zoom" role="group" aria-label="缩放">
+          <button type="button" id="zoom-out" aria-label="缩小">−</button>
+          <output id="zoom-label" aria-label="缩放比例">100%</output>
+          <button type="button" id="zoom-in" aria-label="放大">+</button>
+        </div>
+      </div>
+      <div class="map" id="map" tabindex="0" aria-label="星图：拖动移动，滚轮缩放，点星星看详情"><svg id="map-svg" aria-hidden="true"></svg><div class="map-labels" id="map-labels"></div><div class="sys-name" id="sys-name" data-i18n="off" hidden></div></div>
+      <div class="map-legend" id="legend"></div>
+    </section>
+    <div class="cards">
+      <section class="card star-card" id="star-card" aria-labelledby="star-name">
+        <h2><button type="button" class="star-head" id="star-head" aria-expanded="true" aria-controls="star-body"><i class="sd" id="star-dot"></i><span id="star-name" data-i18n="off"></span></button></h2>
+        <div class="star-body" id="star-body">
+          <div class="chips star-chips" id="star-chips"></div>
+          <ul class="planets" id="planets"></ul>
+        </div>
+      </section>
+      <section class="card sum-card" id="summary" aria-labelledby="sum-text">
+        <h2 class="sum-head"><span class="mk" id="sum-mk"></span><span id="sum-text"></span></h2>
+        <ul class="near near-stars" id="near-stars"></ul>
+        <ul class="near near-rares" id="near-rares"></ul>
+      </section>
+    </div>
+  </main>
+</div>
+<!--__PACK__-->
+<script>if (!window.dsphcLeaving) {/*__APP_SRC__*/}</script>
+</body>
+</html>

@@ -1,9 +1,15 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
-import { fromStr, toStr } from '../codec/parser.js';
-import { RECIPES, ITEMS, EXTRA_MODELS, factory, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, POWER_OVER_Z, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SLOT_DEPTH, latZone, narrowestEW } from '../gamedata.js';
+import { fromStr, toStr } from '../vendor/codec/parser.js';
+import { RECIPES, ITEMS, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SLOT_DEPTH, latZone, narrowestEW } from '../gamedata.js';
 import { POWER, powerReach } from '../plan/power.js';
-import { latitudeClashes } from './latitude.js';
+import { latitudeClashes, buildBoxClashes } from './latitude.js';
+import { yawOf, turnYaw, colliderBox, boxesOverlap, inBox, BOX_EPS as EPS } from '../rules/geometry.js';
+import { STATION_PORT_AT, GUESSED_PORTS } from '../rules/station.js';
+import { beltHitsPower, inDiskBand, padByYaw } from '../rules/power.js';
+import { slopesCross } from '../rules/belts.js';
+import { PILER_OVER, beltHitsPiler } from '../rules/piler.js';
+import { COATER_HEADROOM, beltHitsCoater } from '../rules/coater.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 
 /** 每种建筑能写的模型号（data/Buildings.json 加上 EXTRA_MODELS） */
@@ -13,10 +19,9 @@ for (const [id, ms] of Object.entries(EXTRA_MODELS)) MODELS.set(Number(id), new 
 const isBelt = (id) => id >= 2001 && id <= 2003;
 const isSorter = (id) => id >= 2011 && id <= 2014;
 const PILER = 2040; // 自动集装机：带子 → 1 号口，0 号口 → 带子，进出两节挤在同一格里（各偏 0.2 格）
-const PILER_OVER_Z = 2; // 带子从集装机那一格、下游一格头顶过最低第几层（实测，game-rules 第 54 条）
 const COATER = 2313; // 喷涂机：骑在第 z 层的带子上，背后那格上方第 z + 1 层有增产剂带横穿；同一格可以上下叠（z 差 2），不能悬空（实测，game-rules 第 28 条）
 const SPRAYS = new Set([1141, 1142, 1143]);
-// 工厂的碰撞体 [宽, 高]、中心偏移，和槽位号 → 分拣器在工厂一端的落点相对中心的偏移；数和来由见 gamedata.js 的 FACTORY_GEOMETRY
+// 工厂的槽位号 → 分拣器在工厂一端的落点相对中心的偏移（碰撞体见 rules/geometry.js）；数和来由见 gamedata.js 的 FACTORY_GEOMETRY
 const BODY = {};
 const isLab = (id) => id === 2901 || id === 2902;
 for (const id of [2302, 2315, 2319, 2303, 2304, 2305, 2318, 2309, 2317, 2901, 2902, 2310, 2308]) {
@@ -28,7 +33,7 @@ for (const id of [2302, 2315, 2319, 2303, 2304, 2305, 2318, 2309, 2317, 2901, 29
       slot[no] = [pt.dx, pt.dy];
     }
   Object.assign(slot, f.slotPos ?? {}); // 研究站、对撞机：规划器不用的槽位也认（玩家手搓的蓝图里会用）
-  BODY[id] = { w: f.collider[0], h: f.collider[1], shift: f.colliderShift ?? [0, 0], slot, kind: f.kind };
+  BODY[id] = { slot, kind: f.kind };
 }
 // 储物仓、储液罐、物流配送器的口位、碰撞体、叠层高度在 gamedata.js（STORE_BODY 等，来由见那里）
 const SMALL_BOX = 2101;
@@ -39,31 +44,13 @@ const isBox = (id) => id === SMALL_BOX || id === BIG_BOX;
 const isStore = (id) => isBox(id) || id === TANK;
 // 用到时提醒的口：大型仓长边两头的口（0、2、6、8）实测过，不提醒；小型仓南边两头、东西两边的角口是照北边（0 1 2、东北角 3）对称推断的
 const BOX_SLOT_GUESS = { [BIG_BOX]: new Set(), [SMALL_BOX]: new Set([5, 6, 8, 9, 11]) };
-// 物流站：7×7 的地归站；站口那节带子在中心 ±2 处（左 3/4/5 号口上中下，右 11/10/9 号口上中下，antian 已验证）
+// 物流站：7×7 的地归站；站口那节带子在中心 ±2 处（口位见 rules/station.js，上下两侧的是推断的）
 const isStation = (id) => id === 2103 || id === 2104;
-const STATION_SLOT = { 3: [-2, 1], 4: [-2, 0], 5: [-2, -1], 9: [2, -1], 10: [2, 0], 11: [2, 1], 0: [1, 2], 1: [0, 2], 2: [-1, 2], 6: [-1, -2], 7: [0, -2], 8: [1, -2] };
-// 上下两侧（0/1/2、6/7/8 号）的口位是按逆时针编号推断的，还没在游戏里验证
-const UNVERIFIED_SLOT = new Set([0, 1, 2, 6, 7, 8]);
-// 建筑转了方向（整张竖排的蓝图是横排转 90° 来的）：槽位偏移跟着朝向转，碰撞体宽高对调。
-// 朝向 yaw 0 北、90 东（顺时针），建筑自己坐标里的 (dx, dy) 转 90° 后是 (dy, −dx)
-const yawOf = (b) => ((Math.round(b.yaw?.[0] ?? 0) % 360) + 360) % 360;
-const turn = (b, [dx, dy]) => {
-  const y = yawOf(b);
-  return y === 90 ? [dy, -dx] : y === 180 ? [-dx, -dy] : y === 270 ? [-dy, dx] : [dx, dy];
-};
-const dims = (f) => (yawOf(f) % 180 ? { w: BODY[f.itemId].h, h: BODY[f.itemId].w } : { w: BODY[f.itemId].w, h: BODY[f.itemId].h });
-/** 工厂碰撞体的中心和宽高（碰撞体中心的偏移跟着朝向转） */
-const box = (f, P) => {
-  const [sx, sy] = turn(f, BODY[f.itemId].shift);
-  return { x: P(f).x + sx, y: P(f).y + sy, ...dims(f) };
-};
-// 碰撞体正好贴着算贴着：中心带小数偏移（对撞机往左 0.3）时，相减会差一点点（128.7 − 119.7 = 8.999999999999986），
-// 比较时留 EPS，不然 x 大的地方两台挨着的对撞机会被误判成碰撞
-const EPS = 1e-6;
-const inside = (f, x, y, P) => {
-  const b = box(f, P);
-  return Math.abs(b.x - x) < b.w / 2 - EPS && Math.abs(b.y - y) < b.h / 2 - EPS;
-};
+// 建筑转了方向（整张竖排的蓝图是横排转 90° 来的）：槽位偏移跟着朝向转，碰撞体宽高对调（rules/geometry.js）
+const turn = (b, d) => turnYaw(yawOf(b), d);
+/** 工厂碰撞体的中心和宽高 */
+const box = (f, P) => colliderBox(f.itemId, yawOf(f), P(f).x, P(f).y);
+const inside = (f, x, y, P) => inBox(box(f, P), x, y);
 /**
  * 带子在 (x, y) 这一格至少多高才能从工厂 f 头顶过（比工厂高出的层，OVER_MIN_Z）；null 是多高都不行（没量过的工厂）。
  * 化工厂左边那座塔（建筑自己坐标 x ≤ CHEM_TOWER.x 的几格）要 CHEM_TOWER.z
@@ -265,6 +252,7 @@ export function checkBlueprint(str, opt = {}) {
   }
   const zone = opt.zone ? (typeof opt.zone === 'object' ? opt.zone : latZone(opt.zone)) : null;
   let latStats = null;
+  let zoneEw = 1; // 按纬度区查时东西向最窄的格宽（顶盘的范围跟着放宽）
   if (zone) {
     // 单张蓝图要整张落在一条纬度带里（游戏按区域的行数判，BlueprintUtils.GetAreaCount），不然报「非法跨越回归线」
     const rows = bp.areas.length === 1 ? bp.areas[0].size.y : bp.dragBoxSize.y;
@@ -275,6 +263,7 @@ export function checkBlueprint(str, opt = {}) {
     // 不封顶的那两档（网页左栏，gamedata.js 的 freeZone）：单区蓝图比纬度带高就贴不进那条带，按这么高的图在那一片能贴到的最窄的格查
     // （无带蓝图照 DSQ 写 1×1，照那档最窄的查）
     const ew = zone.free && bp.areas.length === 1 ? Math.max(zone.ew, narrowestEW(rows)) : zone.ew;
+    zoneEw = ew;
     const clashes = latitudeClashes(B, ew);
     const pct = (ew * 100).toFixed(1);
     for (const c of clashes) err(`东西向按${zone.name}最窄的格（赤道的 ${pct}%）算，${name(c.a.itemId)} ${c.a.index} 和${name(c.b.itemId)} ${c.b.index} 会撞`);
@@ -339,8 +328,14 @@ export function checkBlueprint(str, opt = {}) {
       const A = box(a, P);
       const C = box(c, P);
       if (isLab(a.itemId) && isLab(c.itemId) && Math.abs(P(a).z - P(c).z) >= LAB_H) continue;
-      if (Math.abs(A.x - C.x) < (A.w + C.w) / 2 - EPS && Math.abs(A.y - C.y) < (A.h + C.h) / 2 - EPS) err(`工厂 ${a.index} 与 ${c.index} 碰撞`);
+      if (boxesOverlap(A, C)) err(`工厂 ${a.index} 与 ${c.index} 碰撞`);
     }
+  }
+  // 2b. 游戏的建造盒比上面用的碰撞体大一圈的地方（原油精炼厂北边 2.63 格对 2.4、化工厂东边 3.42 格，game-rules 第 35 条；11/04 实测
+  //     黄矩阵 60 紧排撞的就是这个）：赤道上就按建造盒交叠、碰撞体没交叠（上面没报）的工厂。离开赤道才撞的在纬度检查里报
+  for (const { a, b: c } of buildBoxClashes(factories)) {
+    if (isLab(a.itemId) && isLab(c.itemId) && Math.abs(P(a).z - P(c).z) >= LAB_H) continue;
+    if (!boxesOverlap(box(a, P), box(c, P))) err(`工厂 ${a.index} 与 ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
   }
   // 2a. 研究站的叠法：上面一台正好在下面一台头顶（同一格、高 3），配方相同；悬空的研究站游戏里放不上去
   for (const f of factories) {
@@ -435,7 +430,7 @@ export function checkBlueprint(str, opt = {}) {
         for (let j = i + 1; j < list.length; j++) {
           const [a0, a1, a] = list[i];
           const [c0, c1, c] = list[j];
-          if ((a0 - c0) * (a1 - c1) < -1e-9) err(`传送带 ${a.index} 和 ${c.index} 挨着走同一段、上下对调，在半路交叉（同一张图里带子之间游戏不查碰撞，贴得上但穿模）`);
+          if (slopesCross(a0, a1, c0, c1)) err(`传送带 ${a.index} 和 ${c.index} 挨着走同一段、上下对调，在半路交叉（同一张图里带子之间游戏不查碰撞，贴得上但穿模）`);
         }
     }
     let close = 0;
@@ -543,8 +538,8 @@ export function checkBlueprint(str, opt = {}) {
     for (const b of belts) {
       for (const [idx, slot, dir] of [[b.inputObjIdx, b.inputFromSlot, 1], [b.outputObjIdx, b.outputToSlot, 2]]) {
         if (idx !== st.index) continue;
-        const off = STATION_SLOT[slot] && turn(st, STATION_SLOT[slot]);
-        if (UNVERIFIED_SLOT.has(slot) && !warnings.includes('用到了物流站上下两侧的站口（0/1/2、6/7/8 号），口位是推断的，请在游戏里确认')) warnings.push('用到了物流站上下两侧的站口（0/1/2、6/7/8 号），口位是推断的，请在游戏里确认');
+        const off = STATION_PORT_AT[slot] && turn(st, STATION_PORT_AT[slot]);
+        if (GUESSED_PORTS.has(slot) && !warnings.includes('用到了物流站上下两侧的站口（0/1/2、6/7/8 号），口位是推断的，请在游戏里确认')) warnings.push('用到了物流站上下两侧的站口（0/1/2、6/7/8 号），口位是推断的，请在游戏里确认');
         if (!off) err(`传送带 ${b.index} 接在物流站 ${st.index} 的 ${slot} 号口（位置未知）`);
         else if (P(b).x !== c.x + off[0] || P(b).y !== c.y + off[1]) err(`传送带 ${b.index} 接在物流站 ${st.index} 的 ${slot} 号口，但位置不在口上`);
         const sl = prm.slots?.[slot];
@@ -563,7 +558,6 @@ export function checkBlueprint(str, opt = {}) {
   {
     const below = (b) => (b.inputObjIdx >= 0 ? B[b.inputObjIdx] : null);
     const sbox = (b) => ({ x: P(b).x, y: P(b).y, ...(yawOf(b) % 180 ? { w: STORE_BODY[b.itemId].h, h: STORE_BODY[b.itemId].w } : { w: STORE_BODY[b.itemId].w, h: STORE_BODY[b.itemId].h }) });
-    const hit = (A, C) => Math.abs(A.x - C.x) < (A.w + C.w) / 2 - EPS && Math.abs(A.y - C.y) < (A.h + C.h) / 2 - EPS;
     const z = (b) => b.localOffset[0].z;
     for (const b of stores) {
       const d = below(b);
@@ -573,9 +567,9 @@ export function checkBlueprint(str, opt = {}) {
       else if (z(b) > 0.05) err(`${name(b.itemId)} ${b.index} 悬空（z=${z(b).toFixed(2)}），下面没有同样的仓`);
       if (d) continue; // 叠在上面的占地和最下面那个一样，只查最下面那个
       const A = sbox(b);
-      for (const f of factories) if (hit(A, box(f, P))) err(`${name(b.itemId)} ${b.index} 与工厂 ${f.index} 碰撞`);
+      for (const f of factories) if (boxesOverlap(A, box(f, P))) err(`${name(b.itemId)} ${b.index} 与工厂 ${f.index} 碰撞`);
       for (const st of stations) if (Math.abs(A.x - P(st).x) < STATION_HALF + A.w / 2 - EPS && Math.abs(A.y - P(st).y) < STATION_HALF + A.h / 2 - EPS) err(`${name(b.itemId)} ${b.index} 与物流站 ${st.index} 碰撞`);
-      for (const o of stores) if (o.index > b.index && !below(o) && hit(A, sbox(o))) err(`${name(b.itemId)} ${b.index} 与 ${name(o.itemId)} ${o.index} 碰撞`);
+      for (const o of stores) if (o.index > b.index && !below(o) && boxesOverlap(A, sbox(o))) err(`${name(b.itemId)} ${b.index} 与 ${name(o.itemId)} ${o.index} 碰撞`);
       // 带子从头顶过：一叠最上面那个仓之上 STORE_OVER_Z 层（小型仓实测，大型仓、储液罐按碰撞盒推的），
       // 顶上有物流配送器再加它的高度和 2 层（配送器多高没量，推断）
       let top = b;
@@ -794,18 +788,21 @@ export function checkBlueprint(str, opt = {}) {
   for (const p of pilers) {
     if (!belts.some((b) => b.outputObjIdx === p.index)) err(`自动集装机 ${p.index} 没有进料带`);
     if (!fromPiler.has(p.index)) err(`自动集装机 ${p.index} 没有出料带`);
-    // 带子从集装机头顶过要够高（实测，game-rules 第 54 条）：集装机那一格和下游一格（机身高的那半边伸到这一格）最低第 2 层
+    // 带子从集装机头顶过要够高（rules/piler.js 的 PILER_OVER，game-rules 第 54 条）：上游那格、集装机那格、下游那格（机身高的那半边伸到这一格）
     const [dx, dy] = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] }[((Math.round(p.yaw[0] / 90) * 90) % 360 + 360) % 360];
-    for (const j of [0, 1]) {
+    for (const j of [-1, 0, 1]) {
       for (const b of cellBelts.get(`${P(p).x + j * dx},${P(p).y + j * dy}`) ?? []) {
-        if (!(Z(b) > 0.3 && Z(b) < PILER_OVER_Z - 0.01)) continue;
-        if (j) err(`传送带 ${b.index} 在第 ${Z(b)} 层从自动集装机 ${p.index} 下游那一格头顶过，会撞（最低第 ${PILER_OVER_Z} 层）`);
-        else err(`传送带 ${b.index} 在第 ${Z(b)} 层从自动集装机 ${p.index} 头顶过，会撞（最低第 ${PILER_OVER_Z} 层）`);
+        if (!beltHitsPiler(j, Z(b))) continue;
+        if (j > 0) err(`传送带 ${b.index} 在第 ${Z(b)} 层从自动集装机 ${p.index} 下游那一格头顶过，会撞（最低第 ${PILER_OVER[2]} 层）`);
+        else if (j < 0) err(`传送带 ${b.index} 在第 ${Z(b)} 层从自动集装机 ${p.index} 上游那一格头顶过，会撞（最低第 ${PILER_OVER[0]} 层）`);
+        else err(`传送带 ${b.index} 在第 ${Z(b)} 层从自动集装机 ${p.index} 头顶过，会撞（最低第 ${PILER_OVER[1]} 层）`);
       }
     }
   }
   for (const c of coaters) {
     const cz = Math.round(P(c).z);
+    // 喷涂机那一格头顶：比它骑的带子高 2 层以内不能有带子（rules/coater.js，碰撞盒推的）
+    for (const b of cellBelts.get(`${P(c).x},${P(c).y}`) ?? []) if (beltHitsCoater(Z(b) - cz)) err(`传送带 ${b.index} 在第 ${Z(b)} 层从喷涂机 ${c.index} 头顶过，会撞（要比喷涂机脚下的带子高 ${COATER_HEADROOM} 层以上）`);
     const under = belts.find((b) => P(b).x === P(c).x && P(b).y === P(c).y && Math.abs(Z(b) - cz) < 0.05);
     const onCoater = !under && coaters.some((o) => o !== c && P(o).x === P(c).x && P(o).y === P(c).y && Math.round(P(o).z) === cz - 2);
     if (!under && !onCoater) err(`喷涂机 ${c.index} 悬空：第 ${cz} 层脚下既没有传送带，也没有叠在另一台喷涂机上`);
@@ -912,8 +909,8 @@ export function checkBlueprint(str, opt = {}) {
       const s = SPEC.get(n.itemId);
       for (const [x, y] of powerCells(n.itemId, P(n).x, P(n).y)) {
         const what = `${s.name} ${n.index}`;
-        // 带子从头顶过要够高（POWER_OVER_Z，实测：电力感应塔 4.5 层、卫星配电站 5.5 层能过）
-        if (taken.has(`${x},${y}`) || (beltZ.get(`${x},${y}`) ?? []).some((z) => z < (POWER_OVER_Z[n.itemId] ?? Infinity) - 1e-6)) err(`${what}压在 (${x},${y}) 的传送带、分拣器或喷涂机/集装机上`);
+        // 带子从头顶过要够高（rules/power.js 的 beltHitsPower）
+        if (taken.has(`${x},${y}`) || (beltZ.get(`${x},${y}`) ?? []).some((z) => beltHitsPower(n.itemId, z))) err(`${what}压在 (${x},${y}) 的传送带、分拣器或喷涂机/集装机上`);
         for (const st of stations) if (Math.abs(P(st).x - x) <= 3 && Math.abs(P(st).y - y) <= 3) err(`${what}压在物流站 ${st.index} 上`);
         // 站身外 1 格碰撞圈（按 9×9）只挡卫星配电站，电力感应塔可以贴着站身（实测，game-rules 第 19 条）
         else if (n.itemId === 2212 && Math.abs(P(st).x - x) <= STATION_CLEAR && Math.abs(P(st).y - y) <= STATION_CLEAR) err(`${what}离物流站 ${st.index} 太近（站身外还有 1 格碰撞圈）`);
@@ -928,13 +925,13 @@ export function checkBlueprint(str, opt = {}) {
         }
       }
       // 卫星配电站的顶盘（5.49 格见方、离地 6~7 m）比底座宽：离中心 2 格那一圈里，高度落在顶盘那一截（4.18~5.27 层）的带子会撞
-      // （实测：顶盘底下 4 层能放、4.5 层撞，game-rules 第 38 条）
+      // （实测：顶盘底下 4 层能放、4.5 层撞，game-rules 第 38 条）。按纬度区查时东西向格子变窄，顶盘盖得更远（gamedata.js 的 diskReach，同规划器）
       if (n.itemId === 2212) {
-        const R = SUBSTATION_DISK.reach;
-        for (let x = P(n).x - R; x <= P(n).x + R; x++)
-          for (let y = P(n).y - R; y <= P(n).y + R; y++) {
-            if (Math.max(Math.abs(x - P(n).x), Math.abs(y - P(n).y)) < R) continue; // 3×3 里面上面查过了
-            if ((beltZ.get(`${x},${y}`) ?? []).some((z) => z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi)) err(`卫星配电站 ${n.index} 的顶盘撞上 (${x},${y}) 的高架带（顶盘离地 6~7 m，那圈的带子要低于 4.18 层或高于 5.27 层）`);
+        const R = diskReach(zoneEw);
+        for (let x = P(n).x - R.x; x <= P(n).x + R.x; x++)
+          for (let y = P(n).y - R.y; y <= P(n).y + R.y; y++) {
+            if (Math.max(Math.abs(x - P(n).x), Math.abs(y - P(n).y)) < SUBSTATION_DISK.reach) continue; // 3×3 里面上面查过了
+            if ((beltZ.get(`${x},${y}`) ?? []).some(inDiskBand)) err(`卫星配电站 ${n.index} 的顶盘撞上 (${x},${y}) 的高架带（顶盘离地 6~7 m，那圈的带子要低于 4.18 层或高于 5.27 层）`);
           }
       }
       // 卫星配电站 3×3 和工厂碰撞体之间要再隔开的距离（实测，gamedata.js 的 substationPad 的 margin）。间隔按工厂自己的朝向，转了方向的蓝图跟着转
@@ -943,15 +940,9 @@ export function checkBlueprint(str, opt = {}) {
         const stacked = isLab(f.itemId) && factories.some((u) => u !== f && isLab(u.itemId) && P(u).x === P(f).x && P(u).y === P(f).y && P(u).z > 0);
         const m = substationPad({ kind: BODY[f.itemId].kind, levels: stacked ? 2 : 1 }).margin;
         if (!m) continue;
-        const b = box(f, P);
-        // 工厂自己坐标里的四个方向（左右下上）转到蓝图里，各取对应的间隔
-        const ext = { x0: 0, x1: 0, y0: 0, y1: 0 };
-        for (const [d, v] of [[[-1, 0], m.left], [[1, 0], m.right], [[0, -1], m.below], [[0, 1], m.above]]) {
-          const [wx, wy] = turn(f, d);
-          ext[wx < 0 ? 'x0' : wx > 0 ? 'x1' : wy < 0 ? 'y0' : 'y1'] = v;
-        }
+        const r = padByYaw(box(f, P), yawOf(f), m); // 间隔按工厂自己的朝向转（rules/power.js）
         const sx = P(n).x, sy = P(n).y;
-        if (sx - 1.5 < b.x + b.w / 2 + ext.x1 - EPS && b.x - b.w / 2 - ext.x0 < sx + 1.5 - EPS && sy - 1.5 < b.y + b.h / 2 + ext.y1 - EPS && b.y - b.h / 2 - ext.y0 < sy + 1.5 - EPS) {
+        if (sx - 1.5 < r.x1 - EPS && r.x0 < sx + 1.5 - EPS && sy - 1.5 < r.y1 - EPS && r.y0 < sy + 1.5 - EPS) {
           err(`卫星配电站 ${n.index} 离工厂 ${f.index} 太近（实测：化工厂左边和下沿、叠层研究站四周不能紧贴，对撞机左边和下面要隔 2 格、右边和上面隔 1 格，原油精炼厂左右和北边要隔 2 格、南边隔 1 行）`);
         }
       }

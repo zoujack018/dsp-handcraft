@@ -1,5 +1,5 @@
 // 公开网站（发布副本放在 GitHub Pages 上）：每种语言一个入口，中文在根目录，外语在各自的子目录（下面的 LANGS）：
-// 蓝图生成器 /、/en/、/ja/ …，量产计算器 /calc/、/en/calc/ …。
+// 蓝图生成器 /、/en/、/ja/ …，量产计算器 /calc/、/en/calc/ …，蓝图预览器 /viewer/、/en/viewer/ …，种子查找器 /seed/、/en/seed/ …。
 // 打包时（tools/build-web.js、发布副本的 web/build.js）给页面头上加搜索引擎和分享卡片看的标签（canonical、互相指的 hreflang、description、Open Graph），
 // 标题换成带游戏名的，默认语言写死成这个入口的（中文入口不跟浏览器语言走：搜索引擎的抓取器自称英文浏览器，跟着走的话 / 和 /en/ 抓到的是同一份英文；
 // 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js，中英以外的在 web/faq-<语言>.js），
@@ -66,12 +66,60 @@ const CALC = {
     imageAlt: 'The calculator with a Gravity Matrix 60/min production list',
   },
 };
+// 蓝图预览器（web/viewer.template.html）：还没有自己的截图，分享卡片先用生成器的；中英以外的语言的标题、简介在 SITE_<语言> 的 view（没写的用英文的）
+const VIEW = {
+  zh: {
+    path: 'viewer/',
+    hreflang: 'zh-CN',
+    locale: 'zh_CN',
+    name: '戴森球计划蓝图预览器',
+    title: '戴森球计划蓝图预览器 · 贴蓝图看平面图',
+    description: '戴森球计划蓝图预览器：贴一段从游戏里复制的蓝图字符串，画出平面图，看产出、要送进来的原料、要备的建筑和用电；熔炉、制造台、传送带能整张换等级，复制后贴回游戏。在浏览器里运行，不用安装。',
+    image: 'img/screenshot-zh.webp',
+    imageAlt: '蓝图生成器：引力矩阵 60/分',
+  },
+  en: {
+    path: 'en/viewer/',
+    hreflang: 'en',
+    locale: 'en_US',
+    name: 'DSP Blueprint Viewer',
+    title: 'DSP Blueprint Viewer · Dyson Sphere Program',
+    description: 'Paste a Dyson Sphere Program blueprint string to see it drawn as a floor plan, with its output, inputs, building list and power use. Swap smelter, assembler and belt tiers across the whole blueprint and copy it back. Free, in your browser.',
+    image: 'img/screenshot-en.webp',
+    imageAlt: 'The generator with a Gravity Matrix 60/min line',
+  },
+};
+// 种子查找器（web/seed.template.html）：同预览器，还没有自己的截图，分享卡片先用生成器的；中英以外的语言的标题、简介在 SITE_<语言> 的 seed
+const SEED = {
+  zh: {
+    path: 'seed/',
+    hreflang: 'zh-CN',
+    locale: 'zh_CN',
+    name: '戴森球计划种子查找器',
+    title: '戴森球计划种子查找器 · 看星区、找种子',
+    description: '戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、七种珍奇在哪；勾几个条件，往后找一万个种子。在浏览器里运行，不用安装。',
+    image: 'img/screenshot-zh.webp',
+    imageAlt: '蓝图生成器：引力矩阵 60/分',
+  },
+  en: {
+    path: 'en/seed/',
+    hreflang: 'en',
+    locale: 'en_US',
+    name: 'DSP Seed Finder',
+    title: 'DSP Seed Finder · Dyson Sphere Program',
+    description: 'Enter a Dyson Sphere Program seed to see its star map, the starting system, the nearest O star and black hole, and where the rare resources are. Tick a few conditions to search the next 10,000 seeds. Free, in your browser.',
+    image: 'img/screenshot-en.webp',
+    imageAlt: 'The generator with a Gravity Matrix 60/min line',
+  },
+};
 // 中英以外的语言：标题、简介、图说在 web/faq-<语言>.js 的 SITE_<语言>；还没有这些语言的截图，分享卡片先用英文的
 for (const l of Object.keys(LANGS)) {
   if (GEN[l]) continue;
   const base = { hreflang: LANGS[l].hreflang, locale: LANGS[l].locale };
   GEN[l] = { path: LANGS[l].dir, ...base, ...SITE_TEXT[l].gen, image: 'img/screenshot-en.webp' };
   CALC[l] = { path: `${LANGS[l].dir}calc/`, ...base, ...SITE_TEXT[l].calc, image: 'img/calc-en.webp' };
+  VIEW[l] = { ...VIEW.en, path: `${LANGS[l].dir}viewer/`, ...base, ...SITE_TEXT[l].view };
+  SEED[l] = { ...SEED.en, path: `${LANGS[l].dir}seed/`, ...base, ...SITE_TEXT[l].seed };
 }
 
 const others = (lang) => Object.keys(LANGS).filter((l) => l !== lang);
@@ -122,10 +170,18 @@ const about = (kind, pages, lang) => {
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
   ].join('\n');
 };
+/**
+ * 访问统计：Cloudflare Web Analytics（不用 cookie），只在 dspbp.com 上加载——本地打开、离线下载的整份、DSQ 那份都不统计。
+ * DNS 没开 Cloudflare 代理，它不能自动注入，所以写在页面里（token 是公开的，网页源代码里谁都看得见）
+ */
+const ANALYTICS =
+  "<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; " +
+  's.defer = true; s.dataset.cfBeacon = \'{"token": "a0dba38430c44c619e12d3b3828e0cca"}\'; document.head.append(s); }</script>';
 /** 头上加的标签（og:site_name 是整个网站的名字，用生成器的） */
 const headTags = (pages, lang) => {
   const p = pages[lang];
   return [
+    ANALYTICS,
     `<meta name="description" content="${attr(p.description)}">`,
     `<link rel="canonical" href="${url(pages, lang)}">`,
     ...alternates(pages, 'link').map((x) => x.replace('/>', '>')),
@@ -185,6 +241,8 @@ export function calcPage(html, lang) {
   s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
   s = must(s, '/*__ALT__*/null', JSON.stringify(alts(CALC, lang, 1)));
   s = must(s, "/*__GEN__*/'generator.html'", JSON.stringify('../index.html'));
+  s = must(s, "/*__VIEW__*/'viewer.html'", JSON.stringify('../viewer/index.html'));
+  s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"'); // 同语言的种子查找器在上一层的 seed/
   s = must(s, '<!--__ABOUT__-->', about('calc', CALC, lang));
   const desc = /<meta name="description" content="[^"]*">\n/.exec(s);
   if (!desc) throw new Error('没找到计算器原来的 description');
@@ -193,12 +251,62 @@ export function calcPage(html, lang) {
   return must(s, icon, `<link rel="icon" href="${up}favicon.ico">\n${headTags(CALC, lang).join('\n')}`);
 }
 
+/**
+ * 蓝图预览器的一个入口：page 是打包好的页面（web/viewer.template.html 套上生成器模板的头）。
+ * site：网站上的那份（发布副本打包），放在 viewer/、en/viewer/ …（同计算器，入口下面一层），头上加搜索引擎和分享卡片的标签，
+ * 工具菜单去同语言的 ../calc/、../；不是网站的（tools/build-web.js 出 web/dist 的）放在生成器旁边（viewer.html、en/viewer.html），
+ * 菜单去同目录的 generator.html 和根目录的 index.html（计算器）
+ */
+export function viewerPage(page, lang, { site = true } = {}) {
+  const p = VIEW[lang];
+  const up = toRoot(lang, site ? 1 : 0); // 到网站根目录（本地是 web/dist）
+  let s = page;
+  s = must(s, '<html lang="zh-CN">', htmlTag(VIEW, lang, ''));
+  s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
+  s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
+  s = must(s, '<link rel="icon" href="favicon.ico">', `<link rel="icon" href="${up}favicon.ico">`);
+  s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
+  s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
+  // 语言菜单跳去别的语言的预览器入口：网站上走各语言的 viewer/，本地是各语言目录里的 viewer.html（页面开头那段脚本接上这一页的文件名）
+  s = must(s, '/*__ALT__*/null', JSON.stringify(site ? alts(VIEW, lang, 1) : Object.fromEntries(others(lang).map((l) => [l, up + LANGS[l].dir]))));
+  s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
+  s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
+  if (site) s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"');
+  if (!site) return s;
+  const icon = `<link rel="icon" href="${up}favicon.ico">`;
+  return must(s, icon, `${icon}\n${headTags(VIEW, lang).join('\n')}`);
+}
+
+/**
+ * 种子查找器的一个入口：page 是打包好的页面（web/seed.template.html 套上生成器模板的头）。摆法同 viewerPage：
+ * 网站上的放在 seed/、en/seed/ …，工具菜单去同语言的 ../calc/、../、../viewer/；本地的放在生成器旁边（seed.html、en/seed.html）。
+ * 物品图标用量产计算器的图集（网站上在 calc/，本地在 web/dist 根目录）
+ */
+export function seedPage(page, lang, { site = true } = {}) {
+  const p = SEED[lang];
+  const up = toRoot(lang, site ? 1 : 0);
+  let s = page;
+  s = must(s, '<html lang="zh-CN">', htmlTag(SEED, lang, ''));
+  s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
+  s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
+  s = must(s, '<link rel="icon" href="favicon.ico">', `<link rel="icon" href="${up}favicon.ico">`);
+  s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
+  s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
+  s = must(s, '/*__ALT__*/null', JSON.stringify(site ? alts(SEED, lang, 1) : Object.fromEntries(others(lang).map((l) => [l, up + LANGS[l].dir]))));
+  s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
+  s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
+  s = must(s, 'id="tool-view" href="viewer.html"', `id="tool-view" href="${site ? '../viewer/' : 'viewer.html'}"`);
+  if (!site) return s;
+  const icon = `<link rel="icon" href="${up}favicon.ico">`;
+  return must(s, icon, `${icon}\n${headTags(SEED, lang).join('\n')}`);
+}
+
 /** 网站根目录的 sitemap.xml */
 export const sitemap = () =>
   [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-    ...[GEN, CALC].flatMap((pages) =>
+    ...[GEN, CALC, VIEW, SEED].flatMap((pages) =>
       Object.keys(pages).flatMap((l) => ['  <url>', `    <loc>${url(pages, l)}</loc>`, ...alternates(pages, 'xhtml:link').map((x) => `    ${x}`), '  </url>']),
     ),
     '</urlset>',

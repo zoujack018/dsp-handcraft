@@ -9,7 +9,7 @@
 //   不同块的供电设施之间照 powerApart（两座配电站南北隔 6 或东西隔 7，其余直线 2√2）；卫星配电站不进别的块物流站身外那一圈（9×9，东西向多让一列）。
 // 拼完跑一遍独立检查：拼出来的整张图不能比各块自己多出任何报错，多了就把间距加大重拼。
 // 各块的供电网是分开的（块与块之间不拉线），检查会提醒「没有连成一张网」，贴好后自己连上或各接电源。
-import { fromStr, toStr } from '../codec/parser.js';
+import { fromStr, toStr } from '../vendor/codec/parser.js';
 import { STATION_GAP, STATION_CLEAR, STATION_EW, powerApart, stationSpan } from '../gamedata.js';
 import { checkBlueprint, portRays } from './check.js';
 

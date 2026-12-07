@@ -7,7 +7,9 @@
 // 无带流的分拣器摆在机器边上，和带子区里的带子隔空连着（蓝图里记的上下游，要原地重建一次才连上），连线不画（几百根太费）。研究站叠几层只画一个框、写 ×层数。
 // 带子区（传送带、喷涂机，两头都不接机器的分拣器）画在一组里（.bl-zone），外面一圈虚线框，整块能围着机器拖（app.js），进出口的图标和框上那行字
 // 另放一组（.bl-zone-marks），拖的时候跟着挪、不跟着转。接了物流站时每块（站连它的带子、中间产物带，repack.js 的 parts）各一组（.bl-part），各自拖。
-import { COLORS, LINE, FINE, hatchDefs, factoryShape, stationShape, powerShape, deviceShape, sorterShape, runShape, viaShape, portShape, sliceRoutes, runPoints } from './drawing.js';
+// 蓝图预览器（viewer-app.js）也用它画玩家贴进来的任意蓝图（opt.viewer）：不画带子区的框，另画储物仓、储液罐、集装机、分流器、发电、采矿、炮塔这些，
+// 可以只看一层（opt.level），每台机器带上建筑编号（data-machine，看图工具 viewer.js 点中时交给页面）好点开看。
+import { COLORS, LINE, FINE, hatchDefs, factoryShape, stationShape, powerShape, deviceShape, sorterShape, runShape, viaShape, portShape, sliceRoutes, runPoints, linkedRuns } from './drawing.js';
 
 const PAPER = '#112f52';
 const FAINT = '#6f90b3';
@@ -28,6 +30,49 @@ const SMALL = 'abcdefghijkmnpqrstuvwxyz'; // 不用 l、o，和数字 1、0 分�
 const tag = (x, y, letter, num, size) => `<text x="${x}" y="${F3(y + size * 0.35)}" fill="${LINE}" font-size="${size}" font-family='${SANS}' font-weight="500" text-anchor="middle">${letter}${num ? `<tspan dx="${F3(size * 0.12)}">${num}</tspan>` : ''}</text>`;
 const text = (x, y, value, size = 0.8, color = LINE, weight = 400, extra = '') => `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-family='${SANS}' font-weight="${weight}" text-anchor="middle" dominant-baseline="central"${extra}>${value}</text>`;
 const yawOf = (b) => ((Math.round(b.yaw) % 360) + 360) % 360;
+// 预览器另画的建筑（opt.viewer）：碰撞体在朝北时的范围 [西, 东, 南, 北]（格，游戏 0.10.35 的建造碰撞体，out/colliders），
+// shape 是同布线图的画法（drawing.js 的 factoryShape 那几种，大小同布线图），没有画法的画成方框写 mark
+const EXTRA = {
+  2101: { box: [-1.2, 1.2, -1.2, 1.2], shape: 'store', mark: '仓' },
+  2102: { box: [-2.2, 2.2, -1.2, 1.2], shape: 'store', mark: '仓' },
+  2106: { box: [-1.75, 1.75, -1.75, 1.75], shape: 'smelter', mark: '罐' },
+  2107: { box: [-1.23, 1.23, -1.31, 1.31], mark: '配' },
+  2314: { box: [-1.2, 1.2, -1.2, 1.2], shape: 'fractionator' },
+  2311: { box: [-2.15, 2.15, -2.15, 2.15], shape: 'ejector' },
+  2312: { box: [-4.3, 4.3, -3.08, 4.52], shape: 'silo' },
+  2208: { box: [-3.7, 3.7, -3.7, 3.7], shape: 'receiver' },
+  2209: { box: [-3.1, 3.1, -3.1, 3.1], shape: 'exchanger' },
+  2205: { box: [-1.35, 1.35, -1.35, 1.35], shape: 'solar' },
+  2203: { box: [-1.15, 1.15, -1.25, 1.25], shape: 'generator', sub: 'wind' },
+  2204: { box: [-2.11, 1.15, -3.1, 3.5], shape: 'generator', sub: 'thermal' },
+  2211: { box: [-2.11, 1.15, -3.1, 3.5], shape: 'generator', sub: 'fusion' },
+  2210: { box: [-3.3, 3.3, -3.3, 3.3], shape: 'generator', sub: 'star' },
+  2213: { box: [-2.59, 2.59, -3.18, 3.22], mark: '地热' },
+  2206: { box: [-1.11, 1.11, -1.27, 1.27], mark: '蓄电' },
+  2207: { box: [-1.11, 1.11, -1.27, 1.27], mark: '蓄电' },
+  2301: { box: [-1.91, 1.91, -3.1, 2.83], mark: '采矿' },
+  2316: { box: [-4.5, 4.5, -14.46, 2.39], mark: '大型采矿' },
+  2306: { box: [-0.96, 0.96, -2.69, 2.09], mark: '抽水' },
+  2307: { box: [-2.39, 2.39, -4.54, 4.7], mark: '原油' },
+  2105: { box: [-3.26, 3.26, -3.26, 3.26], mark: '采集' },
+  3001: { box: [-1.55, 1.55, -1.55, 1.55], mark: '机枪' },
+  3002: { box: [-2.15, 2.15, -1.95, 2.35], mark: '激光' },
+  3003: { box: [-3.06, 3.06, -3.86, 2.86], mark: '加农' },
+  3004: { box: [-4.77, 4.77, -4.77, 4.77], mark: '电浆' },
+  3005: { box: [-2.59, 2.59, -2.59, 2.59], mark: '导弹' },
+  3006: { box: [-2.59, 2.59, -2.59, 2.59], mark: '干扰' },
+  3007: { box: [-4.7, 4.7, -4.7, 4.7], mark: '信号' },
+  3008: { box: [-2.51, 2.51, -2.51, 2.51], mark: '护盾' },
+  3009: { box: [-2.07, 2.07, -3.78, 2.94], mark: '基站' },
+  3010: { box: [-2.15, 2.15, -2.15, 2.15], mark: '近程' },
+  2401: { box: [-0.2, 0.2, -0.2, 0.2], mark: '' }, // 全息信标（蓝图生成器放进去的）：碰撞体 0.4 格见方，画个不写字的小方块
+};
+const POWER_SIZE = { 2201: 1, 2202: 1, 2212: 3 }; // 电力感应塔、无线输电塔画小圆，卫星配电站 3×3
+const DEVICE = { 2040: 'piler', 2020: 'splitter' };
+/** 没有画法的建筑：方框，中间写字（字跟着框大小；预览器有图标的贴图标，见 beltlessSvg 的 extra） */
+const plainBox = (cx, cy, w, h, mark, hidden) =>
+  `<path d="M${F3(cx - w / 2)} ${F3(cy - h / 2)}h${F3(w)}v${F3(h)}h${F3(-w)}Z" fill="${hidden ? 'none' : PAPER}" stroke="${hidden ? FAINT : LINE}" stroke-width="${hidden ? 0.05 : 0.07}"${hidden ? ' stroke-dasharray="0.3 0.18"' : ''}/>` +
+  (mark && !hidden ? text(F3(cx), F3(cy), mark, F3(Math.max(0.3, Math.min(0.8, (w * 0.8) / mark.length, h * 0.4))), FINE, 500) : '');
 
 /**
  * buildings：worker.js 的 inspectBlueprint 给的；icon(物品 ID)：以 (0, 0) 为中心、0.8 格见方的图标（app.js 的 drawIcon），没有给 null；
@@ -35,7 +80,10 @@ const yawOf = (b) => ((Math.round(b.yaw) % 360) + 360) % 360;
  * 返回 svg（带 viewBox，看图工具按它适配）、items（带子运的物品和颜色，按第一次出现）、ends（带头有标签的是原料、带尾的是产物）、
  * groups（工厂图例：标号、产物、设备、几叠、叠几层）、几样数
  */
-export function beltlessSvg(buildings, icon = () => null, parts = null) {
+export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}) {
+  const view = !!opt.viewer;
+  // 只看一层（预览器）：level 是那层的 z（sliceRoutes 的楼层，0 是地面），'all' 是都看
+  const level = view && opt.level != null && opt.level !== 'all' ? opt.level : null;
   const byIdx = new Map(buildings.map((b) => [b.index, b]));
   const isBelt = (b) => !!b && BELTS.has(b.itemId);
   const isMachine = (b) => !!b && !!KIND[b.itemId];
@@ -171,13 +219,18 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
     const lo = ps.some(([, y]) => y < cy), hi = ps.some(([, y]) => y > cy);
     return lo && hi ? 'none' : lo ? 'bottom' : hi ? 'top' : undefined;
   };
+  const marked = []; // 预览器：每台机器的标号（点开看）
   const boxes = placed.map((m) => {
     const num = (nth.get(m.g) ?? 0) + 1;
     nth.set(m.g, num);
-    return factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', levels: m.levels, sub: m.b.itemId === 2318 || m.b.itemId === 2317 ? 'advanced' : undefined, round: m.kind === 'refinery' ? roundOf(m) : undefined });
+    const shape = factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', levels: m.levels, hidden: level > 0, sub: m.b.itemId === 2318 || m.b.itemId === 2317 ? 'advanced' : undefined, round: m.kind === 'refinery' ? roundOf(m) : undefined });
+    if (!view) return shape;
+    marked.push({ index: m.b.index, letter: m.g.letter, num, levels: m.levels });
+    return `<g class="factory" data-machine="${m.b.index}">${shape}</g>`;
   });
   // 分拣器、喷涂机、供电；带子区里的放进那一组，物流站（站身垫在接站口的带子下面）放进那一组的 base
   const arms = [];
+  const extras = []; // 预览器另画的建筑（opt.viewer）
   let sorters = 0, power = 0, stations = 0;
   for (const b of buildings) {
     const [ax, ay] = at(b.at[0]);
@@ -195,25 +248,68 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
       if (g) zgrow(g, ax, ay, yawOf(b) % 180 ? 1.5 : 0.5, yawOf(b) % 180 ? 0.5 : 1.5);
     } else if (isStation(b)) {
       const no = ++stations;
-      (g ? g.base : arms).push(`<g class="station" data-station="${no - 1}"><title>物流站 T${no} · 点一下看站口、存储，可以改供需和上限</title>${stationShape(ax, ay, `T${no}`, { hatch: 'bl-hatch', text })}</g>`);
+      (g ? g.base : arms).push(view ? `<g class="station" data-station="${no - 1}">${stationShape(ax, ay, `T${no}`, { hatch: 'bl-hatch', text })}</g>` : `<g class="station" data-station="${no - 1}"><title>物流站 T${no} · 点一下看站口、存储，可以改供需和上限</title>${stationShape(ax, ay, `T${no}`, { hatch: 'bl-hatch', text })}</g>`);
       grow(ax - 3.5, ay - 3.5);
       grow(ax + 3.5, ay + 3.5);
       if (g) zgrow(g, ax, ay, 3.5, 3.5);
-    } else if (b.itemId === 2201 || b.itemId === 2212) {
+    } else if (b.itemId === 2201 || b.itemId === 2212 || (view && POWER_SIZE[b.itemId])) {
       power++;
       const h = b.itemId === 2212 ? 1.5 : 0.5; // 卫星配电站 3×3
       grow(ax - h, ay - h);
       grow(ax + h, ay + h);
-      arms.push(powerShape(ax, ay, b.itemId === 2212 ? 3 : 1));
+      arms.push(powerShape(ax, ay, POWER_SIZE[b.itemId]));
+    } else if (view && DEVICE[b.itemId]) {
+      (g ? g.devices : arms).push(deviceShape(DEVICE[b.itemId], ax, ay));
+      grow(ax - 0.5, ay - 0.5);
+      grow(ax + 0.5, ay + 0.5);
+    } else if (view && b.itemId === 2030) {
+      // 流速监测器：带子边上一个小圆
+      (g ? g.devices : arms).push(`<circle cx="${F3(ax)}" cy="${F3(ay)}" r="0.28" fill="${PAPER}" stroke="${LINE}" stroke-width="0.06"/><circle cx="${F3(ax)}" cy="${F3(ay)}" r="0.09" fill="${FINE}"/>`);
+    } else if (view && !BELTS.has(b.itemId) && !SORTERS.has(b.itemId) && !KIND[b.itemId]) {
+      extras.push(b);
+    }
+  }
+  // 预览器另画的建筑：储物仓顶上放了物流配送器的写「配」，配送器自己不另画
+  const extra = [];
+  {
+    const onTop = new Set(extras.filter((b) => b.itemId === 2107).map((b) => `${Math.round(b.at[0][0])},${Math.round(b.at[0][1])}`));
+    for (const b of extras) {
+      const e = EXTRA[b.itemId] ?? { box: [-0.5, 0.5, -0.5, 0.5], mark: '?' };
+      const key = `${Math.round(b.at[0][0])},${Math.round(b.at[0][1])}`;
+      if (b.itemId === 2107 && extras.some((o) => (o.itemId === 2101 || o.itemId === 2102) && `${Math.round(o.at[0][0])},${Math.round(o.at[0][1])}` === key)) continue;
+      // 朝向取最近的 90°；碰撞体范围跟着转（同 src/rules/geometry.js 的 turnYaw：转 90° 后 (dx, dy) → (dy, −dx)）
+      const yaw = (Math.round((b.yaw ?? 0) / 90) * 90 + 360) % 360;
+      const [x0, x1, y0, y1] = e.box;
+      const turn = ([dx, dy]) => (yaw === 90 ? [dy, -dx] : yaw === 180 ? [-dx, -dy] : yaw === 270 ? [-dy, dx] : [dx, dy]);
+      const [sx, sy] = turn([(x0 + x1) / 2, (y0 + y1) / 2]);
+      const [w, h] = yaw % 180 ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
+      const [cx, cy] = at([b.at[0][0] + sx, b.at[0][1] + sy]);
+      grow(cx - w / 2, cy - h / 2);
+      grow(cx + w / 2, cy + h / 2);
+      // 中间贴这座建筑自己的图标，不写字；储物仓顶上有配送器的照旧写「配」（配送器要单独画，还没画），没有图标的（不认识的建筑）也写字
+      const topped = (b.itemId === 2101 || b.itemId === 2102) && onTop.has(key);
+      const pic = EXTRA[b.itemId]?.mark && !topped ? icon(b.itemId) : null;
+      const mark = pic ? '' : topped ? '配' : e.mark;
+      const shape = e.shape ? factoryShape(e.shape, cx, cy, w, h, { letter: mark, text, tag, hatch: 'bl-hatch', hidden: level > 0, sub: e.sub }) : plainBox(cx, cy, w, h, mark, level > 0);
+      const size = Math.max(0.5, Math.min(2.2, Math.min(w, h) * 0.55));
+      const sticker = pic && !(level > 0) ? `<g transform="translate(${F3(cx)} ${F3(cy)}) scale(${F3(size / 0.8)})">${pic}</g>` : '';
+      extra.push(`<g class="building" data-machine="${b.index}">${shape}${sticker}</g>`);
     }
   }
   // 带子同布线图的总览：几层按 z 从低到高画，地面那层画完接分拣器，高架的虚线压在上面；同一格里换高度的画升降点（每格一个）
   const drawRoutes = (routes, sorterParts = []) => {
     let s = '';
     const vias = new Set();
-    for (const floor of sliceRoutes(routes)) {
+    const floors = sliceRoutes(routes);
+    if (level !== null) {
+      // 只看一层：别的层接着走的那几段画淡虚线（同布线图的单层图），分拣器只在地面那层画
+      if (level > 0) sorterParts.splice(0);
+      for (const run of linkedRuns(floors, level)) s += `<polyline points="${runPoints(run).map(([x, y]) => `${x},${y}`).join(' ')}" fill="none" stroke="${colorOf(run.itemId)}" stroke-width="0.12" stroke-opacity="0.65" stroke-dasharray="0.25 0.3"/>`;
+    }
+    for (const floor of floors) {
+      if (level !== null && floor.z !== level) continue;
       if (floor.z > 0) s += sorterParts.splice(0).join('');
-      for (const run of floor.runs) s += runShape(runPoints(run), run.cells, colorOf(run.itemId), { dashed: floor.z > 0 });
+      for (const run of floor.runs) s += runShape(runPoints(run), run.cells, colorOf(run.itemId), { dashed: floor.z > 0 && level === null });
       for (const v of floor.vias) {
         const key = `${v.x},${v.y},${v.itemId}`;
         if (vias.has(key)) continue;
@@ -228,6 +324,11 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
   let nStation = 0;
   groups.forEach((g, k) => {
     if (!Number.isFinite(g.x0)) return;
+    if (view) {
+      const base = level > 0 ? `<g opacity="0.45">${g.base.join('')}</g>` : g.base.join('');
+      zone += `<g class="bl-zone">${base}${drawRoutes(g.routes, g.arms)}${g.devices.join('')}${g.ports.join('')}${g.icons.join('')}</g>`;
+      return;
+    }
     const f = { x: g.x0 - 0.5, y: g.y0 - 0.5, w: g.x1 - g.x0 + 1, h: g.y1 - g.y0 + 1 };
     const r = `x="${F3(f.x)}" y="${F3(f.y)}" width="${F3(f.w)}" height="${F3(f.h)}"`;
     grow(f.x, f.y - 1.1);
@@ -246,7 +347,14 @@ export function beltlessSvg(buildings, icon = () => null, parts = null) {
   const rect = (fill, more = '') => `<rect x="${F3(sheet.x)}" y="${F3(sheet.y)}" width="${F3(sheet.w)}" height="${F3(sheet.h)}" fill="${fill}"${more}/>`;
   // 网格、工厂和物流站的手打阴影同布线图（drawing.js）：1 格细线、5 格粗线
   const grid = `<defs><pattern id="bl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1b3d60" stroke-width="0.035"/></pattern><pattern id="bl-major" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#bl-grid)"/><path d="M5 0H0V5" fill="none" stroke="#294c70" stroke-width="0.055"/></pattern>${hatchDefs('bl-hatch')}</defs>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${F3(box.x)} ${F3(box.y)} ${F3(box.w)} ${F3(box.h)}" role="img" aria-label="无带蓝图平面图">${grid}${rect(PAPER)}${rect('url(#bl-major)')}${rect('none', ` stroke="${FRAME}" stroke-width="0.07"`)}${boxes.join('')}${arms.join('')}${zone}<g class="bl-free">${drawRoutes(free)}</g></svg>`;
+  const under = level > 0 ? `<g opacity="0.45">${boxes.join('')}${extra.join('')}${arms.join('')}</g>` : `${boxes.join('')}${extra.join('')}${arms.join('')}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${F3(box.x)} ${F3(box.y)} ${F3(box.w)} ${F3(box.h)}" role="img" aria-label="${view ? '蓝图平面图' : '无带蓝图平面图'}">${grid}${rect(PAPER)}${rect('url(#bl-major)')}${rect('none', ` stroke="${FRAME}" stroke-width="0.07"`)}${under}${zone}<g class="bl-free">${drawRoutes(free)}</g></svg>`;
   const factories = [...machines.values()].reduce((a, m) => a + m.levels, 0);
-  return { svg, items: items.map((id) => ({ id, color: colorOf(id) })), ends, groups: [...groups0.values()], stats: { width: Math.round(x1 - x0), height: Math.round(y1 - y0), factories, sorters, belts: seen.size, power } };
+  const out = { svg, items: items.map((id) => ({ id, color: colorOf(id) })), ends, groups: [...groups0.values()], stats: { width: Math.round(x1 - x0), height: Math.round(y1 - y0), factories, sorters, belts: seen.size, power } };
+  if (!view) return out;
+  // 预览器另要的：每台机器的标号、每节带子运什么（点开机器时说分拣器从哪条带上取）、各层（右栏的楼层：z 和带子格数）
+  const beltItem = new Map();
+  for (const c of chains) for (const n of c.nodes) beltItem.set(n.index, c.item);
+  const floors = sliceRoutes(groups.flatMap((g) => g.routes).concat(free)).map((f) => ({ z: f.z, cells: f.cells.size }));
+  return { ...out, machines: marked, beltItem, floors };
 }

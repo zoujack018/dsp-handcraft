@@ -11,9 +11,10 @@
 //   卫星配电站不进物流站身外那 1 格碰撞圈（gamedata.js 的 STATION_CLEAR，按 9×9 算）；电力感应塔可以贴着站身（实测 D4）。
 //   布局里找不到时，在外沿加一条地，取加得少的一边。
 // 选址是集合覆盖：贪心每次挑能新覆盖最多目标的位置，最后倒序删掉多余的；设施之间超出连接距离时，在两群之间补一座中继。
-import { STATION_CLEAR, STATION_EW, SUBSTATION_DISK, powerCells, powerApart, powerHugs, substationPad, slotPoint, zonePowerPad, diskReach, stationEwX } from '../gamedata.js';
+import { STATION_CLEAR, STATION_EW, powerCells, powerApart, powerHugs, substationPad, slotPoint, zonePowerPad, diskReach, stationEwX } from '../gamedata.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { chainTiles } from '../emit/blueprint.js';
+import { inDiskBand } from '../rules/power.js';
 
 export const CELL_M = 1.2566;
 export const POWER = {
@@ -227,7 +228,7 @@ function markDisk(L, occ, skipStubs = false, keepStubs = null) {
   const loose = new Set();
   if (skipStubs) L.legs.forEach((l, li) => { if (l.stub && !keepStubs?.has(li)) for (const [x, y, z] of l.stub.slice(STUB_KEEP)) loose.add(`${x},${y},${z}`); });
   const scan = (t) => {
-    for (const [x, y, z] of t) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi && !(skipStubs && loose.has(`${x},${y},${z}`))) for (let dx = -rx; dx <= rx; dx++) for (let dy = -ry; dy <= ry; dy++) occ.add(x + dx, y + dy);
+    for (const [x, y, z] of t) if (inDiskBand(z) && !(skipStubs && loose.has(`${x},${y},${z}`))) for (let dx = -rx; dx <= rx; dx++) for (let dy = -ry; dy <= ry; dy++) occ.add(x + dx, y + dy);
   };
   for (const ch of L.chains) {
     const t = chainTiles(L, ch);

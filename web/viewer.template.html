@@ -1,0 +1,151 @@
+<!-- 蓝图预览器的页面：头（样式表、定语言和深浅色的两段脚本）照蓝图生成器的模板 web/index.template.html（tools/build-web.js 拿过来、换标题），
+     这里是预览器自己另加的样式和 body。页面逻辑在 web/src/viewer-app.js。页头、图纸、右栏、小窗的写法和 id 同生成器（同一份样式表） -->
+<style>
+.paste { display: block; box-sizing: border-box; width: 100%; height: 132px; resize: vertical; padding: 8px 10px; font: 11.5px/17px var(--mono); color: var(--text-2); word-break: break-all; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; transition: border-color 0.15s var(--ease); }
+.paste:focus { outline: none; border-color: var(--accent); }
+.paste-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.paste-foot .status { flex: 1 1 auto; min-width: 0; }
+.bp-info { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; line-height: 20px; }
+.bp-info dt { color: var(--text-3); }
+.bp-info dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.side-note { margin: 6px 0 0; font-size: 12px; line-height: 18px; color: var(--text-3); }
+.changed { display: grid; gap: 8px; padding: 10px 12px; font-size: 12px; line-height: 18px; color: var(--text-2); background: var(--raised); border-radius: 8px; }
+.changed .linkish { justify-self: start; height: 26px; font-size: 12px; }
+.rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.rows li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.rows .gl { flex: none; width: 22px; height: 22px; }
+.rows span { flex: 1 1 auto; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows b { flex: none; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.rows small { flex: none; margin-left: -4px; color: var(--text-3); font-size: 12px; }
+.machine-info .st-role { cursor: default; }
+.machine-info .st-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.machine-info .st-btns { grid-auto-flow: column; }
+.machine-info .st-role { padding: 3px 6px; }
+.floor-card .floor-info small { font-size: 11px; }
+.view-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 16px; }
+.view-cards[hidden] { display: none; }
+.view-cards .factory-legend:empty { display: none; }
+.view-cards .side-note { margin-top: 12px; }
+.view-cards #lenient small { display: block; color: var(--text-3); font-size: 12px; }
+@media (max-width: 640px) { .view-cards { grid-template-columns: minmax(0, 1fr); } }
+/* 图纸上面那排：左边固定一个「一键调整」，竖线隔开，后面是能横着滑的那排下拉（放不下时渐隐、加箭头，同生成器） */
+.tech-line { position: relative; z-index: 20; display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.tech-line[hidden] { display: none; }
+.tech-line > .toolbar { flex: 1 1 auto; min-width: 0; }
+.tune { flex: none; display: flex; align-items: stretch; gap: 6px; }
+.tune::after { content: ""; width: 1px; margin: 4px 0; background: var(--p-edge); }
+.tune-pill > .pill { font-weight: 600; }
+.pill-menu button:disabled { color: var(--ink-2); cursor: not-allowed; }
+.pill-menu button:disabled:hover { background: transparent; }
+</style>
+<!--BODY-->
+<body>
+<!--__SPRITE__-->
+<header class="topbar">
+  <div class="top-left">
+    <span class="tool-wrap"><button type="button" class="tool-pick" id="tool-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="favicon.ico" alt=""><span class="tool-name">蓝图预览器</span><i class="ti ti-down" aria-hidden="true"></i></button><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden>
+      <!-- 三个地址照本地 web/dist 里的摆法；网站上的入口由 web/site.js 的 viewerPage 换成网站的 -->
+      <a class="tool-item" role="menuitem" id="tool-calc" href="index.html"><span>量产计算器</span></a>
+      <a class="tool-item" role="menuitem" id="tool-gen" href="generator.html"><span>蓝图生成器</span></a>
+      <button type="button" class="tool-item" role="menuitem" aria-current="page">蓝图预览器</button>
+      <a class="tool-item" role="menuitem" id="tool-seed" href="seed.html"><span>种子查找器</span></a>
+    </div></span>
+    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
+  </div>
+  <div class="top-end">
+    <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
+    <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
+    <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="tech-line"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
+  </div>
+</header>
+<div class="app">
+  <aside class="side" aria-label="蓝图">
+    <div class="field">
+      <label class="field-label" for="paste">蓝图字符串</label>
+      <textarea class="paste" id="paste" spellcheck="false" autocomplete="off" placeholder="把游戏里复制的蓝图字符串贴在这里（BLUEPRINT: 开头）"></textarea>
+      <div class="paste-foot"><p class="status" id="status" role="status" aria-live="polite"></p><button type="button" class="linkish" id="clear" hidden>清空</button></div>
+    </div>
+    <div class="changed" id="changed" hidden><span id="changed-text"></span><button type="button" class="linkish" id="undo">改回原样</button></div>
+    <div class="field" id="info-field" hidden>
+      <span class="field-label">这张蓝图</span>
+      <dl class="bp-info" id="info"></dl>
+    </div>
+    <div class="field" id="out-field" hidden>
+      <span class="field-label">产出（每分钟）</span>
+      <ul class="rows" id="out-list"></ul>
+    </div>
+    <div class="field" id="in-field" hidden>
+      <span class="field-label">要送进来的原料（每分钟）</span>
+      <ul class="rows" id="in-list"></ul>
+    </div>
+    <p class="side-note" id="flow-note" hidden></p>
+    <div class="field" id="list-field" hidden>
+      <span class="field-label">要备的建筑</span>
+      <ul class="rows" id="build-list"></ul>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="stage bar-off" id="stage">
+    <div class="tech-line" id="tech-line" hidden>
+      <div class="tune" id="tune"></div>
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="设备等级"><div class="bar-row" id="bar-row"></div><button type="button" class="bar-nav bar-prev" title="往左看" aria-label="往左看" hidden>‹</button><button type="button" class="bar-nav bar-next" title="往右看" aria-label="往右看" hidden>›</button></div>
+    </div>
+    <section class="sheet" id="sheet" aria-label="蓝图平面图">
+      <div class="sheet-bar">
+        <div class="name" id="sheet-name">蓝图平面图</div>
+        <div class="sheet-stats viewer-only" id="sheet-stats" hidden></div>
+        <div class="zoom" id="sheet-tools" role="group" aria-label="看图工具">
+          <button type="button" data-zoom="fit" disabled title="恢复全图（0）">全图</button>
+          <button type="button" class="viewer-only" id="zoom-out" disabled aria-label="缩小">−</button>
+          <output class="viewer-only" id="zoom-label" aria-label="缩放比例">100%</output>
+          <button type="button" class="viewer-only" id="zoom-in" disabled aria-label="放大">＋</button>
+          <button type="button" class="viewer-only" id="expand-view" aria-pressed="false">大图</button>
+        </div>
+        <button type="button" class="copy-top viewer-only" id="copy-top" hidden>复制蓝图</button>
+      </div>
+      <div class="sheet-workspace">
+        <div class="viewer-stage">
+          <div class="drawing" id="drawing" tabindex="0" role="region" aria-label="蓝图平面图，拖动移动、点机器和物流站看详情，按钮或「大图」里滚轮缩放">
+            <div class="empty"><strong>把蓝图字符串贴到<span class="on-side">左边</span><span class="on-top">上面</span></strong><ol class="steps"><li>游戏里打开蓝图，复制蓝图字符串</li><li>贴进来就画出来</li><li>点机器、物流站看详情</li></ol></div>
+          </div>
+          <section class="station-info machine-info" id="machine-info" aria-labelledby="machine-title" hidden>
+            <header><h2 id="machine-title"></h2><button type="button" id="close-machine" aria-label="关闭">×</button></header>
+            <div id="machine-body"></div>
+          </section>
+        </div>
+        <aside class="layer-rail" id="layer-rail" aria-label="楼层、带子、用电" hidden>
+          <div class="rail-tabs" id="rail-tabs" role="tablist">
+            <button type="button" role="tab" id="tab-floors" aria-selected="false" aria-controls="floor-list">楼层</button>
+            <button type="button" role="tab" id="tab-belts" aria-selected="true" aria-controls="belt-key">带子</button>
+            <button type="button" role="tab" id="tab-power" aria-selected="false" aria-controls="power-pane">用电</button>
+          </div>
+          <div class="floor-list" id="floor-list" role="tabpanel" aria-label="选择看哪一层" hidden></div>
+          <section class="belt-key" id="belt-key" role="tabpanel" aria-labelledby="tab-belts">
+            <h3>传送带运的</h3>
+            <ul id="belt-key-list"></ul>
+          </section>
+          <div class="power-pane" id="power-pane" role="tabpanel" aria-labelledby="tab-power" hidden></div>
+        </aside>
+      </div>
+    </section>
+    </div>
+    <!-- 图下面两张卡片：图例（在看哪层、线的意思、大小、工厂字母），检查（宽松，src/view/lenient.js） -->
+    <section class="output view-cards" id="view-cards" hidden>
+      <div class="panel">
+        <h2>图例</h2>
+        <ul class="legend-lines"><li id="floor-name">—</li><li id="floor-description"></li><li id="floor-meta"></li></ul>
+        <div class="factory-legend" id="factory-legend"></div>
+      </div>
+      <div class="panel">
+        <h2>检查（宽松）</h2>
+        <ul id="lenient"></ul>
+        <p class="side-note">只查游戏里贴不上、会出错的。</p>
+      </div>
+    </section>
+  </main>
+</div>
+<!--__PACK__-->
+<script>if (!window.dsphcLeaving) {/*__APP_SRC__*/}</script>
+</body>
+</html>

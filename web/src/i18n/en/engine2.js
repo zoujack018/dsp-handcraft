@@ -34,7 +34,7 @@ export default {
 
   // web/calc/bridge.js
 
-  // src/beltless/dsq.js (DSQ name aliases and messages)
+  // src/vendor/dsq (DSQ name aliases and messages)
   '模板': 'Template',
   '制造台Mk.I': 'Assembling Machine Mk.I',
   '制造台MkⅡ': 'Assembling Machine Mk.II',
@@ -49,13 +49,16 @@ export default {
   '未知的建筑类型': 'Unknown building type',
   '喷涂剂排线错误': 'Proliferator routing error',
   '参数解析错误：数据段太短': 'Parameter parse error: data section too short',
+  '不认识的生产建筑大类：{0}': 'Unknown production building category: {0}',
+  '分拣器槽位不对：大类 {0} 第 {1} 号': 'Bad sorter slot: category {0}, slot {1}',
 
   // src/beltless/input.js
   '无带流生成器不认识「{0}」，换一种设备再试': 'The beltless generator does not know "{0}". Try a different building',
   '无带流生成器认不出这些物品：{0}': 'The beltless generator does not recognize these items: {0}',
 
-  // src/codec/parser.js
+  // src/vendor/codec/parser.js
   '未知物品_{0}': 'Unknown item {0}',
+  '老写法不编这种建筑的参数：{0}': 'The old blueprint format does not encode parameters for this building: {0}',
 
   // src/fractionate/anneal.js
   '物流站': 'Logistics station',

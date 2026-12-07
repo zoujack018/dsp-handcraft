@@ -2,9 +2,10 @@
 // 打包网页：蓝图生成器的后台线程和页面逻辑都内联进一个 HTML 文件（仓库根目录的 index.html），双击即可离线打开。
 // 量产计算器在 calc/：web/calc 里的原样抄过去（make-icons.py 除外），另加各外语模式用的 calc-语言.js（calcLangEntry，每种语言一份，只带那种语言的词典）
 // 和外部供应弹窗的 calc-ext.js（web/src/calc-ext.js 打包，依赖图和生成器共用 web/src/ext-graph.js）；
-// 计算器点「生成蓝图」在弹层里开同语言的生成器，生成器开头引入 calc/bridge.js（最上面「返回计算器」、排好了告诉计算器）。
+// 计算器点「生成蓝图」在新标签页里开同语言的生成器，生成器开头引入 calc/bridge.js（工具菜单的「量产计算器」带上现在的目标）。
 // 网站（GitHub Pages 放本仓库）每种语言一套入口（web/site.js 的 LANGS：中文在根目录，外语在 en/、ja/、fr/ …）：生成器 index.html、<语言>/index.html，
-// 计算器 calc/index.html、<语言>/calc/index.html（游戏机制页 2026/12/06 撤了）。
+// 计算器 calc/index.html、<语言>/calc/index.html，蓝图预览器 viewer/index.html、<语言>/viewer/index.html，
+// 种子查找器 seed/index.html、<语言>/seed/index.html（游戏机制页 2026/12/06 撤了）。
 // 生成器每个入口只内联自己那种语言的语言包（genLangEntry，中文一份都不带），--embed 那份内联全部。
 // 头上的标签、根目录的 sitemap.xml、robots.txt 见 web/site.js。同开发仓库的 tools/build-web.js。
 // --embed <路径>：另出一份嵌进别的网站用的（开头引入同目录的 bridge.js，由它给图标；见 web/src/handoff.js）。
@@ -12,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { sitePage, calcPage, sitemap, robots, LANGS } from './site.js';
+import { sitePage, calcPage, viewerPage, seedPage, sitemap, robots, LANGS } from './site.js';
 import { MAINTAINED } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 
@@ -64,6 +65,10 @@ const calcExt = await bundle('web/src/calc-ext.js', { ITEM_TYPES: JSON.stringify
 const appSrc = await bundle('web/src/app.js');
 // 防止脚本里出现 </script> 提前结束标签
 const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1');
+const must = (s, a, b) => {
+  if (!s.includes(a)) throw new Error(`没找到要换的「${a}」`);
+  return s.replace(a, () => b);
+};
 const tpl = fs.readFileSync(path.join(root, 'web/index.template.html'), 'utf8');
 const page = tpl
   .replace('/*__WORKER_SRC__*/""', () => safe(JSON.stringify(workerSrc)))
@@ -76,10 +81,33 @@ const pageWith = (langs) => {
 for (const lang of Object.keys(LANGS)) {
   const file = `${LANGS[lang].dir}index.html`;
   const up = LANGS[lang].dir ? '../' : '';
-  const html = sitePage(pageWith(lang === 'zh' ? [] : [lang]), lang).replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script src="${up}calc/bridge.js" data-calc="calc/index.html"></script>`);
+  let html = sitePage(pageWith(lang === 'zh' ? [] : [lang]), lang).replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script src="${up}calc/bridge.js" data-calc="calc/index.html"></script>`);
+  // 工具菜单：同语言的预览器、种子查找器在下一层的 viewer/、seed/（开发仓库的 web/dist 里是同目录的 viewer.html、seed.html）
+  html = must(html, 'id="tool-view" href="viewer.html"', 'id="tool-view" href="viewer/"');
+  html = must(html, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="seed/"');
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), html);
   console.log(`已生成 ${file}（${(html.length / 1024).toFixed(0)} KB）`);
+}
+// 蓝图预览器、种子查找器：生成器模板的头（到 <body> 为止）加上这一页自己的样式，后面接这一页的 body；外语入口带那种语言的语言包（同生成器）。
+// 同开发仓库 tools/build-web.js 的 ownPage；种子查找器找种子的后台线程打包后内联（SEED_WORKER_SRC，页面用 Blob 开）
+const ownPage = (file, src) => {
+  const own = fs.readFileSync(path.join(root, file), 'utf8');
+  const cut = own.indexOf('<!--BODY-->');
+  if (cut < 0 || !tpl.includes('<body>')) throw new Error(`${file} 里没有 <!--BODY-->，或者生成器模板里没有 <body>`);
+  const style = own.slice(0, cut).replace(/^<!--[\s\S]*?-->\s*/, '');
+  const page = tpl.slice(0, tpl.indexOf('<body>')).replace('</head>', () => `${style}</head>\n`) + own.slice(cut + '<!--BODY-->'.length).trimStart().replace('/*__APP_SRC__*/', () => safe(src));
+  return (lang) => page.replace('<!--__PACK__-->', () => (lang === 'zh' ? '' : `<script>${safe(genLangs[lang])}</script>`));
+};
+const viewWith = ownPage('web/viewer.template.html', await bundle('web/src/viewer-app.js'));
+const seedWith = ownPage('web/seed.template.html', await bundle('web/src/seed-app.js', { SEED_WORKER_SRC: JSON.stringify(await bundle('web/src/seed-worker.js')) }));
+for (const lang of Object.keys(LANGS)) {
+  for (const [dir, html] of [['viewer', viewerPage(viewWith(lang), lang)], ['seed', seedPage(seedWith(lang), lang)]]) {
+    const file = `${LANGS[lang].dir}${dir}/index.html`;
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), html);
+    console.log(`已生成 ${file}（${(html.length / 1024).toFixed(0)} KB）`);
+  }
 }
 // 计算器：web/calc 里的原样抄进 calc/（dsq-data.js 是 DSQ 的，GPL-3.0，原样不改），各语言入口的 index.html 由 site.js 改好地址
 const calcDir = path.join(root, 'web/calc');

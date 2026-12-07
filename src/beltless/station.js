@@ -6,7 +6,8 @@
 // 翘曲器（左栏「翘曲器格：每站一格」）：每座站留一格存翘曲器（星际需求），所以每座站少放一种
 // 喷了增产剂：喷涂机跟着它骑的链挪，增产剂当一种原料分站口，位置定下来以后从站口在 1 层拉一条带走过每台喷涂机（linkSpray）
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
-import { STATION_PORTS, pathfind, dirIndex } from '../plan/stations.js';
+import { pathfind, dirIndex } from '../plan/stations.js';
+import { STATION_PORTS } from '../rules/station.js';
 import { STATION_GAP, STATION_M, stationWorstM, factory } from '../gamedata.js';
 import { WARPER } from '../plan/layout/shared.js';
 

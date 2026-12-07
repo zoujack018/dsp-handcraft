@@ -34,7 +34,7 @@ export default {
 
   // web/calc/bridge.js
 
-  // src/beltless/dsq.js (DSQ name aliases and messages)
+  // src/vendor/dsq (DSQ name aliases and messages)
   '模板': 'Plantilla',
   '制造台Mk.I': 'Ensamblador Mk.I',
   '制造台MkⅡ': 'Ensamblador Mk.II',
@@ -54,7 +54,7 @@ export default {
   '无带流生成器不认识「{0}」，换一种设备再试': 'El generador sin cintas no reconoce "{0}". Prueba con otro edificio',
   '无带流生成器认不出这些物品：{0}': 'El generador sin cintas no reconoce estos artículos: {0}',
 
-  // src/codec/parser.js
+  // src/vendor/codec/parser.js
   '未知物品_{0}': 'Artículo desconocido {0}',
 
   // src/fractionate/anneal.js

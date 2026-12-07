@@ -9,12 +9,15 @@
 //     （上游的工厂吃到的是没喷的：只喷一部分原料不起作用，增产剂白耗）；走线已经保证不交错并留出直带空当（layout/belts.js 的 sprayHere / SPRAY_GAP）。
 import { chainTiles } from '../emit/blueprint.js';
 import { translateLayout } from './coordinates.js';
-import { obstacles, obstacleGrid, pathfind, dirIndex, STATION_PORTS, CUT, stationSlots, withBudget } from './stations.js';
+import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, withBudget } from './stations.js';
+import { STATION_PORTS } from '../rules/station.js';
+import { PILER_OVER } from '../rules/piler.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
-import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, SUBSTATION_DISK, diskReach } from '../gamedata.js';
+import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, diskReach } from '../gamedata.js';
 import { storeSites } from './storage.js';
 import { STACK_AT, pileOnce, slotsOf, takeItems } from './piling.js';
+import { inDiskBand } from '../rules/power.js';
 
 const key = (x, y) => `${x},${y}`;
 const cell = (x, y, z) => `${x},${y},${z}`;
@@ -86,11 +89,6 @@ function alignCoaters(wants, blocked) {
   }
 }
 
-/**
- * 带子从自动集装机头顶过最低走第几层（用户 2026/12/05 实测，game-rules 第 54 条）：集装机那一格和下游一格是第 2 层
- * （机身高的那半边 2.52 m，伸进下游那格），上游那一格第 1 层就行。[上游, 集装机那格, 下游]
- */
-export const PILER_OVER = [1, 2, 2];
 const ROOM_MAX_Z = 6; // 让位的带子最高走到第 6 层（和接站的线一样）
 const ROOM_SPAN = [3, 2, 1, 4, 5, 6]; // 头顶那条带从压着的那几节往两头各放开几节重走：先试 3 节，前后的节不合适再试别的
 const ROOM_EXTRA = 30; // 重走的那一截最多比原来贵这么多（原地抬一层再落回来约贵 9，往旁边让一格再回来约贵 10）
@@ -102,7 +100,7 @@ function reservePower(L, O, maxZ) {
     for (const [x, y] of powerCells(L.powerReserve.itemId, n.x, n.y)) O.solid.add(key(x, y));
     if (L.powerReserve.itemId !== 2212) continue;
     const r = diskReach(zoneEw(L) ?? 1); // 按纬度区排时东西向够得更远
-    for (let z = 1; z <= maxZ; z++) if (z > SUBSTATION_DISK.lo && z < SUBSTATION_DISK.hi) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O.belts.add(cell(n.x + dx, n.y + dy, z));
+    for (let z = 1; z <= maxZ; z++) if (inDiskBand(z)) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O.belts.add(cell(n.x + dx, n.y + dy, z));
   }
 }
 
@@ -509,6 +507,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     for (const [x, y] of O0.sprayGuard.guard2) for (const z of [1, 2]) unguard(cell(x, y, z));
     for (const [x, y] of O0.sprayGuard.guard1) unguard(cell(x, y, 1));
     for (const [x, y, z] of O0.sprayGuard.guardZ) unguard(cell(x, y, z)); // 高架上的窗口：头顶、两侧的保护区同样放开
+    for (const c of O0.proHold) unguard(cell(...c)); // 接站时替增产剂带留的站口（plan/stations.js 的 proSlot）
     for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) O0.solid.add(key(st.x + dx, st.y + dy));
     // 先替供电选好的设施位（L.powerReserve，finishOne 在喷涂之前选的）：增产剂带不占；卫星配电站的顶盘比底座宽一圈，
     // 那一圈里顶盘高度的那一层也不走（game-rules 第 38 条）
