@@ -85,6 +85,48 @@ export const ABOUT_FR = {
       },
     ],
   },
+  // 蓝图预览器
+  view: {
+    title: 'Visionneuse de plans pour Dyson Sphere Program',
+    lead: [
+      'Collez un code de plan copié dans le jeu: le plan s\'affiche tout de suite à plat.',
+      'Vous voyez ce que le plan produit par minute, les matières à apporter, les bâtiments à préparer et la consommation électrique.',
+      'Fours, assembleurs, convoyeurs et le reste peuvent passer d\'un coup au niveau voulu sur tout le plan, puis se recopier dans le jeu.',
+      'Gratuit et utilisable directement dans le navigateur, sans installation ni inscription.',
+    ],
+    faqTitle: 'Questions fréquentes',
+    faq: [
+      { q: 'D\'où vient le code du plan?', a: ['Dans le jeu, ouvrez un plan et cliquez sur « Copier le code du plan ». Un code qu\'on vous a envoyé fonctionne aussi.'] },
+      { q: 'Que peut-on y voir?', a: ['La production, les matières à apporter, la liste des bâtiments et la consommation électrique.', 'Cliquez sur une usine pour voir sa recette et sa production par minute, sur une station logistique pour voir ce que contient chaque emplacement.'] },
+      { q: 'Que peut-on changer?', a: ['Stations logistiques, convoyeurs, trieurs, fours, assembleurs, usines chimiques, labos et multiplicateur: le niveau change sur tout le plan.', '« Tout régler » propose trois réglages: Maximum (Nuée), Maximum, Minimum. Ensuite, cliquez sur « Copier le plan ».'] },
+      { q: 'Comment la production est-elle calculée?', a: ['Chaque usine est comptée à pleine vitesse, que les convoyeurs suivent ou non.', 'Si quelque chose manque, la page indique où la ligne est bloquée.'] },
+      { q: 'Que vérifient les « Vérifications »?', a: ['Seulement ce qui pose problème au collage dans le jeu: bâtiments qui se chevauchent, stations logistiques trop proches, installations électriques trop proches, convoyeurs non raccordés, trieurs trop inclinés.', 'Les grands plans qui franchissent des bandes de latitude ne sont pas vérifiés.'] },
+      { q: 'Mon plan est-il envoyé quelque part?', a: ['Non, tout est calculé dans votre navigateur.'] },
+      { q: 'Comment le montrer à quelqu\'un?', a: ['Cliquez sur « Partager » en haut à droite pour télécharger une image du plan.'] },
+      { q: 'Je veux un nouveau plan', a: ['Utilisez le [Générateur de plans](../): choisissez la cible et la production, et il en dispose un pour vous.'] },
+    ],
+  },
+  // 种子查找器
+  seed: {
+    title: 'Chercheur de graines pour Dyson Sphere Program',
+    lead: [
+      'Entrez une graine d\'amas et voyez tout l\'amas sans lancer le jeu.',
+      'La carte, les planètes du système natal, l\'étoile de type O et le trou noir les plus proches: tout se voit d\'un coup d\'œil.',
+      'Il indique aussi à quelle distance du système natal se trouvent les huit ressources rares.',
+      'Ou l\'inverse: cochez les critères voulus, et il cherche les graines qui correspondent.',
+      'Gratuit et utilisable directement dans le navigateur, sans installation ni inscription.',
+    ],
+    faqTitle: 'Questions fréquentes',
+    faq: [
+      { q: 'Comment utiliser une graine trouvée?', a: ['Pour une nouvelle partie, mettez ces 8 chiffres comme graine, avec le même nombre d\'étoiles et le même multiplicateur de ressources qu\'ici.'] },
+      { q: 'Que peut-on voir?', a: ['Le type et la distance de chaque étoile, et pour chaque planète son type et si elle est en rotation synchrone.', 'L\'étoile de type O, la géante bleue, le trou noir, l\'étoile à neutrons et la naine blanche les plus proches.', 'Pour chacune des huit ressources rares, l\'étoile la plus proche qui en a.'] },
+      { q: 'Quelles sont les huit ressources rares?', a: ['Glace ardente, Kimberlite, Silicium fractal, Cristal organique, Cristal de diffraction, Cristal stalagmite, Aimant unipolaire et Acide sulfurique.'] },
+      { q: 'Comment trouver la graine que je veux?', a: ['Cochez les critères dans « Chercher une graine » et cliquez sur « Chercher plus loin ».', 'Il essaie les graines une par une à partir de la graine actuelle et liste les résultats en dessous. Cliquez sur l\'un d\'eux pour le voir.', 'Chaque clic en liste 50 au plus. Cliquez encore pour continuer.'] },
+      { q: 'Est-ce pareil que dans le jeu?', a: ['Les étoiles, les planètes et les ressources rares présentes sont les mêmes que celles que génère le jeu.', 'La quantité des gisements et la Nuée des ombres ne sont pas calculées.'] },
+      { q: 'Comment l\'envoyer à quelqu\'un?', a: ['Cliquez sur « Partager » pour copier un lien. Celui qui l\'ouvre voit le même amas.'] },
+      { q: 'Des données sont-elles envoyées quelque part?', a: ['Non, tout est calculé dans votre navigateur.'] },
+    ],
+  },
 };
 
 // 网站标题、简介、分享卡片的图说：同 web/site.js 的 GEN.en、CALC.en
@@ -109,6 +151,6 @@ export const SITE_FR = {
   seed: {
     name: 'Chercheur de graines DSP',
     title: 'Chercheur de graines DSP · Dyson Sphere Program',
-    description: "Entrez une graine Dyson Sphere Program pour voir sa carte, son système natal, l'étoile O et le trou noir les plus proches, et où se trouvent les ressources rares. Cochez des critères pour chercher dans les 10 000 graines suivantes. Gratuit, en ligne.",
+    description: "Entrez une graine Dyson Sphere Program pour voir sa carte, son système natal, l'étoile O et le trou noir les plus proches, et où se trouvent les ressources rares. Cochez des critères pour chercher les graines qui correspondent. Gratuit, en ligne.",
   },
 };

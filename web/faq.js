@@ -1,4 +1,4 @@
-// 公开网站四个入口页面底下的简介和常见问题（给新访客和搜索引擎看）。web/site.js 打包时按入口的语言放进页面，同时出 FAQPage 结构化数据。
+// 公开网站各入口页面（生成器、计算器、预览器、种子查找器）底下的简介和常见问题（给新访客和搜索引擎看）。web/site.js 打包时按入口的语言放进页面，同时出 FAQPage 结构化数据。
 // 中文、英文各写各的（日文的在 web/faq-ja.js，接在本文件末尾），同一页各语言的问题条数、顺序要一样（test/site.test.js 查）。
 // 写法：lead、a 是一段一个字符串的纯文字；只认一种标记 [文字](网址)，网址写相对这一页的（calc/ 在两种语言的入口上都对）或 https:// 开头的。
 // 游戏里的按钮、科技名照游戏自带的文字写（粘贴蓝图代码 / Paste Blueprint Code，批量建造 / Mass Construction），页面上的按钮名照页面写。
@@ -170,6 +170,92 @@ export const ABOUT = {
       ],
     },
   },
+  // 蓝图预览器：/viewer/ 和 /en/viewer/
+  view: {
+    zh: {
+      title: '戴森球计划蓝图预览器',
+      lead: [
+        '把游戏里复制的蓝图代码贴进来，马上画出平面图。',
+        '看得到这张蓝图每分钟产什么、要送进来什么原料、要备哪些建筑、用多少电。',
+        '熔炉、制造台、传送带这些能整张换等级，换完复制回游戏。',
+        '免费，在浏览器里运行，不用安装也不用注册。',
+      ],
+      faqTitle: '常见问题',
+      faq: [
+        { q: '蓝图代码从哪来？', a: ['游戏里打开蓝图，点「复制蓝图代码」。别人发给你的蓝图代码也能直接贴。'] },
+        { q: '能看出什么？', a: ['产出、原料、建筑清单、用电。', '点工厂看配方和每分钟产量，点物流站看每格放的是什么。'] },
+        { q: '能改什么？', a: ['物流站、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂，整张一起换等级。', '「一键调整」有三档：最高（黑雾）、最高、最低。改完点「复制蓝图」。'] },
+        { q: '产量是怎么算的？', a: ['按每台工厂满速算，不管带子运不运得过来。', '哪种东西供不上，会写「卡在」哪。'] },
+        { q: '「检查」查什么？', a: ['只查贴进游戏会出错的：建筑相撞、物流站太近、供电设施太近、传送带没接上、分拣器太斜。', '跨纬度的大蓝图不查。'] },
+        { q: '我的蓝图会上传吗？', a: ['不会，都在你自己的浏览器里算。'] },
+        { q: '怎么发给别人看？', a: ['点右上角「分享」，下载一张平面图图片。'] },
+        { q: '我想要一张新蓝图', a: ['用[蓝图生成器](../)：选目标和产量，现排一张。'] },
+      ],
+    },
+    en: {
+      title: 'Dyson Sphere Program Blueprint Viewer',
+      lead: [
+        'Paste a blueprint code copied from the game and see it drawn as a floor plan.',
+        'It shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses.',
+        'Smelters, assemblers, belts and more can be swapped to another tier across the whole blueprint, then copied back into the game.',
+        'Free, runs in your browser. No install, no account.',
+      ],
+      faqTitle: 'Questions and answers',
+      faq: [
+        { q: 'Where do I get a blueprint code?', a: ['Open a blueprint in the game and click "Copy Blueprint Code". A code someone sent you works too.'] },
+        { q: 'What does it show?', a: ['Output, inputs, the building list and power.', 'Click a factory for its recipe and rate per minute. Click a logistics station to see what each slot holds.'] },
+        { q: 'What can I change?', a: ['Logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator: the tier changes across the whole blueprint.', '"Quick set" has three presets: Highest (Dark Fog), Highest, Lowest. Then click "Copy blueprint".'] },
+        { q: 'How is the output worked out?', a: ['Every factory is assumed to run at full speed, whether or not the belts can keep up.', 'If something cannot be supplied, it says where the line is stuck.'] },
+        { q: 'What does "Checks" look for?', a: ['Only what goes wrong when pasted into the game: buildings overlapping, logistics stations too close, power facilities too close, belts not connected, sorters at too steep an angle.', 'Large blueprints that span latitude bands are not checked.'] },
+        { q: 'Is my blueprint uploaded?', a: ['No. Everything is worked out in your own browser.'] },
+        { q: 'How do I show it to someone?', a: ['Click "Share" at the top right to download a picture of the floor plan.'] },
+        { q: 'I want a new blueprint', a: ['Use the [Blueprint Generator](../): pick a target and a rate, and it lays one out.'] },
+      ],
+    },
+  },
+  // 种子查找器：/seed/ 和 /en/seed/
+  seed: {
+    zh: {
+      title: '戴森球计划种子查找器',
+      lead: [
+        '填一个星区种子，不进游戏就能看到整个星区。',
+        '星图、母星系有哪些行星、最近的 O 型星和黑洞在哪，一眼看到。',
+        '八种珍奇离母星多远，也列出来。',
+        '也能反过来：勾上想要的条件，让它往后找符合的种子。',
+        '免费，在浏览器里运行，不用安装也不用注册。',
+      ],
+      faqTitle: '常见问题',
+      faq: [
+        { q: '找到的种子怎么用？', a: ['开新游戏时，把种子改成这 8 位数字，恒星数和资源倍率填成和这里一样。'] },
+        { q: '能看到什么？', a: ['每颗恒星的类型和距离，每颗行星的类型、有没有潮汐锁定。', '最近的 O 型星、蓝巨星、黑洞、中子星、白矮星。', '八种珍奇各自最近在哪颗星。'] },
+        { q: '八种珍奇是哪些？', a: ['可燃冰、金伯利矿石、分形硅石、有机晶体、光栅石、刺笋结晶、单极磁石、硫酸。'] },
+        { q: '怎么找想要的种子？', a: ['在「找种子」里勾条件，点「往后找」。', '它从现在这个种子往后一个个试，找到的列在下面，点一下就能看。', '一次最多列 50 个，再点接着找。'] },
+        { q: '和游戏里一样吗？', a: ['恒星、行星、有没有珍奇，和游戏算出来的一样。', '矿有多少没算，黑雾没算。'] },
+        { q: '怎么发给别人？', a: ['点「分享」复制链接，别人打开就是同一个星区。'] },
+        { q: '数据会上传吗？', a: ['不会，都在你自己的浏览器里算。'] },
+      ],
+    },
+    en: {
+      title: 'Dyson Sphere Program Seed Finder',
+      lead: [
+        'Enter a cluster seed and see the whole cluster without starting the game.',
+        'The star map, the planets of the starting system, and where the nearest O-type star and black hole are, at a glance.',
+        'It also lists how far each of the eight rare resources is from your home star.',
+        'Or go the other way: tick the conditions you want and let it search for seeds that match.',
+        'Free, runs in your browser. No install, no account.',
+      ],
+      faqTitle: 'Questions and answers',
+      faq: [
+        { q: 'How do I use a seed I found?', a: ['When you start a new game, set the seed to these 8 digits and use the same star count and resource multiplier as here.'] },
+        { q: 'What can I see?', a: ['The type and distance of every star, and for every planet its type and whether it is tidally locked.', 'The nearest O-type star, blue giant, black hole, neutron star and white dwarf.', 'Which star has the nearest source of each rare resource.'] },
+        { q: 'Which are the eight rare resources?', a: ['Fire Ice, Kimberlite Ore, Fractal Silicon, Organic Crystal, Grating Crystal, Stalagmite Crystal, Unipolar Magnet and Sulfuric Acid.'] },
+        { q: 'How do I find the seed I want?', a: ['Tick conditions under "Find seeds" and click "Find more".', 'It tries seeds one by one from the current one and lists the matches below. Click one to view it.', 'Each click lists up to 50. Click again to keep going.'] },
+        { q: 'Is it the same as in the game?', a: ['Stars, planets and which rare resources exist match what the game generates.', 'Vein amounts and the Dark Fog are not worked out.'] },
+        { q: 'How do I send it to someone?', a: ['Click "Share" to copy a link. Whoever opens it sees the same cluster.'] },
+        { q: 'Is anything uploaded?', a: ['No. Everything is worked out in your own browser.'] },
+      ],
+    },
+  },
 };
 
 // 别的语言的（web/faq-<语言>.js：简介和常见问题 ABOUT_<语言>、网站标题和简介 SITE_<语言>）接在这里；SITE_TEXT 给 web/site.js
@@ -185,5 +271,7 @@ export const SITE_TEXT = {};
 for (const [lang, [about, site]] of Object.entries(MORE)) {
   ABOUT.gen[lang] = about.gen;
   ABOUT.calc[lang] = about.calc;
+  if (about.view) ABOUT.view[lang] = about.view; // 没写的语言这一页不放简介
+  if (about.seed) ABOUT.seed[lang] = about.seed;
   SITE_TEXT[lang] = site;
 }

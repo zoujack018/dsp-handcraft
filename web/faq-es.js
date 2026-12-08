@@ -85,6 +85,116 @@ export const ABOUT_ES = {
       },
     ],
   },
+  // 蓝图预览器
+  view: {
+    title: 'Visor de planos para Dyson Sphere Program',
+    lead: [
+      'Pega el código de plano que copiaste en el juego y verás su planta al instante.',
+      'Verás qué produce el plano por minuto, qué materias primas necesita, qué edificios hay que preparar y cuánta electricidad consume.',
+      'Puedes cambiar de nivel hornos, ensambladores y cintas de todo el plano a la vez, y luego copiarlo de vuelta al juego.',
+      'Es gratis y funciona en el navegador, sin instalar nada ni registrarse.',
+    ],
+    faqTitle: 'Preguntas frecuentes',
+    faq: [
+      {
+        q: '¿De dónde saco el código del plano?',
+        a: ['En el juego, abre el plano y haz clic en "Copiar Código de plano". También puedes pegar directamente un código que te haya pasado otra persona.'],
+      },
+      {
+        q: '¿Qué puedo ver?',
+        a: [
+          'La producción, las materias primas, la lista de edificios y la electricidad.',
+          'Haz clic en una fábrica para ver su receta y su producción por minuto; haz clic en una estación logística para ver qué hay en cada ranura.',
+        ],
+      },
+      {
+        q: '¿Qué puedo cambiar?',
+        a: [
+          'Estaciones logísticas, cintas, clasificadores, hornos, ensambladores, plantas químicas, laboratorios y Proliferador: se cambia el nivel de todo el plano a la vez.',
+          '"Ajuste rápido" tiene tres niveles: Máximo (Niebla Oscura), Máximo y Mínimo. Cuando termines, haz clic en "Copiar plano".',
+        ],
+      },
+      {
+        q: '¿Cómo se calcula la producción?',
+        a: [
+          'Se calcula con cada fábrica a pleno rendimiento, sin tener en cuenta si las cintas llegan a abastecerla.',
+          'Si falta algún artículo, se indica dónde se queda limitado.',
+        ],
+      },
+      {
+        q: '¿Qué comprueba "Comprobaciones"?',
+        a: [
+          'Solo lo que daría error al pegar en el juego: edificios que chocan, estaciones logísticas demasiado juntas, instalaciones eléctricas demasiado juntas, cintas sin conectar y clasificadores demasiado torcidos.',
+          'Los planos grandes que cruzan latitudes no se comprueban.',
+        ],
+      },
+      {
+        q: '¿Se sube mi plano a algún sitio?',
+        a: ['No, todo se calcula en tu propio navegador.'],
+      },
+      {
+        q: '¿Cómo se lo enseño a otra persona?',
+        a: ['Haz clic en "Compartir", arriba a la derecha, y se descarga una imagen de la planta.'],
+      },
+      {
+        q: 'Quiero un plano nuevo',
+        a: ['Usa el [Generador de planos](../): elige el objetivo y la producción, y te distribuye uno al momento.'],
+      },
+    ],
+  },
+  // 种子查找器
+  seed: {
+    title: 'Buscador de semillas para Dyson Sphere Program',
+    lead: [
+      'Escribe una semilla de cúmulo y verás todo el cúmulo sin entrar en el juego.',
+      'Mapa Estelar, planetas del sistema inicial, y dónde están la estrella de tipo O y el agujero negro más cercanos, de un vistazo.',
+      'También te dice a qué distancia del sistema inicial están los ocho recursos raros.',
+      'Y al revés: marca las condiciones que quieres y busca hacia delante las semillas que las cumplen.',
+      'Es gratis y funciona en el navegador, sin instalar nada ni registrarse.',
+    ],
+    faqTitle: 'Preguntas frecuentes',
+    faq: [
+      {
+        q: '¿Cómo uso la semilla que he encontrado?',
+        a: ['Al empezar una partida nueva, pon estas 8 cifras como semilla y rellena el número de estrellas y el multiplicador de recursos igual que aquí.'],
+      },
+      {
+        q: '¿Qué puedo ver?',
+        a: [
+          'El tipo y la distancia de cada estrella, y el tipo de cada planeta y si tiene bloqueo tidal.',
+          'La estrella de tipo O, la gigante azul, el agujero negro, la estrella de neutrones y la enana blanca más cercanos.',
+          'En qué estrella está más cerca cada uno de los ocho recursos raros.',
+        ],
+      },
+      {
+        q: '¿Cuáles son los ocho recursos raros?',
+        a: ['Hielo de Fuego, Mineral de Kimberlita, Silicio Fractal, Cristal Orgánico, Cristal de Rejilla, Cristal Estalagmita, Imán Unipolar y Ácido Sulfúrico.'],
+      },
+      {
+        q: '¿Cómo busco la semilla que quiero?',
+        a: [
+          'En "Buscar semillas", marca las condiciones y haz clic en "Buscar más".',
+          'Prueba una a una las semillas siguientes a la actual; las que cumplen salen en la lista de abajo, y con un clic las ves.',
+          'Muestra hasta 50 de una vez; haz clic otra vez para seguir.',
+        ],
+      },
+      {
+        q: '¿Coincide con el juego?',
+        a: [
+          'Estrellas, planetas y recursos raros salen igual que en el juego.',
+          'No se calcula la cantidad de mineral ni la Niebla Oscura.',
+        ],
+      },
+      {
+        q: '¿Cómo se lo paso a otra persona?',
+        a: ['Haz clic en "Compartir" para copiar el enlace; quien lo abra verá el mismo cúmulo.'],
+      },
+      {
+        q: '¿Se suben mis datos a algún sitio?',
+        a: ['No, todo se calcula en tu propio navegador.'],
+      },
+    ],
+  },
 };
 
 // 网站标题、简介、分享卡片的图说：同 web/site.js 的 GEN.en、CALC.en
@@ -109,6 +219,6 @@ export const SITE_ES = {
   seed: {
     name: 'Buscador de semillas DSP',
     title: 'Buscador de semillas DSP · Dyson Sphere Program',
-    description: 'Escribe una semilla de Dyson Sphere Program y mira su Mapa Estelar, el sistema inicial, la estrella O y el agujero negro más cercanos y dónde están los minerales raros. Marca unas condiciones y busca entre las 10 000 semillas siguientes. Gratis, en tu navegador.',
+    description: 'Escribe una semilla de Dyson Sphere Program y mira su Mapa Estelar, el sistema inicial, la estrella O y el agujero negro más cercanos y dónde están los minerales raros. Marca unas condiciones y busca las semillas que las cumplan. Gratis, en tu navegador.',
   },
 };

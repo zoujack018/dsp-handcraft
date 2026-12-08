@@ -85,6 +85,93 @@ export const ABOUT_DE = {
       },
     ],
   },
+  // 蓝图预览器
+  view: {
+    title: 'Dyson Sphere Program: Bauplan-Vorschau',
+    lead: [
+      'Füge einen Bauplan-Code aus dem Spiel ein, und der Grundriss erscheint sofort.',
+      'Du siehst, was der Bauplan pro Minute herstellt, welche Rohstoffe angeliefert werden müssen, welche Gebäude du bereithalten musst und wie viel Strom er braucht.',
+      'Schmelzöfen, Assemblierer, Fließbänder und mehr lassen sich im ganzen Bauplan auf eine andere Stufe tauschen; danach kopierst du ihn zurück ins Spiel.',
+      'Kostenlos, läuft im Browser, ohne Installation und ohne Registrierung.',
+    ],
+    faqTitle: 'Häufige Fragen',
+    faq: [
+      {
+        q: 'Woher bekomme ich einen Bauplan-Code?',
+        a: ['Öffne im Spiel einen Bauplan und klicke auf „Bauplan-Code kopieren“. Ein Code, den dir jemand geschickt hat, funktioniert auch.'],
+      },
+      {
+        q: 'Was kann ich sehen?',
+        a: ['Ausgabe, Rohstoffe, Gebäudeliste und Stromverbrauch.', 'Klicke auf eine Fabrik für Rezept und Menge pro Minute, auf eine Logistikstation, um zu sehen, was in jedem Slot liegt.'],
+      },
+      {
+        q: 'Was kann ich ändern?',
+        a: ['Logistikstationen, Fließbänder, Sorter, Schmelzöfen, Assemblierer, Chemiefabriken, Labore und Proliferator: Die Stufe wird im ganzen Bauplan getauscht.', '„Schnell anpassen“ hat drei Stufen: Höchste (Dunkelnebel), Höchste, Niedrigste. Danach klickst du auf „Bauplan kopieren“.'],
+      },
+      {
+        q: 'Wie wird die Ausgabe berechnet?',
+        a: ['Jede Fabrik läuft mit voller Geschwindigkeit, egal ob die Fließbänder mitkommen.', 'Wenn etwas nicht geliefert werden kann, steht dort, wo es hakt.'],
+      },
+      {
+        q: 'Was prüft „Prüfung“?',
+        a: ['Nur das, was beim Einfügen ins Spiel schiefgeht: überlappende Gebäude, zu nahe Logistikstationen, zu nahe Stromanlagen, nicht angeschlossene Fließbänder, zu schräge Sorter.', 'Große Baupläne über mehrere Breitenzonen werden nicht geprüft.'],
+      },
+      {
+        q: 'Wird mein Bauplan hochgeladen?',
+        a: ['Nein. Alles wird in deinem eigenen Browser berechnet.'],
+      },
+      {
+        q: 'Wie zeige ich ihn jemand anderem?',
+        a: ['Klicke oben rechts auf „Teilen“, um ein Bild des Grundrisses herunterzuladen.'],
+      },
+      {
+        q: 'Ich möchte einen neuen Bauplan',
+        a: ['Nimm den [Bauplan-Generator](../): Wähle Ziel und Menge, und er ordnet einen neuen an.'],
+      },
+    ],
+  },
+  // 种子查找器
+  seed: {
+    title: 'Dyson Sphere Program: Seed-Finder',
+    lead: [
+      'Gib einen Sektor-Seed ein und sieh den ganzen Sektor, ohne das Spiel zu starten.',
+      'Sternenkarte, die Planeten des Heimatsystems, der nächste O-Stern und das nächste Schwarze Loch: alles auf einen Blick.',
+      'Auch die Entfernung der acht seltenen Erze zum Heimatstern wird aufgelistet.',
+      'Es geht auch andersherum: Setze Haken bei den gewünschten Bedingungen, und die Suche geht weiter zu passenden Seeds.',
+      'Kostenlos, läuft im Browser, ohne Installation und ohne Registrierung.',
+    ],
+    faqTitle: 'Häufige Fragen',
+    faq: [
+      {
+        q: 'Wie benutze ich einen gefundenen Seed?',
+        a: ['Setze beim Start eines neuen Spiels den Seed auf diese 8 Ziffern und stelle Anzahl an Sternen und Ressourcen-Multiplikator genauso ein wie hier.'],
+      },
+      {
+        q: 'Was kann ich sehen?',
+        a: ['Typ und Entfernung jedes Sterns, von jedem Planeten den Typ und ob er eine Gebundene Rotation hat.', 'Den nächsten O-Stern, Blauen Riesen, das nächste Schwarze Loch, den nächsten Neutronenstern und Weißen Zwerg.', 'Bei welchem Stern jedes der acht seltenen Erze am nächsten liegt.'],
+      },
+      {
+        q: 'Welche sind die acht seltenen Erze?',
+        a: ['Brennbareis, Kimberliterz, Fraktalsilizium, Organischer Kristall, Gitterkristall, Stalagmitkristall, Monopolmagnet und Schwefelsäure.'],
+      },
+      {
+        q: 'Wie finde ich den gewünschten Seed?',
+        a: ['Setze unter „Seeds suchen“ Haken bei den Bedingungen und klicke auf „Weitersuchen“.', 'Ab dem aktuellen Seed wird einer nach dem anderen geprüft; die Treffer stehen unten, ein Klick zeigt sie an.', 'Pro Klick werden bis zu 50 aufgelistet. Klicke noch einmal, um weiterzusuchen.'],
+      },
+      {
+        q: 'Ist es dasselbe wie im Spiel?',
+        a: ['Sterne, Planeten und die seltenen Erze stimmen mit dem überein, was das Spiel erzeugt.', 'Die Erzmengen und der Dunkelnebel sind nicht berechnet.'],
+      },
+      {
+        q: 'Wie schicke ich es jemand anderem?',
+        a: ['Klicke auf „Teilen“, um einen Link zu kopieren. Wer ihn öffnet, sieht denselben Sektor.'],
+      },
+      {
+        q: 'Wird etwas hochgeladen?',
+        a: ['Nein. Alles wird in deinem eigenen Browser berechnet.'],
+      },
+    ],
+  },
 };
 
 // 网站标题、简介、分享卡片的图说：同 web/site.js 的 GEN.en、CALC.en
@@ -109,6 +196,6 @@ export const SITE_DE = {
   seed: {
     name: 'DSP-Seed-Finder',
     title: 'DSP-Seed-Finder · Dyson Sphere Program',
-    description: 'Gib einen Seed für Dyson Sphere Program ein und sieh die Sternenkarte, das Heimatsystem, den nächsten O-Stern und das nächste Schwarze Loch und wo die seltenen Erze liegen. Setze ein paar Haken und durchsuche die nächsten 10.000 Seeds. Kostenlos, im Browser.',
+    description: 'Gib einen Seed für Dyson Sphere Program ein und sieh die Sternenkarte, das Heimatsystem, den nächsten O-Stern und das nächste Schwarze Loch und wo die seltenen Erze liegen. Setze ein paar Haken und suche nach passenden Seeds. Kostenlos, im Browser.',
   },
 };

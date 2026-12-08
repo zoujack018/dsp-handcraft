@@ -97,7 +97,7 @@ const SEED = {
     locale: 'zh_CN',
     name: '戴森球计划种子查找器',
     title: '戴森球计划种子查找器 · 看星区、找种子',
-    description: '戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、七种珍奇在哪；勾几个条件，往后找一万个种子。在浏览器里运行，不用安装。',
+    description: '戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、八种珍奇在哪；勾几个条件，往后找符合的种子。在浏览器里运行，不用安装。',
     image: 'img/screenshot-zh.webp',
     imageAlt: '蓝图生成器：引力矩阵 60/分',
   },
@@ -107,7 +107,7 @@ const SEED = {
     locale: 'en_US',
     name: 'DSP Seed Finder',
     title: 'DSP Seed Finder · Dyson Sphere Program',
-    description: 'Enter a Dyson Sphere Program seed to see its star map, the starting system, the nearest O star and black hole, and where the rare resources are. Tick a few conditions to search the next 10,000 seeds. Free, in your browser.',
+    description: 'Enter a Dyson Sphere Program seed to see its star map, the starting system, the nearest O star and black hole, and where the rare resources are. Tick a few conditions to search for seeds that match. Free, in your browser.',
     image: 'img/screenshot-en.webp',
     imageAlt: 'The generator with a Gravity Matrix 60/min line',
   },
@@ -141,7 +141,8 @@ const htmlTag = (pages, lang, rest) => `<html lang="${LANGS[lang].html}"${rest}$
 const alts = (pages, lang, depth = 0) => Object.fromEntries(others(lang).map((l) => [l, toRoot(lang, depth) + pages[l].path]));
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g; // 文字里唯一认的标记：[文字](网址)
-const rich = (s) => esc(s).replace(LINK, (_, text, href) => `<a href="${href}"${/^https?:/.test(href) ? ' target="_blank" rel="noopener"' : ''}>${text}</a>`);
+/** hrefs：要换的链接地址 { 原地址: 换成 }（本地 web/dist 那份的预览器、种子查找器在生成器旁边，「../」要换成 generator.html） */
+const rich = (s, hrefs = {}) => esc(s).replace(LINK, (_, text, href) => `<a href="${hrefs[href] ?? href}"${/^https?:/.test(href) ? ' target="_blank" rel="noopener"' : ''}>${text}</a>`);
 const plain = (s) => s.replace(LINK, '$1');
 /** FAQPage 结构化数据（一问一答，链接只留文字） */
 const faqLd = (items, inLanguage, lang) => ({
@@ -152,19 +153,21 @@ const faqLd = (items, inLanguage, lang) => ({
 });
 /**
  * 入口页面底下的简介和常见问题（web/faq.js 里这一页、这种语言的那份），后面跟 FAQPage 结构化数据。
- * 标题的级别：生成器页面没有别的 h1，简介的标题就是 h1；计算器顶栏已经有 h1，这里用 h2。
+ * 标题的级别：生成器、预览器、种子查找器页面没有别的 h1，简介的标题就是 h1；计算器顶栏已经有 h1，这里用 h2。
+ * 这一页这种语言没写简介时（预览器、种子查找器的有些语言）不放，返回空串。hrefs 同 rich。
  */
-const about = (kind, pages, lang) => {
+const about = (kind, pages, lang, hrefs) => {
   const a = ABOUT[kind][lang];
-  const h = kind === 'gen' ? 1 : 2;
+  if (!a) return '';
+  const h = kind === 'calc' ? 2 : 1;
   const ld = faqLd(a.faq, pages[lang].hreflang, lang);
   return [
     `<section class="about" lang="${LANGS[lang].html}" data-i18n="off" aria-labelledby="about-title">`,
     `<h${h} id="about-title">${esc(a.title)}</h${h}>`,
-    ...a.lead.map((p) => `<p>${rich(p)}</p>`),
+    ...a.lead.map((p) => `<p>${rich(p, hrefs)}</p>`),
     `<h${h + 1}>${esc(a.faqTitle)}</h${h + 1}>`,
     '<div class="faq">',
-    ...a.faq.map((x) => `<details><summary>${esc(x.q)}</summary>${x.a.map((p) => `<p>${rich(p)}</p>`).join('')}</details>`),
+    ...a.faq.map((x) => `<details><summary>${esc(x.q)}</summary>${x.a.map((p) => `<p>${rich(p, hrefs)}</p>`).join('')}</details>`),
     '</div>',
     '</section>',
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
@@ -251,6 +254,9 @@ export function calcPage(html, lang) {
   return must(s, icon, `<link rel="icon" href="${up}favicon.ico">\n${headTags(CALC, lang).join('\n')}`);
 }
 
+/** 本地 web/dist 那份的预览器、种子查找器：简介里的链接换成同目录的文件（网站上的「../」是同语言的生成器） */
+const LOCAL_HREFS = { '../': 'generator.html' };
+
 /**
  * 蓝图预览器的一个入口：page 是打包好的页面（web/viewer.template.html 套上生成器模板的头）。
  * site：网站上的那份（发布副本打包），放在 viewer/、en/viewer/ …（同计算器，入口下面一层），头上加搜索引擎和分享卡片的标签，
@@ -272,6 +278,7 @@ export function viewerPage(page, lang, { site = true } = {}) {
   s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
   s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
   if (site) s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"');
+  s = must(s, '<!--__ABOUT__-->', about('view', VIEW, lang, site ? {} : LOCAL_HREFS));
   if (!site) return s;
   const icon = `<link rel="icon" href="${up}favicon.ico">`;
   return must(s, icon, `${icon}\n${headTags(VIEW, lang).join('\n')}`);
@@ -296,6 +303,7 @@ export function seedPage(page, lang, { site = true } = {}) {
   s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
   s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
   s = must(s, 'id="tool-view" href="viewer.html"', `id="tool-view" href="${site ? '../viewer/' : 'viewer.html'}"`);
+  s = must(s, '<!--__ABOUT__-->', about('seed', SEED, lang, site ? {} : LOCAL_HREFS));
   if (!site) return s;
   const icon = `<link rel="icon" href="${up}favicon.ico">`;
   return must(s, icon, `${icon}\n${headTags(SEED, lang).join('\n')}`);

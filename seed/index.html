@@ -7,7 +7,7 @@
 <title>戴森球计划种子查找器 · 看星区、找种子</title>
 <link rel="icon" href="../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
-<meta name="description" content="戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、七种珍奇在哪；勾几个条件，往后找一万个种子。在浏览器里运行，不用安装。">
+<meta name="description" content="戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、八种珍奇在哪；勾几个条件，往后找符合的种子。在浏览器里运行，不用安装。">
 <link rel="canonical" href="https://dspbp.com/seed/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/seed/">
 <link rel="alternate" hreflang="en" href="https://dspbp.com/en/seed/">
@@ -21,7 +21,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="戴森球计划蓝图生成器">
 <meta property="og:title" content="戴森球计划种子查找器 · 看星区、找种子">
-<meta property="og:description" content="戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、七种珍奇在哪；勾几个条件，往后找一万个种子。在浏览器里运行，不用安装。">
+<meta property="og:description" content="戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、八种珍奇在哪；勾几个条件，往后找符合的种子。在浏览器里运行，不用安装。">
 <meta property="og:url" content="https://dspbp.com/seed/">
 <meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
 <meta property="og:image:type" content="image/webp">
@@ -1368,6 +1368,10 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
 .near .d.home { color: var(--accent); }
 .near .row .d { font-weight: 400; }
 
+/* 页面底下的简介和常见问题（.app 的第二行、右边那栏；左栏跨两行，照旧贴着）：不放进 .seed-main，免得粘着的星图滚下来盖住它 */
+.seed-app > .side { grid-row: span 2; }
+.seed-app > .about { grid-column: 2; margin: 0 16px 32px; }
+
 /* ---------- 窄一点：卡片挪到星图下面；平板左栏两块并排；手机排成一列 ---------- */
 @media (max-width: 1180px) {
   .seed-main { grid-template-columns: minmax(0, 1fr); }
@@ -1377,6 +1381,8 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
 @media (max-width: 860px) {
   .app.seed-app { grid-template-columns: minmax(0, 1fr); }
   .seed-main { padding: 12px; }
+  .seed-app > .side { grid-row: auto; }
+  .seed-app > .about { grid-column: 1; margin: 0 12px 24px; }
 }
 @media (min-width: 641px) and (max-width: 860px) {
   .seed-app .side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
@@ -1385,7 +1391,7 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
 @media (max-width: 640px) {
   .app.seed-app { display: flex; flex-direction: column; gap: 12px; padding: 12px 8px 24px; }
   .seed-app :is(.side, .main, .cards) { display: contents; }
-  #inputs { order: 1; } #map-box { order: 2; } #star-card { order: 3; } #summary { order: 4; } #finder { order: 5; }
+  #inputs { order: 1; } #map-box { order: 2; } #star-card { order: 3; } #summary { order: 4; } #finder { order: 5; } .seed-app > .about { order: 6; margin: 12px 0 0; }
   #inputs, #finder { margin: 0; padding: 16px; background: var(--side); border: 1px solid var(--line); border-radius: 12px; }
   .starmap { height: 420px; min-height: 0; }
   .starmap .sheet-bar { gap: 8px; padding: 0 10px; }
@@ -1479,6 +1485,26 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
       </section>
     </div>
   </main>
+  <!-- 简介和常见问题（web/site.js 的 seedPage 按这一页的语言放进来，没写的语言不放）：星图、卡片那一栏下面 -->
+  <section class="about" lang="zh-CN" data-i18n="off" aria-labelledby="about-title">
+<h1 id="about-title">戴森球计划种子查找器</h1>
+<p>填一个星区种子，不进游戏就能看到整个星区。</p>
+<p>星图、母星系有哪些行星、最近的 O 型星和黑洞在哪，一眼看到。</p>
+<p>八种珍奇离母星多远，也列出来。</p>
+<p>也能反过来：勾上想要的条件，让它往后找符合的种子。</p>
+<p>免费，在浏览器里运行，不用安装也不用注册。</p>
+<h2>常见问题</h2>
+<div class="faq">
+<details><summary>找到的种子怎么用？</summary><p>开新游戏时，把种子改成这 8 位数字，恒星数和资源倍率填成和这里一样。</p></details>
+<details><summary>能看到什么？</summary><p>每颗恒星的类型和距离，每颗行星的类型、有没有潮汐锁定。</p><p>最近的 O 型星、蓝巨星、黑洞、中子星、白矮星。</p><p>八种珍奇各自最近在哪颗星。</p></details>
+<details><summary>八种珍奇是哪些？</summary><p>可燃冰、金伯利矿石、分形硅石、有机晶体、光栅石、刺笋结晶、单极磁石、硫酸。</p></details>
+<details><summary>怎么找想要的种子？</summary><p>在「找种子」里勾条件，点「往后找」。</p><p>它从现在这个种子往后一个个试，找到的列在下面，点一下就能看。</p><p>一次最多列 50 个，再点接着找。</p></details>
+<details><summary>和游戏里一样吗？</summary><p>恒星、行星、有没有珍奇，和游戏算出来的一样。</p><p>矿有多少没算，黑雾没算。</p></details>
+<details><summary>怎么发给别人？</summary><p>点「分享」复制链接，别人打开就是同一个星区。</p></details>
+<details><summary>数据会上传吗？</summary><p>不会，都在你自己的浏览器里算。</p></details>
+</div>
+</section>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"找到的种子怎么用？","acceptedAnswer":{"@type":"Answer","text":"开新游戏时，把种子改成这 8 位数字，恒星数和资源倍率填成和这里一样。"}},{"@type":"Question","name":"能看到什么？","acceptedAnswer":{"@type":"Answer","text":"每颗恒星的类型和距离，每颗行星的类型、有没有潮汐锁定。最近的 O 型星、蓝巨星、黑洞、中子星、白矮星。八种珍奇各自最近在哪颗星。"}},{"@type":"Question","name":"八种珍奇是哪些？","acceptedAnswer":{"@type":"Answer","text":"可燃冰、金伯利矿石、分形硅石、有机晶体、光栅石、刺笋结晶、单极磁石、硫酸。"}},{"@type":"Question","name":"怎么找想要的种子？","acceptedAnswer":{"@type":"Answer","text":"在「找种子」里勾条件，点「往后找」。它从现在这个种子往后一个个试，找到的列在下面，点一下就能看。一次最多列 50 个，再点接着找。"}},{"@type":"Question","name":"和游戏里一样吗？","acceptedAnswer":{"@type":"Answer","text":"恒星、行星、有没有珍奇，和游戏算出来的一样。矿有多少没算，黑雾没算。"}},{"@type":"Question","name":"怎么发给别人？","acceptedAnswer":{"@type":"Answer","text":"点「分享」复制链接，别人打开就是同一个星区。"}},{"@type":"Question","name":"数据会上传吗？","acceptedAnswer":{"@type":"Answer","text":"不会，都在你自己的浏览器里算。"}}]}</script>
 </div>
 
 <script>if (!window.dsphcLeaving) {(()=>{var ve=/[\u3400-\u9fff]/;var xa=/[\ue000-\uf8ff]/g,oi=/\{(\d+)\}/g,jt=/^\{\d+\}$/;var An=e=>e.replace(/[.*+?^${}()|[\]\\/]/g,"\\$&"),Tt=e=>e.replace(/\s+/g," ").trim(),Ut=[`\u3002\uFF1B\uFF01\uFF1F

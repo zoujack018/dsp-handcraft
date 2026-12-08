@@ -266,6 +266,10 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
 .near .d.home { color: var(--accent); }
 .near .row .d { font-weight: 400; }
 
+/* 页面底下的简介和常见问题（.app 的第二行、右边那栏；左栏跨两行，照旧贴着）：不放进 .seed-main，免得粘着的星图滚下来盖住它 */
+.seed-app > .side { grid-row: span 2; }
+.seed-app > .about { grid-column: 2; margin: 0 16px 32px; }
+
 /* ---------- 窄一点：卡片挪到星图下面；平板左栏两块并排；手机排成一列 ---------- */
 @media (max-width: 1180px) {
   .seed-main { grid-template-columns: minmax(0, 1fr); }
@@ -275,6 +279,8 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
 @media (max-width: 860px) {
   .app.seed-app { grid-template-columns: minmax(0, 1fr); }
   .seed-main { padding: 12px; }
+  .seed-app > .side { grid-row: auto; }
+  .seed-app > .about { grid-column: 1; margin: 0 12px 24px; }
 }
 @media (min-width: 641px) and (max-width: 860px) {
   .seed-app .side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
@@ -283,7 +289,7 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
 @media (max-width: 640px) {
   .app.seed-app { display: flex; flex-direction: column; gap: 12px; padding: 12px 8px 24px; }
   .seed-app :is(.side, .main, .cards) { display: contents; }
-  #inputs { order: 1; } #map-box { order: 2; } #star-card { order: 3; } #summary { order: 4; } #finder { order: 5; }
+  #inputs { order: 1; } #map-box { order: 2; } #star-card { order: 3; } #summary { order: 4; } #finder { order: 5; } .seed-app > .about { order: 6; margin: 12px 0 0; }
   #inputs, #finder { margin: 0; padding: 16px; background: var(--side); border: 1px solid var(--line); border-radius: 12px; }
   .starmap { height: 420px; min-height: 0; }
   .starmap .sheet-bar { gap: 8px; padding: 0 10px; }
@@ -376,6 +382,8 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
       </section>
     </div>
   </main>
+  <!-- 简介和常见问题（web/site.js 的 seedPage 按这一页的语言放进来，没写的语言不放）：星图、卡片那一栏下面 -->
+  <!--__ABOUT__-->
 </div>
 <!--__PACK__-->
 <script>if (!window.dsphcLeaving) {/*__APP_SRC__*/}</script>
