@@ -812,6 +812,12 @@ export const BUILDING_BODY = new Map([
   [2205, { w: 2.79, h: 2.79, sx: 0, sy: 0 }], // 太阳能板（模型 55）
   [2211, { w: 3.5, h: 6.5, sx: -0.5, sy: 0 }], // 微型聚变发电站：建造盒和火力发电厂一样（out/colliders 模型 118、54）
   [2210, { w: 6.84, h: 6.84, sx: 0, sy: 0 }], // 人造恒星：离地 2.5 m 起的十字的外接方（out/colliders 模型 56）
+  // 五种炮（炮阵，src/launch/turret.js 的 TURRETS）：建造盒的外接框
+  [3001, { w: 3.1, h: 3.1, sx: 0, sy: 0 }],
+  [3002, { w: 4.3, h: 4.3, sx: 0, sy: 0.2 }],
+  [3003, { w: 6.13, h: 6.72, sx: 0, sy: -0.5 }],
+  [3004, { w: 9.55, h: 9.55, sx: 0, sy: 0 }],
+  [3005, { w: 5.17, h: 5.17, sx: 0, sy: 0 }],
 ]);
 /** 建筑 id 摆在 (x, y)、朝向 yaw 时碰撞框盖住中心的格子，逐个交给 put(gx, gy)；不认识的建筑不算 */
 export function bodyCells(id, x, y, yaw, put) {

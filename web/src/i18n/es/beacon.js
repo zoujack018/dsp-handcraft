@@ -15,6 +15,6 @@ export default {
   usage: 'Cómo pegar:',
   beltless: ['Pega y espera a que se construya todo', 'Desmantela todas las cintas y vuelve a pegar en el mismo sitio para que se conecten todos los clasificadores', 'Une a mano los huecos entre las estaciones y las cintas'],
   by: 'Powered by Generador de planos DSP',
-  launch: { 2311: 'Conjunto de catapultas', 2312: 'Conjunto de silos', 2208: 'Conjunto de receptores de rayos', 2205: 'Anillo solar', 2209: 'Conjunto de intercambiadores de energía', 2204: 'Conjunto de plantas térmicas', 2211: 'Conjunto de plantas de fusión mini', 2210: 'Conjunto de estrellas artificiales', 2203: 'Conjunto de turbinas eólicas' },
+  launch: { 2311: 'Conjunto de catapultas', 2312: 'Conjunto de silos', 2208: 'Conjunto de receptores de rayos', 2205: 'Anillo solar', 2209: 'Conjunto de intercambiadores de energía', 2204: 'Conjunto de plantas térmicas', 2211: 'Conjunto de plantas de fusión mini', 2210: 'Conjunto de estrellas artificiales', 2203: 'Conjunto de turbinas eólicas', 3001: 'Conjunto de torretas', 3003: 'Conjunto de torretas', 3004: 'Conjunto de torretas', 3005: 'Conjunto de torretas' },
   site: 'https://dspbp.com/es/',
 };

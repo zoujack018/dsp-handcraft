@@ -40,7 +40,8 @@ export function translatePage({ scoped: own = [], ...dictionaries }) {
       if (!v || !CJK.test(v)) continue;
       const seen = doneAttr.get(e) || doneAttr.set(e, {}).get(e);
       if (seen[a] === v) continue;
-      const out = t.translate(v);
+      const rule = scoped.find(([sel, dict]) => v in dict && e.closest(sel)); // 这一块另有翻法的照那个来（输入框里的短提示之类）
+      const out = rule ? rule[1][v] : t.translate(v);
       seen[a] = out;
       if (out !== v) e.setAttribute(a, out);
     }

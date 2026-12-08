@@ -15,6 +15,6 @@ export default {
   usage: 'How to paste:',
   beltless: ['Paste and wait until everything is built', 'Remove all belts and paste again in place so every sorter connects', 'Connect the gaps between stations and belts by hand'],
   by: 'Powered by DSP Blueprint Generator',
-  launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array', 2204: 'Thermal power plant array', 2211: 'Mini fusion power plant array', 2210: 'Artificial star array', 2203: 'Wind turbine array' },
+  launch: { 2311: 'Ejector array', 2312: 'Silo array', 2208: 'Ray receiver array', 2205: 'Solar ring', 2209: 'Energy exchanger array', 2204: 'Thermal power plant array', 2211: 'Mini fusion power plant array', 2210: 'Artificial star array', 2203: 'Wind turbine array', 3001: 'Turret array', 3003: 'Turret array', 3004: 'Turret array', 3005: 'Turret array' },
   site: 'https://dspbp.com/en/',
 };

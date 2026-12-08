@@ -27,6 +27,9 @@ import { checkReceiverArray, checkExchangerArray } from '../../src/launch/receiv
 import { solarRing, solarModel, checkSolarRing } from '../../src/launch/solar.js';
 import { windArray, windModel, checkWindArray, WIND_MW } from '../../src/launch/wind.js';
 import { fuelArray, fuelModel, checkFuelArray, perUnit as fuelPerUnit, GENS as FUEL_GENS, FUELS } from '../../src/launch/fuel.js';
+import { gridArray, gridModel, checkGridArray, POLE_WORK_MW, POLE_IDLE_MW } from '../../src/launch/grid.js';
+import { turretArray, turretModel, checkTurretArray, TURRETS as TURRET_DATA, ammoPerMin } from '../../src/launch/turret.js';
+import { collectorRing, collectorModel, checkCollectorRing } from '../../src/launch/collector.js';
 import { exchangerArray, exchangerModel, MW_PER as EXCHANGER_MW, PER_MIN as EXCHANGER_PER_MIN } from '../../src/launch/exchanger.js';
 import { oneTower, fullStations } from '../../src/tower/onetower.js';
 import { annealedFit, annealedEstimate } from '../../src/fractionate/anneal.js';
@@ -56,21 +59,62 @@ const LAUNCHERS = {
   2311: { id: 2311, recipe: 9311, item: SAIL, feed: SAIL, feedRate: (rate) => rate, name: '电磁轨道弹射器', array: '弹射器阵列', line: '每分钟弹射的太阳帆，单独一张蓝图', base: 20, make: ejectorArray, model: ejectorModel, count: (r) => r.ejectors, sorters: (r) => r.ejectors, check: checkLaunchArray, workMW: EJ_WORK_MW, idleMW: EJ_IDLE_MW, engine: 'ejector', foot: 25, half: 2, noStation: '物流方式选的是不接物流站：弹射器阵列总要一座站出太阳帆，照旧放了星际物流站。' },
   2312: { id: 2312, recipe: 9312, item: ROCKET, feed: ROCKET, feedRate: (rate) => rate, name: '垂直发射井', array: '发射井阵列', line: '每分钟发射的小型运载火箭，单独一张蓝图', base: 5, make: siloArray, model: siloModel, count: (r) => r.silos, sorters: (r) => r.silos, check: checkLaunchArray, workMW: SILO_WORK_MW, idleMW: SILO_IDLE_MW, engine: 'silo', foot: 108, half: 5, noStation: '物流方式选的是不接物流站：发射井阵列总要一座站出小型运载火箭，照旧放了星际物流站。' },
   2205: { id: 2205, recipe: 9314, item: 2205, feed: null, feedRate: () => 0, mw: true, name: '太阳能板', array: '太阳能环', line: '要多少 MW（一圈平均），单独一张整圈的蓝图', base: 0.36 * 0.546, make: (rate, o) => {
+      if (o.grid) return gridArray(2205, { grid: o.grid, zone: o.zone, lumino: o.lumino }); // 填了每排几块 × 几排：一块方的，不绕圈
       if (o.zone.key !== 'equator') throw new Error('太阳能环先只做了绕赤道一圈：「建设纬度」选赤道。');
       return solarRing(rate, { lumino: o.lumino });
-    }, model: solarModel, count: (r) => r.panels, unitsFor: (rate, p) => solarRing(rate, { lumino: Number(p.lumino) || 1 }).panels, sorters: () => 0, check: (str) => checkSolarRing(str), workMW: 0, idleMW: 0, engine: 'solar', foot: 7.8, half: 1, noStation: null },
+    }, model: (r) => (r.use ? gridModel(r) : solarModel(r)), count: (r) => r.units ?? r.panels, unitsFor: (rate, p) => gridN(p) ?? solarRing(rate, { lumino: Number(p.lumino) || 1 }).panels, sorters: () => 0, check: (str, opt) => (opt?.r?.use ? checkGridArray(str, { kind: 2205, narrow: opt.narrow }) : checkSolarRing(str)), workMW: 0, idleMW: 0, engine: 'solar', foot: 7.8, half: 1, noStation: null },
   // 风电阵列（src/launch/wind.js）：没有原料，要多少 MW；按左栏「风能」（星球的风能利用率）算台数
-  2203: { id: 2203, recipe: 9324, item: 2203, feed: null, feedRate: () => 0, mw: true, name: '风力涡轮机', array: '风电阵列', line: '要多少 MW，单独一张蓝图', base: WIND_MW, make: (rate, o) => windArray(rate, { zone: o.zone, wind: o.wind, maxAspect: o.maxAspect }), model: windModel, count: (r) => r.units, unitsFor: (rate, p) => Math.ceil(rate / (WIND_MW * (Number(p.wind) > 0 ? Number(p.wind) / 100 : 1)) - 1e-9), sorters: () => 0, check: (str, opt) => checkWindArray(str, opt), workMW: 0, idleMW: 0, engine: 'wind', foot: 6.1, half: 1, noStation: null },
+  2203: { id: 2203, recipe: 9324, item: 2203, feed: null, feedRate: () => 0, mw: true, name: '风力涡轮机', array: '风电阵列', line: '要多少 MW，单独一张蓝图', base: WIND_MW, make: (rate, o) => windArray(rate, { zone: o.zone, wind: o.wind, maxAspect: o.maxAspect, grid: o.grid }), model: windModel, count: (r) => r.units, unitsFor: (rate, p) => gridN(p) ?? Math.ceil(rate / (WIND_MW * (Number(p.wind) > 0 ? Number(p.wind) / 100 : 1)) - 1e-9), sorters: () => 0, check: (str, opt) => checkWindArray(str, opt), workMW: 0, idleMW: 0, engine: 'wind', foot: 6.1, half: 1, noStation: null },
   2209: { id: 2209, recipe: 9315, item: 2209, feed: 2207, feedRate: (rate) => (rate / EXCHANGER_MW) * EXCHANGER_PER_MIN, mw: true, name: '能量枢纽', array: '能量枢纽阵列', line: '要多少 MW（放电），单独一张蓝图', base: EXCHANGER_MW, make: exchangerArray, model: exchangerModel, count: (r) => r.units, sorters: () => 0, check: checkExchangerArray, workMW: 0, idleMW: 0, engine: 'exchanger', foot: 38.5, half: 3, noStation: '物流方式选的是不接物流站：能量枢纽阵列总要一座站送满的蓄电器、收空的，照旧放了星际物流站。' },
   2208: { id: 2208, recipe: 9313, item: PHOTON, feed: LENS, feedRate: (rate, speed) => rate / (120 * speed), name: '射线接收站', array: '射线接收站阵列', line: '每分钟收的临界光子，单独一张蓝图', base: 12, make: receiverArray, model: receiverModel, count: (r) => r.receivers, sorters: () => 0, check: checkReceiverArray, workMW: RECEIVER_WORK_MW, idleMW: RECEIVER_IDLE_MW, engine: 'receiver', foot: 56, half: 3, noStation: '物流方式选的是不接物流站：射线接收站阵列总要一座站送引力透镜、收临界光子，照旧放了星际物流站。' },
 };
+/** 页面填的每排几台 × 几排一共几台（没填为 null） */
+const gridN = (p) => (Number(p?.grid?.cols) >= 1 && Number(p?.grid?.rows) >= 1 ? Math.round(p.grid.cols) * Math.round(p.grid.rows) : null);
+/** 要几台的阵列：目标框是台数（unit），填了排法照排法 */
+const countOf = (rate) => Math.max(1, Math.round(Number(rate) || 1));
+// 密排阵列（src/launch/grid.js）：蓄电器（储电）、无线输电塔（给机甲充电）、矩阵研究站（贴下去压平地面出沙土，不喂料不用电）；没有带子、物流站
+for (const [id, recipe, array, line, foot, half, workMW, idleMW] of [
+  [2206, 9325, '蓄电器阵列', '要几台，单独一张蓝图，储电', 5.7, 1, 0, 0],
+  [2202, 9326, '无线输电塔阵列', '要几台，单独一张蓝图，给机甲充电', 0.64, 0, POLE_WORK_MW, POLE_IDLE_MW],
+  [2901, 9328, '研究站阵列', '要几台，单独一张蓝图，拆了重贴出沙土', 19.9, 2, 0, 0],
+]) {
+  LAUNCHERS[id] = {
+    id, recipe, item: id, feed: null, feedRate: () => 0, unit: '台', name: ITEMS.get(id).name, array, line, base: 1,
+    make: (rate, o) => gridArray(id, { count: o.grid ? null : countOf(rate), grid: o.grid, zone: o.zone, maxAspect: o.maxAspect }),
+    model: gridModel, count: (r) => r.units, unitsFor: (rate, p) => gridN(p) ?? countOf(rate), sorters: () => 0,
+    check: (str, opt) => checkGridArray(str, { kind: id, narrow: opt?.narrow }), workMW, idleMW, engine: 'grid', foot, half, noStation: null,
+  };
+}
+// 轨道采集器（src/launch/collector.js）：气态巨星赤道一整圈，填几台（最多 40），不用电、没有带子
+LAUNCHERS[2105] = {
+  id: 2105, recipe: 9327, item: 2105, feed: null, feedRate: () => 0, unit: '台', name: '轨道采集器', array: '轨道采集器一圈', line: '要几台，气态巨星赤道一整圈', base: 1,
+  make: (rate) => collectorRing({ count: countOf(rate) }), model: collectorModel, count: (r) => r.units, unitsFor: (rate) => countOf(rate), sorters: () => 0,
+  check: (str) => checkCollectorRing(str), workMW: 0, idleMW: 0, engine: 'collector', foot: 42, half: 3, noStation: null,
+};
+// 炮阵（src/launch/turret.js）：物流站出一条弹药带蛇形走，炮骑在带上自己取（游戏里分拣器放不进炮）；激光塔只吃电。
+// 弹药同燃料发电阵列的燃料：每种一个配方 ID，第一个是默认，左栏那一格写「弹药」
+const AMMO_RECIPES = { 3001: { 9330: 1601, 9331: 1602, 9332: 1603 }, 3003: { 9333: 1604, 9334: 1605, 9335: 1606 }, 3004: { 9336: 1607, 9337: 1608 }, 3005: { 9338: 1609, 9339: 1610, 9340: 1611 } };
+for (const T of Object.values(TURRET_DATA)) {
+  const ammo = AMMO_RECIPES[T.id];
+  LAUNCHERS[T.id] = {
+    id: T.id, recipe: ammo ? Number(Object.keys(ammo)[0]) : 9329, ...(ammo ? { fuels: ammo } : {}), item: T.id, feed: null, feedRate: () => 0, unit: '座', name: T.name, array: `${T.name}阵列`, line: '要几座，单独一张蓝图', base: 1,
+    make: (rate, o) => turretArray({ ...o, turret: T.id, ammo: o.fuel, count: o.grid ? null : countOf(rate), grid: o.grid }),
+    feedOf: (p, rate) => (ammo ? { id: fuelPick(T.id, p), rate: ammoPerMin(T.id, fuelPick(T.id, p)) * (gridN(p) ?? countOf(rate)) } : null),
+    model: turretModel, count: (r) => r.units, unitsFor: (rate, p) => gridN(p) ?? countOf(rate), sorters: () => 0,
+    check: (str, opt) => checkTurretArray(str, { narrow: opt?.narrow }), workMW: T.workMW, idleMW: T.idleMW, engine: 'turret', foot: 4 * Math.max(...T.boxes.map((b) => b.hx * b.hy)), half: 2,
+    noStation: ammo ? `物流方式选的是不接物流站：${T.name}阵列总要一座站送弹药，照旧放了星际物流站。` : null,
+  };
+}
 /**
  * 燃料发电阵列（src/launch/fuel.js）：火力发电厂、微型聚变发电站、人造恒星，每种燃料一个配方 ID（计算器同一套，calc.js 的 LAUNCHES），
  * 第一个是默认；fuels：配方 ID → 燃料物品 ID。左栏「燃料」改的就是这个配方
  */
 const FUEL_RECIPES = { 2204: { 9316: 1006, 9317: 1109, 9318: 1114, 9319: 1120, 9320: 1801 }, 2211: { 9321: 1802 }, 2210: { 9322: 1803, 9323: 1804 } };
 /** 页面选的燃料（物品 ID）：配方 ID 对不上的用那种建筑的第一种 */
-const fuelPick = (id, p) => FUEL_RECIPES[id]?.[Number(p?.recipes?.[id])] ?? Number(Object.values(FUEL_RECIPES[id] ?? {})[0]) ?? null;
+const fuelPick = (id, p) => {
+  const list = FUEL_RECIPES[id] ?? AMMO_RECIPES[id]; // 炮阵的弹药同一套
+  return list?.[Number(p?.recipes?.[id])] ?? (list ? Number(Object.values(list)[0]) : null);
+};
 for (const [id, fuels] of Object.entries(FUEL_RECIPES).map(([k, v]) => [Number(k), v])) {
   const G = FUEL_GENS[id];
   LAUNCHERS[id] = {
@@ -85,9 +129,10 @@ for (const [id, fuels] of Object.entries(FUEL_RECIPES).map(([k, v]) => [Number(k
 const launchOn = (L, rid) => Number(rid) === L.recipe || (!!L.fuels && L.fuels[Number(rid)] != null);
 const LAUNCH_BY_RECIPE = new Map(Object.values(LAUNCHERS).flatMap((L) => (L.fuels ? Object.keys(L.fuels).map((rid) => [Number(rid), L]) : [[L.recipe, L]])));
 /** 外部供应弹窗里的新配方卡：燃料发电阵列每种燃料一张 */
-const launchChoices = (L) => (L.fuels ? Object.entries(L.fuels).map(([rid, f]) => ({ id: Number(rid), name: `${L.array}（${FUELS[f].name}）`, line: L.line })) : [{ id: L.recipe, name: L.array, line: L.line }]);
+const launchChoices = (L) => (L.fuels ? Object.entries(L.fuels).map(([rid, f]) => ({ id: Number(rid), name: `${L.array}（${FUELS[f]?.name ?? ITEMS.get(f).name}）`, line: L.line })) : [{ id: L.recipe, name: L.array, line: L.line }]);
 /** 阵列每分钟吃什么、吃多少：{ id, rate }；太阳能环为空。燃料发电阵列按页面选的燃料、喷涂，rate 是要多少 MW */
 function launchFeed(L, p, rate) {
+  if (L.feedOf) return L.feedOf(p, rate);
   if (L.fuels) {
     const f = fuelPick(L.id, p);
     const u = fuelPerUnit(L.id, f, sprayOf(p).level);
@@ -961,7 +1006,7 @@ function forecast(p) {
       const k = r.copies;
       const n = LG.count(r);
       const e = launchEnergy(LG, r);
-      return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, ...rare };
+      return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use: useOf(r), ...rare };
     }
     const base = calculate(lineInput(p, targets, frac));
     // 直接生成（有带的规划器排的）凑整台数（同 run()），台数、用电和生成出来的一样；无带蓝图照原来的台数出
@@ -1634,6 +1679,7 @@ const launchOptions = (p) => {
     zone,
     lumino: Number(p.lumino) > 0 ? Number(p.lumino) : 1, // 恒星光度（只管太阳能环）
     wind: Number(p.wind) > 0 ? Number(p.wind) / 100 : 1, // 风能利用率（左栏填的是 %，只管风电阵列）
+    grid: Number(p.grid?.cols) >= 1 && Number(p.grid?.rows) >= 1 ? { cols: Math.round(p.grid.cols), rows: Math.round(p.grid.rows) } : null, // 消耗页填的每排几台 × 几排
     ...arrayLimits(p),
     maxHeight: zone.rows,
     maxWidth: zone.cells,
@@ -1651,9 +1697,9 @@ function launchRun(L, rate, p) {
   const peak = n * r.per;
   // 吃的料：燃料发电阵列照这张图烧的燃料（r.feedId、r.feedPerMin），别的照 LAUNCHERS 的 feed
   const feed = r.feedId ? { id: r.feedId, rate: r.feedPerMin } : L.feed ? { id: L.feed, rate: L.feedRate(peak, LAUNCH_SPRAY[r.spray].speed) } : null;
-  const blueprint = withBeacon(withPrefs(r.str, prefs), { targets: [], launch: { id: L.item, rate: peak, by: L.id, mw: !!L.mw }, inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy }, p);
+  const blueprint = withBeacon(withPrefs(r.str, prefs), { targets: [], launch: L.unit && r.feedId ? { id: r.feedId, rate: r.feedPerMin, by: L.id, mw: false } : { id: L.item, rate: peak, by: L.id, mw: !!L.mw }, inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy }, p);
   if (!p.station && L.noStation) r.notes.push(L.noStation);
-  const check = L.check(blueprint, { narrow: r.narrow });
+  const check = L.check(blueprint, { narrow: r.narrow, r });
   const model = L.model(r);
   const B = r.bp.buildings;
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
@@ -1672,7 +1718,7 @@ function launchRun(L, rate, p) {
   return {
     target: L.name,
     rate: peak,
-    title: L.mw ? `${L.array} ${rate} MW` : `${itemName} ${rate}/分 · ${L.array}`,
+    title: L.unit ? `${L.array} ${n} ${L.unit}` : r.use && L.mw ? `${L.name}阵列 ${+r.use.total.toFixed(1)} MW` : L.mw ? `${L.array} ${rate} MW` : `${itemName} ${rate}/分 · ${L.array}`,
     ms: Math.round(performance.now() - t0),
     threads: 1,
     metrics: {
@@ -1714,8 +1760,11 @@ function launchRun(L, rate, p) {
     // 「建设纬度」：检查栏写一句按哪片排、贴的时候别转 90°（同直接生成，app.js 的 zoneNote）
     zone: zoneInfo(zoneOf(p) ?? 'equator'),
     energy,
+    use: useOf(r),
   };
 }
+/** 阵列有多大用（页面左栏右下角写 = 储电 54 GJ）：阵列给了 use 的才有；只传页面用得上的三样 */
+const useOf = (r) => (r?.use?.kind === 'ammo' ? { label: '弹药最多', unit: '个/分', total: r.use.perMin } : r?.use?.kind === 'power' ? { label: '开火用电', unit: 'MW', total: r.use.mw } : r?.use && typeof r.use.total === 'number' && r.use.label ? { label: r.use.label, unit: r.use.unit, total: r.use.total } : r?.wind && typeof r.mw === 'number' ? { label: '发电', unit: 'MW', total: r.mw } : null); // 风电阵列没带 use，照它的 MW
 /** 发射阵列的用电（字段同 powerDemand）：弹射器（发射井；射线接收站出光子不耗电）、分拣器算工作，喷过的料让它多耗的电算喷涂另加，物流站待机两边都算 */
 function launchEnergy(L, r) {
   const n = L.count(r);

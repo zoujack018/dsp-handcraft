@@ -192,6 +192,7 @@ function handle(m) {
     forecastWait?.(forecastData);
     forecastWait = null;
     renderForecast();
+    syncGrid();
     renderExtChips(); // 只重画外部供应那一栏：renderSpec 会重建目标的产量输入框，正在输入时会丢焦点
   } else if (m.type === 'fullrate') {
     fullAsked.delete(m.key);
@@ -268,7 +269,7 @@ function loadSettings() {
   state.legacyTarget = !(Array.isArray(s.targets) && s.targets.length) && typeof s.target === 'string' ? s.target : null;
   delete state.target;
   // 多个目标：旧版本只有 targetId/rate
-  state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60, belts: Number(t.belts) > 0 ? Number(t.belts) : 1, stations: stationsOf(t.stations) })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate), belts: 1, stations: 1 }];
+  state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60, belts: Number(t.belts) > 0 ? Number(t.belts) : 1, stations: stationsOf(t.stations), ...gridOf(t) })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate), belts: 1, stations: 1 }];
   takeTech(readTech()); // 科技选项照全站那份（别的页面改过的）
   for (const name of OPTION_NAMES) {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`) || document.querySelector(`input[name="${name}"][value="${DEFAULTS[name]}"]`);
@@ -435,6 +436,7 @@ function saveSettings() {
   requestForecast(); // 每一处改设置都经过这里
   syncTowerRates();
   toggleFracEngine();
+  syncGrid();
 }
 /** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（方案 1 照原图裁剪，默认；方案 2 是退火排的）；「恒星光度」只在目标是太阳能环时有 */
 function toggleFracEngine() {
@@ -450,6 +452,9 @@ function toggleFracEngine() {
     const t = state.targets?.find((x) => FUEL_RECIPES[x.id] && launchMode(x));
     const list = t ? Object.entries(FUEL_RECIPES[t.id]) : [];
     fuel.hidden = list.length < 2;
+    const legend = fuel.querySelector('legend');
+    const word = t && TURRETS.has(t.id) ? '弹药' : '燃料';
+    if (legend.textContent !== word) legend.textContent = word;
     if (list.length >= 2) {
       const box = document.getElementById('fuel-opts');
       if (box.dataset.for !== String(t.id)) {
@@ -833,7 +838,7 @@ const nameHas = (name, q) => name.includes(q) || (!!window.dsphcTr && window.dsp
  * 「消耗」页（第 3 页）：格子照建筑页摆，能点的是电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽（各自的阵列，LAUNCH_RECIPE）和分馏塔：
  * 分馏塔那格的目标是重氢、配方走分馏塔阵列（FRAC_RECIPE，同外部供应弹窗里重氢那张新配方卡）
  */
-const CONSUME = [2311, 2312, 2208, 2205, 2209, 2314, 2204, 2211, 2210, 2203];
+const CONSUME = [2311, 2312, 2208, 2205, 2209, 2314, 2204, 2211, 2210, 2203, 2206, 2202, 2105, 2901, 3001, 3002, 3003, 3004, 3005];
 const FRAC_TILE = 2314;
 /** 目标是重氢、走分馏塔阵列（消耗页分馏塔那格选的，或外部供应弹窗里开了重氢那张卡） */
 const fracMode = (t) => t.id === 1121 && Number(state.recipes?.[1121]) === FRAC_RECIPE;
@@ -849,7 +854,17 @@ const CONSUME_TIP = {
   2211: (name) => `${name}：微型聚变发电站阵列，要多少 MW（满负荷），烧氘核燃料棒`,
   2210: (name) => `${name}：人造恒星阵列，要多少 MW（满负荷），左栏选燃料`,
   2203: (name) => `${name}：风电阵列，要多少 MW，左栏填星球的风能利用率`,
+  2206: (name) => `${name}：蓄电器阵列，用来储电`,
+  2202: (name) => `${name}：无线输电塔阵列，给机甲充电`,
+  2105: (name) => `${name}：气态巨星赤道一整圈`,
+  2901: (name) => `${name}：研究站密排一层，拆了重贴出沙土`,
+  3001: (name) => `${name}：炮阵，左栏选弹药`,
+  3002: (name) => `${name}：炮阵，只吃电`,
+  3003: (name) => `${name}：炮阵，左栏选弹药`,
+  3004: (name) => `${name}：炮阵，左栏选弹药`,
+  3005: (name) => `${name}：炮阵，左栏选弹药`,
 };
+const CONSUME_OFF = '消耗页只能点亮着的几格';
 function renderCatalog() {
   const consume = state.page === 3;
   const items = catalog.filter((x) => !x.hidden && x.page === (consume ? 2 : state.page));
@@ -871,7 +886,7 @@ function renderCatalog() {
       const off = consume ? !CONSUME.includes(it.id) : it.status !== 'ok' && it.status !== 'partial';
       const target = state.targets.some((t) => (consume && it.id === FRAC_TILE ? fracMode(t) : t.id === it.id && (!consume || launchMode(t))));
       const cls = ['tile', consume ? 'st-ok' : `st-${it.status}`, target ? 'is-target' : '', off ? 'is-off' : '', q ? (nameHas(it.name, q) ? 'is-hit' : 'is-dim') : ''].join(' ');
-      const tip = consume ? (off ? `${it.name}：消耗页只有电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽、分馏塔和几种发电建筑` : CONSUME_TIP[it.id](it.name)) : `${it.name}：${STATUS_TEXT[it.status]}`;
+      const tip = consume ? (off ? `${it.name}：${CONSUME_OFF}` : CONSUME_TIP[it.id](it.name)) : `${it.name}：${STATUS_TEXT[it.status]}`;
       html.push(
         `<button type="button" class="${cls}" style="--cat:${CAT_COLOR[it.type] || '#9aa5b1'}" data-id="${it.id}" title="${esc(tip)}" aria-label="${esc(tip)}"${off ? ' aria-disabled="true"' : ''}>${tileInner(it)}</button>`,
       );
@@ -885,7 +900,7 @@ $('slots').addEventListener('click', (e) => {
   const it = byId.get(Number(t.dataset.id));
   const consume = state.page === 3;
   if (consume && !CONSUME.includes(it.id)) {
-    $('pick-msg').textContent = `${it.name}：消耗页只有电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽、分馏塔和几种发电建筑。`;
+    $('pick-msg').textContent = `${it.name}：${CONSUME_OFF}。`;
     return;
   }
   if (!consume && it.status !== 'ok' && it.status !== 'partial') {
@@ -904,7 +919,10 @@ $('slots').addEventListener('click', (e) => {
       changed = true;
     }
   } else if (dup < 0) {
-    state.targets[pickMode.index].id = id;
+    const t = state.targets[pickMode.index];
+    t.id = id;
+    t.cols = t.rows = null; // 排法是上一种建筑的
+    if (consume && COUNT_DEFAULT[id]) t.rate = COUNT_DEFAULT[id]; // 填台数的阵列：上一种的 MW、每分钟数对它没意义
     changed = true;
     // 只有一个目标时换目标，外部供应从头来
     if (state.targets.length === 1) state.ext = new Set();
@@ -974,7 +992,17 @@ $('goals').addEventListener('change', () => {
   readOptions();
   saveSettings();
 });
-$('goals').addEventListener('input', (e) => (e.target.dataset.belts || e.target.dataset.stations) && syncTowerRates());
+$('goals').addEventListener('input', (e) => {
+  if (e.target.dataset.belts || e.target.dataset.stations) return syncTowerRates();
+  // 消耗页自己改了目标框：排法不再算数，清掉，按台数自动挑形状
+  const t = useTarget();
+  if (t && e.target.dataset.i === '0') {
+    t.cols = t.rows = null;
+    t.rate = Number(e.target.value);
+    syncGrid();
+  }
+});
+for (const id of ['grid-cols', 'grid-rows']) $(id).addEventListener('input', onGridInput);
 /** 一塔一物 1 带每分钟多少个：传送带每分钟运的 × 站出货叠几层（同 src/tower/onetower.js 的 perBelt） */
 const towerPerBelt = () => ({ 1: 360, 2: 720, 3: 1800 })[document.querySelector('input[name="belt"]:checked')?.value] * (Number(document.querySelector('input[name="pile"]:checked')?.value) || 1);
 /**
@@ -1089,11 +1117,77 @@ function renderExt() {
 const RAW_LIKE = [1117, 1120, 1121, 1116]; // 有机晶体、氢、重氢、硫酸
 const FRAC_RECIPE = 115; // 重氢分馏（分馏塔阵列），worker.js
 // 发射阵列（消耗页），worker.js 的 LAUNCHERS：目标电磁轨道弹射器（垂直发射井）的每分钟产量当每分钟弹射的太阳帆（发射的火箭）
-const LAUNCH_RECIPE = { 2311: 9311, 2312: 9312, 2208: 9313, 2205: 9314, 2209: 9315, 2204: 9316, 2211: 9321, 2210: 9322, 2203: 9324 };
+const LAUNCH_RECIPE = { 2311: 9311, 2312: 9312, 2208: 9313, 2205: 9314, 2209: 9315, 2204: 9316, 2211: 9321, 2210: 9322, 2203: 9324, 2206: 9325, 2202: 9326, 2105: 9327, 2901: 9328, 3002: 9329, 3001: 9330, 3003: 9333, 3004: 9336, 3005: 9338 };
 /** 燃料发电阵列每种燃料一个配方（第一个是默认，同 worker.js 的 FUEL_RECIPES）：配方 ID → 燃料名，左栏「燃料」列这些 */
-const FUEL_RECIPES = { 2204: { 9316: '煤矿', 9317: '高能石墨', 9318: '精炼油', 9319: '氢', 9320: '液氢燃料棒' }, 2211: { 9321: '氘核燃料棒' }, 2210: { 9322: '反物质燃料棒', 9323: '奇异湮灭燃料棒' } };
+const FUEL_RECIPES = { 2204: { 9316: '煤矿', 9317: '高能石墨', 9318: '精炼油', 9319: '氢', 9320: '液氢燃料棒' }, 2211: { 9321: '氘核燃料棒' }, 2210: { 9322: '反物质燃料棒', 9323: '奇异湮灭燃料棒' },
+  // 炮阵的弹药（左栏同一格，标题写「弹药」；同 worker.js 的 AMMO_RECIPES）
+  3001: { 9330: '机枪弹箱', 9331: '钛化弹箱', 9332: '超合金弹箱' }, 3003: { 9333: '炮弹组', 9334: '高爆炮弹组', 9335: '晶石炮弹组' }, 3004: { 9336: '等离子胶囊', 9337: '反物质胶囊' }, 3005: { 9338: '导弹组', 9339: '超音速导弹组', 9340: '引力导弹组' } };
+const TURRETS = new Set([3001, 3002, 3003, 3004, 3005]);
 const launchMode = (t) => !!LAUNCH_RECIPE[t.id] && (Number(state.recipes?.[t.id]) === LAUNCH_RECIPE[t.id] || FUEL_RECIPES[t.id]?.[Number(state.recipes?.[t.id])] != null);
-const LAUNCH_UNIT = { 2311: ['帆/分', '每分钟弹射的太阳帆'], 2312: ['枚/分', '每分钟发射的火箭'], 2208: ['光子/分', '每分钟收的临界光子'], 2205: ['MW', '要多少 MW（一圈平均）'], 2209: ['MW', '要多少 MW（放电）'], 2204: ['MW', '要多少 MW（满负荷）'], 2211: ['MW', '要多少 MW（满负荷）'], 2210: ['MW', '要多少 MW（满负荷）'], 2203: ['MW', '要多少 MW'] };
+const LAUNCH_UNIT = { 2311: ['帆/分', '每分钟弹射的太阳帆'], 2312: ['枚/分', '每分钟发射的火箭'], 2208: ['光子/分', '每分钟收的临界光子'], 2205: ['MW', '要多少 MW（一圈平均）'], 2209: ['MW', '要多少 MW（放电）'], 2204: ['MW', '要多少 MW（满负荷）'], 2211: ['MW', '要多少 MW（满负荷）'], 2210: ['MW', '要多少 MW（满负荷）'], 2203: ['MW', '要多少 MW'], 2206: ['台', '要几台'], 2202: ['台', '要几台'], 2105: ['台', '要几台'], 2901: ['台', '要几台'], 3001: ['座', '要几座'], 3002: ['座', '要几座'], 3003: ['座', '要几座'], 3004: ['座', '要几座'], 3005: ['座', '要几座'] };
+/**
+ * 消耗页一次只出一张阵列，「添加目标」换成「几排 × 几列」：填了就照这个排，目标框跟着变成这么多台（MW 的照后台算的）；
+ * 下面右边写这张阵列有多大用（= 发电 30 MW、= 储电 54 GJ），数是后台预告算的（forecast 的 use），放不下写原因
+ */
+/** 填台数的阵列换上来时目标框的默认台数 */
+const COUNT_DEFAULT = { 2206: 100, 2202: 9, 2105: 40, 2901: 100, 3001: 20, 3002: 20, 3003: 20, 3004: 20, 3005: 20 };
+const GRID_OK = new Set([2203, 2205, 2206, 2202, 2901, 3001, 3002, 3003, 3004, 3005]);
+const USE_IDS = new Set([...GRID_OK, 2105]); // 轨道采集器：只填台数（赤道一整圈）
+/** 存着的「每排几台 × 几排」：都是 1 以上的整数才算 */
+function gridOf(t) {
+  const c = Math.round(Number(t?.cols));
+  const r = Math.round(Number(t?.rows));
+  return c >= 1 && r >= 1 ? { cols: c, rows: r } : {};
+}
+/** 消耗页选着、能写用途的那一个目标（没有为 null） */
+const useTarget = () => (consumeMode() && state.targets.length === 1 && launchMode(state.targets[0]) && USE_IDS.has(state.targets[0].id) ? state.targets[0] : null);
+/** 填了排法的那个目标（没填为 null） */
+const gridTarget = () => {
+  const t = useTarget();
+  return t && GRID_OK.has(t.id) && gridOf(t).cols ? t : null;
+};
+/** 「添加目标」和排法两个框换着显示；右下角写用途。和现在设置对得上的预告才用，还没回来时留着上一句（不闪） */
+function syncGrid() {
+  $('goal-add').hidden = consumeMode();
+  const t = useTarget();
+  $('goal-grid').hidden = !t || !GRID_OK.has(t.id);
+  for (const [id, v] of [['grid-rows', t?.rows], ['grid-cols', t?.cols]]) {
+    const el = $(id);
+    if (document.activeElement !== el) el.value = v >= 1 ? v : ''; // 只填了一个的照样留着
+  }
+  if (!t) return ($('grid-use').textContent = '');
+  const f = forecastData && forecastData.key === JSON.stringify(buildParams()) ? forecastData : null;
+  if (!f) return;
+  if (f.error) return ($('grid-use').textContent = gridTarget() ? f.error : '');
+  const u = f.use;
+  const same = u && !gridTarget() && u.unit === LAUNCH_UNIT[t.id][0]; // 没填排法、和目标框同一个单位：不重复写
+  $('grid-use').textContent = u && !same ? `= ${u.label} ${fmt(u.total)} ${u.unit}` : '';
+  // 填了排法、目标框是 MW 的：框里换成这么排出来的 MW
+  if (u && gridTarget() && LAUNCH_UNIT[t.id][0] === 'MW' && u.unit === 'MW') {
+    const mw = Math.round(u.total * 1000) / 1000;
+    if (mw !== t.rate) {
+      t.rate = mw;
+      const box = document.querySelector('#goals input[data-i="0"]');
+      if (box) box.value = mw;
+      saveSettings();
+    }
+  }
+}
+/** 填排法：两个都填了，台数的目标框换成这么多台；MW 的等预告回来再换 */
+function onGridInput() {
+  const t = useTarget();
+  if (!t) return;
+  readOptions();
+  t.cols = Math.round(Number($('grid-cols').value)) || null;
+  t.rows = Math.round(Number($('grid-rows').value)) || null;
+  const g = gridOf(t);
+  if (g.cols && LAUNCH_UNIT[t.id][0] !== 'MW') {
+    t.rate = g.cols * g.rows;
+    const box = document.querySelector('#goals input[data-i="0"]');
+    if (box) box.value = t.rate;
+  }
+  saveSettings();
+}
 // 珍奇默认用上（worker.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体、氢、重氢设成外部供应，页面不记这些；
 // 玩家关掉的物品记进 state.rareOff，后台就照默认的来。量产计算器带过来的方案照那边选的配方，不再换，只把氢、重氢默认改成外部供应（'gas'）
 const AUTO_RAW = [1117, 1120, 1121]; // 有机晶体、氢、重氢：默认外部供应，关掉是在产线里做
@@ -1228,6 +1322,7 @@ function renderSpec() {
     })
     .join('');
   syncTowerRates();
+  syncGrid();
   renderExtChips();
   renderMore();
 }
@@ -1536,6 +1631,7 @@ function buildParams() {
   const params = { targets: state.targets.map((t) => ({ target: t.id, rate: goalAmount(t) })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams() };
   for (const name of OPTION_NAMES) params[name] = state[name];
   if (consumeMode()) Object.assign(params, { layout: 'line', effort: 'normal' }); // 消耗页的阵列：两项灰掉，不按选着的出
+  if (gridTarget()) params.grid = gridOf(gridTarget()); // 消耗页填了每排几台 × 几排：照这个排
   params.lat = state.lat.join(','); // 「建设纬度」选的那一档（worker.js 的 zoneOf）
   // 喷增产剂：1/2/3（含旧设置）是增产，1|speed 之类是加速；拆成等级、模式给后台
   const [sprayLevel, sprayMode] = String(params.spray || '0').split('|');
@@ -2608,7 +2704,7 @@ function fillNotes(d) {
     if (d.check.warnings.length) console.info('[dsp-handcraft] 检查提醒：\n' + d.check.warnings.map((x) => `- ${x}`).join('\n'));
     for (const n of d.array.notes) li.push(`<li>${esc(n)}</li>`);
     li.push(zoneNote(d));
-    if (['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'tower', 'fuel', 'wind'].includes(d.array.plan?.engine)) li.push(`<li>${esc(d.array.legend ?? '')}</li>`);
+    if (['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'tower', 'fuel', 'wind', 'grid', 'collector', 'turret'].includes(d.array.plan?.engine)) li.push(`<li>${esc(d.array.legend ?? '')}</li>`);
     else if (d.array.plan?.engine === 'anneal') li.push('<li>图中字母是各个氢循环（每个接物流站一个出站口、一个进站口）；三角指向分馏塔的产物口。半层的是重氢跨过回程带的那一节，1 层的是增产剂带，分在 L2、L3 查看。</li>');
     else li.push('<li>图中 A~D 是四个氢循环（各接物流站一个出站口）；三角指向分馏塔的产物口。原图的高架有两种高度（0.5 和 1 层），分在 L2、L3 查看。</li>');
     $('notes').innerHTML = li.join('');

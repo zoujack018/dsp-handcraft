@@ -47,18 +47,31 @@ function grid(n, rows, m, p, ew) {
   return { pos, width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 };
 }
 
+/** 给定的排法 { cols, rows }：放得进就返回 { rows, m }，放不进报错 */
+function windShape(shape, p, z, o) {
+  const cols = Math.floor(Number(shape.cols));
+  const rows = Math.floor(Number(shape.rows));
+  if (!(cols >= 1 && rows >= 1)) throw new Error('排法要给每排几台、几排（都至少 1）。');
+  const g = grid(cols * rows, rows, cols, p, z.ew);
+  if (g.width > o.maxWidth || g.height > o.maxHeight) throw new Error(`${cols}×${rows} 台风力涡轮机放不进「建设纬度」${z.name}：图 ${g.width}×${g.height} 格，最多 ${o.maxWidth}×${o.maxHeight}。`);
+  return { rows, m: cols };
+}
+
 /**
  * 风电阵列。mw 要多少 MW；wind 星球的风能利用率（1 = 100%）；zone 建设纬度；maxWidth / maxHeight / maxAspect 上限。
  * 挑排数、每排台数：装得下 n 台、在上限以内、外接 16:9 框最小的；一张放不下就分几份粘贴，返回其中一份。
+ * 给了 grid = { cols, rows } 就不看 mw：正好每排 cols 台、rows 排（照样错开排），放不进那片纬度带（和宽高上限）就报错。
  */
-export function windArray(mw, { wind = 1, zone = 'equator', maxWidth = null, maxHeight = null, maxAspect = null, title } = {}) {
+export function windArray(mw, { wind = 1, zone = 'equator', maxWidth = null, maxHeight = null, maxAspect = null, title, grid: shape = null } = {}) {
   const W = Number(wind) > 0 ? Number(wind) : 1;
   const z = zoneOpt(zone);
   const o = { maxWidth: Math.min(maxWidth ?? Infinity, z.cells), maxHeight: Math.min(maxHeight ?? Infinity, z.rows), maxAspect };
   const p = windPitch(z.ew);
   const per = WIND_MW * W;
-  const need = Math.max(1, Math.ceil(mw / per - 1e-9));
+  const fixed = shape ? windShape(shape, p, z, o) : null;
+  const need = fixed ? fixed.rows * fixed.m : Math.max(1, Math.ceil(mw / per - 1e-9));
   const sizeFor = (n) => {
+    if (fixed) return fixed;
     let best = null;
     for (let rows = 1; rows <= n; rows++) {
       const m = Math.ceil(n / rows);

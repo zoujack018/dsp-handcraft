@@ -23,6 +23,7 @@ export function footprint(g) {
   if (g.kind === 'silo') return { w: 8.6, h: 7.6, dy: Math.sign((g.above ?? 0) - (g.below ?? 0)) * 0.72 }; // 垂直发射井：碰撞体主体，往背面偏（正面两角不画）
   if (g.kind === 'receiver') return { w: 7.4, h: 7.4, dy: 0 }; // 射线接收站：盘面 7.48 格见方（离地 4.5 m，带子、分流器在底下）
   if (g.kind === 'exchanger') return { w: 6.2, h: 6.2, dy: 0 }; // 能量枢纽：主体 6.21 格见方（顶上 9.31 格、离地 5.6 m）
+  if (g.kind === 'turret' || g.kind === 'collector') return { w: (g.w ?? 3) - 0.2, h: (g.h ?? 3) - 0.2, dy: g.dy ?? 0 }; // 炮阵、轨道采集器：模型给的建造盒外接框
   if (g.kind === 'solar') return { w: 2.7, h: 2.7, dy: 0 }; // 太阳能板 2.79 格见方
   if (g.kind === 'generator') return { w: g.w ?? 6, h: g.h ?? 3, dy: g.dy ?? 0 }; // 燃料发电阵列：火电、聚变朝东 6.6 × 3.3，人造恒星 6.84 见方（fuel.js 的 fuelModel 给）
   if (g.kind === 'refinery') return { w: (g.w ?? 2.8) - 0.2, h: (g.h ?? 5.4) - 0.2, dy: g.shift?.[1] ?? 0 }; // 原油精炼厂：长条，往南偏（gamedata.js）

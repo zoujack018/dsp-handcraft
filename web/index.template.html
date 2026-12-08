@@ -161,6 +161,14 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .add-goal { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 36px; margin-top: 8px; font-size: 14px; color: var(--text-2); background: transparent; border: 1px dashed var(--line-2); border-radius: 12px; cursor: pointer; transition: border-color 0.15s var(--ease), color 0.15s var(--ease), transform 0.12s var(--ease); }
 .add-goal:hover { color: var(--text); border-color: var(--line-3); }
 .add-goal:active { transform: scale(0.98); }
+/* 消耗页：一次只出一张阵列，「添加目标」换成每排几台 × 几排；下面右边写这么排有多大用（= 发电 30 MW） */
+/* 一行：左边「或者排成」说明这是目标框的另一种填法，右边两个窄框和目标框右边对齐（目标卡片内边距 4 + 边框 1） */
+.grid-goal { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; padding: 0 5px 0 10px; }
+.grid-goal[hidden] { display: none; }
+.grid-or { margin-right: auto; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.grid-goal .rate input { width: 52px; height: 32px; padding: 0 4px; text-align: center; }
+.grid-x { width: 12px; text-align: center; color: var(--text-3); }
+#grid-use { margin: 6px 5px 0 10px; } /* 和两个框右边对齐 */
 /* 外部供应：实线的小块，× 改回自己做（珍奇矿是改成这个星球没有）；「调整」开弹窗 */
 .ext-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chips { list-style: none; margin: 0; padding: 0; display: contents; }
@@ -1105,6 +1113,13 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       <span class="field-label" id="goal-label">目标产物</span>
       <ul class="goals" id="goals" aria-labelledby="goal-label"></ul>
       <button type="button" class="add-goal" id="goal-add" aria-haspopup="dialog"><i class="ico i-plus" aria-hidden="true"></i>添加目标</button>
+      <div class="grid-goal" id="goal-grid" hidden>
+        <span class="grid-or">或者排成</span>
+        <span class="rate"><input type="number" id="grid-rows" min="1" step="1" inputmode="numeric" placeholder="排" aria-label="几排"></span>
+        <span class="grid-x" aria-hidden="true">×</span>
+        <span class="rate"><input type="number" id="grid-cols" min="1" step="1" inputmode="numeric" placeholder="列" aria-label="几列"></span>
+      </div>
+      <p class="goal-rate" id="grid-use" aria-live="polite"></p>
     </div>
     <div class="field" id="ext-field">
       <span class="field-label" id="ext-label">外部供应</span>
