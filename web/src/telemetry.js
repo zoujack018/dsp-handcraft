@@ -77,3 +77,57 @@ export function changedKeys(a, b) {
   keys.delete('again');
   return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort();
 }
+
+// ---------- 页面脚本出错（kind jserror）：只报我们自己的脚本，浏览器插件、别家脚本、浏览器自己的杂音不报；同一种错一次打开只报一次，最多 5 种 ----------
+const NOISE = [/ResizeObserver loop/i, /^Script error\.?$/i];
+const FOREIGN = /(chrome|moz|safari-web)-extension:\/\/|webkit-masked-url:/;
+/** 地址只留路径：去掉站点、问号和井号后面的（井号后面是分享的方案） */
+const shortUrl = (u, origin) => String(u ?? '').replace(/^blob:/, '').replace(origin, '').replace(/[?#][^\s:)]*/g, '');
+
+/**
+ * 一次出错 → 要发的 { key, msg, details }，不该报的回 null。
+ * e：{ message, filename, lineno, colno, stack }（error 事件或没接住的 Promise 拒绝，拆好的）；origin：本站（location.origin）
+ */
+export function errorReport(e, origin) {
+  const msg = String(e?.message ?? '').trim();
+  if (!msg || NOISE.some((r) => r.test(msg))) return null;
+  const file = String(e.filename ?? '');
+  const stack = String(e.stack ?? '');
+  if (FOREIGN.test(file) || FOREIGN.test(stack)) return null;
+  if (file && !file.replace(/^blob:/, '').startsWith(origin)) return null; // 别家的脚本（统计、插件注入的）
+  const where = file ? `${shortUrl(file, origin)}:${e.lineno ?? '?'}:${e.colno ?? '?'}` : '';
+  const lines = stack
+    .split('\n')
+    .map((l) => shortUrl(l.trim(), origin))
+    .filter((l) => l && l !== msg && !l.endsWith(msg))
+    .slice(0, 4)
+    .map((l) => l.slice(0, 300));
+  const details = [where, ...lines].filter(Boolean);
+  return { key: `${msg}|${where || lines[0] || ''}`, msg: msg.slice(0, 300), details: details.length ? details : null };
+}
+
+/** 装上：这一页出了错就发 jserror（发不出去就算了） */
+export function catchErrors(page, version) {
+  const t = tracker(page, version);
+  const seen = new Set();
+  const report = (e) => {
+    try {
+      const r = errorReport(e, location.origin);
+      if (!r || seen.has(r.key) || seen.size >= 5) return;
+      seen.add(r.key);
+      t.send('jserror', { msg: r.msg, details: r.details });
+    } catch {
+      /* 报错的地方自己不能再出错 */
+    }
+  };
+  addEventListener('error', (ev) => {
+    if (!(ev instanceof ErrorEvent)) return; // 图片、脚本没载入这类资源错误不算
+    report({ message: errText(ev.error) || String(ev.message ?? '').replace(/^Uncaught\s+/, ''), filename: ev.filename, lineno: ev.lineno, colno: ev.colno, stack: ev.error?.stack });
+  });
+  addEventListener('unhandledrejection', (ev) => {
+    const why = ev.reason;
+    report({ message: errText(why) || (typeof why === 'string' ? why : why == null ? '' : String(why)), stack: why?.stack });
+  });
+}
+/** 「类型: 原文」（TypeError: …），不是 Error 的回空 */
+const errText = (err) => (err instanceof Error && err.message ? `${err.name}: ${err.message}` : '');

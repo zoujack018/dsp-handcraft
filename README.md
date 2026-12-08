@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.0.7** When a page itself hits a script error, it now sends a short anonymous note (what broke and where), so we can fix it.
 - **4.0.6** The site now keeps anonymous counts of what works and what fails (no personal information, no IP addresses), so we know what to fix first. Likes are counted on our own server; the total carries over.
 - **4.0.5** Pages no longer jump around: in the generator the buttons above the drawing stay put when a blueprint comes out, and the calculator shows up in one piece instead of sliding down while it loads.
 - **4.0.4** The generator page opens faster: the item icons in the target picker are only downloaded when you go to pick a target.
@@ -175,6 +176,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.0.7** 页面自己的脚本出错时，会发一条匿名记录（错在哪），好让我们去修。
 - **4.0.6** 网站开始记匿名的统计：生成成功还是失败、复制、点赞、分享（不收个人信息、不记 IP），好知道先修什么。点赞改记在自己的服务器上，总数接着算。
 - **4.0.5** 页面不再乱跳：生成器出图时图纸上方的按钮不挪位置，计算器网慢时整页一次出来，不再往下滑。
 - **4.0.4** 生成器页面打开更快：换目标弹窗里的物品图标改成要用时才下载。

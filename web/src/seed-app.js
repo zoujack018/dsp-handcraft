@@ -7,8 +7,10 @@ import { createGalaxy, starKind, starKindName, nearestStar, themeName, itemName 
 import { parseSeedInput, parseHash, formatHash, pad8, RESOURCE_OPTIONS, STAR_MIN, STAR_MAX, DEFAULTS } from './seed-input.js';
 import { scanRange, emptyWish, activeRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM } from './seed-scan.js';
 import { BIRTH_PLANETS } from './seed-birth.js';
-import { tracker } from './telemetry.js';
+import { tracker, catchErrors } from './telemetry.js';
 import { version } from '../../package.json';
+
+catchErrors('seed', version); // 页面脚本出错也报（jserror）
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

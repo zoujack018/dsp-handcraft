@@ -13,7 +13,7 @@ import { initBarScroll } from './bar-scroll.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, BELT_SKIP_FACTOR, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
-import { tracker, reportBase, SESSION } from './telemetry.js';
+import { tracker, reportBase, SESSION, catchErrors } from './telemetry.js';
 import { planResult, flatResult, prevOf } from './gen-events.js';
 import { classify } from '../../src/report-codes.js';
 
@@ -43,6 +43,7 @@ let busy = false;
 let lastParams = null; // 最近一次排有带的用的设置（失败报告带上）
 // 发给我们服务器的事件（telemetry.js，格式见 server/report/README.md）。seq：这次打开里第几次生成（点「生成蓝图」「强制继续」各算一次，超时转无带还是那一次）
 const events = tracker('gen', APP_VERSION);
+catchErrors('gen', APP_VERSION); // 页面脚本出错也报（jserror）
 let seq = 0;
 let planSeq = 0; // 后台正在排的那一份有带的是第几次
 let flatSeq = 0; // 最近一次让后台出的无带蓝图是第几次

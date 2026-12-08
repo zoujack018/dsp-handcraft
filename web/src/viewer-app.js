@@ -17,7 +17,9 @@ import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../../src/gamedata.js';
 import { fmtWatts } from '../../src/metrics/energy.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
 import { version } from '../../package.json';
-import { tracker } from './telemetry.js';
+import { tracker, catchErrors } from './telemetry.js';
+
+catchErrors('view', version); // 页面脚本出错也报（jserror）
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

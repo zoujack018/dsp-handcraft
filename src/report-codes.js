@@ -1,7 +1,7 @@
 // 失败报告的编号表：每种失败一个固定编号，写明归哪一类、我们下一步做什么。
 // tools/triage.mjs 按它把 D1 里的报告分好、排出待办；老报告没有编号，按 match（报错原文的正则）认。
 // 类别（cat）：
-//   bug     排法有毛病：独立检查拦下的、后台崩了，玩家没做错，要修代码
+//   bug     排法有毛病：独立检查拦下的、后台崩了、页面脚本出错，玩家没做错，要修代码
 //   guard   页面该拦：点生成之前就能知道排不了，页面应当先说、给个按钮
 //   setting 玩家设置：设置本身排不出来（太慢的分拣器之类），页面应当先提示改哪一项
 //   limit   算法排不了：设置合理、排法还做不到，看能不能改进搜索或布线
@@ -39,6 +39,7 @@ export const CODES = [
   // 兜底：认不出原文时按报告种类
   { code: 'check_other', cat: 'bug', title: '独立检查没过（其他）', kind: 'check', next: '看原文，补编号' },
   { code: 'crash', cat: 'bug', title: '后台崩了', kind: 'crash', next: '看原文，查崩在哪' },
+  { code: 'jserror', cat: 'bug', title: '页面脚本出错', kind: 'jserror', next: '看原文和出错位置（details 第一行），修代码' },
   { code: 'beltless_fail', cat: 'bug', title: '无带蓝图没出来', kind: 'beltless', next: '看原文，补编号' },
   { code: 'infeasible_other', cat: 'limit', title: '不可行（其他）', kind: 'infeasible', next: '看原文，补编号' },
   { code: 'error_other', cat: 'other', title: '没排出来（其他）', kind: 'error', next: '看原文，补编号' },

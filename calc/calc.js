@@ -8,6 +8,43 @@
 (() => {
 'use strict';
 
+// 页面脚本出错也报（kind jserror，同 web/src/telemetry.js 的 errorReport / catchErrors：只报本站脚本，插件、别家脚本、浏览器杂音不报；
+// 同一种错一次打开只报一次，最多 5 种；地址去掉问号、井号后面的）。track 在后面「发给我们服务器的事件」那段
+{
+  const NOISE = [/ResizeObserver loop/i, /^Script error\.?$/i];
+  const FOREIGN = /(chrome|moz|safari-web)-extension:\/\/|webkit-masked-url:/;
+  const origin = location.origin;
+  const short = (u) => String(u ?? '').replace(/^blob:/, '').replace(origin, '').replace(/[?#][^\s:)]*/g, '');
+  const seen = new Set();
+  const errText = (err) => (err instanceof Error && err.message ? `${err.name}: ${err.message}` : '');
+  const report = (e) => {
+    try {
+      const msg = String(e.message ?? '').trim();
+      if (!msg || NOISE.some((r) => r.test(msg))) return;
+      const file = String(e.filename ?? '');
+      const stack = String(e.stack ?? '');
+      if (FOREIGN.test(file) || FOREIGN.test(stack)) return;
+      if (file && !file.replace(/^blob:/, '').startsWith(origin)) return;
+      const where = file ? `${short(file)}:${e.lineno ?? '?'}:${e.colno ?? '?'}` : '';
+      const lines = stack.split('\n').map((l) => short(l.trim())).filter((l) => l && l !== msg && !l.endsWith(msg)).slice(0, 4).map((l) => l.slice(0, 300));
+      const key = `${msg}|${where || lines[0] || ''}`;
+      if (seen.has(key) || seen.size >= 5) return;
+      seen.add(key);
+      const details = [where, ...lines].filter(Boolean);
+      track('jserror', { msg: msg.slice(0, 300), details: details.length ? details : null });
+    } catch {
+      /* 报错的地方自己不能再出错 */
+    }
+  };
+  addEventListener('error', (ev) => {
+    if (ev instanceof ErrorEvent) report({ message: errText(ev.error) || String(ev.message ?? '').replace(/^Uncaught\s+/, ''), filename: ev.filename, lineno: ev.lineno, colno: ev.colno, stack: ev.error?.stack });
+  });
+  addEventListener('unhandledrejection', (ev) => {
+    const why = ev.reason;
+    report({ message: errText(why) || (typeof why === 'string' ? why : why == null ? '' : String(why)), stack: why?.stack });
+  });
+}
+
 const { cols: ICON_COLS, list: ICONS } = window.CALC_ICONS;
 const $ = (sel) => document.querySelector(sel);
 /** 英文模式：刚画上去的字马上翻完（量宽度、定位置之前调；calc-en.js 给的，中文时没有） */
@@ -1828,7 +1865,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 
 // ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
-const SITE_VERSION = "4.0.6"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const SITE_VERSION = "4.0.7"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
 function storedReport(key) {
   try {
