@@ -13,10 +13,11 @@ export function zoomAround(camera, factor, anchor, width, height, fitScale) {
   };
 }
 
-export function createViewer({ box, enabled, onSelect, onFactory, onStation = () => {}, onMachine = () => {}, onClear, onZoom, zoomable = () => true, drag = null }) {
-  let svg = null, base = null, camera = null;
+// topInset()：图纸上沿浮着的条有多高（像素），「全图」时让出来，在下面那块里居中；按适配那一刻的高度记住，之后拖动、缩放照它算
+export function createViewer({ box, enabled, onSelect, onFactory, onStation = () => {}, onMachine = () => {}, onClear, onZoom, zoomable = () => true, drag = null, topInset = () => 0 }) {
+  let svg = null, base = null, camera = null, inset = 0;
   const pointers = new Map();
-  const fitScale = () => Math.max(0.01, Math.min((box.clientWidth - 36) / base.width, (box.clientHeight - 36) / base.height));
+  const fitScale = () => Math.max(0.01, Math.min((box.clientWidth - 36) / base.width, (box.clientHeight - 36 - inset) / base.height));
   const local = (event) => { const rect = box.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top }; };
   function refresh() {
     if (!enabled() || !svg || !camera || !box.clientWidth || !box.clientHeight) return;
@@ -29,7 +30,8 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
   }
   function fit() {
     if (!base) return;
-    camera = { x: base.x + base.width / 2, y: base.y + base.height / 2, zoom: 1 };
+    inset = Math.max(0, Math.min(topInset() || 0, box.clientHeight / 2));
+    camera = { x: base.x + base.width / 2, y: base.y + base.height / 2 - inset / 2 / fitScale(), zoom: 1 };
     refresh();
   }
   function zoomBy(factor, anchor = { x: box.clientWidth / 2, y: box.clientHeight / 2 }) {

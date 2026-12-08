@@ -299,7 +299,7 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .route-info dd { margin: 0; overflow-wrap: anywhere; }
 /* 物流站简介（app.js 的 renderStation，照游戏里星际物流站的面板）：图纸右上角的深色框；上面站口示意，下面存储一格一行（左边色条是星际那头：
    供应蓝、需求橙、仓储灰；中间上限滑条；右边本地、星际两个按钮，点一下轮换），再下面物流站设置的滑条和勾选 */
-.station-info { position: absolute; z-index: 4; top: 10px; right: 10px; width: min(276px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; padding: 10px 12px; border: 1px solid #8cafcf; background: #173b60f5; color: #e6f0ff; box-shadow: 0 4px 18px #07172c66; font-size: 11.5px; }
+.station-info { position: absolute; z-index: 6; top: 10px; right: 10px; width: min(276px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; padding: 10px 12px; border: 1px solid #8cafcf; background: #173b60f5; color: #e6f0ff; box-shadow: 0 4px 18px #07172c66; font-size: 11.5px; }
 .station-info header { display: flex; align-items: center; margin-bottom: 4px; }
 .station-info h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .station-info header button { margin-left: auto; font: 20px/1 var(--ui); color: #d8e8fa; border: 0; background: transparent; padding: 0 3px; cursor: pointer; }
@@ -387,6 +387,8 @@ body.viewer-expanded { overflow: hidden; }
   .route-info dl { gap: 5px; grid-template-columns: 62px minmax(0, 1fr); }
 }
 /* 图不可行时标题栏下面的红条 */
+/* 红条和搜索中的预览条浮在图纸上沿，不占位置：出现、消失时图纸不跟着上下跳 */
+.sheet-over { position: absolute; z-index: 5; top: 0; left: 0; right: 0; }
 .sheet-alert { margin: 0; padding: 9px 14px; font-size: 13px; line-height: 1.5; color: #5c1a12; background: #fbe3dc; border-bottom: 1px solid #e8b4a6; }
 .sheet-alert strong { margin-right: 6px; }
 /* 实时预览（观摩退火）：搜索时图纸区画当前排法，这一条只放轮次切换 */
@@ -399,6 +401,8 @@ body.viewer-expanded { overflow: hidden; }
 @media (max-width: 500px) { .preview { padding: 6px 8px; } .preview-note { font-size: 11px; } }
 /* 画布标题栏：生成后直接看到尺寸、利用率、带数、检查结果，最右边复制 */
 .sheet-bar .name { margin-right: 0; flex: 0 1 auto; }
+/* 还没出图、统计那格藏着时按钮也靠右，出图时才不会从左边跳到右边 */
+@media (min-width: 1201px) { .sheet-bar:has(> .sheet-stats[hidden]) > .name { margin-right: auto; } }
 .sheet-stats { display: flex; align-items: baseline; gap: 0; margin-right: auto; min-width: 0; font-size: 12px; color: #acc2da; white-space: nowrap; overflow: hidden; }
 .sheet-stats > span { padding: 0 12px; border-left: 1px solid #3d6084; }
 .sheet-stats b { font: 600 15px/1 var(--num); color: #e6f0ff; margin: 0 2px; font-variant-numeric: tabular-nums; }
@@ -1353,13 +1357,15 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
         <button type="button" class="copy-top viewer-only" id="copy-top" hidden>复制蓝图</button>
         <button type="button" class="like" id="like" hidden>👍 <span id="like-count"></span></button>
       </div>
-      <p class="sheet-alert" id="sheet-alert" role="alert" hidden></p>
-      <div class="preview" id="preview" hidden>
-        <span class="preview-note" id="preview-note">搜索中，看第几轮</span>
-        <div class="preview-tabs" id="preview-tabs" role="group" aria-label="观摩第几轮退火"></div>
-      </div>
       <div class="sheet-workspace">
         <div class="viewer-stage">
+          <div class="sheet-over">
+            <p class="sheet-alert" id="sheet-alert" role="alert" hidden></p>
+            <div class="preview" id="preview" hidden>
+              <span class="preview-note" id="preview-note">搜索中，看第几轮</span>
+              <div class="preview-tabs" id="preview-tabs" role="group" aria-label="观摩第几轮退火"></div>
+            </div>
+          </div>
           <div class="drawing" id="drawing" tabindex="0" role="region" aria-label="图纸预览，拖动移动、点击线路查看简介，按钮或「大图」里滚轮缩放">
             <div class="empty"><strong>点击<span class="on-side">左侧</span><span class="on-top">上方</span>「生成蓝图」</strong><ol class="steps"><li>选目标产物和每分钟产量</li><li>生成蓝图</li><li>复制蓝图，贴进游戏</li></ol></div>
           </div>

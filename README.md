@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.0.5** Pages no longer jump around: in the generator the buttons above the drawing stay put when a blueprint comes out, and the calculator shows up in one piece instead of sliding down while it loads.
 - **4.0.4** The generator page opens faster: the item icons in the target picker are only downloaded when you go to pick a target.
 - **4.0.3** The blueprint viewer and the seed finder now have a short introduction and questions and answers below the tool, in all eight languages.
 - **4.0.2** Share moved to the top right on every page. In the generator and the viewer it downloads a picture of the blueprint. In the calculator it copies a short link (for example `…/calc/?s=1t6001-60`); older links still open. Seed finder star map: smooth zoom.
@@ -173,6 +174,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.0.5** 页面不再乱跳：生成器出图时图纸上方的按钮不挪位置，计算器网慢时整页一次出来，不再往下滑。
 - **4.0.4** 生成器页面打开更快：换目标弹窗里的物品图标改成要用时才下载。
 - **4.0.3** 蓝图预览器、种子查找器页面下方加了简介和常见问题（八种语言）。
 - **4.0.2** 「分享」统一放到每页右上角：生成器、预览器是下载一张蓝图图片，计算器是复制短链接（比如 `…/calc/?s=1t6001-60`），以前的链接照旧能打开。种子查找器星图能连续缩放。

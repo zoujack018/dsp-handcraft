@@ -240,6 +240,7 @@ html:not([lang="zh-CN"]):not([lang="ja"]) .tool-pick { padding-right: 2px; } htm
 .go[aria-disabled="true"], .go[aria-disabled="true"]:hover { color: var(--text-3); background: var(--raised); box-shadow: none; cursor: default; }
 .go-2[aria-disabled="true"], .go-2[aria-disabled="true"]:hover { color: var(--text-3); border-color: var(--line); cursor: default; }
 .go[aria-disabled="true"]:active, .go-2[aria-disabled="true"]:active { transform: none; }
+html.boot .app, html.boot .plans-row { visibility: hidden; } /* 网慢时 calc.js 晚到：先不画清单和左栏，等它画完一次出来，不然上面填进下拉、合计，整块往下跳 */
 .boot .go, .boot .go-2 { transition: none; } /* 刚打开时按钮直接是该有的样子，不从灰慢慢变亮（calc.js 第一次画完去掉 boot） */
 .pick-hint:empty { display: none; }
 .pick-hint.nudge { animation: hint-nudge 1.2s var(--ease); }
@@ -757,6 +758,8 @@ html #lang-hint .hint-x { color: #b4b4b8; }
     // 保险：calc-语言.js 万一没跑到翻译那一步，也别一直不显示
     addEventListener('load', function () { setTimeout(function () { document.documentElement.classList.remove('i18n-wait'); }, 1500); });
   }
+  // 保险：calc.js 万一没跑完，也别一直不显示清单（boot 时藏着，见样式表）
+  addEventListener('load', function () { setTimeout(function () { document.documentElement.classList.remove('boot'); }, 1500); });
   // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），
   // 底下浮一条去浏览器那种语言入口的提示（网站没有那种语言的给英文）；dsphcLangHint 是提示要去的语言，不提示是 false
   var hint = pref && pref !== 'zh' ? pref : 'en';

@@ -66,7 +66,7 @@ let pickMode = { add: true }; // 物品面板这次是添加目标还是更换�
 let inspectId = 0;
 let flat = null; // 正在看的无带蓝图（量产计算器带过来的输入出的，handoff.js 的 beltless）：{ text, zone 蓝图里带子区放在哪, place / moves 图上拖到哪, dom, targets, svg, items, ends, stats, far, issues }；排了自己的一张就清掉
 
-const viewer = createViewer({ box: $('drawing'), enabled: () => true, onSelect: selectRoute, onFactory: selectFactory, onStation: selectStation, onMachine: selectMachine, onClear: clearRoute, onZoom: (n) => $('zoom-label').textContent = `${n}%`, zoomable: () => $('sheet').classList.contains('is-expanded'), drag: { grab: (el) => grabZone(el), move: (dx, dy) => moveZone(dx, dy), end: (ok) => dropZone(ok) } });
+const viewer = createViewer({ box: $('drawing'), enabled: () => true, onSelect: selectRoute, onFactory: selectFactory, onStation: selectStation, onMachine: selectMachine, onClear: clearRoute, onZoom: (n) => $('zoom-label').textContent = `${n}%`, zoomable: () => $('sheet').classList.contains('is-expanded'), topInset: () => document.querySelector('.sheet-over')?.offsetHeight || 0, drag: { grab: (el) => grabZone(el), move: (dx, dy) => moveZone(dx, dy), end: (ok) => dropZone(ok) } });
 
 // ---------- 后台线程（打不开时退回到主线程运行） ----------
 // 有的浏览器不允许本地文件启动后台线程，而且是异步报错；在第一条回复到达之前出错就整体切到主线程。
