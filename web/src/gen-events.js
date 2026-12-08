@@ -1,0 +1,45 @@
+// 生成器发的事件里由结果算出来的几项（格式见 server/report/README.md）：ok 的 result、失败以后接着生成的 prev。
+// 只用页面上已经显示的数（标题栏、图纸参数），没有的写 null
+import { changedKeys } from './telemetry.js';
+
+const ARRAYS = new Set(['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'fuel', 'wind']);
+const num = (v) => (Number.isFinite(v) ? v : null);
+
+/** 后台排出来的一张（有带、一塔一物、各种阵列）→ result；数照标题栏、图纸参数（fillSheetStats、fillTitleBlock） */
+export function planResult(d) {
+  const m = d.metrics ?? {};
+  const ok = !!(d.feasible && d.check?.ok);
+  const warn = ok ? 0 : (d.check?.errors?.length ?? 0) + (d.penalties?.length ?? 0) + (d.validate?.errors?.length ?? 0);
+  const engine = d.array?.plan?.engine;
+  return {
+    w: num(m.width),
+    h: num(m.height),
+    util: Number.isFinite(m.space?.space) ? Math.round(m.space.space * 1000) / 1000 : null,
+    belts: num(m.belts),
+    stations: Array.isArray(d.stations) ? d.stations.length : null,
+    warn,
+    threads: num(d.threads),
+    layout: !d.array ? 'line' : engine === 'tower' || ARRAYS.has(engine) ? engine : 'frac',
+  };
+}
+
+/** 无带蓝图（页面上的 flat：stats 是标题栏那几个数，issues 是检查没过的几条）→ result；没有利用率、线程数 */
+export function flatResult(flat) {
+  const st = flat.stats ?? {};
+  return {
+    w: num(st.width),
+    h: num(st.height),
+    util: null,
+    belts: num(st.belts),
+    stations: flat.zone?.stations?.length ?? 0,
+    warn: flat.issues?.length ?? 0,
+    threads: null,
+    layout: 'flat',
+  };
+}
+
+/** 这次打开里更早一次生成失败了（lastFailed：{ seq, kind, code, params }）→ prev；没有、或是同一次生成里的（超时转无带）不带 */
+export function prevOf(lastFailed, seq, params) {
+  if (!lastFailed || lastFailed.seq === seq) return null;
+  return { seq: lastFailed.seq, kind: lastFailed.kind, code: lastFailed.code, changed: changedKeys(lastFailed.params, params) };
+}

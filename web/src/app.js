@@ -13,6 +13,9 @@ import { initBarScroll } from './bar-scroll.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, BELT_SKIP_FACTOR, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
+import { tracker, reportBase, SESSION } from './telemetry.js';
+import { planResult, flatResult, prevOf } from './gen-events.js';
+import { classify } from '../../src/report-codes.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
@@ -38,6 +41,15 @@ const view = { level: 'all', focus: '', selected: '', factory: '', station: null
 let last = null;
 let busy = false;
 let lastParams = null; // 最近一次排有带的用的设置（失败报告带上）
+// 发给我们服务器的事件（telemetry.js，格式见 server/report/README.md）。seq：这次打开里第几次生成（点「生成蓝图」「强制继续」各算一次，超时转无带还是那一次）
+const events = tracker('gen', APP_VERSION);
+let seq = 0;
+let planSeq = 0; // 后台正在排的那一份有带的是第几次
+let flatSeq = 0; // 最近一次让后台出的无带蓝图是第几次
+let flatT0 = 0; // 它什么时候开始出的
+let shownSeq = 0; // 图上这张是第几次出的（复制、点赞、分享记它）
+let copiedSeq = 0; // 复制过的那一次（每次生成只记第一次复制）
+let lastFailed = null; // 这次打开里最近一次失败 { seq, kind, code, params }：下一次生成带上 prev（改了什么），排出来了就清掉
 let reqId = 0;
 const presses = new Map(); // 每套输入点过几次「生成蓝图」：第几次就用第几个种子（worker.js 的 AGAIN_SEED）
 let catId = 0;
@@ -107,7 +119,7 @@ function startWorker() {
         fallBack();
       } else {
         setStatus(`后台计算出错：${e.message || '未知错误'}`, true);
-        if (busy) reportFail('crash', e.message || '未知错误', null, lastParams);
+        if (busy) reportFail('crash', e.message || '未知错误', null, lastParams, null, planSeq);
         setBusy(false);
       }
     };
@@ -198,6 +210,10 @@ function handle(m) {
     const edits = wait ? flat?.edits : null; // 照拖到的位置重出的：面板里改过的格子接着记
     showFlat(m.data, keep);
     if (edits && flat) flat.edits = edits;
+    if (!wait && !m.data.error && flat) {
+      shownSeq = flatSeq;
+      reportOk(flatSeq, flatReq?.params, performance.now() - flatT0, flatResult(flat));
+    }
     wait?.(m.data);
   } else if (m.type === 'patched') {
     patchWaiters.get(m.id)?.(m.data);
@@ -1579,6 +1595,7 @@ $('spec').addEventListener('submit', (e) => {
     return;
   }
   saveSettings();
+  seq++;
   if (flatMode()) return genFlat(); // 排法选了无带生成（量产计算器「生成无带蓝图」带过来的也是）：出无带蓝图
   const params = buildParams();
   if (!directMode()) return plan(params); // 一塔一物、消耗页的阵列不用搜，不看预计用时
@@ -1607,7 +1624,7 @@ function skipToFlat(params, seconds) {
   presses.set(key, params.again + 1);
   dropPaused();
   forcedParams = params;
-  flatFallback(`这条线预计要排 ${fmt(Math.ceil(seconds))} 秒，已经自动改成无带模式，无带模式会使用更少的传送带。`);
+  flatFallback(`这条线预计要排 ${fmt(Math.ceil(seconds))} 秒，已经自动改成无带模式，无带模式会使用更少的传送带。`, seq);
 }
 /** 排有带的最多排多久（limits.js 的 BELT_TIME_LIMIT_MS，按档位）：用户的电脑上标准档 50 秒、美观档 100 秒，别的电脑乘 machineFactor */
 function beltTimeLimit(effort) {
@@ -1627,19 +1644,20 @@ function beltTimeout(id, params, t0) {
   if (!busy || id !== reqId) return;
   const ms = Math.round(performance.now() - t0);
   const sec = Math.round(ms / 1000);
-  reportFail('error', `排有带的超时：${sec} 秒没排完（${params.effort} 时限 ${Math.round(beltTimeLimit(params.effort) / 1000)} 秒），改出无带蓝图`, [`测速 ${benchMs == null ? '-' : Math.round(benchMs)} 毫秒，${navigator.hardwareConcurrency || '?'} 个线程`], params, ms);
+  reportFail('error', `排有带的超时：${sec} 秒没排完（${params.effort} 时限 ${Math.round(beltTimeLimit(params.effort) / 1000)} 秒），改出无带蓝图`, [`测速 ${benchMs == null ? '-' : Math.round(benchMs)} 毫秒，${navigator.hardwareConcurrency || '?'} 个线程`], params, ms, planSeq);
   setBusy(false);
   const why = `有带的排了 ${fmt(sec)} 秒还没排完，已经自动改成无带模式，无带模式会使用更少的传送带。`;
   send({ type: 'pause', id });
+  const s = planSeq;
   const timer = setTimeout(() => {
     if (pauseWait?.id !== id) return;
     pauseWait = null;
     restartWorker();
     reqId++; // 迟到的进度、结果都不认
     forcedParams = params;
-    flatFallback(why);
+    flatFallback(why, s);
   }, 3000);
-  pauseWait = { id, params, why, timer };
+  pauseWait = { id, params, why, timer, seq: s };
 }
 /** 后台暂停好了（worker.js 的 pause）：出无带蓝图，说明框左下角「强制继续」接着排这一份 */
 function onPaused(id) {
@@ -1647,9 +1665,9 @@ function onPaused(id) {
   clearTimeout(pauseWait.timer);
   pausedPlan = { id, params: pauseWait.params };
   forcedParams = null;
-  const { why } = pauseWait;
+  const { why, seq: s } = pauseWait;
   pauseWait = null;
-  flatFallback(why);
+  flatFallback(why, s);
 }
 /** 不要暂停着的那一份了（排别的、关了说明框没点强制继续）：让后台停掉，放掉它占的内存 */
 function dropPaused() {
@@ -1661,9 +1679,9 @@ function dropPaused() {
   pausedPlan = null;
   forcedParams = null;
 }
-/** 改出无带蓝图，弹窗说为什么、怎么用；左下角「强制继续」每次都在，所以每次超时都弹 */
-function flatFallback(why) {
-  genFlat();
+/** 改出无带蓝图（还算第 s 次生成），弹窗说为什么、怎么用；左下角「强制继续」每次都在，所以每次超时都弹 */
+function flatFallback(why, s) {
+  genFlat(s);
   $('flat-why').textContent = why;
   $('flat-dialog').showModal();
 }
@@ -1675,6 +1693,7 @@ $('flat-force').addEventListener('click', () => {
     const { id, params } = pausedPlan;
     pausedPlan = null;
     lastParams = params;
+    planSeq = ++seq;
     reqId = id; // 接着认这一份的进度和结果
     setBusy(true);
     send({ type: 'resume', id });
@@ -1682,7 +1701,9 @@ $('flat-force').addEventListener('click', () => {
   }
   const p = forcedParams;
   forcedParams = null;
-  if (p) plan(p, { force: true });
+  if (!p) return;
+  seq++;
+  plan(p, { force: true });
 });
 // 关了说明框（知道了、×、Esc）没点强制继续：暂停着的那一份不要了（点强制继续时它已经接着排了，这里没东西）
 $('flat-dialog').addEventListener('close', () => {
@@ -1698,6 +1719,7 @@ function plan(params, { force = false } = {}) {
     presses.set(key, params.again + 1);
   }
   lastParams = params;
+  planSeq = seq;
   setBusy(true);
   reqId++;
   send({ type: 'plan', id: reqId, params });
@@ -1729,6 +1751,7 @@ function finish(d) {
     return;
   }
   resetLike(); // 一次生成点一次赞
+  shownSeq = planSeq;
   show(d);
   goalNote(d.goal);
   // 排好一张：嵌在别的网页里时由 bridge.js 转告那边做的是哪几样（量产计算器把它们标成已完成，见 handoff.js）
@@ -1797,8 +1820,10 @@ function requestBeltless(req) {
 }
 /** 图上现在拖到的地方：不接站是带子区放在哪，接了站是各块（照默认位置）挪的格数 */
 const arrangement = () => (!flat?.zone ? {} : flat.zone.parts ? { partShift: flat.zone.parts.map((p, k) => [p.shift[0] + flat.moves[k][0], p.shift[1] + flat.moves[k][1]]) } : { zoneAt: flat.place });
-/** 点「生成蓝图」：照现在的设置出；接不接站没变的话，图上拖过的位置留着（放不下了后台照默认的放） */
-function genFlat() {
+/** 点「生成蓝图」：照现在的设置出（第 s 次生成）；接不接站没变的话，图上拖过的位置留着（放不下了后台照默认的放） */
+function genFlat(s = seq) {
+  flatSeq = s;
+  flatT0 = performance.now();
   const params = buildParams();
   const same = !!flat && flatReq?.params.station === params.station;
   flatKeep = !!flat;
@@ -1818,7 +1843,7 @@ function regenFlat() {
 function showFlat(data, keepView = false) {
   if (data.error) {
     setStatus(`无带蓝图没生成出来：${data.error}`, true);
-    reportFail('beltless', data.error, null, flatReq?.params);
+    reportFail('beltless', data.error, null, flatReq?.params, null, flatSeq);
     return;
   }
   const parts = data.zone?.parts ?? null;
@@ -2713,6 +2738,10 @@ $('copy').addEventListener('click', async () => {
   }
   loading(false);
   for (const b of [$('copy'), $('copy-top')]) b.textContent = '已复制';
+  if (shownSeq && copiedSeq !== shownSeq) {
+    copiedSeq = shownSeq;
+    events.send('copy', { seq: shownSeq });
+  }
   if (flat) window.dispatchEvent(new CustomEvent('dsphc-done', { detail: { targets: flat.targets, ok: !flat.issues.length, kind: 'beltless' } }));
   showLike();
   setTimeout(() => {
@@ -2732,41 +2761,46 @@ $('tool-view')?.addEventListener('click', () => {
   }
 });
 
-// ---------- 点赞：括号里是全站的总数；一次生成点一次 ----------
-// ---------- 生成失败报告：发到我们自己的服务器（server/report，Cloudflare Worker + D1），统计哪些线、哪种设置出问题，好知道先修什么 ----------
-// 只带设置、报错、版本、站点名，不带个人信息；常见问题里写明了。本地文件、localhost 打开的不发（开发时用 localStorage 的 REPORT_TEST 打开）
-const REPORT_URL = 'https://dspbp-report.zoujack018.workers.dev/report';
-const REPORT_TEST = 'dsp-handcraft:report-test';
+// ---------- 生成的结果发到我们自己的服务器（server/report，Cloudflare Worker + D1）：哪些线、哪种设置出问题，排出来的什么样，好知道先修什么 ----------
+// 只带设置、报错、结果的几个数、版本、站点名，不带个人信息；常见问题里写明了。本地文件、localhost 打开的不发（telemetry.js 的 reportOn）
 const reported = new Set(); // 同一种失败、同一份设置，打开页面期间只报一次（连点「生成蓝图」不刷）
-function reportOn() {
-  try {
-    if (localStorage.getItem(REPORT_TEST)) return true;
-  } catch {
-    /* 读不到就按站点判断 */
-  }
-  return location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.hostname.endsWith('.localhost');
+/** 预告里这份设置的建筑数（和 params 对得上才有） */
+function forecastMachines(params) {
+  const { again, ...same } = params ?? {};
+  return forecastData && forecastData.key === JSON.stringify(same) ? forecastData.machines ?? null : null;
 }
-/** kind：error 没排出来 / infeasible 不可行 / check 独立检查没过 / beltless 无带蓝图没出来 / crash 后台线程崩了 */
-function reportFail(kind, msg, details, params, ms) {
+/** 第 s 次生成没排成。kind：error 没排出来 / infeasible 不可行 / check 独立检查没过 / beltless 无带蓝图没出来 / crash 后台线程崩了 */
+function reportFail(kind, msg, details, params, ms, s) {
   try {
-    if (!reportOn()) return;
+    msg = String(msg ?? '').slice(0, 600);
+    const code = classify({ kind, msg, params }).code;
+    const prev = prevOf(lastFailed, s, params);
+    lastFailed = { seq: s, kind, code, params };
     const { again, ...same } = params ?? {};
     const key = `${kind}|${JSON.stringify(same)}`;
     if (reported.has(key)) return;
     reported.add(key);
-    const body = JSON.stringify({
-      kind,
-      version: APP_VERSION,
-      lang: window.dsphcLang,
-      host: location.hostname,
-      msg: String(msg ?? '').slice(0, 600),
+    events.send(kind, {
+      seq: s,
+      msg,
       details: details?.length ? details.slice(0, 8) : null,
+      code,
       targets: params?.targets ?? null,
-      machines: forecastData && forecastData.key === JSON.stringify(same) ? forecastData.machines ?? null : null,
-      ms: Number.isFinite(ms) ? ms : null,
+      machines: forecastMachines(params),
+      ms: Number.isFinite(ms) ? Math.round(ms) : null,
       params: params ?? null,
+      prev,
     });
-    if (!navigator.sendBeacon?.(REPORT_URL, body)) fetch(REPORT_URL, { method: 'POST', body, mode: 'no-cors', keepalive: true }).catch(() => {});
+  } catch {
+    /* 报不出去不影响页面 */
+  }
+}
+/** 第 s 次生成排出来了（有带、无带、一塔一物、阵列）：result 是 gen-events.js 的 planResult / flatResult */
+function reportOk(s, params, ms, result) {
+  try {
+    const prev = prevOf(lastFailed, s, params);
+    lastFailed = null;
+    events.send('ok', { seq: s, targets: params?.targets ?? null, machines: forecastMachines(params), ms: Number.isFinite(ms) ? Math.round(ms) : null, params: params ?? null, result, prev });
   } catch {
     /* 报不出去不影响页面 */
   }
@@ -2795,9 +2829,11 @@ function reportFail(kind, msg, details, params, ms) {
     const params = $('fb-goal').checked ? buildParams() : null;
     const body = JSON.stringify({
       kind: 'feedback',
+      page: 'gen',
       version: APP_VERSION,
       lang: window.dsphcLang,
       host: location.hostname,
+      session: SESSION,
       msg: msg.slice(0, 4000),
       details: $('fb-device').checked ? device() : null,
       targets: params?.targets ?? null,
@@ -2807,7 +2843,7 @@ function reportFail(kind, msg, details, params, ms) {
     $('fb-send').disabled = true;
     say('发送中…');
     try {
-      const r = await fetch(REPORT_URL, { method: 'POST', body });
+      const r = await fetch(`${reportBase()}/report`, { method: 'POST', body });
       if (!r.ok) throw new Error(String(r.status));
       $('fb-text').value = '';
       say('已发送，谢谢！');
@@ -2818,55 +2854,23 @@ function reportFail(kind, msg, details, params, ms) {
     }
   });
 }
-/** 排有带的回来了：没排出来、不可行、独立检查没过的各报一次 */
+/** 排有带的回来了（第 planSeq 次）：没排出来、不可行、独立检查没过的各报一次，排出来了报 ok */
 function reportResult(d) {
-  if (d.error) return reportFail('error', d.error, d.suggestRaw ? [`建议外部供应：${d.suggestRaw}`] : null, lastParams, d.ms);
+  const s = planSeq;
+  if (d.error) return reportFail('error', d.error, d.suggestRaw ? [`建议外部供应：${d.suggestRaw}`] : null, lastParams, d.ms, s);
   if (!d.feasible) {
     const msgs = [...(d.penalties ?? []).map((p) => p.msg), ...(d.validate?.errors ?? [])];
-    return reportFail('infeasible', msgs[0] ?? '不可行', msgs.slice(1), lastParams, d.ms);
+    return reportFail('infeasible', msgs[0] ?? '不可行', msgs.slice(1), lastParams, d.ms, s);
   }
-  if (!d.check?.ok) reportFail('check', d.check.errors[0] ?? '检查没过', d.check.errors.slice(1), lastParams, d.ms);
+  if (!d.check?.ok) return reportFail('check', d.check.errors[0] ?? '检查没过', d.check.errors.slice(1), lastParams, d.ms, s);
+  reportOk(s, lastParams, d.ms, planResult(d));
 }
 
-// 点赞总数存在公共计数服务上（全站共享，不记人），换地方改这里。所有生成方案共用一个数（用户 2026/12/05）：新点的都记在 likes；
-// 无带蓝图以前另记在 beltless-likes，那边不再加，显示时加进来
-const LIKES = { base: 'https://abacus.jasoncameron.dev', ns: 'dsp-handcraft', key: 'likes', old: ['beltless-likes'] };
+// ---------- 点赞：括号里是全站的总数（我们自己的服务器记，telemetry.js 的 likes / like）；一次生成点一次 ----------
 let likes = null; // 显示的总数，没取到时为空
-let likesMain = null; // likes 那个计数
-let likesOld = null; // 不再加的那几个计数的和
 let likedThis = false; // 这一次生成的结果点过了
 function renderLike() {
   $('like-count').textContent = `${likedThis ? '已赞' : '点赞'}${likes == null ? '' : ` (${likes})`}`;
-}
-function sumLikes() {
-  if (likesMain == null || likesOld == null) return;
-  likes = likesMain + likesOld;
-  renderLike();
-}
-/** 问计数服务：get 只读（还没人点过时是 404，算 0），hit 加一再回这个计数的数；连不上就算了，不报错 */
-const askCounter = (op, key) =>
-  fetch(`${LIKES.base}/${op}/${LIKES.ns}/${key}`, { cache: 'no-store', referrerPolicy: 'no-referrer' })
-    .then((r) => (op === 'get' && r.status === 404 ? { value: 0 } : r.json()))
-    .then((j) => (Number.isFinite(j?.value) ? j.value : null));
-function askLikes(op) {
-  try {
-    if (op === 'hit')
-      askCounter('hit', LIKES.key)
-        .then((v) => {
-          if (v == null) return;
-          likesMain = v;
-          sumLikes();
-        })
-        .catch(() => {});
-    else
-      Promise.all([askCounter('get', LIKES.key).catch(() => null), ...LIKES.old.map((k) => askCounter('get', k).catch(() => 0))]).then(([main, ...old]) => {
-        if (likesMain == null) likesMain = main; // 点过以后才回来的 get 不认
-        likesOld = old.reduce((n, x) => n + (x ?? 0), 0);
-        sumLikes();
-      });
-  } catch {
-    /* 没有 fetch 的老浏览器 */
-  }
 }
 /** 出了新的一张：重新可点，但先藏着，复制了蓝图才露出来 */
 function resetLike() {
@@ -2885,9 +2889,13 @@ $('like').addEventListener('click', () => {
   if (likedThis) return;
   likedThis = true;
   $('like').disabled = true;
-  if (likes != null) likes++; // 先当点上了（连不上也一样），服务回了总数再换成它的
+  if (likes != null) likes++; // 先当点上了（连不上也一样），服务器回了总数再换成它的
   renderLike();
-  askLikes('hit');
+  events.like({ seq: shownSeq || null }).then((v) => {
+    if (v == null) return;
+    likes = v;
+    renderLike();
+  });
 });
 
 // 标题栏里「需注意」点一下跳到检查
@@ -2946,12 +2954,16 @@ function syncShare() {
   $('share-btn').disabled = !shareImageArgs();
 }
 new MutationObserver(syncShare).observe($('drawing'), { childList: true });
-wireImageShare($('share-btn'), shareImageArgs);
+wireImageShare($('share-btn'), shareImageArgs, () => events.send('share', { seq: shownSeq || null, detail: 'image' }));
 
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次
 let handoff = readHandoff(location.hash);
-askLikes('get');
+events.likes().then((v) => {
+  if (v == null || likes != null) return; // 点过赞、先回了总数的，不认这个
+  likes = v;
+  renderLike();
+});
 function applyHandoff() {
   state.targets = handoff.targets.map((t) => ({ ...t }));
   state.legacyTarget = null; // 带过来的目标为准，存着的老写法不再拿来换

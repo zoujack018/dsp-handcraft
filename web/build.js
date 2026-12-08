@@ -16,6 +16,7 @@ import * as esbuild from 'esbuild';
 import { sitePage, calcPage, viewerPage, seedPage, sitemap, robots, LANGS } from './site.js';
 import { MAINTAINED } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
+import pkg from '../package.json' with { type: 'json' };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = async (entry, define = {}) => {
@@ -113,7 +114,17 @@ for (const lang of Object.keys(LANGS)) {
 const calcDir = path.join(root, 'web/calc');
 const calcFiles = fs.readdirSync(calcDir).filter((f) => !f.endsWith('.py') && !f.startsWith('.') && f !== 'index.html');
 fs.mkdirSync(path.join(root, 'calc'), { recursive: true });
-for (const f of calcFiles) fs.copyFileSync(path.join(calcDir, f), path.join(root, 'calc', f));
+// calc.js 填上网页版本（发事件带的，/*__VERSION__*/null 换成版本号）
+const VERSION_SLOT = '/*__VERSION__*/null';
+for (const f of calcFiles) {
+  if (f !== 'calc.js') {
+    fs.copyFileSync(path.join(calcDir, f), path.join(root, 'calc', f));
+    continue;
+  }
+  const src = fs.readFileSync(path.join(calcDir, f), 'utf8');
+  if (!src.includes(VERSION_SLOT)) throw new Error(`calc.js 里没有 ${VERSION_SLOT}`);
+  fs.writeFileSync(path.join(root, 'calc', f), src.replace(VERSION_SLOT, () => JSON.stringify(pkg.version)));
+}
 for (const [l, src] of Object.entries(calcLangs)) fs.writeFileSync(path.join(root, `calc/calc-${l}.js`), src);
 fs.writeFileSync(path.join(root, 'calc/calc-ext.js'), calcExt);
 const calcHtml = fs.readFileSync(path.join(calcDir, 'index.html'), 'utf8');

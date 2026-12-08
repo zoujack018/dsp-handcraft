@@ -59,6 +59,16 @@ export const ABOUT_ES = {
         q: 'Solo quiero calcular las proporciones, sin plano',
         a: ['Usa la [calculadora de producción](calc/): elige los objetivos y la producción por minuto, y verás cuántos edificios de cada tipo hacen falta, cuántas materias primas y el consumo eléctrico aproximado. Cuando tengas la línea calculada, "Generar plano" la trae de vuelta aquí para distribuirla.'],
       },
+      {
+        q: '¿Recopilan mis datos?',
+        a: [
+          'No recopilamos datos personales ni direcciones IP.',
+          'Para saber qué hay que arreglar, la página envía unos pocos registros anónimos:',
+          'si una generación funcionó o falló, los ajustes usados y cuánto tardó.',
+          'Las copias, los «me gusta» y qué imagen se compartió.',
+          'No se envía nada desde una copia abierta en tu propio ordenador.',
+        ],
+      },
     ],
   },
   // 量产计算器
@@ -82,6 +92,16 @@ export const ABOUT_ES = {
       {
         q: '¿De dónde salen los datos de las recetas?',
         a: [`Los datos de las recetas y la interfaz vienen de [DSQ](${DSQ}), una calculadora de código abierto (GPL-3.0) para Dyson Sphere Program.`],
+      },
+      {
+        q: '¿Recopilan mis datos?',
+        a: [
+          'No recopilamos datos personales ni direcciones IP.',
+          'Para saber qué hay que arreglar, la página envía unos pocos registros anónimos:',
+          'si una generación funcionó o falló, los ajustes usados y cuánto tardó.',
+          'Las copias, los «me gusta» y qué imagen se compartió.',
+          'No se envía nada desde una copia abierta en tu propio ordenador.',
+        ],
       },
     ],
   },

@@ -1,6 +1,6 @@
 // 蓝图预览器的页面逻辑：玩家贴一段蓝图字符串，解开（src/vendor/codec/parser.js）、画出来（beltless.js 的预览器画法），
 // 左栏写这张图的名字、大小、用电、产出和原料、要备的建筑（src/view/summary.js）；图纸上面那排下拉换熔炉、制造台、传送带的等级
-// （src/codec/retier.js，只改建筑编号和模型号），复制的是换过的。全在这个页面里算，不发到哪里。
+// （src/codec/retier.js，只改建筑编号和模型号），复制的是换过的。全在这个页面里算，蓝图不发到哪里（只在点「分享」时记一条，telemetry.js）。
 import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { beltlessSvg } from './beltless.js';
 import { createViewer } from './viewer.js';
@@ -16,6 +16,8 @@ import { BEACON_ID } from '../../src/codec/beacon.js';
 import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../../src/gamedata.js';
 import { fmtWatts } from '../../src/metrics/energy.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
+import { version } from '../../package.json';
+import { tracker } from './telemetry.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -732,7 +734,8 @@ function shareImageArgs() {
   return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: own && own !== '新蓝图' ? own : main ? tr(main) : $('sheet-name').textContent };
 }
 new MutationObserver(() => ($('share-btn').disabled = !shareImageArgs())).observe($('drawing'), { childList: true });
-wireImageShare($('share-btn'), shareImageArgs);
+const events = tracker('view', version);
+wireImageShare($('share-btn'), shareImageArgs, () => events.send('share', { detail: 'image' }));
 
 // ---------- 开页 ----------
 initHead();

@@ -186,9 +186,9 @@ export async function downloadImage({ svg, box, title, name }) {
 
 /**
  * 页头的「分享」按钮接上下载：点了按钮先禁用，好了字变「已下载」两秒再变回；出错（画不出来）按钮恢复原样，页面不崩。
- * get() 返回 downloadImage 要的那几样，没有图纸时返回 null
+ * get() 返回 downloadImage 要的那几样，没有图纸时返回 null；onShare() 下载好了以后调（记一条分享）
  */
-export function wireImageShare(btn, get) {
+export function wireImageShare(btn, get, onShare) {
   const label = btn.querySelector('span');
   btn.addEventListener('click', async () => {
     const args = get();
@@ -197,6 +197,7 @@ export function wireImageShare(btn, get) {
     btn.disabled = true;
     try {
       await downloadImage(args);
+      onShare?.();
       label.textContent = '已下载';
       clearTimeout(btn.timer);
       btn.timer = setTimeout(() => (label.textContent = '分享'), 2000);

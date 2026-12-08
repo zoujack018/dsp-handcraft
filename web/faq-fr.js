@@ -59,6 +59,16 @@ export const ABOUT_FR = {
         q: 'Je veux seulement calculer les ratios, sans plan',
         a: ['Utilisez le [calculateur de production](calc/): choisissez les cibles et la production par minute, et il indique le nombre de machines de chaque type, la quantité de matières premières et la consommation électrique approximative. Une fois la ligne calculée, «\u00a0Générer le plan\u00a0» la ramène ici pour la disposer.'],
       },
+      {
+        q: 'Collectez-vous mes données?',
+        a: [
+          'Aucune information personnelle, et aucune adresse IP.',
+          'Pour savoir ce qu\'il faut corriger, la page envoie quelques données anonymes:',
+          'si une génération a réussi ou échoué, les réglages utilisés et la durée.',
+          'Les copies, les mentions « j\'aime » et l\'image partagée.',
+          'Rien n\'est envoyé depuis une copie ouverte sur votre ordinateur.',
+        ],
+      },
     ],
   },
   // 量产计算器
@@ -82,6 +92,16 @@ export const ABOUT_FR = {
       {
         q: "D'où viennent les données des recettes?",
         a: [`Les données des recettes et l'interface viennent de [DSQ](${DSQ}), un calculateur open source (GPL-3.0) pour Dyson Sphere Program.`],
+      },
+      {
+        q: 'Collectez-vous mes données?',
+        a: [
+          'Aucune information personnelle, et aucune adresse IP.',
+          'Pour savoir ce qu\'il faut corriger, la page envoie quelques données anonymes:',
+          'si une génération a réussi ou échoué, les réglages utilisés et la durée.',
+          'Les copies, les mentions « j\'aime » et l\'image partagée.',
+          'Rien n\'est envoyé depuis une copie ouverte sur votre ordinateur.',
+        ],
       },
     ],
   },

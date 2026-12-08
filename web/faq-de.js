@@ -59,6 +59,16 @@ export const ABOUT_DE = {
         q: 'Ich brauche nur die Mengenverhältnisse, keinen Bauplan',
         a: ['Nimm den [Produktionsrechner](calc/): Wähle Ziele und Mengen pro Minute, und er listet auf, wie viele Anlagen jeder Art, welche Mengen an Rohstoffen und ungefähr wie viel Strom du brauchst. Mit „Bauplan erstellen“ kommt die berechnete Linie zum Anordnen hierher zurück.'],
       },
+      {
+        q: 'Sammelt ihr meine Daten?',
+        a: [
+          'Keine persönlichen Daten und keine IP-Adressen.',
+          'Um zu wissen, was verbessert werden muss, sendet die Seite einige anonyme Einträge:',
+          'Ob eine Erzeugung geklappt hat oder fehlgeschlagen ist, welche Einstellungen genutzt wurden und wie lange es gedauert hat.',
+          'Kopien, Likes und welches Bild geteilt wurde.',
+          'Von einer Kopie, die auf deinem eigenen Rechner geöffnet wird, wird nichts gesendet.',
+        ],
+      },
     ],
   },
   // 量产计算器
@@ -82,6 +92,16 @@ export const ABOUT_DE = {
       {
         q: 'Woher stammen die Entwurfsdaten?',
         a: [`Die Entwurfsdaten und die Oberfläche stammen von [DSQ](${DSQ}), einem Open-Source-Produktionsrechner für Dyson Sphere Program (GPL-3.0).`],
+      },
+      {
+        q: 'Sammelt ihr meine Daten?',
+        a: [
+          'Keine persönlichen Daten und keine IP-Adressen.',
+          'Um zu wissen, was verbessert werden muss, sendet die Seite einige anonyme Einträge:',
+          'Ob eine Erzeugung geklappt hat oder fehlgeschlagen ist, welche Einstellungen genutzt wurden und wie lange es gedauert hat.',
+          'Kopien, Likes und welches Bild geteilt wurde.',
+          'Von einer Kopie, die auf deinem eigenen Rechner geöffnet wird, wird nichts gesendet.',
+        ],
       },
     ],
   },

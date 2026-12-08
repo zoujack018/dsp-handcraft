@@ -7,6 +7,8 @@ import { createGalaxy, starKind, starKindName, nearestStar, themeName, itemName 
 import { parseSeedInput, parseHash, formatHash, pad8, RESOURCE_OPTIONS, STAR_MIN, STAR_MAX, DEFAULTS } from './seed-input.js';
 import { scanRange, emptyWish, activeRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM } from './seed-scan.js';
 import { BIRTH_PLANETS } from './seed-birth.js';
+import { tracker } from './telemetry.js';
+import { version } from '../../package.json';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -1478,9 +1480,12 @@ $('res').addEventListener('change', () => {
   state.resource = Number($('res').value);
   compute(true);
 });
-// 分享：复制这一页的地址（种子、星数、资源、筛选都在 # 后面，formatHash）。左栏的「复制分享链接」和页头右上角的「分享」一样
+// 分享：复制这一页的地址（种子、星数、资源、筛选都在 # 后面，formatHash）。左栏的「复制分享链接」和页头右上角的「分享」一样；
+// 点了记一条分享（telemetry.js，不带地址）
+const events = tracker('seed', version);
 async function copyPageUrl(label, back) {
   const url = location.href;
+  events.send('share', { detail: 'link' });
   try {
     await navigator.clipboard.writeText(url);
   } catch {

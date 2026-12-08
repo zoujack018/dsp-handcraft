@@ -1826,6 +1826,41 @@ function picked(res, fn) {
 }
 const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ?? res.raw.find((x) => x.name === name)?.need ?? 0;
 
+// ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
+// 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
+const SITE_VERSION = "4.0.6"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
+function storedReport(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+/** 网站上发，本地文件、localhost 不发（开发时 localStorage 的 dsp-handcraft:report-test 打开） */
+function reportOn() {
+  if (storedReport('dsp-handcraft:report-test')) return true;
+  return location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.hostname.endsWith('.localhost');
+}
+const SESSION = (() => {
+  try {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  } catch {
+    return Math.random().toString(36).slice(2, 14);
+  }
+})();
+/** 发一条（发不出去就算了，不影响页面） */
+function track(kind, fields = {}) {
+  try {
+    if (!reportOn()) return;
+    const body = JSON.stringify({ kind, page: 'calc', version: SITE_VERSION, lang: window.dsphcLang ?? null, host: location.hostname, session: SESSION, ...fields });
+    const url = `${storedReport('dsp-handcraft:report-url') || REPORT_BASE}/report`;
+    if (!navigator.sendBeacon?.(url, body)) fetch(url, { method: 'POST', body, mode: 'no-cors', keepalive: true }).catch(() => {});
+  } catch {
+    /* 报不出去不影响页面 */
+  }
+}
+
 // ---------- 生成蓝图：带到同目录的蓝图生成器 generator.html（#plan= 的写法见 web/src/handoff.js，同 DSQ 的 Scripts/handcraft-link.js） ----------
 
 const MAKERS = {
@@ -1892,6 +1927,7 @@ function openBlueprint() {
   const plan = picked(last, blueprintPlan);
   if (!plan) return;
   plan.auto = false; // 蓝图页先只填好，等用户改好数量自己点「生成蓝图」
+  track('calc', { detail: 'belt', targets: plan.targets.map((t) => ({ target: t.id ?? t.target, rate: t.rate })) });
   openGenerator(plan);
 }
 /**
@@ -1949,6 +1985,7 @@ function sharePlanOf(res) {
   return plan;
 }
 async function copyShare(b) {
+  track('share', { detail: 'link' });
   const plan = sharePlanOf(last);
   const code = plan && SHARE_CODE?.encodeShare(plan);
   const url = `${location.origin}${location.pathname}${code ? `?s=${code}` : ''}`;
@@ -2074,6 +2111,7 @@ function makeBeltless() {
     const perBelt = { 1: 360, 2: 720, 3: 1800 }[plan.belt] * Number(plan.pile);
     for (const t of plan.targets) t.rate = Number((Math.ceil(t.rate / perBelt * 100 - 1e-9) / 100 * perBelt).toFixed(3));
   } else plan.beltless = true;
+  track('calc', { detail: plan.tower ? 'tower' : 'beltless', targets: plan.targets.map((t) => ({ target: t.id ?? t.target, rate: t.rate })) });
   openGenerator(plan);
 }
 

@@ -62,6 +62,10 @@ export const ABOUT = {
           q: '我只想算配比，不要蓝图',
           a: ['用[量产计算器](calc/)：选目标和每分钟产量，列出每种设备要几台、要多少原料、大约用多少电。算好的产线点「生成蓝图」就带回这里排。'],
         },
+        {
+          q: '会收集我的数据吗？',
+          a: ['不收个人信息，不记 IP。', '为了知道哪里要改，页面会发几样匿名记录：', '生成成功还是失败、用的设置、用了多久。', '复制、点赞、分享了哪张图。', '本地打开的不发。'],
+        },
       ],
     },
     en: {
@@ -118,6 +122,10 @@ export const ABOUT = {
           q: 'I only want the ratios, not a blueprint',
           a: ['Use the [production calculator](calc/): pick targets and rates per minute and it lists how many of each building, how much raw material and roughly how much power you need. From there, Generate blueprint brings the line back here.'],
         },
+        {
+          q: 'Do you collect my data?',
+          a: ['No personal information, and no IP addresses.', 'To learn what needs fixing, the page sends a few anonymous records:', 'Whether a generation worked or failed, the settings used, and how long it took.', 'Copies, likes, and which picture was shared.', 'Nothing is sent from a copy opened on your own computer.'],
+        },
       ],
     },
   },
@@ -144,6 +152,10 @@ export const ABOUT = {
           q: '配方数据从哪来？',
           a: [`配方数据和界面来自[戴森球计划量产量化计算器（DSQ）](${DSQ})，开源（GPL-3.0）。`],
         },
+        {
+          q: '会收集我的数据吗？',
+          a: ['不收个人信息，不记 IP。', '为了知道哪里要改，页面会发几样匿名记录：', '生成成功还是失败、用的设置、用了多久。', '复制、点赞、分享了哪张图。', '本地打开的不发。'],
+        },
       ],
     },
     en: {
@@ -166,6 +178,10 @@ export const ABOUT = {
         {
           q: 'Where does the recipe data come from?',
           a: [`The recipe data and the interface come from [DSQ](${DSQ}), an open-source (GPL-3.0) Dyson Sphere Program calculator.`],
+        },
+        {
+          q: 'Do you collect my data?',
+          a: ['No personal information, and no IP addresses.', 'To learn what needs fixing, the page sends a few anonymous records:', 'Whether a generation worked or failed, the settings used, and how long it took.', 'Copies, likes, and which picture was shared.', 'Nothing is sent from a copy opened on your own computer.'],
         },
       ],
     },
