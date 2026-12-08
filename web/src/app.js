@@ -782,13 +782,14 @@ function syncPills() {
 
 // ---------- 物品面板（弹窗） ----------
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-// 物品图示：默认是自绘线条图形；icons/ 目录里有对应 png 时用图片
-function pic(x) {
+// 物品图示：默认是自绘线条图形；icons/ 目录里有对应 png 时用图片。lazy：看得见了才去取（物品面板那一百多格，弹窗没开时不取）
+function pic(x, lazy = false) {
+  const late = lazy ? ' loading="lazy"' : '';
   const c = x.icon !== undefined ? x : catalog.find((y) => y.name === x.name) || x;
   // 图片缺失时删掉 img，后面紧跟的线条图形就会显示出来
   const src = window.DSPHC?.icon?.(c); // 嵌在别的网页里时由那边给图标（见下面的 dsphc-icons）
-  if (src) return `<img class="gl pic" src="${esc(src)}" alt="" onerror="this.remove()">${glyphSvg(x)}`;
-  if (iconMode && c.icon) return `<img class="gl pic" src="${ICONS}${esc(c.icon)}.png" alt="" onerror="this.remove()">${glyphSvg(x)}`;
+  if (src) return `<img class="gl pic" src="${esc(src)}" alt=""${late} onerror="this.remove()">${glyphSvg(x)}`;
+  if (iconMode && c.icon) return `<img class="gl pic" src="${ICONS}${esc(c.icon)}.png" alt=""${late} onerror="this.remove()">${glyphSvg(x)}`;
   return glyphSvg(x);
 }
 /** 图纸上原料入口旁边的物品图标（drawing.js 的 icon）：图片和物品面板同一个来源，没有图片就用线条图形；以 (0, 0) 为中心、0.8 格见方 */
@@ -800,7 +801,7 @@ function drawIcon(itemId) {
   const { id, fill } = glyphOf(it);
   return `<svg x="-0.4" y="-0.4" width="0.8" height="0.8" viewBox="0 0 24 24"><use href="#g-${id}" style="--fill:${fill}" stroke="${FINE}" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
-const tileInner = (it) => `${pic(it)}<span class="nm">${esc(it.name)}</span>`;
+const tileInner = (it) => `${pic(it, true)}<span class="nm">${esc(it.name)}</span>`;
 // 英文模式下，蓝图自带的名字和说明也换成英文（建筑数据不动），贴进游戏的蓝图库里看得懂；中文模式原样
 const outBlueprint = (str) => {
   const tr = window.dsphcTr;
@@ -938,6 +939,9 @@ function openPicker(mode) {
   $('find').focus();
 }
 $('goal-add').addEventListener('click', () => openPicker({ add: true }));
+// 鼠标挪到目标那一块、或焦点进去时先把物品面板的图标取回来，弹窗一开就有图
+const warmTiles = () => $('slots').querySelectorAll('img[loading="lazy"]').forEach((x) => (x.loading = 'eager'));
+for (const ev of ['pointerenter', 'focusin']) for (const id of ['goal-add', 'goals']) $(id).addEventListener(ev, warmTiles);
 $('goals').addEventListener('click', (e) => {
   const pick = e.target.closest('.target-btn[data-i]');
   if (pick) return openPicker({ index: Number(pick.dataset.i) });

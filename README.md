@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.0.4** The generator page opens faster: the item icons in the target picker are only downloaded when you go to pick a target.
 - **4.0.3** The blueprint viewer and the seed finder now have a short introduction and questions and answers below the tool, in all eight languages.
 - **4.0.2** Share moved to the top right on every page. In the generator and the viewer it downloads a picture of the blueprint. In the calculator it copies a short link (for example `…/calc/?s=1t6001-60`); older links still open. Seed finder star map: smooth zoom.
 - **4.0.1** Copy share link in the generator and the calculator: the link carries your targets and settings, and whoever opens it gets the same line filled in. New drawings for the chemical plant, the spray coater (now shows which way the belt runs) and the logistics distributor. Seed finder star map: new background, fullscreen.
@@ -172,6 +173,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.0.4** 生成器页面打开更快：换目标弹窗里的物品图标改成要用时才下载。
 - **4.0.3** 蓝图预览器、种子查找器页面下方加了简介和常见问题（八种语言）。
 - **4.0.2** 「分享」统一放到每页右上角：生成器、预览器是下载一张蓝图图片，计算器是复制短链接（比如 `…/calc/?s=1t6001-60`），以前的链接照旧能打开。种子查找器星图能连续缩放。
 - **4.0.1** 生成器、计算器加「复制分享链接」：链接带着目标和设置，别人打开就是同一条线。化工厂、喷涂机（看得出带子朝哪边走）、物流配送器换了新画法。种子查找器星图换了背景，能全屏。
