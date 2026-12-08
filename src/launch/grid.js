@@ -25,8 +25,8 @@ const GAP_MARGIN = 0.01; // 电线杆距离留的余量（格），同风电阵�
  * tooClose 查不查 3.5 m；label / unit 用途（页面上的短词）
  */
 export const GRID_KINDS = {
-  2206: { id: 2206, name: '蓄电器', model: 46, hx: 1.1141, hy: 1.2733, link: 4.2, pp: 1.7, tooClose: false, label: '储电', unit: 'GJ', draw: { kind: 'generator', sub: 'exchanger' } },
-  2202: { id: 2202, name: '无线输电塔', model: 71, hx: 0.3979, hy: 0.3979, link: 45.5, pp: 6.6, tooClose: true, label: '充电', unit: 'MW', draw: { kind: 'generator', sub: 'wind' } },
+  2206: { id: 2206, name: '蓄电器', model: 46, hx: 1.1141, hy: 1.2733, link: 4.2, pp: 1.7, tooClose: false, label: '储电', unit: 'GJ', draw: { kind: 'accumulator' } },
+  2202: { id: 2202, name: '无线输电塔', model: 71, hx: 0.3979, hy: 0.3979, link: 45.5, pp: 6.6, tooClose: true, label: '充电', unit: 'MW', draw: { kind: 'wireless' } },
   2901: { id: 2901, name: '矩阵研究站', model: 70, hx: 2.2282, hy: 2.2282, link: null, pp: 0, tooClose: false, label: '平地', unit: 'm²', draw: { kind: 'lab' } },
   2205: { id: 2205, name: '太阳能板', model: 55, hx: 1.3926, hy: 1.3926, link: 6.75, pp: 0.5, tooClose: true, label: '发电', unit: 'MW', draw: { kind: 'solar' } },
 };
@@ -77,25 +77,29 @@ function clash(K, dx, dy, ew) {
 /** 两台隔 (dx, dy) 格（按最宽的格）连不连得上 */
 const linked = (K, dx, dy) => K.link != null && Math.hypot(dx, dy) * CELL_M * ((PLANET_R + K.pp) / PLANET_R) <= K.link + 1e-9;
 
+/** 间距按半格找：游戏贴蓝图认半格坐标（game-rules 第 47 条，用户贴过配电站落在半格上的发射井阵列） */
+const STEP = 0.5;
 /**
- * 这片纬度（最窄格宽 ew）下的间距：一排里东西隔 dx 格，相邻两排南北隔 dy、东西错开 sx（0 或 ⌊dx/2⌋）。
+ * 这片纬度（最窄格宽 ew）下的间距：一排里东西隔 dx 格，相邻两排南北隔 dy、奇数排往东错开 sx（都按半格找，sx 在 0 到 dx 之间）。
+ * 交错排（三角形排）比方格密：只受 3.5 m 限制的电线杆（无线输电塔、太阳能板）大约密三成。
  * 任两台不撞（查到隔 3 排、3 台）；是电线杆的，同排相邻和相邻两排最近的那对要连得上。挑 dx × dy 最小的，一样大不错开
  */
 export function gridPitch(kind, ew) {
   const K = kindOf(kind);
   let best = null;
-  const lo = Math.max(1, Math.ceil(Math.min(2 * K.hx + BOX_MARGIN, K.tooClose ? POWER_GAP : Infinity) / ew - 1e-9) - 1);
-  for (let dx = lo; dx <= lo + 6; dx++) for (const sx of [0, Math.floor(dx / 2)]) {
-    for (let dy = 1; dy <= 3 * Math.ceil(2 * K.hy + 1); dy++) {
+  const need = Math.min(2 * K.hx + BOX_MARGIN, K.tooClose ? POWER_GAP : Infinity) / ew; // 同排相邻至少隔这么多格（按电线杆距离或建造盒，取小的那个当下限）
+  const lo = Math.max(STEP, Math.ceil(need / STEP - 1e-9) * STEP - STEP);
+  for (let dx = lo; dx <= lo + 6 + 1e-9; dx += STEP) for (let sx = 0; sx < dx - 1e-9; sx += STEP) {
+    for (let dy = STEP; dy <= 3 * Math.ceil(2 * K.hy + 1); dy += STEP) {
       let bad = false;
       for (let j = 0; j <= 3 && !bad; j++) for (const par of [0, 1]) for (let k = -3; k <= 3 && !bad; k++) {
         if (j === 0 && k === 0) continue;
-        const shift = j % 2 ? (par ? -sx : sx) : 0;
+        const shift = j % 2 ? (par ? sx - dx : sx) : 0;
         bad = clash(K, k * dx + shift, j * dy, ew);
       }
       if (bad) continue;
       if (K.link != null && !(linked(K, dx, 0) && (linked(K, sx, dy) || linked(K, sx - dx, dy)))) break;
-      if (!best || dx * dy < best.dx * best.dy) best = { dx, dy, sx };
+      if (!best || dx * dy < best.dx * best.dy - 1e-9) best = { dx, dy, sx };
       break;
     }
   }
@@ -357,8 +361,8 @@ export function gridModel(r) {
   const K = kindOf(r.kind ?? r.bp.buildings[0]?.itemId);
   const byY = new Map();
   for (const b of r.bp.buildings.filter((x) => x.itemId === K.id)) {
-    const x = Math.round(b.localOffset[0].x);
-    const y = Math.round(b.localOffset[0].y);
+    const x = Math.round(b.localOffset[0].x * 2) / 2; // 半格坐标照原样画
+    const y = Math.round(b.localOffset[0].y * 2) / 2;
     if (!byY.has(y)) byY.set(y, []);
     byY.get(y).push(x);
   }

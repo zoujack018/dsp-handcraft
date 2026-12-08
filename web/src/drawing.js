@@ -24,6 +24,7 @@ export function footprint(g) {
   if (g.kind === 'receiver') return { w: 7.4, h: 7.4, dy: 0 }; // 射线接收站：盘面 7.48 格见方（离地 4.5 m，带子、分流器在底下）
   if (g.kind === 'exchanger') return { w: 6.2, h: 6.2, dy: 0 }; // 能量枢纽：主体 6.21 格见方（顶上 9.31 格、离地 5.6 m）
   if (g.kind === 'turret' || g.kind === 'collector') return { w: (g.w ?? 3) - 0.2, h: (g.h ?? 3) - 0.2, dy: g.dy ?? 0 }; // 炮阵、轨道采集器：模型给的建造盒外接框
+  if (g.kind === 'accumulator' || g.kind === 'wireless') return { w: g.w ?? 2.2, h: g.h ?? 2.5, dy: 0 }; // 蓄电器、无线输电塔（密排阵列，grid.js 的 gridModel 给建造盒）
   if (g.kind === 'solar') return { w: 2.7, h: 2.7, dy: 0 }; // 太阳能板 2.79 格见方
   if (g.kind === 'generator') return { w: g.w ?? 6, h: g.h ?? 3, dy: g.dy ?? 0 }; // 燃料发电阵列：火电、聚变朝东 6.6 × 3.3，人造恒星 6.84 见方（fuel.js 的 fuelModel 给）
   if (g.kind === 'refinery') return { w: (g.w ?? 2.8) - 0.2, h: (g.h ?? 5.4) - 0.2, dy: g.shift?.[1] ?? 0 }; // 原油精炼厂：长条，往南偏（gamedata.js）
@@ -187,6 +188,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
   const all = level === 'all';
   const shown = all ? floors : floors.filter((f) => f.z === level);
   const parts = [];
+  const riders = []; // 骑在带子上的建筑（炮）：带子画完再画
   const hits = [];
   const title = (s) => mini ? '' : `<title>${escape(s)}</title>`;
   const dim = (itemId) => !!focus && String(itemId) !== focus;
@@ -239,7 +241,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
         const no = num ? ` · 编号 ${g.letter}${num}` : '';
         const hint = st ? `${g.factory}${st.dist ? ' + 物流配送器' : ''} · ${st.kind === 'in' ? '原料' : '成品'} ${g.item} · 叠 ${levels} 层` : g.kind === 'lab' ? `${g.item}${no} · ${g.factory} · 每叠 ${levels} 层` : `${g.item}${no} · ${g.factory} · 约三层体量示意`;
         // 单击工厂开小窗（app.js 的 renderMachine）：data-machine 是 行:组:第几台；储物仓照旧在线路简介框里写介绍
-        parts.push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '' : '仓') : g.letter, dist: !!st?.dist && !st.tank, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
+        (g.kind === 'turret' ? riders : parts).push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '' : '仓') : g.letter, dist: !!st?.dist && !st.tank, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
       }
     }
     // 箱子供货的储物仓、储液罐（plan/storage.js）：仓画成方框写「仓」（顶上放了物流配送器的画配送器，不写字），储液罐写「罐」
@@ -331,6 +333,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
     parts.push('</g>');
   }
   parts.push(sorterParts.splice(0).join('')); // 单看 L1 时接在地面那层后面
+  parts.push(riders.join('')); // 炮骑在弹药带上（游戏里带子从炮底下穿过）：画在带子上面，不让带子压着炮
   // 分馏阵列里的小设备（压在带子上）：自动集装机是小方框里三道横线（叠起来），四向分流器是方框加十字，喷涂机是菱形
   if (!mini && (all || level === 0)) for (const dv of model.devices || []) {
     const x = X(dv.x), y = Y(dv.y);

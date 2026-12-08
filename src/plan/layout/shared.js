@@ -2,6 +2,17 @@
 
 export const TOL = 1e-6;
 
+/** 细长：没设宽、长、长宽比上限时，长边超过短边这么多倍的图（plan/index.js 判达标、score.js 的细长硬罚分、初始行宽共用） */
+export const LANKY_RATIO = 4;
+/** 细长硬罚分开没开（routeOptions.lankyHard === true，默认关、网页和考卷的三档都开）：只在没设宽、长、长宽比上限时起作用 */
+export const lankyHardOn = (o) => o?.lankyHard === true && !o.maxWidth && !o.maxHeight && !o.maxAspect;
+/**
+ * 初始行宽注定排成横着太细长的（lankyHardOn 时排版内核、主干内核的初始解去掉它）：一行连通道约 6.5 格高，行宽 W、总宽 total 时
+ * 外框约 W × 6.5·⌈total / W⌉。估得粗，留 1.25 倍余地：宽超过长 5 倍才算注定，2:1~4:1 的宽图不碰。
+ * 只看横着的：竖长那头估不准（行宽外还有边缘、出入口几列，行也比 6.5 格矮），实测最窄的几档也就 3:1~4:1，不去掉
+ */
+export const lankyWidth = (W, total) => W > LANKY_RATIO * 1.25 * 6.5 * Math.max(1, Math.ceil(total / W));
+
 /** 物流站靠左侧：站占最左 7 列（中心 x=3），紧挨着一列主干走廊（x=7），生产区从第 8 列开始 */
 export const STATION_SIZE = 7;
 export const TRUNK = STATION_SIZE; // 主干走廊所在的列

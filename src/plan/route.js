@@ -55,6 +55,9 @@ export const DEFAULTS = {
   maxAspect: null, // 长宽比上限，null 表示不限制
   maxWidth: null, // 宽度上限（格），比如 25/50/100，贴合星球纬度方向铺蓝图；超出按不可行处理
   maxHeight: null, // 长度上限（格，y 方向），比如 25/50/100；超出按不可行处理
+  // 细长硬罚分（默认关，网页和考卷的三档都开）：没设宽、长、长宽比上限时，长边超过短边 4 倍（layout/shared.js 的 LANKY_RATIO）的按不可行重罚（penalty.lanky，layout/score.js）；
+  // 排版内核、主干内核的初始解去掉注定细长的行宽（shared.js 的 lankyWidth）
+  lankyHard: false,
   headroom: 1.15, // 分拣器速度至少比平均需求高这么多，不够就并排加一根
   sorterLenWeight: 2, // 分拣器每多伸 1 格计入成本的权重（拉长会变慢，尽量用短的）
   maxBelt: null, // 一种物品从带头到带尾的最长格数（含高架），超出部分加罚；null 不限制
@@ -102,7 +105,7 @@ export const DEFAULTS = {
   earlySorters: 'auto',
   // 分拣器落位按通道缓存（sorters.js 的 SC）。只影响速度
   sorterCache: true,
-  penalty: { tracks: 3000, slots: 3000, shortfall: 2000, belt: 2000, clash: 3000, slow: 400, long: 25, level: 3000, route: 5000, fill: 2, power: 300, width: 400, height: 400, spray: 1500 },
+  penalty: { tracks: 3000, slots: 3000, shortfall: 2000, belt: 2000, clash: 3000, slow: 400, long: 25, level: 3000, route: 5000, fill: 2, power: 300, width: 400, height: 400, spray: 1500, lanky: 400 },
 };
 
 /** 自动集装机（pilers）开着时单条带的运力（后处理按它放集装机，plan/addons.js 的 stackPilers），关着时 0。ro 是 route() 的选项 */

@@ -16,6 +16,8 @@ import { groundRoutes, groundOptions } from './ground.js';
 import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute.js';
 import { addAddons, needsStacking } from './addons.js';
 import { stackCapOf, sorterStackOf, DEFAULTS as ROUTE_DEFAULTS } from './route.js';
+import { LANKY_RATIO } from './layout/shared.js';
+import { softKind } from './layout/score.js';
 import { addStores, addProStores, isColumnSupply } from './storage.js';
 import { powerCells, latZone } from '../gamedata.js';
 import { chainTiles } from '../emit/blueprint.js';
@@ -487,6 +489,9 @@ export function* planSteps(calc, options = {}) {
   return { ...r, orient: 'h', orientTried: ['h'] };
 }
 
+/** 占位候选（planFrame 的 hold，routeOptions.sideFallback === false 时）的最终代价在搜索代价上加多少：比任何接上站的候选都大 */
+const UNATTACHED_COST = 1e9;
+
 /** 换新种子从头再排时种子每次加多少：取个大质数，和规划器里各处的种子偏移（1013、7919、4099、1009、1000）、网页再点一次的 1000003 错开 */
 const FRESH_SEED = 100003;
 
@@ -505,7 +510,7 @@ function* planFresh(calc, options) {
   if (!extra || !options.untilTarget) return first;
   const ro = options.routeOptions || {};
   const free = !ro.maxWidth && !ro.maxHeight && !ro.maxAspect;
-  const lanky = (L) => free && Math.max(L.width, L.height) > 4 * Math.min(L.width, L.height);
+  const lanky = (L) => free && Math.max(L.width, L.height) > LANKY_RATIO * Math.min(L.width, L.height);
   const rank = (r) => [r.targetMet ? 1 : 0, r.layout.feasible ? 1 : 0, lanky(r.layout) ? 0 : 1, r.layout.space?.space ?? 0];
   const better = (a, b) => {
     const x = rank(a);
@@ -576,7 +581,7 @@ function* planCore(calc, options) {
     ...(ut ? { untilTarget: { ...ut, ...(ut.maxMs != null ? { maxMs: left(ut.maxMs, a.ms) } : {}), ...(ut.maxSegments != null ? { maxSegments: Math.ceil(left(ut.maxSegments, a.searchRounds)) } : {}) } } : {}),
     ...(options.onRound ? { onRound: (r) => options.onRound({ ...r, round: r.round + a.searchRounds }) } : {}),
   });
-  return { ...b, searchRounds: a.searchRounds + b.searchRounds, ms: a.ms + b.ms, coreSwitch: { from: 'typeset', segments: a.searchRounds, warm: !!a.warm } };
+  return { ...b, searchRounds: a.searchRounds + b.searchRounds, ms: a.ms + b.ms, coreSwitch: { from: 'typeset', segments: a.searchRounds, warm: !!a.warm }, ...(a.unattachedSegments != null ? { unattachedSegments: a.unattachedSegments + (b.unattachedSegments ?? 0) } : {}) };
 }
 
 /** 在一个方向上规划（宽、长上限按给定的算） */
@@ -596,6 +601,9 @@ function* planFrame(calc, options) {
   if (options.powerHoles) routeOptions.powerHoles = true; // 卫星配电站在行里挖空位（route.js，标准档、细档开）
   if (options.holdHoles != null && routeOptions.holdHoles == null) routeOptions.holdHoles = options.holdHoles; // 估的站位让供电（route.js 的 holdHoles，细档 2；routeOptions 里写明的为准）
   if (options.groundTax && routeOptions.groundTax == null) routeOptions.groundTax = true; // 高架落地加变层税（ground.js，细档开；routeOptions 里写明的为准）
+  // 每轮都从热启动那张出发（place.js 的 runRound）、接不上站不退回站列（下面的 noSide）、太细长算不可行（layout/shared.js 的 lankyHardOn）：
+  // 网页和考卷的三档都开（web/src/worker.js、tools/exam/cells.js 的 EFFORT），命令行、直接调规划器默认关；routeOptions 里写明的为准
+  for (const k of ['warmAll', 'sideFallback', 'lankyHard']) if (options[k] != null && routeOptions[k] == null) routeOptions[k] = options[k];
   // 目标长宽比（只有排版内核看，typeset.js 的 widthRange）：档位给的 options.aspectTarget（美观档 16:9）在宽、长上限都没写时才交给 routeOptions，
   // 长宽比上限比它小时按上限；竖排（orient 'v'：这一帧横着排、出蓝图整张转 90°）取倒数，转完还是横的。routeOptions 里写明的为准（竖排也不取倒数）
   if (options.aspectTarget > 0 && routeOptions.aspectTarget == null && routeOptions.maxWidth == null && routeOptions.maxHeight == null) {
@@ -666,7 +674,7 @@ function* planFrame(calc, options) {
   // 利用率只看地面占得满不满：一长条单行利用率也能不低，面积却大得多。
   // 所以没设宽 / 长 / 长宽比上限时，比 4:1 还瘦长的（lanky）不算达标，搜出来是这样的也加重面积再搜一轮（见下面）
   const free = !routeOptions.maxWidth && !routeOptions.maxHeight && !routeOptions.maxAspect;
-  const lanky = (L) => free && Math.max(L.width, L.height) > 4 * Math.min(L.width, L.height);
+  const lanky = (L) => free && Math.max(L.width, L.height) > LANKY_RATIO * Math.min(L.width, L.height);
   /**
    * 挑候选：先找代价最小的那个；传送带不超过它 (1 + BELT_SLACK) 倍的候选里，利用率达标的挑代价最小的，
    * 都不达标时挑「代价 + 8 × 差额」最小的（差额 = 达标还缺几格被占用的地）。
@@ -789,8 +797,8 @@ function* planFrame(calc, options) {
   };
   let finished = dropPre(yield* finish(pool(result), ctx()));
   let fallback = false;
-  if (!finished.length && station?.place === 'edge') {
-    // 所有候选都接不上站：改用靠左侧的站列重新搜索（不是悄悄丢掉物流站）
+  // 退回站列：改用靠左侧的站列重新搜索（不是悄悄丢掉物流站），之后这一次 planFrame 一直是站列
+  const sideSearch = function* () {
     fallback = true;
     station.place = 'side';
     routeOptions.station = { type: station.type, stack: station.stack, slots: station.slots && { ...station.slots, cap: stationSlots(station.type) } };
@@ -801,11 +809,32 @@ function* planFrame(calc, options) {
     // 退回站列要重搜一遍：大产线第一遍搜索常常把时间上限用光，这里至少再给原预算的一半，不然只剩 1 秒搜出来的是废图
     result = yield { kind: 'search', graph, options: searchOpts(routeOptions, deadline ? Math.max(options.timeLimit * 0.5, deadline - Date.now()) : options.timeLimit ?? null) };
     finished = dropPre(yield* finish(pool(result), ctx()));
+  };
+  // 不退回站列（routeOptions.sideFallback === false，默认不写是退回，网页和考卷的三档都开）：候选都接不上站时当成「还不可行」接着搜。
+  // 手里放一张占位的候选（hold）：这一段搜索最好的那张，标成不可行、没接站（unattached），最终代价加 UNATTACHED_COST，
+  // 有接上站的候选时一定挑接上的；不带供电之前那份布局（pre），挑完重走、提前重走都不会用它。
+  // 之后各段这一批也都接不上、手里还只有占位的时，再放这一段最好的那张（最好那张跟着搜索走）；有真接上站的以后不再放。
+  // 搜到最后挑中的还是占位的，才退回站列（sideSearch），用它的结果交图
+  const noSide = routeOptions.sideFallback === false && station?.place === 'edge';
+  const hold = (res) => {
+    const c = pool(res)[0];
+    const L = { ...c.layout, feasible: false, unattached: true };
+    L.space = spaceStats(L);
+    L.finalCost = L.cost + UNATTACHED_COST;
+    return { ...c, layout: L };
+  };
+  const holdIf = (res, more) => (noSide && station.place === 'edge' && !more.length && finished.every((x) => x.layout.unattached) ? [hold(res)] : []);
+  if (!finished.length && station?.place === 'edge') {
+    if (noSide) finished = [hold(result)];
+    else yield* sideSearch();
   }
   let pick = choose(finished);
+  let unattached = pick.layout.unattached ? 1 : 0; // 几段是靠占位撑着的
   // 物流站放进空地时搜索里的高架最多 4 层（route.js 的 DEFAULTS.maxLevel；站列模式、接站的线、增产剂带都是 6 层）：第一段搜完（接上站以后）
   // 最好那张还不可行时，后面各段搜索放到 6 层（有的线卡在高架层数上）。routeOptions 里写明了 maxLevel 的照写明的
-  const levelRelaxed = station?.place === 'edge' && routeOptions.maxLevel == null && !pick.layout.feasible;
+  // 细长硬罚分（route.js 的 lankyHard）：只因为它不可行的（别的硬罚分都没有、喷涂也不缺）不算卡在高架层数、集装机上，这两样的放宽不因它触发
+  const lankyOnly = (L) => L.penalties.some((x) => x.kind === 'lanky') && L.penalties.every((x) => x.kind === 'lanky' || softKind(x.kind)) && !(L.sprayMissed && !routeOptions.allowMissed);
+  const levelRelaxed = station?.place === 'edge' && routeOptions.maxLevel == null && !pick.layout.feasible && !lankyOnly(pick.layout);
   if (levelRelaxed) routeOptions.maxLevel = 6;
   // 集装机放不下（一条带要的集装机太多，比如集装分拣器没研究改良时）：最好那张只因为这个不可行（L.stackShort，别的硬罚项都没有）时，
   // 后面各段产物带一条按 PILE_LADDER[i] 台集装机够得着的排（route.js 的 pileModel，超了拆带），还是只因为这个不可行再往下一级。
@@ -815,7 +844,8 @@ function* planFrame(calc, options) {
   const relaxPile = () => {
     const L = pick.layout;
     if (!pileAuto || pileStep >= PILE_LADDER.length || L.feasible || !L.stackShort || L.sprayMissed) return;
-    if (!L.penalties.every((x) => (x.kind === 'belt' && x.msg === L.stackShort) || x.kind === 'aspect' || x.kind === 'long' || x.kind === 'fill' || x.kind === 'spray')) return;
+    // 细长（lanky）和长宽比一样不挡：它不是集装机的事，也不因它放宽（上面先看 stackShort）
+    if (!L.penalties.every((x) => (x.kind === 'belt' && x.msg === L.stackShort) || x.kind === 'aspect' || x.kind === 'long' || x.kind === 'fill' || x.kind === 'spray' || x.kind === 'lanky')) return;
     routeOptions.pileModel = PILE_LADDER[pileStep++];
     if (routeOptions.pileModel === 0) routeOptions.pilers = false;
   };
@@ -835,7 +865,7 @@ function* planFrame(calc, options) {
   let rounds = 1;
   // planCore 的内核 'auto' 用：搜完第 giveUpAfter 段最好那张还不可行就不往下搜了，交回去换主干内核，带上这张的行、块、空列给主干内核热启动
   const giveUp = () => rounds >= (options.giveUpAfter ?? Infinity) && !pick.layout.feasible;
-  const handBack = () => ({ gaveUp: true, searchRounds: rounds, ms: Date.now() - t, warm: pick.rows?.length ? { rows: pick.rows, blocks: pick.blocks, pads: pick.pads } : null });
+  const handBack = () => ({ gaveUp: true, searchRounds: rounds, ms: Date.now() - t, warm: pick.rows?.length ? { rows: pick.rows, blocks: pick.blocks, pads: pick.pads } : null, ...(noSide ? { unattachedSegments: unattached } : {}) });
   // 每段搜完报给 onRound（网页的进度条、考卷的逐段记录）：罚分合计、是否太细长只给考卷分析「什么时候该认输」用
   const roundInfo = () => ({ round: rounds, space: pick.layout.space.space, feasible: !!pick.layout.feasible, target, pen: pick.layout.penalties.reduce((a, x) => a + (x.amount ?? 0), 0), lanky: lanky(pick.layout) });
   // 可行优先：最好那张还不可行时，加重面积只会把图挤得更密、更难可行，这时面积权重不加，换个种子再搜；可行了才加重面积去压利用率
@@ -849,8 +879,9 @@ function* planFrame(calc, options) {
     if (warmOf(pick)) so.warm = warmOf(pick);
     const again = yield { kind: 'search', graph, options: so };
     const more = markPile(yield* finish(pool(again), ctx(aw), finished), ro.pileModel);
-    finished = dropPre([...finished, ...more]);
+    finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
     pick = choose(finished);
+    if (pick.layout.unattached) unattached++;
     relaxPile();
     rounds++;
     options.onRound?.(roundInfo());
@@ -882,8 +913,9 @@ function* planFrame(calc, options) {
       const pm = routeOptions.pileModel;
       const again = yield { kind: 'search', graph, options: o };
       const more = markPile(yield* finish(pool(again), ctx(aw), finished), pm);
-      finished = dropPre([...finished, ...more]);
+      finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
       pick = choose(finished);
+      if (pick.layout.unattached) unattached++;
       relaxPile();
       rounds++;
       options.onRound?.(roundInfo());
@@ -895,6 +927,11 @@ function* planFrame(calc, options) {
         still = 0;
       } else still++;
     }
+  }
+  // 不退回站列时搜到最后挑中的还是占位的：这时才退回站列，总得交出一张图
+  if (noSide && pick.layout.unattached) {
+    yield* sideSearch();
+    pick = choose(finished);
   }
   // 后处理重走只做挑中的那张（mode 'pick'）：挑完拿这张供电之前的那份布局、照它那份 ctx 接着做后半段（finishTail，中间加重走），
   // 哪一项都不比原来差才换上（plan/reroute.js 的 rerouteWorse）；差了就把相遇、叠格的代价加重再试一次（重走完相遇还多时先做相遇修补），
@@ -929,7 +966,14 @@ function* planFrame(calc, options) {
   const rest = { ...result };
   delete rest.candidates; // 候选只在这里用，不往外带
   if (pick.pileModel != null) (pick.layout.addonNotes ||= []).push(pick.pileModel ? `产物带要的自动集装机放不下，改成一条带最多按 ${pick.pileModel} 台集装机排（超了拆带）` : '产物带要的自动集装机放不下，改成产物带不放集装机、一条带不超过单条带运力（超了拆带）');
-  return { graph, ...rest, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout: pick.layout, station, stationFallback: fallback, levelRelaxed, pileRelaxed: pick.pileModel ?? null, targetSpace: target, targetMet: met(pick.layout), stalled, searchRounds: rounds, ms: Date.now() - t };
+  // 细长硬罚分只是搜索里的口味，图本身能造：交出去的那张只因它不可行时（占位的除外），改回可行、那条改成长宽比提示（aspect，不计代价），
+  // 达标照旧按 met（细长的不达标）。只改交出去的这一份，finished 里的候选、后处理记录不动
+  if (!pick.layout.feasible && !pick.layout.unattached && lankyOnly(pick.layout)) {
+    const L = pick.layout;
+    const off = L.penalties.reduce((a, x) => a + (x.kind === 'lanky' ? x.amount ?? 0 : 0), 0);
+    pick = { ...pick, layout: { ...L, feasible: true, cost: L.cost - off, penalties: L.penalties.map((x) => (x.kind === 'lanky' ? { ...x, kind: 'aspect', amount: 0 } : x)) } };
+  }
+  return { graph, ...rest, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout: pick.layout, station, stationFallback: fallback, levelRelaxed, pileRelaxed: pick.pileModel ?? null, targetSpace: target, targetMet: met(pick.layout), stalled, searchRounds: rounds, ms: Date.now() - t, ...(noSide ? { unattachedSegments: unattached } : {}) };
 }
 
 /** 集装分拣器叠层（route.js 的 sorterStackOf）进 ctx：1 层时不加这一项 */

@@ -472,7 +472,7 @@ export function turretModel(r) {
   const A = r.ammo ? AMMO[r.ammo] : null;
   const rows = [...byY]
     .sort((a, b) => a[0] - b[0])
-    .map(([cy, xs]) => ({ cy, groups: [{ id: `t${cy}`, letter: 'A', item: A?.name ?? '', factory: T.name, kind: 'turret', w: +w.toFixed(2), h: +(top - bot).toFixed(2), dy: +((top + bot) / 2).toFixed(2), count: xs.length, centers: xs.sort((a, b) => a - b), below: Math.ceil(-bot), above: Math.ceil(top) }] }));
+    .map(([cy, xs]) => ({ cy, groups: [{ id: `t${cy}`, letter: 'A', item: A?.name ?? '', factory: T.name, kind: 'turret', sub: T.id, w: +w.toFixed(2), h: +(top - bot).toFixed(2), dy: +((top + bot) / 2).toFixed(2), count: xs.length, centers: xs.sort((a, b) => a - b), below: Math.ceil(-bot), above: Math.ceil(top) }] }));
   const st = B.find(isStation);
   const routes = B.filter((b) => isBelt(b) && st && b.inputObjIdx === st.index).map((h) => {
     const cells = [];

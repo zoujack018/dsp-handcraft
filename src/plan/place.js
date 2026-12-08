@@ -4,6 +4,7 @@
 // - 初始解：除了按层一行一组，还按若干目标宽度「折行」排布（像排版一样，一行放满就把组拆开换行），
 //   让搜索从各种行数/宽度出发，自己权衡「多一行、少很多列」。
 import { route, STATION_COLS } from './route.js';
+import { lankyHardOn, lankyWidth } from './layout/shared.js';
 import { layers } from './graph.js';
 import { typeset, typesetStates, typesetNeighbor, blockCaps, stationEstimate, polishCandidates } from './typeset.js';
 
@@ -125,7 +126,7 @@ export function wrapRows(graph, width) {
 }
 
 /** 一组候选初始解：按层排布 + 几种目标宽度的折行排布。usable 是限宽时一行里能放工厂的列数；给了 caps 时超运力的块切开（splitOver） */
-export function initialStates(graph, usable = null, caps = null) {
+export function initialStates(graph, usable = null, caps = null, lanky = false) {
   const total = graph.groups.reduce((a, g) => a + g.width, 0);
   const widest = Math.max(...graph.groups.map((g) => g.pitch * 2 + g.trailing));
   const states = usable ? [] : [splitOver({ rows: layeredRows(graph), blocks: wholeBlocks(graph), pads: {} }, caps)];
@@ -137,6 +138,8 @@ export function initialStates(graph, usable = null, caps = null) {
       if (usable) w = Math.min(w, usable);
       if (seen.has(w)) continue;
       seen.add(w);
+      // 细长硬罚分开着时（route.js 的 lankyHard）注定排成细长的行宽不要（layout/shared.js 的 lankyWidth）；按层排的那张行数由图定，留着
+      if (lanky && lankyWidth(w, total)) continue;
       states.push(splitOver(wrapRows(graph, w), caps));
     }
   }
@@ -370,12 +373,14 @@ function searchSetup(graph, routeOptions) {
     gapsOn: ts && routeOptions.power === 'tesla', // 供电缝（typeset.js 的 gapChunk）
     // 目标长宽比（排版内核用，见 typeset.js 的 widthRange）
     aspect: ts ? routeOptions.aspectTarget ?? null : null,
+    // 细长硬罚分开着（layout/shared.js 的 lankyHardOn）：两种内核的初始解都去掉注定细长的行宽
+    lanky: lankyHardOn(routeOptions),
   };
 }
 
 /** 还没评估的初始解，按生成的先后（prepare 排序之前那张单子）。routeOptions.core = 'typeset'：排版内核（typeset.js），状态是一条组的队和行宽，布局由队排版出来 */
 function makeStates(graph, routeOptions, initial, S) {
-  const states = routeOptions.core === 'typeset' ? typesetStates(graph, S.usable, S.caps, S.stations, S.gapsOn, S.aspect) : initialStates(graph, S.usable, S.masterCaps);
+  const states = routeOptions.core === 'typeset' ? typesetStates(graph, S.usable, S.caps, S.stations, S.gapsOn, S.aspect, S.lanky) : initialStates(graph, S.usable, S.masterCaps, S.lanky);
   return initial ? [splitOver({ rows: initial, blocks: wholeBlocks(graph), pads: {} }, S.masterCaps)] : states;
 }
 
@@ -684,8 +689,9 @@ function runRound(P, s, roundEnd, archive, carried = null) {
   let best = keep(cands[0].st, cands[0].L);
   const rand = rng(seed + s * 1013);
   // 接力：偶数轮都从上一段最好那张（主干内核热启动时是排版内核最好那张）出发，起始温度低十倍，是在它附近细修；各轮靠各自的随机数分开。
-  // 不先随机挪几步：大线挪一步整张重新断行，一条惩罚的图挪完常常变成几十条，低温退不回来
-  const relay = warmCand && s % 2 === 0;
+  // 不先随机挪几步：大线挪一步整张重新断行，一条惩罚的图挪完常常变成几十条，低温退不回来。
+  // 每轮都接力（routeOptions.warmAll === true，默认关，网页和考卷的三档都开）：只管主干内核热启动（masterWarm），奇数轮也从那张出发；排版内核的接力照旧偶数轮
+  const relay = warmCand && (s % 2 === 0 || (routeOptions.warmAll === true && routeOptions.core !== 'typeset'));
   let st = relay ? warmCand.st : cands[s % cands.length].st;
   if (!relay && s >= cands.length) for (let k = 0; k < 10; k++) st = step(st, rand, null);
   let cur = relay ? warmCand.L : evalState(st);

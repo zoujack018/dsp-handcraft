@@ -2,7 +2,7 @@
 import { assignSorters, sideCap, SORTER_SPEED } from '../sorters.js';
 import { powerBands } from '../power.js';
 import { stationHoles } from '../holes.js';
-import { STATION_COLS, TOL, gk } from './shared.js';
+import { STATION_COLS, TOL, gk, LANKY_RATIO, lankyHardOn } from './shared.js';
 import { sprayGapCells, roadStats } from './elevation.js';
 import { BELT_SPEED } from '../../gamedata.js';
 
@@ -11,8 +11,8 @@ const segLen = (s) => (s.split == null ? s.b - s.a + 1 : s.cont === 'L' ? s.spli
 /** 研究站夹带（layout/belts.js 的 labGaps）那一列的地面格数 */
 const gapLen = (gp) => gp.y1 - gp.y0 + 1;
 const legLen = (l) => l.cells.length + (l.kind !== 'link' && !l.direct ? 1 : 0);
-/** 不影响可行的惩罚（只是提示或口味） */
-const softKind = (k) => k === 'aspect' || k === 'long' || k === 'fill' || k === 'spray';
+/** 不影响可行的惩罚（只是提示或口味）；plan/index.js 判「只因细长不可行」时也用 */
+export const softKind = (k) => k === 'aspect' || k === 'long' || k === 'fill' || k === 'spray';
 const NO_BLOCKS = [];
 // 每条带的格数（设了 maxBelt 时要逐条再看一遍），按线程复用
 let pathLenBuf = new Float64Array(64);
@@ -125,7 +125,7 @@ export function sorterPlanOf(c) {
 // 能挪：分拣器只读 rows、pos、rowCy、rowBelow、rowAbove、channels、segments、sides（sorterPlanOf），placePorts 之后都定了；高架只写
 // 各 leg 的 cells/shadow/level/broken/road、c.roads 和 level/route 惩罚，所以提前排的和 scoreLayout 里排的一样，scoreLayout 直接用（c.sorterPlan）。
 // 不超过最终代价（同 preLegFloor）：这里是 preLegBase + pen + sorterLenCost。最终的惩罚数组按记下的先后是 高架前已记的 → 高架记的
-// （level、route）→ slots → clash → shortfall → tracks → slow → spray → late（belt/width/height/aspect/long/fill）→ power，pen 按
+// （level、route）→ slots → clash → shortfall → tracks → slow → spray → late（belt/width/height/aspect/lanky/long/fill）→ power，pen 按
 // 高架前已记的 → slots → clash → shortfall → tracks → slow 逐条加，是它的子序列（每条同一个式子、同样的输入），非负数的部分和里
 // 插进非负项只增不减；sorterLenCost 相等，其余项按 0。它也不超过 scoreLayout 里供电之前那一问的下限（分拣器之前那一问没有分拣器的
 // 惩罚，不一定比它大），所以有那一问时这里能拒的算下去也一定被拒。不往 c.penalties 里记东西。
@@ -310,6 +310,13 @@ export function scoreLayout(c) {
   if (opt.maxAspect) {
     const aspect = Math.max(width, height) / Math.max(1, Math.min(width, height));
     if (aspect > opt.maxAspect) late.push(['aspect', Math.round((aspect - opt.maxAspect) * width * height * 0.5), `长宽比 ${aspect.toFixed(1)}:1 超过上限 ${opt.maxAspect}:1`]);
+  }
+  // 细长硬罚分（routeOptions.lankyHard，默认关、网页和考卷的三档都开；只在没设宽、长、长宽比上限时）：长边超过短边 LANKY_RATIO 倍的按不可行重罚，
+  // 照超宽那条：超出的格数（长边 − 4 × 短边）× 短边 × 权重，越细长罚得越重。4:1 以内恰好没有这一条，不往方形推
+  if (lankyHardOn(opt)) {
+    const lo = Math.min(width, height);
+    const hi = Math.max(width, height);
+    if (hi > LANKY_RATIO * lo) late.push(['lanky', P.lanky * (hi - LANKY_RATIO * lo) * lo, `${width} × ${height}，长边超过短边 ${LANKY_RATIO} 倍（太细长）`]);
   }
   // 每种物品从带头到带尾的格数（地面段 + 高架段 + 出入口）；劈开的段按继续走的那一半算。最长的取第一条
   if (pathLenBuf.length < chains.length) pathLenBuf = new Float64Array(chains.length * 2);

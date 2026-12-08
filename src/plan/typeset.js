@@ -8,6 +8,7 @@
 import { layers } from './graph.js';
 import { BELT_SPEED } from '../gamedata.js';
 import { DEFAULTS, STATION_SLOTS } from './route.js';
+import { lankyWidth } from './layout/shared.js';
 import { pileCapOf } from './piling.js';
 
 /** 断开一个组（一组分到两行）的罚分，和「一行空 4 列」相当 */
@@ -631,7 +632,7 @@ function spreadBays(R, m, alternate) {
  * 初始解：谱排序（正反两个方向）、按层排序，各配一组行宽（1~12 行折开，大线多到 3:1 那么多行 + 4，每种宽度再多 4 列一份）；每种行宽再配一份二维谱排序。
  * gapsOn（电力感应塔时）：每个再多一份全开供电缝的；stations（估的站数，边缘放站时才有）：每个再多两份带站位的——站位都在右端、左右交替
  */
-export function typesetStates(graph, usable = null, caps = null, stations = 0, gapsOn = false, aspect = null) {
+export function typesetStates(graph, usable = null, caps = null, stations = 0, gapsOn = false, aspect = null, lanky = false) {
   const { lo, hi, total, target } = widthRange(graph, usable, aspect);
   const { expand } = unitsOf(graph, caps);
   const spectral = expand(spectralOrder(graph));
@@ -650,6 +651,12 @@ export function typesetStates(graph, usable = null, caps = null, stations = 0, g
       const W = Math.min(hi, Math.max(lo, Math.round(target * f)));
       if (!widths.includes(W)) widths.push(W);
     }
+  // 细长硬罚分开着时（route.js 的 lankyHard）：注定排成细长的行宽去掉（layout/shared.js 的 lankyWidth），每条子线基本锁在自己的行宽上，
+  // 从这些出发的那几轮白跑；都注定细长时留着不动
+  if (lanky) {
+    const wide = widths.filter((W) => !lankyWidth(W, total));
+    if (wide.length) widths.splice(0, widths.length, ...wide);
+  }
   const states = [];
   // 初始排法不留断行缓存 dp（typeset 返回的）：几百个初始排法各存一份、每个帮手线程都存着，大线上很占内存
   // （宇宙矩阵 1500 每个线程约 0.6 GB，6000 约 9 GB）；搜索从它出发走第一步时没有 dp 就从头断行，结果一样

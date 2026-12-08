@@ -179,10 +179,13 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 // holdHoles 2：估的站位让供电（src/plan/route.js 的 holdHoles，只在细档开）
 // 细档 aspectTarget 1.78：排版内核的行宽瞄着横的 16:9（src/plan/index.js 的 planFrame；设了宽、长上限时不瞄，长宽比上限比它小时按上限）；
 // 不瞄时大线上排版内核会挑 3 行、400 来格宽的长条，到后处理又排不成
+// FEASIBLE_FIRST（三档都开）：换主干内核后每轮都从排版内核那张接着排（warmAll；快档不换内核，不起作用）、接不上站时不马上退回站列（sideFallback）、
+// 没设尺寸上限时比 4:1 还细长算不可行（lankyHard），见 src/plan/index.js 的 planFrame、docs/layout-model.md
+const FEASIBLE_FIRST = { warmAll: true, sideFallback: false, lankyHard: true };
 const EFFORT = {
-  quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 } },
-  normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto' },
-  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, fresh: 2, holdHoles: 2 },
+  quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 }, ...FEASIBLE_FIRST },
+  normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto', ...FEASIBLE_FIRST },
+  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, fresh: 2, holdHoles: 2, ...FEASIBLE_FIRST },
 };
 
 // 别的网页带来的物品和配方（嵌在量产量化计算器里时，那边新出的物品随方案带过来，见 web/src/handoff.js 的 defs）。
@@ -611,6 +614,7 @@ function makeBenchTask() {
   };
   delete options.untilTarget;
   delete options.core; // 测速一直量主干内核（TIME_MODEL.ref 按它定的），档位的内核改了也不跟着变
+  for (const k of Object.keys(FEASIBLE_FIRST)) delete options[k]; // 测速只量机器快慢：搜索的这几项开关不带，和 TIME_MODEL 拟合时那份活一样
   const req = planSteps(calc, options).next().value;
   benchTask = { kind: 'bench', calc, options: { ...req.options, iterations: BENCH_STEPS, timeLimit: null } };
   return benchTask;
