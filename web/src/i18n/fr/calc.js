@@ -307,6 +307,7 @@ export default {
   '蓝图预览器': 'Visionneuse de plans',
   '种子查找器': 'Chercheur de graines',
   '复制分享链接': 'Copier le lien',
+  '分享': 'Partager',
   '已复制': 'Copié',
   // 排列方案的说明
   '设备挤在一起，不铺传送带，占地很小。': 'Machines serrées, sans convoyeurs: peu de place.',

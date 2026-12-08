@@ -398,7 +398,7 @@ for (const id of ['near-stars', 'near-rares']) {
 
 // ---------- 星图上的珍奇色块 ----------
 // 「珍奇」开关管每颗星名字后面那排色块显不显示（1 光年管行星名字下面的）；关着时选中的那颗照旧显示自己的。
-// 看得近（1 光年、6 光年，缩放到看得见的半径不超过 10 光年）自动打开，看得远自动关上：换档、缩放跨过 10 光年时照这个来，手点的管到下一次跨过或换档。
+// 看得近（星系里面，或看得见的半径不超过 10 光年）自动打开，看得远自动关上：缩放跨过 10 光年时照这个来，手点的管到下一次跨过。
 // 点右栏某种珍奇那一行：星图上有这种珍奇的星都只显示这一种（开关开着也一样）；再点这一行、按 Esc、点星图那张卡片和这一列以外的地方，或者点开关，就取消。
 let mapRares = false;
 let rareFocus = null;
@@ -417,13 +417,13 @@ $('rare-tog').addEventListener('click', () => {
   rareFocus = null;
   syncRares();
 });
-/** 星图看的远近跨过 10 光年（或者换了档）：近的打开珍奇色块，远的关上 */
+/** 星图看的远近跨过 10 光年：近的打开珍奇色块，远的关上 */
 function autoRares(near) {
   if (near === mapRares) return;
   mapRares = near;
   syncRares();
 }
-// 「连线」开关管星区里那几档画不画星座线（默认画，记在这个浏览器里）
+// 「连线」开关管星区里画不画星座线（默认画，记在这个浏览器里）
 const MAP_CONS = 'dsphc-seed-map-cons';
 let mapCons = loadFlag(MAP_CONS, true);
 function syncCons() {
@@ -514,53 +514,67 @@ function constellations(stars) {
 }
 
 /**
- * 星图：6 光年、12 光年、全部是从上往下看的星区，离母星的远近按真实距离画（6、12 光年两个圈就是那么远），6、12 两档圈外的星画小、画淡；
- * 1 光年是选中那颗星的星系里面：行星按轨道顺序等距排开（示意，不按真实远近、星球画大），卫星绕着它的行星，从游戏里的轨道相位起慢慢转（减少动效时不转）。
+ * 星图：星区是从上往下看的，离母星的远近按真实距离画（6、12 光年两个圈就是那么远）；一直缩放下去，样子跟着看得见的半径渐变：
+ * 近处像 6 光年（光晕全），中间像 12 光年（光晕淡），远处像全宇宙（星点很小、没有光晕）；6 光年、12 光年、全宇宙三个按钮是跳到那个远近。
+ * 放大到头再往里推，进到对着的那颗星的星系里面（1 光年）：行星按轨道顺序等距排开（示意，不按真实远近、星球画大），卫星绕着它的行星，
+ * 从游戏里的轨道相位起慢慢转（减少动效时不转）；在里面缩小到头再往外推，退回星区。
  * 字和星点不跟着缩放：每次挪动、缩放重新算位置，名字放不下的按先后让位（母星、选中的、O 星和蓝巨星（和右栏点了的那种珍奇的星）、黑洞中子星白矮星、有珍奇的、其余；同一档近的先）。
  */
 function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
   let g = null;
   let sel = 0;
-  let mode = '12';
+  let sysOn = false; // 在星系里面（1 光年）
+  let tab = '12'; // 亮着的那个按钮：星系里面是 1，星区里按看得见的半径定
+  let preset = '12'; // 视野正好是这个按钮的样子（挪动、缩放过就是 null）；星图大小变了照它摆回去
   let W = 1;
   let H = 1;
-  let moved = false;
   let raf = 0;
   let zoomShown = null;
-  let nearShown = null; // 上一帧看得近不近（1 光年，或看得见的半径不超过 10 光年）；换档时清掉，下一帧照远近重新定珍奇开不开
+  let nearShown = null; // 上一帧看得近不近（星系里面，或看得见的半径不超过 10 光年），跨过时照远近重新定珍奇开不开
+  let tween = null; // 点按钮时视野慢慢挪过去：{ a: 起点, b: 终点, t0, dur }
+  let push = 0; // 缩放到头以后还往里（正）或往外（负）推了多少（对数），攒够了进出星系
   // 1 光年转动：只在 1 光年、页面在前台、星图在屏幕上、没设减少动效时一帧一帧画；clock 是这个星系转了几秒（停着的时候不走）
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let onScreen = true;
   let clock = 0;
   let clockKey = '';
   let last = 0;
-  const spinning = () => mode === '1' && !!sys && !still.matches && onScreen && document.visibilityState === 'visible';
+  const spinning = () => sysOn && !!sys && !still.matches && onScreen && document.visibilityState === 'visible';
   const view = { cx: 0, cy: 0, k: 1 };
-  box.dataset.view = mode;
-  // 星区那几档
+  // 星区
   let nodes = [];
   let order = [];
   let rings = [];
   let cons = [];
   let conG = null;
-  let conPaths = null;
+  let conPaths = [];
   let consOn = true;
   let homeGlow = null;
   let homeRing = null;
   let selRing = null;
+  let glowAt = '';
+  let dimAt = '';
   // 1 光年
   let sys = null;
   // 名字后面的珍奇色块：all 每颗星都显示，focus 只显示这一种（有它的星都显示）
   let rareAll = false;
   let rareOnly = null;
 
-  const ranged = () => mode === '6' || mode === '12';
-  const range = () => (mode === '6' ? 6 : 12);
-  const isFar = (n) => ranged() && n.s.distance > range() + 0.5 && n.s.index !== sel;
   const iconKind = (k) => k === 'whiteDwarf' || k === 'neutronStar' || k === 'blackHole'; // 这三种画自己的小图，别的画圆豆
-  const dotR = (s) => (starKind(s) === 'blackHole' ? 7 : 5.5 + Math.min(s.dysonLumino, 3.2) * 1.1) * (iconKind(starKind(s)) ? 1.2 : 1); // 亮的大一点，差得不多；小图带光芒、吸积盘，画大一点
+  const dotR = (s) => (starKind(s) === 'blackHole' ? 7 : 5.5 + Math.min(s.dysonLumino, 3.2) * 1.1) * (iconKind(starKind(s)) ? 1.2 : 1) * 0.85; // 亮的大一点，差得不多；小图带光芒、吸积盘，画大一点
   const ds = () => Math.min(1, Math.max(0.6, Math.min(W, H) / 640)); // 星图小（手机）时星点跟着缩小
-  /** 「全部」那档的星点半径：都画很小，巨星、O 星大一点，白矮星、中子星、黑洞的小图还认得出来 */
+  const half = () => Math.min(W, H) / 2;
+  /** 按 R（光年）从 a 到 b 渐变：a 以内 0，b 以外 1，中间按对数平滑过渡（每格滚轮变得一样多） */
+  const ramp = (a, b, R) => {
+    const t = Math.min(1, Math.max(0, Math.log(R / a) / Math.log(b / a)));
+    return t * t * (3 - 2 * t);
+  };
+  // 看得见的半径：放大到 R_MIN 为止，再往里推 PUSH 倍进星系；星系里缩小到头再往外推 PUSH 倍，退回星区落在 R_OUT
+  const R_MIN = 2.2;
+  const R_OUT = 3;
+  const PUSH = Math.log(1.35);
+  const SYS_ZOOM = 800; // 缩放比例：星区里 12 光年那样是 100%，星系里面接着往上数，刚进去是 800%
+  /** 全宇宙那样的星点半径：都画很小，巨星、O 星大一点，白矮星、中子星、黑洞的小图还认得出来 */
   const miniR = (s) => {
     const k = starKind(s);
     if (k === 'O' || GIANT_STAR[k]) return 5;
@@ -580,50 +594,90 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     const k = Math.max(0.5, Math.min((W - 140) / (b[2] - b[0]), (H - 32) / (b[3] - b[1]))); // 两边给名字留地方
     return { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k };
   }
-  const kRange = () => (mode === '1' ? [0.5, 6] : [fitView('all').k * 0.6, fitView('6').k * 8]);
-  function fit() {
-    Object.assign(view, fitView(mode));
-    moved = false;
+  const kRange = () => (sysOn ? [0.5, 6] : [Math.min(fitView('all').k, fitView('12').k) * 0.6, half() / R_MIN]);
+  /** 现在该亮哪个按钮：星系里面是 1；星区里 R 不超过 9 是 6 光年，不超过 18 是 12 光年，再远是全宇宙（分界夹在两档之间，点了哪个就亮哪个） */
+  function tabOf() {
+    if (sysOn) return '1';
+    const R = half() / view.k;
+    const [r6, r12, ra] = ['6', '12', 'all'].map((m) => half() / fitView(m).k);
+    if (R <= Math.min(9, Math.sqrt(r6 * r12))) return '6';
+    return R <= Math.min(18, Math.sqrt(r12 * Math.max(ra, r12))) ? '12' : 'all';
+  }
+  function fit(m = sysOn ? '1' : tab) {
+    tween = null;
+    push = 0;
+    Object.assign(view, fitView(m));
+    preset = m;
     redraw();
+  }
+  /** 视野慢慢挪到某个按钮的样子（约 0.3 秒，先快后慢；减少动效时直接跳过去） */
+  function animateTo(m) {
+    push = 0;
+    preset = m;
+    if (still.matches) return fit(m);
+    tween = { a: { ...view }, b: fitView(m), t0: performance.now(), dur: 300 };
+    redraw();
+  }
+  /** 动画里的视野：缩放按对数走，屏幕上有一点始终不动（起点、终点一样大时中心直接平移） */
+  function tweenView({ a, b }, e) {
+    const k = Math.exp(Math.log(a.k) + Math.log(b.k / a.k) * e);
+    if (Math.abs(Math.log(b.k / a.k)) < 0.02) return { k, cx: a.cx + (b.cx - a.cx) * e, cy: a.cy + (b.cy - a.cy) * e };
+    const px = (a.cx * a.k - b.cx * b.k) / (a.k - b.k);
+    const py = (a.cy * a.k - b.cy * b.k) / (a.k - b.k);
+    return { k, cx: px - ((px - a.cx) * a.k) / k, cy: py - ((py - a.cy) * a.k) / k };
   }
   function redraw() {
     if (!raf) raf = requestAnimationFrame(frame);
   }
-  /** 一帧：转着的时候时间往前走、接着要下一帧（一帧最多算 0.1 秒，卡了不跳） */
+  /** 一帧：视野在动、或者转着的时候接着要下一帧（转的时间一帧最多算 0.1 秒，卡了不跳） */
   function frame(now) {
     raf = 0;
+    if (tween) {
+      const t = Math.min(1, Math.max(0, (now - tween.t0) / tween.dur));
+      Object.assign(view, tweenView(tween, 1 - (1 - t) ** 3));
+      if (t >= 1) {
+        Object.assign(view, tween.b);
+        tween = null;
+      }
+    }
     if (spinning()) {
       if (last) clock += Math.min(now - last, 100) / 1000;
       last = now;
       raf = requestAnimationFrame(frame);
     } else last = 0;
+    if (tween && !raf) raf = requestAnimationFrame(frame);
     draw(now);
   }
   const wake = () => spinning() && redraw();
-  // 背景星（同游戏里的星，深浅色都有）：固定的种子撒点（位置是百分比），大约 9000 平方像素一颗、最多 70 颗；星图大小变了只增减颗数
+  // 背景星（同游戏里的星，深浅色都有）：两组，固定的种子各撒各的（位置是百分比），每组大约 6500 平方像素一颗、最多 95 颗；
+  // 两组轮流亮（样式里每组 24 秒一轮：亮 10 秒、2 秒换到另一组），减少动效时只亮第一组；星图大小变了只增减颗数
   const dust = document.createElement('div');
   dust.className = 'dust';
   dust.setAttribute('aria-hidden', 'true');
+  const dustGroups = [document.createElement('div'), document.createElement('div')];
+  dust.append(...dustGroups);
   box.prepend(dust);
   let dustN = -1;
   const TINTS = ['188 212 255', '255 255 255', '255 226 168', '207 224 255', '255 208 176']; // 柔光的颜色：淡蓝、白、淡金、浅蓝、淡橙
   function sprinkle() {
-    const n = Math.min(70, Math.round((W * H) / 9000));
+    const n = Math.min(95, Math.round((W * H) / 6500));
     if (n === dustN) return;
     dustN = n;
-    let s = 0x5eed;
-    const rnd = () => {
-      s = (s + 0x6d2b79f5) | 0;
-      let t = Math.imul(s ^ (s >>> 15), 1 | s);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    let html = '';
-    for (let i = 0; i < n; i++) {
-      const [x, y, big, c, h, tint, lo, d, t] = [rnd() * 100, rnd() * 100, rnd() < 0.3, 1 + rnd() * 0.3, 4 + rnd() * 1.5, TINTS[Math.floor(rnd() * TINTS.length)], 0.3 + rnd() * 0.15, 3 + rnd() * 4, rnd()];
-      html += `<i style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--c:${(big ? 1.6 : c).toFixed(2)}px;--h:${(big ? 7 : h).toFixed(2)}px;--t:${tint};--lo:${lo.toFixed(2)};animation-duration:${d.toFixed(2)}s;animation-delay:${(-t * d).toFixed(2)}s"></i>`;
-    }
-    dust.innerHTML = html;
+    [0x5eed, 0x51a7].forEach((seed, gi) => {
+      let s = seed;
+      const rnd = () => {
+        s = (s + 0x6d2b79f5) | 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      let html = '';
+      for (let i = 0; i < n; i++) {
+        const [x, y, big, c, h, tint, lo, d, t] = [rnd() * 100, rnd() * 100, rnd() < 0.3, 1 + rnd() * 0.3, 4 + rnd() * 1.5, TINTS[Math.floor(rnd() * TINTS.length)], 0.3 + rnd() * 0.15, 3 + rnd() * 4, rnd()];
+        html += `<i style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--c:${(big ? 1.6 : c).toFixed(2)}px;--h:${(big ? 7 : h).toFixed(2)}px;--t:${tint};--lo:${lo.toFixed(2)};animation-duration:${d.toFixed(2)}s;animation-delay:${(-t * d).toFixed(2)}s"></i>`;
+      }
+      dustGroups[gi].innerHTML = html;
+    });
   }
   function measure() {
     const r = box.getBoundingClientRect();
@@ -675,7 +729,7 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
       const rho = Math.hypot(x, z);
       const wx = rho > 1e-9 ? (x / rho) * s.distance : 0;
       const wy = rho > 1e-9 ? (z / rho) * s.distance : 0;
-      return { s, wx, wy, r: dotR(s), sx: 0, sy: 0, rr: 0, lab: null, w: 0, h: 0, w0: 0, h0: 0, ics: 0, el: null };
+      return { s, wx, wy, r: dotR(s), sx: 0, sy: 0, rr: 0, fa: 0, faAt: '', lab: null, w: 0, h: 0, w0: 0, h0: 0, ics: 0, el: null };
     });
     const stars = nodes
       .map((n) => {
@@ -697,17 +751,18 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     }
     svg.innerHTML =
       '<circle class="ring"/><circle class="ring"/><text class="ring-t">6 光年</text><text class="ring-t">12 光年</text>' +
-      '<path class="con far"/><path class="con"/>' +
+      `<g class="cons">${cons.map(() => '<path class="con"/>').join('')}</g>` +
       `<circle class="glow" r="18" fill="${KIND_COLOR.G}"/><g class="stars">${stars}</g><circle class="home-ring"/><circle class="sel-ring"/>`;
     const c = svg.children;
     rings = [
       [c[0], c[2], 6],
       [c[1], c[3], 12],
     ];
-    conPaths = [c[5], c[4]];
-    homeGlow = c[6];
+    conPaths = [...c[4].children].map((el) => ({ el, d: '', fa: '' }));
+    homeGlow = c[5];
     homeRing = svg.querySelector('.home-ring');
     selRing = svg.querySelector('.sel-ring');
+    glowAt = '';
     const groups = svg.querySelector('.stars').children;
     nodes.forEach((n, i) => (n.el = groups[i]));
     labels.innerHTML = nodes.map((n) => `<div class="lab off${n.s.index ? '' : ' home'}" data-i="${n.s.index}"></div>`).join('');
@@ -750,7 +805,21 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     }
     return true;
   }
+  /**
+   * 星区的样子跟着看得见的半径 R（光年）渐变，缩放时不跳：
+   * 光晕 R ≤ 7 全（0.2），到 13 淡到 0.07，14.5 以后渐渐没有，20 以外没有；星点 14.5 以内照常，到 20 渐渐变成全宇宙那样的小点；背景星同一段淡到 0.55。
+   * 远处的星画小、画淡（fa 从 0 到 1）：R 到 9 左右以内 6.5 光年以外的算远，9 到 18 左右 12.5 光年以外的算远，再远都不算；交界处渐变（8~10、16~20）。
+   */
+  function look(R) {
+    const tiny = ramp(14.5, 20, R);
+    return { tiny, glow: R <= 13 ? 0.2 - 0.13 * ramp(7, 13, R) : 0.07 * (1 - tiny), w6: 1 - ramp(8, 10, R), w12: 1 - ramp(16, 20, R) };
+  }
   function drawGalaxy(ox, oy, k) {
+    const { tiny, glow, w6, w12 } = look(half() / k);
+    const ga = glow.toFixed(3);
+    if (ga !== glowAt) svg.style.setProperty('--glow', (glowAt = ga));
+    const dim = tiny > 0 ? (1 - 0.45 * tiny).toFixed(3) : '';
+    if (dim !== dimAt) dust.style.opacity = dimAt = dim;
     const obstacles = [];
     const ringBoxes = [];
     for (const [c, t, r] of rings) {
@@ -770,55 +839,59 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     for (const n of nodes) {
       n.sx = ox + n.wx * k;
       n.sy = oy - n.wy * k;
-      const far = isFar(n);
-      const f = mode === 'all' ? miniR(n.s) / n.r : f0 * (far ? 0.55 : 1);
-      const r = (n.rr = n.r * f);
-      n.el.setAttribute('transform', `translate(${n.sx.toFixed(1)} ${n.sy.toFixed(1)})${f !== 1 ? ` scale(${f.toFixed(3)})` : ''}`);
-      n.el.classList.toggle('far', far);
-      if (!far && n.sx > -20 && n.sx < W + 20 && n.sy > -20 && n.sy < H + 20) obstacles.push([n.sx - r - 2, n.sy - r - 2, n.sx + r + 2, n.sy + r + 2, n]);
+      const d = n.s.distance;
+      const fa = (n.fa = n.s.index === sel ? 0 : Math.max(d > 6.5 ? w6 : 0, d > 12.5 ? w12 : 0));
+      const base = n.r * f0 + (miniR(n.s) - n.r * f0) * tiny;
+      const r = (n.rr = base * (1 - 0.45 * fa));
+      const f = r / n.r;
+      n.el.setAttribute('transform', `translate(${n.sx.toFixed(1)} ${n.sy.toFixed(1)})${Math.abs(f - 1) > 1e-4 ? ` scale(${f.toFixed(3)})` : ''}`);
+      const fs = fa > 0 ? fa.toFixed(2) : '';
+      if (fs !== n.faAt) n.el.style.setProperty('--fa', (n.faAt = fs) || null);
+      if (fa < 0.5 && n.sx > -20 && n.sx < W + 20 && n.sy > -20 && n.sy < H + 20) obstacles.push([n.sx - r - 2, n.sy - r - 2, n.sx + r + 2, n.sy + r + 2, n]);
     }
     const home = nodes[0];
-    // 星座线：两头离星留一点空；一头在圈外（画小画淡的远星）的那条画得更淡
+    // 星座线：两头离星留一点空；一头是画小画淡的远星的那条跟着淡
     const segs = [];
-    const dd = ['', ''];
-    if (consOn) {
-      for (const [i, j] of cons) {
-        const a = nodes[i];
-        const b = nodes[j];
-        const dx = b.sx - a.sx;
-        const dy = b.sy - a.sy;
-        const len = Math.hypot(dx, dy);
-        const ga = a.rr + 3;
-        const gb = b.rr + 3;
-        if (len - ga - gb < 4) continue;
+    cons.forEach(([i, j], e) => {
+      const a = nodes[i];
+      const b = nodes[j];
+      const p = conPaths[e];
+      let d = '';
+      const dx = b.sx - a.sx;
+      const dy = b.sy - a.sy;
+      const len = Math.hypot(dx, dy);
+      const ga = a.rr + 3;
+      const gb = b.rr + 3;
+      if (consOn && len - ga - gb >= 4) {
         const [ux, uy] = [dx / len, dy / len];
         const s0 = [a.sx + ux * ga, a.sy + uy * ga, b.sx - ux * gb, b.sy - uy * gb];
-        if (Math.max(s0[0], s0[2]) < 0 || Math.min(s0[0], s0[2]) > W || Math.max(s0[1], s0[3]) < 0 || Math.min(s0[1], s0[3]) > H) continue;
-        const far = isFar(a) || isFar(b);
-        dd[far ? 1 : 0] += `M${f1(s0[0])} ${f1(s0[1])}L${f1(s0[2])} ${f1(s0[3])}`;
-        if (!far) segs.push(s0);
+        if (!(Math.max(s0[0], s0[2]) < 0 || Math.min(s0[0], s0[2]) > W || Math.max(s0[1], s0[3]) < 0 || Math.min(s0[1], s0[3]) > H)) {
+          d = `M${f1(s0[0])} ${f1(s0[1])}L${f1(s0[2])} ${f1(s0[3])}`;
+          if (Math.max(a.fa, b.fa) < 0.5) segs.push(s0);
+        }
       }
-    }
-    conPaths[0].setAttribute('d', dd[0]);
-    conPaths[1].setAttribute('d', dd[1]);
+      if (d !== p.d) p.el.setAttribute('d', (p.d = d));
+      const fs = d && Math.max(a.fa, b.fa) > 0 ? Math.max(a.fa, b.fa).toFixed(2) : '';
+      if (fs !== p.fa) p.el.style.setProperty('--fa', (p.fa = fs) || null);
+    });
     homeGlow.setAttribute('cx', home.sx.toFixed(1));
     homeGlow.setAttribute('cy', home.sy.toFixed(1));
-    homeGlow.setAttribute('r', (18 * f0).toFixed(1));
+    homeGlow.setAttribute('r', ((home.rr * 15.3) / home.r).toFixed(1));
     homeRing.setAttribute('cx', home.sx.toFixed(1));
     homeRing.setAttribute('cy', home.sy.toFixed(1));
-    homeRing.setAttribute('r', (home.rr + 5).toFixed(1));
+    homeRing.setAttribute('r', (home.rr + 4.25).toFixed(1));
     const sn = nodes[sel];
     selRing.style.display = sel ? '' : 'none';
     selRing.setAttribute('cx', sn.sx.toFixed(1));
     selRing.setAttribute('cy', sn.sy.toFixed(1));
-    selRing.setAttribute('r', (sn.rr + 6).toFixed(1));
+    selRing.setAttribute('r', (sn.rr + 5.1).toFixed(1));
     // 名字：按先后试几个位置（离母星远的那边先，名字那行和星点齐、偏上、偏下），先找不压星座线的，没有再压着线放；
     // 带色块放不下就退成只有名字，再放不下才藏起来；圈上的「6 光年」让给名字
     const placed = [];
     for (const n of order) {
       let spot = null;
-      if (!isFar(n) && n.sx > -n.rr && n.sx < W + n.rr && n.sy > -n.rr && n.sy < H + n.rr) {
-        const gap = n.rr + (n.s.index === sel || n.s.index === 0 ? 9 : 5);
+      if (n.fa < 0.5 && n.sx > -n.rr && n.sx < W + n.rr && n.sy > -n.rr && n.sy < H + n.rr) {
+        const gap = n.rr + (n.s.index === sel || n.s.index === 0 ? 8 : 5);
         const [out, inn] = n.sx < ox - 1 ? ['left', 'right'] : ['right', 'left'];
         for (const [w, h, bare] of n.ics ? [[n.w, n.h, false], [n.w0, n.h0, true]] : [[n.w0, n.h0, false]]) {
           // 名字那行（15 像素高）对着星心，色块挂在下面
@@ -1014,7 +1087,7 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
   function build() {
     if (!g) return;
     measure();
-    if (mode === '1') buildSystem();
+    if (sysOn) buildSystem();
     else {
       sys = null;
       buildGalaxy();
@@ -1023,40 +1096,112 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
   function draw(now = performance.now()) {
     if (!g) return;
     const k = view.k;
-    const near = mode === '1' || Math.min(W, H) / 2 / k <= 10;
+    const near = sysOn || half() / k <= 10;
     if (near !== nearShown) {
       nearShown = near;
       onRange(near); // 可能马上改名字后面的色块（重写、重量一遍），所以在摆名字之前
     }
+    const t = tabOf();
+    if (t !== tab) {
+      tab = t;
+      for (const b of document.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', String(b.dataset.range === t));
+    }
     const ox = W / 2 - view.cx * k;
     const oy = H / 2 + view.cy * k;
-    if (mode === '1') drawSystem(ox, oy, k, now, last > 0);
-    else drawGalaxy(ox, oy, k);
-    const z = Math.round((k / fitView(mode).k) * 100);
+    if (sysOn) {
+      if (dimAt) dust.style.opacity = dimAt = ''; // 星系里面背景星不淡
+      drawSystem(ox, oy, k, now, last > 0);
+    } else drawGalaxy(ox, oy, k);
+    const z = Math.round(sysOn ? SYS_ZOOM * k : (k / fitView('12').k) * 100);
     if (z !== zoomShown) onZoom((zoomShown = z));
   }
+  /**
+   * 进出星系换画面：旧画面留一张快照放大（进）或缩小（出）着淡出，新画面从同一处淡入，约 0.2 秒；减少动效时直接换。
+   * (fx, fy) 是放大缩小围着的那一点（进的时候是那颗星在屏幕上的位置）
+   */
+  function crossfade(into, fx, fy) {
+    if (still.matches || typeof box.animate !== 'function') return;
+    const ghost = document.createElement('div');
+    ghost.className = 'ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    for (const el of [svg, labels]) {
+      const c = el.cloneNode(true);
+      c.removeAttribute('id');
+      ghost.append(c);
+    }
+    box.append(ghost);
+    const o = `${f1(Math.min(W, Math.max(0, fx)))}px ${f1(Math.min(H, Math.max(0, fy)))}px`;
+    const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const [out, inn] = into ? [1.6, 0.6] : [0.6, 1.6];
+    ghost.style.transformOrigin = o;
+    const gone = () => ghost.remove();
+    ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `scale(${out})` }], { duration: 200, easing: ease, fill: 'forwards' }).finished.then(gone, gone);
+    for (const el of [svg, labels]) {
+      el.style.transformOrigin = o;
+      el.animate([{ opacity: 0, transform: `scale(${inn})` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: ease });
+    }
+    if (into) title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: ease });
+  }
+  /** 进到第 i 颗星的星系里面（照 1 光年那样摆好）；换了星告诉页面 */
+  function enterSystem(i) {
+    const n = nodes[i];
+    const [fx, fy] = n ? [n.sx, n.sy] : [W / 2, H / 2];
+    const changed = i !== sel;
+    if (n) crossfade(true, fx, fy);
+    sel = i;
+    sysOn = true;
+    tween = null;
+    push = 0;
+    document.getElementById('con-tog').hidden = true; // 星系里面没有星座线
+    build();
+    Object.assign(view, fitView('1'));
+    preset = '1';
+    redraw();
+    if (changed) onSelect(i);
+  }
+  /** 退回星区：以选中的星为中心，看得见的半径 R_OUT */
+  function exitSystem() {
+    crossfade(false, W / 2, H / 2);
+    sysOn = false;
+    tween = null;
+    push = 0;
+    document.getElementById('con-tog').hidden = false;
+    build();
+    const n = nodes[sel];
+    Object.assign(view, { cx: n.wx, cy: n.wy, k: half() / R_OUT });
+    preset = null;
+    redraw();
+  }
+  /** 放大推过头时进哪颗星：对着的那一点 40 像素以内最近的，没有就离星图中心最近的 */
+  function pickStar(px, py) {
+    const by = (x, y) => nodes.reduce((a, n) => (Math.hypot(n.sx - x, n.sy - y) < Math.hypot(a.sx - x, a.sy - y) ? n : a));
+    const n = by(px, py);
+    return (Math.hypot(n.sx - px, n.sy - py) <= 40 ? n : by(W / 2, H / 2)).s.index;
+  }
+  /** 点上面的按钮：1 光年进选中那颗星的星系；6、12 光年和全宇宙慢慢挪到那个远近（在星系里面先退出来） */
   function setMode(m) {
-    const was = mode;
-    mode = m;
-    box.dataset.view = m; // 样式按档调光晕
-    nearShown = null;
-    for (const b of document.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', String(b.dataset.range === m));
-    document.getElementById('con-tog').hidden = m === '1'; // 1 光年是星系里面，没有星座线
-    if ((was === '1') !== (m === '1')) build();
-    fit();
+    if (m === '1') {
+      if (sysOn) fit('1');
+      else enterSystem(sel);
+      return;
+    }
+    if (sysOn) exitSystem();
+    animateTo(m);
   }
   function setGalaxy(galaxy, selected, keepView) {
     g = galaxy;
     sel = selected;
+    const m = sysOn ? '1' : (preset ?? tab);
     build();
-    if (!keepView || !moved) Object.assign(view, fitView(mode));
-    redraw();
+    if (!keepView || preset) fit(m);
+    else redraw();
   }
   function select(i, reveal) {
+    if (i === sel) return redraw(); // 星图自己换的（放大进了这颗星），已经摆好了
     sel = i;
-    if (mode === '1') {
+    if (sysOn) {
       build();
-      fit();
+      fit('1');
       return;
     }
     relabel();
@@ -1072,20 +1217,31 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     }
     redraw();
   }
+  /**
+   * 围着 (px, py) 缩放 f 倍（滚轮、双指、加减按钮、键盘都走这里）。到头了多出来的那部分攒在 push 里（换方向从头攒）：
+   * 星区里往里攒够 PUSH 进星系，星系里往外攒够 PUSH 退回星区；进去落在 1 光年那样、出来落在 R_OUT，两头都离分界有一段，不会来回跳
+   */
   function zoomAt(f, px, py) {
+    tween = null;
     const [lo, hi] = kRange();
-    const k1 = Math.min(hi, Math.max(lo, view.k * f));
-    const wx = view.cx + (px - W / 2) / view.k;
-    const wy = view.cy - (py - H / 2) / view.k;
+    const k0 = view.k;
+    const k1 = Math.min(hi, Math.max(lo, k0 * f));
+    if ((f > 1 && push < 0) || (f < 1 && push > 0)) push = 0;
+    push += Math.log((k0 * f) / k1);
+    if (!sysOn && push >= PUSH) return enterSystem(pickStar(px, py));
+    if (sysOn && push <= -PUSH) return exitSystem();
+    if (k1 === k0) return;
+    const wx = view.cx + (px - W / 2) / k0;
+    const wy = view.cy - (py - H / 2) / k0;
     view.k = k1;
     view.cx = wx - (px - W / 2) / k1;
     view.cy = wy + (py - H / 2) / k1;
-    moved = true;
+    preset = null;
     redraw();
   }
   /** 屏幕上 (px, py) 点着的星：先看名字，再看离得最近的星点；1 光年里只有一颗星，不用挑 */
   function hit(px, py, target) {
-    if (mode === '1') return null;
+    if (sysOn) return null;
     const lab = target?.closest?.('.lab');
     if (lab && !lab.classList.contains('off')) return Number(lab.dataset.i);
     let best = null;
@@ -1115,7 +1271,7 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     if (ptrs.size === 1) drag = { x, y, cx: view.cx, cy: view.cy, moved: false, target: e.target };
     else if (ptrs.size === 2) {
       const [a, b] = [...ptrs.values()];
-      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, k: view.k };
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 };
       if (drag) drag.moved = true;
     }
   });
@@ -1124,24 +1280,36 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     const [x, y] = local(e);
     ptrs.set(e.pointerId, [x, y]);
     if (pinch && ptrs.size >= 2) {
+      // 两指缩放：每次按上一次的距离算倍数（到头了多推的那部分照样攒着，进出星系以后接着缩放）
       const [a, b] = [...ptrs.values()];
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
-      zoomAt((pinch.k * d) / pinch.d / view.k, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      zoomAt(d / pinch.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      pinch.d = d;
       return;
     }
     if (!drag) return;
     if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 4) return;
+    if (!drag.moved) {
+      tween = null;
+      push = 0;
+      [drag.cx, drag.cy] = [view.cx, view.cy];
+    }
     drag.moved = true;
     box.classList.add('is-panning');
     view.cx = drag.cx - (x - drag.x) / view.k;
     view.cy = drag.cy + (y - drag.y) / view.k;
-    moved = true;
+    preset = null;
     redraw();
   });
   const end = (e) => {
     if (!ptrs.has(e.pointerId)) return;
     ptrs.delete(e.pointerId);
-    if (ptrs.size < 2) pinch = null;
+    if (pinch && ptrs.size < 2) {
+      // 抬起一指：剩下那指从现在的样子接着拖（缩放时可能进出过星系）
+      pinch = null;
+      const [p] = [...ptrs.values()];
+      if (p) drag = { x: p[0], y: p[1], cx: view.cx, cy: view.cy, moved: true, target: null };
+    }
     if (ptrs.size) return;
     box.classList.remove('is-panning');
     if (drag && !drag.moved && e.type === 'pointerup') {
@@ -1175,8 +1343,8 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
       if (!g) return;
       measure();
       layoutSystem();
-      if (!moved) Object.assign(view, fitView(mode));
-      redraw();
+      if (preset) fit(preset);
+      else redraw();
     }).observe(box);
   // 1 光年转不转：星图滚出屏幕、页面切到后台、减少动效的设置变了，停下或接着转
   if (typeof IntersectionObserver === 'function')
@@ -1193,13 +1361,13 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     setCons(on) {
       if (on === consOn) return;
       consOn = on;
-      if (g && mode !== '1') redraw();
+      if (g && !sysOn) redraw();
     },
     setRares(all, only) {
       if (all === rareAll && only === rareOnly) return;
       rareAll = all;
       rareOnly = only;
-      if (g && mode !== '1') {
+      if (g && !sysOn) {
         relabel();
         redraw();
       } else if (sys) {
@@ -1217,9 +1385,10 @@ function createStarMap({ box, svg, labels, title, onSelect, onZoom, onRange }) {
     /** 星图卡片大小变了（进出全屏）：重新量、摆回原样 */
     refit() {
       if (!g) return;
+      const m = sysOn ? '1' : (preset ?? tab);
       measure();
       layoutSystem();
-      fit();
+      fit(m);
     },
   };
 }
@@ -1309,7 +1478,8 @@ $('res').addEventListener('change', () => {
   state.resource = Number($('res').value);
   compute(true);
 });
-$('share').addEventListener('click', async () => {
+// 分享：复制这一页的地址（种子、星数、资源、筛选都在 # 后面，formatHash）。左栏的「复制分享链接」和页头右上角的「分享」一样
+async function copyPageUrl(label, back) {
   const url = location.href;
   try {
     await navigator.clipboard.writeText(url);
@@ -1321,9 +1491,12 @@ $('share').addEventListener('click', async () => {
     document.execCommand('copy');
     ta.remove();
   }
-  $('share').textContent = '已复制';
-  setTimeout(() => ($('share').textContent = '复制分享链接'), 2000);
-});
+  label.textContent = '已复制';
+  clearTimeout(label.timer);
+  label.timer = setTimeout(() => (label.textContent = back), 2000);
+}
+$('share').addEventListener('click', () => copyPageUrl($('share'), '复制分享链接'));
+$('share-btn').addEventListener('click', () => copyPageUrl($('share-btn').querySelector('span'), '分享'));
 window.addEventListener('hashchange', () => {
   const h = parseHash(location.hash);
   if (!h || formatHash(h) === formatHash(state)) return;

@@ -306,6 +306,7 @@ export default {
   '蓝图预览器': 'Blueprint Viewer',
   '种子查找器': 'Seed Finder',
   '复制分享链接': 'Copy share link',
+  '分享': 'Share',
   '已复制': 'Copied',
   '设备挤在一起，不铺传送带，占地很小。': 'Machines packed together, no belts, very small footprint.',
   '建好后整片拆掉，原地再贴一次。': 'After building, remove it all and paste again in place.',

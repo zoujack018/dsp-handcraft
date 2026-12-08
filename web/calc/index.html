@@ -68,6 +68,7 @@
   --u-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E");
   --u-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E"); /* 名字后面的小箭头：10 像素见方，线粗 1.5 像素（照 24 格画的 chevron 缩到这么小线太细） */
   --u-lang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); /* 文A，同蓝图生成器页头 */
+  --u-share: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); /* 方框里往上的箭头：分享，同蓝图生成器页头 */
 }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
@@ -118,6 +119,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .i-sun { --i: var(--u-sun); }
 .i-moon { --i: var(--u-moon); }
 .i-lang { --i: var(--u-lang); }
+.i-share { --i: var(--u-share); }
 .i-down { --i: var(--u-caret); }
 .i-alert { --i: var(--u-alert); }
 
@@ -261,8 +263,9 @@ html:not([lang="zh-CN"]):not([lang="ja"]) .tool-pick { padding-right: 2px; } htm
 .forecast { margin: -16px 0 0; font-size: 12px; color: var(--text-3); }
 .forecast:empty { display: none; }
 .links { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
-.links a { color: inherit; text-decoration: none; }
-.links a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.links :is(a, button) { color: inherit; text-decoration: none; }
+.links button { padding: 0; font-size: inherit; line-height: inherit; background: none; border: 0; cursor: pointer; } /* 深浅色：和「源代码」一样的字 */
+.links :is(a, button):hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; } /* 日文：字体换成日文的 */
 html[lang="ko"] { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; } /* 韩文：谚文用韩文字体（简中字体没有） */
 
@@ -575,7 +578,6 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 .linkish { display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 10px; font-size: 13px; color: var(--text); white-space: nowrap; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease), transform 0.12s var(--ease); }
 .linkish:hover { border-color: var(--line-3); }
 .linkish:active { transform: scale(0.97); background: var(--raised); }
-.actions .share-link { justify-self: start; } /* 复制分享链接：生成按钮下面一个小按钮，不撑满 */
 
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 2100; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px); padding: 12px 16px; font-size: 13px; color: var(--toast-fg); background: var(--toast-bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--pop); }
 /* 提示框从底边往上 8px 淡入（200ms），退场原路往下淡出（150ms，calc.js 的 hideToast 播完再藏）；位移用 translate，不动居中用的 transform */
@@ -601,7 +603,7 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
   .plan { flex: none; width: auto; min-width: 0; max-width: 168px; }
   .plan:not([aria-selected="true"]) .x { display: none; }
   .strip-btn { padding: 0 7px; }
-  .strip-btn span { display: none; } /* 深浅色只留图标 */
+  .strip-btn span { display: none; } /* 分享只留图标 */
   #classic { display: none; } /* 手机上让给页面标签；左栏底下有「原版计算器（DSQ）」 */
   .strip-end { padding: 0 8px 0 0; }
   .side { gap: 16px; padding: 16px; }
@@ -833,7 +835,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   <div class="strip-end">
     <!-- 原版计算器在站点根目录：只有放进 DSQ 的那份显示（tools/build-web.js --dsq 去掉 hidden） -->
     <a class="strip-btn" id="classic" href="../" title="回到原版计算器" hidden>切换原版</a>
-    <button class="strip-btn" id="theme" type="button" data-act="theme"><i class="ico i-moon" aria-hidden="true"></i><span>深色模式</span></button>
+    <button class="strip-btn" id="share" type="button" data-act="share" hidden><i class="ico i-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
 <div class="app">
@@ -858,11 +860,11 @@ html #lang-hint .hint-x { color: #b4b4b8; }
         <span class="tip" id="beltless-tip" role="tooltip"><span class="tip-flat"><b>无带流是什么</b>设备挤在一起，不铺传送带，占地很小。<span><b>怎么用：</b>建好后整片拆掉，原地再贴一次。</span></span><span class="tip-tower"><b>一塔一物是什么</b>一座物流站只管一种产物：原料从站里来，产物回站里。<span><b>怎么用：</b>贴一次就能用。</span></span></span>
       </div>
       <p class="hint pick-hint" id="pick-hint" aria-live="polite"></p>
-      <button class="linkish share-link" type="button" data-act="share" id="share-link" hidden>复制分享链接</button>
     </div>
     <p class="forecast" id="forecast"></p>
     <footer class="links">
       <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">源代码</a>
+      <button id="theme" type="button" data-act="theme">深色模式</button>
     </footer>
   </aside>
   <main class="main">

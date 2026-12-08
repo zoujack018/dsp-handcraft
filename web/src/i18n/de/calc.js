@@ -307,6 +307,7 @@ export default {
   '蓝图预览器': 'Bauplan-Vorschau',
   '种子查找器': 'Seed-Finder',
   '复制分享链接': 'Link kopieren',
+  '分享': 'Teilen',
   '已复制': 'Kopiert',
   // 排列方案的说明
   '设备挤在一起，不铺传送带，占地很小。': 'Anlagen dicht an dicht, keine Bänder, wenig Platz.',

@@ -3,7 +3,8 @@
 import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE } from './drawing.js';
 import { createViewer } from './viewer.js';
-import { readHandoff, readDefs, sharePlan, shareUrl, shareAllowed, OPTION_KEYS } from './handoff.js';
+import { readHandoff, readDefs, OPTION_KEYS } from './handoff.js';
+import { imageAllowed, wireImageShare } from './share-image.js';
 import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
@@ -1390,6 +1391,7 @@ let progress = null; // 后台报来的进度：{ est: 估算秒数, search: [�
 function setBusy(on) {
   busy = on;
   if (!on) clearTimeout(beltTimer);
+  syncShare();
   $('go').disabled = on;
   $('go').textContent = on ? '正在排布…' : '生成蓝图';
   clearInterval(timer);
@@ -2917,8 +2919,8 @@ const goalsOut = () =>
     .filter((g) => g.rate > 0);
 window.dsphcGoals = () => goalsOut().map(({ t, ...g }) => g);
 
-// ---------- 复制分享链接：图纸下面「复制蓝图」旁边；方案写进地址的 #plan=（handoff.js 的 sharePlan），别人打开只填好、不自动生成 ----------
-// 只在公开网站和本机开发时显示（handoff.js 的 shareAllowed）：本地文件、嵌在别的网页里复制出来的地址别人用不了
+// ---------- 右上角「分享」：下载图纸上现在这张图的图片（share-image.js），上面写目标和大小，右下角写网址。不出链接（蓝图、配置都不存服务器）。
+// 嵌在别的网页里（DSQ、被 iframe 包着）不显示；还没出图、正在排布时点不了 ----------
 function framed() {
   try {
     return window.top !== window;
@@ -2926,45 +2928,21 @@ function framed() {
     return true;
   }
 }
-$('share-link').hidden = !shareAllowed(location, framed());
-function shareState() {
-  readOptions();
-  const idOf = (n) => catalog.find((c) => c.name === n)?.id;
-  const tower = state.layout === 'tower';
-  const rare = rareParams().rare;
-  return {
-    targets: goalsOut().map(({ t, ...g }) => ({ ...g, ...(tower ? { belts: t.belts ?? 1 } : {}), ...(tower && state.full === '1' ? { stations: t.stations ?? 1 } : {}) })),
-    ext: [...state.ext].map(idOf).filter(Boolean),
-    recipes: state.recipes,
-    options: Object.fromEntries(OPTION_KEYS.map((k) => [k, state[k]])),
-    labstack: state.labstack,
-    layout: state.layout,
-    full: state.full,
-    power: state.power,
-    station: state.station,
-    supply: state.supply,
-    lat: state.lat[0],
-    effort: state.effort,
-    ...(rare === 'gas' ? {} : { rare: !!rare, rareOff: state.rareOff }), // 'gas'：这一页是别的网页带过来的，对方打开也照那样
-  };
+$('share-btn').hidden = !imageAllowed(location, framed());
+function shareImageArgs() {
+  const svg = $('drawing').querySelector('svg');
+  const box = viewer.fullBox();
+  if (busy || !(last || flat) || !svg || !box) return null;
+  const tr = (x) => window.dsphcTr?.(x) ?? x;
+  const [w, h] = flat ? [flat.stats.width, flat.stats.height] : [last.metrics.width, last.metrics.height];
+  const first = flat ? byId.get(flat.targets[0]?.id)?.name : last.target;
+  return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: first ? tr(first) : $('sheet-name').textContent };
 }
-$('share-link').addEventListener('click', async () => {
-  const b = $('share-link');
-  const url = shareUrl(location.href, sharePlan(shareState()));
-  try {
-    await navigator.clipboard.writeText(url);
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = url;
-    document.body.append(ta);
-    ta.select();
-    document.execCommand('copy');
-    ta.remove();
-  }
-  b.textContent = '已复制';
-  clearTimeout(b.timer);
-  b.timer = setTimeout(() => (b.textContent = '复制分享链接'), 2000);
-});
+function syncShare() {
+  $('share-btn').disabled = !shareImageArgs();
+}
+new MutationObserver(syncShare).observe($('drawing'), { childList: true });
+wireImageShare($('share-btn'), shareImageArgs);
 
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次

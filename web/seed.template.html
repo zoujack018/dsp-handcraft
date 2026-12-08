@@ -118,31 +118,40 @@ html.map-pinned, html.map-pinned body { overflow: hidden; }
 .map.is-panning { cursor: grabbing; }
 @media (pointer: coarse) { .map { touch-action: pan-y; } } /* 触屏：一指上下滑照旧滚页面，左右拖挪星图，两指缩放 */
 .map > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-/* 背景星（同游戏里的星）：白亮的小核外面一圈带颜色的柔光，各自慢慢一明一暗；不跟着挪动缩放，点不到；减少动效时不闪，停在暗的那头 */
+/* 背景星（同游戏里的星）：白亮的小核外面一圈带颜色的柔光，各自慢慢一明一暗；不跟着挪动缩放，点不到；减少动效时不闪，停在暗的那头。
+   两组轮流亮：每组 24 秒一轮，亮 10 秒、用 2 秒换到另一组，第二组晚半轮；减少动效时只留第一组、不换。看得远时整层淡一点（淡多少由页面逻辑按远近定） */
 .dust { position: absolute; inset: 0; pointer-events: none; }
-.map[data-view="all"] .dust { opacity: 0.55; } /* 全部的星点很小：背景星再淡一点，不和真的星混 */
+.dust > div { position: absolute; inset: 0; animation: dust-swap 24s ease-in-out infinite; }
+.dust > div + div { animation-delay: -12s; }
+@keyframes dust-swap { 0%, 41.667% { opacity: 1; } 50%, 91.667% { opacity: 0; } 100% { opacity: 1; } }
 .dust i { position: absolute; width: calc(var(--h) * 2); height: calc(var(--h) * 2); margin: calc(var(--h) * -1) 0 0 calc(var(--h) * -1); background: radial-gradient(circle, #fff var(--c), transparent calc(var(--c) + 0.6px)), radial-gradient(closest-side, rgb(var(--t) / 0.9), rgb(var(--t) / 0.35) 35%, rgb(var(--t) / 0)); opacity: var(--lo); animation: twinkle 5s ease-in-out infinite; }
 @keyframes twinkle { 50% { opacity: 0.95; } }
-@media (prefers-reduced-motion: reduce) { .dust i { animation: none; } }
-/* 星图：星是白边带一点高光的圆豆；6、12 光年两个圈和行星轨道是细细的实线，比星座线还淡 */
+@media (prefers-reduced-motion: reduce) {
+  .dust i, .dust > div { animation: none; }
+  .dust > div + div { display: none; }
+}
+/* 进出星系时旧画面的快照（放大或缩小着淡出），点不到 */
+.map > .ghost { position: absolute; inset: 0; pointer-events: none; }
+.map > .ghost > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.map > .ghost .lab { pointer-events: none; }
+/* 星图：星是白边带一点高光的圆豆；6、12 光年两个圈和行星轨道是细细的实线，比星座线还淡。
+   光晕浓淡 --glow 由页面逻辑按远近定（近处 0.2，12 光年那样 0.07，再远没有）；远处的星 --fa 从 0 到 1 渐渐画淡、去掉光晕高光白边 */
 .map .ring { fill: none; stroke: var(--ink-2); stroke-opacity: 0.28; stroke-width: 1; }
 .map .ring-t { fill: var(--ink-2); font: 500 12px var(--ui); text-anchor: middle; paint-order: stroke; stroke: var(--map-paper); stroke-width: 12px; stroke-linejoin: round; }
-.map .glow { opacity: 0.2; }
-.map[data-view="12"] .glow { opacity: 0.07; } /* 12 光年星多：光晕只留一点影子 */
-.map[data-view="all"] .glow { display: none; } /* 全部：星点画小，不要光晕 */
+.map .glow { opacity: var(--glow, 0.2); }
 .map .bean { stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; }
 .map .bean-edge { fill: none; stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; vector-effect: non-scaling-stroke; } /* 1 光年的星球放大缩小，白边照旧 1.5 像素 */
 .map .shine { fill: #fff; opacity: 0.75; }
 .map .bh { fill: #0b1622; stroke: #9aa9bb; stroke-width: 1.5; }
 .map .bh + .shine { opacity: 0.35; }
-.map .far { opacity: 0.5; }
-.map .far :is(.glow, .shine) { display: none; }
-.map .far :is(.bean, .bh) { stroke-width: 0; }
-/* 星座线：细细的实线，在星和名字下面 */
-.map .con { fill: none; stroke: var(--ink-2); stroke-opacity: 0.4; stroke-width: 1.2; stroke-linecap: round; }
-.map .con.far { stroke-opacity: 0.18; }
-.map .home-ring { fill: none; stroke: var(--home); stroke-width: 2.5; }
-.map .sel-ring { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.map .stars > g { opacity: calc(1 - 0.5 * var(--fa, 0)); }
+.map .stars .glow { opacity: calc(var(--glow, 0.2) * (1 - var(--fa, 0))); }
+.map .stars .shine { opacity: calc(0.75 * (1 - var(--fa, 0))); }
+.map .stars .bean { stroke-width: calc(1.5px * (1 - var(--fa, 0))); }
+/* 星座线：细细的实线，在星和名字下面；一头是远处的星的跟着淡 */
+.map .con { fill: none; stroke: var(--ink-2); stroke-opacity: calc(0.4 - 0.31 * var(--fa, 0)); stroke-width: 1.2; stroke-linecap: round; }
+.map .home-ring { fill: none; stroke: var(--home); stroke-width: 2.1; }
+.map .sel-ring { fill: none; stroke: var(--ink); stroke-width: 2.1; }
 @media (prefers-reduced-motion: no-preference) {
   .map .sel-ring.pop { transform-box: fill-box; transform-origin: center; animation: sel-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
 }
@@ -300,8 +309,9 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
     <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
   </div>
   <div class="top-end">
-    <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
+    <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
+    <button type="button" class="top-btn" id="share-btn"><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
 <div class="app seed-app">
@@ -339,7 +349,7 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
     <section class="sheet starmap" id="map-box" aria-label="星图">
       <div class="sheet-bar">
         <div class="name">星图</div>
-        <div class="preview-tabs" role="group" aria-label="看多远"><button type="button" data-range="1" aria-pressed="false">1 光年</button><button type="button" data-range="6" aria-pressed="false">6 光年</button><button type="button" data-range="12" aria-pressed="true">12 光年</button><button type="button" data-range="all" aria-pressed="false">全部</button></div>
+        <div class="preview-tabs" role="group" aria-label="看多远"><button type="button" data-range="1" aria-pressed="false">1 光年</button><button type="button" data-range="6" aria-pressed="false">6 光年</button><button type="button" data-range="12" aria-pressed="true">12 光年</button><button type="button" data-range="all" aria-pressed="false">全宇宙</button></div>
         <div class="preview-tabs map-togs"><button type="button" id="rare-tog" aria-pressed="false">珍奇</button><button type="button" id="con-tog" aria-pressed="true">连线</button></div>
         <div class="zoom" role="group" aria-label="缩放">
           <button type="button" id="zoom-out" aria-label="缩小">−</button>

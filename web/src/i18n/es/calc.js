@@ -306,6 +306,7 @@ export default {
   '蓝图预览器': 'Visor de planos',
   '种子查找器': 'Buscador de semillas',
   '复制分享链接': 'Copiar enlace',
+  '分享': 'Compartir',
   '已复制': 'Copiado',
   // 排列方案的问号说明：无带、一塔一物各一段
   '设备挤在一起，不铺传送带，占地很小。': 'Los edificios van juntos, sin cintas: ocupa muy poco.',

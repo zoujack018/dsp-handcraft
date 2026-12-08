@@ -1913,10 +1913,13 @@ function openGenerator(plan) {
   window.open(`${genHref()}#plan=${encodeURIComponent(JSON.stringify(plan))}`, '_blank', 'noopener');
 }
 
-// ---------- 复制分享链接（左栏两个生成按钮下面）：这一页的地址加 ?from=share 加 #plan=（写法同 web/src/handoff.js，from 是 'share'），
-// 方案同带给蓝图生成器的那份（blueprintPlan，整页的目标，不看选了哪几行），设备和增产剂照顶栏（sprayMode 是这边的喷法），不带 defs（这边用不着、地址太长）。
+// ---------- 右上角「分享」：复制这一页的地址加 ?s=<短码>（web/src/share-code.js，写法见 web/src/handoff.js 开头「分享短码」；编解码在 calc-ext.js 里，
+// 挂在 window.dsphcShareCode）。方案同带给蓝图生成器的那份（blueprintPlan，整页的目标，不看选了哪几行），设备和增产剂照顶栏（sprayMode 是这边的喷法）；
+// 配方、外部供应和新页面默认一样的不写，短码里设备这几样和默认值表一样的也不写。
 // 别人打开时 bringBackFromHash 开一个新页面放进去。只在公开网站和本机开发时显示（同 handoff.js 的 shareAllowed）----------
+const SHARE_CODE = window.dsphcShareCode; // 没载入 calc-ext.js（直接开 web/calc 里没打包的源文件）时没有，不显示「分享」
 function shareOn() {
+  if (!SHARE_CODE) return false;
   try {
     if (window.top !== window || !/^https?:$/.test(location.protocol)) return false;
   } catch {
@@ -1933,13 +1936,22 @@ function sharePlanOf(res) {
   const level = state.spray.level;
   plan.spray = !level ? '0' : state.spray.mode === 'speed' ? `${level}|speed` : String(level);
   plan.sprayMode = state.spray.mode;
-  plan.from = 'share';
-  plan.auto = false;
+  // 和新页面默认一样的配方、外部供应不写（同 bringBack 读回来时的比法：新页面的设置下，默认就是这个配方、默认就不做）
+  const names = new Map(Object.entries(GAME_IDS).map(([name, id]) => [Number(id), name]));
+  const keep = state;
+  state = structuredClone(BASE);
+  try {
+    for (const [id, rid] of Object.entries(plan.recipes)) if (sourceOf(names.get(Number(id)))?.key === `g${Number(rid)}`) delete plan.recipes[id];
+    plan.ext = plan.ext.filter((id) => !names.has(id) || sourceOf(names.get(id)) !== null);
+  } finally {
+    state = keep;
+  }
   return plan;
 }
 async function copyShare(b) {
   const plan = sharePlanOf(last);
-  const url = `${location.origin}${location.pathname}?from=share${plan ? `#plan=${encodeURIComponent(JSON.stringify(plan))}` : ''}`;
+  const code = plan && SHARE_CODE?.encodeShare(plan);
+  const url = `${location.origin}${location.pathname}${code ? `?s=${code}` : ''}`;
   try {
     await navigator.clipboard.writeText(url);
   } catch {
@@ -1950,9 +1962,10 @@ async function copyShare(b) {
     document.execCommand('copy');
     ta.remove();
   }
-  b.textContent = '已复制';
+  const label = b.querySelector('span');
+  label.textContent = '已复制';
   clearTimeout(copyShare.timer);
-  copyShare.timer = setTimeout(() => (b.textContent = '复制分享链接'), 2000);
+  copyShare.timer = setTimeout(() => (label.textContent = '分享'), 2000);
 }
 
 /**
@@ -2024,8 +2037,17 @@ function bringBack(targets, p = {}) {
   addTab(goals, recipe, Object.keys(extra.tech).length ? extra.tech : null);
   if (!share) toast('蓝图生成器的目标放进了新页面');
 }
-/** 地址里带回来的 #plan=：读完去掉（刷新不再开） */
+/** 地址里带回来的 #plan=、分享短码 ?s=：读完去掉（刷新不再开）。短码解不出来的当没有 */
 function bringBackFromHash() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('s')) {
+    const code = params.get('s');
+    params.delete('s');
+    const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
+    const p = SHARE_CODE?.decodeShare(code);
+    if (p) bringBack(p.targets, p);
+  }
   const m = /(?:^#|&)plan=([^&]*)/.exec(location.hash);
   if (!m) return;
   history.replaceState(null, '', location.pathname + location.search);
@@ -2055,12 +2077,11 @@ function makeBeltless() {
   openGenerator(plan);
 }
 
-/** 右上角深浅色按钮：写点了以后换成哪种（同原版的页头）；换色本身在 index.html 开头那段（window.dsphcTheme） */
+/** 左栏最下面的深浅色按钮（「源代码」旁边）：写点了以后换成哪种（同原版的页头）；换色本身在 index.html 开头那段（window.dsphcTheme） */
 function renderTheme() {
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
   const b = $('#theme');
-  b.querySelector('.ico').className = `ico ${dark ? 'i-sun' : 'i-moon'}`;
-  b.querySelector('span').textContent = dark ? '浅色模式' : '深色模式';
+  b.textContent = dark ? '浅色模式' : '深色模式';
   b.title = `换成${dark ? '浅色' : '深色'}；平常跟系统，系统自己换深浅色时又跟系统`;
 }
 addEventListener('themechange', renderTheme);
@@ -2552,7 +2573,7 @@ try {
     if (Array.isArray(s.pick)) s.pick = s.pick.filter((n) => PRODUCERS.has(n));
   }
   update({ goals: true });
-  $('#share-link').hidden = !shareOn();
+  $('#share').hidden = !shareOn();
   bringBackFromHash();
 } catch (err) {
   $('#body').innerHTML = `<p class="loading">配方没载入成功（${esc(err.message)}），刷新一下试试。</p>`;

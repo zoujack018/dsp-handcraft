@@ -133,5 +133,7 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     },
     fit, zoomBy, refresh,
     reset() { camera = null; svg = null; },
+    /** 整张图的取景（attach 时 SVG 原来的 viewBox，缩放、平移改的不算）；没有图时 null。下载图片用 */
+    fullBox: () => (svg && base ? { ...base } : null),
   };
 }

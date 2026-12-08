@@ -14,7 +14,7 @@
 //   tower: true 时按一塔一物填（量产计算器只选了目标以外的东西时「生成一塔一物蓝图」）：先不出，目标的几带 = rate ÷ 1 带每分钟多少（带速 × pile）
 //   defs: { items: [{ ID, Name }], recipes: [{ ID, Type, Factories, Name, Items, ItemCounts, Results, ResultCounts, TimeSpend, Proliferator }] }
 //         来源网页自己的物品和配方（写法同 data/Vanilla.json）。配方以那边为准：没有的加进来，数不一样的换成那边的；物品只加没有的（src/gamedata.js 的 addGameData）
-// 下面几项是「复制分享链接」加的（蓝图生成器、量产计算器都有这个按钮），别的网页不带也照旧；值不在列出的范围里的当没写（照页面现在的设置）：
+// 下面几项是 4.0.1 的「复制分享链接」加的（蓝图生成器、量产计算器），现在不再生成，但发出去的老链接照旧读；别的网页不带也照旧；值不在列出的范围里的当没写（照页面现在的设置）：
 //   targets 里每项还可以有 recipe: 目标自己的配方 ID（同 recipes 里那一条）、belts: 一塔一物几带（> 0，tower 时照它填，不再用 rate 折）、
 //     stations: 满载模式几座（≥ 1 的整数）
 //   power: 供电 '' 不放 / 'tesla' 电力感应塔 / 'substation' 卫星配电站
@@ -27,6 +27,17 @@
 //   from: 'share' 是分享链接：只填好、不自动生成（不看 auto），页面上写「分享来的方案，点「生成蓝图」」，不当来源网页的名字
 //   排列方案不另加字段：无带生成写 beltless: true，一塔一物写 tower: true，都不写是直接生成。
 //   地址的 ?from=share 只给访问统计看来源，页面不看它
+// 分享短码（量产计算器右上角「分享」，share-code.js）：https://dspbp.com/…/?s=<短码>，只用字母、数字和 . ~ -（地址里不会被转义）。
+//   第 1 个字是版本号（现在是 1），后面一段一段接着写：每段一个小写字母打头，后面是数字和 . ~ -，所以下一个字母就是下一段；每种字母最多一段。
+//     t 目标（必有）：物品 ID-每分钟（最多三位小数），几个目标用 ~ 隔开                   1t6001-60（蓝矩阵每分钟 60）
+//     e 外部供应：物品 ID，用 ~ 隔开                                                     e1114~1106
+//     r 换过的配方：物品 ID-配方 ID，用 ~ 隔开                                           r1112-61
+//     m 设备：冶炼、制作台、化工、研究站四位数字，各是默认值表里的第几个（0 是默认）      m1201
+//     b 传送带 1~3                                                                         b2
+//     p 增产剂：等级 0~3 一位 + 喷法一位（0 全增产、1 全加速、2 设备最少、3 用电最少）       p31
+//   只写和默认不一样的：设备、传送带、增产剂和默认值表一样的不写；配方、外部供应只写和计算器新页面默认不同的（计算器分享前去掉）。
+//   默认值表在 share-code.js 的 SHARE_TABLES，按版本冻结：页面默认变了，老链接照老表读。读出来是同 #plan= 的方案（from: 'share'），
+//   解不出来、字段不合法、版本不认识的当没有
 // 每排好一张，页面发 dsphc-done 事件（detail: { targets: [{ id, rate }] 这一张的目标, ok: 检查都过了没有, kind: 无带蓝图是 'beltless',
 //   made: { parts: [{ id, rate, factory, count, recipe, spray, group }] 每组工厂做了什么, supplied: [{ id, rate }] 从外面接的 }（worker.js 的 madeOf，无带蓝图没有） }），
 // 嵌在别的网页里时 bridge.js 转给那边
@@ -71,46 +82,6 @@ export function readHandoff(hash) {
   const rare = typeof p.rare === 'boolean' ? p.rare : null;
   const share = p.from === SHARE;
   return { targets, ext, recipes, options, labstack, defs: readDefs(p.defs), auto: p.auto !== false && !beltless && !tower && !share, from: typeof p.from === 'string' ? p.from.slice(0, 40) : null, beltless, tower, settings, rare, rareOff: rare == null ? null : ids(p.rareOff), share };
-}
-
-/**
- * 蓝图生成器「复制分享链接」的方案（写法同上面的 #plan=）。s 是页面现在的设置：
- *   targets: [{ id, rate, recipe?, belts?, stations? }]，ext: [物品 ID]，recipes: { 物品 ID: 配方 ID }，options: { OPTION_KEYS 那几项 }，labstack，
- *   layout: 'line' / 'flat' / 'tower'，full: '1' / '0'，power、station、supply、lat、effort（SETTING_VALUES），rare: true / false（不知道就不写），rareOff: [物品 ID]
- * 不合法的项不写。只放方案，不带别的
- */
-export function sharePlan(s) {
-  const plan = { from: SHARE, auto: false, targets: [] };
-  for (const t of Array.isArray(s?.targets) ? s.targets : []) {
-    const id = Number(t?.id);
-    const rate = Number(t?.rate);
-    if (!(Number.isInteger(id) && id > 0 && rate > 0 && Number.isFinite(rate))) continue;
-    const out = { id, rate: Number(rate.toFixed(3)) };
-    if (Number(t.recipe) > 0) out.recipe = Number(t.recipe);
-    if (Number.isFinite(t.belts) && t.belts > 0) out.belts = t.belts;
-    if (Number.isInteger(t.stations) && t.stations >= 1) out.stations = t.stations;
-    plan.targets.push(out);
-  }
-  plan.ext = ids(s?.ext);
-  plan.recipes = {};
-  for (const [k, v] of Object.entries(s?.recipes && typeof s.recipes === 'object' ? s.recipes : {})) if (Number(k) > 0 && Number(v) > 0) plan.recipes[Number(k)] = Number(v);
-  for (const k of OPTION_KEYS) if (s?.options?.[k] != null && s.options[k] !== '') plan[k] = String(s.options[k]);
-  if (Number(s?.labstack) > 0) plan.labstack = Number(s.labstack);
-  if (s?.layout === 'flat') plan.beltless = true;
-  else if (s?.layout === 'tower') plan.tower = true;
-  for (const [k, vs] of Object.entries(SETTING_VALUES)) if (vs.includes(s?.[k])) plan[k] = s[k];
-  if (s?.full === '1' || s?.full === '0') plan.full = s.full === '1';
-  if (typeof s?.rare === 'boolean') {
-    plan.rare = s.rare;
-    plan.rareOff = ids(s.rareOff);
-  }
-  return plan;
-}
-
-/** 分享链接：这一页的地址（不要原来的 ?… 和 #…）加 ?from=share（给访问统计看来源）加 #plan= */
-export function shareUrl(href, plan) {
-  const u = new URL(href);
-  return `${u.origin}${u.pathname}?from=${SHARE}${handoffHash(plan)}`;
 }
 
 /**

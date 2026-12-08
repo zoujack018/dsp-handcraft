@@ -5,6 +5,7 @@ import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { beltlessSvg } from './beltless.js';
 import { createViewer } from './viewer.js';
 import { initHead } from './head.js';
+import { imageAllowed, wireImageShare } from './share-image.js';
 import { fromStr } from '../../src/vendor/codec/parser.js';
 import { retierBlueprint, tierCounts, pileCounts, sprayCounts, stationBlocks, TIERS } from '../../src/codec/retier.js';
 import { initBarScroll } from './bar-scroll.js';
@@ -708,6 +709,30 @@ $('copy-top').addEventListener('click', async () => {
   $('copy-top').textContent = '已复制';
   setTimeout(() => ($('copy-top').textContent = '复制蓝图'), 2000);
 });
+
+// ---------- 右上角「分享」：下载现在这张平面图的图片（share-image.js），上面写蓝图名字和大小，右下角写网址。
+// 嵌在别的网页里不显示；没贴蓝图时点不了 ----------
+{
+  let framed = true;
+  try {
+    framed = window.top !== window;
+  } catch {
+    /* 拿不到外层：当嵌着 */
+  }
+  $('share-btn').hidden = !imageAllowed(location, framed);
+}
+function shareImageArgs() {
+  const svg = $('drawing').querySelector('svg');
+  const box = viewer.fullBox();
+  if (!state.drawn || !state.bp || !svg || !box) return null;
+  const tr = (x) => window.dsphcTr?.(x) ?? x;
+  const [w, h] = sizeOf(state.bp, state.drawn.stats);
+  const own = state.bp.header.shortDesc?.trim();
+  const main = state.sum?.flow.outputs[0]?.name;
+  return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: own && own !== '新蓝图' ? own : main ? tr(main) : $('sheet-name').textContent };
+}
+new MutationObserver(() => ($('share-btn').disabled = !shareImageArgs())).observe($('drawing'), { childList: true });
+wireImageShare($('share-btn'), shareImageArgs);
 
 // ---------- 开页 ----------
 initHead();

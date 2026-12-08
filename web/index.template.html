@@ -894,7 +894,7 @@ html:not([lang="zh-CN"]):not([lang="ja"]) .pick-name { -webkit-hyphens: auto; hy
 html:not([lang="zh-CN"]):not([lang="ja"]):not([lang="en"]) .pick-name { font-size: 13px; line-height: 16px; } /* 德、法、西、俄、韩的名字更长：小一号（同计算器），「Matrice gravitationnelle」两行放得下 */
 html[lang="ja"] .seg[data-name="layout"] label > span { padding: 0 2px; font-size: 12px; letter-spacing: -0.02em; } /* 排列方案三格一样宽：「ステーション」放得下 */
 html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /* 俄文：「С лентами」「Высокие широты」差几个像素 */
-/* ---------- 最上面一行（深蓝那条）：左边名字（logo + 名字 + 小箭头，字号同量产计算器的页头）和语言，右边依次源代码、深浅色、科技选项。
+/* ---------- 最上面一行（深蓝那条）：左边名字（logo + 名字 + 小箭头，字号同量产计算器的页头）和语言，右边依次深浅色、源代码、分享、科技选项。
    名字不用 h1：页面底下简介的标题才是 h1（web/site.js） ---------- */
 .topbar { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px 0 16px; background: #1d3557; color: #e8eef6; }
 /* 名字整块是一个按钮，点开是工具菜单（量产计算器、蓝图生成器，同计算器页头）；按钮左边 6px 留给指上去的底色，用负边距抵掉，logo 还在原来的位置；
@@ -911,6 +911,7 @@ html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /
 .top-btn:hover { background: rgb(255 255 255 / 0.1); }
 .top-btn:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
 .top-btn[hidden] { display: none; }
+.top-btn:disabled, .top-btn:disabled:hover { opacity: 0.45; cursor: default; background: transparent; } /* 分享：还没有图纸时 */
 /* 语言：在左上角名字右边（宽屏时贴着左栏的右边，见下面 .top-left），按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），样子同顶上那排下拉 */
 .lang-wrap { position: relative; display: inline-flex; flex: none; }
 .top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -953,7 +954,8 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
 .ti-tune { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E"); }
 .ti-code { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'/%3E%3C/svg%3E"); }
 .ti-lang { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); } /* 文A（同谷歌翻译那个图标的意思） */
-@media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#theme-btn, #bar-btn, #src-link) span { display: none; } } /* 手机：除了语言都只留图标 */
+.ti-share { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); } /* 方框里往上的箭头：分享 */
+@media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#theme-btn, #bar-btn, #src-link, #share-btn) span { display: none; } } /* 手机：除了语言都只留图标 */
 </style>
 <script>
 /* 语言：记过的照记的（dsphc-lang），地址带 ?lang= 的这一次照它；都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里有中文出中文，
@@ -1087,8 +1089,9 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
     <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
   </div>
   <div class="top-end">
-    <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
+    <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
+    <button type="button" class="top-btn" id="share-btn" hidden disabled><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
     <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
   </div>
 </header>
@@ -1403,7 +1406,6 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
         <textarea id="bp" readonly placeholder="生成后出现在这里"></textarea>
         <div class="bp-row">
           <button class="btn-2" type="button" id="copy" disabled>复制蓝图</button>
-          <button class="btn-2" type="button" id="share-link" hidden>复制分享链接</button>
           <span class="meta" id="bp-meta"></span>
         </div>
       </div>
