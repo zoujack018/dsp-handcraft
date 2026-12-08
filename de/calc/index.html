@@ -605,6 +605,7 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 .linkish { display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 10px; font-size: 13px; color: var(--text); white-space: nowrap; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease), transform 0.12s var(--ease); }
 .linkish:hover { border-color: var(--line-3); }
 .linkish:active { transform: scale(0.97); background: var(--raised); }
+.actions .share-link { justify-self: start; } /* 复制分享链接：生成按钮下面一个小按钮，不撑满 */
 
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 2100; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px); padding: 12px 16px; font-size: 13px; color: var(--toast-fg); background: var(--toast-bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--pop); }
 /* 提示框从底边往上 8px 淡入（200ms），退场原路往下淡出（150ms，calc.js 的 hideToast 播完再藏）；位移用 translate，不动居中用的 transform */
@@ -887,6 +888,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
         <span class="tip" id="beltless-tip" role="tooltip"><span class="tip-flat"><b>无带流是什么</b>设备挤在一起，不铺传送带，占地很小。<span><b>怎么用：</b>建好后整片拆掉，原地再贴一次。</span></span><span class="tip-tower"><b>一塔一物是什么</b>一座物流站只管一种产物：原料从站里来，产物回站里。<span><b>怎么用：</b>贴一次就能用。</span></span></span>
       </div>
       <p class="hint pick-hint" id="pick-hint" aria-live="polite"></p>
+      <button class="linkish share-link" type="button" data-act="share" id="share-link" hidden>复制分享链接</button>
     </div>
     <p class="forecast" id="forecast"></p>
     <footer class="links">

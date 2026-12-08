@@ -1263,7 +1263,7 @@ function goTab(i) {
   if (hadFocus) el?.focus();
 }
 /** 新的一档，加在最右边：目标空着（蓝图生成器带回来的给 goals 和目标的配方 recipe），顶栏的设备和增产剂沿用当前这一档 */
-function addTab(goals = [], recipe = {}) {
+function addTab(goals = [], recipe = {}, tech = null) {
   save();
   const n = 1 + Math.max(0, ...tabs.map((t) => Number(/^页面 (\d+)$/.exec(t.name)?.[1] || 0)));
   const s = structuredClone(BASE);
@@ -1272,6 +1272,7 @@ function addTab(goals = [], recipe = {}) {
   s.kind = { ...state.kind };
   s.spray = { ...state.spray };
   s.belt = state.belt;
+  if (tech) putTech(s, tech); // 分享链接带的设备、传送带、增产剂：只放进这一页，不改全站的科技选项
   tabs.push({ id: newId(), name: `页面 ${n}`, state: s });
   goTab(tabs.length - 1);
 }
@@ -1912,11 +1913,83 @@ function openGenerator(plan) {
   window.open(`${genHref()}#plan=${encodeURIComponent(JSON.stringify(plan))}`, '_blank', 'noopener');
 }
 
+// ---------- 复制分享链接（左栏两个生成按钮下面）：这一页的地址加 ?from=share 加 #plan=（写法同 web/src/handoff.js，from 是 'share'），
+// 方案同带给蓝图生成器的那份（blueprintPlan，整页的目标，不看选了哪几行），设备和增产剂照顶栏（sprayMode 是这边的喷法），不带 defs（这边用不着、地址太长）。
+// 别人打开时 bringBackFromHash 开一个新页面放进去。只在公开网站和本机开发时显示（同 handoff.js 的 shareAllowed）----------
+function shareOn() {
+  try {
+    if (window.top !== window || !/^https?:$/.test(location.protocol)) return false;
+  } catch {
+    return false;
+  }
+  return /^(?:(?:www\.)?dspbp\.com|localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(location.hostname);
+}
+function sharePlanOf(res) {
+  if (!res?.goals?.length) return null;
+  const plan = blueprintPlan(res);
+  if (!plan.targets.length) return null;
+  delete plan.defs;
+  for (const [kind, bk] of Object.entries(BP_KIND)) if (MACHINE_ID[state.kind[kind]]) plan[bk] = String(MACHINE_ID[state.kind[kind]]);
+  const level = state.spray.level;
+  plan.spray = !level ? '0' : state.spray.mode === 'speed' ? `${level}|speed` : String(level);
+  plan.sprayMode = state.spray.mode;
+  plan.from = 'share';
+  plan.auto = false;
+  return plan;
+}
+async function copyShare(b) {
+  const plan = sharePlanOf(last);
+  const url = `${location.origin}${location.pathname}?from=share${plan ? `#plan=${encodeURIComponent(JSON.stringify(plan))}` : ''}`;
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    document.body.append(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  b.textContent = '已复制';
+  clearTimeout(copyShare.timer);
+  copyShare.timer = setTimeout(() => (b.textContent = '复制分享链接'), 2000);
+}
+
+/**
+ * 带回来的方案里目标以外的几样（分享链接带的；蓝图生成器带回来的只有目标，这里都是空的），只收认得出的。
+ * look.name(物品 ID) → 物品名（不认识为空），look.recipe(物品名, 配方 key) → 这个物品有没有这个配方，look.mined(物品名) → 能不能直接开采。
+ * 返回 recipe：{ 物品名: 配方 key | 'ext' 外部供应 | 'raw' 当原料 }（外部供应盖过配方），tech：全站科技选项的写法（putTech 收，认不出的它不管）
+ */
+function planExtras(p, look) {
+  const recipe = {};
+  const rs = p && p.recipes && typeof p.recipes === 'object' && !Array.isArray(p.recipes) ? p.recipes : {};
+  for (const [id, rid] of Object.entries(rs)) {
+    const name = look.name(Number(id));
+    const key = `g${Number(rid)}`;
+    if (name && Number(rid) > 0 && look.recipe(name, key)) recipe[name] = key;
+  }
+  for (const id of Array.isArray(p?.ext) ? p.ext : []) {
+    const name = look.name(Number(id));
+    if (name) recipe[name] = look.mined(name) ? 'raw' : 'ext';
+  }
+  const tech = {};
+  if (['1', '2', '3'].includes(String(p?.belt))) tech.belt = String(p.belt);
+  for (const k of ['assembler', 'smelter', 'chemical', 'lab']) if (Number.isInteger(Number(p?.[k])) && Number(p[k]) > 0) tech[k] = String(Number(p[k]));
+  const m = /^([0-3])(\|speed)?$/.exec(typeof p?.spray === 'string' ? p.spray : '');
+  if (m) {
+    const level = Number(m[1]);
+    const mode = ['extra', 'speed', 'machines', 'power'].includes(p.sprayMode) ? p.sprayMode : !level ? undefined : m[2] ? 'speed' : 'extra';
+    tech.spray = { level, mode };
+  }
+  return { recipe, tech };
+}
+
 // ---------- 蓝图生成器带回来的目标：那边页头工具菜单的「量产计算器」点了，跳过来时地址带 #plan=（写法同 web/src/handoff.js，
 // 只用 targets：[{ id: 游戏物品 ID, rate: 每分钟, recipe?: 目标自己的配方 ID }]）。开一个新页面放它们（加在最右边，设备和增产剂照全站的科技选项；
 // 目标的配方照带回来的，消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机，别的配方、外部供应不带）；
 // 已经有一页目标一模一样的就切过去，不重复开；计算器里没有的物品不带 ----------
-function bringBack(targets) {
+function bringBack(targets, p = {}) {
+  const share = p.from === 'share'; // 分享链接：这几句说的是蓝图生成器，不说
   const names = new Map(Object.entries(GAME_IDS).map(([name, id]) => [Number(id), name]));
   const goals = [];
   const recipe = {};
@@ -1928,15 +2001,28 @@ function bringBack(targets) {
     const key = `g${Number(t.recipe)}`;
     if ((PRODUCERS.get(name) || []).some((r) => r.key === key)) recipe[name] = key;
   }
-  if (!goals.length) return toast('蓝图生成器的目标计算器里没有，没带回来');
+  if (!goals.length) return share ? undefined : toast('蓝图生成器的目标计算器里没有，没带回来');
+  // 分享链接带的配方、外部供应：和新页面默认一样的不记（目标自己的配方照上面的）
+  const extra = planExtras(p, { name: (id) => names.get(id), recipe: (name, key) => (PRODUCERS.get(name) || []).some((r) => r.key === key && !r.source), mined: isRawByNature });
+  const keep = state;
+  state = { ...structuredClone(BASE), recipe: { ...recipe } };
+  try {
+    for (const [name, v] of Object.entries(extra.recipe)) {
+      if (recipe[name] || (goals.some((g) => g.name === name) && (v === 'ext' || v === 'raw'))) continue;
+      const now = sourceOf(name);
+      if (v === 'ext' || v === 'raw' ? now !== null : now?.key !== v) recipe[name] = v;
+    }
+  } finally {
+    state = keep;
+  }
   const key = (gs, rs) => JSON.stringify(gs.filter((g) => g.name).map((g) => [g.name, Number(Number(g.rate).toFixed(3)), rs[g.name] || '']).sort());
   const same = tabs.findIndex((t) => key(t.state.goals, t.state.recipe) === key(goals, recipe));
   if (same >= 0) {
     goTab(same);
     return toast('这几样已经有一页了，切到了那一页');
   }
-  addTab(goals, recipe);
-  toast('蓝图生成器的目标放进了新页面');
+  addTab(goals, recipe, Object.keys(extra.tech).length ? extra.tech : null);
+  if (!share) toast('蓝图生成器的目标放进了新页面');
 }
 /** 地址里带回来的 #plan=：读完去掉（刷新不再开） */
 function bringBackFromHash() {
@@ -1949,7 +2035,7 @@ function bringBackFromHash() {
   } catch {
     return;
   }
-  if (Array.isArray(p?.targets)) bringBack(p.targets);
+  if (Array.isArray(p?.targets)) bringBack(p.targets, p);
 }
 
 // ---------- 生成无带蓝图：开蓝图生成器、标成无带的（beltless），到了那边点「生成蓝图」才照那边的设置出 ----------
@@ -2180,6 +2266,8 @@ document.addEventListener('click', (e) => {
       return openBlueprint();
     case 'beltless':
       return makeBeltless();
+    case 'share':
+      return copyShare(t);
     case 'help': {
       placeTip();
       const open = $('#beltless-help').classList.toggle('open');
@@ -2464,6 +2552,7 @@ try {
     if (Array.isArray(s.pick)) s.pick = s.pick.filter((n) => PRODUCERS.has(n));
   }
   update({ goals: true });
+  $('#share-link').hidden = !shareOn();
   bringBackFromHash();
 } catch (err) {
   $('#body').innerHTML = `<p class="loading">配方没载入成功（${esc(err.message)}），刷新一下试试。</p>`;

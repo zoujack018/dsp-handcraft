@@ -1,7 +1,7 @@
 // 建筑素材终稿：按用户逐个点选、放进真实蓝图看过的版本拼成。接口照 web/src/drawing.js。
 // 第一版线稿：能量枢纽、微型聚变发电站、小型储物仓
 // 第二版线稿：射线接收站、火力发电厂、人造恒星、大型储物仓、太阳能板、风力涡轮机
-// 第三版及之后：熔炉、制造台（两种样式）、化工厂、物流站、研究站、粒子对撞机、喷涂机、原油精炼厂、分馏塔、储液罐、电磁轨道弹射器、垂直发射井、卫星配电站
+// 第三版及之后：熔炉、制造台（两种样式）、化工厂（4.0.1 换成球罐厂房）、物流配送器（4.0.1）、物流站、喷涂机（4.0.1 换成短箭）、研究站、粒子对撞机、原油精炼厂、分馏塔、储液罐、电磁轨道弹射器、垂直发射井、卫星配电站
 // 这个文件另外给每个长方外框的建筑加上右下两边的阴影带（矩阵研究站除外）
 import * as V1 from './parts/line-v1.mjs';
 import * as V2 from './parts/line-v2.mjs';
@@ -23,6 +23,12 @@ function withBand(html, kind, cx, cy, w, h, o) {
   return first.includes('stroke=') ? `<path d="${d}" fill="#112f52"/>` + band + first.replace('fill="#112f52"', 'fill="none"') + html.slice(end) : first + band + html.slice(end);
 }
 export function factoryShape(kind0, cx, cy, w, h, o) {
+  if (kind0 === 'store' && o.dist && !o.mini && !o.hidden) {
+    // 顶上放了物流配送器的储物仓：仓的外框照旧，配送器盖住仓顶（小型仓的包角让给配送器；大型仓两头照旧，配送器在正中），不写字
+    const big = w > h * 1.5, d = `M${F3(cx - w / 2)} ${F3(cy - h / 2)}H${F3(cx + w / 2)}V${F3(cy + h / 2)}H${F3(cx - w / 2)}Z`;
+    const base = big ? V2.factoryShape(kind0, cx, cy, w, h, { ...o, letter: '' }) : `<path d="${d}" fill="#112f52" stroke="${V3.LINE}" stroke-width="0.085" stroke-linejoin="miter"/>`;
+    return withBand(base + V3.distShape(cx, cy, Math.min(w, h) - 0.1), 'store', cx, cy, w, h, o);
+  }
   const kind = kind0 === 'generator' ? (o.sub ?? (w < 3 ? 'wind' : Math.abs(w - h) < 0.5 ? 'star' : 'thermal')) : kind0 === 'smelter' && o.letter === '罐' ? 'tank' : kind0;
   const M = kind === 'store' ? (w > h * 1.5 ? V2 : V1) : PICK[kind] ?? V2;
   return withBand(M.factoryShape(kind0, cx, cy, w, h, o), kind, cx, cy, w, h, o);

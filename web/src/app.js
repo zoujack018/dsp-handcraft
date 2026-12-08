@@ -3,7 +3,7 @@
 import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE } from './drawing.js';
 import { createViewer } from './viewer.js';
-import { readHandoff, readDefs } from './handoff.js';
+import { readHandoff, readDefs, sharePlan, shareUrl, shareAllowed, OPTION_KEYS } from './handoff.js';
 import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
@@ -1021,7 +1021,7 @@ function onChain(d) {
     }
   }
   // 带过来的方案把每个物品选的配方都带来了：和默认一样的、只有一种配方的去掉，只留真正换过的（不然都显示成「新配方」）
-  if (handoff && !handoff.pruned) {
+  if (handoff && !handoff.share && !handoff.pruned) { // 分享来的配方本来就只有换过的
     handoff.pruned = true;
     const choices = new Map(d.recipes.map((r) => [r.id, r]));
     for (const k of Object.keys(state.recipes)) if (!choices.has(Number(k)) || choices.get(Number(k)).def.id === state.recipes[k]) delete state.recipes[k];
@@ -1080,7 +1080,7 @@ const ORGANIC = 1117; // 有机晶体：左栏和珍奇矿一起列
 const ORE_ORDER = (id) => (id === ORGANIC ? 1013.5 : id);
 /** 默认外部供应的那几样里名字是 name 的物品 ID（不是为 undefined） */
 const autoRawId = (name) => AUTO_RAW.find((id) => byId.get(id)?.name === name);
-const rareParams = () => ({ rare: handoff ? 'gas' : state.rare, rareOff: [...state.rareOff] });
+const rareParams = () => ({ rare: handoff && handoff.rare == null ? 'gas' : state.rare, rareOff: [...state.rareOff] }); // 分享链接带了珍奇矿的设置（handoff.rare）的照它（applyHandoff 放进了 state）
 const rareOffAdd = (id) => {
   if (!state.rareOff.includes(Number(id))) state.rareOff.push(Number(id));
 };
@@ -2905,16 +2905,66 @@ function initView() {
 }
 // 页头工具菜单的「量产计算器」（bridge.js）点了：现在的目标带回计算器，那边开一个新页面放它们。给每分钟产量（一塔一物给几带 × 一带每分钟运多少），
 // 目标自己选了配方的带上配方 ID（消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机）
-window.dsphcGoals = () =>
+const goalsOut = () =>
   state.targets
     .filter((t) => t.id > 0)
     .map((t) => {
       const recipe = Number(state.recipes?.[t.id]);
       // 满载模式：一座满载的产量 × 几座（还没算出来、排不下的照框里原来的几带）
       const perStation = fullMode() ? fullRates.get(JSON.stringify(fullParams(t)))?.rate : null;
-      return { id: t.id, rate: Number((perStation > 0 ? perStation * (t.stations ?? 1) : towerMode() ? (t.belts ?? 1) * towerPerBelt() : t.rate).toFixed(3)), ...(recipe > 0 ? { recipe } : {}) };
+      return { id: t.id, rate: Number((perStation > 0 ? perStation * (t.stations ?? 1) : towerMode() ? (t.belts ?? 1) * towerPerBelt() : t.rate).toFixed(3)), ...(recipe > 0 ? { recipe } : {}), t };
     })
-    .filter((t) => t.rate > 0);
+    .filter((g) => g.rate > 0);
+window.dsphcGoals = () => goalsOut().map(({ t, ...g }) => g);
+
+// ---------- 复制分享链接：图纸下面「复制蓝图」旁边；方案写进地址的 #plan=（handoff.js 的 sharePlan），别人打开只填好、不自动生成 ----------
+// 只在公开网站和本机开发时显示（handoff.js 的 shareAllowed）：本地文件、嵌在别的网页里复制出来的地址别人用不了
+function framed() {
+  try {
+    return window.top !== window;
+  } catch {
+    return true;
+  }
+}
+$('share-link').hidden = !shareAllowed(location, framed());
+function shareState() {
+  readOptions();
+  const idOf = (n) => catalog.find((c) => c.name === n)?.id;
+  const tower = state.layout === 'tower';
+  const rare = rareParams().rare;
+  return {
+    targets: goalsOut().map(({ t, ...g }) => ({ ...g, ...(tower ? { belts: t.belts ?? 1 } : {}), ...(tower && state.full === '1' ? { stations: t.stations ?? 1 } : {}) })),
+    ext: [...state.ext].map(idOf).filter(Boolean),
+    recipes: state.recipes,
+    options: Object.fromEntries(OPTION_KEYS.map((k) => [k, state[k]])),
+    labstack: state.labstack,
+    layout: state.layout,
+    full: state.full,
+    power: state.power,
+    station: state.station,
+    supply: state.supply,
+    lat: state.lat[0],
+    effort: state.effort,
+    ...(rare === 'gas' ? {} : { rare: !!rare, rareOff: state.rareOff }), // 'gas'：这一页是别的网页带过来的，对方打开也照那样
+  };
+}
+$('share-link').addEventListener('click', async () => {
+  const b = $('share-link');
+  const url = shareUrl(location.href, sharePlan(shareState()));
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    document.body.append(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  b.textContent = '已复制';
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => (b.textContent = '复制分享链接'), 2000);
+});
 
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次
@@ -2928,6 +2978,19 @@ function applyHandoff() {
   state.ext = new Set();
   for (const [k, v] of Object.entries(handoff.options)) if (document.querySelector(`input[name="${k}"][value="${v}"]`)) state[k] = v;
   if (handoff.labstack) state.labstack = labStackOf(handoff.labstack);
+  // 分享链接带的页面设置（handoff.js 认过值）：供电、物流站、箱子、搜索力度、满载模式、建设纬度、珍奇矿
+  const set = handoff.settings;
+  for (const k of ['power', 'station', 'supply', 'effort', 'full']) if (set[k] != null && document.querySelector(`input[name="${k}"][value="${set[k]}"]`)) state[k] = set[k];
+  if (set.station) state.stationPick = set.station;
+  if (set.supply) state.boxPick = set.supply;
+  if (set.lat) {
+    state.lat = [set.lat];
+    showLat();
+  }
+  if (handoff.rare != null) {
+    state.rare = handoff.rare;
+    state.rareOff = [...handoff.rareOff];
+  }
   for (const name of OPTION_NAMES) {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`);
     if (el) el.checked = true;
@@ -2950,13 +3013,15 @@ function takeHandoffExt() {
   renderSpec();
   // 带过来时说了先别排（auto: false，量产计算器这样带）：等用户改好数量自己点
   setStatus(
-    handoff.beltless
+    handoff.share
+      ? '分享来的方案，点「生成蓝图」'
+      : handoff.beltless
       ? `已按${handoff.from ? `「${handoff.from}」` : ''}带过来的无带蓝图填好目标，点「生成蓝图」生成无带蓝图（物流方式选物流站时接站）`
       : handoff.tower
       ? `已按${handoff.from ? `「${handoff.from}」` : ''}带过来的方案填好一塔一物的目标，几带可以再改，好了点「生成蓝图」`
       : `已按${handoff.from ? `「${handoff.from}」` : ''}带过来的方案填好目标、配方和设备，${handoff.auto ? '正在排布…' : '数量可以再改，好了点「生成蓝图」'}`,
   );
-  autoSuggest = true;
+  autoSuggest = !handoff.share; // 分享来的外部供应照分享的人的，不再按建议补
   requestChain();
 }
 // 页面开着时又带来一份方案（同一个标签页里再点了一次「生成蓝图」）：重新加载，按新方案来
@@ -2980,7 +3045,7 @@ if (handoff) applyHandoff();
 if (handoff) {
   state.layout = handoff.beltless ? 'flat' : handoff.tower ? 'tower' : 'line';
   setRadio('layout', state.layout);
-  if (handoff.tower) for (const t of state.targets) t.belts = Math.round((t.rate / towerPerBelt()) * 1e4) / 1e4;
+  if (handoff.tower) for (const t of state.targets) if (!(t.belts > 0)) t.belts = Math.round((t.rate / towerPerBelt()) * 1e4) / 1e4; // 分享链接带了几带的照它
 }
 applyLayout();
 initView();

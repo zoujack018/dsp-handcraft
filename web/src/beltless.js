@@ -69,7 +69,7 @@ const EXTRA = {
 };
 const POWER_SIZE = { 2201: 1, 2202: 1, 2212: 3 }; // 电力感应塔、无线输电塔画小圆，卫星配电站 3×3
 const DEVICE = { 2040: 'piler', 2020: 'splitter' };
-/** 没有画法的建筑：方框，中间写字（字跟着框大小；预览器有图标的贴图标，见 beltlessSvg 的 extra） */
+/** 没有线稿的建筑：方框，中间写字（字跟着框大小；预览器有图标的贴图标，见 beltlessSvg 的 extra） */
 const plainBox = (cx, cy, w, h, mark, hidden) =>
   `<path d="M${F3(cx - w / 2)} ${F3(cy - h / 2)}h${F3(w)}v${F3(h)}h${F3(-w)}Z" fill="${hidden ? 'none' : PAPER}" stroke="${hidden ? FAINT : LINE}" stroke-width="${hidden ? 0.05 : 0.07}"${hidden ? ' stroke-dasharray="0.3 0.18"' : ''}/>` +
   (mark && !hidden ? text(F3(cx), F3(cy), mark, F3(Math.max(0.3, Math.min(0.8, (w * 0.8) / mark.length, h * 0.4))), FINE, 500) : '');
@@ -244,7 +244,7 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
       (g ? g.arms : arms).push(sorterShape(fx, fy, ex, ey, !into, ARM, Math.abs(ey - fy) > Math.abs(ex - fx)));
       if (g) for (const [x, y] of [[ax, ay], [bx, by]]) zgrow(g, x, y, 0.25, 0.25);
     } else if (b.itemId === COATER) {
-      (g ? g.devices : arms).push(deviceShape('coater', ax, ay, yawOf(b) % 180 ? 0 : 90));
+      (g ? g.devices : arms).push(deviceShape('coater', ax, ay, (Math.round(yawOf(b) / 90) * 90 + 270) % 360));
       if (g) zgrow(g, ax, ay, yawOf(b) % 180 ? 1.5 : 0.5, yawOf(b) % 180 ? 0.5 : 1.5);
     } else if (isStation(b)) {
       const no = ++stations;
@@ -269,7 +269,7 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
       extras.push(b);
     }
   }
-  // 预览器另画的建筑：储物仓顶上放了物流配送器的写「配」，配送器自己不另画
+  // 预览器另画的建筑：储物仓顶上放了物流配送器的，仓上画配送器，配送器自己不另画
   const extra = [];
   {
     const onTop = new Set(extras.filter((b) => b.itemId === 2107).map((b) => `${Math.round(b.at[0][0])},${Math.round(b.at[0][1])}`));
@@ -286,11 +286,12 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
       const [cx, cy] = at([b.at[0][0] + sx, b.at[0][1] + sy]);
       grow(cx - w / 2, cy - h / 2);
       grow(cx + w / 2, cy + h / 2);
-      // 中间贴这座建筑自己的图标，不写字；储物仓顶上有配送器的照旧写「配」（配送器要单独画，还没画），没有图标的（不认识的建筑）也写字
+      // 有线稿的（e.shape）照线稿画：储物仓写「仓」、储液罐写「罐」（同生成器，外语页也写中文），仓顶有配送器的画配送器、不写字；
+      // 没有线稿的中间贴这座建筑自己的图标，没有图标的（不认识的建筑）写字
       const topped = (b.itemId === 2101 || b.itemId === 2102) && onTop.has(key);
-      const pic = EXTRA[b.itemId]?.mark && !topped ? icon(b.itemId) : null;
-      const mark = pic ? '' : topped ? '配' : e.mark;
-      const shape = e.shape ? factoryShape(e.shape, cx, cy, w, h, { letter: mark, text, tag, hatch: 'bl-hatch', hidden: level > 0, sub: e.sub }) : plainBox(cx, cy, w, h, mark, level > 0);
+      const pic = !e.shape && e.mark ? icon(b.itemId) : null;
+      const mark = pic ? '' : topped ? '' : e.mark;
+      const shape = e.shape ? factoryShape(e.shape, cx, cy, w, h, { letter: mark, dist: topped, text, tag, hatch: 'bl-hatch', hidden: level > 0, sub: e.sub }) : plainBox(cx, cy, w, h, mark, level > 0);
       const size = Math.max(0.5, Math.min(2.2, Math.min(w, h) * 0.55));
       const sticker = pic && !(level > 0) ? `<g transform="translate(${F3(cx)} ${F3(cy)}) scale(${F3(size / 0.8)})">${pic}</g>` : '';
       extra.push(`<g class="building" data-machine="${b.index}">${shape}${sticker}</g>`);

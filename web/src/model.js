@@ -73,7 +73,7 @@ export function renderModel(graph, L) {
   // 增产剂带（可能几条：从物流站空口或边缘入口出来，横穿各台喷涂机背后那格）
   for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, cells: pl.cells, inPort: !pl.station, outPort: false });
   // 喷涂机、自动集装机画成压在带子上的小符号（drawing.js 的 devices）
-  const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater', dir: c.ix != null && c.ix !== c.x ? 0 : 90 })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' }))];
+  const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater', ...(c.ix != null ? { to: [c.x - c.ix, c.y - c.iy] } : {}) })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' }))];
   // 箱子供货的储物仓、储液罐（plan/storage.js）：各个仓（叠起来的画一个）、储液罐，仓口的分拣器和工厂的一起画
   const stores = (L.stores || []).map((s) => {
     for (const so of s.sorters) sorters.push({ x: (s.kind === 'in' ? so.p0 : so.p1)[0], y0: s.kind === 'in' ? so.p0[1] : so.p1[1], y1: so.belt[1], io: s.kind === 'in' ? 'out' : 'in', itemId: s.itemId, factoryItem: '储物仓' });

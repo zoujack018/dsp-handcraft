@@ -88,9 +88,9 @@ html[data-theme="dark"] .find-go:not(:disabled):hover { background: #f5a052; }
 .results button[aria-current="true"] b { color: var(--accent); }
 .results span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- 星图（深蓝图纸，黑夜同生成器的中性黑）和右边的卡片 ---------- */
+/* ---------- 星图（满天星紫的图纸，黑夜同生成器的中性黑）和右边的卡片 ---------- */
 .seed-main { grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; padding: 16px 16px 24px; }
-.starmap { --map-paper: #112f52; --map-chrome: #0f2a49; --map-edge: #29476a; --map-btn: #3a5a80; --map-on: #2f5b8f; --home: #ffd76a; position: sticky; top: 16px; height: calc(100dvh - 72px); min-height: 560px; overflow: hidden; background: var(--map-paper); border: 0; border-radius: 12px; }
+.starmap { --map-paper: #2e317c; --map-chrome: #292c70; --map-edge: #46498c; --map-btn: #575a9c; --map-on: #4c50b0; --home: #ffd76a; position: sticky; top: 16px; height: calc(100dvh - 72px); min-height: 560px; overflow: hidden; background: var(--map-paper); border: 0; border-radius: 12px; }
 html[data-theme="dark"] .starmap { --map-paper: #121212; --map-chrome: #191919; --map-edge: rgb(255 255 255 / 0.11); --map-btn: rgb(255 255 255 / 0.16); --map-on: #3a3a3a; }
 .starmap .sheet-bar { gap: 16px; min-height: 48px; padding: 0 20px 0 16px; background: var(--map-chrome); border-bottom: 1px solid var(--map-edge); }
 .starmap .sheet-bar .name { flex: none; margin-right: 0; font-size: 14px; line-height: 20px; }
@@ -98,21 +98,40 @@ html[data-theme="dark"] .starmap { --map-paper: #121212; --map-chrome: #191919; 
 .starmap .preview-tabs button { height: 24px; padding: 0 10px; font-size: 12px; line-height: 22px; white-space: nowrap; color: var(--ink-2); background: transparent; border: 1px solid var(--map-btn); border-radius: 6px; }
 .starmap .preview-tabs button:hover { color: var(--ink); }
 .starmap .preview-tabs button[aria-pressed="true"] { color: #fff; background: var(--map-on); border-color: var(--map-on); }
-.starmap .zoom { gap: 0; margin-left: auto; }
+.starmap .map-togs { margin-left: auto; } /* 珍奇、连线挨着缩放 */
+.starmap .zoom { gap: 0; }
 .starmap .zoom button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; font-size: 14px; line-height: 1; color: var(--ink-2); background: transparent; border: 1px solid var(--map-btn); border-radius: 4px; }
 .starmap .zoom button:hover { color: var(--ink); background: rgb(255 255 255 / 0.06); }
 .starmap .zoom output { width: 48px; min-width: 0; font: 12px var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+/* 全屏：最右边一个图标按钮；整张星图卡片铺满屏幕，浏览器不让元素全屏时（iPhone）钉满整个窗口、页面不滚 */
+.full-btn { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; color: var(--ink-2); background: transparent; border: 1px solid var(--map-btn); border-radius: 4px; cursor: pointer; }
+.full-btn:hover { color: var(--ink); background: rgb(255 255 255 / 0.06); }
+.full-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.full-btn .fs-out, .starmap.is-full .full-btn .fs-in { display: none; }
+.starmap.is-full .full-btn .fs-out { display: inline; }
+.starmap.is-full { border-radius: 0; }
+.starmap.is-full .map { touch-action: none; } /* 全屏时一指往哪拖都是挪星图 */
+.seed-main .starmap.is-pinned { position: fixed; inset: 0; z-index: 1000; width: auto; height: auto; min-height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+html.map-pinned, html.map-pinned body { overflow: hidden; }
 .map { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--map-paper); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; outline: none; }
 .map:focus-visible { box-shadow: inset 0 0 0 1px var(--ink-2); }
 .map.is-panning { cursor: grabbing; }
 @media (pointer: coarse) { .map { touch-action: pan-y; } } /* 触屏：一指上下滑照旧滚页面，左右拖挪星图，两指缩放 */
 .map > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* 背景星（同游戏里的星）：白亮的小核外面一圈带颜色的柔光，各自慢慢一明一暗；不跟着挪动缩放，点不到；减少动效时不闪，停在暗的那头 */
+.dust { position: absolute; inset: 0; pointer-events: none; }
+.map[data-view="all"] .dust { opacity: 0.55; } /* 全部的星点很小：背景星再淡一点，不和真的星混 */
+.dust i { position: absolute; width: calc(var(--h) * 2); height: calc(var(--h) * 2); margin: calc(var(--h) * -1) 0 0 calc(var(--h) * -1); background: radial-gradient(circle, #fff var(--c), transparent calc(var(--c) + 0.6px)), radial-gradient(closest-side, rgb(var(--t) / 0.9), rgb(var(--t) / 0.35) 35%, rgb(var(--t) / 0)); opacity: var(--lo); animation: twinkle 5s ease-in-out infinite; }
+@keyframes twinkle { 50% { opacity: 0.95; } }
+@media (prefers-reduced-motion: reduce) { .dust i { animation: none; } }
 /* 星图：星是白边带一点高光的圆豆；6、12 光年两个圈和行星轨道是细细的实线，比星座线还淡 */
 .map .ring { fill: none; stroke: var(--ink-2); stroke-opacity: 0.28; stroke-width: 1; }
 .map .ring-t { fill: var(--ink-2); font: 500 12px var(--ui); text-anchor: middle; paint-order: stroke; stroke: var(--map-paper); stroke-width: 12px; stroke-linejoin: round; }
 .map .glow { opacity: 0.2; }
+.map[data-view="12"] .glow { opacity: 0.07; } /* 12 光年星多：光晕只留一点影子 */
+.map[data-view="all"] .glow { display: none; } /* 全部：星点画小，不要光晕 */
 .map .bean { stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; }
-.map .bean-edge { fill: none; stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; }
+.map .bean-edge { fill: none; stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; vector-effect: non-scaling-stroke; } /* 1 光年的星球放大缩小，白边照旧 1.5 像素 */
 .map .shine { fill: #fff; opacity: 0.75; }
 .map .bh { fill: #0b1622; stroke: #9aa9bb; stroke-width: 1.5; }
 .map .bh + .shine { opacity: 0.35; }
@@ -131,6 +150,7 @@ html[data-theme="dark"] .starmap { --map-paper: #121212; --map-chrome: #191919; 
 .map .orbit { fill: none; stroke: var(--ink-2); stroke-opacity: 0.28; stroke-width: 1; }
 .map .orbit.moon { stroke-opacity: 0.22; }
 .map-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.map-labels.no-rare .lab.orb .rt { display: none; } /* 1 光年关了珍奇：行星名字下面不放珍奇色块 */
 /* 名字是素字，描一圈底纸色压在圈和线上也读得清；珍奇色块挂在名字下面排一行，超过 4 个挤紧一点；放不下时退成只有名字（.bare） */
 .lab { position: absolute; top: 0; left: 0; padding: 0 2px; font-size: 12px; line-height: 15px; white-space: nowrap; color: var(--ink); text-shadow: 0 0 3px var(--map-paper), 0 0 2px var(--map-paper), 0 0 1px var(--map-paper); cursor: pointer; pointer-events: auto; }
 .lab b { display: block; font-weight: 400; }
@@ -142,8 +162,9 @@ html[data-theme="dark"] .starmap { --map-paper: #121212; --map-chrome: #191919; 
 .lab.left :is(.ics, .tags) { justify-content: flex-end; }
 .lab.bare .ics { display: none; }
 .lab.off { visibility: hidden; pointer-events: none; }
-/* 1 光年：行星名字下面一排小块（潮汐锁定填色，别的描边）和珍奇色块 */
-.lab.orb { font-size: 13px; line-height: 16px; cursor: default; }
+/* 1 光年：行星名字下面一排小块（潮汐锁定填色，别的描边）和珍奇色块；放不下时淡出、放得下再淡入 */
+.lab.orb { font-size: 13px; line-height: 16px; cursor: default; transition: opacity 0.15s var(--ease); }
+.lab.orb.fade { opacity: 0; pointer-events: none; }
 .lab .tags { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
 .tg { flex: none; height: 16px; padding: 0 6px; font-size: 12px; line-height: 14px; font-style: normal; color: var(--ink-2); text-shadow: none; background: var(--map-paper); border: 1px solid var(--map-btn); border-radius: 8px; }
 .tg.lock { color: #fff; background: var(--map-on); border-color: var(--map-on); }
@@ -258,8 +279,10 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
   .starmap { height: 420px; min-height: 0; }
   .starmap .sheet-bar { gap: 8px; padding: 0 10px; }
   .starmap .sheet-bar .name { display: none; }
-  .starmap .preview-tabs button { padding: 0 8px; }
-  .starmap .zoom output { display: none; }
+  .starmap .sheet-bar { flex-wrap: wrap; gap: 6px; padding: 6px 8px; } /* 中文、英法德日韩一行放得下；西、俄的字长，开关和全屏换到第二行 */
+  .starmap .preview-tabs { gap: 4px; }
+  .starmap .preview-tabs button { padding: 0 6px; }
+  .starmap .zoom { display: none; } /* 手机上两指缩放，一栏才放得下一行 */
   .map-legend { padding: 8px 12px; }
 }
 </style>
@@ -317,12 +340,13 @@ html[data-theme="dark"] .pg .rim { stroke: rgb(255 255 255 / 0.14); }
       <div class="sheet-bar">
         <div class="name">星图</div>
         <div class="preview-tabs" role="group" aria-label="看多远"><button type="button" data-range="1" aria-pressed="false">1 光年</button><button type="button" data-range="6" aria-pressed="false">6 光年</button><button type="button" data-range="12" aria-pressed="true">12 光年</button><button type="button" data-range="all" aria-pressed="false">全部</button></div>
-        <div class="preview-tabs"><button type="button" id="rare-tog" aria-pressed="false">珍奇</button><button type="button" id="con-tog" aria-pressed="true">连线</button></div>
+        <div class="preview-tabs map-togs"><button type="button" id="rare-tog" aria-pressed="false">珍奇</button><button type="button" id="con-tog" aria-pressed="true">连线</button></div>
         <div class="zoom" role="group" aria-label="缩放">
           <button type="button" id="zoom-out" aria-label="缩小">−</button>
           <output id="zoom-label" aria-label="缩放比例">100%</output>
           <button type="button" id="zoom-in" aria-label="放大">+</button>
         </div>
+        <button type="button" class="full-btn" id="full-btn" aria-pressed="false" title="全屏" aria-label="全屏"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="fs-in" d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/><path class="fs-out" d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5"/></svg></button>
       </div>
       <div class="map" id="map" tabindex="0" aria-label="星图：拖动移动，滚轮缩放，点星星看详情"><svg id="map-svg" aria-hidden="true"></svg><div class="map-labels" id="map-labels"></div><div class="sys-name" id="sys-name" data-i18n="off" hidden></div></div>
       <div class="map-legend" id="legend"></div>

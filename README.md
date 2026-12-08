@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.0.1** Copy share link in the generator and the calculator: the link carries your targets and settings, and whoever opens it gets the same line filled in. New drawings for the chemical plant, the spray coater (now shows which way the belt runs) and the logistics distributor. Seed finder star map: new background, fullscreen.
 - **4.0.0** Two new tools. Blueprint viewer: paste any blueprint string to see its floor plan, output, inputs, building list and power, and swap building tiers across the whole blueprint. Seed finder: enter a seed to see the star map and where the rare resources are, or tick conditions and search for seeds. The name at the top left is now a menu that switches between the four tools. One station, one item: Full load now takes a number of stations. Station hookup fixes for proliferated lines.
 - **3.6.10** Tech options are shared across the calculator and the generator (and other tabs). Back to calculator brings the generator's targets back as a new calculator page.
 - **3.6.8** One station, one item: when the station runs out of ports, two neighbouring groups share a raw-material belt; new Full load mode.
@@ -169,6 +170,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.0.1** 生成器、计算器加「复制分享链接」：链接带着目标和设置，别人打开就是同一条线。化工厂、喷涂机（看得出带子朝哪边走）、物流配送器换了新画法。种子查找器星图换了背景，能全屏。
 - **4.0.0** 两个新工具。蓝图预览器：贴一段蓝图字符串，看平面图、产出、原料、建筑清单和用电，还能整张换建筑等级。种子查找器：填种子看星图和珍奇在哪，或者勾条件找种子。左上角的名字现在是菜单，四个工具互相切换。一塔一物满载模式改成填几座。喷增产剂的线接物流站修了几处。
 - **3.6.10** 科技选项在计算器、生成器（还有别的标签页）之间同步；生成器点「返回计算器」，目标带回计算器、开新页面。
 - **3.6.8** 一塔一物：站口不够时相邻两组共用一条原料带；新加「满载模式」。

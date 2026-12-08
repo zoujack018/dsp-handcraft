@@ -305,6 +305,8 @@ export default {
   // 无带、一塔一物的说明（web/calc/index.html）和顶上的工具切换
   '蓝图预览器': 'Blueprint Viewer',
   '种子查找器': 'Seed Finder',
+  '复制分享链接': 'Copy share link',
+  '已复制': 'Copied',
   '设备挤在一起，不铺传送带，占地很小。': 'Machines packed together, no belts, very small footprint.',
   '建好后整片拆掉，原地再贴一次。': 'After building, remove it all and paste again in place.',
   '一座物流站只管一种产物：原料从站里来，产物回站里。': 'One logistics station handles one product: inputs come from the station, output goes back into it.',

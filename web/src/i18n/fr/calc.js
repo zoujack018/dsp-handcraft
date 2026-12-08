@@ -306,6 +306,8 @@ export default {
   // 预览器和种子查找器的入口（三个工具的名字）
   '蓝图预览器': 'Visionneuse de plans',
   '种子查找器': 'Chercheur de graines',
+  '复制分享链接': 'Copier le lien',
+  '已复制': 'Copié',
   // 排列方案的说明
   '设备挤在一起，不铺传送带，占地很小。': 'Machines serrées, sans convoyeurs: peu de place.',
   '建好后整片拆掉，原地再贴一次。': 'Après construction, démantelez tout et recollez au même endroit.',

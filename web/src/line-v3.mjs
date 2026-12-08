@@ -41,20 +41,6 @@ const filled = (d, t = '', c = FINE, w = MED) => `<path d="${d}" fill="${PAPER}"
 const band = (x, y, r1, r2, t = '') => tone(circD(x, y, r1) + circD(x, y, r2), t, ' fill-rule="evenodd"');
 const rpt = (px, py, x, y, deg) => { const a = deg * Math.PI / 180, dx = x - px, dy = y - py; return [px + dx * Math.cos(a) - dy * Math.sin(a), py + dx * Math.sin(a) + dy * Math.cos(a)]; };
 
-/**
- * 化工厂的几何：机身是一块长方，左上和右下各切一个角（两条斜线平行），左下是直角，右上压着一个球罐。
- * 右下那条斜线正好接到球罐的最低点（圆心正下方），机身右端藏在球罐底下。
- * 尺寸按外框等比（6.4 × 3.4 时比例为 1）。dx、dy 是切角在横、竖方向上的长度；lm 是机身左边离外框的距离；gr、gb 是球罐右沿、机身下沿离阴影带的距离
- */
-export function chemParts(x0, y0, x1, y1, { gr = 0.12, gb = 0.1, dx = 0.9, dy = 0.9, lm = 0.42 } = {}) {
-  const band = 0.3, u = Math.min((y1 - y0 - band) / 3.1, (x1 - x0 - band) / 6.1);
-  const r = 1.1 * u, qx = x1 - band - gr * u - r, qy = y0 + 1.35 * u;
-  const bx0 = x0 + lm * u, by0 = y0 + 0.65 * u, by1 = y1 - band - gb * u, cx = dx * u, cy = dy * u;
-  const xs = qx - (by1 - qy - r) * cx / cy, xe = xs + cx; // 右下斜线：从底边的 xs 起，穿过球罐最低点，藏进球罐里
-  const room = qx - r - bx0 - 0.5 * u;
-  return { r, qx, qy, body: [[bx0 + cx, by0], [xe, by0], [xe, by1 - cy], [xs, by1], [bx0, by1], [bx0, by0 + cy]], lx: (bx0 + 0.25 * u + qx - r) / 2, ly: (by0 + by1) / 2 + 0.08 * u, size: Math.min(1.0, room / 1.9) };
-}
-
 /** 精炼厂的三条路径：外轮廓、往里收 t 的内轮廓、右下两边的阴影带（圆头那边跟着弧走到 45 度） */
 export function refineryParts(x0, y0, x1, y1, round, t) {
   const R = (x1 - x0) / 2, r = R - t, cx = (x0 + x1) / 2, q = Math.SQRT1_2, f = (...n) => n.map(F3).join(' ');
@@ -113,13 +99,18 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
     return s + label(bx, yc, 1.05, r * 1.3);
   }
   if (kind === 'chemical') {
-    // 化工厂：左上、右下切角的机身 + 右上角一个带高光的球罐，整体贴近右下的阴影带。标号写在机身上。
-    // 量子化工厂（o.sub === 'advanced'）是同一个机身，机身里再收一圈细线，球罐加一道箍
-    const P = chemParts(x0, y0, x1, y1), adv = o.sub === 'advanced';
-    s += solid(polyD(P.body));
-    if (adv) { const [[ax, ay], [xe], , [xs, yb], [bx0], [, cyl]] = P.body, dd = 0.2, k = dd * (Math.SQRT2 - 1); s += line(polyD([[ax + k, ay + dd], [xe, ay + dd], [xe, xs + yb - dd * Math.SQRT2 - xe], [xs - k, yb - dd], [bx0 + dd, yb - dd], [bx0 + dd, cyl + k]]), FAINT, THIN); }
-    s += solid(circD(P.qx, P.qy, P.r)) + (adv ? ring(P.qx, P.qy, P.r - 0.24, FINE, MED) : '') + glint(P.qx, P.qy, P.r - (adv ? 0.24 : 0));
-    return s + (mark ? tag(P.lx, P.ly, mark, num, F3(P.size)) : '');
+    // 化工厂：方正的厂房，里面收一圈细线写标号；右边一只大玻璃球罐压在一块铺疏斜线的底座上（底座伸到右边）。
+    // 量子化工厂（o.sub === 'advanced'）球罐更大，加两道箍。尺寸按外框算：球罐半径跟着外框的短边（扣掉阴影带）。
+    // 竖放的（高比宽大，预览器里转了 90° 的）按横放的画法沿对角线翻过来：球罐到下面，阴影带照旧在右、下两边
+    const T = h > w, L = T ? h : w, S = T ? w : h, a0 = cx - L / 2, b0 = cy - S / 2, a1 = cx + L / 2, b1 = cy + S / 2;
+    const M = (a, b) => (T ? [cx + (b - cy), cy + (a - cx)] : [a, b]);
+    const rr = (p0, q0, p1, q1) => { const [u0, v0] = M(p0, q0), [u1, v1] = M(p1, q1); return rectD(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1)); };
+    const adv = o.sub === 'advanced', yc = (b0 + b1 - 0.3) / 2, r = adv ? Math.min(1.5, (S - 0.3) * 0.45) : Math.min(1.15, (S - 0.3) * 0.37);
+    const qx = a1 - 0.6 - r, bx = qx - r - 0.25, [px, py] = M(qx, yc);
+    s += line(rr(a0 + 0.38, b0 + 0.38, bx, b1 - 0.5), FINE, THIN) + filled(rr(bx, yc - r * 0.62, a1 - 0.42, yc + r * 0.62), '-l', FINE, THIN);
+    s += solid(circD(px, py, r)) + (adv ? ring(px, py, r - 0.24, FINE, MED) + ring(px, py, r - 0.42, FAINT, THIN) : '') + glint(px, py, r - (adv ? 0.24 : 0));
+    const room = bx - (a0 + 0.38), [lx, ly] = M(a0 + 0.38 + room / 2, yc);
+    return s + (mark ? tag(F3(lx), F3(ly), mark, num, F3(Math.min(1.0, room / 1.9, (T ? S - 0.9 : 9) / 1.2))) : '');
   }
   if (kind === 'refinery') {
     // 原油精炼厂：长方外框，一头整个是半圆；里面收一圈细线，右下两边夹出来的那条带子铺斜线。
@@ -259,6 +250,18 @@ export function stationShape(x, y, label, { hatch, text, mini = false, shade = t
   return s + text(x, y, label, 1.05, LINE, 500);
 }
 
+/**
+ * 物流配送器（叠在储物仓顶上）：照游戏里的俯视图简化：正中一个菱形起降台（实线，里面一圈细菱形），四条臂斜着伸到四角的小方垫，左右各一道竖条。
+ * 画在边长 S 的方块里，(x, y) 是中心；小型仓就是整个仓顶，大型仓是正中那一块
+ */
+export function distShape(x, y, S) {
+  const k = S / 2 * 0.9, Q = (u, v) => [x + u * k, y + v * k], sq = (a, b) => polyD([Q(a[0], a[1]), Q(b[0], a[1]), Q(b[0], b[1]), Q(a[0], b[1])]);
+  let s = '';
+  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) s += seg(...Q(sx * 0.25, sy * 0.25), ...Q(sx * 0.76, sy * 0.76), FINE, MED) + solid(sq([sx * 0.7, sy * 0.7], [sx * 0.9, sy * 0.9]), FINE, THIN);
+  for (const sx of [-1, 1]) s += seg(...Q(sx * 0.82, -0.3), ...Q(sx * 0.82, 0.3), FINE, MED);
+  return s + solid(polyD([Q(0, -0.52), Q(0.52, 0), Q(0, 0.52), Q(-0.52, 0)]), LINE, MED) + line(polyD([Q(0, -0.3), Q(0.3, 0), Q(0, 0.3), Q(-0.3, 0)]), FAINT, THIN);
+}
+
 /** 供电：电力感应塔是圈里一个点；卫星配电站是直角双线方框、淡黄底、中间一个加号 */
 export function powerShape(x, y, size) {
   if (size > 1) {
@@ -269,7 +272,11 @@ export function powerShape(x, y, size) {
   return `<circle cx="${x}" cy="${y}" r="0.34" fill="${PAPER}" stroke="${POWER}" stroke-width="0.08"/><circle cx="${x}" cy="${y}" r="0.12" fill="${POWER}"/>`;
 }
 
-/** 带子上的小设备：集装机方框三道杠，分流器十字形；喷涂机是顺着带子的长机身（两头斜坡、中间药剂罐），dir 是带子的走向（0 横、90 竖） */
+/**
+ * 带子上的小设备：集装机方框三道杠，分流器十字形；喷涂机是顺着带子的一支短箭（方尾、尖头指着下游，1.8 格长），
+ * 尾巴上横着一只进料口（增产剂带从喷涂机背后那格上方横穿，正好压在这只口上），机身上一个黄点是接电（位置是推断）。
+ * dir 是喷涂机朝向（图上角度：0 朝右、90 朝下、180 朝左、270 朝上）
+ */
 export function deviceShape(kind, x, y, dir = 0) {
   if (kind === 'piler') return box(x - 0.3, y - 0.3, x + 0.3, y + 0.3, LINE, MED, PAPER) + `<path d="M${F3(x - 0.17)} ${F3(y - 0.13)}h0.34M${F3(x - 0.17)} ${F3(y)}h0.34M${F3(x - 0.17)} ${F3(y + 0.13)}h0.34" stroke="${FINE}" stroke-width="0.045"/>`;
   if (kind === 'splitter') {
@@ -277,6 +284,8 @@ export function deviceShape(kind, x, y, dir = 0) {
     const u = 0.38, v = 0.2;
     return poly([[x - v, y - u], [x + v, y - u], [x + v, y - v], [x + u, y - v], [x + u, y + v], [x + v, y + v], [x + v, y + u], [x - v, y + u], [x - v, y + v], [x - u, y + v], [x - u, y - v], [x - v, y - v]], LINE, MED, PAPER) + box(x - 0.1, y - 0.1, x + 0.1, y + 0.1, FINE, THIN);
   }
-  const R = (u, v) => (dir % 180 ? [x + v, y + u] : [x + u, y + v]);
-  return poly([R(-1.0, 0), R(-0.62, -0.36), R(0.62, -0.36), R(1.0, 0), R(0.62, 0.36), R(-0.62, 0.36)], LINE, MED, PAPER) + seg(...R(-0.62, -0.36), ...R(-0.62, 0.36), FINE, THIN) + seg(...R(0.62, -0.36), ...R(0.62, 0.36), FINE, THIN) + `<circle cx="${F3(x)}" cy="${F3(y)}" r="0.2" fill="${FINE}"/>`;
+  // 局部坐标 u 顺着带子往下游（喷涂机那格是 0，背后取料那格是 −1）、v 横过带子
+  const a = dir * Math.PI / 180, c = Math.cos(a), n = Math.sin(a), R = ([u, v]) => [x + u * c - v * n, y + u * n + v * c];
+  const [px, py] = R([-0.3, 0]);
+  return poly([[-1.2, -0.32], [0.15, -0.32], [0.62, 0], [0.15, 0.32], [-1.2, 0.32]].map(R), LINE, MED, PAPER) + poly([[-1.22, -0.48], [-0.8, -0.48], [-0.8, 0.48], [-1.22, 0.48]].map(R), LINE, MED, PAPER) + `<circle cx="${F3(px)}" cy="${F3(py)}" r="0.09" fill="${POWER}"/>`;
 }

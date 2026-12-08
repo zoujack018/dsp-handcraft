@@ -155,14 +155,20 @@ export const portShape = (x, y, c, input) => `<circle cx="${x}" cy="${y}" r="0.4
 
 /** 建筑阴影的三档斜线（疏 -l、中、密 -d），画法里按 id、id-l、id-d 取 */
 export const hatchDefs = (id) => [['-l', 0.17, 0.022], ['', 0.11, 0.03], ['-d', 0.075, 0.036]].map(([k, p, w]) => `<pattern id="${id}${k}" width="${p}" height="${p}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M${p / 2} 0V${p}" stroke="${FINE}" stroke-width="${w}"/></pattern>`).join('');
-/** 喷涂机顺着带子画：给了 dir 用 dir（0 横、90 竖），给了游戏的 yaw 按 yaw（朝东西是横的），都没有就看压着的那格带子往哪走 */
+/**
+ * 喷涂机的朝向（图上角度：0 朝右、90 朝下、180 朝左、270 朝上，机头指着下游）：给了 to（格坐标里从取料格指向喷涂机，y 朝上）按 to，
+ * 给了 dir 就是这个角度，给了游戏的 yaw 按 yaw（0 朝北），都没有就看压着的那格带子往哪走
+ */
 const coaterDir = (dv, routes) => {
+  const ang = (dx, dy) => (Math.round(Math.atan2(-dy, dx) * 180 / Math.PI) + 360) % 360;
+  if (dv.to) return ang(dv.to[0], dv.to[1]);
   if (dv.dir != null) return dv.dir;
-  if (dv.yaw != null) return Math.round(dv.yaw) % 180 ? 0 : 90;
+  if (dv.yaw != null) return (Math.round(dv.yaw / 90) * 90 + 270) % 360;
   for (const { cells } of routes || []) {
     const i = cells.findIndex(([x, y]) => x === dv.x && y === dv.y);
-    const n = i < 0 ? null : cells[i + 1] ?? cells[i - 1];
-    if (n && (n[0] !== dv.x || n[1] !== dv.y)) return n[0] !== dv.x ? 0 : 90;
+    if (i < 0) continue;
+    const [a, b] = cells[i + 1] ? [cells[i], cells[i + 1]] : [cells[i - 1], cells[i]];
+    if (a && b && (a[0] !== b[0] || a[1] !== b[1])) return ang(b[0] - a[0], b[1] - a[1]);
   }
   return 0;
 };
@@ -217,7 +223,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
         const x = X(cx), y = Y(row.cy + dy);
         // 工厂约三层高（研究站每层 3 格高，叠几层就高几倍）：高过机器的楼层只剩一个虚线占地
         const levels = g.levels ?? 1;
-        // 排进行里的储物仓（箱子供货）：和外面那种一样写「仓」（顶上放了配送器写「配」，储液罐写「罐」），一叠多高按层数 × 每层抬多高
+        // 排进行里的储物仓（箱子供货）：和外面那种一样写「仓」（顶上放了配送器的画配送器，不写字），储液罐写「罐」，一叠多高按层数 × 每层抬多高
         const st = g.store;
         const above = !all && level >= (st ? Math.ceil(levels * (g.levelZ ?? 2)) : g.kind === 'lab' ? 3 * levels : 3);
         const num = nth.get(g)?.[i];
@@ -232,16 +238,16 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
         const no = num ? ` · 编号 ${g.letter}${num}` : '';
         const hint = st ? `${g.factory}${st.dist ? ' + 物流配送器' : ''} · ${st.kind === 'in' ? '原料' : '成品'} ${g.item} · 叠 ${levels} 层` : g.kind === 'lab' ? `${g.item}${no} · ${g.factory} · 每叠 ${levels} 层` : `${g.item}${no} · ${g.factory} · 约三层体量示意`;
         // 单击工厂开小窗（app.js 的 renderMachine）：data-machine 是 行:组:第几台；储物仓照旧在线路简介框里写介绍
-        parts.push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '配' : '仓') : g.letter, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
+        parts.push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '' : '仓') : g.letter, dist: !!st?.dist && !st.tank, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
       }
     }
-    // 箱子供货的储物仓、储液罐（plan/storage.js）：仓画成方框写「仓」（顶上放了物流配送器的写「配」），储液罐画成圆写「罐」
+    // 箱子供货的储物仓、储液罐（plan/storage.js）：仓画成方框写「仓」（顶上放了物流配送器的画配送器，不写字），储液罐写「罐」
     for (const s of model.stores || []) {
       const [bw, bh] = { 2101: [2.4, 2.4], 2102: [4.4, 2.4], 2106: [3.5, 3.5] }[s.type] ?? [2.4, 2.4];
       const what = s.type === 2106 ? '储液罐' : s.type === 2101 ? '小型储物仓' : '大型储物仓';
       const hint = `${what}${s.dist ? ' + 物流配送器' : ''} · ${s.kind === 'in' ? '原料' : '成品'} ${model.items[s.itemId]?.name ?? model.items[100000 + s.itemId]?.name ?? ''} · 叠 ${s.layers} 层`;
       for (const [px, py] of s.tank ? [[s.tank.x, s.tank.y]] : s.boxes) {
-        parts.push(`<g class="factory">${title(hint)}${factoryShape(s.tank ? 'smelter' : 'store', X(px), Y(py), bw - 0.3, bh - 0.3, { letter: s.tank ? '罐' : s.dist ? '配' : '仓', mini, text, tag, hidden: !all && level >= 3, hatch })}</g>`);
+        parts.push(`<g class="factory">${title(hint)}${factoryShape(s.tank ? 'smelter' : 'store', X(px), Y(py), bw - 0.3, bh - 0.3, { letter: s.tank ? '罐' : s.dist ? '' : '仓', dist: !!s.dist && !s.tank, mini, text, tag, hidden: !all && level >= 3, hatch })}</g>`);
       }
     }
     (model.stations || []).forEach((st, k) => {
