@@ -49,6 +49,8 @@ export function validate(graph, layout) {
       }
   }
   // 传送带：每种物品一条链，逐格相邻，不出界，不压工厂
+  const ox = layout.origin?.x ?? 0;
+  const oy = layout.origin?.y ?? 0;
   for (const chain of layout.chains) {
     const name = graph.items.get(chain.itemId).name;
     const { main, extra } = chainTiles(layout, chain);
@@ -57,7 +59,8 @@ export function validate(graph, layout) {
         claim(x, y, z, `${name}带`);
         if (z > 0 && factoryCell.has(`${x},${y}`) && !(z >= OVERPASS_Z && z <= OVERPASS_ZMAX && overpassCell.has(`${x},${y}`))) errors.push(`${name}高架带从工厂上方 (${x},${y}) 经过`);
         if (z > 0 && stationCell.has(`${x},${y}`)) errors.push(`${name}高架带从物流站上方 (${x},${y}) 经过`);
-        if (x < 0 || x >= layout.width || y < 0 || y >= layout.height) errors.push(`${name}带超出蓝图范围 (${x},${y})`);
+        // 左边、下边往外加过地（供电外沿、出入口往外伸的那一节）时坐标可以是负的，范围按 layout.origin 平移
+        if (x < -ox || x >= layout.width - ox || y < -oy || y >= layout.height - oy) errors.push(`${name}带超出蓝图范围 (${x},${y})`);
         const n = tiles[i + 1];
         // 相邻：水平走一格（坡一格最多升降 STEEP_DZ 层，一层的陡坡要超级磁场，后处理重走 plan/reroute.js 才出；不用原地升降时最多 RAMP_STEP 半层，
         // game-rules 第 38 条；平常的高架不走坡），或者同一格里上下差一层（原地竖直升降，不用原地升降 layout.noLift 时一节都不该有）

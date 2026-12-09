@@ -1,0 +1,33 @@
+# DSP Blueprint Generator (dspbp.com)
+
+> Free browser tools for the game Dyson Sphere Program: a blueprint generator that lays out a whole production line from a product and a rate per minute, a production calculator, a blueprint viewer and a seed finder. The site also has game mechanics notes and a recipe speed table, both as plain Markdown.
+
+- Everything runs in the browser. No install, no sign-in.
+- English pages are under /en/. Chinese pages are at the site root. The four tools also come in French, German, Japanese, Korean, Spanish and Russian (/fr/, /de/, /ja/, /ko/, /es/, /ru/).
+- The generator and the calculator give a blueprint string. Copy it and paste it into the game.
+
+## Tools
+
+- [DSP Blueprint Generator](https://dspbp.com/en/): Pick a product and a rate per minute and get a Dyson Sphere Program production-line blueprint, laid out the way players build by hand. Free, in your browser.
+- [DSP Production Calculator](https://dspbp.com/en/calc/): Dyson Sphere Program production calculator: pick target items and a rate per minute to see how many of each building and how much raw material you need, then turn the line into a blueprint you can paste into the game. Free, in your browser.
+- [DSP Blueprint Viewer](https://dspbp.com/en/viewer/): Paste a Dyson Sphere Program blueprint string to see it drawn as a floor plan, with its output, inputs, building list and power use. Swap smelter, assembler and belt tiers across the whole blueprint and copy it back. Free, in your browser.
+- [DSP Seed Finder](https://dspbp.com/en/seed/): Enter a Dyson Sphere Program seed to see its star map, the starting system, the nearest O star and black hole, and where the rare resources are. Tick a few conditions to search for seeds that match. Free, in your browser.
+
+## Game knowledge
+
+- [Game mechanics](https://dspbp.com/en/tips/index.md): 164 questions and answers. Recipe speeds and machine tier multipliers, how proliferator works, belt throughput and stacking, real Pile Sorter speed, logistics stations and power, building collision boxes and spacing, how latitude affects blueprints, seeds and star clusters, star luminosity and Dyson sphere size, planet types, wind and solar, tech and Dark Fog drops, the blueprint code format: Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.
+- [Recipe speed table](https://dspbp.com/en/recipes/index.md): 160 factory recipes. All 160 factory recipes in Dyson Sphere Program: inputs, outputs, recipe time, and output per minute per building for Arc, Plane and Negentropy Smelters, Assembling Machine Mk.I to Re-composing Assembler, Chemical and Quantum Chemical Plants, Matrix and Self-evolution Labs, plus whether proliferator can add extra products.
+
+## 中文
+
+- [戴森球计划蓝图生成器](https://dspbp.com/)：戴森球计划产线蓝图生成器：选好目标产物和每分钟产量，自动排出手搓风格的产线蓝图（每种物品走自己的带，工厂分行、行间夹传送带通道），复制后贴进游戏。在浏览器里运行，不用安装。
+- [戴森球计划量产计算器](https://dspbp.com/calc/)：戴森球计划量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料；点「生成蓝图」接着排成手搓风格的产线蓝图，也能出无带流蓝图，复制后贴进游戏。在浏览器里运行，不用安装。
+- [戴森球计划蓝图预览器](https://dspbp.com/viewer/)：戴森球计划蓝图预览器：贴一段从游戏里复制的蓝图字符串，画出平面图，看产出、要送进来的原料、要备的建筑和用电；熔炉、制造台、传送带能整张换等级，复制后贴回游戏。在浏览器里运行，不用安装。
+- [戴森球计划种子查找器](https://dspbp.com/seed/)：戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、八种珍奇在哪；勾几个条件，往后找符合的种子。在浏览器里运行，不用安装。
+- [游戏机制](https://dspbp.com/tips/index.md)：164 个问答。戴森球计划的配方速度和各级机器倍率、增产剂怎么算、传送带运力和叠层、集装分拣器实际速度、物流站和供电、建筑碰撞和间距、纬度对蓝图的影响、种子和星区、恒星光度和戴森球大小、行星类型和风能光能、科技和黑雾掉落、蓝图代码的格式：排产线、手搓、做蓝图用得上的游戏机制。
+- [配方速度表](https://dspbp.com/recipes/index.md)：160 个工厂配方。戴森球计划全部 160 个工厂配方：原料、产物、配方时间，以及在电弧、位面、负熵熔炉，制造台 Mk.I 到重组式，化工厂、量子化工厂，研究站、自演化研究站上每台每分钟出多少，能不能喷增产剂增产。
+
+## Optional
+
+- [Source code](https://github.com/zoujack018/dsp-handcraft): GPL-3.0. The same planner runs from the command line with Node.js.
+- [Sitemap](https://dspbp.com/sitemap.xml)

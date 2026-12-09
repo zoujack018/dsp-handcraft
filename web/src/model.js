@@ -42,14 +42,14 @@ export function renderModel(graph, L) {
     else items[k] = { name: f.name, letter: f.letter, rate: f.rate };
   }
   for (const pl of L.proLines || []) items[pl.itemId] = { name: ITEMS.get(pl.itemId).name, letter: 'p', rate: (items[pl.itemId]?.rate ?? 0) + (pl.rate ?? 0) };
-  const segments = L.segments.map((s) => ({ id: s.id, itemId: baseItem(s.itemId), a: s.a, b: s.b, y: s.y, dir: s.dir, split: s.split, rate: s.rate }));
-  const legs = L.legs.map((l) => ({ itemId: baseItem(l.itemId), kind: l.kind, level: l.level, cells: l.cells, road: l.road }));
+  const segments = L.segments.map((s) => ({ id: s.id, itemId: baseItem(s.itemId), a: s.a, b: s.b, y: s.y, ch: s.ch, dir: s.dir, split: s.split, rate: s.rate }));
+  const legs = L.legs.map((l) => ({ id: l.id, itemId: baseItem(l.itemId), kind: l.kind, level: l.level, cells: l.cells, road: l.road }));
   const sorters = L.sorterList.map((s) => {
     const cy = L.rowCy[L.pos.get(s.bid).row];
     const seg = L.segments[s.segId];
     const g = L.pos.get(s.bid).g;
     const pt = slotPoint(g, s.side, s.col - s.cx); // 研究站、对撞机的分拣器对齐槽位（x 带小数）
-    return { x: s.cx + pt.dx, y0: cy + pt.dy, y1: seg.y, io: s.io, itemId: baseItem(s.itemId), factoryItem: g.item, len: s.length };
+    return { x: s.cx + pt.dx, y0: cy + pt.dy, y1: seg.y, io: s.io, itemId: baseItem(s.itemId), factoryItem: g.item, len: s.length, bid: s.bid };
   });
   // 研究站夹带的侧面分拣器（src/plan/layout/belts.js 的 labGaps）：横着的，x 是研究站那头（槽位），x1 是夹带那一列，y0 = y1 是槽位的 y
   for (const gp of L.labGaps || []) {
@@ -57,7 +57,7 @@ export function renderModel(graph, L) {
     const cy = L.rowCy[p.row];
     for (const t of gp.taps) {
       const [dx, dy] = p.g.slotPos[t.slot];
-      sorters.push({ x: t.cx + dx, x1: gp.x, y0: cy + dy, y1: cy + dy, io: 'out', itemId: baseItem(gp.itemId), factoryItem: p.g.item, len: 1 });
+      sorters.push({ x: t.cx + dx, x1: gp.x, y0: cy + dy, y1: cy + dy, io: 'out', itemId: baseItem(gp.itemId), factoryItem: p.g.item, len: 1, bid: gp.bid });
     }
   }
   const power = L.power ? { name: L.power.name, size: L.power.size, cover: L.power.cover, nodes: L.power.nodes } : null;

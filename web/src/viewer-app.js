@@ -8,7 +8,7 @@ import { initHead } from './head.js';
 import { imageAllowed, wireImageShare } from './share-image.js';
 import { fromStr } from '../../src/vendor/codec/parser.js';
 import { retierBlueprint, tierCounts, pileCounts, sprayCounts, stationBlocks, TIERS } from '../../src/codec/retier.js';
-import { initBarScroll } from './bar-scroll.js';
+import { initBarScroll, TUNE_ICON } from './bar-scroll.js';
 import { summarize } from '../../src/view/summary.js';
 import { areaShifts } from '../../src/view/areas.js';
 import { lenientCheck } from '../../src/view/lenient.js';
@@ -66,6 +66,7 @@ const SPRAY_NOTE = { extra: ['', '多 12.5%', '多 20%', '多 25%'], speed: ['',
 const state = {
   text: '', // 贴进来的原样
   pick: {}, // { 类: 换成的物品编号, pile: 出货叠几层, spray: { level, mode } }，没有的是原样
+  tune: null, // 「科技」最近点的那档（下拉里只勾它）；之后自己换过哪一项、撤销、换了蓝图就清掉，不打勾
   counts: {}, // 原样每类各档几座（tierCounts）
   piles: {}, // 原样物流站出货叠几层各几座（pileCounts）
   sprays: null, // 原样的增产剂（sprayCounts，没有喷涂机是 null）
@@ -187,6 +188,7 @@ function load(raw) {
   setStatus('');
   state.text = text;
   state.pick = {};
+  state.tune = null;
   state.counts = tierCounts(bp.buildings);
   state.piles = pileCounts(bp.buildings);
   state.sprays = sprayCounts(bp.buildings);
@@ -345,10 +347,11 @@ function fillSide(bp) {
 }
 $('undo').addEventListener('click', () => {
   state.pick = {};
+  state.tune = null;
   render(null);
 });
 
-// ---------- 图纸上面那排：换等级（左边一个「一键调整」，放不下时整排平移着看，同生成器） ----------
+// ---------- 图纸上面那排：换等级（左边一个「科技」，放不下时整排平移着看，同生成器） ----------
 /** 这一类现在是哪档：选过的照选的；没选过的原样（混着几档时是 null） */
 function current(k) {
   if (state.pick[k]) return state.pick[k];
@@ -409,22 +412,39 @@ function sprayPill() {
   return pillHtml('spray', '换增产剂', pic(now ? 1140 + now.level : 1143), now ? SPRAY_TEXT(now) : '增产剂：原样', items);
 }
 /**
- * 「一键调整」三档：最高（黑雾）用要黑雾材料的负熵熔炉、重组式制造台、自演化研究站（配方里有负熵奇点、物质重组器、硅基神经元这些），
- * 最高是不用黑雾材料的最高档，最低是各类最低档；物流站出货叠层、增产剂跟着到 4 层 / Mk.III 或 1 层 / Mk.I（增产、加速照原来）。
- * 物流站是行星内还是星际不动（不是谁高谁低）
+ * 「科技」四档，同生成器（web/src/app.js 的 TUNES，用户 2026/12/09 定的）：低科技、中科技、高科技、高科技（黑雾）。
+ * 这里只换蓝图里有的那几类：供电换不了；增产剂去不掉（生成器那边是不增产），照原样；
+ * 物流站出货叠层照生成器的「运输站集装物流」：中科技 1 层，高两档 4 层，低科技回到原样；
+ * 物流站中科技换行星内、高科技换星际（换不了的，比如两座站挨得太近，照原样），低科技（生成器是不用物流站）照原样；
+ * 增产剂下拉里自己选过的留着
  */
+const TUNE_LOW = { belt: 2001, sorter: 2012, smelter: 2302, assembler: 2303, chemical: 2309, lab: 2901 };
+const TUNE_HIGH = { pile: 4, station: 2104, belt: 2003, sorter: 2014, smelter: 2315, assembler: 2305, chemical: 2317, lab: 2901 };
 const PRESET = {
-  darkfog: { belt: 2003, sorter: 2014, smelter: 2319, assembler: 2318, chemical: 2317, lab: 2902, pile: 4, spray: 3 },
-  max: { belt: 2003, sorter: 2014, smelter: 2315, assembler: 2305, chemical: 2317, lab: 2901, pile: 4, spray: 3 },
-  min: { belt: 2001, sorter: 2011, smelter: 2302, assembler: 2303, chemical: 2309, lab: 2901, pile: 1, spray: 1 },
+  low: TUNE_LOW,
+  mid: { ...TUNE_LOW, pile: 1, station: 2103, belt: 2002, sorter: 2013, assembler: 2304 },
+  high: TUNE_HIGH,
+  darkfog: { ...TUNE_HIGH, smelter: 2319, assembler: 2318, lab: 2902 },
 };
+const TUNES = [
+  ['low', '低科技', '普通传送带、Mk.I 制造台'],
+  ['mid', '中科技', '高速传送带、Mk.II 制造台'],
+  ['high', '高科技', '极速传送带、Mk.III 制造台'],
+  ['darkfog', '高科技（黑雾）', '负熵熔炉、重组式制造台'],
+];
 function techPick(kind) {
   const p = PRESET[kind];
-  const pick = {};
-  for (const k of ['belt', 'sorter', 'smelter', 'assembler', 'chemical', 'lab']) if (state.counts[k]) pick[k] = p[k];
-  if (Object.keys(state.piles).length) pick.pile = p.pile;
-  if (state.sprays) pick.spray = { level: p.spray, mode: sprayNow(false)?.mode ?? 'extra' };
-  if (state.pick.station) pick.station = state.pick.station;
+  const pick = { ...state.pick };
+  for (const k of Object.keys(FAMILY)) {
+    if (!state.counts[k]) continue;
+    // 物流站：这档不换（低科技）或换不了的，回到原样（别留着上一档换的）
+    if (k === 'station' && (!p[k] || (state.blocks[p[k]] && !Object.keys(state.counts.station).every((id) => Number(id) === p[k])))) delete pick[k];
+    else if (p[k]) pick[k] = p[k];
+  }
+  if (Object.keys(state.piles).length) {
+    if (p.pile) pick.pile = p.pile;
+    else delete pick.pile;
+  }
   return tidy(pick);
 }
 /** 选的和原样一样的不记（一个都没换时「已换」那块不出来） */
@@ -440,7 +460,6 @@ function tidy(pick) {
   if (out.spray && sp && sp.level === out.spray.level && sp.mode === out.spray.mode) delete out.spray;
   return out;
 }
-const TUNE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h2.5M8.5 11.5H14"/><circle cx="10.5" cy="4.5" r="2"/><circle cx="6.5" cy="11.5" r="2"/></svg>';
 // 右上角「科技选项」：点一下藏起 / 露出图纸上面那排（同生成器），记在这个浏览器里
 const BAR_OFF = 'dsphc-viewer-bar-off';
 let barOff = false;
@@ -467,17 +486,12 @@ function fillBar() {
   $('tech-line').hidden = !any || barOff;
   $('stage').classList.toggle('bar-off', !any || barOff);
   $('bar-row').innerHTML = fams.map(familyPill).join('') + (state.sprays ? sprayPill() : '');
-  const same = (kind) => JSON.stringify(techPick(kind)) === JSON.stringify(state.pick);
   $('tune').innerHTML = pillHtml(
     'tune',
     '一键调整这张图的设备',
     TUNE_ICON,
-    '一键调整',
-    [
-      item('tune:darkfog', '最高（黑雾）', '负熵熔炉、重组式制造台', same('darkfog')),
-      item('tune:max', '最高', '位面熔炉、Mk.III 制造台', same('max')),
-      item('tune:min', '最低', '电弧熔炉、Mk.I 制造台', same('min')),
-    ],
+    '科技',
+    TUNES.map(([k, label, note]) => item(`tune:${k}`, label, note, state.tune === k)),
   ).replace(/^<div class="pill-wrap"/, '<div class="pill-wrap tune-pill"');
 }
 /** 下拉里点了一项 */
@@ -485,6 +499,7 @@ function choose(key, value) {
   const pick = { ...state.pick };
   if (key === 'tune') {
     state.pick = techPick(value.slice(5));
+    state.tune = value.slice(5);
     return render(null);
   }
   if (value.startsWith('pile:')) {
@@ -498,6 +513,7 @@ function choose(key, value) {
   } else if (Number(value)) pick[key] = Number(value);
   else delete pick[key];
   state.pick = tidy(pick);
+  state.tune = null;
   render(null);
 }
 {

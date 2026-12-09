@@ -28,13 +28,6 @@
 .view-cards .side-note { margin-top: 12px; }
 .view-cards #lenient small { display: block; color: var(--text-3); font-size: 12px; }
 @media (max-width: 640px) { .view-cards { grid-template-columns: minmax(0, 1fr); } }
-/* 图纸上面那排：左边固定一个「一键调整」，竖线隔开，后面是能横着滑的那排下拉（放不下时渐隐、加箭头，同生成器） */
-.tech-line { position: relative; z-index: 20; display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
-.tech-line[hidden] { display: none; }
-.tech-line > .toolbar { flex: 1 1 auto; min-width: 0; }
-.tune { flex: none; display: flex; align-items: stretch; gap: 6px; }
-.tune::after { content: ""; width: 1px; margin: 4px 0; background: var(--p-edge); }
-.tune-pill > .pill { font-weight: 600; }
 .pill-menu button:disabled { color: var(--ink-2); cursor: not-allowed; }
 .pill-menu button:disabled:hover { background: transparent; }
 </style>

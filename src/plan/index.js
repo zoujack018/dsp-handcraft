@@ -126,6 +126,7 @@ const ATTACH_KEEP = 3;
  * ctx：{ station, power, powerOptions, maxWidth, maxHeight, noGrounding, ground（高架落地的选项，ground.js 的 groundOptions，变层税没开时 null）, aw, spray, sprayItems, sprayTo, pile, sprayRate,
  *        stackCap（产物带上放集装机，route.js 的 stackCapOf，0 是关着）, sorterStack（集装分拣器往带上叠几层，1 时不写）,
  *        attachKeep（接不上站再接的那一次留几层，写 0 是不再接；route 选项同名，不写是 ATTACH_KEEP）,
+ *        attachHeur（true 时接站的寻路换成看得见障碍的启发值，attachStations 的 heur；route 选项同名，默认关）,
  *        pilerRoom（写 false 时集装机放不下不挪头顶的高架，plan/addons.js 的 pilerRoom；route 选项同名，不写是挪）,
  *        supply（箱子供货，plan/storage.js，不接物流站时）, sorter（箱子组按它的速度算几根）, storeLayers（储物仓最多叠几层） }
  */
@@ -142,7 +143,7 @@ export function finishOne(cand, ctx) {
   // 箱子供货（不接物流站时，plan/storage.js）：原料入口、成品出口接储物仓 / 储液罐，原来通到边缘的那截作废
   if (supply && !station) L = addStores(L, { supply, sorter, maxLayers: storeLayers, maxWidth, maxHeight, sprayItems: spray ? sprayItems : null, ...(L.noLift ? { maxLevel: 0 } : null) });
   if (station?.place === 'edge') {
-    const opts = { type: station.type, stack: station.stack, maxWidth, maxHeight, maxLevel: L.noLift ? 0 : 6, siteLimit: 6, slots: station.slots };
+    const opts = { type: station.type, stack: station.stack, maxWidth, maxHeight, maxLevel: L.noLift ? 0 : 6, siteLimit: 6, slots: station.slots, ...(ctx.attachHeur === true ? { heur: true } : {}) };
     // ctx.attachTry：多线程驱动把下面一先一后的两次接站拆成两份活（planLineAsync 的 finishSplit）。'bare' 不选塔位、直接不预留接；
     // 'reserve' 只带预留接，接不上而预留不空时返回 { attachRetry: true }，由驱动用 'bare' 那份。没写时照下面一先一后做完。
     // 不预留的那次带着拆站（attachStations 的 split：哪一组所有站位都接不上就拆成两座站再接；一座站要接十来条带时站口周围挤不下）。
@@ -412,6 +413,55 @@ function hash128(s) {
 }
 
 /**
+ * 图边出入口那一格有别的物品的带（任何高度）从头顶或脚下穿过时（沿边走的带在口上抬半层），口往外多接一节，玩家从图外直接接
+ * （用户 12/09：「入口往外多伸一格」）：入口加在 leg.pre 最外头，出口加 leg.post；那一节在图外时图往那边宽 1 格（左边：L.origin.x 加 1）。
+ * 外面那格已经有带子或供电设施就不接。只在挑定的那张上做一次（planLine 的返回前，不进搜索、不影响挑哪张）；
+ * 布局里的 legs、ports 和别的候选共用对象，改到的那几个复制一份。返回新的布局（没接返回原来那个）
+ */
+export function extendCrossedPorts(L) {
+  if (!L.chains || !L.ports || !L.legs) return L;
+  const key = (x, y) => `${x},${y}`;
+  const items = new Map(); // 格 → 这格上各物品
+  for (const ch of L.chains) {
+    const t = chainTiles(L, ch);
+    for (const cells of [t.main, ...t.extra]) for (const [x, y] of cells) (items.get(key(x, y)) ?? items.set(key(x, y), new Set()).get(key(x, y))).add(ch.itemId);
+  }
+  const poles = new Set((L.power?.nodes ?? []).flatMap((n) => powerCells(L.power.itemId, n.x, n.y)).map(([x, y]) => key(x, y)));
+  let out = null;
+  for (let pi = 0; pi < L.ports.length; pi++) {
+    const port = L.ports[pi];
+    if (port.station != null || port.bus || port.store != null) continue;
+    const leg = L.legs[port.leg];
+    if (!leg || (leg.kind !== 'in' && leg.kind !== 'out') || leg.stub || leg.store != null) continue;
+    const t = chainTiles(out ?? L, L.chains.find((ch) => ch.parts.some((q) => q.leg === port.leg)));
+    const end = leg.kind === 'in' ? t.main[0] : t.main.at(-1);
+    if (!end) continue;
+    const [x, y] = end;
+    if (![...(items.get(key(x, y)) ?? [])].some((it) => it !== leg.itemId)) continue;
+    out ??= { ...L, legs: L.legs.slice(), ports: L.ports.slice(), origin: { x: L.origin?.x ?? 0, y: L.origin?.y ?? 0 } };
+    const ox = out.origin.x;
+    const dx = x + ox < out.width / 2 ? -1 : 1; // 往外
+    const nx = x + dx;
+    if (items.has(key(nx, y)) || poles.has(key(nx, y))) continue;
+    // 那一节在图外：图往那边加 1 列（portsOut 记左右各加了几列，左边的也计进了 origin.x）
+    const grow = dx < 0 ? nx < -ox : nx > out.width - 1 - ox;
+    if (grow) {
+      if (dx < 0) out.origin = { x: ox + 1, y: out.origin.y };
+      out.width += 1;
+      out.portsOut = { left: (out.portsOut?.left ?? 0) + (dx < 0 ? 1 : 0), right: (out.portsOut?.right ?? 0) + (dx > 0 ? 1 : 0) };
+    }
+    out.legs[port.leg] = leg.kind === 'in' ? { ...leg, pre: [[nx, y, 0], ...(leg.pre ?? [])] } : { ...leg, post: [[nx, y, 0]] };
+    out.ports[pi] = { ...port, x: nx };
+    items.set(key(nx, y), new Set([leg.itemId]));
+    out.belts += 1;
+  }
+  if (!out) return L;
+  out.area = out.width * out.height;
+  out.space = spaceStats(out);
+  return out;
+}
+
+/**
  * 后处理的后半段（finishOne 接完站、落地、翘曲器、喷涂机、集装机之后）：开了重走时先重走，再放供电、查不用原地升降、尺寸上限，
  * 算利用率和最终代价。L 原地改，返回 L；other 是搜索代价里除了面积和带数以外的部分
  */
@@ -474,6 +524,11 @@ export function finishTail(L, ctx, other) {
  * 为什么有用：限宽时横排只能把行切短、摞很多行，每行都多一条通道；竖着排行可以很长
  */
 export function* planSteps(calc, options = {}) {
+  const r = yield* planOriented(calc, options);
+  // 挑定的那张：不接物流站时，被别的带压着的图边出入口往外多伸一格（extendCrossedPorts）；各种驱动（planLine、planLineAsync、测试）都经过这里
+  return r?.layout && !options.station ? { ...r, layout: extendCrossedPorts(r.layout) } : r;
+}
+function* planOriented(calc, options) {
   const ro = options.routeOptions || {};
   const swapped = () => ({ ...options, routeOptions: { ...ro, maxWidth: ro.maxHeight ?? null, maxHeight: ro.maxWidth ?? null } });
   const orient = options.orient ?? 'h';
@@ -613,8 +668,9 @@ function* planFrame(calc, options) {
   if (options.holdHoles != null && routeOptions.holdHoles == null) routeOptions.holdHoles = options.holdHoles; // 估的站位让供电（route.js 的 holdHoles，细档 2；routeOptions 里写明的为准）
   if (options.groundTax && routeOptions.groundTax == null) routeOptions.groundTax = true; // 高架落地加变层税（ground.js，细档开；routeOptions 里写明的为准）
   // 每轮都从热启动那张出发（place.js 的 runRound）、接不上站不退回站列（下面的 noSide）、太细长算不可行（layout/shared.js 的 lankyHardOn）：
-  // 网页和考卷的三档都开（web/src/worker.js、tools/exam/cells.js 的 EFFORT），命令行、直接调规划器默认关；routeOptions 里写明的为准
-  for (const k of ['warmAll', 'sideFallback', 'lankyHard']) if (options[k] != null && routeOptions[k] == null) routeOptions[k] = options[k];
+  // 网页和考卷的三档都开（web/src/worker.js、tools/exam/cells.js 的 EFFORT），命令行、直接调规划器默认关；routeOptions 里写明的为准。
+  // 档位上的大搜小搜交接（handoffLeft）、几张骨架（skeletons）、大搜步数（bigIters）、接站寻路启发值（attachHeur）同样交给 routeOptions
+  for (const k of ['warmAll', 'sideFallback', 'lankyHard', 'handoffLeft', 'skeletons', 'bigIters', 'attachHeur']) if (options[k] != null && routeOptions[k] == null) routeOptions[k] = options[k];
   // 目标长宽比（只有排版内核看，typeset.js 的 widthRange）：档位给的 options.aspectTarget（美观档 16:9）在宽、长上限都没写时才交给 routeOptions，
   // 长宽比上限比它小时按上限；竖排（orient 'v'：这一帧横着排、出蓝图整张转 90°）取倒数，转完还是横的。routeOptions 里写明的为准（竖排也不取倒数）
   if (options.aspectTarget > 0 && routeOptions.aspectTarget == null && routeOptions.maxWidth == null && routeOptions.maxHeight == null) {
@@ -674,7 +730,7 @@ function* planFrame(calc, options) {
     // 帮手线程按 snapshotMs 开关自己装钩子（web/src/worker.js 的 task 分支）
     return o;
   };
-  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, supply: options.supply ?? null, sorter: routeOptions.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}) });
+  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, supply: options.supply ?? null, sorter: routeOptions.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}) });
 
   let result = yield { kind: 'search', graph, options: searchOpts(routeOptions, options.timeLimit ?? null) };
   // 带几张骨架（routeOptions.skeletons，见 handBack）：最近一段搜索结果里各轮挑出来的那几张（place.js 的 skeletonsOf），关着时没有
@@ -1082,6 +1138,7 @@ export function planLine(calc, options = {}) {
   while (!r.done) r = gen.next(runRequest(r.value));
   return r.value;
 }
+
 
 // 搜索段的编号（planLineAsync 每段加一，整个线程连着数）：同一次生成里检查没过、换种子重排时再调一次 planLineAsync，编号也不重复，预览照样认出是新的一段
 let segSerial = 0;

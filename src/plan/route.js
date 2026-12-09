@@ -158,8 +158,9 @@ function layout(graph, rows, options, opt, pads, blocks, streets, holePlan) {
   const R = rows.length;
   const P = opt.penalty;
   const penalties = [];
-  // bids：和这条惩罚有关的块，退火时优先挪动它们（有的放矢的邻域）
-  const addPenalty = (kind, amount, msg, bids = null) => penalties.push({ kind, amount, msg, bids });
+  // bids：和这条惩罚有关的块，退火时优先挪动它们（有的放矢的邻域）。
+  // item / leg / ch：出在哪种物品（的分拣器、带子）、哪段高架、哪条通道，只给网页在图上标出来（web/src/worker.js），不进代价
+  const addPenalty = (kind, amount, msg, bids = null, item = null, leg = null, ch = null) => penalties.push({ kind, amount, msg, bids, item, leg, ch });
 
   // 上下文 c：后面各步写的字段先按写入的先后占好位置（undefined），免得陆续加进四十多个属性让 V8 转成字典模式
   const c = {

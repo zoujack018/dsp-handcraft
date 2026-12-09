@@ -751,12 +751,12 @@ export function liftLegs(c) {
     const c = cellsAt(l, L);
     place(l, L, c.cells, c.shadow);
     const cap = opt.maxLevel;
-    if (L > cap) addPenalty('level', P.level * (L - cap), `${name(l)} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${L} 层）`, itemBids(l.itemId));
+    if (L > cap) addPenalty('level', P.level * (L - cap), `${name(l)} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${L} 层）`, itemBids(l.itemId), l.itemId, l.id);
   };
   const broken = (l) => {
     l.broken = true;
     l.level = 0;
-    addPenalty('route', P.route * 4, `${name(l)} 的高架段无处可放`, itemBids(l.itemId));
+    addPenalty('route', P.route * 4, `${name(l)} 的高架段无处可放`, itemBids(l.itemId), l.itemId, l.id);
   };
   // 形状随层变的段（退回原地升降之类，很少）先按长的先排、放最低的空层，当成固定的；其余（只有高度变）交给 solveLevels。
   // 长的先排：按水平格数从多到少的稳定插入排序（一样长的保持原来的先后）
@@ -933,7 +933,7 @@ export function liftLegs(c) {
     isFlat[l.id] = 1;
     l.level = L;
     const cap = opt.maxLevel;
-    if (L > cap) addPenalty('level', P.level * (L - cap), `${name(l)} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${L} 层）`, itemBids(l.itemId));
+    if (L > cap) addPenalty('level', P.level * (L - cap), `${name(l)} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${L} 层）`, itemBids(l.itemId), l.itemId, l.id);
   }
 
   for (let li = 0; li < legs.length; li++) {
@@ -1310,7 +1310,7 @@ export function rampLegs(c) {
     if (!ks) {
       l.broken = true;
       l.level = 0;
-      addPenalty('route', P.route * 4, `${name(l)} 的高架段无处可放${t.why ? `（${t.why}）` : ''}`, itemBids(l.itemId));
+      addPenalty('route', P.route * 4, `${name(l)} 的高架段无处可放${t.why ? `（${t.why}）` : ''}`, itemBids(l.itemId), l.itemId, l.id);
       continue;
     }
     let top = 0;
@@ -1327,7 +1327,7 @@ export function rampLegs(c) {
     for (const q of r.post) cells[j++] = q;
     l.cells = cells;
     const cap = opt.maxLevel;
-    if (l.level > cap) addPenalty('level', P.level * (l.level - cap), `${name(l)} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${l.level} 层）`, itemBids(l.itemId));
+    if (l.level > cap) addPenalty('level', P.level * (l.level - cap), `${name(l)} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${l.level} 层）`, itemBids(l.itemId), l.itemId, l.id);
   }
 }
 
@@ -1357,7 +1357,7 @@ export function estimateLegs(c) {
     }
     if (dup) {
       l.broken = true;
-      addPenalty('route', P.route * 4, `${graph.items.get(l.itemId).name} 的高架段无处可放`, itemBids(l.itemId));
+      addPenalty('route', P.route * 4, `${graph.items.get(l.itemId).name} 的高架段无处可放`, itemBids(l.itemId), l.itemId, l.id);
       continue;
     }
     const ends = new Set();
@@ -1428,6 +1428,6 @@ export function estimateLegs(c) {
         at.get(k).push({ L: L + 1, end: true });
       }
     }
-    if (over) addPenalty('level', P.level * over, `${graph.items.get(p.l.itemId).name} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${L} 层）`, itemBids(p.l.itemId));
+    if (over) addPenalty('level', P.level * over, `${graph.items.get(p.l.itemId).name} 的高架段和别的高架段撞在一起（${cap} 层都占满了，升到第 ${L} 层）`, itemBids(p.l.itemId), p.l.itemId, p.l.id);
   }
 }

@@ -996,6 +996,13 @@ function sprayHtml(u, first = true) {
     : `<button class="lv-pick" type="button" data-act="level" title="不喷增产剂，点开选等级（整张表一起换）">${ic(SPRAY[3].name, 's18 off')}</button>`;
   return `<div class="spray-row"><div class="spray-ctl">${lv}<div class="seg${sp && state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速', u.r.onlyExtra, '这个配方不能加速')}</div></div>${use}</div>`;
 }
+/** 顶栏的喷法给这一行的档：'extra' | 'speed' | 'none'（同 sprayOf，只是不看这一行单独选的） */
+function wayMode(r) {
+  let m = PICKING.has(state.spray.mode) ? autoMode.get(r.key) || 'extra' : state.spray.mode;
+  if (m === 'extra' && r.noExtra) m = 'speed';
+  if (m === 'speed' && r.onlyExtra) m = 'extra';
+  return m;
+}
 /** 这一行换成 v（'none' | 'speed' | 'extra'）整条线的台数、用电变多少（别的行照现在的不动，和点了以后一样） */
 function sprayEffect(key, v) {
   const base = totalsOf(last);
@@ -1865,7 +1872,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 
 // ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
-const SITE_VERSION = "4.1.0"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const SITE_VERSION = "4.2.0"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
 function storedReport(key) {
   try {

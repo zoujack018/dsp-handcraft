@@ -76,6 +76,7 @@ export function chainTiles(layout, chain) {
         outPort = true;
         main.push(...l.cells);
         if (!l.direct) main.push([l.edge, l.py, 0]);
+        if (l.post) main.push(...l.post); // 出口往外多接的一节（边上被别的带压着时，plan/index.js 的 extendCrossedPorts）
         if (l.stub) {
           main.push(...l.stub.slice().reverse());
           outStation = l.station;

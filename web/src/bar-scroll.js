@@ -1,6 +1,9 @@
 // 顶上那排下拉放不下时整排平移着看（渐隐、两头的箭头、触控板横划、触屏横拖）：蓝图生成器（app.js）和蓝图预览器（viewer-app.js）共用。
 // 要的 HTML：.toolbar 里一个 .bar-row（一个个 .pill-wrap）和 .bar-prev、.bar-next 两个按钮；样式在生成器模板里（.toolbar、.bar-row、.bar-nav）
 
+/** 这排左边固定的「科技」按钮上的小图标（两条滑杆），两个页面共用 */
+export const TUNE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h2.5M8.5 11.5H14"/><circle cx="10.5" cy="4.5" r="2"/><circle cx="6.5" cy="11.5" r="2"/></svg>';
+
 /**
  * 顶上那排下拉放不下时不换行：整排往左平移着看。哪边还有就在哪边渐隐、放箭头按钮；点箭头翻一屏，翻到头那边的箭头就藏起来。
  * 翻页时让被切掉的那个下拉整个露出来（左边让出箭头和渐隐那么宽）；键盘挪到看不见的下拉时自己挪过去；触控板横着划、触屏拖也能挪

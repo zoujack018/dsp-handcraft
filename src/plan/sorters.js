@@ -628,7 +628,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
         const needs = tmp.slice(0, nn);
         for (let j = w0; j < w1; j++) {
           const w = W[j];
-          if (w.length > 3) tooLong.push({ group: g.item, item: graph.items.get(w.itemId).name, length: w.length, bid });
+          if (w.length > 3) tooLong.push({ group: g.item, item: graph.items.get(w.itemId).name, itemId: w.itemId, length: w.length, bid });
         }
         const slotMask = slotMaskOf(g, side, tap);
         const centers = p.centers;
@@ -636,7 +636,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
           const cx = centers[bi];
           for (let j = w0; j < w1; j++) {
             const w = W[j];
-            if (w.slow) slow.push({ group: g.item, item: graph.items.get(w.itemId).name, rate: w.rate, length: w.length, k: w.k, bid, ...(tank ? { tank: true } : null) });
+            if (w.slow) slow.push({ group: g.item, item: graph.items.get(w.itemId).name, itemId: w.itemId, rate: w.rate, length: w.length, k: w.k, bid, ...(tank ? { tank: true } : null) });
           }
           // cx：分拣器那三列的中间一列（下面的排列、动态规划都按它算）；fcx：工厂中心（出蓝图查槽位用）
           // options：合法排列（偏移数组），pick：选中的那个；列号 = cx + 偏移。每个字段都重写（options、pick 回到 null）

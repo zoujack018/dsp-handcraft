@@ -397,8 +397,14 @@ body.viewer-expanded { overflow: hidden; }
 /* 图不可行时标题栏下面的红条 */
 /* 红条和搜索中的预览条浮在图纸上沿，不占位置：出现、消失时图纸不跟着上下跳 */
 .sheet-over { position: absolute; z-index: 5; top: 0; left: 0; right: 0; }
-.sheet-alert { margin: 0; padding: 9px 14px; font-size: 13px; line-height: 1.5; color: #5c1a12; background: #fbe3dc; border-bottom: 1px solid #e8b4a6; }
-.sheet-alert strong { margin-right: 6px; }
+.sheet-alert { display: grid; grid-template-columns: var(--al-col, auto) minmax(0, 1fr); align-items: center; margin: 0; padding: 8px 14px 8px 0; border-left: 5px solid #f5b400; font-size: 13px; line-height: 1.5; color: #2b2f36; background: #f3f4f6; border-bottom: 1px solid #e3e5e8; }
+.sheet-alert .al-head { display: flex; align-items: center; justify-content: center; gap: 6px; align-self: stretch; padding: 0 12px; font-weight: 600; } /* 「错误」在左边那格里上下左右都居中 */
+.sheet-alert .al-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.sheet-alert .al-ico { flex: none; width: 16px; height: 15px; }
+.sheet-alert .al-tri { fill: #f5b400; stroke: #f5b400; stroke-width: 1.5; stroke-linejoin: round; }
+.sheet-alert .al-bang { fill: #3d2e00; }
+.sheet-alert .al-btn { padding: 1px 10px; font: inherit; font-size: 12px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 0; cursor: pointer; }
+.sheet-alert .al-btn:hover { background: rgb(0 0 0 / 0.06); }
 /* 实时预览（观摩退火）：搜索时图纸区画当前排法，这一条只放轮次切换 */
 .preview { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid var(--rule); background: #0e2a4c; }
 .preview-note { font-size: 12px; color: #acc2da; }
@@ -474,6 +480,13 @@ body.viewer-expanded { overflow: hidden; }
 .bar-nav[hidden] { display: none; }
 .bar-prev { left: 0; }
 .bar-next { right: 0; }
+/* 图纸上面那排：左边固定一个「科技」，竖线隔开，后面是能横着滑的那排下拉（放不下时渐隐、加箭头）；生成器和预览器共用 */
+.tech-line { position: relative; z-index: 20; display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.tech-line[hidden] { display: none; }
+.tech-line > .toolbar { flex: 1 1 auto; min-width: 0; }
+.tune { flex: none; display: flex; align-items: stretch; gap: 6px; }
+.tune::after { content: ""; width: 1px; margin: 4px 0; background: var(--p-edge); }
+.tune-pill > .pill { font-weight: 600; }
 /* 这排下拉由页头右上角的「科技选项」开关；关掉后整行不占地方，图纸跟着变高 */
 .toolbar[hidden] { display: none; }
 .stage.bar-off .sheet { height: calc(100dvh - 80px); }
@@ -804,7 +817,10 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 .copy-top:hover { background: #ffffff; }
 .like { color: var(--cv-ink); border-color: var(--cv-edge); }
 .like:hover:not(:disabled) { background: var(--cv-hover); }
-.sheet-alert { color: #ffd7d2; background: #2a1719; border-bottom-color: rgb(255 120 110 / 0.25); }
+.sheet-alert { color: #e6e6e6; background: #232323; border-left-color: #f5c542; border-bottom-color: #2c2c2c; }
+.sheet-alert .al-tri { fill: #f5c542; stroke: #f5c542; }
+.sheet-alert .al-bang { fill: #191919; }
+.sheet-alert .al-btn:hover { background: rgb(255 255 255 / 0.08); }
 .preview { background: var(--cv-chrome); }
 .preview-note, .viewer-status, .empty, .floor-info small, .power-pane dt, .power-pane caption, .power-pane p, .belt-key p, .belt-key .howto, .route-info dt, .st-name small, .st-cap, .st-h small, .st-note, .mc-sub, .mc-list li small, .machine-info h2 small { color: var(--cv-ink2); }
 .preview-tabs button { color: var(--cv-ink2); background: var(--cv-raised); border-color: var(--cv-edge); }
@@ -1355,7 +1371,10 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
 
   <main class="main">
     <div class="stage">
-    <div class="toolbar" id="toolbar" role="toolbar" aria-label="设备与物流"><div class="bar-row"></div><button type="button" class="bar-nav bar-prev" title="往左看" aria-label="往左看" hidden>‹</button><button type="button" class="bar-nav bar-next" title="往右看" aria-label="往右看" hidden>›</button></div>
+    <div class="tech-line" id="tech-line">
+      <div class="tune" id="tune"></div>
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="设备与物流"><div class="bar-row"></div><button type="button" class="bar-nav bar-prev" title="往左看" aria-label="往左看" hidden>‹</button><button type="button" class="bar-nav bar-next" title="往右看" aria-label="往右看" hidden>›</button></div>
+    </div>
     <section class="sheet" id="sheet" aria-label="布局图">
       <div class="sheet-bar">
         <div class="name" id="sheet-name">布局图</div>

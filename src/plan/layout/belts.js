@@ -1669,9 +1669,9 @@ export function routeItems(c) {
   /** 把方案落实：记惩罚、加地面段和高架段 */
   const commitChain = (best) => {
     const flow = best.flow;
-    if (best.shortfall > TOL) addPenalty('shortfall', P.shortfall, `${f.name} 带上供给顺序不足 ${best.shortfall.toFixed(1)}/分`, itemBids(f.itemId));
-    if (best.bad) addPenalty('route', P.route * best.bad, `${f.name} 找不到能竖直穿过的空列`, itemBids(f.itemId));
-    if (best.sprayShort) addPenalty('spray', P.spray * best.sprayShort, `${f.name} 的带子贴着站列，留不出喷涂机的直带空当`, itemBids(f.itemId));
+    if (best.shortfall > TOL) addPenalty('shortfall', P.shortfall, `${f.name} 带上供给顺序不足 ${best.shortfall.toFixed(1)}/分`, itemBids(f.itemId), f.itemId);
+    if (best.bad) addPenalty('route', P.route * best.bad, `${f.name} 找不到能竖直穿过的空列`, itemBids(f.itemId), f.itemId);
+    if (best.sprayShort) addPenalty('spray', P.spray * best.sprayShort, `${f.name} 的带子贴着站列，留不出喷涂机的直带空当`, itemBids(f.itemId), f.itemId);
 
     // 3. 落实：地面段、高架段、出入口。方案在池子里（见 PLANS）：段只有前 k 个、竖直列只有前 k − 1 截是它的
     const geo = best.geo;

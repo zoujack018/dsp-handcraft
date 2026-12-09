@@ -206,7 +206,7 @@ export const ABOUT = {
       faq: [
         { q: '蓝图代码从哪来？', a: ['游戏里打开蓝图，点「复制蓝图代码」。别人发给你的蓝图代码也能直接贴。'] },
         { q: '能看出什么？', a: ['产出、原料、建筑清单、用电。', '点工厂看配方和每分钟产量，点物流站看每格放的是什么。'] },
-        { q: '能改什么？', a: ['物流站、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂，整张一起换等级。', '「一键调整」有三档：最高（黑雾）、最高、最低。改完点「复制蓝图」。'] },
+        { q: '能改什么？', a: ['物流站、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂，整张一起换等级。', '「科技」有四档：低科技、中科技、高科技、高科技（黑雾）。改完点「复制蓝图」。'] },
         { q: '产量是怎么算的？', a: ['按每台工厂满速算，不管带子运不运得过来。', '哪种东西供不上，会写「卡在」哪。'] },
         { q: '「检查」查什么？', a: ['只查贴进游戏会出错的：建筑相撞、物流站太近、供电设施太近、传送带没接上、分拣器太斜。', '跨纬度的大蓝图不查。'] },
         { q: '我的蓝图会上传吗？', a: ['不会，都在你自己的浏览器里算。'] },
@@ -226,7 +226,7 @@ export const ABOUT = {
       faq: [
         { q: 'Where do I get a blueprint code?', a: ['Open a blueprint in the game and click "Copy Blueprint Code". A code someone sent you works too.'] },
         { q: 'What does it show?', a: ['Output, inputs, the building list and power.', 'Click a factory for its recipe and rate per minute. Click a logistics station to see what each slot holds.'] },
-        { q: 'What can I change?', a: ['Logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator: the tier changes across the whole blueprint.', '"Quick set" has three presets: Highest (Dark Fog), Highest, Lowest. Then click "Copy blueprint".'] },
+        { q: 'What can I change?', a: ['Logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator: the tier changes across the whole blueprint.', '"Tech" has four presets: Low tech, Mid tech, High tech, High tech (Dark Fog). Then click "Copy blueprint".'] },
         { q: 'How is the output worked out?', a: ['Every factory is assumed to run at full speed, whether or not the belts can keep up.', 'If something cannot be supplied, it says where the line is stuck.'] },
         { q: 'What does "Checks" look for?', a: ['Only what goes wrong when pasted into the game: buildings overlapping, logistics stations too close, power facilities too close, belts not connected, sorters at too steep an angle.', 'Large blueprints that span latitude bands are not checked.'] },
         { q: 'Is my blueprint uploaded?', a: ['No. Everything is worked out in your own browser.'] },
@@ -288,11 +288,23 @@ export const TIPS = {
   zh: {
     title: '戴森球计划已知游戏机制：配方速度、增产剂、传送带、物流站、种子、黑雾',
     name: '戴森球计划已知游戏机制',
-    description: '戴森球计划的配方速度和各级机器倍率、增产剂怎么算、传送带运力和叠层、集装分拣器实际速度、物流站和供电、建筑碰撞和间距、纬度对蓝图的影响、种子和星区、科技和黑雾掉落、蓝图代码的格式：排产线、手搓、做蓝图用得上的游戏机制。',
+    description: '戴森球计划的配方速度和各级机器倍率、增产剂怎么算、传送带运力和叠层、集装分拣器实际速度、物流站和供电、建筑碰撞和间距、纬度对蓝图的影响、种子和星区、恒星光度和戴森球大小、行星类型和风能光能、科技和黑雾掉落、蓝图代码的格式：排产线、手搓、做蓝图用得上的游戏机制。',
     lead: ['做[戴森球计划蓝图生成器](../)时整理的游戏机制，做蓝图用得上。'],
     tocTitle: '目录',
     topicsTitle: '分组',
     cta: { label: '打开蓝图生成器' },
+    ask: {
+      title: '没找到你的问题？',
+      lead: '写下来发给我们，查清楚后补进这一页。',
+      open: '提个问题',
+      placeholder: '比如：分馏塔怎么摆最省地方？',
+      send: '提交',
+      note: '只发你写的这段字，不带别的信息。',
+      empty: '先写一下你的问题',
+      sending: '发送中…',
+      sent: '已收到，谢谢！',
+      failed: '没发出去，请稍后再试',
+    },
     groups: [
       {
         id: 'basics',
@@ -390,6 +402,43 @@ export const TIPS = {
             ],
           },
           {
+            id: 'mecha-fuel',
+            key: '12 倍',
+            q: '机甲烧什么燃料最好？',
+            a: [
+              '燃料越好，机甲回核心能量越快。按煤是 1 倍：氢 2 倍，氢燃料棒 3 倍，氘核燃料棒 4 倍，反物质燃料棒 6 倍，奇异湮灭燃料棒 12 倍。',
+              '中间品也能烧：可燃冰 1.4 倍，高能石墨 1.5 倍，增产剂 Mk.III 2.5 倍，晶石爆破单元 3 倍。',
+              '木材、植物燃料、有机晶体、金刚石、石墨烯、碳纳米管不到 1 倍，比煤还慢。',
+              '满的蓄电器也能放进去，2 倍，用完退回一个空蓄电器。',
+              '能量碎片 1.2 倍，烧它时手动制造还快 1.5 倍。燃料喷了增产剂再快一些。',
+            ],
+          },
+          {
+            id: 'mecha-upgrades',
+            key: '5 光年/秒',
+            q: '机甲升级后能跑多快、存多少能量？',
+            a: [
+              '走路：开局每秒 6 米，「机械骨骼」8 级升满 16 米。',
+              '航行：最高每秒 1000 米，「驱动引擎」3 级 2000 米。',
+              '曲速：驱动引擎 4 级能开，最高每秒 12 AU；5 级起每级加 3 AU，最高 100 级，300 AU，也就是每秒 5 光年。',
+              '核心能量：开局 120 MJ，「机甲核心」1~5 级加到 200、400、800、1600、3200 MJ，6 级起每级再加 2.4 GJ。',
+              '烧燃料回能量：开局每秒 800 kW（再乘燃料倍数），「能量回路」4 级 1.6 MW，5 级 2.4 MW，之后每级加 1 MW。',
+            ],
+          },
+          {
+            id: 'interstellar-flight',
+            key: '1 个翘曲器 / 次',
+            q: '机甲怎么去别的星系？',
+            a: [
+              '要「驱动引擎」4 级才能开曲速，5 级起曲速更快。',
+              '在星图里选目标设「导航」，太空里会有箭头指路。游戏没有自动驾驶，要自己飞。',
+              '先飞离星球，离地面远一点才能开曲速。每开一次用 1 个空间翘曲器，机甲的翘曲器格最多放 20 个，开「自动补充」会从背包补。',
+              '开曲速和曲速飞行都很耗核心能量，能量不够一半会自动退出，起飞前把燃料装满。',
+              '离恒星太近、离行星太近时曲速会变慢；正对着行星飞到近处会自动退出曲速。',
+              '星图上会显示到目标大约要飞多久。',
+            ],
+          },
+          {
             id: 'mecha-destroyed',
             q: '机甲被打坏了怎么办？',
             a: [
@@ -458,6 +507,20 @@ export const TIPS = {
             ],
           },
           {
+            id: 'research-faster',
+            q: '怎么让研究快一点？',
+            a: [
+              '多放研究站，并保证供电满：电不够研究就按比例变慢，不到 10% 就停。',
+              '升「研究速度」：每台研究站都变快，不多耗电，但矩阵耗得更快，矩阵产量要跟上。',
+              '矩阵喷增产剂：研究量多 12.5%~25%，多出来的部分不耗矩阵。',
+              '一叠研究站的矩阵都从最底下那台进，最底下的分拣器要够快。',
+              '机甲自己也能研究，相当于多一台研究站，耗核心能量。',
+              '研究时自演化研究站不比矩阵研究站快，还耗 4 倍电（按游戏代码）。它的 3 倍速只在造矩阵时有用。',
+              '也能花元数据直接买科技，只能用别的存档攒的元数据。买了以后，这个存档有 7 个成就拿不到（见「成就」一组）。',
+              '「研究速度」每级让每台研究站每秒多 60 hash：开局 60，3 级 240，之后不限级数，每级再加 60。',
+            ],
+          },
+          {
             id: 'miner-rate',
             key: '30 / 60',
             q: '采矿机每分钟采多少？',
@@ -466,6 +529,8 @@ export const TIPS = {
               '范围里只能有一种矿。出口堵了会慢慢停下。',
               '每采一个扣一点储量，一条矿脉采光就消失，盖到的条数少了才变慢。开局选无限资源就采不完。',
               '原油萃取站的产量跟剩下的储量成正比，越抽越慢，降到每秒 0.1 个就不再降。',
+              '大型采矿机能在窗口里调开采速度，从 100% 往上调。调高了耗电按速度的平方涨：2 倍速约 4 倍电。',
+              '「矿物利用」每级采矿速度加 10%，每采一个扣的储量再乘 0.94，不限级数。',
             ],
           },
           {
@@ -476,6 +541,58 @@ export const TIPS = {
               '研究「矿物利用」：每次采矿扣得更少，采得也更快；升得够高就不再扣。',
               '离出生星系越远，矿越多。也可以去别的星系开矿，用星际物流运回来。',
               '开新档时资源倍率选「无限」就永远采不完。抽水站、轨道采集器本来就采不完，原油萃取站也不会抽干。',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'scale-up',
+        title: '从手搓到量产',
+        items: [
+          {
+            id: 'balance',
+            q: '配平是什么，怎么算？',
+            a: [
+              '配平就是上一步正好喂饱下一步：既不缺料停工，也不堆满堵住。',
+              '先定最后每分钟要多少，倒着往上算每一步要几台，有余数就多放一台。',
+              '例：要每分钟 60 个蓝糖，往上算出要几台制造台、几台熔炉、每分钟多少铁矿铜矿。整条线用[量产计算器](../calc/)一次算完。',
+              '多放的那台会闲一点，不要紧。多出来的产物接到储物仓或物流站里存着。',
+            ],
+          },
+          {
+            id: 'scale-steps',
+            q: '怎么从手搓走到量产？',
+            a: [
+              '1. 先手搓一小套能跑的线，把要的科技点出来。',
+              '2. 用计算器配平，定好每分钟要多少。',
+              '3. 做成蓝图批量贴：「批量建造」1 级就能用蓝图，[蓝图生成器](../)能直接排出一整条线。',
+              '4. 原料和产物用物流站集中收发，别的星球的货用星际物流运输站和运输船运。',
+              '5. 发电跟着扩：风电、火电换成太阳能、聚变，后期造戴森球。',
+              '6. 升建造相关的科技，建得更快（见下一条）。',
+            ],
+          },
+          {
+            id: 'build-faster',
+            q: '怎么建得更快？',
+            a: [
+              '「通讯控制」：建设无人机更多；3 级起一架一趟能连着建最多 4 个。',
+              '「无人机引擎」：无人机飞得更快。',
+              '无人机每飞一段都耗核心能量，「能量回路」「机甲核心」升上去才飞得久；机甲在飞行时不派新的无人机。',
+              '「批量建造」：1 级能用蓝图，越往后一张蓝图能放的建筑越多，5 级不限建筑数，6 级不限地基数。',
+              '缺建筑也能先贴蓝图，背包里有了会自动补给机甲附近 80 米内的虚影。',
+              '战场分析基站也会建：它用自己仓库里的建筑和自己的无人机，帮你建附近的虚影、修被毁的建筑。',
+            ],
+          },
+          {
+            id: 'drone-upgrades',
+            key: '258 架',
+            q: '建设无人机升级后有多少、多快？',
+            a: [
+              '「通讯控制」：开局 3 架，1、2、4、5 级各加 1、2、3、3 架，5 级时 12 架；7 级起每级加 3 架，最高 88 级，258 架。',
+              '一架一趟建几个：开局 1 个，通讯控制 3 级 2 个，6 级 4 个。',
+              '「无人机引擎」：开局每秒 6 米，5 级 18 米，之后每级加 3 米，最高 24 级，75 米。',
+              '无人机每飞 1 米耗核心能量 9 kJ，起飞一次 60 kJ。',
+              '「批量建造」1~4 级：一张蓝图最多 150、300、900、3600 个建筑，地基 1200、2400、7200、28800 个；5 级不限建筑数（地基 45000），6 级地基也不限。',
             ],
           },
         ],
@@ -847,6 +964,31 @@ export const TIPS = {
             ],
           },
           {
+            id: 'fuel-values',
+            key: '2.7 MJ',
+            q: '各种燃料一个能发多少电？',
+            a: [
+              '煤 2.7 MJ，原油 4.05 MJ，精炼油 4.5 MJ，可燃冰 4.8 MJ，高能石墨 6.75 MJ，氢和重氢 9 MJ。',
+              '氢燃料棒 54 MJ，氘核燃料棒 600 MJ，反物质燃料棒 7.2 GJ，奇异湮灭燃料棒 72 GJ。',
+              '木材 1.5 MJ，植物燃料 0.5 MJ，有机晶体 1.8 MJ，能量碎片 3.6 MJ。',
+              '一台火力发电厂每分钟烧：煤 60 个，精炼油 36 个，可燃冰约 34 个，氢 18 个，氢燃料棒 3 个。',
+              '火力发电厂能烧上面所有化学燃料（含氢燃料棒），微型聚变发电站只烧氘核燃料棒，人造恒星只烧反物质和奇异湮灭燃料棒。',
+            ],
+          },
+          {
+            id: 'building-power',
+            key: '12 MW',
+            q: '各种工厂耗多少电？',
+            a: [
+              '制造台 Mk.I 270 kW，Mk.II 540 kW，Mk.III 1.08 MW，重组式 2.7 MW。',
+              '电弧熔炉 360 kW，位面熔炉 1.44 MW，负熵熔炉 2.88 MW。',
+              '化工厂 720 kW，量子化工厂 2.16 MW，原油精炼厂 960 kW，分馏塔 720 kW。',
+              '采矿机 420 kW，大型采矿机 2.94 MW（100% 开采速度时），原油萃取站 840 kW，抽水站 300 kW。',
+              '矩阵研究站 480 kW，自演化研究站 1.92 MW，微型粒子对撞机 12 MW。',
+              '这是干活时的功率，闲着时少得多；喷了增产剂还要多耗电。',
+            ],
+          },
+          {
             id: 'luminosity',
             key: '360 kW × %',
             q: '光度和光能利用率有什么区别？',
@@ -895,6 +1037,7 @@ export const TIPS = {
             a: [
               '太阳帆有寿命，到时间就消失。寿命看「太阳帆寿命」科技，当前寿命写在太阳帆的物品说明里。',
               '戴森球的节点会把快到期的帆吸过去，约 4 分钟后变成壳面的一部分，就不会再消失。',
+              '开局寿命 90 分钟，「太阳帆寿命」6 级升满是 150 分钟。',
             ],
           },
           {
@@ -915,6 +1058,19 @@ export const TIPS = {
               '刚建好只有四成速度，约 20 分钟才到满。',
               '恒星要在地平线以上，落下去就停；戴森球给的电不够，出得也少。',
               '盘面离地 4.5 米，地上的传送带、四向分流器能从盘底下钻过去。',
+            ],
+          },
+          {
+            id: 'photon-slow',
+            q: '临界光子为什么出得慢？',
+            a: [
+              '刚建好只有四成速度，要一直满强度 20 分钟才到满速。',
+              '恒星落到地平线下就停，速度也会往回掉，所以有昼夜的星球出得慢。',
+              '戴森球的电不够时，所有射线接收站按比例少出。接收站越多，球要越大。',
+              '放引力透镜：光子翻倍，恒星落到地平线下一段还能照常收（贫瘠荒漠、气态巨星没有这个效果）。透镜喷 Mk.III 增产剂再翻倍；黑雾引力透镜是 4 倍。',
+              '放透镜要先研究「行星电离层利用」。',
+              '「射线传输效率」只让接收站少耗戴森球的电，光子不会变多。',
+              '建议：放在潮汐锁定星球朝着恒星的那面，恒星永远不落，一直满速。',
             ],
           },
           {
@@ -960,8 +1116,21 @@ export const TIPS = {
             key: '5 × 10000',
             q: '物流站每格能存多少？',
             a: [
-              '星际物流运输站 5 格，每格最多 10000 个。',
-              '行星内物流运输站 4 格，每格最多 5000 个。',
+              '星际物流运输站 5 格，开局每格最多 10000 个；「运输机舱扩容」9~13 级每级加 2000，满了 20000。',
+              '行星内物流运输站 4 格，开局每格最多 5000 个；同样 9~13 级每级加 1000，满了 10000。',
+            ],
+          },
+          {
+            id: 'stack-sizes',
+            key: '100',
+            q: '一格能放多少个？',
+            a: [
+              '原矿、冶炼出来的材料和大多数零件：100 个。',
+              '齿轮、磁铁、电路板、处理器、各种矩阵、增产剂、太阳帆、分拣器、物流运输机：200 个。传送带 300 个。',
+              '稀有矿（可燃冰、金伯利矿石、分形硅石、光栅石、刺笋结晶、单极磁石）和大多数建筑：50 个。',
+              '液体（水、原油、精炼油、硫酸、氢、重氢）只有 20 个，燃料棒 30 个。',
+              '地基 1000 个，能量碎片 2000 个，黑雾矩阵 1000 个，别的黑雾材料 500 个。',
+              '这个数管背包和储物仓的格子。物流站按个数存，不看这个数。',
             ],
           },
           {
@@ -1030,7 +1199,11 @@ export const TIPS = {
             id: 'transport-speed',
             q: '运输机、运输船运多少、飞多快？',
             a: [
-              '载量和速度都靠科技升级，所有站一起变。当前的数在科技树的升级信息里能看到。',
+              '载量和速度都靠科技升级，所有站一起变。',
+              '物流运输机：开局每秒 8 米、一趟 25 个。「运输船引擎」6 级后每秒 22.4 米；「运输机舱扩容」8 级一趟 100 个，13 级 200 个。',
+              '星际物流运输船：开局航行每秒 600 米、曲速每秒 3 AU、一趟 200 个。运输船引擎 6 级后 1800 米、9 AU；舱扩容 8 级 1000 个，13 级 2000 个。',
+              '配送运输机：开局每秒 6 米、一趟 8 个；运输船引擎 6 级后 10.8 米，舱扩容 7 级 20 个。',
+              '运输船引擎 7 级起不限级数，每级运输机、运输船、配送运输机都再快一截。',
               '「运输站集装物流」只管站往带子上出货叠几层，不改变运输机和运输船的载量。',
             ],
           },
@@ -1235,6 +1408,134 @@ export const TIPS = {
         ],
       },
       {
+        id: 'stars-planets',
+        title: '恒星和行星',
+        items: [
+          {
+            id: 'star-types',
+            q: '恒星有哪几种？',
+            a: [
+              '普通恒星按温度从低到高分 7 型：M、K、G、F、A、B、O。',
+              '巨星分红巨星、黄巨星、白巨星、蓝巨星。另外还有白矮星、中子星、黑洞。',
+              '64 颗恒星的星区里大约有：B 型 20 颗，G 型 13 颗（含出生恒星），K 型 10 颗，F 型 5 颗，M 型 4 颗，A 型 3 颗，O 型 2 颗。',
+              '巨星 2 颗左右，多是红巨星；蓝巨星约一半的星区有；黄巨星、白巨星极少。白矮星 2 颗，中子星、黑洞各 1 颗。',
+              '离出生点越远，恒星越热：M 型一般在 6 光年左右，O 型一般在 24 光年左右。',
+            ],
+          },
+          {
+            id: 'star-luminosity',
+            key: '0.2 ~ 2.7',
+            q: '哪种恒星光度最高？',
+            a: [
+              '光度写在恒星信息里，戴森球发多少电就乘它。出生恒星约 1。',
+              '最亮：蓝巨星 1.6~2.7，O 型 2.0~2.5，B 型 1.4~2.0。',
+              '中等：A 型 1.1~1.4，F 型约 1.1，G 型约 1，K 型约 0.9，M 型约 0.85，红巨星 0.8~1.1。',
+              '最暗：中子星 0.6~0.8，白矮星 0.3~0.5，黑洞约 0.2。',
+              '黑洞最暗：同样的戴森球，发电只有出生恒星的五分之一左右。',
+            ],
+          },
+          {
+            id: 'dyson-orbit',
+            key: '4000 m',
+            q: '戴森球能造多大？',
+            a: [
+              '建层、加轨道时，半径只能在这颗恒星的最小、最大值之间拖。',
+              '最小一般是 4000 米。O、B 型星、黑洞、巨星本身大，最小要更远，巨星最多要 2.7 万米。',
+              '最大：M、K、G 型约 2 万米，F 型 2.6~3.5 万，A 型 3.5~4.7 万，B 型 4.7~6.4 万，O 型 6.4~7.4 万。',
+              '白矮星 2~4 万米，黑洞 5.5~6.5 万，中子星 6.5~8.6 万，红巨星 6~9 万，蓝巨星 16~24 万。',
+              '壳面发电按面积算：同样铺满，半径大一倍，发电约是 4 倍。所以蓝巨星又亮、又能造最大的球。',
+            ],
+          },
+          {
+            id: 'planet-count',
+            q: '一个星系有几颗行星？',
+            a: [
+              '普通恒星越热，行星越多：M 型 1~4 颗，K 型 1~5 颗，G、F、A 型 3~5 颗，B 型 4~6 颗，O 型 5~6 颗。',
+              '巨星 1~3 颗，白矮星 1~2 颗，中子星、黑洞只有 1 颗。出生星系总是 4 颗。',
+              '这里的颗数含卫星。卫星只绕着气态巨星、冰巨星转，都是岩质星球。',
+              '有 2 颗以上卫星的，星球信息里写「多卫星」。',
+            ],
+          },
+          {
+            id: 'planet-zones',
+            q: '离恒星远近决定什么？',
+            a: [
+              '离恒星近的热：多是熔岩、火山灰，也有干旱荒漠、戈壁这类热沙漠。',
+              '离得远的冷：多是冰原冻土、极寒冻土，也有灰烬冻土、猩红冰湖、贫瘠荒漠这类冷沙漠。',
+              '不远不近的宜居带里会出海洋类星球：草原、热带草原、水世界、海洋丛林、樱林海、红石、潘多拉沼泽。',
+              '64 颗恒星的星区一般有 20~24 颗海洋类星球，多在 G、K、M、F 型星旁边；巨星几乎没有，白矮星、中子星、黑洞没有。',
+              '地中海只当出生星球。火山灰有硫酸海，出生星系里没有火山灰。',
+            ],
+          },
+          {
+            id: 'wind-by-planet',
+            key: '0 ~ 160%',
+            q: '哪些星球风大？',
+            a: [
+              '风力涡轮机发电乘星球信息里的「风能利用率」。它只看星球类型，同一类星球都一样。',
+              '风最大：飓风石林 160%，干旱荒漠、橙晶荒漠 150%，极寒冻土 130%。',
+              '草原、热带草原、水世界、黑石盐滩 110%；地中海和别的海洋类 100%。',
+              '戈壁、火山灰 80%；熔岩、冰原冻土、猩红冰湖 70%；灰烬冻土 40%。',
+              '贫瘠荒漠 0%，风机在那里不发电。',
+            ],
+          },
+          {
+            id: 'solar-by-planet',
+            key: '最高 174%',
+            q: '光能利用率最高多少？',
+            a: [
+              '离恒星越近越高，过了 100% 以后涨得越来越慢。',
+              '巨星旁的星球最高，140%~174%；中子星那颗约 145%。',
+              'O、B 型星最近的行星约 150%；出生星系最亮的一般 130% 左右。',
+              '白矮星旁只有 20%~55%；黑洞那颗 85%~97%。',
+              '卫星按它绕着的那颗巨星离恒星多远算。',
+            ],
+          },
+          {
+            id: 'planet-rotation',
+            q: '「潮汐锁定」「横躺自转」是什么？',
+            a: [
+              '少数星球自转特殊，星球信息里会写出来。',
+              '潮汐锁定永昼永夜：一面永远对着恒星。那一面太阳能板一直发电，射线接收站也不停。约 2% 的岩质星球有。',
+              '潮汐锁定 1:2、1:4：昼夜比一般星球长得多。各约 1.5%。',
+              '潮汐锁定只出在直接绕恒星、离恒星较近的岩质星球上，卫星没有。',
+              '横躺自转：自转轴几乎躺平，两极轮流对着恒星，约 4%。反向自转：转的方向和别的星球相反，约 5%。',
+            ],
+          },
+          {
+            id: 'day-length',
+            key: '约 10 分钟',
+            q: '星球一天多长？',
+            a: [
+              '自转周期写在星球信息里，单位是秒。',
+              '大多数星球一天 6~18 分钟，一半在 10 分钟上下。',
+              '白矮星、中子星、黑洞旁的岩质星球转得更快。',
+              '太阳能板晚上不发电。转得快只是昼夜换得勤，一天平均下来发电一样。',
+            ],
+          },
+          {
+            id: 'distance-units',
+            key: '1 光年 = 60 AU',
+            q: '1 AU、1 光年有多远？',
+            a: [
+              '1 AU 是 4 万米，1 光年是 60 AU，也就是 240 万米。',
+              '恒星之间至少隔 2 光年。整个星区是扁的，像一张盘子。',
+              '岩质星球半径都是 200 米，大小一样。气态巨星、冰巨星半径 800 米，上面不能建东西，只能在轨道上放采集器。',
+            ],
+          },
+          {
+            id: 'deuterium-gas-giant',
+            key: '4 倍',
+            q: '哪颗气态巨星重氢多？',
+            a: [
+              '气态巨星有两种，名字一样：一种出氢和重氢大约 24 比 1，另一种大约 5 比 1，重氢是前一种的 4 倍。',
+              '重氢多的那种只在出生星系外，约三分之一的气态巨星是它。看星球信息里重氢那行的数字就能分出来。',
+              '冰巨星出可燃冰和氢，大约 7 比 3。',
+            ],
+          },
+        ],
+      },
+      {
         id: 'upgrades',
         title: '升级科技',
         items: [
@@ -1261,7 +1562,7 @@ export const TIPS = {
             q: '生产和物流的升级管什么？',
             a: [
               '研究速度：研究站研究更快。矿物利用：采矿扣得更少、采得更快，战斗模式下掉落更多。',
-              '运输船引擎：运输机、配送运输机、运输船都变快，4 级运输船能开曲速。运输机舱扩容：一趟运更多，6 级起站每格能存更多。',
+              '运输船引擎：运输机、配送运输机、运输船都变快，4 级运输船能开曲速。运输机舱扩容：一趟运更多，9 级起站每格能存更多。',
               '运输站集装物流：站出货叠几层。集装分拣器那几项：集装分拣器一次拿几个、叠几层。',
               '太阳帆寿命、射线传输效率、太阳帆吸附速度、戴森球应力系统管戴森球；宇宙探索管看矿的范围。',
             ],
@@ -1274,6 +1575,71 @@ export const TIPS = {
               '通讯控制、无人机引擎：建得快，贴蓝图也快。',
               '驱动引擎：2 级才能去别的星球，4 级才能自己跳星系。能量回路、机甲核心：飞行和无人机都耗核心能量。',
               '物流铺开以后再升运输船引擎、运输机舱扩容；矿物利用长期升。',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'defense',
+        title: '防御黑雾',
+        items: [
+          {
+            id: 'turrets',
+            q: '各种炮塔打什么？',
+            a: [
+              '高斯机枪塔：用子弹，打地面和空中，44 米，便宜省电。',
+              '高频激光塔：不用弹药，打地面和空中，40 米，开火时 3 MW，很耗电。',
+              '聚爆加农炮：用炮弹，12~58 米，太近打不到，伤害高。',
+              '近程电浆塔：用等离子胶囊，打地面，8~55 米，开火时 4.2 MW。',
+              '导弹防御塔：用导弹，地面 60 米、太空 4200 米都能打。',
+              '磁化电浆炮：用等离子胶囊、反物质胶囊，只打太空，6500 米。',
+            ],
+          },
+          {
+            id: 'turret-ammo',
+            q: '炮塔怎么上弹药？',
+            a: [
+              '分拣器放不进炮塔。炮塔要直接盖在传送带上，从脚下那节带子取弹药。',
+              '用一条带子串起一排炮塔，带子上放弹药就行。',
+              '弹药喷增产剂，一个弹药能多打 12.5%、20%、25%。',
+              '战场分析基站不给炮塔补弹药。',
+            ],
+          },
+          {
+            id: 'ammo-damage',
+            key: '1500',
+            q: '各种弹药伤害多少？',
+            a: [
+              '每发的伤害（没升级时）：机枪弹箱 7，钛化弹箱 16，超合金弹箱 36，一箱打 30 发。',
+              '炮弹组 45，高爆炮弹组 100，晶石炮弹组 220，一组打 12 发。',
+              '导弹组 21，超音速导弹组 54，引力导弹组 120，一组打 24 发。',
+              '等离子胶囊 300，反物质胶囊 1500，一个打 10 发。',
+              '电磁干扰胶囊、电磁压制胶囊不打伤害，一个能干扰 180 次。',
+              '升级「动能武器伤害」「爆破武器伤害」「能量武器伤害」加伤害；弹药喷增产剂能多打几发。',
+              '三种伤害升级 1~5 级分别加 10%、10%、20%、30%、30%，合计翻一倍；6 级起不限级数，每级再加 20%。',
+            ],
+          },
+          {
+            id: 'defense-support',
+            q: '干扰塔、信号塔、护盾有什么用？',
+            a: [
+              '干扰塔：用电磁干扰胶囊、电磁压制胶囊，让 40 米内的敌人变慢。',
+              '信号塔：标出附近地面和太空的敌人，导弹防御塔能打到这些目标，不受自己射程限制。附近的地面敌人会先打它，它有 3000 耐久。',
+              '信号塔也会让附近约 100 米内的黑雾基地发展得更快，别放得离基地太近。',
+              '行星护盾发生器：只挡从太空打来的伤害，盖住的地方黑雾中继站落不下来。挡伤害要耗电，回护盾看电网多余的电。每颗星球最多 80 台。',
+              '战场分析基站：派无人机修被毁的建筑，自动捡附近的掉落物，还会派战斗无人机。',
+            ],
+          },
+          {
+            id: 'defense-plan',
+            q: '怎么搭一套防御？',
+            a: [
+              '先看黑雾基地在哪个方向，在那一侧离工厂远一点摆炮塔。',
+              '前期：一排高斯机枪塔盖在弹药带上，后面放战场分析基站修建筑、捡掉落。',
+              '中期：加聚爆加农炮打成群的地面敌人，加导弹防御塔，再配信号塔放大导弹的打击范围。',
+              '太空：行星护盾发生器挡太空伤害、不让中继站落地；磁化电浆炮、导弹防御塔打太空的敌人。',
+              '炮塔默认不打中继站，打它等于跟黑雾全面开战。要打得在炮塔设置里打开。',
+              '激光塔、电浆塔、护盾都很耗电，发电要留足。',
             ],
           },
         ],
@@ -1415,6 +1781,18 @@ export const TIPS = {
             ],
           },
           {
+            id: 'df-materials-use',
+            q: '黑雾材料有什么用？',
+            a: [
+              '主要做三种 3 倍速建筑：自演化研究站、重组式制造台、负熵熔炉（材料见上一条）。',
+              '黑雾矩阵还能做黑雾引力透镜：射线接收站放它，临界光子是不放透镜的 4 倍。',
+              '核心素做奇异湮灭燃料棒，一根 72 GJ，是反物质燃料棒的 10 倍。',
+              '能量碎片能当燃料：放进机甲的燃料格，手动制造快 1.5 倍。',
+              '弹药不用黑雾材料。',
+              '也能用宇宙矩阵的元数据换：1 个元数据换黑雾矩阵 20 个，或能量碎片 60 个，或别的黑雾材料 10 个。这样算用了元数据，这个存档有 7 个成就拿不到。',
+            ],
+          },
+          {
             id: 'df-more-drops',
             q: '怎么让黑雾多掉东西？',
             a: [
@@ -1440,6 +1818,17 @@ export const TIPS = {
               '行星基地看这颗星球的用电和发电，离基地越近的电网算得越多；在基地附近打它也会涨。',
               '太空巢穴看本星系戴森球和戴森云的发电，打巢穴也会涨。',
               '威胁满了就进攻，然后清零。选「被动」的黑雾永远不会主动进攻。',
+            ],
+          },
+          {
+            id: 'df-tinder',
+            key: '18000 hp',
+            q: '火种有攻击力吗？',
+            a: [
+              '没有。火种是黑雾太空巢穴造的飞船，用来去别的星系建新巢穴，或者让被打掉的巢穴复活。',
+              '它没有武器，不打你，也不会落到星球上。',
+              '它有 18000 血（等级越高越多），机甲和太空舰队都能把它打下来。在路上被打掉，它就到不了。',
+              '火种快到一个你有建筑的星系时，会弹出「火种将抵达星系」。',
             ],
           },
           {
@@ -1481,6 +1870,84 @@ export const TIPS = {
               '用 1 个引力透镜加 12 个黑雾矩阵合成。',
               '放进射线接收站，临界光子是不放透镜的 4 倍；普通引力透镜是 2 倍。',
               '两种透镜每个都用 10 分钟。',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'achievements',
+        title: '成就',
+        items: [
+          {
+            id: 'ach-lost',
+            q: '什么情况下整个存档拿不到成就？',
+            a: [
+              '变成沙盒模式：新建时选了沙盒、机甲被打坏后点「以沙盒模式继续」、读档时勾了「启用沙盒模式工具」。变了就回不去。',
+              '不是自己建的档：玩别人的存档、换了账号、在不同平台之间拷存档。',
+              '存档记了「异常」：多半来自改数据的 mod、改过的蓝图（比如采矿机速度超上限）或控制台命令。异常写进存档不会消失，只能读之前的存档。',
+              '很老的存档（2021 年 9 月以前建的）和点过「清除所有成就数据」的存档，成就检测是关着的，在成就面板点「开启成就检测」就能恢复。',
+            ],
+          },
+          {
+            id: 'ach-metadata',
+            key: '7 个',
+            q: '用了元数据还能拿成就吗？',
+            a: [
+              '大部分能。只有 7 个不行：人类迈出的一大步、报告主脑任务已完成、0.5 倍资源通关、一点也不肝、不可能完成的任务、扼杀于摇篮、过于冒进。',
+              '算「用了元数据」的：用元数据买科技，从元数据提取矩阵或黑雾材料。只看这一个存档。',
+              '不算的：黑雾通讯器里调攻击性、买休战，用元数据复活机甲。',
+            ],
+          },
+          {
+            id: 'ach-difficulty',
+            key: '6 个',
+            q: '哪些成就要 1.0 难度？',
+            a: [
+              '6 个：爱惜财产、扼杀于摇篮、和平主义者、舞台中央、战斗机狂热、过于冒进。都要开着黑雾。',
+              '黑雾全用默认设置，难度正好 1.0。建档时调低任何一项，这 6 个就永久拿不到。',
+              '之后用黑雾通讯器调低攻击性也一样，再调回去也补不回来。',
+              '「你先动的手」要在「被动」攻击性下被黑雾打坏，而被动会让难度低于 1，所以它和上面 6 个不能在同一个存档拿。',
+            ],
+          },
+          {
+            id: 'ach-at-finish',
+            q: '哪些成就只在通关那一刻判？',
+            a: [
+              '研究完「任务完成 !」那一刻判一次：纪念碑、通关、0.5 倍资源通关、25 小时和 10 小时通关、太阳帆 ? 没有 !、环境保护大师、外星矿物保护法、爱惜财产、和平主义者、战斗机狂热。',
+              '那一刻存档如果是沙盒、有异常或者成就检测关着，就再也拿不到。',
+              '纪念碑：别手动拆飞行舱。环境保护大师：一个地基都不能用，蓝图里带的地基、填黑雾基地的坑都算。',
+              '太阳帆 ? 没有 !：全程不能有太阳帆进轨道，戴森球只用火箭造。外星矿物保护法：机甲和采矿机都不能采稀有矿脉。',
+              '战斗机狂热：高斯机枪塔、高频激光塔、聚爆加农炮、磁化电浆炮、导弹防御塔、干扰塔、近程电浆塔一座都不能造过；信号塔、护盾、战场分析基站可以。和平主义者：不打掉黑雾建筑，打黑雾单位没关系。',
+            ],
+          },
+          {
+            id: 'ach-timed',
+            q: '限时成就怎么计时？',
+            a: [
+              '按游戏里的时间算，存档、读档不重置，暂停时不走。',
+              '开局 1 小时内：人类迈出的一大步（登陆另一颗岩质星球）、扼杀于摇篮（打掉一座黑雾地面基地并把坑填平）、过于冒进（让出生星系的黑雾巢穴打过来）。',
+              '25 小时、10 小时通关：资源倍率要 1 倍或更低，选「无限」不算。',
+              '这几个都不能用元数据，不能靠买科技赶进度。',
+            ],
+          },
+          {
+            id: 'ach-same-save',
+            q: '为什么成就进度读档就没了？',
+            a: [
+              '很多累计类成就只算当前这个存档，读档从 0 重算，比如发射 10 万张太阳帆、上传宇宙矩阵、累计耗电。要在同一个存档里做完。',
+              '有些要「同时」做到：20 个矿脉同时被埋、100 座效率 85% 以上的射线接收站同时在收（先把射线传输效率升上去）、40 座激光塔同时打一个目标。',
+              '成就本身记在账号上，拿到就同步到 Steam，不跟存档走。',
+            ],
+          },
+          {
+            id: 'ach-tricks',
+            q: '几个冷门成就怎么拿？',
+            a: [
+              '啦啦啦，种太阳 !：出生星球南极、北极（离极点约 11° 以内）各一座，冰原冻土星球一座，潮汐锁定星球背着恒星那面一座，4 座人造恒星同时在烧。',
+              '世代航行：驱动引擎 4 级以前，不开曲速飞到别的星系降落。最近的星也有 2~3 光年，要飞几十分钟，燃料带足。',
+              '烧煤上天：从起飞到降落另一颗星球，燃料格里全程只烧煤。',
+              '人是铁，饭是钢：在地面上让能量低于 5% 撑 3 分钟。发生了什么 ?我变成了太空垃圾 !：在太空里把燃料和能量都耗光，背包里也不能有燃料。',
+              '跳跳乐：不进入飞行，站到 40 米高的建筑顶上。',
             ],
           },
         ],
@@ -1545,7 +2012,7 @@ export const TIPS = {
             a: [
               '不能。贴蓝图只能转 90°（跨纬度的大蓝图只能转 180°），游戏里没有镜像、翻转。',
               '想把整张蓝图的传送带、工厂换个等级，用[蓝图预览器](../viewer/)：把蓝图代码贴进去，物流站、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂都能整张一起换等级。',
-              '「一键调整」有三档：最高（黑雾）、最高、最低。改完点「复制蓝图」，贴回游戏。',
+              '「科技」有四档：低科技、中科技、高科技、高科技（黑雾）。改完点「复制蓝图」，贴回游戏。',
               '预览器还会算出这张蓝图每分钟产什么、要送进什么原料、要备哪些建筑、用多少电。',
             ],
           },
@@ -1565,11 +2032,23 @@ export const TIPS = {
   en: {
     title: 'Dyson Sphere Program Known Game Mechanics: Recipe Speeds, Proliferator, Belts, Stations, Seeds, Dark Fog',
     name: 'Dyson Sphere Program known game mechanics',
-    description: 'Recipe speeds and machine tier multipliers, how proliferator works, belt throughput and stacking, real Pile Sorter speed, logistics stations and power, building collision boxes and spacing, how latitude affects blueprints, seeds and star clusters, tech and Dark Fog drops, the blueprint code format: Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.',
+    description: 'Recipe speeds and machine tier multipliers, how proliferator works, belt throughput and stacking, real Pile Sorter speed, logistics stations and power, building collision boxes and spacing, how latitude affects blueprints, seeds and star clusters, star luminosity and Dyson sphere size, planet types, wind and solar, tech and Dark Fog drops, the blueprint code format: Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.',
     lead: ['Game mechanics collected while building the [DSP Blueprint Generator](../). Useful when making blueprints.'],
     tocTitle: 'Contents',
     topicsTitle: 'Topics',
     cta: { label: 'Open the blueprint generator' },
+    ask: {
+      title: 'Didn’t find your question?',
+      lead: 'Send it to us. We’ll look into it and add it to this page.',
+      open: 'Ask a question',
+      placeholder: 'For example: what’s the most compact way to lay out fractionators?',
+      send: 'Send',
+      note: 'Only the text you write is sent, nothing else.',
+      empty: 'Write your question first',
+      sending: 'Sending…',
+      sent: 'Got it, thank you!',
+      failed: 'Couldn’t send it, please try again later',
+    },
     groups: [
       {
         id: 'basics',
@@ -1667,6 +2146,43 @@ export const TIPS = {
             ],
           },
           {
+            id: 'mecha-fuel',
+            key: '12×',
+            q: 'What is the best fuel for the mecha?',
+            a: [
+              'Better fuel refills core energy faster. Counting Coal as 1×: Hydrogen 2×, Hydrogen Fuel Rod 3×, Deuteron Fuel Rod 4×, Antimatter Fuel Rod 6×, Strange Annihilation Fuel Rod 12×.',
+              'Intermediate items burn too: Fire Ice 1.4×, Energetic Graphite 1.5×, Proliferator Mk.III 2.5×, Crystal Explosive Unit 3×.',
+              'Log, Plant Fuel, Organic Crystal, Diamond, Graphene and Carbon Nanotube are below 1×, slower than Coal.',
+              'A full Accumulator also fits, at 2×, and you get an empty Accumulator back when it is used up.',
+              'Energy Shard is 1.2×, and while it burns, hand-crafting is also 1.5× faster. Fuel sprayed with proliferator is a bit faster still.',
+            ],
+          },
+          {
+            id: 'mecha-upgrades',
+            key: '5 ly/s',
+            q: 'How fast can the mecha go, and how much energy can it store?',
+            a: [
+              'Walking: 6 m/s at the start, 16 m/s at “Mechanical Frame” level 8 (max).',
+              'Flying: up to 1000 m/s, and 2000 m/s at “Drive Engine” level 3.',
+              'Warp: Drive Engine level 4 allows it, up to 12 AU/s. From level 5 each level adds 3 AU/s, up to level 100 with 300 AU/s, which is 5 ly/s.',
+              'Core energy: 120 MJ at the start. “Mecha Core” levels 1 to 5 raise it to 200, 400, 800, 1600 and 3200 MJ. From level 6 each level adds another 2.4 GJ.',
+              'Energy from fuel: 800 kW at the start (times the fuel multiplier). “Energy Circuit” level 4 gives 1.6 MW, level 5 gives 2.4 MW, then each level adds 1 MW.',
+            ],
+          },
+          {
+            id: 'interstellar-flight',
+            key: '1 warper / jump',
+            q: 'How do I fly to another star system?',
+            a: [
+              'You need “Drive Engine” level 4 to warp. Level 5 makes warp faster.',
+              'Pick a target in the Starmap and set “Navigate”. Arrows then guide you in space. The game has no autopilot, so you fly yourself.',
+              'First fly away from the planet, far enough above the ground to warp. Each warp uses 1 Space Warper. The mecha’s warper slot holds up to 20. Turn on auto-refill and it tops up from your inventory.',
+              'Starting a warp and warping both use a lot of core energy. If energy drops below half, you drop out of warp. Fill the fuel before you go.',
+              'Warp is slower close to a star or a planet. If you fly straight at a planet and get close, you drop out of warp.',
+              'The Starmap shows about how long the trip takes.',
+            ],
+          },
+          {
             id: 'mecha-destroyed',
             q: 'What if my mecha is destroyed?',
             a: [
@@ -1735,6 +2251,20 @@ export const TIPS = {
             ],
           },
           {
+            id: 'research-faster',
+            q: 'How do I research faster?',
+            a: [
+              'Build more labs and keep them fully powered. With low power, research slows in proportion, and below 10% it stops.',
+              'Upgrade “Research Speed”. Every lab gets faster with no extra power, but matrices are used up faster, so your matrix output must keep up.',
+              'Spray the matrices with Proliferator: 12.5% to 25% more research, and the extra costs no matrices.',
+              'In a stack of labs, all matrices enter through the bottom lab, so the bottom sorter must be fast enough.',
+              'The mecha can research too. It counts as one more lab and uses core energy.',
+              'For research, a Self-evolution Lab is no faster than a Matrix Lab and uses 4 times the power (from the game code). Its 3x speed only helps when making matrices.',
+              'You can also buy a tech directly with Metadata, but only with Metadata collected in other saves. After you buy one, this save cannot earn 7 achievements (see the Achievements group).',
+              '“Research Speed” adds 60 hash per second to every lab per level: 60 at the start, 240 at level 3, then 60 more per level, with no level cap.',
+            ],
+          },
+          {
             id: 'miner-rate',
             key: '30 / 60',
             q: 'How much does a miner mine per minute?',
@@ -1743,6 +2273,8 @@ export const TIPS = {
               'Only one kind of ore may be in range. If the output is blocked, it slows down and stops.',
               'Each item mined takes a little from the reserve. A vein that runs out disappears, and only then does the machine slow down, as it covers fewer veins. If you chose infinite resources at the start, it never runs out.',
               'An Oil Extractor’s output follows the oil left in the ground. It drops as the oil is pumped, and stops dropping at 0.1 per second.',
+              'An Advanced Mining Machine lets you set its mining speed in its window, from 100% upward. Power use grows with the square of the speed: 2× speed uses about 4× the power.',
+              '“Vein Utilization” adds 10% mining speed per level, and each item mined takes 0.94 times as much from the reserve. It has no level cap.',
             ],
           },
           {
@@ -1753,6 +2285,58 @@ export const TIPS = {
               'Research Vein Utilization: each mining takes less from the reserve, and mining is faster. At a high enough level it takes nothing.',
               'The farther from the birth system, the more ore. You can also mine in other systems and bring it back with interstellar logistics.',
               'Pick Infinite for the resource multiplier when you start a new game, and ore never runs out. Water Pumps and Orbital Collectors never run out anyway, and Oil Extractors never pump dry.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'scale-up',
+        title: 'From hand-built to mass production',
+        items: [
+          {
+            id: 'balance',
+            q: 'What is balancing and how do I calculate it?',
+            a: [
+              'Balancing means each step feeds the next one exactly: nothing stalls for lack of input, and nothing backs up and blocks.',
+              'First decide how much you want per minute at the end, then work backwards to see how many machines each step needs. If there is a remainder, add one more machine.',
+              'Example: for 60 Electromagnetic Matrices per minute, work back to how many assemblers, how many smelters, and how much iron and copper ore per minute. The [production calculator](../calc/) does the whole line in one go.',
+              'The extra machine will idle a bit. That is fine. Send any surplus to a storage or a logistics station to keep.',
+            ],
+          },
+          {
+            id: 'scale-steps',
+            q: 'How do I go from hand-built to mass production?',
+            a: [
+              '1. Hand-build a small working line first, and unlock the techs you need.',
+              '2. Balance it in the calculator and decide how much you want per minute.',
+              '3. Turn it into a blueprint and paste it many times. Mass Construction level 1 unlocks blueprints, and the [blueprint generator](../) can lay out a whole line for you.',
+              '4. Collect and send items through logistics stations. Move goods from other planets with Interstellar Logistics Stations and Logistics Vessels.',
+              '5. Grow power with it: replace wind and thermal power with solar and fusion, and build a Dyson sphere later.',
+              '6. Research the build techs so you can build faster (see the next entry).',
+            ],
+          },
+          {
+            id: 'build-faster',
+            q: 'How do I build faster?',
+            a: [
+              '“Communication Control”: more Construction Drones. From level 3, one drone can build up to 4 things in one trip.',
+              '“Drone Engine”: drones fly faster.',
+              'Drones use core energy on every leg. Upgrade “Energy Circuit” and “Mecha Core” so they can fly longer. The mecha sends no new drones while it is flying.',
+              '“Mass Construction”: level 1 unlocks blueprints. Later levels let one blueprint hold more buildings. Level 5 has no building limit, and level 6 has no foundation limit.',
+              'You can paste a blueprint even if you lack some buildings. Once they are in your inventory, they are supplied to ghosts within 80 m of the mecha automatically.',
+              'A Battlefield Analysis Base builds too. It uses the buildings in its own storage and its own drones to build nearby ghosts and repair destroyed buildings.',
+            ],
+          },
+          {
+            id: 'drone-upgrades',
+            key: '258 drones',
+            q: 'How many Construction Drones can I have, and how fast are they?',
+            a: [
+              '“Communication Control”: 3 drones at the start. Levels 1, 2, 4 and 5 add 1, 2, 3 and 3 drones, so 12 at level 5. From level 7 each level adds 3, up to level 88 with 258 drones.',
+              'Things built per trip: 1 at the start, 2 at Communication Control level 3, 4 at level 6.',
+              '“Drone Engine”: 6 m/s at the start, 18 m/s at level 5, then each level adds 3 m/s, up to level 24 with 75 m/s.',
+              'A drone uses 9 kJ of core energy per meter flown, and 60 kJ per takeoff.',
+              '“Mass Construction” levels 1 to 4: one blueprint holds up to 150, 300, 900 and 3600 buildings, and 1200, 2400, 7200 and 28800 foundations. Level 5 has no building limit (foundations 45000), and level 6 has no foundation limit either.',
             ],
           },
         ],
@@ -2122,6 +2706,31 @@ export const TIPS = {
             ],
           },
           {
+            id: 'fuel-values',
+            key: '2.7 MJ',
+            q: 'How much energy does each fuel give?',
+            a: [
+              'Coal 2.7 MJ, Crude Oil 4.05 MJ, Refined Oil 4.5 MJ, Fire Ice 4.8 MJ, Energetic Graphite 6.75 MJ, Hydrogen and Deuterium 9 MJ.',
+              'Hydrogen Fuel Rod 54 MJ, Deuteron Fuel Rod 600 MJ, Antimatter Fuel Rod 7.2 GJ, Strange Annihilation Fuel Rod 72 GJ.',
+              'Log 1.5 MJ, Plant Fuel 0.5 MJ, Organic Crystal 1.8 MJ, Energy Shard 3.6 MJ.',
+              'One Thermal Power Plant burns per minute: 60 Coal, 36 Refined Oil, about 34 Fire Ice, 18 Hydrogen, 3 Hydrogen Fuel Rods.',
+              'A Thermal Power Plant burns all the chemical fuels above (Hydrogen Fuel Rod included). A Mini Fusion Power Plant burns only Deuteron Fuel Rods. An Artificial Star burns only Antimatter and Strange Annihilation Fuel Rods.',
+            ],
+          },
+          {
+            id: 'building-power',
+            key: '12 MW',
+            q: 'How much power does each building use?',
+            a: [
+              'Assembling Machine Mk.I 270 kW, Mk.II 540 kW, Mk.III 1.08 MW, Re-composing Assembler 2.7 MW.',
+              'Arc Smelter 360 kW, Plane Smelter 1.44 MW, Negentropy Smelter 2.88 MW.',
+              'Chemical Plant 720 kW, Quantum Chemical Plant 2.16 MW, Oil Refinery 960 kW, Fractionator 720 kW.',
+              'Mining Machine 420 kW, Advanced Mining Machine 2.94 MW (at 100% mining speed), Oil Extractor 840 kW, Water Pump 300 kW.',
+              'Matrix Lab 480 kW, Self-evolution Lab 1.92 MW, Miniature Particle Collider 12 MW.',
+              'These are working figures. Idle buildings use much less. Proliferator adds more.',
+            ],
+          },
+          {
             id: 'luminosity',
             key: '360 kW × %',
             q: 'Luminosity or Solar Energy Ratio: what is the difference?',
@@ -2170,6 +2779,7 @@ export const TIPS = {
             a: [
               'A Solar Sail has a lifespan and disappears when it runs out. The lifespan comes from the Solar Sail Life tech, and the current value is in the Solar Sail’s item description.',
               'Dyson sphere nodes pull in sails that are about to expire. After about 4 minutes they become part of the shell, and no longer disappear.',
+              'The lifespan is 90 minutes at the start, and 150 minutes at “Solar Sail Life” level 6 (max).',
             ],
           },
           {
@@ -2190,6 +2800,19 @@ export const TIPS = {
               'A new one starts at only 40% speed and takes about 20 minutes to reach full.',
               'The star must be above the horizon, and it stops when the star sets. If the Dyson sphere does not give enough power, it makes less.',
               'The dish sits 4.5 meters above the ground. Belts and Splitters on the ground can pass under it.',
+            ],
+          },
+          {
+            id: 'photon-slow',
+            q: 'Why are Critical Photons so slow?',
+            a: [
+              'A new receiver runs at only 40% speed. It needs 20 minutes at full strength to reach full speed.',
+              'When the star sets below the horizon it stops, and its speed falls back. So planets with day and night make fewer.',
+              'When the Dyson sphere does not have enough power, every Ray Receiver makes less in proportion. The more receivers, the bigger the sphere must be.',
+              'Add a Graviton Lens: photons double, and the receiver keeps working for a while after the star sets (not on Desolus or gas giants). Spray the lens with Mk.III Proliferator to double it again. The Dark Fog Lens gives 4 times.',
+              'To use a lens you must first research Planetary Ionosphere Utilization.',
+              '“Ray Transmission Efficiency” only makes receivers use less of the Dyson sphere’s power. It does not make more photons.',
+              'Tip: build on the side of a tidally locked planet that faces the star. The star never sets, so it runs at full speed all the time.',
             ],
           },
           {
@@ -2235,8 +2858,21 @@ export const TIPS = {
             key: '5 × 10,000',
             q: 'How much does a station slot hold?',
             a: [
-              'Interstellar Logistics Station: 5 slots, up to 10,000 each.',
-              'Planetary Logistics Station: 4 slots, up to 5,000 each.',
+              'Interstellar Logistics Station: 5 slots, up to 10,000 each at the start. “Logistics Carrier Capacity” levels 9 to 13 add 2000 per level, up to 20,000.',
+              'Planetary Logistics Station: 4 slots, up to 5,000 each at the start. Levels 9 to 13 add 1000 per level, up to 10,000.',
+            ],
+          },
+          {
+            id: 'stack-sizes',
+            key: '100',
+            q: 'How many items fit in one slot?',
+            a: [
+              'Raw ore, smelted materials and most parts: 100.',
+              'Gear, Magnet, Circuit Board, Processor, all matrices, Proliferator, Solar Sail, Sorter, Logistics Drone: 200. Conveyor Belt: 300.',
+              'Rare ores (Fire Ice, Kimberlite Ore, Fractal Silicon, Grating Crystal, Stalagmite Crystal, Unipolar Magnet) and most buildings: 50.',
+              'Liquids (Water, Crude Oil, Refined Oil, Sulfuric Acid, Hydrogen, Deuterium): only 20. Fuel rods: 30.',
+              'Foundation 1000, Energy Shard 2000, Dark Fog Matrix 1000, other Dark Fog materials 500.',
+              'This number is for inventory and Depot slots. Logistics Stations store by count and ignore it.',
             ],
           },
           {
@@ -2305,7 +2941,11 @@ export const TIPS = {
             id: 'transport-speed',
             q: 'How much do Drones and Vessels carry, and how fast do they fly?',
             a: [
-              'Capacity and speed both come from tech upgrades, and they apply to all stations at once. The current values are in the upgrade info in the tech tree.',
+              'Capacity and speed both come from tech upgrades, and they apply to all stations at once.',
+              'Logistics Drone: 8 m/s and 25 items per trip at the start. After “Logistics Carrier Engine” level 6 it flies 22.4 m/s. “Logistics Carrier Capacity” level 8 carries 100 per trip, level 13 carries 200.',
+              'Interstellar Logistics Vessel: at the start it flies 600 m/s, warps at 3 AU/s and carries 200 per trip. After Logistics Carrier Engine level 6 it is 1800 m/s and 9 AU/s. Capacity level 8 carries 1000, level 13 carries 2000.',
+              'Logistics Bot (from the Logistics Distributor): 6 m/s and 8 items per trip at the start. After Logistics Carrier Engine level 6 it flies 10.8 m/s, and Capacity level 7 carries 20.',
+              'Logistics Carrier Engine has no level cap from level 7 on. Each level makes Drones, Vessels and Logistics Bots a bit faster again.',
               'Station Integrated Logistics only sets how many layers a station stacks on the belt when it outputs. It does not change what Drones and Vessels carry.',
             ],
           },
@@ -2510,6 +3150,134 @@ export const TIPS = {
         ],
       },
       {
+        id: 'stars-planets',
+        title: 'Stars and planets',
+        items: [
+          {
+            id: 'star-types',
+            q: 'What kinds of stars are there?',
+            a: [
+              'Ordinary stars come in 7 types, from cool to hot: M, K, G, F, A, B, O.',
+              'Giants are Red Giant, Yellow Giant, White Giant and Blue Giant. There are also White Dwarfs, Neutron Stars and Black Holes.',
+              'A 64-star cluster has about: 20 B-type, 13 G-type (including the birth star), 10 K-type, 5 F-type, 4 M-type, 3 A-type and 2 O-type.',
+              'About 2 Giants, mostly Red Giants. About half of clusters have a Blue Giant; Yellow Giants and White Giants are very rare. There are 2 White Dwarfs, 1 Neutron Star and 1 Black Hole.',
+              'The farther from the birth star, the hotter the stars: M-type is usually about 6 ly away, O-type usually about 24 ly.',
+            ],
+          },
+          {
+            id: 'star-luminosity',
+            key: '0.2 ~ 2.7',
+            q: 'Which stars have the highest luminosity?',
+            a: [
+              'The luminosity is in the star info. A Dyson sphere’s power is multiplied by it. The birth star is about 1.',
+              'Brightest: Blue Giant 1.6–2.7, O-type 2.0–2.5, B-type 1.4–2.0.',
+              'Middle: A-type 1.1–1.4, F-type about 1.1, G-type about 1, K-type about 0.9, M-type about 0.85, Red Giant 0.8–1.1.',
+              'Dimmest: Neutron Star 0.6–0.8, White Dwarf 0.3–0.5, Black Hole about 0.2.',
+              'A Black Hole is the dimmest: the same Dyson sphere makes only about one fifth of the birth star’s power.',
+            ],
+          },
+          {
+            id: 'dyson-orbit',
+            key: '4000 m',
+            q: 'How big can a Dyson sphere be?',
+            a: [
+              'When you add a layer or an orbit, the radius can only be dragged between the star’s minimum and maximum.',
+              'The minimum is usually 4000 m. O-type, B-type, Black Holes and Giants are big themselves, so the minimum is larger. For Giants it can be up to 27,000 m.',
+              'The maximum: M, K and G-type about 20,000 m, F-type 26,000–35,000 m, A-type 35,000–47,000 m, B-type 47,000–64,000 m, O-type 64,000–74,000 m.',
+              'White Dwarf 20,000–40,000 m, Black Hole 55,000–65,000 m, Neutron Star 65,000–86,000 m, Red Giant 60,000–90,000 m, Blue Giant 160,000–240,000 m.',
+              'A shell’s power follows its area: fully covered, a radius twice as big makes about 4× the power. So a Blue Giant is both bright and allows the biggest sphere.',
+            ],
+          },
+          {
+            id: 'planet-count',
+            q: 'How many planets does a system have?',
+            a: [
+              'The hotter an ordinary star, the more planets: M-type 1–4, K-type 1–5, G, F and A-type 3–5, B-type 4–6, O-type 5–6.',
+              'Giants have 1–3, White Dwarfs 1–2, Neutron Stars and Black Holes only 1. The birth system always has 4.',
+              'These counts include moons. Moons only orbit Gas Giants and Ice Giants, and are always rocky.',
+              'A planet with 2 or more moons says “Plural Satellites” in its info.',
+            ],
+          },
+          {
+            id: 'planet-zones',
+            q: 'What does distance from the star decide?',
+            a: [
+              'Close to the star it is hot: mostly Lava and Sulfuria, plus hot deserts like Scorchedia and Gobi.',
+              'Far away it is cold: mostly Glacieon and Icefrostia, plus cold deserts like Geloterra, Maroonfrost and Desolus.',
+              'In the habitable zone in between you find ocean-type planets: Prairiea, Savanna, Aquatica, Tropicana, Sakura Ocean, Crimsonis and Pandora Swamp.',
+              'A 64-star cluster usually has 20–24 ocean-type planets, mostly next to G, K, M and F-type stars. Giants have almost none; White Dwarfs, Neutron Stars and Black Holes have none.',
+              'Mariterra is only ever the birth planet. Sulfuria has a Sulfuric Acid ocean. There is no Sulfuria in the birth system.',
+            ],
+          },
+          {
+            id: 'wind-by-planet',
+            key: '0 ~ 160%',
+            q: 'Which planets are windy?',
+            a: [
+              'A Wind Turbine’s power is multiplied by the planet’s Wind Energy Ratio. It depends only on the planet type; all planets of one type are the same.',
+              'Windiest: Cyclonius 160%, Scorchedia and Onyxtopia 150%, Icefrostia 130%.',
+              'Prairiea, Savanna, Aquatica and Halitum 110%; Mariterra and the other ocean-type planets 100%.',
+              'Gobi and Sulfuria 80%; Lava, Glacieon and Maroonfrost 70%; Geloterra 40%.',
+              'Desolus 0%: Wind Turbines make no power there.',
+            ],
+          },
+          {
+            id: 'solar-by-planet',
+            key: 'up to 174%',
+            q: 'How high can the Solar Energy Ratio go?',
+            a: [
+              'The closer to the star, the higher it is. Past 100% it grows more and more slowly.',
+              'Planets next to Giants are highest, 140%–174%; the Neutron Star’s planet is about 145%.',
+              'The closest planet of an O or B-type star is about 150%; the brightest in the birth system is usually around 130%.',
+              'Next to a White Dwarf it is only 20%–55%; the Black Hole’s planet is 85%–97%.',
+              'A moon counts by how far the Giant it orbits is from the star.',
+            ],
+          },
+          {
+            id: 'planet-rotation',
+            q: 'What are “Tidal Locking” and “Horizontal Rotation”?',
+            a: [
+              'A few planets rotate in a special way, and the planet info says so.',
+              'Tidal Locking Permaday and Permanight: one side always faces the star. On that side Solar Panels always make power, and Ray Receivers never stop. About 2% of rocky planets.',
+              'Orbital Resonance 1:2 and 1:4: day and night are much longer than normal. About 1.5% each.',
+              'Tidal locking only happens on rocky planets that orbit the star directly and fairly close. Moons never have it.',
+              'Horizontal Rotation: the axis lies almost flat, so the two poles take turns facing the star. About 4%. Reverse Rotation: it spins the opposite way to other planets. About 5%.',
+            ],
+          },
+          {
+            id: 'day-length',
+            key: 'about 10 min',
+            q: 'How long is a day on a planet?',
+            a: [
+              'The Rotation Period is in the planet info, in seconds.',
+              'On most planets a day is 6–18 minutes, and half are around 10 minutes.',
+              'Rocky planets next to White Dwarfs, Neutron Stars and Black Holes spin faster.',
+              'Solar Panels make no power at night. A faster spin only means day and night switch more often; the average power over a day is the same.',
+            ],
+          },
+          {
+            id: 'distance-units',
+            key: '1 ly = 60 AU',
+            q: 'How far is 1 AU or 1 ly?',
+            a: [
+              '1 AU is 40,000 m. 1 ly is 60 AU, which is 2,400,000 m.',
+              'Stars are at least 2 ly apart. The whole cluster is flat, like a plate.',
+              'Rocky planets all have a radius of 200 m, so they are the same size. Gas Giants and Ice Giants have a radius of 800 m. You can’t build on them, only put Orbital Collectors in orbit.',
+            ],
+          },
+          {
+            id: 'deuterium-gas-giant',
+            key: '4×',
+            q: 'Which Gas Giant has more deuterium?',
+            a: [
+              'There are two kinds of Gas Giant with the same name. One gives Hydrogen and Deuterium at about 24:1, the other at about 5:1, so 4× as much Deuterium as the first.',
+              'The Deuterium-rich kind is only outside the birth system, about a third of Gas Giants. Check the Deuterium line in the planet info to tell them apart.',
+              'Ice Giants give Fire Ice and Hydrogen at about 7:3.',
+            ],
+          },
+        ],
+      },
+      {
         id: 'upgrades',
         title: 'Upgrades',
         items: [
@@ -2536,7 +3304,7 @@ export const TIPS = {
             q: 'What do the production and logistics upgrades do?',
             a: [
               'Research Speed: labs research faster. Vein Utilization: mining takes less and goes faster, and more drops in combat mode.',
-              'Logistics Carrier Engine: Drones, Distributor drones and Vessels all fly faster, and level 4 lets vessels warp. Logistics Carrier Capacity: one trip carries more, and from level 6 each station slot holds more.',
+              'Logistics Carrier Engine: Drones, Distributor drones and Vessels all fly faster, and level 4 lets vessels warp. Logistics Carrier Capacity: one trip carries more, and from level 9 each station slot holds more.',
               'Station Integrated Logistics: how many layers a station stacks when it outputs. The Pile Sorter ones: how many items a Pile Sorter takes at once and how many layers it stacks.',
               'Solar Sail Life, Ray Transmission Efficiency, Solar Sail Attaching Speed and Dyson Sphere Stress System are for Dyson spheres. Cosmic Exploration sets how far you can see ore.',
             ],
@@ -2549,6 +3317,71 @@ export const TIPS = {
               'Communication Control and Drone Engine: you build faster, so pasting blueprints is faster too.',
               'Drive Engine: level 2 to go to other planets, level 4 to jump between star systems. Energy Circuit and Mecha Core: flying and drones both use core energy.',
               'Once logistics is spread out, upgrade Logistics Carrier Engine and Logistics Carrier Capacity. Keep upgrading Vein Utilization over the long run.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'defense',
+        title: 'Defending against the Dark Fog',
+        items: [
+          {
+            id: 'turrets',
+            q: 'What does each turret hit?',
+            a: [
+              'Gauss Turret: uses bullets, hits ground and air, 44 m, cheap and low power.',
+              'Laser Turret: no ammo, hits ground and air, 40 m, 3 MW while firing, so it uses a lot of power.',
+              'Implosion Cannon: uses shells, 12 to 58 m, cannot hit targets that are too close, high damage.',
+              'SR Plasma Turret: uses Plasma Capsules, hits ground, 8 to 55 m, 4.2 MW while firing.',
+              'Missile Turret: uses missiles, hits ground up to 60 m and space up to 4200 m.',
+              'Plasma Turret: uses Plasma Capsules and Antimatter Capsules, hits space only, 6500 m.',
+            ],
+          },
+          {
+            id: 'turret-ammo',
+            q: 'How do I load ammo into turrets?',
+            a: [
+              'Sorters cannot put items into a turret. Build the turret right on top of a belt, and it takes ammo from the belt piece under it.',
+              'One belt can run through a whole row of turrets. Just put ammo on the belt.',
+              'Spray the ammo with Proliferator: each ammo does 12.5%, 20% or 25% more.',
+              'A Battlefield Analysis Base does not resupply turrets.',
+            ],
+          },
+          {
+            id: 'ammo-damage',
+            key: '1500',
+            q: 'How much damage does each ammo do?',
+            a: [
+              'Damage per shot (before upgrades): Magnum Ammo Box 7, Titanium Ammo Box 16, Superalloy Ammo Box 36, 30 shots per box.',
+              'Shell Set 45, High-Explosive Shell Set 100, Crystal Shell Set 220, 12 shots per set.',
+              'Missile Set 21, Supersonic Missile Set 54, Gravity Missile Set 120, 24 shots per set.',
+              'Plasma Capsule 300, Antimatter Capsule 1500, 10 shots each.',
+              'Jamming Capsules and Suppressing Capsules do no damage. Each one can jam 180 times.',
+              'Upgrades for Kinetic Weapon Damage, Explosive Weapon Damage and Energy Weapon Damage add damage. Spraying ammo with proliferator gives a few more shots.',
+              'The three damage upgrades add 10%, 10%, 20%, 30% and 30% at levels 1 to 5, which doubles the damage in total. From level 6, with no level cap, each level adds another 20%.',
+            ],
+          },
+          {
+            id: 'defense-support',
+            q: 'What do Jammer Towers, Signal Towers and shields do?',
+            a: [
+              'Jammer Tower: uses Jamming Capsules and Suppressing Capsules, and slows enemies within 40 m.',
+              'Signal Tower: marks nearby ground and space enemies, so Missile Turrets can hit them beyond their own range. Nearby ground enemies attack it first. It has 3000 durability.',
+              'A Signal Tower also makes Dark Fog bases within about 100 m grow faster, so do not put it too close to a base.',
+              'Planetary Shield Generator: blocks only damage from space, and Relay Stations cannot land in the covered area. Blocking uses power, and it recharges from spare power on the grid. At most 80 per planet.',
+              'Battlefield Analysis Base: sends drones to repair destroyed buildings, picks up nearby drops, and sends combat drones.',
+            ],
+          },
+          {
+            id: 'defense-plan',
+            q: 'How do I set up a defense?',
+            a: [
+              'First find which direction the Dark Fog base is. Put turrets on that side, a bit away from your factory.',
+              'Early: a row of Gauss Turrets on an ammo belt, with a Battlefield Analysis Base behind them to repair buildings and pick up drops.',
+              'Mid game: add Implosion Cannons against groups on the ground and Missile Turrets, plus Signal Towers to widen the missiles’ reach.',
+              'Space: Planetary Shield Generators block space damage and keep Relay Stations from landing. Plasma Turrets and Missile Turrets hit enemies in space.',
+              'Turrets do not attack Relay Stations by default. Attacking one means open war with the Dark Fog. If you want that, turn it on in the turret settings.',
+              'Laser Turrets, SR Plasma Turrets and shields use a lot of power, so keep enough generation.',
             ],
           },
         ],
@@ -2690,6 +3523,18 @@ export const TIPS = {
             ],
           },
           {
+            id: 'df-materials-use',
+            q: 'What are Dark Fog materials used for?',
+            a: [
+              'Mostly for three 3x buildings: the Self-evolution Lab, Re-composing Assembler and Negentropy Smelter (materials in the previous entry).',
+              'Dark Fog Matrices also make the Dark Fog Lens: in a Ray Receiver it makes 4 times the Critical Photons of no lens.',
+              'Core Elements make Strange Annihilation Fuel Rods. One holds 72 GJ, 10 times an Antimatter Fuel Rod.',
+              'Energy Shards work as fuel: put them in the mecha’s fuel slot. Hand-crafting is 1.5 times faster with them.',
+              'Ammo does not use Dark Fog materials.',
+              'You can also trade Universe Matrix Metadata for them: 1 Metadata gives 20 Dark Fog Matrices, or 60 Energy Shards, or 10 of any other Dark Fog material. This counts as using Metadata, so this save cannot earn 7 achievements.',
+            ],
+          },
+          {
             id: 'df-more-drops',
             q: 'How do I get more Dark Fog drops?',
             a: [
@@ -2715,6 +3560,17 @@ export const TIPS = {
               'A planetary base watches the planet’s power use and generation; grids nearer the base count more. Attacking near the base also raises it.',
               'A space hive watches the power from the system’s Dyson sphere and swarm; attacking the hive also raises it.',
               'When threat is full, it attacks and threat resets. Dark Fog set to Passive never attacks on its own.',
+            ],
+          },
+          {
+            id: 'df-tinder',
+            key: '18000 hp',
+            q: 'Does a Seed have an attack?',
+            a: [
+              'No. A Seed is a ship built by a Dark Fog space hive. It goes to other systems to build new hives, or to bring back hives that were destroyed.',
+              'It has no weapons. It does not attack you and never lands on a planet.',
+              'It has 18000 hp (more at higher levels). The mecha and your space fleet can shoot it down. If it is destroyed on the way, it never arrives.',
+              'When a Seed is about to arrive at a system where you have buildings, “An Approaching Seed” pops up.',
             ],
           },
           {
@@ -2756,6 +3612,84 @@ export const TIPS = {
               'It is made from 1 Graviton Lens and 12 Dark Fog Matrices.',
               'In a Ray Receiver it makes 4 times the Critical Photons of no lens; a normal Graviton Lens makes 2 times.',
               'Both lenses last 10 minutes each.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'achievements',
+        title: 'Achievements',
+        items: [
+          {
+            id: 'ach-lost',
+            q: 'When can a save not earn achievements at all?',
+            a: [
+              'When it becomes a Sandbox Mode save: you chose Sandbox when creating it, you clicked “Continue in Sandbox Mode” after the mecha was destroyed, or you ticked “Activate Sandbox Tools” when loading. There is no way back.',
+              'When you did not build the save yourself: playing someone else’s save, switching accounts, or copying a save between platforms.',
+              'When the save has recorded an “abnormality”. It mostly comes from mods that change data, edited blueprints (for example a miner speed above the limit) or console commands. Once written into the save it does not go away. Load an earlier save.',
+              'Very old saves (created before September 2021) and saves where you clicked “Remove all achievement data” have achievement detection turned off. Click “Enable detection” in the achievement panel to turn it back on.',
+            ],
+          },
+          {
+            id: 'ach-metadata',
+            key: '7',
+            q: 'Can I still earn achievements after using Metadata?',
+            a: [
+              'Most of them, yes. Only 7 are blocked: One giant leap for mankind!, Mission accomplished, x0.5 Resource (or less) completion, Didn’t break a sweat!, Mission impossible!, Strangle in the Cradle and Won’t Lie Low.',
+              'These count as using Metadata: buying a tech with Metadata, and extracting matrices or Dark Fog materials from Metadata. Only this one save is affected.',
+              'These do not count: changing Aggressiveness or buying a Truce at the Dark Fog Communicator, and reviving the mecha with Metadata.',
+            ],
+          },
+          {
+            id: 'ach-difficulty',
+            key: '6',
+            q: 'Which achievements need difficulty 1.0?',
+            a: [
+              '6 of them: A Penny Saved, Strangle in the Cradle, Peace & Love, In the Spotlight, War has Changed and Won’t Lie Low. All need Dark Fog on.',
+              'With every Dark Fog setting at its default, difficulty is exactly 1.0. If you lower any setting when creating the save, these 6 are gone for good.',
+              'Lowering Aggressiveness later at the Dark Fog Communicator does the same, and raising it back does not restore them.',
+              '“You Started It” needs the Dark Fog to destroy you while Aggressiveness is Passive, and Passive puts difficulty below 1. So it cannot be earned in the same save as the 6 above.',
+            ],
+          },
+          {
+            id: 'ach-at-finish',
+            q: 'Which achievements are only checked at the moment of finishing the game?',
+            a: [
+              'They are checked once, when you finish researching “Mission Completed !”: Memento!, Mission accomplished, x0.5 Resource (or less) completion, the 25-hour and 10-hour completions, Solar Sail? No thank you!, Environmentalist, Alien Mineral Protection Act, A Penny Saved, Peace & Love and War has Changed.',
+              'If the save is in Sandbox Mode, has an abnormality or has detection turned off at that moment, you can never earn them.',
+              'Memento!: do not dismantle the Mecha Capsule by hand. Environmentalist: you cannot use a single Foundation. Foundations inside blueprints and filling in a Dark Fog base crater both count.',
+              'Solar Sail? No thank you!: no Solar Sail may ever enter orbit, so build the Dyson sphere with rockets only. Alien Mineral Protection Act: neither the mecha nor miners may mine rare veins.',
+              'War has Changed: you must never have built a Gauss Turret, Laser Turret, Implosion Cannon, Plasma Turret, Missile Turret, Jammer Tower or SR Plasma Turret. Signal Towers, shields and Battlefield Analysis Bases are fine. Peace & Love: do not destroy Dark Fog buildings. Destroying Dark Fog units is fine.',
+            ],
+          },
+          {
+            id: 'ach-timed',
+            q: 'How are the timed achievements timed?',
+            a: [
+              'They use in-game time. Saving and loading do not reset it, and it does not run while paused.',
+              'Within the first hour: One giant leap for mankind! (land on another rocky planet), Strangle in the Cradle (destroy a Dark Fog ground base and fill in the crater), Won’t Lie Low (get the Dark Fog nest in your starting system to attack you).',
+              '25-hour and 10-hour completions: the resource multiplier must be 1x or lower. Infinite does not count.',
+              'None of these allow Metadata, so you cannot buy techs to speed up.',
+            ],
+          },
+          {
+            id: 'ach-same-save',
+            q: 'Why does achievement progress vanish when I load a save?',
+            a: [
+              'Many cumulative achievements only count the current save, and loading starts from 0 again. Examples: launching 100,000 Solar Sails, uploading Universe Matrices, total power used. Finish them in one save.',
+              'Some need things to happen “at the same time”: 20 veins buried at once, 100 Ray Receivers at 85% efficiency or more receiving at once (raise “Ray Transmission Efficiency” first), 40 Laser Turrets firing at one target at once.',
+              'The achievement itself is stored on your account and syncs to Steam once earned. It does not follow the save.',
+            ],
+          },
+          {
+            id: 'ach-tricks',
+            q: 'How do I get a few of the obscure achievements?',
+            a: [
+              'Let there be light!: have 4 artificial stars burning at once. Build one at the south pole and one at the north pole of your home planet (within about 11° of the pole), one on a Glacieon planet, and one on the side of a tidally locked planet that faces away from the star.',
+              'Before our time: fly to another star system without warping, and land there, before “Drive Engine” level 4. Even the nearest star is 2 to 3 light-years away and the trip takes dozens of minutes, so bring plenty of fuel.',
+              'Where no coal has gone before: from takeoff until landing on another planet, burn only coal in the fuel slot.',
+              'Low battery: stay on the ground with energy below 5% for 3 minutes. Space junk: run out of both fuel and energy in space, with no fuel in your inventory either.',
+              'I can see my house from here!: without entering flight, stand on top of a building 40 m high.',
             ],
           },
         ],

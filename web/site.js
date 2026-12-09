@@ -376,6 +376,7 @@ export function tipsPage(lang) {
     `<style class="dark-css" media="(prefers-color-scheme: dark)">${TIPS_DARK}</style>`,
     `<script>${TIPS_THEME}</script>`,
     ldScript(faqLd(items, TIPS_PAGES[lang].hreflang, lang)),
+    ...mdLink(lang),
     '</head>',
     '<body>',
     '<div class="band">',
@@ -397,16 +398,38 @@ export function tipsPage(lang) {
       ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${x.a.map((p) => `<p>${rich(p)}</p>`).join('')}</article>`),
       '</section>',
     ]),
+    askBlock(lang),
     `<aside class="end"><a class="cta" href="../">${esc(t.cta.label)}</a></aside>`,
     '</main>',
     '</div>',
     nav.footer,
-    `<script>${TIPS_SPY}${LANG_MENU}</script>`,
+    `<script>${TIPS_SPY}${LANG_MENU}${TIPS_ASK}</script>`,
     '</body>',
     '</html>',
     '',
   ].join('\n');
 }
+// 游戏机制页末尾的「提个问题」：点开写一段字，发到生成器底下反馈用的同一个服务器（server/report，kind: feedback，detail: tips，page 不在 Worker 白名单里存成空）。
+// 只发写的字和语言、这次打开的随机串，不带设备信息。没翻的语言用英文那份
+function askBlock(lang) {
+  const a = TIPS[lang].ask ?? TIPS.en.ask;
+  const l = { empty: a.empty, sending: a.sending, sent: a.sent, failed: a.failed, lang };
+  return [
+    `<section id="ask" class="ask"><h2>${esc(a.title)}</h2><p>${esc(a.lead)}</p>`,
+    `<details><summary>${esc(a.open)}</summary>`,
+    `<form id="ask-form" data-l="${esc(JSON.stringify(l))}"><textarea name="q" rows="4" maxlength="2000" placeholder="${esc(a.placeholder)}" aria-label="${esc(a.open)}"></textarea>`,
+    `<div class="ask-row"><button type="submit">${esc(a.send)}</button><span class="ask-status" role="status"></span></div><p class="ask-note">${esc(a.note)}</p></form>`,
+    '</details></section>',
+  ].join('');
+}
+const TIPS_ASK =
+  "(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));" +
+  "var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}" +
+  "function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}" +
+  "f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});" +
+  "f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);" +
+  "var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});" +
+  "fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();";
 // 游戏机制那一页的样式。浅色：页头同生成器图纸的深蓝（#112f52，带一层很淡的格子），正文同生成器左栏的浅底；深色同生成器的中性灰。
 // 强调色（浅色蓝、深色橙）只给：页头之外的去生成器按钮、目录里正读到的那条、正文里的链接；关键数用正文色，不上强调色
 const TIPS_CSS = `
@@ -474,6 +497,23 @@ article a { color: var(--accent-ink); text-decoration: underline; text-decoratio
 .end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
 .end p { margin: 0; max-width: 440px; color: var(--text); }
 .end .cta { --cta: var(--accent); --cta-ink: var(--on-accent); --cta-hover: var(--accent-ink); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 footer { padding-bottom: 40px; }
 footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
 footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
@@ -585,6 +625,7 @@ export function recipesPage(lang) {
     `<style>${TIPS_CSS}${RECIPES_CSS}</style>`,
     `<style class="dark-css" media="(prefers-color-scheme: dark)">${TIPS_DARK}</style>`,
     `<script>${TIPS_THEME}</script>`,
+    ...mdLink(lang),
     '</head>',
     '<body>',
     '<div class="band">',
@@ -622,6 +663,106 @@ tbody tr:last-child > * { border-bottom: 0; }
 .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 thead th.n { font-family: var(--ui); }
 `;
+
+// ---------- 给 AI 读的纯文本：根目录 llms.txt（照 llmstxt.org：标题、一句简介、分组的链接），游戏机制页、配方速度表旁边各一份 index.md（内容同网页，链接写全）。
+// 只有中文、英文（别的语言封存了）
+export const MD_LANGS = ['zh', 'en'];
+const MT = {
+  zh: { html: '网页版', key: '关键数' },
+  en: { html: 'Web page', key: 'Key number' },
+};
+/** 网页头上指向 Markdown 副本的标签（只有 MD_LANGS） */
+const mdLink = (lang) => (MD_LANGS.includes(lang) ? ['<link rel="alternate" type="text/markdown" href="index.md">'] : []);
+/** 文字里的 [文字](相对地址) 换成写全的网址（相对 pagePath 这一页） */
+const mdText = (s, pagePath) => s.replace(LINK, (_, text, href) => `[${text}](${new URL(href, SITE + pagePath).href})`);
+/** 游戏机制页的 Markdown 副本（tips/index.md） */
+export function tipsMarkdown(lang) {
+  const t = TIPS[lang];
+  const p = TIPS_PAGES[lang].path;
+  return [
+    `# ${t.name}`,
+    '',
+    ...t.lead.flatMap((x) => [mdText(x, p), '']),
+    `${MT[lang].html}${lang === 'zh' ? '：' : ': '}${SITE}${p}`,
+    '',
+    ...t.groups.flatMap((g) => [
+      `## ${g.title}`,
+      '',
+      ...g.items.flatMap((x) => [`### ${x.q}`, '', ...(x.key ? [`${MT[lang].key}${lang === 'zh' ? '：' : ': '}${x.key}`, ''] : []), ...x.a.flatMap((a) => [mdText(a, p), ''])]),
+    ]),
+  ].join('\n');
+}
+/** 配方速度表的 Markdown 副本（recipes/index.md）：每组一张表，数同网页 */
+export function recipesMarkdown(lang) {
+  const t = RT[lang];
+  const p = RECIPE_PAGES[lang].path;
+  const nm = lang === 'zh' ? (s) => s : (s) => EN_NAMES[s] ?? s;
+  const recipes = VANILLA.recipes.filter((r) => RECIPE_TYPES.includes(r.Type));
+  const items = (ids, counts) => ids.map((id, i) => `${nm(ITEM[id].Name)} ×${counts[i]}`).join(', ');
+  const row = (cells) => `| ${cells.join(' | ')} |`;
+  return [
+    `# ${t.name}`,
+    '',
+    ...t.lead.flatMap((x) => [mdText(x, p), '']),
+    `${MT[lang].html}${lang === 'zh' ? '：' : ': '}${SITE}${p}`,
+    '',
+    ...RECIPE_TYPES.flatMap((type) => {
+      const rs = recipes.filter((r) => r.Type === type);
+      const machines = rs[0].Factories;
+      const head = [t.cols.recipe, t.cols.inputs, t.cols.outputs, t.cols.time, ...machines.map((m) => `${nm(ITEM[m].Name)} ×${num(ITEM[m].Speed)}`), t.cols.spray];
+      return [
+        `## ${t.groups[type]}`,
+        '',
+        `${t.perMin[0].toUpperCase()}${t.perMin.slice(1)}${lang === 'zh' ? '。' : '.'}`,
+        '',
+        row(head),
+        row(head.map((_, i) => (i > 2 && i < head.length - 1 ? '---:' : '---'))),
+        ...rs.map((r) => {
+          const sec = r.TimeSpend / 60;
+          const perMin = machines.map((m) => r.ResultCounts.map((c) => num((60 / sec) * c * ITEM[m].Speed)).join(' / '));
+          return row([nm(r.Name), items(r.Items, r.ItemCounts), items(r.Results, r.ResultCounts), num(sec), ...perMin, t.spray[r.Proliferator] ?? t.spray[0]]);
+        }),
+        '',
+      ];
+    }),
+  ].join('\n');
+}
+/** 网站根目录的 llms.txt：英文为主（四个工具、两份资料的 Markdown 副本），后面一节中文的 */
+export function llmsTxt() {
+  const n = (lang) => tipItems(lang).length;
+  const recipes = VANILLA.recipes.filter((r) => RECIPE_TYPES.includes(r.Type)).length;
+  const tool = (pages, lang) => `- [${pages[lang].name}](${url(pages, lang)})${lang === 'zh' ? '：' : ': '}${pages[lang].description}`;
+  return [
+    '# DSP Blueprint Generator (dspbp.com)',
+    '',
+    '> Free browser tools for the game Dyson Sphere Program: a blueprint generator that lays out a whole production line from a product and a rate per minute, a production calculator, a blueprint viewer and a seed finder. The site also has game mechanics notes and a recipe speed table, both as plain Markdown.',
+    '',
+    '- Everything runs in the browser. No install, no sign-in.',
+    '- English pages are under /en/. Chinese pages are at the site root. The four tools also come in French, German, Japanese, Korean, Spanish and Russian (/fr/, /de/, /ja/, /ko/, /es/, /ru/).',
+    '- The generator and the calculator give a blueprint string. Copy it and paste it into the game.',
+    '',
+    '## Tools',
+    '',
+    ...[GEN, CALC, VIEW, SEED].map((pages) => tool(pages, 'en')),
+    '',
+    '## Game knowledge',
+    '',
+    `- [Game mechanics](${SITE}${TIPS_PAGES.en.path}index.md): ${n('en')} questions and answers. ${TIPS.en.description}`,
+    `- [Recipe speed table](${SITE}${RECIPE_PAGES.en.path}index.md): ${recipes} factory recipes. ${RT.en.description}`,
+    '',
+    '## 中文',
+    '',
+    ...[GEN, CALC, VIEW, SEED].map((pages) => tool(pages, 'zh')),
+    `- [游戏机制](${SITE}${TIPS_PAGES.zh.path}index.md)：${n('zh')} 个问答。${TIPS.zh.description}`,
+    `- [配方速度表](${SITE}${RECIPE_PAGES.zh.path}index.md)：${recipes} 个工厂配方。${RT.zh.description}`,
+    '',
+    '## Optional',
+    '',
+    '- [Source code](https://github.com/zoujack018/dsp-handcraft): GPL-3.0. The same planner runs from the command line with Node.js.',
+    '- [Sitemap](https://dspbp.com/sitemap.xml)',
+    '',
+  ].join('\n');
+}
 
 /** 网站根目录的 sitemap.xml */
 export const sitemap = () =>

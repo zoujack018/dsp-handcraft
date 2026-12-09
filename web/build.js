@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { sitePage, calcPage, viewerPage, seedPage, tipsPage, recipesPage, sitemap, robots, LANGS, TIPS_LANGS, RECIPE_LANGS } from './site.js';
+import { sitePage, calcPage, viewerPage, seedPage, tipsPage, recipesPage, tipsMarkdown, recipesMarkdown, llmsTxt, sitemap, robots, LANGS, TIPS_LANGS, RECIPE_LANGS, MD_LANGS } from './site.js';
 import { MAINTAINED } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
@@ -148,6 +148,13 @@ for (const lang of RECIPE_LANGS) {
   fs.writeFileSync(path.join(root, file), recipesPage(lang));
 }
 console.log(`已生成配方速度表 ${RECIPE_LANGS.map((l) => `${LANGS[l].dir}recipes/index.html`).join('、')}`);
+// 两页旁边给 AI 读的 Markdown 副本、网站根目录的 llms.txt（同开发仓库 tools/build-web.js，llms.txt 只在这里出）
+for (const lang of MD_LANGS) {
+  fs.writeFileSync(path.join(root, `${LANGS[lang].dir}tips/index.md`), tipsMarkdown(lang));
+  fs.writeFileSync(path.join(root, `${LANGS[lang].dir}recipes/index.md`), recipesMarkdown(lang));
+}
+fs.writeFileSync(path.join(root, 'llms.txt'), llmsTxt());
+console.log(`已生成 llms.txt、${MD_LANGS.flatMap((l) => [`${LANGS[l].dir}tips/index.md`, `${LANGS[l].dir}recipes/index.md`]).join('、')}`);
 fs.writeFileSync(path.join(root, 'sitemap.xml'), sitemap());
 fs.writeFileSync(path.join(root, 'robots.txt'), robots());
 const args = process.argv.slice(2);

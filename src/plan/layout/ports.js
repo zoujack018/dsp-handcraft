@@ -211,8 +211,8 @@ export function placePorts(c) {
               leg.edge = other;
               gp.dout = -gp.dout;
               py = q;
-            } else addPenalty('route', P.route, `${c.graph.items.get(leg.itemId).name} 的夹带在边缘找不到出口`, c.itemBids(leg.itemId));
-          } else if (!portOk(leg.edge, y, py)) addPenalty('route', P.route, `${c.graph.items.get(leg.itemId).name} 的夹带在边缘找不到出口`, c.itemBids(leg.itemId));
+            } else addPenalty('route', P.route, `${c.graph.items.get(leg.itemId).name} 的夹带在边缘找不到出口`, c.itemBids(leg.itemId), leg.itemId, leg.id);
+          } else if (!portOk(leg.edge, y, py)) addPenalty('route', P.route, `${c.graph.items.get(leg.itemId).name} 的夹带在边缘找不到出口`, c.itemBids(leg.itemId), leg.itemId, leg.id);
           leg.py = py;
           putGround(leg.edge, leg.py);
           if (leg.py !== y) putGround(leg.edge, leg.py + Math.sign(y - leg.py));

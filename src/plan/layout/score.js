@@ -458,7 +458,7 @@ export function scoreLayout(c) {
   }
   for (let i = 0; i < tooLong.length; i++) {
     const t = tooLong[i];
-    addPenalty('tracks', P.tracks, tracksMsg(t), [t.bid]);
+    addPenalty('tracks', P.tracks, tracksMsg(t), [t.bid], t.itemId);
   }
   // 同一块的各台工厂挨着各记一条、内容一样：和上一条的几个值都相同时直接用上一条的字，不用再查表
   let last = null;
@@ -469,7 +469,7 @@ export function scoreLayout(c) {
       last = sl;
       lastMsg = slowMsg(sl);
     }
-    addPenalty('slow', P.slow, lastMsg, [sl.bid]);
+    addPenalty('slow', P.slow, lastMsg, [sl.bid], sl.itemId);
   }
   // 研究站夹带的侧面分拣器（layout/belts.js 的 labGaps，每台一根、长 1）：速度不够时只能换更快的分拣器（侧面接不了第二根），按太慢罚
   let nGapSorters = 0;
@@ -479,7 +479,7 @@ export function scoreLayout(c) {
       const gp = labGaps[i];
       nGapSorters += gp.taps.length;
       const g = pos.get(gp.bid).g;
-      if (g.perFactory * opt.headroom > sp + 1e-9) for (let j = 0; j < gp.taps.length; j++) addPenalty('slow', P.slow, `${g.item} 的「${graph.items.get(gp.itemId).name}」从侧面出，1 根 1 格长的分拣器不够快（每台需 ${g.perFactory.toFixed(0)}/分），换更快的分拣器`, [gp.bid]);
+      if (g.perFactory * opt.headroom > sp + 1e-9) for (let j = 0; j < gp.taps.length; j++) addPenalty('slow', P.slow, `${g.item} 的「${graph.items.get(gp.itemId).name}」从侧面出，1 根 1 格长的分拣器不够快（每台需 ${g.perFactory.toFixed(0)}/分），换更快的分拣器`, [gp.bid], gp.itemId);
     }
   }
   // 喷涂机的空当要真能骑（喷增产剂时）：压着的 3 格上不能有分拣器横穿，取料格两侧不能都是工厂
@@ -551,7 +551,7 @@ export function scoreLayout(c) {
         if (!elevated) for (let j = ki; j <= ki + 2; j++) if (crossed(cells[j], s.y)) return false;
         return !solidAt(cells[ki], s.y - 1) || !solidAt(cells[ki], s.y + 1);
       };
-      if (!ok(0) && !ok(1)) addPenalty('spray', P.spray, `${graph.items.get(s.itemId).name} 的喷涂空当被分拣器或工厂堵住`, itemBids(s.itemId));
+      if (!ok(0) && !ok(1)) addPenalty('spray', P.spray, `${graph.items.get(s.itemId).name} 的喷涂空当被分拣器或工厂堵住`, itemBids(s.itemId), s.itemId);
     }
   }
   // 流量、宽、长、长宽比、带长、行利用率的惩罚记在喷涂之后、供电之前；没带块的那几条第 4 项是 undefined，和不传一样取默认的 null

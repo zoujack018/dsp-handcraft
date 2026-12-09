@@ -172,21 +172,26 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 // 到点还没达标就交出搜到的最好那张，页面照常显示，状态栏说明没到这一档。细档不设时间上限，一百多台工厂的产线要几分钟。
 // 快档每轮 3000 步（每轮步数是最管用的旋钮）；每轮上限 20 秒，不然引力矩阵 30 这样的线一轮会被截掉
 // 细档的 groundTax：高架落地加变层税，一段高架少在层之间来回变（src/plan/ground.js）
-// core：用哪个内核（src/plan/index.js 的 planCore；routeOptions.core 写明的为准），不写是主干内核。标准、细档 'auto'：先排版内核，
-// 第 2 段搜完还不可行换主干内核、从排版内核最好那张热启动（docs/history.md「内核分档」）；快档不用：面积不省、更费时。
+// core：用哪个内核（src/plan/index.js 的 planCore；routeOptions.core 写明的为准），不写是主干内核。三档都 'auto'（快档 4.2.0 起）：先排版内核，
+// 第 2 段搜完还不可行换主干内核、从排版内核最好那张热启动（docs/history.md「内核分档」）。
 // 细档 autoSegments 4：排版内核搜满 4 段还不可行才换（大线常在第 3、4 段才排出）
 // 细档 fresh 2：整次排完没达标、是连续几段没进步停下的，换新种子从头再排一整次，最多再排 2 次（src/plan/index.js 的 planFresh）；
 // holdHoles 2：估的站位让供电（src/plan/route.js 的 holdHoles，只在细档开）
 // 细档 aspectTarget 1.78：排版内核的行宽瞄着横的 16:9（src/plan/index.js 的 planFrame；设了宽、长上限时不瞄，长宽比上限比它小时按上限）；
 // 不瞄时大线上排版内核会挑 3 行、400 来格宽的长条，到后处理又排不成
-// FEASIBLE_FIRST（三档都开）：换主干内核后每轮都从排版内核那张接着排（warmAll；快档不换内核，不起作用）、接不上站时不马上退回站列（sideFallback）、
+// FEASIBLE_FIRST（三档都开）：换主干内核后每轮都从排版内核那张接着排（warmAll）、接不上站时不马上退回站列（sideFallback）、
 // 没设尺寸上限时比 4:1 还细长算不可行（lankyHard），见 src/plan/index.js 的 planFrame、docs/layout-model.md
 const FEASIBLE_FIRST = { warmAll: true, sideFallback: false, lankyHard: true };
+// 4.2.0 起：接站寻路换启发值（attachHeur，三档）；大搜按骨架上还剩几条硬罚交给小搜（handoffLeft）、交 3 张骨架（skeletons），
+// 标准档、快档大搜每轮 2000 步（bigIters，美观档照档位步数）；快档也先大搜再小搜（core 'auto'）。见 src/plan/index.js 的 planFrame、planCore
+const HANDOFF = { handoffLeft: true, skeletons: 3 };
 const EFFORT = {
-  quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 }, ...FEASIBLE_FIRST },
-  normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto', ...FEASIBLE_FIRST },
-  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, fresh: 2, holdHoles: 2, ...FEASIBLE_FIRST },
+  quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 }, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
+  normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
+  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, fresh: 2, holdHoles: 2, ...FEASIBLE_FIRST, ...HANDOFF, attachHeur: true },
 };
+/** 4.2.0 起档位上加的搜索开关：测速那份活不带（同 FEASIBLE_FIRST） */
+const SEARCH_420 = ['handoffLeft', 'skeletons', 'bigIters', 'attachHeur'];
 
 // 别的网页带来的物品和配方（嵌在量产量化计算器里时，那边新出的物品随方案带过来，见 web/src/handoff.js 的 defs）。
 // 帮手线程各有一份游戏数据，开的时候也发一份过去（makePool）
@@ -614,7 +619,7 @@ function makeBenchTask() {
   };
   delete options.untilTarget;
   delete options.core; // 测速一直量主干内核（TIME_MODEL.ref 按它定的），档位的内核改了也不跟着变
-  for (const k of Object.keys(FEASIBLE_FIRST)) delete options[k]; // 测速只量机器快慢：搜索的这几项开关不带，和 TIME_MODEL 拟合时那份活一样
+  for (const k of [...Object.keys(FEASIBLE_FIRST), ...SEARCH_420]) delete options[k]; // 测速只量机器快慢：搜索的这几项开关不带，和 TIME_MODEL 拟合时那份活一样
   const req = planSteps(calc, options).next().value;
   benchTask = { kind: 'bench', calc, options: { ...req.options, iterations: BENCH_STEPS, timeLimit: null } };
   return benchTask;
@@ -907,7 +912,7 @@ function lineInput(p, targets, frac) {
   const supply = supplyOf(p);
   const store = supply ? { supply, storeSorter: Number(p.sorter), storeLayers: Number(p.labstack || 15), storeBelt: Number(p.belt || 3) } : null;
   const sp = sprayOf(p);
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zoneOf(p) ? { zone: zoneOf(p), zoneCap: false } : null), ...store };
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zoneOf(p) ? { zone: zoneOf(p), zoneCap: false } : null), ...store };
 }
 
 async function run(p, id = 0) {
@@ -1012,7 +1017,8 @@ function forecast(p) {
       const e = launchEnergy(LG, r);
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use: useOf(r), ...rare };
     }
-    const base = calculate(lineInput(p, targets, frac));
+    // 无带蓝图不按分拣器给研究站多分叠（同 beltlessRun 的 labSorter: null），预告的研究站台数、用电照它算
+    const base = calculate(p.layout === 'flat' ? { ...lineInput(p, targets, frac), labSorter: null } : lineInput(p, targets, frac));
     // 直接生成（有带的规划器排的）凑整台数（同 run()），台数、用电和生成出来的一样；无带蓝图照原来的台数出
     const calc = p.layout === 'flat' ? base : fitSplits(base, capOptions(p));
     const by = new Map();
@@ -1314,7 +1320,7 @@ function describePlan(plan, calc, p, effort, threadCount) {
       items: st.items.map((it) => ({ name: ITEMS.get(it.itemId)?.name ?? plan.graph.items.get(it.itemId)?.name ?? String(it.itemId), role: it.role })),
       ports: st.ports.map((p) => ({ slot: p.slot, dir: p.dir, item: plan.graph.items.get(p.itemId)?.name ?? ITEMS.get(p.itemId)?.name ?? String(p.itemId) })),
     })),
-    penalties: L.penalties.filter((x) => x.kind !== 'fill' && x.kind !== 'long').map((x) => ({ kind: x.kind, msg: x.msg })).concat((L.power?.warnings || []).map((msg) => ({ kind: 'power', msg }))), // 土地利用率在「检查」里单独说；带长先不考虑
+    penalties: L.penalties.filter((x) => x.kind !== 'fill' && x.kind !== 'long').map((x) => ({ kind: x.kind, msg: x.msg, ...(x.bids?.length ? { bids: [...new Set(x.bids)] } : null), ...(x.item != null ? { item: baseItem(x.item) } : null), ...(x.leg != null ? { leg: x.leg } : null), ...(x.ch != null ? { ch: x.ch } : null) })).concat((L.power?.warnings || []).map((msg) => ({ kind: 'power', msg }))), // 土地利用率在「检查」里单独说；带长先不考虑
     feasible: L.feasible,
     validate: { ok: v.ok, errors: v.errors.slice(0, 10) },
     check: { ok: check.ok && !issues.length, errors: [...issues, ...check.errors].slice(0, 12), warnings: check.warnings },
@@ -1361,7 +1367,8 @@ function beltlessRun(msg, p, targets, frac) {
     aspect: p.aspect ? Number(p.aspect) : undefined, // 挑机器排布宽度时往这个比例靠
     limits: { maxWidth: null, maxHeight: null, maxAspect: aspectCap(p) },
   };
-  const calc = calculate(lineInput({ ...p, supply: '' }, targets, frac));
+  // 无带蓝图自己按 maxLabLayers 叠研究站（dsqInput 读的是总台数），不按有带的分拣器封顶
+  const calc = calculate({ ...lineInput({ ...p, supply: '' }, targets, frac), labSorter: null });
   const plan = dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack });
   const out = beltlessBlueprint(plan, opts);
   // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍

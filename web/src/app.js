@@ -9,7 +9,7 @@ import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
 import { initHead } from './head.js';
-import { initBarScroll } from './bar-scroll.js';
+import { initBarScroll, TUNE_ICON } from './bar-scroll.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, BELT_SKIP_FACTOR, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
@@ -506,6 +506,44 @@ const PILL_SUBS = {
 const subOf = (name, value) => PILL_SUBS[name]?.find((sub) => sub.values.includes(value));
 const subLevels = (option) => [...document.querySelectorAll(`input[name="${option}"][type="radio"]`)].filter((r) => !r.closest('label')?.hidden);
 const PILL_ADDS = { logistics: { field: 'station', values: ['ils', 'pls'] } };
+/**
+ * 这排左边固定的「科技」：一档把供电、物流、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂一起换掉（用户 2026/12/09 定的四档），
+ * 连三项科技等级（用户：「照建议改」）：集装分拣器改良 pilertech（只管集装分拣器，各级只要蓝红黄三种矩阵，高两档给满 6 级）、
+ * 运输站集装物流 pile（站出货叠几层，3 级、要宇宙矩阵：中科技未研究 = 1 层，高两档 3 级 = 4 层；低科技不用站，不动）、
+ * 垂直建造 labstack（研究站叠几层：未研究 3、1 级 5、3 级 9、6 级 15）。
+ * 物流写的是「物流方式」下拉的值（'' 普通物流，pls / ils 物流站）
+ */
+const TUNE_LEVELS = ['pilertech', 'pile', 'labstack'];
+const TUNE_LOW = { power: 'tesla', logistics: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', spray: '0', pilertech: '0', labstack: '3' };
+const TUNE_HIGH = { power: 'substation', logistics: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', spray: '0', pilertech: '6', pile: '4', labstack: '9' };
+const TUNES = [
+  { key: 'low', label: '低科技', note: '普通传送带、Mk.I 制造台', set: TUNE_LOW },
+  { key: 'mid', label: '中科技', note: '高速传送带、Mk.II 制造台', set: { ...TUNE_LOW, logistics: 'pls', belt: '2', sorter: '2013', assembler: '2304', pile: '1', labstack: '5' } },
+  { key: 'high', label: '高科技', note: '极速传送带、Mk.III 制造台', set: TUNE_HIGH },
+  { key: 'darkfog', label: '高科技（黑雾）', note: '负熵熔炉、重组式制造台', set: { ...TUNE_HIGH, smelter: '2319', assembler: '2318', lab: '2902', labstack: '15' } },
+];
+/** 现在的设置正好是哪一档；都不是给 undefined */
+const tuneNow = () => TUNES.find((t) => Object.entries(t.set).every(([name, v]) => pillCurrent(name)?.value === v));
+// 下拉里只勾最近点的那档（打开页面时照读到的设置认一档，见文件末尾）；之后自己在下拉里换过哪一项就清掉、不打勾，别的页面改了科技、对不上了也不勾
+let tunePicked = null;
+/** 选了一档：先把科技等级勾上，再各类照下拉里点了那项一样换（等级不再调到最高；发 change，存设置、全站科技选项跟着走） */
+function applyTune(key) {
+  const t = TUNES.find((x) => x.key === key);
+  if (!t) return;
+  for (const name of TUNE_LEVELS) {
+    const radio = name in t.set && document.querySelector(`input[name="${name}"][value="${t.set[name]}"]`);
+    if (radio && !radio.checked) {
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  for (const [name, v] of Object.entries(t.set)) {
+    const wrap = document.querySelector(`.pill-wrap[data-option="${name}"]`);
+    if (wrap && pillCurrent(name)?.value !== v) pickPill(wrap, v, true);
+  }
+  tunePicked = key;
+  syncOptionSelects();
+}
 /** 写在一项右边的小字（同量产计算器顶栏：传送带每分钟运多少、工厂速度几倍、二级菜单里这级提升了什么） */
 const pillNote = (el) => (el.nextElementSibling.dataset.note ? `<span class="pill-note">${esc(el.nextElementSibling.dataset.note)}</span>` : '');
 /** 下拉菜单里的一项；挂着二级菜单的再加右边的 ▸（能点，触屏靠它开关）和二级菜单 */
@@ -521,20 +559,33 @@ function pillItem(name, el) {
   return `${group}<div class="pill-sub" data-sub="${sub.option}" data-item="${esc(el.value)}">${item(' aria-haspopup="menu" aria-expanded="false"')}<button type="button" class="pill-sub-toggle" tabindex="-1" aria-hidden="true">▸</button><div class="pill-submenu" role="menu" aria-label="${esc(head)}"><div class="pill-sub-head" role="presentation">${esc(head)}</div>${levels}</div></div>`;
 }
 /** 下拉菜单往右最多到哪：窗口右边留 8px，也不超过这排的右边（这排横向裁掉，超出去的看不见） */
-const barRight = () => Math.min(document.documentElement.clientWidth - 8, $('toolbar').getBoundingClientRect().right);
+const barRight = () => Math.min(document.documentElement.clientWidth - 8, $('tech-line').getBoundingClientRect().right);
 /** 开 / 关顶上那排下拉（页头右上角的「科技选项」，记在设置里，下次打开照旧） */
 function showBar(on) {
   state.barOff = !on;
-  $('toolbar').hidden = !on;
+  $('tech-line').hidden = !on;
   $('bar-btn').setAttribute('aria-pressed', String(on));
-  $('toolbar').closest('.stage').classList.toggle('bar-off', !on);
+  $('tech-line').closest('.stage').classList.toggle('bar-off', !on);
 }
 $('bar-btn').addEventListener('click', () => {
   showBar(state.barOff);
   saveSettings();
 });
+/** 鼠标、焦点进出一个下拉时的收放（这排的下拉和「科技」都挂） */
+function wirePill(wrap) {
+  // 鼠标、焦点从外面进来：又可以弹出了；焦点离开就收起
+  wrap.addEventListener('pointerenter', () => pillReady(wrap));
+  wrap.addEventListener('focusin', (e) => !wrap.contains(e.relatedTarget) && pillReady(wrap));
+  wrap.addEventListener('focusout', (e) => !wrap.contains(e.relatedTarget) && closePill(wrap, false));
+}
 function initPills() {
-  const bar = $('toolbar');
+  const bar = $('tech-line'); // 点、键盘都挂在整行上：左边的「科技」和能横着滑的那排（#toolbar）
+  const tune = document.createElement('div');
+  tune.className = 'pill-wrap tune-pill';
+  tune.dataset.option = 'tune';
+  tune.innerHTML = `<button type="button" class="pill" aria-haspopup="menu" aria-expanded="false" title="一键调整设备和物流" aria-label="一键调整设备和物流"><span class="pill-ico" aria-hidden="true">${TUNE_ICON}</span><span class="pill-text">科技</span></button><div class="pill-menu" role="menu" aria-label="一键调整设备和物流">${TUNES.map((t) => `<button type="button" role="menuitemradio" tabindex="-1" data-value="${t.key}">${esc(t.label)}<span class="pill-note">${esc(t.note)}</span></button>`).join('')}</div>`;
+  wirePill(tune);
+  $('tune').append(tune);
   for (const name of PILL_NAMES) {
     const field = document.querySelector(`.seg[data-name="${name}"]`);
     if (!field) continue;
@@ -549,17 +600,14 @@ function initPills() {
       ...(add ? [...document.querySelectorAll(`input[name="${add.field}"][type="radio"]`)].filter((el) => add.values.includes(el.value)) : []),
     ];
     wrap.innerHTML = `<button type="button" class="pill" aria-haspopup="menu" aria-expanded="false"><span class="pill-ico" aria-hidden="true"></span><span class="pill-text"></span></button><div class="pill-menu" role="menu" aria-label="${esc(wrap.dataset.label)}">${radios.map((el) => pillItem(name, el)).join('')}</div>`;
-    // 鼠标、焦点从外面进来：又可以弹出了；焦点离开就收起
-    wrap.addEventListener('pointerenter', () => pillReady(wrap));
-    wrap.addEventListener('focusin', (e) => !wrap.contains(e.relatedTarget) && pillReady(wrap));
-    wrap.addEventListener('focusout', (e) => !wrap.contains(e.relatedTarget) && closePill(wrap, false));
+    wirePill(wrap);
     // 鼠标挪到菜单里别的项、离开整个下拉（没点开时）：点 ▸ 开着的二级菜单收起
     wrap.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && e.target.closest('[data-value]') && wrap.querySelectorAll('.pill-sub.open').forEach((s) => !s.contains(e.target) && closeSub(s, false)));
     wrap.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !wrap.classList.contains('open') && wrap.querySelectorAll('.pill-sub.open').forEach((s) => closeSub(s, false)));
     wrap.querySelectorAll('.pill-sub').forEach((s) => s.addEventListener('pointerenter', () => subReady(s)));
     bar.querySelector('.bar-row').append(wrap);
   }
-  initBarScroll(bar);
+  initBarScroll($('toolbar'));
   bar.addEventListener('click', (e) => {
     const wrap = e.target.closest('.pill-wrap');
     const level = e.target.closest('[data-sub-value]');
@@ -657,6 +705,8 @@ function closePill(wrap, shut) {
 /** 选了一项：勾上藏着的单选、发 change（各处原有的处理照常跑），按钮上的字跟着换 */
 function pickPill(wrap, value, keepLevel = false) {
   closePill(wrap, true);
+  if (wrap.dataset.option === 'tune') return applyTune(value);
+  tunePicked = null;
   const add = PILL_ADDS[wrap.dataset.option];
   const name = add?.values.includes(value) ? add.field : wrap.dataset.option;
   const radio = document.querySelector(`input[name="${name}"][value="${value}"]`);
@@ -787,7 +837,9 @@ function pillCurrent(name) {
 }
 /** 图纸上方那排按钮：写当前选的，菜单里勾上当前那项 */
 function syncPills() {
-  document.querySelectorAll('.pill-wrap').forEach((wrap) => {
+  const tune = tunePicked && tuneNow()?.key === tunePicked ? tunePicked : null;
+  document.querySelectorAll('.tune-pill [data-value]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === tune)));
+  document.querySelectorAll('.pill-wrap:not(.tune-pill)').forEach((wrap) => {
     const cur = pillCurrent(wrap.dataset.option);
     const pill = wrap.querySelector('.pill');
     const text = wrap.querySelector('.pill-text');
@@ -1881,7 +1933,7 @@ function show(d) {
   renderFloorNav(d);
   const secs = (d.ms / 1000).toFixed(1);
   if (d.threads > 1) console.info(`[dsp-handcraft] 用时 ${secs} 秒，${d.threads} 个线程`);
-  setStatus(d.feasible && d.check.ok ? `完成，用时 ${secs} 秒。` : `已生成，但有需要注意的地方（见下面「检查」），用时 ${secs} 秒。`, !(d.feasible && d.check.ok));
+  setStatus(d.feasible && d.check.ok ? `完成，用时 ${secs} 秒。` : `${d.feasible ? '已生成，有要注意的地方（见下面「检查」）' : '这张图不能用，错误和改法写在图的上方'}，用时 ${secs} 秒。`, !(d.feasible && d.check.ok));
   $('sheet-name').textContent = d.title ?? `${d.target} ${fmt(d.rate)}/分`;
   fillAlert(d);
   drawSheet(d);
@@ -2149,21 +2201,123 @@ function zoneStale() {
   $('bp-meta').textContent = moved ? `${flat.moves ? '物流站、中间产物带' : '带子区'}挪过了，复制时照现在的位置出蓝图码` : `${flat.text.length.toLocaleString()} 字符`;
 }
 
-/** 图纸上方的红条：这张图不可行时醒目地说出来，并说怎么办 */
+/** 图纸上方的红条：这张图不可行时说清哪里不行、怎么办，一项一行（网站文字的规矩：短句、不写内部机制） */
+const SORTER_TIERS = [
+  ['2011', 90],
+  ['2012', 180],
+  ['2013', 360],
+  ['2014', 600],
+]; // 分拣器和它伸 1 格每分钟运几个（plan/sorters.js 的 SORTER_SPEED）
+const sorterName = (v) => {
+  const el = document.querySelector(`input[name="sorter"][value="${v}"]`);
+  return el ? pillText(el) : '';
+};
+/** 分拣器太慢时建议换哪档：至少高一档，一根伸 1 格要够快（留 15% 余量）；已经最快了是 null */
+function fasterSorter(cur, rate) {
+  const i = SORTER_TIERS.findIndex(([v]) => v === String(cur));
+  if (i < 0 || i === SORTER_TIERS.length - 1) return null;
+  const ok = SORTER_TIERS.slice(i + 1).find(([, sp]) => sp >= rate * 1.15);
+  return (ok ?? SORTER_TIERS[SORTER_TIERS.length - 1])[0];
+}
+/** 一条毛病（规划器的原文）换成玩家看得懂的「哪里不行」和「怎么办」；认不出的照原文 */
+function explainPenalty(msg, kind) {
+  const RETRY = '把「搜索力度」调高一档再试。';
+  let m = msg.match(/^(.+?) 的「(.+?)」.*?每台需 (\d+)\/分/);
+  if (m && kind === 'slow') {
+    const [, group, item, rate] = m;
+    const cur = state.sorter;
+    const to = fasterSorter(cur, Number(rate));
+    return {
+      why: `分拣器送不过来：做「${group}」的每台工厂，每分钟要 ${rate} 个「${item}」。`,
+      fix: to ? '' : '已经是最快的分拣器了：把产量调低，或分成几张图生成。',
+      sorter: to,
+    };
+  }
+  if (kind === 'slow') return { why: '分拣器太慢，送不过来。', fix: '换更快的分拣器。' };
+  if ((m = msg.match(/^(.+?) 的(上|下)侧要接 \d+ 种物品/))) return { why: `「${m[1]}」要接的东西太多，一边放不下这么多分拣器。`, fix: RETRY };
+  if (kind === 'tracks') return { why: '工厂之间的带子太多，分拣器够不着（图上红虚线）。', fix: RETRY };
+  // 带子的毛病：原文开头是物品名（「X 的高架段…」「X 带上…」「X 找不到…」），写出是哪种物品的带子
+  const belt = msg.match(/^(.+?) (?:的高架段|的夹带|带上|找不到|的带子|的喷涂空当)/)?.[1];
+  const which = belt ? `「${belt}」的带子` : '有带子';
+  if (kind === 'level' || kind === 'route' || kind === 'clash') return { why: `${which}绕不过去，或者撞在一起（图上红虚线）。`, fix: RETRY };
+  if (kind === 'power') return { why: '有工厂接不上电（图上红框）。', fix: RETRY };
+  if (kind === 'shortfall') return { why: `${belt ? `「${belt}」那条带子` : '有一条带子'}上的东西不够用（图上红虚线）。`, fix: RETRY };
+  if (kind === 'spray') return { why: '喷涂机放不下。', fix: RETRY };
+  return { why: msg.endsWith('。') ? msg : `${msg}。`, fix: RETRY };
+}
 function fillAlert(d) {
   const box = $('sheet-alert');
   if (d.array || d.feasible) {
     box.hidden = true;
     return;
   }
-  const why = d.penalties.find((x) => x.kind !== 'power')?.msg ?? d.penalties[0]?.msg ?? d.validate.errors[0] ?? '';
-  const tip =
-    d.metrics.factories > 120 || d.metrics.stationFallback
-      ? '产线太大，一块排不下：在「外部供应」里把被多处使用的中间产物（比如电路板、处理器）设为外部供应，拆成几块分别生成；或者把「搜索力度」调高一档。'
-      : '把「搜索力度」调高一档再试；还不行就在「外部供应」里拆出一部分。';
+  const p = d.penalties.find((x) => x.kind !== 'power') ?? d.penalties[0];
+  const msg = p?.msg ?? d.validate.errors[0] ?? '';
+  const big = d.metrics.factories > 120 || d.metrics.stationFallback;
+  const ex = msg ? explainPenalty(msg, p?.kind) : { why: '', fix: '把「搜索力度」调高一档再试。' };
+  // 太大的线：真正要做的是拆开（分拣器太慢的照旧说换分拣器）
+  if (big && !ex.sorter) {
+    ex.why ||= '产线太大，一张图排不下。';
+    ex.fix = '把电路板、处理器这类中间产物设成「外部供应」，分成几张图生成。';
+  }
+  // 左边黄三角 + 「错误」（上下居中），右边一行错误、一行改法；右边一栏和标题栏第一条分隔线对齐（12/09 用户挑的 A1 再照标注改）
+  const tri = '<svg class="al-ico" viewBox="0 0 16 15" aria-hidden="true"><path class="al-tri" d="M8 1 15 14H1Z"/><rect class="al-bang" x="7.2" y="5" width="1.6" height="5"/><rect class="al-bang" x="7.2" y="11.2" width="1.6" height="1.6"/></svg>';
+  const fix = ex.sorter ? `<button type="button" class="al-btn" data-sorter="${ex.sorter}">换成${esc(sorterName(ex.sorter))}，重新生成</button>` : `<span>${esc(ex.fix)}</span>`;
+  box.innerHTML = `<span class="al-head">${tri}<span>错误</span></span><span class="al-body">${ex.why ? `<span>${esc(ex.why)}</span>` : ''}${fix}</span>`;
   box.hidden = false;
-  box.innerHTML = `<strong>这张图不可行，贴进游戏会有断带或接不上的地方。</strong>${why ? `${esc(why)}。` : ''}${tip}`;
+  placeAlert();
 }
+/**
+ * 不可行时图上标哪里（drawing.js 的 faults）：毛病带的位置（worker 的 penalties[].bids / item / leg / ch）换成
+ * 要描红框的块（bids）、要画红的分拣器（sorters：块|物品）、要压红虚线的带格（cells：物品:x,y,z）。
+ * 分拣器的毛病（太慢、够不着）标那几根分拣器和那几台工厂；带子的毛病标带子，不再把用这种物品的工厂都框上
+ */
+function faultsOf(d) {
+  const f = { bids: new Set(), sorters: new Set(), cells: new Set() };
+  const m = d.model;
+  const addCells = (item, cells) => cells.forEach(([x, y, z]) => f.cells.add(`${item}:${x},${y},${z}`));
+  for (const p of d.penalties ?? []) {
+    if (p.leg != null) {
+      const l = m.legs.find((q) => q.id === p.leg);
+      if (l) addCells(l.itemId, l.cells);
+    } else if (p.ch != null) {
+      // 通道里带太多：这条通道里的地面带
+      for (const s of m.segments) if (s.ch === p.ch) for (let x = Math.min(s.a, s.b); x <= Math.max(s.a, s.b); x++) f.cells.add(`${s.itemId}:${x},${s.y},0`);
+    } else if (p.item != null && (p.kind === 'slow' || p.kind === 'tracks')) {
+      for (const b of p.bids ?? []) {
+        f.bids.add(b);
+        f.sorters.add(`${b}|${p.item}`);
+      }
+    } else if (p.item != null) {
+      for (const r of m.routes) if (r.itemId === p.item) addCells(r.itemId, r.cells);
+    } else for (const b of p.bids ?? []) f.bids.add(b);
+  }
+  return f;
+}
+/** 红条右边一栏对齐标题栏第一条分隔线（左边那格放「错误」，上下左右居中） */
+function placeAlert() {
+  const box = $('sheet-alert');
+  if (box.hidden) return;
+  const r = box.getBoundingClientRect();
+  const sep = $('sheet-stats').querySelector(':scope > span');
+  const head = box.querySelector('.al-head');
+  const left = r.left + box.clientLeft;
+  const col = sep && !$('sheet-stats').hidden ? sep.getBoundingClientRect().left - left : 0;
+  // 窄屏统计换到第二行时对不上，就照内容宽
+  // 目标名很长（几个目标）分隔线跑得太靠右时也不对，照内容宽
+  box.style.setProperty('--al-col', col >= head.scrollWidth && col <= 240 ? `${col}px` : 'auto');
+}
+new ResizeObserver(() => placeAlert()).observe($('sheet-alert'));
+// 红条里「换成某分拣器，重新生成」：照点下拉框那样换（存设置、别的页面跟着），再生成
+$('sheet-alert').addEventListener('click', (e) => {
+  const v = e.target.closest('[data-sorter]')?.dataset.sorter;
+  const radio = v && document.querySelector(`input[name="sorter"][value="${v}"]`);
+  if (!radio) return;
+  radio.checked = true;
+  radio.dispatchEvent(new Event('change', { bubbles: true }));
+  syncOptionSelects();
+  $('spec').requestSubmit();
+});
 
 const fmt = (n) => (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) : n.toFixed(1));
 const colorOf = (d, itemId) => routeColor(d.model, itemId);
@@ -2222,7 +2376,8 @@ function drawSheet(d) {
   // 单层图画了别层接着走的那几段淡虚线（drawing.js 的 linkedRuns）时补一句
   $('floor-description').textContent = all ? '实线地面 · 虚线高架' : `${view.level === 0 ? '地面' : '高架'} · z=${view.level}${linkedRuns(floors, view.level).length ? ' · 虚线：别的层' : ''}`;
   $('floor-meta').textContent = `${d.model.rotated ? d.model.height : d.model.width} × ${d.model.rotated ? d.model.width : d.model.height} 格 · ${count} 带格`;
-  box.innerHTML = drawingSvg(d.model, floors, { ...view, label: `${d.title ?? d.target} · ${name} 布线图`, icon: drawIcon });
+  const faults = d.feasible ? null : faultsOf(d);
+  box.innerHTML = drawingSvg(d.model, floors, { ...view, label: `${d.title ?? d.target} · ${name} 布线图`, icon: drawIcon, faults });
   document.querySelectorAll('[data-floor]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.floor === String(view.level))));
   viewer.attach(box.querySelector('svg'));
   showRouteInfo();
@@ -3140,6 +3295,7 @@ if (handoff) {
 }
 applyLayout();
 initView();
+tunePicked = tuneNow()?.key ?? null; // 「科技」：打开页面时设置正好是哪一档就勾它
 syncOptionSelects(); // 单选按读到的设置勾好了，图纸上方那排按钮跟着写
 renderMore();
 togglePile();

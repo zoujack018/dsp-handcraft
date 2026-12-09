@@ -996,6 +996,13 @@ function sprayHtml(u, first = true) {
     : `<button class="lv-pick" type="button" data-act="level" title="不喷增产剂，点开选等级（整张表一起换）">${ic(SPRAY[3].name, 's18 off')}</button>`;
   return `<div class="spray-row"><div class="spray-ctl">${lv}<div class="seg${sp && state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速', u.r.onlyExtra, '这个配方不能加速')}</div></div>${use}</div>`;
 }
+/** 顶栏的喷法给这一行的档：'extra' | 'speed' | 'none'（同 sprayOf，只是不看这一行单独选的） */
+function wayMode(r) {
+  let m = PICKING.has(state.spray.mode) ? autoMode.get(r.key) || 'extra' : state.spray.mode;
+  if (m === 'extra' && r.noExtra) m = 'speed';
+  if (m === 'speed' && r.onlyExtra) m = 'extra';
+  return m;
+}
 /** 这一行换成 v（'none' | 'speed' | 'extra'）整条线的台数、用电变多少（别的行照现在的不动，和点了以后一样） */
 function sprayEffect(key, v) {
   const base = totalsOf(last);

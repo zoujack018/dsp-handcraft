@@ -599,6 +599,363 @@ function pathfind0(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
   return result;
 }
 
+/**
+ * 接站寻路的另一种启发值（attachStations 的 heur，默认关）。pathfind0 的启发值是曼哈顿距离 + 4 × 层，看不见障碍，
+ * 站线要绕开工厂时 A* 会把整片空地翻一遍。这里每一组（一座站）开始接线前拿这一组的网格 base 做一张放宽的网格：
+ * 这一组各口自己能走的格子（own）当空的，别的照 base。对每个终点在放宽网格上反向做一次最短路（格子 × 层，不看朝向和拐弯），
+ * 得到每格到终点的代价下限当启发值。
+ * 为什么仍是一致的下界：这一组接线时网格只会多挡（站身、已接的线、avoid），让出来的只有 own，所以真实能走的格子
+ * 都在放宽网格里；真实每一步的代价不小于放宽的那一步（拐弯另加 TURN）。所以 h 一致、出堆的 f 不减，cut 的停法照旧成立。
+ * 表按终点格存在这一组里，各站位、各站口共用，换一组重做。
+ */
+let heurCtx = null; // { grid（这一组的 base）, W, H, maxLevel, plane, free（放宽后能走的格）, tables（终点格 → 代价下限 × 25） }
+function heurContext(G, own) {
+  const { W, H, maxLevel, solid, ground, belts } = G;
+  const plane = W * H;
+  const free = new Uint8Array(plane * (maxLevel + 1));
+  for (let z = 0; z <= maxLevel; z++)
+    for (let c2 = 0; c2 < plane; c2++) {
+      const c = z * plane + c2;
+      free[c] = solid[c2] || belts[c] || (!z && ground[c2]) ? 0 : 1;
+    }
+  for (const k of own) {
+    const i = gridIndex(G, k);
+    if (i < 0) continue;
+    const c2 = i % plane;
+    if (!solid[c2] && !(i < plane && ground[c2])) free[i] = 1;
+  }
+  return { grid: G, W, H, maxLevel, plane, free, tables: new Map() };
+}
+
+// 反向最短路：代价按 25 倍取整数（水平一步 25 + 3 × 层，升降一层 100），桶队列。挡住的格子只记代价、不从它往外走（只可能是起点）
+const HRING = 128; // 一步最多 100，环形桶数要比它大
+const HINF = 0x7fffffff;
+const HK = (1 - 1e-9) / 25; // 换回寻路的代价，乘 (1 − 1e-9) 盖住浮点舍入
+let hqC = new Int32Array(1 << 16);
+let hqD = new Int32Array(1 << 16);
+let hqN = new Int32Array(1 << 16);
+const hqHead = new Int32Array(HRING);
+function heurTable(ec) {
+  const got = heurCtx.tables.get(ec);
+  if (got) return got;
+  const { W, H, maxLevel, plane, free } = heurCtx;
+  const D = new Int32Array(plane * (maxLevel + 1)).fill(HINF);
+  hqHead.fill(-1);
+  let C = hqC;
+  let Q = hqD;
+  let NX = hqN;
+  D[ec] = 0;
+  C[0] = ec;
+  Q[0] = 0;
+  NX[0] = -1;
+  hqHead[0] = 0;
+  let ne = 1;
+  let live = 1;
+  let cur = 0;
+  while (live) {
+    const b = cur & (HRING - 1);
+    const e = hqHead[b];
+    if (e < 0) {
+      cur++;
+      continue;
+    }
+    hqHead[b] = NX[e];
+    live--;
+    const c = C[e];
+    const d = Q[e];
+    if (d !== D[c]) continue;
+    const z = (c / plane) | 0;
+    const c2 = c - z * plane;
+    const y = (c2 / W) | 0;
+    const x = c2 - y * W;
+    const sh = 25 + 3 * z;
+    for (let m = 0; m < 6; m++) {
+      let u;
+      let nd;
+      if (m === 0) {
+        if (x + 1 >= W) continue;
+        u = c + 1;
+        nd = d + sh;
+      } else if (m === 1) {
+        if (x === 0) continue;
+        u = c - 1;
+        nd = d + sh;
+      } else if (m === 2) {
+        if (y + 1 >= H) continue;
+        u = c + W;
+        nd = d + sh;
+      } else if (m === 3) {
+        if (y === 0) continue;
+        u = c - W;
+        nd = d + sh;
+      } else if (m === 4) {
+        if (z + 1 > maxLevel) continue;
+        u = c + plane;
+        nd = d + 100;
+      } else {
+        if (z === 0) continue;
+        u = c - plane;
+        nd = d + 100;
+      }
+      if (nd >= D[u]) continue;
+      D[u] = nd;
+      if (!free[u]) continue;
+      if (ne === C.length) {
+        const g2 = (a) => {
+          const b2 = new Int32Array(a.length * 2);
+          b2.set(a);
+          return b2;
+        };
+        hqC = C = g2(C);
+        hqD = Q = g2(Q);
+        hqN = NX = g2(NX);
+      }
+      const bb = nd & (HRING - 1);
+      C[ne] = u;
+      Q[ne] = nd;
+      NX[ne] = hqHead[bb];
+      hqHead[bb] = ne;
+      ne++;
+      live++;
+    }
+  }
+  heurCtx.tables.set(ec, D);
+  return D;
+}
+
+/**
+ * pathfind0 换成 heurTable 的启发值：走法、代价、终点的规矩、出堆预算、enclosed 和终点进路的检查都一样，工作区共用。
+ * 不做预判（probe：它靠旧启发值的出堆次序）。起点的下限是 +∞（放宽了都走不到）直接返回 null，下限已经不小于 cut + 1e-6 直接返回 CUT。
+ * 耗完预算时同样记进 spent（别处的 pathfind0 看）
+ */
+function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, endDir = 4, avoid = null, cut = Infinity) {
+  if (cut !== Infinity) {
+    const dx = end[0] - start[0];
+    const dy = end[1] - start[1];
+    if (Math.abs(dx) + Math.abs(dy) + TURN * minTurns(startDir, dx, dy) + 4 * Math.abs(end[2] - start[2]) >= cut + 1e-6) return CUT;
+  }
+  const plane = W * H;
+  const G = O.grid;
+  const ig = gridIndices(G, ignore);
+  const av = gridIndices(G, avoid);
+  const { solid, ground, belts } = G;
+  const blockedAt = (x, y, z) => {
+    const c2 = y * W + x;
+    if (solid[c2]) return true;
+    const c = z * plane + c2;
+    if (belts[c] && !(ig !== null && ig.has(c))) return true;
+    if (!z && ground[c2]) return true;
+    return av !== null && av.has(c);
+  };
+  const [ex, ey, ez] = end;
+  const enclosed = (sx, sy, sz, tx, ty, tz) => {
+    const seen = new Set([sz * plane + sy * W + sx]);
+    const st = [sx, sy, sz];
+    while (st.length) {
+      const cz = st.pop();
+      const cy = st.pop();
+      const cx = st.pop();
+      for (let k = 0; k < 6; k++) {
+        const nx = cx + (k === 0 ? 1 : k === 1 ? -1 : 0);
+        const ny = cy + (k === 2 ? 1 : k === 3 ? -1 : 0);
+        const nz = cz + (k === 4 ? 1 : k === 5 ? -1 : 0);
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || nz < 0 || nz > maxLevel) continue;
+        if (nx === tx && ny === ty && nz === tz) return false;
+        const c = nz * plane + ny * W + nx;
+        if (seen.has(c) || blockedAt(nx, ny, nz)) continue;
+        if (seen.size >= POCKET) return false;
+        seen.add(c);
+        st.push(nx, ny, nz);
+      }
+    }
+    return true;
+  };
+  if (enclosed(ex, ey, ez, start[0], start[1], start[2]) || enclosed(start[0], start[1], start[2], ex, ey, ez)) return null;
+  {
+    const [sx, sy, sz] = start;
+    const open = (x, y, z) => x >= 0 && y >= 0 && x < W && y < H && z >= 0 && z <= maxLevel && ((x === sx && y === sy && z === sz) || !blockedAt(x, y, z));
+    let reach = sx === ex && sy === ey;
+    for (let m = 0; !reach && m < 4; m++) reach = open(ex - DIRS[m][0], ey - DIRS[m][1], ez);
+    const ed = endDir >= 0 && endDir < 4 ? endDir : -1;
+    for (const dz of [1, -1]) {
+      for (let z = ez + dz; !reach && open(ex, ey, z); z += dz) reach = ed < 0 || open(ex - DIRS[ed][0], ey - DIRS[ed][1], z);
+    }
+    if (!reach) return null;
+  }
+  const ec = Number.isInteger(ex) && Number.isInteger(ey) && Number.isInteger(ez) && ex >= 0 && ey >= 0 && ez >= 0 && ex < W && ey < H && ez <= maxLevel ? ez * plane + ey * W + ex : -1;
+  const lastDir = endDir >= 0 && endDir < 4 ? endDir : -1;
+  const [sx0, sy0, sz0] = start;
+  const startIn = Number.isInteger(sx0) && Number.isInteger(sy0) && Number.isInteger(sz0) && sx0 >= 0 && sy0 >= 0 && sz0 >= 0 && sx0 < W && sy0 < H && sz0 <= maxLevel;
+  if (ec < 0 || !startIn || !(startDir >= 0 && startDir <= 4)) return null;
+  const Ht = heurTable(ec);
+  const hs0 = Ht[sz0 * plane + sy0 * W + sx0];
+  if (hs0 === HINF) return null;
+  if (hs0 * HK >= cut + 1e-6) return CUT;
+  ensure(plane * (maxLevel + 1) * 10);
+  const DP = dpA;
+  {
+    const T = touchA;
+    for (let k = 0; k < nTouch; k++) DP[2 * T[k]] = Infinity;
+    nTouch = 0;
+  }
+  let budget = Math.min(budgetCap, plane * (maxLevel + 1) * 5);
+  let T = touchA;
+  let nt = 0;
+  let HI = hi;
+  let FG = hfg;
+  let hcap = HI.length;
+  let n = 0;
+  let zb = 0;
+  while (1 << zb <= maxLevel) zb++;
+  const zs = zb + 4;
+  const zm = (1 << zb) - 1;
+  const from = ((sz0 * plane + sy0 * W + sx0) * 5 + startDir) * 2;
+  DP[2 * from] = 0;
+  DP[2 * from + 1] = -1;
+  T[nt++] = from;
+  HI[0] = (((sy0 * W + sx0) << zb) | sz0) << 4 | (startDir << 1);
+  FG[0] = hs0 * HK;
+  FG[1] = 0;
+  n = 1;
+  FG[2] = Infinity;
+  const stop = cut + 1e-6; // h(终点) = 0
+  let result = null;
+  while (n && budget-- > 0) {
+    if (FG[0] >= stop) {
+      result = CUT;
+      break;
+    }
+    const qh = HI[0];
+    const qg = FG[1];
+    n--;
+    if (n) {
+      const li = HI[n];
+      const lf = FG[2 * n];
+      const lg = FG[2 * n + 1];
+      FG[2 * n] = Infinity;
+      let k = 0;
+      while (k * 2 + 1 < n) {
+        let j = k * 2 + 1;
+        j += (FG[2 * j + 2] < FG[2 * j]) | 0;
+        const fj = FG[2 * j];
+        if (fj >= lf) break;
+        HI[k] = HI[j];
+        FG[2 * k] = fj;
+        FG[2 * k + 1] = FG[2 * j + 1];
+        k = j;
+      }
+      HI[k] = li;
+      FG[2 * k] = lf;
+      FG[2 * k + 1] = lg;
+    }
+    const lifted = qh & 1;
+    const d = (qh >> 1) & 7;
+    const z = (qh >> 4) & zm;
+    const c2 = qh >> zs;
+    const c = z * plane + c2;
+    const qi = (c * 5 + d) * 2 + lifted;
+    if (qg !== DP[2 * qi]) continue;
+    const y = Math.floor(c2 / W);
+    const x = c2 - y * W;
+    if (c === ec) {
+      if (lifted && d < 4 && lastDir >= 0 && d !== lastDir) continue;
+      const path = [];
+      for (let h = qh; h !== -1; ) {
+        const pz = (h >> 4) & zm;
+        const pc2 = h >> zs;
+        const py = Math.floor(pc2 / W);
+        path.push([pc2 - py * W, py, pz]);
+        h = DP[2 * ((((pz * plane + pc2) * 5 + ((h >> 1) & 7)) * 2) + (h & 1)) + 1];
+      }
+      result = { cells: path.reverse(), cost: qg };
+      break;
+    }
+    const step = 1 + z * 0.12;
+    for (let m = 0; m < 6; m++) {
+      let nz = z;
+      let nd = d;
+      let nl = 0;
+      let nc2 = c2;
+      let cost;
+      if (m < 4) {
+        if (d < 4 && (m ^ 1) === d) continue;
+        if (lifted && d < 4 && m !== d) continue;
+        if (m === 0) {
+          if (x + 1 >= W) continue;
+          nc2++;
+        } else if (m === 1) {
+          if (x === 0) continue;
+          nc2--;
+        } else if (m === 2) {
+          if (y + 1 >= H) continue;
+          nc2 += W;
+        } else {
+          if (y === 0) continue;
+          nc2 -= W;
+        }
+        nd = m;
+        cost = d < 4 && d !== m ? step + TURN : step + 0;
+      } else {
+        if (m === 4) {
+          if (++nz > maxLevel) continue;
+        } else if (--nz < 0) continue;
+        nl = 1;
+        cost = 4;
+      }
+      const nc = nz * plane + nc2;
+      if (nc !== ec && (solid[nc2] || (belts[nc] && !(ig !== null && ig.has(nc))) || (!nz && ground[nc2]) || (av !== null && av.has(nc)))) continue;
+      const hn = Ht[nc];
+      if (hn === HINF) continue;
+      const i = (nc * 5 + nd) * 2 + nl;
+      const g = qg + cost;
+      const old = DP[2 * i];
+      if (g >= old) continue;
+      if (old === Infinity) {
+        if (nt === T.length) {
+          const b2 = new Int32Array(T.length * 2);
+          b2.set(T);
+          touchA = T = b2;
+        }
+        T[nt++] = i;
+      }
+      DP[2 * i] = g;
+      DP[2 * i + 1] = qh;
+      const f = g + hn * HK;
+      if (n + 1 === hcap) {
+        const grow = (a, A) => {
+          const b2 = new A(a.length * 2);
+          b2.set(a);
+          return b2;
+        };
+        hi = HI = grow(HI, Int32Array);
+        hfg = FG = grow(FG, Float64Array);
+        hcap = HI.length;
+      }
+      let k = n++;
+      while (k) {
+        const p = (k - 1) >> 1;
+        const fp = FG[2 * p];
+        if (fp <= f) break;
+        HI[k] = HI[p];
+        FG[2 * k] = fp;
+        FG[2 * k + 1] = FG[2 * p + 1];
+        k = p;
+      }
+      HI[k] = ((nc2 << zb) | nz) << 4 | (nd << 1) | nl;
+      FG[2 * k] = f;
+      FG[2 * k + 1] = g;
+      FG[2 * n] = Infinity;
+    }
+  }
+  nTouch = nt;
+  if (result === null && n) {
+    const sk = spentKey(end, endDir, W, H, maxLevel);
+    if (spent.size >= 4096) spent.clear();
+    spent.add(sk);
+  }
+  return result;
+}
+
 /** 接到原来的出入口格时，过了这一格链往哪走（按寻路方向）：原料顺着原来那段高架走，成品逆着它走 */
 function portDir(p, leg) {
   const cells = p.kind === 'in' ? leg.cells : leg.cells.slice().reverse();
@@ -613,8 +970,10 @@ function portDir(p, leg) {
  */
 export function pathfind(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, endDir = 4, cut = Infinity, pre = false) {
   const avoid = new Set();
+  // 接站开了 heur（attachStations 的 heur，默认关）、寻路用的正是这一组的网格：换成看得见障碍的启发值（pathfindH）
+  const find = heurCtx !== null && O.grid === heurCtx.grid ? pathfindH : pathfind0;
   for (let k = 0; k < 4; k++) {
-    const r = pathfind0(start, end, O, W, H, maxLevel, startDir, ignore, endDir, avoid, cut, pre);
+    const r = find(start, end, O, W, H, maxLevel, startDir, ignore, endDir, avoid, cut, pre);
     if (!r || r === CUT) return r;
     const seen = new Set();
     const dup = r.cells.map((c) => cell(...c)).filter((c) => (seen.has(c) ? true : (seen.add(c), false)));
@@ -765,6 +1124,8 @@ function splitGroup(group) {
  * 水平走进这一列再原地落下），先接的站线从这一列穿过去，轮到它就接不上了。不写是不留。
  * fail：给一个对象，接不上（拆不开的那一组所有站位都不行）时往里记 wired——那一组有没有哪个口的头顶
  * （同上那几格，第 1 ~ fail.levels 层）被先接的站线占着。占着的才值得留着头顶再接一次（finishOne）
+ * heur：=== true 时接线的 A* 换成看得见障碍的启发值（pathfindH，为了快），默认关。找到的路代价一样，
+ * 但代价相等的路可能挑另一条，原来耗完出堆预算没找到的路可能找到，所以结果偶尔和关着不同
  */
 const PRO_OPEN = 200; // 留给增产剂带的站口：从口外走得到这么多格才算走得出去
 let proKept = false; // 这一次接站有没有替增产剂带留过口（attachStations 看）
@@ -777,9 +1138,10 @@ export function attachStations(source, opts = {}) {
     return got || !proKept ? got : attachStations0(source, { ...opts, noPro: true });
   } finally {
     budgetCap = PATH_BUDGET;
+    heurCtx = null;
   }
 }
-function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null, noPro = false } = {}) {
+function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null, noPro = false, heur = false } = {}) {
   // 要诊断信息时每个站位都接到底（哪个口接不上都记下来）；不要时，注定比已有最好站位贵的站位中途就放弃（见下）
   const prune = !diagnostics;
   const L = structuredClone(source);
@@ -932,6 +1294,11 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     }
     let best = null;
     const base = candidates.length ? obstacleGrid(O, W, H, maxLevel) : null;
+    // heur：这一组的寻路用反向最短路的启发值（heurContext）。这一组各口自己那截高架、出入口格和替它留着的格子（寻路的 ignore）当空的
+    heurCtx = heur === true && base ? heurContext(base, ports.flatMap((p) => {
+      const lg = L.legs[p.leg];
+      return [...lg.cells.map((c) => cell(...c)), ...(lg.direct ? [] : [cell(lg.edge, lg.py, 0)]), ...(keepOf.get(p.leg) ?? [])];
+    })) : null;
     // 每个站位直接在 base 上加站身、加接线（寻路只看 trial.grid），接完这个站位再原样改回去（undo 记着改前的值），
     // 不用每个站位复制一份。选上的站位对带子集合的增删记在 ops 里，这一组定下来以后照着改 O
     const trial = { ...O, grid: base };

@@ -6,6 +6,7 @@ const PAPER = '#112f52';
 // 建筑按蓝图的画法：蓝底白线，不填色块。粗线是机器轮廓，细线是机壳、炉口、罐体；
 // 轮廓就是规规矩矩的长方形（不出头），轮廓里面沿右边和下边排一道 45° 斜线的「手打阴影」，两头 45° 收口，阴影不出轮廓。
 export const LINE = '#eef5ff'; // 轮廓（粗）
+const MARK = '#ff4d4f'; // 不可行时出问题的工厂描的红框
 export const FINE = '#a9c4e0'; // 机壳、中心标记（细）
 const HEAVY = 0.085;
 const MED = 0.05;
@@ -123,15 +124,16 @@ export { factoryShape, stationShape, powerShape, deviceShape };
  * 臂竖着（vertical）或横着。臂中间一个开口箭头指向搬运方向（out：从工厂搬到带子），放在带子前面半格的空当里（两条轨道之间、不被带子压住）；
  * 臂太短（1 格长、贴着工厂）就不画
  */
-export function sorterShape(fx, fy, bx, by, out, c, vertical) {
+export function sorterShape(fx, fy, bx, by, out, c, vertical, bold = false) {
   const [af, ab, p] = vertical ? [fy, by, fx] : [fx, bx, fy];
   const d = Math.sign(ab - af) || 1;
   const k = out ? d : -d;
   const mid = ab - d * 0.5;
   const pt = (a, q) => (vertical ? `${F3(q)} ${F3(a)}` : `${F3(a)} ${F3(q)}`);
   const arrow = Math.abs(ab - af) > 0.62 ? `<path d="M${pt(mid - 0.08 * k, p - 0.13)}L${pt(mid + 0.06 * k, p)}L${pt(mid - 0.08 * k, p + 0.13)}" fill="none" stroke="${c}" stroke-width="${THIN * 1.4}"/>` : '';
-  const arm = vertical ? seg(p, af + d * 0.12, p, ab, c, 0.06) : seg(af + d * 0.12, p, ab, p, c, 0.06);
-  return `${arm}${ring(fx, fy, 0.12, c, MED, PAPER)}<circle cx="${F3(bx)}" cy="${F3(by)}" r="0.11" fill="${c}"/>${arrow}`;
+  const aw = bold ? 0.12 : 0.06; // bold：不可行时出问题的分拣器（臂和爪都粗一号）
+  const arm = vertical ? seg(p, af + d * 0.12, p, ab, c, aw) : seg(af + d * 0.12, p, ab, p, c, aw);
+  return `${arm}${ring(fx, fy, bold ? 0.15 : 0.12, c, MED, PAPER)}<circle cx="${F3(bx)}" cy="${F3(by)}" r="${bold ? 0.15 : 0.11}" fill="${c}"/>${arrow}`;
 }
 /**
  * 一段带（pts：折线的点，图上坐标，坡上接着的那一格也在里面；cells：本层那几格）：底下一道纸色衬线把交叉的线隔开，上面照物品颜色，方头、尖角；
@@ -176,7 +178,7 @@ const coaterDir = (dv, routes) => {
 };
 
 // icon(物品编号)：原料入口旁边画的物品图标，返回以 (0, 0) 为中心、0.8 格见方的 SVG 标记（或 null）；页面给，不给就不画
-export function drawingSvg(model, floors, { level = 0, focus = '', selected = '', buildings = true, sorters = true, power = false, mini = false, id = 'main', label = '产线布线图', icon = null } = {}) {
+export function drawingSvg(model, floors, { level = 0, focus = '', selected = '', buildings = true, sorters = true, power = false, mini = false, id = 'main', label = '产线布线图', icon = null, faults = null } = {}) {
   const W = model.width, H = model.height;
   // 竖排（model.rotated）：图在横排的坐标里画，最后整组顺时针转 90° 显示（和出出来的蓝图一致），字再各自转回来摆正
   const rot = !!model.rotated;
@@ -244,6 +246,14 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
         (g.kind === 'turret' ? riders : parts).push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '' : '仓') : g.letter, dist: !!st?.dist && !st.tank, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
       }
     }
+    // 不可行时出问题的那几块（app.js 的 faultsOf：faults.bids 是块 ID）：每台外面描一圈红框
+    if (faults?.bids.size && !mini)
+      for (const row of model.rows)
+        for (const g of row.groups) {
+          if (!faults.bids.has(g.id)) continue;
+          const { w, h, dy } = footprint(g);
+          for (const cx of g.centers) parts.push(`<rect class="mark" x="${F3(X(cx) - w / 2 - 0.35)}" y="${F3(Y(row.cy + dy) - h / 2 - 0.35)}" width="${F3(w + 0.7)}" height="${F3(h + 0.7)}" fill="none" stroke="${MARK}" stroke-width="0.22" pointer-events="none"/>`);
+        }
     // 箱子供货的储物仓、储液罐（plan/storage.js）：仓画成方框写「仓」（顶上放了物流配送器的画配送器，不写字），储液罐写「罐」
     for (const s of model.stores || []) {
       const [bw, bh] = { 2101: [2.4, 2.4], 2102: [4.4, 2.4], 2106: [3.5, 3.5] }[s.type] ?? [2.4, 2.4];
@@ -281,16 +291,17 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
     // 分拣器（机械臂的平面符号）：工厂一端一个空心转轴圈，一根臂伸到所接那格带子的中心，那里一个实心圆点是爪（压在带子上）；
     // 臂中间一个开口箭头指向搬运方向（取料朝工厂，出料朝带子）。平时浅色线，选中某个物品时接它的分拣器变成它的颜色
     const on = focus && String(so.itemId) === focus;
-    const c = on ? routeColor(model, so.itemId) : dim(so.itemId) ? DIM : ARM;
+    const bad = !!faults?.sorters.has(`${so.bid}|${so.itemId}`); // 不可行时出问题的分拣器：红、粗一号
+    const c = bad ? MARK : on ? routeColor(model, so.itemId) : dim(so.itemId) ? DIM : ARM;
     if (so.x1 != null) {
       // 横着的（研究站夹带的侧面分拣器，x1 是带子那一列）：转轴圈画在工厂轮廓的左边或右边上，臂横着伸到带子那格
       const b = buildings ? boxes.find((q) => so.x >= q.x0 - 0.5 && so.x <= q.x1 + 0.5 && so.y0 >= q.y0 - 0.01 && so.y0 <= q.y1 + 0.01) : null;
       const xf = X(b ? (so.x1 > so.x ? b.x1 : b.x0) : so.x), xb = X(so.x1), y = Y(so.y0);
-      sorterParts.push(`<g ${attrs(so.itemId)}>${sorterShape(xf, y, xb, y, so.io === 'out', c, false)}</g>`);
+      sorterParts.push(`<g ${attrs(so.itemId)}>${sorterShape(xf, y, xb, y, so.io === 'out', c, false, bad)}</g>`);
       continue;
     }
     const x = X(so.x), yf = Y(buildings ? pivotY(so) : so.y0), yb = Y(so.y1);
-    sorterParts.push(`<g ${attrs(so.itemId)}>${sorterShape(x, yf, x, yb, so.io === 'out', c, true)}</g>`);
+    sorterParts.push(`<g ${attrs(so.itemId)}>${sorterShape(x, yf, x, yb, so.io === 'out', c, true, bad)}</g>`);
   }
   // 单看一层时，本层的带在升降点前后接着走的别层那几段（linkedRuns）画在本层下面：照带的颜色，又淡又细的虚线，
   // 一眼能分出不是这一层的；只是示意，不带 route-hit、点不中。总览和缩略图不画
@@ -333,6 +344,26 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
     parts.push('</g>');
   }
   parts.push(sorterParts.splice(0).join('')); // 单看 L1 时接在地面那层后面
+  // 不可行时出问题的带子（faults.cells：物品:x,y,z）：带子本色上压一道红虚线（用户 12/09 挑的 B），连着的格连成一笔
+  if (faults?.cells.size && !mini) {
+    const lines = [];
+    for (const route of model.routes || []) {
+      let run = [];
+      const flush = () => {
+        if (run.length > 1) lines.push(`<polyline points="${run.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')}"/>`);
+        else if (run.length === 1) lines.push(`<rect x="${F3(X(run[0][0]) - 0.12)}" y="${F3(Y(run[0][1]) - 0.12)}" width="0.24" height="0.24" fill="${MARK}" stroke="none"/>`);
+        run = [];
+      };
+      for (const p of route.cells) {
+        const ok = faults.cells.has(`${route.itemId}:${p[0]},${p[1]},${p[2]}`) && (all || zKey(p[2]) === level);
+        const prev = run.at(-1);
+        if (!ok || (prev && Math.abs(prev[0] - p[0]) + Math.abs(prev[1] - p[1]) > 1)) flush();
+        if (ok) run.push(p);
+      }
+      flush();
+    }
+    if (lines.length) parts.push(`<g class="fault-belts" fill="none" stroke="${MARK}" stroke-width="0.16" stroke-dasharray="0.42 0.3" stroke-linecap="butt" stroke-linejoin="miter" pointer-events="none">${lines.join('')}</g>`);
+  }
   parts.push(riders.join('')); // 炮骑在弹药带上（游戏里带子从炮底下穿过）：画在带子上面，不让带子压着炮
   // 分馏阵列里的小设备（压在带子上）：自动集装机是小方框里三道横线（叠起来），四向分流器是方框加十字，喷涂机是菱形
   if (!mini && (all || level === 0)) for (const dv of model.devices || []) {

@@ -162,7 +162,7 @@ export function placeTracks(c) {
     // 第 4 条轨（opt.fourthTrack）：下方那行的分拣器够得着第 0~2 条、上方那行够得着第 1~3 条，每根都够得着的排法在下面 C2 里找，
     // 找不到才在那里罚；别的情况按超出的条数罚
     const four = opt.fourthTrack && ch.n === opt.maxTracks + 1 && !ch.wide;
-    if (ch.n > opt.maxTracks && !four && !ch.wide) addPenalty('tracks', P.tracks * (ch.n - opt.maxTracks), `通道${ch.c} 需要 ${ch.n} 条地面轨道，超过分拣器够得着的 ${opt.maxTracks} 条`, rowsBids(rows, ch.c));
+    if (ch.n > opt.maxTracks && !four && !ch.wide) addPenalty('tracks', P.tracks * (ch.n - opt.maxTracks), `通道${ch.c} 需要 ${ch.n} 条地面轨道，超过分拣器够得着的 ${opt.maxTracks} 条`, rowsBids(rows, ch.c), null, null, ch.c);
     // 行与行之间至少留 1 格，防止制造台碰撞体（约 3.2 格）重叠（两行化工厂隔 1 行实测能放，game-rules 第 22 条）
     ch.h = (ch.c > 0 && ch.c < R) || (gapTop && ch.c === R) ? Math.max(ch.n, 1) : ch.n;
   }
@@ -227,7 +227,7 @@ export function placeTracks(c) {
       }
     }
     for (let i = 0; i < m; i++) segs[i].track = pick[segs[i].track];
-    if (four && pickFar) addPenalty('tracks', P.tracks * (n - opt.maxTracks), `通道${ch.c} 需要 ${n} 条地面轨道，第 ${n} 条有 ${pickFar} 根分拣器够不着`, rowsBids(rows, ch.c));
+    if (four && pickFar) addPenalty('tracks', P.tracks * (n - opt.maxTracks), `通道${ch.c} 需要 ${n} 条地面轨道，第 ${n} 条有 ${pickFar} 根分拣器够不着`, rowsBids(rows, ch.c), null, null, ch.c);
   }
 
   // ---------- D. 纵向位置 ----------
