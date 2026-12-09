@@ -37,7 +37,7 @@ export const ABOUT_FR = {
       },
       {
         q: 'Où peut-on coller le plan sur la planète?',
-        a: ["Dans le panneau de gauche, l'option «\u00a0Latitude de construction\u00a0» est réglée par défaut sur «\u00a0Équateur\u00a0», dont l'espacement ne convient qu'entre 23.4° N et 23.4° S. Pour coller le plan ailleurs, choisissez «\u00a0Haute latitude\u00a0» avant de générer: il se colle alors n'importe où jusqu'à 64.8° N ou S, mais pas dans les régions polaires. Un plan plus haut qu'une bande de latitude ne peut pas franchir un tropique, la ligne où le nombre de cases change."],
+        a: ["Dans le panneau de gauche, l'option «\u00a0Latitude de construction\u00a0» est réglée par défaut sur «\u00a0Équateur\u00a0», dont l'espacement ne convient que près de l'équateur. Pour coller le plan ailleurs, choisissez «\u00a0Haute latitude\u00a0» avant de générer: il se colle alors n'importe où jusqu'à 64.8° N ou S, mais pas dans les régions polaires. Un plan plus haut qu'une bande de latitude ne peut pas franchir un tropique, la ligne où le nombre de cases change."],
       },
       {
         q: "Au collage, le jeu affiche «\u00a0Trop d'installations pour la limite technologique\u00a0». Que faire?",

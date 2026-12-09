@@ -37,7 +37,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wo auf dem Planeten kann ich den Bauplan einfügen?',
-        a: ['In der linken Leiste steht „Breitenzone“ anfangs auf „Äquator“; die Abstände passen dann nur bis 23.4° nördlicher oder südlicher Breite. Für andere Breiten wähle vor dem Erstellen „Hohe Breiten“: Dann passt der Bauplan überall bis 64.8° nördlicher oder südlicher Breite, nur nicht in die Polargebiete. Ein Bauplan, der in Nord-Süd-Richtung länger ist als ein Breitenstreifen, kann keine Trennlinie überqueren, an der sich die Zahl der Felder ändert.'],
+        a: ['In der linken Leiste steht „Breitenzone“ anfangs auf „Äquator“; die Abstände passen dann nur in der Nähe des Äquators. Für andere Breiten wähle vor dem Erstellen „Hohe Breiten“: Dann passt der Bauplan überall bis 64.8° nördlicher oder südlicher Breite, nur nicht in die Polargebiete. Ein Bauplan, der in Nord-Süd-Richtung länger ist als ein Breitenstreifen, kann keine Trennlinie überqueren, an der sich die Zahl der Felder ändert.'],
       },
       {
         q: 'Beim Einfügen meldet das Spiel „Anzahl der Anlagen übersteigt die technologische Grenze“. Was tun?',

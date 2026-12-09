@@ -18,7 +18,7 @@ import { addAddons, needsStacking } from './addons.js';
 import { stackCapOf, sorterStackOf, DEFAULTS as ROUTE_DEFAULTS } from './route.js';
 import { isLanky } from './layout/shared.js';
 import { softKind } from './layout/score.js';
-import { powerCells, latZone } from '../gamedata.js';
+import { powerCells, latZone, freeZone, FREE_ZONES } from '../gamedata.js';
 import { chainTiles } from '../emit/blueprint.js';
 import { slopesCross } from '../rules/belts.js';
 import { zeroWork, snapWork, workSince, addCounts } from './work.js';
@@ -142,6 +142,8 @@ export function finishOne(cand, ctx) {
   trimSegmentEnds(L);
   if (station?.place === 'edge') {
     const opts = { type: station.type, stack: station.stack, maxWidth, maxHeight, maxLevel: L.noLift ? 0 : 6, siteLimit: 6, slots: station.slots, ...(ctx.attachHeur === true ? { heur: true } : {}) };
+    if (ctx.avoidStations) opts.avoid = ctx.avoidStations; // 块外的站（planLine 的 avoidStations）
+    if (ctx.westItems) opts.west = ctx.westItems; // 不接站的物品（routeOptions.westItems）
     // ctx.attachTry：多线程驱动把下面一先一后的两次接站拆成两份活（planLineAsync 的 finishSplit）。'bare' 不选塔位、直接不预留接；
     // 'reserve' 只带预留接，接不上而预留不空时返回 { attachRetry: true }，由驱动用 'bare' 那份。没写时照下面一先一后做完。
     // 不预留的那次带着拆站（attachStations 的 split：哪一组所有站位都接不上就拆成两座站再接；一座站要接十来条带时站口周围挤不下）。
@@ -659,7 +661,12 @@ export function finishTail(L, ctx, other) {
  *   { kind: 'reroute', id, layout, ctx, other }  挑中那张的一次后处理重走，期待 rerouteTail(req)；id 不是 null 时是第一次重走，
  *                                       和 ahead.want 给过的同一个编号输入一样，驱动可以用提前算好的
  * @param {*} calc calculate() 的结果
- * @param {{iterations?, restarts?, seed?, timeLimit?, routeOptions?, station?, power?, powerOptions?, targetSpace?, finishCount?, noGrounding?, adaptive?, beltSlack?, orient?}} options
+ * @param {{iterations?, restarts?, seed?, timeLimit?, routeOptions?, station?, power?, powerOptions?, targetSpace?, finishCount?, noGrounding?, adaptive?, beltSlack?, orient?, avoidStations?}} options
+ *
+ * avoidStations：块外的物流站 [{ x, y, type: 'pls' | 'ils' }]（纯数据，传得进帮手线程），坐标是搜索排出来的那张的（生产区左下角是 0, 0；
+ * 接站往西、往南多出来的地方出图时整块往东、往北挪，这块的站离它们只会更远或者东西错开，调用方按要挪的范围多放几个点）。
+ * 选站位的三处（搜索估的空地 holes.js、接站 stations.js、靠左侧的站列 layout/ports.js）都当它们是已经放了的站，两站照样隔开（plan/avoid.js）。
+ * 只认横排；不给时和以前一模一样
  *
  * orient：排布方向。'h' 横排（行沿 x，默认）；'v' 竖排（行沿 y：把宽、长上限对调后横着排，出蓝图时整张转 90°，
  * layout.rotated = true）；'auto' 宽、长上限不一样时两种都排、挑最终代价小的（上限一样时两种只差一个旋转，只排横的）。
@@ -675,7 +682,12 @@ export function* planSteps(calc, options = {}) {
 }
 function* planOriented(calc, options) {
   const ro = options.routeOptions || {};
-  const swapped = () => ({ ...options, routeOptions: { ...ro, maxWidth: ro.maxHeight ?? null, maxHeight: ro.maxWidth ?? null } });
+  // 竖排：供电东西向的格宽（plan/power.js 的 powerScale）落在布局的 y 上，只在按格宽判时记
+  const turnPower = calc.zone || options.powerOptions?.ew != null ? { powerOptions: { ...options.powerOptions, ewAxis: 'y' } } : null;
+  const swapped = () => {
+    if (options.avoidStations?.length) throw new Error('avoidStations 只认横排（orient h）');
+    return { ...options, routeOptions: { ...ro, maxWidth: ro.maxHeight ?? null, maxHeight: ro.maxWidth ?? null }, ...turnPower };
+  };
   const orient = options.orient ?? 'h';
   const asym = (ro.maxWidth ?? null) !== (ro.maxHeight ?? null);
   if (orient === 'v') {
@@ -704,7 +716,7 @@ const UNATTACHED_COST = 1e9;
 const FRESH_SEED = 100003;
 
 /**
- * 卡住时换新种子从头再排（options.fresh，网页美观档）：一整次排完没达标、而且是连续几段没进步停下的（stalled），
+ * 卡住时换新种子从头再排（options.fresh，默认 0 不开；网页、考卷的档位都不开）：一整次排完没达标、而且是连续几段没进步停下的（stalled），
  * 换一个种子从头再排一整次（初始解、各段都重来，不接着上一张退火），最多再排 fresh 次，达标就停。
  * 几次里交哪张：达标的先，再可行的，再不太细长的（同 planFrame 的 lanky），再利用率高的。
  * 整次规划的时间（untilTarget.maxMs）、段数上限（maxSegments）是几次合计，用完就不再排；onRound 的段号接着往下编。
@@ -795,6 +807,15 @@ function* planCore(calc, options) {
   return { ...b, searchRounds: a.searchRounds + b.searchRounds, ms: a.ms + b.ms, coreSwitch: { from: 'typeset', segments: a.searchRounds, warm: !!a.warm, ...(a.handoff ? { handoff: a.handoff } : {}) }, ...(a.unattachedSegments != null ? { unattachedSegments: a.unattachedSegments + (b.unattachedSegments ?? 0) } : {}) };
 }
 
+/**
+ * 供电选项：按纬度区排（calc.zone）时记上那区（plan/power.js 的 powerScale 按它取东西向最宽的格；网页左栏的两档不封顶，按 freeZone），
+ * 选项里写明了格宽（ew）或纬度区的照它。不按纬度区排时原样返回
+ */
+function powerOptionsOf(calc, po) {
+  if (!calc.zone || po?.ew != null || po?.zone) return po;
+  return { ...po, zone: calc.zoneCap === false && FREE_ZONES[calc.zone] ? freeZone(calc.zone) : latZone(calc.zone) };
+}
+
 /** 在一个方向上规划（宽、长上限按给定的算） */
 function* planFrame(calc, options) {
   const graph = buildGraph(calc);
@@ -805,8 +826,13 @@ function* planFrame(calc, options) {
   delete routeOptions.station;
   if (station?.place === 'side') routeOptions.station = { type: station.type, stack: station.stack, slots: station.slots && { ...station.slots, cap: stationSlots(station.type) } };
   if (station?.place === 'edge') Object.assign(routeOptions, { externalStack: station.stack, stationHoles: options.stationHoles ?? true, freeEnds: options.freeEnds ?? true, stationSlots: station.slots, stationType: station.type });
+  // 块外的物流站（options.avoidStations，plan/avoid.js）：搜索估的站位、靠左侧的站列、接站都当成已经放了的站
+  if (options.avoidStations?.length) routeOptions.avoidStations = options.avoidStations;
+  // 不接站的物品（routeOptions.westItems：跨线蓝图块间的物品，拼的时候 plan/crossline.js 的 westPorts 从口接到块的西边）：
+  // 搜索估的站位（holes.js）、排版内核估的站数（typeset.js）、接站（stations.js）都不算它们，口放在左边缘（layout/belts.js、ports.js）
   const power = options.power && options.power !== 'none' ? options.power : null;
-  if (power) Object.assign(routeOptions, { power, powerOptions: options.powerOptions });
+  const powerOptions = powerOptionsOf(calc, options.powerOptions);
+  if (power) Object.assign(routeOptions, { power, powerOptions });
   if (options.powerHoles) routeOptions.powerHoles = true; // 卫星配电站在行里挖空位（route.js，标准档、细档开）
   if (options.holdHoles != null && routeOptions.holdHoles == null) routeOptions.holdHoles = options.holdHoles; // 估的站位让供电（route.js 的 holdHoles，细档 2；routeOptions 里写明的为准）
   if (options.groundTax && routeOptions.groundTax == null) routeOptions.groundTax = true; // 高架落地加变层税（ground.js，细档开；routeOptions 里写明的为准）
@@ -859,6 +885,7 @@ function* planFrame(calc, options) {
     if (ro.core === 'typeset' && ro.bigDecay > 0 && ro.bigDecay < 1) o.iterations = Math.max(BIG_ITERS_MIN, Math.round((o.iterations ?? 5000) * Math.pow(ro.bigDecay, bigSeg)));
     if (ro.core === 'typeset') bigSeg++;
     delete o.station; // 物流站已经折进 routeOptions
+    delete o.avoidStations; // 同上
     delete o.untilTarget; // 下面几个只在这里用；回调也传不进帮手线程
     delete o.onRound;
     delete o.giveUpAfter;
@@ -873,7 +900,7 @@ function* planFrame(calc, options) {
     // 帮手线程按 snapshotMs 开关自己装钩子（web/src/worker.js 的 task 分支）
     return o;
   };
-  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}) });
+  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
 
   let result = yield { kind: 'search', graph, options: searchOpts(routeOptions, options.timeLimit ?? null) };
   // 带几张骨架（routeOptions.skeletons，见 handBack）：最近一段搜索结果里各轮挑出来的那几张（place.js 的 skeletonsOf），关着时没有

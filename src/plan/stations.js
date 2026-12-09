@@ -8,6 +8,7 @@ import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap, zoneEw } f
 import { STATION_PORTS, GUESSED_PORTS } from '../rules/station.js';
 import { inDiskBand } from '../rules/power.js';
 import { WORK } from './work.js';
+import { avoidClash } from './avoid.js';
 
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
 export const stationGap = (type) => (type === 'pls' ? STATION_GAP_PLS : STATION_GAP);
@@ -1079,12 +1080,13 @@ function stationFits(L, cells, W, H) {
   };
 }
 
-function stationGroups(L, slots = null) {
+function stationGroups(L, slots = null, west = null) {
   const cap = stationItemCap(slots); // 每座最多 5 种；增产剂、翘曲器的空格整张留够（keepFreeSlot）
   // 按真实物品和进出分：送出去的（成品、副产物）设为供应，产线要用的设为需求。副产物和产线自己要用的同种物品（比如氢）
   // 各占一格、放在两座站（下面装站时同种物品不进同一座，game-rules 第 37 条）
   const byItem = new Map();
   for (const p of L.ports) {
+    if (west?.includes(realItem(p.itemId))) continue; // 不接站的物品（routeOptions.westItems）
     const k = `${realItem(p.itemId)}${p.kind === 'in' ? '<' : '>'}`;
     if (!byItem.has(k)) byItem.set(k, { itemId: realItem(p.itemId), ports: [] });
     byItem.get(k).ports.push(p);
@@ -1137,6 +1139,8 @@ function splitGroup(group) {
  * （同上那几格，第 1 ~ fail.levels 层）被先接的站线占着。占着的才值得留着头顶再接一次（finishOne）
  * heur：=== true 时接线的 A* 换成看得见障碍的启发值（pathfindH，为了快），默认关。找到的路代价一样，
  * 但代价相等的路可能挑另一条，原来耗完出堆预算没找到的路可能找到，所以结果偶尔和关着不同
+ * avoid：块外的物流站（plan/avoid.js，[{ x, y, type }]，source 的坐标），选站位时当成已经放了的站
+ * west：不接站的物品（真实编号的数组，routeOptions.westItems：跨线蓝图块间的物品，拼的时候 plan/crossline.js 的 westPorts 接到块的西边），这些口原样留着
  */
 const PRO_OPEN = 200; // 留给增产剂带的站口：从口外走得到这么多格才算走得出去
 let proKept = false; // 这一次接站有没有替增产剂带留过口（attachStations 看）
@@ -1153,7 +1157,7 @@ export function attachStations(source, opts = {}) {
     heurCtx = null;
   }
 }
-function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null, noPro = false, heur = false } = {}) {
+function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null, noPro = false, heur = false, avoid = null, west = null } = {}) {
   // 要诊断信息时每个站位都接到底（哪个口接不上都记下来）；不要时，注定比已有最好站位贵的站位中途就放弃（见下）
   const prune = !diagnostics;
   const L = structuredClone(source);
@@ -1169,6 +1173,8 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   const O = obstacles(L);
   // 预留的格子（比如先按紧凑布局选好的电力塔位置）：站和接线都不占
   for (const [x, y] of reserve) O.solid.add(key(x + shiftX, y + 1));
+  // 块外的站（plan/avoid.js）：跟着平移，选站位时当成已经放了的站
+  const outside = avoid?.length ? avoidClash(avoid.map((p) => ({ ...p, x: p.x + shiftX, y: p.y + 1 })), type, stationEwRatio(zoneEw(L))) : null;
   // 挡站身的整数格（solid、ground、projection、gapNear）：之后每放一座站，站身和接线的格子也接着记进来（和那几个集合同步）
   const fitCells = [];
   for (const set of [O.solid, O.ground, O.projection, O.gapNear]) if (set) intCells(set, fitCells);
@@ -1176,7 +1182,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   L.stationType = type;
   const gap = stationGap(type);
   const capSlots = { ...(slots ?? {}), cap: slots?.cap ?? stationSlots(type) };
-  const groups = stationGroups(L, capSlots);
+  const groups = stationGroups(L, capSlots, west);
   // 喷增产剂时增产剂带要从一座站的空口出来（plan/addons.js 最后才接）：有空物品格的站里挑一座，接完线留一个空口给它——
   // 口外三格地面空着、从最外那格走得出去。先照这个要求接（会把最后一个能用的空口堵死的接法不要），所有站位都不行再照没有这个要求的接。
   // 留下的口记在 station.proSlot，口外三格后面的站线不走（obstacles 的 proHold）。留了口以后别的组接不上时，attachStations 不留口从头再接一遍
@@ -1292,6 +1298,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       // 预留的是卫星配电站时，它的格子不进站身外那 1 格碰撞圈（电力感应塔可以贴着站身）
       if (reserveItem === 2212 && reserve.some(([rx, ry]) => (Math.abs(rx + shiftX - x) <= STATION_CLEAR && Math.abs(ry + 1 - y) <= STATION_CLEAR) || (Math.abs(rx + shiftX - x) <= ewX && Math.abs(ry + 1 - y) <= STATION_EW.y))) continue;
       if (L.stations.some((st) => stationSpan(st.x - x, st.y - y, ewSt) < gap)) continue; // 游戏要求两站隔开（东西向按最窄格宽折算，gamedata.js）
+      if (outside !== null && outside(x, y)) continue;
       const area = Math.max(L.width, x + 4) * Math.max(L.height, y + 4);
       // 候选站位按到原来段头的距离排（按近的那头排的话，离边远、撑大外框的站位会挤进前几名）
       const distance = ports.reduce((n, p) => n + Math.abs(p.x - x) + Math.abs(p.y - y), 0);

@@ -396,6 +396,11 @@ export const STATION_PORT_M = 4;
 export const SORTER_MAX_TILT = 24;
 export const SORTER_REACH_M = Math.sqrt(5);
 /**
+ * 两根同向的分拣器从两边伸到带子上、接到同一行或交错过去时，横向至少错开多少格（格；用户实测错开 0.605 撞、0.796 能用，
+ * 中间没测过，按经验取 0.75，推断，game-rules 第 62 条）。槽位不在整格上的研究站、对撞机、精炼厂、小型储物仓才会碰到
+ */
+export const SORTER_FACE_GAP = 0.75;
+/**
  * 分拣器在工厂那头贴图时吸到的槽位离中心多远（格，赤道）：制造台 0.8745（游戏写的蓝图里量的），熔炉没量过，
  * 按测试 D11 在赤道能贴（要不超过约 0.797）取和小型储物仓一样的 0.795（推断）。规划器写在工厂边上（1 格），独立检查算斜度时换成这个
  */
@@ -493,6 +498,22 @@ export function crossBands(keys) {
     return { key: `band${i}`, name: `${LAT_ZONES[zone].name}那条带（一圈 ${b.cells} 格）`, bands: [b], rows: b.hi - b.lo + 1, cells: b.cells, ew: bandRatio(b), from: +(Math.max(0, b.lo - 1) * 0.36).toFixed(1), to: +(b.hi * 0.36).toFixed(1) };
   };
   return { line: +(LAT_BANDS[s].hi * 0.36).toFixed(1), south: band(s, ks[0]), north: band(n, ks[1]), southKey: ks[0], northKey: ks[1] };
+}
+/** 一条带里东西向最宽的格（赤道的几倍）：南沿（第 lo − 1 行的北沿）那里，跨赤道的那条最宽的是赤道，1 */
+const bandWidest = (b) => (b.lo <= 0 && b.hi >= 0 ? 1 : (Math.cos((b.lo - 1) * ROW_RAD) * 1000) / b.cells);
+/**
+ * 高 rows 行的蓝图贴在 zone 里能碰到的最宽的东西向格（赤道的几倍，不小于 1；供电按它算东西向的覆盖、连接，plan/power.js）。
+ * 每条带的格数不变、越往南 cos 越大，所以第 1 条带往北每条带的南沿都比赤道宽（最多 1.14 倍，game-rules 第 9 条）。
+ * zone：latZone / crossBands 的带（看它的 bands）、freeZone 的两档（看 from~to 里的每条整带），或 latZone 的 key。
+ * 只看行数够 rows 的带（单区蓝图要整张落在一条带里），一条都不够时看全部
+ */
+export function widestEW(zone, rows) {
+  const z = typeof zone === 'object' ? zone : latZone(zone);
+  const cand = z.free ? LAT_BANDS.filter((b) => b.lo <= Math.round(z.to / 0.36) && b.hi > Math.round(z.from / 0.36)) : z.bands;
+  const fit = cand.filter((b) => b.hi - b.lo + 1 >= rows);
+  let r = 1;
+  for (const b of fit.length ? fit : cand) r = Math.max(r, bandWidest(b));
+  return r;
 }
 /**
  * 游戏的建造盒（out/colliders，模型的 buildColliders 前 5 个、不含总框；game-rules 第 35 条）：朝北（yaw 0）时相对建筑位置，

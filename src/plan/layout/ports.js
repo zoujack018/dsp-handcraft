@@ -1,6 +1,7 @@
 // 出入口：紧凑布局接到左右边缘；物流站靠左侧时排站、分站口和车道
-import { STATION_SIZE, gk, keepFreeSlot, permutations, stationItemCap } from './shared.js';
-import { STATION_GAP, realItem } from '../../gamedata.js';
+import { STATION_SIZE, gk, keepFreeSlot, permutations, stationItemCap, zoneEw } from './shared.js';
+import { STATION_GAP, realItem, stationEwRatio } from '../../gamedata.js';
+import { avoidClash } from '../avoid.js';
 
 // 地面占用表的缓冲区按线程复用（和 elevation.js 的归属表一样）：每次 placePorts 换一个代际，代际不同就当空着，不用清零。
 // usedBuf 是站口方案（tryPlan）试算时已占的地面格，同样大小、同样编号，每试一个方案换一个戳
@@ -83,6 +84,9 @@ const CEN_B = [];
 export function placePorts(c) {
   const { P, addPenalty, atPort, corridor, labGaps, legs, opt, segments, side, stationX, xL, xR } = c;
   let { height } = c; // 物流站靠左侧时，站叠起来比生产区高，要把布局加高
+  // 不接站的物品（routeOptions.westItems，layout/belts.js 让它们的口在左边缘）：边缘放站时也照紧凑布局接到边缘
+  const westItems = opt.westItems?.length ? new Set(opt.westItems) : null;
+  const freeEnd = (leg) => !!opt.freeEnds && (westItems === null || !westItems.has(realItem(leg.itemId)));
   // ---------- E. 高架段与出入口 ----------
   // 地面上已占用的带子格：按 (x, y) 编成一维下标的 Int32Array（代替数字键的 Set，退火里每次 route() 都要把所有段的格子记一遍）。
   // 表按布局四周各留 GM 格；物流站靠左侧时站叠起来可能比生产区高，按最多的站数留够高度。万一超出表的范围，退回 Set（用到才建）
@@ -166,7 +170,7 @@ export function placePorts(c) {
       const leg = legs[i];
       if (leg.kind === 'link' || leg.bus != null || leg.gap != null) continue; // 夹带的在下面最后排
       const s = segments[leg.kind === 'in' ? leg.to : leg.from];
-      if (opt.freeEnds) {
+      if (freeEnd(leg)) {
         // 边缘放站：不接到边缘，段的端头就是出入口，站排好之后直接用 A* 接到这里
         leg.direct = true;
         leg.py = s.y;
@@ -195,7 +199,7 @@ export function placePorts(c) {
         const leg = legs[i];
         if (leg.gap == null) continue;
         const gp = labGaps[leg.gap];
-        if (opt.freeEnds) {
+        if (freeEnd(leg)) {
           leg.direct = true;
           leg.py = gp.y1;
           leg.edge = gp.x;
@@ -204,7 +208,7 @@ export function placePorts(c) {
           // 两边都没有就按走不通罚
           const y = gapRow(leg);
           let py = portY(leg.edge, y);
-          if (!portOk(leg.edge, y, py)) {
+          if (!portOk(leg.edge, y, py) && !(westItems !== null && westItems.has(realItem(leg.itemId)))) {
             const other = leg.edge === xL ? xR : xL;
             const q = portY(other, y);
             if (portOk(other, y, q)) {
@@ -735,41 +739,57 @@ export function placePorts(c) {
     // 选中的方案（PLANS 里的一份，没有时 null）；备用的那份给下一次试算写。选上时两份对调，选中那份的站位另抄一份（试算的站位缓冲还要接着用）
     let chosen = null;
     let spare = PLANS[0];
-    const seen = new Set();
-    for (let ci = 0; ci < CAPS.length; ci++) {
-      const cap = CAPS[ci];
-      const groups = groupBy(cap);
-      const sig = groups.map((g) => g.length).join(',');
-      if (seen.has(sig)) continue; // 同样的分法不用再试
-      seen.add(sig);
-      const need = groups.length * PITCH - 1;
-      if (need > height) {
-        if (chosen) continue; // 只有最少站数的方案才值得为它加高
-        height = need;
-      }
-      // 站位：在对准各组平均行的基础上整体上下平移，平移到顶到底为止。每组的带和平均行和平移无关，先算好
-      const lss = groups.map((g) => g.flatMap((it) => it.legs));
-      const mid = lss.map((ls) => Math.round(ls.reduce((a, l) => a + yOf(l), 0) / ls.length));
-      const nc = mid.length;
-      // 平移越大，每座站的中心行都不减（centersFor 里只有取大、取小），所以同样的站位总是连成一段：
-      // 和上一个比就能去重（NaN 也当相同）。当前写进不是 prev 的那份
-      let prev = null;
-      for (let shift = -height; shift <= height; shift++) {
-        const centers = prev === CEN_A ? CEN_B : CEN_A;
-        centersFor(mid, shift, centers);
-        if (prev !== null && sameCenters(centers, prev, nc)) continue;
-        prev = centers;
-        const p = tryPlan(groups, lss, centers, nc, chosen ? chosen.cost : Infinity, spare);
-        if (p !== null && (!chosen || p < chosen.cost)) {
-          const was = chosen;
-          chosen = spare;
-          spare = was ?? PLANS[1];
-          chosen.cost = p;
-          chosen.groups = groups;
-          for (let k = 0; k < nc; k++) chosen.cen[k] = centers[k];
+    // 块外的站（planLine 的 avoidStations，plan/avoid.js）：站列里哪座离它们太近，这组站位不要
+    const outside = opt.avoidStations?.length ? avoidClash(opt.avoidStations, opt.station?.type, stationEwRatio(zoneEw(c))) : null;
+    const blocked = (centers, n) => {
+      for (let k = 0; k < n; k++) if (outside(sx, centers[k])) return true;
+      return false;
+    };
+    /** 按每座站最多几条带（CAPS）一档档试；respect：让开块外的站 */
+    const pick = (respect) => {
+      const seen = new Set();
+      for (let ci = 0; ci < CAPS.length; ci++) {
+        const cap = CAPS[ci];
+        const groups = groupBy(cap);
+        const sig = groups.map((g) => g.length).join(',');
+        if (seen.has(sig)) continue; // 同样的分法不用再试
+        seen.add(sig);
+        const need = groups.length * PITCH - 1;
+        if (need > height) {
+          if (chosen) continue; // 只有最少站数的方案才值得为它加高
+          height = need;
         }
+        // 站位：在对准各组平均行的基础上整体上下平移，平移到顶到底为止。每组的带和平均行和平移无关，先算好
+        const lss = groups.map((g) => g.flatMap((it) => it.legs));
+        const mid = lss.map((ls) => Math.round(ls.reduce((a, l) => a + yOf(l), 0) / ls.length));
+        const nc = mid.length;
+        // 平移越大，每座站的中心行都不减（centersFor 里只有取大、取小），所以同样的站位总是连成一段：
+        // 和上一个比就能去重（NaN 也当相同）。当前写进不是 prev 的那份
+        let prev = null;
+        for (let shift = -height; shift <= height; shift++) {
+          const centers = prev === CEN_A ? CEN_B : CEN_A;
+          centersFor(mid, shift, centers);
+          if (prev !== null && sameCenters(centers, prev, nc)) continue;
+          prev = centers;
+          if (respect && blocked(centers, nc)) continue;
+          const p = tryPlan(groups, lss, centers, nc, chosen ? chosen.cost : Infinity, spare);
+          if (p !== null && (!chosen || p < chosen.cost)) {
+            const was = chosen;
+            chosen = spare;
+            spare = was ?? PLANS[1];
+            chosen.cost = p;
+            chosen.groups = groups;
+            for (let k = 0; k < nc; k++) chosen.cen[k] = centers[k];
+          }
+        }
+        if (chosen && !chosen.nOrph && chosen.cost < 1000) break; // 最少站数已经全接上，不再加站
       }
-      if (!chosen.nOrph && chosen.cost < 1000) break; // 最少站数已经全接上，不再加站
+    };
+    pick(outside !== null);
+    // 怎么挪都离块外的站太近：照旧排，按不可行记
+    if (!chosen) {
+      pick(false);
+      addPenalty('route', P.route, '靠左侧的站列离块外的物流站太近');
     }
     if (chosen.nOrph) addPenalty('route', P.route * chosen.nOrph, `物流站的站口不够用（${chosen.nOrph} 条带没接上站）`);
     chosen.groups.forEach((g, k) => {

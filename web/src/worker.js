@@ -175,7 +175,7 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 // core：用哪个内核（src/plan/index.js 的 planCore；routeOptions.core 写明的为准），不写是主干内核。三档都 'auto'（快档 4.2.0 起）：先排版内核，
 // 第 2 段搜完还不可行换主干内核、从排版内核最好那张热启动（docs/history.md「内核分档」）。
 // 细档 autoSegments 4：排版内核搜满 4 段还不可行才换（大线常在第 3、4 段才排出）
-// 细档 fresh 2：整次排完没达标、是连续几段没进步停下的，换新种子从头再排一整次，最多再排 2 次（src/plan/index.js 的 planFresh）；
+// 三档都不开 fresh（整次没达标、卡住停的换种子从头再排，src/plan/index.js 的 planFresh）：没达标的线排一整次就交；
 // holdHoles 2：估的站位让供电（src/plan/route.js 的 holdHoles，只在细档开）
 // 细档 aspectTarget 1.78：排版内核的行宽瞄着横的 16:9（src/plan/index.js 的 planFrame；设了宽、长上限时不瞄，长宽比上限比它小时按上限）；
 // 不瞄时大线上排版内核会挑 3 行、400 来格宽的长条，到后处理又排不成
@@ -188,7 +188,7 @@ const HANDOFF = { handoffLeft: true, skeletons: 3 };
 const EFFORT = {
   quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 }, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
   normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
-  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, fresh: 2, holdHoles: 2, ...FEASIBLE_FIRST, ...HANDOFF, attachHeur: true },
+  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, holdHoles: 2, ...FEASIBLE_FIRST, ...HANDOFF, attachHeur: true },
 };
 /** 4.2.0 起档位上加的搜索开关：测速那份活不带（同 FEASIBLE_FIRST） */
 const SEARCH_420 = ['handoffLeft', 'skeletons', 'bigIters', 'attachHeur'];
@@ -863,9 +863,12 @@ const zoneOf = (p) => (p.lat === 'none' ? null : String(p.lat ?? '').split(',').
 const zoneFor = (p) => (zoneOf(p) ? freeZone(zoneOf(p)) : null);
 /** 结果里给页面写「按哪档排」的那几项 */
 const zoneInfo = (z) => (z ? (({ name, from, to }) => ({ name, from, to }))(freeZone(typeof z === 'object' ? z.key : z)) : null);
-function lineInput(p, targets, frac) {
+/** 有带产线按哪档排：只有高纬度按区排；选赤道时不按区（同 lat 'none'：化工厂、精炼厂照赤道压缩间距） */
+const beltZoneOf = (p) => (zoneOf(p) === 'high' ? 'high' : null);
+/** 产线的输入：zone 是按哪档纬度排，有带默认 beltZoneOf；无带蓝图传 zoneOf(p)，赤道、高纬度都按区 */
+function lineInput(p, targets, frac, zone = beltZoneOf(p)) {
   const sp = sprayOf(p);
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zoneOf(p) ? { zone: zoneOf(p), zoneCap: false } : null) };
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
 }
 
 async function run(p, id = 0) {
@@ -971,7 +974,7 @@ function forecast(p) {
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use: useOf(r), ...rare };
     }
     // 无带蓝图不按分拣器给研究站多分叠（同 beltlessRun 的 labSorter: null），预告的研究站台数、用电照它算
-    const base = calculate(p.layout === 'flat' ? { ...lineInput(p, targets, frac), labSorter: null } : lineInput(p, targets, frac));
+    const base = calculate(p.layout === 'flat' ? { ...lineInput(p, targets, frac, zoneOf(p)), labSorter: null } : lineInput(p, targets, frac));
     // 直接生成（有带的规划器排的）凑整台数（同 run()），台数、用电和生成出来的一样；无带蓝图照原来的台数出
     const calc = p.layout === 'flat' ? base : fitSplits(base, capOptions(p));
     const by = new Map();
@@ -1055,7 +1058,7 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
   if (effort.untilTarget) {
     const blueprintOk = (pl) => {
       const r = emitBlueprint(pl.graph, pl.layout, { belt: Number(p.belt), sorter: Number(p.sorter) });
-      return !r.issues.length && checkBlueprint(r.str, { noTech: earlyGame(p), zone: zoneFor(p), edgePorts: edgePortsOf(p) }).ok;
+      return !r.issues.length && checkBlueprint(r.str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p) }).ok; // 按排的那档查（同 describePlan）
     };
     const stopAt = Date.now() + effort.untilTarget.maxMs - (plan.ms ?? 0);
     for (let k = 1; k <= 3 && plan.targetMet && !blueprintOk(plan) && stopAt - Date.now() > 5000; k++) {
@@ -1317,7 +1320,7 @@ function beltlessRun(msg, p, targets, frac) {
     limits: { maxWidth: null, maxHeight: null, maxAspect: aspectCap(p) },
   };
   // 无带蓝图自己按 maxLabLayers 叠研究站（dsqInput 读的是总台数），不按有带的分拣器封顶
-  const calc = calculate({ ...lineInput(p, targets, frac), labSorter: null });
+  const calc = calculate({ ...lineInput(p, targets, frac, zoneOf(p)), labSorter: null });
   const plan = dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack });
   const out = beltlessBlueprint(plan, opts);
   // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍

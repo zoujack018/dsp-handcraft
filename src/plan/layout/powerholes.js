@@ -14,7 +14,7 @@
 // 退火里每排一遍就可能调一次，够不着的目标常有成百上千，所以不每挖一个就把全部目标重扫一遍：目标按坐标分桶，下一个要管的
 // 从左往右按列找，算新覆盖几个只看空位周围几个桶；每个目标记着被几座空位盖住，挪工厂时只重算和挪动的目标、空位有关的那些对。
 import { substationPad, powerApart } from '../../gamedata.js';
-import { powerReach } from '../power.js';
+import { powerReach, powerScale } from '../power.js';
 import { STATION_COLS } from './shared.js';
 
 /** 第二遍行的位置会有一点出入（通道宽窄跟着变），覆盖按半径少 1 格算 */
@@ -33,6 +33,7 @@ export function powerHoles(L, opt) {
   const R = L.rows.length;
   if (!lonely.length || !R) return [];
   const { cover } = powerReach('substation', opt.powerOptions);
+  const [kx, ky] = powerScale('substation', L, { ...opt.powerOptions, maxWidth: opt.maxWidth, maxHeight: opt.maxHeight }); // 覆盖按椭圆（power.js）
   const r2 = (cover - MARGIN) ** 2;
   const rmax = Math.sqrt(r2) + 1; // 按桶找目标的外框比半径多 1 格，浮点误差漏不掉
   const x0 = opt.station ? STATION_COLS : opt.leftMargin; // 生产区第一列
@@ -100,7 +101,7 @@ export function powerHoles(L, opt) {
     trow[i] = r;
     if (Number.isInteger(r) && r >= 0 && r < R) rowT[r].push(i);
   }
-  const covers = (sx, sy, i, dx) => (tx[i] + dx - sx) ** 2 + (ty[i] - sy) ** 2 <= r2;
+  const covers = (sx, sy, i, dx) => (kx * (tx[i] + dx - sx)) ** 2 + (ky * (ty[i] - sy)) ** 2 <= r2;
 
   // 分桶：grid[by][bx] 是目标号的数组，slot 是目标在桶里的下标；不进桶的在 extra 里
   const inGrid = (i) => Math.abs(tx[i]) <= GRID_MAX && Math.abs(ty[i]) <= GRID_MAX;
@@ -241,7 +242,7 @@ export function powerHoles(L, opt) {
   };
   const pairs = (i, d) => {
     if (tx[i] - sMax > rmax || sMin - tx[i] > rmax) return;
-    for (let h2 = 0; h2 < R; h2++) if ((ty[i] - cy[h2]) ** 2 <= r2) for (const s of rowP[h2]) if (covers(s.x, cy[h2], i, 0)) cnt[i] += d;
+    for (let h2 = 0; h2 < R; h2++) if ((ky * (ty[i] - cy[h2])) ** 2 <= r2) for (const s of rowP[h2]) if (covers(s.x, cy[h2], i, 0)) cnt[i] += d;
   };
   const moving = new Uint8Array(N);
   for (;;) {
@@ -251,8 +252,9 @@ export function powerHoles(L, opt) {
     let best = null;
     for (let h = 0; h < R; h++) {
       const dy = cy[h] - ty[t];
-      if (dy * dy > r2) continue;
-      const reach = Math.sqrt(r2 - dy * dy);
+      const ey = ky * dy;
+      if (ey * ey > r2) continue;
+      const reach = Math.sqrt(r2 - ey * ey) / kx;
       const n = F[h].length;
       let k = -1;
       let x = NaN;

@@ -4,7 +4,7 @@
 // 工厂碰撞框不重叠、分拣器不在同一列占同一格就行。分拣器、供电设施的判法照独立检查（src/emit/check.js）；
 // 工厂的框取独立检查的框和游戏的建造盒里大的（GAME_FOOT）。
 // 排法：同一种机器排成一行（中心对齐、靠左），一行排满或换了机器就另起一行，每行往下贴到不撞为止
-import { latZone, powerApart, powerCells, substationPad, STATION_CLEAR, STATION_EW } from '../gamedata.js';
+import { latZone, widestEW, powerApart, powerCells, substationPad, STATION_CLEAR, STATION_EW } from '../gamedata.js';
 import { latProbe } from '../emit/latitude.js';
 import { yawOf, turnYaw as turn, colliderBox, boxesOverlap as overlap } from '../rules/geometry.js';
 import { POWER, powerReach } from '../plan/power.js';
@@ -42,10 +42,11 @@ const HIGH_LAT = new Set([2309, 2317, 2308]); // 高纬度间距展开时东西�
 // 两台东西挨着的贴到哪个纬度都不撞。HIGH_LAT 照旧由 wide 管（左栏的高纬度间距）
 const LAT_MIN = 0.82;
 /**
- * 排法的纬度设定（下面 wide 参数传的）：true / false 是老的「高纬度间距展开」开关；{ ew } 是按「建设纬度」那一档排
- * （opt.lat，gamedata.js 的 latZone：东西向按那档最窄的格 ew，所有工厂的建造盒都按它放宽，不再另外展开化工厂、精炼厂；放供电照建造盒查）
+ * 排法的纬度设定（下面 wide 参数传的）：true / false 是老的「高纬度间距展开」开关；{ ew, pex } 是按「建设纬度」那一档排
+ * （opt.lat，gamedata.js 的 latZone：东西向按那档最窄的格 ew，所有工厂的建造盒都按它放宽，不再另外展开化工厂、精炼厂；放供电照建造盒查；
+ * 供电的覆盖、连接东西向按那档最宽的格 pex 判椭圆，gamedata.js 的 widestEW，图多高都够）
  */
-const geoOf = (opt) => (opt.lat ? { ew: (typeof opt.lat === 'object' ? opt.lat : latZone(opt.lat)).ew } : !!opt.wide);
+const geoOf = (opt) => (opt.lat ? ((z) => ({ ew: z.ew, pex: widestEW(z, 1) }))(typeof opt.lat === 'object' ? opt.lat : latZone(opt.lat)) : !!opt.wide);
 /**
  * 工厂的框：独立检查的框（check.js 的 box）和游戏的建造盒取大的；wide：高纬度间距展开（HIGH_LAT 东西向两边各宽 1 格）或 { ew }（geoOf）；
  * lat：游戏的建造盒东西向按 LAT_MIN（按纬度区排时按那档的 ew）放宽（排机器用；供电选址、外框照原来的框）。中心、宽高
@@ -669,7 +670,7 @@ function swapSites(r, reach, used) {
 function planSites(r, type, wide) {
   const power = new Set([POWER.substation.itemId, TOWER]);
   const B = r.buildings.filter((b) => !power.has(b.itemId));
-  const { cover, half, targets, free, box } = siteChecker(B, r.keepOut ?? (() => false), type, wide);
+  const { cover, ex, half, targets, free, box } = siteChecker(B, r.keepOut ?? (() => false), type, wide);
   const inBox = ([x, y]) => x - half >= box.x0 - EPS && x + half <= box.x1 + EPS && y - half >= box.y0 - EPS && y + half <= box.y1 + EPS;
   const cands = [];
   // 空地只要机器堆（连分拣器）外头的：短行右头的空余重排时会被顶掉的块塞掉，不算
@@ -689,7 +690,7 @@ function planSites(r, type, wide) {
   let left = targets.length;
   const gain = ([x, y]) => {
     let n = 0;
-    for (let t = 0; t < targets.length; t++) if (alive[t] && (targets[t].x - x) ** 2 + (targets[t].y - y) ** 2 <= cover * cover) n++;
+    for (let t = 0; t < targets.length; t++) if (alive[t] && (ex * (targets[t].x - x)) ** 2 + (targets[t].y - y) ** 2 <= cover * cover) n++;
     return n;
   };
   const chosen = [];
@@ -704,7 +705,7 @@ function planSites(r, type, wide) {
     if (!best) break;
     chosen.push(best.at);
     if (best.key != null) before.add(best.key);
-    for (let t = 0; t < targets.length; t++) if (alive[t] && (targets[t].x - best.at[0]) ** 2 + (targets[t].y - best.at[1]) ** 2 <= cover * cover) alive[t] = 0, left--;
+    for (let t = 0; t < targets.length; t++) if (alive[t] && (ex * (targets[t].x - best.at[0])) ** 2 + (targets[t].y - best.at[1]) ** 2 <= cover * cover) alive[t] = 0, left--;
   }
   return before.size ? { before, seeds: chosen } : null;
 }
@@ -1105,7 +1106,7 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
   };
   const half = id === 2212 ? 1.5 : 0.5;
   const box = footprint(B, wide);
-  return { id, cover, link, half, targets, owner, free, range: { x0, x1, y0, y1 }, box };
+  return { id, cover, link, ex: wide?.pex ?? 1, half, targets, owner, free, range: { x0, x1, y0, y1 }, box };
 }
 /**
  * 供电（type：tesla 电力感应塔 / substation 卫星配电站，POWER）：覆盖每台工厂（中心）、每根分拣器（取料那头，game-rules 第 33 条）、每台喷涂机、
@@ -1115,7 +1116,8 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
  * keyOf：建筑 → 块的编号（missed 里记，定点留空位用）；seeds：规划好的位置（planSites），放得下的先放上，剩下的再贪心
  */
 function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map(), seeds = []) {
-  const { id, cover, link, half, targets, owner, free, range: { x0, x1, y0, y1 }, box } = siteChecker(B, keepOut, type, wide, keyOf);
+  const { id, cover, link, ex, half, targets, owner, free, range: { x0, x1, y0, y1 }, box } = siteChecker(B, keepOut, type, wide, keyOf);
+  const d2 = (p, q) => (ex * (p[0] - q[0])) ** 2 + (p[1] - q[1]) ** 2; // 覆盖、连接东西向乘 ex（按纬度区排时，siteChecker）
   const cands = [];
   const pad = id === 2212 ? 3 : 1;
   for (let x = Math.floor(x0) - pad; x <= Math.ceil(x1) + pad; x++) for (let y = Math.floor(y0) - pad; y <= Math.ceil(y1) + pad; y++) if (free(x, y)) cands.push([x, y]);
@@ -1137,7 +1139,7 @@ function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map()
   const withinOf = (al, [x, y], fn) => {
     for (let i = Math.floor((x - cover) / S); i <= Math.floor((x + cover) / S); i++)
       for (let j = Math.floor((y - cover) / S); j <= Math.floor((y + cover) / S); j++)
-        for (const t of buckets.get(`${i},${j}`) ?? []) if (al[t] && (targets[t].x - x) ** 2 + (targets[t].y - y) ** 2 <= cover * cover) fn(t);
+        for (const t of buckets.get(`${i},${j}`) ?? []) if (al[t] && (ex * (targets[t].x - x)) ** 2 + (targets[t].y - y) ** 2 <= cover * cover) fn(t);
   };
   const within = (c, fn) => withinOf(alive, c, fn);
   const gain = (c) => {
@@ -1239,7 +1241,7 @@ function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map()
     for (const st = [0]; st.length; ) {
       const a = chosen[st.pop()];
       chosen.forEach((b, j) => {
-        if (!seen.has(j) && (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 <= link * link) {
+        if (!seen.has(j) && d2(a, b) <= link * link) {
           seen.add(j);
           st.push(j);
         }
@@ -1249,12 +1251,12 @@ function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map()
     let bestPair = null;
     for (const i of seen) for (let j = 0; j < chosen.length; j++) {
       if (seen.has(j)) continue;
-      const d = (chosen[i][0] - chosen[j][0]) ** 2 + (chosen[i][1] - chosen[j][1]) ** 2;
+      const d = d2(chosen[i], chosen[j]);
       if (!bestPair || d < bestPair.d) bestPair = { i, j, d };
     }
     const [a, b] = [chosen[bestPair.i], chosen[bestPair.j]];
     const near = (p) => (p[0] - (a[0] + b[0]) / 2) ** 2 + (p[1] - (a[1] + b[1]) / 2) ** 2;
-    const both = (p) => (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2 <= link * link && (p[0] - b[0]) ** 2 + (p[1] - b[1]) ** 2 <= link * link;
+    const both = (p) => d2(p, a) <= link * link && d2(p, b) <= link * link;
     const mid = cands.filter((p) => ok(p) && inBox(p) && both(p)).sort((p, q) => near(p) - near(q))[0] ?? cands.filter(ok).sort((p, q) => near(p) - near(q))[0];
     if (!mid) break;
     chosen.push(mid);

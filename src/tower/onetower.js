@@ -16,7 +16,7 @@
 // 南 6/7/8 在 x = −1/0/+1，东 9/10/11 在 y = −1/0/+1。用户的两张原图都用了南北两侧的口，位置和这张表一样。
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION, stationSettings } from '../emit/blueprint.js';
-import { recipe as recipeOf, recipesProducing, item, factory, SPRAY_LEVELS, PILE_SORTER_TECH, slotPoint, powerApart, powerCells, substationPad, powerHugs, STATION_CLEAR, STATION_EW, SUBSTATION_GAP, SUBSTATION_EW, latZone, LAT_ZONE_KEYS, GAME_BOXES, LEVEL_M, BELT_BALL, CELL_M, STATION_GAP, STATION_GAP_PLS, EXTRA_MODELS } from '../gamedata.js';
+import { recipe as recipeOf, recipesProducing, item, factory, SPRAY_LEVELS, PILE_SORTER_TECH, slotPoint, powerApart, powerCells, substationPad, powerHugs, STATION_CLEAR, STATION_EW, SUBSTATION_GAP, SUBSTATION_EW, latZone, widestEW, LAT_ZONE_KEYS, GAME_BOXES, LEVEL_M, BELT_BALL, CELL_M, STATION_GAP, STATION_GAP_PLS, EXTRA_MODELS } from '../gamedata.js';
 import { SORTER_SPEED } from '../plan/sorters.js';
 import { pileOnce, slotsOf } from '../plan/piling.js';
 import { powerReach } from '../plan/power.js';
@@ -80,6 +80,9 @@ function optionsOf(o) {
   const zk = zoneOfOpts(x);
   x.geoZone = zk; // 工厂几何按哪档
   x.ew = zk ? latZone(zk).ew : 1; // 东西向最窄的格宽（赤道的几分之几）
+  // 供电东西向按那档最宽的格（几份叠成一张时图高不定，按哪条带都够），覆盖、连接按椭圆（plan/power.js 的 powerScale）；
+  // 只给了 latitude 'high'（贴到哪都行，几何按极地）按到极地为止所有带里最宽的
+  x.powerEw = x.zone ? widestEW(x.zone, 1) : zk ? Math.max(...LAT_ZONE_KEYS.map((k) => widestEW(k, 1))) : 1;
   x.limits = x.zone && x.zoneCap !== false ? latZone(x.zone) : null; // 图高、图宽的上限（只在给了 zone、没说 zoneCap: false 时；网页左栏的两档不封，gamedata.js 的 freeZone）
   // 满载找上限时图宽不超过那档纬度一圈的格数（fullTower），慢的工厂排成比星球一圈还长的就不算排得下
   if (Number(x.fullCells) > 0) x.limits = { ...(x.limits ?? { name: latZone(x.zone ?? 'equator').name, rows: Infinity }), cells: Math.min(x.limits?.cells ?? Infinity, Number(x.fullCells)) };
@@ -836,8 +839,8 @@ function placePower(d, g, o) {
   for (const pl of d.pilers) targets.push({ x: pl.x, y: pl.y, own: null }); // 自动集装机要通电
   for (const c of d.coaters) targets.push({ x: c.x, y: c.y, own: null });
   // 卫星配电站先试排成整齐的几行 × 几列（同一行的 y 一样、同一列的 x 一样，大致等距）；盖不全或比贪心多出太多才照贪心挑
-  const got0 = greedy(targets, cands, cover, link, (a, b) => powerApart(itemId, itemId, a.x - b.x, a.y - b.y));
-  const tidy = type === 'substation' ? lattice(targets, cands, cover, link) : null;
+  const got0 = greedy(targets, cands, cover, link, (a, b) => powerApart(itemId, itemId, a.x - b.x, a.y - b.y), o.powerEw);
+  const tidy = type === 'substation' ? lattice(targets, cands, cover, link, o.powerEw) : null;
   const useTidy = !!tidy && (!got0 || tidy.length <= got0.length + TIDY_EXTRA);
   const got = useTidy ? tidy : got0;
   if (!got) return null;
@@ -889,8 +892,8 @@ const FACE_PORTS = 3; // 份数一样时旧排法要比面对面双排少用几�
  * 同一列上下隔够 SUBSTATION_GAP、同一行左右隔够 SUBSTATION_EW，相邻的行、列都在连线距离以内（网格连通）。
  * 座数不比最少的多出 TIDY_EXTRA 座里，挑行、列间距最匀的，再挑座数少、离等分点近的。返回 cands 的下标或 null
  */
-function lattice(targets, cands, cover, link) {
-  const near = within(targets, cover);
+function lattice(targets, cands, cover, link, ex = 1) {
+  const near = within(targets, cover, ex);
   const W = (targets.length + 31) >> 5;
   const at = new Map(); // "x,y" → cands 下标（只要空地上的，不顶掉工厂）
   const byY = new Map(); // y → 这一行能放的 x（从小到大）
@@ -922,7 +925,7 @@ function lattice(targets, cands, cover, link) {
   const spread = (v) => (v.length < 3 ? 0 : Math.max(...v.slice(1).map((x, i) => x - v[i])) - Math.min(...v.slice(1).map((x, i) => x - v[i])));
   /** X、Y 这张网格行不行：间距、连线、全盖到；行的话返回下标 */
   const tryGrid = (X, Y) => {
-    if (X.some((x, j) => j && (x - X[j - 1] < SUBSTATION_EW || x - X[j - 1] > link))) return null;
+    if (X.some((x, j) => j && (x - X[j - 1] < SUBSTATION_EW || ex * (x - X[j - 1]) > link))) return null;
     const got = new Uint32Array(W);
     const idx = [];
     for (const x of X) for (const y of Y) {
@@ -1000,9 +1003,10 @@ function lattice(targets, cands, cover, link) {
   return ok[0]?.idx ?? null;
 }
 
-const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
-/** pts 里离 c 不超过 r 的下标：按 r 见方的格子分桶，只看周围 9 个桶 */
-function within(pts, r) {
+/** 两点距离的平方：东西向乘 ex（东西向一格是赤道的几倍，按椭圆判覆盖、连接） */
+const d2 = (a, b, ex = 1) => (ex * (a.x - b.x)) ** 2 + (a.y - b.y) ** 2;
+/** pts 里离 c 不超过 r 的下标（东西向乘 ex）：按 r 见方的格子分桶，只看周围 9 个桶 */
+function within(pts, r, ex = 1) {
   const key = (x, y) => `${Math.floor(x / r)},${Math.floor(y / r)}`;
   const buckets = new Map();
   pts.forEach((p, j) => {
@@ -1014,7 +1018,7 @@ function within(pts, r) {
     const bx = Math.floor(c.x / r);
     const by = Math.floor(c.y / r);
     const out = [];
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of buckets.get(`${bx + dx},${by + dy}`) ?? []) if (d2(c, pts[j]) <= r * r) out.push(j);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of buckets.get(`${bx + dx},${by + dy}`) ?? []) if (d2(c, pts[j], ex) <= r * r) out.push(j);
     return out;
   };
 }
@@ -1023,12 +1027,12 @@ function within(pts, r) {
  * 选上的彼此连得上（link），最后倒序删掉去掉了也不缺的。补不全返回 null。
  * 增益只会越选越小，用惰性更新：堆顶那个重算一遍还最大就选它
  */
-function greedy(targets, cands, cover, link, apart) {
+function greedy(targets, cands, cover, link, apart, ex = 1) {
   const c2 = cover * cover;
   const pick = new Uint8Array(cands.length);
   const picked = [];
   const ownIdx = targets.map((t) => t.own);
-  const near = within(targets, cover);
+  const near = within(targets, cover, ex);
   const nbr = cands.map((c) => near(c));
   const cnt = new Int32Array(targets.length);
   const deadOwn = new Set();
@@ -1073,7 +1077,7 @@ function greedy(targets, cands, cover, link, apart) {
     const todo = [...reached];
     while (todo.length) {
       const a = todo.pop();
-      for (const b of list) if (!reached.has(b) && d2(cands[a], cands[b]) <= l2) { reached.add(b); todo.push(b); }
+      for (const b of list) if (!reached.has(b) && d2(cands[a], cands[b], ex) <= l2) { reached.add(b); todo.push(b); }
     }
     return reached;
   };
@@ -1088,10 +1092,10 @@ function greedy(targets, cands, cover, link, apart) {
     for (let i = 0; i < cands.length; i++) {
       if (pick[i] || cands[i].own != null) continue;
       let a = Infinity;
-      for (const j of reached) a = Math.min(a, d2(cands[i], cands[j]));
+      for (const j of reached) a = Math.min(a, d2(cands[i], cands[j], ex));
       if (a > l2) continue;
       let b = Infinity;
-      for (const j of rest) b = Math.min(b, d2(cands[i], cands[j]));
+      for (const j of rest) b = Math.min(b, d2(cands[i], cands[j], ex));
       if (Math.max(a, b) < score && picked.every((k) => apart(cands[i], cands[k]))) [best, score] = [i, Math.max(a, b)];
     }
     if (best < 0) return null;
@@ -1101,7 +1105,7 @@ function greedy(targets, cands, cover, link, apart) {
   // 倒序删多余的（删了以后：活着的目标都还盖得住、还连成一片）
   const coveredAll = (list) => {
     const dead = new Set(list.flatMap((i) => (cands[i].own != null ? [cands[i].own] : [])));
-    return targets.every((t) => (t.own != null && dead.has(t.own)) || list.some((i) => d2(cands[i], t) <= c2));
+    return targets.every((t) => (t.own != null && dead.has(t.own)) || list.some((i) => d2(cands[i], t, ex) <= c2));
   };
   for (let i = cands.length - 1; i >= 0; i--) {
     if (!pick[i]) continue;

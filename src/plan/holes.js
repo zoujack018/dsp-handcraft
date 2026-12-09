@@ -2,6 +2,7 @@
 // 搜索阶段不真的接线（A* 太慢），只估两件事：把每座站放进布局里或贴在边上要多占多少面积，
 // 以及站离它要接的出入口有多远。计入成本后，退火会主动在出入口附近留出 7×7 的空地。
 import { STATION_GAP, stationSpan, realItem, stationEwRatio } from '../gamedata.js';
+import { avoidClash } from './avoid.js';
 import { keepFreeSlot, stationItemCap, zoneEw } from './layout/shared.js';
 
 const SIZE = 7;
@@ -42,9 +43,11 @@ export function stationGroups(ports, axis = 'x', slots = null) {
 
 /**
  * @param {*} L route() 的中间结果：pos, rowCy, segments, legs, ports, sorterList, width, height
+ * avoid：块外的物流站（plan/avoid.js，同这张布局的坐标），估的站位当它们是已经放了的站，type 是这块自己的站（'pls' / 'ils'）
+ * west：不接站的物品（真实编号的数组，routeOptions.westItems），它们的口不估站
  * @returns {{cost: number, growth: number, dist: number, sites: {x: number, y: number}[]}}
  */
-export function stationHoles(L, { pad = SIZE + 2, distWeight = 1, slots = null } = {}) {
+export function stationHoles(L, { pad = SIZE + 2, distWeight = 1, slots = null, avoid = null, type = 'ils', west = null } = {}) {
   const W = L.width;
   const H = L.height;
   const X0 = -pad;
@@ -110,14 +113,16 @@ export function stationHoles(L, { pad = SIZE + 2, distWeight = 1, slots = null }
   const taken = [];
   // 两座站至少隔 STATION_GAP 格（东西向按最窄格宽折算，gamedata.js 的 stationSpan），自然也就不重叠
   const ewSt = stationEwRatio(zoneEw(L)); // 按纬度区排、那区比 STATION_EW_RATIO 还窄（极地）时按那区折算
-  const clash = (x, y) => taken.some((t) => stationSpan(t.x - x, t.y - y, ewSt) < STATION_GAP);
+  const outside = avoid?.length ? avoidClash(avoid, type, ewSt) : null;
+  const clash = (x, y) => taken.some((t) => stationSpan(t.x - x, t.y - y, ewSt) < STATION_GAP) || (outside !== null && outside(x, y));
   let bx0 = 0;
   let by0 = 0;
   let bx1 = W - 1;
   let by1 = H - 1;
   let growth = 0;
   let dist = 0;
-  const groups = stationGroups(L.ports, W >= H ? 'x' : 'y', slots);
+  // 不接站的物品（routeOptions.westItems：跨线蓝图块间的物品，拼的时候改接到块的西边，plan/crossline.js）不占站
+  const groups = stationGroups(west ? L.ports.filter((p) => !west.includes(realItem(p.itemId))) : L.ports, W >= H ? 'x' : 'y', slots);
   // 候选站心 (gx, gy) 一共 PW × PH 个。到出入口的距离能按横、竖拆开：d = DX[gx] + DY[gy]（坐标都是整格，换个加法顺序结果不变）。
   // 一行里面积增量至少是只往竖向扩的那一份，于是每行有个便宜的成本下界 RL[gy]：从下界最小的行往两边扫，下界已经比当前最好还大的行整行跳过。
   // 选中的仍是「成本最小、同成本取逐行逐格扫描时最先遇到的」那一格，和逐格全扫一样；是否和已放的站太近只在它要当选时才查。

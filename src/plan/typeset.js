@@ -6,7 +6,7 @@
 // 奇数行反过来铺（蛇形）：断开的组两段上下挨着。搜索只改队的顺序和行宽，走线、打分、出蓝图、检查照旧用主干内核的。
 // 初始顺序用谱排序：按组之间的物品流建图，拉普拉斯矩阵第二小特征值的特征向量（Fiedler 向量）给每组一个坐标，上下游挨得近。
 import { layers } from './graph.js';
-import { BELT_SPEED } from '../gamedata.js';
+import { BELT_SPEED, realItem } from '../gamedata.js';
 import { DEFAULTS, STATION_SLOTS } from './route.js';
 import { lankyWidth } from './layout/shared.js';
 import { pileCapOf } from './piling.js';
@@ -31,7 +31,7 @@ export function blockCaps(graph, ro = {}, piled = false) {
     let n = Infinity;
     for (const o of g.outputs) if (o.perFactory > 0) n = Math.min(n, itemCap / o.perFactory);
     for (const it of graph.items.values())
-      for (const c of it.consumers) if (c.to === g.id && c.rate > 0) n = Math.min(n, (it.producer === 'RAW' ? rawCap : itemCap) / (c.rate / g.count));
+      for (const c of it.consumers) if (c.to === g.id && c.rate > 0) n = Math.min(n, (it.producer === 'RAW' && !ro.pileRaw?.includes(it.itemId) ? rawCap : itemCap) / (c.rate / g.count));
     caps.set(g.id, Math.max(1, Math.floor(n + 1e-9)));
   }
   caps.beltCap = Math.max(beltCap, sorterCap); // 分身单元按带切（unitsOf）要用：只切产物
@@ -144,7 +144,7 @@ export function stationEstimate(graph, ro = {}) {
   let belts = 0;
   for (const it of graph.items.values()) {
     const rate = it.producer === 'RAW' ? it.rate : it.consumers.reduce((a, c) => a + (c.to === 'OUT' ? c.rate : 0), 0);
-    if (!(rate > 0)) continue;
+    if (!(rate > 0) || ro.westItems?.includes(realItem(it.itemId))) continue; // 不接站的物品（routeOptions.westItems）不占站
     items++;
     belts += Math.ceil(rate / (it.producer === 'RAW' ? rawCap : beltCap) - 1e-9);
   }

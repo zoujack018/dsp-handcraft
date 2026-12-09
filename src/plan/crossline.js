@@ -1,0 +1,1148 @@
+// 跨线蓝图（高纬度图太高时，跨 46.8° 那条分割线排成两区）：先按图高把产线分成线南、线北两块，各排各的，块间的物品用带子在西边主干里过线。
+//
+// 为什么先分块：排完一整张再切，能放分割线的行很少（通道里的分拣器跨过轨道伸到两边的工厂，配电站、物流站也常在通道里），
+// 过线的带子还要横着挪十几到几十格（线北格子宽，线南第 x 列对线北第 r·x 列）。分成两块各排，块和块之间天然是干净的，
+// 块间的物品都走西边，过线的列挨着放在西边，过线的带子错开最多 0.25 格（游戏规则第 52 条，用户 2026/12/07 实测到半格都通）。
+// 两块排出来的疏密不一样（线北 25 行窄，站、通道占得多），按估的面积分常常一块宽得多：balanceCross 按排出来的疏密换个分法再排，挑外框最小的。
+// 宽按贴上去的比：线北一格比线南宽（46.8° 那条线 4/3），格数一样时线北往东伸出去（crossFrame）。
+import buildingsData from '../../data/Buildings.json' with { type: 'json' };
+import { toStr } from '../vendor/codec/parser.js';
+import { calculate } from '../calc/calculator.js';
+import { item, factory, realItem, powerCells, diskReach, crossBands, latZone, BELT_IDS, STATION_GAP } from '../gamedata.js';
+import { translateLayout } from './coordinates.js';
+import { obstacles, pathfind, withBudget, CUT, dirIndex, DIRS } from './stations.js';
+import { zoneEw } from './layout/shared.js';
+import { chainTiles } from '../emit/blueprint.js';
+import { inDiskBand } from '../rules/power.js';
+
+const BANDS_468 = crossBands(['mid', 'high']);
+/** 46.8° 那条线（用户 2026/12/08：跨线一律跨这条）：线南 800 格那条带 50 行，线北 600 格那条带 25 行；ew 是那条带最窄（靠北的边）的格宽，赤道的几分之几 */
+export const LINE_468 = { lat: 46.8, south: { rows: 50, cells: 800, ew: BANDS_468.south.ew }, north: { rows: 25, cells: 600, ew: BANDS_468.north.ew } };
+
+/** 一台工厂大概占多少格（排进行里的宽 × 本体加上下的边，再加通道的一份），只用来按面积分块 */
+function footprint(factoryId) {
+  const f = factory(factoryId);
+  return f.pitch * (f.bodyBelow + f.bodyAbove + 1 + 2);
+}
+
+/** 分块用的数：计算器的组（从目标往下排）、每组估的面积、整条线的流（副产物不算） */
+function splitBase(input) {
+  const calc = calculate(input);
+  const units = calc.units;
+  const area = new Map(units.map((u) => [u.id, u.count * footprint(u.factoryId)]));
+  const total = units.reduce((a, u) => a + area.get(u.id), 0);
+  return { calc, units, real: calc.flows.filter((f) => !f.byproduct), area, total };
+}
+
+/** 线北是 north 那几组时块间来往的物品（原料、最终产物不算） */
+function crossingOf(real, north) {
+  const items = new Set();
+  for (const f of real) {
+    if (f.from === 'RAW' || f.to === 'OUT') continue;
+    if (north.has(f.from) !== north.has(f.to)) items.add(f.itemId);
+  }
+  return items;
+}
+
+/** 线北取前 k 组的每一种分法（k = 1 … 组数 − 1）：{ k, share（估的面积占比）, north, south（两块估的面积）, crossing: [物品编号] } */
+function candidatesOf({ units, real, area, total }) {
+  const out = [];
+  let acc = 0;
+  const north = new Set();
+  for (let k = 1; k < units.length; k++) {
+    north.add(units[k - 1].id);
+    acc += area.get(units[k - 1].id);
+    out.push({ k, share: acc / total, north: acc, south: total - acc, crossing: [...crossingOf(real, north)] });
+  }
+  return out;
+}
+
+/** 同 candidatesOf，从 calculate() 的参数算 */
+export const splitCandidates = (input) => candidatesOf(splitBase(input));
+
+/**
+ * 按图高分两块：线北一块（离最终产物近的那些组）、线南一块（其余，含冶炼）。计算器的组是从目标往下排的，
+ * 线北取前 k 组；k 挑估的面积占比落在 share 附近（两块排成一样宽时线北占 北行数 ÷ 两边行数之和）、块间来往的物品最少的那个。
+ * 返回 { k, south, north, crossing: [物品编号], share }，south / north 是 { groups, machines, area, targets, inputs, input }（input 是这一块自己的 calculate() 参数，同 modules.js）；
+ * 只有一组、分不开时返回 null。按纬度区排的（input.zone）：哪一块那条带最窄的格（line 的 ew）也不比赤道那区窄，那块按赤道那区排
+ * （东西向排得紧；那条带的格只会更宽，建筑只会离得更远）：46.8° 那条线北边 600 格那条带最窄 0.937，赤道那区按 0.918 排
+ */
+export function splitByHeight(input, line = LINE_468, { band = 0.08 } = {}) {
+  const base = splitBase(input);
+  const k = defaultK(candidatesOf(base), line, band);
+  return k == null ? null : splitFrom(input, base, k, line);
+}
+
+/** 线北取前 k 组的那种分法（同 splitByHeight 的返回）；k 不在 1 … 组数 − 1 里返回 null */
+export function splitAt(input, k, line = LINE_468) {
+  const base = splitBase(input);
+  return k >= 1 && k < base.units.length ? splitFrom(input, base, k, line) : null;
+}
+
+/** splitByHeight 挑的 k：估的面积占比在 want ± band 里（一个都没有时取刚超过的那个）、块间物品最少，一样少取占比近的 */
+function defaultK(cands, line, band) {
+  const want = line.north.rows / (line.north.rows + line.south.rows);
+  let best = null;
+  for (const c of cands) {
+    if (Math.abs(c.share - want) > band && !(best === null && c.share > want + band)) continue;
+    const score = c.crossing.length * 1000 + Math.abs(c.share - want) * 100;
+    if (!best || score < best.score) best = { k: c.k, score };
+  }
+  return best?.k ?? null;
+}
+
+/** 线北取前 k 组时两块各是什么（splitByHeight 的返回） */
+function splitFrom(input, { calc, units, real, area, total }, k, line) {
+  let acc = 0;
+  for (let i = 0; i < k; i++) acc += area.get(units[i].id);
+  const northIds = new Set(units.slice(0, k).map((u) => u.id));
+  const cross = crossingOf(real, northIds);
+  const goal = new Set(calc.targets.map((t) => t.itemId));
+  const rest = { ...input };
+  delete rest.target;
+  delete rest.rate;
+  const eq = latZone('equator').ew;
+  const zoneOf = (part) => (input.zone && line[part].ew >= eq && latZone(input.zone).ew < eq ? { zone: 'equator' } : null);
+  const block = (inside, part) => {
+    const out = new Map();
+    const inputs = new Set();
+    for (const f of real) {
+      if (inside(f.from) && !inside(f.to)) out.set(f.itemId, (out.get(f.itemId) ?? 0) + f.rate);
+      if (inside(f.to) && !inside(f.from)) inputs.add(f.itemId);
+    }
+    const targets = [...out.entries()].map(([itemId, rate]) => ({ itemId, rate }));
+    const groups = units.filter((u) => inside(u.id));
+    return {
+      groups: groups.map((u) => u.id),
+      machines: groups.reduce((a, u) => a + u.count, 0),
+      area: groups.reduce((a, u) => a + area.get(u.id), 0),
+      targets,
+      inputs: [...inputs],
+      // 喷增产剂只喷整条线最终产物的直接原料：两块都按整条线的最终产物算（同 modules.js）
+      input: { ...rest, ...zoneOf(part), targets: targets.map((t) => ({ target: t.itemId, rate: t.rate })), raw: [...new Set([...(input.raw ?? []).map((n) => item(n).id), ...inputs])], ...(input.spray ? { sprayFor: [...goal] } : null) },
+    };
+  };
+  return {
+    k,
+    north: block((id) => northIds.has(id), 'north'),
+    south: block((id) => id !== 'RAW' && id !== 'OUT' && !northIds.has(id), 'south'),
+    crossing: [...cross],
+    share: +(acc / total).toFixed(3),
+  };
+}
+
+/**
+ * 块间物品的流量（只给工具报信）：每种块间物品在两块之间走多少、还有多少送去出口（OUT）、从外部（RAW）进。
+ * 后两样不是 0 时，westPorts 把这种物品的口全改接到西边，送去出口、从外部进的那份也跟着过了线（还没分开接）
+ */
+export function crossShares(input, split) {
+  const flows = calculate(input).flows.filter((f) => !f.byproduct);
+  const north = new Set(split.north.groups);
+  const south = new Set(split.south.groups);
+  const inside = (id) => north.has(id) || south.has(id);
+  const out = {};
+  for (const it of split.crossing) {
+    const r = { between: 0, out: 0, raw: 0 };
+    for (const f of flows) {
+      if (f.itemId !== it) continue;
+      if ((north.has(f.from) && south.has(f.to)) || (south.has(f.from) && north.has(f.to))) r.between += f.rate;
+      else if (f.to === 'OUT' && inside(f.from)) r.out += f.rate;
+      else if (f.from === 'RAW' && inside(f.to)) r.raw += f.rate;
+    }
+    out[it] = r;
+  }
+  return out;
+}
+
+const k2 = (x, y) => `${x},${y}`;
+const k3 = (x, y, z) => `${x},${y},${z}`;
+const sameXY = (a, b) => a[0] === b[0] && a[1] === b[1];
+/** 从 a 水平走到相邻的 b 是哪个方向（DIRS 的下标）；同一格（竖直升降）或不相邻返回 4（不要求） */
+const stepDir = (a, b) => {
+  const d = dirIndex(Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1]));
+  return d >= 0 && Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) === 1 ? d : 4;
+};
+
+/** 西边接线的寻路预算（同接站，plan/stations.js 的 ATTACH_BUDGET） */
+const WEST_BUDGET = 240000;
+
+/**
+ * 改接到西边时挡路的东西：obstacles（工厂、分拣器、各条带、喷涂保护区）之外，还有物流站的站身、增产剂带、喷涂机和集装机那几格
+ * （同 plan/reroute.js 的挡法）、供电设施（所有高度都不走，卫星配电站顶盘那一圈那几层也不走）。
+ * 半层的带子（z 0.5、1.5…，接站之后落地、重走出来的坡）寻路的格子里没有：把它上面那一整层挡住，新带子能从下面的地面过
+ * （半层以上的带子不挡地面带，game-rules 第 38 条），不会在它那一格原地升降、从它半中腰穿过去。
+ * 西边出口那一列（第 0 列）整列挡住：那一列只放出口那一节，接线不沿着它走，主干从西边接进来时不和别的东西挤。
+ * freed：拆掉的站线在地面的格子（k2，已经按西边让出的列挪过）：分拣器从那儿头顶跨过去也不挡地面（拆之前那儿就是一节地面带，
+ * 分拣器只和分拣器撞，game-rules 第 35 条），新接线可以照旧走
+ */
+function westBlockers(L, top, freed = null) {
+  const O = obstacles(L);
+  if (freed) for (const c of freed) O.ground.delete(c);
+  const solid = (x, y) => O.solid.add(k2(x, y));
+  for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) solid(st.x + dx, st.y + dy);
+  for (const pl of L.proLines || []) for (const [x, y, z] of pl.cells) O.belts.add(k3(x, y, z));
+  for (const c of L.coaters || []) {
+    const dx = Math.sign(c.x - c.ix);
+    const dy = Math.sign(c.y - c.iy);
+    const z0 = c.z ?? 0;
+    for (const k of [-1, 0, 1]) for (let z = Math.floor(z0); z <= z0 + 2; z++) O.belts.add(k3(c.x + k * dx, c.y + k * dy, z));
+  }
+  for (const q of L.pilers || []) for (const k of [-1, 0, 1]) solid(q.x + k * q.dx, q.y + k * q.dy);
+  if (L.power?.nodes?.length) {
+    const id = L.power.itemId;
+    const r = diskReach(zoneEw(L) ?? 1);
+    for (const n of L.power.nodes) {
+      for (const [x, y] of powerCells(id, n.x, n.y)) solid(x, y);
+      if (id === 2212) for (let z = 1; z <= top; z++) if (inDiskBand(z)) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O.belts.add(k3(n.x + dx, n.y + dy, z));
+    }
+  }
+  for (const k of [...O.belts]) {
+    const [x, y, z] = k.split(',').map(Number);
+    if (!Number.isInteger(z)) O.belts.add(k3(x, y, Math.ceil(z)));
+  }
+  for (let y = 0; y < L.height; y++) solid(0, y);
+  return O;
+}
+
+/** 重数带子（同 cropToContent 的数法，不裁边：裁边不看供电设施，会把往外加的地裁掉） */
+function recountBelts(L) {
+  L.belts = 0;
+  L.airBelts = 0;
+  for (const ch of L.chains) {
+    const t = chainTiles(L, ch);
+    for (const path of [t.main, ...t.extra]) {
+      L.belts += path.length;
+      L.airBelts += path.filter((p) => p[2] > 0).length;
+    }
+  }
+  for (const pl of L.proLines || []) {
+    L.belts += pl.cells.length;
+    L.airBelts += pl.cells.filter((c) => c[2] > 0).length;
+  }
+  L.belts += (L.pilers || []).length;
+}
+
+/**
+ * 块间物品改接到块的西边（跨线蓝图，西边主干接它们）：source 是排好的一块（接了物流站，station.place 'edge'），itemIds 是块间物品（真实编号）。
+ * 这些物品的每个口：拆掉站线、站里那一格（站里不剩口的整座站去掉，别的站、口的编号跟着改），再从段头（原料是段首、产物是段尾，
+ * 研究站夹带是带尾）用接站那套寻路（plan/stations.js 的 pathfind：地面、水平高架、原地升降）接到块的西边：西边整张往东让出 m 列，
+ * 第 0 列只放出口那一节（地面），原料从西边那节往东流进来，产物往西流出去。站线上骑着喷涂机、集装机的，那一截连同前后两格留着，
+ * 只把站那头换成接到西边。段头（或留下那截的头）只接它一个、西边让出最多的列也接不到时（四邻都被占、头顶也压着带子，
+ * 原来的站线是用半层的坡接进去的，或者沿着头顶压着别的带子的通道走了一长段），往站那头多留原来的站线（最多 keep 节），
+ * 接到留下那截的头上：留到头一个只接它一个就接得到的那格为止。
+ * 挑出口那一行：离段头近的 tries 行都试，取接线最短的（这几行都接不上时再往远的行一行行试，接上一行就停）；
+ * 一个口接不上先让它先接，还不行西边再多让一列，最多 m 到 maxMargin。
+ * 别的口（原料、成品）、别的东西都不动。
+ * 返回 { layout（改好的一份，source 不动；坐标原点归到 0）, exits: [{ itemId, kind, y, z, leg, rate, kept（多留了几节原来的站线）}]（出口在新布局第 0 列第 y 行第 z 层）,
+ *        failed: [{ itemId, kind, leg, why }]（有接不上的时 layout 是 null）, margin, removed（去掉了几座站） }
+ */
+export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, tries = 12, keep = Infinity } = {}) {
+  const want = new Set(itemIds.map(realItem));
+  const base = structuredClone(source);
+  if (base.rotated) throw new Error('westPorts：竖排（整张转 90°）的布局还不支持');
+  // 供电往左、往下加过地的，设施坐标是负的（出图时整体平移 origin）：先把原点归到 0，后面的坐标都从 0 起
+  const ox = base.origin?.x ?? 0;
+  const oy = base.origin?.y ?? 0;
+  if (ox || oy) translateLayout(base, ox, oy);
+  base.origin = { x: 0, y: 0 };
+  const top = maxLevel ?? (base.noLift ? 0 : 6);
+  const failed = [];
+  for (const pl of base.proLines || []) if (pl.station && want.has(realItem(pl.itemId))) failed.push({ itemId: realItem(pl.itemId), kind: 'spray', leg: null, why: '增产剂带从物流站取这种物品，还不会改接到西边' });
+  // 骑在带子上的喷涂机、集装机
+  const rider = new Set();
+  for (const c of base.coaters || []) rider.add(k3(c.x, c.y, c.z ?? 0));
+  for (const q of base.pilers || []) rider.add(k3(q.x, q.y, 0));
+  const jobs = [];
+  const freed = []; // 拆掉的站线在地面的格子
+  for (const p of base.ports) {
+    if (!want.has(realItem(p.itemId))) continue;
+    const leg = base.legs[p.leg];
+    const chain = base.chains.find((ch) => ch.parts.some((q) => q.leg === p.leg));
+    // 原料的口在链头、产物的口在链尾（出图的 chainTiles 按这个顺序排站线）；不是这样的链不认识
+    const at = chain ? chain.parts.findIndex((q) => q.leg === p.leg) : -1;
+    if (at !== (p.kind === 'in' ? 0 : chain?.parts.length - 1)) {
+      failed.push({ itemId: realItem(p.itemId), kind: p.kind, leg: p.leg, why: '这个口不在它那条带的头（原料）或尾（产物），还不会改接' });
+      continue;
+    }
+    const old = leg.stub ?? [];
+    if (leg.station) {
+      const st = base.stations[leg.station.k];
+      st.ports = st.ports.filter((q) => q.leg !== p.leg);
+    }
+    delete leg.station;
+    delete p.station;
+    delete p.slot;
+    delete leg.stub;
+    // 没有站线时整条链：段头在原料链的头、产物链的尾；过了段头（按寻路的方向，从西边往段头找）链往哪边走
+    const bare = chainTiles(base, chain).main;
+    const head = p.kind === 'in' ? bare[0] : bare[bare.length - 1];
+    const past = p.kind === 'in' ? bare[1] : bare[bare.length - 2];
+    // 站线（存的是从站到段头）上第一个骑着东西的格往站那头退两格（j0），从这里留到段头
+    let j0 = old.length;
+    for (let i = 0; i < old.length; i++) if (rider.has(k3(...old[i]))) {
+      j0 = Math.max(0, i - 2);
+      break;
+    }
+    const seq = [...old, head];
+    const ok = (i) => Number.isInteger(seq[i][2]) && !sameXY(seq[i], seq[i + 1]);
+    for (const [x, y, z] of old.slice(0, j0)) if (z === 0) freed.push([x, y]);
+    const tail = old.slice(j0);
+    if (tail.length) leg.stub = tail;
+    // 接到哪（cands，按先后试）：从 j0 往站那头一节节多留原来的站线，最多多留 keep 节；接的那格（留下那截的头）要在整层、下一步是水平走
+    // （段头那格只要在整层）。extra 是比 j0 多留的那几节
+    const cands = [];
+    for (let j = j0; j >= 0 && j0 - j <= keep; j--) {
+      if (j === old.length ? !Number.isInteger(head[2]) : !ok(j)) continue;
+      const target = j < old.length ? old[j] : head;
+      const next = j < old.length ? seq[j + 1] : past;
+      cands.push({ j, target, endDir: next ? stepDir(target, next) : 4, extra: old.slice(j, j0) });
+    }
+    const job = { p, leg, cands, target: cands[0]?.target ?? (j0 < old.length ? old[j0] : head), tail, itemId: realItem(p.itemId), kind: p.kind, rate: p.rate };
+    if (!cands.length) failed.push({ itemId: job.itemId, kind: p.kind, leg: p.leg, why: tail.length ? '站线上骑着喷涂机 / 集装机，留下的那截头上不在整层，接不过去' : `段头在第 ${head[2]} 层（不是整层），寻路接不过去` });
+    else jobs.push(job);
+  }
+  // 站里不再有口的物品去掉；一个口都不剩的站整座去掉，别处记的站号跟着改
+  const stations = base.stations || [];
+  for (const st of stations) st.items = st.items.filter((it) => !want.has(realItem(it.itemId)) || st.ports.some((q) => realItem(q.itemId) === realItem(it.itemId)));
+  const renum = new Map();
+  const kept = [];
+  stations.forEach((st, k) => {
+    if (!st.ports.length) return;
+    renum.set(k, kept.length);
+    kept.push(st);
+  });
+  const removed = stations.length - kept.length;
+  if (base.stations) base.stations = kept;
+  for (const l of base.legs) if (l.station) l.station = { ...l.station, k: renum.get(l.station.k) };
+  for (const p of base.ports) if (p.station != null) p.station = renum.get(p.station);
+  for (const pl of base.proLines || []) if (pl.station) pl.station = { ...pl.station, k: renum.get(pl.station.k) };
+  if (failed.length) return { layout: null, exits: [], failed, margin: 0, removed };
+  if (!jobs.length) {
+    recountBelts(base);
+    return { layout: base, exits: [], failed, margin: 0, removed };
+  }
+
+  const H = base.height;
+  /** 在 L（西边已经让出 m 列）上按 order 一个个接；返回 { routes: job → { y, path, c（接到哪，cands 的一项）} } 或 { stuck: 接不上的那个 } */
+  const attempt = (L, O0, m, order) => {
+    const belts = new Set(O0.belts);
+    const O = { ...O0, belts };
+    const used = new Set();
+    const taken = new Set(); // 这一遍新接的线占的格
+    const routes = new Map();
+    for (const job of order) {
+      let got = null;
+      for (const c of job.cands) {
+        // 多留的那几节：被前面新接的线占了就不行；先挡上（半层的连上面那层，同 westBlockers），新线不从中间穿过去
+        const keys = [];
+        for (const [x, y, z] of c.extra) keys.push(k3(x + m, y, z), ...(Number.isInteger(z) ? [] : [k3(x + m, y, Math.ceil(z))]));
+        if (keys.some((q) => taken.has(q))) continue;
+        const added = keys.filter((q) => !belts.has(q));
+        for (const q of added) belts.add(q);
+        const end = [c.target[0] + m, c.target[1], c.target[2]];
+        const rows = [];
+        for (let y = 0; y < H; y++) if (!used.has(y)) rows.push(y);
+        rows.sort((a, b) => Math.abs(a - end[1]) - Math.abs(b - end[1]) || a - b);
+        let best = null;
+        let found = 0;
+        for (let i = 0; i < rows.length; i++) {
+          if (i >= tries && best) break;
+          const y = rows[i];
+          const path = withBudget(WEST_BUDGET, () => pathfind([0, y, 0], end, O, L.width, H, top, 0, null, c.endDir));
+          if (!path || path === CUT) continue;
+          if (!best || path.cost < best.path.cost) best = { y, path, c };
+          if (++found >= 4) break;
+        }
+        if (best) {
+          for (const q of keys) taken.add(q);
+          got = best;
+          break;
+        }
+        for (const q of added) belts.delete(q);
+      }
+      if (!got) return { stuck: job };
+      used.add(got.y);
+      for (const c of got.path.cells.slice(0, -1)) {
+        belts.add(k3(...c));
+        taken.add(k3(...c));
+      }
+      routes.set(job, got);
+    }
+    return { routes };
+  };
+  /** 拆掉的站线在地面的格子，西边让出 m 列以后的坐标 */
+  const freedAt = (m) => new Set(freed.map(([x, y]) => k2(x + m, y)));
+  const mMax = maxMargin ?? 2 + jobs.length;
+  // 接到哪：只接它一个、西边让出 mMax 列时头一个接得到的那格（段头接得到就是段头，原来的站线一节都不多留）；都接不到的照旧接段头（下面报接不上）。
+  // 定下来以后各口一起接时不再换，和别的口抢路靠换先后、往西多让列
+  {
+    const L = structuredClone(base);
+    translateLayout(L, mMax, 0);
+    L.width += mMax;
+    const O0 = westBlockers(L, top, freedAt(mMax));
+    for (const job of jobs) {
+      job.kept = job.cands.length > 1 ? job.cands.at(-1).extra.length : 0;
+      if (job.cands.length < 2) continue;
+      const pick = job.cands.find((c) => attempt(L, O0, mMax, [{ ...job, cands: [c] }]).routes);
+      job.cands = [pick ?? job.cands[0]];
+      job.target = job.cands[0].target;
+    }
+  }
+  const order0 = jobs.slice().sort((a, b) => a.target[0] - b.target[0] || a.target[1] - b.target[1]);
+  let stuck = null;
+  for (let m = 1; m <= mMax; m++) {
+    const L = structuredClone(base);
+    translateLayout(L, m, 0);
+    L.width += m;
+    L.area = L.width * L.height;
+    const O0 = westBlockers(L, top, freedAt(m));
+    let order = order0;
+    const tried = new Set();
+    for (;;) {
+      const r = attempt(L, O0, m, order);
+      if (r.routes) {
+        const exits = [];
+        for (const job of jobs) {
+          const { y, path, c } = r.routes.get(job);
+          const leg = L.legs[job.p.leg];
+          leg.stub = [...path.cells.slice(0, -1), ...c.extra.map(([x, yy, z]) => [x + m, yy, z]), ...(leg.stub ?? [])];
+          exits.push({ itemId: job.itemId, kind: job.kind, y, z: 0, leg: job.p.leg, rate: job.rate, kept: c.extra.length });
+        }
+        recountBelts(L);
+        return { layout: L, exits, failed, margin: m, removed };
+      }
+      stuck = r.stuck;
+      // 接不上的那个先接；它已经是第一个、或者轮过一遍了，西边再多让一列
+      if (order[0] === stuck || tried.has(stuck)) break;
+      tried.add(stuck);
+      order = [stuck, ...order.filter((x) => x !== stuck)];
+    }
+  }
+  // 说清楚为什么：只接它一个（别的块间物品的带子都不在）也接不上，是段头四周被挡死了；不然是和别的块间物品抢路
+  const L = structuredClone(base);
+  translateLayout(L, mMax, 0);
+  L.width += mMax;
+  const alone = attempt(L, westBlockers(L, top, freedAt(mMax)), mMax, [stuck]);
+  const [tx, ty] = stuck.target;
+  const byStation = (base.stations || []).some((st) => Math.abs(st.x - tx) <= 4 && Math.abs(st.y - ty) <= 4);
+  failed.push({
+    itemId: stuck.itemId,
+    kind: stuck.kind,
+    leg: stuck.p.leg,
+    why: alone.routes
+      ? `和别的块间物品的带子抢路，西边让出 ${mMax} 列也排不开`
+      : `从西边接不到它的${stuck.tail.length ? '留下的那截站线' : '段头'}（${stuck.target.join(',')}，西边让出 ${mMax} 列、每一行都试了${stuck.kept ? `，往站那头多留 1 ~ ${stuck.kept} 节原来的站线也接不到` : ''}）${byStation ? '：紧挨着一座还管着别的物品的物流站，站身不挪，只有站那一面进得去' : ''}`,
+  });
+  return { layout: null, exits: [], failed, margin: mMax, removed };
+}
+
+/** 线南第 c 列在线北对上第几列（两区都从区的西沿算，取最近的整列，game-rules 第 52 条） */
+export const crossColumn = (c, line = LINE_468) => Math.round((c * line.north.cells) / line.south.cells);
+/**
+ * 过线用的前 n 个线南列：线北每一列挑一个线南列（对上它的那几个里错开最少的，一样少取西边的），从西往东排。
+ * 46.8° 那条线（800:600）是 0、1、3、4、5、7、8……，在线北对上 0、1、2、3、4、5、6……，错开 0 或 0.25 格
+ * （线南第 2 列对线北 1.5，正好错开半格，和第 3 列抢线北第 2 列，不用）
+ */
+export function crossColumns(n, line = LINE_468) {
+  const r = line.north.cells / line.south.cells;
+  const off = (c) => Math.abs(c * r - crossColumn(c, line));
+  const pick = new Map();
+  // 线北多凑一列再停：到那时前 n 列都不会再有对上它们的线南列
+  for (let c = 0; pick.size <= n; c++) {
+    const cn = crossColumn(c, line);
+    if (!pick.has(cn) || off(c) < off(pick.get(cn)) - 1e-9) pick.set(cn, c);
+  }
+  return [...pick.keys()].sort((a, b) => a - b).slice(0, n).map((cn) => pick.get(cn));
+}
+
+/**
+ * 一个区里主干的几条带：jobs[i] 从 start 寻路到 end（startDir、endDir 同 pathfind），前后再接上 pre、post 那几格（过线那一节，直着过）；
+ * drop 是 'start' / 'end' 时那一头是块的出口那节（块里已经有），不算进格子。各条的起点、终点、pre、post 先都占着，轮到自己才放开；
+ * base 是区里本来就有的带子（k3），都绕开。按 order 一条条接（接不上的那条挪到最前再接，轮过一遍还不行就算排不开），排不开返回 null；接上了返回每条的格子（按流向）
+ */
+function trunkArea(W, H, jobs, order, maxLevel, base) {
+  // 起点和终点可以是同一格（那条带在主干里只有一节），别的端头格各条之间、一条自己的端头之间都不能重
+  const terms = jobs.map((j) => [...new Set([k3(...j.start), k3(...j.end)]), ...[...j.pre, ...j.post].map((c) => k3(...c))]);
+  const all = new Set();
+  for (const t of terms) for (const c of t) {
+    if (all.has(c) || base.has(c)) return null;
+    all.add(c);
+  }
+  for (const j of jobs) for (const [x, y] of [j.start, j.end, ...j.pre, ...j.post]) if (x < 0 || y < 0 || x >= W || y >= H) return null;
+  /** 按 o 一条条接：都接上了返回每条的格子，接不上返回卡住的那条（下标） */
+  const run = (o) => {
+    const used = new Set(base);
+    const out = new Array(jobs.length);
+    for (const i of o) {
+      const j = jobs[i];
+      const belts = new Set(used);
+      terms.forEach((t, k) => k !== i && t.forEach((c) => belts.add(c)));
+      for (const c of [...j.pre, ...j.post]) belts.add(k3(...c)); // 自己过线的那一节也不从中间穿过去（最后接在头上、尾上）
+      if (terms[i].some((c) => used.has(c))) return i;
+      const path = withBudget(Infinity, () => pathfind(j.start, j.end, { solid: new Set(), ground: new Set(), belts }, W, H, maxLevel, j.startDir, null, j.endDir));
+      if (!path || path === CUT) return i;
+      const cells = path.cells.slice(j.drop === 'start' ? 1 : 0, j.drop === 'end' ? -1 : undefined);
+      const tiles = [...j.pre, ...cells, ...j.post];
+      for (const c of tiles) used.add(k3(...c));
+      out[i] = tiles;
+    }
+    return out;
+  };
+  // 接不上的那条先接；它已经在最前、或者轮过一遍了，就是排不开
+  let o = order;
+  const tried = new Set();
+  for (;;) {
+    const r = run(o);
+    if (Array.isArray(r)) return r;
+    if (o[0] === r || tried.has(r)) return null;
+    tried.add(r);
+    o = [r, ...o.filter((x) => x !== r)];
+  }
+}
+
+/** 分流器（四向分流器）哪一面接主干：西面（DIRS 的下标） */
+const FAN_MAIN = 1;
+const SPLITTER_ID = 2020;
+/** 四向分流器朝向 0 时各面的口号（game-rules 第 48 条：北 0、东 1、南 2、西 3），按 DIRS 的下标（东、西、北、南） */
+const FAN_SLOT = [1, 3, 0, 2];
+/**
+ * 接分流器的那一节吸在口上，离分流器中心 0.2 格（照用户分馏阵列原图，src/fractionate/template.js 的两座分流器；原图前一节离中心
+ * 1.07~1.08 格，是游戏里拖带子拖出来的，这里放在整格上）
+ */
+const FAN_SNAP = 0.2;
+/**
+ * 分流、合流的那一区几个口（rows，行号）各接分流器的哪一面：分流器放在 yJ 那一行（fanRow），那一行的口接东面，
+ * 北边的接北面、南边的接南面（最多三个口）。返回 [{ y, arm（DIRS 的下标）}]
+ */
+function fanArms(rows, yJ) {
+  return rows.map((y) => ({ y, arm: y === yJ ? 0 : y > yJ ? 2 : 3 }));
+}
+/**
+ * 分流器放在哪一行：两个口时放在离过线那头近的口那一行（线北那区过线在第 0 行，线南那区在最北那行），另一个口接北面或南面；
+ * 三个口时放在中间那个口那一行。一边一个口、另一边 2 ~ 3 个口才这样接，别的返回 null
+ */
+export function fanRow(rows, side) {
+  const r = rows.slice().sort((a, b) => a - b);
+  if (r.length === 3) return r[1];
+  if (r.length === 2) return side === 'N' ? r[0] : r[1];
+  return null;
+}
+
+/**
+ * 西边主干：每一对口（线南一个、线北一个，同一种物品）一条带。pairs[i] = { dir: 'N'（线南的块出、往北送）| 'S'（线北的块出、往南送）, ys, yn }：
+ * 线南的口是线南那块第 0 列第 ys 行那节（westPorts 的出口）、线北的是线北那块第 0 列第 yn 行。线南那块往东让出 T 列、线北那块让出 Tn 列，
+ * 主干走让出的这几列，再加上块西边 westPorts 让出的那几列（south.margin、north.margin，出口那一列也算；不给是 1）：那几列里已经有的带子
+ * （south.belts、north.belts，块里的坐标 [x, y, z]，出口那几节也在里面）绕开，出口那节头顶不走（出口那节不叠升降）。
+ * 主干的带子从出口那节直接接出去、接进来（出口那节可以拐弯）。每对占一个过线的列（crossColumns：线南第 c 列最北那行 ↔ 线北第 crossColumn(c) 列第 0 行），
+ * 过线那一节两边都直着走、在地面；主干里各条带用 pathfind 接（地面为主，要交叉时水平高架、原地升降）。
+ * 列怎么分：按线南口的行从低到高分 crossColumns 的列（线南那边一层套一层、不用交叉），或者按线北口的行从高到低分（线北那边不交叉）。
+ * 两区各自从刚好放得下过线列起试（minT 给了时线南 T、线北 Tn 至少 minT[0]、minT[1] 列，assembleSeam 挪块用），接不上就加宽，最多多加 extra 列；
+ * 两种分法挑两区加起来窄的（按一圈的几分之几算），一样窄挑高架少、带子短的。
+ * 分流、合流（pairs[i].fan = { side: 'S' | 'N', rows, yJ }：同一种物品这一区有几个口、另一区只有一个）：这一区的口都在 rows 那几行，
+ * 主干在第 T − 2 列第 yJ 行放一座四向分流器（FAN_ARMS：西面接主干，东、北、南三面接口，fanArms 定哪个口接哪面），
+ * 分流器那格各层、它四周没用上的那格低两层别的带子不走，用上的那几面那格不叠升降（这几格都是分流器的口，碰撞体十字伸过去）。
+ * 这一区要 T ≥ 3。这一对在这一区的 tiles 是 { J, main（主干那条：分流时到西面那格为止、合流时从它起）, branches: [{ y（口在第几行）, arm, tiles }] }。
+ * 返回 { T, Tn, routes: [{ c, cn, south: [[x, y, z]…], north: […] }]（格子按流向，各区自己的坐标，不含出口那节）}，排不开返回 null
+ */
+export function routeTrunk(pairs, { Hs, Hn, line = LINE_468, maxLevel = 6, extra = 12, south = {}, north = {}, minT = [0, 0] } = {}) {
+  const n = pairs.length;
+  if (!n) return { T: 0, Tn: 0, routes: [] };
+  if (Hs < 2 || Hn < 2) return null;
+  const idx = pairs.map((_, i) => i);
+  const orders = [
+    idx.slice().sort((a, b) => pairs[a].ys - pairs[b].ys || pairs[b].yn - pairs[a].yn),
+    idx.slice().sort((a, b) => pairs[b].yn - pairs[a].yn || pairs[a].ys - pairs[b].ys),
+  ];
+  if (orders[0].join() === orders[1].join()) orders.pop();
+  const cols = crossColumns(n, line);
+  /**
+   * 一个区（side 'S' / 'N'）：rows[i] 是第 i 对的出口在第几行，cs[i] 是过线的列，job(p, c, T) 给出这一对在主干里的寻路（出口在第 T 列）；
+   * fan(p, c, T) 给出在这一区分流、合流的那一对的主干那条（到、从分流器西面那格）。T 从刚好放得下过线列起（不少于 min 列），返回 { T, tiles } 或 null
+   */
+  const area = (H, blk, side, rows, cs, inner, job, fan, min) => {
+    const m = Math.max(1, blk.margin ?? 1);
+    const fans = pairs.map((p) => (p.fan?.side === side ? p.fan : null));
+    const lo = Math.max(min, Math.max(...cs) - (m - 1), fans.some(Boolean) ? 3 : 0);
+    const exits = new Set(rows.flatMap((y, i) => (fans[i] ? fans[i].rows : [y])));
+    for (let T = lo; T <= lo + extra; T++) {
+      const base = new Set();
+      for (const [x, y, z] of blk.belts ?? []) if (x < m && !(x === 0 && z === 0 && exits.has(y))) base.add(k3(x + T, y, z));
+      for (const y of exits) for (let z = 1; z <= maxLevel; z++) base.add(k3(T, y, z));
+      // 各对的寻路排成一列：普通的一对一条；分流、合流的那对先接各个口那几条，再接主干那条
+      const jobs = [];
+      const own = pairs.map(() => null);
+      for (const i of inner) {
+        if (!fans[i]) {
+          own[i] = jobs.length;
+          jobs.push(job(pairs[i], cs[i], T));
+          continue;
+        }
+        const f = fans[i];
+        const split = (side === 'N') === (pairs[i].dir === 'N'); // 送进这一区的口：分流；从这一区送出去：合流
+        const J = [T - 2, f.yJ, 0];
+        const arms = fanArms(f.rows, f.yJ);
+        const at = (a) => [J[0] + DIRS[a][0], J[1] + DIRS[a][1], 0];
+        for (let z = 0; z <= maxLevel; z++) base.add(k3(J[0], J[1], z));
+        for (let a = 0; a < 4; a++) {
+          const used = a === FAN_MAIN || arms.some((r) => r.arm === a);
+          for (let z = used ? 1 : 0; z <= (used ? maxLevel : 1); z++) base.add(k3(...at(a).slice(0, 2), z));
+        }
+        const branches = arms.map((r) => {
+          const k = jobs.length;
+          const away = r.arm; // 从分流器往这一面走的方向（DIRS 的下标）
+          const back = away ^ 1;
+          jobs.push(split ? { pre: [], start: at(r.arm), startDir: away, end: [T, r.y, 0], endDir: 0, drop: 'end', post: [] } : { pre: [], start: [T, r.y, 0], startDir: 1, drop: 'start', end: at(r.arm), endDir: back, post: [] });
+          return { k, y: r.y, arm: r.arm };
+        });
+        const k = jobs.length;
+        jobs.push(fan(pairs[i], cs[i], at(FAN_MAIN), split));
+        own[i] = { J, k, branches };
+      }
+      const tiles = trunkArea(T + m, H, jobs, jobs.map((_, k) => k), maxLevel, base);
+      if (tiles) return { T, tiles: own.map((o) => (typeof o === 'number' ? tiles[o] : { J: o.J, main: tiles[o.k], branches: o.branches.map((b) => ({ y: b.y, arm: b.arm, tiles: tiles[b.k] })) })) };
+    }
+    return null;
+  };
+  let best = null;
+  for (const order of orders) {
+    const cs = new Array(n);
+    order.forEach((pi, k) => (cs[pi] = cols[k]));
+    const cn = cs.map((c) => crossColumn(c, line));
+    // 先接最里面那条（过线的列最靠东的）：外面的绕着它走，一层套一层
+    const inner = idx.slice().sort((a, b) => cs[b] - cs[a]);
+    const s = area(Hs, south, 'S', pairs.map((p) => p.ys), cs, inner, (p, c, T) =>
+      p.dir === 'N'
+        ? { start: [T, p.ys, 0], startDir: 1, drop: 'start', end: [c, Hs - 2, 0], endDir: 2, pre: [], post: [[c, Hs - 1, 0]] }
+        : { pre: [[c, Hs - 1, 0]], start: [c, Hs - 2, 0], startDir: 3, end: [T, p.ys, 0], endDir: 0, drop: 'end', post: [] },
+      // 分流器西面那格（w）：分流时主干从过线那格接到它（往东进分流器），合流时从它（往西出分流器）接到过线那格
+      (p, c, w, split) =>
+        split
+          ? { pre: [[c, Hs - 1, 0]], start: [c, Hs - 2, 0], startDir: 3, end: w, endDir: 0, post: [] }
+          : { pre: [], start: w, startDir: 1, end: [c, Hs - 2, 0], endDir: 2, post: [[c, Hs - 1, 0]] },
+      minT[0],
+    );
+    if (!s) continue;
+    const nn = area(Hn, north, 'N', pairs.map((p) => p.yn), cn, inner, (p, c, T) =>
+      p.dir === 'N'
+        ? { pre: [[c, 0, 0]], start: [c, 1, 0], startDir: 2, end: [T, p.yn, 0], endDir: 0, drop: 'end', post: [] }
+        : { pre: [], start: [T, p.yn, 0], startDir: 1, drop: 'start', end: [c, 1, 0], endDir: 3, post: [[c, 0, 0]] },
+      (p, c, w, split) =>
+        split
+          ? { pre: [[c, 0, 0]], start: [c, 1, 0], startDir: 2, end: w, endDir: 0, post: [] }
+          : { pre: [], start: w, startDir: 1, end: [c, 1, 0], endDir: 3, post: [[c, 0, 0]] },
+      minT[1],
+    );
+    if (!nn) continue;
+    // 先挑窄的（两区让出的列各占一圈的几分之几，加起来），一样窄挑整齐的：高架的格子少（交叉少），再看带子短
+    const width = s.T * line.north.cells + nn.T * line.south.cells;
+    const tiles = [...s.tiles, ...nn.tiles].flatMap((t) => (Array.isArray(t) ? t : [...t.main, ...t.branches.flatMap((b) => b.tiles)]));
+    const score = tiles.filter((t) => t[2] > 0).length * 10 + tiles.length;
+    if (!best || width < best.width || (width === best.width && score < best.score))
+      best = { width, score, T: s.T, Tn: nn.T, routes: pairs.map((_, i) => ({ c: cs[i], cn: cn[i], south: s.tiles[i], north: nn.tiles[i] })) };
+  }
+  return best && { T: best.T, Tn: best.Tn, routes: best.routes };
+}
+
+/** 两区蓝图的写法照 tools/cross-area-flow.mjs（用户 12/07 实测贴得上、带子过得去的那两张） */
+const CROSS_GAME_VERSION = '0.10.35.29104';
+const LIFT_SHIFT = 0.0016; // 原地升降那一叠的错开（同 emit/blueprint.js：进的那一节往来路错开最多，出口那一节在格子中心）
+const HEADING = [90, 270, 0, 180]; // DIRS 的四个方向（东、西、北、南）的 yaw
+const TEMPLATE = new Map(Object.values(buildingsData.buildings).map((b) => [b.itemId, b]));
+const isBelt = (b) => b.itemId >= 2001 && b.itemId <= 2003;
+
+/**
+ * 拼跨线蓝图：线南那块放第 0 区、线北那块放第 1 区，线南那块往东让出 T 列、线北那块让出 Tn 列，西边主干（routeTrunk）接上块间物品的每一对口。
+ * south / north：{ blueprint（emitBlueprint 出的单区蓝图对象，块已经过 westPorts）, exits（westPorts 的出口）, margin（westPorts 西边让出了几列，不给按 1）,
+ * layout（westPorts 改好的布局，可以不给：不用原地升降（noLift）时主干只走地面） }。
+ * 同一种物品同一个方向两边的口一一配对（线南的按行从低到高、线北的从高到低，主干不用交叉）；两边口数不一样（要分流、合流，还没做）记一条错，那种物品不接。
+ * 出口那节和主干首尾用 outputObjIdx 连（outputToSlot 1，同出图），送出的出口那节在主干里拐弯时朝向跟着改；过线的那节连到另一区，
+ * 那一区接进来的头一节贴物品标签（按区查时它是这一区的入口）。maxLevel 不给时按 layout 的 noLift：0 或 6。minT 同 routeTrunk（两块至少往东挪几列）。
+ * 返回 { str, blueprint, T, Tn, pairs: [{ itemId, dir, ys, yn, c, cn, rate }], errors, warnings }；主干排不开时 str 是 null
+ */
+export function assembleCross(south, north, { belt = 3, line = LINE_468, title = '跨线产线', desc = '', icons = null, maxLevel = null, minT = [0, 0] } = {}) {
+  const errors = [];
+  const warnings = [];
+  const sizeS = south.blueprint.areas[0].size;
+  const sizeN = north.blueprint.areas[0].size;
+  const Hs = sizeS.y;
+  const Hn = sizeN.y;
+  const pairs = [];
+  const items = [...new Set([...south.exits, ...north.exits].map((e) => e.itemId))].sort((a, b) => a - b);
+  for (const it of items)
+    for (const [sk, nk, dir] of [['out', 'in', 'N'], ['in', 'out', 'S']]) {
+      const s = south.exits.filter((e) => e.itemId === it && e.kind === sk).sort((a, b) => a.y - b.y);
+      const nn = north.exits.filter((e) => e.itemId === it && e.kind === nk).sort((a, b) => b.y - a.y);
+      if (!s.length && !nn.length) continue;
+      if (s.length !== nn.length) {
+        // 一边一个口、另一边 2 ~ 3 个：口多的那一区在主干里放一座四向分流器分流、合流（routeTrunk 的 fan）
+        const side = s.length > 1 ? 'S' : 'N';
+        const many = side === 'S' ? s : nn;
+        const one = side === 'S' ? nn : s;
+        const yJ = one.length === 1 ? fanRow(many.map((e) => e.y), side) : null;
+        if (yJ == null) {
+          errors.push(`${item(it).name}（${dir === 'N' ? '往北' : '往南'}）：线南 ${s.length} 个口、线北 ${nn.length} 个口，对不上（只会一边一个口、另一边两三个口的分流、合流），没接`);
+          continue;
+        }
+        const sum = (es) => es.reduce((a, e) => a + e.rate, 0);
+        const [from, to] = dir === 'N' ? [s, nn] : [nn, s];
+        if (Math.abs(sum(from) - sum(to)) > 1e-6 * Math.max(1, sum(from))) warnings.push(`${item(it).name}：送出的口一共 ${+sum(from).toFixed(2)}/分、接的口一共要 ${+sum(to).toFixed(2)}/分（流量对不齐）`);
+        pairs.push({ itemId: it, dir, ys: side === 'S' ? yJ : one[0].y, yn: side === 'N' ? yJ : one[0].y, rate: sum(from), fan: { side, rows: many.map((e) => e.y), yJ } });
+        continue;
+      }
+      s.forEach((e, i) => {
+        const o = nn[i];
+        const from = dir === 'N' ? e : o;
+        const to = dir === 'N' ? o : e;
+        if (Math.abs(from.rate - to.rate) > 1e-6 * Math.max(1, from.rate)) warnings.push(`${item(it).name}：送出的口 ${+from.rate.toFixed(2)}/分、接的口要 ${+to.rate.toFixed(2)}/分（按口一一配对，流量对不齐）`);
+        pairs.push({ itemId: it, dir, ys: e.y, yn: o.y, rate: from.rate });
+      });
+    }
+  const top = maxLevel ?? (south.layout?.noLift || north.layout?.noLift ? 0 : 6);
+  // 块西边让出的那几列（westPorts）里已经有的东西：带子占它那一格那一层，别的建筑（不该有）占那一格所有层
+  const margin = (blk) => {
+    const m = Math.max(1, blk.margin ?? 1);
+    const belts = [];
+    for (const b of blk.blueprint.buildings) {
+      const [x, y, z] = ['x', 'y', 'z'].map((k) => Math.round(b.localOffset[0][k]));
+      if (x >= m) continue;
+      if (isBelt(b)) belts.push([x, y, z]);
+      else for (let q = 0; q <= top; q++) belts.push([x, y, q]);
+    }
+    return { margin: m, belts };
+  };
+  const trunk = routeTrunk(pairs, { Hs, Hn, line, maxLevel: top, south: margin(south), north: margin(north), minT });
+  if (!trunk) {
+    errors.push(`西边主干排不开（${pairs.length} 对口，线南 ${Hs} 行、线北 ${Hn} 行）`);
+    return { str: null, blueprint: null, T: null, Tn: null, pairs, errors, warnings };
+  }
+  const { T, Tn } = trunk;
+  const shift = [T, Tn];
+  // 线南那块往东挪 T 列、线北那块挪 Tn 列，线北那块编号接着排、放进第 1 区
+  const buildings = [];
+  for (const [bp, area] of [[south.blueprint, 0], [north.blueprint, 1]]) {
+    const off = buildings.length;
+    for (const b of bp.buildings) {
+      const c = structuredClone(b);
+      c.index = b.index + off;
+      c.areaIndex = area;
+      for (const k of ['inputObjIdx', 'outputObjIdx']) if (c[k] >= 0) c[k] += off;
+      c.localOffset = c.localOffset.map((p) => ({ ...p, x: p.x + shift[area] }));
+      buildings.push(c);
+    }
+  }
+  const exitBelt = (area, y) => {
+    const got = buildings.filter((b) => b.areaIndex === area && isBelt(b) && Math.round(b.localOffset[0].x) === shift[area] && Math.round(b.localOffset[0].y) === y && Math.abs(b.localOffset[0].z) < 0.05);
+    return got.length === 1 ? got[0] : null;
+  };
+  const beltId = BELT_IDS[belt];
+  const fresh = () => {
+    const b = structuredClone(TEMPLATE.get(beltId));
+    delete b.itemName;
+    delete b.attributes;
+    b.parameters = null;
+    b.inputObjIdx = -1;
+    b.outputObjIdx = -1;
+    return b;
+  };
+  const at = (b) => ({ area: b.areaIndex, x: Math.round(b.localOffset[0].x), y: Math.round(b.localOffset[0].y), z: b.localOffset[0].z, b });
+  const sameCell = (a, b) => a.area === b.area && a.x === b.x && a.y === b.y;
+  /**
+   * 按流向排好的节点铺成一条带：b 是 null 的新建一节（pos 给了按 pos 放，不然放在格子中心），朝向（yaw 给了照它）往后找第一个换了格的
+   * （跨区那一步按往北、往南），前后用 outputObjIdx 连（outputToSlot 1，同出图）。into / outOf：{ splitter, slot }，最后一节送进、头一节从分流器那个口出来。
+   * 头一节是送出那头的出口时，主干从它拐出去，朝向改成去路
+   */
+  const lay = (nodes, { into = null, outOf = null } = {}) => {
+    for (let k = 0; k < nodes.length; k++) {
+      const nd = nodes[k];
+      if (nd.b) continue;
+      const b = fresh();
+      b.index = buildings.length;
+      b.areaIndex = nd.area;
+      const [x, y] = nd.pos ?? [nd.x, nd.y];
+      b.localOffset = [{ x, y, z: nd.z }, { x, y, z: nd.z }];
+      let h = nd.yaw ?? null;
+      for (let q = k + 1; q < nodes.length && h == null; q++) {
+        const o = nodes[q];
+        if (sameCell(o, nd)) continue;
+        h = o.area !== nd.area ? (o.area > nd.area ? 0 : 180) : HEADING[stepDir([nd.x, nd.y], [o.x, o.y])];
+      }
+      b.yaw = [h ?? 0, h ?? 0];
+      buildings.push(b);
+      nd.b = b;
+    }
+    for (let k = 0; k + 1 < nodes.length; k++) {
+      nodes[k].b.outputObjIdx = nodes[k + 1].b.index;
+      nodes[k].b.outputToSlot = 1;
+    }
+    if (into) {
+      const last = nodes.at(-1).b;
+      last.outputObjIdx = into.splitter.index;
+      last.outputToSlot = into.slot;
+    }
+    if (outOf) {
+      const head = nodes[0].b;
+      head.inputObjIdx = outOf.splitter.index;
+      head.inputFromSlot = outOf.slot;
+      head.inputToSlot = 1;
+    }
+    if (nodes[0].exit && nodes.length > 1) {
+      const out = HEADING[stepDir([nodes[0].x, nodes[0].y], [nodes[1].x, nodes[1].y])];
+      nodes[0].b.yaw = [out, out];
+    }
+    // 原地升降的一叠：同出图的写法，进的那一节往来路错开最多，逐节往前挪，出口那一节在格子中心（叠在出口那节上的不会有：出口那节头顶主干不走）
+    for (let k = 1; k < nodes.length - 1; ) {
+      let e = k;
+      while (e + 1 < nodes.length - 1 && sameCell(nodes[e + 1], nodes[k])) e++;
+      if (e > k) {
+        const prev = nodes[k - 1];
+        const u = prev.area !== nodes[k].area ? [0, prev.area < nodes[k].area ? -1 : 1] : [Math.sign(prev.x - nodes[k].x), Math.sign(prev.y - nodes[k].y)];
+        for (let q = k; q < e; q++) {
+          const s = e - q;
+          const o = nodes[q].b.localOffset[0];
+          o.x = Math.round((o.x + u[0] * s * LIFT_SHIFT) * 1e4) / 1e4;
+          o.y = Math.round((o.y + u[1] * s * LIFT_SHIFT) * 1e4) / 1e4;
+          nodes[q].b.localOffset[1] = { ...o };
+        }
+      }
+      k = e + 1;
+    }
+  };
+  /** 出口那节带子（块里已经有的）：送出那头的后面、接收那头的前面不能已经接着东西 */
+  const exitNode = (area, y, p, sending) => {
+    const b = exitBelt(area, y);
+    if (!b) {
+      errors.push(`${item(p.itemId).name}：找不到${area ? '线北' : '线南'}第 ${y} 行的出口那节带子`);
+      return null;
+    }
+    if (sending && b.outputObjIdx >= 0) errors.push(`${item(p.itemId).name}：送出那头的出口带子 ${b.index} 后面已经接着东西`);
+    if (!sending && buildings.some((q) => q.outputObjIdx === b.index)) errors.push(`${item(p.itemId).name}：接收那头的出口带子 ${b.index} 前面已经有东西接进来`);
+    return { ...at(b), exit: sending };
+  };
+  const tileNodes = (area, tiles) => tiles.map(([x, y, z]) => ({ area, x, y, z, b: null }));
+  /** 接收那一区接进来的头一节贴物品标签（按区查时它是这一区的入口） */
+  const label = (nodes, p) => {
+    const entry = nodes.find((nd, k) => k > 0 && nd.area !== nodes[0].area);
+    if (entry) entry.b.parameters = { iconId: p.itemId, count: Math.round(p.rate) };
+  };
+  trunk.routes.forEach((r, i) => {
+    const p = pairs[i];
+    Object.assign(p, { c: r.c, cn: r.cn });
+    const send = p.dir === 'N' ? 0 : 1; // 送出那头在哪一区
+    if (!p.fan) {
+      const first = exitNode(send, send ? p.yn : p.ys, p, true);
+      const last = exitNode(1 - send, send ? p.ys : p.yn, p, false);
+      if (!first || !last) return;
+      const legs = p.dir === 'N' ? [[0, r.south], [1, r.north]] : [[1, r.north], [0, r.south]];
+      const nodes = [first, ...legs.flatMap(([area, tiles]) => tileNodes(area, tiles)), last];
+      lay(nodes);
+      label(nodes, p);
+      return;
+    }
+    // 分流、合流：口多的那一区（fa）在主干里放一座四向分流器，主干那条接它西面，各个口接东、北、南面
+    const fa = p.fan.side === 'S' ? 0 : 1;
+    const ft = fa ? r.north : r.south;
+    const other = fa ? r.south : r.north;
+    const split = fa !== send;
+    const J = ft.J;
+    const sp = structuredClone(TEMPLATE.get(SPLITTER_ID));
+    delete sp.itemName;
+    delete sp.attributes;
+    sp.index = buildings.length;
+    sp.areaIndex = fa;
+    sp.localOffset = [{ x: J[0], y: J[1], z: 0 }, { x: J[0], y: J[1], z: 0 }];
+    sp.yaw = [0, 0];
+    buildings.push(sp);
+    /** 吸在分流器 a 面口上那节（离中心 FAN_SNAP 格），朝向是流向；它外面那一格就是主干、各个口那几条的头或尾 */
+    const snapNode = (a, flow) => ({ area: fa, x: J[0], y: J[1], z: 0, b: null, pos: [J[0] + DIRS[a][0] * FAN_SNAP, J[1] + DIRS[a][1] * FAN_SNAP], yaw: HEADING[flow] });
+        const one = exitNode(1 - fa, fa ? p.ys : p.yn, p, split);
+    if (!one) return;
+    const otherNodes = tileNodes(1 - fa, other);
+    if (split) {
+      const nodes = [one, ...otherNodes, ...tileNodes(fa, ft.main), snapNode(FAN_MAIN, FAN_MAIN ^ 1)];
+      lay(nodes, { into: { splitter: sp, slot: FAN_SLOT[FAN_MAIN] } });
+      label(nodes, p);
+    } else {
+      const nodes = [snapNode(FAN_MAIN, FAN_MAIN), ...tileNodes(fa, ft.main), ...otherNodes, one];
+      lay(nodes, { outOf: { splitter: sp, slot: FAN_SLOT[FAN_MAIN] } });
+      label(nodes, p);
+    }
+    for (const br of ft.branches) {
+      const ex = exitNode(fa, br.y, p, !split);
+      if (!ex) continue;
+      if (split) lay([snapNode(br.arm, br.arm), ...tileNodes(fa, br.tiles), ex], { outOf: { splitter: sp, slot: FAN_SLOT[br.arm] } });
+      else lay([ex, ...tileNodes(fa, br.tiles), snapNode(br.arm, br.arm ^ 1)], { into: { splitter: sp, slot: FAN_SLOT[br.arm] } });
+    }
+  });
+  const WS = T + sizeS.x;
+  const WN = Tn + sizeN.x;
+  const blueprint = {
+    header: { layout: 10, icons: [...(icons ?? south.blueprint.header.icons).slice(0, 5), 0, 0, 0, 0, 0].slice(0, 5), time: new Date(), gameVersion: CROSS_GAME_VERSION, shortDesc: title, desc },
+    version: 1,
+    cursorOffset: { x: Math.floor(WS / 2), y: Math.floor(Hs / 2) },
+    cursorTargetArea: 0,
+    dragBoxSize: { x: WS, y: Hs + Hn },
+    primaryAreaIdx: 0,
+    areas: [
+      { index: 0, parentIndex: -1, tropicAnchor: 0, areaSegments: line.south.cells / 5, anchorLocalOffset: { x: 0, y: 0 }, size: { x: WS, y: Hs } },
+      { index: 1, parentIndex: 0, tropicAnchor: 0, areaSegments: line.north.cells / 5, anchorLocalOffset: { x: 0, y: Hs }, size: { x: WN, y: Hn } },
+    ],
+    buildings,
+  };
+  return { str: toStr(blueprint), blueprint, T, Tn, pairs, errors, warnings };
+}
+
+/**
+ * 拼跨线蓝图（assembleCross）再查接缝（seamOf(str) → { ok, … }，emit/check.js 的 crossSeam）。有毛病时把一块往东多挪几列再拼
+ * （主干在那一区多让几列）：线南多挪 1 … maxShift 列、线北多挪 1 … maxShift 列，按多出来的宽（线北一列按线南的 南 ÷ 北 列算）从少到多试，
+ * 一样多先挪线北，取头一个接缝干净的；都不干净、主干排不开时返回不挪的那张。线北的站让开线南的站（seamAvoid）是按估的挪法让的，
+ * 实际挪得不一样时在这里补；线北没让开（让了排不成、不让再排的）时站离得太近要挪十来列。opts 同 assembleCross。返回 assembleCross 的返回加上 seam（返回那张的接缝）、shift: [线南多挪几列, 线北多挪几列]
+ */
+export function assembleSeam(south, north, seamOf, { maxShift = 12, ...opts } = {}) {
+  const base = assembleCross(south, north, opts);
+  if (!base.str) return { ...base, seam: null, shift: [0, 0] };
+  const seam = seamOf(base.str);
+  if (seam.ok) return { ...base, seam, shift: [0, 0] };
+  const line = opts.line ?? LINE_468;
+  const r = line.south.cells / line.north.cells;
+  const tries = [];
+  for (let d = 1; d <= maxShift; d++) tries.push([0, d], [d, 0]);
+  tries.sort((a, b) => a[0] + a[1] * r - (b[0] + b[1] * r) || b[1] - a[1]);
+  for (const [ds, dn] of tries) {
+    const c = assembleCross(south, north, { ...opts, minT: [base.T + ds, base.Tn + dn] });
+    if (!c.str) continue;
+    const s = seamOf(c.str);
+    if (s.ok) return { ...c, seam: s, shift: [c.T - base.T, c.Tn - base.Tn] };
+  }
+  return { ...base, seam, shift: [0, 0] };
+}
+
+/**
+ * 线北那块要让开的线南的站（planLine 的 avoidStations，线北那块搜索那张的坐标，plan/avoid.js）。south 是线南那块 westPorts 改好的
+ * { layout, exits, margin }：留下的每座站（区里第 x 列、第 y 行）贴在线上时在线北那块的第 −(块高 − y) 行；东西向按经度折到线北的列
+ * （(x + 0.5) · 北 ÷ 南 − 0.5），再减去线北那块往东挪的列数。挪多少排完才知道：主干那几列（routeTrunk：线南 T、线北 Tn）、
+ * 线北 westPorts 让出的列、接站往西多出来的地（出图时整块往东挪），一对口一个过线的列，按口数 n 只在最常见的 n + shift[0] 到 n + shift[1] 列
+ * （线南主干多加 0 ~ southExtra 列）那一小段放点，每隔一列一个（两头都放）：段放长了线北 25 行里没有空地放站。挪得和估的不一样、
+ * 站离得太近的，拼的时候再把一块往东挪开（assembleSeam）。只放离线不到 STATION_GAP 加 2 行的站（再远的够不着线北那块的站）。
+ * 线北那块排完往南多出来的地只会让站离线更远，南北向不用多留
+ */
+export function seamAvoid(south, line = LINE_468, { shift = [0, 1], southExtra = 0 } = {}) {
+  const L = south.layout;
+  const n = south.exits.length;
+  if (!L?.stations?.length) return [];
+  const m = Math.max(1, south.margin ?? 1);
+  const T = n ? Math.max(0, crossColumns(n, line).at(-1) - (m - 1)) : 0;
+  const r = line.north.cells / line.south.cells;
+  const type = L.stationType === 'pls' ? 'pls' : 'ils';
+  const out = [];
+  for (const st of L.stations) {
+    const y = -(L.height - st.y);
+    if (-y >= STATION_GAP + 2) continue;
+    const lo = (st.x + T + 0.5) * r - 0.5 - (n + shift[1]);
+    const hi = (st.x + T + southExtra + 0.5) * r - 0.5 - (n + shift[0]);
+    for (let x = lo; ; x = Math.min(hi, x + 1)) {
+      out.push({ x: +x.toFixed(4), y, type });
+      if (x >= hi) break;
+    }
+  }
+  return out;
+}
+
+/**
+ * 主干大概占几列（拼好那一区比块宽出来的，不算多绕的）：线南到最东那个过线的列、线北到它对上的列，各再加块西边出口那一列；
+ * 块间物品 n 种。只用来估不同分法的宽
+ */
+function trunkCols(n, part, line) {
+  if (!n) return 0;
+  const c = crossColumns(n, line).at(-1);
+  return (part === 'south' ? c : crossColumn(c, line)) + 1;
+}
+
+/**
+ * 两区的外框，宽都按线南的格算：两区挨着线那里线北一格是线南的 南 ÷ 北 格宽（46.8° 那条线 4/3），同样的格数线北往东伸得多，
+ * 线北的宽乘上 南 ÷ 北（line 的两圈格数）再比。s、n 是两区（各自的格）{ x, y }。
+ * 返回 { width: 宽的那区, bbox: width × 两区高之和, sum: 两区面积之和, ratio: 宽的那区 ÷ 窄的那区 }
+ */
+export function crossFrame(s, n, line = LINE_468) {
+  const nx = (n.x * line.south.cells) / line.north.cells;
+  const width = Math.max(s.x, nx);
+  return { width, bbox: width * (s.y + n.y), sum: s.x * s.y + nx * n.y, ratio: width / Math.min(s.x, nx) };
+}
+
+/**
+ * 一轮排出来的一块折成估宽用的数：est（估的面积）、density（排出来的面积 ÷ 估的面积）、height、area（块排出来的宽 × 高）、
+ * extra（拼好那一区比块宽出来的列：块西边让出的、主干的；没拼成时按 trunkCols 再加一列）、cross（那轮块间物品几种）、k。
+ * 这一块没排出来（round.result.blocks 里没有）返回 null
+ */
+export function observeBlock(round, part, line = LINE_468) {
+  const b = round.result?.blocks?.[part];
+  if (!(b?.width > 0 && b?.height > 0)) return null;
+  const n = round.split.crossing.length;
+  const a = round.result.areas?.[part];
+  const area = b.width * b.height;
+  const est = round.split[part].area;
+  return { k: round.k, est, density: area / est, height: b.height, area, extra: a ? a.x - b.width : trunkCols(n, part, line) + 1, cross: n };
+}
+
+/** 按一轮（o）估估的面积是 F、块间物品 n 种时这一块拼好后多大 */
+function predictBlock(F, n, part, o, line) {
+  const A = F * o.density;
+  const y = Math.min(line[part].rows, A > o.area ? o.height * Math.sqrt(A / o.area) : o.height);
+  return { x: A / y + Math.max(0, o.extra - trunkCols(o.cross, part, line) + trunkCols(n, part, line)), y };
+}
+
+/**
+ * 按排出来的那轮估一种分法（splitCandidates 的一项）两区多大：每块排出来的面积 = 估的面积 × 那轮的 density；
+ * 高照那轮，块变大时按原来的长宽比长高，都不超过那条带的行数（line[part].rows；那轮排高了、不可行的也按行数算）；
+ * 宽 = 面积 ÷ 高 + 那轮宽出来的列（主干按块间物品的种数加减）。
+ * obs 是 { south, north }，各是一轮的 observeBlock，或者两轮 [a, b]（这种分法在两轮之间）：两轮各估一次，按这块估的面积在两轮之间的位置插值。
+ * 返回 { south: { x, y }, north: { x, y }（各自的格）, width, bbox, sum, ratio（同 crossFrame，按线南的格）}（不取整）
+ */
+export function predictCross(cand, obs, line = LINE_468) {
+  const out = {};
+  const n = cand.crossing.length;
+  for (const part of ['south', 'north']) {
+    const os = [obs[part]].flat();
+    const ps = os.map((o) => predictBlock(cand[part], n, part, o, line));
+    if (ps.length === 1) {
+      out[part] = ps[0];
+      continue;
+    }
+    const t = (cand[part] - os[0].est) / (os[1].est - os[0].est);
+    out[part] = { x: ps[0].x + (ps[1].x - ps[0].x) * t, y: ps[0].y + (ps[1].y - ps[0].y) * t };
+  }
+  return { south: out.south, north: out.north, ...crossFrame(out.south, out.north, line) };
+}
+
+/**
+ * 排过的几轮里线北取几组时线北比线南短、几组时长（都按线南的格比；拼好了的按拼好的宽，没拼成的按两块排出来的宽加让出的列）：
+ * 返回 [线北短的里组数最多的, 线北长的里组数最少的]，哪头没有就是 −Infinity / Infinity
+ */
+function bracketOf(rounds, line) {
+  let lo = -Infinity;
+  let hi = Infinity;
+  for (const r of rounds) {
+    const o = { south: observeBlock(r, 'south', line), north: observeBlock(r, 'north', line) };
+    if (!o.south || !o.north) continue;
+    const w = (part) => r.areas?.[part]?.x ?? o[part].area / o[part].height + o[part].extra;
+    const f = crossFrame({ x: w('south'), y: 1 }, { x: w('north'), y: 1 }, line);
+    if (f.width > w('south')) hi = Math.min(hi, r.k);
+    else lo = Math.max(lo, r.k);
+  }
+  return [lo, hi];
+}
+
+/**
+ * 排过的几轮之后下一轮线北取几组：排过的两轮一轮线北短、一轮线北长，中间还有没排过的分法时只在中间挑（见 bracketOf）；每块按排过的几轮估（predictCross：两边都排过的按两边最近的那两轮插值，不然按最近的那轮），
+ * 在没排过、块间物品不比第一轮多 crossSlack 种以上的分法里，
+ * 估的两区宽比不超过 tol 的挑外框最小的，一个都没有就挑宽比最小的（一样再挑外框小的、块间物品少的）。宽比、外框都按线南的格（crossFrame）。
+ * 停下来返回 { stop: 为什么 }：最后一轮拼成了、两区宽比不超过 tol；没有别的分法；估的宽比不比拼成了的那几轮最齐的小 minGain 以上。
+ * 不停返回 { k, predicted }
+ */
+export function nextSplit(cands, rounds, { line = LINE_468, tol = 1.1, crossSlack = 1, minGain = 0.05 } = {}) {
+  const last = rounds.at(-1);
+  if (last.ok && last.ratio <= tol) return { stop: `两区宽比 ${last.ratio.toFixed(2)}，不超过 ${tol}` };
+  const seen = { south: [], north: [] };
+  for (const part of ['south', 'north']) for (const r of rounds) {
+    const o = observeBlock(r, part, line);
+    if (o) seen[part].push(o);
+  }
+  const obsFor = (part, k) => {
+    let lo = null;
+    let hi = null;
+    for (const o of seen[part]) {
+      if (o.k < k && (!lo || o.k > lo.k)) lo = o;
+      if (o.k > k && (!hi || o.k < hi.k)) hi = o;
+    }
+    return lo && hi ? [lo, hi] : lo ?? hi;
+  };
+  const tried = new Set(rounds.map((r) => r.k));
+  const maxCross = rounds[0].split.crossing.length + crossSlack;
+  // 宽比在 tol 以内的都算一样齐，比外框
+  const key = (p, c) => [Math.max(p.ratio, tol), p.bbox, c.crossing.length];
+  const less = (a, b) => a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])));
+  let best = null;
+  for (const c of cands) {
+    if (tried.has(c.k) || c.crossing.length > maxCross) continue;
+    const south = obsFor('south', c.k);
+    const north = obsFor('north', c.k);
+    if (!south || !north) return { stop: '还没有排出来的块，估不了' };
+    const p = predictCross(c, { south, north }, line);
+    const kk = key(p, c);
+    if (!best || less(kk, best.key)) best = { c, p, key: kk };
+  }
+  // 排过的两轮一轮线北长、一轮线北短，中间还有没排过的分法：不管估得怎样，挑中间估得最齐的排（估法在两轮之间常常估偏）
+  const [lo, hi] = bracketOf(rounds, line);
+  let inside = null;
+  if (Number.isFinite(lo) && Number.isFinite(hi) && hi - lo >= 2)
+    for (const c of cands) {
+      if (c.k <= lo || c.k >= hi || tried.has(c.k) || c.crossing.length > maxCross) continue;
+      const p = predictCross(c, { south: obsFor('south', c.k), north: obsFor('north', c.k) }, line);
+      const kk = key(p, c);
+      if (!inside || less(kk, inside.key)) inside = { c, p, key: kk };
+    }
+  if (inside) return { k: inside.c.k, predicted: inside.p };
+  if (!best) return { stop: '没有别的分法' };
+  const done = Math.min(...rounds.filter((r) => r.ok).map((r) => r.ratio));
+  if (best.p.ratio > done - minGain) return { stop: `估的最齐的分法（线北 ${best.c.k} 组）宽比 ${best.p.ratio.toFixed(2)}，比拼成了的 ${done.toFixed(2)} 齐不了 ${minGain}` };
+  return { k: best.c.k, predicted: best.p };
+}
+
+/**
+ * 挑哪一轮：拼成了的（ok）先，再是拼出来了但有毛病的（有 areas）；再按两区齐不齐（宽比，tol 以内的算一样齐；用户要两块一样宽），
+ * 再按外框、两区面积之和（crossFrame 的，按线南的格）、先排的；一轮都没拼出来返回 -1
+ */
+export function pickRound(rounds, { tol = 1.1 } = {}) {
+  const rank = (r) => (r.ok ? 0 : r.areas ? 1 : 2);
+  const even = (r) => Math.max(r.ratio ?? tol, tol);
+  let best = -1;
+  rounds.forEach((r, i) => {
+    if (rank(r) === 2) return;
+    const b = rounds[best];
+    if (best < 0 || rank(r) < rank(b)) best = i;
+    else if (rank(r) === rank(b) && (even(r) < even(b) || (even(r) === even(b) && (r.bbox < b.bbox || (r.bbox === b.bbox && r.sum < b.sum))))) best = i;
+  });
+  return best;
+}
+
+/**
+ * 跨线的两块排成一样宽：先照 splitByHeight 分（给了 k 时第一轮线北取前 k 组，k 不在 1 … 组数 − 1 里抛错）、排一轮；按排出来的疏密（nextSplit）估别的分法，挑估的两区最齐的再排，最多再排 rounds 轮；
+ * 最后挑两区最齐、一样齐时外框最小的那轮（pickRound：排不成、口接不到西边、主干排不开的不会压过拼成了的）。
+ * planOne(split, i) 排第 i 轮（从 0 起）那种分法、拼成两区，可以是 async（网页里交给 worker），返回
+ * { ok（两块都可行、口都接到西边、主干排得开、两区不超过那条带的行数）, blocks: { south, north: { width, height }（planLine 排出来的块，westPorts 之前；没排出来的不给） },
+ *   areas: { south, north: { x, y } }（拼好的两区；没拼出来不给）, seam（拼好那张的接缝检查，emit/check.js 的 crossSeam；可以不给）, …别的照样带回来 }。
+ * 接缝有毛病（seam.ok 是 false）的那轮算没成：不会压过拼成了的，也接着换分法再排。
+ * 返回 { rounds: [{ k, share, crossing, split, result（planOne 的返回）, predicted（这轮排之前估的，第一轮 null）, ok, areas, width, bbox, sum, ratio（crossFrame：线北的宽折成线南的格）, chosen }],
+ *   best（挑中的那轮，没有时 null）, why（为什么停） }；
+ * 只有一组、分不开时返回 null
+ */
+export async function balanceCross(input, planOne, { line = LINE_468, band = 0.08, rounds = 2, tol = 1.1, crossSlack = 1, minGain = 0.05, k = null } = {}) {
+  const base = splitBase(input);
+  const cands = candidatesOf(base);
+  const k0 = k ?? defaultK(cands, line, band);
+  if (k0 == null) return null;
+  if (!cands.some((c) => c.k === k0)) throw new Error(`balanceCross：线北取前 ${k0} 组不行，只能取 1 … ${base.units.length - 1} 组`);
+  const done = [];
+  let split = splitFrom(input, base, k0, line);
+  let predicted = null;
+  let why = null;
+  for (let i = 0; ; i++) {
+    const result = await planOne(split, i);
+    const areas = result?.areas?.south && result?.areas?.north ? result.areas : null;
+    const f = areas ? crossFrame(areas.south, areas.north, line) : { width: Infinity, bbox: Infinity, sum: Infinity, ratio: Infinity };
+    done.push({ k: split.k, share: split.share, crossing: split.crossing, split, result, predicted, ok: !!(result?.ok && areas && result.seam?.ok !== false), areas, ...f, chosen: false });
+    if (i >= rounds) {
+      why = rounds ? `重排了 ${rounds} 轮` : '不重排';
+      break;
+    }
+    const nx = nextSplit(cands, done, { line, tol, crossSlack, minGain });
+    if (nx.stop) {
+      why = nx.stop;
+      break;
+    }
+    split = splitFrom(input, base, nx.k, line);
+    predicted = nx.predicted;
+  }
+  const b = pickRound(done, { tol });
+  if (b >= 0) done[b].chosen = true;
+  return { rounds: done, best: b >= 0 ? done[b] : null, why };
+}

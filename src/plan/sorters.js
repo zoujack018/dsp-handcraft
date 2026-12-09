@@ -3,6 +3,8 @@
 // 冲突（实测，game-rules 第 1 条）：上下两侧伸进同一通道、落在同一列的两根分拣器，
 // 只有接到同一格带子（或者交叉）时才碰撞；各接各的、哪怕端点上下紧挨也没问题。
 // 所以同一列最多一上一下两根，并且下方那根接的轨道必须比上方那根低。
+// 槽位不在整格上的工厂（对撞机、研究站等）一上一下落在相邻两列、横向错开不到 SORTER_FACE_GAP 时也照这条算（game-rules 第 62 条，见 faceSetup）。
+import { slotPoint, SORTER_FACE_GAP } from '../gamedata.js';
 
 /** 各类分拣器按长度（1/2/3 格）的速度，个/分钟（BWIKI「分拣器」词条，按未升级堆叠计算，game-rules 第 3 条） */
 export const SORTER_SPEED = {
@@ -41,6 +43,137 @@ function slotMaskOf(g, side, tap) {
   let m = byTap.get(tap);
   if (m === undefined) byTap.set(tap, (m = slotBits(o, tap)));
   return m;
+}
+
+/**
+ * 槽位不在整格上的工厂（研究站、对撞机、精炼厂、小型储物仓）：这一侧 -1/0/+1 三列（相对分拣器中间一列）的分拣器离那一列中心
+ * 往右偏多少格（出蓝图时分拣器整根对齐槽位的 x，gamedata.js 的 slotPoint）。都在整格上时是 null（多数工厂）。
+ * id 是这组偏移的编号（同样的偏移同一个号，从 1 起），放进按通道缓存的键里。按 g 记住
+ */
+const FRAC = new WeakMap();
+const FRAC_ID = new Map();
+function fracOf(g, side) {
+  let e = FRAC.get(g);
+  if (!e) FRAC.set(g, (e = { top: undefined, bottom: undefined }));
+  let f = e[side];
+  if (f !== undefined) return f;
+  f = null;
+  const o = g.slots?.[side];
+  if (g.slotPos && o && typeof o === 'object') {
+    const tap = g.tap ?? 0;
+    const fr = new Float64Array(3);
+    let any = false;
+    for (let off = -1; off <= 1; off++) {
+      if (o[tap + off] == null) continue;
+      const d = slotPoint(g, side, tap + off).dx - (tap + off);
+      if (Math.abs(d) > 1e-9) {
+        fr[off + 1] = d;
+        any = true;
+      }
+    }
+    if (any) {
+      const key = fr.join(',');
+      let id = FRAC_ID.get(key);
+      if (id === undefined) FRAC_ID.set(key, (id = FRAC_ID.size + 1));
+      f = { fr, id };
+    }
+  }
+  e[side] = f;
+  return f;
+}
+/**
+ * 一上一下落在相邻两列、挨得近的（game-rules 第 62 条）：下方行的一根和上方行的一根在相邻两列、横向错开不到 SORTER_FACE_GAP，
+ * 下方那根的轨道又不比上方那根低（接到同一行或交错过去）就撞，和同一列一上一下一样。每列每侧最多归一台工厂，偏移由它的槽位定，
+ * 所以先按列记下两侧的偏移（fB/fA，同一侧有两台抢一列时记最大、最小）和哪台（oB/oA，记 cx；抢的记 NaN），标出会撞的相邻两列：
+ * ba[j]：下方在 j 列、上方在 j + 1 列；ab[j]：上方在 j 列、下方在 j + 1 列（j 是列号减 lo）。一处都没有就返回 null（多数通道，照原来算）。
+ * 有的话给每台每列记动态规划要做的（unit.face，按位）：1 左邻那列已有对面的就比；2 右邻那列已有对面的就比；
+ * 4 右邻那列是对面那台的 −1 列（那台放的时候看不到这一列）：把这一根按同侧记进右邻那列，那台放的时候按同一列一上一下比
+ */
+const FACE = {
+  fBx: new Float64Array(256),
+  fBn: new Float64Array(256),
+  fAx: new Float64Array(256),
+  fAn: new Float64Array(256),
+  oB: new Float64Array(256),
+  oA: new Float64Array(256),
+  ba: new Uint8Array(256),
+  ab: new Uint8Array(256),
+  lo: 0,
+};
+function faceSetup(units, nU) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let ui = 0; ui < nU; ui++) {
+    const x = units[ui].cx;
+    if (x - 1 < lo) lo = x - 1;
+    if (x + 1 > hi) hi = x + 1;
+  }
+  const n = hi - lo + 1;
+  if (FACE.ba.length < n + 1) for (const k of ['fBx', 'fBn', 'fAx', 'fAn', 'oB', 'oA', 'ba', 'ab']) FACE[k] = grown(FACE[k], n + 1);
+  const { fBx, fBn, fAx, fAn, oB, oA, ba, ab } = FACE;
+  for (const a of [fBx, fBn, fAx, fAn, oB, oA]) a.fill(NaN, 0, n + 1);
+  for (let ui = 0; ui < nU; ui++) {
+    const u = units[ui];
+    const below = u.from === 'below';
+    const fr = u.frac ? u.frac.fr : null;
+    for (let o = -1; o <= 1; o++) {
+      if (!((u.slotMask >> (o + 1)) & 1)) continue;
+      const j = u.cx + o - lo;
+      const f = fr ? fr[o + 1] : 0;
+      const [fx, fn, ow] = below ? [fBx, fBn, oB] : [fAx, fAn, oA];
+      if (Number.isNaN(fx[j])) {
+        fx[j] = fn[j] = f;
+        ow[j] = u.cx;
+      } else {
+        if (f > fx[j]) fx[j] = f;
+        if (f < fn[j]) fn[j] = f;
+        if (ow[j] !== u.cx) ow[j] = NaN;
+      }
+    }
+  }
+  // 左边那根往右偏 fL、右边那根往右偏 fR：横向错开 1 + fR − fL（NaN 比较都是 false：那列那一侧没有工厂）
+  let any = false;
+  for (let j = 0; j < n; j++) {
+    ba[j] = j + 1 < n && 1 + fAn[j + 1] - fBx[j] < SORTER_FACE_GAP ? 1 : 0;
+    ab[j] = j + 1 < n && 1 + fBn[j + 1] - fAx[j] < SORTER_FACE_GAP ? 1 : 0;
+    if (ba[j] || ab[j]) any = true;
+  }
+  if (!any) return null;
+  FACE.lo = lo;
+  for (let ui = 0; ui < nU; ui++) {
+    const u = units[ui];
+    const below = u.from === 'below';
+    for (let o = -1; o <= 1; o++) {
+      const col = u.cx + o;
+      const j = col - lo;
+      const left = j >= 1 && (below ? ab[j - 1] : ba[j - 1]);
+      const right = below ? ba[j] : ab[j];
+      let fl = 0;
+      if (o >= 0 && left) fl |= 1;
+      if (o <= 0 && right) {
+        fl |= 2;
+        if ((below ? oA[j + 1] : oB[j + 1]) === col + 2) fl |= 4;
+      }
+      u.face[o + 1] = fl;
+    }
+  }
+  return FACE;
+}
+/** 新放的一根（below：从下方来，t：轨道）和相邻那列已有的对面那根（列编码 c，见 solve）：接到同一行或交错过去记 1。那列上下都有了的分不出轨道，按撞算 */
+function faceHit(c, below, t, AB, NT, cmask) {
+  if (c === cmask) return 1;
+  if (below) return c >= AB && c < AB + NT && t >= c - AB ? 1 : 0;
+  return c >= 1 && c < 1 + NT && c - 1 >= t ? 1 : 0;
+}
+/** 把这一根（below、t）按同侧记进状态 ns 里 sh 那一列：空着就占上，已有同侧的留更挡路的那条轨道（下方留高的、上方留低的），别的不动 */
+function faceFold(ns, sh, below, t, AB, NT, cmask) {
+  const cur = (ns >> sh) & cmask;
+  let code;
+  if (cur === 0) code = below ? 1 + t : AB + t;
+  else if (below && cur >= 1 && cur < 1 + NT) code = 1 + Math.max(t, cur - 1);
+  else if (!below && cur >= AB && cur < AB + NT) code = AB + Math.min(t, cur - AB);
+  else return ns;
+  return (ns & ~(cmask << sh)) | (code << sh);
 }
 
 // 3 列里挑 k 列的全部排列（相对工厂中心的偏移），预先算好
@@ -166,7 +299,8 @@ function colGrow(n) {
  *   segStart、segAt：段按通道分桶，通道 ch 的段是 segAt[segStart[ch] .. segStart[ch + 1])（L.segments 的下标，按 segments 的先后）
  */
 const POOL = { units: [], merged: [], unit: [], want: [], need: [], segStart: new Int32Array(64), segAt: new Int32Array(256) };
-const unitAt = (j) => (POOL.unit[j] ??= { g: null, gid: null, bid: null, bi: 0, cx: 0, fcx: 0, side: null, from: null, needs: null, slotMask: 0, options: null, pick: null });
+// frac：槽位不在整格上时这一侧三列的偏移（fracOf），face：通道里有挨得近的相邻两列时动态规划要做的（faceSetup）
+const unitAt = (j) => (POOL.unit[j] ??= { g: null, gid: null, bid: null, bi: 0, cx: 0, fcx: 0, side: null, from: null, needs: null, slotMask: 0, frac: null, face: new Uint8Array(3), options: null, pick: null });
 // slow：这根速度够不够，收集时算好
 const wantAt = (j) => (POOL.want[j] ??= { itemId: 0, dir: null, seg: null, track: 0, length: 0, rate: 0, k: 0, slow: false });
 
@@ -175,12 +309,12 @@ const wantAt = (j) => (POOL.want[j] ??= { itemId: 0, dir: null, seg: null, track
  * 一样的就不再做动态规划。模块级，每个线程一份。
  *
  * 键（chanKey）把动态规划、断料、碰撞统计真正读到的按位拼成 Int32 数组：开头一项是台数、bits、wide；每台一项是 cx、根数 k、slotMask、
- * from 是不是 'below'；每根一项是所接段在本通道里的局部编号（按第一次出现从 1 排，没接段记 0）、track、dir；段第一次出现时再跟 a、b
+ * from 是不是 'below'、有没有 frac，有 frac 的再跟一项它的编号；每根一项是所接段在本通道里的局部编号（按第一次出现从 1 排，没接段记 0）、track、dir；段第一次出现时再跟 a、b
  * 和 split、dir、fed 拼的一项（split 的 null、undefined、数分开记：段的 dir 为 0 时 cx < null 和 cx < undefined 不一样）。
  * 有拼不下的值就不缓存这个通道，所以拼法一一对应。
  * 为什么够：validCols 读 cx、slotMask 和段的 a/b/split；flowDir、halfIdx 读段的 dir/split 和 cx（段号只用来分辨同一段带的同一半，
  * 同一个段号再次出现时 a、b 和拼的那项要和第一次一样，不然不缓存）；upstreamOut、starvedIn 再读 dir、fed；solve 再读 from、track
- * 和 bits 定的几样；碰撞统计读 cx、pick、from、track（chan.n 只用来算分拣器长度，这几步不读）。别的字段只用来往 sorters、starved 里填，
+ * 和 bits 定的几样；碰撞统计读 cx、pick、from、track；相邻两列挨得近的（faceSetup）读 cx、slotMask、from、frac（chan.n 只用来算分拣器长度，这几步不读）。别的字段只用来往 sorters、starved 里填，
  * 命中时用这一次的 units 现填。段只属于一个通道，UP、COL 每个通道换轮次号，所以键相同结果就相同。
  *
  * 记下的值：每台选中的排列（只可能是 PERMS[0..3] 里的或 zeros(k)：k ≤ 3 时按 k 和各根偏移编成 0~255、第一次见到时记下那个共享数组，
@@ -243,7 +377,7 @@ const pickOf = (id) => (id < 256 ? PICK_OF[id] : zeros(id - 256));
 /** 一个通道的键写进 SC.key、哈希放 SC.kh，返回长度；有拼不下的值（见 SC 的说明）时返回 −1，不缓存 */
 function chanKey(units, nU, bits, wide) {
   if (nU >= 1 << 24) return -1;
-  let cap = 1 + nU;
+  let cap = 1 + 2 * nU;
   for (let ui = 0; ui < nU; ui++) cap += 4 * units[ui].needs.length;
   if (SC.key.length < cap) SC.key = grown(SC.key, cap);
   const key = SC.key;
@@ -262,10 +396,15 @@ function chanKey(units, nU, bits, wide) {
     const k = needs.length;
     const cx = u.cx;
     const sm = u.slotMask;
-    if (!(cx >= 0 && cx < 0x40000 && cx === (cx | 0)) || !(sm >= 0 && sm < 8 && sm === (sm | 0)) || k >= 256) return -1;
-    v = (cx << 12) | (k << 4) | (sm << 1) | (u.from === 'below' ? 1 : 0);
+    if (!(cx >= 0 && cx < 0x40000 && cx === (cx | 0)) || !(sm >= 0 && sm < 8 && sm === (sm | 0)) || k >= 128) return -1;
+    // 槽位不在整格上的（fracOf）记一位、后面跟一项偏移的编号
+    v = (cx << 12) | (u.frac ? 0x800 : 0) | (k << 4) | (sm << 1) | (u.from === 'below' ? 1 : 0);
     key[n++] = v;
     h = Math.imul(h ^ v, 0x01000193);
+    if (u.frac) {
+      key[n++] = u.frac.id;
+      h = Math.imul(h ^ u.frac.id, 0x01000193);
+    }
     for (let i = 0; i < k; i++) {
       const nd = needs[i];
       const t = nd.track;
@@ -557,6 +696,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
     let units = POOL.units;
     let nU = 0;
     let nBelow = 0; // 前 nBelow 台来自下方行
+    let anyFrac = false; // 有槽位不在整格上的工厂（fracOf）
     nW = 0;
     for (let h = 0; h < 2; h++) {
       const rowIdx = h === 0 ? c - 1 : c;
@@ -624,6 +764,8 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
           if (w.length > 3) tooLong.push({ group: g.item, item: graph.items.get(w.itemId).name, itemId: w.itemId, length: w.length, bid });
         }
         const slotMask = slotMaskOf(g, side, tap);
+        const frac = fracOf(g, side);
+        if (frac) anyFrac = true;
         const centers = p.centers;
         for (let bi = 0; bi < centers.length; bi++) {
           const cx = centers[bi];
@@ -644,6 +786,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
           u.from = from;
           u.needs = needs;
           u.slotMask = slotMask;
+          u.frac = frac;
           u.options = null;
           u.pick = null;
           units[nU++] = u;
@@ -700,6 +843,8 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
       }
       clashes += SC.clash[hit];
     } else {
+      // 一上一下落在相邻两列、挨得近的（槽位不在整格上的工厂才有，见 faceSetup）；没有时是 null，下面全照原来算
+      const hz = anyFrac ? faceSetup(units, nU) : null;
       // 合法排列：每根都要落在有槽位的列上、在所接那段带的范围里（劈开的带还要在所属的半段）。
       // 先按每根需求记下 -1/0/+1 三列能不能放（每根 3 位），再查表得到按 PERMS 顺序、每根都能放的排列（见 permsFor）
       const validCols = (u) => {
@@ -875,6 +1020,19 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
                   }
                   ns = (ns & ~(cmask << sh)) | (code << sh);
                 }
+                if (hz !== null) {
+                  // 相邻两列挨得近的（faceSetup）：左邻、右邻那列已有对面的就比轨道；右邻是对面那台的 −1 列时把这一根记进去
+                  const fa = u.face;
+                  for (let i = 0; i < k; i++) {
+                    const off = offs[i];
+                    const fl = fa[off + 1];
+                    if (fl === 0) continue;
+                    const t = needs[i].track;
+                    if (fl & 1) clash += faceHit((st >> (bits * off)) & cmask, below, t, AB, NT, cmask);
+                    if (fl & 2) clash += faceHit((st >> (bits * (off + 2))) & cmask, below, t, AB, NT, cmask);
+                  }
+                  for (let i = 0; i < k; i++) if (fa[offs[i] + 1] & 4) ns = faceFold(ns, bits * (offs[i] + 2), below, needs[i].track, AB, NT, cmask);
+                }
                 tns[b8 + oi] = ns;
                 tcl[b8 + oi] = clash;
               }
@@ -1018,6 +1176,17 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
           const j = list[li];
           clashes += Math.max(0, nb[j] - 1) + Math.max(0, na[j] - 1);
           if (nb[j] && na[j] && !(minB[j] < maxA[j] && maxB[j] < minA[j])) clashes++;
+        }
+        if (hz !== null) {
+          // 一上一下落在相邻两列、挨得近的（faceSetup，列号减的是同一个 lo）：下方那根的轨道不比上方那根低就撞，每对相邻两列记一次
+          const { ba, ab } = hz;
+          const n = hi - lo + 1;
+          for (let li = 0; li < nList; li++) {
+            const j = list[li];
+            if (j + 1 >= n || stamp[j + 1] !== ep) continue;
+            if (ba[j] && nb[j] && na[j + 1] && !(maxB[j] < minA[j + 1])) clashes++;
+            if (ab[j] && na[j] && nb[j + 1] && !(maxB[j + 1] < minA[j])) clashes++;
+          }
         }
       }
       if (kn >= 0) scPut(kn, units, nU, sv, clashes - clashes0);

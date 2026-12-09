@@ -37,7 +37,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿En qué parte del planeta puedo pegar el plano?',
-        a: ['La opción "Latitud de construcción" del panel izquierdo viene en "Ecuador" por defecto, y con la separación entre edificios que usa, el plano solo se puede pegar a menos de 23.4° del ecuador. Para pegarlo en otras latitudes, elige "Latitud alta" antes de generarlo: así cabe en cualquier punto a menos de 64.8° del ecuador, pero no en los polos. Un plano que mida de norte a sur más que una franja de latitud no puede cruzar las líneas divisorias donde cambia el número de casillas.'],
+        a: ['La opción "Latitud de construcción" del panel izquierdo viene en "Ecuador" por defecto, y con la separación entre edificios que usa, el plano solo se puede pegar cerca del ecuador. Para pegarlo en otras latitudes, elige "Latitud alta" antes de generarlo: así cabe en cualquier punto a menos de 64.8° del ecuador, pero no en los polos. Un plano que mida de norte a sur más que una franja de latitud no puede cruzar las líneas divisorias donde cambia el número de casillas.'],
       },
       {
         q: 'Al pegar el plano, el juego dice "La cantidad de instalaciones supera el límite tecnológico". ¿Qué hago?',

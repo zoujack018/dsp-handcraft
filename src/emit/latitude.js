@@ -72,6 +72,29 @@ function solidsOf(B) {
 }
 
 /**
+ * 接缝检查（跨线蓝图两区挨着的那几行，emit/check.js 的 crossSeam）用：一座建筑的建造盒转到蓝图朝向，{ b, z 米, boxes }；没有建造盒的返回 null
+ */
+export function solidOf(b) {
+  const boxes = GAME_BOXES.get(b.itemId);
+  if (!boxes) return null;
+  return { b, x: 0, y: 0, z: b.localOffset[0].z * LEVEL_M, boxes: boxes.map((bx) => turned(bx, yawOf(b))) };
+}
+/** 两座建筑（solidOf）的建造盒交不交叠：t 比 s 往东 dx、往北 dy（格，按赤道一格 1.2566 m 折的米数） */
+export const solidsMeet = (s, t, dx, dy) => boxHit({ ...s, x: 0, y: 0 }, { ...t, x: dx, y: dy }, 1);
+/** 带子（第 z 层）的碰撞球碰不碰建筑 s（solidOf）的建造盒：带子比 s 往东 dx、往北 dy（格，同 solidsMeet） */
+export function ballMeets(s, dx, dy, z) {
+  const r = BELT_BALL.r;
+  const bz = z * LEVEL_M + BELT_BALL.lift;
+  for (const a of s.boxes) {
+    const ex = Math.max(a.x0 - dx, 0, dx - a.x1) * CELL_M;
+    const ey = Math.max(a.y0 - dy, 0, dy - a.y1) * CELL_M;
+    const ez = Math.max(s.z + a.z0 - bz, 0, bz - (s.z + a.z1));
+    if (ex * ex + ey * ey + ez * ez < (r - 0.01) ** 2) return true;
+  }
+  return false;
+}
+
+/**
  * B 里建造盒两两交叠的建筑对（东西向压到 ew 倍，1 是赤道）：[{ a, b }]（a 在 B 里排在前面）。只查建筑和建筑，按 12 格分桶
  */
 export function buildBoxClashes(B, ew = 1) {
@@ -94,15 +117,10 @@ export function buildBoxClashes(B, ew = 1) {
 }
 
 /**
- * 东西向压到赤道的 ew 倍时才撞的对子：[{ a, b, what }]（a、b 是建筑记录，what 是「制造台|研究站」这样排好序的叫法对）。
- * 查建筑和建筑（各自的建造盒）、传送带和建筑（带子的碰撞球）；不查带子和带子、分拣器（只和分拣器互撞）。
- * 带子接着的建筑往前往后 3 节以内的带子不和它查（游戏代码，game-rules 第 42 条）；喷涂机骑在带子上，不和带子查（推断：游戏里能用）
+ * 每个建筑往前往后 3 节以内的带子（从直接接着它的那节算起）：建筑 index → 不和它查碰撞的带子 index（游戏代码，game-rules 第 42 条）。
+ * belts 是 B 里的传送带
  */
-export function latitudeClashes(B, ew) {
-  const solids = solidsOf(B);
-  const belts = [];
-  for (const b of B) if (isBelt(b.itemId)) belts.push(b);
-  // 每个建筑往前往后 3 节以内的带子（从直接接着它的那节算起）
+export function beltsNear(B, belts) {
   const next = new Map();
   const prev = new Map();
   for (const b of belts) {
@@ -112,7 +130,7 @@ export function latitudeClashes(B, ew) {
       prev.set(o.index, b.index);
     }
   }
-  const near = new Map(); // 建筑 index → 不和它查的带子
+  const near = new Map();
   const mark = (bi, start) => {
     let set = near.get(bi);
     if (!set) near.set(bi, (set = new Set()));
@@ -124,10 +142,27 @@ export function latitudeClashes(B, ew) {
       if (o && !isBelt(o.itemId)) mark(o.index, b.index);
     }
   }
-  for (const s of solids) for (const k of ['outputObjIdx', 'inputObjIdx']) {
-    const o = B[s.b[k]];
-    if (o && isBelt(o.itemId)) mark(s.b.index, o.index);
+  const solidIds = new Set(GAME_BOXES.keys());
+  for (const s of B) {
+    if (!solidIds.has(s.itemId)) continue;
+    for (const k of ['outputObjIdx', 'inputObjIdx']) {
+      const o = B[s[k]];
+      if (o && isBelt(o.itemId)) mark(s.index, o.index);
+    }
   }
+  return near;
+}
+
+/**
+ * 东西向压到赤道的 ew 倍时才撞的对子：[{ a, b, what }]（a、b 是建筑记录，what 是「制造台|研究站」这样排好序的叫法对）。
+ * 查建筑和建筑（各自的建造盒）、传送带和建筑（带子的碰撞球）；不查带子和带子、分拣器（只和分拣器互撞）。
+ * 带子接着的建筑往前往后 3 节以内的带子不和它查（游戏代码，game-rules 第 42 条）；喷涂机骑在带子上，不和带子查（推断：游戏里能用）
+ */
+export function latitudeClashes(B, ew) {
+  const solids = solidsOf(B);
+  const belts = [];
+  for (const b of B) if (isBelt(b.itemId)) belts.push(b);
+  const near = beltsNear(B, belts);
   // 按 12 格分桶，只比相邻的桶（两个建造盒的半宽加起来不到 8 格，东西向压窄到 0.829 也在 10 格以内）
   const S = 12;
   const bucket = (x, y) => `${Math.floor(x / S)},${Math.floor(y / S)}`;

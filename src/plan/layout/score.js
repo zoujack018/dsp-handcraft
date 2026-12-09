@@ -231,6 +231,13 @@ export function preLegElevFloor(c, nDead) {
   return preLegBase(c) + pen + (n2 + 2 * n3) * opt.sorterLenWeight;
 }
 
+/** 估站位的选项（holes.js 的 stationHoles）：块外的站（avoidStations）、不接站的物品（westItems，跨线蓝图块间的物品） */
+function holeOptsOf(opt) {
+  const o = opt.avoidStations ? { slots: opt.stationSlots, avoid: opt.avoidStations, type: opt.stationType } : { slots: opt.stationSlots };
+  if (opt.westItems?.length) o.west = opt.westItems;
+  return o;
+}
+
 // 退火里每一步都要打一次分：下面的循环都按下标走（不用 for…of、不解构、不拼临时数组），
 // 函数还没被优化编译时也不会每一步都造迭代结果和小数组
 export function scoreLayout(c) {
@@ -260,8 +267,10 @@ export function scoreLayout(c) {
       if (p.seg != null) rate = Math.max(rate, segments[p.seg].rate);
     }
     const it = graph.items.get(ch.itemId);
-    const cap = it.producer === 'RAW' ? rawCap : pileCap;
-    if (rate > cap + TOL) late.push(['belt', P.belt * (Math.ceil(rate / cap - TOL / cap) - 1), `${it.name} 流量 ${rate.toFixed(0)}/分 超过${cap > beltCap && it.producer !== 'RAW' ? (opt.sorterStack > 1 && cap === BELT_SPEED[opt.belt] * 60 * opt.sorterStack ? `一条带叠 ${opt.sorterStack} 层的` : opt.pileModel > 0 ? `一条带过 ${Math.floor(opt.pileModel)} 台集装机的` : '一条带叠 4 层的') : '单条带'}运力 ${opt.pileModel > 0 ? Math.round(cap) : cap}/分`, itemBids(ch.itemId)]);
+    // 别的块用带子送来的原料（opt.pileRaw，layout/belts.js）按产物带的运力算
+    const asRaw = it.producer === 'RAW' && !opt.pileRaw?.includes(ch.itemId);
+    const cap = asRaw ? rawCap : pileCap;
+    if (rate > cap + TOL) late.push(['belt', P.belt * (Math.ceil(rate / cap - TOL / cap) - 1), `${it.name} 流量 ${rate.toFixed(0)}/分 超过${cap > beltCap && !asRaw ? (opt.sorterStack > 1 && cap === BELT_SPEED[opt.belt] * 60 * opt.sorterStack ? `一条带叠 ${opt.sorterStack} 层的` : opt.pileModel > 0 ? `一条带过 ${Math.floor(opt.pileModel)} 台集装机的` : '一条带叠 4 层的') : '单条带'}运力 ${opt.pileModel > 0 ? Math.round(cap) : cap}/分`, itemBids(ch.itemId)]);
   }
 
   let maxX = xR - 1;
@@ -411,7 +420,7 @@ export function scoreLayout(c) {
       const cons = graph.items.get(itemId).consumers;
       let total = 0;
       for (let k = 0; k < cons.length; k++) total += cons[k].rate;
-      shape.entries += Math.max(0, n - Math.ceil(total / rawCap - TOL));
+      shape.entries += Math.max(0, n - Math.ceil(total / (opt.pileRaw?.includes(itemId) ? pileCap : rawCap) - TOL));
     }
     shape.long = longCells;
     shape.cost = shape.single * opt.singleWeight * width + shape.split * opt.splitWeight + shape.far * opt.farWeight + shape.entries * opt.entryWeight + shape.long * opt.longWeight;
@@ -582,7 +591,7 @@ export function scoreLayout(c) {
     if (early(floor)) return { rejected: true, cost: floor };
   }
   // 边缘放站：估算把站放进空地（或贴在边上）要多占的面积和接线长度，退火会主动留出空地
-  const holes = opt.stationHoles ? stationHoles({ pos, rowCy, segments, legs, ports, sorterList: sorterPlan.sorters, width, height }, { slots: opt.stationSlots }) : null;
+  const holes = opt.stationHoles ? stationHoles({ pos, rowCy, segments, legs, ports, sorterList: sorterPlan.sorters, width, height }, holeOptsOf(opt)) : null;
   // 供电可行性：附近没有空地插塔的工厂/分拣器只能靠外沿加地，加地面积计入成本。holdHoles 2：估的站位当成已有的站，供电让开、也给它们供电
   let powerPlan = null;
   if (opt.power) {

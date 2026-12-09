@@ -142,7 +142,8 @@ export function validate(graph, layout) {
           if (x < -e.left || y < -e.bottom || x >= layout.width - e.left || y >= layout.height - e.bottom) errors.push(`${P.name} (${n.x},${n.y}) 出界`);
         }
     const r2 = P.cover * P.cover;
-    const miss = targets.filter((t) => !P.nodes.some((n) => (n.x - t.x) ** 2 + (n.y - t.y) ** 2 <= r2));
+    const [kx, ky] = P.ewScale ?? [1, 1]; // 按纬度区排、跨线的块：东西向按椭圆（plan/power.js 的 powerScale）
+    const miss = targets.filter((t) => !P.nodes.some((n) => (kx * (n.x - t.x)) ** 2 + (ky * (n.y - t.y)) ** 2 <= r2));
     if (miss.length) warnings.push(`${miss.length} 个工厂/分拣器不在${P.name}覆盖范围内（如 ${miss[0].what} @ ${miss[0].x},${miss[0].y}）`);
   }
   return { ok: errors.length === 0, errors, warnings };

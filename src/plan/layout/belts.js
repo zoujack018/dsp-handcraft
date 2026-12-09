@@ -1,5 +1,5 @@
 // 每种物品的路线：挂通道（贪心集合覆盖）、定访问顺序和流向、落实成地面段和高架段
-import { BELT_SPEED, LAB_GAP, baseItem } from '../../gamedata.js';
+import { BELT_SPEED, LAB_GAP, baseItem, realItem } from '../../gamedata.js';
 import { CH_PITCH, STATION_COLS, TOL, permutations } from './shared.js';
 import { productCap } from '../piling.js';
 
@@ -180,6 +180,14 @@ export function routeItems(c) {
   const leftEnds = side; // 原料段要朝右流、成品段要朝左流：靠左侧站列
   const sprayItems = opt.sprayItems ? new Set(opt.sprayItems) : null;
   const sprayTo = sprayItems ? new Set(opt.sprayTo ?? []) : null;
+  // 别的块用带子送来的原料（跨线蓝图块间的物品，plan/crossline.js）：送来的是那边的产物带，这边按产物带的运力（pileCap）切、
+  // 几个通道都串成一条（同产物带「一条带串起所有通道」），两边的口数才对得上。没给时照旧（原料按站的输出算、每个通道各开入口）
+  const pileRaw = opt.pileRaw?.length ? new Set(opt.pileRaw) : null;
+  // 不接站的物品（routeOptions.westItems：跨线蓝图块间的物品，拼的时候 plan/crossline.js 的 westPorts 接到块的西边）：
+  // 这几种的口放在左边缘（原料段朝右流、成品段朝左流，口到段的那截按长度算），别的口照旧（边缘放站时就是段的端头）
+  const westItems = opt.westItems?.length ? new Set(opt.westItems) : null;
+  let endsLeft = leftEnds; // 当前这条带的原料段要朝右流、成品段要朝左流（下面按物品定）
+  let freeHere = !!opt.freeEnds; // 当前这条带的口就是段的端头（边缘放站时；块间物品不是）
   const toFinal = (cc) => sprayTo.has(cc.p.gid); // 这个消费者是最终那几组（吃喷过的料）
   let sprayHere = false; // 当前这条带喷不喷（routeFlow 开头定）
   let legSpray = false; // 当前这条带的中间产物喷涂机骑在段尾那截高架上（见 LEG_WINDOW）
@@ -838,13 +846,15 @@ export function routeItems(c) {
       return;
     }
     // 一个通道里原料需求超过单条带运力时，按位置切成几段，各开一个入口。units 只用前 nUnits 项（各条带共用的数组）
+    const piled = pileRaw !== null && pileRaw.has(f.itemId);
+    const cap = piled ? pileCap : rawCap;
     const units = RU;
     let nUnits = 0;
     for (let j = 0; j < nv; j++) {
       const v = visits[j];
       let total = 0;
       for (let i = 0; i < v.C.length; i++) total += v.C[i].d * v.C[i].p.n;
-      if (total <= rawCap + TOL) {
+      if (total <= cap + TOL) {
         v.total = total;
         units[nUnits++] = v;
         continue;
@@ -854,7 +864,7 @@ export function routeItems(c) {
       for (let i = 0; i < byX.length; i++) {
         const c = byX[i];
         const need = c.d * c.p.n;
-        if (!cur || cur.total + need > rawCap + TOL) units[nUnits++] = cur = visitAt(v.ch, v.key, [], [], nEv, nEv, undefined, undefined);
+        if (!cur || cur.total + need > cap + TOL) units[nUnits++] = cur = visitAt(v.ch, v.key, [], [], nEv, nEv, undefined, undefined);
         cur.C.push(c);
         cur.total += need;
         const tap = c.p.g.tap ?? 0; // 中间那列（见文件开头）
@@ -873,7 +883,8 @@ export function routeItems(c) {
     // 每个单元自成一组（组的数组本身是 plan 记方案的键）
     for (let j = 0; j < nUnits; j++) RG[j] = [units[j]];
     let groups = RG.slice(0, nUnits);
-    if (opt.rawChain > 1 && nUnits > 1) {
+    // 别的块送来的（piled）：不限几个通道、不比代价，能串就串
+    if ((piled || opt.rawChain > 1) && nUnits > 1) {
       // 按通道、横向位置排好，依次装组（满 rawChain 个、超运力、喷涂时档不同就另起一组）；每组从排好的数组里按刚好的长度切出来
       const byCh = units.slice(0, nUnits).sort(byChTmin);
       const merged = [];
@@ -881,7 +892,7 @@ export function routeItems(c) {
       let tot = 0;
       for (let i = 0; i < byCh.length; i++) {
         const u = byCh[i];
-        if (i === 0 || i - g0 >= opt.rawChain || tot + u.total > rawCap + TOL || (sprayHere && rankOf(u) !== rankOf(byCh[g0]))) {
+        if (i === 0 || (!piled && i - g0 >= opt.rawChain) || tot + u.total > cap + TOL || (sprayHere && rankOf(u) !== rankOf(byCh[g0]))) {
           if (i > 0) merged.push(byCh.slice(g0, i));
           g0 = i;
           tot = 0;
@@ -889,7 +900,7 @@ export function routeItems(c) {
         tot += u.total;
       }
       merged.push(byCh.slice(g0));
-      if (merged.length < nUnits && price(merged) < price(groups)) groups = merged;
+      if (merged.length < nUnits && (piled || price(merged) < price(groups))) groups = merged;
     }
     // 几条带（几个入口）时都从同一边进（一种原料不要从几个方向进，要在一处）：左右各试算一遍取便宜的那边。
     // 接物流站（站列、边缘放站）时入口不在左右边缘，不限；
@@ -1167,9 +1178,9 @@ export function routeItems(c) {
       let bad = 0;
       // 高架段长度（竖直部分按跨过的通道数估）
       const c0 = entryCol(mD[0]);
-      if (isRaw && !opt.freeEnds && !atPort(mIn[0], c0)) len += Math.abs(mIn[0] - c0) + 2;
-      // 接物流站：原料从左边的主干走廊进来，段要朝右流；成品要朝左流回走廊，否则带子得掉头（见 leftEnds）
-      if (leftEnds && isRaw && mD[0] !== 1) bad++;
+      if (isRaw && !freeHere && !atPort(mIn[0], c0)) len += Math.abs(mIn[0] - c0) + 2;
+      // 接物流站：原料从左边的主干走廊进来，段要朝右流；成品要朝左流回走廊，否则带子得掉头（块间物品也一样，见 endsLeft）
+      if (endsLeft && isRaw && mD[0] !== 1) bad++;
       let shortfall = -worst;
       if (!isRaw && outRate > 0) shortfall += Math.max(0, outRate - acc);
       // 到成品出口那一截和中间的竖直列无关：先算出来给下界用，最后才加进 len
@@ -1180,8 +1191,8 @@ export function routeItems(c) {
         if (!dl) outBad++;
         else {
           const c1 = exitCol(dl);
-          if (!opt.freeEnds && !atPort(mOut[k - 1], c1)) outLen = Math.abs(c1 - mOut[k - 1]) + 2;
-          if (leftEnds && dl !== -1) outBad++;
+          if (!freeHere && !atPort(mOut[k - 1], c1)) outLen = Math.abs(c1 - mOut[k - 1]) + 2;
+          if (endsLeft && dl !== -1) outBad++;
         }
       }
       // 喷涂：最后一个生产访问（gapAt）和紧接着的第一个消费访问在同一个通道、同向，消费的第一个口在最后一个放料口下游
@@ -1328,13 +1339,13 @@ export function routeItems(c) {
         let u = GB[at] - GA[at] + 1 + (GH[at] & 1) * 5000;
         if (i === 0) {
           const c0 = entryCol(d);
-          if (isRaw && !opt.freeEnds && !atPort(TI[b], c0)) u += Math.abs(TI[b] - c0) + 2;
-          if (leftEnds && isRaw && d !== 1) u += 5000;
+          if (isRaw && !freeHere && !atPort(TI[b], c0)) u += Math.abs(TI[b] - c0) + 2;
+          if (endsLeft && isRaw && d !== 1) u += 5000;
         }
         if (i === k - 1 && outRate > 0) {
           const c1 = exitCol(d);
-          if (!opt.freeEnds && !atPort(TO[2 * i + b], c1)) u += Math.abs(c1 - TO[2 * i + b]) + 2;
-          if (leftEnds && d !== -1) u += 5000;
+          if (!freeHere && !atPort(TO[2 * i + b], c1)) u += Math.abs(c1 - TO[2 * i + b]) + 2;
+          if (endsLeft && d !== -1) u += 5000;
         }
         UC[2 * i + b] = u;
       }
@@ -1448,8 +1459,8 @@ export function routeItems(c) {
     }
     let bad = 0;
     const c0 = entryCol(mD[0]);
-    if (isRaw && !opt.freeEnds && !atPort(mIn[0], c0)) len += Math.abs(mIn[0] - c0) + 2;
-    if (leftEnds && isRaw && mD[0] !== 1) bad++;
+    if (isRaw && !freeHere && !atPort(mIn[0], c0)) len += Math.abs(mIn[0] - c0) + 2;
+    if (endsLeft && isRaw && mD[0] !== 1) bad++;
     let shortfall = -worst;
     if (!isRaw && outRate > 0) shortfall += Math.max(0, outRate - acc);
     let outBad = 0;
@@ -1459,8 +1470,8 @@ export function routeItems(c) {
       if (!dl) outBad++;
       else {
         const c1 = exitCol(dl);
-        if (!opt.freeEnds && !atPort(mOut[k - 1], c1)) outLen = Math.abs(c1 - mOut[k - 1]) + 2;
-        if (leftEnds && dl !== -1) outBad++;
+        if (!freeHere && !atPort(mOut[k - 1], c1)) outLen = Math.abs(c1 - mOut[k - 1]) + 2;
+        if (endsLeft && dl !== -1) outBad++;
       }
     }
     const canJoin = !!vp && joins(mD[gapAt], mD[gapAt + 1]);
@@ -1769,7 +1780,7 @@ export function routeItems(c) {
         const x = cs[i] + off;
         const taps = [{ bid: p.bid, building: i, cx: cs[i], slot: LAB_GAP.left, dy: Math.round(g.slotPos[LAB_GAP.left][1]), y: 0 }];
         if (pair) taps.push({ bid: p.bid, building: i + 1, cx: cs[i + 1], slot: LAB_GAP.right, dy: Math.round(g.slotPos[LAB_GAP.right][1]), y: 0 });
-        const dout = leftEnds || x - xL <= xR - x ? -1 : 1;
+        const dout = endsLeft || x - xL <= xR - x ? -1 : 1;
         const rate = (out * taps.length) / count;
         const gi = labGaps.length;
         labGaps.push({ id: gi, itemId: f.itemId, bid: p.bid, row: p.row, x, y0: 0, y1: 0, dout, rate, taps });
@@ -1794,6 +1805,9 @@ export function routeItems(c) {
       if (flexOf[t] !== k) continue;
       f = items[t];
       isRaw = f.producer === 'RAW';
+      const westHere = westItems !== null && westItems.has(realItem(f.itemId));
+      endsLeft = leftEnds || westHere;
+      freeHere = !!opt.freeEnds && !westHere;
       selfLoop = false;
       const fcons = f.consumers;
       for (let j = 0; j < fcons.length; j++) if (fcons[j].to === f.producer) selfLoop = true;

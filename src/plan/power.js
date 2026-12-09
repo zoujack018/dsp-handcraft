@@ -2,7 +2,9 @@
 //
 // 要覆盖的不只是工厂：分拣器也耗电，看取料的那一头（蓝图里它的第一个坐标，game-rules 第 33 条）。传送带不耗电。
 // 覆盖：工厂/分拣器的中心点在覆盖半径以内就算接通（实测，game-rules 第 9 条）；半径、连接距离按官方米数在赤道上折成格子
-// （一格 1.2566 m，纬度越高格子越窄，按赤道算最保守），比实测略小或一致，不另扣余量（COVER_MARGIN、LINK_MARGIN）。
+// （一格 1.2566 m），比实测略小或一致，不另扣余量（COVER_MARGIN、LINK_MARGIN）。游戏按球面上的直线距离判，东西向的格宽随纬度变：
+// 赤道带往北每条带的南沿都比赤道宽（最多 1.14 倍），所以按纬度区排、跨线的块，覆盖和连接都按椭圆 (ex·dx)² + dy² ≤ r² 判，
+// ex 取这张图能碰到的最宽的格（powerScale）；不按纬度区排时 ex = 1，同赤道。
 //
 // 放在哪：
 //   电力感应塔 1×1：任何没有工厂、地面带、分拣器经过、头顶也没有高架带的空格。
@@ -11,7 +13,7 @@
 //   卫星配电站不进物流站身外那 1 格碰撞圈（gamedata.js 的 STATION_CLEAR，按 9×9 算）；电力感应塔可以贴着站身（实测 D4）。
 //   布局里找不到时，在外沿加一条地，取加得少的一边。
 // 选址是集合覆盖：贪心每次挑能新覆盖最多目标的位置，最后倒序删掉多余的；设施之间超出连接距离时，在两群之间补一座中继。
-import { STATION_CLEAR, STATION_EW, powerCells, powerApart, powerHugs, substationPad, slotPoint, zonePowerPad, diskReach, stationEwX } from '../gamedata.js';
+import { STATION_CLEAR, STATION_EW, powerCells, powerApart, powerHugs, substationPad, slotPoint, zonePowerPad, diskReach, stationEwX, widestEW } from '../gamedata.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { chainTiles } from '../emit/blueprint.js';
 import { inDiskBand } from '../rules/power.js';
@@ -24,11 +26,41 @@ export const POWER = {
   substation: { name: '卫星配电站', itemId: 2212, model: 68, size: 3, cover: 26, link: 53 },
 };
 export const COVER_MARGIN = 0; // 覆盖：已实测，按中心点判，不扣余量
-export const LINK_MARGIN = 0; // 连接：实测 17 格通、18 格不通，和 22 m ÷ 1.2566 = 17.5 一致，不扣（离赤道远格子窄，同样格数更短，只会更宽裕）
+export const LINK_MARGIN = 0; // 连接：实测 17 格通、18 格不通，和 22 m ÷ 1.2566 = 17.5 一致，不扣（东西向的格宽见 powerScale）
 /** 覆盖半径与连接距离（格） */
 export function powerReach(type, { cellM = CELL_M, coverMargin = COVER_MARGIN, linkMargin = LINK_MARGIN } = {}) {
   const s = POWER[type];
   return { cover: s.cover / cellM - coverMargin, link: s.link / cellM - linkMargin };
+}
+
+const ROW_RAD = (2 * Math.PI) / 1000; // 一行 0.36°
+const ONE = [1, 1];
+/**
+ * 覆盖、连接按 (kx·dx)² + (ky·dy)² ≤ r² 判：返回 [kx, ky]，东西向那一维是 ex（东西向一格是赤道一格的几倍，不小于 1），另一维 1。
+ * opt.ew 给了就按它（不看纬度区）：一个数；或跨线的一块 { line, side, cells }：分割线是第 line 行的北沿，side 'south' 这块顶在线上往南排、
+ * 'north' 底在线上往北排，那条带一圈 cells 格（往南排的块越高，最南那行越宽）。
+ * 没给按 opt.zone（纬度区，gamedata.js 的 latZone / freeZone / crossBands 的带）：widestEW。图越高能贴的带越少、最宽的格只窄不宽，
+ * 高过所有的带才按全部带算，所以图高的两头各算一次取大的。都没有是 [1, 1]。
+ * 图高按放供电时的布局；grow 为真时把供电往外加的地也算上（上下各最多一条设施边长，限长时不超过上限）。
+ * opt.ewAxis 'y'：布局排完整张转 90°（竖排），东西向是布局的 y、图高是布局的宽
+ */
+export function powerScale(type, L, opt = {}, grow = true) {
+  const e = opt.ew ?? null;
+  if (e == null && !opt.zone) return ONE;
+  const turned = opt.ewAxis === 'y';
+  const H = turned ? L.width : L.height;
+  const cap = turned ? opt.maxWidth : opt.maxHeight;
+  let top = H;
+  if (grow) {
+    top = H + 2 * POWER[type].size;
+    if (cap > 0) top = Math.max(H, Math.min(top, cap));
+  }
+  let ex;
+  if (typeof e === 'number') ex = e;
+  else if (e) ex = (Math.cos((e.side === 'south' ? e.line - top : e.line) * ROW_RAD) * 1000) / e.cells;
+  else ex = Math.max(widestEW(opt.zone, H), widestEW(opt.zone, top));
+  ex = Math.max(1, ex);
+  return turned ? [1, ex] : [ex, 1];
 }
 
 const K = (x, y) => `${x},${y}`;
@@ -300,6 +332,7 @@ const grow = (a, n) => (a.length >= n ? a : new a.constructor(Math.ceil(n * 1.5)
 export function powerBands(L, type, opt = {}) {
   const spec = POWER[type];
   const { cover } = powerReach(type, opt);
+  const [kx, ky] = powerScale(type, L, opt);
   const W = L.width;
   const H = L.height;
   // 和 occupancy 一样的格子、一样顺序的目标，只是位图借缓冲、目标先不生成对象
@@ -349,7 +382,7 @@ export function powerBands(L, type, opt = {}) {
   }
   const R = Math.floor(cover);
   const r2 = cover * cover;
-  // 一个目标附近（外框 [X0, X1] × [Y0, Y1] 里、(x − t.x)² + (y − t.y)² ≤ r²）有没有能放的格：同一行里这个值往 t.x 两边单调不减，
+  // 一个目标附近（外框 [X0, X1] × [Y0, Y1] 里、(kx·(x − t.x))² + (ky·(y − t.y))² ≤ r²）有没有能放的格：同一行里这个值往 t.x 两边单调不减，
   // 所以每行只要看 t.x 左边、右边离它最近的那一格可放格（塔：从 t.x 往两边走，走到第一格可放或第一格超出半径为止；配电站：查表）。
   // 从目标那一行往外找，找到就停。上一个目标找到的那格（wx, wy）先拿来判一下，相邻的目标多半一判就中
   // （半径不是负数时，外框外的格子一定超出半径，所以这格在半径内就算数）
@@ -357,7 +390,7 @@ export function powerBands(L, type, opt = {}) {
   let wx = NaN;
   let wy = NaN;
   const near = (tx0, ty0) => {
-    if (reuse && (wx - tx0) ** 2 + (wy - ty0) ** 2 <= r2) return true;
+    if (reuse && (kx * (wx - tx0)) ** 2 + (ky * (wy - ty0)) ** 2 <= r2) return true;
     const tx = Math.round(tx0);
     const ty = Math.round(ty0);
     const X0 = Math.max(0, tx - R - 1);
@@ -368,16 +401,16 @@ export function powerBands(L, type, opt = {}) {
     const xr = Math.max(X0, Math.ceil(tx0)); // 右边从这一列找起
     const xl = Math.min(X1, Math.floor(tx0)); // 左边从这一列找起
     const hit = (y) => {
-      const dy2 = (y - ty0) ** 2;
+      const dy2 = (ky * (y - ty0)) ** 2;
       let x = -1;
       if (table) {
         const row = y * W;
-        if (xr <= X1 && next[row + xr] <= X1 && (next[row + xr] - tx0) ** 2 + dy2 <= r2) x = next[row + xr];
-        else if (xl >= X0 && prev[row + xl] >= X0 && (prev[row + xl] - tx0) ** 2 + dy2 <= r2) x = prev[row + xl];
+        if (xr <= X1 && next[row + xr] <= X1 && (kx * (next[row + xr] - tx0)) ** 2 + dy2 <= r2) x = next[row + xr];
+        else if (xl >= X0 && prev[row + xl] >= X0 && (kx * (prev[row + xl] - tx0)) ** 2 + dy2 <= r2) x = prev[row + xl];
       } else {
         const g = (y + M) * GW + M;
-        for (let c = xr; x < 0 && c <= X1 && (c - tx0) ** 2 + dy2 <= r2; c++) if (bits[g + c] !== 1) x = c;
-        for (let c = xl; x < 0 && c >= X0 && (c - tx0) ** 2 + dy2 <= r2; c--) if (bits[g + c] !== 1) x = c;
+        for (let c = xr; x < 0 && c <= X1 && (kx * (c - tx0)) ** 2 + dy2 <= r2; c++) if (bits[g + c] !== 1) x = c;
+        for (let c = xl; x < 0 && c >= X0 && (kx * (c - tx0)) ** 2 + dy2 <= r2; c--) if (bits[g + c] !== 1) x = c;
       }
       if (x < 0) return false;
       wx = x;
@@ -396,10 +429,10 @@ export function powerBands(L, type, opt = {}) {
   if (!lonely.length) return { ext: none, extraArea: 0, unreachable: 0, lonely };
   // 每条边能够着哪些：设施中心离这条边外面那条地的距离 ≤ 覆盖半径（沿边方向随便挪）
   const reach = {
-    left: (t) => t.x + 1 + h <= cover,
-    right: (t) => W + h - t.x <= cover,
-    bottom: (t) => t.y + 1 + h <= cover,
-    top: (t) => H + h - t.y <= cover,
+    left: (t) => kx * (t.x + 1 + h) <= cover,
+    right: (t) => kx * (W + h - t.x) <= cover,
+    bottom: (t) => ky * (t.y + 1 + h) <= cover,
+    top: (t) => ky * (H + h - t.y) <= cover,
   };
   // 每个落单的目标能被哪几条边够着，按 SIDES 的顺序记成 4 位；下面 16 种加地组合只数位
   const sides = lonely.map((t) => SIDES.reduce((a, sd, i) => (reach[sd](t) ? a | (1 << i) : a), 0));
@@ -421,11 +454,14 @@ export function powerBands(L, type, opt = {}) {
  * @param L route() 的布局
  * @param {'tesla'|'substation'} type
  * @returns {{type, itemId, model, size, nodes: {x,y}[], extend: {left,right,bottom,top}, uncovered: number, warnings: string[]}}
+ *   按椭圆判（powerScale 不是 [1, 1]）时多一项 ewScale: [kx, ky]
  */
 export function placePower(L, type, opt = {}) {
   const spec = POWER[type];
   if (!spec) throw new Error(`未知供电方式 ${type}`);
   const { cover, link } = powerReach(type, opt);
+  const [kx, ky] = powerScale(type, L, opt);
+  const d2 = (a, b) => (kx * (a.x - b.x)) ** 2 + (ky * (a.y - b.y)) ** 2; // 覆盖、连接按它和半径的平方比（powerScale）
   const { occ, targets } = occupancy(L, { ...opt, power: spec.itemId });
   if (spec.itemId === 2212) markDisk(L, occ, !!opt.skipStubs, opt.keepStubs ?? null); // 顶盘那一圈让开 4.18~5.27 层的带子
   const W = L.width;
@@ -465,7 +501,7 @@ export function placePower(L, type, opt = {}) {
       for (let bx = bx0; bx <= bx1; bx++)
         for (const i of buckets[by * nbx + bx]) {
           const t = targets[i];
-          if ((t.x - c.x) ** 2 + (t.y - c.y) ** 2 <= r2) out.push(i);
+          if (d2(t, c) <= r2) out.push(i);
         }
     return out.sort((a, b) => a - b);
   };
@@ -510,8 +546,8 @@ export function placePower(L, type, opt = {}) {
       for (let k = 0; k < m; k++) {
         const c = cands[k];
         if (ok[k] && !apart(spec, b, c)) ok[k] = 0;
-        const d2 = (b.x - c.x) ** 2 + (b.y - c.y) ** 2;
-        if (d2 < sp[k]) sp[k] = d2;
+        const dd = (b.x - c.x) ** 2 + (b.y - c.y) ** 2; // 只用来挑散开的，按格算
+        if (dd < sp[k]) sp[k] = dd;
       }
     }
     return picked;
@@ -567,7 +603,7 @@ export function placePower(L, type, opt = {}) {
         if (!finite(tg)) continue;
         let swap = null;
         for (const c of inner) {
-          if ((c.x - tg.x) ** 2 + (c.y - tg.y) ** 2 > r2 || nodes.includes(c)) continue;
+          if (d2(c, tg) > r2 || nodes.includes(c)) continue;
           const clash = nodes.filter((n) => !apart(spec, n, c));
           if (!clash.length || clash.length > 2 || clash.some((n) => fixed.has(n))) continue;
           c.cov ??= covers(c);
@@ -632,7 +668,7 @@ export function placePower(L, type, opt = {}) {
         for (let b = a + 1; b < nodes.length; b++) {
           const A = nodes[a];
           const B = nodes[b];
-          if (fixed.has(A) || fixed.has(B) || (A.x - B.x) ** 2 + (A.y - B.y) ** 2 > reach2) continue;
+          if (fixed.has(A) || fixed.has(B) || d2(A, B) > reach2) continue;
           const only = [];
           for (const i of A.cov) if (cnt.get(i) - 1 - (B.set.has(i) ? 1 : 0) === 0) only.push(i);
           for (const i of B.cov) if (!A.set.has(i) && cnt.get(i) === 1) only.push(i);
@@ -679,7 +715,7 @@ export function placePower(L, type, opt = {}) {
       while (st.length) {
         const a = st.pop();
         for (let b = 0; b < nodes.length; b++)
-          if (comp[b] < 0 && (nodes[a].x - nodes[b].x) ** 2 + (nodes[a].y - nodes[b].y) ** 2 <= l2) {
+          if (comp[b] < 0 && d2(nodes[a], nodes[b]) <= l2) {
             comp[b] = nc;
             st.push(b);
           }
@@ -691,15 +727,15 @@ export function placePower(L, type, opt = {}) {
     for (let a = 0; a < nodes.length; a++)
       for (let b = 0; b < nodes.length; b++)
         if (comp[a] === 0 && comp[b] > 0) {
-          const d = (nodes[a].x - nodes[b].x) ** 2 + (nodes[a].y - nodes[b].y) ** 2;
+          const d = d2(nodes[a], nodes[b]);
           if (!pair || d < pair.d) pair = { a: nodes[a], b: nodes[b], d };
         }
     let relay = null;
     for (let x = b1.x0; x < b1.x1; x++)
       for (let y = b1.y0; y < b1.y1; y++) {
         if (!freeIn(x, y, b1) || nodes.some((n) => !apart(spec, n, { x, y }))) continue;
-        const da = (x - pair.a.x) ** 2 + (y - pair.a.y) ** 2;
-        const db = (x - pair.b.x) ** 2 + (y - pair.b.y) ** 2;
+        const da = (kx * (x - pair.a.x)) ** 2 + (ky * (y - pair.a.y)) ** 2;
+        const db = (kx * (x - pair.b.x)) ** 2 + (ky * (y - pair.b.y)) ** 2;
         if (da <= l2 && db <= l2 && (!relay || Math.max(da, db) < relay.m)) relay = { x, y, m: Math.max(da, db) };
       }
     if (!relay) {
@@ -709,7 +745,7 @@ export function placePower(L, type, opt = {}) {
     nodes.push({ x: relay.x, y: relay.y, cov: [] });
   }
   if (need.size) warnings.push(`有 ${need.size} 个工厂/分拣器不在${spec.name}范围内`);
-  return { options: { rowGaps: !!opt.rowGaps }, type, name: spec.name, itemId: spec.itemId, model: spec.model, size: spec.size, cover, link, nodes: nodes.map(({ x, y }) => ({ x, y })), extend, uncovered: need.size, warnings };
+  return { options: { rowGaps: !!opt.rowGaps }, type, name: spec.name, itemId: spec.itemId, model: spec.model, size: spec.size, cover, link, ...(kx !== 1 || ky !== 1 ? { ewScale: [kx, ky] } : null), nodes: nodes.map(({ x, y }) => ({ x, y })), extend, uncovered: need.size, warnings };
 }
 
 /**
@@ -720,25 +756,27 @@ export function fitPlacement(L, type, nodes, opt = {}) {
   const spec = POWER[type];
   if (!spec || !nodes?.length) return null;
   const { cover, link } = powerReach(type, opt);
+  const [kx, ky] = powerScale(type, L, opt, false); // 原样用，不往外加地
+  const d2 = (a, b) => (kx * (a.x - b.x)) ** 2 + (ky * (a.y - b.y)) ** 2;
   const { occ, targets } = occupancy(L, { ...opt, power: spec.itemId });
   if (spec.itemId === 2212) markDisk(L, occ); // 和 placePower 一样，顶盘那一圈有 4.18~5.27 层的带子就不能原样用
   const blocked = portBlocks(L);
   for (const n of nodes) for (const [x, y] of cellsOf(spec, n.x, n.y)) if (x < 0 || y < 0 || x >= L.width || y >= L.height || occ.has(x, y) || blocked.has(K(x, y))) return null;
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) if (!apart(spec, nodes[i], nodes[j])) return null;
   const r2 = cover * cover;
-  if (targets.some((t) => !nodes.some((n) => (n.x - t.x) ** 2 + (n.y - t.y) ** 2 <= r2))) return null;
+  if (targets.some((t) => !nodes.some((n) => d2(n, t) <= r2))) return null;
   const l2 = link * link;
   const seen = new Set([0]);
   const st = [0];
   while (st.length) {
     const a = st.pop();
-    for (let b = 0; b < nodes.length; b++) if (!seen.has(b) && (nodes[a].x - nodes[b].x) ** 2 + (nodes[a].y - nodes[b].y) ** 2 <= l2) {
+    for (let b = 0; b < nodes.length; b++) if (!seen.has(b) && d2(nodes[a], nodes[b]) <= l2) {
       seen.add(b);
       st.push(b);
     }
   }
   if (seen.size !== nodes.length) return null;
-  return { options: { rowGaps: !!opt.rowGaps }, type, name: spec.name, itemId: spec.itemId, model: spec.model, size: spec.size, cover, link, nodes: nodes.map(({ x, y }) => ({ x, y })), extend: { left: 0, right: 0, bottom: 0, top: 0 }, uncovered: 0, warnings: [] };
+  return { options: { rowGaps: !!opt.rowGaps }, type, name: spec.name, itemId: spec.itemId, model: spec.model, size: spec.size, cover, link, ...(kx !== 1 || ky !== 1 ? { ewScale: [kx, ky] } : null), nodes: nodes.map(({ x, y }) => ({ x, y })), extend: { left: 0, right: 0, bottom: 0, top: 0 }, uncovered: 0, warnings: [] };
 }
 
 /**
