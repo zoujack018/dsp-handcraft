@@ -98,6 +98,7 @@
   --u-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E");
   --u-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E"); /* 名字后面的小箭头：10 像素见方，线粗 1.5 像素（照 24 格画的 chevron 缩到这么小线太细） */
   --u-lang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); /* 文A，同蓝图生成器页头 */
+  --u-book: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10.5 5 8 4.5 3.5 4.5v14c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-14C16 4.5 13.5 5 12 6.5ZM12 6.5v14'/%3E%3C/svg%3E"); /* 打开的书：游戏机制页，同蓝图生成器页头 */
   --u-share: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); /* 方框里往上的箭头：分享，同蓝图生成器页头 */
 }
 </style>
@@ -149,6 +150,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .i-sun { --i: var(--u-sun); }
 .i-moon { --i: var(--u-moon); }
 .i-lang { --i: var(--u-lang); }
+.i-book { --i: var(--u-book); }
 .i-share { --i: var(--u-share); }
 .i-down { --i: var(--u-caret); }
 .i-alert { --i: var(--u-alert); }
@@ -868,6 +870,8 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   <div class="strip-end">
     <!-- 原版计算器在站点根目录：只有放进 DSQ 的那份显示（tools/build-web.js --dsq 去掉 hidden） -->
     <a class="strip-btn" id="classic" href="../" title="回到原版计算器" hidden>切换原版</a>
+    <!-- 游戏机制页：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
+    <a class="strip-btn" id="tips-link" href="../tips/"><i class="ico i-book" aria-hidden="true"></i><span>游戏机制</span></a>
     <button class="strip-btn" id="share" type="button" data-act="share" hidden><i class="ico i-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>

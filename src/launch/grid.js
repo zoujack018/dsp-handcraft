@@ -43,7 +43,7 @@ export const POLE_WORK_MW = 4.8;
 export const POLE_IDLE_MW = 0.09;
 export const POLE_MW = POLE_WORK_MW - POLE_IDLE_MW;
 const POLE_R = 6.5 + 2.01;
-// 太阳能板：每块 360 kW × 恒星光度 × min(1, max(0, 2.5·cos θ + 0.8572445))（PowerGeneratorComponent.EnergyCap_PV，同 solar.js）
+// 太阳能板：每块 360 kW × 行星的光能利用率 × min(1, max(0, 2.5·cos θ + 0.8572445))（PowerGeneratorComponent.EnergyCap_PV，同 solar.js）
 export const PANEL_MW = 0.36;
 // 研究站平地（PlanetFactory.BuildFinally → FlattenTerrain，建造盒 5.6 × 5.6 m）：盒子以内和外面 1.83 m 以内压到底（modLevel 3），
 //   往外到 3.5 m、5.17 m 压 2/3、1/3（fade0 6 m、fade1 1 m：level = (6 − d) / 5 × 3 + 0.5 取整）；只动比地面高的点，
@@ -186,7 +186,7 @@ function chargeAtCentre(pos, p, ew) {
 /**
  * 密排阵列。kind 物品 ID（2206 蓄电器、2202 无线输电塔、2901 矩阵研究站、2205 太阳能板）。
  * grid = { cols, rows }：正好每排 cols 台、rows 排，放不进那片纬度带就报错；不给 grid 给 count：装得下 count 台、在纬度带以内、
- * 外接 16:9 框最小的形状，一张放不下就分几份粘贴，返回其中一份。zone 建设纬度；maxAspect 长宽比上限（只管 count）；lumino 恒星光度（太阳能板）。
+ * 外接 16:9 框最小的形状，一张放不下就分几份粘贴，返回其中一份。zone 建设纬度；maxAspect 长宽比上限（只管 count）；lumino 光能利用率（倍数）（太阳能板）。
  */
 export function gridArray(kind, { count = null, grid = null, zone = 'equator', maxAspect = null, title, lumino = 1 } = {}) {
   const K = kindOf(kind);

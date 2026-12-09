@@ -98,6 +98,7 @@
   --u-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E");
   --u-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E"); /* 名字后面的小箭头：10 像素见方，线粗 1.5 像素（照 24 格画的 chevron 缩到这么小线太细） */
   --u-lang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); /* 文A，同蓝图生成器页头 */
+  --u-book: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10.5 5 8 4.5 3.5 4.5v14c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-14C16 4.5 13.5 5 12 6.5ZM12 6.5v14'/%3E%3C/svg%3E"); /* 打开的书：游戏机制页，同蓝图生成器页头 */
   --u-share: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); /* 方框里往上的箭头：分享，同蓝图生成器页头 */
 }
 </style>
@@ -149,6 +150,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .i-sun { --i: var(--u-sun); }
 .i-moon { --i: var(--u-moon); }
 .i-lang { --i: var(--u-lang); }
+.i-book { --i: var(--u-book); }
 .i-share { --i: var(--u-share); }
 .i-down { --i: var(--u-caret); }
 .i-alert { --i: var(--u-alert); }
@@ -860,7 +862,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 </head>
 <body>
 <header class="strip">
-  <div class="brand"><span class="tool-wrap"><h1><button class="tool-pick" id="tool-btn" type="button" data-act="tool-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="../../favicon.ico" alt=""><span class="tool-name">量产计算器</span><i class="ico i-down" aria-hidden="true"></i></button></h1><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden><button class="menu-item" type="button" role="menuitem" aria-current="page" data-act="tool-here">量产计算器</button><a class="menu-item" role="menuitem" id="tool-gen" href="generator.html">蓝图生成器</a><a class="menu-item" role="menuitem" id="tool-view" href="viewer.html">蓝图预览器</a><a class="menu-item" role="menuitem" id="tool-seed" href="../seed/">种子查找器</a></div></span><span class="lang-wrap" data-i18n="off"><button class="strip-btn lang-pick" id="lang-btn" type="button" data-act="lang-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ico i-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span></div>
+  <div class="brand"><span class="tool-wrap"><h1><button class="tool-pick" id="tool-btn" type="button" data-act="tool-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="../../favicon.ico" alt=""><span class="tool-name">量产计算器</span><i class="ico i-down" aria-hidden="true"></i></button></h1><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden><button class="menu-item" type="button" role="menuitem" aria-current="page" data-act="tool-here">量产计算器</button><a class="menu-item" role="menuitem" id="tool-gen" href="generator.html">蓝图生成器</a><a class="menu-item" role="menuitem" id="tool-view" href="viewer.html">蓝图预览器</a><a class="menu-item" role="menuitem" id="tool-seed" href="../seed/">シードファインダー</a></div></span><span class="lang-wrap" data-i18n="off"><button class="strip-btn lang-pick" id="lang-btn" type="button" data-act="lang-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ico i-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span></div>
   <div class="plans-row">
     <div class="plans" id="plans" role="tablist" aria-label="各个页面"></div>
     <button class="plan-add" type="button" data-act="tab-add" title="添加页面" aria-label="添加页面"><i class="ico i-plus" aria-hidden="true"></i></button>
@@ -868,6 +870,8 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   <div class="strip-end">
     <!-- 原版计算器在站点根目录：只有放进 DSQ 的那份显示（tools/build-web.js --dsq 去掉 hidden） -->
     <a class="strip-btn" id="classic" href="../" title="回到原版计算器" hidden>切换原版</a>
+    <!-- 游戏机制页：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
+    <a class="strip-btn" id="tips-link" href="../../ja/tips/"><i class="ico i-book" aria-hidden="true"></i><span>Game mechanics</span></a>
     <button class="strip-btn" id="share" type="button" data-act="share" hidden><i class="ico i-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
@@ -889,15 +893,15 @@ html #lang-hint .hint-x { color: #b4b4b8; }
       <button class="go" type="button" data-act="blueprint" aria-disabled="true" aria-describedby="pick-hint">生成蓝图</button>
       <div class="go-row" id="beltless-help">
         <button class="go-2" type="button" data-act="beltless" aria-disabled="true" aria-describedby="pick-hint">生成无带蓝图</button>
-        <button class="help-btn" type="button" data-act="help" aria-label="无带流是什么" aria-describedby="beltless-tip" aria-expanded="false">?</button>
-        <span class="tip" id="beltless-tip" role="tooltip"><span class="tip-flat"><b>无带流是什么</b>设备挤在一起，不铺传送带，占地很小。<span><b>怎么用：</b>建好后整片拆掉，原地再贴一次。</span></span><span class="tip-tower"><b>一塔一物是什么</b>一座物流站只管一种产物：原料从站里来，产物回站里。<span><b>怎么用：</b>贴一次就能用。</span></span></span>
+        <button class="help-btn" type="button" data-act="help" aria-label="ベルトレスとは？" aria-describedby="beltless-tip" aria-expanded="false">?</button>
+        <span class="tip" id="beltless-tip" role="tooltip"><span class="tip-flat"><b>ベルトレスとは？</b>设备挤在一起，不铺传送带，占地很小。<span><b>怎么用：</b>建好后整片拆掉，原地再贴一次。</span></span><span class="tip-tower"><b>一塔一物是什么</b>一座物流站只管一种产物：原料从站里来，产物回站里。<span><b>怎么用：</b>贴一次就能用。</span></span></span>
       </div>
       <p class="hint pick-hint" id="pick-hint" aria-live="polite"></p>
     </div>
     <p class="forecast" id="forecast"></p>
     <footer class="links">
-      <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">源代码</a>
-      <button id="theme" type="button" data-act="theme">深色模式</button>
+      <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">ソースコード</a>
+      <button id="theme" type="button" data-act="theme">ダークモード</button>
     </footer>
   </aside>
   <main class="main">

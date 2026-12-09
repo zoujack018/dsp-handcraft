@@ -10,7 +10,7 @@ import * as ko from './ko/index.js';
 import * as es from './es/index.js';
 import * as ru from './ru/index.js';
 
-const PACKS = { en, fr, de, ja, ko, es, ru };
+export const PACKS = { en, fr, de, ja, ko, es, ru };
 const each = (k) => Object.fromEntries(Object.entries(PACKS).map(([l, p]) => [l, p[k]]));
 
 export const SOURCE = 'zh';

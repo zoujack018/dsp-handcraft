@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ダイソンスフィアプログラムのゲーム仕様：ベルト、仕分機、物流ステーション、電力</title>
+<link rel="icon" href="../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="ダイソンスフィアプログラムのベルトの輸送量と積み重ね、集積仕分機のレベルごとの段数と実際の速度、仕分機の給電と角度、物流ステーションの間隔、施設の当たり判定と最小間隔、緯度が設計図に与える影響、増産剤と分留施設など、ライン設計や手作業での建設、設計図作りに役立つゲーム仕様26項目。">
+<link rel="canonical" href="https://dspbp.com/ja/tips/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/">
+<link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/tips/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DSP 設計図ジェネレーター">
+<meta property="og:title" content="ダイソンスフィアプログラムのゲーム仕様：ベルト、仕分機、物流ステーション、電力">
+<meta property="og:description" content="ダイソンスフィアプログラムのベルトの輸送量と積み重ね、集積仕分機のレベルごとの段数と実際の速度、仕分機の給電と角度、物流ステーションの間隔、施設の当たり判定と最小間隔、緯度が設計図に与える影響、増産剤と分留施設など、ライン設計や手作業での建設、設計図作りに役立つゲーム仕様26項目。">
+<meta property="og:url" content="https://dspbp.com/ja/tips/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-en.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="設計図ジェネレーター：引力マトリクス 60/分のライン">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05); --cta: #fff; --cta-ink: #112f52; --cta-hover: #e6f0ff;
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.top-r { display: flex; align-items: center; gap: 24px; min-width: 0; }
+.top .links { overflow-x: auto; scrollbar-width: none; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.go { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 24px 0 0; font-size: 14px; color: var(--ink-2); }
+.cta { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; background: var(--cta); color: var(--cta-ink); font-size: 14px; font-weight: 500; border-radius: 4px; transition: background-color 0.15s; }
+.cta::after { content: "→"; margin-left: 8px; }
+.cta:hover { background: var(--cta-hover); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 248px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 13px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { margin: 0 0 16px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-3); }
+.toc-g + .toc-g { margin-top: 20px; }
+.toc-h { display: block; margin-bottom: 4px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc li a { display: block; padding: 4px 0 4px 12px; margin-left: -1px; border-left: 2px solid transparent; box-shadow: inset 1px 0 var(--line-2); color: var(--text-3); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--accent-ink); border-left-color: var(--accent); box-shadow: none; }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.end p { margin: 0; max-width: 440px; color: var(--text); }
+.end .cta { --cta: var(--accent); --cta-ink: var(--on-accent); --cta-hover: var(--accent-ink); }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); --cta: #f0913a; --cta-ink: #141415; --cta-hover: #f5a052; }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"ベルト1本で最大どれだけ運べますか？","acceptedAnswer":{"@type":"Answer","text":"貨物が1段のとき、超速ベルトコンベアは毎秒30個（毎分1800個）、高速ベルトコンベアは毎秒12個（720個）、ベルトコンベアは毎秒6個（360個）運びます。貨物は最大4段まで積み重ねられ、4段積みで満杯の超速ベルトコンベアなら毎分7200個です。ベルト上で貨物を積み重ねるには、集積仕分機、自動集積機、または物流ステーションからの搬出が必要です。仕分機、高速仕分機、超速仕分機がベルトに置く貨物は、いつも1段です。"}},{"@type":"Question","name":"ベルトは施設の上を通せますか？","acceptedAnswer":{"@type":"Answer","text":"通せます。設計図の中で高く上げたベルトは、次の施設の上を通れます。通れる最低の高さは、アーク溶鉱炉、積み重ねていないマトリクス研究所、化学工場の本体が3層（化学工場の左側の塔は5層）、組立機 Mk.IIIが約3.6層、テスラタワーが4.5層、小型貯蔵庫が2層です。衛星配電所は上部に土台より広い円盤があり、真上を通すには5.5層必要です。中心から2マス離れた一周は円盤の下にあたるため、そこでは4層までしか上げられません。ベルトは仕分機の上も通せます。"}},{"@type":"Question","name":"設計図を貼り付けると「斜面が急すぎます」と出るのはなぜですか？","acceptedAnswer":{"@type":"Answer","text":"その場で真上に上り下りするベルト（垂直ベルト）や、1マスで1層上がる急な坂は、どちらも「超磁場発生機」の研究が必要です。この技術でベルトコンベアの傾斜制限が解除されます。研究していないと、こうしたベルトを含む設計図を貼り付けたときに「斜面が急すぎます」と表示されます。ジェネレーターが作った設計図にこの2つが含まれるかどうかは、「チェック」に書かれています。"}},{"@type":"Question","name":"設計図のベルトは半層の高さに置けますか？ベルト同士はぶつかりませんか？","acceptedAnswer":{"@type":"Answer","text":"置けます。設計図を貼り付けるとき、ベルトの高さは整数の層に丸められずにそのまま使われるので、設計図に半層の高さのベルトを入れられます。1マスの小さな坂で半層上げて隣の地面のベルトを何本かまたぐ配置も、2本のベルトが同じマスで上下に重なって走る配置も、どちらも貼り付けられ、アイテムも問題なく流れます。手でベルトを引いて別のベルトを横切るときも、ゲーム自身がその部分を半層持ち上げています。同じ設計図の中のベルト同士は、ゲームが衝突を判定しません。2本のベルトが同じマスで交差していても貼り付けられますが、見た目がめり込みます。自分で設計図を作るときは、同じマスの2本のベルトを上下に半層は離しておくのがおすすめです。"}},{"@type":"Question","name":"物流ステーションにつなぐベルトはどこまで高くできますか？","acceptedAnswer":{"@type":"Answer","text":"ベルトの施設につながる部分は、施設の中心から4mを超えて離れられません。物流ステーションのポートにつながる部分はステーションの中心から約2.24マスなので、高さ0.5、1、2層ならつながりますが、2.5層では遠すぎます。ポートから数えて3つ目までのベルトは、ステーションの範囲内で高く上げられます。"}},{"@type":"Question","name":"仕分機は長いほど遅いですか？積み重ねた貨物を取ると速くなりますか？","acceptedAnswer":{"@type":"Answer","text":"仕分機は1〜3マス先まで届き、長いほど1往復に時間がかかります。1往復で貨物1つとして数えると、長さ1、2、3マスで毎分、超速仕分機は約360、180、120個、高速仕分機は180、90、60個、仕分機は90、45、30個、集積仕分機は600、300、150個です。ベルトから取るとき、仕分機は貨物を丸ごと1つ持っていきます。ベルト上の貨物が4段積みなら、1往復で4個です。そのため、工場に原料を送るベルトを先に積み重ねておけば、同じ仕分機で何倍も多く送れます。"}},{"@type":"Question","name":"集積仕分機はベルトに何段まで積み重ねられますか？","acceptedAnswer":{"@type":"Answer","text":"「集積仕分機アップグレード」技術で決まります。未研究なら1段、レベル1で2段、レベル3で3段、レベル5で4段で、超速ベルトコンベア1本でそれぞれ毎分3600、5400、7200個になります。ベルトに貨物を置くときは、置いた位置の前後にある同じ種類の貨物も、この段数まで積み足します。物流ステーションがベルトに搬出するときの段数は別の技術「ステーション集積物流」で決まり、集積仕分機とは関係ありません。"}},{"@type":"Question","name":"集積仕分機は実際に毎分いくつ運べますか？","acceptedAnswer":{"@type":"Answer","text":"よく見る速度表の600、300、150は1往復1個として数えた名目上の値で、実際はずっと速く運びます。施設から超速ベルトコンベアへ搬出する場合、長さ1、2、3マスで毎分、「集積仕分機アップグレード」が未研究なら約800、480、343個、レベル1で1029、554、379個、レベル3で1350、771、540個、レベル5で1600、960、686個です。レベル6では行きと帰りの両方で運ぶようになり、長さに関係なく約7200個です。満杯のベルトから施設へ取り込む場合（貨物は1段）は、長さ1、2、3マスで毎分、レベル0〜1で約899、513、359個、レベル4〜5で1027、719、553個です。貨物が2段積み、4段積みなら、さらに2倍、4倍になります。ベルト上のその貨物がまばらなときは、取り込みがずっと遅くなります。"}},{"@type":"Question","name":"長い仕分機に電気が来ないことがあるのはなぜですか？","acceptedAnswer":{"@type":"Answer","text":"仕分機の電源プラグは、取る側の端にあります。ベルトから工場へ送る仕分機はベルト側の端が、工場からベルトへ出す仕分機は工場側の端が、テスラタワーか衛星配電所の範囲内にある必要があります。長さ3マスの仕分機は両端がかなり離れているので、電力設備は取る側の端に合わせて置いてください。"}},{"@type":"Question","name":"高い位置のベルトに仕分機がつながらないのはなぜですか？","acceptedAnswer":{"@type":"Answer","text":"設計図を貼り付けるとき、仕分機の工場側の端は工場の接続口に吸い付き、ベルト側の端はベルトのマスに残ります。両端を結ぶ線が、どちらかの端の向きから24°を超えてずれると、ゲームは建設を認めません。そのため、長さ1の仕分機で半層の高さのベルトから組立機へ取り込むことはできません（約25°）。赤道から離れると東西方向のマスが狭くなり、東西向きの仕分機はそのぶん短く、傾きが急になります。赤道でぎりぎりつながる配置でも、高緯度ではつながらないことがあります。"}},{"@type":"Question","name":"自動集積機で貨物を4段まで積み重ねられますか？","acceptedAnswer":{"@type":"Answer","text":"1台がするのは、隣り合う2つの貨物を1つにまとめることだけです。1段で入れば2段、2段で入れば4段で出てくるので、1台でいきなり4段にはなりません。後ろの貨物がすぐに続いて来る必要があるので、まとめられるのはベルトが満杯のときだけです。同じベルトに2台をすぐ隣どうしで直列に置いても、2台目はほとんど役に立ちません。置くときは前後に1マスずつまっすぐなベルトを残してください。高架のベルトの上には置けません。自動集積機そのものに等級はなく、最大4段はゲーム内で固定です。「ステーション集積物流」技術が効くのは物流ステーションだけです。電力が来ていない、または足りないときは、貨物は積み重ならずにそのまま通り抜けます。"}},{"@type":"Question","name":"増産剤はどう塗布すれば効果が出ますか？","acceptedAnswer":{"@type":"Answer","text":"工場の原料は、すべての種類に塗布して初めて効果が出ます。原料ごとに塗布したグレードが違う場合は、一番低いものが適用されます。1種類でも塗布していなければまったく効果がなく、塗布した分の増産剤はそれでも消費されます。工場が作った製品には増産剤が付いていないので、工程ごとに原料へ塗布し直す必要があります。増産剤1個の塗布回数は、Mk.Iが12回、Mk.IIが24回、Mk.IIIが60回です。塗布機はまっすぐなベルトにまたがって置きます。塗布機がかかっている3マスは曲げることも上り下りさせることもできず、その外側の1マスずつも同じ向きに続いている必要があります。曲げたり上り下りさせたりできるのは、その3マスから外へ数えて2マス目からです。"}},{"@type":"Question","name":"塗布機は積み重ねられますか？増産剤のベルトはどうつなぎますか？","acceptedAnswer":{"@type":"Answer","text":"できます。同じマスに塗布機を何台か上下に重ねられ、それぞれが自分の層のベルトにまたがり、増産剤のベルトはそれぞれの1層上を横切ります。塗布機は宙に浮かせられないので、下にベルトか別の塗布機が必要です。高架のベルトにも塗布機を置けます。増産剤のベルトは、塗布機の背後のマスの上を横切らせるだけでかまいません。片側からそのマスの上まで伸びてそこで途切れているベルト（行き止まり）でも、塗布機はちゃんと増産剤を取れます。"}},{"@type":"Question","name":"分留施設1基で重水素はどれだけ作れますか？","acceptedAnswer":{"@type":"Answer","text":"分留の確率は、増産剤なしで1%、Mk.IIを塗布すると1.5%、Mk.IIIなら2%です。1基を通る水素は最大で4段積みの超速ベルトコンベア並みの毎分約7200個なので、Mk.IIIを塗布すれば1基で毎分約144個の重水素ができます。60基のアレイなら毎分約8640個で、ちょうど60 × 7200 × 2%です。アレイで塗布機に使う増産剤は、物流ステーションのそのスロットを「要求」に設定してください。「供給」に設定したスロットには、物流ドローンも星間輸送船も運び込みません。分留施設のウィンドウの一番下の行は、その施設を建ててからの累計の「製品数 / 処理総数」で、これが実際の変換率です。"}},{"@type":"Question","name":"通過量計測機はどう数えますか？設計図の計測機がベルトに付かないのはなぜですか？","acceptedAnswer":{"@type":"Answer","text":"通過量計測機が数えるのはアイテムの個数です。4段積みの貨物1つは4個と数えるので、4段積みで満杯の超速ベルトコンベアなら毎分7200と表示されます。1種類のアイテムだけを数えるようにも設定できます。設計図には、計測機がどのベルトに付いているかは記録されません。建設されたとき、計測機は1m以内で、かつ自分の向きの線から0.3m以内にある一番近いベルトのノードに付きます。そのため計測機は、そのベルトと同じマス、同じ高さに置き、向きをベルトに沿わせてください。"}},{"@type":"Question","name":"テスラタワーと衛星配電所はどこまで電力を届けられますか？","acceptedAnswer":{"@type":"Answer","text":"判定されるのは施設の中心点が給電範囲に入っているかどうかで、施設の端が範囲に触れているかどうかではありません。テスラタワーは中心が約8マス以内の施設に、衛星配電所は約21マス以内の施設に給電します（公式の値はそれぞれ10m、26m）。2基のテスラタワーは、中心の間隔が17マスならつながりますが、18マスだと切れます（公式は22m）。テスラタワーは、同じ列に並んだ2台の組立機の間にある幅1マスのすき間に置けます。組立機 Mk.Iから再構成式組立機まで、どれでも置けます。"}},{"@type":"Question","name":"火力発電所は良い燃料を燃やすと出力が上がりますか？","acceptedAnswer":{"@type":"Answer","text":"上がりません。火力発電所1基の出力は一定で、燃料で決まるのは燃える時間だけです。アイテム説明の「メカ工率上昇」はメカにしか効きません。燃料そのものに増産剤が塗布されているときだけ、出力が上がります（Mk.IIIで25%増）。"}},{"@type":"Question","name":"2つの物流ステーションはどこまで近づけられますか？","acceptedAnswer":{"@type":"Answer","text":"測られるのは2つのステーションの中心間の直線距離です。片方でも星間物流ステーションなら最低29mで、赤道上では約23.1マスです（24マスなら建てられ、23マスでは建てられません）。惑星内物流ステーション同士なら最低15mです。東西方向のマスは赤道から離れるほど狭くなるので、東西に並べた2つのステーションは数マス余分に空ける必要があります。東西に25マス離した2つの星間物流ステーションは、赤道から少し離れた場所に貼り付けると近すぎると表示され、27マス離せば置けました。"}},{"@type":"Question","name":"同じアイテムを外から運び込みつつ副産物としても出す場合、1つの物流ステーションで扱えますか？","acceptedAnswer":{"@type":"Answer","text":"分けたほうが安全です。たとえば、ラインで水素を使い、さらにグラフェン（上級）が副産物として水素を出す場合です。2本のベルトを同じステーションの水素のスロットにつなぐと、よそから運ばれてきた水素でスロットが満杯になったあと、副産物の水素が入らなくなり、それを出している工場群が止まります。供給と要求は2つのステーションに分けてください。"}},{"@type":"Question","name":"仕分機で物流ステーションから直接アイテムを取れますか？","acceptedAnswer":{"@type":"Answer","text":"取れません。星間物流ステーションにも惑星内物流ステーションにも仕分機の接続口はなく、出し入れは四辺にある12個のポートだけで行い、1つのポートに1本のベルトをつなぎます。"}},{"@type":"Question","name":"貯蔵タンクや物流配送機はどうつなぎますか？","acceptedAnswer":{"@type":"Answer","text":"貯蔵タンクには仕分機を使わず、ベルトをタンクの四辺に直接つなぎます。タンクを積み重ねたときは、ベルトは一番下のタンクにだけつなぎます。物流配送機は貯蔵庫の上に置き（積み重ねているなら一番上の貯蔵庫の上）、その下に積まれた貯蔵庫全体を受け持ちます。"}},{"@type":"Question","name":"赤道では貼れる設計図が、ほかの緯度で衝突するのはなぜですか？","acceptedAnswer":{"@type":"Answer","text":"惑星のマスは、南北方向の幅はどこでも同じですが、東西方向は両極に近づくほど狭くなります。1周のマス数は緯度帯ごとに段階的に減り（半径200の惑星なら赤道で1周1000マス、28.8°から800マス、46.8°から600マス……）、同じ帯の中でも極に近いほどマスが狭くなります。施設の大きさは変わらないので、設計図で東西に何マスか空けた間隔は、高緯度に貼ると狭いマス何個分かの間隔になり、詰めて並べた施設がぶつかってしまいます。化学工場を7マス間隔で並べられるのは赤道付近だけで、8マス間隔ならどこにでも置けます。さらに、1枚の設計図は全体が同じ緯度帯に収まっている必要があります。そのため、南北に長い設計図ほど貼れる緯度の範囲が狭くなり、南北に50マスを超えるものは南北緯28.8°以内にしか貼れません。"}},{"@type":"Question","name":"施設同士はどこまで詰めて置けますか？","acceptedAnswer":{"@type":"Answer","text":"中心から中心までのマス数（赤道上）は、アーク溶鉱炉を横に並べるなら3、組立機同士は4ですが、組立機の隣が溶鉱炉か衛星配電所なら3で足ります。原油精製所を横に並べるなら3、化学工場は7（6だと衝突）、マトリクス研究所は5、ミニ粒子衝突型加速機は9です。組立機の列を上下に並べ、間に幅1マスのベルト通路しか空けなくても衝突しません。衛星配電所は上部の円盤が土台より広いので、2基を斜めに近づけても衝突します。赤道から離れると、東西方向はさらに窮屈になります（上の緯度の項目を参照）。マトリクス研究所を何段積めるかは「垂直建設」技術で決まり、レベル1〜6でそれぞれ5、7、9、11、13、15段です。"}},{"@type":"Question","name":"各施設の当たり判定は実際どれくらいの大きさですか？","acceptedAnswer":{"@type":"Answer","text":"ゲームデータにある建設用の当たり判定の大きさ（単位はマス）で、地面に描かれる設置範囲より正確です。組立機は一辺3.04の正方形なので、2台の中心を3マス離すと衝突し、4マス必要です。アーク溶鉱炉は2.31、化学工場は6.61 × 3.50で、量子化学工場も同じ大きさです。原油精製所は2.79 × 5.73、ミニ粒子衝突型加速機は8.20 × 4.71、分留施設は一辺3.58の正方形で、3×3のマスより各辺約0.3マスはみ出します。物流ステーションは幅6.37マスの十字形で、四隅は空いています。衛星配電所の土台は2.12 × 2.39しかありませんが、地上6〜7mの高さに5.49マス四方の円盤があるため、2基を斜めに近づけても衝突します。"}},{"@type":"Question","name":"設計図を貼り付けるとき、ゲームはどうやって衝突を判定していますか？","acceptedAnswer":{"@type":"Answer","text":"各施設には目に見えない建設用の当たり判定の箱がいくつかあり、設計図を貼り付けるときは、それを他の施設の箱と厳密に重ね合わせて判定します。余裕はなく、少しでも食い込めば衝突です。ベルトはノードの0.2m上にある半径0.23mの小さな球だけで判定します。仕分機がぶつかるのは仕分機同士だけで、ベルトや両端につながる施設とは衝突しません。このほかに、距離で判定するルールが2つあります。電力設備（テスラタワー、衛星配電所、発電所など）は中心同士を最低3.5m離す必要があり、物流ステーション同士は上の項目のとおりです。"}},{"@type":"Question","name":"ベルトレス設計図を貼り付けたら仕分機がつながりません。どうすれば？","acceptedAnswer":{"@type":"Answer","text":"仕分機が離れたベルトにつながるベルトレス設計図は、一度貼り付けて建設し終えたあと、ベルトをすべて解体して同じ場所にもう一度貼り付けると、仕分機がすべてつながります。物流ステーションを使う設計図では、貼り直したあとにステーションとベルトの間が少し途切れるので、手でベルトを引いてつないでください。理由は次のとおりです。仕分機が建設されたとき、つながっているベルトとの距離が√5m（約2.2m）を超える接続は切られます。まとめて貼り直すと、新しく建設されたベルトがすべての接続をつなぎ直します。"}}]}</script>
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>DSP 設計図ジェネレーター</span></a><div class="top-r"><nav class="links"><a href="../">設計図ジェネレーター</a><a href="../calc/">生産計算機</a><a href="../viewer/">設計図ビューアー</a><a href="../seed/">シードファインダー</a></nav><details class="lang"><summary aria-label="言語">日本語</summary><div class="lang-menu"><a href="../../tips/" hreflang="zh-CN" lang="zh-CN">中文</a><a href="../../en/tips/" hreflang="en" lang="en">English</a></div></details></div></header>
+<div class="head shell">
+<h1>ダイソンスフィアプログラム ゲーム仕様の豆知識</h1>
+<p class="lead"><a href="../">DSP 設計図ジェネレーター</a>を作る中でまとめたゲームの仕様です。ライン設計にも、手作業での建設にも、設計図作りにも役立ちます。マス数はすべて赤道上で数えたもので、1マスは約1.26mです。</p>
+<p class="go"><a class="cta" href="../">設計図ジェネレーターを開く</a></p>
+<nav class="chips" aria-label="トピック"><a href="#belts">ベルト<small>5</small></a><a href="#sorters">仕分機<small>5</small></a><a href="#piling">集積、塗布、分留<small>5</small></a><a href="#power">電力<small>2</small></a><a href="#stations">物流ステーションと貯蔵設備<small>4</small></a><a href="#buildings">施設、衝突、緯度<small>4</small></a><a href="#beltless">ベルトレス設計図<small>1</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">目次</h2>
+<div class="toc-g"><a class="toc-h" href="#belts">ベルト</a><ul><li><a href="#belt-throughput">ベルト1本で最大どれだけ運べますか？</a></li><li><a href="#belt-over-buildings">ベルトは施設の上を通せますか？</a></li><li><a href="#belt-slope">設計図を貼り付けると「斜面が急すぎます」と出るのはなぜですか？</a></li><li><a href="#half-level-belts">設計図のベルトは半層の高さに置けますか？ベルト同士はぶつかりませんか？</a></li><li><a href="#belt-port-height">物流ステーションにつなぐベルトはどこまで高くできますか？</a></li></ul></div>
+<div class="toc-g"><a class="toc-h" href="#sorters">仕分機</a><ul><li><a href="#sorter-length">仕分機は長いほど遅いですか？積み重ねた貨物を取ると速くなりますか？</a></li><li><a href="#pile-sorter-stack">集積仕分機はベルトに何段まで積み重ねられますか？</a></li><li><a href="#pile-sorter-speed">集積仕分機は実際に毎分いくつ運べますか？</a></li><li><a href="#sorter-power">長い仕分機に電気が来ないことがあるのはなぜですか？</a></li><li><a href="#sorter-angle">高い位置のベルトに仕分機がつながらないのはなぜですか？</a></li></ul></div>
+<div class="toc-g"><a class="toc-h" href="#piling">集積、塗布、分留</a><ul><li><a href="#piler">自動集積機で貨物を4段まで積み重ねられますか？</a></li><li><a href="#proliferator">増産剤はどう塗布すれば効果が出ますか？</a></li><li><a href="#spray-coater-stack">塗布機は積み重ねられますか？増産剤のベルトはどうつなぎますか？</a></li><li><a href="#fractionator">分留施設1基で重水素はどれだけ作れますか？</a></li><li><a href="#traffic-monitor">通過量計測機はどう数えますか？設計図の計測機がベルトに付かないのはなぜですか？</a></li></ul></div>
+<div class="toc-g"><a class="toc-h" href="#power">電力</a><ul><li><a href="#power-range">テスラタワーと衛星配電所はどこまで電力を届けられますか？</a></li><li><a href="#thermal-power">火力発電所は良い燃料を燃やすと出力が上がりますか？</a></li></ul></div>
+<div class="toc-g"><a class="toc-h" href="#stations">物流ステーションと貯蔵設備</a><ul><li><a href="#station-distance">2つの物流ステーションはどこまで近づけられますか？</a></li><li><a href="#station-same-item">同じアイテムを外から運び込みつつ副産物としても出す場合、1つの物流ステーションで扱えますか？</a></li><li><a href="#station-no-sorters">仕分機で物流ステーションから直接アイテムを取れますか？</a></li><li><a href="#tank-and-distributor">貯蔵タンクや物流配送機はどうつなぎますか？</a></li></ul></div>
+<div class="toc-g"><a class="toc-h" href="#buildings">施設、衝突、緯度</a><ul><li><a href="#latitude">赤道では貼れる設計図が、ほかの緯度で衝突するのはなぜですか？</a></li><li><a href="#building-spacing">施設同士はどこまで詰めて置けますか？</a></li><li><a href="#collider-sizes">各施設の当たり判定は実際どれくらいの大きさですか？</a></li><li><a href="#paste-collision">設計図を貼り付けるとき、ゲームはどうやって衝突を判定していますか？</a></li></ul></div>
+<div class="toc-g"><a class="toc-h" href="#beltless">ベルトレス設計図</a><ul><li><a href="#beltless-repaste">ベルトレス設計図を貼り付けたら仕分機がつながりません。どうすれば？</a></li></ul></div>
+</nav>
+<main>
+<section id="belts"><h2>ベルト</h2>
+<article><div class="q"><h3 id="belt-throughput">ベルト1本で最大どれだけ運べますか？</h3><span class="dim">7200/分</span></div><p>貨物が1段のとき、超速ベルトコンベアは毎秒30個（毎分1800個）、高速ベルトコンベアは毎秒12個（720個）、ベルトコンベアは毎秒6個（360個）運びます。貨物は最大4段まで積み重ねられ、4段積みで満杯の超速ベルトコンベアなら毎分7200個です。</p><p>ベルト上で貨物を積み重ねるには、集積仕分機、自動集積機、または物流ステーションからの搬出が必要です。仕分機、高速仕分機、超速仕分機がベルトに置く貨物は、いつも1段です。</p></article>
+<article><div class="q"><h3 id="belt-over-buildings">ベルトは施設の上を通せますか？</h3><span class="dim">≥ 3 層</span></div><p>通せます。設計図の中で高く上げたベルトは、次の施設の上を通れます。通れる最低の高さは、アーク溶鉱炉、積み重ねていないマトリクス研究所、化学工場の本体が3層（化学工場の左側の塔は5層）、組立機 Mk.IIIが約3.6層、テスラタワーが4.5層、小型貯蔵庫が2層です。衛星配電所は上部に土台より広い円盤があり、真上を通すには5.5層必要です。中心から2マス離れた一周は円盤の下にあたるため、そこでは4層までしか上げられません。ベルトは仕分機の上も通せます。</p></article>
+<article><div class="q"><h3 id="belt-slope">設計図を貼り付けると「斜面が急すぎます」と出るのはなぜですか？</h3></div><p>その場で真上に上り下りするベルト（垂直ベルト）や、1マスで1層上がる急な坂は、どちらも「超磁場発生機」の研究が必要です。この技術でベルトコンベアの傾斜制限が解除されます。研究していないと、こうしたベルトを含む設計図を貼り付けたときに「斜面が急すぎます」と表示されます。ジェネレーターが作った設計図にこの2つが含まれるかどうかは、「チェック」に書かれています。</p></article>
+<article><div class="q"><h3 id="half-level-belts">設計図のベルトは半層の高さに置けますか？ベルト同士はぶつかりませんか？</h3><span class="dim">0.5 層</span></div><p>置けます。設計図を貼り付けるとき、ベルトの高さは整数の層に丸められずにそのまま使われるので、設計図に半層の高さのベルトを入れられます。1マスの小さな坂で半層上げて隣の地面のベルトを何本かまたぐ配置も、2本のベルトが同じマスで上下に重なって走る配置も、どちらも貼り付けられ、アイテムも問題なく流れます。手でベルトを引いて別のベルトを横切るときも、ゲーム自身がその部分を半層持ち上げています。</p><p>同じ設計図の中のベルト同士は、ゲームが衝突を判定しません。2本のベルトが同じマスで交差していても貼り付けられますが、見た目がめり込みます。自分で設計図を作るときは、同じマスの2本のベルトを上下に半層は離しておくのがおすすめです。</p></article>
+<article><div class="q"><h3 id="belt-port-height">物流ステーションにつなぐベルトはどこまで高くできますか？</h3><span class="dim">≤ 4 m</span></div><p>ベルトの施設につながる部分は、施設の中心から4mを超えて離れられません。物流ステーションのポートにつながる部分はステーションの中心から約2.24マスなので、高さ0.5、1、2層ならつながりますが、2.5層では遠すぎます。ポートから数えて3つ目までのベルトは、ステーションの範囲内で高く上げられます。</p></article>
+</section>
+<section id="sorters"><h2>仕分機</h2>
+<article><div class="q"><h3 id="sorter-length">仕分機は長いほど遅いですか？積み重ねた貨物を取ると速くなりますか？</h3><span class="dim">360 / 180 / 120</span></div><p>仕分機は1〜3マス先まで届き、長いほど1往復に時間がかかります。1往復で貨物1つとして数えると、長さ1、2、3マスで毎分、超速仕分機は約360、180、120個、高速仕分機は180、90、60個、仕分機は90、45、30個、集積仕分機は600、300、150個です。</p><p>ベルトから取るとき、仕分機は貨物を丸ごと1つ持っていきます。ベルト上の貨物が4段積みなら、1往復で4個です。そのため、工場に原料を送るベルトを先に積み重ねておけば、同じ仕分機で何倍も多く送れます。</p></article>
+<article><div class="q"><h3 id="pile-sorter-stack">集積仕分機はベルトに何段まで積み重ねられますか？</h3><span class="dim">4 段</span></div><p>「集積仕分機アップグレード」技術で決まります。未研究なら1段、レベル1で2段、レベル3で3段、レベル5で4段で、超速ベルトコンベア1本でそれぞれ毎分3600、5400、7200個になります。ベルトに貨物を置くときは、置いた位置の前後にある同じ種類の貨物も、この段数まで積み足します。</p><p>物流ステーションがベルトに搬出するときの段数は別の技術「ステーション集積物流」で決まり、集積仕分機とは関係ありません。</p></article>
+<article><div class="q"><h3 id="pile-sorter-speed">集積仕分機は実際に毎分いくつ運べますか？</h3></div><p>よく見る速度表の600、300、150は1往復1個として数えた名目上の値で、実際はずっと速く運びます。施設から超速ベルトコンベアへ搬出する場合、長さ1、2、3マスで毎分、「集積仕分機アップグレード」が未研究なら約800、480、343個、レベル1で1029、554、379個、レベル3で1350、771、540個、レベル5で1600、960、686個です。レベル6では行きと帰りの両方で運ぶようになり、長さに関係なく約7200個です。</p><p>満杯のベルトから施設へ取り込む場合（貨物は1段）は、長さ1、2、3マスで毎分、レベル0〜1で約899、513、359個、レベル4〜5で1027、719、553個です。貨物が2段積み、4段積みなら、さらに2倍、4倍になります。ベルト上のその貨物がまばらなときは、取り込みがずっと遅くなります。</p></article>
+<article><div class="q"><h3 id="sorter-power">長い仕分機に電気が来ないことがあるのはなぜですか？</h3></div><p>仕分機の電源プラグは、取る側の端にあります。ベルトから工場へ送る仕分機はベルト側の端が、工場からベルトへ出す仕分機は工場側の端が、テスラタワーか衛星配電所の範囲内にある必要があります。長さ3マスの仕分機は両端がかなり離れているので、電力設備は取る側の端に合わせて置いてください。</p></article>
+<article><div class="q"><h3 id="sorter-angle">高い位置のベルトに仕分機がつながらないのはなぜですか？</h3><span class="dim">24°</span></div><p>設計図を貼り付けるとき、仕分機の工場側の端は工場の接続口に吸い付き、ベルト側の端はベルトのマスに残ります。両端を結ぶ線が、どちらかの端の向きから24°を超えてずれると、ゲームは建設を認めません。そのため、長さ1の仕分機で半層の高さのベルトから組立機へ取り込むことはできません（約25°）。赤道から離れると東西方向のマスが狭くなり、東西向きの仕分機はそのぶん短く、傾きが急になります。赤道でぎりぎりつながる配置でも、高緯度ではつながらないことがあります。</p></article>
+</section>
+<section id="piling"><h2>集積、塗布、分留</h2>
+<article><div class="q"><h3 id="piler">自動集積機で貨物を4段まで積み重ねられますか？</h3><span class="dim">1 → 2 → 4</span></div><p>1台がするのは、隣り合う2つの貨物を1つにまとめることだけです。1段で入れば2段、2段で入れば4段で出てくるので、1台でいきなり4段にはなりません。後ろの貨物がすぐに続いて来る必要があるので、まとめられるのはベルトが満杯のときだけです。同じベルトに2台をすぐ隣どうしで直列に置いても、2台目はほとんど役に立ちません。置くときは前後に1マスずつまっすぐなベルトを残してください。高架のベルトの上には置けません。</p><p>自動集積機そのものに等級はなく、最大4段はゲーム内で固定です。「ステーション集積物流」技術が効くのは物流ステーションだけです。電力が来ていない、または足りないときは、貨物は積み重ならずにそのまま通り抜けます。</p></article>
+<article><div class="q"><h3 id="proliferator">増産剤はどう塗布すれば効果が出ますか？</h3><span class="dim">12 / 24 / 60</span></div><p>工場の原料は、すべての種類に塗布して初めて効果が出ます。原料ごとに塗布したグレードが違う場合は、一番低いものが適用されます。1種類でも塗布していなければまったく効果がなく、塗布した分の増産剤はそれでも消費されます。工場が作った製品には増産剤が付いていないので、工程ごとに原料へ塗布し直す必要があります。増産剤1個の塗布回数は、Mk.Iが12回、Mk.IIが24回、Mk.IIIが60回です。</p><p>塗布機はまっすぐなベルトにまたがって置きます。塗布機がかかっている3マスは曲げることも上り下りさせることもできず、その外側の1マスずつも同じ向きに続いている必要があります。曲げたり上り下りさせたりできるのは、その3マスから外へ数えて2マス目からです。</p></article>
+<article><div class="q"><h3 id="spray-coater-stack">塗布機は積み重ねられますか？増産剤のベルトはどうつなぎますか？</h3></div><p>できます。同じマスに塗布機を何台か上下に重ねられ、それぞれが自分の層のベルトにまたがり、増産剤のベルトはそれぞれの1層上を横切ります。塗布機は宙に浮かせられないので、下にベルトか別の塗布機が必要です。高架のベルトにも塗布機を置けます。</p><p>増産剤のベルトは、塗布機の背後のマスの上を横切らせるだけでかまいません。片側からそのマスの上まで伸びてそこで途切れているベルト（行き止まり）でも、塗布機はちゃんと増産剤を取れます。</p></article>
+<article><div class="q"><h3 id="fractionator">分留施設1基で重水素はどれだけ作れますか？</h3><span class="dim">2%</span></div><p>分留の確率は、増産剤なしで1%、Mk.IIを塗布すると1.5%、Mk.IIIなら2%です。1基を通る水素は最大で4段積みの超速ベルトコンベア並みの毎分約7200個なので、Mk.IIIを塗布すれば1基で毎分約144個の重水素ができます。60基のアレイなら毎分約8640個で、ちょうど60 × 7200 × 2%です。</p><p>アレイで塗布機に使う増産剤は、物流ステーションのそのスロットを「要求」に設定してください。「供給」に設定したスロットには、物流ドローンも星間輸送船も運び込みません。</p><p>分留施設のウィンドウの一番下の行は、その施設を建ててからの累計の「製品数 / 処理総数」で、これが実際の変換率です。</p></article>
+<article><div class="q"><h3 id="traffic-monitor">通過量計測機はどう数えますか？設計図の計測機がベルトに付かないのはなぜですか？</h3></div><p>通過量計測機が数えるのはアイテムの個数です。4段積みの貨物1つは4個と数えるので、4段積みで満杯の超速ベルトコンベアなら毎分7200と表示されます。1種類のアイテムだけを数えるようにも設定できます。</p><p>設計図には、計測機がどのベルトに付いているかは記録されません。建設されたとき、計測機は1m以内で、かつ自分の向きの線から0.3m以内にある一番近いベルトのノードに付きます。そのため計測機は、そのベルトと同じマス、同じ高さに置き、向きをベルトに沿わせてください。</p></article>
+</section>
+<section id="power"><h2>電力</h2>
+<article><div class="q"><h3 id="power-range">テスラタワーと衛星配電所はどこまで電力を届けられますか？</h3><span class="dim">8 / 21 マス</span></div><p>判定されるのは施設の中心点が給電範囲に入っているかどうかで、施設の端が範囲に触れているかどうかではありません。テスラタワーは中心が約8マス以内の施設に、衛星配電所は約21マス以内の施設に給電します（公式の値はそれぞれ10m、26m）。2基のテスラタワーは、中心の間隔が17マスならつながりますが、18マスだと切れます（公式は22m）。</p><p>テスラタワーは、同じ列に並んだ2台の組立機の間にある幅1マスのすき間に置けます。組立機 Mk.Iから再構成式組立機まで、どれでも置けます。</p></article>
+<article><div class="q"><h3 id="thermal-power">火力発電所は良い燃料を燃やすと出力が上がりますか？</h3><span class="dim">2.16 MW</span></div><p>上がりません。火力発電所1基の出力は一定で、燃料で決まるのは燃える時間だけです。アイテム説明の「メカ工率上昇」はメカにしか効きません。燃料そのものに増産剤が塗布されているときだけ、出力が上がります（Mk.IIIで25%増）。</p></article>
+</section>
+<section id="stations"><h2>物流ステーションと貯蔵設備</h2>
+<article><div class="q"><h3 id="station-distance">2つの物流ステーションはどこまで近づけられますか？</h3><span class="dim">29 m</span></div><p>測られるのは2つのステーションの中心間の直線距離です。片方でも星間物流ステーションなら最低29mで、赤道上では約23.1マスです（24マスなら建てられ、23マスでは建てられません）。惑星内物流ステーション同士なら最低15mです。東西方向のマスは赤道から離れるほど狭くなるので、東西に並べた2つのステーションは数マス余分に空ける必要があります。東西に25マス離した2つの星間物流ステーションは、赤道から少し離れた場所に貼り付けると近すぎると表示され、27マス離せば置けました。</p></article>
+<article><div class="q"><h3 id="station-same-item">同じアイテムを外から運び込みつつ副産物としても出す場合、1つの物流ステーションで扱えますか？</h3></div><p>分けたほうが安全です。たとえば、ラインで水素を使い、さらにグラフェン（上級）が副産物として水素を出す場合です。2本のベルトを同じステーションの水素のスロットにつなぐと、よそから運ばれてきた水素でスロットが満杯になったあと、副産物の水素が入らなくなり、それを出している工場群が止まります。供給と要求は2つのステーションに分けてください。</p></article>
+<article><div class="q"><h3 id="station-no-sorters">仕分機で物流ステーションから直接アイテムを取れますか？</h3><span class="dim">12 ポート</span></div><p>取れません。星間物流ステーションにも惑星内物流ステーションにも仕分機の接続口はなく、出し入れは四辺にある12個のポートだけで行い、1つのポートに1本のベルトをつなぎます。</p></article>
+<article><div class="q"><h3 id="tank-and-distributor">貯蔵タンクや物流配送機はどうつなぎますか？</h3></div><p>貯蔵タンクには仕分機を使わず、ベルトをタンクの四辺に直接つなぎます。タンクを積み重ねたときは、ベルトは一番下のタンクにだけつなぎます。物流配送機は貯蔵庫の上に置き（積み重ねているなら一番上の貯蔵庫の上）、その下に積まれた貯蔵庫全体を受け持ちます。</p></article>
+</section>
+<section id="buildings"><h2>施設、衝突、緯度</h2>
+<article><div class="q"><h3 id="latitude">赤道では貼れる設計図が、ほかの緯度で衝突するのはなぜですか？</h3><span class="dim">28.8°</span></div><p>惑星のマスは、南北方向の幅はどこでも同じですが、東西方向は両極に近づくほど狭くなります。1周のマス数は緯度帯ごとに段階的に減り（半径200の惑星なら赤道で1周1000マス、28.8°から800マス、46.8°から600マス……）、同じ帯の中でも極に近いほどマスが狭くなります。施設の大きさは変わらないので、設計図で東西に何マスか空けた間隔は、高緯度に貼ると狭いマス何個分かの間隔になり、詰めて並べた施設がぶつかってしまいます。化学工場を7マス間隔で並べられるのは赤道付近だけで、8マス間隔ならどこにでも置けます。</p><p>さらに、1枚の設計図は全体が同じ緯度帯に収まっている必要があります。そのため、南北に長い設計図ほど貼れる緯度の範囲が狭くなり、南北に50マスを超えるものは南北緯28.8°以内にしか貼れません。</p></article>
+<article><div class="q"><h3 id="building-spacing">施設同士はどこまで詰めて置けますか？</h3><span class="dim">3 / 4 / 7 マス</span></div><p>中心から中心までのマス数（赤道上）は、アーク溶鉱炉を横に並べるなら3、組立機同士は4ですが、組立機の隣が溶鉱炉か衛星配電所なら3で足ります。原油精製所を横に並べるなら3、化学工場は7（6だと衝突）、マトリクス研究所は5、ミニ粒子衝突型加速機は9です。組立機の列を上下に並べ、間に幅1マスのベルト通路しか空けなくても衝突しません。衛星配電所は上部の円盤が土台より広いので、2基を斜めに近づけても衝突します。赤道から離れると、東西方向はさらに窮屈になります（上の緯度の項目を参照）。</p><p>マトリクス研究所を何段積めるかは「垂直建設」技術で決まり、レベル1〜6でそれぞれ5、7、9、11、13、15段です。</p></article>
+<article><div class="q"><h3 id="collider-sizes">各施設の当たり判定は実際どれくらいの大きさですか？</h3><span class="dim">3.04 マス</span></div><p>ゲームデータにある建設用の当たり判定の大きさ（単位はマス）で、地面に描かれる設置範囲より正確です。組立機は一辺3.04の正方形なので、2台の中心を3マス離すと衝突し、4マス必要です。アーク溶鉱炉は2.31、化学工場は6.61 × 3.50で、量子化学工場も同じ大きさです。原油精製所は2.79 × 5.73、ミニ粒子衝突型加速機は8.20 × 4.71、分留施設は一辺3.58の正方形で、3×3のマスより各辺約0.3マスはみ出します。物流ステーションは幅6.37マスの十字形で、四隅は空いています。衛星配電所の土台は2.12 × 2.39しかありませんが、地上6〜7mの高さに5.49マス四方の円盤があるため、2基を斜めに近づけても衝突します。</p></article>
+<article><div class="q"><h3 id="paste-collision">設計図を貼り付けるとき、ゲームはどうやって衝突を判定していますか？</h3><span class="dim">3.5 m</span></div><p>各施設には目に見えない建設用の当たり判定の箱がいくつかあり、設計図を貼り付けるときは、それを他の施設の箱と厳密に重ね合わせて判定します。余裕はなく、少しでも食い込めば衝突です。ベルトはノードの0.2m上にある半径0.23mの小さな球だけで判定します。仕分機がぶつかるのは仕分機同士だけで、ベルトや両端につながる施設とは衝突しません。</p><p>このほかに、距離で判定するルールが2つあります。電力設備（テスラタワー、衛星配電所、発電所など）は中心同士を最低3.5m離す必要があり、物流ステーション同士は上の項目のとおりです。</p></article>
+</section>
+<section id="beltless"><h2>ベルトレス設計図</h2>
+<article><div class="q"><h3 id="beltless-repaste">ベルトレス設計図を貼り付けたら仕分機がつながりません。どうすれば？</h3><span class="dim">√5 m</span></div><p>仕分機が離れたベルトにつながるベルトレス設計図は、一度貼り付けて建設し終えたあと、ベルトをすべて解体して同じ場所にもう一度貼り付けると、仕分機がすべてつながります。物流ステーションを使う設計図では、貼り直したあとにステーションとベルトの間が少し途切れるので、手でベルトを引いてつないでください。</p><p>理由は次のとおりです。仕分機が建設されたとき、つながっているベルトとの距離が√5m（約2.2m）を超える接続は切られます。まとめて貼り直すと、新しく建設されたベルトがすべての接続をつなぎ直します。</p></article>
+</section>
+<aside class="end"><a class="cta" href="../">設計図ジェネレーターを開く</a></aside>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../">設計図ジェネレーター</a><a href="../calc/">生産計算機</a><a href="../viewer/">設計図ビューアー</a><a href="../seed/">シードファインダー</a><a href="../../tips/" hreflang="zh-CN" lang="zh-CN">中文</a><a href="../../en/tips/" hreflang="en" lang="en">English</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});</script>
+</body>
+</html>

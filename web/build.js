@@ -5,7 +5,8 @@
 // 计算器点「生成蓝图」在新标签页里开同语言的生成器，生成器开头引入 calc/bridge.js（工具菜单的「量产计算器」带上现在的目标）。
 // 网站（GitHub Pages 放本仓库）每种语言一套入口（web/site.js 的 LANGS：中文在根目录，外语在 en/、ja/、fr/ …）：生成器 index.html、<语言>/index.html，
 // 计算器 calc/index.html、<语言>/calc/index.html，蓝图预览器 viewer/index.html、<语言>/viewer/index.html，
-// 种子查找器 seed/index.html、<语言>/seed/index.html（游戏机制页 2026/12/06 撤了）。
+// 种子查找器 seed/index.html、<语言>/seed/index.html；游戏机制实测一页 tips/index.html、en/tips/、ja/tips/（静态文字，只有 TIPS_LANGS 那几种），
+// 配方速度表 recipes/index.html、en/recipes/（RECIPE_LANGS）。
 // 生成器每个入口只内联自己那种语言的语言包（genLangEntry，中文一份都不带），--embed 那份内联全部。
 // 头上的标签、根目录的 sitemap.xml、robots.txt 见 web/site.js。同开发仓库的 tools/build-web.js。
 // --embed <路径>：另出一份嵌进别的网站用的（开头引入同目录的 bridge.js，由它给图标；见 web/src/handoff.js）。
@@ -13,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { sitePage, calcPage, viewerPage, seedPage, sitemap, robots, LANGS } from './site.js';
+import { sitePage, calcPage, viewerPage, seedPage, tipsPage, recipesPage, sitemap, robots, LANGS, TIPS_LANGS, RECIPE_LANGS } from './site.js';
 import { MAINTAINED } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
@@ -135,6 +136,18 @@ for (const lang of Object.keys(LANGS)) {
   fs.writeFileSync(path.join(root, file), html);
 }
 console.log(`已生成计算器 ${Object.keys(LANGS).map((l) => `${LANGS[l].dir}calc/index.html`).join('、')}，${calcFiles.length + Object.keys(calcLangs).length} 个文件放进 calc/（语言包 ${Object.entries(calcLangs).map(([l, src]) => `calc-${l}.js ${(src.length / 1024).toFixed(0)} KB`).join('、')}，外部供应弹窗 calc-ext.js ${(calcExt.length / 1024).toFixed(0)} KB）`);
+for (const lang of TIPS_LANGS) {
+  const file = `${LANGS[lang].dir}tips/index.html`;
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), tipsPage(lang));
+}
+console.log(`已生成游戏机制实测 ${TIPS_LANGS.map((l) => `${LANGS[l].dir}tips/index.html`).join('、')}`);
+for (const lang of RECIPE_LANGS) {
+  const file = `${LANGS[lang].dir}recipes/index.html`;
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), recipesPage(lang));
+}
+console.log(`已生成配方速度表 ${RECIPE_LANGS.map((l) => `${LANGS[l].dir}recipes/index.html`).join('、')}`);
 fs.writeFileSync(path.join(root, 'sitemap.xml'), sitemap());
 fs.writeFileSync(path.join(root, 'robots.txt'), robots());
 const args = process.argv.slice(2);

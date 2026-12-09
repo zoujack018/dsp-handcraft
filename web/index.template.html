@@ -964,10 +964,11 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
 .ti-moon { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E"); }
 .ti-down { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E"); } /* 名字后面的小箭头：10 像素见方，线粗 1.5 像素 */
 .ti-tune { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E"); }
+.ti-book { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10.5 5 8 4.5 3.5 4.5v14c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-14C16 4.5 13.5 5 12 6.5ZM12 6.5v14'/%3E%3C/svg%3E"); } /* 打开的书：游戏机制页 */
 .ti-code { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'/%3E%3C/svg%3E"); }
 .ti-lang { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); } /* 文A（同谷歌翻译那个图标的意思） */
 .ti-share { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); } /* 方框里往上的箭头：分享 */
-@media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#theme-btn, #bar-btn, #src-link, #share-btn) span { display: none; } } /* 手机：除了语言都只留图标 */
+@media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#tips-link, #theme-btn, #bar-btn, #src-link, #share-btn) span { display: none; } } /* 手机：除了语言都只留图标 */
 </style>
 <script>
 /* 语言：记过的照记的（dsphc-lang），地址带 ?lang= 的这一次照它；都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里有中文出中文，
@@ -1103,6 +1104,8 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
   <div class="top-end">
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
     <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
+    <!-- 游戏机制页：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
+    <a class="top-btn" id="tips-link" href="tips/index.html"><i class="ti ti-book" aria-hidden="true"></i><span>游戏机制</span></a>
     <button type="button" class="top-btn" id="share-btn" hidden disabled><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
     <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
   </div>
@@ -1212,9 +1215,9 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       <p class="hint">风电阵列每台 300 kW 跟着乘，星图里行星信息上写的风能利用率</p>
     </div>
     <div class="field lumino" id="lumino-field" hidden>
-      <label class="field-label" for="lumino">恒星光度</label>
-      <span class="rate"><input type="number" id="lumino" min="0.1" max="5" step="0.01" inputmode="decimal"><span>倍</span></span>
-      <p class="hint">太阳能环一排的出力跟着乘，星图里恒星信息上写的光度</p>
+      <label class="field-label" for="lumino">光能利用率</label>
+      <span class="rate"><input type="number" id="lumino" min="10" max="500" step="1" inputmode="numeric"><span>%</span></span>
+      <p class="hint">太阳能环一排的出力跟着乘，星图里行星信息上写的光能利用率</p>
     </div>
     <fieldset class="seg" data-name="aspect">
       <legend>蓝图长宽比</legend>

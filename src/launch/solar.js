@@ -5,9 +5,9 @@
 //   没有电力感应塔：太阳能板自己是电线杆（连接长度 6.75 m，游戏数据），隔 3 格连成一张网，挨着你的电网贴上就接上。
 // 太阳能板建造盒 2.79 格见方（out/colliders 模型 55）。东西隔 3 格要格宽 × 3 ≥ 2.79 再留 0.02 格余量（两块离赤道远了北边那两个角
 //   往一起凑），即离赤道 20.7° 以内（格行 ±57）；所以图要中线对着赤道贴，最多 39 排。
-// 发电（游戏代码 PowerGeneratorComponent.EnergyCap_PV）：每块 360 kW × 恒星光度 × min(1, max(0, 2.5·cos θ + 0.857))，θ 是板和恒星的夹角：
+// 发电（游戏代码 PowerGeneratorComponent.EnergyCap_PV）：每块 360 kW × 行星的光能利用率 × min(1, max(0, 2.5·cos θ + 0.857))，θ 是板和恒星的夹角：
 //   夹角 86.7° 以内满功率、110° 以外没有。绕一整圈平均 0.546（恒星偏离赤道面 0~30° 都在 0.546~0.553），所以一圈的出力不随星球自转变，
-//   每块平均约 0.197 MW × 光度，一排 333 块约 65.5 MW。
+//   每块平均约 0.197 MW × 光能利用率，一排 333 块约 65.5 MW。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../emit/blueprint.js';
 
@@ -24,11 +24,11 @@ export const MAX_ROWS = 39;
 export const PANEL_MW = 0.36;
 export const RING_AVG = 0.546;
 
-/** 一排一圈平均多少 MW（光度 lumino） */
+/** 一排一圈平均多少 MW（光能利用率 lumino，倍数） */
 export const rowMW = (lumino = 1) => PER_ROW * PANEL_MW * RING_AVG * lumino;
 
 /**
- * 太阳能环。mw 要多少（一圈平均）；lumino 恒星光度（默认 1）。返回一张整圈的图；要的超过 39 排（光度 1 时约 2550 MW）就给 39 排，说明里写。
+ * 太阳能环。mw 要多少（一圈平均）；lumino 光能利用率（倍数，默认 1）。返回一张整圈的图；要的超过 39 排（光能利用率 100% 时约 2550 MW）就给 39 排，说明里写。
  */
 export function solarRing(mw, { lumino = 1, title } = {}) {
   const L = Number(lumino) > 0 ? Number(lumino) : 1;
@@ -59,7 +59,7 @@ export function solarRing(mw, { lumino = 1, title } = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: title ?? `太阳能环 ${rows} 排`,
-      desc: `${WIDTH}×${height} 格；太阳能板 ${panels} 块，绕赤道一整圈，光度 ${L} 时平均约 ${Math.round(avgMW)} MW。dsp-handcraft 生成`,
+      desc: `${WIDTH}×${height} 格；太阳能板 ${panels} 块，绕赤道一整圈，光能利用率 ${Math.round(L * 100)}% 时平均约 ${Math.round(avgMW)} MW。dsp-handcraft 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(WIDTH / 2), y: Math.floor(height / 2) },
@@ -71,7 +71,7 @@ export function solarRing(mw, { lumino = 1, title } = {}) {
   };
   const notes = [
     `一整圈 ${rows} 排、每排 ${PER_ROW} 块，共 ${panels} 块太阳能板，东西、南北都隔 ${PITCH} 格（同原图）。`,
-    `按恒星光度 ${L} 算：每块满功率 ${PANEL_MW * 1000} kW，绕一圈平均有 ${Math.round(RING_AVG * 100)}% 的板在满功率，整圈平均约 ${Math.round(avgMW)} MW（全满 ${Math.round(peakMW)} MW），不随昼夜变。`,
+    `按光能利用率 ${Math.round(L * 100)}% 算：每块满功率 ${PANEL_MW * 1000} kW，绕一圈平均有 ${Math.round(RING_AVG * 100)}% 的板在满功率，整圈平均约 ${Math.round(avgMW)} MW（全满 ${Math.round(peakMW)} MW），不随昼夜变。`,
     `图宽 ${WIDTH} 格，正好绕赤道一圈：要贴在赤道上、图的中线对着赤道，整张在离赤道 ${reach}° 以内（太阳能板东西隔 ${PITCH} 格，再往外格子变窄就撞）。`,
     '没放电力感应塔：板和板挨着连成一张网，挨着你的电网贴上就接上。',
   ];

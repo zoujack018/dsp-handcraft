@@ -35,6 +35,7 @@ export default {
   '怎么用：': 'How to use: ',
   '蓝图贴下去建好一遍后，整片拆掉、原地重建一次，分拣器才会全部连上。': 'After pasting the blueprint and building it once, remove the whole area and rebuild it in place once more; only then will all sorters connect.',
   '源代码': 'Source code',
+  '游戏机制': 'Game mechanics',
   '{0}（点击换一种）': '{0} (click to change)',
   '{0}每分钟产量': '{0} per minute',
   '改这个数，目标按比例跟着变': 'Change this and the targets scale to match',

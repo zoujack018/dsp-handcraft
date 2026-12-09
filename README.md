@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.1.0** New Game mechanics page (button at the top right of every tool): 127 short answers about how the game works, starting with beginner questions. New recipe speed table: how much each recipe makes per minute in each building. Power towers no longer block the gap left at stations for the proliferator belt. Consume tab: the solar ring now asks for solar energy ratio (%).
 - **4.0.9** Big production lines work out more often, and faster. The search no longer settles for a long thin layout, and keeps trying when logistics stations will not connect. The Consume tab packs some arrays tighter and redraws the new buildings.
 - **4.0.8** The Consume tab adds accumulators, wireless power towers, orbital collectors, matrix labs (to dig soil) and five turrets. You can type rows × columns, and the page shows what the array gives (power, storage, ammo…).
 - **4.0.7** When a page itself hits a script error, it now sends a short anonymous note (what broke and where), so we can fix it.
@@ -178,6 +179,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.1.0** 游戏机制页回来了（每个工具右上角有按钮），共 127 条，最前面是新手常问。新页配方速度表：每个配方在各级机器上每台每分钟出多少。接物流站时，电力感应塔不再挡住给增产剂带留的口。消耗页太阳能环那一项改成填光能利用率（%）。
 - **4.0.9** 大产线更容易排出来，也更快：不再拿细长的图交差，物流站接不上时接着搜。消耗页有几种阵列排得更密，新建筑换了画法。
 - **4.0.8** 消耗页加了蓄电器、无线输电塔、轨道采集器、研究站（拿来出沙土）和五种炮；可以直接填几排 × 几列，下面写这片有多大用（发电、储电、弹药……）。
 - **4.0.7** 页面自己的脚本出错时，会发一条匿名记录（错在哪），好让我们去修。

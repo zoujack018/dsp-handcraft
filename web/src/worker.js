@@ -1681,7 +1681,7 @@ const launchOptions = (p) => {
     power: p.power === 'tesla' || p.power === 'substation' ? p.power : p.power === '' ? '' : 'substation',
     warper: p.warper === '1',
     zone,
-    lumino: Number(p.lumino) > 0 ? Number(p.lumino) : 1, // 恒星光度（只管太阳能环）
+    lumino: Number(p.lumino) > 0 ? Number(p.lumino) : 1, // 光能利用率（行星信息里的百分比 ÷ 100，只管太阳能环）
     wind: Number(p.wind) > 0 ? Number(p.wind) / 100 : 1, // 风能利用率（左栏填的是 %，只管风电阵列）
     grid: Number(p.grid?.cols) >= 1 && Number(p.grid?.rows) >= 1 ? { cols: Math.round(p.grid.cols), rows: Math.round(p.grid.rows) } : null, // 消耗页填的每排几台 × 几排
     ...arrayLimits(p),

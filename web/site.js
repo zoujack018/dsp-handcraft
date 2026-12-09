@@ -1,10 +1,14 @@
 // 公开网站（发布副本放在 GitHub Pages 上）：每种语言一个入口，中文在根目录，外语在各自的子目录（下面的 LANGS）：
-// 蓝图生成器 /、/en/、/ja/ …，量产计算器 /calc/、/en/calc/ …，蓝图预览器 /viewer/、/en/viewer/ …，种子查找器 /seed/、/en/seed/ …。
+// 蓝图生成器 /、/en/、/ja/ …，量产计算器 /calc/、/en/calc/ …，蓝图预览器 /viewer/、/en/viewer/ …，种子查找器 /seed/、/en/seed/ …，游戏机制页 /tips/、/en/tips/、/ja/tips/。
 // 打包时（tools/build-web.js、发布副本的 web/build.js）给页面头上加搜索引擎和分享卡片看的标签（canonical、互相指的 hreflang、description、Open Graph），
 // 标题换成带游戏名的，默认语言写死成这个入口的（中文入口不跟浏览器语言走：搜索引擎的抓取器自称英文浏览器，跟着走的话 / 和 /en/ 抓到的是同一份英文；
 // 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js，中英以外的在 web/faq-<语言>.js），
 // 带 FAQPage 结构化数据。计算器的入口只有发布副本打包（calcPage）。嵌进 DSQ 的那份不经过这里。
-import { ABOUT, SITE_TEXT } from './faq.js';
+import fs from 'node:fs';
+import { ABOUT, TIPS, SITE_TEXT } from './faq.js';
+import VANILLA from '../data/Vanilla.json' with { type: 'json' };
+import EN_NAMES from './src/i18n/en/names.js';
+import { prerender, packFor } from './src/i18n/prerender.js';
 
 export const SITE = 'https://dspbp.com/';
 const IMG = { w: 2880, h: 1800 }; // 发布副本 img/ 里的截图
@@ -121,7 +125,20 @@ for (const l of Object.keys(LANGS)) {
   VIEW[l] = { ...VIEW.en, path: `${LANGS[l].dir}viewer/`, ...base, ...SITE_TEXT[l].view };
   SEED[l] = { ...SEED.en, path: `${LANGS[l].dir}seed/`, ...base, ...SITE_TEXT[l].seed };
 }
-
+// 游戏机制实测：单独一页（各语言入口下的 tips/，内容在 web/faq.js 的 TIPS，tipsPage 出整页）。只有中文、英文、日文有（用户 2026/12/06：后加的语言不翻这一页）
+export const TIPS_LANGS = Object.keys(LANGS).filter((l) => TIPS[l]);
+const TIPS_PAGES = Object.fromEntries(
+  TIPS_LANGS.map((l) => [l, { path: `${LANGS[l].dir}tips/`, hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: TIPS[l].name, title: TIPS[l].title, description: TIPS[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
+);
+/**
+ * 右上角「游戏机制」按钮的地址：同语言的游戏机制页，没有这一页的语言去英文那页。
+ * depth：入口再往下几层（计算器、预览器、种子查找器是 1）；site 为 false 是本地 web/dist（文件都在 web/dist/<语言>/ 一层，目录要写 index.html）
+ */
+const tipsHref = (lang, depth, site = true) => {
+  const to = TIPS_LANGS.includes(lang) ? lang : 'en';
+  return site ? `${toRoot(lang, depth)}${LANGS[to].dir}tips/` : `${toRoot(lang)}${LANGS[to].dir}tips/index.html`;
+};
+const TIPS_LINK = 'id="tips-link" href="tips/index.html"';
 const others = (lang) => Object.keys(LANGS).filter((l) => l !== lang);
 
 const attr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -151,6 +168,8 @@ const faqLd = (items, inLanguage, lang) => ({
   inLanguage,
   mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a.map(plain).join(LANGS[lang].sep) } })),
 });
+const tipItems = (lang) => TIPS[lang].groups.flatMap((g) => g.items);
+const ldScript = (ld) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
 /**
  * 入口页面底下的简介和常见问题（web/faq.js 里这一页、这种语言的那份），后面跟 FAQPage 结构化数据。
  * 标题的级别：生成器、预览器、种子查找器页面没有别的 h1，简介的标题就是 h1；计算器顶栏已经有 h1，这里用 h2。
@@ -218,9 +237,10 @@ export function sitePage(page, lang) {
   if (up) s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
   s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
   s = must(s, '/*__ALT__*/null', JSON.stringify(alts(GEN, lang)));
+  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 0)}"`);
   s = must(s, '<!--__ABOUT__-->', about('gen', GEN, lang));
   const icon = `<link rel="icon" href="${up}favicon.ico">`;
-  return must(s, icon, `${icon}\n${headTags(GEN, lang).join('\n')}`);
+  return prerender(must(s, icon, `${icon}\n${headTags(GEN, lang).join('\n')}`), packFor(lang, 'generator'));
 }
 
 /**
@@ -246,12 +266,13 @@ export function calcPage(html, lang) {
   s = must(s, "/*__GEN__*/'generator.html'", JSON.stringify('../index.html'));
   s = must(s, "/*__VIEW__*/'viewer.html'", JSON.stringify('../viewer/index.html'));
   s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"'); // 同语言的种子查找器在上一层的 seed/
+  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 1)}"`);
   s = must(s, '<!--__ABOUT__-->', about('calc', CALC, lang));
   const desc = /<meta name="description" content="[^"]*">\n/.exec(s);
   if (!desc) throw new Error('没找到计算器原来的 description');
   s = s.replace(desc[0], ''); // 换成下面网站的那句
   const icon = '<link rel="icon" href="favicon.ico">';
-  return must(s, icon, `<link rel="icon" href="${up}favicon.ico">\n${headTags(CALC, lang).join('\n')}`);
+  return prerender(must(s, icon, `<link rel="icon" href="${up}favicon.ico">\n${headTags(CALC, lang).join('\n')}`), packFor(lang, 'calc'));
 }
 
 /** 本地 web/dist 那份的预览器、种子查找器：简介里的链接换成同目录的文件（网站上的「../」是同语言的生成器） */
@@ -278,10 +299,11 @@ export function viewerPage(page, lang, { site = true } = {}) {
   s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
   s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
   if (site) s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"');
+  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 1, site)}"`);
   s = must(s, '<!--__ABOUT__-->', about('view', VIEW, lang, site ? {} : LOCAL_HREFS));
-  if (!site) return s;
+  if (!site) return prerender(s, packFor(lang, 'generator'));
   const icon = `<link rel="icon" href="${up}favicon.ico">`;
-  return must(s, icon, `${icon}\n${headTags(VIEW, lang).join('\n')}`);
+  return prerender(must(s, icon, `${icon}\n${headTags(VIEW, lang).join('\n')}`), packFor(lang, 'generator'));
 }
 
 /**
@@ -303,18 +325,310 @@ export function seedPage(page, lang, { site = true } = {}) {
   s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
   s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
   s = must(s, 'id="tool-view" href="viewer.html"', `id="tool-view" href="${site ? '../viewer/' : 'viewer.html'}"`);
+  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 1, site)}"`);
   s = must(s, '<!--__ABOUT__-->', about('seed', SEED, lang, site ? {} : LOCAL_HREFS));
-  if (!site) return s;
+  if (!site) return prerender(s, packFor(lang, 'generator'));
   const icon = `<link rel="icon" href="${up}favicon.ico">`;
-  return must(s, icon, `${icon}\n${headTags(SEED, lang).join('\n')}`);
+  return prerender(must(s, icon, `${icon}\n${headTags(SEED, lang).join('\n')}`), packFor(lang, 'generator'));
 }
+// 游戏机制页、配方速度表的页头：右上角四个工具和另一页的链接，语言是一个下拉（<details>，点别处收起）
+const SITE_NAV = {
+  zh: { gen: '蓝图生成器', calc: '量产计算器', view: '蓝图预览器', seed: '种子查找器', tips: '游戏机制', recipes: '配方速度表', lang: '语言' },
+  en: { gen: 'Blueprint Generator', calc: 'Production Calculator', view: 'Blueprint Viewer', seed: 'Seed Finder', tips: 'Game mechanics', recipes: 'Recipe speeds', lang: 'Language' },
+  ja: { gen: '設計図ジェネレーター', calc: '生産計算機', view: '設計図ビューアー', seed: 'シードファインダー', tips: 'ゲーム仕様', lang: '言語' },
+};
+/** page：'tips' 或 'recipes'；langs、pages：这一页有的语言和各语言的地址 */
+const pageNav = (lang, page, langs, pages) => {
+  const n = SITE_NAV[lang];
+  const other = page === 'tips' ? (RECIPE_LANGS.includes(lang) ? `<a href="../recipes/">${esc(n.recipes)}</a>` : '') : `<a href="../tips/">${esc(n.tips)}</a>`;
+  const tools = `<a href="../">${esc(n.gen)}</a><a href="../calc/">${esc(n.calc)}</a><a href="../viewer/">${esc(n.view)}</a><a href="../seed/">${esc(n.seed)}</a>${other}`;
+  const up = toRoot(lang, 1);
+  const langLinks = langs.filter((l) => l !== lang).map((l) => `<a href="${up}${pages[l].path}" hreflang="${LANGS[l].hreflang}" lang="${LANGS[l].html}">${esc(LANGS[l].name)}</a>`).join('');
+  const brand = `<a class="brand" href="../"><img src="${up}favicon.ico" alt="" width="20" height="20"><span>${esc(GEN[lang].name)}</span></a>`;
+  return {
+    header: `<header class="top shell">${brand}<div class="top-r"><nav class="links">${tools}</nav><details class="lang"><summary aria-label="${esc(n.lang)}">${esc(LANGS[lang].name)}</summary><div class="lang-menu">${langLinks}</div></details></div></header>`,
+    footer: `<footer class="shell"><nav class="links">${tools}${langLinks}</nav></footer>`,
+  };
+};
+const LANG_MENU = "document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});";
+/**
+ * 网站上「已知游戏机制」的一页（各语言入口下的 tips/index.html），整页在这里出，静态文字：
+ * 页头是蓝图色的一条（标题、去生成器的按钮、分组），下面左边目录、右边一栏正文；每个问题一个 h3 带锚点（#id，生成器页面底下链过来），
+ * 关键数（key）画成图纸上标注尺寸的样子。强调色只用在去生成器的按钮、目录里正读到的那条和正文里的链接。
+ * 头上同生成器的标签，FAQPage 结构化数据；颜色同生成器（系统深色时深色；计算器顶栏手动选过的照 dsphc-theme）。
+ */
+export function tipsPage(lang) {
+  const t = TIPS[lang];
+  const up = toRoot(lang, 1); // 到网站根目录
+  const items = tipItems(lang);
+  const nav = pageNav(lang, 'tips', TIPS_LANGS, TIPS_PAGES);
+  const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
+  return [
+    '<!doctype html>',
+    `<html lang="${LANGS[lang].html}">`,
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${esc(t.title)}</title>`,
+    `<link rel="icon" href="${up}favicon.ico">`,
+    ...headTags(TIPS_PAGES, lang),
+    `<style>${TIPS_CSS}</style>`,
+    `<style class="dark-css" media="(prefers-color-scheme: dark)">${TIPS_DARK}</style>`,
+    `<script>${TIPS_THEME}</script>`,
+    ldScript(faqLd(items, TIPS_PAGES[lang].hreflang, lang)),
+    '</head>',
+    '<body>',
+    '<div class="band">',
+    nav.header,
+    '<div class="head shell">',
+    `<h1>${esc(t.name)}</h1>`,
+    ...t.lead.map((p) => `<p class="lead">${rich(p)}</p>`),
+    `<p class="go"><a class="cta" href="../">${esc(t.cta.label)}</a></p>`,
+    `<nav class="chips" aria-label="${esc(t.topicsTitle)}">${t.groups.map((g) => `<a href="#${g.id}">${esc(g.title)}<small>${g.items.length}</small></a>`).join('')}</nav>`,
+    '</div>',
+    '</div>',
+    '<div class="shell body">',
+    `<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">${esc(t.tocTitle)}</h2>`,
+    ...t.groups.map((g) => `<div class="toc-g"><a class="toc-h" href="#${g.id}">${esc(g.title)}</a><ul>${g.items.map((x) => `<li><a href="#${x.id}">${esc(x.q)}</a></li>`).join('')}</ul></div>`),
+    '</nav>',
+    '<main>',
+    ...t.groups.flatMap((g) => [
+      `<section id="${g.id}"><h2>${esc(g.title)}</h2>`,
+      ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${x.a.map((p) => `<p>${rich(p)}</p>`).join('')}</article>`),
+      '</section>',
+    ]),
+    `<aside class="end"><a class="cta" href="../">${esc(t.cta.label)}</a></aside>`,
+    '</main>',
+    '</div>',
+    nav.footer,
+    `<script>${TIPS_SPY}${LANG_MENU}</script>`,
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
+// 游戏机制那一页的样式。浅色：页头同生成器图纸的深蓝（#112f52，带一层很淡的格子），正文同生成器左栏的浅底；深色同生成器的中性灰。
+// 强调色（浅色蓝、深色橙）只给：页头之外的去生成器按钮、目录里正读到的那条、正文里的链接；关键数用正文色，不上强调色
+const TIPS_CSS = `
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05); --cta: #fff; --cta-ink: #112f52; --cta-hover: #e6f0ff;
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.top-r { display: flex; align-items: center; gap: 24px; min-width: 0; }
+.top .links { overflow-x: auto; scrollbar-width: none; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.go { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 24px 0 0; font-size: 14px; color: var(--ink-2); }
+.cta { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; background: var(--cta); color: var(--cta-ink); font-size: 14px; font-weight: 500; border-radius: 4px; transition: background-color 0.15s; }
+.cta::after { content: "→"; margin-left: 8px; }
+.cta:hover { background: var(--cta-hover); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 248px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 13px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { margin: 0 0 16px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-3); }
+.toc-g + .toc-g { margin-top: 20px; }
+.toc-h { display: block; margin-bottom: 4px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc li a { display: block; padding: 4px 0 4px 12px; margin-left: -1px; border-left: 2px solid transparent; box-shadow: inset 1px 0 var(--line-2); color: var(--text-3); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--accent-ink); border-left-color: var(--accent); box-shadow: none; }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.end p { margin: 0; max-width: 440px; color: var(--text); }
+.end .cta { --cta: var(--accent); --cta-ink: var(--on-accent); --cta-hover: var(--accent-ink); }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+`;
+const TIPS_DARK = `:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); --cta: #f0913a; --cta-ink: #141415; --cta-hover: #f5a052; }`;
+// 目录里标出正读到的那条（aria-current）：取视口上部最后一个越过的问题标题
+const TIPS_SPY =
+  "(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});" +
+  "var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;" +
+  "if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}" +
+  "addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();";
+// 顶栏手动点过深浅色的（dsphc-theme）照它，同 web/index.template.html
+const TIPS_THEME =
+  "(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));" +
+  "if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();";
+
+// ---------- 配方速度表（/recipes/、/en/recipes/）：每个配方在各级机器上每台每分钟出多少，照 data/Vanilla.json 生成（游戏数据变了重新打包就跟上）。
+// 只有中文、英文（别的语言封存了，用户 2026/12/06）；物品、配方名的英文照游戏官方译名（web/src/i18n/en/names.js）
+export const RECIPE_LANGS = ['zh', 'en'];
+const RT = {
+  zh: {
+    title: '戴森球计划配方速度表：各级熔炉、制造台每台每分钟产量',
+    name: '戴森球计划配方速度表',
+    short: '配方速度表',
+    description: '戴森球计划全部 160 个工厂配方：原料、产物、配方时间，以及在电弧、位面、负熵熔炉，制造台 Mk.I 到重组式，化工厂、量子化工厂，研究站、自演化研究站上每台每分钟出多少，能不能喷增产剂增产。',
+    lead: ['每个配方在各级机器上，每台每分钟出多少个。', '配方时间按 1 倍速。原料喷增产剂选加速，再乘 1.25、1.5、2（Mk.I、Mk.II、Mk.III）。', '有几个产物的配方，每台每分钟按产物的顺序列出，用「/」隔开。', '算整条线要几台，用[量产计算器](../calc/)；为什么这么算，见[游戏机制](../tips/#recipes)。'],
+    cols: { recipe: '配方', inputs: '原料', outputs: '产物', time: '时间（秒）', spray: '增产剂' },
+    perMin: '每台每分钟',
+    spray: { 3: '加速、增产', 1: '只能加速', 0: '不能喷' },
+    groups: { 1: '熔炉', 4: '制造台', 2: '化工厂', 3: '原油精炼厂', 5: '微型粒子对撞机', 15: '研究站' },
+    topicsTitle: '分组',
+  },
+  en: {
+    title: 'Dyson Sphere Program Recipe Speed Table: Output per Minute for Every Smelter and Assembler Tier',
+    name: 'Dyson Sphere Program recipe speed table',
+    short: 'Recipe speeds',
+    description: 'All 160 factory recipes in Dyson Sphere Program: inputs, outputs, recipe time, and output per minute per building for Arc, Plane and Negentropy Smelters, Assembling Machine Mk.I to Re-composing Assembler, Chemical and Quantum Chemical Plants, Matrix and Self-evolution Labs, plus whether proliferator can add extra products.',
+    lead: ['How many items each recipe makes per minute, per building, at every building tier.', 'Recipe times are at 1x speed. With proliferator on Production Speedup, multiply again by 1.25, 1.5 or 2 (Mk.I, Mk.II, Mk.III).', 'Recipes with several products list each product per minute in product order, separated by "/".', 'To size a whole line, use the [Production Calculator](../calc/). For how the numbers work, see [Game mechanics](../tips/#recipes).'],
+    cols: { recipe: 'Recipe', inputs: 'Inputs', outputs: 'Outputs', time: 'Time (s)', spray: 'Proliferator' },
+    perMin: 'per building per minute',
+    spray: { 3: 'Speedup or extra products', 1: 'Speedup only', 0: 'None' },
+    groups: { 1: 'Smelters', 4: 'Assemblers', 2: 'Chemical Plants', 3: 'Oil Refinery', 5: 'Miniature Particle Collider', 15: 'Labs' },
+    topicsTitle: 'Groups',
+  },
+};
+const RECIPE_PAGES = Object.fromEntries(
+  RECIPE_LANGS.map((l) => [l, { path: `${LANGS[l].dir}recipes/`, hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: RT[l].name, title: RT[l].title, description: RT[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
+);
+const RECIPE_TYPES = [1, 4, 2, 3, 5, 15]; // 页面上的分组顺序（配方的 Type）
+const GROUP_IDS = { 1: 'smelters', 4: 'assemblers', 2: 'chemical', 3: 'refinery', 5: 'collider', 15: 'labs' };
+const ITEM = Object.fromEntries(VANILLA.items.map((x) => [x.ID, x]));
+const num = (x) => String(+x.toFixed(2));
+// 物品图标：网站根目录的 icons/（开发仓库是 web/dist/icons/，发布副本是根目录 icons/），文件名是物品的 IconName。没有图的（木材、植物燃料）只写名字
+const ICON_DIR = [new URL('./dist/icons/', import.meta.url), new URL('../icons/', import.meta.url)].find((u) => fs.existsSync(u));
+const ICON_FILES = new Set(ICON_DIR ? fs.readdirSync(ICON_DIR) : []);
+/** 一个配方表格的一行：原料、产物写「名字 ×数量」，每级机器一格（每台每分钟，多产物用 / 隔开） */
+const recipeRow = (r, machines, nm, up) => {
+  const icon = (id) => (ICON_FILES.has(`${ITEM[id].IconName}.png`) ? `<img src="${up}icons/${ITEM[id].IconName}.png" alt="" width="20" height="20" loading="lazy">` : '<i></i>');
+  const list = (ids, counts) => ids.map((id, i) => `<span class="it">${icon(id)}${esc(nm(ITEM[id].Name))} ×${counts[i]}</span>`).join('');
+  const sec = r.TimeSpend / 60;
+  const cells = machines.map((m) => `<td class="n">${r.ResultCounts.map((c) => num((60 / sec) * c * ITEM[m].Speed)).join(' / ')}</td>`);
+  return `<tr><th scope="row">${esc(nm(r.Name))}</th><td>${list(r.Items, r.ItemCounts)}</td><td>${list(r.Results, r.ResultCounts)}</td><td class="n">${num(sec)}</td>${cells.join('')}</tr>`;
+};
+/** 配方速度表的整页（静态文字，样子同游戏机制页） */
+export function recipesPage(lang) {
+  const t = RT[lang];
+  const up = toRoot(lang, 1);
+  const nm = lang === 'zh' ? (s) => s : (s) => EN_NAMES[s] ?? s;
+  const recipes = VANILLA.recipes.filter((r) => RECIPE_TYPES.includes(r.Type));
+  const nav = pageNav(lang, 'recipes', RECIPE_LANGS, RECIPE_PAGES);
+  const sections = RECIPE_TYPES.map((type) => {
+    const rs = recipes.filter((r) => r.Type === type);
+    const machines = rs[0].Factories;
+    const head = [t.cols.recipe, t.cols.inputs, t.cols.outputs, t.cols.time, ...machines.map((m) => `${nm(ITEM[m].Name)} ×${num(ITEM[m].Speed)}`)];
+    const sprays = rs.map((r) => r.Proliferator);
+    return [
+      `<section id="${GROUP_IDS[type]}"><h2>${esc(t.groups[type])}</h2>`,
+      `<p class="note">${esc(t.perMin)}</p>`,
+      '<div class="scroll"><table>',
+      `<thead><tr>${head.map((h, i) => `<th scope="col"${i > 2 ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}<th scope="col">${esc(t.cols.spray)}</th></tr></thead>`,
+      '<tbody>',
+      ...rs.map((r, i) => recipeRow(r, machines, nm, up).replace('</tr>', `<td>${esc(t.spray[sprays[i]] ?? t.spray[0])}</td></tr>`)),
+      '</tbody></table></div></section>',
+    ].join('\n');
+  });
+  return [
+    '<!doctype html>',
+    `<html lang="${LANGS[lang].html}">`,
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${esc(t.title)}</title>`,
+    `<link rel="icon" href="${up}favicon.ico">`,
+    ...headTags(RECIPE_PAGES, lang),
+    `<style>${TIPS_CSS}${RECIPES_CSS}</style>`,
+    `<style class="dark-css" media="(prefers-color-scheme: dark)">${TIPS_DARK}</style>`,
+    `<script>${TIPS_THEME}</script>`,
+    '</head>',
+    '<body>',
+    '<div class="band">',
+    nav.header,
+    '<div class="head shell">',
+    `<h1>${esc(t.name)}</h1>`,
+    ...t.lead.map((p) => `<p class="lead">${rich(p)}</p>`),
+    `<nav class="chips" aria-label="${esc(t.topicsTitle)}">${RECIPE_TYPES.map((type) => `<a href="#${GROUP_IDS[type]}">${esc(t.groups[type])}<small>${recipes.filter((r) => r.Type === type).length}</small></a>`).join('')}</nav>`,
+    '</div>',
+    '</div>',
+    '<main class="shell wide">',
+    ...sections,
+    '</main>',
+    nav.footer,
+    `<script>${LANG_MENU}</script>`,
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
+// 表格不折行：放不下时整张表左右滑（.scroll）
+const RECIPES_CSS = `
+.lead + .lead { margin-top: 4px; }
+main.wide { display: block; padding-top: 32px; }
+.note { margin: 8px 0 12px; font-size: 13px; color: var(--text-3); }
+.scroll { overflow-x: auto; border: 1px solid var(--line-2); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 20px; }
+th, td { padding: 8px 12px; text-align: left; vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--line); }
+thead th { position: sticky; top: 0; background: var(--surface); color: var(--text-3); font-weight: 500; white-space: nowrap; border-bottom-color: var(--line-2); }
+tbody th { color: var(--text); font-weight: 500; white-space: nowrap; }
+tbody tr:last-child > * { border-bottom: 0; }
+.it { display: flex; align-items: center; gap: 6px; }
+.it + .it { margin-top: 4px; }
+.it img, .it i { flex: none; width: 20px; height: 20px; }
+.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+thead th.n { font-family: var(--ui); }
+`;
 
 /** 网站根目录的 sitemap.xml */
 export const sitemap = () =>
   [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-    ...[GEN, CALC, VIEW, SEED].flatMap((pages) =>
+    ...[GEN, CALC, VIEW, SEED, TIPS_PAGES, RECIPE_PAGES].flatMap((pages) =>
       Object.keys(pages).flatMap((l) => ['  <url>', `    <loc>${url(pages, l)}</loc>`, ...alternates(pages, 'xhtml:link').map((x) => `    ${x}`), '  </url>']),
     ),
     '</urlset>',

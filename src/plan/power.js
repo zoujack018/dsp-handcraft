@@ -15,6 +15,7 @@ import { STATION_CLEAR, STATION_EW, powerCells, powerApart, powerHugs, substatio
 import { portRays, zoneEw } from './layout/shared.js';
 import { chainTiles } from '../emit/blueprint.js';
 import { inDiskBand } from '../rules/power.js';
+import { STATION_PORTS } from '../rules/station.js';
 
 export const CELL_M = 1.2566;
 export const POWER = {
@@ -187,6 +188,11 @@ function mark(L, rowGaps, power, occ, T, skipStubs = false, keepStubs = null) {
     for (let dx = -c; dx <= c; dx++) for (let dy = -c; dy <= c; dy++) add(st.x + dx, st.y + dy);
     // 东西向再让一列（gamedata.js 的 STATION_EW）；按纬度区排、那区格子更窄时多让几列（stationEwX）
     if (power === 2212) for (let k = STATION_EW.x, kx = stationEwX(zoneEw(L) ?? 1); k <= kx; k++) for (const sx of [-k, k]) for (let dy = -STATION_EW.y; dy <= STATION_EW.y; dy++) add(st.x + sx, st.y + dy);
+    // 接站替增产剂带留的口（plan/stations.js 的 proSlot）：增产剂带还没放时，口外两格不放设施，不然增产剂带出不了站
+    if (st.proSlot != null && !L.proLines?.length) {
+      const q = STATION_PORTS.find((p) => p.slot === st.proSlot);
+      for (let d = 2; d <= 3; d++) add(st.x + q.dx + q.nx * d, st.y + q.dy + q.ny * d);
+    }
     put(T, st.x, st.y, '物流站', NOBID);
   }
   // 同一台工厂的分拣器多半挨着排，上一根的工厂直接拿来用，省一次查表

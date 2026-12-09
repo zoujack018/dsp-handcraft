@@ -280,7 +280,7 @@ function loadSettings() {
   state.labstack = labStackOf(state.labstack);
   setRadio('labstack', state.labstack);
   state.lumino = luminoOf(state.lumino);
-  $('lumino').value = state.lumino;
+  $('lumino').value = Math.round(state.lumino * 100); // 页面上按百分比填（同游戏里行星信息），存的还是倍数
   state.wind = windOf(state.wind);
   $('wind').value = state.wind;
   // 全站那份里还没有的几项（第一次打开、以前的版本没存过）：照这边的记上
@@ -359,7 +359,7 @@ addEventListener('storage', (e) => {
   syncOptionSelects();
   saveSettings();
 });
-/** 恒星光度（只管太阳能环）：0.1~5，两位小数 */
+/** 光能利用率（行星信息里的百分比，只管太阳能环），存成倍数：0.1~5，两位小数 */
 const luminoOf = (v) => (Number(v) > 0 ? Math.min(5, Math.max(0.1, Math.round(Number(v) * 100) / 100)) : DEFAULTS.lumino);
 /** 风能利用率（%）：1~1000，取整 */
 const windOf = (v) => (Number(v) > 0 ? Math.min(1000, Math.max(1, Math.round(Number(v)))) : DEFAULTS.wind);
@@ -377,7 +377,7 @@ function migrateTarget() {
 function readOptions() {
   for (const name of OPTION_NAMES) state[name] = document.querySelector(`input[name="${name}"]:checked`)?.value ?? DEFAULTS[name];
   state.labstack = labStackOf(document.querySelector('input[name="labstack"]:checked')?.value);
-  state.lumino = luminoOf($('lumino').value);
+  state.lumino = luminoOf($('lumino').value / 100);
   state.wind = windOf($('wind').value);
   // 一塔一物时输入框里是要几带（belts），满载模式时是几座（stations，取成 1 以上的整数），手搓产线时是每分钟产量（rate），各记各的
   document.querySelectorAll('#goals input[data-i]').forEach((el) => {
@@ -438,7 +438,7 @@ function saveSettings() {
   toggleFracEngine();
   syncGrid();
 }
-/** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（方案 1 照原图裁剪，默认；方案 2 是退火排的）；「恒星光度」只在目标是太阳能环时有 */
+/** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（方案 1 照原图裁剪，默认；方案 2 是退火排的）；「光能利用率」只在目标是太阳能环时有 */
 function toggleFracEngine() {
   const field = document.getElementById('fracengine-field');
   if (field) field.hidden = !(Number(state.recipes?.[1121]) === 115 && state.targets?.some((t) => t.id === 1121));
@@ -1453,7 +1453,7 @@ $('wind').addEventListener('change', () => {
   saveSettings();
 });
 $('lumino').addEventListener('change', () => {
-  $('lumino').value = luminoOf($('lumino').value);
+  $('lumino').value = Math.round(luminoOf($('lumino').value / 100) * 100);
   readOptions();
   saveSettings();
 });

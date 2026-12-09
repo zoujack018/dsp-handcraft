@@ -27,6 +27,14 @@ export const TARGET_SPACE = 0.8;
 export const BELT_SLACK = 0.1;
 /** 内核 'auto'：排版内核搜完这么多段、最好那张还不可行，就换主干内核、从那张热启动（planCore） */
 export const AUTO_SEGMENTS = 2;
+/**
+ * 按骨架上还剩几条硬罚交接（routeOptions.handoffLeft === true，默认关，实验用；planFrame 的 handNow）：
+ * 剩 now 条以内马上交；剩 hold 条以上接着搜，最多搜到 max 段（不少于 giveUpAfter），这一段硬罚合计没降到上一段的 1 − gain 以下就交；
+ * 中间的照旧搜满 giveUpAfter 段交。剩得越少主干内核越修得成，剩得多时排版内核换接力再搜一段降得多
+ */
+export const HANDOFF = { now: 3, hold: 7, max: 4, gain: 0.1 };
+/** 排版内核步数逐段递减（routeOptions.bigDecay）时每轮最少走几步 */
+const BIG_ITERS_MIN = 500;
 /** 集装机放不下、只因为这个不可行时，后面各段一条产物带依次按几台集装机够得着的排（route.js 的 pileModel；planFrame 的 relaxPile）；
  * 0 是产物带不放集装机，一条带不超过单条带运力（route.js 的 pilers 关掉） */
 export const PILE_LADDER = [3, 1, 0];
@@ -549,7 +557,9 @@ function* planFresh(calc, options) {
  * 'auto'：先用排版内核排，搜完第 AUTO_SEGMENTS 段最好那张还不可行，就换主干内核、同一个种子再排一遍，从排版内核最好那张热启动
  * （行、块、空列交给 options.masterWarm，见 place.js 的 prepare、runRound；按排版内核的口径评估，见 planFrame 的 tsRules）。
  * 整次规划的时间（untilTarget.maxMs）、段数上限扣掉排版内核用掉的（至少留一半）；每段搜索的 timeLimit 照档位原样给。
- * 换过的在返回值的 coreSwitch 里记着排版内核搜了几段、热启动没有（warm），网页打到控制台的「规划细节」；searchRounds、ms 是两次合计
+ * 换过的在返回值的 coreSwitch 里记着排版内核搜了几段、热启动没有（warm），网页打到控制台的「规划细节」；searchRounds、ms 是两次合计。
+ * routeOptions.handoffLeft === true（默认关，实验用）：什么时候换不看固定段数，看最好那张还剩几条硬罚（HANDOFF，planFrame 的 handNow），
+ * coreSwitch.handoff 记着第几段交的、交时剩几条
  */
 function* planCore(calc, options) {
   const ro = options.routeOptions || {};
@@ -578,10 +588,11 @@ function* planCore(calc, options) {
     ...base,
     routeOptions: master,
     ...(a.warm ? { masterWarm: a.warm } : {}),
+    ...(a.warms ? { masterWarms: a.warms } : {}),
     ...(ut ? { untilTarget: { ...ut, ...(ut.maxMs != null ? { maxMs: left(ut.maxMs, a.ms) } : {}), ...(ut.maxSegments != null ? { maxSegments: Math.ceil(left(ut.maxSegments, a.searchRounds)) } : {}) } } : {}),
     ...(options.onRound ? { onRound: (r) => options.onRound({ ...r, round: r.round + a.searchRounds }) } : {}),
   });
-  return { ...b, searchRounds: a.searchRounds + b.searchRounds, ms: a.ms + b.ms, coreSwitch: { from: 'typeset', segments: a.searchRounds, warm: !!a.warm }, ...(a.unattachedSegments != null ? { unattachedSegments: a.unattachedSegments + (b.unattachedSegments ?? 0) } : {}) };
+  return { ...b, searchRounds: a.searchRounds + b.searchRounds, ms: a.ms + b.ms, coreSwitch: { from: 'typeset', segments: a.searchRounds, warm: !!a.warm, ...(a.handoff ? { handoff: a.handoff } : {}) }, ...(a.unattachedSegments != null ? { unattachedSegments: a.unattachedSegments + (b.unattachedSegments ?? 0) } : {}) };
 }
 
 /** 在一个方向上规划（宽、长上限按给定的算） */
@@ -638,8 +649,16 @@ function* planFrame(calc, options) {
   // 后处理放不下塔照样不可行，和供给顺序、超轨一样当硬约束
   if (tsRules) routeOptions.penalty = { power: 2000, ...routeOptions.penalty };
   const deadline = options.timeLimit ? t + options.timeLimit : null;
+  let bigSeg = 0; // 这一次 planFrame 里排版内核已经搜了几段（bigDecay 用）
   const searchOpts = (ro, timeLimit) => {
     const o = { ...options, routeOptions: ro, timeLimit };
+    // 排版内核每轮走几步（routeOptions.bigIters，正整数；默认不写，照档位的步数；实验用）：排版内核降下来的硬罚大半在头一成步数里，
+    // 后面磨不动，短一点省下的给接力、给主干内核。只改排版内核的搜索，主干内核照档位
+    if (ro.core === 'typeset' && Number.isInteger(ro.bigIters) && ro.bigIters > 0) o.iterations = ro.bigIters;
+    // 排版内核的步数逐段递减（routeOptions.bigDecay，0~1 之间的数；默认不写，每段一样；实验用）：第 k 段（从 0 数）走 步数 × bigDecay^k 步，
+    // 不少于 BIG_ITERS_MIN。第一段要找大格局、步数给足；后面接力的段从上一段最好那张出发，进步都在开头
+    if (ro.core === 'typeset' && ro.bigDecay > 0 && ro.bigDecay < 1) o.iterations = Math.max(BIG_ITERS_MIN, Math.round((o.iterations ?? 5000) * Math.pow(ro.bigDecay, bigSeg)));
+    if (ro.core === 'typeset') bigSeg++;
     delete o.station; // 物流站已经折进 routeOptions
     delete o.untilTarget; // 下面几个只在这里用；回调也传不进帮手线程
     delete o.onRound;
@@ -658,6 +677,8 @@ function* planFrame(calc, options) {
   const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions: options.powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, supply: options.supply ?? null, sorter: routeOptions.sorter ?? options.sorter ?? 2013, storeLayers: options.storeLayers ?? 15, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}) });
 
   let result = yield { kind: 'search', graph, options: searchOpts(routeOptions, options.timeLimit ?? null) };
+  // 带几张骨架（routeOptions.skeletons，见 handBack）：最近一段搜索结果里各轮挑出来的那几张（place.js 的 skeletonsOf），关着时没有
+  let lastSk = result.skeletons ?? null;
 
   const pool = (res) => {
     // 最好的那个（收尾合并过块）和存档里同一形状的那个往往是同一个布局，按尺寸和代价去重
@@ -808,6 +829,7 @@ function* planFrame(calc, options) {
     delete routeOptions.stationSlots;
     // 退回站列要重搜一遍：大产线第一遍搜索常常把时间上限用光，这里至少再给原预算的一半，不然只剩 1 秒搜出来的是废图
     result = yield { kind: 'search', graph, options: searchOpts(routeOptions, deadline ? Math.max(options.timeLimit * 0.5, deadline - Date.now()) : options.timeLimit ?? null) };
+    lastSk = result.skeletons ?? null;
     finished = dropPre(yield* finish(pool(result), ctx()));
   };
   // 不退回站列（routeOptions.sideFallback === false，默认不写是退回，网页和考卷的三档都开）：候选都接不上站时当成「还不可行」接着搜。
@@ -865,11 +887,48 @@ function* planFrame(calc, options) {
   let rounds = 1;
   // planCore 的内核 'auto' 用：搜完第 giveUpAfter 段最好那张还不可行就不往下搜了，交回去换主干内核，带上这张的行、块、空列给主干内核热启动
   const giveUp = () => rounds >= (options.giveUpAfter ?? Infinity) && !pick.layout.feasible;
-  const handBack = () => ({ gaveUp: true, searchRounds: rounds, ms: Date.now() - t, warm: pick.rows?.length ? { rows: pick.rows, blocks: pick.blocks, pads: pick.pads } : null, ...(noSide ? { unattachedSegments: unattached } : {}) });
+  // 按还剩几条交接（routeOptions.handoffLeft，见 HANDOFF）：只在 auto 的排版内核那次（带 giveUpAfter）起作用。
+  // 剩几条不数软罚，也不数「分拣器不够快」（slow，跟着超轨来的）；硬罚合计不含软罚、含 slow。
+  // 挑中那张太细长（带 lanky 罚分）照旧搜满 giveUpAfter 段：形状是排版内核的事，交出去主干内核也改不了
+  const handoffOn = routeOptions.handoffLeft === true && options.giveUpAfter != null;
+  const hardOf = (L) => L.penalties.filter((x) => !softKind(x.kind));
+  const leftOf = (L) => hardOf(L).filter((x) => x.kind !== 'slow').length;
+  const hardSum = (L) => hardOf(L).reduce((a, x) => a + (x.amount ?? 0), 0);
+  let lastHard = null; // 上一段挑中那张的硬罚合计（第一段没有，算有进步）
+  const handNow = () => {
+    if (!handoffOn) return giveUp();
+    const L = pick.layout;
+    const sum = hardSum(L);
+    const prev = lastHard;
+    lastHard = sum;
+    if (L.feasible) return false;
+    const G = options.giveUpAfter;
+    if (L.penalties.some((x) => x.kind === 'lanky')) return rounds >= G;
+    const n = leftOf(L);
+    if (n <= HANDOFF.now) return true;
+    if (rounds >= Math.max(G, HANDOFF.max)) return true;
+    if (n >= HANDOFF.hold) return prev != null && !(sum < prev * (1 - HANDOFF.gain));
+    return rounds >= G;
+  };
+  // 带几张骨架（routeOptions.skeletons 是 2 以上的整数，默认关，实验用）：warm 之外再交 warms，第 0 张就是 warm（挑中的那张），
+  // 后面接最近一段搜索各轮挑出来的、和它形状（宽 × 高）不同又不是同一张的，凑到 K 张（不够就少几张）；planCore 交给主干内核的 masterWarms
+  const skK = Number.isInteger(routeOptions.skeletons) && routeOptions.skeletons > 1 ? routeOptions.skeletons : 0;
+  const warmsOf = (warm) => {
+    const same = JSON.stringify(warm);
+    const shape = `${pick.layout.width}x${pick.layout.height}`;
+    const more = lastSk.filter((x) => `${x.width}x${x.height}` !== shape && JSON.stringify({ rows: x.rows, blocks: x.blocks, pads: x.pads }) !== same);
+    return [warm, ...more.slice(0, skK - 1).map((x) => ({ rows: x.rows, blocks: x.blocks, pads: x.pads }))];
+  };
+  const handBack = () => {
+    const warm = pick.rows?.length ? { rows: pick.rows, blocks: pick.blocks, pads: pick.pads } : null;
+    return { gaveUp: true, searchRounds: rounds, ms: Date.now() - t, warm, ...(skK && warm && lastSk ? { warms: warmsOf(warm) } : {}), ...(noSide ? { unattachedSegments: unattached } : {}), ...(handoffOn ? { handoff: { after: rounds, left: leftOf(pick.layout) } } : {}) };
+  };
   // 每段搜完报给 onRound（网页的进度条、考卷的逐段记录）：罚分合计、是否太细长只给考卷分析「什么时候该认输」用
   const roundInfo = () => ({ round: rounds, space: pick.layout.space.space, feasible: !!pick.layout.feasible, target, pen: pick.layout.penalties.reduce((a, x) => a + (x.amount ?? 0), 0), lanky: lanky(pick.layout) });
   // 可行优先：最好那张还不可行时，加重面积只会把图挤得更密、更难可行，这时面积权重不加，换个种子再搜；可行了才加重面积去压利用率
   const ff = options.feasibleFirst !== false;
+  // 按还剩几条交接时第一段搜完也看（剩得少的不用再搜一段）
+  if (handoffOn && handNow()) return handBack();
   for (let k = 0; k < retries && (pick.layout.space.space < target || lanky(pick.layout)) && (!deadline || deadline - Date.now() > 2000); k++) {
     const stuck = ff && !pick.layout.feasible;
     if (!stuck) aw *= 2;
@@ -878,6 +937,7 @@ function* planFrame(calc, options) {
     if (stuck) so.seed = (options.seed ?? 7) + 7919 * (k + 1);
     if (warmOf(pick)) so.warm = warmOf(pick);
     const again = yield { kind: 'search', graph, options: so };
+    lastSk = again.skeletons ?? null;
     const more = markPile(yield* finish(pool(again), ctx(aw), finished), ro.pileModel);
     finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
     pick = choose(finished);
@@ -885,7 +945,7 @@ function* planFrame(calc, options) {
     relaxPile();
     rounds++;
     options.onRound?.(roundInfo());
-    if (giveUp()) return handBack();
+    if (handNow()) return handBack();
   }
   // 没达标接着搜（网页的三档用）：照上面搜完还没达标（不可行或利用率不到目标），换种子、面积权重继续加倍（封顶 16）再搜，
   // 直到达标或到 untilTarget.maxMs，达没达标写在 targetMet 里。没进展就停（利用率卡住时不然会一直搜到时间上限）：
@@ -912,6 +972,7 @@ function* planFrame(calc, options) {
       if (warmOf(pick)) o.warm = warmOf(pick);
       const pm = routeOptions.pileModel;
       const again = yield { kind: 'search', graph, options: o };
+      lastSk = again.skeletons ?? null;
       const more = markPile(yield* finish(pool(again), ctx(aw), finished), pm);
       finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
       pick = choose(finished);
@@ -919,7 +980,7 @@ function* planFrame(calc, options) {
       relaxPile();
       rounds++;
       options.onRound?.(roundInfo());
-      if (giveUp()) return handBack();
+      if (handNow()) return handBack();
       const now = { feasible: !!pick.layout.feasible, space: pick.layout.space.space, pen: penOf(pick.layout) };
       const better = !now.feasible && !best.feasible ? now.pen <= best.pen * 0.98 - 1e-9 : (now.feasible && !best.feasible) || (now.feasible === best.feasible && now.space >= best.space + 0.01);
       if (better) {
@@ -928,6 +989,9 @@ function* planFrame(calc, options) {
       } else still++;
     }
   }
+  // 按还剩几条交接时，接着搜的段用完（retries 用完、没进展停下、到时间或段数上限）最好那张还不可行，也交给主干内核：
+  // 不把不可行的骨架当结果交出去。只因太细长不可行的不交（下面改回可行交图）
+  if (handoffOn && !pick.layout.feasible && !(!pick.layout.unattached && lankyOnly(pick.layout))) return handBack();
   // 不退回站列时搜到最后挑中的还是占位的：这时才退回站列，总得交出一张图
   if (noSide && pick.layout.unattached) {
     yield* sideSearch();
@@ -965,6 +1029,7 @@ function* planFrame(calc, options) {
   }
   const rest = { ...result };
   delete rest.candidates; // 候选只在这里用，不往外带
+  delete rest.skeletons;
   if (pick.pileModel != null) (pick.layout.addonNotes ||= []).push(pick.pileModel ? `产物带要的自动集装机放不下，改成一条带最多按 ${pick.pileModel} 台集装机排（超了拆带）` : '产物带要的自动集装机放不下，改成产物带不放集装机、一条带不超过单条带运力（超了拆带）');
   // 细长硬罚分只是搜索里的口味，图本身能造：交出去的那张只因它不可行时（占位的除外），改回可行、那条改成长宽比提示（aspect，不计代价），
   // 达标照旧按 met（细长的不达标）。只改交出去的这一份，finished 里的候选、后处理记录不动

@@ -384,4 +384,37 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/seed/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/seed/"/>
   </url>
+  <url>
+    <loc>https://dspbp.com/tips/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/tips/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/en/tips/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/tips/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/ja/tips/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/tips/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/recipes/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/recipes/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/recipes/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/recipes/"/>
+  </url>
+  <url>
+    <loc>https://dspbp.com/en/recipes/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/recipes/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://dspbp.com/en/recipes/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/recipes/"/>
+  </url>
 </urlset>
