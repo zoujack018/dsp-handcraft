@@ -68,7 +68,7 @@ export function splittable(P, per, types, k, cap) {
 
 /**
  * 生产图里要拆带的物品（判法同 layout/belts.js 走 splitFlow 的条件）：不是原料、不是夹带的侧出产物、流量超过 cap，
- * 有产线里的消费者（只往外送的出口量可以随便分）。生产者是研究站叠、箱子供货的仓，或者消费者里有生产者自己的，不管。
+ * 有产线里的消费者（只往外送的出口量可以随便分）。生产者是研究站叠，或者消费者里有生产者自己的，不管。
  * 返回 [{ f, g, types }]，按 calc.units 的先后（同一组按 graph.items 的先后）
  */
 function splitItems(calc, graph, cap) {
@@ -80,7 +80,7 @@ function splitItems(calc, graph, cap) {
     const g = graph.byId.get(f.producer);
     const u = unitOf.get(f.producer);
     if (g.sideItem === f.itemId || !(f.rate > cap + TOL)) continue;
-    if (u.stacks != null || u.store) continue;
+    if (u.stacks != null) continue;
     if (f.consumers.some((c) => c.to === f.producer)) continue;
     const types = [];
     for (const c of f.consumers) {

@@ -15,7 +15,6 @@ import { PILER_OVER } from '../rules/piler.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, diskReach } from '../gamedata.js';
-import { storeSites } from './storage.js';
 import { STACK_AT, pileOnce, slotsOf, takeItems } from './piling.js';
 import { inDiskBand } from '../rules/power.js';
 
@@ -377,7 +376,7 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name, room = null)
  *   L.addonNotes 放不下的说明；L.sprayMissed 没喷上的带数（应为 0，finishOne 据此判不可行）；L.stackShort 集装机放不下时的说明（有才写，finishOne 据此判不可行）
  * 集装机放不下时挪头顶的高架再放一遍（pilerRoom；room 写 false 不挪；会改接线 L.legs 的 cells、stub），挪之前调 roomReserve 替供电记预留位
  */
-export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pile = false, sprayRate = 0, supply = null, sorter = 2013, maxLayers = 15, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
+export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
   L.pilers = [];
   L.coaters = [];
   L.proLines = [];
@@ -539,15 +538,6 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       if (!tapsByChain.has(ci)) tapsByChain.set(ci, []);
       tapsByChain.get(ci).push({ x: s.col, y: L.segments[s.segId].y, io: s.io, fin: s.io === 'in' && isFinal(s.bid) });
     }
-    // 箱子供货（plan/storage.js）：储物仓往进料带上放料的分拣器也是放料口，喷涂机要在它们下游；仓从成品带上取料不进工厂，不算最终那几组
-    L.chains.forEach((ch, ci) => {
-      for (const q of ch.parts) {
-        const st = q.leg != null ? L.stores?.[L.legs[q.leg].store] : null;
-        if (!st) continue;
-        if (!tapsByChain.has(ci)) tapsByChain.set(ci, []);
-        for (const so of st.sorters) tapsByChain.get(ci).push({ x: so.belt[0], y: so.belt[1], io: st.kind === 'in' ? 'out' : 'in', fin: false });
-      }
-    });
     // 过喷涂机的料：最终那几组取的，加上接着送去成品出口的（别的消费者在喷涂机上游取走了）
     const sprayedRate = (ch) => {
       let r = 0;
@@ -603,7 +593,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
         if (halfPerps.length) options.push({ x: m[k][0], y: m[k][1], z, ix, iy, perps, halfPerps });
       }
       // 边缘入口一进来就有分拣器取料：把入口往外接出两节（入口原地升起时三节），喷涂机骑在外面，取料格在最外面
-      if (!options.length && t.inPort && !t.inStation && !L.chains[ci].parts.some((q) => q.leg != null && L.legs[q.leg].store != null)) {
+      if (!options.length && t.inPort && !t.inStation) {
         const part = L.chains[ci].parts.find((q) => q.leg != null && L.legs[q.leg].kind === 'in');
         const leg = part && L.legs[part.leg];
         const port = L.ports.find((q) => q.leg === part?.leg && q.kind === 'in');
@@ -905,48 +895,26 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
       const served = new Set(lines.flatMap((line) => line.done.map((d) => d.w)));
       for (const w of wants) if (!served.has(w)) unserved.push(name(w.itemId));
     } else {
-      // 不接站（从边缘进来，或箱子供货）：每多一个源头玩家就多接一处，所以一条带从一个源头出来、按就近的顺序把喷涂机串到底，接不过去的再另开一条
+      // 不接站（从边缘进来）：每多一个源头玩家就多接一处，所以一条带从一个源头出来、按就近的顺序把喷涂机串到底，接不过去的再另开一条
       let todoAll = wants.slice();
       while (todoAll.length) {
         const all = todoAll.flatMap((w) => w.options);
         const cx = all.reduce((a, c) => a + c.ix, 0) / Math.max(1, all.length);
         const cy = all.reduce((a, c) => a + c.iy, 0) / Math.max(1, all.length);
-        // 源头：蓝图里面的增产剂仓，或左右边缘
+        // 源头：左右边缘
         const sources = [];
-        // 箱子供货：先在蓝图里面的空地上放一叠增产剂仓（storage.js 的 storeSites），带子从仓下面那截进料带出发；放不下才从左右边缘进来、
-        // 在外面接仓组（storage.js 的 addProStores）
-        if (supply) {
-          const free = (x, y) => {
-            if (O.solid.has(key(x, y)) || O.ground.has(key(x, y)) || O0.projection.has(key(x, y))) return false;
-            for (let z = 0; z <= PRO_MAX_Z; z++) if (hasB(x, y, z)) return false;
-            return true;
-          };
-          const rate = todoAll.reduce((a, w) => a + w.rate, 0);
-          for (const site of storeSites({ itemId: eff.item, rate, supply, sorter, maxLayers, W, H, free, cx, cy }))
-            sources.push({ start: [...site.store.gate, 0], dir: dirIndex(-site.store.side, 0), lead: site.feed, site, d: site.d });
-        }
         for (const [x, nx] of [[0, 1], [W - 1, -1]]) for (let y = 0; y < H; y++) {
           if (O.belts.has(cell(x, y, 0)) || O.solid.has(key(x, y)) || O.ground.has(key(x, y)) || O.belts.has(cell(x + nx, y, 0))) continue;
-          sources.push({ start: [x, y, 0], dir: dirIndex(nx, 0), lead: [], d: Math.abs(x - cx) + Math.abs(y - cy) });
+          sources.push({ start: [x, y, 0], dir: dirIndex(nx, 0), d: Math.abs(x - cx) + Math.abs(y - cy) });
         }
         sources.sort((a, b) => a.d - b.d);
-        // 蓝图里面的仓位、边缘各试最近的 8 个；串上的台数一样时用里面的仓
-        const tries = [...sources.filter((q) => q.site).slice(0, 8), ...sources.filter((q) => !q.site).slice(0, 8)];
+        // 试最近的 8 个
+        const tries = sources.slice(0, 8);
         let best = null;
-        const better = (n, inside, len) => !best || n > best.done.length || (n === best.done.length && (!!inside !== !!best.src.site ? !!inside : len < best.cells.length));
+        const better = (n, len) => !best || n > best.done.length || (n === best.done.length && len < best.cells.length);
         for (const src of tries) {
-          const cells = [...src.lead, src.start];
+          const cells = [src.start];
           for (const c of cells) tput(c);
-          // 试的仓位：仓身那几格当工厂挡住（进料带那一行已经当带子放上了）
-          const solidUndo = [];
-          if (src.site) {
-            const r = src.site.store.rect;
-            for (let x = r[0]; x <= r[2]; x++) for (let y = r[1] + 1; y <= r[3]; y++) {
-              const i = y * W + x;
-              solidUndo.push(i, O.grid.solid[i]);
-              O.grid.solid[i] = 1;
-            }
-          }
           // 还没接到的取料格先当障碍，免得增产剂带顺路压过去（方向不对）
           for (const o of all) tput([o.ix, o.iy, o.z + 1]);
           let cur = src.start;
@@ -1026,8 +994,7 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
           // 网格改回试串这个源头之前
           for (let u = undo.length - 2; u >= 0; u -= 2) GB[undo[u]] = undo[u + 1];
           undo.length = 0;
-          for (let u = solidUndo.length - 2; u >= 0; u -= 2) O.grid.solid[solidUndo[u]] = solidUndo[u + 1];
-          if (!hopeless && done.length && better(done.length, src.site, cells.length)) {
+          if (!hopeless && done.length && better(done.length, cells.length)) {
             best = { done, cells, src };
             if (done.length === todoAll.length) break;
           }
@@ -1046,19 +1013,8 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
         }
         for (const c of best.cells) put(O, c);
         const rate = best.done.reduce((a, { w }) => a + w.rate, 0);
-        const site = best.src.site;
-        if (site) {
-          // 蓝图里面的增产剂仓：仓身挡住后开的线
-          L.stores ||= [];
-          L.stores.push({ ...site.store, rate, minutes: (site.store.minutes * site.store.rate) / Math.max(rate, 1e-9), leg: null, pro: true, inside: true });
-          const r = site.store.rect;
-          for (let x = r[0]; x <= r[2]; x++) for (let y = r[1] + 1; y <= r[3]; y++) {
-            O.solid.add(key(x, y));
-            O.grid.solid[y * W + x] = 1;
-          }
-        }
-        L.proLines.push({ cells: best.cells, station: null, itemId: eff.item, rate, edge: site ? null : best.src.start.slice(0, 2), ...(site ? { store: L.stores.length - 1 } : null) });
-        if (!site) L.ports.push({ kind: 'in', itemId: eff.item, x: best.src.start[0], y: best.src.start[1], rate, spray: true });
+        L.proLines.push({ cells: best.cells, station: null, itemId: eff.item, rate, edge: best.src.start.slice(0, 2) });
+        L.ports.push({ kind: 'in', itemId: eff.item, x: best.src.start[0], y: best.src.start[1], rate, spray: true });
         L.belts += best.cells.length;
         L.airBelts += best.cells.filter((c) => c[2] > 0).length;
         const served = new Set(best.done.map((d) => d.w));
@@ -1083,7 +1039,6 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     }
     for (const p of L.ports) include(p.x, p.y);
     for (const pl of L.proLines) for (const [x, y] of pl.cells) include(x, y);
-    for (const b of L.stores || []) { include(b.rect[0], b.rect[1]); include(b.rect[2], b.rect[3]); } // 箱子供货的储物仓、储液罐（plan/storage.js）
     translateLayout(L, -x0, -y0);
     L.width = x1 - x0 + 1;
     L.height = y1 - y0 + 1;

@@ -23,6 +23,7 @@ import { placePower } from './power.js';
 import { powerCells, realItem, diskReach } from '../gamedata.js';
 import { inDiskBand } from '../rules/power.js';
 import { slopesCross } from '../rules/belts.js';
+import { WORK } from './work.js';
 
 /**
  * 代价和开关（routeOptions.reroute 为 true 时用这些；写成对象的按它覆盖，ro.rrTau 这种也认，见 rerouteOptions）。代价见文件开头，
@@ -236,7 +237,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       const { part, i, j } = sp;
       if (part.leg == null) continue;
       const l = L.legs[part.leg];
-      if (l.broken || l.spray || l.store != null || l.pre) continue;
+      if (l.broken || l.spray || l.pre) continue;
       if (l.gap != null) continue; // 研究站夹带接出去的那截照原来的路
       if (l.bus != null && !l.stub) continue; // 侧边总线整条留着（几条并排走得整齐）
       if (l.kind === 'in' && l.stub && !edgeStations) continue;
@@ -362,10 +363,6 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     inc(st.x + 3, st.y + 3);
   }
   for (const t of fixedTiles) for (const [x, y] of t) inc(x, y);
-  for (const b of L.stores || []) {
-    inc(b.rect[0], b.rect[1]);
-    inc(b.rect[2], b.rect[3]);
-  }
   const cx0 = x0, cx1 = x1, cy0 = y0, cy1 = y1;
   // 外框（走出去要撑大的那个框）：固定的东西加上原来的接线
   for (const n of nets) for (const [x, y] of n.old) inc(x, y);
@@ -422,7 +419,6 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     for (const cx of p.centers) for (let x = Math.ceil(cx - hw); x <= Math.floor(cx + hw); x++) for (let y = cy - p.g.bodyBelow; y <= cy + p.g.bodyAbove; y++) block(x, y, ALL);
   }
   for (const st of stations) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) block(st.x + dx, st.y + dy, ALL);
-  for (const b of L.stores || []) for (let x = b.rect[0]; x <= b.rect[2]; x++) for (let y = b.rect[1]; y <= b.rect[3]; y++) block(x, y, ALL);
   // 分拣器：手臂那几格（工厂边到带子之间）的地面和半层，接的那格的半层
   for (const s of L.sorterList) {
     const p = L.pos.get(s.bid);
@@ -1381,6 +1377,8 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   }
   const flipped = nets.reduce((a, n) => a + (n.flips ?? 0) % 2, 0);
   cropToContent(L);
+  WORK.reroute++;
+  WORK.reroutePops += pops + mapPops;
   L.reroute = { nets: nets.length, passes: passesRun, kept, switched, flipped, selfFix, pops, mapPops, mapMs: Math.round(mapMs), powMs: Math.round(powMs), setupMs: Math.round(setupMs), passMs: Math.round(passMs), meets, reverted, ...(gatePm ? { gated } : null), repairMs: Math.round(repairMs), ms: Math.round(performance.now() - t0) };
   return L;
 }

@@ -78,32 +78,40 @@ const onGround = (b) => Math.abs(b.localOffset[0].z) < 0.05;
  * 入口不算朝自己下游那一边、出口不算朝自己上游那一边；原地升降的口（下一节在头顶）四个方向都算。
  * P：坐标取整（同 checkBlueprint）。返回接不出去的 [{ index, itemId, kind: 'in' | 'out' }]
  */
-function unreachablePorts(B, P) {
-  const blocked = new Set();
-  const mark = (x, y) => blocked.add(`${x},${y}`);
-  const markBox = (cx, cy, w, h) => {
-    for (let x = Math.ceil(cx - w / 2); x <= Math.floor(cx + w / 2); x++) for (let y = Math.ceil(cy - h / 2); y <= Math.floor(cy + h / 2); y++) if (Math.abs(x - cx) < w / 2 - EPS && Math.abs(y - cy) < h / 2 - EPS) mark(x, y);
+/**
+ * 每座建筑占的格子：mark(x, y, b)。工厂、物流站、仓按碰撞体，分拣器按两头之间的线，供电设施按它占的几格，带子和别的建筑按它那一格。
+ * allBelts 为假时只算地面的带子（半层以上的不挡地面带，实测，game-rules 第 38 条）。P：坐标取整（同 checkBlueprint）
+ */
+function markCells(B, P, mark, allBelts) {
+  const markBox = (cx, cy, w, h, b) => {
+    for (let x = Math.ceil(cx - w / 2); x <= Math.floor(cx + w / 2); x++) for (let y = Math.ceil(cy - h / 2); y <= Math.floor(cy + h / 2); y++) if (Math.abs(x - cx) < w / 2 - EPS && Math.abs(y - cy) < h / 2 - EPS) mark(x, y, b);
   };
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const b of B) {
     const p = P(b);
-    x0 = Math.min(x0, p.x), x1 = Math.max(x1, p.x), y0 = Math.min(y0, p.y), y1 = Math.max(y1, p.y);
     if (isBelt(b.itemId)) {
-      if (onGround(b)) mark(p.x, p.y); // 半层以上的带子不挡：地面带能从下面过（实测，game-rules 第 38 条）
+      if (allBelts || onGround(b)) mark(p.x, p.y, b);
     } else if (isSorter(b.itemId)) {
       const [a, c] = b.localOffset;
       const n = Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y)));
-      for (let k = 0; k <= n; k++) mark(Math.round(a.x + ((c.x - a.x) * k) / n), Math.round(a.y + ((c.y - a.y) * k) / n));
+      for (let k = 0; k <= n; k++) mark(Math.round(a.x + ((c.x - a.x) * k) / n), Math.round(a.y + ((c.y - a.y) * k) / n), b);
     } else if (BODY[b.itemId]) {
       const f = box(b, P);
-      markBox(f.x, f.y, f.w, f.h);
-    } else if (isStation(b.itemId)) markBox(p.x, p.y, 2 * STATION_HALF, 2 * STATION_HALF);
+      markBox(f.x, f.y, f.w, f.h, b);
+    } else if (isStation(b.itemId)) markBox(p.x, p.y, 2 * STATION_HALF, 2 * STATION_HALF, b);
     else if (isStore(b.itemId)) {
       const s = STORE_BODY[b.itemId];
-      markBox(p.x, p.y, yawOf(b) % 180 ? s.h : s.w, yawOf(b) % 180 ? s.w : s.h);
-    } else if (b.itemId === 2201 || b.itemId === 2212) for (const [x, y] of powerCells(b.itemId, p.x, p.y)) mark(x, y);
-    else if (b.itemId !== DISTRIBUTOR && p.z === 0) mark(p.x, p.y); // 喷涂机、集装机骑在带子上（那格已经算了）；别的建筑按它那一格算
+      markBox(p.x, p.y, yawOf(b) % 180 ? s.h : s.w, yawOf(b) % 180 ? s.w : s.h, b);
+    } else if (b.itemId === 2201 || b.itemId === 2212) for (const [x, y] of powerCells(b.itemId, p.x, p.y)) mark(x, y, b);
+    else if (b.itemId !== DISTRIBUTOR && (allBelts || p.z === 0)) mark(p.x, p.y, b); // 喷涂机、集装机骑在带子上（那格已经算了）；别的建筑按它那一格算
   }
+}
+
+/**
+ * 对外的口：贴了物品标签的地面带，从外面进料的入口（前面没有带子、站、罐接进来，也没有分拣器从仓里往这条带放料）、
+ * 往外送的出口（后面不接东西，也没有分拣器从这条带往仓里收）。返回 [{ b, isIn, own 自己那条带上和它挨着的那一节 }]，
+ * 带 into（带子 → 接进它的上一节）
+ */
+function externalPorts(B) {
   const belts = B.filter((b) => isBelt(b.itemId));
   const into = new Map(); // 带子 → 接进它的上一节
   for (const b of belts) if (b.outputObjIdx >= 0 && isBelt(B[b.outputObjIdx]?.itemId)) into.set(b.outputObjIdx, b);
@@ -123,16 +131,64 @@ function unreachablePorts(B, P) {
     }
     return out;
   };
-  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const out = [];
-  const rays = [];
-  const entries = new Map(); // 原料 → 它的各个入口 { x, y, left 在左半边 }
   for (const b of belts) {
     if (!b.parameters?.iconId || !onGround(b)) continue;
     const isIn = b.inputObjIdx === -1 && !into.has(b.index) && !chain(b, (c) => (c.outputObjIdx >= 0 ? B[c.outputObjIdx] : null)).some((i) => boxFed.has(i));
     const isOut = !isIn && b.outputObjIdx === -1 && !chain(b, (c) => into.get(c.index)).some((i) => boxTaken.has(i));
     if (!isIn && !isOut) continue;
-    const own = isIn ? (b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null) : into.get(b.index);
+    out.push({ b, isIn, own: isIn ? (b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null) : into.get(b.index) ?? null });
+  }
+  out.into = into;
+  return out;
+}
+
+/**
+ * 出入口通到图外、多出一格（用户 2026/12/09：「必须这个可以延伸到外面,额外出来一格」；规划器那边是 plan/index.js 的 extendPorts）。
+ * 口同 externalPorts。图上别的建筑和带子（不管多高；只不算各个口自己那条带在口那一格的几节）在某个方向上最远到第 O 格，
+ * 口在第 O + 1 格或更外，就是在这个方向上伸到了图外：口和图外之间什么都没有，并且比别的东西多出一格。
+ * 四个方向里除了自己那条带离开口的那一边（口那一格里原地升降的几节跳过），有一个做到就行（四条边一样看；左右边上的口在那一列拐弯的，
+ * 横着、竖着都算）。自己那条带只有口这一格的（认不出方向）不查。
+ * P：坐标取整（同 checkBlueprint）。返回没做到的 [{ index, itemId, kind: 'in' | 'out' }]
+ */
+function shortPorts(B, P) {
+  const ports = externalPorts(B);
+  if (!ports.length) return [];
+  const same = (a, c) => P(a).x === P(c).x && P(a).y === P(c).y;
+  const mine = new Set(); // 各个口自己那条带在口那一格的几节
+  const list = [];
+  for (const { b, isIn } of ports) {
+    const step = isIn ? (c) => (c.outputObjIdx >= 0 && isBelt(B[c.outputObjIdx]?.itemId) ? B[c.outputObjIdx] : null) : (c) => ports.into.get(c.index) ?? null;
+    let cur = b;
+    for (let n = 0; cur && same(cur, b) && n < 100; n++) {
+      mine.add(cur.index);
+      cur = step(cur);
+    }
+    if (cur) list.push({ b, isIn, bx: Math.sign(P(cur).x - P(b).x), by: Math.sign(P(cur).y - P(b).y) });
+  }
+  const far = new Map(); // "dx,dy" → 别的东西最远的 x·dx + y·dy
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  markCells(B, P, (x, y, b) => {
+    if (mine.has(b.index)) return;
+    for (const [dx, dy] of DIRS) far.set(`${dx},${dy}`, Math.max(far.get(`${dx},${dy}`) ?? -Infinity, x * dx + y * dy));
+  }, true);
+  const out = ({ b, bx, by }) => DIRS.some(([dx, dy]) => !(dx === bx && dy === by) && P(b).x * dx + P(b).y * dy > (far.get(`${dx},${dy}`) ?? -Infinity));
+  return list.filter((q) => !out(q)).map(({ b, isIn }) => ({ index: b.index, itemId: b.parameters.iconId, kind: isIn ? 'in' : 'out' }));
+}
+
+function unreachablePorts(B, P) {
+  const blocked = new Set();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const b of B) {
+    const p = P(b);
+    x0 = Math.min(x0, p.x), x1 = Math.max(x1, p.x), y0 = Math.min(y0, p.y), y1 = Math.max(y1, p.y);
+  }
+  markCells(B, P, (x, y) => blocked.add(`${x},${y}`), false);
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const out = [];
+  const rays = [];
+  const entries = new Map(); // 原料 → 它的各个入口 { x, y, left 在左半边 }
+  for (const { b, isIn, own } of externalPorts(B)) {
     const ox = own ? P(own).x - P(b).x : 0;
     const oy = own ? P(own).y - P(b).y : 0;
     const free = DIRS.filter(([dx, dy]) => {
@@ -237,6 +293,8 @@ export function checkAreas(str, zones, opt = {}) {
  * opt.zone：按要贴的纬度区查（equator / mid / high / polar，gamedata.js 的 LAT_ZONES）：图高超过那区的纬度带、东西向按那区最窄的格
  * 压窄了会撞的（游戏的建造盒，emit/latitude.js）、两座物流站按那区的带算不够远的都报错，东西向离得近的提醒换成按那区判。
  * 不给时照旧：不知道贴在哪，按这张图的行数能贴到的最坏纬度记提醒
+ * opt.edgePorts：普通物流（不接物流站，带子从图边进出）的图：每个对外的口都要通到图外、比图上别的东西往外多出一格，
+ * 没做到的报错（shortPorts）。生成器出普通物流的图时开；接站、无带、别人的蓝图不开（口本来就不在图边，或者不是这样排的）
  */
 export function checkBlueprint(str, opt = {}) {
   const bp = fromStr(str.trim());
@@ -600,6 +658,8 @@ export function checkBlueprint(str, opt = {}) {
   // 3d. 出入口接得出去：每个对外的入口、出口至少一个方向能在地面沿直线走出整张图（见 unreachablePorts）
   const ports = unreachablePorts(B, P);
   for (const q of ports) err(`${q.kind === 'in' ? '入口' : '出口'}传送带 ${q.index}（${name(q.itemId)}）往外接不出去：四个方向沿地面走出图外都被挡住`);
+  // 3d'. 普通物流（opt.edgePorts）：出入口通到图外、比别的东西多出一格（见 shortPorts）
+  if (opt.edgePorts) for (const q of shortPorts(B, P)) err(`${q.kind === 'in' ? '入口' : '出口'}传送带 ${q.index}（${name(q.itemId)}）没有伸到图外：要比图上别的东西往外多出一格`);
   // 3e. 同一种原料的几个入口在一处（同一边，相邻两个口中间空不超过 3 行），不在一处的记提醒
   for (const [item, es] of ports.entries) {
     if (es.length < 2) continue;

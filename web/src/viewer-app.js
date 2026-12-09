@@ -168,6 +168,44 @@ $('clear').addEventListener('click', () => {
   load('');
   $('paste').focus();
 });
+// ---------- 打开文件、拖进来：游戏存的蓝图文件（.txt，一行 BLUEPRINT: 开头）在浏览器里读出来，照贴进来一样载入；不传到哪里 ----------
+const FILE_MAX = 32 * 1024 * 1024; // 再大的蓝图也到不了这么大
+async function openFile(file) {
+  if (!file) return;
+  if (file.size > FILE_MAX) return setStatus('文件太大，读不了。', true);
+  let text;
+  try {
+    text = (await file.text()).trim();
+  } catch {
+    return setStatus('读不了这个文件。', true);
+  }
+  if (!text.startsWith('BLUEPRINT:')) return setStatus(ERRORS['Invalid start'], true); // 不是蓝图（图片之类）：不往框里填乱码
+  clearTimeout(pasteTimer);
+  $('paste').value = text;
+  load(text);
+}
+$('open-file').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => {
+  openFile($('file').files[0]);
+  $('file').value = ''; // 同一个文件再选一次也要读
+});
+const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+let dropTimer = 0;
+document.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  document.body.classList.add('dropping');
+  clearTimeout(dropTimer);
+  dropTimer = setTimeout(() => document.body.classList.remove('dropping'), 150);
+});
+document.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  clearTimeout(dropTimer);
+  document.body.classList.remove('dropping');
+  openFile(e.dataTransfer.files[0]); // 拖了好几个只要第一个
+});
 function load(raw) {
   const text = raw.trim();
   $('clear').hidden = !text;
@@ -751,9 +789,8 @@ function shareImageArgs() {
   const main = state.sum?.flow.outputs[0]?.name;
   return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: own && own !== '新蓝图' ? own : main ? tr(main) : $('sheet-name').textContent };
 }
-new MutationObserver(() => ($('share-btn').disabled = !shareImageArgs())).observe($('drawing'), { childList: true });
 const events = tracker('view', version);
-wireImageShare($('share-btn'), shareImageArgs, () => events.send('share', { detail: 'image' }));
+wireImageShare($('share-btn'), shareImageArgs, (detail) => events.send('share', { detail })); // 没有图纸时分享这个网站的地址
 
 // ---------- 开页 ----------
 initHead();

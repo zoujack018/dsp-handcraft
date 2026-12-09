@@ -168,7 +168,7 @@ function colGrow(n) {
 const POOL = { units: [], merged: [], unit: [], want: [], need: [], segStart: new Int32Array(64), segAt: new Int32Array(256) };
 const unitAt = (j) => (POOL.unit[j] ??= { g: null, gid: null, bid: null, bi: 0, cx: 0, fcx: 0, side: null, from: null, needs: null, slotMask: 0, options: null, pick: null });
 // slow：这根速度够不够，收集时算好
-const wantAt = (j) => (POOL.want[j] ??= { itemId: 0, dir: null, seg: null, track: 0, length: 0, rate: 0, k: 0, stubOk: false, slow: false });
+const wantAt = (j) => (POOL.want[j] ??= { itemId: 0, dir: null, seg: null, track: 0, length: 0, rate: 0, k: 0, slow: false });
 
 /**
  * 按通道记住算过的落位（assignSorters 的 cache 开关，默认开，只影响速度）：退火评估邻居时多数通道和之前某次一模一样，
@@ -508,7 +508,6 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
   let fgid = null;
   let fbid = null;
   let fcx0 = 0;
-  let ftank = false;
   let fextra = 0;
   let nW = 0; // 本通道用了 POOL.want 的前几个
   const wantOf = (dir, itemId) => {
@@ -530,7 +529,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
     }
     const rate = total / fg.count;
     // 留余量：分拣器按平均需求刚好够用时，带上的空隙和取放节奏会让工厂间歇断料
-    const k = ftank ? 1 : Math.max(1, Math.ceil((rate * headroom) / (speed[length] ?? Infinity) - 1e-9));
+    const k = Math.max(1, Math.ceil((rate * headroom) / (speed[length] ?? Infinity) - 1e-9));
     const w = wantAt(nW++);
     w.itemId = itemId;
     w.dir = dir;
@@ -539,8 +538,6 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
     w.length = length;
     w.rate = rate;
     w.k = k;
-    // 罐口那截只在储液罐时才读
-    w.stubOk = ftank && length === 1 && !!seg && seg.split == null && (seg.dir > 0 ? seg.a : seg.b) === fcx0;
     w.slow = false;
   };
 
@@ -579,9 +576,6 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
         // 同一块里每台工厂接的是同一段带、同样的需求，算一次就够
         const tap = g.tap ?? 0;
         const cx0 = p.centers[0] + tap;
-        // 排进行里的储液罐（箱子供货）：罐口那截带子当一根分拣器记（出蓝图换成两节带子），只能拐进紧贴的那条带的头一格，
-        // 所以要长 1、那条带不劈开、罐在带子的上游头上（从侧面汇进带子的接法没实测过，不用）
-        const tank = !!g.store?.tank;
         // 这一块这一侧的各种物品：按 io 的先后放进 POOL.want[w0 .. w1)（wantOf）
         fc = c;
         fn = chan.n;
@@ -590,7 +584,6 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
         fgid = gid;
         fbid = bid;
         fcx0 = cx0;
-        ftank = tank;
         // 工厂落点到所接轨道的格数：同一行里化工厂比制造台高一行时，制造台上侧要多伸 1 格（只看块和通道，各种物品一样）
         fextra = from === 'below' ? L.rowAbove[c - 1] - g.edgeAbove : L.rowBelow[c] - g.edgeBelow;
         const w0 = nW;
@@ -611,7 +604,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
         // 速度够不够和工厂中心无关，先算好（countOnly 也要用）；不够的下面每台工厂各记一遍（按工厂、再按物品）
         for (let j = w0; j < w1; j++) {
           const w = W[j];
-          w.slow = tank ? !w.stubOk : w.rate * headroom > w.k * (speed[w.length] ?? 0) + 1e-9;
+          w.slow = w.rate * headroom > w.k * (speed[w.length] ?? 0) + 1e-9;
         }
         // 只数：够不着每种物品一条、太慢每台工厂一条，和下面往 tooLong、slow 里推的条件和条数一样；不建 needs、unit
         if (countOnly) {
@@ -636,7 +629,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
           const cx = centers[bi];
           for (let j = w0; j < w1; j++) {
             const w = W[j];
-            if (w.slow) slow.push({ group: g.item, item: graph.items.get(w.itemId).name, itemId: w.itemId, rate: w.rate, length: w.length, k: w.k, bid, ...(tank ? { tank: true } : null) });
+            if (w.slow) slow.push({ group: g.item, item: graph.items.get(w.itemId).name, itemId: w.itemId, rate: w.rate, length: w.length, k: w.k, bid });
           }
           // cx：分拣器那三列的中间一列（下面的排列、动态规划都按它算）；fcx：工厂中心（出蓝图查槽位用）
           // options：合法排列（偏移数组），pick：选中的那个；列号 = cx + 偏移。每个字段都重写（options、pick 回到 null）
@@ -1034,9 +1027,7 @@ export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15
       const needs = u.needs;
       for (let i = 0; i < needs.length; i++) {
         const nd = needs[i];
-        // 储液罐的那根最后补上 stub（不用对象展开：字面量小一点）
         const so = { gid: u.gid, bid: u.bid, building: u.bi, cx: u.fcx, side: u.side, io: nd.dir, itemId: nd.itemId, segId: nd.seg?.id ?? null, col: u.cx + u.pick[i], length: nd.length };
-        if (u.g.store?.tank) so.stub = true;
         sorters.push(so);
       }
     }

@@ -1735,7 +1735,7 @@ function pickOf(res) {
   return { rows, tops, inside };
 }
 const rowEl = (name) => [...document.querySelectorAll('.list tbody tr[data-item]')].find((tr) => tr.dataset.item === name);
-const quoteAll = (list) => list.map((n) => `「${n}」`).join(window.dsphcLang !== 'zh' ? '、' : ''); // 外语模式隔开，好翻成那种语言的逗号
+const quoteAll = (list) => list.map((n) => `「${n}」`).join(/^zh/.test(window.dsphcLang) ? '' : '、'); // 外语模式隔开，好翻成那种语言的逗号（繁体同中文）
 
 /** 选上的、含在里面的几行铺色，两个生成按钮和下面那句说明跟着变（选的时候不重画清单：铺色的过渡、键盘焦点都留着） */
 /** 只选了一样目标以外的中间产物：第二个按钮出一塔一物（一塔一物一张图只做一种东西）；选了目标、选了两样以上都是无带蓝图 */
@@ -1872,7 +1872,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 
 // ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
-const SITE_VERSION = "4.2.0"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const SITE_VERSION = "4.3.0"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
 function storedReport(key) {
   try {
@@ -2029,10 +2029,20 @@ function sharePlanOf(res) {
   return plan;
 }
 async function copyShare(b) {
-  track('share', { detail: 'link' });
   const plan = sharePlanOf(last);
   const code = plan && SHARE_CODE?.encodeShare(plan);
   const url = `${location.origin}${location.pathname}${code ? `?s=${code}` : ''}`;
+  // 没有可分享的方案：分享这个网站的地址，有系统分享面板的走它（带页面标题），取消了不算分享；不让用的退回复制
+  if (!code && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: document.title, url });
+      track('share', { detail: 'link' });
+      return;
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+    }
+  }
+  track('share', { detail: 'link' });
   try {
     await navigator.clipboard.writeText(url);
   } catch {
@@ -2127,7 +2137,7 @@ function bringBackFromHash() {
     const rest = params.toString();
     history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
     const p = SHARE_CODE?.decodeShare(code);
-    if (p) bringBack(p.targets, p);
+    if (p && !p.tower) bringBack(p.targets, p); // 生成器一塔一物的链接写的是几带、几座，不是每分钟：这边不认
   }
   const m = /(?:^#|&)plan=([^&]*)/.exec(location.hash);
   if (!m) return;
@@ -2172,7 +2182,7 @@ addEventListener('themechange', renderTheme);
  * 左上角名字右边的语言下拉（同蓝图生成器页头）：按钮写这一页的语言，点开列出页面有的几种（写那种语言自己的叫法）；选了记下（dsphc-lang，蓝图生成器也认）、重新打开。浏览器不让存时带在地址上。
  * 公开网站上各语言一个入口（/calc/、/en/calc/ …，web/site.js）：选的语言有入口就跳过去（同蓝图生成器 app.js），嵌在别的网站里的原地重开
  */
-const LANG_NAMES = { zh: '中文', en: 'English', fr: 'Français', de: 'Deutsch', ja: '日本語', ko: '한국어', es: 'Español', ru: 'Русский' };
+const LANG_NAMES = { zh: '简体中文', 'zh-hant': '繁體中文', en: 'English', fr: 'Français', de: 'Deutsch', ja: '日本語', ko: '한국어', es: 'Español', ru: 'Русский' };
 function renderLang() {
   const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
   const cur = window.dsphcLang;

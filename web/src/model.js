@@ -6,16 +6,14 @@ import { chainTiles } from '../../src/emit/blueprint.js';
 const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const SMALL = 'abcdefghijkmnpqrstuvwxyz'; // 不用 l、o，和数字 1、0 分不清
 /**
- * 图上每组工厂的标号：熔炉按组的顺序用小写字母 a、b、c…，别的工厂用 A、B、C…（熔炉不占字母）；
- * 箱子供货的储物仓、储液罐和图上一样写「仓」「罐」「配」。图例（worker.js）和图（drawing.js 再按看图的顺序给每台加下标）用同一份
+ * 图上每组工厂的标号：熔炉按组的顺序用小写字母 a、b、c…，别的工厂用 A、B、C…（熔炉不占字母）。图例（worker.js）和图（drawing.js 再按看图的顺序给每台加下标）用同一份
  */
 export function groupLabels(groups) {
   const out = new Map();
   let latin = 0;
   let small = 0;
   for (const g of groups) {
-    if (g.store) out.set(g.id, g.store.tank ? '罐' : g.store.dist ? '配' : '仓');
-    else if (g.kind === 'smelter') out.set(g.id, SMALL[small++] ?? g.letter);
+    if (g.kind === 'smelter') out.set(g.id, SMALL[small++] ?? g.letter);
     else out.set(g.id, LATIN[latin++] ?? g.letter);
   }
   return out;
@@ -29,12 +27,12 @@ export function renderModel(graph, L) {
       const p = L.pos.get(bid);
       const g = p.g;
       // recipe：页面单击工厂开的小窗用（配方的原料、产物，每台每分钟跑几次）
-      const r = g.store || g.recipeId == null ? null : recipeOf(g.recipeId);
+      const r = g.recipeId == null ? null : recipeOf(g.recipeId);
       const recipe = r ? { name: r.name, time: r.time, crafts: g.crafts, inputs: r.inputs.map((x) => ({ id: x.id, count: x.count })), outputs: r.outputs.map((x) => ({ id: x.id, count: x.count, rate: g.outputs?.find((o) => baseItem(o.itemId) === x.id)?.perFactory ?? null })) } : null;
-      return { id: bid, letter: labels.get(g.id) ?? g.letter, item: g.item, factoryId: g.factoryId, recipe, groupCount: g.count, factory: g.factory, kind: g.kind, count: p.n, levels: g.levels ?? 1, centers: p.centers, w: g.collider?.[0], h: g.collider?.[1], below: g.bodyBelow, above: g.bodyAbove, ...(g.kind === 'refinery' ? { shift: g.colliderShift } : null), ...(g.store ? { store: { kind: g.store.kind, dist: g.store.dist, tank: !!g.store.tank }, levelZ: g.levelZ } : null) };
+      return { id: bid, letter: labels.get(g.id) ?? g.letter, item: g.item, factoryId: g.factoryId, recipe, groupCount: g.count, factory: g.factory, kind: g.kind, count: p.n, levels: g.levels ?? 1, centers: p.centers, w: g.collider?.[0], h: g.collider?.[1], below: g.bodyBelow, above: g.bodyAbove, ...(g.kind === 'refinery' ? { shift: g.colliderShift } : null) };
     }),
   }));
-  // 箱子供货时同一种原料分给几组工厂的几组仓（编号见 gamedata.js 的 STORE_COPY）：页面上当同一种物品画、同一个颜色
+  // 同一种副产物几组工厂在出时各走各的带（编号见 gamedata.js 的 STORE_COPY）：页面上当同一种物品画、同一个颜色
   const items = {};
   for (const f of graph.items.values()) {
     const k = baseItem(f.itemId);
@@ -74,10 +72,5 @@ export function renderModel(graph, L) {
   for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, cells: pl.cells, inPort: !pl.station, outPort: false });
   // 喷涂机、自动集装机画成压在带子上的小符号（drawing.js 的 devices）
   const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater', ...(c.ix != null ? { to: [c.x - c.ix, c.y - c.iy] } : {}) })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' }))];
-  // 箱子供货的储物仓、储液罐（plan/storage.js）：各个仓（叠起来的画一个）、储液罐，仓口的分拣器和工厂的一起画
-  const stores = (L.stores || []).map((s) => {
-    for (const so of s.sorters) sorters.push({ x: (s.kind === 'in' ? so.p0 : so.p1)[0], y0: s.kind === 'in' ? so.p0[1] : so.p1[1], y1: so.belt[1], io: s.kind === 'in' ? 'out' : 'in', itemId: s.itemId, factoryItem: '储物仓' });
-    return { kind: s.kind, itemId: s.itemId, type: s.type, dist: s.dist, layers: s.layers, boxes: s.boxes, tank: s.tank ? { x: s.tank.x, y: s.tank.y } : null };
-  });
-  return { width: L.width, height: L.height, rotated: !!L.rotated, origin: L.origin ?? { x: 0, y: 0 }, rows, items, segments, legs, sorters, power, stations, stationSites, stubs, routes, devices, stores, streets: L.streets || [], trunk: L.trunk ?? null };
+  return { width: L.width, height: L.height, rotated: !!L.rotated, origin: L.origin ?? { x: 0, y: 0 }, rows, items, segments, legs, sorters, power, stations, stationSites, stubs, routes, devices, streets: L.streets || [], trunk: L.trunk ?? null };
 }

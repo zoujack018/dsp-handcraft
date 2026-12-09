@@ -63,7 +63,7 @@ A few settings worth knowing:
 - **Holo Beacon.** Blueprints with logistics stations include a Holo Beacon that lists the output, recipes, inputs, buildings and power of the line. You can switch it off.
 - **Warper slot.** Each Interstellar Logistics Station can keep one slot for space warpers.
 - **Aspect ratio.** Cap how elongated the blueprint may get (4:1, 3:1, 2:1 or your own number), or leave it free.
-- The same eight languages as the game: English, Chinese, French, German, Japanese, Korean, Spanish and Russian (language menu at the top left). Light and dark theme (follows your system until you pick one).
+- The same eight languages as the game: English, Chinese, French, German, Japanese, Korean, Spanish and Russian, plus Traditional Chinese (language menu at the top left). Light and dark theme (follows your system until you pick one).
 
 ## Offline copy
 
@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.3.0** Share links are now easy to read (like `?s=60blue-30red`). The generator can share a link with your targets and settings too. New: Traditional Chinese (/zh-hant/). Belts-only blueprints: every entry and exit belt now sticks out one tile past the edge, so you can hook up your own belts easily. Storage-box supply is gone: choose belts only or a logistics station. The calculator's top right has only Share; Game mechanics moved to the bottom left. Share always works: with no blueprint yet, it shares the page link. The viewer can open a blueprint file, and the generator can save the blueprint as a file. More translations for French, German, Spanish, Japanese, Korean and Russian.
 - **4.2.0** The search hands its rough layout to the fine search sooner and connects logistics stations faster. New "Tech" button in the generator and viewer: switch all buildings to low, mid or high tech in one click. When a layout fails, the message is clearer and the problem is marked on the drawing. Research labs split into shorter stacks when the sorter is too slow. Calculator: clicking None / Production / Speedup on a row works again. Game mechanics page: 164 answers now, with a box to ask a question.
 - **4.1.0** New Game mechanics page (button at the top right of every tool): 127 short answers about how the game works, starting with beginner questions. New recipe speed table: how much each recipe makes per minute in each building. Power towers no longer block the gap left at stations for the proliferator belt. Consume tab: the solar ring now asks for solar energy ratio (%).
 - **4.0.9** Big production lines work out more often, and faster. The search no longer settles for a long thin layout, and keeps trying when logistics stations will not connect. The Consume tab packs some arrays tighter and redraws the new buildings.
@@ -168,7 +169,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 - **全息信标。** 接物流站的蓝图里会放一座全息信标，写着这条线的产出、配方、原料、建筑和用电，不想要可以关。
 - **翘曲器格。** 每座星际物流站可以留一格放空间翘曲器。
 - **蓝图长宽比。** 可以限制蓝图最长能细长到几比一（4:1、3:1、2:1 或自己填），也可以不限。
-- 同游戏的 8 种语言：中文、英文、法文、德文、日文、韩文、西班牙文、俄文（左上角的语言菜单）。浅色 / 深色（默认跟系统，点过就记住）。
+- 同游戏的 8 种语言：中文、英文、法文、德文、日文、韩文、西班牙文、俄文，另有繁體中文（左上角的语言菜单）。浅色 / 深色（默认跟系统，点过就记住）。
 
 ## 离线使用
 
@@ -180,6 +181,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.3.0** 分享链接现在看得懂了（比如 `?s=60blue-30red`）。生成器也能分享带目标和设置的链接。新增繁體中文（/zh-hant/）。普通物流的图：每个进出口都伸到图外多一格，自己的带子好接。去掉了箱子供货：选普通物流或物流站。计算器右上角只留「分享」，「游戏机制」挪到左下角。「分享」随时能点：还没出图时分享这个页面。预览器能直接打开蓝图文件，生成器能把蓝图存成文件。法、德、西、日、韩、俄补了翻译。
 - **4.2.0** 搜索更早把草图交给细修，接物流站更快。生成器和预览器顶上加「科技」按钮：一键换成低、中、高科技的建筑。排不出来时提示更直观，图上标出出问题的地方。分拣器太慢时研究站分成几叠。计算器点一行的「无 / 增产 / 加速」修好了。游戏机制页加到 164 条，页末可以提问题。
 - **4.1.0** 游戏机制页回来了（每个工具右上角有按钮），共 127 条，最前面是新手常问。新页配方速度表：每个配方在各级机器上每台每分钟出多少。接物流站时，电力感应塔不再挡住给增产剂带留的口。消耗页太阳能环那一项改成填光能利用率（%）。
 - **4.0.9** 大产线更容易排出来，也更快：不再拿细长的图交差，物流站接不上时接着搜。消耗页有几种阵列排得更密，新建筑换了画法。

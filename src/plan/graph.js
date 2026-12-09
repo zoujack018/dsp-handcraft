@@ -10,7 +10,7 @@ const slotCols = (f) => Math.min(Object.keys(f.slots?.bottom ?? {}).length, Obje
  * 两台中间那一列夹一条带（layout/belts.js 的 labGaps），上下两侧只接原料
  */
 function sideItemOf(f, r, u, flows) {
-  if (f.kind !== 'lab' || u.store || r.outputs.length !== 1) return null;
+  if (f.kind !== 'lab' || r.outputs.length !== 1) return null;
   const n = Object.keys(f.slots.bottom).length + Object.keys(f.slots.top).length;
   if (r.inputs.length + r.outputs.length <= n) return null;
   const outs = flows.filter((fl) => fl.from === u.id && !fl.byproduct);
@@ -24,7 +24,7 @@ const ITEM_LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
  */
 export function buildGraph(calc) {
   // 同一种副产物有几组工厂在出（信息矩阵的石墨烯选可燃冰：等离子精炼、石墨烯（高效）都出氢）：生产图里一种物品只记一个生产者，
-  // 编号一样的话后一组盖掉前一组、带上只有它那份。第二组起换个编号（STORE_COPY，同箱子供货的仓），各走各的带；
+  // 编号一样的话后一组盖掉前一组、带上只有它那份。第二组起换个编号（gamedata.js 的 STORE_COPY），各走各的带；
   // 出蓝图、接站按真实物品（realItem），进站还是同一格
   const byKeys = new Map();
   const byCount = new Map();
@@ -43,17 +43,13 @@ export function buildGraph(calc) {
       e.code = 'UNSUPPORTED_FACTORY';
       throw e;
     }
-    // 箱子供货的储物仓（plan/storage.js 的 storeUnits）：没有配方，「储物仓供货」一叠往带上放 rate ÷ 叠数，「储物仓收货」只取不放；
-    // 一叠算一台，levels 是叠几层（只管出蓝图、画图，不乘产量）
-    const st = u.store;
-    const key = st?.byproduct ? BYPRODUCT + u.itemId : u.itemId;
-    const r = st ? { inputs: st.kind === 'out' ? [{ id: key }] : [], outputs: st.kind === 'in' ? [{ id: u.itemId, count: 1 }] : [], time: 1 } : recipeOf(u.recipeId);
+    const r = recipeOf(u.recipeId);
     // 研究站一叠 levels 台，规划里把一叠当一台：每「台」的产量乘层数
-    const levels = f.kind === 'lab' || st ? u.levels ?? 1 : 1;
+    const levels = f.kind === 'lab' ? u.levels ?? 1 : 1;
     // 喷了增产剂的配方：增产多出产物、加速整体快（见 calculator.js）
     const outMul = u.spray?.outMul ?? 1;
     const speedMul = u.spray?.speedMul ?? 1;
-    const rateOf = st ? () => st.rate / u.count : (o) => (o.count * outMul * 60 * f.speed * speedMul * levels) / r.time; // 个/分钟
+    const rateOf = (o) => (o.count * outMul * 60 * f.speed * speedMul * levels) / r.time; // 个/分钟
     const perFactory = rateOf(r.outputs.find((o) => o.id === u.itemId) ?? r.outputs[0]);
     // 产物：主产物 + 副产物（副产物在生产图里的编号是 BYPRODUCT + 真实编号，单独一条带；别的组也出这种副产物时见上面 byKey）
     // 和主产物一起供产线的（u.shared，同一道配方被几种物品同时选中，calculator.js）也是正经产物
@@ -66,7 +62,7 @@ export function buildGraph(calc) {
       itemId: u.itemId,
       item: u.item,
       recipeId: u.recipeId,
-      inputs: r.inputs.map((x) => u.inputKeys?.[x.id] ?? x.id), // inputKeys：原料分给这组单用的那组仓（编号见 gamedata.js 的 STORE_COPY）
+      inputs: r.inputs.map((x) => x.id),
       factoryId: f.id,
       factory: f.name,
       kind: f.kind,
@@ -90,17 +86,16 @@ export function buildGraph(calc) {
       levels,
       levelZ: f.levelZ ?? 0,
       // 一侧可用的分拣器列（中心 −1/0/+1）折算成和间距可比的数；对撞机每侧只有 2 列有槽位，就按 2 算；夹带的研究站多出来那列不放分拣器，按 3
-      colCap: slotCols(f) < 3 || st || sideItem != null ? slotCols(f) : Math.min(f.pitch, 4),
+      colCap: slotCols(f) < 3 || sideItem != null ? slotCols(f) : Math.min(f.pitch, 4),
       ...(f.slots && !Object.keys(f.slots.top ?? {}).length ? { noTop: true } : null), // 上侧没有口（精炼厂）：只挂下面那条通道
       ...(sideItem != null ? { sideItem } : null), // 产物从左右两侧出、走两台中间的夹带（见 sideItemOf）
       count: u.count,
       width: u.count * pitch + f.trailing,
       perFactory,
       outputs,
-      crafts: st ? null : (60 * f.speed * speedMul * levels) / r.time, // 每台（一叠）每分钟跑几次配方：页面上工厂小窗算原料用量
+      crafts: (60 * f.speed * speedMul * levels) / r.time, // 每台（一叠）每分钟跑几次配方：页面上工厂小窗算原料用量
       outputRate: u.outputRate,
       sprayMode: u.spray?.mode ?? null, // 喷了增产剂时这道配方实际用增产还是加速；出蓝图照它写 acceleratorMode
-      ...(st ? { store: { ...st, key } } : null),
     };
   });
   const byId = new Map(groups.map((g) => [g.id, g]));

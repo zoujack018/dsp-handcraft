@@ -4,14 +4,27 @@ export const TOL = 1e-6;
 
 /** 细长：没设宽、长、长宽比上限时，长边超过短边这么多倍的图（plan/index.js 判达标、score.js 的细长硬罚分、初始行宽共用） */
 export const LANKY_RATIO = 4;
+/**
+ * 小图不算细长：长边不超过这么多格的图，长边超过短边 4 倍也不算（用户 2026/12/09：小图强制不能细长很难受，小图细长有时候有帮助；
+ * 门槛用长边不用面积，用户：「我感觉你会指定一个长度的」——长条烦人的是多长，按面积的话越细的条能越长）。
+ * 小线排成一长条时分拣器多半只伸 1~2 格，低档分拣器靠这个才够快（硫酸 360 高速分拣器：方的 33×21 不可行，长条 54×9 可行）；
+ * 64 格约一排 7 台化工厂；大线排成的长条（78×10、151×10 这种）照旧算细长
+ */
+export const LANKY_FREE_LONG = 64;
+/** 细长：长边超过短边 LANKY_RATIO 倍，又长过 LANKY_FREE_LONG（有没有设宽、长、长宽比上限由调用方看） */
+export const isLanky = (w, h) => Math.max(w, h) > Math.max(LANKY_RATIO * Math.min(w, h), LANKY_FREE_LONG);
 /** 细长硬罚分开没开（routeOptions.lankyHard === true，默认关、网页和考卷的三档都开）：只在没设宽、长、长宽比上限时起作用 */
 export const lankyHardOn = (o) => o?.lankyHard === true && !o.maxWidth && !o.maxHeight && !o.maxAspect;
 /**
  * 初始行宽注定排成横着太细长的（lankyHardOn 时排版内核、主干内核的初始解去掉它）：一行连通道约 6.5 格高，行宽 W、总宽 total 时
  * 外框约 W × 6.5·⌈total / W⌉。估得粗，留 1.25 倍余地：宽超过长 5 倍才算注定，2:1~4:1 的宽图不碰。
+ * 行宽不超过 LANKY_FREE_LONG 的不算（小图不算细长；外框比行宽还宽几格，只会多留）。
  * 只看横着的：竖长那头估不准（行宽外还有边缘、出入口几列，行也比 6.5 格矮），实测最窄的几档也就 3:1~4:1，不去掉
  */
-export const lankyWidth = (W, total) => W > LANKY_RATIO * 1.25 * 6.5 * Math.max(1, Math.ceil(total / W));
+export const lankyWidth = (W, total) => {
+  const rows = Math.max(1, Math.ceil(total / W));
+  return W > LANKY_RATIO * 1.25 * 6.5 * rows && W > LANKY_FREE_LONG;
+};
 
 /** 物流站靠左侧：站占最左 7 列（中心 x=3），紧挨着一列主干走廊（x=7），生产区从第 8 列开始 */
 export const STATION_SIZE = 7;
@@ -74,15 +87,15 @@ export function gapEnd(L, leg) {
 
 
 /**
- * 边缘出入口往外的那一行（入口外面还有一层带子、上面再有高架就接不出去）：每个还从边缘进出的口（不接站、仓），
- * 所在那一行从口外一格往外 RAY_OUT 格（接仓时寻路的地比布局宽）。这些格子的地面留空：高架落地（plan/ground.js）、
- * 供电设施（plan/power.js）、增产剂带（plan/addons.js）、外面的仓组（plan/storage.js）都不占，
- * 外面的线能沿地面直接接进来（emit/check.js 的 3d 查）。skip(p)：这几个口不算（正在给它接仓的那个）。返回 [[x, y]]
+ * 边缘出入口往外的那一行（入口外面还有一层带子、上面再有高架就接不出去）：每个还从边缘进出的口（不接站），
+ * 所在那一行从口外一格往外 RAY_OUT 格。这些格子的地面留空：高架落地（plan/ground.js）、
+ * 供电设施（plan/power.js）、增产剂带（plan/addons.js）都不占，
+ * 外面的线能沿地面直接接进来（emit/check.js 的 3d 查）。返回 [[x, y]]
  */
-export function portRays(L, skip = null) {
+export function portRays(L) {
   const out = [];
   for (const p of L.ports || []) {
-    if (p.station != null || p.store != null || skip?.(p)) continue;
+    if (p.station != null) continue;
     const d = p.x <= (L.width - 1) / 2 ? -1 : 1;
     for (let x = p.x + d; d < 0 ? x >= -RAY_OUT : x < L.width + RAY_OUT; x += d) out.push([x, p.y]);
   }

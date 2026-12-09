@@ -3,7 +3,7 @@
 > Free browser tools for the game Dyson Sphere Program: a blueprint generator that lays out a whole production line from a product and a rate per minute, a production calculator, a blueprint viewer and a seed finder. The site also has game mechanics notes and a recipe speed table, both as plain Markdown.
 
 - Everything runs in the browser. No install, no sign-in.
-- English pages are under /en/. Chinese pages are at the site root. The four tools also come in French, German, Japanese, Korean, Spanish and Russian (/fr/, /de/, /ja/, /ko/, /es/, /ru/).
+- English pages are under /en/. Chinese pages are at the site root, Traditional Chinese under /zh-hant/. The four tools also come in French, German, Japanese, Korean, Spanish and Russian (/fr/, /de/, /ja/, /ko/, /es/, /ru/).
 - The generator and the calculator give a blueprint string. Copy it and paste it into the game.
 
 ## Tools

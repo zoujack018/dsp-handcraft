@@ -212,7 +212,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
   const nth = new Map(); // 组 → 各台的序号（和 centers 一一对应）
   {
     const all = [];
-    for (const row of model.rows) for (const g of row.groups) if (g.letter && !g.store) g.centers.forEach((cx, i) => all.push({ g, i, cy: row.cy, cx }));
+    for (const row of model.rows) for (const g of row.groups) if (g.letter) g.centers.forEach((cx, i) => all.push({ g, i, cy: row.cy, cx }));
     all.sort((a, b) => (rot ? a.cx - b.cx || a.cy - b.cy : b.cy - a.cy || a.cx - b.cx));
     const count = new Map();
     for (const { g, i } of all) {
@@ -228,9 +228,7 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
         const x = X(cx), y = Y(row.cy + dy);
         // 工厂约三层高（研究站每层 3 格高，叠几层就高几倍）：高过机器的楼层只剩一个虚线占地
         const levels = g.levels ?? 1;
-        // 排进行里的储物仓（箱子供货）：和外面那种一样写「仓」（顶上放了配送器的画配送器，不写字），储液罐写「罐」，一叠多高按层数 × 每层抬多高
-        const st = g.store;
-        const above = !all && level >= (st ? Math.ceil(levels * (g.levelZ ?? 2)) : g.kind === 'lab' ? 3 * levels : 3);
+        const above = !all && level >= (g.kind === 'lab' ? 3 * levels : 3);
         const num = nth.get(g)?.[i];
         // 原油精炼厂的圆头放在没有分拣器的那一头（两头都有画成长方）
         let round;
@@ -241,28 +239,21 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
           round = top && bottom ? 'none' : top ? 'bottom' : bottom ? 'top' : undefined;
         }
         const no = num ? ` · 编号 ${g.letter}${num}` : '';
-        const hint = st ? `${g.factory}${st.dist ? ' + 物流配送器' : ''} · ${st.kind === 'in' ? '原料' : '成品'} ${g.item} · 叠 ${levels} 层` : g.kind === 'lab' ? `${g.item}${no} · ${g.factory} · 每叠 ${levels} 层` : `${g.item}${no} · ${g.factory} · 约三层体量示意`;
-        // 单击工厂开小窗（app.js 的 renderMachine）：data-machine 是 行:组:第几台；储物仓照旧在线路简介框里写介绍
-        (g.kind === 'turret' ? riders : parts).push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(st?.tank ? 'smelter' : g.kind, x, y, w, h, { letter: st ? (st.tank ? '罐' : st.dist ? '' : '仓') : g.letter, dist: !!st?.dist && !st.tank, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
+        const hint = g.kind === 'lab' ? `${g.item}${no} · ${g.factory} · 每叠 ${levels} 层` : `${g.item}${no} · ${g.factory} · 约三层体量示意`;
+        // 单击工厂开小窗（app.js 的 renderMachine）：data-machine 是 行:组:第几台
+        (g.kind === 'turret' ? riders : parts).push(`<g class="factory"${g.recipe ? ` data-machine="${ri}:${gi}:${i}"` : ''}>${title(hint)}${factoryShape(g.kind, x, y, w, h, { letter: g.letter, num, mini, text, tag, hidden: above, hatch, levels, yaw: g.yaw, sub: g.factoryId === 2318 || g.factoryId === 2317 ? 'advanced' : g.sub, round })}</g>`);
       }
     }
-    // 不可行时出问题的那几块（app.js 的 faultsOf：faults.bids 是块 ID）：每台外面描一圈红框
+    // 不可行时出问题的那几块（app.js 的 faultsOf：faults.bids 是块 ID）：每台的外框描红。描在外框线上、不往外扩：
+    // 往外扩会压到挨着的带子、被带子盖住，相邻两台的框也并成一道粗条（用户 12/09：「报错框框的显示层级不太对」）；
+    // 跟在工厂后面画，分拣器的接点照旧压在上面
     if (faults?.bids.size && !mini)
       for (const row of model.rows)
         for (const g of row.groups) {
           if (!faults.bids.has(g.id)) continue;
           const { w, h, dy } = footprint(g);
-          for (const cx of g.centers) parts.push(`<rect class="mark" x="${F3(X(cx) - w / 2 - 0.35)}" y="${F3(Y(row.cy + dy) - h / 2 - 0.35)}" width="${F3(w + 0.7)}" height="${F3(h + 0.7)}" fill="none" stroke="${MARK}" stroke-width="0.22" pointer-events="none"/>`);
+          for (const cx of g.centers) parts.push(`<rect class="mark" x="${F3(X(cx) - w / 2)}" y="${F3(Y(row.cy + dy) - h / 2)}" width="${F3(w)}" height="${F3(h)}" fill="none" stroke="${MARK}" stroke-width="0.2" pointer-events="none"/>`);
         }
-    // 箱子供货的储物仓、储液罐（plan/storage.js）：仓画成方框写「仓」（顶上放了物流配送器的画配送器，不写字），储液罐写「罐」
-    for (const s of model.stores || []) {
-      const [bw, bh] = { 2101: [2.4, 2.4], 2102: [4.4, 2.4], 2106: [3.5, 3.5] }[s.type] ?? [2.4, 2.4];
-      const what = s.type === 2106 ? '储液罐' : s.type === 2101 ? '小型储物仓' : '大型储物仓';
-      const hint = `${what}${s.dist ? ' + 物流配送器' : ''} · ${s.kind === 'in' ? '原料' : '成品'} ${model.items[s.itemId]?.name ?? model.items[100000 + s.itemId]?.name ?? ''} · 叠 ${s.layers} 层`;
-      for (const [px, py] of s.tank ? [[s.tank.x, s.tank.y]] : s.boxes) {
-        parts.push(`<g class="factory">${title(hint)}${factoryShape(s.tank ? 'smelter' : 'store', X(px), Y(py), bw - 0.3, bh - 0.3, { letter: s.tank ? '罐' : s.dist ? '' : '仓', dist: !!s.dist && !s.tank, mini, text, tag, hidden: !all && level >= 3, hatch })}</g>`);
-      }
-    }
     (model.stations || []).forEach((st, k) => {
       const x = X(st.x), y = Y(st.y);
       parts.push(`<g class="station" data-station="${k}">${title(`物流塔 ${k + 1} · 点一下看站口、存储，可以改供需和上限`)}${stationShape(x, y, `T${k + 1}`, { hatch, text, mini })}</g>`);
@@ -381,8 +372,8 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
       const x = X(p[0]), y = Y(p[1]);
       const bp = rot ? [p[1] + oy, W - 1 - (p[0] + ox)] : [p[0] + ox, p[1] + oy]; // 提示里的坐标按出出来的蓝图说
       parts.push(`<g ${attrs(route.itemId)}>${title(`${kind} · ${model.items[route.itemId]?.name} · (${bp[0]}, ${bp[1]})`)}${portShape(x, y, tint(route.itemId, routeColor(model, route.itemId)), kind === '原料入口')}</g>`);
-      // 原料入口旁边的物品图标（只有带子、箱子送料才有入口，物流站没有）：口在左右边上（或往里一格）就放到图框外面、贴着框，
-      // 在图里面的（箱子的出口）放在圈上面；竖排时转回来摆正
+      // 原料入口旁边的物品图标（只有带子送料才有入口，物流站没有）：口在左右边上（或往里一格）就放到图框外面、贴着框，
+      // 在图里面的放在圈上面；竖排时转回来摆正
       const g = kind === '原料入口' && icon?.(route.itemId);
       if (!g) continue;
       const edge = x <= 1.5 || x >= W - 1.5;

@@ -3,8 +3,11 @@
 <style>
 .paste { display: block; box-sizing: border-box; width: 100%; height: 132px; resize: vertical; padding: 8px 10px; font: 11.5px/17px var(--mono); color: var(--text-2); word-break: break-all; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; transition: border-color 0.15s var(--ease); }
 .paste:focus { outline: none; border-color: var(--accent); }
-.paste-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.paste-foot .status { flex: 1 1 auto; min-width: 0; }
+/* 框下面一排：打开文件、清空；报错、提示在下一行（按钮不跟着字挪） */
+.paste-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.paste-foot .status { order: 1; flex: 1 0 100%; min-width: 0; }
+/* 拖着文件在页面上：框变虚线、底色深一点（不改大小，不闪：dragover 一直续，停了 150 毫秒才收） */
+.dropping .paste { border-style: dashed; border-color: var(--text-3); background: var(--raised); }
 .bp-info { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; line-height: 20px; }
 .bp-info dt { color: var(--text-3); }
 .bp-info dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -43,14 +46,15 @@
       <button type="button" class="tool-item" role="menuitem" aria-current="page">蓝图预览器</button>
       <a class="tool-item" role="menuitem" id="tool-seed" href="seed.html"><span>种子查找器</span></a>
     </div></span>
-    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
+    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>简体中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
   </div>
   <div class="top-end">
+    <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="tech-line"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
     <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
     <a class="top-btn" id="tips-link" href="tips/index.html"><i class="ti ti-book" aria-hidden="true"></i><span>游戏机制</span></a>
-    <button type="button" class="top-btn" id="share-btn" hidden disabled><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
-    <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="tech-line"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
+    <!-- 分享先就显示（科技选项等在它左边，脚本晚到时不跳）；嵌在别的网页里由脚本藏起（imageAllowed），DSQ 那份打包时直接带 hidden（tools/build-web.js --dsq） -->
+    <button type="button" class="top-btn" id="share-btn"><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
 <div class="app">
@@ -58,7 +62,8 @@
     <div class="field">
       <label class="field-label" for="paste">蓝图字符串</label>
       <textarea class="paste" id="paste" spellcheck="false" autocomplete="off" placeholder="把游戏里复制的蓝图字符串贴在这里（BLUEPRINT: 开头）"></textarea>
-      <div class="paste-foot"><p class="status" id="status" role="status" aria-live="polite"></p><button type="button" class="linkish" id="clear" hidden>清空</button></div>
+      <!-- 打开文件：在浏览器里读，不传到哪里；也可以把文件拖到页面上 -->
+      <div class="paste-foot"><button type="button" class="linkish" id="open-file">打开文件</button><input type="file" id="file" accept=".txt,text/plain" hidden><button type="button" class="linkish" id="clear" hidden>清空</button><p class="status" id="status" role="status" aria-live="polite"></p></div>
     </div>
     <div class="changed" id="changed" hidden><span id="changed-text"></span><button type="button" class="linkish" id="undo">改回原样</button></div>
     <div class="field" id="info-field" hidden>

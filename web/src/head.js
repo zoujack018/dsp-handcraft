@@ -48,7 +48,7 @@ export function initHead() {
   // 语言：外语时把搭好的页面整页翻过去、之后跟着翻。页头的语言按钮写这一页的语言，点开列出页面有的几种（写各自的叫法），选了记下、重新打开。
   // 网站上各语言一个入口（/、/en/ …，web/site.js），每个入口只带自己那种语言的语言包：选的语言跳去它的入口；嵌在别的网站里的（DSQ，语言包都带着）原地重开
   {
-    const NAMES = { zh: '中文', en: 'English', fr: 'Français', de: 'Deutsch', ja: '日本語', ko: '한국어', es: 'Español', ru: 'Русский' };
+    const NAMES = { zh: '简体中文', 'zh-hant': '繁體中文', en: 'English', fr: 'Français', de: 'Deutsch', ja: '日本語', ko: '한국어', es: 'Español', ru: 'Русский' };
     const langs = window.dsphcLangs ?? { zh: 'zh-CN', en: 'en' };
     const cur = window.dsphcLang;
     const btn = $('lang-btn');

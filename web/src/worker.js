@@ -180,7 +180,7 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 // 细档 aspectTarget 1.78：排版内核的行宽瞄着横的 16:9（src/plan/index.js 的 planFrame；设了宽、长上限时不瞄，长宽比上限比它小时按上限）；
 // 不瞄时大线上排版内核会挑 3 行、400 来格宽的长条，到后处理又排不成
 // FEASIBLE_FIRST（三档都开）：换主干内核后每轮都从排版内核那张接着排（warmAll）、接不上站时不马上退回站列（sideFallback）、
-// 没设尺寸上限时比 4:1 还细长算不可行（lankyHard），见 src/plan/index.js 的 planFrame、docs/layout-model.md
+// 没设尺寸上限时比 4:1 还细长算不可行（lankyHard；长边不超过 64 格的小图不算），见 src/plan/index.js 的 planFrame、docs/layout-model.md
 const FEASIBLE_FIRST = { warmAll: true, sideFallback: false, lankyHard: true };
 // 4.2.0 起：接站寻路换启发值（attachHeur，三档）；大搜按骨架上还剩几条硬罚交给小搜（handoffLeft）、交 3 张骨架（skeletons），
 // 标准档、快档大搜每轮 2000 步（bigIters，美观档照档位步数）；快档也先大搜再小搜（core 'auto'）。见 src/plan/index.js 的 planFrame、planCore
@@ -425,46 +425,6 @@ function altKey(r, def, itemId) {
 }
 
 
-/** 箱子供货的各组（plan/storage.js）：在哪几行（排进行里的储物仓）或哪边哪一行（外面的储液罐、增产剂仓）、什么仓、几个、叠几层、装满够几分钟 */
-function stores(graph, L) {
-  const inRow = new Map();
-  for (const p of L.pos.values()) {
-    if (!p.g.store) continue;
-    if (!inRow.has(p.g.id)) inRow.set(p.g.id, { g: p.g, ys: new Set() });
-    inRow.get(p.g.id).ys.add(L.rowCy[p.row] + (L.origin?.y ?? 0));
-  }
-  const rows = [...inRow.values()].map(({ g, ys }) => ({
-    kind: g.store.kind,
-    item: g.item,
-    rate: g.store.rate,
-    what: g.factoryId === 2106 ? '储液罐' : g.factoryId === 2101 ? '小型储物仓' : '大型储物仓',
-    count: g.count,
-    layers: g.levels ?? 1,
-    dist: g.store.dist,
-    minutes: g.store.minutes,
-    rows: [...ys].sort((a, b) => b - a),
-    unit: L.rotated ? '列' : '行',
-    y: Math.max(...ys),
-  }));
-  return rows.concat((L.stores || []).map((s) => {
-    const left = s.side < 0;
-    return {
-      kind: s.kind,
-      item: ITEMS.get(s.itemId)?.name ?? String(s.itemId),
-      rate: s.rate,
-      what: s.type === 2106 ? '储液罐' : s.type === 2101 ? '小型储物仓' : '大型储物仓',
-      count: s.count,
-      layers: s.layers,
-      dist: s.dist,
-      minutes: s.minutes,
-      side: L.rotated ? (left ? '上' : '下') : left ? '左' : '右',
-      unit: L.rotated ? '列' : '行',
-      y: s.gate[1] + (L.origin?.y ?? 0),
-      ...(s.inside ? { rows: [s.boxes[0][1] + (L.origin?.y ?? 0)] } : null), // 摆在蓝图里面的增产剂仓（plan/addons.js）：照行里的仓说第几行
-    };
-  }));
-}
-
 /** 原料入口与成品出口，告诉玩家从哪接 */
 function ports(graph, L) {
   return L.ports.map((p) => {
@@ -479,7 +439,6 @@ function ports(graph, L) {
       unit: L.rotated ? '列' : '行',
       x: p.x,
       y: at,
-      store: p.store ?? null, // 接了储物仓 / 储液罐的（箱子供货），页面按 stores 写
     };
   });
 }
@@ -613,8 +572,6 @@ function makeBenchTask() {
     routeOptions: { belt: 3, sorter: 2013, maxAspect: 3, maxWidth: null, maxHeight: null },
     station: null,
     power: 'tesla',
-    supply: null,
-    storeLayers: 15,
     orient: 'h',
   };
   delete options.untilTarget;
@@ -675,13 +632,12 @@ async function runBench() {
 const TIME_MODEL = {
   ref: { benchMs: 262, threads: 8 }, // 参照机（Mac mini M6，8 线程）上同一段测速的中位毫秒
   base: [-5.182, -0.507, 0.607, 1.454], // log 整次秒数 = c0 + a·log 组数 + b·log 台数 + d·log 物品种类 + 下面成立的各项（参照机 8 线程、1 波）
-  opt: { fine: 1.273, box: 0.246, spray: 0.368, belt1: 0.329, belt2: 0.233, sorter2011: 0.393, nopower: -0.279, limit: 0.304, chemwide: 0.159, flag: 0.585 }, // TIME_TERMS 成立时加的 log 倍数
+  opt: { fine: 1.273, spray: 0.368, belt1: 0.329, belt2: 0.233, sorter2011: 0.393, nopower: -0.279, limit: 0.304, chemwide: 0.159, flag: 0.585 }, // TIME_TERMS 成立时加的 log 倍数
   segs: { normal: { ok: 1, flag: 6 }, fine: { ok: 8, flag: 9 } }, // 段数（没瓶颈 / 有瓶颈）每类的中位：只用来把整次摊成每段（进度消息里用），不改总数；快档按标准档
 };
 /** TIME_MODEL.opt 各项什么时候算：name 档位，p 页面参数，flag 开搜前的瓶颈规则（bottleneck） */
 const TIME_TERMS = {
   fine: ({ name }) => name === 'fine',
-  box: ({ p }) => !p.station && !!p.supply, // 不接物流站、两侧放储物仓
   spray: ({ p }) => sprayOf(p).level > 0,
   belt1: ({ p }) => String(p.belt) === '1',
   belt2: ({ p }) => String(p.belt) === '2',
@@ -882,7 +838,7 @@ function sprayOf(p) {
 }
 
 /**
- * 全部选最低配置：不放供电或电力感应塔、传送带或传送带 + 箱子（不接物流站）、普通传送带、电弧熔炉、制造台 Mk.I、不喷增产剂。
+ * 全部选最低配置：不放供电或电力感应塔、只用传送带（不接物流站）、普通传送带、电弧熔炉、制造台 Mk.I、不喷增产剂。
  * 当作还没解锁「超级磁场发生器」：高架不用原地竖直升降（route.js 的 noLift），检查按没解锁的存档查（check.js 的 noTech）；
  * 自动集装机多半也没解锁：带上不叠（route.js 的 pilers）
  */
@@ -895,8 +851,8 @@ const capOptions = (p) => ({
   ...(earlyGame(p) ? { pilers: false } : {}), // 全部选最低配置：当作没解锁自动集装机
   ...(sorterStackOf(p) > 1 ? { sorterStack: sorterStackOf(p) } : {}), // 集装分拣器往带上叠几层（route.js 的 sorterStack），1 层时不写
 });
-/** 页面的「箱子」+「物流配送器」→ plan/storage.js 的 SUPPLY 键：side-s / side-l 是左侧一列仓组，放配送器就是 sdist-s / sdist-l；box-s / box-l 也照旧认 */
-const supplyOf = (p) => (!p.station && p.supply ? (p.dist === '1' ? p.supply.replace(/^box/, 'dist').replace(/^side/, 'sdist') : p.supply) : null);
+/** 普通物流（不接物流站）：独立检查查出入口通到图外、多出一格（emit/check.js 的 edgePorts） */
+const edgePortsOf = (p) => !p.station;
 /**
  * 左栏「建设纬度」两档（用户 12/05 晚：「改为赤道和高纬度吧,跟以前一样」，图高不封顶）：赤道（equator）、高纬度（high，到 64.8°，
  * gamedata.js 的 freeZone）。以前存的中纬、高纬、极地（连着选几档的也是）都按高纬度。'none' 是开页测速那条线用的，
@@ -908,11 +864,8 @@ const zoneFor = (p) => (zoneOf(p) ? freeZone(zoneOf(p)) : null);
 /** 结果里给页面写「按哪档排」的那几项 */
 const zoneInfo = (z) => (z ? (({ name, from, to }) => ({ name, from, to }))(freeZone(typeof z === 'object' ? z.key : z)) : null);
 function lineInput(p, targets, frac) {
-  // 供货（不接物流站时）：原料、成品换成排进行里的储物仓（plan/storage.js 的 storeUnits），液体照旧在外面接储液罐
-  const supply = supplyOf(p);
-  const store = supply ? { supply, storeSorter: Number(p.sorter), storeLayers: Number(p.labstack || 15), storeBelt: Number(p.belt || 3) } : null;
   const sp = sprayOf(p);
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zoneOf(p) ? { zone: zoneOf(p), zoneCap: false } : null), ...store };
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zoneOf(p) ? { zone: zoneOf(p), zoneCap: false } : null) };
 }
 
 async function run(p, id = 0) {
@@ -1073,9 +1026,6 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
       },
       station: p.station ? { type: p.station === 'pls' ? 'pls' : 'ils', place: p.station === 'ils-side' ? 'side' : 'edge', stack: Number(p.pile || 1), slots: { warper: p.station !== 'pls' && p.warper === '1', keepFree: Number(p.spray || 0) > 0 } } : null,
       power: p.power || null,
-      // 供货：不接物流站时原料、成品接储物仓 / 储液罐（plan/storage.js 的 SUPPLY）；左栏「物流配送器」选了放在仓顶就是 dist-s / dist-l
-      supply: supplyOf(p),
-      storeLayers: Number(p.labstack || 15), // 储物仓最多叠几层：按「研究站最多叠几层」（推断同一个「垂直建造」科技管）
       orient: p.orient || 'h',
       onRound,
       // 同样的输入再点一次「生成蓝图」换一个种子（app.js 记这是第几次）；第一次用规划器默认的种子，和命令行一样
@@ -1105,7 +1055,7 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
   if (effort.untilTarget) {
     const blueprintOk = (pl) => {
       const r = emitBlueprint(pl.graph, pl.layout, { belt: Number(p.belt), sorter: Number(p.sorter) });
-      return !r.issues.length && checkBlueprint(r.str, { noTech: earlyGame(p), zone: zoneFor(p) }).ok;
+      return !r.issues.length && checkBlueprint(r.str, { noTech: earlyGame(p), zone: zoneFor(p), edgePorts: edgePortsOf(p) }).ok;
     };
     const stopAt = Date.now() + effort.untilTarget.maxMs - (plan.ms ?? 0);
     for (let k = 1; k <= 3 && plan.targetMet && !blueprintOk(plan) && stopAt - Date.now() > 5000; k++) {
@@ -1232,14 +1182,14 @@ function steepSteps(L) {
 
 /**
  * 这张蓝图里每组工厂做了什么、从外面接了什么（游戏 ID、每分钟），量产计算器把它记成「已完成」，设备、配方照这张写（见 handoff.js）。
- * 一组做几样的（shared）台数只记在第一样，group 相同；研究站按台数（不按叠数）；supplied 含箱子供货时仓里供的
+ * 一组做几样的（shared）台数只记在第一样，group 相同；研究站按台数（不按叠数）
  */
 function madeOf(calc) {
   const rate = (u, id) => calc.flows.reduce((a, f) => (f.from === u.id && f.itemId === id && !f.byproduct ? a + f.rate : a), 0);
   const parts = calc.units
-    .filter((u) => u.recipeId && !u.store)
+    .filter((u) => u.recipeId)
     .flatMap((u, group) => [u.itemId, ...(u.shared ?? [])].map((id, k) => ({ id, rate: rate(u, id), factory: u.factoryId, count: k ? 0 : (u.labs ?? u.count), recipe: u.recipeId, spray: u.spray?.mode ?? null, group })));
-  const supplied = [...calc.raw.map((r) => ({ id: baseItem(r.itemId), rate: r.rate })), ...calc.units.filter((u) => u.store?.kind === 'in').map((u) => ({ id: baseItem(u.itemId), rate: u.store.rate }))];
+  const supplied = calc.raw.map((r) => ({ id: baseItem(r.itemId), rate: r.rate }));
   return { parts, supplied };
 }
 
@@ -1249,7 +1199,7 @@ function describePlan(plan, calc, p, effort, threadCount) {
   const v = validate(plan.graph, L);
   const text = blueprintText(L, calc.label);
   const { str, issues } = emitBlueprint(plan.graph, L, { belt: Number(p.belt), sorter: Number(p.sorter), ...text, targetId: calc.targetId, icons: calc.targets.map((t) => t.itemId), stationPrefs: p.stationPrefs });
-  const check = checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null }); // 最低配置按没解锁超级磁场的存档查（原地竖直升降、太陡的坡都报错）；按选的那档查（不查图高）
+  const check = checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p) }); // 最低配置按没解锁超级磁场的存档查（原地竖直升降、太陡的坡都报错）；按选的那档查（不查图高）
   const labels = groupLabels(plan.graph.groups); // 图例的字母和图上一样（熔炉用小写字母）
   const bs = beltStats(L); // 带子量，和重走守门同一个口径（src/plan/reroute.js）
   const energy = energyOf(calc, L, p);
@@ -1305,16 +1255,15 @@ function describePlan(plan, calc, p, effort, threadCount) {
       spray: calc.spray ? { name: calc.spray.name, rate: calc.spray.rate, units: calc.units.filter((u) => u.spray).map((u) => `${u.item}（${u.spray.mode === 'extra' ? `增产 +${Math.round((u.spray.outMul - 1) * 1000) / 10}%` : `加速 +${Math.round((u.spray.speedMul - 1) * 100)}%`}）`) } : null,
       coaters: L.coaters?.length ?? 0,
       pilers: L.pilers?.length ?? 0,
-      notes: [...(L.addonNotes ?? []), ...(L.warperNotes ?? []), ...(L.storeNotes ?? [])],
+      notes: [...(L.addonNotes ?? []), ...(L.warperNotes ?? [])],
       // 翘曲器每站一格（plan/stations.js 的 storeWarpers）：存了的几座、一共几座
       warper: (L.stations || []).some((st) => st.items.some((it) => it.role === 'warper'))
         ? { n: L.stations.filter((st) => st.items.some((it) => it.role === 'warper')).length, of: L.stations.length }
         : null,
-      lines: (L.proLines || []).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : pl.store != null ? `储物仓（${L.stores[pl.store].side < 0 ? '左' : '右'}边）` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
+      lines: (L.proLines || []).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
     },
     model: renderModel(plan.graph, L),
     ports: ports(plan.graph, L),
-    stores: stores(plan.graph, L),
     stations: (L.stations || []).map((st) => ({
       ...toBlueprint(L, st.x + (L.origin?.x ?? 0), st.y + (L.origin?.y ?? 0)),
       items: st.items.map((it) => ({ name: ITEMS.get(it.itemId)?.name ?? plan.graph.items.get(it.itemId)?.name ?? String(it.itemId), role: it.role })),
@@ -1368,7 +1317,7 @@ function beltlessRun(msg, p, targets, frac) {
     limits: { maxWidth: null, maxHeight: null, maxAspect: aspectCap(p) },
   };
   // 无带蓝图自己按 maxLabLayers 叠研究站（dsqInput 读的是总台数），不按有带的分拣器封顶
-  const calc = calculate({ ...lineInput({ ...p, supply: '' }, targets, frac), labSorter: null });
+  const calc = calculate({ ...lineInput(p, targets, frac), labSorter: null });
   const plan = dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack });
   const out = beltlessBlueprint(plan, opts);
   // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍

@@ -177,7 +177,7 @@ export function routeItems(c) {
   // 喷增产剂：只喷 opt.sprayItems 这几种物品（最终产物的直接原料），喷涂机要放在 opt.sprayTo 那几组（最终产物）取料之前、
   // 别的消费者都取完之后（上游吃到喷过的料不起作用，增产剂白耗）：这种带的访问排成「生产 → 别的消费者 → 最终那几组」，
   // 空当（SPRAY_GAP，见下面标 sprayHere 的几处）留在最终那几组前面；原料带给最终那几组单开入口，只喷那条。没给时不喷
-  const leftEnds = side || !!opt.leftPorts; // 原料段要朝右流、成品段要朝左流：靠左侧站列，或出入口都在左边（route.js 的 leftPorts）
+  const leftEnds = side; // 原料段要朝右流、成品段要朝左流：靠左侧站列
   const sprayItems = opt.sprayItems ? new Set(opt.sprayItems) : null;
   const sprayTo = sprayItems ? new Set(opt.sprayTo ?? []) : null;
   const toFinal = (cc) => sprayTo.has(cc.p.gid); // 这个消费者是最终那几组（吃喷过的料）
@@ -892,9 +892,9 @@ export function routeItems(c) {
       if (merged.length < nUnits && price(merged) < price(groups)) groups = merged;
     }
     // 几条带（几个入口）时都从同一边进（一种原料不要从几个方向进，要在一处）：左右各试算一遍取便宜的那边。
-    // 接物流站（站列、边缘放站）时入口不在左右边缘，出入口都在左边（leftPorts）时方向约束已经让原料都从左边进，这两种都不限；
+    // 接物流站（站列、边缘放站）时入口不在左右边缘，不限；
     // 开侧边总线（groupPorts，layout/ports.js）时一律从右边进：总线排在右边布局外，左边没有往外排的余地
-    if ((opt.sameSide || opt.groupPorts) && groups.length > 1 && !side && !opt.freeEnds && !opt.leftPorts) {
+    if ((opt.sameSide || opt.groupPorts) && groups.length > 1 && !side && !opt.freeEnds) {
       if (opt.groupPorts) rawSide = 1;
       else {
         let best = null;
@@ -1168,7 +1168,7 @@ export function routeItems(c) {
       // 高架段长度（竖直部分按跨过的通道数估）
       const c0 = entryCol(mD[0]);
       if (isRaw && !opt.freeEnds && !atPort(mIn[0], c0)) len += Math.abs(mIn[0] - c0) + 2;
-      // 接物流站：原料从左边的主干走廊进来，段要朝右流；成品要朝左流回走廊，否则带子得掉头（出入口都在左边时一样，见 leftEnds）
+      // 接物流站：原料从左边的主干走廊进来，段要朝右流；成品要朝左流回走廊，否则带子得掉头（见 leftEnds）
       if (leftEnds && isRaw && mD[0] !== 1) bad++;
       let shortfall = -worst;
       if (!isRaw && outRate > 0) shortfall += Math.max(0, outRate - acc);

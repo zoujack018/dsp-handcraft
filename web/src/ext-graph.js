@@ -360,7 +360,7 @@ export const EXT_CSS = [
   '.xt .sub[data-tag]::before { content: attr(data-tag) "\\3000"; color: var(--xg-tag); font-weight: 600; }',
   '.xt.is-blocking { border-color: #c4882b; box-shadow: inset 0 0 0 1px #c4882b; }',
   '.xt.is-blocking .sub { color: var(--xg-blocking-ink); }',
-  'html:not([lang="zh-CN"]):not([lang="ja"]) .xt .nm { font-size: 12px; letter-spacing: -0.01em; }',
+  'html:not(:lang(zh)):not([lang="ja"]) .xt .nm { font-size: 12px; letter-spacing: -0.01em; }',
   // 画布右边一列（renderSide）：每张卡和画布里的卡一样大（28 的图标、名字一行、小字一行「用于 …」），最高和画布一样，再多就自己滚
   '.recipes { flex: none; width: 168px; max-height: min(62vh, 640px); overflow: auto; }',
   '.recipes h3 { margin: 0 0 8px; font: 600 13px/1.2 var(--ui); color: var(--xg-head); }',

@@ -2,7 +2,7 @@
 import { assignSorters, sideCap, SORTER_SPEED } from '../sorters.js';
 import { powerBands } from '../power.js';
 import { stationHoles } from '../holes.js';
-import { STATION_COLS, TOL, gk, LANKY_RATIO, lankyHardOn } from './shared.js';
+import { STATION_COLS, TOL, gk, LANKY_RATIO, lankyHardOn, isLanky } from './shared.js';
 import { sprayGapCells, roadStats } from './elevation.js';
 import { BELT_SPEED } from '../../gamedata.js';
 
@@ -41,7 +41,6 @@ const noteMsg = () => {
 };
 /** 「用 k 根 length 格长的分拣器也不够快」 */
 function slowMsg(sl) {
-  if (sl.tank) return `储液罐「${sl.item}」的罐口接不上：罐口那截带子只能拐进紧贴的那条带，罐要在那条带的上游头上`;
   const { k, length, rate } = sl;
   if (k !== k || length !== length || rate !== rate) return `${sl.group} 的「${sl.item}」用 ${k} 根 ${length} 格长的分拣器也不够快（每台需 ${rate.toFixed(0)}/分），换更快的分拣器`;
   const list = memoList(slowMemo, sl.group, sl.item);
@@ -312,11 +311,12 @@ export function scoreLayout(c) {
     if (aspect > opt.maxAspect) late.push(['aspect', Math.round((aspect - opt.maxAspect) * width * height * 0.5), `长宽比 ${aspect.toFixed(1)}:1 超过上限 ${opt.maxAspect}:1`]);
   }
   // 细长硬罚分（routeOptions.lankyHard，默认关、网页和考卷的三档都开；只在没设宽、长、长宽比上限时）：长边超过短边 LANKY_RATIO 倍的按不可行重罚，
-  // 照超宽那条：超出的格数（长边 − 4 × 短边）× 短边 × 权重，越细长罚得越重。4:1 以内恰好没有这一条，不往方形推
+  // 照超宽那条：超出的格数（长边 − 4 × 短边）× 短边 × 权重，越细长罚得越重。4:1 以内恰好没有这一条，不往方形推；
+  // 长边不超过 LANKY_FREE_LONG 的小图也没有（shared.js 的 isLanky）
   if (lankyHardOn(opt)) {
     const lo = Math.min(width, height);
     const hi = Math.max(width, height);
-    if (hi > LANKY_RATIO * lo) late.push(['lanky', P.lanky * (hi - LANKY_RATIO * lo) * lo, `${width} × ${height}，长边超过短边 ${LANKY_RATIO} 倍（太细长）`]);
+    if (isLanky(width, height)) late.push(['lanky', P.lanky * (hi - LANKY_RATIO * lo) * lo, `${width} × ${height}，长边超过短边 ${LANKY_RATIO} 倍（太细长）`]);
   }
   // 每种物品从带头到带尾的格数（地面段 + 高架段 + 出入口）；劈开的段按继续走的那一半算。最长的取第一条
   if (pathLenBuf.length < chains.length) pathLenBuf = new Float64Array(chains.length * 2);
@@ -626,7 +626,7 @@ export function scoreLayout(c) {
   let factories = 0;
   for (let i = 0; i < graph.groups.length; i++) {
     const g = graph.groups[i];
-    if (!g.store) factories += g.count * (g.levels ?? 1); // 排进行里的储物仓（箱子供货）不算工厂
+    factories += g.count * (g.levels ?? 1);
   }
   const result = {
     rows,

@@ -93,7 +93,6 @@
 :root .topbar { color: var(--text); background: var(--k1); border-bottom: 1px solid var(--line); }
 :root .top-btn { color: var(--text-2); border-color: var(--line-2); }
 :root .top-btn:hover { color: var(--text); background: rgb(255 255 255 / 0.06); }
-:root .top-btn[aria-pressed="true"] { color: var(--text); background: rgb(255 255 255 / 0.08); border-color: var(--line-3); }
 :root .tool-pick:hover, :root .tool-pick[aria-expanded="true"] { background: rgb(255 255 255 / 0.06); }
 :root .top-left { border-right-color: var(--line); }
 </style>
@@ -149,11 +148,11 @@ button { -webkit-tap-highlight-color: transparent; }
 .rate input:focus { outline: none; border-color: var(--accent); background: var(--card); }
 .rate > span { position: absolute; right: 8px; top: 8px; font-size: 12px; line-height: 20px; color: var(--text-3); pointer-events: none; }
 .rate.wide input { padding-right: 44px; } /* 弹射器阵列：单位是「帆/分」 */
-/* 一塔一物（左栏「排列方案」）：原料全从站里来、不搜索、不限宽长，搜索力度、箱子、长宽比这些用不上，藏起来，外部供应只列不改（藏「调整」）（无带生成不搜索、不用箱子，藏搜索力度和箱子）；
+/* 一塔一物（左栏「排列方案」）：原料全从站里来、不搜索、不限宽长，搜索力度、长宽比这些用不上，藏起来，外部供应只列不改（藏「调整」）（无带生成不搜索，藏搜索力度）；
    顶上「物流方式」只留两种物流站 */
-body.tower-mode #ext-edit, body.tower-mode .seg[data-name="effort"], body.tower-mode #supply-field, body.tower-mode #dist-field,
-body.tower-mode #fracengine-field, body.tower-mode .seg[data-name="aspect"], body.flat-mode .seg[data-name="effort"], body.flat-mode #dist-field,
-body.tower-mode .pill-wrap[data-option="logistics"] .pill-menu > [data-value=""], body:is(.tower-mode, .flat-mode) .pill-wrap[data-option="logistics"] .pill-menu > [data-item="box"] { display: none; }
+body.tower-mode #ext-edit, body.tower-mode .seg[data-name="effort"],
+body.tower-mode #fracengine-field, body.tower-mode .seg[data-name="aspect"], body.flat-mode .seg[data-name="effort"],
+body.tower-mode .pill-wrap[data-option="logistics"] .pill-menu > [data-value=""] { display: none; }
 body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有一塔一物有 */
 .rm, .chips li button { display: grid; place-items: center; width: 24px; height: 28px; padding: 0; font-size: 0; color: var(--text-3); background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
 .rm::before, .chips li button::before { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--u-x) center / contain no-repeat; mask: var(--u-x) center / contain no-repeat; }
@@ -550,11 +549,12 @@ body.viewer-expanded { overflow: hidden; }
 .power-pane th { font-weight: 400; text-align: left; }
 .power-pane td { text-align: right; white-space: nowrap; font-family: var(--num); }
 .power-pane p { margin: 0; color: #acc2da; }
-/* 点赞：和「复制蓝图」一样大，描边；一次生成点一次，点过就灰掉 */
+/* 点赞、存为文件：和「复制蓝图」一样大，描边；点赞一次生成点一次，点过就灰掉 */
 .like { flex: none; font: 600 13px/1 var(--ui); color: #e6f0ff; background: transparent; border: 1px solid #5c7c9d; border-radius: 3px; padding: 7px 13px; cursor: pointer; white-space: nowrap; }
 .like:hover:not(:disabled) { background: #244b73; }
 .like:disabled { opacity: 0.55; cursor: default; }
 .like:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
+.like.waiting { visibility: hidden; } /* 点赞：出了图、还没复制时占着位置不显示（左边「存为文件」等不跟着挪） */
 @media (max-width: 500px) {
   .like { padding: 6px 9px; }
 }
@@ -911,18 +911,18 @@ html.i18n-wait body { visibility: hidden; }
 #lang-hint { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
 #lang-hint .hint-go { color: var(--on-accent); background: var(--accent); }
 #lang-hint .hint-x { color: #6b7685; }
-html:not([lang="zh-CN"]) .pill { gap: 5px; padding: 6px 8px; } /* 外语的名字长：顶上一排按钮收紧一点，宽屏上还排得进一行 */
-html:not([lang="zh-CN"]) .sheet-stats > span { padding: 0 9px; }
+html:not(:lang(zh)) .pill { gap: 5px; padding: 6px 8px; } /* 外语的名字长：顶上一排按钮收紧一点，宽屏上还排得进一行 */
+html:not(:lang(zh)) .sheet-stats > span { padding: 0 9px; }
 html:is([lang="fr"], [lang="ru"]) .sheet-stats > span { padding: 0 5px; } /* 法文、俄文的图纸名和统计更长：统计再收紧；放不下时先截名字（省略号），数字不截 */
 html:is([lang="fr"], [lang="ru"]) .sheet-bar .name { flex-shrink: 1000; }
-html:not([lang="zh-CN"]):not([lang="ja"]) .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 1.15; letter-spacing: -0.01em; } /* 选目标的格子：词间有空格的语言按词折行（长词断开加连字符）、多给一行 */
+html:not(:lang(zh)):not([lang="ja"]) .tile .nm { -webkit-line-clamp: 3; word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 1.15; letter-spacing: -0.01em; } /* 选目标的格子：词间有空格的语言按词折行（长词断开加连字符）、多给一行 */
 html[lang="ja"] .tile .nm { -webkit-line-clamp: 3; font-size: 10px; line-height: 1.15; } /* 日文的片假名名字长：多给一行 */
 html[lang="ja"] .pick-name { font-size: 13px; line-height: 16px; } /* 目标卡片：「引力マトリクス」一行放得下，不在词中间折 */
-html:not([lang="zh-CN"]):not([lang="ja"]) .pick-name { -webkit-hyphens: auto; hyphens: auto; } /* 目标卡片：长词（德文的 Gravitationsmatrix）折行时加连字符，同计算器 */
-html:not([lang="zh-CN"]):not([lang="ja"]):not([lang="en"]) .pick-name { font-size: 13px; line-height: 16px; } /* 德、法、西、俄、韩的名字更长：小一号（同计算器），「Matrice gravitationnelle」两行放得下 */
+html:not(:lang(zh)):not([lang="ja"]) .pick-name { -webkit-hyphens: auto; hyphens: auto; } /* 目标卡片：长词（德文的 Gravitationsmatrix）折行时加连字符，同计算器 */
+html:not(:lang(zh)):not([lang="ja"]):not([lang="en"]) .pick-name { font-size: 13px; line-height: 16px; } /* 德、法、西、俄、韩的名字更长：小一号（同计算器），「Matrice gravitationnelle」两行放得下 */
 html[lang="ja"] .seg[data-name="layout"] label > span { padding: 0 2px; font-size: 12px; letter-spacing: -0.02em; } /* 排列方案三格一样宽：「ステーション」放得下 */
 html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /* 俄文：「С лентами」「Высокие широты」差几个像素 */
-/* ---------- 最上面一行（深蓝那条）：左边名字（logo + 名字 + 小箭头，字号同量产计算器的页头）和语言，右边依次深浅色、源代码、分享、科技选项。
+/* ---------- 最上面一行（深蓝那条）：左边名字（logo + 名字 + 小箭头，字号同量产计算器的页头）和语言，右边依次科技选项、深浅色、源代码、游戏机制、分享。
    名字不用 h1：页面底下简介的标题才是 h1（web/site.js） ---------- */
 .topbar { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px 0 16px; background: #1d3557; color: #e8eef6; }
 /* 名字整块是一个按钮，点开是工具菜单（量产计算器、蓝图生成器，同计算器页头）；按钮左边 6px 留给指上去的底色，用负边距抵掉，logo 还在原来的位置；
@@ -939,7 +939,6 @@ html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /
 .top-btn:hover { background: rgb(255 255 255 / 0.1); }
 .top-btn:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
 .top-btn[hidden] { display: none; }
-.top-btn:disabled, .top-btn:disabled:hover { opacity: 0.45; cursor: default; background: transparent; } /* 分享：还没有图纸时 */
 /* 语言：在左上角名字右边（宽屏时贴着左栏的右边，见下面 .top-left），按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），样子同顶上那排下拉 */
 .lang-wrap { position: relative; display: inline-flex; flex: none; }
 .top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -949,11 +948,12 @@ html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /
   .topbar { padding-left: 20px; }
   .top-left { flex: none; align-self: stretch; width: 260px; padding-right: 20px; gap: 2px; border-right: 1px solid rgb(232 238 246 / 0.16); } /* 语言按钮靠右（margin-left: auto），这个 gap 只是名字太长时的最小间隔 */
   .top-left .lang-wrap { margin-left: auto; }
-  html:not([lang="zh-CN"]) .tool-name { font-size: 14px; letter-spacing: -0.01em; }
-  html:not([lang="zh-CN"]) #lang-btn { padding: 0 7px; }
-  html:not([lang="zh-CN"]) #lang-btn span { display: none; }
+  html:not(:lang(zh)) .tool-name { font-size: 14px; letter-spacing: -0.01em; }
+  html:not(:lang(zh)) #lang-btn { padding: 0 7px; }
+  html:not(:lang(zh)) #lang-btn span { display: none; }
 }
 #lang-btn .ti { width: 18px; height: 18px; }
+@media (max-width: 359px) { #lang-btn { padding: 0 7px; } #lang-btn span { display: none; } } /* 320 宽的手机：语言名（「简体中文」「繁體中文」）放不下，会压到 logo 上，只留图标（悬停、读屏是语言名） */
 .lang-menu, .tool-menu { position: absolute; z-index: 40; top: calc(100% + 12px); left: 0; min-width: 132px; padding: 4px 0; background: var(--p-card); border-radius: 8px; box-shadow: var(--p-shadow); }
 .lang-menu[hidden], .tool-menu[hidden] { display: none; }
 /* 工具菜单：这一页那项打勾；会带东西过去的那项下面一行小字写带什么 */
@@ -971,10 +971,10 @@ html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /
 .lang-menu button:hover, .lang-menu button:focus-visible { background: var(--p-hover); }
 .lang-menu button:focus-visible { outline: 2px solid #6398ca; outline-offset: -2px; }
 /* 日文：字体换成日文的（不然汉字照简中字体的字形画）；韩文、俄文：系统字体在前（简中字体没有谚文，西里尔字母也不是它的强项） */
+html[lang="zh-Hant"], html[lang="zh-Hant"] .stage, html[lang="zh-Hant"] .lang-menu, html[lang="zh-Hant"] .tool-menu, html[lang="zh-Hant"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; } /* 繁体：汉字照繁体字体的字形画（简中字体画的是大陆字形） */
 html[lang="ja"], html[lang="ja"] .stage, html[lang="ja"] .lang-menu, html[lang="ja"] .tool-menu, html[lang="ja"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
 html[lang="ko"], html[lang="ko"] .stage, html[lang="ko"] .lang-menu, html[lang="ko"] .tool-menu, html[lang="ko"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
 html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="ru"] .tool-menu, html[lang="ru"] dialog { --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.top-btn[aria-pressed="true"] { background: rgb(255 255 255 / 0.14); border-color: rgb(232 238 246 / 0.5); } /* 科技选项开着 */
 .ti { flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 .ti-sun { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'/%3E%3C/svg%3E"); }
 .ti-moon { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E"); }
@@ -994,22 +994,28 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
    网站的各个入口（web/site.js）打包时填上 ROOT（这页到网站根目录，图标从那儿找）和 ALT（{ 语言: 那种语言入口的相对地址 }，语言菜单跳过去） */
 (function () {
   var LANG = /*__LANG__*/'auto';
-  var LANGS = { zh: 'zh-CN', en: 'en', fr: 'fr', de: 'de', ja: 'ja', ko: 'ko', es: 'es', ru: 'ru' };
+  var LANGS = { zh: 'zh-CN', 'zh-hant': 'zh-Hant', en: 'en', fr: 'fr', de: 'de', ja: 'ja', ko: 'ko', es: 'es', ru: 'ru' };
   window.dsphcLangs = LANGS;
   window.dsphcRoot = /*__ROOT__*/'';
   window.dsphcAlt = /*__ALT__*/null;
   var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'zh'];
   var zhUser = false;
+  var zhFirst = null; // 浏览器的语言里排最前的那种中文：繁体（zh-TW、zh-HK、zh-MO、zh-Hant）是 'zh-hant'，别的是 'zh'
   var pref = null; // 浏览器的语言里排最前、页面也有的那种
   for (var i = 0; i < ls.length; i++) {
-    var c = String(ls[i]).toLowerCase().split('-')[0];
-    if (c === 'zh') zhUser = true;
+    var full = String(ls[i]).toLowerCase();
+    var c = full.split('-')[0];
+    if (c === 'zh') {
+      zhUser = true;
+      if (/^zh-(hant|tw|hk|mo)\b/.test(full)) c = 'zh-hant';
+      if (!zhFirst) zhFirst = c;
+    }
     if (!pref && LANGS[c]) pref = c;
   }
   var l = null;
   try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('dsphc-lang'); } catch (e) {}
   var chosen = !!(l && LANGS.hasOwnProperty(l));
-  if (!chosen) l = LANG === 'auto' ? (zhUser ? 'zh' : pref || 'en') : LANGS.hasOwnProperty(LANG) ? LANG : 'zh';
+  if (!chosen) l = LANG === 'auto' ? (zhUser ? (LANGS[zhFirst] ? zhFirst : 'zh') : pref || 'en') : LANGS.hasOwnProperty(LANG) ? LANG : 'zh';
   window.dsphcLang = l;
   var h = document.documentElement;
   if (window.parent !== window) h.classList.add('in-frame'); // 在别的网站的弹层里（DSQ 首页的计算器）：页面底下的简介不显示
@@ -1036,9 +1042,9 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
   }
   // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），
   // 底下浮一条去浏览器那种语言入口的提示（网站没有那种语言的给英文）；dsphcLangHint 是提示要去的语言，不提示是 false
-  var hint = pref && pref !== 'zh' ? pref : 'en';
-  var HINT = { en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], fr: ['Cette page est en chinois.', 'Passer en français', 'Fermer'], de: ['Diese Seite ist auf Chinesisch.', 'Auf Deutsch umschalten', 'Schließen'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'], ko: ['이 페이지는 중국어로 되어 있습니다.', '한국어로 전환', '닫기'], es: ['Esta página está en chino.', 'Cambiar a español', 'Cerrar'], ru: ['Эта страница на китайском.', 'Перейти на русский', 'Закрыть'] }[hint];
-  window.dsphcLangHint = !chosen && l === 'zh' && !zhUser && !!HINT && !!window.dsphcAlt && !!window.dsphcAlt[hint] && window.parent === window && hint;
+  var hint = pref && pref !== 'zh' ? pref : 'en'; // 浏览器的语言里排最前的是繁体中文（zh-TW、zh-HK 这些）的，提示去繁体入口
+  var HINT = { 'zh-hant': ['此頁是簡體中文。', '切換到繁體中文', '關閉'], en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], fr: ['Cette page est en chinois.', 'Passer en français', 'Fermer'], de: ['Diese Seite ist auf Chinesisch.', 'Auf Deutsch umschalten', 'Schließen'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'], ko: ['이 페이지는 중국어로 되어 있습니다.', '한국어로 전환', '닫기'], es: ['Esta página está en chino.', 'Cambiar a español', 'Cerrar'], ru: ['Эта страница на китайском.', 'Перейти на русский', 'Закрыть'] }[hint];
+  window.dsphcLangHint = !chosen && l === 'zh' && (!zhUser || pref === 'zh-hant') && !!HINT && !!window.dsphcAlt && !!window.dsphcAlt[hint] && window.parent === window && hint;
   if (window.dsphcLangHint) {
     addEventListener('DOMContentLoaded', function () {
       var tip = document.createElement('div');
@@ -1115,15 +1121,16 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       <!-- 本地 web/dist 里同目录的 seed.html；网站上发布副本的 web/build.js 换成 seed/（同语言的种子查找器入口） -->
       <a class="tool-item" role="menuitem" id="tool-seed" href="seed.html"><span>种子查找器</span></a>
     </div></span>
-    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
+    <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>简体中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
   </div>
   <div class="top-end">
+    <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
     <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
     <!-- 游戏机制页：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
     <a class="top-btn" id="tips-link" href="tips/index.html"><i class="ti ti-book" aria-hidden="true"></i><span>游戏机制</span></a>
-    <button type="button" class="top-btn" id="share-btn" hidden disabled><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
-    <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
+    <!-- 分享先就显示（科技选项等在它左边，脚本晚到时不跳）；嵌在别的网页里由脚本藏起（imageAllowed），DSQ 那份打包时直接带 hidden（tools/build-web.js --dsq） -->
+    <button type="button" class="top-btn" id="share-btn"><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
 <div class="app">
@@ -1182,21 +1189,6 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       <div class="opts">
         <label><input type="radio" name="lat" value="equator"><span>赤道</span></label>
         <label><input type="radio" name="lat" value="high"><span>高纬度</span></label>
-      </div>
-    </fieldset>
-    <fieldset class="seg" data-name="supply" id="supply-field" hidden>
-      <legend>储物仓</legend>
-      <div class="opts">
-        <label hidden><input type="radio" name="supply" value=""><span>不用</span></label>
-        <label><input type="radio" name="supply" value="side-s"><span data-short="小型仓" data-note="30 格">小型储物仓</span></label>
-        <label><input type="radio" name="supply" value="side-l"><span data-short="大型仓" data-note="60 格">大型储物仓</span></label>
-      </div>
-    </fieldset>
-    <fieldset class="seg" data-name="dist" id="dist-field">
-      <legend>物流配送器</legend>
-      <div class="opts">
-        <label><input type="radio" name="dist" value="0"><span>不放</span></label>
-        <label><input type="radio" name="dist" value="1"><span data-short="放仓顶">放在仓顶</span></label>
       </div>
     </fieldset>
     <fieldset class="seg" data-name="fracengine" id="fracengine-field" hidden>
@@ -1297,7 +1289,6 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       <legend>物流方式</legend>
       <div class="opts">
         <label><input type="radio" name="logistics" value=""><span data-pill="普通物流">传送带</span></label>
-        <label><input type="radio" name="logistics" value="box"><span data-pill="箱子存储">传送带+箱子</span></label>
         <label hidden><input type="radio" name="logistics" value="station" data-pill-skip><span data-pill="物流站">物流站</span></label>
       </div>
     </fieldset>
@@ -1345,9 +1336,9 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
         <label><input type="radio" name="pilertech" value="6"><span data-note="带上叠 4 层，每趟 4 个，双向">6 级</span></label>
       </div>
     </fieldset>
-    <!-- 研究站、储物仓最多叠几层（「垂直建造」1～6 级：5～15 层，BWIKI；每级加 2 层，未研究按 3 层是推断）：挂在顶上「研究站」两项的二级菜单里 -->
+    <!-- 研究站最多叠几层（「垂直建造」1～6 级：5～15 层，BWIKI；每级加 2 层，未研究按 3 层是推断）：挂在顶上「研究站」两项的二级菜单里 -->
     <fieldset class="seg" data-name="labstack" hidden>
-      <legend>垂直建造（研究站、仓最多叠几层）</legend>
+      <legend>垂直建造（研究站最多叠几层）</legend>
       <div class="opts">
         <label><input type="radio" name="labstack" value="3"><span data-note="3 层">未研究</span></label>
         <label><input type="radio" name="labstack" value="5"><span data-note="5 层">1 级</span></label>
@@ -1392,7 +1383,9 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
           <button type="button" class="viewer-only" id="expand-view" aria-pressed="false">大图</button>
         </div>
         <button type="button" class="copy-top viewer-only" id="copy-top" hidden>复制蓝图</button>
-        <button type="button" class="like" id="like" hidden>👍 <span id="like-count"></span></button>
+        <!-- 存为文件：存成游戏蓝图文件夹认的 .txt（内容同复制的）；点赞在它右边，复制前占着位置不显示，露出来时别的按钮不挪 -->
+        <button type="button" class="like save-file" id="save-file" hidden>存为文件</button>
+        <button type="button" class="like waiting" id="like" hidden>👍 <span id="like-count"></span></button>
       </div>
       <div class="sheet-workspace">
         <div class="viewer-stage">

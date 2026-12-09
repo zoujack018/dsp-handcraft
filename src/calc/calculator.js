@@ -1,6 +1,5 @@
 // 迷你量化计算器：给规划器生成输入（网页、命令行、测试都用它）。输出结构和 antian369/dsp-calc 的计算结果（produceUnits）对应。
 import { item, recipe as recipeOf, factory, RAW_ITEM_IDS, defaultRecipe, SPRAY_LEVELS, latZone } from '../gamedata.js';
-import { storeUnits } from '../plan/storage.js';
 import { SORTER_SPEED } from '../plan/sorters.js';
 
 const idOrName = (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v);
@@ -68,11 +67,8 @@ function labFed(loads, speed) {
  * @param {'equator'|'mid'|'high'|'polar'} [o.zone] 蓝图要贴的纬度区（gamedata.js 的 LAT_ZONES，网页左栏）：给了就不看 latitude，
  *   工厂间距按那区最窄的格排（gamedata.js 的 ZONE_GEOMETRY），原样放进返回值
  * @param {boolean} [o.zoneCap] false：图高、图宽不封在那区的纬度带里（网页左栏的两档，gamedata.js 的 freeZone），写进返回值给 plan/index.js
- * @param {string} [o.supply] 箱子供货（不接物流站时，plan/storage.js 的 SUPPLY）：原料、成品、副产物换成排进行里的储物仓
- *   （plan/storage.js 的 storeUnits，液体、一条带装不下的原料除外）；storeSorter 左栏的分拣器、storeLayers 最多叠几层、
- *   storeBelt 传送带等级
  */
-export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, labSorter = null, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', zone = null, zoneCap = true, supply = null, storeSorter = 2013, storeLayers = 15, storeBelt = 3 }) {
+export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, labSorter = null, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', zone = null, zoneCap = true }) {
   const goals = (targets?.length ? targets : [{ target, rate }]).map((t) => ({ item: item(t.target), rate: Number(t.rate) }));
   const targetItem = goals[0].item;
   const extIds = new Set(raw.map((n) => item(n).id));
@@ -229,7 +225,7 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
     sprayInfo.to = units.filter((u) => u.spray).map((u) => u.id);
   }
   // target/targetId/rate 保留给单目标的老代码；多目标时 target 是「A+B」，rate 是第一个目标的产量
-  const result = {
+  return {
     spray: sprayInfo,
     target: goals.map((g) => g.item.name).join('+'),
     targetId: targetItem.id,
@@ -243,5 +239,4 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
     latitude: latitude === 'equator' ? 'equator' : 'high',
     ...(zone ? { zone: latZone(zone).key, ...(zoneCap === false ? { zoneCap: false } : null) } : null),
   };
-  return supply ? storeUnits(result, { supply, sorter: storeSorter, maxLayers: storeLayers, belt: storeBelt }) : result;
 }

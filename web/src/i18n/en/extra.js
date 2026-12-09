@@ -441,6 +441,7 @@ export default {
   '30 格': '30 slots',
   '60 格': '60 slots',
   '垂直建造（研究站、仓最多叠几层）': 'Vertical Construction (max lab / depot stack)',
+  '垂直建造（研究站最多叠几层）': 'Vertical Construction (max lab stack)',
   '一塔一物': 'One station, one item',
   '{0} 要几带': '{0}: how many belts',
   '1 带 = 传送带每分钟运的 × 站出货叠几层': '1 belt = belt items per minute × station stack',
@@ -497,6 +498,12 @@ export default {
   '蓝图预览器': 'Blueprint Viewer',
   '种子查找器': 'Seed Finder',
   '清空': 'Clear',
+  '存为文件': 'Save as file',
+  '已保存': 'Saved',
+  '保存中…': 'Saving…',
+  '打开文件': 'Open file',
+  '文件太大，读不了。': 'File is too large to read.',
+  '读不了这个文件。': "Can't read this file.",
   '改回原样': 'Reset',
   '这张蓝图': 'This blueprint',
   '产出（每分钟）': 'Output (per min)',
@@ -891,6 +898,9 @@ export default {
   '把电路板、处理器这类中间产物设成「外部供应」，分成几张图生成。': 'Set intermediates such as Circuit Board and Processor to "External supply" and generate in several blueprints.',
   '换成{0}，重新生成': 'Switch to {0} and generate again',
   '{0} × {1}，长边超过短边 {2} 倍（太细长）': '{0} × {1}, the long side is over {2} times the short side (too long and thin)',
+  // 普通物流的出入口伸到图外（检查和不可行提示）
+  '{0}传送带 {1}（{2}）没有伸到图外：要比图上别的东西往外多出一格': '{0} belt {1} ({2}) does not reach outside the blueprint: it must stick out one tile past everything else',
+  '{0} 个出入口往外接不出去': '{0} entry or exit belts cannot be extended outward',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数

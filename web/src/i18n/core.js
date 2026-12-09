@@ -6,6 +6,8 @@
 // 这段字里有某一层的标点时，只试字面里也带这层标点的句式，配不上就在这层标点处拆开、各自再翻。这样短句式
 // （「喷{0}」）吞不掉整句（「喷增产剂：不增产」）。哪层标点都没有了才试全部句式，再不行把认识的词换掉。
 // 页面上的句子常是几截拼的：以逗号、顿号这类开头的键算「接在后面的一截」，前面可以还有别的；以它们结尾的算「接在前面的一截」。
+import { makeConverter } from './convert.js';
+
 export const CJK = /[\u3400-\u9fff]/;
 
 const TOKEN_0 = 0xe000; // 物品名先换成私用区的单个字符，句式的占位符就不会从名字中间劈开
@@ -82,8 +84,12 @@ function splitAt(p, level) {
   return out;
 }
 
-/** dicts：词典（后面的盖前面的），names：物品、建筑、配方名，style：STYLES 里的一种 */
-export function createTranslator({ dicts, names: rawNames, style = 'latin', fallback = null }) {
+/** dicts：词典（后面的盖前面的），names：物品、建筑、配方名，style：STYLES 里的一种；convert：不查词典、按字形转（繁体中文，见 convert.js） */
+export function createTranslator({ dicts, names: rawNames, style = 'latin', fallback = null, convert = null }) {
+  if (convert) {
+    const cv = makeConverter(convert);
+    return { translate: cv, attempt: cv, missing: new Set(), size: { exact: 0, patterns: 0, names: 0 } }; // 转不了的字原样留着，没有「翻不全」
+  }
   // fallback：这种语言翻不全的整段改用这一套（封存的语言用英文那套），还翻不全才出中文
   const back = fallback ? createTranslator(fallback) : null;
   const { tidy: finish, pad } = STYLES[style] ?? STYLES.latin;

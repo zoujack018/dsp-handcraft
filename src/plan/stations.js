@@ -7,6 +7,7 @@ import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, 
 import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap, zoneEw } from './layout/shared.js';
 import { STATION_PORTS, GUESSED_PORTS } from '../rules/station.js';
 import { inDiskBand } from '../rules/power.js';
+import { WORK } from './work.js';
 
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
 export const stationGap = (type) => (type === 'pls' ? STATION_GAP_PLS : STATION_GAP);
@@ -32,8 +33,6 @@ export function obstacles(L) {
       projection.add(key(x, y));
     }
   }
-  // 箱子供货的储物仓、储液罐那一块（plan/storage.js）：仓、分拣器、进料带，别的东西都不进
-  for (const b of L.stores || []) for (let x = b.rect[0]; x <= b.rect[2]; x++) for (let y = b.rect[1]; y <= b.rect[3]; y++) solid.add(key(x, y));
   for (const s of L.sorterList) {
     const p = L.pos.get(s.bid);
     const y0 = L.rowCy[p.row] + (s.side === 'top' ? p.g.edgeAbove : -p.g.edgeBelow);
@@ -232,6 +231,8 @@ function probe(start, startDir, ec, ex, ey, ez, lastDir, W, H, maxLevel, G, ig, 
       }
     }
   for (let k = 0; k < nt; k++) D[T[k]] = PINF;
+  WORK.probe++;
+  WORK.probePushes += ne;
   return verdict;
 }
 /** 哪些终点（连同走进去的方向、网格大小）A* 已经耗完过预算：再找它们时先预判（只影响速度） */
@@ -327,6 +328,7 @@ export function withBudget(cap, fn) {
 }
 
 function pathfind0(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, endDir = 4, avoid = null, cut = Infinity, pre = false) {
+  WORK.astar0++;
   // 代价的下限（水平曼哈顿距离 + 至少要拐的弯 × TURN + 高度差 × 4）已经不小于 cut：找到的路也用不上，直接返回 CUT（见上）
   if (cut !== Infinity) {
     const dx = end[0] - start[0];
@@ -413,6 +415,7 @@ function pathfind0(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
     if (!reach) return null;
   }
   let budget = Math.min(budgetCap, plane * (maxLevel + 1) * 5);
+  const budget0 = budget; // 工作量的账：出堆次数 = 预算用掉多少（不在循环里另数）
   // 终点的格子编号；终点不在网格里时永远走不到，记成 −1
   const ec = Number.isInteger(ex) && Number.isInteger(ey) && Number.isInteger(ez) && ex >= 0 && ey >= 0 && ez >= 0 && ex < W && ey < H && ez <= maxLevel ? ez * plane + ey * W + ex : -1;
   const lastDir = endDir >= 0 && endDir < 4 ? endDir : -1; // 竖直落进终点时要求的方向（-1：不要求）
@@ -422,6 +425,7 @@ function pathfind0(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
   const [sx0, sy0, sz0] = start;
   const startIn = Number.isInteger(sx0) && Number.isInteger(sy0) && Number.isInteger(sz0) && sx0 >= 0 && sy0 >= 0 && sz0 >= 0 && sx0 < W && sy0 < H && sz0 <= maxLevel;
   if (ec >= 0 && startIn && startDir >= 0 && startDir <= 4 && ((pre && cut !== Infinity) || spent.has(sk))) {
+    if (!(pre && cut !== Infinity)) WORK.probeSpent++;
     const v = probe(start, startDir, ec, ex, ey, ez, lastDir, W, H, maxLevel, G, ig, av, blockedAt, cut, budget);
     if (v === 1) return null;
     if (v === 2) return CUT;
@@ -591,6 +595,7 @@ function pathfind0(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
     }
   }
   nTouch = nt;
+  WORK.astar0Pops += budget0 - budget - (budget < 0 ? 1 : 0);
   if (result === null && n) {
     // 预算耗完了：记下这个终点
     if (spent.size >= 4096) spent.clear();
@@ -720,6 +725,8 @@ function heurTable(ec) {
     }
   }
   heurCtx.tables.set(ec, D);
+  WORK.heurTable++;
+  WORK.heurPops += ne;
   return D;
 }
 
@@ -729,6 +736,7 @@ function heurTable(ec) {
  * 耗完预算时同样记进 spent（别处的 pathfind0 看）
  */
 function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, endDir = 4, avoid = null, cut = Infinity) {
+  WORK.astarH++;
   if (cut !== Infinity) {
     const dx = end[0] - start[0];
     const dy = end[1] - start[1];
@@ -799,6 +807,7 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
     nTouch = 0;
   }
   let budget = Math.min(budgetCap, plane * (maxLevel + 1) * 5);
+  const budget0 = budget;
   let T = touchA;
   let nt = 0;
   let HI = hi;
@@ -948,6 +957,7 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
     }
   }
   nTouch = nt;
+  WORK.astarHPops += budget0 - budget - (budget < 0 ? 1 : 0);
   if (result === null && n) {
     const sk = spentKey(end, endDir, W, H, maxLevel);
     if (spent.size >= 4096) spent.clear();
@@ -969,6 +979,7 @@ function portDir(p, leg) {
  * pre：调用方估计多半找不到有用的路，先用桶队列预判（probe），只影响速度
  */
 export function pathfind(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, endDir = 4, cut = Infinity, pre = false) {
+  WORK.pathfind++;
   const avoid = new Set();
   // 接站开了 heur（attachStations 的 heur，默认关）、寻路用的正是这一组的网格：换成看得见障碍的启发值（pathfindH）
   const find = heurCtx !== null && O.grid === heurCtx.grid ? pathfindH : pathfind0;
@@ -1130,6 +1141,7 @@ function splitGroup(group) {
 const PRO_OPEN = 200; // 留给增产剂带的站口：从口外走得到这么多格才算走得出去
 let proKept = false; // 这一次接站有没有替增产剂带留过口（attachStations 看）
 export function attachStations(source, opts = {}) {
+  WORK.attach++;
   budgetCap = ATTACH_BUDGET;
   try {
     proKept = false;
@@ -1625,7 +1637,6 @@ export function cropToContent(L) {
     const t = chainTiles(L, ch);
     for (const [x, y] of [...t.main, ...t.extra.flat()]) include(x, y);
   }
-  for (const b of L.stores || []) { include(b.rect[0], b.rect[1]); include(b.rect[2], b.rect[3]); } // 箱子供货的储物仓、储液罐（plan/storage.js）
   for (const pl of L.proLines || []) for (const [x, y] of pl.cells) include(x, y); // 增产剂带
   for (const c of L.coaters || []) { include(c.x, c.y); include(c.ix, c.iy); } // 喷涂机和它取料的那格
   for (const p of L.pilers || []) include(p.x, p.y); // 自动集装机

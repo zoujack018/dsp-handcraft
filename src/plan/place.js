@@ -3,7 +3,8 @@
 // - 空列（pad）：同一通道里上下两侧的分拣器同列时轨道必须错开，排不开时让两行错开几列。
 // - 初始解：除了按层一行一组，还按若干目标宽度「折行」排布（像排版一样，一行放满就把组拆开换行），
 //   让搜索从各种行数/宽度出发，自己权衡「多一行、少很多列」。
-import { route, STATION_COLS } from './route.js';
+import { route, routeStage, STATION_COLS } from './route.js';
+import { WORK } from './work.js';
 import { lankyHardOn, lankyWidth } from './layout/shared.js';
 import { softKind } from './layout/score.js';
 import { layers } from './graph.js';
@@ -666,6 +667,37 @@ const hardSum = (L) => {
   return sum;
 };
 
+/**
+ * 工作量的账（routeOptions.workStats === true，默认关、调参用，见 work.js）：每轮一份，只读（不抽随机数、不多算、不改状态）。
+ * 稳的几项（同样的输入和种子、换机器、换线程数、两种驱动都一样）：
+ *   steps 走了几步；same 邻域没改状态（不用算）；repeat 这一轮里提过的排法又被提出（多半按记下的结果判，不用再算）；
+ *   其余的是头一回见的排法，按「关着提前排分拣器时会在哪儿收场」分：pre 高架之前那一问就拒了，want 补上分拣器位那一问拒了
+ *   （这两问在 earlySorters 自适应开关之前，见 route.js 的 routeStage），late 往后才拒（提前排的分拣器那一问、高架里、打分里或算完了没接受），
+ *   acc 算完了接受；start 这一轮起点评估了几次（0 或 1）；polish、polishRej 定点精修评估了几次、其中提前收手的；
+ *   cut 是 1 时这一轮（或精修）是到了时间上限停的，步数跟机器快慢走，不稳。
+ * 不稳的一项：routeCalls 这一轮实际调了几次 route()（同一排法再被提出时用不用重算，跟提前排分拣器那一臂当时拒没拒有关）。
+ * moveStats 的 early / rej 不稳也是这个原因：那一臂开着时，有的排法在提前排分拣器那一问就被拒（early），关着时要算完才被接受判断拒掉（rej）；
+ * 臂按用时自适应，两次跑开的时机不同，拒的总数（early + rej）一样，分法不一样
+ */
+const newRoundWork = (s) => ({ s, steps: 0, same: 0, repeat: 0, pre: 0, want: 0, late: 0, acc: 0, start: 0, polish: 0, polishRej: 0, cut: 0, routeCalls: 0 });
+// 评估初始解那一步按「同一份初始解在这条线上第几次要」记（逻辑上的 candsMemo：和上一段搜索的图、走线参数、初始排法都一样就当记下了，
+// 同单线程驱动；多线程驱动实际在各线程里各算各的，见 index.js 的账）
+let workInitKey = null;
+/** 这一段搜索在评估初始解、热启动、收尾上的活（逻辑上的，两种驱动一样）。states 初始解几个，unique 去掉一模一样的还剩几个，fresh 是 0 时这一份上一段刚评估过 */
+function initWork(P, graph, initial) {
+  const key = exactKey([P.routeOptions, initial ?? null]);
+  const fresh = !(key !== null && workInitKey?.graph === graph && workInitKey.key === key);
+  workInitKey = key === null ? null : { graph, key };
+  const seen = new Set();
+  let unique = 0;
+  for (const c of P.cands) {
+    const k = exactKey([c.st.rows, c.st.blocks, c.st.pads, c.st.streets || []]);
+    if (k === null || !seen.has(k)) unique++;
+    if (k !== null) seen.add(k);
+  }
+  return { states: P.cands.length, unique, fresh: fresh ? 1 : 0, warm: P.warmCands ? P.warmCands.length : P.warmCand ? 1 : 0, conclude: 0 };
+}
+
 /** 0..65535 的整数（−0 也算 0：route 里空列、台数、辅路的 −0 和 0 算出来一样） */
 const small = (v) => (v & 0xffff) === v;
 /**
@@ -767,7 +799,7 @@ function makeArchive(limit) {
  * （optimize、mergeRounds）。carried：单线程驱动前面几轮最好的那张，只给实时预览报「目前最好」用，不影响结果。
  * stats：这一轮动作的账（newMoveStats，routeOptions.moveStats 开着时才给），定点精修不记
  */
-function runRound(P, s, roundEnd, archive, carried = null, stats = null) {
+function runRound(P, s, roundEnd, archive, carried = null, stats = null, work = null) {
   const { graph, routeOptions, evalState, cands, step, iterations, seed, snapshotMs, onSnapshot, warmCands } = P;
   const warmCand = warmCands ? warmCands[s % warmCands.length] : P.warmCand; // 几张骨架时轮流（见 prepare）
   let best = keep(cands[0].st, cands[0].L);
@@ -779,6 +811,8 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null) {
   let st = relay ? warmCand.st : cands[s % cands.length].st;
   if (!relay && s >= cands.length) for (let k = 0; k < 10; k++) st = step(st, rand, null);
   let cur = relay ? warmCand.L : evalState(st);
+  const route0 = WORK.route;
+  if (work !== null && !relay) work.start = 1;
   if (relay) {
     archive.remember(st, cur);
     if (better(cur, best.layout)) best = keep(st, cur);
@@ -801,8 +835,11 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null) {
   // 接受且是最近接受过的几个排法之一（平台上 A、B 代价相等，常来回接受）就用它当时的结果；否则照常调 route()。和重算一样只抽掉一个随机数
   const memo = stateMemo();
   const recent = [{ st, L: cur }]; // 最近接受的 4 个排法和结果（布局只读，共用不会被改）
+  let stepKey = null; // 这一步排法的键（工作量的账认「头一回见」用）
+  const seenKeys = work !== null ? new Set() : null;
   const evalSearch = (x) => {
     const key = memo.key(x);
+    stepKey = key;
     const seen = key === null ? undefined : memo.get(key);
     if (seen) {
       for (const f of seen.floors) if (rejects(f)) return { rejected: true, cost: f };
@@ -823,7 +860,10 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null) {
   for (let i = 0; i < iterations; i++) {
     if ((i & 31) === 0) {
       const now = Date.now();
-      if (now > roundEnd) break;
+      if (now > roundEnd) {
+        if (work !== null) work.cut = 1;
+        break;
+      }
       if (now >= nextSnap) {
         nextSnap = now + snapshotMs;
         // 目前最好：这一轮的没超过前面几轮带下来的那张（carried）时报带下来的
@@ -844,12 +884,29 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null) {
     // 没改状态时直接沿用当前的结果：代价相等，下面的接受判断在 rand() 之前就成立，随机数、存档、best 都和重算一样
     const same = sameState(cand, st);
     const L = same ? cur : evalSearch(cand);
+    // 工作量的账：头一回见的排法（fresh）一定调了 route()（stateMemo 里记的都见过），按它在哪儿收场记
+    let fresh = false;
+    if (work !== null) {
+      work.steps++;
+      if (same) work.same++;
+      else if (stepKey !== null && seenKeys.has(stepKey)) work.repeat++;
+      else {
+        fresh = true;
+        if (stepKey !== null) seenKeys.add(stepKey);
+      }
+    }
     if (L.rejected) {
       if (cell) cell.early++;
+      if (fresh) {
+        if (routeStage === 1) work.pre++;
+        else if (routeStage === 2) work.want++;
+        else work.late++;
+      }
       rand(); // 注定被拒：抽掉接受判断本来要抽的那个随机数
       continue;
     }
     if (L.cost <= cur.cost || rand() < Math.exp((cur.cost - L.cost) / T)) {
+      if (fresh) work.acc++;
       if (cell) {
         if (same) cell.same++;
         else {
@@ -869,10 +926,14 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null) {
       accepted++;
       archive.remember(st, cur);
       if (better(cur, best.layout)) best = keep(st, cur);
-    } else if (cell) cell.rej++;
+    } else {
+      if (cell) cell.rej++;
+      if (fresh) work.late++;
+    }
   }
   // 定点精修（排版内核接力的轮）：从这一轮最好的出发，单步邻域挨个试、取最好的一步，直到没有更好的
-  if (relay && best.seq) best = polish(P, best, archive, roundEnd);
+  if (relay && best.seq) best = polish(P, best, archive, roundEnd, work);
+  if (work !== null) work.routeCalls = WORK.route - route0;
   return best;
 }
 
@@ -884,7 +945,7 @@ const POLISH_PASSES = 3;
  * 不抽随机数，只看排法本身；到时间上限就停。目前最好的那张可行时，route() 算到代价下限已经不比它低就提前收手
  * （opt.rejectFloor：下限不超过最终代价，被拒的一定比不上它；不可行时可行的哪怕代价高也算更好，就都算完）
  */
-function polish(P, best, archive, roundEnd) {
+function polish(P, best, archive, roundEnd, work = null) {
   const { graph, routeOptions } = P;
   let cur = best;
   for (let pass = 0; pass < POLISH_PASSES; pass++) {
@@ -894,8 +955,16 @@ function polish(P, best, archive, roundEnd) {
     // 这里被拒的候选不进存档（archive.remember），多拦一些就会改存档，所以不提前排分拣器（route.js 的 earlySorters）
     const fast = { ...routeOptions, earlySorters: false, rejectFloor: (floor) => ref().feasible && floor >= ref().cost };
     for (const st of polishCandidates(graph, cur, cur.layout.hot, P.caps, P.usable, P.gapsOn, P.aspect)) {
-      if (++n > POLISH_BUDGET || ((n & 15) === 0 && Date.now() > roundEnd)) break;
+      if (++n > POLISH_BUDGET) break;
+      if ((n & 15) === 0 && Date.now() > roundEnd) {
+        if (work !== null) work.cut = 1;
+        break;
+      }
       const L = route(graph, st.rows, fast, st.pads, st.blocks, st.streets || []);
+      if (work !== null) {
+        work.polish++;
+        if (L.rejected) work.polishRej++;
+      }
       if (L.rejected) continue;
       archive.remember(st, L);
       if (better(L, ref())) pick = keep(st, L);
@@ -907,7 +976,7 @@ function polish(P, best, archive, roundEnd) {
 }
 
 /** 收尾：同一行里紧挨着的同组两块（中间没空列）合成一块，几何完全不变，只是让结果更干净；再挑出存档里的候选 */
-function conclude(P, best, history, archive, owns = null, moveStats = null) {
+function conclude(P, best, history, archive, owns = null, moveStats = null, workStats = null) {
   const { evalState, cands } = P;
   for (const c of cands) if (better({ feasible: c.feasible, cost: c.cost }, best.layout)) best = keep(c.st, c.L ?? evalState(c.st));
   const st = { rows: clone(best.rows), pads: { ...best.pads }, blocks: { ...best.blocks }, streets: [...(best.streets || [])] };
@@ -927,10 +996,11 @@ function conclude(P, best, history, archive, owns = null, moveStats = null) {
     }
   }
   if (changed) {
+    if (workStats !== null) workStats.init.conclude = 1;
     const L = evalState(st);
     if ((L.feasible || !best.layout.feasible) && L.cost <= best.layout.cost + 1e-9) best = keep(st, L);
   }
-  return { ...best, history, candidates: [...archive.map.values()].sort((a, b) => a.layout.cost - b.layout.cost), ...(owns ? { skeletons: skeletonsOf(owns, skeletonCount(P.routeOptions)) } : {}), ...(moveStats ? { moveStats } : {}) };
+  return { ...best, history, candidates: [...archive.map.values()].sort((a, b) => a.layout.cost - b.layout.cost), ...(owns ? { skeletons: skeletonsOf(owns, skeletonCount(P.routeOptions)) } : {}), ...(moveStats ? { moveStats } : {}), ...(workStats ? { workStats } : {}) };
 }
 
 /** 带几张骨架（routeOptions.skeletons 是 2 以上的整数时，默认关、实验用）：几张，关着是 0 */
@@ -974,16 +1044,19 @@ export function optimize(graph, options = {}) {
   const history = [];
   const owns = skeletonCount(P.routeOptions) ? [] : null; // 各轮自己最好那张（带几张骨架时，见 skeletonsOf）
   const moveStats = P.routeOptions.moveStats === true ? newMoveStats() : null; // 各轮动作的账加起来
+  const workStats = P.routeOptions.workStats === true ? { core: P.routeOptions.core === 'typeset' ? 'typeset' : 'master', init: initWork(P, graph, options.initial), rounds: [] } : null; // 工作量的账
   for (let s = 0; s < P.restarts; s++) {
     const roundEnd = Math.min(deadline, Date.now() + (deadline - Date.now()) / Math.max(1, P.restarts - s));
     const stats = moveStats ? newMoveStats() : null;
-    const own = runRound(P, s, roundEnd, archive, best, stats);
+    const work = workStats ? newRoundWork(s) : null;
+    const own = runRound(P, s, roundEnd, archive, best, stats, work);
     if (stats) addMoveStats(moveStats, stats);
+    if (work) workStats.rounds.push(work);
     owns?.push(own);
     if (better(own.layout, best.layout)) best = own;
     history.push(best.layout.cost);
   }
-  return conclude(P, best, history, archive, owns, moveStats);
+  return conclude(P, best, history, archive, owns, moveStats, workStats);
 }
 
 /**
@@ -999,8 +1072,9 @@ export function searchRounds(graph, options = {}, rounds = []) {
     // 这个线程分到的几轮平分剩余时间
     const roundEnd = Math.min(deadline, Date.now() + (deadline - Date.now()) / Math.max(1, rounds.length - i));
     const stats = P.routeOptions.moveStats === true ? newMoveStats() : null;
-    const best = runRound(P, s, roundEnd, archive, null, stats);
-    return { s, best, archive: [...archive.map.values()], ...(stats ? { moveStats: stats } : {}) };
+    const work = P.routeOptions.workStats === true ? newRoundWork(s) : null;
+    const best = runRound(P, s, roundEnd, archive, null, stats, work);
+    return { s, best, archive: [...archive.map.values()], ...(stats ? { moveStats: stats } : {}), ...(work ? { workStats: work } : {}) };
   });
 }
 
@@ -1030,5 +1104,7 @@ export function mergeRounds(graph, options = {}, parts = []) {
   for (const [k, v] of top) archive.map.set(k, v);
   // 各轮动作的账按轮次顺序加起来（同 optimize）
   const moveStats = P.routeOptions.moveStats === true ? sorted.reduce((a, part) => (part.moveStats ? addMoveStats(a, part.moveStats) : a), newMoveStats()) : null;
-  return conclude(P, best, history, archive, skeletonCount(P.routeOptions) ? sorted.map((part) => part.best) : null, moveStats);
+  // 工作量的账：各轮的按轮号排好，初始解那一步按逻辑上的记（同 optimize）
+  const workStats = P.routeOptions.workStats === true ? { core: P.routeOptions.core === 'typeset' ? 'typeset' : 'master', init: initWork(P, graph, options.initial), rounds: sorted.map((part) => part.workStats).filter(Boolean) } : null;
+  return conclude(P, best, history, archive, skeletonCount(P.routeOptions) ? sorted.map((part) => part.best) : null, moveStats, workStats);
 }

@@ -3,6 +3,7 @@
 // 星区在页面里直接算（src/seed，一个种子几毫秒）；「往后找」交给几个后台线程（seed-worker.js，打包时内联成 SEED_WORKER_SRC）。
 // 页面上的字只写中文（外语页照语言包翻，没翻的照旧显示中文）；游戏里的名字（主题、物品、恒星类型、星名）中文页用中文，别的语言用英文。
 import { initHead } from './head.js';
+import { makeConverter } from './i18n/convert.js';
 import { createGalaxy, starKind, starKindName, nearestStar, themeName, itemName } from '../../src/seed/index.js';
 import { parseSeedInput, parseHash, formatHash, pad8, RESOURCE_OPTIONS, STAR_MIN, STAR_MAX, DEFAULTS } from './seed-input.js';
 import { scanRange, emptyWish, activeRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM } from './seed-scan.js';
@@ -14,9 +15,14 @@ catchErrors('seed', version); // 页面脚本出错也报（jserror）
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const DL = (window.dsphcLang ?? 'zh') === 'zh' ? 'zh' : 'en';
+const DL = /^zh/.test(window.dsphcLang ?? 'zh') ? 'zh' : 'en'; // 繁体用中文的星名、物品名（页面再按字形转）
+// 星名不让整页翻（data-i18n="off"）：繁体的这里自己按字形转（语言包在页面脚本前面载入）
+const HANT = window.dsphcLang === 'zh-hant' && window.dsphcPacks?.['zh-hant']?.convert ? makeConverter(window.dsphcPacks['zh-hant'].convert) : null;
 const ly = (d) => `${d.toFixed(1)} 光年`;
-const starName = (s) => (DL === 'zh' ? s.nameZh : s.nameEn) || s.nameEn;
+const starName = (s) => {
+  const n = (DL === 'zh' ? s.nameZh : s.nameEn) || s.nameEn;
+  return HANT ? HANT(n) : n;
+};
 
 // ---------- 颜色、色块 ----------
 const KIND_COLOR = {

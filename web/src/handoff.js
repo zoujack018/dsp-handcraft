@@ -18,7 +18,8 @@
 //   targets 里每项还可以有 recipe: 目标自己的配方 ID（同 recipes 里那一条）、belts: 一塔一物几带（> 0，tower 时照它填，不再用 rate 折）、
 //     stations: 满载模式几座（≥ 1 的整数）
 //   power: 供电 '' 不放 / 'tesla' 电力感应塔 / 'substation' 卫星配电站
-//   station: 物流站 '' 不接 / 'pls' 行星内 / 'ils' 星际；supply: 箱子 '' 不用 / 'side-s' 小型储物仓 / 'side-l' 大型储物仓（两个都空是只用传送带）
+//   station: 物流站 '' 不接 / 'pls' 行星内 / 'ils' 星际（'' 是只用传送带）
+//   supply: 箱子供货（删了）：老链接里不管写什么都不认，按不接物流站的普通物流（station 照它写的）
 //   lat: 建设纬度 'equator' 赤道 / 'high' 高纬度
 //   effort: 搜索力度 'normal' 标准 / 'fine' 美观
 //   full: 一塔一物的满载模式 true 开 / false 关
@@ -27,8 +28,48 @@
 //   from: 'share' 是分享链接：只填好、不自动生成（不看 auto），页面上写「分享来的方案，点「生成蓝图」」，不当来源网页的名字
 //   排列方案不另加字段：无带生成写 beltless: true，一塔一物写 tower: true，都不写是直接生成。
 //   地址的 ?from=share 只给访问统计看来源，页面不看它
-// 分享短码（量产计算器右上角「分享」，share-code.js）：https://dspbp.com/…/?s=<短码>，只用字母、数字和 . ~ -（地址里不会被转义）。
-//   第 1 个字是版本号（现在是 1），后面一段一段接着写：每段一个小写字母打头，后面是数字和 . ~ -，所以下一个字母就是下一段；每种字母最多一段。
+// 分享短码（量产计算器、蓝图生成器右上角「分享」，share-code.js）：https://dspbp.com/…/?s=<短码>。新分享出第 2 版；第 1 版只读（1 + 小写字母打头，先按它读，读不出来再按第 2 版）。
+// 第 2 版（2026/12/09 起）：beltless_60blue-30red_tech-high_belt2_spray-speed3_fine_supply-refinedoil-hydrogen_alt-graphene2
+//   只用小写字母、数字和 - _ .，结尾不是 - _ .；读的时候大小写不论，结尾粘着的 . - _ 和第一个不认识的字以后的去掉。
+//   段之间用 _，按要紧程度排（链接从尾巴断，先丢不要紧的），每段最多一次；一项设置一个词，和默认一样的不写：
+//     beltless / tower / fulltower  排列方案：无带生成、一塔一物、一塔一物满载。写在最前面（直接生成不写，以数字打头），
+//                  截掉它就读不出来，不会把几带、几座读成每分钟
+//     目标（必有）  数 + 目标自己的配方 + 短名（数最多三位小数，不写多余的 0；名字一直到下一个 - 或 _），几个用 - 连，照用户的先后
+//                  60blue-7.5red-60belt2；一塔一物写几带、满载写几座：tower_2blue、fulltower_3blue；
+//                  目标自己的配方（消耗页的阵列靠它定单位：MW、台、座……）写在名字前面：r + 第几个（从 1 数），表里没有的 r + 游戏配方 ID + x：
+//                  30r4thermal（火电烧精炼油 30 MW）、20r3gauss（钛化弹箱的高斯炮 20 座）。名字在最后，截在哪里这一截都读不出来
+//     5x4grid      消耗页的「每排几台 × 几排」（每边最多 999）
+//     tech         科技档 tech-low / tech-mid / tech-high / tech-darkfog：生成器顶栏「科技」四档的整套（设备、传送带、供电、物流、分拣器、集装、
+//                  集装科技、研究站叠层，表里冻结）。计算器只用其中的设备和带；两边读同一个词都是这一整套，各取自己用的
+//     smelt asm chem lab  设备：冶炼、制作台、化工、研究站各是第几档（从 1 数）                            smelt2_asm3
+//     belt         传送带 1 普通、2 高速、3 极速                                                                belt2
+//     power-none / power-tesla / power-substation、station-none / station-pls / station-ils   供电、物流
+//     sorter1~4（4 是集装分拣器）、pile1~4（集装几层）、pilertech0~6（集装科技）、labstack3~15（研究站叠几层，只有单数）
+//     spray        增产剂：spray + 喷法的词 + 等级 0~3（全增产不写词：spray3；speed 全加速、fewer 设备最少、lowpower 用电最少：spray-speed3）
+//     fine、highlat、2.5aspect、withwarper、nobeacon、anneal、80pctsun、150pctwind、norare
+//                  美观、高纬度、长宽比、存翘曲器、不放信标、分馏塔退火排、光能利用率 80%、风能利用率 150%、不用珍奇矿
+//     rareoff      关掉的珍奇矿：rareoff- 后面短名用 - 连，按游戏物品 ID 从小到大
+//     supply       外部供应：supply- 后面短名用 - 连，按游戏物品 ID 从小到大                                       supply-refinedoil-hydrogen
+//     alt          换过的配方（目标自己的不在这里）：alt- 后面「短名 + 第几个配方（从 1 数，一位数）」用 - 连，按物品 ID 从小到大  alt-graphene2
+//   设备、传送带和科技档管的那几项：以默认（生成器的页面默认；设备和带同计算器）或某个科技档为底子，只写和底子不一样的几项；
+//     挑段数最少的写法（科技档本身算一段），一样多时先不写科技档、再先低的档。方案里没有的设置不比（计算器的方案只比设备和带）。
+//   读出来的是同 #plan= 的写法（from: 'share'），设备、带和生成器的设置写全：没写的照科技档或默认（share-code.js 的 SHARE_TABLES[2].gen）。
+//   短名、每种物品的配方表、科技档、默认值在 share-code.js 的 SHARE_TABLES[2]，冻结（短名和配方表 tools/share-table.mjs 生成一次写死）。
+//   表里没有的物品写 item + 游戏物品 ID + x（60item9001x、supply-item9001x）；表里没有的配方写 游戏配方 ID + 物品（alt-999diamond）。
+//   短名小写字母打头、只含小写字母和数字，带等级的写数字（belt2、assembler3、proliferator3）；换配方的序号是名字后面最后一个数字。
+//   上限（SHARE_LIMITS）：一塔一物最多 20 带、满载最多 10 座（照份数复制整张图，再多会把页面内存撑爆），超了整条读不出来、也不给短码
+//     （分享时编不出就是页面的干净地址）。只挡链接：页面上自己填的照旧不设上限。
+//   以后加新设置、新取值：读的时候不认识的段跳过、接着读后面的，老页面读新链接只是少这一项；目标那段读到坏的目标就停，后面都不读。
+//   截断：数写在词前面（截在数字里的后面没有词）、名字写在一截的最后、换配方一律写序号、喷法在等级前面、一位数的档位放在一截的最后、
+//     兜底的 ID 用 x 收尾，截掉尾巴基本都不合法（不合法的段跳过，等于丢掉）；外部供应这几串读到不合法的一项为止；一个完整的目标都没有当没有。
+//     规范写法的前缀读出来是原方案的前一部分（排列方案、目标的数和单位都对；设置要么对、要么没读到照默认或科技档；外部供应、换配方是前几个）；
+//     例外（用户 2026/12/09 接受，名字简单优先）：最后一个名字被截成另一个合法名字时读成那个，现在有 iron/ironore、copper/copperore、
+//     silicon/siliconore、titanium/titaniumore、titanium/titaniumglass、titanium/titaniumcrystal、hydrogen/hydrogenrod、antimatter/antimatterrod 这几对。
+//   编码只有一种写法（默认的不写、表里有的不写成 item、外部供应和配方按 ID 排）；读的时候不查是不是那一种。
+//   编出来超过 MAX_LEN（4000 字）不给短码，页面分享不带方案的地址（计算器里真能出的写到头约 3000 字）。
+//   页面读完 ?s= 马上从地址栏去掉（replaceState，别的查询参数照留）；生成器读进来的设置点了「生成蓝图」才存（用户 2026/12/09「点了生成才存」）。
+//   以后要整个换写法：用别的字母打头（比如 v3_…；第 2 版只以数字或那三个排列方案的词打头），老版照读。
+// 第 1 版（只读）：只用字母、数字和 . ~ -，第 1 个字是 1，后面一段一段接着写：每段一个小写字母打头，后面是数字和 . ~ -，所以下一个字母就是下一段；每种字母最多一段。
 //     t 目标（必有）：物品 ID-每分钟（最多三位小数），几个目标用 ~ 隔开                   1t6001-60（蓝矩阵每分钟 60）
 //     e 外部供应：物品 ID，用 ~ 隔开                                                     e1114~1106
 //     r 换过的配方：物品 ID-配方 ID，用 ~ 隔开                                           r1112-61
@@ -44,7 +85,7 @@
 
 export const OPTION_KEYS = ['assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'pile', 'spray'];
 /** 分享链接加的几项页面设置：名字 → 认的值（同页面单选的 value） */
-export const SETTING_VALUES = { power: ['', 'tesla', 'substation'], station: ['', 'pls', 'ils'], supply: ['', 'side-s', 'side-l'], lat: ['equator', 'high'], effort: ['normal', 'fine'] };
+export const SETTING_VALUES = { power: ['', 'tesla', 'substation'], station: ['', 'pls', 'ils'], lat: ['equator', 'high'], effort: ['normal', 'fine'] };
 export const SHARE = 'share';
 const ids = (a) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
 

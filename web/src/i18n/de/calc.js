@@ -35,6 +35,7 @@ export default {
   '怎么用：': 'So geht’s: ',
   '蓝图贴下去建好一遍后，整片拆掉、原地重建一次，分拣器才会全部连上。': 'Füge den Bauplan ein und lass ihn einmal fertig bauen; zerlege dann den ganzen Bereich und baue ihn an derselben Stelle neu – erst dann sind alle Sorter verbunden.',
   '源代码': 'Quellcode',
+  '游戏机制': 'Spielmechanik',
   '{0}（点击换一种）': '{0} (zum Ändern klicken)',
   '{0}每分钟产量': '{0} pro Minute',
   '改这个数，目标按比例跟着变': 'Ändere diese Zahl, und die Ziele passen sich proportional an',

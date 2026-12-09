@@ -2,6 +2,7 @@
 // 页面打开后 page.js 照旧整页翻一遍；这里只换「运行时翻出来也是这样、再翻一遍也不变」的字，所以玩家看到的不变，
 // 不跑脚本的抓取器（搜索引擎、AI）读到的是这种语言，不再是一片中文界面字。拿不准的原样留给运行时：
 // 整行连标签一起翻的（page.js 的 line）、带 data-note 的选项字、只在某一块里另有翻法的（scoped 词典里有的字）、data-i18n="off" 里的、认不出的字符实体。
+// 繁体（按字形转的语言包）一个字一个字换，和怎么分段无关：上面拿不准的那几样也照样换，输入框的提示字也换，只留 data-i18n="off" 里的和认不出的字符实体。
 import { createTranslator, CJK, normKey } from './core.js';
 import { PACKS, MAINTAINED } from './langs.js';
 
@@ -16,7 +17,7 @@ export function packFor(lang, kind) {
   const p = PACKS[lang];
   if (!p?.[kind]) return null;
   const own = { ...p[kind], style: p.meta.style };
-  if (MAINTAINED.includes(lang)) return own;
+  if (MAINTAINED.includes(lang) || own.convert) return own; // 按字形转的（繁体）不会翻不全，不带英文
   return { ...own, fallback: { ...PACKS.en[kind], style: PACKS.en.meta.style } };
 }
 
@@ -95,6 +96,7 @@ export function prerender(html, pack) {
   if (!body) return html;
   const { scoped = [], ...dicts } = pack;
   const t = createTranslator(dicts);
+  const conv = !!pack.convert;
   const scopedKeys = new Set([...scoped, ...(pack.fallback?.scoped ?? [])].flatMap(([, d]) => Object.keys(d)));
   const settled = (s) => {
     const out = t.attempt(s);
@@ -104,7 +106,7 @@ export function prerender(html, pack) {
   };
   const edits = [];
   const walk = (el) => {
-    if (el.raw || el.off) return;
+    if (el.off || (el.raw && !(conv && el.tag === 'textarea'))) return; // 按字形转的连输入框的提示字（textarea 的 placeholder）也换
     for (const a of el.attrs) {
       if (!ATTRS.includes(a.name) || !a.quoted || !CJK.test(a.value)) continue;
       const v = decode(a.value);
@@ -112,12 +114,14 @@ export function prerender(html, pack) {
       const out = settled(v);
       if (out != null) edits.push([a.start, a.end, escAttr(out)]);
     }
+    if (el.raw) return;
     const texts = el.kids.filter((k) => k.text);
     // page.js 的 line：一行字夹着小标签时整行一起翻，这种留给运行时
     const line = el.kids.length >= 2 && el.kids.length <= 24 && el.kids.some((k) => !k.text) && el.kids.every((k) => k.text || INLINE.has(k.tag));
     // 带 data-note 的选项字：app.js 把它和小注拼进下拉的一行（pillText + pillNote），运行时整行翻、译文和小注之间多一个空格，所以也留着
     const noted = el.attrs.some((a) => a.name === 'data-note');
-    if (!el.unsure && !line && !noted && el.tag !== '#root')
+    // 按字形转的（繁体）一个字一个字换，和怎么分段、连不连标签无关：整行连标签的、带 data-note 的、结构拿不准的也照样换
+    if ((conv || (!el.unsure && !line && !noted)) && el.tag !== '#root')
       for (const k of texts) {
         const rawText = html.slice(k.start, k.end);
         if (/<[a-zA-Z/!]/.test(rawText)) continue; // 夹着没认出来的标签（写法古怪）：不当字翻，留给运行时

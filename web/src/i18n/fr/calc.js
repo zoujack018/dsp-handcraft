@@ -36,6 +36,7 @@ export default {
   '怎么用：': 'Utilisation: ',
   '蓝图贴下去建好一遍后，整片拆掉、原地重建一次，分拣器才会全部连上。': 'Une fois le plan collé et construit, démantelez toute la zone et reconstruisez-la au même endroit: alors seulement, tous les trieurs seront connectés.',
   '源代码': 'Code source',
+  '游戏机制': 'Mécanismes du jeu',
   '{0}（点击换一种）': '{0} (cliquez pour changer)',
   '{0}每分钟产量': '{0}: production par minute',
   '改这个数，目标按比例跟着变': 'Modifiez ce nombre: les cibles suivent en proportion',

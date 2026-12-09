@@ -1,5 +1,5 @@
 // 蓝图生成器、蓝图预览器右上角的「分享」：把图纸上现在显示的那张平面图（#drawing 里的大 SVG，照现在的层和样子）下载成一张 PNG。
-// 上面一行小字写这张图是什么和大小，右下角写网址。底色、线条照图纸自己的深蓝那套（SVG 里写死的颜色），不跟页面的深浅色。
+// 没有图纸时分享这个网站的地址（系统分享面板或复制）。上面一行小字写这张图是什么和大小，右下角写网址。底色、线条照图纸自己的深蓝那套（SVG 里写死的颜色），不跟页面的深浅色。
 // 做法：克隆 SVG，取景换回整张图，图里引用的 <symbol>、<pattern>（页面上别处的）抄进去，图标 <image> 取回来换成 data URI（取不到的去掉），
 // 当图片画到 canvas 上，再写标题和网址，toBlob 下载。上面几个纯函数（文件名、尺寸、换图标）不碰页面，测试直接引。
 import { shareAllowed } from './handoff.js';
@@ -16,13 +16,13 @@ export function imageAllowed(loc, framed) {
   return loc?.protocol === 'file:' || shareAllowed(loc, false);
 }
 
-/** 下载的文件名：dspbp-<名字>.png，去掉文件名里不能用的字符，空白换成 -，最长 60 个字 */
-export function fileNameOf(name) {
+/** 下载的文件名：dspbp-<名字>.png（ext 换后缀，生成器「存为文件」是 .txt），去掉文件名里不能用的字符，空白换成 -，最长 60 个字 */
+export function fileNameOf(name, ext = '.png') {
   const clean = [...String(name ?? '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, ' ').trim().replace(/\s+/g, '-')]
     .slice(0, 60)
     .join('')
     .replace(/^[.-]+|[.-]+$/g, '');
-  return `dspbp-${clean || 'blueprint'}.png`;
+  return `dspbp-${clean || 'blueprint'}${ext}`;
 }
 
 /**
@@ -184,28 +184,66 @@ export async function downloadImage({ svg, box, title, name }) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
+/** 这个工具页自己的干净地址：去掉 ? 和 # 后面的（对方打开是同一个工具、同一种语言） */
+export function pageLink(loc) {
+  return String(loc.href).split(/[?#]/)[0];
+}
+
 /**
- * 页头的「分享」按钮接上下载：点了按钮先禁用，好了字变「已下载」两秒再变回；出错（画不出来）按钮恢复原样，页面不崩。
- * get() 返回 downloadImage 要的那几样，没有图纸时返回 null；onShare() 下载好了以后调（记一条分享）
+ * 分享这个网站（url 不给就是这一页的干净地址）：有系统分享面板的走它（带页面标题），没有的复制地址，按钮上的字变「已复制」两秒。
+ * 返回 'share' / 'copy'；在分享面板里点了取消回 null（不算分享）
  */
-export function wireImageShare(btn, get, onShare) {
+export async function sharePageLink(label, back = '分享', url = pageLink(location)) {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: document.title, url });
+      return 'share';
+    } catch (e) {
+      if (e?.name === 'AbortError') return null;
+      /* 不让用（权限、没有用户手势）：退回复制 */
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    document.body.append(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  label.textContent = '已复制';
+  clearTimeout(label.timer);
+  label.timer = setTimeout(() => (label.textContent = back), 2000);
+  return 'copy';
+}
+
+/**
+ * 页头的「分享」按钮：一直能点。有图纸时下载图片，好了字变「已下载」两秒再变回；出错（画不出来）按钮恢复原样，页面不崩。
+ * 没有图纸（还没生成、正在排布）时分享这个网站的地址（sharePageLink）：link() 给了地址就分享它（生成器带上目标和设置的短码），不给是干净地址。
+ * get() 返回 downloadImage 要的那几样，没有图纸时返回 null；onShare(detail) 分享好了以后调（记一条分享，'image' 或 'link'）
+ */
+export function wireImageShare(btn, get, onShare, link) {
   const label = btn.querySelector('span');
   btn.addEventListener('click', async () => {
+    if (btn.dataset.working) return;
     const args = get();
-    if (!args || btn.dataset.working) return;
+    if (!args) {
+      if (await sharePageLink(label, '分享', link?.() || pageLink(location))) onShare?.('link');
+      return;
+    }
     btn.dataset.working = '1';
-    btn.disabled = true;
     try {
       await downloadImage(args);
-      onShare?.();
+      onShare?.('image');
       label.textContent = '已下载';
-      clearTimeout(btn.timer);
-      btn.timer = setTimeout(() => (label.textContent = '分享'), 2000);
+      clearTimeout(label.timer);
+      label.timer = setTimeout(() => (label.textContent = '分享'), 2000);
     } catch (e) {
       console.warn('[dsp-handcraft] 图片没画出来', e);
     } finally {
       delete btn.dataset.working;
-      btn.disabled = !get();
     }
   });
 }

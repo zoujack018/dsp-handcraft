@@ -279,7 +279,6 @@ const FACTORY_KIND = {
   2308: 'refinery',
   2310: 'collider',
   2901: 'lab', 2902: 'lab',
-  2101: 'store', 2102: 'store', 2106: 'store', // 箱子供货时储物仓、储液罐当工厂排进行里（几何见 STORE_GEOMETRY）
 };
 
 /**
@@ -287,8 +286,8 @@ const FACTORY_KIND = {
  * 赤道那区让开了带边上 15 行（最窄 0.918），换得少，见 ZONE_GEOMETRY_EQUATOR；中纬、高纬、极地用这一套（极地最窄的 0.829 也够）。化工厂、量子化工厂隔 8（建造盒宽 6.61，要格宽 ≥ 0.826，量子化工厂和化工厂一样大，game-rules 第 35 条），
  * 两边各空 1 列（本体按 9 列占格子：东边建造盒到 +3.42，带子的碰撞球要离开 0.18 格）；原油精炼厂隔 4（宽 2.79）；
  * 对撞机隔 10（宽 8.20、往西偏 0.56），本体按 11 列占格子（西边建造盒到 −4.66，西边那列放带子会撞），块左边空 1 列；
- * 研究站隔 6（宽 4.46，隔 5 要 0.891，赤道带 27° 以北就撞），右边空的那列夹带也用；大型储物仓隔 6（宽 4.66）。
- * 熔炉隔 3（要 0.769）、制造台隔 4（要 0.760）、小型储物仓、储液罐不用换。块和块交界照建造盒另补空列（graph.js 的 latL / latR，layout/positions.js）
+ * 研究站隔 6（宽 4.46，隔 5 要 0.891，赤道带 27° 以北就撞），右边空的那列夹带也用。
+ * 熔炉隔 3（要 0.769）、制造台隔 4（要 0.760）不用换。块和块交界照建造盒另补空列（graph.js 的 latL / latR，layout/positions.js）
  */
 const ZONE_GEOMETRY = {
   2309: { pitch: 8, center: 4, trailing: 1, bodyWidth: 9 },
@@ -297,18 +296,16 @@ const ZONE_GEOMETRY = {
   2310: { pitch: 10, center: 6, trailing: 2, bodyWidth: 11 },
   2901: { pitch: 6 },
   2902: { pitch: 6 },
-  2102: { pitch: 6 },
 };
 /**
  * 赤道（南北纬 23.4° 以内，最窄 0.918）：研究站隔 5（要 0.891）、对撞机隔 9（0.911）、制造台右边紧挨熔炉（0.892）、电力感应塔进制造台的缝（0.879）都还行；
  * 化工厂隔 8（隔 7 要 0.944），右边空一列（东边建造盒到 +3.42，那列的带子、塔离中心 4 格刚够）；精炼厂隔 4（隔 3 要 0.930），右边空一列；
- * 对撞机西边那列放带子要离中心 6 格（建造盒到 −4.66），本体按 11 列占格子、块左边空 1 列、右边空 3 列（中心 6，块宽 9n + 3）；大型储物仓隔 6
+ * 对撞机西边那列放带子要离中心 6 格（建造盒到 −4.66），本体按 11 列占格子、块左边空 1 列、右边空 3 列（中心 6，块宽 9n + 3）
  */
 const ZONE_GEOMETRY_EQUATOR = {
   2309: { pitch: 8 },
   2308: { pitch: 4 },
   2310: { pitch: 9, center: 6, trailing: 3, bodyWidth: 11 },
-  2102: { pitch: 6 },
 };
 /**
  * 极地（最窄 0.829）再加的：带子紧挨制造台（离中心 2 格）要格宽 ≥ 0.852，极地不够，制造台按本体 5 列占格子（两台中间那 1 格缝不走带子），
@@ -326,7 +323,7 @@ export function factory(id, latitude = 'equator', zone = null) {
   if (!kind) throw new Error(`未知工厂 ID ${id}`);
   const it = ITEMS.get(id);
   const high = !zone && latitude === 'high' ? GEOMETRY_HIGH_LATITUDE[id] : null;
-  const base = kind === 'store' ? STORE_GEOMETRY[id] : { ...FACTORY_GEOMETRY[kind], ...GEOMETRY_BY_ID[id], ...high };
+  const base = { ...FACTORY_GEOMETRY[kind], ...GEOMETRY_BY_ID[id], ...high };
   const geo = zone ? { ...base, ...(zone === 'equator' ? ZONE_GEOMETRY_EQUATOR : ZONE_GEOMETRY)[id], ...(zone === 'polar' ? POLAR_GEOMETRY[id] : null) } : base;
   return { id, name: it.name, speed: it.speed, kind, ...geo, bodyHeight: (geo.bodyBelow ?? 1) + (geo.bodyAbove ?? 1) + 1, ...(zone ? { zone } : id in GEOMETRY_HIGH_LATITUDE ? { latitude: high ? 'high' : 'equator' } : null) };
 }
@@ -689,37 +686,13 @@ export function slotPoint(g, side, off) {
  */
 export const BYPRODUCT = 100000;
 /**
- * 箱子供货时同一种原料按用料的工厂组分成几组仓（plan/storage.js 的 storeUnits），第 k 组（k ≥ 1）在生产图里的编号是
- * 「真实编号 + STORE_COPY × k」，各走各的带；baseItem 换回原来的编号（页面画图、喷不喷按它）
+ * 同一种副产物有几组工厂在出时（plan/graph.js 的 byKey），第 k 组（k ≥ 1）在生产图里的编号是
+ * 「BYPRODUCT + 真实编号 + STORE_COPY × k」，各走各的带；baseItem 换回原来的编号（页面画图、喷不喷按它）
  */
 export const STORE_COPY = 1000000;
 export const realItem = (id) => id % BYPRODUCT;
 export const baseItem = (id) => (id >= STORE_COPY ? id % STORE_COPY : id);
 
-/**
- * 每种物品一格能放几个（储物仓按这个算装得下多少），来自原版游戏的物品表导出（github.com/dsp2b/dsp2b 的
- * data/itemProtoSet.json，GPL-3.0；和 ProjectGenesis 的 items_vanilla.json 对过，只差那个 MOD 改过的 3 种）。
- * 黑雾引力透镜（1211，0.10.35 新出的）那份里没有，按引力透镜的 100 算（推断）。
- */
-export const STACK_SIZE = {
-  1000: 20, 1001: 100, 1002: 100, 1003: 100, 1004: 100, 1005: 100, 1006: 100, 1007: 20, 1011: 50, 1012: 50, 1013: 50, 1014: 50,
-  1015: 50, 1016: 50, 1030: 100, 1031: 500, 1101: 100, 1102: 200, 1103: 100, 1104: 100, 1105: 100, 1106: 100, 1107: 100, 1108: 100,
-  1109: 100, 1110: 100, 1111: 100, 1112: 100, 1113: 100, 1114: 20, 1115: 100, 1116: 20, 1117: 100, 1118: 100, 1119: 100, 1120: 20,
-  1121: 20, 1122: 20, 1123: 100, 1124: 100, 1125: 100, 1126: 100, 1127: 100, 1128: 100, 1129: 100, 1130: 100, 1131: 1000, 1141: 200,
-  1142: 200, 1143: 200, 1201: 200, 1202: 200, 1203: 100, 1204: 100, 1205: 100, 1206: 100, 1208: 100, 1209: 100, 1210: 100, 1301: 200,
-  1302: 200, 1303: 200, 1304: 200, 1305: 200, 1401: 200, 1402: 200, 1403: 20, 1404: 200, 1405: 200, 1406: 100, 1407: 200, 1501: 200,
-  1502: 100, 1503: 20, 1601: 100, 1602: 100, 1603: 100, 1604: 100, 1605: 100, 1606: 100, 1607: 100, 1608: 100, 1609: 100, 1610: 100,
-  1611: 100, 1612: 100, 1613: 100, 1801: 30, 1802: 30, 1803: 30, 1804: 50, 2001: 300, 2002: 300, 2003: 300, 2011: 200, 2012: 200,
-  2013: 200, 2014: 200, 2020: 50, 2030: 100, 2040: 50, 2101: 50, 2102: 50, 2103: 10, 2104: 10, 2105: 10, 2106: 50, 2107: 50,
-  2201: 100, 2202: 100, 2203: 50, 2204: 50, 2205: 50, 2206: 50, 2207: 50, 2208: 20, 2209: 20, 2210: 20, 2211: 50, 2212: 30,
-  2213: 50, 2301: 50, 2302: 50, 2303: 50, 2304: 50, 2305: 50, 2306: 30, 2307: 20, 2308: 30, 2309: 30, 2310: 20, 2311: 30,
-  2312: 10, 2313: 50, 2314: 30, 2315: 50, 2316: 30, 2317: 30, 2318: 50, 2319: 50, 2901: 50, 2902: 50, 3001: 50, 3002: 50,
-  3003: 50, 3004: 50, 3005: 50, 3006: 50, 3007: 20, 3008: 20, 3009: 20, 3010: 20, 5001: 200, 5002: 50, 5003: 200, 5101: 100,
-  5102: 100, 5103: 100, 5111: 50, 5112: 50, 5201: 200, 5202: 100, 5203: 100, 5204: 50, 5205: 50, 5206: 100, 6001: 200, 6002: 200,
-  6003: 200, 6004: 200, 6005: 200, 6006: 200,
-  1211: 100,
-};
-export const stackSize = (id) => STACK_SIZE[realItem(id)] ?? 100;
 // 储物仓、储液罐、物流配送器（实测，game-rules 第 30 条；参考图 test/fixtures/ref-box.bp.txt）。
 // 分拣器口（建筑自己坐标，朝北，编号照制造台）：大型仓长边各三个、短边各一个；小型仓每边三个，南边 6、8 号和东、西两边的角口
 // （5、9、11 号）是照北边对称推断的（独立检查用到时提醒）。储液罐不用分拣器，带子直接接四边的口（北 0、东 1、南 2、西 3）。
@@ -731,8 +704,6 @@ export const BOX_SLOT = {
   2102: { 0: [-1, 0.874], 1: [0, 0.874], 2: [1, 0.874], 4: [1.894, 0], 6: [1, -0.874], 7: [0, -0.874], 8: [-1, -0.874], 10: [-1.894, 0] },
 };
 export const TANK_PORT = { 0: [0, 1.11], 1: [1.15, 0], 2: [0, -1.11], 3: [-1.15, 0] };
-/** 储液罐北、南口出来的两节带子（照参考图）：口上那节在中心外 1.113 格、高 0.0037，下一节在外 1.987 格、高 0.0117，再下一节才落到外 3 格的整格上 */
-export const TANK_STUB = { port: 1.113, mid: 1.987, zPort: 0.0037, zMid: 0.0117 };
 /**
  * data/Buildings.json 里没有的建筑的模型号（从用户蓝图里读的：test/fixtures、out/one-tower/ref 共 115 张，2026/12/05）。
  * 蓝图里模型号写 0 或写错，游戏贴图生成预览时崩（BlueprintUtils.InitBuildPreviewByBPData 报 NullReferenceException，用户 12/05 实测）。
@@ -741,26 +712,14 @@ export const TANK_STUB = { port: 1.113, mid: 1.987, zPort: 0.0037, zMid: 0.0117 
 export const EXTRA_MODELS = { 2212: [68], 2040: [257], 2401: [664], 2107: [371], 2106: [121], 2102: [52], 2204: [54], 2314: [119], 2020: [38, 39, 40] };
 export const STORE_BODY = { 2101: { w: 2.4, h: 2.4, lift: 2, cap: 30 }, 2102: { w: 4.4, h: 2.4, lift: 3, cap: 60 }, 2106: { w: 3.5, h: 3.5, lift: 3 } };
 export const DISTRIBUTOR_LIFT = { 2101: 1.875, 2102: 2.981 };
-/**
- * 箱子供货时储物仓当工厂排进生产行里（game-rules 第 30 条）：小型仓碰撞体 2.4×2.4 和电弧熔炉一样，宽 3、隔 3（实测隔 3 能放），
- * 上下各三个口（北 0 1 2、南 8 7 6，左中右）；大型仓 4.4×2.4，宽 5、隔 5（推断：照小型仓隔 3 留的 0.6 格），长边各三个口。
- * 一叠算一台，levelZ 是叠一层抬多高。
- * 储液罐（液体原料）：碰撞体按 3.5×3.5（推断：两个隔 3 还撞），上下各占 2 行，带子落在离罐中心 3 格那条（罐口出来的两节见 TANK_STUB），
- * 宽 5、隔 5（推断，隔 4 没测）；上下各一个口（北 0、南 2），不用分拣器
- */
-const STORE_GEOMETRY = {
-  2101: { bodyWidth: 3, bodyBelow: 1, bodyAbove: 1, edgeBelow: 1, edgeAbove: 1, edgeShiftBelow: 0, trailing: 0, pitch: 3, center: 1, collider: [2.4, 2.4], supported: true, slots: SLOTS_3x3, slotPos: BOX_SLOT[2101], levelZ: STORE_BODY[2101].lift },
-  2102: { bodyWidth: 5, bodyBelow: 1, bodyAbove: 1, edgeBelow: 1, edgeAbove: 1, edgeShiftBelow: 0, trailing: 0, pitch: 5, center: 2, collider: [4.4, 2.4], supported: true, slots: SLOTS_3x3, slotPos: BOX_SLOT[2102], levelZ: STORE_BODY[2102].lift },
-  2106: { bodyWidth: 5, bodyBelow: 2, bodyAbove: 2, edgeBelow: 2, edgeAbove: 2, edgeShiftBelow: 0, trailing: 0, pitch: 5, center: 2, collider: [3.5, 3.5], supported: true, slots: { bottom: { 0: 2 }, top: { 0: 0 } }, slotPos: { 0: [0, TANK_STUB.port], 2: [0, -TANK_STUB.port] }, levelZ: STORE_BODY[2106].lift },
-};
-/** 液体（同一份物品表的 IsFluid）：箱子供货时用储液罐直接接带，不用储物仓 */
+/** 液体（同一份物品表的 IsFluid） */
 export const FLUIDS = new Set([1000, 1007, 1114, 1116, 1120, 1121]); // 水、原油、精炼油、硫酸、氢、重氢
 /** 精炼厂只排等离子精炼：X 射线裂解、重整精炼的原料里有自己的产物，排不了 */
 const REFINERY_RECIPES = new Set([16]);
 const kindOk = (f, recipeId) => !!FACTORY_GEOMETRY[FACTORY_KIND[f]]?.supported && (FACTORY_KIND[f] !== 'refinery' || REFINERY_RECIPES.has(recipeId));
 const isSupported = (r) => r.factories.some((f) => kindOk(f, r.id));
-/** 这道配方在这种工厂里能不能排（储物仓这类按几何表；精炼厂只认等离子精炼） */
-export const plannable = (recipeId, factoryId) => (FACTORY_KIND[factoryId] === 'store' ? true : kindOk(factoryId, recipeId));
+/** 这道配方在这种工厂里能不能排（精炼厂只认等离子精炼） */
+export const plannable = (recipeId, factoryId) => kindOk(factoryId, recipeId);
 /**
  * 计算器默认用哪个配方做这种物品：编号最小的单产物配方（不管工厂排不排得了）；
  * 没有单产物配方时，才用「这种物品是第一个产物、工厂排得了、原料里没有它自己」的带副产物配方（比如反物质只能用质能储存，同时出氢）。

@@ -20,6 +20,7 @@ import { scoreLayout, preLegFloor, preLegSorterFloor, preLegWantFloor, preLegEle
 import { powerHoles } from './layout/powerholes.js';
 import { BELT_SPEED } from '../gamedata.js';
 import { productCap } from './piling.js';
+import { WORK } from './work.js';
 
 export { STATION_SIZE, TRUNK, STATION_COLS, STATION_SLOTS } from './layout/shared.js';
 
@@ -55,7 +56,8 @@ export const DEFAULTS = {
   maxAspect: null, // 长宽比上限，null 表示不限制
   maxWidth: null, // 宽度上限（格），比如 25/50/100，贴合星球纬度方向铺蓝图；超出按不可行处理
   maxHeight: null, // 长度上限（格，y 方向），比如 25/50/100；超出按不可行处理
-  // 细长硬罚分（默认关，网页和考卷的三档都开）：没设宽、长、长宽比上限时，长边超过短边 4 倍（layout/shared.js 的 LANKY_RATIO）的按不可行重罚（penalty.lanky，layout/score.js）；
+  // 细长硬罚分（默认关，网页和考卷的三档都开）：没设宽、长、长宽比上限时，长边超过短边 4 倍（layout/shared.js 的 LANKY_RATIO）的按不可行重罚（penalty.lanky，layout/score.js），
+  // 长边不超过 64 格的小图不算（shared.js 的 LANKY_FREE_LONG）；
   // 排版内核、主干内核的初始解去掉注定细长的行宽（shared.js 的 lankyWidth）
   lankyHard: false,
   headroom: 1.15, // 分拣器速度至少比平均需求高这么多，不够就并排加一根
@@ -72,10 +74,8 @@ export const DEFAULTS = {
   // 同一种原料的几个入口挨在一起：侧边总线，口都在右边布局外最外那一列、相邻几行，每条带在外面各占一列竖着走到自己那段的行
   // （layout/ports.js、layout/elevation.js；都挤在边缘一列的话高架层不够用）
   groupPorts: true,
-  // 出入口都在左边（箱子供货的左侧仓列模式）：原料从左边进、成品从左边出，和靠左侧站列一样的方向约束
-  leftPorts: false,
   // 不用原地升降（没解锁「超级磁场发生器」）：高架的升降都换成每格升降半层的坡（layout/elevation.js 的 rampLegs，game-rules 第 38 条）；
-  // 不做高架落地（plan/ground.js），接物流站、仓组、翘曲器的线只走地面，还剩原地升降的（喷涂）按不可行
+  // 不做高架落地（plan/ground.js），接物流站、翘曲器的线只走地面，还剩原地升降的（喷涂）按不可行
   noLift: false,
   longFrom: 24, // 高架段超过这么长（格）的部分
   longWeight: 1, // 每格再多计这么多（为一种子材料拉跨半张图的长带）
@@ -129,6 +129,7 @@ export function sorterStackOf(ro = {}) {
  * @param {Record<string, {gid: string, n: number}>|null} blocks 块的定义；为空时每个组整组一个块
  */
 export function route(graph, rows, options = {}, pads = {}, blocks = null, streets = []) {
+  WORK.route++;
   const opt = { ...DEFAULTS, ...options, penalty: { ...DEFAULTS.penalty, ...(options.penalty || {}) } };
   // 接物流站时进出站的带子都挤在主干走廊里竖直走，多给两层高架
   if (options.station && options.maxLevel == null) opt.maxLevel = 6;
@@ -150,6 +151,13 @@ function elevAsk(c, nDead) {
   c.elevRejected = f;
   return true;
 }
+
+/**
+ * 最近一次 route() 第一遍排的时候在哪一问被提前拒绝：1 高架之前那一问（preLegFloor），2 补上分拣器位那一问（preLegWantFloor），
+ * 0 没在这两问被拒（往后被拒、算完了都是 0）。只给工作量的账（place.js 的 runRound，routeOptions.workStats）读：这两问在
+ * earlySorters 的自适应开关之前，拒不拒只看排法、当前代价、温度和偷看的随机数，同样的搜索每次一样
+ */
+export let routeStage = 0;
 
 /** 排一遍：holePlan 是要挖的配电站空位（第二遍才有） */
 function layout(graph, rows, options, opt, pads, blocks, streets, holePlan) {
@@ -184,12 +192,19 @@ function layout(graph, rows, options, opt, pads, blocks, streets, holePlan) {
   placeTracks(c);
   placePorts(c);
   // 退火提前拒绝：高架（约占 route 一半时间）之前按最终代价的下限问一次退火要不要拒（score.js 的 preLegFloor，算不了时 null）
+  if (holePlan === null) routeStage = 0;
   const floorPre = preLegFloor(c);
-  if (floorPre !== null && opt.rejectFloor(floorPre)) return { rejected: true, cost: floorPre };
+  if (floorPre !== null && opt.rejectFloor(floorPre)) {
+    if (holePlan === null) routeStage = 1;
+    return { rejected: true, cost: floorPre };
+  }
   // 再补上分拣器位、够不着、太慢问一次（score.js 的 preLegWantFloor）。放在下面自适应开关的计时之前
   if (floorPre !== null) {
     const floorWant = preLegWantFloor(c);
-    if (floorWant !== null && opt.rejectFloor(floorWant)) return { rejected: true, cost: floorWant };
+    if (floorWant !== null && opt.rejectFloor(floorWant)) {
+      if (holePlan === null) routeStage = 2;
+      return { rejected: true, cost: floorWant };
+    }
   }
   // earlySorters：分拣器挪到高架之前排，加上它的惩罚和长度代价再问一次（score.js 的 preLegSorterFloor），没拒就留给 scoreLayout 用。
   // 挪不挪按线自适应（earlyArm）

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { sitePage, calcPage, viewerPage, seedPage, tipsPage, recipesPage, tipsMarkdown, recipesMarkdown, llmsTxt, sitemap, robots, LANGS, TIPS_LANGS, RECIPE_LANGS, MD_LANGS } from './site.js';
-import { MAINTAINED } from './src/i18n/langs.js';
+import { MAINTAINED, AUTO } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
 
@@ -37,8 +37,9 @@ const bundle = async (entry, define = {}) => {
 };
 
 const workerSrc = await bundle('web/src/worker.js');
-// 封存的语言（不在 MAINTAINED 里的）翻不全的整段显示英文：语言包里带上英文那套当 fallback（同开发仓库 tools/build-web.js）
-const frozen = (lang) => !MAINTAINED.includes(lang);
+// 封存的语言（不在 MAINTAINED 里的）翻不全的整段显示英文：语言包里带上英文那套当 fallback（同开发仓库 tools/build-web.js）。
+// 按字形转的（AUTO：繁体中文）不会翻不全，不带英文
+const frozen = (lang) => !MAINTAINED.includes(lang) && !AUTO.includes(lang);
 // 计算器的语言包：每种外语一份，只带那种语言的词典（封存的另带英文的）（同开发仓库 tools/build-web.js 的 calcLangEntry）
 const calcLangEntry = (lang) => ({
   stdin: {

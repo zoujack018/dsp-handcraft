@@ -1970,7 +1970,6 @@ function towerModel({ d, pw, g, r, mr, o, machines, units, width, height, sx, sy
     stubs: [],
     routes,
     devices: [...d.coaters.map((c) => ({ x: X(c.x), y: Y(c.y), kind: 'coater' })), ...d.pilers.map((pl) => ({ x: X(pl.x), y: Y(pl.y), kind: 'piler' }))],
-    stores: [],
     streets: [],
     trunk: null,
   };

@@ -16,6 +16,7 @@ import { portRays, zoneEw } from './layout/shared.js';
 import { chainTiles } from '../emit/blueprint.js';
 import { inDiskBand } from '../rules/power.js';
 import { STATION_PORTS } from '../rules/station.js';
+import { WORK } from './work.js';
 
 export const CELL_M = 1.2566;
 export const POWER = {
@@ -176,12 +177,6 @@ function mark(L, rowGaps, power, occ, T, skipStubs = false, keepStubs = null) {
   // 增产剂带（多半在高架上，塔也不能放在它下面）；喷涂机、自动集装机都要通电
   for (const pl of L.proLines || []) cells(pl.cells);
   for (const d of [...(L.coaters || []), ...(L.pilers || [])]) put(T, d.x, d.y, L.coaters?.includes(d) ? '喷涂机' : '自动集装机', NOBID);
-  // 箱子供货的储物仓、储液罐（plan/storage.js）：那一块地不放设施；仓口的分拣器、仓顶的物流配送器要通电（配送器要电是推断）
-  for (const b of L.stores || []) {
-    for (let x = b.rect[0]; x <= b.rect[2]; x++) for (let y = b.rect[1]; y <= b.rect[3]; y++) add(x, y);
-    for (const so of b.sorters) put(T, so.p0[0], so.p0[1], '分拣器', NOBID); // p0 是取料端
-    if (b.dist) for (const [x, y] of b.boxes) put(T, x, y, '物流配送器', NOBID);
-  }
   // 物流站占 7×7，外面还有 1 格碰撞圈（只挡卫星配电站，按 9×9 算），自己也耗电
   for (const st of L.stations || []) {
     const c = power === 2212 ? STATION_CLEAR : 3;
@@ -206,7 +201,6 @@ function mark(L, rowGaps, power, occ, T, skipStubs = false, keepStubs = null) {
     const hi = Math.max(edge, seg.y);
     for (let y = lo + 1; y < hi; y++) add(s.col, y);
     // 覆盖按取料端算，和独立检查一致：进料取带子那头，出料取工厂那头（化工厂下侧落点带 0.284 的小数，研究站、对撞机的分拣器对齐槽位的 x）
-    if (s.stub) continue; // 储液罐口那截是带子，不用电
     const pt = slotPoint(p.g, s.side, s.col - s.cx);
     put(T, s.cx + pt.dx, s.io === 'in' ? seg.y : L.rowCy[p.row] + pt.dy, '分拣器', s.bid);
   }
@@ -527,6 +521,9 @@ export function placePower(L, type, opt = {}) {
   const inner = [];
   const b0 = bounds(W, H, { left: 0, right: 0, bottom: 0, top: 0 });
   for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (freeIn(x, y, b0)) inner.push({ x, y });
+  WORK.power++;
+  WORK.powerCells += W * H;
+  WORK.powerCands += inner.length;
   const need = new Set(targets.map((_, i) => i));
   // 搜索时在行里挪开工厂挖出来的配电站空位（layout/powerholes.js）都放上、后面也不删：空位是为它挪的，不放就白留一段缝；
   // 还没覆盖的再在所有空地里挑

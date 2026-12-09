@@ -68,7 +68,6 @@
   --u-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E");
   --u-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E"); /* 名字后面的小箭头：10 像素见方，线粗 1.5 像素（照 24 格画的 chevron 缩到这么小线太细） */
   --u-lang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); /* 文A，同蓝图生成器页头 */
-  --u-book: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10.5 5 8 4.5 3.5 4.5v14c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-14C16 4.5 13.5 5 12 6.5ZM12 6.5v14'/%3E%3C/svg%3E"); /* 打开的书：游戏机制页，同蓝图生成器页头 */
   --u-share: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); /* 方框里往上的箭头：分享，同蓝图生成器页头 */
 }
 </style>
@@ -120,7 +119,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .i-sun { --i: var(--u-sun); }
 .i-moon { --i: var(--u-moon); }
 .i-lang { --i: var(--u-lang); }
-.i-book { --i: var(--u-book); }
 .i-share { --i: var(--u-share); }
 .i-down { --i: var(--u-caret); }
 .i-alert { --i: var(--u-alert); }
@@ -153,7 +151,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .tool-pick:hover, .tool-pick[aria-expanded="true"] { background: var(--strip-hover); }
 .tool-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tool-pick .i-down { width: 10px; height: 10px; margin-left: -2px; color: var(--text-3); }
-html:not([lang="zh-CN"]):not([lang="ja"]) .tool-pick { padding-right: 2px; } html:not([lang="zh-CN"]):not([lang="ja"]) .tool-pick .i-down { margin-left: -4px; } /* 词间有空格的语言名字长：小箭头贴着名字，少截一点 */
+html:not(:lang(zh)):not([lang="ja"]) .tool-pick { padding-right: 2px; } html:not(:lang(zh)):not([lang="ja"]) .tool-pick .i-down { margin-left: -4px; } /* 词间有空格的语言名字长：小箭头贴着名字，少截一点 */
 /* 语言：在名字右边（同蓝图生成器），按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），菜单同页面上别的下拉 */
 .lang-wrap { position: relative; display: inline-flex; flex: none; margin-left: auto; }
 .lang-pick .ico { width: 18px; height: 18px; }
@@ -183,7 +181,7 @@ html:not([lang="zh-CN"]):not([lang="ja"]) .tool-pick { padding-right: 2px; } htm
 .plan.drop-on { color: var(--text); background: var(--accent-soft); }
 .plan-add { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: 4px; padding: 0; color: var(--text-3); background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
 .plan-add:hover { color: var(--text); background: var(--strip-hover); }
-/* 最右边：切换原版、深浅色（同原版计算器页头那两个） */
+/* 最右边：分享（放进 DSQ 的那份前面还有切换原版） */
 .strip-end { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 max(32px, calc((100% - 1760px) / 2 + 32px)) 0 12px; } /* 同上，跟内容的右边对齐 */
 .strip-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font-size: 13px; color: var(--text-2); text-decoration: none; white-space: nowrap; background: transparent; border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
 .strip-btn:hover { color: var(--text); background: var(--strip-hover); }
@@ -269,6 +267,7 @@ html.boot .app, html.boot .plans-row { visibility: hidden; } /* 网慢时 calc.j
 .links :is(a, button) { color: inherit; text-decoration: none; }
 .links button { padding: 0; font-size: inherit; line-height: inherit; background: none; border: 0; cursor: pointer; } /* 深浅色：和「源代码」一样的字 */
 .links :is(a, button):hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; } /* 繁体：汉字照繁体字体的字形画 */
 html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; } /* 日文：字体换成日文的 */
 html[lang="ko"] { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; } /* 韩文：谚文用韩文字体（简中字体没有） */
 
@@ -702,14 +701,14 @@ html.i18n-wait body { visibility: hidden; }
 .faq details > p:last-child { margin-bottom: 14px; }
 html.lang-other .about { display: none; }
 /* 英文的名字长：页头不写「戴森球计划」那行小字，目标名两行，挑目标的格子按词折行 */
-html:not([lang="zh-CN"]):not([lang="ja"]) .lang-pick { padding: 0 7px; } html:not([lang="zh-CN"]):not([lang="ja"]) .lang-pick span { display: none; } /* 词间有空格的语言名字长：语言按钮只留图标（悬停、读屏是语言名），名字放得下 */
-html:not([lang="zh-CN"]):not([lang="ja"]) .brand { gap: 5px; }
-html:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { font-size: 14px; letter-spacing: -0.015em; }
-html[lang="ru"]:not([lang="zh-CN"]):not([lang="ja"]) .brand h1 { font-size: 13px; } /* 俄文的名字（Калькулятор производства）再小一号才放得下（选择器写得和上面那条一样具体，才盖得住） */
-html:not([lang="zh-CN"]):not([lang="ja"]) .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问号 */
-@media (max-width: 640px) { html:not([lang="zh-CN"]):not([lang="ja"]) .tool-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* 手机：名字太长，页头让给页面标签，名字按钮只留 logo 和小箭头（读屏还念名字） */
-html:not([lang="zh-CN"]):not([lang="ja"]) .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 13px; line-height: 16px; }
-html:not([lang="zh-CN"]):not([lang="ja"]) .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; }
+html:not(:lang(zh)):not([lang="ja"]) .lang-pick { padding: 0 7px; } html:not(:lang(zh)):not([lang="ja"]) .lang-pick span { display: none; } /* 词间有空格的语言名字长：语言按钮只留图标（悬停、读屏是语言名），名字放得下 */
+html:not(:lang(zh)):not([lang="ja"]) .brand { gap: 5px; }
+html:not(:lang(zh)):not([lang="ja"]) .brand h1 { font-size: 14px; letter-spacing: -0.015em; }
+html[lang="ru"]:not(:lang(zh)):not([lang="ja"]) .brand h1 { font-size: 13px; } /* 俄文的名字（Калькулятор производства）再小一号才放得下（选择器写得和上面那条一样具体，才盖得住） */
+html:not(:lang(zh)):not([lang="ja"]) .go-2 { padding: 0 34px 0 8px; } /* 字长：让开右边的问号 */
+@media (max-width: 640px) { html:not(:lang(zh)):not([lang="ja"]) .tool-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* 手机：名字太长，页头让给页面标签，名字按钮只留 logo 和小箭头（读屏还念名字） */
+html:not(:lang(zh)):not([lang="ja"]) .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 13px; line-height: 16px; }
+html:not(:lang(zh)):not([lang="ja"]) .tile .nm { word-break: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; }
 html[lang="ja"] .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; font-size: 13px; line-height: 16px; } /* 日文：目标卡片的名字折成两行，不截成「電磁マト…」 */
 html[lang="ja"] .tile .nm { font-size: 10px; line-height: 12px; }
 </style>
@@ -731,23 +730,29 @@ html #lang-hint .hint-x { color: #b4b4b8; }
    公开网站的各个入口（web/site.js 的 calcPage）打包时填上 ALT（{ 语言: 那种语言入口的相对地址 }，语言按钮跳过去）、GEN 和 VIEW（同语言的蓝图生成器、蓝图预览器，相对这一页） */
 (function () {
   var LANG = /*__LANG__*/'auto';
-  var LANGS = { zh: 'zh-CN', en: 'en', fr: 'fr', de: 'de', ja: 'ja', ko: 'ko', es: 'es', ru: 'ru' };
+  var LANGS = { zh: 'zh-CN', 'zh-hant': 'zh-Hant', en: 'en', fr: 'fr', de: 'de', ja: 'ja', ko: 'ko', es: 'es', ru: 'ru' };
   window.dsphcLangs = LANGS;
   window.dsphcAlt = /*__ALT__*/null;
   window.dsphcGen = /*__GEN__*/'generator.html';
   window.dsphcView = /*__VIEW__*/'viewer.html';
   var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'zh'];
   var zhUser = false;
+  var zhFirst = null; // 浏览器的语言里排最前的那种中文：繁体（zh-TW、zh-HK、zh-MO、zh-Hant）是 'zh-hant'，别的是 'zh'
   var pref = null; // 浏览器的语言里排最前、页面也有的那种
   for (var i = 0; i < ls.length; i++) {
-    var c = String(ls[i]).toLowerCase().split('-')[0];
-    if (c === 'zh') zhUser = true;
+    var full = String(ls[i]).toLowerCase();
+    var c = full.split('-')[0];
+    if (c === 'zh') {
+      zhUser = true;
+      if (/^zh-(hant|tw|hk|mo)\b/.test(full)) c = 'zh-hant';
+      if (!zhFirst) zhFirst = c;
+    }
     if (!pref && LANGS[c]) pref = c;
   }
   var l = null;
   try { l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('dsphc-lang'); } catch (e) {}
   var chosen = !!(l && LANGS.hasOwnProperty(l));
-  if (!chosen) l = LANG === 'auto' ? (zhUser ? 'zh' : pref || 'en') : LANGS.hasOwnProperty(LANG) ? LANG : 'zh';
+  if (!chosen) l = LANG === 'auto' ? (zhUser ? (LANGS[zhFirst] ? zhFirst : 'zh') : pref || 'en') : LANGS.hasOwnProperty(LANG) ? LANG : 'zh';
   window.dsphcLang = l;
   var h = document.documentElement;
   if (h.lang !== LANGS[l]) { // 入口照记过的选择出别的语言：标题换成那种语言的（web/site.js 写在 data-title-语言 上），页面底下这个入口语言的简介不显示
@@ -764,9 +769,9 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   addEventListener('load', function () { setTimeout(function () { document.documentElement.classList.remove('boot'); }, 1500); });
   // 网站的中文入口，浏览器语言里没有中文、自己也没选过：页面照旧是中文（搜索引擎抓到的和网址说的是同一种语言），
   // 底下浮一条去浏览器那种语言入口的提示（网站没有那种语言的给英文）；dsphcLangHint 是提示要去的语言，不提示是 false
-  var hint = pref && pref !== 'zh' ? pref : 'en';
-  var HINT = { en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], fr: ['Cette page est en chinois.', 'Passer en français', 'Fermer'], de: ['Diese Seite ist auf Chinesisch.', 'Auf Deutsch umschalten', 'Schließen'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'], ko: ['이 페이지는 중국어로 되어 있습니다.', '한국어로 전환', '닫기'], es: ['Esta página está en chino.', 'Cambiar a español', 'Cerrar'], ru: ['Эта страница на китайском.', 'Перейти на русский', 'Закрыть'] }[hint];
-  window.dsphcLangHint = !chosen && l === 'zh' && !zhUser && !!HINT && !!window.dsphcAlt && !!window.dsphcAlt[hint] && window.parent === window && hint;
+  var hint = pref && pref !== 'zh' ? pref : 'en'; // 浏览器的语言里排最前的是繁体中文（zh-TW、zh-HK 这些）的，提示去繁体入口
+  var HINT = { 'zh-hant': ['此頁是簡體中文。', '切換到繁體中文', '關閉'], en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], fr: ['Cette page est en chinois.', 'Passer en français', 'Fermer'], de: ['Diese Seite ist auf Chinesisch.', 'Auf Deutsch umschalten', 'Schließen'], ja: ['このページは中国語です。', '日本語に切り替え', '閉じる'], ko: ['이 페이지는 중국어로 되어 있습니다.', '한국어로 전환', '닫기'], es: ['Esta página está en chino.', 'Cambiar a español', 'Cerrar'], ru: ['Эта страница на китайском.', 'Перейти на русский', 'Закрыть'] }[hint];
+  window.dsphcLangHint = !chosen && l === 'zh' && (!zhUser || pref === 'zh-hant') && !!HINT && !!window.dsphcAlt && !!window.dsphcAlt[hint] && window.parent === window && hint;
   if (window.dsphcLangHint) {
     addEventListener('DOMContentLoaded', function () {
       var tip = document.createElement('div');
@@ -832,7 +837,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 </head>
 <body>
 <header class="strip">
-  <div class="brand"><span class="tool-wrap"><h1><button class="tool-pick" id="tool-btn" type="button" data-act="tool-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="favicon.ico" alt=""><span class="tool-name">量产计算器</span><i class="ico i-down" aria-hidden="true"></i></button></h1><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden><button class="menu-item" type="button" role="menuitem" aria-current="page" data-act="tool-here">量产计算器</button><a class="menu-item" role="menuitem" id="tool-gen" href="generator.html">蓝图生成器</a><a class="menu-item" role="menuitem" id="tool-view" href="viewer.html">蓝图预览器</a><a class="menu-item" role="menuitem" id="tool-seed" href="seed.html">种子查找器</a></div></span><span class="lang-wrap" data-i18n="off"><button class="strip-btn lang-pick" id="lang-btn" type="button" data-act="lang-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ico i-lang" aria-hidden="true"></i><span>中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span></div>
+  <div class="brand"><span class="tool-wrap"><h1><button class="tool-pick" id="tool-btn" type="button" data-act="tool-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="favicon.ico" alt=""><span class="tool-name">量产计算器</span><i class="ico i-down" aria-hidden="true"></i></button></h1><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden><button class="menu-item" type="button" role="menuitem" aria-current="page" data-act="tool-here">量产计算器</button><a class="menu-item" role="menuitem" id="tool-gen" href="generator.html">蓝图生成器</a><a class="menu-item" role="menuitem" id="tool-view" href="viewer.html">蓝图预览器</a><a class="menu-item" role="menuitem" id="tool-seed" href="seed.html">种子查找器</a></div></span><span class="lang-wrap" data-i18n="off"><button class="strip-btn lang-pick" id="lang-btn" type="button" data-act="lang-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ico i-lang" aria-hidden="true"></i><span>简体中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span></div>
   <div class="plans-row">
     <div class="plans" id="plans" role="tablist" aria-label="各个页面"></div>
     <button class="plan-add" type="button" data-act="tab-add" title="添加页面" aria-label="添加页面"><i class="ico i-plus" aria-hidden="true"></i></button>
@@ -840,8 +845,6 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   <div class="strip-end">
     <!-- 原版计算器在站点根目录：只有放进 DSQ 的那份显示（tools/build-web.js --dsq 去掉 hidden） -->
     <a class="strip-btn" id="classic" href="../" title="回到原版计算器" hidden>切换原版</a>
-    <!-- 游戏机制页：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
-    <a class="strip-btn" id="tips-link" href="tips/index.html"><i class="ico i-book" aria-hidden="true"></i><span>游戏机制</span></a>
     <button class="strip-btn" id="share" type="button" data-act="share" hidden><i class="ico i-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
@@ -870,6 +873,8 @@ html #lang-hint .hint-x { color: #b4b4b8; }
     </div>
     <p class="forecast" id="forecast"></p>
     <footer class="links">
+      <!-- 游戏机制页：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
+      <a id="tips-link" href="tips/index.html">游戏机制</a>
       <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">源代码</a>
       <button id="theme" type="button" data-act="theme">深色模式</button>
     </footer>

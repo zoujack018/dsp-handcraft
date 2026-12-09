@@ -201,10 +201,10 @@ export function placePorts(c) {
           leg.edge = gp.x;
         } else {
           // 同一行几条夹带都往近的那边出时，那一列边缘可能没有空格了（portY 找不到会退回压在别的口上）：换到另一边试，
-          // 两边都没有就按走不通罚（出入口都在左边时只试左边）
+          // 两边都没有就按走不通罚
           const y = gapRow(leg);
           let py = portY(leg.edge, y);
-          if (!portOk(leg.edge, y, py) && !opt.leftPorts) {
+          if (!portOk(leg.edge, y, py)) {
             const other = leg.edge === xL ? xR : xL;
             const q = portY(other, y);
             if (portOk(other, y, q)) {
@@ -212,7 +212,7 @@ export function placePorts(c) {
               gp.dout = -gp.dout;
               py = q;
             } else addPenalty('route', P.route, `${c.graph.items.get(leg.itemId).name} 的夹带在边缘找不到出口`, c.itemBids(leg.itemId), leg.itemId, leg.id);
-          } else if (!portOk(leg.edge, y, py)) addPenalty('route', P.route, `${c.graph.items.get(leg.itemId).name} 的夹带在边缘找不到出口`, c.itemBids(leg.itemId), leg.itemId, leg.id);
+          }
           leg.py = py;
           putGround(leg.edge, leg.py);
           if (leg.py !== y) putGround(leg.edge, leg.py + Math.sign(y - leg.py));

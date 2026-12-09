@@ -32,7 +32,7 @@ export const ABOUT = {
         },
         {
           q: '蓝图里用到的建筑我还没解锁，能换吗？',
-          a: ['能。图纸上方那排按钮可以换传送带、分拣器、熔炉、制造台、化工厂、研究站的型号，选喷不喷增产剂，供电用电力感应塔还是卫星配电站，原料和成品走传送带、箱子还是物流站。照你存档里已经解锁的选就行。'],
+          a: ['能。图纸上方那排按钮可以换传送带、分拣器、熔炉、制造台、化工厂、研究站的型号，选喷不喷增产剂，供电用电力感应塔还是卫星配电站，原料和成品走传送带还是物流站。照你存档里已经解锁的选就行。'],
         },
         {
           q: '能喷增产剂吗？',
@@ -95,7 +95,7 @@ export const ABOUT = {
         },
         {
           q: 'I have not unlocked some of the buildings. Can I change them?',
-          a: ['Yes. The buttons above the drawing let you pick the belt, sorter, smelter, assembler, chemical plant and lab, whether to use proliferator, Tesla Towers or Satellite Substations for power, and whether materials come and go by belt, storage or logistics stations. Choose what your save has unlocked.'],
+          a: ['Yes. The buttons above the drawing let you pick the belt, sorter, smelter, assembler, chemical plant and lab, whether to use proliferator, Tesla Towers or Satellite Substations for power, and whether materials come and go by belt or logistics stations. Choose what your save has unlocked.'],
         },
         {
           q: 'Does it support proliferator?',
@@ -3792,3 +3792,9 @@ for (const [lang, [about, tips, site]] of Object.entries(MORE)) {
   if (tips) TIPS[lang] = tips;
   SITE_TEXT[lang] = site;
 }
+// 繁体中文：简介、常见问题、游戏机制页都照简体那份按字形转（web/src/i18n/zh-hant），不另写，简体改了繁体跟着变
+import { toHant } from './src/i18n/zh-hant/index.js';
+import { convertDeep } from './src/i18n/convert.js';
+
+for (const kind of Object.keys(ABOUT)) if (ABOUT[kind].zh) ABOUT[kind]['zh-hant'] = convertDeep(ABOUT[kind].zh, toHant);
+TIPS['zh-hant'] = convertDeep(TIPS.zh, toHant);

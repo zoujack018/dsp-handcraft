@@ -3,6 +3,7 @@
 // 物品前面的 \标记; 在游戏里显示成图标（src/codec/iconTags.js）。外语模式写那种语言：字和物品名是页面那种语言的语言包带来的（web/src/i18n/<语言>/index.js 的 beacon）
 import { ICON_TAG } from '../../src/codec/iconTags.js';
 import { ITEMS, RECIPES, recipesProducing } from '../../src/gamedata.js';
+import { makeConverter, convertDeep } from './i18n/convert.js';
 
 const POWER_ICON = '\\s503;'; // 信号 503：闪电
 // 中文的字；外语的在各语言的语言包里（web/src/i18n/<语言>/beacon.js），{0} 换成数
@@ -38,20 +39,24 @@ function recipeOf(row) {
   return list.length === 1 ? list[0] : null;
 }
 
+const converters = new WeakMap();
+const convertOf = (pack) => converters.get(pack) ?? converters.set(pack, makeConverter(pack.convert)).get(pack);
+
 /**
  * line：
  *   targets [{ id, rate }]；byproducts、inputs [{ id, rate }]；rows [{ id, rate, factory, count, spray: 'extra' | 'speed' | null, recipeId? }] 每组配方；
  *   spray { id, rate } | null；energy（worker 的 energyTexts：maxText、idleText、stations、stationChargeText）；
  *   parts [{ id, count }] 蓝图里数的建筑；size { w, h }；beltless 无带蓝图（多写怎么贴）；
  *   launch { id, rate, by, mw } 发射阵列（src/launch；by 是电磁轨道弹射器或垂直发射井）：名称写「弹射器阵列 · 太阳帆 每分钟几个」，不写配方
- * pack：外语时是那种语言的语言包的 beacon（{ 同 WORDS 的字, names: 中文名 → 译名 }），不给写中文。返回 { name, comment, icon }：icon 是信标标识的物品编号
+ * pack：外语时是那种语言的语言包的 beacon（{ 同 WORDS 的字, names: 中文名 → 译名 }；繁体是 { convert, site }，照中文转），不给写中文。返回 { name, comment, icon }：icon 是信标标识的物品编号
  */
 export function beaconWords(line, pack = null, now = new Date()) {
-  const w = pack ?? WORDS;
+  const cv = pack?.convert ? convertOf(pack) : null; // 繁体：中文那份按字形转
+  const w = cv ? { ...convertDeep(WORDS, cv), site: pack.site ?? WORDS.site } : (pack ?? WORDS);
   const names = pack?.names ?? null;
   const name = (id) => {
     const zh = ITEMS.get(id)?.name ?? String(id);
-    return names?.[zh] ?? zh;
+    return cv ? cv(zh) : (names?.[zh] ?? zh);
   };
   const rate = (x) => `${icon(x.id)}${name(x.id)} ${num(x.rate)}${w.perMin}`;
   const short = (x) => `${icon(x.id) || `${name(x.id)} `}${num(x.rate ?? x.count)}`; // 有图标只写数
@@ -86,10 +91,9 @@ export function beaconWords(line, pack = null, now = new Date()) {
 /** 产线计算结果（src/calc/calculator.js）→ beaconWords 要的 line（不含 parts、size：那两样照蓝图数，见 partsOf） */
 export function lineOfCalc(calc, energy) {
   const made = (u) => calc.flows.reduce((a, f) => (f.from === u.id && f.itemId === u.itemId && !f.byproduct ? a + f.rate : a), 0);
-  const units = calc.units.filter((u) => u.recipeId && !u.store);
+  const units = calc.units.filter((u) => u.recipeId);
   const inputs = new Map();
   for (const r of calc.raw) inputs.set(r.itemId, (inputs.get(r.itemId) ?? 0) + r.rate);
-  for (const u of calc.units) if (u.store?.kind === 'in') inputs.set(u.itemId, (inputs.get(u.itemId) ?? 0) + u.store.rate);
   return {
     targets: calc.targets.map((t) => ({ id: t.itemId, rate: t.rate })),
     byproducts: calc.byproducts.map((b) => ({ id: b.itemId, rate: b.rate })),

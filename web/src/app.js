@@ -3,8 +3,9 @@
 import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE } from './drawing.js';
 import { createViewer } from './viewer.js';
-import { readHandoff, readDefs, OPTION_KEYS } from './handoff.js';
-import { imageAllowed, wireImageShare } from './share-image.js';
+import { readHandoff, readDefs, OPTION_KEYS, shareAllowed } from './handoff.js';
+import { fileNameOf, imageAllowed, wireImageShare, pageLink } from './share-image.js';
+import { encodeShare, decodeShare } from './share-code.js';
 import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
@@ -19,8 +20,8 @@ import { classify } from '../../src/report-codes.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
-const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', warper: '0', full: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, supply: '', dist: '0', stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100 };
-const OPTION_NAMES = ['layout', 'assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'station', 'supply', 'dist', 'pile', 'pilertech', 'power', 'spray', 'warper', 'full', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
+const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', warper: '0', full: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100 };
+const OPTION_NAMES = ['layout', 'assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'station', 'pile', 'pilertech', 'power', 'spray', 'warper', 'full', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
 const STATUS_TEXT = {
   ok: '只用熔炉、制造台和化工厂就能做',
   partial: '产线里有原油精炼厂等，选中后会请你把相关中间产物设为外部供应',
@@ -50,6 +51,7 @@ let flatSeq = 0; // 最近一次让后台出的无带蓝图是第几次
 let flatT0 = 0; // 它什么时候开始出的
 let shownSeq = 0; // 图上这张是第几次出的（复制、点赞、分享记它）
 let copiedSeq = 0; // 复制过的那一次（每次生成只记第一次复制）
+let savedSeq = 0; // 存过文件的那一次（同上，每次生成只记第一次）
 let lastFailed = null; // 这次打开里最近一次失败 { seq, kind, code, params }：下一次生成带上 prev（改了什么），排出来了就清掉
 let reqId = 0;
 const presses = new Map(); // 每套输入点过几次「生成蓝图」：第几次就用第几个种子（worker.js 的 AGAIN_SEED）
@@ -244,13 +246,12 @@ function loadSettings() {
   delete state.maxwidth;
   delete state.maxheight;
   state.lat = latOf(s.lat);
-  // 箱子是左侧一列仓组（side-s / side-l），旧设置里排进行里的那种（box-s / box-l）换过来；「物流方式」的两个子选项记上次选的
-  if (state.supply === 'box-s' || state.supply === 'box-l') state.supply = state.supply.replace('box', 'side');
+  // 箱子供货删了：旧设置里选着箱子的（station 是空的）就是不接物流站的普通物流，箱子那几项不认、存设置时不再带
+  for (const k of ['supply', 'dist', 'boxPick']) delete state[k];
   // 物流站一律放进空地、网页不切块：旧设置里的「靠左侧站列」改回放进空地，
   // 切分的几项和记的「上次选的站位」删掉，存设置时不再带
   if (state.station === 'ils-side') state.station = 'ils';
   for (const k of ['split', 'stitch', 'splitPicked']) delete state[k];
-  state.boxPick = ['side-s', 'side-l'].includes(s.boxPick) ? s.boxPick : state.supply || 'side-s';
   state.stationPick = ['ils', 'pls'].includes(s.stationPick) ? s.stationPick : (state.station === 'pls' ? 'pls' : 'ils');
   // 旧版本存的是物品名和逗号分隔的外部供应
   // 新配方：{ 物品 ID: 配方 ID }，只记开了新配方的物品
@@ -400,8 +401,8 @@ const fullMode = () => towerMode() && document.querySelector('input[name="full"]
 const goalAmount = (t) => (towerMode() ? (fullMode() ? t.stations ?? 1 : t.belts ?? 1) : t.rate);
 /**
  * 换排法：一塔一物页面加 tower-mode（藏掉用不上的选项，「物流方式」只留两种站），目标的输入框换单位；
- * 无带生成加 flat-mode（不搜索、不用箱子，藏搜索力度和箱子存储）。
- * 进一塔一物时还没接物流站的（传送带、箱子）换成上次选的站；进无带生成时选着箱子的换成普通物流
+ * 无带生成加 flat-mode（不搜索，藏搜索力度）。
+ * 进一塔一物时还没接物流站的（传送带）换成上次选的站
  */
 function applyLayout() {
   const consume = consumeMode();
@@ -409,10 +410,8 @@ function applyLayout() {
   document.body.classList.toggle('tower-mode', towerMode());
   document.body.classList.toggle('flat-mode', flatMode());
   const station = document.querySelector('input[name="station"]:checked')?.value;
-  const boxed = !station && !!document.querySelector('input[name="supply"]:checked')?.value;
-  if ((towerMode() && !station) || (flatMode() && boxed)) {
-    setRadio('station', towerMode() ? state.stationPick || 'ils' : '');
-    setRadio('supply', '');
+  if (towerMode() && !station) {
+    setRadio('station', state.stationPick || 'ils');
     readOptions();
     syncLogistics();
     togglePile();
@@ -424,13 +423,21 @@ document.querySelectorAll('input[name="layout"]').forEach((el) => el.addEventLis
   saveSettings();
   renderSpec();
 }));
+/**
+ * 分享链接带来的方案只填在页面上，点了「生成蓝图」才照平常存（用户 2026/12/09：「点了生成才存」）：读进来到点生成之间 holdSettings 为真，
+ * saveSettings 照常跟着改页面，只是不写 localStorage（之间自己改的设置也一起等到点生成；不点就关掉，下次打开还是原来存着的）。
+ * 全站科技（dsphc-tech）读链接时本来就不写，用户自己在顶栏改的照常写
+ */
+let holdSettings = false;
 function saveSettings() {
-  try {
-    const rest = { ...state };
-    delete rest.legacyTarget;
-    localStorage.setItem(STORE, JSON.stringify({ ...rest, ext: [...state.ext], orientPicked: state.orient === 'auto' }));
-  } catch {
-    /* 忽略 */
+  if (!holdSettings) {
+    try {
+      const rest = { ...state };
+      delete rest.legacyTarget;
+      localStorage.setItem(STORE, JSON.stringify({ ...rest, ext: [...state.ext], orientPicked: state.orient === 'auto' }));
+    } catch {
+      /* 忽略 */
+    }
   }
   applyLayout(); // 目标换成、换掉消耗页的阵列时跟着灰掉、放开「排列方案」「搜索力度」
   requestForecast(); // 每一处改设置都经过这里
@@ -484,7 +491,7 @@ const PILL_ICONS = {
 const pillIcon = (name) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${PILL_ICONS[name] ?? ''}</svg>`;
 // 按钮上的图标同计算器那排下拉：选中的那种设备、物流设施的游戏图标；不配电、不增产用那样东西的图标去色调淡（同计算器的「不喷增产剂」）；
 // 只用传送带，或者还没有游戏图标（没有 icons/ 目录）时用线条图标
-const PILL_ITEM = { power: { tesla: 2201, substation: 2212 }, logistics: { box: 2101, station: 2104, ils: 2104, pls: 2103 }, belt: { 1: 2001, 2: 2002, 3: 2003 }, spray: { 1: 1141, 2: 1142, 3: 1143, '1|speed': 1141, '2|speed': 1142, '3|speed': 1143 } };
+const PILL_ITEM = { power: { tesla: 2201, substation: 2212 }, logistics: { station: 2104, ils: 2104, pls: 2103 }, belt: { 1: 2001, 2: 2002, 3: 2003 }, spray: { 1: 1141, 2: 1142, 3: 1143, '1|speed': 1141, '2|speed': 1142, '3|speed': 1143 } };
 const PILL_OFF = { power: 2201, spray: 1141 }; // 不配电：电力感应塔；不增产：增产剂 Mk.I
 function pillIconOf(name, value) {
   const off = PILL_ITEM[name] && !(value in PILL_ITEM[name]) ? PILL_OFF[name] : undefined;
@@ -495,12 +502,12 @@ function pillIconOf(name, value) {
 }
 const legendOf = (field) => field.querySelector('legend').firstChild.textContent.trim(); // 图例后面可能跟着 beta 标
 const pillText = (radio) => radio.nextElementSibling.dataset.pill || radio.nextElementSibling.textContent;
-// 带二级菜单的项：「分拣器」的集装分拣器挂「集装分拣器改良」等级（pilertech），「物流方式」的物流站挂「运输站集装物流」等级（pile）、
-// 箱子存储挂储物仓大小（supply），「研究站」两种都挂「垂直建造」最多叠几层（labstack）。
+// 带二级菜单的项：「分拣器」的集装分拣器挂「集装分拣器改良」等级（pilertech），「物流方式」的物流站挂「运输站集装物流」等级（pile），
+// 「研究站」两种都挂「垂直建造」最多叠几层（labstack）。
 // 等级也是左栏里藏着的一组单选，二级菜单照它生成（藏着的「不用」不列），最上面一行是那组的图例；选一级 = 勾上那一项 + 记下这一级，按钮上的字不变
 const PILL_SUBS = {
   sorter: [{ values: ['2014'], option: 'pilertech' }],
-  logistics: [{ values: ['ils', 'pls'], option: 'pile' }, { values: ['box'], option: 'supply' }],
+  logistics: [{ values: ['ils', 'pls'], option: 'pile' }],
   lab: [{ values: ['2901', '2902'], option: 'labstack' }],
 };
 const subOf = (name, value) => PILL_SUBS[name]?.find((sub) => sub.values.includes(value));
@@ -711,7 +718,7 @@ function pickPill(wrap, value, keepLevel = false) {
   const name = add?.values.includes(value) ? add.field : wrap.dataset.option;
   const radio = document.querySelector(`input[name="${name}"][value="${value}"]`);
   if (radio && !radio.checked) {
-    // 新选上挂着二级菜单的那几项（集装分拣器、物流站、箱子存储、研究站）：等级先调到最高；从二级菜单点的照点的那级
+    // 新选上挂着二级菜单的那几项（集装分拣器、物流站、研究站）：等级先调到最高；从二级菜单点的照点的那级
     const sub = subOf(wrap.dataset.option, value);
     if (!keepLevel && sub) {
       const levels = subLevels(sub.option);
@@ -749,7 +756,7 @@ function closeSub(sub, focusItem) {
   sub.querySelector('[data-value]').setAttribute('aria-expanded', 'false');
   if (focusItem) sub.querySelector('[data-value]').focus();
 }
-/** 二级菜单里选了一级：勾上藏着的等级单选、发 change，再照 pickPill 选上挂着它的那一项（集装分拣器 / 物流站 / 箱子存储 / 研究站） */
+/** 二级菜单里选了一级：勾上藏着的等级单选、发 change，再照 pickPill 选上挂着它的那一项（集装分拣器 / 物流站 / 研究站） */
 function pickSub(wrap, sub, value) {
   const radio = document.querySelector(`input[name="${sub.dataset.sub}"][value="${value}"]`);
   if (radio && !radio.checked) {
@@ -758,8 +765,8 @@ function pickSub(wrap, sub, value) {
   }
   pickPill(wrap, sub.querySelector('[data-value]').dataset.value, true);
 }
-/** 物流方式：传送带 / 传送带+箱子 / 物流站，由「物流站」（藏着的单选，一律放进空地）「箱子」两个设置推出来；选了就把那两个设置改过去，箱子用上次选的 */
-const logisticsOf = () => (document.querySelector('input[name="station"]:checked')?.value ? 'station' : document.querySelector('input[name="supply"]:checked')?.value ? 'box' : '');
+/** 物流方式：传送带 / 物流站，由「物流站」（藏着的单选，一律放进空地）推出来；选了就把它改过去 */
+const logisticsOf = () => (document.querySelector('input[name="station"]:checked')?.value ? 'station' : '');
 function setRadio(name, value) {
   const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
   if (el) el.checked = true;
@@ -770,16 +777,14 @@ function syncLogistics() {
 }
 document.querySelectorAll('input[name="logistics"]').forEach((el) => el.addEventListener('change', () => {
   setRadio('station', el.value === 'station' ? (state.stationPick || 'ils') : '');
-  setRadio('supply', el.value === 'box' ? state.boxPick || 'side-l' : '');
   syncOptionSelects();
   readOptions();
   saveSettings();
   togglePile();
   renderMore();
 }));
-document.querySelectorAll('input[name="station"], input[name="supply"]').forEach((el) => el.addEventListener('change', () => {
-  if (el.value && el.name === 'supply') state.boxPick = el.value;
-  if (el.value && el.name === 'station') state.stationPick = el.value;
+document.querySelectorAll('input[name="station"]').forEach((el) => el.addEventListener('change', () => {
+  if (el.value) state.stationPick = el.value;
   readOptions();
   syncLogistics();
   saveSettings();
@@ -1509,11 +1514,9 @@ $('lumino').addEventListener('change', () => {
   readOptions();
   saveSettings();
 });
-// 「物流方式」的子选项：物流配送器只在传送带+箱子时有，翘曲器格只在接物流站时有（站出货叠几层、仓的大小在顶栏「物流方式」的二级菜单里）
+// 「物流方式」的子选项：翘曲器格只在接物流站时有（站出货叠几层在顶栏「物流方式」的二级菜单里）
 function togglePile() {
   const station = document.querySelector('input[name="station"]:checked')?.value;
-  const boxed = !station && !!document.querySelector('input[name="supply"]:checked')?.value; // 「物流方式」选了传送带+箱子
-  $('dist-field').hidden = !boxed; // 物流配送器：同上
   $('warper-field').hidden = station !== 'ils'; // 翘曲器格只在接星际物流站时有意义（增产剂格不用选：喷增产剂就留）
   // 全息信标只在接物流站（行星内站、星际站）时能开：不接站时停在「关」、灰掉，接回站时换回原来选的
   const beacon = $('beacon-field');
@@ -1523,7 +1526,7 @@ function togglePile() {
   } else if (station && beacon.disabled) document.querySelector(`input[name="beacon"][value="${beacon.dataset.was ?? '1'}"]`).checked = true;
   beacon.disabled = !station;
 }
-document.querySelectorAll('input[name="station"], input[name="supply"]').forEach((el) => el.addEventListener('change', togglePile));
+document.querySelectorAll('input[name="station"]').forEach((el) => el.addEventListener('change', togglePile));
 $('ext-list').addEventListener('click', (e) => {
   // 珍奇矿：× 是这种矿的新配方都改回默认，虚线那块点了都换上（同弹窗右边一列它那张卡）；有机晶体虚线那块点了设成外部供应
   const ore = e.target.closest('button[data-ore-off], button[data-ore-on], button[data-ext-on]');
@@ -1559,7 +1562,6 @@ let progress = null; // 后台报来的进度：{ est: 估算秒数, search: [�
 function setBusy(on) {
   busy = on;
   if (!on) clearTimeout(beltTimer);
-  syncShare();
   $('go').disabled = on;
   $('go').textContent = on ? '正在排布…' : '生成蓝图';
   clearInterval(timer);
@@ -1743,6 +1745,7 @@ $('spec').addEventListener('submit', (e) => {
     document.querySelector(`#goals input[data-i="${badRate}"]`)?.focus();
     return;
   }
+  holdSettings = false; // 点了生成：分享来的设置照平常存下
   saveSettings();
   seq++;
   if (flatMode()) return genFlat(); // 排法选了无带生成（量产计算器「生成无带蓝图」带过来的也是）：出无带蓝图
@@ -1948,6 +1951,7 @@ function show(d) {
   $('copy').textContent = '复制蓝图';
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
+  showSaveFile();
   $('bp-meta').textContent = `${$('bp').value.length.toLocaleString()} 字符`;
 }
 
@@ -2055,6 +2059,7 @@ function showFlat(data, keepView = false) {
   $('copy').textContent = '复制蓝图';
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
+  showSaveFile();
   zoneStale();
   $('notes').closest('.panel').hidden = true; // 无带蓝图不报规则警告（DSQ 的槽位写法、隔空连带子是无带流本来的样子），逐条的进控制台
   fillFlatPorts();
@@ -2830,20 +2835,14 @@ function fillPorts(d) {
       .join('');
     return;
   }
-  // 箱子供货（plan/storage.js）：每组写在哪几行（排进行里的储物仓）或哪边哪一行（外面的储液罐）、几个仓、叠几层、装满够多少分钟；没接上的照旧按出入口写
-  const stores = (d.stores || [])
-    .slice()
-    .sort((a, b) => (a.kind === b.kind ? b.y - a.y : a.kind === 'in' ? -1 : 1))
-    .map((s) => `<li>${s.kind === 'in' ? '' : '成品 '}${esc(s.item)} <span class="num">${fmt(s.rate)}</span>/分：${s.rows ? `第 ${s.rows.map((y) => `<span class="num">${y}</span>`).join('、')} ${s.unit}` : `${s.side}边第 <span class="num">${s.y}</span> ${s.unit}`}的${s.what} <span class="num">${s.count}</span> 个${s.layers > 1 ? `，每个叠 <span class="num">${s.layers}</span> 层` : ''}${s.dist ? `，顶上放物流配送器（${s.kind === 'in' ? '向其他配送器需求' : '向其他配送器供应'}）` : ''}，装满够 <span class="num">${Math.floor(s.minutes)}</span> 分钟</li>`);
   const lines = d.ports
-    .filter((p) => p.store == null)
     .sort((a, b) => (a.kind === b.kind ? b.y - a.y : a.kind === 'in' ? -1 : 1))
     .map((p) =>
       p.kind === 'in'
         ? `<li>${esc(p.item)} <span class="num">${fmt(p.rate)}</span>/分，从${p.side}边第 <span class="num">${p.y}</span> ${p.unit ?? '行'}送入</li>`
         : `<li>成品 ${esc(p.item)} <span class="num">${fmt(p.rate)}</span>/分，从${p.side}边第 <span class="num">${p.y}</span> ${p.unit ?? '行'}出来</li>`,
     );
-  $('ports').innerHTML = [...stores, ...lines].join('') || '<li>没有外部接口。</li>';
+  $('ports').innerHTML = lines.join('') || '<li>没有外部接口。</li>';
 }
 
 /** 按哪片纬度排的（结果的 zone）：检查栏写一句，贴的时候别转 90°；直接生成、阵列、一塔一物都用 */
@@ -2918,15 +2917,14 @@ function fillNotes(d) {
   if (ad?.spray) {
     // 增产剂从哪进：只说哪几座物流站（站口编号进控制台），没有站时从边缘入口
     const st = [...new Set((ad.lines ?? []).map((x) => x.match(/^物流站 (\d+)/)?.[1]).filter(Boolean))];
-    const boxed = (ad.lines ?? []).length && (ad.lines ?? []).every((x) => x.startsWith('储物仓')); // 箱子供货：增产剂带也从储物仓出（plan/storage.js）
-    const where = st.length ? `物流站 ${st.join('、')} 里放增产剂` : boxed ? '增产剂放进储物仓' : '增产剂从边缘的入口送进来';
+    const where = st.length ? `物流站 ${st.join('、')} 里放增产剂` : '增产剂从边缘的入口送进来';
     li.push(`<li>${where}，约 ${fmt(ad.spray.rate)}/分。</li>`);
     dev.push(`增产剂带 ${ad.lines?.length ?? 0} 条：${(ad.lines ?? []).join('、')}；吃到增产的配方：${ad.spray.units.join('、')}`);
   }
   if (ad?.warper) li.push(ad.warper.n === ad.warper.of ? '<li>每座物流站都存一格空间翘曲器（星际需求）。</li>' : `<li>${ad.warper.n} 座物流站存一格空间翘曲器（星际需求），另外 ${ad.warper.of - ad.warper.n} 座满了放不下。</li>`);
   dev.push(...(ad?.notes ?? []));
   if (d.byproducts?.length)
-    li.push(`<li>副产物 ${d.byproducts.map((b) => `${esc(b.name)} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : d.byproducts.every((b) => (d.stores ?? []).some((s) => s.kind === 'out' && s.item === b.name)) ? '进储物仓 / 储液罐，满了要取走' : '，要接走，不然会堵'}。</li>`);
+    li.push(`<li>副产物 ${d.byproducts.map((b) => `${esc(b.name)} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : '，要接走，不然会堵'}。</li>`);
   if (dev.length) console.info('[dsp-handcraft] 规划细节：\n' + dev.map((x) => `- ${x}`).join('\n'));
   $('notes').innerHTML = li.join('');
 }
@@ -3001,6 +2999,40 @@ $('copy').addEventListener('click', async () => {
   }, 2000);
 });
 $('copy-top').addEventListener('click', () => $('copy').click());
+// 「存为文件」：把复制出来的那一串原样存成 .txt（游戏的蓝图文件夹认这个，预览器「打开文件」也能读），在浏览器里生成，不经过服务器。
+// 文件名照图纸标题（产物和产量）；无带蓝图拖过的同复制，照拖到的地方重出一张再存
+$('save-file').addEventListener('click', async () => {
+  const b = $('save-file');
+  if (b.dataset.working) return;
+  const fresh = zoneMoved() ? regenFlat() : null;
+  let text;
+  b.dataset.working = '1';
+  if (fresh) b.textContent = '保存中…';
+  try {
+    text = fresh ? outBlueprint(await fresh) : $('bp').value;
+  } catch (err) {
+    b.textContent = '存为文件';
+    setStatus(`无带蓝图没生成出来：${err.message}`, true);
+    return;
+  } finally {
+    delete b.dataset.working;
+  }
+  if (!text) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = fileNameOf($('sheet-name').textContent.replace(/\s*·\s*/g, ' '), '.txt');
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  b.textContent = '已保存';
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => (b.textContent = '存为文件'), 2000);
+  if (shownSeq && savedSeq !== shownSeq) {
+    savedSeq = shownSeq;
+    events.send('copy', { seq: shownSeq, detail: 'file' });
+  }
+});
 // 页头工具菜单的「蓝图预览器」：在这个标签页里跳过去，自动带上现在这张蓝图（还没生成就不带）。
 // 放在 sessionStorage 的 dsphc-view-bp（同一个标签页里跳过去还在），预览器打开时取走（viewer-app.js）；太大存不下就不带
 $('tool-view')?.addEventListener('click', () => {
@@ -3127,13 +3159,19 @@ function renderLike() {
 /** 出了新的一张：重新可点，但先藏着，复制了蓝图才露出来 */
 function resetLike() {
   likedThis = false;
-  $('like').hidden = true;
+  $('like').classList.add('waiting');
   $('like').disabled = false;
   renderLike();
 }
+/** 出了图：「存为文件」露出来，点赞在它右边占着位置（复制了才看得见），点赞露出来时别的按钮不挪 */
+function showSaveFile() {
+  $('save-file').hidden = false;
+  $('save-file').textContent = '存为文件';
+  $('like').hidden = false;
+}
 /** 复制了蓝图：点赞按钮露出来（这一张还没点过才能点） */
 function showLike() {
-  if ($('bp').value) $('like').hidden = false;
+  if ($('bp').value) $('like').classList.remove('waiting');
   $('like').disabled = likedThis;
   renderLike();
 }
@@ -3184,7 +3222,7 @@ const goalsOut = () =>
 window.dsphcGoals = () => goalsOut().map(({ t, ...g }) => g);
 
 // ---------- 右上角「分享」：下载图纸上现在这张图的图片（share-image.js），上面写目标和大小，右下角写网址。不出链接（蓝图、配置都不存服务器）。
-// 嵌在别的网页里（DSQ、被 iframe 包着）不显示；还没出图、正在排布时点不了 ----------
+// 嵌在别的网页里（DSQ、被 iframe 包着）不显示；还没出图、正在排布时分享这个网站的地址 ----------
 function framed() {
   try {
     return window.top !== window;
@@ -3202,15 +3240,58 @@ function shareImageArgs() {
   const first = flat ? byId.get(flat.targets[0]?.id)?.name : last.target;
   return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: first ? tr(first) : $('sheet-name').textContent };
 }
-function syncShare() {
-  $('share-btn').disabled = !shareImageArgs();
+/**
+ * 没有图纸时「分享」带的方案：这一页的目标和设置（同 #plan= 的写法，share-code.js 编成 ?s= 短码），一个目标都没有返回 null。
+ * 外部供应照这一页现在的（打开的人不再按建议补）；一塔一物写几带（满载几座），消耗页的阵列照每分钟（这时按直接生成带过去）；
+ * 不接物流站时信标那项是灰的（页面记着原来选的），带原来选的
+ */
+function sharePlan() {
+  const targets = (state.targets || []).filter((t) => byId.get(t.id)).map((t) => ({ id: t.id, rate: t.rate, belts: t.belts, stations: t.stations }));
+  if (!targets.length) return null;
+  const idOf = new Map(catalog.map((x) => [x.name, x.id]));
+  const tower = towerMode();
+  const grid = gridTarget();
+  return {
+    targets,
+    ext: [...state.ext].map((name) => idOf.get(name)).filter(Boolean),
+    recipes: { ...state.recipes },
+    smelter: state.smelter, assembler: state.assembler, chemical: state.chemical, lab: state.lab, belt: state.belt,
+    sorter: state.sorter, pile: state.pile, pilertech: state.pilertech, labstack: state.labstack, power: state.power, station: state.station,
+    spray: state.spray, sprayMode: String(state.spray).includes('speed') ? 'speed' : 'extra',
+    beltless: flatMode(), tower, full: fullMode(), effort: state.effort, lat: state.lat.includes('high') ? 'high' : 'equator', grid: grid ? gridOf(grid) : null,
+    aspect: state.aspect, warper: state.warper, beacon: $('beacon-field').disabled ? $('beacon-field').dataset.was ?? '1' : state.beacon, fracengine: state.fracengine, lumino: state.lumino, wind: state.wind,
+    rare: state.rare, rareOff: [...state.rareOff],
+  };
 }
-new MutationObserver(syncShare).observe($('drawing'), { childList: true });
-wireImageShare($('share-btn'), shareImageArgs, () => events.send('share', { seq: shownSeq || null, detail: 'image' }));
+function shareLink() {
+  if (!shareAllowed(location, framed())) return null; // 本地文件、别的网站上的副本：分享这一页自己的地址（别人打不开 file://）
+  const plan = sharePlan();
+  const code = plan && encodeShare(plan);
+  return code ? `${pageLink(location)}?s=${code}` : null;
+}
+wireImageShare($('share-btn'), shareImageArgs, (detail) => events.send('share', { seq: detail === 'image' ? shownSeq || null : null, detail }), shareLink);
 
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次
-let handoff = readHandoff(location.hash);
+const shared = shareHandoff(); // 地址里的 ?s= 先拿掉（同时有 #plan= 时以 #plan= 为准，?s= 也不留着，刷新不会变成另一个方案）
+let handoff = readHandoff(location.hash) ?? shared;
+/**
+ * 分享链接 ?s=<短码>（share-code.js）：读成同 #plan= 的方案（from: 'share'，只填好、不自动生成），走下面同一条路；
+ * #plan= 管不到的几项（集装科技、翘曲器、信标、分馏塔排法、长宽比、光能、风能、消耗页的排法）放在 more 里。读完把 ?s= 从地址里去掉（刷新不再填）。
+ * 读不出来的当没有，照平常打开
+ */
+function shareHandoff() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('s')) return null;
+  const code = params.get('s');
+  params.delete('s');
+  const rest = params.toString();
+  history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
+  const p = decodeShare(code);
+  const h = p && readHandoff(`#plan=${encodeURIComponent(JSON.stringify(p))}`);
+  if (h) h.more = { pilertech: p.pilertech, warper: p.warper, beacon: p.beacon, fracengine: p.fracengine, aspect: p.aspect, lumino: p.lumino, wind: p.wind, grid: p.grid };
+  return h;
+}
 events.likes().then((v) => {
   if (v == null || likes != null) return; // 点过赞、先回了总数的，不认这个
   likes = v;
@@ -3224,11 +3305,10 @@ function applyHandoff() {
   state.ext = new Set();
   for (const [k, v] of Object.entries(handoff.options)) if (document.querySelector(`input[name="${k}"][value="${v}"]`)) state[k] = v;
   if (handoff.labstack) state.labstack = labStackOf(handoff.labstack);
-  // 分享链接带的页面设置（handoff.js 认过值）：供电、物流站、箱子、搜索力度、满载模式、建设纬度、珍奇矿
+  // 分享链接带的页面设置（handoff.js 认过值）：供电、物流站、搜索力度、满载模式、建设纬度、珍奇矿（老链接里的箱子不认，见 handoff.js）
   const set = handoff.settings;
-  for (const k of ['power', 'station', 'supply', 'effort', 'full']) if (set[k] != null && document.querySelector(`input[name="${k}"][value="${set[k]}"]`)) state[k] = set[k];
+  for (const k of ['power', 'station', 'effort', 'full']) if (set[k] != null && document.querySelector(`input[name="${k}"][value="${set[k]}"]`)) state[k] = set[k];
   if (set.station) state.stationPick = set.station;
-  if (set.supply) state.boxPick = set.supply;
   if (set.lat) {
     state.lat = [set.lat];
     showLat();
@@ -3237,9 +3317,23 @@ function applyHandoff() {
     state.rare = handoff.rare;
     state.rareOff = [...handoff.rareOff];
   }
+  const more = handoff.more; // 分享短码带的另外几项
+  if (handoff.share) holdSettings = true; // 分享来的：点了「生成蓝图」才存
+  if (more) {
+    if (more.grid && state.targets[0]) Object.assign(state.targets[0], more.grid); // 消耗页的「每排几台 × 几排」
+    for (const k of ['pilertech', 'warper', 'beacon', 'fracengine']) if (document.querySelector(`input[name="${k}"][value="${more[k]}"]`)) state[k] = more[k];
+    state.lumino = luminoOf(more.lumino);
+    $('lumino').value = Math.round(state.lumino * 100);
+    state.wind = windOf(more.wind);
+    $('wind').value = state.wind;
+  }
   for (const name of OPTION_NAMES) {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`);
     if (el) el.checked = true;
+  }
+  if (more) {
+    setLimit('aspect', more.aspect);
+    state.aspect = document.querySelector('input[name="aspect"]:checked')?.value ?? '';
   }
   setRadio('labstack', state.labstack);
   // 地址里的方案只用一次：刷新页面时保留自己后来的改动（设置已经存下了）
