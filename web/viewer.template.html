@@ -106,6 +106,10 @@
       </div>
       <div class="sheet-workspace">
         <div class="viewer-stage">
+          <!-- 图纸右上角：复制图片（share-image.js 的 wireImageButtons） -->
+          <div class="image-tools" id="image-tools" hidden>
+            <button type="button" data-image="copy" aria-label="复制图片" title="复制图片"><i class="ti ti-copy" aria-hidden="true"></i></button>
+          </div>
           <div class="drawing" id="drawing" tabindex="0" role="region" aria-label="蓝图平面图，拖动移动、点机器和物流站看详情，按钮或「大图」里滚轮缩放">
             <div class="empty"><strong>把蓝图字符串贴到<span class="on-side">左边</span><span class="on-top">上面</span></strong><ol class="steps"><li>游戏里打开蓝图，复制蓝图字符串</li><li>贴进来就画出来</li><li>点机器、物流站看详情</li></ol></div>
           </div>

@@ -23,6 +23,13 @@ export function planResult(d) {
   };
 }
 
+/** 继续优化回来的一张（worker.js 的 improve）→ ok 事件（detail 'improve'）的 result：照 planResult，再加这是第几次、换没换、利用率、面积、带数、最终代价的前后 */
+export function improveResult(d) {
+  const im = d.improve ?? {};
+  const r3 = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
+  return { ...planResult(d), improve: { n: num(im.n), changed: !!im.changed, from: r3(im.from), to: r3(im.to), area: im.area ?? null, belts: im.belts ?? null, cost: im.cost ?? null, segments: num(im.segments) } };
+}
+
 /** 无带蓝图（页面上的 flat：stats 是标题栏那几个数，issues 是检查没过的几条）→ result；没有利用率、线程数 */
 export function flatResult(flat) {
   const st = flat.stats ?? {};

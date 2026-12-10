@@ -24,6 +24,13 @@ export default {
   '查看线路简介': 'Routendetails anzeigen',
   '{0} 布线图': 'Bandplan {0}',
   '{0} 乘 {1} 格': '{0} × {1} Felder',
+  // 左栏「继续优化」和它的状态栏
+  '继续优化': 'Weiter optimieren',
+  '重新生成': 'Neu erstellen',
+  '正在继续优化：已用 {0} 秒': 'Optimiere weiter: {0} s bisher',
+  '排得更紧了：{0} → {1}，用时 {2} 秒。': 'Enger gepackt: {0} → {1}, {2} s gebraucht.',
+  '带子更少了，用时 {0} 秒。': 'Weniger Bänder, {0} s gebraucht.',
+  '没找到更紧的，用时 {0} 秒。': 'Kein engeres Layout gefunden, {0} s gebraucht.',
   // 泛指的「传送带」「分拣器」后面跟着一级的那种（德文游戏里一级的叫 Fließband Typ I，分拣器写 Sorter Typ I）
   '传送带：传送带': 'Band: Fließband Typ I',
   '分拣器：分拣器': 'Sorter: Sorter Typ I',
@@ -671,6 +678,8 @@ export default {
   '全宇宙': 'Alle',
   '分享': 'Teilen',
   '已下载': 'Heruntergeladen',
+  '复制图片': 'Bild kopieren',
+  '图纸图片': 'Bild des Layouts',
   '全屏': 'Vollbild',
   '退出全屏': 'Vollbild beenden',
   '分享来的方案，点「生成蓝图」': 'Geteilter Plan. Klicke auf „Bauplan erstellen“',

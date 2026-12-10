@@ -5,7 +5,7 @@ import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { beltlessSvg } from './beltless.js';
 import { createViewer } from './viewer.js';
 import { initHead } from './head.js';
-import { imageAllowed, wireImageShare } from './share-image.js';
+import { imageAllowed, wireLinkShare, wireImageMenu, wireImageButtons } from './share-image.js';
 import { fromStr } from '../../src/vendor/codec/parser.js';
 import { retierBlueprint, tierCounts, pileCounts, sprayCounts, stationBlocks, TIERS } from '../../src/codec/retier.js';
 import { initBarScroll, TUNE_ICON } from './bar-scroll.js';
@@ -242,7 +242,7 @@ function showEmpty() {
   viewer.reset();
   $('drawing').classList.remove('has-svg');
   $('drawing').innerHTML = '<div class="empty"><strong>把蓝图字符串贴到<span class="on-side">左边</span><span class="on-top">上面</span></strong><ol class="steps"><li>游戏里打开蓝图，复制蓝图字符串</li><li>贴进来就画出来</li><li>点机器、物流站看详情</li></ol></div>';
-  for (const id of ['info-field', 'out-field', 'in-field', 'flow-note', 'list-field', 'changed', 'layer-rail', 'view-cards', 'sheet-stats', 'copy-top', 'tech-line', 'machine-info']) $(id).hidden = true;
+  for (const id of ['info-field', 'out-field', 'in-field', 'flow-note', 'list-field', 'changed', 'layer-rail', 'view-cards', 'sheet-stats', 'copy-top', 'tech-line', 'machine-info', 'image-tools']) $(id).hidden = true;
   $('stage').classList.add('bar-off');
   $('sheet-name').textContent = '蓝图平面图';
   $('floor-name').textContent = '—';
@@ -322,6 +322,7 @@ function draw(first = false) {
   $('floor-description').textContent = all ? '实线地面，虚线高架' : '虚线是别的层';
   $('floor-meta').textContent = `大小：${w} × ${h} 格`;
   $('copy-top').hidden = false;
+  syncImageTools();
   $('factory-legend').innerHTML = state.drawn.groups.map((g) => `<span><b>${esc(g.letter)}</b>${esc(itemOf(g.product).name)} <small>×${g.count}${g.levels > 1 ? ` 叠×${g.levels} 层` : ''}</small></span>`).join('');
 }
 
@@ -768,16 +769,22 @@ $('copy-top').addEventListener('click', async () => {
   setTimeout(() => ($('copy-top').textContent = '复制蓝图'), 2000);
 });
 
-// ---------- 右上角「分享」：下载现在这张平面图的图片（share-image.js），上面写蓝图名字和大小，右下角写网址。
-// 嵌在别的网页里不显示；没贴蓝图时点不了 ----------
-{
+// ---------- 右上角「分享」：分享这一页的干净地址（share-image.js 的 wireLinkShare）。
+// 图纸上点右键、图纸右上角的圆按钮：复制现在这张平面图的图片，上面写蓝图名字和大小，右下角写网址（wireImageMenu、wireImageButtons）。
+// 嵌在别的网页里这几样都没有 ----------
+function imageOk() {
   let framed = true;
   try {
     framed = window.top !== window;
   } catch {
     /* 拿不到外层：当嵌着 */
   }
-  $('share-btn').hidden = !imageAllowed(location, framed);
+  return imageAllowed(location, framed);
+}
+$('share-btn').hidden = !imageOk();
+/** 图纸右上角复制图片的圆按钮：画出了图才有 */
+function syncImageTools() {
+  $('image-tools').hidden = !imageOk() || !shareImageArgs();
 }
 function shareImageArgs() {
   const svg = $('drawing').querySelector('svg');
@@ -790,7 +797,12 @@ function shareImageArgs() {
   return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: own && own !== '新蓝图' ? own : main ? tr(main) : $('sheet-name').textContent };
 }
 const events = tracker('view', version);
-wireImageShare($('share-btn'), shareImageArgs, (detail) => events.send('share', { detail })); // 没有图纸时分享这个网站的地址
+const onShare = (detail) => events.send('share', { detail });
+wireLinkShare($('share-btn'), onShare);
+if (imageOk()) {
+  wireImageMenu($('drawing'), shareImageArgs, onShare);
+  wireImageButtons($('image-tools'), shareImageArgs, onShare);
+}
 
 // ---------- 开页 ----------
 initHead();

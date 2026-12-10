@@ -30,13 +30,23 @@ export const LANGS = {
 };
 /** 简体转繁体：一段字或一个对象里的全部字串（网站的标题、简介、游戏机制页、配方表的繁体都照简体的转） */
 const hant = (v) => convertDeep(v, toHant);
+/** 一种语言的一页（sub 是入口下的子目录）的地址、hreflang、og:locale */
+const where = (l, sub) => ({ path: LANGS[l].dir + sub, hreflang: LANGS[l].hreflang, locale: LANGS[l].locale });
 const toRoot = (lang, depth = 0) => (LANGS[lang].dir ? '../' : '') + '../'.repeat(depth); // 入口到网站根目录（depth：入口再往下几层，计算器、游戏机制页是 1）
 
-const GEN = {
+/**
+ * 一页的各语言：text 是中文、英文的名字、标题、简介（和分享卡片的截图、图说，没写的用 card 的，即生成器的），sub 是入口下的子目录，kind 是 SITE_TEXT 里的那份。
+ * 地址、hreflang、og:locale 照 LANGS（where）；繁体照简体转，用简体页的截图（界面一样，只是字形）；中英以外的标题、简介、图说在 web/faq-<语言>.js 的 SITE_<语言>，
+ * 还没有这些语言的截图，用英文的（没写图说的连图说也用英文的）。语言照 LANGS 的顺序排（hreflang、sitemap 里一样的顺序）
+ */
+function toolPages(text, sub, kind, card = text) {
+  const own = (l) => ({ image: card[l].image, imageAlt: card[l].imageAlt, ...text[l], ...where(l, sub) });
+  const en = own('en');
+  const page = (l) => (l === 'zh' || l === 'en' ? own(l) : l === 'zh-hant' ? { ...hant(own('zh')), ...where(l, sub) } : { ...en, ...where(l, sub), ...SITE_TEXT[l][kind], image: en.image });
+  return Object.fromEntries(Object.keys(LANGS).map((l) => [l, page(l)]));
+}
+const GEN = toolPages({
   zh: {
-    path: '',
-    hreflang: 'zh-CN',
-    locale: 'zh_CN',
     name: '戴森球计划蓝图生成器',
     title: '戴森球计划蓝图生成器 · 产线自动排布',
     description: '戴森球计划产线蓝图生成器：选好目标产物和每分钟产量，自动排出手搓风格的产线蓝图（每种物品走自己的带，工厂分行、行间夹传送带通道），复制后贴进游戏。在浏览器里运行，不用安装。',
@@ -44,21 +54,15 @@ const GEN = {
     imageAlt: '蓝图生成器：引力矩阵 60/分',
   },
   en: {
-    path: 'en/',
-    hreflang: 'en',
-    locale: 'en_US',
     name: 'DSP Blueprint Generator',
     title: 'DSP Blueprint Generator · Dyson Sphere Program',
     description: 'Pick a product and a rate per minute and get a Dyson Sphere Program production-line blueprint, laid out the way players build by hand. Free, in your browser.',
     image: 'img/screenshot-en.webp',
     imageAlt: 'The generator with a Gravity Matrix 60/min line',
   },
-};
-const CALC = {
+}, '', 'gen');
+const CALC = toolPages({
   zh: {
-    path: 'calc/',
-    hreflang: 'zh-CN',
-    locale: 'zh_CN',
     name: '戴森球计划量产计算器',
     title: '戴森球计划量产计算器 · 产线配比',
     description: '戴森球计划量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料；点「生成蓝图」接着排成手搓风格的产线蓝图，也能出无带流蓝图，复制后贴进游戏。在浏览器里运行，不用安装。',
@@ -66,94 +70,52 @@ const CALC = {
     imageAlt: '量产计算器：绿矩阵（引力矩阵）60/分的生产清单',
   },
   en: {
-    path: 'en/calc/',
-    hreflang: 'en',
-    locale: 'en_US',
     name: 'DSP Production Calculator',
     title: 'DSP Production Calculator · Dyson Sphere Program',
     description: 'Dyson Sphere Program production calculator: pick target items and a rate per minute to see how many of each building and how much raw material you need, then turn the line into a blueprint you can paste into the game. Free, in your browser.',
     image: 'img/calc-en.webp',
     imageAlt: 'The calculator with a Gravity Matrix 60/min production list',
   },
-};
-// 蓝图预览器（web/viewer.template.html）：还没有自己的截图，分享卡片先用生成器的；中英以外的语言的标题、简介在 SITE_<语言> 的 view（没写的用英文的）
-const VIEW = {
+}, 'calc/', 'calc');
+// 蓝图预览器（web/viewer.template.html）、种子查找器（web/seed.template.html）：还没有自己的截图，分享卡片先用生成器的
+const VIEW = toolPages({
   zh: {
-    path: 'viewer/',
-    hreflang: 'zh-CN',
-    locale: 'zh_CN',
     name: '戴森球计划蓝图预览器',
     title: '戴森球计划蓝图预览器 · 贴蓝图看平面图',
     description: '戴森球计划蓝图预览器：贴一段从游戏里复制的蓝图字符串，画出平面图，看产出、要送进来的原料、要备的建筑和用电；熔炉、制造台、传送带能整张换等级，复制后贴回游戏。在浏览器里运行，不用安装。',
-    image: 'img/screenshot-zh.webp',
-    imageAlt: '蓝图生成器：引力矩阵 60/分',
   },
   en: {
-    path: 'en/viewer/',
-    hreflang: 'en',
-    locale: 'en_US',
     name: 'DSP Blueprint Viewer',
     title: 'DSP Blueprint Viewer · Dyson Sphere Program',
     description: 'Paste a Dyson Sphere Program blueprint string to see it drawn as a floor plan, with its output, inputs, building list and power use. Swap smelter, assembler and belt tiers across the whole blueprint and copy it back. Free, in your browser.',
-    image: 'img/screenshot-en.webp',
-    imageAlt: 'The generator with a Gravity Matrix 60/min line',
   },
-};
-// 种子查找器（web/seed.template.html）：同预览器，还没有自己的截图，分享卡片先用生成器的；中英以外的语言的标题、简介在 SITE_<语言> 的 seed
-const SEED = {
+}, 'viewer/', 'view', GEN);
+const SEED = toolPages({
   zh: {
-    path: 'seed/',
-    hreflang: 'zh-CN',
-    locale: 'zh_CN',
     name: '戴森球计划种子查找器',
     title: '戴森球计划种子查找器 · 看星区、找种子',
     description: '戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、八种珍奇在哪；勾几个条件，往后找符合的种子。在浏览器里运行，不用安装。',
-    image: 'img/screenshot-zh.webp',
-    imageAlt: '蓝图生成器：引力矩阵 60/分',
   },
   en: {
-    path: 'en/seed/',
-    hreflang: 'en',
-    locale: 'en_US',
     name: 'DSP Seed Finder',
     title: 'DSP Seed Finder · Dyson Sphere Program',
     description: 'Enter a Dyson Sphere Program seed to see its star map, the starting system, the nearest O star and black hole, and where the rare resources are. Tick a few conditions to search for seeds that match. Free, in your browser.',
-    image: 'img/screenshot-en.webp',
-    imageAlt: 'The generator with a Gravity Matrix 60/min line',
   },
-};
-// 繁体中文：标题、简介、图说照简体那份转；分享卡片用简体页的截图（界面一样，只是字形）
-for (const pages of [GEN, CALC, VIEW, SEED]) pages['zh-hant'] = { ...hant(pages.zh), path: LANGS['zh-hant'].dir + pages.zh.path, hreflang: LANGS['zh-hant'].hreflang, locale: LANGS['zh-hant'].locale };
-// 中英以外的语言：标题、简介、图说在 web/faq-<语言>.js 的 SITE_<语言>；还没有这些语言的截图，分享卡片先用英文的
-for (const l of Object.keys(LANGS)) {
-  if (GEN[l]) continue;
-  const base = { hreflang: LANGS[l].hreflang, locale: LANGS[l].locale };
-  GEN[l] = { path: LANGS[l].dir, ...base, ...SITE_TEXT[l].gen, image: 'img/screenshot-en.webp' };
-  CALC[l] = { path: `${LANGS[l].dir}calc/`, ...base, ...SITE_TEXT[l].calc, image: 'img/calc-en.webp' };
-  VIEW[l] = { ...VIEW.en, path: `${LANGS[l].dir}viewer/`, ...base, ...SITE_TEXT[l].view };
-  SEED[l] = { ...SEED.en, path: `${LANGS[l].dir}seed/`, ...base, ...SITE_TEXT[l].seed };
-}
-// 各页的语言照 LANGS 的顺序排（hreflang、sitemap 里一样的顺序）
-for (const pages of [GEN, CALC, VIEW, SEED])
-  for (const l of Object.keys(LANGS)) {
-    const p = pages[l];
-    delete pages[l];
-    pages[l] = p;
-  }
+}, 'seed/', 'seed', GEN);
 // 游戏机制实测：单独一页（各语言入口下的 tips/，内容在 web/faq.js 的 TIPS，tipsPage 出整页）。只有中文、繁体中文（照中文转）、英文、日文有（用户 2026/12/06：后加的语言不翻这一页）
 export const TIPS_LANGS = Object.keys(LANGS).filter((l) => TIPS[l]);
-const TIPS_PAGES = Object.fromEntries(
-  TIPS_LANGS.map((l) => [l, { path: `${LANGS[l].dir}tips/`, hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: TIPS[l].name, title: TIPS[l].title, description: TIPS[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
-);
+/** 游戏机制页、配方速度表的各语言（langs）：sub 是入口下的子目录，text 是各语言的名字、标题、简介；分享卡片用生成器的 */
+const sidePages = (langs, sub, text) =>
+  Object.fromEntries(langs.map((l) => [l, { ...where(l, sub), name: text[l].name, title: text[l].title, description: text[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]));
+const TIPS_PAGES = sidePages(TIPS_LANGS, 'tips/', TIPS);
 /**
- * 右上角「游戏机制」按钮的地址：同语言的游戏机制页，没有这一页的语言去英文那页。
+ * 右上角「游戏机制」按钮指到同语言的游戏机制页，没有这一页的语言去英文那页。
  * depth：入口再往下几层（计算器、预览器、种子查找器是 1）；site 为 false 是本地 web/dist（文件都在 web/dist/<语言>/ 一层，目录要写 index.html）
  */
-const tipsHref = (lang, depth, site = true) => {
-  const to = TIPS_LANGS.includes(lang) ? lang : 'en';
-  return site ? `${toRoot(lang, depth)}${LANGS[to].dir}tips/` : `${toRoot(lang)}${LANGS[to].dir}tips/index.html`;
+const tipsLink = (s, lang, depth, site = true) => {
+  const to = LANGS[TIPS_LANGS.includes(lang) ? lang : 'en'].dir;
+  return must(s, 'id="tips-link" href="tips/index.html"', `id="tips-link" href="${site ? `${toRoot(lang, depth)}${to}tips/` : `${toRoot(lang)}${to}tips/index.html`}"`);
 };
-const TIPS_LINK = 'id="tips-link" href="tips/index.html"';
 /** 页头语言按钮上写死的名字（模板里是「简体中文」）换成这个入口的语言，脚本跑之前、不跑脚本的抓取器看到的也对 */
 const langBtn = (s, lang) => s.replace(/(<i class="(?:ti ti-lang|ico i-lang)" aria-hidden="true"><\/i><span>)简体中文(<\/span>)/, (_, a, b) => a + LANGS[lang].name + b);
 const others = (lang) => Object.keys(LANGS).filter((l) => l !== lang);
@@ -179,10 +141,10 @@ const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g; // 文字里唯一认的标记：[文
 const rich = (s, hrefs = {}) => esc(s).replace(LINK, (_, text, href) => `<a href="${hrefs[href] ?? href}"${/^https?:/.test(href) ? ' target="_blank" rel="noopener"' : ''}>${text}</a>`);
 const plain = (s) => s.replace(LINK, '$1');
 /** FAQPage 结构化数据（一问一答，链接只留文字） */
-const faqLd = (items, inLanguage, lang) => ({
+const faqLd = (items, lang) => ({
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
-  inLanguage,
+  inLanguage: LANGS[lang].hreflang,
   mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a.map(plain).join(LANGS[lang].sep) } })),
 });
 const tipItems = (lang) => TIPS[lang].groups.flatMap((g) => g.items);
@@ -192,11 +154,10 @@ const ldScript = (ld) => `<script type="application/ld+json">${JSON.stringify(ld
  * 标题的级别：生成器、预览器、种子查找器页面没有别的 h1，简介的标题就是 h1；计算器顶栏已经有 h1，这里用 h2。
  * 这一页这种语言没写简介时（预览器、种子查找器的有些语言）不放，返回空串。hrefs 同 rich。
  */
-const about = (kind, pages, lang, hrefs) => {
+const about = (kind, lang, hrefs) => {
   const a = ABOUT[kind][lang];
   if (!a) return '';
   const h = kind === 'calc' ? 2 : 1;
-  const ld = faqLd(a.faq, pages[lang].hreflang, lang);
   return [
     `<section class="about" lang="${LANGS[lang].html}" data-i18n="off" aria-labelledby="about-title">`,
     `<h${h} id="about-title">${esc(a.title)}</h${h}>`,
@@ -206,7 +167,7 @@ const about = (kind, pages, lang, hrefs) => {
     ...a.faq.map((x) => `<details><summary>${esc(x.q)}</summary>${x.a.map((p) => `<p>${rich(p, hrefs)}</p>`).join('')}</details>`),
     '</div>',
     '</section>',
-    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
+    ldScript(faqLd(a.faq, lang)),
   ].join('\n');
 };
 /**
@@ -240,25 +201,33 @@ const headTags = (pages, lang) => {
   ];
 };
 
+/** 四个工具入口共有的头几步：<html> 标签（rest 是模板里 lang 后面的属性）、语言按钮、标题、默认语言写死成这个入口的 */
+const entry = (page, pages, lang, rest = '') => {
+  let s = must(page, `<html lang="zh-CN"${rest}>`, htmlTag(pages, lang, rest));
+  s = langBtn(s, lang);
+  s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(pages[lang].title)}</title>`);
+  return must(s, "/*__LANG__*/'auto'", `'${lang}'`);
+};
+/** 网站图标、页头的 logo、window.dsphcRoot 指到网站根目录（up） */
+const rooted = (s, up) => {
+  s = must(s, '<link rel="icon" href="favicon.ico">', `<link rel="icon" href="${up}favicon.ico">`);
+  s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
+  return must(s, "/*__ROOT__*/''", JSON.stringify(up));
+};
+/** 网站上的入口收尾：网站图标那行（from 是它现在的路径）指到根目录 up，后面接上 headTags；再照这种语言预渲染（计算器用计算器的语言包，别的用生成器的） */
+const finish = (s, pages, lang, up, from = up) =>
+  prerender(must(s, `<link rel="icon" href="${from}favicon.ico">`, `<link rel="icon" href="${up}favicon.ico">\n${headTags(pages, lang).join('\n')}`), packFor(lang, pages === CALC ? 'calc' : 'generator'));
+
 /**
  * 网站上蓝图生成器的一个入口：page 是打包好的页面（模板填好脚本），lang 是 LANGS 里的一种。外语那份放在各自的子目录里（文件名同中文那份）：网站图标、icons/ 往上一层找。
  */
 export function sitePage(page, lang) {
-  const p = GEN[lang];
   const up = toRoot(lang);
-  let s = page;
-  s = must(s, '<html lang="zh-CN">', htmlTag(GEN, lang, ''));
-  s = langBtn(s, lang);
-  s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
-  s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
-  if (up) s = must(s, '<link rel="icon" href="favicon.ico">', `<link rel="icon" href="${up}favicon.ico">`);
-  if (up) s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
-  s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
+  let s = rooted(entry(page, GEN, lang), up);
   s = must(s, '/*__ALT__*/null', JSON.stringify(alts(GEN, lang)));
-  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 0)}"`);
-  s = must(s, '<!--__ABOUT__-->', about('gen', GEN, lang));
-  const icon = `<link rel="icon" href="${up}favicon.ico">`;
-  return prerender(must(s, icon, `${icon}\n${headTags(GEN, lang).join('\n')}`), packFor(lang, 'generator'));
+  s = tipsLink(s, lang, 0);
+  s = must(s, '<!--__ABOUT__-->', about('gen', lang));
+  return finish(s, GEN, lang, up);
 }
 
 /**
@@ -266,14 +235,9 @@ export function sitePage(page, lang) {
  * 脚本和图集回 calc/ 找；网站图标在根目录。「生成蓝图」开同语言的生成器（上一层的 index.html），语言按钮在各语言入口之间跳。
  */
 export function calcPage(html, lang) {
-  const p = CALC[lang];
   const up = toRoot(lang, 1); // 到网站根目录
   const lib = LANGS[lang].dir ? `${up}calc/` : ''; // 到 calc/
-  let s = html;
-  s = must(s, '<html lang="zh-CN" class="boot">', htmlTag(CALC, lang, ' class="boot"'));
-  s = langBtn(s, lang);
-  s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
-  s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
+  let s = entry(html, CALC, lang, ' class="boot"');
   if (lib) {
     for (const f of ['dsq-data.js', 'calc-icons.js', 'calc-ext.js', 'calc.js']) s = must(s, `<script defer src="${f}"></script>`, `<script defer src="${lib}${f}"></script>`);
     s = must(s, '<link rel="preload" href="calc-icons.avif"', `<link rel="preload" href="${lib}calc-icons.avif"`);
@@ -285,72 +249,43 @@ export function calcPage(html, lang) {
   s = must(s, "/*__GEN__*/'generator.html'", JSON.stringify('../index.html'));
   s = must(s, "/*__VIEW__*/'viewer.html'", JSON.stringify('../viewer/index.html'));
   s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"'); // 同语言的种子查找器在上一层的 seed/
-  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 1)}"`);
-  s = must(s, '<!--__ABOUT__-->', about('calc', CALC, lang));
+  s = tipsLink(s, lang, 1);
+  s = must(s, '<!--__ABOUT__-->', about('calc', lang));
   const desc = /<meta name="description" content="[^"]*">\n/.exec(s);
   if (!desc) throw new Error('没找到计算器原来的 description');
   s = s.replace(desc[0], ''); // 换成下面网站的那句
-  const icon = '<link rel="icon" href="favicon.ico">';
-  return prerender(must(s, icon, `<link rel="icon" href="${up}favicon.ico">\n${headTags(CALC, lang).join('\n')}`), packFor(lang, 'calc'));
+  return finish(s, CALC, lang, up, '');
 }
 
 /** 本地 web/dist 那份的预览器、种子查找器：简介里的链接换成同目录的文件（网站上的「../」是同语言的生成器） */
 const LOCAL_HREFS = { '../': 'generator.html' };
-
+/** 预览器、种子查找器页头工具菜单里的别的工具：[模板里的地址（本地，计算器另加上到 web/dist 根目录的路径）, 网站上的地址] */
+const TOOL_HREFS = { calc: ['index.html', '../calc/'], gen: ['generator.html', '../'], view: ['viewer.html', '../viewer/'], seed: ['seed.html', '../seed/'] };
 /**
- * 蓝图预览器的一个入口：page 是打包好的页面（web/viewer.template.html 套上生成器模板的头）。
+ * 蓝图预览器（kind 是 'view'）、种子查找器（'seed'）的一个入口：page 是打包好的页面（web/viewer.template.html、web/seed.template.html 套上生成器模板的头）。
  * site：网站上的那份（发布副本打包），放在 viewer/、en/viewer/ …（同计算器，入口下面一层），头上加搜索引擎和分享卡片的标签，
- * 工具菜单去同语言的 ../calc/、../；不是网站的（tools/build-web.js 出 web/dist 的）放在生成器旁边（viewer.html、en/viewer.html），
- * 菜单去同目录的 generator.html 和根目录的 index.html（计算器）
+ * 工具菜单去同语言的 ../calc/、../ …；不是网站的（tools/build-web.js 出 web/dist 的）放在生成器旁边（viewer.html、en/viewer.html），
+ * 菜单去同目录的 generator.html 和根目录的 index.html（计算器）。种子查找器的物品图标用量产计算器的图集（网站上在 calc/，本地在 web/dist 根目录）
  */
-export function viewerPage(page, lang, { site = true } = {}) {
-  const p = VIEW[lang];
+function toolPage(kind, page, lang, site) {
+  const pages = kind === 'view' ? VIEW : SEED;
   const up = toRoot(lang, site ? 1 : 0); // 到网站根目录（本地是 web/dist）
-  let s = page;
-  s = must(s, '<html lang="zh-CN">', htmlTag(VIEW, lang, ''));
-  s = langBtn(s, lang);
-  s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
-  s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
-  s = must(s, '<link rel="icon" href="favicon.ico">', `<link rel="icon" href="${up}favicon.ico">`);
-  s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
-  s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
-  // 语言菜单跳去别的语言的预览器入口：网站上走各语言的 viewer/，本地是各语言目录里的 viewer.html（页面开头那段脚本接上这一页的文件名）
-  s = must(s, '/*__ALT__*/null', JSON.stringify(site ? alts(VIEW, lang, 1) : Object.fromEntries(others(lang).map((l) => [l, up + LANGS[l].dir]))));
-  s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
-  s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
-  if (site) s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"');
-  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 1, site)}"`);
-  s = must(s, '<!--__ABOUT__-->', about('view', VIEW, lang, site ? {} : LOCAL_HREFS));
-  if (!site) return prerender(s, packFor(lang, 'generator'));
-  const icon = `<link rel="icon" href="${up}favicon.ico">`;
-  return prerender(must(s, icon, `${icon}\n${headTags(VIEW, lang).join('\n')}`), packFor(lang, 'generator'));
+  let s = rooted(entry(page, pages, lang), up);
+  // 语言菜单跳去别的语言的同一个工具：网站上走各语言的 viewer/、seed/，本地是各语言目录（页面开头那段脚本接上这一页的文件名）
+  s = must(s, '/*__ALT__*/null', JSON.stringify(site ? alts(pages, lang, 1) : Object.fromEntries(others(lang).map((l) => [l, up + LANGS[l].dir]))));
+  for (const tool of ['calc', 'gen', kind === 'view' ? 'seed' : 'view']) {
+    const [file, dir] = TOOL_HREFS[tool];
+    s = must(s, `id="tool-${tool}" href="${file}"`, `id="tool-${tool}" href="${site ? dir : tool === 'calc' ? up + file : file}"`);
+  }
+  s = tipsLink(s, lang, 1, site);
+  s = must(s, '<!--__ABOUT__-->', about(kind, lang, site ? {} : LOCAL_HREFS));
+  return site ? finish(s, pages, lang, up) : prerender(s, packFor(lang, 'generator'));
 }
-
-/**
- * 种子查找器的一个入口：page 是打包好的页面（web/seed.template.html 套上生成器模板的头）。摆法同 viewerPage：
- * 网站上的放在 seed/、en/seed/ …，工具菜单去同语言的 ../calc/、../、../viewer/；本地的放在生成器旁边（seed.html、en/seed.html）。
- * 物品图标用量产计算器的图集（网站上在 calc/，本地在 web/dist 根目录）
- */
+export function viewerPage(page, lang, { site = true } = {}) {
+  return toolPage('view', page, lang, site);
+}
 export function seedPage(page, lang, { site = true } = {}) {
-  const p = SEED[lang];
-  const up = toRoot(lang, site ? 1 : 0);
-  let s = page;
-  s = must(s, '<html lang="zh-CN">', htmlTag(SEED, lang, ''));
-  s = langBtn(s, lang);
-  s = must(s, /<title>[^<]*<\/title>/.exec(s)[0], `<title>${attr(p.title)}</title>`);
-  s = must(s, "/*__LANG__*/'auto'", `'${lang}'`);
-  s = must(s, '<link rel="icon" href="favicon.ico">', `<link rel="icon" href="${up}favicon.ico">`);
-  s = must(s, '<img class="logo" src="favicon.ico"', `<img class="logo" src="${up}favicon.ico"`);
-  s = must(s, "/*__ROOT__*/''", JSON.stringify(up));
-  s = must(s, '/*__ALT__*/null', JSON.stringify(site ? alts(SEED, lang, 1) : Object.fromEntries(others(lang).map((l) => [l, up + LANGS[l].dir]))));
-  s = must(s, 'id="tool-calc" href="index.html"', `id="tool-calc" href="${site ? '../calc/' : `${up}index.html`}"`);
-  s = must(s, 'id="tool-gen" href="generator.html"', `id="tool-gen" href="${site ? '../' : 'generator.html'}"`);
-  s = must(s, 'id="tool-view" href="viewer.html"', `id="tool-view" href="${site ? '../viewer/' : 'viewer.html'}"`);
-  s = must(s, TIPS_LINK, `id="tips-link" href="${tipsHref(lang, 1, site)}"`);
-  s = must(s, '<!--__ABOUT__-->', about('seed', SEED, lang, site ? {} : LOCAL_HREFS));
-  if (!site) return prerender(s, packFor(lang, 'generator'));
-  const icon = `<link rel="icon" href="${up}favicon.ico">`;
-  return prerender(must(s, icon, `${icon}\n${headTags(SEED, lang).join('\n')}`), packFor(lang, 'generator'));
+  return toolPage('seed', page, lang, site);
 }
 // 游戏机制页、配方速度表的页头：右上角四个工具（同各页工具菜单的顺序：计算器、生成器、预览器、种子查找器）和另一页的链接，语言是一个下拉（<details>，点别处收起）
 const SITE_NAV = {
@@ -359,13 +294,13 @@ const SITE_NAV = {
   ja: { gen: '設計図ジェネレーター', calc: '生産計算機', view: '設計図ビューアー', seed: 'シードファインダー', tips: 'ゲーム仕様', lang: '言語' },
 };
 SITE_NAV['zh-hant'] = hant(SITE_NAV.zh);
-/** page：'tips' 或 'recipes'；langs、pages：这一页有的语言和各语言的地址 */
-const pageNav = (lang, page, langs, pages) => {
+/** page：'tips' 或 'recipes'；pages：这一页各语言的地址 */
+const pageNav = (lang, page, pages) => {
   const n = SITE_NAV[lang];
   const other = page === 'tips' ? (RECIPE_LANGS.includes(lang) ? `<a href="../recipes/">${esc(n.recipes)}</a>` : '') : `<a href="../tips/">${esc(n.tips)}</a>`;
   const tools = `<a href="../calc/">${esc(n.calc)}</a><a href="../">${esc(n.gen)}</a><a href="../viewer/">${esc(n.view)}</a><a href="../seed/">${esc(n.seed)}</a>${other}`;
   const up = toRoot(lang, 1);
-  const langLinks = langs.filter((l) => l !== lang).map((l) => `<a href="${up}${pages[l].path}" hreflang="${LANGS[l].hreflang}" lang="${LANGS[l].html}">${esc(LANGS[l].name)}</a>`).join('');
+  const langLinks = Object.keys(pages).filter((l) => l !== lang).map((l) => `<a href="${up}${pages[l].path}" hreflang="${LANGS[l].hreflang}" lang="${LANGS[l].html}">${esc(LANGS[l].name)}</a>`).join('');
   const brand = `<a class="brand" href="../"><img src="${up}favicon.ico" alt="" width="20" height="20"><span>${esc(GEN[lang].name)}</span></a>`;
   return {
     header: `<header class="top shell">${brand}<div class="top-r"><nav class="links">${tools}</nav><details class="lang"><summary aria-label="${esc(n.lang)}">${esc(LANGS[lang].name)}</summary><div class="lang-menu">${langLinks}</div></details></div></header>`,
@@ -374,17 +309,12 @@ const pageNav = (lang, page, langs, pages) => {
 };
 const LANG_MENU = "document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});";
 /**
- * 网站上「已知游戏机制」的一页（各语言入口下的 tips/index.html），整页在这里出，静态文字：
- * 页头是蓝图色的一条（标题、去生成器的按钮、分组），下面左边目录、右边一栏正文；每个问题一个 h3 带锚点（#id，生成器页面底下链过来），
- * 关键数（key）画成图纸上标注尺寸的样子。强调色只用在去生成器的按钮、目录里正读到的那条和正文里的链接。
- * 头上同生成器的标签，FAQPage 结构化数据；颜色同生成器（系统深色时深色；计算器顶栏手动选过的照 dsphc-theme）。
+ * 游戏机制页（page 是 'tips'）、配方速度表（'recipes'）的整页：头上同生成器的标签，页头是蓝图色的一条（右上角的链接、标题、导语、分组），下面接 body。
+ * t：这一页这种语言的字（title、name、lead、topicsTitle）；css 是接在游戏机制页样式后面的；ld、go：结构化数据、导语下面的按钮；chips：分组 [锚点, 名字, 条数]
  */
-export function tipsPage(lang) {
-  const t = TIPS[lang];
-  const up = toRoot(lang, 1); // 到网站根目录
-  const items = tipItems(lang);
-  const nav = pageNav(lang, 'tips', TIPS_LANGS, TIPS_PAGES);
-  const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
+function sidePage(lang, page, { t, css = '', ld = [], go = [], chips, body, script }) {
+  const pages = page === 'tips' ? TIPS_PAGES : RECIPE_PAGES;
+  const nav = pageNav(lang, page, pages);
   return [
     '<!doctype html>',
     `<html lang="${LANGS[lang].html}">`,
@@ -392,12 +322,12 @@ export function tipsPage(lang) {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${esc(t.title)}</title>`,
-    `<link rel="icon" href="${up}favicon.ico">`,
-    ...headTags(TIPS_PAGES, lang),
-    `<style>${TIPS_CSS}</style>`,
+    `<link rel="icon" href="${toRoot(lang, 1)}favicon.ico">`,
+    ...headTags(pages, lang),
+    `<style>${TIPS_CSS}${css}</style>`,
     `<style class="dark-css" media="(prefers-color-scheme: dark)">${TIPS_DARK}</style>`,
     `<script>${TIPS_THEME}</script>`,
-    ldScript(faqLd(items, TIPS_PAGES[lang].hreflang, lang)),
+    ...ld,
     ...mdLink(lang),
     '</head>',
     '<body>',
@@ -406,30 +336,50 @@ export function tipsPage(lang) {
     '<div class="head shell">',
     `<h1>${esc(t.name)}</h1>`,
     ...t.lead.map((p) => `<p class="lead">${rich(p)}</p>`),
-    `<p class="go"><a class="cta" href="../">${esc(t.cta.label)}</a></p>`,
-    `<nav class="chips" aria-label="${esc(t.topicsTitle)}">${t.groups.map((g) => `<a href="#${g.id}">${esc(g.title)}<small>${g.items.length}</small></a>`).join('')}</nav>`,
+    ...go,
+    `<nav class="chips" aria-label="${esc(t.topicsTitle)}">${chips.map(([id, title, n]) => `<a href="#${id}">${esc(title)}<small>${n}</small></a>`).join('')}</nav>`,
     '</div>',
     '</div>',
-    '<div class="shell body">',
-    `<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">${esc(t.tocTitle)}</h2>`,
-    ...t.groups.map((g) => `<div class="toc-g"><a class="toc-h" href="#${g.id}">${esc(g.title)}</a><ul>${g.items.map((x) => `<li><a href="#${x.id}">${esc(x.q)}</a></li>`).join('')}</ul></div>`),
-    '</nav>',
-    '<main>',
-    ...t.groups.flatMap((g) => [
-      `<section id="${g.id}"><h2>${esc(g.title)}</h2>`,
-      ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${x.a.map((p) => `<p>${rich(p)}</p>`).join('')}</article>`),
-      '</section>',
-    ]),
-    askBlock(lang),
-    `<aside class="end"><a class="cta" href="../">${esc(t.cta.label)}</a></aside>`,
-    '</main>',
-    '</div>',
+    ...body,
     nav.footer,
-    `<script>${TIPS_SPY}${LANG_MENU}${TIPS_ASK}</script>`,
+    `<script>${script}</script>`,
     '</body>',
     '</html>',
     '',
   ].join('\n');
+}
+/**
+ * 网站上「已知游戏机制」的一页（各语言入口下的 tips/index.html），整页在这里出，静态文字：
+ * 页头是蓝图色的一条（标题、去生成器的按钮、分组），下面左边目录、右边一栏正文；每个问题一个 h3 带锚点（#id，生成器页面底下链过来），
+ * 关键数（key）画成图纸上标注尺寸的样子。强调色只用在去生成器的按钮、目录里正读到的那条和正文里的链接。
+ * 头上同生成器的标签，FAQPage 结构化数据；颜色同生成器（系统深色时深色；计算器顶栏手动选过的照 dsphc-theme）。
+ */
+export function tipsPage(lang) {
+  const t = TIPS[lang];
+  const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
+  return sidePage(lang, 'tips', {
+    t,
+    ld: [ldScript(faqLd(tipItems(lang), lang))],
+    go: [`<p class="go"><a class="cta" href="../">${esc(t.cta.label)}</a></p>`],
+    chips: t.groups.map((g) => [g.id, g.title, g.items.length]),
+    body: [
+      '<div class="shell body">',
+      `<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">${esc(t.tocTitle)}</h2>`,
+      ...t.groups.map((g) => `<div class="toc-g"><a class="toc-h" href="#${g.id}">${esc(g.title)}</a><ul>${g.items.map((x) => `<li><a href="#${x.id}">${esc(x.q)}</a></li>`).join('')}</ul></div>`),
+      '</nav>',
+      '<main>',
+      ...t.groups.flatMap((g) => [
+        `<section id="${g.id}"><h2>${esc(g.title)}</h2>`,
+        ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${x.a.map((p) => `<p>${rich(p)}</p>`).join('')}</article>`),
+        '</section>',
+      ]),
+      askBlock(lang),
+      `<aside class="end"><a class="cta" href="../">${esc(t.cta.label)}</a></aside>`,
+      '</main>',
+      '</div>',
+    ],
+    script: `${TIPS_SPY}${LANG_MENU}${TIPS_ASK}`,
+  });
 }
 // 游戏机制页末尾的「提个问题」：点开写一段字，发到生成器底下反馈用的同一个服务器（server/report，kind: feedback，detail: tips，page 不在 Worker 白名单里存成空）。
 // 只发写的字和语言、这次打开的随机串，不带设备信息。没翻的语言用英文那份
@@ -599,13 +549,17 @@ const RT = {
 RT['zh-hant'] = hant(RT.zh);
 /** 配方速度表上物品、配方名：中文原样，繁体照中文转，英文照游戏官方译名 */
 const nameIn = (lang) => (lang === 'zh' ? (s) => s : lang === 'zh-hant' ? toHant : (s) => EN_NAMES[s] ?? s);
-const RECIPE_PAGES = Object.fromEntries(
-  RECIPE_LANGS.map((l) => [l, { path: `${LANGS[l].dir}recipes/`, hreflang: GEN[l].hreflang, locale: GEN[l].locale, name: RT[l].name, title: RT[l].title, description: RT[l].description, image: GEN[l].image, imageAlt: GEN[l].imageAlt }]),
-);
+const RECIPE_PAGES = sidePages(RECIPE_LANGS, 'recipes/', RT);
 const RECIPE_TYPES = [1, 4, 2, 3, 5, 15]; // 页面上的分组顺序（配方的 Type）
 const GROUP_IDS = { 1: 'smelters', 4: 'assemblers', 2: 'chemical', 3: 'refinery', 5: 'collider', 15: 'labs' };
 const ITEM = Object.fromEntries(VANILLA.items.map((x) => [x.ID, x]));
 const num = (x) => String(+x.toFixed(2));
+const RECIPES = VANILLA.recipes.filter((r) => RECIPE_TYPES.includes(r.Type));
+const ofType = (type) => RECIPES.filter((r) => r.Type === type);
+/** 机器那一列的表头：名字 ×速度倍数 */
+const machineCol = (m, nm) => `${nm(ITEM[m].Name)} ×${num(ITEM[m].Speed)}`;
+/** 一个配方在一种机器上每台每分钟出多少（多产物用 / 隔开） */
+const perMin = (r, m) => r.ResultCounts.map((c) => num((60 / (r.TimeSpend / 60)) * c * ITEM[m].Speed)).join(' / ');
 // 物品图标：网站根目录的 icons/（开发仓库是 web/dist/icons/，发布副本是根目录 icons/），文件名是物品的 IconName。没有图的（木材、植物燃料）只写名字
 const ICON_DIR = [new URL('./dist/icons/', import.meta.url), new URL('../icons/', import.meta.url)].find((u) => fs.existsSync(u));
 const ICON_FILES = new Set(ICON_DIR ? fs.readdirSync(ICON_DIR) : []);
@@ -614,7 +568,7 @@ const recipeRow = (r, machines, nm, up) => {
   const icon = (id) => (ICON_FILES.has(`${ITEM[id].IconName}.png`) ? `<img src="${up}icons/${ITEM[id].IconName}.png" alt="" width="20" height="20" loading="lazy">` : '<i></i>');
   const list = (ids, counts) => ids.map((id, i) => `<span class="it">${icon(id)}${esc(nm(ITEM[id].Name))} ×${counts[i]}</span>`).join('');
   const sec = r.TimeSpend / 60;
-  const cells = machines.map((m) => `<td class="n">${r.ResultCounts.map((c) => num((60 / sec) * c * ITEM[m].Speed)).join(' / ')}</td>`);
+  const cells = machines.map((m) => `<td class="n">${perMin(r, m)}</td>`);
   return `<tr><th scope="row">${esc(nm(r.Name))}</th><td>${list(r.Items, r.ItemCounts)}</td><td>${list(r.Results, r.ResultCounts)}</td><td class="n">${num(sec)}</td>${cells.join('')}</tr>`;
 };
 /** 配方速度表的整页（静态文字，样子同游戏机制页） */
@@ -622,55 +576,27 @@ export function recipesPage(lang) {
   const t = RT[lang];
   const up = toRoot(lang, 1);
   const nm = nameIn(lang);
-  const recipes = VANILLA.recipes.filter((r) => RECIPE_TYPES.includes(r.Type));
-  const nav = pageNav(lang, 'recipes', RECIPE_LANGS, RECIPE_PAGES);
   const sections = RECIPE_TYPES.map((type) => {
-    const rs = recipes.filter((r) => r.Type === type);
+    const rs = ofType(type);
     const machines = rs[0].Factories;
-    const head = [t.cols.recipe, t.cols.inputs, t.cols.outputs, t.cols.time, ...machines.map((m) => `${nm(ITEM[m].Name)} ×${num(ITEM[m].Speed)}`)];
-    const sprays = rs.map((r) => r.Proliferator);
+    const head = [t.cols.recipe, t.cols.inputs, t.cols.outputs, t.cols.time, ...machines.map((m) => machineCol(m, nm))];
     return [
       `<section id="${GROUP_IDS[type]}"><h2>${esc(t.groups[type])}</h2>`,
       `<p class="note">${esc(t.perMin)}</p>`,
       '<div class="scroll"><table>',
       `<thead><tr>${head.map((h, i) => `<th scope="col"${i > 2 ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}<th scope="col">${esc(t.cols.spray)}</th></tr></thead>`,
       '<tbody>',
-      ...rs.map((r, i) => recipeRow(r, machines, nm, up).replace('</tr>', `<td>${esc(t.spray[sprays[i]] ?? t.spray[0])}</td></tr>`)),
+      ...rs.map((r) => recipeRow(r, machines, nm, up).replace('</tr>', `<td>${esc(t.spray[r.Proliferator] ?? t.spray[0])}</td></tr>`)),
       '</tbody></table></div></section>',
     ].join('\n');
   });
-  return [
-    '<!doctype html>',
-    `<html lang="${LANGS[lang].html}">`,
-    '<head>',
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${esc(t.title)}</title>`,
-    `<link rel="icon" href="${up}favicon.ico">`,
-    ...headTags(RECIPE_PAGES, lang),
-    `<style>${TIPS_CSS}${RECIPES_CSS}</style>`,
-    `<style class="dark-css" media="(prefers-color-scheme: dark)">${TIPS_DARK}</style>`,
-    `<script>${TIPS_THEME}</script>`,
-    ...mdLink(lang),
-    '</head>',
-    '<body>',
-    '<div class="band">',
-    nav.header,
-    '<div class="head shell">',
-    `<h1>${esc(t.name)}</h1>`,
-    ...t.lead.map((p) => `<p class="lead">${rich(p)}</p>`),
-    `<nav class="chips" aria-label="${esc(t.topicsTitle)}">${RECIPE_TYPES.map((type) => `<a href="#${GROUP_IDS[type]}">${esc(t.groups[type])}<small>${recipes.filter((r) => r.Type === type).length}</small></a>`).join('')}</nav>`,
-    '</div>',
-    '</div>',
-    '<main class="shell wide">',
-    ...sections,
-    '</main>',
-    nav.footer,
-    `<script>${LANG_MENU}</script>`,
-    '</body>',
-    '</html>',
-    '',
-  ].join('\n');
+  return sidePage(lang, 'recipes', {
+    t,
+    css: RECIPES_CSS,
+    chips: RECIPE_TYPES.map((type) => [GROUP_IDS[type], t.groups[type], ofType(type).length]),
+    body: ['<main class="shell wide">', ...sections, '</main>'],
+    script: LANG_MENU,
+  });
 }
 // 表格不折行：放不下时整张表左右滑（.scroll）
 const RECIPES_CSS = `
@@ -701,20 +627,19 @@ const MT = {
 const mdLink = (lang) => (MD_LANGS.includes(lang) ? ['<link rel="alternate" type="text/markdown" href="index.md">'] : []);
 /** 文字里的 [文字](相对地址) 换成写全的网址（相对 pagePath 这一页） */
 const mdText = (s, pagePath) => s.replace(LINK, (_, text, href) => `[${text}](${new URL(href, SITE + pagePath).href})`);
+const colon = (lang) => (lang === 'zh' ? '：' : ': ');
+/** Markdown 副本的开头：标题、导语、网页版的网址（p 是这一页的地址） */
+const mdHead = (lang, t, p) => [`# ${t.name}`, '', ...t.lead.flatMap((x) => [mdText(x, p), '']), `${MT[lang].html}${colon(lang)}${SITE}${p}`, ''];
 /** 游戏机制页的 Markdown 副本（tips/index.md） */
 export function tipsMarkdown(lang) {
   const t = TIPS[lang];
   const p = TIPS_PAGES[lang].path;
   return [
-    `# ${t.name}`,
-    '',
-    ...t.lead.flatMap((x) => [mdText(x, p), '']),
-    `${MT[lang].html}${lang === 'zh' ? '：' : ': '}${SITE}${p}`,
-    '',
+    ...mdHead(lang, t, p),
     ...t.groups.flatMap((g) => [
       `## ${g.title}`,
       '',
-      ...g.items.flatMap((x) => [`### ${x.q}`, '', ...(x.key ? [`${MT[lang].key}${lang === 'zh' ? '：' : ': '}${x.key}`, ''] : []), ...x.a.flatMap((a) => [mdText(a, p), ''])]),
+      ...g.items.flatMap((x) => [`### ${x.q}`, '', ...(x.key ? [`${MT[lang].key}${colon(lang)}${x.key}`, ''] : []), ...x.a.flatMap((a) => [mdText(a, p), ''])]),
     ]),
   ].join('\n');
 }
@@ -723,19 +648,14 @@ export function recipesMarkdown(lang) {
   const t = RT[lang];
   const p = RECIPE_PAGES[lang].path;
   const nm = nameIn(lang);
-  const recipes = VANILLA.recipes.filter((r) => RECIPE_TYPES.includes(r.Type));
   const items = (ids, counts) => ids.map((id, i) => `${nm(ITEM[id].Name)} ×${counts[i]}`).join(', ');
   const row = (cells) => `| ${cells.join(' | ')} |`;
   return [
-    `# ${t.name}`,
-    '',
-    ...t.lead.flatMap((x) => [mdText(x, p), '']),
-    `${MT[lang].html}${lang === 'zh' ? '：' : ': '}${SITE}${p}`,
-    '',
+    ...mdHead(lang, t, p),
     ...RECIPE_TYPES.flatMap((type) => {
-      const rs = recipes.filter((r) => r.Type === type);
+      const rs = ofType(type);
       const machines = rs[0].Factories;
-      const head = [t.cols.recipe, t.cols.inputs, t.cols.outputs, t.cols.time, ...machines.map((m) => `${nm(ITEM[m].Name)} ×${num(ITEM[m].Speed)}`), t.cols.spray];
+      const head = [t.cols.recipe, t.cols.inputs, t.cols.outputs, t.cols.time, ...machines.map((m) => machineCol(m, nm)), t.cols.spray];
       return [
         `## ${t.groups[type]}`,
         '',
@@ -743,11 +663,7 @@ export function recipesMarkdown(lang) {
         '',
         row(head),
         row(head.map((_, i) => (i > 2 && i < head.length - 1 ? '---:' : '---'))),
-        ...rs.map((r) => {
-          const sec = r.TimeSpend / 60;
-          const perMin = machines.map((m) => r.ResultCounts.map((c) => num((60 / sec) * c * ITEM[m].Speed)).join(' / '));
-          return row([nm(r.Name), items(r.Items, r.ItemCounts), items(r.Results, r.ResultCounts), num(sec), ...perMin, t.spray[r.Proliferator] ?? t.spray[0]]);
-        }),
+        ...rs.map((r) => row([nm(r.Name), items(r.Items, r.ItemCounts), items(r.Results, r.ResultCounts), num(r.TimeSpend / 60), ...machines.map((m) => perMin(r, m)), t.spray[r.Proliferator] ?? t.spray[0]])),
         '',
       ];
     }),
@@ -756,8 +672,8 @@ export function recipesMarkdown(lang) {
 /** 网站根目录的 llms.txt：英文为主（四个工具、两份资料的 Markdown 副本），后面一节中文的 */
 export function llmsTxt() {
   const n = (lang) => tipItems(lang).length;
-  const recipes = VANILLA.recipes.filter((r) => RECIPE_TYPES.includes(r.Type)).length;
-  const tool = (pages, lang) => `- [${pages[lang].name}](${url(pages, lang)})${lang === 'zh' ? '：' : ': '}${pages[lang].description}`;
+  const recipes = RECIPES.length;
+  const tool = (pages, lang) => `- [${pages[lang].name}](${url(pages, lang)})${colon(lang)}${pages[lang].description}`;
   return [
     '# DSP Blueprint Generator (dspbp.com)',
     '',

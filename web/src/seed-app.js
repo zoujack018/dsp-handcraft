@@ -276,11 +276,9 @@ function syncControls() {
 
 // ---------- 算一个星区、写右边 ----------
 function compute(keepSel = false) {
-  const t0 = performance.now();
   state.g = createGalaxy({ seed: state.seed, starCount: state.starCount, resourceMultiplier: state.resource });
   for (const s of state.g.stars) s.rares = raresOf(s);
   if (!keepSel || !state.g.stars[state.sel]) state.sel = 0;
-  const ms = performance.now() - t0;
   if (!keepSel) rareFocus = null;
   map.setRares(mapRares, rareFocus);
   map.setGalaxy(state.g, state.sel, keepSel);
@@ -1668,7 +1666,7 @@ function renderFoot() {
 }
 /** 条件改了：正在找的停下（找到的留着，下次点从这个种子重新找） */
 function wishChanged() {
-  if (search.run) finish(search.run, true);
+  if (search.run) finish(search.run);
   renderFoot();
 }
 
@@ -1701,7 +1699,7 @@ function startSearch() {
     renderResults();
   }
   const total = Math.ceil(SPAN / CHUNK);
-  const run = { id: ++runs, from, total, next: 0, flushed: 0, got: new Map(), found: 0, last: -1, t0: performance.now(), starCount: state.starCount, wish: w, threads: 1 };
+  const run = { id: ++runs, from, total, next: 0, flushed: 0, got: new Map(), found: 0, last: -1, t0: performance.now(), starCount: state.starCount, wish: w };
   search.run = run;
   search.done = false;
   showFind(false);
@@ -1731,7 +1729,6 @@ function startSearch() {
     return search.run === run;
   };
   const workers = fillPool();
-  run.threads = workers.length || 1;
   for (const wk of workers) {
     const feed = () => {
       const i = take();
@@ -1743,7 +1740,7 @@ function startSearch() {
     };
     wk.onerror = (e) => {
       e.preventDefault?.();
-      if (search.run === run) finish(run, true);
+      if (search.run === run) finish(run);
     };
     feed();
   }
@@ -1759,17 +1756,15 @@ function startSearch() {
   }
 }
 /** 收尾：下次从这次看到的地方接着找（够 50 个时从第 50 个后面接） */
-function finish(run, stopped = false) {
+function finish(run) {
   search.run = null;
   search.done = true;
   search.end = run.found >= CAP ? (run.last + 1) % 100000000 : (run.from + run.flushed * CHUNK) % 100000000;
-  const ms = performance.now() - run.t0;
-  const seen = (search.end - run.from + 100000000) % 100000000;
   renderFoot();
   renderResults();
 }
 $('find').addEventListener('click', startSearch);
-$('find-stop').addEventListener('click', () => search.run && finish(search.run, true));
+$('find-stop').addEventListener('click', () => search.run && finish(search.run));
 
 // ---------- 开页 ----------
 initHead();

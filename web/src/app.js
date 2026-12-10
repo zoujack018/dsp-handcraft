@@ -4,7 +4,7 @@ import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE } from './drawing.js';
 import { createViewer } from './viewer.js';
 import { readHandoff, readDefs, OPTION_KEYS, shareAllowed } from './handoff.js';
-import { fileNameOf, imageAllowed, wireImageShare, pageLink } from './share-image.js';
+import { fileNameOf, imageAllowed, wireLinkShare, wireImageMenu, wireImageButtons, pageLink } from './share-image.js';
 import { encodeShare, decodeShare } from './share-code.js';
 import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
@@ -15,7 +15,7 @@ import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, BELT_SKIP_FACTOR, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
 import { tracker, reportBase, SESSION, catchErrors } from './telemetry.js';
-import { planResult, flatResult, prevOf } from './gen-events.js';
+import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
 import { classify } from '../../src/report-codes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +41,7 @@ const floorAt = (z) => floors.find((f) => f.z === z);
 const view = { level: 'all', focus: '', selected: '', factory: '', station: null, machine: null, buildings: true, sorters: true, power: false }; // level：'all' 是总览，数字是那层的 z（0 = L1 地面，0.5 是半层）；selected 是单击的线段，factory 是单击的工厂的介绍，最多有一个；station 是单击的物流站（第几座）
 let last = null;
 let busy = false;
+let improving = false; // 忙的是继续优化（不是生成）
 let lastParams = null; // 最近一次排有带的用的设置（失败报告带上）
 // 发给我们服务器的事件（telemetry.js，格式见 server/report/README.md）。seq：这次打开里第几次生成（点「生成蓝图」「强制继续」各算一次，超时转无带还是那一次）
 const events = tracker('gen', APP_VERSION);
@@ -54,6 +55,8 @@ let copiedSeq = 0; // 复制过的那一次（每次生成只记第一次复制�
 let savedSeq = 0; // 存过文件的那一次（同上，每次生成只记第一次）
 let lastFailed = null; // 这次打开里最近一次失败 { seq, kind, code, params }：下一次生成带上 prev（改了什么），排出来了就清掉
 let reqId = 0;
+const IMPROVE_SECONDS = 10; // 继续优化搜多久（同 worker.js 的 IMPROVE_MS），进度条用
+let improveKey = null; // 图上这张能继续优化时，是用哪份设置排的（paramsKey）；不能时为 null
 const presses = new Map(); // 每套输入点过几次「生成蓝图」：第几次就用第几个种子（worker.js 的 AGAIN_SEED）
 let catId = 0;
 let chainId = 0;
@@ -203,6 +206,8 @@ function handle(m) {
     syncTowerRates();
   } else if (m.type === 'result' && m.id === reqId) {
     finish(m.data);
+  } else if (m.type === 'improved' && m.id === reqId) {
+    onImproved(m.data);
   } else if (m.type === 'paused') {
     onPaused(m.id);
   } else if (m.type === 'inspected' && m.id === inspectId) {
@@ -213,6 +218,7 @@ function handle(m) {
     if (!wait && !m.data.error) resetLike(); // 点「生成蓝图」出的新一张：一次生成点一次赞（复制时照拖到的位置重出的不算）
     const edits = wait ? flat?.edits : null; // 照拖到的位置重出的：面板里改过的格子接着记
     showFlat(m.data, keep);
+    syncImprove(); // 无带的图：没有继续优化
     if (edits && flat) flat.edits = edits;
     if (!wait && !m.data.error && flat) {
       shownSeq = flatSeq;
@@ -781,7 +787,6 @@ document.querySelectorAll('input[name="logistics"]').forEach((el) => el.addEvent
   readOptions();
   saveSettings();
   togglePile();
-  renderMore();
 }));
 document.querySelectorAll('input[name="station"]').forEach((el) => el.addEventListener('change', () => {
   if (el.value) state.stationPick = el.value;
@@ -808,22 +813,12 @@ document.querySelectorAll('input[name="lat"]').forEach((el) => el.addEventListen
   saveSettings();
 }));
 
-// 新版下拉框与旧版单选按钮共用同一组选项及设置。
 function initOptionSelects() {
   document.querySelectorAll('.seg[data-name]').forEach((field) => {
     const name = field.dataset.name;
-    const label = legendOf(field);
     const options = [...field.querySelectorAll('input[type="radio"]')];
-    if (!options.length || name === 'lat') return; // 「建设纬度」有自己的处理（latOf、showLat），不配下拉框
-    field.insertAdjacentHTML('beforeend', `<label class="modern-option"><span>${esc(label)}</span><select data-option-select="${name}" aria-label="${esc(label)}">${options.map((el) => `<option value="${esc(el.value)}">${esc(el.nextElementSibling.textContent)}</option>`).join('')}</select></label>`);
-    const select = field.querySelector('select');
-    select.addEventListener('change', () => {
-      const radio = options.find((el) => el.value === select.value);
-      radio.checked = true;
-      radio.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    if (!options.length || name === 'lat') return; // 「建设纬度」有自己的处理（latOf、showLat）
     options.forEach((radio) => radio.addEventListener('change', () => {
-      select.value = radio.value;
       readOptions();
       saveSettings();
       if (TECH_NAMES.includes(name)) writeTech({ [name]: techValue(name) }); // 科技选项：别的页面跟着换
@@ -831,9 +826,6 @@ function initOptionSelects() {
   });
 }
 function syncOptionSelects() {
-  document.querySelectorAll('[data-option-select]').forEach((select) => {
-    select.value = document.querySelector(`input[name="${select.dataset.optionSelect}"]:checked`).value;
-  });
   syncPills();
 }
 function pillCurrent(name) {
@@ -1108,7 +1100,9 @@ document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('cli
 function requestChain() {
   if (!state.targets.every((t) => byId.get(t.id))) return;
   readOptions();
-  send({ type: 'chain', id: ++chainId, params: { targets: state.targets.map((t) => ({ target: t.id, rate: t.rate > 0 ? t.rate : 60 })), raw: [...state.ext], recipes: { ...state.recipes }, ...rareParams(), lab: state.lab, labStack: state.labstack, spray: state.spray } });
+  // 参数同预告、生成（buildParams），只有目标的数不同：弹窗按每分钟产量算（一塔一物框里填的是几带、几座），产量还没填好时按 60 列出
+  const params = { ...buildParams(), targets: state.targets.map((t) => ({ target: t.id, rate: t.rate > 0 ? t.rate : 60 })) };
+  send({ type: 'chain', id: ++chainId, params });
 }
 function openExt() {
   extView.reset('<p class="hint">正在列出中间产物…</p>');
@@ -1381,10 +1375,9 @@ function renderSpec() {
   syncTowerRates();
   syncGrid();
   renderExtChips();
-  renderMore();
 }
 /**
- * 左栏「外部供应」那一栏（同量产计算器的左栏）：外部供应的物品；这条线用着的珍奇矿一种一块「X：珍奇矿」（同弹窗右边一列的珍奇矿卡），
+ * 左栏「外部供应」那一栏（同量产计算器的左栏）：外部供应的物品；这条线用着的珍奇矿一种一块，只写物品名（同弹窗右边一列的珍奇矿卡），
  * × 是这个星球没有、用它的配方改回默认；开了不用珍奇的新配方的物品「X：新配方」；最后是用得上、还没开的珍奇矿，虚线，点一下用上。
  * 以前的目标用过的外部供应、新配方只在当前产线用得上时显示（免得越堆越多），按后台预告的 chainItems 筛，珍奇矿照预告的 rareAlts（就是当前产线的）；
  * 看不见的照样记着，目标又用上时再出来。预告算不出产线（chainItems 为空）时全列
@@ -1430,9 +1423,9 @@ function renderExtChips() {
     .map((x) => `<li class="rc-on">${pic(x)}${esc(x.name)}：新配方<button type="button" data-recipe-off="${x.id}" aria-label="${esc(x.name)} 改回默认配方">×</button></li>`);
   const oreIcon = (o) => pic(byId.get(o.id) ?? { name: o.name });
   const oreOn = (o) =>
-    `<li>${oreIcon(o)}${esc(o.name)}：珍奇矿<button type="button" ${o.uses ? `data-ore-off="${usesAttr(o)}"` : `data-ext="${esc(o.name)}"`} title="这个星球没有：用它的配方换成别的" aria-label="${esc(o.name)}：这个星球没有">×</button></li>`;
+    `<li>${oreIcon(o)}${esc(o.name)}<button type="button" ${o.uses ? `data-ore-off="${usesAttr(o)}"` : `data-ext="${esc(o.name)}"`} title="这个星球没有：用它的配方换成别的" aria-label="${esc(o.name)}：这个星球没有">×</button></li>`;
   const oreOff = (o) =>
-    `<li class="off"><button type="button" class="rare" ${o.uses ? `data-ore-on="${usesAttr(o)}"` : `data-ext-on="${esc(o.name)}"`} aria-pressed="false" title="${esc(o.name)}：这个星球有的话点一下就用上">${oreIcon(o)}${esc(o.name)}：珍奇矿</button></li>`;
+    `<li class="off"><button type="button" class="rare" ${o.uses ? `data-ore-on="${usesAttr(o)}"` : `data-ext-on="${esc(o.name)}"`} aria-pressed="false" title="${esc(o.name)}：这个星球有的话点一下就用上">${oreIcon(o)}${esc(o.name)}</button></li>`;
   const chips = [
     ...ext.map((n) => {
       const x = catalog.find((c) => c.name === n);
@@ -1443,10 +1436,6 @@ function renderExtChips() {
     ...ores.filter((o) => !o.on).map(oreOff),
   ];
   $('ext-list').innerHTML = chips.length ? chips.join('') : '<li class="none">无</li>';
-}
-// 折叠起来的「集装」「物流站格子」在标题上显示当前取值
-function renderMore() {
-  // 左栏的分组不折叠，没有摘要要写；留着这个名字，调用处不动
 }
 // 宽度、长度上限：第一格是能填的数（0 是不限，别的数自己填），后面是 25、50、100。
 // 填的数存在那一格单选的 value 里（0 存成空，即不限），存设置、带去后台都走单选，后台按数用（worker.js 的 maxWidth、maxHeight）
@@ -1485,15 +1474,6 @@ function initLimits() {
     }));
   }
 }
-// 长宽比改了：存设置（宽度、长度上限拿掉了，长、宽跟着「建设纬度」走）
-$('spec').addEventListener('change', (e) => {
-  if (e.target?.name !== 'aspect') return;
-  syncOptionSelects();
-  readOptions();
-  saveSettings();
-  renderMore();
-});
-document.querySelectorAll('input[name="station"]').forEach((el) => el.addEventListener('change', renderMore));
 // 左栏「燃料」：换的是目标那种发电建筑的配方（每种燃料一个），设置照常存
 document.getElementById('fuel-opts').addEventListener('change', (e) => {
   const el = e.target.closest('input[name="fuel"]');
@@ -1559,19 +1539,30 @@ function setStatus(text, isErr = false) {
 }
 let timer = null;
 let progress = null; // 后台报来的进度：{ est: 估算秒数, search: [完成, 总数], finish: [完成, 总数] }
-function setBusy(on) {
+function setBusy(on, mode = 'plan') {
   busy = on;
+  improving = on && mode === 'improve';
   if (!on) clearTimeout(beltTimer);
   $('go').disabled = on;
-  $('go').textContent = on ? '正在排布…' : '生成蓝图';
+  syncImprove(); // 大按钮的字、「重新生成」
   clearInterval(timer);
   $('progress').hidden = !on;
   $('cancel').hidden = !on;
   $('like').disabled = on || likedThis; // 搜索中点不了赞
+  syncImageTools();
   $('progress').classList.remove('slow');
   $('progress-bar').style.width = '0';
   resetPreview();
-  if (on) {
+  if (on && mode === 'improve') {
+    // 继续优化：后台搜约 IMPROVE_SECONDS 秒，进度条按时间走，状态栏只写用时
+    progress = null;
+    const t0 = performance.now();
+    timer = setInterval(() => {
+      const used = (performance.now() - t0) / 1000;
+      $('progress-bar').style.width = `${Math.min(99, (used / IMPROVE_SECONDS) * 100).toFixed(1)}%`;
+      setStatus(`正在继续优化：已用 ${used.toFixed(1)} 秒`);
+    }, 100);
+  } else if (on) {
     progress = null;
     const t0 = performance.now();
     timer = setInterval(() => {
@@ -1700,6 +1691,7 @@ function buildParams() {
 }
 // 选完目标、改了选项就立刻算建筑数、预计用时、用电，写在「生成蓝图」下面；攒 250 毫秒再问，免得每敲一个数字问一次
 function requestForecast() {
+  syncImprove(); // 设置改了：和图上那张对不上时藏起「继续优化」
   if (!catalog.length || !state.targets.every((t) => byId.get(t.id))) return;
   clearTimeout(forecastTimer);
   forecastTimer = setTimeout(() => sendForecast(buildParams()), 250);
@@ -1723,7 +1715,7 @@ function renderForecast() {
   const d = forecastData;
   if (!d || d.error || !d.machines) return ($('forecast').textContent = '');
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
-  const rest = [d.seconds > 0 && !flatMode() && d.seconds * 1000 <= beltSkipOver(state.effort) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火（预计超过 beltSkipOver 的也直接出无带），不写用时
+  const rest = [d.seconds > 0 && !flatMode() && skipSecondsOf(d) * 1000 <= beltSkipOver(state.effort) ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火（预计超过 beltSkipOver 的也直接出无带），不写用时
   // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）；满载几座的写几座、每座几带（叠成一张不另写）
   const tw = d.tower;
   const full = tw?.full ? (tw.stations > 1 ? `（满载 ${tw.stations} 座，每座 ${+tw.full.toFixed(2)} 带）` : `（满载 ${fmt(tw.full)} 带）`) : '';
@@ -1733,6 +1725,8 @@ function renderForecast() {
 $('spec').addEventListener('submit', (e) => {
   e.preventDefault();
   if (busy) return;
+  // 用户点大按钮或回车（提交者是 #go）、大按钮这时是「继续优化」：接着图上这张搜；别的入口（requestSubmit）照常生成
+  if (e.submitter === $('go') && $('go').dataset.mode === 'improve') return improve();
   readOptions();
   $('suggest').hidden = true;
   if (!state.targets.every((t) => byId.get(t.id))) {
@@ -1756,12 +1750,14 @@ $('spec').addEventListener('submit', (e) => {
   freshForecast(params).then((d) => {
     $('go').disabled = busy;
     if (busy) return;
-    if (d && !d.error && !d.frac && d.seconds * 1000 > beltSkipOver(params.effort)) return skipToFlat(params, d.seconds);
+    if (d && !d.error && !d.frac && skipSecondsOf(d) * 1000 > beltSkipOver(params.effort)) return skipToFlat(params, d.seconds);
     plan(params);
   });
 });
 /** 直接生成（有带的规划器排、超时转无带的那种）：不是无带生成、一塔一物、消耗页的阵列 */
 const directMode = () => !flatMode() && !towerMode() && !consumeMode();
+/** 判「预计太久、直接出无带」用的预计秒数：预告里没乘步数翻倍那个系数的（worker.js 的 forecast 的 skipSeconds），没有就用显示的那个 */
+const skipSecondsOf = (d) => d.skipSeconds ?? d.seconds;
 /** 这台电脑比用户那台慢几倍：开页测速和用户那台的比，夹在 BELT_TIME_FACTOR 里；没测成按 1 */
 function machineFactor() {
   const k = benchMs > 0 ? benchMs / BELT_TIME_REF_BENCH_MS : 1;
@@ -1872,6 +1868,7 @@ function plan(params, { force = false } = {}) {
   }
   lastParams = params;
   planSeq = seq;
+  improveKey = null; // 排新的一张：上一张不能再继续优化（后台也放掉了）
   setBusy(true);
   reqId++;
   send({ type: 'plan', id: reqId, params });
@@ -1890,6 +1887,8 @@ $('suggest').addEventListener('click', () => {
 
 // ---------- 结果 ----------
 function finish(d) {
+  // 有带产线（直接生成）出了图才能继续优化，记下是用哪份设置排的
+  improveKey = !d.error && !d.array && directMode() && d.metrics?.space ? paramsKey(lastParams) : null;
   setBusy(false);
   reportResult(d);
   if (d.error) {
@@ -1905,9 +1904,78 @@ function finish(d) {
   resetLike(); // 一次生成点一次赞
   shownSeq = planSeq;
   show(d);
+  syncImprove(); // show 才记下图上这张（last）
   goalNote(d.goal);
   // 排好一张：嵌在别的网页里时由 bridge.js 转告那边做的是哪几样（量产计算器把它们标成已完成，见 handoff.js）
   window.dispatchEvent(new CustomEvent('dsphc-done', { detail: { targets: state.targets.map((t) => ({ id: t.id, rate: t.rate })), ok: !!(d.feasible && d.check?.ok), made: d.made ?? null } }));
+}
+
+// ---------- 继续优化：接着图上这张再搜一小会儿（后台 worker.js 的 improve），规划器的合计更小才换，没找到就留着 ----------
+/** 设置比较用的键：不带 again（再点一次生成换种子用的） */
+const paramsKey = (params) => {
+  const { again, ...same } = params ?? {};
+  return JSON.stringify(same);
+};
+/**
+ * 大按钮（#go）是「生成蓝图」还是「继续优化」：有带产线出了图、设置没改过、不是无带 / 一塔一物 / 消耗页时是「继续优化」，
+ * 下面出「重新生成」（照常生成一张）。data-mode 记大按钮这时的意思，提交时看它（页面翻成别的语言时字会变）。
+ * 忙的时候：生成写「正在排布…」，继续优化写「继续优化」，「重新生成」收起来
+ */
+function syncImprove() {
+  const go = $('go');
+  let ok = !!improveKey && !!last && !flat && directMode();
+  if (ok) {
+    try {
+      ok = paramsKey(buildParams()) === improveKey;
+    } catch {
+      ok = false;
+    }
+  }
+  go.dataset.mode = ok && !busy ? 'improve' : 'plan';
+  go.textContent = busy ? (improving ? '继续优化' : '正在排布…') : ok ? '继续优化' : '生成蓝图';
+  $('again').hidden = busy || !ok;
+}
+function improve() {
+  setBusy(true, 'improve');
+  reqId++;
+  send({ type: 'improve', id: reqId });
+}
+$('again').addEventListener('click', () => $('spec').requestSubmit()); // 没有提交者：照常生成
+/** 继续优化回来了：变好了整张换成新的（图、蓝图字符串、检查、用电…），没变什么都不动，状态栏写一句 */
+function onImproved(d) {
+  setBusy(false);
+  if (d.none) {
+    improveKey = null; // 后台没有可接着搜的（比如后台换过）
+    syncImprove();
+    setStatus('');
+    return;
+  }
+  if (d.error) {
+    setStatus(d.error, true);
+    return;
+  }
+  const im = d.improve;
+  const secs = (im.ms / 1000).toFixed(1);
+  if (im.changed) {
+    // 换图看的是规划器的合计（面积 + 带数…，planMoreSteps），利用率可能因带子少了略降，不写利用率：
+    // 面积（宽 × 长）变小写尺寸，面积一样或更大（带子少得多才换上的）写带子更少了
+    const [w0, h0] = [last.metrics.width, last.metrics.height];
+    show(d);
+    // 换了一张：同刚出一张新图（finish 的 resetLike）——点赞收起来、复制了才出现；「复制蓝图」show 已经写回没复制的样子。
+    // 复制、存文件的上报按生成的序号只记第一次，换了图要能再记一次（seq 不变，统计按序号去重，不会多算）
+    resetLike();
+    copiedSeq = 0;
+    savedSeq = 0;
+    const [w1, h1] = [d.metrics.width, d.metrics.height];
+    setStatus(w1 * h1 < w0 * h0 ? `排得更紧了：${w0}×${h0} → ${w1}×${h1}，用时 ${secs} 秒。` : `带子更少了，用时 ${secs} 秒。`);
+  } else setStatus(`没找到更紧的，用时 ${secs} 秒。`);
+  syncImprove();
+  try {
+    // 没换时后台只回 improve，别的数照图上这张
+    events.send('ok', { seq: shownSeq, detail: 'improve', targets: lastParams?.targets ?? null, machines: forecastMachines(lastParams), ms: Math.round(im.ms), params: lastParams ?? null, result: improveResult(im.changed ? d : { ...last, improve: im }) });
+  } catch {
+    /* 报不出去不影响页面 */
+  }
 }
 
 /**
@@ -1951,7 +2019,7 @@ function show(d) {
   $('copy').textContent = '复制蓝图';
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
-  showSaveFile();
+  syncImageTools(); // 图纸右上角的复制图片、存为文件露出来
   $('bp-meta').textContent = `${$('bp').value.length.toLocaleString()} 字符`;
 }
 
@@ -2059,7 +2127,7 @@ function showFlat(data, keepView = false) {
   $('copy').textContent = '复制蓝图';
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
-  showSaveFile();
+  syncImageTools(); // 图纸右上角的复制图片、存为文件露出来
   zoneStale();
   $('notes').closest('.panel').hidden = true; // 无带蓝图不报规则警告（DSQ 的槽位写法、隔空连带子是无带流本来的样子），逐条的进控制台
   fillFlatPorts();
@@ -2339,7 +2407,6 @@ function fillSheetStats(d) {
     `<span>传送带<b>${m.belts}</b></span>` +
     (ok ? '<span class="ok">检查通过</span>' : `<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 ${issues || ''} 处</span>`);
 }
-/** 图纸右下角标题栏的内容：第一行是图名，其余是图纸参数 */
 
 /** 右侧栏两页：楼层（无带蓝图是带子）、用电 */
 function railTab(power) {
@@ -2906,11 +2973,6 @@ function fillNotes(d) {
     const why = rr.why.map((w) => w.split('，').map((s) => s.replace(/^[a-zA-Z]+/, (k) => RR[k] ?? k)).join('，')).join('；');
     dev.push(rr.used ? `重走传送带：第 ${rr.used} 次换上（${rr.ms} 毫秒）` : `重走传送带：留了原图，${why}（${rr.ms} 毫秒）`);
   }
-  if (d.metrics.orient) {
-    const o = d.metrics.orient;
-    if (o.used === 'v') li.push('<li>竖排：整张已经转好 90°，贴的时候不用再转。</li>');
-    if (o.alt) dev.push(`另一个方向 ${o.alt.width}×${o.alt.height}、${o.alt.area} 格、传送带 ${o.alt.belts}${o.alt.feasible ? '' : '（不可行）'}`);
-  }
   if (!d.metrics.power) li.push('<li>没放供电，贴好后自己补。</li>');
   li.push(zoneNote(d));
   const ad = d.addons;
@@ -2999,25 +3061,19 @@ $('copy').addEventListener('click', async () => {
   }, 2000);
 });
 $('copy-top').addEventListener('click', () => $('copy').click());
-// 「存为文件」：把复制出来的那一串原样存成 .txt（游戏的蓝图文件夹认这个，预览器「打开文件」也能读），在浏览器里生成，不经过服务器。
-// 文件名照图纸标题（产物和产量）；无带蓝图拖过的同复制，照拖到的地方重出一张再存
-$('save-file').addEventListener('click', async () => {
-  const b = $('save-file');
-  if (b.dataset.working) return;
+// 「存为文件」（图纸右上角的下载圆按钮、右键菜单那项，share-image.js 的 wireImageButtons、wireImageMenu 调）：把复制出来的那一串原样存成 .txt
+// （游戏的蓝图文件夹认这个，预览器「打开文件」也能读），在浏览器里生成，不经过服务器。文件名照图纸标题（产物和产量）；
+// 无带蓝图拖过的同复制，照拖到的地方重出一张再存。存了返回 true；还没有蓝图字符串、重出失败（状态栏写一条）返回 false
+async function saveBlueprintFile() {
   const fresh = zoneMoved() ? regenFlat() : null;
   let text;
-  b.dataset.working = '1';
-  if (fresh) b.textContent = '保存中…';
   try {
     text = fresh ? outBlueprint(await fresh) : $('bp').value;
   } catch (err) {
-    b.textContent = '存为文件';
     setStatus(`无带蓝图没生成出来：${err.message}`, true);
-    return;
-  } finally {
-    delete b.dataset.working;
+    return false;
   }
-  if (!text) return;
+  if (!text) return false;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   a.download = fileNameOf($('sheet-name').textContent.replace(/\s*·\s*/g, ' '), '.txt');
@@ -3025,14 +3081,12 @@ $('save-file').addEventListener('click', async () => {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  b.textContent = '已保存';
-  clearTimeout(b.timer);
-  b.timer = setTimeout(() => (b.textContent = '存为文件'), 2000);
   if (shownSeq && savedSeq !== shownSeq) {
     savedSeq = shownSeq;
     events.send('copy', { seq: shownSeq, detail: 'file' });
   }
-});
+  return true;
+}
 // 页头工具菜单的「蓝图预览器」：在这个标签页里跳过去，自动带上现在这张蓝图（还没生成就不带）。
 // 放在 sessionStorage 的 dsphc-view-bp（同一个标签页里跳过去还在），预览器打开时取走（viewer-app.js）；太大存不下就不带
 $('tool-view')?.addEventListener('click', () => {
@@ -3156,23 +3210,17 @@ let likedThis = false; // 这一次生成的结果点过了
 function renderLike() {
   $('like-count').textContent = `${likedThis ? '已赞' : '点赞'}${likes == null ? '' : ` (${likes})`}`;
 }
-/** 出了新的一张：重新可点，但先藏着，复制了蓝图才露出来 */
+/** 出了新的一张：重新可点，先收起来，复制了蓝图才出现 */
 function resetLike() {
   likedThis = false;
-  $('like').classList.add('waiting');
+  $('like').hidden = true;
   $('like').disabled = false;
   renderLike();
 }
-/** 出了图：「存为文件」露出来，点赞在它右边占着位置（复制了才看得见），点赞露出来时别的按钮不挪 */
-function showSaveFile() {
-  $('save-file').hidden = false;
-  $('save-file').textContent = '存为文件';
-  $('like').hidden = false;
-}
-/** 复制了蓝图：点赞按钮露出来（这一张还没点过才能点） */
+/** 复制了蓝图：点赞出现在最右（「复制蓝图」往左让一格），这一张还没点过、不在排布才能点 */
 function showLike() {
-  if ($('bp').value) $('like').classList.remove('waiting');
-  $('like').disabled = likedThis;
+  $('like').hidden = false;
+  $('like').disabled = busy || likedThis;
   renderLike();
 }
 $('like').addEventListener('click', () => {
@@ -3205,7 +3253,6 @@ function initView() {
   syncLogistics();
   togglePile();
   toggleFracEngine();
-  renderMore();
 }
 // 页头工具菜单的「量产计算器」（bridge.js）点了：现在的目标带回计算器，那边开一个新页面放它们。给每分钟产量（一塔一物给几带 × 一带每分钟运多少），
 // 目标自己选了配方的带上配方 ID（消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机）
@@ -3221,8 +3268,9 @@ const goalsOut = () =>
     .filter((g) => g.rate > 0);
 window.dsphcGoals = () => goalsOut().map(({ t, ...g }) => g);
 
-// ---------- 右上角「分享」：下载图纸上现在这张图的图片（share-image.js），上面写目标和大小，右下角写网址。不出链接（蓝图、配置都不存服务器）。
-// 嵌在别的网页里（DSQ、被 iframe 包着）不显示；还没出图、正在排布时分享这个网站的地址 ----------
+// ---------- 右上角「分享」：分享这一页的链接，带上目标和设置的短码（share-image.js 的 wireLinkShare；蓝图、配置都不存服务器）。
+// 图纸上点右键、图纸右上角的圆按钮：复制图纸上现在这张图的图片，上面写目标和大小，右下角写网址；存为文件（saveBlueprintFile）（wireImageMenu、wireImageButtons）。
+// 嵌在别的网页里（DSQ、被 iframe 包着）、别的网站上的副本没有分享、右键菜单和复制图片，只留存为文件的圆按钮 ----------
 function framed() {
   try {
     return window.top !== window;
@@ -3241,7 +3289,7 @@ function shareImageArgs() {
   return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: first ? tr(first) : $('sheet-name').textContent };
 }
 /**
- * 没有图纸时「分享」带的方案：这一页的目标和设置（同 #plan= 的写法，share-code.js 编成 ?s= 短码），一个目标都没有返回 null。
+ * 「分享」链接带的方案：这一页的目标和设置（同 #plan= 的写法，share-code.js 编成 ?s= 短码），一个目标都没有返回 null。
  * 外部供应照这一页现在的（打开的人不再按建议补）；一塔一物写几带（满载几座），消耗页的阵列照每分钟（这时按直接生成带过去）；
  * 不接物流站时信标那项是灰的（页面记着原来选的），带原来选的
  */
@@ -3269,7 +3317,15 @@ function shareLink() {
   const code = plan && encodeShare(plan);
   return code ? `${pageLink(location)}?s=${code}` : null;
 }
-wireImageShare($('share-btn'), shareImageArgs, (detail) => events.send('share', { seq: detail === 'image' ? shownSeq || null : null, detail }), shareLink);
+const onShare = (detail) => events.send('share', { seq: detail === 'image' ? shownSeq || null : null, detail });
+wireLinkShare($('share-btn'), onShare, shareLink);
+if (imageAllowed(location, framed())) wireImageMenu($('drawing'), shareImageArgs, onShare, saveBlueprintFile);
+else $('image-tools').querySelector('[data-image="copy"]').hidden = true;
+wireImageButtons($('image-tools'), shareImageArgs, onShare, saveBlueprintFile);
+/** 图纸右上角复制图片、存为文件的圆按钮：出了图（「复制蓝图」出来时）才有，正在排布、没有图纸时藏起来 */
+function syncImageTools() {
+  $('image-tools').hidden = !shareImageArgs();
+}
 
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次
@@ -3391,7 +3447,6 @@ applyLayout();
 initView();
 tunePicked = tuneNow()?.key ?? null; // 「科技」：打开页面时设置正好是哪一档就勾它
 syncOptionSelects(); // 单选按读到的设置勾好了，图纸上方那排按钮跟着写
-renderMore();
 togglePile();
 // 页面旁边有 icons/ 目录就用其中的图片（嵌在别的网页里、图标由那边给时不用找）
 if (!window.DSPHC) {

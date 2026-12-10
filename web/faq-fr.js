@@ -122,7 +122,7 @@ export const ABOUT_FR = {
       { q: 'Comment la production est-elle calculée?', a: ['Chaque usine est comptée à pleine vitesse, que les convoyeurs suivent ou non.', 'Si quelque chose manque, la page indique où la ligne est bloquée.'] },
       { q: 'Que vérifient les « Vérifications »?', a: ['Seulement ce qui pose problème au collage dans le jeu: bâtiments qui se chevauchent, stations logistiques trop proches, installations électriques trop proches, convoyeurs non raccordés, trieurs trop inclinés.', 'Les grands plans qui franchissent des bandes de latitude ne sont pas vérifiés.'] },
       { q: 'Mon plan est-il envoyé quelque part?', a: ['Non, tout est calculé dans votre navigateur.'] },
-      { q: 'Comment le montrer à quelqu\'un?', a: ['Cliquez sur « Partager » en haut à droite pour télécharger une image du plan.'] },
+      { q: 'Comment le montrer à quelqu\'un?', a: ['Cliquez sur le bouton rond en haut à droite du schéma pour copier une image du plan.'] },
       { q: 'Je veux un nouveau plan', a: ['Utilisez le [Générateur de plans](../): choisissez la cible et la production, et il en dispose un pour vous.'] },
     ],
   },

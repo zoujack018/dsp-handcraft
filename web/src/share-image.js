@@ -1,7 +1,7 @@
-// 蓝图生成器、蓝图预览器右上角的「分享」：把图纸上现在显示的那张平面图（#drawing 里的大 SVG，照现在的层和样子）下载成一张 PNG。
-// 没有图纸时分享这个网站的地址（系统分享面板或复制）。上面一行小字写这张图是什么和大小，右下角写网址。底色、线条照图纸自己的深蓝那套（SVG 里写死的颜色），不跟页面的深浅色。
+// 蓝图生成器、蓝图预览器右上角的「分享」（分享链接：系统分享面板或复制），和图纸上点右键的「复制图片」（生成器还有「存为文件」）。
+// 图片是图纸上现在显示的那张平面图（#drawing 里的大 SVG，照现在的层和样子）画成的 PNG：上面一行小字写这张图是什么和大小，右下角写网址。底色、线条照图纸自己的深蓝那套（SVG 里写死的颜色），不跟页面的深浅色。
 // 做法：克隆 SVG，取景换回整张图，图里引用的 <symbol>、<pattern>（页面上别处的）抄进去，图标 <image> 取回来换成 data URI（取不到的去掉），
-// 当图片画到 canvas 上，再写标题和网址，toBlob 下载。上面几个纯函数（文件名、尺寸、换图标）不碰页面，测试直接引。
+// 当图片画到 canvas 上，再写标题和网址，toBlob。上面几个纯函数（文件名、尺寸、换图标）不碰页面，测试直接引。
 import { shareAllowed } from './handoff.js';
 
 export const SITE = 'dspbp.com';
@@ -10,13 +10,13 @@ const INK = '#e6f0ff';
 const MARK = '#a1bcd8';
 const SANS = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif';
 
-/** 显示「分享」（下载图片）吗：不看地址，本地文件也行；嵌在别的网页里（DSQ 那份、被 iframe 包着）、别的网站上的副本不显示 */
+/** 显示「分享」、图纸的右键菜单吗：不看地址，本地文件也行；嵌在别的网页里（DSQ 那份、被 iframe 包着）、别的网站上的副本不显示 */
 export function imageAllowed(loc, framed) {
   if (framed) return false;
   return loc?.protocol === 'file:' || shareAllowed(loc, false);
 }
 
-/** 下载的文件名：dspbp-<名字>.png（ext 换后缀，生成器「存为文件」是 .txt），去掉文件名里不能用的字符，空白换成 -，最长 60 个字 */
+/** 图片的文件名：dspbp-<名字>.png（ext 换后缀，生成器「存为文件」是 .txt），去掉文件名里不能用的字符，空白换成 -，最长 60 个字 */
 export function fileNameOf(name, ext = '.png') {
   const clean = [...String(name ?? '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, ' ').trim().replace(/\s+/g, '-')]
     .slice(0, 60)
@@ -122,9 +122,9 @@ function fit(ctx, text, width) {
 }
 
 /**
- * 下载图片。svg：页面上那张图纸；box：整张图的取景 { x, y, width, height }（viewer.fullBox()）；title：上面那行字；name：文件名用的名字
+ * 画成 PNG（Blob）。svg：页面上那张图纸；box：整张图的取景 { x, y, width, height }（viewer.fullBox()）；title：上面那行字
  */
-export async function downloadImage({ svg, box, title, name }) {
+export async function renderImage({ svg, box, title }) {
   const clone = svg.cloneNode(true);
   clone.querySelectorAll('.route-hit').forEach((el) => el.remove()); // 点线路用的透明粗线
   const L = imageLayout(box.width, box.height);
@@ -175,6 +175,11 @@ export async function downloadImage({ svg, box, title, name }) {
   } finally {
     URL.revokeObjectURL(url);
   }
+  return blob;
+}
+
+/** 把画好的 PNG 存下来，文件名照 fileNameOf(name)（复制图片不成时的退路） */
+function saveBlob(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = fileNameOf(name);
@@ -182,6 +187,123 @@ export async function downloadImage({ svg, box, title, name }) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/** 复制图片：剪贴板写 PNG（ClipboardItem 在这一步同步建，值给 Promise，Safari 要这样）；不支持、被拒绝时改成下载。返回 'copy' / 'download' */
+function copyImage(args) {
+  const png = renderImage(args);
+  png.catch(() => {}); // 画不出来由下面接着的 await 报
+  let item;
+  try {
+    item = new ClipboardItem({ 'image/png': png });
+  } catch {
+    /* 没有 ClipboardItem：下面改成下载 */
+  }
+  return (async () => {
+    try {
+      await navigator.clipboard.write([item]);
+      return 'copy';
+    } catch {
+      saveBlob(await png, args.name);
+      return 'download';
+    }
+  })();
+}
+
+/**
+ * 图纸上点右键的小菜单：「复制图片」（图片同 renderImage：上面一行标题、右下角网址），给了 save 的再加一项「存为文件」。
+ * get() 返回 renderImage 要的那几样加 name（文件名用的名字），没有画好的图纸时返回 null，这时不拦，照浏览器原来的菜单。
+ * 复制图片好了字变「已复制」（复制不了改成下载的变「已下载」），调 onShare('image')；存为文件：save() 存了返回 true，字变「已保存」；
+ * 都是一秒后关掉。画不出来、存不了时关掉、控制台记一条。
+ * 点别处、Esc、滚动、窗口失焦时关；键盘：上下键换项，回车、空格点，Esc 关了焦点回到图纸
+ */
+export function wireImageMenu(area, get, onShare, save) {
+  let menu = null;
+  const close = (refocus) => {
+    if (!menu) return;
+    const had = menu.contains(document.activeElement);
+    clearTimeout(menu.timer);
+    menu.remove();
+    menu = null;
+    for (const [type, fn] of offs) window.removeEventListener(type, fn, true);
+    if (refocus || had) area.focus({ preventScroll: true });
+  };
+  const onDown = (e) => menu && !menu.contains(e.target) && close(false);
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close(true);
+    }
+  };
+  // 滚动在捕获阶段接（页面里哪一块滚都算）；blur 在捕获阶段也会收到页面元素的失焦，只认窗口自己的
+  const onAway = (e) => (e.type === 'blur' ? e.target === window : !(e.target instanceof Node && menu?.contains(e.target))) && close(false);
+  const offs = [['pointerdown', onDown], ['keydown', onKey], ['scroll', onAway], ['wheel', onAway], ['blur', onAway], ['resize', onAway]];
+  const act = async (btn, kind) => {
+    if (menu.dataset.working) return;
+    const args = get();
+    if (!args) return close(true);
+    const own = menu;
+    own.dataset.working = '1';
+    try {
+      let done;
+      if (kind === 'file') {
+        if (!(await save())) return menu === own && close(false);
+        done = '已保存';
+      } else {
+        done = (await copyImage(args)) === 'copy' ? '已复制' : '已下载';
+        onShare?.('image');
+      }
+      if (menu !== own) return;
+      btn.textContent = done;
+      own.timer = setTimeout(() => menu === own && close(false), 1000);
+    } catch (e) {
+      console.warn(kind === 'file' ? '[dsp-handcraft] 蓝图文件没存成' : '[dsp-handcraft] 图片没画出来', e);
+      if (menu === own) close(false);
+    } finally {
+      delete own.dataset.working;
+    }
+  };
+  const open = (x, y) => {
+    close(false);
+    menu = document.createElement('div');
+    menu.className = 'image-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', '图纸图片');
+    const items = [['copy', '复制图片'], ...(save ? [['file', '存为文件']] : [])].map(([kind, text]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.tabIndex = -1;
+      b.textContent = text;
+      b.addEventListener('click', () => act(b, kind));
+      return b;
+    });
+    menu.append(...items);
+    menu.addEventListener('keydown', (e) => {
+      const i = items.indexOf(document.activeElement);
+      const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+      if (go != null) {
+        e.preventDefault();
+        items[(go + items.length) % items.length].focus();
+      } else if (e.key === 'Tab') close(false);
+    });
+    menu.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.body.append(menu);
+    const r = menu.getBoundingClientRect();
+    const room = (at, size, max) => Math.max(4, Math.min(at, max - size - 4));
+    menu.style.left = `${room(x, r.width, document.documentElement.clientWidth)}px`;
+    menu.style.top = `${room(y, r.height, document.documentElement.clientHeight)}px`;
+    for (const [type, fn] of offs) window.addEventListener(type, fn, true);
+    items[0].focus({ preventScroll: true });
+  };
+  area.addEventListener('contextmenu', (e) => {
+    if (!get()) return close(false);
+    e.preventDefault();
+    // 键盘打开的（菜单键、Shift+F10）没有鼠标位置：放在图纸左上角
+    const kb = !e.clientX && !e.clientY;
+    const r = area.getBoundingClientRect();
+    open(kb ? r.left + 8 : e.clientX, kb ? r.top + 8 : e.clientY);
+  });
 }
 
 /** 这个工具页自己的干净地址：去掉 ? 和 # 后面的（对方打开是同一个工具、同一种语言） */
@@ -220,30 +342,45 @@ export async function sharePageLink(label, back = '分享', url = pageLink(locat
 }
 
 /**
- * 页头的「分享」按钮：一直能点。有图纸时下载图片，好了字变「已下载」两秒再变回；出错（画不出来）按钮恢复原样，页面不崩。
- * 没有图纸（还没生成、正在排布）时分享这个网站的地址（sharePageLink）：link() 给了地址就分享它（生成器带上目标和设置的短码），不给是干净地址。
- * get() 返回 downloadImage 要的那几样，没有图纸时返回 null；onShare(detail) 分享好了以后调（记一条分享，'image' 或 'link'）
+ * 页头的「分享」按钮：一直能点，分享链接（sharePageLink）。link() 给了地址就分享它（生成器带上目标和设置的短码），不给是这一页的干净地址。
+ * onShare('link') 分享好了以后调（记一条分享）
  */
-export function wireImageShare(btn, get, onShare, link) {
+export function wireLinkShare(btn, onShare, link) {
   const label = btn.querySelector('span');
   btn.addEventListener('click', async () => {
-    if (btn.dataset.working) return;
-    const args = get();
-    if (!args) {
-      if (await sharePageLink(label, '分享', link?.() || pageLink(location))) onShare?.('link');
-      return;
-    }
-    btn.dataset.working = '1';
-    try {
-      await downloadImage(args);
-      onShare?.('image');
-      label.textContent = '已下载';
-      clearTimeout(label.timer);
-      label.timer = setTimeout(() => (label.textContent = '分享'), 2000);
-    } catch (e) {
-      console.warn('[dsp-handcraft] 图片没画出来', e);
-    } finally {
-      delete btn.dataset.working;
-    }
+    if (await sharePageLink(label, '分享', link?.() || pageLink(location))) onShare?.('link');
   });
+}
+
+/**
+ * 图纸右上角的圆按钮（box 里带 data-image 的按钮）：data-image="copy" 复制图片，同右键菜单那项，调 onShare('image')；
+ * data-image="file" 存为文件（生成器），调 save()，存了返回 true。好了图标换成对勾一秒；画不出来、存不了时控制台记一条。
+ * 返回 sync()：有画好的图纸（get() 不为空）时露出来，没有时藏起来；图纸画好、清掉、开始和结束排布时调一下
+ */
+export function wireImageButtons(box, get, onShare, save) {
+  for (const btn of box.querySelectorAll('[data-image]')) {
+    const file = btn.dataset.image === 'file';
+    btn.addEventListener('click', async () => {
+      if (btn.dataset.working) return;
+      const args = get();
+      if (!args) return;
+      btn.dataset.working = '1';
+      try {
+        if (file) {
+          if (!(await save())) return;
+        } else {
+          await copyImage(args);
+          onShare?.('image');
+        }
+        btn.classList.add('is-done');
+        clearTimeout(btn.timer);
+        btn.timer = setTimeout(() => btn.classList.remove('is-done'), 1000);
+      } catch (e) {
+        console.warn(file ? '[dsp-handcraft] 蓝图文件没存成' : '[dsp-handcraft] 图片没画出来', e);
+      } finally {
+        delete btn.dataset.working;
+      }
+    });
+  }
+  return () => (box.hidden = !get());
 }

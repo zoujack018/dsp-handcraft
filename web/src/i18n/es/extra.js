@@ -24,6 +24,13 @@ export default {
   '查看线路简介': 'ver detalles de la ruta',
   '{0} 布线图': 'esquema {0}',
   '{0} 乘 {1} 格': '{0} por {1} casillas',
+  // 左栏「继续优化」和它的状态栏
+  '继续优化': 'Seguir optimizando',
+  '重新生成': 'Generar de nuevo',
+  '正在继续优化：已用 {0} 秒': 'Optimizando: {0} s',
+  '排得更紧了：{0} → {1}，用时 {2} 秒。': 'Más compacto: {0} → {1}, en {2} s.',
+  '带子更少了，用时 {0} 秒。': 'Menos cintas, en {0} s.',
+  '没找到更紧的，用时 {0} 秒。': 'No se encontró nada más compacto, en {0} s.',
   // 泛指的「传送带」「分拣器」后面跟着一级的那种（游戏里一级的就叫这两个名字）
   '传送带：传送带': 'Cinta: Cinta Transportadora Mk.I',
   '分拣器：分拣器': 'Clasificador: Clasificador',
@@ -673,6 +680,8 @@ export default {
   '全宇宙': 'Todo',
   '分享': 'Compartir',
   '已下载': 'Descargado',
+  '复制图片': 'Copiar imagen',
+  '图纸图片': 'Imagen del diseño',
   '全屏': 'Pantalla completa',
   '退出全屏': 'Salir de pantalla completa',
   '分享来的方案，点「生成蓝图」': 'Plan compartido. Haz clic en "Generar plano"',

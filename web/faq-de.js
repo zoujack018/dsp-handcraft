@@ -142,7 +142,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wie zeige ich ihn jemand anderem?',
-        a: ['Klicke oben rechts auf „Teilen“, um ein Bild des Grundrisses herunterzuladen.'],
+        a: ['Klicke auf den runden Knopf oben rechts an der Zeichnung, um ein Bild des Grundrisses zu kopieren.'],
       },
       {
         q: 'Ich möchte einen neuen Bauplan',

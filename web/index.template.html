@@ -37,19 +37,16 @@
   --accent-soft: rgb(31 95 174 / 0.1);
   --ok: #16a34a;
   --err: #dc2626;
-  --pop: 0 12px 32px rgb(15 23 42 / 0.1), 0 2px 6px rgb(15 23 42 / 0.06);
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --paper: #112f52; /* 图纸的深蓝（物品表里色条的底） */
   /* 线条图标（lucide，ISC 许可）：当遮罩用，颜色跟着文字 */
   --u-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --u-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
   --u-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
   --u-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
   --u-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   --u-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'/%3E%3C/svg%3E");
-  --u-shrink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7'/%3E%3C/svg%3E");
 }
 /* 黑夜：页面、左栏、卡片、按钮用一组深浅不一的黑，不用纯黑，--k0 到 --k6 一层比一层浅（页面底 k0、左栏 k1、卡片 k3、按钮和输入框 k4、指上去 k5、选中 k6）；
    图纸和图上的线另有一套（文件最后那段 --cv-*）：画图的代码不动，按颜色把图上的深蓝、网格、细线换掉 */
@@ -86,7 +83,6 @@
   --accent-soft: rgb(240 145 58 / 0.14);
   --ok: #4cc38a;
   --err: #e5484d;
-  --pop: 0 12px 32px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
   --paper: var(--k2);
 }
 /* 页头：黑夜里跟左栏一样黑，不用白天那条深蓝 */
@@ -101,7 +97,6 @@
 [hidden] { display: none !important; }
 html { background: var(--bg); }
 body { margin: 0; color: var(--text); background: var(--bg); font: 14px/20px var(--ui); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-body.viewer-expanded { overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -213,8 +208,7 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .seg.wrap label { flex: 1 1 30%; }
 .seg:disabled label > input[type="radio"], .seg:disabled label > input[type="checkbox"] { cursor: not-allowed; }
 .seg span[data-short]::before { content: attr(data-short); font-size: 13px; }
-.modern-option { display: none; }
-/* 生成：金橙按钮（同计算器的「生成蓝图」），下面预告、进度、取消、状态 */
+/* 生成：金橙按钮（同计算器的「生成蓝图」，能接着搜时写「继续优化」），下面重新生成、预告、进度、取消、状态 */
 .actions { display: grid; gap: 8px; padding-bottom: 20px; border-bottom: 1px solid var(--line); } /* 生成按钮这一块和下面的布局细节隔开 */
 .go { height: 40px; padding: 0 16px; font-size: 14px; font-weight: 500; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 10px; cursor: pointer; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(15 23 42 / 0.08); transition: background-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease), transform 0.12s var(--ease); }
 .go:hover { background: var(--accent-hover); }
@@ -225,8 +219,10 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .progress { height: 4px; overflow: hidden; background: var(--track); border-radius: 2px; }
 .progress-bar { width: 0; height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s linear; }
 .progress.slow .progress-bar { background: repeating-linear-gradient(45deg, var(--accent) 0 6px, color-mix(in srgb, var(--accent) 55%, transparent) 6px 12px); }
-.cancel { justify-self: start; height: 24px; padding: 0; font-size: 12px; color: var(--text-2); background: none; border: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
-.cancel:hover { color: var(--text); text-decoration-color: currentColor; }
+.cancel, .again { justify-self: start; height: 24px; padding: 0; font-size: 12px; color: var(--text-2); background: none; border: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.cancel:hover, .again:hover { color: var(--text); text-decoration-color: currentColor; }
+/* 重新生成：大按钮是「继续优化」时出在它下面，靠左（和预告那行字对齐） */
+.again { margin-top: -2px; }
 .status { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-2); }
 .status:empty { display: none; }
 .status.err { color: var(--err); }
@@ -371,27 +367,20 @@ body.viewer-expanded { overflow: hidden; }
 :where(.stage) :focus-visible { outline: 2px solid #6398ca; outline-offset: 2px; }
 @media (max-width: 1200px) {
   .sheet-bar { gap: 8px; flex-wrap: wrap; }
-  .sheet-bar .name { flex: 1 1 150px; }
   .layer-controls { order: 3; flex-basis: 100%; }
-  .layer-rail { width: 88px; flex-basis: 88px; }
   .viewer-status #floor-meta { display: none; }
 }
 @media (max-width: 850px) {
   .sheet { height: 78dvh; min-height: 460px; }
 }
 @media (max-width: 500px) {
-  .layer-rail { width: 70px; flex-basis: 70px; padding: 5px; }
-  .floor-card { padding: 4px; }
   .floor-info small { display: none; }
-  .floor-thumb svg { height: 28px; }
   .sheet-bar { padding: 8px; }
   .sheet-bar .name { flex-basis: 90px; font-size: 13px; }
   .zoom { gap: 3px; }
   .zoom button { padding: 6px; font-size: 11px; }
   .zoom output { display: none; }
   .viewer-status { padding-inline: 8px; gap: 6px; }
-  .route-info { padding: 10px; }
-  .route-info dl { gap: 5px; grid-template-columns: 62px minmax(0, 1fr); }
 }
 /* 图不可行时标题栏下面的红条 */
 /* 红条和搜索中的预览条浮在图纸上沿，不占位置：出现、消失时图纸不跟着上下跳 */
@@ -554,10 +543,22 @@ body.viewer-expanded { overflow: hidden; }
 .like:hover:not(:disabled) { background: #244b73; }
 .like:disabled { opacity: 0.55; cursor: default; }
 .like:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
-.like.waiting { visibility: hidden; } /* 点赞：出了图、还没复制时占着位置不显示（左边「存为文件」等不跟着挪） */
 @media (max-width: 500px) {
   .like { padding: 6px 9px; }
 }
+/* 图纸上点右键的小菜单（share-image.js 的 wireImageMenu）：复制、下载图片；同图纸栏的深蓝、直角、细边，盖在「大图」（z-index 100）上面 */
+.image-menu { position: fixed; z-index: 200; display: flex; flex-direction: column; min-width: 112px; padding: 3px; background: #163a63; border: 1px solid #5c7c9d; box-shadow: 0 4px 14px rgb(0 0 0 / 0.35); }
+.image-menu button { padding: 7px 10px; font: 12px/1.2 var(--ui); color: #e6f0ff; text-align: left; background: transparent; border: 0; border-radius: 0; cursor: pointer; white-space: nowrap; }
+.image-menu button:is(:hover, :focus) { background: #244b73; outline: none; }
+/* 图纸右上角的复制图片、存为文件：圆形图标按钮（用户点名要圆的，蓝图界面直角的例外），半透明深蓝 */
+.image-tools { position: absolute; z-index: 4; top: 10px; right: 10px; display: flex; gap: 6px; }
+.image-tools[hidden] { display: none; }
+.sheet-over .image-tools { top: calc(100% + 10px); } /* 生成器：挂在红条下面（不撑高 .sheet-over，图纸取景照旧） */
+.image-tools button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: #e6f0ff; background: rgb(22 58 99 / 0.85); border: 1px solid #5c7c9d; border-radius: 50%; cursor: pointer; }
+.image-tools button:is(:hover, :focus-visible) { background: #38658f; outline: none; }
+.image-tools button[hidden] { display: none; }
+.image-tools .ti { width: 18px; height: 18px; }
+.image-tools .is-done .ti { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5l10 -10'/%3E%3C/svg%3E"); } /* 好了：对勾一秒 */
 /* 下拉按钮上的图标是游戏图标，18 px；不配电、不增产用那样东西的图标去色调淡 */
 .pill .pill-ico:has(.gl) { width: 18px; height: 18px; }
 .pill .pill-ico .gl { width: 18px; height: 18px; }
@@ -817,6 +818,11 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 .copy-top:hover { background: #ffffff; }
 .like { color: var(--cv-ink); border-color: var(--cv-edge); }
 .like:hover:not(:disabled) { background: var(--cv-hover); }
+.image-menu { background: var(--cv-chrome); border-color: var(--cv-edge); box-shadow: 0 4px 18px rgb(0 0 0 / 0.5); }
+.image-menu button { color: var(--cv-ink); }
+.image-menu button:is(:hover, :focus) { background: var(--cv-hover); }
+.image-tools button { color: var(--cv-ink); background: color-mix(in srgb, var(--cv-raised) 88%, transparent); border-color: var(--cv-edge); }
+.image-tools button:is(:hover, :focus-visible) { background: var(--cv-select); }
 .sheet-alert { color: #e6e6e6; background: #232323; border-left-color: #f5c542; border-bottom-color: #2c2c2c; }
 .sheet-alert .al-tri { fill: #f5c542; stroke: #f5c542; }
 .sheet-alert .al-bang { fill: #191919; }
@@ -984,6 +990,8 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
 .ti-code { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'/%3E%3C/svg%3E"); }
 .ti-lang { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); } /* 文A（同谷歌翻译那个图标的意思） */
 .ti-share { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); } /* 方框里往上的箭头：分享 */
+.ti-copy { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9.667A2.667 2.667 0 0 1 9.667 7h8.666A2.667 2.667 0 0 1 21 9.667v8.666A2.667 2.667 0 0 1 18.333 21H9.667A2.667 2.667 0 0 1 7 18.333z'/%3E%3Cpath d='M4.012 16.737A2.005 2.005 0 0 1 3 15V5c0-1.1.9-2 2-2h10c.75 0 1.158.385 1.5 1'/%3E%3C/svg%3E"); } /* 两张叠着的纸：复制图片 */
+.ti-download { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 11l5 5 5-5M12 4v12'/%3E%3C/svg%3E"); } /* 往下的箭头落进托盘：存为文件 */
 @media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#tips-link, #theme-btn, #bar-btn, #src-link, #share-btn) span { display: none; } } /* 手机：除了语言都只留图标 */
 </style>
 <script>
@@ -1178,6 +1186,7 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
     </fieldset>
     <div class="actions">
       <button class="go" type="submit" id="go">生成蓝图</button>
+      <button type="button" class="again" id="again" hidden>重新生成</button>
       <p class="forecast" id="forecast"></p>
       <div class="progress" id="progress" hidden><div class="progress-bar" id="progress-bar"></div></div>
       <button type="button" class="cancel" id="cancel" hidden>取消本轮生成</button>
@@ -1382,10 +1391,9 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
           <button type="button" class="viewer-only" id="zoom-in" disabled aria-label="放大">＋</button>
           <button type="button" class="viewer-only" id="expand-view" aria-pressed="false">大图</button>
         </div>
+        <!-- 「复制蓝图」贴着右端；复制了以后点赞出现在最右，「复制蓝图」往左让一格（存为文件在图纸右上角的圆按钮） -->
         <button type="button" class="copy-top viewer-only" id="copy-top" hidden>复制蓝图</button>
-        <!-- 存为文件：存成游戏蓝图文件夹认的 .txt（内容同复制的）；点赞在它右边，复制前占着位置不显示，露出来时别的按钮不挪 -->
-        <button type="button" class="like save-file" id="save-file" hidden>存为文件</button>
-        <button type="button" class="like waiting" id="like" hidden>👍 <span id="like-count"></span></button>
+        <button type="button" class="like" id="like" hidden>👍 <span id="like-count"></span></button>
       </div>
       <div class="sheet-workspace">
         <div class="viewer-stage">
@@ -1394,6 +1402,11 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
             <div class="preview" id="preview" hidden>
               <span class="preview-note" id="preview-note">搜索中，看第几轮</span>
               <div class="preview-tabs" id="preview-tabs" role="group" aria-label="观摩第几轮退火"></div>
+            </div>
+            <!-- 图纸右上角：复制图片、存为文件（存成游戏蓝图文件夹认的 .txt，内容同复制的；share-image.js 的 wireImageButtons），有红条时排在它下面 -->
+            <div class="image-tools" id="image-tools" hidden>
+              <button type="button" data-image="copy" aria-label="复制图片" title="复制图片"><i class="ti ti-copy" aria-hidden="true"></i></button>
+              <button type="button" data-image="file" aria-label="存为文件" title="存为文件"><i class="ti ti-download" aria-hidden="true"></i></button>
             </div>
           </div>
           <div class="drawing" id="drawing" tabindex="0" role="region" aria-label="图纸预览，拖动移动、点击线路查看简介，按钮或「大图」里滚轮缩放">

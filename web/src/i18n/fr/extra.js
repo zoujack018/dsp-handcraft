@@ -25,6 +25,13 @@ export default {
   '查看线路简介': 'voir les détails du trajet',
   '{0} 布线图': 'tracé des convoyeurs {0}',
   '{0} 乘 {1} 格': '{0} sur {1} cases',
+  // 左栏「继续优化」和它的状态栏
+  '继续优化': 'Optimiser encore',
+  '重新生成': 'Générer à nouveau',
+  '正在继续优化：已用 {0} 秒': 'Optimisation en cours: {0} s',
+  '排得更紧了：{0} → {1}，用时 {2} 秒。': 'Plus compact: {0} → {1}, en {2} s.',
+  '带子更少了，用时 {0} 秒。': 'Moins de convoyeurs, en {0} s.',
+  '没找到更紧的，用时 {0} 秒。': 'Aucune disposition plus compacte trouvée, en {0} s.',
   // 泛指的「传送带」「分拣器」后面跟着一级的那种（游戏里一级的就叫这两个名字）
   '传送带：传送带': 'Convoyeur: Convoyeur MK I',
   '分拣器：分拣器': 'Trieur: Trieur MK I',
@@ -664,6 +671,8 @@ export default {
   '全宇宙': 'Tout',
   '分享': 'Partager',
   '已下载': 'Téléchargé',
+  '复制图片': 'Copier l\'image',
+  '图纸图片': 'Image du schéma',
   '全屏': 'Plein écran',
   '退出全屏': 'Quitter le plein écran',
   '分享来的方案，点「生成蓝图」': 'Configuration partagée. Cliquez sur « Générer le plan »',

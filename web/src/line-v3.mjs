@@ -1,30 +1,6 @@
 // 建筑素材重画稿（第三版：按用户逐个点选的形体 + 三档斜线）。接口照 web/src/drawing.js：factoryShape(kind, cx, cy, w, h, o)、stationShape、powerShape、deviceShape。
 // 三级线：轮廓（占地，最粗）→ 特征线（一眼认出是什么机器）→ 细节线（放大才看）。阴影带的宽度按建筑高矮定。
-export const PAPER = '#112f52';
-export const LINE = '#eef5ff';
-export const FINE = '#a9c4e0';
-export const FAINT = '#7394b8';
-export const POWER = '#ffd666';
-const HEAVY = 0.085, MED = 0.055, THIN = 0.035;
-
-const F3 = (n) => +n.toFixed(3);
-const seg = (x1, y1, x2, y2, c, w, extra = '') => `<path d="M${F3(x1)} ${F3(y1)}L${F3(x2)} ${F3(y2)}" stroke="${c}" stroke-width="${w}" fill="none"${extra}/>`;
-const ring = (x, y, r, c, w, fill = 'none', extra = '') => `<circle cx="${F3(x)}" cy="${F3(y)}" r="${F3(r)}" fill="${fill}" stroke="${c}" stroke-width="${w}"${extra}/>`;
-const rectD = (x0, y0, x1, y1) => `M${F3(x0)} ${F3(y0)}H${F3(x1)}V${F3(y1)}H${F3(x0)}Z`;
-const box = (x0, y0, x1, y1, c, w, fill = 'none') => `<path d="${rectD(x0, y0, x1, y1)}" fill="${fill}" stroke="${c}" stroke-width="${w}" stroke-linejoin="miter"/>`;
-const poly = (pts, c, w, fill = 'none') => `<path d="M${pts.map(([x, y]) => `${F3(x)} ${F3(y)}`).join('L')}Z" fill="${fill}" stroke="${c}" stroke-width="${w}" stroke-linejoin="miter"/>`;
-const pol = (cx, cy, r, deg) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
-/** 从圆心往外的一小段（r0 → r1），电极、夹具、刻度都用它 */
-const spoke = (cx, cy, r0, r1, deg, c, w) => seg(...pol(cx, cy, r0, deg), ...pol(cx, cy, r1, deg), c, w);
-/** 横放的胶囊罐 */
-const capsule = (x0, y0, x1, y1, c, w, fill = 'none') => {
-  const r = (y1 - y0) / 2;
-  return `<path d="M${F3(x0 + r)} ${F3(y0)}H${F3(x1 - r)}A${F3(r)} ${F3(r)} 0 0 1 ${F3(x1 - r)} ${F3(y1)}H${F3(x0 + r)}A${F3(r)} ${F3(r)} 0 0 1 ${F3(x0 + r)} ${F3(y0)}Z" fill="${fill}" stroke="${c}" stroke-width="${w}"/>`;
-};
-/** 玻璃球、恒星左上的一道高光弧 */
-const glint = (x, y, r) => `<path d="M${F3(x - r * 0.62)} ${F3(y - r * 0.25)}A${F3(r * 0.7)} ${F3(r * 0.7)} 0 0 1 ${F3(x - r * 0.15)} ${F3(y - r * 0.68)}" fill="none" stroke="${FINE}" stroke-width="${THIN}" stroke-linecap="round"/>`;
-const innerShade = (x0, y0, x1, y1, t, hatch) => `<path d="M${F3(x1)} ${F3(y0)}V${F3(y1)}H${F3(x0)}L${F3(x0 + t)} ${F3(y1 - t)}H${F3(x1 - t)}V${F3(y0 + t)}Z" fill="url(#${hatch})"/>`;
-
+import { PAPER, LINE, FINE, FAINT, POWER, HEAVY, MED, THIN, F3, seg, ring, rectD, box, poly, pol, spoke, glint } from './line-base.mjs';
 
 // —— 斜线的用法：不表示光照。只用在两处：① 两个形体咬合、重叠、夹出来的那一块；② 把一个小形体整个填满。
 // 三档深浅：`${hatch}-l` 疏而细（大面积的底）、`${hatch}` 中、`${hatch}-d` 密而粗（小而重的点睛）。图纸的 <defs> 里要有这三个图案 ——
@@ -37,8 +13,6 @@ const line = (d, c = FINE, w = MED) => `<path d="${d}" fill="none" stroke="${c}"
 const solid = (d, c = FINE, w = MED) => `<path d="${d}" fill="${PAPER}" stroke="${c}" stroke-width="${w}" stroke-linejoin="miter"/>`;
 /** 整个填满斜线的形体 */
 const filled = (d, t = '', c = FINE, w = MED) => `<path d="${d}" fill="${PAPER}"/>` + tone(d, t) + line(d, c, w);
-/** 两个圆之间的环带 */
-const band = (x, y, r1, r2, t = '') => tone(circD(x, y, r1) + circD(x, y, r2), t, ' fill-rule="evenodd"');
 const rpt = (px, py, x, y, deg) => { const a = deg * Math.PI / 180, dx = x - px, dy = y - py; return [px + dx * Math.cos(a) - dy * Math.sin(a), py + dx * Math.sin(a) + dy * Math.cos(a)]; };
 
 /** 精炼厂的三条路径：外轮廓、往里收 t 的内轮廓、右下两边的阴影带（圆头那边跟着弧走到 45 度） */
@@ -142,72 +116,6 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
     for (const sx of [-1, 1]) s += seg(cx + sx * 1.72, by, cx + sx * (r - 0.02), by, FINE, THIN) + filled(rectD(cx + sx * 2.0 - 0.28, by - 1.5, cx + sx * 2.0 + 0.28, by + 1.5), '-d');
     s += solid(circD(cx, by, r)) + ring(cx, by, r - 0.2, FAINT, THIN);
     return s + label(cx, by, 1.05, 2 * r - 0.5);
-  }
-  if (kind === 'receiver') {
-    // 射线接收站：第一版的同心圆 + 第二版的伞骨。伞骨只画在外圈，内圈铺一层疏斜线
-    const r = w * 0.43, r2 = r * 0.66, rh = 1.2;
-    s += `<path d="${circD(cx, cy, r)}" fill="${PAPER}"/>` + band(cx, cy, r2, rh, '-l');
-    for (let a = 15; a < 360; a += 30) s += spoke(cx, cy, r2, r, a, FINE, THIN);
-    s += ring(cx, cy, r2, FINE, THIN) + line(circD(cx, cy, r)) + solid(circD(cx, cy, rh));
-    return s + label(cx, cy, 1.1, 2 * rh - 0.3);
-  }
-  if (kind === 'exchanger') {
-    // 能量枢纽（第一版）：四角立柱填满斜线，斜撑连到中间的蓄电器槽
-    const p = 0.95, k = 0.3, c = 1.25, ch = 0.3;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const px = cx + sx * (w / 2 - k), py = cy + sy * (h / 2 - k);
-      s += seg(px - sx * p, py - sy * p, cx + sx * (c - ch / 2), cy + sy * (c - ch / 2), FINE, THIN) + filled(rectD(Math.min(px, px - sx * p), Math.min(py, py - sy * p), Math.max(px, px - sx * p), Math.max(py, py - sy * p)));
-    }
-    s += solid(polyD([[cx - c + ch, cy - c], [cx + c - ch, cy - c], [cx + c, cy - c + ch], [cx + c, cy + c - ch], [cx + c - ch, cy + c], [cx - c + ch, cy + c], [cx - c, cy + c - ch], [cx - c, cy - c + ch]]));
-    return s + label(cx, cy, 1.1, 2 * c - 0.3);
-  }
-  if (kind === 'solar') {
-    // 太阳能板：田字格，对角两格铺疏斜线
-    const k = 0.36, a0 = x0 + k, b0 = y0 + k, a1 = x1 - k, b1 = y1 - k;
-    s += tone(rectD(a0, b0, cx, cy) + rectD(cx, cy, a1, b1), '-l') + seg(cx, b0, cx, b1, FAINT, THIN) + seg(a0, cy, a1, cy, FAINT, THIN) + line(rectD(a0, b0, a1, b1));
-    return s;
-  }
-  if (kind === 'thermal') {
-    // 火力发电厂（第二版）：机房 + 三级收口的喷口，一级比一级密
-    const bx0 = x0 + 0.5, bx1 = cx + 0.5, by0 = y0 + 0.5, by1 = y1 - 0.5, m = (by0 + by1) / 2, st = (x1 - 0.5 - bx1) / 3;
-    for (let i = 2; i >= 0; i--) s += filled(rectD(bx1 + i * st - 0.02, m - (0.78 - i * 0.2), bx1 + (i + 1) * st, m + (0.78 - i * 0.2)), ['-l', '', '-d'][i]);
-    s += solid(rectD(bx0, by0, bx1, by1));
-    return s + label((bx0 + bx1) / 2, m, 1.0, bx1 - bx0 - 0.5);
-  }
-  if (kind === 'fusion') {
-    // 微型聚变发电站（第一版）：机箱 + 托卡马克环；环带填斜线，六道留白是线圈
-    const r = Math.min(1.0, h * 0.33), px = x1 - 0.5 - r, bx1 = px - r - 0.3;
-    s += line(rectD(x0 + 0.45, y0 + 0.5, bx1, y1 - 0.5), FINE, THIN);
-    s += `<path d="${circD(px, cy, r)}" fill="${PAPER}"/>` + band(px, cy, r, r * 0.46);
-    for (let a = 0; a < 360; a += 60) s += spoke(px, cy, r * 0.46, r, a, PAPER, 0.19);
-    s += line(circD(px, cy, r)) + ring(px, cy, r * 0.46, FINE, THIN);
-    return s + label((x0 + 0.45 + bx1) / 2, cy, 1.0, bx1 - x0 - 0.75);
-  }
-  if (kind === 'star') {
-    // 人造恒星（第二版）：一颗球 + 两道交叉的环，两环交叠的那一块填斜线
-    const r = w * 0.175, R = w * 0.4, id = `u${++UID}`;
-    const el = (a, extra) => `<ellipse cx="${F3(cx)}" cy="${F3(cy)}" rx="${F3(R)}" ry="${F3(R * 0.5)}" transform="rotate(${a} ${F3(cx)} ${F3(cy)})" ${extra}></ellipse>`;
-    s += `<clipPath id="${id}">${el(-32, '')}</clipPath><g clip-path="url(#${id})">${el(32, `fill="url(#${HID})"`)}</g>`;
-    s += el(-32, `fill="none" stroke="${FINE}" stroke-width="${MED}"`) + el(32, `fill="none" stroke="${FINE}" stroke-width="${MED}"`) + solid(circD(cx, cy, r));
-    return s + label(cx, cy, 1.1, 2 * r - 0.3);
-  }
-  if (kind === 'wind') {
-    // 风力涡轮机：三片弯叶
-    const r = Math.min(w, h) * 0.36;
-    for (const a of [-90, 30, 150]) { const [tx, ty] = pol(cx, cy, r, a), [mx, my] = pol(cx, cy, r * 0.62, a - 48); s += `<path d="M${F3(cx)} ${F3(cy)}Q${F3(mx)} ${F3(my)} ${F3(tx)} ${F3(ty)}" fill="none" stroke="${FINE}" stroke-width="0.09" stroke-linecap="round"/>`; }
-    return s + ring(cx, cy, 0.13, FINE, MED, PAPER);
-  }
-  if (kind === 'store') {
-    if (w > h * 1.5) {
-      // 大型储物仓（第二版）：箱体，两头的斜面铺疏斜线
-      const k = 0.3, e = 0.5;
-      s += tone(rectD(x0 + k, y0 + k, x0 + k + e, y1 - k) + rectD(x1 - k - e, y0 + k, x1 - k, y1 - k), '-l') + seg(x0 + k + e, y0 + k, x0 + k + e, y1 - k, FINE, THIN) + seg(x1 - k - e, y0 + k, x1 - k - e, y1 - k, FINE, THIN) + line(rectD(x0 + k, y0 + k, x1 - k, y1 - k));
-      return s + (mark ? text(cx, cy, mark, 0.78, LINE, 500) : '');
-    }
-    // 小型储物仓（第一版）：四个包角
-    const k = 0.36, a = 0.36;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = cx + sx * (w / 2 - k), py = cy + sy * (h / 2 - k); s += `<path d="M${F3(px - sx * a)} ${F3(py)}H${F3(px)}V${F3(py - sy * a)}" fill="none" stroke="${FINE}" stroke-width="${MED}" stroke-linejoin="miter"/>`; }
-    return s + (mark ? text(cx, cy, mark, 0.78, LINE, 500) : '');
   }
   if (kind === 'tank') {
     // 储液罐（第二版）：横卧的圆筒，两头的罐盖填斜线，底下四只脚

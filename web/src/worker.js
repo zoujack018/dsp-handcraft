@@ -1,7 +1,7 @@
 // 网页后台线程：计算 → 规划 → 出蓝图 → 独立检查。和命令行用的是同一套代码。
 import { blueprintText, blueprintSize, spaceStats } from '../../src/metrics/space.js';
 import { calculate } from '../../src/calc/calculator.js';
-import { planLine, planLineAsync, planSteps } from '../../src/plan/index.js';
+import { planLine, planLineAsync, planSteps, planMore, planMoreAsync, canPlanMore, keepResume } from '../../src/plan/index.js';
 import { SORTER_SPEED } from '../../src/plan/sorters.js';
 import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
@@ -165,6 +165,13 @@ function splitFraction(targets, raw0, recipes0, rare = null) {
 
 /** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }；'gas'（量产计算器带过来的方案）只把氢、重氢改成外部供应；关着（以前存过设置的）为 null */
 const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : [], gasOnly: p.rare === 'gas' } : null);
+/**
+ * 页面参数（app.js 的 buildParams）→ 目标（编号、产量都转成数；老的单目标写法 target、rate 也认）和 splitFraction 的结果。
+ * chain、forecast、run、fullRate、无带蓝图共用；targets 给了就用给的（fullRate 只按第一个目标、产量 1 算）
+ */
+function goalsOf(p, targets = (p.targets || [{ target: p.target, rate: p.rate }]).map((t) => ({ target: Number(t.target), rate: Number(t.rate) }))) {
+  return { targets, frac: splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p)) };
+}
 const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off, rare.gasOnly) : { raw, recipes, auto: [], autoExt: [] });
 
 // 搜索力度分档（quick 快、normal 标准、fine 细，细档也叫美观档）：空间利用率达到 targetSpace 就停，没达到就把面积的权重加倍再搜，最多 retries 轮。
@@ -185,6 +192,7 @@ const FEASIBLE_FIRST = { warmAll: true, sideFallback: false, lankyHard: true };
 // 4.2.0 起：接站寻路换启发值（attachHeur，三档）；大搜按骨架上还剩几条硬罚交给小搜（handoffLeft）、交 3 张骨架（skeletons），
 // 标准档、快档大搜每轮 2000 步（bigIters，美观档照档位步数）；快档也先大搜再小搜（core 'auto'）。见 src/plan/index.js 的 planFrame、planCore
 const HANDOFF = { handoffLeft: true, skeletons: 3 };
+// 步数逐段翻倍（iterRamp，src/plan/index.js 的 searchOpts）：三档都不开；开关在规划器里、默认关。哪一档在这里写上 iterRamp，预计用时跟着乘 RAMP_TIME（estimateSeconds）
 const EFFORT = {
   quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 }, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
   normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
@@ -275,12 +283,14 @@ const withShared = (calc) =>
  *   recipes：有新配方的物品，每个新配方带 ore（原料里的珍奇矿物，没有为 null）和 key（弹窗里给它配图标的物品）。
  *   suggested：让整条线可排的最少外部供应（基于当前选择补齐）。
  */
-function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, labStack = 15, rare = false, rareOff = [], spray = '0' }) {
-  const frac = splitFraction(targets, raw0, recipes0, rareOf({ rare, rareOff }));
+function chain(p) {
+  const { targets, frac } = goalsOf(p);
   const raw = frac.raw;
   const recipes = frac.recipes;
-  const full = calculate({ targets, raw: [], recipes, lab: Number(lab), labStack: Number(labStack) });
-  const cur = calculate({ targets, raw, recipes, lab: Number(lab), labStack: Number(labStack) });
+  const lab = Number(p.lab || 2901);
+  const labStack = Number(p.labstack || 15);
+  const full = calculate({ targets, raw: [], recipes, lab, labStack });
+  const cur = calculate({ targets, raw, recipes, lab, labStack });
   const goalIds = new Set(full.targets.map((t) => t.itemId));
   const curUnits = new Map(withShared(cur).map((u) => [u.itemId, u]));
   const curRaw = new Map(cur.raw.map((r) => [r.itemId, r.rate]));
@@ -331,7 +341,7 @@ function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, la
   const goals = full.targets.map((t) => ({ ...describe(unitByItem.get(t.itemId)), out: t.rate }));
   // 目标重氢选了分馏阵列：工厂、台数按分馏塔阵列算
   if (frac.on && frac.isGoal) for (const g of goals) if (g.id === DEUTERIUM) Object.assign(g, { factory: '分馏塔', count: arrayPlan(g.out).towers });
-  if (LG) for (const g of goals) if (g.id === LG.id) Object.assign(g, { factory: LG.name, count: LG.unitsFor ? LG.unitsFor(g.out, p) : Math.ceil(g.out / (LG.base * LAUNCH_SPRAY[sprayOf({ spray }).level].speed) - 1e-9) });
+  if (LG) for (const g of goals) if (g.id === LG.id) Object.assign(g, { factory: LG.name, count: LG.unitsFor ? LG.unitsFor(g.out, p) : Math.ceil(g.out / (LG.base * LAUNCH_SPRAY[sprayOf(p).level].speed) - 1e-9) });
   const units = special ? [] : withShared(full).filter((u) => !goalIds.has(u.itemId)).map(describe);
   // 依赖边：只连中间产物和目标之间（原矿不在弹窗里）
   const curRate = new Map();
@@ -348,15 +358,15 @@ function chain({ targets, raw: raw0 = [], recipes: recipes0 = {}, lab = 2901, la
   }
   // 原料（原矿、黑雾掉落、临界光子这类没有配方的）→ 当前产线里用它的产物，同一对合成一条
   const raws = fracGoal
-    ? [{ itemId: 1120, item: ITEMS.get(1120).name, rate: Number(targets[0].rate) }]
+    ? [{ itemId: 1120, item: ITEMS.get(1120).name, rate: targets[0].rate }]
     : LG
-      ? (({ feed }) => (feed ? [{ itemId: feed.id, item: ITEMS.get(feed.id).name, rate: feed.rate }] : []))({ feed: launchFeed(LG, { ...p, spray }, Number(targets[0].rate)) })
+      ? (({ feed }) => (feed ? [{ itemId: feed.id, item: ITEMS.get(feed.id).name, rate: feed.rate }] : []))({ feed: launchFeed(LG, p, targets[0].rate) })
       : cur.raw.filter((r) => !raw.includes(r.item));
   const rawIds = new Set(raws.map((r) => r.itemId));
   const rawEdges = new Map();
-  if (fracGoal) rawEdges.set('1120>1121', { from: 1120, to: DEUTERIUM, rate: Number(targets[0].rate), state: 'raw' });
-  else if (LG && launchFeed(LG, { ...p, spray }, Number(targets[0].rate))) {
-    const feed = launchFeed(LG, { ...p, spray }, Number(targets[0].rate));
+  if (fracGoal) rawEdges.set('1120>1121', { from: 1120, to: DEUTERIUM, rate: targets[0].rate, state: 'raw' });
+  else if (LG && launchFeed(LG, p, targets[0].rate)) {
+    const feed = launchFeed(LG, p, targets[0].rate);
     rawEdges.set(`${feed.id}>${LG.id}`, { from: feed.id, to: LG.id, rate: feed.rate, state: 'raw' });
   }
   else
@@ -652,6 +662,7 @@ const BELT_CAP = { 1: 360, 2: 720, 3: 1800 }; // 每条带每分钟运多少（�
 const pilerTechOf = (p) => (Number(p.sorter) === 2014 ? Math.max(0, Math.min(6, Math.floor(Number(p.pilertech)) || 0)) : 0);
 /** 集装分拣器往带上叠几层：按科技等级查 PILE_SORTER_TECH，别的分拣器是 1 */
 const sorterStackOf = (p) => (Number(p.sorter) === 2014 ? PILE_SORTER_TECH[pilerTechOf(p)].out : 1);
+const RAMP_TIME = 0.7; // 档位（EFFORT）写了 iterRamp 时预计用时乘这个数（见 estimateSeconds）；现在三档都不开、哪一档都不乘
 const FINISH_SHARE = 0.02; // 每段里算给后处理的份额（previewer 的 liveEst 要加上它）
 
 /**
@@ -683,8 +694,11 @@ function bottleneck(graph, p) {
   return sorterLoad > 0.8 || beltLoad > 1.5 || graph.groups.length >= 36;
 }
 
-/** 返回每段的搜索、后处理秒数和段数 segs；整次 =（search + finish）× segs */
-function estimateSeconds(calc, effort, p, threads) {
+/**
+ * 返回每段的搜索、后处理秒数和段数 segs；整次 =（search + finish）× segs。
+ * ramp：false 时不乘 RAMP_TIME（页面判「预计太久、直接出无带」用这个：0.7 是在 333 台以内的线上量的，碰到这条规则的大线没量过）
+ */
+function estimateSeconds(calc, effort, p, threads, ramp = true) {
   const name = Object.keys(EFFORT).find((k) => EFFORT[k] === effort) ?? 'normal';
   let graph = null;
   try {
@@ -702,7 +716,9 @@ function estimateSeconds(calc, effort, p, threads) {
   const waves = Math.ceil(effort.restarts / Math.max(1, threads)); // 单线程（threads 1）时各轮一轮接一轮跑
   // 整次不超过没达标接着搜的总时限
   const maxSec = effort.untilTarget?.maxMs ? effort.untilTarget.maxMs / 1000 : Infinity;
-  const total = Math.min(maxSec, Math.exp(c0 + a * Math.log(groups) + b * Math.log(machines) + d * Math.log(items) + opt) * devFactor * waves);
+  // 档位写了步数逐段翻倍（iterRamp）时整次比系数拟合时短，乘 RAMP_TIME（在 333 台以内的线上量的）；没写的不乘。判「直接出无带」用 ramp false，一律不乘
+  const k = ramp && effort.iterRamp > 1 ? RAMP_TIME : 1;
+  const total = Math.min(maxSec, Math.exp(c0 + a * Math.log(groups) + b * Math.log(machines) + d * Math.log(items) + opt) * devFactor * waves * k);
   const segs = (TIME_MODEL.segs[name] ?? TIME_MODEL.segs.normal)[flag ? 'flag' : 'ok'];
   return { search: (total * (1 - FINISH_SHARE)) / segs, finish: (total * FINISH_SHARE) / segs, segs };
 }
@@ -872,8 +888,7 @@ function lineInput(p, targets, frac, zone = beltZoneOf(p)) {
 }
 
 async function run(p, id = 0) {
-  const targets = (p.targets || [{ target: p.target, rate: p.rate }]).map((t) => ({ target: Number(t.target), rate: Number(t.rate) }));
-  const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
+  const { targets, frac } = goalsOf(p);
   if (p.layout === 'tower') return towerRun(targets, frac, p);
   if (frac.on && frac.isGoal) {
     if (targets.length > 1) return { error: '重氢选了分馏塔阵列时，目标只能是重氢一种（分馏阵列单独一张蓝图）。可以把别的目标另外生成，重氢设为外部供应。' };
@@ -915,8 +930,7 @@ async function run(p, id = 0) {
  *   rareMade：这条线自己在做的有机晶体（[1117]，没有、它是目标为空），左栏虚线列出来，点了改成外部供应（开采）。分馏塔、发射阵列为空，算不出来为 null
  */
 function forecast(p) {
-  const targets = (p.targets || [{ target: p.target, rate: p.rate }]).map((t) => ({ target: Number(t.target), rate: Number(t.rate) }));
-  const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
+  const { targets, frac } = goalsOf(p);
   const rare = { autoRecipes: frac.auto, autoExt: frac.autoExt, rareAlts: [], rareMade: [] };
   let chainItems = null;
   let supplied = null;
@@ -980,11 +994,13 @@ function forecast(p) {
     const by = new Map();
     for (const u of calc.units) by.set(u.factory, (by.get(u.factory) ?? 0) + (u.labs ?? u.count));
     const est = estimateSeconds(calc, EFFORT[p.effort || 'normal'], p, helperCount());
+    const raw = estimateSeconds(calc, EFFORT[p.effort || 'normal'], p, helperCount(), false);
     const e = powerDemand(calc, { sorters: 0 }, { sorter: Number(p.sorter) });
     return {
       machines: [...by.values()].reduce((n, x) => n + x, 0),
       byFactory: [...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-      seconds: (est.search + est.finish) * est.segs,
+      seconds: (est.search + est.finish) * est.segs, // 页面显示的「预计约 N 秒」
+      skipSeconds: (raw.search + raw.finish) * raw.segs, // 判「直接出无带」用的：不乘 RAMP_TIME
       power: forecastPower(e.idle, e.work, e.sprayExtra),
       chainItems,
       supplied,
@@ -1065,13 +1081,62 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
       try {
         // 重排只能用总时限剩下的时间（不然每次重排又领一份完整的时限）
         const again = await once({ ...options, seed: (options.seed ?? 7) + 4099 * k, untilTarget: { maxMs: Math.max(0, stopAt - Date.now()) } });
-        if (again.targetMet) plan = { ...again, ms: (plan.ms ?? 0) + (again.ms ?? 0) };
+        if (again.targetMet) plan = keepResume(again, { ...again, ms: (plan.ms ?? 0) + (again.ms ?? 0) });
       } catch {
         break;
       }
     }
   }
-  return describePlan(plan, calc, p, effort, helpers ? helpers.size : 1);
+  const d = describePlan(plan, calc, p, effort, helpers ? helpers.size : 1);
+  // 记住这一张，页面点「继续优化」时接着它搜（improve）；被取消、后来又开了别的一份的不记
+  if (!cancelled.has(myId) && activeId === myId && canPlanMore(plan)) lastLine = { id: myId, plan, calc, p, effort, d, n: 0 };
+  return d;
+}
+
+/**
+ * 继续优化（页面左栏「继续优化」，只有有带产线、直接生成的有）：接着最近一次排出来的那张（lastLine）再搜 IMPROVE_MS 左右（src/plan/index.js 的 planMoreSteps），
+ * 规划器的最终代价更低、交出去的面积 + 带数合计更小（规则在 planMoreSteps）、出蓝图后独立检查也过了才换（同 describePlan，按 calc.zone 查）；没找到、检查没过、被取消都留原来那张。
+ * 回页面的形状同生成的结果，多一个 improve：{ segments 搜了几段, ms 用时, from, to 利用率, area、belts、size、cost 面积、带数、尺寸、最终代价的前后, changed 换没换, n 这是第几次继续优化 }；
+ * 没换时只回 { improve }。被页面取消了的那次不改后台记着的那张（见 undo）。没有可接着搜的（没排过、排的是别的、后台换过）回 { none: true }
+ */
+const IMPROVE_MS = 10000;
+let lastLine = null; // { id, plan, calc, p, effort, d 页面上那张的结果, n 继续优化过几次 }
+async function improve(id, ms = IMPROVE_MS) {
+  const m = lastLine;
+  if (!m || !canPlanMore(m.plan)) return { none: true };
+  m.undo = null; // 页面能再点，说明上一次的结果它收下了（取消了的话 cancel 先到、已经退回去了）
+  const pool = await poolReady();
+  if (cancelled.has(id)) return { error: '已取消本轮生成。' };
+  activeId = id;
+  curPreview = null;
+  if (pool) pool.onProgress = null; // 不出实时预览
+  const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible });
+  let shown = null;
+  // 换之前出蓝图、做独立检查：没过就当没找到
+  const accept = (next) => {
+    const d = describePlan(next, m.calc, m.p, m.effort, pool ? pool.size : 1);
+    if (!d.check.ok || !d.feasible) return false;
+    shown = d;
+    return true;
+  };
+  let next;
+  try {
+    next = pool ? await planMoreAsync(m.plan, { ms, onRound, accept }, pool) : planMore(m.plan, { ms, onRound, accept });
+  } catch (e) {
+    if (cancelled.has(id)) return { error: '已取消本轮生成。' };
+    return { error: e.message };
+  }
+  if (cancelled.has(id) || lastLine !== m) return { error: '已取消本轮生成。' };
+  // 先留着上一份：没有帮手线程时 planMore 一口气跑完，页面这期间发的 cancel 要等这里交了结果才轮到，
+  // 那时候退回这一份（onmessage 的 cancel 分支），后台记着的和页面上那张就还是同一张
+  m.undo = { id, plan: m.plan, d: m.d, n: m.n };
+  m.n++;
+  const improve = { ...next.improve, n: m.n };
+  m.plan = next; // 没换时也要记：种子接着往后编（下一次不重复这一次搜过的）
+  // 没换：只回 improve，页面只改状态栏（不再把整份结果克隆一遍）
+  if (!improve.changed) return { improve };
+  m.d = { ...shown, ms: m.d.ms };
+  return { ...m.d, improve };
 }
 
 /**
@@ -1503,8 +1568,7 @@ const stationsOk = (n) => Number.isInteger(n) && n >= 1;
  */
 function fullRate(p) {
   const target = Number(p.targets[0].target);
-  const targets = [{ target, rate: 1 }];
-  const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
+  const { frac } = goalsOf(p, [{ target, rate: 1 }]);
   try {
     const r = fullOne(target, towerOptions({ ...p, full: '1' }, frac.recipes, target));
     return { rate: r.outRate, belts: r.belts };
@@ -1866,6 +1930,11 @@ self.onmessage = async (ev) => {
     // 取消本轮生成：停掉帮手线程（makePool 的 stop），planOne 那边见 cancelled 就不再单线程重来。
     // 单线程回退（没有帮手线程）时正在跑的 planLine 停不下来，这条消息等它跑完才轮到，结果照常发出去，页面那边编号已经加了一、不认
     cancelled.add(msg.id);
+    // 继续优化已经交了结果、页面却取消了（结果它不认）：退回上一份，两边还是同一张
+    if (lastLine?.undo?.id === msg.id) {
+      Object.assign(lastLine, { plan: lastLine.undo.plan, d: lastLine.undo.d, n: lastLine.undo.n });
+      lastLine.undo = null;
+    }
     if (activeId === msg.id || pausedId === msg.id) {
       pool?.stop?.();
       curPreview = null;
@@ -1904,8 +1973,7 @@ self.onmessage = async (ev) => {
       let data;
       try {
         const p = msg.params;
-        const targets = p.targets.map((t) => ({ target: Number(t.target), rate: Number(t.rate) }));
-        const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
+        const { targets, frac } = goalsOf(p);
         if (frac.on && frac.isGoal) throw new Error('重氢选了分馏塔阵列，无带蓝图排不了');
         if (frac.ej.goal) throw new Error(`${frac.ej.goal.name}选了${frac.ej.goal.array}，无带蓝图排不了`);
         data = beltlessRun(msg, p, targets, frac);
@@ -1914,7 +1982,17 @@ self.onmessage = async (ev) => {
       }
       self.postMessage({ type: 'inspected', id: msg.id, data });
     }
-    else if (msg.type === 'plan') {
+    else if (msg.type === 'improve') {
+      planning++;
+      let data;
+      try {
+        data = await improve(msg.id, msg.ms > 0 ? Number(msg.ms) : IMPROVE_MS); // ms：测试用，页面不给
+      } finally {
+        planning--;
+      }
+      if (!cancelled.has(msg.id)) self.postMessage({ type: 'improved', id: msg.id, data });
+    } else if (msg.type === 'plan') {
+      lastLine = null; // 开排新的一张：上一张不能再继续优化了，放掉它占的内存
       // 还有暂停着的一份（页面没点强制继续就排别的）：先停掉，不然新的活排在暂停的队列里派不出去
       if (pausedId != null && pausedId !== msg.id) {
         cancelled.add(pausedId);

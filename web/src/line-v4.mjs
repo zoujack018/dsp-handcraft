@@ -2,26 +2,14 @@
 // 高斯机枪塔 6、聚爆加农炮 6、磁化电浆炮 6、导弹防御塔 6（写实）；无线输电塔是电力感应塔换成蓝色（蓝 A）；
 // 轨道采集器是物流站的亲戚（照 line-v3.mjs 的 stationShape 缩小），用户先挑第 5 版、又改成第 6 版（极简：八角外框、一圈盘沿、中间的塔，不画站口和四角线框）。
 // 风格同 line-v3.mjs（同一套颜色、三级线宽、斜线图案 o.hatch），接口照 factoryShape：(cx, cy, w, h, o)，单位格。
-export const PAPER = '#112f52';
-export const LINE = '#eef5ff';
-export const FINE = '#a9c4e0';
-export const FAINT = '#7394b8';
-export const POWER = '#ffd666';
-const HEAVY = 0.085, MED = 0.055, THIN = 0.035;
+import { PAPER, LINE, FINE, FAINT, POWER, HEAVY, MED, THIN, F3, ring, pol } from './line-base.mjs';
 
-const F3 = (n) => +n.toFixed(3);
 const P = (x, y) => `${F3(x)} ${F3(y)}`;
 const seg = (x1, y1, x2, y2, c, w, extra = '') => `<path d="M${P(x1, y1)}L${P(x2, y2)}" stroke="${c}" stroke-width="${w}" fill="none"${extra}/>`;
-const ring = (x, y, r, c, w, fill = 'none', extra = '') => `<circle cx="${F3(x)}" cy="${F3(y)}" r="${F3(r)}" fill="${fill}" stroke="${c}" stroke-width="${w}"${extra}/>`;
 const dot = (x, y, r, c) => `<circle cx="${F3(x)}" cy="${F3(y)}" r="${F3(r)}" fill="${c}"/>`;
 const rectD = (x0, y0, x1, y1) => `M${P(x0, y0)}H${F3(x1)}V${F3(y1)}H${F3(x0)}Z`;
-const pol = (cx, cy, r, deg) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
 const circD = (x, y, r) => `M${P(x - r, y)}A${F3(r)} ${F3(r)} 0 1 0 ${P(x + r, y)}A${F3(r)} ${F3(r)} 0 1 0 ${P(x - r, y)}Z`;
 const polyD = (pts) => `M${pts.map(([x, y]) => P(x, y)).join('L')}Z`;
-/** 正 n 边形的顶点（顺时针，图上 y 朝下）；r 是外接圆半径 */
-const ngon = (x, y, r, n, a0) => Array.from({ length: n }, (_, i) => pol(x, y, r, a0 + i * 360 / n));
-/** 四角各切掉 c 的长方 */
-const cham = (x0, y0, x1, y1, c) => [[x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1 - c], [x1 - c, y1], [x0 + c, y1], [x0, y1 - c], [x0, y0 + c]];
 /** 环上的一段：半径 r0 到 r1、角度 a 两边各 s 度（图上角度：0 朝右、90 朝下） */
 const arcBand = (x, y, r0, r1, a, s) => `M${P(...pol(x, y, r1, a - s))}A${F3(r1)} ${F3(r1)} 0 0 1 ${P(...pol(x, y, r1, a + s))}L${P(...pol(x, y, r0, a + s))}A${F3(r0)} ${F3(r0)} 0 0 0 ${P(...pol(x, y, r0, a - s))}Z`;
 const spoke = (cx, cy, r0, r1, deg, c, w) => seg(...pol(cx, cy, r0, deg), ...pol(cx, cy, r1, deg), c, w);
@@ -35,33 +23,12 @@ const filled = (d, t = '', c = FINE, w = MED) => `<path d="${d}" fill="${PAPER}"
 const band = (x, y, r1, r2, t = '') => tone(circD(x, y, r1) + circD(x, y, r2), t, ' fill-rule="evenodd"');
 const def = (f) => (cx, cy, w, h, o = {}) => { HID = o.hatch ?? 'h'; return f(cx, cy, w, h, o); };
 
-// —— 外框三种：长方（照 withBand）、多边形、圆。阴影带都在右下两边，斜线用最疏的一档 -l
+// —— 外框：长方（照 withBand）。阴影带在右下两边，斜线用最疏的一档 -l
 /** 带宽：照 building-shapes.mjs 的 bandT（0.3 起，短边超过 3.6 格后每格加 0.12，到 0.6 封顶） */
 export const bandT = (w, h) => Math.min(0.6, 0.3 + Math.max(0, Math.min(w, h) - 3.6) * 0.12);
 function rectFrame(cx, cy, w, h, t = bandT(w, h)) {
   const x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2, d = rectD(x0, y0, x1, y1);
   return `<path d="${d}" fill="${PAPER}"/>` + `<path d="M${P(x1, y0)}V${F3(y1)}H${F3(x0)}L${P(x0 + t, y1 - t)}H${F3(x1 - t)}V${F3(y0 + t)}Z" fill="url(#${HID}-l)"/>` + `<path d="${d}" fill="none" stroke="${LINE}" stroke-width="${HEAVY}" stroke-linejoin="miter"/>`;
-}
-/** 多边形顶点顺时针（图上），每条边往里收 t：相邻两条收进去的边求交点 */
-function inset(pts, t) {
-  const n = pts.length, L = pts.map((p, i) => {
-    const q = pts[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], k = Math.hypot(dx, dy);
-    return { x: p[0] - dy / k * t, y: p[1] + dx / k * t, dx: dx / k, dy: dy / k };
-  });
-  return L.map((b, i) => {
-    const a = L[(i + n - 1) % n], den = a.dx * b.dy - a.dy * b.dx, s = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / den;
-    return [a.x + a.dx * s, a.y + a.dy * s];
-  });
-}
-/** 多边形外框：右下那一半（过中心的 45 度斜线以下）的边带铺疏斜线 */
-function polyFrame(pts, cx, cy, t) {
-  const d = polyD(pts), id = `${HID}-k${++UID}`, B = 30;
-  return `<path d="${d}" fill="${PAPER}"/><clipPath id="${id}"><path d="${polyD([[cx + B, cy - B], [cx + B, cy + B], [cx - B, cy + B]])}"/></clipPath>` +
-    `<path d="${d}${polyD(inset(pts, t))}" fill="url(#${HID}-l)" fill-rule="evenodd" clip-path="url(#${id})"/>` + line(d, LINE, HEAVY);
-}
-/** 圆外框：右下半圈的环带铺疏斜线（从右上 45 度走到左下 45 度） */
-function circFrame(cx, cy, r, t) {
-  return ring(cx, cy, r, 'none', 0, PAPER) + tone(arcBand(cx, cy, r - t, r, 45, 90), '-l') + ring(cx, cy, r, LINE, HEAVY);
 }
 
 const AT = 0.24;
@@ -86,11 +53,6 @@ export const gauss6 = def((cx, cy, w, h) => {
   }
   return s + solid(rectD(cx - 0.46, cy - 0.45, cx + 0.46, cy + 0.66), LINE, MED);
 });
-
-const blade = (cx, cy, a) => {
-  const p1 = pol(cx, cy, 0.52, a - 28), tip = pol(cx, cy, 1.72, a + 22), c1 = pol(cx, cy, 1.55, a - 30), c2 = pol(cx, cy, 1.05, a + 28), p2 = pol(cx, cy, 0.52, a + 28);
-  return `M${P(...p1)}Q${P(...c1)} ${P(...tip)}Q${P(...c2)} ${P(...p2)}Z`;
-};
 
 export const laser5 = def((cx, cy, w, h) => {
   // 双翼：方外框，左右两片密斜线的弧形线圈，中间一根竖着的发射筒，底下圆转轴
@@ -150,8 +112,6 @@ function stFrame(cx, cy, g) {
   const Pb = [[a, -b], [a, b], [b, a], [-b, a], [-b + t, a - t], [mm - (a - t), a - t], [a - t, mm - (a - t)], [a - t, -b + t]];
   return `<path d="${o}" fill="${PAPER}"/>` + tone(polyD(Pb.map(([u, v]) => [cx + u, cy + v])), '-l') + `<path d="${o}" fill="none" stroke="${LINE}" stroke-width="0.13"/>` + line(stOct(cx, cy, g.a2, g.b2), FINE, 0.05);
 }
-const stCorner = (cx, cy, g, sx, sy) => polyD([[g.m, g.m], [g.a2, g.m], [g.a2, g.b2], [g.b2, g.a2], [g.m, g.a2]].map(([u, v]) => [cx + sx * u, cy + sy * v]));
-const QUAD = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
 /** 中间的采集盘：两圈白线，四道实线（默认对着四角，cross 时对着东南西北），正中竖杆一个实心点 */
 function stTower(cx, cy, g, { cross = false, pole = 0.28 } = {}) {
   let s = `<path d="${circD(cx, cy, g.r1)}" fill="${PAPER}"/>`;

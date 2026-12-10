@@ -154,7 +154,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Cómo se lo enseño a otra persona?',
-        a: ['Haz clic en "Compartir", arriba a la derecha, y se descarga una imagen de la planta.'],
+        a: ['Haz clic en el botón redondo de arriba a la derecha del dibujo para copiar una imagen de la planta.'],
       },
       {
         q: 'Quiero un plano nuevo',

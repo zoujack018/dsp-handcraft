@@ -24,6 +24,13 @@ export default {
   '查看线路简介': 'view route details',
   '{0} 布线图': '{0} layout',
   '{0} 乘 {1} 格': '{0} by {1} cells',
+  // 左栏大按钮写「继续优化」时，它下面的「重新生成」和状态栏
+  '继续优化': 'Optimize more',
+  '重新生成': 'Generate again',
+  '正在继续优化：已用 {0} 秒': 'Optimizing more: {0} s so far',
+  '排得更紧了：{0} → {1}，用时 {2} 秒。': 'Packed tighter: {0} → {1}, took {2} s.',
+  '带子更少了，用时 {0} 秒。': 'Fewer belts, took {0} s.',
+  '没找到更紧的，用时 {0} 秒。': 'No tighter layout found, took {0} s.',
   // 规划细节
   '给自动集装机让位：头顶的 {0} 截高架带抬高一层或绕到旁边了': 'Made room for automatic pilers: {0} elevated belt segments overhead were raised one level or moved aside',
   // 泛指的「传送带」「分拣器」后面跟着一级的那种（游戏里一级的就叫这两个名字）
@@ -627,6 +634,8 @@ export default {
   '全宇宙': 'All',
   '分享': 'Share',
   '已下载': 'Downloaded',
+  '复制图片': 'Copy image',
+  '图纸图片': 'Drawing image',
   '全屏': 'Fullscreen',
   '退出全屏': 'Exit fullscreen',
   '分享来的方案，点「生成蓝图」': 'Shared plan loaded. Click "Generate blueprint"',
