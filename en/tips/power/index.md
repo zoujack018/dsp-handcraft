@@ -52,6 +52,18 @@ Two Geothermal Power Stations need at least 12 m. Other poles and power building
 
 Each Wind Turbine makes 300 kW, times the planet's wind energy ratio.
 
+### What do I research to build Wind Turbines on water?
+
+Research “Steel Smelting”. After that, Wind Turbines go straight onto water without Foundation, and so do Holo Beacons. The tech’s description says “Can build Wind Turbine on water”.
+
+Before that, placing one on water gives “Foundation required”, and you have to lay Foundation first.
+
+Steel Smelting comes right after “Automatic Metallurgy” and costs 120 Electromagnetic Matrices, so you can get it early.
+
+The tech tree also has a tech called “Holo Beacon”. It only gives you the Holo Beacon item and does not allow building on water.
+
+No tech lets other buildings go on water (inferred). By the game code, the kind of ocean on the planet also matters; whether it works on sulfuric acid oceans is not checked. All of this is read from the game code, not tested in game.
+
 ### How much power does each generator make?
 
 Key number: 72 MW

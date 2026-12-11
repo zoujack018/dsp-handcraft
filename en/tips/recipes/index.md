@@ -83,6 +83,18 @@ The farther from the birth system, the more ore. You can also mine in other syst
 
 Pick Infinite for the resource multiplier when you start a new game, and ore never runs out. Water Pumps and Orbital Collectors never run out anyway, and Oil Extractors never pump dry.
 
+### Which collectors does “Vein Utilization” speed up?
+
+Key number: +10%
+
+Each level adds 10% collection speed, and each item takes less from the reserve. It is not just Mining Machines: Advanced Mining Machines, Oil Extractors and Water Pumps are also 10% faster per level.
+
+Orbital Collectors get it too, and gain more than 10% per level. A collector uses part of the gas it collects to power itself, and that part does not grow, so all the extra is yours. The less a gas giant yields, the bigger the gain.
+
+Mining by hand with the mecha does not get the bonus; it stays at the starting speed (inferred).
+
+With Dark Fog on, each level also adds 4% to Dark Fog drops.
+
 ### How much Deuterium does one Fractionator make?
 
 Key number: 2%
@@ -129,7 +141,7 @@ The mecha can research too. It counts as one more lab and uses core energy.
 
 For research, a Self-evolution Lab is no faster than a Matrix Lab and uses 4 times the power (from the game code). Its 3x speed only helps when making matrices.
 
-You can also buy a tech directly with Metadata, but only with Metadata collected in other saves. After you buy one, this save cannot earn 7 achievements (see the [Metadata and achievements group](https://dspbp.com/en/tips/achievements/)).
+You can also buy a tech directly with Metadata, but only with Metadata collected in saves on another cluster address. After you buy one, this save cannot earn 7 achievements (see the [Metadata and achievements group](https://dspbp.com/en/tips/achievements/)).
 
 “Research Speed” adds 60 hash per second to every lab per level: 60 at the start, 240 at level 3, then 60 more per level, with no level cap.
 

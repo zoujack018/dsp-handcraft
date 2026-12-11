@@ -20,6 +20,7 @@ Web page: https://dspbp.com/en/tips/basics/
 - How much Soil Pile do Foundation and filling a Dark Fog base pit cost?
 - Why does my Sorter not pick anything up?
 - What if my Inventory is full?
+- How many items fit in one Logistics List slot?
 - What do Provider, Receiver and Depot mean?
 - How do I fly to another planet?
 - What is the best fuel for the mecha?
@@ -62,6 +63,7 @@ Web page: https://dspbp.com/en/tips/recipes/
 - How many machines do I need for a given rate per minute?
 - How much does a miner mine per minute?
 - What if the ore runs out?
+- Which collectors does “Vein Utilization” speed up?
 - How much Deuterium does one Fractionator make?
 - How many matrices does one lab make per minute?
 - How do I research faster?
@@ -101,6 +103,7 @@ Web page: https://dspbp.com/en/tips/power/
 - How much power does one Energy Exchanger put out?
 - Can power buildings work as poles?
 - How close can wind turbines be?
+- What do I research to build Wind Turbines on water?
 - How much power does each generator make?
 - Where can a Geothermal Power Station go, and where does it make the most power?
 - How much energy does each fuel give?
@@ -169,9 +172,12 @@ Web page: https://dspbp.com/en/tips/upgrades/
 - Where are the upgrades?
 - Which upgrades should a new player take first?
 - What do the mecha and building upgrades do?
+- The previous level of an upgrade is done, so why can’t I queue the next one?
 - What do the production and logistics upgrades do?
 - What does each Cosmic Exploration level show?
 - How many Universe Matrices do the endless upgrades take?
+- When the mecha researches by itself, where do the materials come from, how fast is it, and how much energy does it use?
+- How much Metadata does buying a tech cost? Is it cheaper when it is half researched?
 
 ## Proliferator
 
@@ -253,6 +259,7 @@ Web page: https://dspbp.com/en/tips/dark-fog/
 - Why won’t Core Elements drop?
 - How do Dark Fog techs appear?
 - What do Dark Fog techs unlock?
+- How many Dark Fog Matrices do the Dark Fog techs take, and how do I research them?
 - What do Dark Fog buildings cost?
 - What are Dark Fog materials used for?
 - What does the Dark Fog Lens do?

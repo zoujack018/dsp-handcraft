@@ -52,7 +52,7 @@ Some buildings need a minimum gap. Power poles, Wind Turbines and Logistics Stat
 
 ### What is Foundation for?
 
-Foundation levels the ground. To build on water or in a low spot, lay Foundation first.
+Foundation levels the ground. To build on water or in a low spot, lay Foundation first. After “Steel Smelting”, Wind Turbines and Holo Beacons can go on water without it.
 
 On land you can build without it. The building flattens high ground by itself and gives you the Soil Pile it digs up.
 
@@ -93,6 +93,24 @@ Research "Inventory Capacity" for more slots. The Logistics List only exists aft
 Put a Logistics Distributor on top of a Depot, load Logistics Bots, and pick an item. Then, in "Logistics" next to your Inventory, set a request range for that item. If you have too little, it is sent to you. If you have too much, it is taken away.
 
 Tip: near home, set up a Depot on "Collect all types". When your Inventory is full, lower the limit and let the Logistics Bots collect it.
+
+### How many items fit in one Logistics List slot?
+
+Key number: 2 ~ 10 stacks
+
+The Logistics List sits next to your Inventory. It appears after you research “Distribution Logistics System”. One slot holds several stacks, more than an Inventory slot: 2 stacks at first. Iron Ingots stack to 100, so one slot holds 200.
+
+Stacks per slot by “Inventory Capacity” level:
+
+- Up to level 2: Stacks per slot 2
+- Level 3: Stacks per slot 4
+- Level 4: Stacks per slot 6
+- Level 5: Stacks per slot 8
+- Level 6: Stacks per slot 10
+
+Every Inventory Capacity level adds Inventory slots, and levels 3–6 also add 2 stacks per Logistics List slot. At level 6 a slot holds 10 stacks, 1000 Iron Ingots.
+
+Slots: Distribution Logistics System gives 1 column, and Inventory Capacity levels 4 and 7 add 1 more each, up to 3 columns. It has as many rows as your Inventory.
 
 ### What do Provider, Receiver and Depot mean?
 

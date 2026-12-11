@@ -15,7 +15,7 @@
 
 ## Game knowledge
 
-- [Game mechanics, all topics](https://dspbp.com/en/tips/index.md): 184 questions and answers in 16 topics. Recipe speeds and machine tier multipliers, how proliferator works, belt throughput and stacking, real Pile Sorter speed, logistics stations and power, building collision boxes and spacing, how latitude affects blueprints, seeds and star clusters, star luminosity and Dyson sphere size, planet types, wind and solar, tech and Dark Fog drops, the blueprint code format: Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.
+- [Game mechanics, all topics](https://dspbp.com/en/tips/index.md): 191 questions and answers in 16 topics. Recipe speeds and machine tier multipliers, how proliferator works, belt throughput and stacking, real Pile Sorter speed, logistics stations and power, building collision boxes and spacing, how latitude affects blueprints, seeds and star clusters, star luminosity and Dyson sphere size, planet types, wind and solar, tech and Dark Fog drops, the blueprint code format: Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.
 - [Beginner questions](https://dspbp.com/en/tips/basics/index.md): Early power, why a building will not place, a full inventory, mecha fuel, and how to fly to other planets and star systems.
 - [New game](https://dspbp.com/en/tips/new-game/index.md): Which seed suits a beginner, what the resource multiplier changes, how to set the Dark Fog, where Unipolar Magnets and O-type stars are, and what the birth system has.
 - [Recipes and output](https://dspbp.com/en/tips/recipes/index.md): How much one machine makes per minute, how many machines you need, how much a Mining Machine mines, how much Deuterium a Fractionator makes, and how to research faster.
@@ -40,7 +40,7 @@
 - [戴森球计划量产计算器](https://dspbp.com/calc/)：戴森球计划量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料；点「生成蓝图」接着排成手搓风格的产线蓝图，也能出无带流蓝图，复制后贴进游戏。在浏览器里运行，不用安装。
 - [戴森球计划蓝图预览器](https://dspbp.com/viewer/)：戴森球计划蓝图预览器：贴一段从游戏里复制的蓝图字符串，画出平面图，看产出、要送进来的原料、要备的建筑和用电；熔炉、制造台、传送带能整张换等级，复制后贴回游戏。在浏览器里运行，不用安装。
 - [戴森球计划种子查找器](https://dspbp.com/seed/)：戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、八种珍奇在哪；勾几个条件，往后找符合的种子。在浏览器里运行，不用安装。
-- [游戏机制，全部分组](https://dspbp.com/tips/index.md)：184 个问答，分 16 组。戴森球计划的配方速度和各级机器倍率、增产剂怎么算、传送带运力和叠层、集装分拣器实际速度、物流站和供电、建筑碰撞和间距、纬度对蓝图的影响、种子和星区、恒星光度和戴森球大小、行星类型和风能光能、科技和黑雾掉落、蓝图代码的格式：排产线、手搓、做蓝图用得上的游戏机制。
+- [游戏机制，全部分组](https://dspbp.com/tips/index.md)：191 个问答，分 16 组。戴森球计划的配方速度和各级机器倍率、增产剂怎么算、传送带运力和叠层、集装分拣器实际速度、物流站和供电、建筑碰撞和间距、纬度对蓝图的影响、种子和星区、恒星光度和戴森球大小、行星类型和风能光能、科技和黑雾掉落、蓝图代码的格式：排产线、手搓、做蓝图用得上的游戏机制。
 - [新手常问](https://dspbp.com/tips/basics/index.md)：前期用什么发电，建筑为什么放不下，背包满了怎么办，机甲烧什么燃料，怎么飞到别的星球和星系。
 - [开新档](https://dspbp.com/tips/new-game/index.md)：新手选什么种子，资源倍率改了什么，黑雾各项设置怎么选，单极磁石、O 型星在哪，出生星系里有什么。
 - [配方和产量](https://dspbp.com/tips/recipes/index.md)：一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。

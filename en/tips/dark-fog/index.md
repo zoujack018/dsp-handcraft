@@ -261,7 +261,7 @@ After the first drop this check no longer applies.
 
 ### How do Dark Fog techs appear?
 
-Digital Analog Computation, Matter Recombination, Negentropy Recursion and High-Density Controlled Annihilation are hidden techs. Each appears once you have its Dark Fog material.
+Digital Analog Computation, Matter Recombination, Negentropy Recursion, High-Density Controlled Annihilation and Dark Fog Lens are hidden techs. Each appears once you have its Dark Fog material.
 
 One drop is enough. By the game code, a drop counts even if you never pick it up.
 
@@ -273,7 +273,27 @@ Matter Recombination: Re-composing Assembler, 3x speed.
 
 Negentropy Recursion: Negentropy Smelter, 3x speed.
 
-High-Density Controlled Annihilation: Strange Annihilation Fuel Rod. These techs cannot be bought with Metadata; you have to research them.
+High-Density Controlled Annihilation: Strange Annihilation Fuel Rod.
+
+Dark Fog Lens: the Dark Fog Lens recipe. These 5 techs cannot be bought with Metadata; the mecha has to research them (see the next entry).
+
+### How many Dark Fog Matrices do the Dark Fog techs take, and how do I research them?
+
+Key number: 5,600
+
+Labs do not research the 5 Dark Fog techs; the mecha has to. Their descriptions end with “Please initiate such research manually.” The mecha takes Dark Fog Matrices straight from your Inventory.
+
+Dark Fog Matrices per tech:
+
+- Matter Recombination: Dark Fog Matrices 600
+- Digital Analog Computation: Dark Fog Matrices 800
+- Dark Fog Lens: Dark Fog Matrices 1000
+- Negentropy Recursion: Dark Fog Matrices 1200
+- High-Density Controlled Annihilation: Dark Fog Matrices 2000
+
+All 5 take 5,600. At the start the mecha researches 60 hash per second: Digital Analog Computation takes about 7 minutes, High-Density Controlled Annihilation about 17 (inferred). “Research Speed” makes it faster.
+
+Keep “Consumable Inventory items” on under “Manual Research (Icarus)” (on by default in a new game), and keep enough core energy. While one of these is first in the queue, all labs stop until the mecha finishes it.
 
 ### What do Dark Fog buildings cost?
 
