@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dyson Sphere Program stars and planets: luminosity, wind</title>
+<link rel="icon" href="../../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="What kinds of stars there are, which are brightest, how big a Dyson sphere can be, where to find silicon, titanium and oil, which planets are windy, and how many collectors fit on a gas giant.">
+<link rel="canonical" href="https://dspbp.com/en/tips/stars-planets/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/stars-planets/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/stars-planets/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/stars-planets/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/stars-planets/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DSP Blueprint Generator">
+<meta property="og:title" content="Dyson Sphere Program stars and planets: luminosity, wind">
+<meta property="og:description" content="What kinds of stars there are, which are brightest, how big a Dyson sphere can be, where to find silicon, titanium and oil, which planets are windy, and how many collectors fit on a gas giant.">
+<meta property="og:url" content="https://dspbp.com/en/tips/stars-planets/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-en.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="The generator with a Gravity Matrix 60/min line">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"What kinds of stars are there?","acceptedAnswer":{"@type":"Answer","text":"Ordinary stars come in 7 types, from cool to hot: M, K, G, F, A, B, O. Giants are Red Giant, Yellow Giant, White Giant and Blue Giant. There are also White Dwarfs, Neutron Stars and Black Holes. A 64-star cluster has about: 20 B-type, 13 G-type (including the birth star), 10 K-type, 5 F-type, 4 M-type, 3 A-type and 2 O-type. About 2 Giants, mostly Red Giants. About half of clusters have a Blue Giant; Yellow Giants and White Giants are very rare. There are 2 White Dwarfs, 1 Neutron Star and 1 Black Hole. The farther from the birth star, the hotter the stars: M-type is usually about 6 ly away, O-type usually about 24 ly."}},{"@type":"Question","name":"Which stars have the highest luminosity?","acceptedAnswer":{"@type":"Answer","text":"The luminosity is in the star info. A Dyson sphere’s power is multiplied by it. The birth star is about 1. Blue Giant: Luminosity 1.6–2.7; O-type: Luminosity 2.0–2.5; B-type: Luminosity 1.4–2.0; A-type: Luminosity 1.1–1.4; F-type: Luminosity about 1.1; G-type: Luminosity about 1; K-type: Luminosity about 0.9; M-type: Luminosity about 0.85; Red Giant: Luminosity 0.8–1.1; Neutron Star: Luminosity 0.6–0.8; White Dwarf: Luminosity 0.3–0.5; Black Hole: Luminosity about 0.2. A Black Hole is the dimmest: the same Dyson sphere makes only about one fifth of the birth star’s power."}},{"@type":"Question","name":"How big can a Dyson sphere be?","acceptedAnswer":{"@type":"Answer","text":"When you add a layer or an orbit, the radius can only be dragged between the star’s minimum and maximum. The minimum is usually 4000 m. O-type, B-type, Black Holes and Giants are big themselves, so the minimum is larger. For Giants it can be up to 27,000 m. The maximum: M, K and G-type about 20,000 m, F-type 26,000–35,000 m, A-type 35,000–47,000 m, B-type 47,000–64,000 m, O-type 64,000–74,000 m. White Dwarf 20,000–40,000 m, Black Hole 55,000–65,000 m, Neutron Star 65,000–86,000 m, Red Giant 60,000–90,000 m, Blue Giant 160,000–240,000 m. A shell’s power follows its area: fully covered, a radius twice as big makes about 4× the power. So a Blue Giant is both bright and allows the biggest sphere."}},{"@type":"Question","name":"How many planets does a system have?","acceptedAnswer":{"@type":"Answer","text":"The hotter an ordinary star, the more planets: M-type 1–4, K-type 1–5, G, F and A-type 3–5, B-type 4–6, O-type 5–6. Giants have 1–3, White Dwarfs 1–2, Neutron Stars and Black Holes only 1. The birth system always has 4. These counts include moons. Moons only orbit Gas Giants and Ice Giants, and are always rocky. A planet with 2 or more moons says “Plural Satellites” in its info."}},{"@type":"Question","name":"What does distance from the star decide?","acceptedAnswer":{"@type":"Answer","text":"Close to the star it is hot: mostly Lava and Sulfuria, plus hot deserts like Scorchedia and Gobi. Far away it is cold: mostly Glacieon and Icefrostia, plus cold deserts like Geloterra, Maroonfrost and Desolus. In the habitable zone in between you find ocean-type planets: Prairiea, Savanna, Aquatica, Tropicana, Sakura Ocean, Crimsonis and Pandora Swamp. A 64-star cluster usually has 20–24 ocean-type planets, mostly next to G, K, M and F-type stars. Giants have almost none; White Dwarfs, Neutron Stars and Black Holes have none. Mariterra is only ever the birth planet. Sulfuria has a Sulfuric Acid ocean. There is no Sulfuria in the birth system."}},{"@type":"Question","name":"Short on silicon, titanium or crude oil: which planets should I look on?","acceptedAnswer":{"@type":"Answer","text":"Each planet type has a mostly fixed set of ores. The birth planet, Mariterra, has no Silicon Ore or Titanium Ore. Gas giants and ice giants have no ore at all. Only ocean-type planets have crude oil; no other planet does. Where to look for each: Crude oil: Most Tropicana, Sakura Ocean, Next Pandora Swamp, Prairiea; Silicon Ore: Most Tropicana, Next Halitum, Also a fair amount Gobi, Sakura Ocean, Pandora Swamp; Titanium Ore: Most Glacieon, Next Lava, Maroonfrost, Also a fair amount Sulfuria, Cyclonius. Short on silicon? A smelter turns 10 Stone into 1 Silicon Ore. The lists above are what a planet type usually has; check the planet details for how much a given planet has."}},{"@type":"Question","name":"Which planets are windy?","acceptedAnswer":{"@type":"Answer","text":"A Wind Turbine’s power is multiplied by the planet’s Wind Energy Ratio. It depends only on the planet type; all planets of one type are the same. Windiest: Cyclonius 160%, Scorchedia and Onyxtopia 150%, Icefrostia 130%. Halitum 110%. Among ocean-type planets, Prairiea, Savanna and Aquatica 110%; Mariterra and the rest 100%. Gobi and Sulfuria 80%; Lava, Glacieon and Maroonfrost 70%; Geloterra 40%. Desolus 0%: Wind Turbines make no power there."}},{"@type":"Question","name":"How high can the Solar Energy Ratio go?","acceptedAnswer":{"@type":"Answer","text":"The closer to the star, the higher it is. Past 100% it grows more and more slowly. Planets next to Giants are highest, 140%–174%; the Neutron Star’s planet is about 145%. The closest planet of an O or B-type star is about 150%; the brightest in the birth system is usually around 130%. Next to a White Dwarf it is only 20%–55%; the Black Hole’s planet is 85%–97%. A moon counts by how far the Giant it orbits is from the star."}},{"@type":"Question","name":"What are “Tidal Locking” and “Horizontal Rotation”?","acceptedAnswer":{"@type":"Answer","text":"A few planets rotate in a special way, and the planet info says so. Tidal Locking Permaday and Permanight: one side always faces the star. On that side Solar Panels always make power, and Ray Receivers never stop. About 2% of rocky planets. Orbital Resonance 1:2 and 1:4: day and night are much longer than normal. About 1.5% each. Tidal locking only happens on rocky planets that orbit the star directly and fairly close. Moons never have it. Horizontal Rotation: the axis lies almost flat, so the two poles take turns facing the star. About 4%. Reverse Rotation: it spins the opposite way to other planets. About 5%."}},{"@type":"Question","name":"How long is a day on a planet?","acceptedAnswer":{"@type":"Answer","text":"The Rotation Period is in the planet info, in seconds. On most planets a day is 6–18 minutes, and half are around 10 minutes. Rocky planets next to White Dwarfs, Neutron Stars and Black Holes spin faster. Solar Panels make no power at night. A faster spin only means day and night switch more often; the average power over a day is the same."}},{"@type":"Question","name":"How far is 1 AU or 1 ly?","acceptedAnswer":{"@type":"Answer","text":"1 AU is 40,000 m. 1 ly is 60 AU, which is 2,400,000 m. Stars are at least 2 ly apart. The whole cluster is flat, like a plate. Rocky planets all have a radius of 200 m, so they are the same size. Gas Giants and Ice Giants have a radius of 800 m. You can’t build on them, only put Orbital Collectors in orbit."}},{"@type":"Question","name":"Which Gas Giant has more deuterium?","acceptedAnswer":{"@type":"Answer","text":"There are two kinds of Gas Giant with the same name. One gives Hydrogen and Deuterium at about 24:1, the other at about 5:1, so 4× as much Deuterium as the first. The Deuterium-rich kind is only outside the birth system, about a third of Gas Giants. Check the Deuterium line in the planet info to tell them apart. Ice Giants give Fire Ice and Hydrogen at about 7:3."}},{"@type":"Question","name":"How many collectors fit on a gas giant?","acceptedAnswer":{"@type":"Answer","text":"At most 40. There is no count limit; the spacing between collectors sets it. Gas giants farther from the birth star yield more: about 1.8 times the home system at 32 ly."}}]}</script>
+<link rel="alternate" type="text/markdown" href="index.md">
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>DSP Toolkit</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">Production Calculator</a><a class="tool-tab" href="../../">Blueprint Generator</a><a class="tool-tab" href="../../viewer/">Blueprint Viewer</a><a class="tool-tab" href="../../seed/">Seed Finder</a><a class="tool-tab" aria-current="true" href="../../tips/">Game doc</a><a class="tool-tab" href="../../recipes/">Recipe speeds</a></nav><details class="lang"><summary aria-label="Language">English</summary><div class="lang-menu"><a href="../../../tips/stars-planets/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/stars-planets/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>Dyson Sphere Program stars and planets: luminosity, wind</h1>
+<p class="lead">What kinds of stars there are, which are brightest, how big a Dyson sphere can be, where to find silicon, titanium and oil, which planets are windy, and how many collectors fit on a gas giant.</p>
+<nav class="chips" aria-label="Topics"><a href="../">All questions<small>184</small></a><a href="../basics/">Beginner questions<small>16</small></a><a href="../new-game/">New game<small>11</small></a><a href="../recipes/">Recipes and output<small>9</small></a><a href="../belts/">Belts, sorters and pilers<small>12</small></a><a href="../power/">Power<small>13</small></a><a href="../buildings/">Buildings, collisions and latitude<small>8</small></a><a href="../scale-up/">Balancing and scaling up<small>5</small></a><a href="../why-stopped/">Why isn’t it working?<small>8</small></a><a href="../upgrades/">Tech and upgrades<small>6</small></a><a href="../spray/">Proliferator<small>10</small></a><a href="../stations/">Logistics stations and storage<small>23</small></a><a href="../dark-fog/">Dark Fog and combat<small>24</small></a><a href="../stars-planets/" aria-current="page">Stars and planets<small>13</small></a><a href="../dyson/">Dyson sphere<small>9</small></a><a href="../achievements/">Metadata and achievements<small>10</small></a><a href="../blueprint-code/">Blueprint code<small>7</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">Stars and planets<small>13</small></h2>
+<ul><li><a href="#star-types">What kinds of stars are there?</a></li><li><a href="#star-luminosity">Which stars have the highest luminosity?</a></li><li><a href="#dyson-orbit">How big can a Dyson sphere be?</a></li><li><a href="#planet-count">How many planets does a system have?</a></li><li><a href="#planet-zones">What does distance from the star decide?</a></li><li><a href="#where-silicon-titanium-oil">Short on silicon, titanium or crude oil: which planets should I look on?</a></li><li><a href="#wind-by-planet">Which planets are windy?</a></li><li><a href="#solar-by-planet">How high can the Solar Energy Ratio go?</a></li><li><a href="#planet-rotation">What are “Tidal Locking” and “Horizontal Rotation”?</a></li><li><a href="#day-length">How long is a day on a planet?</a></li><li><a href="#distance-units">How far is 1 AU or 1 ly?</a></li><li><a href="#deuterium-gas-giant">Which Gas Giant has more deuterium?</a></li><li><a href="#gas-giant-collectors">How many collectors fit on a gas giant?</a></li></ul>
+</nav>
+<main>
+<section id="stars-planets">
+<article><div class="q"><h3 id="star-types">What kinds of stars are there?</h3></div><p>Ordinary stars come in 7 types, from cool to hot: M, K, G, F, A, B, O.</p><p>Giants are Red Giant, Yellow Giant, White Giant and Blue Giant. There are also White Dwarfs, Neutron Stars and Black Holes.</p><p>A 64-star cluster has about: 20 B-type, 13 G-type (including the birth star), 10 K-type, 5 F-type, 4 M-type, 3 A-type and 2 O-type.</p><p>About 2 Giants, mostly Red Giants. About half of clusters have a Blue Giant; Yellow Giants and White Giants are very rare. There are 2 White Dwarfs, 1 Neutron Star and 1 Black Hole.</p><p>The farther from the birth star, the hotter the stars: M-type is usually about 6 ly away, O-type usually about 24 ly.</p></article>
+<article><div class="q"><h3 id="star-luminosity">Which stars have the highest luminosity?</h3><span class="dim">0.2 ~ 2.7</span></div><figure class="t-table"><figcaption>The luminosity is in the star info. A Dyson sphere’s power is multiplied by it. The birth star is about 1.</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">Star</th><th scope="col" class="n">Luminosity</th></tr></thead><tbody><tr><th scope="row"><span>Blue Giant</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.593;--b:1" aria-hidden="true"></span><span>1.6–2.7<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>O-type</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.741;--b:0.926" aria-hidden="true"></span><span>2.0–2.5<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>B-type</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.519;--b:0.741" aria-hidden="true"></span><span>1.4–2.0<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>A-type</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.407;--b:0.519" aria-hidden="true"></span><span>1.1–1.4<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>F-type</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.407;--b:0.407" aria-hidden="true"></span><span>about 1.1<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>G-type</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.37;--b:0.37" aria-hidden="true"></span><span>about 1<i class="dp" style="--dp:3"></i></span></div></td></tr><tr><th scope="row"><span>K-type</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.333;--b:0.333" aria-hidden="true"></span><span>about 0.9<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>M-type</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.315;--b:0.315" aria-hidden="true"></span><span>about 0.85</span></div></td></tr><tr><th scope="row"><span>Red Giant</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.296;--b:0.407" aria-hidden="true"></span><span>0.8–1.1<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>Neutron Star</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.222;--b:0.296" aria-hidden="true"></span><span>0.6–0.8<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>White Dwarf</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.111;--b:0.185" aria-hidden="true"></span><span>0.3–0.5<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>Black Hole</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.074;--b:0.074" aria-hidden="true"></span><span>about 0.2<i class="dp" style="--dp:1"></i></span></div></td></tr></tbody></table></div></figure><p>A Black Hole is the dimmest: the same Dyson sphere makes only about one fifth of the birth star’s power.</p></article>
+<article><div class="q"><h3 id="dyson-orbit">How big can a Dyson sphere be?</h3><span class="dim">4000 m</span></div><p>When you add a layer or an orbit, the radius can only be dragged between the star’s minimum and maximum.</p><p>The minimum is usually 4000 m. O-type, B-type, Black Holes and Giants are big themselves, so the minimum is larger. For Giants it can be up to 27,000 m.</p><p>The maximum: M, K and G-type about 20,000 m, F-type 26,000–35,000 m, A-type 35,000–47,000 m, B-type 47,000–64,000 m, O-type 64,000–74,000 m.</p><p>White Dwarf 20,000–40,000 m, Black Hole 55,000–65,000 m, Neutron Star 65,000–86,000 m, Red Giant 60,000–90,000 m, Blue Giant 160,000–240,000 m.</p><p>A shell’s power follows its area: fully covered, a radius twice as big makes about 4× the power. So a Blue Giant is both bright and allows the biggest sphere.</p></article>
+<article><div class="q"><h3 id="planet-count">How many planets does a system have?</h3></div><p>The hotter an ordinary star, the more planets: M-type 1–4, K-type 1–5, G, F and A-type 3–5, B-type 4–6, O-type 5–6.</p><p>Giants have 1–3, White Dwarfs 1–2, Neutron Stars and Black Holes only 1. The birth system always has 4.</p><p>These counts include moons. Moons only orbit Gas Giants and Ice Giants, and are always rocky.</p><p>A planet with 2 or more moons says “Plural Satellites” in its info.</p></article>
+<article><div class="q"><h3 id="planet-zones">What does distance from the star decide?</h3></div><p>Close to the star it is hot: mostly Lava and Sulfuria, plus hot deserts like Scorchedia and Gobi.</p><p>Far away it is cold: mostly Glacieon and Icefrostia, plus cold deserts like Geloterra, Maroonfrost and Desolus.</p><p>In the habitable zone in between you find ocean-type planets: Prairiea, Savanna, Aquatica, Tropicana, Sakura Ocean, Crimsonis and Pandora Swamp.</p><p>A 64-star cluster usually has 20–24 ocean-type planets, mostly next to G, K, M and F-type stars. Giants have almost none; White Dwarfs, Neutron Stars and Black Holes have none.</p><p>Mariterra is only ever the birth planet. Sulfuria has a Sulfuric Acid ocean. There is no Sulfuria in the birth system.</p></article>
+<article><div class="q"><h3 id="where-silicon-titanium-oil">Short on silicon, titanium or crude oil: which planets should I look on?</h3></div><p>Each planet type has a mostly fixed set of ores. The birth planet, Mariterra, has no Silicon Ore or Titanium Ore. Gas giants and ice giants have no ore at all.</p><figure class="t-list"><figcaption>Only ocean-type planets have crude oil; no other planet does. Where to look for each:</figcaption><ul class="kvl tx"><li><span class="nm"><img class="ic" src="../../../icons/oil.png" alt="" width="18" height="18" loading="lazy">Crude oil</span><span class="vs"><span class="kv"><small>Most</small><b>Tropicana, Sakura Ocean</b></span><span class="kv"><small>Next</small><b>Pandora Swamp, Prairiea</b></span></span></li><li><span class="nm"><img class="ic" src="../../../icons/silicium-ore.png" alt="" width="18" height="18" loading="lazy">Silicon Ore</span><span class="vs"><span class="kv"><small>Most</small><b>Tropicana</b></span><span class="kv"><small>Next</small><b>Halitum</b></span><span class="kv"><small>Also a fair amount</small><b>Gobi, Sakura Ocean, Pandora Swamp</b></span></span></li><li><span class="nm"><img class="ic" src="../../../icons/titanium-ore.png" alt="" width="18" height="18" loading="lazy">Titanium Ore</span><span class="vs"><span class="kv"><small>Most</small><b>Glacieon</b></span><span class="kv"><small>Next</small><b>Lava, Maroonfrost</b></span><span class="kv"><small>Also a fair amount</small><b>Sulfuria, Cyclonius</b></span></span></li></ul></figure><p>Short on silicon? A smelter turns 10 Stone into 1 Silicon Ore. The lists above are what a planet type usually has; check the planet details for how much a given planet has.</p></article>
+<article><div class="q"><h3 id="wind-by-planet">Which planets are windy?</h3><span class="dim">0 ~ 160%</span></div><p>A Wind Turbine’s power is multiplied by the planet’s Wind Energy Ratio. It depends only on the planet type; all planets of one type are the same.</p><p>Windiest: Cyclonius 160%, Scorchedia and Onyxtopia 150%, Icefrostia 130%.</p><p>Halitum 110%. Among ocean-type planets, Prairiea, Savanna and Aquatica 110%; Mariterra and the rest 100%.</p><p>Gobi and Sulfuria 80%; Lava, Glacieon and Maroonfrost 70%; Geloterra 40%.</p><p>Desolus 0%: Wind Turbines make no power there.</p></article>
+<article><div class="q"><h3 id="solar-by-planet">How high can the Solar Energy Ratio go?</h3><span class="dim">up to 174%</span></div><p>The closer to the star, the higher it is. Past 100% it grows more and more slowly.</p><p>Planets next to Giants are highest, 140%–174%; the Neutron Star’s planet is about 145%.</p><p>The closest planet of an O or B-type star is about 150%; the brightest in the birth system is usually around 130%.</p><p>Next to a White Dwarf it is only 20%–55%; the Black Hole’s planet is 85%–97%.</p><p>A moon counts by how far the Giant it orbits is from the star.</p></article>
+<article><div class="q"><h3 id="planet-rotation">What are “Tidal Locking” and “Horizontal Rotation”?</h3></div><p>A few planets rotate in a special way, and the planet info says so.</p><p>Tidal Locking Permaday and Permanight: one side always faces the star. On that side Solar Panels always make power, and Ray Receivers never stop. About 2% of rocky planets.</p><p>Orbital Resonance 1:2 and 1:4: day and night are much longer than normal. About 1.5% each.</p><p>Tidal locking only happens on rocky planets that orbit the star directly and fairly close. Moons never have it.</p><p>Horizontal Rotation: the axis lies almost flat, so the two poles take turns facing the star. About 4%. Reverse Rotation: it spins the opposite way to other planets. About 5%.</p></article>
+<article><div class="q"><h3 id="day-length">How long is a day on a planet?</h3><span class="dim">about 10 min</span></div><p>The Rotation Period is in the planet info, in seconds.</p><p>On most planets a day is 6–18 minutes, and half are around 10 minutes.</p><p>Rocky planets next to White Dwarfs, Neutron Stars and Black Holes spin faster.</p><p>Solar Panels make no power at night. A faster spin only means day and night switch more often; the average power over a day is the same.</p></article>
+<article><div class="q"><h3 id="distance-units">How far is 1 AU or 1 ly?</h3><span class="dim">1 ly = 60 AU</span></div><p>1 AU is 40,000 m. 1 ly is 60 AU, which is 2,400,000 m.</p><p>Stars are at least 2 ly apart. The whole cluster is flat, like a plate.</p><p>Rocky planets all have a radius of 200 m, so they are the same size. Gas Giants and Ice Giants have a radius of 800 m. You can’t build on them, only put Orbital Collectors in orbit.</p></article>
+<article><div class="q"><h3 id="deuterium-gas-giant">Which Gas Giant has more deuterium?</h3><span class="dim">4×</span></div><p>There are two kinds of Gas Giant with the same name. One gives Hydrogen and Deuterium at about 24:1, the other at about 5:1, so 4× as much Deuterium as the first.</p><p>The Deuterium-rich kind is only outside the birth system, about a third of Gas Giants. Check the Deuterium line in the planet info to tell them apart.</p><p>Ice Giants give Fire Ice and Hydrogen at about 7:3.</p></article>
+<article><div class="q"><h3 id="gas-giant-collectors">How many collectors fit on a gas giant?</h3><span class="dim">40</span></div><p>At most 40. There is no count limit; the spacing between collectors sets it.</p><p>Gas giants farther from the birth star yield more: about 1.8 times the home system at 32 ly.</p></article>
+</section>
+<nav class="pager" aria-label="Topics"><a class="prev" rel="prev" href="../dark-fog/"><small>Previous topic</small><span>Dark Fog and combat</span></a><a class="top" href="#top">Back to top</a><a class="next" rel="next" href="../dyson/"><small>Next topic</small><span>Dyson sphere</span></a></nav>
+<section id="ask" class="ask"><h2>Didn’t find your question?</h2><p>Send it to us. We’ll look into it and add it to this page.</p><details><summary>Ask a question</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;Write your question first&quot;,&quot;sending&quot;:&quot;Sending…&quot;,&quot;sent&quot;:&quot;Got it, thank you!&quot;,&quot;failed&quot;:&quot;Couldn’t send it, please try again later&quot;,&quot;lang&quot;:&quot;en&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="For example: what’s the most compact way to lay out fractionators?" aria-label="Ask a question"></textarea><div class="ask-row"><button type="submit">Send</button><span class="ask-status" role="status"></span></div><p class="ask-note">Only the text you write is sent, nothing else.</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">Production Calculator</a><a href="../../">Blueprint Generator</a><a href="../../viewer/">Blueprint Viewer</a><a href="../../seed/">Seed Finder</a><a href="../../recipes/">Recipe speeds</a><a href="../../../tips/stars-planets/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/stars-planets/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+</body>
+</html>

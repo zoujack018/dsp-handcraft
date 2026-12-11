@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戴森球计划配方和产量：机器每分钟出多少、要放几台、分馏塔</title>
+<link rel="icon" href="../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。">
+<link rel="canonical" href="https://dspbp.com/tips/recipes/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/recipes/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/recipes/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/recipes/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/recipes/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="戴森球计划蓝图生成器">
+<meta property="og:title" content="戴森球计划配方和产量：机器每分钟出多少、要放几台、分馏塔">
+<meta property="og:description" content="一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。">
+<meta property="og:url" content="https://dspbp.com/tips/recipes/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="蓝图生成器：引力矩阵 60/分">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"怎么算一台机器每分钟出多少？","acceptedAnswer":{"@type":"Answer","text":"先看配方：几秒出几个，换成每分钟。配方上写的时间是 1 倍速的。再乘机器的倍率：制造台 Mk.I 0.75、Mk.II 1、Mk.III 1.5、重组式 3；熔炉电弧 1、位面 2、负熵 3；化工厂 1、量子化工厂 2；研究站 1、自演化研究站 3。例：电路板 1 秒出 2 个，1 倍速每分钟 120 个。Mk.III 制造台每台每分钟 180 个，重组式 360 个。所有配方在各级机器上每台每分钟出多少，见配方速度表。"}},{"@type":"Question","name":"所有设备制造速度如何计算？","acceptedAnswer":{"@type":"Answer","text":"速度按 1 倍算，耗电是满负荷工作时的：电弧熔炉：速度 1 倍，耗电 0.36 MW；位面熔炉：速度 2 倍，耗电 1.44 MW；负熵熔炉：速度 3 倍，耗电 2.88 MW；制造台 Mk.I：速度 0.75 倍，耗电 0.27 MW；制造台 Mk.II：速度 1 倍，耗电 0.54 MW；制造台 Mk.III：速度 1.5 倍，耗电 1.08 MW；重组式制造台：速度 3 倍，耗电 2.7 MW；化工厂：速度 1 倍，耗电 0.72 MW；量子化工厂：速度 2 倍，耗电 2.16 MW；矩阵研究站：速度 1 倍，耗电 0.48 MW；自演化研究站：速度 3 倍，耗电 1.92 MW。一台负熵熔炉顶 3 台电弧熔炉，耗电却是 8 台的量。喷了增产剂更费电，加速、增产都一样：Mk.I 是 1.3 倍，Mk.II 1.7 倍，Mk.III 2.5 倍。负熵熔炉喷 Mk.III 每台 7.2 MW。"}},{"@type":"Question","name":"要每分钟多少个，该放几台？","acceptedAnswer":{"@type":"Answer","text":"用要的数量除以一台每分钟出的数，有余数就多放一台。例：要每分钟 360 个电路板，Mk.III 制造台每台 180 个，放 2 台。例：钢材 3 秒出 1 个，一台电弧熔炉每分钟 20 个、吃 60 个铁块，正好一台铁块熔炉供得上。整条线每一步要几台，用量产计算器一次算完。"}},{"@type":"Question","name":"采矿机每分钟采多少？","acceptedAnswer":{"@type":"Answer","text":"采矿机每条矿脉每分钟 30 个，大型采矿机 60 个，再乘采矿速度科技的加成。盖住几条就乘几。范围里只能有一种矿。出口堵了会慢慢停下。每采一个扣一点储量，一条矿脉采光就消失，盖到的条数少了才变慢。开局选无限资源就采不完。原油萃取站的产量跟剩下的储量成正比，越抽越慢，降到每秒 0.1 个就不再降。大型采矿机能在窗口里调开采速度，从 100% 往上调。调高了耗电按速度的平方涨：2 倍速约 4 倍电。「矿物利用」每级采矿速度加 10%，每采一个扣的储量再乘 0.94，不限级数。"}},{"@type":"Question","name":"矿挖光了怎么办？","acceptedAnswer":{"@type":"Answer","text":"一个矿点采到 0 就消失，采矿机盖住的其他矿点照样采，全没了才停。设置里能选什么时候弹矿脉枯竭的警告。研究「矿物利用」：每次采矿扣得更少，采得也更快；升得够高就不再扣。离出生星系越远，矿越多。也可以去别的星系开矿，用星际物流运回来。开新档时资源倍率选「无限」就永远采不完。抽水站、轨道采集器本来就采不完，原油萃取站也不会抽干。"}},{"@type":"Question","name":"一座分馏塔能出多少重氢？","acceptedAnswer":{"@type":"Answer","text":"分馏的概率看喷的增产剂：不喷：分馏概率 1%；喷 Mk.I：分馏概率 1.25%；喷 Mk.II：分馏概率 1.5%；喷 Mk.III：分馏概率 2%。一座塔流过的氢最多接近满叠的极速传送带，每分钟约 7200 个，所以喷 Mk.III 时一座塔每分钟约 144 个重氢。60 座塔的阵列约每分钟 8640 个，正好是 60 × 7200 × 2%。阵列里给喷涂机用的增产剂，物流站那一格要设成「需求」：设成「供应」的格子，物流运输机、星际物流运输船不往里送。分馏塔窗口最下面那行是这座塔建好以来累计的「产物数 / 处理总数」，就是它实际的转化率。"}},{"@type":"Question","name":"一台研究站每分钟出几个矩阵？","acceptedAnswer":{"@type":"Answer","text":"每台研究站每分钟出几个：电磁矩阵：矩阵研究站 20，自演化研究站 60；能量矩阵：矩阵研究站 10，自演化研究站 30；结构矩阵：矩阵研究站 7.5，自演化研究站 22.5；信息矩阵：矩阵研究站 6，自演化研究站 18；引力矩阵：矩阵研究站 5，自演化研究站 15；宇宙矩阵：矩阵研究站 4，自演化研究站 12。原料喷 Mk.III 增产剂选加速，再翻一倍。"}},{"@type":"Question","name":"怎么让研究快一点？","acceptedAnswer":{"@type":"Answer","text":"多放研究站，并保证供电满：电不够研究就按比例变慢，不到 10% 就停。升「研究速度」：每台研究站都变快，不多耗电，但矩阵耗得更快，矩阵产量要跟上。矩阵喷增产剂：研究量多 12.5%~25%，多出来的部分不耗矩阵。一叠研究站的矩阵都从最底下那台进，最底下的分拣器要够快。机甲自己也能研究，相当于多一台研究站，耗核心能量。研究时自演化研究站不比矩阵研究站快，还耗 4 倍电（按游戏代码）。它的 3 倍速只在造矩阵时有用。也能花元数据直接买科技，只能用别的存档攒的元数据。买了以后，这个存档有 7 个成就拿不到（见「元数据和成就」一组）。「研究速度」每级让每台研究站每秒多 60 hash：开局 60，3 级 240，之后不限级数，每级再加 60。"}},{"@type":"Question","name":"通关一共要多少个矩阵？","acceptedAnswer":{"@type":"Answer","text":"只点通关必需的科技，研究完「任务完成 !」为止：电磁矩阵 16650 个，能量 14050，结构 7750，信息 2750，引力 5500，宇宙 4000，一共约 5 万个。「任务完成 !」自己就要 4000 个宇宙矩阵。路上最贵的三项：宇宙矩阵、狄拉克逆变机制、行星电离层利用，每项一共要 8000~10000 个矩阵。「科技」页签里研究站能研究的全点完（「戴森球应力系统」点满 6 级）：电磁 88810，能量 87850，结构 57120，信息 44350，引力 41100，宇宙 4000，一共约 32 万个。上面不算「升级」页签里的科技。矩阵喷了增产剂，多出来的研究量不耗矩阵：全喷 Mk.III 大约只要上面的八成（推断）。数是按游戏数据算的，没实测。"}}]}</script>
+<link rel="alternate" type="text/markdown" href="index.md">
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>戴森球计划工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量产计算器</a><a class="tool-tab" href="../../">蓝图生成器</a><a class="tool-tab" href="../../viewer/">蓝图预览器</a><a class="tool-tab" href="../../seed/">种子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">游戏资料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="语言">简体中文</summary><div class="lang-menu"><a href="../../zh-hant/tips/recipes/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/recipes/" hreflang="en" lang="en">English</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>戴森球计划配方和产量：机器每分钟出多少、要放几台、分馏塔</h1>
+<p class="lead">一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。</p>
+<nav class="chips" aria-label="分组"><a href="../">问题目录<small>184</small></a><a href="../basics/">新手常问<small>16</small></a><a href="../new-game/">开新档<small>11</small></a><a href="../recipes/" aria-current="page">配方和产量<small>9</small></a><a href="../belts/">传送带、分拣器和集装<small>12</small></a><a href="../power/">供电<small>13</small></a><a href="../buildings/">建筑、碰撞和纬度<small>8</small></a><a href="../scale-up/">配平和量产<small>5</small></a><a href="../why-stopped/">为什么不工作<small>8</small></a><a href="../upgrades/">科技和升级<small>6</small></a><a href="../spray/">增产剂<small>10</small></a><a href="../stations/">物流站和仓储<small>23</small></a><a href="../dark-fog/">黑雾和战斗<small>24</small></a><a href="../stars-planets/">恒星和行星<small>13</small></a><a href="../dyson/">戴森球<small>9</small></a><a href="../achievements/">元数据和成就<small>10</small></a><a href="../blueprint-code/">蓝图代码<small>7</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">配方和产量<small>9</small></h2>
+<ul><li><a href="#recipe-rate">怎么算一台机器每分钟出多少？</a></li><li><a href="#machine-tiers">所有设备制造速度如何计算？</a></li><li><a href="#how-many-machines">要每分钟多少个，该放几台？</a></li><li><a href="#miner-rate">采矿机每分钟采多少？</a></li><li><a href="#ore-depleted">矿挖光了怎么办？</a></li><li><a href="#fractionator">一座分馏塔能出多少重氢？</a></li><li><a href="#matrix-labs">一台研究站每分钟出几个矩阵？</a></li><li><a href="#research-faster">怎么让研究快一点？</a></li><li><a href="#matrix-total-to-finish">通关一共要多少个矩阵？</a></li></ul>
+</nav>
+<main>
+<section id="recipes">
+<article><div class="q"><h3 id="recipe-rate">怎么算一台机器每分钟出多少？</h3><span class="dim">× 1.5</span></div><p>先看配方：几秒出几个，换成每分钟。配方上写的时间是 1 倍速的。</p><p>再乘机器的倍率：制造台 Mk.I 0.75、Mk.II 1、Mk.III 1.5、重组式 3；熔炉电弧 1、位面 2、负熵 3；化工厂 1、量子化工厂 2；研究站 1、自演化研究站 3。</p><p>例：电路板 1 秒出 2 个，1 倍速每分钟 120 个。Mk.III 制造台每台每分钟 180 个，重组式 360 个。</p><p>所有配方在各级机器上每台每分钟出多少，见<a href="../../recipes/">配方速度表</a>。</p></article>
+<article><div class="q"><h3 id="machine-tiers">所有设备制造速度如何计算？</h3><span class="dim">0.75 / 1 / 1.5 / 3</span></div><figure class="t-table"><figcaption>速度按 1 倍算，耗电是满负荷工作时的：</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">设备</th><th scope="col" class="n">速度（倍）</th><th scope="col" class="n">耗电（MW）</th></tr></thead><tbody><tr class="gh"><th colspan="3" scope="rowgroup">熔炉</th></tr><tr><th scope="row"><span><img class="ic" src="../../icons/smelter.png" alt="" width="18" height="18" loading="lazy">电弧熔炉</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.333" aria-hidden="true"></span><span>1<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>0.36</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/smelter-2.png" alt="" width="18" height="18" loading="lazy">位面熔炉</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.667" aria-hidden="true"></span><span>2<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>1.44</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/smelter-3.png" alt="" width="18" height="18" loading="lazy">负熵熔炉</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>3<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>2.88</span></td></tr><tr class="gh"><th colspan="3" scope="rowgroup">制造台</th></tr><tr><th scope="row"><span><img class="ic" src="../../icons/assembler-1.png" alt="" width="18" height="18" loading="lazy">制造台 Mk.I</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.25" aria-hidden="true"></span><span>0.75</span></div></td><td class="n"><span>0.27</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/assembler-2.png" alt="" width="18" height="18" loading="lazy">制造台 Mk.II</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.333" aria-hidden="true"></span><span>1<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>0.54</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/assembler-3.png" alt="" width="18" height="18" loading="lazy">制造台 Mk.III</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.5" aria-hidden="true"></span><span>1.5<i class="dp" style="--dp:1"></i></span></div></td><td class="n"><span>1.08</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/assembler-4.png" alt="" width="18" height="18" loading="lazy">重组式制造台</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>3<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>2.7<i class="dp" style="--dp:1"></i></span></td></tr><tr class="gh"><th colspan="3" scope="rowgroup">化工厂</th></tr><tr><th scope="row"><span><img class="ic" src="../../icons/chemical-plant.png" alt="" width="18" height="18" loading="lazy">化工厂</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.333" aria-hidden="true"></span><span>1<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>0.72</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/chemical-plant-2.png" alt="" width="18" height="18" loading="lazy">量子化工厂</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.667" aria-hidden="true"></span><span>2<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>2.16</span></td></tr><tr class="gh"><th colspan="3" scope="rowgroup">研究站</th></tr><tr><th scope="row"><span><img class="ic" src="../../icons/lab.png" alt="" width="18" height="18" loading="lazy">矩阵研究站</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.333" aria-hidden="true"></span><span>1<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>0.48</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/lab-2.png" alt="" width="18" height="18" loading="lazy">自演化研究站</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>3<i class="dp" style="--dp:3"></i></span></div></td><td class="n"><span>1.92</span></td></tr></tbody></table></div></figure><p>一台负熵熔炉顶 3 台电弧熔炉，耗电却是 8 台的量。</p><p>喷了增产剂更费电，加速、增产都一样：Mk.I 是 1.3 倍，Mk.II 1.7 倍，Mk.III 2.5 倍。负熵熔炉喷 Mk.III 每台 7.2 MW。</p></article>
+<article><div class="q"><h3 id="how-many-machines">要每分钟多少个，该放几台？</h3></div><p>用要的数量除以一台每分钟出的数，有余数就多放一台。</p><p>例：要每分钟 360 个电路板，Mk.III 制造台每台 180 个，放 2 台。</p><p>例：钢材 3 秒出 1 个，一台电弧熔炉每分钟 20 个、吃 60 个铁块，正好一台铁块熔炉供得上。</p><p>整条线每一步要几台，用<a href="../../calc/">量产计算器</a>一次算完。</p></article>
+<article><div class="q"><h3 id="miner-rate">采矿机每分钟采多少？</h3><span class="dim">30 / 60</span></div><p>采矿机每条矿脉每分钟 30 个，大型采矿机 60 个，再乘采矿速度科技的加成。盖住几条就乘几。</p><p>范围里只能有一种矿。出口堵了会慢慢停下。</p><p>每采一个扣一点储量，一条矿脉采光就消失，盖到的条数少了才变慢。开局选无限资源就采不完。</p><p>原油萃取站的产量跟剩下的储量成正比，越抽越慢，降到每秒 0.1 个就不再降。</p><p>大型采矿机能在窗口里调开采速度，从 100% 往上调。调高了耗电按速度的平方涨：2 倍速约 4 倍电。</p><p>「矿物利用」每级采矿速度加 10%，每采一个扣的储量再乘 0.94，不限级数。</p></article>
+<article><div class="q"><h3 id="ore-depleted">矿挖光了怎么办？</h3></div><p>一个矿点采到 0 就消失，采矿机盖住的其他矿点照样采，全没了才停。设置里能选什么时候弹矿脉枯竭的警告。</p><p>研究「矿物利用」：每次采矿扣得更少，采得也更快；升得够高就不再扣。</p><p>离出生星系越远，矿越多。也可以去别的星系开矿，用星际物流运回来。</p><p>开新档时资源倍率选「无限」就永远采不完。抽水站、轨道采集器本来就采不完，原油萃取站也不会抽干。</p></article>
+<article><div class="q"><h3 id="fractionator">一座分馏塔能出多少重氢？</h3><span class="dim">2%</span></div><figure class="t-bars"><figcaption>分馏的概率看喷的增产剂：</figcaption><div class="scroll"><table class="bars"><thead><tr><th scope="col">增产剂</th><th scope="col">分馏概率</th></tr></thead><tbody><tr><th scope="row"><span>不喷</span></th><td class="bk"><span class="fill" style="--w:0.5" aria-hidden="true"></span><span>1%</span></td></tr><tr><th scope="row"><span>喷 Mk.I</span></th><td class="bk"><span class="fill" style="--w:0.625" aria-hidden="true"></span><span>1.25%</span></td></tr><tr><th scope="row"><span>喷 Mk.II</span></th><td class="bk"><span class="fill" style="--w:0.75" aria-hidden="true"></span><span>1.5%</span></td></tr><tr><th scope="row"><span>喷 Mk.III</span></th><td class="bk"><span class="fill" style="--w:1" aria-hidden="true"></span><span>2%</span></td></tr></tbody></table></div></figure><p>一座塔流过的氢最多接近满叠的极速传送带，每分钟约 7200 个，所以喷 Mk.III 时一座塔每分钟约 144 个重氢。60 座塔的阵列约每分钟 8640 个，正好是 60 × 7200 × 2%。</p><p>阵列里给喷涂机用的增产剂，物流站那一格要设成「需求」：设成「供应」的格子，物流运输机、星际物流运输船不往里送。</p><p>分馏塔窗口最下面那行是这座塔建好以来累计的「产物数 / 处理总数」，就是它实际的转化率。</p></article>
+<article><div class="q"><h3 id="matrix-labs">一台研究站每分钟出几个矩阵？</h3><span class="dim">20 / 10 / 7.5 / 6 / 5 / 4</span></div><figure class="t-table"><figcaption>每台研究站每分钟出几个：</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">矩阵</th><th scope="col" class="n">矩阵研究站</th><th scope="col" class="n">自演化研究站</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../icons/t-matrix.png" alt="" width="18" height="18" loading="lazy">电磁矩阵</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>20<i class="dp" style="--dp:2"></i></span></div></td><td class="n"><span>60<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/e-matrix.png" alt="" width="18" height="18" loading="lazy">能量矩阵</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.5" aria-hidden="true"></span><span>10<i class="dp" style="--dp:2"></i></span></div></td><td class="n"><span>30<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/c-matrix.png" alt="" width="18" height="18" loading="lazy">结构矩阵</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.375" aria-hidden="true"></span><span>7.5</span></div></td><td class="n"><span>22.5</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/i-matrix.png" alt="" width="18" height="18" loading="lazy">信息矩阵</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.3" aria-hidden="true"></span><span>6<i class="dp" style="--dp:2"></i></span></div></td><td class="n"><span>18<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/g-matrix.png" alt="" width="18" height="18" loading="lazy">引力矩阵</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.25" aria-hidden="true"></span><span>5<i class="dp" style="--dp:2"></i></span></div></td><td class="n"><span>15<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/u-matrix.png" alt="" width="18" height="18" loading="lazy">宇宙矩阵</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.2" aria-hidden="true"></span><span>4<i class="dp" style="--dp:2"></i></span></div></td><td class="n"><span>12<i class="dp" style="--dp:2"></i></span></td></tr></tbody></table></div></figure><p>原料喷 Mk.III 增产剂选加速，再翻一倍。</p></article>
+<article><div class="q"><h3 id="research-faster">怎么让研究快一点？</h3></div><p>多放研究站，并保证供电满：电不够研究就按比例变慢，不到 10% 就停。</p><p>升「研究速度」：每台研究站都变快，不多耗电，但矩阵耗得更快，矩阵产量要跟上。</p><p>矩阵喷增产剂：研究量多 12.5%~25%，多出来的部分不耗矩阵。</p><p>一叠研究站的矩阵都从最底下那台进，最底下的分拣器要够快。</p><p>机甲自己也能研究，相当于多一台研究站，耗核心能量。</p><p>研究时自演化研究站不比矩阵研究站快，还耗 4 倍电（按游戏代码）。它的 3 倍速只在造矩阵时有用。</p><p>也能花元数据直接买科技，只能用别的存档攒的元数据。买了以后，这个存档有 7 个成就拿不到（见<a href="../achievements/">「元数据和成就」一组</a>）。</p><p>「研究速度」每级让每台研究站每秒多 60 hash：开局 60，3 级 240，之后不限级数，每级再加 60。</p></article>
+<article><div class="q"><h3 id="matrix-total-to-finish">通关一共要多少个矩阵？</h3><span class="dim">约 5 万</span></div><p>只点通关必需的科技，研究完「任务完成 !」为止：电磁矩阵 16650 个，能量 14050，结构 7750，信息 2750，引力 5500，宇宙 4000，一共约 5 万个。</p><p>「任务完成 !」自己就要 4000 个宇宙矩阵。</p><p>路上最贵的三项：宇宙矩阵、狄拉克逆变机制、行星电离层利用，每项一共要 8000~10000 个矩阵。</p><p>「科技」页签里研究站能研究的全点完（「戴森球应力系统」点满 6 级）：电磁 88810，能量 87850，结构 57120，信息 44350，引力 41100，宇宙 4000，一共约 32 万个。</p><p>上面不算「升级」页签里的科技。</p><p>矩阵喷了增产剂，多出来的研究量不耗矩阵：全喷 Mk.III 大约只要上面的八成（推断）。</p><p>数是按游戏数据算的，没实测。</p></article>
+</section>
+<nav class="pager" aria-label="分组"><a class="prev" rel="prev" href="../new-game/"><small>上一组</small><span>开新档</span></a><a class="top" href="#top">回到顶部</a><a class="next" rel="next" href="../belts/"><small>下一组</small><span>传送带、分拣器和集装</span></a></nav>
+<section id="ask" class="ask"><h2>没找到你的问题？</h2><p>写下来发给我们，查清楚后补进这一页。</p><details><summary>提个问题</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先写一下你的问题&quot;,&quot;sending&quot;:&quot;发送中…&quot;,&quot;sent&quot;:&quot;已收到，谢谢！&quot;,&quot;failed&quot;:&quot;没发出去，请稍后再试&quot;,&quot;lang&quot;:&quot;zh&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分馏塔怎么摆最省地方？" aria-label="提个问题"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只发你写的这段字，不带别的信息。</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">量产计算器</a><a href="../../">蓝图生成器</a><a href="../../viewer/">蓝图预览器</a><a href="../../seed/">种子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../zh-hant/tips/recipes/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/recipes/" hreflang="en" lang="en">English</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+</body>
+</html>

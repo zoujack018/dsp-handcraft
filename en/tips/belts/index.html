@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dyson Sphere Program belts and sorters: throughput, stacking</title>
+<link rel="icon" href="../../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="How much one belt carries, whether a belt can pass over buildings, why a merging belt connects one side, whether longer sorters are slower, and how high Pile Sorters and pilers stack.">
+<link rel="canonical" href="https://dspbp.com/en/tips/belts/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/belts/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/belts/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/belts/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/belts/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DSP Blueprint Generator">
+<meta property="og:title" content="Dyson Sphere Program belts and sorters: throughput, stacking">
+<meta property="og:description" content="How much one belt carries, whether a belt can pass over buildings, why a merging belt connects one side, whether longer sorters are slower, and how high Pile Sorters and pilers stack.">
+<meta property="og:url" content="https://dspbp.com/en/tips/belts/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-en.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="The generator with a Gravity Matrix 60/min line">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"How much can one belt carry?","acceptedAnswer":{"@type":"Answer","text":"With single-layer cargo, Conveyor Belt Mk.III moves 30 items per second (1,800 per minute), Mk.II 12 per second (720) and Mk.I 6 per second (360). Cargo stacks up to 4 high, so a fully stacked Mk.III belt carries 7,200 per minute. Stacking comes from Pile Sorters, Automatic Pilers or logistics station output; Sorter Mk.I, Mk.II and Mk.III always put single items on the belt."}},{"@type":"Question","name":"Can a belt pass over buildings?","acceptedAnswer":{"@type":"Answer","text":"Yes. A raised belt in a blueprint can pass over these buildings, at these lowest heights: Arc Smelter: Lowest level 3; Single Matrix Lab: Lowest level 3; Chemical Plant: Lowest level 3; Chemical Plant, tall-tower end: Lowest level 5; Assembling Machine Mk.III: Lowest level about 3.6; Tesla Tower: Lowest level 4.5; Depot Mk.I: Lowest level 2; Automatic Piler cell and the next cell downstream: Lowest level 2; Automatic Piler upstream cell: Lowest level 1. A Satellite Substation has a top disc wider than its base: right above it you need level 5.5, and the ring 2 cells from its center sits under the disc, so belts there can go no higher than level 4. Belts can also pass over sorters."}},{"@type":"Question","name":"Do belts joined end to end connect?","acceptedAnswer":{"@type":"Answer","text":"No. Two pieces end to end in the same direction still paste as two pieces, and items do not flow from the first to the second. The blueprint has to say they are linked."}},{"@type":"Question","name":"Why does only one merging belt connect?","acceptedAnswer":{"@type":"Answer","text":"Each belt that merges in needs its own input slot on that belt piece. If several are written to the same slot, the game keeps only the last one and the rest are cut. Belts drawn by hand never hit this. Hand-written blueprints and blueprint tools can."}},{"@type":"Question","name":"How high can the belt at a logistics station port be?","acceptedAnswer":{"@type":"Answer","text":"The belt piece that connects to a building may be at most 4 m from the building's center. A station's port piece is about 2.24 cells from the station center, so it can sit at level 0.5, 1 or 2, but level 2.5 is too far. Within 3 pieces out from the port, belts may rise inside the station's footprint."}},{"@type":"Question","name":"Are longer sorters slower?","acceptedAnswer":{"@type":"Answer","text":"A sorter can reach 1 to 3 cells, and the longer it is, the longer each round trip takes. Counting one item per trip, Sorter Mk.III moves about 360, 180 and 120 per minute at lengths 1, 2 and 3; Mk.II 180, 90 and 60; Mk.I 90, 45 and 30; the Pile Sorter 600, 300 and 150. When a sorter picks from a belt it takes the whole piece of cargo: if the cargo is stacked 4 high, one trip moves 4 items. Stack the input belt first and the same sorter feeds a machine several times faster."}},{"@type":"Question","name":"Why won’t a sorter reach a raised belt?","acceptedAnswer":{"@type":"Answer","text":"When a blueprint is pasted, the machine end of a sorter snaps to the machine's slot while the belt end stays on its cell; if the line between them is more than 24° off either end's facing, the game will not build it. So a length-1 sorter cannot take from a belt half a level up into an assembler (about 25°). East-west cells narrow away from the equator, so east-west sorters get shorter and steeper, and one that just fits at the equator may fail at higher latitude."}},{"@type":"Question","name":"Why does a long sorter sometimes have no power?","acceptedAnswer":{"@type":"Answer","text":"A sorter's power plug is at the end it picks from. A sorter that takes from a belt into a machine needs the belt end inside a Tesla Tower or Satellite Substation range; one that takes from a machine onto a belt needs the machine end covered. The two ends of a 3-cell sorter are far apart, so place power around the end it picks from."}},{"@type":"Question","name":"How high does a Pile Sorter stack items on a belt?","acceptedAnswer":{"@type":"Answer","text":"That depends on the Pile Sorter Upgrade research: None: Stack height 1, Mk.III belt per minute 1,800; Level 1: Stack height 2, Mk.III belt per minute 3,600; Level 3: Stack height 3, Mk.III belt per minute 5,400; Level 5: Stack height 4, Mk.III belt per minute 7,200. When it drops an item, it also tops up nearby cargo of the same item to that height. How high a logistics station stacks its output is a different research, Station Integrated Logistics, and has nothing to do with Pile Sorters."}},{"@type":"Question","name":"How much does a pile sorter move per minute?","acceptedAnswer":{"@type":"Answer","text":"The usual figures of 600, 300 and 150 are nominal, counting one item per trip; the real rates are much higher. From a building onto a Mk.III belt, at lengths 1, 2 and 3, per minute: about 800, 480 and 343 with no Pile Sorter Upgrade; 1,029, 554 and 379 at level 1; 1,350, 771 and 540 at level 3; 1,600, 960 and 686 at level 5; and about 7,200 at level 6, which moves both ways and no longer depends on length. From a full belt into a building, with single-layer cargo, at lengths 1, 2 and 3 per minute: about 899, 513 and 359 at levels 0 and 1, and 1,027, 719 and 553 at levels 4 and 5; multiply by 2 or 4 when the cargo is stacked 2 or 4 high. When that item is sparse on the belt, picking is much slower."}},{"@type":"Question","name":"Can a piler stack to 4?","acceptedAnswer":{"@type":"Answer","text":"One piler only merges two neighboring pieces of cargo into one: single items come out 2 high, 2-high cargo comes out 4 high, so one piler never goes straight to 4; the second piece has to follow right behind, which only happens on a full belt. Two pilers back to back on the same belt type: the second one does almost nothing. Leave one straight belt cell before and after a piler, and do not put it on a raised belt. The piler itself has no tiers; the 4-high cap is fixed in the code, and the Station Integrated Logistics research only affects stations. An unpowered or underpowered piler lets cargo pass through unstacked."}},{"@type":"Question","name":"How does a traffic monitor count?","acceptedAnswer":{"@type":"Answer","text":"The Traffic Monitor counts items: one piece of cargo stacked 4 high counts as 4, so a fully stacked Mk.III belt reads 7,200 per minute. It can be set to count only one item. A blueprint does not store which belt a monitor watches. When built, it attaches to the nearest belt node within 1 m and within 0.3 m of the line it faces. So put the monitor in the same cell as the belt piece, at the same height, facing along the belt."}}]}</script>
+<link rel="alternate" type="text/markdown" href="index.md">
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>DSP Toolkit</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">Production Calculator</a><a class="tool-tab" href="../../">Blueprint Generator</a><a class="tool-tab" href="../../viewer/">Blueprint Viewer</a><a class="tool-tab" href="../../seed/">Seed Finder</a><a class="tool-tab" aria-current="true" href="../../tips/">Game doc</a><a class="tool-tab" href="../../recipes/">Recipe speeds</a></nav><details class="lang"><summary aria-label="Language">English</summary><div class="lang-menu"><a href="../../../tips/belts/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/belts/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>Dyson Sphere Program belts and sorters: throughput, stacking</h1>
+<p class="lead">How much one belt carries, whether a belt can pass over buildings, why a merging belt connects one side, whether longer sorters are slower, and how high Pile Sorters and pilers stack.</p>
+<nav class="chips" aria-label="Topics"><a href="../">All questions<small>184</small></a><a href="../basics/">Beginner questions<small>16</small></a><a href="../new-game/">New game<small>11</small></a><a href="../recipes/">Recipes and output<small>9</small></a><a href="../belts/" aria-current="page">Belts, sorters and pilers<small>12</small></a><a href="../power/">Power<small>13</small></a><a href="../buildings/">Buildings, collisions and latitude<small>8</small></a><a href="../scale-up/">Balancing and scaling up<small>5</small></a><a href="../why-stopped/">Why isn’t it working?<small>8</small></a><a href="../upgrades/">Tech and upgrades<small>6</small></a><a href="../spray/">Proliferator<small>10</small></a><a href="../stations/">Logistics stations and storage<small>23</small></a><a href="../dark-fog/">Dark Fog and combat<small>24</small></a><a href="../stars-planets/">Stars and planets<small>13</small></a><a href="../dyson/">Dyson sphere<small>9</small></a><a href="../achievements/">Metadata and achievements<small>10</small></a><a href="../blueprint-code/">Blueprint code<small>7</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">Belts, sorters and pilers<small>12</small></h2>
+<ul><li><a href="#belt-throughput">How much can one belt carry?</a></li><li><a href="#belt-over-buildings">Can a belt pass over buildings?</a></li><li><a href="#belt-same-direction">Do belts joined end to end connect?</a></li><li><a href="#belt-merge-slots">Why does only one merging belt connect?</a></li><li><a href="#belt-port-height">How high can the belt at a logistics station port be?</a></li><li><a href="#sorter-length">Are longer sorters slower?</a></li><li><a href="#sorter-angle">Why won’t a sorter reach a raised belt?</a></li><li><a href="#sorter-power">Why does a long sorter sometimes have no power?</a></li><li><a href="#pile-sorter-stack">How high does a Pile Sorter stack items on a belt?</a></li><li><a href="#pile-sorter-speed">How much does a pile sorter move per minute?</a></li><li><a href="#piler">Can a piler stack to 4?</a></li><li><a href="#traffic-monitor">How does a traffic monitor count?</a></li></ul>
+</nav>
+<main>
+<section id="belts">
+<article><div class="q"><h3 id="belt-throughput">How much can one belt carry?</h3><span class="dim">7,200/min</span></div><p>With single-layer cargo, Conveyor Belt Mk.III moves 30 items per second (1,800 per minute), Mk.II 12 per second (720) and Mk.I 6 per second (360). Cargo stacks up to 4 high, so a fully stacked Mk.III belt carries 7,200 per minute.</p><p>Stacking comes from Pile Sorters, Automatic Pilers or logistics station output; Sorter Mk.I, Mk.II and Mk.III always put single items on the belt.</p></article>
+<article><div class="q"><h3 id="belt-over-buildings">Can a belt pass over buildings?</h3><span class="dim">level 3+</span></div><figure class="t-bars"><figcaption>Yes. A raised belt in a blueprint can pass over these buildings, at these lowest heights:</figcaption><div class="scroll"><table class="bars"><thead><tr><th scope="col">Building</th><th scope="col">Lowest level</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../../icons/smelter.png" alt="" width="18" height="18" loading="lazy">Arc Smelter</span></th><td class="bk"><span class="fill" style="--w:0.6" aria-hidden="true"></span><span>3</span></td></tr><tr><th scope="row"><span><i class="ic"></i>Single Matrix Lab</span></th><td class="bk"><span class="fill" style="--w:0.6" aria-hidden="true"></span><span>3</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/chemical-plant.png" alt="" width="18" height="18" loading="lazy">Chemical Plant</span></th><td class="bk"><span class="fill" style="--w:0.6" aria-hidden="true"></span><span>3</span></td></tr><tr><th scope="row"><span><i class="ic"></i>Chemical Plant, tall-tower end</span></th><td class="bk"><span class="fill" style="--w:1" aria-hidden="true"></span><span>5</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/assembler-3.png" alt="" width="18" height="18" loading="lazy">Assembling Machine Mk.III</span></th><td class="bk"><span class="fill" style="--w:0.72" aria-hidden="true"></span><span>about 3.6</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/tesla-coil.png" alt="" width="18" height="18" loading="lazy">Tesla Tower</span></th><td class="bk"><span class="fill" style="--w:0.9" aria-hidden="true"></span><span>4.5</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/storage-1.png" alt="" width="18" height="18" loading="lazy">Depot Mk.I</span></th><td class="bk"><span class="fill" style="--w:0.4" aria-hidden="true"></span><span>2</span></td></tr><tr><th scope="row"><span><i class="ic"></i>Automatic Piler cell and the next cell downstream</span></th><td class="bk"><span class="fill" style="--w:0.4" aria-hidden="true"></span><span>2</span></td></tr><tr><th scope="row"><span><i class="ic"></i>Automatic Piler upstream cell</span></th><td class="bk"><span class="fill" style="--w:0.2" aria-hidden="true"></span><span>1</span></td></tr></tbody></table></div></figure><p>A Satellite Substation has a top disc wider than its base: right above it you need level 5.5, and the ring 2 cells from its center sits under the disc, so belts there can go no higher than level 4. Belts can also pass over sorters.</p></article>
+<article><div class="q"><h3 id="belt-same-direction">Do belts joined end to end connect?</h3></div><p>No. Two pieces end to end in the same direction still paste as two pieces, and items do not flow from the first to the second. The blueprint has to say they are linked.</p></article>
+<article><div class="q"><h3 id="belt-merge-slots">Why does only one merging belt connect?</h3></div><p>Each belt that merges in needs its own input slot on that belt piece. If several are written to the same slot, the game keeps only the last one and the rest are cut.</p><p>Belts drawn by hand never hit this. Hand-written blueprints and blueprint tools can.</p></article>
+<article><div class="q"><h3 id="belt-port-height">How high can the belt at a logistics station port be?</h3><span class="dim">≤ 4 m</span></div><p>The belt piece that connects to a building may be at most 4 m from the building's center. A station's port piece is about 2.24 cells from the station center, so it can sit at level 0.5, 1 or 2, but level 2.5 is too far. Within 3 pieces out from the port, belts may rise inside the station's footprint.</p></article>
+<article><div class="q"><h3 id="sorter-length">Are longer sorters slower?</h3><span class="dim">360 / 180 / 120</span></div><p>A sorter can reach 1 to 3 cells, and the longer it is, the longer each round trip takes. Counting one item per trip, Sorter Mk.III moves about 360, 180 and 120 per minute at lengths 1, 2 and 3; Mk.II 180, 90 and 60; Mk.I 90, 45 and 30; the Pile Sorter 600, 300 and 150.</p><p>When a sorter picks from a belt it takes the whole piece of cargo: if the cargo is stacked 4 high, one trip moves 4 items. Stack the input belt first and the same sorter feeds a machine several times faster.</p></article>
+<article><div class="q"><h3 id="sorter-angle">Why won’t a sorter reach a raised belt?</h3><span class="dim">24°</span></div><p>When a blueprint is pasted, the machine end of a sorter snaps to the machine's slot while the belt end stays on its cell; if the line between them is more than 24° off either end's facing, the game will not build it. So a length-1 sorter cannot take from a belt half a level up into an assembler (about 25°). East-west cells narrow away from the equator, so east-west sorters get shorter and steeper, and one that just fits at the equator may fail at higher latitude.</p></article>
+<article><div class="q"><h3 id="sorter-power">Why does a long sorter sometimes have no power?</h3></div><p>A sorter's power plug is at the end it picks from. A sorter that takes from a belt into a machine needs the belt end inside a Tesla Tower or Satellite Substation range; one that takes from a machine onto a belt needs the machine end covered. The two ends of a 3-cell sorter are far apart, so place power around the end it picks from.</p></article>
+<article><div class="q"><h3 id="pile-sorter-stack">How high does a Pile Sorter stack items on a belt?</h3><span class="dim">4 high</span></div><figure class="t-table"><figcaption>That depends on the Pile Sorter Upgrade research:</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">Research</th><th scope="col" class="n">Stack height</th><th scope="col" class="n">Mk.III belt per minute</th></tr></thead><tbody><tr><th scope="row"><span>None</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.25" aria-hidden="true"></span><span>1</span></div></td><td class="n"><span>1,800</span></td></tr><tr><th scope="row"><span>Level 1</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.5" aria-hidden="true"></span><span>2</span></div></td><td class="n"><span>3,600</span></td></tr><tr><th scope="row"><span>Level 3</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.75" aria-hidden="true"></span><span>3</span></div></td><td class="n"><span>5,400</span></td></tr><tr><th scope="row"><span>Level 5</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>4</span></div></td><td class="n"><span>7,200</span></td></tr></tbody></table></div></figure><p>When it drops an item, it also tops up nearby cargo of the same item to that height.</p><p>How high a logistics station stacks its output is a different research, Station Integrated Logistics, and has nothing to do with Pile Sorters.</p></article>
+<article><div class="q"><h3 id="pile-sorter-speed">How much does a pile sorter move per minute?</h3></div><p>The usual figures of 600, 300 and 150 are nominal, counting one item per trip; the real rates are much higher. From a building onto a Mk.III belt, at lengths 1, 2 and 3, per minute: about 800, 480 and 343 with no Pile Sorter Upgrade; 1,029, 554 and 379 at level 1; 1,350, 771 and 540 at level 3; 1,600, 960 and 686 at level 5; and about 7,200 at level 6, which moves both ways and no longer depends on length.</p><p>From a full belt into a building, with single-layer cargo, at lengths 1, 2 and 3 per minute: about 899, 513 and 359 at levels 0 and 1, and 1,027, 719 and 553 at levels 4 and 5; multiply by 2 or 4 when the cargo is stacked 2 or 4 high. When that item is sparse on the belt, picking is much slower.</p></article>
+<article><div class="q"><h3 id="piler">Can a piler stack to 4?</h3><span class="dim">1 → 2 → 4</span></div><p>One piler only merges two neighboring pieces of cargo into one: single items come out 2 high, 2-high cargo comes out 4 high, so one piler never goes straight to 4; the second piece has to follow right behind, which only happens on a full belt. Two pilers back to back on the same belt type: the second one does almost nothing. Leave one straight belt cell before and after a piler, and do not put it on a raised belt.</p><p>The piler itself has no tiers; the 4-high cap is fixed in the code, and the Station Integrated Logistics research only affects stations. An unpowered or underpowered piler lets cargo pass through unstacked.</p></article>
+<article><div class="q"><h3 id="traffic-monitor">How does a traffic monitor count?</h3></div><p>The Traffic Monitor counts items: one piece of cargo stacked 4 high counts as 4, so a fully stacked Mk.III belt reads 7,200 per minute. It can be set to count only one item.</p><p>A blueprint does not store which belt a monitor watches. When built, it attaches to the nearest belt node within 1 m and within 0.3 m of the line it faces. So put the monitor in the same cell as the belt piece, at the same height, facing along the belt.</p></article>
+</section>
+<nav class="pager" aria-label="Topics"><a class="prev" rel="prev" href="../recipes/"><small>Previous topic</small><span>Recipes and output</span></a><a class="top" href="#top">Back to top</a><a class="next" rel="next" href="../power/"><small>Next topic</small><span>Power</span></a></nav>
+<section id="ask" class="ask"><h2>Didn’t find your question?</h2><p>Send it to us. We’ll look into it and add it to this page.</p><details><summary>Ask a question</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;Write your question first&quot;,&quot;sending&quot;:&quot;Sending…&quot;,&quot;sent&quot;:&quot;Got it, thank you!&quot;,&quot;failed&quot;:&quot;Couldn’t send it, please try again later&quot;,&quot;lang&quot;:&quot;en&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="For example: what’s the most compact way to lay out fractionators?" aria-label="Ask a question"></textarea><div class="ask-row"><button type="submit">Send</button><span class="ask-status" role="status"></span></div><p class="ask-note">Only the text you write is sent, nothing else.</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">Production Calculator</a><a href="../../">Blueprint Generator</a><a href="../../viewer/">Blueprint Viewer</a><a href="../../seed/">Seed Finder</a><a href="../../recipes/">Recipe speeds</a><a href="../../../tips/belts/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/belts/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+</body>
+</html>

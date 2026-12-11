@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戴森球計劃配平和量產：配平怎麼算、分析面板、怎麼建得更快</title>
+<link rel="icon" href="../../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="配平怎麼算，分析面板怎麼看哪種料不夠，怎麼從手搓走到量產，怎麼建得更快。">
+<link rel="canonical" href="https://dspbp.com/zh-hant/tips/scale-up/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/scale-up/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/scale-up/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/scale-up/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/scale-up/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="戴森球計劃藍圖生成器">
+<meta property="og:title" content="戴森球計劃配平和量產：配平怎麼算、分析面板、怎麼建得更快">
+<meta property="og:description" content="配平怎麼算，分析面板怎麼看哪種料不夠，怎麼從手搓走到量產，怎麼建得更快。">
+<meta property="og:url" content="https://dspbp.com/zh-hant/tips/scale-up/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="藍圖生成器：引力矩陣 60/分">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"配平是什麼，怎麼算？","acceptedAnswer":{"@type":"Answer","text":"配平就是上一步正好餵飽下一步：既不缺料停工，也不堆滿堵住。先定最後每分鐘要多少，倒著往上算每一步要幾台，有餘數就多放一台。例：要每分鐘 60 個藍糖，往上算出要幾台製造台、幾台熔爐、每分鐘多少鐵礦銅礦。整條線用量產計算器一次算完。多放的那台會閒一點，不要緊。多出來的產物接到儲物倉或物流站裡存著。"}},{"@type":"Question","name":"分析面板怎麼看哪種料不夠？","acceptedAnswer":{"@type":"Answer","text":"按 P 打開分析面板，看「生產統計」頁。每種物品一行，有生產速率和消耗速率。選「1分鐘」到「100小時」，顯示的都是這段時間裡平均每分鐘多少。選「總計」才是總數。生產加進口比消耗少，這種料就不夠。排序選「消耗量從高到低」，從上往下比。每行有看上游原材料、下游產物的按鈕。點上游，列表只剩它的直接原料，只往上看一層；有幾種配方的，所有配方的原料都列出來。下游也一樣。再點一次恢復。每行還寫著這種東西現在一共存了多少：箱子、物流站、傳送帶上、機器裡都算，你人在這個範圍裡時背包也算。鼠標停上去能看分在哪。「參考速率」按建好的機器滿速算。沒接電網的不算，缺電不會讓它變低。增產劑：機器用過噴了的料，就一直按噴了算，倍率按你已解鎖的最好那種；加速還是增產照現在選的。實際速率比參考速率低很多，就是機器在等料、出口堵了、缺電，或者參考速率把增產劑算多了。存量和參考速率在打開面板、換範圍時算一次，之後不自己變。旁邊的刷新按鈕左鍵再算一次，右鍵改成實時。頂上能選範圍：全星區、當前星球，或某個星系、某顆星球。「進口速率」「出口速率」是運輸船在這裡卸下、裝走的量。選星系時只算跨星系的船，選全星區時這兩列是 0。"}},{"@type":"Question","name":"怎麼從手搓走到量產？","acceptedAnswer":{"@type":"Answer","text":"1. 先手搓一小套能跑的線，把要的科技點出來。2. 用計算器配平，定好每分鐘要多少。3. 做成藍圖批量貼：「批量建造」1 級就能用藍圖，藍圖生成器能直接排出一整條線。4. 原料和產物用物流站集中收發，別的星球的貨用星際物流運輸站和運輸船運。5. 發電跟著擴：風電、火電換成太陽能、聚變，後期造戴森球。6. 升建造相關的科技，建得更快（見「運輸機來回會順路帶貨嗎」）。"}},{"@type":"Question","name":"怎麼建得更快？","acceptedAnswer":{"@type":"Answer","text":"「通訊控制」：建設無人機更多；3 級起一架一趟能連著建最多 4 個。「無人機引擎」：無人機飛得更快。無人機每飛一段都耗核心能量，「能量回路」「機甲核心」升上去才飛得久；機甲在飛行時不派新的無人機。「批量建造」：1 級能用藍圖，越往後一張藍圖能放的建築越多，5 級不限建築數，6 級不限地基數。缺建築也能先貼藍圖，背包裡有了會自動補給機甲附近 80 米內的虛影。戰場分析基站也會建：它用自己倉庫裡的建築和自己的無人機，幫你建附近的虛影、修受損的建築；研究「自動標記重建」後，還會重建被毀的。"}},{"@type":"Question","name":"建設無人機升級後有多少、多快？","acceptedAnswer":{"@type":"Answer","text":"「通訊控制」：開局 3 架，1、2、4、5 級各加 1、2、3、3 架，5 級時 12 架；7 級起每級加 3 架，最高 88 級，258 架。一架一趟建幾個：開局 1 個，通訊控制 3 級 2 個，6 級 4 個。「無人機引擎」：開局每秒 6 米，5 級 18 米，之後每級加 3 米，最高 24 級，75 米。無人機每飛 1 米耗核心能量 9 kJ，起飛一次 60 kJ。「批量建造」1~4 級：一張藍圖最多 150、300、900、3600 個建築，地基 1200、2400、7200、28800 個；5 級不限建築數（地基 45000），6 級地基也不限。"}}]}</script>
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>戴森球計劃工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量產計算器</a><a class="tool-tab" href="../../">藍圖生成器</a><a class="tool-tab" href="../../viewer/">藍圖預覽器</a><a class="tool-tab" href="../../seed/">種子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">遊戲資料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="語言">繁體中文</summary><div class="lang-menu"><a href="../../../tips/scale-up/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/scale-up/" hreflang="en" lang="en">English</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>戴森球計劃配平和量產：配平怎麼算、分析面板、怎麼建得更快</h1>
+<p class="lead">配平怎麼算，分析面板怎麼看哪種料不夠，怎麼從手搓走到量產，怎麼建得更快。</p>
+<nav class="chips" aria-label="分組"><a href="../">問題目錄<small>184</small></a><a href="../basics/">新手常問<small>16</small></a><a href="../new-game/">開新檔<small>11</small></a><a href="../recipes/">配方和產量<small>9</small></a><a href="../belts/">傳送帶、分揀器和集裝<small>12</small></a><a href="../power/">供電<small>13</small></a><a href="../buildings/">建築、碰撞和緯度<small>8</small></a><a href="../scale-up/" aria-current="page">配平和量產<small>5</small></a><a href="../why-stopped/">為什麼不工作<small>8</small></a><a href="../upgrades/">科技和升級<small>6</small></a><a href="../spray/">增產劑<small>10</small></a><a href="../stations/">物流站和倉儲<small>23</small></a><a href="../dark-fog/">黑霧和戰鬥<small>24</small></a><a href="../stars-planets/">恆星和行星<small>13</small></a><a href="../dyson/">戴森球<small>9</small></a><a href="../achievements/">元數據和成就<small>10</small></a><a href="../blueprint-code/">藍圖代碼<small>7</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">配平和量產<small>5</small></h2>
+<ul><li><a href="#balance">配平是什麼，怎麼算？</a></li><li><a href="#stats-panel">分析面板怎麼看哪種料不夠？</a></li><li><a href="#scale-steps">怎麼從手搓走到量產？</a></li><li><a href="#build-faster">怎麼建得更快？</a></li><li><a href="#drone-upgrades">建設無人機升級後有多少、多快？</a></li></ul>
+</nav>
+<main>
+<section id="scale-up">
+<article><div class="q"><h3 id="balance">配平是什麼，怎麼算？</h3></div><p>配平就是上一步正好餵飽下一步：既不缺料停工，也不堆滿堵住。</p><p>先定最後每分鐘要多少，倒著往上算每一步要幾台，有餘數就多放一台。</p><p>例：要每分鐘 60 個藍糖，往上算出要幾台製造台、幾台熔爐、每分鐘多少鐵礦銅礦。整條線用<a href="../../calc/">量產計算器</a>一次算完。</p><p>多放的那台會閒一點，不要緊。多出來的產物接到儲物倉或物流站裡存著。</p></article>
+<article><div class="q"><h3 id="stats-panel">分析面板怎麼看哪種料不夠？</h3><span class="dim">P</span></div><p>按 P 打開分析面板，看「生產統計」頁。每種物品一行，有生產速率和消耗速率。</p><p>選「1分鐘」到「100小時」，顯示的都是這段時間裡平均每分鐘多少。選「總計」才是總數。</p><p>生產加進口比消耗少，這種料就不夠。排序選「消耗量從高到低」，從上往下比。</p><p>每行有看上游原材料、下游產物的按鈕。點上游，列表只剩它的直接原料，只往上看一層；有幾種配方的，所有配方的原料都列出來。下游也一樣。再點一次恢復。</p><p>每行還寫著這種東西現在一共存了多少：箱子、物流站、傳送帶上、機器裡都算，你人在這個範圍裡時背包也算。鼠標停上去能看分在哪。</p><p>「參考速率」按建好的機器滿速算。沒接電網的不算，缺電不會讓它變低。</p><p>增產劑：機器用過噴了的料，就一直按噴了算，倍率按你已解鎖的最好那種；加速還是增產照現在選的。</p><p>實際速率比參考速率低很多，就是機器在等料、出口堵了、缺電，或者參考速率把增產劑算多了。</p><p>存量和參考速率在打開面板、換範圍時算一次，之後不自己變。旁邊的刷新按鈕左鍵再算一次，右鍵改成實時。</p><p>頂上能選範圍：全星區、當前星球，或某個星系、某顆星球。</p><p>「進口速率」「出口速率」是運輸船在這裡卸下、裝走的量。選星系時只算跨星系的船，選全星區時這兩列是 0。</p></article>
+<article><div class="q"><h3 id="scale-steps">怎麼從手搓走到量產？</h3></div><p>1. 先手搓一小套能跑的線，把要的科技點出來。</p><p>2. 用計算器配平，定好每分鐘要多少。</p><p>3. 做成藍圖批量貼：「批量建造」1 級就能用藍圖，<a href="../../">藍圖生成器</a>能直接排出一整條線。</p><p>4. 原料和產物用物流站集中收發，別的星球的貨用星際物流運輸站和運輸船運。</p><p>5. 發電跟著擴：風電、火電換成太陽能、聚變，後期造戴森球。</p><p>6. 升建造相關的科技，建得更快（見「運輸機來回會順路帶貨嗎」）。</p></article>
+<article><div class="q"><h3 id="build-faster">怎麼建得更快？</h3></div><p>「通訊控制」：建設無人機更多；3 級起一架一趟能連著建最多 4 個。</p><p>「無人機引擎」：無人機飛得更快。</p><p>無人機每飛一段都耗核心能量，「能量回路」「機甲核心」升上去才飛得久；機甲在飛行時不派新的無人機。</p><p>「批量建造」：1 級能用藍圖，越往後一張藍圖能放的建築越多，5 級不限建築數，6 級不限地基數。</p><p>缺建築也能先貼藍圖，背包裡有了會自動補給機甲附近 80 米內的虛影。</p><p>戰場分析基站也會建：它用自己倉庫裡的建築和自己的無人機，幫你建附近的虛影、修受損的建築；研究「自動標記重建」後，還會重建被毀的。</p></article>
+<article><div class="q"><h3 id="drone-upgrades">建設無人機升級後有多少、多快？</h3><span class="dim">258 架</span></div><p>「通訊控制」：開局 3 架，1、2、4、5 級各加 1、2、3、3 架，5 級時 12 架；7 級起每級加 3 架，最高 88 級，258 架。</p><p>一架一趟建幾個：開局 1 個，通訊控制 3 級 2 個，6 級 4 個。</p><p>「無人機引擎」：開局每秒 6 米，5 級 18 米，之後每級加 3 米，最高 24 級，75 米。</p><p>無人機每飛 1 米耗核心能量 9 kJ，起飛一次 60 kJ。</p><p>「批量建造」1~4 級：一張藍圖最多 150、300、900、3600 個建築，地基 1200、2400、7200、28800 個；5 級不限建築數（地基 45000），6 級地基也不限。</p></article>
+</section>
+<nav class="pager" aria-label="分組"><a class="prev" rel="prev" href="../buildings/"><small>上一組</small><span>建築、碰撞和緯度</span></a><a class="top" href="#top">回到頂部</a><a class="next" rel="next" href="../why-stopped/"><small>下一組</small><span>為什麼不工作</span></a></nav>
+<section id="ask" class="ask"><h2>沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p><details><summary>提個問題</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只發你寫的這段字，不帶別的信息。</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">量產計算器</a><a href="../../">藍圖生成器</a><a href="../../viewer/">藍圖預覽器</a><a href="../../seed/">種子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../../tips/scale-up/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/scale-up/" hreflang="en" lang="en">English</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+</body>
+</html>

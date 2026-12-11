@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.4.3** Game doc is split by topic: the main page is a grid of 16 topics, each topic has its own page, and old question links still work.
 - **4.4.2** The generator drops the two round buttons over the drawing (right-click still copies the image or saves the file). Seed finder results show just the seed and a green match mark. Game doc: about 20 new tested answers, with tables drawn as tables, bar charts or lists.
 - **4.4.1** Phone layouts for the calculator, generator and seed finder: two pages and a main button in a bottom bar, swipe to switch. The calculator now uses the generator's item names. On slow connections the generator is usable a few seconds sooner. Seed finder: copy just the seed, and a warning when your conditions are too rare to find. Translations caught up in every language.
 - **4.4.0** New page header: the five tools sit in one row (calculator, generator, viewer, seed finder, game doc). Seed finder: a new star map with nebulae, realistic stars and planets, and buttons floating on the map; double-click a star to enter its system. High latitude: a blueprint taller than 50 rows is first squeezed to 50 rows; if that does not work it is split into two parts pasted across the 46.8° line. The generator opens faster: consume-page arrays, fractionators, One station one item, Beltless and the cross-line parts load only when you use them. Lines with 500 or more factories suggest One station, one item. New option Rust acceleration in the left panel (off by default): the search runs in Rust and takes about 40% less time; while it is on there is no live preview, and shared links carry the setting. The live preview now shows only the best layout so far, updated at most every 12 seconds. Rules tested in game: power poles at least 3.5 m apart, two sorters reaching a belt from opposite sides may sit closer, and the orbital collector is greyed out (blueprints cannot be used on gas giants).
@@ -186,6 +187,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.4.3** 游戏资料按分组拆页：首页是 16 组的格子目录，每组一页，原来的问题链接照样能打开。
 - **4.4.2** 生成器图纸右上角的两个圆按钮去掉（右键照样能复制图片、存为文件）。种子查找器找到的种子只写号码和绿色「符合」。游戏资料：约 20 条新的实测问答，表格按内容画成表、条形图或清单。
 - **4.4.1** 三个工具有了手机版：底部两页加一个主按钮，左右滑换页。计算器的物品名和生成器统一。网速慢时生成器早几秒能用。种子查找器：可以只复制种子号，条件太难找时会提醒。各语言翻译补齐。
 - **4.4.0** 页头改成一排五个工具：量产计算器、蓝图生成器、蓝图预览器、种子查找器、游戏资料。种子查找器星图换新：星云、写实的星和行星，按键浮在星图上，双击星进星系。高纬度：高于 50 行的图先试着压到 50 行，不成就分成两块，跨 46.8° 线贴。生成器打开更快：消耗页阵列、分馏、一塔一物、无带和跨线图那几块用到时才下载。工厂 500 台以上时建议改用一塔一物。左栏新加「Rust 加速」（默认关）：搜索交给 Rust，计算时间少 40% 左右；开着时没有实时预览，分享链接带着这一项。实时预览只画目前最好的一张，最快 12 秒换一次。按实测改了三条规则：电线杆之间至少 3.5 m，从两边伸到同一条带子的分拣器可以挨得更近，轨道采集器灰掉（气态巨星上游戏不能用蓝图）。

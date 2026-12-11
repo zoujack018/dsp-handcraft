@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戴森球计划物流站和仓储：间距、存量、运输机运输船、配对</title>
+<link rel="icon" href="../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="两座物流站最近挨多近，每格存多少，运输机、运输船运多少、飞多快，怎么设航路和配对。">
+<link rel="canonical" href="https://dspbp.com/tips/stations/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/stations/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/stations/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/stations/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/stations/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="戴森球计划蓝图生成器">
+<meta property="og:title" content="戴森球计划物流站和仓储：间距、存量、运输机运输船、配对">
+<meta property="og:description" content="两座物流站最近挨多近，每格存多少，运输机、运输船运多少、飞多快，怎么设航路和配对。">
+<meta property="og:url" content="https://dspbp.com/tips/stations/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="蓝图生成器：引力矩阵 60/分">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"两座物流站最近能挨多近？","acceptedAnswer":{"@type":"Answer","text":"量的是两座站中心的直线距离：有星际物流运输站的一对至少 29 米，赤道上约 23.1 格（24 格能建、23 格不行）；两座行星内物流运输站至少 15 米。东西方向的格子离赤道越远越窄，东西挨着的两座站要多留几格：东西隔 25 格的两座星际站贴到离赤道远些的地方就报太近，隔 27 格能放。"}},{"@type":"Question","name":"进货和副产能共用一座站吗？","acceptedAnswer":{"@type":"Answer","text":"最好分开。比如产线要用氢，石墨烯（高效）又副产氢：两条带都接到同一座站的氢那一格，从别处运来的氢把格子装满以后，副产的氢就送不进去，出它的那组工厂会停。供应和需求放两座站。"}},{"@type":"Question","name":"分拣器能直接从物流站取货吗？","acceptedAnswer":{"@type":"Answer","text":"不能。星际物流运输站和行星内物流运输站都没有分拣器的接口，进出只走四边的 12 个站口，每个口接一条传送带。"}},{"@type":"Question","name":"储液罐、物流配送器怎么接？","acceptedAnswer":{"@type":"Answer","text":"储液罐不用分拣器，传送带直接接在罐的四边；罐叠起来时，带子只接最下面那个。物流配送器放在储物仓顶上（叠了几层就放在最上面那个上），管的是下面那叠仓。"}},{"@type":"Question","name":"物流配送器能送多远？","acceptedAnswer":{"@type":"Answer","text":"不按米算，按占星球多大一块算，星球大小不影响。开局能送到以配送器为中心、大约九分之一个星球。「配送范围」科技 1 级四分之一个星球，2 级不到一半，3 级约三分之二，4 级约九成，5 级整个星球（几分之几是按角度推的）。科技里写的是角度：开局 40°，1~5 级后是 60°、80°、110°、140°、180°。给你身上送货、配送器之间互相送，都是这个范围。物流站的「运输机最远路程」是另一回事，别混。"}},{"@type":"Question","name":"物流站每格能存多少？","acceptedAnswer":{"@type":"Answer","text":"星际物流运输站 5 格，开局每格最多 10000 个；「运输机舱扩容」9~13 级每级加 2000，满了 20000。行星内物流运输站 4 格，开局每格最多 5000 个；同样 9~13 级每级加 1000，满了 10000。"}},{"@type":"Question","name":"一格能放多少个？","acceptedAnswer":{"@type":"Answer","text":"原矿、冶炼出来的材料和大多数零件：100 个。齿轮、磁铁、电路板、处理器、各种矩阵、增产剂、太阳帆、分拣器、物流运输机：200 个。传送带 300 个。稀有矿（可燃冰、金伯利矿石、分形硅石、光栅石、刺笋结晶、单极磁石）和大多数建筑：50 个。液体（水、原油、精炼油、硫酸、氢、重氢）只有 20 个，燃料棒 30 个。地基 1000 个，能量碎片 2000 个，黑雾矩阵 1000 个，别的黑雾材料 500 个。这个数管背包和储物仓的格子。物流站按个数存，不看这个数。"}},{"@type":"Question","name":"「供应」格为什么没人送货？","acceptedAnswer":{"@type":"Answer","text":"「供应」格只收带子送进来的和手放进去的。物流运输机、星际物流运输船不往里送，反而会把它运给别的需求站。要从别的站运进来的东西，设成「需求」。本地和星际都一样。"}},{"@type":"Question","name":"好几座站供应同一样东西，运输机先从哪座拿？","acceptedAnswer":{"@type":"Answer","text":"不挑最近的，也不看谁存货多。在「运输机最远路程」以内，远的站照样会被拿。每座站把配得上的站排成一张表，大致按建站先后排。派机时从上次停下的地方往后看，第一对能送的就派一架，下次从下一对接着看。所以几座供应站是轮流被拿的（按游戏代码推的）。存货不到起送量、需求已满、超出最远路程的会跳过。供应站和需求站都会派运输机：需求站的运输机飞去供应站取货。星际运输船也不按距离挑：配对从高到低分几层（点对点、星际航路、分组、其余），同一层里也是轮流。"}},{"@type":"Question","name":"运输船一趟用几个翘曲器？","acceptedAnswer":{"@type":"Answer","text":"2 个：出发时从站里拿 2 个，去、回各用 1 个。站里不到 2 个，要开曲速的路线就不派船。星际物流运输站的翘曲器专用格最多放 50 个。机甲每开一次曲速用 1 个。"}},{"@type":"Question","name":"多远才开曲速？","acceptedAnswer":{"@type":"Answer","text":"物流站的「曲速启用路程」默认 12 AU，超过才开曲速、用翘曲器。"}},{"@type":"Question","name":"运输船多久派一艘？","acceptedAnswer":{"@type":"Answer","text":"默认每秒最多派 1 艘。点对点配对的线路每秒最多 6 艘，星球航路、行星系航路每秒 2 艘。"}},{"@type":"Question","name":"没装满一船能发吗？","acceptedAnswer":{"@type":"Answer","text":"能。把「起送量」从默认 100% 往下调，最低 1%。供应站存的货超过「船的载量 × 这个比例」就发船。"}},{"@type":"Question","name":"物流站为什么这么耗电？","acceptedAnswer":{"@type":"Answer","text":"站先给自己的电池充电，运输机、运输船出发都从里面扣。电池越空，充电越接近设定的功率；充满了只剩待机电。充电功率在站的面板里调，最小是默认值的一半，最大是 5 倍。运输机每趟 0.8 MJ，再加距离每米 40 kJ。运输船每趟起步 6 MJ，越远越多，开曲速再加 100 MJ。"}},{"@type":"Question","name":"物流站能放几架运输机、几艘船？","acceptedAnswer":{"@type":"Answer","text":"星际物流运输站：100 台运输机、10 艘运输船。行星内物流运输站：50 台运输机，没有运输船。"}},{"@type":"Question","name":"运输机、运输船运多少、飞多快？","acceptedAnswer":{"@type":"Answer","text":"载量和速度都靠科技升级，所有站一起变。物流运输机：开局每秒 8 米、一趟 25 个。「运输船引擎」6 级后每秒 22.4 米；「运输机舱扩容」8 级一趟 100 个，13 级 200 个。星际物流运输船：开局航行每秒 600 米、曲速每秒 3 AU、一趟 200 个。运输船引擎 6 级后 1800 米、9 AU；舱扩容 8 级 1000 个，13 级 2000 个。配送运输机：开局每秒 6 米、一趟 8 个；运输船引擎 6 级后 10.8 米，舱扩容 7 级 20 个。运输船引擎 7 级起不限级数，每级运输机、运输船、配送运输机都再快一截。「运输站集装物流」只管站往带子上出货叠几层，不改变运输机和运输船的载量。"}},{"@type":"Question","name":"「运输船引擎」每升一级，物流运输机快多少？","acceptedAnswer":{"@type":"Answer","text":"它让运输机飞得更快、起降更快，一趟来回的时间变短，同样多的运输机每分钟能多跑几趟。一趟装多少不变，那要升「运输机舱扩容」。飞行速度：开局每秒 8 米，1~6 级分别是 9.6、11.2、13.6、16、19.2、22.4 米，6 级是开局的 2.8 倍。7 级起不限级数，每级再加 4 米。起飞、降落：开局各 1.5 秒，6 级各约 0.9 秒。6 级时每分钟跑的趟数：两站隔 100 米约是开局的 2.5 倍，隔大约半个星球约 2.7 倍。离得越远，越接近飞行速度的 2.8 倍。它同时也让配送运输机变快，3 级起也让星际物流运输船变快。"}},{"@type":"Question","name":"运输机来回会顺路带货吗？","acceptedAnswer":{"@type":"Answer","text":"会，能捎就捎。需求站派自己的运输机去供应站取货。去的路上，如果对方也要本站供应的东西、存货也过了起送量，就顺路捎过去；没有就空着飞。供应站的运输机送完货往回飞时，如果对方有本站要的东西，也会装上带回来。这一趟不看起送量，对方有货就装。所以两座站互相有供有需时，少跑空趟。"}},{"@type":"Question","name":"怎么把货运到别的星球？","acceptedAnswer":{"@type":"Answer","text":"两颗星上各建一座星际物流运输站，放星际物流运输船；同一种货一边设「星际供应」、一边设「星际需求」。行星内物流运输站和物流运输机只在同一颗星上运，跨星球只能靠运输船。要研究推进器、行星物流系统、加力推进器、星际物流系统。先后是按配方推的：运输船要加力推进器，星际站要用一座行星内站做原料。"}},{"@type":"Question","name":"去别的星系还要什么？","acceptedAnswer":{"@type":"Answer","text":"研究「引力波折射」才能造空间翘曲器：1 个引力透镜做 1 个。「运输船引擎」升到 4 级，运输船才能开曲速；站里放翘曲器，最多 50 个。机甲自己跳星系要「驱动引擎」4 级，每次用 1 个翘曲器；去别的星球要驱动引擎 2 级。"}},{"@type":"Question","name":"物流控制面板怎么开？","acceptedAnswer":{"@type":"Answer","text":"默认按 I 键。面板列出全星区的物流站、轨道采集器、配送器，能筛选和排序。点一座站，不用飞过去就能看它的运输、改设置、分组、配对模式和点对点配对。"}},{"@type":"Question","name":"怎么设专属航路？","acceptedAnswer":{"@type":"Answer","text":"给两座星际站起名，在站面板或物流控制面板里给它们加「点对点配对」。两座站都设成「专属配对」，这两座站就只跑配好的线，别的站也不会来拉它们的货（按游戏代码推的）。配对从高到低：点对点、星际航路（星球航路先于行星系航路）、分组、普通。高的一层满足了才轮到低的。星球航路在星球信息的「航路」页签里设，行星系航路在恒星信息里设，都要选目标和物品。"}},{"@type":"Question","name":"四种配对模式什么意思？","acceptedAnswer":{"@type":"Answer","text":"优先配对：星际站默认的，四层都做，按顺序来。自检配对：自己只做有配对的任务，别的站仍能拿它当普通站来运。专属配对：自己只做有配对的任务，别的站也不会和它做普通运输。忽略配对：不管任何配对，全当普通任务。"}}]}</script>
+<link rel="alternate" type="text/markdown" href="index.md">
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>戴森球计划工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量产计算器</a><a class="tool-tab" href="../../">蓝图生成器</a><a class="tool-tab" href="../../viewer/">蓝图预览器</a><a class="tool-tab" href="../../seed/">种子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">游戏资料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="语言">简体中文</summary><div class="lang-menu"><a href="../../zh-hant/tips/stations/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/stations/" hreflang="en" lang="en">English</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>戴森球计划物流站和仓储：间距、存量、运输机运输船、配对</h1>
+<p class="lead">两座物流站最近挨多近，每格存多少，运输机、运输船运多少、飞多快，怎么设航路和配对。</p>
+<nav class="chips" aria-label="分组"><a href="../">问题目录<small>184</small></a><a href="../basics/">新手常问<small>16</small></a><a href="../new-game/">开新档<small>11</small></a><a href="../recipes/">配方和产量<small>9</small></a><a href="../belts/">传送带、分拣器和集装<small>12</small></a><a href="../power/">供电<small>13</small></a><a href="../buildings/">建筑、碰撞和纬度<small>8</small></a><a href="../scale-up/">配平和量产<small>5</small></a><a href="../why-stopped/">为什么不工作<small>8</small></a><a href="../upgrades/">科技和升级<small>6</small></a><a href="../spray/">增产剂<small>10</small></a><a href="../stations/" aria-current="page">物流站和仓储<small>23</small></a><a href="../dark-fog/">黑雾和战斗<small>24</small></a><a href="../stars-planets/">恒星和行星<small>13</small></a><a href="../dyson/">戴森球<small>9</small></a><a href="../achievements/">元数据和成就<small>10</small></a><a href="../blueprint-code/">蓝图代码<small>7</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">物流站和仓储<small>23</small></h2>
+<ul><li><a href="#station-distance">两座物流站最近能挨多近？</a></li><li><a href="#station-same-item">进货和副产能共用一座站吗？</a></li><li><a href="#station-no-sorters">分拣器能直接从物流站取货吗？</a></li><li><a href="#tank-and-distributor">储液罐、物流配送器怎么接？</a></li><li><a href="#dispenser-range">物流配送器能送多远？</a></li><li><a href="#station-storage">物流站每格能存多少？</a></li><li><a href="#stack-sizes">一格能放多少个？</a></li><li><a href="#station-supply">「供应」格为什么没人送货？</a></li><li><a href="#drone-supplier-order">好几座站供应同一样东西，运输机先从哪座拿？</a></li><li><a href="#ship-warpers">运输船一趟用几个翘曲器？</a></li><li><a href="#warp-distance">多远才开曲速？</a></li><li><a href="#ship-dispatch">运输船多久派一艘？</a></li><li><a href="#ship-min-load">没装满一船能发吗？</a></li><li><a href="#station-power">物流站为什么这么耗电？</a></li><li><a href="#station-fleet">物流站能放几架运输机、几艘船？</a></li><li><a href="#transport-speed">运输机、运输船运多少、飞多快？</a></li><li><a href="#carrier-engine-drones">「运输船引擎」每升一级，物流运输机快多少？</a></li><li><a href="#drone-backhaul">运输机来回会顺路带货吗？</a></li><li><a href="#interstellar-transport">怎么把货运到别的星球？</a></li><li><a href="#interstellar-warp">去别的星系还要什么？</a></li><li><a href="#control-panel">物流控制面板怎么开？</a></li><li><a href="#dedicated-route">怎么设专属航路？</a></li><li><a href="#pairing-modes">四种配对模式什么意思？</a></li></ul>
+</nav>
+<main>
+<section id="stations">
+<article><div class="q"><h3 id="station-distance">两座物流站最近能挨多近？</h3><span class="dim">29 m</span></div><p>量的是两座站中心的直线距离：有星际物流运输站的一对至少 29 米，赤道上约 23.1 格（24 格能建、23 格不行）；两座行星内物流运输站至少 15 米。东西方向的格子离赤道越远越窄，东西挨着的两座站要多留几格：东西隔 25 格的两座星际站贴到离赤道远些的地方就报太近，隔 27 格能放。</p></article>
+<article><div class="q"><h3 id="station-same-item">进货和副产能共用一座站吗？</h3></div><p>最好分开。比如产线要用氢，石墨烯（高效）又副产氢：两条带都接到同一座站的氢那一格，从别处运来的氢把格子装满以后，副产的氢就送不进去，出它的那组工厂会停。供应和需求放两座站。</p></article>
+<article><div class="q"><h3 id="station-no-sorters">分拣器能直接从物流站取货吗？</h3><span class="dim">12 个站口</span></div><p>不能。星际物流运输站和行星内物流运输站都没有分拣器的接口，进出只走四边的 12 个站口，每个口接一条传送带。</p></article>
+<article><div class="q"><h3 id="tank-and-distributor">储液罐、物流配送器怎么接？</h3></div><p>储液罐不用分拣器，传送带直接接在罐的四边；罐叠起来时，带子只接最下面那个。物流配送器放在储物仓顶上（叠了几层就放在最上面那个上），管的是下面那叠仓。</p></article>
+<article><div class="q"><h3 id="dispenser-range">物流配送器能送多远？</h3><span class="dim">40°</span></div><p>不按米算，按占星球多大一块算，星球大小不影响。</p><p>开局能送到以配送器为中心、大约九分之一个星球。</p><p>「配送范围」科技 1 级四分之一个星球，2 级不到一半，3 级约三分之二，4 级约九成，5 级整个星球（几分之几是按角度推的）。</p><p>科技里写的是角度：开局 40°，1~5 级后是 60°、80°、110°、140°、180°。</p><p>给你身上送货、配送器之间互相送，都是这个范围。</p><p>物流站的「运输机最远路程」是另一回事，别混。</p></article>
+<article><div class="q"><h3 id="station-storage">物流站每格能存多少？</h3><span class="dim">5 × 10000</span></div><p>星际物流运输站 5 格，开局每格最多 10000 个；「运输机舱扩容」9~13 级每级加 2000，满了 20000。</p><p>行星内物流运输站 4 格，开局每格最多 5000 个；同样 9~13 级每级加 1000，满了 10000。</p></article>
+<article><div class="q"><h3 id="stack-sizes">一格能放多少个？</h3><span class="dim">100</span></div><p>原矿、冶炼出来的材料和大多数零件：100 个。</p><p>齿轮、磁铁、电路板、处理器、各种矩阵、增产剂、太阳帆、分拣器、物流运输机：200 个。传送带 300 个。</p><p>稀有矿（可燃冰、金伯利矿石、分形硅石、光栅石、刺笋结晶、单极磁石）和大多数建筑：50 个。</p><p>液体（水、原油、精炼油、硫酸、氢、重氢）只有 20 个，燃料棒 30 个。</p><p>地基 1000 个，能量碎片 2000 个，黑雾矩阵 1000 个，别的黑雾材料 500 个。</p><p>这个数管背包和储物仓的格子。物流站按个数存，不看这个数。</p></article>
+<article><div class="q"><h3 id="station-supply">「供应」格为什么没人送货？</h3></div><p>「供应」格只收带子送进来的和手放进去的。物流运输机、星际物流运输船不往里送，反而会把它运给别的需求站。</p><p>要从别的站运进来的东西，设成「需求」。本地和星际都一样。</p></article>
+<article><div class="q"><h3 id="drone-supplier-order">好几座站供应同一样东西，运输机先从哪座拿？</h3><span class="dim">轮流</span></div><p>不挑最近的，也不看谁存货多。在「运输机最远路程」以内，远的站照样会被拿。</p><p>每座站把配得上的站排成一张表，大致按建站先后排。派机时从上次停下的地方往后看，第一对能送的就派一架，下次从下一对接着看。</p><p>所以几座供应站是轮流被拿的（按游戏代码推的）。存货不到起送量、需求已满、超出最远路程的会跳过。</p><p>供应站和需求站都会派运输机：需求站的运输机飞去供应站取货。</p><p>星际运输船也不按距离挑：配对从高到低分几层（点对点、星际航路、分组、其余），同一层里也是轮流。</p></article>
+<article><div class="q"><h3 id="ship-warpers">运输船一趟用几个翘曲器？</h3><span class="dim">2 个</span></div><p>2 个：出发时从站里拿 2 个，去、回各用 1 个。</p><p>站里不到 2 个，要开曲速的路线就不派船。</p><p>星际物流运输站的翘曲器专用格最多放 50 个。</p><p>机甲每开一次曲速用 1 个。</p></article>
+<article><div class="q"><h3 id="warp-distance">多远才开曲速？</h3><span class="dim">12 AU</span></div><p>物流站的「曲速启用路程」默认 12 AU，超过才开曲速、用翘曲器。</p></article>
+<article><div class="q"><h3 id="ship-dispatch">运输船多久派一艘？</h3></div><p>默认每秒最多派 1 艘。</p><p>点对点配对的线路每秒最多 6 艘，星球航路、行星系航路每秒 2 艘。</p></article>
+<article><div class="q"><h3 id="ship-min-load">没装满一船能发吗？</h3></div><p>能。把「起送量」从默认 100% 往下调，最低 1%。</p><p>供应站存的货超过「船的载量 × 这个比例」就发船。</p></article>
+<article><div class="q"><h3 id="station-power">物流站为什么这么耗电？</h3></div><p>站先给自己的电池充电，运输机、运输船出发都从里面扣。</p><p>电池越空，充电越接近设定的功率；充满了只剩待机电。</p><p>充电功率在站的面板里调，最小是默认值的一半，最大是 5 倍。</p><p>运输机每趟 0.8 MJ，再加距离每米 40 kJ。运输船每趟起步 6 MJ，越远越多，开曲速再加 100 MJ。</p></article>
+<article><div class="q"><h3 id="station-fleet">物流站能放几架运输机、几艘船？</h3><span class="dim">100 / 10</span></div><p>星际物流运输站：100 台运输机、10 艘运输船。</p><p>行星内物流运输站：50 台运输机，没有运输船。</p></article>
+<article><div class="q"><h3 id="transport-speed">运输机、运输船运多少、飞多快？</h3></div><p>载量和速度都靠科技升级，所有站一起变。</p><p>物流运输机：开局每秒 8 米、一趟 25 个。「运输船引擎」6 级后每秒 22.4 米；「运输机舱扩容」8 级一趟 100 个，13 级 200 个。</p><p>星际物流运输船：开局航行每秒 600 米、曲速每秒 3 AU、一趟 200 个。运输船引擎 6 级后 1800 米、9 AU；舱扩容 8 级 1000 个，13 级 2000 个。</p><p>配送运输机：开局每秒 6 米、一趟 8 个；运输船引擎 6 级后 10.8 米，舱扩容 7 级 20 个。</p><p>运输船引擎 7 级起不限级数，每级运输机、运输船、配送运输机都再快一截。</p><p>「运输站集装物流」只管站往带子上出货叠几层，不改变运输机和运输船的载量。</p></article>
+<article><div class="q"><h3 id="carrier-engine-drones">「运输船引擎」每升一级，物流运输机快多少？</h3></div><p>它让运输机飞得更快、起降更快，一趟来回的时间变短，同样多的运输机每分钟能多跑几趟。一趟装多少不变，那要升「运输机舱扩容」。</p><p>飞行速度：开局每秒 8 米，1~6 级分别是 9.6、11.2、13.6、16、19.2、22.4 米，6 级是开局的 2.8 倍。7 级起不限级数，每级再加 4 米。</p><p>起飞、降落：开局各 1.5 秒，6 级各约 0.9 秒。</p><p>6 级时每分钟跑的趟数：两站隔 100 米约是开局的 2.5 倍，隔大约半个星球约 2.7 倍。离得越远，越接近飞行速度的 2.8 倍。</p><p>它同时也让配送运输机变快，3 级起也让星际物流运输船变快。</p></article>
+<article><div class="q"><h3 id="drone-backhaul">运输机来回会顺路带货吗？</h3></div><p>会，能捎就捎。</p><p>需求站派自己的运输机去供应站取货。去的路上，如果对方也要本站供应的东西、存货也过了起送量，就顺路捎过去；没有就空着飞。</p><p>供应站的运输机送完货往回飞时，如果对方有本站要的东西，也会装上带回来。这一趟不看起送量，对方有货就装。</p><p>所以两座站互相有供有需时，少跑空趟。</p></article>
+<article><div class="q"><h3 id="interstellar-transport">怎么把货运到别的星球？</h3></div><p>两颗星上各建一座星际物流运输站，放星际物流运输船；同一种货一边设「星际供应」、一边设「星际需求」。</p><p>行星内物流运输站和物流运输机只在同一颗星上运，跨星球只能靠运输船。</p><p>要研究推进器、行星物流系统、加力推进器、星际物流系统。先后是按配方推的：运输船要加力推进器，星际站要用一座行星内站做原料。</p></article>
+<article><div class="q"><h3 id="interstellar-warp">去别的星系还要什么？</h3></div><p>研究「引力波折射」才能造空间翘曲器：1 个引力透镜做 1 个。</p><p>「运输船引擎」升到 4 级，运输船才能开曲速；站里放翘曲器，最多 50 个。</p><p>机甲自己跳星系要「驱动引擎」4 级，每次用 1 个翘曲器；去别的星球要驱动引擎 2 级。</p></article>
+<article><div class="q"><h3 id="control-panel">物流控制面板怎么开？</h3></div><p>默认按 I 键。面板列出全星区的物流站、轨道采集器、配送器，能筛选和排序。</p><p>点一座站，不用飞过去就能看它的运输、改设置、分组、配对模式和点对点配对。</p></article>
+<article><div class="q"><h3 id="dedicated-route">怎么设专属航路？</h3></div><p>给两座星际站起名，在站面板或物流控制面板里给它们加「点对点配对」。</p><p>两座站都设成「专属配对」，这两座站就只跑配好的线，别的站也不会来拉它们的货（按游戏代码推的）。</p><p>配对从高到低：点对点、星际航路（星球航路先于行星系航路）、分组、普通。高的一层满足了才轮到低的。</p><p>星球航路在星球信息的「航路」页签里设，行星系航路在恒星信息里设，都要选目标和物品。</p></article>
+<article><div class="q"><h3 id="pairing-modes">四种配对模式什么意思？</h3></div><p>优先配对：星际站默认的，四层都做，按顺序来。</p><p>自检配对：自己只做有配对的任务，别的站仍能拿它当普通站来运。</p><p>专属配对：自己只做有配对的任务，别的站也不会和它做普通运输。</p><p>忽略配对：不管任何配对，全当普通任务。</p></article>
+</section>
+<nav class="pager" aria-label="分组"><a class="prev" rel="prev" href="../spray/"><small>上一组</small><span>增产剂</span></a><a class="top" href="#top">回到顶部</a><a class="next" rel="next" href="../dark-fog/"><small>下一组</small><span>黑雾和战斗</span></a></nav>
+<section id="ask" class="ask"><h2>没找到你的问题？</h2><p>写下来发给我们，查清楚后补进这一页。</p><details><summary>提个问题</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先写一下你的问题&quot;,&quot;sending&quot;:&quot;发送中…&quot;,&quot;sent&quot;:&quot;已收到，谢谢！&quot;,&quot;failed&quot;:&quot;没发出去，请稍后再试&quot;,&quot;lang&quot;:&quot;zh&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分馏塔怎么摆最省地方？" aria-label="提个问题"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只发你写的这段字，不带别的信息。</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">量产计算器</a><a href="../../">蓝图生成器</a><a href="../../viewer/">蓝图预览器</a><a href="../../seed/">种子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../zh-hant/tips/stations/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/stations/" hreflang="en" lang="en">English</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+</body>
+</html>

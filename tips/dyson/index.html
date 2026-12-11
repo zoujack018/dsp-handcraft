@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戴森球计划戴森球：弹射器速率、太阳帆寿命、射线接收站</title>
+<link rel="icon" href="../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="弹射器、发射井每分钟打多少，太阳帆为什么消失，射线接收站出多少光子，造了戴森球为什么卡。">
+<link rel="canonical" href="https://dspbp.com/tips/dyson/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/dyson/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/dyson/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/dyson/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/dyson/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="戴森球计划蓝图生成器">
+<meta property="og:title" content="戴森球计划戴森球：弹射器速率、太阳帆寿命、射线接收站">
+<meta property="og:description" content="弹射器、发射井每分钟打多少，太阳帆为什么消失，射线接收站出多少光子，造了戴森球为什么卡。">
+<meta property="og:url" content="https://dspbp.com/tips/dyson/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="蓝图生成器：引力矩阵 60/分">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"弹射器、发射井每分钟打多少？","acceptedAnswer":{"@type":"Answer","text":"电磁轨道弹射器每分钟 20 个太阳帆，喷增产剂选加速后是 25、30、40 个（Mk.I、Mk.II、Mk.III）。垂直发射井每分钟 5 枚小型运载火箭，喷了是 6.25、7.5、10 枚。"}},{"@type":"Question","name":"太阳帆为什么会消失？","acceptedAnswer":{"@type":"Answer","text":"太阳帆有寿命，到时间就消失。寿命看「太阳帆寿命」科技，当前寿命写在太阳帆的物品说明里。戴森球的节点会把快到期的帆吸过去，4 分钟后变成壳面的一部分，就不会再消失。开局寿命 90 分钟，「太阳帆寿命」6 级升满是 150 分钟。"}},{"@type":"Question","name":"太阳帆为什么半天不往壳面上贴？","acceptedAnswer":{"@type":"Answer","text":"帆是节点一张一张吸过去的。节点要同时满足两条才吸：自己的结构点打满了，连着它的壳面上归它管的那片还没铺满。只放框架不放壳面，或者节点火箭没打满，轨道上帆再多也一张不吸。每个节点只铺自己那片，铺满就停，不帮别的节点铺（推断）。开局每个节点每分钟最多吸 10 张。「太阳帆吸附速度」1~6 级是 15、30、60、120、240、360 张。所以壳面铺得多快，看能吸帆的节点有几个、这项科技几级；多打帆快不起来。帆在哪条轨道上不影响被吸（推断）。吸走后 4 分钟贴到壳面上；先吸最早发射的那张。统计里显示的「太阳帆吸附速度」是能吸帆的节点数乘每个节点的速度，没算轨道上的帆够不够。"}},{"@type":"Question","name":"一张太阳帆、一枚火箭、一格壳面各发多少电？","acceptedAnswer":{"@type":"Answer","text":"下面都是光度 1 的数，实际再乘恒星的光度。太阳帆：在轨道上每张 36 kW。火箭：一枚给节点加 1 个结构点，每个结构点 96 kW。节点满 30 点（2.88 MW）后，加到连着它的框架上，也是每点 96 kW。壳面：按细胞点算，每点 15 kW。节点每吸进一张帆，壳面多 1 个细胞点。所以帆进了壳面，从 36 kW 降到 15 kW，换来不会到期消失。星系里黑雾巢穴的「光能接收站」会吸电：每个让总发电少 0.03%~0.07%，戴森球（节点、框架、壳面）比戴森云扣得多。"}},{"@type":"Question","name":"节点为什么放不到高纬度？","acceptedAnswer":{"@type":"Answer","text":"节点只能放在「节点纬度上限」以内。开局是 0°，靠「戴森球应力系统」科技往上加。放超了会提示「纬度过高」；框架两头的节点都要在上限以内。纬度按这一层自己的赤道算，把层倾斜也绕不过去。当前上限在科技树的升级信息里能看到。"}},{"@type":"Question","name":"射线接收站出多少光子？","acceptedAnswer":{"@type":"Answer","text":"切到「光子生成」，满功率时每分钟 6 个临界光子，带引力透镜 12 个，透镜喷 Mk.III 再翻倍。刚建好只有四成速度，约 20 分钟才到满。恒星要在地平线以上，落下去就停；戴森球给的电不够，出得也少。盘面离地 4.5 米，地上的传送带、四向分流器能从盘底下钻过去。"}},{"@type":"Question","name":"临界光子为什么出得慢？","acceptedAnswer":{"@type":"Answer","text":"刚建好只有四成速度，要一直满强度 20 分钟才到满速。恒星落到地平线下就停，速度也会往回掉，所以有昼夜的星球出得慢。戴森球的电不够时，所有射线接收站按比例少出。接收站越多，球要越大。放引力透镜：光子翻倍，恒星落到地平线下一段还能照常收（贫瘠荒漠、气态巨星没有这个效果）。透镜喷 Mk.III 增产剂再翻倍；黑雾引力透镜是 4 倍。放透镜要先研究「行星电离层利用」。「射线传输效率」只让接收站少耗戴森球的电，光子不会变多。建议：放在潮汐锁定星球朝着恒星的那面，恒星永远不落，一直满速。"}},{"@type":"Question","name":"射线接收站效率多少？射线传输效率要升几级？","acceptedAnswer":{"@type":"Answer","text":"没升级时，刚建好 30%；一直满强度约 20 分钟预热满，到 58%。「射线传输效率」升到 9 级、预热满，才过 85%（约 86%）。这项科技不封顶，越升越高。效率只管从戴森球要多少电：输出一样，效率越高，要的电越少。光子和发电量不变。成就「效率最大化」要 100 座效率 85% 以上的接收站，所以至少要 9 级。接收站面板上显示的是它现在的效率。"}},{"@type":"Question","name":"造了戴森球为什么卡？","acceptedAnswer":{"@type":"Answer","text":"所有星系的太阳帆每一帧都在显卡上算，人不在那个星系也一样，帆越多越吃力（帆数是主要来源，按游戏代码推的）。戴森球面板里每层、每条轨道都有「游戏内」显示开关：关掉某层就不画这层的壳面，壳面多时有用；轨道关掉只是不显示，帆照样在算。多铺壳面、少攒戴森云：帆被吸进壳面后就从戴森云里移走。帆到期留下的空位，可以点「优化太阳帆内存空间」整理。想确认是不是戴森球拖慢的，看分析面板的「性能测试」。画面设置里没有专门关戴森球的开关；也有 mod 能关掉它的渲染。"}}]}</script>
+<link rel="alternate" type="text/markdown" href="index.md">
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>戴森球计划工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量产计算器</a><a class="tool-tab" href="../../">蓝图生成器</a><a class="tool-tab" href="../../viewer/">蓝图预览器</a><a class="tool-tab" href="../../seed/">种子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">游戏资料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="语言">简体中文</summary><div class="lang-menu"><a href="../../zh-hant/tips/dyson/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/dyson/" hreflang="en" lang="en">English</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>戴森球计划戴森球：弹射器速率、太阳帆寿命、射线接收站</h1>
+<p class="lead">弹射器、发射井每分钟打多少，太阳帆为什么消失，射线接收站出多少光子，造了戴森球为什么卡。</p>
+<nav class="chips" aria-label="分组"><a href="../">问题目录<small>184</small></a><a href="../basics/">新手常问<small>16</small></a><a href="../new-game/">开新档<small>11</small></a><a href="../recipes/">配方和产量<small>9</small></a><a href="../belts/">传送带、分拣器和集装<small>12</small></a><a href="../power/">供电<small>13</small></a><a href="../buildings/">建筑、碰撞和纬度<small>8</small></a><a href="../scale-up/">配平和量产<small>5</small></a><a href="../why-stopped/">为什么不工作<small>8</small></a><a href="../upgrades/">科技和升级<small>6</small></a><a href="../spray/">增产剂<small>10</small></a><a href="../stations/">物流站和仓储<small>23</small></a><a href="../dark-fog/">黑雾和战斗<small>24</small></a><a href="../stars-planets/">恒星和行星<small>13</small></a><a href="../dyson/" aria-current="page">戴森球<small>9</small></a><a href="../achievements/">元数据和成就<small>10</small></a><a href="../blueprint-code/">蓝图代码<small>7</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">戴森球<small>9</small></h2>
+<ul><li><a href="#launch-rate">弹射器、发射井每分钟打多少？</a></li><li><a href="#sail-life">太阳帆为什么会消失？</a></li><li><a href="#sail-absorb-rate">太阳帆为什么半天不往壳面上贴？</a></li><li><a href="#dyson-power-per-part">一张太阳帆、一枚火箭、一格壳面各发多少电？</a></li><li><a href="#node-latitude">节点为什么放不到高纬度？</a></li><li><a href="#ray-receiver">射线接收站出多少光子？</a></li><li><a href="#photon-slow">临界光子为什么出得慢？</a></li><li><a href="#ray-receiver-eta">射线接收站效率多少？射线传输效率要升几级？</a></li><li><a href="#dyson-lag">造了戴森球为什么卡？</a></li></ul>
+</nav>
+<main>
+<section id="dyson">
+<article><div class="q"><h3 id="launch-rate">弹射器、发射井每分钟打多少？</h3><span class="dim">20 / 5</span></div><p>电磁轨道弹射器每分钟 20 个太阳帆，喷增产剂选加速后是 25、30、40 个（Mk.I、Mk.II、Mk.III）。</p><p>垂直发射井每分钟 5 枚小型运载火箭，喷了是 6.25、7.5、10 枚。</p></article>
+<article><div class="q"><h3 id="sail-life">太阳帆为什么会消失？</h3></div><p>太阳帆有寿命，到时间就消失。寿命看「太阳帆寿命」科技，当前寿命写在太阳帆的物品说明里。</p><p>戴森球的节点会把快到期的帆吸过去，4 分钟后变成壳面的一部分，就不会再消失。</p><p>开局寿命 90 分钟，「太阳帆寿命」6 级升满是 150 分钟。</p></article>
+<article><div class="q"><h3 id="sail-absorb-rate">太阳帆为什么半天不往壳面上贴？</h3><span class="dim">10 张/分</span></div><p>帆是节点一张一张吸过去的。节点要同时满足两条才吸：自己的结构点打满了，连着它的壳面上归它管的那片还没铺满。</p><p>只放框架不放壳面，或者节点火箭没打满，轨道上帆再多也一张不吸。</p><p>每个节点只铺自己那片，铺满就停，不帮别的节点铺（推断）。</p><p>开局每个节点每分钟最多吸 10 张。「太阳帆吸附速度」1~6 级是 15、30、60、120、240、360 张。</p><p>所以壳面铺得多快，看能吸帆的节点有几个、这项科技几级；多打帆快不起来。</p><p>帆在哪条轨道上不影响被吸（推断）。吸走后 4 分钟贴到壳面上；先吸最早发射的那张。</p><p>统计里显示的「太阳帆吸附速度」是能吸帆的节点数乘每个节点的速度，没算轨道上的帆够不够。</p></article>
+<article><div class="q"><h3 id="dyson-power-per-part">一张太阳帆、一枚火箭、一格壳面各发多少电？</h3><span class="dim">36 / 96 / 15 kW</span></div><p>下面都是光度 1 的数，实际再乘恒星的光度。</p><p>太阳帆：在轨道上每张 36 kW。</p><p>火箭：一枚给节点加 1 个结构点，每个结构点 96 kW。节点满 30 点（2.88 MW）后，加到连着它的框架上，也是每点 96 kW。</p><p>壳面：按细胞点算，每点 15 kW。节点每吸进一张帆，壳面多 1 个细胞点。</p><p>所以帆进了壳面，从 36 kW 降到 15 kW，换来不会到期消失。</p><p>星系里黑雾巢穴的「光能接收站」会吸电：每个让总发电少 0.03%~0.07%，戴森球（节点、框架、壳面）比戴森云扣得多。</p></article>
+<article><div class="q"><h3 id="node-latitude">节点为什么放不到高纬度？</h3></div><p>节点只能放在「节点纬度上限」以内。开局是 0°，靠「戴森球应力系统」科技往上加。</p><p>放超了会提示「纬度过高」；框架两头的节点都要在上限以内。</p><p>纬度按这一层自己的赤道算，把层倾斜也绕不过去。当前上限在科技树的升级信息里能看到。</p></article>
+<article><div class="q"><h3 id="ray-receiver">射线接收站出多少光子？</h3><span class="dim">6 / 12</span></div><p>切到「光子生成」，满功率时每分钟 6 个临界光子，带引力透镜 12 个，透镜喷 Mk.III 再翻倍。</p><p>刚建好只有四成速度，约 20 分钟才到满。</p><p>恒星要在地平线以上，落下去就停；戴森球给的电不够，出得也少。</p><p>盘面离地 4.5 米，地上的传送带、四向分流器能从盘底下钻过去。</p></article>
+<article><div class="q"><h3 id="photon-slow">临界光子为什么出得慢？</h3></div><p>刚建好只有四成速度，要一直满强度 20 分钟才到满速。</p><p>恒星落到地平线下就停，速度也会往回掉，所以有昼夜的星球出得慢。</p><p>戴森球的电不够时，所有射线接收站按比例少出。接收站越多，球要越大。</p><p>放引力透镜：光子翻倍，恒星落到地平线下一段还能照常收（贫瘠荒漠、气态巨星没有这个效果）。透镜喷 Mk.III 增产剂再翻倍；黑雾引力透镜是 4 倍。</p><p>放透镜要先研究「行星电离层利用」。</p><p>「射线传输效率」只让接收站少耗戴森球的电，光子不会变多。</p><p>建议：放在潮汐锁定星球朝着恒星的那面，恒星永远不落，一直满速。</p></article>
+<article><div class="q"><h3 id="ray-receiver-eta">射线接收站效率多少？射线传输效率要升几级？</h3><span class="dim">9 级</span></div><p>没升级时，刚建好 30%；一直满强度约 20 分钟预热满，到 58%。</p><p>「射线传输效率」升到 9 级、预热满，才过 85%（约 86%）。这项科技不封顶，越升越高。</p><p>效率只管从戴森球要多少电：输出一样，效率越高，要的电越少。光子和发电量不变。</p><p>成就「效率最大化」要 100 座效率 85% 以上的接收站，所以至少要 9 级。</p><p>接收站面板上显示的是它现在的效率。</p></article>
+<article><div class="q"><h3 id="dyson-lag">造了戴森球为什么卡？</h3></div><p>所有星系的太阳帆每一帧都在显卡上算，人不在那个星系也一样，帆越多越吃力（帆数是主要来源，按游戏代码推的）。</p><p>戴森球面板里每层、每条轨道都有「游戏内」显示开关：关掉某层就不画这层的壳面，壳面多时有用；轨道关掉只是不显示，帆照样在算。</p><p>多铺壳面、少攒戴森云：帆被吸进壳面后就从戴森云里移走。帆到期留下的空位，可以点「优化太阳帆内存空间」整理。</p><p>想确认是不是戴森球拖慢的，看分析面板的「性能测试」。画面设置里没有专门关戴森球的开关；也有 mod 能关掉它的渲染。</p></article>
+</section>
+<nav class="pager" aria-label="分组"><a class="prev" rel="prev" href="../stars-planets/"><small>上一组</small><span>恒星和行星</span></a><a class="top" href="#top">回到顶部</a><a class="next" rel="next" href="../achievements/"><small>下一组</small><span>元数据和成就</span></a></nav>
+<section id="ask" class="ask"><h2>没找到你的问题？</h2><p>写下来发给我们，查清楚后补进这一页。</p><details><summary>提个问题</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先写一下你的问题&quot;,&quot;sending&quot;:&quot;发送中…&quot;,&quot;sent&quot;:&quot;已收到，谢谢！&quot;,&quot;failed&quot;:&quot;没发出去，请稍后再试&quot;,&quot;lang&quot;:&quot;zh&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分馏塔怎么摆最省地方？" aria-label="提个问题"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只发你写的这段字，不带别的信息。</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">量产计算器</a><a href="../../">蓝图生成器</a><a href="../../viewer/">蓝图预览器</a><a href="../../seed/">种子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../zh-hant/tips/dyson/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/dyson/" hreflang="en" lang="en">English</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+</body>
+</html>

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戴森球計劃黑霧和戰鬥：炮塔和彈藥、怎麼防、掉落、休戰</title>
+<link rel="icon" href="../../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="各種炮塔打什麼，彈藥傷害多少，怎麼搭一套防禦，黑霧等級和威脅度怎麼漲，材料幾級開始掉、有什麼用，怎麼用通訊器讓它休戰。">
+<link rel="canonical" href="https://dspbp.com/zh-hant/tips/dark-fog/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/dark-fog/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/dark-fog/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/tips/dark-fog/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/dark-fog/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="戴森球計劃藍圖生成器">
+<meta property="og:title" content="戴森球計劃黑霧和戰鬥：炮塔和彈藥、怎麼防、掉落、休戰">
+<meta property="og:description" content="各種炮塔打什麼，彈藥傷害多少，怎麼搭一套防禦，黑霧等級和威脅度怎麼漲，材料幾級開始掉、有什麼用，怎麼用通訊器讓它休戰。">
+<meta property="og:url" content="https://dspbp.com/zh-hant/tips/dark-fog/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="藍圖生成器：引力矩陣 60/分">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"各種炮塔打什麼？","acceptedAnswer":{"@type":"Answer","text":"高斯機槍塔：用子彈，打地面和空中，44 米，便宜省電。高頻激光塔：不用彈藥，打地面和空中，40 米，開火時 3 MW，很耗電。聚爆加農炮：用炮彈，12~58 米，太近打不到，傷害高。近程電漿塔：用等離子膠囊，打地面，8~55 米，開火時 4.2 MW。導彈防禦塔：用導彈，地面 60 米、太空 4200 米都能打。磁化電漿炮：用等離子膠囊、反物質膠囊，只打太空，6500 米。"}},{"@type":"Question","name":"炮塔怎麼上彈藥？","acceptedAnswer":{"@type":"Answer","text":"分揀器放不進炮塔。炮塔要直接蓋在傳送帶上，從腳下那節帶子取彈藥。用一條帶子串起一排炮塔，帶子上放彈藥就行。彈藥噴增產劑，一個彈藥能多打 12.5%、20%、25%。戰場分析基站不給炮塔補彈藥。"}},{"@type":"Question","name":"各種彈藥傷害多少？","acceptedAnswer":{"@type":"Answer","text":"沒升級時，每發的傷害和一份能打幾發：機槍彈箱：每發傷害 7，一份打幾發 30；鈦化彈箱：每發傷害 16，一份打幾發 30；超合金彈箱：每發傷害 36，一份打幾發 30；炮彈組：每發傷害 45，一份打幾發 12；高爆炮彈組：每發傷害 100，一份打幾發 12；晶石炮彈組：每發傷害 220，一份打幾發 12；導彈組：每發傷害 21，一份打幾發 24；超音速導彈組：每發傷害 54，一份打幾發 24；引力導彈組：每發傷害 120，一份打幾發 24；等離子膠囊：每發傷害 300，一份打幾發 10；反物質膠囊：每發傷害 1500，一份打幾發 10。電磁干擾膠囊、電磁壓制膠囊不打傷害，一個能干擾 180 次。升級「動能武器傷害」「爆破武器傷害」「能量武器傷害」加傷害；彈藥噴增產劑能多打幾發。三種傷害升級 1~5 級分別加 10%、10%、20%、30%、30%，合計翻一倍；6 級起不限級數，每級再加 20%。"}},{"@type":"Question","name":"干擾塔、信號塔、護盾有什麼用？","acceptedAnswer":{"@type":"Answer","text":"干擾塔：用電磁干擾膠囊、電磁壓制膠囊，讓 40 米內的敵人變慢。信號塔：標出附近地面和太空的敵人，導彈防禦塔能打到這些目標，不受自己射程限制。附近的地面敵人會先打它，它有 3000 耐久。信號塔也會讓附近約 100 米內的黑霧基地發展得更快，別放得離基地太近。行星護盾發生器：只擋從太空打來的傷害，蓋住的地方黑霧中繼站落不下來。擋傷害要耗電，回護盾看電網多餘的電。每顆星球最多 80 台。戰場分析基站：派無人機修受損的建築（研究「自動標記重建」後也重建被毀的），自動撿附近的掉落物，還會派戰鬥無人機。"}},{"@type":"Question","name":"怎麼搭一套防禦？","acceptedAnswer":{"@type":"Answer","text":"先看黑霧基地在哪個方向，在那一側離工廠遠一點擺炮塔。前期：一排高斯機槍塔蓋在彈藥帶上，後面放戰場分析基站修建築、撿掉落。中期：加聚爆加農炮打成群的地面敵人，加導彈防禦塔，再配信號塔放大導彈的打擊範圍。太空：行星護盾發生器擋太空傷害、不讓中繼站落地；磁化電漿炮、導彈防禦塔打太空的敵人。炮塔默認不打中繼站，打它等於跟黑霧全面開戰。要打得在炮塔設置裡打開。激光塔、電漿塔、護盾都很耗電，發電要留足。"}},{"@type":"Question","name":"機甲能帶幾隊戰鬥機？每隊幾個位？","acceptedAnswer":{"@type":"Answer","text":"地面、太空各最多 8 隊，每隊 12 個位。開局一隊都沒有，全靠科技加。研究「原型機」給 1 隊地面編隊，研究「護衛艦」給 1 隊太空編隊，每隊 4 個位。再升「地面編隊擴容」「太空編隊擴容」加位、加隊，各 7 級升滿。太空編隊的位分大小：小位放護衛艦，算 1 個位；大位放驅逐艦，算 4 個位。超出位數的不裝。「地面編隊擴容」也加戰場分析基站編隊的位數。戰鬥模式裡左鍵點地面，指揮中的地面編隊就過去，要點在機甲 100 米以內。右鍵取消調遣。"}},{"@type":"Question","name":"建築被黑霧打掉了，裡面的東西能剩多少？","acceptedAnswer":{"@type":"Answer","text":"只剩一部分，掉在地上。被打掉不像拆除，東西不回背包。物流站：每格貨掉 40%~60%。停在站裡的運輸機、運輸船、翹曲器也這樣掉。儲物倉：每格一半機會整格掉出來，一半機會整格沒了。戰場分析基站的倉庫也一樣。傳送帶上的貨全掉（推斷）。製造台、熔爐、研究站、儲液罐這些，裡面的東西基本全沒了。掉出來的不會自己消失，可以去撿。原地留下虛影；研究「自動標記重建」後，戰場分析基站會照著重建。"}},{"@type":"Question","name":"被黑霧打掉的建築，怎樣才會自己重建？","acceptedAnswer":{"@type":"Answer","text":"要先研究「自動標記重建」。建築被打掉後原地留下虛影，配方等設置都還在；研究了這項，機甲和戰場分析基站才會把它標出來，讓無人機照著建回去。沒研究時無人機不管它。「自動標記重建」1~5 級每秒標 1、3、6、15、30 個，先標近的；6 級範圍內一下全標。1 級只要電磁矩陣。建回去照樣要 1 個建築，從機甲背包或基站倉庫裡拿。基站沒電就不幹活。只管建造範圍以內：機甲周圍，或者基站周圍。這個開關默認開著，機甲面板和基站窗口裡能關。沒研究時也能自己補：手拿同一種建築蓋在虛影上，或者貼藍圖（推斷）。"}},{"@type":"Question","name":"打掉的黑霧地面基地，怎樣才不會長回來？","acceptedAnswer":{"@type":"Answer","text":"要把坑填平才算除掉。打掉核心後原地留下一個坑（地核鑽井），坑不會自己消失，基地其實還在。不填就會長回來：基地上方的中繼站約 2 分鐘後給坑灌物質，夠了核心就升回地面。周圍什麼都沒了也一樣，以後飛來的中繼站還會接管這個坑。填之前要清光：這個基地剩下的黑霧建築全打掉，單位一個不剩。沒清光時，地基鋪不進坑周圍約 11 米，按鈕提示寫「建築未完全摧毀」「單位未完全消滅」。三種填法：用地基刷過去，或點「填補地核鑽井」按鈕，要 10 萬沙土再加一圈；在坑上放地熱發電站；貼開了「填補地核鑽井」的藍圖。開局 1 小時內這樣除掉一座，能拿成就「扼殺於搖籃」。"}},{"@type":"Question","name":"黑霧等級怎麼漲？","acceptedAnswer":{"@type":"Answer","text":"黑霧挨打才漲經驗，炮塔、機甲打它都算。經驗會分給同一星球的其他基地和太空巢穴，也會傳到別的星系，越遠越少。最高 30 級。開新檔時可以設開局等級 0~10。"}},{"@type":"Question","name":"威脅度怎麼漲？","acceptedAnswer":{"@type":"Answer","text":"行星基地看這顆星球的用電和發電，離基地越近的電網算得越多；在基地附近打它也會漲。太空巢穴看本星系戴森球和戴森雲的發電，打巢穴也會漲。威脅滿了就進攻，然後清零。選「被動」的黑霧永遠不會主動進攻。"}},{"@type":"Question","name":"火種有攻擊力嗎？","acceptedAnswer":{"@type":"Answer","text":"沒有。火種是黑霧太空巢穴造的飛船，用來去別的星系建新巢穴，或者讓被打掉的巢穴復活。它沒有武器，不打你，也不會落到星球上。它有 18000 血（等級越高越多），機甲和太空艦隊都能把它打下來。在路上被打掉，它就到不了。火種快到一個你有建築的星系時，會彈出「火種將抵達星系」。"}},{"@type":"Question","name":"黑霧通訊器在哪？","acceptedAnswer":{"@type":"Answer","text":"開了黑霧的存檔才有。它是母星系裡繞恆星轉的一個固定物體，比最外層的行星還遠一些，不是物品。序章結束後，太空導航裡會標出它。飛到 500 米內按 E 就能打開。"}},{"@type":"Question","name":"黑霧通訊器能做什麼？","acceptedAnswer":{"@type":"Answer","text":"花宇宙矩陣的元數據調攻擊性，一次一檔，沒有次數限制。每調一檔要的元數據：活靶子 ↔ 被動：調高 15，調低 60；被動 ↔ 消極：調高 15，調低 120；消極 ↔ 正常：調高 30，調低 180；正常 ↔ 敏銳：調高 60，調低 180；敏銳 ↔ 狂暴：調高 60，調低 180。調低以後元數據倍率永久變低，再調高也補不回來。比如正常檔、1 倍資源時，倍率從 200% 降到 175%。"}},{"@type":"Question","name":"怎麼讓黑霧休戰？","acceptedAnswer":{"@type":"Answer","text":"在通訊器裡用元數據買休戰。休戰期間整個星區的黑霧都按「被動」算，正在進攻的會撤回去。每投 6 個元數據換的時間（「正常」檔）：電磁矩陣：分鐘 1；能量矩陣：分鐘 2；結構矩陣：分鐘 5；信息矩陣：分鐘 15；引力矩陣：分鐘 30；宇宙矩陣：分鐘 60。消極檔乘 2，敏銳檔除以 1.5，狂暴檔除以 2。一次最多投 600 個，時間可以累加。攻擊性是活靶子、被動時不用買。時間到了就恢復原來的攻擊性。點「撕毀協議」能提前結束，元數據不退。"}},{"@type":"Question","name":"黑霧材料幾級開始掉？","acceptedAnswer":{"@type":"Answer","text":"只有打死星球地面上會動的黑霧單位才掉物品。黑霧地面建築被打掉只掉沙土，太空裡的單位不掉。基地等級夠了才掉。每殺一個單位抽 3 次，每次抽中的機會：能量碎片：基地幾級起掉 3，每次抽中 1.2%；黑霧矩陣：基地幾級起掉 12，每次抽中 1%；物質重組器：基地幾級起掉 15，每次抽中 0.8%；硅基神經元：基地幾級起掉 18，每次抽中 0.9%；負熵奇點：基地幾級起掉 21，每次抽中 0.6%；核心素：基地幾級起掉 24，每次抽中 0.65%。光柵石 15 級起掉；單極磁石、反物質燃料棒也是 24 級起，量子芯片 21 級。"}},{"@type":"Question","name":"黑霧掉的東西多久消失？","acceptedAnswer":{"@type":"Answer","text":"黑霧掉的東西不撿會消失：最長 110 秒，地上的掉落物越多消失得越快，最短 10 秒。按掉下來那一刻整個星區地上有幾堆算：一堆沒有 110 秒，25 堆以內 90 秒，兩三百堆只剩 30 秒。沙土都減半。已經飛向你的不會再消失。背包和物流清單都滿時，放不下的重新掉出來，只留 30 秒。拆建築、建築被打掉倒出來的東西不會消失，但也算在堆數裡。建議：地上別堆不要的東西，黑霧掉的才留得久。自動拾取只撿沙土和「拾取/掉落篩選」裡設成自動拾取的東西。"}},{"@type":"Question","name":"怎麼讓黑霧多掉東西？","acceptedAnswer":{"@type":"Answer","text":"研究「礦物利用」，掉落量會提高。基地等級越高，一次掉得越多。還沒解鎖的東西掉率只有四成；黑霧材料在第一次掉之前也算沒解鎖。新遊戲的資源倍率調高，普通物品掉得多（最多 2 倍），黑霧材料不受影響。"}},{"@type":"Question","name":"核心素為什麼一直不掉？","acceptedAnswer":{"@type":"Answer","text":"除了基地要 24 級，還要先解鎖反物質燃料棒（可控湮滅反應科技）。掉過一次以後，就不再看這個條件。"}},{"@type":"Question","name":"黑霧科技怎麼才顯示？","acceptedAnswer":{"@type":"Answer","text":"數字模擬計算、物質重組、負熵遞歸、高密度可控湮滅是隱藏科技，要的黑霧材料到手才顯示。材料掉過一次就算到手。按遊戲代碼，掉下來沒撿也算。"}},{"@type":"Question","name":"黑霧科技解鎖什麼？","acceptedAnswer":{"@type":"Answer","text":"數字模擬計算：自演化研究站，3 倍速。物質重組：重組式製造台，3 倍速。負熵遞歸：負熵熔爐，3 倍速。高密度可控湮滅：奇異湮滅燃料棒。這幾項不能用元數據買斷，要自己研究。"}},{"@type":"Question","name":"黑霧建築要什麼材料？","acceptedAnswer":{"@type":"Answer","text":"重組式製造台：製造台 Mk.III 1 台，物質重組器 10，能量碎片 30，量子芯片 4。自演化研究站：矩陣研究站 1 台，硅基神經元 10，黑霧矩陣 20，量子芯片 4。負熵熔爐：位面熔爐 1 台，負熵奇點 10，能量碎片 30，量子芯片 4。奇異湮滅燃料棒：反物質燃料棒 8，核心素 1，奇異物質 2，框架材料 1。"}},{"@type":"Question","name":"黑霧材料有什麼用？","acceptedAnswer":{"@type":"Answer","text":"主要做三種 3 倍速建築：自演化研究站、重組式製造台、負熵熔爐（材料見上一條）。黑霧矩陣還能做黑霧引力透鏡：射線接收站放它，臨界光子是不放透鏡的 4 倍。核心素做奇異湮滅燃料棒，一根 72 GJ，是反物質燃料棒的 10 倍。能量碎片能當燃料：放進機甲的燃料格，手動製造快 1.5 倍。彈藥不用黑霧材料。也能用宇宙矩陣的元數據換：1 個元數據換黑霧矩陣 20 個，或能量碎片 60 個，或別的黑霧材料 10 個。這樣算用了元數據，這個存檔有 7 個成就拿不到。"}},{"@type":"Question","name":"黑霧引力透鏡有什麼用？","acceptedAnswer":{"@type":"Answer","text":"用 1 個引力透鏡加 12 個黑霧矩陣合成。放進射線接收站，臨界光子是不放透鏡的 4 倍；普通引力透鏡是 2 倍。兩種透鏡每個都用 10 分鐘。"}}]}</script>
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>戴森球計劃工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量產計算器</a><a class="tool-tab" href="../../">藍圖生成器</a><a class="tool-tab" href="../../viewer/">藍圖預覽器</a><a class="tool-tab" href="../../seed/">種子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">遊戲資料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="語言">繁體中文</summary><div class="lang-menu"><a href="../../../tips/dark-fog/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/dark-fog/" hreflang="en" lang="en">English</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>戴森球計劃黑霧和戰鬥：炮塔和彈藥、怎麼防、掉落、休戰</h1>
+<p class="lead">各種炮塔打什麼，彈藥傷害多少，怎麼搭一套防禦，黑霧等級和威脅度怎麼漲，材料幾級開始掉、有什麼用，怎麼用通訊器讓它休戰。</p>
+<nav class="chips" aria-label="分組"><a href="../">問題目錄<small>184</small></a><a href="../basics/">新手常問<small>16</small></a><a href="../new-game/">開新檔<small>11</small></a><a href="../recipes/">配方和產量<small>9</small></a><a href="../belts/">傳送帶、分揀器和集裝<small>12</small></a><a href="../power/">供電<small>13</small></a><a href="../buildings/">建築、碰撞和緯度<small>8</small></a><a href="../scale-up/">配平和量產<small>5</small></a><a href="../why-stopped/">為什麼不工作<small>8</small></a><a href="../upgrades/">科技和升級<small>6</small></a><a href="../spray/">增產劑<small>10</small></a><a href="../stations/">物流站和倉儲<small>23</small></a><a href="../dark-fog/" aria-current="page">黑霧和戰鬥<small>24</small></a><a href="../stars-planets/">恆星和行星<small>13</small></a><a href="../dyson/">戴森球<small>9</small></a><a href="../achievements/">元數據和成就<small>10</small></a><a href="../blueprint-code/">藍圖代碼<small>7</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">黑霧和戰鬥<small>24</small></h2>
+<ul><li><a href="#turrets">各種炮塔打什麼？</a></li><li><a href="#turret-ammo">炮塔怎麼上彈藥？</a></li><li><a href="#ammo-damage">各種彈藥傷害多少？</a></li><li><a href="#defense-support">干擾塔、信號塔、護盾有什麼用？</a></li><li><a href="#defense-plan">怎麼搭一套防禦？</a></li><li><a href="#mecha-fleets">機甲能帶幾隊戰鬥機？每隊幾個位？</a></li><li><a href="#destroyed-items">建築被黑霧打掉了，裡面的東西能剩多少？</a></li><li><a href="#auto-reconstruct">被黑霧打掉的建築，怎樣才會自己重建？</a></li><li><a href="#df-base-regrow">打掉的黑霧地面基地，怎樣才不會長回來？</a></li><li><a href="#df-level">黑霧等級怎麼漲？</a></li><li><a href="#df-threat">威脅度怎麼漲？</a></li><li><a href="#df-tinder">火種有攻擊力嗎？</a></li><li><a href="#df-communicator">黑霧通訊器在哪？</a></li><li><a href="#df-communicator-use">黑霧通訊器能做什麼？</a></li><li><a href="#df-truce">怎麼讓黑霧休戰？</a></li><li><a href="#df-drops">黑霧材料幾級開始掉？</a></li><li><a href="#df-drop-lifetime">黑霧掉的東西多久消失？</a></li><li><a href="#df-more-drops">怎麼讓黑霧多掉東西？</a></li><li><a href="#df-core-element">核心素為什麼一直不掉？</a></li><li><a href="#df-hidden-tech">黑霧科技怎麼才顯示？</a></li><li><a href="#df-unlocks">黑霧科技解鎖什麼？</a></li><li><a href="#df-recipes">黑霧建築要什麼材料？</a></li><li><a href="#df-materials-use">黑霧材料有什麼用？</a></li><li><a href="#dark-fog-lens">黑霧引力透鏡有什麼用？</a></li></ul>
+</nav>
+<main>
+<section id="dark-fog">
+<article><div class="q"><h3 id="turrets">各種炮塔打什麼？</h3></div><p>高斯機槍塔：用子彈，打地面和空中，44 米，便宜省電。</p><p>高頻激光塔：不用彈藥，打地面和空中，40 米，開火時 3 MW，很耗電。</p><p>聚爆加農炮：用炮彈，12~58 米，太近打不到，傷害高。</p><p>近程電漿塔：用等離子膠囊，打地面，8~55 米，開火時 4.2 MW。</p><p>導彈防禦塔：用導彈，地面 60 米、太空 4200 米都能打。</p><p>磁化電漿炮：用等離子膠囊、反物質膠囊，只打太空，6500 米。</p></article>
+<article><div class="q"><h3 id="turret-ammo">炮塔怎麼上彈藥？</h3></div><p>分揀器放不進炮塔。炮塔要直接蓋在傳送帶上，從腳下那節帶子取彈藥。</p><p>用一條帶子串起一排炮塔，帶子上放彈藥就行。</p><p>彈藥噴增產劑，一個彈藥能多打 12.5%、20%、25%。</p><p>戰場分析基站不給炮塔補彈藥。</p></article>
+<article><div class="q"><h3 id="ammo-damage">各種彈藥傷害多少？</h3><span class="dim">1500</span></div><figure class="t-table"><figcaption>沒升級時，每發的傷害和一份能打幾發：</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">彈藥</th><th scope="col" class="n">每發傷害</th><th scope="col" class="n">一份打幾發</th></tr></thead><tbody><tr class="gh"><th colspan="3" scope="rowgroup">子彈</th></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/bullet.png" alt="" width="18" height="18" loading="lazy">機槍彈箱</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.005" aria-hidden="true"></span><span>7</span></div></td><td class="n"><span>30</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/bullet-titanium.png" alt="" width="18" height="18" loading="lazy">鈦化彈箱</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.011" aria-hidden="true"></span><span>16</span></div></td><td class="n"><span>30</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/bullet-alloy.png" alt="" width="18" height="18" loading="lazy">超合金彈箱</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.024" aria-hidden="true"></span><span>36</span></div></td><td class="n"><span>30</span></td></tr><tr class="gh"><th colspan="3" scope="rowgroup">炮彈</th></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/cannonball.png" alt="" width="18" height="18" loading="lazy">炮彈組</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.03" aria-hidden="true"></span><span>45</span></div></td><td class="n"><span>12</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/cannonball-cluster.png" alt="" width="18" height="18" loading="lazy">高爆炮彈組</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.067" aria-hidden="true"></span><span>100</span></div></td><td class="n"><span>12</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/cannonball-alloy.png" alt="" width="18" height="18" loading="lazy">晶石炮彈組</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.147" aria-hidden="true"></span><span>220</span></div></td><td class="n"><span>12</span></td></tr><tr class="gh"><th colspan="3" scope="rowgroup">導彈</th></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/missile.png" alt="" width="18" height="18" loading="lazy">導彈組</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.014" aria-hidden="true"></span><span>21</span></div></td><td class="n"><span>24</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/missile-supersonic.png" alt="" width="18" height="18" loading="lazy">超音速導彈組</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.036" aria-hidden="true"></span><span>54</span></div></td><td class="n"><span>24</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/missile-graviton.png" alt="" width="18" height="18" loading="lazy">引力導彈組</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.08" aria-hidden="true"></span><span>120</span></div></td><td class="n"><span>24</span></td></tr><tr class="gh"><th colspan="3" scope="rowgroup">膠囊</th></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/capsule-energy.png" alt="" width="18" height="18" loading="lazy">等離子膠囊</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.2" aria-hidden="true"></span><span>300</span></div></td><td class="n"><span>10</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/capsule-antimatter.png" alt="" width="18" height="18" loading="lazy">反物質膠囊</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>1500</span></div></td><td class="n"><span>10</span></td></tr></tbody></table></div></figure><p>電磁干擾膠囊、電磁壓制膠囊不打傷害，一個能干擾 180 次。</p><p>升級「動能武器傷害」「爆破武器傷害」「能量武器傷害」加傷害；彈藥噴增產劑能多打幾發。</p><p>三種傷害升級 1~5 級分別加 10%、10%、20%、30%、30%，合計翻一倍；6 級起不限級數，每級再加 20%。</p></article>
+<article><div class="q"><h3 id="defense-support">干擾塔、信號塔、護盾有什麼用？</h3></div><p>干擾塔：用電磁干擾膠囊、電磁壓制膠囊，讓 40 米內的敵人變慢。</p><p>信號塔：標出附近地面和太空的敵人，導彈防禦塔能打到這些目標，不受自己射程限制。附近的地面敵人會先打它，它有 3000 耐久。</p><p>信號塔也會讓附近約 100 米內的黑霧基地發展得更快，別放得離基地太近。</p><p>行星護盾發生器：只擋從太空打來的傷害，蓋住的地方黑霧中繼站落不下來。擋傷害要耗電，回護盾看電網多餘的電。每顆星球最多 80 台。</p><p>戰場分析基站：派無人機修受損的建築（研究「自動標記重建」後也重建被毀的），自動撿附近的掉落物，還會派戰鬥無人機。</p></article>
+<article><div class="q"><h3 id="defense-plan">怎麼搭一套防禦？</h3></div><p>先看黑霧基地在哪個方向，在那一側離工廠遠一點擺炮塔。</p><p>前期：一排高斯機槍塔蓋在彈藥帶上，後面放戰場分析基站修建築、撿掉落。</p><p>中期：加聚爆加農炮打成群的地面敵人，加導彈防禦塔，再配信號塔放大導彈的打擊範圍。</p><p>太空：行星護盾發生器擋太空傷害、不讓中繼站落地；磁化電漿炮、導彈防禦塔打太空的敵人。</p><p>炮塔默認不打中繼站，打它等於跟黑霧全面開戰。要打得在炮塔設置裡打開。</p><p>激光塔、電漿塔、護盾都很耗電，發電要留足。</p></article>
+<article><div class="q"><h3 id="mecha-fleets">機甲能帶幾隊戰鬥機？每隊幾個位？</h3><span class="dim">8 × 12</span></div><p>地面、太空各最多 8 隊，每隊 12 個位。開局一隊都沒有，全靠科技加。</p><p>研究「原型機」給 1 隊地面編隊，研究「護衛艦」給 1 隊太空編隊，每隊 4 個位。再升「地面編隊擴容」「太空編隊擴容」加位、加隊，各 7 級升滿。</p><p>太空編隊的位分大小：小位放護衛艦，算 1 個位；大位放驅逐艦，算 4 個位。超出位數的不裝。</p><p>「地面編隊擴容」也加戰場分析基站編隊的位數。</p><p>戰鬥模式裡左鍵點地面，指揮中的地面編隊就過去，要點在機甲 100 米以內。右鍵取消調遣。</p></article>
+<article><div class="q"><h3 id="destroyed-items">建築被黑霧打掉了，裡面的東西能剩多少？</h3><span class="dim">50%</span></div><p>只剩一部分，掉在地上。被打掉不像拆除，東西不回背包。</p><p>物流站：每格貨掉 40%~60%。停在站裡的運輸機、運輸船、翹曲器也這樣掉。</p><p>儲物倉：每格一半機會整格掉出來，一半機會整格沒了。戰場分析基站的倉庫也一樣。</p><p>傳送帶上的貨全掉（推斷）。製造台、熔爐、研究站、儲液罐這些，裡面的東西基本全沒了。</p><p>掉出來的不會自己消失，可以去撿。原地留下虛影；研究「自動標記重建」後，戰場分析基站會照著重建。</p></article>
+<article><div class="q"><h3 id="auto-reconstruct">被黑霧打掉的建築，怎樣才會自己重建？</h3><span class="dim">1 ~ 30 個/秒</span></div><p>要先研究「自動標記重建」。建築被打掉後原地留下虛影，配方等設置都還在；研究了這項，機甲和戰場分析基站才會把它標出來，讓無人機照著建回去。沒研究時無人機不管它。</p><p>「自動標記重建」1~5 級每秒標 1、3、6、15、30 個，先標近的；6 級範圍內一下全標。1 級只要電磁矩陣。</p><p>建回去照樣要 1 個建築，從機甲背包或基站倉庫裡拿。基站沒電就不幹活。</p><p>只管建造範圍以內：機甲周圍，或者基站周圍。這個開關默認開著，機甲面板和基站窗口裡能關。</p><p>沒研究時也能自己補：手拿同一種建築蓋在虛影上，或者貼藍圖（推斷）。</p></article>
+<article><div class="q"><h3 id="df-base-regrow">打掉的黑霧地面基地，怎樣才不會長回來？</h3><span class="dim">2 分鐘</span></div><p>要把坑填平才算除掉。打掉核心後原地留下一個坑（地核鑽井），坑不會自己消失，基地其實還在。</p><p>不填就會長回來：基地上方的中繼站約 2 分鐘後給坑灌物質，夠了核心就升回地面。周圍什麼都沒了也一樣，以後飛來的中繼站還會接管這個坑。</p><p>填之前要清光：這個基地剩下的黑霧建築全打掉，單位一個不剩。沒清光時，地基鋪不進坑周圍約 11 米，按鈕提示寫「建築未完全摧毀」「單位未完全消滅」。</p><p>三種填法：用地基刷過去，或點「填補地核鑽井」按鈕，要 10 萬沙土再加一圈；在坑上放地熱發電站；貼開了「填補地核鑽井」的藍圖。</p><p>開局 1 小時內這樣除掉一座，能拿成就「扼殺於搖籃」。</p></article>
+<article><div class="q"><h3 id="df-level">黑霧等級怎麼漲？</h3><span class="dim">最高 30 級</span></div><p>黑霧挨打才漲經驗，炮塔、機甲打它都算。</p><p>經驗會分給同一星球的其他基地和太空巢穴，也會傳到別的星系，越遠越少。</p><p>最高 30 級。開新檔時可以設開局等級 0~10。</p></article>
+<article><div class="q"><h3 id="df-threat">威脅度怎麼漲？</h3></div><p>行星基地看這顆星球的用電和發電，離基地越近的電網算得越多；在基地附近打它也會漲。</p><p>太空巢穴看本星系戴森球和戴森雲的發電，打巢穴也會漲。</p><p>威脅滿了就進攻，然後清零。選「被動」的黑霧永遠不會主動進攻。</p></article>
+<article><div class="q"><h3 id="df-tinder">火種有攻擊力嗎？</h3><span class="dim">18000 hp</span></div><p>沒有。火種是黑霧太空巢穴造的飛船，用來去別的星系建新巢穴，或者讓被打掉的巢穴復活。</p><p>它沒有武器，不打你，也不會落到星球上。</p><p>它有 18000 血（等級越高越多），機甲和太空艦隊都能把它打下來。在路上被打掉，它就到不了。</p><p>火種快到一個你有建築的星系時，會彈出「火種將抵達星系」。</p></article>
+<article><div class="q"><h3 id="df-communicator">黑霧通訊器在哪？</h3></div><p>開了黑霧的存檔才有。它是母星系裡繞恆星轉的一個固定物體，比最外層的行星還遠一些，不是物品。</p><p>序章結束後，太空導航裡會標出它。飛到 500 米內按 E 就能打開。</p></article>
+<article><div class="q"><h3 id="df-communicator-use">黑霧通訊器能做什麼？</h3><span class="dim">15 ~ 180</span></div><p>花宇宙矩陣的元數據調攻擊性，一次一檔，沒有次數限制。</p><figure class="t-table"><figcaption>每調一檔要的元數據：</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">兩檔之間</th><th scope="col" class="n">調高</th><th scope="col" class="n">調低</th></tr></thead><tbody><tr><th scope="row"><span>活靶子 ↔ 被動</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.25" aria-hidden="true"></span><span>15</span></div></td><td class="n"><span>60</span></td></tr><tr><th scope="row"><span>被動 ↔ 消極</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.25" aria-hidden="true"></span><span>15</span></div></td><td class="n"><span>120</span></td></tr><tr><th scope="row"><span>消極 ↔ 正常</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.5" aria-hidden="true"></span><span>30</span></div></td><td class="n"><span>180</span></td></tr><tr><th scope="row"><span>正常 ↔ 敏銳</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>60</span></div></td><td class="n"><span>180</span></td></tr><tr><th scope="row"><span>敏銳 ↔ 狂暴</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>60</span></div></td><td class="n"><span>180</span></td></tr></tbody></table></div></figure><p>調低以後元數據倍率永久變低，再調高也補不回來。比如正常檔、1 倍資源時，倍率從 200% 降到 175%。</p></article>
+<article><div class="q"><h3 id="df-truce">怎麼讓黑霧休戰？</h3></div><p>在通訊器裡用元數據買休戰。休戰期間整個星區的黑霧都按「被動」算，正在進攻的會撤回去。</p><figure class="t-bars"><figcaption>每投 6 個元數據換的時間（「正常」檔）：</figcaption><div class="scroll"><table class="bars"><thead><tr><th scope="col">元數據</th><th scope="col">分鐘</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../../icons/t-matrix.png" alt="" width="18" height="18" loading="lazy">電磁矩陣</span></th><td class="bk"><span class="fill" style="--w:0.017" aria-hidden="true"></span><span>1</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/e-matrix.png" alt="" width="18" height="18" loading="lazy">能量矩陣</span></th><td class="bk"><span class="fill" style="--w:0.033" aria-hidden="true"></span><span>2</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/c-matrix.png" alt="" width="18" height="18" loading="lazy">結構矩陣</span></th><td class="bk"><span class="fill" style="--w:0.083" aria-hidden="true"></span><span>5</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/i-matrix.png" alt="" width="18" height="18" loading="lazy">信息矩陣</span></th><td class="bk"><span class="fill" style="--w:0.25" aria-hidden="true"></span><span>15</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/g-matrix.png" alt="" width="18" height="18" loading="lazy">引力矩陣</span></th><td class="bk"><span class="fill" style="--w:0.5" aria-hidden="true"></span><span>30</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/u-matrix.png" alt="" width="18" height="18" loading="lazy">宇宙矩陣</span></th><td class="bk"><span class="fill" style="--w:1" aria-hidden="true"></span><span>60</span></td></tr></tbody></table></div></figure><p>消極檔乘 2，敏銳檔除以 1.5，狂暴檔除以 2。</p><p>一次最多投 600 個，時間可以累加。攻擊性是活靶子、被動時不用買。</p><p>時間到了就恢復原來的攻擊性。點「撕毀協議」能提前結束，元數據不退。</p></article>
+<article><div class="q"><h3 id="df-drops">黑霧材料幾級開始掉？</h3><span class="dim">3 / 12 / 15 / 18 / 21 / 24 級</span></div><p>只有打死星球地面上會動的黑霧單位才掉物品。黑霧地面建築被打掉只掉沙土，太空裡的單位不掉。</p><figure class="t-table"><figcaption>基地等級夠了才掉。每殺一個單位抽 3 次，每次抽中的機會：</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">材料</th><th scope="col" class="n">基地幾級起掉</th><th scope="col" class="n">每次抽中</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../../icons/energy-fragment.png" alt="" width="18" height="18" loading="lazy">能量碎片</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.125" aria-hidden="true"></span><span>3</span></div></td><td class="n"><span>1.2%<i class="dp" style="--dp:1"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/memory.png" alt="" width="18" height="18" loading="lazy">黑霧矩陣</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.5" aria-hidden="true"></span><span>12</span></div></td><td class="n"><span>1%<i class="dp" style="--dp:3"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/reassembler.png" alt="" width="18" height="18" loading="lazy">物質重組器</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.625" aria-hidden="true"></span><span>15</span></div></td><td class="n"><span>0.8%<i class="dp" style="--dp:1"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/silicon-neuron.png" alt="" width="18" height="18" loading="lazy">硅基神經元</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.75" aria-hidden="true"></span><span>18</span></div></td><td class="n"><span>0.9%<i class="dp" style="--dp:1"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/negentropy.png" alt="" width="18" height="18" loading="lazy">負熵奇點</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:0.875" aria-hidden="true"></span><span>21</span></div></td><td class="n"><span>0.6%<i class="dp" style="--dp:1"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/virtual-particle.png" alt="" width="18" height="18" loading="lazy">核心素</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0;--b:1" aria-hidden="true"></span><span>24</span></div></td><td class="n"><span>0.65%</span></td></tr></tbody></table></div></figure><p>光柵石 15 級起掉；單極磁石、反物質燃料棒也是 24 級起，量子芯片 21 級。</p></article>
+<article><div class="q"><h3 id="df-drop-lifetime">黑霧掉的東西多久消失？</h3><span class="dim">10 ~ 110 秒</span></div><p>黑霧掉的東西不撿會消失：最長 110 秒，地上的掉落物越多消失得越快，最短 10 秒。</p><p>按掉下來那一刻整個星區地上有幾堆算：一堆沒有 110 秒，25 堆以內 90 秒，兩三百堆只剩 30 秒。沙土都減半。</p><p>已經飛向你的不會再消失。背包和物流清單都滿時，放不下的重新掉出來，只留 30 秒。</p><p>拆建築、建築被打掉倒出來的東西不會消失，但也算在堆數裡。</p><p>建議：地上別堆不要的東西，黑霧掉的才留得久。自動拾取只撿沙土和「拾取/掉落篩選」裡設成自動拾取的東西。</p></article>
+<article><div class="q"><h3 id="df-more-drops">怎麼讓黑霧多掉東西？</h3></div><p>研究「礦物利用」，掉落量會提高。基地等級越高，一次掉得越多。</p><p>還沒解鎖的東西掉率只有四成；黑霧材料在第一次掉之前也算沒解鎖。</p><p>新遊戲的資源倍率調高，普通物品掉得多（最多 2 倍），黑霧材料不受影響。</p></article>
+<article><div class="q"><h3 id="df-core-element">核心素為什麼一直不掉？</h3></div><p>除了基地要 24 級，還要先解鎖反物質燃料棒（可控湮滅反應科技）。</p><p>掉過一次以後，就不再看這個條件。</p></article>
+<article><div class="q"><h3 id="df-hidden-tech">黑霧科技怎麼才顯示？</h3></div><p>數字模擬計算、物質重組、負熵遞歸、高密度可控湮滅是隱藏科技，要的黑霧材料到手才顯示。</p><p>材料掉過一次就算到手。按遊戲代碼，掉下來沒撿也算。</p></article>
+<article><div class="q"><h3 id="df-unlocks">黑霧科技解鎖什麼？</h3></div><p>數字模擬計算：自演化研究站，3 倍速。</p><p>物質重組：重組式製造台，3 倍速。</p><p>負熵遞歸：負熵熔爐，3 倍速。</p><p>高密度可控湮滅：奇異湮滅燃料棒。這幾項不能用元數據買斷，要自己研究。</p></article>
+<article><div class="q"><h3 id="df-recipes">黑霧建築要什麼材料？</h3></div><p>重組式製造台：製造台 Mk.III 1 台，物質重組器 10，能量碎片 30，量子芯片 4。</p><p>自演化研究站：矩陣研究站 1 台，硅基神經元 10，黑霧矩陣 20，量子芯片 4。</p><p>負熵熔爐：位面熔爐 1 台，負熵奇點 10，能量碎片 30，量子芯片 4。</p><p>奇異湮滅燃料棒：反物質燃料棒 8，核心素 1，奇異物質 2，框架材料 1。</p></article>
+<article><div class="q"><h3 id="df-materials-use">黑霧材料有什麼用？</h3></div><p>主要做三種 3 倍速建築：自演化研究站、重組式製造台、負熵熔爐（材料見上一條）。</p><p>黑霧矩陣還能做黑霧引力透鏡：射線接收站放它，臨界光子是不放透鏡的 4 倍。</p><p>核心素做奇異湮滅燃料棒，一根 72 GJ，是反物質燃料棒的 10 倍。</p><p>能量碎片能當燃料：放進機甲的燃料格，手動製造快 1.5 倍。</p><p>彈藥不用黑霧材料。</p><p>也能用宇宙矩陣的元數據換：1 個元數據換黑霧矩陣 20 個，或能量碎片 60 個，或別的黑霧材料 10 個。這樣算用了元數據，這個存檔有 7 個成就拿不到。</p></article>
+<article><div class="q"><h3 id="dark-fog-lens">黑霧引力透鏡有什麼用？</h3><span class="dim">× 4</span></div><p>用 1 個引力透鏡加 12 個黑霧矩陣合成。</p><p>放進射線接收站，臨界光子是不放透鏡的 4 倍；普通引力透鏡是 2 倍。</p><p>兩種透鏡每個都用 10 分鐘。</p></article>
+</section>
+<nav class="pager" aria-label="分組"><a class="prev" rel="prev" href="../stations/"><small>上一組</small><span>物流站和倉儲</span></a><a class="top" href="#top">回到頂部</a><a class="next" rel="next" href="../stars-planets/"><small>下一組</small><span>恆星和行星</span></a></nav>
+<section id="ask" class="ask"><h2>沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p><details><summary>提個問題</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只發你寫的這段字，不帶別的信息。</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">量產計算器</a><a href="../../">藍圖生成器</a><a href="../../viewer/">藍圖預覽器</a><a href="../../seed/">種子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../../tips/dark-fog/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/dark-fog/" hreflang="en" lang="en">English</a></nav></footer>
+<script>(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+</body>
+</html>

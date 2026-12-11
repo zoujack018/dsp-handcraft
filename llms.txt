@@ -15,7 +15,23 @@
 
 ## Game knowledge
 
-- [Game mechanics](https://dspbp.com/en/tips/index.md): 184 questions and answers. Recipe speeds and machine tier multipliers, how proliferator works, belt throughput and stacking, real Pile Sorter speed, logistics stations and power, building collision boxes and spacing, how latitude affects blueprints, seeds and star clusters, star luminosity and Dyson sphere size, planet types, wind and solar, tech and Dark Fog drops, the blueprint code format: Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.
+- [Game mechanics, all topics](https://dspbp.com/en/tips/index.md): 184 questions and answers in 16 topics. Recipe speeds and machine tier multipliers, how proliferator works, belt throughput and stacking, real Pile Sorter speed, logistics stations and power, building collision boxes and spacing, how latitude affects blueprints, seeds and star clusters, star luminosity and Dyson sphere size, planet types, wind and solar, tech and Dark Fog drops, the blueprint code format: Dyson Sphere Program mechanics notes for laying out lines, building by hand and making blueprints.
+- [Beginner questions](https://dspbp.com/en/tips/basics/index.md): Early power, why a building will not place, a full inventory, mecha fuel, and how to fly to other planets and star systems.
+- [New game](https://dspbp.com/en/tips/new-game/index.md): Which seed suits a beginner, what the resource multiplier changes, how to set the Dark Fog, where Unipolar Magnets and O-type stars are, and what the birth system has.
+- [Recipes and output](https://dspbp.com/en/tips/recipes/index.md): How much one machine makes per minute, how many machines you need, how much a Mining Machine mines, how much Deuterium a Fractionator makes, and how to research faster.
+- [Belts, sorters and pilers](https://dspbp.com/en/tips/belts/index.md): How much one belt carries, whether a belt can pass over buildings, why a merging belt connects one side, whether longer sorters are slower, and how high Pile Sorters and pilers stack.
+- [Power](https://dspbp.com/en/tips/power/index.md): How far Tesla Towers and Satellite Substations reach, how much each generator makes, how much energy each fuel gives, and how much each building uses.
+- [Buildings, collisions and latitude](https://dspbp.com/en/tips/buildings/index.md): Why a blueprint collides at another latitude, how tightly buildings pack, how big collision boxes are, how high Matrix Labs stack, and beltless blueprints.
+- [Balancing and scaling up](https://dspbp.com/en/tips/scale-up/index.md): How to balance a line, how to read the Statistics Panel, how to go from hand-built to mass production, and how to build faster.
+- [Why isn’t it working?](https://dspbp.com/en/tips/why-stopped/index.md): Why a blueprint is grey, a factory stopped, a lab is idle, Drones and Vessels do not deliver, or Ejectors do not fire.
+- [Tech and upgrades](https://dspbp.com/en/tips/upgrades/index.md): Where the upgrades are, which to take first, what each group does, what each Cosmic Exploration level shows, and how many Universe Matrices the endless ones take.
+- [Proliferator](https://dspbp.com/en/tips/spray/index.md): How to spray proliferator so it works, whether spray coaters stack, what speedup and extra products add, how many items one spray covers, and whether fuel, matrices and Space Warpers need it.
+- [Logistics stations and storage](https://dspbp.com/en/tips/stations/index.md): How close two stations can be, how much a slot holds, how far and how fast Drones and Vessels go, and how to set routes and pairing.
+- [Dark Fog and combat](https://dspbp.com/en/tips/dark-fog/index.md): What each turret hits, how much damage ammo does, how to set up a defense, how the Dark Fog level and threat grow, when drops start and what they are for, and how to make a truce.
+- [Stars and planets](https://dspbp.com/en/tips/stars-planets/index.md): What kinds of stars there are, which are brightest, how big a Dyson sphere can be, where to find silicon, titanium and oil, which planets are windy, and how many collectors fit on a gas giant.
+- [Dyson sphere](https://dspbp.com/en/tips/dyson/index.md): How many an Ejector or Vertical Launching Silo fires per minute, why Solar Sails disappear, how much a Ray Receiver makes, and why the game lags.
+- [Metadata and achievements](https://dspbp.com/en/tips/achievements/index.md): How to earn Metadata and how its multiplier works, when a save cannot earn achievements, whether Dark Fog Aggressiveness matters, and how timed ones are timed.
+- [Blueprint code](https://dspbp.com/en/tips/blueprint-code/index.md): What parts a blueprint code has, how the checksum works, how the binary data is laid out, and whether a blueprint can be mirrored.
 - [Recipe speed table](https://dspbp.com/en/recipes/index.md): 160 factory recipes. All 160 factory recipes in Dyson Sphere Program: inputs, outputs, recipe time, and output per minute per building for Arc, Plane and Negentropy Smelters, Assembling Machine Mk.I to Re-composing Assembler, Chemical and Quantum Chemical Plants, Matrix and Self-evolution Labs, plus whether proliferator can add extra products.
 
 ## 中文
@@ -24,7 +40,23 @@
 - [戴森球计划量产计算器](https://dspbp.com/calc/)：戴森球计划量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料；点「生成蓝图」接着排成手搓风格的产线蓝图，也能出无带流蓝图，复制后贴进游戏。在浏览器里运行，不用安装。
 - [戴森球计划蓝图预览器](https://dspbp.com/viewer/)：戴森球计划蓝图预览器：贴一段从游戏里复制的蓝图字符串，画出平面图，看产出、要送进来的原料、要备的建筑和用电；熔炉、制造台、传送带能整张换等级，复制后贴回游戏。在浏览器里运行，不用安装。
 - [戴森球计划种子查找器](https://dspbp.com/seed/)：戴森球计划种子查找器：填一个种子，看整个星区的星图、母星系、最近的 O 星和黑洞、八种珍奇在哪；勾几个条件，往后找符合的种子。在浏览器里运行，不用安装。
-- [游戏机制](https://dspbp.com/tips/index.md)：184 个问答。戴森球计划的配方速度和各级机器倍率、增产剂怎么算、传送带运力和叠层、集装分拣器实际速度、物流站和供电、建筑碰撞和间距、纬度对蓝图的影响、种子和星区、恒星光度和戴森球大小、行星类型和风能光能、科技和黑雾掉落、蓝图代码的格式：排产线、手搓、做蓝图用得上的游戏机制。
+- [游戏机制，全部分组](https://dspbp.com/tips/index.md)：184 个问答，分 16 组。戴森球计划的配方速度和各级机器倍率、增产剂怎么算、传送带运力和叠层、集装分拣器实际速度、物流站和供电、建筑碰撞和间距、纬度对蓝图的影响、种子和星区、恒星光度和戴森球大小、行星类型和风能光能、科技和黑雾掉落、蓝图代码的格式：排产线、手搓、做蓝图用得上的游戏机制。
+- [新手常问](https://dspbp.com/tips/basics/index.md)：前期用什么发电，建筑为什么放不下，背包满了怎么办，机甲烧什么燃料，怎么飞到别的星球和星系。
+- [开新档](https://dspbp.com/tips/new-game/index.md)：新手选什么种子，资源倍率改了什么，黑雾各项设置怎么选，单极磁石、O 型星在哪，出生星系里有什么。
+- [配方和产量](https://dspbp.com/tips/recipes/index.md)：一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。
+- [传送带、分拣器和集装](https://dspbp.com/tips/belts/index.md)：一条传送带运多少，能不能从建筑头顶过，并带为什么只连上一条，分拣器越长越慢吗，集装分拣器和集装机叠几层。
+- [供电](https://dspbp.com/tips/power/index.md)：电力感应塔和配电站供多远，各种发电建筑发多少电，各种燃料一个能发多少，各种工厂耗多少电。
+- [建筑、碰撞和纬度](https://dspbp.com/tips/buildings/index.md)：为什么换个纬度就撞，建筑之间最紧能挨多近，研究站叠几层，无带流蓝图没连上怎么办。
+- [配平和量产](https://dspbp.com/tips/scale-up/index.md)：配平怎么算，分析面板怎么看哪种料不够，怎么从手搓走到量产，怎么建得更快。
+- [为什么不工作](https://dspbp.com/tips/why-stopped/index.md)：蓝图是灰的，工厂停了，研究站不动，运输机、运输船不送货，弹射器不发射，一条条查原因。
+- [科技和升级](https://dspbp.com/tips/upgrades/index.md)：升级科技在哪，新手先点哪几个，机甲、建造、生产、物流的升级各管什么，宇宙探索各级能看到什么，无限级要多少宇宙矩阵。
+- [增产剂](https://dspbp.com/tips/spray/index.md)：增产剂怎么喷才有效，喷涂机能不能叠，加速和增产各加多少，一个能喷几个，燃料、矩阵、翘曲器要不要喷。
+- [物流站和仓储](https://dspbp.com/tips/stations/index.md)：两座物流站最近挨多近，每格存多少，运输机、运输船运多少、飞多快，怎么设航路和配对。
+- [黑雾和战斗](https://dspbp.com/tips/dark-fog/index.md)：各种炮塔打什么，弹药伤害多少，怎么搭一套防御，黑雾等级和威胁度怎么涨，材料几级开始掉、有什么用，怎么用通讯器让它休战。
+- [恒星和行星](https://dspbp.com/tips/stars-planets/index.md)：恒星有哪几种，哪种光度最高，戴森球能造多大，缺硅、钛、原油去哪种星球，哪些星球风大，气态巨星放几台采集器。
+- [戴森球](https://dspbp.com/tips/dyson/index.md)：弹射器、发射井每分钟打多少，太阳帆为什么消失，射线接收站出多少光子，造了戴森球为什么卡。
+- [元数据和成就](https://dspbp.com/tips/achievements/index.md)：元数据怎么得、倍率怎么算，什么情况下整个存档拿不到成就，调黑雾攻击性有没有影响，限时成就怎么计时。
+- [蓝图代码](https://dspbp.com/tips/blueprint-code/index.md)：蓝图代码由哪几段组成，校验码怎么算，二进制数据怎么排，蓝图能镜像吗，没有的建筑能先贴吗。
 - [配方速度表](https://dspbp.com/recipes/index.md)：160 个工厂配方。戴森球计划全部 160 个工厂配方：原料、产物、配方时间，以及在电弧、位面、负熵熔炉，制造台 Mk.I 到重组式，化工厂、量子化工厂，研究站、自演化研究站上每台每分钟出多少，能不能喷增产剂增产。
 
 ## Optional

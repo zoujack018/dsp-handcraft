@@ -31,7 +31,7 @@
 <style>
 :root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
   --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
-  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05); --cta: #fff; --cta-ink: #112f52; --cta-hover: #e6f0ff;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
@@ -76,23 +76,21 @@ html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) {
 h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
 .lead { margin: 0; max-width: 640px; color: var(--ink-2); }
 .lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-.go { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 24px 0 0; font-size: 14px; color: var(--ink-2); }
-.cta { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; background: var(--cta); color: var(--cta-ink); font-size: 14px; font-weight: 500; border-radius: 4px; transition: background-color 0.15s; }
-.cta::after { content: "→"; margin-left: 8px; }
-.cta:hover { background: var(--cta-hover); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
 .chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
 .chips a:hover { border-color: var(--ink-2); }
 .chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.body { display: grid; grid-template-columns: 248px minmax(0, 720px); gap: 64px; }
-.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 13px; line-height: 20px; scrollbar-width: thin; }
-.toc h2 { margin: 0 0 16px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-3); }
-.toc-g + .toc-g { margin-top: 20px; }
-.toc-h { display: block; margin-bottom: 4px; font-weight: 500; color: var(--text); }
-.toc ul { list-style: none; margin: 0; padding: 0; }
-.toc li a { display: block; padding: 4px 0 4px 12px; margin-left: -1px; border-left: 2px solid transparent; box-shadow: inset 1px 0 var(--line-2); color: var(--text-3); transition: color 0.15s, border-color 0.15s; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
 .toc li a:hover { color: var(--text); }
-.toc li a[aria-current] { color: var(--accent-ink); border-left-color: var(--accent); box-shadow: none; }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
 main { padding: 40px 0 64px; min-width: 0; }
 section { scroll-margin-top: 24px; }
 section + section { margin-top: 48px; }
@@ -159,9 +157,6 @@ article p.gh + ul.kvl { margin-top: 2px; }
 article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
 .dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
-.end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
-.end p { margin: 0; max-width: 440px; color: var(--text); }
-.end .cta { --cta: var(--accent); --cta-ink: var(--on-accent); --cta-hover: var(--accent-ink); }
 .ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
 .ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
 .ask > p { margin: 0 0 16px; }
@@ -197,7 +192,7 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
   --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
-  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); --cta: #f0913a; --cta-ink: #141415; --cta-hover: #f5a052; }</style>
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
 <script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
 <link rel="expect" href="#tool-nav" blocking="render">
 <script>(function () {
@@ -242,7 +237,6 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
 <div class="head shell">
 <h1>ダイソンスフィアプログラム ゲーム仕様の豆知識</h1>
 <p class="lead"><a href="../">DSP 設計図ジェネレーター</a>を作る中でまとめたゲームの仕様です。ライン設計にも、手作業での建設にも、設計図作りにも役立ちます。マス数はすべて赤道上で数えたもので、1マスは約1.26mです。</p>
-<p class="go"><a class="cta" href="../">設計図ジェネレーターを開く</a></p>
 <nav class="chips" aria-label="トピック"><a href="#belts">ベルト<small>5</small></a><a href="#sorters">仕分機<small>5</small></a><a href="#piling">集積、塗布、分留<small>5</small></a><a href="#power">電力<small>2</small></a><a href="#stations">物流ステーションと貯蔵設備<small>4</small></a><a href="#buildings">施設、衝突、緯度<small>4</small></a><a href="#beltless">ベルトレス設計図<small>1</small></a></nav>
 </div>
 </div>
@@ -298,7 +292,6 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
 <article><div class="q"><h3 id="beltless-repaste">ベルトレス設計図を貼り付けたら仕分機がつながりません。どうすれば？</h3><span class="dim">√5 m</span></div><p>仕分機が離れたベルトにつながるベルトレス設計図は、一度貼り付けて建設し終えたあと、ベルトをすべて解体して同じ場所にもう一度貼り付けると、仕分機がすべてつながります。物流ステーションを使う設計図では、貼り直したあとにステーションとベルトの間が少し途切れるので、手でベルトを引いてつないでください。</p><p>理由は次のとおりです。仕分機が建設されたとき、つながっているベルトとの距離が√5m（約2.2m）を超える接続は切られます。まとめて貼り直すと、新しく建設されたベルトがすべての接続をつなぎ直します。</p></article>
 </section>
 <section id="ask" class="ask"><h2>Didn’t find your question?</h2><p>Send it to us. We’ll look into it and add it to this page.</p><details><summary>Ask a question</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;Write your question first&quot;,&quot;sending&quot;:&quot;Sending…&quot;,&quot;sent&quot;:&quot;Got it, thank you!&quot;,&quot;failed&quot;:&quot;Couldn’t send it, please try again later&quot;,&quot;lang&quot;:&quot;ja&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="For example: what’s the most compact way to lay out fractionators?" aria-label="Ask a question"></textarea><div class="ask-row"><button type="submit">Send</button><span class="ask-status" role="status"></span></div><p class="ask-note">Only the text you write is sent, nothing else.</p></form></details></section>
-<aside class="end"><a class="cta" href="../">設計図ジェネレーターを開く</a></aside>
 </main>
 </div>
 <footer class="shell"><nav class="links"><a href="../calc/">生産計算機</a><a href="../">設計図ジェネレーター</a><a href="../viewer/">設計図ビューアー</a><a href="../seed/">シードファインダー</a><a href="../../tips/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../zh-hant/tips/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/" hreflang="en" lang="en">English</a></nav></footer>

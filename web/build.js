@@ -19,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { buildEngine, writeEngineFiles, catalogOf } from './engine-build.js';
-import { sitePage, calcPage, viewerPage, seedPage, tipsPage, recipesPage, tipsMarkdown, recipesMarkdown, llmsTxt, sitemap, robots, LANGS, TIPS_LANGS, RECIPE_LANGS, MD_LANGS } from './site.js';
+import { sitePage, calcPage, viewerPage, seedPage, tipsPage, tipsGroupPage, recipesPage, tipsMarkdown, tipsGroupMarkdown, recipesMarkdown, llmsTxt, sitemap, robots, LANGS, TIPS_LANGS, SPLIT_LANGS, TIPS_GROUPS, RECIPE_LANGS, MD_LANGS } from './site.js';
 import { MAINTAINED, AUTO } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
@@ -164,7 +164,15 @@ for (const lang of TIPS_LANGS) {
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), tipsPage(lang));
 }
-console.log(`已生成游戏机制实测 ${TIPS_LANGS.map((l) => `${LANGS[l].dir}tips/index.html`).join('、')}`);
+// 中文、繁体、英文 tips/ 是目录页，每组一页在 tips/<组>/（4.4.3 起，同开发仓库 tools/build-web.js）；日文还是一整页
+for (const lang of SPLIT_LANGS) {
+  for (const gid of TIPS_GROUPS) {
+    const file = `${LANGS[lang].dir}tips/${gid}/index.html`;
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), tipsGroupPage(lang, gid));
+  }
+}
+console.log(`已生成游戏机制实测 ${TIPS_LANGS.map((l) => `${LANGS[l].dir}tips/index.html`).join('、')}，分组页 ${SPLIT_LANGS.map((l) => `${LANGS[l].dir}tips/<组>/`).join('、')}（每种语言 ${TIPS_GROUPS.length} 个）`);
 for (const lang of RECIPE_LANGS) {
   const file = `${LANGS[lang].dir}recipes/index.html`;
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -175,6 +183,7 @@ console.log(`已生成配方速度表 ${RECIPE_LANGS.map((l) => `${LANGS[l].dir}
 for (const lang of MD_LANGS) {
   fs.writeFileSync(path.join(root, `${LANGS[lang].dir}tips/index.md`), tipsMarkdown(lang));
   fs.writeFileSync(path.join(root, `${LANGS[lang].dir}recipes/index.md`), recipesMarkdown(lang));
+  for (const gid of TIPS_GROUPS) fs.writeFileSync(path.join(root, `${LANGS[lang].dir}tips/${gid}/index.md`), tipsGroupMarkdown(lang, gid));
 }
 fs.writeFileSync(path.join(root, 'llms.txt'), llmsTxt());
 console.log(`已生成 llms.txt、${MD_LANGS.flatMap((l) => [`${LANGS[l].dir}tips/index.md`, `${LANGS[l].dir}recipes/index.md`]).join('、')}`);
