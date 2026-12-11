@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.4.6** Search engines that support IndexNow (Bing and others) are told about updated pages right after each release.
 - **4.4.5** Game doc: 7 new tested answers about tech (hidden prerequisites, mecha research, buying tech with Metadata, Dark Fog tech, Vein Utilization, wind turbines on water, delivery package stacks).
 - **4.4.4** Game doc topic grid: every cell lines up; questions that do not fit are left out.
 - **4.4.3** Game doc is split by topic: the main page is a grid of 16 topics, each topic has its own page, and old question links still work.
@@ -189,6 +190,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.4.6** 每次更新后主动通知支持 IndexNow 的搜索引擎（Bing 等），新内容收录更快。
 - **4.4.5** 游戏资料：新增 7 条科技相关的实测问答（隐藏前置、机甲研究、元数据买断、黑雾科技、矿物利用、风电上水、物流清单堆叠）。
 - **4.4.4** 游戏资料目录页：每格对齐，放不下的问题不出。
 - **4.4.3** 游戏资料按分组拆页：首页是 16 组的格子目录，每组一页，原来的问题链接照样能打开。
