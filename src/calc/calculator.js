@@ -1,6 +1,6 @@
 // 迷你量化计算器：给规划器生成输入（网页、命令行、测试都用它）。输出结构和 antian369/dsp-calc 的计算结果（produceUnits）对应。
 import { item, recipe as recipeOf, factory, RAW_ITEM_IDS, defaultRecipe, SPRAY_LEVELS, latZone } from '../gamedata.js';
-import { SORTER_SPEED } from '../plan/sorters.js';
+import { SORTER_SPEED } from '../rules/sorter.js';
 
 const idOrName = (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v);
 

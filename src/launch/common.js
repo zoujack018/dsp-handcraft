@@ -1,7 +1,8 @@
 // 弹射器阵列、发射井阵列共用：传送带 / 分拣器 / 物流站的编号、喷增产剂的倍数、选项整理、贪心放供电、外框上限、出建筑记录。
-import { stationSettings } from '../emit/blueprint.js';
+import { stationSettings } from '../rules/station.js';
 import { latZone } from '../gamedata.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
+import { SPRAY } from './specs.js';
 
 export const SUB = 2212;
 export const TESLA = 2201;
@@ -13,13 +14,7 @@ export const STATION_ID = { ils: 2104, pls: 2103 };
 export const PRO = [null, 1141, 1142, 1143]; // 增产剂 Mk.I~III
 export const SPRAYS = [0, 12, 24, 60]; // 一个增产剂喷几次
 
-/** 喷增产剂：速度、工作功率的倍数（Mk.I/II/III 加速 25/50/100%，耗电 +30/70/150%） */
-export const SPRAY = [
-  { name: '不喷', speed: 1, power: 1 },
-  { name: '增产剂 Mk.I', speed: 1.25, power: 1.3 },
-  { name: '增产剂 Mk.II', speed: 1.5, power: 1.7 },
-  { name: '增产剂 Mk.III', speed: 2, power: 2.5 },
-];
+export { SPRAY }; // 喷增产剂的速度、功率倍数，表在 specs.js（网页后台一开就要）
 
 /** 生成器左栏和顶上的选项：没给的照 defaults，再把每样夹到合法的值 */
 export function optionsOf(defaults, o) {

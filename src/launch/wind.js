@@ -8,13 +8,13 @@
 // 发电：每台 300 kW × 星球的风能利用率（游戏代码 PowerGeneratorComponent.EnergyCap_Wind = 风能 × genEnergyPerTick），昼夜、位置都不变。
 // 风机自己是电线杆（连接 16.5 m、覆盖 7.7 m），隔 10.5 m 连成一张网，挨着你的电网贴上就接上。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
-import { CELL_M } from '../plan/power.js';
+import { GAME_VERSION, CELL_M } from '../gamedata.js';
 import { fits, zoneOpt, zoneNote } from './common.js';
+import { WIND_MW } from './specs.js';
 
 const WIND = 2203;
 const WIND_MODEL = 53;
-export const WIND_MW = 0.3;
+export { WIND_MW }; // 每台多少 MW，数在 specs.js（网页后台一开就要）
 /** 两台风机中心距下限（格）：10.5 m */
 export const WIND_GAP = 10.5 / CELL_M;
 const LINK = 16.5 / CELL_M;

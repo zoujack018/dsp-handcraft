@@ -405,7 +405,8 @@ function searchSetup(graph, routeOptions) {
     stations: ts && routeOptions.stationHoles ? stationEstimate(graph, routeOptions) : 0,
     gapsOn: ts && routeOptions.power === 'tesla', // 供电缝（typeset.js 的 gapChunk）
     // 目标长宽比（排版内核用，见 typeset.js 的 widthRange）
-    aspect: ts ? routeOptions.aspectTarget ?? null : null,
+    // 直接给行宽（routeOptions.rowWidth，跨线的两块排成一样长）时按行宽，优先于长宽比
+    aspect: ts ? (routeOptions.rowWidth > 0 ? { width: routeOptions.rowWidth } : routeOptions.aspectTarget ?? null) : null,
     // 细长硬罚分开着（layout/shared.js 的 lankyHardOn）：两种内核的初始解都去掉注定细长的行宽
     lanky: lankyHardOn(routeOptions),
   };

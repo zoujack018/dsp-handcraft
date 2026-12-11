@@ -21,33 +21,18 @@
 //   喷增产剂：能增产的燃料（煤、精炼油、氢、液氢燃料棒、氘核燃料棒……）每台多发 12.5% / 20% / 25%，烧燃料的速度不变；
 //   反物质、奇异湮灭燃料棒只能加速：功率和烧燃料都 ×1.25 / 1.5 / 2。喷涂机骑在站口后面那段带上，增产剂带照弹射器阵列。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
-import { powerReach, CELL_M } from '../plan/power.js';
-import { SORTER_SPEED } from '../plan/sorters.js';
+import { GAME_VERSION, CELL_M } from '../gamedata.js';
+import { powerReach } from '../rules/power.js';
+import { SORTER_SPEED } from '../rules/sorter.js';
 import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, records, zoneOpt, zoneNote } from './common.js';
 import { BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation, SORTER_HW, SORTER_TRIM } from './check.js';
 import { STATION_PORT_AT } from '../rules/station.js';
+import { FUELS, GENS } from './specs.js';
 
-/** 燃料：热值（MJ）、能不能增产（反物质、奇异湮灭燃料棒只能加速）、人造恒星烧它功率翻倍（游戏数据 HeatValue、Productive，PowerGeneratorComponent） */
-export const FUELS = {
-  1006: { name: '煤矿', mj: 2.7, productive: true },
-  1109: { name: '高能石墨', mj: 6.75, productive: true },
-  1114: { name: '精炼油', mj: 4.5, productive: true },
-  1120: { name: '氢', mj: 9, productive: true },
-  1801: { name: '液氢燃料棒', mj: 54, productive: true },
-  1802: { name: '氘核燃料棒', mj: 600, productive: true },
-  1803: { name: '反物质燃料棒', mj: 7200, productive: false },
-  1804: { name: '奇异湮灭燃料棒', mj: 72000, productive: false, double: true },
-};
 /** 增产剂让能增产的燃料多发多少（incTableMilli，Mk.I~III） */
 export const EXTRA = [0, 0.125, 0.2, 0.25];
 
-/** 三种发电建筑：发电、烧燃料的功率（MW）、能烧的燃料（第一种是默认）、电线杆连接 / 覆盖（m）、排法、建造盒东西宽（米折成赤道的格） */
-export const GENS = {
-  2204: { id: 2204, model: 54, name: '火力发电厂', mw: 2.16, burn: 2.7, fuels: [1006, 1109, 1114, 1120, 1801], link: 11.75, cover: 4.5, geo: 'chain', width: 6.604 },
-  2211: { id: 2211, model: 118, name: '微型聚变发电站', mw: 15, burn: 15, fuels: [1802], link: 11.75, cover: 4.5, geo: 'chain', width: 6.604 },
-  2210: { id: 2210, model: 56, name: '人造恒星', mw: 72, burn: 72, fuels: [1803, 1804], link: 15, cover: 5, geo: 'star', width: 6.844 },
-};
+export { FUELS, GENS }; // 两张表在 specs.js（网页后台一开就要）
 
 /** 各口在朝向 0 时离中心的位置 [东, 北]（格；东西那一维是米折成赤道的格） */
 const SLOT_POSE = {

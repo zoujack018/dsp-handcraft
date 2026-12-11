@@ -11,9 +11,9 @@
 //   所以范围图连通就是一张网（推断：来自代码）。供电点比地面高 h 时距离按半径 (200.2 + h) / 200.2 放大（行星半径 200 m）。
 // 东西向的格子离开赤道变窄，按「建设纬度」那一片最窄的格（ew）查碰撞、按最宽的格（1）查连网。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
-import { CELL_M } from '../plan/power.js';
+import { GAME_VERSION, CELL_M } from '../gamedata.js';
 import { fits, zoneOpt, zoneNote } from './common.js';
+import { POLE_WORK_MW, POLE_IDLE_MW } from './specs.js';
 
 const PLANET_R = 200.2; // 行星半径 200 m + 建筑底面离地 0.2 m
 const POWER_GAP = 3.5 / CELL_M; // PowerTooClose：两座电线杆中心距下限（格）
@@ -39,8 +39,7 @@ export const ACC_OUT_MW = 2.25;
 // 机甲拿到的是两者之差（PowerSystem：requiredEnergy − idleEnergyPerTick）。覆盖 6.5 m。
 // 充电范围（PowerSystem.GameTick）：机甲投到地面（半径 200.2），塔的供电点 × 0.988，覆盖 < 9 m 时 +2.01 m 当半径 r，
 //   距离 d ≤ r 才充，比例 min(1, (r² − d²) / 3r)；机甲电量 90% 以下满速（再往上按 ((1 − 电量比) × 10)^0.75 减）。
-export const POLE_WORK_MW = 4.8;
-export const POLE_IDLE_MW = 0.09;
+export { POLE_WORK_MW, POLE_IDLE_MW }; // 无线输电塔用电，数在 specs.js（网页后台一开就要）
 export const POLE_MW = POLE_WORK_MW - POLE_IDLE_MW;
 const POLE_R = 6.5 + 2.01;
 // 太阳能板：每块 360 kW × 行星的光能利用率 × min(1, max(0, 2.5·cos θ + 0.8572445))（PowerGeneratorComponent.EnergyCap_PV，同 solar.js）

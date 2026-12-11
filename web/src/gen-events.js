@@ -5,8 +5,10 @@ import { changedKeys } from './telemetry.js';
 const ARRAYS = new Set(['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'fuel', 'wind']);
 const num = (v) => (Number.isFinite(v) ? v : null);
 
-/** 后台排出来的一张（有带、一塔一物、各种阵列）→ result；数照标题栏、图纸参数（fillSheetStats、fillTitleBlock） */
+/** 后台排出来的一张（有带、一塔一物、各种阵列、跨线图）→ result；数照标题栏、图纸参数（fillSheetStats、fillTitleBlock） */
 export function planResult(d) {
+  // 跨线图（worker.js 的 crossRun）：宽记线南那块的，长记两块加起来的
+  if (d.cross) return { w: num(d.cross.south.x), h: num(d.cross.south.y + d.cross.north.y), util: null, belts: null, stations: Array.isArray(d.stationCfg) ? d.stationCfg.length : null, warn: 0, threads: num(d.threads), layout: 'cross' };
   const m = d.metrics ?? {};
   const ok = !!(d.feasible && d.check?.ok);
   const warn = ok ? 0 : (d.check?.errors?.length ?? 0) + (d.penalties?.length ?? 0) + (d.validate?.errors?.length ?? 0);

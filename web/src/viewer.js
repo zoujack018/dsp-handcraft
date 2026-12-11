@@ -26,6 +26,12 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     svg.setAttribute('viewBox', `${camera.x - width / 2} ${camera.y - height / 2} ${width} ${height}`);
     svg.style.width = `${box.clientWidth}px`;
     svg.style.height = `${box.clientHeight}px`;
+    // 图纸外面的淡格子跟着图走（样式在模板的 .drawing）：一条线落在图上 5 格的整数倍上，格子小于 10 像素时改成 25 格
+    let step = 5;
+    while (step * scale < 10) step *= 5;
+    box.style.setProperty('--gs', `${step * scale}px`);
+    box.style.setProperty('--gx', `${-(camera.x - width / 2) * scale}px`);
+    box.style.setProperty('--gy', `${-(camera.y - height / 2) * scale}px`);
     onZoom(Math.round(camera.zoom * 100));
   }
   function fit() {
@@ -134,7 +140,11 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
       }
     },
     fit, zoomBy, refresh,
-    reset() { camera = null; svg = null; },
+    reset() {
+      camera = null;
+      svg = null;
+      for (const k of ['--gs', '--gx', '--gy']) box.style.removeProperty(k); // 没有图了：外面的格子回到 24 像素
+    },
     /** 整张图的取景（attach 时 SVG 原来的 viewBox，缩放、平移改的不算）；没有图时 null。下载图片用 */
     fullBox: () => (svg && base ? { ...base } : null),
   };

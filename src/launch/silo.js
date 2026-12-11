@@ -25,10 +25,11 @@
 //     都要盖住每台井、每个分拣器（取料那头）、物流站、喷涂机，彼此连得上。
 //   喷增产剂：站口那条带上 x=6 骑一台喷涂机，站南面东边的口（8 号）出增产剂带绕到喷涂机背后那格上方第 1 层断头（同弹射器阵列）。
 import { toStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
-import { powerReach } from '../plan/power.js';
+import { GAME_VERSION } from '../gamedata.js';
+import { powerReach } from '../rules/power.js';
 import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, fits, records, zoneOpt, zoneNote } from './common.js';
 import { STATION_PORT_AT } from '../rules/station.js';
+import { SILO_WORK_MW, SILO_IDLE_MW } from './specs.js';
 
 const SILO = 2312;
 const ROCKET = 1503;
@@ -54,8 +55,8 @@ const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4
 const SORTER = { len: 3, reach: 3.104 }; // 分拣器从带子那格伸出去 3.104 格（原图）
 
 const BASE_RATE = 5; // 每台每分钟（充能 480 帧 + 冷却 240 帧）
-export const WORK_MW = 18; // 工作功率（300000 J/帧）
-export const IDLE_MW = 0.06;
+export const WORK_MW = SILO_WORK_MW; // 工作功率、待机功率的数在 specs.js（网页后台一开就要）
+export const IDLE_MW = SILO_IDLE_MW;
 export const perSilo = (spray = 3) => BASE_RATE * SPRAY[spray].speed;
 
 const DEFAULTS = { spray: 3, belt: 3, sorter: 2013, station: 'ils', pile: 4, power: 'tesla', zone: 'equator', warper: false, maxWidth: null, maxHeight: null, maxAspect: null };

@@ -40,7 +40,7 @@ export const ABOUT = {
         },
         {
           q: '蓝图能贴在星球的什么位置？',
-          a: ['左栏「建设纬度」默认「赤道」，间距只适合贴在赤道附近。要贴到别的纬度，选「高纬度」再生成：南北纬 64.8° 以内都能贴，极地不行。比纬度带高的蓝图跨不过格子数变化的分割线。'],
+          a: ['左栏「建设纬度」默认「赤道」，间距只适合贴在赤道附近。要贴到别的纬度，选「高纬度」再生成：南北纬 64.8° 以内都能贴，极地不行。高纬度排出来太高（超过 50 行）的，会压扁一点；压不了就分成两块，跨 46.8° 线贴，贴的时候吸在线上。'],
         },
         {
           q: '贴的时候游戏说设施数量超了怎么办？',
@@ -103,7 +103,7 @@ export const ABOUT = {
         },
         {
           q: 'Where on the planet can I paste it?',
-          a: ['"Build latitude" in the left panel defaults to "Equator", whose spacing only fits near the equator. To paste elsewhere, pick "High latitude" before you generate: it fits anywhere within 64.8° N/S, but not the polar caps. A blueprint taller than a latitude band cannot cross a line where the cell count changes.'],
+          a: ['"Build latitude" in the left panel defaults to "Equator", whose spacing only fits near the equator. To paste elsewhere, pick "High latitude" before you generate: it fits anywhere within 64.8° N/S, but not the polar caps. At high latitude, a layout taller than 50 rows is squeezed a little; if that does not work, it is split into two parts pasted across the 46.8° line, snapping to the line.'],
         },
         {
           q: 'The game says the blueprint has too many facilities. What now?',
@@ -251,7 +251,14 @@ export const ABOUT = {
         { q: '找到的种子怎么用？', a: ['开新游戏时，把种子改成这 8 位数字，恒星数和资源倍率填成和这里一样。'] },
         { q: '能看到什么？', a: ['每颗恒星的类型和距离，每颗行星的类型、有没有潮汐锁定。', '最近的 O 型星、蓝巨星、黑洞、中子星、白矮星。', '八种珍奇各自最近在哪颗星。'] },
         { q: '八种珍奇是哪些？', a: ['可燃冰、金伯利矿石、分形硅石、有机晶体、光栅石、刺笋结晶、单极磁石、硫酸。'] },
-        { q: '怎么找想要的种子？', a: ['在「找种子」里勾条件，点「往后找」。', '它从现在这个种子往后一个个试，找到的列在下面，点一下就能看。', '一次最多列 50 个，再点接着找。'] },
+        {
+          q: '为什么看 6 ly 和 12 ly？',
+          a: [
+            '6 ly：宇宙探索 3 级就能看到机甲 6 ly 内星系的储量和珍奇。离得近，运输船来回也快。',
+            '12 ly：单极磁石只在中子星、黑洞的星系里，64 颗恒星的星区里最近的一般在 20 ly 左右。玩家挑好种子，常要它在 12 ly 内。',
+          ],
+        },
+        { q: '怎么找想要的种子？', a: ['在「找种子」里勾条件，点「往后找」。', '它从现在这个种子往后一个个试，找到的列在下面，点一下就能看。', '一次最多列 10 个，再点接着找。'] },
         { q: '和游戏里一样吗？', a: ['恒星、行星、有没有珍奇，和游戏算出来的一样。', '矿有多少没算，黑雾没算。'] },
         { q: '怎么发给别人？', a: ['点「分享」复制链接，别人打开就是同一个星区。'] },
         { q: '数据会上传吗？', a: ['不会，都在你自己的浏览器里算。'] },
@@ -271,7 +278,14 @@ export const ABOUT = {
         { q: 'How do I use a seed I found?', a: ['When you start a new game, set the seed to these 8 digits and use the same star count and resource multiplier as here.'] },
         { q: 'What can I see?', a: ['The type and distance of every star, and for every planet its type and whether it is tidally locked.', 'The nearest O-type star, blue giant, black hole, neutron star and white dwarf.', 'Which star has the nearest source of each rare resource.'] },
         { q: 'Which are the eight rare resources?', a: ['Fire Ice, Kimberlite Ore, Fractal Silicon, Organic Crystal, Grating Crystal, Stalagmite Crystal, Unipolar Magnet and Sulfuric Acid.'] },
-        { q: 'How do I find the seed I want?', a: ['Tick conditions under "Find seeds" and click "Find more".', 'It tries seeds one by one from the current one and lists the matches below. Click one to view it.', 'Each click lists up to 50. Click again to keep going.'] },
+        {
+          q: 'Why 6 ly and 12 ly?',
+          a: [
+            '6 ly: Universe Exploration level 3 shows the veins and rare resources of every system within 6 ly of your mecha. Close systems also mean short trips for logistics vessels.',
+            '12 ly: Unipolar Magnet only appears in neutron star and black hole systems, and in a 64-star cluster the nearest one is usually about 20 ly away. Players picking a good seed often want it within 12 ly.',
+          ],
+        },
+        { q: 'How do I find the seed I want?', a: ['Tick conditions under "Find seeds" and click "Find more".', 'It tries seeds one by one from the current one and lists the matches below. Click one to view it.', 'Each click lists up to 10. Click again to keep going.'] },
         { q: 'Is it the same as in the game?', a: ['Stars, planets and which rare resources exist match what the game generates.', 'Vein amounts and the Dark Fog are not worked out.'] },
         { q: 'How do I send it to someone?', a: ['Click "Share" to copy a link. Whoever opens it sees the same cluster.'] },
         { q: 'Is anything uploaded?', a: ['No. Everything is worked out in your own browser.'] },

@@ -11,8 +11,8 @@ import { TEMPLATE } from './template.js';
 import { collisions } from './compact.js';
 import { checkArray, SPRAY } from './array.js';
 import { flowCheck, loopYield, maxTowersPerBelt } from './flow.js';
-import { powerReach, CELL_M } from '../plan/power.js';
-import { latZone } from '../gamedata.js';
+import { powerReach } from '../rules/power.js';
+import { latZone, CELL_M } from '../gamedata.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 
 const ST = 2104, FRAC = 2314, PILER = 2040, COATER = 2313, TESLA = 2201, BELT = 2003;
@@ -460,7 +460,7 @@ function finish(bp, name) {
   out.cursorOffset = { x: Math.floor(W / 2), y: Math.floor(Hh / 2) };
   out.areas = [{ ...T0.areas[0], size: { x: W, y: Hh } }];
   const fr = B.filter((b) => b.itemId === FRAC).length;
-  out.header = { ...T0.header, icons: [D, FRAC, 0, 0, 0], time: new Date('2026-10-30T12:00:00Z'), shortDesc: name ?? `重氢分馏 ${fr} 塔`, desc: `${W}×${Hh} 格；分馏塔 ${fr} 座。dsp-handcraft 退火排法生成` };
+  out.header = { ...T0.header, icons: [D, FRAC, 0, 0, 0], time: new Date(), shortDesc: name ?? `重氢分馏 ${fr} 塔`, desc: `${W}×${Hh} 格；分馏塔 ${fr} 座。dsp-handcraft 退火排法生成` };
   const ground = new Set();
   for (const b of B) {
     const o = b.localOffset[0], h = b.itemId === ST ? 3 : b.itemId === FRAC ? 1 : 0;

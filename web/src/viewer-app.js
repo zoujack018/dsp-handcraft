@@ -822,7 +822,7 @@ showEmpty();
   };
   probe.src = `${ICONS}iron-ore.png`;
 }
-// 从蓝图生成器的工具菜单过来的：带着那边现在这张蓝图（app.js 放在 sessionStorage 的 dsphc-view-bp，取了就删）
+// 从蓝图生成器页头的「蓝图预览器」过来的：带着那边现在这张蓝图（app.js 放在 sessionStorage 的 dsphc-view-bp，取了就删）
 try {
   const carried = sessionStorage.getItem('dsphc-view-bp');
   if (carried) {

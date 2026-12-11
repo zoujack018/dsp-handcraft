@@ -132,6 +132,17 @@ export default {
   '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': 'Sorter {0} is too steep: ends differ by {1} levels, {2}° > {3}° (the game reports "Too steep"; tested: a length-1 sorter from a belt at 0.5 levels to an assembler turns red)',
   '有 {0} 根分拣器接在高处的带子上，赤道上不超过 {1}°，离赤道远、东西向的格子变窄（或整张转 90° 贴）时可能太斜贴不上（如分拣器 {2}；实测低纬度 D1 D4 D6 D11 D13 变红）': '{0} sorters connect to raised belts: at most {1}° on the equator, but away from the equator, where east-west cells get narrower (or if the whole blueprint is pasted turned 90°), they may be too steep to paste (e.g. sorter {2}; tested at low latitude: D1 D4 D6 D11 D13 turned red)',
   '分拣器 {0} 与 {1} 在 {2} 接到同一格或交叉，会碰撞': 'Sorters {0} and {1} connect to the same cell or cross at {2}, they will collide',
+  // 分拣器两头跨的格数按当地格宽算，东西向的离赤道越远越短（check.js 的 sorterSpan，game-rules 第 64 条）
+  '分拣器 {0} 太近：两头只跨 {1} 格（游戏要 {2}）': 'Sorter {0} is too close: its ends span only {1} cells (the game needs {2})',
+  '分拣器 {0} 在{1}最窄的格上太近：两头只跨 {2} 格（游戏要 {3}，东西向的格子变窄、槽位的米数不变）': 'Sorter {0} is too close on the narrowest cells of the {1} zone: its ends span only {2} cells (the game needs {3}; east-west cells get narrower, but slot distances in meters stay the same)',
+  '有 {0} 根东西向的分拣器在赤道上够长，离赤道远、东西向的格子变窄（或整张转 90° 贴）时两头跨的格数不够，游戏报「太近」、整张贴不下（如分拣器 {1}；游戏代码，game-rules 第 64 条）': '{0} east-west sorters are long enough on the equator, but away from the equator, where east-west cells get narrower (or if the whole blueprint is pasted turned 90°), their ends span too few cells: the game reports "Too close" and the blueprint cannot be pasted (e.g. sorter {1}; from the game code, game-rules #64)',
+  // 同向的两根从两边伸到带子上：{4} 是「东西」「南北」，单拿出来会和「东西」（物品）混，所以照两个方向各写一条整句（不带 {4} 的那条只给工具认）
+  '分拣器 {0} 与 {1} 从两边伸到 {2}={3} 的带子，东西只错开 {4} 格（不到 {5}），会碰撞': 'Sorters {0} and {1} reach the belt at {2}={3} from opposite sides, only {4} cells apart east-west (under {5}), so they collide',
+  '分拣器 {0} 与 {1} 从两边伸到 {2}={3} 的带子，南北只错开 {4} 格（不到 {5}），会碰撞': 'Sorters {0} and {1} reach the belt at {2}={3} from opposite sides, only {4} cells apart north-south (under {5}), so they collide',
+  '分拣器 {0} 与 {1} 从两边伸到 {2}={3} 的带子，东西写的错开 {4} 格，贴下去跟着槽位挪、最近只隔 {5} m（两根要 {6} m），会碰撞': 'Sorters {0} and {1} reach the belt at {2}={3} from opposite sides, {4} cells apart east-west as written; once pasted they move with their slots to only {5} m apart (two need {6} m), so they collide',
+  '分拣器 {0} 与 {1} 从两边伸到 {2}={3} 的带子，南北写的错开 {4} 格，贴下去跟着槽位挪、最近只隔 {5} m（两根要 {6} m），会碰撞': 'Sorters {0} and {1} reach the belt at {2}={3} from opposite sides, {4} cells apart north-south as written; once pasted they move with their slots to only {5} m apart (two need {6} m), so they collide',
+  '分拣器 {0} 与 {1} 从两边伸到 {2}={3} 的带子，{4}只错开 {5} 格（不到 {6}），会碰撞': 'Sorters {0} and {1} reach the belt at {2}={3} from opposite sides, only {5} cells apart {4} (under {6}), so they collide',
+  '分拣器 {0} 与 {1} 从两边伸到 {2}={3} 的带子，{4}写的错开 {5} 格，贴下去跟着槽位挪、最近只隔 {6} m（两根要 {7} m），会碰撞': 'Sorters {0} and {1} reach the belt at {2}={3} from opposite sides, {5} cells apart {4} as written; once pasted they move with their slots to only {6} m apart (two need {7} m), so they collide',
   '有储物仓往带上放料，但没设过滤或配送器，不知道放的是什么': 'A storage puts items on a belt but has no filter or distributor set, so the item is unknown',
   '有传送带同时承载 {0}（应为单品带）': 'A belt carries {0} at once (should carry a single item)',
   '工厂 {0} 没有配方': 'Factory {0} has no recipe',
@@ -210,4 +221,7 @@ export default {
   '{0} ({1},{2}) 压在 ({3},{4}) 的建筑或带子上': '{0} ({1},{2}) overlaps a building or belt at ({3},{4})',
   '{0} ({1},{2}) 出界': '{0} ({1},{2}) is out of bounds',
   '{0} 个工厂/分拣器不在{1}覆盖范围内（如 {2} @ {3},{4}）': '{0} factories/sorters are outside {1} coverage (e.g. {2} @ {3},{4})',
+
+  // web/src/parts-lazy.js
+  '请重试': 'Please try again',
 };

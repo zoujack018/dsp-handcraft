@@ -9,9 +9,13 @@
 //     抬升、落下都这样，带子在游戏里看起来是一根往前走的直的垂直带（往去路方向错开的话，画出来是折返的）。
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { toStr } from '../vendor/codec/parser.js';
-import { BELT_IDS, realItem, slotPoint, LEVEL_M, BELT_LINK_M } from '../gamedata.js';
-import { coaterYaw } from '../plan/addons.js';
+import { BELT_IDS, realItem, slotPoint, LEVEL_M, BELT_LINK_M, GAME_VERSION } from '../gamedata.js';
+import { coaterYaw } from '../rules/coater.js';
+import { stationSettings } from '../rules/station.js';
+import { chainTiles } from '../model/layout.js';
 import { rotateBlueprint } from './rotate.js';
+
+export { GAME_VERSION, stationSettings, chainTiles }; // 旧路径：现在在 gamedata.js、rules/station.js、model/layout.js
 
 const TEMPLATE = new Map(Object.values(buildingsData.buildings).map((b) => [b.itemId, b]));
 // 自动集装机不在 antian 的模板里，照参考蓝图（分馏阵列）补上（modelIndex 257，口位 14/15 和别的设备一样）
@@ -28,101 +32,6 @@ const fresh = (itemId) => {
 };
 const HEADING = { E: 90, W: 270, N: 0, S: 180 };
 const LIFT_SHIFT = 0.0016;
-export const GAME_VERSION = '0.10.32.25552';
-
-const range = (from, to) => {
-  const out = [];
-  const step = from <= to ? 1 : -1;
-  for (let x = from; step > 0 ? x <= to : x >= to; x += step) out.push(x);
-  return out;
-};
-
-/**
- * 一种物品的整条带子，按流向列出每一格 [x, y, z]。劈开的段里死胡同那一半单独成链。
- * @returns {{main: number[][], extra: number[][][], inPort: boolean, outPort: boolean}}
- */
-export function chainTiles(layout, chain) {
-  const main = [];
-  const extra = [];
-  let inPort = false;
-  let outPort = false;
-  let inStation = null; // 原料从物流站的哪个口出来：{k, slot}
-  let outStation = null; // 成品进物流站的哪个口
-  for (const part of chain.parts) {
-    if (part.gap != null) {
-      // 研究站夹带（plan/layout/belts.js 的 labGaps）：两台研究站中间那一列，从带头往北到带尾（原地升起那格）
-      const g = layout.labGaps[part.gap];
-      for (let y = g.y0; y <= g.y1; y++) main.push([g.x, y, 0]);
-      continue;
-    }
-    if (part.leg != null) {
-      const l = layout.legs[part.leg];
-      if (l.kind === 'in') {
-        inPort = true;
-        // 物流站：先是站口那两节短带（从站往外），再到走廊里的出入口格
-        if (l.stub) {
-          main.push(...l.stub);
-          inStation = l.station;
-        }
-        if (l.pre) main.push(...l.pre); // 边缘入口往外接出去的几节（给喷涂机腾地方，见 plan/addons.js）
-        if (!l.direct) main.push([l.edge, l.py, 0]);
-        main.push(...l.cells);
-      } else if (l.kind === 'out') {
-        outPort = true;
-        main.push(...l.cells);
-        if (!l.direct) main.push([l.edge, l.py, 0]);
-        if (l.post) main.push(...l.post); // 出口往外多接的一节（边上被别的带压着时，plan/index.js 的 extendCrossedPorts）
-        if (l.stub) {
-          main.push(...l.stub.slice().reverse());
-          outStation = l.station;
-        }
-      } else {
-        main.push(...l.cells);
-      }
-      continue;
-    }
-    const s = layout.segments[part.seg];
-    if (s.split == null) {
-      const xs = s.dir > 0 ? range(s.a, s.b) : range(s.b, s.a);
-      main.push(...xs.map((x) => [x, s.y, 0]));
-    } else {
-      const left = s.split > s.a ? range(s.split - 1, s.a).map((x) => [x, s.y, 0]) : [];
-      const right = range(s.split, s.b).map((x) => [x, s.y, 0]);
-      if (s.cont === 'L') {
-        main.push(...left);
-        if (right.length) extra.push(right);
-      } else if (s.cont === 'R') {
-        main.push(...right);
-        if (left.length) extra.push(left);
-      } else {
-        if (left.length) extra.push(left);
-        if (right.length) extra.push(right);
-      }
-    }
-  }
-  return { main, extra, inPort, outPort, inStation, outStation };
-}
-
-/**
- * 物流站整站的设置（游戏里「物流站设置」那几项，蓝图里都有）：只留认识的、在游戏范围里的。单位同 codec 解出来的：
- * 最大充能功率 MW（星际站 30~300）、运输机最远路程 °（20~180）、运输船最远路程 光年（1~60，10000 是无限）、曲速启用路程 AU（0.5~60）、
- * 运输机 / 运输船起送量 %（1~100）、轨道采集器、翘曲器必备
- */
-const STATION_RANGES = {
-  ils: { workEnergyPerTick: [30, 300], tripRangeOfDrones: [20, 180], tripRangeOfShips: [1, 60], warpEnableDistance: [0.5, 60], deliveryAmountOfDrones: [1, 100], deliveryAmountOfShips: [1, 100] },
-  pls: { workEnergyPerTick: [6, 60], tripRangeOfDrones: [20, 180], deliveryAmountOfDrones: [1, 100] },
-};
-export function stationSettings(x, type = 'ils') {
-  const pls = type === 'pls' || type === 2103;
-  const out = {};
-  for (const [k, [lo, hi]] of Object.entries(STATION_RANGES[pls ? 'pls' : 'ils'])) {
-    const v = Number(x?.[k]);
-    if (k === 'tripRangeOfShips' && v === 10000) out[k] = v;
-    else if (Number.isFinite(v) && v >= lo && v <= hi) out[k] = v;
-  }
-  if (!pls) for (const k of ['includeOrbitCollector', 'warperNecessary']) if (typeof x?.[k] === 'boolean') out[k] = x[k];
-  return out;
-}
 
 /**
  * @param graph 生产图
@@ -409,7 +318,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
     so.parameters = { length: s.length };
     add(so);
   }
-  // 研究站夹带的侧面分拣器（plan/layout/belts.js 的 labGaps）：横着、长 1，从研究站左右两侧的槽位往夹带那一列放产物，
+  // 研究站夹带的侧面分拣器（plan/layout/belts.js 的 labGaps）：横着、长 1（窄格的纬度区长 2），从研究站左右两侧的槽位往夹带那一列放产物，
   // 整根对齐槽位的 y，带子那头在夹带那一列（照参考蓝图 test/fixtures/ref-lab-collider.bp.txt）
   for (const g of layout.labGaps || []) {
     for (const t of g.taps) {
@@ -424,7 +333,8 @@ export function emitBlueprint(graph, layout, opt = {}) {
       const [dx, dy] = p.g.slotPos[t.slot];
       const so = fresh(sorterId);
       const edgePt = { x: t.cx + dx + ox, y: cy + dy + oy, z: 0 };
-      const beltPt = { x: g.x + ox, y: cy + dy + oy, z: 0 };
+      // 带子那头离研究站中心 gapReach 格（窄格的纬度区往外多伸一点，跨的当地格数够 0.88、长度还是 1，gamedata.js 的 labSide）
+      const beltPt = { x: t.cx + Math.sign(g.x - t.cx) * (p.g.gapReach ?? Math.abs(g.x - t.cx)) + ox, y: cy + dy + oy, z: 0 };
       so.localOffset = [edgePt, beltPt];
       so.inputObjIdx = factoryB.index;
       so.inputFromSlot = t.slot;
@@ -432,7 +342,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
       so.outputToSlot = -1;
       so.filterId = realItem(g.itemId);
       so.yaw = beltPt.x > edgePt.x ? [90, 90] : [270, 270];
-      so.parameters = { length: 1 };
+      so.parameters = { length: Math.max(1, Math.min(3, Math.round(Math.abs(beltPt.x - edgePt.x)))) }; // 长 1；极地夹带离中心 4 格长 2（游戏贴图时按跨的当地格数重算）
       add(so);
     }
   }

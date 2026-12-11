@@ -246,6 +246,15 @@ function writeOldBuilding(w, b) {
 
 const START = 'BLUEPRINT:';
 const TIME_BASE = new Date(0).setUTCFullYear(1);
+/**
+ * 蓝图头里的时间：游戏复制蓝图时写 DateTime.Now 的 Ticks（电脑本地的钟点、不带时区，BlueprintData），蓝图详情里的「创建时间」原样显示。
+ * 所以写的时候按这台电脑的本地钟点（网页里就是玩家电脑的时间和时区），读的时候反过来。以前按世界标准时间写，中国玩家看到的早 8 小时
+ */
+const localTicks = (d) => (d.getTime() - d.getTimezoneOffset() * 60000 - TIME_BASE) * 10000;
+const fromLocalTicks = (ticks) => {
+  const wall = TIME_BASE + ticks / 10000;
+  return new Date(wall + new Date(wall).getTimezoneOffset() * 60000);
+};
 
 /**
  * 解开蓝图字符串。raw：另外给解压后的建筑数据 raw（Uint8Array）和每座建筑几样东西在里面的字节位置 at（各一个数组，下标同 buildings）：
@@ -260,7 +269,7 @@ export function fromStr(str, { raw = false } = {}) {
   const header = {
     layout: parseInt(cells[1]),
     icons: cells.slice(2, 7).map((s) => parseInt(s)),
-    time: new Date(TIME_BASE + parseInt(cells[8]) / 10000),
+    time: fromLocalTicks(parseInt(cells[8])),
     gameVersion: cells[9],
     shortDesc: decodeURIComponent(cells[10]),
     desc: decodeURIComponent(cells[11]),
@@ -299,7 +308,7 @@ export function withData(str, bytes) {
 function encode(bp, size, write, paramsOf) {
   let text = `${START}0,${bp.header.layout},`;
   for (const i of bp.header.icons) text += `${i},`;
-  text += `0,${(new Date(bp.header.time).getTime() - TIME_BASE) * 10000},${bp.header.gameVersion},${encodeURIComponent(bp.header.shortDesc)},${encodeURIComponent(bp.header.desc)}"`;
+  text += `0,${localTicks(new Date(bp.header.time))},${bp.header.gameVersion},${encodeURIComponent(bp.header.shortDesc)},${encodeURIComponent(bp.header.desc)}"`;
   // 字节数：头 28、区域个数 1、每个区域 14、建筑个数 4，每座 81 加 size、参数
   let bytes = 28 + 1 + 14 * bp.areas.length + 4 + 81 * bp.buildings.length;
   for (const b of bp.buildings) {

@@ -238,6 +238,22 @@ function makeCellsFor(c) {
     const shadow = [];
     const r = { cells, shadow, rise: null, drop: null, pre: NO_CELLS, post: NO_CELLS, varies: false };
     if (leg.direct) return r;
+    if (leg.seam != null) {
+      // 通到线边的高架（layout/belts.js 的 toSeam）：段的端头升起，沿段那一行走到竖直列 leg.edge，竖着走到块靠线那一行（leg.py）停在高处
+      if (leg.kind === 'out') {
+        const s = segments[leg.from];
+        runX(cells, s.exitX + s.dout, leg.edge, s.dout, s.y, L);
+        pastY(cells, s.y, leg.py, leg.edge, L);
+        ramp(r, L, s.exitX, s.y, cells[0][0], cells[0][1]);
+      } else {
+        const s = segments[leg.to];
+        runY(cells, leg.py, s.y, Math.sign(s.y - leg.py), leg.edge, L);
+        runX(cells, leg.edge + s.dir, s.entryX - s.dir, s.dir, s.y, L);
+        const last = cells[cells.length - 1];
+        ramp(r, L, last[0], last[1], s.entryX, s.y, 1);
+      }
+      return r;
+    }
     if (leg.kind === 'in') {
       const s = segments[leg.to];
       const d = Math.sign(s.entryX - leg.edge) || s.dir;

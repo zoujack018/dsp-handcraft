@@ -1,7 +1,7 @@
 // 给页面的精简绘图模型（不带 Map 和循环引用）。最终结果和实时预览的快照（搜索中的布局，还没接物流站、供电）
 // 都用它转成同一种模型，页面同一套 drawingSvg 来画。
 import { ITEMS, slotPoint, baseItem, recipe as recipeOf } from '../../src/gamedata.js';
-import { chainTiles } from '../../src/emit/blueprint.js';
+import { chainTiles } from '../../src/model/layout.js';
 
 const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const SMALL = 'abcdefghijkmnpqrstuvwxyz'; // 不用 l、o，和数字 1、0 分不清

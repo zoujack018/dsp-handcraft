@@ -3,8 +3,10 @@
 // 气态巨星的格子：PlanetGen 里气态巨星 radius 80、scale 10，realRadius 800 m；格子 PlanetAuxData.mainGrid 的 segment = (int)(80/4 + 0.1)·4 = 80，
 //   赤道东西一圈 DetermineLongitudeSegmentCount(0, 80) = segmentTable[80] = 80 段 × 5 = 400 格（一格 0.9°，地面上约 12.6 m）。
 //   蓝图的格子坐标贴的时候按当地星球的 segment 换成经纬度（BlueprintUtils.RefreshBuildPreview），所以同一张图在气态巨星上一格是 0.9°。
-// 能不能贴：蓝图在气态巨星上能用（蓝图按钮只看 blueprintLimit，BuildTool_BlueprintPaste 对气态巨星有专门处理）；
-//   采集器要 planet.gasItems 不空，岩石星球上报「超出建造范围」（BuildTool_BlueprintPaste / BuildTool_Click 的 isCollectStation 那段）。
+// 能不能贴：不能。气态巨星上整个蓝图功能用不了（打开粘贴工具就把蓝图模式关掉，BuildTool_BlueprintPaste.DetermineActive、PlayerController；
+//   game-rules 第 64 条，2026/12/11 用户实测「气态行星无法使用蓝图」）。以前这里写的「能用」是错的。所以这一项不给蓝图（MANUAL），
+//   只给台数、位置示意和采集速度，玩家照图手放；蓝图字符串照旧生成，独立检查、模型、画图都照它（下面的间距、赤道、高度照游戏代码，手放时一样管用）。
+//   采集器要 planet.gasItems 不空，岩石星球上报「超出建造范围」（BuildTool_Click 的 isCollectStation 那段）。
 // 赤道：同一段里 cursorTarget（鼠标所在、对齐过格子的那一点）的 y 超出 ±0.1 m 就报「采集器只能在赤道上搭建」。看的是鼠标，不是每台的位置，
 //   所以图只有一行、鼠标点在这一行（cursorOffset.y = 0），贴的时候鼠标对准赤道，整圈就都在赤道上（RecalculateCursorPos 在只有一行时任何锚点都不挪行）。
 // 间距：采集器是星际站（prefab isStellar），两座星际站的位置（lpos，三维直线距离）平方 < 14297 报「运输站相隔太近」，即 119.57 m；
@@ -18,12 +20,14 @@
 //   化简：每台每秒采第 i 种 = gasSpeed_i × (8m − 30 MW / H)。gasSpeed 就是星球信息里「可采集 xx /s」那个数（UIPlanetDetail）。
 // 不接电：采集器的 prefab 没有耗电（items.json 工作功率 0 W），那 30 MW 从采到的气里扣（上式）。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
+import { GAME_VERSION } from '../gamedata.js';
 
 const COLLECTOR = 2105;
 const COLLECTOR_MODEL = 117;
 export const GAS_RADIUS = 800; // 气态巨星 realRadius（m）
 export const GAS_SEGMENT = 80; // 气态巨星的格子 segment
+/** 气态巨星上游戏不能用蓝图（第 64 条，12/11 实测）：网页这一项不给蓝图，照图手放 */
+export const MANUAL = '气态巨星上游戏不能用蓝图，照图手放。';
 export const GAS_RING = GAS_SEGMENT * 5; // 赤道一圈几格（400）
 const CELL_RAD = (2 * Math.PI) / GAS_RING;
 const LIFT_R = GAS_RADIUS * 1.025; // 采集器所在半径（m）
@@ -97,11 +101,10 @@ export function collectorRing({ count = null, title } = {}) {
     buildings: B,
   };
   const notes = [
+    MANUAL,
     `共 ${n} 台，绕赤道一整圈；一圈最多 ${MAX_COLLECTORS} 台。`,
-    '只能贴在气态巨星或冰巨星上。',
-    '鼠标对准赤道再贴。',
-    '贴的时候不要旋转。',
-    '这颗星上原有的轨道采集器先拆掉，不然离得近的贴不上。',
+    '只能放在赤道上。',
+    `相邻两台隔 ${COLLECTOR_PITCH} 格，再近游戏不让放。`,
     '不用接电。',
   ];
   const use = {
@@ -115,7 +118,7 @@ export function collectorRing({ count = null, title } = {}) {
     source: '游戏代码 PlanetTransport（collectionPerTick、collectSpeedRate）、UIPlanetDetail（「可采集」显示 gasSpeeds）；数据 data/Vanilla.json（Speed 8、WorkEnergyPerTick 500000）、Martin-Pitt/dsp-prod-ratios items.json（collectSpeed 8、热值）',
   };
   const legend = `图中是轨道采集器（画成方块），一行 ${n} 台绕赤道一整圈，没有带子、物流站。`;
-  return { str: toStr(bp), bp, width, height, units: n, count: n, max: MAX_COLLECTORS, gap, copies: 1, notes, use, legend, spray: 0, proPerMin: 0, power: '', station: null, sorter: 2013 };
+  return { str: toStr(bp), manual: MANUAL, bp, width, height, units: n, count: n, max: MAX_COLLECTORS, gap, copies: 1, notes, use, legend, spray: 0, proPerMin: 0, power: '', station: null, sorter: 2013 };
 }
 
 /**

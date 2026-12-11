@@ -1,5 +1,5 @@
 // 轨道：每个通道里地面段分到第几条轨道、按流量重排，再定各通道和工厂行的纵向位置
-import { SORTER_SPEED } from '../sorters.js';
+import { SORTER_SPEED } from '../../rules/sorter.js';
 import { TRACK_PERMS } from './shared.js';
 
 /** 热点里反复用的临时数组：长度不够时换一块更长的，各次调用共用（同一线程里 route() 不会重入，用完即弃） */

@@ -1,0 +1,39 @@
+第三方部分 / Third-party notices
+
+rust/ 里下面这几处照别人的代码移写，仍按它们原来的许可（rust/LICENSE 不改变这几处的条款）。
+The following parts of rust/ are adapted from third-party code and remain under their original licenses
+(rust/LICENSE does not change the terms that apply to them).
+
+1. crates/jsmath：exp、log、sin、cos、tan、asin、acos、atan、atan2（src/fdlibm.rs、src/trig.rs）照 V8 的 src/base/ieee754.cc 移写，
+   那份又改自 fdlibm；hypot（src/hypot.rs）照 V8 的 src/builtins/math.tq；round（src/num.rs）照 V8 的 Float64Round；
+   数转字符串（src/dtoa.rs）按 V8 src/numbers/conversions.cc 的输出写。
+   crates/jsmath: exp, log, sin, cos, tan, asin, acos, atan, atan2 (src/fdlibm.rs, src/trig.rs) are adapted from V8's
+   src/base/ieee754.cc, which is itself adapted from fdlibm; hypot (src/hypot.rs) follows V8's src/builtins/math.tq;
+   round (src/num.rs) follows V8's Float64Round; number-to-string (src/dtoa.rs) reproduces the output of V8's
+   src/numbers/conversions.cc.
+
+   V8 (https://v8.dev/), BSD 3-Clause License:
+
+   Copyright the V8 project authors. All rights reserved.
+   Redistribution and use in source and binary forms, with or without modification, are permitted provided that
+   the following conditions are met:
+     * Redistributions of source code must retain the above copyright notice, this list of conditions and the
+       following disclaimer.
+     * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+       following disclaimer in the documentation and/or other materials provided with the distribution.
+     * Neither the name of Google Inc. nor the names of its contributors may be used to endorse or promote
+       products derived from this software without specific prior written permission.
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+   WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+   PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY
+   DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+   PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+   CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+   OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+   fdlibm:
+
+   Copyright (C) 1993, 2004 by Sun Microsystems, Inc. All rights reserved.
+   Developed at SunSoft, a Sun Microsystems, Inc. business.
+   Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice
+   is preserved.

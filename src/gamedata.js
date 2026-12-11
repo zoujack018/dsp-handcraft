@@ -1,6 +1,10 @@
 // 游戏数据访问层：物品、配方、工厂。全部以 ID 为主键，名称只用于显示和输入。
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 
+/** 蓝图头里写的游戏版本（出的蓝图都写这个；游戏数据照的是这一版） */
+export const GAME_VERSION = '0.10.32.25552';
+export const WARPER = 1210; // 空间翘曲器
+
 /** 游戏数据里制造台名称带不间断空格（ ），统一成普通空格 */
 export const normName = (s) => String(s).replace(/ /g, ' ').trim();
 
@@ -247,6 +251,24 @@ const FACTORY_GEOMETRY = {
  */
 export const LAB_GAP = { left: 11, right: 4 };
 /**
+ * 研究站侧面分拣器（夹带，无带流里的侧面口也一样）在纬度区 zone 里怎么写（game-rules 第 64 条）。侧面槽离中心 1.844 格（2.32 m，米数固定），
+ * 游戏把分拣器两头跨的当地格数算出来：一头接带子时不到 0.88 格报「太近」、整张贴不下；跨的格数四舍五入就是游戏给它定的长度（长 2 慢一半）。
+ * 带子那头离研究站中心 reach 格时跨 reach − 1.844 / k 格（k 是那里的东西向格宽，赤道的几倍），要在这区最窄的格上 ≥ 0.9、最宽的格上 ≤ 1.48
+ * （各留 0.02），长度才一直是 1。中心外 3 格在赤道区、不按区排时就够；中纬、高纬把带子那头往外多伸一点（高纬 3.08，还在那节带子的格子里）；
+ * 极地两头凑不拢，夹带挪到中心外 4 格（两台隔 8，分拣器长 2）。返回 { off 夹带那一列离中心几格, reach 分拣器带子那头离中心几格 }
+ */
+export function labSide(zone) {
+  const side = Math.abs(FACTORY_GEOMETRY.lab.slotPos[LAB_GAP.left][0]);
+  const kmin = zone ? latZone(zone).ew : 1;
+  const kmax = zone ? widestEW(zone, 1) : 1;
+  const ok = (r) => r - side / kmin >= 0.9 && r - side / kmax <= 1.48;
+  if (ok(3)) return { off: 3, reach: 3 };
+  const lo = 0.9 + side / kmin;
+  const hi = 1.48 + side / kmax;
+  if (lo <= hi && hi < 3.45) return { off: 3, reach: Math.round(((lo + hi) / 2) * 1000) / 1000 };
+  return { off: 4, reach: 4 };
+}
+/**
  * 同类里比基础款大的高级款（按建筑 ID 覆盖 FACTORY_GEOMETRY）。
  * 量子化工厂（实测，game-rules 第 23 条）：比化工厂宽、一样高，宽至少 7.2，取游戏数据里的占地宽 8（Buildings.json area [4,2]）。
  * 间距 8、块右边空 1 列（中心 4、块宽 8n + 1）：右边紧挨熔炉时中心隔 6（4 + 1.2 ≤ 6），左右挨制造台、化工厂、研究站、对撞机也都够；
@@ -396,10 +418,32 @@ export const STATION_PORT_M = 4;
 export const SORTER_MAX_TILT = 24;
 export const SORTER_REACH_M = Math.sqrt(5);
 /**
- * 两根同向的分拣器从两边伸到带子上、接到同一行或交错过去时，横向至少错开多少格（格；用户实测错开 0.605 撞、0.796 能用，
- * 中间没测过，按经验取 0.75，推断，game-rules 第 62 条）。槽位不在整格上的研究站、对撞机、精炼厂、小型储物仓才会碰到
+ * 两根同向的分拣器从两边伸到带子上、接到同一行或交错过去时，两根中线在游戏里至少隔多远（赤道格，game-rules 第 62 条）：
+ * 分拣器建造盒半宽 0.26 m，两根 0.52 m，加 2 cm 余量（模型有 1 cm 量级的误差，第 35 条 X5）= 0.54 m（推断）。
+ * 中线在游戏里的位置不是蓝图写的列：贴图时分拣器整根跟着工厂的槽位平移（BlueprintUtils 吸槽位那段，第 38、62 条），
+ * 所以按「工厂中心 × 格宽 + 槽位离中心的真实米数」算，格宽取东西向所有能碰到的（FACE_EW，竖排时那一维是南北向、1 倍，也在里面）。
+ * 用户实测：12/09 跨线蓝图里错开 0.605（对撞机 −1.6 槽对制造台侧面槽，真实只差约 0.40 格）报撞；12/11 把这一对单独摘出来，赤道、40° 都能贴
+ * （真实 0.48~0.50 m），12/09 那次撞的原因没查清，这条界先照旧偏严。研究站夹带 0.796、同一边并排 0.8、对撞机 −1.6 槽对制造台中间槽（写的 0.6，12/11）能用
  */
-export const SORTER_FACE_GAP = 0.75;
+export const SORTER_FACE_GAP = 0.54 / 1.2566;
+/**
+ * 制造台、熔炉、化工厂（没有 slotPos 的三列工厂）侧面两个槽离中线多远（赤道格）：游戏导出的蓝图里制造台、位面熔炉、量子化工厂都是 0.795
+ * （约 1.0 m，`test/fixtures/ref-volume.bp.txt`、`out/one-tower/ref/`），不是规划器写的 1 格；基础熔炉、化工厂和它们同一个模型，按同样算（推断）
+ */
+export const SIDE_SLOT = 0.795;
+/**
+ * 两根分拣器（左边那根、右边那根）中线的真实距离会不会小于 SORTER_FACE_GAP：c 是各自工厂中心的列（格），s 是槽位离工厂中心的真实偏移（赤道格），
+ * 格宽在 FACE_EW 里任取。距离 = (cR − cL)·k + (sR − sL)，对 k 是一次的，看两头和中间有没有过零。
+ * 只算真实距离（以前另外并上的「写的错开不到 0.75 格」，用户 12/11 实测写的错开 0.6 能贴，去掉了）
+ */
+export function faceTooClose(cL, sL, cR, sR) {
+  const a = cR - cL;
+  const b = sR - sL;
+  const d0 = a * FACE_EW[0] + b;
+  const d1 = a * FACE_EW[1] + b;
+  if ((d0 < 0) !== (d1 < 0)) return true;
+  return Math.min(Math.abs(d0), Math.abs(d1)) < SORTER_FACE_GAP;
+}
 /**
  * 分拣器在工厂那头贴图时吸到的槽位离中心多远（格，赤道）：制造台 0.8745（游戏写的蓝图里量的），熔炉没量过，
  * 按测试 D11 在赤道能贴（要不超过约 0.797）取和小型储物仓一样的 0.795（推断）。规划器写在工厂边上（1 格），独立检查算斜度时换成这个
@@ -502,6 +546,11 @@ export function crossBands(keys) {
 /** 一条带里东西向最宽的格（赤道的几倍）：南沿（第 lo − 1 行的北沿）那里，跨赤道的那条最宽的是赤道，1 */
 const bandWidest = (b) => (b.lo <= 0 && b.hi >= 0 ? 1 : (Math.cos((b.lo - 1) * ROW_RAD) * 1000) / b.cells);
 /**
+ * 分拣器对着伸时比距离用的东西向格宽范围（赤道的几倍，faceTooClose）：所有纬度带里最窄的（82.8° 那条北沿 0.783）到高于 10 行的带里最宽的
+ * （46.8° 那条南沿 1.141）。75.6° 往北那两条 10 行的带南沿更宽（1.243、1.171），产线图都比它高、网页最远排到 64.8°，不算
+ */
+export const FACE_EW = [Math.min(...LAT_BANDS.map(bandRatio)), Math.max(...LAT_BANDS.filter((b) => b.hi - b.lo + 1 > 10).map(bandWidest))];
+/**
  * 高 rows 行的蓝图贴在 zone 里能碰到的最宽的东西向格（赤道的几倍，不小于 1；供电按它算东西向的覆盖、连接，plan/power.js）。
  * 每条带的格数不变、越往南 cos 越大，所以第 1 条带往北每条带的南沿都比赤道宽（最多 1.14 倍，game-rules 第 9 条）。
  * zone：latZone / crossBands 的带（看它的 bands）、freeZone 的两档（看 from~to 里的每条整带），或 latZone 的 key。
@@ -547,6 +596,8 @@ export const GAME_BOXES = new Map([
   [2102, [box(-2.328, 2.328, -1.552, 1.552, -0.15, 3.75)]],
   [2106, [box(-1.791, 1.791, -1.194, 1.194, 0, 3.93), box(-1.791, 1.791, -1.791, 1.791, 0, 1.4)]],
   [2107, [box(-1.233, 1.233, -1.313, 1.313, 0.15, 2.05)]],
+  // 四向分流器（模型 38，我们出图都写这个）：十字，臂长 0.947 格、臂宽 0.995 格，离地 0~2.3 m（game-rules 第 48、66 条；同 src/launch/check.js 的 BOXES[2020]）
+  [2020, [box(-0.4974, 0.4974, -0.947, 0.947, 0, 2.3), box(-0.947, 0.947, -0.4974, 0.4974, 0, 2.3)]],
 ]);
 /** 传送带的碰撞球：带子位置往上 lift m、半径 r m（游戏代码，game-rules 第 35、38 条） */
 export const BELT_BALL = { lift: 0.2, r: 0.23 };
@@ -611,10 +662,38 @@ export function powerGap(a, b) {
   if (a === 2212 && b === 2212) return SUBSTATION_GAP;
   return Math.SQRT2 * 2;
 }
-/** 两座供电设施中心偏 (dx, dy) 格（dx 东西）能不能这样放（规划器、拼接用，按最坏纬度）：两座配电站要南北隔 6 或东西隔 7，别的按直线距离 powerGap */
-export function powerApart(a, b, dx, dy) {
+/**
+ * 两根电线杆中心之间至少 3.5 m（game-rules 第 41 条：游戏代码 `BuildTool_BlueprintPaste`，2026/12/11 用户实测证实：
+ * 两座电力感应塔斜着 (2,2) 在 14°~28° 贴不上、东西隔 3 在 21°~28° 贴不上，一处不够整张贴不下）。
+ * 电线杆是所有接电网的东西（塔、配电站、无线输电塔、各种发电建筑、太阳能板、射线接收站、能量枢纽），只有贴蓄电器本身时游戏不查
+ */
+export const POLE_M = 3.5;
+/**
+ * 判的时候多留的余量（m）：按 3.5 m 算，东西隔 3 要到 22.0° 才不够，实测 21° 已经贴不上（斜 (2,2) 算出 14.4°、实测 14°），
+ * 早了将近 1°（原因没查清，推断是纬度读数或格点位置差半行）。多留 2 cm 两条都对上，赤道上斜 (2,2) 还有 3.55 m 照样能放
+ */
+export const POLE_PAD = 0.02;
+/** 东西隔 dx、南北隔 dy 格（kx、ky 是两维各自一格是赤道一格的几倍，东西向那维随纬度变窄）够不够 POLE_M（加 POLE_PAD） */
+export const poleApart = (dx, dy, kx = 1, ky = 1) => Math.hypot(dx * kx, dy * ky) * CELL_M >= POLE_M + POLE_PAD - 1e-9;
+/**
+ * 两根电线杆偏 (dx, dy) 格（dx 东西）时，高 rows 行的单区蓝图从赤道往北第一次不够 POLE_M 的纬度（°）：逐条够高的纬度带、带里逐行看
+ * （格宽 cos 纬度 × 1000 ÷ 那条带一圈的格数），都够返回 null。用户 12/11 实测 (2,2) 14° 起、东西隔 3 21° 起贴不上（加了 POLE_PAD 这里算出更早一点）
+ */
+export function poleFailDeg(dx, dy, rows, bands = LAT_BANDS) {
+  for (const b of bands) {
+    if (b.hi - b.lo + 1 < Math.max(rows, Math.abs(dy) + 1)) continue;
+    for (let r = Math.max(0, b.lo); r <= b.hi; r++) if (!poleApart(dx, dy, (Math.cos(r * ROW_RAD) * 1000) / b.cells)) return +(r * 0.36).toFixed(1);
+  }
+  return null;
+}
+/**
+ * 两座供电设施中心偏 (dx, dy) 格能不能这样放（规划器、拼接用）：两座配电站要南北隔 6 或东西隔 7；别的按直线距离 powerGap，
+ * 再按 k = [kx, ky]（poleApart，东西向那维填要贴的纬度区最窄的格）够 3.5 m。不给 k 按赤道，和只按 powerGap 一样
+ * （赤道上 3.5 m 是 2.79 格，2√2 和它之间没有整格的距离）
+ */
+export function powerApart(a, b, dx, dy, k = null) {
   if (a === 2212 && b === 2212) return Math.abs(dy) >= SUBSTATION_GAP || Math.abs(dx) >= SUBSTATION_EW;
-  return dx * dx + dy * dy >= powerGap(a, b) ** 2 - 1e-9;
+  return dx * dx + dy * dy >= powerGap(a, b) ** 2 - 1e-9 && (!k || poleApart(dx, dy, k[0], k[1]));
 }
 /** 供电设施中心在 (x, y) 时占的格子：电力感应塔 1 格，卫星配电站 3×3 */
 export function powerCells(itemId, x, y) {

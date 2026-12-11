@@ -1,0 +1,11 @@
+# JS 导出的标准答案：读标准 JSON（tools/rust/cjson.mjs 写的）、原样写回、逐位比、报差在哪。格式见 FORMAT.md
+[package]
+name = "golden"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+indexmap.workspace = true

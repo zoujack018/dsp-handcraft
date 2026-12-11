@@ -1,6 +1,19 @@
-// 供电设施：规划器和独立检查共用。
-import { POWER_OVER_Z, SUBSTATION_DISK } from '../gamedata.js';
+// 供电设施：规划器、独立检查和各生成器共用。
+import { POWER_OVER_Z, SUBSTATION_DISK, CELL_M } from '../gamedata.js';
 import { turnYaw } from './geometry.js';
+
+/** 电力感应塔、卫星配电站：cover 覆盖半径、link 连接距离是游戏里的米数（官方数据；按中心点判覆盖是实测，game-rules 第 9 条） */
+export const POWER = {
+  tesla: { name: '电力感应塔', itemId: 2201, model: 44, size: 1, cover: 10, link: 22 },
+  substation: { name: '卫星配电站', itemId: 2212, model: 68, size: 3, cover: 26, link: 53 },
+};
+export const COVER_MARGIN = 0; // 覆盖：已实测，按中心点判，不扣余量
+export const LINK_MARGIN = 0; // 连接：实测 17 格通、18 格不通，和 22 m ÷ 1.2566 = 17.5 一致，不扣（东西向的格宽见 plan/power.js 的 powerScale）
+/** 覆盖半径与连接距离（格）：米数按赤道一格 CELL_M 折 */
+export function powerReach(type, { cellM = CELL_M, coverMargin = COVER_MARGIN, linkMargin = LINK_MARGIN } = {}) {
+  const s = POWER[type];
+  return { cover: s.cover / cellM - coverMargin, link: s.link / cellM - linkMargin };
+}
 
 /**
  * 第 z 层的带子从供电设施 itemId 占的格头顶过会不会撞：电力感应塔 4.5 层、卫星配电站 5.5 层起能过

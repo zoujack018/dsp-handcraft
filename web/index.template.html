@@ -40,6 +40,7 @@
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* 在屏幕上从一处挪到另一处（换工具时下划线滑过去） */
   --paper: #112f52; /* 图纸的深蓝（物品表里色条的底） */
   /* 线条图标（lucide，ISC 许可）：当遮罩用，颜色跟着文字 */
   --u-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -89,7 +90,6 @@
 :root .topbar { color: var(--text); background: var(--k1); border-bottom: 1px solid var(--line); }
 :root .top-btn { color: var(--text-2); border-color: var(--line-2); }
 :root .top-btn:hover { color: var(--text); background: rgb(255 255 255 / 0.06); }
-:root .tool-pick:hover, :root .tool-pick[aria-expanded="true"] { background: rgb(255 255 255 / 0.06); }
 :root .top-left { border-right-color: var(--line); }
 </style>
 <style>
@@ -203,6 +203,8 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .help { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-3); border: 1px solid currentColor; border-radius: 50%; cursor: help; }
 .help:hover, .help:focus-visible { color: var(--text); outline: none; }
 .help:hover::after, .help:focus::after { content: attr(aria-label); position: absolute; top: 24px; left: 0; right: 0; z-index: 20; padding: 8px 10px; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--text); text-align: left; white-space: pre-line; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
+/* 「Rust 加速」排在左栏倒数第二（下面只有「蓝图长宽比」，一塔一物时那项藏起、它就是最后一项）：桌面上左栏是一屏高、自己滚的一栏，说明往下开会露不全，往上开（盖住上面那项） */
+@media (min-width: 861px) { #rust-field .help:hover::after, #rust-field .help:focus::after { top: auto; bottom: calc(100% + 4px); } }
 .seg:disabled .opts { opacity: 0.45; }
 .seg.wrap .opts { flex-wrap: wrap; }
 .seg.wrap label { flex: 1 1 30%; }
@@ -214,11 +216,19 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .go:hover { background: var(--accent-hover); }
 .go:active { transform: scale(0.98); }
 .go[disabled] { color: var(--text-3); background: var(--raised); box-shadow: none; cursor: progress; transform: none; }
+/* 这条线太大（工厂 500 台以上，app.js 的 syncBig）：看着是灰的，还能点，点了弹窗建议改用一塔一物 */
+.go.too-big:not([disabled]) { color: var(--text-2); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
+.go.too-big:not([disabled]):hover { background: var(--raised); color: var(--text); }
 .forecast { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-3); }
 .forecast:empty { display: none; }
 .progress { height: 4px; overflow: hidden; background: var(--track); border-radius: 2px; }
-.progress-bar { width: 0; height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s linear; }
-.progress.slow .progress-bar { background: repeating-linear-gradient(45deg, var(--accent) 0 6px, color-mix(in srgb, var(--accent) 55%, transparent) 6px 12px); }
+.progress-bar { position: relative; overflow: hidden; width: 0; height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s linear; }
+/* 进度条走着时一道亮光每 1.8 秒扫过一次（停在一处也看得出还在算）；比预计久时斜条纹一直往右走（条纹在 ::after 上，挪一个花纹宽 12px 接得上） */
+.progress-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 20%, rgb(255 255 255 / 0.55) 50%, transparent 80%); transform: translateX(-100%); animation: bar-sheen 1.8s linear infinite; }
+@keyframes bar-sheen { 60%, 100% { transform: translateX(100%); } }
+.progress.slow .progress-bar { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.progress.slow .progress-bar::after { left: -12px; background: linear-gradient(45deg, var(--accent) 25%, transparent 25% 50%, var(--accent) 50% 75%, transparent 75%) 0 0 / 12px 12px; transform: none; animation: bar-stripes 0.6s linear infinite; }
+@keyframes bar-stripes { to { transform: translateX(12px); } }
 .cancel, .again { justify-self: start; height: 24px; padding: 0; font-size: 12px; color: var(--text-2); background: none; border: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
 .cancel:hover, .again:hover { color: var(--text); text-decoration-color: currentColor; }
 /* 重新生成：大按钮是「继续优化」时出在它下面，靠左（和预告那行字对齐） */
@@ -231,7 +241,7 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .suggest:active { transform: scale(0.98); }
 
 /* ---------- 顶上一排下拉、图纸（下拉的白底、描边是变量，好让黑夜换深色）；页头的工具、语言下拉同一套颜色 ---------- */
-.stage, .lang-menu, .tool-menu {
+.stage, .lang-menu {
   --ink: #172d46;
   --ink-2: #65768a;
   --rule: #c8d1de;
@@ -263,6 +273,9 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .sheet-workspace { flex: 1; display: flex; min-height: 0; min-width: 0; }
 .viewer-stage { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .drawing { position: absolute; inset: 0; overflow: hidden; padding: 0; touch-action: none; overscroll-behavior: contain; user-select: none; }
+/* 图纸外面那片也是图纸：很淡的格子（同页头那层）接着图上的大格，一条线落在图上 5 格的整数倍上（缩得太小时 25 格），拖动、缩放时跟着图走；
+   viewer.js 的 refresh 写 --gx、--gy、--gs，还没有图时 24 像素。图本身的纸是实心的，里面照旧是图自己的网格（drawing.js） */
+.drawing { --grid-ink: rgb(230 240 255 / 0.05); background-image: linear-gradient(var(--grid-ink) 1px, transparent 1px), linear-gradient(90deg, var(--grid-ink) 1px, transparent 1px); background-size: var(--gs, 24px) var(--gs, 24px); background-position: var(--gx, 0) var(--gy, 0); }
 /* 预览时手指滑动滚页面，「大图」里才拦下来做平移和双指缩放 */
 .sheet:not(.is-expanded) .drawing { touch-action: pan-x pan-y; overscroll-behavior: auto; }
 .drawing.has-svg { cursor: grab; }
@@ -393,14 +406,6 @@ body.viewer-expanded { overflow: hidden; }
 .sheet-alert .al-bang { fill: #3d2e00; }
 .sheet-alert .al-btn { padding: 1px 10px; font: inherit; font-size: 12px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 0; cursor: pointer; }
 .sheet-alert .al-btn:hover { background: rgb(0 0 0 / 0.06); }
-/* 实时预览（观摩退火）：搜索时图纸区画当前排法，这一条只放轮次切换 */
-.preview { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid var(--rule); background: #0e2a4c; }
-.preview-note { font-size: 12px; color: #acc2da; }
-.preview-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
-.preview-tabs button { font: 12px/1.2 var(--ui); color: #acc2da; background: #163a63; border: 1px solid #2a5480; border-radius: 3px; padding: 3px 9px; cursor: pointer; }
-.preview-tabs button[aria-pressed="true"] { color: #10294a; background: #e6f0ff; border-color: #e6f0ff; }
-.preview-tabs button:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
-@media (max-width: 500px) { .preview { padding: 6px 8px; } .preview-note { font-size: 11px; } }
 /* 画布标题栏：生成后直接看到尺寸、利用率、带数、检查结果，最右边复制 */
 .sheet-bar .name { margin-right: 0; flex: 0 1 auto; }
 /* 还没出图、统计那格藏着时按钮也靠右，出图时才不会从左边跳到右边 */
@@ -577,7 +582,7 @@ body.viewer-expanded { overflow: hidden; }
 .belt-key .howto b { display: block; margin-bottom: 2px; color: #e6f0ff; font-weight: 600; }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
-.stage, .lang-menu, .tool-menu {
+.stage, .lang-menu {
   --ink: #ededef;
   --ink-2: #a6a6ad;
   --sheet: #f0913a;
@@ -746,9 +751,10 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 .dlg-foot .grow { flex: 1 1 260px; font-size: 13px; color: var(--ink-2); }
 .dlg-foot .warn { color: var(--alert); }
 .dlg-foot .go { margin: 0; padding: 10px 18px; }
-#flat-dialog { max-width: min(520px, calc(100vw - 32px)); }
-.flat-steps { display: grid; gap: 6px; margin: 0; padding-left: 20px; font-size: 13px; }
+#flat-dialog, #big-dialog { max-width: min(520px, calc(100vw - 32px)); }
+.flat-steps, .big-notes { display: grid; gap: 6px; margin: 0; padding-left: 20px; font-size: 13px; }
 .flat-tip { margin: 0; font-size: 13px; }
+.flat-key { margin: 0; padding: 8px 12px; font-size: 15px; font-weight: 600; border-left: 3px solid var(--sheet); background: var(--d-on); }
 /* 弹窗底部的「按建议设置」「完成」：原样的样子（左栏的同名按钮是新样子，这里盖回去） */
 dialog .linkish { display: inline-block; height: auto; gap: 0; font: 12px/1 var(--ui); color: var(--sheet); background: transparent; border: 1px solid var(--sheet); border-radius: 4px; padding: 6px 9px; cursor: pointer; transition: none; }
 dialog .linkish:hover { background: var(--d-on); }
@@ -758,6 +764,10 @@ dialog .go { height: auto; margin: 0; font: 600 14px/1 var(--ui); color: var(--l
 dialog .go:hover { background: var(--sheet-deep); }
 dialog .go:active { transform: none; }
 dialog .go:focus-visible { outline: 3px solid #7fb0e8; outline-offset: 2px; }
+/* 弹窗里和主按钮并排的次要按钮（「继续」「强制继续」）：同样大小，只描边 */
+dialog .go.alt { color: var(--sheet); background: transparent; box-shadow: inset 0 0 0 1px var(--sheet); }
+dialog .go.alt:hover { background: var(--d-on); }
+#big-dialog .dlg-foot .grow { flex-basis: 0; } /* 两个一样大的按钮靠右挨着放；占位不留 260px，不然「强制继续」那对会挤成两行 */
 :where(dialog) :focus-visible { outline: 2px solid #6398ca; outline-offset: 2px; }
 @media (max-width: 500px) {
   .dlg { padding: 14px 12px; }
@@ -806,6 +816,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   --cv-card: #2a2a2a; --cv-card-raw: #202020; --cv-card-on: #373737; --cv-hatch: #373737;
 }
 .sheet { --ink: var(--cv-ink); --ink-2: var(--cv-ink2); --rule: var(--cv-edge); background: var(--cv-paper); border-color: var(--cv-edge); }
+.drawing { --grid-ink: rgb(255 255 255 / 0.03); } /* 图纸外面的淡格子：深色时同游戏资料页深色的格子 */
 .sheet-bar, .layer-rail { background: var(--cv-chrome); }
 .sheet-stats { color: var(--cv-ink2); }
 .sheet-stats > span { border-left-color: var(--cv-edge); }
@@ -827,10 +838,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 .sheet-alert .al-tri { fill: #f5c542; stroke: #f5c542; }
 .sheet-alert .al-bang { fill: #191919; }
 .sheet-alert .al-btn:hover { background: rgb(255 255 255 / 0.08); }
-.preview { background: var(--cv-chrome); }
-.preview-note, .viewer-status, .empty, .floor-info small, .power-pane dt, .power-pane caption, .power-pane p, .belt-key p, .belt-key .howto, .route-info dt, .st-name small, .st-cap, .st-h small, .st-note, .mc-sub, .mc-list li small, .machine-info h2 small { color: var(--cv-ink2); }
-.preview-tabs button { color: var(--cv-ink2); background: var(--cv-raised); border-color: var(--cv-edge); }
-.preview-tabs button[aria-pressed="true"] { color: var(--cv-paper); background: var(--cv-ink); border-color: var(--cv-ink); }
+.viewer-status, .empty, .floor-info small, .power-pane dt, .power-pane caption, .power-pane p, .belt-key p, .belt-key .howto, .route-info dt, .st-name small, .st-cap, .st-h small, .st-note, .mc-sub, .mc-list li small, .machine-info h2 small { color: var(--cv-ink2); }
 .drawing:focus-visible { outline-color: var(--cv-faint); }
 .floor-card, .rail-tabs button { border-color: var(--cv-edge); }
 .floor-card:hover, .rail-tabs button:hover { background: var(--cv-hover); }
@@ -911,6 +919,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   .output { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .progress-bar::after, .progress.slow .progress-bar::after, html .tool-tab.is-going::before { animation: none; } } /* 上面那条 * 管不到伪元素（载入线的规则在页头那段、排在后面，前面加 html 压过它）：进度条的亮光不扫、条纹不走，载入线直接是一整根 */
 /* ---------- 语言 ---------- */
 html.i18n-wait body { visibility: hidden; }
 /* 中文入口给没有中文的浏览器的那条语言提示（开头那段脚本放的 #lang-hint）：浅色白底，深色在 dark-css 里；按钮用这一页的强调色 */
@@ -928,48 +937,76 @@ html:not(:lang(zh)):not([lang="ja"]) .pick-name { -webkit-hyphens: auto; hyphens
 html:not(:lang(zh)):not([lang="ja"]):not([lang="en"]) .pick-name { font-size: 13px; line-height: 16px; } /* 德、法、西、俄、韩的名字更长：小一号（同计算器），「Matrice gravitationnelle」两行放得下 */
 html[lang="ja"] .seg[data-name="layout"] label > span { padding: 0 2px; font-size: 12px; letter-spacing: -0.02em; } /* 排列方案三格一样宽：「ステーション」放得下 */
 html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /* 俄文：「С лентами」「Высокие широты」差几个像素 */
-/* ---------- 最上面一行（深蓝那条）：左边名字（logo + 名字 + 小箭头，字号同量产计算器的页头）和语言，右边依次科技选项、深浅色、源代码、游戏机制、分享。
+/* ---------- 最上面一行（浅色时图纸色那条）：左块 logo + 站名「戴森球计划工具箱」（四个工具都用这一个名字）和语言，右边四个工具排成一排（这一页加粗、下面一道线），
+   最右边依次科技选项、深浅色、源代码、游戏机制、分享。手机上四个工具单独排第二行。12/10 以前左上角是这一页的名字、点开是工具下拉，去掉了。
    名字不用 h1：页面底下简介的标题才是 h1（web/site.js） ---------- */
-.topbar { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px 0 16px; background: #1d3557; color: #e8eef6; }
-/* 名字整块是一个按钮，点开是工具菜单（量产计算器、蓝图生成器，同计算器页头）；按钮左边 6px 留给指上去的底色，用负边距抵掉，logo 还在原来的位置；
-   小箭头和名字隔 4px，按钮左右都留 6px 底色。放不下时先截名字 */
-.tool-wrap { position: relative; display: flex; min-width: 0; margin-left: -6px; }
-.tool-pick { display: flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 6px; font: inherit; letter-spacing: inherit; color: inherit; background: transparent; border: 0; border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
-.tool-pick:hover, .tool-pick[aria-expanded="true"] { background: rgb(255 255 255 / 0.1); }
-.tool-pick:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
-.tool-name { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tool-pick .logo { flex: none; width: 20px; height: 20px; border-radius: 4px; }
-.tool-pick .ti-down { width: 10px; height: 10px; margin-left: -2px; opacity: 0.7; }
-.top-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* 浅色时这一条是图纸：底色同图纸的纸（#112f52），叠一层很淡的 24 像素格子（同游戏资料页的页头）；12/10 以前是 #1d3557，偏灰偏紫、和图纸不是一个蓝（用户 12/10 在五种里选的） */
+.topbar { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px 0 16px; background: linear-gradient(rgb(230 240 255 / 0.05) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgb(230 240 255 / 0.05) 1px, transparent 1px) 0 0 / 24px 24px, #112f52; color: #e8eef6; }
+.topbar .logo { flex: none; width: 20px; height: 20px; border-radius: 4px; }
+.site-name { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-end { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
 .top-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font: inherit; font-size: 13px; color: #e8eef6; text-decoration: none; white-space: nowrap; background: transparent; border: 1px solid rgb(232 238 246 / 0.28); border-radius: 8px; cursor: pointer; transition: background-color 0.15s var(--ease); }
 .top-btn:hover { background: rgb(255 255 255 / 0.1); }
 .top-btn:focus-visible { outline: 2px solid #a8cee9; outline-offset: 2px; }
 .top-btn[hidden] { display: none; }
-/* 语言：在左上角名字右边（宽屏时贴着左栏的右边，见下面 .top-left），按钮写这一页的语言，点开列出页面有的几种（各写自己的叫法），样子同顶上那排下拉 */
+/* 语言：左块右边（宽屏时贴着左栏的右边，见下面 .top-left），只留图标（悬停、读屏是语言名），点开列出页面有的几种（各写自己的叫法），样子同顶上那排下拉 */
 .lang-wrap { position: relative; display: inline-flex; flex: none; }
-.top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-/* 宽屏（左栏和主区并排）时同量产计算器：左边这块和左栏一样宽，右边一条竖线接着下面左栏的边，logo 对着左栏卡片的左边、语言按钮对着卡片的右边。
-   外语的名字长：小一号，语言按钮只留图标（悬停、读屏是语言名） */
+#lang-btn { padding: 0 7px; }
+#lang-btn span { display: none; }
+#lang-btn .ti { width: 18px; height: 18px; }
+.top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 四个工具：一排素字，没选中的淡一点，指上去铺一层同字色的浅底；这一页加粗、下面一道同字色的线。
+   右上角的按钮平常带字；放不下时页头后面那段脚本（window.dsphcFitNav）一步步让：nav-icons 右上角的按钮只留图标，nav-tight 标签收紧，nav-slim 左块不再和左栏一样宽、站名收起（只留 logo 和语言）；
+   还放不下这一排自己左右滑 */
+.tool-nav { display: flex; flex: 0 1 auto; align-self: stretch; gap: 2px; min-width: 0; margin-left: -4px; overflow-x: auto; scrollbar-width: none; }
+.tool-nav::-webkit-scrollbar { display: none; }
+.tool-tab { position: relative; display: flex; flex: none; align-items: center; padding: 0 12px; font-size: 14px; line-height: 20px; color: inherit; text-decoration: none; white-space: nowrap; opacity: 0.72; transition: opacity 0.15s var(--ease), background-color 0.15s var(--ease); }
+.tool-tab:hover, .tool-tab:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }
+.tool-tab:focus-visible { outline: 2px solid #a8cee9; outline-offset: -2px; }
+.tool-tab[aria-current="page"] { opacity: 1; font-weight: 600; cursor: default; }
+.tool-tab[aria-current="page"]:hover { background: none; }
+.tool-tab[aria-current="page"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: currentColor; }
+html.nav-tight .tool-tab { padding: 0 8px; font-size: 13px; }
+/* 游戏资料（第 5 格）在新标签页打开：字后面一个往右上指的小箭头（同常见的外链图标），手机上很窄时省掉 */
+.tool-tab .ti-ext { width: 12px; height: 12px; margin-left: 3px; opacity: 0.7; }
+@media (max-width: 380px) { .tool-tab .ti-ext { display: none; } }
+html.nav-tight .tool-tab::after { left: 8px; right: 8px; }
+html.nav-icons :is(#theme-btn, #src-link), html.nav-icons-all .top-end .top-btn { padding: 0 7px; }
+html.nav-icons :is(#theme-btn, #src-link) span, html.nav-icons-all .top-end .top-btn span { display: none; }
+/* 换工具：点另一个工具，下划线从这一格滑到新那一格（0.3 秒），页面别的部分 0.2 秒淡过去。
+   用浏览器的跨页 View Transitions（Chrome、Edge 126+，Safari 18.2+）；别的浏览器、设了少动画的照旧直接换页。
+   伪元素那根线浏览器抓不到：换页那一刻 <head> 里那段脚本在这一格插一根真的线（.tab-ink），伪元素那根先藏起，动画完了拿掉。
+   点深浅色那种整页淡（startViewTransition）不插线、不走这里的时长。web/calc/index.html 里有一样的一份 */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: currentColor; view-transition-name: tool-ink; }
+html.nav-tight .tab-ink { left: 8px; right: 8px; }
+html.vt-nav .tool-tab::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+/* 点了另一个工具、新页面还没出来：那一格下面一根半透明的线从左往右长（先快后慢，6 秒长到九成停住），0.1 秒内新页面就出来的看不见；
+   设了少动画的直接是一整根淡线 */
+.tool-tab.is-going { opacity: 1; }
+.tool-tab.is-going::before { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+html.nav-tight .tool-tab.is-going::before { left: 8px; right: 8px; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+/* 宽屏（左栏和主区并排）时同量产计算器：左边这块和左栏一样宽，右边一条竖线接着下面左栏的边，logo 对着左栏卡片的左边、语言按钮对着卡片的右边 */
 @media (min-width: 861px) {
   .topbar { padding-left: 20px; }
-  .top-left { flex: none; align-self: stretch; width: 260px; padding-right: 20px; gap: 2px; border-right: 1px solid rgb(232 238 246 / 0.16); } /* 语言按钮靠右（margin-left: auto），这个 gap 只是名字太长时的最小间隔 */
+  .top-left { flex: none; align-self: stretch; width: 260px; padding-right: 20px; border-right: 1px solid rgb(232 238 246 / 0.16); }
   .top-left .lang-wrap { margin-left: auto; }
-  html:not(:lang(zh)) .tool-name { font-size: 14px; letter-spacing: -0.01em; }
-  html:not(:lang(zh)) #lang-btn { padding: 0 7px; }
-  html:not(:lang(zh)) #lang-btn span { display: none; }
+  html.nav-slim .top-left { width: auto; }
+  html.nav-slim .site-name { display: none; }
 }
-#lang-btn .ti { width: 18px; height: 18px; }
-@media (max-width: 359px) { #lang-btn { padding: 0 7px; } #lang-btn span { display: none; } } /* 320 宽的手机：语言名（「简体中文」「繁體中文」）放不下，会压到 logo 上，只留图标（悬停、读屏是语言名） */
-.lang-menu, .tool-menu { position: absolute; z-index: 40; top: calc(100% + 12px); left: 0; min-width: 132px; padding: 4px 0; background: var(--p-card); border-radius: 8px; box-shadow: var(--p-shadow); }
-.lang-menu[hidden], .tool-menu[hidden] { display: none; }
-/* 工具菜单：这一页那项打勾；会带东西过去的那项下面一行小字写带什么 */
-.tool-menu { min-width: 160px; }
-.tool-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; width: 100%; font: 13px/1.4 var(--ui); color: var(--ink); text-align: left; text-decoration: none; white-space: nowrap; background: transparent; border: 0; padding: 7px 12px; cursor: pointer; }
-.tool-item::after { content: "✓"; grid-area: 1 / 2; color: var(--sheet); visibility: hidden; }
-.tool-item[aria-current="page"] { font-weight: 600; }
-.tool-item[aria-current="page"]::after { visibility: visible; }
-.tool-item:hover, .tool-item:focus-visible { background: var(--p-hover); }
-.tool-item:focus-visible { outline: 2px solid #6398ca; outline-offset: -2px; }
+/* 手机：页头两行，上面左块和右上角那排，下面四个工具（放不下左右滑）；很窄时站名也收起来 */
+@media (max-width: 860px) {
+  .topbar { flex-wrap: wrap; height: auto; row-gap: 0; }
+  .top-left, .top-end { height: 40px; }
+  .tool-nav { order: 3; flex: 1 0 100%; height: 36px; margin: 0 -12px 0 -16px; padding: 0 8px; border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+}
+@media (max-width: 480px) { .tool-nav { padding: 0 4px; } .tool-tab { padding: 0 4px; font-size: 13px; } .tool-tab::after, .tab-ink, .tool-tab.is-going::before { left: 4px; right: 4px; } } /* 手机：五个工具收紧，中文一行放得下（390 宽时约 368 像素），再窄的左右滑 */
+@media (max-width: 420px) { .site-name { display: none; } }
+.lang-menu { position: absolute; z-index: 40; top: calc(100% + 12px); left: 0; min-width: 132px; padding: 4px 0; background: var(--p-card); border-radius: 8px; box-shadow: var(--p-shadow); }
+.lang-menu[hidden] { display: none; }
 .lang-menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; font: 13px/1.4 var(--ui); color: var(--ink); background: transparent; border: 0; padding: 7px 12px; text-align: left; white-space: nowrap; cursor: pointer; }
 .lang-menu button::after { content: "✓"; margin-left: 14px; color: var(--sheet); visibility: hidden; }
 .lang-menu button[aria-checked="true"] { font-weight: 600; }
@@ -977,10 +1014,10 @@ html[lang="ru"] .seg label > span { padding: 0 2px; letter-spacing: -0.01em; } /
 .lang-menu button:hover, .lang-menu button:focus-visible { background: var(--p-hover); }
 .lang-menu button:focus-visible { outline: 2px solid #6398ca; outline-offset: -2px; }
 /* 日文：字体换成日文的（不然汉字照简中字体的字形画）；韩文、俄文：系统字体在前（简中字体没有谚文，西里尔字母也不是它的强项） */
-html[lang="zh-Hant"], html[lang="zh-Hant"] .stage, html[lang="zh-Hant"] .lang-menu, html[lang="zh-Hant"] .tool-menu, html[lang="zh-Hant"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; } /* 繁体：汉字照繁体字体的字形画（简中字体画的是大陆字形） */
-html[lang="ja"], html[lang="ja"] .stage, html[lang="ja"] .lang-menu, html[lang="ja"] .tool-menu, html[lang="ja"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
-html[lang="ko"], html[lang="ko"] .stage, html[lang="ko"] .lang-menu, html[lang="ko"] .tool-menu, html[lang="ko"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
-html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="ru"] .tool-menu, html[lang="ru"] dialog { --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html[lang="zh-Hant"], html[lang="zh-Hant"] .stage, html[lang="zh-Hant"] .lang-menu, html[lang="zh-Hant"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; } /* 繁体：汉字照繁体字体的字形画（简中字体画的是大陆字形） */
+html[lang="ja"], html[lang="ja"] .stage, html[lang="ja"] .lang-menu, html[lang="ja"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+html[lang="ko"], html[lang="ko"] .stage, html[lang="ko"] .lang-menu, html[lang="ko"] dialog { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="ru"] dialog { --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .ti { flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 .ti-sun { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'/%3E%3C/svg%3E"); }
 .ti-moon { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E"); }
@@ -988,11 +1025,12 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
 .ti-tune { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E"); }
 .ti-book { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10.5 5 8 4.5 3.5 4.5v14c4.5 0 7 .5 8.5 2 1.5-1.5 4-2 8.5-2v-14C16 4.5 13.5 5 12 6.5ZM12 6.5v14'/%3E%3C/svg%3E"); } /* 打开的书：游戏机制页 */
 .ti-code { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'/%3E%3C/svg%3E"); }
+.ti-ext { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10M7 17 17 7'/%3E%3C/svg%3E"); } /* 往右上指的箭头：新标签页打开 */
 .ti-lang { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2v2M2 4.8h10M10 4.8c-.9 4.4-3.3 7.4-7.6 9.4M3.6 5.2c1.3 4.1 4 7.1 7.9 8.8M13 22l4.25-10 4.25 10M14.7 18.2h5.1'/%3E%3C/svg%3E"); } /* 文A（同谷歌翻译那个图标的意思） */
 .ti-share { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M8 7l4-4 4 4M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2'/%3E%3C/svg%3E"); } /* 方框里往上的箭头：分享 */
 .ti-copy { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9.667A2.667 2.667 0 0 1 9.667 7h8.666A2.667 2.667 0 0 1 21 9.667v8.666A2.667 2.667 0 0 1 18.333 21H9.667A2.667 2.667 0 0 1 7 18.333z'/%3E%3Cpath d='M4.012 16.737A2.005 2.005 0 0 1 3 15V5c0-1.1.9-2 2-2h10c.75 0 1.158.385 1.5 1'/%3E%3C/svg%3E"); } /* 两张叠着的纸：复制图片 */
 .ti-download { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 11l5 5 5-5M12 4v12'/%3E%3C/svg%3E"); } /* 往下的箭头落进托盘：存为文件 */
-@media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#tips-link, #theme-btn, #bar-btn, #src-link, #share-btn) span { display: none; } } /* 手机：除了语言都只留图标 */
+@media (max-width: 560px) { .top-btn { padding: 0 7px; } :is(#theme-btn, #bar-btn, #src-link, #share-btn) span { display: none; } } /* 手机：除了语言都只留图标 */
 </style>
 <script>
 /* 语言：记过的照记的（dsphc-lang），地址带 ?lang= 的这一次照它；都没有时照这一页默认的 LANG：'auto' 是浏览器的语言里有中文出中文，
@@ -1115,32 +1153,84 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
   apply();
 })();
 </script>
+<!-- 换工具时下划线要滑过去：新页面等页头那排工具读进来再画第一帧（不然脚本找不到这一格，就只剩整页淡） -->
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>
+/* 换工具的动画（样式在页头那段 .tab-ink、.is-going）。web/calc/index.html、web/site.js 的 TOOL_NAV_JS（游戏资料页、配方表）里有一样的一份 */
+(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  // 跨页换工具：离开的这一页（pageswap）和新来的那页（pagereveal）各在这一格插一根真的下划线给浏览器抓，两根之间浏览器自己补动画
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {}); // 页面在后台（不出画面）时浏览器放弃动画，这个承诺会报错，接住免得控制台里一片红
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); }); // 点后退回到这一页（浏览器存着的那份）：载入线、临时下划线都拿掉
+  // 点了另一个工具：那一格下面的载入线开始长，新页面出来前一直在；万一没换成页，15 秒后拿掉
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();
+</script>
 </head>
 <body>
 <!--__SPRITE__-->
 <header class="topbar">
   <div class="top-left">
-    <span class="tool-wrap"><button type="button" class="tool-pick" id="tool-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="favicon.ico" alt=""><span class="tool-name">蓝图生成器</span><i class="ti ti-down" aria-hidden="true"></i></button><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden>
-      <!-- 「量产计算器」的地址和点了做什么由 bridge.js 填（跳到计算器，自动带上现在的目标）；没有 bridge.js 时去同目录的 index.html -->
-      <a class="tool-item" role="menuitem" id="tool-calc" href="index.html"><span>量产计算器</span></a>
-      <button type="button" class="tool-item" role="menuitem" aria-current="page">蓝图生成器</button>
-      <!-- 本地 web/dist 里同目录的 viewer.html；网站上发布副本的 web/build.js 换成 viewer/（同语言的预览器入口）。点了自动带上现在这张蓝图（app.js） -->
-      <a class="tool-item" role="menuitem" id="tool-view" href="viewer.html"><span>蓝图预览器</span></a>
-      <!-- 本地 web/dist 里同目录的 seed.html；网站上发布副本的 web/build.js 换成 seed/（同语言的种子查找器入口） -->
-      <a class="tool-item" role="menuitem" id="tool-seed" href="seed.html"><span>种子查找器</span></a>
-    </div></span>
+    <img class="logo" src="favicon.ico" alt=""><span class="site-name">戴森球计划工具箱</span>
     <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>简体中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
   </div>
+  <nav class="tool-nav" id="tool-nav">
+    <!-- 「量产计算器」的地址和点了做什么由 bridge.js 填（跳到计算器，自动带上现在的目标）；没有 bridge.js 时去同目录的 index.html -->
+    <a class="tool-tab" id="tool-calc" href="index.html"><span>量产计算器</span></a>
+    <a class="tool-tab" aria-current="page">蓝图生成器</a>
+    <!-- 本地 web/dist 里同目录的 viewer.html；网站上发布副本的 web/build.js 换成 viewer/（同语言的预览器入口）。点了自动带上现在这张蓝图（app.js） -->
+    <a class="tool-tab" id="tool-view" href="viewer.html"><span>蓝图预览器</span></a>
+    <!-- 本地 web/dist 里同目录的 seed.html；网站上发布副本的 web/build.js 换成 seed/（同语言的种子查找器入口） -->
+    <a class="tool-tab" id="tool-seed" href="seed.html"><span>种子查找器</span></a>
+    <!-- 游戏资料（游戏机制实测那一页，12/10 以前是右上角的「游戏机制」按钮），新标签页打开、字后面一个外链箭头（不打断手上的工具）：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
+    <a class="tool-tab" id="tips-link" href="tips/index.html" target="_blank" rel="noopener"><span>游戏资料</span><i class="ti ti-ext" aria-hidden="true"></i></a>
+  </nav>
   <div class="top-end">
     <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="toolbar"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
     <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
-    <!-- 游戏机制页：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
-    <a class="top-btn" id="tips-link" href="tips/index.html"><i class="ti ti-book" aria-hidden="true"></i><span>游戏机制</span></a>
     <!-- 分享先就显示（科技选项等在它左边，脚本晚到时不跳）；嵌在别的网页里由脚本藏起（imageAllowed），DSQ 那份打包时直接带 hidden（tools/build-web.js --dsq） -->
     <button type="button" class="top-btn" id="share-btn"><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
+<script>
+/* 页头四个工具放不放得下：紧跟在页头后面量，页面画出来之前就定好，不闪；窗口变宽变窄、外语翻好以后页面脚本再调一次。
+   右上角的按钮平常带字，放不下时一步步让：nav-icons 深浅色、源代码、游戏机制只留图标，nav-icons-all 科技选项、分享也只留图标，nav-tight 标签收紧，nav-slim 左块不定宽、站名收起；再放不下那一排左右滑。手机上四个工具单独一行，不用量 */
+window.dsphcFitNav = function () {
+  var root = document.documentElement, nav = document.getElementById('tool-nav'), steps = ['nav-icons', 'nav-icons-all', 'nav-tight', 'nav-slim'];
+  for (var i = 0; i < steps.length; i++) root.classList.remove(steps[i]);
+  if (!nav || matchMedia('(max-width: 860px)').matches) return;
+  for (var j = 0; j < steps.length && nav.scrollWidth > nav.clientWidth + 1; j++) root.classList.add(steps[j]);
+};
+window.dsphcFitNav();
+</script>
 <div class="app">
   <form class="side spec" id="spec" novalidate aria-label="目标和设置">
     <div class="field">
@@ -1194,7 +1284,7 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       <button class="suggest" type="button" id="suggest" hidden></button>
     </div>
     <fieldset class="seg" data-name="lat" id="lat-field">
-      <legend>建设纬度<span class="help" tabindex="0" role="note" aria-label="赤道：占地小，只能建在赤道附近。&#10;高纬度：占地大一点，除了两极哪里都能建。">?</span></legend>
+      <legend>建设纬度<span class="help" tabindex="0" role="note" aria-label="赤道：占地小，只能建在赤道附近。&#10;高纬度：占地大一点，除了两极哪里都能建。太高的图分成两块，跨 46.8° 线贴。">?</span></legend>
       <div class="opts">
         <label><input type="radio" name="lat" value="equator"><span>赤道</span></label>
         <label><input type="radio" name="lat" value="high"><span>高纬度</span></label>
@@ -1236,6 +1326,16 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
       <span class="rate"><input type="number" id="lumino" min="10" max="500" step="1" inputmode="numeric"><span>%</span></span>
       <p class="hint">太阳能环一排的出力跟着乘，星图里行星信息上写的光能利用率</p>
     </div>
+    <!-- 搜索交给 Rust 引擎（wasm），默认关：rust/LICENSE 许的网址以外脚本藏起；下载、编译时写「加载中…」，取不到或 60 秒没编好时灰掉、写「加载失败」那行（app.js 的 initRust、rustState、rustFailed） -->
+    <fieldset class="seg" id="rust-field">
+      <legend>Rust 加速<span class="help" tabindex="0" role="note" aria-label="使用 Rust 重写底层代码，计算时间可节省 40% 左右。">?</span></legend>
+      <div class="opts">
+        <label><input type="radio" name="rust" value="1"><span>开</span></label>
+        <label><input type="radio" name="rust" value="0"><span>关</span></label>
+      </div>
+      <p class="hint" id="rust-wait" hidden>加载中…</p>
+      <p class="hint" id="rust-why" hidden>加载失败，暂时用不了</p>
+    </fieldset>
     <fieldset class="seg" data-name="aspect">
       <legend>蓝图长宽比</legend>
       <div class="opts">
@@ -1399,10 +1499,6 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
         <div class="viewer-stage">
           <div class="sheet-over">
             <p class="sheet-alert" id="sheet-alert" role="alert" hidden></p>
-            <div class="preview" id="preview" hidden>
-              <span class="preview-note" id="preview-note">搜索中，看第几轮</span>
-              <div class="preview-tabs" id="preview-tabs" role="group" aria-label="观摩第几轮退火"></div>
-            </div>
             <!-- 图纸右上角：复制图片、存为文件（存成游戏蓝图文件夹认的 .txt，内容同复制的；share-image.js 的 wireImageButtons），有红条时排在它下面 -->
             <div class="image-tools" id="image-tools" hidden>
               <button type="button" data-image="copy" aria-label="复制图片" title="复制图片"><i class="ti ti-copy" aria-hidden="true"></i></button>
@@ -1504,15 +1600,15 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
     </div>
   </dialog>
 
-  <!-- 直接生成排有带的超时（app.js 的 beltTimeout）或预计用时太长（skipToFlat）改出无带蓝图：说为什么、怎么用；左下角「强制继续」不管时限把有带的排到底（flatFallback） -->
+  <!-- 无带蓝图怎么用：这次打开页面第一次出无带蓝图时弹一次（app.js 的 flatHowto；用户 2026/12/10：「打开网页第一次提醒怎么用即可，需要强调，分拣器已经吸附到传送带上」） -->
   <dialog id="flat-dialog" aria-labelledby="flat-title">
     <div class="dlg">
       <div class="dlg-head">
-        <h2 id="flat-title">已路由为无带蓝图</h2>
+        <h2 id="flat-title">无带蓝图怎么用</h2>
         <button type="button" class="close" data-close aria-label="关闭" title="关闭">×</button>
-        <p id="flat-why"></p>
-        <p>你可以自由移动传送带区域（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。</p>
       </div>
+      <p class="flat-key">分拣器已经吸附到传送带上。</p>
+      <p class="flat-tip">你可以自由移动传送带区域（接了物流站时，物流站和中间产物带也能拖），复制出来的蓝图就是拖完的样子。</p>
       <p class="flat-tip">复制之后在游戏中请按照步骤执行：</p>
       <ol class="flat-steps">
         <li>点「复制蓝图」，到游戏里贴下去，等它全部建好。</li>
@@ -1520,9 +1616,27 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
         <li>接了物流站的话，物流站和传送带之间会断开一小段，拉条传送带接上。</li>
       </ol>
       <div class="dlg-foot">
-        <button type="button" class="linkish" id="flat-force" data-close title="不管时限，用同一个种子把有带的蓝图排到底（可能要好几分钟，排的时候可以取消）">强制继续</button>
         <span class="grow"></span>
         <button type="button" class="go" data-close autofocus>知道了</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 直接生成的线太大（工厂 ROUTE_MACHINES 台以上，app.js 的 askBig）或排有带的超时（beltTimeout）：建议「改用一塔一物」（一塔一物排不了的换成「知道了」、写原因），
+       挨着它左边一样大的「继续」（照常排有带的）或「强制继续」（不管时限把有带的排到底） -->
+  <dialog id="big-dialog" aria-labelledby="big-title">
+    <div class="dlg">
+      <div class="dlg-head">
+        <h2 id="big-title"></h2>
+        <button type="button" class="close" data-close aria-label="关闭" title="关闭">×</button>
+        <p id="big-why"></p>
+      </div>
+      <ul class="big-notes" id="big-notes"></ul>
+      <div class="dlg-foot">
+        <span class="grow"></span>
+        <button type="button" class="go alt" id="big-force" data-close hidden>强制继续</button>
+        <button type="button" class="go" id="big-tower" data-close hidden>改用一塔一物</button>
+        <button type="button" class="go" id="big-ok" data-close>知道了</button>
       </div>
     </div>
   </dialog>

@@ -1,6 +1,6 @@
 // 物流站接入层：在生产区边缘的空位放站，不为所有生产行预留一整条站列。
 // 四面各三个口；接线只使用地面、水平高架和逐层原地升降。
-import { chainTiles } from '../emit/blueprint.js';
+import { chainTiles } from '../model/layout.js';
 import { translateLayout } from './coordinates.js';
 import { sprayGuards } from './layout/elevation.js';
 import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, powerCells, diskReach, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES } from '../gamedata.js';

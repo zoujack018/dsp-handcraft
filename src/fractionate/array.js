@@ -15,7 +15,7 @@
 // 建设纬度（zone，网页左栏）：竖着出的东西向按 0.8516 留够，赤道、中纬、高纬都能贴；图高、宽不超过那一片的纬度带（行数、一圈格数），
 // 4 个循环太高就少用几个循环，还太高就每个循环少放几座、多贴几份。一个循环最矮也有 18 行，极地（15 行）放不下。
 import { fromStr, toStr } from '../vendor/codec/parser.js';
-import { POWER, powerReach } from '../plan/power.js';
+import { POWER, powerReach } from '../rules/power.js';
 import { rotateBlueprint } from '../emit/rotate.js';
 import { narrowestEW, latZone } from '../gamedata.js';
 import { TEMPLATE } from './template.js';

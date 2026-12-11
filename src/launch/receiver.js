@@ -20,9 +20,10 @@
 //   喷增产剂：站口那条透镜带上 x=6 骑一台喷涂机，站南面东边的口（8 号）出增产剂带绕到喷涂机背后那格上方第 1 层断头（同弹射器、发射井阵列）。
 //   供电只管物流站和喷涂机：电力感应塔在站东南 (3, −3)（增产剂带圈里），卫星配电站在站西 8 格。
 import { toStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
+import { GAME_VERSION } from '../gamedata.js';
 import { SUB, TESLA, COATER, BELTS, PRO, SPRAYS, SPRAY, SPLITTER, SLOT, optionsOf, fits, records, zoneOpt, zoneNote, network } from './common.js';
-import { powerReach } from '../plan/power.js';
+import { powerReach } from '../rules/power.js';
+import { RECEIVER_WORK_MW, RECEIVER_IDLE_MW } from './specs.js';
 
 const RECEIVER = 2208;
 const RECEIVER_MODEL = 73;
@@ -51,8 +52,8 @@ const SUB_AT = { x: -8, y: 0 }; // 东西隔 7 在格宽 0.829 时顶盘压到�
 
 const BASE_RATE = 12; // 带透镜每台每分钟
 export const LENS_PER_MIN = 0.1; // 每台每分钟用几个透镜
-export const WORK_MW = 0; // 接收站出光子时不发电也不耗电
-export const IDLE_MW = 0;
+export const WORK_MW = RECEIVER_WORK_MW; // 数在 specs.js（网页后台一开就要）
+export const IDLE_MW = RECEIVER_IDLE_MW;
 export const perReceiver = (spray = 3) => BASE_RATE * SPRAY[spray].speed;
 
 const DEFAULTS = { spray: 3, belt: 3, sorter: 2013, station: 'ils', pile: 4, power: 'tesla', zone: 'equator', warper: false, maxWidth: null, maxHeight: null, maxAspect: null };

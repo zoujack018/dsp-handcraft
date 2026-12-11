@@ -1,5 +1,5 @@
 // 生产图：配方组（同一配方的一排工厂）+ 物品流。规划器只认这个结构。
-import { factory, recipe as recipeOf, item as itemOf, BYPRODUCT, STORE_COPY, realItem, plannable, latReach, latZone } from '../gamedata.js';
+import { factory, recipe as recipeOf, item as itemOf, BYPRODUCT, STORE_COPY, realItem, plannable, latReach, latZone, labSide } from '../gamedata.js';
 
 const GROUP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** 工厂上下两侧里有槽位的列数少的那一侧（一般 3，对撞机 2） */
@@ -55,7 +55,9 @@ export function buildGraph(calc) {
     // 和主产物一起供产线的（u.shared，同一道配方被几种物品同时选中，calculator.js）也是正经产物
     const outputs = r.outputs.map((o) => ({ itemId: o.id === u.itemId || u.shared?.includes(o.id) ? o.id : byKey(u.id, o.id), perFactory: rateOf(o) }));
     const sideItem = sideItemOf(f, r, u, calc.flows);
-    const pitch = sideItem == null ? f.pitch : Math.max(f.pitch, 6); // 夹带的组每台右边空一列（中心隔 6；按纬度区排时研究站本来就隔 6）
+    // 夹带的组每台右边空一列（中心隔 6；按纬度区排时研究站本来就隔 6）；侧面分拣器在窄格的纬度区往外多伸一点，极地夹带挪到中心外 4 格、隔 8（gamedata.js 的 labSide）
+    const gap = sideItem == null ? null : labSide(calc.zone);
+    const pitch = sideItem == null ? f.pitch : Math.max(f.pitch, 2 * gap.off);
     return {
       id: u.id,
       letter: GROUP_LETTERS[i] ?? `G${i}`,
@@ -88,7 +90,7 @@ export function buildGraph(calc) {
       // 一侧可用的分拣器列（中心 −1/0/+1）折算成和间距可比的数；对撞机每侧只有 2 列有槽位，就按 2 算；夹带的研究站多出来那列不放分拣器，按 3
       colCap: slotCols(f) < 3 || sideItem != null ? slotCols(f) : Math.min(f.pitch, 4),
       ...(f.slots && !Object.keys(f.slots.top ?? {}).length ? { noTop: true } : null), // 上侧没有口（精炼厂）：只挂下面那条通道
-      ...(sideItem != null ? { sideItem } : null), // 产物从左右两侧出、走两台中间的夹带（见 sideItemOf）
+      ...(sideItem != null ? { sideItem, gapOff: gap.off, gapReach: gap.reach } : null), // 产物从左右两侧出、走两台中间的夹带（见 sideItemOf）；夹带那一列离中心 gapOff 格，侧面分拣器带子那头离中心 gapReach 格
       count: u.count,
       width: u.count * pitch + f.trailing,
       perFactory,

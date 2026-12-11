@@ -14,7 +14,7 @@
 //   每截当场验收（gate，守门最后一次开）：新路换上以后全图相遇（守门的口径）会超过进门时的数，这条新路不收，留着现在那条。
 // 原料接线可以换站口（resource，见 prepare），只有一段、全是取料口的原料带可以整段掉头（flip，同 stations.js）；
 // 供电设施位重走前先选（L.powerReserve），放供电时现选的要往外加地、而这一组原样还能用，就用这一组。
-import { chainTiles } from '../emit/blueprint.js';
+import { chainTiles } from '../model/layout.js';
 import { sprayGuards } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { cropToContent, stationSlots } from './stations.js';
@@ -125,11 +125,11 @@ function chainSpans(L, chain) {
       if (l.kind === 'in') {
         if (l.stub) main.push(...l.stub);
         if (l.pre) main.push(...l.pre);
-        if (!l.direct) main.push([l.edge, l.py, 0]);
+        if (!l.direct && l.seam == null) main.push([l.edge, l.py, 0]); // 通到线边的口停在高处（同 chainTiles）
         main.push(...l.cells);
       } else if (l.kind === 'out') {
         main.push(...l.cells);
-        if (!l.direct) main.push([l.edge, l.py, 0]);
+        if (!l.direct && l.seam == null) main.push([l.edge, l.py, 0]);
         if (l.stub) main.push(...l.stub.slice().reverse());
       } else main.push(...l.cells);
     } else {
@@ -239,6 +239,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       const l = L.legs[part.leg];
       if (l.broken || l.spray || l.pre) continue;
       if (l.gap != null) continue; // 研究站夹带接出去的那截照原来的路
+      if (l.seam != null) continue; // 通到线边的高架照原来的路（口停在高处，拼的时候从那里过线）
       if (l.bus != null && !l.stub) continue; // 侧边总线整条留着（几条并排走得整齐）
       if (l.kind === 'in' && l.stub && !edgeStations) continue;
       if (l.kind === 'out' && l.stub && !edgeStations) continue;

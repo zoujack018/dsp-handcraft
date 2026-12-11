@@ -20,11 +20,12 @@
 //   一个弹药打几发 = 弹药的 HpMax（ItemProto，TurretComponent.SetNewItem / LoadAmmo；喷了增产剂多 12.5% / 20% / 25%，这里不喷）。
 //   开火时按 workEnergyPerTick 用电（锁定目标时），不开火按 idleEnergyPerTick；超新星时到 6 倍，不算。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
-import { powerReach, CELL_M } from '../plan/power.js';
+import { GAME_VERSION, CELL_M } from '../gamedata.js';
+import { powerReach } from '../rules/power.js';
 import { SUB, TESLA, BELTS, optionsOf, greedy, within, fits, records, zoneOpt, zoneNote } from './common.js';
 import { BOXES, BELT_R, NODE_GAP, isBelt, isStation, beltZ } from './check.js';
 import { STATION_PORT_AT } from '../rules/station.js';
+import { TURRETS } from './specs.js';
 
 /** 弹药（ItemProto：AmmoType、HpMax 一个打几发） */
 export const AMMO = {
@@ -41,55 +42,7 @@ export const AMMO = {
   1611: { name: '引力导弹组', type: 'missile', shots: 24 },
 };
 
-/**
- * 五种炮（TurretDesc、PowerDesc、SlotConfig、建造盒）：model 模型号（物品表 ModelIndex），ammo 吃的弹药（第一种最低档，默认），
- * fire 每秒发数，workMW / idleMW 开火 / 待机用电，vs 手放时的攻击设置（BuildTool_Click：vsCaps，带轨道和太空的 &= 207，加农炮 &= 11），
- * caps 能打哪几层（vsCaps），line 骑带线沿线半长（m，3 × addonAreaSize.z），boxes 建造盒（朝向 0，格；y 北，z 高）
- */
-export const TURRETS = {
-  3001: {
-    id: 3001, model: 374, name: '高斯机枪塔', ammo: [1601, 1602, 1603], fire: 6, workMW: 0.21, idleMW: 0.009, caps: 15, vs: 15, line: 3.774,
-    boxes: [{ x: 0, y: 0, hx: 1.5518, hy: 1.5518, z0: -0.0397, z1: 3.5413 }],
-  },
-  3002: {
-    id: 3002, model: 373, name: '高频激光塔', ammo: [], fire: 0, workMW: 3, idleMW: 0.12, caps: 15, vs: 15, line: 0,
-    boxes: [
-      { x: 0, y: 0.1989, hx: 1.5916, hy: 2.1487, z0: 1.5916, z1: 5.7298 },
-      { x: 0, y: 0.1989, hx: 2.1487, hy: 1.5916, z0: 1.5916, z1: 5.7298 },
-      { x: 0, y: 0, hx: 1.1937, hy: 1.3131, z0: -0.4376, z1: 1.5518 },
-    ],
-  },
-  3003: {
-    id: 3003, model: 375, name: '聚爆加农炮', ammo: [1604, 1605, 1606], fire: 1, workMW: 0.75, idleMW: 0.03, caps: 15, vs: 11, line: 7.548,
-    boxes: [
-      { x: 0, y: -0.7958, hx: 0.7958, hy: 3.0638, z0: 2.7456, z1: 3.9392 },
-      { x: 0, y: -0.7958, hx: 3.0638, hy: 0.7958, z0: 2.7456, z1: 3.9392 },
-      { x: 0, y: 1.6314, hx: 2.3078, hy: 1.2335, z0: -0.3183, z1: 0.6367 },
-      { x: 0, y: -1.6314, hx: 2.3078, hy: 1.2335, z0: -0.3183, z1: 0.6367 },
-      { x: 0, y: -0.4775, hx: 1.9895, hy: 1.1937, z0: 0.6367, z1: 2.7057 },
-    ],
-  },
-  3004: {
-    id: 3004, model: 408, name: '磁化电浆炮', ammo: [1607, 1608], fire: 1, workMW: 1.68, idleMW: 0.084, caps: 240, vs: 192, line: 7.548,
-    boxes: [
-      { x: 0, y: 0, hx: 0.7958, hy: 4.7748, z0: 3.979, z1: 5.5706 },
-      { x: 0, y: 0, hx: 4.7748, hy: 0.7958, z0: 3.979, z1: 5.5706 },
-      { x: 0, y: 0, hx: 3.223, hy: 3.223, z0: 0.756, z1: 7.3612 },
-      { x: 0, y: -1.7508, hx: 3.1832, hy: 1.3529, z0: -0.4376, z1: 0.756 },
-      { x: 0, y: 1.7508, hx: 3.1832, hy: 1.3529, z0: -0.4376, z1: 0.756 },
-    ],
-  },
-  3005: {
-    id: 3005, model: 407, name: '导弹防御塔', ammo: [1609, 1610, 1611], fire: 2.5, workMW: 0.6, idleMW: 0.018, caps: 255, vs: 207, line: 7.8,
-    boxes: [
-      { x: 0, y: 0, hx: 0.7958, hy: 2.5863, z0: 3.7005, z1: 4.8941 },
-      { x: 0, y: 0, hx: 2.5863, hy: 0.7958, z0: 3.7005, z1: 4.8941 },
-      { x: 0, y: 0, hx: 2.3874, hy: 2.3874, z0: 1.0743, z1: 3.7005 },
-      { x: 0, y: 1.4324, hx: 2.3874, hy: 1.0345, z0: -0.4019, z1: 1.0703 },
-      { x: 0, y: -1.4324, hx: 2.3874, hy: 1.0345, z0: -0.4019, z1: 1.0703 },
-    ],
-  },
-};
+export { TURRETS }; // 表在 specs.js（网页后台一开就要）
 const AMMO_TYPE = { 3001: 'bullet', 3003: 'cannon', 3004: 'plasma', 3005: 'missile' };
 const LASER = 3002;
 /** 攻击设置（蓝图参数第 2 个数，VSLayerMask）拆成每层 2 位：地面、低空、轨道、太空 */

@@ -39,24 +39,37 @@
 <!--__SPRITE__-->
 <header class="topbar">
   <div class="top-left">
-    <span class="tool-wrap"><button type="button" class="tool-pick" id="tool-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tool-menu"><img class="logo" src="favicon.ico" alt=""><span class="tool-name">蓝图预览器</span><i class="ti ti-down" aria-hidden="true"></i></button><div class="tool-menu" id="tool-menu" role="menu" aria-labelledby="tool-btn" hidden>
-      <!-- 三个地址照本地 web/dist 里的摆法；网站上的入口由 web/site.js 的 viewerPage 换成网站的 -->
-      <a class="tool-item" role="menuitem" id="tool-calc" href="index.html"><span>量产计算器</span></a>
-      <a class="tool-item" role="menuitem" id="tool-gen" href="generator.html"><span>蓝图生成器</span></a>
-      <button type="button" class="tool-item" role="menuitem" aria-current="page">蓝图预览器</button>
-      <a class="tool-item" role="menuitem" id="tool-seed" href="seed.html"><span>种子查找器</span></a>
-    </div></span>
+    <img class="logo" src="favicon.ico" alt=""><span class="site-name">戴森球计划工具箱</span>
     <span class="lang-wrap" data-i18n="off"><button type="button" class="top-btn" id="lang-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><i class="ti ti-lang" aria-hidden="true"></i><span>简体中文</span></button><div class="lang-menu" id="lang-menu" role="menu" aria-label="Language" hidden></div></span>
   </div>
+  <nav class="tool-nav" id="tool-nav">
+    <!-- 三个地址照本地 web/dist 里的摆法；网站上的入口由 web/site.js 的 viewerPage 换成网站的 -->
+    <a class="tool-tab" id="tool-calc" href="index.html"><span>量产计算器</span></a>
+    <a class="tool-tab" id="tool-gen" href="generator.html"><span>蓝图生成器</span></a>
+    <a class="tool-tab" aria-current="page">蓝图预览器</a>
+    <a class="tool-tab" id="tool-seed" href="seed.html"><span>种子查找器</span></a>
+    <!-- 游戏资料（游戏机制实测那一页，12/10 以前是右上角的「游戏机制」按钮），新标签页打开、字后面一个外链箭头（不打断手上的工具）：本地 web/dist 里同目录的 tips/index.html；网站上 web/site.js 换成同语言的 tips/（没有这一页的语言去英文那页） -->
+    <a class="tool-tab" id="tips-link" href="tips/index.html" target="_blank" rel="noopener"><span>游戏资料</span><i class="ti ti-ext" aria-hidden="true"></i></a>
+  </nav>
   <div class="top-end">
     <button type="button" class="top-btn" id="bar-btn" aria-pressed="true" aria-controls="tech-line"><i class="ti ti-tune" aria-hidden="true"></i><span>科技选项</span></button>
     <button type="button" class="top-btn" id="theme-btn"><i class="ti ti-moon" aria-hidden="true"></i><span>深色模式</span></button>
     <a class="top-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ti ti-code" aria-hidden="true"></i><span>源代码</span></a>
-    <a class="top-btn" id="tips-link" href="tips/index.html"><i class="ti ti-book" aria-hidden="true"></i><span>游戏机制</span></a>
     <!-- 分享先就显示（科技选项等在它左边，脚本晚到时不跳）；嵌在别的网页里由脚本藏起（imageAllowed），DSQ 那份打包时直接带 hidden（tools/build-web.js --dsq） -->
     <button type="button" class="top-btn" id="share-btn"><i class="ti ti-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
 </header>
+<script>
+/* 页头四个工具放不放得下：紧跟在页头后面量，页面画出来之前就定好，不闪；窗口变宽变窄、外语翻好以后页面脚本再调一次。
+   右上角的按钮平常带字，放不下时一步步让：nav-icons 深浅色、源代码、游戏机制只留图标，nav-icons-all 科技选项、分享也只留图标，nav-tight 标签收紧，nav-slim 左块不定宽、站名收起；再放不下那一排左右滑。手机上四个工具单独一行，不用量 */
+window.dsphcFitNav = function () {
+  var root = document.documentElement, nav = document.getElementById('tool-nav'), steps = ['nav-icons', 'nav-icons-all', 'nav-tight', 'nav-slim'];
+  for (var i = 0; i < steps.length; i++) root.classList.remove(steps[i]);
+  if (!nav || matchMedia('(max-width: 860px)').matches) return;
+  for (var j = 0; j < steps.length && nav.scrollWidth > nav.clientWidth + 1; j++) root.classList.add(steps[j]);
+};
+window.dsphcFitNav();
+</script>
 <div class="app">
   <aside class="side" aria-label="蓝图">
     <div class="field">

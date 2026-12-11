@@ -110,8 +110,6 @@ export default {
   '放大': 'Zoom in',
   '大图': 'Expand',
   '复制蓝图': 'Copy blueprint',
-  '搜索中，看第几轮': 'Searching; view round',
-  '观摩第几轮退火': 'Choose which annealing round to watch',
   '图纸预览，拖动移动、点击线路查看简介，按钮或「大图」里滚轮缩放': 'Blueprint preview: drag to pan, click a route for details, zoom with the buttons or the mouse wheel in "Expand"',
   '点击': 'Click',
   '左侧': ' (left) ',

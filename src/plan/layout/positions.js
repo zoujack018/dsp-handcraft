@@ -62,6 +62,22 @@ export function placeBlocks(c) {
   const x0 = side ? STATION_COLS : opt.leftMargin; // 生产区第一列
   // 没有辅路（退火里最常见）时不用去重排序
   if (!(Array.isArray(streets) && streets.length === 0)) for (const o of [...new Set(streets)].sort((a, b) => a - b)) streetX.push(x0 + o);
+  // 固定的辅路（routeOptions.midStreets = n，跨线块留通到线边的高架时用，用户 2026/12/10：「两个制造台中间空出来一格走传送带」）：
+  // 按各行不算辅路的宽（块的宽加左边空列）取最宽的一行，在它的 1/(n+1) … n/(n+1) 处各留一整列，退火不挪它
+  if (opt.midStreets > 0) {
+    let W = 0;
+    for (let r = 0; r < rows.length; r++) {
+      let w = 0;
+      for (const bid of rows[r]) {
+        const b = blockOf(bid);
+        const g = graph.byId.get(b.gid);
+        w += (pads[bid] || 0) + b.n * g.pitch + g.trailing;
+      }
+      W = Math.max(W, w);
+    }
+    for (let k = 1; k <= opt.midStreets; k++) streetX.push(x0 + Math.round((W * k) / (opt.midStreets + 1)));
+    streetX.sort((a, b) => a - b);
+  }
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     let x = x0;

@@ -35,7 +35,7 @@ export default {
   '怎么用：': 'Cómo usarlo: ',
   '蓝图贴下去建好一遍后，整片拆掉、原地重建一次，分拣器才会全部连上。': 'Después de pegar el plano y construirlo una vez, desmantela toda la zona y vuelve a pegarla en el mismo sitio: solo así se conectarán todos los clasificadores.',
   '源代码': 'Código fuente',
-  '游戏机制': 'Mecánicas del juego',
+  '游戏资料': 'Mecánicas del juego',
   '{0}（点击换一种）': '{0} (haz clic para cambiar)',
   '{0}每分钟产量': '{0}: producción por minuto',
   '改这个数，目标按比例跟着变': 'Si cambias este número, los objetivos se ajustan en proporción',

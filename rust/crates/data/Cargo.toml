@@ -1,0 +1,13 @@
+# 游戏数据层（src/gamedata.js）和游戏规则（src/rules/*.js）的 Rust 版，和 JS 逐位一样。说明见 README.md
+[package]
+name = "data"
+edition.workspace = true
+version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+jsmath = { path = "../jsmath" }
+serde.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true

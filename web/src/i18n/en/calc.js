@@ -3,6 +3,7 @@
 export default {
   // 页头
   '量产计算器': 'Production Calculator',
+  '戴森球计划工具箱': 'DSP Toolkit',
   '蓝图生成器': 'Blueprint Generator',
   '戴森球计划': 'Dyson Sphere Program',
   '《戴森球计划》量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料。': 'Dyson Sphere Program production calculator: pick target items and a rate per minute to see how many of each building and how much raw material you need.',
@@ -35,7 +36,7 @@ export default {
   '怎么用：': 'How to use: ',
   '蓝图贴下去建好一遍后，整片拆掉、原地重建一次，分拣器才会全部连上。': 'After pasting the blueprint and building it once, remove the whole area and rebuild it in place once more; only then will all sorters connect.',
   '源代码': 'Source code',
-  '游戏机制': 'Game mechanics',
+  '游戏资料': 'Game doc',
   '{0}（点击换一种）': '{0} (click to change)',
   '{0}每分钟产量': '{0} per minute',
   '改这个数，目标按比例跟着变': 'Change this and the targets scale to match',
@@ -213,8 +214,9 @@ export default {
   '先选一个目标，再生成蓝图': 'Pick a target first, then generate a blueprint',
   '这一页没有要自己做的东西了': 'Nothing left to make on this page',
   '选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西': 'Byproducts of other recipes already cover what you picked, so the blueprint has nothing to make',
-  '蓝图生成器的目标放进了新页面': "The generator's targets are on a new page",
-  '这几样已经有一页了，切到了那一页': 'These targets already have a page; switched to it',
+  '换成了蓝图生成器的目标': "Switched to the generator's targets",
+  '换成了分享链接里的目标': "Switched to the shared link's targets",
+  '以前的几个页面并成了一页': 'Your saved pages were merged into one',
   '蓝图生成器的目标计算器里没有，没带回来': "The calculator doesn't have the generator's targets, so nothing was brought back",
   '配方没载入成功（{0}），刷新一下试试。': 'Recipes failed to load ({0}); try refreshing.',
   'dsq-data.js 没载入': 'dsq-data.js did not load',

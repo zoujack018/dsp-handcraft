@@ -1,0 +1,1729 @@
+//! 搜索本身：place.js 的 searchSetup、makeStates、cachedStates、canonOf、evalCands、rankCands、cachedRank、rankedCands、adoptCands、
+//! prepare（含主干内核热启动 masterWarm、masterWarms、排版内核的接力 warm）、precompute、keep、sameState、better、initWork、makeArchive、
+//! runRound、polish（排版内核接力的轮的定点精修）、conclude、skeletonsOf、optimize、searchRounds、mergeRounds。排版内核的初始解、邻域、
+//! 精修的候选在 ts.rs。
+//!
+//! 和 JS 不一样的地方（结果一样）：
+//! - JS 模块级的缓存（candsMemo、statesMemo、rankMemo、canonMemo、workInitKey）在 [`SearchCache`] 里，调用方每个线程留一份。
+//!   JS 按图对象认图（`memo.graph === graph`），这里按图的内容认（同样内容的图算同一张）：只会多命中，命中的和重算的一样
+//!   （初始解的评估、名次都是确定的）。看得出差别的只有 cachedRank（JS 换了一张内容一样的新图时不命中、驱动重新分片评估，
+//!   这里直接给名次，名次一样）和工作量的账 init.fresh。
+//! - 搜索里的布局不拼成 JS 那份：cur、recent、best、存档、初始解都留 route_lite 的 [`Scored`]（Arc 共用），交出去时才拼
+//!   （[`Entry::materialize`]）。算完不留的交给 RouteScratch::give_back。
+//! - 时间：JS 每 32 步看一次 Date.now()；这里看调用方给的钟（[`Ctl::now_ms`]），没给钟就没有时间上限。
+//!   实时预览的快照（onSnapshot、snapshotMs）不支持。
+//! - mergeRounds、precompute 里不评估热启动那几张（JS 的 prepare 每次都评估，只有 runRound 用得上；precompute 只为填 candsMemo）。
+//!   工作量的账里热启动几张照数。
+//! - 排版内核的断行缓存（JS 的 st.dp）不放进排法，runRound 在当前排法旁边另带一份（见 ts.rs），起点不带；只为提速，结果一样。
+use std::collections::{HashSet, VecDeque};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use indexmap::IndexMap;
+use model::golden::Value;
+use model::layout::{Layout, PenaltyKind};
+use model::options::{EarlySorters, Opt, RouteHooks};
+use model::{Dict, Graph, RouteOptions, SearchState};
+
+use super::init::{initial_states, split_over, whole_blocks};
+use super::io::{truthy, CandsOut, Concluded, Kept, Rank, RoundOut, SearchOptions, Skeleton};
+use super::memo::{canon_of, exact_state_key, MemoEntry, StateMemo};
+use super::moves::{move_mix, neighbor, num_order, truthy as num_truthy};
+use super::stats::{hard_sum, top_hard_kind, InitWork, MoveStats, RoundWork, SearchWork};
+use super::ts::{self, TsSetup};
+use super::{Ctl, SearchError, Trace};
+use crate::caps::{block_caps, BlockCaps};
+use crate::route::{resolve_options, route_lite, RouteScratch, RouteStage, Routed, Scored};
+use crate::shared::{lanky_hard_on_given, STATION_COLS};
+use crate::typeset::Dp;
+
+/// stateMemo 一张表最多记几个（JS 的 stateMemo() 默认）
+const MEMO_LIMIT: usize = 2048;
+
+// ---------- 每个线程一份的缓存 ----------
+
+/// candsMemo、statesMemo、rankMemo 的键：同一张图上 routeOptions 和 initial 都一样（JS 的 exactKey([routeOptions, initial ?? null])）
+#[derive(Clone, Debug, PartialEq)]
+struct MemoKey {
+    ro: RouteOptions,
+    initial: Option<Vec<Vec<String>>>,
+}
+
+impl MemoKey {
+    fn of(o: &SearchOptions) -> Self {
+        MemoKey {
+            ro: o.route_options.clone(),
+            initial: o.initial.clone(),
+        }
+    }
+}
+
+/// 一个初始解：排法、代价、可行，评估过的留着布局（排序后第 0 个和可行的；分片评估时只有第 0 个）
+#[derive(Clone, Debug)]
+pub(crate) struct Cand {
+    st: SearchState,
+    cost: f64,
+    feasible: bool,
+    l: Option<Arc<Scored>>,
+}
+
+struct CandsMemo {
+    graph: Arc<Graph>,
+    key: MemoKey,
+    cands: Arc<Vec<Cand>>,
+}
+
+struct StatesMemo {
+    graph: Arc<Graph>,
+    key: MemoKey,
+    states: Arc<Vec<SearchState>>,
+    canon: Option<Arc<Vec<u32>>>,
+}
+
+struct RankMemo {
+    graph: Arc<Graph>,
+    key: MemoKey,
+    rank: Rank,
+}
+
+/// 搜索的缓存，每个线程（每个 wasm 实例）留一份、一直传同一份：route() 的缓冲（[`RouteScratch`]）和 place.js 模块级的几个记录
+/// （candsMemo：初始解的评估，同一条线的几份搜索活不用每份都评估一遍；statesMemo：没评估的初始解单子和去重表；
+/// rankMemo：主线程排好的名次；workInitKey：工作量的账认「上一段刚评估过」）。里面装过什么不改结果
+#[derive(Default)]
+pub struct SearchCache {
+    pub scratch: RouteScratch,
+    graph: Option<Arc<Graph>>,
+    cands: Option<CandsMemo>,
+    states: Option<StatesMemo>,
+    rank: Option<RankMemo>,
+    work_init: Option<(Arc<Graph>, MemoKey)>,
+}
+
+impl SearchCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 这张图在缓存里的那份（内容一样就是同一份，记录按它认图）
+    fn intern(&mut self, graph: &Graph) -> Arc<Graph> {
+        if let Some(g) = &self.graph {
+            if std::ptr::eq(&**g, graph) || **g == *graph {
+                return g.clone();
+            }
+        }
+        let g = Arc::new(graph.clone());
+        self.graph = Some(g.clone());
+        g
+    }
+}
+
+// ---------- 排法 ----------
+
+/// sameState：行、空列、块（连键的先后）、辅路都一样
+pub(crate) fn same_state(a: &SearchState, b: &SearchState) -> bool {
+    static EMPTY: std::sync::OnceLock<Dict<model::Block>> = std::sync::OnceLock::new();
+    let empty = EMPTY.get_or_init(Dict::new);
+    a.rows == b.rows
+        && a.pads == b.pads
+        && a.blocks.as_ref().unwrap_or(empty) == b.blocks.as_ref().unwrap_or(empty)
+        && a.streets() == b.streets()
+}
+
+/// better：可行的比不可行的好，都可行（或都不可行）比代价
+fn better(a: (bool, f64), b: (bool, f64)) -> bool {
+    if a.0 != b.0 {
+        a.0
+    } else {
+        a.1 < b.1
+    }
+}
+
+/// 搜索交来的排法要合规（JS 碰到不合规的在 route() 或邻域里抛 TypeError）：blocks 不是 null、行里的块都在 blocks 里、
+/// 块的组都在图里、至少有一块
+fn check_state(graph: &Graph, st: &SearchState, what: &str) -> Result<(), SearchError> {
+    let bad = |m: String| Err(SearchError::BadInput(format!("{what}：{m}")));
+    let Some(blocks) = st.blocks.as_ref() else {
+        return bad("blocks 是 null（搜索要每块的 gid、n）".into());
+    };
+    if st.rows.iter().all(|r| r.is_empty()) {
+        return bad("一块也没有".into());
+    }
+    for bid in st.rows.iter().flatten() {
+        let Some(b) = blocks.get(bid) else {
+            return bad(format!("行里的块 {bid} 不在 blocks 里"));
+        };
+        if graph.group_by_id(&b.gid).is_none() {
+            return bad(format!("块 {bid} 的组 {} 不在图里", b.gid));
+        }
+    }
+    for (bid, b) in blocks.iter() {
+        if graph.group_by_id(&b.gid).is_none() {
+            return bad(format!("块 {bid} 的组 {} 不在图里", b.gid));
+        }
+    }
+    Ok(())
+}
+
+/// keep 留下的排法：rows、pads、blocks、streets 各复制一份，排版内核的 seq（连 W）、bays、gaps 是真时才带
+fn kept_state(st: &SearchState) -> SearchState {
+    let mut extra = IndexMap::new();
+    if let Some(seq) = st.extra.get("seq").filter(|v| truthy(v)) {
+        extra.insert("seq".to_string(), seq.clone());
+        extra.insert(
+            "W".to_string(),
+            st.extra.get("W").cloned().unwrap_or(Value::Undef),
+        );
+    }
+    for k in ["bays", "gaps"] {
+        if let Some(v) = st.extra.get(k).filter(|v| truthy(v)) {
+            extra.insert(k.to_string(), v.clone());
+        }
+    }
+    SearchState {
+        rows: st.rows.clone(),
+        pads: st.pads.clone(),
+        blocks: Some(st.blocks.clone().unwrap_or_default()),
+        streets: Some(st.streets().to_vec()),
+        extra,
+    }
+}
+
+// ---------- 留下来的排法和布局 ----------
+
+/// 布局：搜索里算的（还没拼成 JS 那份），或者线程交回来的 JS 那份（mergeRounds 的各轮）
+#[derive(Clone, Debug)]
+enum Lay {
+    Lite(Arc<Scored>),
+    Full(Arc<Layout>),
+}
+
+impl Lay {
+    fn cost(&self) -> f64 {
+        match self {
+            Lay::Lite(l) => l.cost,
+            Lay::Full(l) => l.cost,
+        }
+    }
+    fn feasible(&self) -> bool {
+        match self {
+            Lay::Lite(l) => l.feasible,
+            Lay::Full(l) => l.feasible,
+        }
+    }
+    fn size(&self) -> (f64, f64) {
+        match self {
+            Lay::Lite(l) => (l.width, l.height),
+            Lay::Full(l) => (l.width, l.height),
+        }
+    }
+    fn rank(&self) -> (bool, f64) {
+        (self.feasible(), self.cost())
+    }
+    fn penalties(&self) -> Vec<(PenaltyKind, f64)> {
+        match self {
+            Lay::Lite(l) => l.penalties().collect(),
+            Lay::Full(l) => l.penalties.iter().map(|x| (x.kind, x.amount)).collect(),
+        }
+    }
+    /// L.hot
+    fn hot(&self) -> Vec<String> {
+        match self {
+            Lay::Lite(l) => hot_of(l),
+            Lay::Full(l) => l.hot.clone(),
+        }
+    }
+}
+
+/// keep(st, layout) 的一份：留下来的排法和它的布局
+#[derive(Clone, Debug)]
+pub(crate) struct Entry {
+    st: SearchState,
+    lay: Lay,
+}
+
+impl Entry {
+    /// keep(st, L)
+    fn keep(st: &SearchState, l: &Arc<Scored>) -> Self {
+        Entry {
+            st: kept_state(st),
+            lay: Lay::Lite(l.clone()),
+        }
+    }
+    /// 线程交回来的一份（JS 那份布局）
+    fn full(k: Kept) -> Self {
+        let st = SearchState {
+            rows: k.rows,
+            pads: k.pads,
+            blocks: Some(k.blocks),
+            streets: Some(k.streets),
+            extra: k.extra,
+        };
+        Entry {
+            st,
+            lay: Lay::Full(Arc::new(k.layout)),
+        }
+    }
+    /// 拼成 JS 那份（keep 的样子）
+    pub(crate) fn materialize(&self) -> Kept {
+        let layout = match &self.lay {
+            Lay::Lite(l) => (**l).clone().into_layout_of(&self.st),
+            Lay::Full(l) => (**l).clone(),
+        };
+        Kept {
+            layout,
+            rows: self.st.rows.clone(),
+            pads: self.st.pads.clone(),
+            blocks: self.st.blocks.clone().unwrap_or_default(),
+            streets: self.st.streets().to_vec(),
+            extra: self.st.extra.clone(),
+        }
+    }
+}
+
+/// 不留的 route_lite 结果还给缓冲（还有别人拿着时不还）
+fn recycle(sc: &mut RouteScratch, l: Arc<Scored>) {
+    if let Ok(s) = Arc::try_unwrap(l) {
+        sc.give_back(Routed::Done(Box::new(s)));
+    }
+}
+
+fn recycle_entry(sc: &mut RouteScratch, e: Entry) {
+    if let Lay::Lite(l) = e.lay {
+        recycle(sc, l);
+    }
+}
+
+/// 存档的键 `${width}:${height}`
+fn shape_key(w: f64, h: f64) -> String {
+    format!(
+        "{}:{}",
+        jsmath::number_to_string(w),
+        jsmath::number_to_string(h)
+    )
+}
+
+/// makeArchive：每种宽 × 高留代价最低的一个（可行的才留），最多 limit 个（超出时删掉最差的；一样差删先放进去的）。
+/// map 的先后同 JS 的 Map（改值不挪位置）
+struct Archive {
+    limit: f64,
+    map: IndexMap<String, Entry>,
+}
+
+impl Archive {
+    fn new(limit: f64) -> Self {
+        Archive {
+            limit,
+            map: IndexMap::new(),
+        }
+    }
+    fn remember(&mut self, sc: &mut RouteScratch, st: &SearchState, l: &Arc<Scored>) {
+        if !l.feasible {
+            return;
+        }
+        let k = shape_key(l.width, l.height);
+        let put = match self.map.get(&k) {
+            None => true,
+            Some(e) => l.cost < e.lay.cost(),
+        };
+        if put {
+            if let Some(old) = self.map.insert(k, Entry::keep(st, l)) {
+                recycle_entry(sc, old);
+            }
+        }
+        if self.map.len() as f64 > self.limit {
+            // [...map.entries()].sort((a, b) => b.cost - a.cost)[0]：最贵的，一样贵取先放进去的
+            let mut w = 0;
+            for (i, e) in self.map.values().enumerate() {
+                if e.lay.cost() > self.map[w].lay.cost() {
+                    w = i;
+                }
+            }
+            if let Some((_, e)) = self.map.shift_remove_index(w) {
+                recycle_entry(sc, e);
+            }
+        }
+    }
+}
+
+// ---------- 准备 ----------
+
+/// searchSetup：搜索要的几样派生参数（只看图和走线参数）
+pub(crate) struct Setup<'g> {
+    /// 限宽时一行里能放工厂的列数：紧凑布局去掉左右边缘各 1 列；物流站靠左侧时去掉站列和走廊 8 列、右边缘 1 列
+    pub usable: Option<f64>,
+    /// 主干内核按运力切块（blockCaps(graph, ro, true)）
+    pub master_caps: Option<BlockCaps>,
+    /// 细长硬罚分开着（lankyHardOn）
+    pub lanky: bool,
+    /// 排版内核的那几项（主干内核是 None）
+    pub ts: Option<TsSetup<'g>>,
+}
+
+fn is_typeset(ro: &RouteOptions) -> bool {
+    ro.core.as_deref() == Some("typeset")
+}
+
+pub(crate) fn search_setup<'g>(
+    graph: &'g Graph,
+    ro: &RouteOptions,
+) -> Result<Setup<'g>, SearchError> {
+    // 没移的、不认识的 routeOptions 键：不跑（悄悄不管会排出和 JS 不一样的图），交回去让调用方照 JS 跑
+    if let Some(why) = ro.unsupported() {
+        return Err(SearchError::Unsupported(why));
+    }
+    let usable = match ro.max_width {
+        Some(Some(mw)) if num_truthy(Some(mw)) => Some(
+            mw - if matches!(ro.station, Some(Some(_))) {
+                STATION_COLS + 1.0
+            } else {
+                2.0
+            },
+        ),
+        _ => None,
+    };
+    let lanky = lanky_hard_on_given(Some(ro));
+    if is_typeset(ro) {
+        let t = ts::setup(graph, ro, usable, lanky)?;
+        return Ok(Setup {
+            usable,
+            master_caps: None,
+            lanky,
+            ts: Some(t),
+        });
+    }
+    Ok(Setup {
+        usable,
+        master_caps: Some(block_caps(graph, ro, true)),
+        lanky,
+        ts: None,
+    })
+}
+
+/// makeStates：还没评估的初始解，按生成的先后
+fn make_states(
+    graph: &Graph,
+    initial: Option<&Vec<Vec<String>>>,
+    s: &Setup,
+) -> Result<Vec<SearchState>, SearchError> {
+    if let Some(rows) = initial {
+        let st = SearchState {
+            rows: rows.clone(),
+            pads: Dict::new(),
+            blocks: Some(whole_blocks(graph)),
+            streets: None,
+            extra: IndexMap::new(),
+        };
+        if let Some(t) = &s.ts {
+            ts::states(t); // JS 先算一遍单子（排版内核）再扔掉
+        }
+        let st = split_over(st, s.master_caps.as_ref());
+        check_state(graph, &st, "initial")?;
+        return Ok(vec![st]);
+    }
+    match &s.ts {
+        Some(t) => Ok(ts::states(t)),
+        None => Ok(initial_states(
+            graph,
+            s.usable,
+            s.master_caps.as_ref(),
+            s.lanky,
+        )),
+    }
+}
+
+/// cachedStates：同一张图、同样的参数时用记下的单子（statesMemo）
+fn cached_states(
+    cache: &mut SearchCache,
+    g: &Arc<Graph>,
+    key: &MemoKey,
+    s: &Setup,
+) -> Result<Arc<Vec<SearchState>>, SearchError> {
+    if let Some(m) = &cache.states {
+        if Arc::ptr_eq(&m.graph, g) && m.key == *key {
+            return Ok(m.states.clone());
+        }
+    }
+    let states = Arc::new(make_states(g, key.initial.as_ref(), s)?);
+    cache.states = Some(StatesMemo {
+        graph: g.clone(),
+        key: key.clone(),
+        states: states.clone(),
+        canon: None,
+    });
+    Ok(states)
+}
+
+/// canonOf 记在单子旁边（JS 的 canonMemo 按单子对象记）
+fn cached_canon(cache: &mut SearchCache, states: &Arc<Vec<SearchState>>) -> Arc<Vec<u32>> {
+    if let Some(m) = &mut cache.states {
+        if Arc::ptr_eq(&m.states, states) {
+            return m
+                .canon
+                .get_or_insert_with(|| Arc::new(canon_of(states)))
+                .clone();
+        }
+    }
+    Arc::new(canon_of(states))
+}
+
+/// evalState：不带 rejectFloor 的 route()（不会被拒）
+fn eval_state(
+    graph: &Graph,
+    ro: &RouteOptions,
+    opt: &Opt,
+    sc: &mut RouteScratch,
+    st: &SearchState,
+) -> Result<Arc<Scored>, SearchError> {
+    let mut hooks = RouteHooks::default();
+    match route_lite(graph, st, ro, opt, &mut hooks, sc)? {
+        Routed::Done(s) => Ok(Arc::new(*s)),
+        Routed::Rejected { cost } => Err(SearchError::BadInput(format!(
+            "没给 rejectFloor 的 route() 被拒了（{cost}），不该发生"
+        ))),
+    }
+}
+
+/// rankedCands：按名次建 cands；排序后第 0 个评估出完整布局，full 时可行的也评估
+#[allow(clippy::too_many_arguments)]
+fn ranked_cands(
+    cache: &mut SearchCache,
+    g: &Arc<Graph>,
+    key: &MemoKey,
+    s: &Setup,
+    opt: &Opt,
+    rank: &Rank,
+    full: bool,
+) -> Result<Vec<Cand>, SearchError> {
+    let states = cached_states(cache, g, key, s)?;
+    if rank.cost.len() < rank.order.len() || rank.ok.len() < rank.order.len() {
+        return Err(SearchError::BadInput(
+            "candRank 的 cost、ok 比 order 短".into(),
+        ));
+    }
+    let mut cands = Vec::with_capacity(rank.order.len());
+    for (j, &i) in rank.order.iter().enumerate() {
+        let st = states
+            .get(i as usize)
+            .ok_or_else(|| {
+                SearchError::BadInput(format!(
+                    "candRank 的下标 {i} 超出初始解 {} 个",
+                    states.len()
+                ))
+            })?
+            .clone();
+        let feasible = rank.ok[j];
+        let l = if j == 0 || (full && feasible) {
+            Some(eval_state(g, &key.ro, opt, &mut cache.scratch, &st)?)
+        } else {
+            None
+        };
+        cands.push(Cand {
+            st,
+            cost: rank.cost[j],
+            feasible,
+            l,
+        });
+    }
+    Ok(cands)
+}
+
+/// 热启动的一张（prepare 的 warmCand）
+#[derive(Clone, Debug)]
+struct WarmCand {
+    st: SearchState,
+    l: Option<Arc<Scored>>,
+}
+
+/// prepare 的结果（JS 的 P）
+pub(crate) struct Prepared<'a> {
+    graph: &'a Graph,
+    o: &'a SearchOptions,
+    opt: Opt,
+    setup: Setup<'a>,
+    cands: Arc<Vec<Cand>>,
+    warm: Option<WarmCand>,
+    warms: Option<Vec<WarmCand>>,
+    /// 辅路（预留整列空地）：routeOptions.streets === true
+    use_streets: bool,
+    /// 合并、挪台不让超运力：routeOptions.capMoves !== false
+    cap_moves: bool,
+    mix: Option<[f64; 4]>,
+}
+
+impl Prepared<'_> {
+    fn ro(&self) -> &RouteOptions {
+        &self.o.route_options
+    }
+    /// 热启动几张（工作量的账）
+    fn warm_count(&self) -> usize {
+        match (&self.warms, &self.warm) {
+            (Some(w), _) => w.len(),
+            (None, Some(_)) => 1,
+            _ => 0,
+        }
+    }
+    fn eval(&self, sc: &mut RouteScratch, st: &SearchState) -> Result<Arc<Scored>, SearchError> {
+        eval_state(self.graph, self.ro(), &self.opt, sc, st)
+    }
+    /// 一步邻域（JS 的 P.step）：返回新的排法、动作的名字（动作的账用）和新排法的断行缓存（排版内核才有，见 ts.rs；
+    /// dp 是 st 的，只为提速）
+    fn step(
+        &self,
+        st: &SearchState,
+        dp: Option<&Arc<Dp>>,
+        draw: &mut Draw,
+        hot: Option<&[String]>,
+        progress: Option<f64>,
+    ) -> Result<(SearchState, &'static str, Option<Arc<Dp>>), SearchError> {
+        if let Some(t) = &self.setup.ts {
+            let (n, d) = ts::neighbor(t, st, dp, &mut || draw.next(), hot, progress)?;
+            return Ok((n, "typeset", d));
+        }
+        let (n, mv) = neighbor(
+            self.graph,
+            st,
+            &mut || draw.next(),
+            self.setup.usable,
+            self.use_streets,
+            hot,
+            self.setup.master_caps.as_ref(),
+            self.cap_moves,
+            self.mix.as_ref(),
+        );
+        Ok((n, mv.as_str(), None))
+    }
+}
+
+/// prepare：初始解（记下的、按名次建的或者逐个评估、按代价排好的）和热启动那几张。eval_warm 为假时热启动的不评估（只数张数）
+fn prepare<'a>(
+    cache: &mut SearchCache,
+    graph: &'a Graph,
+    o: &'a SearchOptions,
+    eval_warm: bool,
+) -> Result<Prepared<'a>, SearchError> {
+    let ro = &o.route_options;
+    let setup = search_setup(graph, ro)?;
+    let opt = resolve_options(ro);
+    let g = cache.intern(graph);
+    let key = MemoKey::of(o);
+    let hit = cache
+        .cands
+        .as_ref()
+        .filter(|m| Arc::ptr_eq(&m.graph, &g) && m.key == key)
+        .map(|m| m.cands.clone());
+    let cands = match hit {
+        Some(c) => c,
+        None => match &o.cand_rank {
+            Some(rank) => Arc::new(ranked_cands(cache, &g, &key, &setup, &opt, rank, false)?),
+            None => {
+                let states = make_states(graph, o.initial.as_ref(), &setup)?;
+                let mut cands = Vec::with_capacity(states.len());
+                for st in states {
+                    let l = eval_state(graph, ro, &opt, &mut cache.scratch, &st)?;
+                    cands.push(Cand {
+                        cost: l.cost,
+                        feasible: l.feasible,
+                        l: Some(l),
+                        st,
+                    });
+                }
+                cands.sort_by(|p, q| num_order(p.cost, q.cost));
+                // 评估完只留排序后第 0 个和可行解的完整布局
+                for c in cands.iter_mut().skip(1) {
+                    if !c.feasible {
+                        if let Some(l) = c.l.take() {
+                            recycle(&mut cache.scratch, l);
+                        }
+                    }
+                }
+                let cands = Arc::new(cands);
+                cache.cands = Some(CandsMemo {
+                    graph: g.clone(),
+                    key: key.clone(),
+                    cands: cands.clone(),
+                });
+                cands
+            }
+        },
+    };
+    if cands.is_empty() {
+        return Err(SearchError::BadInput("一个初始解也没有".into()));
+    }
+    // 热启动：排版内核的接力（warm），主干内核的 masterWarm（几张骨架时 masterWarms 各一张）
+    let mut warm = None;
+    let mut warms = None;
+    let ev =
+        |cache: &mut SearchCache, st: &SearchState| -> Result<Option<Arc<Scored>>, SearchError> {
+            if eval_warm {
+                Ok(Some(eval_state(graph, ro, &opt, &mut cache.scratch, st)?))
+            } else {
+                Ok(None)
+            }
+        };
+    if let (Some(w), Some(t)) = (&o.warm, &setup.ts) {
+        let st = ts::warm_state(t, w)?;
+        let l = ev(cache, &st)?;
+        warm = Some(WarmCand { st, l });
+    } else if let (Some(mw), None) = (&o.master_warm, &setup.ts) {
+        check_state(graph, mw, "masterWarm")?;
+        let l = ev(cache, mw)?;
+        let first = WarmCand { st: mw.clone(), l };
+        if let Some(list) = &o.master_warms {
+            let mut ws = vec![first.clone()];
+            for (i, w) in list.iter().enumerate().skip(1) {
+                check_state(graph, w, &format!("masterWarms[{i}]"))?;
+                let l = ev(cache, w)?;
+                ws.push(WarmCand { st: w.clone(), l });
+            }
+            warms = Some(ws);
+        }
+        warm = Some(first);
+    }
+    Ok(Prepared {
+        graph,
+        o,
+        opt,
+        setup,
+        cands,
+        warm,
+        warms,
+        use_streets: ro.streets == Some(true),
+        cap_moves: ro.cap_moves != Some(false),
+        mix: move_mix(ro.move_mix.as_deref()),
+    })
+}
+
+// ---------- 主线程、帮手线程的几样活 ----------
+
+/// evalCands：「评估初始解」的一片。单子（makeStates）里第 part、part + parts…个归这一片（去重时隔着取的是去掉重复以后那张单子），
+/// 返回各个的 [代价, 可行]；第 0 片带 canon
+pub fn eval_cands(
+    cache: &mut SearchCache,
+    graph: &Graph,
+    o: &SearchOptions,
+    part: u32,
+    parts: u32,
+) -> Result<CandsOut, SearchError> {
+    if parts == 0 {
+        return Err(SearchError::BadInput("parts 是 0（JS 这里死循环）".into()));
+    }
+    let ro = &o.route_options;
+    let setup = search_setup(graph, ro)?;
+    let g = cache.intern(graph);
+    let key = MemoKey::of(o);
+    let states = cached_states(cache, &g, &key, &setup)?;
+    let n = states.len();
+    let opt = resolve_options(ro);
+    let mut list = Vec::new();
+    let mut eval_one = |cache: &mut SearchCache, st: &SearchState| -> Result<(), SearchError> {
+        let l = eval_state(graph, ro, &opt, &mut cache.scratch, st)?;
+        list.push((l.cost, l.feasible));
+        recycle(&mut cache.scratch, l);
+        Ok(())
+    };
+    if ro.dedup_cands == Some(false) {
+        let mut i = part as usize;
+        while i < n {
+            eval_one(cache, &states[i])?;
+            i += parts as usize;
+        }
+        return Ok(CandsOut {
+            n: n as u32,
+            part,
+            parts,
+            list,
+            canon: None,
+        });
+    }
+    let canon = cached_canon(cache, &states);
+    let mut d = 0u32;
+    for i in 0..n {
+        if canon[i] as usize != i {
+            continue;
+        }
+        if d % parts == part {
+            eval_one(cache, &states[i])?;
+        }
+        d += 1;
+    }
+    Ok(CandsOut {
+        n: n as u32,
+        part,
+        parts,
+        list,
+        canon: (part == 0).then(|| canon.to_vec()),
+    })
+}
+
+/// rankCands：各片的结果拼成名次（和 prepare 一样的稳定排序、一样的比较），记下（rankMemo）
+pub fn rank_cands(
+    cache: &mut SearchCache,
+    graph: &Graph,
+    o: &SearchOptions,
+    parts: &[CandsOut],
+) -> Rank {
+    let n = parts.first().map_or(0, |p| p.n as usize);
+    // JS 是 new Array(n)，没填到的是 undefined；这里当 NaN、不可行（各片齐全时不会有）
+    let mut cost = vec![f64::NAN; n];
+    let mut ok = vec![false; n];
+    let canon = parts.iter().find_map(|p| p.canon.as_ref());
+    let mut put = |at: usize, c: f64, f: bool| {
+        if at < n {
+            cost[at] = c;
+            ok[at] = f;
+        }
+    };
+    match canon {
+        Some(canon) => {
+            // 第 j 个不重复的是单子里的第 at[j] 个；重复的照抄头一个
+            let at: Vec<usize> = (0..n)
+                .filter(|&i| canon.get(i) == Some(&(i as u32)))
+                .collect();
+            for p in parts {
+                for (k, &(c, f)) in p.list.iter().enumerate() {
+                    if let Some(&i) = at.get(p.part as usize + k * p.parts as usize) {
+                        put(i, c, f);
+                    }
+                }
+            }
+            for i in 0..n {
+                let j = canon.get(i).copied().unwrap_or(i as u32) as usize;
+                if j != i && j < n {
+                    cost[i] = cost[j];
+                    ok[i] = ok[j];
+                }
+            }
+        }
+        None => {
+            for p in parts {
+                for (k, &(c, f)) in p.list.iter().enumerate() {
+                    put(p.part as usize + k * p.parts as usize, c, f);
+                }
+            }
+        }
+    }
+    let mut order: Vec<u32> = (0..n as u32).collect();
+    order.sort_by(|&a, &b| num_order(cost[a as usize], cost[b as usize]));
+    let rank = Rank {
+        cost: order.iter().map(|&i| cost[i as usize]).collect(),
+        ok: order.iter().map(|&i| ok[i as usize]).collect(),
+        order,
+    };
+    let g = cache.intern(graph);
+    cache.rank = Some(RankMemo {
+        graph: g,
+        key: MemoKey::of(o),
+        rank: rank.clone(),
+    });
+    rank
+}
+
+/// cachedRank：同样的参数（同一张图）记下过名次就给
+pub fn cached_rank(cache: &mut SearchCache, graph: &Graph, o: &SearchOptions) -> Option<Rank> {
+    let g = cache.intern(graph);
+    let key = MemoKey::of(o);
+    cache
+        .rank
+        .as_ref()
+        .filter(|m| Arc::ptr_eq(&m.graph, &g) && m.key == key)
+        .map(|m| m.rank.clone())
+}
+
+/// adoptCands：主线程按名次填好 candsMemo（代替 precompute；可行的也评估，合并时要拿它们进存档）
+pub fn adopt_cands(
+    cache: &mut SearchCache,
+    graph: &Graph,
+    o: &SearchOptions,
+    rank: &Rank,
+) -> Result<(), SearchError> {
+    let g = cache.intern(graph);
+    let key = MemoKey::of(o);
+    if cache
+        .cands
+        .as_ref()
+        .is_some_and(|m| Arc::ptr_eq(&m.graph, &g) && m.key == key)
+    {
+        return Ok(());
+    }
+    let setup = search_setup(graph, &o.route_options)?;
+    let opt = resolve_options(&o.route_options);
+    let cands = ranked_cands(cache, &g, &key, &setup, &opt, rank, true)?;
+    cache.cands = Some(CandsMemo {
+        graph: g,
+        key,
+        cands: Arc::new(cands),
+    });
+    Ok(())
+}
+
+/// precompute：提前把初始解算好（只为填 candsMemo）。options 要和之后 mergeRounds 的一样才命中
+pub fn precompute(
+    cache: &mut SearchCache,
+    graph: &Graph,
+    o: &SearchOptions,
+) -> Result<(), SearchError> {
+    prepare(cache, graph, o, false).map(|_| ())
+}
+
+// ---------- 一轮退火 ----------
+
+/// 随机数：数着抽了几次（逐步记录用）
+struct Draw {
+    rng: crate::rng::Rng,
+    n: u64,
+}
+
+impl Draw {
+    fn new(seed: f64) -> Self {
+        Draw {
+            rng: crate::rng::Rng::new(seed),
+            n: 0,
+        }
+    }
+    fn next(&mut self) -> f64 {
+        self.n += 1;
+        self.rng.next()
+    }
+    fn peek(&self) -> f64 {
+        self.rng.peek()
+    }
+}
+
+/// evalSearch 的结果：注定被拒（拒的那个下限，或者记下的代价），或者布局
+enum Eval {
+    Rejected(f64),
+    Layout(Arc<Scored>),
+}
+
+/// 和惩罚有关的块（L.hot），接受一个新状态时算一次
+fn hot_of(l: &Scored) -> Vec<String> {
+    l.hot().into_iter().map(str::to_string).collect()
+}
+
+/// runRound 的 evalSearch：记下过（stateMemo）就按记下的下限和代价照原来的规则判——有下限现在会被拒，或算完过、偷看随机数不接受 → 被拒；
+/// 接受且是最近接受过的几个排法之一就用它当时的结果；否则调 route()（rejectFloor 偷看随机数，按当前代价和温度判）
+#[allow(clippy::too_many_arguments)]
+fn eval_search(
+    p: &Prepared,
+    sc: &mut RouteScratch,
+    memo: &mut StateMemo,
+    recent: &VecDeque<(SearchState, Arc<Scored>)>,
+    x: &SearchState,
+    cur_cost: f64,
+    t: f64,
+    peek: f64,
+    key_out: Option<&mut Option<Box<[u16]>>>,
+) -> Result<Eval, SearchError> {
+    // rejects(floor)：按 floor 都接受不了（留 1e-9 余量盖过舍入）就一定被拒
+    let thr = jsmath::log(peek) - 1e-9;
+    let rejects = |floor: f64| floor > cur_cost && (cur_cost - floor) / t < thr;
+    let key = memo.key(x);
+    if let Some(k) = key_out {
+        k.clone_from(&key); // 工作量的账认「头一回见」用
+    }
+    if let Some(k) = &key {
+        if let Some(seen) = memo.get(k) {
+            for &f in &seen.floors {
+                if rejects(f) {
+                    return Ok(Eval::Rejected(f));
+                }
+            }
+            if let Some(c) = seen.cost {
+                if !(c <= cur_cost || peek < jsmath::exp((cur_cost - c) / t)) {
+                    return Ok(Eval::Rejected(c));
+                }
+                for (rs, rl) in recent {
+                    if same_state(rs, x) {
+                        return Ok(Eval::Layout(rl.clone()));
+                    }
+                }
+            }
+        }
+    }
+    let mut floors = Vec::new();
+    let r = {
+        let mut rf = |f: f64| {
+            floors.push(f);
+            rejects(f)
+        };
+        let mut hooks = RouteHooks {
+            reject_floor: Some(&mut rf),
+        };
+        route_lite(p.graph, x, p.ro(), &p.opt, &mut hooks, sc)?
+    };
+    let out = match r {
+        Routed::Rejected { cost } => Eval::Rejected(cost),
+        Routed::Done(s) => Eval::Layout(Arc::new(*s)),
+    };
+    if let Some(k) = key {
+        let cost = match &out {
+            Eval::Rejected(_) => None,
+            Eval::Layout(l) => Some(l.cost),
+        };
+        memo.set(k, Rc::new(MemoEntry { floors, cost }));
+    }
+    Ok(out)
+}
+
+/// runRound：第 s 轮退火。从第 s 个初始解出发（用完了就从扰动 10 步以后的解出发；热启动接力的轮从热启动那张出发、起始温度低十倍），
+/// 更新存档，返回这一轮自己最好的那张（从排序后第 0 个初始解记起）
+#[allow(clippy::too_many_arguments)]
+fn run_round(
+    p: &Prepared,
+    sc: &mut RouteScratch,
+    s: u32,
+    round_end: f64,
+    archive: &mut Archive,
+    mut stats: Option<&mut MoveStats>,
+    mut work: Option<&mut RoundWork>,
+    ctl: &mut Ctl,
+) -> Result<Entry, SearchError> {
+    let cands = &p.cands;
+    let typeset = p.setup.ts.is_some();
+    let warm = match &p.warms {
+        Some(ws) => ws.get(s as usize % ws.len()),
+        None => p.warm.as_ref(),
+    };
+    let c0 = &cands[0];
+    let mut best = Entry::keep(&c0.st, c0.l.as_ref().expect("排序后第 0 个初始解评估过"));
+    let mut draw = Draw::new(p.o.seed + s as f64 * 1013.0);
+    // 接力：偶数轮都从热启动那张出发；warmAll 时主干内核奇数轮也是
+    let relay =
+        warm.is_some() && (s.is_multiple_of(2) || (p.ro().warm_all == Some(true) && !typeset));
+    let mut st = match (relay, warm) {
+        (true, Some(w)) => w.st.clone(),
+        _ => cands[s as usize % cands.len()].st.clone(),
+    };
+    // 排版内核：st 的断行缓存（JS 的 st.dp），跟着 st 走；起点不带（见 ts.rs）
+    let mut st_dp: Option<Arc<Dp>> = None;
+    if !relay && s as usize >= cands.len() {
+        for _ in 0..10 {
+            let (n, _, d) = p.step(&st, st_dp.as_ref(), &mut draw, None, None)?;
+            st = n;
+            st_dp = d;
+        }
+    }
+    let mut cur = match (relay, warm) {
+        (true, Some(w)) => match &w.l {
+            Some(l) => l.clone(),
+            None => p.eval(sc, &w.st)?,
+        },
+        _ => p.eval(sc, &st)?,
+    };
+    if let Some(tr) = ctl.trace.as_deref_mut() {
+        tr(&Trace::Start {
+            s,
+            relay,
+            st: &st,
+            cost: cur.cost,
+            draws: draw.n,
+        });
+    }
+    let route0 = sc.calls;
+    if let Some(w) = work.as_deref_mut() {
+        if !relay {
+            w.start = 1.0;
+        }
+    }
+    if relay {
+        archive.remember(sc, &st, &cur);
+        if better((cur.feasible, cur.cost), best.lay.rank()) {
+            best = Entry::keep(&st, &cur);
+        }
+    }
+    let t0 = jsmath::max(20.0, cur.cost * if relay { 0.005 } else { 0.05 });
+    let t1 = 0.5;
+    let iterations = p.o.iterations;
+    let mut memo = StateMemo::new(MEMO_LIMIT);
+    let mut recent: VecDeque<(SearchState, Arc<Scored>)> =
+        VecDeque::from([(st.clone(), cur.clone())]);
+    let mut hot = hot_of(&cur);
+    let mut seen_keys: HashSet<Box<[u16]>> = HashSet::new();
+    let mut i: u64 = 0;
+    while (i as f64) < iterations {
+        if i & 31 == 0 {
+            if let Some(now) = ctl.now_ms {
+                if now() > round_end {
+                    if let Some(w) = work.as_deref_mut() {
+                        w.cut = 1.0;
+                    }
+                    break;
+                }
+            }
+        }
+        let t = t0 * jsmath::pow(t1 / t0, i as f64 / iterations);
+        let (cand, mv, cand_dp) = p.step(
+            &st,
+            st_dp.as_ref(),
+            &mut draw,
+            Some(&hot),
+            Some(i as f64 / iterations),
+        )?;
+        // 动作的账：这一步记在哪一格（动作名、当时最要紧的硬罚种类）
+        let mut cell: Option<(&'static str, &'static str, usize)> = None;
+        if let Some(stats) = stats.as_deref_mut() {
+            let kind = top_hard_kind(cur.penalties());
+            stats.cell(mv, kind).n += 1.0;
+            let tenth = jsmath::min(9.0, ((i as f64 * 10.0) / iterations).floor()) as usize;
+            stats.n_by_tenth[tenth] += 1.0;
+            cell = Some((mv, kind, tenth));
+        }
+        // 没改状态时直接沿用当前的结果：代价相等，接受判断在抽随机数之前就成立
+        let same = same_state(&cand, &st);
+        let mut key = None;
+        let out = if same {
+            Eval::Layout(cur.clone())
+        } else {
+            let key_out = work.is_some().then_some(&mut key);
+            eval_search(
+                p,
+                sc,
+                &mut memo,
+                &recent,
+                &cand,
+                cur.cost,
+                t,
+                draw.peek(),
+                key_out,
+            )?
+        };
+        // 工作量的账：头一回见的排法（fresh）一定调了 route()，按它在哪儿收场记
+        let mut fresh = false;
+        if let Some(w) = work.as_deref_mut() {
+            w.steps += 1.0;
+            if same {
+                w.same += 1.0;
+            } else if key.as_ref().is_some_and(|k| seen_keys.contains(k)) {
+                w.repeat += 1.0;
+            } else {
+                fresh = true;
+                if let Some(k) = key.take() {
+                    seen_keys.insert(k);
+                }
+            }
+        }
+        let l = match out {
+            Eval::Rejected(cost) => {
+                if let (Some(stats), Some((mv, kind, _))) = (stats.as_deref_mut(), cell) {
+                    stats.cell(mv, kind).early += 1.0;
+                }
+                if fresh {
+                    if let Some(w) = work.as_deref_mut() {
+                        match sc.stage {
+                            RouteStage::PreLeg => w.pre += 1.0,
+                            RouteStage::Want => w.want += 1.0,
+                            RouteStage::Other => w.late += 1.0,
+                        }
+                    }
+                }
+                draw.next(); // 注定被拒：抽掉接受判断本来要抽的那个随机数
+                if let Some(tr) = ctl.trace.as_deref_mut() {
+                    tr(&Trace::Step {
+                        i,
+                        cand: &cand,
+                        code: 1,
+                        cost,
+                        accepted: false,
+                        draws: draw.n,
+                        routes: sc.calls - route0,
+                    });
+                }
+                i += 1;
+                continue;
+            }
+            Eval::Layout(l) => l,
+        };
+        if l.cost <= cur.cost || draw.next() < jsmath::exp((cur.cost - l.cost) / t) {
+            if fresh {
+                if let Some(w) = work.as_deref_mut() {
+                    w.acc += 1.0;
+                }
+            }
+            if let (Some(stats), Some((mv, kind, tenth))) = (stats.as_deref_mut(), cell) {
+                if same {
+                    stats.cell(mv, kind).same += 1.0;
+                } else {
+                    let down = l.cost < cur.cost;
+                    let hard = hard_sum(l.penalties()) < hard_sum(cur.penalties());
+                    let top = better((l.feasible, l.cost), best.lay.rank());
+                    let c = stats.cell(mv, kind);
+                    c.acc += 1.0;
+                    if down {
+                        c.down += 1.0;
+                    }
+                    if hard {
+                        c.hard += 1.0;
+                    }
+                    if top {
+                        c.best += 1.0;
+                    }
+                    stats.acc_by_tenth[tenth] += 1.0;
+                }
+            }
+            let changed = !Arc::ptr_eq(&l, &cur);
+            if changed {
+                recent.push_back((cand.clone(), l.clone()));
+                if recent.len() > 4 {
+                    if let Some((_, old)) = recent.pop_front() {
+                        recycle(sc, old);
+                    }
+                }
+            }
+            st = cand;
+            st_dp = cand_dp;
+            let old = std::mem::replace(&mut cur, l);
+            recycle(sc, old);
+            if changed {
+                hot = hot_of(&cur);
+            }
+            archive.remember(sc, &st, &cur);
+            if better((cur.feasible, cur.cost), best.lay.rank()) {
+                let old = std::mem::replace(&mut best, Entry::keep(&st, &cur));
+                recycle_entry(sc, old);
+            }
+            if let Some(tr) = ctl.trace.as_deref_mut() {
+                tr(&Trace::Step {
+                    i,
+                    cand: &st,
+                    code: if same { 0 } else { 2 },
+                    cost: cur.cost,
+                    accepted: true,
+                    draws: draw.n,
+                    routes: sc.calls - route0,
+                });
+            }
+        } else {
+            if let (Some(stats), Some((mv, kind, _))) = (stats.as_deref_mut(), cell) {
+                stats.cell(mv, kind).rej += 1.0;
+            }
+            if fresh {
+                if let Some(w) = work.as_deref_mut() {
+                    w.late += 1.0;
+                }
+            }
+            if let Some(tr) = ctl.trace.as_deref_mut() {
+                tr(&Trace::Step {
+                    i,
+                    cand: &cand,
+                    code: 2,
+                    cost: l.cost,
+                    accepted: false,
+                    draws: draw.n,
+                    routes: sc.calls - route0,
+                });
+            }
+            recycle(sc, l);
+        }
+        i += 1;
+    }
+    // 定点精修（排版内核接力的轮）：从这一轮最好的出发，单步邻域挨个试
+    if relay && best.st.extra.get("seq").is_some_and(truthy) {
+        best = polish(p, sc, best, archive, round_end, work.as_deref_mut(), ctl)?;
+    }
+    if let Some(w) = work {
+        w.route_calls = (sc.calls - route0) as f64;
+    }
+    if let Some(tr) = ctl.trace.as_deref_mut() {
+        tr(&Trace::End {
+            best_cost: best.lay.cost(),
+            archive: archive.map.len(),
+        });
+    }
+    drop(recent);
+    recycle(sc, cur);
+    Ok(best)
+}
+
+/// 定点精修每一遍最多试几个候选（polishCandidates），最多几遍
+const POLISH_BUDGET: usize = 300;
+const POLISH_PASSES: usize = 3;
+
+/// polish（place.js）：定点精修。best 的单步邻域（围绕惩罚记下的单元，ts::polish_candidates）挨个评估，取最好的一步（可行优先、
+/// 再比代价），有更好的就从它再来一遍，最多 POLISH_PASSES 遍、每遍最多 POLISH_BUDGET 个。不抽随机数；每 16 个看一次钟，到这一轮的截止就停
+/// （工作量的账记 cut）。目前最好的那张（pick，没有时 cur）可行时，route() 算到代价下限已经不比它低就提前收手（rejectFloor）；
+/// 这里被拒的不进存档，所以不提前排分拣器（earlySorters 钉 false）。评估过的进存档；工作量的账记 polish、polishRej
+#[allow(clippy::too_many_arguments)]
+fn polish(
+    p: &Prepared,
+    sc: &mut RouteScratch,
+    best: Entry,
+    archive: &mut Archive,
+    round_end: f64,
+    mut work: Option<&mut RoundWork>,
+    ctl: &mut Ctl,
+) -> Result<Entry, SearchError> {
+    let t = p.setup.ts.as_ref().expect("排版内核才精修");
+    let mut ro = p.ro().clone();
+    ro.early_sorters = Some(EarlySorters::Fixed(false));
+    let opt = resolve_options(&ro);
+    let mut cur = best;
+    for _ in 0..POLISH_PASSES {
+        let mut pick: Option<Entry> = None;
+        let hot = cur.lay.hot();
+        let parsed = ts::parse(t, &cur.st)?;
+        let mut n = 0usize;
+        for st in ts::polish_candidates(t, &cur.st, &parsed, &hot) {
+            n += 1;
+            if n > POLISH_BUDGET {
+                break;
+            }
+            if n & 15 == 0 {
+                if let Some(now) = ctl.now_ms {
+                    if now() > round_end {
+                        if let Some(w) = work.as_deref_mut() {
+                            w.cut = 1.0;
+                        }
+                        break;
+                    }
+                }
+            }
+            let (ref_ok, ref_cost) = pick.as_ref().unwrap_or(&cur).lay.rank();
+            let mut floor_rejects = |floor: f64| ref_ok && floor >= ref_cost;
+            let mut hooks = RouteHooks {
+                reject_floor: Some(&mut floor_rejects),
+            };
+            let r = route_lite(p.graph, &st, &ro, &opt, &mut hooks, sc)?;
+            if let Some(w) = work.as_deref_mut() {
+                w.polish += 1.0;
+                if matches!(r, Routed::Rejected { .. }) {
+                    w.polish_rej += 1.0;
+                }
+            }
+            let l = match r {
+                Routed::Rejected { .. } => continue,
+                Routed::Done(s) => Arc::new(*s),
+            };
+            archive.remember(sc, &st, &l);
+            if better(
+                (l.feasible, l.cost),
+                pick.as_ref().unwrap_or(&cur).lay.rank(),
+            ) {
+                if let Some(old) = pick.replace(Entry::keep(&st, &l)) {
+                    recycle_entry(sc, old);
+                }
+            }
+            recycle(sc, l);
+        }
+        match pick {
+            None => break,
+            Some(e) => {
+                let old = std::mem::replace(&mut cur, e);
+                recycle_entry(sc, old);
+            }
+        }
+    }
+    Ok(cur)
+}
+
+// ---------- 收尾和三种驱动 ----------
+
+/// 带几张骨架（routeOptions.skeletons 是 2 以上的整数时），关着是 0
+fn skeleton_count(ro: &RouteOptions) -> usize {
+    match ro.skeletons {
+        Some(k) if k.fract() == 0.0 && k > 1.0 && k.is_finite() => k as usize,
+        _ => 0,
+    }
+}
+
+/// JS 的 `a - b || …`：差不是 0（也不是 NaN）时定先后
+fn js_diff(d: f64) -> Option<std::cmp::Ordering> {
+    if d < 0.0 {
+        Some(std::cmp::Ordering::Less)
+    } else if d > 0.0 {
+        Some(std::cmp::Ordering::Greater)
+    } else {
+        None
+    }
+}
+
+/// skeletonsOf：各轮自己最好那张（按轮号排好）里挑 K 张：先按还剩几条硬罚（不数软罚和 slow）从少到多，再按硬罚合计（含 slow），
+/// 再按代价；形状（宽 × 高）重复的只留排在前面的
+fn skeletons_of(owns: &[Entry], k: usize) -> Vec<Skeleton> {
+    struct S<'e> {
+        i: usize,
+        e: &'e Entry,
+        left: f64,
+        hard: f64,
+        cost: f64,
+        w: f64,
+        h: f64,
+    }
+    let mut list: Vec<S> = owns
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let hard: Vec<(PenaltyKind, f64)> = e
+                .lay
+                .penalties()
+                .into_iter()
+                .filter(|x| !x.0.soft())
+                .collect();
+            let (w, h) = e.lay.size();
+            S {
+                i,
+                e,
+                left: hard.iter().filter(|x| x.0 != PenaltyKind::Slow).count() as f64,
+                hard: hard.iter().fold(0.0, |a, x| a + x.1),
+                cost: e.lay.cost(),
+                w,
+                h,
+            }
+        })
+        .collect();
+    list.sort_by(|a, b| {
+        js_diff(a.left - b.left)
+            .or_else(|| js_diff(a.hard - b.hard))
+            .or_else(|| js_diff(a.cost - b.cost))
+            .unwrap_or_else(|| a.i.cmp(&b.i))
+    });
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for x in list {
+        let key = format!(
+            "{}x{}",
+            jsmath::number_to_string(x.w),
+            jsmath::number_to_string(x.h)
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        out.push(Skeleton {
+            rows: x.e.st.rows.clone(),
+            blocks: x.e.st.blocks.clone().unwrap_or_default(),
+            pads: x.e.st.pads.clone(),
+            left: x.left,
+            hard: x.hard,
+            cost: x.cost,
+            width: x.w,
+            height: x.h,
+        });
+        if out.len() >= k {
+            break;
+        }
+    }
+    out
+}
+
+/// initWork：这一段搜索在评估初始解、热启动、收尾上的活（逻辑上的）。fresh 看这一份（同一张图、同样的参数）是不是上一段刚评估过
+fn init_work(cache: &mut SearchCache, p: &Prepared) -> InitWork {
+    let g = cache.intern(p.graph);
+    let key = MemoKey::of(p.o);
+    let fresh = !cache
+        .work_init
+        .as_ref()
+        .is_some_and(|(wg, wk)| Arc::ptr_eq(wg, &g) && *wk == key);
+    cache.work_init = Some((g, key));
+    let mut seen = HashSet::new();
+    let mut unique = 0;
+    for c in p.cands.iter() {
+        if seen.insert(exact_state_key(&c.st)) {
+            unique += 1;
+        }
+    }
+    InitWork {
+        states: p.cands.len() as f64,
+        unique: unique as f64,
+        fresh: if fresh { 1.0 } else { 0.0 },
+        warm: p.warm_count() as f64,
+        conclude: 0.0,
+    }
+}
+
+/// conclude：初始解里有更好的就换；同一行里紧挨着的同组两块（中间没空列）合成一块（排版内核不合），合了重新评估，
+/// 可行性不变差、代价没升就换上；再挑出存档里的候选（按代价排好）
+#[allow(clippy::too_many_arguments)]
+fn conclude(
+    sc: &mut RouteScratch,
+    p: &Prepared,
+    mut best: Entry,
+    history: Vec<f64>,
+    archive: Archive,
+    owns: Option<Vec<Entry>>,
+    move_stats: Option<MoveStats>,
+    mut work_stats: Option<SearchWork>,
+) -> Result<Concluded, SearchError> {
+    for c in p.cands.iter() {
+        if better((c.feasible, c.cost), best.lay.rank()) {
+            let l = match &c.l {
+                Some(l) => l.clone(),
+                None => p.eval(sc, &c.st)?,
+            };
+            best = Entry::keep(&c.st, &l);
+        }
+    }
+    let mut st = SearchState {
+        rows: best.st.rows.clone(),
+        pads: best.st.pads.clone(),
+        blocks: Some(best.st.blocks.clone().unwrap_or_default()),
+        streets: Some(best.st.streets().to_vec()),
+        extra: IndexMap::new(),
+    };
+    let mut changed = false;
+    if p.setup.ts.is_none() {
+        let blocks = st.blocks.as_mut().expect("刚建的");
+        for row in st.rows.iter_mut() {
+            let mut i = row.len().saturating_sub(1);
+            while i > 0 {
+                let (a, b) = (&row[i - 1], &row[i]);
+                let (Some(ba), Some(bb)) = (blocks.get(a), blocks.get(b)) else {
+                    return Err(SearchError::BadInput(format!(
+                        "收尾：行里的块 {a} 或 {b} 不在 blocks 里"
+                    )));
+                };
+                let pad = st.pads.get(b).copied();
+                if ba.gid == bb.gid && !num_truthy(pad) {
+                    let merged = model::Block {
+                        gid: ba.gid.clone(),
+                        n: ba.n + bb.n,
+                    };
+                    let (a, b) = (a.clone(), b.clone());
+                    blocks.insert(a, merged);
+                    blocks.remove(&b);
+                    row.remove(i);
+                    changed = true;
+                }
+                i -= 1;
+            }
+        }
+    }
+    if changed {
+        if let Some(w) = work_stats.as_mut() {
+            w.init.conclude = 1.0;
+        }
+        let l = p.eval(sc, &st)?;
+        if (l.feasible || !best.lay.feasible()) && l.cost <= best.lay.cost() + 1e-9 {
+            best = Entry::keep(&st, &l);
+        }
+    }
+    let mut cands: Vec<&Entry> = archive.map.values().collect();
+    cands.sort_by(|a, b| num_order(a.lay.cost(), b.lay.cost()));
+    let skeletons = owns.map(|o| skeletons_of(&o, skeleton_count(p.ro())));
+    Ok(Concluded {
+        best: best.materialize(),
+        history,
+        candidates: cands.into_iter().map(Entry::materialize).collect(),
+        skeletons,
+        move_stats,
+        work_stats,
+    })
+}
+
+/// 时间上限的截止时刻（没有钟、没给上限时是无穷）
+fn deadline_of(ctl: &Ctl, limit: Option<f64>) -> f64 {
+    match (ctl.now_ms, limit) {
+        (Some(now), Some(l)) => now() + l,
+        _ => f64::INFINITY,
+    }
+}
+
+/// 这一轮的截止：剩下的时间平分给剩下的 left 轮
+fn round_end_of(ctl: &Ctl, deadline: f64, left: f64) -> f64 {
+    match ctl.now_ms {
+        Some(now) => jsmath::min(
+            deadline,
+            now() + (deadline - now()) / jsmath::max(1.0, left),
+        ),
+        None => f64::INFINITY,
+    }
+}
+
+/// 新的存档，先放进可行的初始解
+fn archive_of(sc: &mut RouteScratch, p: &Prepared) -> Archive {
+    let mut a = Archive::new(p.o.candidate_limit);
+    for c in p.cands.iter() {
+        if let Some(l) = &c.l {
+            a.remember(sc, &c.st, l);
+        }
+    }
+    a
+}
+
+/// searchRounds：并行搜索的一份活，只跑 rounds 里列出的那几轮（各轮各自一份存档和 best），交给 mergeRounds 合并
+pub fn search_rounds(
+    cache: &mut SearchCache,
+    graph: &Graph,
+    o: &SearchOptions,
+    rounds: &[u32],
+    ctl: &mut Ctl,
+) -> Result<Vec<RoundOut>, SearchError> {
+    let p = prepare(cache, graph, o, true)?;
+    let sc = &mut cache.scratch;
+    let deadline = deadline_of(ctl, o.time_limit);
+    let mut out = Vec::with_capacity(rounds.len());
+    for (i, &s) in rounds.iter().enumerate() {
+        let mut archive = archive_of(sc, &p);
+        let round_end = round_end_of(ctl, deadline, (rounds.len() - i) as f64);
+        let mut stats = (p.ro().move_stats == Some(true)).then(MoveStats::default);
+        let mut work = (p.ro().work_stats == Some(true)).then(|| RoundWork::new(s));
+        let best = run_round(
+            &p,
+            sc,
+            s,
+            round_end,
+            &mut archive,
+            stats.as_mut(),
+            work.as_mut(),
+            ctl,
+        )?;
+        out.push(RoundOut {
+            s,
+            best: best.materialize(),
+            archive: archive.map.values().map(Entry::materialize).collect(),
+            move_stats: stats,
+            work_stats: work,
+        });
+    }
+    Ok(out)
+}
+
+/// optimize：单线程搜索，restarts 轮退火依次跑，存档多轮共用；各轮各记各的 best，按轮次顺序取（严格更好才换）
+pub fn optimize(
+    cache: &mut SearchCache,
+    graph: &Graph,
+    o: &SearchOptions,
+    ctl: &mut Ctl,
+) -> Result<Concluded, SearchError> {
+    let p = prepare(cache, graph, o, true)?;
+    let deadline = deadline_of(ctl, o.time_limit);
+    let mut archive = archive_of(&mut cache.scratch, &p);
+    let c0 = &p.cands[0];
+    let mut best = Entry::keep(&c0.st, c0.l.as_ref().expect("排序后第 0 个初始解评估过"));
+    let mut history = Vec::new();
+    let mut owns = (skeleton_count(p.ro()) > 0).then(Vec::new);
+    let mut move_stats = (p.ro().move_stats == Some(true)).then(MoveStats::default);
+    let mut work_stats = if p.ro().work_stats == Some(true) {
+        Some(SearchWork {
+            core: if p.setup.ts.is_some() {
+                "typeset"
+            } else {
+                "master"
+            }
+            .to_string(),
+            init: init_work(cache, &p),
+            rounds: Vec::new(),
+        })
+    } else {
+        None
+    };
+    let sc = &mut cache.scratch;
+    let mut s = 0u32;
+    while (s as f64) < p.o.restarts {
+        let round_end = round_end_of(ctl, deadline, p.o.restarts - s as f64);
+        let mut stats = move_stats.is_some().then(MoveStats::default);
+        let mut work = work_stats.is_some().then(|| RoundWork::new(s));
+        let own = run_round(
+            &p,
+            sc,
+            s,
+            round_end,
+            &mut archive,
+            stats.as_mut(),
+            work.as_mut(),
+            ctl,
+        )?;
+        if let (Some(all), Some(st)) = (move_stats.as_mut(), stats) {
+            all.add(&st);
+        }
+        if let (Some(all), Some(w)) = (work_stats.as_mut(), work) {
+            all.rounds.push(w);
+        }
+        if let Some(o) = owns.as_mut() {
+            o.push(own.clone());
+        }
+        if better(own.lay.rank(), best.lay.rank()) {
+            best = own;
+        }
+        history.push(best.lay.cost());
+        s += 1;
+    }
+    conclude(sc, &p, best, history, archive, owns, move_stats, work_stats)
+}
+
+/// mergeRounds：合并各线程跑出来的轮次：按轮次顺序取 best（严格更好才换），存档按宽 × 高取代价最低的、保留前 candidateLimit 个
+pub fn merge_rounds(
+    cache: &mut SearchCache,
+    graph: &Graph,
+    o: &SearchOptions,
+    parts: Vec<RoundOut>,
+) -> Result<Concluded, SearchError> {
+    let p = prepare(cache, graph, o, false)?;
+    let mut sorted = parts;
+    sorted.sort_by_key(|x| x.s); // 稳定排序，同 JS 的 a.s - b.s
+    let mut archive = archive_of(&mut cache.scratch, &p);
+    let c0 = &p.cands[0];
+    let mut best = Entry::keep(&c0.st, c0.l.as_ref().expect("排序后第 0 个初始解评估过"));
+    let mut history = Vec::with_capacity(sorted.len());
+    let skeletons = skeleton_count(p.ro()) > 0;
+    let mut owns = Vec::new();
+    let mut moves: Option<MoveStats> = (p.ro().move_stats == Some(true)).then(MoveStats::default);
+    let mut rounds_work = Vec::new();
+    for part in sorted {
+        for e in part.archive {
+            let k = shape_key(e.layout.width, e.layout.height);
+            let put = match archive.map.get(&k) {
+                None => true,
+                Some(old) => e.layout.cost < old.lay.cost(),
+            };
+            if put {
+                archive.map.insert(k, Entry::full(e));
+            }
+        }
+        let pb = Entry::full(part.best);
+        if skeletons {
+            owns.push(pb.clone());
+        }
+        if better(pb.lay.rank(), best.lay.rank()) {
+            best = pb;
+        }
+        history.push(best.lay.cost());
+        if let (Some(all), Some(m)) = (moves.as_mut(), part.move_stats.as_ref()) {
+            all.add(m);
+        }
+        if let Some(w) = part.work_stats {
+            rounds_work.push(w);
+        }
+    }
+    // [...entries].sort((a, b) => a.cost - b.cost).slice(0, candidateLimit)
+    let mut top: Vec<(String, Entry)> = archive.map.drain(..).collect();
+    top.sort_by(|a, b| num_order(a.1.lay.cost(), b.1.lay.cost()));
+    top.truncate(slice_end(o.candidate_limit, top.len()));
+    archive.map = top.into_iter().collect();
+    let work_stats = if p.ro().work_stats == Some(true) {
+        Some(SearchWork {
+            core: if p.setup.ts.is_some() {
+                "typeset"
+            } else {
+                "master"
+            }
+            .to_string(),
+            init: init_work(cache, &p),
+            rounds: rounds_work,
+        })
+    } else {
+        None
+    };
+    let owns = skeletons.then_some(owns);
+    conclude(
+        &mut cache.scratch,
+        &p,
+        best,
+        history,
+        archive,
+        owns,
+        moves,
+        work_stats,
+    )
+}
+
+/// Array.prototype.slice(0, end) 的 end（ToIntegerOrInfinity，负数从后往前数）
+fn slice_end(end: f64, len: usize) -> usize {
+    if end.is_nan() {
+        return 0;
+    }
+    let e = end.trunc();
+    if e < 0.0 {
+        (len as f64 + e).max(0.0) as usize
+    } else {
+        e.min(len as f64) as usize
+    }
+}

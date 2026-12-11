@@ -2,43 +2,36 @@
 import { blueprintText, blueprintSize, spaceStats } from '../../src/metrics/space.js';
 import { calculate } from '../../src/calc/calculator.js';
 import { planLine, planLineAsync, planSteps, planMore, planMoreAsync, canPlanMore, keepResume } from '../../src/plan/index.js';
-import { SORTER_SPEED } from '../../src/plan/sorters.js';
+import { SORTER_SPEED } from '../../src/rules/sorter.js';
 import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
 import { buildGraph } from '../../src/plan/graph.js';
 import { fitSplits } from '../../src/plan/splitfit.js';
 import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, SPRAY_POWER } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
+import { engineMode, setEngine, compileEngine, engineStats, countFallback, engineCounts } from '../../src/plan/rust-engine.js';
 import { validate } from '../../src/plan/validate.js';
-import { emitBlueprint, stationSettings, chainTiles } from '../../src/emit/blueprint.js';
+import { emitBlueprint } from '../../src/emit/blueprint.js';
+import { stationSettings } from '../../src/rules/station.js';
+import { chainTiles } from '../../src/model/layout.js';
 import { beltStats } from '../../src/plan/reroute.js';
 import { checkBlueprint, checkAreas } from '../../src/emit/check.js';
-import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, defaultRecipe, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
+import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, crossBands, defaultRecipe, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
 import { renderModel, groupLabels } from './model.js';
-import { autoWatcher, previewShapeOk } from './autowatch.js';
+import { previewBetter, previewShapeOk } from './autowatch.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
-import { fractionatorArray, checkArray, arrayModel, arrayPlan } from '../../src/fractionate/array.js';
-import { ejectorArray, ejectorModel, WORK_MW as EJ_WORK_MW, IDLE_MW as EJ_IDLE_MW } from '../../src/launch/ejector.js';
-import { siloArray, siloModel, WORK_MW as SILO_WORK_MW, IDLE_MW as SILO_IDLE_MW } from '../../src/launch/silo.js';
-import { SPRAY as LAUNCH_SPRAY } from '../../src/launch/common.js';
-import { checkLaunchArray } from '../../src/launch/check.js';
-import { receiverArray, receiverModel, WORK_MW as RECEIVER_WORK_MW, IDLE_MW as RECEIVER_IDLE_MW } from '../../src/launch/receiver.js';
-import { checkReceiverArray, checkExchangerArray } from '../../src/launch/receiver-check.js';
-import { solarRing, solarModel, checkSolarRing } from '../../src/launch/solar.js';
-import { windArray, windModel, checkWindArray, WIND_MW } from '../../src/launch/wind.js';
-import { fuelArray, fuelModel, checkFuelArray, perUnit as fuelPerUnit, GENS as FUEL_GENS, FUELS } from '../../src/launch/fuel.js';
-import { gridArray, gridModel, checkGridArray, POLE_WORK_MW, POLE_IDLE_MW } from '../../src/launch/grid.js';
-import { turretArray, turretModel, checkTurretArray, TURRETS as TURRET_DATA, ammoPerMin } from '../../src/launch/turret.js';
-import { collectorRing, collectorModel, checkCollectorRing } from '../../src/launch/collector.js';
-import { exchangerArray, exchangerModel, MW_PER as EXCHANGER_MW, PER_MIN as EXCHANGER_PER_MIN } from '../../src/launch/exchanger.js';
-import { oneTower, fullStations } from '../../src/tower/onetower.js';
-import { annealedFit, annealedEstimate } from '../../src/fractionate/anneal.js';
 import { fromStr, toStr } from '../../src/vendor/codec/parser.js';
 import { addBeaconTo } from '../../src/codec/beacon.js';
 import { beaconWords, lineOfCalc, partsOf } from './beacon.js';
-import { beltlessBlueprint } from '../../src/beltless/index.js';
-import { dsqInput } from '../../src/beltless/input.js';
 import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'; // 珍奇默认、默认外部供应（考卷也用这一份）
+import { EJECTOR_WORK_MW as EJ_WORK_MW, EJECTOR_IDLE_MW as EJ_IDLE_MW, SILO_WORK_MW, SILO_IDLE_MW, RECEIVER_WORK_MW, RECEIVER_IDLE_MW, WIND_MW, EXCHANGER_MW_PER as EXCHANGER_MW, EXCHANGER_PER_MIN, POLE_WORK_MW, POLE_IDLE_MW, SPRAY as LAUNCH_SPRAY, TURRETS as TURRET_DATA, GENS as FUEL_GENS, FUELS } from '../../src/launch/specs.js';
+import { part, setPartsBase, prefetchParts } from './parts.js';
+// 消耗页阵列、分馏塔阵列、一塔一物、无带这四块代码（parts.js）：下面这些同名函数第一次调用时才取那一块（网站上第一次取要下载）
+const lazy = (name) => new Proxy({}, { get: (_, k) => (...a) => part(name)[k](...a) });
+const { ejectorArray, ejectorModel, siloArray, siloModel, checkLaunchArray, receiverArray, receiverModel, checkReceiverArray, checkExchangerArray, solarRing, solarModel, checkSolarRing, windArray, windModel, checkWindArray, fuelArray, fuelModel, checkFuelArray, fuelPerUnit, gridArray, gridModel, checkGridArray, turretArray, turretModel, checkTurretArray, ammoPerMin, collectorRing, collectorModel, checkCollectorRing, exchangerArray, exchangerModel } = lazy('launch');
+const { fractionatorArray, checkArray, arrayModel, arrayPlan, annealedFit, annealedEstimate } = lazy('fractionate');
+const { oneTower, fullStations } = lazy('tower');
+const { beltlessBlueprint, dsqInput } = lazy('beltless');
 
 // 重氢的「分馏塔阵列」：不是普通配方（分馏塔不接分拣器、带子从塔里穿过），选了它就单独生成一张分馏阵列蓝图
 const DEUTERIUM = 1121;
@@ -462,6 +455,103 @@ let helperUrl = null;
 let threads = 1;
 let beaconPack = null; // 全息信标上外语的字和物品名：页面 init 时给（那种语言的语言包的 beacon），中文是 null
 let pool = null; // null 未建，false 不可用
+// 搜索的 Rust 引擎（src/plan/engine.js 的开关）：页面左栏「Rust 加速」（app.js），init 带开页时要哪份和 wasm 的地址，之后每次改了发 useEngine。
+// 要 Rust 时这个线程取 wasm、编好一次（engineLoad：打开的那一下就取；开页时已经开着的等页面空下来（prefetch）或第一次生成时取），
+// 取不到、编不成回页面 engineFail（左栏关掉、灰掉、写一行原因）。
+// 换引擎只在开排一份之前（run、improve 里的 engineApply）：正在排的那份照旧用原来的。换时这个线程自己换，再发给每个开着的帮手线程
+// （WebAssembly.Module 能结构化克隆）；帮手线程按收到的先后处理消息，所以下一份活之前就换好了，后开的帮手线程开线程时交过去（makePool 的 spawn）。
+// 开排时 wasm 还没下载、编好的不等它：这一份照 JS 排（记成退回「loading」），编好以后的下一份才交给 Rust。
+// 用的人很多在网慢的地方，wasm 压缩后也有约 600 KB，刚打开就点「生成蓝图」不能比关着 Rust 慢。
+// Node 里（命令行、考卷；在 Node 里加载这个文件跑的测时间、网页口径考卷，init 不给 wasm 的地址）只换开关、不发模块：
+// 各线程照旧看环境变量 DSP_ENGINE（没有就是 engine.js 的默认），自己读 wasm 文件（rust-engine.js 的 nodeBytes）
+let engineWant = engineMode(); // 页面要哪份：'js' | 'rust'
+let engineWasm = null; // wasm 的地址（init 给；Node 里没有）
+let engineReady = null; // 取、编 wasm 的 Promise（只做一次）：resolve 成 { module } 或 { error }
+let engineGot = null; // engineReady 落定以后的 { module } 或 { error }；还在下载、编译时是 null
+let engineMsg = null; // 帮手线程该用的 { type: 'engine', mode, module | error }：engineApply 定，开新的帮手线程时交过去
+function engineInit(msg) {
+  engineWasm = msg.engineWasm || null;
+  if (msg.engine === 'rust' || msg.engine === 'js') engineWant = msg.engine;
+}
+/**
+ * 取 wasm、编好（只做一次）；进展告诉页面：开始取时 engineState loading、编好了 engineState ready（左栏那项下面写「加载中…」、写完收起），
+ * 取不到、编不成 engineFail。没给地址（Node）时是 null
+ */
+function engineLoad() {
+  if (!engineWasm) return null;
+  if (!engineReady) {
+    engineReady = compileEngine(engineWasm).then(
+      (module) => {
+        engineGot = { module };
+        self.postMessage({ type: 'engineState', state: 'ready' });
+        return engineGot;
+      },
+      (e) => {
+        console.warn(`[dsp-handcraft] Rust 引擎的 wasm 取不到或编不成，搜索照旧用 JS：${e.message}`);
+        self.postMessage({ type: 'engineFail', error: e.message });
+        return (engineGot = { error: e.message });
+      },
+    );
+    self.postMessage({ type: 'engineState', state: 'loading' });
+  }
+  return engineReady;
+}
+/** wasm 到哪一步了（engineStats 带给页面看）：null 没给地址（Node），'idle' 还没去取，'loading'、'ready'、'failed' */
+const wasmState = () => (!engineWasm ? null : engineGot ? (engineGot.module ? 'ready' : 'failed') : engineReady ? 'loading' : 'idle');
+/**
+ * 开排之前（run、improve）：照页面要的换这个线程和帮手线程的引擎。不等 wasm：要 Rust 时 wasm 还在下载、编译（没去取的这时去取），
+ * 这一份照 JS 排、记一次退回「loading」，编好以后的下一份再换成 Rust。
+ * wasm 取不到时开关照样开着、模块换成那个错：每份活都记成退回 JS（engineStats 看得到，不悄悄退），页面收到 engineFail 后改回 JS
+ */
+function engineApply() {
+  const loads = engineWant === 'rust' && !!engineLoad(); // 网页里要 Rust（Node 里没有 wasm 地址，只换开关）
+  const got = loads ? engineGot : null;
+  if (loads && !got) countFallback('loading', 'wasm 还在下载、编译：这一次照 JS 排，编好以后的下一次交给 Rust');
+  const msg = loads && !got ? { type: 'engine', mode: 'js' } : !got ? { type: 'engine', mode: engineWant } : got.module ? { type: 'engine', mode: 'rust', module: got.module } : { type: 'engine', mode: 'rust', error: got.error };
+  if (engineMsg && engineMsg.mode === msg.mode && !engineMsg.error === !msg.error) return;
+  engineMsg = msg;
+  takeEngine(msg); // 这个线程自己（单线程回退时的搜索；planOne 看它定要不要实时预览）
+  if (pool) pool.post(msg); // 开着的帮手线程
+}
+let engineHave = false; // 这个线程拿到过编好的模块：之后只换开关（再换模块会扔掉实例，下一份活要重新实例化）
+/** 这个线程照 { mode, module | error } 换引擎（后台线程的 engineApply、帮手线程收到 engine 时） */
+function takeEngine(msg) {
+  if (engineHave || (!msg.module && !msg.error)) return setEngine(msg.mode);
+  engineHave = !!msg.module;
+  setEngine(msg.mode, msg.module ?? new Error(msg.error));
+}
+/** 两次 engineCounts 之间：在 Rust 里跑完的活数、各原因退回的次数（都是 0 时回 null） */
+function countsDelta(a, b) {
+  const rust = b.tasks - a.tasks;
+  const fb = {};
+  for (const [k, v] of Object.entries(b.reasons)) if (v > (a.reasons[k] ?? 0)) fb[k] = v - (a.reasons[k] ?? 0);
+  return rust > 0 || Object.keys(fb).length ? { rust, fb } : null;
+}
+// 这一次排图（生成、继续优化）用的是哪份引擎（报给我们自己服务器的 ok 事件带上，app.js 的 reportOk）：开排时记下这个线程的账，
+// 派给帮手线程的活记着是哪一次的（makePool 的 run），帮手线程回话时带上那份活前后的差（onmessage 的 task 分支）。交了图以后才回的不算
+let planAcc = null;
+function engineAccStart() {
+  const a = { main: engineCounts(), rust: 0, fb: {} };
+  a.add = (e) => {
+    if (!e) return;
+    a.rust += e.rust;
+    for (const [k, v] of Object.entries(e.fb)) a.fb[k] = (a.fb[k] ?? 0) + v;
+  };
+  planAcc = a;
+  return a;
+}
+/** { engine: 'rust' 都在 Rust 里 / 'js' 没有一份在 Rust 里（关着、没编好、全退回、这一次没有搜索） / 'mixed', fallbacks: { 原因: 次数 } } */
+function engineAccEnd(a) {
+  a.add(countsDelta(a.main, engineCounts()));
+  if (planAcc === a) planAcc = null;
+  const back = Object.values(a.fb).reduce((x, y) => x + y, 0);
+  return { engine: a.rust === 0 ? 'js' : back === 0 ? 'rust' : 'mixed', fallbacks: a.fb };
+}
+/**
+ * 搜索一段最多按几个线程补轮数（run() 里的 restarts）：线程更多的电脑也只排这么多轮，和 8 线程的电脑排出同一张图。
+ * 常见的 12 线程电脑只有 6~8 个性能核，轮数补到 12 时多出的轮落在能效核上，退火慢好几倍，整段等它
+ */
+const ROUND_LANES = 8;
 function makePool() {
   if (pool !== null) return pool;
   pool = false;
@@ -484,11 +574,13 @@ function makePool() {
     const spawn = () => {
       const w = new Worker(helperUrl);
       if (defs) w.postMessage({ type: 'defs', defs });
+      if (engineMsg) w.postMessage(engineMsg);
       w.onmessage = (ev) => {
         if (!workers.includes(w)) return; // 暂停时关掉的线程迟到的回话：那份活已经放回队列了
-        const { id, result, error, progress } = ev.data;
+        const { id, result, error, progress, eng } = ev.data;
         const job = waiting.get(id);
         if (!job) return;
+        if (eng) job.acc?.add(eng); // 这份活前后的引擎账（帮手线程算好的差）
         if (progress) {
           // 搜索中途的快照（实时预览），不是任务完成：交给上层转发，活接着等
           pool.onProgress?.(job.task, progress);
@@ -514,9 +606,13 @@ function makePool() {
     pool = {
       size,
       run: (task) => new Promise((resolve, reject) => {
-        queue.push({ id: ++seq, task, resolve, reject });
+        queue.push({ id: ++seq, task, resolve, reject, acc: planAcc });
         pump();
       }),
+      // 发给每个开着的帮手线程（换引擎，engineApply）：排在它们后面的活之前处理
+      post: (m) => {
+        for (const w of workers) w.postMessage(m);
+      },
       // 取消本轮生成：停掉所有帮手线程（正在跑的退火没法中途叫停，只能整个关掉），没做完的活都按出错退回；下次生成再新开
       stop: () => {
         for (const w of workers) w.terminate();
@@ -592,10 +688,14 @@ function makeBenchTask() {
   return benchTask;
 }
 
-/** 跑一遍测速的搜索（帮手线程里，或单线程回退时就地），返回毫秒 */
+/**
+ * 跑一遍测速的搜索（帮手线程里，或单线程回退时就地），返回毫秒。
+ * 搜索引擎开成 Rust 时测速也照 JS 跑（engine: 'js'）：测速只管预计用时（TIME_MODEL 按 JS 拟合）和页面排有带的超时（beltTimeout），
+ * 用 Rust 测会快 2.5~4.7 倍，两样都跟着缩、和 JS 那份对不齐。Rust 版要不要按它自己的快慢估时，等定 Rust 版怎么上线时再改
+ */
 function timeBench(task) {
   const t0 = performance.now();
-  runTask({ kind: 'search', calc: task.calc, options: task.options, rounds: [0] });
+  runTask({ kind: 'search', calc: task.calc, options: task.options, rounds: [0], engine: 'js' });
   return performance.now() - t0;
 }
 
@@ -696,7 +796,7 @@ function bottleneck(graph, p) {
 
 /**
  * 返回每段的搜索、后处理秒数和段数 segs；整次 =（search + finish）× segs。
- * ramp：false 时不乘 RAMP_TIME（页面判「预计太久、直接出无带」用这个：0.7 是在 333 台以内的线上量的，碰到这条规则的大线没量过）
+ * ramp：false 时不乘 RAMP_TIME（skipSeconds 用这个：0.7 是在 333 台以内的线上量的，大线没量过；页面 12/10 起按台数判太大，不再看它）
  */
 function estimateSeconds(calc, effort, p, threads, ramp = true) {
   const name = Object.keys(EFFORT).find((k) => EFFORT[k] === effort) ?? 'normal';
@@ -716,7 +816,7 @@ function estimateSeconds(calc, effort, p, threads, ramp = true) {
   const waves = Math.ceil(effort.restarts / Math.max(1, threads)); // 单线程（threads 1）时各轮一轮接一轮跑
   // 整次不超过没达标接着搜的总时限
   const maxSec = effort.untilTarget?.maxMs ? effort.untilTarget.maxMs / 1000 : Infinity;
-  // 档位写了步数逐段翻倍（iterRamp）时整次比系数拟合时短，乘 RAMP_TIME（在 333 台以内的线上量的）；没写的不乘。判「直接出无带」用 ramp false，一律不乘
+  // 档位写了步数逐段翻倍（iterRamp）时整次比系数拟合时短，乘 RAMP_TIME（在 333 台以内的线上量的）；没写的不乘。skipSeconds 用 ramp false，一律不乘
   const k = ramp && effort.iterRamp > 1 ? RAMP_TIME : 1;
   const total = Math.min(maxSec, Math.exp(c0 + a * Math.log(groups) + b * Math.log(machines) + d * Math.log(items) + opt) * devFactor * waves * k);
   const segs = (TIME_MODEL.segs[name] ?? TIME_MODEL.segs.normal)[flag ? 'flag' : 'ok'];
@@ -769,19 +869,21 @@ function tracked(helpers, id, est, restarts, preview = null) {
 }
 
 /**
- * 实时预览（观摩退火）+ 实测估时，同一条快照通道两用。
- * 帮手线程每半秒把「这一轮搜到第几步」连同温度、代价报上来（见 onmessage 的 task 分支），这里：
- *   1）数字全转发给页面（type 'preview'）；绘图模型只转发页面正在看的那一轮（自动模式见 autowatch.js 的 autoWatcher）；
- *      页面发 { type: 'watch', round } 指定看第几轮（'auto' 传 null）；
+ * 实时预览（只画目前最好的那一张）+ 实测估时，同一条快照通道两用。
+ * 帮手线程每半秒把「这一轮搜到第几步」连同这一轮目前最好那张的代价、利用率报上来，最好那张换了还带它的绘图模型（见 snapshotPayload），这里：
+ *   1）记下每轮最好那张的图；第一张能看的马上给页面，之后每 PREVIEW_EVERY 看一次，所有轮里有比页面上那张更好的就换上
+ *      （好坏见 autowatch.js 的 previewBetter；长宽比离谱、超出宽长上限的不给看，见 previewShapeOk）；
  *   2）跑满约一秒后用实测速度估剩余时间（剩余步数 ÷ 速度，几轮并行取最慢的那轮）；第一秒之前页面沿用 estimateSeconds 的公式。
- * 没达标接着搜（untilTarget）时每段搜索是新一段（gen），上一段的快照不再理会。
+ * 没达标接着搜（untilTarget）时每段搜索是新一段（gen），上一段的快照不再理会；页面上那张留着，新一段搜出更好的才换。
  */
 function previewer(id, est, restarts, threads, maxMs) {
   const t0 = Date.now();
-  const rounds = new Map(); // 这一段里每轮的进度：{ first, i0, t, i, iterations, best, space, timeLimit }
+  const rounds = new Map(); // 这一段里每轮的进度：{ first, i0, t, i, iterations, best, timeLimit, pic }；pic 是这一轮最好那张的图 { model, space, cost, gen }
   let gen = 1;
-  const ctl = { id, watch: 'auto', liveEst: null, maxMs, lastSent: 0, forceNext: false };
-  const autoPick = autoWatcher();
+  let shown = null; // 页面上那张：{ space, cost, gen }
+  let lastSent = 0;
+  let started = false;
+  const ctl = { id, liveEst: null, maxMs };
   const estimate = (now) => {
     let slowest = 0;
     let n = 0;
@@ -802,44 +904,43 @@ function previewer(id, est, restarts, threads, maxMs) {
     ctl.liveEst = (now - t0) / 1000 + slowest + waves * (avg / n) + est.finish;
     self.postMessage({ type: 'progress', id, est: ctl.liveEst, live: true, maxMs });
   };
+  /** 到点了就挑所有轮里最好的那张，比页面上那张好才发 */
+  const show = (now) => {
+    if (shown && now - lastSent < PREVIEW_EVERY) return;
+    let top = null;
+    for (const r of rounds.values()) if (r.pic && previewBetter(r.pic, top)) top = r.pic;
+    if (!top || !previewBetter(top, shown)) return;
+    shown = { space: top.space, cost: top.cost, gen: top.gen };
+    lastSent = now;
+    self.postMessage({ type: 'preview', id, model: top.model });
+  };
   /** 收一份快照。task 是线程池里那份活（带 gen、options）；单线程回退时传 { gen: 1, options } */
   ctl.take = (task, p) => {
     if (task.kind && task.kind !== 'search') return;
     const g = task.gen ?? 1;
-    const now0 = Date.now();
     if (g > gen) {
       gen = g;
       rounds.clear();
-      autoPick.newSegment(now0);
       ctl.liveEst = null;
     } else if (g < gen) return;
     const now = Date.now();
-    let r = rounds.get(p.s);
-    if (!r) rounds.set(p.s, (r = { first: now, i0: p.i, timeLimit: task.options?.timeLimit ?? null }));
-    Object.assign(r, { t: now, i: p.i, iterations: p.iterations, best: p.best, space: p.space });
-    // 自动模式每份快照都过一遍（挑战者连续领先多久要按时间记），不只在带图的那份
-    const auto = autoPick(rounds, now);
-    let model = p.model;
-    if (model) {
-      const sel = ctl.watch === 'auto' ? auto : ctl.watch;
-      // 页面只画正在看的那一轮，其余轮只发数字；图每 PREVIEW_EVERY 才换一张（别频繁更新），
-      // 页面上点了别的轮马上给一张；长宽比离谱、超出宽长上限的排法不给（autowatch.js 的 previewShapeOk）
-      if (sel !== p.s || (!ctl.forceNext && now - ctl.lastSent < PREVIEW_EVERY) || !previewShapeOk(model, task.options?.routeOptions)) model = null;
-      else {
-        ctl.lastSent = now;
-        ctl.forceNext = false;
-      }
+    if (!started) {
+      started = true;
+      self.postMessage({ type: 'preview', id, model: null }); // 搜索开始了：页面先写「搜索中」，等第一张图
     }
-    self.postMessage({ type: 'preview', id, gen: g, round: p.s, i: p.i, iterations: p.iterations, T: p.T, cost: p.cost, best: p.best, feasible: p.feasible, model });
+    let r = rounds.get(p.s);
+    if (!r) rounds.set(p.s, (r = { first: now, i0: p.i, timeLimit: task.options?.timeLimit ?? null, pic: null }));
+    Object.assign(r, { t: now, i: p.i, iterations: p.iterations, best: p.best });
+    if (p.model && previewShapeOk(p.model, task.options?.routeOptions)) r.pic = { model: p.model, space: p.space, cost: p.best, gen: g };
+    show(now);
     estimate(now);
   };
   return ctl;
 }
-let curPreview = null; // 正在跑的那份规划的实时预览（页面的 watch 消息找它）
 let activeId = 0;
 let pausedId = null; // 排有带的超时暂停着的那一份（页面的 beltTimeout）：页面「强制继续」时接着排，开别的排图、取消时停掉
 const cancelled = new Set(); // 页面取消了的请求（取消本轮生成）：搜索那边后来再出结果就不发了
-const PREVIEW_EVERY = 25000; // 预览的图多久换一张
+const PREVIEW_EVERY = 12000; // 预览的图最快多久换一张（用户 12/11 定的）
 
 /**
  * 喷增产剂的等级和模式：页面已经把下拉里的 1/2/3（增产，旧设置照旧）和 1|speed 之类拆成 spray、sprayMode 两个字段；
@@ -899,23 +1000,29 @@ async function run(p, id = 0) {
     return launchRun(frac.ej.goal, targets[0].rate, p);
   }
   const input = lineInput(p, targets, frac);
+  engineApply(); // 左栏「Rust 加速」改过：这一份起照新的（要 Rust 时 wasm 还没编好的不等，这一份照 JS）
   const pool = await poolReady();
   if (cancelled.has(id)) return { error: '已取消本轮生成。' }; // 等帮手线程回话的工夫页面已经取消了：不开搜（不然白占着帮手线程，下一次生成要排在它后面）
   const effort = EFFORT[p.effort || 'normal'];
-  // 各轮退火分给各线程：轮数补成线程数的整数倍，墙上时间不变，搜得更广（4 线程时细档 6 轮补成 8 轮）
-  const restarts = pool ? Math.ceil(effort.restarts / pool.size) * pool.size : effort.restarts;
+  // 各轮退火分给各线程：轮数补成线程数的整数倍，搜得更广（4 线程时细档 6 轮补成 8 轮）。
+  // 线程多过 ROUND_LANES 时只按 ROUND_LANES 补，多的线程留给初始解和后处理：多出来的轮落在能效核上慢好几倍，整段要等最慢的那轮
+  const lanes = pool ? Math.min(pool.size, ROUND_LANES) : 1;
+  const restarts = Math.ceil(effort.restarts / lanes) * lanes;
   // 网页不切块：大产线切块只在命令行和 tools/exam 里（src/plan/modules.js）
   // 要拆带的中间产物整台凑不齐时给它的生产组多放一两台（src/plan/splitfit.js），估时和规划用同一份
   const calc = fitSplits(calculate(input), capOptions(p));
   const est = estimateSeconds(calc, effort, p, pool ? pool.size : 1);
   activeId = id;
   const preview = previewer(id, est, restarts, pool ? pool.size : 1, effort.untilTarget?.maxMs ?? null);
-  curPreview = preview;
   if (pool && preview) pool.onProgress = (task, snap) => preview.take(task, snap);
   const helpers = tracked(pool, id, est, restarts, preview);
   // 每搜完一轮（含没达标接着搜的）报一次
   const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible, target: r.target });
-  return planOne(calc, p, helpers, effort, restarts, onRound, preview);
+  const t0 = performance.now();
+  const d = await planOne(calc, p, helpers, effort, restarts, onRound, preview);
+  // 高纬度：高于 50 行的贴不进 46.8° 线以南那条带，压一压或出跨线图（tallHigh）
+  if (beltZoneOf(p) !== 'high' || d.error || !(d.metrics.height > CROSS_ROWS) || cancelled.has(id)) return d;
+  return tallHigh(d, { p, targets, frac, calc, helpers, pool, effort, restarts, id, t0, est });
 }
 
 /**
@@ -1000,14 +1107,15 @@ function forecast(p) {
       machines: [...by.values()].reduce((n, x) => n + x, 0),
       byFactory: [...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       seconds: (est.search + est.finish) * est.segs, // 页面显示的「预计约 N 秒」
-      skipSeconds: (raw.search + raw.finish) * raw.segs, // 判「直接出无带」用的：不乘 RAMP_TIME
+      skipSeconds: (raw.search + raw.finish) * raw.segs, // 不乘 RAMP_TIME 的预计（以前页面判「预计太久」用；12/10 起页面按台数判，只有测试看它）
       power: forecastPower(e.idle, e.work, e.sprayExtra),
       chainItems,
       supplied,
       ...rare,
     };
   } catch (e) {
-    return { error: String(e.message).replace(/^一塔一物：/, ''), chainItems, supplied, ...rare };
+    // partsFailed：按需下载的那块代码没下下来（parts-lazy.js），不是排不了；页面照「请重试」处理
+    return { error: String(e.message).replace(/^一塔一物：/, ''), ...(e.partsFailed ? { partsFailed: true } : {}), chainItems, supplied, ...rare };
   }
 }
 const forecastPower = (idle, work, sprayExtra) => ({ idle, work, sprayExtra, idleText: fmtWatts(idle), workText: fmtWatts(work), maxText: fmtWatts(work + sprayExtra) });
@@ -1017,41 +1125,53 @@ const helperCount = () => (pool ? (pool.checked && !pool.ok ? 1 : pool.size) : p
 /** 再点一次「生成蓝图」时种子每次加多少：取个大质数，和规划器里各处的种子偏移（每轮 1013、没进展 7919、重排 4099、切块 1000）错开 */
 const AGAIN_SEED = 1000003;
 
-/** 排一张：搜索、出蓝图、检查，整理成页面要的结果 */
-async function planOne(calc, p, helpers, effort, restarts, onRound = null, preview = null) {
+/**
+ * 有带产线排一张（整张，或跨线图的线南、线北一块）的 routeOptions：照页面的设置。more：再加、改的几项
+ * （压到 50 行以内时的 maxHeight、maxAspect，跨线图每块的 maxHeight、westItems……，见 tallHigh、crossRun）
+ */
+function routeOf(p, more = null) {
+  const { belt, ...capMore } = capOptions(p);
+  return {
+    belt,
+    sorter: Number(p.sorter),
+    maxAspect: aspectCap(p),
+    maxWidth: null, // 宽、长跟着「建设纬度」走（规划器按纬度区封顶，plan/index.js）
+    maxHeight: null,
+    ...(p.core ? { core: p.core } : {}), // 内核 master / typeset / auto（src/plan/index.js 的 planCore），页面上没有开关；不写按档位（EFFORT 的 core）
+    // 传送带重走（src/plan/reroute.js）：各档都开，只重走挑中的那张、哪一项都不比原来差才换上
+    reroute: true,
+    ...(earlyGame(p) ? { noLift: true } : {}), // 全部选最低配置：当作没解锁超级磁场（自动集装机在 capOptions 里）
+    ...capMore, // pilers、sorterStack，见 capOptions
+    ...(pilerTechOf(p) > 0 ? { pileTech: pilerTechOf(p) } : {}), // 「集装分拣器改良」等级（以后按它算分拣器速度，现在规划器还不读），没研究时不写
+    ...more,
+  };
+}
+/** 物流站的设置（同 routeOf，planLine 的 station） */
+const stationOf = (p) => (p.station ? { type: p.station === 'pls' ? 'pls' : 'ils', place: p.station === 'ils-side' ? 'side' : 'edge', stack: Number(p.pile || 1), slots: { warper: p.station !== 'pls' && p.warper === '1', keepFree: Number(p.spray || 0) > 0 } } : null);
+
+/** 排一张：搜索、出蓝图、检查，整理成页面要的结果（more：routeOptions 再加、改的几项，同 routeOf） */
+async function planOne(calc, p, helpers, effort, restarts, onRound = null, preview = null, more = null) {
   const myId = activeId; // 这一份的编号（排的时候 activeId 可能换成后来的一份：暂停着的被新的一份停掉时）
   let plan;
   let options;
   let once;
   try {
-    const { belt, ...capMore } = capOptions(p);
     options = {
       ...effort,
       restarts,
       // 「蓝图长宽比」N：排版内核往宽 : 长 = N : 1 排（aspectTarget，覆盖档位默认的 16:9），长边比短边的上限 aspectCap 所有内核都守
       ...(p.aspect ? { aspectTarget: Number(p.aspect) } : {}),
-      routeOptions: {
-        belt,
-        sorter: Number(p.sorter),
-        maxAspect: aspectCap(p),
-        maxWidth: null, // 宽、长跟着「建设纬度」走（规划器按纬度区封顶，plan/index.js）
-        maxHeight: null,
-        ...(p.core ? { core: p.core } : {}), // 内核 master / typeset / auto（src/plan/index.js 的 planCore），页面上没有开关；不写按档位（EFFORT 的 core）
-        // 传送带重走（src/plan/reroute.js）：各档都开，只重走挑中的那张、哪一项都不比原来差才换上
-        reroute: true,
-        ...(earlyGame(p) ? { noLift: true } : {}), // 全部选最低配置：当作没解锁超级磁场（自动集装机在 capOptions 里）
-        ...capMore, // pilers、sorterStack，见 capOptions
-        ...(pilerTechOf(p) > 0 ? { pileTech: pilerTechOf(p) } : {}), // 「集装分拣器改良」等级（以后按它算分拣器速度，现在规划器还不读），没研究时不写
-      },
-      station: p.station ? { type: p.station === 'pls' ? 'pls' : 'ils', place: p.station === 'ils-side' ? 'side' : 'edge', stack: Number(p.pile || 1), slots: { warper: p.station !== 'pls' && p.warper === '1', keepFree: Number(p.spray || 0) > 0 } } : null,
+      routeOptions: routeOf(p, more),
+      station: stationOf(p),
       power: p.power || null,
       orient: p.orient || 'h',
       onRound,
       // 同样的输入再点一次「生成蓝图」换一个种子（app.js 记这是第几次）；第一次用规划器默认的种子，和命令行一样
       ...(p.again > 0 ? { seed: 7 + AGAIN_SEED * p.again } : {}),
     };
-    if (preview) {
-      options.snapshotMs = 500; // 实时预览：每半秒报一次步数（实测估时用），绘图模型最多一秒一份
+    // Rust 引擎出不了退火中途的快照（src/plan/rust-engine.js）：开着时不要实时预览，搜索才交得给它
+    if (preview && engineMode() !== 'rust') {
+      options.snapshotMs = 500; // 实时预览：每半秒报一次步数（实测估时用），这一轮最好那张换了才带图、最多一秒一份
       if (!helpers) {
         // 单线程回退：就地装快照钩子（多线程时帮手线程自己装，见 onmessage 的 task 分支）
         const st = { last: 0, bestRef: null, space: null };
@@ -1093,6 +1213,129 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
   return d;
 }
 
+// ---------- 高纬度的大图：压到 50 行以内，或跨 46.8° 线出两区图（src/plan/crossplan.js） ----------
+// 用户 12/10：「现在高纬度就直接改成你做的这个方案」（方案写在 docs/decisions.md）。选高纬度时先照常排一张（图高不封顶）：
+// 不高于 50 行的照旧。高于 50 行的贴不进 46.8° 线以南那条带（28.8°~46.8°），只能贴在赤道附近，这时估一下压到 50 行以内会拉多长：
+// 不太长就封 50 行再排一张，排得下、长宽比守得住就用它；不然出跨线图（线南最多 50 行、线北最多 25 行，两块一样长）。
+// 跨线也不成的照旧出那张高的，写清只能贴在赤道附近
+/** 高于这么多行的图贴不进 46.8° 线以南那条带 */
+const CROSS_ROWS = 50;
+/** 页面没设长宽比上限时，压到 50 行的那张长宽比不超过这个才用 */
+const SQUASH_ASPECT = 2;
+/** 估压到 50 行以后的长宽比：这张的面积铺成 50 行、再乘这个（14 条测试线实际是估的 1.1~1.5 倍）；估的超过上限不试压，直接跨线 */
+const SQUASH_SPREAD = 1.3;
+/** 跨线那步的用时大约是排一张的预计（est）的几倍，进度条照它估（12/11 网页条件量高纬度 82 份跨线图：中位 1.9 倍、四分之三 5.0 倍；排一张的预计本身偏长，实际中位只有它的 0.4） */
+const CROSS_TIME = 3;
+const CANCELLED = '已取消本轮生成。';
+/** 换到下一步（压 50 行、跨线）：进度条照这一步重新估，状态栏写在做什么（页面 setBusy 的计时器） */
+const stageMsg = (id, stage, est) => self.postMessage({ type: 'progress', id, stage, est, reest: true, search: null, finish: null, round: 0 });
+
+/** 高纬度排出来高于 50 行的（d：describePlan 的结果）：压到 50 行或跨线，都不成出 d、写上只能贴在赤道附近（tall） */
+async function tallHigh(d, ctx) {
+  const { p, calc, helpers, effort, restarts, id, t0, est } = ctx;
+  const ms = () => performance.now() - t0;
+  // 「继续优化」接着的那张（planOne 记的）：压 50 行那张没用上、照旧出高的这张时退回这张
+  const first = lastLine?.id === id ? lastLine : null;
+  const tall = { width: d.metrics.width, height: d.metrics.height };
+  const cap = aspectCap(p) ?? SQUASH_ASPECT;
+  const used = () => ms() / 1000;
+  const one = (est.search + est.finish) * est.segs;
+  if (((tall.width * tall.height) / CROSS_ROWS ** 2) * SQUASH_SPREAD <= cap) {
+    stageMsg(id, '图太高，压到 50 行以内再排一张', used() + one);
+    const s = await planOne(calc, p, helpers, effort, restarts, null, null, { maxHeight: CROSS_ROWS, maxAspect: cap });
+    if (cancelled.has(id)) return { error: CANCELLED };
+    const m = s.metrics;
+    const why = s.error ? s.error : !s.feasible ? '不可行' : !s.check.ok ? `检查没过：${s.check.errors[0] ?? ''}` : m.height > CROSS_ROWS ? `还有 ${m.height} 行` : Math.max(m.width / m.height, m.height / m.width) > cap ? `长宽比超过 ${cap}` : null;
+    console.info(`[dsp-handcraft] 高纬度：图 ${tall.width}×${tall.height} 太高，压到 50 行以内${s.error ? '' : ` 排成 ${m.width}×${m.height}`}，${why ? `不用（${why}）` : '用这张'}`);
+    if (!why) return { ...s, ms: ms(), squash: { from: tall } };
+    if (first) lastLine = first;
+  }
+  // 跨线图的两块要接物流站（块间物品之外的原料、产物进出站）；不接站的线不跨
+  let c = null;
+  if (p.station) {
+    stageMsg(id, '图太高，分成两块跨 46.8° 线', used() + one * CROSS_TIME);
+    try {
+      c = await crossRun(ctx);
+    } catch (e) {
+      if (cancelled.has(id)) return { error: CANCELLED };
+      console.warn('[dsp-handcraft] 跨线图出错：', e);
+      c = null;
+    }
+    if (cancelled.has(id)) return { error: CANCELLED };
+    if (c && !c.failed) {
+      // 出了跨线图：「继续优化」接不上（它接着整张那份搜），后台记着的那张清掉
+      if (lastLine?.id === id) lastLine = null;
+      return { ...c, ms: ms(), cross: { ...c.cross, from: tall } };
+    }
+  }
+  return { ...d, ms: ms(), tall: { rows: tall.height, ...(c?.failed ? { cross: c } : null) } };
+}
+
+/**
+ * 跨线图（src/plan/crossplan.js 的 planCross，同命令行 tools/cross-line.mjs --seam-legs）：每块交给帮手线程排（planLineAsync，没有帮手线程时单线程），
+ * 每块的选项照页面的设置（routeOf、stationOf，长宽比不封：两块一样长由 planCross 管）。planCross 的 ok 才用：挑中那轮自己成了（两块都可行、两区不超过带的行数）、最后那串检查都过。
+ * 结果同无带蓝图那样带建筑表（页面照无带的画法画，线北的列按实际宽度拉宽 800 / 600 倍），多一个 cross：{ south、north 两区的宽高, mid、west 中间过线、走西边的物品种数, rounds 排的各轮 }。
+ * 没出图时返回 { failed（为什么）, rounds }。rounds：[{ pass（mid 中间过线 / west 都走西边 / null 只排了一遍）, k, shape 给没给宽度, ok, ratio 两区宽比, bbox、sum 外框、两区面积（线南的格）, chosen, ms 这轮用时 }]
+ */
+async function crossRun(ctx) {
+  const { p, targets, frac, pool: helpers, effort, restarts, id } = ctx;
+  const whole = lineInput(p, targets, frac);
+  const calc = calculate(whole);
+  const { planCross } = part('cross');
+  const c0 = performance.now();
+  const starts = []; // 每轮开始的时刻（毫秒，从跨线开始算），记各轮用时
+  const r = await planCross(whole, {
+    planBlock: async (c, o) => {
+      if (cancelled.has(id)) throw new Error(CANCELLED); // 取消时帮手线程已经停掉，不再派
+      return helpers ? planLineAsync(c, o, helpers) : planLine(c, o);
+    },
+    blockOptions: (more) => ({ ...effort, restarts, routeOptions: routeOf(p, { maxAspect: null, ...more }), station: stationOf(p), power: p.power || null, orient: 'h' }),
+    log: (line) => {
+      const m = /^第 (\d+) 轮/.exec(line);
+      if (!m) return;
+      starts.push(performance.now() - c0);
+      self.postMessage({ type: 'progress', id, stage: `分成两块跨 46.8° 线：第 ${m[1]} 轮` });
+    },
+    name: calc.targets.map((t) => t.name).join('、'),
+    belt: Number(p.belt),
+    sorter: Number(p.sorter),
+    seed: p.again > 0 ? 1 + AGAIN_SEED * p.again : 1,
+    seamLegs: true,
+  });
+  // 排了哪几轮、各用多久、挑了哪轮（控制台一行，结果里也带着；排查慢和挑法用）
+  const end = performance.now() - c0;
+  const rounds = r.passes.flatMap((x) => x.balance.rounds.map((q) => ({ pass: x.name === '都走西边' ? 'west' : x.name ? 'mid' : null, k: q.k, shape: !!q.shape, ok: q.ok, ratio: Number.isFinite(q.ratio) ? Math.round(q.ratio * 100) / 100 : null, bbox: Number.isFinite(q.bbox) ? q.bbox : null, sum: Number.isFinite(q.sum) ? q.sum : null, chosen: q.chosen })));
+  rounds.forEach((q, i) => (q.ms = Math.round((starts[i + 1] ?? end) - (starts[i] ?? 0))));
+  const pick = rounds.findIndex((q) => q.chosen);
+  console.info(`[dsp-handcraft] 跨线图：排了 ${rounds.length} 轮 ${(end / 1000).toFixed(1)} 秒（${rounds.map((q) => `${(q.ms / 1000).toFixed(1)}${q.ok ? '' : '✗'}`).join(' ')}），${pick >= 0 ? `用第 ${pick + 1} 轮` : '没有能用的'}${r.ok ? '' : `，不出（${r.why ?? '检查没过'}）`}`);
+  if (!r.ok) return { failed: r.why ?? '检查没过', rounds };
+  const look = inspectBlueprint(r.str, false);
+  // 46.8° 线在图上的位置：线北那区摞在线南上面（inspectBlueprint 照区的锚点往上抬），线在两区交界那半格
+  const seam = fromStr(r.str).areas[1].anchorLocalOffset.y - 0.5;
+  const band = crossBands(['mid', 'high']); // 46.8° 线两边的两条带（crossplan.js 的 BANDS）
+  const stretch = [1, band.south.cells / band.north.cells];
+  const buildings = look.buildings.map((b) => (b.area ? { ...b, at: b.at.map(([x, y, z]) => [x * stretch[b.area], y, z]) } : b));
+  const energy = flatEnergy(calc, buildings, p);
+  const res = r.best.result;
+  return {
+    target: calc.target,
+    rate: calc.rate,
+    title: calc.targets.map((t) => `${t.name} ${t.rate}/分`).join(' + '),
+    threads: helpers ? helpers.size : 1,
+    feasible: true,
+    buildings,
+    check: { ok: true, errors: [], warnings: r.checks.areas.warnings },
+    text: r.str,
+    blueprint: r.str,
+    stationCfg: stationCfg(r.str),
+    energy,
+    made: madeOf(calc),
+    zone: null,
+    lat: zoneInfo('high'),
+    cross: { south: r.areas.south, north: r.areas.north, seam, mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds },
+  };
+}
+
 /**
  * 继续优化（页面左栏「继续优化」，只有有带产线、直接生成的有）：接着最近一次排出来的那张（lastLine）再搜 IMPROVE_MS 左右（src/plan/index.js 的 planMoreSteps），
  * 规划器的最终代价更低、交出去的面积 + 带数合计更小（规则在 planMoreSteps）、出蓝图后独立检查也过了才换（同 describePlan，按 calc.zone 查）；没找到、检查没过、被取消都留原来那张。
@@ -1105,10 +1348,10 @@ async function improve(id, ms = IMPROVE_MS) {
   const m = lastLine;
   if (!m || !canPlanMore(m.plan)) return { none: true };
   m.undo = null; // 页面能再点，说明上一次的结果它收下了（取消了的话 cancel 先到、已经退回去了）
+  engineApply(); // 同 run()
   const pool = await poolReady();
   if (cancelled.has(id)) return { error: '已取消本轮生成。' };
   activeId = id;
-  curPreview = null;
   if (pool) pool.onProgress = null; // 不出实时预览
   const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible });
   let shown = null;
@@ -1176,8 +1419,8 @@ function withPrefs(str, prefs) {
 function inspectBlueprint(str, checkWith = null) {
   const bp = fromStr(str.trim());
   // checkWith：{ text, zone } 独立检查查这一张、按这一档纬度查（无带蓝图：画图照没平移的，查照写上区域大小、平移过的）；
-  // { text, zones } 跨线蓝图按区查（checkAreas，每个区按自己那条带）
-  const check = !checkWith ? checkBlueprint(str) : checkWith.zones ? checkAreas(checkWith.text, checkWith.zones) : checkBlueprint(checkWith.text, checkWith.zone ? { zone: checkWith.zone } : {});
+  // { text, zones } 跨线蓝图按区查（checkAreas，每个区按自己那条带）；false 不查（跨线图：planCross 查过了），check 为 null
+  const check = checkWith === false ? null : !checkWith ? checkBlueprint(str) : checkWith.zones ? checkAreas(checkWith.text, checkWith.zones) : checkBlueprint(checkWith.text, checkWith.zone ? { zone: checkWith.zone } : {});
   // 跨线蓝图：区里的坐标从区的左下角算，画图时往北的区往上摞（加上南边各区的高）
   const lift = [];
   for (const a of bp.areas) lift[a.index] = a.parentIndex < 0 ? 0 : lift[a.parentIndex] + a.anchorLocalOffset.y;
@@ -1200,8 +1443,9 @@ function inspectBlueprint(str, checkWith = null) {
     product: productOf(b.recipeId),
     filter: b.filterId || 0,
     label: b.parameters?.iconId || 0,
+    area: b.areaIndex ?? 0, // 第几区（跨线图：0 线南、1 线北）
   }));
-  return { buildings, check: { ok: check.ok, errors: check.errors, warnings: check.warnings } };
+  return { buildings, check: check && { ok: check.ok, errors: check.errors, warnings: check.warnings } };
 }
 
 /** 在简介里改了第 k 座站的存储格（storage[i] 为空的那格不动）、整站设置（set，整张图的站都改）：改这张蓝图里的参数，重出字符串 */
@@ -1544,6 +1788,7 @@ function fullOne(target, opts) {
     try {
       got = { r: oneTower(target, 1, opts) };
     } catch (e) {
+      if (e.partsFailed) throw e; // 代码没下下来：不记，下次再试
       got = { e };
     }
     towerCache.set(key, got);
@@ -1855,13 +2100,14 @@ function flatEnergy(calc, buildings, p) {
 }
 
 /**
- * 快照 → 发给上层的消息体：步数、温度、代价每次都带；绘图模型（几十 KB）最多一秒一份，
- * 其余时候只带数字（半秒一报，给实测估时用）。转模型失败只丢这一份预览，绝不影响搜索。
- * space：这一轮目前最好那张的空间利用率（自动模式按它挑看哪一轮）；最好那张不可行时为 null。最好那张换了才重算
+ * 快照 → 发给上层的消息体：步数、这一轮目前最好那张的代价每次都带（半秒一报，给实测估时用）；
+ * 最好那张换了才重算它的空间利用率（不可行时为 null）、画它的绘图模型（几十 KB，最多一秒一份，没画上的下一报再画）。
+ * 转模型失败只丢这一份预览，绝不影响搜索。
  */
 function snapshotPayload(snap, state) {
   if (snap.best !== state.bestRef) {
     state.bestRef = snap.best;
+    state.dirty = true;
     try {
       state.space = snap.best?.feasible ? spaceStats(snap.best).space : null;
     } catch {
@@ -1869,21 +2115,27 @@ function snapshotPayload(snap, state) {
     }
   }
   let model = null;
-  if (Date.now() - state.last >= 1000) {
+  if (state.dirty && Date.now() - state.last >= 1000) {
     state.last = Date.now();
+    state.dirty = false;
     try {
-      model = renderModel(snap.graph, snap.layout);
+      model = renderModel(snap.graph, snap.best);
     } catch {
       model = null;
     }
   }
-  return { s: snap.s, i: snap.i, iterations: snap.iterations, T: snap.T, cost: snap.cost, best: snap.bestCost, space: state.space, feasible: snap.feasible, model };
+  return { s: snap.s, i: snap.i, iterations: snap.iterations, best: snap.bestCost, space: state.space, model };
 }
 
 self.onmessage = async (ev) => {
   const msg = ev.data;
   if (msg.type === 'defs') {
     takeDefs(msg.defs);
+    return;
+  }
+  // 帮手线程：后台线程交来的搜索引擎（开关，和编好的 wasm 模块或者取不到的原因）
+  if (msg.type === 'engine') {
+    takeEngine(msg);
     return;
   }
   // 帮手线程：只管跑分来的活
@@ -1902,7 +2154,10 @@ self.onmessage = async (ev) => {
     }
     try {
       // 测速（runBench）：在这个线程里计时，只回毫秒
-      self.postMessage({ id: msg.id, result: msg.task.kind === 'ping' ? 'pong' : msg.task.kind === 'bench' ? timeBench(msg.task) : runTask(msg.task) });
+      const e0 = engineCounts();
+      const result = msg.task.kind === 'ping' ? 'pong' : msg.task.kind === 'bench' ? timeBench(msg.task) : runTask(msg.task);
+      const eng = countsDelta(e0, engineCounts()); // 这份活在 Rust 里跑了没有、退回了没有（后台线程记到那一次排图上）
+      self.postMessage({ id: msg.id, result, ...(eng ? { eng } : {}) });
     } catch (e) {
       self.postMessage({ id: msg.id, error: e.message || String(e) });
     }
@@ -1910,20 +2165,33 @@ self.onmessage = async (ev) => {
   }
   if (msg.type === 'init') {
     beaconPack = msg.beacon ?? null;
+    setPartsBase(msg.parts, (m) => self.postMessage(m)); // 网站根目录：按需下载的那几块代码在它下面的 engine/（parts-lazy.js），下载的进展报给页面
     try {
       helperUrl = URL.createObjectURL(new Blob([msg.src], { type: 'text/javascript' }));
     } catch {
       helperUrl = null;
     }
     threads = Math.max(1, Math.min(16, Number(msg.threads) || 1));
+    engineInit(msg);
     return;
   }
-  if (msg.type === 'watch') {
-    // 页面切换观摩哪一轮：round 为 null 是自动（看目前最好的那一轮）
-    if (curPreview && curPreview.id === msg.id) {
-      curPreview.watch = msg.round == null ? 'auto' : Number(msg.round);
-      curPreview.forceNext = true; // 点了就马上给一张，不等下一个 25 秒
-    }
+  if (msg.type === 'useEngine') {
+    // 页面左栏「Rust 加速」改了：下一份开排时换（engineApply）；打开的那一下就去取 wasm，取不到马上告诉页面。
+    // 关了又开、早就编好了的：再告诉页面一次 ready（页面打开时先写「加载中…」，等这句收起）
+    engineWant = msg.engine === 'rust' ? 'rust' : 'js';
+    if (engineWant === 'rust' && engineLoad() && engineGot?.module) self.postMessage({ type: 'engineState', state: 'ready' });
+    return;
+  }
+  if (msg.type === 'engineStats') {
+    // 量 Rust 引擎用（控制台里 app.js 的 window.dspEngineStats）：这个线程和每个帮手线程的账（rust-engine.js 的 engineStats）
+    const p = pool || null;
+    const helpers = p ? await Promise.all(Array.from({ length: p.size }, () => p.run({ kind: 'engineStats' }).catch((e) => ({ error: e.message })))) : [];
+    self.postMessage({ type: 'engineStats', id: msg.id, data: { wasm: wasmState(), main: engineStats(), helpers } });
+    return;
+  }
+  if (msg.type === 'prefetch') {
+    prefetchParts(); // 页面 load 完了：把按需下载的几块先下好
+    if (engineWant === 'rust') engineLoad(); // 开页时就开着「Rust 加速」：wasm 也先取好、编好
     return;
   }
   if (msg.type === 'cancel') {
@@ -1937,7 +2205,6 @@ self.onmessage = async (ev) => {
     }
     if (activeId === msg.id || pausedId === msg.id) {
       pool?.stop?.();
-      curPreview = null;
       if (pausedId === msg.id) pausedId = null;
     }
     return;
@@ -1964,6 +2231,7 @@ self.onmessage = async (ev) => {
     if (msg.type === 'catalog') self.postMessage({ type: 'catalog', id: msg.id, list: catalog(msg.raw || []) });
     else if (msg.type === 'chain') self.postMessage({ type: 'chain', id: msg.id, data: chain(msg.params) });
     else if (msg.type === 'forecast') self.postMessage({ type: 'forecast', id: msg.id, data: forecast(msg.params) });
+    else if (msg.type === 'towercheck') self.postMessage({ type: 'towercheck', id: msg.id, data: forecast(msg.params) }); // 太大的线路由到一塔一物之前：照预告排一遍，看排不排得了（app.js 的 towerCheck）
     else if (msg.type === 'fullrate') self.postMessage({ type: 'fullrate', key: msg.key, data: fullRate(msg.params) });
     else if (msg.type === 'patch') self.postMessage({ type: 'patched', id: msg.id, data: patchStation(msg) });
     else if (msg.type === 'beltless') {
@@ -1985,11 +2253,15 @@ self.onmessage = async (ev) => {
     else if (msg.type === 'improve') {
       planning++;
       let data;
+      const acc = engineAccStart();
       try {
         data = await improve(msg.id, msg.ms > 0 ? Number(msg.ms) : IMPROVE_MS); // ms：测试用，页面不给
       } finally {
         planning--;
       }
+      // 引擎账放进 improve 里：没换时回的只有 improve 这一项（页面照它判，test/worker-improve.test.js）
+      const ran = engineAccEnd(acc);
+      if (data?.improve) data.improve.engineRun = ran;
       if (!cancelled.has(msg.id)) self.postMessage({ type: 'improved', id: msg.id, data });
     } else if (msg.type === 'plan') {
       lastLine = null; // 开排新的一张：上一张不能再继续优化了，放掉它占的内存
@@ -2001,11 +2273,13 @@ self.onmessage = async (ev) => {
       }
       planning++;
       let data;
+      const acc = engineAccStart();
       try {
         data = await run(msg.params, msg.id);
       } finally {
         planning--;
       }
+      if (data && typeof data === 'object') data.engineRun = engineAccEnd(acc);
       if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data });
     } else if (msg.type === 'bench') await runBench(); // 不抛错：测不成就算了
   } catch (e) {

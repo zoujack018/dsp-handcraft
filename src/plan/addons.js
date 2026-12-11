@@ -7,22 +7,22 @@
 //     喷涂机在它那条带上能骑的一段里滑着挑位置，挑离增产剂带的线头最近的。
 //   喷什么：最终产物的直接原料（sprayItems），喷涂机放在最终那几组（sprayTo）的第一个取料口之前、最后一个放料口和别的消费者最后一个取料口之后
 //     （上游的工厂吃到的是没喷的：只喷一部分原料不起作用，增产剂白耗）；走线已经保证不交错并留出直带空当（layout/belts.js 的 sprayHere / SPRAY_GAP）。
-import { chainTiles } from '../emit/blueprint.js';
+import { chainTiles } from '../model/layout.js';
 import { translateLayout } from './coordinates.js';
 import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, withBudget } from './stations.js';
 import { STATION_PORTS } from '../rules/station.js';
 import { PILER_OVER } from '../rules/piler.js';
+import { COATER_BEHIND, coaterYaw } from '../rules/coater.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, diskReach } from '../gamedata.js';
 import { STACK_AT, pileOnce, slotsOf, takeItems } from './piling.js';
 import { inDiskBand } from '../rules/power.js';
 
+export { COATER_BEHIND, coaterYaw }; // 旧路径：现在在 rules/coater.js
+
 const key = (x, y) => `${x},${y}`;
 const cell = (x, y, z) => `${x},${y},${z}`;
-/** 喷涂机朝向 → 取增产剂那一格相对它的偏移（背后）：朝北（0）取南边那格，朝东（90）取西边，以此类推 */
-export const COATER_BEHIND = { 0: [0, -1], 90: [-1, 0], 180: [0, 1], 270: [1, 0] };
-export const coaterYaw = (dx, dy) => Number(Object.keys(COATER_BEHIND).find((k) => COATER_BEHIND[k][0] === dx && COATER_BEHIND[k][1] === dy));
 
 /** 第 k 格和前后两格在一条直线上、同一层（地面或高架：实测喷涂机能骑在高架带上） */
 const straight = (t, k) => {

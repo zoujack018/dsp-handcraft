@@ -8,8 +8,7 @@
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { pathfind, dirIndex } from '../plan/stations.js';
 import { STATION_PORTS } from '../rules/station.js';
-import { STATION_GAP, STATION_M, stationWorstM, factory } from '../gamedata.js';
-import { WARPER } from '../plan/layout/shared.js';
+import { STATION_GAP, STATION_M, stationWorstM, factory, WARPER } from '../gamedata.js';
 
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);

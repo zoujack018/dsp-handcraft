@@ -2,7 +2,7 @@
 //   space    空间利用率：地面上被任何建筑（工厂本体、地面传送带、分拣器、电力设施，卫星配电站按 3×3）占用的格子 ÷ 总面积。有没有浪费地。
 //   factory  工厂占地率：工厂本体的格子 ÷ 总面积（熔炉、制造台按 3×3，化工厂按间距 × 4）。
 //   rows     行利用率：工厂行被工厂占满的比例（route 里的 fill）。行排得紧不紧。
-import { chainTiles } from '../emit/blueprint.js';
+import { chainTiles } from '../model/layout.js';
 import { powerCells } from '../gamedata.js';
 
 export function spaceStats(L) {

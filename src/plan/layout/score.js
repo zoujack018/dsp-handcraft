@@ -1,5 +1,6 @@
 // 约束检查与计数：分拣器落位、各类惩罚、面积与带数、结构代价、最终代价
-import { assignSorters, sideCap, SORTER_SPEED } from '../sorters.js';
+import { assignSorters, sideCap } from '../sorters.js';
+import { SORTER_SPEED } from '../../rules/sorter.js';
 import { powerBands } from '../power.js';
 import { stationHoles } from '../holes.js';
 import { STATION_COLS, TOL, gk, LANKY_RATIO, lankyHardOn, isLanky } from './shared.js';
@@ -12,7 +13,8 @@ const segLen = (s) => (s.split == null ? s.b - s.a + 1 : s.cont === 'L' ? s.spli
 const gapLen = (gp) => gp.y1 - gp.y0 + 1;
 const legLen = (l) => l.cells.length + (l.kind !== 'link' && !l.direct ? 1 : 0);
 /** 不影响可行的惩罚（只是提示或口味）；plan/index.js 判「只因细长不可行」时也用 */
-export const softKind = (k) => k === 'aspect' || k === 'long' || k === 'fill' || k === 'spray';
+// seam：跨线中间过线的块间物品段头离靠线的那条边远（layout/belts.js 的 SEAM_COST），只引着排，不算不可行
+export const softKind = (k) => k === 'aspect' || k === 'long' || k === 'fill' || k === 'spray' || k === 'seam';
 const NO_BLOCKS = [];
 // 每条带的格数（设了 maxBelt 时要逐条再看一遍），按线程复用
 let pathLenBuf = new Float64Array(64);
@@ -480,15 +482,15 @@ export function scoreLayout(c) {
     }
     addPenalty('slow', P.slow, lastMsg, [sl.bid], sl.itemId);
   }
-  // 研究站夹带的侧面分拣器（layout/belts.js 的 labGaps，每台一根、长 1）：速度不够时只能换更快的分拣器（侧面接不了第二根），按太慢罚
+  // 研究站夹带的侧面分拣器（layout/belts.js 的 labGaps，每台一根、长 1，窄格的纬度区长 2）：速度不够时只能换更快的分拣器（侧面接不了第二根），按太慢罚
   let nGapSorters = 0;
   if (labGaps) {
-    const sp = SORTER_SPEED[opt.sorter]?.[1] ?? 0;
     for (let i = 0; i < labGaps.length; i++) {
       const gp = labGaps[i];
       nGapSorters += gp.taps.length;
       const g = pos.get(gp.bid).g;
-      if (g.perFactory * opt.headroom > sp + 1e-9) for (let j = 0; j < gp.taps.length; j++) addPenalty('slow', P.slow, `${g.item} 的「${graph.items.get(gp.itemId).name}」从侧面出，1 根 1 格长的分拣器不够快（每台需 ${g.perFactory.toFixed(0)}/分），换更快的分拣器`, [gp.bid], gp.itemId);
+      const sp = SORTER_SPEED[opt.sorter]?.[(g.gapOff ?? 3) - 2] ?? 0; // 夹带离中心 3 格的长 1、4 格的长 2
+      if (g.perFactory * opt.headroom > sp + 1e-9) for (let j = 0; j < gp.taps.length; j++) addPenalty('slow', P.slow, `${g.item} 的「${graph.items.get(gp.itemId).name}」从侧面出，1 根 ${(g.gapOff ?? 3) - 2} 格长的分拣器不够快（每台需 ${g.perFactory.toFixed(0)}/分），换更快的分拣器`, [gp.bid], gp.itemId);
     }
   }
   // 喷涂机的空当要真能骑（喷增产剂时）：压着的 3 格上不能有分拣器横穿，取料格两侧不能都是工厂

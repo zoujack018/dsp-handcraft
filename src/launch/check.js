@@ -16,8 +16,8 @@
 //   背后那格正上方第 1 层有增产剂带；站里的增产剂要设成需求（第 102 条）。
 // 供电：弹射器（发射井）中心、分拣器取料那头、物流站中心、喷涂机、全息信标都在覆盖半径内，供电设施彼此连得上（半径同 plan/power.js）；没放供电设施不查。
 import { fromStr } from '../vendor/codec/parser.js';
-import { powerReach, CELL_M } from '../plan/power.js';
-import { LEVEL_M, narrowestEW } from '../gamedata.js';
+import { powerReach } from '../rules/power.js';
+import { LEVEL_M, narrowestEW, CELL_M } from '../gamedata.js';
 
 const EJ = 2311;
 const SILO = 2312;

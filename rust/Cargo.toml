@@ -1,0 +1,24 @@
+# dsp-handcraft 的 Rust 版引擎（和 src/ 的 JS 并行，JS 是参照）。约定见 rust/README.md。
+[workspace]
+resolver = "2"
+# 逐个列出：仓库放在带方括号的路径里时，cargo 会把 crates/* 里的方括号当成通配符，写 crates/* 会失败
+members = ["crates/data", "crates/golden", "crates/jsmath", "crates/model", "crates/plan", "crates/wasm"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+# rust/ 不按 GPL 发：许可见 rust/LICENSE；第三方部分见 rust/NOTICE。不发到 crates.io
+license-file = "LICENSE"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip：读 JS 导出的数逐位还原；preserve_order：对象的键照 JS 的顺序
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+indexmap = { version = "2", features = ["serde"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false

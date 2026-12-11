@@ -14,7 +14,8 @@
 // 退火里每排一遍就可能调一次，够不着的目标常有成百上千，所以不每挖一个就把全部目标重扫一遍：目标按坐标分桶，下一个要管的
 // 从左往右按列找，算新覆盖几个只看空位周围几个桶；每个目标记着被几座空位盖住，挪工厂时只重算和挪动的目标、空位有关的那些对。
 import { substationPad, powerApart } from '../../gamedata.js';
-import { powerReach, powerScale } from '../power.js';
+import { powerScale } from '../power.js';
+import { powerReach } from '../../rules/power.js';
 import { STATION_COLS } from './shared.js';
 
 /** 第二遍行的位置会有一点出入（通道宽窄跟着变），覆盖按半径少 1 格算 */

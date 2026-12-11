@@ -208,7 +208,8 @@ function loadData() {
   }
 }
 
-// ---------- 设置（存在浏览器里，下次打开还在）：一页一份（顶栏的科技选项全站一份，见下面的 TECH），一进来总是第一页「总页面」 ----------
+// ---------- 设置（存在浏览器里，下次打开还在）：一份（顶栏的科技选项全站一份，见下面的 TECH） ----------
+// 以前一个计算器能开好几页（总页面、页面 2……），12/10 去掉了（顶上那排放四个工具）。存档照旧写成 { tabs: [一页] }，旧版本的页面也读得懂
 
 const STORE = 'dsq-calc-tabs';
 const OLD_STORE = 'dsq-calc-next'; // 没分页时的旧存档：第一次打开时搬进「总页面」
@@ -226,9 +227,8 @@ const BASE = {
   rare: Object.fromEntries(RARE.map((n) => [n, true])),
   pick: [], // 清单里点选、要做进蓝图的物品（它用到的跟着一起做）。一开始一样都没选，两个生成按钮点不了
 };
-let tabs = []; // [{ id, name, state }]，第一个是「总页面」（别的页面归档时目标并进这里），不能删
-let active = 0;
-let state; // 当前这一档的设置，就是 tabs[active].state（commit 改设置时换成新对象，save() 再放回去）
+let state; // 现在的设置（commit 改设置时换成新对象）
+let merged = 0; // 打开时并进来的旧页面数（以前开过好几页的，第一次打开新版时并成一页），画好以后提示一句
 
 // 科技选项全站同步：顶栏的传送带、四类设备、增产剂（等级和喷法）存在 localStorage 的 dsphc-tech，蓝图生成器（web/src/app.js）也读写这一份。
 // 哪个页面改了（这一页的哪一档、别的标签页、蓝图生成器、英文入口），每一档和别的页面马上跟着换，下次打开也照它。
@@ -254,23 +254,31 @@ function filled(s) {
   return out;
 }
 function restore() {
+  let pages = [];
   try {
     const saved = JSON.parse(localStorage.getItem(STORE));
     const old = saved ? null : JSON.parse(localStorage.getItem(OLD_STORE));
-    if (saved && Array.isArray(saved.tabs)) tabs = saved.tabs.filter((t) => t && t.state && Array.isArray(t.state.goals)).map((t) => ({ id: String(t.id), name: String(t.name || '总页面').replace(/^档 (\d+)$/, '页面 $1'), state: filled(t.state) }));
-    else if (old && Array.isArray(old.goals)) tabs = [{ id: 'default', name: '总页面', state: filled(old) }];
-    if (tabs[0]?.name === '默认') tabs[0].name = '总页面'; // 旧存档里第一页叫「默认」
+    if (saved && Array.isArray(saved.tabs)) pages = saved.tabs.filter((t) => t && t.state && Array.isArray(t.state.goals)).map((t) => filled(t.state));
+    else if (old && Array.isArray(old.goals)) pages = [filled(old)];
   } catch {
     /* 隐私窗口、存储被禁用：照默认 */
   }
-  if (!tabs.length) tabs = [{ id: 'default', name: '总页面', state: structuredClone(BASE) }];
-  active = 0;
-  state = tabs[0].state;
+  state = pages[0] || structuredClone(BASE);
+  // 以前开过好几页的：别的页的目标并进第一页「总页面」，同种物品量加起来（同以前的「归档」）；设备、配方这些照第一页的
+  merged = Math.max(0, pages.length - 1);
+  for (const page of pages.slice(1)) {
+    for (const g of page.goals) {
+      if (!g.name || !(g.rate > 0)) continue;
+      const same = state.goals.find((x) => x.name === g.name);
+      if (same) same.rate += g.rate;
+      else state.goals.push({ name: g.name, rate: g.rate });
+    }
+  }
+  if (merged) save(); // 并好就存成一页，下次打开不再并
 }
 function save() {
-  tabs[active].state = state;
   try {
-    localStorage.setItem(STORE, JSON.stringify({ tabs }));
+    localStorage.setItem(STORE, JSON.stringify({ tabs: [{ id: 'default', name: '总页面', state }] }));
   } catch {
     /* 存不了就算了，页面照常用 */
   }
@@ -311,19 +319,17 @@ function putTech(s, t) {
   if (sp && [0, 1, 2, 3].includes(sp.level)) s.spray = { level: sp.level, mode: SPRAY_MODES.includes(sp.mode) ? sp.mode : s.spray.mode };
   return JSON.stringify([s.belt, s.kind, s.spray, s.machineOf]) !== before;
 }
-/** 放进每一档；有改动返回 true */
+/** 放进现在的设置；有改动返回 true */
 function takeTech(t) {
-  let changed = false;
-  for (const [i, tab] of tabs.entries()) if (putTech(i === active ? state : tab.state, t)) changed = true;
-  return changed;
+  return putTech(state, t);
 }
-/** 全站那份里还没有的几项（第一次打开、以前的版本没存过）：照这一档记上 */
+/** 全站那份里还没有的几项（第一次打开、以前的版本没存过）：照现在的记上 */
 function seedTech() {
   const had = readTech();
   const miss = Object.entries(techOf(state)).filter(([k]) => !(k in had));
   if (miss.length) writeTech(Object.fromEntries(miss));
 }
-/** 顶栏改了：别的档跟着换，写进全站那份（别的页面收到 storage 跟着换） */
+/** 顶栏改了：写进全站那份（别的页面收到 storage 跟着换） */
 function shareTech() {
   const t = techOf(state);
   takeTech(t);
@@ -343,14 +349,10 @@ addEventListener('storage', (e) => {
   const diff = Object.fromEntries(Object.keys(now).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was[k])).map((k) => [k, now[k]]));
   if (takeTech(diff)) update({ toolbar: true });
 });
-// 别的标签页存了整套页面（如蓝图生成器跳回来开的那个计算器加了一页）：这一页在后台时重新读入，免得回来一改就把那边的覆盖掉；
-// 正看着的不动（正在改的不打断）。还停在原来那一页（按编号找，没了回总页面）
+// 别的标签页存了设置（如蓝图生成器跳过来换了目标）：这一页在后台时重新读入，免得回来一改就把那边的覆盖掉；正看着的不动（正在改的不打断）
 addEventListener('storage', (e) => {
   if (e.key !== STORE || !document.hidden) return;
-  const id = tabs[active]?.id;
   restore();
-  active = Math.max(0, tabs.findIndex((t) => t.id === id));
-  state = tabs[active].state;
   closeMenu();
   closePills();
   update({ goals: true, toolbar: true });
@@ -1239,7 +1241,6 @@ function update({ goals = false, toolbar = false } = {}) {
   if (goals) renderGoals();
   if (toolbar) renderToolbar();
   save();
-  renderTabs();
   if (!RECIPES.length) return renderExt();
   pickAuto();
   last = solve();
@@ -1268,156 +1269,15 @@ function commit(change, parts) {
   return true;
 }
 
-// ---------- 分档：最上面一行，像浏览器的标签页 ----------
-
-const newId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-let tabsDrawn = '';
-
-/** 每档：第一个目标的图标（像网页的小图标）、名字、删除；名字和图标没变就不重画 */
-function renderTabs(force = false) {
-  const sig = `${active}|${tabs.map((t) => `${t.id}:${t.name}:${t.state.goals.find((g) => g.name)?.name || ''}`).join('|')}`;
-  if (sig === tabsDrawn && !force) return;
-  tabsDrawn = sig;
-  $('#plans').innerHTML = tabs
-    .map((t, i) => {
-      const g = t.state.goals.find((x) => x.name);
-      const close = i ? `<button class="x" type="button" data-act="tab-archive" data-i="${i}" tabindex="-1" aria-label="归档${esc(t.name)}" title="归档：目标并进总页面">${X_ICON}</button>` : '';
-      return `<div class="plan" role="tab" tabindex="0" aria-selected="${i === active}" data-act="tab" data-i="${i}" draggable="${i > 0}" title="${esc(t.name)}（双击改名，右键更多${i ? '，拖到总页面上归档' : ''}）">${g ? ic(g.name, 's18') : ''}<span class="nm">${esc(t.name)}</span>${close}</div>`;
-    })
-    .join('');
-  hintPlans();
-}
-/** 档多到一行放不下、右边还有没露出来的：右端淡出一截，提示能往左滑 */
-function hintPlans() {
-  const p = $('#plans');
-  p.classList.toggle('more', p.scrollLeft + p.clientWidth < p.scrollWidth - 1);
-}
-
-function goTab(i) {
-  if (!tabs[i]) return;
-  const hadFocus = !!document.activeElement?.closest?.('#plans');
-  save();
-  active = i;
-  state = tabs[i].state;
-  closeMenu();
-  closePills();
-  update({ goals: true, toolbar: true });
-  const el = $('#plans .plan[aria-selected="true"]');
-  el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  if (hadFocus) el?.focus();
-}
-/** 新的一档，加在最右边：目标空着（蓝图生成器带回来的给 goals 和目标的配方 recipe），顶栏的设备和增产剂沿用当前这一档 */
-function addTab(goals = [], recipe = {}, tech = null) {
-  save();
-  const n = 1 + Math.max(0, ...tabs.map((t) => Number(/^页面 (\d+)$/.exec(t.name)?.[1] || 0)));
-  const s = structuredClone(BASE);
-  s.goals = goals;
-  s.recipe = recipe;
-  s.kind = { ...state.kind };
-  s.spray = { ...state.spray };
-  s.belt = state.belt;
-  if (tech) putTech(s, tech); // 分享链接带的设备、传送带、增产剂：只放进这一页，不改全站的科技选项
-  tabs.push({ id: newId(), name: `页面 ${n}`, state: s });
-  goTab(tabs.length - 1);
-}
-function copyTab(i) {
-  save();
-  tabs.splice(i + 1, 0, { id: newId(), name: `${tabs[i].name} 副本`, state: structuredClone(tabs[i].state) });
-  if (i + 1 <= active) active++;
-  goTab(i + 1);
-}
-/** 删掉一页、不并进总页面（右键菜单里的「删除」；总页面不能删）；几秒内能撤销 */
-function closeTab(i) {
-  if (i < 1 || !tabs[i]) return;
-  save();
-  const [gone] = tabs.splice(i, 1);
-  if (active > i || active === i) active--;
-  state = tabs[active].state;
-  update({ goals: true, toolbar: true });
-  toast(`已删除「${gone.name}」`, {
-    label: '撤销',
-    run: () => {
-      save();
-      const at = Math.min(i, tabs.length);
-      tabs.splice(at, 0, gone);
-      if (at <= active) active++;
-      goTab(at);
-    },
-  });
-}
-/**
- * 归档（页面上的 ×、右键菜单、拖到总页面上）：这一页的目标并进总页面，同种物品量加起来；
- * 传送带、设备、增产剂这些都用总页面的，这一页自己的设置不要了。换到总页面看并进来的；几秒内能撤销
- */
-function archiveTab(i) {
-  if (i < 1 || !tabs[i]) return;
-  save();
-  const total = tabs[0].state;
-  const before = structuredClone(total.goals);
-  const [gone] = tabs.splice(i, 1);
-  for (const g of gone.state.goals) {
-    if (!g.name || !(g.rate > 0)) continue;
-    const same = total.goals.find((x) => x.name === g.name);
-    if (same) same.rate += g.rate;
-    else total.goals.push({ name: g.name, rate: g.rate });
-  }
-  active = 0;
-  state = total;
-  closeMenu();
-  update({ goals: true, toolbar: true });
-  toast(`「${gone.name}」已归档，目标并进总页面`, {
-    label: '撤销',
-    run: () => {
-      save();
-      tabs[0].state.goals = before;
-      const at = Math.min(i, tabs.length);
-      tabs.splice(at, 0, gone);
-      if (at <= active) active++;
-      goTab(at);
-    },
-  });
-}
-/** 改名：名字换成输入框，回车或点别处就存，Esc 不改；空着就不改 */
-function renameTab(i) {
-  const label = $(`#plans .plan[data-i="${i}"] .nm`);
-  if (!label) return;
-  const input = document.createElement('input');
-  const was = window.dsphcTr ? window.dsphcTr(tabs[i].name) : tabs[i].name; // 英文模式：框里是页面上看到的英文名字，没改就照旧存原来的
-  input.value = was;
-  input.maxLength = 24;
-  input.setAttribute('aria-label', '这个页面的名字');
-  label.replaceWith(input);
-  input.focus();
-  input.select();
-  let done = false;
-  const finish = (keep) => {
-    if (done) return;
-    done = true;
-    const v = input.value.trim();
-    if (keep && v && v !== was) tabs[i].name = v;
-    save();
-    renderTabs(true);
-  };
-  input.addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if (e.key === 'Enter') finish(true);
-    else if (e.key === 'Escape') finish(false);
-  });
-  input.addEventListener('blur', () => finish(true));
-}
-
 // ---------- 表里点开的菜单 ----------
 
-let menuFor = null; // { kind: 'recipe' | 'machine' | 'level' | 'tab', id, anchor }
+let menuFor = null; // { kind: 'recipe' | 'machine' | 'level', id, anchor }
 
 function openMenu(kind, id, anchor) {
   const box = $('#menu');
   if (menuFor && menuFor.anchor === anchor && !box.hidden) return closeMenu();
   let html = '';
-  if (kind === 'tab') {
-    const act = (a, face, note = '') => `<button class="menu-item" type="button" role="menuitem" data-act="${a}" data-i="${id}">${face}${note ? `<span class="menu-note">${note}</span>` : ''}</button>`;
-    html = `<div class="menu-head">${esc(tabs[id].name)}</div>${act('tab-rename', '重命名', '双击名字也行')}${act('tab-copy', '复制这个页面')}${id ? act('tab-archive', '归档', '目标并进总页面') + act('tab-close', '删除这个页面', '不并进总页面') : ''}`;
-  } else if (kind === 'recipe') {
+  if (kind === 'recipe') {
     const list = PRODUCERS.get(id) || [];
     const cur = sourceOf(id);
     const crafted = list.filter((r) => !r.source);
@@ -2089,9 +1949,9 @@ function planExtras(p, look) {
 }
 
 // ---------- 蓝图生成器带回来的目标：那边页头工具菜单的「量产计算器」点了，跳过来时地址带 #plan=（写法同 web/src/handoff.js，
-// 只用 targets：[{ id: 游戏物品 ID, rate: 每分钟, recipe?: 目标自己的配方 ID }]）。开一个新页面放它们（加在最右边，设备和增产剂照全站的科技选项；
-// 目标的配方照带回来的，消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机，别的配方、外部供应不带）；
-// 已经有一页目标一模一样的就切过去，不重复开；计算器里没有的物品不带 ----------
+// 只用 targets：[{ id: 游戏物品 ID, rate: 每分钟, recipe?: 目标自己的配方 ID }]）。换掉现在的目标（设备和增产剂照全站的科技选项；
+// 目标的配方照带回来的，消耗页的阵列靠它：风电 30 MW 不是每分钟做 30 台风力涡轮机，别的配方、外部供应不带），几秒内能撤销；
+// 和现在的目标一模一样就不动；计算器里没有的物品不带。分享链接（?s=）也走这里 ----------
 function bringBack(targets, p = {}) {
   const share = p.from === 'share'; // 分享链接：这几句说的是蓝图生成器，不说
   const names = new Map(Object.entries(GAME_IDS).map(([name, id]) => [Number(id), name]));
@@ -2120,13 +1980,26 @@ function bringBack(targets, p = {}) {
     state = keep;
   }
   const key = (gs, rs) => JSON.stringify(gs.filter((g) => g.name).map((g) => [g.name, Number(Number(g.rate).toFixed(3)), rs[g.name] || '']).sort());
-  const same = tabs.findIndex((t) => key(t.state.goals, t.state.recipe) === key(goals, recipe));
-  if (same >= 0) {
-    goTab(same);
-    return toast('这几样已经有一页了，切到了那一页');
-  }
-  addTab(goals, recipe, Object.keys(extra.tech).length ? extra.tech : null);
-  if (!share) toast('蓝图生成器的目标放进了新页面');
+  if (key(state.goals, state.recipe) === key(goals, recipe)) return;
+  const before = state;
+  const s = structuredClone(BASE);
+  s.goals = goals;
+  s.recipe = recipe;
+  s.kind = { ...state.kind };
+  s.spray = { ...state.spray };
+  s.belt = state.belt;
+  if (Object.keys(extra.tech).length) putTech(s, extra.tech); // 分享链接带的设备、传送带、增产剂：只放进这份，不改全站的科技选项
+  state = s;
+  closeMenu();
+  closePills();
+  update({ goals: true, toolbar: true });
+  toast(share ? '换成了分享链接里的目标' : '换成了蓝图生成器的目标', {
+    label: '撤销',
+    run: () => {
+      state = before;
+      update({ goals: true, toolbar: true });
+    },
+  });
 }
 /** 地址里带回来的 #plan=、分享短码 ?s=：读完去掉（刷新不再开）。短码解不出来的当没有 */
 function bringBackFromHash() {
@@ -2169,11 +2042,12 @@ function makeBeltless() {
   openGenerator(plan);
 }
 
-/** 左栏最下面的深浅色按钮（「源代码」旁边）：写点了以后换成哪种（同原版的页头）；换色本身在 index.html 开头那段（window.dsphcTheme） */
+/** 右上角的深浅色按钮（同生成器，12/10 以前在左栏最下面）：图标和字写点了以后换成哪种；换色本身在 index.html 开头那段（window.dsphcTheme） */
 function renderTheme() {
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
   const b = $('#theme');
-  b.textContent = dark ? '浅色模式' : '深色模式';
+  b.querySelector('.ico').className = `ico ${dark ? 'i-sun' : 'i-moon'}`;
+  b.querySelector('span').textContent = dark ? '浅色模式' : '深色模式';
   b.title = `换成${dark ? '浅色' : '深色'}；平常跟系统，系统自己换深浅色时又跟系统`;
 }
 addEventListener('themechange', renderTheme);
@@ -2199,12 +2073,6 @@ function closeLang() {
   if ($('#lang-menu').hidden) return;
   $('#lang-menu').hidden = true;
   $('#lang-btn').setAttribute('aria-expanded', 'false');
-}
-/** 左上角名字点开的工具菜单（量产计算器、蓝图生成器，同蓝图生成器页头）：「蓝图生成器」是去生成器的链接，不带目标（带目标的走「生成蓝图」） */
-function closeTool() {
-  if ($('#tool-menu').hidden) return;
-  $('#tool-menu').hidden = true;
-  $('#tool-btn').setAttribute('aria-expanded', 'false');
 }
 function switchLang(to) {
   const href = window.dsphcAlt?.[to]; // 网站上那种语言的入口（相对这一页），同名的文件
@@ -2268,8 +2136,8 @@ const closePills = (except) => {
 };
 
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#plans input, .n-edit')) return; // 正在改名、改每分钟
-  const menuOpen = !$('#menu').hidden || !$('#lang-menu').hidden || !$('#tool-menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
+  if (e.target.closest('.n-edit')) return; // 正在改每分钟
+  const menuOpen = !$('#menu').hidden || !$('#lang-menu').hidden || !!document.querySelector('.pill-wrap.open'); // 这一下要是只为关掉开着的菜单，不算点清单的行
   const pick = e.target.closest('[data-pick]');
   if (pick) return pickGoal(pick.dataset.pick);
   const launch = e.target.closest('[data-launch]');
@@ -2286,7 +2154,6 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#dock')) closeDock();
   if (!e.target.closest('.help-btn')) closeHelp();
   if (!e.target.closest('.lang-wrap')) closeLang();
-  if (!e.target.closest('.tool-wrap')) closeTool();
   if (!e.target.closest('#menu') && !e.target.closest('[data-act="recipe"],[data-act="machine"],[data-act="level"]')) closeMenu();
   if (e.target === $('#picker')) return $('#picker').close(); // 点弹窗外面的暗处
   const t = e.target.closest('[data-act]');
@@ -2300,26 +2167,10 @@ document.addEventListener('click', (e) => {
   const v = t.dataset.v;
   const i = Number(t.dataset.i);
   switch (t.dataset.act) {
-    case 'tab':
-      return i === active ? undefined : goTab(i);
-    case 'tab-add':
-      return addTab();
-    case 'tab-archive':
-      return archiveTab(i);
     case 'theme':
       return window.dsphcTheme?.(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-    case 'tool-menu': {
-      const open = $('#tool-menu').hidden;
-      closeLang();
-      $('#tool-menu').hidden = !open;
-      t.setAttribute('aria-expanded', String(open));
-      return;
-    }
-    case 'tool-here':
-      return closeTool();
     case 'lang-menu': {
       const open = $('#lang-menu').hidden;
-      closeTool();
       $('#lang-menu').hidden = !open;
       t.setAttribute('aria-expanded', String(open));
       return;
@@ -2327,15 +2178,6 @@ document.addEventListener('click', (e) => {
     case 'lang':
       closeLang();
       return t.dataset.lang === window.dsphcLang ? undefined : switchLang(t.dataset.lang);
-    case 'tab-close':
-      closeMenu();
-      return closeTab(i);
-    case 'tab-rename':
-      closeMenu();
-      return renameTab(i);
-    case 'tab-copy':
-      closeMenu();
-      return copyTab(i);
     case 'pick':
       return openPicker(Number(t.dataset.i));
     case 'add-goal':
@@ -2530,10 +2372,6 @@ document.addEventListener('keydown', (e) => {
     closeLang();
     $('#lang-btn').focus();
   }
-  if (!$('#tool-menu').hidden) {
-    closeTool();
-    $('#tool-btn').focus();
-  }
   closePills();
   closeHelp();
   closeDock();
@@ -2568,66 +2406,17 @@ document.addEventListener('focusin', (e) => {
   if (e.target.closest?.('.help-btn')) placeTip();
 });
 
-// 把一页拖到「总页面」上：归档（拖着时总页面描一圈虚线，到了上面铺金橙）
-let dragTab = 0;
-const totalTab = () => $('#plans .plan[data-i="0"]');
-document.addEventListener('dragstart', (e) => {
-  const i = Number(e.target.closest?.('#plans .plan')?.dataset.i);
-  if (!(i > 0)) return;
-  dragTab = i;
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', tabs[i].name);
-  totalTab()?.classList.add('drop-ready');
-});
-document.addEventListener('dragend', () => {
-  dragTab = 0;
-  totalTab()?.classList.remove('drop-ready', 'drop-on');
-});
-$('#plans').addEventListener('dragover', (e) => {
-  const on = dragTab > 0 && e.target.closest('.plan') === totalTab();
-  totalTab()?.classList.toggle('drop-on', on);
-  if (!on) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
-});
-$('#plans').addEventListener('drop', (e) => {
-  if (!(dragTab > 0) || e.target.closest('.plan') !== totalTab()) return;
-  e.preventDefault();
-  const i = dragTab;
-  dragTab = 0;
-  archiveTab(i);
-});
-
-// 页面：双击改名，右键出菜单（重命名、复制、归档、删除），键盘回车切换、F2 改名
-document.addEventListener('dblclick', (e) => {
-  const p = e.target.closest('#plans .plan');
-  if (p && !e.target.closest('input, .x')) renameTab(Number(p.dataset.i));
-});
-document.addEventListener('contextmenu', (e) => {
-  const p = e.target.closest('#plans .plan');
-  if (!p || e.target.closest('input')) return;
-  e.preventDefault();
-  openMenu('tab', Number(p.dataset.i), p);
-});
-$('#plans').addEventListener('keydown', (e) => {
-  const p = e.target.closest('.plan');
-  if (!p || e.target !== p) return;
-  const i = Number(p.dataset.i);
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    if (i !== active) goTab(i);
-  } else if (e.key === 'F2') {
-    e.preventDefault();
-    renameTab(i);
-  }
-});
 addEventListener('resize', () => {
   closeMenu();
   fitPills();
   fitSheet();
-  hintPlans();
+  fitNav();
 });
-$('#plans').addEventListener('scroll', hintPlans, { passive: true });
+
+/** 页头四个工具放不放得下：量法在 index.html 页头后面那段脚本（window.dsphcFitNav），这里窗口变宽变窄、外语翻好（calc-start.js 发 resize）、分享按钮露出来以后再量 */
+function fitNav() {
+  window.dsphcFitNav?.();
+}
 addEventListener('scroll', closeMenu, { passive: true });
 
 $('#find').addEventListener('input', renderSlots);
@@ -2642,7 +2431,7 @@ $('#tabs').addEventListener('click', (e) => {
 // ---------- 开始 ----------
 
 document.documentElement.style.setProperty('--cols', ICON_COLS);
-renderTabs();
+fitNav();
 renderGoals();
 renderToolbar();
 renderTheme();
@@ -2658,14 +2447,14 @@ if ($('#tool-view')) {
 renderExt();
 try {
   loadData();
-  // 存着的设置里有这份 data.js 不认识的物品、配方（还有旧存档的 'done' 已完成）：每一档都去掉
-  for (const { state: s } of tabs) {
-    s.goals = s.goals.filter((g) => PRODUCERS.has(g.name) || ICON_AT.has(g.name));
-    for (const [k, v] of Object.entries(s.recipe)) if (!PRODUCERS.has(k) || (v !== 'raw' && v !== 'ext' && !BY_KEY.has(v))) delete s.recipe[k];
-    if (Array.isArray(s.pick)) s.pick = s.pick.filter((n) => PRODUCERS.has(n));
-  }
+  // 存着的设置里有这份 data.js 不认识的物品、配方（还有旧存档的 'done' 已完成）：去掉
+  state.goals = state.goals.filter((g) => PRODUCERS.has(g.name) || ICON_AT.has(g.name));
+  for (const [k, v] of Object.entries(state.recipe)) if (!PRODUCERS.has(k) || (v !== 'raw' && v !== 'ext' && !BY_KEY.has(v))) delete state.recipe[k];
+  if (Array.isArray(state.pick)) state.pick = state.pick.filter((n) => PRODUCERS.has(n));
   update({ goals: true });
+  if (merged) toast('以前的几个页面并成了一页');
   $('#share').hidden = !shareOn();
+  fitNav();
   bringBackFromHash();
 } catch (err) {
   $('#body').innerHTML = `<p class="loading">配方没载入成功（${esc(err.message)}），刷新一下试试。</p>`;

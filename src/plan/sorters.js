@@ -3,16 +3,11 @@
 // 冲突（实测，game-rules 第 1 条）：上下两侧伸进同一通道、落在同一列的两根分拣器，
 // 只有接到同一格带子（或者交叉）时才碰撞；各接各的、哪怕端点上下紧挨也没问题。
 // 所以同一列最多一上一下两根，并且下方那根接的轨道必须比上方那根低。
-// 槽位不在整格上的工厂（对撞机、研究站等）一上一下落在相邻两列、横向错开不到 SORTER_FACE_GAP 时也照这条算（game-rules 第 62 条，见 faceSetup）。
-import { slotPoint, SORTER_FACE_GAP } from '../gamedata.js';
+// 槽位不在整格上的工厂（对撞机、研究站等）一上一下落在相邻两列、贴到游戏里两根中线挨得太近时也照这条算（game-rules 第 62 条，见 faceSetup）。
+import { slotPoint, faceTooClose, SIDE_SLOT } from '../gamedata.js';
+import { SORTER_SPEED } from '../rules/sorter.js';
 
-/** 各类分拣器按长度（1/2/3 格）的速度，个/分钟（BWIKI「分拣器」词条，按未升级堆叠计算，game-rules 第 3 条） */
-export const SORTER_SPEED = {
-  2011: { 1: 90, 2: 45, 3: 30 }, // 分拣器
-  2012: { 1: 180, 2: 90, 3: 60 }, // 高速分拣器
-  2013: { 1: 360, 2: 180, 3: 120 }, // 极速分拣器
-  2014: { 1: 600, 2: 300, 3: 150 }, // 集装分拣器
-};
+export { SORTER_SPEED }; // 旧路径：现在在 rules/sorter.js
 
 /** 工厂一侧能接几根分拣器：有槽位的列数（一般 3，对撞机 2）。槽位表是 gamedata 里的常量对象，按对象记住数出来的列数 */
 const CAP = new WeakMap();
@@ -82,24 +77,34 @@ function fracOf(g, side) {
   return f;
 }
 /**
- * 一上一下落在相邻两列、挨得近的（game-rules 第 62 条）：下方行的一根和上方行的一根在相邻两列、横向错开不到 SORTER_FACE_GAP，
- * 下方那根的轨道又不比上方那根低（接到同一行或交错过去）就撞，和同一列一上一下一样。每列每侧最多归一台工厂，偏移由它的槽位定，
- * 所以先按列记下两侧的偏移（fB/fA，同一侧有两台抢一列时记最大、最小）和哪台（oB/oA，记 cx；抢的记 NaN），标出会撞的相邻两列：
+ * 一上一下落在相邻两列、挨得近的（game-rules 第 62 条）：下方行的一根和上方行的一根在相邻两列、贴到游戏里两根中线的真实距离不到 SORTER_FACE_GAP
+ * （gamedata.js 的 faceTooClose：工厂中心 × 格宽 + 槽位真实偏移，格宽在 FACE_EW 里任取），下方那根的轨道又不比上方那根低（接到同一行或交错过去）就撞，
+ * 和同一列一上一下一样。以前还并上「蓝图里写的错开不到 0.75 格」，用户 12/11 实测对撞机 −1.6 槽对制造台中间槽（写的 0.6）能贴，去掉了。
+ * 每列每侧最多归一台工厂（抢一列的最多记两台），所以先按列记下两侧那台的工厂中心列、槽位真实偏移（cB/sB、cA/sA 各两份，没有记 NaN）和哪台（oB/oA，记 cx；抢的记 NaN），标出会撞的相邻两列：
  * ba[j]：下方在 j 列、上方在 j + 1 列；ab[j]：上方在 j 列、下方在 j + 1 列（j 是列号减 lo）。一处都没有就返回 null（多数通道，照原来算）。
  * 有的话给每台每列记动态规划要做的（unit.face，按位）：1 左邻那列已有对面的就比；2 右邻那列已有对面的就比；
  * 4 右邻那列是对面那台的 −1 列（那台放的时候看不到这一列）：把这一根按同侧记进右邻那列，那台放的时候按同一列一上一下比
  */
+const FACE_KEYS = ['cB1', 'sB1', 'cB2', 'sB2', 'cA1', 'sA1', 'cA2', 'sA2', 'oB', 'oA'];
 const FACE = {
-  fBx: new Float64Array(256),
-  fBn: new Float64Array(256),
-  fAx: new Float64Array(256),
-  fAn: new Float64Array(256),
-  oB: new Float64Array(256),
-  oA: new Float64Array(256),
+  ...Object.fromEntries(FACE_KEYS.map((k) => [k, new Float64Array(256)])),
   ba: new Uint8Array(256),
   ab: new Uint8Array(256),
   lo: 0,
 };
+/** 左边那列（这一侧记的两份）和右边那列（那一侧的两份）有没有一对挨得近的；NaN 的那份不比。F 是 FACE，l、r 是那两列，L、R 是 'B' / 'A' */
+function faceAny(F, L, l, R, r) {
+  for (const i of [1, 2]) {
+    const cL = F[`c${L}${i}`][l];
+    if (Number.isNaN(cL)) continue;
+    for (const k of [1, 2]) {
+      const cR = F[`c${R}${k}`][r];
+      if (Number.isNaN(cR)) continue;
+      if (faceTooClose(cL, F[`s${L}${i}`][l], cR, F[`s${R}${k}`][r])) return true;
+    }
+  }
+  return false;
+}
 function faceSetup(units, nU) {
   let lo = Infinity;
   let hi = -Infinity;
@@ -109,33 +114,37 @@ function faceSetup(units, nU) {
     if (x + 1 > hi) hi = x + 1;
   }
   const n = hi - lo + 1;
-  if (FACE.ba.length < n + 1) for (const k of ['fBx', 'fBn', 'fAx', 'fAn', 'oB', 'oA', 'ba', 'ab']) FACE[k] = grown(FACE[k], n + 1);
-  const { fBx, fBn, fAx, fAn, oB, oA, ba, ab } = FACE;
-  for (const a of [fBx, fBn, fAx, fAn, oB, oA]) a.fill(NaN, 0, n + 1);
+  if (FACE.ba.length < n + 1) for (const k of [...FACE_KEYS, 'ba', 'ab']) FACE[k] = grown(FACE[k], n + 1);
+  const { cB1, sB1, cB2, sB2, cA1, sA1, cA2, sA2, oB, oA, ba, ab } = FACE;
+  for (const k of FACE_KEYS) FACE[k].fill(NaN, 0, n + 1);
   for (let ui = 0; ui < nU; ui++) {
     const u = units[ui];
     const below = u.from === 'below';
     const fr = u.frac ? u.frac.fr : null;
+    const tap = u.g.tap ?? 0;
+    const c = u.cx - tap; // 工厂中心的列
     for (let o = -1; o <= 1; o++) {
       if (!((u.slotMask >> (o + 1)) & 1)) continue;
       const j = u.cx + o - lo;
-      const f = fr ? fr[o + 1] : 0;
-      const [fx, fn, ow] = below ? [fBx, fBn, oB] : [fAx, fAn, oA];
-      if (Number.isNaN(fx[j])) {
-        fx[j] = fn[j] = f;
+      // 槽位离工厂中心的真实偏移（赤道格）：有 slotPos 的照它，三列工厂的侧面槽在 ±SIDE_SLOT
+      const f = fr ? fr[o + 1] : 0; // 写的位置相对这一列往右偏多少
+      const s = fr ? tap + o + f : (tap + o) * SIDE_SLOT;
+      const [c1, s1, c2, s2, ow] = below ? [cB1, sB1, cB2, sB2, oB] : [cA1, sA1, cA2, sA2, oA];
+      if (Number.isNaN(c1[j])) {
+        c1[j] = c;
+        s1[j] = s;
         ow[j] = u.cx;
-      } else {
-        if (f > fx[j]) fx[j] = f;
-        if (f < fn[j]) fn[j] = f;
+      } else if (c1[j] !== c || s1[j] !== s) {
+        c2[j] = c;
+        s2[j] = s;
         if (ow[j] !== u.cx) ow[j] = NaN;
       }
     }
   }
-  // 左边那根往右偏 fL、右边那根往右偏 fR：横向错开 1 + fR − fL（NaN 比较都是 false：那列那一侧没有工厂）
   let any = false;
   for (let j = 0; j < n; j++) {
-    ba[j] = j + 1 < n && 1 + fAn[j + 1] - fBx[j] < SORTER_FACE_GAP ? 1 : 0;
-    ab[j] = j + 1 < n && 1 + fBn[j + 1] - fAx[j] < SORTER_FACE_GAP ? 1 : 0;
+    ba[j] = j + 1 < n && faceAny(FACE, 'B', j, 'A', j + 1) ? 1 : 0;
+    ab[j] = j + 1 < n && faceAny(FACE, 'A', j, 'B', j + 1) ? 1 : 0;
     if (ba[j] || ab[j]) any = true;
   }
   if (!any) return null;

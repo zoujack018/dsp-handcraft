@@ -14,10 +14,11 @@
 //     （game-rules 第 14、24 条、43 条 Y2）；弹射器整体往东挪 2 格，让开喷涂机前后两格。
 //   一条带每分钟运多少：带速 × 站出货叠几层，按每台弹射器的弹射速度算一张图最多几台，超过就分几份粘贴（同分馏塔阵列）。
 import { toStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
-import { powerReach } from '../plan/power.js';
+import { GAME_VERSION } from '../gamedata.js';
+import { powerReach } from '../rules/power.js';
 import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, fits, records } from './common.js';
 import { STATION_PORT_AT } from '../rules/station.js';
+import { EJECTOR_WORK_MW, EJECTOR_IDLE_MW } from './specs.js';
 
 export { SPRAY };
 const EJ = 2311;
@@ -37,8 +38,8 @@ const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4
 const firstUp = (spray) => (spray ? 7 : 5);
 
 const BASE_RATE = 20; // 每台每分钟（充能 120 帧 + 冷却 60 帧）
-export const WORK_MW = 1.8; // 工作功率（30000 J/帧）
-export const IDLE_MW = 0.06;
+export const WORK_MW = EJECTOR_WORK_MW; // 工作功率、待机功率的数在 specs.js（网页后台一开就要）
+export const IDLE_MW = EJECTOR_IDLE_MW;
 export const perEjector = (spray = 3) => BASE_RATE * SPRAY[spray].speed;
 
 /** 命令行的默认：极速带、极速分拣器、星际站出货叠 4 层、卫星配电站、喷 Mk.III（网页照左栏和顶上的选项传） */

@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.4.0** New page header: the five tools sit in one row (calculator, generator, viewer, seed finder, game doc). Seed finder: a new star map with nebulae, realistic stars and planets, and buttons floating on the map; double-click a star to enter its system. High latitude: a blueprint taller than 50 rows is first squeezed to 50 rows; if that does not work it is split into two parts pasted across the 46.8° line. The generator opens faster: consume-page arrays, fractionators, One station one item, Beltless and the cross-line parts load only when you use them. Lines with 500 or more factories suggest One station, one item. New option Rust acceleration in the left panel (off by default): the search runs in Rust and takes about 40% less time; while it is on there is no live preview, and shared links carry the setting. The live preview now shows only the best layout so far, updated at most every 12 seconds. Rules tested in game: power poles at least 3.5 m apart, two sorters reaching a belt from opposite sides may sit closer, and the orbital collector is greyed out (blueprints cannot be used on gas giants).
 - **4.3.2** After a layout is generated, the main button becomes "Optimize more": it searches a few more seconds and only swaps in a tighter layout; "Generate again" sits next to it. The drawing bar keeps only "Copy blueprint"; the round buttons at the top right of the drawing copy the picture or save the file, and right-clicking the drawing works too. "Share" at the top right always shares a link. Fixed the dependency view for consume-page arrays.
 - **4.3.1** Equator: belt lines are packed tighter again and only fit near the equator. Polished is much faster: it no longer starts over when it cannot reach its target. Fixed two problems you could hit in game: sorters too close together collided, and some buildings at high latitude had no power.
 - **4.3.0** Share links are now easy to read (like `?s=60blue-30red`). The generator can share a link with your targets and settings too. New: Traditional Chinese (/zh-hant/). Belts-only blueprints: every entry and exit belt now sticks out one tile past the edge, so you can hook up your own belts easily. Storage-box supply is gone: choose belts only or a logistics station. The calculator's top right has only Share; Game mechanics moved to the bottom left. Share always works: with no blueprint yet, it shares the page link. The viewer can open a blueprint file, and the generator can save the blueprint as a file. More translations for French, German, Spanish, Japanese, Korean and Russian.
@@ -104,7 +105,7 @@ Something reads wrong, or a blueprint does not paste cleanly? Please [open an is
 
 The calculator's recipe data and layout, and the beltless blueprint generator, come from [DSQ](https://github.com/122474363/DSQ) (Dyson Sphere Program production calculator). Game data comes from [antian369/dsp-calc](https://github.com/antian369/dsp-calc), and the blueprint codec is adapted from [cying314/edit-dspblue-print](https://github.com/cying314/edit-dspblue-print). The Planetary Logistics Station option was contributed by MartinAlfie. Sources and licenses of every third-party file are listed in `data/THIRD_PARTY.md`.
 
-Licensed under GPL-3.0, see `LICENSE`.
+Licensed under GPL-3.0, see `LICENSE`. One exception: the search engine written in Rust (the `rust/` folder and the compiled `dsp-engine.wasm`) is under `rust/LICENSE`. Its source is public: you may read and study it and use it to propose changes to this project, but you may not run, host or redistribute it anywhere other than https://dspbp.com. Third-party parts in it are listed in `rust/NOTICE`.
 
 ---
 
@@ -183,6 +184,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.4.0** 页头改成一排五个工具：量产计算器、蓝图生成器、蓝图预览器、种子查找器、游戏资料。种子查找器星图换新：星云、写实的星和行星，按键浮在星图上，双击星进星系。高纬度：高于 50 行的图先试着压到 50 行，不成就分成两块，跨 46.8° 线贴。生成器打开更快：消耗页阵列、分馏、一塔一物、无带和跨线图那几块用到时才下载。工厂 500 台以上时建议改用一塔一物。左栏新加「Rust 加速」（默认关）：搜索交给 Rust，计算时间少 40% 左右；开着时没有实时预览，分享链接带着这一项。实时预览只画目前最好的一张，最快 12 秒换一次。按实测改了三条规则：电线杆之间至少 3.5 m，从两边伸到同一条带子的分拣器可以挨得更近，轨道采集器灰掉（气态巨星上游戏不能用蓝图）。
 - **4.3.2** 出图以后大按钮变成「继续优化」：再搜几秒，排出更紧的才换；旁边是「重新生成」。图纸栏只留「复制蓝图」，图纸右上角的圆按钮可以复制图片、存为文件，在图纸上点右键也行。右上角「分享」一律分享链接。修好消耗页阵列的依赖图。
 - **4.3.1** 选赤道时，直接生成的产线排得更紧，只适合贴在赤道附近。美观档快了很多：够不到目标时不再反复重排。修好两处游戏里会碰到的问题：分拣器挨得太近会撞，高纬度有的建筑没通电。
 - **4.3.0** 分享链接现在看得懂了（比如 `?s=60blue-30red`）。生成器也能分享带目标和设置的链接。新增繁體中文（/zh-hant/）。普通物流的图：每个进出口都伸到图外多一格，自己的带子好接。去掉了箱子供货：选普通物流或物流站。计算器右上角只留「分享」，「游戏机制」挪到左下角。「分享」随时能点：还没出图时分享这个页面。预览器能直接打开蓝图文件，生成器能把蓝图存成文件。法、德、西、日、韩、俄补了翻译。
@@ -212,4 +214,4 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 量产计算器的配方数据和界面、无带蓝图的生成器来自[戴森球计划量产量化计算器（DSQ）](https://github.com/122474363/DSQ)，游戏数据来自 [antian369/dsp-calc](https://github.com/antian369/dsp-calc)，蓝图编解码改自 [cying314/edit-dspblue-print](https://github.com/cying314/edit-dspblue-print)，行星内物流运输站的选项来自 MartinAlfie 的贡献。各文件的来源和许可见 `data/THIRD_PARTY.md`。
 
-本项目以 GPL-3.0 发布，见 `LICENSE`。
+本项目以 GPL-3.0 发布，见 `LICENSE`。只有一处例外：Rust 写的搜索引擎（`rust/` 目录和编出来的 `dsp-engine.wasm`）按 `rust/LICENSE`。源码公开：可以阅读、研究，可以用来给本项目提修改；除了 https://dspbp.com，不许在别处运行、托管或分发。里面照别人代码移写的几处见 `rust/NOTICE`。

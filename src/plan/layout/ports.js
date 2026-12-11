@@ -1,5 +1,5 @@
 // 出入口：紧凑布局接到左右边缘；物流站靠左侧时排站、分站口和车道
-import { STATION_SIZE, gk, keepFreeSlot, permutations, stationItemCap, zoneEw } from './shared.js';
+import { STATION_SIZE, gk, keepFreeSlot, permutations, stationItemCap, westEdgeItems, zoneEw } from './shared.js';
 import { STATION_GAP, realItem, stationEwRatio } from '../../gamedata.js';
 import { avoidClash } from '../avoid.js';
 
@@ -84,8 +84,9 @@ const CEN_B = [];
 export function placePorts(c) {
   const { P, addPenalty, atPort, corridor, labGaps, legs, opt, segments, side, stationX, xL, xR } = c;
   let { height } = c; // 物流站靠左侧时，站叠起来比生产区高，要把布局加高
-  // 不接站的物品（routeOptions.westItems，layout/belts.js 让它们的口在左边缘）：边缘放站时也照紧凑布局接到边缘
-  const westItems = opt.westItems?.length ? new Set(opt.westItems) : null;
+  // 不接站的物品（routeOptions.westItems，layout/belts.js 让它们的口在左边缘）：边缘放站时也照紧凑布局接到边缘。
+  // routeOptions.westFree（true 或物品编号的数组）里的那几种口不往左边缘拉，同别的物品一样留在段的端头（shared.js 的 westEdgeItems）
+  const westItems = westEdgeItems(opt);
   const freeEnd = (leg) => !!opt.freeEnds && (westItems === null || !westItems.has(realItem(leg.itemId)));
   // ---------- E. 高架段与出入口 ----------
   // 地面上已占用的带子格：按 (x, y) 编成一维下标的 Int32Array（代替数字键的 Set，退火里每次 route() 都要把所有段的格子记一遍）。
@@ -170,6 +171,16 @@ export function placePorts(c) {
       const leg = legs[i];
       if (leg.kind === 'link' || leg.bus != null || leg.gap != null) continue; // 夹带的在下面最后排
       const s = segments[leg.kind === 'in' ? leg.to : leg.from];
+      if (leg.seam != null) {
+        // 通到线边的高架（layout/belts.js 的 toSeam）：口在竖直列 leg.seam 上、块靠线的那一行（线南那块最北一行、线北那块第 0 行），
+        // 停在高处、不落地（不占地面格；出图的 chainTiles 不补口那一节，plan/crossline.js 的 seamExits 从这一节过线）。
+        // 列号从这里起记在 leg.edge（整张平移时跟着挪，coordinates.js），leg.seam 只当记号
+        leg.edge = leg.seam;
+        leg.seam = true;
+        leg.py = opt.seamEdge === 'top' ? height - 1 : 0;
+        ports.push({ kind: leg.kind, itemId: leg.itemId, x: leg.edge, y: leg.py, rate: leg.rate, leg: leg.id, direct: false, seam: true });
+        continue;
+      }
       if (freeEnd(leg)) {
         // 边缘放站：不接到边缘，段的端头就是出入口，站排好之后直接用 A* 接到这里
         leg.direct = true;

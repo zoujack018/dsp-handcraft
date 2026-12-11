@@ -1,0 +1,11 @@
+# 布局数据的结构（calc、graph、搜索状态、route 选项、route() 出的布局 L），和 JS 导出的标准答案互转。见 README.md
+[package]
+name = "model"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+golden = { path = "../golden" }
+indexmap.workspace = true

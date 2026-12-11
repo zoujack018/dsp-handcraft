@@ -1,5 +1,5 @@
-// 页头：右上角深浅色按钮、左上角的工具菜单和语言菜单、外语时整页翻过去。蓝图生成器（app.js）和蓝图预览器（viewer-app.js）共用，
-// 页头的 HTML 在各自的模板里（id 一样：tool-btn、tool-menu、lang-btn、lang-menu、theme-btn）。
+// 页头：右上角深浅色按钮、左上角的语言菜单、四个工具那一排放不放得下、外语时整页翻过去。蓝图生成器（app.js）和蓝图预览器（viewer-app.js）共用，
+// 页头的 HTML 在各自的模板里（id 一样：tool-nav、lang-btn、lang-menu、theme-btn）。
 import { startTranslation } from './i18n/index.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,12 +17,9 @@ export function initHead() {
     render();
     b.addEventListener('click', () => window.dsphcTheme?.(dark() ? 'light' : 'dark'));
   }
-  // 页头左上角的两个下拉：名字（工具菜单：量产计算器、蓝图生成器、蓝图预览器）和语言。点按钮开关，开一个就关掉另一个；点外面、按 Escape 关（Escape 把焦点还给按钮）。
-  // 工具菜单里「量产计算器」的地址和点了做什么由 bridge.js 填（跳到计算器，自动带上现在的目标），这里只管点了收起菜单
-  const headMenus = [
-    { btn: $('tool-btn'), menu: $('tool-menu') },
-    { btn: $('lang-btn'), menu: $('lang-menu') },
-  ];
+  // 页头左上角的语言下拉。点按钮开关；点外面、按 Escape 关（Escape 把焦点还给按钮）。
+  // 四个工具是左块右边那一排链接（#tool-nav），「量产计算器」的地址和点了做什么由 bridge.js 填（跳到计算器，自动带上现在的目标）
+  const headMenus = [{ btn: $('lang-btn'), menu: $('lang-menu') }];
   const setHeadMenu = (m, open) => {
     m.menu.hidden = !open;
     m.btn.setAttribute('aria-expanded', String(open));
@@ -44,7 +41,6 @@ export function initHead() {
       m.btn.focus();
     }
   });
-  $('tool-menu').addEventListener('click', (e) => e.target.closest('[role="menuitem"]') && setHeadMenu(headMenus[0], false));
   // 语言：外语时把搭好的页面整页翻过去、之后跟着翻。页头的语言按钮写这一页的语言，点开列出页面有的几种（写各自的叫法），选了记下、重新打开。
   // 网站上各语言一个入口（/、/en/ …，web/site.js），每个入口只带自己那种语言的语言包：选的语言跳去它的入口；嵌在别的网站里的（DSQ，语言包都带着）原地重开
   {
@@ -60,7 +56,7 @@ export function initHead() {
     menu.innerHTML = Object.keys(langs)
       .map((l) => `<button type="button" role="menuitemradio" aria-checked="${l === cur}" data-lang="${l}" lang="${langs[l]}">${NAMES[l] ?? l}</button>`)
       .join('');
-    const setOpen = (open) => setHeadMenu(headMenus[1], open);
+    const setOpen = (open) => setHeadMenu(headMenus[0], open);
     window.dsphcSetLang = (to) => {
       const href = window.dsphcAlt?.[to]; // 网站上那种语言的入口（相对这一页），同名的文件
       const url = new URL(href != null ? href + location.pathname.split('/').pop() : location.href, location.href);
@@ -88,8 +84,16 @@ export function initHead() {
       try {
         startTranslation(cur);
       } finally {
+        fitNav(); // 翻好了再量（页面翻好之前不显示，量完再露出来，不闪）
         document.documentElement.classList.remove('i18n-wait');
       }
     }
   }
+  fitNav();
+  addEventListener('resize', fitNav);
+}
+
+/** 页头四个工具放不放得下：量法在模板里页头后面那段脚本（window.dsphcFitNav），这里窗口变宽变窄、外语翻好以后再量 */
+function fitNav() {
+  window.dsphcFitNav?.();
 }

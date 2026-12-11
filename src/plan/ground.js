@@ -1,5 +1,5 @@
 // 高架只保留在需要跨越的地方。沿既有走线降低高度，不新增绕路来抬高占用率。
-import { chainTiles } from '../emit/blueprint.js';
+import { chainTiles } from '../model/layout.js';
 import { sprayGuards } from './layout/elevation.js';
 import { RAMP_MAX_DZ } from '../gamedata.js';
 import { portRays } from './layout/shared.js';

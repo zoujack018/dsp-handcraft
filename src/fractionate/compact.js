@@ -6,8 +6,8 @@
 // 顺序（试出来最好的）：删行 → 删多余电塔 → 删行 → 站往循环那边剪切 → 删列 → 电塔重放后再删列、删行（包围盒变小、两边都没变长才留）。
 // 坐标是转 90° 之前的（默认照原图竖着出，就是出出来的蓝图的坐标）：x 东西向（离开赤道变窄），y 南北向（不变）。
 // 横着出（array.js 的 orient 'h'）转完 y 成了东西向，这里不管，那种图只适合赤道附近。
-import { CELL_M, powerReach } from '../plan/power.js';
-import { narrowestEW } from '../gamedata.js';
+import { powerReach } from '../rules/power.js';
+import { narrowestEW, CELL_M } from '../gamedata.js';
 
 const ST = 2104;
 const FRAC = 2314;

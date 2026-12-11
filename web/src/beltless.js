@@ -78,7 +78,8 @@ const plainBox = (cx, cy, w, h, mark, hidden) =>
  * buildings：worker.js 的 inspectBlueprint 给的；icon(物品 ID)：以 (0, 0) 为中心、0.8 格见方的图标（app.js 的 drawIcon），没有给 null；
  * parts：接了物流站时各块 [{ kind: 'station' | 'mid', members 建筑编号 }]（repack.js 的 zone.parts），没有就是一整块带子区。
  * 返回 svg（带 viewBox，看图工具按它适配）、items（带子运的物品和颜色，按第一次出现）、ends（带头有标签的是原料、带尾的是产物）、
- * groups（工厂图例：标号、产物、设备、几叠、叠几层）、几样数
+ * groups（工厂图例：标号、产物、设备、几叠、叠几层）、几样数。
+ * opt.seam：跨线图（worker.js 的 crossRun）两区之间那条 46.8° 线在哪（游戏的 y），横着画一条虚线
  */
 export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}) {
   const view = !!opt.viewer;
@@ -349,7 +350,9 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
   // 网格、工厂和物流站的手打阴影同布线图（drawing.js）：1 格细线、5 格粗线
   const grid = `<defs><pattern id="bl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1b3d60" stroke-width="0.035"/></pattern><pattern id="bl-major" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#bl-grid)"/><path d="M5 0H0V5" fill="none" stroke="#294c70" stroke-width="0.055"/></pattern>${hatchDefs('bl-hatch')}</defs>`;
   const under = level > 0 ? `<g opacity="0.45">${boxes.join('')}${extra.join('')}${arms.join('')}</g>` : `${boxes.join('')}${extra.join('')}${arms.join('')}`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${F3(box.x)} ${F3(box.y)} ${F3(box.w)} ${F3(box.h)}" role="img" aria-label="${view ? '蓝图平面图' : '无带蓝图平面图'}">${grid}${rect(PAPER)}${rect('url(#bl-major)')}${rect('none', ` stroke="${FRAME}" stroke-width="0.07"`)}${under}${zone}<g class="bl-free">${drawRoutes(free)}</g></svg>`;
+  // 跨线图的 46.8° 线：横穿图框的虚线，左端上方写纬度
+  const seam = opt.seam != null ? `<g class="bl-seam"><line x1="${F3(sheet.x)}" x2="${F3(sheet.x + sheet.w)}" y1="${F3(-opt.seam)}" y2="${F3(-opt.seam)}" stroke="${FRAME}" stroke-width="0.12" stroke-dasharray="0.6 0.4"/><text x="${F3(sheet.x + 0.3)}" y="${F3(-opt.seam - 0.3)}" font-size="0.9" fill="${FRAME}" font-family='${SANS}'>46.8°</text></g>` : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${F3(box.x)} ${F3(box.y)} ${F3(box.w)} ${F3(box.h)}" role="img" aria-label="${view ? '蓝图平面图' : '无带蓝图平面图'}">${grid}${rect(PAPER)}${rect('url(#bl-major)')}${rect('none', ` stroke="${FRAME}" stroke-width="0.07"`)}${under}${zone}<g class="bl-free">${drawRoutes(free)}</g>${seam}</svg>`;
   const factories = [...machines.values()].reduce((a, m) => a + m.levels, 0);
   const out = { svg, items: items.map((id) => ({ id, color: colorOf(id) })), ends, groups: [...groups0.values()], stats: { width: Math.round(x1 - x0), height: Math.round(y1 - y0), factories, sorters, belts: seen.size, power } };
   if (!view) return out;

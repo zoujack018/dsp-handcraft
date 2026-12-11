@@ -1,6 +1,6 @@
 // 布局校验：不依赖布线器的内部记账，从结果本身重新检查几何与连通约束。
 // errors 表示布局一定有问题；warnings 表示需要留意的风险。
-import { chainTiles } from '../emit/blueprint.js';
+import { chainTiles } from '../model/layout.js';
 import { occupancy } from './power.js';
 import { RAMP_STEP, STEEP_DZ, OVERPASS_Z, OVERPASS_ZMAX, OVERPASS_IDS } from '../gamedata.js';
 

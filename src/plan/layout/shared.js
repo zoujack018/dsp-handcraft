@@ -31,7 +31,7 @@ export const STATION_SIZE = 7;
 export const TRUNK = STATION_SIZE; // 主干走廊所在的列
 export const STATION_COLS = STATION_SIZE + 1; // 站列 + 走廊共占几列
 export const STATION_SLOTS = 5; // 星际物流站的存储格数
-export const WARPER = 1210; // 空间翘曲器
+export { WARPER } from '../../gamedata.js'; // 空间翘曲器（旧路径：现在在 gamedata.js）
 /**
  * 物流站的额外格子（左栏「物流站格子」）：slots = { warper, keepFree }：
  *   warper：每座站都存一格空间翘曲器（星际需求，plan/stations.js 的 storeWarpers），每座站的物品少一种；
@@ -65,6 +65,24 @@ export function permutations(arr) {
 /** 轨道定下来之前，估算竖直方向每跨一个通道大约多少格（通道 + 工厂行） */
 export const CH_PITCH = 6;
 
+/**
+ * 口放在左边缘的块间物品（routeOptions.westItems：跨线蓝图块间的物品，不接站，layout/belts.js、ports.js）：真实编号的 Set，没有时 null。
+ * routeOptions.westFree（true 或真实编号的数组）里的那几种（true 是全部）不往左边缘拉，口留在段的端头（跨线蓝图中间过线，plan/crossline.js 的 assembleMid）
+ */
+export function westEdgeItems(opt) {
+  if (!opt.westItems?.length || opt.westFree === true) return null;
+  const free = Array.isArray(opt.westFree) ? new Set(opt.westFree) : null;
+  const s = new Set(free ? opt.westItems.filter((it) => !free.has(it)) : opt.westItems);
+  return s.size ? s : null;
+}
+
+/** 口留在段的端头的块间物品（routeOptions.westItems 里 westFree 的那几种，见 westEdgeItems）：真实编号的 Set，没有时 null */
+export function westFreeItems(opt) {
+  if (!opt.westItems?.length || !opt.westFree) return null;
+  const s = opt.westFree === true ? new Set(opt.westItems) : new Set(opt.westItems.filter((it) => opt.westFree.includes(it)));
+  return s.size ? s : null;
+}
+
 /** 格子的数字键：比字符串键快得多（退火要调用几万次） */
 export const gk = (x, y) => (x + 16) * 4096 + y + 16;
 
@@ -95,7 +113,7 @@ export function gapEnd(L, leg) {
 export function portRays(L) {
   const out = [];
   for (const p of L.ports || []) {
-    if (p.station != null) continue;
+    if (p.station != null || p.seam) continue; // 通到线边的口（layout/ports.js）停在高处、往线那边接，不留横着往外那一行
     const d = p.x <= (L.width - 1) / 2 ? -1 : 1;
     for (let x = p.x + d; d < 0 ? x >= -RAY_OUT : x < L.width + RAY_OUT; x += d) out.push([x, p.y]);
   }

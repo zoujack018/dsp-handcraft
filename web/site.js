@@ -151,13 +151,13 @@ const tipItems = (lang) => TIPS[lang].groups.flatMap((g) => g.items);
 const ldScript = (ld) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
 /**
  * 入口页面底下的简介和常见问题（web/faq.js 里这一页、这种语言的那份），后面跟 FAQPage 结构化数据。
- * 标题的级别：生成器、预览器、种子查找器页面没有别的 h1，简介的标题就是 h1；计算器顶栏已经有 h1，这里用 h2。
+ * 简介的标题是这一页唯一的 h1（四个工具的页头都不用 h1：宽屏左上角写的是站名「戴森球计划工具箱」）。
  * 这一页这种语言没写简介时（预览器、种子查找器的有些语言）不放，返回空串。hrefs 同 rich。
  */
 const about = (kind, lang, hrefs) => {
   const a = ABOUT[kind][lang];
   if (!a) return '';
-  const h = kind === 'calc' ? 2 : 1;
+  const h = 1;
   return [
     `<section class="about" lang="${LANGS[lang].html}" data-i18n="off" aria-labelledby="about-title">`,
     `<h${h} id="about-title">${esc(a.title)}</h${h}>`,
@@ -249,6 +249,9 @@ export function calcPage(html, lang) {
   s = must(s, "/*__GEN__*/'generator.html'", JSON.stringify('../index.html'));
   s = must(s, "/*__VIEW__*/'viewer.html'", JSON.stringify('../viewer/index.html'));
   s = must(s, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="../seed/"'); // 同语言的种子查找器在上一层的 seed/
+  // 页头的生成器、预览器两格：calc.js 跑起来照上面的 dsphcGen、dsphcView 再写一遍（带 ?lang=），这里先写对，脚本还没跑完就点、不跑脚本的抓取器也去得了
+  s = must(s, 'id="tool-gen" href="generator.html"', 'id="tool-gen" href="../"');
+  s = must(s, 'id="tool-view" href="viewer.html"', 'id="tool-view" href="../viewer/"');
   s = tipsLink(s, lang, 1);
   s = must(s, '<!--__ABOUT__-->', about('calc', lang));
   const desc = /<meta name="description" content="[^"]*">\n/.exec(s);
@@ -259,12 +262,12 @@ export function calcPage(html, lang) {
 
 /** 本地 web/dist 那份的预览器、种子查找器：简介里的链接换成同目录的文件（网站上的「../」是同语言的生成器） */
 const LOCAL_HREFS = { '../': 'generator.html' };
-/** 预览器、种子查找器页头工具菜单里的别的工具：[模板里的地址（本地，计算器另加上到 web/dist 根目录的路径）, 网站上的地址] */
+/** 预览器、种子查找器页头四个工具里的别的工具：[模板里的地址（本地，计算器另加上到 web/dist 根目录的路径）, 网站上的地址] */
 const TOOL_HREFS = { calc: ['index.html', '../calc/'], gen: ['generator.html', '../'], view: ['viewer.html', '../viewer/'], seed: ['seed.html', '../seed/'] };
 /**
  * 蓝图预览器（kind 是 'view'）、种子查找器（'seed'）的一个入口：page 是打包好的页面（web/viewer.template.html、web/seed.template.html 套上生成器模板的头）。
  * site：网站上的那份（发布副本打包），放在 viewer/、en/viewer/ …（同计算器，入口下面一层），头上加搜索引擎和分享卡片的标签，
- * 工具菜单去同语言的 ../calc/、../ …；不是网站的（tools/build-web.js 出 web/dist 的）放在生成器旁边（viewer.html、en/viewer.html），
+ * 四个工具去同语言的 ../calc/、../ …；不是网站的（tools/build-web.js 出 web/dist 的）放在生成器旁边（viewer.html、en/viewer.html），
  * 菜单去同目录的 generator.html 和根目录的 index.html（计算器）。种子查找器的物品图标用量产计算器的图集（网站上在 calc/，本地在 web/dist 根目录）
  */
 function toolPage(kind, page, lang, site) {
@@ -287,26 +290,68 @@ export function viewerPage(page, lang, { site = true } = {}) {
 export function seedPage(page, lang, { site = true } = {}) {
   return toolPage('seed', page, lang, site);
 }
-// 游戏机制页、配方速度表的页头：右上角四个工具（同各页工具菜单的顺序：计算器、生成器、预览器、种子查找器）和另一页的链接，语言是一个下拉（<details>，点别处收起）
+// 游戏资料页（游戏机制实测）、配方速度表的页头：样子同 12/10 以前（高 56，左边站名，右边一排链接和语言下拉，在图纸色的那条里；用户 12/10「上面没以前好看」），
+// 链接是四个工具、「游戏资料」（12/10 起各工具页的第 5 格）、配方速度表；这一页那条加亮、下面一道线，换页时线滑过去（TOOL_NAV_JS）。
+// 字同各页的词典（site 同 '戴森球计划工具箱'，tips 同 '游戏资料'；日文没有站名，同工具页退回英文）；语言是一个下拉（<details>，点别处收起）
 const SITE_NAV = {
-  zh: { gen: '蓝图生成器', calc: '量产计算器', view: '蓝图预览器', seed: '种子查找器', tips: '游戏机制', recipes: '配方速度表', lang: '语言' },
-  en: { gen: 'Blueprint Generator', calc: 'Production Calculator', view: 'Blueprint Viewer', seed: 'Seed Finder', tips: 'Game mechanics', recipes: 'Recipe speeds', lang: 'Language' },
-  ja: { gen: '設計図ジェネレーター', calc: '生産計算機', view: '設計図ビューアー', seed: 'シードファインダー', tips: 'ゲーム仕様', lang: '言語' },
+  zh: { site: '戴森球计划工具箱', gen: '蓝图生成器', calc: '量产计算器', view: '蓝图预览器', seed: '种子查找器', tips: '游戏资料', recipes: '配方速度表', lang: '语言' },
+  en: { site: 'DSP Toolkit', gen: 'Blueprint Generator', calc: 'Production Calculator', view: 'Blueprint Viewer', seed: 'Seed Finder', tips: 'Game doc', recipes: 'Recipe speeds', lang: 'Language' },
+  ja: { site: 'DSP Toolkit', gen: '設計図ジェネレーター', calc: '生産計算機', view: '設計図ビューアー', seed: 'シードファインダー', tips: 'ゲームの仕組み', lang: '言語' },
 };
 SITE_NAV['zh-hant'] = hant(SITE_NAV.zh);
 /** page：'tips' 或 'recipes'；pages：这一页各语言的地址 */
 const pageNav = (lang, page, pages) => {
   const n = SITE_NAV[lang];
-  const other = page === 'tips' ? (RECIPE_LANGS.includes(lang) ? `<a href="../recipes/">${esc(n.recipes)}</a>` : '') : `<a href="../tips/">${esc(n.tips)}</a>`;
-  const tools = `<a href="../calc/">${esc(n.calc)}</a><a href="../">${esc(n.gen)}</a><a href="../viewer/">${esc(n.view)}</a><a href="../seed/">${esc(n.seed)}</a>${other}`;
+  const item = (href, text, cur) => (cur ? `<a class="tool-tab" aria-current="page">${esc(text)}</a>` : `<a class="tool-tab" href="${href}">${esc(text)}</a>`);
+  const docs = [['tips', '../tips/', n.tips], ...(RECIPE_LANGS.includes(lang) ? [['recipes', '../recipes/', n.recipes]] : [])];
+  const tabs = item('../calc/', n.calc) + item('../', n.gen) + item('../viewer/', n.view) + item('../seed/', n.seed) + docs.map(([p, href, text]) => item(href, text, p === page)).join('');
+  const tools = `<a href="../calc/">${esc(n.calc)}</a><a href="../">${esc(n.gen)}</a><a href="../viewer/">${esc(n.view)}</a><a href="../seed/">${esc(n.seed)}</a>` +
+    docs.filter(([p]) => p !== page).map(([, href, text]) => `<a href="${href}">${esc(text)}</a>`).join('');
   const up = toRoot(lang, 1);
   const langLinks = Object.keys(pages).filter((l) => l !== lang).map((l) => `<a href="${up}${pages[l].path}" hreflang="${LANGS[l].hreflang}" lang="${LANGS[l].html}">${esc(LANGS[l].name)}</a>`).join('');
-  const brand = `<a class="brand" href="../"><img src="${up}favicon.ico" alt="" width="20" height="20"><span>${esc(GEN[lang].name)}</span></a>`;
+  const brand = `<a class="brand" href="../"><img src="${up}favicon.ico" alt="" width="20" height="20"><span>${esc(n.site)}</span></a>`;
   return {
-    header: `<header class="top shell">${brand}<div class="top-r"><nav class="links">${tools}</nav><details class="lang"><summary aria-label="${esc(n.lang)}">${esc(LANGS[lang].name)}</summary><div class="lang-menu">${langLinks}</div></details></div></header>`,
+    header: `<header class="top shell">${brand}<div class="top-r"><nav class="links" id="tool-nav">${tabs}</nav><details class="lang"><summary aria-label="${esc(n.lang)}">${esc(LANGS[lang].name)}</summary><div class="lang-menu">${langLinks}</div></details></div></header>`,
     footer: `<footer class="shell"><nav class="links">${tools}${langLinks}</nav></footer>`,
   };
+
 };
+// 换工具的动画：同 web/index.template.html <head> 里那段（那边改了这里跟着改）。样式在 TIPS_CSS 的 .tab-ink、.is-going
+const TOOL_NAV_JS = `(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();`;
+// 手机上一排链接放不下、左右滑：页面画出来之前把这一页那条滚进来（不然「游戏资料」「配方速度表」一开始在屏幕外）
+const NAV_SCROLL = "(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();";
 const LANG_MENU = "document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});";
 /**
  * 游戏机制页（page 是 'tips'）、配方速度表（'recipes'）的整页：头上同生成器的标签，页头是蓝图色的一条（右上角的链接、标题、导语、分组），下面接 body。
@@ -327,12 +372,15 @@ function sidePage(lang, page, { t, css = '', ld = [], go = [], chips, body, scri
     `<style>${TIPS_CSS}${css}</style>`,
     `<style class="dark-css" media="(prefers-color-scheme: dark)">${TIPS_DARK}</style>`,
     `<script>${TIPS_THEME}</script>`,
+    '<link rel="expect" href="#tool-nav" blocking="render">',
+    `<script>${TOOL_NAV_JS}</script>`,
     ...ld,
     ...mdLink(lang),
     '</head>',
     '<body>',
     '<div class="band">',
     nav.header,
+    `<script>${NAV_SCROLL}</script>`,
     '<div class="head shell">',
     `<h1>${esc(t.name)}</h1>`,
     ...t.lead.map((p) => `<p class="lead">${rich(p)}</p>`),
@@ -404,12 +452,14 @@ const TIPS_ASK =
   "fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();";
 // 游戏机制那一页的样式。浅色：页头同生成器图纸的深蓝（#112f52，带一层很淡的格子），正文同生成器左栏的浅底；深色同生成器的中性灰。
 // 强调色（浅色蓝、深色橙）只给：页头之外的去生成器按钮、目录里正读到的那条、正文里的链接；关键数用正文色，不上强调色
+// 页头（.top）样子同 12/10 以前；这一页那条链接加亮、下面一道线（.tab-ink 换页时滑过去，同工具页），点了的那条下面长载入线（.is-going）。样式字符串里不写中文注释（会印进繁体、英文页）
 const TIPS_CSS = `
 :root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
   --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
   --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05); --cta: #fff; --cta-ink: #112f52; --cta-hover: #e6f0ff;
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
 html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
 html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
 * { box-sizing: border-box; }
@@ -421,9 +471,22 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
 .top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
 .links { display: flex; gap: 24px; font-size: 14px; }
-.top-r { display: flex; align-items: center; gap: 24px; min-width: 0; }
-.top .links { overflow-x: auto; scrollbar-width: none; }
 .lang { position: relative; flex: none; font-size: 14px; }
 .lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
 .lang summary::-webkit-details-marker { display: none; }
@@ -501,7 +564,7 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
   .q { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
 @media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
 `;
 const TIPS_DARK = `:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
   --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;

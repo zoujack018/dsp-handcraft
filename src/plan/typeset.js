@@ -602,14 +602,20 @@ function buildRows(graph, I, cuts, bays, gaps) {
 /**
  * 行宽的范围：最宽那组两台放得下；限宽时不超过上限。
  * aspect（目标长宽比，routeOptions.aspectTarget，比如 3）：一行连通道约 6.5 格高，面积约 总宽 × 6.5，宽 ÷ 长 = aspect 时
- * 行宽 W* = √(aspect × 6.5 × 总宽)；范围收到 W* 的 0.85~1.2 倍（行高随行里的工厂、通道变，留点余地给搜索）
+ * 行宽 W* = √(aspect × 6.5 × 总宽)；范围收到 W* 的 0.85~1.2 倍（行高随行里的工厂、通道变，留点余地给搜索）。
+ * aspect 也可以是 { width }：直接给行宽（routeOptions.rowWidth）
  */
 function widthRange(graph, usable, aspect = null) {
   const total = graph.groups.reduce((a, g) => a + g.width, 0);
   let lo = Math.max(...graph.groups.map((g) => g.pitch * 2 + g.trailing));
   let hi = Math.max(lo, usable ?? total);
   let target = null;
-  if (aspect > 0) {
+  // 直接给了行宽（{ width }，routeOptions.rowWidth：跨线的两块排成一样长，plan/crossline.js 的 balanceCross）：范围收到它的 0.95~1.05 倍
+  if (aspect?.width > 0) {
+    target = Math.round(aspect.width);
+    lo = Math.min(hi, Math.max(lo, Math.round(target * 0.95)));
+    hi = Math.max(lo, Math.min(hi, Math.round(target * 1.05)));
+  } else if (aspect > 0) {
     target = Math.round(Math.sqrt(aspect * 6.5 * total));
     lo = Math.min(hi, Math.max(lo, Math.round(target * 0.85)));
     hi = Math.max(lo, Math.min(hi, Math.round(target * 1.2)));

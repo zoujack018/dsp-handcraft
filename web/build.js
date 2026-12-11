@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// 打包网页：蓝图生成器的后台线程和页面逻辑都内联进一个 HTML 文件（仓库根目录的 index.html），双击即可离线打开。
+// 打包网页：蓝图生成器的后台线程和页面逻辑都内联进一个 HTML 文件（仓库根目录的 index.html）；后台线程里消耗页阵列、分馏塔阵列、
+// 一塔一物、无带、高纬度跨线图几块拆在网站根目录 engine/ 下（文件名带内容哈希，web/engine-build.js），用到才下载，所以这几种要走 http 才排得了。
+// engine/ 里旧版本的文件不删：发版前打开的页面还要下它那一版的。
+// 搜索的 Rust 引擎 dsp-engine.wasm 在网站根目录（开发仓库 npm run build:wasm 编好、同步时放进来，这里不编），旁边抄一份许可说明
+// dsp-engine.LICENSE.txt（rust/ 和这个文件按 rust/LICENSE，不在 GPL-3.0 之内）；没有 wasm、或者接口版本和 src/plan/rust-engine.js 的对不上就报错停下。
 // 量产计算器在 calc/：web/calc 里的原样抄过去（make-icons.py 除外），另加各外语模式用的 calc-语言.js（calcLangEntry，每种语言一份，只带那种语言的词典）
 // 和外部供应弹窗的 calc-ext.js（web/src/calc-ext.js 打包，依赖图和生成器共用 web/src/ext-graph.js）；
 // 计算器点「生成蓝图」在新标签页里开同语言的生成器，生成器开头引入 calc/bridge.js（工具菜单的「量产计算器」带上现在的目标）。
@@ -9,34 +13,48 @@
 // 配方速度表 recipes/index.html、en/recipes/（RECIPE_LANGS）。
 // 生成器每个入口只内联自己那种语言的语言包（genLangEntry，中文一份都不带），--embed 那份内联全部。
 // 头上的标签、根目录的 sitemap.xml、robots.txt 见 web/site.js。同开发仓库的 tools/build-web.js。
-// --embed <路径>：另出一份嵌进别的网站用的（开头引入同目录的 bridge.js，由它给图标；见 web/src/handoff.js）。
+// --embed <路径>：另出一份嵌进别的网站用的（开头引入同目录的 bridge.js，由它给图标；见 web/src/handoff.js），后台线程全带上（单文件，不拆 engine/）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { buildEngine, writeEngineFiles } from './engine-build.js';
 import { sitePage, calcPage, viewerPage, seedPage, tipsPage, recipesPage, tipsMarkdown, recipesMarkdown, llmsTxt, sitemap, robots, LANGS, TIPS_LANGS, RECIPE_LANGS, MD_LANGS } from './site.js';
 import { MAINTAINED, AUTO } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 import pkg from '../package.json' with { type: 'json' };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BUNDLE_OPTS = { format: 'iife', platform: 'browser', target: ['es2020'], minify: true, legalComments: 'none', logLevel: 'error' };
 const bundle = async (entry, define = {}) => {
   const r = await esbuild.build({
     ...(entry.stdin ? { stdin: entry.stdin } : { entryPoints: [path.join(root, entry)] }),
     bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    target: ['es2020'],
-    minify: true,
+    ...BUNDLE_OPTS,
     write: false,
-    legalComments: 'none',
-    logLevel: 'error',
     define,
   });
   return r.outputFiles[0].text;
 };
 
-const workerSrc = await bundle('web/src/worker.js');
+// Rust 引擎：网站根目录的 dsp-engine.wasm 要在、接口版本要和后台线程的桥（src/plan/rust-engine.js 的 ABI）一样，
+// 不然页面开了 Rust 也只会退回 JS（记成 load），宁可在这里停下
+const wasmFile = path.join(root, 'dsp-engine.wasm');
+if (!fs.existsSync(wasmFile)) throw new Error('网站根目录没有 dsp-engine.wasm：在开发仓库 npm run build:wasm，把 rust/pkg/dsp-engine.wasm 拷过来');
+const wantAbi = Number(/^const ABI = (\d+);/m.exec(fs.readFileSync(path.join(root, 'src/plan/rust-engine.js'), 'utf8'))?.[1]);
+const wasmMod = new WebAssembly.Module(fs.readFileSync(wasmFile));
+const stubs = {};
+for (const i of WebAssembly.Module.imports(wasmMod)) (stubs[i.module] ??= {})[i.name] = () => 0;
+const gotAbi = new WebAssembly.Instance(wasmMod, stubs).exports.dsp_abi?.();
+if (!wantAbi || gotAbi !== wantAbi) throw new Error(`dsp-engine.wasm 的接口版本 ${gotAbi}，src/plan/rust-engine.js 要 ${wantAbi}：拷来的 wasm 和 src/ 不是同一版`);
+fs.copyFileSync(path.join(root, 'rust/dsp-engine.LICENSE.txt'), path.join(root, 'dsp-engine.LICENSE.txt'));
+console.log(`Rust 引擎 dsp-engine.wasm（${(fs.statSync(wasmFile).size / 1024).toFixed(0)} KB，接口 ${gotAbi}），旁边抄了许可说明 dsp-engine.LICENSE.txt`);
+
+// 后台线程：网站用的那几块拆出去，写进根目录 engine/（旧的不删）；--embed 那份全带上（单文件），用到时再打
+const engine = await buildEngine({ esbuild, root, opts: BUNDLE_OPTS, split: true });
+const workerSrc = engine.workerSrc;
+writeEngineFiles(root, engine.files, { prune: false });
+console.log(`后台线程 ${(workerSrc.length / 1024).toFixed(0)} KB，按需下载的 ${engine.files.map((f) => `${f.path} ${(f.text.length / 1024).toFixed(0)} KB`).join('、')}`);
 // 封存的语言（不在 MAINTAINED 里的）翻不全的整段显示英文：语言包里带上英文那套当 fallback（同开发仓库 tools/build-web.js）。
 // 按字形转的（AUTO：繁体中文）不会翻不全，不带英文
 const frozen = (lang) => !MAINTAINED.includes(lang) && !AUTO.includes(lang);
@@ -73,19 +91,23 @@ const must = (s, a, b) => {
   return s.replace(a, () => b);
 };
 const tpl = fs.readFileSync(path.join(root, 'web/index.template.html'), 'utf8');
-const page = tpl
-  .replace('/*__WORKER_SRC__*/""', () => safe(JSON.stringify(workerSrc)))
+const pageOf = (src) => tpl
+  .replace('/*__WORKER_SRC__*/""', () => safe(JSON.stringify(src)))
   .replace('/*__APP_SRC__*/', () => safe(appSrc));
-/** 带上这几种语言的语言包的页面 */
-const pageWith = (langs) => {
-  if (!page.includes('<!--__PACK__-->')) throw new Error('模板里没有 <!--__PACK__-->');
-  return page.replace('<!--__PACK__-->', () => langs.map((l) => `<script>${safe(genLangs[l])}</script>`).join('\n'));
+const page = pageOf(workerSrc);
+/** 带上这几种语言的语言包的页面（whole：后台线程全带上的那份，给 --embed） */
+const pageWith = (langs, whole = null) => {
+  const base = whole ? pageOf(whole) : page;
+  if (!base.includes('<!--__PACK__-->')) throw new Error('模板里没有 <!--__PACK__-->');
+  return base.replace('<!--__PACK__-->', () => langs.map((l) => `<script>${safe(genLangs[l])}</script>`).join('\n'));
 };
 for (const lang of Object.keys(LANGS)) {
   const file = `${LANGS[lang].dir}index.html`;
   const up = LANGS[lang].dir ? '../' : '';
   let html = sitePage(pageWith(lang === 'zh' ? [] : [lang]), lang).replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script src="${up}calc/bridge.js" data-calc="calc/index.html"></script>`);
-  // 工具菜单：同语言的预览器、种子查找器在下一层的 viewer/、seed/（开发仓库的 web/dist 里是同目录的 viewer.html、seed.html）
+  // 页头五个工具（.tool-tab）：同语言的计算器、预览器、种子查找器在下一层的 calc/、viewer/、seed/（开发仓库的 web/dist 里是同目录的 index.html、viewer.html、seed.html）。
+  // 计算器那格 bridge.js 载完还会换成带目标的地址，这里先写对，脚本还没跑完就点、不跑脚本的抓取器也去得了；第 5 格游戏资料（tips-link）web/site.js 的 sitePage 换好了
+  html = must(html, 'id="tool-calc" href="index.html"', 'id="tool-calc" href="calc/"');
   html = must(html, 'id="tool-view" href="viewer.html"', 'id="tool-view" href="viewer/"');
   html = must(html, 'id="tool-seed" href="seed.html"', 'id="tool-seed" href="seed/"');
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -161,7 +183,8 @@ fs.writeFileSync(path.join(root, 'robots.txt'), robots());
 const args = process.argv.slice(2);
 if (args.includes('--embed')) {
   const dest = path.resolve(args[args.indexOf('--embed') + 1]);
-  const embed = pageWith(foreign).replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<script src="bridge.js"></script>')
+  const whole = (await buildEngine({ esbuild, root, opts: BUNDLE_OPTS, split: false })).workerSrc; // 嵌进别的网站：后台线程全带上，不去下 engine/
+  const embed = pageWith(foreign, whole).replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<script src="bridge.js"></script>')
     .replace('<link rel="icon" href="favicon.ico">', '<link rel="icon" href="../../favicon.ico">'); // 网站图标用那个网站根目录的
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, embed);

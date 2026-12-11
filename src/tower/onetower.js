@@ -15,16 +15,14 @@
 // 站口位置（checker 的 STATION_SLOT，口那节带子在站中心 ±2 格）：北 0/1/2 在 x = +1/0/−1，西 3/4/5 在 y = +1/0/−1，
 // 南 6/7/8 在 x = −1/0/+1，东 9/10/11 在 y = −1/0/+1。用户的两张原图都用了南北两侧的口，位置和这张表一样。
 import { toStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION, stationSettings } from '../emit/blueprint.js';
-import { recipe as recipeOf, recipesProducing, item, factory, SPRAY_LEVELS, PILE_SORTER_TECH, slotPoint, powerApart, powerCells, substationPad, powerHugs, STATION_CLEAR, STATION_EW, SUBSTATION_GAP, SUBSTATION_EW, latZone, widestEW, LAT_ZONE_KEYS, GAME_BOXES, LEVEL_M, BELT_BALL, CELL_M, STATION_GAP, STATION_GAP_PLS, EXTRA_MODELS } from '../gamedata.js';
-import { SORTER_SPEED } from '../plan/sorters.js';
+import { recipe as recipeOf, recipesProducing, item, factory, SPRAY_LEVELS, PILE_SORTER_TECH, slotPoint, powerApart, powerCells, substationPad, powerHugs, STATION_CLEAR, STATION_EW, SUBSTATION_GAP, SUBSTATION_EW, latZone, widestEW, LAT_ZONE_KEYS, GAME_BOXES, LEVEL_M, BELT_BALL, CELL_M, STATION_GAP, STATION_GAP_PLS, EXTRA_MODELS, GAME_VERSION } from '../gamedata.js';
+import { SORTER_SPEED } from '../rules/sorter.js';
 import { pileOnce, slotsOf } from '../plan/piling.js';
-import { powerReach } from '../plan/power.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { latitudeClashes } from '../emit/latitude.js';
 import { turnYaw, inBox } from '../rules/geometry.js';
-import { STATION_PORTS } from '../rules/station.js';
-import { beltHitsPower } from '../rules/power.js';
+import { STATION_PORTS, stationSettings } from '../rules/station.js';
+import { beltHitsPower, powerReach } from '../rules/power.js';
 
 const TEMPLATE = new Map(Object.values(buildingsData.buildings).map((b) => [b.itemId, b]));
 const BELT_ID = { 1: 2001, 2: 2002, 3: 2003 };
@@ -839,7 +837,8 @@ function placePower(d, g, o) {
   for (const pl of d.pilers) targets.push({ x: pl.x, y: pl.y, own: null }); // 自动集装机要通电
   for (const c of d.coaters) targets.push({ x: c.x, y: c.y, own: null });
   // 卫星配电站先试排成整齐的几行 × 几列（同一行的 y 一样、同一列的 x 一样，大致等距）；盖不全或比贪心多出太多才照贪心挑
-  const got0 = greedy(targets, cands, cover, link, (a, b) => powerApart(itemId, itemId, a.x - b.x, a.y - b.y), o.powerEw);
+  const pk = o.ew < 1 ? [o.ew, 1] : null; // 两根电线杆之间 3.5 m 按那档最窄的格（gamedata.js 的 poleApart）
+  const got0 = greedy(targets, cands, cover, link, (a, b) => powerApart(itemId, itemId, a.x - b.x, a.y - b.y, pk), o.powerEw);
   const tidy = type === 'substation' ? lattice(targets, cands, cover, link, o.powerEw) : null;
   const useTidy = !!tidy && (!got0 || tidy.length <= got0.length + TIDY_EXTRA);
   const got = useTidy ? tidy : got0;
@@ -1178,16 +1177,16 @@ function fullTower(itemId, opts) {
   const steps = [];
   for (let x = Math.floor(bound * 4 + 1e-9) / 4; x >= 0.25 - 1e-9; x -= 0.25) steps.push(x);
   steps.push(0.2, 0.15, 0.1, 0.05);
-  let slow = false;
   for (const x of steps) {
-    const t0 = Date.now();
     if ((got = one(x))) {
       at = x;
-      slow = Date.now() - t0 > 500; // 大图一次就要好几秒（供电摆放），不再细找
       break;
     }
   }
   if (!got) throw err ?? new Error(`一塔一物：${r.name} 一座站排不下`);
+  // 大图（排数 × 一排几台 1000 以上）一次就要好几秒（供电摆放），不再细找。按图的大小判、不看钟：原来按「这一下用了 500 毫秒以上」，
+  // 出图跟电脑快慢、忙不忙有关。网页默认设置下不细找的是位面过滤器、湮灭约束球（各 1200）、空间翘曲器（1600）；细找的里面最大的是太阳帆（960）
+  const slow = got.rows * got.m >= 1000;
   if (!slow) for (let k = 4; k >= 1; k--) {
     const x = Math.round((at + 0.05 * k) * 100) / 100;
     if (x > bound + 1e-9) continue;

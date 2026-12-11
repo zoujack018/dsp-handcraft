@@ -31,7 +31,8 @@
   --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
   --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05); --cta: #fff; --cta-ink: #112f52; --cta-hover: #e6f0ff;
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
 html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
 html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
 * { box-sizing: border-box; }
@@ -43,9 +44,22 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
 .top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
 .links { display: flex; gap: 24px; font-size: 14px; }
-.top-r { display: flex; align-items: center; gap: 24px; min-width: 0; }
-.top .links { overflow-x: auto; scrollbar-width: none; }
 .lang { position: relative; flex: none; font-size: 14px; }
 .lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
 .lang summary::-webkit-details-marker { display: none; }
@@ -123,7 +137,7 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
   .q { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
 @media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
 
 .lead + .lead { margin-top: 4px; }
 main.wide { display: block; padding-top: 32px; }
@@ -144,10 +158,45 @@ thead th.n { font-family: var(--ui); }
   --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
   --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); --cta: #f0913a; --cta-ink: #141415; --cta-hover: #f5a052; }</style>
 <script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
 </head>
 <body>
 <div class="band">
-<header class="top shell"><a class="brand" href="../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>戴森球計劃藍圖生成器</span></a><div class="top-r"><nav class="links"><a href="../calc/">量產計算器</a><a href="../">藍圖生成器</a><a href="../viewer/">藍圖預覽器</a><a href="../seed/">種子查找器</a><a href="../tips/">遊戲機制</a></nav><details class="lang"><summary aria-label="語言">繁體中文</summary><div class="lang-menu"><a href="../../recipes/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../en/recipes/" hreflang="en" lang="en">English</a></div></details></div></header>
+<header class="top shell"><a class="brand" href="../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>戴森球計劃工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../calc/">量產計算器</a><a class="tool-tab" href="../">藍圖生成器</a><a class="tool-tab" href="../viewer/">藍圖預覽器</a><a class="tool-tab" href="../seed/">種子查找器</a><a class="tool-tab" href="../tips/">遊戲資料</a><a class="tool-tab" aria-current="page">配方速度表</a></nav><details class="lang"><summary aria-label="語言">繁體中文</summary><div class="lang-menu"><a href="../../recipes/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../en/recipes/" hreflang="en" lang="en">English</a></div></details></div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
 <div class="head shell">
 <h1>戴森球計劃配方速度表</h1>
 <p class="lead">每個配方在各級機器上，每台每分鐘出多少個。</p>
@@ -355,7 +404,7 @@ thead th.n { font-family: var(--ui); }
 <tr><th scope="row">引力矩陣</th><td><span class="it"><img src="../../icons/gravity-lens.png" alt="" width="20" height="20" loading="lazy">引力透鏡 ×1</span><span class="it"><img src="../../icons/quantum-processor.png" alt="" width="20" height="20" loading="lazy">量子芯片 ×1</span></td><td><span class="it"><img src="../../icons/g-matrix.png" alt="" width="20" height="20" loading="lazy">引力矩陣 ×2</span></td><td class="n">24</td><td class="n">5</td><td class="n">15</td><td>加速、增產</td></tr>
 </tbody></table></div></section>
 </main>
-<footer class="shell"><nav class="links"><a href="../calc/">量產計算器</a><a href="../">藍圖生成器</a><a href="../viewer/">藍圖預覽器</a><a href="../seed/">種子查找器</a><a href="../tips/">遊戲機制</a><a href="../../recipes/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../en/recipes/" hreflang="en" lang="en">English</a></nav></footer>
+<footer class="shell"><nav class="links"><a href="../calc/">量產計算器</a><a href="../">藍圖生成器</a><a href="../viewer/">藍圖預覽器</a><a href="../seed/">種子查找器</a><a href="../tips/">遊戲資料</a><a href="../../recipes/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../en/recipes/" hreflang="en" lang="en">English</a></nav></footer>
 <script>document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});</script>
 </body>
 </html>

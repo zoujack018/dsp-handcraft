@@ -7,10 +7,9 @@
 import { latZone, widestEW, powerApart, powerCells, substationPad, STATION_CLEAR, STATION_EW } from '../gamedata.js';
 import { latProbe } from '../emit/latitude.js';
 import { yawOf, turnYaw as turn, colliderBox, boxesOverlap as overlap } from '../rules/geometry.js';
-import { POWER, powerReach } from '../plan/power.js';
 import { SIDES, turn as quarter, placeZone, offsetRange, partsFit } from './perimeter.js';
 import { attachStations, linkSpray, STATION, SPAN, setStation } from './station.js';
-import { padByYaw } from '../rules/power.js';
+import { padByYaw, POWER, powerReach } from '../rules/power.js';
 
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const BELTS = new Set([2001, 2002, 2003]);
@@ -670,7 +669,7 @@ function swapSites(r, reach, used) {
 function planSites(r, type, wide) {
   const power = new Set([POWER.substation.itemId, TOWER]);
   const B = r.buildings.filter((b) => !power.has(b.itemId));
-  const { cover, ex, half, targets, free, box } = siteChecker(B, r.keepOut ?? (() => false), type, wide);
+  const { cover, ex, half, targets, free, box, pk } = siteChecker(B, r.keepOut ?? (() => false), type, wide);
   const inBox = ([x, y]) => x - half >= box.x0 - EPS && x + half <= box.x1 + EPS && y - half >= box.y0 - EPS && y + half <= box.y1 + EPS;
   const cands = [];
   // 空地只要机器堆（连分拣器）外头的：短行右头的空余重排时会被顶掉的块塞掉，不算
@@ -698,7 +697,7 @@ function planSites(r, type, wide) {
   while (left) {
     let best = null;
     for (const c of cands) {
-      if (!chosen.every((d) => powerApart(POWER[type].itemId, POWER[type].itemId, d[0] - c.at[0], d[1] - c.at[1]))) continue;
+      if (!chosen.every((d) => powerApart(POWER[type].itemId, POWER[type].itemId, d[0] - c.at[0], d[1] - c.at[1], pk))) continue;
       const n = gain(c.at);
       if (n && (!best || n / c.cost > best.n / best.cost + EPS)) best = { ...c, n };
     }
@@ -1106,7 +1105,9 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
   };
   const half = id === 2212 ? 1.5 : 0.5;
   const box = footprint(B, wide);
-  return { id, cover, link, ex: wide?.pex ?? 1, half, targets, owner, free, range: { x0, x1, y0, y1 }, box };
+  // 两根电线杆之间 3.5 m 按的格宽（gamedata.js 的 poleApart）：按「建设纬度」排时那档最窄的格；老的高纬度展开按 LAT_MIN；都没有照赤道
+  const pk = wide?.ew ? [wide.ew, 1] : wide === true ? [LAT_MIN, 1] : null;
+  return { id, cover, link, ex: wide?.pex ?? 1, half, targets, owner, free, range: { x0, x1, y0, y1 }, box, pk };
 }
 /**
  * 供电（type：tesla 电力感应塔 / substation 卫星配电站，POWER）：覆盖每台工厂（中心）、每根分拣器（取料那头，game-rules 第 33 条）、每台喷涂机、
@@ -1116,13 +1117,13 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
  * keyOf：建筑 → 块的编号（missed 里记，定点留空位用）；seeds：规划好的位置（planSites），放得下的先放上，剩下的再贪心
  */
 function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map(), seeds = []) {
-  const { id, cover, link, ex, half, targets, owner, free, range: { x0, x1, y0, y1 }, box } = siteChecker(B, keepOut, type, wide, keyOf);
+  const { id, cover, link, ex, half, targets, owner, free, range: { x0, x1, y0, y1 }, box, pk } = siteChecker(B, keepOut, type, wide, keyOf);
   const d2 = (p, q) => (ex * (p[0] - q[0])) ** 2 + (p[1] - q[1]) ** 2; // 覆盖、连接东西向乘 ex（按纬度区排时，siteChecker）
   const cands = [];
   const pad = id === 2212 ? 3 : 1;
   for (let x = Math.floor(x0) - pad; x <= Math.ceil(x1) + pad; x++) for (let y = Math.floor(y0) - pad; y <= Math.ceil(y1) + pad; y++) if (free(x, y)) cands.push([x, y]);
   const chosen = [];
-  const ok = ([x, y]) => chosen.every(([a, b]) => powerApart(id, id, a - x, b - y));
+  const ok = ([x, y]) => chosen.every(([a, b]) => powerApart(id, id, a - x, b - y, pk));
   // 整张（供电以外）的外框：整个落在框里的供电不撑大外框，先只在框里挑；框里的都够不着了才往外放，挑撑大的面积 ÷ 新覆盖的最少的
   const inBox = ([x, y]) => x - half >= box.x0 - EPS && x + half <= box.x1 + EPS && y - half >= box.y0 - EPS && y + half <= box.y1 + EPS;
   const growOf = (r, [x, y]) => (Math.max(r.x1, x + half) - Math.min(r.x0, x - half)) * (Math.max(r.y1, y + half) - Math.min(r.y0, y - half)) - (r.x1 - r.x0) * (r.y1 - r.y0);
@@ -1198,7 +1199,7 @@ function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map()
         let best = null;
         for (const i of pool) {
           const c = cands[i];
-          if (!ok(c) || !picks.every(([a, b]) => powerApart(id, id, a - c[0], b - c[1]))) continue;
+          if (!ok(c) || !picks.every(([a, b]) => powerApart(id, id, a - c[0], b - c[1], pk))) continue;
           const n = count(c);
           if (!n) continue;
           const key = ratio ? growOf(bx, c) / n : -n;

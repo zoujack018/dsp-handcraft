@@ -9,7 +9,7 @@
 //   夹角 86.7° 以内满功率、110° 以外没有。绕一整圈平均 0.546（恒星偏离赤道面 0~30° 都在 0.546~0.553），所以一圈的出力不随星球自转变，
 //   每块平均约 0.197 MW × 光能利用率，一排 333 块约 65.5 MW。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
+import { GAME_VERSION } from '../gamedata.js';
 
 const PANEL = 2205;
 const PANEL_MODEL = 55;

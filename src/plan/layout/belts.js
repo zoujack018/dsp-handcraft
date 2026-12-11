@@ -1,6 +1,6 @@
 // 每种物品的路线：挂通道（贪心集合覆盖）、定访问顺序和流向、落实成地面段和高架段
 import { BELT_SPEED, LAB_GAP, baseItem, realItem } from '../../gamedata.js';
-import { CH_PITCH, STATION_COLS, TOL, permutations } from './shared.js';
+import { CH_PITCH, STATION_COLS, TOL, permutations, westEdgeItems, westFreeItems } from './shared.js';
 import { productCap } from '../piling.js';
 
 /**
@@ -17,6 +17,8 @@ const SPRAY_GAP = 4;
 const LEG_WINDOW = 5;
 /** 喷涂时放料段和取料段在地面接成一条（见 consider 里的 joinCost）：cols 里这一截不是竖直列，用这个标记 */
 const JOIN = 'join';
+/** 跨线中间过线：块间物品的段头离靠线的那条通道每隔一条记多少（约两条通道间距的带子，routeOptions.seamEdge；routeOptions.seamCost 可以改） */
+const SEAM_COST = 2 * CH_PITCH;
 /**
  * 一条带的访问多于这么多个时，各段流向不再逐个枚举 2^k 种组合（consider 的前缀表有 2^(k+1) 项，k 到二十几时一次 route() 要几秒到几分钟、
  * 几个 GB），改按段做动态规划（considerChain）：代价的式子一样、最小值一样，代价相等的几种里挑中的可能不同。不多于它的照旧逐个枚举
@@ -185,7 +187,29 @@ export function routeItems(c) {
   const pileRaw = opt.pileRaw?.length ? new Set(opt.pileRaw) : null;
   // 不接站的物品（routeOptions.westItems：跨线蓝图块间的物品，拼的时候 plan/crossline.js 的 westPorts 接到块的西边）：
   // 这几种的口放在左边缘（原料段朝右流、成品段朝左流，口到段的那截按长度算），别的口照旧（边缘放站时就是段的端头）
-  const westItems = opt.westItems?.length ? new Set(opt.westItems) : null;
+  // routeOptions.westFree 里的那几种照样不接站，口不往左边缘拉、段的方向也不定，口就是段的端头（同边缘放站时别的物品；shared.js 的 westEdgeItems）
+  const westItems = westEdgeItems(opt);
+  // 跨线中间过线（routeOptions.seamEdge：'top' 线南那块，线在最北那条通道外面；'bottom' 线北那块，线在第 0 条通道外面）：
+  // 口留在段的端头的块间物品（westFreeItems），段头所在的通道离那条通道隔几条，就记几份 SEAM_COST 的软惩罚，引着把它们的段排在靠线的那几条通道
+  const seamFree = opt.seamEdge ? westFreeItems(opt) : null;
+  const seamCh = opt.seamEdge === 'top' ? c.R : opt.seamEdge === 'bottom' ? 0 : -1;
+  const seamCost = opt.seamCost ?? SEAM_COST;
+  // 通到线边的高架（routeOptions.seamLegs，用户 2026/12/10：块间的带子从线中间过）：这几种物品的段头不在靠线那条通道时，
+  // 照段与段之间的高架那样挑一列各行都没有工厂的竖直列（bestColumn），段头升起、沿段那一行走到这一列、竖着走到块靠线那一行停在高处，
+  // 口开在那里（layout/ports.js 的 seam 口、elevation.js 的 cellsFor）。排的时候就留着这条路，拼的时候段头不会被围死（plan/crossline.js 的 seamExits）
+  // 物流站靠左侧（side，空地放不下站时退回的排法）的出入口全接到站列走廊（layout/ports.js 的 sideStations），不留
+  const seamLegs = seamFree !== null && opt.seamLegs === true && !opt.noLift && !side;
+  /** 块间物品的出入口高架 leg 改成通到线边：段在通道 ch、端头在 x、高架离开端头往 d 走（找不到列时记走不通，口留在段的端头） */
+  const toSeam = (leg, f, ch, x, d) => {
+    if (ch === seamCh) return;
+    const bc = column(x, d, x, -d, ch, seamCh);
+    if (bc === null) {
+      addPenalty('route', P.route, `${f.name} 找不到通到靠线那条边的竖直列`, itemBids(f.itemId), f.itemId, leg.id);
+      return;
+    }
+    leg.seam = bc.x;
+    addLoadM(bc.x, ch, seamCh);
+  };
   let endsLeft = leftEnds; // 当前这条带的原料段要朝右流、成品段要朝左流（下面按物品定）
   let freeHere = !!opt.freeEnds; // 当前这条带的口就是段的端头（边缘放站时；块间物品不是）
   const toFinal = (cc) => sprayTo.has(cc.p.gid); // 这个消费者是最终那几组（吃喷过的料）
@@ -1683,6 +1707,10 @@ export function routeItems(c) {
     if (best.shortfall > TOL) addPenalty('shortfall', P.shortfall, `${f.name} 带上供给顺序不足 ${best.shortfall.toFixed(1)}/分`, itemBids(f.itemId), f.itemId);
     if (best.bad) addPenalty('route', P.route * best.bad, `${f.name} 找不到能竖直穿过的空列`, itemBids(f.itemId), f.itemId);
     if (best.sprayShort) addPenalty('spray', P.spray * best.sprayShort, `${f.name} 的带子贴着站列，留不出喷涂机的直带空当`, itemBids(f.itemId), f.itemId);
+    if (seamFree !== null && seamFree.has(realItem(f.itemId))) {
+      const far = (isRaw ? Math.abs(best.geo[0].v.ch - seamCh) : 0) + (outRate > 0 ? Math.abs(best.geo[best.k - 1].v.ch - seamCh) : 0);
+      if (far) addPenalty('seam', seamCost * far, `${f.name} 的段头离靠线的那条边隔 ${far} 条通道`, itemBids(f.itemId), f.itemId);
+    }
 
     // 3. 落实：地面段、高架段、出入口。方案在池子里（见 PLANS）：段只有前 k 个、竖直列只有前 k − 1 截是它的
     const geo = best.geo;
@@ -1740,6 +1768,7 @@ export function routeItems(c) {
       if (pending) {
         pending.to = seg.id; // 高架段的 to 先占好位置（-1），这里填上
         if (pending.kind === 'in' && seg.sprayGap === 'legIn') pending.spray = { seg: seg.id, side: 'in' }; // 入口那截高架紧挨段头的 5 格骑喷涂机
+        else if (pending.kind === 'in' && seamLegs && seamFree.has(realItem(f.itemId))) toSeam(pending, f, seg.ch, seg.entryX, -seg.dir);
         // 同一个通道里前后两段（喷涂时拆开的放料段、取料段，没在地面接成一条）：两段不能同轨——同轨时高架从取料段进口的上空
         // 走过去、再折回来落进进口，会压到自己那格（layout/tracks.js 据此分轨；不喷时一个通道只有一个访问，用不到）
         if (sprayHere && pending.kind === 'link' && segments[pending.from].ch === seg.ch) {
@@ -1757,6 +1786,7 @@ export function routeItems(c) {
         TQ[nq++] = { leg: pending.id };
       } else if (outRate > 0) {
         const l = addLeg({ itemId: f.itemId, kind: 'out', from: seg.id, edge: exitCol(g.dout), rate: outRate, id: legs.length, cells: [] });
+        if (seamLegs && seamFree.has(realItem(f.itemId)) && seg.sprayGap !== 'legOut') toSeam(l, f, seg.ch, seg.exitX, seg.dout);
         TQ[nq++] = { leg: l.id };
       }
     }
@@ -1773,7 +1803,7 @@ export function routeItems(c) {
       const p = prodBlocks[bi];
       const g = p.g;
       const cs = p.centers;
-      const off = (g.bodyWidth + 1) / 2; // 夹带那一列离研究站中心几格（本体右边第一列，3）
+      const off = g.gapOff ?? (g.bodyWidth + 1) / 2; // 夹带那一列离研究站中心几格（本体右边第一列 3；窄格的纬度区 4，graph.js 的 gapOff）
       for (let i = 0; i < cs.length; ) {
         // 右边那台紧挨着（中心隔 6）才两台共用；配电站挖空位（layout/powerholes.js）挪开了的各用自己右边那一列
         const pair = i + 1 < cs.length && cs[i + 1] - cs[i] === 2 * off;

@@ -52,12 +52,12 @@ function blockedRays(ps, offs) {
 }
 
 /** 两块（各自加上偏移）放在一起是否满足规则 */
-function compatible(a, oa, b, ob, gap) {
+function compatible(a, oa, b, ob, gap, pk = null) {
   // 外框之间至少空 gap 格
   const apart = oa.x + a.w + gap <= ob.x || ob.x + b.w + gap <= oa.x || oa.y + a.h + gap <= ob.y || ob.y + b.h + gap <= oa.y;
   if (!apart) return false;
   for (const s of a.stations) for (const t of b.stations) if (stationSpan(s.x + oa.x - t.x - ob.x, s.y + oa.y - t.y - ob.y) < STATION_GAP - 1e-9) return false;
-  for (const p of a.power) for (const q of b.power) if (!powerApart(p.id, q.id, p.x + oa.x - q.x - ob.x, p.y + oa.y - q.y - ob.y)) return false;
+  for (const p of a.power) for (const q of b.power) if (!powerApart(p.id, q.id, p.x + oa.x - q.x - ob.x, p.y + oa.y - q.y - ob.y, pk)) return false;
   // 卫星配电站（3×3）不进别的块物流站身外那一圈
   const near = (dx, dy) => (dx <= STATION_CLEAR + 1 && dy <= STATION_CLEAR + 1) || (dx <= STATION_EW.x + 1 && dy <= STATION_EW.y + 1); // 东西向多让一列（gamedata.js 的 STATION_EW）
   const ring = (P, op, S, os) => P.some((p) => p.id === 2212 && S.some((s) => near(Math.abs(p.x + op.x - s.x - os.x), Math.abs(p.y + op.y - s.y - os.y))));
@@ -65,7 +65,7 @@ function compatible(a, oa, b, ob, gap) {
 }
 
 /** 按顺序一行一行摆：每块在当前行里往右找第一个满足规则的位置，行太宽就换行；column 时一块一行 */
-function place(parts, { gap, rowWidth, column = false }) {
+function place(parts, { gap, rowWidth, column = false, pk = null }) {
   const offs = [];
   let rowY = 0;
   let rowTop = 0; // 已经摆好的块最高到哪
@@ -78,7 +78,7 @@ function place(parts, { gap, rowWidth, column = false }) {
         x = 0;
       }
       const o = { x, y: rowY };
-      if (offs.every((q, i) => compatible(p, o, parts[i], q, gap))) {
+      if (offs.every((q, i) => compatible(p, o, parts[i], q, gap, pk))) {
         offs.push(o);
         x += p.w + gap;
         rowTop = Math.max(rowTop, rowY + p.h);
@@ -94,7 +94,8 @@ function place(parts, { gap, rowWidth, column = false }) {
  * 拼成一张。parts：[{ str 蓝图字符串, name 块名 }]。
  * 返回 { str, offsets: [{x, y}]（每块左下角在整张图里的位置）, width, height, check }
  */
-export function stitchBlueprints(parts, { gap = 1, maxWidth = null, title = '拼接', desc = '' } = {}) {
+export function stitchBlueprints(parts, { gap = 1, maxWidth = null, title = '拼接', desc = '', ew = null } = {}) {
+  const pk = ew != null && ew < 1 ? [ew, 1] : null; // 两根电线杆之间 3.5 m 按的东西向格宽（要贴的纬度区最窄的格；不给照赤道）
   const ps = parts.map((p) => parsePart(p.str));
   // 各块自己的报错条数：拼完以后不能更多
   const own = parts.map((p) => checkBlueprint(p.str).errors.length).reduce((a, b) => a + b, 0);
@@ -112,7 +113,7 @@ export function stitchBlueprints(parts, { gap = 1, maxWidth = null, title = '拼
     tries.push({ gap: g, rowWidth: widest, column: true });
     for (const order of orders)
       for (const t of tries) {
-        const offs = place(order.map((i) => ps[i]), t);
+        const offs = place(order.map((i) => ps[i]), { ...t, pk });
         const W = Math.max(...order.map((i, k) => offs[k].x + ps[i].w));
         const H = Math.max(...order.map((i, k) => offs[k].y + ps[i].h));
         const bad = Math.max(W / H, H / W) > 2.5;

@@ -19,9 +19,10 @@ import { stackCapOf, sorterStackOf, DEFAULTS as ROUTE_DEFAULTS } from './route.j
 import { isLanky } from './layout/shared.js';
 import { softKind } from './layout/score.js';
 import { powerCells, latZone, freeZone, FREE_ZONES } from '../gamedata.js';
-import { chainTiles } from '../emit/blueprint.js';
+import { chainTiles } from '../model/layout.js';
 import { slopesCross } from '../rules/belts.js';
 import { zeroWork, snapWork, workSince, addCounts } from './work.js';
+import { rustOptimize } from './rust-engine.js';
 
 export const TARGET_SPACE = 0.8;
 /** 为了利用率达标，传送带最多比代价最小的候选多这么多 */
@@ -1442,7 +1443,8 @@ function rerouteCtx(ro) {
  * 多线程驱动交给线程的本来就是结构化克隆，这样两种驱动交给后处理的候选才一样
  */
 export function runRequest(req) {
-  if (req.kind === 'search') return optimize(req.graph, req.options);
+  // 搜索引擎开成 Rust 时（engine.js）整段搜索交给 wasm（rust-engine.js），跑不了的照 JS
+  if (req.kind === 'search') return rustOptimize(req.graph, req.options) ?? optimize(req.graph, req.options);
   if (req.kind === 'reroute') return rerouteTail(req);
   const own = (c) => (req.ctx.station?.place === 'edge' ? { ...c, layout: structuredClone(c.layout) } : c);
   return req.cands.map((c, i) => (req.cached?.has(i) ? null : finishOne(own(c), req.ctx)));

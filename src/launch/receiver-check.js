@@ -13,7 +13,7 @@
 // 喷涂机、供电同 check.js：喷涂机骑在送料带的地面直段上、背后那格上方第 1 层有增产剂带；物流站、喷涂机、全息信标在供电范围内，
 // 供电设施连得上、相距 ≥ 3.5 m。全息信标（生成器加的）可以在外框外面，碰撞照 check.js 的盒子查。
 import { fromStr } from '../vendor/codec/parser.js';
-import { powerReach } from '../plan/power.js';
+import { powerReach } from '../rules/power.js';
 import { narrowestEW } from '../gamedata.js';
 import { BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation } from './check.js';
 

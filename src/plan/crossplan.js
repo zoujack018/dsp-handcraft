@@ -1,0 +1,360 @@
+// 跨线蓝图从头到尾出一张的编排（原来写在 tools/cross-line.mjs，挪进来给命令行和网页后台共用）：一条产线按网页「高纬度」的设置，
+// 按图高分成线南、线北两块（crossline.js 的 splitByHeight），两块各排一次（线南封 50 行、线北封 25 行，物流站放进空地；先排线南，
+// 线北让开线南留下的站，seamAvoid），块间物品接到两块中间南北过线（assembleMid）或西边主干（westPorts、assembleSeam），拼成跨 46.8° 的两区蓝图。
+// 两区宽得不一样时按排出来的疏密换个分法再排（balanceCross），挑两区最齐、外框最小的那轮，最后查：按区的独立检查（线南按 800 格那条带、
+// 线北按 600 格那条带；「连到别的区」是过线的带子本来就有的，不算），过线的带子从一块的段通到另一块的段（crossChains），
+// 供电照游戏按球面查（crossPower），两区挨着线的那几行（crossSeam）。
+//
+// 排一块交给调用方（planBlock）：命令行用单线程的 planLine，网页用多线程的 planLineAsync；每块的 planLine 选项也由调用方拼（blockOptions），
+// 这里只往上加跨线要的 routeOptions 和种子、步数、供电的东西向格宽、让开的站。打的字都交给 log（命令行传 console.log）。
+// 一次调用的状态（每种分法排成什么样、是不是整条线改回走西边）都在这次调用的闭包里，两次调用互不影响。
+import { calculate } from '../calc/calculator.js';
+import { balanceCross, westPorts, assembleSeam, assembleMid, crossShares, seamAvoid, crossFrame, LINE_468 } from './crossline.js';
+import { emitBlueprint } from '../emit/blueprint.js';
+import { checkAreas, crossChains, crossPower, crossSeam, SEAM_KINDS } from '../emit/check.js';
+import { crossBands, item } from '../gamedata.js';
+
+/** 46.8° 那条线两边的两条纬度带（线南 800 格、线北 600 格） */
+const BANDS = crossBands(['mid', 'high']);
+const names = (ids) => ids.map((i) => item(i).name).join('、');
+const sideName = (part) => (part === 'south' ? '线南' : '线北');
+
+/** 接缝检查一行话 */
+export function seamLine(seam) {
+  if (seam.ok) return '没有毛病';
+  return Object.entries(seam.counts).filter(([, n]) => n).map(([k, n]) => `${SEAM_KINDS[k]} ${n} 处`).join('、');
+}
+
+/** 两区按实际占的那几行查（线南顶在线上、线北底在线上）：供电东西向最宽的格、两站最坏的位置都照这几行 */
+function areaCheck(cross) {
+  const [as, an] = cross.blueprint.areas;
+  const rowsOf = (z, n, top) => ({ ...z, bands: z.bands.map((b) => (top ? { ...b, lo: b.hi - n + 1 } : { ...b, hi: b.lo + n - 1 })) });
+  return checkAreas(cross.str, [rowsOf(BANDS.south, as.size.y, true), rowsOf(BANDS.north, an.size.y, false)]);
+}
+
+/**
+ * 拼好的跨线图最后那串检查。cross：assembleSeam / assembleMid 拼出来的那张（带 str、blueprint、pairs、errors），crossing：块间物品，seam：拼的时候查的接缝。
+ * 返回 { areas: { errors（按区检查的错，不含「连到别的区」）, links（「连到别的区」那几条，过线的带子本来就有）, warnings },
+ *   chains: { items: [{ itemId, want（应有几根）, got（通到另一块的段的那几根，crossChains 的项）, ok }], broken（不通的过线带子）, bad（不通的处数） },
+ *   power（crossPower 的结果）, seam, trunk（主干有口没接，cross.errors）, ok（都过） }
+ */
+export function checkCross(cross, crossing, seam) {
+  const c = areaCheck(cross);
+  const links = c.errors.filter((e) => /连到别的区/.test(e));
+  const errors = c.errors.filter((e) => !/连到别的区/.test(e));
+  const all = crossChains(cross.str);
+  const items = crossing.map((it) => {
+    const want = cross.pairs.filter((p) => p.itemId === it).length;
+    const got = all.filter((ch) => ch.ok && ch.items.includes(it));
+    return { itemId: it, want, got, ok: want > 0 && got.length === want };
+  });
+  const broken = all.filter((x) => !x.ok);
+  const bad = items.filter((x) => !x.ok).length + broken.length;
+  const power = crossPower(cross.str, LINE_468);
+  const ok = !(errors.length || bad || power.uncovered.length || cross.errors.length || !seam.ok);
+  return { areas: { errors, links, warnings: c.warnings }, chains: { items, broken, bad }, power, seam, trunk: cross.errors, ok };
+}
+
+/** 线北的宽折成线南的格（两区挨着线那里线北一格是线南的 南 ÷ 北 格宽，crossFrame 按这个比宽） */
+const southCells = (x) => +((x * LINE_468.south.cells) / LINE_468.north.cells).toFixed(1);
+const size = (a) => (a ? `${a.x}×${a.y}` : '—');
+const est = (a) => `${Math.round(a.x)}×${Math.round(a.y)}`;
+
+/** balanceCross 排的各轮，一轮一行（name：哪一遍，中间过线 / 都走西边；只排了一遍时 null） */
+export function reportRounds(tag, name, bal, log) {
+  log(`${tag}${name ? ` ${name}` : ''} 各轮（停：${bal.why}）：`);
+  for (const [i, r] of bal.rounds.entries()) {
+    const res = r.result;
+    const box = r.areas ? `线北折成线南的格宽 ${southCells(r.areas.north.x)}，外框 ${+r.width.toFixed(1)}×${r.areas.south.y + r.areas.north.y}（${Math.round(r.bbox)}），宽比 ${r.ratio.toFixed(2)}` : '没拼出来';
+    const pre = r.predicted ? `；估的 ${est(r.predicted.south)}、${est(r.predicted.north)}，外框 ${Math.round(r.predicted.bbox)}` : '';
+    log(`  第 ${i + 1} 轮 k=${r.k}${res.mid ? `（中间 ${res.mid.length} 种、西边 ${res.west.length} 种${Array.isArray(res.mode) ? `，只有 ${res.mode.length} 种口在段的端头` : ''}）` : res.mode === false ? '（中间接不上，都走西边）' : ''}${r.shape ? `（${Object.entries(r.shape).map(([p, s]) => `${p === 'south' ? '线南' : '线北'}给宽 ${s.width}${s.rows ? `、封 ${s.rows} 行` : ''}`).join('、')}）` : ''}：块间 ${r.crossing.length} 种，线南 ${size(r.areas?.south)}、线北 ${size(r.areas?.north)}（块 ${size(res.blocks.south && { x: res.blocks.south.width, y: res.blocks.south.height })}、${size(res.blocks.north && { x: res.blocks.north.width, y: res.blocks.north.height })}），${box}${res.why ? `，✗ ${res.why}` : ''}${pre}${r.chosen ? '  ← 用这轮' : ''}`);
+  }
+}
+
+/** 挑中的那轮的汇报：两区、每对口、过线种数、按区检查、连通、供电、接缝（checks 是 checkCross 的结果） */
+export function reportCross(cross, checks, log) {
+  const [as, an] = cross.blueprint.areas;
+  const wider = (a, c) => (a.size.x > c.x ? `，带子伸到块东边外面，区宽 ${a.size.x}` : '');
+  log(`两区：线南 ${cross.content.south.x}×${as.size.y}（${BANDS.south.name}${wider(as, cross.content.south)}）、线北 ${cross.content.north.x}×${an.size.y}（${BANDS.north.name}，折成线南的格宽 ${southCells(cross.content.north.x)}${wider(an, cross.content.north)}），主干宽 线南 ${cross.T} 列、线北 ${cross.Tn} 列，${cross.pairs.length} 对口：`);
+  for (const p of cross.pairs) {
+    const how = p.mid ? `中间过线 线南第 ${p.c} 列 → 线北第 ${p.cn} 列（${p.z ? `高架第 ${p.z} 层` : '地面'}${p.direct?.[0] ? '，线南段头就在线上' : ''}${p.direct?.[1] ? '，线北段头就在线上' : ''}），新铺 ${p.belts} 节` : `西边主干：线南第 ${p.ys} 行 ↔ 线北第 ${p.yn} 行，过线 线南第 ${p.c} 列 → 线北第 ${p.cn} 列`;
+    log(`  ${item(p.itemId).name} ${p.dir === 'N' ? '往北' : '往南'} ${+p.rate.toFixed(2)}/分：${how}`);
+  }
+  {
+    const kinds = (f) => [...new Set(cross.pairs.filter(f).map((p) => p.itemId))].length;
+    log(`过线：中间 ${kinds((p) => p.mid)} 种、西边 ${kinds((p) => !p.mid)} 种`);
+  }
+  if (as.size.y > BANDS.south.rows || an.size.y > BANDS.north.rows) log(`  ✗ 区太高：线南最多 ${BANDS.south.rows} 行、线北最多 ${BANDS.north.rows} 行`);
+
+  const { errors, links, warnings } = checks.areas;
+  log(`按区检查：${errors.length ? `${errors.length} 条错` : '没有错'}（过线的连接 ${links.length} 条：${links.join('；')}），提醒 ${warnings.length} 条`);
+  for (const e of errors.slice(0, 20)) log(`  ✗ ${e}`);
+  for (const w of warnings.slice(0, 8)) log(`  · ${w}`);
+
+  for (const x of checks.chains.items) {
+    log(`  ${x.ok ? '通' : '✗ 不通'}：${item(x.itemId).name} 过线的带子 ${x.got.length} 根通到另一块的段（应有 ${x.want} 根）${x.got.map((g) => `，${g.belts} 节、过线 ${g.crossings} 次`).join('')}`);
+  }
+  for (const ch of checks.chains.broken) log(`  ✗ 过线的带子（${names(ch.items) || '不知道是什么'}）：${ch.why}`);
+  log(`连通检查：${checks.chains.bad ? `${checks.chains.bad} 处不通` : '都通'}`);
+
+  const pw = checks.power;
+  log(`供电（按球面）：设施 ${pw.nodes} 座、${pw.nets} 张网，用电 ${pw.consumers} 台，${pw.uncovered.length ? `${pw.uncovered.length} 台没覆盖` : '都覆盖'}`);
+  for (const u of pw.uncovered.slice(0, 8)) log(`  ✗ ${item(u.itemId).name} ${u.index}（${u.area ? '线北' : '线南'} ${u.x},${u.y}）离最近的设施 ${u.node} ${u.m?.toFixed(2)} m，覆盖 ${u.cover} m`);
+
+  const seam = checks.seam;
+  log(`接缝（两区挨着线的那几行）：${seamLine(seam)}`);
+  for (const p of seam.problems.slice(0, 8)) log(`  ✗ ${p.why}`);
+}
+
+/**
+ * 出一张跨线蓝图。whole：整条线的计算器输入（targets、配方、外部供应……，按 latitude 'equator'、zone 'high'、zoneCap false 给，
+ * 线南、线北两块各自按它们那条带排）。选项：
+ * - planBlock(calc, options)：排一块，async，返回 planLine（plan/index.js）那样的结果，至少要 layout、graph、stationFallback。
+ * - blockOptions(routeOptions, { part, split })：这块的 planLine 选项（routeOptions 是这里要加的那几项：maxHeight、rowWidth / maxWidth、pileRaw、westItems、
+ *   westFree、seamEdge、seamCost、seamLegs、midStreets、streets，调用方并进自己的 routeOptions）；这里再加 seed、iterations（给了 iterations 时）、
+ *   powerOptions.ew、avoidStations。
+ * - log(line)：打一行（默认不打）。tag：日志里这条线叫什么（默认 name），name：蓝图标题的前缀，icons：蓝图图标（默认最终产物，同计算器认 targets 或 target）。
+ * - belt、sorter：出图的传送带、分拣器（默认 3、2013）；seed（默认 1）；iterations：每块的搜索步数（0 照 blockOptions 给的，非 0 时只跑一遍 restarts 1）。
+ * - mid（默认 true）：中间过线，false 都走西边主干；westItems（默认 true）：块间物品排的时候就不接站，false 照旧先接站、拼的时候再拆（对照用）；
+ *   pileRaw（默认 true）：另一块送来的物品按产物带的运力排；seamEdge（默认 true）：中间过线的口引着排在靠线的通道；seamCost：引着排的那份代价（null 照排版内核的默认）。
+ * - seamLegs：中间过线还有走西边的那轮留通到线边的高架再排一遍、两遍挑好的；seamLegsAlways：一开始就留；seamStreets：留高架那遍开辅路；
+ *   midStreets（默认 1，0 不留）：留高架那遍在块宽的 1/(N+1)… 处固定留 N 列空地；crossTop（默认 6）：中间过线最高过在第几层；align：两块中间的空列对齐（对照用）。
+ * - rounds（默认 2）、tol（默认 1.1）、k（第一轮线北取前几组，null 照 splitByHeight）、shape（默认 6）：同 balanceCross。
+ * - loadBlock({ k, part, mid, legs })：有存好的块就返回 { block: { layout, graph, stationFallback, avoid }, from（日志里写的来处）}，这块不重排；
+ *   saveBlock({ k, part, mid, legs }, block)：排好一块（westPorts 之前）交出去存。都可以是 async，不给就不读不存。
+ * 返回 { ok（拼出来了、挑中那轮自己成了（两块都可行、两区不超过带的行数……，balanceCross 那轮的 ok）、最后那串检查都过）, code（命令行的退出码：0 都过、4 挑中那轮没成或有检查没过；没拼出来时第一轮的 code，2 有口接不到西边、3 西边主干排不开；只有一组分不开时 0）,
+ *   why（没出图、挑中那轮没成时为什么，planOne 给的；只是最后那串检查没过时 null）, str（两区蓝图，没出图时 null；挑中那轮没成、检查没过时照样给，ok 是 false）, areas: { south, north: { x, y } }（两区的大小）, content（两块连主干的宽，assemble 的 content）,
+ *   split（挑中的那种分法）, best（挑中的那轮，balanceCross 的 rounds 里那项）, cross（拼出来的那张）, checks（checkCross 的结果）,
+ *   passes: [{ name（null / '中间过线' / '都走西边'）, balance（balanceCross 的结果）}] }
+ */
+export async function planCross(whole, opts) {
+  const {
+    planBlock, blockOptions, log = () => {}, name = '', tag = name, icons = (whole.targets?.length ? whole.targets : [{ target: whole.target }]).map((t) => item(t.target).id),
+    belt = 3, sorter = 2013, seed = 1, iterations = 0,
+    mid: midMode = true, westItems: westOn = true, pileRaw: pileOn = true, seamEdge: edgeOn = true, seamCost = null,
+    seamLegs: legsHybrid = false, seamLegsAlways: legsAlways = false, seamStreets = false, midStreets = 1, crossTop = 6, align = false,
+    rounds = 2, tol = 1.1, k = null, shape = 6, loadBlock = null, saveBlock = null,
+  } = opts;
+
+  /** 线北取几组 → 那种分法没给宽度那轮最后用的排法（planBlocks 的 mid）：窄的那块给宽度再排时照它排，两次排出来的才比得上 */
+  const modeOf = new Map();
+  /** 线北取几组 → 那种分法没给宽度那轮留没留通到线边的高架（seamLegs 挑出来的），给宽度再排时照它 */
+  const legsOf = new Map();
+  /** 中间过线排不齐时整条线改回都走西边再排一遍（两块一样长是第一优先），这时为 true */
+  let forceWest = false;
+
+  /**
+   * 排一轮：中间过线（默认）先排两块再一起接（finishMid）。有口哪边都接不上（段头被围死了）时，中间接不上的那几种改回口放西沿、
+   * 别的照旧口在段的端头，重排两块；还不行这一轮改回都走西边再排一次。给了宽度的（split.shape）从同一种分法没给宽度那轮的排法起。
+   * 都走西边（mid false）：先排线南那块、块间物品改接到西边，线北那块让开线南留下的站（seamAvoid）再排、改接，拼两区，查接缝
+   */
+  async function planOne(split, round) {
+    log(`第 ${round + 1} 轮 ${tag}（${name}）：线北取前 ${split.k} 组，占面积 ${split.share}，块间物品 ${split.crossing.length} 种：${names(split.crossing)}`);
+    for (const [it, r] of Object.entries(crossShares(whole, split))) {
+      if (r.out > 1e-6 || r.raw > 1e-6) log(`  ! ${item(Number(it)).name} 还有 ${+r.out.toFixed(2)}/分送去出口、${+r.raw.toFixed(2)}/分从外部进：这种物品的口全改接到西边了，那份也会跟着过线（还没分开接）`);
+    }
+    if (!midMode || forceWest) return planBlocks(split, false);
+    // 给了宽度的从同一种分法没给宽度那轮的排法起
+    const memo = !!split.shape && modeOf.has(split.k);
+    const mode0 = memo ? modeOf.get(split.k) : true;
+    const legs0 = memo ? legsOf.get(split.k) ?? false : legsAlways;
+    if (memo && (mode0 !== true || legs0)) log(`  照没给宽度那轮的排法：${mode0 === true ? '口都在段的端头' : mode0 ? `只有${names(mode0)}口在段的端头` : '都走西边'}${legs0 ? '，留通到线边的高架' : ''}`);
+    const a = await tryMid(split, mode0, legs0);
+    let pick = a;
+    // 中间过线还有走西边的（或者整轮改回都走西边）：留通到线边的高架再排一遍，两遍挑好的（给了宽度的那几轮也这样）
+    if (legsHybrid && !legs0 && !(a.ok && a.mode === true && !a.west?.length)) {
+      log('  中间过线还有走西边的：段头留通到线边的高架，再排一遍');
+      const b = await tryMid(split, true, true);
+      pick = betterMid(a, b, split) ? a : b;
+      log(`  两遍挑${pick === a ? '第一遍（不留高架）' : '第二遍（留通到线边的高架）'}`);
+    }
+    if (!split.shape) {
+      modeOf.set(split.k, pick.mode);
+      legsOf.set(split.k, pick.legs);
+    }
+    return pick;
+  }
+
+  /** 一轮里两遍挑哪遍：a 比 b 好（或一样好）返回 true。拼成了的先、两块宽比在 tol 以内的先、走西边的种数少的先（外框大一成以上的不算），再挑外框小的 */
+  function betterMid(a, b, split) {
+    if (!!a.ok !== !!b.ok) return !!a.ok;
+    const frame = (r) => (r.areas?.south && r.areas?.north ? crossFrame(r.areas.south, r.areas.north, LINE_468) : null);
+    const fa = frame(a);
+    const fb = frame(b);
+    if (!fa || !fb) return !!fa || !fb;
+    const ia = fa.ratio <= tol;
+    const ib = fb.ratio <= tol;
+    if (ia !== ib) return ia;
+    const west = (r) => (r.mode === false ? split.crossing.length : r.west?.length ?? split.crossing.length);
+    if (west(a) !== west(b) && fb.bbox <= fa.bbox * 1.1 && fa.bbox <= fb.bbox * 1.1) return west(a) < west(b);
+    return fa.bbox <= fb.bbox;
+  }
+
+  /** 中间过线排一轮（mode 同 planBlocks 的 mid，legs：留通到线边的高架）：中间接不上的几种攒起来改回口放西沿（最多再排三次），还不行都走西边 */
+  async function tryMid(split, mode, legs) {
+    const hard = new Set();
+    for (let tries = 0; ; tries++) {
+      const r = await planBlocks(split, mode, legs);
+      if (r.code !== 2 || mode === false) return { ...r, mode, legs };
+      for (const it of r.west ?? []) hard.add(it);
+      const free = split.crossing.filter((it) => !hard.has(it));
+      if (tries < 3 && free.length && free.length < split.crossing.length && (mode === true || free.length < mode.length)) {
+        log(`  中间过线有口哪边都接不上：${names([...hard])}改回口放西沿，别的照旧，重排两块`);
+        mode = free;
+        continue;
+      }
+      log('  中间过线有口哪边都接不上：这一轮改回块间物品都走西边，重排两块');
+      mode = false;
+    }
+  }
+
+  /** 排两块、接起来（mid：中间过线，true 是块间物品的口都留在段的端头，数组是只有这几种；false 都走西边主干。legs：留通到线边的高架） */
+  async function planBlocks(split, mid, legs = false) {
+    const blocks = {};
+    const parts = {};
+    let ok = true;
+    let avoid = null;
+    for (const part of ['south', 'north']) {
+      const cap = Math.min(LINE_468[part].rows, split.shape?.[part]?.rows ?? Infinity);
+      // 两块排成一样长：窄的那块给定宽度（balanceCross 的 shape）：排版内核的行宽收在它附近，宽不超过它的 1.1 倍
+      const want = split.shape?.[part]?.width;
+      const shaped = want > 0 ? { rowWidth: Math.max(4, want - 2), maxWidth: Math.ceil(want * 1.1) } : null;
+      // 另一块用带子送来的物品按产物带的运力排、几个通道串成一条（routeOptions.pileRaw），两块的口数对得上
+      const pileRaw = split[part].inputs.filter((it) => split.crossing.includes(it));
+      // 块间物品排的时候就不接站（routeOptions.westItems），拼的时候 westPorts 从段头接到西边：不用替它们放站、再拆掉
+      const westItems = westOn ? split.crossing : null;
+      // 中间过线：口不往西沿拉，留在段的端头（routeOptions.westFree），排的时候引着放在靠线的那几条通道（routeOptions.seamEdge，seamEdge false 关）
+      const o = blockOptions({ maxHeight: cap, ...shaped, ...(pileRaw.length && pileOn ? { pileRaw } : null), ...(westItems ? { westItems } : null), ...(mid ? { westFree: mid, ...(!edgeOn ? null : { seamEdge: part === 'south' ? 'top' : 'bottom', ...(seamCost != null ? { seamCost } : null), ...(legs ? { seamLegs: true, ...(seamStreets ? { streets: true } : null), ...(midStreets > 0 ? { midStreets } : null) } : null) }) } : null) }, { part, split });
+      const calc = calculate(split[part].input);
+      const ew = { line: Math.round(LINE_468.lat / 0.36), side: part, cells: LINE_468[part].cells };
+      const label = sideName(part);
+      /** 排这一块（av：让开的站），打一行 */
+      const run = async (av, note) => {
+        const t = Date.now();
+        const p = await planBlock(calc, { ...o, seed, powerOptions: { ...o.powerOptions, ew }, ...(iterations ? { iterations, restarts: 1 } : null), ...(av?.length ? { avoidStations: av } : null) });
+        const L = p.layout;
+        const pen = L.penalties.filter((x) => !['aspect', 'long', 'fill', 'seam'].includes(x.kind)).map((x) => x.kind);
+        log(`  ${label}：${split[part].machines} 台，${L.width}×${L.height}（封 ${cap} 行），${L.feasible ? '可行' : `不可行（${[...new Set(pen)].join('、')}）`}，站 ${L.stations?.length ?? 0} 座${p.stationFallback ? '（空地放不下站，退回侧边放站）' : ''}${L.ports.some((q) => q.seam) ? `，通到线边的口 ${L.ports.filter((q) => q.seam).length} 个` : ''}${note(L)}，${Date.now() - t} ms`);
+        return p;
+      };
+      const key = { k: split.k, part, mid, legs };
+      const saved = loadBlock ? await loadBlock(key) : null;
+      let p;
+      if (saved) {
+        p = saved.block;
+        const same = JSON.stringify(p.avoid ?? null) === JSON.stringify(avoid?.length ? avoid : null);
+        log(`  ${label}：读存好的块${saved.from ? ` ${saved.from}` : ''}，${p.layout.width}×${p.layout.height}，${p.layout.feasible ? '可行' : '不可行'}${same ? '' : '（存的时候让开的线南的站和这次的不一样）'}`);
+      } else {
+        p = await run(avoid, () => (avoid?.length ? `，让开线南的站（${avoid.length} 个点）` : ''));
+        p.avoid = avoid?.length ? avoid : null;
+        // 让开线南的站以后不可行、站退回侧边：不让再排一次，排成了用这次的，站离得太近靠拼的时候挪开（assembleSeam）
+        if (avoid?.length && (!p.layout.feasible || p.stationFallback)) {
+          const q = await run(null, (L) => `，不让线南的站再排一次，${L.feasible ? '用这次的' : '还用让开的那次'}`);
+          if (q.layout.feasible) p = { ...q, avoid: p.avoid };
+        }
+        if (saveBlock) await saveBlock(key, { layout: p.layout, graph: p.graph, stationFallback: !!p.stationFallback, avoid: p.avoid });
+      }
+      const L = p.layout;
+      blocks[part] = { width: L.width, height: L.height };
+      if (!L.feasible) ok = false;
+      if (mid) {
+        // 中间过线：两块都排完再一起接（assembleMid）；线北让开线南的站时按主干是空的估（中间过线多半不走西边）
+        parts[part] = { layout: L, graph: p.graph };
+        if (part === 'south') avoid = seamAvoid({ layout: westPorts(L, []).layout, exits: [], margin: 0 }, LINE_468);
+        continue;
+      }
+      const w = westPorts(L, split.crossing);
+      for (const f of w.failed) log(`  ✗ ${label}改接到西边：${item(f.itemId).name}（${f.kind === 'in' ? '原料' : f.kind === 'out' ? '产物' : f.kind}，leg ${f.leg}）：${f.why}`);
+      if (!w.layout) continue;
+      const W = w.layout;
+      log(`  ${label}改接到西边：${w.exits.length} 个口（${w.exits.map((e) => `${item(e.itemId).name}${e.kind === 'in' ? '进' : '出'}@${e.y}${e.kept ? `（多留 ${e.kept} 节原来的站线）` : ''}`).join(' ')}），西边让出 ${w.margin} 列，去掉 ${w.removed} 座站，改后 ${W.width}×${W.height}`);
+      const { blueprint, issues } = emitBlueprint(p.graph, W, { belt, sorter, title: `${name}·${label}` });
+      for (const m of issues) log(`  ! 出图：${m}`);
+      parts[part] = { blueprint, exits: w.exits, layout: W, margin: w.margin };
+      if (part === 'south') avoid = seamAvoid(parts.south, LINE_468);
+    }
+    if (mid) return finishMid(split, parts, blocks, ok);
+    if (!parts.south || !parts.north) return { ok: false, blocks, why: '有口接不到西边', code: 2 };
+    const cross = assembleSeam(parts.south, parts.north, (str) => crossSeam(str, LINE_468), { belt, line: LINE_468, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品走西边主干过线`, icons });
+    for (const w of cross.warnings) log(`  ! ${w}`);
+    for (const e of cross.errors) log(`  ✗ ${e}`);
+    if (!cross.str) return { ok: false, blocks, why: '西边主干排不开', code: 3 };
+    const [as, an] = cross.blueprint.areas;
+    const tall = as.size.y > BANDS.south.rows || an.size.y > BANDS.north.rows;
+    const seam = cross.seam;
+    const moved = cross.shift.map((d, i) => (d ? `${i ? '线北' : '线南'}多往东挪 ${d} 列` : '')).filter(Boolean).join('、');
+    log(`  接缝：${moved ? `不挪时有毛病，${moved}后` : ''}${seamLine(seam)}`);
+    return { ok: ok && !tall && !cross.errors.length, blocks, areas: cross.content, cross, seam, why: !ok ? '有一块不可行' : tall ? '区太高' : cross.errors.length ? '主干有口没接' : !seam.ok ? '接缝有毛病' : null };
+  }
+
+  /** 中间过线：两块排好以后一起接（assembleMid），同 planOne 的返回，多带 mid、west（中间过线、走西边的物品） */
+  function finishMid(split, parts, blocks, ok) {
+    const emit = (part, L) => {
+      const { blueprint, issues } = emitBlueprint(parts[part].graph, L, { belt, sorter, title: `${name}·${sideName(part)}` });
+      for (const m of issues) log(`  ! 出图（${sideName(part)}）：${m}`);
+      return blueprint;
+    };
+    const r = assembleMid({ south: parts.south.layout, north: parts.north.layout }, split.crossing, (str) => crossSeam(str, LINE_468), { emit, belt, line: LINE_468, crossTop, alignShift: align ? 8 : 0, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品在两块中间南北过线`, icons });
+    for (const f of r.failed) log(`  ✗ ${r.part ? `${sideName(r.part)}改接到西边：` : ''}${f.itemId ? `${item(f.itemId).name}（${f.kind === 'in' ? '原料' : f.kind === 'out' ? '产物' : f.kind}，leg ${f.leg}）：` : ''}${f.why}`);
+    log(`  中间过线 ${r.mid.length} 种${r.mid.length ? `（${names(r.mid)}）` : ''}、西边主干 ${r.west.length} 种${r.west.length ? `（${names(r.west)}）` : ''}，拼了 ${r.loops} 次`);
+    if (!r.cross) return { ok: false, blocks, why: '有口接不到西边', code: 2, mid: r.mid, west: [...new Set([...r.west, ...r.boxed])] };
+    for (const part of ['south', 'north']) {
+      const P = r.parts[part];
+      if (P.exits.length) log(`  ${sideName(part)}改接到西边：${P.exits.length} 个口（${P.exits.map((e) => `${item(e.itemId).name}${e.kind === 'in' ? '进' : '出'}@${e.y}${e.kept ? `（多留 ${e.kept} 节原来的站线）` : ''}`).join(' ')}），西边让出 ${P.margin} 列，去掉 ${P.removed} 座站，改后 ${P.layout.width}×${P.layout.height}`);
+    }
+    const cross = r.cross;
+    for (const w of cross.warnings) log(`  ! ${w}`);
+    for (const e of cross.errors) log(`  ✗ ${e}`);
+    if (!cross.str) return { ok: false, blocks, why: '西边主干排不开', code: 3, mid: r.mid, west: r.west };
+    const [as, an] = cross.blueprint.areas;
+    const tall = as.size.y > BANDS.south.rows || an.size.y > BANDS.north.rows;
+    const seam = cross.seam;
+    const moved = cross.shift.map((d, i) => (d ? `${i ? '线北' : '线南'}多往东挪 ${d} 列` : '')).filter(Boolean).join('、');
+    if (cross.aligned) log(`  两块中间的空列对齐：线南多往东挪 ${cross.aligned[0]} 列、线北 ${cross.aligned[1]} 列`);
+    log(`  接缝：${moved ? `不挪时有毛病，${moved}后` : ''}${seamLine(seam)}`);
+    // 中间过线改动的是块里的链和过线的带子：这一轮先按区查一遍（同最后的检查），有错的不算成（不会被挑中）
+    const bad = areaCheck(cross).errors.filter((e) => !/连到别的区/.test(e));
+    for (const e of bad.slice(0, 3)) log(`  ✗ 按区检查：${e}`);
+    // 两块一样长按两块连主干的宽比（content），不算中间过线走到块东边外面的那几列
+    return { ok: ok && !tall && !cross.errors.length && !bad.length, blocks, areas: cross.content, cross, seam, mid: r.mid, west: r.west, why: !ok ? '有一块不可行' : tall ? '区太高' : cross.errors.length ? '主干有口没接' : bad.length ? '按区检查有错' : !seam.ok ? '接缝有毛病' : null };
+  }
+
+  const balOpts = { line: LINE_468, rounds, tol, k, shape };
+  let bal = await balanceCross(whole, planOne, balOpts);
+  if (!bal) {
+    log(`${tag}：只有一组，分不开`);
+    return { ok: false, code: 0, why: '只有一组，分不开', str: null, passes: [] };
+  }
+  // 中间过线排不齐（宽比超过 tol）或没拼成：两块一样长是第一优先，整条线改回都走西边再排一遍（同 mid false），
+  // 两遍挑：拼成了的先、齐的先（tol 以内算一样齐），一样齐时中间过线的先，再比外框。宽比按报出来的两位小数比（1.103 和 1.097 都是 1.10，一样齐）
+  const balMid = bal;
+  let balWest = null;
+  const ratio2 = (x) => Math.round(x * 100) / 100;
+  if (midMode && !(bal.best?.ok && ratio2(bal.best.ratio) <= tol)) {
+    log(`${tag}：中间过线${bal.best ? `最齐的宽比 ${bal.best.ratio.toFixed(2)}` : '没拼成'}，整条线改回都走西边再排一遍，两遍挑齐的`);
+    forceWest = true;
+    balWest = await balanceCross(whole, planOne, balOpts);
+    const rank = (b) => (!b ? [3, 0, 0, 0] : [b.ok ? 0 : b.areas ? 1 : 2, Math.max(ratio2(b.ratio), tol), b.result.mid?.length ? 0 : 1, b.bbox]);
+    const less = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+    if (less(rank(balWest.best), rank(bal.best))) {
+      if (bal.best) bal.best.chosen = false;
+      bal = balWest;
+    } else if (balWest.best) balWest.best.chosen = false;
+  }
+  const passes = balWest ? [{ name: '中间过线', balance: balMid }, { name: '都走西边', balance: balWest }] : [{ name: null, balance: bal }];
+  for (const x of passes) reportRounds(tag, x.name, x.balance, log);
+  if (!bal.best) {
+    log('没有一轮拼出来，停');
+    return { ok: false, code: bal.rounds[0].result.code ?? 2, why: '没有一轮拼出来', str: null, passes };
+  }
+  const best = bal.best;
+  const split = best.split;
+  const cross = best.result.cross;
+  const checks = checkCross(cross, split.crossing, best.result.seam);
+  reportCross(cross, checks, log);
+  // 没有一轮成了时 pickRound 照样挑一轮没成的（拼出来了但有一块不可行、区太高……）：这些 checkCross 不查，按这轮自己的 ok 算没出
+  if (!best.ok) log(`✗ 挑中的这轮没成（${best.result.why ?? '有毛病'}），不出`);
+  const ok = best.ok && checks.ok;
+  const [as, an] = cross.blueprint.areas;
+  return { ok, code: ok ? 0 : 4, why: best.ok ? null : best.result.why ?? null, str: cross.str, areas: { south: { ...as.size }, north: { ...an.size } }, content: cross.content, split, best, cross, checks, passes };
+}

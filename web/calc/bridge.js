@@ -1,5 +1,5 @@
 // 蓝图生成器（web/dist/generator.html，tools/build-web.js 打包时在开头引入本文件）和同目录的计算器（index.html）之间的小桥：
-// 页头工具菜单（点名字弹出）里的「量产计算器」（#tool-calc）填上计算器的地址，点了在这个标签页里跳过去，
+// 页头四个工具里的「量产计算器」（#tool-calc）填上计算器的地址，点了在这个标签页里跳过去，
 // 并把生成器现在的目标（app.js 的 window.dsphcGoals：[{ id: 游戏物品 ID, rate: 每分钟, recipe?: 目标自己的配方 ID }]）写进地址的 #plan=
 // （写法同 web/src/handoff.js，只有 targets），计算器开一个新页面放它们。
 // 计算器默认是本文件同目录的 index.html（英文的生成器在 en/ 里）；公开网站上生成器在 / 和 /en/、计算器在各自的 calc/ 里，

@@ -1,0 +1,26 @@
+dsp-engine.wasm — 版权所有 © 2026 dspbp.com（dsp-handcraft 的作者），保留所有权利。
+这是 dspbp.com 的搜索引擎编出来的文件，按源码仓库里 rust/LICENSE 的条款发布，不在本站的 GPL-3.0 之内：
+可以阅读、研究，可以用来给本项目提修改；除了在 https://dspbp.com 上（以及作者书面授权的网站上），
+不许在别处运行、托管、部署、分发或使用它。全文见 https://github.com/zoujack018/dsp-handcraft/blob/master/rust/LICENSE
+
+dsp-engine.wasm — Copyright © 2026 dspbp.com / the dsp-handcraft author. All rights reserved.
+This is the compiled search engine of dspbp.com, released under the terms of rust/LICENSE in the source
+repository. It is NOT covered by the site's GPL-3.0 license: you may read and study it and use it to propose
+changes to this project, but you may not run, host, deploy, distribute or use it anywhere other than
+https://dspbp.com (or other sites the author authorises in writing).
+Full text: https://github.com/zoujack018/dsp-handcraft/blob/master/rust/LICENSE
+
+第三方部分 / Third-party notices: 其中几处数学函数照 V8 移写 / some math functions are adapted from V8 (https://v8.dev/):
+Copyright the V8 project authors. All rights reserved. Redistribution and use in source and binary forms, with or
+without modification, are permitted provided that the following conditions are met: (1) Redistributions of source
+code must retain the above copyright notice, this list of conditions and the following disclaimer. (2) Redistributions
+in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution. (3) Neither the name of Google Inc. nor the names
+of its contributors may be used to endorse or promote products derived from this software without specific prior
+written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

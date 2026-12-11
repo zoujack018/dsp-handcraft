@@ -15,9 +15,10 @@
 //   空蓄电器一个一个出来不能叠，一条带的速度就是一张图的上限（极速带每分钟 1800 个，300 台），多了分几份。
 //   纬度同发射井、射线接收站阵列跟左栏「建设纬度」（图高、宽不超过那一片的纬度带）。
 import { toStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION } from '../emit/blueprint.js';
+import { GAME_VERSION } from '../gamedata.js';
 import { SUB, TESLA, BELTS, SPLITTER, SLOT, NEAR_SPLIT, optionsOf, fits, records, zoneOpt, zoneNote, network } from './common.js';
-import { powerReach } from '../plan/power.js';
+import { powerReach } from '../rules/power.js';
+import { EXCHANGER_MW_PER, EXCHANGER_PER_MIN, EXCHANGER_WORK_MW, EXCHANGER_IDLE_MW } from './specs.js';
 
 const EXCHANGER = 2209;
 const EXCHANGER_MODEL = 45;
@@ -40,10 +41,11 @@ const PORT_EMPTY = { slot: 1, x: 0, y: 2 };
 const TOWER_AT = { x: 3, y: -3 };
 const SUB_AT = { x: -8, y: 0 };
 
-export const MW_PER = 54; // 每台放电
-export const PER_MIN = 6; // 每台每分钟进 6 个满的、出 6 个空的
-export const WORK_MW = 0; // 能量枢纽放电不耗电（它在往电网送电）
-export const IDLE_MW = 0;
+// 每台放电多少 MW、每分钟进出几个、用电：数在 specs.js（网页后台一开就要）
+export const MW_PER = EXCHANGER_MW_PER;
+export const PER_MIN = EXCHANGER_PER_MIN;
+export const WORK_MW = EXCHANGER_WORK_MW;
+export const IDLE_MW = EXCHANGER_IDLE_MW;
 
 const DEFAULTS = { belt: 3, station: 'ils', pile: 4, power: 'tesla', zone: 'equator', warper: false, maxWidth: null, maxHeight: null, maxAspect: null };
 

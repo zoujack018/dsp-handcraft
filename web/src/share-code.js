@@ -226,14 +226,14 @@ const TIER_FIELDS = [
   ['labstack', [3, 5, 7, 9, 11, 13, 15], (v) => `labstack${v}`], // 两位数也不怕截断：截掉个位剩下的 1 不是认的值
 ];
 /** 不带值的设置词 */
-const BARE = ['fine', 'highlat', 'withwarper', 'nobeacon', 'anneal', 'norare'];
+const BARE = ['fine', 'highlat', 'withwarper', 'nobeacon', 'anneal', 'norare', 'rust'];
 /**
  * 目标以后的各段，按要紧程度排（链接从尾巴断，先丢不要紧的），每段最多一次。
  * 读的时候不认识的段跳过、接着读后面的（以后加了新设置，老页面读新链接只是少这一项）；先后不对、重复的也跳过
  */
 export const SHARE_KEYS = [
   'grid', 'tech', ...T2.machineWords, 'belt', ...TIER_FIELDS.map(([k]) => k),
-  'spray', 'fine', 'highlat', 'aspect', 'withwarper', 'nobeacon', 'anneal', 'pctsun', 'pctwind', 'norare', 'rareoff',
+  'spray', 'fine', 'highlat', 'aspect', 'withwarper', 'nobeacon', 'anneal', 'pctsun', 'pctwind', 'norare', 'rust', 'rareoff',
   'supply', 'alt',
 ];
 const RANK = new Map(SHARE_KEYS.map((k, i) => [k, i]));
@@ -293,6 +293,8 @@ function cleanGen(plan) {
     g.rare = plan.rare;
     g.rareOff = ids(plan.rareOff);
   }
+  // 「Rust 加速」（4.4.0 起，不在冻结的默认值表里）：只写开着的；关着、没写的读出来都不带这一项，打开的人照自己的设置
+  if (String(plan.rust) === '1') g.rust = '1';
   return g;
 }
 
@@ -339,6 +341,7 @@ function encodeV2(c, g) {
   if (g.lumino != null && g.lumino !== G.lumino) segs.push(`${Math.round(g.lumino * 100)}pctsun`);
   if (g.wind != null && g.wind !== G.wind) segs.push(`${g.wind}pctwind`);
   if (g.rare === false) segs.push('norare');
+  if (g.rust === '1') segs.push('rust');
   if (g.rareOff?.length) segs.push(['rareoff', ...g.rareOff.map(itemWord)].join('-'));
   if (c.ext.length) segs.push(['supply', ...[...c.ext].sort((a, b) => a - b).map(itemWord)].join('-'));
   const rest = [...recipes].sort((a, b) => a[0] - b[0]);
@@ -497,6 +500,7 @@ function decodeV2(code) {
   plan.grid = got.grid ?? null;
   plan.rare = !got.norare;
   plan.rareOff = got.rareOff ?? [];
+  if (got.rust) plan.rust = '1'; // 没写的不带：打开的人照自己的设置（老链接都没有这一项）
   // 一塔一物写的是几带（满载模式是几座）
   plan.targets = amounts.map(([id, n]) => (plan.tower ? (plan.full ? { id, rate: n, stations: n } : { id, rate: n, belts: n }) : { id, rate: n }));
   return plan;
@@ -505,7 +509,7 @@ function decodeV2(code) {
 /**
  * 计算器、生成器的方案（同 #plan= 的写法：targets [{ id, rate, belts?, stations? }]、ext、recipes、smelter / assembler / chemical / lab、belt、spray、sprayMode，
  * 生成器再加 beltless / tower / full、sorter、pile、pilertech、labstack、power、station、effort、lat、aspect、warper、beacon、fracengine、lumino、wind、
- * grid { cols, rows }、rare、rareOff）→ 短码。
+ * grid { cols, rows }、rare、rareOff、rust（「Rust 加速」，'1' 才写））→ 短码。
  * 只写和默认不一样的；方案里没有的设置不写也不比（计算器的方案只有设备、带、增产剂）。没有合法目标返回 null，编出来超过 MAX_LEN、
  * 一塔一物的几带 / 满载的几座超过 SHARE_LIMITS 也返回 null（页面分享不带方案的地址）。
  * 一塔一物（tower）时目标写几带（满载 full 时写几座），不看 rate；满载只在一塔一物时有意义，别的排法不写。

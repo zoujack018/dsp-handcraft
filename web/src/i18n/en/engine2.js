@@ -206,7 +206,7 @@ export default {
   '行利用率 {0}%，低于 {1}%': 'Row space utilization {0}%, below {1}%',
   '{0} 处上下两侧分拣器在同一列': '{0} spots with top and bottom sorters in the same column',
   '{0}#{1} 的取料分拣器在所有出料点上游，拿不到货': '{0}#{1}: the pick-up sorter is upstream of every output point and gets nothing',
-  '{0} 的「{1}」从侧面出，1 根 1 格长的分拣器不够快（每台需 {2}/分），换更快的分拣器': '{0}: "{1}" leaves from the side, and one sorter of length 1 is too slow ({2}/min needed per machine). Use faster sorters',
+  '{0} 的「{1}」从侧面出，1 根 {2} 格长的分拣器不够快（每台需 {3}/分），换更快的分拣器': '{0}: "{1}" leaves from the side, and one sorter of length {2} is too slow ({3}/min needed per machine). Use faster sorters',
   '{0} 的喷涂空当被分拣器或工厂堵住': '{0}: the spray gap is blocked by a sorter or factory',
   '{0} 个工厂/分拣器离任何能放供电设施的地方都太远': '{0} factories/sorters are too far from any spot for a power building',
 

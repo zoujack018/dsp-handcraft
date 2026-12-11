@@ -1,12 +1,11 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
 import { fromStr, toStr } from '../vendor/codec/parser.js';
-import { RECIPES, ITEMS, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, SLOT_DEPTH, latZone, narrowestEW, widestEW, LAT_BANDS } from '../gamedata.js';
-import { POWER, powerReach } from '../plan/power.js';
+import { RECIPES, ITEMS, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg } from '../gamedata.js';
 import { latitudeClashes, buildBoxClashes, solidOf, solidsMeet, ballMeets, beltsNear } from './latitude.js';
 import { yawOf, turnYaw, colliderBox, boxesOverlap, inBox, BOX_EPS as EPS } from '../rules/geometry.js';
 import { STATION_PORT_AT, GUESSED_PORTS } from '../rules/station.js';
-import { beltHitsPower, inDiskBand, padByYaw } from '../rules/power.js';
+import { POWER, powerReach, beltHitsPower, inDiskBand, padByYaw } from '../rules/power.js';
 import { slopesCross } from '../rules/belts.js';
 import { PILER_OVER, beltHitsPiler } from '../rules/piler.js';
 import { COATER_HEADROOM, beltHitsCoater } from '../rules/coater.js';
@@ -34,7 +33,7 @@ for (const id of [2302, 2315, 2319, 2303, 2304, 2305, 2318, 2309, 2317, 2901, 29
       slot[no] = [pt.dx, pt.dy];
     }
   Object.assign(slot, f.slotPos ?? {}); // 研究站、对撞机：规划器不用的槽位也认（玩家手搓的蓝图里会用）
-  BODY[id] = { slot, kind: f.kind };
+  BODY[id] = { slot, kind: f.kind, exact: !!f.slotPos }; // exact：槽位是游戏里的真实位置（slotPos），否则侧面槽在 ±1 格、游戏里是 ±SIDE_SLOT
 }
 // 储物仓、储液罐、物流配送器的口位、碰撞体、叠层高度在 gamedata.js（STORE_BODY 等，来由见那里）
 const SMALL_BOX = 2101;
@@ -251,6 +250,41 @@ function sorterTilt(s, B, ew = NARROW_EW) {
 }
 
 /**
+ * 分拣器两头跨几格（游戏 BuildTool_BlueprintPaste 分拣器那段、PlanetGrid.CalcSegmentsAcross，game-rules 第 64 条）：工厂、仓那头贴图时吸到槽位上，
+ * 槽位离中心的米数固定；带子那头留在格子上；跨的格数按当地格宽算（东西向是格宽 ew 倍，南北向不变），高差按每 0.2 m 一格并进去。
+ * 一头接带子时不到 0.88 格、两头都接带子不到 0.8、两头都接建筑不到 1.451 报「太近」，所以东西向的短分拣器离赤道越远越容易「太近」。
+ * slotAt(建筑, 槽号) 给槽位相对建筑中心的 [dx, dy]（转过朝向的；不知道给 null）。
+ * 返回 { equator, narrow（东西向格宽取 ew 时）, min（门槛）}；不是顺着一条轴的返回 null
+ */
+function sorterSpan(s, B, ew = NARROW_EW, slotAt = () => null) {
+  const [p0, p1] = s.localOffset;
+  const ends = [
+    [p0, B[s.inputObjIdx]],
+    [p1, B[s.outputObjIdx]],
+  ];
+  const ax = Math.abs(p1.x - p0.x) >= Math.abs(p1.y - p0.y) ? 'x' : 'y';
+  if (Math.abs(ax === 'x' ? p1.y - p0.y : p1.x - p0.x) > 0.5) return null;
+  // 每头沿轴的位置写成「格 × 格宽 + 米」：带子那头 g 格、0 米；工厂那头工厂中心 g 格、加槽位离中心的米数（三列工厂侧面写在 1 格，真实是 SLOT_DEPTH）
+  const at = ends.map(([q, o], i) => {
+    if (!o || isBelt(o.itemId)) return { belt: true, g: q[ax], m: 0 };
+    const c = o.localOffset[0][ax];
+    // 工厂那头贴图时吸到槽位：知道槽位的按槽位（无带流里写的位置和槽位对不上），不知道的按写的
+    const off = slotAt(o, i === 0 ? s.inputFromSlot : s.outputToSlot);
+    let d = off ? off[ax === 'x' ? 0 : 1] : q[ax] - c;
+    if (SLOT_DEPTH[o.itemId] != null && Math.abs(Math.abs(d) - 1) < 0.02) d = Math.sign(d) * SLOT_DEPTH[o.itemId];
+    return { belt: false, g: c, m: d * CELL_M };
+  });
+  const min = at[0].belt && at[1].belt ? 0.8 : !at[0].belt && !at[1].belt ? 1.451 : 0.88;
+  const rise = (Math.abs(p1.z - p0.z) * LEVEL_M) / 0.2;
+  const across = (k) => {
+    const w = CELL_M * (ax === 'x' ? k : 1);
+    const len = Math.abs((at[1].g - at[0].g) * w + at[1].m - at[0].m) / w;
+    return Math.hypot(len, rise);
+  };
+  return { equator: across(1), narrow: across(ew), min };
+}
+
+/**
  * 多区域蓝图（跨线蓝图）按区查：每个区拆成一张单区蓝图（区里的坐标本来就从区的左下角算），各按那个区的纬度带查（zones[i]，同 checkBlueprint 的 opt.zone，
  * 可以是 latZone 的 key 或 crossBands 给的一条带），错和提醒前面写是哪个区。连到别的区的建筑记一条错（跨线的无带蓝图两边各是一条完整的线，不该有）。
  * 返回同 checkBlueprint：{ ok, errors, warnings, stats: { areas: [每个区的 stats] } }
@@ -414,7 +448,9 @@ function crossGeo(bp, line, who) {
   const ll = (b) => {
     const a = b.areaIndex ?? 0;
     const o = b.localOffset[0];
-    return { a, lat: (a === 0 ? row - Hs + o.y + 0.5 : row + o.y + 0.5) * ROW_RAD, lon: ((o.x + 0.5) * 2 * Math.PI) / cells[a] };
+    // 经度：两区的起点同一条经线，第 x 列就是起点往东 x 格（游戏 BlueprintUtils 贴图时也不加半格，game-rules 第 66 条；
+    // 各区加半格的话两区的格宽不一样，线北整体会往东偏半格之差，46.8° 那条线约 0.18 m）。纬度两区一起挪半行，相对位置不变，照旧
+    return { a, lat: (a === 0 ? row - Hs + o.y + 0.5 : row + o.y + 0.5) * ROW_RAD, lon: (o.x * 2 * Math.PI) / cells[a] };
   };
   const at = (b) => {
     const { lat, lon } = ll(b);
@@ -950,6 +986,7 @@ export function checkBlueprint(str, opt = {}) {
   // 4. 分拣器几何：直线、长度 1~3、端点落在所连对象上、槽位与位置一致、不太斜
   const spans = []; // 每根分拣器占的一条（见下面）
   const steepSorters = []; // 赤道上不超过 24°、东西向最窄的格上会超过的
+  const closeSorters = []; // 赤道上够长、东西向最窄的格上跨不够的（sorterSpan）
   for (const s of sorters) {
     const [p0, p1] = s.localOffset;
     const dx = p1.x - p0.x;
@@ -994,6 +1031,19 @@ export function checkBlueprint(str, opt = {}) {
       if (tilt.equator > SORTER_MAX_TILT) err(`分拣器 ${s.index} 太斜：两头高差 ${+tilt.dz.toFixed(3)} 层、${tilt.equator.toFixed(1)}° > ${SORTER_MAX_TILT}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）`);
       else if (tilt.narrow > SORTER_MAX_TILT) steepSorters.push(s.index);
     }
+    // 太近：两头跨的格数按当地格宽算，东西向的短分拣器离赤道越远越短（sorterSpan，游戏代码，game-rules 第 64 条）。赤道上就不够的报错；
+    // 按纬度区查时那区最窄的格上不够的也报错（贴图全有或全无，一根整张贴不下），不给区时只提醒
+    const span = sorterSpan(s, B, zone?.ew, (o, slot) => {
+      const t = BODY[o.itemId]?.slot[slot] ?? (isBox(o.itemId) ? BOX_SLOT[o.itemId]?.[slot] : null);
+      return t ? turn(o, t) : null;
+    });
+    if (span) {
+      if (span.equator < span.min) err(`分拣器 ${s.index} 太近：两头只跨 ${span.equator.toFixed(2)} 格（游戏要 ${span.min}）`);
+      else if (span.narrow < span.min) {
+        if (zone) err(`分拣器 ${s.index} 在${zone.name}最窄的格上太近：两头只跨 ${span.narrow.toFixed(2)} 格（游戏要 ${span.min}，东西向的格子变窄、槽位的米数不变）`);
+        else closeSorters.push(s.index);
+      }
+    }
     // 分拣器占的一条：顺着它的方向从一头到另一头（两头都算），横向各 0.25 格；free 是不接在工厂、仓上的那几头（接带子、接站、悬空的）
     const vertical = Math.abs(dx) <= 0.01;
     const W = 0.25 - 1e-6;
@@ -1001,10 +1051,23 @@ export function checkBlueprint(str, opt = {}) {
     const free = [[p0, B[s.inputObjIdx]], [p1, B[s.outputObjIdx]]].filter(([, o]) => !onBody(o)).map(([q]) => q);
     // 落在所连带子那一格上的那头（顺着分拣器的坐标）：无带流里隔空连远处带子的不算
     const onBelt = [[p0, B[s.inputObjIdx]], [p1, B[s.outputObjIdx]]].filter(([q, o]) => o && isBelt(o.itemId) && Math.abs(P(o).x - q.x) <= 0.45 && Math.abs(P(o).y - q.y) <= 0.45).map(([q]) => (vertical ? q.y : q.x));
+    // 贴到游戏里这根中线横向在哪（game-rules 第 62 条）：接工厂、仓的那头吸到槽位上、整根跟着平移，记工厂中心 c 和槽位真实偏移 s（赤道格）；
+    // 三列工厂侧面槽写在 ±1 格、游戏里在 ±SIDE_SLOT。两头都不接工厂、仓的照写的位置（c 是它，s 0）
+    let lat = null;
+    for (const [q, o] of [[p0, B[s.inputObjIdx]], [p1, B[s.outputObjIdx]]]) {
+      if (!onBody(o)) continue;
+      const c = vertical ? P(o).x : P(o).y;
+      let d = (vertical ? q.x : q.y) - c;
+      if (BODY[o.itemId] && !BODY[o.itemId].exact && Math.abs(Math.abs(d) - 1) < 0.01) d = Math.sign(d) * SIDE_SLOT;
+      lat = { c, s: d };
+      break;
+    }
+    lat ??= { c: vertical ? p0.x : p0.y, s: 0 };
     spans.push(vertical
-      ? { idx: s.index, v: true, free, onBelt, x0: p0.x - W, x1: p0.x + W, y0: Math.min(p0.y, p1.y), y1: Math.max(p0.y, p1.y), z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) }
-      : { idx: s.index, v: false, free, onBelt, x0: Math.min(p0.x, p1.x), x1: Math.max(p0.x, p1.x), y0: p0.y - W, y1: p0.y + W, z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) });
+      ? { idx: s.index, v: true, free, onBelt, lat, x0: p0.x - W, x1: p0.x + W, y0: Math.min(p0.y, p1.y), y1: Math.max(p0.y, p1.y), z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) }
+      : { idx: s.index, v: false, free, onBelt, lat, x0: Math.min(p0.x, p1.x), x1: Math.max(p0.x, p1.x), y0: p0.y - W, y1: p0.y + W, z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) });
   }
+  if (closeSorters.length) warnings.push(`有 ${closeSorters.length} 根东西向的分拣器在赤道上够长，离赤道远、东西向的格子变窄（或整张转 90° 贴）时两头跨的格数不够，游戏报「太近」、整张贴不下（如分拣器 ${closeSorters.slice(0, 3).join('、')}；游戏代码，game-rules 第 64 条）`);
   if (steepSorters.length) warnings.push(`有 ${steepSorters.length} 根分拣器接在高处的带子上，赤道上不超过 ${SORTER_MAX_TILT}°，离赤道远、东西向的格子变窄（或整张转 90° 贴）时可能太斜贴不上（如分拣器 ${steepSorters.slice(0, 3).join('、')}；实测低纬度 D1 D4 D6 D11 D13 变红）`);
   // 同一列上的两根竖直分拣器：占的格子有重叠（接到同一格带子或交叉）就会碰撞；各接各的带子、哪怕端点上下紧挨或中间隔着带子
   // 都没问题（实测，game-rules 第 1 条）。同一格带子上并排、x 错开 0.8 格的两根（对撞机 1/2 号、6/7 号槽都落在同一格）不碰撞，
@@ -1013,18 +1076,24 @@ export function checkBlueprint(str, opt = {}) {
   // 一横一竖的：一根接带子那头（不接工厂的那头）离另一根（中线，含两头）不到 0.5 格才算（无带流里出货分拣器的带子那头和旁边一台侧面
   // 进货分拣器的带子那头只差 0.2 格，用户 2026/12/05 实测撞 b22；接带子那头离上面一台侧面进货分拣器的机器那头 0.22 格，实测撞 a17）；
   // 两根都在工厂那头挨着（制造台角上的 5 号、6 号槽）不算，实测能用的无带蓝图里到处是。
-  // 同向的两根从两边伸到带子上（南边那根北头、北边那根南头都落在所连的带子上），接到同一行或交错过去：横向错开不到 SORTER_FACE_GAP
-  // 也算撞（用户 2026/12/09 实测错开 0.605 的撞了，game-rules 第 62 条，推断的界）；错开 0.8 左右的（研究站夹带 0.796、同一边并排 0.8）不算。
+  // 同向的两根从两边伸到带子上（南边那根北头、北边那根南头都落在所连的带子上），接到同一行或交错过去：贴到游戏里两根中线（跟着槽位平移以后，
+  // span.lat）在任何格宽下近于 SORTER_FACE_GAP 算撞（gamedata.js 的 faceTooClose；用户 2026/12/09 实测写的错开 0.605 的撞了，
+  // 真实只差约 0.40 格，game-rules 第 62 条，界是推断的；12/11 那一对单独摘出来贴又能贴，这条界偏严）；研究站夹带 0.796、同一边并排 0.8 不算。
+  // 以前还并上「写的错开不到 0.75 格」，12/11 实测对撞机 −1.6 槽对制造台中间槽（写的 0.6，真实 0.75 m）能贴，去掉了。
   // 撞了返回横向错开的格数和那一行，不撞返回 null
   const faceGap = (a, b) => {
     if (a.v !== b.v || !a.onBelt.length || !b.onBelt.length) return null;
     const d = a.v ? Math.abs(a.x0 - b.x0) : Math.abs(a.y0 - b.y0);
-    if (d >= SORTER_FACE_GAP || a.z0 >= b.z1 + 0.5 || b.z0 >= a.z1 + 0.5) return null;
+    if (d >= 1.5 || a.z0 >= b.z1 + 0.5 || b.z0 >= a.z1 + 0.5) return null;
+    const [L, R] = (a.v ? a.x0 <= b.x0 : a.y0 <= b.y0) ? [a, b] : [b, a];
+    if (!faceTooClose(L.lat.c, L.lat.s, R.lat.c, R.lat.s)) return null;
     const [lo, hi] = a.v ? ['y0', 'y1'] : ['x0', 'x1'];
     const [s, n] = a[lo] <= b[lo] ? [a, b] : [b, a];
     if (!(s[lo] < n[lo] - 0.05 && s[hi] < n[hi] - 0.05 && n[lo] <= s[hi] + 1e-6)) return null;
     if (!s.onBelt.some((q) => Math.abs(q - s[hi]) < 0.01) || !n.onBelt.some((q) => Math.abs(q - n[lo]) < 0.01)) return null;
-    return { d, at: Math.round(s[hi]) };
+    // 贴下去最近隔多少米（格宽取 FACE_EW 两头）
+    const m = Math.min(...FACE_EW.map((k) => Math.abs((R.lat.c - L.lat.c) * k + R.lat.s - L.lat.s))) * CELL_M;
+    return { d, m, at: Math.round(s[hi]) };
   };
   // 按 1 格见方的桶找邻居
   const grid = new Map();
@@ -1045,7 +1114,7 @@ export function checkBlueprint(str, opt = {}) {
             const f = faceGap(a, b);
             if (!f) continue;
             b.seen = a.idx;
-            err(`分拣器 ${b.idx} 与 ${a.idx} 从两边伸到 ${a.v ? 'y' : 'x'}=${f.at} 的带子，${a.v ? '东西' : '南北'}只错开 ${+f.d.toFixed(3)} 格（不到 ${SORTER_FACE_GAP}），会碰撞`);
+            err(`分拣器 ${b.idx} 与 ${a.idx} 从两边伸到 ${a.v ? 'y' : 'x'}=${f.at} 的带子，${a.v ? '东西' : '南北'}写的错开 ${+f.d.toFixed(3)} 格，贴下去跟着槽位挪、最近只隔 ${f.m.toFixed(2)} m（两根要 ${(SORTER_FACE_GAP * CELL_M).toFixed(2)} m），会碰撞`);
             continue;
           }
           b.seen = a.idx;
@@ -1318,6 +1387,9 @@ export function checkBlueprint(str, opt = {}) {
     warnings.push(...warnNear);
     // 供电设施之间的最小间距（实测，gamedata.js 的 powerGap）。两座配电站按顶盘（game-rules 第 41 条）：东西、南北都不到 6 格的任何纬度都碰，
     // 记错；东西隔 6 的赤道上能放、离赤道远了会碰，记提醒（规划器要南北隔 6 或东西隔 7，gamedata.js 的 powerApart）
+    let poleFar = null; // 不按区查时离赤道远了不够 3.5 m 的最早那对
+    let poleFarN = 0;
+    const poleRows = bp.areas.length === 1 ? bp.areas[0].size.y : bp.dragBoxSize.y;
     for (let i = 0; i < nodes.length; i++)
       for (let j = i + 1; j < nodes.length; j++) {
         const [a, b] = [nodes[i], nodes[j]];
@@ -1331,7 +1403,15 @@ export function checkBlueprint(str, opt = {}) {
         }
         const g = powerGap(a.itemId, b.itemId);
         if (dx * dx + dy * dy < g * g - 1e-9) err(`${who} 离得太近（中心至少隔 ${+g.toFixed(2)} 格）`);
+        // 两根电线杆之间 3.5 m（game-rules 第 41 条，12/11 实测）：按纬度区查时按那区最窄的格记错；不按区时赤道上都不够记错，离赤道远了不够的攒成一条提醒
+        else if (!poleApart(dx, dy, zone ? zoneEw : 1)) err(`${who} 离得太近（${zone ? `按${zone.name}最窄的格` : '赤道上'}不到 ${POLE_M} m，游戏要求电线杆之间至少 ${POLE_M} m，整张贴不上）`);
+        else if (!zone) {
+          const deg = poleFailDeg(dx, dy, poleRows);
+          if (deg != null && (!poleFar || deg < poleFar.deg)) poleFar = { deg, who, dx, dy };
+          if (deg != null) poleFarN++;
+        }
       }
+    if (poleFar) warnings.push(`${poleFarN} 对电线杆离赤道远了不到 ${POLE_M} m：约 ${poleFar.deg}° 往北贴不上（比如${poleFar.who}，东西隔 ${poleFar.dx}、南北隔 ${poleFar.dy}）`);
     // 覆盖、连通：按纬度区查时东西向的格比赤道宽（powerEw），按椭圆判
     const covered = (pt) => nodes.some((n) => (powerEw * (P(n).x - pt.x)) ** 2 + (P(n).y - pt.y) ** 2 <= SPEC.get(n.itemId).cover ** 2);
     for (const f of factories) if (!covered(P(f))) err(`工厂 ${f.index} 不在供电范围内`);

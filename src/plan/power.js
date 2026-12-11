@@ -2,7 +2,7 @@
 //
 // 要覆盖的不只是工厂：分拣器也耗电，看取料的那一头（蓝图里它的第一个坐标，game-rules 第 33 条）。传送带不耗电。
 // 覆盖：工厂/分拣器的中心点在覆盖半径以内就算接通（实测，game-rules 第 9 条）；半径、连接距离按官方米数在赤道上折成格子
-// （一格 1.2566 m），比实测略小或一致，不另扣余量（COVER_MARGIN、LINK_MARGIN）。游戏按球面上的直线距离判，东西向的格宽随纬度变：
+// （一格 1.2566 m），比实测略小或一致，不另扣余量（rules/power.js 的 COVER_MARGIN、LINK_MARGIN）。游戏按球面上的直线距离判，东西向的格宽随纬度变：
 // 赤道带往北每条带的南沿都比赤道宽（最多 1.14 倍），所以按纬度区排、跨线的块，覆盖和连接都按椭圆 (ex·dx)² + dy² ≤ r² 判，
 // ex 取这张图能碰到的最宽的格（powerScale）；不按纬度区排时 ex = 1，同赤道。
 //
@@ -13,25 +13,16 @@
 //   卫星配电站不进物流站身外那 1 格碰撞圈（gamedata.js 的 STATION_CLEAR，按 9×9 算）；电力感应塔可以贴着站身（实测 D4）。
 //   布局里找不到时，在外沿加一条地，取加得少的一边。
 // 选址是集合覆盖：贪心每次挑能新覆盖最多目标的位置，最后倒序删掉多余的；设施之间超出连接距离时，在两群之间补一座中继。
-import { STATION_CLEAR, STATION_EW, powerCells, powerApart, powerHugs, substationPad, slotPoint, zonePowerPad, diskReach, stationEwX, widestEW } from '../gamedata.js';
+import { STATION_CLEAR, STATION_EW, powerCells, powerApart, powerHugs, substationPad, slotPoint, zonePowerPad, diskReach, stationEwX, widestEW, latZone } from '../gamedata.js';
 import { portRays, zoneEw } from './layout/shared.js';
-import { chainTiles } from '../emit/blueprint.js';
-import { inDiskBand } from '../rules/power.js';
+import { chainTiles } from '../model/layout.js';
+import { inDiskBand, POWER, powerReach } from '../rules/power.js';
 import { STATION_PORTS } from '../rules/station.js';
 import { WORK } from './work.js';
 
-export const CELL_M = 1.2566;
-export const POWER = {
-  tesla: { name: '电力感应塔', itemId: 2201, model: 44, size: 1, cover: 10, link: 22 },
-  substation: { name: '卫星配电站', itemId: 2212, model: 68, size: 3, cover: 26, link: 53 },
-};
-export const COVER_MARGIN = 0; // 覆盖：已实测，按中心点判，不扣余量
-export const LINK_MARGIN = 0; // 连接：实测 17 格通、18 格不通，和 22 m ÷ 1.2566 = 17.5 一致，不扣（东西向的格宽见 powerScale）
-/** 覆盖半径与连接距离（格） */
-export function powerReach(type, { cellM = CELL_M, coverMargin = COVER_MARGIN, linkMargin = LINK_MARGIN } = {}) {
-  const s = POWER[type];
-  return { cover: s.cover / cellM - coverMargin, link: s.link / cellM - linkMargin };
-}
+// 旧路径：供电设施的数和覆盖半径现在在 rules/power.js，格宽 CELL_M 在 gamedata.js
+export { POWER, COVER_MARGIN, LINK_MARGIN, powerReach } from '../rules/power.js';
+export { CELL_M } from '../gamedata.js';
 
 const ROW_RAD = (2 * Math.PI) / 1000; // 一行 0.36°
 const ONE = [1, 1];
@@ -186,7 +177,7 @@ function mark(L, rowGaps, power, occ, T, skipStubs = false, keepStubs = null) {
         if (l.kind === 'in' || l.kind === 'out') {
           if (l.stub) cells(skipStubs && !keepStubs?.has(part.leg) ? l.stub.slice(0, STUB_KEEP) : l.stub);
           if (l.kind === 'in' && l.pre) cells(l.pre);
-          if (!l.direct) add(l.edge, l.py);
+          if (!l.direct && l.seam == null) add(l.edge, l.py);
         }
         cells(l.cells);
         continue;
@@ -275,8 +266,31 @@ const SIDES = ['left', 'right', 'bottom', 'top'];
 /** 设施中心在 (x, y) 时实际占的格子，以及离中心最远几格（ring） */
 const cellsOf = (spec, x, y) => powerCells(spec.itemId, x, y);
 const ringOf = (spec) => (spec.size - 1) / 2;
-/** 同类设施两座能不能这样放（gamedata.js 的 powerApart）：塔之间中心直线距离不小于 2√2；两座配电站要南北隔 6 或东西隔 7（顶盘，第 41 条） */
-export const apart = (spec, a, b) => powerApart(spec.itemId, spec.itemId, a.x - b.x, a.y - b.y);
+/**
+ * 同类设施两座能不能这样放（gamedata.js 的 powerApart）：塔之间中心直线距离不小于 2√2，还要按要贴的纬度够 3.5 m（k 是 poleScale）；
+ * 两座配电站要南北隔 6 或东西隔 7（顶盘，第 41 条）
+ */
+export const apart = (spec, a, b, k = null) => powerApart(spec.itemId, spec.itemId, a.x - b.x, a.y - b.y, k);
+const apartAt = apart;
+/**
+ * 两根电线杆之间 3.5 m 按的格宽（gamedata.js 的 poleApart，game-rules 第 41 条）：返回 [kx, ky]，东西向那一维是能贴到的最窄的格，另一维 1。
+ * 按纬度区排时取那区最窄的格（组带的 latEw，或 opt.zone）；跨线的一块（opt.ew 是 { line, side, cells }）取那块最北那行。
+ * 都没有是 null（照赤道，和只按 2√2 一样：网页选「赤道」时有带产线不按区排，只保证赤道附近，同别的间距）。
+ * opt.ewAxis 'y'：布局排完整张转 90°（竖排），东西向是布局的 y
+ */
+export function poleScale(L, opt = {}) {
+  const ews = [];
+  const z = zoneEw(L);
+  if (z != null) ews.push(z);
+  const e = opt.ew;
+  if (e && typeof e === 'object') {
+    const H = opt.ewAxis === 'y' ? L.width : L.height;
+    ews.push((Math.cos((e.side === 'south' ? e.line : e.line + H) * ROW_RAD) * 1000) / e.cells);
+  } else if (opt.zone) ews.push(latZone(opt.zone).ew);
+  if (!ews.length) return null;
+  const ew = Math.min(1, ...ews);
+  return opt.ewAxis === 'y' ? [1, ew] : [ew, 1];
+}
 
 /** 外沿加地后的范围：x ∈ [x0, x1)，y ∈ [y0, y1) */
 const bounds = (W, H, ext) => ({ x0: -ext.left, x1: W + ext.right, y0: -ext.bottom, y1: H + ext.top });
@@ -462,6 +476,8 @@ export function placePower(L, type, opt = {}) {
   const { cover, link } = powerReach(type, opt);
   const [kx, ky] = powerScale(type, L, opt);
   const d2 = (a, b) => (kx * (a.x - b.x)) ** 2 + (ky * (a.y - b.y)) ** 2; // 覆盖、连接按它和半径的平方比（powerScale）
+  const pk = poleScale(L, opt);
+  const apart = (s, a, b) => apartAt(s, a, b, pk); // 按要贴的纬度够 3.5 m
   const { occ, targets } = occupancy(L, { ...opt, power: spec.itemId });
   if (spec.itemId === 2212) markDisk(L, occ, !!opt.skipStubs, opt.keepStubs ?? null); // 顶盘那一圈让开 4.18~5.27 层的带子
   const W = L.width;
@@ -758,6 +774,8 @@ export function fitPlacement(L, type, nodes, opt = {}) {
   const { cover, link } = powerReach(type, opt);
   const [kx, ky] = powerScale(type, L, opt, false); // 原样用，不往外加地
   const d2 = (a, b) => (kx * (a.x - b.x)) ** 2 + (ky * (a.y - b.y)) ** 2;
+  const pk = poleScale(L, opt);
+  const apart = (s, a, b) => apartAt(s, a, b, pk);
   const { occ, targets } = occupancy(L, { ...opt, power: spec.itemId });
   if (spec.itemId === 2212) markDisk(L, occ); // 和 placePower 一样，顶盘那一圈有 4.18~5.27 层的带子就不能原样用
   const blocked = portBlocks(L);

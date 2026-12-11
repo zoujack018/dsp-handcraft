@@ -1,0 +1,19 @@
+# 给网页和 Node 的 wasm 入口：JS 帮手线程的搜索活（search、cands）和单线程驱动的 optimize 交给 Rust 跑。说明在 src/lib.rs 开头
+[package]
+name = "wasm"
+edition.workspace = true
+version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+# 编出来是 dsp_engine.wasm（tools/rust/build-wasm.mjs 抄成 rust/pkg/dsp-engine.wasm）；rlib 给本机的测试用
+name = "dsp_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+golden = { path = "../golden" }
+model = { path = "../model" }
+plan = { path = "../plan" }
+indexmap.workspace = true
