@@ -4,7 +4,7 @@ import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE } from './drawing.js';
 import { createViewer } from './viewer.js';
 import { readHandoff, readDefs, OPTION_KEYS, shareAllowed } from './handoff.js';
-import { fileNameOf, imageAllowed, wireLinkShare, wireImageMenu, wireImageButtons, pageLink } from './share-image.js';
+import { fileNameOf, imageAllowed, wireLinkShare, wireImageMenu, pageLink } from './share-image.js';
 import { encodeShare, decodeShare } from './share-code.js';
 import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
@@ -1685,7 +1685,6 @@ function setBusy(on, mode = 'plan') {
   $('progress').hidden = !on;
   $('cancel').hidden = !on;
   $('like').disabled = on || likedThis; // 搜索中点不了赞
-  syncImageTools();
   $('progress').classList.remove('slow');
   $('progress-bar').style.width = '0';
   resetPreview();
@@ -2240,7 +2239,6 @@ function show(d) {
   $('copy').textContent = '复制蓝图';
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
-  syncImageTools(); // 图纸右上角的复制图片、存为文件露出来
   $('bp-meta').textContent = `${$('bp').value.length.toLocaleString()} 字符`;
 }
 
@@ -2360,7 +2358,6 @@ function showFlat(data, keepView = false) {
   $('copy').textContent = '复制蓝图';
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
-  syncImageTools(); // 图纸右上角的复制图片、存为文件露出来
   zoneStale();
   $('notes').closest('.panel').hidden = true; // 无带蓝图不报规则警告（DSQ 的槽位写法、隔空连带子是无带流本来的样子），逐条的进控制台
   fillFlatPorts();
@@ -3300,7 +3297,7 @@ $('copy').addEventListener('click', async () => {
   }, 2000);
 });
 $('copy-top').addEventListener('click', () => $('copy').click());
-// 「存为文件」（图纸右上角的下载圆按钮、右键菜单那项，share-image.js 的 wireImageButtons、wireImageMenu 调）：把复制出来的那一串原样存成 .txt
+// 「存为文件」（图纸上点右键那个小菜单的一项，share-image.js 的 wireImageMenu 调）：把复制出来的那一串原样存成 .txt
 // （游戏的蓝图文件夹认这个，预览器「打开文件」也能读），在浏览器里生成，不经过服务器。文件名照图纸标题（产物和产量）；
 // 无带蓝图拖过的同复制，照拖到的地方重出一张再存。存了返回 true；还没有蓝图字符串、重出失败（状态栏写一条）返回 false
 async function saveBlueprintFile() {
@@ -3524,8 +3521,9 @@ const goalsOut = () =>
 window.dsphcGoals = () => goalsOut().map(({ t, ...g }) => g);
 
 // ---------- 右上角「分享」：分享这一页的链接，带上目标和设置的短码（share-image.js 的 wireLinkShare；蓝图、配置都不存服务器）。
-// 图纸上点右键、图纸右上角的圆按钮：复制图纸上现在这张图的图片，上面写目标和大小，右下角写网址；存为文件（saveBlueprintFile）（wireImageMenu、wireImageButtons）。
-// 嵌在别的网页里（DSQ、被 iframe 包着）、别的网站上的副本没有分享、右键菜单和复制图片，只留存为文件的圆按钮 ----------
+// 图纸上点右键：复制图纸上现在这张图的图片，上面写目标和大小，右下角写网址；存为文件（saveBlueprintFile）（wireImageMenu）。
+// 图纸右上角原来的复制图片、存为文件两个圆按钮拿掉了（用户 12/11「两边都去掉」，手机上已有「复制蓝图」）；#image-tools 留在模板里给预览器用，生成器一直藏着。
+// 嵌在别的网页里（DSQ、被 iframe 包着）、别的网站上的副本没有分享、右键菜单和复制图片 ----------
 function framed() {
   try {
     return window.top !== window;
@@ -3576,12 +3574,6 @@ function shareLink() {
 const onShare = (detail) => events.send('share', { seq: detail === 'image' ? shownSeq || null : null, detail });
 wireLinkShare($('share-btn'), onShare, shareLink);
 if (imageAllowed(location, framed())) wireImageMenu($('drawing'), shareImageArgs, onShare, saveBlueprintFile);
-else $('image-tools').querySelector('[data-image="copy"]').hidden = true;
-wireImageButtons($('image-tools'), shareImageArgs, onShare, saveBlueprintFile);
-/** 图纸右上角复制图片、存为文件的圆按钮：出了图（「复制蓝图」出来时）才有，正在排布、没有图纸时藏起来 */
-function syncImageTools() {
-  $('image-tools').hidden = !shareImageArgs();
-}
 
 // ---------- 从别的网页带过来的方案（地址里的 #plan=，见 handoff.js） ----------
 // 目标、配方、设备先填好；外部供应是物品 ID，等物品列表到了换成名字，再按建议补齐（需要原油精炼厂等的中间产物），然后自动排一次

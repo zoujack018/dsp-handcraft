@@ -1967,7 +1967,7 @@ function resultLine(r, w) {
 }
 function renderResults() {
   $('results').innerHTML = search.results
-    .map((r) => `<li><button type="button" data-seed="${r.seed}"${r.seed === state.seed && r.starCount === state.starCount ? ' aria-current="true"' : ''}><b>${pad8(r.seed)}</b><span class="r-line">${esc(r.line)}</span><span class="r-ok">符合</span></button></li>`) // 手机上只写种子号和绿色「符合」（用户 12/11），电脑上写要点
+    .map((r) => `<li><button type="button" data-seed="${r.seed}"${r.seed === state.seed && r.starCount === state.starCount ? ' aria-current="true"' : ''}><b>${pad8(r.seed)}</b><span class="r-line">${esc(r.line)}</span><span class="r-ok">符合</span></button></li>`) // 只写种子号和绿色「符合」（用户 12/11），要点那段藏着（seed.template.html 的 .r-line）
     .join('');
 }
 $('results').addEventListener('click', (e) => {

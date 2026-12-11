@@ -139,13 +139,160 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g; // 文字里唯一认的标记：[文字](网址)
 /** hrefs：要换的链接地址 { 原地址: 换成 }（本地 web/dist 那份的预览器、种子查找器在生成器旁边，「../」要换成 generator.html） */
 const rich = (s, hrefs = {}) => esc(s).replace(LINK, (_, text, href) => `<a href="${hrefs[href] ?? href}"${/^https?:/.test(href) ? ' target="_blank" rel="noopener"' : ''}>${text}</a>`);
-const plain = (s) => s.replace(LINK, '$1');
+const plain = (s, lang) => (isTable(s) ? tableText(s, lang) : s.replace(LINK, '$1'));
+// 游戏机制页的一段答案可以是一张表：{ head: [列名…], rows: [[行名, 数…]…], show? }，格子里是字（可带链接）。
+// 网页按 tableKind 画成表格、条形图或清单（规则和出处见 docs/tables.md），Markdown 副本和结构化数据一行写一项。
+// rows 里的分组：一格的行 ['熔炉'] 是一组的开头、带组名；空行 [] 只空开不写名字（照三线表的做法，组和组之间留空，不加线）
+const isTable = (p) => typeof p === 'object' && p !== null && Array.isArray(p.rows);
+const isMark = (r) => r.length < 2;
+const bodyRows = (t) => t.rows.filter((r) => !isMark(r));
+const unlink = (c) => String(c).replace(LINK, '$1');
+// 表头「耗电（MW）」「Power (MW)」拆成名字和单位：一行写成一句、清单里，单位跟着数走
+const splitHead = (h) => {
+  const m = unlink(h).match(/^(.*?)\s*[（(]([^（）()]+)[）)]$/);
+  return m ? { label: m[1], unit: m[2] } : { label: unlink(h), unit: '' };
+};
+const withUnit = (v, unit) => (!unit || v === '—' ? v : unit === 'x' ? `${v}x` : `${v} ${unit}`);
+const cjk = (lang) => !LANGS[lang].sep;
+// 一行写成一句：「电弧熔炉：速度 1 倍，耗电 0.36 MW」，列名和单位跟着每个数走，读的人（和模型）只看这一行也不会认错
+// cell：格子里的字怎么写（结构化数据去掉链接，Markdown 副本写全链接）
+const rowText = (t, r, lang, cell = unlink) => {
+  const heads = t.head.map(splitHead);
+  const vals = r.slice(1).map((c, i) => (c === '—' ? '' : `${heads[i + 1].label} ${withUnit(cell(c), heads[i + 1].unit)}`)).filter(Boolean);
+  return `${cell(r[0])}${cjk(lang) ? '：' : ': '}${vals.join(cjk(lang) ? '，' : ', ')}`;
+};
+// 表摊成一行字（结构化数据用）
+const tableText = (t, lang) => bodyRows(t).map((r) => rowText(t, r, lang)).join(cjk(lang) ? '；' : '; ');
+// 右对齐、等宽的格：一个数或一段范围，前面可带约 / about / ~，后面可带单位
+const NUM_CELL = /^(约|約|about|~)?\s*[\d,.]+(\s*[~–-]\s*[\d,.]+)?\s*(左右|%|[kMG]?[JW]|个|個|次|发|發)?$/; // 約、個、發：繁体页（faq.js 整份按字形转过）
+// 能比大小的数那列（同单位、最大最小差不到 1000 倍）：格子带一段比例（--a 起、--b 止，0~1；有范围的列，单个数是一个点），
+// 表格里画成尺寸线，代替名字和数之间那排引导点；只是装饰，读屏和抓取的看不到。比不了的表照样画引导点
+const UNIT = { '': 1, k: 1e3, M: 1e6, G: 1e9 };
+const cellNum = (c) => {
+  const m = unlink(c).match(/^(?:约|約|about|~)?\s*([\d.,]+)(?:\s*[~–-]\s*([\d.,]+))?\s*(?:左右)?\s*([kMG]?)(?:[JW]|%|个|個|次|发|發)?$/);
+  if (!m) return null;
+  const n = (x) => Number(x.replace(/,/g, '')) * UNIT[m[3]];
+  return [n(m[1]), n(m[2] ?? m[1])];
+};
+// 只画第一列能比的（用户 12/11：一行两条线太挤），别的数照常写
+const barCols = (t) => {
+  const cols = [];
+  for (let i = 1; i < t.head.length; i++) {
+    const v = bodyRows(t).map((r) => cellNum(r[i]));
+    if (v.some((x) => !x)) continue;
+    const max = Math.max(...v.map((x) => x[1]));
+    const min = Math.min(...v.map((x) => x[0]).filter((x) => x > 0));
+    if (!(max > 0) || max / min > 1000) continue;
+    const ranged = v.some((x) => x[0] !== x[1]);
+    cols.push({ i, ranged, v: v.map(([a, b]) => [ranged ? a / max : 0, b / max].map((x) => Math.round(x * 1000) / 1000)) });
+  }
+  return cols.slice(0, 1);
+};
+// 三种呈现怎么挑（docs/tables.md）：格子里有字或超过三列 → 清单；只有一列数、能比、不是范围 → 条形图；别的 → 表格
+export const TABLE_KINDS = ['table', 'bars', 'list'];
+export const tableKind = (t) => {
+  if (t.show) return t.show;
+  if (t.head.length > 3 || bodyRows(t).some((r) => r.slice(1).some((c) => c !== '—' && !NUM_CELL.test(unlink(c))))) return 'list';
+  const b = barCols(t)[0];
+  return t.head.length === 2 && b && !b.ranged ? 'bars' : 'table';
+};
+// 一列全是数时按小数点对齐（照 booktabs 的做法）：小数位少的格在数后面补空，等宽字一位一个 ch（1.5 后补一位，和 0.75 的点对齐）
+const lastFrac = (c) => [...unlink(c).matchAll(/\d(\.\d+)?/g)].pop()?.[1]?.length ?? 0;
+const fracPads = (t) =>
+  t.head.map((_, i) => {
+    const rows = bodyRows(t);
+    if (!i || !rows.every((r) => NUM_CELL.test(r[i]))) return null;
+    const f = rows.map((r) => lastFrac(r[i]));
+    const most = Math.max(...f);
+    return f.map((x) => most - x);
+  });
+// 名字前的游戏图标：按中文行名找物品（别的语言用中文同一行的名字，见 tipIcons）；找不到就空着。只给人认，alt 为空
+const ICON_ALIAS = { 满的蓄电器: '蓄电器（满）', 氢燃料棒: '液氢燃料棒', '氢、重氢': '氢' };
+let itemByName;
+const iconOf = (zhName) => {
+  itemByName ??= Object.fromEntries(VANILLA.items.map((x) => [x.Name.replace(/\s/g, ''), x]));
+  const x = itemByName[(ICON_ALIAS[zhName] ?? zhName).replace(/\s/g, '')];
+  return x && ICON_FILES.has(`${x.IconName}.png`) ? x.IconName : null;
+};
+// 一张表每行的图标（分组行是 null）；没有一行有图标就整张不留位
+const tipIcons = (zhTable, t) => {
+  if (!zhTable || zhTable.rows.length !== t.rows.length) return null;
+  const icons = zhTable.rows.map((r) => (isMark(r) ? null : iconOf(r[0])));
+  return icons.some(Boolean) ? icons : null;
+};
+const iconHtml = (icons, j, up) => (!icons ? '' : icons[j] ? `<img class="ic" src="${up}icons/${icons[j]}.png" alt="" width="18" height="18" loading="lazy">` : '<i class="ic"></i>');
+// 表格、条形图：<table>，组名一行（scope="rowgroup"），只空开的组下一行带 g。
+// 表格：格子里的字包一层 span，引导点画在格子底上、span 用底色盖住字后面那段；画尺寸线的格子线和数一起放进 .bv（线占剩下的宽）。
+// 条形图：数那格一条实心条（从零起，长短照最大的那个），数写在条尾
+const gridHtml = (t, kind, icons, up) => {
+  const bc = kind === 'table' ? barCols(t) : [];
+  const pads = kind === 'table' ? fracPads(t) : [];
+  const bars = kind === 'bars' ? barCols(t)[0] : null;
+  const cell = (c, i, j) => {
+    if (bars && i === bars.i) return `<td class="bk"><span class="fill" style="--w:${bars.v[j][1]}" aria-hidden="true"></span><span>${rich(c)}</span></td>`;
+    const b = bc.find((x) => x.i === i);
+    const pad = pads[i]?.[j] ? `<i class="dp" style="--dp:${pads[i][j]}"></i>` : '';
+    const inner = b ? `<div class="bv"><span class="bar" style="--a:${b.v[j][0]};--b:${b.v[j][1]}" aria-hidden="true"></span><span>${rich(c)}${pad}</span></div>` : `<span>${rich(c)}${pad}</span>`;
+    return `<td${NUM_CELL.test(c) ? ' class="n"' : ''}>${inner}</td>`;
+  };
+  let j = 0;
+  let gap = false;
+  const tr = (r, k) => {
+    if (isMark(r)) {
+      gap = !r.length;
+      return r.length ? `<tr class="gh"><th colspan="${t.head.length}" scope="rowgroup">${rich(r[0])}</th></tr>` : '';
+    }
+    const html = `<tr${gap ? ' class="g"' : ''}><th scope="row"><span>${iconHtml(icons, k, up)}${rich(r[0])}</span></th>${r.slice(1).map((c, i) => cell(c, i + 1, j)).join('')}</tr>`;
+    j++;
+    gap = false;
+    return html;
+  };
+  const cls = kind === 'bars' ? 'bars' : bc.length ? 'cmp' : '';
+  return (
+    `<div class="scroll"><table${cls ? ` class="${cls}"` : ''}>` +
+    `<thead><tr>${t.head.map((h, i) => `<th scope="col"${i && !(bars && i === bars.i) ? ' class="n"' : ''}>${rich(h)}</th>`).join('')}</tr></thead>` +
+    `<tbody>${t.rows.map(tr).join('')}</tbody>` +
+    '</table></div>'
+  );
+};
+// 清单：一项一行，每个值带列名（单位跟着数）；值是字的，列名和值上下排在名字下面。组名单独一行
+const listHtml = (t, icons, up) => {
+  const heads = t.head.map(splitHead);
+  const words = bodyRows(t).some((r) => r.slice(1).some((c) => c !== '—' && !NUM_CELL.test(unlink(c))));
+  const one = t.head.length === 2 && !words;
+  const groups = [{ name: '', items: [] }];
+  t.rows.forEach((r, k) => {
+    if (isMark(r)) return groups.push({ name: r[0] ?? '', items: [] });
+    const vals = r.slice(1).map((c, i) => (c === '—' ? '' : `<span class="kv"><small>${rich(heads[i + 1].label)}</small><b>${rich(withUnit(c, heads[i + 1].unit))}</b></span>`)).join('');
+    groups.at(-1).items.push(`<li><span class="nm">${iconHtml(icons, k, up)}${rich(r[0])}</span><span class="vs">${vals}</span></li>`);
+  });
+  const cls = ['kvl', words ? 'tx' : '', one ? 'one' : ''].filter(Boolean).join(' ');
+  return groups.filter((g) => g.name || g.items.length).map((g) => `${g.name ? `<p class="gh">${rich(g.name)}</p>` : ''}<ul class="${cls}">${g.items.join('')}</ul>`).join('');
+};
+const tableHtml = (t, icons, up) => (tableKind(t) === 'list' ? listHtml(t, icons, up) : gridHtml(t, tableKind(t), icons, up));
+// 一条的答案：表和它前面那句（表题）包进 <figure>，表题是 <figcaption>，读网页的模型也知道这句是哪张表的
+const answersHtml = (x, zhItem, up) => {
+  const zhTables = zhItem?.a.filter(isTable) ?? [];
+  const out = [];
+  let k = 0;
+  for (let i = 0; i < x.a.length; i++) {
+    const p = x.a[i];
+    if (!isTable(p) && !isTable(x.a[i + 1])) {
+      out.push(`<p>${rich(p)}</p>`);
+      continue;
+    }
+    const cap = isTable(p) ? '' : `<figcaption>${rich(p)}</figcaption>`;
+    const t = isTable(p) ? p : x.a[++i];
+    out.push(`<figure class="t-${tableKind(t)}">${cap}${tableHtml(t, tipIcons(zhTables[k++], t), up)}</figure>`);
+  }
+  return out.join('');
+};
 /** FAQPage 结构化数据（一问一答，链接只留文字） */
 const faqLd = (items, lang) => ({
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
   inLanguage: LANGS[lang].hreflang,
-  mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a.map(plain).join(LANGS[lang].sep) } })),
+  mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a.map((p) => plain(p, lang) + (isTable(p) ? (LANGS[lang].sep ? '.' : '。') : '')).join(LANGS[lang].sep) } })),
 });
 const tipItems = (lang) => TIPS[lang].groups.flatMap((g) => g.items);
 const ldScript = (ld) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
@@ -404,6 +551,8 @@ function sidePage(lang, page, { t, css = '', ld = [], go = [], chips, body, scri
  */
 export function tipsPage(lang) {
   const t = TIPS[lang];
+  const zhTip = Object.fromEntries(tipItems('zh').map((x) => [x.id, x]));
+  const up = toRoot(lang, 1);
   const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
   return sidePage(lang, 'tips', {
     t,
@@ -418,7 +567,7 @@ export function tipsPage(lang) {
       '<main>',
       ...t.groups.flatMap((g) => [
         `<section id="${g.id}"><h2>${esc(g.title)}</h2>`,
-        ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${x.a.map((p) => `<p>${rich(p)}</p>`).join('')}</article>`),
+        ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${answersHtml(x, zhTip[x.id], up)}</article>`),
         '</section>',
       ]),
       askBlock(lang),
@@ -453,6 +602,8 @@ const TIPS_ASK =
 // 游戏机制那一页的样式。浅色：页头同生成器图纸的深蓝（#112f52，带一层很淡的格子），正文同生成器左栏的浅底；深色同生成器的中性灰。
 // 强调色（浅色蓝、深色橙）只给：页头之外的去生成器按钮、目录里正读到的那条、正文里的链接；关键数用正文色，不上强调色
 // 页头（.top）样子同 12/10 以前；这一页那条链接加亮、下面一道线（.tab-ink 换页时滑过去，同工具页），点了的那条下面长载入线（.is-going）。样式字符串里不写中文注释（会印进繁体、英文页）
+// 表格的行名（tbody th）放不下时换行：英文名长，不换行会把整张表撑宽、数挤出框外（4.4.2 审查查出）；中文名短，各宽度照旧一行。
+// 样式里别写中文注释：会原样进繁体页（繁体页不能有简体专有字，测试查）
 const TIPS_CSS = `
 :root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
   --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
@@ -527,6 +678,60 @@ article:last-child { border-bottom: 0; padding-bottom: 0; }
 .q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
 h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
 p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
 article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
 .dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
@@ -693,6 +898,17 @@ const mdText = (s, pagePath) => s.replace(LINK, (_, text, href) => `[${text}](${
 const colon = (lang) => (lang === 'zh' ? '：' : ': ');
 /** Markdown 副本的开头：标题、导语、网页版的网址（p 是这一页的地址） */
 const mdHead = (lang, t, p) => [`# ${t.name}`, '', ...t.lead.flatMap((x) => [mdText(x, p), '']), `${MT[lang].html}${colon(lang)}${SITE}${p}`, ''];
+/** 答案里的表在 Markdown 副本里一行写一项（「- 电弧熔炉：速度 1 倍，耗电 0.36 MW」），组名单独一行、前面空一行（不然会接进上一项）。
+ * 不写成 Markdown 表：每行带着列名和单位，模型只摘到一行也不会认错数（docs/tables.md） */
+const tableMd = (t, p, lang) => {
+  const cell = (c) => mdText(String(c), p);
+  const out = [];
+  for (const r of t.rows) {
+    if (!isMark(r)) out.push(`- ${rowText(t, r, lang, cell)}`);
+    else if (r.length) out.push(...(out.length ? [''] : []), `${cell(r[0])}${colon(lang)}`);
+  }
+  return out.join('\n');
+};
 /** 游戏机制页的 Markdown 副本（tips/index.md） */
 export function tipsMarkdown(lang) {
   const t = TIPS[lang];
@@ -702,7 +918,7 @@ export function tipsMarkdown(lang) {
     ...t.groups.flatMap((g) => [
       `## ${g.title}`,
       '',
-      ...g.items.flatMap((x) => [`### ${x.q}`, '', ...(x.key ? [`${MT[lang].key}${colon(lang)}${x.key}`, ''] : []), ...x.a.flatMap((a) => [mdText(a, p), ''])]),
+      ...g.items.flatMap((x) => [`### ${x.q}`, '', ...(x.key ? [`${MT[lang].key}${colon(lang)}${x.key}`, ''] : []), ...x.a.flatMap((a) => [isTable(a) ? tableMd(a, p, lang) : mdText(a, p), ''])]),
     ]),
   ].join('\n');
 }

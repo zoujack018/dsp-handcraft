@@ -110,7 +110,9 @@ html[data-theme="dark"] .find-go:not(:disabled):hover { background: #f5a052; }
 .results b { flex: none; width: 72px; font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
 .results button[aria-current="true"] b { color: var(--accent); }
 .results span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.results .r-ok { display: none; } /* 手机上才写「符合」（下面手机那段） */
+/* 找到的种子：只写种子号和绿色「符合」，不写要点（用户 12/11 先说手机上太长超出屏幕，后来电脑上也要一样） */
+.results .r-line { display: none; }
+.results .r-ok { flex: none; font-weight: 500; color: var(--ok); }
 .find-warn { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--warn); } /* 条件太难找的提醒（seed-app.js 的 renderWarn） */
 
 /* ---------- 星图（满天星紫的图纸，黑夜同生成器的中性黑）和右边的卡片 ---------- */
@@ -417,9 +419,6 @@ html:not(:lang(zh)) .sum-card { grid-template-columns: 16px fit-content(104px) m
   /* 星图连同下面 1 / 6 / 12 / ∞ 那排（43 高）比一屏矮 210：刚打开（页头还在）时底下露出图例和选中那颗星的名字，看得出下面还有，手指在星图外也好上下滑（用户 12/11 嫌一整屏太大） */
   .seed-main .starmap:not(.is-pinned, .is-full) { height: auto; }
   .seed-main .starmap:not(.is-pinned, .is-full) .map { /* 全屏（is-full 浏览器全屏、is-pinned 钉满屏）照旧星图撑满 */ flex: none; height: calc(100dvh - 56px - 8px - 43px - 210px - env(safe-area-inset-bottom)); min-height: 300px; }
-  /* 找到的种子：只写种子号和绿色「符合」，不写要点（用户 12/11：太长超出屏幕） */
-  .results .r-line { display: none; }
-  .results .r-ok { display: inline; flex: none; font-weight: 500; color: var(--ok); }
   /* 底部栏：三格一样宽 */
   .sp-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
   .sp-nav [data-sp] { position: relative; display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; padding: 0 4px; font: inherit; color: var(--text-3); background: transparent; border: 0; cursor: pointer; }

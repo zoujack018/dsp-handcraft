@@ -34,7 +34,7 @@ You can box-select a whole area. For Conveyor Belts, hold Shift to upgrade a who
 
 The building and everything inside it go back to your Inventory. Half-finished materials in a factory are returned too.
 
-What does not fit in your Inventory goes to the matching slot in the Logistics List. If that is full too, it drops on the ground. Items on the ground do not vanish. Walk close and you pick them up.
+What does not fit in your Inventory goes to the matching slot in the Logistics List. If that is full too, it drops on the ground. Items on the ground do not vanish (Dark Fog drops do). Walk close and you pick them up.
 
 Depots and Logistics Stations often hold a lot. A pop-up asks before you dismantle them. Tip: free up Inventory space before dismantling.
 
@@ -59,6 +59,20 @@ On land you can build without it. The building flattens high ground by itself an
 Foundation can also be painted and decorated. Terrain can be restored, and the Foundation you used is returned.
 
 Tip: only lay Foundation when you expand onto water or low ground, or when you want it to look nice.
+
+### How much Soil Pile do Foundation and filling a Dark Fog base pit cost?
+
+Key number: 100,000
+
+It depends on the height difference. Cutting high ground gives Soil Pile back; filling low ground costs it. For the same height, cutting gives back 2 times what filling costs.
+
+The bigger the height difference, the wider the ring around it that gets leveled too. So laying Foundation on water or in a deep pit costs a lot of Soil Pile.
+
+Filling the pit left by a Dark Fog ground base (the Core Driller): 100,000 Soil Pile, plus the soil to level a ring around it. The “Refill Core Driller” button’s tooltip shows how much.
+
+Spraying Foundation with Proliferator saves Soil Pile (inferred, not tested): with all Mk.III Foundation, filling costs only 80%, and a pit only 80,000.
+
+Restore Terrain gets no discount. The Foundation used comes back, but without Proliferator.
 
 ### Why does my Sorter not pick anything up?
 
@@ -102,15 +116,24 @@ Tip: fill the fuel before takeoff and turn on "Auto Fuel Replenish".
 
 Key number: 12×
 
-Better fuel refills core energy faster. Counting Coal as 1×: Hydrogen 2×, Hydrogen Fuel Rod 3×, Deuteron Fuel Rod 4×, Antimatter Fuel Rod 6×, Strange Annihilation Fuel Rod 12×.
+Better fuel refills core energy faster. Counting Coal as 1x:
 
-Intermediate items burn too: Fire Ice 1.4×, Energetic Graphite 1.5×, Proliferator Mk.III 2.5×, Crystal Explosive Unit 3×.
+- Coal: Refill 1x
+- Energy Shard: Refill 1.2x
+- Fire Ice: Refill 1.4x
+- Energetic Graphite: Refill 1.5x
+- Hydrogen: Refill 2x
+- Full Accumulator: Refill 2x
+- Proliferator Mk.III: Refill 2.5x
+- Hydrogen Fuel Rod: Refill 3x
+- Crystal Explosive Unit: Refill 3x
+- Deuteron Fuel Rod: Refill 4x
+- Antimatter Fuel Rod: Refill 6x
+- Strange Annihilation Fuel Rod: Refill 12x
 
-Log, Plant Fuel, Organic Crystal, Diamond, Graphene and Carbon Nanotube are below 1×, slower than Coal.
+Log, Plant Fuel, Organic Crystal, Diamond, Graphene and Carbon Nanotube are below 1x, slower than Coal.
 
-A full Accumulator also fits, at 2×, and you get an empty Accumulator back when it is used up.
-
-Energy Shard is 1.2×, and while it burns, hand-crafting is also 1.5× faster. Fuel sprayed with proliferator is a bit faster still.
+A used-up Accumulator comes back empty. While Energy Shard burns, hand-crafting is also 1.5x faster. Fuel sprayed with proliferator is a bit faster still.
 
 ### How fast can the mecha go, and how much energy can it store?
 
@@ -136,11 +159,25 @@ Pick a target in the Starmap and set “Navigate”. Arrows then guide you in sp
 
 First fly away from the planet, far enough above the ground to warp. Each warp uses 1 Space Warper. The mecha’s warper slot holds up to 20. Turn on auto-refill and it tops up from your inventory.
 
-Starting a warp and warping both use a lot of core energy. If energy drops below half, you drop out of warp. Fill the fuel before you go.
+Starting a warp and warping both use a lot of core energy. When the core is nearly empty, you drop out of warp. Fill the fuel before you go.
 
 Warp is slower close to a star or a planet. If you fly straight at a planet and get close, you drop out of warp.
 
 The Starmap shows about how long the trip takes.
+
+### Why can’t I warp after upgrading the Drive Engine?
+
+Key number: 16 MJ × AU
+
+To start a warp, you need 16 MJ of core energy for each 1 AU/s of max warp speed. If not, you get “Mecha energy too low. Can’t warp.”
+
+12 AU/s needs 192 MJ. Each Drive Engine level adds 3 AU/s, so the bar rises by 48 MJ. At max, 300 AU/s needs 4.8 GJ.
+
+Drive Engine level 4 needs Mecha Core level 4 (1.6 GJ) first, so when you first can warp, you have plenty.
+
+If you keep raising the Drive Engine but not the Mecha Core, warp stops working: with core level 4, from Drive Engine level 34 even a full core is not enough; with core level 5, from level 67. Max speed needs core level 6.
+
+A core that is not full can also fall below the bar. Warping drains energy the whole time: about 38 MW at 12 AU/s, about 960 MW at 300 AU/s.
 
 ### What if my mecha is destroyed?
 
@@ -154,7 +191,7 @@ If you do not have enough Metadata, you can choose "Continue in Sandbox Mode". B
 
 The Gauss Turret uses bullets. You can build it right on a Conveyor Belt, and one belt can feed a whole row of turrets. The Laser Turret needs no ammo, but it uses a lot of power.
 
-The Battlefield Analysis Base sends combat drones to guard your base. It also rebuilds destroyed buildings by itself.
+The Battlefield Analysis Base sends combat drones to guard your base. After you research Auto Reconstruction Marking, it also rebuilds destroyed buildings by itself.
 
 The Planetary Shield Generator only blocks damage coming from space. For targets in space, use Missile Turrets and Plasma Turrets.
 
@@ -178,13 +215,28 @@ For what every recipe makes per minute on each machine, see the [Recipe speed ta
 
 Key number: 0.75 / 1 / 1.5 / 3
 
-Smelters: Arc Smelter 1x, 0.36 MW; Plane Smelter 2x, 1.44 MW; Negentropy Smelter 3x, 2.88 MW.
+Speed counts 1x as the base. Power is at full load:
 
-Assemblers: Assembling Machine Mk.I 0.75x, 0.27 MW; Mk.II 1x, 0.54 MW; Mk.III 1.5x, 1.08 MW; Re-composing Assembler 3x, 2.7 MW.
+Smelters: 
+- Arc Smelter: Speed 1x, Power 0.36 MW
+- Plane Smelter: Speed 2x, Power 1.44 MW
+- Negentropy Smelter: Speed 3x, Power 2.88 MW
 
-Chemical Plant 1x, 0.72 MW; Quantum Chemical Plant 2x, 2.16 MW. Matrix Lab 1x, 0.48 MW; Self-evolution Lab 3x, 1.92 MW.
+Assemblers: 
+- Assembling Machine Mk.I: Speed 0.75x, Power 0.27 MW
+- Assembling Machine Mk.II: Speed 1x, Power 0.54 MW
+- Assembling Machine Mk.III: Speed 1.5x, Power 1.08 MW
+- Re-composing Assembler: Speed 3x, Power 2.7 MW
 
-Power is at full load. One Negentropy Smelter does the work of 3 Arc Smelters, but uses as much power as 8.
+Chemical plants: 
+- Chemical Plant: Speed 1x, Power 0.72 MW
+- Quantum Chemical Plant: Speed 2x, Power 2.16 MW
+
+Labs: 
+- Matrix Lab: Speed 1x, Power 0.48 MW
+- Self-evolution Lab: Speed 3x, Power 1.92 MW
+
+One Negentropy Smelter does the work of 3 Arc Smelters, but uses as much power as 8.
 
 Proliferator adds power use, for speedup and extra products alike: 1.3 times for Mk.I, 1.7 for Mk.II, 2.5 for Mk.III. A Negentropy Smelter on Mk.III uses 7.2 MW.
 
@@ -202,9 +254,14 @@ To get every step of a whole line at once, use the [Production Calculator](https
 
 Key number: 20 / 10 / 7.5 / 6 / 5 / 4
 
-Per Matrix Lab per minute: 20 Electromagnetic Matrix, 10 Energy Matrix, 7.5 Structure Matrix, 6 Information Matrix, 5 Gravity Matrix, 4 Universe Matrix.
+Per lab per minute:
 
-A Self-evolution Lab is 3x: 60, 30, 22.5, 18, 15, 12.
+- Electromagnetic Matrix: Matrix Lab 20, Self-evolution Lab 60
+- Energy Matrix: Matrix Lab 10, Self-evolution Lab 30
+- Structure Matrix: Matrix Lab 7.5, Self-evolution Lab 22.5
+- Information Matrix: Matrix Lab 6, Self-evolution Lab 18
+- Gravity Matrix: Matrix Lab 5, Self-evolution Lab 15
+- Universe Matrix: Matrix Lab 4, Self-evolution Lab 12
 
 Spray the inputs with Proliferator Mk.III in speed mode to double it again.
 
@@ -225,6 +282,24 @@ For research, a Self-evolution Lab is no faster than a Matrix Lab and uses 4 tim
 You can also buy a tech directly with Metadata, but only with Metadata collected in other saves. After you buy one, this save cannot earn 7 achievements (see the Achievements group).
 
 “Research Speed” adds 60 hash per second to every lab per level: 60 at the start, 240 at level 3, then 60 more per level, with no level cap.
+
+### How many matrices does it take to finish the game?
+
+Key number: about 50,000
+
+Only the techs needed to research “Mission Completed !”: 16,650 Electromagnetic Matrix, 14,050 Energy, 7,750 Structure, 2,750 Information, 5,500 Gravity and 4,000 Universe, about 50,000 in total.
+
+“Mission Completed !” alone takes 4,000 Universe Matrix.
+
+The three most expensive on the way: Universe Matrix, Dirac Inversion Mechanism and Planetary Ionosphere Utilization, 8,000 to 10,000 matrices each.
+
+Every lab tech in the Technologies tab, with Dyson Sphere Stress System at level 6: 88,810 Electromagnetic, 87,850 Energy, 57,120 Structure, 44,350 Information, 41,100 Gravity and 4,000 Universe, about 320,000 in total.
+
+These leave out the techs in the Upgrades tab.
+
+Extra research from sprayed matrices costs no matrices, so with everything sprayed with Mk.III you need about 80% of the above (inferred).
+
+Worked out from the game data, not tested in game.
 
 ### How much does a miner mine per minute?
 
@@ -264,6 +339,32 @@ Example: for 60 Electromagnetic Matrices per minute, work back to how many assem
 
 The extra machine will idle a bit. That is fine. Send any surplus to a storage or a logistics station to keep.
 
+### How do I use the Statistics Panel to see what is short?
+
+Key number: P
+
+Press P to open the Statistics Panel and go to the Production tab. Each item has a row with a Production Rate and a Consumption Rate.
+
+From 1 minute up to 100 hours, the numbers are the average per minute over that span. Only Total shows the overall count.
+
+If production plus imports is below consumption, that item is short. Sort by Consumption Descending and compare from the top down.
+
+Each row has buttons for Raw Material Statistics and Product Statistics. Raw materials keeps only its direct ingredients in the list, one step up; if it has several recipes, the ingredients of all of them are listed. Products works the same way downward. Click again to clear.
+
+Each row also shows how many of that item you have right now: in boxes, stations, on belts and inside machines, plus your inventory when you are inside the chosen area. Hover to see where.
+
+Reference Rate is worked out from the buildings you have at full speed. Machines not on a power grid are left out, and a power shortage does not lower it.
+
+Proliferator: once a machine has used sprayed input, it counts as sprayed from then on, at the best proliferator you have unlocked; speedup or extra products follows the current setting.
+
+If the real rate is far below the Reference Rate, machines are waiting for input, their output is blocked, power is short, or the Reference Rate counts more proliferator than you use.
+
+The stock count and Reference Rate are worked out when you open the panel or change the area, and then stay put. Left-click the refresh button next to them to work them out again, right-click to keep them live.
+
+At the top you can pick the area: the entire star cluster, the local planet, or any one star system or planet.
+
+Import Rate and Export Rate are what Logistics Vessels unload and load there. For a star system only ships from other systems count; for the entire star cluster both are 0.
+
 ### How do I go from hand-built to mass production?
 
 1. Hand-build a small working line first, and unlock the techs you need.
@@ -290,7 +391,7 @@ Drones use core energy on every leg. Upgrade “Energy Circuit” and “Mecha C
 
 You can paste a blueprint even if you lack some buildings. Once they are in your inventory, they are supplied to ghosts within 80 m of the mecha automatically.
 
-A Battlefield Analysis Base builds too. It uses the buildings in its own storage and its own drones to build nearby ghosts and repair destroyed buildings.
+A Battlefield Analysis Base builds too. It uses the buildings in its own storage and its own drones to build nearby ghosts and repair damaged buildings. After you research Auto Reconstruction Marking, it also rebuilds destroyed ones.
 
 ### How many Construction Drones can I have, and how fast are they?
 
@@ -412,6 +513,20 @@ For a recipe with several products, any one product that is full stops the whole
 
 “Insufficient power” slows it in proportion, and below 10% power it stops completely.
 
+### How much input does a factory stock up?
+
+Key number: 3 s
+
+It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2.
+
+Examples (approximate): for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10.
+
+With Proliferator on speedup it uses the faster speed and stocks a bit more; on extra products it does not change.
+
+A Sorter drops its whole stack in at once, so the real amount can be a bit more.
+
+A Matrix Lab doing research stocks 10 of each matrix. A lab making matrices mostly stocks 6 of each input.
+
 ### Why is my lab idle?
 
 The Matrix Lab must be set to research mode. All labs work on the first item in the queue together; you cannot pick one each.
@@ -428,7 +543,7 @@ Both stations must be on the same planet. For the same item, one is set to “Lo
 
 The sending station needs a free drone and power: 0.8 MJ per trip, plus 40 kJ per meter.
 
-The provider’s stock must be above drone capacity times “Min. Load of Drones”, which is 10% by default. The receiver must still have room in that slot.
+The provider’s stock must be above (drone capacity − 1) times “Min. Load of Drones”, which is 10% by default. The receiver must still have room in that slot.
 
 The distance must be within “Drone transport range”, which is the whole planet by default.
 
@@ -474,19 +589,19 @@ Stacking comes from Pile Sorters, Automatic Pilers or logistics station output; 
 
 Key number: level 3+
 
-Yes. A raised belt in a blueprint can pass over these buildings, at these lowest heights: Arc Smelter, single Matrix Lab and the Chemical Plant body at level 3 (the tower on the Chemical Plant's left side needs level 5), Assembling Machine Mk.III at about level 3.6, Tesla Tower at level 4.5, Depot Mk.I at level 2, and an Automatic Piler's own cell and the next cell downstream at level 2 (the upstream cell needs only level 1). A Satellite Substation has a top disc wider than its base: right above it you need level 5.5, and the ring 2 cells from its center sits under the disc, so belts there can go no higher than level 4. Belts can also pass over sorters.
+Yes. A raised belt in a blueprint can pass over these buildings, at these lowest heights:
 
-### Why does it say the slope is too steep?
+- Arc Smelter: Lowest level 3
+- Single Matrix Lab: Lowest level 3
+- Chemical Plant: Lowest level 3
+- Chemical Plant, tall-tower end: Lowest level 5
+- Assembling Machine Mk.III: Lowest level about 3.6
+- Tesla Tower: Lowest level 4.5
+- Depot Mk.I: Lowest level 2
+- Automatic Piler cell and the next cell downstream: Lowest level 2
+- Automatic Piler upstream cell: Lowest level 1
 
-Belts that rise straight up in place (vertical belts) and slopes that climb one level per cell both need the Super Magnetic Field Generator research, which lifts the belt slope limit. Without it, pasting such a blueprint fails with a slope-too-steep error. The Checks list for a generated blueprint says whether it uses either.
-
-### Can belts sit half a level up?
-
-Key number: 0.5 level
-
-Yes. When a blueprint is pasted, belt heights are used as stored, not rounded to whole levels, so a blueprint can hold belts at half levels: a one-cell ramp that lifts half a level over neighboring ground belts, or two belts stacked in one cell, both paste and carry items. When you drag a belt across another by hand, the game itself lifts that piece half a level.
-
-The game does not check belts in the same blueprint against each other: two belts crossing through the same cell still paste, they just clip. If you make blueprints yourself, keep two belts in one cell at least half a level apart.
+A Satellite Substation has a top disc wider than its base: right above it you need level 5.5, and the ring 2 cells from its center sits under the disc, so belts there can go no higher than level 4. Belts can also pass over sorters.
 
 ### How high can the belt at a logistics station port be?
 
@@ -518,7 +633,14 @@ When a sorter picks from a belt it takes the whole piece of cargo: if the cargo 
 
 Key number: 4 high
 
-That depends on the Pile Sorter Upgrade research: 1 high before any research, 2 at level 1, 3 at level 3 and 4 at level 5, so a Mk.III belt reaches 3,600, 5,400 or 7,200 per minute. When it drops an item, it also tops up nearby cargo of the same item to that height.
+That depends on the Pile Sorter Upgrade research:
+
+- None: Stack height 1, Mk.III belt per minute 1,800
+- Level 1: Stack height 2, Mk.III belt per minute 3,600
+- Level 3: Stack height 3, Mk.III belt per minute 5,400
+- Level 5: Stack height 4, Mk.III belt per minute 7,200
+
+When it drops an item, it also tops up nearby cargo of the same item to that height.
 
 How high a logistics station stacks its output is a different research, Station Integrated Logistics, and has nothing to do with Pile Sorters.
 
@@ -558,11 +680,18 @@ The proliferator belt just has to cross over the cell behind the coater. A dead 
 
 Key number: 2%
 
-The conversion chance is 1% without proliferator, 1.25% with Mk.I, 1.5% with Mk.II and 2% with Mk.III. Hydrogen flows through one Fractionator at up to about a fully stacked Mk.III belt, roughly 7,200 per minute, so with Mk.III one Fractionator makes about 144 Deuterium per minute. A 60-tower array makes about 8,640 per minute, exactly 60 × 7,200 × 2%.
+The conversion chance depends on the proliferator:
+
+- None: Chance 1%
+- Mk.I: Chance 1.25%
+- Mk.II: Chance 1.5%
+- Mk.III: Chance 2%
+
+Hydrogen flows through one Fractionator at up to about a fully stacked Mk.III belt, roughly 7,200 per minute, so with Mk.III one Fractionator makes about 144 Deuterium per minute. A 60-tower array makes about 8,640 per minute, exactly 60 × 7,200 × 2%.
 
 For the proliferator that feeds the coaters in an array, set that station slot to Demand: Logistics Drones and Interstellar Logistics Vessels do not deliver into a Supply slot.
 
-The bottom row of a Fractionator's window is the running total of products over items processed since it was built, which is its actual conversion rate.
+The bottom row of a Fractionator’s window is the running total of products over items processed since it was built, which is its actual conversion rate.
 
 ### How does a traffic monitor count?
 
@@ -598,9 +727,13 @@ There is one port on each side, and any port can be in or out. The 45 MW you see
 
 ### Can power buildings work as poles?
 
-Yes, they join the grid by themselves.
+Yes, they join the grid by themselves. How far they connect and power:
 
-Thermal Power Plant and Mini Fusion Power Plant: connect 11.75 m, power 4.5 m. Artificial Star: connect 15 m, power 5 m. Energy Exchanger: connect 15.5 m, power 7 m. Wind Turbine: connect 16.5 m, power 7.7 m.
+- Thermal Power Plant: Connect 11.75 m, Power 4.5 m
+- Mini Fusion Power Plant: Connect 11.75 m, Power 4.5 m
+- Artificial Star: Connect 15 m, Power 5 m
+- Energy Exchanger: Connect 15.5 m, Power 7 m
+- Wind Turbine: Connect 16.5 m, Power 7.7 m
 
 Solar Panels and Accumulators join the grid too, but do not power other buildings.
 
@@ -618,23 +751,58 @@ Each Wind Turbine makes 300 kW, times the planet's wind energy ratio.
 
 Key number: 72 MW
 
-Thermal Power Plant 2.16 MW, Mini Fusion Power Plant 15 MW, Artificial Star 72 MW; an Artificial Star burning Strange Annihilation Fuel Rods makes 144 MW.
+Full output per building:
 
-A Wind Turbine makes 300 kW times the planet’s wind power ratio.
+- Wind Turbine: Each 0.3 MW
+- Solar Panel: Each 0.36 MW
+- Thermal Power Plant: Each 2.16 MW
+- Mini Fusion Power Plant: Each 15 MW
+- Artificial Star: Each 72 MW
+- Artificial Star on Strange Annihilation Fuel Rods: Each 144 MW
 
-A Solar Panel makes 360 kW times the planet’s Solar Energy Ratio.
+A Wind Turbine is also multiplied by the planet’s wind power ratio, and a Solar Panel by its Solar Energy Ratio.
 
 Spraying fuel with proliferator adds more, see the Proliferator group.
+
+A Geothermal Power Station depends on where it sits: 0.1 to 1.3 times on lava, 3 to 6 times on a Dark Fog crater. See the next question.
+
+### Where can a Geothermal Power Station go, and where does it make the most power?
+
+Key number: 1.3x / 6x
+
+Only two places: on the lava of a Lava planet, or on the crater (Core Driller) left when a Dark Fog Planetary Base is destroyed. Anywhere else says “Must be built on lava”.
+
+On lava: 0.1 to 1.3 times its base output. The lower the ground around it, the more; nearby high ground or Foundation lowers it (inferred). Dark Fog buildings nearby also lower it, and right next to one it makes nothing.
+
+On a crater: 3 to 6 times, more for higher-level bases; a level 30 crater gives 6 times. It works on any planet (inferred), one station per crater.
+
+Before you can build on a crater, clear the rest of that base: all its Dark Fog buildings and units. Building on it fills the crater, so the base will not grow back.
+
+While placing, the cursor shows “Geothermal: xx%”. That is the multiplier, so pick the spot with the biggest number. Keep two stations at least 12 m apart.
 
 ### How much energy does each fuel give?
 
 Key number: 2.7 MJ
 
-Coal 2.7 MJ, Crude Oil 4.05 MJ, Refined Oil 4.5 MJ, Fire Ice 4.8 MJ, Energetic Graphite 6.75 MJ, Hydrogen and Deuterium 9 MJ.
+Energy in one of each fuel:
 
-Hydrogen Fuel Rod 54 MJ, Deuteron Fuel Rod 600 MJ, Antimatter Fuel Rod 7.2 GJ, Strange Annihilation Fuel Rod 72 GJ.
+Chemical fuels: 
+- Plant Fuel: Energy each 0.5 MJ
+- Log: Energy each 1.5 MJ
+- Organic Crystal: Energy each 1.8 MJ
+- Coal: Energy each 2.7 MJ
+- Energy Shard: Energy each 3.6 MJ
+- Crude Oil: Energy each 4.05 MJ
+- Refined Oil: Energy each 4.5 MJ
+- Fire Ice: Energy each 4.8 MJ
+- Energetic Graphite: Energy each 6.75 MJ
+- Hydrogen, Deuterium: Energy each 9 MJ
 
-Log 1.5 MJ, Plant Fuel 0.5 MJ, Organic Crystal 1.8 MJ, Energy Shard 3.6 MJ.
+Fuel rods: 
+- Hydrogen Fuel Rod: Energy each 54 MJ
+- Deuteron Fuel Rod: Energy each 600 MJ
+- Antimatter Fuel Rod: Energy each 7,200 MJ
+- Strange Annihilation Fuel Rod: Energy each 72,000 MJ
 
 One Thermal Power Plant burns per minute: 60 Coal, 36 Refined Oil, about 34 Fire Ice, 18 Hydrogen, 3 Hydrogen Fuel Rods.
 
@@ -644,17 +812,37 @@ A Thermal Power Plant burns all the chemical fuels above (Hydrogen Fuel Rod incl
 
 Key number: 12 MW
 
-Assembling Machine Mk.I 270 kW, Mk.II 540 kW, Mk.III 1.08 MW, Re-composing Assembler 2.7 MW.
+Power each building uses while working:
 
-Arc Smelter 360 kW, Plane Smelter 1.44 MW, Negentropy Smelter 2.88 MW.
+Assemblers: 
+- Assembling Machine Mk.I: Power 0.27 MW
+- Assembling Machine Mk.II: Power 0.54 MW
+- Assembling Machine Mk.III: Power 1.08 MW
+- Re-composing Assembler: Power 2.7 MW
 
-Chemical Plant 720 kW, Quantum Chemical Plant 2.16 MW, Oil Refinery 960 kW, Fractionator 720 kW.
+Smelters: 
+- Arc Smelter: Power 0.36 MW
+- Plane Smelter: Power 1.44 MW
+- Negentropy Smelter: Power 2.88 MW
 
-Mining Machine 420 kW, Advanced Mining Machine 2.94 MW (at 100% mining speed), Oil Extractor 840 kW, Water Pump 300 kW.
+Chemicals and refining: 
+- Chemical Plant: Power 0.72 MW
+- Quantum Chemical Plant: Power 2.16 MW
+- Oil Refinery: Power 0.96 MW
+- Fractionator: Power 0.72 MW
 
-Matrix Lab 480 kW, Self-evolution Lab 1.92 MW, Miniature Particle Collider 12 MW.
+Mining and pumping: 
+- Mining Machine: Power 0.42 MW
+- Advanced Mining Machine: Power 2.94 MW
+- Oil Extractor: Power 0.84 MW
+- Water Pump: Power 0.3 MW
 
-These are working figures. Idle buildings use much less. Proliferator adds more.
+Labs and collider: 
+- Matrix Lab: Power 0.48 MW
+- Self-evolution Lab: Power 1.92 MW
+- Miniature Particle Collider: Power 12 MW
+
+The Advanced Mining Machine figure is at 100% mining speed. Idle buildings use much less. Proliferator adds more.
 
 ### Luminosity or Solar Energy Ratio: what is the difference?
 
@@ -664,15 +852,31 @@ The Solar Energy Ratio is in the planet info and drives Solar Panels: each makes
 
 A Solar Panel only makes full power facing the star. Tilted away it makes less, facing away nothing. Around a whole planet it averages about 55% of full power.
 
-Luminosity is in the star info and drives the Dyson sphere: power from solar sails, nodes and shells is multiplied by it. High-luminosity stars are good for Dyson spheres.
+Luminosity is in the star info and drives the Dyson sphere: power from solar sails, nodes, frames and shells is multiplied by it. High-luminosity stars are good for Dyson spheres.
 
 A Ray Receiver takes power from the Dyson sphere, so it also follows the star’s luminosity.
 
-Luminosity shows for any star you click, no tech needed. A Dark Fog hive in the system lowers the Dyson sphere’s total output.
+Luminosity shows for any star you click, no tech needed. Photon Receivers in Dark Fog hives drain a little of the Dyson sphere’s power. A hive without them takes nothing.
 
 ### Does an Artificial Star save fuel at low demand?
 
 Yes. Fuel burns by the power actually delivered, not by full output.
+
+### Does a Thermal Power Plant burn fuel when wind and solar are enough?
+
+Key number: shared
+
+Yes. Every generator on the grid runs at the same share of its output. Wind and solar do not go first with thermal only filling the gap.
+
+If the grid uses half of what it can make right now, every generator runs at half: Wind Turbines, Solar Panels and Thermal Power Plants alike.
+
+Example: wind and solar can make 3 MW, one Thermal Power Plant 2.16 MW, and the grid uses about 2.6 MW. The plant runs at half and burns fuel at half its full rate, not zero (inferred from the game code).
+
+Fuel is used by the power actually made, so low output burns slowly. Mini Fusion Power Plants and Artificial Stars work the same way.
+
+While accumulators are not full, spare power charges them first, and the Thermal Power Plant burns more to do it.
+
+To stop it burning, remove it, cut it off the grid, or stop feeding it fuel. We found no setting that puts it last (inferred).
 
 ### How much power does an accumulator hold?
 
@@ -696,9 +900,43 @@ A Vertical Launching Silo launches 5 Small Carrier Rockets per minute. Sprayed, 
 
 A Solar Sail has a lifespan and disappears when it runs out. The lifespan comes from the Solar Sail Life tech, and the current value is in the Solar Sail’s item description.
 
-Dyson sphere nodes pull in sails that are about to expire. After about 4 minutes they become part of the shell, and no longer disappear.
+Dyson sphere nodes pull in sails that are about to expire. After 4 minutes they become part of the shell, and no longer disappear.
 
 The lifespan is 90 minutes at the start, and 150 minutes at “Solar Sail Life” level 6 (max).
+
+### Why do Solar Sails take so long to attach to the shell?
+
+Key number: 10/min
+
+Nodes pull sails in one at a time. A node only pulls when both are true: its own structure points are full, and its part of a connected shell is not finished yet.
+
+With frames but no shell, or with nodes not filled by rockets, not a single sail attaches, however many are in orbit.
+
+Each node only fills its own part of the shell and stops when that is done. It does not help other nodes (inferred).
+
+At the start each node pulls at most 10 sails per minute. “Solar Sail Attaching Speed” levels 1 to 6 make it 15, 30, 60, 120, 240 and 360.
+
+So how fast the shell fills depends on how many nodes can pull and on that tech’s level. Launching more sails does not speed it up.
+
+Which orbit a sail is on does not matter (inferred). A pulled sail lands on the shell 4 minutes later; the oldest launched sail goes first.
+
+The “Solar Sail Attaching Speed” shown in the stats is nodes that can pull times the speed per node. It does not check whether enough sails are in orbit.
+
+### How much power does one Solar Sail, one rocket or one shell cell make?
+
+Key number: 36 / 96 / 15 kW
+
+All numbers below are at luminosity 1. Multiply by the star’s luminosity.
+
+Solar Sail: 36 kW each while in orbit.
+
+Rocket: one Small Carrier Rocket adds 1 Structure Point to a node, and each point makes 96 kW. Once the node is full at 30 points (2.88 MW), rockets go to its frames, also 96 kW per point.
+
+Shell: power counts by Cell Point, 15 kW each. Each sail a node pulls in adds 1 Cell Point to the shell.
+
+So a sail drops from 36 kW to 15 kW when it joins the shell, but it no longer expires.
+
+Dark Fog hives in the system have Photon Receivers that drain power: each one cuts the total by 0.03% to 0.07%. The sphere (nodes, frames, shells) loses more than the swarm.
 
 ### Why can’t I place a node at a high latitude?
 
@@ -736,6 +974,20 @@ To use a lens you must first research Planetary Ionosphere Utilization.
 
 Tip: build on the side of a tidally locked planet that faces the star. The star never sets, so it runs at full speed all the time.
 
+### What is a Ray Receiver’s efficiency? What level of Ray Transmission Efficiency do I need?
+
+Key number: level 9
+
+With no upgrades: 30% when just built, and 58% once warmed up after about 20 minutes at full strength.
+
+It passes 85% (about 86%) only at “Ray Transmission Efficiency” level 9, fully warmed up. The tech has no cap, and each level raises it more.
+
+Efficiency only sets how much power it takes from the Dyson sphere: for the same output, higher efficiency takes less. Photons and power output do not change.
+
+The “Maximum efficiency” achievement needs 100 receivers at 85% or more, so you need at least level 9.
+
+The receiver’s panel shows its current efficiency.
+
 ### Why does the game lag after I build a Dyson sphere?
 
 Solar sails in every system are calculated on the graphics card each frame, even when you are not in that system. The more sails, the heavier it gets (sail count is the main cost, inferred from the game code).
@@ -768,6 +1020,22 @@ No. Neither the Interstellar nor the Planetary Logistics Station has sorter slot
 
 A Storage Tank needs no sorters: belts connect straight to its four sides, and when tanks are stacked, belts connect only to the bottom one. A Logistics Distributor sits on top of a depot (on the topmost one when depots are stacked) and serves that stack.
 
+### How far does a Logistics Distributor deliver?
+
+Key number: 40°
+
+Not by meters but by how much of the planet it covers, so planet size does not matter.
+
+At the start it reaches about 1/9 of the planet, centered on the distributor.
+
+“Distribution Range” levels: 1 covers a quarter of the planet, 2 a bit under half, 3 about two thirds, 4 about 90%, 5 the whole planet (the fractions are worked out from the angles).
+
+The tech shows angles: 40° at the start, then 60°, 80°, 110°, 140° and 180° after levels 1 to 5.
+
+The same range applies to deliveries to you and between distributors.
+
+A logistics station’s “Drone transport range” is a different setting.
+
 ### How much does a station slot hold?
 
 Key number: 5 × 10,000
@@ -797,6 +1065,20 @@ This number is for inventory and Depot slots. Logistics Stations store by count 
 A Supply slot only takes what belts bring in or what you put in by hand. Logistics Drones and Interstellar Logistics Vessels do not deliver into it, and may even carry its items away to other stations that ask for them.
 
 For items delivered from other stations, set the slot to Demand. That holds for local and interstellar alike.
+
+### Several stations supply the same item. Which one do drones take from first?
+
+Key number: Take turns
+
+Not the nearest, and not the one with the most stock. Any station within “Drone transport range” can be picked, far ones included.
+
+Each station keeps a list of the stations it pairs with, roughly in build order. To send a drone, it goes down the list from where it stopped last time, sends one drone to the first pair that works, and next time starts from the pair after that.
+
+So several providers take turns (inferred from the game code). Pairs are skipped when stock is below “Min. Load of Drones”, the receiver is full, or the distance is out of range.
+
+Both providers and receivers send drones: a receiver’s drones fly to the provider to pick up the goods.
+
+Interstellar Logistics Vessels do not pick by distance either. Pairs are split into tiers, high to low: Point-to-Point, Interstellar Routes, Group, then the rest. Within a tier they also take turns.
 
 ### How many warpers does a ship use per trip?
 
@@ -859,6 +1141,28 @@ Logistics Bot (from the Logistics Distributor): 6 m/s and 8 items per trip at th
 Logistics Carrier Engine has no level cap from level 7 on. Each level makes Drones, Vessels and Logistics Bots a bit faster again.
 
 Station Integrated Logistics only sets how many layers a station stacks on the belt when it outputs. It does not change what Drones and Vessels carry.
+
+### How much faster does each level of Logistics Carrier Engine make Logistics Drones?
+
+It makes drones fly faster and take off and land faster, so each round trip is shorter and the same drones make more trips per minute. It does not change how much a drone carries; that is Logistics Carrier Capacity.
+
+Flight speed: 8 m/s at the start; levels 1–6 give 9.6, 11.2, 13.6, 16, 19.2 and 22.4 m/s, so level 6 is 2.8 times the start. From level 7 there is no cap, and each level adds 4 m/s.
+
+Take-off and landing: 1.5 s each at the start, about 0.9 s each at level 6.
+
+Trips per minute at level 6: about 2.5 times the start for stations 100 m apart, about 2.7 times for roughly half the planet. The farther apart, the closer it gets to the 2.8 times flight speed.
+
+It also speeds up Logistics Bots, and from level 3 Interstellar Logistics Vessels too.
+
+### Do drones carry cargo on the way back?
+
+Yes, whenever they can.
+
+A receiver station sends its own drones to the provider to fetch. On the way out, if the other station also receives something this one provides, with stock above “Min. Load of Drones”, they carry it; otherwise they fly empty.
+
+A provider station’s drone, after unloading, loads anything the other station provides that its home station receives and brings it back. This leg ignores the minimum load: if the other station has stock, it loads.
+
+So when two stations each provide what the other needs, drones fly empty less often.
 
 ### How do I send goods to another planet?
 
@@ -949,6 +1253,26 @@ You can stack 3 at the start. Researching Vertical Construction allows more, up 
 Only the lowest lab can take sorters. Feed matrices and inputs from the bottom, and they pass up on their own. Products pass down, and you take them from the bottom.
 
 The whole stack can only do one research or one recipe.
+
+### How many Depots or Storage Tanks can I stack?
+
+Key number: 2 ~ 8 levels
+
+Vertical Construction adds levels. Depots and Storage Tanks stack 2 high at the start, plus 1 per level of the tech. Splitters follow the same limit.
+
+Matrix Labs use the same tech but count separately: 3 at the start, plus 2 per level. How high each level lets you stack:
+
+- Start: Depot, Storage Tank 2, Matrix Lab 3
+- Level 1: Depot, Storage Tank 3, Matrix Lab 5
+- Level 2: Depot, Storage Tank 4, Matrix Lab 7
+- Level 3: Depot, Storage Tank 5, Matrix Lab 9
+- Level 4: Depot, Storage Tank 6, Matrix Lab 11
+- Level 5: Depot, Storage Tank 7, Matrix Lab 13
+- Level 6 (max): Depot, Storage Tank 8, Matrix Lab 15
+
+Going over shows “Max vertical height reached”. When pasting a blueprint, levels above the limit cannot be placed either.
+
+To see the current limit, look at “Vertical Layers” in the Technology Tree: its three rows are Conveyor Belt, Depot / Splitter, and Lab.
 
 ## Beltless blueprints
 
@@ -1060,11 +1384,18 @@ Key number: 0.2 ~ 2.7
 
 The luminosity is in the star info. A Dyson sphere’s power is multiplied by it. The birth star is about 1.
 
-Brightest: Blue Giant 1.6–2.7, O-type 2.0–2.5, B-type 1.4–2.0.
-
-Middle: A-type 1.1–1.4, F-type about 1.1, G-type about 1, K-type about 0.9, M-type about 0.85, Red Giant 0.8–1.1.
-
-Dimmest: Neutron Star 0.6–0.8, White Dwarf 0.3–0.5, Black Hole about 0.2.
+- Blue Giant: Luminosity 1.6–2.7
+- O-type: Luminosity 2.0–2.5
+- B-type: Luminosity 1.4–2.0
+- A-type: Luminosity 1.1–1.4
+- F-type: Luminosity about 1.1
+- G-type: Luminosity about 1
+- K-type: Luminosity about 0.9
+- M-type: Luminosity about 0.85
+- Red Giant: Luminosity 0.8–1.1
+- Neutron Star: Luminosity 0.6–0.8
+- White Dwarf: Luminosity 0.3–0.5
+- Black Hole: Luminosity about 0.2
 
 A Black Hole is the dimmest: the same Dyson sphere makes only about one fifth of the birth star’s power.
 
@@ -1104,6 +1435,18 @@ A 64-star cluster usually has 20–24 ocean-type planets, mostly next to G, K, M
 
 Mariterra is only ever the birth planet. Sulfuria has a Sulfuric Acid ocean. There is no Sulfuria in the birth system.
 
+### Short on silicon, titanium or crude oil: which planets should I look on?
+
+Each planet type has a mostly fixed set of ores. The birth planet, Mariterra, has no Silicon Ore or Titanium Ore. Gas giants and ice giants have no ore at all.
+
+Only ocean-type planets have crude oil; no other planet does. Where to look for each:
+
+- Crude oil: Most Tropicana, Sakura Ocean, Next Pandora Swamp, Prairiea
+- Silicon Ore: Most Tropicana, Next Halitum, Also a fair amount Gobi, Sakura Ocean, Pandora Swamp
+- Titanium Ore: Most Glacieon, Next Lava, Maroonfrost, Also a fair amount Sulfuria, Cyclonius
+
+Short on silicon? A smelter turns 10 Stone into 1 Silicon Ore. The lists above are what a planet type usually has; check the planet details for how much a given planet has.
+
 ### Which planets are windy?
 
 Key number: 0 ~ 160%
@@ -1112,7 +1455,7 @@ A Wind Turbine’s power is multiplied by the planet’s Wind Energy Ratio. It d
 
 Windiest: Cyclonius 160%, Scorchedia and Onyxtopia 150%, Icefrostia 130%.
 
-Prairiea, Savanna, Aquatica and Halitum 110%; Mariterra and the other ocean-type planets 100%.
+Halitum 110%. Among ocean-type planets, Prairiea, Savanna and Aquatica 110%; Mariterra and the rest 100%.
 
 Gobi and Sulfuria 80%; Lava, Glacieon and Maroonfrost 70%; Geloterra 40%.
 
@@ -1202,7 +1545,31 @@ Logistics Carrier Engine: Drones, Distributor drones and Vessels all fly faster,
 
 Station Integrated Logistics: how many layers a station stacks when it outputs. The Pile Sorter ones: how many items a Pile Sorter takes at once and how many layers it stacks.
 
-Solar Sail Life, Ray Transmission Efficiency, Solar Sail Attaching Speed and Dyson Sphere Stress System are for Dyson spheres. Cosmic Exploration sets how far you can see ore.
+Solar Sail Life, Ray Transmission Efficiency and Solar Sail Attaching Speed are for Dyson spheres. Cosmic Exploration sets how far you can see ore.
+
+### How many Universe Matrices do the endless upgrades take?
+
+Key number: +8,000/level
+
+Endless upgrades only take Universe Matrix and go up to level 10,000. Below, “level N” means the cost to reach that level.
+
+Some go up by the same amount each level: Research Speed level 4 takes 8,000, then 8,000 more each level, 136,000 at level 20. Vein Utilization level 6 takes 4,000, 4,000 more each level. Ray Transmission Efficiency level 8 takes 2,000, 2,000 more each level.
+
+Others grow faster and faster (with the square of the level):
+
+Logistics Carrier Engine: level 7 2,000, level 10 32,000, level 20 392,000.
+
+Kinetic Weapon Damage, Explosive Weapon Damage and Energy Circuit: level 6 4,000, level 10 60,000, level 20 480,000.
+
+Energy Weapon Damage: level 6 6,000, level 10 150,000, level 20 1,350,000.
+
+Combat Drone Damage: level 5 4,000, level 10 214,000, level 20 1,534,000.
+
+Mecha Core: level 6 1,000, level 10 15,000, level 20 120,000. Enhanced Structure: level 6 2,000, level 10 20,000, level 20 135,000.
+
+Energy Shield only becomes endless at level 26, which already takes 462,000.
+
+Worked out from the game data, not tested in game. Sprayed matrices cut the cost somewhat.
 
 ### Which upgrades should a new player take first?
 
@@ -1244,13 +1611,26 @@ A Battlefield Analysis Base does not resupply turrets.
 
 Key number: 1500
 
-Damage per shot (before upgrades): Magnum Ammo Box 7, Titanium Ammo Box 16, Superalloy Ammo Box 36, 30 shots per box.
+Damage per shot before upgrades, and shots per box or set:
 
-Shell Set 45, High-Explosive Shell Set 100, Crystal Shell Set 220, 12 shots per set.
+Bullets: 
+- Magnum Ammo Box: Damage per shot 7, Shots 30
+- Titanium Ammo Box: Damage per shot 16, Shots 30
+- Superalloy Ammo Box: Damage per shot 36, Shots 30
 
-Missile Set 21, Supersonic Missile Set 54, Gravity Missile Set 120, 24 shots per set.
+Shells: 
+- Shell Set: Damage per shot 45, Shots 12
+- High-Explosive Shell Set: Damage per shot 100, Shots 12
+- Crystal Shell Set: Damage per shot 220, Shots 12
 
-Plasma Capsule 300, Antimatter Capsule 1500, 10 shots each.
+Missiles: 
+- Missile Set: Damage per shot 21, Shots 24
+- Supersonic Missile Set: Damage per shot 54, Shots 24
+- Gravity Missile Set: Damage per shot 120, Shots 24
+
+Capsules: 
+- Plasma Capsule: Damage per shot 300, Shots 10
+- Antimatter Capsule: Damage per shot 1500, Shots 10
 
 Jamming Capsules and Suppressing Capsules do no damage. Each one can jam 180 times.
 
@@ -1268,7 +1648,21 @@ A Signal Tower also makes Dark Fog bases within about 100 m grow faster, so do n
 
 Planetary Shield Generator: blocks only damage from space, and Relay Stations cannot land in the covered area. Blocking uses power, and it recharges from spare power on the grid. At most 80 per planet.
 
-Battlefield Analysis Base: sends drones to repair destroyed buildings, picks up nearby drops, and sends combat drones.
+Battlefield Analysis Base: sends drones to repair damaged buildings (and, after Auto Reconstruction Marking, rebuild destroyed ones), picks up nearby drops, and sends combat drones.
+
+### How many fighter squadrons can the mecha carry, and how many slots each?
+
+Key number: 8 × 12
+
+Ground and space each go up to 8 squadrons of 12 slots. You start with none; it all comes from tech.
+
+Researching “Prototype” gives 1 ground squadron, and “Corvette” gives 1 space squadron, each with 4 slots. “Ground Squadron Expansion” and “Space Fleet Expansion” then add slots and squadrons, 7 levels each.
+
+Space squadron positions have sizes: a small one holds a Corvette and counts as 1 slot, a large one holds a Destroyer and counts as 4. Ships past the slot count are not loaded.
+
+“Ground Squadron Expansion” also adds slots to the Battlefield Analysis Base’s squadrons.
+
+In the Combat Interface, left-click the ground to send the ground squadrons in command there. It must be within 100 m of the mecha. Right-click cancels the dispatch.
 
 ### How do I set up a defense?
 
@@ -1283,6 +1677,48 @@ Space: Planetary Shield Generators block space damage and keep Relay Stations fr
 Turrets do not attack Relay Stations by default. Attacking one means open war with the Dark Fog. If you want that, turn it on in the turret settings.
 
 Laser Turrets, SR Plasma Turrets and shields use a lot of power, so keep enough generation.
+
+### When Dark Fog destroys a building, how much of what is inside is left?
+
+Key number: 50%
+
+Only part of it, dropped on the ground. Unlike dismantling, nothing goes back to your Inventory.
+
+Logistics Stations: each slot drops 40%–60% of its items. Logistics Drones, Logistics Vessels and Space Warpers parked in the station drop the same way.
+
+Depots: each slot has a half chance to drop all of it and a half chance to lose all of it. The Battlefield Analysis Base’s storage works the same.
+
+Everything on a belt drops (inferred). What is inside Assemblers, Smelters, Matrix Labs, Storage Tanks and the like is almost all lost.
+
+Dropped items do not vanish, so you can go and pick them up. A ghost of the building is left in place; after you research Auto Reconstruction Marking, a Battlefield Analysis Base rebuilds it from that.
+
+### What does it take for buildings destroyed by the Dark Fog to rebuild themselves?
+
+Key number: 1–30/s
+
+Research Auto Reconstruction Marking first. A destroyed building leaves a ghost in place that keeps its recipe and other settings. Once researched, the mecha and Battlefield Analysis Bases mark these ghosts so drones rebuild them. Without it, drones ignore them.
+
+Auto Reconstruction Marking levels 1–5 mark 1, 3, 6, 15 and 30 per second, nearest first; level 6 marks everything in range at once. Level 1 needs only Electromagnetic Matrix.
+
+Rebuilding still takes 1 of that building, from the mecha inventory or the base storage. A base without power does nothing.
+
+Only within build range: around the mecha, or around a base. The switch is on by default and can be turned off in the mecha panel and the base window.
+
+Without the tech you can fix it yourself: place the same building over the ghost by hand, or paste a blueprint over it (inferred).
+
+### What stops a destroyed Dark Fog ground base from growing back?
+
+Key number: 2 min
+
+Only filling in its crater removes it. Destroying the core leaves a crater (Core Driller) that never goes away by itself, and the base is still there.
+
+Left alone, it grows back: after about 2 minutes, the Relay Station above the base pours matter into the crater until the core rises again. This happens even with nothing else left around it, and later Relay Stations can also take over the crater.
+
+Clear it out first: destroy every remaining Dark Fog building of that base and kill all its units. Until then, Foundation cannot cover about 11 m around the crater, and the button tooltip says “Buildings Not Fully Destroyed” or “Units Remain”.
+
+Three ways to fill it: brush Foundation over it or click “Refill Core Driller” (100,000 Soil Pile plus a ring around it); build a Geothermal Power Station on it; or paste a blueprint with “Refill Core Driller” turned on.
+
+Doing this within the first hour earns the achievement Strangle in the Cradle.
 
 ## Tech and Dark Fog
 
@@ -1344,9 +1780,13 @@ Key number: 15 ~ 180
 
 It spends Metadata from Universe Matrix to change Aggressiveness, one level at a time, with no limit on how often.
 
-Raising: Dummy to Passive 15, Passive to Torpid 15, Torpid to Normal 30, Normal to Sharp 60, Sharp to Rampage 60.
+Metadata for each step:
 
-Lowering: Passive to Dummy 60, Torpid to Passive 120. Normal to Torpid, Sharp to Normal and Rampage to Sharp are all 180.
+- Dummy ↔ Passive: Raise 15, Lower 60
+- Passive ↔ Torpid: Raise 15, Lower 120
+- Torpid ↔ Normal: Raise 30, Lower 180
+- Normal ↔ Sharp: Raise 60, Lower 180
+- Sharp ↔ Rampage: Raise 60, Lower 180
 
 After lowering, the Metadata Output Multiplier stays lower for good. Raising it again does not bring it back. Example: on Normal with 1x resources, the multiplier drops from 200% to 175%.
 
@@ -1354,7 +1794,16 @@ After lowering, the Metadata Output Multiplier stays lower for good. Raising it 
 
 Buy a Truce with Metadata in the Communicator. During a Truce, all Dark Fog in the cluster counts as Passive, and attackers fall back.
 
-Time bought per 6 Metadata: Electromagnetic Matrix 1 minute, Energy 2, Structure 5, Information 15, Gravity 30, Universe 60. These are Normal times. Torpid doubles them, Sharp divides by 1.5, Rampage divides by 2.
+Time bought per 6 Metadata (on Normal):
+
+- Electromagnetic Matrix: Minutes 1
+- Energy Matrix: Minutes 2
+- Structure Matrix: Minutes 5
+- Information Matrix: Minutes 15
+- Gravity Matrix: Minutes 30
+- Universe Matrix: Minutes 60
+
+Torpid doubles them, Sharp divides by 1.5, Rampage divides by 2.
 
 You can put in at most 600 at once, and the time adds up. On Dummy or Passive there is nothing to buy.
 
@@ -1370,13 +1819,32 @@ But 6 achievements need Valid Difficulty of at least 1: A Penny Saved, Strangle 
 
 Key number: 3 / 12 / 15 / 18 / 21 / 24
 
-Only moving Dark Fog ground units drop items when killed. Space units and Dark Fog buildings drop nothing.
+Only moving Dark Fog ground units drop items when killed. Dark Fog ground buildings drop only Soil Pile, and space units drop nothing.
 
-The base must be high enough level: Energy Shard from level 3, Dark Fog Matrix 12, Matter Recombinator 15, Silicon-based Neuron 18, Negentropy Singularity 21, Core Element 24.
+The base must be high enough level. Each kill rolls 3 times. Chance per roll:
 
-Each kill rolls 3 times. Chance per roll: Energy Shard 1.2%, Dark Fog Matrix 1%, Silicon-based Neuron 0.9%, Matter Recombinator 0.8%, Core Element 0.65%, Negentropy Singularity 0.6%.
+- Energy Shard: From base level 3, Chance per roll 1.2%
+- Dark Fog Matrix: From base level 12, Chance per roll 1%
+- Matter Recombinator: From base level 15, Chance per roll 0.8%
+- Silicon-based Neuron: From base level 18, Chance per roll 0.9%
+- Negentropy Singularity: From base level 21, Chance per roll 0.6%
+- Core Element: From base level 24, Chance per roll 0.65%
 
-Unipolar Magnets and Antimatter Fuel Rods also drop from level 24, Quantum Chips from level 21.
+Grating Crystal drops from level 15; Unipolar Magnets and Antimatter Fuel Rods also from level 24, Quantum Chips from level 21.
+
+### How long until Dark Fog drops disappear?
+
+Key number: 10 ~ 110 s
+
+Dark Fog drops vanish if you do not pick them up: at most 110 s, sooner the more drops lie around, at least 10 s.
+
+It counts the piles in the whole cluster at the moment of the drop: 110 s with none, 90 s with up to 25, only 30 s with two or three hundred. Soil Pile gets half.
+
+Drops already flying to you no longer vanish. If your Inventory and Logistics List are both full, what does not fit drops again and lasts only 30 s.
+
+Items spilled by dismantling or by a destroyed building do not vanish, but they do count as piles.
+
+Tip: do not leave unwanted items lying around, so Dark Fog drops last longer. Auto pickup only takes Soil Pile and items set to Auto Pickup in the “Pickup / Drop Filter”.
 
 ### Why won’t Core Elements drop?
 
@@ -1488,7 +1956,13 @@ Saves that used sandbox mode make no Metadata.
 
 Key number: 400% ~ 40%
 
-From the resource multiplier: 0.1x gives 400%, 0.5x 200%, 1x 100%, 2x 80%, infinite 40%.
+From the resource multiplier:
+
+- 0.1x: Metadata multiplier 400%
+- 0.5x: Metadata multiplier 200%
+- 1x: Metadata multiplier 100%
+- 2x: Metadata multiplier 80%
+- Infinite: Metadata multiplier 40%
 
 With Dark Fog on, difficulty adds more, and maximum difficulty adds another 100%.
 
@@ -1554,7 +2028,7 @@ War has Changed: you must never have built a Gauss Turret, Laser Turret, Implosi
 
 They use in-game time. Saving and loading do not reset it, and it does not run while paused.
 
-Within the first hour: One giant leap for mankind! (land on another rocky planet), Strangle in the Cradle (destroy a Dark Fog ground base and fill in the crater), Won’t Lie Low (get the Dark Fog nest in your starting system to attack you).
+Within the first hour: One giant leap for mankind! (land on another rocky planet), Strangle in the Cradle (destroy a Dark Fog ground base, then fill in the crater or build a Geothermal Power Station on it), Won’t Lie Low (get the Dark Fog nest in your starting system to attack you).
 
 25-hour and 10-hour completions: the resource multiplier must be 1x or lower. Infinite does not count.
 
