@@ -610,6 +610,15 @@ const redirectScript = () => {
   return `(function(){var h=location.hash.slice(1);if(!h)return;var I=${JSON.stringify(items)},G=${JSON.stringify(groups)},o=Object.prototype.hasOwnProperty,x=/index\\.html$/.test(location.pathname)?'index.html':'';` +
     "if(o.call(I,h))location.replace(I[h]+'/'+x+'#'+h);else if(o.call(G,h))location.replace(G[h]+'/'+x);})();";
 };
+// 目录页每格的问题列表在同一条线截住（用户 12/11 截图画了一条线：「对齐」）：一格最多放「一行组名 + 4 个问题、其中 3 个两行」那么高
+// （按页面上的行高、内边距算，字号变了跟着变），放不下的问题整条不出（「全部 N 条」照写总数）；改窗口宽、字体载完再算一遍。不开脚本时照旧全出。
+// 输出进页面的脚本里别写中文注释（繁体页不能有简体专有字）
+const CAT_FIT = "(function(){var m=document.querySelector('main.cat');if(!m)return;" +
+  "function fit(){var S=m.querySelectorAll('section');S.forEach(function(s){s.querySelectorAll('li[hidden]').forEach(function(l){l.hidden=false;});});" +
+  "var a=m.querySelector('li a'),h=m.querySelector('h2');if(!a||!h)return;var c=getComputedStyle(a),d=getComputedStyle(h),lh=parseFloat(c.lineHeight),p=parseFloat(c.paddingTop)+parseFloat(c.paddingBottom);" +
+  "var B=parseFloat(d.lineHeight)+parseFloat(d.marginBottom)+4*(p+2*lh)-lh;" +
+  "S.forEach(function(s){var t=s.querySelector('h2').getBoundingClientRect().top,L=s.querySelectorAll('li');for(var i=1;i<L.length;i++){if(L[i].getBoundingClientRect().bottom-t>B+1){for(var j=i;j<L.length;j++)L[j].hidden=true;break;}}});}" +
+  "fit();addEventListener('resize',fit);if(document.fonts)document.fonts.ready.then(fit);})();";
 /** 网站上「游戏机制」的目录页（各语言入口下的 tips/index.html，有分组页的语言）：页头同一整页（标题、导语、分组），下面每组一格（四栏细线格）：游戏图标、组名、前 4 个问题、「全部 N 条」，都链到分组页；不放答案。全部问题在各分组页和 index.md 里 */
 function tipsCatalogPage(lang) {
   const t = TIPS[lang];
@@ -626,7 +635,7 @@ function tipsCatalogPage(lang) {
         `<a class="all" href="${g.id}/">${esc(SPLIT_TEXT[lang].more.replace('{n}', g.items.length))}</a></section>`),
       '</main>',
     ],
-    script: LANG_MENU,
+    script: LANG_MENU + CAT_FIT,
   });
 }
 /** 一组一页（/tips/<组>/）：页头、样式同一整页，h1 是这组的 pageTitle、导语是 pageDescription，分组按钮链到各组的页（这一组选中），左边目录只列这一组的问题（标题是组名和条数），正文是这一组的条目，页底上一组、下一组，再接提问框 */

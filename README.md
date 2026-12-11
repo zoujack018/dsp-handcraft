@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.4.4** Game doc topic grid: every cell lines up; questions that do not fit are left out.
 - **4.4.3** Game doc is split by topic: the main page is a grid of 16 topics, each topic has its own page, and old question links still work.
 - **4.4.2** The generator drops the two round buttons over the drawing (right-click still copies the image or saves the file). Seed finder results show just the seed and a green match mark. Game doc: about 20 new tested answers, with tables drawn as tables, bar charts or lists.
 - **4.4.1** Phone layouts for the calculator, generator and seed finder: two pages and a main button in a bottom bar, swipe to switch. The calculator now uses the generator's item names. On slow connections the generator is usable a few seconds sooner. Seed finder: copy just the seed, and a warning when your conditions are too rare to find. Translations caught up in every language.
@@ -187,6 +188,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.4.4** 游戏资料目录页：每格对齐，放不下的问题不出。
 - **4.4.3** 游戏资料按分组拆页：首页是 16 组的格子目录，每组一页，原来的问题链接照样能打开。
 - **4.4.2** 生成器图纸右上角的两个圆按钮去掉（右键照样能复制图片、存为文件）。种子查找器找到的种子只写号码和绿色「符合」。游戏资料：约 20 条新的实测问答，表格按内容画成表、条形图或清单。
 - **4.4.1** 三个工具有了手机版：底部两页加一个主按钮，左右滑换页。计算器的物品名和生成器统一。网速慢时生成器早几秒能用。种子查找器：可以只复制种子号，条件太难找时会提醒。各语言翻译补齐。
