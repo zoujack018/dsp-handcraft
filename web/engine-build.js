@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import vm from 'node:vm';
 
 const GROUPS = ['launch', 'fractionate', 'tower', 'beltless', 'cross'];
 
@@ -89,6 +90,20 @@ export async function buildEngine({ esbuild, root, opts, split }) {
   const diff = [...last.inputs].filter((x) => !first.inputs.has(x)).concat([...first.inputs].filter((x) => !last.inputs.has(x)));
   if (diff.length) throw new Error(`后台线程加了登记表以后带的模块变了：${diff.join('、')}`);
   return { workerSrc: last.text, files: texts };
+}
+
+/**
+ * 默认的物品表：在 Node 里（单独的 vm 环境）跑一遍打包好的后台线程代码，要它回的 catalog（同页面开页时问的，raw 空、没有计算器带来的新物品）。
+ * 页面先拿它画目标和物品面板，不等后台代码下完（app.js 的 PRE_CATALOG；页面模板里后台代码排在页面脚本后面）。打包时 define 进 app.js：
+ * bundle('web/src/app.js', { PRE_CATALOG: JSON.stringify(catalogOf(engine.workerSrc)) })
+ */
+export function catalogOf(workerSrc) {
+  let list = null;
+  const self = { postMessage: (d) => d?.type === 'catalog' && (list = d.list) };
+  vm.runInNewContext(workerSrc, { self, console, setTimeout, clearTimeout, performance, URL, Blob, TextEncoder, TextDecoder });
+  self.onmessage({ data: { type: 'catalog', id: 1, raw: [] } });
+  if (!Array.isArray(list) || !list.length) throw new Error('后台线程代码没回物品表（catalogOf）');
+  return list;
 }
 
 /** 把拆出去的文件写进 dir/engine/；prune：删掉 engine/ 里这次没有的（发布副本不删，发版前打开的旧页面还要下旧的） */

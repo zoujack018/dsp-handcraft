@@ -309,9 +309,9 @@ html[lang="ko"] { --ui: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic N
 /* ---------- 顶上一排下拉（同蓝图页的位置） ---------- */
 .toolbar { position: relative; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px; }
 .pill-wrap { position: relative; }
-.pill { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px; font-size: 13px; white-space: nowrap; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; transition: border-color 0.15s var(--ease), scale 0.12s var(--ease); }
+.pill { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; font-size: 13px; white-space: nowrap; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; transition: border-color 0.15s var(--ease), scale 0.12s var(--ease); }
 .pill:active { scale: 0.97; } /* 按下缩一点（同「生成蓝图」那几个按钮）；用 scale 属性，不碰别处的 transform */
-.pill::after { content: ""; flex: none; width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; }
+.pill::after { content: "▾"; flex: none; color: var(--text-2); } /* 设备和物流那排和生成器一样大：高 32、字 13、左右 10、小三角（用户 12/11：「标签大小也不一样，统一一下」） */
 .pill .pill-key { color: var(--text-3); }
 .pill-wrap:hover > .pill, .pill-wrap.open > .pill { border-color: var(--line-3); }
 .pill-menu { display: none; position: absolute; z-index: 10; top: 100%; left: 0; margin-top: 4px; min-width: 100%; max-width: calc(100vw - 16px); padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--pop); }
@@ -732,6 +732,162 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 .list.cards tbody tr.flash { animation: flash 0.8s var(--ease); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { html .tool-tab.is-going::before { animation: none; } } /* 上面那条 * 管不到伪元素（载入线的规则在页头那段、排在后面，前面加 html 压过它）：载入线直接是一整根 */
+/* ---------- 手机（640 宽以下，用户 12/11 照样子稿 out/calc-mobile-mock 定的）：底部两页「统计」「清单」加「生成蓝图」；
+   统计页是目标（半宽两列）、外部供应、查看清单、合计（半宽四格）；清单页是科技和设备型号一排、清单一行一项（物品和每分钟 | 增产剂 | 设备和台数），
+   点一行展开换设备、增产剂、配方和「选进蓝图」；选设备、配方、增产剂、目标都从底部升起。页面状态在 html 的 data-page（calc.js 的 setPage） ---------- */
+.ph-nav, .ph-golist, .ph-sum-label, .ph-tool-label, .c-lbl, .spray-pick, .same .short { display: none; }
+/* 电脑、手机都有（用户 12/11：「电脑版跟着都用上」）：设备那排最前面「科技」一键换设备（同生成器）；外部供应「调整」带滑杆图标 */
+.tune-wrap { flex: none; display: flex; }
+.tune-wrap > .pill { font-weight: 600; }
+.tune-ico { display: inline-flex; width: 14px; height: 14px; color: var(--text-2); }
+#ext-edit { gap: 5px; padding-left: 8px; }
+#goals .goal { cursor: pointer; } /* 整张目标卡都能点（换目标，用户 12/11） */
+#goals .goal .rate { cursor: text; }
+.ext-ico { display: inline-block; flex: none; color: var(--text-2); }
+.list td.c-pick { display: none; }
+@media (max-width: 640px) {
+  body { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .app { align-content: start; } /* 页面至少一屏高时多出来的空白别分给左栏 */
+  .dock { display: none !important; }
+  .dock + .sheet { margin-top: 0; }
+  .toast { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  /* 页没写时（脚本还没跑）当统计页，载入时不闪出清单 */
+  html:not([data-page="list"]) .sheet, html:not([data-page="list"]) .about { display: none !important; }
+  html:not([data-page="list"]) .main { padding-top: 0; }
+  html[data-page="list"] :is(.side, .summary, .ph-golist, .ph-sum-label, .toolbar, .ph-tool-label) { display: none !important; } /* 设备和物流在统计页（用户 12/11） */
+
+  /* 底部栏：三格一样宽，统计、清单、生成蓝图 */
+  .ph-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
+  .ph-nav [data-act="ph-page"] { position: relative; display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; padding: 0 4px; font: inherit; color: var(--text-3); background: transparent; border: 0; cursor: pointer; }
+  .ph-nav b { font-size: 13px; line-height: 18px; font-weight: 500; }
+  .ph-nav small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 14px; white-space: nowrap; }
+  .ph-nav [aria-current="true"] { color: var(--text); }
+  .ph-nav [aria-current="true"]::before { content: ""; position: absolute; left: 24%; right: 24%; top: -1px; height: 2px; background: var(--text); }
+  .ph-gen { align-self: center; height: 40px; margin: 0 12px; padding: 0 8px; font: inherit; font-size: 13px; line-height: 15px; font-weight: 500; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 10px; cursor: pointer; }
+  .ph-gen[aria-disabled="true"] { color: var(--text-3); background: var(--raised); }
+  html:not(:lang(zh)):not([lang="ja"]) .ph-gen { font-size: 12px; } /* 外语「Generate blueprint」折成两行 */
+
+  /* 统计页：左栏不再是一块，同页面底色；生成蓝图在底部栏，生成无带蓝图手机上不放（连同下面那句提示） */
+  .side { gap: 12px; padding: 12px; border-bottom: 0; background: transparent; }
+  .side .actions { display: none; }
+  .forecast { margin-top: -4px; font-size: 12px; }
+  .group { gap: 6px; }
+  /* 目标产物：每张卡半宽，两个正好一行；「添加目标」占下一个空位，同样高 */
+  .goal-g { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .goal-g > .group-label { grid-column: 1 / -1; margin-bottom: -2px; }
+  .goal-g > .goals { display: contents; }
+  .goal-g > .add { height: auto; min-height: 68px; margin: 0; border-radius: 10px; }
+  /* 每张卡：大图标占左边两行，右上名字和 ×，下面每分钟是灰色小框、靠右，框宽照字数（calc.js 写 --w），数字和「/分」并排 */
+  .goal, .goal:only-child, .goal.launch, .goal.launch:only-child { grid-template-columns: 52px minmax(0, 1fr) 24px; grid-template-rows: minmax(20px, auto) 28px; align-items: center; gap: 4px 8px; padding: 8px; border-radius: 10px; } /* 外语名字折成两行时第一行跟着高 */
+  .goal .target-btn { display: contents; }
+  .goal .target-btn .ibox { grid-column: 1; grid-row: 1 / span 2; width: 52px; height: 52px; border-radius: 10px; cursor: pointer; }
+  .goal .target-btn .ibox .ic.s28 { transform: scale(1.43); } /* 图标 40（用户 12/11：图标大一点） */
+  .goal .pick-name { grid-column: 2; grid-row: 1; justify-self: end; font-size: 14px; line-height: 20px; text-align: right; cursor: pointer; } /* 名字靠右，和下面的每分钟一条线（用户 12/11） */
+  .goal:only-child :is(.pick-name, .rate) { grid-column: 2 / -1; } /* 只有一个目标没有 ×：名字和每分钟都靠到最右 */
+  .goal .rm { grid-column: 3; grid-row: 1; height: 24px; }
+  .goal .rate { grid-column: 2; grid-row: 2; justify-self: end; display: inline-flex; align-items: center; gap: 3px; max-width: 100%; height: 28px; padding: 0 8px; background: var(--raised); border: 1px solid transparent; border-radius: 6px; cursor: text; }
+  .goal .rate:focus-within { background: var(--card); border-color: var(--accent); }
+  .goal .rate input { width: calc(var(--w, 2ch) + 2px); min-width: calc(2ch + 2px); height: 26px; padding: 0; font-size: 15px; color: var(--text-2); background: transparent; border: 0; border-radius: 0; }
+  .goal .rate input:hover, .goal .rate input:focus { color: var(--text); background: transparent; border: 0; }
+  .goal .rate span { position: static; flex: none; font-size: 12px; line-height: 20px; }
+  .goal.launch .rate input { padding: 0; }
+  /* 外部供应：「调整」带图标（同科技那个），排在最前，和各项一起换行（用户 12/11） */
+  .ext-row > .chips { display: contents; }
+  .ext-row > #ext-edit { order: -1; height: 30px; padding: 0 10px 0 8px; }
+  /* 查看清单、合计（小标题 + 半宽四格，点一格下面出明细） */
+  .ph-golist { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; margin-top: 12px; /* 和上面那片下拉隔开一点 */ font: inherit; font-size: 15px; font-weight: 500; color: var(--text); background: var(--card); border: 1px solid var(--line-2); border-radius: 10px; cursor: pointer; }
+  .ph-golist small { font-size: 12px; font-weight: 400; color: var(--text-3); }
+  .ph-golist i { width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; transform: rotate(-90deg); }
+  .ph-sum-label { display: block; margin: 0 0 -4px; }
+  .summary { background: transparent; border: 0; border-radius: 0; }
+  .summary .stats, .summary .stats.segs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; overflow: visible; border-radius: 0; }
+  .summary .stat, .summary .stats.segs .stat, .summary .stats.segs .stat:first-child { display: grid; gap: 2px; margin: 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--line-2); border-radius: 10px; }
+  .summary .stat .k { font-size: 12px; line-height: 16px; }
+  .summary .stat .v { line-height: 24px; }
+  .summary .stat b { font-size: 18px; }
+  .summary .stat[aria-selected="true"] { border-color: var(--accent); }
+  .summary .stat[aria-selected="true"]::after, .summary .stats.segs .stat[aria-selected="true"]::after { display: none; }
+  .summary .tile-panel { margin-top: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line-2); border-radius: 10px; }
+
+  /* 清单页：科技和设备型号一排左右滑；「科技」同蓝图生成器那个，选一档一起换传送带和四类设备 */
+  /* 设备和物流：在统计页外部供应下面，科技和各个下拉一个接一个换行，不左右滑（同生成器，用户 12/11） */
+  .ph-tool-label { display: block; margin-bottom: -6px; }
+  .toolbar { flex-wrap: wrap; gap: 6px; }
+  .toolbar:has(.pill-wrap.open) { z-index: 70; }
+
+  /* 选设备、配方、增产剂、科技：从底部升起，后面压暗 */
+  .pill-wrap.open > .pill-menu, #menu { position: fixed; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0; width: auto; min-width: 0; max-width: none; max-height: 70dvh; margin: 0; padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; border: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgb(15 23 42 / 0.18); translate: none; z-index: 70; }
+  .pill-wrap.open > .pill-menu::before { display: none; }
+  .pill-menu .menu-item, #menu .menu-item { min-height: 40px; font-size: 14px; }
+  html:has(#menu:not([hidden])) body::after, html:has(.pill-wrap.open) body::after { content: ""; position: fixed; inset: 0; z-index: 55; background: rgb(15 15 16 / 0.3); }
+  /* 「怎么喷」：一种一行，名字和说明在左，三个数在右各一列 */
+  .levels { padding: 4px 4px 8px; }
+  .ways { grid-template-columns: minmax(0, 1fr) 36px 52px 52px 16px; column-gap: 8px; }
+  .ways-h:first-child { grid-column: auto; padding-left: 8px; }
+  .way { padding: 10px 8px; }
+  .way-t { grid-column: auto; }
+  .way-t small { display: block; font-size: 11px; line-height: 14px; }
+  /* 选目标产物：从底部升起，一行五格（不照游戏一行 14 格，空格去掉） */
+  dialog#picker { width: 100%; max-width: 100%; max-height: 88dvh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
+  #picker .dlg { padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+  #picker .slots { grid-template-columns: repeat(5, minmax(0, 1fr)); max-height: 64dvh; gap: 6px; }
+  #picker .slots .slot { display: none; }
+  #picker .tile .nm { word-break: normal; }
+
+  /* 清单收起的行：三栏「物品和每分钟 | 增产剂 | 设备和台数」，后两栏定宽，每行对齐 */
+  .list.cards tr { grid-template-columns: minmax(0, 1fr) 64px 56px; align-items: center; gap: 0 14px; min-height: 48px; padding: 8px 12px; }
+  .list.cards td.c-item { grid-column: 1 !important; grid-row: 1; }
+  .list.cards td.c-spray { display: block; grid-column: 2 !important; grid-row: 1; justify-self: start !important; margin-left: 0 !important; min-width: 0; }
+  .list.cards td.c-fab { grid-column: 3 !important; grid-row: 1; margin-left: 0 !important; }
+  .list.cards td.c-recipe, .list.cards .lv-pick, .list.cards .seg { display: none; }
+  .list.cards tr.is-ext td.c-fab { grid-column: 2 / -1 !important; font-size: 12px; line-height: 16px; }
+  .list.cards .it { gap: 10px; min-width: 0; }
+  .list.cards .it .nm { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; line-height: 17px; } /* 名字长（外语）折两行，再长省略，不压到每分钟 */
+  .list.cards .it-row .rate-n { flex: none; }
+  html:not(:lang(zh)):not([lang="ja"]) .list.cards .it .tag { display: none; } /* 外语名字长，「Target」让给名字（目标那行照旧在最上面） */
+  .list.cards .it-row { gap: 8px; }
+  .list.cards .ibox { width: 28px; height: 28px; border-radius: 6px; }
+  .list.cards .ibox .ic.s28 { transform: scale(0.86); }
+  .list.cards td.c-fab .fab { gap: 2px; justify-content: space-between; }
+  .list.cards tr:not(.open) td.c-fab .cell { padding: 2px; gap: 0; }
+  .list.cards tr:not(.open) td.c-fab .cell::after, .list.cards tr:not(.open) td.c-fab .lbl, .list.cards tr:not(.open) td.c-fab .count small, .list.cards tr:not(.open) .spray-n { display: none; }
+  .list.cards tr:not(.open) .same .long { display: none; }
+  .list.cards tr:not(.open) .same .short { display: inline; font-size: 12px; color: var(--text-3); }
+  .list.cards tr:not(.open) td.c-spray .same { padding-left: 6px; font-size: 13px; color: var(--text-3); }
+  .list.cards .spray-pick { display: inline-flex; flex-wrap: nowrap; white-space: nowrap; }
+  .list.cards tr:not(.open) .spray-pick { min-height: 28px; padding: 0 0 0 2px; gap: 2px; font-size: 13px; color: var(--text); }
+  .list.cards tr:not(.open) .spray-pick::after { width: 12px; height: 12px; }
+  .spray-pick.none { color: var(--text-3) !important; }
+  .spray-pick .ic.off { opacity: 0.45; filter: grayscale(1); }
+  .spray-ctl { gap: 0; min-width: 0; }
+  /* 展开的那一行：设备、增产剂、配方各一行，左边小字名字，下拉格的字从同一条线起，数字都靠右；最下面「选进蓝图」 */
+  .list.cards tr.open { row-gap: 8px; padding-top: 10px; padding-bottom: 14px; background: var(--card); box-shadow: inset 0 1px 0 var(--line-2), inset 0 -1px 0 var(--line-2); }
+  .list.cards tr.open.sel { box-shadow: inset 3px 0 0 var(--accent); }
+  .list.cards tr.open :is(td.c-item, td.c-spray, td.c-fab) { grid-row: auto; }
+  .list.cards tr.open td.c-item { grid-column: 1 / -1 !important; }
+  .list.cards tr.open :is(td.c-fab, td.c-spray, td.c-recipe) { display: grid; grid-column: 1 / -1 !important; grid-template-columns: 48px minmax(0, 1fr); align-items: center; justify-self: stretch !important; min-height: 32px; margin-left: 38px !important; }
+  .list.cards tr.open .c-lbl { display: block; font-size: 12px; line-height: 16px; color: var(--text-3); }
+  html:not(:lang(zh)) .list.cards tr.open :is(td.c-fab, td.c-spray, td.c-recipe) { grid-template-columns: 80px minmax(0, 1fr); } /* 外语小字名字长（Proliferator） */
+  .list.cards tr.open td.c-fab .fab { min-width: 0; }
+  .list.cards tr.open td.c-fab .cell, .list.cards tr.open .spray-pick { flex-wrap: nowrap; min-width: 0; max-width: 100%; white-space: nowrap; }
+  .list.cards tr.open td.c-fab .cell .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .list.cards tr.open td.c-fab .fab { justify-content: space-between; gap: 8px; }
+  .list.cards tr.open .spray-row { justify-content: space-between; }
+  .list.cards tr.open .spray-n .u { display: inline; }
+  .list.cards tr.open td.c-fab .cell, .list.cards tr.open td.c-recipe .cell, .list.cards tr.open .spray-pick { justify-self: start; min-height: 32px; margin-left: -6px; padding: 2px 4px 2px 6px; gap: 6px; font-size: 14px; color: var(--text); }
+  .list.cards tr.open .spray-pick .ic.s18 { margin: 0 3px; } /* 18 的图标占 24 宽，和设备那格一样，字从同一条线起 */
+  .list.cards tr.open td.c-pick { display: block; grid-column: 1 / -1; margin: 4px 0 0 38px; }
+  .pick-btn { width: 100%; height: 32px; padding: 0 12px; font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; }
+  tr.sel .pick-btn { color: var(--accent-ink); border-color: var(--accent); }
+  tr.sel .pick-btn .off-t, tr:not(.sel) .pick-btn .on-t { display: none; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  /* 换页：内容从那一边滑进来一点（清单在右边） */
+  @keyframes ph-in-l { from { opacity: 0.4; transform: translateX(28px); } }
+  @keyframes ph-in-r { from { opacity: 0.4; transform: translateX(-28px); } }
+  .app.ph-in-l { animation: ph-in-l 0.22s var(--ease); }
+  .app.ph-in-r { animation: ph-in-r 0.22s var(--ease); }
+}
 /* ---------- 语言 ---------- */
 html.i18n-wait body { visibility: hidden; }
 /* 中文入口给没有中文的浏览器的那条语言提示（开头那段脚本放的 #lang-hint）：浅色白底，深色在 dark-css 里；按钮用这一页的强调色 */
@@ -949,7 +1105,7 @@ window.dsphcFitNav();
 </script>
 <div class="app">
   <aside class="side" aria-label="目標和設置">
-    <div class="group">
+    <div class="group goal-g">
       <span class="group-label">目標產物</span>
       <ul class="goals" id="goals"></ul>
       <button class="add" type="button" data-act="add-goal"><i class="ico i-plus"></i>添加目標</button>
@@ -958,7 +1114,7 @@ window.dsphcFitNav();
       <span class="group-label">外部供應</span>
       <div class="ext-row">
         <ul class="chips" id="ext"></ul>
-        <button class="linkish" type="button" data-act="ext-edit" id="ext-edit" aria-haspopup="dialog" hidden>調整</button>
+        <button class="linkish" type="button" data-act="ext-edit" id="ext-edit" aria-haspopup="dialog" hidden><svg class="ext-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h2.5M8.5 11.5H14"/><circle cx="10.5" cy="4.5" r="2"/><circle cx="6.5" cy="11.5" r="2"/></svg>調整</button><!-- 滑杆图标，电脑、手机都有 -->
       </div>
     </div>
     <div class="actions">
@@ -973,7 +1129,11 @@ window.dsphcFitNav();
     <p class="forecast" id="forecast"></p>
   </aside>
   <main class="main">
+    <span class="group-label ph-tool-label">設備和物流</span><!-- 手机：统计页里这排的小标题（宽屏不出） -->
     <nav class="toolbar" id="toolbar" aria-label="設備型號和增產劑"></nav>
+    <!-- 手机：统计页里「查看清单」和合计的小标题（宽屏不出） -->
+    <button class="ph-golist" type="button" data-act="ph-page" data-v="list">查看清單<small id="ph-golist-n"></small><i aria-hidden="true"></i></button>
+    <span class="group-label ph-sum-label">合計</span>
     <section class="panel summary" id="summary" aria-label="生產清單" hidden>
       <div class="stats" id="stats" role="tablist" aria-label="合計"></div>
       <div class="tile-panel" id="tile-panel" role="tabpanel"></div>
@@ -996,6 +1156,12 @@ window.dsphcFitNav();
   </main>
 </div>
 
+<!-- 手机：底部栏，两页（统计 / 清单）和生成蓝图（宽屏不出；calc.js 的 setPage、renderNav） -->
+<nav class="ph-nav" aria-label="頁面">
+  <button type="button" data-act="ph-page" data-v="stats" aria-current="true"><b>統計</b><small id="ph-stats"></small></button>
+  <button type="button" data-act="ph-page" data-v="list" aria-current="false"><b>清單</b><small id="ph-list"></small></button>
+  <button class="ph-gen" type="button" data-act="blueprint" aria-disabled="true">生成藍圖</button>
+</nav>
 <dialog id="picker" aria-labelledby="picker-title">
   <div class="dlg">
     <div class="dlg-head">

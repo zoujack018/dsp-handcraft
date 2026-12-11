@@ -210,5 +210,33 @@ export function countMatches(recs, w) {
   return n;
 }
 
+/**
+ * 满足条件的占几成的粗估（样本里一个都碰不到、条件太难时提醒用，seed-app.js 的 renderWarn）：条件一样一样乘，常见的先乘、
+ * 在满足前面几样的那些种子里数（相关的条件，比如 6 ly 内有 O 星和 12 ly 内有 O 星，照实算）；剩下的样本少于 30 个以后，
+ * 后面的按各自在全部样本里的占比乘（当成不相关）。一个也碰不到的那样按半个算。返回 0~1；条件一样都没有返回 1
+ */
+export function estimateMatch(recs, w) {
+  const n = recs.length;
+  if (!n) return null;
+  const m = wishBits(w);
+  const rows = activeRows(w);
+  const conds = [];
+  for (let b = 0; b < 31; b++) if (m & (1 << b)) conds.push((r) => (r[0] & (1 << b)) !== 0);
+  if (rows.length) conds.push((r) => rowsOk(r.slice(1).map((c) => ({ theme: c >> 1, tidalLock: c & 1 ? '1:1' : null })), rows));
+  const hits = (f, set) => set.reduce((k, r) => k + (f(r) ? 1 : 0), 0);
+  const all = new Map(conds.map((f) => [f, hits(f, recs)]));
+  conds.sort((a, b) => all.get(b) - all.get(a)); // 常见的在前
+  let set = recs;
+  let est = 1;
+  for (const f of conds) {
+    if (set.length >= 30) {
+      const next = set.filter(f);
+      est *= Math.max(next.length, 0.5) / set.length;
+      set = next;
+    } else est *= Math.max(all.get(f), 0.5) / n;
+  }
+  return est;
+}
+
 /** 算概率用的那串种子：固定的一串，每次打开页面数出来的一样；乘的数和 1 亿互质，前 1 亿个不重复 */
 export const sampleSeed = (i) => (i * 61803399 + 20261210) % 100000000;

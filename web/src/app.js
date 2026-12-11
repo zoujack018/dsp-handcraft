@@ -1,5 +1,5 @@
 // 页面逻辑：物品面板选目标 → 外部供应弹窗 → 交给后台线程规划 → 画图纸、填标题栏、给出蓝图字符串。
-/* global WORKER_SRC */
+/* global PRE_CATALOG */
 import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE } from './drawing.js';
 import { createViewer } from './viewer.js';
@@ -10,6 +10,7 @@ import { beltlessSvg } from './beltless.js';
 import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
 import { initHead } from './head.js';
+import { initGenPhone } from './gen-phone.js';
 import { initBarScroll, TUNE_ICON } from './bar-scroll.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
@@ -95,6 +96,19 @@ const viewer = createViewer({ box: $('drawing'), enabled: () => true, onSelect: 
 
 // ---------- 后台线程（打不开时退回到主线程运行） ----------
 // 有的浏览器不允许本地文件启动后台线程，而且是异步报错；在第一条回复到达之前出错就整体切到主线程。
+// 后台线程的代码在页面最后一段脚本里（模板里排在这段后面：这段先下完先跑，慢网下页面早几秒能用），到了调 dsphcWorker 才开线程；
+// 之前发的消息先排在 pending 里，开了一起补发。还没到时点「生成蓝图」状态栏写「正在下载计算代码…」，排有带的时限从代码到了才算
+let WORKER_SRC = '';
+const codeWaits = []; // 代码到了要做的事（开排的时限、测速）
+window.dsphcWorker = (src) => {
+  if (WORKER_SRC || typeof src !== 'string' || !src) return;
+  WORKER_SRC = src;
+  startWorker();
+  for (const m of pending) post(m);
+  for (const f of codeWaits.splice(0)) f();
+};
+/** 代码到了再做（已经到了马上做） */
+const whenCode = (f) => (WORKER_SRC ? f() : codeWaits.push(f));
 function inlineRunner() {
   const api = { onmessage: null, postMessage: null, inline: true };
   const inner = { onmessage: null, postMessage: (data) => setTimeout(() => api.onmessage && api.onmessage({ data })) };
@@ -117,9 +131,14 @@ const RUST_SITE = engineSiteAllowed(location.href);
 let rustBroken = false;
 const engineWanted = () => (rustBroken ? 'js' : (RUST_SITE ? state.rust === '1' : ENGINE_PARAM === 'rust') ? 'rust' : 'js');
 const engineInit = () => ({ engine: engineWanted(), engineWasm: new URL(`${window.dsphcRoot || ''}dsp-engine.wasm`, location.href).href });
+/** init 里带上后台线程的代码（它拿去开帮手线程）：代码到之前发的 init 排着，补发时才填 */
+function post(msg) {
+  if (msg.type === 'init') msg.src = WORKER_SRC;
+  runner.postMessage(msg);
+}
 function send(msg) {
   pending.push(msg);
-  runner.postMessage(msg);
+  if (runner) post(msg);
 }
 function attach(r) {
   runner = r;
@@ -135,6 +154,7 @@ function fallBack() {
   for (const m of pending.splice(0)) send(m);
 }
 function startWorker() {
+  if (!WORKER_SRC) return;
   try {
     const w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
     attach(w);
@@ -152,13 +172,13 @@ function startWorker() {
     attach(inlineRunner());
   }
 }
-startWorker();
 /**
  * 停掉后台线程（连同它开的帮手线程）换一个新的：排有带的超时时用，正在跑的退火、卡在一大段同步计算里的都能停下。
  * 新的照开页时那样给 init、defs（物品目录页面已经有了，不再要）；它的测速没了，预计用时按参照机估，时限照旧按页面记的 benchMs。
  * 整个跑在主线程上的（inlineRunner）停不了，只能发取消（有帮手线程时停得下，没有时等它跑完、结果不认）
  */
 function restartWorker() {
+  if (!runner) return; // 代码还没到、线程还没开：没什么可换的
   if (runner?.inline) {
     send({ type: 'cancel', id: reqId });
     return;
@@ -173,7 +193,7 @@ function restartWorker() {
   for (const done of towerChecks.values()) done({ restarted: true });
   towerChecks.clear();
   rustReady = false; // 新的后台线程要重新取 wasm（开着「Rust 加速」时）
-  send({ type: 'init', src: WORKER_SRC, threads: navigator.hardwareConcurrency || 4, parts: PARTS_BASE, ...engineInit() });
+  send({ type: 'init', threads: navigator.hardwareConcurrency || 4, parts: PARTS_BASE, ...engineInit() });
   if (document.readyState === 'complete') send({ type: 'prefetch' });
   if (state.defs) send({ type: 'defs', defs: state.defs });
   fullAsked.clear(); // 旧线程没回话的满载产量不会回了：重问
@@ -212,10 +232,11 @@ function showParts(text, isErr = false) {
 // 后台线程打不开、整个跑在主线程上时不测（会让页面卡一下），预计按参照机算
 let benchAsked = false;
 function scheduleBench() {
+  if (!WORKER_SRC) return whenCode(scheduleBench); // 后台线程还没开：开了再定（整个跑在主线程上的不测）
   if (benchAsked || runner?.inline) return;
   benchAsked = true;
   setTimeout(() => {
-    if (!busy) send({ type: 'bench' });
+    if (!busy && !runner?.inline) send({ type: 'bench' }); // 这 1.5 秒里后台线程开不了、退回主线程的不测（会让页面卡一下）
   }, 1500);
 }
 function handle(m) {
@@ -1100,6 +1121,10 @@ for (const ev of ['pointerenter', 'focusin']) for (const id of ['goal-add', 'goa
 $('goals').addEventListener('click', (e) => {
   const pick = e.target.closest('.target-btn[data-i]');
   if (pick) return openPicker({ index: Number(pick.dataset.i) });
+  // 目标卡上没有按钮、输入框的地方也当点了目标：整张卡都能换（用户 12/11）
+  const card = e.target.closest('.goal');
+  const cardBtn = card && !e.target.closest('button, input, label, a') && card.querySelector('.target-btn[data-i]');
+  if (cardBtn) return openPicker({ index: Number(cardBtn.dataset.i) });
   const rm = e.target.closest('.rm[data-i]');
   if (rm && state.targets.length > 1) {
     readOptions();
@@ -1214,7 +1239,7 @@ const extView = createExtGraph({
   foot: $('ext-foot'),
   title: $('ext-title'),
   fmt: (n) => fmt(n),
-  icon: (u) => pic(u),
+  icon: (u) => pic(u, true), // 弹窗没开时不取图标（开页就画好放着，原来一开页就下 30 多个，和后台代码抢带宽）
   // 点中间产物：设成 / 取消外部供应，后台重新列一遍（回来时 onChain 重画）
   onPick: (u) => {
     setExt(u.name, !extOn(u.name));
@@ -1372,7 +1397,7 @@ function renderRecipes(d) {
   const names = new Map([...d.goals, ...d.units].map((u) => [u.id, u.name]));
   const users = (ids) => [...new Set(ids)].map((id) => names.get(id) ?? byId.get(id)?.name ?? '');
   // 一张卡：x 是图标那样物品（{ id, name }），左边类别色照它的物品类型
-  const card = (attrs, on, tip, x, name, more) => ({ attrs, on, tip, type: byId.get(x?.id)?.type, icon: x ? pic(byId.get(x.id) ?? { name: x.name }) : '', name, ...more });
+  const card = (attrs, on, tip, x, name, more) => ({ attrs, on, tip, type: byId.get(x?.id)?.type, icon: x ? pic(byId.get(x.id) ?? { name: x.name }, true) : '', name, ...more }); // 同上：弹窗开了才取
   const recipeCard = (g) => {
     const on = g.uses.every((u) => u.on);
     const what = g.uses.map((u) => `${u.name}改用「${u.recipeName}」（${u.line}）`).join('；');
@@ -1675,8 +1700,12 @@ function setBusy(on, mode = 'plan') {
     }, 100);
   } else if (on) {
     progress = null;
-    const t0 = performance.now();
+    let t0 = performance.now();
     timer = setInterval(() => {
+      if (!WORKER_SRC) {
+        t0 = performance.now(); // 已用的秒数从代码到了算起
+        return setStatus('正在下载计算代码…');
+      }
       if (partsLoading) return setStatus('加载中…');
       const used = (performance.now() - t0) / 1000;
       if (!progress?.est0) {
@@ -1835,6 +1864,7 @@ $('spec').addEventListener('submit', (e) => {
   if (!directMode()) return plan(params); // 一塔一物、消耗页的阵列不用搜，不看预计用时
   // 直接生成：先排有带的，排不完（beltTimeout）弹窗问改用一塔一物还是强制继续；工厂 ROUTE_MACHINES 台以上的先弹窗建议一塔一物（askBig），也能继续排
   $('go').disabled = true; // 等预告、问一塔一物排不排得了这一下别再点
+  if (!WORKER_SRC) setStatus('正在下载计算代码…'); // 慢网下后台代码还没到：预告要等它，先说一声（到了开排时 setBusy 换掉这句）
   freshForecast(params).then(async (d) => {
     if (!busy && tooBig(d)) await askBig(params, d.machines);
     else if (!busy) plan(params);
@@ -2057,8 +2087,12 @@ function plan(params, { force = false } = {}) {
   send({ type: 'plan', id: reqId, params });
   if (force || !directMode()) return;
   const id = reqId;
-  const t0 = performance.now();
-  beltTimer = setTimeout(() => beltTimeout(id, params, t0), beltTimeLimit(params.effort));
+  // 时限从后台代码到了算起（慢网下代码还在下时点的，下载那几秒不算）
+  whenCode(() => {
+    if (!busy || id !== reqId) return;
+    const t0 = performance.now();
+    beltTimer = setTimeout(() => beltTimeout(id, params, t0), beltTimeLimit(params.effort));
+  });
 }
 
 $('suggest').addEventListener('click', () => {
@@ -3453,13 +3487,18 @@ $('like').addEventListener('click', () => {
 });
 
 // 标题栏里「需注意」点一下跳到检查
+/** 跳到「检查」：手机上它在收起的那块里，先展开（gen-phone.js 的 ph-fold） */
+function showNotes() {
+  $('notes').closest('.ph-fold')?.classList.add('open');
+  $('notes').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 $('sheet-stats').addEventListener('click', (e) => {
-  if (e.target.closest('.warn')) $('notes').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (e.target.closest('.warn')) showNotes();
 });
 $('sheet-stats').addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.warn')) {
     e.preventDefault();
-    $('notes').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showNotes();
   }
 });
 
@@ -3685,9 +3724,10 @@ if (!window.DSPHC) {
 }
 document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.page) === state.page)));
 initHead();
+initGenPhone(); // 手机（640 宽以下）：两页、底部栏（gen-phone.js）
 showSpecSnap();
 // 多线程：把打包好的脚本源码交给后台线程，由它再开帮手线程（线程数 = 逻辑核数）
-send({ type: 'init', src: WORKER_SRC, threads: navigator.hardwareConcurrency || 4, parts: PARTS_BASE, beacon: window.dsphcPacks?.[window.dsphcLang]?.beacon ?? null, ...engineInit() }); // beacon：蓝图里全息信标上的字（外语的在这种语言的语言包里）
+send({ type: 'init', threads: navigator.hardwareConcurrency || 4, parts: PARTS_BASE, beacon: window.dsphcPacks?.[window.dsphcLang]?.beacon ?? null, ...engineInit() }); // beacon：蓝图里全息信标上的字（外语的在这种语言的语言包里）
 // 页面（图标这些）都下完、网络空下来以后，后台把按需下载的几块依次先下好（parts-lazy.js 的 prefetchParts）：之后用到就不用等。
 // 「空下来」：load 以后 0.6 秒没有新的下载完成（图标是脚本后加的，load 时还在下），最多等 10 秒
 function whenNetIdle(fn) {
@@ -3723,4 +3763,8 @@ else window.addEventListener('load', prefetchWhenIdle, { once: true });
     });
 }
 if (state.defs) send({ type: 'defs', defs: state.defs });
-send({ type: 'catalog', id: ++catId, raw: [] });
+// 物品表：打包时在 Node 里跑一遍后台线程代码要来的那份（PRE_CATALOG，web/engine-build.js 的 catalogOf，和后台回的一样）先用上，
+// 目标、物品面板不等后台代码下完；计算器带来了新物品（defs）的照旧问后台。没有这份的构建（PRE_CATALOG 没定义）也照旧问
+const PRE = typeof PRE_CATALOG !== 'undefined' && Array.isArray(PRE_CATALOG) ? PRE_CATALOG : null;
+if (PRE && !state.defs) handle({ type: 'catalog', id: ++catId, list: PRE });
+else send({ type: 'catalog', id: ++catId, raw: [] });

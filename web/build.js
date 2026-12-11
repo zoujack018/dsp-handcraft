@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { buildEngine, writeEngineFiles } from './engine-build.js';
+import { buildEngine, writeEngineFiles, catalogOf } from './engine-build.js';
 import { sitePage, calcPage, viewerPage, seedPage, tipsPage, recipesPage, tipsMarkdown, recipesMarkdown, llmsTxt, sitemap, robots, LANGS, TIPS_LANGS, RECIPE_LANGS, MD_LANGS } from './site.js';
 import { MAINTAINED, AUTO } from './src/i18n/langs.js';
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
@@ -83,7 +83,7 @@ const genLangEntry = (lang) => ({
 const genLangs = Object.fromEntries(await Promise.all(foreign.map(async (l) => [l, await bundle(genLangEntry(l))])));
 // 计算器的外部供应弹窗：卡片的类别色按游戏物品类型，计算器自己的数据里没有，打包时带上（物品 ID → 类型）
 const calcExt = await bundle('web/src/calc-ext.js', { ITEM_TYPES: JSON.stringify(Object.fromEntries(vanilla.items.map((i) => [i.ID, i.Type]))) });
-const appSrc = await bundle('web/src/app.js');
+const appSrc = await bundle('web/src/app.js', { PRE_CATALOG: JSON.stringify(catalogOf(engine.workerSrc)) }); // 默认物品表先给页面（同开发仓库 tools/build-web.js，engine-build.js 的 catalogOf）
 // 防止脚本里出现 </script> 提前结束标签
 const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1');
 const must = (s, a, b) => {

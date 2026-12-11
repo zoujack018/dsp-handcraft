@@ -15,7 +15,7 @@
  */
 :root {
   color-scheme: light;
-  --bg: #e4e9f0; /* 页面底色（图纸四周） */
+  --bg: #f5f6f8; /* 页面底色（图纸四周）；同量产计算器（用户 12/11「应该都做成计算器那种白色的」，原来 #e4e9f0 偏蓝灰） */
   --side: #f9fbfd;
   --card: #fff;
   --raised: #ebf0f6;
@@ -36,6 +36,7 @@
   --accent-ink: #1a5299;
   --accent-soft: rgb(31 95 174 / 0.1);
   --ok: #16a34a;
+  --warn: #b45309; /* 提醒（种子查找器条件太难找） */
   --err: #dc2626;
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -83,6 +84,7 @@
   --accent-ink: #f5a052;
   --accent-soft: rgb(240 145 58 / 0.14);
   --ok: #4cc38a;
+  --warn: #f5b04c;
   --err: #e5484d;
   --paper: var(--k2);
 }
@@ -918,6 +920,133 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   .main { padding: 8px; }
   .output { grid-template-columns: minmax(0, 1fr); }
 }
+/* ---------- 手机（640 宽以下，用户 12/11 照样子稿 out/gen-mobile-mock 认可的，同量产计算器手机版的改法）：底部三格「设置」「蓝图」「生成蓝图」；
+   设置页：目标半宽两列、外部供应、排列方案、搜索力度、设备和物流一排（原来在图纸上面）、预计、建设纬度、更多设置（收起）、简介；
+   蓝图页：图纸连同上面那条和楼层一排正好一屏（楼层从图右边挪到图下面）、状态、蓝图字符串、接口和检查（点标题展开）、反馈。
+   左栏、主栏、图纸那块、生成按钮那块在手机上 display: contents，各块排成一列用 order 排；页在 html 的 data-gp（gen-phone.js），没写时当设置页。
+   只管生成器（.gen-app）：这张样式表蓝图预览器、种子查找器也用 ---------- */
+.ph-nav, .ph-tech-label, .ph-sub, .empty .on-bottom { display: none; }
+#ext-edit { gap: 5px; padding-left: 8px; } /* 外部供应「调整」带滑杆图标（同科技那个；电脑、手机都有，用户 12/11） */
+#ext-edit .ext-ico { display: inline-block; flex: none; color: var(--text-2); }
+#goals .goal { cursor: pointer; } /* 整张目标卡都能点（换目标，用户 12/11） */
+#goals .goal .rate { cursor: text; }
+@media (max-width: 640px) {
+  .gen-app { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); }
+  .gen-app :is(.side, .main, .stage, .actions) { display: contents; }
+  .gen-app :is(#spec > *, .actions > *, .main > *, .stage > *) { min-width: 0; }
+  /* 设置页的顺序 */
+  .gen-app #goal-field { order: 1; } .gen-app #ext-field { order: 2; } /* 都限在 .gen-app：这份样式预览器、种子查找器也用 */
+  .gen-app .ph-tech-label.field-label { order: 3; display: block; margin-bottom: -8px; } /* 和下面那片下拉隔 6，同外部供应 */ .gen-app #tech-line { order: 4; } /* 设备和物流在外部供应下面（用户 12/11） */
+  .gen-app fieldset[data-name="layout"] { order: 5; } .gen-app #full-field { order: 6; } .gen-app fieldset[data-name="effort"] { order: 7; } .gen-app #forecast { order: 8; } .gen-app #lat-field { order: 9; }
+  .gen-app :is(#fracengine-field, #warper-field, #beacon-field, #fuel-field, #wind-field, #lumino-field, #rust-field, fieldset[data-name="aspect"]) { order: 11; }
+  .gen-app :is(fieldset[data-name="assembler"], fieldset[data-name="smelter"], fieldset[data-name="chemical"], fieldset[data-name="lab"], fieldset[data-name="belt"]) { order: 12; }
+  .gen-app .about { order: 20; margin: 8px 0 0; }
+  /* 蓝图页的顺序：图纸、状态、蓝图字符串和接口检查、图纸数据、反馈 */
+  .gen-app #sheet { order: 30; } .gen-app :is(#status, #cancel, #again, #suggest) { order: 31; } .gen-app .output { order: 32; } .gen-app .result-details { order: 33; } .gen-app #feedback { order: 34; }
+  .gen-app #go { display: none; } /* 生成蓝图在底部栏 */
+  /* 两页 */
+  html[data-gp="bp"] .gen-app :is(#spec > :not(.actions), #forecast, .ph-tech-label, #tech-line, .about) { display: none !important; }
+  html:not([data-gp="bp"]) .gen-app :is(#sheet, #status, #cancel, #again, #suggest, .output, .result-details, #feedback) { display: none !important; }
+  /* 进度条贴在底部栏顶边 */
+  .gen-app #progress { position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 41; height: 2px; border-radius: 0; }
+
+  /* 底部栏：三格一样宽（同量产计算器） */
+  .ph-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
+  .ph-nav [data-ph] { position: relative; display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; padding: 0 4px; font: inherit; color: var(--text-3); background: transparent; border: 0; cursor: pointer; }
+  .ph-nav b { font-size: 13px; line-height: 18px; font-weight: 500; }
+  .ph-nav small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 14px; white-space: nowrap; }
+  .ph-nav [aria-current="true"] { color: var(--text); }
+  .ph-nav [aria-current="true"]::before { content: ""; position: absolute; left: 24%; right: 24%; top: -1px; height: 2px; background: var(--text); }
+  .ph-go { align-self: center; height: 40px; margin: 0 12px; padding: 0 8px; font: inherit; font-size: 13px; line-height: 15px; font-weight: 500; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 10px; cursor: pointer; }
+  .ph-go.busy { color: var(--text); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
+
+  /* 设置页 */
+  .gen-app .field-label, .gen-app .field > label, .gen-app .seg > legend { margin-bottom: 6px; }
+  /* 目标产物：半宽两列，「添加目标」占下一个空位（同量产计算器） */
+  #goal-field { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #goal-field > :not(#goals):not(.add-goal) { grid-column: 1 / -1; }
+  #goal-field > .field-label { margin-bottom: -2px; }
+  #goals { display: contents; }
+  #goal-field .add-goal { height: auto; min-height: 68px; margin: 0; border-radius: 10px; }
+  #goals .goal, #goals .goal:only-child { grid-template-columns: 52px minmax(0, 1fr) 24px; grid-template-rows: minmax(20px, auto) 28px; align-items: center; gap: 4px 8px; padding: 8px; border-radius: 10px; }
+  #goals .goal .target-btn { display: contents; }
+  #goals .goal .target-btn .ibox { grid-column: 1; grid-row: 1 / span 2; width: 52px; height: 52px; border-radius: 10px; cursor: pointer; }
+  #goals .goal .target-btn .ibox .gl { width: 40px; height: 40px; } /* 图标 40（用户 12/11：图标大一点） */
+  #goals .goal .pick-name { grid-column: 2; grid-row: 1; justify-self: end; font-size: 14px; line-height: 20px; text-align: right; cursor: pointer; } /* 名字靠右，和下面的每分钟一条线（用户 12/11） */
+  #goals .goal:has(.rm[hidden]) :is(.pick-name, .rate) { grid-column: 2 / -1; } /* 只有一个目标没有 ×：名字和每分钟都靠到最右 */
+  #goals .goal .rm { grid-column: 3; grid-row: 1; width: 24px; height: 24px; }
+  #goals .goal .rate { grid-column: 2; grid-row: 2; justify-self: end; display: inline-flex; align-items: center; gap: 3px; max-width: 100%; height: 28px; padding: 0 8px; background: var(--raised); border: 1px solid transparent; border-radius: 6px; cursor: text; }
+  #goals .goal .rate:focus-within { background: var(--card); border-color: var(--accent); }
+  #goals .goal .rate input { width: calc(var(--w, 2ch) + 2px); min-width: calc(2ch + 2px); height: 26px; padding: 0; font-size: 15px; color: var(--text-2); background: transparent; border: 0; border-radius: 0; }
+  #goals .goal .rate input:hover, #goals .goal .rate input:focus { color: var(--text); background: transparent; border: 0; }
+  #goals .goal .rate > span { position: static; flex: none; font-size: 12px; line-height: 20px; }
+  #goals .goal-rate { grid-column: 1 / -1; }
+  /* 一塔一物（用户 12/11 画的）：「= 7200/分」写在自己那张卡正下面、靠右，「添加目标」补在卡右边的空格。
+     目标、折算两两交替（目标 1、折算 1、目标 2……），按第几张定左右列，dense 让后面的卡和「添加目标」回填上面的空格 */
+  body.tower-mode #goal-field { grid-auto-flow: row dense; }
+  body.tower-mode #goals > :is(.goal:nth-child(4n+1), .goal-rate:nth-child(4n+2)) { grid-column: 1; }
+  body.tower-mode #goals > :is(.goal:nth-child(4n+3), .goal-rate:nth-child(4n+4)) { grid-column: 2; }
+  body.tower-mode #goals > .goal-rate { margin: -4px 4px 0; }
+  /* 设备和物流：科技在前，那排下拉放不下就换行，不左右滑（用户 12/11；原来在图纸上面，不用 bar-scroll 的平移） */
+  .gen-app .tech-line { flex-wrap: wrap; gap: 6px; overflow: visible; }
+  .gen-app :is(.tech-line > .toolbar, .bar-row) { display: contents; } /* 科技和各个下拉排在同一片里，一个接一个换行 */
+  .gen-app .tune::after { display: none; }
+  .gen-app .bar-nav, .gen-app .toolbar::before, .gen-app .toolbar::after { display: none !important; }
+  /* 外部供应：「调整」带图标（同科技那个），排在最前，和各项一起换行（用户 12/11） */
+  #ext-field #ext-edit { order: -1; height: 30px; padding: 0 10px 0 8px; }
+  /* 下拉从底部升起，后面压暗 */
+  .gen-app .pill-wrap.open > .pill-menu { position: fixed; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0; width: auto; min-width: 0; max-width: none; max-height: 70dvh; margin: 0; padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgb(15 23 42 / 0.18); translate: none; opacity: 1; z-index: 70; }
+  .gen-app .pill-wrap.open > .pill-menu::before { display: none; }
+  .gen-app .pill-menu button { min-height: 40px; font-size: 14px; }
+  .gen-app .tech-line:has(.pill-wrap.open) { z-index: 70; }
+  html:has(.gen-app .pill-wrap.open) body::after { content: ""; position: fixed; inset: 0; z-index: 55; background: rgb(15 15 16 / 0.3); }
+  /* 选目标产物：从底部升起，一行五格 */
+  body:has(.gen-app) dialog#pick-dialog { width: 100%; max-width: 100%; max-height: 88dvh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
+  body:has(.gen-app) #pick-dialog .dlg { padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+  body:has(.gen-app) #pick-dialog .slots { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; grid-auto-rows: max-content; max-height: 64dvh; gap: 6px; overflow-y: auto; } /* 行高照格子：不写的话一行五格排出二十多行、弹窗限高，行被压扁叠在一起 */
+  body:has(.gen-app) #pick-dialog .slots .slot { display: none; }
+  body:has(.gen-app) #pick-dialog .tile .nm { word-break: normal; }
+
+  /* 蓝图页：图纸连同上面那条和楼层一排正好一屏 */
+  .gen-app #sheet { height: calc(100dvh - 56px - 16px - env(safe-area-inset-bottom)); min-height: 480px; }
+  .gen-app .empty .on-top { display: none; }
+  .gen-app .empty .on-bottom { display: inline; }
+  /* 上面那条：名字和缩放一行，数一行，复制蓝图和供电范围一行 */
+  .gen-app .sheet-bar { gap: 6px 8px; padding: 8px; }
+  .gen-app .sheet-bar .name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .gen-app .sheet-stats { order: 3; flex-basis: 100%; }
+  .gen-app .copy-top { order: 5; flex: 1 1 0; height: 36px; font-size: 14px; border-radius: 6px; }
+  .gen-app .layer-controls { order: 6; flex: none; flex-basis: auto; }
+  /* 楼层、用电：从图右边挪到图下面一排，图有整个宽度 */
+  .gen-app .sheet-workspace { flex-direction: column; }
+  .gen-app .layer-rail { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; width: auto; flex: none; max-height: 180px; padding: 6px 8px; border-left: 0; border-top: 1px solid var(--rule); overflow-y: auto; }
+  .gen-app .layer-rail[hidden] { display: none; }
+  .gen-app .rail-tabs { flex: none; }
+  .gen-app .rail-tabs button { flex: none; padding: 6px 10px; }
+  .gen-app .floor-list { display: flex; flex: 1 1 0; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .gen-app .floor-list::-webkit-scrollbar { display: none; }
+  .gen-app .floor-card { flex: none; padding: 5px 10px; }
+  .gen-app .power-pane, .gen-app .belt-key { flex: 1 1 100%; }
+  /* 状态、蓝图字符串、接口检查（点标题展开，标题后面写几项 / 第一句） */
+  .gen-app :is(#status, #cancel, #again) { margin: -6px 4px 0; }
+  .gen-app .output { gap: 8px; }
+  .gen-app .panel { padding: 12px 14px; }
+  .gen-app .panel h2 { margin: 0; }
+  .gen-app #bp { height: 72px; min-height: 72px; margin-top: 8px; }
+  .gen-app .ph-fold > h2 { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .gen-app .ph-sub { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--text-3); }
+  .gen-app .ph-fold > h2::after { content: ""; flex: none; margin-left: auto; width: 16px; height: 16px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; transform: rotate(-90deg); transition: transform 0.15s var(--ease); }
+  .gen-app .ph-fold.open > h2::after { transform: none; }
+  .gen-app .ph-fold:not(.open) > :not(h2) { display: none; }
+  .gen-app .ph-fold.open > ul { margin-top: 8px; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  /* 换页：内容从那一边滑进来一点（蓝图在右边） */
+  @keyframes ph-in-l { from { opacity: 0.4; transform: translateX(28px); } }
+  @keyframes ph-in-r { from { opacity: 0.4; transform: translateX(-28px); } }
+  .gen-app.ph-in-l { animation: ph-in-l 0.22s var(--ease); }
+  .gen-app.ph-in-r { animation: ph-in-r 0.22s var(--ease); }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { .progress-bar::after, .progress.slow .progress-bar::after, html .tool-tab.is-going::before { animation: none; } } /* 上面那条 * 管不到伪元素（载入线的规则在页头那段、排在后面，前面加 html 压过它）：进度条的亮光不扫、条纹不走，载入线直接是一整根 */
 /* ---------- 语言 ---------- */
@@ -1231,9 +1360,9 @@ window.dsphcFitNav = function () {
 };
 window.dsphcFitNav();
 </script>
-<div class="app">
+<div class="app gen-app">
   <form class="side spec" id="spec" novalidate aria-label="目标和设置">
-    <div class="field">
+    <div class="field" id="goal-field">
       <span class="field-label" id="goal-label">目标产物</span>
       <ul class="goals" id="goals" aria-labelledby="goal-label"></ul>
       <button type="button" class="add-goal" id="goal-add" aria-haspopup="dialog"><i class="ico i-plus" aria-hidden="true"></i>添加目标</button>
@@ -1249,7 +1378,7 @@ window.dsphcFitNav();
       <span class="field-label" id="ext-label">外部供应</span>
       <div class="ext-row">
         <ul class="chips" id="ext-list" aria-labelledby="ext-label"></ul>
-        <button type="button" class="linkish" id="ext-edit" aria-haspopup="dialog">调整</button>
+        <button type="button" class="linkish" id="ext-edit" aria-haspopup="dialog"><svg class="ext-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h2.5M8.5 11.5H14"/><circle cx="10.5" cy="4.5" r="2"/><circle cx="6.5" cy="11.5" r="2"/></svg>调整</button><!-- 滑杆图标，电脑、手机都有 -->
       </div>
     </div>
     <fieldset class="seg" data-name="layout">
@@ -1471,6 +1600,7 @@ window.dsphcFitNav();
 
   <main class="main">
     <div class="stage">
+    <span class="field-label ph-tech-label">设备和物流</span><!-- 手机：这排挪到设置页时的小标题（宽屏不出） -->
     <div class="tech-line" id="tech-line">
       <div class="tune" id="tune"></div>
       <div class="toolbar" id="toolbar" role="toolbar" aria-label="设备与物流"><div class="bar-row"></div><button type="button" class="bar-nav bar-prev" title="往左看" aria-label="往左看" hidden>‹</button><button type="button" class="bar-nav bar-next" title="往右看" aria-label="往右看" hidden>›</button></div>
@@ -1506,7 +1636,7 @@ window.dsphcFitNav();
             </div>
           </div>
           <div class="drawing" id="drawing" tabindex="0" role="region" aria-label="图纸预览，拖动移动、点击线路查看简介，按钮或「大图」里滚轮缩放">
-            <div class="empty"><strong>点击<span class="on-side">左侧</span><span class="on-top">上方</span>「生成蓝图」</strong><ol class="steps"><li>选目标产物和每分钟产量</li><li>生成蓝图</li><li>复制蓝图，贴进游戏</li></ol></div>
+            <div class="empty"><strong>点击<span class="on-side">左侧</span><span class="on-top">上方</span><span class="on-bottom">下方</span>「生成蓝图」</strong><ol class="steps"><li>选目标产物和每分钟产量</li><li>生成蓝图</li><li>复制蓝图，贴进游戏</li></ol></div>
           </div>
           <section class="station-info" id="station-info" aria-labelledby="station-title" hidden>
             <header><h2 id="station-title"></h2><button type="button" id="close-station" aria-label="关闭物流站简介">×</button></header>
@@ -1554,13 +1684,13 @@ window.dsphcFitNav();
           <span class="meta" id="bp-meta"></span>
         </div>
       </div>
-      <div class="panel">
-        <h2>接口</h2>
-        <ul id="ports"><li>生成后列在这里</li></ul>
+      <div class="panel ph-fold">
+        <h2>接口<small class="ph-sub" id="ports-sub"></small></h2>
+        <ul id="ports"><li class="ph-wait">生成后列在这里</li></ul>
       </div>
-      <div class="panel">
-        <h2>检查</h2>
-        <ul id="notes"><li>生成后列在这里</li></ul>
+      <div class="panel ph-fold">
+        <h2>检查<small class="ph-sub" id="notes-sub"></small></h2>
+        <ul id="notes"><li class="ph-wait">生成后列在这里</li></ul>
       </div>
     </section>
     <details class="result-details" id="result-details" open hidden><summary>图纸数据与物品表</summary><div id="result-body"></div></details>
@@ -1577,6 +1707,12 @@ window.dsphcFitNav();
     </section>
   </main>
 </div>
+<!-- 手机：底部栏，两页（设置 / 蓝图）和生成蓝图（宽屏不出；gen-phone.js） -->
+<nav class="ph-nav" id="ph-nav" aria-label="页面">
+  <button type="button" data-ph="set" aria-current="true"><b>设置</b><small id="ph-set"></small></button>
+  <button type="button" data-ph="bp" aria-current="false"><b>蓝图</b><small id="ph-bp">等待生成</small></button>
+  <button type="button" class="ph-go" id="ph-go">生成蓝图</button>
+</nav>
 
   <dialog id="pick-dialog" aria-labelledby="pick-title">
     <div class="dlg">
@@ -1660,7 +1796,8 @@ window.dsphcFitNav();
     </div>
   </dialog>
 <!--__PACK__-->
-<script>const WORKER_SRC = /*__WORKER_SRC__*/"";</script>
 <script>if (!window.dsphcLeaving) {/*__APP_SRC__*/}</script>
+<!-- 后台线程的代码（压缩后 200 多 KB）放在页面脚本后面：页面脚本先下完先跑，慢网下页面早几秒能用；这段到了交给页面开后台线程（app.js 的 dsphcWorker） -->
+<script>window.dsphcWorker?.(/*__WORKER_SRC__*/"");</script>
 </body>
 </html>

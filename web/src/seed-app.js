@@ -6,7 +6,7 @@ import { initHead } from './head.js';
 import { makeConverter } from './i18n/convert.js';
 import { createGalaxy, starKind, starKindName, nearestStar, themeName, itemName } from '../../src/seed/index.js';
 import { parseSeedInput, parseHash, formatHash, pad8, RESOURCE_OPTIONS, STAR_MIN, STAR_MAX, DEFAULTS } from './seed-input.js';
-import { scanRange, emptyWish, activeRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM, seedFeatures, countMatches, sampleSeed } from './seed-scan.js';
+import { scanRange, emptyWish, activeRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM, seedFeatures, countMatches, sampleSeed, estimateMatch } from './seed-scan.js';
 import { BIRTH_PLANETS } from './seed-birth.js';
 import { createNebula } from './seed-nebula.js';
 import { createReal, planetLook } from './seed-real.js';
@@ -1797,14 +1797,13 @@ $('res').addEventListener('change', () => {
 // 分享：复制这一页的地址（种子、星数、资源、筛选都在 # 后面，formatHash）。左栏的「复制分享链接」和页头右上角的「分享」一样；
 // 点了记一条分享（telemetry.js，不带地址）
 const events = tracker('seed', version);
-async function copyPageUrl(label, back) {
-  const url = location.href;
-  events.send('share', { detail: 'link' });
+async function copyPageUrl(label, back, text = location.href) {
+  events.send('share', { detail: text === location.href ? 'link' : 'seed' });
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(text);
   } catch {
     const ta = document.createElement('textarea');
-    ta.value = url;
+    ta.value = text;
     document.body.append(ta);
     ta.select();
     document.execCommand('copy');
@@ -1815,6 +1814,7 @@ async function copyPageUrl(label, back) {
   label.timer = setTimeout(() => (label.textContent = back), 2000);
 }
 $('share').addEventListener('click', () => copyPageUrl($('share'), '复制分享链接'));
+$('copy-seed').addEventListener('click', () => copyPageUrl($('copy-seed'), '复制种子', pad8(state.seed))); // 只复制 8 位种子号（进游戏新建存档时填）
 $('share-btn').addEventListener('click', () => copyPageUrl($('share-btn').querySelector('span'), '分享'));
 window.addEventListener('hashchange', () => {
   const h = parseHash(location.hash);
@@ -1967,7 +1967,7 @@ function resultLine(r, w) {
 }
 function renderResults() {
   $('results').innerHTML = search.results
-    .map((r) => `<li><button type="button" data-seed="${r.seed}"${r.seed === state.seed && r.starCount === state.starCount ? ' aria-current="true"' : ''}><b>${pad8(r.seed)}</b><span>${esc(r.line)}</span></button></li>`)
+    .map((r) => `<li><button type="button" data-seed="${r.seed}"${r.seed === state.seed && r.starCount === state.starCount ? ' aria-current="true"' : ''}><b>${pad8(r.seed)}</b><span class="r-line">${esc(r.line)}</span><span class="r-ok">符合</span></button></li>`) // 手机上只写种子号和绿色「符合」（用户 12/11），电脑上写要点
     .join('');
 }
 $('results').addEventListener('click', (e) => {
@@ -1980,7 +1980,7 @@ $('results').addEventListener('click', (e) => {
     state.seed = -1; // 让 goSeed 重新算
   }
   goSeed(Number(b.dataset.seed));
-  if (matchMedia('(max-width: 640px)').matches) $('map-box').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (phone.matches) setSeedPage('map'); // 手机：翻到预览页看它
 });
 function renderFoot() {
   const n = search.results.length;
@@ -2150,6 +2150,7 @@ function probFeed() {
       end = i + PROB_BATCH;
     }
     for (const stop = i + 10; i < stop; i++) p.recs.push(seedFeatures(sampleSeed(i), n));
+    p.last = performance.now();
     if (i >= end) renderProb(false);
     setTimeout(step, 0);
   };
@@ -2159,6 +2160,7 @@ function probGot(wk, data) {
   wk.probBusy = false;
   const p = probOf(data.starCount);
   p.recs.push(...data.recs);
+  p.last = performance.now(); // 量这台设备每秒看几个种子（renderWarn）
   if (p.recs.length >= PROB_N) p.ms ||= Math.round(performance.now() - p.t0);
   if (data.starCount === state.starCount) renderProb(false);
   probFeed();
@@ -2181,7 +2183,27 @@ function renderProb(touch = true) {
       el.textContent = `概率不到 ${Number((Math.ceil(up / mag - 1e-9) * mag).toPrecision(1))}‱`;
     } else el.textContent = `概率约 ${Number(((10000 * hit) / n).toPrecision(hit < 10 ? 1 : 2))}‱`;
   }
+  renderWarn(on && p && p.recs.length >= PROB_MIN ? p : null);
   if (touch && on) startProb();
+}
+/**
+ * 条件太难找的提醒（用户 12/11）：照这台设备算概率时量的快慢（每秒看几个种子），点一次「往后找」（最多 TIME_CAP）多半一个都找不到就写一行。
+ * 样本里碰得到的按直接数的占比，碰不到的按 estimateMatch 粗估（一样样乘）；1 亿个种子里都摊不到一个的另写一句
+ */
+function renderWarn(p) {
+  const el = $('find-warn');
+  let text = '';
+  if (p) {
+    const n = p.recs.length;
+    const hit = countMatches(p.recs, wishNow());
+    const est = hit ? hit / n : estimateMatch(p.recs, wishNow());
+    const ms = p.ms || p.last - p.t0;
+    const speed = ms > 0 ? n / (ms / 1000) : 0;
+    if (est * 100000000 < 1) text = '这组条件可能一个种子都没有，放宽一两样试试';
+    else if (speed > 0 && est * speed * (TIME_CAP / 1000) < 1) text = '很难找：点一次「往后找」多半找不到，放宽一两样试试';
+  }
+  el.textContent = text;
+  el.hidden = !text;
 }
 function startProb() {
   probOn = true;
@@ -2194,6 +2216,72 @@ window.dsphcProb = () => [...probs].map(([n, p]) => ({ starCount: n, seeds: p.re
 $('find').addEventListener('click', startSearch);
 $('find-stop').addEventListener('click', () => search.run && finish(search.run));
 
+// ---------- 手机（640 宽以下）：两页（种子 / 预览）、底部栏三格（种子、预览、往后找）、左右滑换页；样式在 seed.template.html「手机」那段 ----------
+// 用户 12/11：种子设置和找种子放第一栏，预览放第二栏；预览一定要大，一整屏都是星图，下面只留 1、6、12、∞
+const phone = matchMedia('(max-width: 640px)');
+let seedPage = 'seed';
+function setSeedPage(p) {
+  if (p === seedPage) return;
+  seedPage = p;
+  document.documentElement.dataset.sp = p;
+  for (const b of document.querySelectorAll('#sp-nav [data-sp]')) b.setAttribute('aria-current', String(b.dataset.sp === p));
+  // 预览：滚到星图顶上，星图连同 1 / 6 / 12 / ∞ 正好一屏；种子页回到顶，还没找过、条件收着的打开
+  if (p === 'map') requestAnimationFrame(() => scrollTo(0, Math.max(0, $('map-box').getBoundingClientRect().top + scrollY - 8)));
+  else {
+    scrollTo(0, 0);
+    if ($('find-body').hidden && !search.results.length) showFind(true);
+  }
+  const app = document.querySelector('.seed-app');
+  app.classList.remove('sp-in-l', 'sp-in-r');
+  void app.offsetWidth;
+  app.classList.add(p === 'map' ? 'sp-in-l' : 'sp-in-r');
+}
+/** 底部栏的小字：种子号（找到了加几个）；预览写选中的星（进了星系写星系名）；按钮照「往后找」「停下」 */
+function renderSeedNav() {
+  const n = search.results.length;
+  const busy = !!search.run;
+  $('sp-seed').textContent = busy ? (n ? `找到 ${n} 个 · 还在找` : '正在找…') : n ? `${$('seed').value} · 找到 ${n} 个` : $('seed').value;
+  $('sp-map').textContent = !$('sys-back').hidden ? $('sys-name').textContent : $('star-name').textContent;
+  const go = $('sp-go');
+  go.textContent = busy ? '停下' : '往后找';
+  go.classList.toggle('busy', busy);
+  go.classList.toggle('off', !busy && $('find').disabled);
+}
+$('sp-nav').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-sp]'); // html 上也有 data-sp，只认按钮
+  if (b) return setSeedPage(b.dataset.sp);
+  if (!e.target.closest('#sp-go')) return;
+  if (search.run) return $('find-stop').click(); // 正在找：停下
+  setSeedPage('seed'); // 还没选条件：翻过去选；选好了：开始找，在种子页看着结果出来
+  if (!$('find').disabled) $('find').click();
+});
+{
+  let swipe = null;
+  document.addEventListener('touchstart', (e) => {
+    swipe = null;
+    if (!phone.matches || e.touches.length !== 1 || e.target.closest('#map-box, input, select, .sp-nav')) return; // 星图自己左右拖
+    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!swipe) return;
+    const dx = e.changedTouches[0].clientX - swipe.x;
+    const dy = e.changedTouches[0].clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0 && seedPage === 'seed') setSeedPage('map');
+    else if (dx > 0 && seedPage === 'map') setSeedPage('seed');
+  });
+  // 找种子、选的星、种子号变了就重写小字（改它们的地方多，盯着几个元素）
+  let queued = 0;
+  const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; renderSeedNav(); }); };
+  for (const id of ['results', 'find-foot', 'star-name', 'sys-name']) new MutationObserver(later).observe($(id), { childList: true, subtree: true, characterData: true, attributes: true });
+  new MutationObserver(later).observe($('find'), { attributes: true, attributeFilter: ['disabled', 'aria-busy'] });
+  new MutationObserver(later).observe($('sys-back'), { attributes: true, attributeFilter: ['hidden'] });
+  $('seed').addEventListener('input', later);
+  addEventListener('hashchange', later);
+  document.documentElement.dataset.sp = seedPage;
+}
+
 // ---------- 开页 ----------
 initHead();
 {
@@ -2205,5 +2293,6 @@ initHead();
   syncRares();
   syncCons();
   renderFoot();
+  renderSeedNav();
   document.fonts?.ready?.then(() => map.refresh());
 }

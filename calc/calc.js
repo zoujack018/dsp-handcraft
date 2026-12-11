@@ -78,17 +78,28 @@ const PICKABLE = ['冶炼设备', '制作台', '化工设备', '研究站'];
 const KIND_LABEL = { 冶炼设备: '熔炉', 原油精炼机: '原油精炼厂', 化工设备: '化工厂', 分馏塔: '分馏塔', 分馏塔阵列: '分馏塔阵列', 火力发电厂: '火力发电厂', 微型聚变发电站: '微型聚变发电站', 人造恒星: '人造恒星', 风力涡轮机: '风力涡轮机', 粒子对撞机: '粒子对撞机', 制作台: '制造台', 研究站: '研究站', 射线接收塔: '射线接收站', 能量枢纽: '能量枢纽', 弹射器: '电磁轨道弹射器', 发射井: '垂直发射井', 太阳能板: '太阳能板' };
 /** 工作功率，MW（游戏数据）；喷了增产剂再乘 SPRAY 的 power */
 const POWER = { 电弧熔炉: 0.36, 位面熔炉: 1.44, 负熵熔炉: 2.88, 原油精炼机: 0.96, 化工厂: 0.72, 量子化工厂: 2.16, 分馏塔: 0.72, 粒子对撞机: 12, '制作台Mk.Ⅰ': 0.27, '制作台Mk.Ⅱ': 0.54, '制作台Mk.Ⅲ': 1.08, 重组式制造台: 2.7, 矩阵研究站: 0.48, 自演化研究站: 1.92, 射线接收塔: 0, 能量枢纽: 0, 电磁轨道弹射器: 1.8, 垂直发射井: 18, 太阳能板: 0 , 火力发电厂: 0, 微型聚变发电站: 0, 人造恒星: 0 , 风力涡轮机: 0 };
-/** 老页面数据里和游戏叫法不同的名字：页面上写游戏里的叫法，图标按图集里的名字找 */
-const SHOWN = { '制作台Mk.Ⅰ': '制造台 Mk.Ⅰ', '制作台Mk.Ⅱ': '制造台 Mk.Ⅱ', '制作台Mk.Ⅲ': '制造台 Mk.Ⅲ', 原油精炼机: '原油精炼厂', 粒子对撞机: '微型粒子对撞机', 射线接收塔: '射线接收站' };
+/**
+ * 老页面数据里和游戏、蓝图生成器叫法不同的名字：页面上写生成器的叫法（data/Vanilla.json，用户 12/11：「统一改成蓝图生成器那边的名字」），
+ * 状态、链接、存档里还是老名字（不动，旧链接照旧能用）；图标按图集里的名字找
+ */
+const SHOWN = {
+  '制作台Mk.Ⅰ': '制造台 Mk.I', '制作台Mk.Ⅱ': '制造台 Mk.II', '制作台Mk.Ⅲ': '制造台 Mk.III', 原油精炼机: '原油精炼厂', 粒子对撞机: '微型粒子对撞机', 射线接收塔: '射线接收站',
+  蓝矩阵: '电磁矩阵', 红矩阵: '能量矩阵', 黄矩阵: '结构矩阵', 紫矩阵: '信息矩阵', 绿矩阵: '引力矩阵',
+  '增产剂Mk.Ⅰ': '增产剂 Mk.I', '增产剂Mk.Ⅱ': '增产剂 Mk.II', '增产剂Mk.Ⅲ': '增产剂 Mk.III',
+  高级石墨: '高能石墨', 粒子带宽: '粒子宽带', 卡西米尔晶片: '卡西米尔晶体', 火力发电机: '火力发电厂', 蓄电池: '蓄电器', 蓄电池满: '蓄电器（满）',
+  储液灌: '储液罐', 抽水机: '抽水站', 星际物流运输机: '星际物流运输船', 反物质燃烧棒: '反物质燃料棒', 近程电浆炮: '近程电浆塔',
+};
+/** 生成器叫法 → 老名字（调整弹窗是和生成器共用的，传进去的是页面上的叫法，点回来再换回老名字） */
+const UNSHOWN = new Map(Object.entries(SHOWN).map(([a, b]) => [b, a]));
 const ICON_NAME = { 原油精炼机: '原油精炼厂', 粒子对撞机: '微型粒子对撞机', 射线接收塔: '射线接收站', 火力发电厂: '火力发电机' };
 /** 没有原料的配方是从哪来的（原料卡片上的小字） */
 const SOURCE = { 采矿机: '采矿', 原油萃取站: '原油萃取站', 抽水机: '抽水站', 轨道采集器: '轨道采集器', 轨道采集器2: '轨道采集器', 射线接收塔: '射线接收站', 黑雾掉落: '黑雾掉落' };
 /** 增产剂（下标 = 等级）：增产多出几成、加速快几成、一个能喷几次、用电倍数（同老页面） */
 const SPRAY = [
   null,
-  { name: '增产剂Mk.Ⅰ', short: 'Mk.Ⅰ', extra: 0.125, speed: 0.25, sprays: 12, power: 1.3 },
-  { name: '增产剂Mk.Ⅱ', short: 'Mk.Ⅱ', extra: 0.2, speed: 0.5, sprays: 24, power: 1.7 },
-  { name: '增产剂Mk.Ⅲ', short: 'Mk.Ⅲ', extra: 0.25, speed: 1, sprays: 60, power: 2.5 },
+  { name: '增产剂Mk.Ⅰ', short: 'Mk.I', extra: 0.125, speed: 0.25, sprays: 12, power: 1.3 },
+  { name: '增产剂Mk.Ⅱ', short: 'Mk.II', extra: 0.2, speed: 0.5, sprays: 24, power: 1.7 },
+  { name: '增产剂Mk.Ⅲ', short: 'Mk.III', extra: 0.25, speed: 1, sprays: 60, power: 2.5 },
 ];
 const BELTS = [['传送带', 360, '传送带'], ['高速传送带', 720, '高速带'], ['极速传送带', 1800, '极速带']];
 /** 珍奇矿：星球上有的话，能用它的配方都换过去（左栏点）；有机晶体自己也能做，有矿就直接开采 */
@@ -809,13 +820,15 @@ function ic(name, cls = '', tip = false) {
 const ibox = (name, cls = '') => `<span class="ibox${cls ? ` ${cls}` : ''}">${ic(name, cls.includes('sm') ? 's24' : 's28')}</span>`;
 const X_ICON = '<i class="ico i-x" aria-hidden="true"></i>';
 
+/** 目标每分钟框的宽：手机上框跟着字数变宽（css 的 --w），数字和「/分」并排不叠 */
+const rateW = (v) => `--w: ${Math.min(Math.max(String(v).length, 2), 8)}ch`;
 function renderGoals() {
   $('#goals').innerHTML = state.goals
     .map(
       (g, i) => `<li class="goal${isLaunch(g) ? ' launch' : ''}">
-  <button class="target-btn" type="button" data-act="pick" data-i="${i}" title="${esc(g.name)}（点击换一种）">${ibox(g.name)}<span class="pick-name">${esc(g.name)}</span></button>
-  <label class="rate"><input type="number" min="0" step="any" inputmode="decimal" value="${g.rate || ''}" data-i="${i}" aria-label="${isLaunch(g) ? `${esc(g.name)}${LAUNCH_OF.get(g.name).aria}` : `${esc(g.name)}每分钟产量`}"><span aria-hidden="true">${isLaunch(g) ? LAUNCH_OF.get(g.name).unit : '/分'}</span></label>
-  <button class="rm" type="button" data-act="rm-goal" data-i="${i}" aria-label="移除${esc(g.name)}">${X_ICON}</button>
+  <button class="target-btn" type="button" data-act="pick" data-i="${i}" title="${esc(shown(g.name))}（点击换一种）">${ibox(g.name)}<span class="pick-name">${esc(shown(g.name))}</span></button>
+  <label class="rate"><input type="number" min="0" step="any" inputmode="decimal" value="${g.rate || ''}" data-i="${i}" style="${rateW(g.rate || '')}" aria-label="${isLaunch(g) ? `${esc(shown(g.name))}${LAUNCH_OF.get(g.name).aria}` : `${esc(shown(g.name))}每分钟产量`}"><span aria-hidden="true">${isLaunch(g) ? LAUNCH_OF.get(g.name).unit : '/分'}</span></label>
+  <button class="rm" type="button" data-act="rm-goal" data-i="${i}" aria-label="移除${esc(shown(g.name))}">${X_ICON}</button>
 </li>`,
     )
     .join('');
@@ -829,9 +842,9 @@ function renderExt(res) {
   const list = Object.keys(state.recipe).filter((n) => state.recipe[n] === 'ext' || state.recipe[n] === 'raw');
   const rare = res ? rareList(res).filter((n) => !list.includes(n)) : [];
   $('#ext').innerHTML = list
-    .map((n) => `<li class="chip">${ic(n, 's18')}${esc(n)}<button type="button" data-act="ext-rm" data-item="${esc(n)}" title="改回自己生产" aria-label="${esc(n)}改回自己生产">${X_ICON}</button></li>`)
-    .concat(rare.filter((n) => rareInUse(res, n)).map((n) => `<li class="chip">${ic(n, 's18')}${esc(n)}：珍奇矿<button type="button" data-act="rare-off" data-item="${esc(n)}" title="这个星球没有：用它的配方换成别的" aria-label="${esc(n)}：这个星球没有">${X_ICON}</button></li>`))
-    .concat(rare.filter((n) => !rareInUse(res, n)).map((n) => `<li><button class="rare" type="button" data-act="rare" data-item="${esc(n)}" aria-pressed="false" title="${esc(n)}：这个星球有的话点一下就用上">${ic(n, 's18')}${esc(n)}：珍奇矿</button></li>`))
+    .map((n) => `<li class="chip">${ic(n, 's18')}${esc(shown(n))}<button type="button" data-act="ext-rm" data-item="${esc(n)}" title="改回自己生产" aria-label="${esc(shown(n))}改回自己生产">${X_ICON}</button></li>`)
+    .concat(rare.filter((n) => rareInUse(res, n)).map((n) => `<li class="chip">${ic(n, 's18')}${esc(shown(n))}<button type="button" data-act="rare-off" data-item="${esc(n)}" title="这个星球没有：用它的配方换成别的" aria-label="${esc(shown(n))}：这个星球没有">${X_ICON}</button></li>`))
+    .concat(rare.filter((n) => !rareInUse(res, n)).map((n) => `<li><button class="rare" type="button" data-act="rare" data-item="${esc(n)}" aria-pressed="false" title="${esc(shown(n))}：这个星球有的话点一下就用上">${ic(n, 's18')}${esc(shown(n))}</button></li>`))
     .join('');
 }
 
@@ -869,8 +882,29 @@ const menuItem = (act, v, on, face, note = '', off = false) =>
   `<button class="menu-item" type="button" role="menuitemradio" aria-checked="${on}" data-act="${act}" data-v="${esc(v)}"${off ? ' disabled' : ''}>${face}${note ? `<span class="menu-note">${note}</span>` : ''}</button>`;
 const pill = (face, items) => `<div class="pill-wrap"><button class="pill" type="button" aria-haspopup="menu">${face}</button><div class="pill-menu" role="menu">${items.join('')}</div></div>`;
 
+/** 科技：一档一起换传送带和四类设备（同蓝图生成器 web/src/app.js 的 TUNES，计算器没有分拣器、物流站、电力；增产剂不动）。只在手机上出 */
+const TUNES = [
+  { label: '低科技', note: '普通传送带、Mk.I 制造台', belt: 0, kind: { 冶炼设备: '电弧熔炉', 制作台: '制作台Mk.Ⅰ', 化工设备: '化工厂', 研究站: '矩阵研究站' } },
+  { label: '中科技', note: '高速传送带、Mk.II 制造台', belt: 1, kind: { 冶炼设备: '电弧熔炉', 制作台: '制作台Mk.Ⅱ', 化工设备: '化工厂', 研究站: '矩阵研究站' } },
+  { label: '高科技', note: '极速传送带、Mk.III 制造台', belt: 2, kind: { 冶炼设备: '位面熔炉', 制作台: '制作台Mk.Ⅲ', 化工设备: '量子化工厂', 研究站: '矩阵研究站' } },
+  { label: '高科技（黑雾）', note: '负熵熔炉、重组式制造台', belt: 2, kind: { 冶炼设备: '负熵熔炉', 制作台: '重组式制造台', 化工设备: '量子化工厂', 研究站: '自演化研究站' } },
+];
+const TUNE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h2.5M8.5 11.5H14"/><circle cx="10.5" cy="4.5" r="2"/><circle cx="6.5" cy="11.5" r="2"/></svg>';
+const tuneNow = () => TUNES.findIndex((t) => t.belt === state.belt && Object.entries(t.kind).every(([k, n]) => state.kind[k] === n));
+/** 换成一档科技：和在顶栏一个个选一样（同型号的单独设置不用再记） */
+function applyTune(t) {
+  state.belt = t.belt;
+  for (const [kind, name] of Object.entries(t.kind)) {
+    if (!MACHINES[kind]?.some(([m]) => m === name)) continue;
+    state.kind[kind] = name;
+    for (const k of Object.keys(state.machineOf)) if (state.machineOf[k] === name && BY_KEY.get(k)?.kind === kind) delete state.machineOf[k];
+  }
+}
+
 function renderToolbar() {
   const pills = [];
+  const tune = tuneNow();
+  pills.push(pill(`<span class="tune-ico" aria-hidden="true">${TUNE_ICON}</span>科技`, ['<div class="menu-head">一键换设备（增产剂不动）</div>', ...TUNES.map((t, i) => menuItem('tune', i, i === tune, t.label, t.note))]).replace('class="pill-wrap"', 'class="pill-wrap tune-wrap"'));
   const b = BELTS[state.belt];
   pills.push(pill(`${ic(b[0], 's18')}${b[0]}`, BELTS.map(([n, rate], i) => menuItem('belt', i, i === state.belt, `${ic(n, 's18')}${n}`, `${rate}/分`))));
   for (const kind of PICKABLE) {
@@ -970,7 +1004,7 @@ function recipeHtml(r) {
 }
 
 function fabHtml(u) {
-  if (u.count < 1e-6) return '<span class="same">不用建，副产的已经够了</span>';
+  if (u.count < 1e-6) return '<span class="same"><span class="long">不用建，副产的已经够了</span><span class="short">不用建</span></span>';
   const m = u.machine[0];
   const n = Math.ceil(u.count - 1e-6);
   const exact = Math.abs(u.count - Math.round(u.count)) > 1e-6 ? `<small>${num(u.count)}</small>` : '';
@@ -996,7 +1030,10 @@ function sprayHtml(u, first = true) {
   const lv = sp
     ? `<button class="lv-pick" type="button" data-act="level" title="${esc(shown(sp.name))}，点开换等级（整张表一起换）">${ic(sp.name, 's18')}</button>`
     : `<button class="lv-pick" type="button" data-act="level" title="不喷增产剂，点开选等级（整张表一起换）">${ic(SPRAY[3].name, 's18 off')}</button>`;
-  return `<div class="spray-row"><div class="spray-ctl">${lv}<div class="seg${sp && state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速', u.r.onlyExtra, '这个配方不能加速')}</div></div>${use}</div>`;
+  // 手机：一个下拉格（图标 + 这一行的档），点开选 无 / 增产 / 加速 和等级（openMenu 的 spray）；不喷时点开直接选等级
+  const face = sp ? { none: '无', extra: '增产', speed: '加速' }[cur] : '不喷';
+  const pickCell = `<button class="cell spray-pick${!sp || cur === 'none' ? ' none' : ''}" type="button" data-act="spray-menu" data-key="${key}">${ic(sp ? sp.name : SPRAY[3].name, sp ? 's18' : 's18 off')}<span>${face}</span></button>`;
+  return `<div class="spray-row"><div class="spray-ctl">${pickCell}${lv}<div class="seg${sp && state.sprayOf[u.r.key] ? ' own' : ''}" role="radiogroup" aria-label="这一行的增产剂">${seg('none', '无')}${seg('extra', '增产', !!u.r.noExtra)}${seg('speed', '加速', u.r.onlyExtra, '这个配方不能加速')}</div></div>${use}</div>`;
 }
 /** 顶栏的喷法给这一行的档：'extra' | 'speed' | 'none'（同 sprayOf，只是不看这一行单独选的） */
 function wayMode(r) {
@@ -1033,17 +1070,17 @@ function rowHtml(row, res) {
   const list = PRODUCERS.get(row.name) || [];
   const alts = list.filter((r) => !r.source).length + (list.some((r) => r.source) ? 1 : 0); // 能换的来源：几种配方，能开采的再加「原料」
   const used = res.usedBy.get(row.name);
-  const tipText = used ? `用在：${[...new Set(used)].join('、')}` : '';
+  const tipText = used ? `用在：${[...new Set(used)].map(shown).join('、')}` : '';
   const tip = tipText ? ` title="${esc(tipText)}"` : '';
   // 每分钟能改：改成多少，所有目标按同一个比例跟着变（这张表里的数都和目标成正比）
   const shownNeed = Number(row.need.toFixed(row.need >= 100 ? 1 : row.need >= 1 ? 2 : 3));
-  const n = row.need > EPS ? `<input class="n n-edit" type="number" min="0" step="any" inputmode="decimal" value="${shownNeed}" style="${fitWidth(shownNeed)}" data-item="${esc(row.name)}" title="改这个数，目标按比例跟着变" aria-label="${esc(row.name)}每分钟，改了目标按比例跟着变">` : `<span class="n">${num(row.need)}</span>`;
+  const n = row.need > EPS ? `<input class="n n-edit" type="number" min="0" step="any" inputmode="decimal" value="${shownNeed}" style="${fitWidth(shownNeed)}" data-item="${esc(row.name)}" title="改这个数，目标按比例跟着变" aria-label="${esc(shown(row.name))}每分钟，改了目标按比例跟着变">` : `<span class="n">${num(row.need)}</span>`;
   // 物品和每分钟一栏：名字靠左、每分钟靠右（数字右边对齐成一列）
   const rate = `<span class="rate-n">${n}<span class="u">${LAUNCH_BY_KEY.get(row.r?.key)?.unit ?? '/分'}</span>${row.other > EPS ? `<small title="别的配方顺带产出的，先用上">其中副产 ${num(row.other)}</small>` : ''}</span>`;
   // 本来能做、改成外部供应（或原料）的：留一行，配方那格点了能改回来
   if (row.ext) {
     return `<tr class="is-ext">
-<td class="c-item"><div class="it-row"><div class="it"${tip}>${ibox(row.name, 'ext')}<span class="nm">${esc(row.name)}</span></div>${rate}</div></td>
+<td class="c-item"><div class="it-row"><div class="it"${tip}>${ibox(row.name, 'ext')}<span class="nm">${esc(shown(row.name))}</span></div>${rate}</div></td>
 <td class="c-fab"><span class="same">${row.need > EPS ? '从别处运来，这条线不做' : ''}</span></td>
 <td class="c-spray"></td>
 <td class="c-recipe"><button class="cell recipe changed" type="button" data-act="recipe" data-item="${esc(row.name)}" title="改回这条线自己做">外部供应</button></td></tr>`;
@@ -1052,11 +1089,13 @@ function rowHtml(row, res) {
   const recipe = alts > 1 || !row.goal
     ? `<button class="cell recipe${state.recipe[row.name] ? ' changed' : ''}" type="button" data-act="recipe" data-item="${esc(row.name)}" title="${row.goal ? '换配方' : '换配方，或改成外部供应'}">${recipeHtml(row.r)}${alts > 1 ? `<span class="alt">${alts} 种</span>` : ''}</button>`
     : `<span class="cell recipe static">${recipeHtml(row.r)}</span>`;
-  return `<tr data-item="${esc(row.name)}"${row.goal ? ' class="is-goal"' : ''}>
-<td class="c-item"><div class="it-row"><button class="it" type="button" data-act="pick-row" data-item="${esc(row.name)}" aria-pressed="false" data-tip="${esc(tipText)}"${tip}>${ibox(row.name)}<span class="nm">${esc(row.name)}</span>${row.goal ? '<span class="tag">目标</span>' : ''}</button>${rate}</div></td>
-<td class="c-fab">${row.first ? fabHtml(row.u) : `<span class="same">和「${esc(row.u.leader)}」同一组设备</span>`}</td>
-<td class="c-spray">${sprayHtml(row.u, row.first)}</td>
-<td class="c-recipe">${recipe}</td></tr>`;
+  const cls = [row.goal && 'is-goal', row.name === openRow && 'open'].filter(Boolean).join(' ');
+  return `<tr data-item="${esc(row.name)}"${cls ? ` class="${cls}"` : ''}>
+<td class="c-item"><div class="it-row"><button class="it" type="button" data-act="pick-row" data-item="${esc(row.name)}" aria-pressed="false" data-tip="${esc(tipText)}"${tip}>${ibox(row.name)}<span class="nm">${esc(shown(row.name))}</span>${row.goal ? '<span class="tag">目标</span>' : ''}</button>${rate}</div></td>
+<td class="c-fab"><span class="c-lbl">设备</span>${row.first ? fabHtml(row.u) : `<span class="same"><span class="long">和「${esc(shown(row.u.leader))}」同一组设备</span><span class="short">同组</span></span>`}</td>
+<td class="c-spray"><span class="c-lbl">增产剂</span>${sprayHtml(row.u, row.first)}</td>
+<td class="c-recipe"><span class="c-lbl">配方</span>${recipe}</td>
+<td class="c-pick"><button class="pick-btn" type="button" data-act="pick-row" data-item="${esc(row.name)}"><span class="off-t">选进蓝图</span><span class="on-t">已选进蓝图 · 再点取消</span></button></td></tr>`;
 }
 
 // ---------- 合计：能点的方块（喷了增产剂四个，不喷三个），下面那块跟着换 ----------
@@ -1144,7 +1183,7 @@ function rawHtml(res) {
     const sub = `${from}${x.other > EPS ? `，副产抵掉 ${num(x.other)}` : ''}`;
     const belts = x.bring / belt[1];
     const can = (PRODUCERS.get(x.name) || []).some((r) => !r.source);
-    const body = `${ibox(x.name, x.ext ? 'ext' : '')}<span class="nm">${esc(x.name)}</span><span class="sub">${sub}</span><span class="v"><span class="n">${num(x.bring)}</span>${belts >= 0.005 ? `<small>${num(belts)} 条${belt[2]}</small>` : ''}</span>`;
+    const body = `${ibox(x.name, x.ext ? 'ext' : '')}<span class="nm">${esc(shown(x.name))}</span><span class="sub">${sub}</span><span class="v"><span class="n">${num(x.bring)}</span>${belts >= 0.005 ? `<small>${num(belts)} 条${belt[2]}</small>` : ''}</span>`;
     return can
       ? `<button class="row" type="button" data-act="recipe" data-item="${esc(x.name)}" title="也可以自己生产：点开换配方">${body}</button>`
       : `<div class="row">${body}</div>`;
@@ -1155,7 +1194,7 @@ function rawHtml(res) {
 function surplusHtml(res) {
   if (!res.surplus.length) return '';
   const rows = res.surplus.map(
-    (x) => `<div class="row">${ibox(x.name)}<span class="nm">${esc(x.name)}</span><span class="sub">${x.from.length ? `做${esc(x.from.join('、'))}时顺带的` : ''}</span><span class="v"><span class="n">${num(x.amount)}</span><small>每分钟</small></span></div>`,
+    (x) => `<div class="row">${ibox(x.name)}<span class="nm">${esc(shown(x.name))}</span><span class="sub">${x.from.length ? `做${esc(x.from.map(shown).join('、'))}时顺带的` : ''}</span><span class="v"><span class="n">${num(x.amount)}</span><small>每分钟</small></span></div>`,
   );
   return `<section class="panel block"><h3><i class="ico i-alert" aria-hidden="true"></i>多余的副产物</h3><div class="rows">${rows.join('')}</div></section>`;
 }
@@ -1282,7 +1321,7 @@ function openMenu(kind, id, anchor) {
     const cur = sourceOf(id);
     const crafted = list.filter((r) => !r.source);
     const mined = list.find((r) => r.source);
-    html = `<div class="menu-head">${esc(id)}从哪来</div>`;
+    html = `<div class="menu-head">${esc(shown(id))}从哪来</div>`;
     html += crafted.map((r) => menuItem('pick-recipe', r.key, cur === r, `<span class="recipe-line">${recipeHtml(r)}</span>`, KIND_LABEL[r.kind] || '')).join('');
     // 能开采的多一个「原料」；不是目标的最后一个「外部供应」（从别处运来，这条线不做）
     const ext = state.recipe[id] === 'ext';
@@ -1293,6 +1332,16 @@ function openMenu(kind, id, anchor) {
     const cur = machineOf(r)[0];
     html = `<div class="menu-head">这一行用哪种${KIND_LABEL[r.kind]}</div>`;
     html += MACHINES[r.kind].map(([n, s]) => menuItem('pick-machine', n, n === cur, `${ic(n, 's22')}${shown(n)}`, `速度 ×${s}${n === state.kind[r.kind] ? '（顶栏）' : ''}`)).join('');
+  } else if (kind === 'spray') {
+    // 手机上清单每行的增产剂下拉：这一行喷什么，下面换整张表的等级
+    const r = BY_KEY.get(id);
+    const cur = last?.rows.find((row) => row.first && row.u.r.key === id)?.u.mode || 'none';
+    const seg = (v, label, off = false, why = '') =>
+      `<button class="menu-item" type="button" role="menuitemradio" aria-checked="${cur === v}" data-act="row-spray" data-key="${esc(id)}" data-v="${v}"${off ? ' disabled' : ''}>${label}${off ? `<span class="menu-note">${why}</span>` : ''}</button>`;
+    html = `<div class="menu-head">这一行喷什么</div>${seg('none', '无')}${seg('extra', '增产', !!r.noExtra, '这个配方不能增产')}${seg('speed', '加速', !!r.onlyExtra, '这个配方不能加速')}`;
+    html += '<div class="menu-head">增产剂等级（整张表一起换）</div>';
+    for (let l = 1; l <= 3; l++) html += menuItem('pick-level', l, state.spray.level === l, `${ic(SPRAY[l].name, 's22')}${SPRAY[l].short}`, `快 ${SPRAY[l].speed * 100}% · 多 ${SPRAY[l].extra * 100}%`);
+    html += menuItem('pick-level', 0, !state.spray.level, '不喷增产剂', '整张表都不喷');
   } else {
     // 增产剂等级：清单里每行前面的图标点开的，整张表一起换
     html = '<div class="menu-head">增产剂等级（整张表一起换）</div>';
@@ -1407,7 +1456,9 @@ function extData(res) {
     for (const u of from) byproducts.push({ id, name: s.name, type: type(s.name), rate: (s.amount * own(u, s.name)) / total, of: u.leader, ofId: itemNo(u.leader) });
   }
   const unit = (g) => (isLaunch(g) ? LAUNCH_OF.get(g.name).unit : '/分');
-  return { title: res.goals.map((g) => `${g.name} ${num(g.rate)}${unit(g)}`).join(' + '), goals, units, raws, edges, surplus, byproducts, blocking: [], suggested: [] };
+  // 弹窗里写生成器的叫法；点回来时 onPick 换回老名字，图标照老名字找
+  const name = (x) => ({ ...x, name: shown(x.name), ...(x.of ? { of: shown(x.of) } : {}) });
+  return { title: res.goals.map((g) => `${shown(g.name)} ${num(g.rate)}${unit(g)}`).join(' + '), goals: goals.map(name), units: units.map(name), raws: raws.map(name), edges, surplus: surplus.map(name), byproducts: byproducts.map(name), blocking: [], suggested: [] };
 }
 /** 当原料的那几样（有机晶体在珍奇矿里）：氢、重氢（气态巨星的轨道采集器）、硫酸（硫酸海），在线里时弹窗右边一列各一张卡 */
 const RAW_LIKE = ['氢', '重氢', '硫酸'];
@@ -1426,17 +1477,17 @@ function drawSide(res) {
   const goals = new Set(res.goals.map((g) => g.name));
   const type = (name) => EXT_GRAPH.itemTypes[GAME_IDS[name]] ?? 0;
   const users = (name) => [...res.src].filter(([, r]) => r && r.in.some((q) => q.name === name)).map(([n]) => n);
-  const card = (act, name, on, tip, uses) => ({ attrs: `data-act="${act}" data-item="${esc(name)}"`, on, tip, type: type(name), icon: ic(name, 's28 gl'), name, uses });
-  const used = (list) => (list.length ? `，用于 ${list.join('、')}` : '');
+  const card = (act, name, on, tip, uses) => ({ attrs: `data-act="${act}" data-item="${esc(name)}"`, on, tip, type: type(name), icon: ic(name, 's28 gl'), name: shown(name), uses: uses.map(shown) });
+  const used = (list) => (list.length ? `，用于 ${list.map(shown).join('、')}` : '');
   const rare = rareList(res).map((n) => {
     const on = rareInUse(res, n);
     const uses = rareUsers(res, n);
-    return card('rare', n, on, on ? `${n}：这个星球有${used(uses)}。点击改成没有：用它的配方换成别的` : `${n}：这个星球没有${used(uses)}。点击改成有：用得上它的配方都换过去`, uses);
+    return card('rare', n, on, on ? `${shown(n)}：这个星球有${used(uses)}。点击改成没有：用它的配方换成别的` : `${shown(n)}：这个星球没有${used(uses)}。点击改成有：用得上它的配方都换过去`, uses);
   });
   const raw = RAW_LIKE.filter((n) => res.src.has(n) && craftable(n) && !goals.has(n)).map((n) => {
     const on = !res.src.get(n);
     const uses = users(n);
-    return card('raw-like', n, on, on ? `${n}：当原矿，由外部供给${used(uses)}。点击改回在产线里做` : `${n}：现在在产线里做${used(uses)}。点击当原矿，由外部供给`, uses);
+    return card('raw-like', n, on, on ? `${shown(n)}：当原矿，由外部供给${used(uses)}。点击改回在产线里做` : `${shown(n)}：现在在产线里做${used(uses)}。点击当原矿，由外部供给`, uses);
   });
   EXT_GRAPH.renderSide($('#ext-recipes'), [{ title: '珍奇和原矿', cards: [...rare, ...raw] }]);
 }
@@ -1460,13 +1511,14 @@ if (EXT_GRAPH) {
     foot: $('#ext-foot'),
     title: $('#ext-title'),
     fmt: num,
-    icon: (u) => ic(u.name, 's28 gl'),
+    icon: (u) => ic(UNSHOWN.get(u.name) || u.name, 's28 gl'),
     settle,
     // 点中间产物：同清单里配方的下拉选「外部供应」，再点改回默认配方；改完 update() 重画清单和这张图
     onPick: (u) =>
       commit(() => {
-        if (state.recipe[u.name] === 'ext') delete state.recipe[u.name];
-        else state.recipe[u.name] = 'ext';
+        const n = UNSHOWN.get(u.name) || u.name;
+        if (state.recipe[n] === 'ext') delete state.recipe[n];
+        else state.recipe[n] = 'ext';
       }),
   });
   $('#ext-edit').hidden = false;
@@ -1487,26 +1539,28 @@ function openPicker(i) {
   $('#picker').showModal();
 }
 
+/** 搜目标：老名字（蓝矩阵）、生成器的叫法（电磁矩阵）、外语模式的译名都认 */
+const found = (name, q) => [name, shown(name)].some((n) => n.toLowerCase().includes(q) || !!window.dsphcTr?.(n).toLowerCase().includes(q));
 function renderSlots() {
   const q = $('#find').value.trim().toLowerCase();
   const cur = state.goals[pickAt]?.name;
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed', String(Number(b.dataset.tab) === pickTab));
   const tile = (name) => {
     const raw = RECIPES.length && !(PRODUCERS.get(name) || []).some((r) => !r.source);
-    return `<button class="tile${name === cur ? ' is-goal' : ''}${raw ? ' is-raw' : ''}" type="button" data-pick="${esc(name)}"${raw ? ' title="原料，直接开采"' : ''}>${ic(name, 's36')}<span class="nm">${esc(name)}</span></button>`;
+    return `<button class="tile${name === cur ? ' is-goal' : ''}${raw ? ' is-raw' : ''}" type="button" data-pick="${esc(name)}"${raw ? ' title="原料，直接开采"' : ''}>${ic(name, 's36')}<span class="nm">${esc(shown(name))}</span></button>`;
   };
   const slots = $('#slots');
   // 消耗页：格子照建筑页摆，只有电磁轨道弹射器、垂直发射井、射线接收站、太阳能板、能量枢纽、分馏塔能点，其余灰掉（分馏塔那格的目标是重氢）
   if (pickTab === 3) {
-    const off = (name) => `<span class="tile is-off" aria-hidden="true">${ic(name, 's36')}<span class="nm">${esc(name)}</span></span>`;
+    const off = (name) => `<span class="tile is-off" aria-hidden="true">${ic(name, 's36')}<span class="nm">${esc(shown(name))}</span></span>`;
     const on = (name) => {
       const goal = TILE_LAUNCH.get(name).item;
-      return `<button class="tile${goal === cur && isLaunch(state.goals[pickAt] || {}) ? ' is-goal' : ''}" type="button" data-launch="${esc(goal)}">${ic(name, 's36')}<span class="nm">${esc(name)}</span></button>`;
+      return `<button class="tile${goal === cur && isLaunch(state.goals[pickAt] || {}) ? ' is-goal' : ''}" type="button" data-launch="${esc(goal)}">${ic(name, 's36')}<span class="nm">${esc(shown(name))}</span></button>`;
     };
     const builds = ICONS.filter((x) => x[1] === 2 && x[2] > 0);
     const cell = (name) => (CONSUME.includes(name) ? on(name) : off(name));
     if (q) {
-      const hits = builds.filter(([name]) => name.toLowerCase().includes(q) || !!window.dsphcTr?.(name).toLowerCase().includes(q));
+      const hits = builds.filter(([name]) => found(name, q));
       slots.innerHTML = hits.length ? hits.map(([name]) => cell(name)).join('') : '<p class="pick-none">没找到</p>';
       return;
     }
@@ -1518,7 +1572,7 @@ function renderSlots() {
     return;
   }
   if (q) {
-    const hits = ICONS.filter(([name]) => (!RECIPES.length || PRODUCERS.has(name)) && (name.toLowerCase().includes(q) || !!window.dsphcTr?.(name).toLowerCase().includes(q))); // 英文模式也认英文名
+    const hits = ICONS.filter(([name]) => (!RECIPES.length || PRODUCERS.has(name)) && found(name, q)); // 老名字、生成器的叫法、外语模式的译名都认
     slots.innerHTML = hits.length ? hits.map(([name]) => tile(name)).join('') : '<p class="pick-none">没找到</p>';
     return;
   }
@@ -1595,7 +1649,7 @@ function pickOf(res) {
   return { rows, tops, inside };
 }
 const rowEl = (name) => [...document.querySelectorAll('.list tbody tr[data-item]')].find((tr) => tr.dataset.item === name);
-const quoteAll = (list) => list.map((n) => `「${n}」`).join(/^zh/.test(window.dsphcLang) ? '' : '、'); // 外语模式隔开，好翻成那种语言的逗号（繁体同中文）
+const quoteAll = (list) => list.map((n) => `「${shown(n)}」`).join(/^zh/.test(window.dsphcLang) ? '' : '、'); // 外语模式隔开，好翻成那种语言的逗号（繁体同中文）
 
 /** 选上的、含在里面的几行铺色，两个生成按钮和下面那句说明跟着变（选的时候不重画清单：铺色的过渡、键盘焦点都留着） */
 /** 只选了一样目标以外的中间产物：第二个按钮出一塔一物（一塔一物一张图只做一种东西）；选了目标、选了两样以上都是无带蓝图 */
@@ -1626,7 +1680,60 @@ function renderPick(res) {
   $('#beltless-help .help-btn').setAttribute('aria-label', tower ? '一塔一物是什么' : '无带流是什么');
   // 按钮下面只在一样都没选时说一句怎么选（选上了不再写做哪几样）
   $('#pick-hint').textContent = rows.length && !tops.size ? '点清单里的物品选进蓝图，可多选，它要用的东西一起做' : '';
+  renderNav();
 }
+
+// ---------- 手机（640 宽以下）：两页（统计 / 清单）、底部栏、清单一行一项点开展开（样式在 index.html「手机」那段） ----------
+
+const phone = matchMedia('(max-width: 640px)');
+let page = 'stats'; // 统计（目标、外部供应、合计）/ list 清单；不记，打开都在统计
+let openRow = null; // 清单里展开的那一行（物品名），一次一行；重画清单时 rowHtml 照它加 open
+document.documentElement.dataset.page = page;
+function setPage(p) {
+  if (p === page) return;
+  page = p;
+  document.documentElement.dataset.page = p;
+  for (const b of document.querySelectorAll('.ph-nav [data-act="ph-page"]')) b.setAttribute('aria-current', String(b.dataset.v === p));
+  closeMenu();
+  closePills();
+  scrollTo(0, 0);
+  // 内容从那一边滑进来一点（清单在右边）；减少动画时 css 不动
+  const app = $('.app');
+  app.classList.remove('ph-in-l', 'ph-in-r');
+  void app.offsetWidth;
+  app.classList.add(p === 'list' ? 'ph-in-l' : 'ph-in-r');
+}
+function toggleRow(name) {
+  openRow = openRow === name ? null : name;
+  for (const tr of document.querySelectorAll('.list tbody tr[data-item]')) tr.classList.toggle('open', tr.dataset.item === openRow);
+}
+/** 底部栏和「查看清单」的小字：统计写第一个目标和每分钟（不写用电），清单写几项、选了几项 */
+function renderNav() {
+  const g = state.goals;
+  const first = g[0] ? `${shown(g[0].name)} ${num(g[0].rate || 0)}${isLaunch(g[0]) ? LAUNCH_OF.get(g[0].name).unit : '/分'}` : '还没有目标';
+  $('#ph-stats').textContent = g.length > 1 ? `${first} 等 ${g.length} 个` : first;
+  const n = last?.goals.length ? last.rows.length : 0;
+  const sel = document.querySelectorAll('.list tbody tr.sel').length;
+  const text = n ? `${n} 项${sel ? ` · 选了 ${sel}` : ''}` : '';
+  $('#ph-list').textContent = text;
+  $('#ph-golist-n').textContent = text;
+}
+// 左右滑换页：往左滑到清单，往右滑回统计；竖着滑、在设备型号那排（自己左右滑）、输入框、菜单里滑不算
+let swipe = null;
+document.addEventListener('touchstart', (e) => {
+  swipe = null;
+  if (!phone.matches || e.touches.length !== 1 || e.target.closest('.toolbar, input, .menu, .pill-menu, dialog, .ph-nav')) return;
+  swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!swipe) return;
+  const dx = e.changedTouches[0].clientX - swipe.x;
+  const dy = e.changedTouches[0].clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  if (dx < 0 && page === 'stats') setPage('list');
+  else if (dx > 0 && page === 'list') setPage('stats');
+});
 
 /** 几行闪一下（点了含在里面的一行：闪把它带进来的那几行） */
 function flashRows(names) {
@@ -1648,7 +1755,7 @@ function togglePick(name) {
   if (inc) {
     const from = inc.from.map((u) => u.leader);
     flashRows(rows.filter((x) => inc.from.includes(x.u)).map((x) => x.name));
-    return toast(`${name}已经含在${quoteAll(from)}里，跟着一起做`);
+    return toast(`${shown(name)}已经含在${quoteAll(from)}里，跟着一起做`);
   }
   const names = new Set(rows.filter((x) => tops.has(x.u)).map((x) => x.name));
   const on = !tops.has(row.u);
@@ -1732,7 +1839,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 
 // ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
-const SITE_VERSION = "4.4.0"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const SITE_VERSION = "4.4.1"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
 function storedReport(key) {
   try {
@@ -1827,7 +1934,13 @@ function blueprintPlan(res) {
 }
 
 function openBlueprint() {
-  if (!pickOf(last).tops.size) return nudgePick();
+  if (!pickOf(last).tops.size) {
+    if (phone.matches && last?.goals.length && pickOf(last).rows.length) {
+      setPage('list');
+      toast('点清单里的一行，再点「选进蓝图」');
+    }
+    return nudgePick();
+  }
   const plan = picked(last, blueprintPlan);
   if (!plan) return;
   plan.auto = false; // 蓝图页先只填好，等用户改好数量自己点「生成蓝图」
@@ -2142,6 +2255,9 @@ document.addEventListener('click', (e) => {
   if (pick) return pickGoal(pick.dataset.pick);
   const launch = e.target.closest('[data-launch]');
   if (launch) return pickGoal(launch.dataset.launch, true);
+  // 目标卡上没有按钮、输入框的地方也当点了目标：整张卡都能换（用户 12/11）
+  const goalCard = e.target.closest('#goals .goal');
+  if (goalCard && !menuOpen && !e.target.closest('button, input, label, a')) return openPicker(Number(goalCard.querySelector('.target-btn')?.dataset.i ?? 0));
   const pillBtn = e.target.closest('.pill');
   if (pillBtn) {
     const w = pillBtn.parentElement;
@@ -2154,9 +2270,13 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#dock')) closeDock();
   if (!e.target.closest('.help-btn')) closeHelp();
   if (!e.target.closest('.lang-wrap')) closeLang();
-  if (!e.target.closest('#menu') && !e.target.closest('[data-act="recipe"],[data-act="machine"],[data-act="level"]')) closeMenu();
+  if (!e.target.closest('#menu') && !e.target.closest('[data-act="recipe"],[data-act="machine"],[data-act="level"],[data-act="spray-menu"]')) closeMenu();
   if (e.target === $('#picker')) return $('#picker').close(); // 点弹窗外面的暗处
   const t = e.target.closest('[data-act]');
+  // 手机：点清单里的一行（物品名或空白处）是展开 / 收起这一行，选进蓝图用展开以后的按钮
+  const rowTr = e.target.closest('.list tbody tr[data-item]');
+  // 展开着的那一行：只有点上面物品那一栏才收起，点下面设备、增产剂、配方那几行里没有按钮的地方（小字、精确台数）不动
+  if (phone.matches && rowTr && !menuOpen && (!t || t.classList.contains('it'))) return rowTr.classList.contains('open') && !e.target.closest('td.c-item') ? undefined : toggleRow(rowTr.dataset.item);
   if (!t) {
     // 清单里一行的空白处（不是按钮）：和点物品名一样，选上 / 取消；正在拖着选字的不算
     const tr = e.target.closest('.list tbody tr[data-item]');
@@ -2217,6 +2337,10 @@ document.addEventListener('click', (e) => {
       return renderSummary(last);
     case 'pick-row':
       return menuOpen ? undefined : togglePick(t.dataset.item);
+    case 'ph-page':
+      return setPage(t.dataset.v);
+    case 'spray-menu':
+      return openMenu(state.spray.level ? 'spray' : 'level', t.dataset.key, t);
     case 'blueprint':
       return openBlueprint();
     case 'beltless':
@@ -2240,6 +2364,7 @@ document.addEventListener('click', (e) => {
     case 'row-spray': {
       // 点自己单独选过的那档、或者正好是顶栏给的那档：改回跟顶栏；别的记成这一行单独选的
       const key = t.dataset.key;
+      if (t.closest('#menu')) closeMenu(); // 手机上从增产剂下拉里点的
       if (!state.spray.level) {
         // 不喷增产剂：停在「无」，点了不变；要喷先选等级
         if (v !== 'none') toast('不喷增产剂：要喷先点前面的图标选等级');
@@ -2273,7 +2398,8 @@ document.addEventListener('click', (e) => {
       for (const k of Object.keys(state.machineOf)) if (state.machineOf[k] === name && BY_KEY.get(k)?.kind === kind) delete state.machineOf[k];
     }, { toolbar: true });
   } else if (t.dataset.act === 'spray-way') commit(() => (state.spray = { level: Number(t.dataset.l), mode: v }), { toolbar: true });
-  if (['belt', 'kind', 'spray-way'].includes(t.dataset.act)) shareTech(); // 别的档、别的页面跟着换
+  else if (t.dataset.act === 'tune') commit(() => applyTune(TUNES[Number(v)]), { toolbar: true });
+  if (['belt', 'kind', 'spray-way', 'tune'].includes(t.dataset.act)) shareTech(); // 别的档、别的页面跟着换
 });
 
 // 增产剂菜单要打开了：几种喷法的数还没算就马上算
@@ -2345,6 +2471,7 @@ $('#goals').addEventListener('focusin', (e) => {
 $('#goals').addEventListener('input', (e) => {
   const i = rateBox(e);
   if (i < 0) return;
+  e.target.setAttribute('style', rateW(e.target.value));
   const v = parseFloat(e.target.value);
   if (commit(() => (state.goals[i].rate = Number.isFinite(v) && v > 0 ? v : 0))) {
     const t = $('.toast'); // 接着打、算得出了：刚才那句「改回去了」还挂着就收起来

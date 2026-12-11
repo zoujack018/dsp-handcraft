@@ -43,7 +43,8 @@ html:not([data-theme="dark"]) :is(.tool-tab, .top-btn):focus-visible { outline-c
 .sel select:hover { border-color: var(--line-3); }
 .sel select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sel::after { content: ""; position: absolute; top: 50%; right: 12px; width: 16px; height: 16px; margin-top: -8px; background: var(--text-3); -webkit-mask: var(--u-chevron) center / contain no-repeat; mask: var(--u-chevron) center / contain no-repeat; pointer-events: none; }
-.share { width: 100%; height: 36px; margin-top: 12px; }
+.share-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.share-row .btn-2 { width: 100%; height: 36px; }
 /* 找种子：标题一行能点（收起、展开条件）；点「往后找」时条件收起，标题下面一行写选了什么 */
 .finder { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .find-title { margin: 0; }
@@ -109,6 +110,8 @@ html[data-theme="dark"] .find-go:not(:disabled):hover { background: #f5a052; }
 .results b { flex: none; width: 72px; font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
 .results button[aria-current="true"] b { color: var(--accent); }
 .results span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results .r-ok { display: none; } /* 手机上才写「符合」（下面手机那段） */
+.find-warn { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--warn); } /* 条件太难找的提醒（seed-app.js 的 renderWarn） */
 
 /* ---------- 星图（满天星紫的图纸，黑夜同生成器的中性黑）和右边的卡片 ---------- */
 .seed-main { grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; padding: 16px 16px 24px; }
@@ -402,6 +405,38 @@ html:not(:lang(zh)) .sum-card { grid-template-columns: 16px fit-content(104px) m
   .map-foot .map-chip { height: auto; padding: 0; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .map-legend { flex-wrap: wrap; gap: 4px 12px; white-space: normal; }
 }
+/* ---------- 手机（640 宽以下，用户 12/11 照样子稿 out/seed-mobile-mock 定的，同量产计算器、蓝图生成器手机版）：底部三格「种子」「预览」「往后找」；
+   种子页是种子设置和找种子（页里那个「往后找」不出，用底部栏的）；预览页是星图一整屏，下面只留 1 / 6 / 12 / ∞，图例、珍奇、连线和星的详情往下翻。
+   页写在 html 的 data-sp（seed-app.js 的 setSeedPage），没写时当种子页 ---------- */
+.sp-nav { display: none; }
+@media (max-width: 640px) {
+  .app.seed-app { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  html:not([data-sp="map"]) :is(#map-box, #star-card, #summary) { display: none !important; }
+  html[data-sp="map"] :is(#inputs, #finder, .seed-app > .about) { display: none !important; }
+  #finder .find-go { display: none; }
+  /* 星图连同下面 1 / 6 / 12 / ∞ 那排（43 高）比一屏矮 210：刚打开（页头还在）时底下露出图例和选中那颗星的名字，看得出下面还有，手指在星图外也好上下滑（用户 12/11 嫌一整屏太大） */
+  .seed-main .starmap:not(.is-pinned, .is-full) { height: auto; }
+  .seed-main .starmap:not(.is-pinned, .is-full) .map { /* 全屏（is-full 浏览器全屏、is-pinned 钉满屏）照旧星图撑满 */ flex: none; height: calc(100dvh - 56px - 8px - 43px - 210px - env(safe-area-inset-bottom)); min-height: 300px; }
+  /* 找到的种子：只写种子号和绿色「符合」，不写要点（用户 12/11：太长超出屏幕） */
+  .results .r-line { display: none; }
+  .results .r-ok { display: inline; flex: none; font-weight: 500; color: var(--ok); }
+  /* 底部栏：三格一样宽 */
+  .sp-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: calc(56px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
+  .sp-nav [data-sp] { position: relative; display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; padding: 0 4px; font: inherit; color: var(--text-3); background: transparent; border: 0; cursor: pointer; }
+  .sp-nav b { font-size: 13px; line-height: 18px; font-weight: 500; }
+  .sp-nav small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .sp-nav [aria-current="true"] { color: var(--text); }
+  .sp-nav [aria-current="true"]::before { content: ""; position: absolute; left: 24%; right: 24%; top: -1px; height: 2px; background: var(--text); }
+  .sp-go { align-self: center; height: 40px; margin: 0 12px; padding: 0 8px; font: inherit; font-size: 13px; line-height: 15px; font-weight: 500; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 10px; cursor: pointer; }
+  .sp-go.off { color: var(--text-3); background: var(--raised); }
+  .sp-go.busy { color: var(--text); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  @keyframes sp-in-l { from { opacity: 0.4; transform: translateX(28px); } }
+  @keyframes sp-in-r { from { opacity: 0.4; transform: translateX(-28px); } }
+  .app.seed-app.sp-in-l { animation: sp-in-l 0.22s var(--ease); }
+  .app.seed-app.sp-in-r { animation: sp-in-r 0.22s var(--ease); }
+}
 </style>
 <!--BODY-->
 <body>
@@ -448,7 +483,7 @@ window.dsphcFitNav();
         <div class="field"><label class="field-label" for="stars">恒星数</label><span class="sel"><select id="stars"></select></span></div>
         <div class="field"><label class="field-label" for="res">资源倍率</label><span class="sel"><select id="res"></select></span></div>
       </div>
-      <button type="button" class="btn-2 share" id="share">复制分享链接</button>
+      <div class="share-row"><button type="button" class="btn-2" id="copy-seed">复制种子</button><button type="button" class="btn-2 share" id="share">复制分享链接</button></div><!-- 用户 12/11：复制分享链接拆成两个，种子号单独复制（进游戏新建存档时填） -->
     </section>
     <section class="finder" id="finder" aria-labelledby="find-title">
       <h2 class="find-title" id="find-title"><button type="button" class="find-head" id="find-head" aria-expanded="true" aria-controls="find-body">找种子<span class="find-p" id="find-p" title="随便一个种子满足这些条件的概率"></span></button></h2>
@@ -462,6 +497,7 @@ window.dsphcFitNav();
         <h3 class="grp">12 ly 内</h3>
         <div class="cells sec" id="near12" data-g="near12"></div>
       </div>
+      <p class="find-warn" id="find-warn" role="status" hidden></p>
       <button type="button" class="find-go" id="find" disabled>往后找</button>
       <div class="find-foot" id="find-foot" hidden><span id="find-n" role="status" aria-live="polite"></span><button type="button" class="find-stop" id="find-stop" hidden>停下</button></div>
       <ol class="results" id="results"></ol>
@@ -500,6 +536,12 @@ window.dsphcFitNav();
   <!-- 简介和常见问题（web/site.js 的 seedPage 按这一页的语言放进来，没写的语言不放）：星图、卡片那一栏下面 -->
   <!--__ABOUT__-->
 </div>
+<!-- 手机：底部栏，两页（种子 / 预览）和往后找（宽屏不出；seed-app.js 的 setSeedPage、renderSeedNav） -->
+<nav class="sp-nav" id="sp-nav" aria-label="页面">
+  <button type="button" data-sp="seed" aria-current="true"><b>种子</b><small id="sp-seed"></small></button>
+  <button type="button" data-sp="map" aria-current="false"><b>预览</b><small id="sp-map"></small></button>
+  <button type="button" class="sp-go" id="sp-go">往后找</button>
+</nav>
 <!--__PACK__-->
 <script>if (!window.dsphcLeaving) {/*__APP_SRC__*/}</script>
 </body>
