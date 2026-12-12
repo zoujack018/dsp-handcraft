@@ -42,6 +42,12 @@ function recipeOf(row) {
 const converters = new WeakMap();
 const convertOf = (pack) => converters.get(pack) ?? converters.set(pack, makeConverter(pack.convert)).get(pack);
 
+/** 点站改充能功率时，按出图时的语言找回这一行。 */
+export function beaconCharge(text, pack) {
+  const pattern = pack?.convert ? convertOf(pack)(WORDS.charge) : (pack?.charge ?? WORDS.charge);
+  return pattern.replace('{0}', text);
+}
+
 /**
  * line：
  *   targets [{ id, rate }]；byproducts、inputs [{ id, rate }]；rows [{ id, rate, factory, count, spray: 'extra' | 'speed' | null, recipeId? }] 每组配方；

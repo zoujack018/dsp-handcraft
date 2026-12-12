@@ -503,6 +503,13 @@ body.viewer-expanded { overflow: hidden; }
 .pill-menu button[aria-checked="true"]::after { visibility: visible; }
 .pill-menu button:hover, .pill-menu button:focus-visible { background: var(--p-hover); }
 .pill-menu button:focus-visible { outline: 2px solid #6398ca; outline-offset: -2px; }
+.sorter-auto-tag { color: var(--ink-2); }
+.sorter-auto-tag::before { content: "· "; }
+.sorter-rule { height: 1px; background: var(--p-edge); margin: 4px 10px; }
+.pill-menu [data-auto-sorter] { gap: 12px; }
+.pill-menu button[data-auto-sorter]::after { flex: none; width: 15px; height: 15px; margin: 0; border: 1px solid var(--p-edge-2); border-radius: 4px; visibility: visible; text-align: center; font: 600 12px/15px var(--ui); color: transparent; }
+.pill-menu [data-auto-sorter][aria-checked="true"]::after { background: var(--sheet); border-color: var(--sheet); color: var(--p-card); }
+.pill-menu [data-auto-sorter]:disabled { opacity: .55; cursor: default; }
 /* 带二级菜单的那一项（集装分拣器、物流站）：悬停或点右边的 ▸ 在它右边展开科技等级，右边放不下就往左（.flip）；
    .open 是点 ▸ 或按右键开的（触屏靠 ▸），二级菜单最上面一行是不能点的小标题 */
 .pill-sub { position: relative; display: flex; }
@@ -521,12 +528,12 @@ body.viewer-expanded { overflow: hidden; }
   .pill-menu { opacity: 0; translate: 0 -4px; }
   .pill-submenu { opacity: 0; }
 }
-/* 鼠标从那一项斜着往下挪进二级菜单：两项都是菜单最后一行，斜着走会出菜单，那一行下面到二级菜单底这块三角也算悬停（高 --sub-drop，subReady 量的） */
+/* 鼠标从那一项斜着往下挪进二级菜单：只有最后一项下面的三角算悬停，不能挡住下方的分拣器开关（高 --sub-drop，subReady 量的） */
 .pill-sub::after { content: ""; display: none; position: absolute; top: 100%; left: 0; right: 0; height: var(--sub-drop, 0); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .pill-sub.flip::after { clip-path: polygon(0 0, 100% 0, 0 100%); }
 @media (hover: hover) {
   .pill-sub:hover > button { background: var(--p-hover); }
-  .pill-sub:hover > .pill-submenu, .pill-sub:hover::after { display: block; }
+  .pill-sub:hover > .pill-submenu, .pill-sub:last-child:hover::after { display: block; }
 }
 .pill-sub-head { padding: 5px 12px 3px; font-size: 12px; color: var(--ink-2); white-space: nowrap; cursor: default; }
 .pill-note { margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; } /* 等级右边到这级为止是什么样 */

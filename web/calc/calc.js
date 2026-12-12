@@ -2093,7 +2093,8 @@ function bringBack(targets, p = {}) {
     state = keep;
   }
   const key = (gs, rs) => JSON.stringify(gs.filter((g) => g.name).map((g) => [g.name, Number(Number(g.rate).toFixed(3)), rs[g.name] || '']).sort());
-  if (key(state.goals, state.recipe) === key(goals, recipe)) return;
+  // 生成器只带回目标。分享链接即使目标相同，仍可能换设备、配方、外部供应和喷涂。
+  if (!share && key(state.goals, state.recipe) === key(goals, recipe)) return;
   const before = state;
   const s = structuredClone(BASE);
   s.goals = goals;

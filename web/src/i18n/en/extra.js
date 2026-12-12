@@ -1,5 +1,7 @@
 // 英文词典（补遗）：照着页面走一遍时补的，盖在别的几份上面。键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是英文。
 export default {
+  '自动使用最低可用的分拣器': 'Auto-select the lowest viable sorter tier',
+  '抽样 {0} 个，符合 {1} 个；约 95% 采样区间 {2}–{3}‱': 'Sampled {0}, matched {1}; approximate 95% interval {2}–{3}‱',
   // 空图纸上那句：点击 + 左侧 / 上方（样式表只显示一个）+「生成蓝图」
   '点击': 'Click ',
   '选目标产物和每分钟产量': 'Pick a product and a rate',

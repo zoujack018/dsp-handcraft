@@ -44,7 +44,7 @@ str_enum! {
     pub enum PenaltyKind {
         Tracks = "tracks", Slots = "slots", Shortfall = "shortfall", Belt = "belt", Clash = "clash", Slow = "slow", Long = "long",
         Level = "level", Route = "route", Fill = "fill", Power = "power", Width = "width", Height = "height", Spray = "spray",
-        Lanky = "lanky", Aspect = "aspect",
+        Lanky = "lanky", Aspect = "aspect", Seam = "seam",
     }
 }
 
@@ -53,7 +53,11 @@ impl PenaltyKind {
     pub fn soft(self) -> bool {
         matches!(
             self,
-            PenaltyKind::Aspect | PenaltyKind::Long | PenaltyKind::Fill | PenaltyKind::Spray
+            PenaltyKind::Aspect
+                | PenaltyKind::Long
+                | PenaltyKind::Fill
+                | PenaltyKind::Spray
+                | PenaltyKind::Seam
         )
     }
 }
@@ -222,6 +226,8 @@ pub struct Leg {
     pub broken: Option<bool>,
     /// 走的哪种路（R5 roadStats，只给有格子的段）
     pub road: Option<Road>,
+    /// 布线时是竖直列号，定口后为 true；这类口停在高处
+    pub seam: Option<Value>,
 }
 
 /// JS 里按字段名直接读的那几样（种类没有这个字段时 None，同 JS 的 undefined）
@@ -333,6 +339,8 @@ impl FromV for Leg {
             level: r.req("level")?,
             broken: r.opt("broken")?,
             road: r.opt("road")?,
+            // JS 用 leg.seam == null 判断普通口，列号 0 仍是接缝口。
+            seam: r.opt_nul("seam")?.flatten(),
         };
         r.end()?;
         Ok(out)
@@ -370,6 +378,7 @@ impl ToV for Leg {
             LegKind::In(l) => {
                 w.req("to", &l.to);
                 w.opt("spray", &l.spray);
+                w.opt("seam", &self.seam);
                 if l.station.is_none() {
                     w.opt("direct", &l.direct);
                 }
@@ -386,6 +395,7 @@ impl ToV for Leg {
                 w.opt("spray", &l.spray);
             }
             LegKind::Out(l) => {
+                w.opt("seam", &self.seam);
                 if l.station.is_none() {
                     w.opt("direct", &l.direct);
                 }
@@ -418,6 +428,7 @@ record! {
         direct: bool = req "direct",
         /// 侧边总线的口（只写 true；legs 上的 bus 是列号）
         bus: Option<bool> = opt "bus",
+        seam: Option<bool> = opt "seam",
         /// 靠左侧时：第几个站、哪个槽
         station: Option<u32> = opt "station",
         slot: Option<u32> = opt "slot",

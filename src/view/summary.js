@@ -3,7 +3,7 @@
 // 喷了增产剂的工厂（原料全过了喷涂机，规则同独立检查 src/emit/check.js 的 5b）按它设的增产 / 加速算。
 import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../gamedata.js';
 import { BEACON_ID } from '../codec/beacon.js';
-import { SORTER_W, COATER_W, PILER_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, SPRAY_POWER } from '../metrics/energy.js';
+import { SORTER_W, COATER_W, PILER_W, STATION_IDLE_W, stationChargeW, SPRAY_POWER } from '../metrics/energy.js';
 
 const STATIONS = new Set([2103, 2104]);
 const isBelt = (id) => id >= 2001 && id <= 2003;
@@ -221,7 +221,7 @@ export function stationImports(buildings) {
 
 /**
  * 用电（瓦）：工厂、采矿机这些按游戏数据的工作功率（喷了增产剂的多耗 30% / 70% / 150%），分拣器、喷涂机、自动集装机、物流站待机按
- * src/metrics/energy.js（BWIKI），都按一直在干活算；物流站充电单列（星际 30 MW、行星内 12 MW，电存满后就很少）。
+ * src/metrics/energy.js（BWIKI），都按一直在干活算；物流站充电按蓝图里每座站的设置单列。
  * { work, byType: [{ id, name, n, watts }]（从多到少）, stations, stationCharge }
  */
 export function powerUse(buildings, spray = sprayInfo(buildings)) {
@@ -233,7 +233,7 @@ export function powerUse(buildings, spray = sprayInfo(buildings)) {
     let w = 0;
     if (STATIONS.has(id)) {
       stations++;
-      stationCharge += id === 2104 ? STATION_CHARGE_W : STATION_CHARGE_W_PLS;
+      stationCharge += stationChargeW(id, b.parameters);
       w = STATION_IDLE_W;
     } else if (id in SORTER_W) w = SORTER_W[id];
     else if (id === COATER) w = COATER_W;

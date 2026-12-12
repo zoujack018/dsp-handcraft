@@ -160,6 +160,7 @@ impl Gold {
                 stations: p.get("stations").map_or(0.0, num),
                 gaps_on: p.get("gapsOn").and_then(Value::as_bool).unwrap_or(false),
                 aspect: p.get("aspect").and_then(opt_num),
+                row_width: None,
                 lanky: p.get("lanky").and_then(Value::as_bool).unwrap_or(false),
             },
             None => TsParams::default(),

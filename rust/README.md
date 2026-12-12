@@ -100,10 +100,11 @@ cd rust && cargo test --release --workspace
 `data::lab_side` 只给对拍，规划器用 JS 建图时算好的）。真实的研究站、对撞机、精炼厂槽位上碰不到只有真实距离才标的，所以 capture-sorters.mjs
 另造槽位（`<线>~face`）逐字比，face-stats.json 记覆盖、测试断言下限。四向分流器的碰撞盒（79852066）、电线杆之间 3.5 m（3c77acd9：
 `data::pole_apart`、`pole_fail_deg`，`power_apart` 的格宽 k）只抄进 `data` 对拍：电线杆那条只改后处理放塔，搜索不读。
-跨线蓝图用的 routeOptions（rowWidth、midStreets、seamEdge、seamCost、seamLegs、westFree）没移（用户 12/11 定先只在 JS 里有）：给了起作用的值，
-Rust 认出来不跑、交回 2，桥按「option」退回 JS；不认识的 routeOptions 键也一样（`model::options` 的 `RouteOptions::unsupported`，
-只给驱动和后处理读的键列在 `DRIVER_ONLY_KEYS`）。所以 JS 以后加了 routeOptions 新键，Rust 先按不认识的退回 JS（记账、打一次日志），
-移完了写进 `RouteOptions`（或者只给驱动读的列进 `DRIVER_ONLY_KEYS`）再交给 Rust，不会悄悄不管。
+跨线块的六个 routeOptions（rowWidth、midStreets、seamEdge、seamCost、seamLegs、westFree）现已移入 Rust（ABI 4）。
+行宽限制、固定空列、接缝距离代价、通到线边的高架、块间物品的口都按 JS 语义处理；拼两块、后处理、驱动仍在 JS。
+不认识的 routeOptions 键仍交回 2，桥按「option」退回 JS；只给驱动和后处理读的键列在 `DRIVER_ONLY_KEYS`。
+新旧桥和 wasm 必须一起更新。跨线对照测试在 `test/rust-engine.test.js`，完整网页测速工具在 `tools/rust/web-cross.mjs`。
+本轮证据和未覆盖范围见 `docs/rust-cross-speed.md`。
 
 route() 的用时：`cd rust && cargo run --release -p plan --example route_bench -- --js js.txt`（同 `tools/perf/bench.mjs` 的 7 条线各 600 个排法；
 js.txt 是紧挨着跑的 `node tools/perf/bench.mjs . out/perf-corpus.json --reps 3` 的输出；`--steps` 各步各用多少，`--lite` 只量搜索用的那列，
@@ -135,7 +136,7 @@ earlySorters 'auto' 在 Rust 里定成不提前（`route.rs` 的 `AUTO_EARLY` �
   结果解码成和 JS 一模一样的对象（`$group` 换回这个线程的组对象）；每个线程记账（活数、退回、扩内存、wasm 和转 JSON 的时间），
   页面上 `await dspEngineStats()`、Node 里 `{ kind: 'engineStats' }` 的活看。
 - 跑不了的退回 JS（每种原因记账、打一次日志）：wasm 取不到（load）、网页里 wasm 还在下载编译时开排的那一整次（loading，后台线程记一次）、要快照（实时预览）、记工作量的账（work: true）、Rust 版不跑的选项（option：
-  跨线用的、没移的、不认识的 routeOptions 键，dsp_run 返回 2）、Rust 报错或陷阱（陷阱后实例重建）。
+  无效的 westFree 类型、不认识的 routeOptions 键，dsp_run 返回 2）、Rust 报错或陷阱（陷阱后实例重建）。
 - 只在作者自己的网站上跑（`rust/LICENSE`）：wasm 建引擎时问这个线程的 `location.href`（导入 `env.where_am_i`，帮手线程是 blob: 地址、看里面那个），
   能跑的只有 dspbp.com、www.dspbp.com、本机（localhost、127.0.0.1、[::1]、*.localhost）、file: 页面、Cloudflare Pages 预览（dspbp.pages.dev、
   *.dspbp.pages.dev）和 Node（没有 location）；别处每份活交回 3，桥按「host」退回 JS（DSQ 嵌的页面也是，照旧 JS）。判在 wasm 里（`crates/wasm/src/site.rs`）；
@@ -159,5 +160,5 @@ earlySorters 'auto' 在 Rust 里定成不提前（`route.rs` 的 `AUTO_EARLY` �
 
 12/11 拿 4.4.0 复测（`out/exam-hl-1210/rust-440/结果.md`，同一份考卷、同样跑法）：148 对用时合计 JS 7110 秒、Rust 6309 秒，只少 11%。
 不跨线的 111 对少 33%（赤道 56%，高纬度照常排和压到 50 行 51%，和 12/10 一样）；跨线的 37 对只少 4%：
-4.4.0 高纬度高于 50 行的图分两块跨线排，跨线的块带 Rust 没移的选项（model 的 `NOT_PORTED_KEYS`），交回 JS（22087 份活），这些占了 JS 总用时的 75%。
+4.4.0 高纬度高于 50 行的图分两块跨线排，跨线的块带 Rust 没移的选项（当时 model 的 `NOT_PORTED_KEYS`），交回 JS（22087 份活），这些占了 JS 总用时的 75%。
 出图 148 对全一样；trap、扩内存、载入失败 0。

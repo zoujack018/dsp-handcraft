@@ -128,6 +128,28 @@ export function createBirthSystem(opts) {
 }
 
 /**
+ * 搜索用的按需星系读取器，复用 createStars 的结果。行星主题依赖前面星系的宜居行星数，
+ * 所以必须按恒星编号生成到目标星；不能按距离跳过中间星系。矿点彼此独立，可用 veins(s)
+ * 只算查询范围内的矿。已经读过的星系直接复用；不生成目标编号之后的行星。
+ */
+export function createSystemReader(g, opts = {}) {
+  const data = opts.data ?? GAME_DATA;
+  const ctx = { starCount: g.starCount, habitableCount: 0, gasCoef: gasCoefOf(g.resourceMultiplier), data };
+  let next = 0;
+  let birthPlanetId = 0;
+  return (index) => {
+    while (next <= index && next < g.stars.length) {
+      const s = g.stars[next++];
+      const planets = createStarPlanets(s, ctx);
+      if (s.index === 0) birthPlanetId = findBirthPlanet(s, data);
+      const withVeins = typeof opts.veins === 'function' ? opts.veins(s) : opts.veins !== false;
+      finishPlanets(planets, g.stars, birthPlanetId, data, withVeins);
+    }
+    return g.stars[index];
+  };
+}
+
+/**
  * 整个星区（不含地形）。opts：{ seed, starCount=64, resourceMultiplier=1, darkFog={peace,maxDensity,initialColonize}, names=true, veins=true, data }
  * 除了 veinSpots（矿点组数，估算），其余字段按游戏代码逐位复刻。
  */

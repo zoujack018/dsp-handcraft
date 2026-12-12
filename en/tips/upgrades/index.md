@@ -1,18 +1,12 @@
-# Dyson Sphere Program tech and upgrades: what to take first
+# Dyson Sphere Program tech and upgrades: titanium to Solar Sails
 
-Where the upgrades are, which to take first, what each group does, what each Cosmic Exploration level shows, and how many Universe Matrices the endless ones take.
+What to upgrade first, what each upgrade does and why a tech may still be locked. Then bring home titanium, unlock warp with purple matrices and finish with Solar Sails.
 
 Web page: https://dspbp.com/en/tips/upgrades/
 
 ## Tech and upgrades
 
-### Where are the upgrades?
-
-The tech tree window has two tabs at the top: “Technologies” and “Upgrades”. Everything you can raise level by level is in the “Upgrades” tab.
-
-Open a tech to see how much each level adds.
-
-### Which upgrades should a new player take first?
+### What should I upgrade first?
 
 Mass Construction level 1: you need it to use blueprints.
 
@@ -32,9 +26,19 @@ Communication Control: more Construction Drones, and at some levels each trip bu
 
 Mass Construction: level 1 unlocks blueprints, and later levels raise how many buildings one blueprint can hold. Vertical Construction: Matrix Labs, Storage and Storage Tanks stack higher.
 
-### The previous level of an upgrade is done, so why can’t I queue the next one?
+### What do the production and logistics upgrades do?
 
-Most likely it needs a “Mecha Core” level. The later levels of the mecha upgrades each need Mecha Core at a certain level first. The tech tree draws no line for this, but when you select the tech it shows a “Require [ … ]” line with the Mecha Core icon and level.
+Research Speed: labs research faster. Vein Utilization: mining takes less and goes faster, and more drops in combat mode.
+
+Logistics Carrier Engine: Drones, Distributor drones and Vessels all fly faster, and level 4 lets vessels warp. Logistics Carrier Capacity: one trip carries more, and from level 9 each station slot holds more.
+
+Station Integrated Logistics: how many layers a station stacks when it outputs. The Pile Sorter ones: how many items a Pile Sorter takes at once and how many layers it stacks.
+
+Solar Sail Life, Ray Transmission Efficiency and Solar Sail Attaching Speed are for Dyson spheres. Cosmic Exploration sets how far you can see ore.
+
+### Why can’t I queue the next upgrade level?
+
+It needs a “Mecha Core” level. The later levels of the mecha upgrades each need Mecha Core at a certain level first. The tech tree draws no line for this, but when you select the tech it shows a “Require [ … ]” line with the Mecha Core icon and level.
 
 Mecha Core does not have to be finished: queue it first, then queue the upgrade, and it goes in.
 
@@ -51,52 +55,6 @@ Mecha Core level each upgrade needs:
 
 Other upgrades have hidden prerequisites too. For example, “Research Speed” level 1 needs “Information Matrix” first, and “Logistics Carrier Engine” level 4 needs Drive Engine level 4. Missing matrices never block queuing; research just cannot progress.
 
-### What do the production and logistics upgrades do?
-
-Research Speed: labs research faster. Vein Utilization: mining takes less and goes faster, and more drops in combat mode.
-
-Logistics Carrier Engine: Drones, Distributor drones and Vessels all fly faster, and level 4 lets vessels warp. Logistics Carrier Capacity: one trip carries more, and from level 9 each station slot holds more.
-
-Station Integrated Logistics: how many layers a station stacks when it outputs. The Pile Sorter ones: how many items a Pile Sorter takes at once and how many layers it stacks.
-
-Solar Sail Life, Ray Transmission Efficiency and Solar Sail Attaching Speed are for Dyson spheres. Cosmic Exploration sets how far you can see ore.
-
-### What does each Cosmic Exploration level show?
-
-Key number: 6 ly
-
-Level 1: the veins on your current planet, plus planets where you have built factories.
-
-Level 2: all reserves in your current system.
-
-Level 3: systems within 6 ly of the mecha, not of the birth star.
-
-Level 4: the whole cluster. Wherever a level shows reserves, it shows rare resources too.
-
-### How many Universe Matrices do the endless upgrades take?
-
-Key number: +8,000/level
-
-Endless upgrades only take Universe Matrix and go up to level 10,000. Below, “level N” means the cost to reach that level.
-
-Some go up by the same amount each level: Research Speed level 4 takes 8,000, then 8,000 more each level, 136,000 at level 20. Vein Utilization level 6 takes 4,000, 4,000 more each level. Ray Transmission Efficiency level 8 takes 2,000, 2,000 more each level.
-
-Others grow faster and faster (with the square of the level):
-
-Logistics Carrier Engine: level 7 2,000, level 10 32,000, level 20 392,000.
-
-Kinetic Weapon Damage, Explosive Weapon Damage and Energy Circuit: level 6 4,000, level 10 60,000, level 20 480,000.
-
-Energy Weapon Damage: level 6 6,000, level 10 150,000, level 20 1,350,000.
-
-Combat Drone Damage: level 5 4,000, level 10 214,000, level 20 1,534,000.
-
-Mecha Core: level 6 1,000, level 10 15,000, level 20 120,000. Enhanced Structure: level 6 2,000, level 10 20,000, level 20 135,000.
-
-Energy Shield only becomes endless at level 26, which already takes 462,000.
-
-Worked out from the game data, not tested in game. Sprayed matrices cut the cost somewhat.
-
 ### When the mecha researches by itself, where do the materials come from, how fast is it, and how much energy does it use?
 
 Key number: 300 kW
@@ -111,20 +69,116 @@ Energy: 300 kW of core energy while researching. If the core cannot pay, researc
 
 Some techs only the mecha can research, not labs: the opening Electromagnetism, Electromagnetic Matrix, Basic Assembling, Automatic Metallurgy and Basic Logistics System; level 1 of Mecha Core, Mechanical Frame, Inventory Capacity, Energy Circuit, Mass Construction and Drive Engine; and the 5 Dark Fog techs. While one of these is first in the queue, all labs stop until the mecha finishes it.
 
+### What does each Cosmic Exploration level show?
+
+Key number: 6 ly
+
+Level 1: the veins on your current planet, plus planets where you have built factories.
+
+Level 2: all reserves in your current system.
+
+Level 3: systems within 6 ly of the mecha, not of the birth star.
+
+Level 4: the whole cluster. Wherever a level shows reserves, it shows rare resources too.
+
+### How do I get titanium for yellow science before I unlock interstellar shipping?
+
+Fly there yourself and bring back 8 full stacks of Titanium Ingots (800 ingots). That covers the titanium for your first stations and vessels too.
+
+Upgrade Mecha Core and then Drive Engine to level 2 to [fly to another planet](https://dspbp.com/en/tips/basics/#fly-to-planet). With Cosmic Exploration at level 2, open the Starmap and look for titanium veins on another planet in your home system.
+
+Research Titanium Smelting. Pack fuel, power generators, Mining Machines and Arc Smelters. Smelt the ore on the mining planet. Each ingot takes 2 Titanium Ore. Both stack to 100, so carrying ingots saves half the space.
+
+Back home, set aside 200 ingots. Combine the other 600 with Organic Crystals to make Titanium Crystals. Feed those and Diamonds into Matrix Labs to make 200 Structure Matrices (yellow science).
+
+Without Proliferator, High-Strength Titanium Alloy takes 80 yellow matrices and Interstellar Logistics System takes 120. Save your first batch for those two. The other prerequisites need no yellow science.
+
+Use 80 of the ingots you saved to build two Planetary Logistics Stations. Smelt the remaining 120 into Titanium Alloy. Use the alloy to turn both stations into Interstellar Logistics Stations and build two Interstellar Logistics Vessels.
+
+Place one station and one vessel on each planet. Feed Titanium Ingots into the mining planet’s station and set them to Remote Provider. Set them to Remote Receiver at home.
+
+### How do I import Sulfuric Acid and Organic Crystals before green science?
+
+With yellow matrices you can research Gravitational Wave Refraction and make 1 Space Warper from 1 Graviton Lens. Purple matrices let you unlock warp for both your mecha and your vessels.
+
+Raise Mecha Core and Drive Engine to level 4 to [warp there yourself](https://dspbp.com/en/tips/basics/#interstellar-flight). Each warp costs 1 Space Warper. Save enough for the return trip.
+
+Place Water Pumps on the shore of a sulfuric acid ocean and Mining Machines on Organic Crystal veins. Supply power and belt each product into an Interstellar Logistics Station on its planet. Set it to Remote Provider.
+
+Upgrade Logistics Carrier Engine to level 4. Set the goods to Remote Receiver at your home Interstellar Logistics Station. Supply power, vessels and Space Warpers. With default settings the dispatching station needs 2 warpers per round trip.
+
+Use the Sulfuric Acid directly for Graphene and Titanium Alloy, and the Organic Crystals for Titanium Crystals. Once you have green science running, switch to making 8 Space Warpers from 1 Gravity Matrix.
+
+### How do I finish the game with Solar Sails and no rockets?
+
+Finish researching “Mission Completed !” to win. A Dyson Swarm can power your Ray Receivers. There is no power target to meet, so you can skip Vertical Launching Silo and Dyson Sphere Stress System.
+
+With blue and red matrices, research Photon Frequency Conversion and Super Magnetic Field Generator, then Solar Sail Orbit System. Select an orbit on an EM-Rail Ejector and feed it Solar Sails. Keep launching replacements as the sails expire.
+
+Build a Ray Receiver in the same star system. Once you have green matrices, research Planetary Ionosphere Utilization, then Dirac Inversion Mechanism. Switch the receiver to Photon Generation. It can produce Critical Photons without a Graviton Lens.
+
+Research High-Strength Lightweight Structure even if you skip rockets. It unlocks Frame Material, and each Miniature Particle Collider needs 20 units.
+
+Select Mass-energy Storage on the collider and feed it Critical Photons. Take out both Antimatter and Hydrogen. If Hydrogen backs up, the collider stops.
+
+Research Universe Matrix. Feed Antimatter and all five colored matrices into Matrix Labs to make white matrices. Use them to research “Mission Completed !”, which takes 4,000 Universe Matrices without Proliferator.
+
+### How much energy does it take to fully charge the mecha's shield?
+
+Charging transfers Core Energy into the shield. From empty to full, the total Core Energy used equals the shield capacity at that level.
+
+Energy needed to charge the shield from empty to full:
+
+- Level 1: Energy to fill 100 MJ
+- Level 2: Energy to fill 300 MJ
+- Level 3: Energy to fill 500 MJ
+- Level 4: Energy to fill 700 MJ
+- Level 5: Energy to fill 1000 MJ
+- Level 6: Energy to fill 1500 MJ
+- Level 10: Energy to fill 3500 MJ
+- Level 20: Energy to fill 8500 MJ
+- Level 25: Energy to fill 11000 MJ
+- Level 26: Energy to fill 11500 MJ
+
+Starting at level 6, each level adds 500 MJ to the energy needed for a full charge. This continues after level 26.
+
+### How many Universe Matrices do the endless upgrades take?
+
+Key number: +8,000/level
+
+Endless upgrades only take Universe Matrix and go up to level 10,000. What level 10 and level 20 each cost:
+
+The same amount more each level:
+- Ray Transmission Efficiency: Level 10 6 thousands, Level 20 26 thousands
+- Vein Utilization: Level 10 20 thousands, Level 20 60 thousands
+- Research Speed: Level 10 56 thousands, Level 20 136 thousands
+
+Faster and faster:
+- Mecha Core: Level 10 15 thousands, Level 20 120 thousands
+- Enhanced Structure: Level 10 20 thousands, Level 20 135 thousands
+- Logistics Carrier Engine: Level 10 32 thousands, Level 20 392 thousands
+- Kinetic Weapon Damage: Level 10 60 thousands, Level 20 480 thousands
+- Explosive Weapon Damage: Level 10 60 thousands, Level 20 480 thousands
+- Energy Circuit: Level 10 60 thousands, Level 20 480 thousands
+- Energy Weapon Damage: Level 10 150 thousands, Level 20 1,350 thousands
+- Combat Drone Damage: Level 10 214 thousands, Level 20 1,534 thousands
+
+Ray Transmission Efficiency, Vein Utilization and Research Speed go up by 2,000, 4,000 and 8,000 each level; the others grow with the square of the level. Energy Shield only becomes endless at level 26, which already takes 462,000. Sprayed matrices cut the cost somewhat.
+
 ### How much Metadata does buying a tech cost? Is it cheaper when it is half researched?
 
 It is one for one with matrices: for each matrix the tech still needs, you pay Metadata for one of the same matrix, so half researched costs half. For example, “High-Efficiency Plasma Control” needs 50 Electromagnetic Matrices, so buying it costs 50 Electromagnetic Matrix Metadata, or 25 if it is half done.
 
 The opening techs that take items have a fixed price, in Electromagnetic Matrix Metadata only:
 
-Opening techs: 
+Opening techs:
 - Electromagnetism: EM Matrix Metadata 10
 - Electromagnetic Matrix: EM Matrix Metadata 40
 - Basic Assembling: EM Matrix Metadata 40
 - Automatic Metallurgy: EM Matrix Metadata 40
 - Basic Logistics System: EM Matrix Metadata 40
 
-Upgrades, level 1: 
+Upgrades, level 1:
 - Mecha Core: EM Matrix Metadata 20
 - Mechanical Frame: EM Matrix Metadata 100
 - Inventory Capacity: EM Matrix Metadata 100
@@ -134,6 +188,6 @@ Upgrades, level 1:
 
 If one of these is partly researched, the price drops in proportion, but it is always at least 1.
 
-The tech being researched right now has no buy button: cancel it from the queue first (the progress made stays, inferred). The button also hides when the research queue is full. Prerequisites must be researched; being in the queue does not count. The 5 Dark Fog techs cannot be bought.
+The tech being researched right now has no buy button: cancel it from the queue first (the progress made stays). The button also hides when the research queue is full. Prerequisites must be researched; being in the queue does not count. The 5 Dark Fog techs cannot be bought.
 
 Only Metadata from another cluster address can be spent, not what this cluster makes. After your first purchase, this save cannot earn 7 achievements (see the [Metadata and achievements group](https://dspbp.com/en/tips/achievements/)).

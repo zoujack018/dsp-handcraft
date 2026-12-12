@@ -13,6 +13,7 @@ import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, withBud
 import { STATION_PORTS } from '../rules/station.js';
 import { PILER_OVER } from '../rules/piler.js';
 import { COATER_BEHIND, coaterYaw } from '../rules/coater.js';
+import { solidOf, solidsMeet } from '../emit/latitude.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, diskReach } from '../gamedata.js';
@@ -376,7 +377,7 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name, room = null)
  *   L.addonNotes 放不下的说明；L.sprayMissed 没喷上的带数（应为 0，finishOne 据此判不可行）；L.stackShort 集装机放不下时的说明（有才写，finishOne 据此判不可行）
  * 集装机放不下时挪头顶的高架再放一遍（pilerRoom；room 写 false 不挪；会改接线 L.legs 的 cells、stub），挪之前调 roomReserve 替供电记预留位
  */
-export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
+export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, coaterEw = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
   L.pilers = [];
   L.coaters = [];
   L.proLines = [];
@@ -530,6 +531,8 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
     // 只喷最终产物的直接原料：只喷这几种物品的带；fin 是最终那几组的取料口
     const onlyItems = new Set(sprayItems ?? []);
     const finalGroups = new Set(sprayTo ?? []);
+    // 高纬度东西向变窄。横着的喷涂机即使压着的三格都在站身外，离站中心五格仍会撞。
+    const stationBox = coaterEw && L.stations?.length ? solidOf({ itemId: L.stationType === 'pls' ? 2103 : 2104, localOffset: [{ z: 0 }] }) : null;
     const isFinal = (bid) => finalGroups.has(L.pos.get(bid)?.gid);
     const tapsByChain = new Map(); // ci -> [{x, y, io, fin}]
     for (const s of L.sorterList) {
@@ -587,6 +590,11 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, pil
         const ax = m[k + 1][0] - m[k][0], ay = m[k + 1][1] - m[k][1];
         const [ix, iy] = m[k - 1];
         if (!air(ix, iy, z + 1)) continue;
+        if (stationBox) {
+          const [x, y] = m[k];
+          const box = solidOf({ itemId: 2313, localOffset: [{ z }], yaw: [coaterYaw(ix - x, iy - y)] });
+          if (L.stations.some((st) => solidsMeet(stationBox, box, (x - st.x) * coaterEw, y - st.y))) continue;
+        }
         const perps = perpsOf(ix, iy, ax, ay, z + 1);
         // 半边也算：另一侧贴着工厂过不去时，增产剂带可以从空的那一侧进来、在取料格上终止（死胡同，实测能喷，game-rules 第 28 条 Y 组）
         const halfPerps = [[ay, ax], [-ay, -ax]].filter(([px, py]) => air(ix - px, iy - py, z + 1));

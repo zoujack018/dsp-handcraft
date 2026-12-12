@@ -10,7 +10,7 @@
 //      被好几块用的大宗物品（铁块、石墨烯、钛合金）留在自己那块，走物流站。
 //   4. 打包：先合并能省下最多站口（两块之间来往的物品）的两块，再把小块凑在一起，每块不超过 MODULE_ITEMS 种物品、MODULE_MACHINES 台。
 // 每块的目标是块里产出、被块外用掉的量（加上最终目标），块外流进来的物品是这一块的外部供应。各组的需求和整条线一样，所以台数也一样。
-import { calculate } from '../calc/calculator.js';
+import { calculateLine } from './calculate.js';
 import { item, factory } from '../gamedata.js';
 
 /** 整条线的物品种数超过这个才切（引力矩阵 38 种不切，小型运载火箭 44 种要切） */
@@ -28,7 +28,7 @@ export const MODULE_EXT = 14;
  *   targets / inputs 这一块的产出 / 外部供应（物品编号），input 这一块自己的 calculate() 参数。
  */
 export function splitLine(input, { splitItems = SPLIT_ITEMS, maxItems = MODULE_ITEMS, maxMachines = MODULE_MACHINES, maxExt = MODULE_EXT, force = false } = {}) {
-  const calc = calculate(input);
+  const calc = calculateLine(input);
   const units = calc.units;
   const byId = new Map(units.map((u) => [u.id, u]));
   const real = calc.flows.filter((f) => !f.byproduct);

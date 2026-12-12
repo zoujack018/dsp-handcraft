@@ -60,6 +60,7 @@ pub fn setup<'g>(
         stations,
         gaps_on,
         aspect,
+        row_width: ro.row_width,
         lanky,
     };
     Ok(TsSetup {

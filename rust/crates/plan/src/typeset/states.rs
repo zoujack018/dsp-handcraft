@@ -18,13 +18,27 @@ pub struct WidthRange {
 /// widthRange(graph, usable, aspect)：行宽的范围，最宽那组两台放得下；限宽时不超过上限（usable）。
 /// aspect（目标长宽比）> 0 时 W* = round(√(aspect × 6.5 × 总宽))，范围收到 W* 的 0.85~1.2 倍
 pub fn width_range(graph: &Graph, usable: Option<f64>, aspect: Option<f64>) -> WidthRange {
+    width_range_for(graph, usable, aspect, None)
+}
+
+pub fn width_range_for(
+    graph: &Graph,
+    usable: Option<f64>,
+    aspect: Option<f64>,
+    row_width: Option<f64>,
+) -> WidthRange {
     let total = graph.groups.iter().fold(0.0, |a, g| a + g.width);
     let mut lo = graph.groups.iter().fold(f64::NEG_INFINITY, |m, g| {
         jsmath::max(m, g.pitch * 2.0 + g.trailing)
     });
     let mut hi = jsmath::max(lo, usable.unwrap_or(total));
     let mut target = None;
-    if let Some(a) = aspect.filter(|&a| a > 0.0) {
+    if let Some(w) = row_width.filter(|&w| w > 0.0) {
+        let t = jsmath::round(w);
+        lo = jsmath::min(hi, jsmath::max(lo, jsmath::round(t * 0.95)));
+        hi = jsmath::max(lo, jsmath::min(hi, jsmath::round(t * 1.05)));
+        target = Some(t);
+    } else if let Some(a) = aspect.filter(|&a| a > 0.0) {
         let t = jsmath::round((a * 6.5 * total).sqrt());
         lo = jsmath::min(hi, jsmath::max(lo, jsmath::round(t * 0.85)));
         hi = jsmath::max(lo, jsmath::min(hi, jsmath::round(t * 1.2)));

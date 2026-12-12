@@ -188,7 +188,7 @@ fn errors_come_back_as_text() {
     assert_eq!(eng.graph_count(), 0);
 }
 
-/// Rust 版不跑的选项（跨线用的、没移的、不认识的 routeOptions 键）：交回 Unsupported（dsp_run 返回 2，JS 那头按「option」退回 JS）；
+/// Rust 版不跑的选项（无效类型、不认识的 routeOptions 键）：交回 Unsupported（dsp_run 返回 2，JS 那头按「option」退回 JS）；
 /// 给了不起作用的值（0、false、null）、只给驱动和后处理读的键照常跑
 #[test]
 fn unsupported_options_refused() {
@@ -206,19 +206,7 @@ fn unsupported_options_refused() {
         ),
     };
     for (ro, why) in [
-        (r#"{"power":"tesla","rowWidth":40}"#, "rowWidth"),
-        (
-            r#"{"power":"tesla","core":"typeset","rowWidth":40}"#,
-            "rowWidth",
-        ),
-        (r#"{"power":"tesla","midStreets":1}"#, "midStreets"),
-        (r#"{"power":"tesla","seamEdge":"top"}"#, "seamEdge"),
-        (r#"{"power":"tesla","seamCost":4}"#, "seamCost"),
-        (r#"{"power":"tesla","seamLegs":true}"#, "seamLegs"),
-        (
-            r#"{"power":"tesla","westItems":[1101],"westFree":true}"#,
-            "westFree",
-        ),
+        (r#"{"power":"tesla","westFree":"invalid"}"#, "westFree"),
         (r#"{"power":"tesla","someNewOption":1}"#, "someNewOption"),
     ] {
         for kind in ["search", "cands", "optimize"] {
@@ -232,6 +220,8 @@ fn unsupported_options_refused() {
         }
     }
     for ro in [
+        r#"{"power":"tesla","core":"typeset","rowWidth":40}"#,
+        r#"{"power":"tesla","midStreets":1,"westItems":[1001,1002],"westFree":true,"seamEdge":"top","seamCost":4,"seamLegs":true}"#,
         r#"{"power":"tesla","rowWidth":0,"midStreets":0,"seamLegs":false,"seamEdge":null,"westFree":false}"#,
         r#"{"power":"tesla","reroute":true,"rrTau":2,"groundTax":true,"taxNode":1,"sideFallback":false,"handoffLeft":true,"bigIters":100,"attachHeur":true,"pileTech":2,"lanes":2,"splitCands":true}"#,
     ] {

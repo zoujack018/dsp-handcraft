@@ -49,7 +49,7 @@ export function sliceRoutes(routes) {
     if (!levels.has(z)) levels.set(z, { z, runs: [], vias: [], items: new Set(), cells: new Set() });
     return levels.get(z);
   };
-  for (const { itemId, cells } of routes) {
+  for (const { itemId, cells, beltId } of routes) {
     let run = null;
     const viaKeys = new Set();
     for (let i = 0; i < cells.length; i++) {
@@ -64,7 +64,7 @@ export function sliceRoutes(routes) {
       if (!run || run.z !== z) {
         if (slope && z < pz) run.to = [x, y]; // 往下走：坡那一小段归离开的那段
         // prev：同一条带换层之前的那一段（在别的层；带头那段是 null），单层图据此找别层接着走的那几段（linkedRuns）；往上走：坡那一小段归新的这段
-        run = { z, itemId, cells: [], prev: run, ...(slope && z > pz ? { from: [prev[0], prev[1]] } : {}) };
+        run = { z, itemId, ...(beltId && { beltId }), cells: [], prev: run, ...(slope && z > pz ? { from: [prev[0], prev[1]] } : {}) };
         floor.runs.push(run);
       }
       if (!run.cells.length || run.cells.at(-1)[0] !== x || run.cells.at(-1)[1] !== y) run.cells.push([x, y, z]);

@@ -3,7 +3,8 @@
 // 每段里的反斜杠、换行转义成 \\、\n（BuildingParameters.ContentEscape）。参数 2048 个：0 颜色（游戏 256 色调色板的编号）、
 // 1 投影高度 ×100（游戏限 5～37.5 m）、2 投影半径 ×100（限 0～5）、3 可见范围（2 本星球）、4 显示详细程度（2 只显示标题）、
 // 5 标识图标（物品编号）、6 信号、7 黑雾吸引，47 说明的字数，48 起每个字的颜色（-2，游戏里存的蓝图就是这样）。
-// 用电（MarkerComponent.SetPCState）：每 tick 高度 × 0.08 + 0.2 × 半径² − 0.45，限 0.5～7.55，乘 60 是瓦：高 12.5、半径 1.5 约 60 W。
+// MarkerComponent.SetPCState 的高度 × 0.08 + 0.2 × 半径² − 0.45（限 0.5～7.55）是功耗倍率。
+// PowerConsumerComponent.SetRequiredEnergy 用倍率算每 tick 的能量，面板再乘 60 和供电比例显示瓦数。
 // 放在电力感应塔、卫星配电站够得着的空格上。
 // 放哪（用户 2026/12/05）：有带的优先左下角、周围 3×3 都空的格子（信标只占 1 格，四周空着才看得见）；无带蓝图放在传送带附近。
 // 投影高度（用户 2026/12/05）：照蓝图大小，大的拉远看，投影跟着高；物流站这些高建筑（星际站顶 34 m、行星站 26 m，碰撞框）
@@ -35,6 +36,26 @@ const unescape = (s) => s.replace(/\\([\\n])/g, (_, c) => (c === 'n' ? '\n' : '\
 export function beaconText(content) {
   const [word = '', tags = '', name = '', ...rest] = String(content ?? '').split('\n');
   return { word: unescape(word), tags: unescape(tags), name: unescape(name), comment: unescape(rest.join('\n')) };
+}
+
+/** 改本站生成的信标中的一整行。游戏按未转义的说明长度逐字存颜色，改字数时一起更新。 */
+export function replaceBeaconLine(bp, oldLine, newLine) {
+  if (oldLine === newLine) return;
+  const b = bp.buildings.find((x) => x.itemId === BEACON_ID);
+  const a = b?.parameters?._defaultParams;
+  if (!a || a.length !== 2048) return;
+  const { comment } = beaconText(b.content);
+  const lines = comment.split('\n');
+  const i = lines.indexOf(oldLine);
+  if (i < 0 || i !== lines.lastIndexOf(oldLine) || a[47] !== comment.length) return;
+  // 仅改自己出的单色说明，保留前三段、所有位置和有自定颜色的标记。
+  if (a.subarray(48, 48 + a[47]).some(x => x !== -2)) return;
+  lines[i] = newLine;
+  const next = lines.join('\n').slice(0, MAX_COMMENT);
+  b.content = [...b.content.split('\n', 3), escape(next)].join('\n');
+  a.fill(0, 48, 48 + a[47]);
+  a[47] = next.length;
+  a.fill(-2, 48, 48 + next.length);
 }
 
 /**

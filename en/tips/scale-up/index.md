@@ -6,6 +6,20 @@ Web page: https://dspbp.com/en/tips/scale-up/
 
 ## Balancing and scaling up
 
+### How do I go from hand-built to mass production?
+
+1. Hand-build a small working line first, and unlock the techs you need.
+
+2. Balance it in the calculator and decide how much you want per minute.
+
+3. Turn it into a blueprint and paste it many times. Mass Construction level 1 unlocks blueprints, and the [blueprint generator](https://dspbp.com/en/) can lay out a whole line for you.
+
+4. Collect and send items through logistics stations. Move goods from other planets with Interstellar Logistics Stations and Logistics Vessels.
+
+5. Grow power with it: replace wind and thermal power with solar and fusion, and build a Dyson sphere later.
+
+6. Research [construction upgrades](https://dspbp.com/en/tips/scale-up/#build-faster) to build lines faster.
+
 ### What is balancing and how do I calculate it?
 
 Balancing means each step feeds the next one exactly: nothing stalls for lack of input, and nothing backs up and blocks.
@@ -42,20 +56,6 @@ At the top you can pick the area: the entire star cluster, the local planet, or 
 
 Import Rate and Export Rate are what Logistics Vessels unload and load there. For a star system only ships from other systems count; for the entire star cluster both are 0.
 
-### How do I go from hand-built to mass production?
-
-1. Hand-build a small working line first, and unlock the techs you need.
-
-2. Balance it in the calculator and decide how much you want per minute.
-
-3. Turn it into a blueprint and paste it many times. Mass Construction level 1 unlocks blueprints, and the [blueprint generator](https://dspbp.com/en/) can lay out a whole line for you.
-
-4. Collect and send items through logistics stations. Move goods from other planets with Interstellar Logistics Stations and Logistics Vessels.
-
-5. Grow power with it: replace wind and thermal power with solar and fusion, and build a Dyson sphere later.
-
-6. Research the build techs so you can build faster (see the next entry).
-
 ### How do I build faster?
 
 “Communication Control”: more Construction Drones. From level 3, one drone can build up to 4 things in one trip.
@@ -74,7 +74,15 @@ A Battlefield Analysis Base builds too. It uses the buildings in its own storage
 
 Key number: 258 drones
 
-“Communication Control”: 3 drones at the start. Levels 1, 2, 4 and 5 add 1, 2, 3 and 3 drones, so 12 at level 5. From level 7 each level adds 3, up to level 88 with 258 drones.
+How many Construction Drones you have depends on “Communication Control”:
+
+- Start: Drones 3
+- Level 1: Drones 4
+- Level 2: Drones 6
+- Level 4: Drones 9
+- Level 5: Drones 12
+
+Levels 3 and 6 add no drones; they add things built per trip. From level 7 each level adds 3, up to level 88 with 258 drones.
 
 Things built per trip: 1 at the start, 2 at Communication Control level 3, 4 at level 6.
 
@@ -82,4 +90,11 @@ Things built per trip: 1 at the start, 2 at Communication Control level 3, 4 at 
 
 A drone uses 9 kJ of core energy per meter flown, and 60 kJ per takeoff.
 
-“Mass Construction” levels 1 to 4: one blueprint holds up to 150, 300, 900 and 3600 buildings, and 1200, 2400, 7200 and 28800 foundations. Level 5 has no building limit (foundations 45000), and level 6 has no foundation limit either.
+How much one blueprint can hold depends on “Mass Construction”:
+
+- Level 1: Buildings 150, Foundations 1,200
+- Level 2: Buildings 300, Foundations 2,400
+- Level 3: Buildings 900, Foundations 7,200
+- Level 4: Buildings 3,600, Foundations 28,800
+- Level 5: Buildings no limit, Foundations 45,000
+- Level 6: Buildings no limit, Foundations no limit

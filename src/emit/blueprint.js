@@ -36,7 +36,7 @@ const LIFT_SHIFT = 0.0016;
 /**
  * @param graph 生产图
  * @param layout route() 的结果
- * @param {{belt?: 1|2|3, sorter?: number, title?: string, targetId?: number}} opt
+ * @param {{belt?: 1|2|3, sorter?: number, parts?: object, title?: string, targetId?: number}} opt
  */
 export function emitBlueprint(graph, layout, opt = {}) {
   const beltId = BELT_IDS[opt.belt ?? 3];
@@ -135,7 +135,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
     return flat === 1 || (flat === 0 && z1 !== z && Math.abs(z1 - z) * LEVEL_M <= BELT_LINK_M + 1e-9);
   };
   /** 按顺序建一串带子并首尾相连；遇到已占用的格子或断开的地方分成几段 */
-  const build = (tiles) => {
+  const build = (tiles, id = beltId) => {
     const runs = [];
     let cur = [];
     const taken = new Set();
@@ -156,12 +156,12 @@ export function emitBlueprint(graph, layout, opt = {}) {
       cur.push(t);
     }
     if (cur.length) runs.push(cur);
-    return runs.flatMap((r) => buildRun(r));
+    return runs.flatMap((r) => buildRun(r, id));
   };
-  const buildRun = (tiles) => {
+  const buildRun = (tiles, id) => {
     const bs = tiles.map(([x, y, z]) => {
       const k = key(x, y, z);
-      const b = fresh(beltId);
+      const b = fresh(id);
       b.localOffset = at(x, y, z);
       b.parameters = null;
       beltAt.set(k, add(b));
@@ -218,7 +218,8 @@ export function emitBlueprint(graph, layout, opt = {}) {
   const label = (b, itemId, rate) => (b.parameters = { iconId: realItem(itemId), count: Math.round(rate) });
   for (const chain of layout.chains) {
     const { main, extra, inPort, outPort, inStation, outStation } = chainTiles(layout, chain);
-    const bs = build(main);
+    const id = opt.parts?.belts.get(chain);
+    const bs = build(main, id);
     if (inStation) {
       bs[0].inputObjIdx = stationB[inStation.k].index;
       bs[0].inputFromSlot = inStation.slot;
@@ -228,7 +229,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
       last.outputObjIdx = stationB[outStation.k].index;
       last.outputToSlot = outStation.slot;
     }
-    for (const t of extra) build(t);
+    for (const t of extra) build(t, id);
     const f = graph.items.get(chain.itemId);
     if (inPort) label(bs[0], chain.itemId, f.rate); // 原料入口贴物品标签
     if (outPort) label(bs[bs.length - 1], chain.itemId, f.consumers.filter((c) => c.to === 'OUT').reduce((a, c) => a + c.rate, 0)); // 成品出口
@@ -295,7 +296,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
     // 分拣器在工厂一端的落点（gamedata.js 的 slotPoint）：研究站、对撞机的槽位不在整格上，整根分拣器对齐到槽位的 x，带子那头接最近那格
     const pt = slotPoint(p.g, s.side, s.col - s.cx);
     const slot = pt.slot;
-    const so = fresh(sorterId);
+    const so = fresh(opt.parts?.arms.get(s) ?? sorterId);
     const beltPt = { x: s.cx + pt.dx + ox, y: seg.y + oy, z: 0 };
     const edgePt = { x: s.cx + pt.dx + ox, y: cy + pt.dy + oy, z: 0 };
     if (s.io === 'in') {
@@ -331,7 +332,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
         continue;
       }
       const [dx, dy] = p.g.slotPos[t.slot];
-      const so = fresh(sorterId);
+      const so = fresh(opt.parts?.arms.get(t) ?? sorterId);
       const edgePt = { x: t.cx + dx + ox, y: cy + dy + oy, z: 0 };
       // 带子那头离研究站中心 gapReach 格（窄格的纬度区往外多伸一点，跨的当地格数够 0.88、长度还是 1，gamedata.js 的 labSide）
       const beltPt = { x: t.cx + Math.sign(g.x - t.cx) * (p.g.gapReach ?? Math.abs(g.x - t.cx)) + ox, y: cy + dy + oy, z: 0 };

@@ -397,6 +397,15 @@ route_options! {
         avoid_stations: Option<Vec<AvoidStation>> = opt "avoidStations",
         /// 不接站的物品（真号，跨线蓝图块间的）
         west_items: Option<Vec<RealItem>> = opt "westItems",
+        /// 跨线物品中留在段头的口：true 为全部，数组为指定物品
+        west_free: Option<Value> = opt "westFree",
+        /// 跨线块固定的行宽和内部空列
+        row_width: Option<f64> = opt "rowWidth",
+        mid_streets: Option<f64> = opt "midStreets",
+        /// 靠接缝的一边、离接缝的软代价及通到接缝的高架
+        seam_edge: Option<Option<String>> = opt_nul "seamEdge",
+        seam_cost: Option<Option<f64>> = opt_nul "seamCost",
+        seam_legs: Option<bool> = opt "seamLegs",
         /// 别的块用带子送来的原料（按产物带的运力算）
         pile_raw: Option<Vec<ItemKey>> = opt "pileRaw",
         /// 实验开关
@@ -453,42 +462,28 @@ pub const DRIVER_ONLY_KEYS: [&str; 21] = [
 /// 搜索读、Rust 版也读的键里没写成字段、放在 extra 里的（排版内核的目标长宽比，place/ts.rs 读）
 pub const SEARCH_EXTRA_KEYS: [&str; 1] = ["aspectTarget"];
 
-/// JS 的 route() 或搜索读、Rust 版没移的键：都是跨线蓝图用的（plan/crossline.js、tools/cross-line.mjs；网页走不到跨线，用户 12/11 定了先只在 JS 里有）。
-/// rowWidth 排版内核的行宽（typeset.js 的 widthRange、place.js 的 searchSetup），midStreets 固定留的空列（layout/positions.js），
-/// seamEdge、seamCost 段头离靠线那条边的软惩罚（layout/belts.js），seamLegs 通到线边的高架（belts.js、ports.js、elevation.js），
-/// westFree 块间物品的口留在段的端头（layout/shared.js 的 westEdgeItems）
-pub const NOT_PORTED_KEYS: [&str; 6] = [
-    "rowWidth",
-    "midStreets",
-    "seamEdge",
-    "seamCost",
-    "seamLegs",
-    "westFree",
-];
-
 impl RouteOptions {
     /// Rust 版的搜索跑不了这份选项的原因，没有时 None。extra 里（不是 DEFAULTS 和写成字段的那些）每个键都要认识：
     /// 只给驱动、后处理读的（[`DRIVER_ONLY_KEYS`]、rr 加大写字母开头的重走参数）和 [`SEARCH_EXTRA_KEYS`] 照常跑；
-    /// [`NOT_PORTED_KEYS`] 给了起作用的值（不是 undefined、null、false、0）就不跑；别的不认识的键也不跑。
+    /// 别的不认识的键都不跑。
     /// 不跑的交回去，JS 那头照 JS 跑、记一次「option」退回（src/plan/rust-engine.js）：悄悄不管一个选项会排出不一样的图
     pub fn unsupported(&self) -> Option<String> {
-        for (k, v) in &self.extra {
+        if let Some(v) = &self.west_free {
+            let valid = match v {
+                Value::Undef | Value::Null | Value::Bool(_) => true,
+                Value::Arr(items) => items.iter().all(|x| matches!(x, Value::Num(n) if n.is_finite() && *n >= 0.0 && n.fract() == 0.0)),
+                _ => false,
+            };
+            if !valid {
+                return Some("routeOptions.westFree 要是布尔或物品编号数组".into());
+            }
+        }
+        for k in self.extra.keys() {
             let k = k.as_str();
             let reroute_param =
                 k.len() > 2 && k.starts_with("rr") && k.as_bytes()[2].is_ascii_uppercase();
             if DRIVER_ONLY_KEYS.contains(&k) || SEARCH_EXTRA_KEYS.contains(&k) || reroute_param {
                 continue;
-            }
-            if NOT_PORTED_KEYS.contains(&k) {
-                let off = match v {
-                    Value::Undef | Value::Null | Value::Bool(false) => true,
-                    Value::Num(x) => *x == 0.0,
-                    _ => false,
-                };
-                if off {
-                    continue;
-                }
-                return Some(format!("routeOptions.{k} 是跨线蓝图用的，Rust 版没移"));
             }
             return Some(format!("routeOptions.{k} 是 Rust 版不认识的键"));
         }

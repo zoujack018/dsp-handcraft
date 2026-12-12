@@ -899,7 +899,7 @@ fn mark(
                             });
                         }
                         // 入口往外接出去的几节（leg.pre）是后处理才有的
-                        if direct != Some(true) {
+                        if direct != Some(true) && matches!(leg.seam, None | Some(Value::Null)) {
                             occ.add(edge, py);
                         }
                     }

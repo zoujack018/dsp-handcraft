@@ -244,3 +244,64 @@ fn power_opts_of_route() {
     assert!(n > 50, "只比了 {n} 次");
     eprintln!("PowerOpts::of_route：{n} 次一样");
 }
+
+/// A broken seam leg has no cells and must not occupy the ordinary ground port.
+/// Both entry and exit legs distinguish the old mark implementation from JS.
+#[test]
+fn broken_seam_does_not_mark_ground_port() {
+    let graph = Graph {
+        groups: vec![],
+        by_id: IndexMap::new(),
+        items: IndexMap::new(),
+        target: model::ids::RealItem(1001),
+    };
+    let pos: IndexMap<String, Pos> = IndexMap::new();
+    let plan = SorterPlan::of_list(&[], (&pos).into());
+    for kind in ["in", "out"] {
+        let endpoint = if kind == "in" {
+            "\"to\":0"
+        } else {
+            "\"from\":0"
+        };
+        let parse_leg = |seam: &str| {
+            let raw = golden::parse(&format!(
+                r#"{{"kind":"{kind}",{endpoint},"edge":7,"py":9,"itemId":1001,"rate":1,"id":0,"cells":[],"shadow":[],"level":1,"broken":true{seam}}}"#
+            )).unwrap();
+            Leg::from_v(&raw, &graph.cx()).unwrap()
+        };
+        let ordinary = parse_leg("");
+        assert_eq!(parse_leg(r#","seam":null"#), ordinary);
+        let chain = Chain::from_v(
+            &golden::parse(r#"{"itemId":1001,"parts":[{"leg":0}]}"#).unwrap(),
+            &graph.cx(),
+        )
+        .unwrap();
+        // 也覆盖直接构造的 Leg，不依赖读取时已把 null 归为 None。
+        for (seam, ground) in [
+            (None, true),
+            (Some(Value::Null), true),
+            (Some(Value::Bool(true)), false),
+            (Some(Value::Num(0.0)), false),
+        ] {
+            let mut leg = ordinary.clone();
+            leg.seam = seam.clone();
+            let legs = [leg];
+            let chains = [chain.clone()];
+            let view = PowerView {
+                pos: (&pos).into(),
+                row_cy: &[],
+                chains: &chains,
+                legs: &legs,
+                segments: &[],
+                stations: &[],
+                plan: &plan,
+                width: 20.0,
+                height: 20.0,
+                lab_gaps: None,
+            };
+            let got = occupancy(&graph, &view, data::SUBSTATION, &PowerOpts::default());
+            let expected = if ground { vec![[7.0, 9.0]] } else { vec![] };
+            assert_eq!(got.cells, expected, "{kind} seam={seam:?}");
+        }
+    }
+}

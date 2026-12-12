@@ -70,7 +70,7 @@ pub fn chain_tiles(
                             main.extend_from_slice(stub);
                             in_station = k.station.clone();
                         }
-                        if k.direct != Some(true) {
+                        if k.direct != Some(true) && l.seam.is_none() {
                             main.push([k.edge, k.py, 0.0]);
                         }
                         main.extend_from_slice(&l.cells);
@@ -78,7 +78,7 @@ pub fn chain_tiles(
                     LegKind::Out(k) => {
                         out_port = true;
                         main.extend_from_slice(&l.cells);
-                        if k.direct != Some(true) {
+                        if k.direct != Some(true) && l.seam.is_none() {
                             main.push([k.edge, k.py, 0.0]);
                         }
                         if let Some(stub) = &k.stub {

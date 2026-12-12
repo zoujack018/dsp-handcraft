@@ -6,14 +6,6 @@ Web page: https://dspbp.com/en/tips/dyson/
 
 ## Dyson sphere
 
-### How many does an ejector or silo launch per minute?
-
-Key number: 20 / 5
-
-An EM-Rail Ejector launches 20 Solar Sails per minute. With Proliferator on speedup it is 25, 30 and 40 (Mk.I, Mk.II, Mk.III).
-
-A Vertical Launching Silo launches 5 Small Carrier Rockets per minute. Sprayed, it is 6.25, 7.5 and 10.
-
 ### Why do Solar Sails disappear?
 
 A Solar Sail has a lifespan and disappears when it runs out. The lifespan comes from the Solar Sail Life tech, and the current value is in the Solar Sail’s item description.
@@ -21,6 +13,14 @@ A Solar Sail has a lifespan and disappears when it runs out. The lifespan comes 
 Dyson sphere nodes pull in sails that are about to expire. After 4 minutes they become part of the shell, and no longer disappear.
 
 The lifespan is 90 minutes at the start, and 150 minutes at “Solar Sail Life” level 6 (max).
+
+### How many does an ejector or silo launch per minute?
+
+Key number: 20 / 5
+
+An EM-Rail Ejector launches 20 Solar Sails per minute. With Proliferator on speedup it is 25, 30 and 40 (Mk.I, Mk.II, Mk.III).
+
+A Vertical Launching Silo launches 5 Small Carrier Rockets per minute. Sprayed, it is 6.25, 7.5 and 10.
 
 ### Why do Solar Sails take so long to attach to the shell?
 
@@ -30,17 +30,25 @@ Nodes pull sails in one at a time. A node only pulls when both are true: its own
 
 With frames but no shell, or with nodes not filled by rockets, not a single sail attaches, however many are in orbit.
 
-Each node only fills its own part of the shell and stops when that is done. It does not help other nodes (inferred).
+Each node only fills its own part of the shell and stops when that is done. It does not help other nodes.
 
-At the start each node pulls at most 10 sails per minute. “Solar Sail Attaching Speed” levels 1 to 6 make it 15, 30, 60, 120, 240 and 360.
+How many sails each node pulls per minute at most depends on “Solar Sail Attaching Speed”:
+
+- Start: Per minute 10
+- Level 1: Per minute 15
+- Level 2: Per minute 30
+- Level 3: Per minute 60
+- Level 4: Per minute 120
+- Level 5: Per minute 240
+- Level 6: Per minute 360
 
 So how fast the shell fills depends on how many nodes can pull and on that tech’s level. Launching more sails does not speed it up.
 
-Which orbit a sail is on does not matter (inferred). A pulled sail lands on the shell 4 minutes later; the oldest launched sail goes first.
+Which orbit a sail is on does not matter. A pulled sail lands on the shell 4 minutes later; the oldest launched sail goes first.
 
 The “Solar Sail Attaching Speed” shown in the stats is nodes that can pull times the speed per node. It does not check whether enough sails are in orbit.
 
-### How much power does one Solar Sail, one rocket or one shell cell make?
+### How much power do sails, rockets and shell cells add?
 
 Key number: 36 / 96 / 15 kW
 
@@ -72,7 +80,7 @@ Set to “Photon Generation”, at full power it makes 6 Critical Photons per mi
 
 A new one starts at only 40% speed and takes about 20 minutes to reach full.
 
-The star must be above the horizon, and it stops when the star sets. If the Dyson sphere does not give enough power, it makes less.
+The receiver can keep working after sunset. If the Dyson Swarm or Dyson Sphere supplies too little power, photon production drops.
 
 The dish sits 4.5 meters above the ground. Belts and Splitters on the ground can pass under it.
 
@@ -80,15 +88,15 @@ The dish sits 4.5 meters above the ground. Belts and Splitters on the ground can
 
 A new receiver runs at only 40% speed. It needs 20 minutes at full strength to reach full speed.
 
-When the star sets below the horizon it stops, and its speed falls back. So planets with day and night make fewer.
+Check Strength on the receiver panel. Below 75%, the receiver starts losing warmup progress. At zero strength, photon production stops.
 
-When the Dyson sphere does not have enough power, every Ray Receiver makes less in proportion. The more receivers, the bigger the sphere must be.
+All receivers in a star system share the power from its Dyson Swarm and Dyson Sphere. A shortfall reduces output at every receiver by the same proportion.
 
 Add a Graviton Lens: photons double, and the receiver keeps working for a while after the star sets (not on Desolus or gas giants). Spray the lens with Mk.III Proliferator to double it again. The Dark Fog Lens gives 4 times.
 
 To use a lens you must first research Planetary Ionosphere Utilization.
 
-“Ray Transmission Efficiency” only makes receivers use less of the Dyson sphere’s power. It does not make more photons.
+Ray Transmission Efficiency cuts losses. It can raise photon output when power is short. With enough power, output stays the same.
 
 Tip: build on the side of a tidally locked planet that faces the star. The star never sets, so it runs at full speed all the time.
 
@@ -100,15 +108,46 @@ With no upgrades: 30% when just built, and 58% once warmed up after about 20 min
 
 It passes 85% (about 86%) only at “Ray Transmission Efficiency” level 9, fully warmed up. The tech has no cap, and each level raises it more.
 
-Efficiency only sets how much power it takes from the Dyson sphere: for the same output, higher efficiency takes less. Photons and power output do not change.
+Higher efficiency draws less power from the Dyson sphere for the same output. Each receiver’s maximum power and photon output stay the same.
 
 The “Maximum efficiency” achievement needs 100 receivers at 85% or more, so you need at least level 9.
 
 The receiver’s panel shows its current efficiency.
 
+### What slows down white science without a nearby O-type star?
+
+The same number of Solar Sails generates less power around a dimmer star. If power runs short, Ray Receivers produce fewer Critical Photons and your white science line runs short of Antimatter.
+
+Power from 1,000 Solar Sails in orbit.
+
+- Luminosity 1: Power 36 MW
+- Luminosity 2: Power 72 MW
+
+These figures show power from sails alone, before any Dark Fog drain. To match 72 MW around a star with luminosity 1, keep 2,000 sails in orbit.
+
+Check “Dyson Sphere’s status” on a receiver. If total demand on the left exceeds generation on the right, launch more sails or upgrade Ray Transmission Efficiency to cut losses. Extra receivers would share the same power.
+
+With enough power, full ray strength and full warmup, a receiver without a Graviton Lens makes 6 Critical Photons per minute around either star. At that point, add receivers to increase output.
+
+### Why does a Ray Receiver keep using Graviton Lenses when its Critical Photon output is full?
+
+A Ray Receiver stops making Critical Photons when it has 20 in storage. The lens timer keeps running.
+
+Each Graviton Lens lasts 10 minutes. When it runs out, the receiver starts using the next lens in storage. The same applies to Dark Fog Lenses.
+
+For a long shutdown, stop feeding lenses, then click the lens slot with an empty hand to take out the spares.
+
+### How many Solar Sails do I get back when I remove a completed Dyson Shell panel?
+
+Removing a completed panel returns half of its Solar Sails to the Dyson Swarm. None go into your inventory.
+
+For example, a completed panel with 1,000 Cell Points releases 500 Solar Sails into the swarm.
+
+Their lifetime starts over when you remove the panel, using your current Solar Sail Life research.
+
 ### Why does the game lag after I build a Dyson sphere?
 
-Solar sails in every system are calculated on the graphics card each frame, even when you are not in that system. The more sails, the heavier it gets (sail count is the main cost, inferred from the game code).
+Solar sails in every system are calculated on the graphics card each frame, even when you are not in that system. The more sails, the heavier it gets; sail count matters most.
 
 In the Dyson sphere panel, each layer and each orbit has an “In Game” display toggle. Turning off a layer stops drawing its shell. That helps when there are many shells. Turning off an orbit only hides it, and its sails are still calculated.
 

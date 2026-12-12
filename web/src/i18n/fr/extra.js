@@ -1,5 +1,6 @@
 // 法文词典（补遗）：照着页面走一遍时补的，盖在别的几份上面。键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是法文。
 export default {
+  '抽样 {0} 个，符合 {1} 个；约 95% 采样区间 {2}–{3}‱': '{0} échantillons, {1} correspondances ; intervalle à 95 % approximatif {2}–{3}‱',
   // 空图纸上那句：点击 + 左侧 / 上方（样式表只显示一个）+「生成蓝图」
   '点击': 'Cliquez sur ',
   '点击{0}「生成蓝图」': 'Cliquez sur {0}«\u00a0Générer le plan\u00a0»', // 整行连两个 span 一起翻时（{0} 是那两个 span）：不然「」那截换成直引号

@@ -6,6 +6,20 @@ Web page: https://dspbp.com/en/tips/dark-fog/
 
 ## Dark Fog and combat
 
+### How do I set up a defense?
+
+First find which direction the Dark Fog base is. Put turrets on that side, a bit away from your factory.
+
+Early: a row of Gauss Turrets on an ammo belt, with a Battlefield Analysis Base behind them to repair buildings and pick up drops.
+
+Mid game: add Implosion Cannons against groups on the ground and Missile Turrets, plus Signal Towers to widen the missiles’ reach.
+
+Space: Planetary Shield Generators block space damage and keep Relay Stations from landing. Plasma Turrets and Missile Turrets hit enemies in space.
+
+Turrets do not attack Relay Stations by default. Attacking one means open war with the Dark Fog. If you want that, turn it on in the turret settings.
+
+Laser Turrets, SR Plasma Turrets and shields use a lot of power, so keep enough generation.
+
 ### What does each turret hit?
 
 Gauss Turret: uses bullets, hits ground and air, 44 m, cheap and low power.
@@ -30,36 +44,13 @@ Spray the ammo with Proliferator: each ammo does 12.5%, 20% or 25% more.
 
 A Battlefield Analysis Base does not resupply turrets.
 
-### How much damage does each ammo do?
+### How does threat build up?
 
-Key number: 1500
+A planetary base watches the planet’s power use and generation; grids nearer the base count more. Attacking near the base also raises it.
 
-Damage per shot before upgrades, and shots per box or set:
+A space hive watches the power from the system’s Dyson sphere and swarm; attacking the hive also raises it.
 
-Bullets: 
-- Magnum Ammo Box: Damage per shot 7, Shots 30
-- Titanium Ammo Box: Damage per shot 16, Shots 30
-- Superalloy Ammo Box: Damage per shot 36, Shots 30
-
-Shells: 
-- Shell Set: Damage per shot 45, Shots 12
-- High-Explosive Shell Set: Damage per shot 100, Shots 12
-- Crystal Shell Set: Damage per shot 220, Shots 12
-
-Missiles: 
-- Missile Set: Damage per shot 21, Shots 24
-- Supersonic Missile Set: Damage per shot 54, Shots 24
-- Gravity Missile Set: Damage per shot 120, Shots 24
-
-Capsules: 
-- Plasma Capsule: Damage per shot 300, Shots 10
-- Antimatter Capsule: Damage per shot 1500, Shots 10
-
-Jamming Capsules and Suppressing Capsules do no damage. Each one can jam 180 times.
-
-Upgrades for Kinetic Weapon Damage, Explosive Weapon Damage and Energy Weapon Damage add damage. Spraying ammo with proliferator gives a few more shots.
-
-The three damage upgrades add 10%, 10%, 20%, 30% and 30% at levels 1 to 5, which doubles the damage in total. From level 6, with no level cap, each level adds another 20%.
+When threat is full, it attacks and threat resets. Dark Fog set to Passive never attacks on its own.
 
 ### What do Jammer Towers, Signal Towers and shields do?
 
@@ -73,33 +64,27 @@ Planetary Shield Generator: blocks only damage from space, and Relay Stations ca
 
 Battlefield Analysis Base: sends drones to repair damaged buildings (and, after Auto Reconstruction Marking, rebuild destroyed ones), picks up nearby drops, and sends combat drones.
 
-### How do I set up a defense?
+### What does it take for buildings destroyed by the Dark Fog to rebuild themselves?
 
-First find which direction the Dark Fog base is. Put turrets on that side, a bit away from your factory.
+Key number: 1–30/s
 
-Early: a row of Gauss Turrets on an ammo belt, with a Battlefield Analysis Base behind them to repair buildings and pick up drops.
+Research Auto Reconstruction Marking first. A destroyed building leaves a ghost in place that keeps its recipe and other settings. Once researched, the mecha and Battlefield Analysis Bases mark these ghosts so drones rebuild them. Without it, drones ignore them.
 
-Mid game: add Implosion Cannons against groups on the ground and Missile Turrets, plus Signal Towers to widen the missiles’ reach.
+How many it marks per second depends on the Auto Reconstruction Marking level, nearest first:
 
-Space: Planetary Shield Generators block space damage and keep Relay Stations from landing. Plasma Turrets and Missile Turrets hit enemies in space.
+- Level 1: Per second 1
+- Level 2: Per second 3
+- Level 3: Per second 6
+- Level 4: Per second 15
+- Level 5: Per second 30
 
-Turrets do not attack Relay Stations by default. Attacking one means open war with the Dark Fog. If you want that, turn it on in the turret settings.
+Level 6 marks everything in range at once. Level 1 needs only Electromagnetic Matrix.
 
-Laser Turrets, SR Plasma Turrets and shields use a lot of power, so keep enough generation.
+Rebuilding still takes 1 of that building, from the mecha inventory or the base storage. A base without power does nothing.
 
-### How many fighter squadrons can the mecha carry, and how many slots each?
+Only within build range: around the mecha, or around a base. The switch is on by default and can be turned off in the mecha panel and the base window.
 
-Key number: 8 × 12
-
-Ground and space each go up to 8 squadrons of 12 slots. You start with none; it all comes from tech.
-
-Researching “Prototype” gives 1 ground squadron, and “Corvette” gives 1 space squadron, each with 4 slots. “Ground Squadron Expansion” and “Space Fleet Expansion” then add slots and squadrons, 7 levels each.
-
-Space squadron positions have sizes: a small one holds a Corvette and counts as 1 slot, a large one holds a Destroyer and counts as 4. Ships past the slot count are not loaded.
-
-“Ground Squadron Expansion” also adds slots to the Battlefield Analysis Base’s squadrons.
-
-In the Combat Interface, left-click the ground to send the ground squadrons in command there. It must be within 100 m of the mecha. Right-click cancels the dispatch.
+Without the tech you can fix it yourself: place the same building over the ghost by hand, or paste a blueprint over it.
 
 ### When Dark Fog destroys a building, how much of what is inside is left?
 
@@ -111,23 +96,9 @@ Logistics Stations: each slot drops 40%–60% of its items. Logistics Drones, Lo
 
 Depots: each slot has a half chance to drop all of it and a half chance to lose all of it. The Battlefield Analysis Base’s storage works the same.
 
-Everything on a belt drops (inferred). What is inside Assemblers, Smelters, Matrix Labs, Storage Tanks and the like is almost all lost.
+Everything on a belt drops. What is inside Assemblers, Smelters, Matrix Labs, Storage Tanks and the like is almost all lost.
 
 Dropped items do not vanish, so you can go and pick them up. A ghost of the building is left in place; after you research Auto Reconstruction Marking, a Battlefield Analysis Base rebuilds it from that.
-
-### What does it take for buildings destroyed by the Dark Fog to rebuild themselves?
-
-Key number: 1–30/s
-
-Research Auto Reconstruction Marking first. A destroyed building leaves a ghost in place that keeps its recipe and other settings. Once researched, the mecha and Battlefield Analysis Bases mark these ghosts so drones rebuild them. Without it, drones ignore them.
-
-Auto Reconstruction Marking levels 1–5 mark 1, 3, 6, 15 and 30 per second, nearest first; level 6 marks everything in range at once. Level 1 needs only Electromagnetic Matrix.
-
-Rebuilding still takes 1 of that building, from the mecha inventory or the base storage. A base without power does nothing.
-
-Only within build range: around the mecha, or around a base. The switch is on by default and can be turned off in the mecha panel and the base window.
-
-Without the tech you can fix it yourself: place the same building over the ghost by hand, or paste a blueprint over it (inferred).
 
 ### What stops a destroyed Dark Fog ground base from growing back?
 
@@ -143,35 +114,24 @@ Three ways to fill it: brush Foundation over it or click “Refill Core Driller�
 
 Doing this within the first hour earns the achievement Strangle in the Cradle.
 
-### How does Dark Fog level up?
+### How do I make Dark Fog stop attacking?
 
-Key number: Max 30
+Buy a Truce with Metadata in the Communicator. During a Truce, all Dark Fog in the cluster counts as Passive, and attackers fall back.
 
-Dark Fog gains experience only when it is attacked, by turrets or by the mecha.
+Time bought per 6 Metadata (on Normal):
 
-Experience is shared with other bases on the planet and the space hive, and spreads to other systems, less the farther away.
+- Electromagnetic Matrix: Minutes 1
+- Energy Matrix: Minutes 2
+- Structure Matrix: Minutes 5
+- Information Matrix: Minutes 15
+- Gravity Matrix: Minutes 30
+- Universe Matrix: Minutes 60
 
-The cap is level 30. A new game can start Dark Fog at level 0 to 10.
+Torpid doubles them, Sharp divides by 1.5, Rampage divides by 2.
 
-### How does threat build up?
+You can put in at most 600 at once, and the time adds up. On Dummy or Passive there is nothing to buy.
 
-A planetary base watches the planet’s power use and generation; grids nearer the base count more. Attacking near the base also raises it.
-
-A space hive watches the power from the system’s Dyson sphere and swarm; attacking the hive also raises it.
-
-When threat is full, it attacks and threat resets. Dark Fog set to Passive never attacks on its own.
-
-### Does a Seed have an attack?
-
-Key number: 18000 hp
-
-No. A Seed is a ship built by a Dark Fog space hive. It goes to other systems to build new hives, or to bring back hives that were destroyed.
-
-It has no weapons. It does not attack you and never lands on a planet.
-
-It has 18000 hp (more at higher levels). The mecha and your space fleet can shoot it down. If it is destroyed on the way, it never arrives.
-
-When a Seed is about to arrive at a system where you have buildings, “An Approaching Seed” pops up.
+When time runs out, the old Aggressiveness comes back. Click Tear Up to end it early. Metadata is not refunded.
 
 ### Where is the Dark Fog Communicator?
 
@@ -195,24 +155,74 @@ Metadata for each step:
 
 After lowering, the Metadata Output Multiplier stays lower for good. Raising it again does not bring it back. Example: on Normal with 1x resources, the multiplier drops from 200% to 175%.
 
-### How do I make Dark Fog stop attacking?
+### How does Dark Fog level up?
 
-Buy a Truce with Metadata in the Communicator. During a Truce, all Dark Fog in the cluster counts as Passive, and attackers fall back.
+Key number: Max 30
 
-Time bought per 6 Metadata (on Normal):
+Dark Fog gains experience only when it is attacked, by turrets or by the mecha.
 
-- Electromagnetic Matrix: Minutes 1
-- Energy Matrix: Minutes 2
-- Structure Matrix: Minutes 5
-- Information Matrix: Minutes 15
-- Gravity Matrix: Minutes 30
-- Universe Matrix: Minutes 60
+Experience is shared with other bases on the planet and the space hive, and spreads to other systems, less the farther away.
 
-Torpid doubles them, Sharp divides by 1.5, Rampage divides by 2.
+The cap is level 30. A new game can start Dark Fog at level 0 to 10.
 
-You can put in at most 600 at once, and the time adds up. On Dummy or Passive there is nothing to buy.
+### How many fighter squadrons can the mecha carry, and how many slots each?
 
-When time runs out, the old Aggressiveness comes back. Click Tear Up to end it early. Metadata is not refunded.
+Key number: 8 × 12
+
+Ground and space each go up to 8 squadrons of 12 slots. You start with none; it all comes from tech.
+
+Researching “Prototype” gives 1 ground squadron, and “Corvette” gives 1 space squadron, each with 4 slots. “Ground Squadron Expansion” and “Space Fleet Expansion” then add slots and squadrons, 7 levels each.
+
+Space squadron positions have sizes: a small one holds a Corvette and counts as 1 slot, a large one holds a Destroyer and counts as 4. Ships past the slot count are not loaded.
+
+“Ground Squadron Expansion” also adds slots to the Battlefield Analysis Base’s squadrons.
+
+In the Combat Interface, left-click the ground to send the ground squadrons in command there. It must be within 100 m of the mecha. Right-click cancels the dispatch.
+
+### How long does turret Supernova last, and what happens afterward?
+
+Supernova charges first, then boosts firepower for a 5-second burst. The turret returns to normal fire afterward, but must finish its cooldown before Supernova can be activated again.
+
+The three stages of Supernova:
+
+- Charging: Duration About 4 s, Turret state Stops firing
+- Burst: Duration 5 s, Turret state Boosted firepower
+- Cooldown: Duration About 10 s, Turret state Normal fire; cannot reactivate
+
+Power demand rises during charging. During the burst, working power demand is 6 times normal. Leave enough spare power before activating several turrets together.
+
+Supernova switches off if power satisfaction drops below 30%. Running out of ammunition also interrupts it on turrets that need ammo, so prepare both power and ammunition first.
+
+### How much damage does each ammo do?
+
+Key number: 1500
+
+Damage per shot before upgrades, and shots per box or set:
+
+Bullets:
+- Magnum Ammo Box: Damage per shot 7, Shots 30
+- Titanium Ammo Box: Damage per shot 16, Shots 30
+- Superalloy Ammo Box: Damage per shot 36, Shots 30
+
+Shells:
+- Shell Set: Damage per shot 45, Shots 12
+- High-Explosive Shell Set: Damage per shot 100, Shots 12
+- Crystal Shell Set: Damage per shot 220, Shots 12
+
+Missiles:
+- Missile Set: Damage per shot 21, Shots 24
+- Supersonic Missile Set: Damage per shot 54, Shots 24
+- Gravity Missile Set: Damage per shot 120, Shots 24
+
+Capsules:
+- Plasma Capsule: Damage per shot 300, Shots 10
+- Antimatter Capsule: Damage per shot 1500, Shots 10
+
+Jamming Capsules and Suppressing Capsules do no damage. Each one can jam 180 times.
+
+Upgrades for Kinetic Weapon Damage, Explosive Weapon Damage and Energy Weapon Damage add damage. Spraying ammo with proliferator gives a few more shots.
+
+The three damage upgrades add 10%, 10%, 20%, 30% and 30% at levels 1 to 5, which doubles the damage in total. From level 6, with no level cap, each level adds another 20%.
 
 ### When do Dark Fog materials start dropping?
 
@@ -263,7 +273,7 @@ After the first drop this check no longer applies.
 
 Digital Analog Computation, Matter Recombination, Negentropy Recursion, High-Density Controlled Annihilation and Dark Fog Lens are hidden techs. Each appears once you have its Dark Fog material.
 
-One drop is enough. By the game code, a drop counts even if you never pick it up.
+One drop is enough. A drop counts even if you never pick it up.
 
 ### What do Dark Fog techs unlock?
 
@@ -291,7 +301,7 @@ Dark Fog Matrices per tech:
 - Negentropy Recursion: Dark Fog Matrices 1200
 - High-Density Controlled Annihilation: Dark Fog Matrices 2000
 
-All 5 take 5,600. At the start the mecha researches 60 hash per second: Digital Analog Computation takes about 7 minutes, High-Density Controlled Annihilation about 17 (inferred). “Research Speed” makes it faster.
+All 5 take 5,600. At the start the mecha researches 60 hash per second: Digital Analog Computation takes about 7 minutes, High-Density Controlled Annihilation about 17. “Research Speed” makes it faster.
 
 Keep “Consumable Inventory items” on under “Manual Research (Icarus)” (on by default in a new game), and keep enough core energy. While one of these is first in the queue, all labs stop until the mecha finishes it.
 
@@ -328,3 +338,15 @@ It is made from 1 Graviton Lens and 12 Dark Fog Matrices.
 In a Ray Receiver it makes 4 times the Critical Photons of no lens; a normal Graviton Lens makes 2 times.
 
 Both lenses last 10 minutes each.
+
+### Does a Seed have an attack?
+
+Key number: 18000 hp
+
+No. A Seed is a ship built by a Dark Fog space hive. It goes to other systems to build new hives, or to bring back hives that were destroyed.
+
+It has no weapons. It does not attack you and never lands on a planet.
+
+It has 18000 hp (more at higher levels). The mecha and your space fleet can shoot it down. If it is destroyed on the way, it never arrives.
+
+When a Seed is about to arrive at a system where you have buildings, “An Approaching Seed” pops up.

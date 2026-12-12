@@ -1,6 +1,7 @@
 // 找种子：一个种子满不满足左栏勾的条件。便宜的先查：只看母星系的（createBirthSystem）→ 只看恒星的（createStars）→ 整个星区（createGalaxy）。
 // 后台线程（seed-worker.js）一段一段调它；页面上没有后台线程时也直接调。珍奇的判断（含第八种「硫酸」）页面也用这里的。
-import { createBirthSystem, createStars, createGalaxy, planetHasRare, GAME_DATA } from '../../src/seed/index.js';
+import { createBirthSystem, createStars, createSystemReader, planetHasRare, GAME_DATA } from '../../src/seed/index.js';
+import { veinSpots } from '../../src/seed/veins.js';
 
 /** 硫酸：行星的海是硫酸（火山灰），当第八种珍奇，编号接在七种珍奇矿后面 */
 export const SULFURIC = 15;
@@ -64,12 +65,12 @@ export function scanSeed(seed, { starCount = 64, wish }) {
   const home = homeKeys(wish);
   if (home.length || rows.length) {
     // 只有巨星采的可燃冰、重氢不用算矿；刺笋、行星上的可燃冰要算
-    let b = createBirthSystem({ seed, names: false, veins: false });
+    const b = createBirthSystem({ seed, names: false, veins: false });
     if (rows.length && !rowsOk(b.star.planets.filter((p) => p.type !== 5 && !p.birth), rows)) return null;
     let miss = home.filter((k) => !b.star.planets.some(HOME[k]));
     if (miss.includes('deut')) return null;
     if (miss.length) {
-      b = createBirthSystem({ seed, names: false });
+      for (const p of b.star.planets) p.veinSpots = veinSpots(p, b.star, GAME_DATA);
       miss = miss.filter((k) => !b.star.planets.some(HOME[k]));
       if (miss.length) return null;
     }
@@ -81,8 +82,10 @@ export function scanSeed(seed, { starCount = 64, wish }) {
   const magnet12 = MAGNET_ONLY_BHNS && n12.all;
   const lockO = n6.o && n6.lock;
   const lockBlue = n6.blue && n6.lock;
+  let g;
   if (n6.o || n12.o || n6.blue || n12.blue || n12.bh || n12.ns || magnet6 || magnet12) {
-    const stars = createStars({ seed, starCount, names: false }).stars;
+    g = createStars({ seed, starCount, names: false });
+    const stars = g.stars;
     const need = (pred, lim, key) => {
       const s = nearest(stars, pred);
       if (!s || s.distance > lim) return false;
@@ -96,8 +99,10 @@ export function scanSeed(seed, { starCount = 64, wish }) {
     if ((magnet6 || magnet12) && !need(isBhNs, magnet6 ? 6 : 12)) return null;
   }
   if (lockO || lockBlue || n6.rares.length || n12.all) {
-    const g = createGalaxy({ seed, starCount, names: false, veins: n6.rares.length > 0 || n12.all });
-    const byDist = g.stars.slice().sort((a, b) => a.distance - b.distance);
+    g ??= createStars({ seed, starCount, names: false });
+    const limit = n12.all ? 12 : 6;
+    const read = createSystemReader(g, { veins: (s) => (n12.all || n6.rares.length > 0) && s.distance <= limit });
+    const byDist = g.stars.filter((s) => s.distance <= limit).sort((a, b) => a.distance - b.distance);
     const within = (lim, pred) => {
       for (const s of byDist) {
         if (s.distance > lim) return null;
@@ -105,8 +110,8 @@ export function scanSeed(seed, { starCount = 64, wish }) {
       }
       return null;
     };
-    const tidal = (s) => s.planets.some((p) => p.tidalLock === '1:1');
-    const rare = (v) => (s) => s.planets.some((p) => hasRare(p, v));
+    const tidal = (s) => read(s.index).planets.some((p) => p.tidalLock === '1:1');
+    const rare = (v) => (s) => read(s.index).planets.some((p) => hasRare(p, v));
     // 勾了潮汐锁定：写带潮汐锁定行星的那颗（不一定是最近的那颗 O 星、蓝巨星）
     if (lockO) {
       const s = within(6, (x) => isO(x) && tidal(x));
@@ -153,7 +158,9 @@ const RARE6 = (v) => 1 << (12 + RARES.indexOf(v));
 
 /** 一个种子的条件：[位, 母星系行星（巨星、母星以外）主题 × 2 + 潮汐锁定 …]；判断同 scanSeed，有测试对着它查 */
 export function seedFeatures(seed, starCount = 64) {
-  const g = createGalaxy({ seed, starCount, names: false, veins: true });
+  const g = createStars({ seed, starCount, names: false });
+  const read = createSystemReader(g, { veins: (s) => s.distance <= 12 });
+  for (const s of g.stars) if (s.distance <= 12) read(s.index);
   const home = g.stars[0];
   let bits = 0;
   for (const k of Object.keys(HOME)) if (home.planets.some(HOME[k])) bits |= BIT[k];
@@ -208,34 +215,6 @@ export function countMatches(recs, w) {
     n++;
   }
   return n;
-}
-
-/**
- * 满足条件的占几成的粗估（样本里一个都碰不到、条件太难时提醒用，seed-app.js 的 renderWarn）：条件一样一样乘，常见的先乘、
- * 在满足前面几样的那些种子里数（相关的条件，比如 6 ly 内有 O 星和 12 ly 内有 O 星，照实算）；剩下的样本少于 30 个以后，
- * 后面的按各自在全部样本里的占比乘（当成不相关）。一个也碰不到的那样按半个算。返回 0~1；条件一样都没有返回 1
- */
-export function estimateMatch(recs, w) {
-  const n = recs.length;
-  if (!n) return null;
-  const m = wishBits(w);
-  const rows = activeRows(w);
-  const conds = [];
-  for (let b = 0; b < 31; b++) if (m & (1 << b)) conds.push((r) => (r[0] & (1 << b)) !== 0);
-  if (rows.length) conds.push((r) => rowsOk(r.slice(1).map((c) => ({ theme: c >> 1, tidalLock: c & 1 ? '1:1' : null })), rows));
-  const hits = (f, set) => set.reduce((k, r) => k + (f(r) ? 1 : 0), 0);
-  const all = new Map(conds.map((f) => [f, hits(f, recs)]));
-  conds.sort((a, b) => all.get(b) - all.get(a)); // 常见的在前
-  let set = recs;
-  let est = 1;
-  for (const f of conds) {
-    if (set.length >= 30) {
-      const next = set.filter(f);
-      est *= Math.max(next.length, 0.5) / set.length;
-      set = next;
-    } else est *= Math.max(all.get(f), 0.5) / n;
-  }
-  return est;
 }
 
 /** 算概率用的那串种子：固定的一串，每次打开页面数出来的一样；乘的数和 1 亿互质，前 1 亿个不重复 */

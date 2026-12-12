@@ -76,6 +76,8 @@ pub struct TsParams {
     pub gaps_on: bool,
     /// 目标长宽比（routeOptions.aspectTarget ?? null；JS 只看 aspect > 0）
     pub aspect: Option<f64>,
+    /// 固定行宽优先于目标长宽比
+    pub row_width: Option<f64>,
     /// 细长硬罚分开着（lankyHardOn(routeOptions)）：初始解去掉注定细长的行宽
     pub lanky: bool,
 }
@@ -224,7 +226,7 @@ impl<'g> TsCtx<'g> {
             .filter(|(_, &c)| c > 0.0)
             .map(|(g, _)| g.id.clone())
             .collect();
-        let range = width_range(graph, params.usable, params.aspect);
+        let range = states::width_range_for(graph, params.usable, params.aspect, params.row_width);
         TsCtx {
             graph,
             caps,

@@ -19,7 +19,7 @@ export function groupLabels(groups) {
   return out;
 }
 /** route() 的布局 → 页面画图用的精简模型（rows、segments、legs、sorters…） */
-export function renderModel(graph, L) {
+export function renderModel(graph, L, parts) {
   const labels = groupLabels(graph.groups);
   const rows = L.rows.map((row, r) => ({
     cy: L.rowCy[r],
@@ -47,7 +47,7 @@ export function renderModel(graph, L) {
     const seg = L.segments[s.segId];
     const g = L.pos.get(s.bid).g;
     const pt = slotPoint(g, s.side, s.col - s.cx); // 研究站、对撞机的分拣器对齐槽位（x 带小数）
-    return { x: s.cx + pt.dx, y0: cy + pt.dy, y1: seg.y, io: s.io, itemId: baseItem(s.itemId), factoryItem: g.item, len: s.length, bid: s.bid };
+    return { x: s.cx + pt.dx, y0: cy + pt.dy, y1: seg.y, io: s.io, itemId: baseItem(s.itemId), factoryItem: g.item, len: s.length, bid: s.bid, ...(parts && { sorterId: parts.arms.get(s), beltId: parts.belts.get(seg) }) };
   });
   // 研究站夹带的侧面分拣器（src/plan/layout/belts.js 的 labGaps）：横着的，x 是研究站那头（槽位），x1 是夹带那一列，y0 = y1 是槽位的 y
   for (const gp of L.labGaps || []) {
@@ -55,7 +55,7 @@ export function renderModel(graph, L) {
     const cy = L.rowCy[p.row];
     for (const t of gp.taps) {
       const [dx, dy] = p.g.slotPos[t.slot];
-      sorters.push({ x: t.cx + dx, x1: gp.x, y0: cy + dy, y1: cy + dy, io: 'out', itemId: baseItem(gp.itemId), factoryItem: p.g.item, len: 1, bid: gp.bid });
+      sorters.push({ x: t.cx + dx, x1: gp.x, y0: cy + dy, y1: cy + dy, io: 'out', itemId: baseItem(gp.itemId), factoryItem: p.g.item, len: parts ? (p.g.gapOff ?? 3) - 2 : 1, bid: gp.bid, ...(parts && { sorterId: parts.arms.get(t), beltId: parts.belts.get(gp) }) });
     }
   }
   const power = L.power ? { name: L.power.name, size: L.power.size, cover: L.power.cover, nodes: L.power.nodes } : null;
@@ -66,10 +66,10 @@ export function renderModel(graph, L) {
   // 使用与蓝图导出完全相同的有向逐格路径，包含站口接线的真实高度。
   const routes = L.chains.flatMap((ch) => {
     const tiles = chainTiles(L, ch);
-    return [tiles.main, ...tiles.extra].map((cells, i) => ({ itemId: baseItem(ch.itemId), cells, inPort: i === 0 && tiles.inPort && !tiles.inStation, outPort: i === 0 && tiles.outPort && !tiles.outStation })).filter((r) => r.cells.length);
+    return [tiles.main, ...tiles.extra].map((cells, i) => ({ itemId: baseItem(ch.itemId), ...(parts && { beltId: parts.belts.get(ch) }), cells, inPort: i === 0 && tiles.inPort && !tiles.inStation, outPort: i === 0 && tiles.outPort && !tiles.outStation })).filter((r) => r.cells.length);
   });
   // 增产剂带（可能几条：从物流站空口或边缘入口出来，横穿各台喷涂机背后那格）
-  for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, cells: pl.cells, inPort: !pl.station, outPort: false });
+  for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, ...(parts && { beltId: parts.belts.get(pl) }), cells: pl.cells, inPort: !pl.station, outPort: false });
   // 喷涂机、自动集装机画成压在带子上的小符号（drawing.js 的 devices）
   const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater', ...(c.ix != null ? { to: [c.x - c.ix, c.y - c.iy] } : {}) })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' }))];
   return { width: L.width, height: L.height, rotated: !!L.rotated, origin: L.origin ?? { x: 0, y: 0 }, rows, items, segments, legs, sorters, power, stations, stationSites, stubs, routes, devices, streets: L.streets || [], trunk: L.trunk ?? null };

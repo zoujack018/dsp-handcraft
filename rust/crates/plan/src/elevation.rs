@@ -377,6 +377,35 @@ impl CellsFor {
         if leg.direct() {
             return;
         }
+        if leg.seam.is_some() {
+            match &leg.kind {
+                LegKind::Out(ol) => {
+                    let s = self.segs[ol.from as usize];
+                    let exit = nz(s.exit_x);
+                    run_x(&mut r.cells, exit + s.dout, ol.edge, s.dout, s.y, l);
+                    past_y(&mut r.cells, s.y, ol.py, ol.edge, l);
+                    let first = r.cells[0];
+                    ramp(r, l, exit, s.y, first[0], first[1], 0);
+                }
+                LegKind::In(il) => {
+                    let s = self.segs[il.to as usize];
+                    let entry = nz(s.entry_x);
+                    run_y(
+                        &mut r.cells,
+                        il.py,
+                        s.y,
+                        jsmath::sign(s.y - il.py),
+                        il.edge,
+                        l,
+                    );
+                    run_x(&mut r.cells, il.edge + s.dir, entry - s.dir, s.dir, s.y, l);
+                    let last = *r.cells.last().expect("通到接缝的高架");
+                    ramp(r, l, last[0], last[1], entry, s.y, 1);
+                }
+                LegKind::Link(_) => unreachable!("接缝口只在输入或输出段"),
+            }
+            return;
+        }
         match &leg.kind {
             LegKind::In(il) => self.cells_in(leg.id, il.edge, il.to, il.py, il.bus, l, r),
             LegKind::Out(ol) => match ol.gap {

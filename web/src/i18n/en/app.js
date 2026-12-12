@@ -7,6 +7,8 @@ export default {
   '没有常规的单产物配方，不能作为目标': 'Has no regular single-output recipe, so it can\'t be a target',
   '原矿，不能作为目标': 'Raw ore, can\'t be a target',
   '未知错误': 'unknown error',
+  '后台线程已重启': 'The background worker restarted.',
+  '物流站设置未写入当前蓝图': 'The current blueprint does not include your station changes.',
   '后台计算出错：{0}': 'Background calculation failed: {0}',
   '加载中…': 'Loading…',
   '物品列表加载中…': 'Loading item list…',

@@ -1,10 +1,50 @@
-# Dyson Sphere Program blueprint code: format, checksum
+# Dyson Sphere Program blueprints: import, placement and format
 
-What parts a blueprint code has, how the checksum works, how the binary data is laid out, and whether a blueprint can be mirrored.
+Import a blueprint code, save it and start building. Find out how to place a blueprint with missing buildings, whether you can mirror it and where to paste a Dyson sphere blueprint.
 
 Web page: https://dspbp.com/en/tips/blueprint-code/
 
-## Blueprint code
+## Using blueprints
+
+### How do I import a blueprint code into the game?
+
+1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3.
+
+2. Create an empty blueprint. Click the paper with a plus sign immediately to the right of the scissors at the top left. Its tooltip says New Empty Blueprint. The book with a plus sign creates a New Blueprint Book.
+
+3. Paste the code. Click the empty blueprint once. In the Share Code row on the right, click Paste, between Copy and Facility Only. Paste imports the icons and description too. Choose Facility Only to keep the existing ones.
+
+4. Save the blueprint. Check the Components count (or Foundations for a foundation-only blueprint), then click Save Changes at the bottom right. Saving over an existing blueprint replaces its contents.
+
+5. Use the blueprint. Double-click the saved blueprint and choose where to build it on the planet.
+
+### Can I paste a blueprint with buildings I don’t have?
+
+Yes. Buildings you have are used directly, and the ones you don’t are placed as green ghosts.
+
+Once you have that building in your inventory, the mecha fills nearby ghosts automatically, and Construction Drones build them. It does not refill while the mecha is flying in space.
+
+You can also hold the left mouse button on a ghost to build it by hand.
+
+### Can a blueprint be mirrored?
+
+No. A pasted blueprint can only turn by 90° (180° for large multi-latitude blueprints); the game has no mirror or flip.
+
+To change the belt or building tiers of a whole blueprint, use the [Blueprint Viewer](https://dspbp.com/en/viewer/): paste the blueprint code and swap tiers for logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator across the whole blueprint.
+
+One-click adjust has three settings: highest (Dark Fog), highest and lowest. Then click Copy blueprint and paste it back into the game.
+
+The viewer also shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses.
+
+### Where do Dyson sphere blueprints go?
+
+Dyson sphere blueprints start with DYBP:, factory blueprints with BLUEPRINT:. They are not interchangeable.
+
+Paste them in the Dyson sphere editor: single shell layer, all shell layers, Dyson swarm orbits and the whole sphere each have their own paste button.
+
+If the clipboard holds the wrong type, that paste button is greyed out.
+
+## Appendix · Blueprint code format
 
 ### What parts make up a blueprint code?
 
@@ -47,29 +87,3 @@ Then the links: the index and slot number of the building connected on the outpu
 Last the parameters: a count (int16) followed by that many int32. Logistics stations always have 2,048.
 
 The code we use to read and write blueprints is in src/vendor/codec of the [source code](https://github.com/zoujack018/dsp-handcraft), open source under GPL-3.0.
-
-### Where do Dyson sphere blueprints go?
-
-Dyson sphere blueprints start with DYBP:, factory blueprints with BLUEPRINT:. They are not interchangeable.
-
-Paste them in the Dyson sphere editor: single shell layer, all shell layers, Dyson swarm orbits and the whole sphere each have their own paste button.
-
-If the clipboard holds the wrong type, that paste button is greyed out.
-
-### Can a blueprint be mirrored?
-
-No. A pasted blueprint can only turn by 90° (180° for large multi-latitude blueprints); the game has no mirror or flip.
-
-To change the belt or building tiers of a whole blueprint, use the [Blueprint Viewer](https://dspbp.com/en/viewer/): paste the blueprint code and swap tiers for logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator across the whole blueprint.
-
-One-click adjust has three settings: highest (Dark Fog), highest and lowest. Then click Copy blueprint and paste it back into the game.
-
-The viewer also shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses.
-
-### Can I paste a blueprint with buildings I don’t have?
-
-Yes. Buildings you have are used directly, and the ones you don’t are placed as green ghosts.
-
-Once you have that building in your inventory, the mecha fills nearby ghosts automatically, and Construction Drones build them. It does not refill while the mecha is flying in space.
-
-You can also hold the left mouse button on a ghost to build it by hand.

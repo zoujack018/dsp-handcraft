@@ -257,6 +257,43 @@ fn place(c: &mut RouteCtx, pl: &mut Placer) -> Result<(), RouteError> {
             street_x.push(x0 + o);
         }
     }
+    if let Some(n) = opt.mid_streets.filter(|&n| n > 0.0) {
+        let mut width = 0.0;
+        for row in rows {
+            let mut w = 0.0;
+            for bid in row {
+                let (gid, count) = match blocks.and_then(|b| b.get(bid)) {
+                    Some(b) => (b.gid.as_str(), b.n),
+                    None => (
+                        bid.as_str(),
+                        graph
+                            .group(
+                                *by_id
+                                    .get(bid)
+                                    .ok_or_else(|| RouteError::new(format!("没有组 {bid}")))?,
+                            )
+                            .count,
+                    ),
+                };
+                let g = graph.group(
+                    *by_id
+                        .get(gid)
+                        .ok_or_else(|| RouteError::new(format!("没有组 {gid}")))?,
+                );
+                let pad = pads
+                    .get(bid)
+                    .copied()
+                    .filter(|x| !x.is_nan())
+                    .unwrap_or(0.0);
+                w += pad + count * g.pitch + g.trailing;
+            }
+            width = jsmath::max(width, w);
+        }
+        for k in 1..=n as usize {
+            street_x.push(x0 + jsmath::round(width * k as f64 / (n + 1.0)));
+        }
+        js_sort_by_diff(&mut street_x);
+    }
     let mut put_all = || -> Result<(), RouteError> {
         for (r, row) in rows.iter().enumerate() {
             let mut x = x0;

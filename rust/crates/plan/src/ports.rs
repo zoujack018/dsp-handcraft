@@ -17,9 +17,12 @@
 //!   高架段接的段号、夹带号不在表里是前几步的毛病（JS 读 undefined 的 y 抛错），直接 panic。
 use crate::avoid::{avoid_clash, Clash};
 use crate::ctx::{RouteCtx, RouteError, SideStation, Stage};
-use crate::shared::{keep_free_slot, permutations, station_item_cap, STATION_SIZE};
+use crate::shared::{
+    keep_free_slot, permutations, station_item_cap, west_edge_items, STATION_SIZE,
+};
 use data::{station_ew_ratio, STATION_GAP};
 use indexmap::IndexMap;
+use model::golden::Value;
 use model::ids::{ItemKey, RealItem};
 use model::layout::{
     Cell, Io, Leg, LegKind, LegStation, PenaltyKind, Port, Segment, StationItem, StationPort,
@@ -295,7 +298,7 @@ struct Ports<'c, 'a> {
     /// 每段高架的入口、出口所在的行（JS 的 yOf：夹带是 gapRow，别的是接的那段的 y；段到段的不用，NaN）
     leg_y: Vec<f64>,
     /// 不接站的物品（routeOptions.westItems，空的当没给）
-    west: Option<&'a [RealItem]>,
+    west: Option<Vec<RealItem>>,
     free_ends: bool,
     ports: Vec<Port>,
     stations: Vec<SideStation>,
@@ -377,7 +380,7 @@ impl<'c, 'a> Ports<'c, 'a> {
             height,
             ground,
             leg_y,
-            west: opt.west_items.as_deref().filter(|w| !w.is_empty()),
+            west: west_edge_items(opt),
             free_ends: opt.free_ends == Some(true),
             ports: Vec::new(),
             stations: Vec::new(),
@@ -388,7 +391,7 @@ impl<'c, 'a> Ports<'c, 'a> {
 
     /// 不接站的物品里有这一种
     fn west_has(&self, item: ItemKey) -> bool {
-        self.west.is_some_and(|w| w.contains(&item.real()))
+        self.west.as_ref().is_some_and(|w| w.contains(&item.real()))
     }
 
     /// freeEnd：边缘放站时不接到边缘，段的端头就是出入口（不接站的物品除外）
@@ -497,6 +500,7 @@ impl<'c, 'a> Ports<'c, 'a> {
             leg: leg.id,
             direct,
             bus,
+            seam: None,
             station: station.map(|(k, _)| k as u32),
             slot: station.map(|(_, slot)| slot),
         });
@@ -518,6 +522,20 @@ impl<'c, 'a> Ports<'c, 'a> {
                 LegKind::In(x) if x.bus.is_some() => continue,
                 LegKind::Out(x) if x.gap.is_some() => continue, // 夹带的在下面最后排
                 _ => {}
+            }
+            if let Some(Value::Num(x)) = self.c.legs[l].seam {
+                let py = if self.opt.seam_edge.as_ref().and_then(|e| e.as_deref()) == Some("top") {
+                    self.height - 1.0
+                } else {
+                    0.0
+                };
+                let e = end_mut(&mut self.c.legs[l]);
+                *e.edge = x;
+                *e.py = py;
+                self.c.legs[l].seam = Some(Value::Bool(true));
+                self.push_port(l, false, None, None);
+                self.ports.last_mut().expect("刚加的接缝口").seam = Some(true);
+                continue;
             }
             if self.free_end(l) {
                 // 边缘放站：不接到边缘，段的端头就是出入口，站排好之后直接用 A* 接到这里

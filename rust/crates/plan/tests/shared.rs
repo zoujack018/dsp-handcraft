@@ -91,17 +91,12 @@ fn every_export_covered() {
         "reservedSlots",
         "stationItemCap",
         "zoneEw",
+        "westEdgeItems",
+        "westFreeItems",
     ];
-    // 跨线蓝图用的 routeOptions.westFree（块间物品的口留在段的端头，master 12/10 加的）：Rust 版没移，给了 westFree 的搜索活
-    // 由 model 的 RouteOptions::unsupported 拒掉、退回 JS（用户 12/11 定跨线先只在 JS 里有），不给时和原来的 westItems 一样
-    let not_ported = ["westEdgeItems", "westFreeItems"];
-    assert!(
-        model::options::NOT_PORTED_KEYS.contains(&"westFree"),
-        "westFree 没移，要在 NOT_PORTED_KEYS 里（不然 Rust 会悄悄不管它）"
-    );
     let missing: Vec<String> = exports("plan/layout/shared.js")
         .into_iter()
-        .filter(|e| !tested.contains(&e.as_str()) && !not_ported.contains(&e.as_str()))
+        .filter(|e| !tested.contains(&e.as_str()))
         .collect();
     assert!(missing.is_empty(), "shared.js 有没对拍的导出：{missing:?}");
 }
@@ -315,4 +310,28 @@ fn layout_readers_same_as_js() {
         t.check(|| format!("{} 第 {k} 段", file(&v)), out(&v), &got);
     }
     t.finish("gapEnd", 20, DIRECT);
+}
+
+#[test]
+fn cross_item_sets_same_as_js() {
+    for (name, fun) in [
+        (
+            "westEdgeItems",
+            west_edge_items as fn(&Opt) -> Option<Vec<model::ids::RealItem>>,
+        ),
+        (
+            "westFreeItems",
+            west_free_items as fn(&Opt) -> Option<Vec<model::ids::RealItem>>,
+        ),
+    ] {
+        let mut t = Tally::default();
+        for v in direct_calls(name) {
+            let o: RouteOptions = read(arg(&v, 0), &Cx::default(), "选项");
+            let got = fun(&o.resolve()).map_or(Value::Null, |xs| {
+                Value::Set(xs.iter().map(|it| Value::Num(it.0 as f64)).collect())
+            });
+            t.check(|| golden::to_text(&v), out(&v), &got);
+        }
+        t.finish(name, 10, DIRECT);
+    }
 }

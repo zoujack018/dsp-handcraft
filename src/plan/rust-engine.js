@@ -2,7 +2,7 @@
 // 和单线程驱动的搜索（index.js 的 runRequest 里的 optimize）交给 wasm 跑，结果解码成和 JS 的 searchRounds、evalCands、optimize
 // 一模一样的对象（Map、组对象的引用、-0 / NaN / Infinity、undefined、键的先后），驱动和后处理照旧是 JS、分不出是谁算的。
 // 开关在 engine.js（默认 JS）。跑不了、出错、trap 时退回 JS，不悄悄退：每种原因数一次、第一次打一行（engineStats 看）。
-// Rust 版不跑的选项（跨线蓝图用的 rowWidth、midStreets、seamEdge、seamCost、seamLegs、westFree 这些没移的，和它不认识的 routeOptions 键，
+// Rust 版不跑的选项（它不认识的 routeOptions 键，
 // rust/crates/model 的 RouteOptions::unsupported）由 wasm 认出来、交回 2，这边按「option」退回 JS：悄悄不管一个选项会排出不一样的图。
 // Rust 引擎按 rust/LICENSE 只许在作者自己的网站上用：wasm 建引擎时问这个线程在哪个网址（导入 env.where_am_i，给它 location.href），
 // 不在能跑的那几个里（dspbp.com、本机、file: 页面、Cloudflare 预览、Node；rust/crates/wasm/src/site.rs）就交回 3，这边按「host」退回 JS。
@@ -19,9 +19,9 @@ import { ENGINE_DEFAULT } from './engine.js';
 
 /**
  * wasm 的接口版本（rust/crates/wasm 的 ABI），对不上不用。2：dsp_run 多了返回 2（不跑的选项），规划器跟上了 master 的分拣器两条规则；
- * 3：多了导入 env.where_am_i、返回 3（这个网址不能用）
+ * 3：多了导入 env.where_am_i、返回 3（这个网址不能用）；4：支持跨线块的行宽、空列与接缝高架
  */
-const ABI = 3;
+const ABI = 4;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {

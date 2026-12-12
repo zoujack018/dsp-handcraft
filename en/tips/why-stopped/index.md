@@ -6,18 +6,6 @@ Web page: https://dspbp.com/en/tips/why-stopped/
 
 ## Why isn’t it working?
 
-### Why is my blueprint greyed out?
-
-The blueprint button in the build bar is grey: you have not researched Mass Construction yet.
-
-The blueprint has more buildings or foundations than Mass Construction allows, so the whole paste turns red. Upgrading Mass Construction raises the limit, and the last two levels remove it.
-
-Blueprints do not work on gas giants.
-
-One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner has no ore under it; an Orbital Collector is not on the equator.
-
-The game does not check whether the buildings in a blueprint are unlocked. Buildings you do not have are placed as ghosts first, see the [blueprint code group](https://dspbp.com/en/tips/blueprint-code/).
-
 ### Why did my factory stop?
 
 Key number: 100 / 10 / 20
@@ -30,20 +18,6 @@ For a recipe with several products, any one product that is full stops the whole
 
 “Insufficient power” slows it in proportion, and below 10% power it stops completely.
 
-### How much input does a factory stock up?
-
-Key number: 3 s
-
-It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2.
-
-Examples (approximate): for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10.
-
-With Proliferator on speedup it uses the faster speed and stocks a bit more; on extra products it does not change.
-
-A Sorter drops its whole stack in at once, so the real amount can be a bit more.
-
-A Matrix Lab doing research stocks 10 of each matrix. A lab making matrices mostly stocks 6 of each input.
-
 ### Why is my lab idle?
 
 The Matrix Lab must be set to research mode. All labs work on the first item in the queue together; you cannot pick one each.
@@ -53,6 +27,18 @@ The Matrix Lab must be set to research mode. All labs work on the first item in 
 “Lack of matrix” means the tech needs a matrix that is missing. A lab holds at most 10 of each matrix.
 
 Below 10% power it stops.
+
+### Why is my blueprint greyed out?
+
+The blueprint button in the build bar is grey: you have not researched Mass Construction yet.
+
+The blueprint has more buildings or foundations than Mass Construction allows, so the whole paste turns red. Upgrading Mass Construction raises the limit, and the last two levels remove it.
+
+Blueprints do not work on gas giants.
+
+One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner has no ore under it; an Orbital Collector is not on the equator.
+
+The game does not check whether the buildings in a blueprint are unlocked. [Missing buildings appear as ghosts](https://dspbp.com/en/tips/blueprint-code/#bp-without-items).
 
 ### Why won’t my Logistics Drones deliver?
 
@@ -68,11 +54,11 @@ The distance must be within “Drone transport range”, which is the whole plan
 
 Both must be Interstellar Logistics Stations on different planets. For the same item, one is set to “Remote Provider” and the other to “Remote Receiver”.
 
-The provider’s stock must be above vessel capacity times “Min. Load of Vessels”. It is 100% by default, so a vessel leaves only when it can be filled.
+The supplying station needs enough available stock to meet the minimum load. The default is 100%, usually a full vessel. If the slot has a lower storage limit, reaching that limit is enough.
 
 The station needs a free vessel and enough power, and the distance must be within “Vessel transport range”.
 
-Beyond 12 AU the vessel must warp if “Warpers required” is ticked (it is by default). Warp must be researched, and the station needs at least 2 Space Warpers. If it is not ticked, there is no warp and the vessels fly slowly.
+With the default settings, trips of 12 AU or more require vessel warp to be unlocked and at least 2 Space Warpers at the dispatching station.
 
 With Self-check Pairing or Designated Pairing, tasks with no pairing set get no vessels.
 
@@ -91,3 +77,17 @@ Key number: 5° ~ 60°
 EM-Rail Ejector: no orbit chosen, no Solar Sails, not enough power, the star is not 5° to 60° above the horizon, or another planet blocks the path.
 
 Vertical Launching Silo: when the Dyson sphere has no node or frame that still needs structure, it shows “Idle, No demand”. It also holds fire when only shell surface is left, since shells need Solar Sails.
+
+### How much input does a factory stock up?
+
+Key number: 3 s
+
+It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2.
+
+Examples: for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10.
+
+With Proliferator on speedup it uses the faster speed and stocks a bit more; on extra products it does not change.
+
+A Sorter drops its whole stack in at once, so the real amount can be a bit more.
+
+A Matrix Lab doing research stocks 10 of each matrix. A lab making matrices mostly stocks 6 of each input.

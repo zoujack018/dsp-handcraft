@@ -8,9 +8,11 @@
 //   planLineAsync  多线程驱动：搜索的各轮退火、各个候选的后处理分给线程池并行（网页、命令行默认、考卷）。
 // 没有时间上限时，两种驱动的结果一致；只剩候选存档满了以后、代价并列的候选留哪个可能不同（见 handoff「已知问题」）。
 import { buildGraph } from './graph.js';
+import { carvedDelivery, carveCandidates, carveWinner, carveGroup, verifyOriginal } from './carve.js';
 import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands } from './place.js';
 import { addPower, placePower, fitPlacement, STUB_KEEP } from './power.js';
 import { spaceStats } from '../metrics/space.js';
+import { deliveredStats } from '../metrics/delivered.js';
 import { attachStations, storeWarpers, cropToContent, stationSlots, clearStubs } from './stations.js';
 import { groundRoutes, groundOptions } from './ground.js';
 import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute.js';
@@ -208,7 +210,7 @@ export function finishOne(cand, ctx) {
     };
     if (spray && power && L.feasible) reserve();
     // 不喷增产剂时，给集装机让位（addAddons 里挪头顶的高架）之前才记预留位
-    addAddons(L, { spray, sprayItems, sprayTo, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
+    addAddons(L, { spray, sprayItems, sprayTo, coaterEw: ctx.coaterEw, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
     // 集装机放不下（有一段带上单个物品占的格位超过一条带的运力）：那条带运不过来，按不可行处理
     if (L.stackShort) {
       L.feasible = false;
@@ -424,17 +426,24 @@ function hash128(s) {
  * game-rules 第 38 条），一格最多升降半层，最外那格在地面。那一格有工厂、分拣器、供电设施、集装机、喷涂机，或半层的位置也有带子、
  * 有原地升降穿过，或者和同一条边上别的坡上下对调，就接不出去：这个口不动（独立检查会报，emit/check.js 的 shortPorts）。
  * 分两步用：finishTail 里每个候选先试一遍（apply: false，不改布局），接不出去、伸出去以后超尺寸上限的按不可行处理；
- * 挑定的那张最后才真的接上（planSteps）。所以挑哪张、达没达标、利用率、最终代价都和不伸时一样，只是挑不到伸不出去、伸出去超上限的。
+ * 挑定的那张最后才真的接上（planSteps）。前期线额外比较出入口接完的面积、带数。开启成图裁剪时先用副本计伸口后的实际利用率，其他情况仍用伸口前的利用率。
  * apply 时 L 原地改（legs、ports、proLines 换成新数组，改到的那几个换成复制的一份，宽、长、面积、带数、origin、portsOut 跟着改；
  * 利用率 L.space 不重算，照伸出去之前的）。返回 { added 接了几节, failed 几个口接不出去, width, height 伸出去以后的宽长 }
  */
 export function extendPorts(L, { apply = true } = {}) {
   const none = { added: 0, failed: 0, width: L.width, height: L.height };
   if (!L.chains || !L.ports?.length || !L.legs) return none;
-  const key = (x, y) => `${x},${y}`;
+  // 规划坐标是整数，常用范围内用数字作键。外部传来的非整格和大坐标仍按原样处理。
+  const key = (x, y) => Number.isInteger(x) && Number.isInteger(y) && Math.abs(x) < 1e6 && Math.abs(y) < 1e6
+    ? x * 2000000 + y : `${x},${y}`;
   // 格 → { solid 有带子以外的东西, belts: [[z, 谁的]] }；谁的：第几条物品带 c<i>、第几条增产剂带 p<i>
   const grid = new Map();
-  const at = (x, y) => grid.get(key(x, y)) ?? grid.set(key(x, y), { x, y, solid: false, belts: [], lifts: [] }).get(key(x, y));
+  const at = (x, y) => {
+    const k = key(x, y);
+    let c = grid.get(k);
+    if (!c) grid.set(k, (c = { x, y, solid: false, belts: [], lifts: [] }));
+    return c;
+  };
   const solid = (x, y) => (at(x, y).solid = true);
   const edges = new Map(); // 「小格|大格」→ [[小格那头的高度, 大格那头的高度]]（同一条边上的坡，rules/belts.js 的 slopesCross）
   const edgeKey = (a, b) => (a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? [`${key(a[0], a[1])}|${key(b[0], b[1])}`, false] : [`${key(b[0], b[1])}|${key(a[0], a[1])}`, true]);
@@ -445,16 +454,19 @@ export function extendPorts(L, { apply = true } = {}) {
       const n = tiles[i + 1];
       if (!n) continue;
       if (n[0] === x && n[1] === y) at(x, y).lifts.push([Math.min(z, n[2]), Math.max(z, n[2])]);
-      else {
+      // 新接的每条边都在 0…0.5 层之间。两个端点都不高于 0 或都不低于
+      // 0.5 时，两端高度差不可能异号，不必为这样的边建索引。
+      else if ((z > 0 || n[2] > 0) && (z < 0.5 || n[2] < 0.5)) {
         const [k, flip] = edgeKey(tiles[i], n);
         (edges.get(k) ?? edges.set(k, []).get(k)).push(flip ? [n[2], z] : [z, n[2]]);
       }
     }
   };
-  const chainOfLeg = new Map();
+  const chainOfLeg = new Map(), mains = [];
   L.chains.forEach((ch, i) => {
     for (const q of ch.parts) if (q.leg != null) chainOfLeg.set(q.leg, i);
     const t = chainTiles(L, ch);
+    mains[i] = t.main;
     for (const cells of [t.main, ...t.extra]) seq(cells, `c${i}`);
   });
   (L.proLines || []).forEach((pl, i) => seq(pl.cells, `p${i}`));
@@ -484,7 +496,7 @@ export function extendPorts(L, { apply = true } = {}) {
       const leg = L.legs[port.leg];
       if (!leg || (leg.kind !== 'in' && leg.kind !== 'out') || leg.stub || !chainOfLeg.has(port.leg)) return;
       const ci = chainOfLeg.get(port.leg);
-      tiles = chainTiles(L, L.chains[ci]).main;
+      tiles = mains[ci];
       own = `c${ci}`;
       kind = leg.kind;
     } else if (port.spray) {
@@ -504,15 +516,17 @@ export function extendPorts(L, { apply = true } = {}) {
   if (!ports.length) return none;
   // 别的东西在四个方向上最远到哪：口那一格里口自己那条带的几节不算
   const mine = new Map(ports.map((q) => [key(q.port.x, q.port.y), q.own]));
-  const far = new Map(); // "dx,dy" → 最远的 x·dx + y·dy
-  for (const c of grid.values()) {
-    const skip = mine.get(key(c.x, c.y));
+  let left = -Infinity, right = -Infinity, up = -Infinity, down = -Infinity;
+  for (const [k, c] of grid) {
+    const skip = mine.get(k);
     if (!c.solid && c.belts.every(([, o]) => o === skip)) continue;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const k = `${dx},${dy}`;
-      far.set(k, Math.max(far.get(k) ?? -Infinity, c.x * dx + c.y * dy));
-    }
+    left = Math.max(left, -c.x);
+    right = Math.max(right, c.x);
+    down = Math.max(down, -c.y);
+    up = Math.max(up, c.y);
   }
+  const far = (dx, dy) => dx === -1 && !dy ? left : dx === 1 && !dy ? right :
+    dy === -1 && !dx ? down : dy === 1 && !dx ? up : -Infinity;
   let added = 0;
   let air = 0;
   let failed = 0;
@@ -525,7 +539,7 @@ export function extendPorts(L, { apply = true } = {}) {
   let y1 = y0 + L.height - 1;
   const grown = { left: 0, right: 0, bottom: 0, top: 0 };
   const before = { x0, y0, x1, y1 };
-  const gap = (port, dx, dy) => (far.get(`${dx},${dy}`) ?? -Infinity) + 1 - (port.x * dx + port.y * dy); // 还差几格
+  const gap = (port, dx, dy) => far(dx, dy) + 1 - (port.x * dx + port.y * dy); // 还差几格
   for (const q of ports) {
     const { port, bx, by } = q;
     // 已经在某个方向（自己那条带的方向不算）上多出一格的不用接（同独立检查）
@@ -637,7 +651,9 @@ export function finishTail(L, ctx, other) {
   }
   // 普通物流的图边出入口通到图外、多出一格（extendPorts）：放完供电之后先试一遍（不改布局，挑定的那张在 planSteps 里才接上），
   // 有口接不出去的按不可行处理，伸出去以后的宽长一起按下面的上限查
-  const ext = !station ? extendPorts(L, { apply: false }) : null;
+  // 评分时用真正要交出去的外框和地面格。只在副本上伸口，原候选仍能重走。
+  const full = ctx.carve && L.feasible ? (station ? L : { ...L }) : null;
+  const ext = station ? null : full ? extendPorts(full) : extendPorts(L, { apply: false });
   if (ext?.failed) {
     L.feasible = false;
     L.penalties = [...L.penalties, { kind: 'route', amount: 0, msg: `${ext.failed} 个出入口往外接不出去` }];
@@ -649,14 +665,17 @@ export function finishTail(L, ctx, other) {
       L.penalties = [...L.penalties, { kind: word === '宽' ? 'width' : 'height', amount: 0, msg: `接站、供电之后${word} ${size} 格，超过上限 ${lim} 格` }];
     }
   }
-  L.space = spaceStats(L);
+  // 同一条线在图内少走的几节，可能在图外接回去。选省带方案要用实际交付的量。
+  if (ctx.economy && ext) L.delivery = { area: ext.width * ext.height, belts: L.belts + ext.added };
+  L.space = full && L.feasible ? deliveredStats(full, L) : spaceStats(L);
   // 最终代价：后处理之后的真实面积（含供电外沿加地、物流站）和带数，面积按 1 倍计
   L.finalCost = L.area + L.belts + other;
   return L;
 }
 
 /**
- * 规划流程。yield 三种请求：
+ * 规划流程。yield 的请求：
+ *   { kind: 'neighbors', graph, source, ro, swaps, slide, station }  裁剪可选的局部换序与平移（carveGroup）
  *   { kind: 'search', graph, options }  搜索，期待 optimize 的返回值
  *   { kind: 'finish', cands, ctx, cached?, ahead? }  后处理，期待 cands.map((c) => finishOne(c, ctx))；cached（Set）里的下标结果已经有了（planFrame 的后处理记录），
  *                                       驱动可以不做、那一项给什么都行；交来的候选布局驱动不能改（搜索记下的初始解之后几段还会原样再交来）；
@@ -680,6 +699,8 @@ export function* planSteps(calc, options = {}) {
   // 挑定的那张：普通物流的图边出入口通到图外、多出一格（extendPorts，finishTail 里试过、接不出去和超上限的已经按不可行处理）；
   // 各种驱动（planLine、planLineAsync、测试）都经过这里。布局的 legs、ports 和别的候选共用，extendPorts 换成新数组，这里先浅复制一层
   if (!r?.layout || stationOption(options)) return r;
+  const full = options.carve && carvedDelivery(r.layout);
+  if (full) return keepResume(r, { ...r, layout: full });
   const layout = { ...r.layout };
   return extendPorts(layout).added ? keepResume(r, { ...r, layout }) : r;
 }
@@ -754,7 +775,7 @@ export function canPlanMore(prev) {
 /**
  * 继续优化：接着上一次规划（planLine / planLineAsync / planMore 的结果 prev）交出的那张再搜几段，不换种子从头排。
  * 内核、档位参数（iterations、restarts…）、宽长上限都照上一次结束时的；不看目标利用率、不看耐心。
- * 新的那张要可行、不细长（同 planFrame 的 lanky），最终代价（finalCost：面积 + 带数 + 别的罚分，同 pickOf）比手里那张至少低 MORE_GAIN 才换；
+ * 新的那张要可行、不细长（同 planFrame 的 lanky），最终代价至少低 MORE_GAIN，或前期线在不扩大交付面积时省下带子；
  * 上一张不可行时可行就算好。几张都行时挑最终代价最低的。收尾（polishPick）以后照同样的条件再比一次；
  * 交出去的样子（出入口往外伸、竖排对调以后）再按「面积 + 带数」合计（moreSum）比原来交出去的那张严格小，不然当没找到。
  * opts：segments 搜几段（结果可复现，量具、测试用），或 ms 用时（剩下的还有 MORE_MIN_MS 就再开一段，最多 MORE_MAX_SEGMENTS 段，至少一段；网页用）；
@@ -778,8 +799,12 @@ export function* planMoreSteps(prev, opts = {}) {
     if (st.rotated) r.pick.layout.rotated = true;
     let layout = r.pick.layout;
     if (st.ext) {
-      const ext = { ...layout };
-      if (extendPorts(ext).added) layout = ext;
+      const full = carvedDelivery(layout);
+      if (full) layout = full;
+      else {
+        const ext = { ...layout };
+        if (extendPorts(ext).added) layout = ext;
+      }
     }
     // 交出去的样子（伸出去以后）的面积 + 带数合计也要比原来交出去的那张小
     if (prev.layout.feasible && moreSum(layout) >= moreSum(prev.layout)) layout = null;
@@ -980,6 +1005,9 @@ function* planFrame(calc, options) {
       rampSeg++;
     }
     delete o.iterRamp; // 只在这里用
+    delete o.frameStop; // 定宽补排只在这里用，两个引擎共用
+    delete o.carve; // 只在后处理完、挑候选之前用
+    delete o.carveStationPrefs;
     delete o.station; // 物流站已经折进 routeOptions
     delete o.avoidStations; // 同上
     delete o.untilTarget; // 下面几个只在这里用；回调也传不进帮手线程
@@ -996,7 +1024,10 @@ function* planFrame(calc, options) {
     // 帮手线程按 snapshotMs 开关自己装钩子（web/src/worker.js 的 task 分支）
     return o;
   };
-  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
+  // 即使没有额外增叠，高纬的站旁也要按实际格宽给喷涂机留位置。
+  const coaterEw = calc.zone && (calc.sideLabSplit || (calc.zone === 'high' && station && calc.spray)) ? latZone(calc.zone).ew : null;
+  const carving = () => options.carve === true && (options.orient ?? 'h') === 'h' && station?.place !== 'side' && !routeOptions.avoidStations?.length && !routeOptions.westItems?.length;
+  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ ...(options.economy ? { economy: true } : null), ...(carving() ? { carve: true } : null), ...(coaterEw ? { coaterEw } : null), station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
 
   let result = yield { kind: 'search', graph, options: searchOpts(routeOptions, options.timeLimit ?? null) };
   // 带几张骨架（routeOptions.skeletons，见 handBack）：最近一段搜索结果里各轮挑出来的那几张（place.js 的 skeletonsOf），关着时没有
@@ -1023,27 +1054,39 @@ function* planFrame(calc, options) {
    * 挑候选：先找代价最小的那个；传送带不超过它 (1 + BELT_SLACK) 倍的候选里，利用率达标的挑代价最小的，
    * 都不达标时挑「代价 + 8 × 差额」最小的（差额 = 达标还缺几格被占用的地）。
    */
-  const pickOf = (list) => {
+  // 只为找到未启用裁剪时同一批会交出的保底图，按原口径复原其排名。
+  // 一旦确定原候选就只看交付实测，不把保底图的旧分数拿来判达标。
+  const before = new WeakMap();
+  const originalSpace = (L) => {
+    if (!before.has(L)) before.set(L, spaceStats(L));
+    return before.get(L);
+  };
+  const pickOf = (list, reference = false) => {
     const ok = list.filter((c) => c.layout.feasible);
     const use = ok.length ? ok : list;
-    const base = use.reduce((a, b) => (b.layout.finalCost < a.layout.finalCost ? b : a));
+    const cost = ({ layout: L }) => L.finalCost + (reference ? 0 : L.space.edgeCost ?? 0);
+    const base = use.reduce((a, b) => (cost(b) < cost(a) ? b : a));
     const slack = options.beltSlack ?? BELT_SLACK;
     const kept = use.filter((c) => c.layout.belts <= base.layout.belts * (1 + slack) + 1e-9);
-    const short = (L) => Math.max(0, target * L.area - L.space.usedCells);
+    const short = (L) => {
+      const s = reference ? originalSpace(L) : L.space;
+      return Math.max(0, target * (s.exBelt != null ? s.area : L.area) - s.usedCells);
+    };
+    if (reference && short(base.layout) <= 0) return base;
     const met = kept.filter((c) => short(c.layout) <= 0);
-    if (met.length) return met.reduce((a, b) => (b.layout.finalCost < a.layout.finalCost ? b : a));
-    return kept.reduce((a, b) => (b.layout.finalCost + 8 * short(b.layout) < a.layout.finalCost + 8 * short(a.layout) ? b : a));
+    if (met.length) return met.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    return kept.reduce((a, b) => (cost(b) + 8 * short(b.layout) < cost(a) + 8 * short(a.layout) ? b : a));
   };
   /**
    * 细长最后（routeOptions.lankyLast，默认关，写 true 开）：照 pickOf 挑中的太细长、手里又有不细长的可行候选时，只在那些里照同样的规矩再挑一次。
    * 带子少的细长条常比方正的便宜，不这样的话挑中了又判不达标，接着搜还是挑细长的；别的情况照旧。
    * 默认关：换上的那张带子多多少没有上限，小线会换成带子多一成、竖长的图
    */
-  const choose = (list) => {
-    const p = pickOf(list);
+  const choose = (list, reference = false) => {
+    const p = pickOf(list, reference);
     if (routeOptions.lankyLast === true && lanky(p.layout)) {
       const wide = list.filter((c) => c.layout.feasible && !lanky(c.layout));
-      if (wide.length) return pickOf(wide);
+      if (wide.length) return pickOf(wide, reference);
     }
     return p;
   };
@@ -1083,6 +1126,19 @@ function* planFrame(calc, options) {
   // 接不上站（null）的也记。options.finishCache === false 关掉（测试、核对用）
   const finishMemo = options.finishCache === false ? null : new Map();
   const memo = finishMemo;
+  const settled = new WeakMap();
+  // 后处理命中会产生一个新候选。沿用同一条后处理记录做几何身份，复用范围限于本次搜索。
+  // 跨面积权重时 cost 会变，重走守门看的是 finalCost，后者和 other 必须完全相同。
+  const sourceOf = new WeakMap();
+  let bySource = new WeakMap();
+  const cachedCrop = (raw) => {
+    const src = sourceOf.get(raw.layout);
+    if (!src || !bySource) return null;
+    const entry = bySource.get(src);
+    if (!entry || entry.raw.pileModel !== raw.pileModel || entry.raw.layout.finalCost !== raw.layout.finalCost ||
+        entry.raw.pre?.other !== raw.pre?.other) return null;
+    return entry;
+  };
   // 一批后处理（prev：这一批之前的候选，提前重走的提示要用；memo：用哪份后处理记录，继续优化 more 给自己的一份）
   const finish = function* (cands, c, prev = [], memo = finishMemo) {
     const fc = rrPick ? { ...c, keepPre: true } : c;
@@ -1099,7 +1155,7 @@ function* planFrame(calc, options) {
         const list = [...prev, ...cands.map((_, i) => tag(done(i, got), i)).filter(Boolean)];
         if (!list.length) return null;
         const p = choose(list);
-        return p.pre && p.layout.feasible ? firstTry(p) : null;
+        return p.pre && p.layout.feasible && !settled.has(p) && !cachedCrop(p) ? firstTry(p) : null;
       };
       return { ahead: { want } };
     };
@@ -1120,6 +1176,9 @@ function* planFrame(calc, options) {
       hit.forEach((e, i) => e !== undefined && cached.add(i));
       // 命中的结果交出去之前就拼好（只看记录、这个候选的代价和 other，交出去的这段时间里都不变），提前重走的提示要用
       const reused = cands.map((x, i) => (hit[i] !== undefined ? reuseFinish(x, hit[i], cost[i], other[i]) : undefined));
+      if (c.carve && bySource) reused.forEach((entry, i) => {
+        if (entry) sourceOf.set(entry.layout, hit[i].layout);
+      });
       const got = yield { kind: 'finish', cands, ctx: fc, ...(cached.size ? { cached } : {}), ...hint((i, g) => (cached.has(i) ? reused[i] : g[i])) };
       res = cands.map((x, i) => {
         if (hit[i] !== undefined) return reused[i];
@@ -1174,12 +1233,118 @@ function* planFrame(calc, options) {
     if (noSide) finished = [hold(result)];
     else yield* sideSearch();
   }
-  let pick = choose(finished);
+  const lankyOnly = (L) => L.penalties.some((x) => x.kind === 'lanky') && L.penalties.every((x) => x.kind === 'lanky' || softKind(x.kind)) && !(L.sprayMissed && !routeOptions.allowMissed);
+  const polish = (p) => polishPick(p, { rrPick, tries, firstTry, station, lankyOnly });
+  // 用原始候选决定重走哪一张。重走会腾出新的空列，也可能改变达标与否。
+  // 同一张跨段再度胜出，直接沿用上次重走、裁剪完的结果。原候选和后处理记录不改。
+  const opt = carving() ? {
+    graph, station, powerOptions, extendPorts, lanky,
+    zone: calc.zone ? (calc.zoneCap === false && FREE_ZONES[calc.zone] ? freeZone(calc.zone) : latZone(calc.zone)) : null,
+    belt: routeOptions.belt, sorter: routeOptions.sorter, headroom: routeOptions.headroom, stationPrefs: options.carveStationPrefs,
+    sorterLenWeight: routeOptions.sorterLenWeight ?? ROUTE_DEFAULTS.sorterLenWeight,
+    maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, maxAspect: routeOptions.maxAspect,
+  } : null;
+  const crop = function* (raw) {
+    if (settled.has(raw)) return settled.get(raw);
+    const reuse = cachedCrop(raw);
+    if (reuse) {
+      // 保留这一次候选自己的骨架、编号和预处理坐标。只改原搜索的 cost。
+      const copy = (p) => ({ ...raw, pre: p.pre ? raw.pre : null, layout: p.layout.cost === raw.layout.cost
+        ? p.layout : { ...p.layout, cost: raw.layout.cost } });
+      const ready = copy(reuse.ready);
+      const done = { ready, best: reuse.best === reuse.ready ? ready : copy(reuse.best) };
+      settled.set(raw, done);
+      return done;
+    }
+    const layout = { ...raw.layout };
+    if (layout.addonNotes) layout.addonNotes = [...layout.addonNotes];
+    const ready = yield* polish({ ...raw, layout });
+    const candidates = carveCandidates(ready, opt);
+    let best = carveWinner(ready, candidates, choose, lanky, target);
+    // 重走本身也会减少地面带。若原图已过线、重走再裁仍不达标，验证原图后才允许回退。
+    // 重走有时修好了原本碰撞的几格，所以这里也要做独立检查。
+    if (best.layout.space.space < target && ready.layout.rerouteGuard?.used && layout.space.space >= target &&
+        layout.space.exBelt >= ready.layout.space.exBelt && !lanky(layout)) {
+      layout.rerouteGuard = { ...ready.layout.rerouteGuard, used: 0 };
+      const original = yield* polish({ ...raw, layout, pre: null });
+      if (verifyOriginal(original.layout, opt)) best = original;
+    }
+    const done = { ready, best };
+    if (bySource) bySource.set(sourceOf.get(raw.layout) ?? raw.layout, { raw, ready, best });
+    settled.set(raw, done);
+    return done;
+  };
+  // 直接裁后仍未达标才试换序。另看一次块前空列。新骨架不进原候选池，不触发全局搜索。
+  const swapped = new WeakMap();
+  const trySwap = function* (base) {
+    const swaps = base.layout.space.space < target;
+    // 带站且已经达标的图再试横移要重接站。只有高利用率目标值得加这项。
+    const slide = !station || target >= TARGET_SPACE;
+    if ((!swaps && !slide) || lanky(base.layout)) return base;
+    if (swapped.has(base)) return swapped.get(base);
+    const c = base.srcCtx ?? ctx();
+    const ro = { ...routeOptions, areaWeight: c.aw };
+    const { rows, pads, blocks, streets, seq, W, bays, gaps, layout: { width, height, cost } } = base;
+    const source = { rows, pads, blocks, streets, seq, W, bays, gaps, layout: { width, height, cost } };
+    const group = yield { kind: 'neighbors', graph, source, ro, swaps, slide, station: !!station };
+    let winner = base;
+    if (group.length) {
+      for (const item of yield* finish(group, c)) {
+        if (!item.layout.feasible) continue;
+        if (base.pileModel != null) item.pileModel = base.pileModel;
+        const { ready, best } = yield* crop(item);
+        if (best.layout.space.area >= base.layout.space.area) continue;
+        if (carveWinner(winner, [best], choose, lanky, target) !== best) continue;
+        // 直接以新骨架胜出的还未经过裁图的两检。
+        if (best !== ready || verifyOriginal(best.layout, opt)) winner = best;
+        if (winner.layout.space.space >= target) break;
+      }
+    }
+    swapped.set(base, winner);
+    return winner;
+  };
+  const settle = function* (list, previous = null, swap = true) {
+    const raw = choose(list);
+    if (!carving() || !raw.layout.feasible) return raw;
+    const reference = choose(list, true);
+    const { ready, best } = yield* crop(reference);
+    const rivals = best === ready ? [] : [best];
+    if (previous?.layout.feasible && previous !== best) rivals.push(previous);
+    if (raw !== reference) rivals.push((yield* crop(raw)).best);
+    let winner = carveWinner(ready, rivals, choose, lanky, target);
+    // 换冠军而没有经过裁剪的图也要过两检。它失败时仍有原批冠军。
+    while (winner !== ready && winner !== best && !carvedDelivery(winner.layout) && !verifyOriginal(winner.layout, opt)) {
+      rivals.splice(rivals.indexOf(winner), 1);
+      winner = carveWinner(ready, rivals, choose, lanky, target);
+    }
+    // 最低成本图的带数上限有时会挡掉更小、甚至已达标的候选。
+    // 还没到美观档的覆盖率时，额外收尾一份。已达当前目标的按面积找，
+    // 无站伸口可能多占一排，允许差一排；还没达标的优先找含带最高的。
+    const floor = winner.layout.space;
+    const short = floor.space < target;
+    if (short || floor.space < TARGET_SPACE) {
+      const smaller = list.filter((x) => {
+        const L = x.layout;
+        if (x === raw || x === reference || !L.feasible || lanky(L)) return false;
+        if (short) return L.space.area < floor.area && L.space.exBelt >= floor.exBelt;
+        return station ? L.space.area < floor.area : L.space.area <= floor.area + Math.min(L.width, L.height);
+      });
+      if (smaller.length) {
+        const score = (x) => short ? -x.layout.space.space : x.layout.space.area;
+        const next = smaller.reduce((a, b) => score(b) < score(a) ||
+          (score(b) === score(a) && b.layout.finalCost < a.layout.finalCost) ? b : a);
+        const other = (yield* crop(next)).best;
+        if (carveWinner(winner, [other], choose, lanky, target) === other &&
+            (carvedDelivery(other.layout) || verifyOriginal(other.layout, opt))) winner = other;
+      }
+    }
+    return swap ? yield* trySwap(winner) : winner;
+  };
+  let pick = yield* settle(finished);
   let unattached = pick.layout.unattached ? 1 : 0; // 几段是靠占位撑着的
   // 物流站放进空地时搜索里的高架最多 4 层（route.js 的 DEFAULTS.maxLevel；站列模式、接站的线、增产剂带都是 6 层）：第一段搜完（接上站以后）
   // 最好那张还不可行时，后面各段搜索放到 6 层（有的线卡在高架层数上）。routeOptions 里写明了 maxLevel 的照写明的
   // 细长硬罚分（route.js 的 lankyHard）：只因为它不可行的（别的硬罚分都没有、喷涂也不缺）不算卡在高架层数、集装机上，这两样的放宽不因它触发
-  const lankyOnly = (L) => L.penalties.some((x) => x.kind === 'lanky') && L.penalties.every((x) => x.kind === 'lanky' || softKind(x.kind)) && !(L.sprayMissed && !routeOptions.allowMissed);
   const levelRelaxed = station?.place === 'edge' && routeOptions.maxLevel == null && !pick.layout.feasible && !lankyOnly(pick.layout);
   if (levelRelaxed) routeOptions.maxLevel = 6;
   // 集装机放不下（一条带要的集装机太多，比如集装分拣器没研究改良时）：最好那张只因为这个不可行（L.stackShort，别的硬罚项都没有）时，
@@ -1204,9 +1369,15 @@ function* planFrame(calc, options) {
   // 接力退火（排版内核）：后面每一段从目前最好那张接着退一半的轮（place.js 的 warm），不是都从头再来：
   // 大线一段段从头搜，常常每段都卡在同一个地方
   const warmOf = (c) => (routeOptions.core === 'typeset' && c?.seq ? { seq: c.seq, W: c.W, bays: c.bays ?? null, gaps: c.gaps ?? null } : null);
+  // 已有能拼的轮次后，为了两区等宽才补排的那块，接力小搜第一段仍不可行就交回上层试别的宽度。
+  // 这里只跳过两段重试循环，接站回退、候选收尾、两区挑图和独立检查不变。
+  const stop = options.frameStop === true && options.masterWarm && routeOptions.rowWidth > 0 && routeOptions.maxWidth > 0 && !pick.layout.feasible;
   // 空间利用率没到目标：把面积的权重加倍再搜（用剩下的时间），最多 retries 轮，达标就停；各轮的候选放在一起挑。
   // 网页的搜索力度按利用率目标分档（web/src/worker.js 的 EFFORT）
-  const retries = options.adaptive === false ? 0 : options.retries ?? 1;
+  // 仍要搜下一段时，起点跟随原批骨架，免得裁图改变未搜各段的种子路径。
+  // 用户点继续优化则接着实际交图的 pick（见 more）。
+  const nextWarm = () => warmOf(carving() && pick.layout.feasible ? choose(finished, true) : pick);
+  const retries = stop || options.adaptive === false ? 0 : options.retries ?? 1;
   let aw = routeOptions.areaWeight ?? 1;
   let rounds = 1;
   // planCore 的内核 'auto' 用：搜完第 giveUpAfter 段最好那张还不可行就不往下搜了，交回去换主干内核，带上这张的行、块、空列给主干内核热启动
@@ -1253,18 +1424,30 @@ function* planFrame(calc, options) {
   const ff = options.feasibleFirst !== false;
   // 按还剩几条交接时第一段搜完也看（剩得少的不用再搜一段）
   if (handoffOn && handNow()) return handBack();
-  for (let k = 0; k < retries && (pick.layout.space.space < target || lanky(pick.layout)) && (!deadline || deadline - Date.now() > 2000); k++) {
+  // 头一段因提前重走或裁剪过线且占地里地面带比其余建筑还多，仍按原预算多看一段。
+  // 未裁的冠军本来就达标的不额外搜。始终保留已经达标的图。
+  const beltHeavy = () => {
+    if (!carving() || !pick.layout.feasible || lanky(pick.layout)) return false;
+    const { space, exBelt } = pick.layout.space;
+    if (space < target || 2 * exBelt >= space) return false;
+    const ref = choose(finished, true);
+    return originalSpace(ref.layout).space < target;
+  };
+  const keep = retries && beltHeavy() ? pick : null;
+  for (let k = 0; k < retries && ((k === 0 && keep) || pick.layout.space.space < target || lanky(pick.layout)) && (!deadline || deadline - Date.now() > 2000); k++) {
     const stuck = ff && !pick.layout.feasible;
     if (!stuck) aw *= 2;
     const ro = { ...routeOptions, areaWeight: aw };
     const so = searchOpts(ro, deadline ? deadline - Date.now() : options.timeLimit ?? null);
     if (stuck) so.seed = (options.seed ?? 7) + 7919 * (k + 1);
-    if (warmOf(pick)) so.warm = warmOf(pick);
+    const warm = nextWarm();
+    if (warm) so.warm = warm;
     const again = yield { kind: 'search', graph, options: so };
     lastSk = again.skeletons ?? null;
     const more = markPile(yield* finish(pool(again), ctx(aw), finished), ro.pileModel);
     finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
-    pick = choose(finished);
+    pick = yield* settle(finished, pick);
+    if (keep && (!pick.layout.feasible || lanky(pick.layout) || pick.layout.space.space < target)) pick = keep;
     if (pick.layout.unattached) unattached++;
     relaxPile();
     rounds++;
@@ -1276,12 +1459,17 @@ function* planFrame(calc, options) {
   // 每多搜一段看最好那张有没有进步（变可行，或利用率涨了至少 1 个百分点）；已经可行的连续 3 段、还不可行的连续 4 段没进步，就交出最好那张（stalled）
   const met = (L) => !!L.feasible && L.space.space >= target && !lanky(L);
   let stalled = false;
-  if (options.untilTarget) {
+  if (options.untilTarget && !stop) {
     const stopAt = t + options.untilTarget.maxMs;
     // 还不可行时「进步」看罚分合计降没降（降 2% 以上），不看利用率——不可行的图越排越密没用；耐心 4 段
     const penOf = (L) => L.penalties.reduce((a, x) => a + (x.amount ?? 0), 0);
     const patience = (L) => (L.feasible ? options.untilTarget.patience ?? 3 : options.untilTarget.patienceInfeasible ?? 4);
-    let best = { feasible: !!pick.layout.feasible, space: pick.layout.space.space, pen: penOf(pick.layout) };
+    const state = (L, space = L.space) => ({ feasible: !!L.feasible, space: space.space, pen: penOf(L) });
+    const better = (now, old) => (!now.feasible && !old.feasible ? now.pen <= old.pen * 0.98 - 1e-9 : (now.feasible && !old.feasible) || (now.feasible === old.feasible && now.space >= old.space + 0.01));
+    // 裁过的图起点高，原图还在一段段变好时它可能看着没动。裁的时候两张都看，哪张有进步都接着搜，不比不裁时早收手
+    const uncut = () => (carving() ? ((L) => state(L, L.feasible ? originalSpace(L) : L.space))(choose(finished, true).layout) : null);
+    let best = state(pick.layout);
+    let bestUncut = uncut();
     let still = 0;
     // maxSegments：整次规划最多搜几段（含第一段），按段数收手、和机器快慢无关（tools/exam 用；网页不传，按时间）
     const segCap = options.untilTarget.maxSegments ?? Infinity;
@@ -1293,24 +1481,26 @@ function* planFrame(calc, options) {
       aw = ff && !pick.layout.feasible ? routeOptions.areaWeight ?? 1 : Math.min(aw * 2, 16); // 还不可行：面积权重回到原值，只换种子
       const o = searchOpts({ ...routeOptions, areaWeight: aw }, Math.min(options.timeLimit ?? Infinity, stopAt - Date.now()));
       o.seed = (options.seed ?? 7) + 1009 * k;
-      if (warmOf(pick)) o.warm = warmOf(pick);
+      const warm = nextWarm();
+      if (warm) o.warm = warm;
       const pm = routeOptions.pileModel;
       const again = yield { kind: 'search', graph, options: o };
       lastSk = again.skeletons ?? null;
       const more = markPile(yield* finish(pool(again), ctx(aw), finished), pm);
       finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
-      pick = choose(finished);
+      pick = yield* settle(finished, pick);
       if (pick.layout.unattached) unattached++;
       relaxPile();
       rounds++;
       options.onRound?.(roundInfo());
       if (handNow()) return handBack();
-      const now = { feasible: !!pick.layout.feasible, space: pick.layout.space.space, pen: penOf(pick.layout) };
-      const better = !now.feasible && !best.feasible ? now.pen <= best.pen * 0.98 - 1e-9 : (now.feasible && !best.feasible) || (now.feasible === best.feasible && now.space >= best.space + 0.01);
-      if (better) {
-        best = now;
-        still = 0;
-      } else still++;
+      const now = state(pick.layout);
+      const nowUncut = uncut();
+      const up = better(now, best);
+      const upUncut = nowUncut && better(nowUncut, bestUncut);
+      if (up) best = now;
+      if (upUncut) bestUncut = nowUncut;
+      still = up || upUncut ? 0 : still + 1;
     }
   }
   // 按还剩几条交接时，接着搜的段用完（retries 用完、没进展停下、到时间或段数上限）最好那张还不可行，也交给主干内核：
@@ -1319,9 +1509,12 @@ function* planFrame(calc, options) {
   // 不退回站列时搜到最后挑中的还是占位的：这时才退回站列，总得交出一张图
   if (noSide && pick.layout.unattached) {
     yield* sideSearch();
-    pick = choose(finished);
+    pick = yield* settle(finished, pick);
   }
-  const polish = (p) => polishPick(p, { rrPick, tries, firstTry, station, lankyOnly });
+  // 前期线优先省材料。普通的空间利用率把地面传送带算作占用，少放带子反而可能吃亏。
+  // 先保留原有选法，再从已收尾的可行方案中择优。只比交付总节数，避免先绕远再裁掉也得奖励。
+  const savesBelts = (L, ref) => L.delivery && ref.delivery && L.feasible && !L.unattached && !lanky(L)
+    && L.delivery.area <= ref.delivery.area && L.delivery.belts < ref.delivery.belts;
   /**
    * 继续优化（planMoreSteps 调）：交图以后接着这一次的状态再搜几段。照上面「没达标接着搜」那样每段从手里最好那张热启动（warmOf）、换种子、
    * 面积权重 MORE_AW（还不可行时回到原值、只换种子），后处理以后不看目标利用率、不看耐心，只留比手里那张好的（beats）；
@@ -1331,10 +1524,11 @@ function* planFrame(calc, options) {
   const more = function* (st, { segments, ms, onRound, t0 }) {
     const cur = st.pick;
     const ok = (L) => !!L.feasible && !L.unattached && !lanky(L);
-    // 用规划器自己的尺子：最终代价（面积 + 带数 + 别的，同 pickOf）至少低 MORE_GAIN
-    const beats = (L, ref) => ok(L) && (!ref.feasible || L.finalCost <= ref.finalCost - MORE_GAIN);
-    // 都比 cur 好的几张里挑最终代价最低的
-    const ahead = (a, b) => a.finalCost < b.finalCost;
+    // 代价至少低 MORE_GAIN；前期线占地不增且确实省带也算进步。交付前再验面积 + 带数。
+    const beats = (L, ref) => ok(L) && (!ref.feasible || savesBelts(L, ref) || (L.finalCost <= ref.finalCost - MORE_GAIN &&
+      (!carving() || (L.space.space >= ref.space.space && L.space.exBelt >= ref.space.exBelt))));
+    // 前期线先比能否在不扩大面积时省带，其余按最终代价。
+    const ahead = (a, b) => savesBelts(a, b) || (!savesBelts(b, a) && a.finalCost < b.finalCost);
     const left = () => ms - (Date.now() - t0);
     // 这一次自己的后处理记录：先查原规划的（只读），新做的记在这里，这一次结束就扔掉（不然每点一次原规划的记录都涨、不放）
     const own = memo ? new Map() : null;
@@ -1353,26 +1547,48 @@ function* planFrame(calc, options) {
       delete o.snapshotMs;
       o.seed = (options.seed ?? 7) + MORE_SEED * (st.k + n);
       if (warmOf(from)) o.warm = warmOf(from);
+      else if (carving() && routeOptions.core !== 'typeset' && from.blocks && from.rows?.length) {
+        o.masterWarm = { rows: from.rows, blocks: from.blocks, pads: from.pads };
+        delete o.masterWarms;
+      }
       const again = yield { kind: 'search', graph, options: o };
       const list = markPile(yield* finish(pool(again), ctx(aw), [], book), ro.pileModel);
-      for (const c of list) if (beats(c.layout, cur.layout) && (!found || ahead(c.layout, found.layout))) found = c;
+      const ready = carving() && list.length ? [yield* settle(list, null, false)] : list;
+      for (const c of ready) if (beats(c.layout, cur.layout) && (!found || ahead(c.layout, found.layout))) found = c;
       const b = (found ?? cur).layout;
       onRound?.({ round: n, space: b.space.space, feasible: !!b.feasible });
     }
     let next = null;
     if (found) {
-      const p = yield* polish(found);
+      const p = carving() ? found : yield* polish(found);
       if (beats(p.layout, cur.layout)) next = p;
     }
     return { segments: n, pick: next, met: next ? met(next.layout) : null };
   };
-  pick = yield* polish(pick);
+  if (!carving() || !pick.layout.feasible) {
+    pick = yield* polish(pick);
+    if (carving() && pick.layout.feasible) { // 只有细长扣分，收尾改回了可行
+      const full = { ...pick.layout };
+      if (!station) extendPorts(full);
+      pick.layout.space = deliveredStats(full, pick.layout);
+    }
+  }
+  if (pick.layout.delivery && pick.layout.feasible) {
+    const ref = pick.layout;
+    const cheaper = finished.filter(({ layout: L }) => savesBelts(L, ref) && (!met(ref) || met(L)));
+    if (cheaper.length) {
+      const best = cheaper.reduce((a, b) => b.layout.delivery.belts < a.layout.delivery.belts ? b : a);
+      const alt = carving() ? (yield* crop(best)).best : yield* polish(best);
+      if (savesBelts(alt.layout, ref) && (!met(ref) || met(alt.layout))) pick = alt;
+    }
+  }
   const rest = { ...result };
   delete rest.candidates; // 候选只在这里用，不往外带
   delete rest.skeletons;
   const out = { graph, ...rest, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout: pick.layout, station, stationFallback: fallback, levelRelaxed, pileRelaxed: pick.pileModel ?? null, targetSpace: target, targetMet: met(pick.layout), stalled, searchRounds: rounds, ms: Date.now() - t, ...(noSide ? { unattachedSegments: unattached } : {}) };
   // 接着搜（more）用不着的放掉：候选不再从这些里挑，最后一段搜索的结果（带着全部候选、骨架）也不要了
   finished = null;
+  bySource = null;
   result = null;
   lastSk = null;
   return withResume(out, { more, k: 0, pick, rotated: false, ext: !station, calc });
@@ -1445,6 +1661,7 @@ function rerouteCtx(ro) {
 export function runRequest(req) {
   // 搜索引擎开成 Rust 时（engine.js）整段搜索交给 wasm（rust-engine.js），跑不了的照 JS
   if (req.kind === 'search') return rustOptimize(req.graph, req.options) ?? optimize(req.graph, req.options);
+  if (req.kind === 'neighbors') return carveGroup(req.graph, req);
   if (req.kind === 'reroute') return rerouteTail(req);
   const own = (c) => (req.ctx.station?.place === 'edge' ? { ...c, layout: structuredClone(c.layout) } : c);
   return req.cands.map((c, i) => (req.cached?.has(i) ? null : finishOne(own(c), req.ctx)));
@@ -1484,12 +1701,12 @@ function bookReq(book, req) {
   } else if (req.kind === 'finish') {
     book.cur.finish.cands += req.cands.length;
     book.cur.finish.cached += req.cached?.size ?? 0;
-  } else book.cur.finish.reroutes++;
+  } else if (req.kind === 'reroute') book.cur.finish.reroutes++;
 }
 /** 请求的结果回来以后：搜索的把各轮的账收进来；main 是主线程在这个请求上干的活（workSince） */
 function bookRes(book, req, res, main) {
   const g = book.cur;
-  addCounts(g.threads[req.kind === 'search' ? 'search' : req.kind === 'finish' ? 'finish' : 'reroute'], main);
+  addCounts(g.threads[req.kind === 'search' ? 'search' : req.kind === 'reroute' ? 'reroute' : 'finish'], main);
   if (req.kind === 'search' && res?.workStats) {
     g.rounds = res.workStats.rounds;
     g.init = res.workStats.init;
@@ -1525,7 +1742,7 @@ function countedPool(pool, book) {
   return {
     size: pool.size,
     run(task) {
-      const rec = { seg: book.cur, phase: task.kind === 'finish' ? 'finish' : task.kind === 'reroute' ? 'reroute' : 'search', used: !(task.kind === 'reroute' || task.twin), w: null };
+      const rec = { seg: book.cur, phase: task.kind === 'finish' || task.kind === 'neighbors' ? 'finish' : task.kind === 'reroute' ? 'reroute' : 'search', used: !(task.kind === 'reroute' || task.twin), w: null };
       book.recs.push(rec);
       const p = pool.run({ ...task, work: true }).then((x) => {
         rec.w = x.w;
@@ -1671,10 +1888,17 @@ async function driveAsync(gen, options, pool0, calc) {
       else precompute(req.graph, req.options); // 和 mergeRounds 用同一个 req.options：键一样，命中 memo
       const parts = (await pending).flat();
       res = mergeRounds(req.graph, req.options, parts);
+    } else if (req.kind === 'neighbors') {
+      // 搜索线程刚跑过 route，主线程不必再预热。只发骨架和后处理前的费用。
+      const { graph, ...task } = req;
+      res = req.swaps && req.slide
+        ? (await Promise.all([pool.run({ ...task, calc, slide: false }), pool.run({ ...task, calc, swaps: false })])).flat()
+        : await pool.run({ ...task, calc });
     } else if (req.kind === 'reroute') {
       // 第一次重走（id）提前算过就等它，别的当场在主线程算；挑完就这一张，之前派的都用不上了
       const pre = req.id != null ? ahead.get(req.id) : undefined;
-      ahead.clear();
+      if (req.ctx.carve) ahead.delete(req.id); // 保底图、实际评分冠军可能都要重走
+      else ahead.clear();
       const got = pre && (await pre);
       if (got) pool.use?.(pre);
       res = got || runRequest(req);

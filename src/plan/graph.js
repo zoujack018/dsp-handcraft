@@ -9,7 +9,7 @@ const slotCols = (f) => Math.min(Object.keys(f.slots?.bottom ?? {}).length, Obje
  * （game-rules 第 40 条），返回产物的编号，否则 null。只认一种产物、产物只送成品出口的（宇宙矩阵就是）。这种组每台右边多留一列（间距 6），
  * 两台中间那一列夹一条带（layout/belts.js 的 labGaps），上下两侧只接原料
  */
-function sideItemOf(f, r, u, flows) {
+export function sideItemOf(f, r, u, flows) {
   if (f.kind !== 'lab' || r.outputs.length !== 1) return null;
   const n = Object.keys(f.slots.bottom).length + Object.keys(f.slots.top).length;
   if (r.inputs.length + r.outputs.length <= n) return null;

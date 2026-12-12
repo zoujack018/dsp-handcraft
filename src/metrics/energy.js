@@ -14,6 +14,11 @@ export const PILER_W = 144e3;
 export const STATION_IDLE_W = 60e3;
 export const STATION_CHARGE_W = 30e6;
 export const STATION_CHARGE_W_PLS = 12e6;
+/** 蓝图解码后的整站参数已经是 MW，乘 10⁶ 换成瓦。没有参数才用原来的估值。 */
+export function stationChargeW(type, settings) {
+  const mw = settings?.workEnergyPerTick;
+  return Number.isFinite(mw) && mw > 0 ? Math.round(mw * 1e6) : type === 2103 ? STATION_CHARGE_W_PLS : STATION_CHARGE_W;
+}
 /** 喷了 Mk.I~Mk.III 增产剂时工厂多耗的电 */
 export const SPRAY_POWER = [0, 0.3, 0.7, 1.5];
 // 待机功率（瓦）：游戏数据 idleEnergyPerTick × 60（从游戏资源解析的数据核对过）
@@ -31,7 +36,7 @@ export const generatorsFor = (watts) => GENERATORS.map((g) => ({ name: g.name, n
  *          stations 站数, stationCharge 物流站充电最多多少, byFactory: [{ name, count, watts }],
  *          idle 待机, work 工作（工厂不算增产剂多耗的 + 分拣器 + 集装机 + 物流站待机）, sprayExtra 喷涂另加（增产剂多耗的 + 喷涂机） }
  */
-export function powerDemand(calc, layout, { sorter = 2013 } = {}) {
+export function powerDemand(calc, layout, { sorter = 2013, sorterCounts } = {}) {
   const lv = calc.spray?.level ?? 0;
   const by = new Map();
   let factories = 0;
@@ -51,13 +56,16 @@ export function powerDemand(calc, layout, { sorter = 2013 } = {}) {
     e.watts += w;
     by.set(u.factory, e);
   }
-  const sorters = (layout.sorters ?? 0) * (SORTER_W[sorter] ?? SORTER_W[2013]);
+  const sorterPower = (watts) => sorterCounts
+    ? Object.entries(sorterCounts).reduce((w, [id, n]) => w + n * watts[id], 0)
+    : (layout.sorters ?? 0) * (watts[sorter] ?? watts[2013]);
+  const sorters = sorterPower(SORTER_W);
   const addons = (layout.coaters?.length ?? 0) * COATER_W + (layout.pilers?.length ?? 0) * PILER_W;
   const stations = layout.stations?.length ?? 0;
   const stationIdle = stations * STATION_IDLE_W;
   work += sorters + (layout.pilers?.length ?? 0) * PILER_W + stationIdle;
   sprayExtra += (layout.coaters?.length ?? 0) * COATER_W;
-  idle += (layout.sorters ?? 0) * (SORTER_IDLE_W[sorter] ?? SORTER_IDLE_W[2013]) + (layout.coaters?.length ?? 0) * COATER_IDLE_W + (layout.pilers?.length ?? 0) * PILER_IDLE_W + stationIdle;
+  idle += sorterPower(SORTER_IDLE_W) + (layout.coaters?.length ?? 0) * COATER_IDLE_W + (layout.pilers?.length ?? 0) * PILER_IDLE_W + stationIdle;
   return { total: factories + sorters + addons + stationIdle, factories, sorters, addons, stationIdle, stations, stationCharge: stations * STATION_CHARGE_W, byFactory: [...by.values()].sort((a, b) => b.watts - a.watts), idle, work, sprayExtra };
 }
 

@@ -17,8 +17,9 @@
 use crate::ctx::{RouteCtx, RouteError, Stage, TRACK_UNSET, UNSET};
 use crate::piling::product_cap;
 use crate::positions::{Column, Columns};
-use crate::shared::{track_perms, CH_PITCH, STATION_COLS, TOL};
+use crate::shared::{track_perms, west_edge_items, west_free_items, CH_PITCH, STATION_COLS, TOL};
 use indexmap::IndexMap;
+use model::golden::Value;
 use model::graph::{Graph, ItemFlow};
 use model::ids::{ItemKey, RealItem};
 use model::layout::{
@@ -303,7 +304,11 @@ struct Setup<'a> {
     /// 别的块用带子送来的原料（非空才有）
     pile_raw: Option<&'a [ItemKey]>,
     /// 不接站的物品（非空才有）
-    west_items: Option<&'a [RealItem]>,
+    west_items: Option<Vec<RealItem>>,
+    seam_free: Option<Vec<RealItem>>,
+    seam_ch: f64,
+    seam_cost: f64,
+    seam_legs: bool,
     off_in: bool,
     off_mid: bool,
     /// !!opt.freeEnds
@@ -604,6 +609,7 @@ fn new_leg(item_id: ItemKey, kind: LegKind, rate: f64, id: usize) -> Leg {
         level: UNSET,
         broken: None,
         road: None,
+        seam: None,
     }
 }
 
@@ -643,12 +649,26 @@ impl<'r, 'a> Router<'r, 'a> {
             opt.pilers,
             opt.pile_model,
         );
+        let seam_edge = opt.seam_edge.as_ref().and_then(|x| x.as_deref());
+        let seam_free = seam_edge
+            .filter(|s| !s.is_empty())
+            .and_then(|_| west_free_items(opt));
+        let seam_legs =
+            seam_free.is_some() && opt.seam_legs == Some(true) && !opt.no_lift && !c.side;
         let s = Setup {
             left_ends: c.side,
             spray_items,
             spray_to,
             pile_raw: opt.pile_raw.as_deref().filter(|v| !v.is_empty()),
-            west_items: opt.west_items.as_deref().filter(|v| !v.is_empty()),
+            west_items: west_edge_items(opt),
+            seam_free,
+            seam_ch: match seam_edge {
+                Some("top") => c.r as f64,
+                Some("bottom") => 0.0,
+                _ => -1.0,
+            },
+            seam_cost: opt.seam_cost.flatten().unwrap_or(2.0 * CH_PITCH),
+            seam_legs,
             off_in: gap_off.contains(&"in"),
             off_mid: gap_off.contains(&"mid"),
             free_ends: opt.free_ends == Some(true),
@@ -984,6 +1004,7 @@ impl<'r, 'a> Router<'r, 'a> {
         let west_here = self
             .s
             .west_items
+            .as_ref()
             .is_some_and(|w| w.contains(&f.item_id.real()));
         self.ends_left = self.s.left_ends || west_here;
         self.free_here = self.s.free_ends && !west_here;
@@ -3112,6 +3133,27 @@ impl<'r, 'a> Router<'r, 'a> {
         taps
     }
 
+    fn to_seam(&mut self, leg: usize, ch: f64, x: f64, d: f64) {
+        let seam_ch = self.s.seam_ch;
+        if ch == seam_ch {
+            return;
+        }
+        match self.column(x, d, x, -d, ch, seam_ch, 1.0) {
+            Some(col) => {
+                self.legs[leg].seam = Some(Value::Num(col.x));
+                self.add_load(col.x, ch, seam_ch);
+            }
+            None => {
+                self.add_penalty(
+                    PenaltyKind::Route,
+                    self.c.p().route,
+                    format!("{} 找不到通到靠线那条边的竖直列", self.name),
+                );
+                self.penalties.last_mut().expect("刚记的罚分").leg = Some(leg as u32);
+            }
+        }
+    }
+
     /// commitChain：把方案落实：记惩罚、加地面段和高架段
     fn commit_chain(&mut self, best: &Plan) {
         let flow = best.flow;
@@ -3131,6 +3173,31 @@ impl<'r, 'a> Router<'r, 'a> {
         if best.spray_short != 0.0 && !best.spray_short.is_nan() {
             let msg = format!("{} 的带子贴着站列，留不出喷涂机的直带空当", self.name);
             self.add_penalty(PenaltyKind::Spray, p.spray * best.spray_short, msg);
+        }
+        let seam_item = self
+            .s
+            .seam_free
+            .as_ref()
+            .is_some_and(|items| items.contains(&self.item.real()));
+        if seam_item {
+            let first = self.w.visits[best.geo[0].v].ch as f64;
+            let last = self.w.visits[best.geo[best.geo.len() - 1].v].ch as f64;
+            let far = if self.is_raw {
+                (first - self.s.seam_ch).abs()
+            } else {
+                0.0
+            } + if self.out_rate > 0.0 {
+                (last - self.s.seam_ch).abs()
+            } else {
+                0.0
+            };
+            if far != 0.0 {
+                self.add_penalty(
+                    PenaltyKind::Seam,
+                    self.s.seam_cost * far,
+                    format!("{} 的段头离靠线的那条边隔 {far} 条通道", self.name),
+                );
+            }
         }
         // 3. 落实：地面段、高架段、出入口
         let geo = &best.geo;
@@ -3287,6 +3354,14 @@ impl<'r, 'a> Router<'r, 'a> {
                     }
                     LegKind::Out(_) => unreachable!("出口不等下一段"),
                 }
+                if matches!(self.legs[pl].kind, LegKind::In(_))
+                    && spray_gap != Some(SprayGap::LegIn)
+                    && self.s.seam_legs
+                    && seam_item
+                {
+                    let seg = &self.segments[seg_id];
+                    self.to_seam(pl, ch as f64, seg.entry_x.expect("入口段头"), -seg.dir);
+                }
                 // 同一个通道里前后两段（喷涂时拆开的放料段、取料段，没在地面接成一条）：两段不能同轨
                 if let Some(from) = link_from {
                     if self.spray_here && self.segments[from].ch == ch as u32 {
@@ -3354,6 +3429,10 @@ impl<'r, 'a> Router<'r, 'a> {
                     self.out_rate,
                     id,
                 ));
+                if self.s.seam_legs && seam_item && spray_gap != Some(SprayGap::LegOut) {
+                    let seg = &self.segments[seg_id];
+                    self.to_seam(id, ch as f64, seg.exit_x.expect("出口段尾"), seg.dout);
+                }
                 parts.push(Part::Leg(id as u32));
             }
             i += 1;

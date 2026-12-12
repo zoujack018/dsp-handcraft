@@ -14,33 +14,144 @@ What counts is whether the building's center is within range, not whether its ed
 
 A Tesla Tower fits into the 1-cell gap between two assemblers in the same row, from Assembling Machine Mk.I to the Re-composing Assembler.
 
+### How do I use a Wireless Power Tower? Can it power factories?
+
+Wireless Power Towers are mainly for carrying power over long distances and charging your mecha. They can also power factories, but the listed coverage radius is just 6 m.
+
+The 45 m Connection Length tells you how far apart two Wireless Power Towers can be. A tower generates no electricity. Build it within reach of an existing grid and it connects automatically.
+
+For a distant mine, use Wireless Power Towers to extend the grid, then use Tesla Towers to cover the Mining Machines. A power line passing over a factory only helps if the factory is within a tower’s coverage.
+
+Stand near a powered tower to recharge your mecha. Several towers can charge it at once. Charging slows near the edge of charging range, when the grid is short of power or when core energy exceeds 90%.
+
+### How much power does each generator make?
+
+Key number: 72 MW
+
+Full output per building:
+
+- Wind Turbine: Each 0.3 MW
+- Solar Panel: Each 0.36 MW
+- Thermal Power Plant: Each 2.16 MW
+- Mini Fusion Power Plant: Each 15 MW
+- Artificial Star: Each 72 MW
+- Artificial Star on Strange Annihilation Fuel Rods: Each 144 MW
+
+A Wind Turbine is also multiplied by the planet’s wind power ratio, and a Solar Panel by its Solar Energy Ratio.
+
+Spraying fuel with proliferator adds more, see the [Proliferator group](https://dspbp.com/en/tips/spray/).
+
+[Geothermal power output](https://dspbp.com/en/tips/power/#geothermal-placement) depends on placement. The multiplier is 0.1 to 1.3 on lava and 3 to 6 in a Dark Fog crater.
+
+### Where should I build a Geothermal Power Station?
+
+Key number: 1.3x / 6x
+
+Only two places: on the lava of a Lava planet, or on the crater (Core Driller) left when a Dark Fog Planetary Base is destroyed. Anywhere else says “Must be built on lava”.
+
+On lava: 0.1 to 1.3 times its base output. The lower the ground around it, the more; nearby high ground or Foundation lowers it. Dark Fog buildings nearby also lower it, and right next to one it makes nothing.
+
+On a crater: 3 to 6 times, more for higher-level bases; a level 30 crater gives 6 times. It works on any planet, one station per crater.
+
+Before you can build on a crater, clear the rest of that base: all its Dark Fog buildings and units. Building on it fills the crater, so the base will not grow back.
+
+While placing, the cursor shows “Geothermal: xx%”. That is the multiplier, so pick the spot with the biggest number. Keep two stations at least 12 m apart.
+
+### How much power does each building use?
+
+Key number: 12 MW
+
+Power each building uses while working:
+
+Assemblers:
+- Assembling Machine Mk.I: Power 0.27 MW
+- Assembling Machine Mk.II: Power 0.54 MW
+- Assembling Machine Mk.III: Power 1.08 MW
+- Re-composing Assembler: Power 2.7 MW
+
+Smelters:
+- Arc Smelter: Power 0.36 MW
+- Plane Smelter: Power 1.44 MW
+- Negentropy Smelter: Power 2.88 MW
+
+Chemicals and refining:
+- Chemical Plant: Power 0.72 MW
+- Quantum Chemical Plant: Power 2.16 MW
+- Oil Refinery: Power 0.96 MW
+- Fractionator: Power 0.72 MW
+
+Mining and pumping:
+- Mining Machine: Power 0.42 MW
+- Advanced Mining Machine: Power 2.94 MW
+- Oil Extractor: Power 0.84 MW
+- Water Pump: Power 0.3 MW
+
+Labs and collider:
+- Matrix Lab: Power 0.48 MW
+- Self-evolution Lab: Power 1.92 MW
+- Miniature Particle Collider: Power 12 MW
+
+The Advanced Mining Machine figure is at 100% mining speed; the Fractionator figure is its base operating power. Processing stacked Hydrogen increases Fractionator demand. Idle buildings use much less. Proliferator adds more.
+
 ### Does better fuel give more power?
 
 Key number: 2.16 MW
 
 No. A Thermal Power Plant has a fixed power output; the fuel only decides how long it burns. The energy bonus in the item description applies only to the mecha. Only fuel that has itself been sprayed with proliferator raises the plant's output (Mk.III adds 25%).
 
-### How much power does one Energy Exchanger put out?
+### Why can a chained Thermal Power Plant have coal but pass none to the next plant?
 
-Key number: 54 MW
+A sorter can move fuel directly from one Thermal Power Plant to the next, but the source plant keeps its last 5 fuel items from being taken by sorters.
 
-Discharging and charging are both 54 MW per exchanger.
+With 5 or fewer fuel items stored, it cannot pass any onward even though coal is still visible inside. Its stock must rise above 5 before transfers resume.
 
-A full Accumulator holds 540 MJ, so when discharging, each exchanger takes in 6 full ones and puts out 6 empty ones per minute.
+The source plant can still burn those items itself. The reserve limits sorter withdrawals; it is not fuel that can never be consumed.
 
-There is one port on each side, and any port can be in or out. The 45 MW you see online is from an old version.
+This delays fuel reaching the far end of a long chain during startup. For direct supply to each plant, run a belt past them and give each one its own fuel sorter.
 
-### Can power buildings work as poles?
+### Does a Thermal Power Plant burn fuel when wind and solar are enough?
 
-Yes, they join the grid by themselves. How far they connect and power:
+Key number: shared
 
-- Thermal Power Plant: Connect 11.75 m, Power 4.5 m
-- Mini Fusion Power Plant: Connect 11.75 m, Power 4.5 m
-- Artificial Star: Connect 15 m, Power 5 m
-- Energy Exchanger: Connect 15.5 m, Power 7 m
-- Wind Turbine: Connect 16.5 m, Power 7.7 m
+Yes, when wind, solar and thermal supply the grid together. They run at the same share of their available output. Wind and solar do not go first with thermal only filling the gap.
 
-Solar Panels and Accumulators join the grid too, but do not power other buildings.
+If half of their available output is used, they all run at half: Wind Turbines, Solar Panels and Thermal Power Plants alike.
+
+Example: wind and solar can make 3 MW, one Thermal Power Plant 2.16 MW, and the grid uses about 2.6 MW. The plant runs at half and burns fuel at half its full rate, not zero.
+
+Fuel is used by the power actually made, so low output burns slowly. Mini Fusion Power Plants and Artificial Stars work the same way.
+
+While accumulators are not full, spare power charges them first, and the Thermal Power Plant burns more to do it.
+
+There is no priority setting among these generators. A discharging Energy Exchanger does supply power first, though: if it meets all grid demand, thermal fuel stops burning. Charging Accumulators on the same grid also counts as demand.
+
+### How much energy does each fuel give?
+
+Key number: 2.7 MJ
+
+Energy in one of each fuel:
+
+Chemical fuels:
+- Plant Fuel: Energy each 0.5 MJ
+- Log: Energy each 1.5 MJ
+- Organic Crystal: Energy each 1.8 MJ
+- Coal: Energy each 2.7 MJ
+- Energy Shard: Energy each 3.6 MJ
+- Crude Oil: Energy each 4.05 MJ
+- Refined Oil: Energy each 4.5 MJ
+- Fire Ice: Energy each 4.8 MJ
+- Energetic Graphite: Energy each 6.75 MJ
+- Hydrogen, Deuterium: Energy each 9 MJ
+
+Fuel rods:
+- Hydrogen Fuel Rod: Energy each 54 MJ
+- Deuteron Fuel Rod: Energy each 600 MJ
+- Antimatter Fuel Rod: Energy each 7,200 MJ
+- Strange Annihilation Fuel Rod: Energy each 72,000 MJ
+
+One Thermal Power Plant burns per minute: 60 Coal, 36 Refined Oil, about 34 Fire Ice, 18 Hydrogen, 3 Hydrogen Fuel Rods.
+
+A Thermal Power Plant burns all the chemical fuels above (Hydrogen Fuel Rod included). A Mini Fusion Power Plant burns only Deuteron Fuel Rods. An Artificial Star burns only Antimatter and Strange Annihilation Fuel Rods.
 
 ### How close can wind turbines be?
 
@@ -62,104 +173,19 @@ Steel Smelting comes right after “Automatic Metallurgy” and costs 120 Electr
 
 The tech tree also has a tech called “Holo Beacon”. It only gives you the Holo Beacon item and does not allow building on water.
 
-No tech lets other buildings go on water (inferred). By the game code, the kind of ocean on the planet also matters; whether it works on sulfuric acid oceans is not checked. All of this is read from the game code, not tested in game.
+No tech lets other buildings go on water.
 
-### How much power does each generator make?
+### Can power buildings work as poles?
 
-Key number: 72 MW
+Yes, they join the grid by themselves. How far they connect and power:
 
-Full output per building:
+- Thermal Power Plant: Connect 11.75 m, Power 4.5 m
+- Mini Fusion Power Plant: Connect 11.75 m, Power 4.5 m
+- Artificial Star: Connect 15 m, Power 5 m
+- Energy Exchanger: Connect 15.5 m, Power 7 m
+- Wind Turbine: Connect 16.5 m, Power 7.7 m
 
-- Wind Turbine: Each 0.3 MW
-- Solar Panel: Each 0.36 MW
-- Thermal Power Plant: Each 2.16 MW
-- Mini Fusion Power Plant: Each 15 MW
-- Artificial Star: Each 72 MW
-- Artificial Star on Strange Annihilation Fuel Rods: Each 144 MW
-
-A Wind Turbine is also multiplied by the planet’s wind power ratio, and a Solar Panel by its Solar Energy Ratio.
-
-Spraying fuel with proliferator adds more, see the [Proliferator group](https://dspbp.com/en/tips/spray/).
-
-A Geothermal Power Station depends on where it sits: 0.1 to 1.3 times on lava, 3 to 6 times on a Dark Fog crater. See the next question.
-
-### Where can a Geothermal Power Station go, and where does it make the most power?
-
-Key number: 1.3x / 6x
-
-Only two places: on the lava of a Lava planet, or on the crater (Core Driller) left when a Dark Fog Planetary Base is destroyed. Anywhere else says “Must be built on lava”.
-
-On lava: 0.1 to 1.3 times its base output. The lower the ground around it, the more; nearby high ground or Foundation lowers it (inferred). Dark Fog buildings nearby also lower it, and right next to one it makes nothing.
-
-On a crater: 3 to 6 times, more for higher-level bases; a level 30 crater gives 6 times. It works on any planet (inferred), one station per crater.
-
-Before you can build on a crater, clear the rest of that base: all its Dark Fog buildings and units. Building on it fills the crater, so the base will not grow back.
-
-While placing, the cursor shows “Geothermal: xx%”. That is the multiplier, so pick the spot with the biggest number. Keep two stations at least 12 m apart.
-
-### How much energy does each fuel give?
-
-Key number: 2.7 MJ
-
-Energy in one of each fuel:
-
-Chemical fuels: 
-- Plant Fuel: Energy each 0.5 MJ
-- Log: Energy each 1.5 MJ
-- Organic Crystal: Energy each 1.8 MJ
-- Coal: Energy each 2.7 MJ
-- Energy Shard: Energy each 3.6 MJ
-- Crude Oil: Energy each 4.05 MJ
-- Refined Oil: Energy each 4.5 MJ
-- Fire Ice: Energy each 4.8 MJ
-- Energetic Graphite: Energy each 6.75 MJ
-- Hydrogen, Deuterium: Energy each 9 MJ
-
-Fuel rods: 
-- Hydrogen Fuel Rod: Energy each 54 MJ
-- Deuteron Fuel Rod: Energy each 600 MJ
-- Antimatter Fuel Rod: Energy each 7,200 MJ
-- Strange Annihilation Fuel Rod: Energy each 72,000 MJ
-
-One Thermal Power Plant burns per minute: 60 Coal, 36 Refined Oil, about 34 Fire Ice, 18 Hydrogen, 3 Hydrogen Fuel Rods.
-
-A Thermal Power Plant burns all the chemical fuels above (Hydrogen Fuel Rod included). A Mini Fusion Power Plant burns only Deuteron Fuel Rods. An Artificial Star burns only Antimatter and Strange Annihilation Fuel Rods.
-
-### How much power does each building use?
-
-Key number: 12 MW
-
-Power each building uses while working:
-
-Assemblers: 
-- Assembling Machine Mk.I: Power 0.27 MW
-- Assembling Machine Mk.II: Power 0.54 MW
-- Assembling Machine Mk.III: Power 1.08 MW
-- Re-composing Assembler: Power 2.7 MW
-
-Smelters: 
-- Arc Smelter: Power 0.36 MW
-- Plane Smelter: Power 1.44 MW
-- Negentropy Smelter: Power 2.88 MW
-
-Chemicals and refining: 
-- Chemical Plant: Power 0.72 MW
-- Quantum Chemical Plant: Power 2.16 MW
-- Oil Refinery: Power 0.96 MW
-- Fractionator: Power 0.72 MW
-
-Mining and pumping: 
-- Mining Machine: Power 0.42 MW
-- Advanced Mining Machine: Power 2.94 MW
-- Oil Extractor: Power 0.84 MW
-- Water Pump: Power 0.3 MW
-
-Labs and collider: 
-- Matrix Lab: Power 0.48 MW
-- Self-evolution Lab: Power 1.92 MW
-- Miniature Particle Collider: Power 12 MW
-
-The Advanced Mining Machine figure is at 100% mining speed. Idle buildings use much less. Proliferator adds more.
+Solar Panels and Accumulators join the grid too, but do not power other buildings.
 
 ### Luminosity or Solar Energy Ratio: what is the difference?
 
@@ -167,38 +193,39 @@ Key number: 360 kW × %
 
 The Solar Energy Ratio is in the planet info and drives Solar Panels: each makes 360 kW times it. It is higher closer to the star.
 
-A Solar Panel only makes full power facing the star. Tilted away it makes less, facing away nothing. Around a whole planet it averages about 55% of full power.
+Solar Panels reach full power across most of the day side. Output falls near the boundary with the night side and continues a little way into the dark. A ring around the equator typically averages about 55% of full power.
 
 Luminosity is in the star info and drives the Dyson sphere: power from solar sails, nodes, frames and shells is multiplied by it. High-luminosity stars are good for Dyson spheres.
 
-A Ray Receiver takes power from the Dyson sphere, so it also follows the star’s luminosity.
+At higher luminosity, the same number of sails can power more Ray Receivers. The [maximum photon output per receiver](https://dspbp.com/en/tips/dyson/#home-star-white) stays the same.
 
 Luminosity shows for any star you click, no tech needed. Photon Receivers in Dark Fog hives drain a little of the Dyson sphere’s power. A hive without them takes nothing.
+
+### How much power does one Energy Exchanger put out?
+
+Key number: 54 MW
+
+With unsprayed Accumulators, discharging and charging are both 54 MW per exchanger. Sprayed Accumulators allow higher power.
+
+A full Accumulator holds 540 MJ. At full discharge power with unsprayed Accumulators, each exchanger takes in 6 full ones and puts out 6 empty ones per minute. A full Accumulator can be picked up and discharged somewhere else.
+
+There is one port on each side, and any port can be in or out. The 45 MW you see online is from an old version.
 
 ### Does an Artificial Star save fuel at low demand?
 
 Yes. Fuel burns by the power actually delivered, not by full output.
 
-### Does a Thermal Power Plant burn fuel when wind and solar are enough?
+### Why can a Fractionator use more than its listed 0.72 MW?
 
-Key number: shared
+0.72 MW is its base operating power. Taller Hydrogen stacks and a fuller input buffer allow faster processing and raise power demand. Proliferator raises demand further.
 
-Yes. Every generator on the grid runs at the same share of its output. Wind and solar do not go first with thermal only filling the gap.
+Power demand per Fractionator while processing Hydrogen continuously at full load:
 
-If the grid uses half of what it can make right now, every generator runs at half: Wind Turbines, Solar Panels and Thermal Power Plants alike.
+- One layer: Unsprayed 0.72 MW, Mk.III 1.8 MW
+- Two layers: Unsprayed 1.8 MW, Mk.III 4.5 MW
+- Three layers: Unsprayed 2.88 MW, Mk.III 7.2 MW
+- Four layers: Unsprayed 3.96 MW, Mk.III 9.9 MW
 
-Example: wind and solar can make 3 MW, one Thermal Power Plant 2.16 MW, and the grid uses about 2.6 MW. The plant runs at half and burns fuel at half its full rate, not zero (inferred from the game code).
+These values require enough input and power, with clear outputs. Taller stacks alone do not keep demand at these values if the incoming flow cannot keep up.
 
-Fuel is used by the power actually made, so low output burns slowly. Mini Fusion Power Plants and Artificial Stars work the same way.
-
-While accumulators are not full, spare power charges them first, and the Thermal Power Plant burns more to do it.
-
-To stop it burning, remove it, cut it off the grid, or stop feeding it fuel. We found no setting that puts it last (inferred).
-
-### How much power does an accumulator hold?
-
-Key number: 540 MJ
-
-One full Power Accumulator holds 540 MJ.
-
-You can take a full one off with you, and put it in an Energy Exchanger to charge or discharge.
+For a line using four-high Hydrogen sprayed with Mk.III, allow up to 9.9 MW per Fractionator when sizing the power supply. The listed 0.72 MW is not its maximum.

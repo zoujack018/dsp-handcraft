@@ -140,6 +140,15 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
       }
     },
     fit, zoomBy, refresh,
+    /** 搜索预览临时换走图纸。取消时把原来的 SVG 接回来，沿用原取景，不能把缩放过的 viewBox 当成全图。 */
+    save() {
+      const old = { svg, base, camera, inset };
+      return () => {
+        ({ svg, base, camera, inset } = old);
+        if (svg) refresh();
+        else this.reset();
+      };
+    },
     reset() {
       camera = null;
       svg = null;

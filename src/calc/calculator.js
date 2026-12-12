@@ -182,7 +182,18 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
       if (speed) {
         const totals = [...r.inputs.map((x) => (need / out) * x.count), ...r.outputs.map((x) => (need / out) * x.count * outMul)];
         const fed = (k) => labFed(totals.map((t) => t / k), speed);
-        if (fed(unit.count)) while (!fed(unit.stacks)) unit.stacks++;
+        // 叠数越多，每种物品每叠的负荷只会下降。二分找第一种喂得过来的叠数。
+        // 预告和外部供应也接受很大的产量，超过安全整数后相邻的可表示数可能相差不止 1。
+        if (!fed(unit.stacks) && fed(unit.count)) {
+          let lo = unit.stacks, hi = unit.count;
+          while (hi - lo > 1) {
+            const mid = lo + Math.floor((hi - lo) / 2);
+            if (mid === lo || mid === hi) break;
+            if (fed(mid)) hi = mid;
+            else lo = mid;
+          }
+          unit.stacks = hi;
+        }
       }
       unit.levels = Math.ceil(unit.count / unit.stacks);
       unit.labs = unit.stacks * unit.levels;

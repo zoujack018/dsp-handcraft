@@ -4,9 +4,40 @@
 use std::sync::OnceLock;
 
 use indexmap::IndexMap;
+use model::golden::Value;
 use model::graph::Graph;
+use model::ids::RealItem;
 use model::layout::{LabGap, Leg, LegKind, Port, Pos};
 use model::options::{Opt, RouteOptions, StationSlots};
+
+fn free_item(opt: &Opt, item: RealItem) -> bool {
+    match &opt.west_free {
+        Some(Value::Bool(true)) => true,
+        Some(Value::Arr(items)) => items
+            .iter()
+            .any(|x| matches!(x, Value::Num(n) if *n == item.0 as f64)),
+        _ => false,
+    }
+}
+
+fn cross_items(opt: &Opt, free: bool) -> Option<Vec<RealItem>> {
+    let mut items = Vec::new();
+    for &it in opt.west_items.as_deref()? {
+        if free_item(opt, it) == free && !items.contains(&it) {
+            items.push(it);
+        }
+    }
+    (!items.is_empty()).then_some(items)
+}
+
+/// 块间物品按口的去向分开，按 JS Set 去重并保留 westItems 的先后。
+pub fn west_edge_items(opt: &Opt) -> Option<Vec<RealItem>> {
+    cross_items(opt, false)
+}
+
+pub fn west_free_items(opt: &Opt) -> Option<Vec<RealItem>> {
+    cross_items(opt, true)
+}
 
 /// 空间翘曲器（JS 的旧路径：现在在 gamedata.js）
 pub use data::WARPER;
@@ -194,7 +225,7 @@ const RAY_OUT: f64 = 64.0;
 pub fn port_rays(ports: &[Port], width: f64) -> Vec<[f64; 2]> {
     let mut out = Vec::new();
     for p in ports {
-        if p.station.is_some() {
+        if p.station.is_some() || p.seam == Some(true) {
             continue;
         }
         let d = if p.x <= (width - 1.0) / 2.0 {

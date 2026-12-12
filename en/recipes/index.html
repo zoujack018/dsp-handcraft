@@ -28,7 +28,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <style>
 :root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
-  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
   --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -100,6 +100,16 @@ h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var
 p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
 article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
 article figcaption { margin: 0; }
+.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
+.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.tfig text { font: 13px var(--ui); fill: var(--text-2); }
+.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
+.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
+.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
+.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
+.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
+.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
 article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
 article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
 article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
@@ -173,7 +183,7 @@ article a { color: var(--accent-ink); text-decoration: underline; text-decoratio
 .ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
 .ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 footer { padding-bottom: 40px; }
-footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
 footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
 @media (max-width: 899px) {
   .shell { padding: 0 16px; }
@@ -204,7 +214,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 thead th.n { font-family: var(--ui); }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
-  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
   --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
 <script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
 <link rel="expect" href="#tool-nav" blocking="render">

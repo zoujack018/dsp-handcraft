@@ -5,6 +5,7 @@
 // 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js，中英以外的在 web/faq-<语言>.js），
 // 带 FAQPage 结构化数据。计算器的入口只有发布副本打包（calcPage）。嵌进 DSQ 的那份不经过这里。
 import fs from 'node:fs';
+import { stationGuide, GUIDE_CSS } from './tip-guides.js';
 import { ABOUT, TIPS, SITE_TEXT } from './faq.js';
 import VANILLA from '../data/Vanilla.json' with { type: 'json' };
 import EN_NAMES from './src/i18n/en/names.js';
@@ -120,7 +121,7 @@ export const TIPS_GROUP_PAGES = Object.fromEntries(
   }))]),
 );
 /** 旧链接 /tips/#<id> 跳到新的地方用：问题 id → 组、组 id → 组。撤掉的组跳去并进的那组（12/11：无带流并进建筑；种子并进开新档；分拣器、集装并进传送带；防御黑雾、科技和黑雾并成黑雾） */
-const MERGED_GROUPS = { beltless: 'buildings', seeds: 'new-game', sorters: 'belts', piling: 'belts', defense: 'dark-fog', 'tech-darkfog': 'dark-fog' };
+const MERGED_GROUPS = { 'belt-merge-slots': 'belts', 'sorter-angle': 'belts', 'upgrades-where': 'upgrades', beltless: 'buildings', seeds: 'new-game', sorters: 'belts', piling: 'belts', defense: 'dark-fog', 'tech-darkfog': 'dark-fog' };
 export const tipsRedirects = () => ({
   items: Object.fromEntries(TIPS.zh.groups.flatMap((g) => g.items.map((x) => [x.id, g.id]))),
   groups: { ...Object.fromEntries(TIPS_GROUPS.map((id) => [id, id])), ...MERGED_GROUPS },
@@ -177,7 +178,7 @@ const splitHead = (h) => {
   const m = unlink(h).match(/^(.*?)\s*[（(]([^（）()]+)[）)]$/);
   return m ? { label: m[1], unit: m[2] } : { label: unlink(h), unit: '' };
 };
-const withUnit = (v, unit) => (!unit || v === '—' ? v : unit === 'x' ? `${v}x` : `${v} ${unit}`);
+const withUnit = (v, unit) => (!unit || v === '—' ? v : ['x', '°', '%', '×'].includes(unit) ? `${v}${unit}` : `${v} ${unit}`); // 倍数、度、百分号紧跟着数
 const cjk = (lang) => !LANGS[lang].sep;
 // 一行写成一句：「电弧熔炉：速度 1 倍，耗电 0.36 MW」，列名和单位跟着每个数走，读的人（和模型）只看这一行也不会认错
 // cell：格子里的字怎么写（结构化数据去掉链接，Markdown 副本写全链接）
@@ -242,7 +243,7 @@ const iconOf = (zhName) => {
 // 一张表每行的图标（分组行是 null）；没有一行有图标就整张不留位
 const tipIcons = (zhTable, t) => {
   if (!zhTable || zhTable.rows.length !== t.rows.length) return null;
-  const icons = zhTable.rows.map((r) => (isMark(r) ? null : iconOf(r[0])));
+  const icons = zhTable.rows.map((r) => (isMark(r) ? null : iconOf(unlink(r[0]))));
   return icons.some(Boolean) ? icons : null;
 };
 const iconHtml = (icons, j, up) => (!icons ? '' : icons[j] ? `<img class="ic" src="${up}icons/${icons[j]}.png" alt="" width="18" height="18" loading="lazy">` : '<i class="ic"></i>');
@@ -250,9 +251,13 @@ const iconHtml = (icons, j, up) => (!icons ? '' : icons[j] ? `<img class="ic" sr
 // 表格：格子里的字包一层 span，引导点画在格子底上、span 用底色盖住字后面那段；画尺寸线的格子线和数一起放进 .bv（线占剩下的宽）。
 // 条形图：数那格一条实心条（从零起，长短照最大的那个），数写在条尾
 const gridHtml = (t, kind, icons, up) => {
-  const bc = kind === 'table' ? barCols(t) : [];
+  // 三列以上的表不画尺寸线（用户 12/11：已经有好几列数，再画线太丑），只剩两列的表画
+  const bc = kind === 'table' && t.head.length === 2 ? barCols(t) : [];
   const pads = kind === 'table' ? fracPads(t) : [];
   const bars = kind === 'bars' ? barCols(t)[0] : null;
+  // 文字列的表头和正文一样靠左。含「不限」的数量列仍按数字对齐表头。
+  const rows = bodyRows(t);
+  const numeric = t.head.map((_, i) => i > 0 && i !== bars?.i && rows.some((r) => NUM_CELL.test(unlink(r[i]))));
   const cell = (c, i, j) => {
     if (bars && i === bars.i) return `<td class="bk"><span class="fill" style="--w:${bars.v[j][1]}" aria-hidden="true"></span><span>${rich(c)}</span></td>`;
     const b = bc.find((x) => x.i === i);
@@ -275,7 +280,7 @@ const gridHtml = (t, kind, icons, up) => {
   const cls = kind === 'bars' ? 'bars' : bc.length ? 'cmp' : '';
   return (
     `<div class="scroll"><table${cls ? ` class="${cls}"` : ''}>` +
-    `<thead><tr>${t.head.map((h, i) => `<th scope="col"${i && !(bars && i === bars.i) ? ' class="n"' : ''}>${rich(h)}</th>`).join('')}</tr></thead>` +
+    `<thead><tr>${t.head.map((h, i) => `<th scope="col"${numeric[i] ? ' class="n"' : ''}>${rich(h)}</th>`).join('')}</tr></thead>` +
     `<tbody>${t.rows.map(tr).join('')}</tbody>` +
     '</table></div>'
   );
@@ -295,8 +300,53 @@ const listHtml = (t, icons, up) => {
   return groups.filter((g) => g.name || g.items.length).map((g) => `${g.name ? `<p class="gh">${rich(g.name)}</p>` : ''}<ul class="${cls}">${g.items.join('')}</ul>`).join('');
 };
 const tableHtml = (t, icons, up) => (tableKind(t) === 'list' ? listHtml(t, icons, up) : gridHtml(t, tableKind(t), icons, up));
+// 示意图：一条可以带 fig（{ id, caption, alt, text: [...] }），画在答案第一段后面。图是装饰加说明，
+// 读屏用 alt（aria-label），Markdown 副本写成一行「图：alt」；图里的字从 text 来，所以繁体、英文跟着数据走。
+// latitude：同一张蓝图里东西隔 7 格的两座化工厂，赤道上放得下，到了高纬度格子变窄、建筑不变，撞上。
+// text：[赤道那行, 高纬度那行, 隔几格, 放得下, 撞上]
+const FIGS = {
+  latitude: (t) => {
+    const W = 360, E = 24, B = 6.6 * E; // 图宽；赤道一格 24 像素；建筑东西宽 6.6 格（手机上也不缩太小）
+    const row = (top, w, x0, label, status, bad) => {
+      const c1 = x0 + 3.5 * w, c2 = x0 + 10.5 * w;
+      const r1 = c1 - B / 2, r2 = c2 - B / 2;
+      const ticks = Array.from({ length: 15 }, (_, i) => `M${(x0 + i * w).toFixed(1)} ${top + 92}v8`).join('');
+      const over = r1 + B > r2 ? `<rect class="hit" x="${r2.toFixed(1)}" y="${top + 44}" width="${(r1 + B - r2).toFixed(1)}" height="40"/>` : '';
+      return [
+        `<text x="0" y="${top + 12}">${esc(label)}</text>`,
+        `<text x="${W}" y="${top + 12}" text-anchor="end" class="${bad ? 'bad' : 'ok'}">${esc(status)}</text>`,
+        `<text x="${((c1 + c2) / 2).toFixed(1)}" y="${top + 30}" text-anchor="middle" class="mono">${esc(t[2])}</text>`,
+        `<path class="dimln" d="M${c1.toFixed(1)} ${top + 36}H${c2.toFixed(1)}M${c1.toFixed(1)} ${top + 32}v8M${c2.toFixed(1)} ${top + 32}v8"/>`,
+        `<rect class="bld" x="${r1.toFixed(1)}" y="${top + 44}" width="${B.toFixed(1)}" height="40"/>`,
+        `<rect class="bld" x="${r2.toFixed(1)}" y="${top + 44}" width="${B.toFixed(1)}" height="40"/>`,
+        over,
+        `<path class="ctr" d="M${c1.toFixed(1)} ${top + 40}V${top + 100}M${c2.toFixed(1)} ${top + 40}V${top + 100}"/>`,
+        `<path class="cells" d="M${x0.toFixed(1)} ${top + 100}H${(x0 + 14 * w).toFixed(1)}${ticks}"/>`,
+      ].join('');
+    };
+    const at = (w) => (W - 14 * w) / 2;
+    return `<svg viewBox="0 0 ${W} 228" width="${W}" height="228">${row(4, E, at(E), t[0], t[3], false)}${row(122, 0.8 * E, at(0.8 * E), t[1], t[4], true)}</svg>`;
+  },
+};
+const figHtml = (f) => `<figure class="tfig"><figcaption>${esc(f.caption)}</figcaption><div role="img" aria-label="${esc(f.alt)}">${FIGS[f.id](f.text)}</div></figure>`;
+// 每页只加载一张图。简中、英文的三个局部按步骤排在同一张图里，其他语言只用无字工具栏。
+const BLUEPRINT_BUTTONS = {
+  zh: { file: 'blueprint-buttons.webp', paste: 192, save: 144 },
+  en: { file: 'blueprint-buttons-en.webp', paste: 240, save: 156 },
+};
+const blueprintButton = (step, up, lang) => {
+  const buttons = BLUEPRINT_BUTTONS[lang];
+  if (!buttons) {
+    if (step !== 2) return '';
+    return `<img src="${up}img/blueprint-toolbar.webp" alt="" loading="lazy" decoding="async" width="192" height="96" style="display:block;margin:6px 0 12px;border-radius:4px">`;
+  }
+  const region = { 2: [192, 96, 0], 3: [buttons.paste, 48, 96], 4: [buttons.save, 64, 144] }[step];
+  if (!region) return '';
+  const [width, height, y] = region;
+  return `<img src="${up}img/${buttons.file}" alt="" loading="lazy" decoding="async" width="${width}" height="${height}" style="display:block;margin:6px 0 12px;object-fit:none;object-position:0 -${y}px;border-radius:4px">`;
+};
 // 一条的答案：表和它前面那句（表题）包进 <figure>，表题是 <figcaption>，读网页的模型也知道这句是哪张表的
-const answersHtml = (x, zhItem, up) => {
+const answersHtml = (x, zhItem, up, lang) => {
   const zhTables = zhItem?.a.filter(isTable) ?? [];
   const out = [];
   let k = 0;
@@ -304,6 +354,13 @@ const answersHtml = (x, zhItem, up) => {
     const p = x.a[i];
     if (!isTable(p) && !isTable(x.a[i + 1])) {
       out.push(`<p>${rich(p)}</p>`);
+      if (x.id === 'bp-library-import') out.push(blueprintButton(i + 1, up, lang));
+      if (i === 0 && x.fig) {
+        if (x.fig.steps || x.fig.shot) {
+          out.push(stationGuide(x, up, esc, lang));
+          i += x.fig.steps?.length ?? 0; // 各步骤与截图一同输出，每段只排一次
+        } else out.push(figHtml(x.fig));
+      }
       continue;
     }
     const cap = isTable(p) ? '' : `<figcaption>${rich(p)}</figcaption>`;
@@ -591,7 +648,7 @@ function tipsWholePage(lang) {
       '<main>',
       ...t.groups.flatMap((g) => [
         `<section id="${g.id}"><h2>${esc(g.title)}</h2>`,
-        ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${answersHtml(x, zhTip[x.id], up)}</article>`),
+        ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${answersHtml(x, zhTip[x.id], up, lang)}</article>`),
         '</section>',
       ]),
       askBlock(lang),
@@ -608,7 +665,7 @@ const deepen = (html) => html.replace(/href="(?!https?:|#)/g, 'href="../');
 const redirectScript = () => {
   const { items, groups } = tipsRedirects();
   return `(function(){var h=location.hash.slice(1);if(!h)return;var I=${JSON.stringify(items)},G=${JSON.stringify(groups)},o=Object.prototype.hasOwnProperty,x=/index\\.html$/.test(location.pathname)?'index.html':'';` +
-    "if(o.call(I,h))location.replace(I[h]+'/'+x+'#'+h);else if(o.call(G,h))location.replace(G[h]+'/'+x);})();";
+    "if(h==='pairing-modes')h='dedicated-route';if(h==='accumulator')h='energy-exchanger';if(o.call(I,h))location.replace(I[h]+'/'+x+'#'+h);else if(o.call(G,h))location.replace(G[h]+'/'+x);})();";
 };
 // 目录页每格的问题列表在同一条线截住（用户 12/11 截图画了一条线：「对齐」）：一格最多放「一行组名 + 4 个问题、其中 3 个两行」那么高
 // （按页面上的行高、内边距算，字号变了跟着变），放不下的问题整条不出（「全部 N 条」照写总数）；改窗口宽、字体载完再算一遍。不开脚本时照旧全出。
@@ -643,6 +700,7 @@ function tipsGroupPage(lang, gid) {
   const t = TIPS[lang];
   const i = TIPS_GROUPS.indexOf(gid);
   const g = t.groups[i];
+  const guides = g.items.some((x) => x.fig?.steps || x.fig?.shot);
   const zhTip = Object.fromEntries(tipItems('zh').map((x) => [x.id, x]));
   const up = toRoot(lang, 2);
   const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
@@ -650,7 +708,7 @@ function tipsGroupPage(lang, gid) {
   const near = (j, label, rel) => (t.groups[j] ? `<a class="${rel}" rel="${rel}" href="../${t.groups[j].id}/"><small>${esc(label)}</small><span>${esc(t.groups[j].title)}</span></a>` : '');
   return sidePage(lang, 'tips', {
     t: { title: g.pageTitle, name: g.pageTitle, lead: [g.pageDescription], topicsTitle: t.topicsTitle },
-    css: SPLIT_CSS,
+    css: SPLIT_CSS + (guides ? GUIDE_CSS : ''),
     pages: TIPS_GROUP_PAGES[gid],
     depth: 2,
     sub: true,
@@ -659,18 +717,22 @@ function tipsGroupPage(lang, gid) {
     body: [
       '<div class="shell body">',
       `<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">${esc(g.title)}<small>${g.items.length}</small></h2>`,
-      `<ul>${g.items.map((x) => `<li><a href="#${x.id}">${esc(x.q)}</a></li>`).join('')}</ul>`,
+      `<ul>${g.items.map((x) => (x.subhead ? `<li class="toc-h">${esc(x.subhead)}</li>` : '') +
+        `<li><a href="#${x.id}">${esc(x.q)}</a></li>`).join('')}</ul>`,
       '</nav>',
       '<main>',
       `<section id="${g.id}">`,
-      ...g.items.map((x) => `<article><div class="q"><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${deepen(answersHtml(x, zhTip[x.id], up))}</article>`),
+      ...g.items.flatMap((x) => [
+        ...(x.subhead ? [`<h2 class="subhead">${esc(x.subhead)}</h2>`] : []),
+        `<article><div class="q"${x.id === 'dedicated-route' ? ' id="pairing-modes"' : x.id === 'energy-exchanger' ? ' id="accumulator"' : ''}><h3 id="${x.id}">${esc(x.q)}</h3>${dim(x)}</div>${deepen(answersHtml(x, zhTip[x.id], up, lang))}</article>`,
+      ]),
       '</section>',
       `<nav class="pager" aria-label="${esc(t.topicsTitle)}">${near(i - 1, sx.prev, 'prev')}<a class="top" href="#top">${esc(sx.top)}</a>${near(i + 1, sx.next, 'next')}</nav>`,
       askBlock(lang),
       '</main>',
       '</div>',
     ],
-    script: `${TIPS_SPY}${LANG_MENU}${TIPS_ASK}`,
+    script: SCROLL_TOPIC + TIPS_SPY + LANG_MENU + TIPS_ASK,
   });
 }
 /** 游戏机制页：有分组页的语言（SPLIT_LANGS）出目录页，别的（日文）还是一整页 */
@@ -704,7 +766,7 @@ const TIPS_ASK =
 // 样式里别写中文注释：会原样进繁体页（繁体页不能有简体专有字，测试查）
 const TIPS_CSS = `
 :root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
-  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff;
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
   --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
   --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -776,6 +838,16 @@ h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var
 p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
 article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
 article figcaption { margin: 0; }
+.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
+.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.tfig text { font: 13px var(--ui); fill: var(--text-2); }
+.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
+.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
+.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
+.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
+.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
+.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
 article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
 article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
 article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
@@ -849,7 +921,7 @@ article a { color: var(--accent-ink); text-decoration: underline; text-decoratio
 .ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
 .ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 footer { padding-bottom: 40px; }
-footer .links { padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
 footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
 @media (max-width: 899px) {
   .shell { padding: 0 16px; }
@@ -865,14 +937,25 @@ footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
 `;
 const TIPS_DARK = `:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
-  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415;
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
   --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }`;
 // 游戏机制目录页、分组页多出来的样式：选中的分组按钮；页底上一组、下一组是上下两条线夹住的一行，左右两半一样宽（同表的三线）；目录页每组一节，组名下面一项一行，行间细线。
 // 左边目录（TIPS_CSS 的 .toc）一行一项，左边一条细线当尺，读到的那条换成强调色的竖条
 // 目录页格子（main.cat）：每排一样高（grid-auto-rows: 1fr，取最高那排），「全部 N 条 →」贴格子底边，几栏都对齐（用户 12/11：英文问题有长有短，格子要一样大）
+// 窄屏分组栏只占一行。进入分组时，只横向移动分组栏，保留问题锚点的纵向位置。
+const SCROLL_TOPIC = "(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();";
 const SPLIT_CSS = `
+footer .links { flex-wrap: wrap; }
+.lead a { display: inline-block; }
+@media (max-width: 599px) {
+  .chips { margin-top: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+  .chips a { flex: none; }
+  .head.shell { padding-bottom: 20px; }
+}
 .chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
 .chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.toc li.toc-h { margin: 20px 0 6px; padding-left: 14px; }
+section > h2.subhead { margin-top: 32px; }
 .pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
 .pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
 .pager a.prev { grid-column: 1; }
@@ -1014,8 +1097,8 @@ thead th.n { font-family: var(--ui); }
 // 只有中文、英文（别的语言封存了）
 export const MD_LANGS = ['zh', 'en'];
 const MT = {
-  zh: { html: '网页版', key: '关键数' },
-  en: { html: 'Web page', key: 'Key number' },
+  zh: { html: '网页版', key: '关键数', fig: '图' },
+  en: { html: 'Web page', key: 'Key number', fig: 'Figure' },
 };
 /** 网页头上指向 Markdown 副本的标签（只有 MD_LANGS） */
 const mdLink = (lang) => (MD_LANGS.includes(lang) ? ['<link rel="alternate" type="text/markdown" href="index.md">'] : []);
@@ -1031,7 +1114,7 @@ const tableMd = (t, p, lang) => {
   const out = [];
   for (const r of t.rows) {
     if (!isMark(r)) out.push(`- ${rowText(t, r, lang, cell)}`);
-    else if (r.length) out.push(...(out.length ? [''] : []), `${cell(r[0])}${colon(lang)}`);
+    else if (r.length) out.push(...(out.length ? [''] : []), `${cell(r[0])}${colon(lang).trimEnd()}`);
   }
   return out.join('\n');
 };
@@ -1039,7 +1122,19 @@ const tableMd = (t, p, lang) => {
 const groupMd = (lang, g, p) => [
   `## ${g.title}`,
   '',
-  ...g.items.flatMap((x) => [`### ${x.q}`, '', ...(x.key ? [`${MT[lang].key}${colon(lang)}${x.key}`, ''] : []), ...x.a.flatMap((a) => [isTable(a) ? tableMd(a, p, lang) : mdText(a, p), ''])]),
+  ...g.items.flatMap((x) => [
+    ...(x.subhead ? [`## ${x.subhead}`, ''] : []),
+    `### ${x.q}`, '',
+    ...(x.key ? [`${MT[lang].key}${colon(lang)}${x.key}`, ''] : []),
+    ...x.a.flatMap((a, i) => {
+      const step = x.fig?.steps?.[i - 1];
+      return [
+        ...(step ? [`**${step[1]}**`, ''] : []),
+        isTable(a) ? tableMd(a, p, lang) : mdText(a, p), '',
+        ...(i === 0 && x.fig?.alt ? [`${MT[lang].fig}${colon(lang)}${x.fig.alt}`, ''] : []),
+      ];
+    }),
+  ]),
 ];
 /** 游戏机制目录页的 Markdown 副本（tips/index.md）：标题、导语、网页版的网址，每组一节（组名、简介、这组的 Markdown 和网页的网址、问题列表）；没有分组页的语言写全部条目 */
 export function tipsMarkdown(lang) {

@@ -19,20 +19,33 @@ export function generatePositions(seed, targetCount) {
   return poses;
 }
 
-function collides(pts, x, y, z, minDist) {
-  const d2 = minDist * minDist;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i];
-    const dx = x - p[0], dy = y - p[1], dz = z - p[2];
-    if (dx * dx + dy * dy + dz * dz < d2) return true;
-  }
-  return false;
-}
-
 function randomPoses(seed, maxCount, minDist, minStepLen, maxStepLen, flatten) {
   const r = new DotNet35Random(seed);
   const num = r.nextDouble();
   const poses = [[0, 0, 0]];
+  // 漫步时只检查 x/z 相邻格里的点，最后仍用原来的三维 double 距离判断。
+  // 哈希冲突只会多查点，不会漏碰撞；随机数消耗、接受顺序和坐标完全不变。
+  const heads = new Int32Array(1024).fill(-1);
+  const next = new Int32Array(maxCount + 1);
+  const bucket = (x, z) => (x + z * 37) & 1023;
+  const insert = (i) => {
+    const p = poses[i];
+    const h = bucket(Math.floor(p[0] / minDist), Math.floor(p[2] / minDist));
+    next[i] = heads[h];
+    heads[h] = i;
+  };
+  insert(0);
+  const collides = (x, y, z) => {
+    const cx = Math.floor(x / minDist), cz = Math.floor(z / minDist);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+      for (let i = heads[bucket(gx, gz)]; i >= 0; i = next[i]) {
+        const p = poses[i];
+        const dx = x - p[0], dy = y - p[1], dz = z - p[2];
+        if (dx * dx + dy * dy + dz * dz < minDist * minDist) return true;
+      }
+    }
+    return false;
+  };
   const drunk = [];
   const walkers = Math.trunc(num * (8 - 6) + 6);
   for (let i = 0; i < walkers; i++) {
@@ -46,9 +59,10 @@ function randomPoses(seed, maxCount, minDist, minStepLen, maxStepLen, flatten) {
       if (d > 1.0 || d < 1e-8) continue;
       s = (s * (maxStepLen - minStepLen) + minDist) / Math.sqrt(d);
       const p = [x * s, y * s, z * s];
-      if (!collides(poses, p[0], p[1], p[2], minDist)) {
+      if (!collides(p[0], p[1], p[2])) {
         drunk.push(p);
         poses.push(p);
+        insert(poses.length - 1);
         if (poses.length < maxCount) break;
         return poses;
       }
@@ -69,9 +83,10 @@ function randomPoses(seed, maxCount, minDist, minStepLen, maxStepLen, flatten) {
         s = (s * (maxStepLen - minStepLen) + minDist) / Math.sqrt(d);
         const o = drunk[j];
         const p = [o[0] + x * s, o[1] + y * s, o[2] + z * s];
-        if (!collides(poses, p[0], p[1], p[2], minDist)) {
+        if (!collides(p[0], p[1], p[2])) {
           drunk[j] = p;
           poses.push(p);
+          insert(poses.length - 1);
           if (poses.length < maxCount) break;
           return poses;
         }

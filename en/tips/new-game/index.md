@@ -1,36 +1,36 @@
-# Dyson Sphere Program new game: seeds, resources, Dark Fog
+# Dyson Sphere Program: new game settings and your home system
 
-Which seed suits a beginner, what the resource multiplier changes, how to set the Dark Fog, where Unipolar Magnets and O-type stars are, and what the birth system has.
+Choose resource and Dark Fog settings, explore your home system and find ore. Then see how to finish with ordinary materials and which steps each rare resource can save.
 
 Web page: https://dspbp.com/en/tips/new-game/
 
 ## New game
 
-### What is a good seed for beginners?
-
-Key number: 10002100
-
-Look at three things: silicon, titanium and a giant in the home system; an O-type star and rare resources within 6 ly; a Neutron Star or Black Hole nearby.
-
-Example: seed 10002100, 64 stars, resource multiplier 1.
-
-Home system: you start on a Mariterra planet. It has no silicon or titanium, but the Lava and Maroonfrost planets in the same system have both. An Ice Giant gives Fire Ice and hydrogen.
-
-Within 6 ly: an O-type star at 3.4 ly (luminosity 2.15), good for a Dyson sphere. Grating Crystal, Kimberlite Ore, Fractal Silicon, Organic Crystal and Stalagmite Crystal are all within 6 ly, plus a sulfuric acid ocean.
-
-A Neutron Star at only 4.5 ly has Unipolar Magnets, needed for Plane Smelters and Particle Containers.
-
-Why 6 ly: Cosmic Exploration level 3 shows reserves within 6 ly, and nearby systems mean short ship trips.
-
-To search with your own conditions, use the [Seed Finder](https://dspbp.com/en/seed/). Rare resources are as the Seed Finder computes them; very rarely the game fails to place a vein.
-
 ### What does the resource multiplier change?
 
 The resource multiplier only changes how much ore there is. Stars, planets and which ores appear stay the same.
 
-The farther a system is from the birth star, the more ore it has: beyond 16 ly about 2.7 times the birth system, beyond 32 ly about 7 times (worked out from the game code).
+The farther a system is from the birth star, the more ore it has: beyond 16 ly about 2.7 times the birth system, beyond 32 ly about 7 times.
 
 At 0.1x (very scarce), Gas Giant output is multiplied by another 0.8.
+
+### How should a new player set Dark Fog?
+
+Do not want a war: turn off Enemy Forces. Want to fight them yourself but not be attacked: set Aggressiveness to Passive.
+
+Want to fight but afraid of it being hard: Aggressiveness Torpid, Initial Level 0, Initial Occupation 50%, Growth Speed 50%, all three factors 50%. Difficulty is about 0.31 (the default is 1).
+
+The lower the difficulty, the less the Metadata multiplier gains. Maxing out the difficulty adds another 100%.
+
+### What is in the birth system?
+
+The birth star is always a G-type star.
+
+There is one Gas Giant or Ice Giant, and the birth planet is its moon.
+
+The starting planet has no silicon or titanium veins. You can sometimes pick up a little Titanium Ore by gathering rocks.
+
+The only rare resources possible are Fire Ice (about 60% of seeds) and Stalagmite Crystal (about 1%). No other rare resources.
 
 ### What do the Dark Fog settings mean?
 
@@ -41,26 +41,6 @@ Aggressiveness has six levels. Dummy never attacks. Passive only fights back whe
 Initial Level 0 ~ 10: the level of nests and bases at the start. Initial Growth and Initial Occupation: how much the nests have grown at the start, and how many star systems already have nests. Max Density: the most space nests per star system.
 
 Growth Speed: how fast nests build and spread. Power Threat Factor and Combat Threat Factor: how much threat you add by using power and by fighting. Combat Experience Factor: how fast they gain experience when hit.
-
-### How should a new player set Dark Fog?
-
-Do not want a war: turn off Enemy Forces. Want to fight them yourself but not be attacked: set Aggressiveness to Passive.
-
-Want to fight but afraid of it being hard: Aggressiveness Torpid, Initial Level 0, Initial Occupation 50%, Growth Speed 50%, all three factors 50%. Difficulty is about 0.31 (the default is 1).
-
-The lower the difficulty, the less the Metadata multiplier gains. Maxing out the difficulty adds another 100%.
-
-### Which Dark Fog setting is hardest?
-
-Key number: 1 ~ 10
-
-Difficulty is 1 by default and 10 with everything maxed.
-
-Max out just one setting: Initial Level 10 or Combat Experience Factor 1000% is hardest, both 1.5. Next are Rampage, Power Threat Factor 1000% and Combat Threat Factor 1000%, all 1.375. Max Density 3x is 1.36 and Initial Occupation 200% is 1.27.
-
-Aggressiveness and the two threat factors multiply with each other. When they are raised together, Aggressiveness matters most: with everything maxed, dropping only Rampage back to Normal takes difficulty from 10 to 7.
-
-A warning pops up when difficulty goes above 6.
 
 ### What happens with Environmental Hazards on?
 
@@ -78,15 +58,31 @@ On by default: when the mecha walks or flies into trees, it knocks them down.
 
 When off, the mecha no longer breaks vegetation, and weapons do only one tenth of the damage to it. It does not change the Metadata multiplier.
 
-### What is in the birth system?
+### Which Dark Fog setting is hardest?
 
-The birth star is always a G-type star.
+Key number: 1 ~ 10
 
-There is one Gas Giant or Ice Giant, and the birth planet is its moon.
+Difficulty is 1 by default and 10 with everything maxed.
 
-The birth planet has no Silicon Ore or Titanium Ore.
+Max out just one setting: Initial Level 10 or Combat Experience Factor 1000% is hardest, both 1.5. Next are Rampage, Power Threat Factor 1000% and Combat Threat Factor 1000%, all 1.375. Max Density 3x is 1.36 and Initial Occupation 200% is 1.27.
 
-The only rare resources possible are Fire Ice (about 60% of seeds) and Stalagmite Crystal (about 1%). No other rare resources.
+Aggressiveness and the two threat factors multiply with each other. When they are raised together, Aggressiveness matters most: with everything maxed, dropping only Rampage back to Normal takes difficulty from 10 to 7.
+
+A warning pops up when difficulty goes above 6.
+
+### Why does the star map show Fire Ice when I can’t find a vein?
+
+Ice Giants also supply Fire Ice. Upgrade Cosmic Exploration to level 2 and check the planets in your home system on the star map.
+
+If the star map lists Fire Ice veins, place a Mining Machine on a vein. If it lists Fire Ice as a product of an Ice Giant, use the mecha or an Orbital Collector.
+
+For a first batch, approach the Ice Giant and wait for the mecha to switch from sailing to flying. Click “Manual Collecting Resources on Gas Giant”. Both Fire Ice and Hydrogen go into your inventory.
+
+For automatic collection, research Gas Giants Exploitation and place an Orbital Collector on the Ice Giant’s equator. Each collector costs an entire Interstellar Logistics Station to build.
+
+Power another Interstellar Logistics Station at home and add a vessel. Set Fire Ice to Remote Receiver and make sure the station includes Orbital Collectors.
+
+With 2 Fire Ice you get 2 Graphene and 1 Hydrogen. Keep the Hydrogen moving out. Without Fire Ice, use 3 Energetic Graphite and 1 Sulfuric Acid to make the same 2 Graphene.
 
 ### Where are Unipolar Magnets?
 
@@ -121,3 +117,50 @@ The chance of rare resources depends on star type: highest at Red Dwarfs (M-type
 The rocky planets of a White Dwarf always have Kimberlite Ore, Fractal Silicon and Grating Crystal.
 
 Organic Crystal only appears on ocean planets, so look at ordinary stars. There is none near White Dwarfs, Neutron Stars or Black Holes.
+
+### How do I finish in my home system with no rare resources?
+
+You can finish with enough ordinary ore. Make blue matrices from Magnetic Coils and Circuit Boards. Combine Hydrogen from oil refining with Energetic Graphite for red matrices. Store Refined Oil for Plastic, Organic Crystals and Sulfuric Acid. If either product backs up, the refinery stops.
+
+Upgrade Cosmic Exploration to level 2. Open the star map and look for Titanium Veins and Silicon Veins in your home system. Visit a planet with titanium first. For small amounts of silicon, smelt 10 Stone into 1 Silicon Ore.
+
+For yellow matrices, [bring back Titanium Ingots yourself](https://dspbp.com/en/tips/upgrades/#yellow-before-stations). Research Polymer Chemical Engineering. Make Organic Crystals from Plastic, Refined Oil and Water in a Chemical Plant. Research High-Strength Crystal, then add Titanium Ingots to make Titanium Crystals. Combine these with Diamonds smelted from Energetic Graphite.
+
+For purple matrices, make Sulfuric Acid from Refined Oil, Stone and Water. Add Energetic Graphite to make Graphene. Combine Graphene with Titanium Ingots for Carbon Nanotubes. Smelt High-purity Silicon into Crystal Silicon. Combine both parts with Plastic to make [Particle Broadband](https://dspbp.com/en/tips/recipes/#purple-no-rare), then add Processors.
+
+Green matrices take Graviton Lenses and Quantum Chips. Make Particle Containers from Electromagnetic Turbines, Copper Ingots and Graphene. Feed the containers, Iron Ingots and Deuterium into a Miniature Particle Collider. Combine the resulting Strange Matter with Diamonds to make Graviton Lenses.
+
+Turn some Hydrogen from oil refining into Deuterium in a collider. Use the rest with Titanium Crystals and Graphene to make Casimir Crystals. Add Titanium Glass to make Plane Filters, then combine those with Processors to make Quantum Chips.
+
+For white matrices, make Photon Combiners from Prisms and Circuit Boards, then add Graphene to make Solar Sails. [Launch the sails and collect Critical Photons](https://dspbp.com/en/tips/upgrades/#swarm-finish) in your home system. Use a collider to make Antimatter and combine it with all five colored matrices. Research “Mission Completed !” to finish.
+
+If Critical Photons come in slowly, [check the swarm’s power](https://dspbp.com/en/tips/dyson/#home-star-white). If ordinary ore runs low, [bring in more from nearby systems](https://dspbp.com/en/tips/upgrades/#early-rare-warp) to keep your existing lines running.
+
+If you have rare resources, check [which steps you can skip at each stage](https://dspbp.com/en/tips/new-game/#beginner-seed) and switch just the line that is short of materials.
+
+### What does each rare resource save on the way to white science?
+
+Follow the [ordinary route](https://dspbp.com/en/tips/new-game/#home-only-finish) for blue, red and your first yellow matrices. If your home system has Fire Ice or Stalagmite Crystal, you can use them for purple science. Once you reach purple science, [import other rare resources](https://dspbp.com/en/tips/upgrades/#early-rare-warp) to ease the shortage that is holding you up.
+
+Standard and rare recipes in research order, without Proliferator.
+
+Yellow matrices · Titanium Crystals and Diamonds:
+- Organic Crystal: Standard route Make Plastic, then combine it with Refined Oil and Water to make Organic Crystals, With this resource Mine the crystals directly. Each yellow matrix saves 5 Refined Oil and 2 Energetic Graphite. The Titanium Crystal still needs 3 Titanium Ingots
+- Kimberlite Ore: Standard route Smelt Coal into Energetic Graphite, then smelt that into Diamonds, With this resource Smelt 1 Kimberlite Ore directly into 2 Diamonds, enough for 2 yellow matrices. This also saves Coal when making Graviton Lenses
+
+Purple matrices · Particle Broadband and Processors:
+- Sulfuric acid ocean: Standard route Make Sulfuric Acid from Refined Oil, Stone and Water, then use it for Graphene, With this resource Draw acid with a Water Pump and skip the Chemical Plants that make acid. The same pumps can supply your Titanium Alloy line
+- Fire Ice: Standard route Use 3 Energetic Graphite and 1 Sulfuric Acid to make 2 Graphene, With this resource Use 2 Fire Ice for the same 2 Graphene and skip Sulfuric Acid. You also get 1 Hydrogen. Keep it moving out
+- Stalagmite Crystal: Standard route Each purple matrix needs 2 Carbon Nanotubes made from 3 Graphene and 1 Titanium Ingot, With this resource Feed 6 Stalagmite Crystals directly into a Chemical Plant for those 2 Carbon Nanotubes. You can skip Graphene entirely on this line
+- Fractal Silicon: Standard route For each purple matrix, smelt 2 High-purity Silicon into 2 Crystal Silicon, With this resource Make 2 Crystal Silicon from 1 Fractal Silicon in an Assembling Machine. You save 2 High-purity Silicon, but still need some for Processors
+
+2 green matrices need 1 Graviton Lens and 1 Quantum Chip:
+- Unipolar Magnet: Standard route For the lens, make 2 Particle Containers from Electromagnetic Turbines, Copper Ingots and Graphene, With this resource Use 20 Unipolar Magnets and 4 Copper Ingots. This saves 4 Electromagnetic Turbines and 4 Graphene
+- Grating Crystal: Standard route For the chip, use 2 Titanium Crystals to make 2 Casimir Crystals, With this resource Substitute 16 Grating Crystals for the Titanium Crystals. This saves 2 Organic Crystals and 6 Titanium Ingots. Graphene and Hydrogen usage stays the same
+
+White matrices · Solar Sails for Critical Photons:
+- Grating Crystal: Standard route For 2 Solar Sails, make 2 Prisms from 3 Glass, then add a Circuit Board to make a Photon Combiner, With this resource Use 1 Grating Crystal in place of the 2 Prisms. Skip both Glass smelting and Prism assembly. You still need the Circuit Board and Graphene
+
+Change just the step that is holding you up. For instance, if you have Stalagmite Crystal for Carbon Nanotubes, you can skip the search for Fire Ice or a sulfuric acid ocean for that line.
+
+The final white matrix recipe still takes all five colored matrices and Antimatter.

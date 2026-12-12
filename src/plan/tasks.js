@@ -1,12 +1,14 @@
 // 线程池里的一份活（网页的后台线程和命令行的 worker_threads 共用）：输入输出都能结构化克隆。
 //   { kind: 'search', calc, options, rounds }  跑搜索里指定的几轮退火 → searchRounds 的结果
 //   { kind: 'cands', calc, options, part, parts } 评估初始解的第 part 片（共 parts 片）→ evalCands 的结果（routeOptions.splitCands）
+//   { kind: 'neighbors', calc, source, ro, swaps, slide, station }  终盘骨架的局部换序或行内平移
 //   { kind: 'finish', cand, ctx }              一个候选的后处理 → finishOne 的结果（ctx.attachTry 拆开接站时可能是 { attachRetry: true }，见 finishOne）
 //   { kind: 'reroute', layout, ctx, other }    提前算的挑中时的第一次重走（planLineAsync 的 finishBatch）→ rerouteTail 的结果
 //   { kind: 'plan', calc, options }            整条产线单线程规划（基准、压力测试并行跑多条产线用）→ 去掉 graph 的 planLine 结果
 // 带 work: true 的（多线程驱动记工作量的账时，index.js 的 countedPool）回 { r: 上面的结果, w: 这份活干的（work.js 的 workSince） }
 //   { kind: 'engineStats' }                    这个线程搜索引擎的账（rust-engine.js 的 engineStats，量 Rust 版用）
 // 搜索引擎开成 Rust 时（engine.js），search、cands 交给 wasm（rust-engine.js），结果和 JS 的一样；跑不了的退回 JS
+import { carveGroup } from './carve.js';
 import { buildGraph } from './graph.js';
 import { searchRounds, evalCands, exactKey } from './place.js';
 import { finishOne, rerouteTail, planLine } from './index.js';
@@ -44,6 +46,7 @@ export function runTask(task) {
 function jsTask(task) {
   if (task.kind === 'search') return searchRounds(graphOf(task.calc), task.options, task.rounds);
   if (task.kind === 'cands') return evalCands(graphOf(task.calc), task.options, task.part, task.parts);
+  if (task.kind === 'neighbors') return carveGroup(graphOf(task.calc), task);
   if (task.kind === 'finish') return finishOne(task.cand, task.ctx);
   if (task.kind === 'reroute') return rerouteTail(task);
   if (task.kind === 'plan') {

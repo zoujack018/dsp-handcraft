@@ -236,6 +236,91 @@ function probe(start, startDir, ec, ex, ey, ez, lastDir, W, H, maxLevel, G, ig, 
   WORK.probePushes += ne;
   return verdict;
 }
+
+/**
+ * 中间过线同一对出口要试许多列。由出口 e 一次估到一排目标（y=row），只算价，不出路。
+ * 与 probe 同样用 25 倍整数。目标的 other 是另一侧的代价下界。只保证两侧合计不超过
+ * limit 的走法都算在内，超过的不必求准。D 是调用方复用的工作区，状态编号同 pathfind0。
+ * along 是从块内向线外走的方向。往外送时顺着走，往里收时从终点倒着走。
+ */
+export function midCosts(G, e, row, along, forward, targets, limit, D) {
+  const { W, H, maxLevel, solid, ground, belts } = G;
+  const plane = W * H;
+  const size = W * (maxLevel + 1);
+  // h(x,y,z) = 25 |y-row| + min(25 |x-t.x| + 100 |z-t.z| + t.other)。
+  // 先在目标行沿 x、z 各来回扫一次。走一步 h 最多变这一步的基本代价。
+  const h = new Int32Array(size).fill(limit + 1);
+  for (const t of targets) h[t.z * W + t.x] = Math.min(h[t.z * W + t.x], t.other);
+  for (let a = 0; a < size; a += W) {
+    for (let i = a + 1; i < a + W; i++) h[i] = Math.min(h[i], h[i - 1] + 25);
+    for (let i = a + W - 2; i >= a; i--) h[i] = Math.min(h[i], h[i + 1] + 25);
+  }
+  for (let i = W; i < size; i++) h[i] = Math.min(h[i], h[i - W] + 100);
+  for (let i = size - W - 1; i >= 0; i--) h[i] = Math.min(h[i], h[i + W] + 100);
+
+  const prices = new Int32Array(size).fill(limit + 1);
+  D.fill(limit + 1, 0, 10 * H * size);
+  // 0..6 层时 f = g + h 一步涨 0..200。只在估价里用桶，不改变出路的堆和出堆预算。
+  const buckets = Array.from({ length: 256 }, () => []);
+  const start = ((e.z * plane + e.y * W + e.x) * 5 + (forward ? e.dir : 4)) * 2;
+  let f = h[e.z * W + e.x] + 25 * Math.abs(e.y - row);
+  D[start] = 0;
+  buckets[f & 255].push(start);
+  let live = 1;
+  for (; live && f <= limit; f++) {
+    const q = buckets[f & 255];
+    while (q.length) {
+      const state = q.pop();
+      live--;
+      const g = D[state];
+      const lifted = state & 1;
+      const d = (state >> 1) % 5;
+      const c = ((state >> 1) - d) / 5;
+      const z = Math.floor(c / plane);
+      const xy = c - z * plane;
+      const y = Math.floor(xy / W);
+      const x = xy - y * W;
+      if (g + h[z * W + x] + 25 * Math.abs(y - row) !== f) continue;
+      if (y === row) {
+        // 正走最后升降必须顺着 along 出去。倒走回到原起点，接上原 startDir
+        // 的反方向 along，不能掉头，刚升降过不能转弯，别的转弯补上起点转弯费。
+        if (d === 4 || (lifted ? d === along : forward || d !== (along ^ 1))) {
+          const price = g + (!forward && d < 4 && d !== along ? 25 * TURN : 0);
+          const i = z * W + x;
+          if (price < prices[i]) prices[i] = price;
+        }
+      }
+      for (let m = 0; m < 6; m++) {
+        let nx = x, ny = y, nz = z;
+        let ng = g + 100;
+        if (m < 4) {
+          if (d < 4 && (m === (d ^ 1) || (lifted && d !== m))) continue;
+          // 倒走的第一段水平路没有终点转弯费。若先升降过，则原 endDir 限制它的方向。
+          if (!forward && d === 4 && lifted && e.dir < 4 && m !== (e.dir ^ 1)) continue;
+          nx += DIRS[m][0];
+          ny += DIRS[m][1];
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          ng = g + 25 + 3 * z + (d < 4 && d !== m ? 25 * TURN : 0);
+        } else {
+          nz += m === 4 ? 1 : -1;
+          if (nz < 0 || nz > maxLevel) continue;
+        }
+        const nxy = ny * W + nx;
+        const nc = nz * plane + nxy;
+        if (solid[nxy] || belts[nc] || (!nz && ground[nxy])) continue;
+        const ns = nc * 10 + (m < 4 ? 2 * m : 2 * d + 1);
+        if (ng >= D[ns]) continue;
+        const nf = ng + h[nz * W + nx] + 25 * Math.abs(ny - row);
+        if (nf > limit) continue;
+        D[ns] = ng;
+        buckets[nf & 255].push(ns);
+        live++;
+      }
+    }
+  }
+  return targets.map((t) => prices[t.z * W + t.x]);
+}
+
 /** 哪些终点（连同走进去的方向、网格大小）A* 已经耗完过预算：再找它们时先预判（只影响速度） */
 const spent = new Set();
 const spentKey = (end, endDir, W, H, maxLevel) => `${end[0]},${end[1]},${end[2]},${endDir},${W},${H},${maxLevel}`;
@@ -637,38 +722,47 @@ function heurContext(G, own) {
 const HRING = 128; // 一步最多 100，环形桶数要比它大
 const HINF = 0x7fffffff;
 const HK = (1 - 1e-9) / 25; // 换回寻路的代价，乘 (1 − 1e-9) 盖住浮点舍入
-let hqC = new Int32Array(1 << 16);
-let hqD = new Int32Array(1 << 16);
-let hqN = new Int32Array(1 << 16);
-const hqHead = new Int32Array(HRING);
+// 每个终点留一份反向搜索的进度。只求到 A* 刚问的格，不把整张网格都算完。
+// 桶内是单链表，出队的槽立即回收，内存随队列峰值增长。
 function heurTable(ec) {
   const got = heurCtx.tables.get(ec);
   if (got) return got;
-  const { W, H, maxLevel, plane, free } = heurCtx;
-  const D = new Int32Array(plane * (maxLevel + 1)).fill(HINF);
-  hqHead.fill(-1);
-  let C = hqC;
-  let Q = hqD;
-  let NX = hqN;
+  const { free } = heurCtx;
+  const D = new Int32Array(free.length).fill(HINF);
   D[ec] = 0;
-  C[0] = ec;
-  Q[0] = 0;
-  NX[0] = -1;
-  hqHead[0] = 0;
-  let ne = 1;
-  let live = 1;
-  let cur = 0;
-  while (live) {
+  const head = new Int32Array(HRING);
+  head[0] = 1;
+  const q = new Int32Array(3 * 512); // 每槽：格、距离、下一槽。0 号槽表示空
+  q[3] = ec;
+  const t = { D, head, q, cur: 0, live: 1, spare: 0, size: 2 };
+  heurCtx.tables.set(ec, t);
+  WORK.heurTable++;
+  return t;
+}
+
+// 停在 cur 桶时，距离更小的格已全部展开，边权严格为正，所以 D <= cur 的值已是
+// 完整反向最短路的最终值（包括只记距离、不入队的被挡格）。没到的格接着算。
+function extendHeur(t, want) {
+  const { W, H, maxLevel, plane, free } = heurCtx;
+  const { D, head } = t;
+  let { q, cur, live, spare, size } = t;
+  let pops = 0;
+  // 一步代价必须小于环长，才可用 cur 判定。超出时按原法跑完整张。
+  const partial = 25 + 3 * maxLevel < HRING;
+  while (live && (!partial || D[want] > cur)) {
     const b = cur & (HRING - 1);
-    const e = hqHead[b];
-    if (e < 0) {
+    const e = head[b];
+    if (!e) {
       cur++;
       continue;
     }
-    hqHead[b] = NX[e];
+    head[b] = q[3 * e + 2];
+    q[3 * e + 2] = spare;
+    spare = e;
     live--;
-    const c = C[e];
-    const d = Q[e];
+    pops++;
+    const c = q[3 * e];
+    const d = q[3 * e + 1];
     if (d !== D[c]) continue;
     const z = (c / plane) | 0;
     const c2 = c - z * plane;
@@ -706,29 +800,31 @@ function heurTable(ec) {
       if (nd >= D[u]) continue;
       D[u] = nd;
       if (!free[u]) continue;
-      if (ne === C.length) {
-        const g2 = (a) => {
-          const b2 = new Int32Array(a.length * 2);
-          b2.set(a);
-          return b2;
-        };
-        hqC = C = g2(C);
-        hqD = Q = g2(Q);
-        hqN = NX = g2(NX);
+      let i = spare;
+      if (i) spare = q[3 * i + 2];
+      else {
+        i = size++;
+        if (3 * i === q.length) {
+          const big = new Int32Array(q.length * 2);
+          big.set(q);
+          q = big;
+        }
       }
       const bb = nd & (HRING - 1);
-      C[ne] = u;
-      Q[ne] = nd;
-      NX[ne] = hqHead[bb];
-      hqHead[bb] = ne;
-      ne++;
+      q[3 * i] = u;
+      q[3 * i + 1] = nd;
+      q[3 * i + 2] = head[bb];
+      head[bb] = i;
       live++;
     }
   }
-  heurCtx.tables.set(ec, D);
-  WORK.heurTable++;
-  WORK.heurPops += ne;
-  return D;
+  WORK.heurPops += pops;
+  t.cur = live ? cur : HINF;
+  t.live = live;
+  t.spare = spare;
+  t.size = size;
+  t.q = q;
+  return D[want];
 }
 
 /**
@@ -796,8 +892,9 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
   const [sx0, sy0, sz0] = start;
   const startIn = Number.isInteger(sx0) && Number.isInteger(sy0) && Number.isInteger(sz0) && sx0 >= 0 && sy0 >= 0 && sz0 >= 0 && sx0 < W && sy0 < H && sz0 <= maxLevel;
   if (ec < 0 || !startIn || !(startDir >= 0 && startDir <= 4)) return null;
-  const Ht = heurTable(ec);
-  const hs0 = Ht[sz0 * plane + sy0 * W + sx0];
+  const table = heurTable(ec);
+  const Ht = table.D;
+  const hs0 = extendHeur(table, sz0 * plane + sy0 * W + sx0);
   if (hs0 === HINF) return null;
   if (hs0 * HK >= cut + 1e-6) return CUT;
   ensure(plane * (maxLevel + 1) * 10);
@@ -914,7 +1011,7 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
       }
       const nc = nz * plane + nc2;
       if (nc !== ec && (solid[nc2] || (belts[nc] && !(ig !== null && ig.has(nc))) || (!nz && ground[nc2]) || (av !== null && av.has(nc)))) continue;
-      const hn = Ht[nc];
+      const hn = Ht[nc] <= table.cur ? Ht[nc] : extendHeur(table, nc);
       if (hn === HINF) continue;
       const i = (nc * 5 + nd) * 2 + nl;
       const g = qg + cost;
