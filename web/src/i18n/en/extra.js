@@ -547,6 +547,8 @@ export default {
   '目标': 'Target',
   // 页面最下面的反馈
   '反馈问题': 'Report a problem',
+  '问题修复记录': 'Recent fixes',
+  '读档后分拣器断开': 'Sorter links lost on load',
   '排不出来、贴进游戏不对、页面出错，或者有想要的功能，写在这里发给作者。': "Line won't lay out, blueprint wrong in the game, something broken on the page, or a feature you'd like? Write it here and it goes to the author.",
   '遇到了什么问题？怎么操作时出现的？': 'What went wrong, and what were you doing when it happened?',
   '附带设备信息（浏览器、系统、处理器核数、内存、屏幕大小）': 'Include device info (browser, OS, CPU cores, memory, screen size)',
