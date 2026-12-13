@@ -26,6 +26,7 @@ import { narrowestEW, latZone, widestEW } from '../gamedata.js';
 import { TEMPLATE } from './template.js';
 import { compact, collisions } from './compact.js';
 import { isRestack } from '../rules/restack.js';
+import { checkSorterPorts } from '../rules/sorter.js';
 
 const ST = 2104;
 const FRAC = 2314;
@@ -429,6 +430,7 @@ export function checkArray(str, { zone = null, power = null } = {}) {
   const warnings = [];
   const err = (m) => errors.length < 100 && errors.push(m);
   B.forEach((b, i) => {
+    if (b.itemId >= 2011 && b.itemId <= 2014) checkSorterPorts(b, err);
     if (b.index !== i) err(`建筑 ${i} 的 index 为 ${b.index}`);
     for (const k of ['outputObjIdx', 'inputObjIdx']) if (b[k] < -1 || b[k] >= B.length) err(`建筑 ${i} 的 ${k}=${b[k]} 越界`);
   });

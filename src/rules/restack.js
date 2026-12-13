@@ -1,6 +1,7 @@
 // 反着放的集装分拣器当集装机用（game-rules 第 80 条）：两头架在同一条带上，从下游那节取、退一格放回上游那节，路过的货补叠到科技给的层数，
 // 进多少出多少。只有集装分拣器会叠；长 1 格的最好。用户 2026/12/13 贴过，能贴。
 import { PILE_SORTER_TECH } from '../gamedata.js';
+import { SORTER_PORTS } from './sorter.js';
 
 const SORTER = 2014;
 const PILER = 2040;
@@ -20,7 +21,7 @@ export function restackSorter(index, pick, put) {
   const yaw = (Math.round((Math.atan2(b.x - a.x, b.y - a.y) * 2) / Math.PI) * 90 + 360) % 360;
   return {
     index, areaIndex: put.areaIndex ?? 0, localOffset: [{ ...a }, { ...b }], yaw: [yaw, yaw], tilt: 0, pitch: 0, tilt2: 0, pitch2: 0, itemId: SORTER, modelIndex: MODEL,
-    inputObjIdx: pick.index, outputObjIdx: put.index, outputToSlot: -1, inputFromSlot: -1, outputFromSlot: 15, inputToSlot: 14, outputOffset: 0, inputOffset: 0,
+    inputObjIdx: pick.index, outputObjIdx: put.index, outputToSlot: -1, inputFromSlot: -1, ...SORTER_PORTS, outputOffset: 0, inputOffset: 0,
     recipeId: 0, filterId: 0, parameters: { length: 1 },
   };
 }

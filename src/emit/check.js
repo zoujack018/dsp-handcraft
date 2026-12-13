@@ -10,6 +10,7 @@ import { POWER, powerReach, beltHitsPower, inDiskBand, padByYaw } from '../rules
 import { slopesCross } from '../rules/belts.js';
 import { PILER_OVER, beltHitsPiler } from '../rules/piler.js';
 import { isRestack } from '../rules/restack.js';
+import { checkSorterPorts } from '../rules/sorter.js';
 import { COATER_HEADROOM, beltHitsCoater } from '../rules/coater.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 
@@ -1030,6 +1031,7 @@ export function checkBlueprint(str, opt = {}) {
   const steepSorters = []; // 赤道上不超过 24°、东西向最窄的格上会超过的
   const closeSorters = []; // 赤道上够长、东西向最窄的格上跨不够的（sorterSpan）
   for (const s of sorters) {
+    checkSorterPorts(s, err);
     const [p0, p1] = s.localOffset;
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;

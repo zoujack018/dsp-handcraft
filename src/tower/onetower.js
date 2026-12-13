@@ -16,7 +16,7 @@
 // 南 6/7/8 在 x = −1/0/+1，东 9/10/11 在 y = −1/0/+1。用户的两张原图都用了南北两侧的口，位置和这张表一样。
 import { toStr } from '../vendor/codec/parser.js';
 import { recipe as recipeOf, recipesProducing, item, factory, SPRAY_LEVELS, PILE_SORTER_TECH, slotPoint, powerApart, powerCells, substationPad, powerHugs, STATION_CLEAR, STATION_EW, SUBSTATION_GAP, SUBSTATION_EW, latZone, widestEW, LAT_ZONE_KEYS, GAME_BOXES, LEVEL_M, BELT_BALL, CELL_M, STATION_GAP, STATION_GAP_PLS, EXTRA_MODELS, GAME_VERSION } from '../gamedata.js';
-import { SORTER_SPEED } from '../rules/sorter.js';
+import { SORTER_PORTS, SORTER_SPEED } from '../rules/sorter.js';
 import { pileOnce, slotsOf } from '../plan/piling.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { latitudeClashes } from '../emit/latitude.js';
@@ -1679,14 +1679,14 @@ function emit(best, ctx) {
   // 喷涂机
   for (const c of d.coaters) add(Object.assign(fresh(COATER, c.x, c.y, 0, 90), { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 }));
   // 分拣器
-  const sorterId = o.sorter;
+  const addSorter = () => add(Object.assign(fresh(o.sorter, 0, 0), SORTER_PORTS));
   for (const s of d.sorters) {
     const f = factoryAt.get(`${s.cx},${s.cy}`);
     if (!f) continue; // 被配电站顶掉的那台
     const bt = beltAt.get(`${s.cx + s.off},${s.beltY},0`);
     if (!bt) throw new Error(`一塔一物：(${s.cx + s.off},${s.beltY}) 没有带子`);
     const pt = slotAt(g, s.side, s.off);
-    const so = add(fresh(sorterId, 0, 0));
+    const so = addSorter();
     const beltPt = { x: s.cx + pt.dx, y: s.beltY, z: 0 };
     const edgePt = { x: s.cx + pt.dx, y: s.cy + pt.dy, z: 0 };
     if (s.role === 'in') {
@@ -1707,7 +1707,7 @@ function emit(best, ctx) {
     if (!f) continue;
     const list = chainInto(t.cells, t.merge);
     if (!list) throw new Error(`一塔一物：(${t.merge[0]},${t.merge[1]}) 没有带子`);
-    const so = add(fresh(sorterId, 0, 0));
+    const so = addSorter();
     const bt = list.find((b) => b.localOffset[0].y === Math.round(t.put[1])) ?? list[0];
     so.localOffset = [{ x: t.pick[0], y: t.pick[1], z: 0 }, { x: t.put[0], y: t.put[1], z: 0 }];
     Object.assign(so, { inputObjIdx: f.index, inputFromSlot: t.slot, outputObjIdx: bt.index, outputToSlot: -1, filterId: t.item, yaw: [90, 90], parameters: { length: t.len } });

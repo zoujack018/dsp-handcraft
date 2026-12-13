@@ -7,3 +7,14 @@ export const SORTER_SPEED = {
   2013: { 1: 360, 2: 180, 3: 120 }, // 极速分拣器
   2014: { 1: 600, 2: 300, 3: 150 }, // 集装分拣器
 };
+
+// 分拣器自身的端口。工厂槽位和带子端的 -1 另写在 inputFromSlot / outputToSlot。
+// BlueprintUtils 按这两个口导出。建造时扫全部 16 口，FactorySystem.Import 读档只核对 0、1 口，
+// 如果误用叠层的 14、15 口，空的 1 号口会把原本有效的取货目标清零。
+export const SORTER_PORTS = { inputToSlot: 1, outputFromSlot: 0 };
+
+export function checkSorterPorts(s, err) {
+  if (s.inputToSlot !== SORTER_PORTS.inputToSlot || s.outputFromSlot !== SORTER_PORTS.outputFromSlot) {
+    err(`分拣器 ${s.index} 自身端口错误（取 ${s.inputToSlot}、放 ${s.outputFromSlot}），应从 1 号口取、0 号口放，读档后可能断开`);
+  }
+}
