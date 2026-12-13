@@ -728,7 +728,9 @@ function tipsCatalogPage(lang) {
     script: LANG_MENU + CAT_FIT,
   });
 }
-/** 一组一页（/tips/<组>/）：页头、样式同一整页，h1 是这组的 pageTitle、导语是 pageDescription，分组按钮链到各组的页（这一组选中），左边目录只列这一组的问题（标题是组名和条数），正文是这一组的条目，页底上一组、下一组，再接提问框 */
+/** 左边目录里一条叫什么：一行放不下的在数据里另写了短名（nav），别的就是原问题去掉问号；正文的标题一直是整句 */
+export const tocName = (x) => x.nav ?? x.q.replace(/[？?]$/, '');
+/** 一组一页（/tips/<组>/）：页头、样式同一整页，h1 是这组的 pageTitle、导语是 pageDescription，分组按钮链到各组的页（这一组选中），左边目录只列这一组的问题（标题是图标、组名和条数；短名见 tocName，数据里 part 是从这一条起的小组名，只在目录里出），正文是这一组的条目，页底上一组、下一组，再接提问框 */
 function tipsGroupPage(lang, gid) {
   const t = TIPS[lang];
   const i = TIPS_GROUPS.indexOf(gid);
@@ -749,9 +751,9 @@ function tipsGroupPage(lang, gid) {
     chips: [['../', sx.all, tipItems(lang).length, false], ...t.groups.map((x) => [`../${x.id}/`, x.title, x.items.length, x.id === gid])],
     body: [
       '<div class="shell body">',
-      `<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title">${esc(g.title)}<small>${g.items.length}</small></h2>`,
-      `<ul>${g.items.map((x) => (x.subhead ? `<li class="toc-h">${esc(x.subhead)}</li>` : '') +
-        `<li><a href="#${x.id}">${esc(x.q)}</a></li>`).join('')}</ul>`,
+      `<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="${up}icons/${GROUP_ICONS[g.id]}.png" alt="" width="20" height="20">${esc(g.title)}<small>${g.items.length}</small></h2>`,
+      `<ul>${g.items.map((x) => (x.part || x.subhead ? `<li class="toc-h">${esc(x.part || x.subhead)}</li>` : '') +
+        `<li><a href="#${x.id}">${esc(tocName(x))}</a></li>`).join('')}</ul>`,
       '</nav>',
       '<main>',
       `<section id="${g.id}">`,
@@ -973,7 +975,7 @@ const TIPS_DARK = `:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f
   --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
   --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }`;
 // 游戏机制目录页、分组页多出来的样式：选中的分组按钮；页底上一组、下一组是上下两条线夹住的一行，左右两半一样宽（同表的三线）；目录页每组一节，组名下面一项一行，行间细线。
-// 左边目录（TIPS_CSS 的 .toc）一行一项，左边一条细线当尺，读到的那条换成强调色的竖条
+// 左边目录（底子是 TIPS_CSS 的 .toc）一条一行，几条一小组：小组名小一号灰字，组里一条细线当尺，读到的那条字和竖条换成强调色；一屏放不下时上下边淡出（up、down 由 TIPS_SPY 加）
 // 目录页格子（main.cat）：每排一样高（grid-auto-rows: 1fr，取最高那排），「全部 N 条 →」贴格子底边，几栏都对齐（用户 12/11：英文问题有长有短，格子要一样大）
 // 窄屏分组栏只占一行。进入分组时，只横向移动分组栏，保留问题锚点的纵向位置。
 const SCROLL_TOPIC = "(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();";
@@ -987,7 +989,17 @@ footer .links { flex-wrap: wrap; }
 }
 .chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
 .chips a[aria-current] small { color: inherit; opacity: 0.7; }
-.toc li.toc-h { margin: 20px 0 6px; padding-left: 14px; }
+.toc { --up: 0px; --down: 0px; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
+.toc.up { --up: 48px; }
+.toc.down { --down: 48px; }
+.toc h2 { align-items: center; margin-bottom: 12px; font-size: 15px; }
+.toc h2 img { flex: none; }
+.toc ul { box-shadow: none; }
+.toc li + li { margin-top: 0; }
+.toc li.toc-h { margin: 16px 0 2px; font-size: 12px; line-height: 20px; font-weight: 400; color: var(--text-3); }
+.toc li.toc-h:first-child { margin-top: 0; }
+.toc li a { padding: 3px 0 3px 14px; border-left: 0; box-shadow: inset 1px 0 var(--line-2); text-spacing-trim: trim-start; transition: color 0.15s; }
+.toc li a[aria-current] { color: var(--accent-ink); box-shadow: inset 2px 0 var(--accent); }
 section > h2.subhead { margin-top: 32px; }
 .pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
 .pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
@@ -1016,10 +1028,11 @@ main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid
 @media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
 @media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
 `;
-// 目录里标出正读到的那条（aria-current）：取视口上部最后一个越过的问题标题
+// 目录里标出正读到的那条（aria-current）：取最后一个越过视口顶上 60 像素的问题标题（点目录时标题停在 24，线放低了短答案会标成下一条）；翻到页底时放宽到半屏，最后一条也标得到
 const TIPS_SPY =
   "(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});" +
-  "var cur=null;function upd(){var id=null;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<160)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;" +
+  "var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();" +
+  "var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;" +
   "if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}" +
   "addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();";
 // 顶栏手动点过深浅色的（dsphc-theme）照它，同 web/index.template.html

@@ -328,6 +328,7 @@ export const TIPS = {
         items: [
           {
             id: 'seed-resource-multiplier',
+            part: '第一次开档',
             q: '资源倍率改了什么？',
             a: [
               '资源倍率只改矿有多少。恒星、行星、哪里有什么矿都不变。',
@@ -356,12 +357,68 @@ export const TIPS = {
           },
           {
             id: 'df-settings',
+            part: '黑雾和其他设置',
             q: '黑雾设置各项是什么意思？',
             a: [
               '新游戏默认开着「敌对势力」，关掉就没有黑雾。开局定好以后整局不能再改，只有攻击性能用黑雾通讯器花元数据调。',
               '攻击性六档：活靶子永不攻击；被动只在你打它时还手；消极、正常、敏锐、狂暴会主动进攻，档位越高威胁满得越快、来得越勤。',
-              '初始等级 0~10：巢穴和基地开局几级。初始生长、初始占领：开局巢穴长了多少、有多少星系已经有巢穴。最大黑雾密度：每个星系最多几个太空巢穴。',
+              '初始等级决定巢穴和基地开局几级（0~10 级）。初始生长情况决定开局巢穴长到哪一步。初始占领情况影响开局有多少星系有巢穴。最大黑雾密度既影响每个星系能有几个巢穴，也影响开局出现巢穴的机会。',
               '黑雾生长速度：巢穴造东西和扩散有多快。电力威胁系数、战斗威胁系数：你用电、打它各涨多少威胁。战斗经验系数：它挨打涨经验有多快。',
+            ],
+          },
+          {
+            id: 'df-quiet-start',
+            q: '想保留黑雾，怎么让出生星系开局没有巢穴？',
+            nav: '出生星系不要巢穴',
+            a: [
+              '开着「敌对势力」，把「初始占领情况」调到最低的 1%。开局只有黑洞星系有太空巢穴，出生星系里连地面基地也没有。',
+              '如果只想让母星地面空着，保留默认的 100% 初始占领，把「初始生长情况」调到 0%。出生星系有太空巢穴，但开局还没派中继站去建基地。',
+              '两种开局以后都可能出现地面基地。外来的[火种](new-game/#df-spread)能在空星系建巢，巢穴会派中继站到行星上建基地。',
+            ],
+          },
+          {
+            id: 'df-home-odds',
+            q: '初始占领调到 50%，出生星系有多大机会出现巢穴？',
+            nav: '出生星系有巢穴的几率',
+            a: [
+              '「最大黑雾密度」保持默认的 1 倍，约有三成机会。把密度拉到 2 倍，初始占领仍是 50%，出生星系就一定有巢穴。',
+              '出生星系开局有太空巢穴的比例',
+              {
+                head: ['最大黑雾密度', '占领 25%', '占领 50%'],
+                rows: [
+                  ['1 倍', '13.9%', '29.3%'],
+                  ['1.5 倍', '21.6%', '64.6%'],
+                  ['2 倍', '29.4%', '100%'],
+                  ['2.5 倍', '64.6%', '100%'],
+                  ['3 倍', '100%', '100%'],
+                ],
+              },
+              '每档用同一批 10 万个出生星系模拟。初始占领调到 75% 或更高，任何密度下出生星系都至少有一个巢穴。',
+            ],
+          },
+          {
+            id: 'df-spread',
+            q: '初始占领 100%，为什么还有空星系？黑雾多久会传过去？',
+            nav: '黑雾多久传到空星系',
+            a: [
+              '100% 是默认档。游戏给每个星系分别生成巢穴，有的星系一个也没有。最大黑雾密度 1 倍时，64 个星系里平均约 35 个开局有巢穴。',
+              '各档开局有巢穴的星系数',
+              {
+                head: ['初始占领情况', '平均星系数（个）'],
+                rows: [
+                  ['占领 1%', '1'],
+                  ['占领 25%', '10.5'],
+                  ['占领 50%', '19.9'],
+                  ['占领 75%', '28.5'],
+                  ['占领 100%', '34.6'],
+                  ['占领 150%', '41.8'],
+                  ['占领 200%', '49.1'],
+                ],
+              },
+              '每档用同一批 1000 个星区模拟，每个星区 64 颗恒星，最大黑雾密度 1 倍。初始占领拉到 200% 也可能有空星系。',
+              '黑雾靠[火种](dark-fog/#df-tinder)跨星系建巢。火种以每秒 1200 米巡航，飞 1 光年要 33 分 20 秒。只算巡航，3 光年约 1 小时 40 分钟，6 光年约 3 小时 20 分钟。',
+              '黑雾没有固定的扩张时间表。巢穴造出火种后，要先给它装满物质和能量。之后每颗火种每 30 分钟尝试出发一次。全星区没有火种在飞时，每次有 6.25% 的机会选目的地，选中的未必是最近的星系。',
+              '在飞的火种越多，下一颗越难出发。默认生长速度下，有一颗在飞时，下一颗每次的机会降到约 4.38%。调低「黑雾生长速度」会拖慢火种生产，火种的巡航速度不变。',
             ],
           },
           {
@@ -395,6 +452,7 @@ export const TIPS = {
           },
           {
             id: 'solid-vs-orbital-ice',
+            part: '找矿找星',
             q: '星图上有可燃冰，为什么找不到矿脉？',
             a: [
               '冰巨星也出可燃冰。把「宇宙探索」升到 2 级，在星图里看母星系哪颗行星有可燃冰。',
@@ -439,7 +497,9 @@ export const TIPS = {
           },
           {
             id: 'home-only-finish',
+            part: '通关路线',
             q: '不出母星系、不采珍奇，怎么做白糖通关？',
+            nav: '不出母星系怎么通关',
             a: [
               '普通矿够用就能通关。先用磁线圈和电路板做蓝糖。炼油出的氢配高能石墨做红糖，精炼油接储液罐，留给塑料、有机晶体和硫酸。两种产物哪种堆满了，炼油都会停。',
               '把「宇宙探索」升到 2 级，打开星图，在母星系找钛矿脉和硅矿脉。先去有钛的行星。前期只缺一点硅，可以用 10 个石矿炼 1 个硅石。',
@@ -455,6 +515,7 @@ export const TIPS = {
           {
             id: 'beginner-seed',
             q: '和普通通关比，八种珍奇分别能省掉哪些步骤？',
+            nav: '八种珍奇能省哪些步骤',
             a: [
               '蓝糖、红糖和第一批黄糖先照[普通路线](new-game/#home-only-finish)做。母星系如果有可燃冰或刺笋结晶，做紫糖时就能用。其他珍奇可以在紫糖阶段[从别的星系运回来](upgrades/#early-rare-warp)，再换掉最缺料的那一步。',
               '按通关顺序对比普通配方和珍奇配方，都不喷增产剂。',
@@ -490,6 +551,7 @@ export const TIPS = {
         items: [
           {
             id: 'early-power',
+            part: '刚开始',
             key: '2.16 MW',
             q: '前期发电用什么？',
             a: [
@@ -562,6 +624,7 @@ export const TIPS = {
           },
           {
             id: 'mecha-fuel',
+            part: '机甲、黑雾和物流站',
             key: '12 倍',
             q: '机甲烧什么燃料最好？',
             a: [
@@ -617,6 +680,7 @@ export const TIPS = {
           },
           {
             id: 'fly-to-planet',
+            part: '去别的星球',
             q: '怎么飞到别的星球？',
             a: [
               '「驱动引擎」1 级能低空飞行，2 级能进太空。',
@@ -652,7 +716,9 @@ export const TIPS = {
           },
           {
             id: 'sorter-disconnect-on-load',
+            part: '再往后',
             q: '读档后分拣器显示红色断开，怎么查是哪一头断了？',
+            nav: '读档后分拣器断在哪头',
             a: [
               '点开分拣器看状态。即使供电正常，分拣器也可能找不到取货或放货的目标。',
               '「输入端失效」看取货那头，「输出端失效」看放货那头。「连接失效」表示两头都断了。',
@@ -708,6 +774,7 @@ export const TIPS = {
           {
             id: 'mecha-replace-fuel',
             q: '机甲提前换燃料，没烧完的能量去哪了？',
+            nav: '提前换燃料会浪费吗',
             a: [
               '点「清除残余进度」，正在烧的那根燃料棒剩下的能量就没了。已经充进机甲核心的能量会保留。',
               '只把新燃料放进燃料仓，当前这根会继续烧。空手时，如果下一份燃料和当前的种类或喷涂等级不同，才会显示清除按钮。',
@@ -827,6 +894,7 @@ export const TIPS = {
         items: [
           {
             id: 'upgrades-first',
+            part: '先升哪些',
             q: '新手先点哪几个升级？',
             a: [
               '批量建造 1 级：有它才能用蓝图。',
@@ -857,7 +925,9 @@ export const TIPS = {
           },
           {
             id: 'tech-implicit-prereq',
+            part: '研究和解锁',
             q: '升级科技上一级研究完了，下一级为什么还是点不了？',
+            nav: '下一级升级为什么点不了',
             a: [
               '是缺「机甲核心」。机甲那几项升级的后几级，都要机甲核心先到某一级。科技树上不画这条连线，但选中这项科技时会有一行「需要 [ … ]」，里面是机甲核心的图标和等级。',
               '机甲核心不用先研究完：先把它排进研究队列，再排这项升级，就能加进去。',
@@ -882,6 +952,7 @@ export const TIPS = {
             id: 'mecha-research',
             key: '300 kW',
             q: '机甲自己研究科技时，材料从哪扣、多快、耗多少能量？',
+            nav: '机甲自己研究的消耗',
             a: [
               '机甲和研究站一起研究队列里当前那项，材料从背包里拿。开关是「手动研究（伊卡洛斯）」里的「消耗背包中的物品」，新档默认开。',
               '研究站正在做矩阵科技时，机甲也会把背包里的矩阵拿去一起研究。它一次拿够这项剩下要的全部；换到别的科技时不退，关掉开关或队列空了才退回背包，背包满了退不下的掉在地上。',
@@ -903,7 +974,9 @@ export const TIPS = {
           },
           {
             id: 'yellow-before-stations',
+            part: '通关路上',
             q: '还没解锁星际物流站，做黄糖的钛怎么运回来？',
+            nav: '没有星际站，怎么运钛',
             a: [
               '第一趟自己飞，用背包装钛块。建议带回 8 格，共 800 个，连造站和造船的钛也够了。',
               '先把「机甲核心」和「驱动引擎」都升到 2 级，就能[飞到别的行星](basics/#fly-to-planet)。把「宇宙探索」升到 2 级，打开星图，在母星系找一颗有钛矿脉的行星。',
@@ -917,6 +990,7 @@ export const TIPS = {
           {
             id: 'early-rare-warp',
             q: '还没做出绿糖，怎么从别的星系运回硫酸和有机晶体？',
+            nav: '没有绿糖，怎么跨星系运料',
             a: [
               '黄糖阶段就能研究「引力波折射」，用 1 个引力透镜做 1 个空间翘曲器。到了紫糖阶段，机甲和运输船都能解锁曲速。',
               '把「机甲核心」和「驱动引擎」都升到 4 级，就能[自己开曲速](basics/#interstellar-flight)。每开一次用 1 个翘曲器，记得留够回程的。',
@@ -939,6 +1013,7 @@ export const TIPS = {
           },
           {
             id: 'mecha-shield-full-energy',
+            part: '要花多少',
             q: '机甲护盾完全充满需要多少能量？',
             a: [
               '护盾充能会把核心能量转进护盾。从空充满，累计消耗的核心能量等于该级的护盾容量。',
@@ -967,6 +1042,7 @@ export const TIPS = {
             id: 'infinite-tech-matrix-cost',
             key: '研究速度 +8000/级',
             q: '无限级的升级科技，越往后要多少宇宙矩阵？',
+            nav: '无限级要多少宇宙矩阵',
             a: [
               '无限级的升级只要宇宙矩阵，最高 10000 级。升到第 10 级、第 20 级那一级要几个：',
               {
@@ -993,6 +1069,7 @@ export const TIPS = {
           {
             id: 'tech-buyout-cost',
             q: '用元数据买一项科技要花多少？研究了一半再买会便宜吗？',
+            nav: '用元数据买科技要多少',
             a: [
               '按矩阵一个换一个：这项还差多少个矩阵，就花多少个同种矩阵的元数据，研究了一半再买只付剩下的一半。比如「高效电浆控制」要 50 个电磁矩阵，买它花 50 个电磁矩阵的元数据，研究到一半再买是 25 个。',
               '开局那几项交物品的科技是定价，只收电磁矩阵的元数据：',
@@ -1029,6 +1106,7 @@ export const TIPS = {
         items: [
           {
             id: 'power-range',
+            part: '供电范围和电量',
             key: '8 / 21 格',
             q: '电力感应塔、配电站供多远？',
             a: [
@@ -1039,6 +1117,7 @@ export const TIPS = {
           {
             id: 'wireless-power-use',
             q: '无线输电塔怎么用？能给工厂供电吗？',
+            nav: '无线输电塔怎么用',
             a: [
               '无线输电塔主要用来远距离输电和给机甲充电。它也能给工厂供电，但范围很小，面板上标的供电半径只有 6 米。',
               '面板上的「连接长度」45 米，指的是两座无线输电塔之间能隔多远。塔本身不发电，建在能连上已有电网的地方就会自动接线。',
@@ -1072,6 +1151,7 @@ export const TIPS = {
             id: 'geothermal-placement',
             key: '1.3 / 6 倍',
             q: '地热发电站能放哪？放哪发电最多？',
+            nav: '地热发电站放哪',
             a: [
               '只有两种地方能放：熔岩星球的岩浆上，和黑雾地面基地被打掉后留下的坑（地核钻井）上。别处会提示「需要建在熔岩上」。',
               '熔岩上：发电是基础的 0.1~1.3 倍。周围越低洼越多；旁边有高地、铺了地基会变少。附近有黑雾建筑也会变少，贴着它就不发电。',
@@ -1119,6 +1199,7 @@ export const TIPS = {
           },
           {
             id: 'thermal-power',
+            part: '火电和燃料',
             key: '2.16 MW',
             q: '好燃料能多发电吗？',
             a: ['不能。一台火力发电厂的功率是固定的，燃料只决定能烧多久；物品说明里的「发电加成」只对机甲有用。只有燃料本身喷了增产剂，发电功率才会提高（Mk.III 加 25%）。'],
@@ -1126,6 +1207,7 @@ export const TIPS = {
           {
             id: 'thermal-fuel-chain',
             q: '火电厂串联喂燃料，为什么前面有煤，后面却拿不到？',
+            nav: '火电串联，后面没煤',
             a: [
               '分拣器可以从前一台火力发电厂取燃料，送给后一台，但前一台会留住最后 5 个燃料，不给分拣器取走。',
               '前一台存着 5 个或更少时，即使看起来还有煤，后一台也拿不到；补到超过 5 个，才能继续往后传。',
@@ -1179,6 +1261,7 @@ export const TIPS = {
           },
           {
             id: 'wind-spacing',
+            part: '风机和接线',
             key: '10.5 m',
             q: '风机最近能挨多近？',
             a: [
@@ -1218,6 +1301,7 @@ export const TIPS = {
           },
           {
             id: 'luminosity',
+            part: '后期供电',
             key: '360 kW × %',
             q: '光度和光能利用率有什么区别？',
             a: [
@@ -1248,6 +1332,7 @@ export const TIPS = {
           {
             "id": "fractionator-power",
             "q": "分馏塔为什么会比标的 0.72 MW 更耗电？",
+            "nav": "分馏塔为什么更耗电",
             "a": [
               "0.72 MW 是基础工作功率。氢叠得越多、塔内进料越足，处理得越快，耗电也越高；增产剂还会进一步提高耗电。",
               "持续满负荷处理氢时，单台分馏塔的耗电：",
@@ -1294,7 +1379,9 @@ export const TIPS = {
         items: [
           {
             id: 'belt-pickup',
+            part: '传送带和分拣器',
             q: '怎么把传送带上的东西拿进背包？能一直拿吗？',
+            nav: '把带上的东西拿进背包',
             a: [
               '先把手里的东西放回背包。靠近传送带，鼠标指向有货的那一节，按住 Ctrl 再按住鼠标左键。货物经过这里就会进背包，松开就停。',
               '也可以左键点击传送带，打开面板。按住面板里显示货物的格子，就能连续拿。',
@@ -1370,6 +1457,7 @@ export const TIPS = {
           },
           {
             id: 'splitter-even',
+            part: '分流、测速和连接',
             key: '轮流',
             q: '四向分流器每个口分到的一样多吗？',
             a: [
@@ -1392,6 +1480,7 @@ export const TIPS = {
           {
             id: 'traffic-monitor',
             q: '怎么测一条产线每分钟能送出多少成品？',
+            nav: '怎么测产线每分钟产量',
             fig: {
               steps: [
                 ['monitor-rate', '先测一分钟的出货量', '面板右上角的「每分钟流量」为 28.0。'],
@@ -1423,6 +1512,7 @@ export const TIPS = {
           },
           {
             id: 'piler',
+            part: '集装和叠货',
             key: '1 → 2 → 4',
             q: '集装机能叠到 4 层吗？',
             a: [
@@ -1494,6 +1584,7 @@ export const TIPS = {
           },
           {
             id: 'belt-max-height',
+            part: '抬高的极限',
             key: '8 ~ 48 层',
             q: '传送带最高能抬到第几层？',
             a: [
@@ -1519,6 +1610,7 @@ export const TIPS = {
             id: 'belt-max-slope',
             key: '39°',
             q: '传送带最陡能多陡？怎样才能竖直往上走？',
+            nav: '传送带最陡能多陡',
             a: [
               '研究「超级磁场发生器」前有坡度上限，研究后就没有了，带子能竖直往上走。它的前置是「磁悬浮」，用电磁矩阵和能量矩阵。',
               '没研究时：手拉带子最陡约 39°，水平走 1 米最多升 0.8 米；贴蓝图更严，约 37°。按蓝图的格子算，手拉大约每格升 0.75 层，贴蓝图约 0.7 层，一格升一层就太陡了。',
@@ -1536,6 +1628,7 @@ export const TIPS = {
         items: [
           {
             id: 'recipe-rate',
+            part: '产量和台数',
             key: '× 1.5',
             q: '怎么算一台机器每分钟出多少？',
             a: [
@@ -1634,6 +1727,7 @@ export const TIPS = {
           },
           {
             id: 'ore-depleted',
+            part: '缺矿和副产氢',
             q: '矿挖光了怎么办？',
             a: [
               '一个矿点采到 0 就消失，采矿机盖住的其他矿点照样采，全没了才停。设置里能选什么时候弹矿脉枯竭的警告。',
@@ -1645,6 +1739,7 @@ export const TIPS = {
           {
             id: 'reform-refining-hydrogen',
             q: '精炼油不够，氢却堵满了，怎么用重整精炼处理余氢？',
+            nav: '精炼油不够，氢却堵满',
             a: [
               '一台原油精炼厂做「等离子精炼」，把精炼油和氢都送给另一台做「重整精炼」，再给第二台送煤矿。',
               '两台满速、不喷增产剂，每分钟用 30 个原油和 15 个煤矿，出 45 个精炼油，刚好用完这条线新产的氢。',
@@ -1656,6 +1751,7 @@ export const TIPS = {
           {
             id: 'graphene-hydrogen-sink',
             q: '用可燃冰做石墨烯，副产氢总堵线，送到哪儿用得快？',
+            nav: '石墨烯的副产氢送哪',
             a: [
               '优先送去做卡西米尔晶体。不喷增产剂时，两种配方每做 1 个晶体，都要 2 个石墨烯和 12 个氢。',
               '用可燃冰做这 2 个石墨烯，只副产 1 个氢。每做 1 个晶体，还能消耗其他产线的 11 个氢。',
@@ -1667,6 +1763,7 @@ export const TIPS = {
           {
             id: 'purple-no-rare',
             q: '做紫糖时，刺笋结晶和分形硅石各能省掉哪一步？',
+            nav: '紫糖用珍奇能省哪步',
             a: [
               '刺笋结晶能替掉碳纳米管用的石墨烯和钛块。分形硅石能替掉晶格硅用的高纯硅块。只有一种珍奇也能单独换。',
               '做 1 个粒子宽带，碳纳米管和晶格硅各要 2 个。',
@@ -1683,6 +1780,7 @@ export const TIPS = {
           },
           {
             id: 'fractionator',
+            part: '重氢',
             key: '2%',
             q: '一座分馏塔能出多少重氢？',
             a: [
@@ -1704,6 +1802,7 @@ export const TIPS = {
           {
             id: 'deuterium-cost',
             q: '做重氢，分馏塔和微型粒子对撞机哪个更省氢、更省电？',
+            nav: '重氢用分馏塔还是对撞机',
             a: [
               '分馏塔更省氢。每做 1 个重氢，分馏塔只用掉 1 个氢，微型粒子对撞机要用 2 个。把分馏塔流出的氢接回入口，就能反复用。',
               '用黄带，分馏塔每做 1 个重氢更费电，因为同样开一分钟，产量更低。氢不集装、不喷增产剂时，黄带、绿带、蓝带跑满，塔的工作功率都是 0.72 MW，每分钟都用 43.2 MJ。',
@@ -1736,6 +1835,7 @@ export const TIPS = {
           {
             id: 'deuterium-orbit',
             q: '有了轨道采集器，还值得自己分馏重氢吗？',
+            nav: '有轨道采集器还要分馏吗',
             a: [
               '只缺重氢，先从气态巨星运。采集量够用，就不用再拿工厂里的氢做重氢。',
               '轨道采集器里的氢存满了，重氢照样采。只运重氢就行，不必把氢也运回来。',
@@ -1745,7 +1845,9 @@ export const TIPS = {
           },
           {
             id: 'oil-rate-over-time',
+            part: '油井、矿脉和总量',
             q: '油井一直抽，多久产量减半？停抽会恢复吗？',
+            nav: '油井多久产量减半',
             a: [
               '资源倍率 1 倍、没升「矿物利用」、供电充足时，连续抽约 12 小时，出油速度就会减半。停抽后不再下降，也不会恢复。',
               '一口油井从每秒 1.6 个原油降到最低要多久',
@@ -1790,6 +1892,7 @@ export const TIPS = {
           {
             "id": "vein-utilization-zero",
             "q": "「矿物利用」升到多少级，采矿才完全不扣储量？",
+            "nav": "采矿不扣储量要几级",
             "a": [
               "390 级。有限资源的存档里，升到这一级后，采矿机和大型采矿机采出矿石不再扣矿脉储量。",
               "不用为了继续开矿等到 390 级。此前每升一级，矿石消耗就比上一级少 6%，同一片矿能用得越来越久。",
@@ -2021,6 +2124,7 @@ export const TIPS = {
         items: [
           {
             id: 'proliferator',
+            part: '怎么喷、怎么选',
             key: '12 / 24 / 60',
             q: '增产剂要怎么喷才有效？',
             a: [
@@ -2052,6 +2156,7 @@ export const TIPS = {
             id: 'spray-usage',
             key: '75 次',
             q: '一个增产剂能喷几个？整条产线每分钟要用多少？',
+            nav: '一个增产剂能喷几个',
             a: [
               '把每分钟要喷的原料个数加起来，再除以一个增产剂能喷的次数。一叠 4 个算 4 次。已经喷过同级或更高级的货，经过时不再计数。',
               '一个增产剂能喷多少个物品',
@@ -2100,7 +2205,9 @@ export const TIPS = {
           },
           {
             "id": "sprayer-low-power",
+            "part": "喷涂机和混喷",
             "q": "喷涂机里有增产剂，为什么带上的货还是会漏喷？",
+            "nav": "有增产剂，货却漏喷",
             "a": [
               "先看喷涂机所在电网的供电满足率。缺电会让喷涂变慢，传送带却照常走，有些货就来不及喷。",
               "供电满足率降到 10% 或更低时，喷涂机完全不喷；稍高于 10% 也只是开始工作，满带仍可能漏喷。",
@@ -2120,6 +2227,7 @@ export const TIPS = {
           {
             id: 'spray-mixed-input',
             q: '喷过和没喷的同种原料混进工厂，增产效果怎么算？',
+            nav: '喷过和没喷的混着用',
             a: [
               '同种原料混在机器里，会把喷涂效果平均，不会先挑喷过的用。混入没喷的会降档，但不一定立刻失效。',
               '每轮开工时，按机器里这类原料的全部库存判断：',
@@ -2157,6 +2265,7 @@ export const TIPS = {
           },
           {
             id: 'spray-fuel',
+            part: '还能喷什么',
             q: '燃料喷增产剂有用吗？',
             a: [
               '能增产的燃料（煤、精炼油、氢、氘核燃料棒等）喷了，发电功率多 12.5%、20%、25%，烧得一样快。',
@@ -2184,6 +2293,7 @@ export const TIPS = {
           {
             id: 'handcraft-proliferator',
             q: '手搓时用了喷过的原料，增产剂效果怎么算？',
+            nav: '手搓用喷过的原料',
             a: [
               '没有加成。手搓不会因为原料喷过增产剂而更快，也不会多出产品，仍按原配方消耗和产出。',
               '原料投入手搓队列时就不再保留喷涂。想利用这份增产剂，应把原料交给工厂加工。',
@@ -2194,6 +2304,7 @@ export const TIPS = {
           {
             "id": "exchanger-proliferator",
             "q": "蓄电器喷增产剂后，能量枢纽充放电快多少？",
+            "nav": "喷蓄电器，充放电快多少",
             "a": [
               "喷涂会让能量枢纽充放电更快，蓄电器能存的总电量不变。",
               "各级增产剂对充放电功率的提升：",
@@ -2232,8 +2343,10 @@ export const TIPS = {
         items: [
           {
             id: 'station-no-sorters',
+            part: '先跑起来',
             key: '12 个站口',
             q: '物流站有货，为什么传送带不出货？需要分拣器吗？',
+            nav: '有货，传送带却不出',
             fig: { shot: 'output-picker', alt: '物流站出站口的筛选菜单选中了 #2 硅石。最下方是「无」，#6 是翘曲器。' },
             a: [
               '物流站靠传送带直接出货，不用分拣器。先看带子方向是否从站里往外，再看这个出口选了哪一格。选「无」会停掉这个口的出货。',
@@ -2270,6 +2383,7 @@ export const TIPS = {
           },
           {
             id: 'station-storage',
+            part: '容量、用电和管理',
             key: '5 × 10000',
             q: '物流站每格能存多少？',
             a: [
@@ -2335,6 +2449,7 @@ export const TIPS = {
           },
           {
             id: 'tank-and-distributor',
+            part: '储物仓、储液罐和配送器',
             q: '储液罐、物流配送器怎么接？',
             a: ['储液罐不用分拣器，传送带直接接在罐的四边；罐叠起来时，带子只接最下面那个。物流配送器放在储物仓顶上（叠了几层就放在最上面那个上），管的是下面那叠仓。'],
           },
@@ -2378,6 +2493,7 @@ export const TIPS = {
           {
             "id": "storage-limit-delivery",
             "q": "储物仓设了储存上限，为什么配送器回收的货还能放进去？",
+            "nav": "设了上限还在收货",
             "a": [
               "从机甲回收物品时，物流配送器不受储物仓储存上限的限制。只要仓里还有能放这件物品的空位，回收的货就能占用那些限用格。",
               "配送器之间正常调货则会检查接收仓的储存上限，不能把这两种情况混在一起。",
@@ -2406,6 +2522,7 @@ export const TIPS = {
           },
           {
             id: 'interstellar-warp',
+            part: '跨星系',
             q: '去别的星系还要什么？',
             a: [
               '研究「引力波折射」才能造空间翘曲器：1 个引力透镜做 1 个。',
@@ -2434,6 +2551,7 @@ export const TIPS = {
           {
             id: 'station-warper-refill',
             q: '星际物流站设成「仓储」的翘曲器，为什么数量还会减少？',
+            nav: '翘曲器为什么变少',
             a: [
               '普通货物格里的空间翘曲器会自动补进本站的翘曲器专用格。货物格里的数量减少，不一定是运输船已经用掉了，先看看专用格。',
               '研究「运输船引擎」4 级后才有这项补货。专用格最多放 50 个，没满就会继续从货物格里拿，直到补满或货物格用完。',
@@ -2444,7 +2562,9 @@ export const TIPS = {
           },
           {
             id: 'holo-beacon',
+            part: '全息信标',
             q: '全息信标怎么用？怎么给工厂做标记？',
+            nav: '全息信标怎么用',
             fig: {
               steps: [
                 ['beacon-new', '给工厂起名', '新放置的信标名为「全息信标 #2」，「待办事项」为空。'],
@@ -2465,6 +2585,7 @@ export const TIPS = {
           {
             id: 'beacon-monitor',
             q: '怎么让全息信标在产线断货时变色？',
+            nav: '断货时让信标变色',
             fig: {
               steps: [
                 ['beacon-linked', '把监测器和信标连起来', '全息信标面板的 IP 栏填了 199。'],
@@ -2481,6 +2602,7 @@ export const TIPS = {
           },
           {
             id: 'station-output-stack',
+            part: '出货、配对和间距',
             key: '1 ~ 4 层',
             q: '物流站往带上出货能叠几层？',
             fig: { shot: 'stack', alt: '「输出货物集装数量」设为 4，出站传送带上的货物最多叠 4 层。' },
@@ -2514,6 +2636,7 @@ export const TIPS = {
           {
             id: 'dedicated-route',
             q: '怎么让两座星际站只互相送货？四种配对怎么选？',
+            nav: '只让两座站互送',
             fig: {
               steps: [
                 ['pair', '先设置点对点', '点对点区域提示「需要命名物流站」，已匹配 0。'],
@@ -2550,7 +2673,9 @@ export const TIPS = {
           },
           {
             id: 'carrier-engine-drones',
+            part: '派机派船',
             q: '「运输船引擎」每升一级，物流运输机快多少？',
+            nav: '运输机每级快多少',
             a: [
               '它让运输机飞得更快、起降更快，一趟来回的时间变短，同样多的运输机每分钟能多跑几趟。一趟装多少不变，那要升「运输机舱扩容」。',
               '飞行速度：开局每秒 8 米，1~6 级分别是 9.6、11.2、13.6、16、19.2、22.4 米，6 级是开局的 2.8 倍。7 级起不限级数，每级再加 4 米。',
@@ -2571,6 +2696,7 @@ export const TIPS = {
             id: 'drone-supplier-order',
             key: '轮流',
             q: '好几座站供应同一样东西，运输机先从哪座拿？',
+            nav: '运输机先从哪座拿',
             a: [
               '不挑最近的，也不看谁存货多。在「运输机最远路程」以内，远的站照样会被拿。',
               '每座站把配得上的站排成一张表，大致按建站先后排。派机时从上次停下的地方往后看，第一对能送的就派一架，下次从下一对接着看。',
@@ -2599,7 +2725,9 @@ export const TIPS = {
         items: [
           {
             id: 'where-silicon-titanium-oil',
+            part: '行星',
             q: '缺硅、缺钛、缺原油，该去哪种星球找？',
+            nav: '缺硅、缺钛、缺原油去哪找',
             a: [
               '每种星球带哪些矿大体是固定的。出生星球地中海没有硅矿脉和钛矿脉。气态巨星、冰巨星上没有矿。',
               '原油只有海洋类星球有，别的星球都没有。三种矿去哪找：',
@@ -2672,6 +2800,7 @@ export const TIPS = {
           },
           {
             id: 'planet-zones',
+            part: '恒星和星系',
             q: '离恒星远近决定什么？',
             a: [
               '离恒星近的热：多是熔岩、火山灰，也有干旱荒漠、戈壁这类热沙漠。',
@@ -2800,6 +2929,7 @@ export const TIPS = {
         items: [
           {
             id: 'defense-plan',
+            part: '搭防御',
             q: '怎么搭一套防御？',
             a: [
               '先看黑雾基地在哪个方向，在那一侧离工厂远一点摆炮塔。',
@@ -2854,8 +2984,10 @@ export const TIPS = {
           },
           {
             id: 'auto-reconstruct',
+            part: '建筑被打掉',
             key: '1 ~ 30 个/秒',
             q: '被黑雾打掉的建筑，怎样才会自己重建？',
+            nav: '被打掉的建筑怎么重建',
             a: [
               '要先研究「自动标记重建」。建筑被打掉后原地留下虚影，配方等设置都还在；研究了这项，机甲和战场分析基站才会把它标出来，让无人机照着建回去。没研究时无人机不管它。',
               '每秒标几个，看「自动标记重建」几级，先标近的：',
@@ -2879,6 +3011,7 @@ export const TIPS = {
             id: 'destroyed-items',
             key: '50%',
             q: '建筑被黑雾打掉了，里面的东西能剩多少？',
+            nav: '被打掉后，东西剩多少',
             a: [
               '只剩一部分，掉在地上。被打掉不像拆除，东西不回背包。',
               '物流站：每格货掉 40%~60%。停在站里的运输机、运输船、翘曲器也这样掉。',
@@ -2889,8 +3022,10 @@ export const TIPS = {
           },
           {
             id: 'df-base-regrow',
+            part: '清基地和休战',
             key: '2 分钟',
             q: '打掉的黑雾地面基地，怎样才不会长回来？',
+            nav: '怎么让基地不长回来',
             a: [
               '要把坑填平才算除掉。打掉核心后原地留下一个坑（地核钻井），坑不会自己消失，基地其实还在。',
               '不填就会长回来：基地上方的中继站约 2 分钟后给坑灌物质，够了核心就升回地面。周围什么都没了也一样，以后飞来的中继站还会接管这个坑。',
@@ -2951,6 +3086,7 @@ export const TIPS = {
           },
           {
             id: 'df-level',
+            part: '等级和火力',
             key: '最高 30 级',
             q: '黑雾等级怎么涨？',
             a: [
@@ -2963,6 +3099,7 @@ export const TIPS = {
             id: 'mecha-fleets',
             key: '8 × 12',
             q: '机甲能带几队战斗机？每队几个位？',
+            nav: '机甲能带几队战斗机',
             a: [
               '地面、太空各最多 8 队，每队 12 个位。开局一队都没有，全靠科技加。',
               '研究「原型机」给 1 队地面编队，研究「护卫舰」给 1 队太空编队，每队 4 个位。再升「地面编队扩容」「太空编队扩容」加位、加队，各 7 级升满。',
@@ -2974,6 +3111,7 @@ export const TIPS = {
           {
             id: 'turret-supernova',
             q: '炮塔的「超新星」模式能持续多久，结束后会怎样？',
+            nav: '「超新星」能持续多久',
             a: [
               '超新星先蓄能，再进入 5 秒爆发，短时间内大幅增强火力。爆发结束后恢复普通射击，还要等冷却结束才能再次开启。',
               '一次超新星的三个阶段：',
@@ -3038,6 +3176,7 @@ export const TIPS = {
           },
           {
             id: 'df-drops',
+            part: '掉落',
             key: '3 / 12 / 15 / 18 / 21 / 24 级',
             q: '黑雾材料几级开始掉？',
             a: [
@@ -3088,6 +3227,7 @@ export const TIPS = {
           },
           {
             id: 'df-hidden-tech',
+            part: '黑雾科技和材料',
             q: '黑雾科技怎么才显示？',
             a: [
               '数字模拟计算、物质重组、负熵递归、高密度可控湮灭、黑雾引力透镜是隐藏科技，要的黑雾材料到手才显示。',
@@ -3166,6 +3306,7 @@ export const TIPS = {
               '没有。火种是黑雾太空巢穴造的飞船，用来去别的星系建新巢穴，或者让被打掉的巢穴复活。',
               '它没有武器，不打你，也不会落到星球上。',
               '它有 18000 血（等级越高越多），机甲和太空舰队都能把它打下来。在路上被打掉，它就到不了。',
+              '在星图上把鼠标停在飞行中的火种上，看「来自」和「前往」。如果显示「最快」，那是机甲飞到火种当前位置的预计用时。[火种飞到目的地](new-game/#df-spread)每光年要约 33 分钟。',
               '火种快到一个你有建筑的星系时，会弹出「火种将抵达星系」。',
             ],
           },
@@ -3179,6 +3320,7 @@ export const TIPS = {
         items: [
           {
             id: 'sail-life',
+            part: '太阳帆和壳面',
             q: '太阳帆为什么会消失？',
             a: [
               '太阳帆有寿命，到时间就消失。寿命看「太阳帆寿命」科技，当前寿命写在太阳帆的物品说明里。',
@@ -3225,6 +3367,7 @@ export const TIPS = {
             id: 'dyson-power-per-part',
             key: '36 / 96 / 15 kW',
             q: '一张太阳帆、一枚火箭、一格壳面各发多少电？',
+            nav: '帆、火箭、壳面各发多少电',
             a: [
               '下面都是光度 1 的数，实际再乘恒星的光度。',
               '太阳帆：在轨道上每张 36 kW。',
@@ -3245,6 +3388,7 @@ export const TIPS = {
           },
           {
             id: 'ray-receiver',
+            part: '射线接收站和光子',
             key: '6 / 12',
             q: '射线接收站出多少光子？',
             a: [
@@ -3271,6 +3415,7 @@ export const TIPS = {
             id: 'ray-receiver-eta',
             key: '9 级',
             q: '射线接收站效率多少？射线传输效率要升几级？',
+            nav: '射线接收站效率多少',
             a: [
               '没升级时，刚建好 30%；一直满强度约 20 分钟预热满，到 58%。',
               '「射线传输效率」升到 9 级、预热满，才过 85%（约 86%）。这项科技不封顶，越升越高。',
@@ -3282,6 +3427,7 @@ export const TIPS = {
           {
             id: 'home-star-white',
             q: '附近没有 O 型星，留在母星系做白糖，慢在哪一步？',
+            nav: '没有 O 型星，白糖慢在哪',
             a: [
               '同样多的太阳帆，恒星光度低，戴森云发的电就少。电不够时，射线接收站出临界光子慢，做白糖就会缺反物质。',
               '1000 张在轨太阳帆的发电量。',
@@ -3300,6 +3446,7 @@ export const TIPS = {
           {
             id: 'receiver-full-lens',
             q: '临界光子堆满了，引力透镜为什么还在消耗？',
+            nav: '光子满了还在耗透镜',
             a: [
               '射线接收站存满 20 个临界光子就暂停生产，透镜的使用时间照常走。',
               '一个引力透镜用 10 分钟。时间一到，站里还有透镜就会接着用下一个。黑雾引力透镜也一样。',
@@ -3308,7 +3455,9 @@ export const TIPS = {
           },
           {
             id: 'shell-remove-sails',
+            part: '拆壳和卡顿',
             q: '拆掉一块铺满的戴森球壳面，能收回多少太阳帆？',
+            nav: '拆壳面能收回多少帆',
             a: [
               '单独拆掉一块铺满的壳面，铺上去的太阳帆有一半回到戴森云。背包里不会收到太阳帆。',
               '比如这块壳面有 1000 个已建成细胞点，拆掉后就有 500 张太阳帆回到戴森云。',
@@ -3335,6 +3484,7 @@ export const TIPS = {
         items: [
           {
             id: 'ach-lost',
+            part: '元数据和成就资格',
             q: '什么情况下整个存档拿不到成就？',
             a: [
               '变成沙盒模式：新建时选了沙盒、机甲被打坏后点「以沙盒模式继续」、读档时勾了「启用沙盒模式工具」。变了就回不去。',
@@ -3402,8 +3552,10 @@ export const TIPS = {
           },
           {
             id: 'ach-dozen-veins',
+            part: '采矿和供电成就',
             key: '12 x',
             q: '「一打矿物」去哪找密集的矿堆，怎么用一台采矿机圈住 12 个矿点？',
+            nav: '「一打矿物」怎么拿',
             fig: {
               id: 'miner-fan',
               caption: '已经圈够 12 个，机身却被矿点挡住时，才用地基腾位置。',
@@ -3425,6 +3577,7 @@ export const TIPS = {
             id: 'ach-wind',
             key: '60 MW',
             q: '「没有煤？放心，有风力涡轮机」要几台？',
+            nav: '风力涡轮机成就要几台',
             a: [
               '在母星建满 200 台风力涡轮机就够了。母星的风能利用率是 100%，每台 300 kW，合起来正好 60 MW。工厂用不完这些电也能拿成就。',
               '想一次铺好，打开[蓝图生成器的 60 MW 风电阵列](../?s=60r2wind)。链接已选好「消耗」里的「风力涡轮机」，把「风能利用率」改成这颗星球的数值，再点「生成蓝图」。',
@@ -3450,6 +3603,7 @@ export const TIPS = {
             id: 'ach-solar',
             key: '180 MW',
             q: '「太阳能板，真香！」怎么铺能少用板子？',
+            nav: '太阳能成就怎么省板子',
             a: [
               '把太阳能板集中铺在一片，让它们同时晒足太阳。同一颗星球上的太阳能板同时能发 180 MW 就够了，分在几个电网也算，工厂用多少电都行。',
               '先看星球信息，挑一颗「地轴倾角」接近 0° 的。如果「光能利用率」是 100%，在赤道附近铺 20 排，每排 25 块。等到当地正午，500 块就能一起发满。',
@@ -3478,6 +3632,7 @@ export const TIPS = {
             id: 'ach-exchanger',
             key: '300 MW',
             q: '「南水北调，西电东输」要几台能量枢纽？',
+            nav: '「南水北调」要几台枢纽',
             a: [
               '在同一颗星球上放 6 台。不喷增产剂时，每台能量枢纽的放电功率上限是 54 MW。5 台只有 270 MW，6 台就有 324 MW，够拿成就。',
               '先备好 6 个「蓄电器（满）」。手头只有空的，就在电力有富余的电网上把一台枢纽设为「充电」，放入空蓄电器，充满后取出。',
@@ -3490,6 +3645,7 @@ export const TIPS = {
           },
           {
             id: 'ach-difficulty',
+            part: '难度、时机和顺序',
             key: '6 个',
             q: '哪些成就要 1.0 难度？',
             a: [
@@ -3514,6 +3670,7 @@ export const TIPS = {
             id: 'ach-rare-after-finish',
             key: '每种 10 个',
             q: '「外星矿物保护法」和「宇宙珍奇，收集完毕！」怎么在同一局拿？',
+            nav: '两个珍奇成就同局拿',
             a: [
               '先按[普通路线](new-game/#home-only-finish)通关。研究完「任务完成 !」，等「外星矿物保护法」亮了，再继续这局，用机甲去挖稀有矿脉。',
               '通关前，从稀有矿脉挖出哪怕 1 个，也会错过「外星矿物保护法」。手采、机器采都算，拆掉机器也没用。去[冰巨星采可燃冰](new-game/#solid-vs-orbital-ice)、从硫酸海抽硫酸、砍树拿有机晶体都安全。',
@@ -3536,6 +3693,7 @@ export const TIPS = {
             id: 'ach-reform-sequence',
             key: '8 万格',
             q: '「环境保护大师」「精卫填海」「死星计划」怎么安排顺序才不白铺？',
+            nav: '三个地基成就的顺序',
             a: [
               '想一局拿齐，先在星图上找一颗类型写着「水世界」的行星。先不消耗地基通关，等「环境保护大师」亮了，再去这颗星球铺地基。没有水世界也能在其他岩质行星做「死星计划」，但拿不到「精卫填海」。',
               '通关前可以先生产地基。贴蓝图时取消勾选「粘贴蓝图中的地基」，也别点「自动补充地基支撑」。黑雾基地留下的坑可以直接盖[地热发电站](power/#geothermal-placement)，别用地基填。',
@@ -3687,7 +3845,9 @@ export const TIPS = {
         items: [
           {
             id: 'seed-resource-multiplier',
+            part: 'Your first game',
             q: 'What does the resource multiplier change?',
+            nav: 'Resource multiplier',
             a: [
               'The resource multiplier only changes how much ore there is. Stars, planets and which ores appear stay the same.',
               'The farther a system is from the birth star, the more ore it has: beyond 16 ly about 2.7 times the birth system, beyond 32 ly about 7 times.',
@@ -3715,17 +3875,74 @@ export const TIPS = {
           },
           {
             id: 'df-settings',
+            part: 'Dark Fog and other settings',
             q: 'What do the Dark Fog settings mean?',
             a: [
               'Enemy Forces is on by default in a new game. Turn it off and there is no Dark Fog. Once the game starts you cannot change the settings, except Aggressiveness, which you can change with the Dark Fog Communicator by spending Metadata.',
               'Aggressiveness has six levels. Dummy never attacks. Passive only fights back when you hit it. Torpid, Normal, Sharp and Rampage attack on their own: the higher the level, the faster the threat fills and the more often they come.',
-              'Initial Level 0 ~ 10: the level of nests and bases at the start. Initial Growth and Initial Occupation: how much the nests have grown at the start, and how many star systems already have nests. Max Density: the most space nests per star system.',
+              'Initial Level sets the starting level of hives and bases (0–10). Initial Growth sets how far hives have developed. Initial Occupation affects how many systems start with hives. Max Density affects both the hive limit per system and the chance of starting with a hive.',
               'Growth Speed: how fast nests build and spread. Power Threat Factor and Combat Threat Factor: how much threat you add by using power and by fighting. Combat Experience Factor: how fast they gain experience when hit.',
+            ],
+          },
+          {
+            id: 'df-quiet-start',
+            q: 'How do I keep the Dark Fog but start with no hives in my home system?',
+            nav: 'Start with no hives at home',
+            a: [
+              'Leave Enemy Forces on and set Initial Occupation to its lowest setting, 1%. Only black hole systems start with Space Hives. Your home system starts with no hives or Planetary Bases.',
+              'To start with a hive in space but no base on your home planet, leave Initial Occupation at 100% and set Initial Growth to 0%. The hive starts without a Relay Station deployed to your planet.',
+              'Bases can appear later in either case. A [Seed](new-game/#df-spread) can establish a hive in an empty system, and hives can send Relay Stations to build bases on planets.',
+            ],
+          },
+          {
+            id: 'df-home-odds',
+            q: 'At 50% Initial Occupation, what are the odds of a hive in my home system?',
+            nav: 'Odds of a hive at home',
+            a: [
+              'About three in ten at the default Max Density of 1×. Raise Max Density to 2× and keep Initial Occupation at 50%, and your home system is guaranteed a hive.',
+              'Chance of starting with a Space Hive in your home system',
+              {
+                head: ['Max Density', '25% occupation', '50% occupation'],
+                rows: [
+                  ['1×', '13.9%', '29.3%'],
+                  ['1.5×', '21.6%', '64.6%'],
+                  ['2×', '29.4%', '100%'],
+                  ['2.5×', '64.6%', '100%'],
+                  ['3×', '100%', '100%'],
+                ],
+              },
+              'We simulated the same 100,000 home systems at each setting. At 75% Initial Occupation or higher, your home system always starts with at least one hive at any density.',
+            ],
+          },
+          {
+            id: 'df-spread',
+            q: 'Why are some systems empty at 100% Initial Occupation? How fast does the Dark Fog spread?',
+            nav: 'How fast the Dark Fog spreads',
+            a: [
+              '100% is the default setting. The game rolls for hives in each system separately, and some get none. At 1× Max Density, about 35 of 64 systems start with a hive on average.',
+              'Systems that start with at least one hive',
+              {
+                head: ['Initial Occupation', 'Average systems'],
+                rows: [
+                  ['1%', '1'],
+                  ['25%', '10.5'],
+                  ['50%', '19.9'],
+                  ['75%', '28.5'],
+                  ['100%', '34.6'],
+                  ['150%', '41.8'],
+                  ['200%', '49.1'],
+                ],
+              },
+              'We simulated the same 1,000 clusters at each setting, with 64 stars and 1× Max Density. Even at 200%, some systems can start empty.',
+              'The Dark Fog sends [Seeds](dark-fog/#df-tinder) to establish hives in other systems. At a cruising speed of 1,200 m/s, a Seed covers 1 ly in 33 min 20 s. Cruising alone takes about 1 hr 40 min for 3 ly or 3 hr 20 min for 6 ly.',
+              'There is no fixed time for an empty system to get a hive. Once a Seed is built and fully stocked with matter and energy, it gets a chance to pick a destination every 30 minutes. With no Seeds in flight in the cluster, each ready Seed has a 6.25% chance per attempt. It may skip the nearest system.',
+              'The more Seeds in flight, the less likely another one is to leave. At default Growth Speed, one Seed in flight brings the chance down to about 4.38% per attempt. Lowering Growth Speed slows Seed production but leaves cruising speed unchanged.',
             ],
           },
           {
             id: 'env-hazards',
             q: 'What happens with Environmental Hazards on?',
+            nav: 'Environmental Hazards',
             a: [
               'Chosen when you start a new game. Off by default. When on, the mecha takes damage from the environment: hitting the ground fast, sitting in water, sulfuric acid or lava, sinking into a gas giant’s clouds, or flying into a star.',
               'Only the speed straight into the ground counts. The starting health survives about 1267 m/s. A hard landing also hurts buildings within 16 m.',
@@ -3754,7 +3971,9 @@ export const TIPS = {
           },
           {
             id: 'solid-vs-orbital-ice',
+            part: 'Finding ore and stars',
             q: 'Why does the star map show Fire Ice when I can’t find a vein?',
+            nav: 'Fire Ice on the map but no vein',
             a: [
               'Ice Giants also supply Fire Ice. Upgrade Cosmic Exploration to level 2 and check the planets in your home system on the star map.',
               'If the star map lists Fire Ice veins, place a Mining Machine on a vein. If it lists Fire Ice as a product of an Ice Giant, use the mecha or an Orbital Collector.',
@@ -3780,6 +3999,7 @@ export const TIPS = {
             id: 'seed-special-stars',
             key: '19 / 25 ly',
             q: 'How far are O-type stars and Black Holes?',
+            nav: 'Distance to O stars, Black Holes',
             a: [
               '64-star cluster: 1 Black Hole, 1 Neutron Star, 2 White Dwarfs, 1 to 3 Giants. At least 1 O-type star, mostly 1 to 2. About half of clusters have a Blue Giant.',
               'From the birth star: the nearest O-type star is usually about 19 ly away, White Dwarfs about the same, Black Holes and Neutron Stars usually about 25 ly.',
@@ -3798,7 +4018,9 @@ export const TIPS = {
           },
           {
             id: 'home-only-finish',
+            part: 'Ways to finish',
             q: 'How do I finish in my home system with no rare resources?',
+            nav: 'Finish without leaving home',
             a: [
               'You can finish with enough ordinary ore. Make blue matrices from Magnetic Coils and Circuit Boards. Combine Hydrogen from oil refining with Energetic Graphite for red matrices. Store Refined Oil for Plastic, Organic Crystals and Sulfuric Acid. If either product backs up, the refinery stops.',
               'Upgrade Cosmic Exploration to level 2. Open the star map and look for Titanium Veins and Silicon Veins in your home system. Visit a planet with titanium first. For small amounts of silicon, smelt 10 Stone into 1 Silicon Ore.',
@@ -3814,6 +4036,7 @@ export const TIPS = {
           {
             id: 'beginner-seed',
             q: 'What does each rare resource save on the way to white science?',
+            nav: 'What rare resources save',
             a: [
               'Follow the [ordinary route](new-game/#home-only-finish) for blue, red and your first yellow matrices. If your home system has Fire Ice or Stalagmite Crystal, you can use them for purple science. Once you reach purple science, [import other rare resources](upgrades/#early-rare-warp) to ease the shortage that is holding you up.',
               'Standard and rare recipes in research order, without Proliferator.',
@@ -3849,6 +4072,7 @@ export const TIPS = {
         items: [
           {
             id: 'early-power',
+            part: 'Just landed',
             key: '2.16 MW',
             q: 'What should I use for early power?',
             a: [
@@ -3862,6 +4086,7 @@ export const TIPS = {
           {
             id: 'build-red',
             q: 'Why is the building red and cannot be placed?',
+            nav: 'Why is the building red',
             a: [
               '"Collide with other object": it hits another building or belt. This is the most common one.',
               '"Out of building range": you are too far from the mecha. Move closer. "Foundation required": the ground is water or a low spot. Lay Foundation first.',
@@ -3873,6 +4098,7 @@ export const TIPS = {
           {
             id: 'sorter-stuck',
             q: 'Why does my Sorter not pick anything up?',
+            nav: 'Sorter won’t pick anything up',
             a: [
               'Click the Sorter and read its status. "Waiting for cargo": there is nothing to pick up. "Idle": the machine on the other side has enough input for now. "Waiting to unload": it cannot put the item down. For example the belt is jammed or the box is full.',
               'From a factory, a Sorter only takes finished products. It cannot take out the inputs you put in. When feeding a factory, it only takes the items that factory is missing.',
@@ -3921,6 +4147,7 @@ export const TIPS = {
           },
           {
             id: 'mecha-fuel',
+            part: 'Mecha, Dark Fog and stations',
             key: '12×',
             q: 'What is the best fuel for the mecha?',
             a: [
@@ -3949,6 +4176,7 @@ export const TIPS = {
           {
             id: 'darkfog-defense',
             q: 'How do I defend against Dark Fog first?',
+            nav: 'First defense against Dark Fog',
             a: [
               'The Gauss Turret uses bullets. You can build it right on a Conveyor Belt, and one belt can feed a whole row of turrets. The Laser Turret needs no ammo, but it uses a lot of power.',
               'The Battlefield Analysis Base sends combat drones to guard your base. After you research Auto Reconstruction Marking, it also rebuilds destroyed buildings by itself.',
@@ -3968,6 +4196,7 @@ export const TIPS = {
           {
             id: 'station-slot-modes',
             q: 'What do Provider, Receiver and Depot mean?',
+            nav: 'Provider, Receiver and Depot',
             a: [
               '"Provider": other stations can take items from here. "Receiver": items are brought in from other stations, up to the limit set on the slider. "Depot": Logistics Drones and Interstellar Logistics Vessels both ignore it. It only stores items.',
               'Each slot of an interstellar station has two sets. The local set is for Logistics Drones. The interstellar set is for Interstellar Logistics Vessels. They do not affect each other. For example, "Remote Receiver + Local Provider" means vessels bring items in, then Logistics Drones spread them around the planet.',
@@ -3976,6 +4205,7 @@ export const TIPS = {
           },
           {
             id: 'fly-to-planet',
+            part: 'Leaving the planet',
             q: 'How do I fly to another planet?',
             a: [
               '"Drive Engine" level 1 allows low flight. Level 2 allows going into space.',
@@ -4001,6 +4231,7 @@ export const TIPS = {
             id: 'mecha-warp-energy',
             key: '16 MJ × AU',
             q: 'Why can’t I warp after upgrading the Drive Engine?',
+            nav: 'New Drive Engine but no warp',
             a: [
               'To start a warp, you need 16 MJ of core energy for each 1 AU/s of max warp speed. If not, you get “Mecha energy too low. Can’t warp.”',
               '12 AU/s needs 192 MJ. Each Drive Engine level adds 3 AU/s, so the bar rises by 48 MJ. At max, 300 AU/s needs 4.8 GJ.',
@@ -4011,7 +4242,9 @@ export const TIPS = {
           },
           {
             id: 'sorter-disconnect-on-load',
+            part: 'Later on',
             q: 'After loading a save, how do I tell which end of a Sorter has lost its connection?',
+            nav: 'Sorter disconnected after loading',
             a: [
               'Click the Sorter and read its status. Even with full power, it can lose its connection at either end.',
               '“Infeed port failed” means the pickup end is disconnected. “Outfeed port failed” means the delivery end is disconnected. “Connection failed” means both ends are disconnected.',
@@ -4023,6 +4256,7 @@ export const TIPS = {
             id: 'delivery-package-stack',
             key: '2 ~ 10 stacks',
             q: 'How many items fit in one Logistics List slot?',
+            nav: 'Logistics List slot size',
             a: [
               'The Logistics List sits next to your Inventory. It appears after you research “Distribution Logistics System”. One slot holds several stacks, more than an Inventory slot: 2 stacks at first. Iron Ingots stack to 100, so one slot holds 200.',
               'Stacks per slot by “Inventory Capacity” level:',
@@ -4044,6 +4278,7 @@ export const TIPS = {
             id: 'mecha-upgrades',
             key: '5 ly/s',
             q: 'How fast can the mecha go, and how much energy can it store?',
+            nav: 'Mecha speed and energy',
             a: [
               'Walking: 6 m/s at the start, 16 m/s at “Mechanical Frame” level 8 (max).',
               'Flying: up to 1000 m/s, and 2000 m/s at “Drive Engine” level 3.',
@@ -4067,6 +4302,7 @@ export const TIPS = {
           {
             id: 'mecha-replace-fuel',
             q: 'What happens to the energy left in a fuel rod if I switch fuels early?',
+            nav: 'Does switching fuel waste energy',
             a: [
               'Clicking “Residual clearance progress” discards the energy left in the fuel rod currently in use. The mecha keeps the Core Energy it has already gained.',
               'Adding fuel to the chamber lets the current rod keep burning. The button appears when your hand is empty and the next fuel differs in type or spray level.',
@@ -4077,6 +4313,7 @@ export const TIPS = {
             id: 'foundation-sand',
             key: '100,000',
             q: 'How much Soil Pile do Foundation and filling a Dark Fog base pit cost?',
+            nav: 'Soil Pile cost of Foundation',
             a: [
               'It depends on the height difference. Cutting high ground gives Soil Pile back; filling low ground costs it. For the same height, cutting gives back 2 times what filling costs.',
               'The bigger the height difference, the wider the ring around it that gets leveled too. So laying Foundation on water or in a deep pit costs a lot of Soil Pile.',
@@ -4128,6 +4365,7 @@ export const TIPS = {
           {
             id: 'drone-delivery',
             q: 'Why won’t my Logistics Drones deliver?',
+            nav: 'Why won’t my drones deliver',
             a: [
               'Both stations must be on the same planet. For the same item, one is set to “Local Provider” and the other to “Local Receiver”. “Depot” does not pair.',
               'The sending station needs a free drone and power: 0.8 MJ per trip, plus 40 kJ per meter.',
@@ -4168,6 +4406,7 @@ export const TIPS = {
             id: 'input-buffer',
             key: '3 s',
             q: 'How much input does a factory stock up?',
+            nav: 'How much input a factory holds',
             a: [
               'It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2.',
               'Examples: for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10.',
@@ -4186,6 +4425,7 @@ export const TIPS = {
         items: [
           {
             id: 'upgrades-first',
+            part: 'Where to start',
             q: 'What should I upgrade first?',
             a: [
               'Mass Construction level 1: you need it to use blueprints.',
@@ -4197,6 +4437,7 @@ export const TIPS = {
           {
             id: 'upgrades-mecha',
             q: 'What do the mecha and building upgrades do?',
+            nav: 'Mecha and building upgrades',
             a: [
               'Drive Engine: level 1 low-altitude flight, 2 space, 3 faster flight, 4 warp, 5 faster warp.',
               'Mecha Core: core energy cap and durability. Energy Circuit: energy recovers faster. Mechanical Frame: walk faster. Inventory Capacity: bigger inventory.',
@@ -4207,6 +4448,7 @@ export const TIPS = {
           {
             id: 'upgrades-factory',
             q: 'What do the production and logistics upgrades do?',
+            nav: 'Production, logistics upgrades',
             a: [
               'Research Speed: labs research faster. Vein Utilization: mining takes less and goes faster, and more drops in combat mode.',
               'Logistics Carrier Engine: Drones, Distributor drones and Vessels all fly faster, and level 4 lets vessels warp. Logistics Carrier Capacity: one trip carries more, and from level 9 each station slot holds more.',
@@ -4216,7 +4458,9 @@ export const TIPS = {
           },
           {
             id: 'tech-implicit-prereq',
+            part: 'Research and unlocks',
             q: 'Why can’t I queue the next upgrade level?',
+            nav: 'Can’t queue the next level',
             a: [
               'It needs a “Mecha Core” level. The later levels of the mecha upgrades each need Mecha Core at a certain level first. The tech tree draws no line for this, but when you select the tech it shows a “Require [ … ]” line with the Mecha Core icon and level.',
               'Mecha Core does not have to be finished: queue it first, then queue the upgrade, and it goes in.',
@@ -4241,6 +4485,7 @@ export const TIPS = {
             id: 'mecha-research',
             key: '300 kW',
             q: 'When the mecha researches by itself, where do the materials come from, how fast is it, and how much energy does it use?',
+            nav: 'Research by the mecha',
             a: [
               'The mecha researches the current tech in the queue alongside your labs, taking materials from your Inventory. The switch is “Consumable Inventory items” under “Manual Research (Icarus)”, on by default in a new game.',
               'When labs are on a matrix tech, the mecha also takes the matrices in your Inventory to research it. It takes everything the tech still needs in one go. Switching to another tech does not return them; they go back only when you turn the switch off or the queue is empty, and what does not fit in a full Inventory drops on the ground.',
@@ -4253,6 +4498,7 @@ export const TIPS = {
             id: 'cosmic-exploration',
             key: '6 ly',
             q: 'What does each Cosmic Exploration level show?',
+            nav: 'Cosmic Exploration levels',
             a: [
               'Level 1: the veins on your current planet, plus planets where you have built factories.',
               'Level 2: all reserves in your current system.',
@@ -4262,7 +4508,9 @@ export const TIPS = {
           },
           {
             id: 'yellow-before-stations',
+            part: 'On the way to the finish',
             q: 'How do I get titanium for yellow science before I unlock interstellar shipping?',
+            nav: 'Titanium before interstellar ships',
             a: [
               'Fly there yourself and bring back 8 full stacks of Titanium Ingots (800 ingots). That covers the titanium for your first stations and vessels too.',
               'Upgrade Mecha Core and then Drive Engine to level 2 to [fly to another planet](basics/#fly-to-planet). With Cosmic Exploration at level 2, open the Starmap and look for titanium veins on another planet in your home system.',
@@ -4276,6 +4524,7 @@ export const TIPS = {
           {
             id: 'early-rare-warp',
             q: 'How do I import Sulfuric Acid and Organic Crystals before green science?',
+            nav: 'Importing before green science',
             a: [
               'With yellow matrices you can research Gravitational Wave Refraction and make 1 Space Warper from 1 Graviton Lens. Purple matrices let you unlock warp for both your mecha and your vessels.',
               'Raise Mecha Core and Drive Engine to level 4 to [warp there yourself](basics/#interstellar-flight). Each warp costs 1 Space Warper. Save enough for the return trip.',
@@ -4287,6 +4536,7 @@ export const TIPS = {
           {
             id: 'swarm-finish',
             q: 'How do I finish the game with Solar Sails and no rockets?',
+            nav: 'Finish with sails, no rockets',
             a: [
               'Finish researching “Mission Completed !” to win. A Dyson Swarm can power your Ray Receivers. There is no power target to meet, so you can skip Vertical Launching Silo and Dyson Sphere Stress System.',
               'With blue and red matrices, research Photon Frequency Conversion and Super Magnetic Field Generator, then Solar Sail Orbit System. Select an orbit on an EM-Rail Ejector and feed it Solar Sails. Keep launching replacements as the sails expire.',
@@ -4298,7 +4548,9 @@ export const TIPS = {
           },
           {
             id: 'mecha-shield-full-energy',
+            part: 'What it costs',
             q: 'How much energy does it take to fully charge the mecha\'s shield?',
+            nav: 'Energy to fill the mecha shield',
             a: [
               'Charging transfers Core Energy into the shield. From empty to full, the total Core Energy used equals the shield capacity at that level.',
               'Energy needed to charge the shield from empty to full:',
@@ -4326,6 +4578,7 @@ export const TIPS = {
             id: 'infinite-tech-matrix-cost',
             key: '+8,000/level',
             q: 'How many Universe Matrices do the endless upgrades take?',
+            nav: 'Matrices for endless upgrades',
             a: [
               'Endless upgrades only take Universe Matrix and go up to level 10,000. What level 10 and level 20 each cost:',
               {
@@ -4352,6 +4605,7 @@ export const TIPS = {
           {
             id: 'tech-buyout-cost',
             q: 'How much Metadata does buying a tech cost? Is it cheaper when it is half researched?',
+            nav: 'Metadata to buy a tech',
             a: [
               'It is one for one with matrices: for each matrix the tech still needs, you pay Metadata for one of the same matrix, so half researched costs half. For example, “High-Efficiency Plasma Control” needs 50 Electromagnetic Matrices, so buying it costs 50 Electromagnetic Matrix Metadata, or 25 if it is half done.',
               'The opening techs that take items have a fixed price, in Electromagnetic Matrix Metadata only:',
@@ -4388,6 +4642,7 @@ export const TIPS = {
         items: [
           {
             id: 'power-range',
+            part: 'Range and output',
             key: '8 / 21 cells',
             q: 'How far do power towers reach?',
             a: [
@@ -4398,6 +4653,7 @@ export const TIPS = {
           {
             id: 'wireless-power-use',
             q: 'How do I use a Wireless Power Tower? Can it power factories?',
+            nav: 'How to use Wireless Power Towers',
             a: [
               'Wireless Power Towers are mainly for carrying power over long distances and charging your mecha. They can also power factories, but the listed coverage radius is just 6 m.',
               'The 45 m Connection Length tells you how far apart two Wireless Power Towers can be. A tower generates no electricity. Build it within reach of an existing grid and it connects automatically.',
@@ -4409,6 +4665,7 @@ export const TIPS = {
             id: 'generator-output',
             key: '72 MW',
             q: 'How much power does each generator make?',
+            nav: 'Output of each generator',
             a: [
               'Full output per building:',
               {
@@ -4431,6 +4688,7 @@ export const TIPS = {
             id: 'geothermal-placement',
             key: '1.3x / 6x',
             q: 'Where should I build a Geothermal Power Station?',
+            nav: 'Where to build Geothermal Power',
             a: [
               'Only two places: on the lava of a Lava planet, or on the crater (Core Driller) left when a Dark Fog Planetary Base is destroyed. Anywhere else says “Must be built on lava”.',
               'On lava: 0.1 to 1.3 times its base output. The lower the ground around it, the more; nearby high ground or Foundation lowers it. Dark Fog buildings nearby also lower it, and right next to one it makes nothing.',
@@ -4443,6 +4701,7 @@ export const TIPS = {
             id: 'building-power',
             key: '12 MW',
             q: 'How much power does each building use?',
+            nav: 'Power use of each building',
             a: [
               'Power each building uses while working:',
               {
@@ -4478,6 +4737,7 @@ export const TIPS = {
           },
           {
             id: 'thermal-power',
+            part: 'Thermal power and fuel',
             key: '2.16 MW',
             q: 'Does better fuel give more power?',
             a: ['No. A Thermal Power Plant has a fixed power output; the fuel only decides how long it burns. The energy bonus in the item description applies only to the mecha. Only fuel that has itself been sprayed with proliferator raises the plant\'s output (Mk.III adds 25%).'],
@@ -4485,6 +4745,7 @@ export const TIPS = {
           {
             id: 'thermal-fuel-chain',
             q: 'Why can a chained Thermal Power Plant have coal but pass none to the next plant?',
+            nav: 'Chained plants don’t pass coal',
             a: [
               'A sorter can move fuel directly from one Thermal Power Plant to the next, but the source plant keeps its last 5 fuel items from being taken by sorters.',
               'With 5 or fewer fuel items stored, it cannot pass any onward even though coal is still visible inside. Its stock must rise above 5 before transfers resume.',
@@ -4496,6 +4757,7 @@ export const TIPS = {
             id: 'fuel-burns-with-surplus',
             key: 'shared',
             q: 'Does a Thermal Power Plant burn fuel when wind and solar are enough?',
+            nav: 'Is fuel burned when wind is enough',
             a: [
               'Yes, when wind, solar and thermal supply the grid together. They run at the same share of their available output. Wind and solar do not go first with thermal only filling the gap.',
               'If half of their available output is used, they all run at half: Wind Turbines, Solar Panels and Thermal Power Plants alike.',
@@ -4538,6 +4800,7 @@ export const TIPS = {
           },
           {
             id: 'wind-spacing',
+            part: 'Wind turbines and wiring',
             key: '10.5 m',
             q: 'How close can wind turbines be?',
             a: [
@@ -4549,6 +4812,7 @@ export const TIPS = {
           {
             id: 'wind-turbine-on-water',
             q: 'What do I research to build Wind Turbines on water?',
+            nav: 'Wind Turbines on water',
             a: [
               'Research “Steel Smelting”. After that, Wind Turbines go straight onto water without Foundation, and so do Holo Beacons. The tech’s description says “Can build Wind Turbine on water”.',
               'Before that, placing one on water gives “Foundation required”, and you have to lay Foundation first.',
@@ -4577,8 +4841,10 @@ export const TIPS = {
           },
           {
             id: 'luminosity',
+            part: 'Late-game power',
             key: '360 kW × %',
             q: 'Luminosity or Solar Energy Ratio: what is the difference?',
+            nav: 'Luminosity or Solar Energy Ratio',
             a: [
               'The Solar Energy Ratio is in the planet info and drives Solar Panels: each makes 360 kW times it. It is higher closer to the star.',
               'Solar Panels reach full power across most of the day side. Output falls near the boundary with the night side and continues a little way into the dark. A ring around the equator typically averages about 55% of full power.',
@@ -4591,6 +4857,7 @@ export const TIPS = {
             id: 'energy-exchanger',
             key: '54 MW',
             q: 'How much power does one Energy Exchanger put out?',
+            nav: 'Output of one Energy Exchanger',
             a: [
               'With unsprayed Accumulators, discharging and charging are both 54 MW per exchanger. Sprayed Accumulators allow higher power.',
               'A full Accumulator holds 540 MJ. At full discharge power with unsprayed Accumulators, each exchanger takes in 6 full ones and puts out 6 empty ones per minute. A full Accumulator can be picked up and discharged somewhere else.',
@@ -4600,6 +4867,7 @@ export const TIPS = {
           {
             id: 'artificial-star-fuel',
             q: 'Does an Artificial Star save fuel at low demand?',
+            nav: 'Artificial Star at low demand',
             a: [
               'Yes. Fuel burns by the power actually delivered, not by full output.',
             ],
@@ -4607,6 +4875,7 @@ export const TIPS = {
           {
             "id": "fractionator-power",
             "q": "Why can a Fractionator use more than its listed 0.72 MW?",
+            "nav": "Why Fractionators use extra power",
             "a": [
               "0.72 MW is its base operating power. Taller Hydrogen stacks and a fuller input buffer allow faster processing and raise power demand. Proliferator raises demand further.",
               "Power demand per Fractionator while processing Hydrogen continuously at full load:",
@@ -4653,7 +4922,9 @@ export const TIPS = {
         items: [
           {
             id: 'belt-pickup',
+            part: 'Belts and sorters',
             q: 'How do I pick up items from a Conveyor Belt and keep collecting them?',
+            nav: 'Picking up items from a belt',
             a: [
               'Put down anything you are holding. Stand close to the belt, point at a section carrying items, then hold Ctrl and the left mouse button. Items passing that spot go into your inventory until you release the button.',
               'You can also left-click the belt to open its panel. Hold the left mouse button on the slot showing the passing items to keep collecting them.',
@@ -4727,8 +4998,10 @@ export const TIPS = {
           },
           {
             id: 'splitter-even',
+            part: 'Splitting, measuring, connecting',
             key: 'in turn',
             q: 'Does each output of a Splitter get the same amount?',
+            nav: 'Are Splitter outputs even',
             a: [
               'Yes. A Splitter hands incoming cargo to its outputs one piece at a time, in turn: a full Mk.III belt split two ways gives 15 pieces of cargo per second on each, three ways gives 10. A stacked piece counts as one.',
               'An output that is blocked is skipped and the others keep taking turns; it gets the next piece as soon as it has room. If every output is blocked, the input belt stops.',
@@ -4749,6 +5022,7 @@ export const TIPS = {
           {
             id: 'traffic-monitor',
             q: 'How do I measure items per minute with a Traffic Monitor?',
+            nav: 'Measuring items per minute',
             fig: {
               steps: [
                 ['monitor-rate', 'Measure one minute of output', 'The top-right display reads 29.0 cargos / min.'],
@@ -4770,16 +5044,19 @@ export const TIPS = {
           {
             id: 'sorter-power',
             q: 'Why does a long sorter sometimes have no power?',
+            nav: 'Long sorter has no power',
             a: ['A sorter\'s power plug is at the end it picks from. A sorter that takes from a belt into a machine needs the belt end inside a Tesla Tower or Satellite Substation range; one that takes from a machine onto a belt needs the machine end covered. The two ends of a 3-cell sorter are far apart, so place power around the end it picks from.'],
           },
           {
             id: 'belt-port-height',
             key: '≤ 4 m',
             q: 'How high can the belt at a logistics station port be?',
+            nav: 'Belt height at station ports',
             a: ['The belt piece that connects to a building may be at most 4 m from the building\'s center. A station\'s port piece is about 2.24 cells from the station center, so it can sit at level 0.5, 1 or 2, but level 2.5 is too far. Within 3 pieces out from the port, belts may rise inside the station\'s footprint.'],
           },
           {
             id: 'piler',
+            part: 'Stacking cargo',
             key: '1 → 2 → 4',
             q: 'Can a piler stack to 4?',
             a: [
@@ -4792,6 +5069,7 @@ export const TIPS = {
             id: 'piler-split',
             key: '4 → 2 + 2',
             q: 'How do I unstack cargo back to single items?',
+            nav: 'How to unstack cargo',
             a: [
               'Run an Automatic Piler backwards: cargo goes in at the high end and out at the low end, and it splits instead of stacks. Both ends need a belt, one in and one out.',
               'One piler splits one piece of cargo into two, halving the stack: 4 high becomes 2 + 2, 3 high becomes 2 + 1, 2 high becomes 1 + 1, and single items pass through. Proliferator points are shared out too, none are lost.',
@@ -4803,6 +5081,7 @@ export const TIPS = {
             id: 'pile-sorter-stack',
             key: '4 high',
             q: 'How high does a Pile Sorter stack items on a belt?',
+            nav: 'Pile Sorter stack height',
             a: [
               'That depends on the Pile Sorter Upgrade research:',
               {
@@ -4821,6 +5100,7 @@ export const TIPS = {
           {
             id: 'pile-sorter-speed',
             q: 'How much does a pile sorter move per minute?',
+            nav: 'Pile Sorter speed',
             a: [
               'The usual figures of 600, 300 and 150 count one item per trip. The real rates are much higher, and depend on your Pile Sorter Upgrade level.',
               'Up to level 5 it still makes round trips, so longer is slower. From a machine onto a Mk.III belt, about this many per minute:',
@@ -4851,8 +5131,10 @@ export const TIPS = {
           },
           {
             id: 'belt-max-height',
+            part: 'Height limits',
             key: 'level 8 ~ 48',
             q: 'How high can a conveyor belt be raised?',
+            nav: 'How high can a belt go',
             a: [
               'That is the Vertical Construction research, the same one that sets how high Depots and Labs stack. Its description only names Depots, Storage Tanks and Matrix Labs, but it also sets how high belts can go.',
               'The highest level a belt can reach at each tier (the ground level counts as 0):',
@@ -4876,6 +5158,7 @@ export const TIPS = {
             id: 'belt-max-slope',
             key: '39°',
             q: 'How steep can a conveyor belt be, and how do I make it go straight up?',
+            nav: 'How steep can a belt be',
             a: [
               'Before you research Super Magnetic Field Generator there is a slope limit; after it there is none, and belts can go straight up. Its prerequisite is Magnetic Levitation, and it uses Electromagnetic Matrices and Energy Matrices.',
               'Without it: a belt dragged by hand can be at most about 39° steep, rising 0.8 m for every 1 m across; a pasted blueprint is stricter, about 37°. In blueprint cells, that is about 0.75 levels per cell by hand and about 0.7 levels per cell in a blueprint, so one level per cell is too steep.',
@@ -4893,8 +5176,10 @@ export const TIPS = {
         items: [
           {
             id: 'recipe-rate',
+            part: 'Rates and machine counts',
             key: '× 1.5',
             q: 'How do I work out what one machine makes per minute?',
+            nav: 'Output of one machine',
             a: [
               'First read the recipe: how many items in how many seconds, converted to per minute. The time on the recipe is for a 1x machine.',
               'Then multiply by the machine speed: Assembling Machine Mk.I 0.75, Mk.II 1, Mk.III 1.5, Re-composing Assembler 3; Arc Smelter 1, Plane Smelter 2, Negentropy Smelter 3; Chemical Plant 1, Quantum Chemical Plant 2; Matrix Lab 1, Self-evolution Lab 3.',
@@ -4905,6 +5190,7 @@ export const TIPS = {
           {
             id: 'how-many-machines',
             q: 'How many machines do I need for a given rate per minute?',
+            nav: 'How many machines do I need',
             a: [
               'Divide the amount you want by what one machine makes per minute. If there is a remainder, add one more machine.',
               'Example: 360 Circuit Boards per minute, and one Assembling Machine Mk.III makes 180, so 2 machines.',
@@ -4916,6 +5202,7 @@ export const TIPS = {
             id: 'miner-rate',
             key: '30 / 60',
             q: 'How much does a miner mine per minute?',
+            nav: 'How much does a miner mine',
             a: [
               'A Mining Machine mines 30 per minute from each ore vein it covers, an Advanced Mining Machine 60, then times the Mining Speed bonus. Cover 3 veins and it is 3 times.',
               'Only one kind of ore may be in range. If the output is blocked, it slows down and stops.',
@@ -4943,6 +5230,7 @@ export const TIPS = {
             id: 'matrix-labs',
             key: '20 / 10 / 7.5 / 6 / 5 / 4',
             q: 'How many matrices does one lab make per minute?',
+            nav: 'Matrices per lab per minute',
             a: [
               'Per lab per minute:',
               {
@@ -4991,6 +5279,7 @@ export const TIPS = {
           },
           {
             id: 'ore-depleted',
+            part: 'Missing ore and spare Hydrogen',
             q: 'What if the ore runs out?',
             a: [
               'A vein that reaches 0 disappears. A miner keeps mining the other veins it covers, and stops only when all are gone. In settings you can choose when the vein depletion warning appears.',
@@ -5002,6 +5291,7 @@ export const TIPS = {
           {
             id: 'reform-refining-hydrogen',
             q: 'How do I use Reformed Refinement when Hydrogen backs up and I still need Refined Oil?',
+            nav: 'Short on oil, Hydrogen backed up',
             a: [
               'Set one Oil Refinery to Plasma Refining. Feed both its Refined Oil and its Hydrogen to a second refinery running Reformed Refinement. Supply the second refinery with Coal as well.',
               'At full speed without Proliferator, the pair uses 30 Crude Oil and 15 Coal per minute to make 45 Refined Oil. That uses up exactly the Hydrogen the first refinery produces.',
@@ -5013,6 +5303,7 @@ export const TIPS = {
           {
             id: 'graphene-hydrogen-sink',
             q: 'Where can I use the Hydrogen that backs up when I make Graphene from Fire Ice?',
+            nav: 'Using Hydrogen from Graphene',
             a: [
               'Feed it to a Casimir Crystal line first. Without Proliferator, both recipes use 2 Graphene and 12 Hydrogen per crystal.',
               'Making those 2 Graphene from Fire Ice gives you just 1 Hydrogen. Each crystal can therefore absorb another 11 Hydrogen from elsewhere.',
@@ -5024,6 +5315,7 @@ export const TIPS = {
           {
             id: 'purple-no-rare',
             q: 'What do Stalagmite Crystal and Fractal Silicon save on purple science?',
+            nav: 'Rare resources for purple science',
             a: [
               'Stalagmite Crystal replaces the Graphene and Titanium Ingot in Carbon Nanotubes. Fractal Silicon replaces the High-purity Silicon in Crystal Silicon. You can switch either recipe independently.',
               'Each Particle Broadband needs 2 Carbon Nanotubes and 2 Crystal Silicon.',
@@ -5040,8 +5332,10 @@ export const TIPS = {
           },
           {
             id: 'fractionator',
+            part: 'Deuterium',
             key: '2%',
             q: 'How much Deuterium does one Fractionator make?',
+            nav: 'Output of one Fractionator',
             a: [
               'The conversion chance depends on the proliferator:',
               {
@@ -5061,6 +5355,7 @@ export const TIPS = {
           {
             id: 'deuterium-cost',
             q: 'Which uses less Hydrogen and electricity for Deuterium, a Fractionator or a Miniature Particle Collider?',
+            nav: 'Deuterium: Fractionator or Collider',
             a: [
               'A Fractionator uses 1 Hydrogen per Deuterium. A Miniature Particle Collider uses 2. Loop the unconverted Hydrogen back to the Fractionator inlet to reuse it.',
               'Without Proliferator, a Fractionator fed by a full single-layer belt draws 0.72 MW on every belt tier. It uses 43.2 MJ each minute. What changes is how much Deuterium it makes in that minute.',
@@ -5093,6 +5388,7 @@ export const TIPS = {
           {
             id: 'deuterium-orbit',
             q: 'Are Fractionators still worth running once I have Orbital Collectors?',
+            nav: 'Orbital Collectors or Fractionators',
             a: [
               'If all you need is Deuterium, bring it in from a Gas Giant first. If that covers demand, save your factory’s Hydrogen for other uses.',
               'An Orbital Collector keeps collecting Deuterium even when its Hydrogen storage fills up. You can ship just the Deuterium.',
@@ -5102,7 +5398,9 @@ export const TIPS = {
           },
           {
             id: 'oil-rate-over-time',
+            part: 'Oil wells, veins and totals',
             q: 'How long does it take for oil output to halve? Does a well recover when pumping stops?',
+            nav: 'How fast oil output halves',
             a: [
               'At 1× resources and full power with no Vein Utilization upgrades, output halves about every 12 hours of continuous pumping. When pumping stops, output holds steady and does not recover.',
               'Time to reach minimum output from 1.6 Crude Oil per second',
@@ -5124,6 +5422,7 @@ export const TIPS = {
             id: 'vein-utilization-scope',
             key: '+10%',
             q: 'Which collectors does “Vein Utilization” speed up?',
+            nav: 'What Vein Utilization speeds up',
             a: [
               'Each level adds 10% collection speed, and each item takes less from the reserve. It is not just Mining Machines: Advanced Mining Machines, Oil Extractors and Water Pumps are also 10% faster per level.',
               'Orbital Collectors get it too, and gain more than 10% per level. A collector uses part of the gas it collects to power itself, and that part does not grow, so all the extra is yours. The less a gas giant yields, the bigger the gain.',
@@ -5135,6 +5434,7 @@ export const TIPS = {
             id: 'matrix-total-to-finish',
             key: 'about 50,000',
             q: 'How many matrices does it take to finish the game?',
+            nav: 'Matrices needed to finish',
             a: [
               'Counting only “Mission Completed !” and its direct and indirect prerequisites, you need 16,650 Electromagnetic Matrices, 14,050 Energy, 7,750 Structure, 2,750 Information, 5,500 Gravity and 4,000 Universe, about 50,000 in total.',
               'Of these, 4,000 Universe Matrices go to “Mission Completed !” itself. Making the matrices and materials yourself takes additional research, including Information Matrix and High-Strength Lightweight Structure.',
@@ -5147,6 +5447,7 @@ export const TIPS = {
           {
             "id": "vein-utilization-zero",
             "q": "What level of Vein Utilization stops ore depletion completely?",
+            "nav": "Level that stops ore depletion",
             "a": [
               "Level 390. In a game with finite resources, Mining Machines and Advanced Mining Machines no longer reduce vein reserves when extracting ore at this level.",
               "You do not need to wait until level 390 to keep mining. Each earlier level reduces ore consumption by another 6% compared with the previous level, so deposits last progressively longer.",
@@ -5165,6 +5466,7 @@ export const TIPS = {
           {
             id: 'scale-steps',
             q: 'How do I go from hand-built to mass production?',
+            nav: 'From hand-built to mass production',
             a: [
               '1. Hand-build a small working line first, and unlock the techs you need.',
               '2. Balance it in the calculator and decide how much you want per minute.',
@@ -5177,6 +5479,7 @@ export const TIPS = {
           {
             id: 'balance',
             q: 'What is balancing and how do I calculate it?',
+            nav: 'What is balancing',
             a: [
               'Balancing means each step feeds the next one exactly: nothing stalls for lack of input, and nothing backs up and blocks.',
               'First decide how much you want per minute at the end, then work backwards to see how many machines each step needs. If there is a remainder, add one more machine.',
@@ -5188,6 +5491,7 @@ export const TIPS = {
             id: 'stats-panel',
             key: 'P',
             q: 'How do I use the Statistics Panel to see what is short?',
+            nav: 'Finding shortages in Statistics',
             a: [
               'Press P to open the Statistics Panel and go to the Production tab. Each item has a row with a Production Rate and a Consumption Rate.',
               'From 1 minute up to 100 hours, the numbers are the average per minute over that span. Only Total shows the overall count.',
@@ -5218,6 +5522,7 @@ export const TIPS = {
             id: 'drone-upgrades',
             key: '258 drones',
             q: 'How many Construction Drones can I have, and how fast are they?',
+            nav: 'Construction Drone count and speed',
             a: [
               'How many Construction Drones you have depends on “Communication Control”:',
               {
@@ -5271,6 +5576,7 @@ export const TIPS = {
             id: 'storage-stack',
             key: '2 ~ 8 levels',
             q: 'How many Depots or Storage Tanks can I stack?',
+            nav: 'How many Depots or tanks stack',
             a: [
               'Vertical Construction adds levels. Depots and Storage Tanks stack 2 high at the start, plus 1 per level of the tech. Splitters follow the same limit.',
               'Matrix Labs use the same tech but count separately: 3 at the start, plus 2 per level. How high each level lets you stack:',
@@ -5302,6 +5608,7 @@ export const TIPS = {
             id: 'latitude',
             key: '28.8°',
             q: 'Why does it collide at another latitude?',
+            nav: 'Why it collides at other latitudes',
             fig: {
               id: 'latitude',
               caption: 'The same blueprint, two Chemical Plants 7 cells apart east to west:',
@@ -5357,6 +5664,7 @@ export const TIPS = {
             id: 'paste-collision',
             key: '3.5 m',
             q: 'How does the game decide whether a pasted blueprint collides?',
+            nav: 'How pasting checks collisions',
             a: [
               'Every building has a few invisible build boxes. When you paste, the game tests them exactly against other buildings\' boxes with no margin, so even a slight overlap counts. Belts are checked only with a small sphere of radius 0.23 m, 0.2 m above each node. Sorters only collide with other sorters, not with belts or the things they connect.',
               'Two distance rules come on top: power facilities (Tesla Towers, Satellite Substations, power plants and so on) need at least 3.5 m between centers, and logistics stations have their own [minimum spacing](stations/#station-distance).',
@@ -5366,6 +5674,7 @@ export const TIPS = {
             id: 'collider-sizes',
             key: '3.04 cells',
             q: 'How big are the buildings\' collision boxes?',
+            nav: 'Collision box sizes',
             a: ['Build box sizes from the game data, in cells, which are more exact than the footprint drawn on the ground: Assembling Machine 3.04 square, so two assemblers 3 cells apart collide and need 4; Arc Smelter 2.31; Chemical Plant 6.61 × 3.50, and the Quantum Chemical Plant is the same size; Oil Refinery 2.79 × 5.73; Miniature Particle Collider 8.20 × 4.71; Fractionator 3.58 square, about 0.3 cells wider than its 3×3 footprint on each side; logistics stations are a cross 6.37 cells across with empty corners; a Satellite Substation\'s base is only 2.12 × 2.39, but 6 to 7 m up it has a top disc 5.49 cells square, which is why two substations collide even diagonally close.'],
           },
         ],
@@ -5378,6 +5687,7 @@ export const TIPS = {
         items: [
           {
             id: 'proliferator',
+            part: 'How to spray, what to pick',
             key: '12 / 24 / 60',
             q: 'How do I apply Proliferator?',
             a: [
@@ -5409,6 +5719,7 @@ export const TIPS = {
             id: 'spray-usage',
             key: '75 sprays',
             q: 'How much Proliferator does a line need per minute?',
+            nav: 'Proliferator used per minute',
             a: [
               'Add up the items that need spraying each minute and divide by the number of sprays per Proliferator. A stack of 4 takes 4 sprays. Skip items already sprayed with the same or a higher grade.',
               'Sprays per Proliferator',
@@ -5431,6 +5742,7 @@ export const TIPS = {
             id: 'spray-effects',
             key: '+100% / +25%',
             q: 'What do speedup and extra products add?',
+            nav: 'Speedup and extra products',
             a: [
               'When sprayed inputs go into a machine, it can use them for speed or for extra products. How much each adds:',
               {
@@ -5457,7 +5769,9 @@ export const TIPS = {
           },
           {
             "id": "sprayer-low-power",
+            "part": "Spray Coaters and mixed cargo",
             "q": "Why does a Spray Coater miss items even with Proliferator in stock?",
+            "nav": "Spray Coater misses items",
             "a": [
               "Check the power satisfaction of its grid first. A power shortage slows spraying, but the belt keeps moving at normal speed, so some cargo can pass before it is sprayed.",
               "At 10% power satisfaction or less, the Spray Coater does not spray at all. Slightly above 10% only lets it operate; it can still miss cargo on a full belt.",
@@ -5477,6 +5791,7 @@ export const TIPS = {
           {
             id: 'spray-mixed-input',
             q: 'What happens when sprayed and unsprayed items of the same ingredient mix in a factory?',
+            nav: 'Mixing sprayed and unsprayed',
             a: [
               'The machine averages the spray effect across its stock of that ingredient. It does not pick sprayed items first. Mixing in unsprayed items can lower the bonus without removing it entirely.',
               'At the start of each production cycle, the machine checks all of that ingredient currently inside it:',
@@ -5514,6 +5829,7 @@ export const TIPS = {
           },
           {
             id: 'spray-fuel',
+            part: 'What else to spray',
             q: 'Does spraying fuel help?',
             a: [
               'Fuel that can take extra products (Coal, Refined Oil, Hydrogen, Deuteron Fuel Rod and so on): sprayed, it gives 12.5%, 20% or 25% more power and burns at the same speed.',
@@ -5541,6 +5857,7 @@ export const TIPS = {
           {
             id: 'handcraft-proliferator',
             q: 'Do sprayed ingredients give bonuses when hand-crafting?',
+            nav: 'Hand-crafting sprayed items',
             a: [
               'No. Sprayed ingredients do not speed up hand-crafting or produce extra items. Material use and output still follow the base recipe.',
               'Ingredients lose their spray coating when committed to the crafting queue. Process them in a factory to use their Proliferator bonus.',
@@ -5551,6 +5868,7 @@ export const TIPS = {
           {
             "id": "exchanger-proliferator",
             "q": "How much does Proliferator speed up Energy Exchanger charging and discharging?",
+            "nav": "Spraying Accumulators",
             "a": [
               "Spraying Accumulators lets an Energy Exchanger charge and discharge faster. It does not increase the total energy an Accumulator can store.",
               "Charging and discharging power increases by Proliferator tier:",
@@ -5589,8 +5907,10 @@ export const TIPS = {
         items: [
           {
             id: 'station-no-sorters',
+            part: 'Getting it running',
             key: '12 ports',
             q: 'Why is my station’s output belt empty?',
+            nav: 'Why is the output belt empty',
             fig: { shot: 'output-picker', alt: 'The output picker highlights Silicon Ore in slot #2. None is at the bottom and #6 is the Space Warper slot.' },
             a: [
               'Belts take items directly from a station without sorters. Check that the belt runs away from the station and that the output port has a slot selected. Choosing None stops output at that port.',
@@ -5602,6 +5922,7 @@ export const TIPS = {
           {
             id: 'station-supply',
             q: 'Why won’t Drones fill a Provider slot?',
+            nav: 'Drones won’t fill a Provider slot',
             a: [
               'A Provider slot only takes what belts bring in or what you put in by hand. Logistics Drones and Interstellar Logistics Vessels do not deliver into it, and may even carry its items away to other stations that ask for them.',
               'For items delivered from other stations, choose Local Receiver for same-planet trips or Remote Receiver for trips between planets.',
@@ -5627,6 +5948,7 @@ export const TIPS = {
           },
           {
             id: 'station-storage',
+            part: 'Capacity, power and control',
             key: '5 × 10,000',
             q: 'How much does a station slot hold?',
             a: [
@@ -5637,6 +5959,7 @@ export const TIPS = {
           {
             id: 'station-power',
             q: 'Why do logistics stations use so much power?',
+            nav: 'Why stations use so much power',
             a: [
               'The station charges its battery to power Drone and Vessel trips. A nearly empty battery charges close to the set maximum. A full station draws only idle power between trips.',
               'For example, a station with a full 12.0 GJ battery can draw just 60.0 kW (0.06 MW) on standby.',
@@ -5649,6 +5972,7 @@ export const TIPS = {
             id: 'station-fleet',
             key: '100 / 10',
             q: 'How many Drones and Vessels can a station hold?',
+            nav: 'How many Drones and Vessels fit',
             a: [
               'Interstellar Logistics Station: 100 Drones and 10 Vessels.',
               'Planetary Logistics Station: 50 Drones and no Vessels.',
@@ -5657,6 +5981,7 @@ export const TIPS = {
           {
             id: 'transport-speed',
             q: 'How much do Drones and Vessels carry, and how fast do they fly?',
+            nav: 'Drone and Vessel load and speed',
             a: [
               'Capacity and speed both come from tech upgrades, and they apply to all stations at once.',
               'Speed comes from “Logistics Carrier Engine”:',
@@ -5685,6 +6010,7 @@ export const TIPS = {
           {
             id: 'control-panel',
             q: 'How do I open the Logistics Control Panel?',
+            nav: 'Opening the Control Panel',
             a: [
               'Press I by default. The panel lists every logistics station, Orbital Collector and Logistics Distributor in the star cluster, and you can filter and sort them.',
               'Click a station to see its transport, change its settings, set groups, pairing mode and P2P Pairing without flying there.',
@@ -5692,7 +6018,9 @@ export const TIPS = {
           },
           {
             id: 'tank-and-distributor',
+            part: 'Depots, tanks and distributors',
             q: 'How do Storage Tanks and Logistics Distributors connect?',
+            nav: 'Connecting tanks, distributors',
             a: ['A Storage Tank needs no sorters: belts connect straight to its four sides, and when tanks are stacked, belts connect only to the bottom one. A Logistics Distributor sits on top of a depot (on the topmost one when depots are stacked) and serves that stack.'],
           },
           {
@@ -5712,6 +6040,7 @@ export const TIPS = {
             id: 'dispenser-range',
             key: '40°',
             q: 'How far does a Logistics Distributor deliver?',
+            nav: 'Logistics Distributor range',
             a: [
               'Not by meters but by how much of the planet it covers, so planet size does not matter.',
               'At the start it reaches about 1/9 of the planet, centered on the distributor.',
@@ -5735,6 +6064,7 @@ export const TIPS = {
           {
             "id": "storage-limit-delivery",
             "q": "Why can a Logistics Distributor return items past a Depot storage limit?",
+            "nav": "Items returned past a Depot limit",
             "a": [
               "When collecting items from Icarus, a Logistics Distributor ignores the Depot storage limit. Returned items can enter restricted slots if the Depot still has space that accepts them.",
               "Normal deliveries between Logistics Distributors check the receiving Depot storage limit. These are different cases.",
@@ -5746,6 +6076,7 @@ export const TIPS = {
             id: 'tank-output',
             key: '1,800/min',
             q: 'How fast does a Storage Tank put fluid on a belt?',
+            nav: 'Storage Tank output speed',
             a: [
               'Each port feeds one belt at that belt\'s full speed, per minute:',
               {
@@ -5763,7 +6094,9 @@ export const TIPS = {
           },
           {
             id: 'interstellar-warp',
+            part: 'Between star systems',
             q: 'What else do I need to go to another star system?',
+            nav: 'Going to another star system',
             a: [
               'Research Gravitational Wave Refraction to make Space Warpers: 1 Graviton Lens makes 1.',
               'Upgrade Logistics Carrier Engine to level 4 so vessels can warp. Put warpers in the station, up to 50.',
@@ -5774,6 +6107,7 @@ export const TIPS = {
             id: 'ship-warpers',
             key: '2',
             q: 'How many warpers does a ship use per trip?',
+            nav: 'Warpers used per trip',
             a: [
               'Warping both ways takes 2 Space Warpers, 1 for each leg.',
               'An Interstellar Logistics Station’s warper slot holds at most 50.',
@@ -5791,6 +6125,7 @@ export const TIPS = {
           {
             id: 'station-warper-refill',
             q: 'Why do Space Warpers decrease in an Interstellar Logistics Station slot set to Depot?',
+            nav: 'Why Space Warpers decrease',
             a: [
               'Space Warpers in a regular cargo slot automatically refill the station\'s dedicated warper slot. A decrease in the cargo slot does not necessarily mean vessels have used them; check the dedicated slot first.',
               'This becomes available after Logistics Carrier Engine level 4. The dedicated slot holds up to 50 warpers and refills until it is full or the cargo slot runs out.',
@@ -5801,7 +6136,9 @@ export const TIPS = {
           },
           {
             id: 'holo-beacon',
+            part: 'Holo Beacons',
             q: 'How do I mark a factory with a Holo Beacon?',
+            nav: 'How to use Holo Beacons',
             fig: {
               steps: [
                 ['beacon-new', 'Name the factory', 'A newly placed Holo Beacon has a default name and an empty memo.'],
@@ -5822,6 +6159,7 @@ export const TIPS = {
           {
             id: 'beacon-monitor',
             q: 'How can a Holo Beacon warn me when a belt stops moving?',
+            nav: 'Beacon warning when a belt stops',
             fig: {
               steps: [
                 ['beacon-linked', 'Link the monitor and the beacon', 'The IP field on the Holo Beacon is set to 199.'],
@@ -5838,8 +6176,10 @@ export const TIPS = {
           },
           {
             id: 'station-output-stack',
+            part: 'Output, pairing and spacing',
             key: '1 ~ 4 high',
             q: 'How high does a logistics station stack items it puts on a belt?',
+            nav: 'Stack height on output belts',
             fig: { shot: 'stack', alt: 'Outgoing integration count is 1 and Up to tech limit is unchecked.' },
             a: [
               'This station outputs one item per belt slot. Outgoing integration count is set to 1 and Up to tech limit is off. Each level of Station Integrated Logistics adds one possible layer, up to four. This setting does not affect Drone or Vessel capacity.',
@@ -5861,6 +6201,7 @@ export const TIPS = {
           {
             id: 'station-same-item',
             q: 'Can one station import and collect a byproduct?',
+            nav: 'Import and byproduct in one station',
             fig: { shot: 'beacon-hydrogen', alt: 'The generator lists 60 Hydrogen/min as a byproduct.' },
             a: [
               'Use separate stations for the same item. This Gravity Matrix line from the blueprint generator needs 720 Hydrogen/min and also produces 60 Hydrogen/min from making Graphene with Fire Ice.',
@@ -5871,6 +6212,7 @@ export const TIPS = {
           {
             id: 'dedicated-route',
             q: 'How do I keep two stations trading only with each other? Which pairing mode should I use?',
+            nav: 'Two stations trading only together',
             fig: {
               steps: [
                 ['pair', 'Set up Point-to-Point', 'The Point-to-Point panel shows Configure and 0 pairs.'],
@@ -5903,11 +6245,14 @@ export const TIPS = {
             id: 'station-distance',
             key: '29 m',
             q: 'How close can two logistics stations be?',
+            nav: 'How close can two stations be',
             a: ['The game measures the straight-line distance between station centers: at least 29 m when either is an Interstellar Logistics Station, which is about 23.1 cells at the equator (24 cells works, 23 does not), and at least 15 m between two Planetary Logistics Stations. East-west cells narrow away from the equator, so stations side by side east to west need a few extra cells: two Interstellar Logistics Stations 25 cells apart east to west were too close when pasted farther from the equator, and 27 cells apart was fine.'],
           },
           {
             id: 'carrier-engine-drones',
+            part: 'How drones and ships run',
             q: 'How much faster does each level of Logistics Carrier Engine make Logistics Drones?',
+            nav: 'Drone speed per level',
             a: [
               'It makes drones fly faster and take off and land faster, so each round trip is shorter and the same drones make more trips per minute. It does not change how much a drone carries; that is Logistics Carrier Capacity.',
               'Flight speed: 8 m/s at the start; levels 1–6 give 9.6, 11.2, 13.6, 16, 19.2 and 22.4 m/s, so level 6 is 2.8 times the start. From level 7 there is no cap, and each level adds 4 m/s.',
@@ -5928,6 +6273,7 @@ export const TIPS = {
             id: 'drone-supplier-order',
             key: 'Take turns',
             q: 'Several stations supply the same item. Which one do drones take from first?',
+            nav: 'Which station drones pick first',
             a: [
               'Not the nearest, and not the one with the most stock. Any station within “Drone transport range” can be picked, far ones included.',
               'Each station keeps a list of the stations it pairs with, roughly in build order. To send a drone, it goes down the list from where it stopped last time, sends one drone to the first pair that works, and next time starts from the pair after that.',
@@ -5939,6 +6285,7 @@ export const TIPS = {
           {
             id: 'drone-backhaul',
             q: 'Do drones carry cargo on the way back?',
+            nav: 'Do drones carry cargo back',
             a: [
               'Yes, whenever they can.',
               'A receiver station sends its own drones to the provider to fetch. On the way out, if the other station also receives something this one provides, with stock above “Min. Load of Drones”, they carry it; otherwise they fly empty.',
@@ -5956,7 +6303,9 @@ export const TIPS = {
         items: [
           {
             id: 'where-silicon-titanium-oil',
+            part: 'Planets',
             q: 'Short on silicon, titanium or crude oil: which planets should I look on?',
+            nav: 'Finding silicon, titanium and oil',
             a: [
               'Each planet type has a mostly fixed set of ores. The birth planet, Mariterra, has no silicon or titanium veins. Gas giants and ice giants have no ore at all.',
               'Only ocean-type planets have crude oil; no other planet does. Where to look for each:',
@@ -5997,6 +6346,7 @@ export const TIPS = {
             id: 'solar-by-planet',
             key: 'up to 174%',
             q: 'How high can the Solar Energy Ratio go?',
+            nav: 'Highest Solar Energy Ratio',
             a: [
               'The closer to the star, the higher it is. Past 100% it grows more and more slowly.',
               'Planets next to Giants are highest, 140%–174%; the Neutron Star’s planet is about 145%.',
@@ -6008,6 +6358,7 @@ export const TIPS = {
           {
             id: 'planet-rotation',
             q: 'What are “Tidal Locking” and “Horizontal Rotation”?',
+            nav: 'Tidal Locking, Horizontal Rotation',
             a: [
               'A few planets rotate in a special way, and the planet info says so.',
               'Tidal Locking Permaday and Permanight: one side always faces the star. On that side Solar Panels always make power, and Ray Receivers never stop. About 2% of rocky planets.',
@@ -6029,7 +6380,9 @@ export const TIPS = {
           },
           {
             id: 'planet-zones',
+            part: 'Stars and systems',
             q: 'What does distance from the star decide?',
+            nav: 'What distance from the star decides',
             a: [
               'Close to the star it is hot: mostly Lava and Sulfuria, plus hot deserts like Scorchedia and Gobi.',
               'Far away it is cold: mostly Glacieon and Icefrostia, plus cold deserts like Geloterra, Maroonfrost and Desolus.',
@@ -6089,6 +6442,7 @@ export const TIPS = {
             id: 'gas-giant-collectors',
             key: '40',
             q: 'How many collectors fit on a gas giant?',
+            nav: 'How many collectors per gas giant',
             a: [
               'At most 40. There is no count limit; the spacing between collectors sets it.',
               'Gas giants farther from the birth star yield more: about 1.8 times the home system at 32 ly.',
@@ -6098,6 +6452,7 @@ export const TIPS = {
             id: 'star-luminosity',
             key: '0.2 ~ 2.7',
             q: 'Which stars have the highest luminosity?',
+            nav: 'Which stars are the brightest',
             a: [
               'The luminosity is in the star info. A Dyson sphere’s power is multiplied by it. The birth star is about 1.',
               {
@@ -6157,6 +6512,7 @@ export const TIPS = {
         items: [
           {
             id: 'defense-plan',
+            part: 'Building a defense',
             q: 'How do I set up a defense?',
             a: [
               'First find which direction the Dark Fog base is. Put turrets on that side, a bit away from your factory.',
@@ -6201,6 +6557,7 @@ export const TIPS = {
           {
             id: 'defense-support',
             q: 'What do Jammer Towers, Signal Towers and shields do?',
+            nav: 'Jammers, Signal Towers, shields',
             a: [
               'Jammer Tower: uses Jamming Capsules and Suppressing Capsules, and slows enemies within 40 m.',
               'Signal Tower: marks nearby ground and space enemies, so Missile Turrets can hit them beyond their own range. Nearby ground enemies attack it first. It has 3000 durability.',
@@ -6211,8 +6568,10 @@ export const TIPS = {
           },
           {
             id: 'auto-reconstruct',
+            part: 'Destroyed buildings',
             key: '1–30/s',
             q: 'What does it take for buildings destroyed by the Dark Fog to rebuild themselves?',
+            nav: 'Rebuilding destroyed buildings',
             a: [
               'Research Auto Reconstruction Marking first. A destroyed building leaves a ghost in place that keeps its recipe and other settings. Once researched, the mecha and Battlefield Analysis Bases mark these ghosts so drones rebuild them. Without it, drones ignore them.',
               'How many it marks per second depends on the Auto Reconstruction Marking level, nearest first:',
@@ -6236,6 +6595,7 @@ export const TIPS = {
             id: 'destroyed-items',
             key: '50%',
             q: 'When Dark Fog destroys a building, how much of what is inside is left?',
+            nav: 'What is left inside',
             a: [
               'Only part of it, dropped on the ground. Unlike dismantling, nothing goes back to your Inventory.',
               'Logistics Stations: each slot drops 40%–60% of its items. Logistics Drones, Logistics Vessels and Space Warpers parked in the station drop the same way.',
@@ -6246,8 +6606,10 @@ export const TIPS = {
           },
           {
             id: 'df-base-regrow',
+            part: 'Clearing bases and truces',
             key: '2 min',
             q: 'What stops a destroyed Dark Fog ground base from growing back?',
+            nav: 'Stopping bases from growing back',
             a: [
               'Only filling in its crater removes it. Destroying the core leaves a crater (Core Driller) that never goes away by itself, and the base is still there.',
               'Left alone, it grows back: after about 2 minutes, the Relay Station above the base pours matter into the crater until the core rises again. This happens even with nothing else left around it, and later Relay Stations can also take over the crater.',
@@ -6259,6 +6621,7 @@ export const TIPS = {
           {
             id: 'df-truce',
             q: 'How do I make Dark Fog stop attacking?',
+            nav: 'Making a truce',
             a: [
               'Buy a Truce with Metadata in the Communicator. During a Truce, all Dark Fog in the cluster counts as Passive, and attackers fall back.',
               'Time bought per 6 Metadata (on Normal):',
@@ -6290,6 +6653,7 @@ export const TIPS = {
             id: 'df-communicator-use',
             key: '15 ~ 180',
             q: 'What can the Dark Fog Communicator do?',
+            nav: 'What the Communicator can do',
             a: [
               'It spends Metadata from Universe Matrix to change Aggressiveness, one level at a time, with no limit on how often.',
               'Metadata for each step:',
@@ -6308,6 +6672,7 @@ export const TIPS = {
           },
           {
             id: 'df-level',
+            part: 'Levels and firepower',
             key: 'Max 30',
             q: 'How does Dark Fog level up?',
             a: [
@@ -6320,6 +6685,7 @@ export const TIPS = {
             id: 'mecha-fleets',
             key: '8 × 12',
             q: 'How many fighter squadrons can the mecha carry, and how many slots each?',
+            nav: 'How many fighters can I carry',
             a: [
               'Ground and space each go up to 8 squadrons of 12 slots. You start with none; it all comes from tech.',
               'Researching “Prototype” gives 1 ground squadron, and “Corvette” gives 1 space squadron, each with 4 slots. “Ground Squadron Expansion” and “Space Fleet Expansion” then add slots and squadrons, 7 levels each.',
@@ -6331,6 +6697,7 @@ export const TIPS = {
           {
             id: 'turret-supernova',
             q: 'How long does turret Supernova last, and what happens afterward?',
+            nav: 'How long Supernova lasts',
             a: [
               'Supernova charges first, then boosts firepower for a 5-second burst. The turret returns to normal fire afterward, but must finish its cooldown before Supernova can be activated again.',
               'The three stages of Supernova:',
@@ -6395,8 +6762,10 @@ export const TIPS = {
           },
           {
             id: 'df-drops',
+            part: 'Drops',
             key: '3 / 12 / 15 / 18 / 21 / 24',
             q: 'When do Dark Fog materials start dropping?',
+            nav: 'When materials start dropping',
             a: [
               'Only moving Dark Fog ground units drop items when killed. Dark Fog ground buildings drop only Soil Pile, and space units drop nothing.',
               'The base must be high enough level. Each kill rolls 3 times. Chance per roll:',
@@ -6418,6 +6787,7 @@ export const TIPS = {
             id: 'df-drop-lifetime',
             key: '10 ~ 110 s',
             q: 'How long until Dark Fog drops disappear?',
+            nav: 'How long until drops disappear',
             a: [
               'Dark Fog drops vanish if you do not pick them up: at most 110 s, sooner the more drops lie around, at least 10 s.',
               'It counts the piles in the whole cluster at the moment of the drop: 110 s with none, 90 s with up to 25, only 30 s with two or three hundred. Soil Pile gets half.',
@@ -6445,6 +6815,7 @@ export const TIPS = {
           },
           {
             id: 'df-hidden-tech',
+            part: 'Dark Fog tech and materials',
             q: 'How do Dark Fog techs appear?',
             a: [
               'Digital Analog Computation, Matter Recombination, Negentropy Recursion, High-Density Controlled Annihilation and Dark Fog Lens are hidden techs. Each appears once you have its Dark Fog material.',
@@ -6466,6 +6837,7 @@ export const TIPS = {
             id: 'df-manual-research',
             key: '5,600',
             q: 'How many Dark Fog Matrices do the Dark Fog techs take, and how do I research them?',
+            nav: 'Dark Fog Matrices and research',
             a: [
               'Labs do not research the 5 Dark Fog techs; the mecha has to. Their descriptions end with “Please initiate such research manually.” The mecha takes Dark Fog Matrices straight from your Inventory.',
               'Dark Fog Matrices per tech:',
@@ -6523,6 +6895,7 @@ export const TIPS = {
               'No. A Seed is a ship built by a Dark Fog space hive. It goes to other systems to build new hives, or to bring back hives that were destroyed.',
               'It has no weapons. It does not attack you and never lands on a planet.',
               'It has 18000 hp (more at higher levels). The mecha and your space fleet can shoot it down. If it is destroyed on the way, it never arrives.',
+              'Hover over a Seed in flight on the Starmap. Check “From” and “To” for its route. If you see “Arrive in”, that time is an estimate for your mecha to reach the Seed’s current position. [The Seed itself](new-game/#df-spread) takes about 33 minutes per light-year.',
               'When a Seed is about to arrive at a system where you have buildings, “An Approaching Seed” pops up.',
             ],
           },
@@ -6536,6 +6909,7 @@ export const TIPS = {
         items: [
           {
             id: 'sail-life',
+            part: 'Sails and shells',
             q: 'Why do Solar Sails disappear?',
             a: [
               'A Solar Sail has a lifespan and disappears when it runs out. The lifespan comes from the Solar Sail Life tech, and the current value is in the Solar Sail’s item description.',
@@ -6547,6 +6921,7 @@ export const TIPS = {
             id: 'launch-rate',
             key: '20 / 5',
             q: 'How many does an ejector or silo launch per minute?',
+            nav: 'Launches per minute',
             a: [
               'An EM-Rail Ejector launches 20 Solar Sails per minute. With Proliferator on speedup it is 25, 30 and 40 (Mk.I, Mk.II, Mk.III).',
               'A Vertical Launching Silo launches 5 Small Carrier Rockets per minute. Sprayed, it is 6.25, 7.5 and 10.',
@@ -6556,6 +6931,7 @@ export const TIPS = {
             id: 'sail-absorb-rate',
             key: '10/min',
             q: 'Why do Solar Sails take so long to attach to the shell?',
+            nav: 'Why sails attach so slowly',
             a: [
               'Nodes pull sails in one at a time. A node only pulls when both are true: its own structure points are full, and its part of a connected shell is not finished yet.',
               'With frames but no shell, or with nodes not filled by rockets, not a single sail attaches, however many are in orbit.',
@@ -6582,6 +6958,7 @@ export const TIPS = {
             id: 'dyson-power-per-part',
             key: '36 / 96 / 15 kW',
             q: 'How much power do sails, rockets and shell cells add?',
+            nav: 'Power of sails, rockets and cells',
             a: [
               'All numbers below are at luminosity 1. Multiply by the star’s luminosity.',
               'Solar Sail: 36 kW each while in orbit.',
@@ -6594,6 +6971,7 @@ export const TIPS = {
           {
             id: 'node-latitude',
             q: 'Why can’t I place a node at a high latitude?',
+            nav: 'Nodes at high latitudes',
             a: [
               'Nodes can only go within the Dyson sphere node latitude limit. It starts at 0°, and the Dyson Sphere Stress System tech raises it.',
               'Past the limit you get “Latitude too high”. Both nodes at the ends of a frame must be within the limit.',
@@ -6602,8 +6980,10 @@ export const TIPS = {
           },
           {
             id: 'ray-receiver',
+            part: 'Ray Receivers and photons',
             key: '6 / 12',
             q: 'How many photons does a Ray Receiver make?',
+            nav: 'Photons per Ray Receiver',
             a: [
               'Set to “Photon Generation”, at full power it makes 6 Critical Photons per minute, 12 with a Graviton Lens, and double that if the lens is sprayed with Mk.III.',
               'A new one starts at only 40% speed and takes about 20 minutes to reach full.',
@@ -6628,6 +7008,7 @@ export const TIPS = {
             id: 'ray-receiver-eta',
             key: 'level 9',
             q: 'What is a Ray Receiver’s efficiency? What level of Ray Transmission Efficiency do I need?',
+            nav: 'Ray Receiver efficiency',
             a: [
               'With no upgrades: 30% when just built, and 58% once warmed up after about 20 minutes at full strength.',
               'It passes 85% (about 86%) only at “Ray Transmission Efficiency” level 9, fully warmed up. The tech has no cap, and each level raises it more.',
@@ -6639,6 +7020,7 @@ export const TIPS = {
           {
             id: 'home-star-white',
             q: 'What slows down white science without a nearby O-type star?',
+            nav: 'White science without an O star',
             a: [
               'The same number of Solar Sails generates less power around a dimmer star. If power runs short, Ray Receivers produce fewer Critical Photons and your white science line runs short of Antimatter.',
               'Power from 1,000 Solar Sails in orbit.',
@@ -6657,6 +7039,7 @@ export const TIPS = {
           {
             id: 'receiver-full-lens',
             q: 'Why does a Ray Receiver keep using Graviton Lenses when its Critical Photon output is full?',
+            nav: 'Lenses used when photons are full',
             a: [
               'A Ray Receiver stops making Critical Photons when it has 20 in storage. The lens timer keeps running.',
               'Each Graviton Lens lasts 10 minutes. When it runs out, the receiver starts using the next lens in storage. The same applies to Dark Fog Lenses.',
@@ -6665,7 +7048,9 @@ export const TIPS = {
           },
           {
             id: 'shell-remove-sails',
+            part: 'Removing shells and lag',
             q: 'How many Solar Sails do I get back when I remove a completed Dyson Shell panel?',
+            nav: 'Sails returned from a shell',
             a: [
               'Removing a completed panel returns half of its Solar Sails to the Dyson Swarm. None go into your inventory.',
               'For example, a completed panel with 1,000 Cell Points releases 500 Solar Sails into the swarm.',
@@ -6675,6 +7060,7 @@ export const TIPS = {
           {
             id: 'dyson-lag',
             q: 'Why does the game lag after I build a Dyson sphere?',
+            nav: 'Why a Dyson sphere causes lag',
             a: [
               'Solar sails in every system are calculated on the graphics card each frame, even when you are not in that system. The more sails, the heavier it gets; sail count matters most.',
               'In the Dyson sphere panel, each layer and each orbit has an “In Game” display toggle. Turning off a layer stops drawing its shell. That helps when there are many shells. Turning off an orbit only hides it, and its sails are still calculated.',
@@ -6692,6 +7078,7 @@ export const TIPS = {
         items: [
           {
             id: 'ach-lost',
+            part: 'Metadata and eligibility',
             q: 'What disables achievements?',
             a: [
               'When it becomes a Sandbox Mode save: you chose Sandbox when creating it, you clicked “Continue in Sandbox Mode” after the mecha was destroyed, or you ticked “Activate Sandbox Tools” when loading. There is no way back.',
@@ -6704,6 +7091,7 @@ export const TIPS = {
             id: 'ach-metadata',
             key: '7',
             q: 'Does using Metadata block achievements?',
+            nav: 'Does using Metadata matter',
             a: [
               'Only 7 achievements are blocked, namely One giant leap for mankind!, Mission accomplished, x0.5 Resource (or less) completion, Didn’t break a sweat!, Mission impossible!, Strangle in the Cradle and Won’t Lie Low.',
               'These count as using Metadata: buying a tech with Metadata, and extracting matrices or Dark Fog materials from Metadata. Only this one save is affected.',
@@ -6723,6 +7111,7 @@ export const TIPS = {
           {
             id: 'df-achievements',
             q: 'Does changing Aggressiveness affect achievements?',
+            nav: 'Does Aggressiveness matter',
             a: [
               'Metadata spent at the Communicator does not count as using Metadata, so it does not block achievements.',
               'But 6 achievements need Valid Difficulty of at least 1: A Penny Saved, Strangle in the Cradle, Peace & Love, In the Spotlight, War has Changed and Won’t Lie Low. If lowering Aggressiveness puts difficulty below 1, you cannot get them.',
@@ -6751,6 +7140,7 @@ export const TIPS = {
           {
             id: 'ach-same-save',
             q: 'Why does achievement progress vanish when I load a save?',
+            nav: 'Progress lost after loading',
             a: [
               'Loading a save clears some unfinished progress bars before the game reads the saved totals. Solar Sails launched, Universe Matrices uploaded and energy consumed all carry over in that save. You cannot combine totals from separate saves.',
               'Some need things to happen “at the same time”: 20 veins buried at once, 100 Ray Receivers at 85% efficiency or higher at once (raise “Ray Transmission Efficiency” first), 40 Laser Turrets firing at one target at once.',
@@ -6759,8 +7149,10 @@ export const TIPS = {
           },
           {
             id: 'ach-dozen-veins',
+            part: 'Mining and power achievements',
             key: '12 x',
             q: 'Where can I find a dense patch for “Minerals by the dozen”, and how do I cover 12 veins with one miner?',
+            nav: '“Minerals by the dozen”',
             fig: {
               id: 'miner-fan',
               caption: 'If you have 12 veins in range but one more blocks the machine, use Foundation to clear its spot.',
@@ -6782,6 +7174,7 @@ export const TIPS = {
             id: 'ach-wind',
             key: '60 MW',
             q: 'How many Wind Turbines do I need for “No coal? No problem!”?',
+            nav: '“No coal? No problem!”',
             a: [
               'Build 200 Wind Turbines on your starting planet. Its Wind Energy Ratio is 100%, so each turbine supplies up to 300 kW. That gives you exactly 60 MW, even if your factory uses less.',
               'Open the [60 MW wind array in the blueprint generator](../?s=60r2wind). Wind Turbine is already selected from the Consume tab. Set Wind power ratio to the value on your planet and click Generate blueprint.',
@@ -6807,6 +7200,7 @@ export const TIPS = {
             id: 'ach-solar',
             key: '180 MW',
             q: 'How do I place Solar Panels to reach 180 MW for “Sunbather”?',
+            nav: '“Sunbather”',
             a: [
               'Keep the panels together so they get full sun at the same time. The achievement counts the power all Solar Panels on one planet can supply at that moment, across grids and regardless of demand.',
               'Look for a Planet Obliquity close to 0° in the planet info. At a Solar Energy Ratio of 100%, build 20 rows of 25 panels near the equator. Around local noon, all 500 can reach full output together for 180 MW.',
@@ -6835,6 +7229,7 @@ export const TIPS = {
             id: 'ach-exchanger',
             key: '300 MW',
             q: 'How do I reach 300 MW of discharge for “All systems are go!”?',
+            nav: '“All systems are go!”',
             a: [
               'Build 6 Energy Exchangers on one planet. With unsprayed Accumulators, each can discharge at 54 MW. Five give you only 270 MW. Six give you 324 MW.',
               'Prepare 6 full Accumulators. If yours are empty, set an exchanger to Charge on a grid with spare power. Load the empties and take out the full ones.',
@@ -6847,8 +7242,10 @@ export const TIPS = {
           },
           {
             id: 'ach-difficulty',
+            part: 'Difficulty, timing and order',
             key: '6',
             q: 'Which achievements need difficulty 1.0?',
+            nav: 'Which ones need difficulty 1.0',
             a: [
               '6 of them: A Penny Saved, Strangle in the Cradle, Peace & Love, In the Spotlight, War has Changed and Won’t Lie Low. All need Dark Fog on.',
               'With every Dark Fog setting at its default, difficulty is exactly 1.0. If you lower any setting when creating the save, these 6 are gone for good.',
@@ -6859,6 +7256,7 @@ export const TIPS = {
           {
             id: 'ach-at-finish',
             q: 'Which achievements are only checked at the moment of finishing the game?',
+            nav: 'Which ones are checked at the finish',
             a: [
               'They are checked once, when you finish researching “Mission Completed !”: Memento!, Mission accomplished, x0.5 Resource (or less) completion, the 25-hour and 10-hour completions, Solar Sail? No thank you!, Environmentalist, Alien Mineral Protection Act, A Penny Saved, Peace & Love and War has Changed.',
               'If the save is in Sandbox Mode, has an abnormality or has detection turned off at that moment, you can never earn them.',
@@ -6871,6 +7269,7 @@ export const TIPS = {
             id: 'ach-rare-after-finish',
             key: '10 each',
             q: 'How do I earn “Alien Mineral Protection Act” and “Magpie” in one save?',
+            nav: 'Both rare ore achievements',
             a: [
               'Finish the game using the [ordinary route](new-game/#home-only-finish). Research “Mission Completed !” and wait for Alien Mineral Protection Act to unlock. Keep playing that save and start mining rare veins by hand.',
               'Before you finish, extracting even one item from a rare vein on any planet with your mecha or a miner rules out the first achievement. Dismantling the miner cannot undo it. You can safely [collect Fire Ice from an Ice Giant](new-game/#solid-vs-orbital-ice), pump Sulfuric Acid from an ocean or gather Organic Crystals from trees.',
@@ -6893,6 +7292,7 @@ export const TIPS = {
             id: 'ach-reform-sequence',
             key: '80,000 tiles',
             q: 'How do I earn “Environmentalist”, “Determination” and “I saw this in a movie once” without laying Foundations twice?',
+            nav: 'Order for Foundation achievements',
             a: [
               'To earn all three in one save, first look for a planet labeled Aquatica on the star map. Finish the game without using Foundations. Once Environmentalist unlocks, start paving that planet. If your cluster has no Aquatica, you can still earn “I saw this in a movie once” on any rocky planet, but you will miss Determination.',
               'You can make Foundations in advance. When pasting blueprints, uncheck “Paste foundations” and avoid “Auto place foundation”. Build a [Geothermal Power Station](power/#geothermal-placement) directly over a Dark Fog base crater to avoid spending Foundations on it.',
@@ -6915,6 +7315,7 @@ export const TIPS = {
           {
             id: 'ach-tricks',
             q: 'How do I get a few of the obscure achievements?',
+            nav: 'A few obscure achievements',
             a: [
               'Let there be light!: have 4 artificial stars burning at once. Build one at the south pole and one at the north pole of your home planet (within about 11° of the pole), one on a Glacieon planet, and one on the side of a tidally locked planet that faces away from the star.',
               'Before our time: fly to another star system without warping, and land there, before “Drive Engine” level 4. Even the nearest star is 2 to 3 light-years away and the trip takes dozens of minutes, so bring plenty of fuel.',
@@ -6934,6 +7335,7 @@ export const TIPS = {
           {
             id: 'bp-library-import',
             q: 'How do I import a blueprint code into the game?',
+            nav: 'Importing a blueprint code',
             a: [
               '1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3.',
               '2. Create an empty blueprint. Click the paper with a plus sign immediately to the right of the scissors at the top left. Its tooltip says New Empty Blueprint. The book with a plus sign creates a New Blueprint Book.',
@@ -6945,6 +7347,7 @@ export const TIPS = {
           {
             id: 'bp-without-items',
             q: 'Can I paste a blueprint with buildings I don’t have?',
+            nav: 'Pasting without the buildings',
             a: [
               'Yes. Buildings you have are used directly, and the ones you don’t are placed as green ghosts.',
               'Once you have that building in your inventory, the mecha fills nearby ghosts automatically, and Construction Drones build them. It does not refill while the mecha is flying in space.',
@@ -7004,6 +7407,7 @@ export const TIPS = {
           {
             id: 'bp-building',
             q: 'What is stored in one building record?',
+            nav: 'What one building record holds',
             a: [
               'It starts with an int32 that sets the format: -101 and -102 are the new formats from 0.10.31 (-102 adds a string after the parameters, used by Holographic Beacons), -100 is from 0.10.30, and other numbers are older formats.',
               'Then the index, item ID, model index and area. Position x and y are in cells (east, north), z is in levels (one level is 4/3 m). Rotation is in degrees: 0 is north, 90 is east. In the new formats only sorters store the positions of both ends.',

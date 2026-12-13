@@ -21,7 +21,7 @@ import { addAddons, needsStacking } from './addons.js';
 import { stackCapOf, sorterStackOf, DEFAULTS as ROUTE_DEFAULTS } from './route.js';
 import { isLanky } from './layout/shared.js';
 import { softKind } from './layout/score.js';
-import { powerCells, latZone, freeZone, FREE_ZONES } from '../gamedata.js';
+import { powerCells, latZone, freeZone, FREE_ZONES, SPRAY_LEVELS } from '../gamedata.js';
 import { chainTiles } from '../model/layout.js';
 import { slopesCross } from '../rules/belts.js';
 import { zeroWork, snapWork, workSince, addCounts } from './work.js';
@@ -148,6 +148,7 @@ export function finishOne(cand, ctx) {
   trimSegmentEnds(L);
   if (station?.place === 'edge') {
     const opts = { type: station.type, stack: station.stack, maxWidth, maxHeight, maxLevel: L.noLift ? 0 : 6, siteLimit: 6, slots: station.slots, ...(ctx.attachHeur === true ? { heur: true } : {}) };
+    if (spray && sprayTo?.length) opts.slots = { ...station.slots, proItem: SPRAY_LEVELS[spray].item };
     if (ctx.avoidStations) opts.avoid = ctx.avoidStations; // 块外的站（planLine 的 avoidStations）
     if (ctx.westItems) opts.west = ctx.westItems; // 不接站的物品（routeOptions.westItems）
     // ctx.attachTry：多线程驱动把下面一先一后的两次接站拆成两份活（planLineAsync 的 finishSplit）。'bare' 不选塔位、直接不预留接；
@@ -212,7 +213,7 @@ export function finishOne(cand, ctx) {
     };
     if (spray && power && L.feasible) reserve();
     // 不喷增产剂时，给集装机让位（addAddons 里挪头顶的高架）之前才记预留位
-    addAddons(L, { keepWarper: shared && L.stations?.length > 1, spray, sprayItems, sprayTo, coaterEw: ctx.coaterEw, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
+    addAddons(L, { keepWarper: shared && L.stations?.length > 1, spray, sprayItems, sprayTo, coaterEw: ctx.coaterEw, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, powerOptions, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
     // 集装机放不下（有一段带上单个物品占的格位超过一条带的运力）：那条带运不过来，按不可行处理
     if (L.stackShort) {
       L.feasible = false;

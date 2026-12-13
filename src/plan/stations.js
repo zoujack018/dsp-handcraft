@@ -3,7 +3,8 @@
 import { chainTiles } from '../model/layout.js';
 import { translateLayout } from './coordinates.js';
 import { sprayGuards } from './layout/elevation.js';
-import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, powerCells, diskReach, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES } from '../gamedata.js';
+import { STATION_CLEAR, STATION_EW, STATION_GAP, STATION_GAP_PLS, STATION_HALF, powerCells, diskReach, stationSpan, realItem, stationEwX, stationEwRatio, GAME_BOXES, latZone, narrowestEW } from '../gamedata.js';
+import { solidOf, solidsMeet } from '../emit/latitude.js';
 import { WARPER, STATION_SLOTS, gapEnd, keepFreeSlot, stationItemCap, zoneEw } from './layout/shared.js';
 import { STATION_PORTS, GUESSED_PORTS } from '../rules/station.js';
 import { inDiskBand } from '../rules/power.js';
@@ -13,6 +14,17 @@ import { avoidClash } from './avoid.js';
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
 export const stationGap = (type) => (type === 'pls' ? STATION_GAP_PLS : STATION_GAP);
 
+/** 接好站以后放塔、集装机：和 latitudeClashes 一样，只补东西向压窄后才撞站的格。竖排时布局的 y 是东西向。 */
+export function stationClash(L, opt) {
+  if (!L.stations?.length) return null;
+  const zone = opt?.zone;
+  const ew = zone ? latZone(zone).ew : zoneEw(L);
+  if (!ew) return null;
+  const turned = opt?.ewAxis === 'y';
+  const k = zone?.free ? Math.max(ew, narrowestEW(turned ? L.width : L.height)) : ew;
+  const station = solidOf({ itemId: L.stationType === 'pls' ? 2103 : 2104, localOffset: [{ z: 0 }] });
+  return (box, dx, dy) => solidsMeet(station, box, turned ? dx : dx * k, turned ? dy * k : dy) && !solidsMeet(station, box, dx, dy);
+}
 
 const key = (x, y) => `${x},${y}`;
 const cell = (x, y, z) => `${x},${y},${z}`;
@@ -1310,11 +1322,22 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   const gap = stationGap(type);
   const capSlots = { ...(slots ?? {}), cap: slots?.cap ?? stationSlots(type) };
   const groups = stationGroups(L, capSlots, west);
+  const itemCap = stationItemCap(capSlots);
+  // 同级成品进站的格不能再出料（第 37 条）。别的站也没有空格时，照 keepFreeSlot 挪一种另开一座。
+  const selfSpray = slots?.proItem && groups.some((g) => g.some((it) => it.itemId === slots.proItem && it.role === 'supply'));
+  const canFeedPro = (g) => {
+    const pro = selfSpray && g.find((it) => it.itemId === slots.proItem);
+    return pro ? pro.role === 'demand' : g.length < itemCap;
+  };
+  const splitPro = selfSpray && !groups.some(canFeedPro);
+  if (splitPro) {
+    const g = groups.find((g) => g.length > 1);
+    if (g) groups.push([g.pop()]);
+  }
   // 喷增产剂时增产剂带要从一座站的空口出来（plan/addons.js 最后才接）：有空物品格的站里挑一座，接完线留一个空口给它——
   // 口外三格地面空着、从最外那格走得出去。先照这个要求接（会把最后一个能用的空口堵死的接法不要），所有站位都不行再照没有这个要求的接。
   // 留下的口记在 station.proSlot，口外三格后面的站线不走（obstacles 的 proHold）。留了口以后别的组接不上时，attachStations 不留口从头再接一遍
   let needPro = !!slots?.keepFree && !noPro;
-  const itemCap = stationItemCap(capSlots);
   /** 一个口头顶的格子：段头那一列和段头上游那一格（寻路进这一列之前那格）的第 1 ~ levels 层；研究站夹带没有段头，没有 */
   const headCells = (p, levels) => {
     const leg = L.legs[p.leg];
@@ -1412,11 +1435,13 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     const group = groups[gi];
     const ports = group.flatMap((it) => it.ports);
     // 搜索范围：布局四周各多 1 格（最后会裁掉没用到的），再往外留几格给站；限宽 / 限长时站本身不许把外框撑过上限
-    const W = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2, L.width + 10)) : L.width + 10;
-    const H = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2, L.height + 10)) : L.height + 10;
+    // 增产剂小线可能只有一台工厂，第二座站得找出两站间距那么远。
+    const ewSt = stationEwRatio(zoneEw(L)); // 两站东西向按哪个格宽折算
+    const extra = splitPro && gi === 1 ? Math.ceil(gap / ewSt) : 10;
+    const W = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2, L.width + extra)) : L.width + extra;
+    const H = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2, L.height + extra)) : L.height + extra;
     const fits = stationFits(L, fitCells, W, H);
     const ewX = stationEwX(zoneEw(L) ?? 1); // 配电站离站东西向（按纬度区排时那区更窄就多让，gamedata.js 的 stationEwX）
-    const ewSt = stationEwRatio(zoneEw(L)); // 两站东西向按哪个格宽折算
     const sites = [];
     for (let x = 3; x + 3 < W; x++) for (let y = 3; y + 3 < H; y++) {
       if (maxWidth && Math.max(L.width - 2, x + 3) - Math.min(1, x - 3) + 1 > maxWidth) continue;
@@ -1490,7 +1515,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       for (let k = pk; k < order.length; k++) for (const i of passOf.get(order[k])) pass.add(i);
       return count(pass) < need;
     };
-    const wantPro = needPro && !!base && group.length < itemCap;
+    const wantPro = needPro && !!base && canFeedPro(group);
     // 站位 s 上还空着、能用的站口：口外三格地面没有带子（pass 里的格子不算）、最外那格不是设施和分拣器
     const usableFree = (s, freeSlots, pass) => {
       const out = [];

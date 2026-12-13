@@ -38,9 +38,53 @@ Enemy Forces is on by default in a new game. Turn it off and there is no Dark Fo
 
 Aggressiveness has six levels. Dummy never attacks. Passive only fights back when you hit it. Torpid, Normal, Sharp and Rampage attack on their own: the higher the level, the faster the threat fills and the more often they come.
 
-Initial Level 0 ~ 10: the level of nests and bases at the start. Initial Growth and Initial Occupation: how much the nests have grown at the start, and how many star systems already have nests. Max Density: the most space nests per star system.
+Initial Level sets the starting level of hives and bases (0–10). Initial Growth sets how far hives have developed. Initial Occupation affects how many systems start with hives. Max Density affects both the hive limit per system and the chance of starting with a hive.
 
 Growth Speed: how fast nests build and spread. Power Threat Factor and Combat Threat Factor: how much threat you add by using power and by fighting. Combat Experience Factor: how fast they gain experience when hit.
+
+### How do I keep the Dark Fog but start with no hives in my home system?
+
+Leave Enemy Forces on and set Initial Occupation to its lowest setting, 1%. Only black hole systems start with Space Hives. Your home system starts with no hives or Planetary Bases.
+
+To start with a hive in space but no base on your home planet, leave Initial Occupation at 100% and set Initial Growth to 0%. The hive starts without a Relay Station deployed to your planet.
+
+Bases can appear later in either case. A [Seed](https://dspbp.com/en/tips/new-game/#df-spread) can establish a hive in an empty system, and hives can send Relay Stations to build bases on planets.
+
+### At 50% Initial Occupation, what are the odds of a hive in my home system?
+
+About three in ten at the default Max Density of 1×. Raise Max Density to 2× and keep Initial Occupation at 50%, and your home system is guaranteed a hive.
+
+Chance of starting with a Space Hive in your home system
+
+- 1×: 25% occupation 13.9%, 50% occupation 29.3%
+- 1.5×: 25% occupation 21.6%, 50% occupation 64.6%
+- 2×: 25% occupation 29.4%, 50% occupation 100%
+- 2.5×: 25% occupation 64.6%, 50% occupation 100%
+- 3×: 25% occupation 100%, 50% occupation 100%
+
+We simulated the same 100,000 home systems at each setting. At 75% Initial Occupation or higher, your home system always starts with at least one hive at any density.
+
+### Why are some systems empty at 100% Initial Occupation? How fast does the Dark Fog spread?
+
+100% is the default setting. The game rolls for hives in each system separately, and some get none. At 1× Max Density, about 35 of 64 systems start with a hive on average.
+
+Systems that start with at least one hive
+
+- 1%: Average systems 1
+- 25%: Average systems 10.5
+- 50%: Average systems 19.9
+- 75%: Average systems 28.5
+- 100%: Average systems 34.6
+- 150%: Average systems 41.8
+- 200%: Average systems 49.1
+
+We simulated the same 1,000 clusters at each setting, with 64 stars and 1× Max Density. Even at 200%, some systems can start empty.
+
+The Dark Fog sends [Seeds](https://dspbp.com/en/tips/dark-fog/#df-tinder) to establish hives in other systems. At a cruising speed of 1,200 m/s, a Seed covers 1 ly in 33 min 20 s. Cruising alone takes about 1 hr 40 min for 3 ly or 3 hr 20 min for 6 ly.
+
+There is no fixed time for an empty system to get a hive. Once a Seed is built and fully stocked with matter and energy, it gets a chance to pick a destination every 30 minutes. With no Seeds in flight in the cluster, each ready Seed has a 6.25% chance per attempt. It may skip the nearest system.
+
+The more Seeds in flight, the less likely another one is to leave. At default Growth Speed, one Seed in flight brings the chance down to about 4.38% per attempt. Lowering Growth Speed slows Seed production but leaves cruising speed unchanged.
 
 ### What happens with Environmental Hazards on?
 

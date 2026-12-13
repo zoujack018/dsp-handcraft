@@ -9,7 +9,7 @@
 //     （上游的工厂吃到的是没喷的：只喷一部分原料不起作用，增产剂白耗）；走线已经保证不交错并留出直带空当（layout/belts.js 的 sprayHere / SPRAY_GAP）。
 import { chainTiles } from '../model/layout.js';
 import { translateLayout } from './coordinates.js';
-import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, withBudget } from './stations.js';
+import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, stationClash, withBudget } from './stations.js';
 import { STATION_PORTS } from '../rules/station.js';
 import { PILER_OVER } from '../rules/piler.js';
 import { COATER_BEHIND, coaterYaw } from '../rules/coater.js';
@@ -24,6 +24,7 @@ export { COATER_BEHIND, coaterYaw }; // 旧路径：现在在 rules/coater.js
 
 const key = (x, y) => `${x},${y}`;
 const cell = (x, y, z) => `${x},${y},${z}`;
+const PILER_BOXES = [90, 270, 0, 180].map((yaw) => solidOf({ itemId: 2040, localOffset: [{ z: 0 }], yaw: [yaw] })); // dirIndex 的东、西、北、南
 
 /** 第 k 格和前后两格在一条直线上、同一层（地面或高架：实测喷涂机能骑在高架带上） */
 const straight = (t, k) => {
@@ -272,7 +273,7 @@ export const needsStacking = (L, stackCap, sorterStack = 1) => stackCap > 0 && L
  * room（pilerRoom，可不给）：要放的那格只是头顶有高架才不能放时，把头顶那几条带挪开再放（room.clear）。
  * 返回 { short: 放不下的说明（没有是 ''）, chains: 放不下的链, notes: 放了几台的说明 }，不写 L.stackShort、L.addonNotes（调用方写）
  */
-function stackPilers(L, tiles, cap, layers, can, sides, used, name, room = null) {
+function stackPilers(L, tiles, cap, layers, fits, can, sides, used, name, room = null) {
   const segChain = new Map();
   L.chains.forEach((ch, ci) => { if (stackChain(L, ch, cap * layers)) for (const q of ch.parts) if (q.seg != null) segChain.set(q.seg, ci); });
   const nSame = new Map();
@@ -322,7 +323,7 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name, room = null)
       };
       for (let k = 0; k < m.length; k++) {
         const [x, y, z] = m[k];
-        const ok = k >= 1 && k < m.length - 1 && straight(m, k) ? (can(x, y) && sides(m, k) ? 1 : room?.maybe(ci, x, y) ? 2 : 0) : 0;
+        const ok = k >= 1 && k < m.length - 1 && fits(m, k) ? (can(x, y) && sides(m, k) ? 1 : room?.maybe(ci, x, y) ? 2 : 0) : 0;
         if (ok) {
           const next = want ? pileOnce(c, cap, fresh) : null;
           // 格位降不到运力的 1%（上一台之后没放几个新的）：这台没用，不放，等下游放了新的再说
@@ -377,7 +378,7 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name, room = null)
  *   L.addonNotes 放不下的说明；L.sprayMissed 没喷上的带数（应为 0，finishOne 据此判不可行）；L.stackShort 集装机放不下时的说明（有才写，finishOne 据此判不可行）
  * 集装机放不下时挪头顶的高架再放一遍（pilerRoom；room 写 false 不挪；会改接线 L.legs 的 cells、stub），挪之前调 roomReserve 替供电记预留位
  */
-export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null, sprayTo = null, coaterEw = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
+export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null, sprayTo = null, coaterEw = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, powerOptions, roomReserve = null, room = true } = {}) {
   L.pilers = [];
   L.coaters = [];
   L.proLines = [];
@@ -385,6 +386,15 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
   L.sprayMissed = 0;
   if (!spray && !pile && !stackCap) return L;
   const eff = SPRAY_LEVELS[spray] ?? null;
+  // 集装机沿着带子伸进邻格。先按朝向避开站，挪头顶高架也不能放到会撞的位置。
+  const clash = (pile || stackCap) && stationClash(L, powerOptions);
+  const pilerFits = (m, k) => {
+    if (!straight(m, k)) return false;
+    if (!clash) return true;
+    const [x, y] = m[k];
+    const box = PILER_BOXES[dirIndex(m[k + 1][0] - x, m[k + 1][1] - y)];
+    return !L.stations.some((st) => clash(box, x - st.x, y - st.y));
+  };
   if (eff) {
     // 四周各留两格给增产剂带绕路、给边缘入口往外接（最后裁掉没用到的）。
     // 不接站的布局里，原料入口的直带空当可能伸到负坐标（layout/belts.js 的 SPRAY_GAP），一并挪回正数
@@ -449,7 +459,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
       for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) span.add(key(s.col, y));
     }
     const can = (x, y) => free(x, y) && !span.has(key(x, y));
-    let res = stackPilers(L, tiles, stackCap, sorterStack, can, pilerSides, used, name);
+    let res = stackPilers(L, tiles, stackCap, sorterStack, pilerFits, can, pilerSides, used, name);
     // 放不下：多半是那条带头顶一路压着别的高架。把要放的那几格头顶太低的带子抬高或挪开（pilerRoom）再放一遍，只动放不下的那几条链；
     // 还是放不下就全撤回去、照第一遍的算。挪带子之前先替供电记好设施位（roomReserve），挪的带子不去占
     if (res.short && room && L.feasible && !L.noLift) {
@@ -458,7 +468,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
       used.clear();
       if (!L.powerReserve) roomReserve?.();
       const make = pilerRoom(L, tiles, { chains: res.chains, base: (x, y) => !sorterCells.has(key(x, y)) && !nearStation(x, y) && !used.has(key(x, y)) && !gapGuard.has(key(x, y)) && !span.has(key(x, y)), refresh: scanAir });
-      const again = stackPilers(L, tiles, stackCap, sorterStack, can, pilerSides, used, name, make);
+      const again = stackPilers(L, tiles, stackCap, sorterStack, pilerFits, can, pilerSides, used, name, make);
       if (again.short) {
         make.undo();
         L.pilers.length = 0;
@@ -486,7 +496,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
       if (!t.outStation && !t.outPort) return;
       const m = t.main;
       for (let k = m.length - 2; k >= 1; k--) {
-        if (!straight(m, k) || !free(m[k][0], m[k][1]) || !pilerSides(m, k)) continue;
+        if (!pilerFits(m, k) || !free(m[k][0], m[k][1]) || !pilerSides(m, k)) continue;
         L.pilers.push({ chain: ci, x: m[k][0], y: m[k][1], dx: m[k + 1][0] - m[k][0], dy: m[k + 1][1] - m[k][1], itemId: L.chains[ci].itemId });
         used.add(key(m[k][0], m[k][1]));
         return;
@@ -533,6 +543,11 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
     const finalGroups = new Set(sprayTo ?? []);
     // 高纬度东西向变窄。横着的喷涂机即使压着的三格都在站身外，离站中心五格仍会撞。
     const stationBox = coaterEw && L.stations?.length ? solidOf({ itemId: L.stationType === 'pls' ? 2103 : 2104, localOffset: [{ z: 0 }] }) : null;
+    const coaterHitsStation = ([x, y, z], [ix, iy]) => {
+      if (!stationBox) return false;
+      const box = solidOf({ itemId: 2313, localOffset: [{ z }], yaw: [coaterYaw(ix - x, iy - y)] });
+      return L.stations.some((st) => solidsMeet(stationBox, box, (x - st.x) * coaterEw, y - st.y));
+    };
     const isFinal = (bid) => finalGroups.has(L.pos.get(bid)?.gid);
     const tapsByChain = new Map(); // ci -> [{x, y, io, fin}]
     for (const s of L.sorterList) {
@@ -590,11 +605,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         const ax = m[k + 1][0] - m[k][0], ay = m[k + 1][1] - m[k][1];
         const [ix, iy] = m[k - 1];
         if (!air(ix, iy, z + 1)) continue;
-        if (stationBox) {
-          const [x, y] = m[k];
-          const box = solidOf({ itemId: 2313, localOffset: [{ z }], yaw: [coaterYaw(ix - x, iy - y)] });
-          if (L.stations.some((st) => solidsMeet(stationBox, box, (x - st.x) * coaterEw, y - st.y))) continue;
-        }
+        if (coaterHitsStation(m[k], m[k - 1])) continue;
         const perps = perpsOf(ix, iy, ax, ay, z + 1);
         // 半边也算：另一侧贴着工厂过不去时，增产剂带可以从空的那一侧进来、在取料格上终止（死胡同，实测能喷，game-rules 第 28 条 Y 组）
         const halfPerps = [[ay, ax], [-ay, -ax]].filter(([px, py]) => air(ix - px, iy - py, z + 1));
@@ -612,7 +623,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             const pre = Array.from({ length: n }, (_, i) => [x0 + (n - i) * dx, y0, 0]);
             // 往外接的 n 节 + 原来的头两格：喷涂机骑在 pre[1]，压着的 3 格到带头，再往里一格也得顺着同一方向、在地面
             const clear = pre.every(([x, y]) => inside(x, y) && !O0.belts.has(cell(x, y, 0)) && !O0.solid.has(key(x, y)) && !O0.ground.has(key(x, y)) && air(x, y)) && coaterFits([...pre, ...m.slice(0, 2)], 1, true);
-            if (!clear) continue;
+            if (!clear || coaterHitsStation(pre[1], pre[0])) continue;
             const perps = perpsOf(pre[0][0], y0, -dx, 0);
             const halfPerps = [[0, -dx], [0, dx]].filter(([px, py]) => air(pre[0][0] - px, y0 - py));
             if (halfPerps.length) {
@@ -685,8 +696,9 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         // 增产剂可从多座站出。只剩共享的那一格时，仍能从已经存了增产剂的站另开口。
         const last = keepWarper && L.stations.reduce((n, st) => n + stationSlots(L.stationType) - st.items.length, 0) <= 1;
         L.stations.forEach((st, k) => {
-          const hasPro = st.items.some((it) => realItem(it.itemId) === eff.item);
-          if (!hasPro && (last || st.items.length >= stationSlots(L.stationType))) return;
+          const pro = st.items.find((it) => realItem(it.itemId) === eff.item);
+          if (pro?.role === 'supply') return; // 同级成品进这座站，喷涂机要从别的站取（第 37 条）
+          if (!pro && (last || st.items.length >= stationSlots(L.stationType))) return;
           const usedSlots = new Set(st.ports.map((p) => p.slot));
           for (const q of STATION_PORTS) {
             if (usedSlots.has(q.slot)) continue;

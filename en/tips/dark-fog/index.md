@@ -349,4 +349,6 @@ It has no weapons. It does not attack you and never lands on a planet.
 
 It has 18000 hp (more at higher levels). The mecha and your space fleet can shoot it down. If it is destroyed on the way, it never arrives.
 
+Hover over a Seed in flight on the Starmap. Check “From” and “To” for its route. If you see “Arrive in”, that time is an estimate for your mecha to reach the Seed’s current position. [The Seed itself](https://dspbp.com/en/tips/new-game/#df-spread) takes about 33 minutes per light-year.
+
 When a Seed is about to arrive at a system where you have buildings, “An Approaching Seed” pops up.

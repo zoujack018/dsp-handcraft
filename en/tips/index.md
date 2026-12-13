@@ -16,6 +16,9 @@ Web page: https://dspbp.com/en/tips/new-game/
 - How should a new player set Dark Fog?
 - What is in the birth system?
 - What do the Dark Fog settings mean?
+- How do I keep the Dark Fog but start with no hives in my home system?
+- At 50% Initial Occupation, what are the odds of a hive in my home system?
+- Why are some systems empty at 100% Initial Occupation? How fast does the Dark Fog spread?
 - What happens with Environmental Hazards on?
 - What does Vegetation Destruction do?
 - Which Dark Fog setting is hardest?

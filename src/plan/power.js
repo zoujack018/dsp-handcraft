@@ -18,6 +18,8 @@ import { portRays, zoneEw } from './layout/shared.js';
 import { chainTiles } from '../model/layout.js';
 import { inDiskBand, POWER, powerReach } from '../rules/power.js';
 import { STATION_PORTS } from '../rules/station.js';
+import { solidOf } from '../emit/latitude.js';
+import { stationClash } from './stations.js';
 import { WORK } from './work.js';
 
 // 旧路径：供电设施的数和覆盖半径现在在 rules/power.js，格宽 CELL_M 在 gamedata.js
@@ -263,6 +265,17 @@ function markDisk(L, occ, skipStubs = false, keepStubs = null) {
   for (const p of L.proLines || []) scan(p.cells);
 }
 
+// 实际选塔和复用塔位时，站身 7×7 以外紧邻的两列也可能撞站。
+const POLE_BOX = solidOf({ itemId: 2201, localOffset: [{ z: 0 }] });
+function markStationSides(L, occ, opt) {
+  const clash = stationClash(L, opt);
+  if (!clash) return;
+  for (const side of [-4, 4]) for (let d = -3; d <= 3; d++) {
+    const [dx, dy] = opt.ewAxis === 'y' ? [d, side] : [side, d];
+    if (clash(POLE_BOX, dx, dy)) for (const st of L.stations) occ.add(st.x + dx, st.y + dy);
+  }
+}
+
 const SIDES = ['left', 'right', 'bottom', 'top'];
 
 /** 设施中心在 (x, y) 时实际占的格子，以及离中心最远几格（ring） */
@@ -481,6 +494,7 @@ export function placePower(L, type, opt = {}) {
   const pk = poleScale(L, opt);
   const apart = (s, a, b) => apartAt(s, a, b, pk); // 按要贴的纬度够 3.5 m
   const { occ, targets } = occupancy(L, { ...opt, power: spec.itemId });
+  if (spec.itemId === 2201) markStationSides(L, occ, opt);
   if (spec.itemId === 2212) markDisk(L, occ, !!opt.skipStubs, opt.keepStubs ?? null); // 顶盘那一圈让开 4.18~5.27 层的带子
   const W = L.width;
   const H = L.height;
@@ -779,6 +793,7 @@ export function fitPlacement(L, type, nodes, opt = {}) {
   const pk = poleScale(L, opt);
   const apart = (s, a, b) => apartAt(s, a, b, pk);
   const { occ, targets } = occupancy(L, { ...opt, power: spec.itemId });
+  if (spec.itemId === 2201) markStationSides(L, occ, opt);
   if (spec.itemId === 2212) markDisk(L, occ); // 和 placePower 一样，顶盘那一圈有 4.18~5.27 层的带子就不能原样用
   const blocked = portBlocks(L);
   for (const n of nodes) for (const [x, y] of cellsOf(spec, n.x, n.y)) if (x < 0 || y < 0 || x >= L.width || y >= L.height || occ.has(x, y) || blocked.has(K(x, y))) return null;
