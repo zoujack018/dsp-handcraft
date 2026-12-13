@@ -468,7 +468,8 @@ function renderNearest() {
 
 /** 选中一颗星：星图上圈出来、上面卡片换成它（卡片变高变矮免不了，页面不自己滚、焦点不动） */
 function select(i, reveal = true) {
-  if (!state.g?.stars[i] || i === state.sel) return;
+  if (!state.g?.stars[i]) return;
+  if (i === state.sel) return map.select(i, reveal);
   state.sel = i;
   map.select(i, reveal);
   renderStar();
@@ -629,6 +630,7 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
   let sysOn = false; // 在星系里面（1 光年）
   let tab = '12'; // 亮着的那个按钮：星系里面是 1，星区里按看得见的半径定
   let preset = '12'; // 视野正好是这个按钮的样子（挪动、缩放过就是 null）；星图大小变了照它摆回去
+  let center6 = 0; // 「6 光年」围着的那颗星，点 6、停在 6 时从列表选远星才换。图上点选别的星只改 sel，重排和退出星系还回到这里
   let W = 1;
   let H = 1;
   let raf = 0;
@@ -692,7 +694,10 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
   const PUSH = Math.log(1.35);
   function fitView(m) {
     if (m === '1') return { cx: 0, cy: 6, k: 1 };
-    if (m === '6' || m === '12') return { cx: 0, cy: 0, k: Math.max(0.5, (Math.min(W, H) / 2 - 26) / Number(m)) };
+    if (m === '6' || m === '12') {
+      const n = nodes[m === '6' ? center6 : 0];
+      return { cx: n.wx, cy: n.wy, k: Math.max(0.5, (half() - 26) / Number(m)) };
+    }
     const b = [-13, -13, 13, 13];
     for (const n of nodes) {
       b[0] = Math.min(b[0], n.wx - 1);
@@ -712,7 +717,7 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     if (R <= Math.min(9, Math.sqrt(r6 * r12))) return '6';
     return R <= Math.min(18, Math.sqrt(r12 * Math.max(ra, r12))) ? '12' : 'all';
   }
-  function fit(m = sysOn ? '1' : tab) {
+  function fit(m = sysOn ? '1' : (preset ?? tab)) {
     tween = null;
     goal = null;
     pokeRings();
@@ -983,7 +988,8 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     return 5;
   }
   const sortOrder = () => {
-    order = nodes.slice().sort((a, b) => rank(a) - rank(b) || a.s.distance - b.s.distance);
+    order = nodes.slice();
+    for (const n of order) n.rank = rank(n);
     const first = (s) => (s.index === 0 ? 0 : s.index === sel ? 1 : rareOnly != null && s.rares.includes(rareOnly) ? 2 : 3);
     bright = nodes.slice().sort((a, b) => first(a.s) - first(b.s) || b.s.dysonLumino - a.s.dysonLumino);
   };
@@ -1125,11 +1131,16 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
       else t.style.display = 'none';
     }
     const f0 = ds() * Math.pow(k / fitView('12').k, 0.3); // 同游戏：拉远慢慢变小、推近慢慢变大（缩放的 0.3 次方）；小图（白矮星这些）不小于 3.4 像素
+    // 挪到别处看时，星点、连线和名字按离画面中心多远分远近，不然离母星远的全是暗的、没有名字。两个圈仍以母星为圆心。
+    const off = Math.hypot(view.cx, view.cy);
+    const local = off > 0;
+    // 拖着看时这条线跟着画面走：留一段渐变（刚离开母星时窄，最宽 2 光年），星点不会一过线就突然变亮变暗
+    const beyond = (d, r) => (local ? Math.min(1, Math.max(0, (d - r) / Math.min(2, off))) : Number(d > r));
     for (const n of nodes) {
       n.sx = ox + n.wx * k;
       n.sy = oy - n.wy * k;
-      const d = n.s.distance;
-      const fa = (n.fa = n.s.index === sel ? 0 : Math.max(d > 6.5 ? w6 : 0, d > 12.5 ? w12 : 0));
+      const d = (n.d = local ? Math.hypot(n.wx - view.cx, n.wy - view.cy) : n.s.distance);
+      const fa = (n.fa = n.s.index === sel ? 0 : Math.max(beyond(d, 6.5) * w6, beyond(d, 12.5) * w12));
       const base = iconKind(starKind(n.s)) ? Math.max(3.4, n.r * f0) : n.r * f0;
       const r = (n.rr = base * (1 - 0.45 * fa));
       const f = r / n.r;
@@ -1181,9 +1192,12 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     // 全宇宙按 bright 的先后（母星、选中的、点了的那种珍奇，再按亮度从高到低）（用户 12/10「一个屏上不要超过 10 个」→「18 个……全部的时候也是 18 个……显示最亮的从高往低」）
     const placed = [];
     const avoid = chromeBoxes();
+    // 在别处拖着看时远近一直在变：已经写着的名字多让 2 光年、暗一点也留着，免得两颗星来回抢位置
+    const near2 = (n) => n.d - (local && n.on ? 2 : 0);
+    if (tab !== 'all') order.sort((a, b) => a.rank - b.rank || near2(a) - near2(b));
     for (const n of tab === 'all' ? bright : order) {
       let spot = null;
-      if (placed.length < MAX_NAMES && n.fa < 0.5 && n.sx > -n.rr && n.sx < W + n.rr && n.sy > -n.rr && n.sy < H + n.rr) {
+      if (placed.length < MAX_NAMES && n.fa < (local && n.on ? 0.8 : 0.5) && n.sx > -n.rr && n.sx < W + n.rr && n.sy > -n.rr && n.sy < H + n.rr) {
         const gap = n.rr + (n.s.index === sel || n.s.index === 0 ? 8 : 5);
         const [out, inn] = n.sx < ox - 1 ? ['left', 'right'] : ['right', 'left'];
         for (const [w, h, bare] of n.ics ? [[n.w, n.h, false], [n.w0, n.h0, true]] : [[n.w0, n.h0, false]]) {
@@ -1201,6 +1215,7 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
         }
       }
       const lab = n.lab;
+      n.on = !!spot;
       if (!spot) {
         lab.classList.add('off');
         continue;
@@ -1510,6 +1525,7 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
       return;
     }
     if (sysOn) exitSystem();
+    if (m === '6') center6 = sel;
     animateTo(m);
   }
   function setGalaxy(galaxy, selected, keepView) {
@@ -1521,6 +1537,7 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     const firstRings = !keepView;
     checkFx();
     sel = selected;
+    if (!keepView) center6 = sel;
     const m = sysOn ? '1' : (preset ?? tab);
     build();
     if (!keepView || preset) fit(m);
@@ -1528,23 +1545,30 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     if (firstRings) pokeRings(2500);
   }
   function select(i, reveal) {
-    if (i === sel) return redraw(); // 星图自己换的（放大进了这颗星），已经摆好了
-    sel = i;
-    if (sysOn) {
-      build();
-      fit('1');
-      return;
+    const at6 = (preset ?? tab) === '6'; // 亮着 6，拖开过也算；刚点了别的档、还在滑的听新点的
+    if (i === sel) {
+      // 拖开以后、退出星系回到原来的 6 光年视野后，列表里已选中的星也可能在画面外。
+      if (!reveal || !at6) return redraw();
+    } else {
+      sel = i;
+      if (sysOn) {
+        build();
+        fit('1');
+        return;
+      }
+      relabel();
+      // 选中圈从星上弹开一下（减少动效时 CSS 里不放）
+      selRing.classList.remove('pop');
+      void selRing.getBBox();
+      selRing.classList.add('pop');
     }
-    relabel();
-    // 唯一的动效：选中圈从星上弹开一下（减少动效时 CSS 里不放）
-    selRing.classList.remove('pop');
-    void selRing.getBBox();
-    selRing.classList.add('pop');
     if (reveal) {
+      // 连点列表时，新选的星可能还在画面里，但上一段动画会把它移出去。
+      if (preset === '6' && tween) return setMode('6');
       const n = nodes[i];
       const sx = W / 2 + (n.wx - view.cx) * view.k;
       const sy = H / 2 - (n.wy - view.cy) * view.k;
-      if (sx < 20 || sx > W - 20 || sy < 20 || sy > H - 20) return setMode('all');
+      if (sx < 20 || sx > W - 20 || sy < 20 || sy > H - 20) return setMode(at6 ? '6' : 'all');
     }
     redraw();
   }
@@ -1562,7 +1586,10 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     if ((f > 1 && push < 0) || (f < 1 && push > 0)) push = 0;
     push += Math.log((k0 * f) / k1);
     if (!sysOn && push >= PUSH) return enterSystem(pickStar(px, py));
-    if (sysOn && push <= -PUSH) return exitSystem();
+    if (sysOn && push <= -PUSH) {
+      center6 = sel; // 退出来正对着这颗星，进出全屏、按 0 也回到它这里
+      return exitSystem();
+    }
     if (k1 === k0) return;
     const wx = v.cx + (px - W / 2) / k0;
     const wy = v.cy - (py - H / 2) / k0;
