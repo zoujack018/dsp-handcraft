@@ -1,4 +1,4 @@
-// 找种子：一个种子满不满足左栏勾的条件。便宜的先查：只看母星系的（createBirthSystem）→ 只看恒星的（createStars）→ 整个星区（createGalaxy）。
+// 找种子：一个种子满不满足左栏勾的条件。便宜的先查：只看母星系的（createBirthSystem）→ 只看恒星的（createStars）→ 按需查行星（createSystemReader）。
 // 后台线程（seed-worker.js）一段一段调它；页面上没有后台线程时也直接调。珍奇的判断（含第八种「硫酸」）页面也用这里的。
 import { createBirthSystem, createStars, createSystemReader, planetHasRare, GAME_DATA } from '../../src/seed/index.js';
 import { veinSpots } from '../../src/seed/veins.js';
@@ -22,8 +22,16 @@ export const isBhNs = (s) => s.type === 3 || s.type === 4;
 /** 巨星：冰巨星出可燃冰，气态巨星不出 */
 export const giantKind = (p) => (p.type !== 5 ? null : p.gasItems.includes(FIRE_ICE) ? 'ice' : 'gas');
 const DEUTERIUM = 1121;
-/** 母星系那三项：重氢（巨星采得出重氢，同右栏巨星那行写的）；可燃冰、刺笋（同右栏「最近的」写「母星系」的判断，巨星采的可燃冰也算） */
-export const HOME = { deut: (p) => p.gasItems.includes(DEUTERIUM), ice: (p) => hasRare(p, 8), spike: (p) => hasRare(p, 13) };
+/** 母星系里任一颗行星满足即可；巨星采的可燃冰也算。 */
+export const HOME = {
+  deut: (p) => p.gasItems.includes(DEUTERIUM),
+  ice: (p) => hasRare(p, 8),
+  spike: (p) => hasRare(p, 13),
+  // tables-29659.json 的 VeinProtoSet 和 game-data.json 的 veins：硅、钛矿脉 ID 为 3、4。
+  // src/seed/veins.js 按这个 ID 记矿点组数（地形放置前估算），两项要在同一颗行星上。
+  siti: (p) => p.veinSpots?.[3] > 0 && p.veinSpots[4] > 0,
+};
+const hasTidal = (s) => s.planets.some((p) => p.tidalLock === '1:1');
 
 // 没有哪种行星主题自带单极磁石（游戏数据里的 RareVeins），它只长在中子星、黑洞的行星上：
 // 要单极磁石先看范围里有没有中子星或黑洞，没有就不用算整个星区
@@ -31,18 +39,26 @@ const MAGNET_ONLY_BHNS = ![...GAME_DATA.themes.values()].some((t) => t.rareVeins
 
 /**
  * 条件：
- * home 母星系里（哪颗都行）{ deut, ice, spike }；planets 母星系里（巨星、母星以外）的两颗行星，每行 { theme: 主题或 0 不限, tidal: 潮汐锁定 }，两行都选了要两颗不同的行星；
- * near6 6 光年内（含母星系）{ o: O 星, blue: 蓝巨星, lock: 勾了的 O 星、蓝巨星要有潮汐锁定的行星（两样都勾了就各要一颗这样的）, rares: [珍奇…] }；
- * near12 12 光年内 { o, blue, bh, ns, all: 全部珍奇 }
+ * home 母星系里（哪颗都行）{ deut, ice, spike, siti }；planets 母星系里（巨星、母星以外）的两颗行星，每行 { theme: 主题或 0 不限, tidal: 潮汐锁定 }，两行都选了要两颗不同的行星；
+ * near6 6 光年内（含母星系）恒星三选一（O 星、蓝巨星、单星系五珍奇），另可选珍奇；
+ * near12 12 光年内（含母星系）rows 两行，每行 { kind: 'o'、'blue'、'five' 或 '' 不限, lock }，两行选了同一种要两个不同的恒星系；另可选黑洞、中子星。
+ * lock 潮汐锁定只约束本行选中的星系。
  */
-export const emptyWish = () => ({ home: { deut: false, ice: false, spike: false }, planets: [], near6: { o: false, blue: false, lock: false, rares: [] }, near12: { o: false, blue: false, bh: false, ns: false, all: false } });
+export const emptyWish = () => ({
+  home: { deut: false, ice: false, spike: false, siti: false },
+  planets: [],
+  near6: { o: false, blue: false, five: false, lock: false, rares: [] },
+  near12: { rows: [], bh: false, ns: false },
+});
 /** 起作用的行星行（不限主题、没勾潮汐锁定的不算） */
 export const activeRows = (w) => w.planets.filter((r) => r.theme || r.tidal);
+/** 12 光年起作用的恒星行（没选恒星的不算，单勾潮汐锁定也不算） */
+export const starRows = (w) => (w.near12.rows ?? []).filter((r) => r.kind);
 const homeKeys = (w) => Object.keys(HOME).filter((k) => w.home?.[k]);
 export function wishActive(w) {
   const a = w.near6;
   const b = w.near12;
-  return !!(homeKeys(w).length || activeRows(w).length || a.o || a.blue || a.rares.length || b.o || b.blue || b.bh || b.ns || b.all);
+  return !!(homeKeys(w).length || activeRows(w).length || a.o || a.blue || a.five || a.rares.length || starRows(w).length || b.bh || b.ns);
 }
 
 const rowOk = (r, p) => (!r.theme || p.theme === r.theme) && (!r.tidal || p.tidalLock === '1:1');
@@ -58,13 +74,13 @@ function nearest(stars, pred) {
 
 /**
  * 满足时返回 { seed, d }：d 是结果行要写的距离（光年，母星系是 0）——
- * o、blue、bh、ns 最近的那种星（6 光年内勾了潮汐锁定的，是最近的带潮汐锁定行星的那颗），rares { 珍奇: 最近 }，all 八种珍奇里最远那种；不满足返回 null。
+ * o、blue、five 6 光年内、bh、ns 12 光年内最近的符合条件的恒星系，rares { 珍奇: 最近 }，near12 [12 光年每个起作用的恒星行]；不满足返回 null。
  */
 export function scanSeed(seed, { starCount = 64, wish }) {
   const rows = activeRows(wish);
   const home = homeKeys(wish);
   if (home.length || rows.length) {
-    // 只有巨星采的可燃冰、重氢不用算矿；刺笋、行星上的可燃冰要算
+    // 只有巨星采的可燃冰、重氢不用算矿；刺笋、硅钛、行星上的可燃冰要算
     const b = createBirthSystem({ seed, names: false, veins: false });
     if (rows.length && !rowsOk(b.star.planets.filter((p) => p.type !== 5 && !p.birth), rows)) return null;
     let miss = home.filter((k) => !b.star.planets.some(HOME[k]));
@@ -77,13 +93,14 @@ export function scanSeed(seed, { starCount = 64, wish }) {
   }
   const n6 = wish.near6;
   const n12 = wish.near12;
+  const rows12 = starRows(wish);
+  const of12 = (k) => rows12.filter((r) => r.kind === k).length;
+  const [o12, blue12, five12] = ['o', 'blue', 'five'].map(of12);
   const d = {};
   const magnet6 = MAGNET_ONLY_BHNS && n6.rares.includes(14);
-  const magnet12 = MAGNET_ONLY_BHNS && n12.all;
-  const lockO = n6.o && n6.lock;
-  const lockBlue = n6.blue && n6.lock;
   let g;
-  if (n6.o || n12.o || n6.blue || n12.blue || n12.bh || n12.ns || magnet6 || magnet12) {
+  // 只看恒星的先查：有没有、够不够数
+  if (n6.o || o12 || n6.blue || blue12 || n12.bh || n12.ns || magnet6) {
     g = createStars({ seed, starCount, names: false });
     const stars = g.stars;
     const need = (pred, lim, key) => {
@@ -92,16 +109,22 @@ export function scanSeed(seed, { starCount = 64, wish }) {
       if (key) d[key] = s.distance;
       return true;
     };
-    if ((n6.o || n12.o) && !need(isO, n6.o ? 6 : 12, 'o')) return null;
-    if ((n6.blue || n12.blue) && !need(isBlueGiant, n6.blue ? 6 : 12, 'blue')) return null;
+    const enough = (pred, n) => {
+      for (const s of stars) if (n > 0 && s.index > 0 && s.distance <= 12 && pred(s)) n--;
+      return n <= 0;
+    };
+    if (n6.o && !need(isO, 6, 'o')) return null;
+    if (n6.blue && !need(isBlueGiant, 6, 'blue')) return null;
+    if (!enough(isO, o12) || !enough(isBlueGiant, blue12)) return null;
     if (n12.bh && !need((s) => s.type === 4, 12, 'bh')) return null;
     if (n12.ns && !need((s) => s.type === 3, 12, 'ns')) return null;
-    if ((magnet6 || magnet12) && !need(isBhNs, magnet6 ? 6 : 12)) return null;
+    if (magnet6 && !need(isBhNs, 6)) return null;
   }
-  if (lockO || lockBlue || n6.rares.length || n12.all) {
+  const veins6 = n6.five || n6.rares.length > 0;
+  if (rows12.length || veins6 || ((n6.o || n6.blue) && n6.lock)) {
     g ??= createStars({ seed, starCount, names: false });
-    const limit = n12.all ? 12 : 6;
-    const read = createSystemReader(g, { veins: (s) => (n12.all || n6.rares.length > 0) && s.distance <= limit });
+    const limit = rows12.length ? 12 : 6;
+    const read = createSystemReader(g, { veins: (s) => five12 > 0 || (veins6 && s.distance <= 6) });
     const byDist = g.stars.filter((s) => s.distance <= limit).sort((a, b) => a.distance - b.distance);
     const within = (lim, pred) => {
       for (const s of byDist) {
@@ -110,32 +133,33 @@ export function scanSeed(seed, { starCount = 64, wish }) {
       }
       return null;
     };
-    const tidal = (s) => read(s.index).planets.some((p) => p.tidalLock === '1:1');
+    const tidal = (s) => hasTidal(read(s.index));
+    const five = (s) => raresOf(read(s.index)).length >= 5;
     const rare = (v) => (s) => read(s.index).planets.some((p) => hasRare(p, v));
-    // 勾了潮汐锁定：写带潮汐锁定行星的那颗（不一定是最近的那颗 O 星、蓝巨星）
-    if (lockO) {
-      const s = within(6, (x) => isO(x) && tidal(x));
+    if (n6.lock && (n6.o || n6.blue)) {
+      const s = within(6, (x) => (n6.o ? isO(x) : isBlueGiant(x)) && tidal(x));
       if (!s) return null;
-      d.o = s.distance;
+      d[n6.o ? 'o' : 'blue'] = s.distance;
     }
-    if (lockBlue) {
-      const s = within(6, (x) => isBlueGiant(x) && tidal(x));
+    // 12 光年两行。同一种选了两行要两个不同的恒星系：先给勾了潮汐锁定的那行挑，剩下的给另一行；O 星、蓝巨星便宜，排在五珍奇前面
+    const is = { o: isO, blue: isBlueGiant, five };
+    const picked = new Map();
+    for (const r of rows12.slice().sort((a, b) => (a.kind === 'five') - (b.kind === 'five') || !!b.lock - !!a.lock)) {
+      const taken = [...picked].find(([x]) => x.kind === r.kind)?.[1];
+      const s = within(12, (x) => x !== taken && (r.kind === 'five' ? (!r.lock || tidal(x)) && five(x) : is[r.kind](x) && (!r.lock || tidal(x))));
       if (!s) return null;
-      d.blue = s.distance;
+      picked.set(r, s);
+    }
+    if (rows12.length) d.near12 = rows12.map((r) => picked.get(r).distance);
+    if (n6.five) {
+      const s = within(6, (x) => (!n6.lock || tidal(x)) && five(x));
+      if (!s) return null;
+      d.five = s.distance;
     }
     for (const v of n6.rares) {
       const s = within(6, rare(v));
       if (!s) return null;
       (d.rares ??= {})[v] = s.distance;
-    }
-    if (n12.all) {
-      let far = 0;
-      for (const v of RARES) {
-        const s = within(12, rare(v));
-        if (!s) return null;
-        far = Math.max(far, s.distance);
-      }
-      d.all = far;
     }
   }
   return { seed, d };
@@ -151,37 +175,47 @@ export function scanRange(from, count, opts) {
   return found;
 }
 
-// ---------- 概率：一个种子有哪些条件，记成一个数加母星系的行星表，条件一改直接数一批种子里满足的有几个 ----------
-// 左栏的条件除了行星 1、行星 2 两行，每一样都是「有没有」，一样占一位；两行行星要看母星系的行星表（不同的两颗）。
-const BIT = { deut: 1 << 0, ice: 1 << 1, spike: 1 << 2, o6: 1 << 3, o6lock: 1 << 4, blue6: 1 << 5, blue6lock: 1 << 6, o12: 1 << 7, blue12: 1 << 8, bh12: 1 << 9, ns12: 1 << 10, all12: 1 << 11 };
+// ---------- 概率缓存按每个条件记一位，另记母星系两行；完整特征用于对拍 ----------
+const BIT = {
+  deut: 1 << 0, ice: 1 << 1, spike: 1 << 2, siti: 1 << 11,
+  o6: 1 << 3, o6lock: 1 << 4, blue6: 1 << 5, blue6lock: 1 << 6, five6: 1 << 20, five6lock: 1 << 21,
+  o12: 1 << 7, blue12: 1 << 8, bh12: 1 << 9, ns12: 1 << 10, o12lock: 1 << 22, blue12lock: 1 << 23,
+  five12: 1 << 24, five12lock: 1 << 25,
+  // 两个不同的恒星系：two 有两个，twolock 两个都有潮汐锁定
+  o12two: 1 << 26, o12twolock: 1 << 27, blue12two: 1 << 28, blue12twolock: 1 << 29, five12two: 1 << 30, five12twolock: 1 << 31,
+};
 const RARE6 = (v) => 1 << (12 + RARES.indexOf(v));
 
 /** 一个种子的条件：[位, 母星系行星（巨星、母星以外）主题 × 2 + 潮汐锁定 …]；判断同 scanSeed，有测试对着它查 */
 export function seedFeatures(seed, starCount = 64) {
   const g = createStars({ seed, starCount, names: false });
   const read = createSystemReader(g, { veins: (s) => s.distance <= 12 });
-  for (const s of g.stars) if (s.distance <= 12) read(s.index);
-  const home = g.stars[0];
   let bits = 0;
-  for (const k of Object.keys(HOME)) if (home.planets.some(HOME[k])) bits |= BIT[k];
-  const tidal = (s) => s.planets.some((p) => p.tidalLock === '1:1');
-  const near = (lim, pred) => g.stars.some((s) => s.distance <= lim && pred(s));
-  const other = (pred) => (s) => s.index > 0 && pred(s); // O 星、蓝巨星这些不算母星（同 scanSeed 的 nearest）
-  if (near(6, other(isO))) bits |= BIT.o6;
-  if (near(6, other((s) => isO(s) && tidal(s)))) bits |= BIT.o6lock;
-  if (near(6, other(isBlueGiant))) bits |= BIT.blue6;
-  if (near(6, other((s) => isBlueGiant(s) && tidal(s)))) bits |= BIT.blue6lock;
-  if (near(12, other(isO))) bits |= BIT.o12;
-  if (near(12, other(isBlueGiant))) bits |= BIT.blue12;
-  if (near(12, other((s) => s.type === 4))) bits |= BIT.bh12;
-  if (near(12, other((s) => s.type === 3))) bits |= BIT.ns12;
-  let all = true;
-  for (const v of RARES) {
-    const has = (s) => s.planets.some((p) => hasRare(p, v));
-    if (near(6, has)) bits |= RARE6(v);
-    if (all && !near(12, has)) all = false;
+  const see12 = (k, lock) => {
+    bits |= bits & BIT[`${k}12`] ? BIT[`${k}12two`] : BIT[`${k}12`];
+    if (lock) bits |= bits & BIT[`${k}12lock`] ? BIT[`${k}12twolock`] : BIT[`${k}12lock`];
+  };
+  for (const s of g.stars) {
+    if (s.distance > 12) continue;
+    const near = s.distance <= 6;
+    const rares = raresOf(read(s.index));
+    const lock = hasTidal(s);
+    if (near) for (const v of rares) bits |= RARE6(v);
+    if (rares.length >= 5) {
+      see12('five', lock);
+      if (near) bits |= BIT.five6 | (lock ? BIT.five6lock : 0);
+    }
+    if (!s.index) continue;
+    if (s.type === 4) bits |= BIT.bh12;
+    if (s.type === 3) bits |= BIT.ns12;
+    if (isO(s) || isBlueGiant(s)) {
+      const k = isO(s) ? 'o' : 'blue';
+      see12(k, lock);
+      if (near) bits |= BIT[`${k}6`] | (lock ? BIT[`${k}6lock`] : 0);
+    }
   }
-  if (all) bits |= BIT.all12;
+  const home = g.stars[0];
+  for (const k of Object.keys(HOME)) if (home.planets.some(HOME[k])) bits |= BIT[k];
   const rec = [bits];
   for (const p of home.planets) if (p.type !== 5 && !p.birth) rec.push(p.theme * 2 + (p.tidalLock === '1:1' ? 1 : 0));
   return rec;
@@ -195,12 +229,18 @@ export function wishBits(w) {
   for (const k of homeKeys(w)) m |= BIT[k];
   if (a.o) m |= a.lock ? BIT.o6lock : BIT.o6;
   if (a.blue) m |= a.lock ? BIT.blue6lock : BIT.blue6;
+  if (a.five) m |= a.lock ? BIT.five6lock : BIT.five6;
   for (const v of a.rares) m |= RARE6(v);
-  if (b.o) m |= BIT.o12;
-  if (b.blue) m |= BIT.blue12;
+  for (const k of ['o', 'blue', 'five']) {
+    const rs = starRows(w).filter((r) => r.kind === k);
+    const locks = rs.filter((r) => r.lock).length;
+    if (rs.length) m |= BIT[`${k}12`];
+    if (rs.length > 1) m |= BIT[`${k}12two`];
+    if (locks) m |= BIT[`${k}12lock`];
+    if (locks > 1) m |= BIT[`${k}12twolock`];
+  }
   if (b.bh) m |= BIT.bh12;
   if (b.ns) m |= BIT.ns12;
-  if (b.all) m |= BIT.all12;
   return m;
 }
 

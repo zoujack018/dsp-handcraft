@@ -22,8 +22,8 @@
 import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION, CELL_M } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
-import { SUB, TESLA, BELTS, optionsOf, greedy, within, fits, records, zoneOpt, zoneNote } from './common.js';
-import { BOXES, BELT_R, NODE_GAP, isBelt, isStation, beltZ } from './check.js';
+import { beltNotes, SUB, TESLA, BELTS, COATER, COATER_X, PRO_SLOT, PRO_PATH, PRO, SPRAY, SPRAYS, optionsOf, greedy, widestFor, within, fits, singleExtent, records, zoneOpt, zoneNote } from './common.js';
+import { checkChains, checkCapacity, checkCoaters, powerDistance, BOXES, BELT_R, NODE_GAP, isBelt, isStation, beltZ } from './check.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { TURRETS } from './specs.js';
 
@@ -49,11 +49,14 @@ const LASER = 3002;
 const vsArray = (raw) => [raw & 3, (raw >> 2) & 3, (raw >> 4) & 3, (raw >> 6) & 3];
 const vsRaw = (a) => (Array.isArray(a) ? (a[0] & 3) + ((a[1] & 3) << 2) + ((a[2] & 3) << 4) + ((a[3] & 3) << 6) : Number(a) || 0);
 
-/** 每台全开火每分钟吃几个弹药（不喷增产剂） */
-export const ammoPerMin = (turretId, ammoId) => {
+// TurretComponent.LoadAmmo 对每件单独取整，小于 12 发的一件向最近整数取。
+function shotsPerItem(shots, spray) {
+  return shots + Math.floor(shots * [0, 0.125, 0.2, 0.25][spray] + (shots < 12 ? 0.51 : 0.1));
+}
+export const ammoPerMin = (turretId, ammoId, spray = 0) => {
   const T = TURRETS[turretId];
   const A = AMMO[ammoId];
-  return T && A && T.fire ? (T.fire * 60) / A.shots : 0;
+  return T && A && T.fire ? (T.fire * 60) / shotsPerItem(A.shots, spray) : 0;
 };
 
 const ALL_BOXES = { ...BOXES, ...Object.fromEntries(Object.values(TURRETS).map((T) => [T.id, T.boxes])) };
@@ -136,7 +139,7 @@ function layout(n, rows, cols, k, G, o, laser) {
   }
   if (k > 0 && rows === 1) lanes.push(G.lane.oy); // 只有一排：供电行放在这排北边
   // 第一列：让开站身（十字的半长）和单数排往北拐的那一竖带子（x = 站口）
-  const x1 = laser ? 0 : Math.max(Math.ceil((STATION_HALF + G.hx + 0.01) / ew), PORT.dx + G.end);
+  const x1 = laser ? 0 : Math.max(Math.ceil((STATION_HALF + G.hx + 0.01) / ew), PORT.dx + G.end, o.spray ? COATER_X + G.end + 3 : 0);
   const xs = Array.from({ length: cols }, (_, c) => x1 + G.px * c);
   const units = [];
   for (let r = 0; r < rows && units.length < n; r++) {
@@ -179,7 +182,8 @@ function extent(L, T, o, laser, nodes = []) {
   const box = (id, x, y) => {
     for (const p of ALL_BOXES[id]) at(x + (p.x - p.hx) / ew, x + (p.x + p.hx) / ew, y + p.y - p.hy, y + p.y + p.hy);
   };
-  if (!laser) at(-3, 3, -3, 3);
+  if (!laser && o.station) at(-3, 3, -3, 3);
+  if (o.spray) for (const [x, y] of PRO_PATH) at(x, x, y, y);
   for (const [x, y] of L.path) at(x, x, y, y);
   for (const u of L.units) box(T.id, u.x, u.y);
   // 供电行：还没选位置时按整行算高度（宽不变）
@@ -188,7 +192,7 @@ function extent(L, T, o, laser, nodes = []) {
     if (nodes.length) for (const q of nodes) box(N, q.x, q.y);
     else for (const y of L.lanes) for (const p of ALL_BOXES[N]) at(x0, x0, y + p.y - p.hy, y + p.y + p.hy);
   }
-  return { width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 };
+  return singleExtent({ width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 }, o, L.units.length);
 }
 
 /**
@@ -200,8 +204,8 @@ function placePower(L, T, o, laser) {
   const ew = o.zone.ew;
   const N = NODE[o.power];
   const { cover, link } = powerReach(o.power);
-  const solid = [...L.units.map((u) => ({ itemId: T.id, yaw: [0], x: u.x, y: u.y })), ...(laser ? [] : [{ itemId: 2104, yaw: [0], x: 0, y: 0 }])];
-  const belts = L.path.map(([x, y]) => ({ x, y }));
+  const solid = [...L.units.map((u) => ({ itemId: T.id, yaw: [0], x: u.x, y: u.y })), ...(laser || !o.station ? [] : [{ itemId: 2104, yaw: [0], x: 0, y: 0 }])];
+  const belts = (o.spray ? L.path.concat(PRO_PATH) : L.path).map(([x, y]) => ({ x, y }));
   const node = (x, y) => ({ itemId: N.id, yaw: [0], x, y });
   const clash = (a, b) => [1, ew].some((r) => Math.hypot((a.x - b.x) * r, a.y - b.y) < NODE_GAP + 0.01 || solidsHit(node(a.x, a.y), node(b.x, b.y), r));
   const free = (c) => {
@@ -225,18 +229,25 @@ function placePower(L, T, o, laser) {
     if (cands.some((d) => d.y === y && Math.abs(d.x - x) < step)) continue;
     cands.push(c);
   }
-  if (!laser) {
+  if (o.spray && o.power === 'tesla') {
+    const c = { x: 3, y: -3 };
+    if (free(c) && !cands.some((d) => clash(c, d))) cands.push(c);
+  }
+  if (!laser && (o.station || o.spray)) {
     // 站边上：北、南、西各几个（离站中心 5~7 格），和供电行里的不冲突才要
     for (const [x, y] of [[0, 5], [0, 6], [0, 7], [0, -5], [0, -6], [0, -7], [-5, 0], [-6, 0], [-7, 0], [-8, 0]]) {
       const c = { x, y };
       if (free(c) && !cands.some((d) => clash(c, d))) cands.push(c);
     }
   }
-  const targets = [...L.units.map((u) => ({ x: u.x, y: u.y, own: null })), ...(laser ? [] : [{ x: 0, y: 0, own: null }])];
+  const targets = [...L.units.map((u) => ({ x: u.x, y: u.y, own: null })), ...(laser || !o.station ? [] : [{ x: 0, y: 0, own: null }])];
+  if (o.spray) targets.push({ x: COATER_X, y: 0, own: null });
   // 先粗查：每个要供电的点附近都有候选位，没有就不用跑贪心
   const near = within(cands, cover);
   if (targets.some((t) => !near(t).length)) return null;
-  const got = greedy(targets, cands, [], cover, link);
+  const ex = widestFor(o.zone, L.units);
+  const scale = (p) => ({ ...p, x: p.x * ex });
+  const got = greedy(targets.map(scale), cands.map(scale), [], cover, link);
   if (!got) return null;
   const picked = got.map((i) => cands[i]);
   for (let i = 0; i < picked.length; i++) for (let j = i + 1; j < picked.length; j++) if (clash(picked[i], picked[j])) return null;
@@ -255,14 +266,14 @@ function laneSteps(G, o) {
 /**
  * 炮阵。选项见 DEFAULTS：turret 炮（3001~3005）、ammo 弹药（不给用那种炮最低一档）、grid { cols, rows } 正好排 cols 列（东西向每排几座）× rows 排，
  * 不给 grid 给 count 按台数挑形状（近 16:9、在纬度带以内，一张放不下分几份粘贴，返回其中一份）；belt、sorter（不用：分拣器放不进炮，留着和别的阵列同一套选项）、
- * station 'ils' | 'pls'、pile 站出货叠几层、power 'tesla' | 'substation' | ''、warper、zone 建设纬度、maxWidth / maxHeight / maxAspect、title。
+ * station 'ils' | 'pls' | ''、pile 站出货叠几层、power 'tesla' | 'substation' | ''、warper、zone 建设纬度、maxWidth / maxHeight / maxAspect、title。
  */
 export function turretArray(opts = {}) {
   const o = optionsOf(DEFAULTS, opts);
-  o.spray = 0;
   const T = TURRETS[Number(o.turret)];
   if (!T) throw new Error(`不认识的炮：${o.turret}（有 ${Object.keys(TURRETS).join('、')}）`);
   const laser = T.id === LASER;
+  if (laser) o.spray = 0;
   const ammo = laser ? null : o.ammo == null ? T.ammo[0] : Number(o.ammo);
   if (!laser && !T.ammo.includes(ammo)) throw new Error(`${T.name}不吃${AMMO[ammo]?.name ?? ammo}，能吃：${T.ammo.map((a) => AMMO[a].name).join('、')}`);
   o.zone = zoneOpt(o.zone);
@@ -270,7 +281,7 @@ export function turretArray(opts = {}) {
   o.maxHeight = Math.min(o.maxHeight ?? Infinity, z.rows ?? Infinity);
   o.maxWidth = Math.min(o.maxWidth ?? Infinity, z.cells ?? Infinity);
   const G = geometry(T, o);
-  const perMin = laser ? 0 : ammoPerMin(T.id, ammo);
+  const perMin = laser ? 0 : ammoPerMin(T.id, ammo, o.spray);
   const belt = BELTS[o.belt];
   const beltMin = belt.perMin * o.pile;
   const cap = laser ? Infinity : Math.max(1, Math.floor(beltMin / perMin + 1e-9));
@@ -279,13 +290,23 @@ export function turretArray(opts = {}) {
   let need;
   let copies = 1;
   if (o.grid) {
-    const cols = Math.floor(Number(o.grid.cols));
-    const rows = Math.floor(Number(o.grid.rows));
+    let cols = Math.floor(Number(o.grid.cols));
+    let rows = Math.floor(Number(o.grid.rows));
     if (!(cols >= 1 && rows >= 1)) throw new Error('炮阵：列数、排数要是正整数');
     need = cols * rows;
+    // 固定行列也不能超带速。沿行列的约数切，重复粘贴正好还原玩家填的台数。
+    if (need > cap) {
+      const divisor = (n, limit) => {
+        for (let i = Math.min(n, Math.floor(limit)); i > 1; i--) if (n % i === 0) return i;
+        return 1;
+      };
+      cols = divisor(cols, cap);
+      rows = divisor(rows, cap / cols);
+      copies = need / (cols * rows);
+    }
     let tooBig = null;
     for (const k of laneSteps(G, o)) {
-      const L = layout(need, rows, cols, k, G, o, laser);
+      const L = layout(cols * rows, rows, cols, k, G, o, laser);
       const e = extent(L, T, o, laser);
       if (e.height > o.maxHeight || e.width > o.maxWidth) { tooBig ??= e; continue; }
       const nodes = placePower(L, T, o, laser);
@@ -335,8 +356,9 @@ export function turretArray(opts = {}) {
   const rec = records(o);
   const { B, add, base } = rec;
   if (!laser) {
-    const st = rec.station(ammo, PORT.slot, 0);
-    rec.chain(st, L.path, PORT.slot);
+    const st = rec.station(ammo, PORT.slot, PRO_SLOT);
+    rec.chain(st, L.path, PORT.slot, ammo);
+    rec.spray(st);
   }
   for (const u of L.units) {
     const t = add(base(T.id, T.model, u.x, u.y, 0));
@@ -375,7 +397,7 @@ export function turretArray(opts = {}) {
   };
   const stName = o.station === 'pls' ? '行星内物流站' : '星际物流站';
   const rowsUsed = Math.max(...L.units.map((u) => u.r)) + 1;
-  const notes = [
+  const notes = !laser && !o.station ? beltNotes(copies) : [
     `${T.name} ${n} 台：东西每排 ${L.cols} 台，${rowsUsed} 排。`,
     laser
       ? '高频激光塔只用电，不用弹药：没放物流站和带子。'
@@ -386,8 +408,8 @@ export function turretArray(opts = {}) {
     o.power ? `${N.name}放在两排炮之间，只管分电，要接到你的电网上。` : '没放供电设施，要自己接电。',
     zoneNote(T.name, G.px, height, z),
   ].filter(Boolean);
-  if (copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);
-  const legend = [
+  if (o.station && copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);
+  const legend = !laser && !o.station ? '' : [
     `图中 A 是${T.name}（先画成方块）`,
     laser ? '' : `一条${A.name}带从物流站出来蛇形走完，炮都骑在带上`,
     o.power === 'substation' ? '黄框是卫星配电站' : o.power === 'tesla' ? '黄圈是电力感应塔' : '',
@@ -395,11 +417,11 @@ export function turretArray(opts = {}) {
   // 用途：玩家一眼看懂的数——用弹药的炮写全开火每分钟最多吃多少弹药，激光塔写开火时用多少电
   const use = laser
     ? { kind: 'power', text: `开火时用电约 ${MW(workMW)}`, mw: workMW, perTurretMW: T.workMW }
-    : { kind: 'ammo', text: `全开火每分钟最多吃 ${r1(peak)} 个${A.name}`, item: ammo, perMin: peak, perTurret: perMin, shotsPerSec: T.fire, shotsPerItem: A.shots };
+    : { kind: 'ammo', text: `全开火每分钟最多吃 ${r1(peak)} 个${A.name}`, item: ammo, perMin: peak, perTurret: perMin, shotsPerSec: T.fire, shotsPerItem: shotsPerItem(A.shots, o.spray) };
   return {
     str: toStr(bp), bp, width, height, units: n, turrets: n, turret: T.id, ammo, need, copies, cols: L.cols, rows: rowsUsed, lanes: L.lanes.length, laneEvery: L.k,
     pitch: G.px, rowPitch: G.d0, notes, legend, use, workMW, idleMW, cap,
-    spray: 0, proPerMin: 0, power: o.power, station: laser ? null : o.station, sorter: o.sorter, sorters: 0, belt: o.belt, pile: o.pile,
+    spray: o.spray, sprayMode: 'extra', proPerMin: o.spray ? peak / SPRAYS[o.spray] : 0, power: o.power, station: laser ? null : o.station, sorter: o.sorter, sorters: 0, belt: o.belt, pile: o.pile,
     feedId: ammo, feedPerMin: peak, per: perMin, narrow: z.ew, zone: z.key,
     subs: o.power === 'substation' ? nodes.length : 0, towers: o.power === 'tesla' ? nodes.length : 0,
   };
@@ -427,10 +449,11 @@ export function turretModel(r) {
     .sort((a, b) => a[0] - b[0])
     .map(([cy, xs]) => ({ cy, groups: [{ id: `t${cy}`, letter: 'A', item: A?.name ?? '', factory: T.name, kind: 'turret', sub: T.id, w: +w.toFixed(2), h: +(top - bot).toFixed(2), dy: +((top + bot) / 2).toFixed(2), count: xs.length, centers: xs.sort((a, b) => a - b), below: Math.ceil(-bot), above: Math.ceil(top) }] }));
   const st = B.find(isStation);
-  const routes = B.filter((b) => isBelt(b) && st && b.inputObjIdx === st.index).map((h) => {
+  const pro = PRO[r.spray];
+  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === (st?.index ?? -1)).map((h) => {
     const cells = [];
     for (let b = h; isBelt(b); b = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null) cells.push([P(b).x, P(b).y, Math.max(0, Math.round(b.localOffset[0].z * 2))]);
-    return { itemId: r.ammo, cells, inPort: false, outPort: false };
+    return { itemId: !st ? h.parameters.iconId : h.inputFromSlot === PRO_SLOT ? pro : r.ammo, cells, inPort: !st, outPort: false };
   });
   const sub = r.power === 'substation';
   const reach = powerReach(sub ? 'substation' : 'tesla');
@@ -440,7 +463,7 @@ export function turretModel(r) {
     rotated: false,
     origin: { x: 0, y: 0 },
     rows,
-    items: A ? { [r.ammo]: { name: A.name, letter: 'a', rate: r.feedPerMin } } : {},
+    items: A ? { [r.ammo]: { name: A.name, letter: 'a', rate: r.feedPerMin }, ...(pro ? { [pro]: { name: SPRAY[r.spray].name, letter: 'p', rate: r.proPerMin } } : {}) } : {},
     segments: [],
     legs: [],
     sorters: [],
@@ -448,7 +471,7 @@ export function turretModel(r) {
     stations: st ? [P(st)] : [],
     stubs: [],
     routes,
-    devices: [],
+    devices: B.filter((b) => b.itemId === COATER).map((b) => ({ ...P(b), kind: 'coater', yaw: b.yaw[0] })),
     streets: [],
     trunk: null,
   };
@@ -462,7 +485,7 @@ export function turretModel(r) {
  * 碰撞：炮、站、供电设施的建造盒两两；带子压建筑（站口那节和往外两节不算撞站；炮骑带线上的带子不算撞这台炮，同 AddonPass）；赤道和 narrow 各查一遍。
  * 供电：塔或配电站连成一张网，盖住每台炮和物流站的中心，中心距不小于 3.5 m（两种格宽都查）。
  */
-export function checkTurretArray(str, { narrow = null } = {}) {
+export function checkTurretArray(str, { narrow = null, zone = null } = {}) {
   const bp = fromStr(str.trim());
   narrow ??= 0.829;
   const B = bp.buildings;
@@ -493,41 +516,19 @@ export function checkTurretArray(str, { narrow = null } = {}) {
   }
 
   // ---------- 站和带子 ----------
-  const chains = [];
-  const seen = new Set();
   const st = stations[0];
+  const chains = laser ? [] : checkChains(B, belts, st, err);
   if (laser) {
     if (stations.length || belts.length) err('高频激光塔不用弹药，不该有物流站、带子');
   } else {
-    if (stations.length !== 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
-    for (const head of belts.filter((t) => st && t.inputObjIdx === st.index)) {
-      const list = [];
-      for (let t = head; t; ) {
-        if (seen.has(t.index)) { err(`传送带 ${t.index} 成环`); break; }
-        seen.add(t.index);
-        list.push(t);
-        if (t.outputObjIdx < 0) break;
-        const nx = B[t.outputObjIdx];
-        if (!isBelt(nx)) { err(`传送带 ${t.index} 接到了非带子 ${nx.index}`); break; }
-        if (nx.inputObjIdx !== t.index) err(`传送带 ${nx.index} 的来路不是 ${t.index}`);
-        const flat = Math.hypot(P(nx).x - P(t).x, P(nx).y - P(t).y);
-        const dz = Math.abs(P(nx).z - P(t).z);
-        if (Math.abs(flat - 1) > 1e-6 || dz > 0.5 + 1e-6) err(`传送带 ${t.index} → ${nx.index} 水平相距 ${flat.toFixed(3)} 格、高差 ${dz.toFixed(2)} 层`);
-        t = nx;
-      }
-      const d = Math.hypot(P(head).x - P(st).x, P(head).y - P(st).y) * CELL_M;
-      if (d > 4 + 1e-6) err(`站口那节带子离站中心 ${d.toFixed(2)} m，超过 4 m`);
-      const slot = st.parameters?.slots?.[head.inputFromSlot];
-      const store = slot?.dir === 1 ? st.parameters.storage[slot.storageIdx - 1] : null;
-      if (!store?.itemId) err(`物流站 ${head.inputFromSlot} 号口没设成输出`);
-      else if (store.localRole !== 2) err('物流站里的弹药要设成本地需求');
-      chains.push({ list, item: store?.itemId });
-    }
-    if (seen.size !== belts.length) err(`有 ${belts.length - seen.size} 节带子不在物流站出来的那条带上`);
+    if (stations.length > 1) err('物流站过多');
     const ammoChains = chains.filter((c) => AMMO[c.item]);
     if (ammoChains.length !== 1) err(`物流站送弹药的带子 ${ammoChains.length} 条（应为 1 条）`);
     const ammo = ammoChains[0]?.item;
+    const pro = chains.find((c) => PRO.includes(c.item));
+    checkCoaters(B, chains, ammoChains[0], '弹药', err);
     if (ammo && AMMO[ammo].type !== AMMO_TYPE[T.id]) err(`${T.name}不吃${AMMO[ammo].name}`);
+    else if (ammo) checkCapacity(ammoChains[0], st, turrets.length * ammoPerMin(T.id, ammo, pro ? PRO.indexOf(pro.item) : 0), err);
     // 每台炮骑在弹药带的一节地面带子上，骑带线顺着带子
     const list = ammoChains[0]?.list ?? [];
     const at = new Map(list.map((b, i) => [`${Math.round(P(b).x * 100)},${Math.round(P(b).y * 100)}`, i]));
@@ -600,7 +601,9 @@ export function checkTurretArray(str, { narrow = null } = {}) {
   const nodes = subs.length ? subs : towers;
   if (nodes.length) {
     const { cover, link } = powerReach(subs.length ? 'substation' : 'tesla');
-    const near = (p) => nodes.some((q) => Math.hypot(P(q).x - p.x, P(q).y - p.y) <= cover + 1e-9);
+    const dist = powerDistance(bp, zone);
+    const near = (p) => nodes.some((q) => dist(P(q), p) <= cover + 1e-9);
+    for (const c of of((b) => b.itemId === COATER)) if (!near(P(c))) err(`喷涂机 ${c.index} 不在供电范围内`);
     for (const t of turrets) if (!near(P(t))) err(`${T.name} ${t.index} 不在供电范围内`);
     if (st && !near(P(st))) err('物流站不在供电范围内');
     for (const c of of((b) => b.itemId === 2401)) if (!near(P(c))) err(`全息信标 ${c.index} 不在供电范围内`);
@@ -609,7 +612,7 @@ export function checkTurretArray(str, { narrow = null } = {}) {
       grew = false;
       for (const q of nodes) {
         if (reached.has(q.index)) continue;
-        if (nodes.some((r) => reached.has(r.index) && Math.hypot(P(q).x - P(r).x, P(q).y - P(r).y) <= link + 1e-9)) {
+        if (nodes.some((r) => reached.has(r.index) && dist(P(q), P(r)) <= link + 1e-9)) {
           reached.add(q.index);
           grew = true;
         }

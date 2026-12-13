@@ -20,10 +20,12 @@
 .rows span { flex: 1 1 auto; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows b { flex: none; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .rows small { flex: none; margin-left: -4px; color: var(--text-3); font-size: 12px; }
-.machine-info .st-role { cursor: default; }
-.machine-info .st-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
-.machine-info .st-btns { grid-auto-flow: column; }
-.machine-info .st-role { padding: 3px 6px; }
+.machine-info h2 { flex-wrap: wrap; row-gap: 0; }
+.machine-info h2 > span { white-space: nowrap; }
+.machine-info .st-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.machine-info .st-h small { margin-left: 0; white-space: nowrap; }
+.machine-info .st-h .linkish { height: 24px; margin-left: auto; padding: 0 8px; font-size: 11px; line-height: 1; color: inherit; background: transparent; border-color: currentColor; border-radius: 2px; }
+.machine-info .st-h .linkish:disabled { border-color: transparent; }
 .floor-card .floor-info small { font-size: 11px; }
 .view-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 16px; }
 .view-cards[hidden] { display: none; }

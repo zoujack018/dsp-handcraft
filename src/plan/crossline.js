@@ -11,12 +11,12 @@
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { toStr } from '../vendor/codec/parser.js';
 import { calculateLine } from './calculate.js';
-import { item, factory, realItem, powerCells, diskReach, crossBands, latZone, BELT_IDS, STATION_GAP, CELL_M } from '../gamedata.js';
+import { item, factory, realItem, crossBands, latZone, BELT_IDS, STATION_GAP, CELL_M } from '../gamedata.js';
 import { translateLayout } from './coordinates.js';
-import { obstacles, obstacleGrid, pathfind, withBudget, CUT, dirIndex, DIRS, midCosts } from './stations.js';
-import { zoneEw } from './layout/shared.js';
+import { fixedObstacles, linkWarpers, obstacleGrid, pathfind, withBudget, CUT, dirIndex, DIRS, midCosts } from './stations.js';
 import { chainTiles } from '../model/layout.js';
-import { inDiskBand } from '../rules/power.js';
+import { emitWarperLinks } from '../emit/blueprint.js';
+import { ballMeets, solidOf } from '../emit/latitude.js';
 
 const BANDS_468 = crossBands(['mid', 'high']);
 /** 46.8° 那条线（用户 2026/12/08：跨线一律跨这条）：线南 800 格那条带 50 行，线北 600 格那条带 25 行；ew 是那条带最窄（靠北的边）的格宽，赤道的几分之几 */
@@ -179,31 +179,9 @@ const WEST_BUDGET = 240000;
  * 分拣器只和分拣器撞，game-rules 第 35 条），新接线可以照旧走。edge 是 false 时第 0 列不挡（中间过线：没有走西边的口时第 0 列是块里普通的一列）
  */
 function westBlockers(L, top, freed = null, edge = true) {
-  const O = obstacles(L);
+  const O = fixedObstacles(L, top);
   if (freed) for (const c of freed) O.ground.delete(c);
-  const solid = (x, y) => O.solid.add(k2(x, y));
-  for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) solid(st.x + dx, st.y + dy);
-  for (const pl of L.proLines || []) for (const [x, y, z] of pl.cells) O.belts.add(k3(x, y, z));
-  for (const c of L.coaters || []) {
-    const dx = Math.sign(c.x - c.ix);
-    const dy = Math.sign(c.y - c.iy);
-    const z0 = c.z ?? 0;
-    for (const k of [-1, 0, 1]) for (let z = Math.floor(z0); z <= z0 + 2; z++) O.belts.add(k3(c.x + k * dx, c.y + k * dy, z));
-  }
-  for (const q of L.pilers || []) for (const k of [-1, 0, 1]) solid(q.x + k * q.dx, q.y + k * q.dy);
-  if (L.power?.nodes?.length) {
-    const id = L.power.itemId;
-    const r = diskReach(zoneEw(L) ?? 1);
-    for (const n of L.power.nodes) {
-      for (const [x, y] of powerCells(id, n.x, n.y)) solid(x, y);
-      if (id === 2212) for (let z = 1; z <= top; z++) if (inDiskBand(z)) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O.belts.add(k3(n.x + dx, n.y + dy, z));
-    }
-  }
-  for (const k of [...O.belts]) {
-    const [x, y, z] = k.split(',').map(Number);
-    if (!Number.isInteger(z)) O.belts.add(k3(x, y, Math.ceil(z)));
-  }
-  if (edge) for (let y = 0; y < L.height; y++) solid(0, y);
+  if (edge) for (let y = 0; y < L.height; y++) O.solid.add(k2(0, y));
   return O;
 }
 
@@ -993,6 +971,42 @@ const HEADING = [90, 270, 0, 180]; // DIRS 的四个方向（东、西、北、�
 const TEMPLATE = new Map(Object.values(buildingsData.buildings).map((b) => [b.itemId, b]));
 const isBelt = (b) => b.itemId >= 2001 && b.itemId <= 2003;
 
+/** 对面伸过线的建造盒（配电站的顶盘、分流器的臂等）：按两座中间的纬度折算格宽，只挡翘曲器带会撞上的格和层。 */
+function seamBlockers(buildings, area, line, Hs, shift, L) {
+  const cells = area ? line.north.cells : line.south.cells;
+  const other = area ? line.south.cells : line.north.cells;
+  const row = Math.round(line.lat / 0.36);
+  const top = L.noLift ? 0 : 6;
+  const pad = top * LIFT_SHIFT * Math.max(1, 1000 / cells); // lay 会把原地升降的带子往来路错开一点
+  const extra = [];
+  for (const b of buildings) {
+    if (b.areaIndex === area || isBelt(b)) continue;
+    const p = b.localOffset[0];
+    const by = area ? p.y - Hs : p.y; // 分割线两侧的行号从 −1、0 起
+    if (Math.abs(by) > 5) continue; // 建造盒加带子的碰撞球最远不到 5 格
+    const s = solidOf(b);
+    if (!s) continue;
+    for (const box of s.boxes) {
+      box.x0 -= pad;
+      box.x1 += pad;
+      box.y0 -= pad;
+      box.y1 += pad;
+    }
+    const bx = p.x * cells / other - shift;
+    for (let i = 0; i < Math.min(5, L.height); i++) {
+      const y = area ? i : -1 - i;
+      const dy = y - by;
+      if (Math.abs(dy) > 5) break;
+      const ew = Math.cos((row + (by + y + 1) / 2) * 2 * Math.PI / 1000) * 1000 / cells;
+      for (let x = Math.max(0, Math.ceil(bx - 5 / ew)); x <= bx + 5 / ew && x < L.width; x++) {
+        const dx = (x - bx) * ew;
+        for (let z = 0; z <= top; z++) if (ballMeets(s, dx, dy, z)) extra.push([x, area ? y : y + Hs, z]);
+      }
+    }
+  }
+  return extra;
+}
+
 /**
  * 拼跨线蓝图：线南那块放第 0 区、线北那块放第 1 区，线南那块往东让出 T 列、线北那块让出 Tn 列，西边主干（routeTrunk）接上块间物品的每一对口。
  * south / north：{ blueprint（emitBlueprint 出的单区蓝图对象，块已经过 westPorts）, exits（westPorts 的出口）, margin（westPorts 西边让出了几列，不给按 1）,
@@ -1006,7 +1020,7 @@ const isBelt = (b) => b.itemId >= 2001 && b.itemId <= 2003;
  * 返回 { str, blueprint, T, Tn, pairs: [{ itemId, dir, ys, yn, c, cn, rate, mid?（中间过线的：z 过线在第几层、belts 新铺几节、direct [线南, 线北] 出口就是过线那节）}], errors, warnings,
  *        content: { south, north: { x, y } }（两块连主干占多宽，不算中间过线走到块东边外面的列；没有中间过线时就是两区的大小）, midFailed? }；主干排不开时 str 是 null
  */
-export function assembleCross(south, north, { belt = 3, line = LINE_468, title = '跨线产线', desc = '', icons = null, maxLevel = null, minT = [0, 0], crossTop = MID_LEVEL } = {}) {
+export function assembleCross(south, north, { belt = 3, stationPrefs, line = LINE_468, title = '跨线产线', desc = '', icons = null, maxLevel = null, minT = [0, 0], crossTop = MID_LEVEL } = {}) {
   const errors = [];
   // 各根带上的供需分别算。即使总量一样，没用分流器接通的两根带也不能互补（matchRates）
   const warnings = [];
@@ -1296,6 +1310,33 @@ export function assembleCross(south, north, { belt = 3, line = LINE_468, title =
       pairs.push({ itemId: p.itemId, dir: p.dir, ys: p.es.y, yn: p.en.y, rate: p.rate, mid: true, c: rt.a + T, cn: rt.b + Tn, z: rt.z, belts: rt.south.length + rt.north.length, direct: rt.direct });
     }
   }
+  // 主干和中间过线都已铺好。每块只接自己的站，避开刚铺的过线带，不挪原来的口。
+  let warpers;
+  if (south.layout?.deferWarpers || north.layout?.deferWarpers) {
+    const added = buildings.slice(south.blueprint.buildings.length + north.blueprint.buildings.length);
+    const missingWarpers = [[], []], warperNotes = [];
+    let offset = 0;
+    for (const [area, { layout }] of [south, north].entries()) {
+      const stations = buildings.filter((b) => b.areaIndex === area && b.itemId === 2104);
+      if (!stations.length) continue;
+      const extra = added.filter((b) => b.areaIndex === area && isBelt(b)).map((b) => {
+        const { x, y, z } = b.localOffset[0];
+        return [Math.round(x) - shift[area], Math.round(y), z];
+      });
+      if (stations.length > 1) extra.push(...seamBlockers(buildings, area, line, Hs, shift[area], layout));
+      const L = linkWarpers(layout, extra, offset);
+      emitWarperLinks(L, stations, (cells) => {
+        const nodes = tileNodes(area, cells.map(([x, y, z]) => [x + shift[area], y, z]));
+        nodes.at(-1).yaw = HEADING[stepDir(cells.at(-2), cells.at(-1))];
+        lay(nodes);
+        return nodes.map((n) => n.b);
+      }, stationPrefs);
+      offset += stations.length;
+      missingWarpers[area] = L.missingWarpers ?? [];
+      warperNotes.push(...L.warperNotes);
+    }
+    warpers = { warperCheck: { requireWarpers: true, missingWarpers }, warperNotes };
+  }
   // 中间过线走到块东边外面的，区跟着宽
   const WS = Math.max(T + sizeS.x, midEast[0]);
   const WN = Math.max(Tn + sizeN.x, midEast[1]);
@@ -1314,7 +1355,7 @@ export function assembleCross(south, north, { belt = 3, line = LINE_468, title =
   };
   // 两块连主干占多宽（不算中间过线走到块东边外面的那几列：两块一样长按这个比）
   const content = { south: { x: T + sizeS.x, y: Hs }, north: { x: Tn + sizeN.x, y: Hn } };
-  return { str: toStr(blueprint), blueprint, T, Tn, pairs, errors, warnings, starved, content, ...(mid ? { midFailed } : null) };
+  return { str: toStr(blueprint), blueprint, T, Tn, pairs, errors, warnings, starved, content, ...warpers, ...(mid ? { midFailed } : null) };
 }
 
 /**

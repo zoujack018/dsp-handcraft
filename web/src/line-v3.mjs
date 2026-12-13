@@ -186,6 +186,7 @@ export function powerShape(x, y, size) {
  * dir 是喷涂机朝向（图上角度：0 朝右、90 朝下、180 朝左、270 朝上）
  */
 export function deviceShape(kind, x, y, dir = 0) {
+  if (kind === 'monitor') return `<circle cx="${F3(x)}" cy="${F3(y)}" r="0.28" fill="${PAPER}" stroke="${LINE}" stroke-width="0.06"/><circle cx="${F3(x)}" cy="${F3(y)}" r="0.09" fill="${FINE}"/>`;
   if (kind === 'piler') return box(x - 0.3, y - 0.3, x + 0.3, y + 0.3, LINE, MED, PAPER) + `<path d="M${F3(x - 0.17)} ${F3(y - 0.13)}h0.34M${F3(x - 0.17)} ${F3(y)}h0.34M${F3(x - 0.17)} ${F3(y + 0.13)}h0.34" stroke="${FINE}" stroke-width="0.045"/>`;
   if (kind === 'splitter') {
     // 四向分流器：十字形的底座（四边各一个口），中间一个方块

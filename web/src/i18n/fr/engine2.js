@@ -72,7 +72,8 @@ export default {
   '重氢回站前也喷；': 'le deutérium est aussi pulvérisé avant de retourner à la station; ',
   '、一台喷涂机，{0}物流站要供氢和{1}': " et un pulvérisateur; {0}la station logistique doit fournir de l'hydrogène et du {1}",
   '；物流站要供氢': "; la station logistique doit fournir de l'hydrogène",
-  '新氢那条过一台集装机（站出货不到 4 层时叠到 4 层）{0}，收重氢。': "L'hydrogène frais passe par un groupeur automatique (qui empile par 4 quand la station sort des piles de moins de 4){0}; la station récupère le deutérium.",
+  '氢从物流站出来过一台自动集装机叠到 4 层；物流站要供氢，收重氢。': "L'hydrogène sort de la station par un groupeur automatique qui l'empile par 4; la station logistique doit fournir de l'hydrogène et récupère le deutérium.",
+  '氢从物流站出来先过喷涂机、再过一台自动集装机叠到 4 层；物流站要供氢和{0}，收重氢。': "L'hydrogène sort de la station par un pulvérisateur, puis par un groupeur automatique qui l'empile par 4; la station logistique doit fournir de l'hydrogène et du {0} et récupère le deutérium.",
   '一座物流站最多带 3 组（每条收集带一条极速带单层 1800/分），这张图粘贴 {0} 份。': 'Une station logistique dessert au plus 3 groupes (chaque convoyeur collecteur est un Convoyeur MK III, 1800/min non empilé). Ce plan est à coller en {0} copies.',
   '退火排法排不出 {0}/分（{1}）': 'La disposition par recuit ne peut pas atteindre {0}/min ({1})',
 

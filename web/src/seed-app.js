@@ -7,9 +7,9 @@ import { makeConverter } from './i18n/convert.js';
 import { createGalaxy, starKind, starKindName, nearestStar, themeName, itemName } from '../../src/seed/index.js';
 import { parseSeedInput, parseHash, formatHash, pad8, RESOURCE_OPTIONS, STAR_MIN, STAR_MAX, DEFAULTS } from './seed-input.js';
 import { probabilityKey, sampleMatches, probabilityStats, chanceWithin, addProbabilityBatch } from './seed-probability.js';
-import { scanRange, emptyWish, activeRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM } from './seed-scan.js';
+import { scanRange, emptyWish, activeRows, starRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM } from './seed-scan.js';
 import { BIRTH_PLANETS } from './seed-birth.js';
-import { createNebula } from './seed-nebula.js';
+import { createNebula, SKY } from './seed-nebula.js';
 import { createReal, planetLook } from './seed-real.js';
 import { RARE_ICONS } from './seed-rare-icons.js';
 import { tracker, catchErrors } from './telemetry.js';
@@ -317,6 +317,7 @@ const tagsOf = (p) => [p.tidalLock === '1:1' ? '潮汐锁定' : p.tidalLock ? `$
 const state = { seed: 0, starCount: DEFAULTS.starCount, resource: DEFAULTS.resource, g: null, sel: 0 };
 const wish = emptyWish();
 wish.planets = [{ theme: 0, tidal: false }, { theme: 0, tidal: false }];
+wish.near12.rows = [{ kind: '', lock: false }, { kind: '', lock: false }];
 
 // ---------- 左栏的下拉 ----------
 $('stars').innerHTML = Array.from({ length: STAR_MAX - STAR_MIN + 1 }, (_, i) => STAR_MAX - i)
@@ -782,7 +783,7 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     return goal;
   }
   const wake = () => spinning() && redraw();
-  // 背景星（同游戏里的星，深浅色都有）：两组，固定的种子各撒各的（位置是百分比），每组大约 6500 平方像素一颗、最多 95 颗；
+  // 背景星：两组按种子各撒各的，关特效用原来的固定位置。
   // 两组轮流亮（样式里一组按余弦、一组按正弦，16 秒一圈），每颗星再按自己的快慢、亮法、亮度明暗；减少动效时只亮第一组；星图大小变了只增减颗数
   const dust = document.createElement('div');
   dust.className = 'dust';
@@ -842,13 +843,17 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     /* 存不了就每次照默认 */
   }
   let fxChecked = fxPick != null;
+  let dustMoves = false;
   nebula.mayAbort = !fxChecked;
   function setFx(x, why = '') {
     const ok = nebula.ok;
     nebula.setOn(x && ok);
-    const was = realOn();
+    dustMoves = x && ok;
     real.setOn(x && real.ok);
-    if (realOn() !== was) redraw();
+    if (g) {
+      sprinkle();
+      redraw();
+    }
     box.classList.toggle('fx-off', !x);
     if (!fxBtn) return;
     fxBtn.setAttribute('aria-pressed', String(x && ok));
@@ -875,36 +880,64 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     if (fxChecked || !nebula.ok) return;
     fxChecked = true;
     nebula.afterBake((bakeMs) => {
+      if (fxPick != null) return; // 等预览展开、烘贴图时，玩家可能已经手动选过了
       const ms = nebula.bench(4);
       window.dsphcNebulaMs = { frame: ms, bake: bakeMs };
       if (nebula.slow || ms == null || ms > nebula.SLOW) setFx(false, 'auto');
+      else nebula.onSlow = () => setFx(false, 'auto');
     });
   }
-  let dustN = -1;
+  let dustKey = '';
+  const sparks = [];
+  const DUST_SPAN = 1.34; // 屏幕外多留一圈，缩到八成时也能在看不到的地方把星接到对边
   const TINTS = ['188 212 255', '255 255 255', '255 226 168', '207 224 255', '255 208 176']; // 柔光的颜色：淡蓝、白、淡金、浅蓝、淡橙
   function sprinkle() {
     const n = Math.min(95, Math.round((W * H) / 6500));
-    if (n === dustN) return;
-    dustN = n;
+    const key = `${n}/${dustMoves ? g.seed : ''}`;
+    if (key === dustKey) return;
+    dustKey = key;
+    sparks.length = 0;
+    dust.style.transform = '';
     [0x5eed, 0x51a7].forEach((seed, gi) => {
-      let s = seed;
+      let s = dustMoves ? seed ^ Math.imul(g.seed + 1, 2654435761) : seed;
       const rnd = () => {
         s = (s + 0x6d2b79f5) | 0;
         let t = Math.imul(s ^ (s >>> 15), 1 | s);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
+      const position = () => dustMoves ? 50 + (rnd() - 0.5) * DUST_SPAN * 100 : rnd() * 100;
       let html = '';
       for (let i = 0; i < n; i++) {
         // 亮的三成：核大一点、光晕大一点，其中一半带十字光芒。明暗每颗各不一样（用户 12/10「闪烁的快慢、最亮的持续时间、最大亮度都不一样」）：
         // 平时 lo（0.12~0.35），隔一阵亮到 hi（0.5~1，亮的星 0.8~1），一轮 d 秒（6~16），亮法 k 是一闪、亮一会儿、亮很久、连闪两下之一，从这一轮的随机一处开始
-        const [x, y, big, c, h, tint, lo, d, t, sp, hr, kr] = [rnd() * 100, rnd() * 100, rnd() < 0.3, 0.75 + rnd() * 0.3, 4 + rnd() * 1.5, TINTS[Math.floor(rnd() * TINTS.length)], 0.12 + rnd() * 0.23, 6 + rnd() * 10, rnd(), rnd() < 0.5, rnd(), rnd()];
+        const [x, y, big, c, h, tint, lo, d, t, sp, hr, kr] = [position(), position(), rnd() < 0.3, 0.75 + rnd() * 0.3, 4 + rnd() * 1.5, TINTS[Math.floor(rnd() * TINTS.length)], 0.12 + rnd() * 0.23, 6 + rnd() * 10, rnd(), rnd() < 0.5, rnd(), rnd()];
+        if (dustMoves) sparks.push({ x: x / 100 - 0.5, y: y / 100 - 0.5, dx: 0, dy: 0, el: null });
         const hi = big ? 0.8 + hr * 0.2 : 0.5 + hr * 0.5;
         const k = kr < 0.3 ? 'tw-a' : kr < 0.6 ? 'tw-b' : kr < 0.85 ? 'tw-c' : 'tw-d';
         html += `<i${big && sp ? ' class="sp"' : ''} style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--c:${(big ? 1.3 : c).toFixed(2)}px;--h:${(big ? 9 : h).toFixed(2)}px;--t:${tint};--lo:${lo.toFixed(2)};--hi:${hi.toFixed(2)};--k:${k};--d:${d.toFixed(1)}s;--dl:${(-t * d).toFixed(1)}s"></i>`;
       }
       dustGroups[gi].innerHTML = html;
+      if (dustMoves) for (let i = 0; i < n; i++) sparks[gi * n + i].el = dustGroups[gi].children[i];
     });
+  }
+  function moveDust(kRef) {
+    const z = Math.max(0.8, Math.pow(view.k / kRef, SKY.glint));
+    const x = -view.cx * view.k * SKY.glint;
+    const y = view.cy * view.k * SKY.glint;
+    dust.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+    // 整层一起动。只有越过屏外边界的星才换位置，不重建节点、不中断每颗自己的闪烁。
+    const u = x / (W * z);
+    const v = y / (H * z);
+    for (const s of sparks) {
+      const dx = Math.round((s.x + u) / DUST_SPAN);
+      const dy = Math.round((s.y + v) / DUST_SPAN);
+      if (dx === s.dx && dy === s.dy) continue;
+      s.el.style.left = `${(50 + 100 * (s.x - dx * DUST_SPAN)).toFixed(2)}%`;
+      s.el.style.top = `${(50 + 100 * (s.y - dy * DUST_SPAN)).toFixed(2)}%`;
+      s.dx = dx;
+      s.dy = dy;
+    }
   }
   function measure() {
     const r = box.getBoundingClientRect();
@@ -1381,7 +1414,9 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     }
     const ox = W / 2 - view.cx * k;
     const oy = H / 2 + view.cy * k;
-    nebula.setView(view.cx, view.cy, k, fitView('12').k, sysOn, now); // 视野变了星云这一帧就画，和星点一起交给浏览器
+    const kRef = fitView('12').k;
+    nebula.setView(view.cx, view.cy, k, kRef, sysOn, now); // 视野变了星云这一帧就画，和星点一起交给浏览器
+    if (dustMoves && !sysOn) moveDust(kRef);
     if (sysOn) {
       if (dimAt) dust.style.opacity = dimAt = ''; // 星系里面背景星不淡
       drawSystem(ox, oy, k, now, last > 0);
@@ -1478,8 +1513,11 @@ function createStarMap({ box, svg, labels, title, back, onSelect, onRange }) {
     animateTo(m);
   }
   function setGalaxy(galaxy, selected, keepView) {
+    if (g?.seed !== galaxy.seed) {
+      if (g && dustMoves && !still.matches) dust.animate?.([{ opacity: 0 }, {}], { duration: 240 });
+      nebula.setSeed(galaxy.seed);
+    }
     g = galaxy;
-    nebula.setSeed(galaxy.seed);
     const firstRings = !keepView;
     checkFx();
     sel = selected;
@@ -1830,39 +1868,44 @@ window.addEventListener('hashchange', () => {
 // ---------- 找种子：想要的条件 ----------
 /** 母星系里能潮汐锁定的主题（不限也算能） */
 const canTidal = (theme) => !theme || !!BIRTH_PLANETS.find((x) => x.theme === theme)?.feats.includes('tidal');
-/** 一个选项格子：dot 星点、tile 物品（画游戏图标）、col1 从第一列起、off 点不动 */
+/** 一个选项格子：dot 星点、tile 物品（画游戏图标）、off 点不动 */
 function opt(key, label, on, o = {}) {
   const lead = o.dot ? dotKind(o.dot) : o.tile ? itemMark(o.tile) : '';
-  const cls = `opt${o.col1 ? ' c1' : ''}`;
-  return `<button type="button" class="${cls}" data-k="${key}" aria-pressed="${on}"${o.off ? ' disabled' : ''}>${lead}<span>${esc(label)}</span></button>`;
+  return `<button type="button" class="opt" data-k="${key}"${o.row == null ? '' : ` data-row="${o.row}"`} aria-pressed="${on}"${o.off ? ' disabled' : ''}>${lead}<span>${esc(label)}</span></button>`;
 }
-// 母星系：行星 1、行星 2 两个下拉一直都在（没选是不限），各跟一格潮汐锁定（没选主题也能点：另有一颗潮汐锁定的行星）；
-// 下面一行重氢、可燃冰、刺笋是整个母星系的
+// 行星和恒星用同一行下拉框、潮汐锁定格。恒星未选时不能勾，行星不限主题时可以勾。
+function smallSel(label, choices, value, row) {
+  const options = choices.map(([k, t]) => `<option value="${k}"${k === value ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  return `<span class="sel sm${value ? '' : ' ph'}"><select${row == null ? '' : ` data-row="${row}"`} aria-label="${label}">${options}</select></span>`;
+}
+const tidalOpt = (on, off, row) => opt(row == null ? 'lock' : 'tidal', '潮汐锁定', on, { off, row });
+function syncTidal(sel, off, on) {
+  // 只改状态，不重画，键盘换选项时焦点留在下拉框上
+  sel.parentElement.classList.toggle('ph', !sel.selectedIndex);
+  const t = sel.parentElement.nextElementSibling;
+  t.disabled = off;
+  t.setAttribute('aria-pressed', String(on));
+}
 const HOME_OPTS = [
   ['deut', '重氢', 1121],
   ['ice', '可燃冰', RARE_ITEM[8]],
   ['spike', '刺笋', RARE_ITEM[13]],
+  ['siti', '硅钛同星'],
 ];
 function planetSel(i) {
   const r = wish.planets[i];
   const label = `行星 ${i + 1}`;
-  const options = [`<option value="0">${label}</option>`, ...BIRTH_PLANETS.map((x) => `<option value="${x.theme}"${x.theme === r.theme ? ' selected' : ''}>${esc(themeName(x.theme, DL))}</option>`)].join('');
-  return `<span class="sel sm w2${r.theme ? '' : ' ph'}"><select data-row="${i}" aria-label="${label}">${options}</select></span>`;
+  const choices = [[0, label], ...BIRTH_PLANETS.map((x) => [x.theme, themeName(x.theme, DL)])];
+  return smallSel(label, choices, r.theme, i) + tidalOpt(r.tidal, !canTidal(r.theme), i);
 }
-const tidalOpt = (i) => opt('tidal', '潮汐锁定', wish.planets[i].tidal, { off: !canTidal(wish.planets[i].theme) }).replace('data-k="tidal"', `data-k="tidal" data-row="${i}"`);
-function renderHome() {
-  $('home').innerHTML = planetSel(0) + tidalOpt(0) + planetSel(1) + tidalOpt(1) + HOME_OPTS.map(([k, t, id], i) => opt(k, t, wish.home[k], { tile: id, col1: !i })).join('');
-}
+$('home').innerHTML = planetSel(0) + planetSel(1) + HOME_OPTS.map(([k, t, id]) => opt(k, t, wish.home[k], { tile: id })).join('');
 $('home').addEventListener('change', (e) => {
   if (e.target.tagName !== 'SELECT') return;
   const r = wish.planets[Number(e.target.dataset.row)];
   r.theme = Number(e.target.value);
-  e.target.parentElement.classList.toggle('ph', !r.theme);
-  // 不重画，下拉留着焦点；选的主题不会潮汐锁定时那一格置灰（不消失，排版不跳）
-  if (!canTidal(r.theme)) r.tidal = false;
-  const t = $('home').querySelector(`[data-k="tidal"][data-row="${e.target.dataset.row}"]`);
-  t.disabled = !canTidal(r.theme);
-  t.setAttribute('aria-pressed', String(r.tidal));
+  const off = !canTidal(r.theme);
+  if (off) r.tidal = false;
+  syncTidal(e.target, off, r.tidal);
   wishChanged();
 });
 $('home').addEventListener('click', (e) => {
@@ -1875,47 +1918,50 @@ $('home').addEventListener('click', (e) => {
   b.setAttribute('aria-pressed', String(on));
   wishChanged();
 });
-renderHome();
 const rowText = (r) => [r.theme ? themeName(r.theme, DL) : '', r.tidal ? '潮汐锁定' : ''].filter(Boolean).join(' ');
 const homeText = (w) => {
   const t = HOME_OPTS.filter(([k]) => w.home[k]).map(([, t]) => t);
   return t.length ? `母星系 ${t.join('、')}` : '';
 };
-// 6 光年内：恒星、珍奇两小段接着排；12 光年内一段
-// 6 光年内勾了 O 星或蓝巨星，同一行第三格冒出「潮汐锁定」：勾了的那颗（两样都勾就各一颗）要有潮汐锁定的行星（射线接收站一直朝着它）；
-// 12/10 以前 6 光年内的 O 星一定要带潮汐锁定的行星，用户改成不一定要、另给一格
-$('near6').innerHTML = [opt('o', 'O 星', false, { dot: 'O' }), opt('blue', '蓝巨星', false, { dot: 'blueGiant' }), opt('lock', '潮汐锁定', false)].join('');
-{
-  const lock = $('near6').querySelector('[data-k="lock"]');
-  lock.classList.add('pop');
-  lock.hidden = true;
-  lock.title = '勾了的 O 星、蓝巨星要有潮汐锁定的行星';
-}
-/** O 星、蓝巨星都没勾时「潮汐锁定」那格藏起来、不算 */
-function syncLock() {
-  const lock = $('near6').querySelector('[data-k="lock"]');
-  const show = wish.near6.o || wish.near6.blue;
-  if (!show) wish.near6.lock = false;
-  lock.hidden = !show;
-  lock.setAttribute('aria-pressed', String(wish.near6.lock));
-}
+const STAR_OPTS = [
+  ['o', 'O 星', 'O 星带潮汐锁定'],
+  ['blue', '蓝巨星', '蓝巨星带潮汐锁定'],
+  ['five', '单星系五珍奇', '单星系五珍奇带潮汐锁定'],
+];
+const starText = (n) => STAR_OPTS.find(([k]) => n[k] || n.kind === k)?.[n.lock ? 2 : 1];
+const starSel = (label, row) => smallSel(label, [['', label], ...STAR_OPTS], '', row) + tidalOpt(false, true, row);
+$('near6').innerHTML = starSel('恒星');
+$('near6').addEventListener('change', (e) => {
+  if (e.target.tagName !== 'SELECT') return;
+  const n = wish.near6;
+  for (const [k] of STAR_OPTS) n[k] = e.target.value === k;
+  if (!e.target.value) n.lock = false;
+  syncTidal(e.target, !e.target.value, n.lock);
+  wishChanged();
+});
+// 12 光年：照母星系的行星，两行恒星
+$('near12').innerHTML = [0, 1].map((i) => starSel(`恒星 ${i + 1}`, i)).join('') + opt('bh', '黑洞', false, { dot: 'blackHole' }) + opt('ns', '中子星', false, { dot: 'neutronStar' });
+$('near12').addEventListener('change', (e) => {
+  if (e.target.tagName !== 'SELECT') return;
+  const r = wish.near12.rows[Number(e.target.dataset.row)];
+  r.kind = e.target.value;
+  if (!r.kind) r.lock = false;
+  syncTidal(e.target, !r.kind, r.lock);
+  wishChanged();
+});
 $('near6-rares').innerHTML = RARES.map((v) => opt(v, SHORT[v], false, { tile: RARE_ITEM[v] })).join('');
-$('near12').innerHTML = [opt('o', 'O 星', false, { dot: 'O' }), opt('blue', '蓝巨星', false, { dot: 'blueGiant' }), opt('bh', '黑洞', false, { dot: 'blackHole' }), opt('ns', '中子星', false, { dot: 'neutronStar' }), opt('all', '全部珍奇', false)].join('');
 const APPLY = {
-  near6: (k, on) => {
-    wish.near6[k] = on;
-    syncLock();
-  },
-  near12: (k, on) => (wish.near12[k] = on),
+  near6: (k, on) => (wish.near6[k] = on),
+  near12: (k, on, row) => (k === 'tidal' ? (wish.near12.rows[row].lock = on) : (wish.near12[k] = on)),
   rares: (k, on) => (wish.near6.rares = RARES.filter((v) => (v === Number(k) ? on : wish.near6.rares.includes(v)))),
 };
 for (const box of document.querySelectorAll('.cells[data-g]')) {
   box.addEventListener('click', (e) => {
     const b = e.target.closest('.opt');
-    if (!b) return;
+    if (!b || b.disabled) return;
     const on = b.getAttribute('aria-pressed') !== 'true';
     b.setAttribute('aria-pressed', String(on));
-    APPLY[box.dataset.g](b.dataset.k, on);
+    APPLY[box.dataset.g](b.dataset.k, on, Number(b.dataset.row));
     wishChanged();
   });
 }
@@ -1924,11 +1970,9 @@ function wishText() {
   const parts = [];
   for (const r of activeRows(wish)) parts.push(rowText(r));
   parts.push(homeText(wish));
-  const lock = wish.near6.lock;
-  const n6 = [['o', lock ? 'O 星带潮汐锁定' : 'O 星'], ['blue', lock ? '蓝巨星带潮汐锁定' : '蓝巨星']].filter(([k]) => wish.near6[k]).map(([, t]) => t);
-  n6.push(...wish.near6.rares.map((v) => SHORT[v]));
+  const n6 = [starText(wish.near6), ...wish.near6.rares.map((v) => SHORT[v])].filter(Boolean);
   if (n6.length) parts.push(`6 ly ${n6.join('、')}`);
-  const n12 = [['o', 'O 星'], ['blue', '蓝巨星'], ['bh', '黑洞'], ['ns', '中子星'], ['all', '全部珍奇']].filter(([k]) => wish.near12[k]).map(([, t]) => t);
+  const n12 = [...starRows(wish).map(starText), wish.near12.bh && '黑洞', wish.near12.ns && '中子星'].filter(Boolean);
   if (n12.length) parts.push(`12 ly ${n12.join('、')}`);
   return parts.filter(Boolean).join(' · ');
 }
@@ -1948,18 +1992,19 @@ const TIME_CAP = 5 * 60 * 1000; // 点一次最多找 5 分钟（极少用得上
 const SPAN = 100000000; // 最多看一圈
 const search = { key: '', start: 0, end: 0, results: [], run: null, done: false };
 /** 现在勾的条件（起作用的部分），找的时候发给后台线程 */
-const wishNow = () => ({ home: { ...wish.home }, planets: activeRows(wish).map((r) => ({ ...r })), near6: { ...wish.near6, rares: wish.near6.rares.slice() }, near12: { ...wish.near12 } });
+const wishNow = () => ({ home: { ...wish.home }, planets: activeRows(wish).map((r) => ({ ...r })), near6: { ...wish.near6, rares: wish.near6.rares.slice() }, near12: { ...wish.near12, rows: starRows(wish).map((r) => ({ ...r })) } });
 const dist = (d) => (d > 0 ? d.toFixed(1) : '母星系');
 /** 结果行：找到的种子离得多远（同勾的条件的顺序）；只勾了母星系的写母星系那几样 */
 function resultLine(r, w) {
   const d = r.d;
   const parts = [];
-  if (d.o != null) parts.push(`O 星 ${dist(d.o)}`);
-  if (d.blue != null) parts.push(`蓝巨星 ${dist(d.blue)}`);
+  for (const [k] of STAR_OPTS) if (w.near6[k]) parts.push(`${starText(w.near6)} ${dist(d[k])}`);
   for (const v of w.near6.rares) parts.push(`${SHORT[v]} ${dist(d.rares[v])}`);
+  starRows(w).forEach((r, i) => {
+    if (!w.near6[r.kind] || d.near12[i] !== d[r.kind]) parts.push(`${starText(r)} ${dist(d.near12[i])}`); // 和 6 光年那行是同一颗的不重写
+  });
   if (d.bh != null) parts.push(`黑洞 ${dist(d.bh)}`);
   if (d.ns != null) parts.push(`中子星 ${dist(d.ns)}`);
-  if (d.all != null) parts.push(`全部珍奇 ${dist(d.all)}`);
   if (!parts.length) {
     for (const row of w.planets) parts.push(rowText(row));
     parts.push(homeText(w));

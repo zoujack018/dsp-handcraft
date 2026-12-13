@@ -89,7 +89,7 @@ You can stack Depots on top of a Splitter. When all outputs are full, cargo goes
 
 ### How do I measure items per minute with a Traffic Monitor?
 
-Suppose a row of smelters feeds Iron Ingots onto one belt. To measure the whole row, place a Traffic Monitor after the last smelter and before the belt splits. Connect it to power. A monitor halfway along the row would miss the ingots added farther down.
+If the building list for a blueprint from this site includes a Traffic Monitor, it’s already on the output belt. Suppose a row of smelters feeds Iron Ingots onto one belt. To measure the whole row, place a Traffic Monitor after the last smelter and before the belt splits. Connect it to power. A monitor halfway along the row would miss the ingots added farther down.
 
 **Measure one minute of output**
 

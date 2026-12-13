@@ -31,7 +31,7 @@ export function initGenPhone() {
     const b = e.target.closest('button[data-ph]');
     if (b) return setPage(b.dataset.ph);
     if (!e.target.closest('#ph-go')) return;
-    // 生成中：取消；不然点左栏原来那个「生成蓝图」（出了图是「继续优化」），翻到蓝图页看着它出图
+    // 生成中：取消（继续优化是停下）；不然点左栏原来那个「生成蓝图」（出了图是「继续优化」），翻到蓝图页看着它出图
     const cancel = $('cancel');
     if (cancel && !cancel.hidden) return cancel.click();
     $('go').click();
@@ -92,7 +92,7 @@ export function initGenPhone() {
     }
     $('ph-bp').textContent = cap;
     const go = $('ph-go');
-    go.textContent = busy ? '取消' : $('go').textContent.trim() || '生成蓝图';
+    go.textContent = busy ? cancel.dataset.short || '取消' : $('go').textContent.trim() || '生成蓝图';
     go.classList.toggle('busy', busy);
     // 接口写几项，检查写第一句（生成前空着）
     for (const [list, sub, count] of [['ports', 'ports-sub', true], ['notes', 'notes-sub', false]]) {

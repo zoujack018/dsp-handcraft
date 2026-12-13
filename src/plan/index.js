@@ -13,7 +13,8 @@ import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands } 
 import { addPower, placePower, fitPlacement, STUB_KEEP } from './power.js';
 import { spaceStats } from '../metrics/space.js';
 import { deliveredStats } from '../metrics/delivered.js';
-import { attachStations, storeWarpers, cropToContent, stationSlots, clearStubs } from './stations.js';
+import { attachStations, storeWarpers, linkWarpers, cropToContent, stationSlots, clearStubs } from './stations.js';
+import { translateLayout } from './coordinates.js';
 import { groundRoutes, groundOptions } from './ground.js';
 import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute.js';
 import { addAddons, needsStacking } from './addons.js';
@@ -194,7 +195,8 @@ export function finishOne(cand, ctx) {
   // 高架落地（plan/ground.js）的升降是原地竖直的：不用原地升降（route.js 的 noLift）时不做
   if (!noGrounding && L.feasible && !L.noLift) groundRoutes(L, ground);
   // 翘曲器每站一格（增产剂之前：增产剂挑有空格的站存）
-  if (station?.slots?.warper && L.stations?.length) storeWarpers(L);
+  const shared = station?.type === 'ils' && station.slots?.sharedWarper;
+  if (L.stations?.length && (station?.slots?.warper || (shared && L.stations.length === 1))) storeWarpers(L);
   // 增产剂（最终产物的直接原料进工厂前喷）和自动集装机（产物出线前叠层；运的超过一条带的产物带上集装）：在供电之前加，供电要给喷涂机、集装机通电
   const stack = needsStacking(L, stackCap, sorterStack);
   if (spray || pile || stack) {
@@ -210,7 +212,7 @@ export function finishOne(cand, ctx) {
     };
     if (spray && power && L.feasible) reserve();
     // 不喷增产剂时，给集装机让位（addAddons 里挪头顶的高架）之前才记预留位
-    addAddons(L, { spray, sprayItems, sprayTo, coaterEw: ctx.coaterEw, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
+    addAddons(L, { keepWarper: shared && L.stations?.length > 1, spray, sprayItems, sprayTo, coaterEw: ctx.coaterEw, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
     // 集装机放不下（有一段带上单个物品占的格位超过一条带的运力）：那条带运不过来，按不可行处理
     if (L.stackShort) {
       L.feasible = false;
@@ -696,13 +698,19 @@ export function finishTail(L, ctx, other) {
  */
 export function* planSteps(calc, options = {}) {
   const r = yield* planOriented(calc, options);
+  // 重排从最初的档位和方向出发，不能沿用内核交接、放宽限制后的参数。
+  if (r?.resume) r.resume.options = options;
   // 挑定的那张：普通物流的图边出入口通到图外、多出一格（extendPorts，finishTail 里试过、接不出去和超上限的已经按不可行处理）；
   // 各种驱动（planLine、planLineAsync、测试）都经过这里。布局的 legs、ports 和别的候选共用，extendPorts 换成新数组，这里先浅复制一层
   if (!r?.layout || stationOption(options)) return r;
-  const full = options.carve && carvedDelivery(r.layout);
-  if (full) return keepResume(r, { ...r, layout: full });
-  const layout = { ...r.layout };
-  return extendPorts(layout).added ? keepResume(r, { ...r, layout }) : r;
+  const layout = deliveryLayout(r.layout, options.carve);
+  return layout === r.layout ? r : keepResume(r, { ...r, layout });
+}
+function deliveryLayout(raw, carve) {
+  const full = carve && carvedDelivery(raw);
+  if (full) return full;
+  const layout = { ...raw };
+  return extendPorts(layout).added ? layout : raw;
 }
 function* planOriented(calc, options) {
   const ro = options.routeOptions || {};
@@ -741,19 +749,19 @@ const UNATTACHED_COST = 1e9;
 /** 换新种子从头再排时种子每次加多少：取个大质数，和规划器里各处的种子偏移（1013、7919、4099、1009、1000）、网页再点一次的 1000003 错开 */
 const FRESH_SEED = 100003;
 
-/** 继续优化（planMoreSteps）第 j 段的种子 = 种子 + MORE_SEED × j（j 从 1 起，几次接着搜连着编）：大质数，和上面各处的偏移错开 */
+/** 网页「重新生成」的种子间隔。继续优化只用两次生成之间的种子，步长与可用个数互质。 */
+export const AGAIN_SEED = 1000003;
 const MORE_SEED = 300007;
-/** 继续优化每段的面积权重（同「没达标接着搜」的封顶） */
 const MORE_AW = 16;
-/** 继续优化：最终代价至少低这么多才换 */
-const MORE_GAIN = 1;
-/** 继续优化：图的宽 × 高；交出去的那张比「面积 + 带数」合计（出入口往外伸以后 finalCost 不重算，用这个） */
+const MORE_REPEATS = 16; // 连续这么多遍都没新样子，结束这一种搜法
+const MORE_TAIL_MS = 2000; // 重排后留给热启动的时间
+const MORE_TRIAL_MS = 4000; // 时间用完还接着搜时，热启动一段最多走这么久
+const MORE_SHAPES = [0, -1, 1, -2, 2, 3, -3, 4]; // 收框时宽比手里那张差几格
+const MORE_BOOK = 400;
+const MORE_DRY_MS = 60000;
+const MORE_GAIN = 0.005;
 const moreArea = (L) => L.width * L.height;
 const moreSum = (L) => moreArea(L) + L.belts;
-/** 继续优化按时间收手时，一段搜索的时间上限至少给这么多毫秒；剩下的不到这么多就不再开新段 */
-const MORE_MIN_MS = 2000;
-/** 继续优化按时间收手时一次最多搜几段（极小的线一段几毫秒，不封顶会白搜满时间） */
-const MORE_MAX_SEGMENTS = 24;
 
 /**
  * 结果上挂「接着搜要的东西」（resume，只在内存里用）：不可枚举，展开、JSON、结构化克隆、deepEqual 都看不见它，
@@ -773,18 +781,10 @@ export function canPlanMore(prev) {
 }
 
 /**
- * 继续优化：接着上一次规划（planLine / planLineAsync / planMore 的结果 prev）交出的那张再搜几段，不换种子从头排。
- * 内核、档位参数（iterations、restarts…）、宽长上限都照上一次结束时的；不看目标利用率、不看耐心。
- * 新的那张要可行、不细长（同 planFrame 的 lanky），最终代价至少低 MORE_GAIN，或前期线在不扩大交付面积时省下带子；
- * 上一张不可行时可行就算好。几张都行时挑最终代价最低的。收尾（polishPick）以后照同样的条件再比一次；
- * 交出去的样子（出入口往外伸、竖排对调以后）再按「面积 + 带数」合计（moreSum）比原来交出去的那张严格小，不然当没找到。
- * opts：segments 搜几段（结果可复现，量具、测试用），或 ms 用时（剩下的还有 MORE_MIN_MS 就再开一段，最多 MORE_MAX_SEGMENTS 段，至少一段；网页用）；
- *       onRound({ round, space, feasible }) 每段搜完报一次（目前最好那张）；
- *       accept(r) 换之前最后看一眼（网页在这里出蓝图、做独立检查），回 false 就当没找到。
- * 返回和 planLine 一样形状的结果，多一个 improve：{ segments 搜了几段, ms 用时, from 原来的利用率, to 现在的, changed 换没换,
- * area [原来, 现在] 面积, belts [原来, 现在] 带数, size [[宽, 长], [宽, 长]]（出出来的蓝图的朝向，竖排的已经对调）,
- * cost [原来, 现在] 最终代价（收尾以后、往外伸以前的 finalCost）,
- * rejected?: true（找到了更好的，但交出去的面积 + 带数合计不再更小、或 accept 没过）}。没换时布局是原来那个对象。种子接着上一次往后编，同一个 prev 接着搜几次结果一样
+ * 继续优化。按段数可复现，按时间时小线（restart）换种子从头排，最后从最好的图热启动；大线只热启动。
+ * 每次都按交付的样子比面积 + 带数，新低要过 accept（网页出蓝图、独立检查）才记。没换也接着编种子。
+ * opts.until：时间到了还没进步就不停，几种搜法轮着来，直到换上更好的一张（或者试不出新样子）。
+ * opts.hold：给个空对象，随时能调它的 finish() 拿到目前为止的结果（网页点「停下」）。
  */
 export function* planMoreSteps(prev, opts = {}) {
   const st = prev?.resume;
@@ -792,31 +792,121 @@ export function* planMoreSteps(prev, opts = {}) {
   const segments = opts.segments != null ? Math.max(1, Math.floor(opts.segments)) : null;
   if (segments == null && !(opts.ms >= 0)) throw new Error('继续优化要给 segments 或 ms');
   const t0 = Date.now();
-  const r = yield* st.more(st, { segments, ms: opts.ms ?? 0, onRound: opts.onRound ?? null, t0 });
-  let out = null;
-  if (r.pick) {
-    // 同 planOriented（竖排整张转 90°）、planSteps（普通物流的出入口往外伸一格）
-    if (st.rotated) r.pick.layout.rotated = true;
-    let layout = r.pick.layout;
-    if (st.ext) {
-      const full = carvedDelivery(layout);
-      if (full) layout = full;
-      else {
-        const ext = { ...layout };
-        if (extendPorts(ext).added) layout = ext;
-      }
+  const left = () => opts.ms - (Date.now() - t0);
+  const { onSnapshot, snapshotMs, onRound, ...base } = st.options;
+  const user = base.routeOptions ?? {};
+  const free = !user.maxWidth && !user.maxHeight && !user.maxAspect;
+  const seen = new Set();
+  let best = prev, rejected = false, n = 0;
+  let repeats = 0, lastMs = 0;
+  // 没进步就不停（opts.until）：占地变小，或者合计少了 MORE_GAIN 以上才算进步。只省了几节带子的先记着，接着搜
+  const stuck = () => opts.until === true && segments == null && (best === prev ||
+    (prev.layout.feasible && moreArea(best.layout) >= moreArea(prev.layout) && moreSum(best.layout) > moreSum(prev.layout) * (1 - MORE_GAIN)));
+  const offer = (next) => {
+    const L = next.layout;
+    if (!L.feasible || L.unattached || next.resume.lanky(L) || (free && isLanky(L.width, L.height))) return;
+    if (segments == null) {
+      // 同尺寸也可能换了排法。只记骨架、接站和走线的摘要，不保留整张图。
+      seen.add(hash128(JSON.stringify([L.width, L.height, L.belts, L.rows, L.stations?.map((s) => [s.x, s.y]), L.legs.map((l) => l.cells)])));
     }
-    // 交出去的样子（伸出去以后）的面积 + 带数合计也要比原来交出去的那张小
-    if (prev.layout.feasible && moreSum(layout) >= moreSum(prev.layout)) layout = null;
-    if (layout) out = { ...prev, rows: r.pick.rows, pads: r.pick.pads, blocks: r.pick.blocks, streets: r.pick.streets, layout, pileRelaxed: r.pick.pileModel ?? null, targetMet: r.met };
-    if (out && opts.accept && !opts.accept(out)) out = null;
-  }
-  const res = out ?? { ...prev };
-  const from = st.pick.layout.space.space;
+    // 合计要更小，占地也不能变大：拿几十节带子换一列地，玩家看着是更松了
+    if (moreSum(L) >= moreSum(best.layout) || (best.layout.feasible && moreArea(L) > moreArea(best.layout))) return;
+    if (opts.accept && !opts.accept(next)) rejected = true;
+    else best = next;
+  };
+  // 到目前为止最好的那张，带上这次搜了什么。中途叫停（opts.hold）时也从这里交
   const size = (L) => (L.rotated ? [L.height, L.width] : [L.width, L.height]);
-  const [a, b] = [prev.layout, res.layout];
-  res.improve = { segments: r.segments, ms: Date.now() - t0, from, to: out ? r.pick.layout.space.space : from, changed: !!out, area: [moreArea(a), moreArea(b)], belts: [a.belts, b.belts], size: [size(a), size(b)], cost: [st.pick.layout.finalCost, out ? r.pick.layout.finalCost : st.pick.layout.finalCost], ...(r.pick && !out ? { rejected: true } : {}) };
-  return withResume(res, { ...st, k: st.k + r.segments, pick: out ? r.pick : st.pick });
+  const wrap = () => {
+    const [a, b] = [prev.layout, best.layout];
+    const improve = {
+      segments: n, ms: Date.now() - t0, from: a.space.space, to: b.space.space, changed: best !== prev,
+      area: [moreArea(a), moreArea(b)], belts: [a.belts, b.belts], size: [size(a), size(b)],
+      cost: [a.finalCost, b.finalCost], ...(rejected && best === prev ? { rejected: true } : {}),
+    };
+    return withResume({ ...best, improve }, { ...best.resume, options: st.options, k: st.k + n });
+  };
+  if (opts.hold) opts.hold.finish = wrap;
+  // 只在本次热启动的各段间复用后处理记录。原规划的记录只读。
+  const own = new Map();
+  function* warm(cur, seed, caps = null) {
+    const resume = cur.resume;
+    yield* resume.more(resume.pick, seed, segments != null ? null : left() > 0 ? left() : MORE_TRIAL_MS, own, (pick, targetMet) => {
+      let layout = resume.ext ? deliveryLayout(pick.layout, true) : pick.layout;
+      if (resume.rotated) layout = { ...layout, rotated: true };
+      const next = { ...cur, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout, pileRelaxed: pick.pileModel ?? null, targetMet };
+      offer(withResume(next, { ...resume, pick }));
+    }, caps);
+  }
+  function* fresh(seed, routeOptions = base.routeOptions) {
+    const r = yield* planSteps(st.calc, { ...base, ...(routeOptions ? { routeOptions } : null), seed });
+    offer(r);
+    return r;
+  }
+  // 把框收到比手里这张小：宽挨个往两边试，长按「面积必须更小」算出来。玩家自己设的上限照守
+  let shape = 0;
+  const squeeze = (w, h, own = user) => {
+    const d = MORE_SHAPES[shape++ % MORE_SHAPES.length];
+    const W = Math.max(8, w + d);
+    const H = d ? Math.floor((w * h - 1) / W) : h - 1;
+    return { maxWidth: Math.min(W, own.maxWidth || W), maxHeight: Math.min(H, own.maxHeight || H) };
+  };
+  const moves = {
+    warm: (seed) => warm(best, seed),
+    fresh: (seed) => fresh(seed),
+    tight: (seed) => fresh(seed, { ...user, ...squeeze(...size(best.layout)) }),
+  };
+  const spent = Object.fromEntries(Object.keys(moves).map((k) => [k, 0]));
+  let move = opts.restart ? 'fresh' : 'warm';
+  // 走一遍某种搜法。返回 false 是被取消，null 是时间到了不等这一遍
+  function* trial() {
+    const start = Date.now();
+    const count = seen.size;
+    n++;
+    const seed = (base.seed ?? 7) + 1 + (MORE_SEED * (st.k + n) - 1) % (AGAIN_SEED - 1);
+    const run = moves[move](seed);
+    // 换种子可能多搜好几段。只在请求之间收手，没排完的不交，不改每轮的步数。
+    let r = run.next();
+    while (!r.done) {
+      if (opts.cancelled?.()) return false;
+      if (segments == null && left() <= 0 && !stuck() && (n > 1 || opts.ms >= MORE_TAIL_MS)) return null;
+      r = run.next(yield r.value);
+    }
+    repeats = count > 0 && seen.size === count ? repeats + 1 : 0;
+    lastMs = Math.max(1, Date.now() - start);
+    spent[move] += lastMs;
+    opts.onRound?.({ round: n, space: best.layout.space.space, feasible: !!best.layout.feasible, tried: seen.size, over: segments == null && left() <= 0 });
+    return true;
+  }
+  while (!n || (segments != null ? n < segments : left() > lastMs)) {
+    if (segments == null && n) {
+      // 重排连续没有新样子也试一次热启动。两种都找不到新样子，就不必等满。
+      if (move === 'fresh' && (left() < MORE_TAIL_MS + lastMs || repeats >= MORE_REPEATS)) {
+        move = 'warm';
+        repeats = 0;
+      } else if (repeats >= MORE_REPEATS) break;
+    }
+    const ok = yield* trial();
+    if (ok === false) return null;
+    if (ok === null) break;
+  }
+  // 时间用完还没进步：收框重排和接着搜轮着来，谁用的时间少轮到谁，换到更好的才停。
+  // 15 道点过一次的题各量五种搜法（out/improve-1212/armsout）：收框重排救回 9 道、3 道只有它行，接着搜 7 道、1 道只有它行，
+  // 换种子重排、重排后再磨没有一道是只有它行的，不放。平分时间，不管哪种在这条线上灵，最多慢一倍
+  // 两种都白跑过、满 MORE_DRY_MS 没有一种新样子才算到头（大线上收框一遍就能过一分钟，那时接着搜还没轮到）
+  let news = Date.now(), count = seen.size;
+  const dull = new Set();
+  while (stuck()) {
+    if (own.size > MORE_BOOK) own.clear(); // 搜得久，后处理记录不能一直攒
+    move = spent.tight <= spent.warm ? 'tight' : 'warm';
+    if ((yield* trial()) === false) return null;
+    if (seen.size > count) {
+      [news, count] = [Date.now(), seen.size];
+      dull.clear();
+    } else if (dull.add(move).size === 2 && Date.now() - news > MORE_DRY_MS) break;
+  }
+  const done = wrap();
+  if (stuck()) done.improve.dry = true;
+  return done;
 }
 /** 继续优化，单线程（见 planMoreSteps） */
 export function planMore(prev, opts = {}) {
@@ -824,8 +914,20 @@ export function planMore(prev, opts = {}) {
 }
 /** 继续优化，多线程（见 planMoreSteps、planLineAsync）；pool 为空或只有 1 个线程时退回单线程 */
 export async function planMoreAsync(prev, opts = {}, pool0 = null) {
-  if (!pool0 || pool0.size <= 1) return planMore(prev, opts);
-  return driveAsync(planMoreSteps(prev, opts), {}, pool0, prev.resume?.calc);
+  const gen = planMoreSteps(prev, opts);
+  if (pool0?.size > 1) return driveAsync(gen, {}, pool0, prev.resume?.calc);
+  // 没有帮手时也让后台有机会处理取消，不必等整个时间预算耗完。
+  let pause = Date.now();
+  let r = gen.next();
+  while (!r.done) {
+    if (opts.cancelled && Date.now() - pause >= 50) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (opts.cancelled()) return null;
+      pause = Date.now();
+    }
+    r = gen.next(runRequest(r.value));
+  }
+  return r.value;
 }
 
 /**
@@ -1008,6 +1110,7 @@ function* planFrame(calc, options) {
     delete o.frameStop; // 定宽补排只在这里用，两个引擎共用
     delete o.carve; // 只在后处理完、挑候选之前用
     delete o.carveStationPrefs;
+    delete o.deferWarpers;
     delete o.station; // 物流站已经折进 routeOptions
     delete o.avoidStations; // 同上
     delete o.untilTarget; // 下面几个只在这里用；回调也传不进帮手线程
@@ -1515,55 +1618,44 @@ function* planFrame(calc, options) {
   // 先保留原有选法，再从已收尾的可行方案中择优。只比交付总节数，避免先绕远再裁掉也得奖励。
   const savesBelts = (L, ref) => L.delivery && ref.delivery && L.feasible && !L.unattached && !lanky(L)
     && L.delivery.area <= ref.delivery.area && L.delivery.belts < ref.delivery.belts;
-  /**
-   * 继续优化（planMoreSteps 调）：交图以后接着这一次的状态再搜几段。照上面「没达标接着搜」那样每段从手里最好那张热启动（warmOf）、换种子、
-   * 面积权重 MORE_AW（还不可行时回到原值、只换种子），后处理以后不看目标利用率、不看耐心，只留比手里那张好的（beats）；
-   * 搜完把最好那张照常收尾（polish），收尾以后还比交出去的那张好才算数。不改这一次 planFrame 的状态（routeOptions、finished 都不动），
-   * 同一个 st 接着搜几次，结果都一样。st：{ k 之前接着搜过几段（种子往后编）, pick 现在交出去的那张 }
-   */
-  const more = function* (st, { segments, ms, onRound, t0 }) {
-    const cur = st.pick;
-    const ok = (L) => !!L.feasible && !L.unattached && !lanky(L);
-    // 代价至少低 MORE_GAIN；前期线占地不增且确实省带也算进步。交付前再验面积 + 带数。
-    const beats = (L, ref) => ok(L) && (!ref.feasible || savesBelts(L, ref) || (L.finalCost <= ref.finalCost - MORE_GAIN &&
-      (!carving() || (L.space.space >= ref.space.space && L.space.exBelt >= ref.space.exBelt))));
-    // 前期线先比能否在不扩大面积时省带，其余按最终代价。
-    const ahead = (a, b) => savesBelts(a, b) || (!savesBelts(b, a) && a.finalCost < b.finalCost);
-    const left = () => ms - (Date.now() - t0);
-    // 这一次自己的后处理记录：先查原规划的（只读），新做的记在这里，这一次结束就扔掉（不然每点一次原规划的记录都涨、不放）
-    const own = memo ? new Map() : null;
-    const book = own && { has: (k) => own.has(k) || memo.has(k), get: (k) => (own.has(k) ? own.get(k) : memo.get(k)), set: (k, v) => own.set(k, v) };
-    let found = null; // 搜到的比 cur 好的里最好那张（还没收尾）
-    let n = 0;
-    // 按时间收手：剩下的不到 MORE_MIN_MS 不再开新段，最多 MORE_MAX_SEGMENTS 段（按段数时不管这两样）；至少一段
-    while (n < 1 || (segments != null ? n < segments : left() >= MORE_MIN_MS && n < MORE_MAX_SEGMENTS)) {
-      n++;
-      const from = found ?? cur;
-      const aw = ff && !from.layout.feasible ? routeOptions.areaWeight ?? 1 : MORE_AW;
-      const ro = { ...routeOptions, areaWeight: aw };
-      // 按时间收手时每段的时间上限不超过剩下的（至少 MORE_MIN_MS）；按段数时照档位
-      const o = searchOpts(ro, segments != null ? options.timeLimit ?? null : Math.min(options.timeLimit ?? Infinity, Math.max(MORE_MIN_MS, left())), false);
-      delete o.onSnapshot; // 不出实时预览：图上留着交出去的那张
-      delete o.snapshotMs;
-      o.seed = (options.seed ?? 7) + MORE_SEED * (st.k + n);
-      if (warmOf(from)) o.warm = warmOf(from);
-      else if (carving() && routeOptions.core !== 'typeset' && from.blocks && from.rows?.length) {
-        o.masterWarm = { rows: from.rows, blocks: from.blocks, pads: from.pads };
-        delete o.masterWarms;
+  // 喷涂、重走、供电、裁剪都定下来才接，跨线则等两块之间的带子也定下来（assembleCross）。
+  // 另给一份布局，避免裁剪时存下的检查结果套到加了带的新图上。
+  const deliver = (p) => {
+    const L = p.layout;
+    if (options.deferWarpers || !station?.slots?.sharedWarper || station.type !== 'ils' || !(L.stations?.length > 1)) return p;
+    const out = finishWarpers(L, routeOptions, calc.zone);
+    out.finalCost += out.area - L.area + out.belts - L.belts;
+    out.space = L.space?.exBelt != null ? deliveredStats(out) : spaceStats(out);
+    return { ...p, layout: out };
+  };
+  // 热启动一段。收尾后逐张交给 planMoreSteps，按交付合计选，不让首图的利用率目标挡掉更省的图。
+  const more = function* (from, seed, ms, own, offer, caps = null) {
+    const book = memo && { has: (k) => own.has(k) || memo.has(k), get: (k) => (own.has(k) ? own.get(k) : memo.get(k)), set: (k, v) => own.set(k, v) };
+    const aw = ff && !from.layout.feasible ? routeOptions.areaWeight ?? 1 : MORE_AW;
+    const ro = { ...routeOptions, areaWeight: aw, ...caps };
+    const limit = ms == null ? options.timeLimit ?? null : Math.min(options.timeLimit ?? Infinity, Math.max(2000, ms));
+    const o = searchOpts(ro, limit, false);
+    delete o.onSnapshot;
+    delete o.snapshotMs;
+    o.seed = seed;
+    if (warmOf(from)) o.warm = warmOf(from);
+    else if (carving() && routeOptions.core !== 'typeset' && from.blocks && from.rows?.length) {
+      o.masterWarm = { rows: from.rows, blocks: from.blocks, pads: from.pads };
+      delete o.masterWarms;
+    }
+    const again = yield { kind: 'search', graph, options: o };
+    const list = markPile(yield* finish(pool(again), { ...ctx(aw), ...caps }, [], book), ro.pileModel);
+    for (const c of list) {
+      if (!c.layout.feasible || c.layout.unattached || lanky(c.layout)) continue;
+      const layout = { ...c.layout };
+      if (layout.addonNotes) layout.addonNotes = [...layout.addonNotes];
+      const ready = yield* polish({ ...c, layout });
+      // 共享翘曲器的带子接好再比，比的是交出去的样子
+      for (const p of [ready, ...(carving() ? carveCandidates(ready, opt) : [])]) {
+        const out = deliver(p);
+        offer(out, met(out.layout));
       }
-      const again = yield { kind: 'search', graph, options: o };
-      const list = markPile(yield* finish(pool(again), ctx(aw), [], book), ro.pileModel);
-      const ready = carving() && list.length ? [yield* settle(list, null, false)] : list;
-      for (const c of ready) if (beats(c.layout, cur.layout) && (!found || ahead(c.layout, found.layout))) found = c;
-      const b = (found ?? cur).layout;
-      onRound?.({ round: n, space: b.space.space, feasible: !!b.feasible });
     }
-    let next = null;
-    if (found) {
-      const p = carving() ? found : yield* polish(found);
-      if (beats(p.layout, cur.layout)) next = p;
-    }
-    return { segments: n, pick: next, met: next ? met(next.layout) : null };
   };
   if (!carving() || !pick.layout.feasible) {
     pick = yield* polish(pick);
@@ -1582,6 +1674,7 @@ function* planFrame(calc, options) {
       if (savesBelts(alt.layout, ref) && (!met(ref) || met(alt.layout))) pick = alt;
     }
   }
+  pick = deliver(pick);
   const rest = { ...result };
   delete rest.candidates; // 候选只在这里用，不往外带
   delete rest.skeletons;
@@ -1591,7 +1684,37 @@ function* planFrame(calc, options) {
   bySource = null;
   result = null;
   lastSk = null;
-  return withResume(out, { more, k: 0, pick, rotated: false, ext: !station, calc });
+  return withResume(out, { more, lanky, k: 0, pick, rotated: false, ext: !station, calc });
+}
+
+/** 贴图边的站常只剩朝外的口。原框接不全才试多一行或一列（面积至多多 5%），守住宽长和高纬度 50 行分界。 */
+function finishWarpers(L, { maxWidth, maxHeight, maxAspect }, zone) {
+  const route = (dw, dh, left, bottom) => {
+    const x = (L.origin?.x ?? 0) + left, y = (L.origin?.y ?? 0) + bottom;
+    // 供电在左、下边加过地时也能在那一圈走。寻路网格从 0 起，交图仍用原来的坐标。
+    const base = x || y ? translateLayout(structuredClone(L), x, y) : L;
+    const width = L.width + dw, height = L.height + dh;
+    const out = linkWarpers({ ...base, width, height, area: width * height, origin: { x: 0, y: 0 } });
+    if (x || y) translateLayout(out, -x, -y);
+    out.origin = { x, y };
+    return out;
+  };
+  let best = route(0, 0, 0, 0);
+  if (best.warperLinks.length === L.stations.length - 1 || !L.feasible) return best;
+  const sides = [[1, 0], [0, 1]].sort(([a], [b]) => (a - b) * (L.height - L.width));
+  for (const [dw, dh] of sides) {
+    const w = L.width + dw, h = L.height + dh;
+    if (w * h > L.area * 1.05 || (maxWidth && w > maxWidth) || (maxHeight && h > maxHeight)) continue;
+    if (zone === 'high' && L.height <= 50 && h > 50) continue;
+    if (maxAspect ? Math.max(w / h, h / w) > maxAspect : isLanky(w, h)) continue;
+    for (const shift of [0, 1]) {
+      const q = route(dw, dh, dw * shift, dh * shift);
+      if (q.warperNotes.length < best.warperNotes.length ||
+          (q.warperNotes.length === best.warperNotes.length && q.warperLinks.length > best.warperLinks.length)) best = q;
+      if (best.warperLinks.length === L.stations.length - 1) return best;
+    }
+  }
+  return best;
 }
 
 /**

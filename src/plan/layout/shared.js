@@ -33,14 +33,14 @@ export const STATION_COLS = STATION_SIZE + 1; // 站列 + 走廊共占几列
 export const STATION_SLOTS = 5; // 星际物流站的存储格数
 export { WARPER } from '../../gamedata.js'; // 空间翘曲器（旧路径：现在在 gamedata.js）
 /**
- * 物流站的额外格子（左栏「物流站格子」）：slots = { warper, keepFree }：
- *   warper：每座站都存一格空间翘曲器（星际需求，plan/stations.js 的 storeWarpers），每座站的物品少一种；
+ * 物流站的额外格子（左栏「物流站格子」）：slots = { warper, sharedWarper, keepFree }：
+ *   warper：每座站存一格空间翘曲器，每座站的物品少一种；
+ *   sharedWarper：整张只留一格给翘曲器，和 warper 互斥；
  *   keepFree：喷增产剂时整张至少留一个空格给增产剂（增产剂带从站里出来；站都满了的话原料就喷不上）。
- * 所以每座站最多 5 种（放翘曲器的 4 种）产线物品，分完组后整张一共留够增产剂的空格。
  */
 export const stationItemCap = (slots) => (slots && slots.cap != null ? slots.cap : STATION_SLOTS) - (slots?.warper ? 1 : 0);
-/** 整张要留几个空格：增产剂一格（翘曲器每座站一格，已经从 stationItemCap 里扣了） */
-export const reservedSlots = (slots) => (slots?.keepFree ? 1 : 0);
+/** 整张要留几个空格：增产剂和共享的翘曲器各一格。每站一格已经从 stationItemCap 里扣了 */
+export const reservedSlots = (slots) => (slots?.keepFree ? 1 : 0) + (slots?.sharedWarper ? 1 : 0);
 /** 分完组空格不够留（增产剂、翘曲器）时，从最后一座挪最后一种出来单开一座，直到够 */
 export function keepFreeSlot(groups, slots) {
   const cap = stationItemCap(slots);

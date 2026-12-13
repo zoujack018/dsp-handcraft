@@ -24,7 +24,7 @@
 //   effort: 搜索力度 'normal' 标准 / 'fine' 美观
 //   full: 一塔一物的满载模式 true 开 / false 关
 //   rare: 珍奇矿默认用上 true / false；rareOff: [物品 ID] 关掉的（rare 写了才认，没写是 []）。不写 rare 的照旧（只把氢、重氢当外部供应）
-//   autoSorter: true 按负荷与距离逐根选档，false 统一使用 sorter，未提供时保留旧设置的前期省料行为
+//   autoSorter: true 按负荷与距离逐根判断，最多比 sorter 低一级，false 统一使用 sorter，未提供时沿用前期省料判断
 //   rust: 「Rust 加速」'1' 开 / '0' 关（4.4.0 起；不写的不动打开的人自己的设置）
 //   sprayMode: 量产计算器的喷法 'extra' / 'speed' / 'machines' / 'power'（只有计算器读；spray 照旧是生成器的写法）
 //   from: 'share' 是分享链接：只填好、不自动生成（不看 auto），页面上写「分享来的方案，点「生成蓝图」」，不当来源网页的名字
@@ -48,9 +48,9 @@
 //     power-none / power-tesla / power-substation、station-none / station-pls / station-ils   供电、物流
 //     sorter1~4（4 是集装分拣器）、pile1~4（集装几层）、pilertech0~6（集装科技）、labstack3~15（研究站叠几层，只有单数）
 //     spray        增产剂：spray + 喷法的词 + 等级 0~3（全增产不写词：spray3；speed 全加速、fewer 设备最少、lowpower 用电最少：spray-speed3）
-//     fine、highlat、2.5aspect、withwarper、nobeacon、anneal、80pctsun、150pctwind、norare
-//                  美观、高纬度、长宽比、存翘曲器、不放信标、分馏塔退火排、光能利用率 80%、风能利用率 150%、不用珍奇矿
-//     autosorter / fixedsorter    自动使用最低可用的分拣器 / 统一使用所选档位
+//     fine、highlat、2.5aspect、withwarper / sharedwarper、nobeacon、anneal、80pctsun、150pctwind、norare
+//                  美观、高纬度、长宽比、翘曲器每站一格 / 共享一格、不放信标、分馏塔退火排、光能利用率 80%、风能利用率 150%、不用珍奇矿
+//     autosorter / fixedsorter    自动使用低一级分拣器 / 统一使用所选档位
 //     rust         「Rust 加速」开着（4.4.0 起加的词；关着不写，读出来没有这一项时打开的人照自己的设置，老链接也一样）
 //     rareoff      关掉的珍奇矿：rareoff- 后面短名用 - 连，按游戏物品 ID 从小到大
 //     supply       外部供应：supply- 后面短名用 - 连，按游戏物品 ID 从小到大                                       supply-refinedoil-hydrogen

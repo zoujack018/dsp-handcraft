@@ -148,11 +148,31 @@ const ejector = table(2, { orbitId: int(0), tenfoldSpeed: bool(1, 1, 0) });
 const receiver = table(1, { productId: int(0) }); // 射线接收站：0 发电、1208 光子生成
 const exchanger = table(1, { mode: int(0) }); // 能量枢纽：-1 放电、0 待机、1 充电
 const silo = table(1, { tenfoldSpeed: bool(0, 1, 0) });
-// 流速监测器（键的先后照原来的，解出来的对象一样）
+// 全息信标的备注逐字带颜色，原数组要完整保留。旧调用方直接改数组，两种写法指向同一格。
+const marker = {
+  ...rawParams,
+  decode(v) {
+    const { _defaultParams } = rawParams.decode(v);
+    return {
+      _defaultParams,
+      get color() { return this._defaultParams[0]; },
+      set color(value) { this._defaultParams[0] = value; },
+      get digitalSignalId() { return this._defaultParams[6]; },
+      set digitalSignalId(value) { this._defaultParams[6] = value; },
+    };
+  },
+  encode(p, v) {
+    rawParams.encode(p, v);
+    // 经过 structuredClone 后访问器变成普通字段。
+    if (p.color != null) setInt(v, 0, p.color);
+    if (p.digitalSignalId != null) setInt(v, 6, p.digitalSignalId);
+  },
+};
+// 流速监测器（BuildingParameters，见 game-rules 第 44 条）
 const monitor = table(128, {
   targetBeltId: int(0),
   offset: int(1),
-  targetCargoAmount: int(2), // 目标流量（0.1 个）
+  targetCargoAmount: int(2), // 一个周期的目标个数 × 10
   periodTicksCount: int(3), // 监测周期（帧）
   passOperator: int(4), // 0 等于、1 不等于、2 大于等于、3 大于、4 小于等于、5 小于
   passColorId: int(5),
@@ -168,6 +188,7 @@ const monitor = table(128, {
   pitch: int(9),
   volume: int(8),
   length: conv(13, (s) => s * 10000, (raw) => raw / 10000),
+  digitalSignalId: int(21), // IP，0 不联动
 });
 const dispenser = table(128, {
   playerMode: int(0), // 机甲：1 回收、2 供应和回收、3 供应
@@ -200,6 +221,7 @@ const BY_ID = new Map([
   [2209, exchanger],
   [2312, silo],
   [2030, monitor],
+  [2401, marker],
   [2107, dispenser],
 ]);
 

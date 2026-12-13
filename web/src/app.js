@@ -5,6 +5,7 @@ import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE 
 import { createViewer } from './viewer.js';
 import { readHandoff, readDefs, OPTION_KEYS, shareAllowed } from './handoff.js';
 import { fileNameOf, imageAllowed, wireLinkShare, wireImageMenu, pageLink } from './share-image.js';
+import { needsGroundLoop } from '../../src/fractionate/tech.js';
 import { economyOf } from './line-tech.js';
 import { encodeShare, decodeShare } from './share-code.js';
 import { beltlessSvg } from './beltless.js';
@@ -12,6 +13,8 @@ import { createExtGraph, renderSide, CAT_COLOR } from './ext-graph.js';
 import { placeZone, nearestPlace, turn, partsFit } from '../../src/beltless/perimeter.js';
 import { initHead } from './head.js';
 import { initGenPhone } from './gen-phone.js';
+import { suggest, endSuggest } from './suggest.js';
+import { ROLE_NAMES, SPRAY_IDS, stationPanel, fillSliders, wireStationPanel } from './station-panel.js';
 import { initBarScroll, TUNE_ICON } from './bar-scroll.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
@@ -59,9 +62,9 @@ let copiedSeq = 0; // 复制过的那一次（每次生成只记第一次复制�
 let savedSeq = 0; // 存过文件的那一次（同上，每次生成只记第一次）
 let lastFailed = null; // 这次打开里最近一次失败 { seq, kind, code, params }：下一次生成带上 prev（改了什么），排出来了就清掉
 let reqId = 0;
-const IMPROVE_SECONDS = 10; // 继续优化搜多久（同 worker.js 的 IMPROVE_MS），进度条用
+const IMPROVE_SECONDS = 10; // 后台报来本次预算之前的进度条用时
 let improveKey = null; // 图上这张能继续优化时，是用哪份设置排的（paramsKey）；不能时为 null
-const presses = new Map(); // 每套输入点过几次「生成蓝图」：第几次就用第几个种子（worker.js 的 AGAIN_SEED）
+const presses = new Map(); // 每套输入点过几次「生成蓝图」：第几次就用第几个种子（规划器的 AGAIN_SEED）
 let catId = 0;
 let chainId = 0;
 let chainData = null;
@@ -523,6 +526,7 @@ function applyLayout() {
   for (const name of ['layout', 'effort']) document.querySelector(`.seg[data-name="${name}"]`).disabled = consume; // 选着的那档留着，换回别的目标时照旧
   document.body.classList.toggle('tower-mode', towerMode());
   document.body.classList.toggle('flat-mode', flatMode());
+  document.querySelector('input[name="warper"][value="shared"]').disabled = flatMode(); // 记着原来的选择，无带生成时按每站一格出
   const station = document.querySelector('input[name="station"]:checked')?.value;
   if (towerMode() && !station) {
     setRadio('station', state.stationPick || 'ils');
@@ -562,7 +566,7 @@ function saveSettings() {
 /** 「分馏阵列排法」只在目标是重氢、选了分馏塔阵列时有（方案 1 照原图裁剪，默认；方案 2 是退火排的）；「光能利用率」只在目标是太阳能环时有 */
 function toggleFracEngine() {
   const field = document.getElementById('fracengine-field');
-  if (field) field.hidden = !(Number(state.recipes?.[1121]) === 115 && state.targets?.some((t) => t.id === 1121));
+  if (field) field.hidden = needsGroundLoop(state) || !(Number(state.recipes?.[1121]) === 115 && state.targets?.some((t) => t.id === 1121));
   const lum = document.getElementById('lumino-field');
   if (lum) lum.hidden = !(Number(state.recipes?.[2205]) === 9314 && state.targets?.some((t) => t.id === 2205));
   const wnd = document.getElementById('wind-field');
@@ -728,7 +732,7 @@ function initPills() {
       wrap.querySelector('.pill').insertAdjacentHTML('beforeend', '<span class="sorter-auto-tag" hidden>自动</span>');
       wrap.querySelector('.pill-menu').insertAdjacentHTML('beforeend',
         '<div class="sorter-rule" role="separator"></div><button type="button" role="menuitemcheckbox" tabindex="-1" data-auto-sorter>' +
-        '自动使用最低可用的分拣器</button>');
+        '自动使用低一级分拣器</button>');
     }
     wirePill(wrap);
     // 鼠标挪到菜单里别的项、离开整个下拉（没点开时）：点 ▸ 开着的二级菜单收起
@@ -946,15 +950,19 @@ function initOptionSelects() {
     }));
   });
 }
-// 没存过开关的旧设置仍按原有的低科技判断。手选分拣器档位只改上限。
+// 没存过开关的旧设置仍按原有的低科技判断。手选普通分拣器时保留开关偏好。
 function autoSorterOn() {
   return state.autoSorter ?? economyOf(state);
+}
+function canAutoSort() {
+  if (state.sorter === '2011') return false;
+  return consumeMode() ? state.targets.some((t) => launchMode(t) && [2204, 2210, 2211, 2311, 2312].includes(t.id)) : state.layout === 'line';
 }
 function syncAutoSorter() {
   const wrap = document.querySelector('.pill-wrap[data-option="sorter"]');
   if (!wrap) return;
   const option = wrap.querySelector('[data-auto-sorter]');
-  option.disabled = state.layout !== 'line' || consumeMode();
+  option.disabled = !canAutoSort();
   const on = !option.disabled && autoSorterOn();
   option.setAttribute('aria-checked', String(on));
   wrap.querySelector('.sorter-auto-tag').hidden = !on;
@@ -1187,11 +1195,14 @@ $('goals').addEventListener('change', () => {
 $('goals').addEventListener('input', (e) => {
   if (e.target.dataset.belts || e.target.dataset.stations) return syncTowerRates();
   // 消耗页自己改了目标框：排法不再算数，清掉，按台数自动挑形状
-  const t = useTarget();
-  if (t && e.target.dataset.i === '0') {
-    t.cols = t.rows = null;
-    t.rate = Number(e.target.value);
-    syncGrid();
+  if (consumeMode() && e.target.dataset.i === '0') {
+    state.targets[0].rate = Number(e.target.value);
+    const t = useTarget();
+    if (t) {
+      t.cols = t.rows = null;
+      syncGrid();
+    }
+    requestForecast();
   }
 });
 for (const id of ['grid-cols', 'grid-rows']) $(id).addEventListener('input', onGridInput);
@@ -1254,6 +1265,12 @@ function openExt() {
   requestChain();
 }
 function onChain(d) {
+  if (d.error) {
+    autoSuggest = false;
+    chainData = null;
+    extView.reset(`<p class="hint">${esc(d.error)}</p>`);
+    return;
+  }
   if (autoSuggest) {
     autoSuggest = false;
     const add = d.suggested.filter((n) => !state.ext.has(n));
@@ -1356,7 +1373,7 @@ function syncGrid() {
   if (f.error) return ($('grid-use').textContent = gridTarget() ? f.error : '');
   const u = f.use;
   const same = u && !gridTarget() && u.unit === LAUNCH_UNIT[t.id][0]; // 没填排法、和目标框同一个单位：不重复写
-  $('grid-use').textContent = u && !same ? `= ${u.label} ${fmt(u.total)} ${u.unit}` : '';
+  $('grid-use').textContent = u && !same ? `= ${u.label} ${arrayRate(u.total)} ${u.unit}` : '';
   // 填了排法、目标框是 MW 的：框里换成这么排出来的 MW
   if (u && gridTarget() && LAUNCH_UNIT[t.id][0] === 'MW' && u.unit === 'MW') {
     const mw = Math.round(u.total * 1000) / 1000;
@@ -1725,6 +1742,7 @@ let timer = null;
 let progress = null; // 后台报来的进度：{ est: 估算秒数, search: [完成, 总数], finish: [完成, 总数] }
 function setBusy(on, mode = 'plan', elapsed = 0) {
   busy = on;
+  if (on) endSuggest();
   improving = on && mode === 'improve';
   if (!on) clearTimeout(beltTimer);
   $('go').disabled = on;
@@ -1732,18 +1750,23 @@ function setBusy(on, mode = 'plan', elapsed = 0) {
   clearInterval(timer);
   $('progress').hidden = !on;
   $('cancel').hidden = !on;
+  $('cancel').textContent = improving ? '停下' : '取消本轮生成';
+  $('cancel').dataset.short = improving ? '停下' : '取消'; // 手机底栏那个按钮写的
   $('like').disabled = on || likedThis; // 搜索中点不了赞
   $('progress').classList.remove('slow');
   $('progress-bar').style.width = '0';
   resetPreview(!on && mode !== 'done');
   if (on && mode === 'improve') {
-    // 继续优化：后台搜约 IMPROVE_SECONDS 秒，进度条按时间走，状态栏只写用时
+    // 继续优化：进度条按后台给这张图的时间走；时间到了还没进步，后台接着搜，进度条改成走条纹，点「停下」才收
     progress = null;
     const t0 = performance.now();
     timer = setInterval(() => {
       const used = (performance.now() - t0) / 1000;
-      $('progress-bar').style.width = `${Math.min(99, (used / IMPROVE_SECONDS) * 100).toFixed(1)}%`;
-      setStatus(`正在继续优化：已用 ${used.toFixed(1)} 秒`);
+      const est = progress?.est0 ?? IMPROVE_SECONDS;
+      const over = progress?.over === true || used > est + 3;
+      $('progress').classList.toggle('slow', over);
+      $('progress-bar').style.width = `${over ? 100 : Math.min(99, (used / est) * 100).toFixed(1)}%`;
+      setStatus(over ? `还没有更紧的，接着搜：已用 ${used.toFixed(0)} 秒` : `正在继续优化：已用 ${used.toFixed(1)} 秒`);
     }, 100);
   } else if (on) {
     // 强制继续仍是原来那一份。跨线只在开头报预计，恢复后沿用原预计和已用时间，扣掉弹窗等待。
@@ -1776,6 +1799,8 @@ function setBusy(on, mode = 'plan', elapsed = 0) {
 // 取消本轮生成：后台停掉帮手线程，这一次的结果不再要；编号加一，迟到的进度、结果都不认
 $('cancel').addEventListener('click', () => {
   if (!busy) return;
+  // 继续优化：停下，后台把到这时为止最好的交回来（onImproved）
+  if (improving) return send({ type: 'stop', id: reqId });
   send({ type: 'cancel', id: reqId });
   reqId++;
   setBusy(false);
@@ -1848,7 +1873,7 @@ function buildParams() {
   params.stationPrefs = state.stationPrefs; // 翘曲器格、增产剂格改过的设置（物流站简介里改的，出蓝图照这个设）
   params.orient = 'h';
   params.labstack = state.labstack;
-  if (state.layout === 'line' && !consumeMode()) params.autoSorter = autoSorterOn();
+  if (canAutoSort()) params.autoSorter = autoSorterOn();
   params.lumino = state.lumino;
   params.wind = state.wind;
   return params;
@@ -1898,13 +1923,20 @@ function renderForecast() {
   if (partsRetry) return ($('forecast').textContent = '请重试'); // 按需下载的代码没下下来（onParts）
   if (!d || d.error || !d.machines) return ($('forecast').textContent = '');
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
-  const rest = [d.seconds > 0 && !flatMode() ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
+  const array = d.frac && !d.tower;
+  const rest = array ? (d.power.work + d.power.sprayExtra > 0 ? [`用电 ${d.power.maxText}`] : []) : [d.seconds > 0 && !flatMode() ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
   // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）；满载几座的写几座、每座几带（叠成一张不另写）
+  if (d.output) rest.unshift(d.output.unit === 'MW' ? `发电 ${arrayRate(d.output.total)} MW` : `产量 ${arrayRate(d.output.total)}/分`);
+  if (d.copies > 1) rest.unshift(`要贴 ${d.copies} 张`);
   const tw = d.tower;
   const full = tw?.full ? (tw.stations > 1 ? `（满载 ${tw.stations} 座，每座 ${+tw.full.toFixed(2)} 带）` : `（满载 ${fmt(tw.full)} 带）`) : '';
   if (tw) rest.unshift(`产量 ${fmt(tw.rate * tw.sheets)}/分${full}${tw.stack > 1 && !tw.full ? `（${tw.stack} 份叠成一张）` : ''}${tw.sheets > 1 ? `（要贴 ${tw.sheets} 张，每张 ${fmt(tw.rate)}/分）` : ''}`);
-  $('forecast').textContent = `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
+  $('forecast').textContent = array ? [kinds, ...rest].join(' · ') : `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
   syncBig();
+  // 选好科技、算出台数就建议，赶在生成之前；正在排、图上就是照这份设置排的都不弹
+  const params = buildParams();
+  const machines = busy || paramsKey(lastParams) === paramsKey(params) ? null : forecastMachines(params);
+  if (machines != null) suggest(params, machines);
 }
 $('spec').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -2139,15 +2171,17 @@ $('big-dialog').addEventListener('close', () => {
   dropPaused();
   bigParams = null;
 });
+/** 只在点生成时换种子。拖站后复制、继续优化都沿用上次的编号。 */
+function nextSeed(params) {
+  const key = JSON.stringify(params);
+  params.again = presses.get(key) ?? 0;
+  presses.set(key, params.again + 1);
+}
 /** 排有带的蓝图；force：强制继续（种子照 params.again 不换，不计时）。只有直接生成计时（一塔一物、消耗页的阵列不用搜，转无带也没意义） */
 function plan(params, { force = false } = {}) {
   dropPaused(); // 暂停着的那一份不接着排了
   // 同样的输入再点一次换一个种子（对这张不满意，再点就换一张）；改了输入再回来也接着换，不重复
-  if (!force) {
-    const key = JSON.stringify(params);
-    params.again = presses.get(key) ?? 0;
-    presses.set(key, params.again + 1);
-  }
+  if (!force) nextSeed(params);
   lastParams = params;
   planSeq = seq;
   improveKey = null; // 排新的一张：上一张不能再继续优化（后台也放掉了）
@@ -2179,6 +2213,11 @@ function finish(d) {
   improveKey = !d.error && !d.array && directMode() && d.metrics?.space ? paramsKey(lastParams) : null;
   setBusy(false, d.error ? 'error' : 'done');
   reportResult(d);
+  // 消耗页的独检读最终蓝图，没通过就不把这张放进复制框。
+  if (d.array && d.array.plan?.engine !== 'tower' && !d.check.ok) {
+    setStatus(d.check.advice ?? d.check.errors[0], true);
+    return;
+  }
   if (d.error) {
     setStatus(d.error, true);
     if (d.suggestRaw) {
@@ -2244,7 +2283,7 @@ function onImproved(d) {
     return;
   }
   const im = d.improve;
-  const secs = (im.ms / 1000).toFixed(1);
+  const secs = (im.ms / 1000).toFixed(im.ms < 1e5 ? 1 : 0);
   if (im.changed) {
     // 换图看的是规划器的合计（面积 + 带数…，planMoreSteps），利用率可能因带子少了略降，不写利用率：
     // 面积（宽 × 长）变小写尺寸，面积一样或更大（带子少得多才换上的）写带子更少了
@@ -2257,7 +2296,8 @@ function onImproved(d) {
     savedSeq = 0;
     const [w1, h1] = [d.metrics.width, d.metrics.height];
     setStatus(w1 * h1 < w0 * h0 ? `排得更紧了：${w0}×${h0} → ${w1}×${h1}，用时 ${secs} 秒。` : `带子更少了，用时 ${secs} 秒。`);
-  } else setStatus(`没找到更紧的，用时 ${secs} 秒。`);
+  } else if (im.dry) setStatus(`再也排不出新样子，这张应该到头了。用时 ${secs} 秒。`);
+  else setStatus(`没找到更紧的，用时 ${secs} 秒。`);
   syncImprove();
   try {
     // 没换时后台只回 improve，别的数照图上这张
@@ -2343,6 +2383,7 @@ function genFlat(s = seq) {
   flatSeq = s;
   flatT0 = performance.now();
   const params = buildParams();
+  nextSeed(params);
   const same = !!flat && flatReq?.params.station === params.station;
   flatKeep = !!flat;
   setStatus('正在生成无带蓝图…');
@@ -2391,12 +2432,11 @@ function showFlat(data, keepView = false) {
       : '',
       !!data.zone?.shiftRejected || latErr.length > 0,
     );
-  last = null; // 楼层、线路、物流站、工厂小窗这些只给自己排的图
+  last = null;
   Object.assign(view, { level: 'all', focus: '', selected: '', factory: '', station: null, machine: null });
   renderStation();
   $('route-info').hidden = true;
   $('sheet-alert').hidden = true;
-  $('result-details').hidden = true;
   drawFlat(keepView);
   const names = flat.targets.map((t) => `${byId.get(t.id)?.name ?? t.id} ${fmt(t.rate)}/分`).join(' + ');
   $('sheet-name').textContent = `${cross ? '跨线蓝图' : '无带蓝图'} · ${names}`;
@@ -2405,25 +2445,31 @@ function showFlat(data, keepView = false) {
   $('sheet-stats').innerHTML =
     (cross ? `<span>线南<b>${size(cross.south)}</b></span><span>线北<b>${size(cross.north)}</b></span>` : `<span><b>${st.width}×${st.height}</b>格</span>`) +
     `<span>工厂<b>${st.factories}</b></span><span>分拣器<b>${st.sorters}</b></span><span>传送带<b>${st.belts}</b></span>`;
-  // 右栏两页：带子运什么、怎么用（没有楼层），用电（同有带的）；同一张重出、再点「生成蓝图」时停在原来那页
-  const onPower = keepView && $('tab-power').getAttribute('aria-selected') === 'true';
-  $('layer-rail').hidden = false;
   $('rail-tabs').hidden = false;
-  $('tab-floors').hidden = true;
-  $('tab-belts').hidden = false;
+  if (cross) {
+    floors = flat.floors;
+    renderFloorNav(flat);
+    floorStatus(st);
+    $('legend').innerHTML = flat.items.map((x) => `<li><span class="sw" style="--c:${x.color}"></span><span>${esc(byId.get(x.id)?.name ?? x.id)}</span></li>`).join('');
+  } else {
+    // 无带：第一页是带子和怎么用，同一张重出时停在原来那页
+    $('layer-rail').hidden = false;
+    $('tab-floors').hidden = true;
+    $('tab-belts').hidden = false;
+    $('result-details').hidden = true;
+    railTab(keepView && !!data.energy && $('tab-power').getAttribute('aria-selected') === 'true');
+    $('belt-key-list').innerHTML = flat.items.map((x) => `<li><i style="--c:${x.color}"></i>${byId.get(x.id) ? pic(byId.get(x.id)) : ''}<span>${esc(byId.get(x.id)?.name ?? x.id)}</span></li>`).join('');
+    $('legend').innerHTML = '';
+    $('floor-name').textContent = '无带蓝图';
+    $('floor-description').textContent = parts ? '物流站、中间产物带可以各自拖' : '带子区可以围着机器拖';
+    $('floor-meta').textContent = `${st.width} × ${st.height} 格`;
+  }
   fillPowerCard(data.energy);
-  railTab(onPower && !!data.energy);
-  $('belt-key-list').innerHTML = flat.items.map((x) => `<li><i style="--c:${x.color}"></i>${byId.get(x.id) ? pic(byId.get(x.id)) : ''}<span>${esc(byId.get(x.id)?.name ?? x.id)}</span></li>`).join('');
-  // 图下面：工厂图例（同布线图的 fillLegend；带子运的写在右栏）
   $('sheet-foot').hidden = false;
-  $('legend').innerHTML = '';
   $('titleblock').hidden = true;
   $('factory-legend').innerHTML = flat.groups.map((g) => `<span><b>${g.letter}</b>${esc(byId.get(g.product)?.name ?? '')} <small>×${g.count}${g.levels > 1 ? ` 叠×${g.levels} 层` : ''}</small></span>`).join('');
   $('layer-controls').hidden = true;
   $('sheet-tools').querySelectorAll('button').forEach((b) => (b.disabled = false));
-  $('floor-name').textContent = cross ? '跨线蓝图' : '无带蓝图';
-  $('floor-description').textContent = cross ? '下面一块在 46.8° 线南，上面一块在线北；线北格子宽，按实际宽度画' : parts ? '物流站、中间产物带可以各自拖' : '带子区可以围着机器拖';
-  $('floor-meta').textContent = cross ? `线南 ${size(cross.south)}、线北 ${size(cross.north)} 格` : `${st.width} × ${st.height} 格`;
   // 下面：蓝图字符串、接口、检查
   $('copy').disabled = false;
   $('copy').textContent = '复制蓝图';
@@ -2434,14 +2480,20 @@ function showFlat(data, keepView = false) {
   fillFlatPorts();
   if (issues.length) console.info(`[dsp-handcraft] ${cross ? '跨线' : '无带'}蓝图检查：\n` + issues.map((x) => `- ${x}`).join('\n'));
 }
+function warperNote(w) {
+  if (!w?.of) return '';
+  if (w.n === w.of) return '<li>每座物流站都存一格空间翘曲器（星际需求）。</li>';
+  if (w.linked == null) return `<li>${w.n} 座物流站存一格空间翘曲器（星际需求），另外 ${w.of - w.n} 座满了放不下。</li>`;
+  return `<li>${w.n} 座物流站存一格空间翘曲器，${w.linked} 座通过传送带接收。</li>` + w.notes.map((n) => `<li>${esc(n)}</li>`).join('');
+}
 function fillFlatPorts() {
   if (!flat) return;
   const listOf = (ids) => ids.map((id) => esc(byId.get(id)?.name ?? id)).join('、');
   const roleOf = (x) => (x.localRole === x.remoteRole ? ROLE_NAMES[x.localRole] : `本地${ROLE_NAMES[x.localRole]}、星际${ROLE_NAMES[x.remoteRole]}`);
   if (flat.cross) {
     // 跨线图：两块各有物流站，列每座存什么（位置在图上看）
-    $('ports').innerHTML =
-      (flat.stationCfg ?? []).map((cfg, k) => `<li>物流站 ${k + 1}：${cfg.storage.filter((x) => x.itemId).map((x) => `${esc(byId.get(x.itemId)?.name ?? x.itemId)}（${roleOf(x)}）`).join('、')}</li>`).join('') || '<li>没有物流站</li>';
+    const rows = (flat.stationCfg ?? []).map((cfg, k) => `<li>物流站 ${k + 1}：${cfg.storage.filter((x) => x.itemId).map((x) => `${esc(byId.get(x.itemId)?.name ?? x.itemId)}（${roleOf(x)}）`).join('、')}</li>`).join('') || '<li>没有物流站</li>';
+    $('ports').innerHTML = rows + warperNote(flat.cross.warper);
     return;
   }
   const stations = flat.zone?.stations;
@@ -2463,7 +2515,7 @@ function fillFlatPorts() {
     return Number.isFinite(st.x) && ps
       ? `<li>物流站 ${k + 1}（中心第 <span class="num">${st.x}</span> 列、第 <span class="num">${st.y}</span> 行）：${items}。${ps}</li>`
       : `<li>物流站 ${k + 1}：${items}</li>`;
-  }).join('') + (stations.some((st) => st.warper) ? '<li>每座物流站都存一格翘曲器（星际需求）</li>' : '');
+  }).join('') + (stations.length && stations.every((st) => st.warper) ? '<li>每座物流站都存一格翘曲器（星际需求）</li>' : '');
 }
 /** 把无带蓝图画到图纸上（出了别的图、搜索预览之后要画回来时也用；拖过还没重出的照拖到的画）。keep：照原来的大小、位置画 */
 function drawFlat(keep = false) {
@@ -2475,7 +2527,7 @@ function drawFlat(keep = false) {
   if (flat.moves) {
     flat.dom = [...svg.querySelectorAll('.bl-part')];
     flat.moves.forEach((d, k) => movePart(k, d));
-  } else {
+  } else if (!flat.cross) {
     flat.dom = zoneParts(svg);
     showPlace(flat.place);
   }
@@ -2700,24 +2752,28 @@ $('sheet-alert').addEventListener('click', (e) => {
 });
 
 const fmt = (n) => (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) : n.toFixed(1));
+// 喷透镜时一张图每分钟只吃零点零几份增产剂，不能显示成零。
+const arrayRate = (n) => n > 0 && n < 1 ? +n.toPrecision(3) : fmt(n);
 const colorOf = (d, itemId) => routeColor(d.model, itemId);
 
 /** 画布标题栏：尺寸、利用率、带数、检查结果，生成完一眼看到 */
 function fillSheetStats(d) {
   const m = d.metrics;
   const ok = d.feasible && d.check.ok;
+  const copies = d.array?.plan.engine === 'tower' ? 1 : d.array?.plan.copies;
   const issues = d.check.errors.length + (d.penalties?.length || 0) + d.validate.errors.length;
   $('sheet-stats').hidden = false;
   $('sheet-stats').innerHTML =
     `<span><b>${m.width}×${m.height}</b>格</span>` +
     `<span>利用率<b>${Math.round((m.space?.space ?? 0) * 100)}%</b></span>` +
-    `<span>传送带<b>${m.belts}</b></span>` +
+    (copies > 1 ? `<span>要贴 ${copies} 张</span>` : `<span>传送带<b>${m.belts}</b></span>`) +
     (ok ? '<span class="ok">检查通过</span>' : `<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 ${issues || ''} 处</span>`);
 }
 
 /** 右侧栏两页：楼层（无带蓝图是带子）、用电 */
 function railTab(power) {
-  const pages = [['tab-floors', 'floor-list', !power && !flat], ['tab-belts', 'belt-key', !power && !!flat], ['tab-power', 'power-pane', power]];
+  const beltless = !!flat && !flat.cross;
+  const pages = [['tab-floors', 'floor-list', !power && !beltless], ['tab-belts', 'belt-key', !power && beltless], ['tab-power', 'power-pane', power]];
   for (const [tab, page, on] of pages) {
     $(tab).setAttribute('aria-selected', String(on));
     $(page).hidden = !on;
@@ -2740,21 +2796,36 @@ function renderFloorNav(d) {
   const cards = [{ z: 'all', name: '总览' }, ...floors.map((f) => ({ z: f.z, name: `L${f.z + 1}` }))];
   $('floor-list').innerHTML = cards.map((f) => {
     const count = f.z === 'all' ? floors.reduce((n, l) => n + l.cells.size, 0) : floorAt(f.z).cells.size;
-    return `<button type="button" class="floor-card" data-floor="${f.z}" aria-pressed="${f.z === view.level}" aria-label="${f.name}，${count} 个带格"><span class="floor-info"><strong>${f.name}</strong><small>${count ? `${count} 格` : '空'}</small></span><span class="floor-thumb">${drawingSvg(d.model, floors, { level: f.z, mini: true, id: `floor-${f.z}` })}</span></button>`;
+    const thumb = d.cross ? d.thumbnail(f.z) : drawingSvg(d.model, floors, { level: f.z, mini: true, id: `floor-${f.z}` });
+    return `<button type="button" class="floor-card" data-floor="${f.z}" aria-pressed="${f.z === view.level}" aria-label="${f.name}，${count} 个带格"><span class="floor-info"><strong>${f.name}</strong><small>${count ? `${count} 格` : '空'}</small></span><span class="floor-thumb">${thumb}</span></button>`;
   }).join('');
 }
 
-function drawSheet(d) {
-  const box = $('drawing');
-  box.classList.add('has-svg');
+function floorStatus({ width, height, rotated }) {
+  document.querySelectorAll('[data-floor]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.floor === String(view.level))));
   const all = view.level === 'all';
+  if (all && flat?.cross) {
+    const { south, north } = flat.cross;
+    $('floor-name').textContent = '跨线蓝图';
+    $('floor-description').textContent = '下面一块在 46.8° 线南，上面一块在线北；线北格子宽，按实际宽度画';
+    $('floor-meta').textContent = `线南 ${south.x}×${south.y}、线北 ${north.x}×${north.y} 格`;
+    return;
+  }
   const shown = all ? floors : [floorAt(view.level)];
   const count = shown.reduce((n, f) => n + f.cells.size, 0);
   const name = all ? '总览' : `L${view.level + 1}`;
   $('floor-name').textContent = name;
   // 单层图画了别层接着走的那几段淡虚线（drawing.js 的 linkedRuns）时补一句
   $('floor-description').textContent = all ? '实线地面 · 虚线高架' : `${view.level === 0 ? '地面' : '高架'} · z=${view.level}${linkedRuns(floors, view.level).length ? ' · 虚线：别的层' : ''}`;
-  $('floor-meta').textContent = `${d.model.rotated ? d.model.height : d.model.width} × ${d.model.rotated ? d.model.width : d.model.height} 格 · ${count} 带格`;
+  $('floor-meta').textContent = `${rotated ? height : width} × ${rotated ? width : height} 格 · ${count} 带格`;
+  return name;
+}
+
+function drawSheet(d) {
+  const box = $('drawing');
+  box.classList.add('has-svg');
+  const name = floorStatus(d.model);
+  const all = view.level === 'all';
   if (all && d.metrics.sorterCounts) {
     for (const [id, qty] of Object.entries(d.metrics.sorterCounts)) {
       if (!qty) continue;
@@ -2765,8 +2836,7 @@ function drawSheet(d) {
     }
   }
   const faults = d.feasible ? null : faultsOf(d);
-  box.innerHTML = drawingSvg(d.model, floors, { ...view, label: `${d.title ?? d.target} · ${name} 布线图`, icon: drawIcon, faults });
-  document.querySelectorAll('[data-floor]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.floor === String(view.level))));
+  box.innerHTML = drawingSvg(d.model, floors, { ...view, label: `${d.title ?? d.target} · ${name} 布线图`, icon: drawIcon, outputIcons: !!d.array, faults });
   viewer.attach(box.querySelector('svg'));
   showRouteInfo();
 }
@@ -2798,12 +2868,18 @@ document.addEventListener('keydown', (e) => {
 }, true);
 $('floor-list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-floor]');
-  if (!b || !last || busy) return; // 搜索预览期间楼层导航还是上一张图的
+  if (!b || (!last && !flat?.cross) || busy) return; // 搜索预览期间楼层导航还是上一张图的
   view.level = b.dataset.floor === 'all' ? 'all' : Number(b.dataset.floor);
   view.selected = '';
   view.focus = '';
   view.factory = '';
-  drawSheet(last);
+  if (flat?.cross) {
+    const box = $('drawing');
+    box.querySelector('.bl-routes').innerHTML = flat.belts(view.level);
+    box.querySelector('.bl-base').setAttribute('opacity', view.level > 0 ? '0.25' : '1');
+    box.querySelector('.bl-marks').style.display = view.level > 0 ? 'none' : '';
+    floorStatus(flat.stats);
+  } else drawSheet(last);
 });
 $('floor-list').addEventListener('keydown', (e) => {
   if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -2852,22 +2928,6 @@ function clearRoute() {
 // 物品、上限滑条、右边「本地 / 星际」两个按钮（点一下按 供应 → 需求 → 仓储 轮换），左边一道色条是星际那头的供需；再下面「物流站设置」
 // （充能功率、路程、起送量、轨道采集器、翘曲器必备）。改了就让后台改这张蓝图（worker.js 的 patchStation），蓝图字符串跟着换。
 // 翘曲器格、增产剂格、整站设置改过的记进设置（state.stationPrefs），以后出蓝图都照这个设（blueprint.js 的 opt.stationPrefs）；整站设置整张图的站一起改。
-const ROLE_NAMES = ['仓储', '供应', '需求'];
-const NEXT_ROLE = [1, 2, 0]; // 点一下：仓储 → 供应、供应 → 需求、需求 → 仓储
-const SPRAY_IDS = [1141, 1142, 1143];
-// 站口在站身上的位置（蓝图里朝北摆时，x 右 y 上，中心 ±2；同 emit/check.js 的 STATION_SLOT）：上边 0 1 2 从右到左，左边 3 4 5，下边 6 7 8，右边 9 10 11
-const SLOT_AT = { 0: [1, 2], 1: [0, 2], 2: [-1, 2], 3: [-2, 1], 4: [-2, 0], 5: [-2, -1], 6: [-1, -2], 7: [0, -2], 8: [1, -2], 9: [2, -1], 10: [2, 0], 11: [2, 1] };
-// 物流站设置：键、名字、滑条范围和步长、显示；运输船最远路程滑到 61 是无限（蓝图里存 10000）
-const STATION_SETS = [
-  { k: 'workEnergyPerTick', name: '最大充能功率', min: { ils: 30, pls: 6 }, max: { ils: 300, pls: 60 }, step: 1, show: (v) => `${v} MW` },
-  { k: 'tripRangeOfDrones', name: '运输机最远路程', min: 20, max: 180, step: 1, show: (v) => `${v}°` },
-  { k: 'tripRangeOfShips', name: '运输船最远路程', min: 1, max: 61, step: 1, ils: true, show: (v) => (v > 60 ? '∞' : `${v} ly`), get: (v) => (v > 60 ? 10000 : v), put: (v) => (v > 60 ? 61 : v) },
-  { k: 'warpEnableDistance', name: '曲速启用路程', min: 0.5, max: 60, step: 0.5, ils: true, show: (v) => `${v} AU` },
-  { k: 'deliveryAmountOfDrones', name: '运输机起送量', min: 1, max: 100, step: 1, show: (v) => `${v}%` },
-  { k: 'deliveryAmountOfShips', name: '运输船起送量', min: 1, max: 100, step: 1, ils: true, show: (v) => `${v}%` },
-];
-const rangeOf = (v, type) => (typeof v === 'number' ? v : v[type]);
-const MAX_CAP = { ils: 10000, pls: 5000 }; // 一格的基础容量；比它大的照原值、滑条放宽到两倍
 const stationData = () => last ?? flat;
 let patchId = 0;
 let patchChain = Promise.resolve(); // 一次改一处，按顺序来：后一次在前一次改好的字符串上改
@@ -2971,31 +3031,6 @@ function numberOf(g, i) {
   all.sort((a, b) => (last.model.rotated ? a.cx - b.cx || a.cy - b.cy : b.cy - a.cy || a.cx - b.cx));
   return all.findIndex((q) => q.x === g && q.j === i) + 1;
 }
-/** 站口示意图：八角站身，12 个口在四边，接了带子的口画物品图标和箭头（朝外出站、朝里进站）；竖排的图跟着转 90° */
-function stationDiagram(cfg) {
-  const marks = [];
-  cfg.slots.forEach((sl, i) => {
-    const it = sl.dir ? cfg.storage[sl.storageIdx - 1]?.itemId : 0;
-    const [dx, dy] = SLOT_AT[i];
-    const side = Math.abs(dx) === 2 ? [Math.sign(dx), 0] : [0, -Math.sign(dy)]; // 朝外的方向（画图 y 向下）
-    const along = Math.abs(dx) === 2 ? [0, -dy * 1.25] : [dx * 1.25, 0];
-    const at = (r) => [along[0] + side[0] * r, along[1] + side[1] * r];
-    const [ix, iy] = at(3.75);
-    if (!it) {
-      marks.push(`<circle cx="${ix}" cy="${iy}" r="0.1" fill="#5d7da1"/>`);
-      return;
-    }
-    const out = sl.dir === 1;
-    const [ax, ay] = at(out ? 2.95 : 2.65);
-    const [bx, by] = at(out ? 2.65 : 2.95);
-    const name = byId.get(it)?.name ?? '';
-    marks.push(`<g><title>${i + 1} 号口 · ${out ? '出站' : '进站'} · ${esc(name)}</title><path d="M${bx - side[1] * 0.2} ${by - side[0] * 0.2}L${ax} ${ay}L${bx + side[1] * 0.2} ${by + side[0] * 0.2}Z" fill="${out ? '#9ad0f5' : '#ffd166'}"/><g transform="translate(${ix} ${iy}) scale(1.36)">${drawIcon(it) ?? ''}</g></g>`);
-  });
-  const o = 'M-1.9 -2.5H1.9L2.5 -1.9V1.9L1.9 2.5H-1.9L-2.5 1.9V-1.9Z';
-  return `<svg class="st-map" viewBox="-4.6 -4.6 9.2 9.2" aria-hidden="true"><g${last?.model?.rotated ? ' transform="rotate(90)"' : ''}><path d="${o}" fill="#112f52" stroke="#cfe0f2" stroke-width="0.1"/><circle r="1.5" fill="none" stroke="#7f9fc2" stroke-width="0.05"/>${marks.join('')}</g><text y="0.3" text-anchor="middle" font-size="0.85" fill="#e6f0ff" font-weight="600">T${view.station + 1}</text></svg>`;
-}
-/** 滑条填色到当前值（和游戏里的条一样左边白） */
-const fillSlider = (el) => el.style.setProperty('--p', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
 function renderStation() {
   renderMachine(); // 两个小窗共用一个位置：开着哪个画哪个
   const box = $('station-info');
@@ -3004,39 +3039,16 @@ function renderStation() {
   box.hidden = !cfg;
   if (!cfg) return;
   $('station-title').textContent = `物流站 T${k + 1}`;
-  const pls = cfg.type === 2103;
-  const type = pls ? 'pls' : 'ils';
-  const capBase = MAX_CAP[type];
-  const rows = cfg.storage
-    .map((x, i) => {
-      if (!x.itemId) return '<div class="st-row is-empty"><span class="st-ico"><span class="st-hole"></span></span><span class="st-empty">空栏位</span></div>';
-      const it = byId.get(x.itemId) ?? { name: String(x.itemId) };
-      const ports = cfg.slots.filter((sl) => sl.dir && sl.storageIdx === i + 1);
-      const portTxt = ports.length ? `${ports.length} 个口${ports.every((sl) => sl.dir === 1) ? '出站' : ports.every((sl) => sl.dir === 2) ? '进站' : '进出'}` : '没接带子';
-      const keep = x.itemId === 1210 || SPRAY_IDS.includes(x.itemId) ? '<span class="st-keep" title="改了会记住，以后生成的蓝图也这样设">记住</span>' : '';
-      const cap = Math.max(capBase, x.max > capBase ? capBase * 2 : 0);
-      const role = (key, side) => `<button type="button" class="st-role r${x[key]}" data-k="${key}" data-v="${x[key]}" title="点一下换：供应 → 需求 → 仓储">${side}${ROLE_NAMES[x[key]]}</button>`;
-      return `<div class="st-row r${pls ? 0 : x.remoteRole}" data-i="${i}"><span class="st-ico">${pic(it)}</span><div class="st-mid"><div class="st-name"><b>${esc(it.name)}</b><small>${portTxt}</small>${keep}</div><div class="st-cap">上限 <b class="num">${x.max}</b></div><input type="range" class="st-slider" data-k="max" min="0" max="${cap}" step="100" value="${x.max}" aria-label="${esc(it.name)}上限"></div><div class="st-btns">${role('localRole', '本地')}${pls ? '' : role('remoteRole', '星际')}</div></div>`;
-    })
-    .join('');
-  const set = cfg.set ?? {};
-  const sets = STATION_SETS.filter((d) => set[d.k] != null && !(pls && d.ils))
-    .map((d) => {
-      const v = d.put ? d.put(set[d.k]) : set[d.k];
-      return `<label class="st-set-row"><span>${d.name}</span><input type="range" class="st-slider" data-s="${d.k}" min="${rangeOf(d.min, type)}" max="${rangeOf(d.max, type)}" step="${d.step}" value="${v}"><b class="num">${d.show(v)}</b></label>`;
-    })
-    .join('');
-  const checks = pls
-    ? ''
-    : [['includeOrbitCollector', '轨道采集器'], ['warperNecessary', '翘曲器必备']]
-        .filter(([key]) => set[key] != null)
-        .map(([key, name]) => `<label class="st-check"><input type="checkbox" data-s="${key}"${set[key] ? ' checked' : ''}>${name}</label>`)
-        .join('');
-  $('station-body').innerHTML =
-    `${stationDiagram(cfg)}<div class="st-rows">${rows}</div>` +
-    `<h3 class="st-h">物流站设置<small>整张图的站一起改，会记住</small></h3><div class="st-sets">${sets}<div class="st-checks">${checks}</div></div>` +
-    `<p class="st-note">出货叠 ${cfg.pilerCount || 1} 层。改了就写进蓝图字符串。</p>`;
-  $('station-body').querySelectorAll('.st-slider').forEach(fillSlider);
+  $('station-body').innerHTML = stationPanel(cfg, {
+    label: `T${k + 1}`,
+    nameOf: (id) => byId.get(id)?.name ?? '',
+    pic: (id) => pic(byId.get(id) ?? { name: String(id) }),
+    drawIcon: (id) => drawIcon(id) ?? '',
+    turn: last?.model?.rotated ? 1 : 0,
+    remember: true,
+    setsNote: '整张图的站一起改，会记住',
+  });
+  fillSliders($('station-body'));
 }
 $('close-station').addEventListener('click', () => {
   view.station = null;
@@ -3086,15 +3098,12 @@ function patchStationOf(d, k, storage, set) {
     if (d.pendingStation === pending) delete d.pendingStation;
   });
 }
-/** 存储第 i 格改了：读这一行现在的值交给后台；翘曲器、增产剂那格记住 */
-function storageChanged(row) {
+/** 存储第 i 格改了：交给后台改蓝图；翘曲器、增产剂那格记住 */
+function storageChanged(i, x) {
   const k = view.station;
   const d = stationData();
   if (k == null || !d) return;
-  const i = Number(row.dataset.i);
-  const localRole = Number(row.querySelector('[data-k="localRole"]').dataset.v);
-  const remote = row.querySelector('[data-k="remoteRole"]');
-  const val = { localRole, remoteRole: remote ? Number(remote.dataset.v) : localRole, max: Number(row.querySelector('[data-k="max"]').value) };
+  const val = { localRole: x.localRole, remoteRole: x.remoteRole ?? x.localRole, max: x.max };
   const itemId = d.stationCfg[k].storage[i].itemId;
   const keep = itemId === 1210 ? 'warper' : SPRAY_IDS.includes(itemId) ? 'spray' : null;
   if (keep) {
@@ -3104,39 +3113,15 @@ function storageChanged(row) {
   if (d === flat) flat.edits = { ...flat.edits, [k]: { ...flat.edits?.[k], [itemId]: val } }; // 拖过以后复制会重出一张，照这个再改
   patchStationOf(d, k, d.stationCfg[k].storage.map((_, j) => (j === i ? val : null)), null);
 }
-$('station-body').addEventListener('click', (e) => {
-  const b = e.target.closest('.st-role');
-  if (!b || b.disabled) return;
-  const v = NEXT_ROLE[Number(b.dataset.v)];
-  b.dataset.v = v;
-  b.className = `st-role r${v}`;
-  b.textContent = `${b.dataset.k === 'localRole' ? '本地' : '星际'}${ROLE_NAMES[v]}`;
-  const row = b.closest('.st-row');
-  if (b.dataset.k === 'remoteRole') row.className = `st-row r${v}`; // 左边色条跟着星际那头
-  storageChanged(row);
-});
-// 拖滑条时数字跟着变，松手（change）才改蓝图
-$('station-body').addEventListener('input', (e) => {
-  const el = e.target;
-  if (!el.classList.contains('st-slider')) return;
-  fillSlider(el);
-  if (el.dataset.k === 'max') el.closest('.st-row').querySelector('.st-cap b').textContent = el.value;
-  else {
-    const d = STATION_SETS.find((x) => x.k === el.dataset.s);
-    el.nextElementSibling.textContent = d.show(Number(el.value));
-  }
-});
-$('station-body').addEventListener('change', (e) => {
-  const el = e.target;
-  if (el.dataset.k === 'max') return storageChanged(el.closest('.st-row'));
-  const key = el.dataset.s;
-  const d = stationData();
-  if (!key || !d || view.station == null) return;
-  const set = STATION_SETS.find((x) => x.k === key);
-  const v = el.type === 'checkbox' ? el.checked : set.get ? set.get(Number(el.value)) : Number(el.value);
-  state.stationPrefs = { ...state.stationPrefs, station: { ...state.stationPrefs?.station, [key]: v } };
-  saveSettings();
-  patchStationOf(d, view.station, [], { [key]: v });
+wireStationPanel($('station-body'), {
+  onStorage: storageChanged,
+  onSet(key, v) {
+    const d = stationData();
+    if (!d || view.station == null) return;
+    state.stationPrefs = { ...state.stationPrefs, station: { ...state.stationPrefs?.station, [key]: v } };
+    saveSettings();
+    patchStationOf(d, view.station, [], { [key]: v });
+  },
 });
 
 /** 简介框：选着线路写线路简介，选着工厂写工厂的介绍 */
@@ -3170,9 +3155,9 @@ function showRouteInfo() {
   $('route-body').innerHTML = '<dl>' + line('当前线段', `L${z + 1} · ${run.cells.length} 格${nextLevels.length ? ` · 接 ${nextLevels.join('、')}` : ''}`)
     + line('输送方向', `${point(run.cells[0])} → ${point(run.cells.at(-1))}`)
     + (run.beltId ? line('传送带', `${byId.get(run.beltId)?.name ?? ''} · ${BELT_PER_MIN[run.beltId - 2000]}/分`) : '')
-    + line('产线总量', `${fmt(item.rate)}/分`)
+    + (item.rate === null ? '' : line('产线总量', `${fmt(item.rate)}/分`))
     + line('物料来源', sources.length ? sources.map((name) => `${name}产线`).join('、') : model.stations.length ? '物流站输入' : '外部输入')
-    + line('用于生产', consumers.length ? consumers.join('、') : '成品送出') + '</dl>';
+    + (item.rate === null ? '' : line('用于生产', consumers.length ? consumers.join('、') : '成品送出')) + '</dl>';
 }
 $('close-route').addEventListener('click', clearRoute);
 $('layer-controls').addEventListener('change', (e) => {
@@ -3183,7 +3168,7 @@ $('layer-controls').addEventListener('change', (e) => {
 });
 
 function fillLegend(d) {
-  $('legend').innerHTML = Object.entries(d.model.items).map(([id, it]) => `<li><span class="sw" style="--c:${colorOf(d, id)}"></span><span>${esc(it.name)}</span><span class="legend-rate">${fmt(it.rate)}<small>/分</small></span></li>`).join('');
+  $('legend').innerHTML = Object.entries(d.model.items).map(([id, it]) => `<li><span class="sw" style="--c:${colorOf(d, id)}"></span><span>${esc(it.name)}</span>${it.rate === null ? '' : `<span class="legend-rate">${d.array ? arrayRate(it.rate) : fmt(it.rate)}<small>/分</small></span>`}</li>`).join('');
   $('factory-legend').innerHTML = d.groups.map((g) => `<span><b>${g.letter}</b>${esc(g.item)} <small>×${g.count}${g.levels > 1 ? ` 叠×${g.levels} 层` : ''}</small></span>`).join('');
 }
 
@@ -3227,6 +3212,10 @@ function fillPorts(d) {
       .join('');
     return;
   }
+  if (d.array && d.ports.length) {
+    $('ports').innerHTML = d.ports.map((p) => `<li>${p.kind === 'in' ? '原料入口' : '成品出口'} · ${esc(p.item)} ${arrayRate(p.rate)}/分</li>`).join('');
+    return;
+  }
   const lines = d.ports
     .sort((a, b) => (a.kind === b.kind ? b.y - a.y : a.kind === 'in' ? -1 : 1))
     .map((p) =>
@@ -3241,6 +3230,7 @@ function fillPorts(d) {
 function zoneNote(d) {
   // 继续优化、复制等操作会覆盖状态栏；高图的粘贴限制要一直留在检查栏。
   if (d.tall) return `<li class="err">这张高 ${esc(d.tall.rows)} 行，高纬度贴不下，只能贴在赤道附近。</li>`;
+  if (d.zone && d.array && d.ports.length) return '<li>粘贴时别转向。</li>';
   if (d.zone) return `<li>按${esc(d.zone.name)}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。</li>`;
   return '';
 }
@@ -3252,7 +3242,9 @@ function fillNotes(d) {
     if (d.check.warnings.length) console.info('[dsp-handcraft] 检查提醒：\n' + d.check.warnings.map((x) => `- ${x}`).join('\n'));
     for (const n of d.array.notes) li.push(`<li>${esc(n)}</li>`);
     li.push(zoneNote(d));
-    if (['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'tower', 'fuel', 'wind', 'grid', 'collector', 'turret'].includes(d.array.plan?.engine)) li.push(`<li>${esc(d.array.legend ?? '')}</li>`);
+    if (d.array.legend != null) {
+      if (d.array.legend) li.push(`<li>${esc(d.array.legend)}</li>`);
+    }
     else if (d.array.plan?.engine === 'anneal') li.push('<li>图中字母是各个氢循环（每个接物流站一个出站口、一个进站口）；三角指向分馏塔的产物口。半层的是重氢跨过回程带的那一节，1 层的是增产剂带，分在 L2、L3 查看。</li>');
     else li.push('<li>图中 A~D 是四个氢循环（各接物流站一个出站口）；三角指向分馏塔的产物口。原图的高架有两种高度（0.5 和 1 层），分在 L2、L3 查看。</li>');
     $('notes').innerHTML = li.join('');
@@ -3310,7 +3302,7 @@ function fillNotes(d) {
     li.push(`<li>${where}，约 ${fmt(ad.spray.rate)}/分。</li>`);
     dev.push(`增产剂带 ${ad.lines?.length ?? 0} 条：${(ad.lines ?? []).join('、')}；吃到增产的配方：${ad.spray.units.join('、')}`);
   }
-  if (ad?.warper) li.push(ad.warper.n === ad.warper.of ? '<li>每座物流站都存一格空间翘曲器（星际需求）。</li>' : `<li>${ad.warper.n} 座物流站存一格空间翘曲器（星际需求），另外 ${ad.warper.of - ad.warper.n} 座满了放不下。</li>`);
+  if (ad?.warper) li.push(warperNote(ad.warper));
   dev.push(...(ad?.notes ?? []));
   if (d.byproducts?.length)
     li.push(`<li>副产物 ${d.byproducts.map((b) => `${esc(b.name)} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : '，要接走，不然会堵'}。</li>`);

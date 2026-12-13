@@ -32,6 +32,7 @@ export function translateLayout(L, dx, dy) {
   for (const p of L.powerReserve?.nodes || []) { p.x += dx; p.y += dy; } // 后处理重走先选好的供电设施位（plan/reroute.js）
   for (const h of L.powerHoles || []) h.x += dx; // 配电站空位按行号记纵向位置，行的 y 在 rowCy 里已经平移
   L.streets = (L.streets || []).map((x) => x + dx);
+  for (const w of L.warperLinks || []) points(w.cells);
   for (const p of L.pilers || []) { p.x += dx; p.y += dy; }
   for (const c of L.coaters || []) { c.x += dx; c.y += dy; c.ix += dx; c.iy += dy; }
   for (const pl of L.proLines || []) { points(pl.cells); if (pl.edge) { pl.edge[0] += dx; pl.edge[1] += dy; } }

@@ -79,12 +79,13 @@ const plainBox = (cx, cy, w, h, mark, hidden) =>
  * parts：接了物流站时各块 [{ kind: 'station' | 'mid', members 建筑编号 }]（repack.js 的 zone.parts），没有就是一整块带子区。
  * 返回 svg（带 viewBox，看图工具按它适配）、items（带子运的物品和颜色，按第一次出现）、ends（带头有标签的是原料、带尾的是产物）、
  * groups（工厂图例：标号、产物、设备、几叠、叠几层）、几样数。
- * opt.seam：跨线图（worker.js 的 crossRun）两区之间那条 46.8° 线在哪（游戏的 y），横着画一条虚线
+ * opt.seam：跨线图（worker.js 的 crossRun）两区之间那条 46.8° 线在哪（游戏的 y），另给楼层、缩略图和单层的带子
  */
 export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}) {
   const view = !!opt.viewer;
-  // 只看一层（预览器）：level 是那层的 z（sliceRoutes 的楼层，0 是地面），'all' 是都看
-  const level = view && opt.level != null && opt.level !== 'all' ? opt.level : null;
+  const cross = opt.seam != null;
+  // 只看一层（预览器、跨线图）：level 是那层的 z（sliceRoutes 的楼层，0 是地面），'all' 是都看
+  const level = (view || cross) && opt.level != null && opt.level !== 'all' ? opt.level : null;
   const byIdx = new Map(buildings.map((b) => [b.index, b]));
   const isBelt = (b) => !!b && BELTS.has(b.itemId);
   const isMachine = (b) => !!b && !!KIND[b.itemId];
@@ -263,9 +264,8 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
       (g ? g.devices : arms).push(deviceShape(DEVICE[b.itemId], ax, ay));
       grow(ax - 0.5, ay - 0.5);
       grow(ax + 0.5, ay + 0.5);
-    } else if (view && b.itemId === 2030) {
-      // 流速监测器：带子边上一个小圆
-      (g ? g.devices : arms).push(`<circle cx="${F3(ax)}" cy="${F3(ay)}" r="0.28" fill="${PAPER}" stroke="${LINE}" stroke-width="0.06"/><circle cx="${F3(ax)}" cy="${F3(ay)}" r="0.09" fill="${FINE}"/>`);
+    } else if (b.itemId === 2030) {
+      if (level === null || Math.round(b.at[0][2]) === level) (g ? g.devices : arms).push(deviceShape('monitor', ax, ay));
     } else if (view && !BELTS.has(b.itemId) && !SORTERS.has(b.itemId) && !KIND[b.itemId]) {
       extras.push(b);
     }
@@ -299,11 +299,10 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
     }
   }
   // 带子同布线图的总览：几层按 z 从低到高画，地面那层画完接分拣器，高架的虚线压在上面；同一格里换高度的画升降点（每格一个）
-  const drawRoutes = (routes, sorterParts = []) => {
+  const drawFloors = (floors, level, sorterParts = [], mini = false) => {
     let s = '';
     const vias = new Set();
-    const floors = sliceRoutes(routes);
-    if (level !== null) {
+    if (level !== null && !mini) {
       // 只看一层：别的层接着走的那几段画淡虚线（同布线图的单层图），分拣器只在地面那层画
       if (level > 0) sorterParts.splice(0);
       for (const run of linkedRuns(floors, level)) s += `<polyline points="${runPoints(run).map(([x, y]) => `${x},${y}`).join(' ')}" fill="none" stroke="${colorOf(run.itemId)}" stroke-width="0.12" stroke-opacity="0.65" stroke-dasharray="0.25 0.3"/>`;
@@ -311,7 +310,8 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
     for (const floor of floors) {
       if (level !== null && floor.z !== level) continue;
       if (floor.z > 0) s += sorterParts.splice(0).join('');
-      for (const run of floor.runs) s += runShape(runPoints(run), run.cells, colorOf(run.itemId), { dashed: floor.z > 0 && level === null });
+      for (const run of floor.runs) s += runShape(runPoints(run), run.cells, colorOf(run.itemId), { width: mini ? 0.5 : 0.3, plain: mini, dashed: floor.z > 0 && level === null });
+      if (mini) continue;
       for (const v of floor.vias) {
         const key = `${v.x},${v.y},${v.itemId}`;
         if (vias.has(key)) continue;
@@ -321,11 +321,19 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
     }
     return s + sorterParts.join('');
   };
+  const drawRoutes = (routes, arms) => drawFloors(sliceRoutes(routes), level, arms);
+  // 跨线图没有要拖的分块。只切一次楼层，主图换层时沿用底图和取景，只换带子。
+  const layers = cross && sliceRoutes(groups[0].routes);
+  const belts = (z) => drawFloors(layers, z === 'all' ? null : z, groups[0].arms.slice());
   // 每一组：底下一块透明的好按住，外面虚线框（比外沿宽半格），框上面写一行字。一整块带子区时图标和字另放一组（拖的时候不跟着转）
   let zone = '';
   let nStation = 0;
   groups.forEach((g, k) => {
     if (!Number.isFinite(g.x0)) return;
+    if (cross) {
+      zone = `<g class="bl-routes">${belts(level)}</g><g class="bl-marks">${g.devices.join('')}${g.ports.join('')}${g.icons.join('')}</g>`;
+      return;
+    }
     if (view) {
       const base = level > 0 ? `<g opacity="0.45">${g.base.join('')}</g>` : g.base.join('');
       zone += `<g class="bl-zone">${base}${drawRoutes(g.routes, g.arms)}${g.devices.join('')}${g.ports.join('')}${g.icons.join('')}</g>`;
@@ -349,16 +357,26 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
   const rect = (fill, more = '') => `<rect x="${F3(sheet.x)}" y="${F3(sheet.y)}" width="${F3(sheet.w)}" height="${F3(sheet.h)}" fill="${fill}"${more}/>`;
   // 网格、工厂和物流站的手打阴影同布线图（drawing.js）：1 格细线、5 格粗线
   const grid = `<defs><pattern id="bl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#1b3d60" stroke-width="0.035"/></pattern><pattern id="bl-major" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#bl-grid)"/><path d="M5 0H0V5" fill="none" stroke="#294c70" stroke-width="0.055"/></pattern>${hatchDefs('bl-hatch')}</defs>`;
-  const under = level > 0 ? `<g opacity="0.45">${boxes.join('')}${extra.join('')}${arms.join('')}</g>` : `${boxes.join('')}${extra.join('')}${arms.join('')}`;
+  const base = boxes.join('') + extra.join('') + arms.join('');
+  const under = cross ? `<g class="bl-base">${base}${groups[0].base.join('')}</g>` : level > 0 ? `<g opacity="0.45">${base}</g>` : base;
   // 跨线图的 46.8° 线：横穿图框的虚线，左端上方写纬度
   const seam = opt.seam != null ? `<g class="bl-seam"><line x1="${F3(sheet.x)}" x2="${F3(sheet.x + sheet.w)}" y1="${F3(-opt.seam)}" y2="${F3(-opt.seam)}" stroke="${FRAME}" stroke-width="0.12" stroke-dasharray="0.6 0.4"/><text x="${F3(sheet.x + 0.3)}" y="${F3(-opt.seam - 0.3)}" font-size="0.9" fill="${FRAME}" font-family='${SANS}'>46.8°</text></g>` : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${F3(box.x)} ${F3(box.y)} ${F3(box.w)} ${F3(box.h)}" role="img" aria-label="${view ? '蓝图平面图' : '无带蓝图平面图'}">${grid}${rect(PAPER)}${rect('url(#bl-major)')}${rect('none', ` stroke="${FRAME}" stroke-width="0.07"`)}${under}${zone}<g class="bl-free">${drawRoutes(free)}</g>${seam}</svg>`;
+  const viewBox = `${F3(box.x)} ${F3(box.y)} ${F3(box.w)} ${F3(box.h)}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${view || cross ? '蓝图平面图' : '无带蓝图平面图'}">${grid}${rect(PAPER)}${rect('url(#bl-major)')}${rect('none', ` stroke="${FRAME}" stroke-width="0.07"`)}${under}${zone}<g class="bl-free">${drawRoutes(free)}</g>${seam}</svg>`;
   const factories = [...machines.values()].reduce((a, m) => a + m.levels, 0);
   const out = { svg, items: items.map((id) => ({ id, color: colorOf(id) })), ends, groups: [...groups0.values()], stats: { width: Math.round(x1 - x0), height: Math.round(y1 - y0), factories, sorters, belts: seen.size, power } };
-  if (!view) return out;
-  // 预览器另要的：每台机器的标号、每节带子运什么（点开机器时说分拣器从哪条带上取）、各层（右栏的楼层：z 和带子格数）
+  if (!view && !cross) return out;
+  // 各层（右栏的楼层：z、格子）和每层的小图（建筑只画轮廓，用到才画）
+  const floors = layers || sliceRoutes(groups.flatMap((g) => g.routes).concat(free));
+  let outline = null;
+  const thumbnail = (z) => {
+    outline ??= placed.map((m) => factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { mini: true })).join('') +
+      buildings.filter(isStation).map((b) => stationShape(...at(b.at[0]), '', { mini: true })).join('');
+    return `<svg viewBox="${viewBox}" aria-hidden="true">${rect(PAPER)}${outline}${drawFloors(floors, z === 'all' ? null : z, [], true)}</svg>`;
+  };
+  if (cross) return { ...out, floors, belts, thumbnail };
+  // 预览器另要的：每台机器的标号、每节带子运什么（点开机器时说分拣器从哪条带上取）
   const beltItem = new Map();
   for (const c of chains) for (const n of c.nodes) beltItem.set(n.index, c.item);
-  const floors = sliceRoutes(groups.flatMap((g) => g.routes).concat(free)).map((f) => ({ z: f.z, cells: f.cells.size }));
-  return { ...out, machines: marked, beltItem, floors };
+  return { ...out, machines: marked, beltItem, floors, thumbnail };
 }

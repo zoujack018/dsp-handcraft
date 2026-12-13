@@ -72,7 +72,8 @@ export default {
   '重氢回站前也喷；': 'el Deuterio también se rocía antes de volver; ',
   '、一台喷涂机，{0}物流站要供氢和{1}': ' y un Recubridor de Spray; {0}la estación debe suministrar Hidrógeno y {1}',
   '；物流站要供氢': '; la estación debe suministrar Hidrógeno',
-  '新氢那条过一台集装机（站出货不到 4 层时叠到 4 层）{0}，收重氢。': 'La cinta de hidrógeno nuevo pasa por un apilador (apila a 4 si la salida de la estación va en pilas de menos de 4){0}; el Deuterio vuelve a la estación.',
+  '氢从物流站出来过一台自动集装机叠到 4 层；物流站要供氢，收重氢。': 'El hidrógeno sale de la estación logística y pasa por un Apilador Automático que lo apila a 4; la estación debe suministrar Hidrógeno y recibe el Deuterio.',
+  '氢从物流站出来先过喷涂机、再过一台自动集装机叠到 4 层；物流站要供氢和{0}，收重氢。': 'El hidrógeno sale de la estación logística, pasa primero por un Recubridor de Spray y luego por un Apilador Automático que lo apila a 4; la estación debe suministrar Hidrógeno y {0} y recibe el Deuterio.',
   '一座物流站最多带 3 组（每条收集带一条极速带单层 1800/分），这张图粘贴 {0} 份。': 'Una estación logística atiende como máximo 3 grupos (cada cinta colectora es una Cinta Transportadora Mk.III, 1800/min sin apilar). Pega {0} copias de este plano.',
   '退火排法排不出 {0}/分（{1}）': 'La distribución por recocido no llega a {0}/min ({1})',
 

@@ -39,6 +39,12 @@ function recipeOf(row) {
   return list.length === 1 ? list[0] : null;
 }
 
+/** 目标产物一次产几个（流速监测器的余量要用）；认不出配方当 1 个 */
+export function perCraft(line, id) {
+  const row = (line.rows ?? []).find((r) => r.id === id);
+  return (row && recipeOf(row)?.outputs.find((x) => x.id === id)?.count) || 1;
+}
+
 const converters = new WeakMap();
 const convertOf = (pack) => converters.get(pack) ?? converters.set(pack, makeConverter(pack.convert)).get(pack);
 
@@ -116,7 +122,7 @@ export function partsOf(bp) {
   for (const b of bp.buildings) if (b.itemId !== 2401) count.set(b.itemId, (count.get(b.itemId) ?? 0) + 1);
   const xs = bp.buildings.map((b) => b.localOffset[0].x);
   const ys = bp.buildings.map((b) => b.localOffset[0].y);
-  const area = bp.areas?.[0]?.size; // 有带的蓝图头里写着整张的尺寸；无带的（DSQ）写 1×1，按建筑中心的外框算
+  const area = bp.areas?.length > 1 ? bp.dragBoxSize : bp.areas?.[0]?.size; // 有带的蓝图头里写着整张的尺寸；无带的（DSQ）写 1×1，按建筑中心的外框算
   return {
     parts: [...count].map(([id, n]) => ({ id, count: n })).sort((a, b) => RANK(a.id) - RANK(b.id) || b.count - a.count || a.id - b.id),
     size: area && area.x * area.y > 1 ? { w: area.x, h: area.y } : { w: Math.round(Math.max(...xs) - Math.min(...xs)) + 1, h: Math.round(Math.max(...ys) - Math.min(...ys)) + 1 },

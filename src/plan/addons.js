@@ -377,7 +377,7 @@ function stackPilers(L, tiles, cap, layers, can, sides, used, name, room = null)
  *   L.addonNotes 放不下的说明；L.sprayMissed 没喷上的带数（应为 0，finishOne 据此判不可行）；L.stackShort 集装机放不下时的说明（有才写，finishOne 据此判不可行）
  * 集装机放不下时挪头顶的高架再放一遍（pilerRoom；room 写 false 不挪；会改接线 L.legs 的 cells、stub），挪之前调 roomReserve 替供电记预留位
  */
-export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, coaterEw = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
+export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null, sprayTo = null, coaterEw = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, roomReserve = null, room = true } = {}) {
   L.pilers = [];
   L.coaters = [];
   L.proLines = [];
@@ -682,9 +682,11 @@ export function addAddons(L, { spray = 0, sprayItems = null, sprayTo = null, coa
       // 现在能用的站口：站里已经存了增产剂或还有空的物品格，口空着，口外三格的地面也空着
       const sourcesNow = () => {
         const out = [];
+        // 增产剂可从多座站出。只剩共享的那一格时，仍能从已经存了增产剂的站另开口。
+        const last = keepWarper && L.stations.reduce((n, st) => n + stationSlots(L.stationType) - st.items.length, 0) <= 1;
         L.stations.forEach((st, k) => {
           const hasPro = st.items.some((it) => realItem(it.itemId) === eff.item);
-          if (!hasPro && st.items.length >= stationSlots(L.stationType)) return;
+          if (!hasPro && (last || st.items.length >= stationSlots(L.stationType))) return;
           const usedSlots = new Set(st.ports.map((p) => p.slot));
           for (const q of STATION_PORTS) {
             if (usedSlots.has(q.slot)) continue;

@@ -28,7 +28,7 @@ Thermal power runs short later on. One Miniature Particle Collider uses 12 MW, a
 
 "Lack Item": you do not have this building. Placing by hand only checks your Inventory, not tech.
 
-Some buildings need a minimum gap. Power poles, Wind Turbines and Logistics Stations all report an error when too close. A Mining Machine needs ore under it. A Water Pump must sit on water.
+Some buildings need a minimum gap. Power poles, Wind Turbines and Logistics Stations all report an error when too close. A Mining Machine needs veins of a single ore type in range. A Water Pump must sit on water.
 
 "Conveyor Belt can't be directly connected...": a belt cannot feed a factory directly. Put a Sorter between them.
 

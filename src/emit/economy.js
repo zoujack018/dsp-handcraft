@@ -7,7 +7,7 @@ export function economyParts(L, belt, sorter, headroom, { economy = true, autoSo
   const early = economy && !L.stations?.length && !L.pilers?.length && !L.proLines?.length && sorter !== 2014;
   const lowerSorters = autoSorter ?? early;
   if (!L.feasible || (!early && !lowerSorters)) return null;
-  // 集装分拣器放上带时可以叠层。只有整条带单层就能运完，出料端才允许换成普通型号。
+  // 集装分拣器放上带时可以叠层。只有整条带单层就能运完，出料端才允许换成极速分拣器。
   const singleLayer = new Set();
   const belts = new Map(), arms = new Map(), sorterCounts = {};
   for (const chain of L.chains) {
@@ -30,12 +30,13 @@ export function economyParts(L, belt, sorter, headroom, { economy = true, autoSo
   }
 
   for (const line of L.proLines || []) belts.set(line, BELT_IDS[belt]);
+  for (const line of L.warperLinks || []) belts.set(line, BELT_IDS[belt]);
 
   // 同台、同物料、同方向、同一段带上的分拣器才可分摊。先按玩家选的速度算，
-  // 再从高速逐根往下降。每次扣掉差额，不能让两根同时花掉同一份余量。
+  // 再逐根试降一级。每次扣掉差额，不能让两根同时花掉同一份余量。
   function choose(list, rate, segment, length) {
     const needsStack = sorter === 2014 && list[0].io !== 'in' && !singleLayer.has(segment);
-    if (!lowerSorters || needsStack || !(rate > 0)) {
+    if (!lowerSorters || sorter === 2011 || needsStack || !(rate > 0)) {
       for (const s of list) arms.set(s, sorter);
       sorterCounts[sorter] = (sorterCounts[sorter] ?? 0) + list.length;
       return;
@@ -45,19 +46,11 @@ export function economyParts(L, belt, sorter, headroom, { economy = true, autoSo
     let capacity = list.reduce((n, s) => n + speed(s, sorter), 0);
     // 长臂降一档损失的运力小，先试长的。只排序本地分组，不影响蓝图落位顺序。
     if (list.length > 1) list.sort((a, b) => b.length - a.length);
-    for (const s of list) arms.set(s, sorter);
-    for (let id = sorter; id > 2011; id--) {
-      for (const s of list) {
-        if (arms.get(s) !== id) continue;
-        const after = capacity - speed(s, id) + speed(s, id - 1);
-        if (after + 1e-9 >= need) {
-          capacity = after;
-          arms.set(s, id - 1);
-        }
-      }
-    }
     for (const s of list) {
-      const id = arms.get(s);
+      const after = capacity - speed(s, sorter) + speed(s, sorter - 1);
+      const id = after + 1e-9 >= need ? sorter - 1 : sorter;
+      if (id !== sorter) capacity = after;
+      arms.set(s, id);
       sorterCounts[id] = (sorterCounts[id] ?? 0) + 1;
     }
   }

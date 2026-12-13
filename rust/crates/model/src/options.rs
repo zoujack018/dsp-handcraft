@@ -50,6 +50,7 @@ record! {
     /// 物流站的槽位安排（routeOptions.station.slots、stationSlots）
     pub struct StationSlots {
         warper: bool = req "warper",
+        shared_warper: Option<bool> = opt "sharedWarper",
         keep_free: bool = req "keepFree",
         /// 一站几个槽（靠左侧时 index.js 补上）
         cap: Option<f64> = opt "cap",

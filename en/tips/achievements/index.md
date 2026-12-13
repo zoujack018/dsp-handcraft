@@ -1,6 +1,6 @@
 # Dyson Sphere Program Metadata and achievements
 
-How to earn Metadata, check achievement eligibility, unlock power and matrix production achievements, and plan for Dark Fog and timed runs.
+How to earn Metadata, check achievement eligibility, unlock mining and power achievements, and plan when to mine rare veins and lay Foundations.
 
 Web page: https://dspbp.com/en/tips/achievements/
 
@@ -65,6 +65,28 @@ Loading a save clears some unfinished progress bars before the game reads the sa
 Some need things to happen “at the same time”: 20 veins buried at once, 100 Ray Receivers at 85% efficiency or higher at once (raise “Ray Transmission Efficiency” first), 40 Laser Turrets firing at one target at once.
 
 The achievement itself is stored on your account and syncs to Steam once earned. It does not follow the save.
+
+### Where can I find a dense patch for “Minerals by the dozen”, and how do I cover 12 veins with one miner?
+
+Key number: 12 x
+
+On your starting planet, look for Coal or Stone patches with 20 or more veins. The two small Iron and Copper patches by your landing site have at most 6 veins each. Once you can travel, look for Stone on Desolus. It has the highest limit per patch, up to 29 veins.
+
+Figure: Keep the 12 blue veins in the fan of the Mining Machine. Bury only the vein marked with a cross under the body of the machine.
+
+Research [Cosmic Exploration](https://dspbp.com/en/tips/upgrades/#cosmic-exploration) level 1, press H for Detail Display and turn on Veins Distribution. Read the first number in a label like “24 Stone Veins”. Look for 20 or more veins packed into a tight cluster. Large reserves alone tell you little about spacing.
+
+Place a regular Mining Machine at the edge of the patch with the fan pointing in. Try several sides and compare the top line of the preview. “11 x” means you need one more vein. The /min line shows output.
+
+Return to the spot with the highest count. Hold Shift to slide the miner freely. Tap R or the right arrow to turn slightly, or the left arrow to turn back. Stuck at “11 x”? Move the body a little farther into the patch. Even if the preview turns red, check whether you can reach “12 x”.
+
+If the miner fits and covers 12 veins, build it. Use Foundation only if a vein blocks the body. Going for [Environmentalist](https://dspbp.com/en/tips/achievements/#ach-reform-sequence) in this save? Try another spot and save all paving until after you finish the game.
+
+If the body sits on a vein, note which one. Select Foundation, press the minus key until the brush is 1 × 1 and switch to Bury Veins. Approach from outside the patch and click once on the blocking vein. A newly placed miner cannot count buried veins.
+
+Switch back to the miner and check again. If “12 x” drops to “11 x”, you may have buried a neighbor too. Before building, select Restore Veins and brush over the missing vein. Adjust the miner again.
+
+At “12 x” or higher with a valid placement, hold Shift and left-click. Let the drone finish construction. No power is needed. One regular Mining Machine must cover all 12 at once. Multiple machines and the Advanced Mining Machine do not qualify. If you see “Resources required”, check for a second ore type in the fan.
 
 ### How many Wind Turbines do I need for “No coal? No problem!”?
 
@@ -135,67 +157,6 @@ On a working grid, check for an exchanger that ran dry. At full output an Accumu
 
 To save three exchangers, [spray the full Accumulators](https://dspbp.com/en/tips/spray/#exchanger-proliferator) with Proliferator Mk.III. Once all three exchangers are drawing on sprayed Accumulators, each can supply 108 MW for the same 324 MW total.
 
-### Why are my blue and red matrix achievements still locked at 720 per minute?
-
-Key number: 43,200
-
-Press P to open the [Statistics Panel](https://dspbp.com/en/tips/scale-up/#stats-panel). On the Production tab, select Entire star cluster and 1 hour. Check Production Rate. The 1 minute view can show 720 as soon as you speed up a line.
-
-Blue and red have separate achievements. Each requires 43,200 of that color made across the cluster in the last hour. Matrices used for research still count. Starting from zero, a steady 720 per minute takes about an hour. At 1,440 per minute it takes about half an hour.
-
-The 1 hour view shows the average per minute. Even 43,199 rounds to 720.0, one matrix short. Open the achievement in the game for the exact count. It keeps the highest count since loading the save. If you are just short, check the input and output belts. If both have room, add a few labs to run slightly above 720 per minute.
-
-Click a matrix name to open the Production Calculator with a target of 720 per minute. If the lab count differs, check that you have Matrix Labs selected and Proliferator turned off.
-
-Matrix Labs at full power without Proliferator.
-
-- [Electromagnetic Matrix](https://dspbp.com/en/calc/?s=720blue): Labs 36, Inputs per minute 720 Magnetic Coils and 720 Circuit Boards
-- [Energy Matrix](https://dspbp.com/en/calc/?s=720red): Labs 72, Inputs per minute 1,440 Energetic Graphite and 1,440 Hydrogen
-
-Getting only half the red matrices? Check the belts feeding Hydrogen and Energetic Graphite. A Conveyor Belt Mk.II carries 720 items per minute without stacking. Give each material its own Mk.III belt or two Mk.II belts.
-
-### How many labs do the yellow, purple and green achievements take, and how do I find a shortage?
-
-Key number: 720/min
-
-Each color needs 43,200 made in the last hour. You can earn them separately. Pick a color, set your Matrix Labs to Matrix mode and select the recipe. Count each floor as one lab. Connect input and output sorters to the bottom lab.
-
-These counts assume standard Matrix Labs at full power and no Proliferator. Click a matrix name for the full list of inputs in the Production Calculator.
-
-Labs and materials for 720 matrices per minute.
-
-- [Structure Matrix](https://dspbp.com/en/calc/?s=720yellow): Labs 96, Inputs per minute 720 Diamonds and 720 Titanium Crystals
-- [Information Matrix](https://dspbp.com/en/calc/?s=720purple): Labs 120, Inputs per minute 1,440 Processors and 720 Particle Broadband
-- [Gravity Matrix](https://dspbp.com/en/calc/?s=720green): Labs 144, Inputs per minute 360 Quantum Chips and 360 Graviton Lenses
-
-With Vertical Construction at level 2, try stacks of 6 labs. Build 16 stacks for yellow, 20 for purple or 24 for green.
-
-Click a stopped lab. If it says “Lack of material”, check which slot has too little for one batch. Purple takes 2 Processors, so the lab stops even with 1 left. Follow an empty belt upstream. If items are reaching the lab, check the sorters at the bottom.
-
-For “Product overflow”, check the output sorter on the bottom lab. If the belt is full, send matrices to research labs or a white matrix line. Divert any surplus to empty storage.
-
-For green matrices, 2.5 per minute on a standard lab at full speed means batches. Each batch gives 2 matrices, so one lab makes 5 per minute.
-
-### How do I scale up to the three Universe Matrix belt achievements and earn all five colors along the way?
-
-Key number: 360 / 720 / 1800
-
-Aim for Green Belt first. Without Proliferator on the final step, each white matrix takes one of each color. Make 43,200 white matrices and 43,200 of each color in the same hour to earn seven achievements, one per color plus Yellow Belt and Green Belt for white matrices.
-
-The game counts Universe Matrices made across the cluster in the last hour. Yellow Belt takes 21,600, Green Belt 43,200 and Blue Belt 108,000. You can split production across planets and belts. Click a belt name to open the Production Calculator.
-
-Standard Matrix Labs at full power making white matrices without Proliferator.
-
-- [Yellow Belt](https://dspbp.com/en/calc/?s=360white): White/min 360, Labs 90
-- [Green Belt](https://dspbp.com/en/calc/?s=720white): White/min 720, Labs 180
-- [Blue Belt](https://dspbp.com/en/calc/?s=1800white): White/min 1800, Labs 450
-
-Start with 90 labs. Supply 360 per minute of each color and 360 Antimatter. Copy the line once for Green Belt and raise all six inputs to 720 per minute each. Add three more lines for Blue Belt and supply 1,800 per minute of each input.
-
-Missing a color? Check whether the labs are using stockpiled matrices. Those do not count as new production. Then check the white matrix recipe. With Proliferator Mk.III on all six inputs and Extra products selected, 720 white matrices take only 576 of each color. To keep that bonus and use 720 of each color per minute, raise white output to 900 per minute and use a Mk.III output belt.
-
-Send white matrices to a separate set of labs researching upgrades such as Vein Utilization. Using matrices for research leaves the production count intact. Divert any surplus to storage to keep the output belt moving.
-
 ### Which achievements need difficulty 1.0?
 
 Key number: 6
@@ -214,11 +175,47 @@ They are checked once, when you finish researching “Mission Completed !”: Me
 
 If the save is in Sandbox Mode, has an abnormality or has detection turned off at that moment, you can never earn them.
 
-Memento!: do not dismantle the Mecha Capsule by hand. Environmentalist: you cannot use a single Foundation. Foundations inside blueprints and filling in a Dark Fog base crater both count.
+Memento!: do not dismantle the Mecha Capsule by hand. Environmentalist: you cannot use a single Foundation. Foundations used when pasting blueprints or filling a Dark Fog base crater count too.
 
 Solar Sail? No thank you!: no Solar Sail may ever enter orbit, so build the Dyson sphere with rockets only. Alien Mineral Protection Act: neither the mecha nor miners may mine rare veins.
 
 War has Changed: you must never have built a Gauss Turret, Laser Turret, Implosion Cannon, Plasma Turret, Missile Turret, Jammer Tower or SR Plasma Turret. Signal Towers, shields and Battlefield Analysis Bases are fine. Peace & Love: do not destroy Dark Fog buildings. Destroying Dark Fog units is fine.
+
+### How do I earn “Alien Mineral Protection Act” and “Magpie” in one save?
+
+Key number: 10 each
+
+Finish the game using the [ordinary route](https://dspbp.com/en/tips/new-game/#home-only-finish). Research “Mission Completed !” and wait for Alien Mineral Protection Act to unlock. Keep playing that save and start mining rare veins by hand.
+
+Before you finish, extracting even one item from a rare vein on any planet with your mecha or a miner rules out the first achievement. Dismantling the miner cannot undo it. You can safely [collect Fire Ice from an Ice Giant](https://dspbp.com/en/tips/new-game/#solid-vs-orbital-ice), pump Sulfuric Acid from an ocean or gather Organic Crystals from trees.
+
+After finishing, upgrade [Cosmic Exploration](https://dspbp.com/en/tips/upgrades/#cosmic-exploration) to level 4 to see veins across the cluster on the star map. Land and right-click a vein to mine it with your mecha.
+
+Mine at least 10 of each of these seven resources by hand. Check for veins before you travel.
+
+- Glacieon: Ore Fire Ice
+- Prairiea or Tropicana: Ore Organic Crystal
+- Aquatica, Prairiea or Tropicana: Ore Stalagmite Crystal
+- Rocky planets around a White Dwarf: Ore Kimberlite Ore, Fractal Silicon, Grating Crystal
+- Rocky planets around a Neutron Star or Black Hole: Ore Unipolar Magnet
+
+You can collect three types in one trip to a White Dwarf. On Aquatica, grab 10 Stalagmite Crystals before paving. Stuck at 6/7? Check Fire Ice and Organic Crystals first. Items from Ice Giants, trees or mining machines do not count toward Magpie.
+
+### How do I earn “Environmentalist”, “Determination” and “I saw this in a movie once” without laying Foundations twice?
+
+Key number: 80,000 tiles
+
+To earn all three in one save, first look for a planet labeled Aquatica on the star map. Finish the game without using Foundations. Once Environmentalist unlocks, start paving that planet. If your cluster has no Aquatica, you can still earn “I saw this in a movie once” on any rocky planet, but you will miss Determination.
+
+You can make Foundations in advance. When pasting blueprints, uncheck “Paste foundations” and avoid “Auto place foundation”. Build a [Geothermal Power Station](https://dspbp.com/en/tips/power/#geothermal-placement) directly over a Dark Fog base crater to avoid spending Foundations on it.
+
+Unsure if you used any? Press P, open [Production](https://dspbp.com/en/tips/scale-up/#stats-panel) and select Entire star cluster and Total. If the Foundation row shows Total consumption above zero, restoring terrain will not erase it. Load a save from before the first use.
+
+For Determination, cover 80,000 distinct tiles on one Aquatica. Press = until the brush is 10 × 10. Line up one edge with the equator. Hold Shift and drag with the left mouse button east or west. Lay eight adjacent rings, each 10 tiles wide, toward the same pole.
+
+Keep paving for “I saw this in a movie once”. Your first 80,000 tiles count toward the full 325,600. Stock up on [Soil Pile](https://dspbp.com/en/tips/basics/#foundation-sand). For blueprints, turn “Paste foundations” back on and uncheck “Foundations fill depressions only”. When paving by hand, fill in both sides of each boundary where the grid changes width.
+
+If the achievement stays locked after laying straight lines or pasting blueprints, save and reload to trigger a fresh check. Look for gaps at the grid boundaries and poles. Repainting a tile or changing its color adds nothing.
 
 ### How are the timed achievements timed?
 

@@ -8,7 +8,7 @@
 import { layers } from './graph.js';
 import { BELT_SPEED, realItem } from '../gamedata.js';
 import { DEFAULTS, STATION_SLOTS } from './route.js';
-import { lankyWidth } from './layout/shared.js';
+import { lankyWidth, reservedSlots } from './layout/shared.js';
 import { pileCapOf } from './piling.js';
 
 /** 断开一个组（一组分到两行）的罚分，和「一行空 4 列」相当 */
@@ -135,12 +135,12 @@ export function unitsOf(graph, caps = null) {
 
 /**
  * 边缘放站时大概要几座站（给站位的初始解定个数）：进出站的物品（原料和送出的产物）每座最多 STATION_SLOTS 种、12 条带，
- * 喷增产剂留的空格占一种，放翘曲器的每座少一种。只是估个数，站位多了少了退火自己加减
+ * 增产剂和共享的翘曲器各占一种，翘曲器选每站一格时每座少一种。只是估个数，站位多了少了退火自己加减
  */
 export function stationEstimate(graph, ro = {}) {
   const beltCap = BELT_SPEED[ro.belt ?? DEFAULTS.belt] * (ro.stack ?? DEFAULTS.stack) * 60;
   const rawCap = beltCap * Math.max(1, ro.externalStack ?? DEFAULTS.externalStack);
-  let items = ro.stationSlots?.keepFree ? 1 : 0;
+  let items = reservedSlots(ro.stationSlots);
   let belts = 0;
   for (const it of graph.items.values()) {
     const rate = it.producer === 'RAW' ? it.rate : it.consumers.reduce((a, c) => a + (c.to === 'OUT' ? c.rate : 0), 0);

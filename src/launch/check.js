@@ -16,8 +16,10 @@
 //   背后那格正上方第 1 层有增产剂带；站里的增产剂要设成需求（第 102 条）。
 // 供电：弹射器（发射井）中心、分拣器取料那头、物流站中心、喷涂机、全息信标都在覆盖半径内，供电设施彼此连得上（半径同 plan/power.js）；没放供电设施不查。
 import { fromStr } from '../vendor/codec/parser.js';
+import { SORTER_SPEED } from '../rules/sorter.js';
+import { SPRAY } from './specs.js';
 import { powerReach } from '../rules/power.js';
-import { LEVEL_M, narrowestEW, CELL_M } from '../gamedata.js';
+import { LEVEL_M, narrowestEW, LAT_BANDS, latZone, CELL_M } from '../gamedata.js';
 
 const EJ = 2311;
 const SILO = 2312;
@@ -95,7 +97,101 @@ export const BELT_R = 0.23 / CELL_M;
 export const beltZ = (b) => (0.2 + b.localOffset[0].z * LEVEL_M) / CELL_M; // 带子那颗球的中心离地多高（格）
 export const HEAD = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
 
-export function checkLaunchArray(str, { narrow = null } = {}) {
+// 碰撞看最窄的格，电网覆盖和连接看同一纬度带能遇到的最宽格（游戏规则 9）。
+export function powerDistance(bp, zone) {
+  const h = bp.dragBoxSize.y;
+  const z = zone && latZone(zone);
+  const bands = z?.free ? LAT_BANDS.filter((b) => b.lo <= Math.round(z.to / 0.36) && b.hi > Math.round(z.from / 0.36)) : z?.bands ?? [];
+  const fit = bands.filter((b) => b.hi - b.lo + 1 >= h && b.lo > 0);
+  // 贴在纬度带南沿或北沿时，两个供电点的中点最接近赤道。用中点格宽作上界，
+  // 避免把图内每一行都当成分界线旁最宽的那一行。赤道上的检查照常保留。
+  return (a, b) => {
+    const y = (a.y + b.y) / 2;
+    const inset = Math.min(y, h - 1 - y);
+    let ew = 1;
+    for (const band of fit) ew = Math.max(ew, Math.cos((band.lo - 1 + inset) * 2 * Math.PI / 1000) * 1000 / band.cells);
+    return Math.hypot((a.x - b.x) * ew, a.y - b.y);
+  };
+}
+
+// 行星内站只有本地配送。星际站可只让运输船送，也可只让运输机送。
+export const demands = (st, slot) => slot?.localRole === 2 || (st.itemId === 2104 && slot?.remoteRole === 2);
+
+// 串行供料：全图只有主料和可选的增产剂。无站时断带也会产生带头，须逐条验图标、条数和去向。
+export function checkChains(B, belts, st, err) {
+  const P = (b) => b.localOffset[0];
+  const chains = [];
+  const seen = new Set();
+  for (const head of belts.filter((t) => t.inputObjIdx === (st?.index ?? -1))) {
+    const list = [];
+    for (let t = head; t; ) {
+      if (seen.has(t.index)) { err(`传送带 ${t.index} 成环`); break; }
+      seen.add(t.index);
+      list.push(t);
+      if (t.outputObjIdx < 0) break;
+      const n = B[t.outputObjIdx];
+      if (!isBelt(n)) { err(`传送带 ${t.index} 接到了非带子 ${n?.index}`); break; }
+      if (n.inputObjIdx !== t.index) err(`传送带 ${n?.index} 的来路不是 ${t.index}`);
+      const flat = Math.hypot(P(n).x - P(t).x, P(n).y - P(t).y);
+      const dz = Math.abs(P(n).z - P(t).z);
+      if (Math.abs(flat - 1) > 1e-6 || dz > 0.5 + 1e-6) err(`传送带 ${t.index} → ${n?.index} 水平相距 ${flat.toFixed(3)} 格、高差 ${dz.toFixed(2)} 层`);
+      t = n;
+    }
+    if (!st) {
+      const item = head.parameters?.iconId;
+      if (!item) err('传送带缺少物品图标');
+      chains.push({ list, item });
+      continue;
+    }
+    const d = Math.hypot(P(head).x - P(st).x, P(head).y - P(st).y) * CELL_M;
+    if (d > 4 + 1e-6) err(`站口那节带子离站中心 ${d.toFixed(2)} m，超过 4 m`);
+    const slot = st.parameters?.slots?.[head.inputFromSlot];
+    const store = slot?.dir === 1 ? st.parameters.storage[slot.storageIdx - 1] : null;
+    const item = store?.itemId;
+    if (store && !demands(st, store)) err('物流站的原料要设成需求');
+    if (!item) err(`物流站 ${head.inputFromSlot} 号口没设成输出`);
+    chains.push({ list, item });
+  }
+  if (seen.size !== belts.length) err(`有 ${belts.length - seen.size} 节带子没有接到入口`);
+  const coaters = B.filter((b) => b.itemId === COATER).length;
+  if (chains.length !== 1 + coaters || chains.filter((c) => PRO.has(c.item)).length !== coaters) err('供料带数量不对');
+  return chains;
+}
+
+// 只有主料带经过喷涂机，增产剂带在它背后上方终止。站格和物品另由 checkChains 检查。
+export function checkCoaters(B, chains, feed, itemName, err) {
+  const P = (b) => b.localOffset[0];
+  const pickups = B.filter((b) => isSorter(b) && isBelt(B[b.inputObjIdx]));
+  const at = new Map((feed?.list ?? []).map((b) => [`${Math.round(P(b).x)},${Math.round(P(b).y)}`, b]));
+  for (const c of B.filter((b) => b.itemId === COATER)) {
+    const cx = Math.round(P(c).x);
+    const cy = Math.round(P(c).y);
+    const dir = HEAD[Math.round(((c.yaw[0] % 360) + 360) % 360)];
+    if (!dir) { err(`喷涂机 ${c.index} 朝向 ${c.yaw[0]} 不是正东南西北`); continue; }
+    for (let k = -2; k <= 2; k++) {
+      const b = at.get(`${cx + dir[0] * k},${cy + dir[1] * k}`);
+      if (!b || Math.abs(P(b).z) > 0.01 || Math.round(b.yaw[0]) % 360 !== Math.round(c.yaw[0]) % 360) {
+        err(`喷涂机 ${c.index} 前后两格内的${itemName}带不是顺着它的地面直带（第 ${k} 格）`);
+        break;
+      }
+    }
+    if (pickups.some((b) => Math.abs(P(b).y - cy) < 0.01 && Math.abs(P(b).x - cx) <= 1.5)) err(`喷涂机 ${c.index} 压着的那几格上有分拣器取料`);
+    const ix = cx - dir[0];
+    const iy = cy - dir[1];
+    const pro = B.find((b) => isBelt(b) && Math.round(P(b).x) === ix && Math.round(P(b).y) === iy && Math.abs(P(b).z - 1) < 0.01);
+    if (!pro || pro.outputObjIdx !== -1) err(`喷涂机 ${c.index} 背后那格 (${ix},${iy}) 上方第 1 层没有增产剂带`);
+    else if (!PRO.has(chains.find((ch) => ch.list.includes(pro))?.item)) err(`喷涂机 ${c.index} 背后那节带子送的不是增产剂`);
+  }
+}
+
+export function checkCapacity(chain, st, rate, err) {
+  if (!chain?.list.length) return;
+  const pile = st?.parameters.pilerCount || 1;
+  const speed = Math.min(...chain.list.map((b) => [0, 360, 720, 1800][b.itemId - 2000]));
+  if (rate > speed * pile + 1e-6) err('传送带运力不足');
+}
+
+export function checkLaunchArray(str, { narrow = null, zone = null } = {}) {
   const bp = fromStr(str.trim());
   narrow ??= narrowestEW(bp.dragBoxSize.y);
   const B = bp.buildings;
@@ -112,7 +208,7 @@ export function checkLaunchArray(str, { narrow = null } = {}) {
   const solids = of((b) => BOXES[b.itemId]);
   const belts = of(isBelt);
   const stations = of(isStation);
-  if (stations.length !== 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
+  if (stations.length > 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
   const st = stations[0];
   const kinds = Object.keys(LAUNCH).map(Number).filter((id) => B.some((b) => b.itemId === id));
   if (kinds.length > 1) err('弹射器和发射井混着放了');
@@ -121,33 +217,12 @@ export function checkLaunchArray(str, { narrow = null } = {}) {
   const launchers = of((b) => b.itemId === kind);
 
   // ---------- 带子：每条从站口出来走到头 ----------
-  const chains = [];
-  const seen = new Set();
-  for (const head of belts.filter((t) => st && t.inputObjIdx === st.index)) {
-    const list = [];
-    for (let t = head; t; ) {
-      if (seen.has(t.index)) { err(`传送带 ${t.index} 成环`); break; }
-      seen.add(t.index);
-      list.push(t);
-      if (t.outputObjIdx < 0) break;
-      const n = B[t.outputObjIdx];
-      if (!isBelt(n)) { err(`传送带 ${t.index} 接到了非带子 ${n.index}`); break; }
-      if (n.inputObjIdx !== t.index) err(`传送带 ${n.index} 的来路不是 ${t.index}`);
-      const flat = Math.hypot(P(n).x - P(t).x, P(n).y - P(t).y);
-      const dz = Math.abs(P(n).z - P(t).z);
-      if (Math.abs(flat - 1) > 1e-6 || dz > 0.5 + 1e-6) err(`传送带 ${t.index} → ${n.index} 水平相距 ${flat.toFixed(3)} 格、高差 ${dz.toFixed(2)} 层`);
-      t = n;
-    }
-    const d = Math.hypot(P(head).x - P(st).x, P(head).y - P(st).y) * CELL_M;
-    if (d > 4 + 1e-6) err(`站口那节带子离站中心 ${d.toFixed(2)} m，超过 4 m`);
-    const slot = st.parameters?.slots?.[head.inputFromSlot];
-    const item = slot?.dir === 1 ? st.parameters.storage[slot.storageIdx - 1]?.itemId : null;
-    if (!item) err(`物流站 ${head.inputFromSlot} 号口没设成输出`);
-    chains.push({ list, item });
-  }
-  if (seen.size !== belts.length) err(`有 ${belts.length - seen.size} 节带子不在物流站出来的那条带上`);
+  const chains = checkChains(B, belts, st, err);
   const sail = chains.filter((c) => c.item === L.item);
   if (sail.length !== 1) err(`物流站送${L.itemName}的带子 ${sail.length} 条（应为 1 条）`);
+  const spray = chains.find((c) => PRO.has(c.item))?.item;
+  const per = (kind === EJ ? 20 : 5) * SPRAY[spray ? spray - 1140 : 0].speed;
+  checkCapacity(sail[0], st, launchers.length * per, err);
   const sailSet = new Set((sail[0]?.list ?? []).map((b) => b.index));
 
   // ---------- 碰撞 ----------
@@ -205,6 +280,7 @@ export function checkLaunchArray(str, { narrow = null } = {}) {
     if (Math.abs(reach - L.reach) > 0.01) err(`分拣器 ${s.index} 送料那头离${L.name}中心 ${reach.toFixed(4)} 格（原图 ${L.reach}）`);
     const len = Math.hypot(P(s, 1).x - P(s).x, P(s, 1).y - P(s).y);
     if (s.parameters?.length !== Math.round(len)) err(`分拣器 ${s.index} 长度 ${s.parameters?.length}，两头相距 ${len.toFixed(2)}`);
+    if (!(SORTER_SPEED[s.itemId][s.parameters?.length] >= per)) err('分拣器运力不足');
     fed.set(e.index, (fed.get(e.index) || 0) + 1);
     const k = `${P(s).x.toFixed(2)},${P(s).y.toFixed(2)}`;
     if (starts.has(k)) err(`分拣器 ${starts.get(k)} 和 ${s.index} 从同一处取料`);
@@ -229,37 +305,17 @@ export function checkLaunchArray(str, { narrow = null } = {}) {
   }
 
   // ---------- 喷涂机 ----------
-  const sailAt = new Map((sail[0]?.list ?? []).map((b) => [`${Math.round(P(b).x)},${Math.round(P(b).y)}`, b]));
-  for (const c of of((b) => b.itemId === COATER)) {
-    const cx = Math.round(P(c).x);
-    const cy = Math.round(P(c).y);
-    const dir = HEAD[Math.round(((c.yaw[0] % 360) + 360) % 360)];
-    if (!dir) { err(`喷涂机 ${c.index} 朝向 ${c.yaw[0]} 不是正东南西北`); continue; }
-    for (let k = -2; k <= 2; k++) {
-      const b = sailAt.get(`${cx + dir[0] * k},${cy + dir[1] * k}`);
-      if (!b || Math.abs(P(b).z) > 0.01 || Math.round(b.yaw[0]) % 360 !== Math.round(c.yaw[0]) % 360) {
-        err(`喷涂机 ${c.index} 前后两格内的${L.itemName}带不是顺着它的地面直带（第 ${k} 格）`);
-        break;
-      }
-    }
-    for (const [k] of [[-1], [0], [1]]) if (starts.has(`${(cx + dir[0] * k).toFixed(2)},${(cy + dir[1] * k).toFixed(2)}`)) err(`喷涂机 ${c.index} 压着的那几格上有分拣器取料`);
-    const ix = cx - dir[0];
-    const iy = cy - dir[1];
-    const pro = belts.find((b) => Math.round(P(b).x) === ix && Math.round(P(b).y) === iy && Math.abs(P(b).z - 1) < 0.01);
-    if (!pro) err(`喷涂机 ${c.index} 背后那格 (${ix},${iy}) 上方第 1 层没有增产剂带`);
-    else if (!PRO.has(chains.find((ch) => ch.list.includes(pro))?.item)) err(`喷涂机 ${c.index} 背后那节带子送的不是增产剂`);
-    const proSlot = st?.parameters.storage.find((x) => PRO.has(x.itemId));
-    if (!proSlot || proSlot.localRole !== 2 || proSlot.remoteRole !== 2) err('物流站里的增产剂要设成需求（本地、星际）');
-  }
+  checkCoaters(B, chains, sail[0], L.itemName, err);
 
   // ---------- 供电 ----------
   const subs = of((b) => b.itemId === SUB);
   const towers = of((b) => b.itemId === TESLA);
   if (subs.length && towers.length) err('卫星配电站和电力感应塔混着放了');
   const nodes = subs.length ? subs : towers;
+  const dist = powerDistance(bp, zone);
   if (nodes.length) {
     const { cover, link } = powerReach(subs.length ? 'substation' : 'tesla');
-    const near = (p) => nodes.some((q) => Math.hypot(P(q).x - p.x, P(q).y - p.y) <= cover);
+    const near = (p) => nodes.some((q) => dist(P(q), p) <= cover);
     for (const e of launchers) if (!near(P(e))) err(`${L.name} ${e.index} 不在供电范围内`);
     for (const s of of(isSorter)) if (!near(P(s))) err(`分拣器 ${s.index} 不在供电范围内`);
     for (const c of of((b) => b.itemId === COATER)) if (!near(P(c))) err(`喷涂机 ${c.index} 不在供电范围内`);
@@ -270,7 +326,7 @@ export function checkLaunchArray(str, { narrow = null } = {}) {
       grew = false;
       for (const q of nodes) {
         if (reached.has(q.index)) continue;
-        if (nodes.some((r) => reached.has(r.index) && Math.hypot(P(q).x - P(r).x, P(q).y - P(r).y) <= link)) {
+        if (nodes.some((r) => reached.has(r.index) && dist(P(q), P(r)) <= link)) {
           reached.add(q.index);
           grew = true;
         }

@@ -21,7 +21,7 @@
 //   供电只管物流站和喷涂机：电力感应塔在站东南 (3, −3)（增产剂带圈里），卫星配电站在站西 8 格。
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
-import { SUB, TESLA, COATER, BELTS, PRO, SPRAYS, SPRAY, SPLITTER, SLOT, optionsOf, fits, records, zoneOpt, zoneNote, network } from './common.js';
+import { beltNotes, SUB, TESLA, COATER, PRO_SLOT, BELTS, PRO, SPRAYS, SPRAY, SPLITTER, SLOT, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote, network } from './common.js';
 import { powerReach } from '../rules/power.js';
 import { RECEIVER_WORK_MW, RECEIVER_IDLE_MW } from './specs.js';
 
@@ -44,9 +44,6 @@ const LENS_STUB = [[0.1987, 0.0001], [1.0732, 0.0034], [2.0047, 0.0118], [2.8791
 const PHOTON_STUB = [[1.1209, 0.0037], [1.9953, 0.0118], [3, 0]]; // 从接收站往光子带（离接收站多远），下一格就是光子带
 const PORT_LENS = { slot: 10, x: 2, y: 0 };
 const PORT_PHOTON = { slot: 1, x: 0, y: 2 };
-const PRO_SLOT = 8;
-const COATER_X = 6;
-const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];
 const TOWER_AT = { x: 3, y: -3 };
 const SUB_AT = { x: -8, y: 0 }; // 东西隔 7 在格宽 0.829 时顶盘压到站（game-rules 第 39 条）
 
@@ -82,7 +79,7 @@ function extentOf(slots, p, m, o) {
   const x0 = o.power === 'substation' ? SUB_AT.x - 3 : -3;
   const top = ROW * rows; // 最上面那条带
   const y0 = o.spray ? -4 : -3;
-  return { x0, y0, width: xE - x0 + 1, height: top - y0 + 1, xE, rows };
+  return singleExtent({ x0, y0, width: xE - x0 + 1, height: top - y0 + 1, xE, rows }, o, slots.length);
 }
 
 /** 一张图放 n 台：挑每排几台，装得下、在上限以内、外接 16:9 框最小的 */
@@ -130,6 +127,7 @@ export function receiverModel(r) {
   };
   // 一段：从「前面不是顺着来的带子」的那节开始，顺着走到建筑或并口（并口那格也画上，看得出并进去）
   const itemOf = (head) => {
+    if (head.parameters?.iconId) return head.parameters.iconId;
     const from = head.inputObjIdx >= 0 ? B[head.inputObjIdx] : null;
     if (from === st) return slotItem(head.inputFromSlot) ?? LENS;
     if (from?.itemId === SPLITTER) return LENS;
@@ -143,8 +141,10 @@ export function receiverModel(r) {
       const last = cells.at(-1);
       if (!last || last[0] !== c[0] || last[1] !== c[1] || last[2] !== c[2]) cells.push(c);
     };
+    let outPort = false;
     for (let b = head; b; ) {
       push(b);
+      if (b.outputObjIdx < 0 && b.parameters?.iconId === PHOTON) outPort = true;
       const n = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null;
       if (!isBelt(n)) break;
       if (n.inputObjIdx !== b.index) {
@@ -153,7 +153,7 @@ export function receiverModel(r) {
       }
       b = n;
     }
-    routes.push({ itemId: itemOf(head), cells, inPort: false, outPort: false });
+    routes.push({ itemId: itemOf(head), cells, inPort: head.inputObjIdx < 0 && !!head.parameters?.iconId, outPort });
   }
   const sub = r.power === 'substation';
   const reach = powerReach(sub ? 'substation' : 'tesla');
@@ -178,12 +178,13 @@ export function receiverModel(r) {
 }
 
 /**
- * 射线接收站阵列。rate 每分钟要的临界光子；选项见 DEFAULTS（spray 透镜喷的增产剂 0~3、belt 1~3、station 'ils' | 'pls'、pile 站出货叠几层、
+ * 射线接收站阵列。rate 每分钟要的临界光子；选项见 DEFAULTS（spray 透镜喷的增产剂 0~3、belt 1~3、station 'ils' | 'pls' | ''、pile 站出货叠几层、
  * power 'substation' | 'tesla' | ''、zone 建设纬度（LAT_ZONES 的 key 或 latZone() 的结果）、warper、maxWidth / maxHeight / maxAspect）。sorter 不用（没有分拣器），留着和别的阵列同一套选项。
  * 一条光子带运不过来就分几份粘贴：返回其中一份。独立检查（receiver-check.js）按返回的 narrow 查窄格。
  */
 export function receiverArray(rate, opts = {}) {
   const o = optionsOf(DEFAULTS, opts);
+  if (!o.station && !o.spray) o.power = '';
   o.zone = zoneOpt(o.zone);
   o.maxHeight = Math.min(o.maxHeight ?? Infinity, o.zone.rows);
   o.maxWidth = Math.min(o.maxWidth ?? Infinity, o.zone.cells);
@@ -207,13 +208,15 @@ export function receiverArray(rate, opts = {}) {
 
   // ---------- 记录 ----------
   const rec = records(o);
-  const { B, add, base, station, chain } = rec;
+  const { B, add, base, station, spray } = rec;
   // 物流站：透镜需求、10 号口送出；临界光子供应、1 号口收进来；喷增产剂时增产剂需求、8 号口送出；星际站可再放一格翘曲器
   const st = station(LENS, PORT_LENS.slot, PRO_SLOT);
-  const params = st.parameters;
-  const free = params.storage.findIndex((s, i) => !s.itemId && !(o.warper && i === params.storage.length - 1));
-  params.storage[free] = { itemId: PHOTON, localRole: 1, remoteRole: 1, max: o.station === 'pls' ? 5000 : 10000, lockAmount: 0 };
-  params.slots[PORT_PHOTON.slot] = { dir: 2, storageIdx: free + 1 };
+  if (st) {
+    const params = st.parameters;
+    const free = params.storage.findIndex((s, i) => !s.itemId && !(o.warper && i === params.storage.length - 1));
+    params.storage[free] = { itemId: PHOTON, localRole: 1, remoteRole: 1, max: o.station === 'pls' ? 5000 : 10000, lockAmount: 0 };
+    params.slots[PORT_PHOTON.slot] = { dir: 2, storageIdx: free + 1 };
+  }
 
   const { run, into, outOf, track, lay, mergeSlots } = network(rec, belt);
 
@@ -243,7 +246,7 @@ export function receiverArray(rate, opts = {}) {
     spine.push(...track('y', xE, 1, topLens, lensYs.slice(1, -1), SLOT.S, SLOT.N));
     spine.push(...track('x', topLens, xE - 1, Math.min(...lensCols(topLens)), lensCols(topLens), SLOT.E, SLOT.W));
   }
-  const splits = lay(spine, { obj: st, slot: PORT_LENS.slot });
+  const splits = lay(spine, st ? { obj: st, slot: PORT_LENS.slot } : { item: LENS });
   // 中间几条透镜带：从竖带上那台分流器的西口出去
   for (const t of splits.filter((m) => m.at[0] === xE)) {
     const y = t.at[1];
@@ -271,7 +274,8 @@ export function receiverArray(rate, opts = {}) {
   for (let x = photonLines.get(topPhoton); x >= 0; x--) topPts.push([x, topPhoton, 0]);
   for (let y = topPhoton - 1; y >= PORT_PHOTON.y; y--) topPts.push([0, y, 0]);
   const down = run(topPts, 180);
-  into(down, st, PORT_PHOTON.slot);
+  if (st) into(down, st, PORT_PHOTON.slot);
+  else down.at(-1).parameters = { iconId: PHOTON, count: 0 };
   down.forEach((b, i) => cellAt.set(`${topPts[i][0]},${topPts[i][1]}`, b));
   for (const y of photonYs.slice(0, -1)) {
     const pts = [];
@@ -293,11 +297,7 @@ export function receiverArray(rate, opts = {}) {
   mergeSlots();
 
   // 喷增产剂：站口那条透镜带上骑一台喷涂机，增产剂带从 8 号口出来
-  if (o.spray) {
-    chain(st, PRO_PATH, PRO_SLOT);
-    const c = add(base(COATER, 120, COATER_X, 0, 90));
-    Object.assign(c, { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 });
-  }
+  spray(st);
   // 供电：只管物流站、喷涂机
   const towers = o.power === 'tesla' ? [TOWER_AT] : [];
   const subs = o.power === 'substation' ? [SUB_AT] : [];
@@ -332,7 +332,7 @@ export function receiverArray(rate, opts = {}) {
     buildings: B,
   };
   const stName = o.station === 'pls' ? '行星内物流站' : '星际物流站';
-  const notes = [
+  const notes = !st ? beltNotes(copies) : [
     o.spray
       ? `每台射线接收站按每分钟 ${per} 个临界光子算（带引力透镜，透镜喷了${s.name}，再快 ${Math.round((s.speed - 1) * 100)}%）；接收站要看得见恒星才出光子，转到背面会停。`
       : `每台射线接收站按每分钟 ${per} 个临界光子算（带引力透镜）；接收站要看得见恒星才出光子，转到背面会停。`,
@@ -344,9 +344,9 @@ export function receiverArray(rate, opts = {}) {
       : o.power ? '电力感应塔只给物流站、喷涂机供电（接收站不用电），要接到你的电网上。' : '没放供电设施，物流站要自己接电（接收站不用电）。',
     zoneNote('射线接收站', p, height, o.zone),
   ];
-  if (copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${receivers} 台。`);
-  const legend = [
-    '图中 A 是射线接收站（先画成方块），透镜带从物流站出来，每列一台四向分流器往上下两台接收站分透镜；接收站另一个口出光子，光子带往西并成一条回站',
+  if (st && copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${receivers} 台。`);
+  const legend = !st ? '' : [
+    '图中 A 是射线接收站（先画成方块），透镜带从物流站出来，每列一台四向分流器往上下两台接收站分透镜，接收站另一个口出光子，光子带往西并成一条回站',
     o.power === 'substation' ? '黄框是卫星配电站' : o.power === 'tesla' ? '黄圈是电力感应塔' : '',
     o.spray ? '站口后面的菱形是喷涂机，增产剂带从站南边绕过来、坡上第 1 层接到它背后（在 L2、L3 查看）' : '',
   ].filter(Boolean).join('；') + '。';

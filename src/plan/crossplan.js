@@ -30,7 +30,7 @@ export function seamLine(seam) {
 function areaCheck(cross) {
   const [as, an] = cross.blueprint.areas;
   const rowsOf = (z, n, top) => ({ ...z, bands: z.bands.map((b) => (top ? { ...b, lo: b.hi - n + 1 } : { ...b, hi: b.lo + n - 1 })) });
-  return checkAreas(cross.str, [rowsOf(BANDS.south, as.size.y, true), rowsOf(BANDS.north, an.size.y, false)]);
+  return checkAreas(cross.str, [rowsOf(BANDS.south, as.size.y, true), rowsOf(BANDS.north, an.size.y, false)], cross.warperCheck);
 }
 
 /**
@@ -242,6 +242,8 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       const westItems = westOn ? split.crossing : null;
       // 中间过线：口不往西沿拉，留在段的端头（routeOptions.westFree），排的时候引着放在靠线的那几条通道（routeOptions.seamEdge，seamEdge false 关）
       const o = blockOptions({ maxHeight: cap, ...shaped, ...(pileRaw.length && pileOn ? { pileRaw } : null), ...(westItems ? { westItems } : null), ...(mid ? { westFree: mid, ...(!edgeOn ? null : { seamEdge: part === 'south' ? 'top' : 'bottom', ...(seamCost != null ? { seamCost } : null), ...(legs ? { seamLegs: true, ...(seamStreets ? { streets: true } : null), ...(midStreets > 0 ? { midStreets } : null) } : null) }) } : null) }, { part, split });
+      // 站位和空货格照常排。站间翘曲器带要等跨区带都定下来，免得堵住过线的口。
+      const deferWarpers = o.station?.type !== 'pls' && o.station?.slots?.sharedWarper;
       const calc = calculateLine(split[part].input);
       const ew = { line: Math.round(LINE_468.lat / 0.36), side: part, cells: LINE_468[part].cells };
       const label = sideName(part);
@@ -249,7 +251,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       const run = async (av, note) => {
         checkCancelled?.();
         const t = Date.now();
-        const { plan: p, reused, cacheable } = await getBlock(calc, { ...o, seed, powerOptions: { ...o.powerOptions, ew }, ...(iterations ? { iterations, restarts: 1 } : null), ...(av?.length ? { avoidStations: av } : null) });
+        const { plan: p, reused, cacheable } = await getBlock(calc, { ...o, ...(deferWarpers ? { deferWarpers } : null), seed, powerOptions: { ...o.powerOptions, ew }, ...(iterations ? { iterations, restarts: 1 } : null), ...(av?.length ? { avoidStations: av } : null) });
         onBlock?.(reused);
         if (!cacheable) canJoin = false; // 参数里有认不出的东西、记不了的块，拼接也不记
         const L = p.layout;
@@ -277,7 +279,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
         }
         if (saveBlock) await saveBlock(key, { layout: p.layout, graph: p.graph, stationFallback: !!p.stationFallback, avoid: p.avoid });
       }
-      const L = p.layout;
+      const L = deferWarpers ? { ...p.layout, deferWarpers } : p.layout;
       // 定宽放不下或拼不成，松开后仍把失败的宽度交给 shapeOf。反向定宽时两块可能都试过。
       const previous = blocks[part]?.fit;
       blocks[part] = { width: L.width, height: L.height };
@@ -306,7 +308,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       if (!canJoin) inputs?.push(null);
       const result = canJoin ? join({ k: split.k, crossing: split.crossing, mid, legs, ok, belt, sorter, name, icons, crossTop, align }, sources, finish, inputs) : finish();
       // 两块的排法可以相同，给过的宽度却不同。每轮的定宽记录不进拼接缓存。
-      return { ...result, blocks };
+      return { ...result, blocks, ...(result.cross?.warperNotes?.length ? { warperNotes: result.cross.warperNotes } : null) };
     }
     const result = combine();
     // 两块各自放得下，拼起来却没过（例如接缝相撞）。保留第一块，只松开定宽的那块，
@@ -323,7 +325,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
 
   function finishWest(parts, ok) {
     if (!parts.south || !parts.north) return { ok: false, why: '有口接不到西边', code: 2 };
-    const cross = assembleSeam(parts.south, parts.north, (str) => crossSeam(str, LINE_468), { belt, line: LINE_468, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品走西边主干过线`, icons });
+    const cross = assembleSeam(parts.south, parts.north, (str) => crossSeam(str, LINE_468), { belt, stationPrefs: opts.stationPrefs, line: LINE_468, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品走西边主干过线`, icons });
     for (const w of cross.warnings) log(`  ! ${w}`);
     for (const e of cross.errors) log(`  ✗ ${e}`);
     if (!cross.str) return { ok: false, why: '西边主干排不开', code: 3 };
@@ -342,7 +344,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       for (const m of issues) log(`  ! 出图（${sideName(part)}）：${m}`);
       return blueprint;
     };
-    const r = assembleMid({ south: parts.south.layout, north: parts.north.layout }, split.crossing, (str) => crossSeam(str, LINE_468), { emit, belt, line: LINE_468, crossTop, alignShift: align ? 8 : 0, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品在两块中间南北过线`, icons });
+    const r = assembleMid({ south: parts.south.layout, north: parts.north.layout }, split.crossing, (str) => crossSeam(str, LINE_468), { emit, belt, stationPrefs: opts.stationPrefs, line: LINE_468, crossTop, alignShift: align ? 8 : 0, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品在两块中间南北过线`, icons });
     for (const f of r.failed) log(`  ✗ ${r.part ? `${sideName(r.part)}改接到西边：` : ''}${f.itemId ? `${item(f.itemId).name}（${f.kind === 'in' ? '原料' : f.kind === 'out' ? '产物' : f.kind}，leg ${f.leg}）：` : ''}${f.why}`);
     log(`  中间过线 ${r.mid.length} 种${r.mid.length ? `（${names(r.mid)}）` : ''}、西边主干 ${r.west.length} 种${r.west.length ? `（${names(r.west)}）` : ''}，拼了 ${r.loops} 次`);
     if (!r.cross) return { ok: false, why: '有口接不到西边', code: 2, mid: r.mid, west: [...new Set([...r.west, ...r.boxed])] };

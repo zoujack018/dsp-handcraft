@@ -72,7 +72,8 @@ export default {
   '重氢回站前也喷；': 'Deuterium wird vor der Rückkehr zur Station ebenfalls besprüht; ',
   '、一台喷涂机，{0}物流站要供氢和{1}': ' und einen Sprühbeschichter; {0}die Station muss Wasserstoff und {1} liefern',
   '；物流站要供氢': '; die Station muss Wasserstoff liefern',
-  '新氢那条过一台集装机（站出货不到 4 层时叠到 4 层）{0}，收重氢。': 'Frischer Wasserstoff läuft durch einen Auto-Stapler (stapelt auf 4, wenn die Stationsausgabe weniger als 4-fach gestapelt ist){0}; Deuterium geht zurück an die Station.',
+  '氢从物流站出来过一台自动集装机叠到 4 层；物流站要供氢，收重氢。': 'Wasserstoff verlässt die Station über einen automatischen Frachtstapler, der ihn 4-fach stapelt; die Station muss Wasserstoff liefern und nimmt Deuterium zurück.',
+  '氢从物流站出来先过喷涂机、再过一台自动集装机叠到 4 层；物流站要供氢和{0}，收重氢。': 'Wasserstoff verlässt die Station über einen Sprühbeschichter und dann einen automatischen Frachtstapler, der ihn 4-fach stapelt; die Station muss Wasserstoff und {0} liefern und nimmt Deuterium zurück.',
   '一座物流站最多带 3 组（每条收集带一条极速带单层 1800/分），这张图粘贴 {0} 份。': 'Eine Logistikstation versorgt höchstens 3 Gruppen (jedes Sammelband ist ein Fließband Typ III, ungestapelt 1800/min). Füge diesen Bauplan {0}-mal ein.',
   '退火排法排不出 {0}/分（{1}）': 'Die Annealing-Anordnung schafft keine {0}/min ({1})',
 

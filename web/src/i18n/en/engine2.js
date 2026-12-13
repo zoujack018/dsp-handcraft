@@ -75,7 +75,8 @@ export default {
   '重氢回站前也喷；': 'deuterium is also sprayed before going back; ',
   '、一台喷涂机，{0}物流站要供氢和{1}': ' and one spray coater; {0}the station must supply hydrogen and {1}',
   '；物流站要供氢': '; the station must supply hydrogen',
-  '新氢那条过一台集装机（站出货不到 4 层时叠到 4 层）{0}，收重氢。': 'Fresh hydrogen passes one piler (stacks to 4 when the station outputs fewer than 4){0}; deuterium goes back to the station.',
+  '氢从物流站出来过一台自动集装机叠到 4 层；物流站要供氢，收重氢。': 'Hydrogen leaves the station through one automatic piler that stacks it to 4; the station must supply hydrogen and takes deuterium back.',
+  '氢从物流站出来先过喷涂机、再过一台自动集装机叠到 4 层；物流站要供氢和{0}，收重氢。': 'Hydrogen leaves the station through a spray coater, then one automatic piler that stacks it to 4; the station must supply hydrogen and {0} and takes deuterium back.',
   '一座物流站最多带 3 组（每条收集带一条极速带单层 1800/分），这张图粘贴 {0} 份。': 'One logistics station serves at most 3 groups (each collection belt is one Mk.III belt, 1800/min unstacked). Paste this blueprint {0} times.',
   '退火排法排不出 {0}/分（{1}）': 'Annealed layout cannot reach {0}/min ({1})',
 

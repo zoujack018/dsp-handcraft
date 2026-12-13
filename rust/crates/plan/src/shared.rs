@@ -98,7 +98,7 @@ fn storage_cells(slots: Option<&StationSlots>) -> f64 {
     }
 }
 
-/// stationItemCap(slots)：每座站最多放几种产线物品 = 存储格数，存翘曲器时再让出一格。slots 是 JS 的 null / undefined 时 None
+/// stationItemCap(slots)：每座站最多放几种产线物品，翘曲器选每站一格时少一种。slots 是 JS 的 null / undefined 时 None
 pub fn station_item_cap(slots: Option<&StationSlots>) -> f64 {
     let warper_cell = match slots {
         Some(s) if s.warper => 1.0,
@@ -107,13 +107,11 @@ pub fn station_item_cap(slots: Option<&StationSlots>) -> f64 {
     storage_cells(slots) - warper_cell
 }
 
-/// reservedSlots(slots)：整张要留几个空格（增产剂一格；翘曲器每座站一格，已经从 stationItemCap 里扣了）
+/// reservedSlots(slots)：增产剂和共享的翘曲器整张各留一格。每站一格已经从 stationItemCap 里扣了
 pub fn reserved_slots(slots: Option<&StationSlots>) -> f64 {
-    if slots.is_some_and(|s| s.keep_free) {
-        1.0
-    } else {
-        0.0
-    }
+    slots.map_or(0.0, |s| {
+        f64::from(s.keep_free) + f64::from(s.shared_warper == Some(true))
+    })
 }
 
 /// keepFreeSlot(groups, slots)：分完组空格不够留时，从最后一座挪最后一种出来单开一座，直到够（原地改 groups，JS 还返回同一个数组）。

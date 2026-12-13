@@ -62,7 +62,7 @@ function windShape(shape, p, z, o) {
  * 挑排数、每排台数：装得下 n 台、在上限以内、外接 16:9 框最小的；一张放不下就分几份粘贴，返回其中一份。
  * 给了 grid = { cols, rows } 就不看 mw：正好每排 cols 台、rows 排（照样错开排），放不进那片纬度带（和宽高上限）就报错。
  */
-export function windArray(mw, { wind = 1, zone = 'equator', maxWidth = null, maxHeight = null, maxAspect = null, title, grid: shape = null } = {}) {
+export function windArray(mw, { wind = 1, early = false, zone = 'equator', maxWidth = null, maxHeight = null, maxAspect = null, title, grid: shape = null } = {}) {
   const W = Number(wind) > 0 ? Number(wind) : 1;
   const z = zoneOpt(zone);
   const o = { maxWidth: Math.min(maxWidth ?? Infinity, z.cells), maxHeight: Math.min(maxHeight ?? Infinity, z.rows), maxAspect };
@@ -103,14 +103,15 @@ export function windArray(mw, { wind = 1, zone = 'equator', maxWidth = null, max
   }));
   const { width, height } = g;
   const total = n * per;
+  const shown = early && total < 1 ? +total.toPrecision(3) : +total.toFixed(1);
   const bp = {
     header: {
       layout: 10,
       icons: [WIND, 0, 0, 0, 0],
       time: new Date(),
       gameVersion: GAME_VERSION,
-      shortDesc: title ?? `风电阵列 ${+total.toFixed(1)} MW`,
-      desc: `${width}×${height} 格；风力涡轮机 ${n} 台，风能 ${Math.round(W * 100)}% 时 ${+total.toFixed(1)} MW。dsp-handcraft 生成`,
+      shortDesc: title ?? `风电阵列 ${shown} MW`,
+      desc: `${width}×${height} 格；风力涡轮机 ${n} 台，风能 ${Math.round(W * 100)}% 时 ${shown} MW。dsp-handcraft 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },
@@ -121,7 +122,7 @@ export function windArray(mw, { wind = 1, zone = 'equator', maxWidth = null, max
     buildings: B,
   };
   const notes = [
-    `每台风力涡轮机 300 kW × 星球的风能利用率（这里按 ${Math.round(W * 100)}%，星图里行星信息上写着），${n} 台约 ${+total.toFixed(1)} MW，昼夜都一样。`,
+    `每台风力涡轮机 300 kW × 星球的风能利用率（这里按 ${Math.round(W * 100)}%，星图里行星信息上写着），${n} 台约 ${shown} MW，昼夜都一样。`,
     `游戏规定两台风机中心距不小于 10.5 m：一排里东西隔 ${p.dx} 格，相邻两排南北隔 ${p.dy} 格、错开 ${p.sx} 格。`,
     zoneNote('风力涡轮机', p.dx, height, z),
     '没放电力感应塔：风机自己就是电线杆，彼此连成一张网，挨着你的电网贴上就接上。',

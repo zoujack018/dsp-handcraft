@@ -16,7 +16,7 @@
 //   纬度同发射井、射线接收站阵列跟左栏「建设纬度」（图高、宽不超过那一片的纬度带）。
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
-import { SUB, TESLA, BELTS, SPLITTER, SLOT, NEAR_SPLIT, optionsOf, fits, records, zoneOpt, zoneNote, network } from './common.js';
+import { beltNotes, SUB, TESLA, COATER, PRO, PRO_SLOT, SPRAY, SPRAYS, BELTS, SPLITTER, SLOT, NEAR_SPLIT, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote, network } from './common.js';
 import { powerReach } from '../rules/power.js';
 import { EXCHANGER_MW_PER, EXCHANGER_PER_MIN, EXCHANGER_WORK_MW, EXCHANGER_IDLE_MW } from './specs.js';
 
@@ -26,7 +26,7 @@ const FULL = 2207;
 const EMPTY = 2206;
 
 const ROW = 10; // 排距
-const X0 = 10; // 第一列能量枢纽的 x（站中心是原点）：顶上离站十字够远
+const firstX = (o) => o.spray ? 14 : 10; // 喷涂时第一台分流器（中心往西 4 格）不能占喷涂机前两格
 const EAST = 6; // 最后一列到东边满带竖带
 const IN_COL = -4; // 进料那列相对能量枢纽中心
 const OUT_COL = 4; // 出料那列
@@ -54,22 +54,22 @@ const rowOf = (i) => {
   const y = ROW * i + 5;
   return i % 2 === 0 ? { y, fullY: y - 5, emptyY: y + 5 } : { y, fullY: y + 5, emptyY: y - 5 };
 };
-function slotsOf(n, m, p) {
+function slotsOf(n, m, p, o) {
   const out = [];
   for (let j = 0; j < n; j++) {
     const i = Math.floor(j / m);
     const k = j % m;
-    out.push({ i, k, x: X0 + p * k, ...rowOf(i) });
+    out.push({ i, k, x: firstX(o) + p * k, ...rowOf(i) });
   }
   return out;
 }
 function extentOf(slots, p, m, o) {
   const rows = Math.max(...slots.map((s) => s.i)) + 1;
-  const xE = X0 + p * (m - 1) + EAST;
+  const xE = firstX(o) + p * (m - 1) + EAST;
   const x0 = o.power === 'substation' ? SUB_AT.x - 3 : -3;
   const top = ROW * rows; // 最上面那条带
-  const y0 = -3;
-  return { x0, y0, width: xE - x0 + 1, height: top - y0 + 1, xE, rows };
+  const y0 = o.spray ? -4 : -3;
+  return singleExtent({ x0, y0, width: xE - x0 + 1, height: top - y0 + 1, xE, rows }, o, slots.length);
 }
 function sizeFor(n, o) {
   let best = null;
@@ -82,7 +82,7 @@ function sizeFor(n, o) {
     const ratio = ratioOf(o, h);
     const p = pitchAt(ratio);
     if (m > maxM(p)) break;
-    const e = extentOf(slotsOf(n, m, p), p, m, o);
+    const e = extentOf(slotsOf(n, m, p, o), p, m, o);
     if (!fits(e, o)) continue;
     const box = Math.max(e.width / 16, e.height / 9);
     if (!best || box < best.box - 1e-9) best = { m, p, ratio, box };
@@ -108,7 +108,10 @@ export function exchangerModel(r) {
     .sort((a, b) => a[0] - b[0])
     .map(([cy, xs]) => ({ cy, groups: [{ id: `e${cy}`, letter: 'A', item: '蓄电器（满）', factory: '能量枢纽', kind: 'exchanger', count: xs.length, centers: xs.sort((a, b) => a - b), below: 4, above: 4 }] }));
   const st = B.find((b) => b.itemId === 2104 || b.itemId === 2103);
+  const pro = PRO[r.spray];
   const itemOf = (head) => {
+    if (st && head.inputObjIdx === st.index && head.inputFromSlot === PRO_SLOT) return pro;
+    if (head.parameters?.iconId) return head.parameters.iconId;
     const from = head.inputObjIdx >= 0 ? B[head.inputObjIdx] : null;
     return from === st || from?.itemId === SPLITTER ? FULL : EMPTY;
   };
@@ -120,8 +123,10 @@ export function exchangerModel(r) {
       const last = cells.at(-1);
       if (!last || last[0] !== c[0] || last[1] !== c[1] || last[2] !== c[2]) cells.push(c);
     };
+    let outPort = false;
     for (let b = head; b; ) {
       push(b);
+      if (b.outputObjIdx < 0 && b.parameters?.iconId === EMPTY) outPort = true;
       const n = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null;
       if (!isBelt(n)) break;
       if (n.inputObjIdx !== b.index) {
@@ -130,7 +135,7 @@ export function exchangerModel(r) {
       }
       b = n;
     }
-    routes.push({ itemId: itemOf(head), cells, inPort: false, outPort: false });
+    routes.push({ itemId: itemOf(head), cells, inPort: head.inputObjIdx < 0 && !!head.parameters?.iconId, outPort });
   }
   const sub = r.power === 'substation';
   const reach = powerReach(sub ? 'substation' : 'tesla');
@@ -140,7 +145,7 @@ export function exchangerModel(r) {
     rotated: false,
     origin: { x: 0, y: 0 },
     rows,
-    items: { [FULL]: { name: '蓄电器（满）', letter: 'f', rate: r.fullPerMin }, [EMPTY]: { name: '蓄电器', letter: 'e', rate: r.fullPerMin } },
+    items: { [FULL]: { name: '蓄电器（满）', letter: 'f', rate: r.fullPerMin }, [EMPTY]: { name: '蓄电器', letter: 'e', rate: r.fullPerMin }, ...(pro ? { [pro]: { name: SPRAY[r.spray].name, letter: 'p', rate: r.proPerMin } } : {}) },
     segments: [],
     legs: [],
     sorters: [],
@@ -148,25 +153,28 @@ export function exchangerModel(r) {
     stations: st ? [P(st)] : [],
     stubs: [],
     routes,
-    devices: B.filter((b) => b.itemId === SPLITTER).map((b) => ({ ...P(b), kind: 'splitter', yaw: b.yaw[0] })),
+    devices: B.filter((b) => b.itemId === SPLITTER || b.itemId === COATER).map((b) => ({ ...P(b), kind: b.itemId === COATER ? 'coater' : 'splitter', yaw: b.yaw[0] })),
     streets: [],
     trunk: null,
   };
 }
 
 /**
- * 能量枢纽阵列（放电）。mw 要多少 MW；选项见 DEFAULTS（belt、station 'ils' | 'pls'、pile 站出货叠几层、power 'substation' | 'tesla' | ''（只给物流站）、
+ * 能量枢纽阵列（放电）。mw 要多少 MW；选项见 DEFAULTS（belt、station 'ils' | 'pls' | ''、pile 站出货叠几层、power 'substation' | 'tesla' | ''（只给物流站）、
  * zone 建设纬度（LAT_ZONES 的 key 或 latZone() 的结果）、warper、maxWidth / maxHeight / maxAspect）。一条空蓄电器带运不过来就分几份粘贴：返回其中一份。
  */
 export function exchangerArray(mw, opts = {}) {
   const o = optionsOf(DEFAULTS, opts);
-  o.spray = 0; // 蓄电器不喷增产剂
+  if (!o.station && !o.spray) o.power = '';
+  // 增产点随蓄电器保留，放电加快，收空蓄电器的单层带也要跟得上。
+  const per = MW_PER * SPRAY[o.spray].speed;
+  const perMin = PER_MIN * SPRAY[o.spray].speed;
   o.zone = zoneOpt(o.zone);
   o.maxHeight = Math.min(o.maxHeight ?? Infinity, o.zone.rows);
   o.maxWidth = Math.min(o.maxWidth ?? Infinity, o.zone.cells);
-  const need = Math.max(1, Math.ceil(mw / MW_PER - 1e-9));
+  const need = Math.max(1, Math.ceil(mw / per - 1e-9));
   const belt = BELTS[o.belt];
-  const cap = Math.max(1, Math.floor(belt.perMin / PER_MIN + 1e-9));
+  const cap = Math.max(1, Math.floor(belt.perMin / perMin + 1e-9));
   let copies = Math.max(1, Math.ceil(need / cap));
   let n = Math.ceil(need / copies);
   let size = sizeFor(n, o);
@@ -177,7 +185,7 @@ export function exchangerArray(mw, opts = {}) {
   }
   if (!size) throw new Error('能量枢纽阵列：宽度、长度上限太小，一台都放不下');
   const { m, p, ratio } = size;
-  const slots = slotsOf(n, m, p);
+  const slots = slotsOf(n, m, p, o);
   const ext = extentOf(slots, p, m, o);
   const { xE } = ext;
 
@@ -185,11 +193,13 @@ export function exchangerArray(mw, opts = {}) {
   const rec = records(o);
   const { B, add, base, station } = rec;
   // 物流站：蓄电器（满）需求、10 号口送出；蓄电器（空的）供应、1 号口收进来；星际站可再放一格翘曲器
-  const st = station(FULL, PORT_FULL.slot, null);
-  const params = st.parameters;
-  const free = params.storage.findIndex((s, i) => !s.itemId && !(o.warper && i === params.storage.length - 1));
-  params.storage[free] = { itemId: EMPTY, localRole: 1, remoteRole: 1, max: o.station === 'pls' ? 5000 : 10000, lockAmount: 0 };
-  params.slots[PORT_EMPTY.slot] = { dir: 2, storageIdx: free + 1 };
+  const st = station(FULL, PORT_FULL.slot, PRO_SLOT);
+  if (st) {
+    const params = st.parameters;
+    const free = params.storage.findIndex((s, i) => !s.itemId && !(o.warper && i === params.storage.length - 1));
+    params.storage[free] = { itemId: EMPTY, localRole: 1, remoteRole: 1, max: o.station === 'pls' ? 5000 : 10000, lockAmount: 0 };
+    params.slots[PORT_EMPTY.slot] = { dir: 2, storageIdx: free + 1 };
+  }
   const { run, into, outOf, track, lay, mergeSlots } = network(rec, belt);
 
   for (const s of slots) {
@@ -216,7 +226,7 @@ export function exchangerArray(mw, opts = {}) {
     spine.push(...track('y', xE, 1, topFull, fullYs.slice(1, -1), SLOT.S, SLOT.N));
     spine.push(...track('x', topFull, xE - 1, Math.min(...fullCols(topFull)), fullCols(topFull), SLOT.E, SLOT.W));
   }
-  const splits = lay(spine, { obj: st, slot: PORT_FULL.slot });
+  const splits = lay(spine, st ? { obj: st, slot: PORT_FULL.slot } : { item: FULL });
   for (const t of splits.filter((mm) => mm.at[0] === xE)) {
     const y = t.at[1];
     const cols = fullCols(y);
@@ -246,7 +256,8 @@ export function exchangerArray(mw, opts = {}) {
   for (let x = emptyLines.get(topEmpty); x >= 0; x--) topPts.push([x, topEmpty, 0]);
   for (let y = topEmpty - 1; y >= PORT_EMPTY.y; y--) topPts.push([0, y, 0]);
   const down = run(topPts, 180);
-  into(down, st, PORT_EMPTY.slot);
+  if (st) into(down, st, PORT_EMPTY.slot);
+  else down.at(-1).parameters = { iconId: EMPTY, count: 0 };
   down.forEach((b, i) => cellAt.set(`${topPts[i][0]},${topPts[i][1]}`, b));
   for (const y of emptyYs.slice(0, -1)) {
     const pts = [];
@@ -267,6 +278,7 @@ export function exchangerArray(mw, opts = {}) {
     Object.assign(list.at(-1), { outputObjIdx: cellAt.get(`${cx},${s.emptyY}`).index, outputToSlot: 1 });
   }
   mergeSlots();
+  rec.spray(st);
 
   // 供电：只管物流站（能量枢纽自己连成网，电力感应塔离最近那台 13 格以内能连上）
   const towers = o.power === 'tesla' ? [TOWER_AT] : [];
@@ -278,8 +290,8 @@ export function exchangerArray(mw, opts = {}) {
   for (const b of B) for (const q of b.localOffset) { q.x -= ext.x0; q.y -= ext.y0; }
   const { width, height } = ext;
   const units = slots.length;
-  const totalMW = units * MW_PER;
-  const fullPerMin = units * PER_MIN;
+  const totalMW = units * per;
+  const fullPerMin = units * perMin;
   const bp = {
     header: {
       layout: 10,
@@ -297,7 +309,7 @@ export function exchangerArray(mw, opts = {}) {
     areas: [{ index: 0, parentIndex: -1, tropicAnchor: 0, areaSegments: 200, anchorLocalOffset: { x: 0, y: 0 }, size: { x: width, y: height } }],
     buildings: B,
   };
-  const notes = [
+  const notes = !st ? beltNotes(copies) : o.spray ? [`发电 ${totalMW} MW`] : [
     `每台能量枢纽放电 ${MW_PER} MW，一个满的蓄电器（540 MJ）放 10 秒；${units} 台满负荷 ${totalMW} MW，每分钟进 ${fullPerMin} 个满的、出 ${fullPerMin} 个空的。用电少的时候放得慢，蓄电器用得也少。`,
     `空蓄电器一个一个出来不能叠，一条${belt.name}每分钟运 ${belt.perMin} 个，一张图最多 ${cap} 台。`,
     o.station === 'pls' ? '行星内物流站需求蓄电器（满）、供应空的蓄电器（本地）。' : '星际物流站需求蓄电器（满）、供应空的蓄电器（本地、星际都是），能从别的星球运满的来。',
@@ -305,10 +317,10 @@ export function exchangerArray(mw, opts = {}) {
       : o.power ? '能量枢纽自己连成电网（连接长度 15.5 m），电力感应塔只给物流站供电，整片挨着你的电网贴上就接上。' : '能量枢纽自己连成电网（连接长度 15.5 m）；没放供电设施，物流站要自己接电。',
     zoneNote('能量枢纽', p, height, o.zone),
   ];
-  if (copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${units} 台。`);
-  const legend = [
-    '图中 A 是能量枢纽（先画成方块），满蓄电器带从物流站出来，每台西边一列骑一台四向分流器分过去、插进西口；东口出空蓄电器，空带往西并成一条回站',
+  if (st && copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${units} 台。`);
+  const legend = !st ? '' : [
+    '图中 A 是能量枢纽（先画成方块），满蓄电器带从物流站出来，每台西边一列骑一台四向分流器分过去、插进西口，东口出空蓄电器，空带往西并成一条回站',
     o.power === 'substation' ? '黄框是卫星配电站' : o.power === 'tesla' ? '黄圈是电力感应塔' : '',
   ].filter(Boolean).join('；') + '。';
-  return { str: toStr(bp), bp, width, height, units, exchangers: units, splitters: B.filter((b) => b.itemId === SPLITTER).length, subs: subs.length, towers: towers.length, copies, need, rows: ext.rows, m, pitch: p, zone: o.zone.key, narrow: ratio, notes, legend, totalMW, fullPerMin, cap, power: o.power, station: o.station, sorter: o.sorter, spray: 0, workMW: 0, per: MW_PER, peak: totalMW };
+  return { str: toStr(bp), bp, width, height, units, exchangers: units, splitters: B.filter((b) => b.itemId === SPLITTER).length, subs: subs.length, towers: towers.length, copies, need, rows: ext.rows, m, pitch: p, zone: o.zone.key, narrow: ratio, notes, legend, totalMW, fullPerMin, cap, power: o.power, station: o.station, sorter: o.sorter, spray: o.spray, proPerMin: o.spray ? fullPerMin / SPRAYS[o.spray] : 0, workMW: 0, per, peak: totalMW };
 }

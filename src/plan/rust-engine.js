@@ -20,8 +20,9 @@ import { ENGINE_DEFAULT } from './engine.js';
 /**
  * wasm 的接口版本（rust/crates/wasm 的 ABI），对不上不用。2：dsp_run 多了返回 2（不跑的选项），规划器跟上了 master 的分拣器两条规则；
  * 3：多了导入 env.where_am_i、返回 3（这个网址不能用）；4：支持跨线块的行宽、空列与接缝高架
+ * 5：StationSlots 增加 sharedWarper（共享一格）
  */
-const ABI = 4;
+const ABI = 5;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {

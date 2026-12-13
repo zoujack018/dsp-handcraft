@@ -1,13 +1,15 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
 import { fromStr, toStr } from '../vendor/codec/parser.js';
-import { RECIPES, ITEMS, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg } from '../gamedata.js';
+import { RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg } from '../gamedata.js';
+import { checkMonitors } from './monitor.js';
 import { latitudeClashes, buildBoxClashes, solidOf, solidsMeet, ballMeets, beltsNear } from './latitude.js';
 import { yawOf, turnYaw, colliderBox, boxesOverlap, inBox, BOX_EPS as EPS } from '../rules/geometry.js';
 import { STATION_PORT_AT, GUESSED_PORTS } from '../rules/station.js';
 import { POWER, powerReach, beltHitsPower, inDiskBand, padByYaw } from '../rules/power.js';
 import { slopesCross } from '../rules/belts.js';
 import { PILER_OVER, beltHitsPiler } from '../rules/piler.js';
+import { isRestack } from '../rules/restack.js';
 import { COATER_HEADROOM, beltHitsCoater } from '../rules/coater.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 
@@ -287,7 +289,7 @@ function sorterSpan(s, B, ew = NARROW_EW, slotAt = () => null) {
 /**
  * 多区域蓝图（跨线蓝图）按区查：每个区拆成一张单区蓝图（区里的坐标本来就从区的左下角算），各按那个区的纬度带查（zones[i]，同 checkBlueprint 的 opt.zone，
  * 可以是 latZone 的 key 或 crossBands 给的一条带），错和提醒前面写是哪个区。连到别的区的建筑记一条错（跨线的无带蓝图两边各是一条完整的线，不该有）。
- * 返回同 checkBlueprint：{ ok, errors, warnings, stats: { areas: [每个区的 stats] } }
+ * opt.missingWarpers 多区时按区各给一个数组。返回同 checkBlueprint：{ ok, errors, warnings, stats: { areas: [每个区的 stats] } }
  */
 export function checkAreas(str, zones, opt = {}) {
   const bp = fromStr(str.trim());
@@ -313,7 +315,7 @@ export function checkAreas(str, zones, opt = {}) {
     const one = { ...bp, areas: [{ ...area, index: 0, parentIndex: -1, anchorLocalOffset: { x: 0, y: 0 } }], dragBoxSize: { ...area.size }, primaryAreaIdx: 0, cursorTargetArea: 0, buildings };
     const zone = zones?.[a];
     const name = typeof zone === 'object' ? zone.name : `第 ${a + 1} 区`;
-    const c = checkBlueprint(toStr(one), { ...opt, zone });
+    const c = checkBlueprint(toStr(one), { ...opt, zone, missingWarpers: opt.missingWarpers?.[a] });
     if (cross) errors.push(`${name}：${cross} 个建筑连到别的区`);
     errors.push(...c.errors.map((e) => `${name}：${e}`));
     warnings.push(...c.warnings.map((w) => `${name}：${w}`));
@@ -585,6 +587,56 @@ export function crossPower(str, line = null) {
 }
 
 /**
+ * 星际站可从货格或专用槽（storageIdx 6）输出翘曲器。输入口按带上的物品自动收进专用槽，进货前 storageIdx 可以是 0。
+ * 从真有翘曲器货格的站顺着输出带走，走到的站才能接力。孤立的环、带上的物品标签都不能当来源。
+ */
+function warperFlow(B, stations, belts, opt, err, warnings) {
+  const ils = stations.filter((s) => s.itemId === 2104);
+  const supplied = new Set(ils.filter((s) => s.parameters?.storage?.some((it) => it.itemId === WARPER)));
+  const dedicated = (s) => s.parameters?.slots?.some((sl) => {
+    const it = s.parameters.storage?.[sl.storageIdx - 1];
+    // 从自备格直接出带也要查到带尾断开的情况。产线进出料里的翘曲器不算自备格。
+    return (sl.dir && sl.storageIdx === 6) || (sl.dir === 1 && it?.itemId === WARPER && it.localRole === 0 && it.remoteRole === 2);
+  });
+  const feeds = new Set(); // 送到站里的最后一节带子
+  const heads = new Map();
+  if (supplied.size) for (const b of belts) {
+    const st = B[b.inputObjIdx];
+    if (st?.itemId !== 2104) continue;
+    const sl = st.parameters?.slots?.[b.inputFromSlot];
+    if (sl?.dir !== 1 || (sl.storageIdx !== 6 && st.parameters.storage?.[sl.storageIdx - 1]?.itemId !== WARPER)) continue;
+    (heads.get(st) ?? heads.set(st, []).get(st)).push(b);
+  }
+  const seen = new Set();
+  for (const st of supplied) { // Set 遍历也会访问刚接上的站
+    for (let b of heads.get(st) ?? []) {
+      while (!seen.has(b) && isBelt(B[b.outputObjIdx]?.itemId)) {
+        seen.add(b);
+        b = B[b.outputObjIdx];
+      }
+      const to = B[b.outputObjIdx];
+      if (to?.itemId !== 2104 || to.parameters?.slots?.[b.outputToSlot]?.dir !== 2) continue;
+      feeds.add(b);
+      supplied.add(to);
+    }
+  }
+  if (opt.requireWarpers || opt.missingWarpers?.length || feeds.size || ils.some(dedicated)) {
+    for (const st of ils) {
+      if (supplied.has(st)) continue;
+      const p = st.parameters;
+      // 只有明确报告过接不上、确实连一个货格都没有、也没接翘曲器口的站能缺。
+      const missing = Array.isArray(opt.missingWarpers) && opt.missingWarpers.includes(stations.indexOf(st));
+      const msg = `物流站 ${st.index} 没有翘曲器来源`;
+      if (missing && p?.storage?.length === 5 && p.storage.every((it) => it.itemId) && !dedicated(st) && !p.slots.some((sl) => sl.dir === 2 && sl.storageIdx === 0)) warnings.push(msg);
+      else err(msg);
+    }
+  }
+  return { supplied, feeds };
+}
+
+/**
+ * opt.requireWarpers：每座星际站都要有翘曲器来源。默认看到专用口或站间翘曲器带才查全站。
+ * opt.missingWarpers：已说明没有空格自备的站序号（按站的顺序，从 0 起，仍查确实满了、没有接带）。
  * opt.noTech：按没解锁「超级磁场发生器」的存档查（docs/game-rules.md 第 34、38 条）：原地竖直升降、一格升降超过 NO_TECH_MAX_DZ 层的坡都报错。
  * opt.maxErrors：最多记几条错（默认 200）；无带流的蓝图光隔空连带子就有几百条，后面供电这些要看全时给 Infinity
  * opt.zone：按要贴的纬度区查（equator / mid / high / polar，gamedata.js 的 LAT_ZONES）：图高超过那区的纬度带、东西向按那区最窄的格
@@ -629,6 +681,7 @@ export function checkBlueprint(str, opt = {}) {
     for (const c of clashes) counts[c.what] = (counts[c.what] ?? 0) + 1;
     latStats = { zone: zone.key, ew, rows: zone.rows, clashes: counts, powerEw };
   }
+  checkMonitors(bp, err, { ew: zoneEw, powerEw });
   // 坐标取整：垂直升降处较低的几节带子会错开 0.0016 的倍数（antian 的写法），按所在格子算
   const P = (b) => {
     const o = b.localOffset[0];
@@ -835,20 +888,7 @@ export function checkBlueprint(str, opt = {}) {
     if (twisted) warnings.push(`有 ${twisted} 处一边转弯一边升降（升降那一格进出方向不同），游戏里能用，但带子会拧着，不好看`);
   }
 
-  // 翘曲器带（站与站之间送翘曲器的带子，玩家自己的蓝图里有）：进站口不对应存储格也行——顺着带子往上游找，源头是别的星际站存翘曲器那格的出站口
-  // （传送带送进星际物流站的翘曲器自动进站里专门的翘曲器仓，不占物品格）
-  const warperFeed = (b) => {
-    let cur = b;
-    for (let n = 0; n < 10000; n++) {
-      const up = belts.find((u) => u.outputObjIdx === cur.index);
-      if (!up) break;
-      cur = up;
-    }
-    const src = B[cur.inputObjIdx];
-    if (!src || src.itemId !== 2104 || B[b.outputObjIdx]?.itemId !== 2104) return false;
-    const sl = src.parameters?.slots?.[cur.inputFromSlot];
-    return sl?.dir === 1 && src.parameters.storage?.[sl.storageIdx - 1]?.itemId === 1210;
-  };
+  const warpers = warperFlow(B, stations, belts, opt, err, warnings);
   // 3a. 四向分流器（plan/crossline.js 的分流、合流）：至少一根进、一根出，接它的那几节都在它那一格，各用一个口（0~3 号，不重复）
   for (const sp of B.filter((b) => b.itemId === SPLITTER)) {
     const ins = belts.filter((b) => b.outputObjIdx === sp.index);
@@ -916,8 +956,10 @@ export function checkBlueprint(str, opt = {}) {
         else if (P(b).x !== c.x + off[0] || P(b).y !== c.y + off[1]) err(`传送带 ${b.index} 接在物流站 ${st.index} 的 ${slot} 号口，但位置不在口上`);
         const sl = prm.slots?.[slot];
         if (!sl || sl.dir !== dir) err(`物流站 ${st.index} 的 ${slot} 号口方向设置应为 ${dir === 1 ? '出站' : '进站'}`);
-        else if (!prm.storage?.[sl.storageIdx - 1]?.itemId && !(dir === 2 && warperFeed(b))) err(`物流站 ${st.index} 的 ${slot} 号口没有对应的存储物品`);
-        else (dirsOf.get(sl.storageIdx) || dirsOf.set(sl.storageIdx, new Set()).get(sl.storageIdx)).add(dir);
+        else if (!prm.storage?.[sl.storageIdx - 1]?.itemId) {
+          const warper = dir === 2 ? warpers.feeds.has(b) : sl.storageIdx === 6 && warpers.supplied.has(st);
+          if (!warper) err(`物流站 ${st.index} 的 ${slot} 号口没有对应的存储物品`);
+        } else (dirsOf.get(sl.storageIdx) || dirsOf.set(sl.storageIdx, new Set()).get(sl.storageIdx)).add(dir);
       }
     }
     // 同一格既有带子出站又有带子进站（副产物和产线要用的同种物品放在一起）：需求从别处运来把格子装满后副产物送不进去，那组工厂会停（game-rules 第 37 条）
@@ -1155,7 +1197,7 @@ export function checkBlueprint(str, opt = {}) {
     const st = B[b.inputObjIdx];
     if (!st || !isStation(st.itemId)) continue;
     const sl = st.parameters?.slots?.[b.inputFromSlot];
-    const item = sl && st.parameters.storage?.[sl.storageIdx - 1]?.itemId;
+    const item = sl?.storageIdx === 6 && warpers.supplied.has(st) ? WARPER : sl && st.parameters.storage?.[sl.storageIdx - 1]?.itemId;
     if (item) seed(b, item);
   }
   for (const b of belts) if (b.parameters?.iconId && b.inputObjIdx === -1) {
@@ -1219,6 +1261,9 @@ export function checkBlueprint(str, opt = {}) {
     // 有副产物的配方：每种产物都要有分拣器拿走，否则那种产物堆满后工厂停机
     else if (!taken.has(0)) for (const o of r.outputs) if (!taken.has(o.id)) err(`工厂 ${f.index}（${r.name}）的产物「${name(o.id)}」没有出料分拣器，堆满后会停机`);
   }
+
+  // 反着架在同一条带上的分拣器（rules/restack.js）：只有集装分拣器会叠
+  for (const s of sorters) if (s.itemId !== 2014 && isRestack(s, B)) warnings.push(`分拣器 ${s.index} 反着架在一条带上：只有集装分拣器会叠层，别的只是空转`);
 
   // 5a. 集装机：前后各接一节带子；喷涂机：骑在第 z 层的带子上（地面或高架），背后那格上方第 z + 1 层有增产剂带横穿；
   //     同一格可以上下叠（每台 z 差 2，上一台骑在下一台身上），叠着但脚下没带子的那台什么也喷不到；悬空不行（实测，game-rules 第 28 条）
@@ -1439,6 +1484,6 @@ export function checkBlueprint(str, opt = {}) {
     ok: errors.length === 0,
     errors,
     warnings,
-    stats: { latitude: latStats, width: bp.dragBoxSize.x, height: bp.dragBoxSize.y, buildings: B.length, factories: factories.length, belts: belts.length, sorters: sorters.length, power: nodes.length, stations: stations.length, pilers: pilers.length, coaters: coaters.length, feedSorters, unsprayed: coaters.length ? unsprayed : null, mixed: coaters.length ? mixed : null, sprayedFactories: coaters.length ? sprayedFactories : null },
+    stats: { latitude: latStats, width: bp.dragBoxSize.x, height: bp.dragBoxSize.y, buildings: B.length, monitors: B.filter((b) => b.itemId === 2030).length, factories: factories.length, belts: belts.length, sorters: sorters.length, power: nodes.length, stations: stations.length, pilers: pilers.length, coaters: coaters.length, feedSorters, unsprayed: coaters.length ? unsprayed : null, mixed: coaters.length ? mixed : null, sprayedFactories: coaters.length ? sprayedFactories : null },
   };
 }

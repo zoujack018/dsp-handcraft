@@ -679,7 +679,9 @@ export function annealedArray(rate, { spray = 3, sprayD = spray > 0, pilerFresh 
     // finish 平移以后 tags 的编号不变（只改坐标）
     const notes = [
       `退火排法：物流站在最上面正中，下面 ${cand.s.K} 组对列${cand.s.K > 1 ? '、左右对称' : ''}，每组一个氢循环（${counts.join('、')} 座）。按稳态算出重氢约 ${Math.round(total)}/分${copies > 1 ? `，这张贴 ${copies} 份共约 ${Math.round(total * copies)}/分` : ''}（一座塔最多流过 7200/分、分走 ${+(p * 100).toFixed(2)}%，串在一起的塔流过的氢一座比一座少，推断）。`,
-      `新氢那条过一台集装机（站出货不到 4 层时叠到 4 层）${spray ? `、一台喷涂机，${sprayD ? '重氢回站前也喷；' : ''}物流站要供氢和${SPRAY[spray].name}` : '；物流站要供氢'}，收重氢。`,
+      spray
+        ? `氢从物流站出来先过喷涂机、再过一台自动集装机叠到 4 层；物流站要供氢和${SPRAY[spray].name}，收重氢。`
+        : '氢从物流站出来过一台自动集装机叠到 4 层；物流站要供氢，收重氢。',
     ];
     if (copies > 1 && forced == null) notes.unshift(`一座物流站最多带 3 组（每条收集带一条极速带单层 1800/分），这张图粘贴 ${copies} 份。`);
     return {
@@ -737,7 +739,8 @@ export function annealedEstimate(rate, { spray = 3, sprayD = spray > 0 } = {}) {
   const groups = best ? best.length : 0;
   const list = (id, n) => Array.from({ length: n }, () => ({ itemId: id }));
   const buildings = [...list(FRAC, towers), ...list(PILER, 2 * groups), ...list(COATER, spray ? (sprayD ? 2 : 1) * groups : 0), ...list(ST, 1)];
-  return { fracs: towers, buildings, plan: { copies, towers: towers * copies, engine: 'anneal' } };
+  const total = (best ?? []).reduce((sum, n) => sum + loopYield(n, p), 0);
+  return { fracs: towers, buildings, spray, plan: { copies, towers: towers * copies, rate: total * copies, engine: 'anneal' } };
 }
 
 export const __test = { buildLayout, materialize, evaluate, placeTeslas, finish, holesFor, groupFor, towersFor, initial, astar, Grid, costOf, countsOf, maxPerStation };

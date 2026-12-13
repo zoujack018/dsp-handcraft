@@ -2,40 +2,44 @@
 import { blueprintText, blueprintSize, spaceStats } from '../../src/metrics/space.js';
 import { calculate } from '../../src/calc/calculator.js';
 import { calculateLine } from '../../src/plan/calculate.js';
-import { planLine, planLineAsync, planSteps, planMore, planMoreAsync, canPlanMore, keepResume } from '../../src/plan/index.js';
+import { planLine, planLineAsync, planSteps, AGAIN_SEED, planMoreAsync, canPlanMore, keepResume } from '../../src/plan/index.js';
 import { SORTER_SPEED } from '../../src/rules/sorter.js';
 import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
 import { buildGraph } from '../../src/plan/graph.js';
 import { preferCross } from '../../src/plan/height-search.js';
 import { fitSplits } from '../../src/plan/splitfit.js';
-import { powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, stationChargeW, SPRAY_POWER } from '../../src/metrics/energy.js';
+import { MONITOR_W, beaconWatts, powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, stationChargeW, SPRAY_POWER } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
 import { engineMode, setEngine, compileEngine, engineStats, countFallback, engineCounts } from '../../src/plan/rust-engine.js';
 import { validate } from '../../src/plan/validate.js';
+import { needsGroundLoop } from '../../src/fractionate/tech.js';
 import { starterMachines, sprayOf, economyOf } from './line-tech.js';
 import { economyParts } from '../../src/emit/economy.js';
 import { emitBlueprint } from '../../src/emit/blueprint.js';
 import { takeCarveCheck } from '../../src/plan/carve.js';
 import { stationSettings } from '../../src/rules/station.js';
+import { RESTACK_FULL_TECH } from '../../src/rules/restack.js';
 import { chainTiles } from '../../src/model/layout.js';
 import { beltStats } from '../../src/plan/reroute.js';
-import { checkBlueprint, checkAreas } from '../../src/emit/check.js';
+import { checkBlueprint, checkAreas, crossPower, crossSeam } from '../../src/emit/check.js';
 import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, crossBands, defaultRecipe, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
 import { renderModel, groupLabels } from './model.js';
 import { previewBetter, previewShapeOk } from './autowatch.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
 import { fromStr, toStr } from '../../src/vendor/codec/parser.js';
-import { addBeaconTo, replaceBeaconLine } from '../../src/codec/beacon.js';
+import { addBeaconTo, writeBeacon, replaceBeaconLine } from '../../src/codec/beacon.js';
+import { addMonitorTo, monitorIP } from '../../src/codec/monitor.js';
+import { monitorScale, checkMonitors } from '../../src/emit/monitor.js';
 import { relabelBlueprint } from '../../src/codec/relabel.js';
-import { beaconWords, lineOfCalc, partsOf, beaconCharge } from './beacon.js';
+import { beaconWords, lineOfCalc, partsOf, beaconCharge, perCraft } from './beacon.js';
 import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'; // 珍奇默认、默认外部供应（考卷也用这一份）
-import { EJECTOR_WORK_MW as EJ_WORK_MW, EJECTOR_IDLE_MW as EJ_IDLE_MW, SILO_WORK_MW, SILO_IDLE_MW, RECEIVER_WORK_MW, RECEIVER_IDLE_MW, WIND_MW, EXCHANGER_MW_PER as EXCHANGER_MW, EXCHANGER_PER_MIN, POLE_WORK_MW, POLE_IDLE_MW, SPRAY as LAUNCH_SPRAY, TURRETS as TURRET_DATA, GENS as FUEL_GENS, FUELS } from '../../src/launch/specs.js';
+import { WIND_MW, EJECTOR_WORK_MW as EJ_WORK_MW, EJECTOR_IDLE_MW as EJ_IDLE_MW, SILO_WORK_MW, SILO_IDLE_MW, RECEIVER_WORK_MW, RECEIVER_IDLE_MW, EXCHANGER_MW_PER as EXCHANGER_MW, EXCHANGER_PER_MIN, POLE_WORK_MW, POLE_IDLE_MW, SPRAY as LAUNCH_SPRAY, TURRETS as TURRET_DATA, GENS as FUEL_GENS, FUELS } from '../../src/launch/specs.js';
 import { part, setPartsBase, prefetchParts } from './parts.js';
 // 消耗页阵列、分馏塔阵列、一塔一物、无带这四块代码（parts.js）：下面这些同名函数第一次调用时才取那一块（网站上第一次取要下载）
 const lazy = (name) => new Proxy({}, { get: (_, k) => (...a) => part(name)[k](...a) });
-const { ejectorArray, ejectorModel, siloArray, siloModel, checkLaunchArray, receiverArray, receiverModel, checkReceiverArray, checkExchangerArray, solarRing, solarModel, checkSolarRing, windArray, windModel, checkWindArray, fuelArray, fuelModel, checkFuelArray, fuelPerUnit, gridArray, gridModel, checkGridArray, turretArray, turretModel, checkTurretArray, ammoPerMin, collectorRing, collectorModel, checkCollectorRing, exchangerArray, exchangerModel } = lazy('launch');
-const { fractionatorArray, checkArray, arrayModel, arrayPlan, annealedFit, annealedEstimate } = lazy('fractionate');
+const { ejectorArray, ejectorModel, siloArray, siloModel, checkLaunchArray, receiverArray, receiverModel, checkReceiverArray, checkExchangerArray, solarRing, solarModel, checkSolarRing, windArray, windModel, checkWindArray, fuelArray, fuelModel, checkFuelArray, gridArray, gridModel, checkGridArray, turretArray, turretModel, checkTurretArray, collectorRing, collectorModel, checkCollectorRing, exchangerArray, exchangerModel } = lazy('launch');
+const { fractionatorArray, checkArray, arrayModel, annealedFit, annealedEstimate, coverFar, dropPower, restackArray } = lazy('fractionate');
 const { oneTower, fullStations } = lazy('tower');
 const { beltlessBlueprint, dsqInput } = lazy('beltless');
 
@@ -47,28 +51,26 @@ const FRAC_CHOICE = { id: FRAC_RECIPE, name: '重氢分馏（分馏塔阵列）'
 // 发射阵列（消耗页）：目标是电磁轨道弹射器（垂直发射井、射线接收站）、选了这道「配方」时，每分钟产量当每分钟弹射的太阳帆（发射的小型运载火箭、
 // 收的临界光子），单独出一张弹射器阵列（发射井阵列、射线接收站阵列，src/launch）。配方编号不是游戏里的，只在这里和页面上用。
 // item 每分钟产量说的那种物品；feed 从外面来的原料、feedRate 每分钟要多少（弹射器、发射井就是 item 本身，射线接收站是引力透镜：
-// 每台 10 分钟一个，透镜喷了增产剂光子更多、透镜不多用）；base 每台每分钟几个（不喷）；make 出阵列，count 数台数，sorters 数分拣器，
-// check 独立检查；foot 每台在地上占几格（空间利用率）、half 占地往外几格（地面格子）；noStation 物流方式选了不接站时补的说明。
-// 太阳能环、能量枢纽阵列每分钟产量当要多少 MW（mw）：unitsFor 台数（太阳能环按整排算）；太阳能环没有原料、没有物流站（feed、noStation 为 null）
+// 每台 10 分钟一个，透镜喷了增产剂光子更多、透镜不多用）；make 出阵列，count 数台数，sorters 数分拣器，
+// check 独立检查；foot 每台在地上占几格（空间利用率）、half 占地往外几格（地面格子）。
+// 太阳能环、能量枢纽阵列每分钟产量当要多少 MW（mw）：太阳能环按整排算；太阳能环没有原料、没有物流站（feed 为 null）
 const SAIL = 1501;
 const ROCKET = 1503;
 const PHOTON = 1208;
 const LENS = 1209;
 const LAUNCHERS = {
-  2311: { id: 2311, recipe: 9311, item: SAIL, feed: SAIL, feedRate: (rate) => rate, name: '电磁轨道弹射器', array: '弹射器阵列', line: '每分钟弹射的太阳帆，单独一张蓝图', base: 20, make: ejectorArray, model: ejectorModel, count: (r) => r.ejectors, sorters: (r) => r.ejectors, check: checkLaunchArray, workMW: EJ_WORK_MW, idleMW: EJ_IDLE_MW, engine: 'ejector', foot: 25, half: 2, noStation: '物流方式选的是不接物流站：弹射器阵列总要一座站出太阳帆，照旧放了星际物流站。' },
-  2312: { id: 2312, recipe: 9312, item: ROCKET, feed: ROCKET, feedRate: (rate) => rate, name: '垂直发射井', array: '发射井阵列', line: '每分钟发射的小型运载火箭，单独一张蓝图', base: 5, make: siloArray, model: siloModel, count: (r) => r.silos, sorters: (r) => r.silos, check: checkLaunchArray, workMW: SILO_WORK_MW, idleMW: SILO_IDLE_MW, engine: 'silo', foot: 108, half: 5, noStation: '物流方式选的是不接物流站：发射井阵列总要一座站出小型运载火箭，照旧放了星际物流站。' },
-  2205: { id: 2205, recipe: 9314, item: 2205, feed: null, feedRate: () => 0, mw: true, name: '太阳能板', array: '太阳能环', line: '要多少 MW（一圈平均），单独一张整圈的蓝图', base: 0.36 * 0.546, make: (rate, o) => {
-      if (o.grid) return gridArray(2205, { grid: o.grid, zone: o.zone, lumino: o.lumino }); // 填了每排几块 × 几排：一块方的，不绕圈
+  2311: { id: 2311, recipe: 9311, item: SAIL, feed: SAIL, feedRate: (rate) => rate, name: '电磁轨道弹射器', array: '弹射器阵列', line: '每分钟弹射的太阳帆，单独一张蓝图', make: ejectorArray, model: ejectorModel, count: (r) => r.ejectors, sorters: (r) => r.ejectors, check: checkLaunchArray, workMW: EJ_WORK_MW, idleMW: EJ_IDLE_MW, engine: 'ejector', foot: 25, half: 2 },
+  2312: { id: 2312, recipe: 9312, item: ROCKET, feed: ROCKET, feedRate: (rate) => rate, name: '垂直发射井', array: '发射井阵列', line: '每分钟发射的小型运载火箭，单独一张蓝图', make: siloArray, model: siloModel, count: (r) => r.silos, sorters: (r) => r.silos, check: checkLaunchArray, workMW: SILO_WORK_MW, idleMW: SILO_IDLE_MW, engine: 'silo', foot: 108, half: 5 },
+  2205: { id: 2205, recipe: 9314, item: 2205, feed: null, feedRate: () => 0, mw: true, name: '太阳能板', array: '太阳能环', line: '要多少 MW（一圈平均）', make: (rate, o) => {
+      if (o.grid) return gridArray(2205, { grid: o.grid, zone: o.zone, lumino: o.lumino, early: o.early }); // 填了每排几块 × 几排：一块方的，不绕圈
       if (o.zone.key !== 'equator') throw new Error('太阳能环先只做了绕赤道一圈：「建设纬度」选赤道。');
-      return solarRing(rate, { lumino: o.lumino });
-    }, model: (r) => (r.use ? gridModel(r) : solarModel(r)), count: (r) => r.units ?? r.panels, unitsFor: (rate, p) => gridN(p) ?? solarRing(rate, { lumino: Number(p.lumino) || 1 }).panels, sorters: () => 0, check: (str, opt) => (opt?.r?.use ? checkGridArray(str, { kind: 2205, narrow: opt.narrow }) : checkSolarRing(str)), workMW: 0, idleMW: 0, engine: 'solar', foot: 7.8, half: 1, noStation: null },
+      return solarRing(rate, { lumino: o.lumino, section: o.early });
+    }, model: (r) => (r.use ? gridModel(r) : solarModel(r)), count: (r) => r.units ?? r.panels, sorters: () => 0, check: (str, opt) => (opt?.r?.use ? checkGridArray(str, { kind: 2205, narrow: opt.narrow }) : checkSolarRing(str, opt?.r)), workMW: 0, idleMW: 0, engine: 'solar', foot: 7.8, half: 1 },
   // 风电阵列（src/launch/wind.js）：没有原料，要多少 MW；按左栏「风能」（星球的风能利用率）算台数
-  2203: { id: 2203, recipe: 9324, item: 2203, feed: null, feedRate: () => 0, mw: true, name: '风力涡轮机', array: '风电阵列', line: '要多少 MW，单独一张蓝图', base: WIND_MW, make: (rate, o) => windArray(rate, { zone: o.zone, wind: o.wind, maxAspect: o.maxAspect, grid: o.grid }), model: windModel, count: (r) => r.units, unitsFor: (rate, p) => gridN(p) ?? Math.ceil(rate / (WIND_MW * (Number(p.wind) > 0 ? Number(p.wind) / 100 : 1)) - 1e-9), sorters: () => 0, check: (str, opt) => checkWindArray(str, opt), workMW: 0, idleMW: 0, engine: 'wind', foot: 6.1, half: 1, noStation: null },
-  2209: { id: 2209, recipe: 9315, item: 2209, feed: 2207, feedRate: (rate) => (rate / EXCHANGER_MW) * EXCHANGER_PER_MIN, mw: true, name: '能量枢纽', array: '能量枢纽阵列', line: '要多少 MW（放电），单独一张蓝图', base: EXCHANGER_MW, make: exchangerArray, model: exchangerModel, count: (r) => r.units, sorters: () => 0, check: checkExchangerArray, workMW: 0, idleMW: 0, engine: 'exchanger', foot: 38.5, half: 3, noStation: '物流方式选的是不接物流站：能量枢纽阵列总要一座站送满的蓄电器、收空的，照旧放了星际物流站。' },
-  2208: { id: 2208, recipe: 9313, item: PHOTON, feed: LENS, feedRate: (rate, speed) => rate / (120 * speed), name: '射线接收站', array: '射线接收站阵列', line: '每分钟收的临界光子，单独一张蓝图', base: 12, make: receiverArray, model: receiverModel, count: (r) => r.receivers, sorters: () => 0, check: checkReceiverArray, workMW: RECEIVER_WORK_MW, idleMW: RECEIVER_IDLE_MW, engine: 'receiver', foot: 56, half: 3, noStation: '物流方式选的是不接物流站：射线接收站阵列总要一座站送引力透镜、收临界光子，照旧放了星际物流站。' },
+  2203: { id: 2203, recipe: 9324, item: 2203, feed: null, feedRate: () => 0, mw: true, name: '风力涡轮机', array: '风电阵列', line: '要多少 MW，单独一张蓝图', make: (rate, o) => windArray(rate, { zone: o.zone, wind: o.wind, early: o.early, maxAspect: o.maxAspect, grid: o.grid }), model: windModel, count: (r) => r.units, sorters: () => 0, check: (str, opt) => checkWindArray(str, opt), workMW: 0, idleMW: 0, engine: 'wind', foot: 6.1, half: 1 },
+  2209: { id: 2209, recipe: 9315, item: 2209, feed: 2207, feedRate: (rate) => (rate / EXCHANGER_MW) * EXCHANGER_PER_MIN, mw: true, name: '能量枢纽', array: '能量枢纽阵列', line: '要多少 MW（放电），单独一张蓝图', make: exchangerArray, model: exchangerModel, count: (r) => r.units, sorters: () => 0, check: checkExchangerArray, workMW: 0, idleMW: 0, engine: 'exchanger', foot: 38.5, half: 3 },
+  2208: { id: 2208, recipe: 9313, item: PHOTON, feed: LENS, feedRate: (rate, speed) => rate / (120 * speed), name: '射线接收站', array: '射线接收站阵列', line: '每分钟收的临界光子，单独一张蓝图', make: receiverArray, model: receiverModel, count: (r) => r.receivers, sorters: () => 0, check: checkReceiverArray, workMW: RECEIVER_WORK_MW, idleMW: RECEIVER_IDLE_MW, engine: 'receiver', foot: 56, half: 3 },
 };
-/** 页面填的每排几台 × 几排一共几台（没填为 null） */
-const gridN = (p) => (Number(p?.grid?.cols) >= 1 && Number(p?.grid?.rows) >= 1 ? Math.round(p.grid.cols) * Math.round(p.grid.rows) : null);
 /** 要几台的阵列：目标框是台数（unit），填了排法照排法 */
 const countOf = (rate) => Math.max(1, Math.round(Number(rate) || 1));
 // 密排阵列（src/launch/grid.js）：蓄电器（储电）、无线输电塔（给机甲充电）、矩阵研究站（贴下去压平地面出沙土，不喂料不用电）；没有带子、物流站
@@ -78,17 +80,17 @@ for (const [id, recipe, array, line, foot, half, workMW, idleMW] of [
   [2901, 9328, '研究站阵列', '要几台，单独一张蓝图，拆了重贴出沙土', 19.9, 2, 0, 0],
 ]) {
   LAUNCHERS[id] = {
-    id, recipe, item: id, feed: null, feedRate: () => 0, unit: '台', name: ITEMS.get(id).name, array, line, base: 1,
+    id, recipe, item: id, feed: null, feedRate: () => 0, unit: '台', name: ITEMS.get(id).name, array, line,
     make: (rate, o) => gridArray(id, { count: o.grid ? null : countOf(rate), grid: o.grid, zone: o.zone, maxAspect: o.maxAspect }),
-    model: gridModel, count: (r) => r.units, unitsFor: (rate, p) => gridN(p) ?? countOf(rate), sorters: () => 0,
-    check: (str, opt) => checkGridArray(str, { kind: id, narrow: opt?.narrow }), workMW, idleMW, engine: 'grid', foot, half, noStation: null,
+    model: gridModel, count: (r) => r.units, sorters: () => 0,
+    check: (str, opt) => checkGridArray(str, { kind: id, narrow: opt?.narrow }), workMW, idleMW, engine: 'grid', foot, half,
   };
 }
 // 轨道采集器（src/launch/collector.js）：气态巨星赤道一整圈，填几台（最多 40），不用电、没有带子
 LAUNCHERS[2105] = {
-  id: 2105, recipe: 9327, item: 2105, feed: null, feedRate: () => 0, unit: '台', name: '轨道采集器', array: '轨道采集器一圈', line: '要几台，气态巨星赤道一整圈', base: 1,
-  make: (rate) => collectorRing({ count: countOf(rate) }), model: collectorModel, count: (r) => r.units, unitsFor: (rate) => countOf(rate), sorters: () => 0,
-  check: (str) => checkCollectorRing(str), workMW: 0, idleMW: 0, engine: 'collector', foot: 42, half: 3, noStation: null,
+  id: 2105, recipe: 9327, item: 2105, feed: null, feedRate: () => 0, unit: '台', name: '轨道采集器', array: '轨道采集器一圈', line: '要几台，气态巨星赤道一整圈',
+  make: (rate) => collectorRing({ count: countOf(rate) }), model: collectorModel, count: (r) => r.units, sorters: () => 0,
+  check: (str) => checkCollectorRing(str), workMW: 0, idleMW: 0, engine: 'collector', foot: 42, half: 3,
 };
 // 炮阵（src/launch/turret.js）：物流站出一条弹药带蛇形走，炮骑在带上自己取（游戏里分拣器放不进炮）；激光塔只吃电。
 // 弹药同燃料发电阵列的燃料：每种一个配方 ID，第一个是默认，左栏那一格写「弹药」
@@ -96,12 +98,10 @@ const AMMO_RECIPES = { 3001: { 9330: 1601, 9331: 1602, 9332: 1603 }, 3003: { 933
 for (const T of Object.values(TURRET_DATA)) {
   const ammo = AMMO_RECIPES[T.id];
   LAUNCHERS[T.id] = {
-    id: T.id, recipe: ammo ? Number(Object.keys(ammo)[0]) : 9329, ...(ammo ? { fuels: ammo } : {}), item: T.id, feed: null, feedRate: () => 0, unit: '座', name: T.name, array: `${T.name}阵列`, line: '要几座，单独一张蓝图', base: 1,
+    id: T.id, recipe: ammo ? Number(Object.keys(ammo)[0]) : 9329, ...(ammo ? { fuels: ammo } : {}), item: T.id, feed: null, feedRate: () => 0, unit: '座', name: T.name, array: `${T.name}阵列`, line: '要几座，单独一张蓝图',
     make: (rate, o) => turretArray({ ...o, turret: T.id, ammo: o.fuel, count: o.grid ? null : countOf(rate), grid: o.grid }),
-    feedOf: (p, rate) => (ammo ? { id: fuelPick(T.id, p), rate: ammoPerMin(T.id, fuelPick(T.id, p)) * (gridN(p) ?? countOf(rate)) } : null),
-    model: turretModel, count: (r) => r.units, unitsFor: (rate, p) => gridN(p) ?? countOf(rate), sorters: () => 0,
-    check: (str, opt) => checkTurretArray(str, { narrow: opt?.narrow }), workMW: T.workMW, idleMW: T.idleMW, engine: 'turret', foot: 4 * Math.max(...T.boxes.map((b) => b.hx * b.hy)), half: 2,
-    noStation: ammo ? `物流方式选的是不接物流站：${T.name}阵列总要一座站送弹药，照旧放了星际物流站。` : null,
+    model: turretModel, count: (r) => r.units, sorters: () => 0,
+    check: (str, opt) => checkTurretArray(str, opt), workMW: T.workMW, idleMW: T.idleMW, engine: 'turret', foot: 4 * Math.max(...T.boxes.map((b) => b.hx * b.hy)), half: 2,
   };
 }
 /**
@@ -117,11 +117,9 @@ const fuelPick = (id, p) => {
 for (const [id, fuels] of Object.entries(FUEL_RECIPES).map(([k, v]) => [Number(k), v])) {
   const G = FUEL_GENS[id];
   LAUNCHERS[id] = {
-    id, recipe: Number(Object.keys(fuels)[0]), fuels, item: id, feed: null, feedRate: () => 0, mw: true, name: G.name, array: `${G.name}阵列`, line: '要多少 MW（满负荷），单独一张蓝图', base: G.mw,
+    id, recipe: Number(Object.keys(fuels)[0]), fuels, item: id, feed: null, feedRate: () => 0, mw: true, name: G.name, array: `${G.name}阵列`, line: '要多少 MW（满负荷），单独一张蓝图',
     make: (rate, o) => fuelArray(rate, { ...o, gen: id }), model: fuelModel, count: (r) => r.units,
-    unitsFor: (rate, p) => Math.ceil(rate / fuelPerUnit(id, fuelPick(id, p), sprayOf(p).level).mw - 1e-9),
     sorters: (r) => r.sorters, check: checkFuelArray, workMW: 0, idleMW: 0, engine: 'fuel', foot: G.geo === 'star' ? 46.8 : 21.5, half: 3,
-    noStation: `物流方式选的是不接物流站：${G.name}阵列总要一座站送燃料，照旧放了星际物流站。`,
   };
 }
 /** 这个配方 ID 是不是开着 L 这种阵列（燃料发电阵列每种燃料一个） */
@@ -129,15 +127,55 @@ const launchOn = (L, rid) => Number(rid) === L.recipe || (!!L.fuels && L.fuels[N
 const LAUNCH_BY_RECIPE = new Map(Object.values(LAUNCHERS).flatMap((L) => (L.fuels ? Object.keys(L.fuels).map((rid) => [Number(rid), L]) : [[L.recipe, L]])));
 /** 外部供应弹窗里的新配方卡：燃料发电阵列每种燃料一张 */
 const launchChoices = (L) => (L.fuels ? Object.entries(L.fuels).map(([rid, f]) => ({ id: Number(rid), name: `${L.array}（${FUELS[f]?.name ?? ITEMS.get(f).name}）`, line: L.line })) : [{ id: L.recipe, name: L.array, line: L.line }]);
-/** 阵列每分钟吃什么、吃多少：{ id, rate }；太阳能环为空。燃料发电阵列按页面选的燃料、喷涂，rate 是要多少 MW */
-function launchFeed(L, p, rate) {
-  if (L.feedOf) return L.feedOf(p, rate);
-  if (L.fuels) {
-    const f = fuelPick(L.id, p);
-    const u = fuelPerUnit(L.id, f, sprayOf(p).level);
-    return { id: f, rate: (rate / u.mw) * u.fuelPerMin };
+// 整套按实际落图台数算。带速低会拆成几份相同的图，向上取整后可能比目标多供几台。
+function makeArray(L, rate, p) {
+  const o = { ...launchOptions(p), fuel: L.fuels ? fuelPick(L.id, p) : null };
+  // 顶栏没有批量建造档位。普通带外接按最早能用的蓝图算，建筑数包括带子和分拣器（游戏规则 64）。
+  o.early = !o.station && o.belt === 1;
+  if (!o.early) return L.make(rate, o);
+  const limit = 150;
+  const fits = (r) => r.bp.buildings.length <= limit;
+  const split = (r, k) => {
+    r.copies *= k;
+    r.notes.unshift(`要贴 ${r.copies} 张`);
+    return r;
+  };
+  if (o.grid && ['wind', 'solar', 'grid', 'turret'].includes(L.engine)) {
+    // 手填行列只取整除的子块，拼完仍是原来的总数。先试面积最大的，避免给大阵列先建一张用不了的图。
+    const { cols, rows } = o.grid;
+    const blocks = [];
+    for (let x = 1; x <= Math.min(cols, limit); x++) if (cols % x === 0)
+      for (let y = 1; y <= Math.min(rows, limit / x); y++) if (rows % y === 0) blocks.push({ cols: x, rows: y });
+    blocks.sort((a, b) => b.cols * b.rows - a.cols * a.rows);
+    for (const grid of blocks) {
+      const r = L.make(rate, { ...o, grid });
+      if (fits(r) && r.copies === 1) {
+        const k = cols * rows / (grid.cols * grid.rows);
+        return k > 1 ? split(r, k) : r;
+      }
+    }
+  } else {
+    // 风能很低时可能要几万台。能直接算台数的，先拆再排，避免列出所有排数和坐标。
+    const per = L.engine === 'wind' ? WIND_MW * o.wind : L.unit ? 1 : null;
+    const count = L.engine === 'wind' ? Math.ceil(rate / per - 1e-9) : L.unit && L.engine !== 'collector' ? countOf(rate) : 0;
+    const r = count > limit ? null : L.make(rate, o);
+    if (r && fits(r)) return r;
+    const need = r?.need ?? count;
+    // 每种机器的带长和电塔数不同。按实图缩短，台数不变的份数跳过。
+    let k = Math.max((r?.copies ?? 0) + 1, Math.ceil(need / limit));
+    while (k <= need) {
+      const n = Math.ceil(need / k);
+      const short = L.make(n * (per ?? r.per), o);
+      if (fits(short) && short.copies === 1) return split(short, k);
+      if (n <= 1) break;
+      k = Math.ceil(need / (n - 1));
+    }
   }
-  return L.feed ? { id: L.feed, rate: L.feedRate(rate, LAUNCH_SPRAY[sprayOf(p).level].speed) } : null;
+  throw new Error('请升级批量建造。');
+}
+function launchFeed(L, r) {
+  if (r.feedId) return { id: r.feedId, rate: r.feedPerMin };
+  return L.feed ? { id: L.feed, rate: L.feedRate(L.count(r) * r.per, LAUNCH_SPRAY[r.spray].speed) } : null;
 }
 // 原矿的默认「配方」是开采（从外面来）；有配方能做的（硅石用石矿炼）才在弹窗底部列出来开关
 const MINED = { id: null, name: '开采', line: '开采', inputs: [] };
@@ -146,11 +184,11 @@ const MINED = { id: null, name: '开采', line: '开采', inputs: [] };
  * 目标不当外部供应：页面记着以前的产线设过的外部供应，这一种又被选成目标时照常在产线里做（同 catalog）
  */
 function splitFraction(targets, raw0, recipes0, rare = null) {
-  // 发射阵列：从配方里拿掉（计算器不认），记下哪几种开着（on 是建筑 ID）、哪一种是目标（goal）
+  // 发射阵列：从配方里拿掉（计算器不认），记下哪几种开着（按建筑 ID 存原配方）、哪一种是目标（goal）
   const recipes = { ...(recipes0 || {}) };
   const launchSet = Object.values(LAUNCHERS).filter((L) => launchOn(L, recipes0?.[L.id]));
   for (const L of launchSet) delete recipes[L.id];
-  const ej = { on: launchSet.map((L) => L.id), goal: launchSet.find((L) => targets.some((t) => Number(t.target) === L.id)) ?? null };
+  const ej = { on: Object.fromEntries(launchSet.map((L) => [L.id, Number(recipes0[L.id])])), goal: launchSet.find((L) => targets.some((t) => Number(t.target) === L.id)) ?? null };
   const goals = new Set(targets.map((t) => ITEMS.get(Number(t.target))?.name));
   const raw = raw0.filter((n) => !goals.has(n));
   const on = Number(recipes?.[DEUTERIUM]) === FRAC_RECIPE;
@@ -345,8 +383,12 @@ function chain(p) {
   const special = fracGoal || !!LG;
   const goals = full.targets.map((t) => ({ ...describe(unitByItem.get(t.itemId)), out: t.rate }));
   // 目标重氢选了分馏阵列：工厂、台数按分馏塔阵列算
-  if (frac.on && frac.isGoal) for (const g of goals) if (g.id === DEUTERIUM) Object.assign(g, { factory: '分馏塔', count: arrayPlan(g.out).towers });
-  if (LG) for (const g of goals) if (g.id === LG.id) Object.assign(g, { factory: LG.name, count: LG.unitsFor ? LG.unitsFor(g.out, p) : Math.ceil(g.out / (LG.base * LAUNCH_SPRAY[sprayOf(p).level].speed) - 1e-9) });
+  const fracPlan = fracGoal ? fractionEstimate(targets[0].rate, p).plan : null;
+  if (fracPlan) for (const g of goals) if (g.id === DEUTERIUM) Object.assign(g, { factory: '分馏塔', count: fracPlan.towers });
+  const array = LG ? makeArray(LG, targets[0].rate, p) : null;
+  const feed = array && launchFeed(LG, array);
+  if (feed) feed.rate *= array.copies;
+  if (array) for (const g of goals) if (g.id === LG.id) Object.assign(g, { factory: LG.name, count: LG.count(array) * array.copies });
   const units = special ? [] : withShared(full).filter((u) => !goalIds.has(u.itemId)).map(describe);
   // 依赖边：只连中间产物和目标之间（原矿不在弹窗里）
   const curRate = new Map();
@@ -363,15 +405,14 @@ function chain(p) {
   }
   // 原料（原矿、黑雾掉落、临界光子这类没有配方的）→ 当前产线里用它的产物，同一对合成一条
   const raws = fracGoal
-    ? [{ itemId: 1120, item: ITEMS.get(1120).name, rate: targets[0].rate }]
+    ? [{ itemId: 1120, item: ITEMS.get(1120).name, rate: fracPlan.rate }]
     : LG
-      ? (({ feed }) => (feed ? [{ itemId: feed.id, item: ITEMS.get(feed.id).name, rate: feed.rate }] : []))({ feed: launchFeed(LG, p, targets[0].rate) })
+      ? (feed ? [{ itemId: feed.id, item: ITEMS.get(feed.id).name, rate: feed.rate }] : [])
       : cur.raw.filter((r) => !raw.includes(r.item));
   const rawIds = new Set(raws.map((r) => r.itemId));
   const rawEdges = new Map();
-  if (fracGoal) rawEdges.set('1120>1121', { from: 1120, to: DEUTERIUM, rate: targets[0].rate, state: 'raw' });
-  else if (LG && launchFeed(LG, p, targets[0].rate)) {
-    const feed = launchFeed(LG, p, targets[0].rate);
+  if (fracGoal) rawEdges.set('1120>1121', { from: 1120, to: DEUTERIUM, rate: fracPlan.rate, state: 'raw' });
+  else if (feed) {
     rawEdges.set(`${feed.id}>${LG.id}`, { from: feed.id, to: LG.id, rate: feed.rate, state: 'raw' });
   }
   else
@@ -412,14 +453,14 @@ function altRecipes({ full, cur, raw, recipes, frac, LG, special }) {
   const mined = special ? [] : cur.raw.map((r) => r.itemId).filter((id) => RAW_ITEM_IDS.has(id));
   return [...full.targets.map((t) => t.itemId), ...withShared(full).map((u) => u.itemId), ...mined]
     .filter((id, i, a) => a.indexOf(id) === i && ((id === DEUTERIUM && frac.on) || (id === LG?.id) || (!special && !raw.includes(ITEMS.get(id).name) && (curUnits.has(id) || mined.includes(id) || full.targets.some((t) => t.itemId === id)))))
-    .map((id) => ({ id, name: ITEMS.get(id).name, choices: (id === DEUTERIUM ? [...recipeChoices(id), FRAC_CHOICE] : LAUNCHERS[id] && full.targets.some((t) => t.itemId === id) ? [...recipeChoices(id), ...launchChoices(LAUNCHERS[id])] : RAW_ITEM_IDS.has(id) ? [MINED, ...recipeChoices(id)] : recipeChoices(id)).filter((r) => !UNLISTED_ALTS.has(r.id)) }))
+    .map((id) => ({ id, name: ITEMS.get(id).name, choices: (id === DEUTERIUM ? [...recipeChoices(id), FRAC_CHOICE] : LAUNCHERS[id] && (id !== 2105 || frac.ej.on[id]) && full.targets.some((t) => t.itemId === id) ? [...recipeChoices(id), ...launchChoices(LAUNCHERS[id])] : RAW_ITEM_IDS.has(id) ? [MINED, ...recipeChoices(id)] : recipeChoices(id)).filter((r) => !UNLISTED_ALTS.has(r.id)) }))
     .filter((x) => x.choices.length > 1)
     .map((x) => ({
       id: x.id,
       name: x.name,
       def: { id: x.choices[0].id, name: x.choices[0].name, line: x.choices[0].line ?? recipeLine(x.choices[0]) },
       alts: x.choices.slice(1).map((r) => ({ id: r.id, name: r.name, line: r.line ?? recipeLine(r), ...altKey(r, x.choices[0], x.id) })),
-      chosen: x.id === DEUTERIUM && frac.on ? FRAC_RECIPE : LAUNCHERS[x.id] && frac.ej.on.includes(x.id) ? LAUNCHERS[x.id].recipe : Number(recipes[x.id]) || null,
+      chosen: x.id === DEUTERIUM && frac.on ? FRAC_RECIPE : frac.ej.on[x.id] ?? (Number(recipes[x.id]) || null),
     }));
 }
 
@@ -951,6 +992,7 @@ function previewer(id, est, restarts, threads, maxMs) {
 }
 let activeId = 0;
 let pausedId = null; // 排有带的超时暂停着的那一份（页面的 beltTimeout）：页面「强制继续」时接着排，开别的排图、取消时停掉
+const stopped = new Set(); // 继续优化点了「停下」的：不再搜，把手里最好的交回去
 const cancelled = new Set(); // 页面取消了的请求（取消本轮生成）：搜索那边后来再出结果就不发了
 const PREVIEW_EVERY = 12000; // 预览的图最快多久换一张（用户 12/11 定的）
 
@@ -995,7 +1037,7 @@ async function run(p, id = 0) {
   if (p.layout === 'tower') return towerRun(targets, frac, p);
   if (frac.on && frac.isGoal) {
     if (targets.length > 1) return { error: '重氢选了分馏塔阵列时，目标只能是重氢一种（分馏阵列单独一张蓝图）。可以把别的目标另外生成，重氢设为外部供应。' };
-    return fractionRun(targets[0].rate, sprayOf(p).level, arrayLimits(p), p.stationPrefs, p.fracengine === 'anneal' ? EFFORT_ARRAY[p.effort === 'fine' ? 'fine' : 'normal'] : null, p);
+    return fractionRun(targets[0].rate, sprayOf(p).level, fractionOptions(p), p.stationPrefs, !needsGroundLoop(p) && p.fracengine === 'anneal' ? EFFORT_ARRAY[p.effort === 'fine' ? 'fine' : 'normal'] : null, p);
   }
   if (frac.ej.goal) {
     if (targets.length > 1) return { error: launchOnly(frac.ej.goal) };
@@ -1060,7 +1102,11 @@ function forecast(p) {
     const c = calculate({ ...input, raw: [] });
     chainItems = [...new Set([...c.targets.map((t) => t.itemId), ...withShared(c).map((u) => u.itemId), ...c.raw.map((r) => r.itemId)])];
     if (frac.on && frac.isGoal) supplied = ['氢'];
-    else if (frac.ej.goal) supplied = frac.ej.goal.feed ? [ITEMS.get(frac.ej.goal.feed).name] : [];
+    else if (frac.ej.goal) {
+      const L = frac.ej.goal;
+      const feed = L.fuels ? fuelPick(L.id, p) : L.feed;
+      supplied = feed ? [ITEMS.get(feed).name] : [];
+    }
     else {
       const cur = calculate({ ...input, raw: frac.raw });
       supplied = cur.raw.map((r) => r.item);
@@ -1091,21 +1137,24 @@ function forecast(p) {
       if (targets.length > 1) return { error: '重氢选了分馏塔阵列时，目标只能是重氢一种。', chainItems, supplied, ...rare };
       // 分馏塔阵列：照 fractionRun 生成一遍数塔（几毫秒）；一座站带不动时这张图要贴几份，塔数、用电都乘上
       // 退火排法：不在预告里退火，按稳态够数要几座塔、几台集装机和喷涂机估（annealedEstimate）
-      const spray = sprayOf(p).level;
-      const r = p.fracengine === 'anneal' ? annealedEstimate(targets[0].rate, { spray }) : fractionatorArray(targets[0].rate, { spray, ...arrayLimits(p) });
+      const r = fractionEstimate(targets[0].rate, p);
       const k = r.plan.copies;
       const e = fracEnergy(r);
-      return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, ...rare };
+      return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, copies: k, output: { total: r.plan.rate, unit: '/分' }, ...rare };
     }
     const LG = frac.ej.goal;
     if (LG) {
       // 发射阵列：照 launchRun 出一遍（不用搜）；一条带供不上时这张图要贴几份，台数、用电都乘上
       if (targets.length > 1) return { error: launchOnly(LG), chainItems, supplied, ...rare };
-      const r = LG.make(targets[0].rate, { ...launchOptions(p), fuel: LG.fuels ? fuelPick(LG.id, p) : null });
+      const r = makeArray(LG, targets[0].rate, p);
       const k = r.copies;
       const n = LG.count(r);
       const e = launchEnergy(LG, r);
-      return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use: useOf(r), ...rare };
+      const output = LG.unit ? null : { total: (r.avgMW ?? n * r.per) * k, unit: LG.mw ? 'MW' : '/分' };
+      const use = useOf(r);
+      if (use && LG.id !== 2202) use.total *= k; // 无线输电塔只算站在一处能充到的
+
+      return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use, output, copies: k, ...rare };
     }
     // 无带蓝图不按分拣器给研究站多分叠（同 beltlessRun 的 labSorter: null），预告的研究站台数、用电照它算
     const calc = p.layout === 'flat' ? calculate({ ...lineInput(p, targets, frac, zoneOf(p)), labSorter: null }) : plannedCalc(lineInput(p, targets, frac), p);
@@ -1133,9 +1182,6 @@ const forecastPower = (idle, work, sprayExtra) => ({ idle, work, sprayExtra, idl
 /** 生成时会有几个帮手线程（预告估时用）：线程池还没开时照 makePool 的条件猜，开不了、没回音就是单线程 */
 const helperCount = () => (pool ? (pool.checked && !pool.ok ? 1 : pool.size) : pool === false || !helperUrl || threads < 2 || typeof Worker === 'undefined' ? 1 : threads);
 
-/** 再点一次「生成蓝图」时种子每次加多少：取个大质数，和规划器里各处的种子偏移（每轮 1013、没进展 7919、重排 4099、切块 1000）错开 */
-const AGAIN_SEED = 1000003;
-
 /**
  * 有带产线排一张（整张，或跨线图的线南、线北一块）的 routeOptions：照页面的设置。more：再加、改的几项
  * （压到 50 行以内时的 maxHeight、maxAspect，跨线图每块的 maxHeight、westItems……，见 tallHigh、crossRun）
@@ -1157,8 +1203,16 @@ function routeOf(p, more = null) {
     ...more,
   };
 }
+// 无带、一塔一物、消耗页阵列的「共享一格」都照「每站一格」出。
+const warpersOn = (p) => p.warper === '1' || p.warper === 'shared';
 /** 物流站的设置（同 routeOf，planLine 的 station） */
-const stationOf = (p) => (p.station ? { type: p.station === 'pls' ? 'pls' : 'ils', place: p.station === 'ils-side' ? 'side' : 'edge', stack: Number(p.pile || 1), slots: { warper: p.station !== 'pls' && p.warper === '1', keepFree: Number(p.spray || 0) > 0 } } : null);
+function stationOf(p) {
+  if (!p.station) return null;
+  const type = p.station === 'pls' ? 'pls' : 'ils';
+  const slots = { warper: type === 'ils' && p.warper === '1', keepFree: Number(p.spray || 0) > 0 };
+  if (shareWarpers(p)) slots.sharedWarper = true;
+  return { type, place: p.station === 'ils-side' ? 'side' : 'edge', stack: Number(p.pile || 1), slots };
+}
 
 /** 预检通过且没有自定义站设置时，建筑数据原样保留，只补最终蓝图头和校验码。 */
 function planBlueprint(plan, calc, p, checked) {
@@ -1174,7 +1228,7 @@ function planBlueprint(plan, calc, p, checked) {
   }
   const parts = lineParts(plan.layout, p);
   const { str, issues } = emitBlueprint(plan.graph, plan.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts, ...text, targetId: calc.targetId, icons, stationPrefs: p.stationPrefs });
-  return { str, issues, parts, check: checkPlanBlueprint(str, calc, p) };
+  return { str, issues, parts, check: checkPlanBlueprint(str, calc, p, plan.layout) };
 }
 
 // 传送带和布局仍按原有低科技条件省料。开关只影响出图时的分拣器，旧方案没有这个字段。
@@ -1185,7 +1239,7 @@ function lineParts(layout, p) {
 }
 
 function carvedCheck(plan, calc, p) {
-  // 出图要逐根选档的（前期线、自动最低分拣器），裁剪时验过的那份没选档，不能直接用
+  // 出图要逐根选档的（前期线、自动使用低一级分拣器），裁剪时验过的那份没选档，不能直接用
   if (p.carve !== true || p.autoSorter || economyOf(p)) return;
   return takeCarveCheck(plan.graph, plan.layout, {
     belt: Number(p.belt), sorter: Number(p.sorter), stationPrefs: p.stationPrefs,
@@ -1193,9 +1247,13 @@ function carvedCheck(plan, calc, p) {
   });
 }
 
-function checkPlanBlueprint(str, calc, p) {
+function shareWarpers(p) {
+  return p.warper === 'shared' && p.station && p.station !== 'pls';
+}
+function checkPlanBlueprint(str, calc, p, L) {
   // 最低配置按没解锁超级磁场的存档查；按选的那档查（不查图高）
-  return checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p) });
+  const shared = shareWarpers(p) ? { requireWarpers: true, missingWarpers: L.missingWarpers } : null;
+  return checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p), ...shared });
 }
 
 /** 排一张：搜索、出蓝图、检查，整理成页面要的结果（more：routeOptions 再加、改的几项，同 routeOf） */
@@ -1251,7 +1309,7 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
       const parts = lineParts(pl.layout, p);
       const { str, issues } = emitBlueprint(pl.graph, pl.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts });
       if (issues.length) return false;
-      const check = checkPlanBlueprint(str, calc, p);
+      const check = checkPlanBlueprint(str, calc, p, pl.layout);
       if (!check.ok) return false;
       if (p.stationPrefs == null) checked = { str, issues, check, parts };
       return true;
@@ -1269,7 +1327,10 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
   }
   const d = describePlan(plan, calc, p, effort, helpers ? helpers.size : 1, checked);
   // 记住这一张，页面点「继续优化」时接着它搜（improve）；被取消、后来又开了别的一份的不记
-  if (!cancelled.has(myId) && activeId === myId && canPlanMore(plan)) lastLine = { id: myId, plan, calc, p, effort, d, n: 0 };
+  if (!cancelled.has(myId) && activeId === myId && canPlanMore(plan)) {
+    plan.resume.options = options; // 预检不通过换过种子，也从这次生成原定的种子和时限出发
+    lastLine = { id: myId, plan, calc, p, effort, d, n: 0 };
+  }
   return d;
 }
 
@@ -1400,14 +1461,15 @@ async function crossRun(ctx) {
   const pick = rounds.findIndex((q) => q.chosen);
   console.info(`[dsp-handcraft] 跨线图：排了 ${rounds.length} 轮 ${(end / 1000).toFixed(1)} 秒（${rounds.map((q) => `${(q.ms / 1000).toFixed(1)}${q.ok ? '' : '✗'}`).join(' ')}），${pick >= 0 ? `用第 ${pick + 1} 轮` : '没有能用的'}${r.ok ? '' : `，不出（${r.why ?? '检查没过'}）`}`);
   if (!r.ok) return { failed: r.why ?? '检查没过', rounds };
-  const look = inspectBlueprint(r.str, false);
+  const band = crossBands(['mid', 'high']);
+  const cfg = stationCfg(r.str);
+  const line = lineOfCalc(calc, flatEnergy(calc, fromStr(r.str).buildings, cfg));
+  const { blueprint, energy } = withBeacon(r.str, line, p, { zones: [band.south, band.north] });
+  const look = inspectBlueprint(blueprint, false);
   // 46.8° 线在图上的位置：线北那区摞在线南上面（inspectBlueprint 照区的锚点往上抬），线在两区交界那半格
   const seam = fromStr(r.str).areas[1].anchorLocalOffset.y - 0.5;
-  const band = crossBands(['mid', 'high']); // 46.8° 线两边的两条带（crossplan.js 的 BANDS）
   const stretch = [1, band.south.cells / band.north.cells];
   const buildings = look.buildings.map((b) => (b.area ? { ...b, at: b.at.map(([x, y, z]) => [x * stretch[b.area], y, z]) } : b));
-  const cfg = stationCfg(r.str);
-  const energy = flatEnergy(calc, buildings, cfg);
   const res = r.best.result;
   return {
     target: calc.target,
@@ -1417,58 +1479,64 @@ async function crossRun(ctx) {
     feasible: true,
     buildings,
     check: { ok: true, errors: [], warnings: r.checks.areas.warnings },
-    text: r.str,
-    blueprint: r.str,
+    text: blueprint,
+    blueprint,
     stationCfg: cfg,
     energy,
     made: madeOf(calc),
     zone: null,
     lat: zoneInfo('high'),
-    cross: { south: r.areas.south, north: r.areas.north, seam, mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds },
+    cross: {
+      south: r.areas.south, north: r.areas.north, seam, mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds,
+      ...(shareWarpers(p) && { warper: sharedWarperInfo(cfg, res.warperNotes) }),
+    },
   };
 }
 
-/**
- * 继续优化（页面左栏「继续优化」，只有有带产线、直接生成的有）：接着最近一次排出来的那张（lastLine）再搜 IMPROVE_MS 左右（src/plan/index.js 的 planMoreSteps），
- * 规划器的最终代价更低、交出去的面积 + 带数合计更小（规则在 planMoreSteps）、出蓝图后独立检查也过了才换（同 describePlan，按 calc.zone 查）；没找到、检查没过、被取消都留原来那张。
- * 回页面的形状同生成的结果，多一个 improve：{ segments 搜了几段, ms 用时, from, to 利用率, area、belts、size、cost 面积、带数、尺寸、最终代价的前后, changed 换没换, n 这是第几次继续优化 }；
- * 没换时只回 { improve }。被页面取消了的那次不改后台记着的那张（见 undo）。没有可接着搜的（没排过、排的是别的、后台换过）回 { none: true }
- */
+// 首图用到 2 秒时，10 秒里从头至多排 5 遍，改从手里这张接着搜。留出最后一段收尾的余量。
 const IMPROVE_MS = 10000;
+const MORE_LONG_MS = 28000;
 let lastLine = null; // { id, plan, calc, p, effort, d 页面上那张的结果, n 继续优化过几次 }
-async function improve(id, ms = IMPROVE_MS) {
+async function improve(id, ms) {
   const m = lastLine;
   if (!m || !canPlanMore(m.plan)) return { none: true };
   m.undo = null; // 页面能再点，说明上一次的结果它收下了（取消了的话 cancel 先到、已经退回去了）
+  const restart = m.d.ms < IMPROVE_MS / 5;
+  const until = ms == null; // 没进步就一直搜，页面点「停下」才收；测试给了 ms 的到点就交
+  ms ??= restart ? IMPROVE_MS : MORE_LONG_MS;
+  self.postMessage({ type: 'progress', id, est: ms / 1000 });
   engineApply(); // 同 run()
   const pool = await poolReady();
   if (cancelled.has(id)) return { error: '已取消本轮生成。' };
   activeId = id;
   if (pool) pool.onProgress = null; // 不出实时预览
-  const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible });
+  const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible, tried: r.tried, over: r.over });
   let shown = null;
   // 换之前出蓝图、做独立检查：没过就当没找到
   const accept = (next) => {
     const d = describePlan(next, m.calc, m.p, m.effort, pool ? pool.size : 1);
-    if (!d.check.ok || !d.feasible) return false;
-    if (m.p.carve === true) {
-      if (!d.validate.ok || (m.d.goal.met && !d.goal.met)) return false;
-      // 继续优化不会重走 tallHigh 的收高、跨线流程，不能把一张能贴的图换成超高的。
-      if (beltZoneOf(m.p) === 'high' && m.d.metrics.height <= CROSS_ROWS && d.metrics.height > CROSS_ROWS) return false;
-    }
+    if (!d.check.ok || !d.feasible || !d.validate.ok) return false;
+    // 继续优化不会重走 tallHigh 的收高、跨线流程，不能把一张能贴的图换成超高的。
+    if (beltZoneOf(m.p) === 'high' && m.d.metrics.height <= CROSS_ROWS && d.metrics.height > CROSS_ROWS) return false;
     shown = d;
     return true;
   };
   let next;
+  const hold = {};
+  const halted = () => stopped.has(id);
   try {
-    next = pool ? await planMoreAsync(m.plan, { ms, onRound, accept }, pool) : planMore(m.plan, { ms, onRound, accept });
+    next = await planMoreAsync(m.plan, { ms, restart, until, hold, onRound, accept, cancelled: () => cancelled.has(id) || halted() || lastLine !== m }, pool);
   } catch (e) {
     if (cancelled.has(id)) return { error: '已取消本轮生成。' };
-    return { error: e.message };
+    if (!halted()) return { error: e.message };
+  }
+  // 页面点了「停下」：手上这段不等，交到这时为止最好的
+  if (halted() && !cancelled.has(id) && lastLine === m) {
+    next = hold.finish();
+    next.improve.stopped = true;
   }
   if (cancelled.has(id) || lastLine !== m) return { error: '已取消本轮生成。' };
-  // 先留着上一份：没有帮手线程时 planMore 一口气跑完，页面这期间发的 cancel 要等这里交了结果才轮到，
-  // 那时候退回这一份（onmessage 的 cancel 分支），后台记着的和页面上那张就还是同一张
+  // 结果和取消可能交错，迟到的 cancel 也要能连图和种子一起退回去。
   m.undo = { id, plan: m.plan, d: m.d, n: m.n };
   m.n++;
   const improve = { ...next.improve, n: m.n };
@@ -1497,6 +1565,11 @@ function stationCfg(str) {
     return [];
   }
 }
+/** 按出图的站口数共享翘曲器的站，跨线图两块一起数。接收翘曲器的入口不指向货格。 */
+function sharedWarperInfo(cfg, notes = []) {
+  const linked = cfg.filter((st) => st.slots.some((sl) => sl.dir === 2 && sl.storageIdx === 0)).length;
+  return { n: cfg.filter((st) => st.storage.some((x) => x.itemId === 1210)).length, of: cfg.length, linked, notes };
+}
 /** 分馏阵列自带的站（照原图，不经 emitBlueprint）：翘曲器格、增产剂格也按存过的设置改 */
 function withPrefs(str, prefs) {
   if (!prefs?.warper && !prefs?.spray && !prefs?.station) return str;
@@ -1504,7 +1577,11 @@ function withPrefs(str, prefs) {
   for (const st of bp.buildings.filter(isStation))
     for (const x of Object.assign(st.parameters, stationSettings(prefs.station, st.itemId)).storage) {
       const k = x.itemId === 1210 ? 'warper' : [1141, 1142, 1143].includes(x.itemId) && (x.localRole === 2 || x.remoteRole === 2) ? 'spray' : null;
-      if (k && prefs[k]) Object.assign(x, prefs[k]);
+      if (k && prefs[k]) {
+        Object.assign(x, prefs[k]);
+        // 只用星际需求的存档切到行星内站，增产剂改由本地送来。
+        if (st.itemId === 2103 && k === 'spray' && x.remoteRole === 2) x.localRole = 2;
+      }
     }
   return toStr(bp);
 }
@@ -1575,7 +1652,7 @@ function patchStation({ str, k, storage = [], set = null }) {
 
 /**
  * 陡坡的步数：相邻两节不在同一格、一格升降超过半层（要超级磁场，docs/game-rules.md 第 34、38 条）。
- * 带子和 beltStats（src/plan/reroute.js）一样：每条链的主链和劈开的那半、增产剂带
+ * 带子和 beltStats（src/plan/reroute.js）一样：每条链的主链和劈开的那半、增产剂带、翘曲器带
  */
 function steepSteps(L) {
   const runs = [];
@@ -1584,6 +1661,7 @@ function steepSteps(L) {
     runs.push(t.main, ...t.extra);
   }
   for (const pl of L.proLines || []) runs.push(pl.cells);
+  for (const w of L.warperLinks || []) runs.push(w.cells);
   let n = 0;
   for (const t of runs)
     for (let k = 1; k < t.length; k++) {
@@ -1616,7 +1694,8 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
   const noStation = !L.stations?.length; // 没站就没有站配置、也不加信标，省两次解码
   const bs = beltStats(L); // 带子量，和重走守门同一个口径（src/plan/reroute.js）
   const cfg = noStation ? [] : stationCfg(str);
-  const energy = energyOf(calc, L, p, parts?.sorterCounts, cfg);
+  const line = lineOfCalc(calc, energyOf(calc, L, p, parts?.sorterCounts, cfg));
+  const { blueprint, energy, monitor } = noStation ? { blueprint: str, energy: line.energy } : withBeacon(str, line, p);
   const names = (map, fallback) => map?.size ? [...new Set(map.values())].sort().map((id) => ITEMS.get(id)?.name).join('、') : ITEMS.get(fallback)?.name;
   return {
     target: calc.target,
@@ -1672,13 +1751,13 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
       coaters: L.coaters?.length ?? 0,
       pilers: L.pilers?.length ?? 0,
       notes: [...(L.addonNotes ?? []), ...(L.warperNotes ?? [])],
-      // 翘曲器每站一格（plan/stations.js 的 storeWarpers）：存了的几座、一共几座
-      warper: (L.stations || []).some((st) => st.items.some((it) => it.role === 'warper'))
+      warper: shareWarpers(p) && cfg.length > 1 ? sharedWarperInfo(cfg, L.warperNotes)
+        : (L.stations || []).some((st) => st.items.some((it) => it.role === 'warper'))
         ? { n: L.stations.filter((st) => st.items.some((it) => it.role === 'warper')).length, of: L.stations.length }
         : null,
       lines: (L.proLines || []).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
     },
-    model: renderModel(plan.graph, L, parts),
+    model: withMonitor(renderModel(plan.graph, L, parts), monitor),
     ports: ports(plan.graph, L),
     stations: (L.stations || []).map((st) => ({
       ...toBlueprint(L, st.x + (L.origin?.x ?? 0), st.y + (L.origin?.y ?? 0)),
@@ -1689,28 +1768,65 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
     feasible: L.feasible,
     validate: { ok: v.ok, errors: v.errors.slice(0, 10) },
     check: { ok: check.ok && !issues.length, errors: [...issues, ...check.errors].slice(0, 12), warnings: check.warnings },
-    blueprint: noStation ? str : withBeacon(str, lineOfCalc(calc, energy), p), // 独立检查查的是加信标之前的
+    blueprint,
     stationCfg: cfg,
     parts: { belt: names(parts?.belts, BELT_IDS[Number(p.belt)] ?? 2003), sorter: names(parts?.arms, Number(p.sorter)) }, // 工厂小窗写传送带、分拣器是哪一级
     energy,
   };
 }
 
-/**
- * 蓝图里加一座写着这条线概要的全息信标（src/codec/beacon.js、web/src/beacon.js）；加不上就照原样出，不影响蓝图。
- * 左栏「全息信标」p.beacon：'0' 关，别的（'1' 开、老设置没有这项）开；开着也只给接了物流站（行星内、星际）的蓝图加。
- * near：有带的 'open'（左下角四周空的格子），无带的 'belt'（传送带附近）
- */
-function withBeacon(str, line, p, near = 'open') {
-  if (p?.beacon === '0') return str;
+// 模型画的是平移、旋转前的坐标。一塔一物可能复用上次的模型，不能改它的设备数组。
+function withMonitor(model, monitor) {
+  if (!monitor) return model;
+  const { x, y, z } = monitor.localOffset[0];
+  const device = {
+    kind: 'monitor', z: Math.round(z),
+    x: (model.rotated ? model.width - 1 - y : x) - (model.origin?.x ?? 0),
+    y: (model.rotated ? x : y) - (model.origin?.y ?? 0),
+  };
+  return { ...model, devices: [...(model.devices ?? []), device] };
+}
+
+/** 左栏的全息信标同时管两件。旧设置默认开，只给接站的图加。找不到整条线共用的成品带，仍保留信标。 */
+function withBeacon(str, line, p, { near = 'open', zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
+  const plain = { blueprint: str, energy: line.energy };
+  if (p.beacon === '0') return plain;
   try {
     const bp = fromStr(str.trim());
-    if (!bp.buildings.some((b) => b.itemId === 2103 || b.itemId === 2104)) return str; // 只有接了物流站的才加
-    const words = beaconWords({ ...line, ...partsOf(bp), beltless: near === 'belt' }, beaconPack);
-    return addBeaconTo(bp, words, { near }) ? toStr(bp) : str;
+    if (!bp.buildings.some(isStation)) return plain;
+    const cross = bp.areas.length > 1;
+    const inside = cross || line.rows?.[0]?.factory === 2314;
+    let beacon;
+    for (const area of bp.areas) {
+      const scale = monitorScale(bp, area.index, zones[area.index]);
+      beacon = addBeaconTo(bp, {}, { near, areaIndex: area.index, ...scale, inside });
+      if (beacon) break;
+    }
+    if (!beacon) return plain;
+    const seed = [near, p.layout, p.station, p.seed ?? 7].join('/');
+    const ip = target && monitorIP(target, seed, p.again);
+    const goal = target && { ...target, batch: perCraft(line, target.id), random: line.rows?.[0]?.factory === 2314 };
+    const monitor = target && addMonitorTo(bp, goal, ip, zones);
+    if (monitor) beacon.parameters._defaultParams[6] = ip;
+    const extra = beaconWatts(beacon) + (monitor ? MONITOR_W : 0);
+    const e = line.energy;
+    const energy = energyTexts({ ...e, total: e.total + extra, work: e.work + extra, idle: e.idle + extra, addons: e.addons + extra });
+    writeBeacon(beacon, beaconWords({ ...line, energy, ...partsOf(bp), beltless: near === 'belt' }, beaconPack));
+    const blueprint = toStr(bp);
+    // 普通线和跨线图在挑选时已经查过主体，这里只复查最后加入的设备。
+    if (monitor) {
+      const errors = [];
+      checkMonitors(fromStr(blueprint), (m) => errors.push(m), monitorScale(bp, monitor.areaIndex, zones[monitor.areaIndex]));
+      if (errors.length) return withBeacon(str, line, p, { near, zones, target: null });
+    }
+    if (cross && (!crossSeam(blueprint).ok || crossPower(blueprint).uncovered.length)) {
+      // 另一片纬度的建筑可能越过接缝。先撤监测器，再查单独放信标能否通过。
+      return monitor ? withBeacon(str, line, p, { near, zones, target: null }) : plain;
+    }
+    return { blueprint, energy, monitor };
   } catch (e) {
     console.warn('[dsp-handcraft] 全息信标没加上：', e);
-    return str;
+    return plain;
   }
 }
 
@@ -1724,7 +1840,7 @@ function beltlessRun(msg, p, targets, frac) {
   const opts = {
     zoneAt: msg.zoneAt,
     partShift: msg.partShift,
-    station: p.station === 'ils' || p.station === 'pls' ? { type: p.station, pile: Number(p.pile) || 1, warper: p.station === 'ils' && p.warper === '1', belt: Number(p.belt) } : null,
+    station: p.station === 'ils' || p.station === 'pls' ? { type: p.station, pile: Number(p.pile) || 1, warper: p.station === 'ils' && warpersOn(p), belt: Number(p.belt) } : null,
     sorter: Number(p.sorter),
     belt: Number(p.belt),
     power: p.power,
@@ -1738,11 +1854,17 @@ function beltlessRun(msg, p, targets, frac) {
   const out = beltlessBlueprint(plan, opts);
   // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍
   const text = withEdits(withPrefs(out.text, p.stationPrefs), msg.stationEdits);
-  const look = inspectBlueprint(text, lat ? { text, zone: lat } : null);
   const cfg = stationCfg(text);
-  const energy = flatEnergy(calc, look.buildings, cfg);
-  // 图和独立检查照加信标之前的；蓝图码里加一座写概要的全息信标
-  return { ...look, text: withBeacon(text, lineOfCalc(calc, energy), p, 'belt'), zone: out.zone, lat: zoneInfo(lat), copies: 1, stationCfg: cfg, energy };
+  const line = lineOfCalc(calc, flatEnergy(calc, fromStr(text).buildings, cfg));
+  const { blueprint, energy, monitor } = withBeacon(text, line, p, { near: 'belt' });
+  const look = inspectBlueprint(blueprint, lat ? { text: blueprint, zone: lat } : null);
+  // 拖动整座站时，监测器跟着它骑的那条带走。
+  if (monitor && out.zone?.parts) {
+    const at = monitor.localOffset[0];
+    const belt = look.buildings.find((b) => b.itemId >= 2001 && b.itemId <= 2003 && b.at[0][0] === at.x && b.at[0][1] === at.y && b.at[0][2] === at.z);
+    out.zone.parts.find((part) => part.members.includes(belt?.index))?.members.push(monitor.index);
+  }
+  return { ...look, text: blueprint, zone: out.zone, lat: zoneInfo(lat), copies: 1, stationCfg: cfg, energy };
 }
 
 /** 用电：数值和要显示的文字都在后台算好（页面不引游戏数据） */
@@ -1783,15 +1905,40 @@ function energyTexts(e, cfg) {
 /** 「蓝图长宽比」填 N 时长边比短边的上限：N 和 1/N 大的那个（填小于 1 是竖长的） */
 const aspectCap = (p) => (Number(p.aspect) > 0 ? Math.max(Number(p.aspect), 1 / Number(p.aspect)) : null);
 const arrayLimits = (p) => ({ maxWidth: null, maxHeight: null, maxAspect: aspectCap(p), orient: 'v', zone: zoneFor(p) });
+// 地面回路没有第二种排法。旧链接即使带着方案 2，也先按这套设备能放的排。
+const fractionOptions = (p) => needsGroundLoop(p) ? launchOptions(p) : arrayLimits(p);
+function fractionEstimate(rate, p) {
+  const spray = sprayOf(p).level;
+  if (!needsGroundLoop(p) && p.fracengine === 'anneal') return annealedEstimate(rate, { spray });
+  const r = fractionatorArray(rate, { spray, ...fractionOptions(p) });
+  if (pilerTechOf(p) >= RESTACK_FULL_TECH) restackArray(r);
+  return r;
+}
+
 /** 分馏阵列退火排法（src/fractionate/anneal.js）每档的步数、重启几次（每档几秒以内） */
 const EFFORT_ARRAY = { quick: { steps: 200, restarts: 1 }, normal: { steps: 300, restarts: 1 }, fine: { steps: 600, restarts: 2 } };
+// 参考图不能擅自改布局或挪信标。只在替代设置下确实通过独检时，才提示玩家切换。
+function checkedArray(validate, blueprint, bare, opts) {
+  const check = validate(blueprint, opts);
+  if (!check.ok) {
+    const noBeacon = bare !== blueprint;
+    const low = opts.zone?.key === 'high' && { ...opts, zone: freeZone('equator') };
+    if (noBeacon && validate(bare, opts).ok) check.advice = '关掉全息信标再生成。';
+    else if (low && validate(blueprint, low).ok) check.advice = '建设纬度选赤道。';
+    else if (low && noBeacon && validate(bare, low).ok) check.advice = '建设纬度选赤道。关掉全息信标再生成。';
+  }
+  return check;
+}
+
 /** 分馏塔阵列：结果的字段和普通产线一样，页面照常画图、出检查和说明 */
 function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, p = null) {
   const t0 = performance.now();
   // anneal：用退火排法（物流站在上、方形左右对称；不管宽、长、长宽比上限，说明里写一句；纬度带放不下就多贴几份）
   const r = anneal ? annealedFit(rate, { spray, ...anneal, zone: limits.zone }) : fractionatorArray(rate, { spray, ...limits });
   if (anneal && (limits.maxWidth != null || limits.maxHeight != null || limits.maxAspect != null)) r.notes.push('宽度、长度、长宽比上限对新排法不起作用（这一版只排成接近方形）。');
-  const check = checkArray(r.str, { zone: limits.zone });
+  if (r.plan.engine !== 'loop' && p?.power === '') dropPower(r);
+  if (p && pilerTechOf(p) >= RESTACK_FULL_TECH) restackArray(r);
+  if (r.power !== '') coverFar(r, limits.zone);
   const model = arrayModel(r);
   const B = r.buildings;
   const isBelt = (b) => b.itemId >= 2001 && b.itemId <= 2003;
@@ -1800,23 +1947,25 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, 
   const K = (x, y) => `${Math.round(x)},${Math.round(y)}`;
   for (const b of B) {
     const o = b.localOffset[0];
-    const h = b.itemId === 2104 ? 3 : b.itemId === 2314 ? 1 : 0;
+    const h = isStation(b) ? 3 : b.itemId === 2314 || b.itemId === 2212 ? 1 : 0;
     if (isBelt(b) && o.z > 0.25) continue;
     for (let dx = -h; dx <= h; dx++) for (let dy = -h; dy <= h; dy++) ground.add(K(o.x + dx, o.y + dy));
   }
   const area = r.width * r.height;
-  const st = B.find((b) => b.itemId === 2104);
-  const str = withPrefs(r.str, prefs);
-  const cfg = stationCfg(str);
-  const energy = fracEnergy(r, cfg);
+  const st = B.find(isStation);
+  const per = r.fracs * r.plan.perTower;
+  const bare = withPrefs(r.str, prefs);
+  const cfg = st ? stationCfg(bare) : null;
+  const line = { targets: [{ id: DEUTERIUM, rate: r.plan.engine === 'loop' ? per : rate / (r.plan.copies || 1) }], inputs: [{ id: 1120, rate: per }], rows: [{ id: DEUTERIUM, rate: per, factory: 2314, count: r.fracs }], energy: fracEnergy(r, cfg) };
+  const { blueprint, energy, monitor } = withBeacon(bare, line, p);
+  const check = checkedArray(checkArray, blueprint, bare, { zone: limits.zone, power: p?.power });
   const role = (n) => (n === 1 ? 'supply' : 'demand');
   const names = { 1120: '氢', 1121: '重氢', 1143: '增产剂 Mk.III', 1210: '空间翘曲器' };
-  const storage = st.parameters.storage;
-  const towers = B.filter((b) => b.itemId === 2201).length;
+  const storage = st?.parameters.storage;
   return {
     target: '重氢',
-    rate: r.fracs * r.plan.perTower,
-    title: `重氢 ${rate}/分 · 分馏塔阵列`,
+    rate: per,
+    title: `重氢 ${+per.toFixed(2)}/分 · 分馏塔阵列`,
     ms: Math.round(performance.now() - t0),
     threads: 1,
     metrics: {
@@ -1829,33 +1978,32 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, 
       airBelts: belts.filter((b) => b.localOffset[0].z > 0.25).length,
       lifted: 0,
       steep: 0,
-      maxLevel: 2,
+      maxLevel: Math.max(0, ...belts.map((b) => Math.round(b.localOffset[0].z * 2))),
       roads: null,
       fill: 1,
       space: { space: ground.size / area, factory: (r.fracs * 9) / area, rows: 1 },
       longestBelt: 0,
       sorterLengths: {},
-      power: { name: '电力感应塔', count: towers, ext: '' },
+      power: model.power ? { name: model.power.name, count: model.power.nodes.length, ext: '' } : null,
     },
     groups: [...new Set(model.rows.flatMap((row) => row.groups.map((g) => g.letter)))].sort().map((k) => ({ letter: k, item: '重氢', factory: '分馏塔', count: model.rows.reduce((n, row) => n + row.groups.filter((g) => g.letter === k).length, 0) })),
     byproducts: [],
     recipes: [{ item: '重氢', recipe: '重氢分馏（分馏塔阵列）' }],
-    model,
-    ports: [],
-    stations: [{
+    model: withMonitor(model, monitor),
+    ports: st ? [] : arrayPorts(B, { id: 1120, rate: per }, r, { id: DEUTERIUM, rate: per }),
+    stations: st ? [{
       x: Math.round(st.localOffset[0].x),
       y: Math.round(st.localOffset[0].y),
       items: storage.filter((s) => s.itemId).map((s) => ({ name: names[s.itemId] ?? ITEMS.get(s.itemId)?.name ?? String(s.itemId), role: role(s.localRole) })),
-      ports: st.parameters.slots.map((sl, slot) => ({ slot, sl })).filter(({ sl }) => sl.dir).map(({ slot, sl }) => ({ slot, dir: sl.dir === 1 ? 'out' : 'in', item: names[storage[sl.storageIdx - 1]?.itemId] ?? '' })),
-    }],
+      ports: st.parameters.slots.map((sl, slot) => ({ slot, sl })).filter(({ sl }) => sl.dir).map(({ slot, sl }) => ({ slot, dir: sl.dir === 1 ? 'out' : 'in', item: ITEMS.get(storage[sl.storageIdx - 1]?.itemId)?.name ?? '' })),
+    }] : [],
     penalties: [],
     feasible: true,
     validate: { ok: true, errors: [] },
-    check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: check.warnings },
-    // 信标：1 个氢分出 1 个重氢，阵列按塔数出（可能比要的多）
-    blueprint: withBeacon(str, { targets: [{ id: 1121, rate }], inputs: [{ id: 1120, rate: r.fracs * r.plan.perTower }], rows: [{ id: 1121, rate: r.fracs * r.plan.perTower, factory: 2314, count: r.fracs }], energy }, p),
+    check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: check.warnings, advice: check.advice },
+    blueprint,
     stationCfg: cfg,
-    array: { notes: r.notes, plan: r.plan, fracs: r.fracs },
+    array: { notes: r.notes, plan: r.plan, fracs: r.fracs, legend: r.plan.engine === 'loop' ? '' : undefined },
     zone: zoneInfo(limits.zone),
     energy,
   };
@@ -1885,7 +2033,7 @@ function towerOptions(p, recipes, target) {
     sprayMode: sp.mode,
     station: p.station === 'pls' ? 'pls' : 'ils',
     power: p.power === 'tesla' || p.power === 'substation' ? p.power : '',
-    warper: p.warper === '1',
+    warper: warpersOn(p),
     recipe: rid > 0 ? rid : null,
     full: p.full === '1', // 左栏「满载模式」：不看几带，每座站排到最多几带，目标框里填几座
   };
@@ -1950,9 +2098,10 @@ function towerRun(targets, frac, p) {
   }
   const str = withPrefs(r.str, p.stationPrefs);
   const cfg = stationCfg(str);
-  const energy = towerEnergy(r, cfg);
-  const [main, ...by] = r.outputs;
-  const blueprint = withBeacon(str, { targets: [main], byproducts: by, inputs: r.inputs, rows: [{ id: main.id, rate: main.rate, factory: r.factory, count: r.machines, spray: r.spray?.mode ?? null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray.level], rate: r.proPerMin } : null, energy }, p);
+  // 有的配方把副产物排在前面（精炼油和氢），监测和标题都跟着玩家选的产物。
+  const main = r.outputs.find((x) => x.id === target) ?? r.outputs[0];
+  const by = r.outputs.filter((x) => x !== main);
+  const { blueprint, energy, monitor } = withBeacon(str, { targets: [main], byproducts: by, inputs: r.inputs, rows: [{ id: main.id, rate: main.rate, factory: r.factory, count: r.machines, spray: r.spray?.mode ?? null, recipeId: r.recipe }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray.level], rate: r.proPerMin } : null, energy: towerEnergy(r, cfg) }, p);
   const zone = zoneOf(p);
   const check = checkBlueprint(blueprint, { zone: zoneFor(p) ?? undefined });
   const B = r.bp.buildings;
@@ -1991,7 +2140,7 @@ function towerRun(targets, frac, p) {
     groups: [{ letter: 'A', item: name, factory: r.factoryName, count: r.machines }],
     byproducts: by.map((x) => ({ item: ITEMS.get(x.id)?.name, rate: x.rate })),
     recipes: [{ item: name, recipe: recipeOf(r.recipe)?.name ?? '' }],
-    model: r.model,
+    model: withMonitor(r.model, monitor),
     ports: [],
     stations: [{
       x: Math.round(st.localOffset[0].x),
@@ -2020,7 +2169,8 @@ function towerLegend(r) {
       ? `两排面对面（${r.factory === 2310 ? '对撞机转了 90°，口在长的那头' : '下排转了 180°'}），中间通道里的带两排共用：原料往东，产物往西回站；三条带时上排错开一列`
       : r.kind === 'pair' ? '两排一组时中间夹着两排共用的原料带，外侧的带在东头绕一圈供两排' : '',
     r.stubs ? '产物从东边的侧口放到两台之间那列的竖带上，竖带并进背后那条带，那条带在东头绕一圈回站' : '',
-    r.pilers ? '收产物的带上的小方框是自动集装机：一条带分两段收，东段叠一次后走第 1 层飞过西段，到工厂西头并起来再叠；双排上下两条再过桥并成一条进站' : '',
+    r.pilers && r.restack ? '收产物的带上的短箭头是反着放的集装分拣器，从下游抓、退一格放回去，货就叠起来：一条带分两段收，东段叠一次后走第 1 层飞过西段，到工厂西头并起来再叠；双排上下两条再过桥并成一条进站'
+      : r.pilers ? '收产物的带上的小方框是自动集装机：一条带分两段收，东段叠一次后走第 1 层飞过西段，到工厂西头并起来再叠；双排上下两条再过桥并成一条进站' : '',
     r.coaters ? '站口出来那一竖列菱形是喷涂机，增产剂带在第 1 层从上到下（在 L2 查看）' : '',
     r.powerType === 'substation' ? '黄框是卫星配电站' : r.powerType === 'tesla' ? '黄圈是电力感应塔' : '',
   ].filter(Boolean).join('；') + '。';
@@ -2031,7 +2181,7 @@ function towerEnergy(r, cfg) {
   const w = ITEMS.get(r.factory)?.power ?? 0;
   const stationIdle = STATION_IDLE_W * (r.stack ?? 1); // 几份叠成一张时每份一座站
   const sorters = r.sorterCount * SORTER_W[r.sorter];
-  const pilers = (r.pilers ?? 0) * PILER_W; // 合产物的自动集装机
+  const pilers = (r.pilers ?? 0) * PILER_W; // 合产物的自动集装机；换成反着放的集装分拣器时耗电一样
   const work = n * w + sorters + pilers + stationIdle;
   const sprayExtra = (r.spray ? n * w * SPRAY_POWER[r.spray.level] : 0) + r.coaters * COATER_W;
   return energyTexts({
@@ -2049,7 +2199,7 @@ function towerEnergy(r, cfg) {
   }, cfg);
 }
 /**
- * 发射阵列照左栏和顶上的选项：喷增产剂（只看等级，只能加速）、传送带、分拣器、物流站（不接站时照旧放星际站，说明里写一句）、
+ * 发射阵列照左栏和顶上的选项：喷增产剂（只看等级，只能加速）、传送带、分拣器、物流站（不接站时从带头供料）、
  * 站出货叠几层、供电、翘曲器格、宽长和长宽比上限；发射井阵列的井距跟「高纬度间距展开」（赤道 / 兼容），弹射器阵列不看
  */
 const launchOptions = (p) => {
@@ -2059,37 +2209,50 @@ const launchOptions = (p) => {
     spray: sprayOf(p).level,
     belt: Number(p.belt) || 3,
     sorter: Number(p.sorter) || 2013,
-    station: p.station === 'pls' ? 'pls' : 'ils',
+    autoSorter: !!p.autoSorter,
+    station: p.station === '' ? '' : p.station === 'pls' ? 'pls' : 'ils',
     pile: Number(p.pile) || 1,
     power: p.power === 'tesla' || p.power === 'substation' ? p.power : p.power === '' ? '' : 'substation',
-    warper: p.warper === '1',
-    zone,
+    warper: warpersOn(p),
     lumino: Number(p.lumino) > 0 ? Number(p.lumino) : 1, // 光能利用率（行星信息里的百分比 ÷ 100，只管太阳能环）
     wind: Number(p.wind) > 0 ? Number(p.wind) / 100 : 1, // 风能利用率（左栏填的是 %，只管风电阵列）
     grid: Number(p.grid?.cols) >= 1 && Number(p.grid?.rows) >= 1 ? { cols: Math.round(p.grid.cols), rows: Math.round(p.grid.rows) } : null, // 消耗页填的每排几台 × 几排
     ...arrayLimits(p),
+    zone,
     maxHeight: zone.rows,
     maxWidth: zone.cells,
   };
 };
+// 阵列的接带位置看图标。每张分别写够这一张满负荷的供料量。
+function arrayPorts(B, feed, r, output = null) {
+  const ports = [];
+  for (const b of B) {
+    const id = b.parameters?.iconId;
+    if (!id || b.itemId < 2001 || b.itemId > 2003) continue;
+    const out = output?.id === id;
+    const rate = out ? output.rate : id === feed?.id ? feed.rate : r.proPerMin;
+    ports.push({ kind: out ? 'out' : 'in', item: ITEMS.get(id).name, rate });
+  }
+  return ports;
+}
+
 /** 发射阵列：结果的字段和分馏塔阵列一样，页面照常画图、出检查和说明 */
 function launchRun(L, rate, p) {
   const t0 = performance.now();
   const prefs = p.stationPrefs;
-  const r = L.make(rate, { ...launchOptions(p), fuel: L.fuels ? fuelPick(L.id, p) : null });
+  const r = makeArray(L, rate, p);
   const n = L.count(r);
   const itemName = ITEMS.get(L.item).name;
   // 全息信标同分馏塔阵列（左栏开关，默认有物流站就放）：名称写弹射器阵列（发射井阵列）和太阳帆（火箭），说明写原料、台数、增产剂、用电；独立检查查加了信标的那张
   const str = withPrefs(r.str, prefs);
   const cfg = r.bp.buildings.some(isStation) ? stationCfg(str) : null;
-  const energy = launchEnergy(L, r, cfg);
   const peak = n * r.per;
-  // 吃的料：燃料发电阵列照这张图烧的燃料（r.feedId、r.feedPerMin），别的照 LAUNCHERS 的 feed
-  const feed = r.feedId ? { id: r.feedId, rate: r.feedPerMin } : L.feed ? { id: L.feed, rate: L.feedRate(peak, LAUNCH_SPRAY[r.spray].speed) } : null;
-  const blueprint = withBeacon(str, { targets: [], launch: L.unit && r.feedId ? { id: r.feedId, rate: r.feedPerMin, by: L.id, mw: false } : { id: L.item, rate: peak, by: L.id, mw: !!L.mw }, inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy }, p);
-  if (!p.station && L.noStation) r.notes.push(L.noStation);
-  const check = L.check(blueprint, { narrow: r.narrow, r });
-  const model = L.model(r);
+  const feed = launchFeed(L, r);
+  // 收光子的成品回站，有出货就亮绿（夜里、戴森球没建满时产量本来就低）。能量枢纽按用电放电，用得少空蓄电器就出得少，不是故障，不装监测器
+  const target = L.id === 2208 ? { id: PHOTON, rate: peak, any: true } : null;
+  const { blueprint, energy, monitor } = withBeacon(str, { targets: [], launch: L.unit && r.feedId ? { id: r.feedId, rate: r.feedPerMin, by: L.id, mw: false } : { id: L.item, rate: peak, by: L.id, mw: !!L.mw }, inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy: launchEnergy(L, r, cfg) }, p, { target });
+  const check = checkedArray(L.check, blueprint, str, { narrow: r.narrow, zone: zoneFor(p), r });
+  const model = withMonitor(L.model(r), monitor);
   const B = r.bp.buildings;
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
   const ground = new Set();
@@ -2098,16 +2261,22 @@ function launchRun(L, rate, p) {
     const o = b.localOffset[0];
     if (b.itemId >= 2001 && b.itemId <= 2003 && o.z > 0.25) continue;
     const h = { 2104: 3, 2103: 3, [L.id]: L.half, 2212: 1 }[b.itemId] ?? 0;
-    for (let dx = -h; dx <= h; dx++) for (let dy = -h; dy <= h; dy++) ground.add(K(o.x + dx, o.y + dy));
+    // 单排太阳能板的图框只有一格高。框外伸出的机身不计入框内利用率。
+    for (let dx = -h; dx <= h; dx++) for (let dy = -h; dy <= h; dy++) {
+      const x = Math.round(o.x + dx), y = Math.round(o.y + dy);
+      if (x >= 0 && x < r.width && y >= 0 && y < r.height) ground.add(K(x, y));
+    }
   }
   const area = r.width * r.height;
   const st = B.find((b) => b.itemId === 2104 || b.itemId === 2103);
   const role = (k) => (k === 1 ? 'supply' : 'demand');
   const storage = st?.parameters.storage ?? [];
+  const mw = r.use?.total ?? r.avgMW ?? peak;
+  const mwTitle = mw < 1 ? +mw.toPrecision(3) : +mw.toFixed(r.use ? 1 : 2);
   return {
     target: L.name,
-    rate: peak,
-    title: L.unit ? `${L.array} ${n} ${L.unit}` : r.use && L.mw ? `${L.name}阵列 ${+r.use.total.toFixed(1)} MW` : L.mw ? `${L.array} ${rate} MW` : `${itemName} ${rate}/分 · ${L.array}`,
+    rate: r.avgMW ?? peak,
+    title: L.unit ? `${L.array} ${n} ${L.unit}` : L.mw ? `${r.use ? L.name + '阵列' : L.array} ${mwTitle} MW` : `${itemName} ${+peak.toFixed(2)}/分 · ${L.array}`,
     ms: Math.round(performance.now() - t0),
     threads: 1,
     metrics: {
@@ -2117,10 +2286,10 @@ function launchRun(L, rate, p) {
       belts: belts.length,
       sorters: L.sorters(r),
       factories: n,
-      airBelts: 0,
+      airBelts: belts.filter((b) => b.localOffset[0].z > 0.25).length,
       lifted: 0,
       steep: 0,
-      maxLevel: 0,
+      maxLevel: r.spray ? 2 : 0,
       roads: null,
       fill: 1,
       space: { space: ground.size / area, factory: (n * L.foot) / area, rows: 1 },
@@ -2132,7 +2301,7 @@ function launchRun(L, rate, p) {
     byproducts: [],
     recipes: [{ item: L.name, recipe: L.array }],
     model,
-    ports: [],
+    ports: st ? [] : arrayPorts(B, feed, r, L.engine === 'receiver' ? { id: PHOTON, rate: peak } : L.engine === 'exchanger' ? { id: 2206, rate: r.fullPerMin } : null),
     stations: st ? [{
       x: Math.round(st.localOffset[0].x),
       y: Math.round(st.localOffset[0].y),
@@ -2142,7 +2311,7 @@ function launchRun(L, rate, p) {
     penalties: [],
     feasible: true,
     validate: { ok: true, errors: [] },
-    check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: [] },
+    check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: [], advice: check.advice },
     blueprint,
     stationCfg: cfg,
     array: { notes: r.notes, legend: r.legend, plan: { copies: r.copies, engine: L.engine }, fracs: n },
@@ -2160,10 +2329,12 @@ function launchEnergy(L, r, cfg) {
   const ew = L.workMW * 1e6;
   const stations = r.station ? 1 : 0; // 太阳能环没有物流站
   const stationIdle = stations * STATION_IDLE_W;
-  const coaters = r.spray ? 1 : 0;
-  const sorters = L.sorters(r) * SORTER_W[r.sorter];
+  const coaters = r.bp.buildings.filter((b) => b.itemId === 2313).length;
+  const arms = r.bp.buildings.filter((b) => b.itemId in SORTER_W);
+  const sorters = arms.reduce((sum, b) => sum + SORTER_W[b.itemId], 0);
   const work = n * ew + sorters + stationIdle;
-  const sprayExtra = n * ew * (LAUNCH_SPRAY[r.spray].power - 1) + coaters * COATER_W;
+  // 弹药喷涂改变每件的可用次数，不增加炮本身的功率。
+  const sprayExtra = (L.engine === 'turret' ? 0 : n * ew * (LAUNCH_SPRAY[r.spray].power - 1)) + coaters * COATER_W;
   return energyTexts({
     total: work + sprayExtra,
     factories: n * ew,
@@ -2173,7 +2344,7 @@ function launchEnergy(L, r, cfg) {
     stations,
     stationCharge: !stations ? 0 : r.station === 'pls' ? STATION_CHARGE_W_PLS : STATION_CHARGE_W,
     byFactory: [{ name: L.name, count: n, watts: n * ew }],
-    idle: n * L.idleMW * 1e6 + L.sorters(r) * SORTER_IDLE_W[r.sorter] + coaters * COATER_IDLE_W + stationIdle,
+    idle: n * L.idleMW * 1e6 + arms.reduce((sum, b) => sum + SORTER_IDLE_W[b.itemId], 0) + coaters * COATER_IDLE_W + stationIdle,
     work,
     sprayExtra,
   }, cfg);
@@ -2183,13 +2354,15 @@ function launchEnergy(L, r, cfg) {
 function fracEnergy(r, cfg) {
   const n = (id) => r.buildings.filter((b) => b.itemId === id).length;
   const fracs = n(2314);
-  const pilers = n(2040);
+  const pilers = n(2040) + n(2014); // 2014：反着放的集装分拣器，耗电和集装机一样
   const coaters = n(2313);
-  const stations = n(2104);
-  const fw = ITEMS.get(2314)?.power ?? 0;
+  const stations = n(2104) + n(2103);
+  // 满进料缓冲时的上限（game-rules 第 81 条），叠层增加的功率也受喷涂影响。
+  const pile = r.plan.pile ?? 4;
+  const fw = (ITEMS.get(2314)?.power ?? 0) * (1 + (pile - 1) * 1.5);
   const stationIdle = stations * STATION_IDLE_W;
   const work = fracs * fw + pilers * PILER_W + stationIdle;
-  const sprayExtra = coaters * COATER_W;
+  const sprayExtra = coaters * COATER_W + Math.round(fracs * fw * (LAUNCH_SPRAY[r.spray].power - 1));
   return energyTexts({
     total: work + sprayExtra,
     factories: fracs * fw,
@@ -2197,7 +2370,7 @@ function fracEnergy(r, cfg) {
     addons: pilers * PILER_W + coaters * COATER_W,
     stationIdle,
     stations,
-    stationCharge: stations * STATION_CHARGE_W,
+    stationCharge: n(2104) * STATION_CHARGE_W + n(2103) * STATION_CHARGE_W_PLS,
     byFactory: [{ name: '分馏塔', count: fracs, watts: fracs * fw }],
     idle: fracs * IDLE_W[2314] + pilers * PILER_IDLE_W + coaters * COATER_IDLE_W + stationIdle,
     work,
@@ -2326,6 +2499,11 @@ self.onmessage = async (ev) => {
     }
     return;
   }
+  if (msg.type === 'stop') {
+    stopped.add(msg.id);
+    if (activeId === msg.id) pool?.stop?.();
+    return;
+  }
   if (msg.type === 'pause') {
     // 排有带的超时（页面的 beltTimeout）：暂停正在排的这一份（makePool 的 pause），回 paused 让页面接着出无带蓝图。
     // 没有帮手线程（单线程回退）的停不了，不回话，页面等不到就整个换掉后台线程
@@ -2372,7 +2550,7 @@ self.onmessage = async (ev) => {
       let data;
       const acc = engineAccStart();
       try {
-        data = await improve(msg.id, msg.ms > 0 ? Number(msg.ms) : IMPROVE_MS); // ms：测试用，页面不给
+        data = await improve(msg.id, msg.ms > 0 ? Number(msg.ms) : null); // ms：测试用，页面不给
       } finally {
         planning--;
       }
@@ -2401,6 +2579,8 @@ self.onmessage = async (ev) => {
       if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data });
     } else if (msg.type === 'bench') await runBench(); // 不抛错：测不成就算了
   } catch (e) {
-    if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data: { error: e.message } });
+    // 阵列的外部供应也按实图算。排不下时回给这次调整，不让相同编号的生成任务误收。
+    if (msg.type === 'chain') self.postMessage({ type: 'chain', id: msg.id, data: { error: e.message } });
+    else if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data: { error: e.message } });
   }
 };

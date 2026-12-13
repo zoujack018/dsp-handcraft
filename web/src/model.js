@@ -1,6 +1,6 @@
 // 给页面的精简绘图模型（不带 Map 和循环引用）。最终结果和实时预览的快照（搜索中的布局，还没接物流站、供电）
 // 都用它转成同一种模型，页面同一套 drawingSvg 来画。
-import { ITEMS, slotPoint, baseItem, recipe as recipeOf } from '../../src/gamedata.js';
+import { ITEMS, WARPER, slotPoint, baseItem, recipe as recipeOf } from '../../src/gamedata.js';
 import { chainTiles } from '../../src/model/layout.js';
 
 const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -70,6 +70,11 @@ export function renderModel(graph, L, parts) {
   });
   // 增产剂带（可能几条：从物流站空口或边缘入口出来，横穿各台喷涂机背后那格）
   for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, ...(parts && { beltId: parts.belts.get(pl) }), cells: pl.cells, inPort: !pl.station, outPort: false });
+  // 站间翘曲器没有固定流量。产线本身也在做翘曲器时，保留产量。
+  for (const w of L.warperLinks || []) {
+    items[WARPER] ??= { name: ITEMS.get(WARPER).name, letter: 'w', rate: null };
+    routes.push({ itemId: WARPER, ...(parts && { beltId: parts.belts.get(w) }), cells: w.cells, inPort: false, outPort: false });
+  }
   // 喷涂机、自动集装机画成压在带子上的小符号（drawing.js 的 devices）
   const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater', ...(c.ix != null ? { to: [c.x - c.ix, c.y - c.iy] } : {}) })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' }))];
   return { width: L.width, height: L.height, rotated: !!L.rotated, origin: L.origin ?? { x: 0, y: 0 }, rows, items, segments, legs, sorters, power, stations, stationSites, stubs, routes, devices, streets: L.streets || [], trunk: L.trunk ?? null };

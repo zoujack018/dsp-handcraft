@@ -7,7 +7,7 @@
 // 稀有天体（每个种子按概率掷，最多两个，放在云和云之间的空当）：旋涡星系、行星状星云、超新星遗迹、暗星云、球状星团。
 // 不画黑洞、中子星、白矮星这些游戏里真有的恒星，免得玩家当成游戏数据。
 // 团数、位置、大小、转角、配色、稀有天体都由种子定（同一个种子永远一样）。
-// 俯视：跟着星图挪动缩放，比恒星远（挪 0.7 倍、缩放按平方根）；进 1 光年时淡到 0.35。整片绕母星转，约 26 分钟一圈。
+// 俯视：各层跟同一个视野，远处挪得少、近处挪得多；进 1 光年时淡到 0.35。整片绕母星转，约 26 分钟一圈。
 // 拉远到全宇宙那样时，没云的地方压成接近黑的深空。云怎么分布每个种子抽一种（LAYOUTS：团状、稀疏）。母星附近另有一层很淡的云絮。
 // 一秒画 12 帧；页面在后台、星图滚出屏幕、特效关了时停；减少动效时不转、星不闪。
 // 烘贴图分几帧做（每帧一条，每条约 6 毫秒，按上一条量的耗时定条宽，免得卡）；第二条量出来整张要超过 SLOW_BAKE 毫秒（或者烘着烘着已经超过）就不烘了，算太慢。
@@ -22,7 +22,8 @@ const NOISE = `
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }`;
 
-// 烘贴图：pass 0 是星云的颜色（预乘透明度），pass 1 是小星的疏密（r 云里新生的小星，g 球状星团和星系核的密星，b 暗星云挡掉多少）
+// 烘贴图：pass 0 是星云的颜色（预乘透明度），pass 1 是小星的疏密（r 云里新生的小星，g 球状星团和星系核的密星，b 暗星云挡掉多少，a 薄尘）
+// 云边一点薄尘留在疏密图的空通道里。拖动时能和云错开，不用逐帧算噪声。
 const BAKE = `#version 300 es
 precision highp float;
 out vec4 o;
@@ -195,7 +196,8 @@ void main() {
       if (rareKind[k] == 1) ds += exp(-r * 2.6) * 0.55;
       if (rareKind[k] == 4) ob = max(ob, smoothstep(1.1, 0.45, r));  // 暗星云挡住后面的星
     }
-    o = vec4(clamp(cs, 0.0, 1.0) * fade * (1.0 - ob), clamp(ds, 0.0, 1.0) * fade, ob, 1.0);
+    float veil = smoothstep(0.44, 0.78, fbm(w * 0.48 + seedOff)) * min(1.0, cs * 2.0) * fade;
+    o = vec4(clamp(cs, 0.0, 1.0) * fade * (1.0 - ob), clamp(ds, 0.0, 1.0) * fade, ob, veil);
     return;
   }
   vec4 acc = vec4(0.0);
@@ -228,12 +230,18 @@ void main() {
 // 绕母星转多快（弧度/秒）：0.004 约 26 分钟一圈，云的外沿一秒挪三个像素左右（最早 0.012 用户嫌快，调到 0.003；12/10 用户「背景转得可以稍微快一点点」）
 const SPIN = 0.004;
 
+// 各层跟着拖动走多少（恒星是 1）：远的几乎不动，最近的失焦光点比恒星还快。用户 12/12 在两版里挑了差得更开的这版
+export const SKY = { faint: 0.01, glint: 0.09, cloud: 0.22, veil: 0.40, mid: 0.62, front: 1.40 };
+
 // 每帧：把烘好的贴图转一下贴上，再按屏幕像素画清楚的小星（远处一层满天的暗星、云里新生的星、球状星团的密星）
+// 最近的光点故意散焦，没有能和恒星混淆的亮核。边缘在格内淡尽，拉远时按面积稀释，避免铺满画布。
 const DRAW = `#version 300 es
 precision highp float;
 out vec4 o;
 uniform vec2 res;        // 画布像素
-uniform vec4 view;       // 视野中心（光年 x、y）、每光年多少画布像素、视差
+uniform vec4 faint, cloud, veil, mid, front; // 各层视野：平移（画布像素）、每光年像素、点大小
+uniform float scatter;
+uniform vec2 seedOff;
 uniform float time;      // 秒
 uniform float range;
 uniform float strength;  // 整体浓淡
@@ -249,23 +257,34 @@ float vnoise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
 }
 float patches(vec2 p) { return 0.65 * vnoise(p) + 0.35 * vnoise(p * 2.3 + 7.1); }
-// 一层小星：按世界坐标分格子，每格最多一颗；位置跟着星云走，大小按屏幕像素算（放大缩小都是清楚的点）
+// 一层小星：按世界坐标分格子，每格最多一颗。新生小星和星系核的密星位置跟着星云走，大小按屏幕像素算。
 float starLayer(vec2 p, float dens, float prob, float ppl, float rpx, float lo, float hi, float tw) {
   vec2 g = p * dens, c = floor(g), f = fract(g);
   float h = hash(c + 3.7);
   if (h >= prob) return 0.0;
   vec2 at = vec2(hash(c + 1.3), hash(c + 7.9)) * 0.8 + 0.1;
   float dpx = length(f - at) / dens * ppl;
+  if (dpx > 1.4 * rpx + 0.9) return 0.0;                // 星点外不用算闪烁
   float r = rpx * (0.6 + 0.8 * hash(c + 2.2));
   float b = mix(lo, hi, hash(c + 9.1));
   b *= 1.0 - tw + tw * (0.5 + 0.5 * sin(time * (0.8 + 1.6 * hash(c + 4.4)) + 6.2832 * hash(c + 5.5)));
   float cell = ppl / dens;                                // 缩得太小、格子挤成一两个像素时淡掉，免得糊成一片
   return b * smoothstep(2.5, 6.0, cell) * clamp(1.0 - (dpx - r) / 0.9, 0.0, 1.0);
 }
+float softLight(vec2 p) {
+  vec2 g = p / 6.5, cell = floor(g);
+  float h = hash(cell + 3.2);
+  if (h >= scatter) return 0.0;
+  vec2 at = 0.16 + 0.68 * vec2(hash(cell + 1.9), hash(cell + 6.7));
+  vec2 d = fract(g) - at;
+  float r = min(0.15, front.w * (1.6 + 1.6 * hash(cell + 8.4)) / front.z);
+  float a = max(0.0, 1.0 - dot(d, d) / (r * r));
+  return a * a * a * (0.07 + 0.065 * h) * (1.0 - smoothstep(0.65 * scatter, scatter, h));
+}
 void main() {
   vec2 px = gl_FragCoord.xy - res * 0.5;
-  vec2 w = view.xy * view.w + px / view.z;
-  vec2 wr = rot(time * ${SPIN}) * w;                      // 整片绕母星转：约 26 分钟一圈
+  mat2 spin = rot(time * ${SPIN});
+  vec2 wr = spin * ((px + cloud.xy) / cloud.z);
   vec2 uv = wr / (2.0 * range) + 0.5;
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   vec4 tn = texture(neb, uv) * inside;
@@ -273,13 +292,19 @@ void main() {
   // 拉远到全宇宙那样时，没云的地方有一大块一大块压成接近黑的深空（用户 12/10「全部预览的情况下，增加一些黑色的空间占比」）：
   // 黑块的形状是跟着星云转的低频噪声（约 15 光年一块），云越淡压得越多，云浓的地方不动；不是整片压黑，母星周围那圈留静的地方也不会成个黑圆
   // 母星 8 光年以内不压（那里是一层淡云，用户 12/10 不要母星周围一块黑），到 16 光年压满
-  float voidA = far * 0.6 * (1.0 - smoothstep(0.02, 0.32, tn.a)) * smoothstep(0.4, 0.62, patches(wr / 15.0 + 3.3)) * smoothstep(8.0, 16.0, length(wr));
-  c = vec4(c.rgb + vec3(0.012, 0.016, 0.045) * voidA * (1.0 - c.a), c.a + voidA * (1.0 - c.a));
+  if (far > 0.0) {
+    float voidA = far * 0.6 * (1.0 - smoothstep(0.02, 0.32, tn.a)) * smoothstep(0.4, 0.62, patches(wr / 15.0 + 3.3)) * smoothstep(8.0, 16.0, length(wr));
+    c = vec4(c.rgb + vec3(0.012, 0.016, 0.045) * voidA * (1.0 - c.a), c.a + voidA * (1.0 - c.a));
+  }
   vec3 sd = texture(aux, uv).rgb * inside;
-  float ppl = view.z;
-  float st = starLayer(wr + 41.0, 1.5, 0.42, ppl, 0.5 * dpr, 0.12, 0.42, 0.0);          // 满天远处的暗星
-  st += starLayer(wr + 83.0, 0.7, 0.3, ppl, 0.7 * dpr, 0.3, 0.75, 0.35);                // 稍亮一点的
-  st *= 1.0 - sd.b;                                                                       // 暗星云后面的看不见
+  float ppl = cloud.z;
+  vec2 distant = spin * ((px + faint.xy) / faint.z) + seedOff;
+  vec2 field = spin * ((px + mid.xy) / mid.z) - seedOff;
+  float st = starLayer(distant, 1.5, 0.42, faint.z, 0.46 * faint.w, 0.09, 0.34, 0.0) * (1.0 - sd.b); // 暗星云后面的看不见
+  st += starLayer(field, 0.7, 0.3, mid.z, 0.70 * mid.w, 0.3, 0.75, 0.35);
+  vec2 dust = spin * ((px + veil.xy) / veil.z);
+  st += 0.065 * texture(aux, dust / (2.0 * range) + 0.5).a;
+  if (scatter > 0.0) st += softLight(spin * ((px + front.xy) / front.z) + seedOff);
   if (sd.r > 0.02) st += starLayer(wr, 3.2, sd.r * 0.7, ppl, 0.55 * dpr, 0.3, 0.95, 0.3);     // 云里新生的小星
   if (sd.g > 0.02) st += starLayer(wr + 17.0, 9.0, sd.g * 0.85, ppl, 0.5 * dpr, 0.25, 0.9, 0.15); // 球状星团、星系核的密星
   st = clamp(st, 0.0, 1.0) * strength;
@@ -398,7 +423,7 @@ export function createNebula(box) {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const uni = (p, names) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
   const UB = uni(bakeProg, ['size', 'range', 'pass', 'seedOff', 'shape', 'look', 'nBlobs', 'pal', 'calm', 'rare', 'rareB', 'rareKind']);
-  const UD = uni(drawProg, ['res', 'view', 'time', 'range', 'strength', 'dpr', 'far', 'neb', 'aux']);
+  const UD = uni(drawProg, ['res', 'faint', 'cloud', 'veil', 'mid', 'front', 'scatter', 'seedOff', 'time', 'range', 'strength', 'dpr', 'far', 'neb', 'aux']);
   const tex = (n) => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -418,8 +443,8 @@ export function createNebula(box) {
   let neb = null; // 大小等第一次知道画布多大再定
   box.prepend(canvas);
 
-  const PAN = 0.7;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const phone = matchMedia('(max-width: 640px)');
   let W = 1, H = 1, dpr = 1;
   let v = { cx: 0, cy: 0, k: 1, kRef: 1, sys: false };
   let t0 = performance.now();
@@ -432,6 +457,7 @@ export function createNebula(box) {
   let params = null; // 这个种子的星云参数（烘之前先算好）
   let bake = null; // 正在烘：{ row, rows, ms, est }
   let baked = false;
+  let fadeUntil = 0;
   let waiters = [];
   // mayAbort：没手动打开过特效时为 true，烘得太慢就放弃（页面那边自动关）；手动打开过就照样烘完
   const api = { ok: true, slow: compileMs > SLOW_COMPILE, compileMs, bakeMs: null, rare: [], mayAbort: true };
@@ -439,16 +465,21 @@ export function createNebula(box) {
   function resize(w, h) {
     W = w;
     H = h;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.max(1, Math.round(W * dpr));
-    canvas.height = Math.max(1, Math.round(H * dpr));
+    if (W <= 1 || H <= 1) return; // 手机还在种子页。等预览展开再烘，别拿 1×1 的画布测快慢
+    // 手机只给背景降分辨率，恒星、行星和字还是原来的清晰度。尺寸没变不清画布，换种子能留着上一帧淡出。
+    dpr = Math.min(phone.matches ? 1.5 : 2, window.devicePixelRatio || 1);
+    const width = Math.max(1, Math.round(W * dpr));
+    const height = Math.max(1, Math.round(H * dpr));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     // 贴图边长：大屏 2048（约 28 像素一光年，星云本来就是糊的），小屏 1024
     const n = W * dpr >= 1200 ? 2048 : 1024;
     if (!neb || neb.n !== n) {
       if (neb) gl.deleteTexture(neb.t), gl.deleteFramebuffer(neb.fb);
       neb = tex(n);
-      if (params) startBake();
-    }
+      startBake();
+    } else if (!baked && !bake) startBake();
+    lastDraw = -Infinity;
     request();
   }
   /** 换种子：按种子抽一种分布（LAYOUTS），摆好几块云；稀有天体按概率掷（opts.rare 可以指定，演示用；opts.layout 也可以指定） */
@@ -490,12 +521,16 @@ export function createNebula(box) {
     while (rare.length < 8) rare.push(0, 0, 1, 0), rareB.push(1, 0, 0, 0);
     api.rare = kinds.slice(0, 2).map((k) => RARE.find((x) => x.kind === k).name);
     params = { pal: pal.flat(), seedOff, shape, look, n, rare, rareB, rareKind };
+    if (baked && on && !still.matches) {
+      canvas.style.transition = 'opacity 120ms ease-out';
+      fadeUntil = performance.now() + 120;
+    }
     startBake();
   }
   function startBake() {
     baked = false;
     bake = null;
-    if (!params || !neb || lost) return;
+    if (!params || !neb || lost || !on || W <= 1 || H <= 1) return;
     canvas.classList.add('baking');
     bake = { row: 0, rows: 64, ms: 0, step: 0 };
     request();
@@ -548,19 +583,13 @@ export function createNebula(box) {
         api.slow = true;
         api.bakeMs = est;
         bake = null;
+        api.onSlow?.(); // 换种子也可能超时，此时首次测速的回调已经用完了
         flush();
         return;
       }
     }
     if (bake.step === 1) bake.rows = 64;
     else bake.rows = Math.max(16, Math.min(n, Math.floor((6 / Math.max(ms, 0.05)) * h)));
-    if (bake.row >= n) {
-      api.bakeMs = bake.ms;
-      bake = null;
-      baked = true;
-      canvas.classList.remove('baking');
-      flush();
-    }
   }
   function flush() {
     const w = waiters;
@@ -582,6 +611,13 @@ export function createNebula(box) {
     }
     request();
   }
+  // 平移按恒星实际挪的像素算，缩放另算。否则拉到全宇宙，远处的云反而会跑到恒星前面。
+  const scaleAt = (depth) => v.kRef * Math.pow(v.k / v.kRef, depth);
+  function plane(loc, depth) {
+    const scale = scaleAt(depth);
+    const pan = v.k * dpr * depth;
+    gl.uniform4f(loc, v.cx * pan, v.cy * pan, scale * dpr, dpr * Math.pow(scale / v.kRef, 0.3));
+  }
   function render(now) {
     if (lost || !baked) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -593,13 +629,19 @@ export function createNebula(box) {
     gl.bindTexture(gl.TEXTURE_2D, aux.t);
     gl.uniform1i(UD.neb, 0);
     gl.uniform1i(UD.aux, 1);
-    const kk = v.kRef * Math.sqrt(v.k / v.kRef) * dpr; // 缩放时星云变化小一点（远的东西）
     gl.uniform2f(UD.res, canvas.width, canvas.height);
-    gl.uniform4f(UD.view, v.cx, v.cy, kk, PAN);
+    plane(UD.faint, SKY.faint);
+    plane(UD.cloud, SKY.cloud);
+    plane(UD.veil, SKY.veil);
+    plane(UD.mid, SKY.mid);
+    plane(UD.front, SKY.front);
+    gl.uniform2f(UD.seedOff, ...params.seedOff);
     gl.uniform1f(UD.time, fixed ?? (still.matches ? 0 : (now - t0) / 1000));
     gl.uniform1f(UD.range, RANGE);
     gl.uniform1f(UD.dpr, dpr);
     const z = v.k / v.kRef; // 1 是 12 光年那样，全宇宙一般 0.35~0.45
+    const scatter = W <= 640 ? 0.36 : 0.72;
+    gl.uniform1f(UD.scatter, still.matches || v.sys ? 0 : scatter * Math.min(1, Math.pow(z, 2 * SKY.front)));
     const t = Math.min(1, Math.max(0, (0.9 - z) / 0.45));
     gl.uniform1f(UD.far, v.sys ? 0 : t * t * (3 - 2 * t));
     gl.uniform1f(UD.strength, document.documentElement.getAttribute('data-theme') === 'dark' ? 0.7 : 0.9);
@@ -610,12 +652,21 @@ export function createNebula(box) {
     raf = 0;
     if (!on || lost) return;
     if (bake) {
-      bakeStep();
-      if (bake || !baked) {
-        if (bake) raf = requestAnimationFrame(loop);
+      if (bake.row < neb.n) bakeStep();
+      if (!bake) return; // 太慢，已经关了特效
+      // 快的显卡几十毫秒就烘完，等旧星云淡出去再换，不让新星云突然闪出来。
+      if (bake.row < neb.n || (!still.matches && now < fadeUntil)) {
+        raf = requestAnimationFrame(loop);
         return;
       }
-      lastDraw = 0;
+      api.bakeMs = bake.ms;
+      bake = null;
+      baked = true;
+      canvas.classList.remove('baking');
+      canvas.style.transition = '';
+      flush();
+      if (!on) return;
+      lastDraw = -Infinity;
     }
     if (now - lastDraw >= 1000 / 12 - 2) {
       lastDraw = now;
@@ -631,6 +682,7 @@ export function createNebula(box) {
   function setOn(x) {
     on = !!x;
     canvas.hidden = !on;
+    lastDraw = -Infinity;
     if (on && params && !baked && !bake) startBake(); // 之前因为太慢放弃了，现在手动打开：重新烘
     if (on) request();
   }
@@ -646,7 +698,10 @@ export function createNebula(box) {
       request();
     }).observe(box);
   document.addEventListener('visibilitychange', request);
-  still.addEventListener?.('change', request);
+  still.addEventListener?.('change', () => {
+    lastDraw = -Infinity; // 减少动效后不再循环，下一帧一定要擦掉近层
+    request();
+  });
   /** 连画 n 帧、每帧读回一个像素逼它等显卡画完，回每帧平均毫秒（只量每帧贴图 + 小星，烘的耗时看 bakeMs） */
   function bench(n = 4) {
     if (!baked) return null;
@@ -665,12 +720,13 @@ export function createNebula(box) {
     else waiters.push(f);
   }
   /** 演示用：星云里的一点（光年，没转之前）现在在页面上哪（CSS 像素，相对星图左上角） */
-  function toScreen(x, y) {
+  function toScreen(x, y, layer = 'cloud') {
     const t = fixed ?? (still.matches ? 0 : (performance.now() - t0) / 1000);
     const a = -t * SPIN;
     const [rx, ry] = [Math.cos(a) * x - Math.sin(a) * y, Math.sin(a) * x + Math.cos(a) * y];
-    const kk = v.kRef * Math.sqrt(v.k / v.kRef);
-    return [W / 2 + (rx - v.cx * PAN) * kk, H / 2 - (ry - v.cy * PAN) * kk];
+    const depth = SKY[layer];
+    const kk = scaleAt(depth);
+    return [W / 2 + rx * kk - v.cx * v.k * depth, H / 2 - ry * kk + v.cy * v.k * depth];
   }
   /** 演示用：钉在某个时刻（t 为 null 时接着转） */
   function frameAt(t) {

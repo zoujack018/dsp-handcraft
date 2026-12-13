@@ -2,8 +2,9 @@
 // 只看蓝图本身，不管带子、分拣器运不运得过来：产量是最终产物那几组工厂满速干活、原料管够时的（groupLoads）。
 // 喷了增产剂的工厂（原料全过了喷涂机，规则同独立检查 src/emit/check.js 的 5b）按它设的增产 / 加速算。
 import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../gamedata.js';
+import { EJECTOR_WORK_MW, SILO_WORK_MW } from '../launch/specs.js';
 import { BEACON_ID } from '../codec/beacon.js';
-import { SORTER_W, COATER_W, PILER_W, STATION_IDLE_W, stationChargeW, SPRAY_POWER } from '../metrics/energy.js';
+import { MONITOR_W, beaconWatts, SORTER_W, COATER_W, PILER_W, STATION_IDLE_W, stationChargeW, SPRAY_POWER } from '../metrics/energy.js';
 
 const STATIONS = new Set([2103, 2104]);
 const isBelt = (id) => id >= 2001 && id <= 2003;
@@ -12,6 +13,8 @@ const PILER = 2040;
 const COATER = 2313;
 const SPRAYS = [1141, 1142, 1143]; // 增产剂 Mk.I~Mk.III
 // 不算用电的：轨道采集器（游戏数据里的 30 MW 是它在气态巨星上采集的，不吃电网）
+// 发射阵列的机器没有生产配方，物品表也没写功率。与生成器共用额定功率。
+const LAUNCH_W = { 2311: EJECTOR_WORK_MW * 1e6, 2312: SILO_WORK_MW * 1e6 };
 const NO_POWER = new Set([2105]);
 
 /** 要备的建筑：[{ id, name, n }]，按数量从多到少（一样多按物品编号） */
@@ -91,7 +94,7 @@ export function sprayInfo(buildings) {
     if (!isSorter(s.itemId)) continue;
     const src = B[s.inputObjIdx];
     const dst = B[s.outputObjIdx];
-    if (!src || !isBelt(src.itemId) || !isFactory(dst)) continue;
+    if (!src || !isBelt(src.itemId) || (!isFactory(dst) && !(dst?.itemId in LAUNCH_W))) continue;
     const t = fed.get(dst.index) ?? [0, 0];
     t[sprayedFrom(src.index) ? 0 : 1]++;
     fed.set(dst.index, t);
@@ -238,9 +241,11 @@ export function powerUse(buildings, spray = sprayInfo(buildings)) {
     } else if (id in SORTER_W) w = SORTER_W[id];
     else if (id === COATER) w = COATER_W;
     else if (id === PILER) w = PILER_W;
-    else if (!NO_POWER.has(id)) w = (ITEMS.get(id)?.power ?? 0) * (spray?.sprayed.has(b.index) ? 1 + SPRAY_POWER[spray.level] : 1);
+    else if (id === 2030) w = MONITOR_W;
+    else if (id === BEACON_ID) w = beaconWatts(b);
+    else if (!NO_POWER.has(id)) w = (LAUNCH_W[id] ?? ITEMS.get(id)?.power ?? 0) * (spray?.sprayed.has(b.index) ? 1 + SPRAY_POWER[spray.level] : 1);
     if (!w) continue;
-    const e = by.get(id) ?? { id, name: ITEMS.get(id)?.name ?? String(id), n: 0, watts: 0 };
+    const e = by.get(id) ?? { id, name: ITEMS.get(id)?.name ?? (id === BEACON_ID ? '全息信标' : String(id)), n: 0, watts: 0 };
     e.n++;
     e.watts += w;
     by.set(id, e);

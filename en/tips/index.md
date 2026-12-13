@@ -340,7 +340,7 @@ Web page: https://dspbp.com/en/tips/dyson/
 
 ## Metadata and achievements
 
-How to earn Metadata, check achievement eligibility, unlock power and matrix production achievements, and plan for Dark Fog and timed runs.
+How to earn Metadata, check achievement eligibility, unlock mining and power achievements, and plan when to mine rare veins and lay Foundations.
 
 Markdown: https://dspbp.com/en/tips/achievements/index.md
 
@@ -352,14 +352,14 @@ Web page: https://dspbp.com/en/tips/achievements/
 - Does changing Aggressiveness affect achievements?
 - How is the Metadata multiplier set?
 - Why does achievement progress vanish when I load a save?
+- Where can I find a dense patch for “Minerals by the dozen”, and how do I cover 12 veins with one miner?
 - How many Wind Turbines do I need for “No coal? No problem!”?
 - How do I place Solar Panels to reach 180 MW for “Sunbather”?
 - How do I reach 300 MW of discharge for “All systems are go!”?
-- Why are my blue and red matrix achievements still locked at 720 per minute?
-- How many labs do the yellow, purple and green achievements take, and how do I find a shortage?
-- How do I scale up to the three Universe Matrix belt achievements and earn all five colors along the way?
 - Which achievements need difficulty 1.0?
 - Which achievements are only checked at the moment of finishing the game?
+- How do I earn “Alien Mineral Protection Act” and “Magpie” in one save?
+- How do I earn “Environmentalist”, “Determination” and “I saw this in a movie once” without laying Foundations twice?
 - How are the timed achievements timed?
 - How do I get a few of the obscure achievements?
 

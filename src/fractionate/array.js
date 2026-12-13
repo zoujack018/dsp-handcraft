@@ -16,10 +16,16 @@
 // 4 个循环太高就少用几个循环，还太高就每个循环少放几座、多贴几份。一个循环最矮也有 18 行，极地（15 行）放不下。
 import { fromStr, toStr } from '../vendor/codec/parser.js';
 import { POWER, powerReach } from '../rules/power.js';
+import { checkMonitors, monitorScale } from '../emit/monitor.js';
 import { rotateBlueprint } from '../emit/rotate.js';
-import { narrowestEW, latZone } from '../gamedata.js';
+import { needsGroundLoop } from './tech.js';
+import { groundLoop } from './loop.js';
+import { checkGroundLoop } from './loop-check.js';
+import { powerDistance } from '../launch/check.js';
+import { narrowestEW, latZone, widestEW } from '../gamedata.js';
 import { TEMPLATE } from './template.js';
 import { compact, collisions } from './compact.js';
+import { isRestack } from '../rules/restack.js';
 
 const ST = 2104;
 const FRAC = 2314;
@@ -167,7 +173,9 @@ export function arrayPlan(rate, perTower = PER_TOWER, maxLoops = LOOPS.length, l
  *   挨个试，挑份数最少、一样多挑面积小的；都放不下（极地）就照上面放不下的那样给 1 个循环的、notes 里说一声
  * @returns {{str: string, plan: object, buildings: object[], width: number, height: number, tags: Map, notes: string[], rotated: boolean}}
  */
-export function fractionatorArray(rate, { spray = 3, perTower = perTowerOf(spray), title, orient = 'v', maxWidth = null, maxHeight = null, maxAspect = null, zone = null } = {}) {
+export function fractionatorArray(rate, options = {}) {
+  if (needsGroundLoop(options)) return groundLoop(rate, options, SPRAY[options.spray ?? 0].p);
+  let { spray = 3, perTower = perTowerOf(spray), title, orient = 'v', maxWidth = null, maxHeight = null, maxAspect = null, zone = null } = options;
   const z = zone == null ? null : typeof zone === 'object' ? zone : latZone(zone);
   if (z) {
     maxWidth = Math.min(maxWidth ?? Infinity, z.cells);
@@ -404,7 +412,7 @@ function buildArray(plan, { spray, perTower, title, orient }) {
   return { str: toStr(bp), bp, plan, buildings: kept, tags, width, height, fracs, notes, spray, rotated };
 }
 
-const NAMES = { [FRAC]: '分馏塔', [PILER]: '自动集装机', [COATER]: '喷涂机', [SPLIT]: '四向分流器', [ST]: '物流站', [TESLA]: '电力感应塔' };
+const NAMES = { 2103: '物流站', 2401: '全息信标', 2212: '卫星配电站', [FRAC]: '分馏塔', [PILER]: '自动集装机', [COATER]: '喷涂机', [SPLIT]: '四向分流器', [ST]: '物流站', [TESLA]: '电力感应塔' };
 
 /**
  * 分馏阵列的独立检查：索引和链接、带子不重格、每座分馏塔前后都接着带子、
@@ -414,7 +422,7 @@ const NAMES = { [FRAC]: '分馏塔', [PILER]: '自动集装机', [COATER]: '喷�
  * zone（建设纬度，gamedata.js 的 latZone）：图高、宽不超过那一片的纬度带；放得进时碰撞再按那一片最窄的格查（取两者窄的）。
  * stats.collisions：{ equator 赤道上撞几对, narrow 最窄纬度多撞几对, ew 最窄的东西向格宽 }
  */
-export function checkArray(str, { zone = null } = {}) {
+export function checkArray(str, { zone = null, power = null } = {}) {
   const bp = fromStr(str.trim());
   const B = bp.buildings;
   const errors = [];
@@ -427,7 +435,7 @@ export function checkArray(str, { zone = null } = {}) {
   const W = bp.dragBoxSize.x, Hh = bp.dragBoxSize.y;
   for (const b of B) {
     const p = R(b);
-    if (p.x < 0 || p.y < 0 || p.x >= W || p.y >= Hh) err(`建筑 ${b.index} 在 (${p.x},${p.y})，超出 ${W}×${Hh} 的范围`);
+    if (b.itemId !== 2401 && (p.x < 0 || p.y < 0 || p.x >= W || p.y >= Hh)) err(`建筑 ${b.index} 在 (${p.x},${p.y})，超出 ${W}×${Hh} 的范围`);
   }
   // 带子：同一位置同一高度只能有一节（集装机、分流器前后的两节挤在同一格里，按精确坐标判断）
   const seen = new Map();
@@ -438,6 +446,7 @@ export function checkArray(str, { zone = null } = {}) {
     seen.set(k, b.index);
     if (b.outputObjIdx >= 0) {
       const n = B[b.outputObjIdx];
+      if (!n) continue; // 上面已记越界
       const q = n.localOffset[0];
       const dist = Math.hypot(q.x - o.x, q.y - o.y);
       if (isBelt(n) && dist > 1.5 && Math.abs(q.z - o.z) < 0.5) err(`传送带 ${b.index}→${n.index} 不相邻（${dist.toFixed(2)} 格）`);
@@ -445,13 +454,19 @@ export function checkArray(str, { zone = null } = {}) {
   }
   const fedBy = new Map();
   for (const b of B) if (isBelt(b) && b.inputObjIdx >= 0) (fedBy.get(b.inputObjIdx) ?? fedBy.set(b.inputObjIdx, []).get(b.inputObjIdx)).push(b);
-  const station = B.find((b) => b.itemId === ST);
-  if (!station) err('没有物流站');
+  const restacks = B.filter((b) => isRestack(b, B)); // 反着放的集装分拣器，当集装机用
+  const ground = !B.some((b) => b.itemId === PILER) && !restacks.length;
+  const stations = B.filter((b) => b.itemId === ST || b.itemId === 2103);
+  const station = stations[0];
+  if (stations.length > 1) err('物流站过多');
+  if (ground) checkGroundLoop(B, station, fedBy, err);
+  else if (station?.itemId !== ST) err('没有物流站');
   for (const f of B.filter((b) => b.itemId === FRAC)) {
     const ins = B.filter((b) => isBelt(b) && b.outputObjIdx === f.index);
     const outs = fedBy.get(f.index) ?? [];
     if (ins.length !== 1) err(`分馏塔 ${f.index} 有 ${ins.length} 条进料带`);
     if (!outs.some((b) => b.inputFromSlot === 2)) err(`分馏塔 ${f.index} 的直通口（2 号）没接带子，氢会堵住`);
+    if (ground) continue; // 已逐塔追到站口或带尾
     // 重氢顺着带子能流回物流站
     let b = outs.find((x) => x.inputFromSlot === 0);
     if (!b) { err(`分馏塔 ${f.index} 的产物口（0 号）没接带子`); continue; }
@@ -469,11 +484,15 @@ export function checkArray(str, { zone = null } = {}) {
     }
     if (!ok) err(`分馏塔 ${f.index} 出来的重氢流不回物流站`);
   }
-  // 供电
-  const reach = powerReach('tesla');
-  const towers = B.filter((b) => b.itemId === TESLA);
-  const need = B.filter((b) => [FRAC, PILER, COATER, SPLIT, ST].includes(b.itemId));
-  const d2 = (a, b) => (R(a).x - R(b).x) ** 2 + (R(a).y - R(b).y) ** 2;
+  // 供电。明确选了不放供电设施的由玩家接电。
+  const sub = B.some((b) => b.itemId === 2212);
+  const reach = powerReach(sub ? 'substation' : 'tesla');
+  const towers = B.filter((b) => b.itemId === (sub ? 2212 : TESLA));
+  const need = power === '' ? [] : [...B.filter((b) => [FRAC, PILER, COATER, SPLIT, ST, 2103, 2401].includes(b.itemId)), ...restacks];
+  const ex = ground && zone ? widestEW(zone, Hh) : 1;
+  // 旧模板按赤道校验。网页「高纬度」承诺从赤道到高纬都能用，另查跨纬度带后格子变宽的情形。
+  const dist = powerDistance(bp, zone?.free ? zone : null);
+  const d2 = (a, b) => ground ? ((R(a).x - R(b).x) * ex) ** 2 + (R(a).y - R(b).y) ** 2 : dist(R(a), R(b)) ** 2;
   for (const b of need) if (!towers.some((t) => d2(t, b) <= reach.cover ** 2)) err(`建筑 ${b.index}（${NAMES[b.itemId]}）不在供电范围内`);
   if (towers.length) {
     const seenT = new Set([towers[0].index]);
@@ -482,7 +501,7 @@ export function checkArray(str, { zone = null } = {}) {
       const a = st.pop();
       for (const t of towers) if (!seenT.has(t.index) && d2(a, t) <= reach.link ** 2) { seenT.add(t.index); st.push(t); }
     }
-    if (seenT.size < towers.length) warnings.push('电力感应塔没有连成一张网');
+    if (seenT.size < towers.length) (ground ? err : (m) => warnings.push(m))('电力感应塔没有连成一张网');
   }
   // 建设纬度：图高、宽放得进那一片的纬度带
   const z = zone == null ? null : typeof zone === 'object' ? zone : latZone(zone);
@@ -490,6 +509,7 @@ export function checkArray(str, { zone = null } = {}) {
   if (z && W > z.cells) err(`图宽 ${W} 格，「建设纬度」${z.name}一圈只有 ${z.cells} 格`);
   // 碰撞：赤道上（东西向格宽 1）一遍，这张图能贴到的最窄纬度一遍（不封顶的那两档：那一片里这么高的图能贴到的最窄，gamedata.js 的 freeZone）
   const ew = z?.free ? Math.max(z.ew, narrowestEW(Hh)) : z && Hh <= z.rows ? Math.min(narrowestEW(Hh), z.ew) : narrowestEW(Hh);
+  checkMonitors(bp, err, { ...monitorScale(bp, 0, z), ew });
   const what = (b) => {
     const o = b.localOffset[0];
     return `${isBelt(b) ? '传送带' : NAMES[b.itemId] ?? b.itemId} ${b.index}（${+o.x.toFixed(2)},${+o.y.toFixed(2)}${isBelt(b) && o.z > 0.25 ? `，高 ${+o.z.toFixed(2)} 层` : ''}）`;
@@ -504,7 +524,7 @@ export function checkArray(str, { zone = null } = {}) {
     ok: !errors.length,
     errors,
     warnings,
-    stats: { width: W, height: Hh, buildings: B.length, fractionators: B.filter((b) => b.itemId === FRAC).length, belts: B.filter(isBelt).length, power: towers.length, collisions: { equator: atEquator.length, narrow: offEquator.length, ew } },
+    stats: { width: W, height: Hh, buildings: B.length, monitors: B.filter((b) => b.itemId === 2030).length, fractionators: B.filter((b) => b.itemId === FRAC).length, belts: B.filter(isBelt).length, power: towers.length, collisions: { equator: atEquator.length, narrow: offEquator.length, ew } },
   };
 }
 
@@ -559,8 +579,10 @@ export function arrayModel(result) {
   for (const h of B.filter((b) => isBelt(b) && (preds.get(b.index) ?? 0) !== 1)) {
     const cells = [];
     let c = h;
+    let outPort = false;
     while (c && isBelt(c) && !used.has(c.index)) {
       used.add(c.index);
+      outPort = c.outputObjIdx < 0 && c.parameters?.iconId === D;
       const p = cellOf(c);
       if (!cells.length || cells.at(-1)[0] !== p[0] || cells.at(-1)[1] !== p[1] || cells.at(-1)[2] !== p[2]) cells.push(p);
       const n = c.outputObjIdx >= 0 ? B[c.outputObjIdx] : null;
@@ -570,7 +592,7 @@ export function arrayModel(result) {
       }
       c = n;
     }
-    if (cells.length) routes.push({ itemId: item.get(h.index), cells, inPort: false, outPort: false });
+    if (cells.length) routes.push({ itemId: item.get(h.index), cells, inPort: h.inputObjIdx < 0 && !!h.parameters?.iconId, outPort });
   }
   const loopLetter = (b) => tags.get(b.index) ?? '';
   const fr = B.filter((b) => b.itemId === FRAC);
@@ -585,8 +607,10 @@ export function arrayModel(result) {
     groups: fs.map((f) => ({ id: `f${f.index}`, letter: loopLetter(f), item: '重氢', factory: '分馏塔', kind: 'fractionator', count: 1, centers: [P(f).x], below: 1, above: 1, yaw: yaw(f) })),
   }));
   const devices = B.filter((b) => [PILER, COATER, SPLIT].includes(b.itemId)).map((b) => ({ x: P(b).x, y: P(b).y, kind: { [PILER]: 'piler', [COATER]: 'coater', [SPLIT]: 'splitter' }[b.itemId], yaw: yaw(b) }));
-  const reach = powerReach('tesla');
-  const st = B.find((b) => b.itemId === ST);
+  for (const s of B) if (isRestack(s, B)) devices.push({ ...P(B[s.outputObjIdx]), kind: 'restack', px: P(B[s.inputObjIdx]).x, py: P(B[s.inputObjIdx]).y });
+  const power = result.power ?? 'tesla';
+  const node = POWER[power];
+  const st = B.find((b) => b.itemId === ST || b.itemId === 2103);
   const n = result.fracs * result.plan.perTower;
   return {
     width: turned ? result.height : result.width,
@@ -594,11 +618,11 @@ export function arrayModel(result) {
     rotated: turned,
     origin: { x: 0, y: 0 },
     rows,
-    items: { [H]: { name: '氢', letter: 'h', rate: n }, [D]: { name: '重氢', letter: 'd', rate: n }, ...(result.spray ? { [proId]: { name: SPRAY[result.spray].name, letter: 'p', rate: 0 } } : {}) },
+    items: { [H]: { name: '氢', letter: 'h', rate: n }, [D]: { name: '重氢', letter: 'd', rate: n }, ...(result.spray ? { [proId]: { name: SPRAY[result.spray].name, letter: 'p', rate: result.proPerMin ?? 0 } } : {}) },
     segments: [],
     legs: [],
     sorters: [],
-    power: { name: POWER.tesla.name, size: 1, cover: reach.cover, nodes: B.filter((b) => b.itemId === TESLA).map((b) => P(b)) },
+    power: node ? { name: node.name, size: node.size, cover: powerReach(power).cover, nodes: B.filter((b) => b.itemId === node.itemId).map((b) => P(b)) } : null,
     stations: st ? [P(st)] : [],
     stubs: [],
     routes,

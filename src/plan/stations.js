@@ -59,6 +59,36 @@ export function obstacles(L) {
   return { solid, ground, belts, real, projection, sprayGuard: g, gapNear, proHold };
 }
 
+/** 喷涂、集装和供电定好后的障碍。跨线接西边和中间过线、共享翘曲器都要绕开。半层的坡挡上面一整层。 */
+export function fixedObstacles(L, top, releaseSpray = false) {
+  const O = obstacles(L);
+  // 喷涂已定，翘曲器可以用没用上的预留口和空当，下面仍挡住实铺的带和喷涂机。
+  if (releaseSpray) O.belts = O.real;
+  const solid = (x, y) => O.solid.add(key(x, y));
+  for (const st of L.stations || []) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) solid(st.x + dx, st.y + dy);
+  for (const pl of L.proLines || []) for (const [x, y, z] of pl.cells) O.belts.add(cell(x, y, z));
+  for (const c of L.coaters || []) {
+    const dx = Math.sign(c.x - c.ix);
+    const dy = Math.sign(c.y - c.iy);
+    const z0 = c.z ?? 0;
+    for (const k of [-1, 0, 1]) for (let z = Math.floor(z0); z <= z0 + 2; z++) O.belts.add(cell(c.x + k * dx, c.y + k * dy, z));
+  }
+  for (const q of L.pilers || []) for (const k of [-1, 0, 1]) solid(q.x + k * q.dx, q.y + k * q.dy);
+  if (L.power?.nodes?.length) {
+    const id = L.power.itemId;
+    const r = diskReach(zoneEw(L) ?? 1);
+    for (const n of L.power.nodes) {
+      for (const [x, y] of powerCells(id, n.x, n.y)) solid(x, y);
+      if (id === 2212) for (let z = 1; z <= top; z++) if (inDiskBand(z)) for (let dx = -r.x; dx <= r.x; dx++) for (let dy = -r.y; dy <= r.y; dy++) O.belts.add(cell(n.x + dx, n.y + dy, z));
+    }
+  }
+  for (const k of [...O.belts]) {
+    const [x, y, z] = k.split(',').map(Number);
+    if (!Number.isInteger(z)) O.belts.add(cell(x, y, Math.ceil(z)));
+  }
+  return O;
+}
+
 // 在有界网格上找一条接线：地面优先，升降昂贵，每拐一次弯多付 TURN 格的代价（走线成直路，不在空地里蛇行）。水平走一步高度不变，
 // 升降都是原地竖直的一节，只在直行的格子里做：竖直走过之后，下一步水平方向必须和进这一格时相同（endDir 是终点之后链继续走的方向），
 // 不一边转弯一边升降，也不在升降的那一格掉头（会拧成麻花，game-rules 第 11 条）。
@@ -1859,3 +1889,76 @@ const portStub = (st, slot) => {
   const q = STATION_PORTS.find((x) => x.slot === slot);
   return [0, 1, 2].map((d) => [st.x + q.dx + q.nx * d, st.y + q.dy + q.ny * d, 0]);
 };
+
+/**
+ * 共享一格。只改站的物品、站口，另铺带子，不动已经排好的产线，也不扩框。
+ * 有翘曲器的站都能转送（StationComponent.UpdateOutputSlots 的第 6 项）；每次从已通的一侧往外接，
+ * 所以不会成环。没有可走的路才再开一格。跨线在拼完以后每块各接一次，extra 是后来加的过线带。
+ */
+export function linkWarpers(source, extra = [], offset = 0) {
+  const stations = source.stations.map((s) => ({ ...s, items: s.items.slice(), ports: s.ports.slice() }));
+  const L = { ...source, stations, warperLinks: [], warperNotes: [] };
+  const top = L.noLift ? 0 : 6;
+  const W = L.width - (L.origin?.x ?? 0), H = L.height - (L.origin?.y ?? 0);
+  const O = fixedObstacles(L, top, true);
+  for (const c of extra) O.belts.add(cell(...c));
+  O.grid = obstacleGrid(O, W, H, top);
+  const ports = stations.map((st, k) => {
+    const free = [];
+    for (const q of STATION_PORTS) {
+      if (st.ports.some((p) => p.slot === q.slot)) continue;
+      const stub = portStub(st, q.slot);
+      if (stub.some(([x, y, z]) => x < 0 || y < 0 || x >= W || y >= H || O.belts.has(cell(x, y, z)) || O.ground.has(key(x, y)))) continue;
+      if (O.solid.has(key(...stub[2]))) continue;
+      free.push({ k, slot: q.slot, stub, dir: dirIndex(q.nx, q.ny) });
+    }
+    return free;
+  });
+  // 原料或成品本身就是翘曲器时，从已有的专用槽出，不重复放格，也不把成品的进料格当出料格。
+  const fed = new Set(stations.flatMap((st, k) => st.items.some((it) => realItem(it.itemId) === WARPER) ? [k] : []));
+  const open = (p) => !O.belts.has(cell(...p.stub[2]));
+  const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+  while (fed.size < stations.length) {
+    const from = [], to = [];
+    for (const [k, ps] of ports.entries()) (fed.has(k) ? from : to).push(...ps.filter(open));
+    const pairs = [];
+    for (const a of from) for (const b of to) pairs.push({ a, b, d: dist(a.stub[2], b.stub[2]) });
+    pairs.sort((p, q) => p.d - q.d);
+    let best = null;
+    for (const { a, b, d } of pairs) {
+      if (best && d >= best.cost) break;
+      const r = pathfind(a.stub[2], b.stub[2], O, W, H, top, a.dir, null, b.dir ^ 1, best?.cost ?? Infinity, true);
+      if (r && r !== CUT && (!best || r.cost < best.cost)) best = { a, b, cost: r.cost, cells: [a.stub[0], a.stub[1], ...r.cells, b.stub[1], b.stub[0]] };
+    }
+    if (!best) {
+      // 挑有空货格、可用口多的站。口数相同时，优先选离其余站近的。
+      const homes = [];
+      for (const [k, st] of stations.entries()) if (!fed.has(k) && st.items.length < STATION_SLOTS) {
+        const d = stations.reduce((s, q) => s + Math.abs(st.x - q.x) + Math.abs(st.y - q.y), 0);
+        homes.push({ k, n: ports[k].filter(open).length, d });
+      }
+      homes.sort((a, b) => b.n - a.n || a.d - b.d);
+      if (!homes.length) break;
+      const k = homes[0].k;
+      stations[k].items.push({ itemId: WARPER, role: 'warper' });
+      fed.add(k);
+      continue;
+    }
+    const { a, b, cells } = best;
+    for (const c of cells) {
+      O.belts.add(cell(...c));
+      gridSet(O.grid, O.grid.belts, cell(...c), 1);
+    }
+    stations[a.k].ports.push({ slot: a.slot, itemId: WARPER, dir: 'out', warper: true });
+    stations[b.k].ports.push({ slot: b.slot, itemId: WARPER, dir: 'in', warper: true });
+    L.warperLinks.push({ from: { k: a.k, slot: a.slot }, to: { k: b.k, slot: b.slot }, cells });
+    L.belts += cells.length;
+    L.airBelts += cells.filter((c) => c[2] > 0).length;
+    fed.add(b.k);
+  }
+  for (const k of stations.keys()) if (!fed.has(k)) {
+    (L.missingWarpers ??= []).push(k);
+    L.warperNotes.push(`物流站 ${offset + k + 1} 接不上翘曲器带，也没有空格存翘曲器。`);
+  }
+  return L;
+}

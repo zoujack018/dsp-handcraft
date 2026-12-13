@@ -243,7 +243,7 @@ const iconOf = (zhName) => {
 // 一张表每行的图标（分组行是 null）；没有一行有图标就整张不留位
 const tipIcons = (zhTable, t) => {
   if (!zhTable || zhTable.rows.length !== t.rows.length) return null;
-  const icons = zhTable.rows.map((r) => (isMark(r) ? null : iconOf(unlink(r[0]))));
+  const icons = zhTable.rows.map((r) => (isMark(r) ? null : iconOf(r[0])));
   return icons.some(Boolean) ? icons : null;
 };
 const iconHtml = (icons, j, up) => (!icons ? '' : icons[j] ? `<img class="ic" src="${up}icons/${icons[j]}.png" alt="" width="18" height="18" loading="lazy">` : '<i class="ic"></i>');
@@ -305,6 +305,39 @@ const tableHtml = (t, icons, up) => (tableKind(t) === 'list' ? listHtml(t, icons
 // latitude：同一张蓝图里东西隔 7 格的两座化工厂，赤道上放得下，到了高纬度格子变窄、建筑不变，撞上。
 // text：[赤道那行, 高纬度那行, 隔几格, 放得下, 撞上]
 const FIGS = {
+  // 俯视图。小圆是同一堆矿点，单位米，机身在 (0, 0)，扇形朝上。样例和范围见 game-rules 第 93 条。
+  'miner-fan': ([keep, outside, bury]) => {
+    const veins = [
+      [0, 6.67], [-0.15, 4.57], [-1.95, 5.9], [-0.38, 2.49], [2.08, 6.99], [1.58, 3.26],
+      [-2.15, 3.96], [3.02, 4.78], [-1.49, 7.95], [-4.05, 5.76], [4.14, 6.63], [0.79, 8.65],
+      [-3.19, 2.13], [5.11, 4.54], [-2.78, 9.6], [1.75, 1.16], [-5.15, 1.37], [6.72, 5.9],
+      [-3.96, 11.34], [-2.26, 0.25], [-6.14, 5.91], [-4.86, 3.45], [7.04, 7.97],
+    ];
+    const scale = 16, r = 7.75 * scale, edge = 0.73, offset = 1.2;
+    const dx = (r * Math.sqrt(1 - edge * edge)).toFixed(2);
+    const dy = (r * edge).toFixed(2);
+    const points = veins.map(([x, y]) => {
+      const d = Math.hypot(x, y - offset);
+      const covered = d <= 7.75 && y - offset >= d * edge;
+      return `<circle cx="${(x * scale).toFixed(1)}" cy="${(-y * scale).toFixed(1)}" r="${covered ? 6 : 4.5}" fill="${covered ? 'var(--accent)' : 'var(--line-3)'}" stroke="var(--bg)" stroke-width="1.5"/>`;
+    }).join('');
+    return [
+      '<svg viewBox="0 0 360 220" width="360" height="220">',
+      '<g transform="translate(106 196)">',
+      `<path d="M0 -${offset * scale}l-${dx} -${dy}a${r} ${r} 0 0 1 ${2 * dx} 0Z" fill="var(--accent)" fill-opacity=".09" stroke="var(--accent)" stroke-width="1.25"/>`,
+      points,
+      '<rect x="-17" y="-17" width="34" height="34" rx="5" class="bld"/>',
+      '<circle r="9" fill="var(--bad)"/><path d="M-4 -4l8 8m0 -8l-8 8" stroke="white" stroke-width="2"/>',
+      '</g>',
+      '<path d="M151 61L187 24H229" fill="none" stroke="var(--accent)"/>',
+      '<path d="M219 102H229" class="dimln"/>',
+      '<path d="M117 196H229" stroke="var(--bad)"/>',
+      `<text x="235" y="29">${esc(keep)}</text>`,
+      `<text x="235" y="107">${esc(outside)}</text>`,
+      `<text x="235" y="201" class="bad">${esc(bury)}</text>`,
+      '</svg>',
+    ].join('');
+  },
   latitude: (t) => {
     const W = 360, E = 24, B = 6.6 * E; // 图宽；赤道一格 24 像素；建筑东西宽 6.6 格（手机上也不缩太小）
     const row = (top, w, x0, label, status, bad) => {

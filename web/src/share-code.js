@@ -226,14 +226,14 @@ const TIER_FIELDS = [
   ['labstack', [3, 5, 7, 9, 11, 13, 15], (v) => `labstack${v}`], // 两位数也不怕截断：截掉个位剩下的 1 不是认的值
 ];
 /** 不带值的设置词 */
-const BARE = ['fine', 'highlat', 'withwarper', 'nobeacon', 'anneal', 'norare', 'rust', 'autosorter', 'fixedsorter'];
+const BARE = ['fine', 'highlat', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'norare', 'rust', 'autosorter', 'fixedsorter'];
 /**
  * 目标以后的各段，按要紧程度排（链接从尾巴断，先丢不要紧的），每段最多一次。
  * 读的时候不认识的段跳过、接着读后面的（以后加了新设置，老页面读新链接只是少这一项）；先后不对、重复的也跳过
  */
 export const SHARE_KEYS = [
   'grid', 'tech', ...T2.machineWords, 'belt', ...TIER_FIELDS.map(([k]) => k),
-  'spray', 'fine', 'highlat', 'aspect', 'withwarper', 'nobeacon', 'anneal', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
+  'spray', 'fine', 'highlat', 'aspect', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
   'supply', 'alt',
 ];
 const RANK = new Map(SHARE_KEYS.map((k, i) => [k, i]));
@@ -277,7 +277,7 @@ function cleanGen(plan) {
   else if (plan.tower === true) g.layout = plan.full === true || plan.full === '1' ? 'fulltower' : 'tower';
   if (['normal', 'fine'].includes(plan.effort)) g.effort = plan.effort;
   if (['equator', 'high'].includes(plan.lat)) g.lat = plan.lat;
-  if (['0', '1'].includes(String(plan.warper))) g.warper = String(plan.warper);
+  if (['0', '1', 'shared'].includes(String(plan.warper))) g.warper = String(plan.warper);
   if (['0', '1'].includes(String(plan.beacon))) g.beacon = String(plan.beacon);
   if (['template', 'anneal'].includes(plan.fracengine)) g.fracengine = plan.fracengine;
   if (plan.aspect != null) {
@@ -337,6 +337,7 @@ function encodeV2(c, g) {
   if (g.lat === 'high') segs.push('highlat');
   if (g.aspect) segs.push(`${g.aspect}aspect`);
   if (g.warper === '1') segs.push('withwarper');
+  if (g.warper === 'shared') segs.push('sharedwarper');
   if (g.beacon === '0') segs.push('nobeacon');
   if (g.fracengine === 'anneal') segs.push('anneal');
   if (g.lumino != null && g.lumino !== G.lumino) segs.push(`${Math.round(g.lumino * 100)}pctsun`);
@@ -494,7 +495,7 @@ function decodeV2(code) {
   plan.effort = got.fine ? 'fine' : G.effort;
   plan.lat = got.highlat ? 'high' : G.lat;
   plan.aspect = got.aspect ?? G.aspect;
-  plan.warper = got.withwarper ? '1' : G.warper;
+  plan.warper = got.withwarper ? '1' : got.sharedwarper ? 'shared' : G.warper;
   plan.beacon = got.nobeacon ? '0' : G.beacon;
   plan.fracengine = got.anneal ? 'anneal' : G.fracengine;
   plan.lumino = got.lumino ?? G.lumino;

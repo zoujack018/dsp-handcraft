@@ -1,15 +1,26 @@
 // 弹射器阵列、发射井阵列共用：传送带 / 分拣器 / 物流站的编号、喷增产剂的倍数、选项整理、贪心放供电、外框上限、出建筑记录。
+import { SORTER_SPEED } from '../rules/sorter.js';
 import { stationSettings } from '../rules/station.js';
-import { latZone } from '../gamedata.js';
+import { latZone, widestEW } from '../gamedata.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { SPRAY } from './specs.js';
 
 export const SUB = 2212;
 export const TESLA = 2201;
 export const COATER = 2313;
+export const COATER_X = 6; // 喷涂机骑在站口那条带的 x=6 上（背后那格 x=5：再近的话，离开赤道东西向变窄，那节增产剂带碰站身）
+export const PRO_SLOT = 8; // 增产剂从站南面东边的口出
+/** 增产剂带：站南面 8 号口往南两节，拐东到 x=5，往北坡上去（每格半层）到喷涂机背后那格上方第 1 层断头 */
+export const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];
 export const WARPER = 1210;
 export const BELTS = { 1: { id: 2001, model: 35, perMin: 360, name: '传送带' }, 2: { id: 2002, model: 36, perMin: 720, name: '高速传送带' }, 3: { id: 2003, model: 37, perMin: 1800, name: '极速传送带' } };
 export const SORTER_MODEL = { 2011: 41, 2012: 42, 2013: 43, 2014: 483 };
+// 阵列只用分拣器取料，低一级够用才降，不计集装出带的加成。
+export function feedSorter(o, length, perMin) {
+  const id = o.sorter;
+  return o.autoSorter && id > 2011 && SORTER_SPEED[id - 1][length] >= perMin - 1e-9 ? id - 1 : id;
+}
+
 export const STATION_ID = { ils: 2104, pls: 2103 };
 export const PRO = [null, 1141, 1142, 1143]; // 增产剂 Mk.I~III
 export const SPRAYS = [0, 12, 24, 60]; // 一个增产剂喷几次
@@ -22,11 +33,19 @@ export function optionsOf(defaults, o) {
   x.spray = Math.max(0, Math.min(3, Math.floor(Number(x.spray)) || 0));
   x.belt = BELTS[x.belt] ? Number(x.belt) : 3;
   x.sorter = SORTER_MODEL[x.sorter] ? Number(x.sorter) : 2013;
-  x.station = x.station === 'pls' ? 'pls' : 'ils';
-  x.pile = Math.max(1, Math.min(4, Math.floor(Number(x.pile)) || 1));
+  x.station = x.station === '' ? '' : x.station === 'pls' ? 'pls' : 'ils';
+  // 不接站时上次选的站出货层数仍在页面设置里，外接的带子只按单层收料。
+  x.pile = !x.station ? 1 : Math.max(1, Math.min(4, Math.floor(Number(x.pile)) || 1));
   x.power = ['substation', 'tesla'].includes(x.power) ? x.power : '';
   x.warper = !!x.warper && x.station === 'ils';
   return x;
+}
+
+// 站口改为外接时用带头的游戏图标认料，图纸和独检也能直接读出来。
+export function beltNotes(copies) {
+  const notes = ['按图标接传送带。'];
+  if (copies > 1) notes.unshift(`要贴 ${copies} 张`);
+  return notes;
 }
 
 export const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
@@ -127,6 +146,18 @@ export function greedy(targets, cands, init, cover, link) {
   return chosen();
 }
 
+// 拆到只剩一台时，外接带和喷涂段可能比机身长很多。短边补空白，仍要过实际宽高上限。
+export function singleExtent(e, o, n) {
+  if (n === 1 && !o.station && o.maxAspect) {
+    e.height = Math.max(e.height, Math.ceil(e.width / o.maxAspect));
+    e.width = Math.max(e.width, Math.ceil(e.height / o.maxAspect));
+  }
+  return e;
+}
+
+/** 一排排机器至少占这么高时，能贴到的最宽的格（赤道的几倍）：图越高能贴的纬度带越少，供电不用照贴不到的地方排 */
+export const widestFor = (zone, pts) => (zone ? widestEW(zone, Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y)) + 1) : 1);
+
 /** 宽、长、长宽比上限 */
 export const fits = (e, o) =>
   (o.maxWidth == null || e.width <= o.maxWidth) && (o.maxHeight == null || e.height <= o.maxHeight) && (o.maxAspect == null || Math.max(e.width, e.height) / Math.min(e.width, e.height) <= o.maxAspect + 1e-9);
@@ -167,6 +198,7 @@ export function records(o) {
   });
   // 物流站：模板同排产线出的站
   const station = (item, port, proSlot) => {
+    if (!o.station) return null;
     const stId = STATION_ID[o.station];
     const stTpl = Object.values(buildingsData.buildings).find((b) => b.itemId === stId);
     const st = add(base(stId, stTpl.modelIndex, 0, 0));
@@ -186,7 +218,7 @@ export function records(o) {
   };
   const belt = BELTS[o.belt];
   const HEAD = (dx, dy) => (dx > 0 ? 90 : dx < 0 ? 270 : dy > 0 ? 0 : 180);
-  const chain = (st, path, slot) => {
+  const chain = (st, path, slot, item) => {
     const list = path.map(([x, y, z]) => {
       const b = add(base(belt.id, belt.model, x, y, 0, z));
       Object.assign(b, { outputToSlot: 1, inputToSlot: 1 });
@@ -200,10 +232,18 @@ export function records(o) {
       if (i + 1 < list.length) b.outputObjIdx = list[i + 1].index;
       if (i > 0) b.inputObjIdx = list[i - 1].index;
     });
-    Object.assign(list[0], { inputObjIdx: st.index, inputFromSlot: slot });
+    if (st) Object.assign(list[0], { inputObjIdx: st.index, inputFromSlot: slot });
+    else list[0].parameters = { iconId: item, count: 0 };
     return list;
   };
-  return { B, add, base, station, chain };
+  // 出站和外接都从同一格起。喷涂机前后两格要留给主带，增产剂从背后上方接入。
+  function spray(st) {
+    if (!o.spray) return;
+    chain(st, PRO_PATH, PRO_SLOT, PRO[o.spray]);
+    const c = add(base(COATER, 120, COATER_X, 0, 90));
+    Object.assign(c, { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 });
+  }
+  return { B, add, base, station, chain, spray };
 }
 
 /** 四向分流器（模型 38）：朝向 0 时北 0、东 1、南 2、西 3 号口 */
@@ -271,7 +311,8 @@ export function network({ B, add, base }, belt) {
       if (!pts.length) return;
       const last = pts.at(-1);
       const list = run(pts, to ? HEAD(to.at[0] - last[0], to.at[1] - last[1]) : null);
-      if (from) outOf(list, from.obj, from.slot);
+      if (from?.obj) outOf(list, from.obj, from.slot);
+      else if (from?.item) list[0].parameters = { iconId: from.item, count: 0 };
       if (to) into(list, to.obj, to.inSlot);
       pts = [];
     };

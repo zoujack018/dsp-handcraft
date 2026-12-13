@@ -205,9 +205,14 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .help { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-3); border: 1px solid currentColor; border-radius: 50%; cursor: help; }
 .help:hover, .help:focus-visible { color: var(--text); outline: none; }
 .help:hover::after, .help:focus::after { content: attr(aria-label); position: absolute; top: 24px; left: 0; right: 0; z-index: 20; padding: 8px 10px; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--text); text-align: left; white-space: pre-line; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
+/* 说明朝上，长译文也不挡住信标开关。 */
+#beacon-field .help::after { top: auto; bottom: calc(100% + 4px); border-radius: 0; box-shadow: none; }
 /* 「Rust 加速」排在左栏倒数第二（下面只有「蓝图长宽比」，一塔一物时那项藏起、它就是最后一项）：桌面上左栏是一屏高、自己滚的一栏，说明往下开会露不全，往上开（盖住上面那项） */
 @media (min-width: 861px) { #rust-field .help:hover::after, #rust-field .help:focus::after { top: auto; bottom: calc(100% + 4px); } }
 .seg:disabled .opts { opacity: 0.45; }
+html:not(:lang(zh)) #warper-field label > span { padding: 0 2px; }
+#warper-field input:disabled { cursor: not-allowed; }
+#warper-field input:disabled + span { opacity: 0.45; }
 .seg.wrap .opts { flex-wrap: wrap; }
 .seg.wrap label { flex: 1 1 30%; }
 .seg:disabled label > input[type="radio"], .seg:disabled label > input[type="checkbox"] { cursor: not-allowed; }
@@ -347,6 +352,12 @@ body:not(.tower-mode) #full-field { display: none; } /* 「满载模式」只有
 .st-role.r0 { background: #5b6c80; }
 .st-role:hover:not(:disabled) { filter: brightness(1.12); }
 .st-role:disabled { cursor: default; opacity: 0.7; }
+/* 外语字长：小窗、按钮放宽，物品名不和站口那行字挤 */
+html:not(:lang(zh)) .station-info { width: min(310px, calc(100% - 20px)); }
+html:not(:lang(zh)) .st-row { grid-template-columns: 30px minmax(0, 1fr) 92px; }
+html:not(:lang(zh)) .st-name { flex-wrap: wrap; column-gap: 5px; row-gap: 0; }
+html:not(:lang(zh)) .st-name small { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; }
+html:not(:lang(zh)) .st-set-row { grid-template-columns: 112px minmax(0, 1fr) 46px; }
 .st-row.is-empty { grid-template-columns: 30px minmax(0, 1fr); color: #6f8aa8; }
 .st-hole { display: block; width: 26px; height: 26px; margin: 2px; border-radius: 50%; background: #2a4a6c; }
 .st-empty { text-align: center; font-size: 13px; letter-spacing: 0.2em; }
@@ -816,8 +827,8 @@ dialog::backdrop { background: rgb(8 8 10 / 0.6); }
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">
 /* 语言提示条（#lang-hint），深色（html 打头：比后面浅色那条具体，不怕先后） */
-html #lang-hint { color: #ededef; background: #2a2a2d; border-color: rgb(255 255 255 / 0.14); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
-html #lang-hint .hint-x { color: #b4b4b8; }
+html :is(#lang-hint, #line-hint) { color: #ededef; background: #2a2a2d; border-color: rgb(255 255 255 / 0.14); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
+html :is(#lang-hint, #line-hint) .hint-x { color: #b4b4b8; }
 :root {
   --cv-paper: #121212; --cv-chrome: #191919; --cv-raised: #232323; --cv-hover: #2c2c2c; --cv-select: #353535; --cv-edge: rgb(255 255 255 / 0.11);
   --cv-ink: #f0f0f0; --cv-ink2: #b5b5b5; --cv-grid1: #232323; --cv-grid2: #313131; --cv-line: #f2f2f2; --cv-fine: #c2c2c2; --cv-arm: #e2e2e2;
@@ -1005,6 +1016,9 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   .gen-app .pill-wrap.open > .pill-menu { position: fixed; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0; width: auto; min-width: 0; max-width: none; max-height: 70dvh; margin: 0; padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgb(15 23 42 / 0.18); translate: none; opacity: 1; z-index: 70; }
   .gen-app .pill-wrap.open > .pill-menu::before { display: none; }
   .gen-app .pill-menu button { min-height: 40px; font-size: 14px; }
+  /* 底部菜单已占满屏宽，出货层数等二级选项只能在当前行下面展开。 */
+  .gen-app .pill-sub.open { flex-wrap: wrap; }
+  .gen-app .pill-sub.open > .pill-submenu { position: static; flex: 0 0 100%; border-radius: 0; box-shadow: none; }
   .gen-app .tech-line:has(.pill-wrap.open) { z-index: 70; }
   html:has(.gen-app .pill-wrap.open) body::after { content: ""; position: fixed; inset: 0; z-index: 55; background: rgb(15 15 16 / 0.3); }
   /* 选目标产物：从底部升起，一行五格 */
@@ -1059,9 +1073,24 @@ html #lang-hint .hint-x { color: #b4b4b8; }
 /* ---------- 语言 ---------- */
 html.i18n-wait body { visibility: hidden; }
 /* 中文入口给没有中文的浏览器的那条语言提示（开头那段脚本放的 #lang-hint）：浅色白底，深色在 dark-css 里；按钮用这一页的强调色 */
-#lang-hint { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
-#lang-hint .hint-go { color: var(--on-accent); background: var(--accent); }
-#lang-hint .hint-x { color: #6b7685; }
+:is(#lang-hint, #line-hint) { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
+:is(#lang-hint, #line-hint) .hint-go { color: var(--on-accent); background: var(--accent); }
+:is(#lang-hint, #line-hint) .hint-x { color: #6b7685; }
+/* 大线建议：跟语言条一样浮在屏幕下方，对着图纸居中，不占图纸的地方；大图、选物品的弹窗盖在它上面。 */
+#line-notice { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#line-hint { position: fixed; z-index: 60; left: 296px; right: 16px; bottom: 24px; width: fit-content; margin: 0 auto; box-sizing: border-box; padding: 10px 10px 10px 16px; font: 13px/18px system-ui, -apple-system, "Segoe UI", sans-serif; border-radius: 10px; animation: line-hint-in 0.22s var(--ease); }
+@keyframes line-hint-in { from { opacity: 0; transform: translateY(8px); } }
+#line-hint strong { display: block; padding-right: 32px; }
+#line-hint div { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 8px; }
+#line-hint b { margin-right: 6px; }
+#line-hint button { flex: none; padding: 6px 12px; font: inherit; font-weight: 600; border: 0; border-radius: 6px; cursor: pointer; }
+#line-hint .hint-x { position: absolute; top: 5px; right: 6px; width: 28px; height: 28px; padding: 0; font-size: 16px; line-height: 1; background: none; }
+#line-hint button:disabled { background: none; color: var(--text-2); cursor: default; }
+@media (max-width: 860px) { #line-hint { left: 16px; } }
+@media (max-width: 640px) {
+  #line-hint { bottom: calc(68px + env(safe-area-inset-bottom)); } /* 底栏 56 */
+  #line-hint div > span { text-wrap: balance; }
+}
 html:not(:lang(zh)) .pill { gap: 5px; padding: 6px 8px; } /* 外语的名字长：顶上一排按钮收紧一点，宽屏上还排得进一行 */
 html:not(:lang(zh)) .sheet-stats > span { padding: 0 9px; }
 html:is([lang="fr"], [lang="ru"]) .sheet-stats > span { padding: 0 5px; } /* 法文、俄文的图纸名和统计更长：统计再收紧；放不下时先截名字（省略号），数字不截 */
@@ -1438,11 +1467,12 @@ window.dsphcFitNav();
       <legend>物流站自备翘曲器</legend>
       <div class="opts">
         <label><input type="radio" name="warper" value="1"><span>每站一格</span></label>
+        <label><input type="radio" name="warper" value="shared"><span>共享一格</span></label>
         <label><input type="radio" name="warper" value="0"><span>不放</span></label>
       </div>
     </fieldset>
     <fieldset class="seg" data-name="beacon" id="beacon-field">
-      <legend>全息信标<span class="help" tabindex="0" role="note" aria-label="在蓝图里放一块牌子，写上产量、原料和用电。">?</span></legend>
+      <legend>全息信标<span class="help" tabindex="0" role="note" aria-label="显示产量、原料和用电。成品带能装流速监测器时，出货达标亮绿，不足亮红。">?</span></legend>
       <div class="opts">
         <label><input type="radio" name="beacon" value="1"><span>开</span></label>
         <label><input type="radio" name="beacon" value="0"><span>关</span></label>
@@ -1464,7 +1494,7 @@ window.dsphcFitNav();
     </div>
     <!-- 搜索交给 Rust 引擎（wasm），默认关：rust/LICENSE 许的网址以外脚本藏起；下载、编译时写「加载中…」，取不到或 60 秒没编好时灰掉、写「加载失败」那行（app.js 的 initRust、rustState、rustFailed） -->
     <fieldset class="seg" id="rust-field">
-      <legend>Rust 加速<span class="help" tabindex="0" role="note" aria-label="使用 Rust 重写底层代码，计算时间可节省 40% 左右。">?</span></legend>
+      <legend>Rust 加速<span class="help" tabindex="0" role="note" aria-label="排图用时少四到五成，线越大省得越多。&#10;第一次打开要下载约 0.6 MB。">?</span></legend>
       <div class="opts">
         <label><input type="radio" name="rust" value="1"><span>开</span></label>
         <label><input type="radio" name="rust" value="0"><span>关</span></label>
@@ -1714,6 +1744,7 @@ window.dsphcFitNav();
     </section>
   </main>
 </div>
+<div id="line-notice" role="status" aria-atomic="true"></div>
 <!-- 手机：底部栏，两页（设置 / 蓝图）和生成蓝图（宽屏不出；gen-phone.js） -->
 <nav class="ph-nav" id="ph-nav" aria-label="页面">
   <button type="button" data-ph="set" aria-current="true"><b>设置</b><small id="ph-set"></small></button>

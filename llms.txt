@@ -30,7 +30,7 @@
 - [Stars and planets](https://dspbp.com/en/tips/stars-planets/index.md): What kinds of stars there are, which are brightest, how big a Dyson sphere can be, where to find silicon, titanium and oil, which planets are windy, and how many collectors fit on a gas giant.
 - [Dark Fog and combat](https://dspbp.com/en/tips/dark-fog/index.md): What each turret hits, how much damage ammo does, how to set up a defense, how the Dark Fog level and threat grow, when drops start and what they are for, and how to make a truce.
 - [Dyson sphere](https://dspbp.com/en/tips/dyson/index.md): How many an Ejector or Vertical Launching Silo fires per minute, why Solar Sails disappear, how much a Ray Receiver makes, and why the game lags.
-- [Metadata and achievements](https://dspbp.com/en/tips/achievements/index.md): How to earn Metadata, check achievement eligibility, unlock power and matrix production achievements, and plan for Dark Fog and timed runs.
+- [Metadata and achievements](https://dspbp.com/en/tips/achievements/index.md): How to earn Metadata, check achievement eligibility, unlock mining and power achievements, and plan when to mine rare veins and lay Foundations.
 - [Using blueprints](https://dspbp.com/en/tips/blueprint-code/index.md): Import a blueprint code, save it and start building. Find out how to place a blueprint with missing buildings, whether you can mirror it and where to paste a Dyson sphere blueprint.
 - [Recipe speed table](https://dspbp.com/en/recipes/index.md): 160 factory recipes. All 160 factory recipes in Dyson Sphere Program: inputs, outputs, recipe time, and output per minute per building for Arc, Plane and Negentropy Smelters, Assembling Machine Mk.I to Re-composing Assembler, Chemical and Quantum Chemical Plants, Matrix and Self-evolution Labs, plus whether proliferator can add extra products.
 
@@ -55,7 +55,7 @@
 - [恒星和行星](https://dspbp.com/tips/stars-planets/index.md)：恒星有哪几种，哪种光度最高，戴森球能造多大，缺硅、钛、原油去哪种星球，哪些星球风大，气态巨星放几台采集器。
 - [黑雾和战斗](https://dspbp.com/tips/dark-fog/index.md)：各种炮塔打什么，弹药伤害多少，怎么搭一套防御，黑雾等级和威胁度怎么涨，材料几级开始掉、有什么用，怎么用通讯器让它休战。
 - [戴森球](https://dspbp.com/tips/dyson/index.md)：弹射器、发射井每分钟打多少，太阳帆为什么消失，射线接收站出多少光子，造了戴森球为什么卡。
-- [元数据和成就](https://dspbp.com/tips/achievements/index.md)：元数据怎么得、哪些存档能拿成就，风电、太阳能、能量枢纽和矩阵产量成就怎么做，黑雾难度和通关计时怎么算。
+- [元数据和成就](https://dspbp.com/tips/achievements/index.md)：元数据怎么得、哪些存档能拿成就，采矿和供电成就怎么做，哪些成就要先通关再采珍奇、铺地基，黑雾难度和通关计时怎么算。
 - [蓝图导入和使用](https://dspbp.com/tips/blueprint-code/index.md)：从网页复制蓝图后，怎么导入游戏、保存和建造。再看缺少建筑时怎么贴、能不能镜像、戴森球蓝图在哪用。
 - [配方速度表](https://dspbp.com/recipes/index.md)：160 个工厂配方。戴森球计划全部 160 个工厂配方：原料、产物、配方时间，以及在电弧、位面、负熵熔炉，制造台 Mk.I 到重组式，化工厂、量子化工厂，研究站、自演化研究站上每台每分钟出多少，能不能喷增产剂增产。
 

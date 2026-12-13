@@ -30,12 +30,15 @@ const push = (m, k, v) => (m.get(k) ?? m.set(k, []).get(k)).push(v);
 // 物流站、分流器是十字形的两块
 const BOX = {
   [FRAC]: [[0, 4.5, 0, 2.25, 4.5, 2.25]],
+  2212: [[0, 3, 0, 1.35, 3, 1.5], [0, 6.5, 0, 3.45, 0.5, 3.45]],
+  2401: [[0, 1.5, 0, 0.25, 1.5, 0.25]],
   [TESLA]: [[0, 2.9, 0, 0.3, 2.9, 0.3]],
   [ST]: [[0, 13, 0, 4, 13, 2.75], [0, 13, 0, 2.75, 13, 4]],
   [PILER]: [[0, 1.26, 0.6, 0.5, 1.26, 0.775], [0, 0.5, 0, 0.5, 0.5, 1.45]],
   [COATER]: [[0, 0.45, 0.15, 0.35, 0.45, 1.75], [0, 1.25, -0.6, 0.35, 1.25, 1]],
   [SPLIT]: [[0, 1.15, 0, 0.625, 1.15, 1.19], [0, 1.15, 0, 1.19, 1.15, 0.625]],
 };
+BOX[2103] = BOX[ST]; // 行星内站和星际站按同一建造盒查
 // 东西向格宽（赤道的几分之几）：一张蓝图要整张落在同一条纬度带里（game-rules 第 41 条），分馏阵列最矮的（1 塔）也有 18 行，
 // 高于 15 行的东西向最窄是赤道的 0.8516（gamedata.js 的 narrowestEW）。压紧时东西向都按这个判，南北向格子不随纬度变（第 26 条）；
 // 出图以后 array.js 的 checkArray 再按这张图自己的行数能到的最窄纬度扫一遍
@@ -44,7 +47,7 @@ const HZ = 1.3333333; // 高度 z 每 1 是多少米
 const BELT_R = 0.23; // 带子：带子点往上 0.2 m、半径 0.23 m 的球
 const TESLA_GAP2 = 12.25; // 电塔之间中心距 < 3.5 m 放不下
 // 水平方向离中心最远多少米（几块盒子的外框；带子是球的半径再加胶囊偏出去的最远 1.2 m，见 beltCapsule）：两座隔得比两个加起来还远就不可能撞（电塔之间按 3.5 m）
-const REACH = { [FRAC]: 2.25, [TESLA]: 0.3, [ST]: 4, [PILER]: 1.45, [COATER]: 1.9, [SPLIT]: 1.19 };
+const REACH = { 2103: 4, 2212: 3.45, 2401: 0.25, [FRAC]: 2.25, [TESLA]: 0.3, [ST]: 4, [PILER]: 1.45, [COATER]: 1.9, [SPLIT]: 1.19 };
 const BELT_REACH = BELT_R + 1.2;
 const reachOf = (b) => (isBelt(b) ? BELT_REACH : REACH[b.itemId] ?? 0);
 const COS = [1, 0, -1, 0];
@@ -164,7 +167,7 @@ function beltCapsule(view, belt) {
 function collide(a, pa, b, pb, view, ew = EW) {
   const ba = isBelt(a), bb = isBelt(b);
   if (ba && bb) return false;
-  if (a.itemId === TESLA && b.itemId === TESLA && ((pa.x - pb.x) * ew) ** 2 * CELL_M * CELL_M + (pa.y - pb.y) ** 2 * CELL_M * CELL_M < TESLA_GAP2) return true;
+  if ((a.itemId === TESLA || a.itemId === 2212) && (b.itemId === TESLA || b.itemId === 2212) && ((pa.x - pb.x) * ew) ** 2 * CELL_M * CELL_M + (pa.y - pb.y) ** 2 * CELL_M * CELL_M < TESLA_GAP2) return true;
   if (ba || bb) {
     const [belt, pt, o, po] = ba ? [a, pa, b, pb] : [b, pb, a, pa];
     if (o.itemId === COATER || linked(view, belt, o, o.itemId === PILER)) return false;

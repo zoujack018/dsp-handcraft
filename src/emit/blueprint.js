@@ -33,6 +33,31 @@ const fresh = (itemId) => {
 const HEADING = { E: 90, W: 270, N: 0, S: 180 };
 const LIFT_SHIFT = 0.0016;
 
+function storagePref(x) {
+  const role = (r) => ([0, 1, 2].includes(r) ? r : null);
+  return x ? { ...(role(x.localRole) != null ? { localRole: x.localRole } : null), ...(role(x.remoteRole) != null ? { remoteRole: x.remoteRole } : null), ...(x.max >= 0 && x.max <= 100000 ? { max: Math.round(x.max) } : null) } : null;
+}
+
+/** 站间翘曲器带。源站从自备货格出，中继站从专用槽（第 6 项）出。输入口由游戏按 needs 匹配，不指定货格。 */
+export function emitWarperLinks(layout, stationB, build, prefs) {
+  for (const [k, st] of layout.stations.entries()) {
+    const i = st.items.findIndex((it) => it.role === 'warper');
+    if (i >= 0) stationB[k].parameters.storage[i] = { itemId: st.items[i].itemId, localRole: 0, remoteRole: 2, max: 1000, ...storagePref(prefs?.warper), lockAmount: 0 };
+  }
+  for (const { from, to, cells } of layout.warperLinks || []) {
+    const a = stationB[from.k], b = stationB[to.k];
+    const idx = layout.stations[from.k].items.findIndex((it) => it.role === 'warper') + 1;
+    a.parameters.slots[from.slot] = { dir: 1, storageIdx: idx || 6 };
+    b.parameters.slots[to.slot] = { dir: 2, storageIdx: 0 };
+    const bs = build(cells);
+    if (!bs.length) continue;
+    bs[0].inputObjIdx = a.index;
+    bs[0].inputFromSlot = from.slot;
+    bs.at(-1).outputObjIdx = b.index;
+    bs.at(-1).outputToSlot = to.slot;
+  }
+}
+
 /**
  * @param graph 生产图
  * @param layout route() 的结果
@@ -90,11 +115,6 @@ export function emitBlueprint(graph, layout, opt = {}) {
   // opt.stationPrefs：玩家在页面上改过、记住下次套用的设置：翘曲器格、增产剂格（{ warper, spray: { localRole, remoteRole, max } }）
   // 和整站设置（station，见 stationSettings）
   const SPRAY_ITEMS = new Set([1141, 1142, 1143]); // 增产剂 Mk.I~III
-  const pref = (k) => {
-    const x = opt.stationPrefs?.[k];
-    const role = (r) => ([0, 1, 2].includes(r) ? r : null);
-    return x ? { ...(role(x.localRole) != null ? { localRole: x.localRole } : null), ...(role(x.remoteRole) != null ? { remoteRole: x.remoteRole } : null), ...(x.max >= 0 && x.max <= 100000 ? { max: Math.round(x.max) } : null) } : null;
-  };
   const stationB = [];
   const stationId = layout.stationType === 'pls' ? 2103 : 2104;
   for (const st of layout.stations || []) {
@@ -106,15 +126,12 @@ export function emitBlueprint(graph, layout, opt = {}) {
     params.storage = params.storage.map(() => ({ itemId: 0, localRole: 0, remoteRole: 0, max: 0, lockAmount: 0 }));
     st.items.forEach((it, i) => {
       // 翘曲器格（左栏「物流站格子」）：本地仓储、星际需求，站自己的运输船用；上限 1000
-      if (it.role === 'warper') {
-        params.storage[i] = { itemId: it.itemId, localRole: 0, remoteRole: 2, max: 1000, ...pref('warper'), lockAmount: 0 };
-        return;
-      }
+      if (it.role === 'warper') return; // emitWarperLinks
       const role = it.role === 'supply' ? 1 : 2;
       // 喷涂用的增产剂（需求）上限 1000，别的物品 5000
       const spray = role === 2 && SPRAY_ITEMS.has(realItem(it.itemId));
       const max = spray ? 1000 : 5000;
-      params.storage[i] = { itemId: realItem(it.itemId), localRole: role, remoteRole: role, max, ...(spray ? pref('spray') : null), lockAmount: 0 };
+      params.storage[i] = { itemId: realItem(it.itemId), localRole: role, remoteRole: role, max, ...(spray ? storagePref(opt.stationPrefs?.spray) : null), lockAmount: 0 };
     });
     params.slots = params.slots.map(() => ({ dir: 0, storageIdx: 0 }));
     for (const p of st.ports) params.slots[p.slot] = { dir: p.dir === 'out' ? 1 : 2, storageIdx: st.items.findIndex((it) => realItem(it.itemId) === realItem(p.itemId)) + 1 };
@@ -234,6 +251,8 @@ export function emitBlueprint(graph, layout, opt = {}) {
     if (inPort) label(bs[0], chain.itemId, f.rate); // 原料入口贴物品标签
     if (outPort) label(bs[bs.length - 1], chain.itemId, f.consumers.filter((c) => c.to === 'OUT').reduce((a, c) => a + c.rate, 0)); // 成品出口
   }
+
+  if (stationB.length) emitWarperLinks(layout, stationB, build, opt.stationPrefs);
 
   // ---------- 增产剂带（可能几条）、喷涂机、自动集装机（plan/addons.js 的摆法） ----------
   for (const pl of layout.proLines || []) {

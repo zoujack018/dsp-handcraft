@@ -3,6 +3,7 @@
 // 从蓝图的链接认出每个循环（塔 2 号口 → 带 / 集装机 → 下一座塔 1 号口，绕回来）、并带点（新氢从侧面进来的那节）、每座塔 0 号口的带，
 // 算每座流过多少、每节收集带压着多少重氢。
 import { fromStr } from '../vendor/codec/parser.js';
+import { isRestack } from '../rules/restack.js';
 
 const FRAC = 2314, PILER = 2040, ST = 2104, SPLIT = 2020;
 const isBelt = (b) => b.itemId >= 2001 && b.itemId <= 2003;
@@ -30,6 +31,7 @@ export function flowCheck(input, p) {
   const preds = new Map();
   for (const b of B) if (isBelt(b) && b.outputObjIdx >= 0 && isBelt(B[b.outputObjIdx])) (preds.get(b.outputObjIdx) ?? preds.set(b.outputObjIdx, []).get(b.outputObjIdx)).push(b);
   const towers = B.filter((b) => b.itemId === FRAC);
+  const restack = new Set(B.filter((b) => isRestack(b, B)).map((b) => b.inputObjIdx)); // 反着放的集装分拣器（当集装机）从哪节取
   const next = new Map();
   for (const t of towers) {
     let b = (fedBy.get(t.index) ?? []).find((x) => x.inputFromSlot === 2);
@@ -38,6 +40,7 @@ export function flowCheck(input, p) {
     while (b && !seen.has(b.index)) {
       seen.add(b.index);
       if ((preds.get(b.index)?.length ?? 0) > 1) path.merges++;
+      if (restack.has(b.index)) path.pilers++;
       const o = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null;
       if (!o) break;
       if (o.itemId === FRAC) { path.to = o; break; }
@@ -83,6 +86,7 @@ export function flowCheck(input, p) {
         b = (fedBy.get(b.index) ?? [])[0] ?? null;
         continue;
       }
+      if (restack.has(b.index)) stacked = true;
       if (!stacked) {
         load.set(b.index, (load.get(b.index) ?? 0) + (out.get(t.index) ?? 0));
         loadIdeal.set(b.index, (loadIdeal.get(b.index) ?? 0) + (outIdeal.get(t.index) ?? 0));

@@ -219,7 +219,7 @@ Set Visibility to Local Planet so you can see the marker from the far side of th
 
 A new beacon starts with an empty memo and does not read nearby recipes. A blueprint can carry over the name and notes its author entered. For example, this site’s blueprint generator writes “Gravity Matrix 60/min” for a target of 60 per minute. The title stays the same when the actual output changes.
 
-To include a beacon, choose a Planetary or Interstellar Logistics Station in this site’s generator and enable Holo Beacon. The generator will try to place one and fill in the recipe and materials.
+To include a beacon, choose a Planetary or Interstellar Logistics Station in this site’s generator and enable Holo Beacon. The generator will try to place one and fill in the recipe and materials. If all the output runs along one belt and there’s room, the generator also installs and links a Traffic Monitor.
 
 To find the factory from another planet, choose Local Planetary System or Entire Cluster. The icon appears next to the planet name within that range.
 
@@ -227,19 +227,19 @@ In combat mode, leave Dark Fog Beaconing off when marking a factory. A regular m
 
 ### How can a Holo Beacon warn me when a belt stops moving?
 
-Install a [Traffic Monitor](https://dspbp.com/en/tips/belts/#traffic-monitor) on the belt after the finished goods merge and before they enter the station. Connect the monitor and a Holo Beacon to power. The monitor counts passing items and the beacon shows the result from a distance.
+The [Traffic Monitor](https://dspbp.com/en/tips/belts/#traffic-monitor) in a blueprint from this site is already linked to the Holo Beacon. Power both devices and look at the ring above the factory. It starts out light gray.
 
 **Link the monitor and the beacon**
 
-On the same planet, open both panels and enter the same number in each IP field, for example IP 199. Use a different number from 1 to 999 for each line. Set IP to 0 to disconnect the beacon.
+For a manual setup, give both devices the same number, for example IP 199. Choose a number from 1 to 999. Set it to 0 to disconnect. If you paste another copy on the same planet, give the new pair a different IP.
 
-**Turn the beacon red after a minute without output**
+**Green on target, red below target**
 
-On the monitor, set Cycle to 60 seconds, Target flow to 0 and Condition to “greater than”. Choose green for Pass and red for Fail. After a full minute, the beacon turns green if any items went through and red if none did.
+Wait 60 seconds. The ring turns green if deliveries over the last minute meet the threshold, red if they fall short. The threshold sits a little below the target, so items arriving in batches won’t trigger a false red. You may briefly see red at startup.
 
 If the beacon turns red, check whether the storage box or station at the end of the belt is full. A backed-up belt can stop moving too. If the output is clear, check the machines for missing inputs or power.
 
-To check for at least 60 items per minute instead, keep the 60-second cycle, change Target flow to 60 and choose ≥.
+To watch for a complete stop, set Target flow to 0 and Condition to “greater than”. One item in the last minute is enough to turn the ring green.
 
 ### How high does a logistics station stack items it puts on a belt?
 

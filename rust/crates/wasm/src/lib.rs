@@ -36,7 +36,8 @@ use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptio
 /// 接口的版本：JS 那头对不上就不用（改了导出、导入或者 JSON 的约定时加一）。
 /// 2：dsp_run 多了返回 2（不跑的选项）；同时规划器跟上了 master 的分拣器两条规则，旧的 wasm 排出的图和新的 JS 不一样，不能再用。
 /// 3：多了导入 env.where_am_i 和返回 3（这个网址不能用，[`site`]）
-pub const ABI: u32 = 4;
+/// 4：跨线块选项。5：StationSlots 增加 sharedWarper（共享一格）
+pub const ABI: u32 = 5;
 
 /// 一个实例的账（dsp_stats 报给 JS）
 #[derive(Clone, Debug, Default)]

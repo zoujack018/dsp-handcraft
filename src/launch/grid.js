@@ -187,7 +187,7 @@ function chargeAtCentre(pos, p, ew) {
  * grid = { cols, rows }：正好每排 cols 台、rows 排，放不进那片纬度带就报错；不给 grid 给 count：装得下 count 台、在纬度带以内、
  * 外接 16:9 框最小的形状，一张放不下就分几份粘贴，返回其中一份。zone 建设纬度；maxAspect 长宽比上限（只管 count）；lumino 光能利用率（倍数）（太阳能板）。
  */
-export function gridArray(kind, { count = null, grid = null, zone = 'equator', maxAspect = null, title, lumino = 1 } = {}) {
+export function gridArray(kind, { count = null, grid = null, zone = 'equator', maxAspect = null, title, lumino = 1, early = false } = {}) {
   const K = kindOf(kind);
   const z = zoneOpt(zone);
   const o = { maxWidth: z.cells, maxHeight: z.rows, maxAspect };
@@ -236,7 +236,7 @@ export function gridArray(kind, { count = null, grid = null, zone = 'equator', m
   }));
   const { width, height } = g;
   const L = Number(lumino) > 0 ? Number(lumino) : 1;
-  const fmt = (v) => +v.toFixed(v >= 100 ? 0 : 1);
+  const fmt = (v) => early && v < 1 ? +v.toPrecision(3) : +v.toFixed(v >= 100 ? 0 : 1);
   let per, use, extra = {};
   const notes = [];
   if (K.id === 2206) {

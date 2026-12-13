@@ -27,7 +27,7 @@
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
-import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, fits, records, zoneOpt, zoneNote } from './common.js';
+import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, COATER_X, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, widestFor, fits, records, zoneOpt, zoneNote } from './common.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { SILO_WORK_MW, SILO_IDLE_MW } from './specs.js';
 
@@ -49,9 +49,6 @@ const TAIL = 2; // 最后一条带截到最后一个分拣器再往前几格
 const MAX_ROWS = 7; // 一张图最多几条带（高约 150 格）
 const maxM = (p) => Math.floor(280 / p) + 1; // 每条带每边最多几台（宽约 300 格）
 const PORT = { slot: 10, dx: STATION_PORT_AT[10][0] };
-const COATER_X = 6;
-const PRO_SLOT = 8;
-const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];
 const SORTER = { len: 3, reach: 3.104 }; // 分拣器从带子那格伸出去 3.104 格（原图）
 
 const BASE_RATE = 5; // 每台每分钟（充能 480 帧 + 冷却 240 帧）
@@ -107,6 +104,8 @@ function placePower(slots, o, extra, p) {
   if (!o.power) return { towers: [], subs: [] };
   const targets = extra.map((q) => ({ x: q.x, y: q.y, own: null }));
   for (const s of slots) targets.push({ x: s.x, y: s.y, own: null }, { x: s.bx, y: s.by, own: null });
+  const ex = widestFor(o.zone, slots);
+  const scale = (q) => ({ ...q, x: q.x * ex });
   if (o.power === 'substation') {
     // 候选：带北每两台井中间、往北 OFF + 3 格（背靠背两排井的缝）；站北、站南 7 格。
     // 只有一条带时没有缝，放在同一排两台井中间、井中心往背面 1 格（顶盘夹在两台井主体之间，不出井的外框）；两条以上，里面的缝够得着最上、最下两排
@@ -124,22 +123,22 @@ function placePower(slots, o, extra, p) {
       } else if (s.side === 'down' && rows === 1) cands.push({ x: s.x + p / 2, y: s.by - OFF - back });
     }
     const { cover, link } = powerReach('substation');
-    const got = greedy(targets, cands, init, cover, link);
+    const got = greedy(targets.map(scale), cands.map(scale), init, cover, link);
     return got && { towers: [], subs: got.map((i) => cands[i]) };
   }
   // 电力感应塔：井正面两角之间、带子旁边 2 格（带北的井在分拣器东边 2 格，带南的在西边 2 格）；
   // 背靠背两排井的缝里（带北那台东边 6 格、往北 3 格：前后两台井都在 7.96 格内）；站北、站南 5 格
-  const cands = [{ x: 0, y: 5 }, { x: 0, y: -5 }];
+  const cands = [{ x: 2, y: 5 }, { x: 0, y: -5 }];
   for (const s of slots) {
     cands.push(s.side === 'up' ? { x: s.x + 2, y: s.by + 2 } : { x: s.x - 2, y: s.by - 2 });
     if (s.side === 'up') cands.push({ x: s.x + 6, y: s.by + OFF + 3 });
   }
   const { cover, link } = powerReach('tesla');
-  const got = greedy(targets, cands, [], cover, link);
+  const got = greedy(targets.map(scale), cands.map(scale), [], cover, link);
   return got && { towers: got.map((i) => cands[i]), subs: [] };
 }
 
-const powerTargets = (o) => [{ x: 0, y: 0 }, ...(o.spray ? [{ x: COATER_X, y: 0 }] : [])];
+const powerTargets = (o) => [...(o.station ? [{ x: 0, y: 0 }] : []), ...(o.spray ? [{ x: COATER_X, y: 0 }] : [])];
 
 /** 一张图的外框（宽、高），和出图时平移、裁边的算法一样。井东西各 6 格；带北的井往南（正面）6 格、往北 4 格，带南的反过来 */
 function extent(g, keep, pw, o, lastTo = null) {
@@ -150,7 +149,7 @@ function extent(g, keep, pw, o, lastTo = null) {
     x1 = Math.max(x1, Math.ceil(x) + w);
     y1 = Math.max(y1, Math.ceil(y) + n);
   };
-  at(0, 0, 3, 3);
+  if (o.station) at(0, 0, 3, 3);
   for (const [x, y] of beltPath(g.rows, g.xL, g.xR, lastTo)) at(x, y, 0, 0);
   if (o.spray) for (const [x, y] of PRO_PATH) at(x, y, 0, 0);
   for (const s of keep) {
@@ -212,10 +211,10 @@ export function siloModel(r) {
   const sorters = B.filter((b) => b.itemId >= 2011 && b.itemId <= 2014).map((s) => ({ x: s.localOffset[0].x, y0: s.localOffset[1].y, y1: s.localOffset[0].y, io: 'in', itemId: ROCKET, factoryItem: '小型运载火箭', len: s.parameters?.length ?? 1 }));
   const st = B.find((b) => b.itemId === 2104 || b.itemId === 2103);
   const pro = PRO[r.spray];
-  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === st?.index).map((h) => {
+  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === (st?.index ?? -1)).map((h) => {
     const cells = [];
     for (let b = h; isBelt(b); b = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null) cells.push([P(b).x, P(b).y, Math.max(0, Math.round(b.localOffset[0].z * 2))]);
-    return { itemId: h.inputFromSlot === PRO_SLOT ? pro : ROCKET, cells, inPort: false, outPort: false };
+    return { itemId: !st ? h.parameters.iconId : h.inputFromSlot === PRO_SLOT ? pro : ROCKET, cells, inPort: !st, outPort: false };
   });
   const sub = r.power === 'substation';
   const reach = powerReach(sub ? 'substation' : 'tesla');
@@ -241,7 +240,7 @@ export function siloModel(r) {
 
 /**
  * 垂直发射井阵列。rate 每分钟要发射的小型运载火箭；选项见 DEFAULTS（spray 喷的增产剂 0~3、belt 1~3、sorter 分拣器 ID、
- * station 'ils' | 'pls'、pile 站出货叠几层 1~4、power 'substation' | 'tesla' | ''、zone 建设纬度（gamedata 的 LAT_ZONES 的 key 或 latZone() 的结果）、
+ * station 'ils' | 'pls' | ''、pile 站出货叠几层 1~4、power 'substation' | 'tesla' | ''、zone 建设纬度（gamedata 的 LAT_ZONES 的 key 或 latZone() 的结果）、
  * warper 星际站放翘曲器格、maxWidth / maxHeight / maxAspect 上限）。独立检查按返回的 narrow 查窄格。
  * 一张图（一条带）放不下就分几份粘贴：返回其中一份。
  */
@@ -304,19 +303,14 @@ export function siloArray(rate, opts = {}) {
   const lastTo = lastToOf(keep);
 
   // ---------- 记录 ----------
-  const { B, add, base, station, chain: chainFrom } = records(o);
+  const { B, add, base, station, spray, chain: chainFrom } = records(o);
   // 物流站：小型运载火箭（本地、星际都需求）10 号口送出，喷增产剂时增产剂需求、8 号口送出，星际站可再放一格翘曲器
   const st = station(ROCKET, PORT.slot, PRO_SLOT);
   const belt = BELTS[o.belt];
-  const chain = (path, slot) => chainFrom(st, path, slot);
   const path = beltPath(rows, g.xL, g.xR, lastTo);
-  const list = chain(path, PORT.slot);
+  const list = chainFrom(st, path, PORT.slot, ROCKET);
   const beltAt = new Map(path.map(([x, y], i) => [`${x},${y}`, list[i]]));
-  if (o.spray) {
-    chain(PRO_PATH, PRO_SLOT);
-    const c = add(base(COATER, 120, COATER_X, 0, 90));
-    Object.assign(c, { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 });
-  }
+  spray(st);
   // 井、分拣器
   let silos = 0;
   keep.forEach((s) => {
@@ -325,7 +319,8 @@ export function siloArray(rate, opts = {}) {
     const e = add(base(SILO, 74, s.x, s.y, s.yaw));
     silos++;
     const dir = s.side === 'up' ? 1 : -1;
-    const so = add(base(o.sorter, SORTER_MODEL[o.sorter], s.bx, s.by, s.side === 'up' ? 0 : 180));
+    const sorter = feedSorter(o, SORTER.len, per);
+    const so = add(base(sorter, SORTER_MODEL[sorter], s.bx, s.by, s.side === 'up' ? 0 : 180));
     so.localOffset = [
       { x: s.bx, y: s.by, z: -0.0007 },
       { x: s.bx, y: s.by + dir * SORTER.reach, z: -0.0098 },
@@ -363,7 +358,7 @@ export function siloArray(rate, opts = {}) {
     buildings: B,
   };
   const stName = o.station === 'pls' ? '行星内物流站' : '星际物流站';
-  const notes = [
+  const notes = !st ? beltNotes(copies) : [
     `每台发射井按每分钟 ${per} 枚算（${o.spray ? `火箭喷了${s.name}，加速 ${Math.round((s.speed - 1) * 100)}%` : '火箭不喷增产剂'}）；戴森球上有还没造完的节点才发射，造完了就停。`,
     `一条${belt.name}、物流站出货叠 ${o.pile} 层，每分钟运 ${beltMin} 枚，一张图最多 ${cap} 台。`,
     o.spray
@@ -375,8 +370,8 @@ export function siloArray(rate, opts = {}) {
     zoneNote('垂直发射井', p, height, o.zone),
     `用电：全开约 ${Math.round(workMW)} MW（每台 ${+(WORK_MW * s.power).toFixed(1)} MW），待机每台 ${IDLE_MW * 1000} kW。`,
   ];
-  if (copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${silos} 台。`);
-  const legend = [
+  if (o.station && copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${silos} 台。`);
+  const legend = !st ? '' : [
     '图中 A 是垂直发射井（先画成方块），一条火箭带从物流站出来蛇形走完，带子两边的井正面朝带子，每台一个分拣器取料',
     o.power === 'substation' ? '黄框是卫星配电站' : o.power === 'tesla' ? '黄圈是电力感应塔' : '',
     o.spray ? '站口后面的菱形是喷涂机，增产剂带从站南边绕过来、坡上第 1 层接到它背后（在 L2、L3 查看）' : '',

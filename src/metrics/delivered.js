@@ -46,6 +46,7 @@ export function deliveredStats(L, before = L) {
     line(main);
     for (const a of extra) line(a);
   }
+  for (const w of L.warperLinks || []) line(w.cells);
   for (const pl of L.proLines || []) line(pl.cells);
   // 集装机的两节偏移带、喷涂机中心与原来的带都取整到同一格。
   for (const { g, n, row, centers } of L.pos.values()) {

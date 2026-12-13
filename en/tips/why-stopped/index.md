@@ -36,7 +36,7 @@ The blueprint has more buildings or foundations than Mass Construction allows, s
 
 Blueprints do not work on gas giants.
 
-One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner has no ore under it; an Orbital Collector is not on the equator.
+One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner covers no veins or more than one ore type; an Orbital Collector is not on the equator.
 
 The game does not check whether the buildings in a blueprint are unlocked. [Missing buildings appear as ghosts](https://dspbp.com/en/tips/blueprint-code/#bp-without-items).
 

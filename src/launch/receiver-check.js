@@ -14,8 +14,9 @@
 // 供电设施连得上、相距 ≥ 3.5 m。全息信标（生成器加的）可以在外框外面，碰撞照 check.js 的盒子查。
 import { fromStr } from '../vendor/codec/parser.js';
 import { powerReach } from '../rules/power.js';
+import { checkMonitors, monitorScale } from '../emit/monitor.js';
 import { narrowestEW } from '../gamedata.js';
-import { BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation } from './check.js';
+import { demands, powerDistance, BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation } from './check.js';
 
 const SPLITTER = 2020;
 const COATER = 2313;
@@ -38,7 +39,7 @@ export const FED = {
   exchanger: {
     unit: 2209, unitName: '能量枢纽', feed: 2207, feedName: '蓄电器（满）', feedNet: '满蓄电器带', out: 2206, outName: '蓄电器', outNet: '空蓄电器带',
     ports: { 0: [0, 2], 1: [2, 0], 2: [0, -2], 3: [-2, 0] },
-    perMin: () => 6, // 54 MW 放一个 540 MJ 的蓄电器要 10 秒
+    perMin: (proItem) => 6 * (PRO[proItem] ?? 1), // 放电越快，收走的空蓄电器越多
     nodeLink: 15.5 / 1.2566, // 能量枢纽自己是电线杆：连接长度 15.5 m（游戏数据），两座电线杆隔得比两者里长的那个连接长度近就连上
     unitOk: (b) => (b.parameters?.mode === -1 ? null : `能量枢纽 ${b.index} 没设成放电`),
   },
@@ -47,12 +48,13 @@ export const FED = {
 export const checkReceiverArray = (str, opts) => checkFedArray(str, FED.receiver, opts);
 export const checkExchangerArray = (str, opts) => checkFedArray(str, FED.exchanger, opts);
 
-export function checkFedArray(str, cfg, { narrow = null } = {}) {
+export function checkFedArray(str, cfg, { narrow = null, zone = null } = {}) {
   const bp = fromStr(str.trim());
   narrow ??= narrowestEW(bp.dragBoxSize.y);
   const B = bp.buildings;
   const errors = [];
   const err = (m) => errors.length < 100 && errors.push(m);
+  checkMonitors(bp, err, { ...monitorScale(bp, 0, zone), ew: narrow });
   const P = (b) => b.localOffset[0];
   const U = cfg.unitName;
   B.forEach((b, i) => {
@@ -66,7 +68,7 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
   const units = of((b) => b.itemId === cfg.unit);
   const splitters = of((b) => b.itemId === SPLITTER);
   const stations = of(isStation);
-  if (stations.length !== 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
+  if (stations.length > 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
   const st = stations[0];
   const storage = st?.parameters?.storage ?? [];
   const slotItem = (slot, dir) => {
@@ -75,8 +77,8 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
   };
   const feedSt = storage.find((s) => s.itemId === cfg.feed);
   const outSt = storage.find((s) => s.itemId === cfg.out);
-  if (!feedSt || feedSt.localRole !== 2) err(`物流站里的${cfg.feedName}要设成需求`);
-  if (!outSt || outSt.localRole !== 1) err(`物流站里的${cfg.outName}要设成供应`);
+  if (st && (!feedSt || feedSt.localRole !== 2)) err(`物流站里的${cfg.feedName}要设成需求`);
+  if (st && (!outSt || outSt.localRole !== 1)) err(`物流站里的${cfg.outName}要设成供应`);
   for (const r of units) {
     const bad = cfg.unitOk(r);
     if (bad) err(bad);
@@ -115,9 +117,10 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
   };
   const feedIn = new Map(); // 机器 → 进料的口
   const outFrom = new Map();
-  const feedPorts = belts.filter((t) => st && t.inputObjIdx === st.index && slotItem(t.inputFromSlot, 1) === cfg.feed);
+  const input = (t) => t.inputObjIdx === (st?.index ?? -1) ? (st ? slotItem(t.inputFromSlot, 1) : t.parameters?.iconId) : null;
+  const feedPorts = belts.filter((t) => input(t) === cfg.feed);
   if (feedPorts.length !== 1) err(`物流站送${cfg.feedName}的口 ${feedPorts.length} 个（应为 1 个）`);
-  const outPorts = belts.filter((t) => st && t.outputObjIdx === st.index);
+  const outPorts = belts.filter((t) => st ? t.outputObjIdx === st.index : t.outputObjIdx < 0 && t.parameters?.iconId === cfg.out);
   // 送料网：从站口走，遇分流器分叉
   const todo = [...feedPorts];
   const seenSplit = new Set();
@@ -158,9 +161,13 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
     const head = outs[0];
     portOk(head, r, head.inputFromSlot);
     outFrom.set(r.index, head.inputFromSlot);
+    const path = new Set();
     for (let t = head, guard = 0; t && guard < 100000; guard++) {
+      if (path.has(t.index)) { err('产物带成环'); break; }
+      path.add(t.index);
       if (net.get(t.index) === 'out') break; // 并进别人已经走通的产物带
       mark(t, 'out');
+      if (!st && outPorts.includes(t)) break;
       if (t.outputObjIdx < 0) { err(`${U} ${r.index} 的${cfg.outName}带在 ${t.index} 断头`); break; }
       const n = B[t.outputObjIdx];
       if (isBelt(n)) {
@@ -179,7 +186,8 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
     if (a != null && a === b) err(`${U} ${r.index} 进${cfg.feedName}、出${cfg.outName}用了同一个口`);
   }
   // 增产剂带
-  for (const head of belts.filter((t) => st && t.inputObjIdx === st.index && PRO[slotItem(t.inputFromSlot, 1)])) {
+  const proPorts = belts.filter((t) => PRO[input(t)]);
+  for (const head of proPorts) {
     for (let t = head, guard = 0; t && guard < 1000; guard++) {
       mark(t, 'pro');
       if (t.outputObjIdx < 0) break;
@@ -210,8 +218,12 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
 
   // ---------- 运量 ----------
   const coaters = of((b) => b.itemId === COATER);
-  const proItem = coaters.length ? storage.find((s) => PRO[s.itemId])?.itemId : null;
+  if (proPorts.length !== coaters.length) err('增产剂带数量不对');
+  const proItem = proPorts.length ? input(proPorts[0]) : null;
+  if (!st && outPorts.some((t) => net.get(t.index) !== 'out')) err('产物带没有接到出口');
   const per = cfg.perMin(proItem);
+  // 汇流后每一节都要送走全部产物，不能只看进站那一节。这两种图的收集带全程同档。
+  if (belts.some((t) => net.get(t.index) === 'out' && BELT_RATE[t.itemId] < units.length * per - 1e-9)) err('传送带运力不足');
   for (const t of outPorts) {
     const rate = BELT_RATE[t.itemId] ?? 0;
     if (units.length * per > rate + 1e-9) err(`${cfg.outName}每分钟 ${units.length * per} 个，进站那条带只运得了 ${rate} 个`);
@@ -281,9 +293,9 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
     const ix = cx - dir[0];
     const iy = cy - dir[1];
     const pro = belts.find((b) => Math.round(P(b).x) === ix && Math.round(P(b).y) === iy && Math.abs(P(b).z - 1) < 0.01);
-    if (!pro || net.get(pro.index) !== 'pro') err(`喷涂机 ${c.index} 背后那格 (${ix},${iy}) 上方第 1 层没有增产剂带`);
+    if (!pro || pro.outputObjIdx !== -1 || net.get(pro.index) !== 'pro') err(`喷涂机 ${c.index} 背后那格 (${ix},${iy}) 上方第 1 层没有增产剂带`);
     const proSlot = storage.find((x) => PRO[x.itemId]);
-    if (!proSlot || proSlot.localRole !== 2) err('物流站里的增产剂要设成需求');
+    if (st && !demands(st, proSlot)) err('物流站里的增产剂要设成需求');
   }
 
   // ---------- 供电 ----------
@@ -292,9 +304,10 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
   const towers = of((b) => b.itemId === TESLA);
   if (subs.length && towers.length) err('卫星配电站和电力感应塔混着放了');
   const nodes = subs.length ? subs : towers;
+  const dist = powerDistance(bp, zone);
   if (nodes.length) {
     const { cover, link } = powerReach(subs.length ? 'substation' : 'tesla');
-    const near = (p) => nodes.some((q) => Math.hypot(P(q).x - p.x, P(q).y - p.y) <= cover);
+    const near = (p) => nodes.some((q) => dist(P(q), p) <= cover);
     for (const c of coaters) if (!near(P(c))) err(`喷涂机 ${c.index} 不在供电范围内`);
     for (const c of of((b) => b.itemId === BEACON)) if (!near(P(c))) err(`全息信标 ${c.index} 不在供电范围内`);
     if (st && !near(P(st))) err('物流站不在供电范围内');
@@ -303,7 +316,7 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
       grew = false;
       for (const q of nodes) {
         if (reached.has(q.index)) continue;
-        if (nodes.some((r) => reached.has(r.index) && Math.hypot(P(q).x - P(r).x, P(q).y - P(r).y) <= link)) {
+        if (nodes.some((r) => reached.has(r.index) && dist(P(q), P(r)) <= link)) {
           reached.add(q.index);
           grew = true;
         }
@@ -324,7 +337,7 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
       grew = false;
       all.forEach((q, i) => {
         if (reached.has(i)) return;
-        if ([...reached].some((j) => Math.hypot(P(q.b).x - P(all[j].b).x, P(q.b).y - P(all[j].b).y) <= Math.max(q.link, all[j].link))) {
+        if ([...reached].some((j) => dist(P(q.b), P(all[j].b)) <= Math.max(q.link, all[j].link))) {
           reached.add(i);
           grew = true;
         }
@@ -333,5 +346,5 @@ export function checkFedArray(str, cfg, { narrow = null } = {}) {
     if (reached.size !== all.length) err(`${U}和供电设施有 ${all.length - reached.size} 座和其余的连不上（${U}自己就是电线杆）`);
   }
 
-  return { ok: errors.length === 0, errors, stats: { buildings: B.length, units: units.length, receivers: units.length, splitters: splitters.length, belts: belts.length, outPerMin: units.length * per, photonPerMin: units.length * per, substations: subs.length, towers: towers.length, coaters: coaters.length } };
+  return { ok: errors.length === 0, errors, stats: { buildings: B.length, monitors: B.filter((b) => b.itemId === 2030).length, units: units.length, receivers: units.length, splitters: splitters.length, belts: belts.length, outPerMin: units.length * per, photonPerMin: units.length * per, substations: subs.length, towers: towers.length, coaters: coaters.length } };
 }

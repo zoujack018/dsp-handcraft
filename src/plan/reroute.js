@@ -610,7 +610,8 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   const supplies = (k, it) => staticItems[k].some((x) => realItem(x.itemId) === it && x.role === 'supply');
   // 增产剂的空格（keepFree）：重走在放增产剂带之后，喷涂时增产剂已经占上一格了，不用再留
   const PRO_ITEMS = new Set([1141, 1142, 1143]);
-  const keepNeed = slots?.keepFree && !stations.some((st) => st.items.some((it) => PRO_ITEMS.has(realItem(it.itemId)))) ? 1 : 0;
+  const keepPro = slots?.keepFree && !stations.some((st) => st.items.some((it) => PRO_ITEMS.has(realItem(it.itemId))));
+  const keepNeed = (keepPro ? 1 : 0) + (slots?.sharedWarper && stations.length > 1 ? 1 : 0);
   const slotCap = stationSlots(L.stationType);
   const freeTotal = () => stations.reduce((a, st, k) => a + slotCap - itemCount(k), 0);
 
@@ -1503,6 +1504,7 @@ export function beltStats(L) {
     const t = chainTiles(L, ch);
     runs.push(t.main, ...t.extra);
   }
+  for (const w of L.warperLinks || []) runs.push(w.cells);
   for (const p of L.proLines || []) runs.push(p.cells);
   return runStats(runs);
 }

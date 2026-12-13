@@ -17,7 +17,7 @@ use model::ids::{GroupIdx, ItemKey};
 use model::options::{Opt, RouteOptions};
 
 use crate::piling::pile_cap_of;
-use crate::shared::STATION_SLOTS;
+use crate::shared::{reserved_slots, STATION_SLOTS};
 
 /// 站位（边缘放站时才有）：一个站位让第 r、r+1 两行在右端（left 时在左端）空出 BAY 列，给 7×7 的物流站（站离工厂至少隔 1 格）
 pub const BAY: f64 = 8.0;
@@ -334,7 +334,7 @@ pub fn units_of(graph: &Graph, caps: Option<&BlockCaps>) -> Units {
 }
 
 /// stationEstimate(graph, ro)（typeset.js）：边缘放站时大概要几座站（给站位的初始解定个数）。进出站的物品（原料和送出的产物）
-/// 每座最多 STATION_SLOTS 种、12 条带，喷增产剂留的空格（stationSlots.keepFree）占一种，放翘曲器的（stationSlots.warper）每座少一种；
+/// 每座最多 STATION_SLOTS 种、12 条带，增产剂和共享的翘曲器各占一种，翘曲器选每站一格时每座少一种；
 /// 不接站的物品（westItems，真号）不占站。只是估个数，站位多了少了退火自己加减
 #[allow(clippy::neg_cmp_op_on_partial_ord)] // 照 JS 的 !(a > b)：NaN 时也成立
 pub fn station_estimate(graph: &Graph, ro: &RouteOptions) -> f64 {
@@ -343,11 +343,7 @@ pub fn station_estimate(graph: &Graph, ro: &RouteOptions) -> f64 {
     let raw_cap = belt_cap * jsmath::max(1.0, ro.external_stack.unwrap_or(d.external_stack));
     let slots = ro.station_slots.as_ref().and_then(|s| s.as_ref());
     let west = ro.west_items.as_deref().unwrap_or(&[]);
-    let mut items = if slots.is_some_and(|s| s.keep_free) {
-        1.0
-    } else {
-        0.0
-    };
+    let mut items = reserved_slots(slots);
     let mut belts = 0.0;
     for it in graph.items.values() {
         let raw = it.producer == "RAW";

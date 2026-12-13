@@ -23,6 +23,7 @@ import { latitudeClashes } from '../emit/latitude.js';
 import { turnYaw, inBox } from '../rules/geometry.js';
 import { STATION_PORTS, stationSettings } from '../rules/station.js';
 import { beltHitsPower, powerReach } from '../rules/power.js';
+import { RESTACK_TECH, RESTACK_FULL_TECH, restackSorter } from '../rules/restack.js';
 
 const TEMPLATE = new Map(Object.values(buildingsData.buildings).map((b) => [b.itemId, b]));
 const BELT_ID = { 1: 2001, 2: 2002, 3: 2003 };
@@ -42,7 +43,7 @@ const SUPPORTED = new Set(['smelter', 'assembler', 'chemical', 'lab', 'refinery'
 const PORT = Object.fromEntries(STATION_PORTS.map((q) => [q.slot, [q.dx, q.dy, q.nx > 0 ? 'E' : q.nx < 0 ? 'W' : q.ny > 0 ? 'N' : 'S']]));
 const PRO_X = 5; // 增产剂带那一竖列（第 1 层）
 const COATER_X = 6; // 喷涂机骑在出站原料带的 x = 6 上（背后那格 x = 5 正上方第 1 层是增产剂带，game-rules 第 14、24 条）
-const JOG_X = 8; // 东边的口对不上那条带时在 x = 8 起拐（离喷涂机 2 格，第 24 条：转弯最近在第 2 格）
+const JOG_X = COATER_X + 2; // 喷涂机前后第 2 格起才能拐（第 24 条）
 const NEAR = 3; // 南北两侧的口接的带离站中心至少隔几行（站身外那一圈 ±3 能走地面带，checker 3b）
 const W_TURN = { 3: -4, 5: -4, 4: -5 }; // 西边的口往西走到这一列再拐
 
@@ -57,6 +58,12 @@ const zoneOfOpts = (o) => o.zone ?? (o.latitude === 'high' ? 'polar' : null);
 /** 命令行的默认（同网页生成器左栏的默认） */
 const DEFAULTS = { assembler: 2303, smelter: 2302, chemical: 2309, lab: 2901, labstack: 15, latitude: 'equator', belt: 3, sorter: 2014, pile: 4, pilertech: 0, spray: 0, sprayMode: 'extra', station: 'ils', power: 'substation', warper: false, recipe: null, full: false, stations: 1 };
 
+/**
+ * 这个排法收产物的带用不用反着放的集装分拣器。每排分两段收、两排又并成一条的，一个口要 2～4 层，6 级才叠得满，不到 6 级照旧用集装机；
+ * 别的一个口最多 2 层，3 级就够（照游戏代码模拟过，不堵）
+ */
+const restackOf = (plan, o) => o.restack && (!(plan.collect?.merge && plan.collect.k) || o.pilertech >= RESTACK_FULL_TECH);
+
 function optionsOf(o) {
   const x = { ...DEFAULTS, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null)) };
   if (x.power === 'none') x.power = '';
@@ -67,6 +74,7 @@ function optionsOf(o) {
   if (!SORTER_SPEED[x.sorter]) x.sorter = 2014;
   x.pile = Math.max(1, Math.min(4, Math.floor(Number(x.pile)) || 1));
   x.pilertech = Math.max(0, Math.min(6, Math.floor(Number(x.pilertech)) || 0));
+  x.restack = x.sorter === 2014 && x.pilertech >= RESTACK_TECH; // 收产物的带用反着放的集装分拣器叠层，不用集装机
   x.spray = Math.max(0, Math.min(3, Math.floor(Number(x.spray)) || 0));
   x.station = x.station === 'pls' ? 'pls' : 'ils';
   x.power = ['substation', 'tesla'].includes(x.power) ? x.power : '';
@@ -312,12 +320,21 @@ function channelCols(g, c) {
   return null;
 }
 
+/** 从工厂西头 J 往西数，西段叠层、两段并带、合起来再叠各在哪列（collectZone）。选排、留供电空位时沿用原宽度。 */
+function collectOffsets(col, compact = false, restack = false) {
+  const [first, join, second] = compact && restack ? [0, 2, 4] : [1, 4, 7];
+  const last = col.k ? second : first;
+  // 最后一次叠层后留一格直带。两排并带要隔 3 格，收紧时并带点就能接在站口那一段的东头。
+  const width = last + (col.merge ? (compact ? 3 : 4) : 1);
+  return { first, join, last, width };
+}
+
 /**
  * 摆一组：kind 'single' | 'pair'，rows 排数（双排是对数），m 每排几台，cuts 在第几台前面留空位（从西往东，放供电、集装机），gapW 空几列，
  * collect 收主产物要分两段、两排并一条时的设置（collectZone）。
  * 返回各排、各条带（流向的格子）、分拣器，坐标里站中心在 (0, 0)、工厂从 x0 起；没定站高（cS）前站口那段不画
  */
-function layoutBlock(plan, g, o, x0) {
+function layoutBlock(plan, g, o, x0, compact) {
   const { kind, rows, m, gapW } = plan;
   const cuts = plan.cuts ?? [];
   const [hl, hr] = bodyHalf(g);
@@ -327,8 +344,8 @@ function layoutBlock(plan, g, o, x0) {
   const offB = plan.sides.offB ?? 0; // 面对面双排通道 3 条时上排往西错开一列：整块再往东挪一列，上排第一台不压到站口那边的带
   let lead = ((g.colliderShift?.[0] ?? 0) < 0 ? 1 : 0) + (offB < 0 ? 1 : 0);
   // 收主产物分两段、两排并一条（collectZone）：工厂西头到站之间留一段放集装机、并带、过桥。J 是工厂西头第一列空着的（带子碰撞球不碰工厂碰撞体）
-  const col = plan.collect;
-  const zoneW = col ? (col.k ? 8 : 0) + (col.merge ? (col.k ? 3 : 5) : 0) : 0;
+  const zone = plan.collect && collectOffsets(plan.collect, compact, restackOf(plan, o));
+  const zoneW = zone?.width ?? -1; // 不用收带时只要让开站口最后一竖（x0 − 1）
   // 按纬度区排时照游戏建造盒在那档最窄的格上往西伸多远（同 latBlocked：位置乘格宽，盒子不缩）
   const leftOf = (cx) => {
     const c = colliderOf(g, cx, 0);
@@ -337,7 +354,7 @@ function layoutBlock(plan, g, o, x0) {
     return x;
   };
   const jOf = (cx0) => Math.ceil(Math.min(...[0, offB].map((d) => leftOf(cx0 + d))) - BELT_BALL.r / CELL_M / Math.min(1, o.ew) - 1e-9) - 1;
-  if (zoneW) while (jOf(x0 + lead + hl) < x0 + zoneW) lead++;
+  if (zone || compact) while (jOf(x0 + lead + hl) < x0 + zoneW) lead++;
   const J = jOf(x0 + lead + hl);
   const cxOf = (i) => x0 + lead + hl + g.pitch * i + cuts.filter((j) => j <= i).length * gapW;
   const cxs = Array.from({ length: m }, (_, i) => cxOf(i));
@@ -470,7 +487,12 @@ function layoutBlock(plan, g, o, x0) {
       });
     }
   }
-  const { feeds, pilers } = col ? collectZone(belts, sorters, plan, J) : { feeds: [], pilers: [] };
+  const { feeds, pilers } = zone ? collectZone(belts, sorters, plan, J, zone) : { feeds: [], pilers: [] };
+  // 反着放的集装分拣器从下游一格取。两段之间那格有够外侧带的分拣器跨过去时，整根往上游挪一格
+  if (restackOf(plan, o)) for (const pl of pilers) {
+    const over = (x) => sorters.some((s) => s.cxs.some((cx) => cx + s.off === x) && (pl.y - s.cy) * (pl.y - s.beltY) <= 0);
+    pl.up = over(pl.x + pl.dx) && !over(pl.x - pl.dx) ? 1 : 0;
+  }
   return { rows: rowsOut, belts, sorters, stubs, feeds, pilers, top: y - 1, xEnd: xEnd + (kind === 'pair' ? plan.sides.outer.length + nS : 0), trail: trailOn ? lastRight : null };
 }
 
@@ -481,10 +503,11 @@ function layoutBlock(plan, g, o, x0) {
  * 两条并一条（collect.merge）：收产物的带按上下顺序两两一对，上面那条叠完往南拐，竖着下来，路过地面上的带子那一格抬半层（第 0.5 层，照原图
  * 「铁块-21600」站前那几竖），从侧面并进下面那条（它上面那行空着就从上面并，不然绕到下面那行往西一格再并），一对一个口；不分两段时各过一台再并。
  * 集装机放在地面直带上，前后各一节同一条带（第 36 条），并带点离集装机至少 3 格（第 43 条），高架带不从集装机和它下游那格头顶第 1 层过（第 54 条）。
- * J：工厂西头第一列空着的，往西依次是西段的集装机（J − 1）、并带点（J − 4）、再一台（J − 7）、两条并一条的并带点（再往西 3 格）。
+ * 自动集装机：西段 J−1、并带点 J−4、再一台 J−7。反向分拣器：J 放、J−1 取，东段在 J−2 落地并入，
+ * 中间空一格再从 J−5 取回 J−4，保证两段的料都过第二根。两排再并时，竖带从最后一根的取料格下游拐。
  * 改 belts（西段留着接站，并进去的挪到 feeds），返回 { feeds, pilers }
  */
-function collectZone(belts, sorters, plan, J) {
+function collectZone(belts, sorters, plan, J, zone) {
   const { item, k, merge } = plan.collect;
   const feeds = [];
   const pilers = [];
@@ -492,7 +515,6 @@ function collectZone(belts, sorters, plan, J) {
   const rowsY = new Set(belts.flatMap((b) => [b.y, b.other].filter((v) => v != null))); // 工厂西头这一段每条带都直着过
   const xsOf = (b, pred) => sorters.filter((s) => s.beltY === b.y).flatMap((s) => s.cxs.flatMap((cx, i) => (pred(i) ? [cx + s.off] : [])));
   const prods = belts.filter((b) => b.item === item && b.role === 'out' && b.straight);
-  const tail = new Map(); // 叠完的最后一台在哪列（过桥离它 3 格）
   for (const b of prods) {
     if (k) {
       // 往工厂那侧（分拣器从那边来）拐一行，那一行在这一段是空的
@@ -506,24 +528,22 @@ function collectZone(belts, sorters, plan, J) {
       const cells = [];
       for (let x = xEnd; x >= px - 2; x--) cells.push([x, b.y, x === px - 2 ? 0.5 : 0]);
       for (let x = px - 3; x >= J; x--) cells.push([x, b.y, 1]);
-      cells.push([J, b.y + s, 1], [J - 1, b.y + s, 0.5], [J - 2, b.y + s, 0], [J - 3, b.y + s, 0], [J - 4, b.y + s, 0]);
-      feeds.push({ item, cells, merge: [J - 4, b.y] });
+      const join = J - zone.join;
+      cells.push([J, b.y + s, 1], [J - 1, b.y + s, 0.5]);
+      for (let x = J - 2; x >= join; x--) cells.push([x, b.y + s, 0]);
+      feeds.push({ item, cells, merge: [join, b.y] });
       pile(px, b.y);
-      pile(J - 1, b.y);
-      pile(J - 7, b.y);
+      pile(J - zone.first, b.y);
       b.cells = b.cells.filter(([x]) => x <= xW);
       b.collect = 2;
-      tail.set(b, J - 7);
-    } else {
-      pile(J - 1, b.y);
-      tail.set(b, J - 1);
     }
+    pile(J - zone.last, b.y);
   }
   if (merge) {
     const sorted = [...prods].sort((a, b) => a.y - b.y);
     for (let i = 0; i + 1 < sorted.length; i += 2) {
       const [A, B] = sorted.slice(i, i + 2);
-      const M = Math.min(tail.get(A), tail.get(B)) - 3; // 并带点：离两条最后一台集装机 3 格
+      const M = J - zone.last - 3;
       const above = !rowsY.has(A.y + 1);
       if (!above && rowsY.has(A.y - 1)) throw new Error('一塔一物：收产物的带上下都有带子，并不进去');
       const V = above ? M : M + 1; // 竖着下来那列
@@ -577,10 +597,10 @@ function cutsOf(m, k, pile = [], lead = 0) {
 
 /**
  * 站口接到各条带：targets 按 y 从小到大（接站那头的 y）。站口按逆时针（从西边略偏南起）的顺序 5,6,7,8,9,10,11,0,1,2,3 对应 y 从小到大，
- * 4 号放最下或最上，这样各条带在地面上不交叉。东边 3 个口对着中间 3 条带，口的 y 和带的 y 不一样时在 x = 8 起那几列拐过去。
+ * 4 号放最下或最上，这样各条带在地面上不交叉。东边 3 个口对着中间 3 条带，口的 y 和带的 y 不一样时在 jogX 起那几列拐过去。
  * 返回 { cS, routes: [{ slot, cells（从口往外，到 x0 - 1 为止） }] } 或 null
  */
-function manifold(ys, x0) {
+function manifold(ys, x0, jogX, cols) {
   const n = ys.length;
   if (n > 12 || !n) return null;
   let best = null;
@@ -592,7 +612,7 @@ function manifold(ys, x0) {
     if (below > 5 || above > 5 || below + above > 9 || (below === 5 && above === 5)) continue;
     for (const eSlots of eSlotChoices(nE)) {
       for (let cS = ys[0] - 2; cS <= ys[n - 1] + 2; cS++) {
-        const r = tryManifold(ys, e, nE, eSlots, cS, x0);
+        const r = tryManifold(ys, e, nE, eSlots, cS, x0, jogX, cols);
         if (r && (!best || r.cost < best.cost)) best = r;
       }
     }
@@ -604,7 +624,7 @@ function eSlotChoices(nE) {
   if (nE === 2) return [[9, 10], [10, 11], [9, 11]];
   return [[10], [9], [11]];
 }
-function tryManifold(ys, e, nE, eSlots, cS, x0) {
+function tryManifold(ys, e, nE, eSlots, cS, x0, jogX, cols) {
   const n = ys.length;
   const assign = []; // [slot, y]
   // 南：从 E 组往下，近的给 8、7、6，再 5、4
@@ -625,14 +645,13 @@ function tryManifold(ys, e, nE, eSlots, cS, x0) {
     if (s === 3 && y < cS + NEAR) return null;
     if (s === 4 && Math.abs(y - cS) < NEAR) return null;
   }
-  // 东边拐弯：往北拐的按口从高到低占 x = 8、9、10（口低的拐得靠东），往南的反过来
+  // 东边拐弯：往北拐的按口从高到低排，往南的反过来。南北两组错开，共用同几列
   const jogs = new Map();
   const up = assign.filter(([s, y]) => PORT[s][2] === 'E' && y > cS + PORT[s][1]).sort((a, b) => PORT[b[0]][1] - PORT[a[0]][1]);
   const down = assign.filter(([s, y]) => PORT[s][2] === 'E' && y < cS + PORT[s][1]).sort((a, b) => PORT[a[0]][1] - PORT[b[0]][1]);
-  up.forEach(([s], i) => jogs.set(s, JOG_X + i));
-  down.forEach(([s], i) => jogs.set(s, JOG_X + i));
-  const needX = Math.max(COATER_X + 3, ...[...jogs.values()].map((x) => x + 2));
-  if (x0 < needX) return null;
+  if (Math.max(up.length, down.length) > cols) return null;
+  up.forEach(([s], i) => jogs.set(s, jogX + i));
+  down.forEach(([s], i) => jogs.set(s, jogX + i));
   let cost = 0;
   const routes = [];
   for (const [s, y] of assign) {
@@ -677,14 +696,16 @@ function bounds(pts) {
 /**
  * 摆出整张（还没供电）：返回所有东西的位置。plan = { kind, rows, m, cuts, gapW, sides, collect }
  */
-function draft(plan, g, o, spray) {
-  // 工厂区从 x0 起：先按不拐弯算，站口要拐就往东挪
-  for (let x0 = COATER_X + 3; x0 <= COATER_X + 8; x0++) {
-    const blk = layoutBlock(plan, g, o, x0);
+function draft(plan, g, o, spray, compact = false) {
+  // 选排时照旧预留喷涂和一列直带。定下来以后不喷的从站边起拐，最后一竖的下一列就能接工厂区。
+  const jogX = compact && !spray ? STATION_CLEAR + 1 : JOG_X;
+  for (let cols = 0; cols <= 3; cols++) {
+    const x0 = jogX + cols + (compact ? 0 : 1);
+    const blk = layoutBlock(plan, g, o, x0, compact);
     const ys = [...new Set(blk.belts.map((b) => b.y))];
     if (ys.length !== blk.belts.length) return null; // 同一行两条接站的带（不该有）
     ys.sort((a, b) => a - b);
-    const mf = manifold(ys, x0);
+    const mf = manifold(ys, x0, jogX, cols);
     if (!mf) {
       if (ys.length > 12) return null;
       continue;
@@ -834,7 +855,8 @@ function placePower(d, g, o) {
     targets.push(s.role === 'in' ? { x: s.cx + pt.dx, y: s.beltY, own: key } : { x: s.cx + pt.dx, y: s.cy + pt.dy, own: key });
   }
   for (const t of d.stubs) targets.push({ x: t.pick[0], y: t.pick[1], own: t.key });
-  for (const pl of d.pilers) targets.push({ x: pl.x, y: pl.y, own: null }); // 自动集装机要通电
+  // 自动集装机要通电；换成反着放的分拣器时按取料那头（下游一格）
+  for (const pl of d.pilers) targets.push({ x: pl.x + (restackOf(d.plan, o) ? pl.dx * (1 - pl.up) : 0), y: pl.y, own: null });
   for (const c of d.coaters) targets.push({ x: c.x, y: c.y, own: null });
   // 卫星配电站先试排成整齐的几行 × 几列（同一行的 y 一样、同一列的 x 一样，大致等距）；盖不全或比贪心多出太多才照贪心挑
   const pk = o.ew < 1 ? [o.ew, 1] : null; // 两根电线杆之间 3.5 m 按那档最窄的格（gamedata.js 的 poleApart）
@@ -1410,7 +1432,7 @@ export function oneTower(itemId, belts = 1, opts = {}) {
           const c = collectOf(p0, m, f);
           if (!c) break;
           const { collect, k } = c;
-          const zone = collect ? (k ? 8 : 0) + (collect.merge ? (k ? 3 : 5) : 0) : 0; // 同 layoutBlock 的 zoneW
+          const zone = collect ? collectOffsets(collect).width : 0;
           const cuts = cutsOf(m, gap, k ? [k] : [], Math.ceil(zone / gp.pitch));
           p = { ...p, m, cuts, gapW: cuts.length ? Math.max(gap ? baseW : 0, k ? splitGapW(p0, offs) : 0) : 0, collect };
           const d = draft(p, gp, o, spray);
@@ -1531,7 +1553,17 @@ export function oneTower(itemId, belts = 1, opts = {}) {
   }
   if (!res.best) throw new Error(`一塔一物：${r.name} 排不下（${anyFit ? '供电放不全' : '站口接不过来'}）${lim && anyFit && o.power === 'substation' ? `，${lim.name}的纬度带矮，可以换电力感应塔试试` : ''}`);
   const { best, n, copies } = res;
-  return stackCopies(emit(best, { r, g, o, mr, main, want, need, n, copies, perBelt, capIn, capOut, beltMin, itemId, belts }), { copies, o, lim, itemId, perBelt, belts });
+  // 排数、分份和排里的空位定了才收站前这段。不要为省几列多放卫星配电站、拆掉原来的网格或顶掉别的工厂。
+  const gp = best.d.plan.g;
+  const d = draft(best.d.plan, gp, o, spray, true);
+  const pw = d && d.box.width < best.d.box.width && placePower(d, gp, o);
+  let trim = 0; // 收了几列
+  const powerOK = pw && (!best.pw.tidy || pw.tidy) && (o.power !== 'substation' || pw.nodes.length <= best.pw.nodes.length);
+  if (powerOK && pw.lost.size === best.pw.lost.size && [...pw.lost].every((key) => best.pw.lost.has(key))) {
+    trim = best.d.box.width - d.box.width;
+    Object.assign(best, { d, pw });
+  }
+  return stackCopies({ ...emit(best, { r, g, o, mr, main, want, need, n, copies, perBelt, capIn, capOut, beltMin, itemId, belts }), trim }, { copies, o, lim, itemId, perBelt, belts });
 }
 
 /** 出蓝图 */
@@ -1680,11 +1712,17 @@ function emit(best, ctx) {
     so.localOffset = [{ x: t.pick[0], y: t.pick[1], z: 0 }, { x: t.put[0], y: t.put[1], z: 0 }];
     Object.assign(so, { inputObjIdx: f.index, inputFromSlot: t.slot, outputObjIdx: bt.index, outputToSlot: -1, filterId: t.item, yaw: [90, 90], parameters: { length: t.len } });
   }
-  // 自动集装机：那一格拆成两节带子，进的一节往来路偏 0.2 格接 1 号口，出的一节往去路偏 0.2 格从 0 号口出（同 emit/blueprint.js）
+  // 自动集装机：那一格拆成两节带子，进的一节往来路偏 0.2 格接 1 号口，出的一节往去路偏 0.2 格从 0 号口出（同 emit/blueprint.js）。
+  // 「集装分拣器改良」3 级起换成反着放的集装分拣器（restackOf）：带子不拆，从下游一格取、放回这一格（rules/restack.js）
   for (const pl of d.pilers) {
     const mid = beltAt.get(`${pl.x},${pl.y},0`);
     if (!mid) throw new Error(`一塔一物：自动集装机 (${pl.x},${pl.y}) 下面没有带子`);
     const next = mid.outputObjIdx;
+    if (restackOf(d.plan, o)) {
+      const put = pl.up ? beltAt.get(`${pl.x - pl.dx},${pl.y},0`) : mid;
+      add(restackSorter(0, B[put.outputObjIdx], put));
+      continue;
+    }
     const nextSlot = mid.outputToSlot;
     const pm = add(fresh(PILER, pl.x, pl.y, 0, HEAD(pl.dx, pl.dy)));
     mid.localOffset = [0, 1].map(() => ({ x: pl.x - PILE_SHIFT * pl.dx, y: pl.y - PILE_SHIFT * pl.dy, z: 0 }));
@@ -1743,8 +1781,12 @@ function emit(best, ctx) {
   const col = d.plan.collect;
   if (col) {
     const how = [
-      `分拣器放到带上的${nameOf(main.id)}是一层的，收产物的带一段最多 ${ctx.beltMin}/分，过自动集装机叠层（共 ${d.pilers.length} 台）。`,
-      col.k ? '一条带运不过来的分两段：东段在两段中间的空位过一台集装机，升到第 1 层从西段头顶飞过；西段在地面另收，到工厂西头两段并起来再过一台。' : '收产物的带到工厂西头各过一台集装机。',
+      restackOf(d.plan, o)
+        ? `分拣器放到带上的${nameOf(main.id)}是一层的，收产物的带一段最多 ${ctx.beltMin}/分，过反着放的集装分拣器叠层（共 ${d.pilers.length} 根）。`
+        : `分拣器放到带上的${nameOf(main.id)}是一层的，收产物的带一段最多 ${ctx.beltMin}/分，过自动集装机叠层（共 ${d.pilers.length} 台）。`,
+      restackOf(d.plan, o)
+        ? (col.k ? '一条带运不过来的分两段：东段在两段中间的空位叠一次，升到第 1 层从西段头顶飞过；西段在地面另收，到工厂西头两段并起来再叠一次。' : '收产物的带到工厂西头各叠一次。')
+        : (col.k ? '一条带运不过来的分两段：东段在两段中间的空位过一台集装机，升到第 1 层从西段头顶飞过；西段在地面另收，到工厂西头两段并起来再过一台。' : '收产物的带到工厂西头各过一台集装机。'),
       ...(col.merge ? ['双排上下两条叠好后过桥（第 1 层跨过通道）并成一条进站。'] : []),
     ];
     notes.splice(2, 0, ...how);
@@ -1753,7 +1795,7 @@ function emit(best, ctx) {
   if (sn.length) notes.splice(notes.findIndex((t) => t.startsWith('原料：')) + 1, 0, `${sn.map((it) => nameOf(it.id)).join('、')}用得少，相邻两组共用一条带：从站出来走前一组的通道，到东头竖着拐进后一组的通道（路过别的带子那格抬半层），两组省一个站口。`);
   if (copies > 1) notes.unshift(`一座站接不下 ${fmt(ctx.belts)} 带（${fmt(ctx.belts * perBelt)}/分）：分 ${copies} 份粘贴，每份一样（${fmt(outRate)}/分）。`);
   const model = towerModel({ d, pw, g, r, mr, o, machines, units: units * k, width, height, sx: bx.x0, sy: bx.y0 });
-  return { str: toStr(bpObj), bp: bpObj, model, width, height, pro: proList.length ? { top: proList[0].index, bottom: proList[proList.length - 1].index } : null, machines, units, levels: L, face: !!g.face, stubs: d.stubs.length > 0, pilers: d.pilers.length, outRate, perBelt, belts: outRate / perBelt, copies, kind: d.plan.kind, rows: d.plan.rows, m: d.plan.m, ports: d.belts.length, coaters: d.coaters.length, power: pw.nodes.length, powerType: o.power, lost: pw.lost.size, proPerMin, workMW, notes, recipe: r.id, factory: g.id, factoryName: g.name, inputs: mr.inputs.map((x) => ({ id: x.id, rate: x.rate * units * k })), outputs: mr.outputs.map((x) => ({ id: x.id, rate: x.rate * units * k })), spray: mr.mode ? { level: o.spray, mode: mr.mode } : null, sorter: o.sorter, sorterCount: d.sorters.filter((x) => !pw.lost.has(x.key)).length, station: o.station };
+  return { str: toStr(bpObj), bp: bpObj, model, width, height, pro: proList.length ? { top: proList[0].index, bottom: proList[proList.length - 1].index } : null, machines, units, levels: L, face: !!g.face, stubs: d.stubs.length > 0, pilers: d.pilers.length, restack: restackOf(d.plan, o), outRate, perBelt, belts: outRate / perBelt, copies, kind: d.plan.kind, rows: d.plan.rows, m: d.plan.m, ports: d.belts.length, coaters: d.coaters.length, power: pw.nodes.length, powerType: o.power, lost: pw.lost.size, proPerMin, workMW, notes, recipe: r.id, factory: g.id, factoryName: g.name, inputs: mr.inputs.map((x) => ({ id: x.id, rate: x.rate * units * k })), outputs: mr.outputs.map((x) => ({ id: x.id, rate: x.rate * units * k })), spray: mr.mode ? { level: o.spray, mode: mr.mode } : null, sorter: o.sorter, sorterCount: d.sorters.filter((x) => !pw.lost.has(x.key)).length, station: o.station };
 }
 
 /**
@@ -1773,8 +1815,10 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts, full = false
   const P = (b) => b.localOffset[0];
   const st = B0.find((b) => b.itemId === STATION_ID[o.station]);
   const gap = o.station === 'pls' ? STATION_GAP_PLS : STATION_GAP;
-  const subs = B0.filter((b) => b.itemId === SUB).map(P);
-  const subsOk = (dx, dy) => subs.every((a) => subs.every((b) => powerApart(SUB, SUB, b.x + dx - a.x, b.y + dy - a.y)));
+  // 相邻两份的配电站、电力感应塔也要隔够（电线杆之间 3.5 m 按那档最窄的格）
+  const subs = B0.filter((b) => b.itemId === SUB || b.itemId === TESLA);
+  const pole = o.ew < 1 ? [o.ew, 1] : null;
+  const subsOk = (dx, dy) => subs.every((a) => subs.every((b) => powerApart(a.itemId, b.itemId, P(b).x + dx - P(a).x, P(b).y + dy - P(a).y, b.itemId === TESLA ? pole : null)));
   let Dy = Math.max(res.height + 1, Math.ceil(gap));
   while (!subsOk(0, Dy)) Dy++;
   const ew = o.ew; // 排间距用的那档（不封顶时没有 lim，照样按那档最窄的格隔开）
@@ -1791,8 +1835,10 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts, full = false
     const right = near((x) => x <= 16, dx).map((b) => ({ ...b, index: b.index + left.length, inputObjIdx: b.inputObjIdx < 0 ? -1 : b.inputObjIdx + left.length, outputObjIdx: b.outputObjIdx < 0 ? -1 : b.outputObjIdx + left.length }));
     return !latitudeClashes([...left, ...right], ew).some((c) => (c.a.index < left.length) !== (c.b.index < left.length));
   };
-  while (!subsOk(Dx, 0) || !latOk(Dx)) Dx++;
-  const { rowsPer, cols } = gridOf(copies, res.width, res.height, Dx, Dy, lim);
+  while (!subsOk(Dx, 0) || !subsOk(Dx, Dy) || !subsOk(Dx, -Dy) || !latOk(Dx)) Dx++;
+  // 几行几列照站前收紧之前的宽度挑：单份窄了几列就改成左右排，整张反而更大
+  const trim = res.trim ?? 0;
+  const { rowsPer, cols } = gridOf(copies, res.width + trim, res.height, Dx + trim, Dy, lim);
   const count = Math.min(copies, rowsPer * cols);
   if (count <= 1) return full ? { ...one, notes: [`满载 ${copies} 座：${lim ? `${lim.name}的纬度带` : ''}一张只放得下一座，要贴 ${copies} 张，每张一样（${each}）。`, ...res.notes] } : one;
   const at = (j) => ({ col: Math.floor(j / rowsPer), row: j % rowsPer });
@@ -1972,7 +2018,7 @@ function towerModel({ d, pw, g, r, mr, o, machines, units, width, height, sx, sy
     stationSites: [],
     stubs: [],
     routes,
-    devices: [...d.coaters.map((c) => ({ x: X(c.x), y: Y(c.y), kind: 'coater' })), ...d.pilers.map((pl) => ({ x: X(pl.x), y: Y(pl.y), kind: 'piler' }))],
+    devices: [...d.coaters.map((c) => ({ x: X(c.x), y: Y(c.y), kind: 'coater' })), ...d.pilers.map((pl) => ({ x: X(pl.x), y: Y(pl.y), ...(restackOf(d.plan, o) ? { x: X(pl.x - pl.dx * pl.up), kind: 'restack', px: X(pl.x + pl.dx * (1 - pl.up)), py: Y(pl.y) } : { kind: 'piler' }) }))],
     streets: [],
     trunk: null,
   };

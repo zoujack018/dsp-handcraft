@@ -1,6 +1,13 @@
 // 英文词典（补遗）：照着页面走一遍时补的，盖在别的几份上面。键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是英文。
 export default {
-  '自动使用最低可用的分拣器': 'Auto-select the lowest viable sorter tier',
+  '物流站自备翘曲器': 'Station warper slots',
+  '每站一格': '1 each',
+  '共享一格': '1 shared',
+  '{0} 座物流站存一格空间翘曲器，{1} 座通过传送带接收。': 'Space Warpers · Stations with a storage slot ×{0}, stations supplied by belt ×{1}.',
+  '物流站 {0} 接不上翘曲器带，也没有空格存翘曲器。': 'Station {0} has no belt connection for Space Warpers and no free slot to store them.',
+  '物流站 {0} 没有翘曲器来源': 'Station {0} has no source of Space Warpers.',
+  // 跨线图的排布进度
+  '自动使用低一级分拣器': 'Use the next lower sorter tier when possible',
   '抽样 {0} 个，符合 {1} 个；约 95% 采样区间 {2}–{3}‱': 'Sampled {0}, matched {1}; approximate 95% interval {2}–{3}‱',
   // 空图纸上那句：点击 + 左侧 / 上方（样式表只显示一个）+「生成蓝图」
   '点击': 'Click ',
@@ -33,6 +40,8 @@ export default {
   '排得更紧了：{0} → {1}，用时 {2} 秒。': 'Packed tighter: {0} → {1}, took {2} s.',
   '带子更少了，用时 {0} 秒。': 'Fewer belts, took {0} s.',
   '没找到更紧的，用时 {0} 秒。': 'No tighter layout found, took {0} s.',
+  '还没有更紧的，接着搜：已用 {0} 秒': 'Nothing tighter yet, still searching: {0} s',
+  '再也排不出新样子，这张应该到头了。用时 {0} 秒。': 'No new layouts left to try, this one is likely as tight as it gets. Took {0} s.',
   // 规划细节
   '给自动集装机让位：头顶的 {0} 截高架带抬高一层或绕到旁边了': 'Made room for automatic pilers: {0} elevated belt segments overhead were raised one level or moved aside',
   // 泛指的「传送带」「分拣器」后面跟着一级的那种（游戏里一级的就叫这两个名字）
@@ -308,7 +317,7 @@ export default {
   '能量枢纽自己连成电网（连接长度 15.5 m），卫星配电站只给物流站供电，整片挨着你的电网贴上就接上。': 'The Energy Exchangers link into their own grid (15.5 m connection length); the Satellite Substation only powers the station. Paste the array next to your grid and it connects.',
   '能量枢纽自己连成电网（连接长度 15.5 m），电力感应塔只给物流站供电，整片挨着你的电网贴上就接上。': 'The Energy Exchangers link into their own grid (15.5 m connection length); the Tesla Tower only powers the station. Paste the array next to your grid and it connects.',
   '能量枢纽自己连成电网（连接长度 15.5 m）；没放供电设施，物流站要自己接电。': 'The Energy Exchangers link into their own grid (15.5 m connection length); no power buildings placed, so connect the station to power yourself.',
-  '图中 A 是能量枢纽（先画成方块），满蓄电器带从物流站出来，每台西边一列骑一台四向分流器分过去、插进西口；东口出空蓄电器，空带往西并成一条回站': 'A marks the Energy Exchangers (plain squares for now); the full-accumulator belt leaves the station and a Four-way Splitter in the column west of each exchanger feeds its west port; empties leave the east port and the empty belts merge westward into one belt back to the station',
+  '图中 A 是能量枢纽（先画成方块），满蓄电器带从物流站出来，每台西边一列骑一台四向分流器分过去、插进西口，东口出空蓄电器，空带往西并成一条回站': 'A marks the Energy Exchangers (plain squares for now); the full-accumulator belt leaves the station and a Four-way Splitter in the column west of each exchanger feeds its west port; empties leave the east port and the empty belts merge westward into one belt back to the station',
   // 阵列按「建设纬度」排（src/launch/common.js 的 zoneNote）
   '{0}东西隔 {1} 格，按「建设纬度」{2}（南北纬 {3}°~{4}°）最窄的格（{5}）排，贴在那一片都不会撞。': '{0}s are {1} cells apart, spaced for the narrowest cells of the "{2}" build latitude ({3}°–{4}° N/S, {5}); they do not collide anywhere in that part.',
   '{0}东西隔 {1} 格，按「建设纬度」{2}（南北纬 {3}°~{4}°）最窄的格（{5}）排；图高 {6} 格，放得进那一片的纬度带（最矮 {7} 格），贴在那一片都不会撞。': '{0}s are {1} cells apart east-west, spaced for the narrowest cells of the "{2}" build latitude ({3}°–{4}° north or south, cell width {5}); the blueprint is {6} cells tall and fits the latitude bands there (the shortest is {7} cells), so nothing collides anywhere in that zone.',
@@ -410,7 +419,7 @@ export default {
   '{0} 每分钟收的临界光子': '{0} Critical Photons received per minute',
   '光子/分': 'photons/min',
   '物流方式选的是不接物流站：射线接收站阵列总要一座站送引力透镜、收临界光子，照旧放了星际物流站。': 'Logistics is set to no station, but the ray receiver array always needs a station to send Graviton Lenses and take Critical Photons, so an Interstellar Logistics Station was placed anyway.',
-  '图中 A 是射线接收站（先画成方块），透镜带从物流站出来，每列一台四向分流器往上下两台接收站分透镜；接收站另一个口出光子，光子带往西并成一条回站': 'A marks the Ray Receivers (plain squares for now); the lens belt leaves the station and a Four-way Splitter in each column feeds lenses to the receivers above and below; each receiver puts photons out of its other port, and the photon belts merge westward into one belt back to the station',
+  '图中 A 是射线接收站（先画成方块），透镜带从物流站出来，每列一台四向分流器往上下两台接收站分透镜，接收站另一个口出光子，光子带往西并成一条回站': 'A marks the Ray Receivers (plain squares for now); the lens belt leaves the station and a Four-way Splitter in each column feeds lenses to the receivers above and below; each receiver puts photons out of its other port, and the photon belts merge westward into one belt back to the station',
   // 发射井阵列接进蓝图生成器（消耗页、配方卡、报错、目标框）
   '{0}：发射井阵列，每分钟发射多少小型运载火箭': '{0}: silo array, how many small carrier rockets to launch per minute',
   '发射井阵列': 'Silo array',
@@ -434,6 +443,15 @@ export default {
   '分拣器放到带上的{0}是一层的，收产物的带一段最多 {1}/分，过自动集装机叠层（共 {2} 台）。': 'Sorters drop {0} onto the belt one layer high, so one section of a collecting belt carries at most {1}/min; Automatic Pilers stack it ({2} in all).',
   '一条带运不过来的分两段：东段在两段中间的空位过一台集装机，升到第 1 层从西段头顶飞过；西段在地面另收，到工厂西头两段并起来再过一台。': 'A belt that cannot carry it all collects in two sections: the east section passes a piler in the gap between them and rises to level 1 over the west section; the west section collects on the ground, and the two merge at the west end of the factories and pass another piler.',
   '收产物的带到工厂西头各过一台集装机。': 'Each collecting belt passes a piler at the west end of the factories.',
+  '反着放的集装分拣器': 'Reversed Pile Sorter',
+  '分拣器放到带上的{0}是一层的，收产物的带一段最多 {1}/分，过反着放的集装分拣器叠层（共 {2} 根）。': 'Sorters drop {0} onto the belt one layer high, so one section of a collecting belt carries at most {1}/min; reversed Pile Sorters stack it ({2} in all).',
+  '一条带运不过来的分两段：东段在两段中间的空位叠一次，升到第 1 层从西段头顶飞过；西段在地面另收，到工厂西头两段并起来再叠一次。': 'A belt that cannot carry it all collects in two sections: the east section is stacked in the gap between them and rises to level 1 over the west section; the west section collects on the ground, and the two merge at the west end of the factories and are stacked again.',
+  '收产物的带到工厂西头各叠一次。': 'Each collecting belt is stacked once at the west end of the factories.',
+  '收产物的带上的短箭头是反着放的集装分拣器，从下游抓、退一格放回去，货就叠起来：一条带分两段收，东段叠一次后走第 1 层飞过西段，到工厂西头并起来再叠；双排上下两条再过桥并成一条进站': 'the short arrows on the product belts are reversed Pile Sorters, which pick items up downstream and put them back one tile upstream so the cargo stacks: each belt collects in two sections; the east section is stacked once and flies over the west section on level 1, the two are merged and stacked again at the west end of the factories, and the belts of a pair of rows then cross over and merge into one belt to the station',
+  '氢从物流站出来过一根反着放的集装分拣器叠到 4 层；物流站要供氢，收重氢。': 'Hydrogen leaves the station through one reversed Pile Sorter that stacks it to 4; the station must supply hydrogen and takes deuterium back.',
+  '氢从物流站出来先过喷涂机、再过一根反着放的集装分拣器叠到 4 层；物流站要供氢和{0}，收重氢。': 'Hydrogen leaves the station through a spray coater, then one reversed Pile Sorter that stacks it to 4; the station must supply hydrogen and {0} and takes deuterium back.',
+  '氢从物流站出来先过喷涂机、再过一根反着放的集装分拣器叠到 4 层；物流站要供氢和{0}（5 号口送去喷涂机），收重氢。': 'Hydrogen leaves the station through a spray coater, then one reversed Pile Sorter that stacks it to 4; the station must supply hydrogen and {0} (port 5 feeds the spray coater) and takes deuterium back.',
+  '分拣器 {0} 反着架在一条带上：只有集装分拣器会叠层，别的只是空转': 'Sorter {0} sits backwards on one belt: only a Pile Sorter stacks cargo, others just idle',
   // 一塔一物「满载模式」（左栏，src/tower/onetower.js 的 fullTower）
   '满载模式': 'Full load',
   '打开时不看要几带，直接排这种产物一座物流站能接的最多带数：站有 12 个口，每个口一条带，原料、产物都占口，按每种东西要几个口算到 12 个为止': 'When on, the belt count is ignored and the blueprint holds as many belts of this product as one logistics station can take: a station has 12 ports with one belt each, inputs and outputs both use ports, and each item takes as many ports as its rate needs, up to 12 in all',
@@ -550,6 +568,11 @@ export default {
   '文件太大，读不了。': 'File is too large to read.',
   '读不了这个文件。': "Can't read this file.",
   '改回原样': 'Reset',
+  '只改这一座': 'This station only',
+  '所有站都这样设': 'Apply to all stations',
+  '已设好': 'Applied',
+  '物流站参数：改了 {0}': 'Station settings changed: {0}',
+  '物流站参数：改了 {0} 座': 'Station settings changed on {0} stations',
   '这张蓝图': 'This blueprint',
   '产出（每分钟）': 'Output (per min)',
   '要送进来的原料（每分钟）': 'Inputs to feed in (per min)',
@@ -736,8 +759,11 @@ export default {
   '没有这一档资源倍率': 'No such resource multiplier',
   '行星 {0}': 'Planet {0}',
   '母星系 {0}': 'Starting system {0}',
-  'O 星 + 潮汐锁定': 'O star + tidal lock',
-  '全部珍奇': 'All rare resources',
+  '硅钛同星': 'Silicon Ore and Titanium Ore on one planet',
+  '恒星': 'Star',
+  '恒星 {0}': 'Star {0}',
+  '单星系五珍奇': '5+ rares in one system',
+  '单星系五珍奇带潮汐锁定': '5+ rares and a tidally locked planet in one system',
   'O 星带潮汐锁定': 'O star with tidal lock',
   '蓝巨星带潮汐锁定': 'Blue Giant with tidal lock',
   '概率约 {0}': 'Chance ≈ {0}',
@@ -746,14 +772,13 @@ export default {
   '恒星数、资源倍率': 'Stars, resource multiplier',
   '{0} 颗星': '{0} stars',
   '资源 {0}': 'Resources {0}',
-  '勾了的 O 星、蓝巨星要有潮汐锁定的行星': 'The ticked O star or Blue Giant must have a tidally locked planet',
   '6 ly {0}': '6 ly {0}',
   '12 ly {0}': '12 ly {0}',
+  'O 星带潮汐锁定 {0}': 'O star with tidal lock {0}',
   'O 星 {0}': 'O star {0}',
   '蓝巨星 {0}': 'Blue Giant {0}',
   '黑洞 {0}': 'Black Hole {0}',
   '中子星 {0}': 'Neutron Star {0}',
-  '全部珍奇 {0}': 'All rare resources {0}',
   '找到 {0} 个': 'Found {0}',
   '正在找…': 'Searching…',
   '没找到': 'None found',
@@ -774,13 +799,24 @@ export default {
   '分成两块跨 46.8° 线：第 {0} 轮': 'Splitting across the 46.8° line: round {0}',
   '这张高 {0} 行，高纬度贴不下，只能贴在赤道附近。': 'This one is {0} rows tall. It does not fit at high latitude, only near the equator.',
   '跨线图：线南 {0}、线北 {1}。贴的时候吸到 46.8° 线上。用时 {2} 秒。': 'Cross-line blueprint: south {0}, north {1}. It snaps to the 46.8° line when pasted. Took {2} s.',
+  '各根带送的供不上要的（{0}，每分）': 'Some belts cannot supply what is needed ({0}, per minute)',
+  '有一根带差 {0}%（{1}，每分）': 'One belt is {0}% short ({1}, per minute)',
+  '已有能用的，另外两轮都有带子供不够，不再换': 'A usable layout exists and two other rounds were short on belts, so the search stopped',
+  '{0}：没有能保留全部进出口的分法': '{0}: no split keeps every input and output',
+  '没有能保留全部进出口的分法': 'No split keeps every input and output',
+  '{0} 要多少 MW（满负荷）': '{0}: how many MW at full load',
+  '{0} 要多少 MW': '{0}: how many MW',
+  '{0} 要几台': '{0}: how many units',
   '跨线蓝图': 'Cross-line blueprint',
   '线南': 'South',
   '线北': 'North',
   '下面一块在 46.8° 线南，上面一块在线北；线北格子宽，按实际宽度画': 'The lower part is south of the 46.8° line, the upper part north of it; north cells are wider and drawn at their real width',
   '线南 {0}、线北 {1} 格': 'South {0}, north {1} cells',
   '跨线': 'Cross-line',
-  '在蓝图里放一块牌子，写上产量、原料和用电。': 'Puts a sign in the blueprint with the rate, inputs and power.',
+  '显示产量、原料和用电。成品带能装流速监测器时，出货达标亮绿，不足亮红。': 'Shows output, inputs and power. If a Traffic Monitor fits on the output belt, the beacon glows green on target and red below target.',
+  '流速监测器 {0} 设置有误': 'Check the settings on Traffic Monitor {0}',
+  '流速监测器 {0} 需要一段没有分拣器取放货的直带': 'Traffic Monitor {0} needs a straight belt away from sorter pickups and drops',
+  '流速监测器 {0} 碰撞或不在供电范围内': 'Traffic Monitor {0} overlaps another building or is outside power coverage',
   '{0} 要几座': 'Stations of {0}',
   '每座一座物流站排到满载，几座叠成一张': 'Each is one logistics station at full load; all stack into one blueprint',
   '（满载 {0} 座，每座 {1} 带）': ' (full load, {0} stations, {1} belt each)',
@@ -987,7 +1023,12 @@ export default {
   '四向分流器 {0} 的口号不对（{1}）': 'Splitter {0} has wrong port numbers ({1})',
   // 左栏「Rust 加速」（搜索交给 Rust 引擎，web/index.template.html 的 #rust-field；标题在页面上照文件末尾 scoped 那条翻）
   'Rust 加速': 'Rust acceleration',
-  '使用 Rust 重写底层代码，计算时间可节省 40% 左右。': 'Core code rewritten in Rust: computing takes about 40% less time.',
+  '排图用时少四到五成，线越大省得越多。\n第一次打开要下载约 0.6 MB。': 'Cuts layout time by 40–50%. The larger the line, the more time you save.\nDownloads about 0.6 MB on first use.',
+  '这条线很大，建议打开': 'This is a very large line. Recommended:',
+  '排图用时少四到五成，要下载约 0.6 MB': 'Cuts layout time by 40–50%. Downloads about 0.6 MB.',
+  '远远就能看到产量，出货够亮绿、不够亮红': 'See output from afar. Green when on target, red when below.',
+  '打开': 'Turn on',
+  '已打开': 'On',
   '加载失败，暂时用不了': 'Failed to load; unavailable for now',
   // 手机（640 宽以下）：生成器两页「设置」「蓝图」、种子查找器两页「种子」「预览」、底部栏的小字
   '设置': 'Settings',
@@ -1192,6 +1233,8 @@ export default {
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数
 export const scoped = [
+  ['#home', { '硅钛同星': 'Si+Ti (1 planet)' }],
+  ['#near6, #near12', { '单星系五珍奇': '5+ rares/sys.' }],
   [
     '.pill-text',
     {
@@ -1247,4 +1290,6 @@ export const scoped = [
   ['#goal-grid', { '排': 'rows', '列': 'cols' }],
   // 左栏「Rust 加速」：标题后面跟着「?」时整行连标签翻，在空格处拆开只翻出「加速」（Rust Speedup），这里整个照上面那条
   ['#rust-field', { 'Rust 加速': 'Rust acceleration' }],
+  // 物流站小窗的供需按钮
+  ['.st-btns', { '本地供应': 'Local supply', '本地需求': 'Local demand', '本地仓储': 'Local storage', '星际供应': 'Remote supply', '星际需求': 'Remote demand', '星际仓储': 'Remote storage' }],
 ];

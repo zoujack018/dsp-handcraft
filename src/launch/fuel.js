@@ -24,8 +24,8 @@ import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION, CELL_M } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
 import { SORTER_SPEED } from '../rules/sorter.js';
-import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, records, zoneOpt, zoneNote } from './common.js';
-import { BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, HEAD, isBelt, isStation, SORTER_HW, SORTER_TRIM } from './check.js';
+import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote } from './common.js';
+import { checkChains, checkCapacity, checkCoaters, powerDistance, BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, isBelt, isStation, SORTER_HW, SORTER_TRIM } from './check.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { FUELS, GENS } from './specs.js';
 
@@ -71,10 +71,7 @@ const STAR = {
 };
 
 const PORT = { slot: 10, dx: STATION_PORT_AT[10][0] }; // 站东面中间的口：口上那节带子在站中心东边 2 格
-const COATER_X = 6;
-const PRO_SLOT = 8;
-const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];
-const NODE_AT = { tesla: { x: 0, y: 5 }, substation: { x: 0, y: 6 } }; // 配电站顶盘 5.49 格见方、离地 6 m，离站身北沿 0.07 格
+const NODE_AT = { tesla: { x: 2, y: 5 }, substation: { x: 0, y: 6 } }; // 配电站顶盘 5.49 格见方、离地 6 m，离站身北沿 0.07 格
 
 /** 命令行的默认：火力发电厂烧煤、极速带、极速分拣器、星际站出货叠 4 层、电力感应塔、不喷、赤道（网页照左栏和顶上的选项传） */
 const DEFAULTS = { gen: 2204, fuel: null, spray: 0, belt: 3, sorter: 2013, station: 'ils', pile: 4, power: 'tesla', warper: false, zone: 'equator', maxWidth: null, maxHeight: null, maxAspect: null };
@@ -148,7 +145,7 @@ function layout(n, L, rows, m, o, mode) {
   }
   const lastX = Math.max(xS, xN) + P * (m - 1);
   const end = geo === 'chain' ? Math.ceil(3.501 / ew + 0.25) : Math.ceil(1.85 / ew + 0.25);
-  return { rows, row, xL: PORT.dx, xR: lastX + end, end, units, mode, L };
+  return { rows, row, xL: PORT.dx, xR: lastX + end, end: !o.station && n === 1 ? 2 : end, units, mode, L };
 }
 
 /** 带子按流向的每一格：第 0 条带往东，到头往北拐上下一条，往西……（站口那节在最前）；最后一条带截到最远那台的取料处再往外 end 格 */
@@ -179,7 +176,7 @@ function extent(g, o) {
     x1 = Math.max(x1, Math.ceil(xb - 1e-9));
     y1 = Math.max(y1, Math.ceil(yb - 1e-9));
   };
-  at(-3, 3, -3, 3);
+  if (o.station) at(-3, 3, -3, 3);
   for (const [x, y] of beltPath(g)) at(x, x, y, y);
   if (o.spray) for (const [x, y] of PRO_PATH) at(x, x, y, y);
   for (const u of g.units) {
@@ -189,7 +186,7 @@ function extent(g, o) {
   const s = NODE_AT[o.power];
   const h = o.power === 'substation' ? 3 : 0;
   if (s) at(s.x - h, s.x + h, s.y - h, s.y + h);
-  return { width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 };
+  return singleExtent({ width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 }, o, g.units.length);
 }
 
 /**
@@ -234,6 +231,7 @@ function sizeFor(n, o, maxL) {
  */
 export function fuelArray(mw, opts = {}) {
   const o = optionsOf(DEFAULTS, opts);
+  if (!o.station && !o.spray) o.power = ''; // 发电建筑自己给分拣器供电
   const G = GENS[o.gen] ?? GENS[2204];
   o.gen = G.id;
   o.fuel = G.fuels.includes(Number(o.fuel)) ? Number(o.fuel) : G.fuels[0];
@@ -262,23 +260,26 @@ export function fuelArray(mw, opts = {}) {
   const g = layout(n, size.L, size.rows, size.m, o, size.mode);
 
   // ---------- 记录 ----------
-  const { B, add, base, station, chain: chainFrom } = records(o);
+  const { B, add, base, station, spray, chain: chainFrom } = records(o);
   const st = station(o.fuel, PORT.slot, PRO_SLOT);
   const path = beltPath(g);
-  const fuelBelt = chainFrom(st, path, PORT.slot);
+  const fuelBelt = chainFrom(st, path, PORT.slot, o.fuel);
   const beltAt = new Map(path.map(([x, y], i) => [`${x},${y}`, fuelBelt[i]]));
-  if (o.spray) {
-    chainFrom(st, PRO_PATH, PRO_SLOT);
-    const c = add(base(COATER, 120, COATER_X, 0, 90));
-    Object.assign(c, { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 });
-  }
+  spray(st);
   const gens = g.units.map((u) => add(base(G.id, G.model, u.x, u.y, u.yaw)));
+  // 链头负担整列，越往后要搬的越少。两根分拣器均分同一段，不改链长。
+  const load = g.units.map(() => unit.fuelPerMin);
+  for (let i = g.units.length - 1; i >= 0; i--) {
+    const from = g.units[i].feeds[0].from;
+    if (from !== 'belt') load[from] += load[i];
+  }
   g.units.forEach((u, i) => {
     for (const f of u.feeds) {
       const src = f.from === 'belt' ? beltAt.get(`${Math.round(f.pick[0])},${u.by}`) : gens[f.from];
       if (!src) throw new Error(`${G.name}阵列：(${Math.round(f.pick[0])},${u.by}) 没有带子`);
       const syaw = f.drop[1] > f.pick[1] ? 0 : 180;
-      const so = add(base(o.sorter, SORTER_MODEL[o.sorter], f.pick[0], f.pick[1], syaw));
+      const sorter = feedSorter(o, f.len, load[i] / u.feeds.length);
+      const so = add(base(sorter, SORTER_MODEL[sorter], f.pick[0], f.pick[1], syaw));
       so.localOffset = [{ x: f.pick[0], y: f.pick[1], z: 0 }, { x: f.drop[0], y: f.drop[1], z: 0 }];
       so.parameters = { length: f.len };
       Object.assign(so, { inputObjIdx: src.index, inputFromSlot: f.fromSlot, inputToSlot: 1, outputObjIdx: gens[i].index, outputToSlot: f.slot, outputFromSlot: 0 });
@@ -316,9 +317,9 @@ export function fuelArray(mw, opts = {}) {
   const stName = o.station === 'pls' ? '行星内物流站' : '星际物流站';
   const r2 = (v) => +v.toFixed(2);
   const sprayText = !o.spray ? '' : F.productive ? `，${F.name}喷了${s.name}每台多发 ${Math.round(EXTRA[o.spray] * 100)}%、烧得一样快` : `，${F.name}只能加速，喷了${s.name}功率和烧得都 ×${s.speed}`;
-  const notes = [
+  const notes = !st ? beltNotes(copies) : [
     `每台${G.name}烧${F.name}满负荷 ${r2(unit.mw)} MW、每分钟 ${r2(unit.fuelPerMin)} 个${F.double ? '（人造恒星烧奇异湮灭燃料棒功率翻倍）' : ''}${sprayText}；${n} 台满负荷 ${Math.round(peak)} MW，每分钟烧 ${r2(fuelPerMin)} 个。用电少的时候按用多少烧多少。`,
-    chains
+    chains && !o.autoSorter
       ? `首尾相接：每条链只有链头从带上取料，后面每台用两个分拣器从上一台取燃料；这张一条链 ${size.L} 台（两个${SORTER_NAME[o.sorter]}每分钟运 ${2 * sorterMin} 个，最多接 ${maxL} 台）。`
       : '',
     zoneNote(G.name, o.pitch, height, o.zone),
@@ -327,9 +328,9 @@ export function fuelArray(mw, opts = {}) {
       : `${stName}需求${F.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}）。`,
     `${G.name}自己就是电线杆，彼此连成一张网、也给分拣器供电；${o.power ? `站北那座${o.power === 'substation' ? '卫星配电站' : '电力感应塔'}给物流站${o.spray ? '和喷涂机' : ''}供电，` : '没放供电设施，物流站要自己接电；'}挨着你的电网贴上，发的电就并进去。`,
   ].filter(Boolean);
-  if (size.mode === 'up') notes.splice(1, 0, `「建设纬度」${o.zone.name}的纬度带只有 ${o.zone.rows} 行，放不下带南那一排：每条带只在北边排一排。`);
-  if (copies > 1) notes.unshift(`要 ${need} 台；一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，一张图最多 ${cap} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);
-  const legend = [
+  if (st && size.mode === 'up') notes.splice(1, 0, `「建设纬度」${o.zone.name}的纬度带只有 ${o.zone.rows} 行，放不下带南那一排：每条带只在北边排一排。`);
+  if (o.station && copies > 1) notes.unshift(`要 ${need} 台；一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，一张图最多 ${cap} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);
+  const legend = !st ? '' : [
     chains
       ? `图中 A 是${G.name}（先画成方块），一条${F.name}带从物流站出来蛇形走完，带南带北挂着一条条链，链头从带上取料、后面每台从上一台取`
       : `图中 A 是${G.name}（先画成方块），一条${F.name}带从物流站出来蛇形走完，${size.mode === 'up' ? '带北一排' : '带北、带南各一排'}，每台一个分拣器取料`,
@@ -368,10 +369,10 @@ export function fuelModel(r) {
   const sorters = B.filter((b) => b.itemId >= 2011 && b.itemId <= 2014).map((s) => ({ x: s.localOffset[0].x, y0: s.localOffset[1].y, y1: s.localOffset[0].y, io: 'in', itemId: r.fuel, factoryItem: F.name, len: s.parameters?.length ?? 1 }));
   const st = B.find(isStation);
   const pro = PRO[r.spray];
-  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === st?.index).map((h) => {
+  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === (st?.index ?? -1)).map((h) => {
     const cells = [];
     for (let b = h; isBelt(b); b = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null) cells.push([P(b).x, P(b).y, Math.max(0, Math.round(b.localOffset[0].z * 2))]);
-    return { itemId: h.inputFromSlot === PRO_SLOT ? pro : r.fuel, cells, inPort: false, outPort: false };
+    return { itemId: !st ? h.parameters.iconId : h.inputFromSlot === PRO_SLOT ? pro : r.fuel, cells, inPort: !st, outPort: false };
   });
   const sub = r.power === 'substation';
   const reach = powerReach(sub ? 'substation' : 'tesla');
@@ -407,7 +408,7 @@ export function fuelModel(r) {
  *   分拣器取料那头都在某座的覆盖里；放了塔或配电站时物流站、喷涂机、全息信标也要在覆盖里。供电设施中心距不小于 3.5 m。
  * 运力：台数 × 每台每分钟烧的燃料不超过一条带（带速 × 站出货叠几层）。
  */
-export function checkFuelArray(str, { narrow = null } = {}) {
+export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
   const bp = fromStr(str.trim());
   narrow ??= 0.829;
   const B = bp.buildings;
@@ -428,35 +429,11 @@ export function checkFuelArray(str, { narrow = null } = {}) {
   const gens = of((b) => b.itemId === G.id);
   const belts = of(isBelt);
   const stations = of(isStation);
-  if (stations.length !== 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
+  if (stations.length > 1) err(`物流站 ${stations.length} 座（应为 1 座）`);
   const st = stations[0];
 
   // ---------- 带子 ----------
-  const chains = [];
-  const seen = new Set();
-  for (const head of belts.filter((t) => st && t.inputObjIdx === st.index)) {
-    const list = [];
-    for (let t = head; t; ) {
-      if (seen.has(t.index)) { err(`传送带 ${t.index} 成环`); break; }
-      seen.add(t.index);
-      list.push(t);
-      if (t.outputObjIdx < 0) break;
-      const nx = B[t.outputObjIdx];
-      if (!isBelt(nx)) { err(`传送带 ${t.index} 接到了非带子 ${nx.index}`); break; }
-      if (nx.inputObjIdx !== t.index) err(`传送带 ${nx.index} 的来路不是 ${t.index}`);
-      const flat = Math.hypot(P(nx).x - P(t).x, P(nx).y - P(t).y);
-      const dz = Math.abs(P(nx).z - P(t).z);
-      if (Math.abs(flat - 1) > 1e-6 || dz > 0.5 + 1e-6) err(`传送带 ${t.index} → ${nx.index} 水平相距 ${flat.toFixed(3)} 格、高差 ${dz.toFixed(2)} 层`);
-      t = nx;
-    }
-    const d = Math.hypot(P(head).x - P(st).x, P(head).y - P(st).y) * CELL_M;
-    if (d > 4 + 1e-6) err(`站口那节带子离站中心 ${d.toFixed(2)} m，超过 4 m`);
-    const slot = st.parameters?.slots?.[head.inputFromSlot];
-    const item = slot?.dir === 1 ? st.parameters.storage[slot.storageIdx - 1]?.itemId : null;
-    if (!item) err(`物流站 ${head.inputFromSlot} 号口没设成输出`);
-    chains.push({ list, item });
-  }
-  if (seen.size !== belts.length) err(`有 ${belts.length - seen.size} 节带子不在物流站出来的那条带上`);
+  const chains = checkChains(B, belts, st, err);
   const fuelChains = chains.filter((c) => FUELS[c.item]);
   if (fuelChains.length !== 1) err(`物流站送燃料的带子 ${fuelChains.length} 条（应为 1 条）`);
   const fuel = fuelChains[0]?.item;
@@ -536,7 +513,8 @@ export function checkFuelArray(str, { narrow = null } = {}) {
     starts.set(k, s.index);
   }
   // 每台：有分拣器喂、都从同一处来，顺着喂回去能到燃料带；每个分拣器运的不超过它的速度
-  const perMinOf = fuel && st ? perUnit(G.id, fuel, Math.max(0, PRO.indexOf(st.parameters.storage.find((x) => PRO.includes(x.itemId) && x.itemId)?.itemId ?? 0))).fuelPerMin : 0;
+  const spray = PRO.indexOf(chains.find((c) => PRO.includes(c.item))?.item);
+  const perMinOf = fuel && G.fuels.includes(fuel) ? perUnit(G.id, fuel, Math.max(0, spray)).fuelPerMin : 0;
   const srcOf = (e) => {
     const list = feeds.get(e.index) ?? [];
     const from = new Set(list.map((s) => (isBelt(B[s.inputObjIdx]) ? 'belt' : s.inputObjIdx)));
@@ -588,37 +566,14 @@ export function checkFuelArray(str, { narrow = null } = {}) {
   }
 
   // ---------- 喷涂机 ----------
-  const fuelAt = new Map((fuelChains[0]?.list ?? []).map((b) => [`${Math.round(P(b).x)},${Math.round(P(b).y)}`, b]));
-  const PROS = new Set(PRO.filter(Boolean));
-  for (const c of of((b) => b.itemId === COATER)) {
-    const cx = Math.round(P(c).x);
-    const cy = Math.round(P(c).y);
-    const dir = HEAD[Math.round(((c.yaw[0] % 360) + 360) % 360)];
-    if (!dir) { err(`喷涂机 ${c.index} 朝向 ${c.yaw[0]} 不是正东南西北`); continue; }
-    for (let k = -2; k <= 2; k++) {
-      const b = fuelAt.get(`${cx + dir[0] * k},${cy + dir[1] * k}`);
-      if (!b || Math.abs(P(b).z) > 0.01 || Math.round(b.yaw[0]) % 360 !== Math.round(c.yaw[0]) % 360) {
-        err(`喷涂机 ${c.index} 前后两格内的燃料带不是顺着它的地面直带（第 ${k} 格）`);
-        break;
-      }
-    }
-    for (const s of of(isSorter)) if (isBelt(B[s.inputObjIdx]) && Math.abs(P(s).y - cy) < 0.01 && Math.abs(P(s).x - cx) <= 1.5) err(`喷涂机 ${c.index} 压着的那几格上有分拣器取料`);
-    const ix = cx - dir[0];
-    const iy = cy - dir[1];
-    const pro = belts.find((b) => Math.round(P(b).x) === ix && Math.round(P(b).y) === iy && Math.abs(P(b).z - 1) < 0.01);
-    if (!pro) err(`喷涂机 ${c.index} 背后那格 (${ix},${iy}) 上方第 1 层没有增产剂带`);
-    else if (!PROS.has(chains.find((ch) => ch.list.includes(pro))?.item)) err(`喷涂机 ${c.index} 背后那节带子送的不是增产剂`);
-    const proSlot = st?.parameters.storage.find((x) => PROS.has(x.itemId));
-    if (!proSlot || proSlot.localRole !== 2 || proSlot.remoteRole !== 2) err('物流站里的增产剂要设成需求（本地、星际）');
-  }
+  checkCoaters(B, chains, fuelChains[0], '燃料', err);
 
   // ---------- 供电 ----------
   const subs = of((b) => b.itemId === SUB);
   const towers = of((b) => b.itemId === TESLA);
   const reachM = { [SUB]: { cover: 26, link: 53 }, [TESLA]: { cover: 10, link: 22 }, [G.id]: { cover: G.cover, link: G.link } };
   const nodes = [...gens, ...subs, ...towers].map((b) => ({ b, cover: reachM[b.itemId].cover / CELL_M, link: reachM[b.itemId].link / CELL_M }));
-  // 覆盖、连接按贴地的水平距离；东西向在窄的格上更近，所以按赤道的格算才保守
-  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const dist = powerDistance(bp, zone);
   const covered = (p) => nodes.some((q) => dist(P(q.b), p) <= q.cover + 1e-9);
   for (const s of of(isSorter)) if (!covered(P(s))) err(`分拣器 ${s.index} 取料那头不在供电范围内`);
   if (subs.length + towers.length) {
@@ -646,10 +601,6 @@ export function checkFuelArray(str, { narrow = null } = {}) {
   }
 
   // ---------- 运力 ----------
-  if (fuel && st) {
-    const beltId = fuelChains[0]?.list[0]?.itemId;
-    const bm = (Object.values(BELTS).find((x) => x.id === beltId)?.perMin ?? 0) * (st.parameters.pilerCount || 1);
-    if (gens.length * perMinOf > bm + 1e-6) err(`${gens.length} 台每分钟烧 ${+(gens.length * perMinOf).toFixed(1)} 个${FUELS[fuel].name}，一条带只运 ${bm} 个`);
-  }
+  checkCapacity(fuelChains[0], st, gens.length * perMinOf, err);
   return { ok: errors.length === 0, errors, stats: { buildings: B.length, gens: gens.length, sorters: of(isSorter).length, belts: belts.length, substations: subs.length, towers: towers.length, coaters: of((b) => b.itemId === COATER).length } };
 }

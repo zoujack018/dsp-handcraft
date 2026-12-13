@@ -13,6 +13,8 @@ import { summarize } from '../../src/view/summary.js';
 import { areaShifts } from '../../src/view/areas.js';
 import { lenientCheck } from '../../src/view/lenient.js';
 import { BEACON_ID } from '../../src/codec/beacon.js';
+import { stationPanel, fillSliders, wireStationPanel } from './station-panel.js';
+import { stationSettings } from '../../src/rules/station.js';
 import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../../src/gamedata.js';
 import { fmtWatts } from '../../src/metrics/energy.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
@@ -65,21 +67,24 @@ const SPRAY_NOTE = { extra: ['', '多 12.5%', '多 20%', '多 25%'], speed: ['',
 // ---------- 状态 ----------
 const state = {
   text: '', // 贴进来的原样
-  pick: {}, // { 类: 换成的物品编号, pile: 出货叠几层, spray: { level, mode } }，没有的是原样
+  pick: {}, // { 类: 换成的物品编号, pile: 出货叠几层, spray: { level, mode }, stations: { 第几座: { storage, set } } }，没有的是原样
   tune: null, // 「科技」最近点的那档（下拉里只勾它）；之后自己换过哪一项、撤销、换了蓝图就清掉，不打勾
   counts: {}, // 原样每类各档几座（tierCounts）
   piles: {}, // 原样物流站出货叠几层各几座（pileCounts）
   sprays: null, // 原样的增产剂（sprayCounts，没有喷涂机是 null）
   blocks: {}, // 物流站换不了的原因（stationBlocks）
+  stations: [], // 原样各座物流站的参数
   cur: '', // 换过等级的蓝图字符串（没换就是原样）
   look: null, // 画图、点开小窗要的建筑表
   sum: null, // summarize
   drawn: null, // beltlessSvg 的结果
   level: 'all',
-  tab: 'belts',
+  tab: 'floors',
   machine: null, // 点开的建筑编号
   station: null, // 点开的第几座站
 };
+
+const isStation = (b) => b.itemId === 2103 || b.itemId === 2104;
 
 /** 解开的蓝图 → 画图要的建筑表（同 worker.js 的 inspectBlueprint；跨纬度的蓝图各区照 areaShifts 摆） */
 function lookOf(bp) {
@@ -231,6 +236,7 @@ function load(raw) {
   state.piles = pileCounts(bp.buildings);
   state.sprays = sprayCounts(bp.buildings);
   state.blocks = stationBlocks(bp.buildings);
+  state.stations = bp.buildings.filter(isStation).map((b) => b.parameters ?? {});
   state.level = 'all';
   state.machine = null;
   state.station = null;
@@ -252,14 +258,19 @@ function showEmpty() {
 }
 
 // ---------- 画 ----------
+/** 照现在选的重出蓝图字符串，左栏、小窗、画图要的都照它算 */
+function recompute(bp0 = null) {
+  state.cur = Object.keys(state.pick).length ? retierBlueprint(state.text, state.pick) : state.text;
+  const bp = state.cur === state.text && bp0 ? bp0 : fromStr(state.cur);
+  state.bp = bp;
+  state.look = lookOf(bp);
+  state.sum = summarize(bp.buildings);
+  return bp;
+}
 /** 照现在选的等级重出、重画；first：刚贴进来的（图按全图适配），换等级时图上照原来的大小、位置 */
 function render(bp0, first = false) {
   try {
-    state.cur = Object.keys(state.pick).length ? retierBlueprint(state.text, state.pick) : state.text;
-    const bp = state.cur === state.text && bp0 ? bp0 : fromStr(state.cur);
-    state.bp = bp;
-    state.look = lookOf(bp);
-    state.sum = summarize(bp.buildings);
+    const bp = recompute(bp0);
     draw(first);
     fillSide(bp);
     fillBar();
@@ -379,6 +390,8 @@ function fillSide(bp) {
     })
     .filter(Boolean);
   if (state.pick.pile) changes.push(`物流站出货：${pileText(state.piles)} → 叠 ${state.pick.pile} 层`);
+  const edited = Object.keys(state.pick.stations ?? {}).map((k) => `T${Number(k) + 1}`);
+  if (edited.length) changes.push(edited.length > 4 ? `物流站参数：改了 ${edited.length} 座` : `物流站参数：改了 ${edited.join('、')}`);
   if (state.pick.spray) changes.push(`增产剂 ${SPRAY_TEXT(sprayNow(false)) || '原样'} → ${SPRAY_TEXT(state.pick.spray)}`);
   $('changed').hidden = !changes.length;
   $('changed-text').innerHTML = changes.length ? [...changes, '复制的是换过的。'].map(esc).join('<br>') : '';
@@ -486,7 +499,7 @@ function techPick(kind) {
   }
   return tidy(pick);
 }
-/** 选的和原样一样的不记（一个都没换时「已换」那块不出来） */
+/** 选的和原样一样的不记（一个都没换时「改回原样」那块不出来） */
 function tidy(pick) {
   const out = { ...pick };
   for (const k of Object.keys(FAMILY)) {
@@ -497,6 +510,16 @@ function tidy(pick) {
   if (out.pile && ks.length === 1 && ks[0] === out.pile) delete out.pile;
   const sp = sprayNow(false);
   if (out.spray && sp && sp.level === out.spray.level && sp.mode === out.spray.mode) delete out.spray;
+  // 物流站：改回原来那个数的也不记
+  const rest = (x, was) => Object.entries(x ?? {}).filter(([k, v]) => v !== was?.[k]);
+  const stations = Object.entries(out.stations ?? {}).flatMap(([k, e]) => {
+    const was = state.stations[k];
+    const storage = Object.entries(e.storage ?? {}).map(([i, x]) => [i, rest(x, was.storage?.[i])]).filter(([, x]) => x.length);
+    const set = rest(e.set, was);
+    return storage.length || set.length ? [[k, { storage: Object.fromEntries(storage.map(([i, x]) => [i, Object.fromEntries(x)])), set: Object.fromEntries(set) }]] : [];
+  });
+  if (stations.length) out.stations = Object.fromEntries(stations);
+  else delete out.stations;
   return out;
 }
 // 右上角「科技选项」：点一下藏起 / 露出图纸上面那排（同生成器），记在这个浏览器里
@@ -640,36 +663,69 @@ $('tab-power').addEventListener('click', () => railTab('power'));
 function fillRail() {
   const d = state.drawn;
   $('layer-rail').hidden = false;
-  const floors = d.floors.filter((f) => f.cells);
-  const cards = [{ z: 'all', name: '总览', cells: floors.reduce((a, f) => a + f.cells, 0) }, ...floors.map((f) => ({ z: f.z, name: `L${f.z + 1}`, cells: f.cells }))];
-  $('tab-floors').hidden = floors.length < 2;
-  if (floors.length < 2 && state.tab === 'floors') state.tab = 'belts';
-  $('floor-list').innerHTML = cards.map((f) => `<button type="button" class="floor-card" data-floor="${f.z}" aria-pressed="${String(f.z) === String(state.level)}"><span class="floor-info"><strong>${f.name}</strong><small>${f.cells} 格</small></span></button>`).join('');
+  const floors = d.floors.filter((f) => f.cells.size);
+  const cards = [{ z: 'all', name: '总览', cells: floors.reduce((a, f) => a + f.cells.size, 0) }, ...floors.map((f) => ({ z: f.z, name: `L${f.z + 1}`, cells: f.cells.size }))];
+  $('tab-floors').hidden = !floors.length;
+  if (!floors.length && state.tab === 'floors') state.tab = 'belts';
+  $('floor-list').innerHTML = cards.map((f) => `<button type="button" class="floor-card" data-floor="${f.z}" aria-label="${f.name}，${f.cells} 个带格"><span class="floor-info"><strong>${f.name}</strong><small>${f.cells} 格</small></span><span class="floor-thumb">${d.thumbnail(f.z)}</span></button>`).join('');
+  markFloor();
   $('belt-key-list').innerHTML = d.items.length ? d.items.map((x) => `<li><i style="--c:${x.color}"></i>${pic(x.id)}<span>${esc(itemOf(x.id).name)}</span></li>`).join('') : '<li><span>看不出带子运什么</span></li>';
+  fillPower();
+  railTab(state.tab);
+}
+const markFloor = () => $('floor-list').querySelectorAll('.floor-card').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.floor === String(state.level))));
+function fillPower() {
   const p = state.sum.power;
   $('tab-power').hidden = !p.work;
   if (!p.work && state.tab === 'power') state.tab = 'belts';
   $('power-pane').innerHTML = p.work
     ? `<dl><dt>工作</dt><dd>${fmtWatts(p.work)}</dd></dl><table><caption>按一直在干活算</caption>${p.byType.map((e) => `<tr><th>${esc(e.name)} ${e.n}</th><td>${fmtWatts(e.watts)}</td></tr>`).join('')}</table>${p.stations ? `<p>站充电另算：最多 ${fmtWatts(p.stationCharge)}</p>` : ''}`
     : '';
-  railTab(state.tab);
 }
 $('floor-list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-floor]');
   if (!b || !state.drawn) return;
   state.level = b.dataset.floor === 'all' ? 'all' : Number(b.dataset.floor);
   draw();
-  fillRail();
+  markFloor();
 });
 
 // ---------- 点开机器、物流站 ----------
-const ROLE = ['仓储', '供应', '需求'];
 function openPopup(machine, station) {
   state.machine = machine;
   state.station = station;
   renderPopup();
 }
 $('close-machine').addEventListener('click', () => openPopup(null, null));
+/** 第 k 座站改了：记下来、重出蓝图字符串；图不用重画，小窗里已经是新值（重画会丢焦点） */
+function editStation(k, { storage, set }) {
+  const was = state.pick.stations?.[k] ?? {};
+  const next = { storage: { ...was.storage }, set: { ...was.set, ...set } };
+  for (const [i, x] of Object.entries(storage ?? {})) next.storage[i] = { ...next.storage[i], ...x };
+  return { ...state.pick.stations, [k]: next };
+}
+function applyStations(stations) {
+  state.pick = tidy({ ...state.pick, stations });
+  fillSide(recompute());
+  fillPower();
+}
+wireStationPanel($('machine-body'), {
+  onStorage: (i, x) => applyStations(editStation(state.station, { storage: { [i]: x } })),
+  onSet: (key, v) => {
+    applyStations(editStation(state.station, { set: { [key]: v } }));
+    const b = $('set-all'); // 抄给所有站以后又改了，要能再抄一次
+    if (b?.disabled) Object.assign(b, { textContent: '所有站都这样设', disabled: false });
+  },
+});
+// 这座的整站设置照抄给所有站（范围不一样的项那种站不动）
+$('machine-body').addEventListener('click', (e) => {
+  if (e.target.id !== 'set-all') return;
+  const me = state.look.filter(isStation)[state.station];
+  const set = stationSettings(me.parameters, me.itemId);
+  applyStations(Object.fromEntries(state.stations.map((_, k) => [k, editStation(k, { set })[k]])));
+  e.target.textContent = '已设好';
+  e.target.disabled = true;
+});
 /** 分拣器那头在机器的哪边（游戏坐标 y 朝北） */
 function sideOf(b, p) {
   const [dx, dy] = [p[0] - b.at[0][0], p[1] - b.at[0][1]];
@@ -681,22 +737,24 @@ function renderPopup() {
   if (!look || (state.machine == null && state.station == null)) return (box.hidden = true);
   const byIdx = new Map(look.map((b) => [b.index, b]));
   if (state.station != null) {
-    const st = look.filter((b) => b.itemId === 2103 || b.itemId === 2104)[state.station];
+    const st = look.filter(isStation)[state.station];
     if (!st) return (box.hidden = true);
-    const pls = st.itemId === 2103;
-    const storage = st.parameters?.storage ?? [];
-    const slots = st.parameters?.slots ?? [];
+    const p = st.parameters ?? {};
+    const all = state.stations.length > 1;
     $('machine-title').innerHTML = `${pic(st.itemId)}<span>物流站 T${state.station + 1}</span><small>${esc(itemOf(st.itemId).name)}</small>`;
-    const rows = storage
-      .map((x, i) => {
-        if (!x.itemId) return '<div class="st-row is-empty"><span class="st-ico"><span class="st-hole"></span></span><span class="st-empty">空栏位</span></div>';
-        const ports = slots.filter((sl) => sl.dir && sl.storageIdx === i + 1);
-        const portTxt = ports.length ? `${ports.length} 个口${ports.every((sl) => sl.dir === 1) ? '出站' : ports.every((sl) => sl.dir === 2) ? '进站' : '进出'}` : '没接带子';
-        const role = (v, side) => `<span class="st-role r${v}">${side}${ROLE[v] ?? ''}</span>`;
-        return `<div class="st-row r${pls ? 0 : x.remoteRole}"><span class="st-ico">${pic(x.itemId)}</span><div class="st-mid"><div class="st-name"><b>${esc(itemOf(x.itemId).name)}</b><small>${portTxt}</small></div><div class="st-cap">上限 <b class="num">${x.max}</b></div></div><div class="st-btns">${role(x.localRole, '本地')}${pls ? '' : role(x.remoteRole, '星际')}</div></div>`;
-      })
-      .join('');
-    $('machine-body').innerHTML = `<div class="st-rows">${rows || '<p class="mc-sub">没有设存储</p>'}</div><p class="st-note">出货叠 ${st.parameters?.pilerCount || 1} 层</p>`;
+    $('machine-body').innerHTML = stationPanel(
+      { type: st.itemId, storage: p.storage ?? [], slots: p.slots ?? [], pilerCount: p.pilerCount, set: stationSettings(p, st.itemId) },
+      {
+        label: `T${state.station + 1}`,
+        nameOf: (id) => itemOf(id).name,
+        pic,
+        drawIcon: (id) => drawIcon(id) ?? '',
+        turn: (((Math.round(st.yaw / 90) % 4) + 4) % 4),
+        setsNote: all ? '只改这一座' : '',
+        setsMore: all ? '<button type="button" class="linkish" id="set-all">所有站都这样设</button>' : '',
+      },
+    );
+    fillSliders($('machine-body'));
     box.hidden = false;
     return;
   }

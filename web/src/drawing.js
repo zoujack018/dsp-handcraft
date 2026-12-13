@@ -178,7 +178,7 @@ const coaterDir = (dv, routes) => {
 };
 
 // icon(物品编号)：原料入口旁边画的物品图标，返回以 (0, 0) 为中心、0.8 格见方的 SVG 标记（或 null）；页面给，不给就不画
-export function drawingSvg(model, floors, { level = 0, focus = '', selected = '', buildings = true, sorters = true, power = false, mini = false, id = 'main', label = '产线布线图', icon = null, faults = null } = {}) {
+export function drawingSvg(model, floors, { level = 0, focus = '', selected = '', buildings = true, sorters = true, power = false, mini = false, id = 'main', label = '产线布线图', icon = null, outputIcons = false, faults = null } = {}) {
   const W = model.width, H = model.height;
   // 竖排（model.rotated）：图在横排的坐标里画，最后整组顺时针转 90° 显示（和出出来的蓝图一致），字再各自转回来摆正
   const rot = !!model.rotated;
@@ -357,28 +357,33 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
   }
   parts.push(riders.join('')); // 炮骑在弹药带上（游戏里带子从炮底下穿过）：画在带子上面，不让带子压着炮
   // 分馏阵列里的小设备（压在带子上）：自动集装机是小方框里三道横线（叠起来），四向分流器是方框加十字，喷涂机是菱形
-  if (!mini && (all || level === 0)) for (const dv of model.devices || []) {
+  if (!mini) for (const dv of model.devices || []) {
+    if (!all && level !== (dv.z ?? 0)) continue;
     const x = X(dv.x), y = Y(dv.y);
-    const name = { piler: '自动集装机', splitter: '四向分流器', coater: '喷涂机' }[dv.kind] ?? dv.kind;
+    if (dv.kind === 'restack') { // 反着放的集装分拣器：从下游一格取，放回这一格
+      parts.push(`<g class="device">${title('反着放的集装分拣器')}${sorterShape(X(dv.px), Y(dv.py), x, y, true, LINE, dv.px === dv.x)}</g>`);
+      continue;
+    }
+    const name = { piler: '自动集装机', splitter: '四向分流器', coater: '喷涂机', monitor: '流速监测器' }[dv.kind] ?? dv.kind;
     parts.push(`<g class="device">${title(name)}${deviceShape(dv.kind, x, y, dv.kind === 'coater' ? coaterDir(dv, model.routes) : 0)}</g>`);
   }
   if (!mini && model.power && (all || level === 0 || power)) for (const n of model.power.nodes) {
     parts.push(`<g>${title(model.power.name)}${powerShape(X(n.x), Y(n.y), model.power.size)}</g>`);
   }
-  const marks = []; // 原料入口的物品图标：等标尺画完再放，压在标尺上面
+  const marks = []; // 接口的物品图标：等标尺画完再放，压在标尺上面
   if (!mini) for (const route of model.routes || []) {
     for (const [enabled, p, kind] of [[route.inPort, route.cells[0], '原料入口'], [route.outPort, route.cells.at(-1), '成品出口']]) {
       if (!enabled || !p || (!all && zKey(p[2]) !== level)) continue;
       const x = X(p[0]), y = Y(p[1]);
       const bp = rot ? [p[1] + oy, W - 1 - (p[0] + ox)] : [p[0] + ox, p[1] + oy]; // 提示里的坐标按出出来的蓝图说
       parts.push(`<g ${attrs(route.itemId)}>${title(`${kind} · ${model.items[route.itemId]?.name} · (${bp[0]}, ${bp[1]})`)}${portShape(x, y, tint(route.itemId, routeColor(model, route.itemId)), kind === '原料入口')}</g>`);
-      // 原料入口旁边的物品图标（只有带子送料才有入口，物流站没有）：口在左右边上（或往里一格）就放到图框外面、贴着框，
+      // 原料入口和外接阵列出口旁边的物品图标：口在左右边上（或往里一格）就放到图框外面、贴着框，
       // 在图里面的放在圈上面；竖排时转回来摆正
-      const g = kind === '原料入口' && icon?.(route.itemId);
+      const g = (kind === '原料入口' || outputIcons) && icon?.(route.itemId);
       if (!g) continue;
       const edge = x <= 1.5 || x >= W - 1.5;
       const ix = !edge ? x : x < W / 2 ? -0.55 : W + 0.55, iy = edge ? y : y - 0.95;
-      marks.push(`<g class="port-icon" ${attrs(route.itemId)} transform="translate(${F3(ix)} ${F3(iy)})${spin ? ` rotate(${-spin})` : ''}">${title(`原料入口 · ${model.items[route.itemId]?.name}`)}<rect x="-0.5" y="-0.5" width="1" height="1" fill="${PAPER}" stroke="${FINE}" stroke-width="0.04"/>${g}</g>`);
+      marks.push(`<g class="port-icon" ${attrs(route.itemId)} transform="translate(${F3(ix)} ${F3(iy)})${spin ? ` rotate(${-spin})` : ''}">${title(`${kind} · ${model.items[route.itemId]?.name}`)}<rect x="-0.5" y="-0.5" width="1" height="1" fill="${PAPER}" stroke="${FINE}" stroke-width="0.04"/>${g}</g>`);
     }
   }
   const turn = `matrix(0 1 -1 0 ${H} 0)`; // 横排坐标 (u, v) → 显示坐标 (H − v, u)：顺时针转 90°

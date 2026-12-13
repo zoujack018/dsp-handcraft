@@ -11,6 +11,15 @@ import { ITEMS } from '../gamedata.js';
 export const SORTER_W = { 2011: 18e3, 2012: 36e3, 2013: 72e3, 2014: 144e3 };
 export const COATER_W = 90e3;
 export const PILER_W = 144e3;
+// MonitorComponent.SetPCState：骑在带上就按工作功率算，即使带停了。
+export const MONITOR_W = 36e3;
+/** 信标按投影高度、半径算，倍率见 MarkerComponent.SetPCState，基准功率据游戏面板折算（game-rules 第 87 条）。 */
+export function beaconWatts(b) {
+  const p = b.parameters?._defaultParams;
+  if (!p?.[3]) return 0;
+  const ratio = Math.min(7.55, Math.max(0.5, p[1] * 0.0008 + (p[2] / 100) ** 2 * 0.2 - 0.45));
+  return Math.trunc(2000 * ratio) * 60;
+}
 export const STATION_IDLE_W = 60e3;
 export const STATION_CHARGE_W = 30e6;
 export const STATION_CHARGE_W_PLS = 12e6;

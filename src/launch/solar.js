@@ -17,6 +17,7 @@ export const PANEL_BOX = 2 * 1.3926; // 建造盒边长（格）
 export const RING_CELLS = 1000; // 赤道那条带一圈几格
 const PITCH = 3;
 const PER_ROW = Math.floor(RING_CELLS / PITCH); // 333
+const THIRD = PER_ROW / 3; // 批量建造一级能贴 111 块，沿赤道接三次只在合口处多一格
 const WIDTH = 998; // 原图的宽
 const SKIP = 167; // 每排第几块起往东多挪 1 格（原图 498 → 502 那处隔 4 格）
 const xOf = (k) => PITCH * k + (k >= SKIP ? 1 : 0);
@@ -30,13 +31,16 @@ export const rowMW = (lumino = 1) => PER_ROW * PANEL_MW * RING_AVG * lumino;
 /**
  * 太阳能环。mw 要多少（一圈平均）；lumino 光能利用率（倍数，默认 1）。返回一张整圈的图；要的超过 39 排（光能利用率 100% 时约 2550 MW）就给 39 排，说明里写。
  */
-export function solarRing(mw, { lumino = 1, title } = {}) {
+export function solarRing(mw, { lumino = 1, title, section = false } = {}) {
   const L = Number(lumino) > 0 ? Number(lumino) : 1;
   const want = Math.max(1, Math.ceil(mw / rowMW(L) - 1e-9));
-  const rows = Math.min(MAX_ROWS, want);
+  const totalRows = Math.min(MAX_ROWS, want);
+  const rows = section ? 1 : totalRows;
+  const perRow = section ? THIRD : PER_ROW;
+  const width = section ? xOf(THIRD - 1) + 1 : WIDTH;
   const B = [];
   for (let j = 0; j < rows; j++) {
-    for (let k = 0; k < PER_ROW; k++) {
+    for (let k = 0; k < perRow; k++) {
       B.push({
         index: B.length, areaIndex: 0,
         localOffset: [{ x: xOf(k), y: PITCH * j, z: 0 }, { x: xOf(k), y: PITCH * j, z: 0 }],
@@ -58,38 +62,39 @@ export function solarRing(mw, { lumino = 1, title } = {}) {
       icons: [PANEL, 0, 0, 0, 0],
       time: new Date(),
       gameVersion: GAME_VERSION,
-      shortDesc: title ?? `太阳能环 ${rows} 排`,
-      desc: `${WIDTH}×${height} 格；太阳能板 ${panels} 块，绕赤道一整圈，光能利用率 ${Math.round(L * 100)}% 时平均约 ${Math.round(avgMW)} MW。dsp-handcraft 生成`,
+      shortDesc: title ?? (section ? `太阳能板 ${panels} 块` : `太阳能环 ${rows} 排`),
+      desc: section ? '沿赤道首尾相接，每排贴三张。' : `${width}×${height} 格；太阳能板 ${panels} 块，绕赤道一整圈，光能利用率 ${Math.round(L * 100)}% 时平均约 ${Math.round(avgMW)} MW。dsp-handcraft 生成`,
     },
     version: 2,
-    cursorOffset: { x: Math.floor(WIDTH / 2), y: Math.floor(height / 2) },
+    cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },
     cursorTargetArea: 0,
-    dragBoxSize: { x: WIDTH, y: height },
+    dragBoxSize: { x: width, y: height },
     primaryAreaIdx: 0,
-    areas: [{ index: 0, parentIndex: -1, tropicAnchor: 0, areaSegments: 200, anchorLocalOffset: { x: 0, y: 0 }, size: { x: WIDTH, y: height } }],
+    areas: [{ index: 0, parentIndex: -1, tropicAnchor: 0, areaSegments: 200, anchorLocalOffset: { x: 0, y: 0 }, size: { x: width, y: height } }],
     buildings: B,
   };
-  const notes = [
+  const copies = section ? totalRows * 3 : 1;
+  const notes = section ? [`要贴 ${copies} 张`, bp.header.desc] : [
     `一整圈 ${rows} 排、每排 ${PER_ROW} 块，共 ${panels} 块太阳能板，东西、南北都隔 ${PITCH} 格（同原图）。`,
     `按光能利用率 ${Math.round(L * 100)}% 算：每块满功率 ${PANEL_MW * 1000} kW，绕一圈平均有 ${Math.round(RING_AVG * 100)}% 的板在满功率，整圈平均约 ${Math.round(avgMW)} MW（全满 ${Math.round(peakMW)} MW），不随昼夜变。`,
     `图宽 ${WIDTH} 格，正好绕赤道一圈：要贴在赤道上、图的中线对着赤道，整张在离赤道 ${reach}° 以内（太阳能板东西隔 ${PITCH} 格，再往外格子变窄就撞）。`,
     '没放电力感应塔：板和板挨着连成一张网，挨着你的电网贴上就接上。',
   ];
-  if (want > rows) notes.unshift(`要 ${want} 排，赤道一圈最多 ${MAX_ROWS} 排（约 ${Math.round(MAX_ROWS * rowMW(L))} MW），这张给了 ${MAX_ROWS} 排。`);
-  const legend = `图中是太阳能板（先画成方块），一排 ${PER_ROW} 块绕赤道一整圈，没有带子、没有物流站。`;
-  return { str: toStr(bp), bp, width: WIDTH, height, rows, want, panels, units: panels, perRow: PER_ROW, avgMW, peakMW, lumino: L, reach, notes, legend, copies: 1, per: PANEL_MW * RING_AVG * L, spray: 0, proPerMin: 0, power: '', station: null, sorter: 2013 };
+  if (want > totalRows) notes.unshift(`要 ${want} 排，赤道一圈最多 ${MAX_ROWS} 排（约 ${Math.round(MAX_ROWS * rowMW(L))} MW），这张给了 ${MAX_ROWS} 排。`);
+  const legend = section ? '' : `图中是太阳能板（先画成方块），一排 ${PER_ROW} 块绕赤道一整圈，没有带子、没有物流站。`;
+  return { str: toStr(bp), bp, width, height, rows, totalRows, section, want, panels, units: panels, perRow, avgMW, peakMW, lumino: L, reach, notes, legend, copies, per: PANEL_MW * RING_AVG * L, spray: 0, proPerMin: 0, power: '', station: null, sorter: 2013 };
 }
 
 /**
  * 太阳能环的独立检查：只读蓝图字符串。整圈按 1000 格绕回来；图中线对着赤道时最外一排的格宽下，同一排相邻两块的建造盒（2.79 格）不碰；
  * 每块东、西都有邻居（隔 3 格，有一处隔 4 格），排和排隔 3 格；图宽不超过一圈，高放得进赤道那条带（161 行）。
  */
-export function checkSolarRing(str) {
+export function checkSolarRing(str, { section = false, totalRows = 1 } = {}) {
   const bp = fromStr(str.trim());
   const errors = [];
   const err = (m) => errors.length < 100 && errors.push(m);
   const B = bp.buildings;
-  const H = bp.dragBoxSize.y;
+  let H = bp.dragBoxSize.y;
   if (bp.dragBoxSize.x >= RING_CELLS) err(`图宽 ${bp.dragBoxSize.x} 格，赤道一圈只有 ${RING_CELLS} 格`);
   if (H > 161) err(`图高 ${H} 格，放不进赤道那条带（161 行）`);
   const other = B.filter((b) => b.itemId !== PANEL);
@@ -100,6 +105,17 @@ export function checkSolarRing(str) {
     if (p.x < 0 || p.y < 0 || p.x >= bp.dragBoxSize.x || p.y >= bp.dragBoxSize.y) err(`太阳能板 ${b.index} 在 (${p.x},${p.y})，超出 ${bp.dragBoxSize.x}×${H}`);
     if (!rows.has(p.y)) rows.set(p.y, []);
     rows.get(p.y).push(p.x);
+  }
+  // 只在明示的分段排法下展开，原图仍须自身闭环。三段的两处拼口和一处合口一并查。
+  if (section) {
+    const xs = rows.get(0);
+    if (xs?.length !== 111 || B.length !== 111 || H !== 1 || bp.dragBoxSize.x !== 331 ||
+        !Number.isInteger(totalRows) || totalRows < 1 || totalRows > MAX_ROWS) err('太阳能环分段不对');
+    else {
+      const ring = [0, 333, 666].flatMap((dx) => xs.map((x) => x + dx));
+      for (let j = 0; j < totalRows; j++) rows.set(j * PITCH, ring);
+      H = (totalRows - 1) * PITCH + 1;
+    }
   }
   const ys = [...rows.keys()].sort((a, b) => a - b);
   for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] < PANEL_BOX) err(`第 ${ys[i - 1]}、${ys[i]} 行的太阳能板南北相撞`);

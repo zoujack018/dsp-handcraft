@@ -16,7 +16,7 @@
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
-import { SUB, TESLA, COATER, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, fits, records } from './common.js';
+import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, COATER_X, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, widestFor, fits, records } from './common.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { EJECTOR_WORK_MW, EJECTOR_IDLE_MW } from './specs.js';
 
@@ -27,13 +27,10 @@ const SAIL = 1501;
 const ROW = 14; // 带和带南北隔几格
 const UP = 3; // 北排在带北几格
 const DOWN = 4; // 南排在带南几格
-const PITCH = 10; // 一排里弹射器东西隔几格
+// 同图弹射器中心至少相距 10.6 m。普通档南北两排错 6 格，留出纬度带边缘收窄的量；星际站配卫星保留原图。
+const stagger = (o) => o.station === 'ils' && o.power === 'substation' ? 5 : 6;
 const END = 3; // 弹射器、配电站离带子拐弯那一竖至少几格
 const PORT = { slot: 10, dx: STATION_PORT_AT[10][0] }; // 站东面中间的口：口上那节带子在站中心东边 2 格
-const COATER_X = 6; // 喷涂机骑在站口那条带的 x=6 上（背后那格 x=5：再近的话，离开赤道东西向变窄，那节增产剂带碰站身）
-const PRO_SLOT = 8; // 增产剂从站南面东边的口出
-/** 增产剂带：站南面 8 号口往南两节，拐东到 x=5，往北坡上去（每格半层）到喷涂机背后那格上方第 1 层断头 */
-const PRO_PATH = [[1, -2, 0], [1, -3, 0], [1, -4, 0], [2, -4, 0], [3, -4, 0], [4, -4, 0], [5, -4, 0], [5, -3, 0], [5, -2, 0], [5, -1, 0.5], [5, 0, 1]];
 /** 每条带上北排第一台离带子西头几格（南排再错开 5 格）；放喷涂机时往东挪 2 格 */
 const firstUp = (spray) => (spray ? 7 : 5);
 
@@ -52,13 +49,14 @@ const DEFAULTS = { spray: 3, orbit: 1, belt: 3, sorter: 2013, station: 'ils', pi
 function grid(rows, m, o) {
   const xL = PORT.dx; // 带子西头（第一条带的西头就是站口那节）
   const f = firstUp(o.spray);
-  const xR = xL + f + 5 + PITCH * (m - 1) + END; // 南排最后一个位再往东 END 格
+  const dx = stagger(o);
+  const xR = xL + f + dx * (2 * m - 1) + END; // 南排最后一个位再往东 END 格
   const slots = [];
   for (let r = 0; r < rows; r++) {
     const by = ROW * r;
     for (let k = 0; k < m; k++) {
-      slots.push({ r, k, side: 'up', x: xL + f + PITCH * k, y: by + UP, bx: xL + f + PITCH * k, by });
-      slots.push({ r, k, side: 'down', x: xL + f + 5 + PITCH * k, y: by - DOWN, bx: xL + f + 5 + PITCH * k, by });
+      slots.push({ r, k, side: 'up', x: xL + f + dx * 2 * k, y: by + UP, bx: xL + f + dx * 2 * k, by });
+      slots.push({ r, k, side: 'down', x: xL + f + dx * (2 * k + 1), y: by - DOWN, bx: xL + f + dx * (2 * k + 1), by });
     }
   }
   return { xL, xR, rows, m, slots };
@@ -87,6 +85,8 @@ function beltPath(rows, xL, xR, lastTo = null) {
 function placePower(slots, m, o, extra) {
   if (!o.power) return { sub: new Set(), towers: [] };
   const targets = extra.map((p) => ({ x: p.x, y: p.y, own: null }));
+  const ex = widestFor(o.zone, slots); // 赤道是 1；离开赤道，纬度带南沿的格子比赤道还宽，供电照最宽的排
+  const scale = (p) => ({ ...p, x: p.x * ex });
   if (o.power === 'substation') {
     // 候选：南排除最东头的位；放了配电站，这一位上的弹射器、分拣器就没了
     const cands = [];
@@ -105,19 +105,19 @@ function placePower(slots, m, o, extra) {
       return s.r % 2 === 0 && s.k % 4 === ((s.r / 2) % 2 === 0 ? 1 : 3) ? [i] : [];
     });
     const { cover, link } = powerReach('substation');
-    const got = greedy(targets, cands, init, cover, link);
+    const got = greedy(targets.map(scale), cands.map(scale), init, cover, link);
     return got && { sub: new Set(got.map((i) => cands[i].slot)), towers: [] };
   }
   // 电力感应塔：一排里相邻两台弹射器中间的空格（北排、南排都行），再加站北边一格（离站中心 5 格，站身外）
-  const cands = [{ x: 0, y: 5 }];
-  for (const s of slots) if (s.k < m - 1) cands.push({ x: s.x + 5, y: s.y });
+  const cands = [{ x: ex > 1 ? 2 : 0, y: 5 }];
+  for (const s of slots) if (s.k < m - 1) cands.push({ x: s.x + stagger(o), y: s.y });
   for (const s of slots) targets.push({ x: s.x, y: s.y, own: null }, { x: s.bx, y: s.by, own: null });
   const { cover, link } = powerReach('tesla');
-  const got = greedy(targets, cands, [], cover, link);
+  const got = greedy(targets.map(scale), cands.map(scale), [], cover, link);
   return got && { sub: new Set(), towers: got.map((i) => cands[i]) };
 }
 
-const powerTargets = (o) => [{ x: 0, y: 0 }, ...(o.spray ? [{ x: COATER_X, y: 0 }] : [])];
+const powerTargets = (o) => [...(o.station ? [{ x: 0, y: 0 }] : []), ...(o.spray ? [{ x: COATER_X, y: 0 }] : [])];
 
 /** 半格外框用的半宽：站 3、弹射器 2、卫星配电站 3，带子、塔、喷涂机 0 */
 const HALF = { 2104: 3, 2103: 3, [EJ]: 2, [SUB]: 3 };
@@ -131,7 +131,7 @@ function extent(g, keep, pw, o, lastTo = null) {
     x1 = Math.max(x1, Math.ceil(x) + h);
     y1 = Math.max(y1, Math.ceil(y) + h);
   };
-  at(0, 0, 3);
+  if (o.station) at(0, 0, 3);
   for (const [x, y] of beltPath(g.rows, g.xL, g.xR, lastTo)) at(x, y, 0);
   if (o.spray) for (const [x, y] of PRO_PATH) at(x, y, 0);
   keep.forEach((s, i) => at(s.x, s.y, pw.sub.has(i) ? 3 : 2));
@@ -186,10 +186,10 @@ export function ejectorModel(r) {
   const st = B.find((b) => b.itemId === 2104 || b.itemId === 2103);
   const pro = PRO[r.spray];
   // 两条带：从站口出来一直走到头；楼层照分馏阵列（半层 L2、一层 L3）
-  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === st?.index).map((h) => {
+  const routes = B.filter((b) => isBelt(b) && b.inputObjIdx === (st?.index ?? -1)).map((h) => {
     const cells = [];
     for (let b = h; isBelt(b); b = b.outputObjIdx >= 0 ? B[b.outputObjIdx] : null) cells.push([P(b).x, P(b).y, Math.max(0, Math.round(b.localOffset[0].z * 2))]);
-    return { itemId: h.inputFromSlot === PRO_SLOT ? pro : SAIL, cells, inPort: false, outPort: false };
+    return { itemId: !st ? h.parameters.iconId : h.inputFromSlot === PRO_SLOT ? pro : SAIL, cells, inPort: !st, outPort: false };
   });
   const sub = r.power === 'substation';
   const reach = powerReach(sub ? 'substation' : 'tesla');
@@ -215,7 +215,7 @@ export function ejectorModel(r) {
 
 /**
  * 弹射器阵列。rate 每分钟要打出去的太阳帆；选项见 DEFAULTS（spray 喷的增产剂 0~3、orbit 发往几号轨道、belt 1~3、sorter 分拣器 ID、
- * station 'ils' | 'pls'、pile 站出货叠几层 1~4、power 'substation' | 'tesla' | ''、warper 星际站放翘曲器格、maxWidth / maxHeight / maxAspect 上限）。
+ * station 'ils' | 'pls' | ''、pile 站出货叠几层 1~4、power 'substation' | 'tesla' | ''、warper 星际站放翘曲器格、maxWidth / maxHeight / maxAspect 上限）。
  * 一张图（一条带）放不下就分几份粘贴：返回其中一份。
  */
 export function ejectorArray(rate, opts = {}) {
@@ -271,19 +271,14 @@ export function ejectorArray(rate, opts = {}) {
   const lastTo = lastToOf(keep);
 
   // ---------- 记录 ----------
-  const { B, add, base, station, chain: chainFrom } = records(o);
+  const { B, add, base, station, spray, chain: chainFrom } = records(o);
   // 物流站：太阳帆（本地、星际都需求）10 号口送出，喷增产剂时增产剂需求、8 号口送出，星际站可再放一格翘曲器
   const st = station(SAIL, PORT.slot, PRO_SLOT);
   const belt = BELTS[o.belt];
-  const chain = (path, slot) => chainFrom(st, path, slot);
   const sailPath = beltPath(rows, g.xL, g.xR, lastTo);
-  const sail = chain(sailPath, PORT.slot);
+  const sail = chainFrom(st, sailPath, PORT.slot, SAIL);
   const beltAt = new Map(sailPath.map(([x, y], i) => [`${x},${y}`, sail[i]]));
-  if (o.spray) {
-    chain(PRO_PATH, PRO_SLOT);
-    const c = add(base(COATER, 120, COATER_X, 0, 90));
-    Object.assign(c, { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 });
-  }
+  spray(st);
   // 弹射器、分拣器、配电站
   let ejectors = 0;
   keep.forEach((s, i) => {
@@ -291,15 +286,18 @@ export function ejectorArray(rate, opts = {}) {
       add(base(SUB, 68, s.x, s.y));
       return;
     }
+    // 末端再删一位可能导致配电站也换位。留下供电位置，不能让多出的机器吃掉带宽以外的帆。
+    if (ejectors >= cap) return;
     const bt = beltAt.get(`${s.bx},${s.by}`);
     if (!bt) throw new Error(`弹射器阵列：(${s.bx},${s.by}) 没有带子`);
     const e = add(base(EJ, 72, s.x, s.y, 270));
     e.parameters = { orbitId: o.orbit, tenfoldSpeed: false };
     ejectors++;
     const up = s.side === 'up';
-    const so = add(base(o.sorter, SORTER_MODEL[o.sorter], s.bx, s.by, up ? 0 : 180));
+    const sorter = feedSorter(o, up ? 1 : 2, per);
+    const so = add(base(sorter, SORTER_MODEL[sorter], s.bx, s.by, up ? 0 : 180));
     so.localOffset = [
-      { x: s.bx, y: s.by + (up ? -0.0002 : 0.0002), z: -0.0007 },
+      { x: s.bx, y: o.station ? s.by + (up ? -0.0002 : 0.0002) : s.by, z: -0.0007 },
       { x: s.bx, y: s.by + (up ? 1.2113 : -2.2113), z: 0.0042 },
     ];
     so.parameters = { length: up ? 1 : 2 };
@@ -334,7 +332,7 @@ export function ejectorArray(rate, opts = {}) {
     buildings: B,
   };
   const stName = o.station === 'pls' ? '行星内物流站' : '星际物流站';
-  const notes = [
+  const notes = !st ? beltNotes(copies) : [
     `每台弹射器按每分钟 ${per} 个算（${o.spray ? `太阳帆喷了${s.name}，加速 ${Math.round((s.speed - 1) * 100)}%` : '太阳帆不喷增产剂'}）；只有看得见轨道的那会儿才打，实际平均比这低（原图 4000 台平均约四成多在打）。`,
     `一条${belt.name}、物流站出货叠 ${o.pile} 层，每分钟运 ${beltMin} 个，一张图最多 ${cap} 台。`,
     o.spray
@@ -343,9 +341,9 @@ export function ejectorArray(rate, opts = {}) {
     o.power ? `${o.power === 'substation' ? '卫星配电站' : '电力感应塔'}只管分电，要接到你的电网上。` : '没放供电设施，要自己接电。',
     `用电：全开约 ${Math.round(workMW)} MW（每台 ${+(WORK_MW * s.power).toFixed(2)} MW），待机每台 ${IDLE_MW * 1000} kW。`,
   ];
-  if (copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${ejectors} 台。`);
+  if (o.station && copies > 1) notes.unshift(`要 ${need} 台，分 ${copies} 份粘贴，每份 ${ejectors} 台。`);
   // 图例（蓝图生成器的说明最后一条）
-  const legend = [
+  const legend = !st ? '' : [
     '图中 A 是电磁轨道弹射器（先画成方块），一条太阳帆带从物流站出来蛇形走完，每台一个分拣器取料',
     o.power === 'substation' ? '黄框是卫星配电站' : o.power === 'tesla' ? '黄圈是电力感应塔' : '',
     o.spray ? '站口后面的菱形是喷涂机，增产剂带从站南边绕过来、坡上第 1 层接到它背后（在 L2、L3 查看）' : '',
