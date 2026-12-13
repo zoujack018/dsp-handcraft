@@ -29,7 +29,8 @@ import { previewBetter, previewShapeOk } from './autowatch.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
 import { fromStr, toStr } from '../../src/vendor/codec/parser.js';
 import { addBeaconTo, writeBeacon, replaceBeaconLine } from '../../src/codec/beacon.js';
-import { addMonitorTo, monitorIP } from '../../src/codec/monitor.js';
+import { drawMonitorIP, validIP } from './monitor-ip.js';
+import { addMonitorsTo } from '../../src/codec/monitor.js';
 import { monitorScale, checkMonitors } from '../../src/emit/monitor.js';
 import { relabelBlueprint } from '../../src/codec/relabel.js';
 import { beaconWords, lineOfCalc, partsOf, beaconCharge, perCraft } from './beacon.js';
@@ -1695,7 +1696,7 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
   const bs = beltStats(L); // 带子量，和重走守门同一个口径（src/plan/reroute.js）
   const cfg = noStation ? [] : stationCfg(str);
   const line = lineOfCalc(calc, energyOf(calc, L, p, parts?.sorterCounts, cfg));
-  const { blueprint, energy, monitor } = noStation ? { blueprint: str, energy: line.energy } : withBeacon(str, line, p);
+  const { blueprint, energy, monitors } = noStation ? { blueprint: str, energy: line.energy } : withBeacon(str, line, p);
   const names = (map, fallback) => map?.size ? [...new Set(map.values())].sort().map((id) => ITEMS.get(id)?.name).join('、') : ITEMS.get(fallback)?.name;
   return {
     target: calc.target,
@@ -1757,7 +1758,7 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
         : null,
       lines: (L.proLines || []).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
     },
-    model: withMonitor(renderModel(plan.graph, L, parts), monitor),
+    model: withMonitors(renderModel(plan.graph, L, parts), monitors),
     ports: ports(plan.graph, L),
     stations: (L.stations || []).map((st) => ({
       ...toBlueprint(L, st.x + (L.origin?.x ?? 0), st.y + (L.origin?.y ?? 0)),
@@ -1776,19 +1777,27 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
 }
 
 // 模型画的是平移、旋转前的坐标。一塔一物可能复用上次的模型，不能改它的设备数组。
-function withMonitor(model, monitor) {
-  if (!monitor) return model;
-  const { x, y, z } = monitor.localOffset[0];
-  const device = {
-    kind: 'monitor', z: Math.round(z),
-    x: (model.rotated ? model.width - 1 - y : x) - (model.origin?.x ?? 0),
-    y: (model.rotated ? x : y) - (model.origin?.y ?? 0),
-  };
-  return { ...model, devices: [...(model.devices ?? []), device] };
+function withMonitors(model, monitors) {
+  if (!monitors?.length) return model;
+  const devices = monitors.map((monitor) => {
+    const { x, y, z } = monitor.localOffset[0];
+    return {
+      kind: 'monitor', z: Math.round(z),
+      x: (model.rotated ? model.width - 1 - y : x) - (model.origin?.x ?? 0),
+      y: (model.rotated ? x : y) - (model.origin?.y ?? 0),
+    };
+  });
+  return { ...model, devices: [...(model.devices ?? []), ...devices] };
 }
 
-/** 左栏的全息信标同时管两件。旧设置默认开，只给接站的图加。找不到整条线共用的成品带，仍保留信标。 */
-function withBeacon(str, line, p, { near = 'open', zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
+// 页面已抽好号。直接调用后台的旧入口也只在开新图时抽一次，继续优化沿用这个 p。
+function withMonitorIP(p) {
+  if (p.beacon === '0' || validIP(p.monitorIP)) return p;
+  return { ...p, monitorIP: drawMonitorIP() };
+}
+
+/** 左栏的全息信标同时管两件。接站才放，不能完整监测时仍保留信标。 */
+function withBeacon(str, line, p, { towerUnits, near = 'open', zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
   const plain = { blueprint: str, energy: line.energy };
   if (p.beacon === '0') return plain;
   try {
@@ -1803,27 +1812,27 @@ function withBeacon(str, line, p, { near = 'open', zones = [zoneFor(p)], target 
       if (beacon) break;
     }
     if (!beacon) return plain;
-    const seed = [near, p.layout, p.station, p.seed ?? 7].join('/');
-    const ip = target && monitorIP(target, seed, p.again);
+    const ip = p.monitorIP;
     const goal = target && { ...target, batch: perCraft(line, target.id), random: line.rows?.[0]?.factory === 2314 };
-    const monitor = target && addMonitorTo(bp, goal, ip, zones);
-    if (monitor) beacon.parameters._defaultParams[6] = ip;
-    const extra = beaconWatts(beacon) + (monitor ? MONITOR_W : 0);
+    const monitors = addMonitorsTo(bp, goal, ip, zones, towerUnits);
+    if (monitors.length) beacon.parameters._defaultParams[6] = ip;
+    const extra = beaconWatts(beacon) + monitors.length * MONITOR_W;
     const e = line.energy;
     const energy = energyTexts({ ...e, total: e.total + extra, work: e.work + extra, idle: e.idle + extra, addons: e.addons + extra });
     writeBeacon(beacon, beaconWords({ ...line, energy, ...partsOf(bp), beltless: near === 'belt' }, beaconPack));
     const blueprint = toStr(bp);
     // 普通线和跨线图在挑选时已经查过主体，这里只复查最后加入的设备。
-    if (monitor) {
+    if (monitors.length) {
+      const area = monitors[0].areaIndex; // 目前多路只用于单区的一塔一物
       const errors = [];
-      checkMonitors(fromStr(blueprint), (m) => errors.push(m), monitorScale(bp, monitor.areaIndex, zones[monitor.areaIndex]));
+      checkMonitors(fromStr(blueprint), (m) => errors.push(m), monitorScale(bp, area, zones[area]));
       if (errors.length) return withBeacon(str, line, p, { near, zones, target: null });
     }
     if (cross && (!crossSeam(blueprint).ok || crossPower(blueprint).uncovered.length)) {
       // 另一片纬度的建筑可能越过接缝。先撤监测器，再查单独放信标能否通过。
-      return monitor ? withBeacon(str, line, p, { near, zones, target: null }) : plain;
+      return monitors.length ? withBeacon(str, line, p, { near, zones, target: null }) : plain;
     }
-    return { blueprint, energy, monitor };
+    return { blueprint, energy, monitors };
   } catch (e) {
     console.warn('[dsp-handcraft] 全息信标没加上：', e);
     return plain;
@@ -1856,10 +1865,10 @@ function beltlessRun(msg, p, targets, frac) {
   const text = withEdits(withPrefs(out.text, p.stationPrefs), msg.stationEdits);
   const cfg = stationCfg(text);
   const line = lineOfCalc(calc, flatEnergy(calc, fromStr(text).buildings, cfg));
-  const { blueprint, energy, monitor } = withBeacon(text, line, p, { near: 'belt' });
+  const { blueprint, energy, monitors } = withBeacon(text, line, p, { near: 'belt' });
   const look = inspectBlueprint(blueprint, lat ? { text: blueprint, zone: lat } : null);
   // 拖动整座站时，监测器跟着它骑的那条带走。
-  if (monitor && out.zone?.parts) {
+  if (out.zone?.parts) for (const monitor of monitors ?? []) {
     const at = monitor.localOffset[0];
     const belt = look.buildings.find((b) => b.itemId >= 2001 && b.itemId <= 2003 && b.at[0][0] === at.x && b.at[0][1] === at.y && b.at[0][2] === at.z);
     out.zone.parts.find((part) => part.members.includes(belt?.index))?.members.push(monitor.index);
@@ -1957,7 +1966,7 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, 
   const bare = withPrefs(r.str, prefs);
   const cfg = st ? stationCfg(bare) : null;
   const line = { targets: [{ id: DEUTERIUM, rate: r.plan.engine === 'loop' ? per : rate / (r.plan.copies || 1) }], inputs: [{ id: 1120, rate: per }], rows: [{ id: DEUTERIUM, rate: per, factory: 2314, count: r.fracs }], energy: fracEnergy(r, cfg) };
-  const { blueprint, energy, monitor } = withBeacon(bare, line, p);
+  const { blueprint, energy, monitors } = withBeacon(bare, line, p);
   const check = checkedArray(checkArray, blueprint, bare, { zone: limits.zone, power: p?.power });
   const role = (n) => (n === 1 ? 'supply' : 'demand');
   const names = { 1120: '氢', 1121: '重氢', 1143: '增产剂 Mk.III', 1210: '空间翘曲器' };
@@ -1989,7 +1998,7 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, 
     groups: [...new Set(model.rows.flatMap((row) => row.groups.map((g) => g.letter)))].sort().map((k) => ({ letter: k, item: '重氢', factory: '分馏塔', count: model.rows.reduce((n, row) => n + row.groups.filter((g) => g.letter === k).length, 0) })),
     byproducts: [],
     recipes: [{ item: '重氢', recipe: '重氢分馏（分馏塔阵列）' }],
-    model: withMonitor(model, monitor),
+    model: withMonitors(model, monitors),
     ports: st ? [] : arrayPorts(B, { id: 1120, rate: per }, r, { id: DEUTERIUM, rate: per }),
     stations: st ? [{
       x: Math.round(st.localOffset[0].x),
@@ -2101,7 +2110,7 @@ function towerRun(targets, frac, p) {
   // 有的配方把副产物排在前面（精炼油和氢），监测和标题都跟着玩家选的产物。
   const main = r.outputs.find((x) => x.id === target) ?? r.outputs[0];
   const by = r.outputs.filter((x) => x !== main);
-  const { blueprint, energy, monitor } = withBeacon(str, { targets: [main], byproducts: by, inputs: r.inputs, rows: [{ id: main.id, rate: main.rate, factory: r.factory, count: r.machines, spray: r.spray?.mode ?? null, recipeId: r.recipe }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray.level], rate: r.proPerMin } : null, energy: towerEnergy(r, cfg) }, p);
+  const { blueprint, energy, monitors } = withBeacon(str, { targets: [main], byproducts: by, inputs: r.inputs, rows: [{ id: main.id, rate: main.rate, factory: r.factory, count: r.machines, spray: r.spray?.mode ?? null, recipeId: r.recipe }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray.level], rate: r.proPerMin } : null, energy: towerEnergy(r, cfg) }, p, { towerUnits: r.units });
   const zone = zoneOf(p);
   const check = checkBlueprint(blueprint, { zone: zoneFor(p) ?? undefined });
   const B = r.bp.buildings;
@@ -2140,7 +2149,7 @@ function towerRun(targets, frac, p) {
     groups: [{ letter: 'A', item: name, factory: r.factoryName, count: r.machines }],
     byproducts: by.map((x) => ({ item: ITEMS.get(x.id)?.name, rate: x.rate })),
     recipes: [{ item: name, recipe: recipeOf(r.recipe)?.name ?? '' }],
-    model: withMonitor(r.model, monitor),
+    model: withMonitors(r.model, monitors),
     ports: [],
     stations: [{
       x: Math.round(st.localOffset[0].x),
@@ -2250,9 +2259,9 @@ function launchRun(L, rate, p) {
   const feed = launchFeed(L, r);
   // 收光子的成品回站，有出货就亮绿（夜里、戴森球没建满时产量本来就低）。能量枢纽按用电放电，用得少空蓄电器就出得少，不是故障，不装监测器
   const target = L.id === 2208 ? { id: PHOTON, rate: peak, any: true } : null;
-  const { blueprint, energy, monitor } = withBeacon(str, { targets: [], launch: L.unit && r.feedId ? { id: r.feedId, rate: r.feedPerMin, by: L.id, mw: false } : { id: L.item, rate: peak, by: L.id, mw: !!L.mw }, inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy: launchEnergy(L, r, cfg) }, p, { target });
+  const { blueprint, energy, monitors } = withBeacon(str, { targets: [], launch: L.unit && r.feedId ? { id: r.feedId, rate: r.feedPerMin, by: L.id, mw: false } : { id: L.item, rate: peak, by: L.id, mw: !!L.mw }, inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy: launchEnergy(L, r, cfg) }, p, { target });
   const check = checkedArray(L.check, blueprint, str, { narrow: r.narrow, zone: zoneFor(p), r });
-  const model = withMonitor(L.model(r), monitor);
+  const model = withMonitors(L.model(r), monitors);
   const B = r.bp.buildings;
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
   const ground = new Set();
@@ -2535,7 +2544,7 @@ self.onmessage = async (ev) => {
       // 出错也回 inspected（不能走最后那个 catch：它回的 result 会被当成排布的结果）
       let data;
       try {
-        const p = msg.params;
+        const p = withMonitorIP(msg.params);
         const { targets, frac } = goalsOf(p);
         if (frac.on && frac.isGoal) throw new Error('重氢选了分馏塔阵列，无带蓝图排不了');
         if (frac.ej.goal) throw new Error(`${frac.ej.goal.name}选了${frac.ej.goal.array}，无带蓝图排不了`);
@@ -2570,7 +2579,7 @@ self.onmessage = async (ev) => {
       let data;
       const acc = engineAccStart();
       try {
-        data = await run(msg.params, msg.id);
+        data = await run(withMonitorIP(msg.params), msg.id);
       } finally {
         planning--;
         if (activeId === msg.id) activeId = null; // 已交卷的编号不再接受暂停，避免把空闲线程池挂起

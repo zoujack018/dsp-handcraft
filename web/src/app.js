@@ -6,6 +6,7 @@ import { createViewer } from './viewer.js';
 import { readHandoff, readDefs, OPTION_KEYS, shareAllowed } from './handoff.js';
 import { fileNameOf, imageAllowed, wireLinkShare, wireImageMenu, pageLink } from './share-image.js';
 import { needsGroundLoop } from '../../src/fractionate/tech.js';
+import { drawMonitorIP } from './monitor-ip.js';
 import { economyOf } from './line-tech.js';
 import { encodeShare, decodeShare } from './share-code.js';
 import { beltlessSvg } from './beltless.js';
@@ -81,6 +82,7 @@ const fullRates = new Map();
 const fullAsked = new Set();
 let pausedPlan = null; // 超时暂停着的那一份有带的 { id, params }（后台 makePool 的 pause）：说明框左下角「强制继续」接着排
 let pauseWait = null; // 发了暂停、等后台回话（paused）：{ id, params, why, timer }
+let planIP; // 只随新图换号，超时重试、继续优化沿用。编号只发给生成线程，不写入分享设置或统计。
 let forcedParams = null; // 暂停不了、整个换掉后台线程的那一份的设置（带种子）：「强制继续」只能同一个种子从头排到底
 let benchMs = null; // 开页测速的中位毫秒（worker.js 的 runBench），没测成为 null
 let beltTimer = null; // 排有带的计时（beltTimeout），出结果、取消、出错（setBusy(false)）时清掉
@@ -1017,7 +1019,21 @@ function drawIcon(itemId) {
   const { id, fill } = glyphOf(it);
   return `<svg x="-0.4" y="-0.4" width="0.8" height="0.8" viewBox="0 0 24 24"><use href="#g-${id}" style="--fill:${fill}" stroke="${FINE}" stroke-width="1.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
-const tileInner = (it) => `${pic(it, true)}<span class="nm">${esc(it.name)}</span>`;
+// 物品面板可能在计算代码到达前打开。这时即便标了 lazy，浏览器也会下载上百张可见的图。
+// 先显示名称和线条图标。只推迟本站的 PNG，嵌入页仍使用宿主提供的图片。
+function tileInner(it) {
+  const name = `<span class="nm">${esc(it.name)}</span>`;
+  if (!iconMode || !it.icon) return pic(it, true) + name;
+  const attr = WORKER_SRC ? 'src' : 'data-tile-src';
+  return `<img class="gl" loading="lazy" ${attr}="${ICONS}${esc(it.icon)}.png" alt="" onload="this.classList.add('pic')" onerror="this.remove()">${glyphSvg(it)}${name}`;
+}
+// 只补当前页还在用的图片，不重建按钮，保留搜索、焦点和滚动位置。
+whenCode(() => {
+  for (const img of $('slots').querySelectorAll('img[data-tile-src]')) {
+    img.src = img.dataset.tileSrc;
+    delete img.dataset.tileSrc;
+  }
+});
 // 英文模式下，蓝图自带的名字和说明也换成英文（建筑数据不动），贴进游戏的蓝图库里看得懂；中文模式原样
 const outBlueprint = (str) => {
   const tr = window.dsphcTr;
@@ -1170,9 +1186,6 @@ function openPicker(mode) {
   $('find').focus();
 }
 $('goal-add').addEventListener('click', () => openPicker({ add: true }));
-// 鼠标挪到目标那一块、或焦点进去时先把物品面板的图标取回来，弹窗一开就有图
-const warmTiles = () => $('slots').querySelectorAll('img[loading="lazy"]').forEach((x) => (x.loading = 'eager'));
-for (const ev of ['pointerenter', 'focusin']) for (const id of ['goal-add', 'goals']) $(id).addEventListener(ev, warmTiles);
 $('goals').addEventListener('click', (e) => {
   const pick = e.target.closest('.target-btn[data-i]');
   if (pick) return openPicker({ index: Number(pick.dataset.i) });
@@ -1983,9 +1996,8 @@ function machineFactor() {
 }
 
 // ---------- 太大的线建议改用一塔一物 ----------
-// 用户 2026/12/10 先说「超级大的需求直接拒绝……路由到一塔一物，科技到最高」，又改成「500 台以上」，最后定成「输入了超大值，还是不拒绝，把按钮变灰，
-// 如果还是点了就弹窗建议用一塔一物，也可以继续」：工厂 ROUTE_MACHINES（500）台以上（台数照页面现在的科技算）时「生成蓝图」变灰，点了弹窗，
-// 「改用一塔一物」换成一塔一物 + 科技最高一档出图，「继续」照常排有带的。无带蓝图不再自动转过去（同一天：「无带流不用被路由到了」）。
+// 预估台数达到 ROUTE_MACHINES 时按钮变灰，点击后可选「改用一塔一物」或「继续」。
+// 前者换成最高科技生成一塔一物，后者保留原设置直接生成。实际超时另由 beltTimeout 处理。
 /** 「科技到最高」用顶上「科技」一键的哪一档（用户 2026/12/10 选的：高科技（黑雾）） */
 const ROUTE_TUNE = 'darkfog';
 let towerCheckId = 0;
@@ -2171,23 +2183,24 @@ $('big-dialog').addEventListener('close', () => {
   dropPaused();
   bigParams = null;
 });
-/** 只在点生成时换种子。拖站后复制、继续优化都沿用上次的编号。 */
-function nextSeed(params) {
+/** 只在生成新图时换排布种子、抽联动 IP。拖站后复制和继续优化沿用原号。 */
+function startGeneration(params) {
   const key = JSON.stringify(params);
   params.again = presses.get(key) ?? 0;
   presses.set(key, params.again + 1);
+  return params.beacon !== '0' && params.station ? drawMonitorIP() : undefined;
 }
 /** 排有带的蓝图；force：强制继续（种子照 params.again 不换，不计时）。只有直接生成计时（一塔一物、消耗页的阵列不用搜，转无带也没意义） */
 function plan(params, { force = false } = {}) {
   dropPaused(); // 暂停着的那一份不接着排了
   // 同样的输入再点一次换一个种子（对这张不满意，再点就换一张）；改了输入再回来也接着换，不重复
-  if (!force) nextSeed(params);
+  if (!force) planIP = startGeneration(params);
   lastParams = params;
   planSeq = seq;
   improveKey = null; // 排新的一张：上一张不能再继续优化（后台也放掉了）
   setBusy(true);
   reqId++;
-  send({ type: 'plan', id: reqId, params });
+  send({ type: 'plan', id: reqId, params: { ...params, monitorIP: planIP } });
   if (force || !directMode()) return;
   const id = reqId;
   // 时限从后台代码到了算起（慢网下代码还在下时点的，下载那几秒不算）
@@ -2374,7 +2387,8 @@ function flatHowto() {
 /** 让后台出无带蓝图：req = { params 页面的设置（同排有带的，buildParams）, zoneAt 带子区放在哪, partShift 各块挪的格数 } */
 function requestBeltless(req) {
   flatReq = req;
-  send({ type: 'beltless', id: ++inspectId, ...req });
+  const { ip, params, ...edits } = req;
+  send({ type: 'beltless', id: ++inspectId, ...edits, params: { ...params, monitorIP: ip } });
 }
 /** 图上现在拖到的地方：不接站是带子区放在哪，接了站是各块（照默认位置）挪的格数 */
 const arrangement = () => (!flat?.zone ? {} : flat.zone.parts ? { partShift: flat.zone.parts.map((p, k) => [p.shift[0] + flat.moves[k][0], p.shift[1] + flat.moves[k][1]]) } : { zoneAt: flat.place });
@@ -2383,18 +2397,18 @@ function genFlat(s = seq) {
   flatSeq = s;
   flatT0 = performance.now();
   const params = buildParams();
-  nextSeed(params);
+  const ip = startGeneration(params);
   const same = !!flat && flatReq?.params.station === params.station;
   flatKeep = !!flat;
   setStatus('正在生成无带蓝图…');
-  requestBeltless({ params, ...(same ? arrangement() : {}) });
+  requestBeltless({ params, ip, ...(same ? arrangement() : {}) });
 }
 /** 复制时照图上拖到的地方重出一张，给出蓝图码（出错时 reject）；连点几下也只出一次 */
 function regenFlat() {
   flatPending ||= new Promise((ok, fail) => {
     flatWait = (d) => (d.error ? fail(new Error(d.error)) : ok(d.text));
     flatKeep = true;
-    requestBeltless({ params: { ...flatReq.params, stationPrefs: state.stationPrefs }, stationEdits: flat.edits, ...arrangement() });
+    requestBeltless({ ip: flatReq.ip, params: { ...flatReq.params, stationPrefs: state.stationPrefs }, stationEdits: flat.edits, ...arrangement() });
   }).finally(() => (flatPending = null));
   return flatPending;
 }
