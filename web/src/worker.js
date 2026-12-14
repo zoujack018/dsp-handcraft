@@ -33,7 +33,7 @@ import { drawMonitorIP, validIP } from './monitor-ip.js';
 import { addMonitorsTo } from '../../src/codec/monitor.js';
 import { monitorScale, checkMonitors } from '../../src/emit/monitor.js';
 import { relabelBlueprint } from '../../src/codec/relabel.js';
-import { beaconWords, lineOfCalc, partsOf, beaconCharge, perCraft } from './beacon.js';
+import { beaconWords, lineOfCalc, partsOf, beaconCharge, monitorGoal } from './beacon.js';
 import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'; // 珍奇默认、默认外部供应（考卷也用这一份）
 import { WIND_MW, EJECTOR_WORK_MW as EJ_WORK_MW, EJECTOR_IDLE_MW as EJ_IDLE_MW, SILO_WORK_MW, SILO_IDLE_MW, RECEIVER_WORK_MW, RECEIVER_IDLE_MW, EXCHANGER_MW_PER as EXCHANGER_MW, EXCHANGER_PER_MIN, POLE_WORK_MW, POLE_IDLE_MW, SPRAY as LAUNCH_SPRAY, TURRETS as TURRET_DATA, GENS as FUEL_GENS, FUELS } from '../../src/launch/specs.js';
 import { part, setPartsBase, prefetchParts } from './parts.js';
@@ -1813,7 +1813,7 @@ function withBeacon(str, line, p, { towerUnits, near = 'open', zones = [zoneFor(
     }
     if (!beacon) return plain;
     const ip = p.monitorIP;
-    const goal = target && { ...target, batch: perCraft(line, target.id), random: line.rows?.[0]?.factory === 2314 };
+    const goal = monitorGoal(line, target);
     const monitors = addMonitorsTo(bp, goal, ip, zones, towerUnits);
     if (monitors.length) beacon.parameters._defaultParams[6] = ip;
     const extra = beaconWatts(beacon) + monitors.length * MONITOR_W;

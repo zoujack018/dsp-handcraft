@@ -2,7 +2,8 @@
 // 说明一项一行、短（用户 2026/12/05）：配方只写最终产物那条，物品、建筑有图标就不写名字，要提醒的（副产物要接走、怎么贴）才写字。
 // 物品前面的 \标记; 在游戏里显示成图标（src/codec/iconTags.js）。外语模式写那种语言：字和物品名是页面那种语言的语言包带来的（web/src/i18n/<语言>/index.js 的 beacon）
 import { ICON_TAG } from '../../src/codec/iconTags.js';
-import { ITEMS, RECIPES, recipesProducing } from '../../src/gamedata.js';
+import { monitorPeriod } from '../../src/codec/monitor.js';
+import { ITEMS, RECIPES, SPRAY_LEVELS, recipesProducing } from '../../src/gamedata.js';
 import { makeConverter, convertDeep } from './i18n/convert.js';
 
 const POWER_ICON = '\\s503;'; // 信号 503：闪电
@@ -39,10 +40,17 @@ function recipeOf(row) {
   return list.length === 1 ? list[0] : null;
 }
 
-/** 目标产物一次产几个（流速监测器的余量要用）；认不出配方当 1 个 */
-export function perCraft(line, id) {
-  const row = (line.rows ?? []).find((r) => r.id === id);
-  return (row && recipeOf(row)?.outputs.find((x) => x.id === id)?.count) || 1;
+/** 只看目标产物最后一道配方，用这道实际生效的喷涂模式。多路进站用相同周期、各自的产量。 */
+export function monitorGoal(line, target) {
+  if (!target || target.any) return target;
+  const rows = (line.rows ?? []).filter((r) => r.id === target.id);
+  const row = rows[0];
+  if (row?.factory === 2314) return { ...target, random: true }; // 分馏按概率出，仍统计一分钟
+  if (rows.length !== 1) return target;
+  const recipe = recipeOf(row);
+  if (!recipe?.factories.includes(row.factory) || !recipe.outputs.some((x) => x.id === target.id)) return target;
+  const spray = SPRAY_LEVELS.find((s) => s && s.item === line.spray?.id);
+  return { ...target, periodTicksCount: monitorPeriod(recipe.time, ITEMS.get(row.factory)?.speed, row.spray, spray) };
 }
 
 const converters = new WeakMap();

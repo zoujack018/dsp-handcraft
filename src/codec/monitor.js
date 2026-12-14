@@ -4,6 +4,31 @@ import { yawOf } from '../rules/geometry.js';
 import { isRestack } from '../rules/restack.js';
 import { monitorTrack, monitorScale, monitorSpace, straightBelt } from '../emit/monitor.js';
 
+const MINUTE = 3600;
+
+function gcd(a, b) {
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
+/**
+ * 满电连续生产时，选一分钟内最长的整周期窗口（game-rules 第 44 条）。
+ * 游戏每帧累加进度，出一批扣一次所需进度，余数保留。不能先把一批的耗时四舍五入到整帧。
+ * 普通进度放大 10 倍，和额外产出的进度用同一满格值。两条进度都回到原位才算完整重复。
+ */
+export function monitorPeriod(time, speed, mode, spray) {
+  if (!(time > 0 && speed > 0) || (mode && !spray)) return MINUTE;
+  const work = Math.round(time * 60) * 100000;
+  const step = Math.round(speed * 10000 * (mode === 'speed' ? 1 + spray.speed : 1)) * 10;
+  if (!Number.isSafeInteger(work) || !Number.isSafeInteger(step) || !work || !step) return MINUTE;
+  const base = gcd(work, step);
+  const extra = mode === 'extra' ? Math.round(speed * 100000 * spray.extra) : 0;
+  const both = work / gcd(base, extra);
+  // 额外产出的完整循环超过上限时，至少对齐普通批次。普通循环也放不下就保留一分钟。
+  const cycle = both <= MINUTE ? both : work / base;
+  return Math.floor(MINUTE / cycle) * cycle || MINUTE;
+}
+
 /** 汇到成品带上的出货口有几个：往带上放货的分拣器，加上直接接着机器出口的带头；分流器、集装机当作带子的一部分往上找 */
 function mouthCounts(B, ends) {
   const into = new Map();
@@ -29,20 +54,19 @@ function mouthCounts(B, ends) {
 }
 
 /**
- * 正常运转时一分钟的读数也会上下差几个，门槛要留出来，不然台数正好除尽的产线会时不时闪红。
- * 配方一次出几个就几个一批送来（target.batch；集装分拣器最多等 4 帧，不会为了叠层攒着，InserterComponent），各出货口的批次对不齐，
- * 差的量约是一批 × 口数的平方根，留 1.5 倍；但不超过目标的两成（至少一批），产量低的也要看得出少了。
- * 一口一个一个出的（玩家 1800/分 的样图设 ≥ 1799）还是只少 1 个。分馏塔按概率出（target.random），留三倍标准差。
- * 射线接收站跟着昼夜和戴森球走（target.any），有出货就算正常。
+ * 每路按分钟留出批次和合流造成的波动，折成实际窗口时再取整（game-rules 第 44 条）。
+ * 分馏按概率出，留三倍标准差。射线接收站受昼夜和戴森球影响，有出货就算正常。
  */
-export function monitorSlack({ rate, batch = 1, random = false, any = false }, n) {
+export function monitorSlack({ rate, random, any }) {
   if (any) return rate;
-  return Math.max(1, Math.floor(random ? 3 * Math.sqrt(rate) : Math.min(1.5 * batch * Math.sqrt(n), Math.max(0.2 * rate, batch))));
+  if (random) return Math.max(1, Math.floor(3 * Math.sqrt(rate)));
+  return Math.max(5, rate / 100);
 }
 
-function monitorOn(belt, target, slack, digitalSignalId) {
-  // 低产量至少要有一个通过，不能停带也达标
-  const targetCargoAmount = Math.max(10, Math.round((target.rate - slack) * 10));
+function monitorOn(belt, target, digitalSignalId) {
+  // 面板显示每分钟流量，绿灯比较一个周期的物品数（精度 0.1 个）。余量也按分钟换算，停带不能达标。
+  const periodTicksCount = target.periodTicksCount ?? MINUTE;
+  const targetCargoAmount = Math.max(10, Math.round((target.rate - monitorSlack(target)) * 10 * periodTicksCount / MINUTE));
   const p = belt.localOffset[0];
   const yaw = yawOf(belt);
   return {
@@ -51,7 +75,7 @@ function monitorOn(belt, target, slack, digitalSignalId) {
     outputObjIdx: -1, inputObjIdx: -1, outputToSlot: 0, inputFromSlot: 0, outputFromSlot: 0, inputToSlot: 0,
     outputOffset: 0, inputOffset: 0, recipeId: 0, filterId: target.id,
     parameters: {
-      targetBeltId: 0, offset: 0, targetCargoAmount, periodTicksCount: 3600, passOperator: 2,
+      targetBeltId: 0, offset: 0, targetCargoAmount, periodTicksCount, passOperator: 2,
       passColorId: 113, failColorId: 13, cargoFilter: target.id, digitalSignalId,
       // 喇叭保留游戏里的音色设置，不开警报、全局提示和沙盒生成。
       spawnItemOperator: 0, systemWarningMode: 0, systemWarningIconId: 402, alarmMode: 0,
@@ -73,11 +97,11 @@ function outputEnds(B, id) {
 }
 
 /** 只在最后一个取放点、并带点或独立设备之后测，避免漏数。 */
-function place(bp, end, goal, slack, ip, zones, { prev, taps }) {
+function place(bp, end, goal, ip, zones, { prev, taps }) {
   const B = bp.buildings;
   for (let b = end; b && !taps.has(b.index); b = prev.get(b.index)) {
     if (!straightBelt(b, prev.get(b.index), B[b.outputObjIdx], yawOf(b))) continue;
-    const m = monitorOn(b, goal, slack, ip);
+    const m = monitorOn(b, goal, ip);
     const scale = monitorScale(bp, b.areaIndex, zones?.[b.areaIndex]);
     if (!monitorSpace(B, m, b, scale)) continue;
     m.index = B.length;
@@ -97,15 +121,14 @@ export function addMonitorsTo(bp, target, ip, zones, towerUnits = 0) {
   if (!(target?.rate > 0) || B.some((b) => b.itemId === 2030)) return [];
   const ends = outputEnds(B, target.id);
   if (!ends.length || (ends.length > 1 && !towerUnits)) return [];
-  const counts = mouthCounts(B, ends);
-  if (ends.length > 1 && (counts.includes(0) || counts.reduce((a, b) => a + b, 0) !== towerUnits)) return [];
+  const counts = ends.length > 1 ? mouthCounts(B, ends) : null;
+  if (counts && (counts.includes(0) || counts.reduce((a, b) => a + b, 0) !== towerUnits)) return [];
   const track = monitorTrack(B);
   const start = B.length;
   for (const [i, end] of ends.entries()) {
-    const n = Math.max(1, counts[i]);
-    const rate = ends.length === 1 ? target.rate : target.rate * n / towerUnits;
+    const rate = counts ? target.rate * counts[i] / towerUnits : target.rate;
     const goal = { ...target, rate };
-    if (rate > 7200 + 1e-8 || !place(bp, end, goal, monitorSlack(goal, n), ip, zones, track)) {
+    if (rate > 7200 + 1e-8 || !place(bp, end, goal, ip, zones, track)) {
       B.length = start;
       return [];
     }
