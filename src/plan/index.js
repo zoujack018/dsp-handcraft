@@ -7,7 +7,9 @@
 //   planLine       单线程驱动：请求就地执行（测试、命令行 --threads 1、网页没有帮手线程时）。
 //   planLineAsync  多线程驱动：搜索的各轮退火、各个候选的后处理分给线程池并行（网页、命令行默认、考卷）。
 // 没有时间上限时，两种驱动的结果一致；只剩候选存档满了以后、代价并列的候选留哪个可能不同（见 handoff「已知问题」）。
+import { explainSorters } from './sorter-advice.js';
 import { buildGraph } from './graph.js';
+import { refineLanes, verifiedLanes } from './lane-cuts.js';
 import { carvedDelivery, carveCandidates, carveWinner, carveGroup, verifyOriginal } from './carve.js';
 import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands } from './place.js';
 import { addPower, placePower, fitPlacement, STUB_KEEP } from './power.js';
@@ -703,8 +705,10 @@ export function* planSteps(calc, options = {}) {
   if (r?.resume) r.resume.options = options;
   // 挑定的那张：普通物流的图边出入口通到图外、多出一格（extendPorts，finishTail 里试过、接不出去和超上限的已经按不可行处理）；
   // 各种驱动（planLine、planLineAsync、测试）都经过这里。布局的 legs、ports 和别的候选共用，extendPorts 换成新数组，这里先浅复制一层
-  if (!r?.layout || stationOption(options)) return r;
-  const layout = deliveryLayout(r.layout, options.carve);
+  if (!r?.layout) return r;
+  const ro = options.routeOptions ?? {};
+  const delivered = stationOption(options) ? r.layout : deliveryLayout(r.layout, options.carve);
+  const layout = explainSorters(r.graph, delivered, ro.sorter ?? ROUTE_DEFAULTS.sorter, ro.headroom ?? ROUTE_DEFAULTS.headroom);
   return layout === r.layout ? r : keepResume(r, { ...r, layout });
 }
 function deliveryLayout(raw, carve) {
@@ -1128,8 +1132,8 @@ function* planFrame(calc, options) {
     // 帮手线程按 snapshotMs 开关自己装钩子（web/src/worker.js 的 task 分支）
     return o;
   };
-  // 即使没有额外增叠，高纬的站旁也要按实际格宽给喷涂机留位置。
-  const coaterEw = calc.zone && (calc.sideLabSplit || (calc.zone === 'high' && station && calc.spray)) ? latZone(calc.zone).ew : null;
+  // 即使没有额外增叠，高纬的工厂和站旁也要按实际格宽给喷涂机留位置。
+  const coaterEw = calc.zone && (calc.sideLabSplit || (calc.zone === 'high' && calc.spray)) ? latZone(calc.zone).ew : null;
   const carving = () => options.carve === true && (options.orient ?? 'h') === 'h' && station?.place !== 'side' && !routeOptions.avoidStations?.length && !routeOptions.westItems?.length;
   const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ ...(options.economy ? { economy: true } : null), ...(carving() ? { carve: true } : null), ...(coaterEw ? { coaterEw } : null), station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, allowMissed: !!routeOptions.allowMissed, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
 
@@ -1137,7 +1141,8 @@ function* planFrame(calc, options) {
   // 带几张骨架（routeOptions.skeletons，见 handBack）：最近一段搜索结果里各轮挑出来的那几张（place.js 的 skeletonsOf），关着时没有
   let lastSk = result.skeletons ?? null;
 
-  const pool = (res) => {
+  const allocations = new Map();
+  const pool = (res, ro = routeOptions, refine = true) => {
     // 最好的那个（收尾合并过块）和存档里同一形状的那个往往是同一个布局，按尺寸和代价去重
     const seen = new Set();
     const list = [res, ...(res.candidates || [])].filter((c) => {
@@ -1147,7 +1152,9 @@ function* planFrame(calc, options) {
       return true;
     });
     // 排版内核的候选带着队、行宽、站位、供电缝（seq…），下一段接力用（见下面 warmOf）
-    return list.slice(0, options.finishCount ?? 6).map(({ layout, rows, pads, blocks, streets, seq, W, bays, gaps }) => ({ layout, rows, pads, blocks, streets, ...(seq ? { seq, W, bays, gaps } : {}) }));
+    const cands = list.slice(0, options.finishCount ?? 6).map(({ layout, rows, pads, blocks, streets, seq, W, bays, gaps }) => ({ layout, rows, pads, blocks, streets, ...(seq ? { seq, W, bays, gaps } : {}) }));
+    // 退火产生的排法照常收尾。只把核过供需的备选一并交给同一套接站和末检。
+    return refine ? cands.concat(refineLanes(graph, cands, ro, allocations)) : cands;
   };
   // 利用率只看地面占得满不满：一长条单行利用率也能不低，面积却大得多。
   // 所以没设宽 / 长 / 长宽比上限时，比 4:1 还瘦长的（lanky；长边不超过 64 格的小图不算，layout/shared.js 的 isLanky）不算达标，
@@ -1292,7 +1299,8 @@ function* planFrame(calc, options) {
         return r;
       });
     }
-    return rrPick ? res.map(tag).filter(Boolean) : res.filter(Boolean);
+    const results = rrPick ? res.map(tag).filter(Boolean) : res.filter(Boolean);
+    return results.filter(x => verifiedLanes(graph, x.layout));
   };
   // 已经有可行的了，不可行的以后不会再挑中（choose 只在可行的里挑），它们记着的那份布局扔掉，少占内存。
   // 后处理记录里不可行的那几份也扔：之后命中它们拼出来的一样不可行，也会在这里扔掉
@@ -1326,7 +1334,7 @@ function* planFrame(calc, options) {
   // 搜到最后挑中的还是占位的，才退回站列（sideSearch），用它的结果交图
   const noSide = routeOptions.sideFallback === false && station?.place === 'edge';
   const hold = (res) => {
-    const c = pool(res)[0];
+    const c = pool(res, routeOptions, false)[0];
     const L = { ...c.layout, feasible: false, unattached: true };
     L.space = spaceStats(L);
     L.finalCost = L.cost + UNATTACHED_COST;
@@ -1548,7 +1556,7 @@ function* planFrame(calc, options) {
     if (warm) so.warm = warm;
     const again = yield { kind: 'search', graph, options: so };
     lastSk = again.skeletons ?? null;
-    const more = markPile(yield* finish(pool(again), ctx(aw), finished), ro.pileModel);
+    const more = markPile(yield* finish(pool(again, ro), ctx(aw), finished), ro.pileModel);
     finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
     pick = yield* settle(finished, pick);
     if (keep && (!pick.layout.feasible || lanky(pick.layout) || pick.layout.space.space < target)) pick = keep;
@@ -1590,7 +1598,7 @@ function* planFrame(calc, options) {
       const pm = routeOptions.pileModel;
       const again = yield { kind: 'search', graph, options: o };
       lastSk = again.skeletons ?? null;
-      const more = markPile(yield* finish(pool(again), ctx(aw), finished), pm);
+      const more = markPile(yield* finish(pool(again, o.routeOptions), ctx(aw), finished), pm);
       finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
       pick = yield* settle(finished, pick);
       if (pick.layout.unattached) unattached++;
@@ -1645,7 +1653,7 @@ function* planFrame(calc, options) {
       delete o.masterWarms;
     }
     const again = yield { kind: 'search', graph, options: o };
-    const list = markPile(yield* finish(pool(again), { ...ctx(aw), ...caps }, [], book), ro.pileModel);
+    const list = markPile(yield* finish(pool(again, ro), { ...ctx(aw), ...caps }, [], book), ro.pileModel);
     for (const c of list) {
       if (!c.layout.feasible || c.layout.unattached || lanky(c.layout)) continue;
       const layout = { ...c.layout };

@@ -1,3 +1,4 @@
+import { auditFlow } from '../flow-audit.js';
 // 约束检查与计数：分拣器落位、各类惩罚、面积与带数、结构代价、最终代价
 import { assignSorters, sideCap } from '../sorters.js';
 import { SORTER_SPEED } from '../../rules/sorter.js';
@@ -257,6 +258,7 @@ export function scoreLayout(c) {
   });
   // 不依赖分拣器的部分先算（流量、尺寸、带数、结构、叠层、口味）；这几项的惩罚先存在 late 里，排在分拣器、喷涂的惩罚之后记
   const late = [];
+  let throughPenalty = -1;
   // 每条带（原料每个入口一条，产物一种一条）的流量不能超过单条带运力（产物带是 layout/belts.js 的 pileCap：开集装机时按 pileModel，
   // 集装分拣器叠层时按 sorterStack，说明文字跟着写）。按还差几条带罚（⌈流量 ÷ 运力⌉ − 1 条，每条 P.belt）：超不到一倍的照旧一份，
   // 一条带塞好几条带的量时不比拆开以后站口不够（P.route 一条）便宜
@@ -272,6 +274,7 @@ export function scoreLayout(c) {
     // 别的块用带子送来的原料（opt.pileRaw，layout/belts.js）按产物带的运力算
     const asRaw = it.producer === 'RAW' && !opt.pileRaw?.includes(ch.itemId);
     const cap = asRaw ? rawCap : pileCap;
+    if (rate > cap + TOL && ch.itemId === opt.throughItem && !asRaw) throughPenalty = late.length;
     if (rate > cap + TOL) late.push(['belt', P.belt * (Math.ceil(rate / cap - TOL / cap) - 1), `${it.name} 流量 ${rate.toFixed(0)}/分 超过${cap > beltCap && !asRaw ? (opt.sorterStack > 1 && cap === BELT_SPEED[opt.belt] * 60 * opt.sorterStack ? `一条带叠 ${opt.sorterStack} 层的` : opt.pileModel > 0 ? `一条带过 ${Math.floor(opt.pileModel)} 台集装机的` : '一条带叠 4 层的') : '单条带'}运力 ${opt.pileModel > 0 ? Math.round(cap) : cap}/分`, itemBids(ch.itemId)]);
   }
 
@@ -455,7 +458,7 @@ export function scoreLayout(c) {
   if (early) {
     let pen = 0;
     for (let i = 0; i < penalties.length; i++) pen += penalties[i].amount;
-    for (let i = 0; i < late.length; i++) pen += late[i][1];
+    for (let i = 0; i < late.length; i++) if (i !== throughPenalty) pen += late[i][1];
     const floor = area * opt.areaWeight + groundBelts + airBelts + pen + levelCost + shape.cost + taste.cost;
     if (early(floor)) return { rejected: true, cost: floor };
   }
@@ -563,6 +566,18 @@ export function scoreLayout(c) {
         return !solidAt(cells[ki], s.y - 1) || !solidAt(cells[ki], s.y + 1);
       };
       if (!ok(0) && !ok(1)) addPenalty('spray', P.spray, `${graph.items.get(s.itemId).name} 的喷涂空当被分拣器或工厂堵住`, itemBids(s.itemId), s.itemId);
+    }
+  }
+  // 中间品先取后放时，累计产量会比任何一格的实际峰值大。只有全线取放点都能核对、
+  // 每一格都没有欠料或超载，才用实际峰值代替名义产量。不能核算的保持原超运力惩罚。
+  if (throughPenalty >= 0 && !opt.sprayItems && (opt.sorterStack > 1 || !opt.pilers)) {
+    const itemId = opt.throughItem;
+    const check = auditFlow(graph, { pos, chains, segments, legs, sorterList: sorters }, { itemIds: [itemId], cap: pileCap });
+    if (check.ok === true && check.lanes.length === 1 && !check.lanes[0].out) {
+      const peak = check.lanes[0].peak;
+      for (const seg of segments) if (seg.itemId === itemId) seg.rate = peak;
+      for (const leg of legs) if (leg.itemId === itemId) leg.rate = peak;
+      late.splice(throughPenalty, 1);
     }
   }
   // 流量、宽、长、长宽比、带长、行利用率的惩罚记在喷涂之后、供电之前；没带块的那几条第 4 项是 undefined，和不传一样取默认的 null

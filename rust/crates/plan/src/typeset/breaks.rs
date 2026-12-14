@@ -351,7 +351,7 @@ pub fn scan_row(info: &SeqInfo, p: usize, end: usize, wt: f64, mut visit: impl F
 /// 行号状态：0..nb−1 是第几行，nb 是第 nb 行及以后（都按 W）。cache（dp 和 P0）：q ≤ P0 的 cost、prev 直接抄，
 /// 外层从还够得着 P0 的那台起（从 P0 往前累加 pitch 当宽度下界）。JS 里抄的前缀和从头算的一样：铺到 q ≤ P0 的行只含前 P0 台，
 /// 这些台没变；从更早的台起的行宽度下界已经超过 W（trailing、空列都不小于 0），够不着 P0 以后。
-/// steady 时照 JS 内联 scanRow（按单元分两层走），不然逐行调 scan_row 取模（relaxScan）
+/// steady 时按单元分两层算每个起点的宽度，不然逐行调 scan_row 取模（relaxScan）
 pub fn break_rows(
     info: &SeqInfo,
     w: f64,
@@ -392,21 +392,38 @@ pub fn break_rows(
         }
         None => cost[0] = 0.0,
     }
-    let (pitch, trail, chunk, gap, cap, grp, stop) = (
-        &info.pitch,
-        &info.trail,
-        &info.chunk,
-        &info.gap,
-        &info.cap,
-        &info.grp,
-        &info.stop,
-    );
+    let grp = &info.grp;
+    let copied = cache.map_or(0, |(_, p)| p);
+    let mut widths = Vec::new();
     for p in p_start..n {
         let split = if p > 0 && grp[p] == grp[p - 1] {
             SPLIT_COST
         } else {
             0.0
         };
+        // 没有站位时只有一种行宽，直接写入，不需要临时表。
+        if s == 1 && info.steady {
+            let c0 = cost[p];
+            if c0 != f64::INFINITY {
+                let mut at = p;
+                scan_widths(info, p, w, |width| {
+                    at += 1;
+                    let slack = jsmath::max(0.0, w - width);
+                    let c = c0 + slack * slack + split;
+                    if c < cost[at] {
+                        cost[at] = c;
+                        prev[at] = p as i32;
+                    }
+                });
+            }
+            continue;
+        }
+        // 从同一台开始，运力切块、供电缝和组尾占格只由队列决定。
+        // 站位只会把可用宽度从 w 变小，各行号状态取同一张宽度表的前缀即可。
+        if info.steady {
+            widths.clear();
+            scan_widths(info, p, w, |width| widths.push(width));
+        }
         for r in 0..s {
             let c0 = cost[p * s + r];
             if c0 == f64::INFINITY {
@@ -419,55 +436,28 @@ pub fn break_rows(
                 relax_scan(info, p, wt, c0, split, &mut cost, &mut prev, s, to, from);
                 continue;
             }
-            // 内联 scanRow：外层每个单元一次（换组：加 pitch、trailing + 缝，倒数计数置成 cap[k]），内层同单元的后面几台
-            // （加 pitch，倒数到 0 再加 chunk）。没有台的单元（stop[k] < q）跳过，不算换组
-            let mut width = 0.0;
-            let mut last: Option<usize> = None;
-            let mut at = p * s + to;
-            let mut q = p + 1; // 这一行铺到第 q 台为止（第 q − 1 台刚加上）
-            let mut k = grp[p] as usize;
-            'scan: while q <= n {
-                let e = stop[k];
-                if e < q {
-                    k += 1;
-                    continue;
+            // 已抄好的格子不用再次比较。仍按 p、r 递增更新，同分保留较早的起点。
+            let skip = copied.saturating_sub(p);
+            let mut at = (p + skip) * s + to;
+            if skip == 0 && widths[0] > wt {
+                let c = c0 + split;
+                if c < cost[at + s] {
+                    cost[at + s] = c;
+                    prev[at + s] = from;
                 }
-                let pk = pitch[k];
-                let ck = cap[k];
-                width += pk;
-                let gapcol = match last {
-                    Some(l) if gap[k] || gap[l] => 1.0,
-                    _ => 0.0,
-                };
-                width += trail[k] + gapcol;
-                last = Some(k);
-                let mut left = ck;
-                loop {
-                    if width > wt && q > p + 1 {
-                        break 'scan;
-                    }
-                    let slack = jsmath::max(0.0, wt - width);
-                    let c = c0 + slack * slack + split;
-                    at += s; // = q·S + to
-                    if c < cost[at] {
-                        cost[at] = c;
-                        prev[at] = from;
-                    }
-                    if width > wt {
-                        break 'scan;
-                    }
-                    q += 1;
-                    if q > e {
-                        break;
-                    }
-                    width += pk;
-                    left -= 1.0;
-                    if left == 0.0 {
-                        width += chunk[k];
-                        left = ck;
-                    }
+                continue;
+            }
+            for &width in widths.iter().skip(skip) {
+                if width > wt {
+                    break;
                 }
-                k += 1;
+                at += s;
+                let slack = wt - width;
+                let c = c0 + slack * slack + split;
+                if c < cost[at] {
+                    cost[at] = c;
+                    prev[at] = from;
+                }
             }
         }
     }
@@ -493,6 +483,65 @@ pub fn break_rows(
     }
     cuts.reverse();
     (cuts, cost, prev, s)
+}
+
+/// 枚举从 p 开始的一行，依次给出每个可选断点的累计宽度。第一台单独放不下时也报一次。
+#[inline]
+fn scan_widths(info: &SeqInfo, p: usize, wt: f64, mut visit: impl FnMut(f64)) {
+    let n = info.n;
+    let (pitch, trail, chunk, gap, cap, grp, stop) = (
+        &info.pitch,
+        &info.trail,
+        &info.chunk,
+        &info.gap,
+        &info.cap,
+        &info.grp,
+        &info.stop,
+    );
+    // 内联 scanRow：外层每个单元一次（换组：加 pitch、trailing + 缝，倒数计数置成 cap[k]），内层同单元的后面几台
+    // （加 pitch，倒数到 0 再加 chunk）。没有台的单元（stop[k] < q）跳过，不算换组
+    let mut width = 0.0;
+    let mut last: Option<usize> = None;
+
+    let mut q = p + 1; // 这一行铺到第 q 台为止（第 q − 1 台刚加上）
+    let mut k = grp[p] as usize;
+    'scan: while q <= n {
+        let e = stop[k];
+        if e < q {
+            k += 1;
+            continue;
+        }
+        let pk = pitch[k];
+        let ck = cap[k];
+        width += pk;
+        let gapcol = match last {
+            Some(l) if gap[k] || gap[l] => 1.0,
+            _ => 0.0,
+        };
+        width += trail[k] + gapcol;
+        last = Some(k);
+        let mut left = ck;
+        loop {
+            if width > wt && q > p + 1 {
+                break 'scan;
+            }
+            visit(width);
+            if width > wt {
+                break 'scan;
+            }
+            q += 1;
+            if q > e {
+                break;
+            }
+            width += pk;
+            left -= 1.0;
+            if left == 0.0 {
+                width += chunk[k];
+                left = ck;
+            }
+        }
+        k += 1;
+    }
 }
 
 /// relaxScan：cap 里有正整数和 +Infinity 以外的值（防万一）时，从第 p 台起的一行照旧用 scan_row 的取模扫
@@ -570,4 +619,64 @@ pub fn break_window(
     }
     cuts.reverse();
     Some(cuts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_widths_match_per_row_scan() {
+        // 取模路径仍逐行算宽度。两者要在重叠站位、超宽首台、供电缝、空单元和跨缓存边界时完全一致。
+        let mut info = SeqInfo {
+            us: vec![0, 1, 2, 3],
+            gs: vec![0, 1, 2, 3],
+            gap: vec![true, false, false, true],
+            cap: vec![2., 1., f64::INFINITY, 1.],
+            pitch: vec![4., 3., 3., 4.],
+            trail: vec![1., 0., 0., 1.],
+            chunk: vec![2., 0., 0., 2.],
+            start: vec![0, 4, 4, 7],
+            stop: vec![4, 4, 7, 10],
+            n: 10,
+            grp: vec![0, 0, 0, 0, 2, 2, 2, 3, 3, 3],
+            steady: true,
+        };
+        let bays = [
+            Bay { r: 0, left: true },
+            Bay { r: 1, left: false },
+            Bay { r: 1, left: true },
+        ];
+        for count in 0..=bays.len() {
+            let bs = Some(&bays[..count]);
+            for w in [4., 5., 9., 16., 24., 28.5, 36., 68.] {
+                info.steady = false;
+                let (cuts, cost, prev, s) = break_rows(&info, w, bs, None);
+                let dp = Dp {
+                    cost,
+                    prev,
+                    s,
+                    n: info.n,
+                    w,
+                    bays: bs.map(<[Bay]>::to_vec),
+                    gaps: None,
+                    seq: info.us.clone(),
+                    reused: 0,
+                };
+                info.steady = true;
+                for p in 0..=info.n {
+                    let cache = (p > 0).then_some((&dp, p));
+                    let (got, costs, parents, size) = break_rows(&info, w, bs, cache);
+                    assert_eq!((&got, &parents, size), (&cuts, &dp.prev, s));
+                    assert!(
+                        costs
+                            .iter()
+                            .zip(&dp.cost)
+                            .all(|(x, y)| x.to_bits() == y.to_bits()),
+                        "w={w}, bays={count}, p={p}"
+                    );
+                }
+            }
+        }
+    }
 }

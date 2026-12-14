@@ -20,6 +20,7 @@ import { scoreLayout, preLegFloor, preLegSorterFloor, preLegWantFloor, preLegEle
 import { powerHoles } from './layout/powerholes.js';
 import { BELT_SPEED } from '../gamedata.js';
 import { productCap } from './piling.js';
+import { SORTER_HEADROOM } from '../rules/sorter.js';
 import { WORK } from './work.js';
 
 export { STATION_SIZE, TRUNK, STATION_COLS, STATION_SLOTS } from './layout/shared.js';
@@ -60,7 +61,7 @@ export const DEFAULTS = {
   // 长边不超过 64 格的小图不算（shared.js 的 LANKY_FREE_LONG）；
   // 排版内核、主干内核的初始解去掉注定细长的行宽（shared.js 的 lankyWidth）
   lankyHard: false,
-  headroom: 1.15, // 分拣器速度至少比平均需求高这么多，不够就并排加一根
+  headroom: SORTER_HEADROOM, // 分拣器速度至少比平均需求高这么多，不够就并排加一根
   sorterLenWeight: 2, // 分拣器每多伸 1 格计入成本的权重（拉长会变慢，尽量用短的）
   maxBelt: null, // 一种物品从带头到带尾的最长格数（含高架），超出部分加罚；null 不限制
   minFill: 0.7, // 土地利用率（工厂行被工厂占满的比例）合格线，低于它按差额加罚

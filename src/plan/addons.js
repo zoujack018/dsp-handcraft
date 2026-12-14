@@ -13,7 +13,7 @@ import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, station
 import { STATION_PORTS } from '../rules/station.js';
 import { PILER_OVER } from '../rules/piler.js';
 import { COATER_BEHIND, coaterYaw } from '../rules/coater.js';
-import { solidOf, solidsMeet } from '../emit/latitude.js';
+import { latProbe, solidOf } from '../emit/latitude.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, diskReach } from '../gamedata.js';
@@ -541,13 +541,17 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
     // 只喷最终产物的直接原料：只喷这几种物品的带；fin 是最终那几组的取料口
     const onlyItems = new Set(sprayItems ?? []);
     const finalGroups = new Set(sprayTo ?? []);
-    // 高纬度东西向变窄。横着的喷涂机即使压着的三格都在站身外，离站中心五格仍会撞。
-    const stationBox = coaterEw && L.stations?.length ? solidOf({ itemId: L.stationType === 'pls' ? 2103 : 2104, localOffset: [{ z: 0 }] }) : null;
-    const coaterHitsStation = ([x, y, z], [ix, iy]) => {
-      if (!stationBox) return false;
-      const box = solidOf({ itemId: 2313, localOffset: [{ z }], yaw: [coaterYaw(ix - x, iy - y)] });
-      return L.stations.some((st) => solidsMeet(stationBox, box, (x - st.x) * coaterEw, y - st.y));
-    };
+    // 高纬度的格子变窄，三格都在占地外也可能撞。工厂按出图时的层高和中心入格，架空的喷涂机按实际朝向查。
+    function* coaterObstacles() {
+      for (const st of L.stations ?? []) yield { itemId: L.stationType === 'pls' ? 2103 : 2104, localOffset: [{ x: st.x, y: st.y, z: 0 }] };
+      for (const { g, centers, row } of L.pos.values()) {
+        for (const x of centers) for (let lv = 0; lv < (g.levels ?? 1); lv++) {
+          yield { itemId: g.factoryId, localOffset: [{ x, y: L.rowCy[row], z: lv ? lv * g.levelZ : 0 }] };
+        }
+      }
+    }
+    const hit = coaterEw && latProbe(coaterObstacles(), coaterEw);
+    const coaterHits = ([x, y, z], [ix, iy]) => hit && hit(2313, x, y, z, coaterYaw(ix - x, iy - y));
     const isFinal = (bid) => finalGroups.has(L.pos.get(bid)?.gid);
     const tapsByChain = new Map(); // ci -> [{x, y, io, fin}]
     for (const s of L.sorterList) {
@@ -605,7 +609,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         const ax = m[k + 1][0] - m[k][0], ay = m[k + 1][1] - m[k][1];
         const [ix, iy] = m[k - 1];
         if (!air(ix, iy, z + 1)) continue;
-        if (coaterHitsStation(m[k], m[k - 1])) continue;
+        if (coaterHits(m[k], m[k - 1])) continue;
         const perps = perpsOf(ix, iy, ax, ay, z + 1);
         // 半边也算：另一侧贴着工厂过不去时，增产剂带可以从空的那一侧进来、在取料格上终止（死胡同，实测能喷，game-rules 第 28 条 Y 组）
         const halfPerps = [[ay, ax], [-ay, -ax]].filter(([px, py]) => air(ix - px, iy - py, z + 1));
@@ -623,7 +627,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             const pre = Array.from({ length: n }, (_, i) => [x0 + (n - i) * dx, y0, 0]);
             // 往外接的 n 节 + 原来的头两格：喷涂机骑在 pre[1]，压着的 3 格到带头，再往里一格也得顺着同一方向、在地面
             const clear = pre.every(([x, y]) => inside(x, y) && !O0.belts.has(cell(x, y, 0)) && !O0.solid.has(key(x, y)) && !O0.ground.has(key(x, y)) && air(x, y)) && coaterFits([...pre, ...m.slice(0, 2)], 1, true);
-            if (!clear || coaterHitsStation(pre[1], pre[0])) continue;
+            if (!clear || coaterHits(pre[1], pre[0])) continue;
             const perps = perpsOf(pre[0][0], y0, -dx, 0);
             const halfPerps = [[0, -dx], [0, dx]].filter(([px, py]) => air(pre[0][0] - px, y0 - py));
             if (halfPerps.length) {

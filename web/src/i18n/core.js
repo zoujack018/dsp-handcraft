@@ -201,7 +201,8 @@ export function createTranslator({ dicts, names: rawNames, style = 'latin', fall
             break;
           }
         }
-        out += run ?? piece(sentences[i], depth + 1);
+        const next = run ?? piece(sentences[i], depth + 1);
+        out += (/[.!?]$/.test(out) && /^\S/.test(next) ? pad : '') + next; // 上一句的译文自己带了句点：词间有空格的语言补一个空格
         i = run == null ? i + 1 : j;
       }
       return out;

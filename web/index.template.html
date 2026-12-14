@@ -227,6 +227,8 @@ html:not(:lang(zh)) #warper-field label > span { padding: 0 2px; }
 .go.too-big:not([disabled]) { color: var(--text-2); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
 .go.too-big:not([disabled]):hover { background: var(--raised); color: var(--text); }
 .forecast { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-3); }
+.forecast .sorter-hint { display: block; font: inherit; color: var(--warn); }
+.forecast.err { color: var(--err); overflow-wrap: anywhere; }
 .forecast:empty { display: none; }
 .progress { height: 4px; overflow: hidden; background: var(--track); border-radius: 2px; }
 .progress-bar { position: relative; overflow: hidden; width: 0; height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s linear; }
@@ -971,6 +973,7 @@ html :is(#lang-hint, #line-hint) .hint-x { color: #b4b4b8; }
   /* 蓝图页的顺序：图纸、状态、蓝图字符串和接口检查、图纸数据、反馈 */
   .gen-app #sheet { order: 30; } .gen-app :is(#status, #cancel, #again, #suggest) { order: 31; } .gen-app .output { order: 32; } .gen-app .result-details { order: 33; } .gen-app #feedback { order: 34; }
   .gen-app #go { display: none; } /* 生成蓝图在底部栏 */
+  .gen-app #forecast { scroll-margin-bottom: calc(72px + env(safe-area-inset-bottom)); } /* 点生成被拦下时滚到这行，别压在底部栏后面 */
   /* 两页 */
   html[data-gp="bp"] .gen-app :is(#spec > :not(.actions), #forecast, .ph-tech-label, #tech-line, .about) { display: none !important; }
   html:not([data-gp="bp"]) .gen-app :is(#sheet, #status, #cancel, #again, #suggest, .output, .result-details, #feedback) { display: none !important; }
@@ -1451,7 +1454,7 @@ window.dsphcFitNav();
     <div class="actions">
       <button class="go" type="submit" id="go">生成蓝图</button>
       <button type="button" class="again" id="again" hidden>重新生成</button>
-      <p class="forecast" id="forecast"></p>
+      <p class="forecast" id="forecast" tabindex="-1" aria-live="polite"></p>
       <div class="progress" id="progress" hidden><div class="progress-bar" id="progress-bar"></div></div>
       <button type="button" class="cancel" id="cancel" hidden>取消本轮生成</button>
       <p class="status" id="status" role="status" aria-live="polite"></p>

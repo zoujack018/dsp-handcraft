@@ -1,5 +1,19 @@
 // 英文词典（补遗）：照着页面走一遍时补的，盖在别的几份上面。键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是英文。
 export default {
+  '「{0}」的分拣器运力不足，建议试用{1}。': 'The sorters for {0} cannot keep up. Try {1}.',
+  '已增加工厂分摊分拣器负荷，实际台数以出图为准。': 'Extra factories share the sorter load. The final count may vary.',
+  '为分摊分拣器负荷，多放了 {0} 台工厂。': 'Added {0} factories to share the sorter load.',
+  '留 {0}% 余量要 {1} 个，现在只能送 {2} 个。': 'With {0}% headroom that is {1}, but they can only move {2}.',
+  '已用最高档。请降低产量，或把这道工序拆到另一张蓝图。': 'Already using the fastest sorters. Lower the rate or move this step to another blueprint.',
+  '{0} 的「{1}」每台需 {2}/分，预留 {3}% 后需 {4}/分。{5} 根 {6} 格长的分拣器合计 {7}/分。': 'Each factory making {0} needs {2} {1}/min, or {4}/min with {3}% headroom. {5} sorters spanning {6} cells can move {7}/min in total.',
+  '换成星际物流站。': 'Switch to an Interstellar Logistics Station.',
+  '请改用「直接生成」，让多座物流站分担。': 'Use Direct generation to split the load across multiple stations.',
+  '请改用「直接生成」。': 'Switch to Direct generation.',
+  '在配方里选用石矿冶炼硅石。': 'Select the recipe that smelts Stone into Silicon Ore.',
+  '请选择能在工厂生产的目标。': 'Select an item that can be made in a factory.',
+  '{0} 每台的用料超过一条带的运力，或分拣器太慢。请降低研究站堆叠层数。': 'A single {0} stack needs more than one belt can carry, or the sorters are too slow. Use fewer labs per stack.',
+  '{0} 每台的用料超过一条带的运力，或分拣器太慢。请改用「直接生成」。': 'A single {0} factory needs more than one belt can carry, or the sorters are too slow. Switch to Direct generation.',
+  '设置改了，再点一次「生成蓝图」。': 'Settings changed. Click "Generate blueprint" again.',
   '物流站自备翘曲器': 'Station warper slots',
   '每站一格': '1 each',
   '共享一格': '1 shared',
@@ -797,6 +811,7 @@ export default {
   '赤道：占地小，只能建在赤道附近。\n高纬度：占地大一点，除了两极哪里都能建。太高的图分成两块，跨 46.8° 线贴。': 'Equator: smaller, only buildable near the equator.\nHigh latitude: a bit bigger, buildable anywhere except the poles. Blueprints that are too tall are split into two parts pasted across the 46.8° line.',
   // 高纬度太高时（worker.js 的 tallHigh）：压到 50 行、跨 46.8° 线的两区图
   '图太高，压到 50 行以内再排一张': 'Too tall, laying out again within 50 rows',
+  '分拣器不够快，多放几台工厂再排一张': 'Sorters too slow, adding factories and laying out again',
   '图太高，分成两块跨 46.8° 线': 'Too tall, splitting into two parts across the 46.8° line',
   '分成两块跨 46.8° 线：第 {0} 轮': 'Splitting across the 46.8° line: round {0}',
   '这张高 {0} 行，高纬度贴不下，只能贴在赤道附近。': 'This one is {0} rows tall. It does not fit at high latitude, only near the equator.',

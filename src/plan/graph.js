@@ -122,6 +122,19 @@ export function buildGraph(calc) {
     // 每台生产者往这条带上放多少（主产物、副产物各不相同）
     if (f.producer !== 'RAW') f.perFactory = byId.get(f.producer).outputs.find((o) => o.itemId === f.itemId)?.perFactory ?? byId.get(f.producer).perFactory;
   }
+  // 从预检带来的每带台数。跨区拆线会改动组数和流量，只在当前图仍逐路成立时才复用。
+  for (const { itemId, cap, rows } of calc.lanePlans ?? []) {
+    const f = items.get(itemId);
+    if (!f || !rows?.length || f.producer === 'RAW' || f.consumers.some(c => c.to === 'OUT' || c.to === f.producer)) continue;
+    const n = f.consumers.map(c => byId.get(c.to).count);
+    if (rows.reduce((a, b) => a + b.p, 0) !== byId.get(f.producer).count ||
+        n.some((count, i) => rows.reduce((a, b) => a + b.c[i], 0) !== count)) continue;
+    const demand = b => b.c.reduce((a, x, i) => a + x * (f.consumers[i].rate / n[i]), 0);
+    if (rows.some(b => !(b.p > 0) || b.c.length !== n.length || !b.c.some(Boolean) ||
+        b.p * f.perFactory > cap + 1e-6 || demand(b) > b.p * f.perFactory + 1e-6)) continue;
+    f.laneCap = cap;
+    f.lanePlan = rows.map(b => [b.p, ...b.c]);
+  }
   return { groups, byId, items, target: calc.targetId };
 }
 

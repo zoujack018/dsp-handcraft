@@ -22,6 +22,7 @@ import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, ROUTE_MACHINES, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
 import { tracker, reportBase, SESSION, catchErrors } from './telemetry.js';
 import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
+import { forecastProblem } from './forecast.js';
 import { classify } from '../../src/report-codes.js';
 import { engineSiteAllowed } from '../../src/plan/engine.js';
 
@@ -75,7 +76,7 @@ let snapKey = null; // 照存的画着时是那份的设置
 const snapOk = () => snapKey != null && snapKey === JSON.stringify(buildParams());
 let forecastId = 0;
 let forecastKey = ''; // 最近一次问预告用的设置（JSON）
-let forecastWait = null; // 点「生成蓝图」时在等的那份预告（直接生成要看预计用时定先不先排有带的）
+let forecastWait = null; // 点「生成蓝图」时在等的那份预告，所有排法共用
 // 满载模式一座站每分钟出多少（后台 fullRate）：key 是问它时的设置（目标 + 左栏、顶上的选项，不含座数），值是 { rate } 或 { error }；
 // 改座数只乘一下。fullAsked 是问了还没回话的
 const fullRates = new Map();
@@ -208,6 +209,12 @@ function restartWorker() {
   // 改站也在同一条线程上。旧线程不能再回话，不能让复制和后续改站一直等着。
   for (const done of patchWaiters.values()) done({ error: '后台线程已重启' });
   patchWaiters.clear();
+  // 点了「生成蓝图」在等的预告也不会回了：放开按钮
+  if (forecastWait) {
+    forecastId++;
+    forecastWait({ restarted: true });
+    forecastWait = null;
+  }
   rustReady = false; // 新的后台线程要重新取 wasm（开着「Rust 加速」时）
   send(workerInit());
   if (document.readyState === 'complete') send({ type: 'prefetch' });
@@ -231,12 +238,6 @@ function onParts(m) {
       partsLoading = false;
       partsRetry = true;
       restartWorker();
-      // 还在下载上一种排法时切回直接生成，新预告排在旧线程的同步下载后面，换线程就等不到了。
-      if (forecastWait) {
-        forecastId++;
-        forecastWait({ restarted: true });
-        forecastWait = null;
-      }
       if (busy) {
         reqId++; // 换掉的后台线程迟到的结果不认
         setBusy(false);
@@ -292,13 +293,19 @@ function handle(m) {
   } else if (m.type === 'chain' && m.id === chainId) {
     onChain(m.data);
   } else if (m.type === 'forecast' && m.id === forecastId) {
+    // 250 毫秒内可能已经换了目标。旧回复不覆盖新设置，也不能放行先前的提交。
+    if (forecastKey !== JSON.stringify(buildParams())) {
+      forecastWait?.({ changed: true });
+      forecastWait = null;
+      return;
+    }
     forecastData = { ...m.data, key: forecastKey };
     forecastWait?.(forecastData);
     forecastWait = null;
     renderForecast();
     syncGrid();
     renderExtChips(); // 只重画外部供应那一栏：renderSpec 会重建目标的产量输入框，正在输入时会丢焦点
-    saveSpecSnap();
+    if (!forecastData.error && !forecastData.sorterHint && !forecastData.sorterFit) saveSpecSnap();
   } else if (m.type === 'fullrate') {
     fullAsked.delete(m.key);
     if (fullRates.size >= 32) fullRates.delete(fullRates.keys().next().value);
@@ -1895,8 +1902,12 @@ function buildParams() {
 function requestForecast() {
   partsRetry = false;
   syncImprove(); // 设置改了：和图上那张对不上时藏起「继续优化」
-  if (!catalog.length || !state.targets.every((t) => byId.get(t.id))) return;
   clearTimeout(forecastTimer);
+  if ($('forecast').classList.contains('err') || $('forecast').querySelector('.sorter-hint')) {
+    $('forecast').classList.remove('err');
+    $('forecast').textContent = '';
+  }
+  if (!catalog.length || !state.targets.every((t) => byId.get(t.id))) return;
   forecastTimer = setTimeout(() => sendForecast(buildParams()), 250);
 }
 function sendForecast(params) {
@@ -1906,7 +1917,7 @@ function sendForecast(params) {
 /** 和 params 对得上的预告：现成的就用，不然马上问一份（刚改完产量就点生成时，攒着的那份还没发） */
 function freshForecast(params) {
   const key = JSON.stringify(params);
-  if (forecastData?.key === key) return Promise.resolve(forecastData);
+  if (forecastData?.key === key && !forecastData.partsFailed) return Promise.resolve(forecastData);
   clearTimeout(forecastTimer);
   return new Promise((ok) => {
     forecastWait = ok;
@@ -1933,8 +1944,11 @@ function showSpecSnap() {
 function renderForecast() {
   const d = forecastData;
   if (!d && snapOk()) return; // 第一份预告还没回来：照上次存的画着
-  if (partsRetry) return ($('forecast').textContent = '请重试'); // 按需下载的代码没下下来（onParts）
-  if (!d || d.error || !d.machines) return ($('forecast').textContent = '');
+  const problem = d?.key === JSON.stringify(buildParams()) && forecastProblem(d, state);
+  $('forecast').classList.toggle('err', !!problem);
+  if (partsRetry || d?.partsFailed) return ($('forecast').textContent = '请重试'); // 按需下载的代码没下下来（onParts）
+  syncBig();
+  if (!d || d.error || !d.machines) return ($('forecast').textContent = problem || '');
   const kinds = d.byFactory.slice(0, 4).map((f) => `${f.name} ${fmt(f.count)}`).join('、') + (d.byFactory.length > 4 ? ' 等' : '');
   const array = d.frac && !d.tower;
   const rest = array ? (d.power.work + d.power.sprayExtra > 0 ? [`用电 ${d.power.maxText}`] : []) : [d.seconds > 0 && !flatMode() ? `预计约 ${Math.ceil(d.seconds)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
@@ -1945,7 +1959,15 @@ function renderForecast() {
   const full = tw?.full ? (tw.stations > 1 ? `（满载 ${tw.stations} 座，每座 ${+tw.full.toFixed(2)} 带）` : `（满载 ${fmt(tw.full)} 带）`) : '';
   if (tw) rest.unshift(`产量 ${fmt(tw.rate * tw.sheets)}/分${full}${tw.stack > 1 && !tw.full ? `（${tw.stack} 份叠成一张）` : ''}${tw.sheets > 1 ? `（要贴 ${tw.sheets} 张，每张 ${fmt(tw.rate)}/分）` : ''}`);
   $('forecast').textContent = array ? [kinds, ...rest].join(' · ') : `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
-  syncBig();
+  if (d.sorterHint || d.sorterFit) {
+    // 单独翻译这条提示，避免把它插进上一行用电量的译文中间。
+    const note = document.createElement('small');
+    note.className = 'sorter-hint';
+    note.textContent = d.sorterHint
+      ? `「${d.sorterHint.item}」的分拣器运力不足，建议试用${sorterName(d.sorterHint.tier)}。`
+      : '已增加工厂分摊分拣器负荷，实际台数以出图为准。';
+    $('forecast').append(note);
+  }
   // 选好科技、算出台数就建议，赶在生成之前；正在排、图上就是照这份设置排的都不弹
   const params = buildParams();
   const machines = busy || paramsKey(lastParams) === paramsKey(params) ? null : forecastMachines(params);
@@ -1953,7 +1975,7 @@ function renderForecast() {
 }
 $('spec').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (busy) return;
+  if (busy || forecastWait) return;
   // 用户点大按钮或回车（提交者是 #go）、大按钮这时是「继续优化」：接着图上这张搜；别的入口（requestSubmit）照常生成
   if (e.submitter === $('go') && $('go').dataset.mode === 'improve') return improve();
   readOptions();
@@ -1970,18 +1992,41 @@ $('spec').addEventListener('submit', (e) => {
   }
   holdSettings = false; // 点了生成：分享来的设置照平常存下
   saveSettings();
-  seq++;
-  if (flatMode()) return genFlat(); // 排法选了无带生成（量产计算器「生成无带蓝图」带过来的也是）：出无带蓝图
   const params = buildParams();
-  if (!directMode()) return plan(params); // 一塔一物、消耗页的阵列不用搜，不看预计用时
+  const submittedKey = JSON.stringify(params);
+  // 一塔一物、无带、消耗页的阵列不用搜索：预告还没回来就不等，直接开排（排不了的，排的时候照样会说）。满载模式的预告有的要算十几秒，干等像点了没反应
+  if (!directMode() && (forecastData?.key !== submittedKey || forecastData.partsFailed)) {
+    seq++;
+    return flatMode() ? genFlat() : plan(params);
+  }
   // 直接生成：先排有带的，排不完（beltTimeout）弹窗问改用一塔一物还是强制继续；工厂 ROUTE_MACHINES 台以上的先弹窗建议一塔一物（askBig），也能继续排
   $('go').disabled = true; // 等预告、问一塔一物排不排得了这一下别再点
-  if (!WORKER_SRC) setStatus('正在下载计算代码…'); // 慢网下后台代码还没到：预告要等它，先说一声（到了开排时 setBusy 换掉这句）
+  const early = !WORKER_SRC; // 慢网下后台代码还没到：预告要等它，先说一声。手机的设置页不显示这一句，翻到蓝图页
+  if (early) {
+    setStatus('正在下载计算代码…');
+    phonePage?.('bp');
+  }
   freshForecast(params).then(async (d) => {
-    if (!busy && !d.restarted) {
-      if (tooBig(d)) await askBig(params, d.machines);
-      else plan(params);
+    if (busy) return;
+    if (early) setStatus(''); // 代码到了：没开排的几种情况也不能停在「正在下载」
+    const changed = d.changed || (d.key && d.key !== submittedKey) || submittedKey !== JSON.stringify(buildParams());
+    if (changed || d.restarted || d.partsFailed) {
+      if (early) phonePage?.('set');
+      if (changed) setStatus('设置改了，再点一次「生成蓝图」。'); // 说一声，不然像点了没反应。按需下载没成的，按钮下面已经写着「请重试」
+      return;
     }
+    if (d.error && forecastProblem(d, params)) {
+      setStatus('');
+      phonePage?.('set');
+      renderForecast();
+      $('forecast').focus();
+      return;
+    }
+    seq++;
+    if (flatMode()) return genFlat();
+    if (tooBig(d)) await askBig(params, d.machines);
+    else plan(params);
+  }).finally(() => {
     $('go').disabled = busy;
   });
 });
@@ -2185,6 +2230,7 @@ $('big-dialog').addEventListener('close', () => {
 });
 /** 只在生成新图时换排布种子、抽联动 IP。拖站后复制和继续优化沿用原号。 */
 function startGeneration(params) {
+  phonePage?.('bp');
   const key = JSON.stringify(params);
   params.again = presses.get(key) ?? 0;
   presses.set(key, params.again + 1);
@@ -2277,6 +2323,7 @@ function syncImprove() {
   syncBig();
 }
 function improve() {
+  phonePage?.('bp');
   setBusy(true, 'improve');
   reqId++;
   send({ type: 'improve', id: reqId });
@@ -2648,38 +2695,20 @@ function zoneStale() {
 }
 
 /** 图纸上方的红条：这张图不可行时说清哪里不行、怎么办，一项一行（网站文字的规矩：短句、不写内部机制） */
-const SORTER_TIERS = [
-  ['2011', 90],
-  ['2012', 180],
-  ['2013', 360],
-  ['2014', 600],
-]; // 分拣器和它伸 1 格每分钟运几个（plan/sorters.js 的 SORTER_SPEED）
 const sorterName = (v) => {
   const el = document.querySelector(`input[name="sorter"][value="${v}"]`);
   return el ? pillText(el) : '';
 };
-/** 分拣器太慢时建议换哪档：至少高一档，一根伸 1 格要够快（留 15% 余量）；已经最快了是 null */
-function fasterSorter(cur, rate) {
-  const i = SORTER_TIERS.findIndex(([v]) => v === String(cur));
-  if (i < 0 || i === SORTER_TIERS.length - 1) return null;
-  const ok = SORTER_TIERS.slice(i + 1).find(([, sp]) => sp >= rate * 1.15);
-  return (ok ?? SORTER_TIERS[SORTER_TIERS.length - 1])[0];
-}
 /** 一条毛病（规划器的原文）换成玩家看得懂的「哪里不行」和「怎么办」；认不出的照原文 */
-function explainPenalty(msg, kind) {
+function explainPenalty(msg, kind, advice) {
   const RETRY = '把「搜索力度」调高一档再试。';
-  let m = msg.match(/^(.+?) 的「(.+?)」.*?每台需 (\d+)\/分/);
-  if (m && kind === 'slow') {
-    const [, group, item, rate] = m;
-    const cur = state.sorter;
-    const to = fasterSorter(cur, Number(rate));
-    return {
-      why: `分拣器送不过来：做「${group}」的每台工厂，每分钟要 ${rate} 个「${item}」。`,
-      fix: to ? '' : '已经是最快的分拣器了：把产量调低，或分成几张图生成。',
-      sorter: to,
-    };
+  if (kind === 'slow') {
+    // 原文（plan/sorter-advice.js）里几根、伸几格写在下面「检查」里，这里只说要多少、现在送得了多少
+    const [, group, item, rate, spare, need, have] = msg.match(/^(.+?) 的「(.+?)」.*?每台需 ([\d.]+)\/分(?:，预留 (\d+)% 后需 ([\d.]+)\/分。.*合计 ([\d.]+)\/分)?/) ?? [];
+    const why = group ? `分拣器送不过来：做「${group}」的每台工厂，每分钟要 ${rate} 个「${item}」。${have ? `留 ${spare}% 余量要 ${need} 个，现在只能送 ${have} 个。` : ''}` : msg;
+    return { why, fix: advice?.current === '2014' ? '已用最高档。请降低产量，或把这道工序拆到另一张蓝图。' : '换更快的分拣器。', sorter: advice?.tier };
   }
-  if (kind === 'slow') return { why: '分拣器太慢，送不过来。', fix: '换更快的分拣器。' };
+  let m;
   if ((m = msg.match(/^(.+?) 的(上|下)侧要接 \d+ 种物品/))) return { why: `「${m[1]}」要接的东西太多，一边放不下这么多分拣器。`, fix: RETRY };
   if (kind === 'tracks') return { why: '工厂之间的带子太多，分拣器够不着（图上红虚线）。', fix: RETRY };
   // 带子的毛病：原文开头是物品名（「X 的高架段…」「X 带上…」「X 找不到…」），写出是哪种物品的带子
@@ -2700,9 +2729,9 @@ function fillAlert(d) {
   const p = d.penalties.find((x) => x.kind !== 'power') ?? d.penalties[0];
   const msg = p?.msg ?? d.validate.errors[0] ?? '';
   const big = d.metrics.factories > 120 || d.metrics.stationFallback;
-  const ex = msg ? explainPenalty(msg, p?.kind) : { why: '', fix: '把「搜索力度」调高一档再试。' };
-  // 太大的线：真正要做的是拆开（分拣器太慢的照旧说换分拣器）
-  if (big && !ex.sorter) {
+  const ex = msg ? explainPenalty(msg, p?.kind, d.sorterAdvice) : { why: '', fix: '把「搜索力度」调高一档再试。' };
+  // 大线的通用建议不能覆盖分拣器的具体诊断。
+  if (big && p?.kind !== 'slow') {
     ex.why ||= '产线太大，一张图排不下。';
     ex.fix = '把电路板、处理器这类中间产物设成「外部供应」，分成几张图生成。';
   }
@@ -3267,6 +3296,10 @@ function fillNotes(d) {
   // 只写玩家要知道、要动手的；规划器自己的过程和来由打到控制台（开发者工具里看），不占页面
   const dev = [];
   if (d.check.ok && d.feasible) li.push('<li class="ok">检查通过。</li>');
+  if (d.sorterFit) {
+    const extra = d.sorterFit.reduce((sum, f) => sum + f.to - f.from, 0);
+    li.push(`<li>为分摊分拣器负荷，多放了 ${extra} 台工厂。</li>`);
+  }
   dev.push(...d.check.warnings);
   // 排不出可行的图时：图纸上方的红条已经说了怎么办，这里按问题种类合并成几行（几处、举一个例子），明细进控制台。
   // 图本身可行、出蓝图检查却报错（那是 bug）时照常逐条列出来
@@ -3278,7 +3311,7 @@ function fillNotes(d) {
     kinds.set(p.kind, k);
   }
   const hard = [...kinds].filter(([k]) => !['aspect', 'long', 'fill'].includes(k)).sort((a, b) => b[1].n - a[1].n);
-  for (const [k, v] of hard.slice(0, 4)) li.push(`<li class="err">${PEN[k] ?? k}${v.n > 1 ? `（${v.n} 处）` : ''}，比如：${esc(v.msg)}</li>`);
+  for (const [k, v] of hard.slice(0, 4)) li.push(`<li class="err">${PEN[k] ?? k}${v.n > 1 ? `（${v.n} 处）` : ''}，比如：${k === 'slow' ? `<span>${esc(v.msg)}</span>` : esc(v.msg)}</li>`);
   if (hard.length > 4) li.push(`<li class="err">还有 ${hard.slice(4).map(([k]) => PEN[k] ?? k).join('、')}。</li>`);
   for (const k of ['aspect', 'long']) if (kinds.has(k)) li.push(`<li>${esc(kinds.get(k).msg)}</li>`);
   dev.push(...d.penalties.map((p) => p.msg));
@@ -3824,7 +3857,7 @@ if (!window.DSPHC) {
 }
 document.querySelectorAll('[data-page]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.page) === state.page)));
 initHead();
-initGenPhone(); // 手机（640 宽以下）：两页、底部栏（gen-phone.js）
+const phonePage = initGenPhone(); // 手机（640 宽以下）：两页、底部栏（gen-phone.js）
 showSpecSnap();
 // 多线程：把打包好的脚本源码交给后台线程，由它再开帮手线程（线程数 = 逻辑核数）
 send(workerInit());

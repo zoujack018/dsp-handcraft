@@ -57,6 +57,18 @@ export function unitsOf(graph, caps = null) {
     for (const it of graph.items.values()) {
       if (it.producer === 'RAW' || !(it.rate > beltCap + 1e-6)) continue;
       const k = Math.ceil(it.rate / beltCap - 1e-9);
+      // 最少带数装不下整台时，用预检找到的分配作第一轮切点，后续仍能随排版调整。
+      if (it.laneCap === beltCap && it.lanePlan?.length > k) {
+        const ids = [it.producer, ...it.consumers.map(c => c.to)];
+        for (const [i, gid] of ids.entries()) {
+          let at = 0;
+          for (const lane of it.lanePlan) {
+            at += lane[i];
+            if (at > 0 && at < graph.byId.get(gid).count) cuts.get(gid).add(at);
+          }
+        }
+        continue;
+      }
       const bin = it.rate / k;
       // 各条带实际的流量累计到 edges，消费者按 edges 切。生产者切在第几台：等分点前后 4 台里，挑累计流量正好落在消费者整台边界上的
       // （差最小；一样时离等分点近、台数少的），四舍五入的台数常让消费者凑不出整台

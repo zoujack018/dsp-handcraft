@@ -1,41 +1,10 @@
 // 迷你量化计算器：给规划器生成输入（网页、命令行、测试都用它）。输出结构和 antian369/dsp-calc 的计算结果（produceUnits）对应。
 import { item, recipe as recipeOf, factory, RAW_ITEM_IDS, defaultRecipe, SPRAY_LEVELS, latZone } from '../gamedata.js';
-import { SORTER_SPEED } from '../rules/sorter.js';
+import { canFeed, SORTER_SPEED } from '../rules/sorter.js';
 
 const idOrName = (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v);
 
 const EPS = 1e-9;
-/** 分拣器的余量，和 plan/route.js 的 DEFAULTS.headroom 一样 */
-const LAB_HEADROOM = 1.15;
-/**
- * 研究站一叠的料和产物都从最底下那台进出：loads 是一叠每分钟各种料和产物的量，看最底下那台的分拣器摆不摆得下。
- * 照 plan/sorters.js 的算法放宽着算：上下两侧、每侧最多 3 根分拣器（研究站上下各 3 个槽），每侧的通道里每条轨道一种物品、
- * 离得最近的那条伸 1 格、再远 2 格、3 格；一种物品不够快就并排加根（根数同 sorters.js：⌈量 × 余量 ÷ 速度⌉）。
- * 这样都摆不下，排法里一定有「分拣器不够快」
- */
-function labFed(loads, speed) {
-  const n = loads.length;
-  if (n > 6) return false;
-  const used = [0, 0];
-  const taken = new Uint8Array(6); // 位置 0~2 是一侧的长 1/2/3，3~5 是另一侧
-  const go = (i) => {
-    if (i === n) return true;
-    for (let pos = 0; pos < 6; pos++) {
-      if (taken[pos]) continue;
-      const k = Math.ceil((loads[i] * LAB_HEADROOM) / speed[(pos % 3) + 1] - EPS);
-      const sd = pos < 3 ? 0 : 1;
-      if (used[sd] + k > 3) continue;
-      taken[pos] = 1;
-      used[sd] += k;
-      if (go(i + 1)) return true;
-      taken[pos] = 0;
-      used[sd] -= k;
-    }
-    return false;
-  };
-  return go(0);
-}
-
 /**
  * @param {object} o
  * @param {string|number} o.target 目标产物（单目标写法）
@@ -47,7 +16,7 @@ function labFed(loads, speed) {
  * @param {number} [o.lab=2901] 研究站 ID（2902 自演化研究站），做矩阵用
  * @param {number} [o.labStack=15] 研究站最多叠几层（垂直建造科技 1~6 级：5/7/9/11/13/15 层，来自 BWIKI）。
  *   研究站的 count 是「叠数」，每叠 levels 层，各叠一样高：需要 n 台、最多叠 m 层时叠数 = ⌈n/m⌉、层数 = ⌈n/叠数⌉
- * @param {number} [o.labSorter] 有带排法用的分拣器 ID：给了就按它多分几叠（labFed），免得叠得太高最底下那台的分拣器喂不过来
+ * @param {number} [o.labSorter] 有带排法用的分拣器 ID：给了就按它多分几叠（canFeed），免得叠得太高最底下那台的分拣器喂不过来
  * @param {Record<string,string|number>} [o.recipes] 指定配方 { 物品名或 ID: 配方名或 ID }；可以是有副产物的配方（如石墨烯高效），
  *   副产物单独算一股流（byproduct），从这组工厂送到出口，不抵产线里同种物品的需求
  * @param {string[]} [o.raw] 额外视为外部供应的物品
@@ -181,7 +150,7 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
       const speed = SORTER_SPEED[labSorter];
       if (speed) {
         const totals = [...r.inputs.map((x) => (need / out) * x.count), ...r.outputs.map((x) => (need / out) * x.count * outMul)];
-        const fed = (k) => labFed(totals.map((t) => t / k), speed);
+        const fed = (k) => canFeed(totals.map((t) => t / k), speed);
         // 叠数越多，每种物品每叠的负荷只会下降。二分找第一种喂得过来的叠数。
         // 预告和外部供应也接受很大的产量，超过安全整数后相邻的可表示数可能相差不止 1。
         if (!fed(unit.stacks) && fed(unit.count)) {

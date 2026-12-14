@@ -19,8 +19,8 @@ export const CATS = {
 
 // 顺序有用：先认具体的，最后按种类兜底
 export const CODES = [
-  { code: 'sorter_slow_max', cat: 'limit', title: '最快的集装分拣器也不够快', match: /的分拣器也不够快/, when: (r) => paramsOf(r).sorter === '2014', next: '玩家换不了更快的了：排法上给这一路多放几根分拣器，或者把这组工厂拆开' },
-  { code: 'sorter_slow', cat: 'setting', title: '分拣器不够快', match: /的分拣器也不够快/, next: '生成前在预告里提示「换哪一档分拣器」，给一个一键换的按钮' },
+  { code: 'sorter_slow_max', cat: 'limit', title: '最快的集装分拣器也不够快', match: /的分拣器也不够快|预留 \d+% 后需 [\d.]+\/分。\d+ 根 \d+ 格长的分拣器合计/, when: (r) => Number(paramsOf(r).sorter) === 2014, next: '玩家换不了更快的了：排法上给这一路多放几根分拣器，或者把这组工厂拆开' },
+  { code: 'sorter_slow', cat: 'setting', title: '分拣器不够快', match: /的分拣器也不够快|预留 \d+% 后需 [\d.]+\/分。\d+ 根 \d+ 格长的分拣器合计/, next: '生成前在预告里提示「换哪一档分拣器」，给一个一键换的按钮' },
   { code: 'tower_multi_target', cat: 'guard', title: '一塔一物填了多个目标', match: /一塔一物一张图只做一种东西/, next: '一塔一物下有一个目标时不显示「添加目标」，多个时在目标下写一行提示' },
   { code: 'tower_station_slots', cat: 'guard', title: '一塔一物物流站格数不够', match: /要 \d+ 种物品，(行星内物流站只有 4 格|星际物流站只有 5 格)/, next: '预告里先说格数不够，给「换星际物流站」按钮' },
   { code: 'tower_rate', cat: 'guard', title: '一塔一物几带、几座没填对', match: /要几带需要是正数|要几座需要是正整数/, next: '输入框当场标红，不等生成' },

@@ -119,6 +119,9 @@ record! {
         rate: f64 = req "rate",
         /// 每台生产者往带上放多少（外部供应的没有）
         per_factory: Option<f64> = opt "perFactory",
+        /// 预检可行的各带分配。每行先记生产台数，再按消费者顺序记用料台数。
+        lane_cap: Option<f64> = opt "laneCap",
+        lane_plan: Option<Vec<Vec<f64>>> = opt "lanePlan",
     }
 }
 

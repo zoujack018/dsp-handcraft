@@ -385,6 +385,15 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   const cid = (x, y) => (y - Y0) * GW + (x - X0);
   const AH = new Float64Array(HN);
   for (let h = 0; h < HN; h++) AH[h] = h < opts.a.length ? opts.a[h] : opts.a[opts.a.length - 1] + 2 * (h - opts.a.length + 1);
+  // 每种下一档、升降幅度（0~2）、是否拐弯的步价只算一次。外框、跨线等代价仍按原顺序往后加，保留浮点平手。
+  const stepCost = new Float64Array(HN * 6);
+  for (let h2 = 0; h2 <= MAXH; h2++) {
+    for (let dh = 0; dh <= DMAX; dh++) {
+      const base = 1 + AH[h2] + opts.tau * dh + (dh === 2 ? opts.steep : 0);
+      stepCost[6 * h2 + dh] = base + 0 + 0;
+      stepCost[6 * h2 + dh + 3] = base + opts.turn + (dh ? opts.slopeTurn : 0);
+    }
+  }
   const blk = new Int32Array(NC); // 新路不能用的档（位）
   // 分拣器手臂底下的地面、半层不走（半层不压分拣器是硬规则；地面是保守，这一截原来走的地面格照旧能走，见 armAt）
   const arm = new Int32Array(NC);
@@ -500,11 +509,14 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
   /** 从 (c, h) 走到相邻的 (c2, h2) 时，同一条边上别的带子有没有和它上下对调的 */
   const edgeOk = (c, h, c2, h2) => {
     edgeSlot(c, c2);
-    for (let e = EH[slot]; e; e = eNext[e - 1]) {
+    return edgeFits(EH[slot], flipE, h, h2);
+  };
+  const edgeFits = (head, flip, h, h2) => {
+    for (let e = head; e; e = eNext[e - 1]) {
       const own = eOwn[e - 1];
       if (own >= 0 && eVer[e - 1] !== ver[own]) continue;
-      const a = flipE ? eB[e - 1] : eA[e - 1]; // 它在 c 的档
-      const b = flipE ? eA[e - 1] : eB[e - 1]; // 在 c2 的
+      const a = flip ? eB[e - 1] : eA[e - 1]; // 它在 c 的档
+      const b = flip ? eA[e - 1] : eB[e - 1]; // 在 c2 的
       if (slopesCross(h, h2, a, b)) return false; // 上下对调了（rules/belts.js）
     }
     return true;
@@ -847,16 +859,20 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     const ms = buildMap(avoidMask, U);
     mapMs += performance.now() - tm;
     const lim = front;
-    const heur = (c, h, d) => {
+    const turnsToGoal = (x, y, d) => {
+      let t = 4;
+      for (let i = 0; i < goals.length; i++) {
+        const q = goals[i];
+        const k = minTurns(d, q.x - x, q.y - y);
+        if (k < t) t = k;
+        if (!t) break;
+      }
+      return t;
+    };
+    const heur = (c, h, t) => {
       const u = 2 * c + (h ? 1 : 0);
       const base = MC[u] === ms ? MD[u] : lim;
       if (base === Infinity) return Infinity;
-      const x = gx(c), y = gy(c);
-      let t = 4;
-      for (const q of goals) {
-        const k = minTurns(d, q.x - x, q.y - y);
-        if (k < t) t = k;
-      }
       return base + (h ? tau * (h - 1) : 0) + opts.turn * t;
     };
     for (let k = 0; k < starts.length; k++) {
@@ -891,6 +907,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
       const dFree = atStart && s0.d < 0; // 链头，没有来路：朝哪都行
       const x = gx(c), y = gy(c);
       const ocHere = others(c);
+      const hLo = Math.max(0, h - DMAX), hHi = Math.min(MAXH, h + DMAX);
       for (let nd = 0; nd < 4; nd++) {
         if (!dFree && nd === back(d)) continue;
         if (atStart && s0.straight && nd !== d) continue;
@@ -899,14 +916,24 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         const c2 = cid(nx, ny);
         const turned = !dFree && nd !== d;
         const gi = goalAt[c2];
-        const hLo = Math.max(0, h - DMAX), hHi = Math.min(MAXH, h + DMAX);
+        // 同一条边的各档共用占用、外框代价和边表。地面终点仍按原来的终点规则进入。
+        const blocked = avoidMask && avoidMask.has(c2) ? ALL : blk[c2] | occ[c2] | armAt(c2);
+        if (blocked === ALL && gi < 0) continue;
+        const occupied = others(c2);
+        const over = occupied ? opts.over + (ocHere ? 0 : opts.meet) : 0;
+        const outside = outer[c2], ring = RING[c2], exit = exitCost(c, c2);
+        const turnOffset = turned ? 3 : 0;
+        edgeSlot(c, c2);
+        const head = EH[slot], flip = flipE;
+        let turns = -1;
         for (let h2 = hLo; h2 <= hHi; h2++) {
+          if ((blocked & (1 << h2)) && !(gi >= 0 && h2 === 0)) continue;
           const dh = h2 > h ? h2 - h : h - h2;
-          let cost = 1 + AH[h2] + tau * dh + (dh === 2 ? opts.steep : 0) + (turned ? opts.turn : 0) + (dh && turned ? opts.slopeTurn : 0) + outer[c2] + RING[c2] + exitCost(c, c2);
+          let cost = stepCost[6 * h2 + dh + turnOffset] + outside + ring + exit;
           if (gi >= 0 && h2 === 0) {
             const q = goals[gi];
             if (nd === q.bad) continue;
-            if (!edgeOk(c, h, c2, 0)) continue;
+            if (head && !edgeFits(head, flip, h, 0)) continue;
             const s2 = (c2 * HN) * 4 + nd;
             const ng = g + cost + q.g0 + (q.out >= 0 && nd !== q.out ? opts.turn : 0); // 拐进终点那一格也算一次拐弯
             if (ST[s2] === st && G[s2] <= ng) continue;
@@ -918,19 +945,17 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
             heapPush(size++, ng - TIE * ng, s2);
             continue;
           }
-          const bit = 1 << h2;
-          if ((blk[c2] | occ[c2] | armAt(c2)) & bit) continue;
-          if (avoidMask && avoidMask.has(c2)) continue;
-          if (others(c2)) cost += opts.over + (ocHere ? 0 : opts.meet);
-          if (!edgeOk(c, h, c2, h2)) continue;
+          if (occupied) cost += over;
           const s2 = ((c2 * HN) + h2) * 4 + nd;
           const ng = g + cost;
           if (ST[s2] === st && G[s2] <= ng) continue;
+          if (head && !edgeFits(head, flip, h, h2)) continue;
           ST[s2] = st;
           G[s2] = ng;
           PR[s2] = s;
           LF[s2] = 0;
-          const f = ng + heur(c2, h2, nd);
+          if (turns < 0) turns = turnsToGoal(nx, ny, nd);
+          const f = ng + heur(c2, h2, turns);
           if (f === Infinity) continue;
           heapPush(size++, f - TIE * ng, s2);
         }
@@ -941,15 +966,14 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
         for (const step of [2, -2]) {
           let extra = 0;
           for (let hl = h + step; hl >= 0 && hl <= MAXH; hl += step) {
-            // 这一格从 h 到 hl 之间（不含 h）都要空着
-            const lo = Math.min(h, hl), hi = Math.max(h, hl);
-            if (here & (bits(lo, hi) & ~(1 << h))) break;
+            // 前面的档已在前几步查过，只查新跨过的两档。下一格被挡时仍要累加升降代价。
+            if (here & (3 << (step > 0 ? hl - 1 : hl))) break;
             extra += 2 * tau + opts.lift + 1 + AH[hl];
-            const gi2 = goalAt[c2];
-            const cost = 1 + AH[hl] + outer[c2] + RING[c2] + exitCost(c, c2) + extra;
-            if (gi2 >= 0 && hl === 0) {
-              const q = goals[gi2];
-              if (nd === q.bad || !edgeOk(c, 0, c2, 0)) continue;
+            if ((blocked & (1 << hl)) && !(gi >= 0 && hl === 0)) continue;
+            const cost = 1 + AH[hl] + outside + ring + exit + extra;
+            if (gi >= 0 && hl === 0) {
+              const q = goals[gi];
+              if (nd === q.bad || (head && !edgeFits(head, flip, 0, 0))) continue;
               const s2 = (c2 * HN) * 4 + nd;
               const ng = g + cost + q.g0 + (q.out >= 0 && nd !== q.out ? opts.turn : 0);
               if (ST[s2] === st && G[s2] <= ng) continue;
@@ -961,17 +985,16 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
               heapPush(size++, ng - TIE * ng, s2);
               continue;
             }
-            if ((blk[c2] | occ[c2] | armAt(c2)) & (1 << hl)) continue;
-            if (avoidMask && avoidMask.has(c2)) continue;
-            if (!edgeOk(c, hl, c2, hl)) continue;
             const s2 = ((c2 * HN) + hl) * 4 + nd;
-            const ng = g + cost + (others(c2) ? opts.over + (ocHere ? 0 : opts.meet) : 0);
+            const ng = g + cost + over;
             if (ST[s2] === st && G[s2] <= ng) continue;
+            if (head && !edgeFits(head, flip, hl, hl)) continue;
             ST[s2] = st;
             G[s2] = ng;
             PR[s2] = s;
             LF[s2] = 1;
-            const f = ng + heur(c2, hl, nd);
+            if (turns < 0) turns = turnsToGoal(nx, ny, nd);
+            const f = ng + heur(c2, hl, turns);
             if (f === Infinity) continue;
             heapPush(size++, f - TIE * ng, s2);
           }

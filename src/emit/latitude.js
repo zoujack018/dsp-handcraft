@@ -35,8 +35,7 @@ function boxHit(s, t, e) {
 }
 const POWER_IDS = new Set([2201, 2212]);
 /**
- * 放供电设施前查位置（无带蓝图按「建设纬度」放塔、配电站用）：B 里有建造盒的建筑（供电设施自己除外）东西向压到 ew 倍以后，
- * 一座 id（电力感应塔、卫星配电站）摆在 (x, y)（地面、朝北）建造盒碰不碰。返回 (id, x, y) => 碰了没
+ * 按纬度检查候选位置，忽略待重排的供电设施。调用 (id, x, y, z 层, yaw 角度)，默认地面朝北。
  */
 export function latProbe(B, ew) {
   const S = 12;
@@ -50,8 +49,9 @@ export function latProbe(B, ew) {
     const k = `${Math.floor(p.x / S)},${Math.floor(p.y / S)}`;
     (grid.get(k) ?? grid.set(k, []).get(k)).push(s);
   }
-  return (id, x, y) => {
-    const s = { x, y, z: 0, boxes: GAME_BOXES.get(id) };
+  return (id, x, y, z = 0, yaw = 0) => {
+    const boxes = GAME_BOXES.get(id);
+    const s = { x, y, z: z * LEVEL_M, boxes: yaw ? boxes.map((bx) => turned(bx, yaw)) : boxes };
     const [i, j] = [Math.floor(x / S), Math.floor(y / S)];
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const t of grid.get(`${i + di},${j + dj}`) ?? []) if (boxHit(s, t, ew)) return true;
     return false;

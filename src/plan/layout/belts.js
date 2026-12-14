@@ -391,44 +391,68 @@ export function routeItems(c) {
    * 消费者就近挂到还有余量的那一组；成品出口分到有富余的组。
    */
   const splitFlow = (prods, cons, out, per) => {
-    const k = Math.ceil((prods.reduce((a, p) => a + p.n * per, 0) - TOL) / pileCap);
+    // 收尾切带（lane-cuts.js）定好了每块归哪条带，照着挂。通道、访问顺序、分拣器仍按新位置重排。
+    const assigned = opt.laneCuts?.get(f.itemId);
+    if (assigned && !out && prods.every(p => assigned.has(p.bid)) && cons.every(c => assigned.has(c.p.bid))) {
+      const parts = new Map();
+      for (const p of prods) {
+        const i = assigned.get(p.bid);
+        if (!parts.has(i)) parts.set(i, { P: [], C: [], out: 0, rate: 0 });
+        const b = parts.get(i);
+        b.P.push(p);
+        b.rate += p.n * per;
+      }
+      if (cons.every(c => parts.has(assigned.get(c.p.bid)))) {
+        for (const c of cons) parts.get(assigned.get(c.p.bid)).C.push(c);
+        return [...parts.values()];
+      }
+    }
     const total = prods.reduce((a, p) => a + p.n * per, 0);
+    const k = Math.max(Math.ceil((total - TOL) / pileCap), f.laneCap === pileCap ? f.lanePlan.length : 0);
     const bins = [];
     let cur = null;
-    for (const p of prods.slice().sort((a, b) => a.row - b.row || a.x0 - b.x0)) {
+    // 这次排版中每种物料只排一次起点、终点。调整切点不改变块的顺序和需求。
+    const P = prods.slice().sort((a, b) => a.row - b.row || a.x0 - b.x0);
+    const C = cons.sort((a, b) => b.d * b.p.n - a.d * a.p.n); // 调用处已复制
+    for (const p of P) {
       const o = p.n * per;
       if (!cur || (cur.P.length && (cur.prod + o > pileCap + TOL || (cur.prod >= total / k - TOL && bins.length < k)))) bins.push((cur = { P: [], C: [], prod: 0, need: 0, out: 0 }));
       cur.P.push(p);
       cur.prod += o;
     }
-    const rowOf = (b) => b.P.reduce((a, p) => a + p.row, 0) / b.P.length;
-    for (const c of cons.slice().sort((a, b) => b.d * b.p.n - a.d * a.p.n)) {
+    const rows = bins.map(b => b.P.reduce((a, p) => a + p.row, 0) / b.P.length);
+    for (const c of C) {
       const dem = c.d * c.p.n;
-      const fit = bins.filter((b) => b.need + dem <= b.prod + TOL);
-      const pool = fit.length ? fit : bins;
-      const b = pool.reduce((m, x) => {
-        const sx = fit.length ? Math.abs(rowOf(x) - c.p.row) : -(x.prod - x.need);
-        const sm = fit.length ? Math.abs(rowOf(m) - c.p.row) : -(m.prod - m.need);
-        return sx < sm ? x : m;
-      });
+      // 顺着带号扫一遍，优先能供足且最近的带，否则挑余量最大的一条。相等时保留先遇到的。
+      let near = -1, spare = 0, distance = Infinity;
+      for (let j = 0; j < bins.length; j++) {
+        const bin = bins[j];
+        if (bin.need + dem <= bin.prod + TOL) {
+          const d = Math.abs(rows[j] - c.p.row);
+          if (d < distance) { near = j; distance = d; }
+        } else if (near < 0 && bin.prod - bin.need > bins[spare].prod - bins[spare].need) spare = j;
+      }
+      const b = bins[near < 0 ? spare : near];
       b.C.push(c);
       b.need += dem;
     }
     // 精确分带（opt.exactSplit）：按块分带凑不齐（某条带消费比生产多）时，换生产者的切法、消费者的分法再找一遍
     if (opt.exactSplit && bins.some((b) => b.need > b.prod + TOL)) {
       const gap0 = bins.reduce((a, b) => a + Math.max(0, b.need - b.prod), 0);
-      const better = exactBins(prods, cons, per, k);
+      const better = exactBins(P, C, per, k);
       if (better && better.gap < gap0 - TOL) {
         bins.length = 0;
         bins.push(...better);
       }
     }
-    let left = out;
-    for (const b of bins.slice().sort((x, y) => y.prod - y.need - (x.prod - x.need))) {
-      b.out = Math.min(left, Math.max(0, b.prod - b.need));
-      left -= b.out;
+    if (out) {
+      let left = out;
+      for (const b of bins.slice().sort((x, y) => y.prod - y.need - (x.prod - x.need))) {
+        b.out = Math.min(left, Math.max(0, b.prod - b.need));
+        left -= b.out;
+      }
+      if (left > TOL) bins[0].out += left;
     }
-    if (left > TOL) bins[0].out += left;
     return bins.map((b) => ({ P: b.P, C: b.C, out: b.out, rate: b.prod }));
   };
   /**
@@ -436,13 +460,11 @@ export function routeItems(c) {
    * 放进「放得下里剩得最少」的带（放不下就放剩得最多的），再一步一步挪一个、换两个，压各条带的缺口合计。取缺口最小的切法
    * （一样时离得近的），比原来的缺口小才用。整台工厂取整，生产 60/分一台、消费 45/分一台时，等分常常凑不齐，换一种切法就正好
    */
-  const exactBins = (prods, cons, per, k) => {
-    const P = prods.slice().sort((a, b) => a.row - b.row || a.x0 - b.x0);
-    const o = P.map((p) => p.n * per);
+  const exactBins = (P, C, per, k) => {
     const m = P.length;
-    if (m < k) return null;
+    if (m < k || k > 16) return null;
     const pre = [0];
-    for (const x of o) pre.push(pre[pre.length - 1] + x);
+    for (const p of P) pre.push(pre[pre.length - 1] + p.n * per);
     const total = pre[m];
     // 每个切点（第 j 段从第几个生产块起）的候选：前缀和跨过 j·total/k 的位置前后两块
     const opts = [];
@@ -453,7 +475,7 @@ export function routeItems(c) {
       for (let d = -2; d <= 2; d++) if (at + d >= 1 && at + d <= m - 1) list.push(at + d);
       opts.push(list);
     }
-    const C = cons.slice().sort((a, b) => b.d * b.p.n - a.d * a.p.n);
+    let sums;
     const dem = C.map((c) => c.d * c.p.n);
     let best = null;
     const cutsNow = [];
@@ -473,33 +495,40 @@ export function routeItems(c) {
       }
       const need = new Array(k).fill(0);
       const at = new Int32Array(C.length);
-      for (let i = 0; i < C.length; i++) {
-        let pick = -1;
-        for (let j = 0; j < k; j++) if (need[j] + dem[i] <= prod[j] + TOL && (pick < 0 || prod[j] - need[j] < prod[pick] - need[pick])) pick = j;
-        if (pick < 0) for (let j = 0; j < k; j++) if (pick < 0 || prod[j] - need[j] > prod[pick] - need[pick]) pick = j;
-        at[i] = pick;
-        need[pick] += dem[i];
-      }
       const gapOf = () => need.reduce((a, v, j) => a + Math.max(0, v - prod[j]), 0);
       // 两条带、消费块不多时把各种分法都试一遍（2^n 种，n ≤ 12）
       if (k === 2 && C.length <= 12) {
         let bm = -1;
         let bg = Infinity;
-        const tot = dem.reduce((a, v) => a + v, 0);
-        for (let mask = 0; mask < 1 << C.length; mask++) {
-          let a = 0;
-          for (let i = 0; i < C.length; i++) if (mask & (1 << i)) a += dem[i];
+        // 从低位到高位追加终点，浮点求和顺序与逐个枚举相同。所有生产切点共用一张表。
+        if (!sums) {
+          sums = new Float64Array(1 << C.length);
+          for (let i = 0; i < C.length; i++) {
+            const bit = 1 << i;
+            for (let j = 0; j < bit; j++) sums[bit + j] = sums[j] + dem[i];
+          }
+        }
+        const tot = sums[sums.length - 1];
+        for (let mask = 0; mask < sums.length; mask++) {
+          const a = sums[mask];
           const g = Math.max(0, a - prod[0]) + Math.max(0, tot - a - prod[1]);
           if (g < bg - TOL) {
             bg = g;
             bm = mask;
+            if (bg <= TOL) break;
           }
         }
-        need[0] = 0;
-        need[1] = 0;
         for (let i = 0; i < C.length; i++) {
           at[i] = bm & (1 << i) ? 0 : 1;
           need[at[i]] += dem[i];
+        }
+      } else {
+        for (let i = 0; i < C.length; i++) {
+          let pick = -1;
+          for (let j = 0; j < k; j++) if (need[j] + dem[i] <= prod[j] + TOL && (pick < 0 || prod[j] - need[j] < prod[pick] - need[pick])) pick = j;
+          if (pick < 0) for (let j = 0; j < k; j++) if (pick < 0 || prod[j] - need[j] > prod[pick] - need[pick]) pick = j;
+          at[i] = pick;
+          need[pick] += dem[i];
         }
       }
       let gap = gapOf();
@@ -512,11 +541,14 @@ export function routeItems(c) {
             if (j === at[i]) continue;
             const a = at[i];
             const before = Math.max(0, need[a] - prod[a]) + Math.max(0, need[j] - prod[j]);
+            // 两条带的缺口全消掉也无法胜出时，这一对无需试换。
+            if (before <= bestGain) continue;
             const after = Math.max(0, need[a] - dem[i] - prod[a]) + Math.max(0, need[j] + dem[i] - prod[j]);
             if (before - after > bestGain) {
               bestGain = before - after;
               move = [i, j, -1];
             }
+            if (before <= bestGain) continue;
             for (let i2 = 0; i2 < C.length; i2++) {
               if (at[i2] !== j) continue;
               const after2 = Math.max(0, need[a] - dem[i] + dem[i2] - prod[a]) + Math.max(0, need[j] + dem[i] - dem[i2] - prod[j]);
@@ -561,10 +593,16 @@ export function routeItems(c) {
       for (let i = 0; i < C.length; i++) dist += Math.abs(rowAt[at[i]] - C[i].p.row);
       if (!best || gap < best.gap - TOL || (Math.abs(gap - best.gap) <= TOL && dist < best.dist)) best = { gap, dist, bounds, prod, at: Array.from(at) };
     };
+    // 每多一条带，切法最多变成五倍。已满、剩下装不下的前缀不往下搜（这样的切法本来也不收），
+    // 再限 512 个切点，免得每一步退火都把全部组合试一遍。
+    let budget = 512;
     const rec = (j, lo) => {
       if (j === k - 1) return tryCuts();
       for (const c of opts[j]) {
-        if (c <= lo) continue;
+        if (c <= lo || m - c < k - j - 1) continue;
+        if (pre[c] - pre[lo] > pileCap + TOL) break;
+        if (total - pre[c] > (k - j - 1) * (pileCap + TOL)) continue;
+        if (--budget < 0) return;
         cutsNow.push(c);
         rec(j + 1, c);
         cutsNow.pop();
@@ -1040,7 +1078,7 @@ export function routeItems(c) {
       a = STATION_COLS - 1;
       if ((d > 0 ? gIn : gOut) && v.tmin - a < 1 + SPRAY_GAP) short = 1;
     }
-    if (v.s < 0) sortEv(v);
+    if (!rawSkip && v.s < 0) sortEv(v);
     GA[at] = a;
     GB[at] = b;
     GH[at] = short | win;
@@ -1050,7 +1088,8 @@ export function routeItems(c) {
    * 顺序 ix 下枚举各段流向，逐个和最好的比；m 不是 null 时第 0 段从 m 劈开（和流向无关，mask 第 0 位恒为 0），cont 是继续往下走的那一半。
    * 劈开的那段只记几个数（sA … sExitX），成了最好的方案才抄进 bS*，最后建段时才建对象
    */
-  const consider = (ix, m, cont) => {
+  const consider = (ix, cut, cont) => {
+    const m = cut?.x ?? null;
     const k = vk;
     const visits = vis;
     const split = m !== null;
@@ -1067,29 +1106,11 @@ export function routeItems(c) {
       // 劈开：左半 [a, m-1] 向左流，右半 [m, b] 向右流；cont 是继续往下走的那一半，另一半是死胡同
       const v = visits[ix[0]];
       const exit = 0 < k - 1 || outRate > 0;
-      let acc = isRaw ? Infinity : 0;
-      let worst = 0;
+      const acc = cont === 'L' ? cut.left : cont === 'R' ? cut.right : 0;
+      const worst = cut.worst;
       let len = 0;
       let a = v.tmin;
       let b = v.tmax;
-      // 左半是 x < m 的事件按向左流排（x 从大到小），右半是 x ≥ m 的按向右流排：
-      // 排好的整串里挑出来，先后和单独把这一半排一遍一样（同一个全序，稳定）
-      if (v.s < 0) sortEv(v);
-      const n = v.e1 - v.e0;
-      let h = 0;
-      for (let t = v.s + n; t < v.s + 2 * n; t++) {
-        if (!(SX[t] < m)) continue;
-        h += SV[t];
-        worst = Math.min(worst, h);
-      }
-      if (cont === 'L') acc = h;
-      h = 0;
-      for (let t = v.s; t < v.s + n; t++) {
-        if (!(SX[t] >= m)) continue;
-        h += SV[t];
-        worst = Math.min(worst, h);
-      }
-      if (cont === 'R') acc = h;
       if (exit && cont === 'R') b++;
       if (exit && cont === 'L') a--;
       const dout = cont === 'R' ? 1 : cont === 'L' ? -1 : 0;
@@ -1141,6 +1162,8 @@ export function routeItems(c) {
         const es = back ? v.s + n : v.s;
         const dsh = GH[at] & 1;
         const dlen = GB[at] - GA[at] + 1;
+        // 上游走法不同，送来的余量也可能完全一样。只在同一段、同一方向内复用。
+        let last, end, lowMark;
         // p 从小到大（这一半的 p 第 i 位都是 back）
         for (let p = back << i; p < (back + 1) << i; p += step) {
           let acc = isRaw ? Infinity : 0;
@@ -1155,10 +1178,16 @@ export function routeItems(c) {
             sh = sShort[q];
           }
           if (!rawSkip) {
-            for (let t = es; t < es + n; t++) {
-              acc += sv[t];
-              worst = Math.min(worst, acc);
+            if (!Object.is(last, acc)) {
+              last = end = acc;
+              lowMark = 0;
+              for (let t = es; t < es + n; t++) {
+                end += sv[t];
+                lowMark = Math.min(lowMark, end);
+              }
             }
+            acc = end;
+            worst = Math.min(worst, lowMark);
           }
           sh += dsh;
           len += dlen;
@@ -1185,6 +1214,8 @@ export function routeItems(c) {
       const worst = sWorst[top + mask];
       let len = sLen[top + mask];
       const sprayShort = sShort[top + mask];
+      // 没有喷涂合段时，其余代价非负。必输的方向不用填各段的进出点。
+      if (canPrune && has && k > 1 && gapAt < 0 && -worst * 1000 + len > bCost + 1) continue;
       // 这个方案的各段（前缀里都算过了，查表）：mask 每次只变低几位，只重写和上一个填过的 mask 流向不同的那几段，
       // 其余几段留着的就是这个 mask 的（mCh 和 mask 无关，上面写过；劈开的第 0 段不在这里写）
       const chg = pm < 0 ? (1 << k) - 1 : mask ^ pm;
@@ -1550,7 +1581,25 @@ export function routeItems(c) {
     }
     xs.sort((p, q) => p - q);
     const cuts = [];
-    for (let i = 1; i < xs.length; i++) if (xs[i] !== xs[i - 1] && xs[i] !== xs[0]) cuts.push(xs[i]);
+    if (v.s < 0) sortEv(v);
+    const n = v.e1 - v.e0;
+    for (let i = 1; i < xs.length; i++) {
+      const x = xs[i];
+      if (x === xs[i - 1] || x === xs[0]) continue;
+      // 两半各按自己的流向加，不能用总量减去另一半，会改变浮点舍入。
+      let left = 0, right = 0, worst = 0;
+      for (let t = v.s + n; t < v.s + 2 * n; t++) {
+        if (!(SX[t] < x)) continue;
+        left += SV[t];
+        worst = Math.min(worst, left);
+      }
+      for (let t = v.s; t < v.s + n; t++) {
+        if (!(SX[t] >= x)) continue;
+        right += SV[t];
+        worst = Math.min(worst, right);
+      }
+      cuts.push({ x, left, right, worst });
+    }
     return (v.cuts = cuts);
   };
   /**
@@ -1562,6 +1611,21 @@ export function routeItems(c) {
   const bigOrders = (visits, k) => {
     const byCh = (dir) => (a, b) => rankOf(a) - rankOf(b) || dir * (a.ch - b.ch);
     return [byCh(1), byCh(-1)].map((cmp) => visits.slice(0, k).map((_, i) => i).sort((i, j) => cmp(visits[i], visits[j])));
+  };
+  // 首段以外的净供给上界，只用来淘汰必输的切法。中间值小于 2^29，每次舍入误差不超过
+  // 2^-24，两种加法顺序总误差小于 2^-10，向上多留 2^-9。超界或站列截断可能导致负长度时不剪。
+  const tailUpper = (head) => {
+    let sum = 0, n = 0;
+    for (let i = 0; i < vk; i++) {
+      const v = vis[i];
+      n += v.e1 - v.e0;
+      if (n > 4096 || !(v.tmin <= v.tmax) || (side && v.tmax < STATION_COLS - 1)) return Infinity;
+      for (let t = v.e0; t < v.e1; t++) {
+        if (!(Math.abs(EV[t]) <= 65536)) return Infinity;
+        if (v !== head) sum += EV[t];
+      }
+    }
+    return sum + 1 / 512;
   };
   /** 访问是 visits 的前 k 个（原料带传 groups 里的一组，产物带传 TV） */
   const planChain = (visits, k) => {
@@ -1645,15 +1709,28 @@ export function routeItems(c) {
     }
     // 喷增产剂时不劈段：先 P 后 C 的顺序下供给缺口恒为 0，用不上；劈开的死胡同那一半也没法喷
     if (!sprayHere && !isRaw && has && bShortfall > TOL) {
+      const tails = [];
       // 两个方向都不够时，试试把第一段从生产者中间劈开、两半背向而流
       for (let o = 0; o < orders.length; o++) {
         const ix = orders[o];
         const v0 = visits[ix[0]];
         if (!v0.P.length) continue;
         const cuts = cutsOf(v0);
+        const tail = canPrune && k > 1 && k <= ENUM_K ? (tails[ix[0]] ??= tailUpper(v0)) : Infinity;
         const conts = k > 1 || outRate > 0 ? CONT_LR : CONT_NONE;
         for (let i = 0; i < cuts.length; i++) {
-          for (let j = 0; j < conts.length; j++) consider(ix, cuts[i], conts[j]);
+          const cut = cuts[i];
+          for (let j = 0; j < conts.length; j++) {
+            const cont = conts[j];
+            if (Number.isFinite(tail)) {
+              // 只有继续接向下游的那半段能把余料送到终点。
+              const upper = (cont === 'L' ? cut.left : cut.right) + tail;
+              let deficit = Math.max(-cut.worst, -upper);
+              if (outRate > 0) deficit += Math.max(0, outRate - upper);
+              if (deficit * 1000 > bCost + 1) continue;
+            }
+            consider(ix, cut, cont);
+          }
         }
       }
     }
@@ -1860,7 +1937,7 @@ export function routeItems(c) {
         }
       }
       if (!isRaw && graph.byId.get(f.producer).sideItem === f.itemId) routeGaps(prodAll, outAll, graph.byId.get(f.producer).count);
-      else if (isRaw || f.rate <= pileCap + TOL) routeFlow(prodAll, CA, nCons, outAll, f.rate);
+      else if (isRaw || f.rate <= pileCap + TOL || f.itemId === opt.throughItem) routeFlow(prodAll, CA, nCons, outAll, f.rate);
       else for (const part of splitFlow(prodAll, CA.slice(0, nCons), outAll, f.perFactory)) routeFlow(part.P, part.C, part.C.length, part.out, part.rate);
     }
   }

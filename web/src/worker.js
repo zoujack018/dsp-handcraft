@@ -1,7 +1,8 @@
 // 网页后台线程：计算 → 规划 → 出蓝图 → 独立检查。和命令行用的是同一套代码。
 import { blueprintText, blueprintSize, spaceStats } from '../../src/metrics/space.js';
 import { calculate } from '../../src/calc/calculator.js';
-import { calculateLine } from '../../src/plan/calculate.js';
+import { calculateLine, spreadSorterLoad } from '../../src/plan/calculate.js';
+import { fasterSorter, worthSpreading } from '../../src/plan/sorter-advice.js';
 import { planLine, planLineAsync, planSteps, AGAIN_SEED, planMoreAsync, canPlanMore, keepResume } from '../../src/plan/index.js';
 import { SORTER_SPEED } from '../../src/rules/sorter.js';
 import { pileCapOf } from '../../src/plan/piling.js';
@@ -1031,7 +1032,15 @@ function lineInput(p, targets, frac, zone = beltZoneOf(p)) {
   return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
 }
 
-const plannedCalc = (input, p) => fitSplits(calculateLine(input), capOptions(p));
+function plannedCalc(input, p) {
+  return fitLine(calculateLine(input), p);
+}
+
+function fitLine(line, p) {
+  let lanePlans;
+  const calc = fitSplits(line, capOptions(p), { adaptive: true, onPlans: plans => { lanePlans = plans; } });
+  return lanePlans?.length ? { ...calc, lanePlans } : calc;
+}
 
 async function run(p, id = 0) {
   const { targets, frac } = goalsOf(p);
@@ -1074,7 +1083,24 @@ async function run(p, id = 0) {
     if (ctx.prior && !ctx.prior.failed) return { ...ctx.prior, ms: performance.now() - t0 };
     stageMsg(id, '', (performance.now() - t0) / 1000 + (est.search + est.finish) * est.segs);
   }
-  const d = await planOne(calc, p, helpers, ctx.effort, restarts, onRound, preview);
+  let d = await planOne(calc, p, helpers, ctx.effort, restarts, onRound, preview);
+  // 最高档实际轨距下仍不够快时，只在剩余时限内试一次局部分摊。保留原图直到新图通过全部检查。
+  if (d.feasible === false && d.sorterAdvice?.current === '2014' && worthSpreading(d.sorterAdvice, calc.units.length) && !cancelled.has(id)) {
+    const left = effort.untilTarget.maxMs - (performance.now() - t0);
+    const retry = left > 5000 && spreadSorterLoad(calc, d.sorterAdvice.units);
+    if (retry) {
+      const next = fitLine(retry, p);
+      const first = lastLine;
+      stageMsg(id, '分拣器不够快，多放几台工厂再排一张', (performance.now() - t0) / 1000 + (est.search + est.finish) * est.segs);
+      const trial = await planOne(next, p, helpers, { ...effort, untilTarget: { maxMs: left } }, restarts);
+      if (cancelled.has(id)) return { error: CANCELLED };
+      if (trial.feasible && trial.check.ok && trial.validate.ok) {
+        d = trial;
+        ctx.calc = next;
+      } else lastLine = first;
+      d.ms = performance.now() - t0;
+    }
+  }
   if ('prior' in ctx && !d.error) d.ms = performance.now() - t0;
   // 高纬度：高于 50 行的贴不进 46.8° 线以南那条带，压一压或出跨线图（tallHigh）
   if (beltZoneOf(p) !== 'high' || d.error || !(d.metrics.height > CROSS_ROWS) || cancelled.has(id)) return d;
@@ -1166,6 +1192,8 @@ function forecast(p) {
     const e = powerDemand(calc, { sorters: 0 }, { sorter: Number(p.sorter) });
     return {
       machines: [...by.values()].reduce((n, x) => n + x, 0),
+      ...(calc.sorterHint ? { sorterHint: calc.sorterHint } : {}),
+      ...(calc.sorterFit ? { sorterFit: calc.sorterFit } : {}),
       byFactory: [...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       seconds: (est.search + est.finish) * est.segs, // 页面显示的「预计约 N 秒」
       skipSeconds: (raw.search + raw.finish) * raw.segs, // 不乘 RAMP_TIME 的预计（以前页面判「预计太久」用；12/10 起页面按台数判，只有测试看它）
@@ -1732,6 +1760,7 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
       core: plan.coreSwitch ? 'master' : (p.core || effort.core) === 'auto' ? 'typeset' : p.core || effort.core || 'master',
       coreSwitch: plan.coreSwitch ?? null,
       fresh: plan.fresh ?? null, // 卡住时换新种子从头再排过（src/plan/index.js 的 planFresh）：排了几次、挑的第几次、每次的利用率
+      ...(L.laneRepair ? { laneRepair: L.laneRepair } : {}),
       splitFit: calc.splitFit ?? null, // 规划前给拆带凑不齐的组多放了几台（src/plan/splitfit.js），控制台的规划细节每项写一行
       power: L.power
         ? {
@@ -1765,6 +1794,8 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
       items: st.items.map((it) => ({ name: ITEMS.get(it.itemId)?.name ?? plan.graph.items.get(it.itemId)?.name ?? String(it.itemId), role: it.role })),
       ports: st.ports.map((p) => ({ slot: p.slot, dir: p.dir, item: plan.graph.items.get(p.itemId)?.name ?? ITEMS.get(p.itemId)?.name ?? String(p.itemId) })),
     })),
+    ...(L.sorterAdvice ? { sorterAdvice: { ...L.sorterAdvice, tier: fasterSorter(L.sorterAdvice.current, calc.sorterHint?.tier) } } : {}),
+    ...(calc.sorterFit ? { sorterFit: calc.sorterFit } : {}),
     penalties: L.penalties.filter((x) => x.kind !== 'fill' && x.kind !== 'long').map((x) => ({ kind: x.kind, msg: x.msg, ...(x.bids?.length ? { bids: [...new Set(x.bids)] } : null), ...(x.item != null ? { item: baseItem(x.item) } : null), ...(x.leg != null ? { leg: x.leg } : null), ...(x.ch != null ? { ch: x.ch } : null) })).concat((L.power?.warnings || []).map((msg) => ({ kind: 'power', msg }))), // 土地利用率在「检查」里单独说；带长先不考虑
     feasible: L.feasible,
     validate: { ok: v.ok, errors: v.errors.slice(0, 10) },
@@ -2589,7 +2620,7 @@ self.onmessage = async (ev) => {
     } else if (msg.type === 'bench') await runBench(); // 不抛错：测不成就算了
   } catch (e) {
     // 阵列的外部供应也按实图算。排不下时回给这次调整，不让相同编号的生成任务误收。
-    if (msg.type === 'chain') self.postMessage({ type: 'chain', id: msg.id, data: { error: e.message } });
+    if (msg.type === 'chain' || msg.type === 'forecast' || msg.type === 'towercheck') self.postMessage({ type: msg.type, id: msg.id, data: { error: e.message } });
     else if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data: { error: e.message } });
   }
 };

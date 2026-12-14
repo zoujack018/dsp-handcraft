@@ -1829,9 +1829,9 @@ export function shapeOf(r, line = LINE_468, history = []) {
   const tries = [];
   for (const x of history) {
     const block = x.result?.blocks?.[part];
-    if (x.k !== r.k || !block) continue;
-    const target = x.shape?.[part] ?? block.fit;
-    if (target?.width > 0) tries.push({ give: target.width, got: block.width, ok: x.ok && !target.failed });
+    if (x.k !== r.k || (!block && x.result?.tooShort !== part)) continue;
+    const target = x.shape?.[part] ?? block?.fit;
+    if (target?.width > 0) tries.push({ give: target.width, got: block?.width, ok: x.ok && !target.failed });
   }
   const under = tries.filter((t) => t.ok && t.got < need).sort((a, b) => b.give - a.give)[0];
   const over = tries.filter((t) => !t.ok || t.got > need * 1.05).sort((a, b) => a.give - b.give)[0];

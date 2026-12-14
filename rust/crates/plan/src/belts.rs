@@ -131,8 +131,28 @@ struct Visit {
     tmax: f64,
     total: f64,
     /// cutsOf 的结果（cuts_done 之后才算数）
-    cuts: Vec<f64>,
+    cuts: Vec<HeadCut>,
     cuts_done: bool,
+}
+
+impl Visit {
+    // 原料供给无限时不读取取放事件，seg_of 也省去排序。
+    fn sorted_start(&self, raw_skip: bool) -> usize {
+        if raw_skip {
+            0
+        } else {
+            self.s.expect("segOf 排过")
+        }
+    }
+}
+
+/// 同一访问、同一切点，向两边的取放顺序不受下一段走法影响。
+#[derive(Clone, Copy, Debug)]
+struct HeadCut {
+    x: f64,
+    left: f64,
+    right: f64,
+    worst: f64,
 }
 
 /// 方案里一段的喷涂机空当（JS 的 geo.gap 字符串；Join 是实验开关 offMid 下接成一条但不留空当的 'join'）
@@ -1723,8 +1743,16 @@ impl<'r, 'a> Router<'r, 'a> {
         let pl = self.places;
         let pile_cap = self.s.pile_cap;
         let sum = prods.iter().fold(0.0, |a, &p| a + pl[p].n * per);
-        let k = ((sum - TOL) / pile_cap).ceil();
-        let total = prods.iter().fold(0.0, |a, &p| a + pl[p].n * per);
+        let item = &self.graph.items[&self.item];
+        let lanes = item
+            .lane_plan
+            .as_ref()
+            .filter(|_| item.lane_cap == Some(pile_cap));
+        let k = jsmath::max(
+            ((sum - TOL) / pile_cap).ceil(),
+            lanes.map_or(0, Vec::len) as f64,
+        );
+        let total = sum;
         let mut sorted = prods.to_vec();
         sorted.sort_by(|&a, &b| {
             by_num(pl[a].row as f64 - pl[b].row as f64).then_with(|| by_num(pl[a].x0 - pl[b].x0))
@@ -1747,38 +1775,33 @@ impl<'r, 'a> Router<'r, 'a> {
             cur.p.push(p);
             cur.prod += o;
         }
-        let row_of =
-            |b: &Bin| b.p.iter().fold(0.0, |a, &p| a + pl[p].row as f64) / b.p.len() as f64;
+        // 同一次分带里，生产块的位置和每个终点的用量不随切点改变。
+        let rows: Vec<_> = bins
+            .iter()
+            .map(|b| b.p.iter().fold(0.0, |a, &p| a + pl[p].row as f64) / b.p.len() as f64)
+            .collect();
         let mut cs = cons.to_vec();
         cs.sort_by(|a, b| by_num(b.d * pl[b.p].n - a.d * pl[a.p].n));
         for cc in &cs {
             let dem = cc.d * pl[cc.p].n;
             let row = pl[cc.p].row as f64;
-            let fit: Vec<usize> = (0..bins.len())
-                .filter(|&b| bins[b].need + dem <= bins[b].prod + TOL)
-                .collect();
-            let pool: Vec<usize> = if fit.is_empty() {
-                (0..bins.len()).collect()
-            } else {
-                fit.clone()
-            };
-            let mut m = pool[0];
-            for &x in &pool[1..] {
-                let (sx, sm) = if !fit.is_empty() {
-                    (
-                        (row_of(&bins[x]) - row).abs(),
-                        (row_of(&bins[m]) - row).abs(),
-                    )
-                } else {
-                    (
-                        -(bins[x].prod - bins[x].need),
-                        -(bins[m].prod - bins[m].need),
-                    )
-                };
-                if sx < sm {
-                    m = x;
+            let mut near = None;
+            let mut spare = 0;
+            let mut distance = INF;
+            for (j, bin) in bins.iter().enumerate() {
+                if bin.need + dem <= bin.prod + TOL {
+                    let d = (rows[j] - row).abs();
+                    if d < distance {
+                        near = Some(j);
+                        distance = d;
+                    }
+                } else if near.is_none()
+                    && bin.prod - bin.need > bins[spare].prod - bins[spare].need
+                {
+                    spare = j;
                 }
             }
+            let m = near.unwrap_or(spare);
             bins[m].c.push(*cc);
             bins[m].need += dem;
         }
@@ -1787,21 +1810,25 @@ impl<'r, 'a> Router<'r, 'a> {
             let gap0 = bins
                 .iter()
                 .fold(0.0, |a, b| a + jsmath::max(0.0, b.need - b.prod));
-            if let Some((better, gap)) = self.exact_bins(prods, cons, per, k) {
+            if let Some((better, gap)) = self.exact_bins(&sorted, &cs, per, k) {
                 if gap < gap0 - TOL {
                     bins = better;
                 }
             }
         }
-        let mut left = out;
-        let mut order: Vec<usize> = (0..bins.len()).collect();
-        order.sort_by(|&x, &y| by_num(bins[y].prod - bins[y].need - (bins[x].prod - bins[x].need)));
-        for &b in &order {
-            bins[b].out = jsmath::min(left, jsmath::max(0.0, bins[b].prod - bins[b].need));
-            left -= bins[b].out;
-        }
-        if left > TOL {
-            bins[0].out += left;
+        if out != 0.0 {
+            let mut left = out;
+            let mut order: Vec<usize> = (0..bins.len()).collect();
+            order.sort_by(|&x, &y| {
+                by_num(bins[y].prod - bins[y].need - (bins[x].prod - bins[x].need))
+            });
+            for &b in &order {
+                bins[b].out = jsmath::min(left, jsmath::max(0.0, bins[b].prod - bins[b].need));
+                left -= bins[b].out;
+            }
+            if left > TOL {
+                bins[0].out += left;
+            }
         }
         bins.into_iter()
             .map(|b| FlowPart {
@@ -1815,21 +1842,10 @@ impl<'r, 'a> Router<'r, 'a> {
 
     /// exactBins：生产者按位置排好切成连续的 k 段，切点在等分点附近各试前后两块；每种切法把消费者分进各条带再挪一个、换两个压缺口，
     /// 取缺口最小的切法（一样时离得近的）。返回各条带和缺口
-    fn exact_bins(
-        &self,
-        prods: &[usize],
-        cons: &[Cons],
-        per: f64,
-        kf: f64,
-    ) -> Option<(Vec<Bin>, f64)> {
+    fn exact_bins(&self, ps: &[usize], cs: &[Cons], per: f64, kf: f64) -> Option<(Vec<Bin>, f64)> {
         let pl = self.places;
-        let mut ps = prods.to_vec();
-        ps.sort_by(|&a, &b| {
-            by_num(pl[a].row as f64 - pl[b].row as f64).then_with(|| by_num(pl[a].x0 - pl[b].x0))
-        });
-        let o: Vec<f64> = ps.iter().map(|&p| pl[p].n * per).collect();
         let m = ps.len();
-        if (m as f64) < kf {
+        if (m as f64) < kf || kf > 16.0 {
             return None;
         }
         // k 是正整数（拆带时总量超过一条带的运力）；别的（NaN 这种）JS 会在后面抛错
@@ -1838,7 +1854,8 @@ impl<'r, 'a> Router<'r, 'a> {
         }
         let k = kf as usize;
         let mut pre = vec![0.0];
-        for &x in &o {
+        for &p in ps {
+            let x = pl[p].n * per;
             let last = *pre.last().expect("有 0");
             pre.push(last + x);
         }
@@ -1859,15 +1876,14 @@ impl<'r, 'a> Router<'r, 'a> {
             }
             opts.push(list);
         }
-        let mut cs = cons.to_vec();
-        cs.sort_by(|a, b| by_num(b.d * pl[b.p].n - a.d * pl[a.p].n));
         let dem: Vec<f64> = cs.iter().map(|c| c.d * pl[c.p].n).collect();
         let mut best: Option<ExactBest> = None;
         let mut cuts_now: Vec<usize> = Vec::new();
         let env = ExactEnv {
             pl,
-            ps: &ps,
-            cs: &cs,
+            ps,
+            cs,
+            sums: std::cell::OnceCell::new(),
             dem: &dem,
             pre: &pre,
             opts: &opts,
@@ -1875,7 +1891,9 @@ impl<'r, 'a> Router<'r, 'a> {
             k,
             pile_cap: self.s.pile_cap,
         };
-        env.rec(0, 0, &mut cuts_now, &mut best);
+        // 和 layout/belts.js 一样，每步最多试 512 个切点。
+        let mut budget = 512;
+        env.rec(0, 0, &mut cuts_now, &mut best, &mut budget);
         let best = best?;
         let mut bins: Vec<Bin> = (0..k)
             .map(|j| Bin {
@@ -1941,12 +1959,37 @@ impl<'r, 'a> Router<'r, 'a> {
             }
         }
         xs.sort_by(f64::total_cmp);
+        self.ensure_sorted(vi);
         let v = &mut self.w.visits[vi];
+        let n = v.e1 - v.e0;
+        let s = v.s.expect("刚排过");
+        let (sx, sv) = (&self.w.sx[s..s + 2 * n], &self.w.sv[s..s + 2 * n]);
         v.cuts.clear();
         for i in 1..xs.len() {
-            if xs[i] != xs[i - 1] && xs[i] != xs[0] {
-                v.cuts.push(xs[i]);
+            let m = xs[i];
+            if m == xs[i - 1] || m == xs[0] {
+                continue;
             }
+            // 各半仍按自己的流向逐个加，不能用总量减另一边，会改变浮点舍入。
+            let mut cut = HeadCut {
+                x: m,
+                left: 0.0,
+                right: 0.0,
+                worst: 0.0,
+            };
+            for (&x, &delta) in sx[n..].iter().zip(&sv[n..]) {
+                if x < m {
+                    cut.left += delta;
+                    cut.worst = jsmath::min(cut.worst, cut.left);
+                }
+            }
+            for (&x, &delta) in sx[..n].iter().zip(&sv[..n]) {
+                if x >= m {
+                    cut.right += delta;
+                    cut.worst = jsmath::min(cut.worst, cut.right);
+                }
+            }
+            v.cuts.push(cut);
         }
         v.cuts_done = true;
         self.w.xs = xs;
@@ -2061,7 +2104,9 @@ impl<'r, 'a> Router<'r, 'a> {
                 short = 1;
             }
         }
-        self.ensure_sorted(vi);
+        if !self.raw_skip {
+            self.ensure_sorted(vi);
+        }
         self.w.ga[at] = a;
         self.w.gb[at] = b;
         self.w.gh[at] = short | win;
@@ -2246,21 +2291,47 @@ impl<'r, 'a> Router<'r, 'a> {
         }
         // 两个方向都不够时，试试把第一段从生产者中间劈开、两半背向而流（喷增产剂时不劈）
         if !self.spray_here && !self.is_raw && self.has && self.b_shortfall > TOL {
+            let mut tails = [f64::NAN; ENUM_K];
             for ix in orders {
                 let v0 = self.w.vis[ix[0]];
                 if self.w.visits[v0].p.is_empty() {
                     continue;
                 }
                 self.ensure_cuts(v0);
+                // 不接下游的半段即使有余料也送不到终点。其余各段的净供给只和首段是谁有关。
+                let tail = if self.s.can_prune && k <= ENUM_K && k > 1 {
+                    if tails[ix[0]].is_nan() {
+                        tails[ix[0]] = self.tail_upper(v0);
+                    }
+                    tails[ix[0]]
+                } else {
+                    INF
+                };
                 let conts: &[Option<Cont>] = if k > 1 || self.out_rate > 0.0 {
                     &[Some(Cont::L), Some(Cont::R)]
                 } else {
                     &[None]
                 };
                 for t in 0..self.w.visits[v0].cuts.len() {
-                    let m = self.w.visits[v0].cuts[t];
+                    let cut = self.w.visits[v0].cuts[t];
                     for &cont in conts {
-                        self.consider(ix, Some(m), cont);
+                        if tail.is_finite() {
+                            let supply = if cont == Some(Cont::L) {
+                                cut.left
+                            } else {
+                                cut.right
+                            };
+                            // 实际末端余额不会更大，缺口罚分已经输时不必再算各个方向和高架。
+                            let upper = supply + tail;
+                            let mut deficit = jsmath::max(-cut.worst, -upper);
+                            if self.out_rate > 0.0 {
+                                deficit += jsmath::max(0.0, self.out_rate - upper);
+                            }
+                            if deficit * 1000.0 > self.b_cost + 1.0 {
+                                continue;
+                            }
+                        }
+                        self.consider(ix, Some(cut), cont);
                     }
                 }
             }
@@ -2382,8 +2453,34 @@ impl<'r, 'a> Router<'r, 'a> {
         }
     }
 
+    /// 只用于淘汰不可能改善的切法。站列截断有可能造成负长度时禁用。
+    /// 最多 4096 次加法、每项绝对值不超过 65536，
+    /// 中间值绝对值小于 2^29，单次舍入误差不超过 2^-24。两条求和路径合计误差
+    /// 小于 2^-10，向上多留 2^-9。超出范围时仍按原顺序完整枚举。
+    fn tail_upper(&self, head: usize) -> f64 {
+        let mut sum = 0.0;
+        let mut n = 0;
+        for &vi in &self.w.vis {
+            let v = &self.w.visits[vi];
+            n += v.e1 - v.e0;
+            if n > 4096 || !(v.tmin <= v.tmax) || (self.c.side && v.tmax < STATION_COLS - 1.0) {
+                return INF;
+            }
+            for &x in &self.w.ev[v.e0..v.e1] {
+                if !(x.abs() <= 65536.0) {
+                    return INF;
+                }
+                if vi != head {
+                    sum += x;
+                }
+            }
+        }
+        sum + 1.0 / 512.0
+    }
+
     /// consider：顺序 ix 下枚举各段流向，逐个和最好的比；m 有值时第 0 段从 m 劈开（和流向无关，mask 第 0 位恒为 0），cont 是继续往下走的那一半
-    fn consider(&mut self, ix: &[usize], m: Option<f64>, cont: Option<Cont>) {
+    fn consider(&mut self, ix: &[usize], cut: Option<HeadCut>, cont: Option<Cont>) {
+        let m = cut.map(|v| v.x);
         let k = self.vk;
         let split = m.is_some();
         let step = if split { 2 } else { 1 };
@@ -2394,42 +2491,19 @@ impl<'r, 'a> Router<'r, 'a> {
         let mut s_exit_x = None;
         // 这个顺序下第 i 截高架（两段的流向各两种）找到的竖直列：lk[i * 4 + 两段的方向位]
         self.w.lk[..4 * k.saturating_sub(1)].fill(None);
-        if let Some(m) = m {
+        if let Some(cut) = cut {
             // 劈开：左半 [a, m-1] 向左流，右半 [m, b] 向右流；cont 是继续往下走的那一半，另一半是死胡同
             let vi = self.w.vis[ix[0]];
             let exit = k > 1 || self.out_rate > 0.0;
-            let mut acc = if self.is_raw { INF } else { 0.0 };
-            let mut worst = 0.0;
-            let mut len = 0.0;
-            let (mut a, mut b) = (self.w.visits[vi].tmin, self.w.visits[vi].tmax);
-            self.ensure_sorted(vi);
             let v = &self.w.visits[vi];
-            let n = v.e1 - v.e0;
-            let s = v.s.expect("刚排过");
-            // 左半是 x < m 的事件按向左流排，右半是 x ≥ m 的按向右流排
-            let mut h = 0.0;
-            let (sx, sv) = (&self.w.sx[s..s + 2 * n], &self.w.sv[s..s + 2 * n]);
-            for (&x, &v) in sx[n..].iter().zip(&sv[n..]) {
-                if !(x < m) {
-                    continue;
-                }
-                h += v;
-                worst = jsmath::min(worst, h);
-            }
-            if cont == Some(Cont::L) {
-                acc = h;
-            }
-            h = 0.0;
-            for (&x, &v) in sx[..n].iter().zip(&sv[..n]) {
-                if !(x >= m) {
-                    continue;
-                }
-                h += v;
-                worst = jsmath::min(worst, h);
-            }
-            if cont == Some(Cont::R) {
-                acc = h;
-            }
+            let acc = match cont {
+                Some(Cont::L) => cut.left,
+                Some(Cont::R) => cut.right,
+                None => 0.0,
+            };
+            let worst = cut.worst;
+            let mut len = 0.0;
+            let (mut a, mut b) = (v.tmin, v.tmax);
             if exit && cont == Some(Cont::R) {
                 b += 1.0;
             }
@@ -2501,12 +2575,15 @@ impl<'r, 'a> Router<'r, 'a> {
             let v = &self.w.visits[vi];
             self.w.m_ch[i] = v.ch as f64;
             let n = v.e1 - v.e0;
-            let s = v.s.expect("segOf 排过");
+            let s = v.sorted_start(self.raw_skip);
             for back in 0..2usize {
                 let at = if back == 1 { at1 } else { at0 };
                 let es = if back == 1 { s + n } else { s };
                 let dsh = (self.w.gh[at] & 1) as f64;
                 let dlen = self.w.gb[at] - self.w.ga[at] + 1.0;
+                // 不同的上游走法可能送来完全相同的余量。仅在同一段、同一方向内复用。
+                let mut last = None;
+                let (mut end, mut low_mark) = (0.0, 0.0);
                 let mut p = back << i;
                 while p < (back + 1) << i {
                     let mut acc = if self.is_raw { INF } else { 0.0 };
@@ -2521,10 +2598,17 @@ impl<'r, 'a> Router<'r, 'a> {
                         sh = self.w.s_short[q];
                     }
                     if !self.raw_skip {
-                        for &v in &self.w.sv[es..es + n] {
-                            acc += v;
-                            worst = jsmath::min(worst, acc);
+                        if last != Some(acc.to_bits()) {
+                            last = Some(acc.to_bits());
+                            end = acc;
+                            low_mark = 0.0;
+                            for &v in &self.w.sv[es..es + n] {
+                                end += v;
+                                low_mark = jsmath::min(low_mark, end);
+                            }
                         }
+                        acc = end;
+                        worst = jsmath::min(worst, low_mark);
                     }
                     sh += dsh;
                     len += dlen;
@@ -2561,6 +2645,15 @@ impl<'r, 'a> Router<'r, 'a> {
             let worst = self.w.s_worst[top + mask];
             let mut len = self.w.s_len[top + mask];
             let spray_short = self.w.s_short[top + mask];
+            // 没有喷涂合段时，其余代价非负。必输的方向不用填各段的进出点。
+            if self.s.can_prune
+                && self.has
+                && k > 1
+                && self.gap_at < 0
+                && -worst * 1000.0 + len > self.b_cost + 1.0
+            {
+                continue;
+            }
             // 这个方案的各段：只重写和上一个填过的 mask 流向不同的那几段（劈开的第 0 段不在这里写）
             let chg = match pm {
                 None => (1usize << k) - 1,
@@ -2755,7 +2848,7 @@ impl<'r, 'a> Router<'r, 'a> {
             let v = &self.w.visits[self.w.vis[j]];
             self.w.m_ch[i] = v.ch as f64;
             let n = v.e1 - v.e0;
-            let s = v.s.expect("segOf 排过");
+            let s = v.sorted_start(self.raw_skip);
             let mut next = acc;
             for back in 0..2usize {
                 let es = if back == 1 { s + n } else { s };
@@ -2985,7 +3078,7 @@ impl<'r, 'a> Router<'r, 'a> {
             let at = self.w.ta[2 * i + b];
             let v = &self.w.visits[self.w.vis[ix[i]]];
             let n = v.e1 - v.e0;
-            let s = v.s.expect("segOf 排过");
+            let s = v.sorted_start(self.raw_skip);
             let es = if b == 1 { s + n } else { s };
             if !self.raw_skip {
                 for &v in &self.w.sv[es..es + n] {
@@ -3537,6 +3630,7 @@ struct ExactEnv<'e> {
     ps: &'e [usize],
     /// 按需求从大到小排好的消费者
     cs: &'e [Cons],
+    sums: std::cell::OnceCell<Vec<f64>>,
     dem: &'e [f64],
     pre: &'e [f64],
     opts: &'e [Vec<usize>],
@@ -3546,17 +3640,32 @@ struct ExactEnv<'e> {
 }
 
 impl ExactEnv<'_> {
-    fn rec(&self, j: usize, lo: usize, cuts_now: &mut Vec<usize>, best: &mut Option<ExactBest>) {
+    fn rec(
+        &self,
+        j: usize,
+        lo: usize,
+        cuts_now: &mut Vec<usize>,
+        best: &mut Option<ExactBest>,
+        budget: &mut usize,
+    ) {
         if j == self.k - 1 {
             self.try_cuts(cuts_now, best);
             return;
         }
         for &c in &self.opts[j] {
-            if c <= lo {
+            let left = self.k - j - 1;
+            if c <= lo || self.m - c < left {
                 continue;
             }
+            if self.pre[c] - self.pre[lo] > self.pile_cap + TOL || *budget == 0 {
+                break;
+            }
+            if self.pre[self.m] - self.pre[c] > left as f64 * (self.pile_cap + TOL) {
+                continue;
+            }
+            *budget -= 1;
             cuts_now.push(c);
-            self.rec(j + 1, c, cuts_now, best);
+            self.rec(j + 1, c, cuts_now, best, budget);
             cuts_now.pop();
         }
     }
@@ -3586,26 +3695,6 @@ impl ExactEnv<'_> {
         }
         let mut need = vec![0.0f64; k];
         let mut at = vec![0usize; n_c];
-        for i in 0..n_c {
-            let mut pick: Option<usize> = None;
-            for j in 0..k {
-                if need[j] + dem[i] <= prod[j] + TOL
-                    && pick.is_none_or(|q| prod[j] - need[j] < prod[q] - need[q])
-                {
-                    pick = Some(j);
-                }
-            }
-            if pick.is_none() {
-                for j in 0..k {
-                    if pick.is_none_or(|q| prod[j] - need[j] > prod[q] - need[q]) {
-                        pick = Some(j);
-                    }
-                }
-            }
-            let q = pick.expect("至少有一条带");
-            at[i] = q;
-            need[q] += dem[i];
-        }
         let gap_of = |need: &[f64]| {
             need.iter()
                 .enumerate()
@@ -3613,27 +3702,54 @@ impl ExactEnv<'_> {
         };
         // 两条带、消费块不多时把各种分法都试一遍
         if k == 2 && n_c <= 12 {
-            let mut bm: i64 = -1;
+            let mut bm = 0;
             let mut bg = INF;
-            let tot = dem.iter().fold(0.0, |a, &v| a + v);
-            for mask in 0..(1i64 << n_c) {
-                let mut a = 0.0;
-                for i in 0..n_c {
-                    if mask & (1 << i) != 0 {
-                        a += dem[i];
+            // 对齐 JS。追加最高位对应的终点，保留从前到后的求和顺序与并列选择。
+            let sums = self.sums.get_or_init(|| {
+                let mut sums = Vec::with_capacity(1 << n_c);
+                sums.push(0.0);
+                for &v in dem {
+                    for j in 0..sums.len() {
+                        sums.push(sums[j] + v);
                     }
                 }
+                sums
+            });
+            let tot = sums[sums.len() - 1];
+            for (mask, &a) in sums.iter().enumerate() {
                 let g = jsmath::max(0.0, a - prod[0]) + jsmath::max(0.0, tot - a - prod[1]);
                 if g < bg - TOL {
                     bg = g;
                     bm = mask;
+                    if bg <= TOL {
+                        break;
+                    }
                 }
             }
-            need[0] = 0.0;
-            need[1] = 0.0;
             for i in 0..n_c {
                 at[i] = if bm & (1 << i) != 0 { 0 } else { 1 };
                 need[at[i]] += dem[i];
+            }
+        } else {
+            for i in 0..n_c {
+                let mut pick: Option<usize> = None;
+                for j in 0..k {
+                    if need[j] + dem[i] <= prod[j] + TOL
+                        && pick.is_none_or(|q| prod[j] - need[j] < prod[q] - need[q])
+                    {
+                        pick = Some(j);
+                    }
+                }
+                if pick.is_none() {
+                    for j in 0..k {
+                        if pick.is_none_or(|q| prod[j] - need[j] > prod[q] - need[q]) {
+                            pick = Some(j);
+                        }
+                    }
+                }
+                let q = pick.expect("至少有一条带");
+                at[i] = q;
+                need[q] += dem[i];
             }
         }
         let mut gap = gap_of(&need);
@@ -3650,11 +3766,17 @@ impl ExactEnv<'_> {
                     let a = at[i];
                     let before =
                         jsmath::max(0.0, need[a] - prod[a]) + jsmath::max(0.0, need[j] - prod[j]);
+                    if before <= best_gain {
+                        continue;
+                    }
                     let after = jsmath::max(0.0, need[a] - dem[i] - prod[a])
                         + jsmath::max(0.0, need[j] + dem[i] - prod[j]);
                     if before - after > best_gain {
                         best_gain = before - after;
                         mv = Some((i, j, None));
+                    }
+                    if before <= best_gain {
+                        continue;
                     }
                     for i2 in 0..n_c {
                         if at[i2] != j {

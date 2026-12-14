@@ -5,7 +5,7 @@
 // 所以同一列最多一上一下两根，并且下方那根接的轨道必须比上方那根低。
 // 槽位不在整格上的工厂（对撞机、研究站等）一上一下落在相邻两列、贴到游戏里两根中线挨得太近时也照这条算（game-rules 第 62 条，见 faceSetup）。
 import { slotPoint, faceTooClose, SIDE_SLOT } from '../gamedata.js';
-import { SORTER_SPEED } from '../rules/sorter.js';
+import { SORTER_HEADROOM, SORTER_SPEED } from '../rules/sorter.js';
 
 export { SORTER_SPEED }; // 旧路径：现在在 rules/sorter.js
 
@@ -594,7 +594,7 @@ for (const a of [-1, 0, 1]) {
  * countOnly：只走收集工厂那一段，数够不着（tooLong）和太慢（slow）各有几条，返回 { nTooLong, nSlow }，不排落位、不做动态规划、不碰缓存
  * （layout/score.js 的 preLegWantFloor）。条数和不带它时 tooLong、slow 的长度一样：同一段代码、同样的输入
  */
-export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = 1.15, fourthTrack = false, wideTracks = false, cache = true, countOnly = false } = {}) {
+export function assignSorters(graph, L, sideIo, { sorter = 2013, headroom = SORTER_HEADROOM, fourthTrack = false, wideTracks = false, cache = true, countOnly = false } = {}) {
   const speed = SORTER_SPEED[sorter];
   if (!speed) throw new Error(`未知分拣器 ID ${sorter}`);
   const sorters = [];

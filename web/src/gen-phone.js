@@ -31,11 +31,10 @@ export function initGenPhone() {
     const b = e.target.closest('button[data-ph]');
     if (b) return setPage(b.dataset.ph);
     if (!e.target.closest('#ph-go')) return;
-    // 生成中：取消（继续优化是停下）；不然点左栏原来那个「生成蓝图」（出了图是「继续优化」），翻到蓝图页看着它出图
+    // 预告可能拦下提交，等实际开始生成或继续优化再翻到蓝图页。
     const cancel = $('cancel');
     if (cancel && !cancel.hidden) return cancel.click();
     $('go').click();
-    setPage('bp');
   });
 
   // 接口、检查：点标题展开（只在手机上收着；宽屏 .ph-fold 不起作用）
@@ -113,4 +112,5 @@ export function initGenPhone() {
   document.addEventListener('input', (e) => e.target.closest?.('#goals') && later());
   root.dataset.gp = page;
   render();
+  return p => { if (phone.matches) setPage(p); };
 }

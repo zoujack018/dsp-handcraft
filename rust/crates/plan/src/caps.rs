@@ -217,6 +217,26 @@ pub fn units_of(graph: &Graph, caps: Option<&BlockCaps>) -> Units {
                 continue;
             }
             let k = (it.rate / belt_cap - 1e-9).ceil();
+            // 最少带数装不下整台时，从预检的切点起排。其他物料的边界独立叠加。
+            if let Some(plan) = it
+                .lane_plan
+                .as_ref()
+                .filter(|plan| it.lane_cap == Some(belt_cap) && plan.len() as f64 > k)
+            {
+                let groups =
+                    std::iter::once(&it.producer).chain(it.consumers.iter().map(|c| &c.to));
+                for (i, id) in groups.enumerate() {
+                    let gi = graph.by_id[id.as_str()];
+                    let mut at = 0.0;
+                    for lane in plan {
+                        at += lane[i];
+                        if at > 0.0 && at < graph.group(gi).count {
+                            add_cut(&mut cuts, gi, at);
+                        }
+                    }
+                }
+                continue;
+            }
             let bin = it.rate / k;
             // 各条带实际的流量累计到 edges，消费者按 edges 切。生产者切在第几台：等分点前后 4 台里，挑累计流量正好落在
             // 消费者整台边界上的（差最小；一样时离等分点近、台数少的）
