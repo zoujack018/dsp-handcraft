@@ -1839,7 +1839,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 
 // ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
-const SITE_VERSION = "4.5.8"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const SITE_VERSION = "4.5.9"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
 function storedReport(key) {
   try {
@@ -1928,6 +1928,7 @@ function blueprintPlan(res) {
   const runs = [...res.runs.values()];
   if (state.spray.level && runs.some((u) => u.mode)) {
     plan.spray = state.spray.mode === 'speed' ? `${state.spray.level}|speed` : String(state.spray.level);
+    plan.sprayMode = state.spray.mode; // 顶栏的喷法：生成器「怎么喷」照它勾上（12/21 起那边也有四种），逐道的照 sprayOf
     plan.sprayOf = {};
     for (const u of runs) if (u.r.gameId) plan.sprayOf[u.r.gameId] = u.mode ?? 'none';
   } else plan.spray = '0';

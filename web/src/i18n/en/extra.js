@@ -1274,6 +1274,16 @@ export default {
   '结果里的组 {0} 不在这张图里': 'Group {0} in the result is not in this graph',
   '结果里有不认识的标签 {0}': 'Unknown tag {0} in the result',
   '记工作量的账（work: true）的活照 JS 跑': 'Jobs that keep the work-count books (work: true) run in JS',
+  // 顶上「喷增产剂」的二级菜单「怎么喷」（12/21，同量产计算器顶栏）
+  '怎么喷': 'How to spray',
+  '设备最少': 'Fewest buildings',
+  '用电最少': 'Least power',
+  '全增产': 'All extra products',
+  '全加速': 'All speedup',
+  '靠近原矿的加速，越往后越增产': 'Speedup near the ore, extra products further down the line',
+  '每行挑增产、加速或不喷': 'Each row picks extra products, speedup or none',
+  '只能加速的照样加速': 'Speedup-only recipes still speed up',
+  '原料和不喷一样': 'Same raw materials as unsprayed',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数
@@ -1305,6 +1315,12 @@ export const scoped = [
       'Mk.I 加速': 'Speed Mk.I',
       'Mk.II 加速': 'Speed Mk.II',
       'Mk.III 加速': 'Speed Mk.III',
+      'Mk.I 设备最少': 'Min. bldg. Mk.I',
+      'Mk.II 设备最少': 'Min. bldg. Mk.II',
+      'Mk.III 设备最少': 'Min. bldg. Mk.III',
+      'Mk.I 用电最少': 'Min. power Mk.I',
+      'Mk.II 用电最少': 'Min. power Mk.II',
+      'Mk.III 用电最少': 'Min. power Mk.III',
     },
   ],
   // 下拉里写全名，照游戏「名字 Mk.N」的顺序（不然「普通传送带」拆成「普通」「传送带」翻成 Mk.I Belt）

@@ -1928,6 +1928,7 @@ function blueprintPlan(res) {
   const runs = [...res.runs.values()];
   if (state.spray.level && runs.some((u) => u.mode)) {
     plan.spray = state.spray.mode === 'speed' ? `${state.spray.level}|speed` : String(state.spray.level);
+    plan.sprayMode = state.spray.mode; // 顶栏的喷法：生成器「怎么喷」照它勾上（12/21 起那边也有四种），逐道的照 sprayOf
     plan.sprayOf = {};
     for (const u of runs) if (u.r.gameId) plan.sprayOf[u.r.gameId] = u.mode ?? 'none';
   } else plan.spray = '0';
