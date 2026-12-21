@@ -148,14 +148,14 @@ Markdown：https://dspbp.com/tips/belts/index.md
 
 ## 配方和产量
 
-一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。
+根据配方时间和设备速度，算出一台机器每分钟能做多少，再按目标产量算需要几台。还可以查采矿机的采矿速度、分馏塔的重氢产量和研究站的速度。
 
 Markdown：https://dspbp.com/tips/recipes/index.md
 
 网页版：https://dspbp.com/tips/recipes/
 
 - 怎么算一台机器每分钟出多少？
-- 要每分钟多少个，该放几台？
+- 知道每分钟要生产多少，怎么算需要几台设备？
 - 采矿机每分钟采多少？
 - 怎么让研究快一点？
 - 一台研究站每分钟出几个矩阵？
@@ -368,13 +368,13 @@ Markdown：https://dspbp.com/tips/achievements/index.md
 
 ## 蓝图导入和使用
 
-从网页复制蓝图后，怎么导入游戏、保存和建造。再看缺少建筑时怎么贴、能不能镜像、戴森球蓝图在哪用。
+从网页复制的工厂蓝图代码，要粘贴到蓝图库的「代码分享」里。按图操作，了解如何新建、保存和放置蓝图，以及为什么 Ctrl+V 有时会调出旧蓝图。
 
 Markdown：https://dspbp.com/tips/blueprint-code/index.md
 
 网页版：https://dspbp.com/tips/blueprint-code/
 
-- 复制了蓝图代码，怎么导入游戏？
+- 网页上的蓝图代码怎么导入游戏？为什么按 Ctrl+V 会调出旧蓝图？
 - 身上没有的建筑，蓝图能先贴吗？
 - 蓝图能镜像吗？
 - 戴森球蓝图在哪贴？

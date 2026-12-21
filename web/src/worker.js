@@ -1,6 +1,7 @@
 // 网页后台线程：计算 → 规划 → 出蓝图 → 独立检查。和命令行用的是同一套代码。
 import { blueprintText, blueprintSize, spaceStats } from '../../src/metrics/space.js';
 import { calculate } from '../../src/calc/calculator.js';
+import { sprayPicks } from '../../src/calc/spray-ways.js';
 import { calculateLine, spreadSorterLoad } from '../../src/plan/calculate.js';
 import { fasterSorter, worthSpreading } from '../../src/plan/sorter-advice.js';
 import { planLine, planLineAsync, planSteps, AGAIN_SEED, planMoreAsync, canPlanMore, keepResume } from '../../src/plan/index.js';
@@ -15,7 +16,7 @@ import { runTask } from '../../src/plan/tasks.js';
 import { engineMode, setEngine, compileEngine, engineStats, countFallback, engineCounts } from '../../src/plan/rust-engine.js';
 import { validate } from '../../src/plan/validate.js';
 import { needsGroundLoop } from '../../src/fractionate/tech.js';
-import { starterMachines, sprayOf, economyOf } from './line-tech.js';
+import { starterMachines, sprayOf, economyOf, recipeSprays } from './line-tech.js';
 import { economyParts } from '../../src/emit/economy.js';
 import { emitBlueprint } from '../../src/emit/blueprint.js';
 import { takeCarveCheck } from '../../src/plan/carve.js';
@@ -24,7 +25,7 @@ import { RESTACK_FULL_TECH } from '../../src/rules/restack.js';
 import { chainTiles } from '../../src/model/layout.js';
 import { beltStats } from '../../src/plan/reroute.js';
 import { checkBlueprint, checkAreas, crossPower, crossSeam } from '../../src/emit/check.js';
-import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, crossBands, defaultRecipe, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
+import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, crossBands, defaultRecipe, recipesProducing, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
 import { renderModel, groupLabels } from './model.js';
 import { previewBetter, previewShapeOk } from './autowatch.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
@@ -240,7 +241,6 @@ const EFFORT = {
 /** 赤道的标准档：大搜每轮 1000 步，用时少约两成、除带利用率差不多。高纬度不减：图会变大，跨线还容易多重排几轮 */
 const NORMAL_EQUATOR = { ...EFFORT.normal, bigIters: 1000 };
 const effortOf = (p) => (EFFORT[p.effort || 'normal'] === EFFORT.normal && beltZoneOf(p) !== 'high' ? NORMAL_EQUATOR : EFFORT[p.effort || 'normal']);
-const EQUATOR_TIME = 0.8; // 赤道标准档减步数后，预计用时乘这个数（estimateSeconds）
 
 /** 4.2.0 起档位上加的搜索开关：测速那份活不带（同 FEASIBLE_FIRST） */
 const SEARCH_420 = ['handoffLeft', 'skeletons', 'bigIters', 'attachHeur'];
@@ -786,32 +786,75 @@ async function runBench() {
   }
 }
 
-/**
- * 开搜前的预计用时（秒），页面「预计约 X 秒」就是它（开搜前报一次，之后不改）。
- * 系数是在参照机（Mac mini M6，8 线程）上按「打开页面先测速、再点生成」实跑随机目标、随机配置，对 log 秒数做最小二乘拟合的（tools/time-survey）：
- *   整次（各段搜索 + 后处理）秒数 = 乘幂模型（组数、台数、物品种类，再乘 TIME_TERMS 里成立的那几项的倍数），乘每线程要跑几波；
- *   别的机器按页面打开时的测速（runBench）和参照机同一段测速的比折算。
- * 直接估整次、不按段数乘：用时差得最多的是达没达标，达标的多半一段就完，没达标的换种子再搜 6~19 段，开搜前看不出是哪种，
- * 估的是两者中间，一段就完的估长、搜很多段的估短。
- */
+// 开搜前估整次（搜索和后处理）的 log 秒数。tools/time-survey 在 M6 上分引擎拟合，
+// 只用开搜前能算的量。纬度与档位一起计，赤道标准档的减步数也在系数里。
 const TIME_MODEL = {
-  ref: { benchMs: 262, threads: 8 }, // 参照机（Mac mini M6，8 线程）上同一段测速的中位毫秒
-  base: [-5.182, -0.507, 0.607, 1.454], // log 整次秒数 = c0 + a·log 组数 + b·log 台数 + d·log 物品种类 + 下面成立的各项（参照机 8 线程、1 波）
-  opt: { fine: 1.273, spray: 0.368, belt1: 0.329, belt2: 0.233, sorter2011: 0.393, nopower: -0.279, limit: 0.304, chemwide: 0.159, flag: 0.585 }, // TIME_TERMS 成立时加的 log 倍数
-  segs: { normal: { ok: 1, flag: 6 }, fine: { ok: 8, flag: 9 } }, // 段数（没瓶颈 / 有瓶颈）每类的中位：只用来把整次摊成每段（进度消息里用），不改总数；快档按标准档
+  ref: { benchMs: 333.354927, threads: 8 }, // 两套都用网页的 JS 测速换算
+  js: {
+    intercept: -4.783407307412269,
+    logMachines: 0.24185087595940993,
+    logItems: 1.0457150955631065,
+    logSplit: 1.363655170713153,
+    fine: 1.7865804688948754,
+    normalHigh: 0.41011904252398884,
+    crossSize: 1.6240025071265756,
+    spray: 0.37087484457551334,
+    hint: 0.8223478859620279,
+    over100: 0.38797817366015286,
+    laneBand: 0.9750910269166326,
+    normalHard: 0.7652026352390511,
+    normalSmall: 0.46029513188616744,
+    targetCount: 0.1468869255986022,
+    noPower: -0.2012448042328329,
+  },
+  rust: {
+    intercept: -5.220267873482169,
+    logMachines: 0.17277993399402172,
+    logItems: 1.0953498748726789,
+    logSplit: 1.2854641555052713,
+    fine: 1.7603480866513677,
+    normalHigh: 0.3393704624626204,
+    crossSize: 1.7551568904605055,
+    spray: 0.37802203518583,
+    hint: 0.683704513280058,
+    over100: 0.5504496767315058,
+    laneBand: 1.1643744444577044,
+    normalHard: 0.6431521062054186,
+    normalSmall: 0.7304838662056278,
+  },
+  segs: { normal: { ok: 1, flag: 6 }, fine: { ok: 8, flag: 9 } }, // 只用来把整次摊到各段，快档按标准档
 };
-/** TIME_MODEL.opt 各项什么时候算：name 档位，p 页面参数，flag 开搜前的瓶颈规则（bottleneck） */
-const TIME_TERMS = {
-  fine: ({ name }) => name === 'fine',
-  spray: ({ p }) => sprayOf(p).level > 0,
-  belt1: ({ p }) => String(p.belt) === '1',
-  belt2: ({ p }) => String(p.belt) === '2',
-  sorter2011: ({ p }) => String(p.sorter) === '2011',
-  nopower: ({ p }) => !p.power, // 不放供电
-  limit: ({ p }) => !!(Number(p.maxwidth) || Number(p.maxheight)), // 设了宽或长的上限
-  chemwide: ({ p }) => p.chemwide === '1',
-  flag: ({ flag }) => flag,
-};
+
+// 和 tools/time-survey/features.mjs 同口径。按拆带方案或运力估带数，无须先排一遍。
+function TIME_TERMS(calc, graph, p, name, flag) {
+  const groups = graph?.groups ?? calc.units;
+  const machines = Math.max(1, groups.reduce((n, g) => n + g.count, 0)); // 研究站一叠算一台
+  const items = Math.max(1, graph ? graph.items.size : new Set(calc.flows.map((f) => f.itemId + ':' + !!f.byproduct)).size);
+  const area = graph ? groups.reduce((n, g) => n + g.count * g.pitch * g.bodyHeight, 0) : 0;
+  const cap = BELT_CAP[Number(p.belt)] ?? BELT_CAP[3];
+  const rawCap = p.station ? cap * Number(p.pile || 1) : cap;
+  const stack = sorterStackOf(p);
+  const productCap = stack > 1 ? cap * stack : earlyGame(p) ? cap : Math.max(cap, pileCapOf(cap, ROUTE_DEFAULTS.pileModel));
+  let lanes = 0;
+  if (graph) for (const it of graph.items.values()) {
+    const capacity = it.producer === 'RAW' ? rawCap : productCap;
+    lanes += it.lanePlan?.length ?? Math.max(1, Math.ceil(it.rate / capacity - 1e-9));
+  }
+  if (!lanes) lanes = items;
+  const fine = +(name === 'fine');
+  const high = +(beltZoneOf(p) === 'high');
+  const hinge = (x, cut) => Math.max(0, Math.log(Math.max(x, 1e-9) / cut));
+  return {
+    logMachines: Math.log(machines), logItems: Math.log(items), logSplit: Math.log(lanes / items),
+    fine, normalHigh: (1 - fine) * high,
+    crossSize: high && p.station ? Math.min(1, hinge(area, 400) / Math.log(6)) : 0,
+    spray: +(sprayOf(p).level > 0), hint: +!!calc.sorterHint,
+    over100: hinge(machines, 100), laneBand: Math.min(1, hinge(lanes, 22)),
+    normalHard: (1 - fine) * flag * +(Number(p.sorter) !== 2014),
+    normalSmall: (1 - fine) * Math.max(0, Math.log(10 / lanes)),
+    targetCount: calc.targets.length, noPower: +!p.power,
+  };
+}
 const BELT_CAP = { 1: 360, 2: 720, 3: 1800 }; // 每条带每分钟运多少（不叠）
 /** 页面「集装分拣器改良」科技等级（pilertech，0~6，没选过是 0）：只在选了集装分拣器时算，别的分拣器是 0 */
 const pilerTechOf = (p) => (Number(p.sorter) === 2014 ? Math.max(0, Math.min(6, Math.floor(Number(p.pilertech)) || 0)) : 0);
@@ -849,11 +892,9 @@ function bottleneck(graph, p) {
   return sorterLoad > 0.8 || beltLoad > 1.5 || graph.groups.length >= 36;
 }
 
-/**
- * 返回每段的搜索、后处理秒数和段数 segs；整次 =（search + finish）× segs。
- * ramp：false 时不乘 RAMP_TIME（skipSeconds 用这个：0.7 是在 333 台以内的线上量的，大线没量过；页面 12/10 起按台数判太大，不再看它）
- */
-function estimateSeconds(calc, effort, p, threads, ramp = true) {
+// 开排时 engineApply 已定下这一份的模式。编译失败时开关仍是 rust，搜索会退回 JS。
+// 预告则看下一份现在开排能用的引擎，不能沿用上一份的开关。
+function estimateSeconds(calc, effort, p, threads, engine = engineMode() === 'rust' && !engineMsg?.error ? 'rust' : 'js') {
   const name = Object.keys(EFFORT).find((k) => EFFORT[k] === effort) ?? 'normal';
   let graph = null;
   try {
@@ -861,21 +902,21 @@ function estimateSeconds(calc, effort, p, threads, ramp = true) {
   } catch {
     graph = null; // 有还不支持的工厂：让规划那边照常报错、建议外部供应，这里不抢着抛
   }
-  const groups = calc.units.length;
-  const machines = calc.units.reduce((n, u) => n + u.count, 0); // 研究站一叠算一台
-  const items = graph ? graph.items.size : new Set(calc.flows.map((f) => `${f.itemId}:${!!f.byproduct}`)).size;
-  const flag = graph ? bottleneck(graph, p) : groups >= 36;
-  const [c0, a, b, d] = TIME_MODEL.base;
-  const opt = Object.entries(TIME_MODEL.opt).reduce((s, [k, v]) => s + (TIME_TERMS[k]({ name, p, flag }) ? v : 0), 0);
+  const flag = graph ? bottleneck(graph, p) : calc.units.length >= 36;
+  const terms = TIME_TERMS(calc, graph, p, name, flag);
+  const weights = TIME_MODEL[engine];
+  let logSec = weights.intercept;
+  for (const key in weights) if (key !== 'intercept') logSec += weights[key] * terms[key];
   const devFactor = bench ? bench.ms / TIME_MODEL.ref.benchMs : 1;
-  const waves = Math.ceil(effort.restarts / Math.max(1, threads)); // 单线程（threads 1）时各轮一轮接一轮跑
-  // 整次不超过没达标接着搜的总时限
+  const waves = Math.ceil(effort.restarts / Math.max(1, threads)); // 单线程时各轮一轮接一轮跑
+  const unscaled = Math.exp(logSec) * devFactor * waves;
   const maxSec = effort.untilTarget?.maxMs ? effort.untilTarget.maxMs / 1000 : Infinity;
-  // 档位写了步数逐段翻倍（iterRamp）时整次比系数拟合时短，乘 RAMP_TIME（在 333 台以内的线上量的）；没写的不乘。skipSeconds 用 ramp false，一律不乘
-  const k = (ramp && effort.iterRamp > 1 ? RAMP_TIME : 1) * (effort.bigIters === NORMAL_EQUATOR.bigIters ? EQUATOR_TIME : 1);
-  const total = Math.min(maxSec, Math.exp(c0 + a * Math.log(groups) + b * Math.log(machines) + d * Math.log(items) + opt) * devFactor * waves * k);
+  const total = Math.min(maxSec, unscaled * (effort.iterRamp > 1 ? RAMP_TIME : 1));
   const segs = (TIME_MODEL.segs[name] ?? TIME_MODEL.segs.normal)[flag ? 'flag' : 'ok'];
-  return { search: (total * (1 - FINISH_SHARE)) / segs, finish: (total * FINISH_SHARE) / segs, segs };
+  const search = (total * (1 - FINISH_SHARE)) / segs;
+  const finish = (total * FINISH_SHARE) / segs;
+  // 预告还要一份不乘 RAMP_TIME 的总数，复用同一份图和特征。
+  return { search, finish, segs, skipSeconds: effort.iterRamp > 1 ? Math.min(maxSec, unscaled) : (search + finish) * segs };
 }
 /**
  * 给帮手线程池包一层，数搜索的轮数和后处理的候选数，报给页面（type: 'progress'）。
@@ -1026,10 +1067,39 @@ const zoneFor = (p) => (zoneOf(p) ? freeZone(zoneOf(p)) : null);
 const zoneInfo = (z) => (z ? (({ name, from, to }) => ({ name, from, to }))(freeZone(typeof z === 'object' ? z.key : z)) : null);
 /** 有带产线按哪档排：只有高纬度按区排；选赤道时不按区（同 lat 'none'：化工厂、精炼厂照赤道压缩间距） */
 const beltZoneOf = (p) => (zoneOf(p) === 'high' ? 'high' : null);
-/** 产线的输入：zone 是按哪档纬度排，有带默认 beltZoneOf；无带蓝图传 zoneOf(p)，赤道、高纬度都按区 */
+/** 产线的输入：zone 是按哪档纬度排，有带默认 beltZoneOf；无带蓝图传 zoneOf(p)，赤道、高纬度都按区。逐道的喷法（计算器带来的 sprayOf）照给 */
 function lineInput(p, targets, frac, zone = beltZoneOf(p)) {
   const sp = sprayOf(p);
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, ...(recipeSprays(p) ? { sprayOf: recipeSprays(p) } : null), latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
+}
+
+/**
+ * 喷法选了设备最少、用电最少（sprayMode 'machines' | 'power'，页面不载游戏数据，在这里挑）：照这条线每道配方挑好增产、加速或不喷，
+ * 换成全增产加逐道的 sprayOf（src/calc/spray-ways.js）；带来的逐道喷法盖在上面。算不出来的照原样交下去（后面照全增产排，出错照常报）
+ */
+const waysCache = new Map();
+function withSprayWays(p) {
+  if (!(sprayOf(p).level > 0) || !['machines', 'power'].includes(p.sprayMode)) return p;
+  let input;
+  try {
+    const { targets, frac } = goalsOf(p);
+    input = lineInput(p, targets, frac);
+  } catch {
+    return p;
+  }
+  const key = JSON.stringify([p.sprayMode, input]);
+  if (!waysCache.has(key)) {
+    let picks = null;
+    try {
+      picks = sprayPicks(input, p.sprayMode);
+    } catch {
+      /* 算不出来：照原样 */
+    }
+    waysCache.set(key, picks);
+    if (waysCache.size > 16) waysCache.delete(waysCache.keys().next().value);
+  }
+  const picks = waysCache.get(key);
+  return picks ? { ...p, sprayMode: 'extra', sprayOf: { ...picks, ...recipeSprays(p) } } : p;
 }
 
 function plannedCalc(input, p) {
@@ -1187,8 +1257,8 @@ function forecast(p) {
     const calc = p.layout === 'flat' ? calculate({ ...lineInput(p, targets, frac, zoneOf(p)), labSorter: null }) : plannedCalc(lineInput(p, targets, frac), p);
     const by = new Map();
     for (const u of calc.units) by.set(u.factory, (by.get(u.factory) ?? 0) + (u.labs ?? u.count));
-    const est = estimateSeconds(calc, effortOf(p), p, helperCount());
-    const raw = estimateSeconds(calc, effortOf(p), p, helperCount(), false);
+    const engine = engineWant === 'rust' && (!engineWasm || engineGot?.module) ? 'rust' : 'js';
+    const est = estimateSeconds(calc, effortOf(p), p, helperCount(), engine);
     const e = powerDemand(calc, { sorters: 0 }, { sorter: Number(p.sorter) });
     return {
       machines: [...by.values()].reduce((n, x) => n + x, 0),
@@ -1196,15 +1266,32 @@ function forecast(p) {
       ...(calc.sorterFit ? { sorterFit: calc.sorterFit } : {}),
       byFactory: [...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       seconds: (est.search + est.finish) * est.segs, // 页面显示的「预计约 N 秒」
-      skipSeconds: (raw.search + raw.finish) * raw.segs, // 不乘 RAMP_TIME 的预计（以前页面判「预计太久」用；12/10 起页面按台数判，只有测试看它）
+      skipSeconds: est.skipSeconds, // 不乘 RAMP_TIME 的预计（以前页面判「预计太久」用；12/10 起页面按台数判，只有测试看它）
       power: forecastPower(e.idle, e.work, e.sprayExtra),
       chainItems,
       supplied,
+      graph: forecastGraph(calc),
       ...rare,
     };
   } catch (e) {
     // partsFailed：按需下载的那块代码没下下来（parts-lazy.js），不是排不了；页面照「请重试」处理
     return { error: String(e.message).replace(/^一塔一物：/, ''), ...(e.partsFailed ? { partsFailed: true } : {}), chainItems, supplied, ...rare };
+  }
+}
+/**
+ * 预告带上的生产图（新版生成器开场的原理图、线路表用；旧页面不看）：每组工厂的字母（同出图，熔炉小写，groupLabels）、做什么、几台；
+ * 每种物品从哪组来（'RAW' 是原料）、到哪几组去（'OUT' 是成品）、每分钟多少。有还不支持的工厂时给 null（规划那边照常报错）
+ */
+function forecastGraph(calc) {
+  try {
+    const g = buildGraph(calc);
+    const labels = groupLabels(g.groups);
+    return {
+      groups: g.groups.map((x) => ({ id: x.id, letter: labels.get(x.id) ?? x.letter, itemId: x.itemId, item: x.item, kind: x.kind, factory: x.factory, factoryId: x.factoryId, count: x.count, levels: x.levels ?? 1 })),
+      items: [...g.items.values()].map((f) => ({ itemId: f.itemId, real: f.real, name: f.name, byproduct: f.byproduct, from: f.producer, to: f.consumers.map((c) => ({ to: c.to, rate: c.rate })), rate: f.rate })),
+    };
+  } catch {
+    return null;
   }
 }
 const forecastPower = (idle, work, sprayExtra) => ({ idle, work, sprayExtra, idleText: fmtWatts(idle), workText: fmtWatts(work), maxText: fmtWatts(work + sprayExtra) });
@@ -1374,8 +1461,11 @@ const CROSS_ROWS = 50;
 const SQUASH_ASPECT = 2;
 /** 估压到 50 行以后的长宽比：这张的面积铺成 50 行、再乘这个（14 条测试线实际是估的 1.1~1.5 倍）；估的超过上限不试压，直接跨线 */
 const SQUASH_SPREAD = 1.3;
-/** 跨线那步的用时大约是排一张的预计（est）的几倍，进度条照它估（12/11 网页条件量高纬度 82 份跨线图：中位 1.9 倍、四分之三 5.0 倍；排一张的预计本身偏长，实际中位只有它的 0.4） */
-const CROSS_TIME = 3;
+/**
+ * 跨线那步的用时大约是排一张的预计（est）的几倍，进度条照它估。12/15 先估后排以后，62 条高纬线（35 条没调过的 × 2 个种子加 27 条调参的，4 线程）
+ * 中位 1.5 倍、四分之三 2.2~2.5 倍（12/11 原来的排法中位 1.9、四分之三 5.0，那时取 3）
+ */
+const CROSS_TIME = 2;
 const CANCELLED = '已取消本轮生成。';
 /** 换到下一步（压 50 行、跨线）：进度条照这一步重新估，状态栏写在做什么（页面 setBusy 的计时器） */
 const stageMsg = (id, stage, est) => self.postMessage({ type: 'progress', id, stage, est, reest: true, search: null, finish: null, round: 0 });
@@ -1441,6 +1531,9 @@ async function crossRun(ctx) {
   const starts = []; // 每轮开始的时刻（毫秒，从跨线开始算）和取块次数
   const r = await planCross(whole, {
     fitFirst: p.fitFirst === true,
+    stopConnected: p.stopConnected !== false, // 调整过段头后已接通、排齐就不再补排高架（12/15 实验 A，默认开；传 false 关）
+    aim: p.aim !== false, // 先估宽再排（plan/crossaim.js）；传 false 照原来的轮次排
+    rowTight: p.rowTight !== false, // 格子够宽的行把工厂排紧（gamedata.js 的 rowTight）
     partsOf: (layout) => lineParts(layout, p),
     stationPrefs: p.stationPrefs,
     onBlock: (reused) => {
@@ -1462,7 +1555,7 @@ async function crossRun(ctx) {
     blockOptions: (more, { split }) => ({
       ...effort, restarts, routeOptions: routeOf(p, { maxAspect: null, ...more }), station: stationOf(p), power: p.power || null, orient: 'h',
       // 两区已有可拼的方案时，只对指定宽度的补排块提前结束重试（frameStop: false 关掉）。没定宽的块仍可按原参数命中缓存
-      ...(p.frameStop !== false && split.shape && more.rowWidth ? { frameStop: true } : null),
+      ...(p.frameStop !== false && (split.shape || split.again) && more.rowWidth ? { frameStop: true } : null),
     }),
     log: (line) => {
       const m = /^第 (\d+) 轮/.exec(line);
@@ -1492,8 +1585,11 @@ async function crossRun(ctx) {
   if (!r.ok) return { failed: r.why ?? '检查没过', rounds };
   const band = crossBands(['mid', 'high']);
   const cfg = stationCfg(r.str);
-  const line = lineOfCalc(calc, flatEnergy(calc, fromStr(r.str).buildings, cfg));
-  const { blueprint, energy } = withBeacon(r.str, line, p, { zones: [band.south, band.north] });
+  const shown = r.split.rates ? halvesCalc(calc, r.split) : calc;
+  const line = lineOfCalc(shown, flatEnergy(shown, fromStr(r.str).buildings, cfg));
+  // 两块各做各的：两块各有成品出口，监测器各按那一块做的份额设，共用信标
+  const shares = r.split.rates ? [r.split.rates.south, r.split.rates.north].map((x) => x / (r.split.rates.south + r.split.rates.north)) : null;
+  const { blueprint, energy } = withBeacon(r.str, line, p, { zones: [band.south, band.north], shares });
   const look = inspectBlueprint(blueprint, false);
   // 46.8° 线在图上的位置：线北那区摞在线南上面（inspectBlueprint 照区的锚点往上抬），线在两区交界那半格
   const seam = fromStr(r.str).areas[1].anchorLocalOffset.y - 0.5;
@@ -1512,11 +1608,11 @@ async function crossRun(ctx) {
     blueprint,
     stationCfg: cfg,
     energy,
-    made: madeOf(calc),
+    made: madeOf(shown),
     zone: null,
     lat: zoneInfo('high'),
     cross: {
-      south: r.areas.south, north: r.areas.north, seam, mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds,
+      south: r.areas.south, north: r.areas.north, seam, ...(r.long ? { long: true } : null), ...(r.split.rates ? { northShare: Math.round((100 * r.split.rates.north) / (r.split.rates.north + r.split.rates.south)) } : null), mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds,
       ...(shareWarpers(p) && { warper: sharedWarperInfo(cfg, res.warperNotes) }),
     },
   };
@@ -1704,6 +1800,17 @@ function steepSteps(L) {
  * 这张蓝图里每组工厂做了什么、从外面接了什么（游戏 ID、每分钟），量产计算器把它记成「已完成」，设备、配方照这张写（见 handoff.js）。
  * 一组做几样的（shared）台数只记在第一样，group 相同；研究站按台数（不按叠数）
  */
+/**
+ * 两块各做各的（plan/crossline.js 的 splitHalves）：每块各自取整，一组工厂比整条线算的多 0~1 台。用电、信标、产物表上的台数照两块加起来，
+ * 产量、进出料还是整条线的
+ */
+function halvesCalc(calc, split) {
+  const parts = ['south', 'north'].map((s) => calculateLine(split[s].input));
+  const key = (u) => `${u.recipeId}|${u.factoryId}|${u.itemId}`;
+  const sum = (u, f) => parts.reduce((a, c) => a + (c.units.find((v) => key(v) === key(u))?.[f] ?? 0), 0);
+  return { ...calc, units: calc.units.map((u) => (u.recipeId ? { ...u, count: sum(u, 'count'), ...(u.labs != null ? { labs: sum(u, 'labs') } : null) } : u)) };
+}
+
 function madeOf(calc) {
   const rate = (u, id) => calc.flows.reduce((a, f) => (f.from === u.id && f.itemId === id && !f.byproduct ? a + f.rate : a), 0);
   const parts = calc.units
@@ -1733,7 +1840,7 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
     ms: plan.ms,
     threads: threadCount,
     // 达没达标和页面上的「检查通过」同一个标准：可行、独立检查和出蓝图都没问题，再加利用率到这一档
-    goal: { met: plan.targetMet !== false && !!L.feasible && check.ok && !issues.length, space: L.space.space, target: effort.targetSpace, feasible: !!L.feasible, rounds: plan.searchRounds, stalled: !!plan.stalled },
+    goal: { met: plan.targetMet !== false && !!L.feasible && check.ok && !issues.length, space: L.space.space, target: plan.effectiveTargetSpace ?? effort.targetSpace, feasible: !!L.feasible, rounds: plan.searchRounds, stalled: !!plan.stalled },
     metrics: {
       ...blueprintSize(L), // 竖排时出出来的蓝图转了 90°，宽长对调
       orient: plan.orientTried?.length > 1 || plan.orient === 'v' ? { used: plan.orient, alt: plan.orientAlt ? { ...plan.orientAlt, ...(plan.orientAlt.rotated ? { width: plan.orientAlt.height, height: plan.orientAlt.width } : {}) } : null } : null,
@@ -1753,7 +1860,7 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
       space: L.space,
       longestBelt: L.longestBelt,
       sorterLengths: L.sorterLengths,
-      target: plan.targetSpace,
+      target: plan.effectiveTargetSpace ?? plan.targetSpace,
       searchRounds: plan.searchRounds,
       stationFallback: !!plan.stationFallback,
       // 出图的是哪个内核（p.core 写明的为准，不写按档位）；auto 换过的 coreSwitch 记着排版内核搜了几段、热启动没有（warm）
@@ -1828,7 +1935,7 @@ function withMonitorIP(p) {
 }
 
 /** 左栏的全息信标同时管两件。接站才放，不能完整监测时仍保留信标。 */
-function withBeacon(str, line, p, { towerUnits, near = 'open', zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
+function withBeacon(str, line, p, { towerUnits, shares = null, near = 'open', zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
   const plain = { blueprint: str, energy: line.energy };
   if (p.beacon === '0') return plain;
   try {
@@ -1845,7 +1952,7 @@ function withBeacon(str, line, p, { towerUnits, near = 'open', zones = [zoneFor(
     if (!beacon) return plain;
     const ip = p.monitorIP;
     const goal = monitorGoal(line, target);
-    const monitors = addMonitorsTo(bp, goal, ip, zones, towerUnits);
+    const monitors = addMonitorsTo(bp, goal, ip, zones, towerUnits, shares);
     if (monitors.length) beacon.parameters._defaultParams[6] = ip;
     const extra = beaconWatts(beacon) + monitors.length * MONITOR_W;
     const e = line.energy;
@@ -1854,9 +1961,10 @@ function withBeacon(str, line, p, { towerUnits, near = 'open', zones = [zoneFor(
     const blueprint = toStr(bp);
     // 普通线和跨线图在挑选时已经查过主体，这里只复查最后加入的设备。
     if (monitors.length) {
-      const area = monitors[0].areaIndex; // 目前多路只用于单区的一塔一物
+      // 一塔一物的多路都在一区；跨线图两块各做各的，两区各一台，按各自那一区的格宽查
       const errors = [];
-      checkMonitors(fromStr(blueprint), (m) => errors.push(m), monitorScale(bp, area, zones[area]));
+      const placed = fromStr(blueprint);
+      for (const area of new Set(monitors.map((m) => m.areaIndex ?? 0))) checkMonitors(placed, (m) => errors.push(m), monitorScale(bp, area, zones[area]), area);
       if (errors.length) return withBeacon(str, line, p, { near, zones, target: null });
     }
     if (cross && (!crossSeam(blueprint).ok || crossPower(blueprint).uncovered.length)) {
@@ -2053,10 +2161,20 @@ const launchOnly = (L) => `${L.name}选了${L.array}时，目标只能是它一�
 
 // ---------- 一塔一物（左栏「排法」选一塔一物，src/tower/onetower.js）：一座物流站只供目标这一道配方，原料全从站里来，产量按「带」 ----------
 const TOWER_ONLY = '一塔一物一张图只做一种东西：目标只能留一个。别的目标另外生成。';
+/** 一塔一物那道配方的喷法：计算器带来的逐道喷法里有它就照它（'none' 不喷），没有照顶上的增产剂 */
+function towerSpray(p, rid, target) {
+  const sp = sprayOf(p);
+  const of = recipeSprays(p);
+  if (!of) return sp;
+  // 没指定配方时 oneTower 用的那道（onetower.js 的 pickRecipe）
+  const id = rid ?? recipesProducing(Number(target)).filter((x) => x.id < 10000)[0]?.id;
+  const want = of[id];
+  return want === 'none' ? { level: 0, mode: sp.mode } : want ? { level: sp.level, mode: want } : sp;
+}
 /** 页面参数 → oneTower 的选项：工厂、带、分拣器、集装科技、喷涂、站、供电、翘曲器格照左栏和顶上；目标的配方照页面选的（含珍奇默认） */
 function towerOptions(p, recipes, target) {
-  const sp = sprayOf(p);
   const rid = Number(recipes?.[target]);
+  const sp = towerSpray(p, rid > 0 ? rid : null, target);
   return {
     assembler: Number(p.assembler),
     smelter: Number(p.smelter),
@@ -2458,7 +2576,7 @@ function snapshotPayload(snap, state) {
 }
 
 self.onmessage = async (ev) => {
-  const msg = ev.data;
+  let msg = ev.data;
   if (msg.type === 'defs') {
     takeDefs(msg.defs);
     return;
@@ -2563,6 +2681,7 @@ self.onmessage = async (ev) => {
     return;
   }
   try {
+    if (msg.params) msg = { ...msg, params: withSprayWays(msg.params) }; // 设备最少、用电最少：先挑好每道配方的喷法
     if (msg.type === 'catalog') self.postMessage({ type: 'catalog', id: msg.id, list: catalog(msg.raw || []) });
     else if (msg.type === 'chain') self.postMessage({ type: 'chain', id: msg.id, data: chain(msg.params) });
     else if (msg.type === 'forecast') self.postMessage({ type: 'forecast', id: msg.id, data: forecast(msg.params) });

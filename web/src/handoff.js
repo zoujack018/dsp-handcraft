@@ -5,7 +5,9 @@
 //   ext: [物品 ID]                                      外部供应
 //   recipes: { 物品 ID: 配方 ID }                        指定配方
 //   assembler / smelter / chemical / lab: 建筑 ID；belt: 1~3；sorter: 分拣器 ID；pile: 物流站出货叠几层 1~4；labstack: 1~15
-//   spray: 喷增产剂，同页面的选项值（'0' 不喷，'1'~'3' 增产，'1|speed'~'3|speed' 加速；这边只喷最终产物那一道）
+//   spray: 喷增产剂，同页面的选项值（'0' 不喷，'1'~'3' 增产，'1|speed'~'3|speed' 加速）；默认每道能喷的都喷
+//   sprayOf: { 游戏配方 ID: 'extra' 增产 | 'speed' 加速 | 'none' 不喷 }：逐道配方的喷法（量产计算器每行各选各的，2026/12/20 起带）；
+//            等级照 spray，没列的配方照 spray 的模式。只管这次打开：不存；页面上的增产剂改了就不再照它（web/next/tools/generator/state.js 的 paramsOf）
 //   auto: 到了就自动生成一次（默认是；false 时只填好，等用户改好数量自己点）
 //   from: 来源网页的名字（页面上显示「从 xx 带过来的方案」）
 //   beltless: true 时出无带蓝图（量产计算器「生成无带蓝图」）：这边照常填好目标等，先不出；点「生成蓝图」照这边的设置出无带蓝图
@@ -26,7 +28,8 @@
 //   rare: 珍奇矿默认用上 true / false；rareOff: [物品 ID] 关掉的（rare 写了才认，没写是 []）。不写 rare 的照旧（只把氢、重氢当外部供应）
 //   autoSorter: true 按负荷与距离逐根判断，最多比 sorter 低一级，false 统一使用 sorter，未提供时沿用前期省料判断
 //   rust: 「Rust 加速」'1' 开 / '0' 关（4.4.0 起；不写的不动打开的人自己的设置）
-//   sprayMode: 量产计算器的喷法 'extra' / 'speed' / 'machines' / 'power'（只有计算器读；spray 照旧是生成器的写法）
+//   sprayMode: 喷法 'extra' 全增产 / 'speed' 全加速 / 'machines' 设备最少 / 'power' 用电最少（spray 照旧是老写法；新版生成器靠它认设备最少、用电最少，
+//              readHandoff 认不出的给 null）
 //   from: 'share' 是分享链接：只填好、不自动生成（不看 auto），页面上写「分享来的方案，点「生成蓝图」」，不当来源网页的名字
 //   排列方案不另加字段：无带生成写 beltless: true，一塔一物写 tower: true，都不写是直接生成。
 //   地址的 ?from=share 只给访问统计看来源，页面不看它
@@ -86,11 +89,14 @@
 // 每排好一张，页面发 dsphc-done 事件（detail: { targets: [{ id, rate }] 这一张的目标, ok: 检查都过了没有, kind: 无带蓝图是 'beltless',
 //   made: { parts: [{ id, rate, factory, count, recipe, spray, group }] 每组工厂做了什么, supplied: [{ id, rate }] 从外面接的 }（worker.js 的 madeOf，无带蓝图没有） }），
 // 嵌在别的网页里时 bridge.js 转给那边
+import { cleanSprayOf } from './line-tech.js';
 
 export const OPTION_KEYS = ['assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'pile', 'spray'];
 /** 分享链接加的几项页面设置：名字 → 认的值（同页面单选的 value） */
 export const SETTING_VALUES = { power: ['', 'tesla', 'substation'], station: ['', 'pls', 'ils'], lat: ['equator', 'high'], effort: ['normal', 'fine'], rust: ['0', '1'] };
 export const SHARE = 'share';
+const SPRAY_MODES = ['extra', 'speed', 'machines', 'power'];
+
 const ids = (a) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
 
 /** 解析地址里的 #plan=，没有或格式不对返回 null */
@@ -127,7 +133,8 @@ export function readHandoff(hash) {
   if (typeof p.full === 'boolean') settings.full = p.full ? '1' : '0';
   const rare = typeof p.rare === 'boolean' ? p.rare : null;
   const share = p.from === SHARE;
-  return { targets, ext, recipes, options, labstack, defs: readDefs(p.defs), auto: p.auto !== false && !beltless && !tower && !share, from: typeof p.from === 'string' ? p.from.slice(0, 40) : null, beltless, tower, settings, rare, rareOff: rare == null ? null : ids(p.rareOff), share };
+  const sprayMode = SPRAY_MODES.includes(p.sprayMode) ? p.sprayMode : null;
+  return { targets, ext, recipes, options, labstack, sprayMode, sprayOf: cleanSprayOf(p.sprayOf), defs: readDefs(p.defs), auto: p.auto !== false && !beltless && !tower && !share, from: typeof p.from === 'string' ? p.from.slice(0, 40) : null, beltless, tower, settings, rare, rareOff: rare == null ? null : ids(p.rareOff), share };
 }
 
 /**

@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="zh-CN" class="boot" data-title-zh-hant="戴森球計劃量產計算器 · 產線配比" data-title-en="DSP Production Calculator · Dyson Sphere Program" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-de="DSP-Produktionsrechner · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 生産計算機 · 生産ラインの比率計算" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
+<html lang="zh-CN" class="boot" data-title-zh-hant="戴森球計劃量產計算器 · 產線配比、設備數量和用電" data-title-en="DSP Production Calculator · Dyson Sphere Program" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-de="DSP-Produktionsrechner · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 生産計算機 · 生産ラインの比率計算" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>戴森球计划量产计算器 · 产线配比</title>
+<title>戴森球计划量产计算器 · 产线配比、设备数量和用电</title>
 <link rel="icon" href="../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
-<meta name="description" content="戴森球计划量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料；点「生成蓝图」接着排成手搓风格的产线蓝图，也能出无带流蓝图，复制后贴进游戏。在浏览器里运行，不用安装。">
+<meta name="description" content="用戴森球计划量产计算器计算产线配比。选好物品，填入每分钟需要的数量，就能看到各步的原料用量、设备台数和预计用电，还能直接生成产线蓝图或无带流蓝图。">
 <link rel="canonical" href="https://dspbp.com/calc/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/">
 <link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/calc/">
@@ -21,8 +21,8 @@
 <link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/calc/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="戴森球计划蓝图生成器">
-<meta property="og:title" content="戴森球计划量产计算器 · 产线配比">
-<meta property="og:description" content="戴森球计划量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料；点「生成蓝图」接着排成手搓风格的产线蓝图，也能出无带流蓝图，复制后贴进游戏。在浏览器里运行，不用安装。">
+<meta property="og:title" content="戴森球计划量产计算器 · 产线配比、设备数量和用电">
+<meta property="og:description" content="用戴森球计划量产计算器计算产线配比。选好物品，填入每分钟需要的数量，就能看到各步的原料用量、设备台数和预计用电，还能直接生成产线蓝图或无带流蓝图。">
 <meta property="og:url" content="https://dspbp.com/calc/">
 <meta property="og:image" content="https://dspbp.com/img/calc-zh.webp">
 <meta property="og:image:type" content="image/webp">
@@ -894,8 +894,8 @@ html.i18n-wait body { visibility: hidden; }
 #lang-hint { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
 #lang-hint .hint-go { color: var(--on-accent); background: var(--accent); }
 #lang-hint .hint-x { color: #6b7685; }
-/* 公开网站入口底下的简介和常见问题（内容在 web/faq.js，web/site.js 的 calcPage 打包时按入口的语言放进来；开发仓库和 DSQ 的那份没有）。
-   页面照记过的选择出了另一种语言时不显示 */
+/* 简介和常见问题来自 web/faq.js。网站按入口语言打包，本地版随语言包替换，DSQ 不显示。
+   页面语言与简介不同时先隐藏，避免显示其他语言的内容。 */
 .about { max-width: 760px; margin: 24px 0 0; padding: 0 4px; font-size: 14px; line-height: 24px; color: var(--text-2); }
 .about h1 { margin: 0 0 10px; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--text); }
 .about h2 { margin: 28px 0 4px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
@@ -1142,17 +1142,17 @@ window.dsphcFitNav();
     <div class="sheet" id="body"><p class="loading">正在载入配方…</p></div>
     <section class="about" lang="zh-CN" data-i18n="off" aria-labelledby="about-title">
 <h1 id="about-title">戴森球计划量产计算器</h1>
-<p>选目标物品和每分钟产量，算出整条线每种设备要几台、每种原料每分钟要多少、大约用多少电。算好的产线可以直接交给蓝图生成器，排成能贴进游戏的蓝图。免费，在浏览器里运行，不用安装也不用注册。</p>
+<p>选好产物，填入每分钟要做的数量。生产清单会列出每一步需要的原料和设备，以及整条产线的预计用电。选中要建的部分，点「生成蓝图」就能接着排产线。免费使用，无需安装或注册。</p>
 <h2>常见问题</h2>
 <div class="faq">
-<details><summary>怎么用？</summary><p>左边加目标物品、填每分钟产量，右边就是生产清单：每样中间产物每分钟要多少、要几台设备。清单上方那排按钮换传送带、熔炉、制造台这些设备的型号和增产剂，数字跟着变。</p></details>
+<details><summary>怎么按目标产量算原料用量和设备台数？</summary><p>在「目标产物」里选物品，填入每分钟的产量。生产清单会列出每种中间产物每分钟要做多少、需要几台设备。换传送带、熔炉或制造台的型号，或者调整增产剂，清单就会重新计算。</p></details>
 <details><summary>「外部供应」是什么意思？</summary><p>清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂也当外部供应，不在这条线里做。</p></details>
 <details><summary>算好了怎么变成蓝图？</summary><p>在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，<a href="../">蓝图生成器</a>会在新标签页打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。</p></details>
 <details><summary>配方数据从哪来？</summary><p>配方数据和界面来自<a href="https://github.com/122474363/DSQ" target="_blank" rel="noopener">戴森球计划量产量化计算器（DSQ）</a>，开源（GPL-3.0）。</p></details>
 <details><summary>会收集我的数据吗？</summary><p>不收个人信息，不记 IP。</p><p>为了知道哪里要改，页面会发几样匿名记录：</p><p>生成成功还是失败、用的设置、用了多久。</p><p>复制、点赞、分享了哪张图。</p><p>本地打开的不发。</p></details>
 </div>
 </section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"怎么用？","acceptedAnswer":{"@type":"Answer","text":"左边加目标物品、填每分钟产量，右边就是生产清单：每样中间产物每分钟要多少、要几台设备。清单上方那排按钮换传送带、熔炉、制造台这些设备的型号和增产剂，数字跟着变。"}},{"@type":"Question","name":"「外部供应」是什么意思？","acceptedAnswer":{"@type":"Answer","text":"清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂也当外部供应，不在这条线里做。"}},{"@type":"Question","name":"算好了怎么变成蓝图？","acceptedAnswer":{"@type":"Answer","text":"在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，蓝图生成器会在新标签页打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。"}},{"@type":"Question","name":"配方数据从哪来？","acceptedAnswer":{"@type":"Answer","text":"配方数据和界面来自戴森球计划量产量化计算器（DSQ），开源（GPL-3.0）。"}},{"@type":"Question","name":"会收集我的数据吗？","acceptedAnswer":{"@type":"Answer","text":"不收个人信息，不记 IP。为了知道哪里要改，页面会发几样匿名记录：生成成功还是失败、用的设置、用了多久。复制、点赞、分享了哪张图。本地打开的不发。"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"怎么按目标产量算原料用量和设备台数？","acceptedAnswer":{"@type":"Answer","text":"在「目标产物」里选物品，填入每分钟的产量。生产清单会列出每种中间产物每分钟要做多少、需要几台设备。换传送带、熔炉或制造台的型号，或者调整增产剂，清单就会重新计算。"}},{"@type":"Question","name":"「外部供应」是什么意思？","acceptedAnswer":{"@type":"Answer","text":"清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂也当外部供应，不在这条线里做。"}},{"@type":"Question","name":"算好了怎么变成蓝图？","acceptedAnswer":{"@type":"Answer","text":"在清单里点选要做的物品（可以多选，它要用的东西一起做），点「生成蓝图」，蓝图生成器会在新标签页打开并填好这条线。点「生成无带蓝图」出的是无带流蓝图。"}},{"@type":"Question","name":"配方数据从哪来？","acceptedAnswer":{"@type":"Answer","text":"配方数据和界面来自戴森球计划量产量化计算器（DSQ），开源（GPL-3.0）。"}},{"@type":"Question","name":"会收集我的数据吗？","acceptedAnswer":{"@type":"Answer","text":"不收个人信息，不记 IP。为了知道哪里要改，页面会发几样匿名记录：生成成功还是失败、用的设置、用了多久。复制、点赞、分享了哪张图。本地打开的不发。"}}]}</script>
   </main>
 </div>
 

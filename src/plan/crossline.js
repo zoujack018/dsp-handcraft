@@ -10,6 +10,7 @@
 // 南北过线（assembleMid、seamExits、routeMids）；两块口数对不上（要分流、合流）、中间接不上的才走西边主干。
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { toStr } from '../vendor/codec/parser.js';
+import { LANKY_FREE_LONG } from './layout/shared.js';
 import { calculateLine } from './calculate.js';
 import { item, factory, realItem, crossBands, latZone, BELT_IDS, STATION_GAP, CELL_M } from '../gamedata.js';
 import { translateLayout } from './coordinates.js';
@@ -82,6 +83,37 @@ export function splitAt(input, k, line = LINE_468) {
   return k >= 1 && k < base.units.length ? splitFrom(input, base, k, line) : null;
 }
 
+/**
+ * 一条线能怎么分两块：choices 是每种分法（candidatesOf），cands 是其中能保留全部进出口的，splitOf(k) 给出线北取前 k 组的两块，units 是组数。
+ * 过线会把同种物品的所有口从站上摘掉。它也是整条线的进料或出货时，必须和消费者留在同一块，第一轮、后续重分和指定 k 都不能选这种切法。
+ * 副产物也有单独的出货口，改接时 westPorts 按 realItem 匹配，会一起摘掉
+ */
+export function crossChoices(input, line = LINE_468) {
+  const base = splitBase(input);
+  const external = new Set(base.calc.flows.filter(f => (f.to === 'OUT' || f.from === 'RAW') && f.rate > 0).map(f => realItem(f.itemId)));
+  const choices = candidatesOf(base);
+  return { units: base.units.length, choices, cands: choices.filter(c => !c.crossing.some(id => external.has(realItem(id)))), splitOf: (k) => splitFrom(input, base, k, line) };
+}
+
+/**
+ * 两块各做一部分产量、互不相连（过线的物品一种都没有）：线北做全部目标的 f 份，线南做剩下的，两块都是从原料到成品的整条线。
+ * 有一组工厂占了大半时（引力透镜的对撞机），整组只能放在线的一边，按组怎么分都是一块长一块短；这样分比例随便调。
+ * 代价是每一组两边各取整，多几台。返回同 splitFrom，k 是「半」加线北占几成，多一个 rates: { south, north }（第一个目标两边各多少）
+ */
+export function splitHalves(input, f, line = LINE_468) {
+  const { target, rate, ...rest } = input;
+  const goals = input.targets?.length ? input.targets : [{ target, rate }];
+  const eq = latZone('equator').ew;
+  const block = (part, share) => {
+    const own = { ...rest, ...(input.zone && line[part].ew >= eq && latZone(input.zone).ew < eq ? { zone: 'equator' } : null), targets: goals.map((t) => ({ target: t.target, rate: t.rate * share })) };
+    const { calc, units, area, total } = splitBase(own);
+    return { groups: units.map((u) => u.id), machines: units.reduce((a, u) => a + u.count, 0), area: total, targets: calc.targets.map((t) => ({ itemId: t.itemId, rate: t.rate })), inputs: calc.raw.map((x) => x.itemId), input: own };
+  };
+  const north = block('north', f);
+  const south = block('south', 1 - f);
+  return { k: `半${Math.round(f * 100)}`, north, south, crossing: [], share: +(north.area / (north.area + south.area)).toFixed(3), rates: { south: south.targets[0].rate, north: north.targets[0].rate } };
+}
+
 /** splitByHeight 挑的 k：估的面积占比在 want ± band 里（一个都没有时取刚超过的那个）、块间物品最少，一样少取占比近的 */
 function defaultK(cands, line, band) {
   const want = line.north.rows / (line.north.rows + line.south.rows);
@@ -100,7 +132,6 @@ function splitFrom(input, { calc, units, real, area, total }, k, line) {
   for (let i = 0; i < k; i++) acc += area.get(units[i].id);
   const northIds = new Set(units.slice(0, k).map((u) => u.id));
   const cross = crossingOf(real, northIds);
-  const goal = new Set(calc.targets.map((t) => t.itemId));
   const rest = { ...input };
   delete rest.target;
   delete rest.rate;
@@ -121,8 +152,8 @@ function splitFrom(input, { calc, units, real, area, total }, k, line) {
       area: groups.reduce((a, u) => a + area.get(u.id), 0),
       targets,
       inputs: [...inputs],
-      // 喷增产剂只喷整条线最终产物的直接原料：两块都按整条线的最终产物算（同 modules.js）
-      input: { ...rest, ...zoneOf(part), targets: targets.map((t) => ({ target: t.itemId, rate: t.rate })), raw: [...new Set([...(input.raw ?? []).map((n) => item(n).id), ...inputs])], ...(input.spray ? { sprayFor: [...goal] } : null) },
+      // 喷增产剂：各块照整条线的设置（spray、sprayMode、逐道的 sprayOf 都在 rest 里），别的块送来的料在这一块当原料、进来就喷
+      input: { ...rest, ...zoneOf(part), targets: targets.map((t) => ({ target: t.itemId, rate: t.rate })), raw: [...new Set([...(input.raw ?? []).map((n) => item(n).id), ...inputs])] },
     };
   };
   return {
@@ -1364,65 +1395,110 @@ export function assembleCross(south, north, { belt = 3, stationPrefs, line = LIN
  * 一样多先挪线北，取头一个接缝干净的；都不干净、主干排不开时返回不挪的那张。线北的站让开线南的站（seamAvoid）是按估的挪法让的，
  * 实际挪得不一样时在这里补；线北没让开（让了排不成、不让再排的）时站离得太近要挪十来列。opts 同 assembleCross。返回 assembleCross 的返回加上 seam（返回那张的接缝）、shift: [线南多挪几列, 线北多挪几列]
  */
-export function assembleSeam(south, north, seamOf, { maxShift = 12, alignShift = 0, ...opts } = {}) {
-  const base0 = assembleCross(south, north, opts);
+export function assembleSeam(south, north, seamOf, { maxShift = 12, repower = null, powerOf = null, ...opts } = {}) {
+  const base = assembleCross(south, north, opts);
   // 中间过线有接不上的：交回去（assembleMid 把它们改走西边主干再拼），不挪块
-  if (!base0.str || base0.midFailed?.length) return { ...base0, seam: null, shift: [0, 0] };
-  // 两块中间的空列对齐（alignStreets）的那张先试；它接缝有毛病、挪块也挪不好（比如线北的站是照不挪让开线南的站排的），退回不对齐的那张
-  const al = alignStreets(south, north, base0, opts, alignShift);
+  if (!base.str || base.midFailed?.length) return { ...base, seam: null, shift: [0, 0] };
+  const seam = seamOf(base.str);
+  if (seam.ok) return { ...base, seam, shift: [0, 0] };
+  // 接缝的毛病都是卫星配电站的：先换位置、再撤一座，比挪块便宜
+  const fixed = (repower && movedPower(south, north, base, seam, seamOf, repower, opts)) || (powerOf && droppedPower(south, north, base, seam, seamOf, powerOf, opts));
+  if (fixed) return fixed;
   const line = opts.line ?? LINE_468;
   const r = line.south.cells / line.north.cells;
   const tries = [];
   for (let d = 1; d <= maxShift; d++) tries.push([0, d], [d, 0]);
   tries.sort((a, b) => a[0] + a[1] * r - (b[0] + b[1] * r) || b[1] - a[1]);
-  let first = null;
-  for (const base of al ? [{ ...al, aligned: [al.T - base0.T, al.Tn - base0.Tn] }, base0] : [base0]) {
-    const seam = seamOf(base.str);
-    first ??= { ...base, seam, shift: [0, 0] };
-    if (seam.ok) return { ...base, seam, shift: [0, 0] };
-    // 对齐的那张不再挪（挪了就不齐了）
-    if (base.aligned) continue;
-    for (const [ds, dn] of tries) {
-      const c = assembleCross(south, north, { ...opts, minT: [base.T + ds, base.Tn + dn] });
-      if (!c.str || c.midFailed?.length) continue;
-      const s2 = seamOf(c.str);
-      if (s2.ok) return { ...c, seam: s2, shift: [c.T - base.T, c.Tn - base.Tn] };
-    }
+  for (const [ds, dn] of tries) {
+    const c = assembleCross(south, north, { ...opts, minT: [base.T + ds, base.Tn + dn] });
+    if (!c.str || c.midFailed?.length) continue;
+    const s2 = seamOf(c.str);
+    if (s2.ok) return { ...c, seam: s2, shift: [c.T - base.T, c.Tn - base.Tn] };
   }
-  return al ? { ...base0, seam: seamOf(base0.str), shift: [0, 0] } : first;
+  return { ...base, seam, shift: [0, 0] };
 }
 
+/** 卫星配电站顶盘的边长（赤道格，GAME_BOXES[2212]），放宽一点点免得正好贴着 */
+const DISC_SIZE = 5.492 + 0.05;
+const SUBSTATION = 2212;
 /**
- * 两块中间留的那列空地（layout/positions.js 的 midStreets，块的 layout.streets 第一列）在分割线上对齐：线南那列（区里第 T + ss 列）
- * 正对线北那列（第 Tn + sn 列，线南第 c 列对线北第 round(c × 北 ÷ 南) 列），竖着上来的带子直着过线，不用沿线横着挪（用户 2026/12/10
- * 「靠近分割线容易打结」，评估报告 out/跨线打结评估-1210.md 的 A）。两块只能往东挪：线南多挪 ds 列、线北多挪 dn 列（都不超过 max），
- * 线南那列在线北错开超过 1/4 格（46.8° 线的第 4k+2 列）的不用；挪的列数最少的那种。都走中间时挪多少就是多少，
- * 有西边主干时主干自己定宽、可能挪不准，挪完对不上的不要。两块没留空列、本来就对上了、挪不成时返回 null。
- * 默认不开（assembleSeam 的 alignShift 0）：macmini 14 条量过（out/cross-seam-1210/align1、align3），打结只少 5%，
- * 轨道采集器反而被挤回都走西边（线北的站是照不挪让开线南的站排的，挪了常撞），留着对照
+ * 接缝的毛病都有卫星配电站的份时（两块各自挨着线放，顶盘撞在一起，或者顶盘碰到对面的高建筑）：换一块里的配电站重放一遍，让开对面那些、
+ * 让开撞上的原位，先换线北的、不行换线南的。块里的别的东西不动，比挪块、整块重排都便宜。
+ * repower(part, layout, bad) 重放并重新出图，返回 { layout, blueprint } 或 null（power.js 的 movePower）。没修好返回 null
  */
-function alignStreets(south, north, base, opts, max) {
-  if (!(max > 0)) return null;
-  const ss = south.layout?.streets?.[0];
-  const sn = north.layout?.streets?.[0];
-  if (ss == null || sn == null) return null;
+function movedPower(south, north, base, seam, seamOf, repower, opts) {
+  if (!seam.problems.every((p) => p.items.includes(SUBSTATION))) return null;
   const line = opts.line ?? LINE_468;
-  const r = line.north.cells / line.south.cells;
-  const target = (T) => (T + ss) * r;
-  if (Math.abs(target(base.T) - (base.Tn + sn)) < 1e-9) return null;
-  for (let ds = 0; ds <= max; ds++) {
-    const T = base.T + ds;
-    const c = target(T);
-    if (Math.abs(c - Math.round(c)) > 0.25 + 1e-9) continue;
-    const dn = Math.round(c) - (base.Tn + sn);
-    if (dn < 0) continue; // 线北得往西挪：线南再往东挪
-    if (dn > max) return null;
-    const x = assembleCross(south, north, { ...opts, minT: [T, base.Tn + dn] });
-    if (!x.str || x.midFailed?.length) continue;
-    if (Math.round(target(x.T)) !== x.Tn + sn) continue;
-    return x;
+  const blocks = { south, north };
+  const shift = { south: base.T, north: base.Tn };
+  const Hs = south.layout?.height;
+  for (const part of ['north', 'south']) {
+    const me = blocks[part];
+    const other = blocks[opposite(part)];
+    if (me.layout?.power?.itemId !== SUBSTATION || other.layout?.power?.itemId !== SUBSTATION) continue;
+    const r = line[part].cells / line[opposite(part)].cells;
+    const ew = (Math.cos((line.lat * Math.PI) / 180) * 1000) / line[part].cells; // 线边这一块的格宽
+    // 对面的配电站折到这一块的格：过了线接着数行，同一条经线折列
+    const bad = other.layout.power.nodes.map((n) => ({ x: (n.x + shift[opposite(part)]) * r - shift[part], y: part === 'north' ? n.y - Hs : Hs + n.y, dx: DISC_SIZE / ew, dy: DISC_SIZE }));
+    for (const p of seam.problems) if (p.items[part === 'south' ? 0 : 1] === SUBSTATION) {
+      const [x, y] = p.at[part === 'south' ? 0 : 1];
+      bad.push({ x: x - shift[part], y, dx: 1.5, dy: 1.5 });
+    }
+    const got = repower(part, me.layout, bad);
+    if (!got) continue;
+    const c = assembleCross(part === 'south' ? { ...south, ...got } : south, part === 'north' ? { ...north, ...got } : north, { ...opts, minT: [base.T, base.Tn] });
+    if (!c.str || c.midFailed?.length) continue;
+    const s = seamOf(c.str);
+    if (s.ok) return { ...c, seam: s, shift: [0, 0], repowered: part };
   }
   return null;
+}
+
+/** 去掉几座不接带子的建筑（供电设施），别的建筑的编号、连接跟着改 */
+function without(blueprint, drop) {
+  const at = new Map();
+  for (const b of blueprint.buildings) if (!drop.has(b.index)) at.set(b.index, at.size);
+  const to = (i) => (i >= 0 ? at.get(i) ?? -1 : i);
+  return { ...blueprint, buildings: blueprint.buildings.filter((b) => !drop.has(b.index)).map((b) => ({ ...b, index: at.get(b.index), inputObjIdx: to(b.inputObjIdx), outputObjIdx: to(b.outputObjIdx) })) };
+}
+/**
+ * 换位置也让不开时（长长一排一对一对撞着）：撞上的两座撤掉一座。对面那座照样能给线这边挨着的工厂供电，所以两块各查各的不够，
+ * 撤完按整张图的球面位置查（powerOf，emit/check.js 的 crossPower）：每台都有电、电网没有断成更多张才算数。先把一块里撞上的全撤了试，
+ * 不行再一对一对地撤。没修好返回 null；修好了的带 sharedPower（按区查供电时不再要求每区自己够）
+ */
+function droppedPower(south, north, base, seam, seamOf, powerOf, opts) {
+  const isPower = (p, i) => p.items[i] === SUBSTATION;
+  if (!seam.problems.every((p) => isPower(p, 0) || isPower(p, 1))) return null;
+  const nets = powerOf(base.str).nets;
+  const off = south.blueprint.buildings.length;
+  const build = (drop) => {
+    const s = { ...south, blueprint: without(south.blueprint, new Set([...drop].filter((i) => i < off))) };
+    const n = { ...north, blueprint: without(north.blueprint, new Set([...drop].filter((i) => i >= off).map((i) => i - off))) };
+    const c = assembleCross(s, n, { ...opts, minT: [base.T, base.Tn] });
+    if (!c.str || c.midFailed?.length) return null;
+    const p = powerOf(c.str);
+    return p.uncovered.length || p.nets > nets ? null : c;
+  };
+  const done = (c, drop) => {
+    const s = seamOf(c.str);
+    return s.ok ? { ...c, seam: s, shift: [0, 0], sharedPower: drop.size } : null;
+  };
+  for (const side of [1, 0]) {
+    if (!seam.problems.every((p) => isPower(p, side))) continue;
+    const drop = new Set(seam.problems.map((p) => (side ? p.b : p.a)));
+    const c = build(drop);
+    const r = c && done(c, drop);
+    if (r) return r;
+  }
+  const drop = new Set();
+  for (const p of seam.problems) {
+    if (drop.has(p.a) || drop.has(p.b)) continue;
+    const one = [1, 0].filter((side) => isPower(p, side)).map((side) => (side ? p.b : p.a)).find((i) => build(new Set([...drop, i])));
+    if (one == null) return null;
+    drop.add(one);
+  }
+  const c = build(drop);
+  return c && done(c, drop);
 }
 
 /**
@@ -1694,6 +1770,13 @@ export function nextSplit(cands, rounds, { line = LINE_468, tol = 1.1, crossSlac
   return { k: best.c.k, predicted: best.p };
 }
 
+/** 一轮拼出来的外框多扁（长边 ÷ 短边，宽按线南的格）；长边不超过 LANKY_FREE_LONG 的小图算 0（同单区的 isLanky） */
+export function crossAspect(r) {
+  if (!r.areas) return 0;
+  const h = r.areas.south.y + r.areas.north.y;
+  return Math.max(r.width, h) > LANKY_FREE_LONG ? Math.max(r.width / h, h / r.width) : 0;
+}
+
 /**
  * 挑哪一轮：拼成了的（ok）先，再是拼出来了但有毛病的（有 areas）；再按两区齐不齐（宽比，tol 以内的算一样齐；用户要两块一样宽），
  * 再按外框、两区面积之和（crossFrame 的，按线南的格）、先排的；一轮都没拼出来返回 -1
@@ -1724,21 +1807,15 @@ export function pickRound(rounds, { tol = 1.1 } = {}) {
  * 只有一组、分不开时返回 null
  */
 export async function balanceCross(input, planOne, { line = LINE_468, band = 0.08, rounds = 2, tol = 1.1, crossSlack = 1, minGain = 0.05, k = null, shape = 0, fitFirst = false, onRepeat } = {}) {
-  const base = splitBase(input);
-  // 过线会把同种物品的所有口从站上摘掉。它也是整条线的进料或出货时，
-  // 必须和消费者留在同一块。第一轮、后续重分和指定 k 都不能选这种切法。
-  // 副产物也有单独的出货口，改接时 westPorts 按 realItem 匹配，会一起摘掉。
-  const external = new Set(base.calc.flows.filter(f => (f.to === 'OUT' || f.from === 'RAW') && f.rate > 0).map(f => realItem(f.itemId)));
-  const choices = candidatesOf(base);
-  const cands = choices.filter(c => !c.crossing.some(id => external.has(realItem(id))));
+  const { units, choices, cands, splitOf } = crossChoices(input, line);
   if (k != null && choices.some(c => c.k === k) && !cands.some(c => c.k === k)) return null;
   // 剔除丢进出口的切法后，合法切法可能全在估算面积的下限以下。
   // 取其中最接近下限的一个试排，最终仍按实际高度和接缝检查决定能否用。
   const k0 = k ?? defaultK(cands, line, band) ?? (cands.length < choices.length ? cands.at(-1)?.k : null);
   if (k0 == null) return null;
-  if (!cands.some((c) => c.k === k0)) throw new Error(`balanceCross：线北取前 ${k0} 组不行，只能取 1 … ${base.units.length - 1} 组`);
+  if (!cands.some((c) => c.k === k0)) throw new Error(`balanceCross：线北取前 ${k0} 组不行，只能取 1 … ${units - 1} 组`);
   const done = [];
-  let split = splitFrom(input, base, k0, line);
+  let split = splitOf(k0);
   let predicted = null;
   let why = null;
   // 手里有能用的了，又有两轮各根带分得供不够（assembleCross 的 starved）：每根带分到多少看机器怎么分组，再换分法、宽度多半还是不够，不白排
@@ -1762,7 +1839,7 @@ export async function balanceCross(input, planOne, { line = LINE_468, band = 0.0
       why = nx.stop;
       break;
     }
-    split = splitFrom(input, base, nx.k, line);
+    split = splitOf(nx.k);
     predicted = nx.predicted;
   }
   let b = pickRound(done, { tol });

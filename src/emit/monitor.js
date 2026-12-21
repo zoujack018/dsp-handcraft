@@ -59,9 +59,10 @@ export function monitorSpace(B, m, belt, { ew, powerEw }) {
 }
 
 /** 只读成图，普通、分馏和消耗页的独立检查共用。别人的蓝图可单独装监测器、设别的颜色和比较方式。 */
-export function checkMonitors(bp, err, scale) {
+export function checkMonitors(bp, err, scale, area = null) {
   const B = bp.buildings;
-  const monitors = B.filter((b) => b.itemId === 2030);
+  // area：只查这一区的（跨线图两区的格宽不一样，一区一区按各自的 scale 查）
+  const monitors = B.filter((b) => b.itemId === 2030 && (area == null || (b.areaIndex ?? 0) === area));
   if (!monitors.length) return;
   const { prev, taps } = monitorTrack(B);
   for (const m of monitors) {

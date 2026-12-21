@@ -217,12 +217,12 @@ pub fn units_of(graph: &Graph, caps: Option<&BlockCaps>) -> Units {
                 continue;
             }
             let k = (it.rate / belt_cap - 1e-9).ceil();
-            // 最少带数装不下整台时，从预检的切点起排。其他物料的边界独立叠加。
-            if let Some(plan) = it
-                .lane_plan
-                .as_ref()
-                .filter(|plan| it.lane_cap == Some(belt_cap) && plan.len() as f64 > k)
-            {
+            // 多开了带，或共用工厂的分带在均分附近凑不齐时，从预检切点起排。
+            if let Some(plan) = it.lane_plan.as_ref().filter(|plan| {
+                let lanes = plan.len() as f64;
+                it.lane_cap == Some(belt_cap)
+                    && (lanes > k || (lanes == k && it.plan_cuts == Some(true)))
+            }) {
                 let groups =
                     std::iter::once(&it.producer).chain(it.consumers.iter().map(|c| &c.to));
                 for (i, id) in groups.enumerate() {

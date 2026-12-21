@@ -1,5 +1,6 @@
 // 横向位置：把块排进各行，确定每台工厂的中心列、能竖直穿行的空列和出入口所在的列
 import { STATION_COLS, STATION_SIZE, TRUNK } from './shared.js';
+import { rowGeo, rowFromLine } from '../graph.js';
 
 // 每行被工厂占的列（位图 busyBits：每行 NW 个 32 位字），以及备用的按行累计表（busyAcc）和算它时一行的占用（busyRow），
 // 都按线程复用：只在 route() 里用，不跨调用
@@ -21,12 +22,17 @@ const isInt = (v, lo, hi) => (v | 0) === v && v >= lo && v < hi;
 
 /** route() 的一步：读写共享的布局上下文 c */
 export function placeBlocks(c) {
-  const { blocks, graph, holePlan, opt, pads, rows, side, streets } = c;
+  const { blocks, graph, holePlan, opt, pads, rows, side, streets, loose } = c;
   // ---------- A. 横向位置 ----------
   const pos = new Map(); // 块 ID -> 位置
   const blocksOf = new Map(); // 组 ID -> 块位置[]
   let rowWidth = 0;
   const blockOf = (bid) => blocks?.[bid] ?? { gid: bid, n: graph.byId.get(bid).count };
+  /** 第 r 行里组 gid 的几何：跨线图的一块里格子够宽的行排紧（graph.js 的 rowGeo），route.js 量过离线几行、放不下的行（loose）照原来的间距 */
+  const geoOf = (gid, r) => {
+    const g = graph.byId.get(gid);
+    return g.tight === undefined || loose?.[r] ? g : rowGeo(graph, g, rowFromLine(graph, r, rows.length));
+  };
   // 辅路：生产区里预留的整列空地（相对生产区第一列的偏移），每一行的块都让开它，竖直走的高架带就能从内部穿过，
   // 不必都绕到外圈。由退火决定加不加（默认关，见 place.js）。
   const streetX = [];
@@ -37,7 +43,7 @@ export function placeBlocks(c) {
    */
   const put = (bid, r, x, prev) => {
     const b = blockOf(bid);
-    const g = graph.byId.get(b.gid);
+    const g = geoOf(b.gid, r);
     const lp = prev && prev.latR != null && g.latL != null ? Math.ceil(prev.latR + g.latL - (prev.pitch + prev.trailing - prev.center + g.center) - 1e-6) : 0;
     x += lp > (pads[bid] || 0) ? lp : pads[bid] || 0;
     const w0 = b.n * g.pitch + g.trailing;
@@ -70,7 +76,7 @@ export function placeBlocks(c) {
       let w = 0;
       for (const bid of rows[r]) {
         const b = blockOf(bid);
-        const g = graph.byId.get(b.gid);
+        const g = geoOf(b.gid, r);
         w += (pads[bid] || 0) + b.n * g.pitch + g.trailing;
       }
       W = Math.max(W, w);
@@ -81,7 +87,7 @@ export function placeBlocks(c) {
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     let x = x0;
-    for (let i = 0; i < row.length; i++) x = put(row[i], r, x, i ? graph.byId.get(blockOf(row[i - 1]).gid) : null);
+    for (let i = 0; i < row.length; i++) x = put(row[i], r, x, i ? geoOf(blockOf(row[i - 1]).gid, r) : null);
     rowWidth = Math.max(rowWidth, x - opt.leftMargin);
   }
   // 卫星配电站的空位（第二遍，route.js 按第一遍挖好的 layout/powerholes.js）：照挖的先后把缝右边的工厂往右挪（同一块里缝右边那几台，

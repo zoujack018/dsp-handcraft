@@ -96,8 +96,8 @@ export const DEFAULTS = {
   // 星际物流站靠左侧：{ stack: 1|2|4 } 站输出货物的集装数量。原料、成品都进出物流站，不再有边缘接口
   station: null,
   externalStack: 1, // 不在这里排站、但原料由物流站供应时（边缘放站），原料带按站输出集装数算运力
-  // 喷增产剂：只喷这几种物品（最终产物的直接原料，calculator.js 的 calc.spray.items），这几种带上的喷涂机放在 sprayTo 那几组（最终产物）
-  // 取料之前、别的消费者取完之后，入口或段尾多留 SPRAY_GAP 格直带给喷涂机骑（layout/belts.js），几何和代价都算进搜索；不喷时 null
+  // 喷增产剂：只喷这几种物品（吃到增产的那几道的原料，calculator.js 的 calc.spray.items），这几种带上的喷涂机放在 sprayTo 那几组（吃到增产的）
+  // 取料之前、别的消费者（不喷的那几组）取完之后，入口或段尾多留 SPRAY_GAP 格直带给喷涂机骑（layout/belts.js），几何和代价都算进搜索；不喷时 null
   sprayItems: null,
   sprayTo: null,
   areaWeight: 1, // 面积在代价里的权重；空间利用率不达标时 planLine 会加倍再搜一次
@@ -141,7 +141,7 @@ export function route(graph, rows, options = {}, pads = {}, blocks = null, stree
   const plan = powerHoles(first, opt);
   if (!plan.length) return first;
   const ask = opt.rejectFloor;
-  const second = layout(graph, rows, options, { ...opt, rejectFloor: (floor) => floor >= first.cost || (ask ? ask(floor) : false) }, pads, blocks, streets, plan);
+  const second = layout(graph, rows, options, { ...opt, rejectFloor: (floor) => floor >= first.cost || (ask ? ask(floor) : false) }, pads, blocks, streets, plan, first.loose ?? null);
   return second.cost < first.cost ? second : first;
 }
 
@@ -160,8 +160,28 @@ function elevAsk(c, nDead) {
  */
 export let routeStage = 0;
 
-/** 排一遍：holePlan 是要挖的配电站空位（第二遍才有） */
-function layout(graph, rows, options, opt, pads, blocks, streets, holePlan) {
+/**
+ * 排紧的行里有没有离线的距离不对的（跨线图的一块，gamedata.js 的 rowTight）：有就返回放开了哪几行（loose 加上它们），没有返回 null。
+ * off：这一块的底边再往外加几行地（往下加的会把线北那块整个推离线），后处理完再查时用（plan/index.js）
+ */
+export function looseRows({ graph, rows, pos, rowCy, height, loose }, off = 0) {
+  let out = null;
+  for (let r = 0; r < rows.length; r++) {
+    if (loose?.[r]) continue;
+    const k = graph.rowSide === 'south' ? height - 1 - rowCy[r] - off : rowCy[r] + off;
+    for (const bid of rows[r]) {
+      const g = pos.get(bid).g;
+      if (g.kmin === undefined || (k >= g.kmin && k <= g.kmax)) continue;
+      out ??= loose ? loose.slice() : new Array(rows.length).fill(false);
+      out[r] = true;
+      break;
+    }
+  }
+  return out;
+}
+
+/** 排一遍：holePlan 是要挖的配电站空位（第二遍才有），loose 是跨线图里不排紧的行 */
+function layout(graph, rows, options, opt, pads, blocks, streets, holePlan, loose = null) {
   // 物流站靠左侧：站在最左侧 7 列，紧挨着一列主干走廊，生产区全在右边
   const side = !!opt.station;
   const R = rows.length;
@@ -173,7 +193,7 @@ function layout(graph, rows, options, opt, pads, blocks, streets, holePlan) {
 
   // 上下文 c：后面各步写的字段先按写入的先后占好位置（undefined），免得陆续加进四十多个属性让 V8 转成字典模式
   const c = {
-    graph, rows, pads, blocks, streets, options, opt, side, R, P, penalties, addPenalty, holePlan,
+    graph, rows, pads, blocks, streets, options, opt, side, R, P, penalties, addPenalty, holePlan, loose,
     // layout/positions.js
     addLoad: undefined, atPort: undefined, bestColumn: undefined, blocksOf: undefined, corridor: undefined, entryCol: undefined, exitCol: undefined, extraBottom: undefined, extraTop: undefined,
     itemBids: undefined, pos: undefined, powerHoles: undefined, rowAbove: undefined, rowBelow: undefined, stationX: undefined, streetX: undefined, xL: undefined, xR: undefined,
@@ -191,6 +211,11 @@ function layout(graph, rows, options, opt, pads, blocks, streets, holePlan) {
   placeBlocks(c);
   routeItems(c);
   placeTracks(c);
+  // 跨线图的一块：行高定了，看排紧的行离线够不够近（远），不够的放回原来的间距重排一遍（每次至少放开一行，最多排行数那么多遍）
+  if (graph.rowPhases > 0) {
+    const more = looseRows(c);
+    if (more) return layout(graph, rows, options, opt, pads, blocks, streets, holePlan, more);
+  }
   placePorts(c);
   // 退火提前拒绝：高架（约占 route 一半时间）之前按最终代价的下限问一次退火要不要拒（score.js 的 preLegFloor，算不了时 null）
   if (holePlan === null) routeStage = 0;
@@ -246,6 +271,7 @@ function layout(graph, rows, options, opt, pads, blocks, streets, holePlan) {
   const res = scoreLayout(c);
   if (st !== null) noteArm(st, early, performance.now() - t0);
   if (opt.noLift && !res.rejected) res.noLift = true; // 后处理（plan/index.js）、校验（plan/validate.js）认这个
+  if (loose !== null && !res.rejected) res.loose = loose; // 挖空位的第二遍（route）照第一遍放开的行排
   return res;
 }
 

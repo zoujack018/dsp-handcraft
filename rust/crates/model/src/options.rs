@@ -11,6 +11,9 @@ use crate::{record, str_enum};
 use golden::Value;
 use indexmap::IndexMap;
 
+// model 不依赖 data crate。两者在编译时引入同一个 JSON 数字。
+const SORTER_HEADROOM: f64 = include!("../../../../data/SorterHeadroom.json");
+
 str_enum! {
     /// 供电方式
     pub enum PowerKind { Tesla = "tesla", Substation = "substation" }
@@ -350,7 +353,7 @@ route_options! {
         max_width: Option<f64> = nul opt_nul "maxWidth" => None,
         max_height: Option<f64> = nul opt_nul "maxHeight" => None,
         lanky_hard: bool = req opt "lankyHard" => false,
-        headroom: f64 = req opt "headroom" => 1.15,
+        headroom: f64 = req opt "headroom" => SORTER_HEADROOM,
         sorter_len_weight: f64 = req opt "sorterLenWeight" => 2.0,
         max_belt: Option<f64> = nul opt_nul "maxBelt" => None,
         min_fill: f64 = req opt "minFill" => 0.7,
@@ -419,7 +422,7 @@ route_options! {
         streets: Option<bool> = opt "streets",
         /// 合并、挪台不让超运力（!== false 就限）
         cap_moves: Option<bool> = opt "capMoves",
-        /// 实验用的动作配比：'a' | 'b'，别的照默认
+        /// 保留搜索调用的字段，旧键在 unsupported 里拒绝
         move_mix: Option<String> = opt "moveMix",
         /// 主干内核热启动时每轮都从热启动那张出发（=== true）
         warm_all: Option<bool> = opt "warmAll",
@@ -436,7 +439,7 @@ route_options! {
 /// routeOptions 里 route() 和搜索（place.js、typeset.js）都不读、只有驱动和后处理读的键（plan/index.js、reroute.js 的 rerouteOptions、
 /// ground.js 的 groundOptions、addons……，网页的 pileTech 规划器还不读）：Rust 版的搜索不管它们，结果照样和 JS 一样。
 /// 另有一族 rr 加大写字母开头的（rrTau 这种，reroute.js 认）见 [`RouteOptions::unsupported`]
-pub const DRIVER_ONLY_KEYS: [&str; 21] = [
+pub const DRIVER_ONLY_KEYS: [&str; 18] = [
     "reroute",
     "groundTax",
     "taxGround",
@@ -448,14 +451,11 @@ pub const DRIVER_ONLY_KEYS: [&str; 21] = [
     "sideFallback",
     "handoffLeft",
     "bigIters",
-    "bigDecay",
     "lanes",
     "autoSegments",
     "attachHeur",
     "attachKeep",
     "pilerRoom",
-    "allowMissed",
-    "lankyLast",
     "splitCands",
     "pileTech",
 ];
@@ -469,6 +469,9 @@ impl RouteOptions {
     /// 别的不认识的键都不跑。
     /// 不跑的交回去，JS 那头照 JS 跑、记一次「option」退回（src/plan/rust-engine.js）：悄悄不管一个选项会排出不一样的图
     pub fn unsupported(&self) -> Option<String> {
+        if self.move_mix.is_some() {
+            return Some("routeOptions.moveMix 已不支持".into());
+        }
         if let Some(v) = &self.west_free {
             let valid = match v {
                 Value::Undef | Value::Null | Value::Bool(_) => true,

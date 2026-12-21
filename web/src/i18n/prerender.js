@@ -4,7 +4,7 @@
 // 整行连标签一起翻的（page.js 的 line）、带 data-note 的选项字、只在某一块里另有翻法的（scoped 词典里有的字）、data-i18n="off" 里的、认不出的字符实体。
 // 繁体（按字形转的语言包）一个字一个字换，和怎么分段无关：上面拿不准的那几样也照样换，输入框的提示字也换，只留 data-i18n="off" 里的和认不出的字符实体。
 import { createTranslator, CJK, normKey } from './core.js';
-import { PACKS, MAINTAINED } from './langs.js';
+import { PACKS, MAINTAINED, NEXT } from './langs.js';
 
 const ATTRS = ['title', 'aria-label', 'placeholder', 'alt', 'data-note', 'data-tag', 'data-short']; // 同 page.js
 const INLINE = new Set(['span', 'b', 'strong', 'em', 'i', 'code', 'kbd']); // 同 page.js
@@ -12,13 +12,14 @@ const RAW = new Set(['script', 'style', 'textarea', 'title', 'noscript', 'templa
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
-/** 那种语言的词典，和页面上内联的语言包一样拼（tools/build-web.js 的 genLangEntry、calcLangEntry）；kind 是 'generator' 或 'calc' */
+/** 那种语言的词典，和页面上内联的语言包一样拼（tools/build-web.js 的 genLangEntry、calcLangEntry；新版的 tools/build-next.mjs）；kind 是 'generator'、'calc' 或 'next' */
 export function packFor(lang, kind) {
   const p = PACKS[lang];
-  if (!p?.[kind]) return null;
-  const own = { ...p[kind], style: p.meta.style };
+  const base = kind === 'next' ? NEXT[lang] : p?.[kind];
+  if (!base) return null;
+  const own = { ...base, style: p.meta.style };
   if (MAINTAINED.includes(lang) || own.convert) return own; // 按字形转的（繁体）不会翻不全，不带英文
-  return { ...own, fallback: { ...PACKS.en[kind], style: PACKS.en.meta.style } };
+  return { ...own, fallback: { ...(kind === 'next' ? NEXT.en : PACKS.en[kind]), style: PACKS.en.meta.style } };
 }
 
 const decode = (s) => {

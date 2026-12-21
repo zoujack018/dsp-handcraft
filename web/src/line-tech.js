@@ -10,6 +10,20 @@ export function sprayOf(p) {
   return { level, mode: level > 0 && p?.sprayMode === 'speed' ? 'speed' : 'extra' };
 }
 
+/** 逐道配方的喷法认哪几种（量产计算器每行的「增产 / 加速 / 无」） */
+const PICKS = ['extra', 'speed', 'none'];
+/**
+ * 逐道配方的喷法 { 游戏配方 ID: 'extra' | 'speed' | 'none' }：量产计算器带过来的（handoff.js 的 sprayOf），认不出的项去掉，一项都没有给 null。
+ * 后台线程用 recipeSprays：不喷增产剂时也给 null
+ */
+export function cleanSprayOf(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(m)) if (Number.isInteger(Number(k)) && Number(k) > 0 && PICKS.includes(v)) out[Number(k)] = v;
+  return Object.keys(out).length ? out : null;
+}
+export const recipeSprays = (p) => (sprayOf(p).level > 0 ? cleanSprayOf(p?.sprayOf) : null);
+
 export const starterMachines = (p) => !p.station && (!p.power || p.power === 'tesla') && String(p.smelter) === '2302' && String(p.assembler) === '2303' && !sprayOf(p).level;
 
 // 低科技预设及同等设备的自选组合。只放宽带速和普通分拣器档位，升降、叠货解锁条件不变。

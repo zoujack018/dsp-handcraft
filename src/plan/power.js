@@ -480,12 +480,40 @@ export function powerBands(L, type, opt = {}) {
 }
 
 /**
+ * 跨线图的一块（opt.ew 带 side）挨着分割线几行不放卫星配电站的中心（opt.seamClear 开着时）：两座的顶盘（5.49 格见方）分在线两边也会撞，
+ * 两块各排各的、谁也不知道对面放在哪。南北要隔 6 行，线南让 2 行、线北让 3 行就够（离线第 2 行和第 3 行正好隔 6）
+ */
+const SEAM_CLEAR = { south: 2, north: 3 };
+
+/** 放供电设施（placeNodes）。跨线图的一块先让开挨着线的几行，放不齐或者要往外加地时再照原样放一遍 */
+export function placePower(L, type, opt = {}) {
+  const n = type === 'substation' && opt.seamClear === true ? SEAM_CLEAR[opt.ew?.side] ?? 0 : 0;
+  if (n > 0) {
+    const P = placeNodes(L, type, opt, opt.ew.side === 'south' ? (x, y) => y < L.height - n : (x, y) => y >= n);
+    const e = P.extend;
+    if (!P.uncovered && !P.warnings.length && !e.left && !e.right && !e.bottom && !e.top) return P;
+  }
+  return placeNodes(L, type, opt);
+}
+
+/**
+ * 排好的一块里的供电设施换个位置重放（跨线图拼起来以后和另一块的撞了，plan/crossline.js 的 assembleSeam）：中心不落在 bad 里的
+ * （{ x, y, dx, dy }：左右 dx 格、上下 dy 格以内）。返回换了 power 的一份，L 不动；放不齐、要往外加地时返回 null
+ */
+export function movePower(L, opt, bad) {
+  const P = placeNodes(L, L.power.type, { ...opt, maxWidth: L.width, maxHeight: L.height }, (x, y) => !bad.some((b) => Math.abs(x - b.x) < b.dx && Math.abs(y - b.y) < b.dy));
+  const e = P.extend;
+  return P.uncovered || P.warnings.length || e.left || e.right || e.bottom || e.top ? null : { ...L, power: P };
+}
+
+/**
  * @param L route() 的布局
  * @param {'tesla'|'substation'} type
+ * @param {((x: number, y: number) => boolean)|null} allow 布局里哪些格能放设施中心，不给都能
  * @returns {{type, itemId, model, size, nodes: {x,y}[], extend: {left,right,bottom,top}, uncovered: number, warnings: string[]}}
  *   按椭圆判（powerScale 不是 [1, 1]）时多一项 ewScale: [kx, ky]
  */
-export function placePower(L, type, opt = {}) {
+function placeNodes(L, type, opt = {}, allow = null) {
   const spec = POWER[type];
   if (!spec) throw new Error(`未知供电方式 ${type}`);
   const { cover, link } = powerReach(type, opt);
@@ -588,7 +616,7 @@ export function placePower(L, type, opt = {}) {
   const freeIn = (x, y, b) => cellsOf(spec, x, y).every(([cx, cy]) => cx >= b.x0 && cy >= b.y0 && cx < b.x1 && cy < b.y1 && !occ.has(cx, cy) && !blocked.has(K(cx, cy)));
   const inner = [];
   const b0 = bounds(W, H, { left: 0, right: 0, bottom: 0, top: 0 });
-  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (freeIn(x, y, b0)) inner.push({ x, y });
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (freeIn(x, y, b0) && (allow === null || allow(x, y))) inner.push({ x, y });
   WORK.power++;
   WORK.powerCells += W * H;
   WORK.powerCands += inner.length;
@@ -765,7 +793,7 @@ export function placePower(L, type, opt = {}) {
     let relay = null;
     for (let x = b1.x0; x < b1.x1; x++)
       for (let y = b1.y0; y < b1.y1; y++) {
-        if (!freeIn(x, y, b1) || nodes.some((n) => !apart(spec, n, { x, y }))) continue;
+        if ((allow !== null && !allow(x, y)) || !freeIn(x, y, b1) || nodes.some((n) => !apart(spec, n, { x, y }))) continue;
         const da = (kx * (x - pair.a.x)) ** 2 + (ky * (y - pair.a.y)) ** 2;
         const db = (kx * (x - pair.b.x)) ** 2 + (ky * (y - pair.b.y)) ** 2;
         if (da <= l2 && db <= l2 && (!relay || Math.max(da, db) < relay.m)) relay = { x, y, m: Math.max(da, db) };

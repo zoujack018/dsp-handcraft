@@ -1,6 +1,6 @@
 # data：游戏数据和游戏规则
 
-`src/gamedata.js` 和 `src/rules/*.js` 的 Rust 版，和 JS 逐位一样。数据表直接 `include_str!` 仓库的 `data/Vanilla.json`（gamedata.js 只读这一份）。依赖只有 serde、serde_json、indexmap。
+`src/gamedata.js` 和 `src/rules/*.js` 的 Rust 版，和 JS 逐位一样。物品和配方用 `include_str!` 读 `data/Vanilla.json`。建造盒、占地和生产档位分别在 `data/BuildingBoxes.json` 和 `data/ProductionTiers.json`。JS 直接引入，Rust 的 build.rs 用已有的 serde、serde_json 生成静态数组，改 JSON 后 Cargo 会重建。坐标和依据见 `data/BuildingBoxes.md`。分拣器余量单列在 `data/SorterHeadroom.json`，请用带小数点的 JSON 数字，方便不依赖 data 的 model 也能直接 `include!`。
 
 ## 怎么用
 
@@ -18,8 +18,10 @@ node tools/rust/dump-data.mjs        # 导到 out/rust-golden/data（几秒）
 cd rust && cargo test -p data        # 约 2 秒
 ```
 
-`tools/rust/dump-data.mjs` 导出：全部 68 个常数和表（ITEMS、RECIPES、GAME_BOXES 等整张）、46 个函数在密集输入上的 165921 次调用（全部物品、配方、工厂 × 两种纬度 × 四个纬度区、东西格宽和坐标网格、偏航角、z 网格……）、addGameData 6 组场景 20 步（每步之后整份表的样子），和 gamedata 用到的每个 cos / sin 参数及 V8 的结果（trig.json）。
-测试逐位比（数比 f64 的位、-0 / NaN / ∞ 打标记，Map、Set、对象的键比顺序），`every_export_covered` 查 JS 的每个导出都对拍到了。没有标准答案时测试直接报该跑什么。
+`tools/rust/dump-data.mjs` 导出：常数和整表（含 ITEMS、RECIPES、GAME_BOXES）、函数在密集输入上的调用（全部物品、配方、工厂 × 两种纬度 × 四个纬度区、东西格宽和坐标网格、偏航角、z 网格……）、addGameData 6 组场景 20 步（每步之后整份表的样子），和 gamedata 用到的每个 cos / sin 参数及 V8 的结果（trig.json）。
+测试逐位比（数比 f64 的位、-0 / NaN / ∞ 打标记，Map、Set、对象的键比顺序），`every_export_covered` 逐项检查覆盖。只有 tests/js-only.json 里按完整名字和类型登记的导出可豁免。restack 的导出也要逐项登记。exports.json 用第三列 js-only 标记这些项。consts.json 沿用原范围，保留 SORTER_PORTS。没有标准答案时测试直接报该跑什么。
+
+`npm test` 中的 test/rust-data.test.js 核对导出清单和还在两边分别维护的常数摘要，不需要本地 Rust。摘要有变时，先用当前 JS 重导到独立目录，设 DSP_GOLDEN 指向 data 的父目录，跑过 data 的 consts_exact、every_export_covered、calls_exact 后再更新测试里的摘要。仅 Rust 侧改动要靠上述 Rust 测试查。
 
 注意：仓库放在带方括号的路径里时，cargo 把 `members = ["crates/*"]` 当通配符展开会失败，所以 `rust/Cargo.toml` 的 members 写成明确的列表。
 

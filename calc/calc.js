@@ -1839,7 +1839,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 
 // ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
-const SITE_VERSION = "4.5.7"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const SITE_VERSION = "4.5.8"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
 function storedReport(key) {
   try {
@@ -1923,10 +1923,14 @@ function blueprintPlan(res) {
     if (best) plan[bk] = String(best);
   }
   plan.belt = String(state.belt + 1);
-  // 增产剂：蓝图生成器只喷最终产物那一道（中间产物不喷），带过去这张蓝图目标那几行的等级和档——有一行增产就增产（只能加速的那边照样加速），
-  // 都是加速就加速，目标都没喷就不喷
-  const modes = state.spray.level ? res.goals.map((g) => res.runs.get(res.src.get(g.name))?.mode).filter(Boolean) : [];
-  plan.spray = !modes.length ? '0' : modes.includes('extra') ? String(state.spray.level) : `${state.spray.level}|speed`;
+  // 增产剂：等级全线一个；每行实际的喷法逐道带过去（sprayOf：游戏配方 ID → 'extra' / 'speed' / 'none'），蓝图生成器照着喷
+  // （2026/12/20 起生成器默认每道都喷，见 web/src/handoff.js）。spray 给没列的配方用（这边没有游戏配方 ID 的）：有一行喷就带等级，顶栏全加速时带加速
+  const runs = [...res.runs.values()];
+  if (state.spray.level && runs.some((u) => u.mode)) {
+    plan.spray = state.spray.mode === 'speed' ? `${state.spray.level}|speed` : String(state.spray.level);
+    plan.sprayOf = {};
+    for (const u of runs) if (u.r.gameId) plan.sprayOf[u.r.gameId] = u.mode ?? 'none';
+  } else plan.spray = '0';
   // 研究站叠层、物流站出货叠几层：新页面不再单独设，照生成器的默认带过去（运输站集装物流 3 级，叠 4 层）
   plan.labstack = 15;
   plan.pile = '4';
@@ -1985,6 +1989,7 @@ function sharePlanOf(res) {
   const plan = blueprintPlan(res);
   if (!plan.targets.length) return null;
   delete plan.defs;
+  delete plan.sprayOf; // 分享短码不带逐行的喷法（同顶栏以外的逐行设置）
   for (const [kind, bk] of Object.entries(BP_KIND)) if (MACHINE_ID[state.kind[kind]]) plan[bk] = String(MACHINE_ID[state.kind[kind]]);
   const level = state.spray.level;
   plan.spray = !level ? '0' : state.spray.mode === 'speed' ? `${level}|speed` : String(level);

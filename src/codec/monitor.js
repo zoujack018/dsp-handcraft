@@ -115,18 +115,21 @@ function place(bp, end, goal, ip, zones, { prev, taps }) {
  * 一塔一物每个生产位置（研究站按一叠）同配方、同产能，各有一个主产物出货口。
  * 沿每条进站带回溯，按实际出货口数拆分整图产量。多座叠图用整图的 units。
  * 只有所有路都能测才联动，否则不能用部分绿灯代表整图。普通线仍只量一条总带。
+ * shares：跨线图两块各做各的（plan/crossline.js 的 splitHalves）时每一区做整图产量的几成（按区号），每区一个出货口，
+ * 照那一区的份额设；哪一区的出货口不是正好一个就都不放
  */
-export function addMonitorsTo(bp, target, ip, zones, towerUnits = 0) {
+export function addMonitorsTo(bp, target, ip, zones, towerUnits = 0, shares = null) {
   const B = bp.buildings;
   if (!(target?.rate > 0) || B.some((b) => b.itemId === 2030)) return [];
   const ends = outputEnds(B, target.id);
-  if (!ends.length || (ends.length > 1 && !towerUnits)) return [];
-  const counts = ends.length > 1 ? mouthCounts(B, ends) : null;
+  if (shares && !(ends.length === shares.length && shares.every((_, a) => ends.filter((e) => (e.areaIndex ?? 0) === a).length === 1))) return [];
+  if (!ends.length || (ends.length > 1 && !towerUnits && !shares)) return [];
+  const counts = ends.length > 1 && !shares ? mouthCounts(B, ends) : null;
   if (counts && (counts.includes(0) || counts.reduce((a, b) => a + b, 0) !== towerUnits)) return [];
   const track = monitorTrack(B);
   const start = B.length;
   for (const [i, end] of ends.entries()) {
-    const rate = counts ? target.rate * counts[i] / towerUnits : target.rate;
+    const rate = shares ? target.rate * shares[end.areaIndex ?? 0] : counts ? target.rate * counts[i] / towerUnits : target.rate;
     const goal = { ...target, rate };
     if (rate > 7200 + 1e-8 || !place(bp, end, goal, ip, zones, track)) {
       B.length = start;

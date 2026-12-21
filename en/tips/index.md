@@ -148,7 +148,7 @@ Web page: https://dspbp.com/en/tips/belts/
 
 ## Recipes and output
 
-How much one machine makes per minute, how many machines you need, how much a Mining Machine mines, how much Deuterium a Fractionator makes, and how to research faster.
+Use recipe time and machine speed to calculate output per minute and the number of machines you need. Check mining speed, Deuterium output from Fractionators and research speed.
 
 Markdown: https://dspbp.com/en/tips/recipes/index.md
 
@@ -368,13 +368,13 @@ Web page: https://dspbp.com/en/tips/achievements/
 
 ## Using blueprints
 
-Import a blueprint code, save it and start building. Find out how to place a blueprint with missing buildings, whether you can mirror it and where to paste a Dyson sphere blueprint.
+Paste a factory blueprint code into Share Code in the Blueprint Library. Follow the screenshots to save and place it, and learn why Ctrl+V can bring up an older blueprint.
 
 Markdown: https://dspbp.com/en/tips/blueprint-code/index.md
 
 Web page: https://dspbp.com/en/tips/blueprint-code/
 
-- How do I import a blueprint code into the game?
+- How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?
 - Can I paste a blueprint with buildings I don’t have?
 - Can a blueprint be mirrored?
 - Where do Dyson sphere blueprints go?

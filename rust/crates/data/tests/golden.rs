@@ -452,6 +452,7 @@ fn rust_consts(gd: &GameData) -> Vec<(String, Value)> {
         (g("SIDE_SLOT"), n(SIDE_SLOT)),
         (g("POLE_M"), n(POLE_M)),
         (g("POLE_PAD"), n(POLE_PAD)),
+        (g("ROW_PAD_M"), n(ROW_PAD_M)),
         (g("FACE_EW"), nums(face_ew())),
         (g("SORTER_MAX_TILT"), n(SORTER_MAX_TILT)),
         (g("SORTER_REACH_M"), n(SORTER_REACH_M)),
@@ -525,6 +526,10 @@ fn rust_consts(gd: &GameData) -> Vec<(String, Value)> {
                 .map(|(t, s)| (t.as_str(), js::power_spec(s)))),
         ),
         (
+            "rules/sorter.SORTER_HEADROOM".into(),
+            n(sorter::SORTER_HEADROOM),
+        ),
+        (
             "rules/sorter.SORTER_SPEED".into(),
             js::table(&sorter::SORTER_SPEED, |t| js::table(t, |v| n(*v))),
         ),
@@ -558,6 +563,11 @@ fn rust_consts(gd: &GameData) -> Vec<(String, Value)> {
     c
 }
 
+// 只按完整导出名和类型豁免 JS 出图、预检和独检。旧登记也必须报错。
+fn js_only() -> std::collections::BTreeMap<String, String> {
+    serde_json::from_str(include_str!("js-only.json")).unwrap()
+}
+
 #[test]
 fn consts_exact() {
     let want = load("consts.json");
@@ -571,7 +581,14 @@ fn consts_exact() {
         }
     }
     let have: BTreeSet<&str> = mine.iter().map(|(k, _)| k.as_str()).collect();
-    for k in want.keys() {
+    let only = js_only();
+    for (k, value) in want {
+        if only
+            .get(k)
+            .is_some_and(|t| t == "object" && value.is_object())
+        {
+            continue;
+        }
         if !have.contains(k.as_str()) {
             bad.push(format!("{k}：Rust 没有"));
         }
@@ -590,10 +607,28 @@ fn every_export_covered() {
         .chain(["gamedata.addGameData"])
         .collect();
     let mut miss = Vec::new();
+    let mut only = js_only();
     let (mut nc, mut nf) = (0, 0);
     for (m, list) in ex.as_object().unwrap() {
         for e in list.as_array().unwrap() {
             let name = format!("{m}.{}", e[0].as_str().unwrap());
+            let row = e.as_array().expect("导出行");
+            if let Some(kind) = only.remove(&name) {
+                assert_eq!(row.len(), 3, "{name} 缺 JS 专有标记");
+                assert_eq!(e[2], "js-only", "{name} 的归属错误");
+                assert_eq!(
+                    e[1],
+                    if kind == "function" { "fn" } else { "const" },
+                    "{name}"
+                );
+                assert!(
+                    !consts.contains(&name) && !called.contains(name.as_str()),
+                    "{name} 已有 Rust 对拍"
+                );
+                continue;
+            }
+            assert_eq!(row.len(), 2, "{name} 未登记为 JS 专有");
+            assert!(e[1] == "fn" || e[1] == "const", "{name} 类型未知");
             if e[1] == "fn" {
                 nf += 1;
                 if !called.contains(name.as_str()) {
@@ -607,8 +642,9 @@ fn every_export_covered() {
             }
         }
     }
+    assert!(only.is_empty(), "JS 专有登记过期：{only:?}");
     assert!(miss.is_empty(), "{}", miss.join("\n"));
-    eprintln!("导出 {nc} 个常数、{nf} 个函数，都对拍到了");
+    eprintln!("共有的 {nc} 个常数、{nf} 个函数都对拍到了");
 }
 
 /// addGameData 之后整份表的样子（同 dump-data.mjs 的 snapshot）

@@ -3,7 +3,7 @@
 // 打包时（tools/build-web.js、发布副本的 web/build.js）给页面头上加搜索引擎和分享卡片看的标签（canonical、互相指的 hreflang、description、Open Graph），
 // 标题换成带游戏名的，默认语言写死成这个入口的（中文入口不跟浏览器语言走：搜索引擎的抓取器自称英文浏览器，跟着走的话 / 和 /en/ 抓到的是同一份英文；
 // 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js，中英以外的在 web/faq-<语言>.js），
-// 带 FAQPage 结构化数据。计算器的入口只有发布副本打包（calcPage）。嵌进 DSQ 的那份不经过这里。
+// 带 FAQPage 结构化数据。本地计算器复用同一份简介和问答（localCalcAbout）。嵌进 DSQ 的那份不经过这里。
 import fs from 'node:fs';
 import { stationGuide, GUIDE_CSS } from './tip-guides.js';
 import { ABOUT, TIPS, SITE_TEXT } from './faq.js';
@@ -11,6 +11,7 @@ import VANILLA from '../data/Vanilla.json' with { type: 'json' };
 import EN_NAMES from './src/i18n/en/names.js';
 import { prerender, packFor } from './src/i18n/prerender.js';
 import { toHant } from './src/i18n/zh-hant/index.js';
+import { SEARCH_CSS, SEARCH_SCRIPT } from './src/tip-search.js';
 import { convertDeep } from './src/i18n/convert.js';
 
 export const SITE = 'https://dspbp.com/';
@@ -65,15 +66,15 @@ const GEN = toolPages({
 const CALC = toolPages({
   zh: {
     name: '戴森球计划量产计算器',
-    title: '戴森球计划量产计算器 · 产线配比',
-    description: '戴森球计划量产计算器：选目标物品和每分钟产量，算出每种设备要几台、要多少原料；点「生成蓝图」接着排成手搓风格的产线蓝图，也能出无带流蓝图，复制后贴进游戏。在浏览器里运行，不用安装。',
+    title: '戴森球计划量产计算器 · 产线配比、设备数量和用电',
+    description: '用戴森球计划量产计算器计算产线配比。选好物品，填入每分钟需要的数量，就能看到各步的原料用量、设备台数和预计用电，还能直接生成产线蓝图或无带流蓝图。',
     image: 'img/calc-zh.webp',
     imageAlt: '量产计算器：绿矩阵（引力矩阵）60/分的生产清单',
   },
   en: {
     name: 'DSP Production Calculator',
     title: 'DSP Production Calculator · Dyson Sphere Program',
-    description: 'Dyson Sphere Program production calculator: pick target items and a rate per minute to see how many of each building and how much raw material you need, then turn the line into a blueprint you can paste into the game. Free, in your browser.',
+    description: 'Calculate production ratios, machine counts and power use in Dyson Sphere Program. Set a target rate per minute, check the inputs for each step and generate a blueprint for your factory.',
     image: 'img/calc-en.webp',
     imageAlt: 'The calculator with a Gravity Matrix 60/min production list',
   },
@@ -134,6 +135,35 @@ export const GROUP_ICONS = {
   'dark-fog': 'turret-gauss', 'stars-planets': 'orbital-collector', dyson: 'dyson-sphere-component', achievements: 'u-matrix', 'blueprint-code': 'processor',
 };
 SPLIT_TEXT['zh-hant'] = hant(SPLIT_TEXT.zh);
+const SEARCH_TEXT = {
+  zh: {
+    label: '搜索游戏资料', clear: '清空搜索', cancel: '取消', count: '{n} 条结果',
+    empty: '没有找到相关问题，试试更短的关键词。', select: '选择', open: '打开',
+  },
+  en: {
+    label: 'Search game guides', clear: 'Clear search', cancel: 'Cancel', count: 'Results · {n}',
+    empty: 'No matches. Try a shorter keyword.', select: 'Select', open: 'Open',
+  },
+};
+SEARCH_TEXT['zh-hant'] = hant(SEARCH_TEXT.zh);
+const SEARCH_ICON = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>';
+
+function tipSearchBox(lang, depth) {
+  const s = SEARCH_TEXT[lang];
+  const groups = TIPS[lang].groups.map((g) => [g.id, g.title, g.items.map((x) => [x.id, x.q]), toRoot(lang, depth) + 'icons/' + GROUP_ICONS[g.id] + '.png']);
+  const labels = { count: s.count, empty: s.empty };
+  return `<script id="tip-index" type="application/json">${JSON.stringify({ groups, labels }).replace(/</g, '\\u003c')}</script>
+<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="${esc(s.label)}" aria-keyshortcuts="Meta+k Control+k">${SEARCH_ICON}</button>
+<dialog id="tip-find" aria-label="${esc(s.label)}">
+  <div class="tip-input">${SEARCH_ICON}
+    <input type="search" id="tip-search" role="combobox" aria-label="${esc(s.label)}" placeholder="${esc(s.label)}" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
+    <button id="tip-clear" type="button" aria-label="${esc(s.clear)}" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <button id="tip-close" type="button" aria-label="${esc(s.cancel)}"><span>esc</span><span>${esc(s.cancel)}</span></button>
+  </div>
+  <div id="tip-list" role="listbox" aria-label="${esc(s.label)}" hidden></div>
+  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;${esc(s.select)}　 ↵ &nbsp;${esc(s.open)}</span></div>
+</dialog>`;
+}
 /**
  * 右上角「游戏机制」按钮指到同语言的游戏机制页，没有这一页的语言去英文那页。
  * depth：入口再往下几层（计算器、预览器、种子查找器是 1）；site 为 false 是本地 web/dist（文件都在 web/dist/<语言>/ 一层，目录要写 index.html）
@@ -416,7 +446,7 @@ const ldScript = (ld) => `<script type="application/ld+json">${JSON.stringify(ld
  * 简介的标题是这一页唯一的 h1（四个工具的页头都不用 h1：宽屏左上角写的是站名「戴森球计划工具箱」）。
  * 这一页这种语言没写简介时（预览器、种子查找器的有些语言）不放，返回空串。hrefs 同 rich。
  */
-const about = (kind, lang, hrefs) => {
+export const about = (kind, lang, hrefs, { schema = true } = {}) => { // 新版页面（web/next）打包时也用：页面底下的简介和常见问题
   const a = ABOUT[kind][lang];
   if (!a) return '';
   const h = 1;
@@ -429,7 +459,7 @@ const about = (kind, lang, hrefs) => {
     ...a.faq.map((x) => `<details><summary>${esc(x.q)}</summary>${x.a.map((p) => `<p>${rich(p, hrefs)}</p>`).join('')}</details>`),
     '</div>',
     '</section>',
-    ldScript(faqLd(a.faq, lang)),
+    ...(schema ? [ldScript(faqLd(a.faq, lang))] : []),
   ].join('\n');
 };
 /**
@@ -462,6 +492,15 @@ const headTags = (pages, lang) => {
     '<meta name="twitter:card" content="summary_large_image">',
   ];
 };
+
+/**
+ * 新版页面（web/next，tools/build-next.mjs）的一个入口的头：<html> 标签、标题、搜索引擎和分享卡片的标签（同旧版 headTags），
+ * 各语言同一页的地址（从网站根目录起，语言菜单和页面开头那段脚本用）。kind：'gen' | 'calc' | 'view' | 'seed'
+ */
+export function nextHead(kind, lang) {
+  const pages = { gen: GEN, calc: CALC, view: VIEW, seed: SEED }[kind];
+  return { html: htmlTag(pages, lang, ` data-lang="${lang}"`), title: pages[lang].title, tags: headTags(pages, lang), alt: Object.fromEntries(Object.keys(pages).map((l) => [l, `/${pages[l].path}`])) };
+}
 
 /** 四个工具入口共有的头几步：<html> 标签（rest 是模板里 lang 后面的属性）、语言按钮、标题、默认语言写死成这个入口的 */
 const entry = (page, pages, lang, rest = '') => {
@@ -521,6 +560,9 @@ export function calcPage(html, lang) {
   s = s.replace(desc[0], ''); // 换成下面网站的那句
   return finish(s, CALC, lang, up, '');
 }
+
+/** 本地计算器各语言共用一个 index.html，生成器在各自的语言目录里。结构化数据只用于网站。 */
+export const localCalcAbout = (lang) => about('calc', lang, { '../': LANGS[lang].dir + 'generator.html' }, { schema: false });
 
 /** 本地 web/dist 那份的预览器、种子查找器：简介里的链接换成同目录的文件（网站上的「../」是同语言的生成器） */
 const LOCAL_HREFS = { '../': 'generator.html' };
@@ -620,7 +662,7 @@ const LANG_MENU = "document.addEventListener('click',function(e){[].forEach.call
  * 游戏机制页（page 是 'tips'）、配方速度表（'recipes'）的整页：头上同生成器的标签，页头是蓝图色的一条（右上角的链接、标题、导语、分组），下面接 body。
  * t：这一页这种语言的字（title、name、lead、topicsTitle）；css 是接在游戏机制页样式后面的；ld：结构化数据；chips：分组 [链接, 名字, 条数, 是不是这一页]
  */
-function sidePage(lang, page, { t, css = '', ld = [], chips, body, script, pages = page === 'tips' ? TIPS_PAGES : RECIPE_PAGES, depth = 1, sub = false, head = '' }) {
+function sidePage(lang, page, { t, css = '', ld = [], chips, body, script, pages = page === 'tips' ? TIPS_PAGES : RECIPE_PAGES, depth = 1, sub = false, head = '', search = '' }) {
   const nav = pageNav(lang, page, pages, depth, sub);
   return [
     '<!doctype html>',
@@ -652,6 +694,7 @@ function sidePage(lang, page, { t, css = '', ld = [], chips, body, script, pages
     '</div>',
     ...body,
     nav.footer,
+    ...(search ? [search] : []),
     `<script>${script}</script>`,
     '</body>',
     '</html>',
@@ -714,7 +757,8 @@ function tipsCatalogPage(lang) {
   const t = TIPS[lang];
   return sidePage(lang, 'tips', {
     t,
-    css: SPLIT_CSS,
+    css: SPLIT_CSS + SEARCH_CSS,
+    search: tipSearchBox(lang, 1),
     head: redirectScript(),
     chips: [['#', SPLIT_TEXT[lang].all, tipItems(lang).length, true], ...t.groups.map((g) => [`${g.id}/`, g.title, g.items.length])],
     body: [
@@ -725,7 +769,7 @@ function tipsCatalogPage(lang) {
         `<a class="all" href="${g.id}/">${esc(SPLIT_TEXT[lang].more.replace('{n}', g.items.length))}</a></section>`),
       '</main>',
     ],
-    script: LANG_MENU + CAT_FIT,
+    script: LANG_MENU + CAT_FIT + SEARCH_SCRIPT,
   });
 }
 /** 左边目录里一条叫什么：一行放不下的在数据里另写了短名（nav），别的就是原问题去掉问号；正文的标题一直是整句 */
@@ -743,7 +787,8 @@ function tipsGroupPage(lang, gid) {
   const near = (j, label, rel) => (t.groups[j] ? `<a class="${rel}" rel="${rel}" href="../${t.groups[j].id}/"><small>${esc(label)}</small><span>${esc(t.groups[j].title)}</span></a>` : '');
   return sidePage(lang, 'tips', {
     t: { title: g.pageTitle, name: g.pageTitle, lead: [g.pageDescription], topicsTitle: t.topicsTitle },
-    css: SPLIT_CSS + (guides ? GUIDE_CSS : ''),
+    css: SPLIT_CSS + SEARCH_CSS + (guides ? GUIDE_CSS : ''),
+    search: tipSearchBox(lang, 2),
     pages: TIPS_GROUP_PAGES[gid],
     depth: 2,
     sub: true,
@@ -767,7 +812,7 @@ function tipsGroupPage(lang, gid) {
       '</main>',
       '</div>',
     ],
-    script: SCROLL_TOPIC + TIPS_SPY + LANG_MENU + TIPS_ASK,
+    script: SCROLL_TOPIC + TIPS_SPY + LANG_MENU + TIPS_ASK + SEARCH_SCRIPT,
   });
 }
 /** 游戏机制页：有分组页的语言（SPLIT_LANGS）出目录页，别的（日文）还是一整页 */
@@ -1290,3 +1335,11 @@ export const sitemap = () =>
 
 /** 网站根目录的 robots.txt */
 export const robots = () => `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`;
+
+// 新版的游戏资料页（web/next/tools/tips，打包时在 Node 里用）和旧版共用的：地址和头上的标签、结构化数据、Markdown 副本、
+// 答案里的链接和表怎么读（哪种呈现、能比的那列、小数对齐）、示意图和截图、配方速度表的数。只多导出，旧版的样子一点不动
+export {
+  TIPS_PAGES, RECIPE_PAGES, headTags, faqLd, ldScript, mdLink, redirectScript, tipItems,
+  LINK, rich, isTable, isMark, bodyRows, unlink, splitHead, withUnit, NUM_CELL, barCols, fracPads, figHtml, blueprintButton, ICON_ALIAS,
+  RT, RECIPE_TYPES, GROUP_IDS, ITEM, RECIPES, ofType, perMin, machineCol, nameIn, num,
+};

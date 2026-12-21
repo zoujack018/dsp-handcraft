@@ -52,6 +52,8 @@ let last = null;
 let busy = false;
 let improving = false; // 忙的是继续优化（不是生成）
 let lastParams = null; // 最近一次排有带的用的设置（失败报告带上）
+// 计算器每行选的喷法（handoff.js 的 sprayOf）：{ spray 带来时的增产剂, of }，只管这次打开、不存；页面上的增产剂改了就不再照它（buildParams）
+let handoffSpray = null;
 // 发给我们服务器的事件（telemetry.js，格式见 server/report/README.md）。seq：这次打开里第几次生成（点「生成蓝图」「强制继续」各算一次，超时转无带还是那一次）
 const events = tracker('gen', APP_VERSION);
 catchErrors('gen', APP_VERSION); // 页面脚本出错也报（jserror）
@@ -1890,6 +1892,7 @@ function buildParams() {
   const [sprayLevel, sprayMode] = String(params.spray || '0').split('|');
   params.spray = Number(sprayLevel) || 0;
   params.sprayMode = sprayMode === 'speed' ? 'speed' : 'extra';
+  if (handoffSpray && handoffSpray.spray === state.spray) params.sprayOf = { ...handoffSpray.of }; // 计算器带来的逐道喷法，增产剂没改过才照它
   params.stationPrefs = state.stationPrefs; // 翘曲器格、增产剂格改过的设置（物流站简介里改的，出蓝图照这个设）
   params.orient = 'h';
   params.labstack = state.labstack;
@@ -2484,7 +2487,12 @@ function showFlat(data, keepView = false) {
   const cross = data.cross ?? null;
   flat.cross = cross;
   const size = (a) => `${a.x}×${a.y}`;
-  if (cross) setStatus(`跨线图：线南 ${size(cross.south)}、线北 ${size(cross.north)}。贴的时候吸到 46.8° 线上。用时 ${(data.ms / 1000).toFixed(1)} 秒。`);
+  if (cross) {
+    setStatus(`跨线图：线南 ${size(cross.south)}、线北 ${size(cross.north)}。贴的时候吸到 46.8° 线上。用时 ${(data.ms / 1000).toFixed(1)} 秒。`);
+    // 两句提示另起一行、单独一段字：外语页按一段一段翻，并进上面那句会让整句对不上词典、整条退回中文
+    const notes = `${cross.northShare ? `两块各做各的，互不相连，线北做 ${cross.northShare}%。` : ''}${cross.long ? '图太长，产量调低会方正些。' : ''}`;
+    if (notes) $('status').append(document.createElement('br'), notes);
+  }
   else if (!flatWait)
     setStatus(
       data.zone?.shiftRejected ? '拖到的位置放不下（压到机器、和别的块重叠或两站太近），照原来的位置出了'
@@ -3749,6 +3757,7 @@ function applyHandoff() {
   state.ext = new Set();
   for (const [k, v] of Object.entries(handoff.options)) if (document.querySelector(`input[name="${k}"][value="${v}"]`)) state[k] = v;
   if (handoff.labstack) state.labstack = labStackOf(handoff.labstack);
+  handoffSpray = handoff.sprayOf ? { spray: state.spray, of: { ...handoff.sprayOf } } : null;
   // 分享链接带的页面设置（handoff.js 认过值）：供电、物流站、搜索力度、满载模式、建设纬度、珍奇矿（老链接里的箱子不认，见 handoff.js）
   const set = handoff.settings;
   if (handoff.share || set.autoSorter != null) state.autoSorter = set.autoSorter;

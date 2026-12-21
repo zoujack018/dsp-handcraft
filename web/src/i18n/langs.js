@@ -23,8 +23,13 @@ export const META = each('meta'); // { name 语言自己的叫法, html <html la
 export const GENERATOR = each('generator');
 export const CALC = each('calc');
 export const BEACON = each('beacon'); // 蓝图里全息信标上的字（web/src/beacon.js）
+// 新版前端（web/next）的词典：英文有自己的一份（en/index.js 的 next）；别的语言（封存了）拿它那两页的词典拼一份，缺的由英文兜底（tools/build-next.mjs）
+// 繁体中文按字形转（generator 里是 convert，没有词典），照它的用
+const nextOf = (p) => p.next ?? (!p.generator?.dicts ? p.generator ?? null : { names: p.generator.names, dicts: [...(p.calc?.dicts ?? []), ...p.generator.dicts], scoped: [...(p.calc?.scoped ?? []), ...(p.generator.scoped ?? [])] });
+export const NEXT = Object.fromEntries(Object.entries(PACKS).map(([l, p]) => [l, nextOf(p)]));
 
 const withStyle = (lang, d) => (d ? { ...d, style: META[lang].style } : null); // 中文、没登记的语言是 null
 /** 那种语言蓝图生成器 / 量产计算器的词典（交给 translatePage、createTranslator）；中文或没登记的语言是 null */
 export const generatorDicts = (lang) => withStyle(lang, GENERATOR[lang]);
 export const calcDicts = (lang) => withStyle(lang, CALC[lang]);
+export const nextDicts = (lang) => withStyle(lang, NEXT[lang]);

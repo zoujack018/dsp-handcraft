@@ -1,6 +1,7 @@
 // 布局校验：不依赖布线器的内部记账，从结果本身重新检查几何与连通约束。
 // errors 表示布局一定有问题；warnings 表示需要留意的风险。
 import { chainTiles } from '../model/layout.js';
+import { STATION_PORTS } from '../rules/station.js';
 import { occupancy } from './power.js';
 import { RAMP_STEP, STEEP_DZ, OVERPASS_Z, OVERPASS_ZMAX, OVERPASS_IDS } from '../gamedata.js';
 
@@ -51,26 +52,49 @@ export function validate(graph, layout) {
   // 传送带：每种物品一条链，逐格相邻，不出界，不压工厂
   const ox = layout.origin?.x ?? 0;
   const oy = layout.origin?.y ?? 0;
+  const checkTiles = (tiles, name) => {
+    tiles.forEach(([x, y, z], i) => {
+      claim(x, y, z, `${name}带`);
+      if (z > 0 && factoryCell.has(`${x},${y}`) && !(z >= OVERPASS_Z && z <= OVERPASS_ZMAX && overpassCell.has(`${x},${y}`))) errors.push(`${name}高架带从工厂上方 (${x},${y}) 经过`);
+      if (z > 0 && stationCell.has(`${x},${y}`)) errors.push(`${name}高架带从物流站上方 (${x},${y}) 经过`);
+      // 左边、下边往外加过地（供电外沿、出入口往外伸的那一节）时坐标可以是负的，范围按 layout.origin 平移
+      if (x < -ox || x >= layout.width - ox || y < -oy || y >= layout.height - oy) errors.push(`${name}带超出蓝图范围 (${x},${y})`);
+      const n = tiles[i + 1];
+      // 相邻：水平走一格（坡一格最多升降 STEEP_DZ 层，一层的陡坡要超级磁场，后处理重走 plan/reroute.js 才出；不用原地升降时最多 RAMP_STEP 半层，
+      // game-rules 第 38 条；平常的高架不走坡），或者同一格里上下差一层（原地竖直升降，不用原地升降 layout.noLift 时一节都不该有）
+      const flat = n ? Math.abs(n[0] - x) + Math.abs(n[1] - y) : 1;
+      const ramp = layout.noLift ? RAMP_STEP : STEEP_DZ;
+      if (n && !(flat === 1 || (flat === 0 && Math.abs(n[2] - z) === 1))) errors.push(`${name}带在 (${x},${y},${z}) 处断开`);
+      else if (n && flat === 1 && Math.abs(n[2] - z) > ramp + 1e-9) errors.push(`${name}带在 (${x},${y},${z}) 处斜着升降 ${Math.abs(n[2] - z)} 层（一格最多升降 ${ramp} 层，平常的升降在同一格里竖直叠放）`);
+      else if (n && flat === 0 && layout.noLift) errors.push(`${name}带在 (${x},${y},${z}) 处原地竖直升降（选了不用原地升降）`);
+    });
+  };
   for (const chain of layout.chains) {
     const name = graph.items.get(chain.itemId).name;
     const { main, extra } = chainTiles(layout, chain);
-    for (const tiles of [main, ...extra]) {
-      tiles.forEach(([x, y, z], i) => {
-        claim(x, y, z, `${name}带`);
-        if (z > 0 && factoryCell.has(`${x},${y}`) && !(z >= OVERPASS_Z && z <= OVERPASS_ZMAX && overpassCell.has(`${x},${y}`))) errors.push(`${name}高架带从工厂上方 (${x},${y}) 经过`);
-        if (z > 0 && stationCell.has(`${x},${y}`)) errors.push(`${name}高架带从物流站上方 (${x},${y}) 经过`);
-        // 左边、下边往外加过地（供电外沿、出入口往外伸的那一节）时坐标可以是负的，范围按 layout.origin 平移
-        if (x < -ox || x >= layout.width - ox || y < -oy || y >= layout.height - oy) errors.push(`${name}带超出蓝图范围 (${x},${y})`);
-        const n = tiles[i + 1];
-        // 相邻：水平走一格（坡一格最多升降 STEEP_DZ 层，一层的陡坡要超级磁场，后处理重走 plan/reroute.js 才出；不用原地升降时最多 RAMP_STEP 半层，
-        // game-rules 第 38 条；平常的高架不走坡），或者同一格里上下差一层（原地竖直升降，不用原地升降 layout.noLift 时一节都不该有）
-        const flat = n ? Math.abs(n[0] - x) + Math.abs(n[1] - y) : 1;
-        const ramp = layout.noLift ? RAMP_STEP : STEEP_DZ;
-        if (n && !(flat === 1 || (flat === 0 && Math.abs(n[2] - z) === 1))) errors.push(`${name}带在 (${x},${y},${z}) 处断开`);
-        else if (n && flat === 1 && Math.abs(n[2] - z) > ramp + 1e-9) errors.push(`${name}带在 (${x},${y},${z}) 处斜着升降 ${Math.abs(n[2] - z)} 层（一格最多升降 ${ramp} 层，平常的升降在同一格里竖直叠放）`);
-        else if (n && flat === 0 && layout.noLift) errors.push(`${name}带在 (${x},${y},${z}) 处原地竖直升降（选了不用原地升降）`);
-      });
+    for (const tiles of [main, ...extra]) checkTiles(tiles, name);
+  }
+
+  // 增产剂带单独写在 proLines。出图会丢掉重占的一节并断开，必须在编码前逐格查，包括同一条带折回自己。
+  const proCells = new Set();
+  for (const [i, line] of (layout.proLines ?? []).entries()) {
+    const st = layout.stations?.[line.station?.k];
+    const q = STATION_PORTS[line.station?.slot];
+    // 只放行这条带自己站口的两节短带。已经被别的带占过的格子仍由 claim 报错。
+    if (st && q) for (let j = 0; j < 2; j++) {
+      const k = `${st.x + q.dx + j * q.nx},${st.y + q.dy + j * q.ny},0`;
+      if (line.cells[j]?.join(',') === k && occ.get(k) === '物流站') occ.delete(k);
     }
+    if (!line.cells.length) errors.push(`第 ${i + 1} 条增产剂带没有带子`);
+    checkTiles(line.cells, `第 ${i + 1} 条增产剂`);
+    for (const c of line.cells) proCells.add(c.join(','));
+  }
+  for (const w of layout.warperLinks ?? []) for (const c of w.cells) {
+    if (proCells.has(c.join(','))) errors.push(`格子 (${c}) 同时被增产剂带和翘曲器带占用`);
+  }
+  for (const c of layout.coaters ?? []) {
+    const k = `${c.ix},${c.iy},${(c.z ?? 0) + 1}`;
+    if (!proCells.has(k)) errors.push(`喷涂机 (${c.x},${c.y}) 取料格 (${k}) 没有增产剂带`);
   }
 
   // 每个块的每种输入、输出都必须有一段同物品的地面带，位于相邻通道、覆盖全部工厂、且在分拣器够得着的距离内

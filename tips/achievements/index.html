@@ -245,6 +245,92 @@ main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid
 .cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
 @media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
 @media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+
+#tip-find:not([open]) { display: none; }
+#tip-open, #tip-find {
+  color: var(--text); background: var(--surface);
+  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
+  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--line-2); padding: 0;
+}
+#tip-open {
+  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
+  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
+  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
+}
+#tip-open svg { display: block; margin: auto; }
+#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+html:has(#tip-find[open]) { overflow: hidden; }
+#tip-open:has(+ dialog[open]) { visibility: hidden; }
+#tip-find {
+  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
+  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
+  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
+  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
+}
+#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
+.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
+#tip-search {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
+  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
+}
+#tip-search::placeholder { color: var(--text-2); opacity: 1; }
+#tip-search::-webkit-search-cancel-button { display: none; }
+#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
+#tip-clear svg { vertical-align: middle; }
+#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
+#tip-close span:last-child { display: none; }
+#tip-list {
+  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
+}
+#tip-list a {
+  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
+  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
+}
+#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
+#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
+#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
+#tip-list a[aria-selected="true"] mark { color: inherit; }
+#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
+@media (pointer: coarse) {
+  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
+  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
+}
+.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
+#tip-count:not(:empty) { padding: 9px 20px 11px; }
+#tip-count + span { padding-right: 20px; }
+#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
+#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
+#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
+@media (hover: hover) {
+  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
+  #tip-find button:hover { color: var(--text); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tip-open { transition: transform .18s ease, background-color .18s ease; }
+  #tip-find[open] { animation: tip-show .16s ease-out; }
+  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+}
+@media (max-width: 639px), (max-height: 500px) {
+  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
+  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
+  .tip-input { height: 56px; padding: 0 10px 0 15px; }
+  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
+  #tip-search { font-size: 18px; }
+  #tip-close span:first-child, #tip-count + span { display: none; }
+  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
+  #tip-list {
+    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
+    mask-image: linear-gradient(black calc(100% - 12px), transparent);
+  }
+  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
+  #tip-list img { grid-row: span 2; }
+  #tip-list a span:last-child { font-size: 12px; }
+  #tip-count:not(:empty) { padding: 7px 16px 9px; }
+  #tip-list a span:nth-child(2) { text-wrap: pretty; }
+}
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
   --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
@@ -325,6 +411,157 @@ main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid
 </main>
 </div>
 <footer class="shell"><nav class="links"><a href="../../calc/">量产计算器</a><a href="../../">蓝图生成器</a><a href="../../viewer/">蓝图预览器</a><a href="../../seed/">种子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../zh-hant/tips/achievements/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/achievements/" hreflang="en" lang="en">English</a></nav></footer>
-<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+<script id="tip-index" type="application/json">{"groups":[["new-game","开新档",[["seed-resource-multiplier","资源倍率改了什么？"],["df-beginner","新手黑雾怎么设？"],["seed-home","出生星系里有什么？"],["df-settings","黑雾设置各项是什么意思？"],["df-quiet-start","想保留黑雾，怎么让出生星系开局没有巢穴？"],["df-home-odds","初始占领调到 50%，出生星系有多大机会出现巢穴？"],["df-spread","初始占领 100%，为什么还有空星系？黑雾多久会传过去？"],["env-hazards","「环境危害」开了会怎样？"],["vege-destruction","「植被破坏」管什么？"],["df-hardest","黑雾调哪项最难？"],["solid-vs-orbital-ice","星图上有可燃冰，为什么找不到矿脉？"],["seed-monopole","单极磁石在哪？"],["seed-special-stars","O 型星、黑洞一般多远？"],["seed-rare-stars","哪类恒星珍奇多？"],["home-only-finish","不出母星系、不采珍奇，怎么做白糖通关？"],["beginner-seed","和普通通关比，八种珍奇分别能省掉哪些步骤？"]],"../../icons/mono-mag-ore.png"],["basics","新手常问",[["early-power","前期发电用什么？"],["build-red","建筑为什么是红的，放不下？"],["sorter-stuck","分拣器为什么不拿东西？"],["inventory-full","背包满了怎么办？"],["dismantle-items","拆掉的东西去哪了？"],["upgrade-in-place","建筑能直接升级吗？"],["foundation","地基有什么用？"],["mecha-fuel","机甲烧什么燃料最好？"],["darkfog-defense","黑雾打来了先怎么防？"],["mecha-destroyed","机甲被打坏了怎么办？"],["station-slot-modes","供应、需求、仓储是什么意思？"],["fly-to-planet","怎么飞到别的星球？"],["interstellar-flight","机甲怎么去别的星系？"],["mecha-warp-energy","驱动引擎升级后，为什么开不了曲速？"],["sorter-disconnect-on-load","读档后分拣器显示红色断开，怎么查是哪一头断了？"],["delivery-package-stack","物流清单一格能放多少个？"],["mecha-upgrades","机甲升级后能跑多快、存多少能量？"],["mecha-replace-fuel","机甲提前换燃料，没烧完的能量去哪了？"],["foundation-sand","铺地基、填黑雾基地的坑要多少沙土？"]],"../../icons/wind-turbine.png"],["why-stopped","为什么不工作",[["factory-status","工厂为什么停了？"],["lab-idle","研究站为什么不动？"],["bp-grey","蓝图为什么是灰的？"],["drone-delivery","物流运输机为什么不送货？"],["ship-not-leaving","运输船为什么不起飞？"],["construction-drones","建设无人机为什么建得慢？"],["launch-not-firing","弹射器、发射井为什么不发射？"],["input-buffer","工厂进料口会囤多少原料？"]],"../../icons/monitor.png"],["upgrades","科技和升级",[["upgrades-first","新手先点哪几个升级？"],["upgrades-mecha","机甲和建造的升级管什么？"],["upgrades-factory","生产和物流的升级管什么？"],["tech-implicit-prereq","升级科技上一级研究完了，下一级为什么还是点不了？"],["mecha-research","机甲自己研究科技时，材料从哪扣、多快、耗多少能量？"],["cosmic-exploration","宇宙探索各级能看到什么？"],["yellow-before-stations","还没解锁星际物流站，做黄糖的钛怎么运回来？"],["early-rare-warp","还没做出绿糖，怎么从别的星系运回硫酸和有机晶体？"],["swarm-finish","只发太阳帆，不造火箭，怎么通关？"],["mecha-shield-full-energy","机甲护盾完全充满需要多少能量？"],["infinite-tech-matrix-cost","无限级的升级科技，越往后要多少宇宙矩阵？"],["tech-buyout-cost","用元数据买一项科技要花多少？研究了一半再买会便宜吗？"]],"../../icons/lab.png"],["power","供电",[["power-range","电力感应塔、配电站供多远？"],["wireless-power-use","无线输电塔怎么用？能给工厂供电吗？"],["generator-output","各种发电建筑发多少电？"],["geothermal-placement","地热发电站能放哪？放哪发电最多？"],["building-power","各种工厂耗多少电？"],["thermal-power","好燃料能多发电吗？"],["thermal-fuel-chain","火电厂串联喂燃料，为什么前面有煤，后面却拿不到？"],["fuel-burns-with-surplus","风、光的电够用时，火电还烧燃料吗？"],["fuel-values","各种燃料一个能发多少电？"],["wind-spacing","风机最近能挨多近？"],["wind-turbine-on-water","风力涡轮机要研究什么才能建在水上？"],["generators-as-poles","发电建筑能当电线杆用吗？"],["luminosity","光度和光能利用率有什么区别？"],["energy-exchanger","能量枢纽一台能放多少电？"],["artificial-star-fuel","人造恒星用电少时省燃料吗？"],["fractionator-power","分馏塔为什么会比标的 0.72 MW 更耗电？"]],"../../icons/tesla-coil.png"],["belts","传送带、分拣器和集装",[["belt-pickup","怎么把传送带上的东西拿进背包？能一直拿吗？"],["belt-throughput","一条传送带最多能运多少？"],["sorter-length","分拣器越长越慢吗？"],["belt-over-buildings","传送带能从建筑头顶过吗？"],["belt-same-direction","首尾相接的带子会自动连上吗？"],["splitter-even","四向分流器每个口分到的一样多吗？"],["splitter-filter","四向分流器的过滤怎么用？"],["traffic-monitor","怎么测一条产线每分钟能送出多少成品？"],["sorter-power","很长的分拣器为什么有时没电？"],["belt-port-height","接物流站的传送带能抬多高？"],["piler","集装机能叠到 4 层吗？"],["piler-split","叠好的货怎么拆回一层？"],["pile-sorter-stack","集装分拣器往带上能叠几层？"],["pile-sorter-speed","集装分拣器每分钟送多少？"],["pile-sorter-as-piler","一根集装分拣器能当集装机用吗？"],["belt-max-height","传送带最高能抬到第几层？"],["belt-max-slope","传送带最陡能多陡？怎样才能竖直往上走？"]],"../../icons/belt-1.png"],["recipes","配方和产量",[["recipe-rate","怎么算一台机器每分钟出多少？"],["how-many-machines","知道每分钟要生产多少，怎么算需要几台设备？"],["miner-rate","采矿机每分钟采多少？"],["research-faster","怎么让研究快一点？"],["matrix-labs","一台研究站每分钟出几个矩阵？"],["machine-tiers","所有设备制造速度如何计算？"],["ore-depleted","矿挖光了怎么办？"],["reform-refining-hydrogen","精炼油不够，氢却堵满了，怎么用重整精炼处理余氢？"],["graphene-hydrogen-sink","用可燃冰做石墨烯，副产氢总堵线，送到哪儿用得快？"],["purple-no-rare","做紫糖时，刺笋结晶和分形硅石各能省掉哪一步？"],["fractionator","一座分馏塔能出多少重氢？"],["deuterium-cost","做重氢，分馏塔和微型粒子对撞机哪个更省氢、更省电？"],["deuterium-orbit","有了轨道采集器，还值得自己分馏重氢吗？"],["oil-rate-over-time","油井一直抽，多久产量减半？停抽会恢复吗？"],["vein-utilization-scope","「矿物利用」让哪些采集建筑变快？"],["matrix-total-to-finish","通关一共要多少个矩阵？"],["vein-utilization-zero","「矿物利用」升到多少级，采矿才完全不扣储量？"]],"../../icons/assembler-1.png"],["scale-up","配平和量产",[["scale-steps","怎么从手搓走到量产？"],["balance","配平是什么，怎么算？"],["stats-panel","分析面板怎么看哪种料不够？"],["build-faster","怎么建得更快？"],["drone-upgrades","建设无人机升级后有多少、多快？"]],"../../icons/gear-wheel.png"],["buildings","建筑、碰撞和纬度",[["lab-stack","研究站能叠几层？"],["storage-stack","储物仓、储液罐最多能叠几层？"],["upgraded-same-size","高级设备比基础款大吗？"],["latitude","为什么换个纬度就撞？"],["building-spacing","建筑之间最紧能挨多近？"],["beltless-repaste","无带流贴下去没连上怎么办？"],["paste-collision","贴蓝图时游戏怎么判断撞没撞？"],["collider-sizes","各种建筑的碰撞框到底多大？"]],"../../icons/terrain-tool.png"],["spray","增产剂",[["proliferator","增产剂要怎么喷才有效？"],["spray-choose","加速还是增产，怎么选？"],["spray-usage","一个增产剂能喷几个？整条产线每分钟要用多少？"],["spray-effects","加速和增产各加多少？"],["spray-speed-only","哪些配方只能加速？"],["sprayer-low-power","喷涂机里有增产剂，为什么带上的货还是会漏喷？"],["spray-recoat","喷过的还会再喷吗？"],["spray-mixed-input","喷过和没喷的同种原料混进工厂，增产效果怎么算？"],["spray-coater-stack","喷涂机能叠起来吗？"],["spray-fuel","燃料喷增产剂有用吗？"],["research-spray","研究时喷矩阵有用吗？"],["warper-spray","翘曲器要喷增产剂吗？"],["handcraft-proliferator","手搓时用了喷过的原料，增产剂效果怎么算？"],["exchanger-proliferator","蓄电器喷增产剂后，能量枢纽充放电快多少？"]],"../../icons/accelerator-3.png"],["stations","物流站和仓储",[["station-no-sorters","物流站有货，为什么传送带不出货？需要分拣器吗？"],["station-supply","「供应」格为什么没人送货？"],["interstellar-transport","怎么把货运到别的星球？"],["ship-min-load","没装满一船能发吗？"],["station-storage","物流站每格能存多少？"],["station-power","物流站为什么这么耗电？"],["station-fleet","物流站能放几架运输机、几艘船？"],["transport-speed","运输机、运输船运多少、飞多快？"],["control-panel","物流控制面板怎么开？"],["tank-and-distributor","储液罐、物流配送器怎么接？"],["stack-sizes","一格能放多少个？"],["dispenser-range","物流配送器能送多远？"],["storage-limit-delivery","储物仓设了储存上限，为什么配送器回收的货还能放进去？"],["tank-output","储液罐往带上出货多快？"],["interstellar-warp","去别的星系还要什么？"],["ship-warpers","运输船一趟用几个翘曲器？"],["warp-distance","多远才开曲速？"],["station-warper-refill","星际物流站设成「仓储」的翘曲器，为什么数量还会减少？"],["holo-beacon","全息信标怎么用？怎么给工厂做标记？"],["beacon-monitor","怎么让全息信标在产线断货时变色？"],["station-output-stack","物流站往带上出货能叠几层？"],["station-same-item","进货和副产能共用一座站吗？"],["dedicated-route","怎么让两座星际站只互相送货？四种配对怎么选？"],["station-distance","两座物流站最近能挨多近？"],["carrier-engine-drones","「运输船引擎」每升一级，物流运输机快多少？"],["ship-dispatch","运输船多久派一艘？"],["drone-supplier-order","好几座站供应同一样东西，运输机先从哪座拿？"],["drone-backhaul","运输机来回会顺路带货吗？"]],"../../icons/interstellar-logistic-station.png"],["stars-planets","恒星和行星",[["where-silicon-titanium-oil","缺硅、缺钛、缺原油，该去哪种星球找？"],["distance-units","1 AU、1 光年有多远？"],["wind-by-planet","哪些星球风大？"],["solar-by-planet","光能利用率最高多少？"],["planet-rotation","「潮汐锁定」「横躺自转」是什么？"],["day-length","星球一天多长？"],["planet-zones","离恒星远近决定什么？"],["planet-count","一个星系有几颗行星？"],["star-types","恒星有哪几种？"],["deuterium-gas-giant","哪颗气态巨星重氢多？"],["gas-giant-collectors","一颗气态巨星放几台采集器？"],["star-luminosity","哪种恒星光度最高？"],["dyson-orbit","戴森球能造多大？"]],"../../icons/orbital-collector.png"],["dark-fog","黑雾和战斗",[["defense-plan","怎么搭一套防御？"],["turrets","各种炮塔打什么？"],["turret-ammo","炮塔怎么上弹药？"],["df-threat","威胁度怎么涨？"],["defense-support","干扰塔、信号塔、护盾有什么用？"],["auto-reconstruct","被黑雾打掉的建筑，怎样才会自己重建？"],["destroyed-items","建筑被黑雾打掉了，里面的东西能剩多少？"],["df-base-regrow","打掉的黑雾地面基地，怎样才不会长回来？"],["df-truce","怎么让黑雾休战？"],["df-communicator","黑雾通讯器在哪？"],["df-communicator-use","黑雾通讯器能做什么？"],["df-level","黑雾等级怎么涨？"],["mecha-fleets","机甲能带几队战斗机？每队几个位？"],["turret-supernova","炮塔的「超新星」模式能持续多久，结束后会怎样？"],["ammo-damage","各种弹药伤害多少？"],["df-drops","黑雾材料几级开始掉？"],["df-drop-lifetime","黑雾掉的东西多久消失？"],["df-more-drops","怎么让黑雾多掉东西？"],["df-core-element","核心素为什么一直不掉？"],["df-hidden-tech","黑雾科技怎么才显示？"],["df-unlocks","黑雾科技解锁什么？"],["df-manual-research","黑雾科技要多少黑雾矩阵，怎么研究？"],["df-recipes","黑雾建筑要什么材料？"],["df-materials-use","黑雾材料有什么用？"],["dark-fog-lens","黑雾引力透镜有什么用？"],["df-tinder","火种有攻击力吗？"]],"../../icons/turret-gauss.png"],["dyson","戴森球",[["sail-life","太阳帆为什么会消失？"],["launch-rate","弹射器、发射井每分钟打多少？"],["sail-absorb-rate","太阳帆为什么半天不往壳面上贴？"],["dyson-power-per-part","一张太阳帆、一枚火箭、一格壳面各发多少电？"],["node-latitude","节点为什么放不到高纬度？"],["ray-receiver","射线接收站出多少光子？"],["photon-slow","临界光子为什么出得慢？"],["ray-receiver-eta","射线接收站效率多少？射线传输效率要升几级？"],["home-star-white","附近没有 O 型星，留在母星系做白糖，慢在哪一步？"],["receiver-full-lens","临界光子堆满了，引力透镜为什么还在消耗？"],["shell-remove-sails","拆掉一块铺满的戴森球壳面，能收回多少太阳帆？"],["dyson-lag","造了戴森球为什么卡？"]],"../../icons/dyson-sphere-component.png"],["achievements","元数据和成就",[["ach-lost","什么情况下整个存档拿不到成就？"],["ach-metadata","用了元数据还能拿成就吗？"],["metadata","元数据怎么得？"],["df-achievements","调攻击性会影响成就吗？"],["metadata-multiplier","元数据倍率怎么算？"],["ach-same-save","为什么成就进度读档就没了？"],["ach-dozen-veins","「一打矿物」去哪找密集的矿堆，怎么用一台采矿机圈住 12 个矿点？"],["ach-wind","「没有煤？放心，有风力涡轮机」要几台？"],["ach-solar","「太阳能板，真香！」怎么铺能少用板子？"],["ach-exchanger","「南水北调，西电东输」要几台能量枢纽？"],["ach-difficulty","哪些成就要 1.0 难度？"],["ach-at-finish","哪些成就只在通关那一刻判？"],["ach-rare-after-finish","「外星矿物保护法」和「宇宙珍奇，收集完毕！」怎么在同一局拿？"],["ach-reform-sequence","「环境保护大师」「精卫填海」「死星计划」怎么安排顺序才不白铺？"],["ach-timed","限时成就怎么计时？"],["ach-tricks","几个冷门成就怎么拿？"]],"../../icons/u-matrix.png"],["blueprint-code","蓝图导入和使用",[["bp-library-import","网页上的蓝图代码怎么导入游戏？为什么按 Ctrl+V 会调出旧蓝图？"],["bp-without-items","身上没有的建筑，蓝图能先贴吗？"],["blueprint-mirror","蓝图能镜像吗？"],["dyson-blueprint","戴森球蓝图在哪贴？"],["bp-parts","蓝图代码由哪几段组成？"],["bp-checksum","校验码怎么算？"],["bp-binary","二进制数据怎么排？"],["bp-building","一座建筑的记录里存了什么？"]],"../../icons/processor.png"]],"labels":{"count":"{n} 条结果","empty":"没有找到相关问题，试试更短的关键词。"}}</script>
+<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="搜索游戏资料" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
+<dialog id="tip-find" aria-label="搜索游戏资料">
+  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+    <input type="search" id="tip-search" role="combobox" aria-label="搜索游戏资料" placeholder="搜索游戏资料" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
+    <button id="tip-clear" type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <button id="tip-close" type="button" aria-label="取消"><span>esc</span><span>取消</span></button>
+  </div>
+  <div id="tip-list" role="listbox" aria-label="搜索游戏资料" hidden></div>
+  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;选择　 ↵ &nbsp;打开</span></div>
+</dialog>
+<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
+  const get = (id) => document.getElementById(id);
+  const box = get('tip-find');
+  if (!box.showModal) return;
+  const trigger = get('tip-open');
+  const field = get('tip-search');
+  const clear = get('tip-clear');
+  const list = get('tip-list');
+  const count = get('tip-count');
+  const { groups, labels } = JSON.parse(get('tip-index').textContent);
+  const categories = document.querySelectorAll('.chips a');
+  const entries = groups.flatMap(([, group, questions, icon], i) => {
+    const url = categories[i + 1].href;
+    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
+  });
+  let terms = [], current = null;
+
+  function highlight(text, matches = terms) {
+    const span = document.createElement('span');
+    const value = text.toLowerCase();
+    let start = 0;
+    for (let i = 0; i < text.length;) {
+      const term = matches.find((s) => value.startsWith(s, i));
+      if (!term) { i++; continue; }
+      const mark = document.createElement('mark');
+      mark.textContent = text.slice(i, i + term.length);
+      span.append(text.slice(start, i), mark);
+      i += term.length;
+      start = i;
+    }
+    span.append(text.slice(start));
+    return span;
+  }
+
+  function select(link) {
+    if (link === current) return;
+    current?.setAttribute('aria-selected', 'false');
+    current = link;
+    if (current) {
+      current.setAttribute('aria-selected', 'true');
+      field.setAttribute('aria-activedescendant', current.id);
+    } else field.removeAttribute('aria-activedescendant');
+  }
+
+  function render() {
+    const found = find(entries, field.value);
+    terms = found.terms;
+    clear.hidden = !field.value;
+    const links = found.items.map(({ title, group, icon, href }, i) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.id = 'tip-hit-' + i;
+      link.tabIndex = -1;
+      link.setAttribute('role', 'option');
+      link.setAttribute('aria-selected', 'false');
+      const img = document.createElement('img');
+      img.src = icon;
+      img.alt = '';
+      img.width = img.height = 26;
+      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
+      link.append(img, highlight(title), highlight(group, categoryTerms));
+      return link;
+    });
+    list.replaceChildren(...links);
+    list.hidden = !links.length;
+    field.setAttribute('aria-expanded', String(!list.hidden));
+    list.scrollTop = 0;
+    select(list.firstElementChild);
+    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
+  }
+
+  function fit() {
+    const viewport = window.visualViewport;
+    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
+  }
+  function open() {
+    if (box.open) return;
+    field.value = '';
+    render();
+    fit();
+    box.showModal();
+    field.focus({ preventScroll: true });
+    window.visualViewport?.addEventListener('resize', fit);
+  }
+  box.addEventListener('close', () => {
+    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
+  });
+  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
+  get('tip-close').addEventListener('click', () => box.close());
+  clear.addEventListener('click', () => {
+    field.value = '';
+    render();
+    field.focus({ preventScroll: true });
+  });
+  list.addEventListener('pointermove', (e) => {
+    const link = e.target.closest('a');
+    if (link && e.pointerType === 'mouse') select(link);
+  });
+  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
+  list.addEventListener('click', (e) => {
+    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
+  });
+  field.addEventListener('input', render);
+  field.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      box.close();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      current?.click();
+    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
+      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
+    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
+    e.preventDefault();
+    open();
+  });
+  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
+  trigger.addEventListener('click', open);
+  trigger.hidden = false;
+})(function findTips(entries, query) {
+  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  const matches = [];
+  if (terms.length) {
+    for (const item of entries) {
+      const title = item.title.toLowerCase();
+      const group = item.group.toLowerCase();
+      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
+      const score = terms.filter((term) => title.includes(term)).length;
+      matches.push({ item, score });
+    }
+    matches.sort((a, b) => b.score - a.score);
+  }
+  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
+});</script>
 </body>
 </html>

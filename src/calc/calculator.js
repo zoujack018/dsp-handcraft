@@ -20,24 +20,26 @@ const EPS = 1e-9;
  * @param {Record<string,string|number>} [o.recipes] 指定配方 { 物品名或 ID: 配方名或 ID }；可以是有副产物的配方（如石墨烯高效），
  *   副产物单独算一股流（byproduct），从这组工厂送到出口，不抵产线里同种物品的需求
  * @param {string[]} [o.raw] 额外视为外部供应的物品
- * @param {0|1|2|3} [o.spray=0] 喷增产剂（Mk.I~Mk.III）：只喷最终产物的直接原料，只有最终产物那道吃到——
+ * @param {0|1|2|3} [o.spray=0] 喷增产剂（Mk.I~Mk.III）：默认每道能吃增产剂的配方都喷（用户 2026/12/20「默认全喷」），
  *   按 o.sprayMode 选增产（产物 +12.5%/20%/25%）或加速（+25%/50%/100%）；不支持的那种配方自动用另一种
- *   （游戏规则：一台工厂的每一种原料都喷到才有效果，
- *   按最低喷涂等级算；工厂产出的东西不带增产，game-rules 第 29 条）。这几种原料要是也供给上游的工厂（比如粒子容器的铜块还要做磁线圈），
- *   喷涂机放在上游都取完之后、最终工厂之前（plan/layout/belts.js），上游吃到的是没喷的，增产剂不白耗。
+ *   （游戏规则：一台工厂的每一种原料都喷到才有效果，按最低喷涂等级算；工厂产出的东西不带增产，game-rules 第 29 条）。
+ *   一种料既给喷的工厂、又给不喷的工厂时（o.sprayOf 里有不喷的），喷涂机放在不喷的都取完之后、喷的之前（plan/layout/belts.js），
+ *   不喷的吃到的是没喷的，增产剂不白耗。
  *   calc.spray.items 是要喷的物品，calc.spray.to 是吃到增产的配方组；增产剂用量 = 进这几组的原料流量之和 ÷ 每个增产剂的喷涂次数（calc.spray.rate）
  * @param {'extra'|'speed'} [o.sprayMode='extra'] 喷增产剂时工厂用哪种模式：extra 额外产出（默认，只能加速的配方照旧加速）、speed 生产加速（只能增产的配方照旧增产）；
  *   calc.units[].spray.mode 是这道配方实际用的模式，出蓝图时照它写 acceleratorMode（emit/blueprint.js）
- * @param {number[]} [o.sprayFor] 吃到增产的是哪些物品的配方（默认就是目标）：大产线切块时（plan/modules.js）各块的目标是中间产物，
- *   这里传整条线的最终产物，最终产物不在这一块里时这一块不喷
+ * @param {Record<string|number,'extra'|'speed'|'none'>} [o.sprayOf] 逐道配方的喷法 { 游戏配方 ID: 'extra' 增产 | 'speed' 加速 | 'none' 不喷 }：
+ *   量产计算器带过来的（每行各选各的，web/src/handoff.js 的 sprayOf）；没列的配方照 o.sprayMode。配方不支持选的那种照样换另一种
  * @param {'equator'|'high'} [o.latitude='high'] 化工厂、量子化工厂、原油精炼厂的间距：默认 'high' 加宽（任何纬度都能放，gamedata.js 的 GEOMETRY_HIGH_LATITUDE），
  *   'equator' 赤道压缩（化工厂隔 7、量子化工厂隔 8、精炼厂隔 3，只在赤道附近放得下；网页默认这套，左栏「化工厂、精炼厂高纬度间距展开」打开才加宽）。
  *   只影响排布，不影响台数；原样放进返回值，buildGraph 按它取工厂几何
  * @param {'equator'|'mid'|'high'|'polar'} [o.zone] 蓝图要贴的纬度区（gamedata.js 的 LAT_ZONES，网页左栏）：给了就不看 latitude，
  *   工厂间距按那区最窄的格排（gamedata.js 的 ZONE_GEOMETRY），原样放进返回值
  * @param {boolean} [o.zoneCap] false：图高、图宽不封在那区的纬度带里（网页左栏的两档，gamedata.js 的 freeZone），写进返回值给 plan/index.js
+ * @param {'south'|'north'} [o.rowSide] 跨 46.8° 线的图里这一块在线的哪一侧：每一行的纬度是定的，格子够宽的行把工厂排紧（gamedata.js 的 rowTight）。原样放进返回值
+ * @param {boolean} [o.rowTower] 同时用电力感应塔：排紧的行给塔留缝（plan/typeset.js 的 gapOn）。有 rowSide 时原样放进返回值（帮手线程照返回值重建生产图）
  */
-export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, labSorter = null, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayFor = null, latitude = 'high', zone = null, zoneCap = true }) {
+export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, labSorter = null, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayOf = null, latitude = 'high', zone = null, zoneCap = true, rowSide = null, rowTower = false }) {
   const goals = (targets?.length ? targets : [{ target, rate }]).map((t) => ({ item: item(t.target), rate: Number(t.rate) }));
   const targetItem = goals[0].item;
   const extIds = new Set(raw.map((n) => item(n).id));
@@ -80,10 +82,18 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
   const demand = new Map();
   for (const g of goals) demand.set(g.item.id, (demand.get(g.item.id) || 0) + g.rate);
   const eff = SPRAY_LEVELS[spray] ?? null;
-  // 只喷最终产物的直接原料；最终产物的配方不吃增产剂（proliferator 为 0）就不喷
-  const goalIds = new Set(sprayFor ? sprayFor.map(Number) : goals.map((g) => g.item.id));
-  const canSpray = (r) => !!r && r.inputs.length > 0 && (r.proliferator & 3) > 0;
-  const sprayed = eff ? new Set([...goalIds].flatMap((id) => (canSpray(recipeFor.get(id)) ? recipeFor.get(id).inputs.map((x) => x.id) : []))) : null;
+  // 每道配方喷不喷、用哪种：逐道的（sprayOf）优先，没列的照 sprayMode；配方不吃增产剂（proliferator 为 0）或没有原料就不喷。
+  // （数据里 proliferator & 2 能增产、& 1 能加速：反物质质能储存、X 射线裂解这类只能加速；选的那种不支持就换另一种，和量产计算器 sprayOf 一致）
+  const modeOf = (r) => {
+    if (!eff || !r || !r.inputs.length || !(r.proliferator & 3)) return null;
+    const want = sprayOf?.[r.id] ?? sprayMode;
+    if (want === 'none') return null;
+    const canExtra = !!(r.proliferator & 2);
+    const canSpeed = !!(r.proliferator & 1);
+    return want === 'speed' ? (canSpeed ? 'speed' : 'extra') : canExtra ? 'extra' : 'speed';
+  };
+  // 要喷的物品：吃到增产的那几道的原料
+  const sprayed = eff ? new Set([...recipeFor.values()].flatMap((r) => (modeOf(r) ? r.inputs.map((x) => x.id) : []))) : null;
   let sprayFlow = 0; // 进吃到增产的工厂的原料流量之和（每一股都过了喷涂机）
   const units = [];
   const rawSupply = [];
@@ -109,14 +119,8 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
       continue;
     }
     const f = chooseFactory(r);
-    // 喷增产剂：最终产物那道吃到——照页面选的 extra/speed；配方不支持那种就自动用另一种（和量产计算器 sprayOf 一致）
-    // （数据里 proliferator & 2 能增产、& 1 能加速：反物质质能储存、X 射线裂解这类只能加速）
-    const fed = !sprayed || (goalIds.has(itemId) && canSpray(r));
-    const canExtra = !!(r.proliferator & 2);
-    const canSpeed = !!(r.proliferator & 1);
-    const mode = eff && fed && r.inputs.length > 0
-      ? (sprayMode === 'speed' ? (canSpeed ? 'speed' : canExtra ? 'extra' : null) : (canExtra ? 'extra' : canSpeed ? 'speed' : null))
-      : null;
+    const mode = modeOf(r);
+    const fed = !!mode;
     const outMul = mode === 'extra' ? 1 + eff.extra : 1;
     const speedMul = mode === 'speed' ? 1 + eff.speed : 1;
     const out = (r.outputs.find((o) => o.id === itemId) ?? r.outputs[0]).count * outMul;
@@ -218,5 +222,6 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
     flows,
     latitude: latitude === 'equator' ? 'equator' : 'high',
     ...(zone ? { zone: latZone(zone).key, ...(zoneCap === false ? { zoneCap: false } : null) } : null),
+    ...(rowSide ? { rowSide, ...(rowTower ? { rowTower: true } : null) } : null),
   };
 }

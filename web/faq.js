@@ -139,12 +139,12 @@ export const ABOUT = {
   calc: {
     zh: {
       title: '戴森球计划量产计算器',
-      lead: ['选目标物品和每分钟产量，算出整条线每种设备要几台、每种原料每分钟要多少、大约用多少电。算好的产线可以直接交给蓝图生成器，排成能贴进游戏的蓝图。免费，在浏览器里运行，不用安装也不用注册。'],
+      lead: ['选好产物，填入每分钟要做的数量。生产清单会列出每一步需要的原料和设备，以及整条产线的预计用电。选中要建的部分，点「生成蓝图」就能接着排产线。免费使用，无需安装或注册。'],
       faqTitle: '常见问题',
       faq: [
         {
-          q: '怎么用？',
-          a: ['左边加目标物品、填每分钟产量，右边就是生产清单：每样中间产物每分钟要多少、要几台设备。清单上方那排按钮换传送带、熔炉、制造台这些设备的型号和增产剂，数字跟着变。'],
+          q: '怎么按目标产量算原料用量和设备台数？',
+          a: ['在「目标产物」里选物品，填入每分钟的产量。生产清单会列出每种中间产物每分钟要做多少、需要几台设备。换传送带、熔炉或制造台的型号，或者调整增产剂，清单就会重新计算。'],
         },
         {
           q: '「外部供应」是什么意思？',
@@ -166,12 +166,12 @@ export const ABOUT = {
     },
     en: {
       title: 'Dyson Sphere Program Production Calculator',
-      lead: ['Pick target items and a rate per minute to see how many of each building the whole line needs, how much of each raw material per minute, and roughly how much power. You can hand the line straight to the blueprint generator and get a blueprint to paste into the game. Free, runs in your browser, no install and no account.'],
+      lead: ['Choose a product and set a rate per minute. Check the inputs and machine count at each step, plus the estimated power for the whole line. Select the steps to build and generate a blueprint you can paste into the game. Free in your browser, with no sign-up.'],
       faqTitle: 'Questions and answers',
       faq: [
         {
-          q: 'How do I use it?',
-          a: ['Add target items on the left and set a rate per minute. The production list on the right shows how much of every intermediate product you need per minute and how many buildings make it. The buttons above the list change the belt, smelter, assembler and other building tiers and the proliferator, and the numbers follow.'],
+          q: 'How do I calculate machine counts and inputs for a target rate?',
+          a: ['Add a target item and enter the quantity per minute. The production list shows the rate and machine count for each intermediate product. Change the belt, smelter, assembler or proliferator settings to recalculate.'],
         },
         {
           q: 'What does External supply mean?',
@@ -1623,8 +1623,8 @@ export const TIPS = {
       {
         id: 'recipes',
         title: '配方和产量',
-        pageTitle: '戴森球计划配方和产量：机器每分钟出多少、要放几台、分馏塔',
-        pageDescription: '一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。',
+        pageTitle: '戴森球计划配方与产量 · 每台机器的产量和设备台数怎么算？',
+        pageDescription: '根据配方时间和设备速度，算出一台机器每分钟能做多少，再按目标产量算需要几台。还可以查采矿机的采矿速度、分馏塔的重氢产量和研究站的速度。',
         items: [
           {
             id: 'recipe-rate',
@@ -1640,9 +1640,10 @@ export const TIPS = {
           },
           {
             id: 'how-many-machines',
-            q: '要每分钟多少个，该放几台？',
+            q: '知道每分钟要生产多少，怎么算需要几台设备？',
+            nav: '按产量算设备台数',
             a: [
-              '用要的数量除以一台每分钟出的数，有余数就多放一台。',
+              '用目标产量除以一台设备每分钟的产量，算出来不是整数就向上取整。',
               '例：要每分钟 360 个电路板，Mk.III 制造台每台 180 个，放 2 台。',
               '例：钢材 3 秒出 1 个，一台电弧熔炉每分钟 20 个、吃 60 个铁块，正好一台铁块熔炉供得上。',
               '整条线每一步要几台，用[量产计算器](../calc/)一次算完。',
@@ -3729,12 +3730,13 @@ export const TIPS = {
       {
         id: 'blueprint-code',
         title: '蓝图导入和使用',
-        pageTitle: '戴森球计划蓝图：导入、放置、镜像和代码格式',
-        pageDescription: '从网页复制蓝图后，怎么导入游戏、保存和建造。再看缺少建筑时怎么贴、能不能镜像、戴森球蓝图在哪用。',
+        pageTitle: '戴森球计划蓝图怎么导入？保存和放置图解',
+        pageDescription: '从网页复制的工厂蓝图代码，要粘贴到蓝图库的「代码分享」里。按图操作，了解如何新建、保存和放置蓝图，以及为什么 Ctrl+V 有时会调出旧蓝图。',
         items: [
           {
             id: 'bp-library-import',
-            q: '复制了蓝图代码，怎么导入游戏？',
+            q: '网页上的蓝图代码怎么导入游戏？为什么按 Ctrl+V 会调出旧蓝图？',
+            nav: '导入蓝图代码',
             a: [
               '1. 打开蓝图库。研究「批量建造」后，复制完整的蓝图代码，回到游戏按字母 O 或数字 0。游戏内的蓝图剪贴板为空时，Ctrl+V 也能打开蓝图库。已有蓝图时，Ctrl+V 会进入蓝图粘贴模式。网页上复制的代码要在第 3 步粘贴。',
               '2. 新建空蓝图。点左上角剪刀右边的第一个按钮（纸张加号）。鼠标悬停会显示「新建空蓝图」。旁边的书本加号用来新建蓝图集。',
@@ -5172,7 +5174,7 @@ export const TIPS = {
         id: 'recipes',
         title: 'Recipes and output',
         pageTitle: 'Dyson Sphere Program recipes: output per minute, machine count',
-        pageDescription: 'How much one machine makes per minute, how many machines you need, how much a Mining Machine mines, how much Deuterium a Fractionator makes, and how to research faster.',
+        pageDescription: 'Use recipe time and machine speed to calculate output per minute and the number of machines you need. Check mining speed, Deuterium output from Fractionators and research speed.',
         items: [
           {
             id: 'recipe-rate',
@@ -7329,12 +7331,12 @@ export const TIPS = {
       {
         id: 'blueprint-code',
         title: 'Using blueprints',
-        pageTitle: 'Dyson Sphere Program blueprints: import, placement and format',
-        pageDescription: 'Import a blueprint code, save it and start building. Find out how to place a blueprint with missing buildings, whether you can mirror it and where to paste a Dyson sphere blueprint.',
+        pageTitle: 'How to import a blueprint in Dyson Sphere Program',
+        pageDescription: 'Paste a factory blueprint code into Share Code in the Blueprint Library. Follow the screenshots to save and place it, and learn why Ctrl+V can bring up an older blueprint.',
         items: [
           {
             id: 'bp-library-import',
-            q: 'How do I import a blueprint code into the game?',
+            q: 'How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?',
             nav: 'Importing a blueprint code',
             a: [
               '1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3.',

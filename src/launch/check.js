@@ -228,6 +228,8 @@ export function checkLaunchArray(str, { narrow = null, zone = null } = {}) {
   // ---------- 碰撞 ----------
   // 接在站口上的那节和顺着往外两节不算撞站（游戏里带子接着的建筑前后 3 节以内不判，同 emit/check.js）
   const portNear = new Set(chains.flatMap((c) => c.list.slice(0, 3).map((b) => b.index)));
+  // 格宽只影响中心距，建筑朝向和转过的建造盒在两种格宽下相同。
+  const solidBoxes = solids.map(boxesOf);
   for (const ratio of [1, narrow]) {
     const tag = ratio === 1 ? '赤道' : `格宽 ${+ratio.toFixed(3)}`;
     for (let i = 0; i < solids.length; i++) {
@@ -237,14 +239,14 @@ export function checkLaunchArray(str, { narrow = null, zone = null } = {}) {
         const dx = Math.abs(P(a).x - P(b).x) * ratio;
         const dy = Math.abs(P(a).y - P(b).y);
         if (dx > 12 || dy > 12) continue;
-        const hit = boxesOf(a).some((p) => boxesOf(b).some((q) =>
+        const hit = solidBoxes[i].some((p) => solidBoxes[j].some((q) =>
           Math.abs((P(a).x - P(b).x) * ratio + p.x - q.x) < p.hx + q.hx && Math.abs(P(a).y + p.y - P(b).y - q.y) < p.hy + q.hy && p.z0 < q.z1 && q.z0 < p.z1));
         if (hit) err(`${tag}：建筑 ${a.index}（${a.itemId}）和 ${b.index}（${b.itemId}）相撞`);
       }
       for (const t of belts) {
         if (isStation(a) && portNear.has(t.index)) continue;
         const z = beltZ(t);
-        const hit = boxesOf(a).some((p) =>
+        const hit = solidBoxes[i].some((p) =>
           Math.abs((P(a).x - P(t).x) * ratio + p.x) < p.hx + BELT_R && Math.abs(P(a).y + p.y - P(t).y) < p.hy + BELT_R && p.z0 < z + BELT_R && z - BELT_R < p.z1);
         if (hit) err(`${tag}：传送带 ${t.index} (${P(t).x},${P(t).y}) 压在建筑 ${a.index}（${a.itemId}）上`);
       }

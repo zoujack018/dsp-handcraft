@@ -5,7 +5,7 @@
 // （Knuth–Plass 断行：每行空出来的列数平方和 + 每断开一个组的罚分，合计最小），所以每行都差不多满，长宽比由 W 定（先定边界）。
 // 奇数行反过来铺（蛇形）：断开的组两段上下挨着。搜索只改队的顺序和行宽，走线、打分、出蓝图、检查照旧用主干内核的。
 // 初始顺序用谱排序：按组之间的物品流建图，拉普拉斯矩阵第二小特征值的特征向量（Fiedler 向量）给每组一个坐标，上下游挨得近。
-import { layers } from './graph.js';
+import { CUT_RADIUS, layers, rowGeo, rowFromLine } from './graph.js';
 import { BELT_SPEED, realItem } from '../gamedata.js';
 import { DEFAULTS, STATION_SLOTS } from './route.js';
 import { lankyWidth, reservedSlots } from './layout/shared.js';
@@ -57,8 +57,8 @@ export function unitsOf(graph, caps = null) {
     for (const it of graph.items.values()) {
       if (it.producer === 'RAW' || !(it.rate > beltCap + 1e-6)) continue;
       const k = Math.ceil(it.rate / beltCap - 1e-9);
-      // 最少带数装不下整台时，用预检找到的分配作第一轮切点，后续仍能随排版调整。
-      if (it.laneCap === beltCap && it.lanePlan?.length > k) {
+      // 多开了带，或共用工厂的分带在均分附近凑不齐（graph.js），就从预检切点起排。
+      if (it.laneCap === beltCap && (it.lanePlan?.length > k || (it.lanePlan?.length === k && it.planCuts))) {
         const ids = [it.producer, ...it.consumers.map(c => c.to)];
         for (const [i, gid] of ids.entries()) {
           let at = 0;
@@ -92,7 +92,7 @@ export function unitsOf(graph, caps = null) {
         const eq = (j * bin) / p;
         let pick = -1;
         let pickGap = Infinity;
-        for (let n = Math.max(lastN + 1, Math.floor(eq) - 4); n <= Math.min(pg.count - 1, Math.ceil(eq) + 4); n++) {
+        for (let n = Math.max(lastN + 1, Math.floor(eq) - CUT_RADIUS); n <= Math.min(pg.count - 1, Math.ceil(eq) + CUT_RADIUS); n++) {
           if ((n - lastN) * p > beltCap + 1e-6) continue;
           const gp = consumerGap(n * p);
           if (gp < pickGap - 1e-6 || (Math.abs(gp - pickGap) <= 1e-6 && Math.abs(n - eq) < Math.abs(pick - eq) - 1e-9)) {
@@ -316,6 +316,15 @@ export function gapChunk(g) {
   return best;
 }
 
+/**
+ * 组 g 在几何是 geo 的行里开没开供电缝：状态里开了的（gaps）；跨线图用电力感应塔时（graph.rowTower，计算器结果的 calc.rowTower），
+ * 平常自带空列、排紧以后没有了的（制造台）一定开，不然那几行没处放塔
+ */
+const gapOn = (graph, gaps, g, geo) => {
+  if (graph.rowTower && geo !== g && gapChunk(g) === 0) return gapChunk(geo) > 0;
+  return gaps?.includes(g.id) ? gapChunk(geo) > 0 : false;
+};
+
 /** 站位（边缘放站时才有）：一个站位让第 r、r+1 两行在右端（left 时在左端）空出 BAY 列，给 7×7 的物流站（站离工厂至少隔 1 格） */
 export const BAY = 8;
 
@@ -323,6 +332,7 @@ export const BAY = 8;
  * 排版：seq 依次铺开（第 k 组 count 台、每台占 pitch 列，每段末尾多 trailing 列），每行宽不超过它的目标宽度，
  * 动态规划挑断行的位置（代价见文件开头，SPLIT_COST；只有一台都放不下时那一行照放）。
  * 目标宽度一般是 W；bays（站位，[{ r, left }]）盖到的行少 BAY 列，左端的站位再给那行最左一块加 BAY 列空列。
+ * 跨线图的一块（graph.rowSide）从挨着分割线的那一行断起（断行的第 0 行就是它，cuts、bays 的行号都这样数）：头几行和后面的行间距不一样。
  * 返回 { rows, blocks, pads }：奇数行反过来铺（蛇形），奇数行最左那块右移半个工厂（上下两行的分拣器一开始就错开，同主干内核的折行）。
  * prevDp：上一次断行的 dp（typeset 返回的），有就给增量断行当缓存（dpCache）
  */
@@ -361,21 +371,30 @@ function seqInfo(graph, seq, caps, gaps) {
   const us = seq.map((id) => units.byId.get(id));
   const gs = us.map((u) => u.g);
   // 一块最多几台：运力（caps）和供电缝（gaps 里的组每 G 台一块，块之间留 1 列）取小的
-  const gap = gs.map((g) => (gaps?.includes(g.id) ? gapChunk(g) > 0 : false));
-  const cap = gs.map((g, k) => Math.min(caps?.get(g.id) ?? Infinity, gap[k] ? gapChunk(g) : Infinity));
   // 断行扫描每台都要读的几何先按单元下标抄成数组，扫描里不再读 gs[k].pitch 这些属性。chunk：行内另起一块时加的列数（trailing + 开缝的 1 列）。
   // 用 new Array 逐个填、不用 map：用 map 时断行的循环反复因 wrong map 去优化（推断是 map 造出的数组元素种类不固定）；Float64Array 更慢
   const n = gs.length;
-  const pitch = new Array(n);
-  const trail = new Array(n);
-  const chunk = new Array(n);
-  for (let k = 0; k < n; k++) {
-    pitch[k] = gs[k].pitch;
-    trail[k] = gs[k].trailing;
-    chunk[k] = gs[k].trailing + (gap[k] ? 1 : 0);
-  }
+  const geoAt = (t) => {
+    const pitch = new Array(n);
+    const trail = new Array(n);
+    const chunk = new Array(n);
+    const gap = new Array(n);
+    const cap = new Array(n);
+    for (let k = 0; k < n; k++) {
+      const g = t < 0 ? gs[k] : rowGeo(graph, gs[k], t);
+      gap[k] = gapOn(graph, gaps, gs[k], g);
+      cap[k] = Math.min(caps?.get(g.id) ?? Infinity, gap[k] ? gapChunk(g) : Infinity);
+      pitch[k] = g.pitch;
+      trail[k] = g.trailing;
+      chunk[k] = g.trailing + (gap[k] ? 1 : 0);
+    }
+    return { pitch, trail, chunk, gap, cap };
+  };
+  // 跨线图的一块（graph.rowPhases）：挨着线的头几行和后面的行间距不一样，第 t 行用 geos[min(t, rowPhases)]；平常只有一套
+  const phases = graph.rowPhases ?? 0;
+  const geos = phases ? Array.from({ length: phases + 1 }, (_, t) => geoAt(t)) : [geoAt(-1)];
   // 倒数计数（见 scanRow）只在 cap 都是正整数（安全整数内）或 +Infinity 时和取模一致，blockCaps、gapChunk 给的就是这样；有别的值照旧取模
-  const steady = cap.every((c) => c === Infinity || (Number.isSafeInteger(c) && c >= 1));
+  const steady = geos.every((x) => x.cap.every((c) => c === Infinity || (Number.isSafeInteger(c) && c >= 1)));
   const start = [];
   let N = 0;
   for (const u of us) {
@@ -388,7 +407,7 @@ function seqInfo(graph, seq, caps, gaps) {
     grp.fill(k, start[k], start[k] + us[k].count);
     stop[k] = start[k] + us[k].count;
   }
-  return { us, gs, gap, cap, start, stop, N, grp, pitch, trail, chunk, steady };
+  return { us, gs, start, stop, N, grp, steady, geos };
 }
 
 /** 第 r 行的目标宽度：站位盖到的行每个站位少 BAY 列 */
@@ -404,8 +423,9 @@ const rowTarget = (W, bays, r) => {
  * breakRows 为省掉每台一次闭包把这段扫描内联了进去，两处的宽度算法必须一致，改一处要同步改另一处；breakWindow 还在调这里。
  * 行内另起一块是 run % cap[k] === 0，steady 时换成等价的倒数计数 left（换组时置成 cap[k]，减到 0 另起一块、再置回）
  */
-function scanRow(I, p, end, Wt, visit) {
-  const { pitch, trail, chunk, gap, cap, grp, steady } = I;
+function scanRow(I, p, end, Wt, visit, t = 0) {
+  const { grp, steady, geos } = I;
+  const { pitch, trail, chunk, gap, cap } = geos[Math.min(t, geos.length - 1)];
   let width = 0;
   let last = -1;
   let run = 0; // 这一行里当前这组已经排了几台（取模那条路用）
@@ -435,9 +455,9 @@ function scanRow(I, p, end, Wt, visit) {
  * scanRow 的扫描在这里内联（省掉每台一次闭包，宽度累加、加法先后、严格小于和 break 都必须和 scanRow 一样）；cap 不是 steady 时照旧调 scanRow 走取模
  */
 function breakRows(I, W, bays, cache = null) {
-  const { N, pitch, trail, chunk, gap, cap, grp, stop, steady } = I;
-  // 行号状态：0..nb−1 是第几行，nb 是第 nb 行及以后（都按 W）。没有站位时只有一个状态
-  const nb = bays?.length ? Math.max(...bays.map((b) => b.r)) + 2 : 0;
+  const { N, grp, stop, steady, geos } = I;
+  // 行号状态：0..nb−1 是第几行，nb 是第 nb 行及以后（都按 W）。没有站位、各行间距也一样时只有一个状态
+  const nb = Math.max(geos.length - 1, bays?.length ? Math.max(...bays.map((b) => b.r)) + 2 : 0);
   const S = nb + 1;
   const Wr = new Float64Array(S).fill(W);
   if (bays) for (const b of bays) for (const r of [b.r, b.r + 1]) Wr[r] -= BAY;
@@ -450,8 +470,9 @@ function breakRows(I, W, bays, cache = null) {
     prev.set(cache.prev.subarray(0, (P0 + 1) * S));
     let acc = 0;
     pStart = P0;
+    const { pitch } = geos[0];
     for (let p = P0 - 1; p >= 0; p--) {
-      acc += pitch[grp[p]];
+      acc += geos.length > 1 ? Math.min(...geos.map((g) => g.pitch[grp[p]])) : pitch[grp[p]];
       if (acc > W) break;
       pStart = p;
     }
@@ -464,8 +485,9 @@ function breakRows(I, W, bays, cache = null) {
       const to = Math.min(r + 1, nb);
       const Wt = Wr[r];
       const from = p * S + r;
+      const { pitch, trail, chunk, gap, cap } = geos[r < geos.length ? r : geos.length - 1];
       if (!steady) {
-        relaxScan(I, p, Wt, c0, split, cost, prev, S, to, from);
+        relaxScan(I, p, Wt, c0, split, cost, prev, S, to, from, r);
         continue;
       }
       // 内联 scanRow（宽度规则必须一致），按单元分两层走：外层每个单元一次（换组：加 pitch、trailing + 缝，倒数计数置成 cap[k]），
@@ -516,7 +538,7 @@ function breakRows(I, W, bays, cache = null) {
  * breakRows 的兜底：cap 里有正整数和 +Infinity 以外的值（防万一）时，从第 p 台起的一行照旧用 scanRow 的取模扫。
  * 单独成函数：闭包写在 breakRows 里会把 cost、S 这些变量挪进上下文，内联的循环跟着变慢
  */
-function relaxScan(I, p, Wt, c0, split, cost, prev, S, to, from) {
+function relaxScan(I, p, Wt, c0, split, cost, prev, S, to, from, t) {
   scanRow(I, p, I.N, Wt, (q, slack) => {
     const c = c0 + slack * slack + split;
     const at = q * S + to;
@@ -524,7 +546,7 @@ function relaxScan(I, p, Wt, c0, split, cost, prev, S, to, from) {
       cost[at] = c;
       prev[at] = from;
     }
-  });
+  }, t);
 }
 
 /**
@@ -549,7 +571,7 @@ function breakWindow(I, W, bays, P0, P1, r0, m) {
           cost[at] = c;
           prev[at] = i * (m + 1) + j;
         }
-      });
+      }, r0 + j);
     }
   }
   let at = L * (m + 1) + m;
@@ -562,7 +584,7 @@ function breakWindow(I, W, bays, P0, P1, r0, m) {
 
 /** 由断点建行：每行按组分段，一段超过运力或缝距再平均切成几块；奇数行反过来，空列（错开、站位、供电缝） */
 function buildRows(graph, I, cuts, bays, gaps) {
-  const { us, gs, cap, grp } = I;
+  const { us, gs, grp, geos } = I;
   // 每行按组分段，一段超过运力再平均切成几块（cap 没给时一段一块）
   const runs = cuts.map(([p, q]) => {
     const list = [];
@@ -577,16 +599,17 @@ function buildRows(graph, I, cuts, bays, gaps) {
   });
   // 每组一共几块：只有一块的就用组 ID，否则 组ID~t块号
   const pieces = new Int32Array(gs.length);
-  const nOf = (k, m) => Math.max(1, Math.ceil(m / cap[k]));
-  for (const list of runs) for (const [k, m] of list) pieces[k] += nOf(k, m);
+  const capOf = (t) => geos[Math.min(t, geos.length - 1)].cap;
+  const nOf = (k, m, t) => Math.max(1, Math.ceil(m / capOf(t)[k]));
+  for (const [t, list] of runs.entries()) for (const [k, m] of list) pieces[k] += nOf(k, m, t);
   const seen = new Int32Array(gs.length);
   const rows = [];
   const blocks = {};
-  for (const list of runs) {
+  for (const [t, list] of runs.entries()) {
     const row = [];
     for (const [k, m] of list) {
       const g = gs[k];
-      const nb = nOf(k, m);
+      const nb = nOf(k, m, t);
       for (let b = 0; b < nb; b++) {
         const bid = pieces[k] === 1 ? us[k].id : `${us[k].id}~t${seen[k]}`;
         seen[k]++;
@@ -604,10 +627,14 @@ function buildRows(graph, I, cuts, bays, gaps) {
     if (i % 2 && r.length) pads[r[0]] = graph.byId.get(blocks[r[0]].gid).pitch === 4 ? 2 : 1;
   });
   if (bays) for (const b of bays) if (b.left) for (const r of [b.r, b.r + 1]) if (rows[r]?.length) pads[rows[r][0]] = (pads[rows[r][0]] || 0) + BAY;
-  if (gaps?.length) {
-    const on = (bid) => gaps.includes(blocks[bid].gid) && gapChunk(graph.byId.get(blocks[bid].gid)) > 0;
-    for (const r of rows) for (let i = 1; i < r.length; i++) if (on(r[i]) || on(r[i - 1])) pads[r[i]] = (pads[r[i]] || 0) + 1;
+  if (gaps?.length || graph.rowTower) {
+    const on = (bid, t) => {
+      const g = graph.byId.get(blocks[bid].gid);
+      return gapOn(graph, gaps, g, rowGeo(graph, g, t));
+    };
+    for (const [t, r] of rows.entries()) for (let i = 1; i < r.length; i++) if (on(r[i], t) || on(r[i - 1], t)) pads[r[i]] = (pads[r[i]] || 0) + 1;
   }
+  if (graph.rowSide === 'south') rows.reverse();
   return { rows, blocks, pads };
 }
 
@@ -654,7 +681,9 @@ export function typesetStates(graph, usable = null, caps = null, stations = 0, g
   const { lo, hi, total, target } = widthRange(graph, usable, aspect);
   const { expand } = unitsOf(graph, caps);
   const spectral = expand(spectralOrder(graph));
-  const seqs = [spectral, spectral.slice().reverse(), expand(layeredOrder(graph))];
+  // 线南的块从挨着线的那行往下断行（typeset），队也从那头排起：原料照旧在下边
+  const order = (seq) => (graph.rowSide === 'south' ? seq.slice().reverse() : seq);
+  const seqs = [spectral, spectral.slice().reverse(), order(expand(layeredOrder(graph)))];
   const widths = [];
   // 行数最多试到 12，大线再往上加到「3:1 时大约几行」+ 4（一行连通道约 6.5 格高：3:1 时 总宽 ÷ r = 3 × 6.5 × r）：大线 12 行时外框还是长条
   const rMax = Math.max(12, Math.ceil(Math.sqrt(total / 19.5)) + 4);
@@ -682,7 +711,7 @@ export function typesetStates(graph, usable = null, caps = null, stations = 0, g
   for (const seq of seqs) for (const W of widths) states.push({ seq, W, ...bare(typeset(graph, seq, W, caps)) });
   // 二维谱排序：每种行宽按它大约排几行切带
   for (const W of widths) {
-    const seq = expand(spectralSnake(graph, Math.max(1, Math.round(total / W))));
+    const seq = order(expand(spectralSnake(graph, Math.max(1, Math.round(total / W)))));
     states.push({ seq, W, ...bare(typeset(graph, seq, W, caps)) });
   }
   // 电力感应塔时每个初始解再多一份「没有自带空列的组全开供电缝」：大线行里一长串熔炉、化工厂没处放塔，从全开缝出发让搜索往回关
@@ -752,7 +781,7 @@ function verticalPartner(graph, st, bid, rand) {
     let x = 0;
     return row.map((b) => {
       const bl = st.blocks[b];
-      const g = graph.byId.get(bl.gid);
+      const g = rowGeo(graph, graph.byId.get(bl.gid), rowFromLine(graph, r, st.rows.length));
       x += st.pads[b] || 0;
       const sp = { b, r, x0: x, x1: x + bl.n * g.pitch + g.trailing - 1 };
       x = sp.x1 + 1;
@@ -782,6 +811,7 @@ function localMove(graph, st, rand, hot, caps) {
   if (hot?.length && rand() < 0.5) {
     const bid = hot[Math.floor(rand() * hot.length)];
     r = st.rows.findIndex((row) => row.includes(bid));
+    if (r >= 0) r = rowFromLine(graph, r, R);
   }
   if (r < 0) r = Math.floor(rand() * R);
   const span = rand() < 0.5 ? 2 : 3;

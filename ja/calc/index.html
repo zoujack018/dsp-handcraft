@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" class="boot" data-title-zh="戴森球计划量产计算器 · 产线配比" data-title-zh-hant="戴森球計劃量產計算器 · 產線配比" data-title-en="DSP Production Calculator · Dyson Sphere Program" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-de="DSP-Produktionsrechner · Dyson Sphere Program" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
+<html lang="ja" class="boot" data-title-zh="戴森球计划量产计算器 · 产线配比、设备数量和用电" data-title-zh-hant="戴森球計劃量產計算器 · 產線配比、設備數量和用電" data-title-en="DSP Production Calculator · Dyson Sphere Program" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-de="DSP-Produktionsrechner · Dyson Sphere Program" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -894,8 +894,8 @@ html.i18n-wait body { visibility: hidden; }
 #lang-hint { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
 #lang-hint .hint-go { color: var(--on-accent); background: var(--accent); }
 #lang-hint .hint-x { color: #6b7685; }
-/* 公开网站入口底下的简介和常见问题（内容在 web/faq.js，web/site.js 的 calcPage 打包时按入口的语言放进来；开发仓库和 DSQ 的那份没有）。
-   页面照记过的选择出了另一种语言时不显示 */
+/* 简介和常见问题来自 web/faq.js。网站按入口语言打包，本地版随语言包替换，DSQ 不显示。
+   页面语言与简介不同时先隐藏，避免显示其他语言的内容。 */
 .about { max-width: 760px; margin: 24px 0 0; padding: 0 4px; font-size: 14px; line-height: 24px; color: var(--text-2); }
 .about h1 { margin: 0 0 10px; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--text); }
 .about h2 { margin: 28px 0 4px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }

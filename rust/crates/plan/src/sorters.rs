@@ -17,7 +17,7 @@
 //!   分拣器另记块的组和行（[`PlanSorter`] 的 g、row，估供电、估站位不用再按块号查 pos）。读写 JS 那份、比相等时按字的内容。
 // 照抄 JS 的写法：!(a < b) 遇 NaN 和 a >= b 不一样；整数的 c - 1 >= t 留着和 JS 对得上
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::int_plus_one)]
-use data::rules::sorter::SORTER_SPEED;
+use data::rules::sorter::{SORTER_HEADROOM, SORTER_SPEED};
 use data::{face_ew, face_too_close_in, SIDE_SLOT};
 use indexmap::IndexMap;
 use model::conv::{Cx, Dict, FromV, Rd, Res, ToV, Wr};
@@ -142,7 +142,7 @@ impl Default for SorterOpts {
     fn default() -> Self {
         SorterOpts {
             sorter: 2013.0,
-            headroom: 1.15,
+            headroom: SORTER_HEADROOM,
             fourth_track: false,
             wide_tracks: false,
             cache: true,

@@ -5,7 +5,7 @@
 //     增产剂带是一条死路：从物流站的一个空口（或边缘的一个入口）出来，按顺序横穿若干台喷涂机背后那格，最后一台之后再多走一节；
 //     可以有几条（L.proLines）。接物流站时每台喷涂机就近接：哪座站（存着增产剂或还有空的物品格的）的空口近就从哪座出，或者接在已有那条的带尾上；
 //     喷涂机在它那条带上能骑的一段里滑着挑位置，挑离增产剂带的线头最近的。
-//   喷什么：最终产物的直接原料（sprayItems），喷涂机放在最终那几组（sprayTo）的第一个取料口之前、最后一个放料口和别的消费者最后一个取料口之后
+//   喷什么：吃到增产的那几组（sprayTo，下面叫「最终那几组」：以前只喷最终产物那一道）的原料（sprayItems），喷涂机放在最终那几组的第一个取料口之前、最后一个放料口和别的消费者最后一个取料口之后
 //     （上游的工厂吃到的是没喷的：只喷一部分原料不起作用，增产剂白耗）；走线已经保证不交错并留出直带空当（layout/belts.js 的 sprayHere / SPRAY_GAP）。
 import { chainTiles } from '../model/layout.js';
 import { translateLayout } from './coordinates.js';
@@ -538,7 +538,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
     // 每条链上的取放口在主链第几格
     const segChain = new Map();
     L.chains.forEach((ch, ci) => { for (const q of ch.parts) if (q.seg != null) segChain.set(q.seg, ci); });
-    // 只喷最终产物的直接原料：只喷这几种物品的带；fin 是最终那几组的取料口
+    // 只喷吃到增产的那几组的原料：只喷这几种物品的带；fin 是那几组的取料口
     const onlyItems = new Set(sprayItems ?? []);
     const finalGroups = new Set(sprayTo ?? []);
     // 高纬度的格子变窄，三格都在占地外也可能撞。工厂按出图时的层高和中心入格，架空的喷涂机按实际朝向查。
@@ -576,7 +576,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
     const missed = [];
     tiles.forEach((t, ci) => {
       const taps = tapsByChain.get(ci) || [];
-      if (!onlyItems.has(baseItem(L.chains[ci].itemId))) return; // 不是最终产物的直接原料，不喷
+      if (!onlyItems.has(baseItem(L.chains[ci].itemId))) return; // 不是吃到增产的那几组的原料，不喷
       if (!taps.some((q) => q.fin)) return; // 没有（最终那几组的）取料口：不进工厂（成品、副产物）或只进上游的工厂，不用喷
       const m = t.main;
       const idxOf = new Map();
@@ -767,11 +767,13 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         // 每个位置、每个方向的「取料格前面那格」
         const entries = new Map();
         for (const o of w.options) for (const [px, py] of mode === 'cross' ? o.perps : o.halfPerps) {
+          // 取料格和出口是寻路后手动补的。网格里临时预留的格可借道，已铺实带的格绝不能再写一节。
+          if (O.belts.has(cell(o.ix, o.iy, o.z + 1))) continue;
           const p = [o.ix - px, o.iy - py, o.z + 1];
           if (hasB(...p) || solidAt(p)) continue;
           const b = mode === 'cross' ? [o.ix + px, o.iy + py, o.z + 1] : null; // 出口那格
           // 出口那格正好是另一条要喷的带的取料格、而且也是横穿：可以接着穿过去（一条增产剂带顺路喂两台喷涂机）
-          if (b && ((hasB(...b) && !crossable(b[0], b[1], b[2], px, py, w)) || solidAt(b))) continue;
+          if (b && (solidAt(b) || O.belts.has(cell(...b)) || (hasB(...b) && !crossable(...b, px, py, w)))) continue;
           const c = (p[2] * H + p[1]) * W + p[0];
           if (!entries.has(c)) entries.set(c, []);
           entries.get(c).push({ o, px, py, p, b });
@@ -846,10 +848,14 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
           const onCur = (o) => o.ix === cur[0] && o.iy === cur[1] && o.z + 1 === cur[2] && o.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy));
           const w2 = todo.find((q) => q.options.some(onCur));
           const nxt = [cur[0] + dx, cur[1] + dy, cur[2]];
-          if (!w2 || !inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt)) break;
-          // 再往前那格又是一台的取料格：也能横穿才走上去
-          if (intakeOf(nxt[0], nxt[1], nxt[2], w2) && !crossable(nxt[0], nxt[1], nxt[2], dx, dy, w2)) break;
+          if (!w2) break;
           const o2 = w2.options.find(onCur);
+          // 已经从侧面到达取料格，前面走不通就停在这里供料（第 28 条 Y 组），不能再绕回来接一次。
+          if (!inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt) || (intakeOf(...nxt, w2) && !crossable(...nxt, dx, dy, w2))) {
+            serve(line, w2, o2);
+            line.dead = true;
+            break;
+          }
           put(O, nxt);
           line.cells.push(nxt);
           line.cur = nxt;
@@ -942,7 +948,18 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
           const cells = [src.start];
           for (const c of cells) tput(c);
           // 还没接到的取料格先当障碍，免得增产剂带顺路压过去（方向不对）
-          for (const o of all) tput([o.ix, o.iy, o.z + 1]);
+          const reserved = new Set();
+          for (const o of all) {
+            const c = [o.ix, o.iy, o.z + 1];
+            if (hasB(...c)) continue; // 上一条线铺过了，不是本次的预留格
+            reserved.add(cell(...c));
+            tput(c);
+          }
+          // 同一次试串中已经决定铺带或放喷涂机的格子，也要从临时预留里扣掉。
+          const occupy = (c) => {
+            reserved.delete(cell(...c));
+            tput(c);
+          };
           let cur = src.start;
           let dir = src.dir;
           const todo = todoAll.slice();
@@ -960,14 +977,16 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             let got = null;
             for (const o of w.options) {
               // 取料格一直当障碍（找的是到它前面那格 a 的路）：不然路会先穿过取料格走到 a、再掉头横穿回来，增产剂带压回自己
+              if (!reserved.has(cell(o.ix, o.iy, o.z + 1))) continue;
               const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
               for (const c of head) tput(c);
               for (const [px, py] of o.perps) {
                 const a = [o.ix - px, o.iy - py, o.z + 1];
                 const b = [o.ix + px, o.iy + py, o.z + 1];
                 // 出口那格正好是另一条要喷的带的取料格、而且也是横穿：可以接着穿过去（一条增产剂带顺路喂两台喷涂机）
-                const serves = (x, y) => todo.some((w2) => w2.options.some((o2) => o2.ix === x && o2.iy === y && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(px) && Math.abs(qy) === Math.abs(py))));
-                if (hasB(...a) || (hasB(...b) && !serves(b[0], b[1])) || solidAt(a) || solidAt(b)) continue;
+                const serves = (x, y, z) => todo.some((w2) => w2.options.some((o2) => o2.ix === x && o2.iy === y && o2.z + 1 === z && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(px) && Math.abs(qy) === Math.abs(py))));
+                if (hasB(...a) || solidAt(a) || solidAt(b)) continue;
+                if (hasB(...b) && !(reserved.has(cell(...b)) && serves(...b))) continue;
                 // 出口那格找路时也不许经过（不然先路过出口、再从 a 横穿回来，同样压回自己）
                 const bFree = !hasB(...b);
                 if (bFree) tput(b);
@@ -983,6 +1002,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             // 退路：横穿不过去（比如另一侧贴着工厂）时，带子从空的那一侧进来、在取料格上终止。
             // 死胡同终点落在取料格上，这条增产剂带到此为止，剩下的喷涂机让下一条线管
             if (!got) for (const o of w.options) {
+              if (!reserved.has(cell(o.ix, o.iy, o.z + 1))) continue;
               const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
               for (const c of head) tput(c);
               for (const [px, py] of o.halfPerps) {
@@ -996,7 +1016,8 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
               for (const c of head) tdrop(c);
             }
             if (!got) continue;
-            for (const p of got.cells) tput(p);
+            for (const p of got.cells) occupy(p);
+            for (const z of [got.o.z + 1, got.o.z + 2]) reserved.delete(cell(got.o.x, got.o.y, z));
             cells.push(...got.cells);
             cur = got.cells.at(-1);
             dir = got.dir;
@@ -1007,15 +1028,20 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
               const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][dir];
               const hit = todo.findIndex((w2) => w2.options.some((o2) => o2.ix === cur[0] && o2.iy === cur[1] && o2.z + 1 === cur[2] && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy))));
               const nxt = [cur[0] + dx, cur[1] + dy, cur[2]];
-              if (hit < 0 || !inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt)) break;
+              if (hit < 0) break;
               const w2 = todo.splice(hit, 1)[0];
               const o2 = w2.options.find((q) => q.ix === cur[0] && q.iy === cur[1] && q.z + 1 === cur[2]);
-              for (const z of [o2.z + 1, o2.z + 2]) tput([o2.x, o2.y, z]);
-              tput(nxt);
+              for (const z of [o2.z + 1, o2.z + 2]) occupy([o2.x, o2.y, z]);
+              done.push({ w: w2, o: o2 });
+              if (!inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt)) {
+                got.dead = true;
+                break;
+              }
+              occupy(nxt);
               cells.push(nxt);
               cur = nxt;
-              done.push({ w: w2, o: o2 });
             }
+            if (got.dead) break;
           }
           // 网格改回试串这个源头之前
           for (let u = undo.length - 2; u >= 0; u -= 2) GB[undo[u]] = undo[u + 1];

@@ -1,5 +1,5 @@
 //! 主干内核的邻域（place.js 的 maxPad、blocksOfGroup、rowsWidth、neighborStreets、mergeRows、newId、removeBlock、
-//! neighbor（含 MOVE_MIX）、neighborRows）。抽随机数的先后、次数一次不差地照抄 JS（rand 是调用方给的 rand()）。
+//! neighbor、neighborRows）。抽随机数的先后、次数一次不差地照抄 JS（rand 是调用方给的 rand()）。
 //!
 //! 和 JS 不一样的地方：
 //! - JS 的 lastMove 是模块级变量，这里 [`neighbor`] 把这一步真正执行的动作当返回值交回去（退到别的动作时是最后执行的那个，同 JS）。
@@ -60,13 +60,9 @@ impl Move {
 /// 改空列、拆块、合块、挪一台四种动作的累计占比（MOVE_MIX_DEFAULT）：14% / 12% / 8% / 10%，剩下的给 neighborRows
 pub const MOVE_MIX_DEFAULT: [f64; 4] = [0.14, 0.26, 0.34, 0.44];
 
-/// MOVE_MIX[routeOptions.moveMix]：'a'、'b' 两种实验配比，别的（不写）是 None（照默认）
-pub fn move_mix(name: Option<&str>) -> Option<[f64; 4]> {
-    match name {
-        Some("a") => Some([0.19, 0.31, 0.43, 0.6]),
-        Some("b") => Some([0.24, 0.32, 0.48, 0.72]),
-        _ => None,
-    }
+/// 保留 search.rs 的调用签名。旧键在 search_setup 中已拒绝，搜索只用固定配比。
+pub fn move_mix(_: Option<&str>) -> Option<[f64; 4]> {
+    None
 }
 
 /// JS 的真假（undefined、null、0、NaN 是假）

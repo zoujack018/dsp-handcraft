@@ -1,6 +1,6 @@
 # Dyson Sphere Program recipes: output per minute, machine count
 
-How much one machine makes per minute, how many machines you need, how much a Mining Machine mines, how much Deuterium a Fractionator makes, and how to research faster.
+Use recipe time and machine speed to calculate output per minute and the number of machines you need. Check mining speed, Deuterium output from Fractionators and research speed.
 
 Web page: https://dspbp.com/en/tips/recipes/
 

@@ -1,0 +1,33 @@
+{
+  "BELT_IDS": {
+    "1": 2001,
+    "2": 2002,
+    "3": 2003
+  },
+  "BELT_SPEED": {
+    "1": 6,
+    "2": 12,
+    "3": 30
+  },
+  "SORTER_SPEED": {
+    "2011": {"1": 90, "2": 45, "3": 30},
+    "2012": {"1": 180, "2": 90, "3": 60},
+    "2013": {"1": 360, "2": 180, "3": 120},
+    "2014": {"1": 600, "2": 300, "3": 150}
+  },
+  "SPRAY_LEVELS": [
+    null,
+    {"level": 1, "item": 1141, "name": "增产剂 Mk.I", "extra": 0.125, "speed": 0.25, "sprays": 12},
+    {"level": 2, "item": 1142, "name": "增产剂 Mk.II", "extra": 0.2, "speed": 0.5, "sprays": 24},
+    {"level": 3, "item": 1143, "name": "增产剂 Mk.III", "extra": 0.25, "speed": 1, "sprays": 60}
+  ],
+  "PILE_SORTER_TECH": [
+    {"out": 1, "in": 2, "both": false},
+    {"out": 2, "in": 2, "both": false},
+    {"out": 2, "in": 3, "both": false},
+    {"out": 3, "in": 3, "both": false},
+    {"out": 3, "in": 4, "both": false},
+    {"out": 4, "in": 4, "both": false},
+    {"out": 4, "in": 4, "both": true}
+  ]
+}

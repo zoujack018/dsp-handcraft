@@ -1,12 +1,10 @@
 // 分拣器（2011~2014）：规划器、计算器、一塔一物、消耗页阵列共用。
+import tiers from '../../data/ProductionTiers.json' with { type: 'json' };
+import headroom from '../../data/SorterHeadroom.json' with { type: 'json' };
 
-/** 各类分拣器按长度（1/2/3 格）的速度，个/分钟（BWIKI「分拣器」词条，按未升级堆叠计算，game-rules 第 3 条） */
-export const SORTER_SPEED = {
-  2011: { 1: 90, 2: 45, 3: 30 }, // 分拣器
-  2012: { 1: 180, 2: 90, 3: 60 }, // 高速分拣器
-  2013: { 1: 360, 2: 180, 3: 120 }, // 极速分拣器
-  2014: { 1: 600, 2: 300, 3: 150 }, // 集装分拣器
-};
+/** 各类分拣器按长度（1/2/3 格）的速度，个/分钟（BWIKI「分拣器」词条，按未升级堆叠计算，game-rules 第 3 条）。
+ * 2011 至 2014 依次为普通、高速、极速、集装分拣器。 */
+export const SORTER_SPEED = tiers.SORTER_SPEED;
 
 // 分拣器自身的端口。工厂槽位和带子端的 -1 另写在 inputFromSlot / outputToSlot。
 // BlueprintUtils 按这两个口导出。建造时扫全部 16 口，FactorySystem.Import 读档只核对 0、1 口，
@@ -19,7 +17,7 @@ export function checkSorterPorts(s, err) {
   }
 }
 
-export const SORTER_HEADROOM = 1.15;
+export const SORTER_HEADROOM = headroom;
 
 /**
  * loads 是一台工厂（或一叠研究站）每分钟各种料和产物的量。只适用于上下各三个槽的工厂。

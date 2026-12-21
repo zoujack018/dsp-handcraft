@@ -1,5 +1,5 @@
 // 生产图：配方组（同一配方的一排工厂）+ 物品流。规划器只认这个结构。
-import { factory, recipe as recipeOf, item as itemOf, BYPRODUCT, STORE_COPY, realItem, plannable, latReach, latZone, labSide } from '../gamedata.js';
+import { factory, recipe as recipeOf, item as itemOf, BYPRODUCT, STORE_COPY, realItem, plannable, latReach, latZone, labSide, rowTight } from '../gamedata.js';
 
 const GROUP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** 工厂上下两侧里有槽位的列数少的那一侧（一般 3，对撞机 2） */
@@ -17,6 +17,47 @@ export function sideItemOf(f, r, u, flows) {
   return outs.length && outs.every((fl) => fl.to === 'OUT' && fl.itemId === u.itemId) ? u.itemId : null;
 }
 const ITEM_LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+// unitsOf 在均分点附近试的生产台数范围。单一消费组时，切点两侧各自能供满几台可以直接算。
+export const CUT_RADIUS = 4;
+function needsPlan(f, byId) {
+  if (f.consumers.length !== 1) return false;
+  const P = byId.get(f.producer).count;
+  const C = byId.get(f.consumers[0].to).count;
+  const d = f.rate / C;
+  const k = f.lanePlan.length;
+  const fed = (n, belts) => Math.floor((n * f.perFactory + belts * 1e-6) / d);
+  for (let j = 1; j < k; j++) {
+    const eq = j * (f.rate / k) / f.perFactory;
+    const hi = Math.min(P - 1, Math.ceil(eq) + CUT_RADIUS);
+    let n = Math.max(1, Math.floor(eq) - CUT_RADIUS);
+    while (n <= hi && fed(n, j) + fed(P - n, k - j) < C) n++;
+    if (n > hi) return true;
+  }
+  return false;
+}
+
+// 只在均分附近没有整台切点时换起排。共用工厂的物料一起换，避免同一组又被另一套切点打散。
+function markPlanCuts(items, byId) {
+  const adjacent = new Map();
+  const queue = new Set();
+  for (const f of items.values()) {
+    if (!f.lanePlan || !(f.rate > f.laneCap + 1e-6) || f.lanePlan.length !== Math.ceil(f.rate / f.laneCap - 1e-9)) continue;
+    for (const id of [f.producer, ...f.consumers.map(c => c.to)]) {
+      if (!adjacent.has(id)) adjacent.set(id, []);
+      adjacent.get(id).push(f);
+    }
+    if (needsPlan(f, byId)) queue.add(f);
+  }
+  for (const f of queue) {
+    f.planCuts = true;
+    for (const id of [f.producer, ...f.consumers.map(c => c.to)]) {
+      for (const other of adjacent.get(id)) {
+        if (other.laneCap === f.laneCap) queue.add(other);
+      }
+    }
+  }
+}
 
 /**
  * @param {ReturnType<import('../calc/calculator.js').calculate>} calc
@@ -100,6 +141,17 @@ export function buildGraph(calc) {
       sprayMode: u.spray?.mode ?? null, // 喷了增产剂时这道配方实际用增产还是加速；出蓝图照它写 acceleratorMode
     };
   });
+  // 跨线图的一块：格子够宽的行换紧的间距（gamedata.js 的 rowTight）。夹带的研究站多留的那一列要走带子，不换
+  let rowPhases = 0;
+  if (calc.rowSide)
+    for (const g of groups) {
+      const t = g.sideItem == null ? rowTight(g.factoryId, calc.rowSide) : null;
+      if (!t) continue;
+      const { from, ...geo } = t;
+      g.tight = { ...g, ...geo };
+      g.tightFrom = from;
+      rowPhases = Math.max(rowPhases, from);
+    }
   const byId = new Map(groups.map((g) => [g.id, g]));
 
   const items = new Map();
@@ -135,8 +187,14 @@ export function buildGraph(calc) {
     f.laneCap = cap;
     f.lanePlan = rows.map(b => [b.p, ...b.c]);
   }
-  return { groups, byId, items, target: calc.targetId };
+  if (calc.lanePlans?.length) markPlanCuts(items, byId);
+  return { groups, byId, items, target: calc.targetId, ...(calc.rowSide ? { rowSide: calc.rowSide, rowPhases, ...(calc.rowTower ? { rowTower: true } : null) } : null) };
 }
+
+/** 跨线图的一块里，从分割线那头数第 t 行的工厂用哪套间距（不是跨线图时就是组自己） */
+export const rowGeo = (graph, g, t) => (g.tight && (graph.rowSide === 'south' ? t >= g.tightFrom : t < g.tightFrom) ? g.tight : g);
+/** 第 r 行（自下而上）从分割线那头数是第几行：线北的块底边挨着线，线南的块顶边挨着线 */
+export const rowFromLine = (graph, r, R) => (graph.rowSide === 'south' ? R - 1 - r : r);
 
 /** 最长路径分层：原料层为 0，配方组的层 = 其输入生产者的最大层 + 1 */
 export function layers(graph) {

@@ -1,4 +1,6 @@
 // 游戏数据访问层：物品、配方、工厂。全部以 ID 为主键，名称只用于显示和输入。
+import buildings from '../data/BuildingBoxes.json' with { type: 'json' };
+import tiers from '../data/ProductionTiers.json' with { type: 'json' };
 import vanilla from '../data/Vanilla.json' with { type: 'json' };
 
 /** 蓝图头里写的游戏版本（出的蓝图都写这个；游戏数据照的是这一版） */
@@ -113,12 +115,7 @@ export const recipesProducing = (itemId) => PRODUCERS.get(itemId) || [];
  *   sprays 一个增产剂能喷多少个原料
  * 配方能增产（Proliferator 含 2）就按增产算，只能加速（Proliferator 1）就按加速算。数值是游戏里的标准值。
  */
-export const SPRAY_LEVELS = [
-  null,
-  { level: 1, item: 1141, name: '增产剂 Mk.I', extra: 0.125, speed: 0.25, sprays: 12 },
-  { level: 2, item: 1142, name: '增产剂 Mk.II', extra: 0.2, speed: 0.5, sprays: 24 },
-  { level: 3, item: 1143, name: '增产剂 Mk.III', extra: 0.25, speed: 1, sprays: 60 },
-];
+export const SPRAY_LEVELS = tiers.SPRAY_LEVELS;
 
 /**
  * 科技「集装分拣器改良」各级（下标 = 等级，0 是没研究）给集装分拣器（2014）的：
@@ -127,15 +124,7 @@ export const SPRAY_LEVELS = [
  *   both  双向运送（inserterBidirectional，默认 false）：6 级
  * 来源：BWIKI「集装分拣器改良」、游戏 0.10.35 的 GameHistoryData（game-rules 第 45 条）。
  */
-export const PILE_SORTER_TECH = [
-  { out: 1, in: 2, both: false },
-  { out: 2, in: 2, both: false },
-  { out: 2, in: 3, both: false },
-  { out: 3, in: 3, both: false },
-  { out: 3, in: 4, both: false },
-  { out: 4, in: 4, both: false },
-  { out: 4, in: 4, both: true },
-];
+export const PILE_SORTER_TECH = tiers.PILE_SORTER_TECH;
 
 /**
  * 工厂几何（单位：格；坐标以工厂中心所在格为原点，y 向上）。
@@ -157,11 +146,12 @@ export const PILE_SORTER_TECH = [
  * 同一块里相邻两台本体紧挨着。和别的块挨着（实测，game-rules 第 20、21 条）：化工厂两边紧挨熔炉、制造台都能放，块的两头不留空列；
  * 对撞机左右不对称（左边紧挨制造台不行），块左边空 1 列（center 5，块宽 9n + 1）、右边直接挨下一块。
  */
+const colliders = buildings.FACTORY_COLLIDERS;
 const SLOTS_3x3 = { bottom: { 1: 6, 0: 7, [-1]: 8 }, top: { [-1]: 0, 0: 1, 1: 2 } };
 const BOX3 = { bodyWidth: 3, bodyBelow: 1, bodyAbove: 1, edgeBelow: 1, edgeAbove: 1, edgeShiftBelow: 0, trailing: 0, slots: SLOTS_3x3 };
 const FACTORY_GEOMETRY = {
-  smelter: { ...BOX3, pitch: 3, center: 1, collider: [2.4, 2.4], supported: true },
-  assembler: { ...BOX3, pitch: 4, center: 2, collider: [3.2, 3.2], supported: true },
+  smelter: { ...BOX3, pitch: 3, center: 1, ...colliders.smelter, supported: true },
+  assembler: { ...BOX3, pitch: 4, center: 2, ...colliders.assembler, supported: true },
   // 化工厂：antian 的模板 area [4,2]、inserterBorder 上 2 下 1；槽位 上排左到右 0 1 2 7，下排 6 5 4 3
   chemical: {
     pitch: 7,
@@ -175,8 +165,7 @@ const FACTORY_GEOMETRY = {
     edgeShiftBelow: 0.284,
     slots: { bottom: { [-1]: 6, 0: 5, 1: 4 }, top: { [-1]: 0, 0: 1, 1: 2 } },
     // 碰撞体宽 6~6.8（实测隔 7 能放、隔 6 撞；两边紧挨制造台能放，3.4 + 1.6 ≤ 5），取 6.8；上下就是本体那 4 行（站紧贴它下沿能放）
-    collider: [6.8, 4],
-    colliderShift: [0, 0.5],
+    ...colliders.chemical,
     supported: true,
   },
   // 原油精炼厂（实测，game-rules 第 32 条）：两台中心隔 3 并排能放；北边没有口，只接下侧那条通道（长 1 的分拣器接中心下 4 格的带）。
@@ -193,8 +182,7 @@ const FACTORY_GEOMETRY = {
     edgeShiftBelow: 0,
     slots: { bottom: { [-1]: 6, 0: 7, 1: 8 }, top: {} },
     slotPos: { 6: [-0.782, -2.866], 7: [0, -2.862], 8: [0.782, -2.866], 0: [0.88, -0.799], 1: [0.887, -0.004], 2: [0.895, 0.791], 3: [-0.895, 0.791], 4: [-0.887, -0.004], 5: [-0.88, -0.799] },
-    collider: [2.8, 5.6],
-    colliderShift: [0, -0.4],
+    ...colliders.refinery,
     supported: true,
   },
   // 微型粒子对撞机：Buildings.json area [5, 2.5]、inserterBorder 上 2 下 2。间距 9、碰撞体按 9×5、中心往左 0.3 格
@@ -215,8 +203,7 @@ const FACTORY_GEOMETRY = {
     slots: { bottom: { [-2]: 7, [-1]: 8 }, top: { [-2]: 1, [-1]: 0 } },
     // 左侧 3/4/5 号规划器不用（排成行时左右是邻居），列出来给独立检查认手搓的蓝图
     slotPos: { 0: [-0.803, 1.828], 1: [-1.605, 1.827], 2: [-2.407, 1.826], 6: [-2.401, -1.831], 7: [-1.6, -1.83], 8: [-0.8, -1.829], 3: [-3.849, 0.789], 4: [-3.847, -0.006], 5: [-3.844, -0.801] },
-    collider: [9, 5],
-    colliderShift: [-0.3, 0],
+    ...colliders.collider,
     supported: true,
   },
   // 研究站：Buildings.json area [3,3,3]、inserterBorder 上 2 下 2；碰撞体约 4.5×4.5（占地 20.25 开方）。
@@ -239,7 +226,7 @@ const FACTORY_GEOMETRY = {
       ...{ 0: [0.803, 1.828], 1: [0, 1.829], 2: [-0.803, 1.828], 6: [-0.8, -1.829], 7: [0, -1.829], 8: [0.8, -1.829] },
       ...{ 3: [-1.844, 0.794], 4: [-1.843, 0], 5: [-1.842, -0.796], 9: [1.842, -0.796], 10: [1.843, 0], 11: [1.844, 0.794] }, // 左右两侧只有夹带用（LAB_GAP）
     },
-    collider: [4.5, 4.5],
+    ...colliders.lab,
     levelZ: 3,
     supported: true,
   },
@@ -276,7 +263,7 @@ export function labSide(zone) {
  * 研究站、熔炉、制造台的高级款实测和基础款一样大，不用覆盖。
  */
 const GEOMETRY_BY_ID = {
-  2317: { pitch: 8, center: 4, trailing: 1, bodyWidth: 9, collider: [8, 4] },
+  2317: { pitch: 8, center: 4, trailing: 1, bodyWidth: 9, ...colliders.quantum },
 };
 /**
  * 高纬度版的化工厂、量子化工厂、原油精炼厂。网页默认用赤道那套，左栏「化工厂、精炼厂高纬度间距展开」打开才用这套；
@@ -361,6 +348,106 @@ export function latReach(id, zone) {
   if (!r) return null;
   const e = latZone(zone).ew;
   return { latL: r.west / e, latR: r.east / e };
+}
+/**
+ * 跨 46.8° 线的图贴下去吸在线上，每一行在哪个纬度是定的，同一行里两台同种工厂挨多近按那一行的格宽算，不用按整条带最窄的那行
+ * （用户 2026/12/14 贴了两张跨区图：「原油精炼工厂在中纬度可以紧一点;高纬度的制造台也可以紧一点」）。
+ * 线南那块（side 'south'，800 格那条带）越往南格子越宽，线北那块（'north'，600 格）越挨着线越宽。每种工厂：
+ *   排紧时换的几何；from 从线那头数第几行工厂起（线北是到第几行为止，不含）照紧的排，只是先估个样，
+ *   真能不能用等通道高定了看工厂中心离线几行（rowFits），不行的那一行放回原来的间距（plan/route.js）。
+ * 几行是量的：22 张跨区图里线南第 1 行工厂中心离线 8~16 格、第 2 行 12~24、第 5 行 26~35，线北第 1 行 7~13、第 2 行 14~19。
+ * 量子化工厂只确认过隔 8（game-rules 第 23、35 条），不排紧
+ */
+const ROW_TIGHT = {
+  south: {
+    refinery: { from: 2, geo: { pitch: 3, center: 1, trailing: 0, bodyWidth: 3 } },
+    chemical: { from: 2, geo: { pitch: 7, center: 3, trailing: 0, bodyWidth: 7 } },
+    collider: { from: 1, geo: { pitch: 9, center: 6, trailing: 3, bodyWidth: 11 } },
+    lab: { from: 1, geo: { pitch: 5 } },
+    assembler: { from: 5, geo: { pitch: 3, center: 1 } },
+  },
+  north: {
+    refinery: { from: 9, geo: { pitch: 3 } },
+    chemical: { from: 9, geo: { pitch: 7 } },
+    assembler: { from: 2, geo: { pitch: 3, center: 1 } },
+  },
+};
+/** 排紧时两台的建造盒至少留几米：按代码算没有余量，供电设施的实测比算的早 2 厘米撞（POLE_PAD） */
+export const ROW_PAD_M = 0.02;
+/** 46.8° 线两边的纬度带 */
+const LINE_BANDS = { south: 1, north: 2 };
+/** 跨线图里离线第 k 行（挨着线那行是 0）的纬度（弧度）。游戏把建筑落在 0.36° 的整数倍上（PlanetGrid.SnapTo），第 n 行就在 n × 0.36°，线南挨线那行正好 46.8° */
+function rowLat(side, k) {
+  const b = LAT_BANDS[LINE_BANDS[side]];
+  return (side === 'south' ? b.hi - k : b.lo + k) * ROW_RAD;
+}
+/** 跨线图里离线第 k 行往北再 dy 格处的东西向格宽（赤道的几倍） */
+const rowEw = (side, k, dy = 0) => (Math.cos(rowLat(side, k) + dy * ROW_RAD) * 1000) / LAT_BANDS[LINE_BANDS[side]].cells;
+/** 建筑底座离星球中心几米（同 emit/check.js 的 SPHERE_R） */
+const BASE_R = 200.2;
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/**
+ * 一座建筑的建造盒（GAME_BOXES 那样的盒，x、y 是格，z 是米）放到球面上：建筑在纬度 lat、经度 lon（弧度），底座再抬 z 米。
+ * 返回每个盒的中心、三条轴（东、北、上，按这座建筑自己所在的经纬度）、各轴半长，都是米
+ */
+export function boxesAt(boxes, lat, lon, z = 0) {
+  const up = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+  const east = [-Math.sin(lon), Math.cos(lon), 0];
+  const north = cross3(up, east);
+  return boxes.map((b) => {
+    const at = [((b.x0 + b.x1) / 2) * CELL_M, ((b.y0 + b.y1) / 2) * CELL_M, BASE_R + z + (b.z0 + b.z1) / 2];
+    return {
+      o: [0, 1, 2].map((i) => east[i] * at[0] + north[i] * at[1] + up[i] * at[2]),
+      axes: [east, north, up],
+      half: [((b.x1 - b.x0) / 2) * CELL_M, ((b.y1 - b.y0) / 2) * CELL_M, (b.z1 - b.z0) / 2],
+    };
+  });
+}
+/** boxesAt 的两个盒隔开几米（分离轴：15 条轴里最大的间隔，负的是叠在一起）：游戏贴图按建造盒三维相交判（game-rules 第 35 条） */
+export function boxGap(A, B) {
+  const d = [B.o[0] - A.o[0], B.o[1] - A.o[1], B.o[2] - A.o[2]];
+  const gapOn = (x) => Math.abs(dot3(d, x)) - A.half.reduce((m, h, i) => m + h * Math.abs(dot3(A.axes[i], x)), 0) - B.half.reduce((m, h, i) => m + h * Math.abs(dot3(B.axes[i], x)), 0);
+  let best = -Infinity;
+  for (const x of [...A.axes, ...B.axes]) best = Math.max(best, gapOn(x));
+  for (const a of A.axes)
+    for (const b of B.axes) {
+      const c = cross3(a, b);
+      const l = Math.hypot(c[0], c[1], c[2]);
+      if (l > 1e-6) best = Math.max(best, gapOn([c[0] / l, c[1] / l, c[2] / l]));
+    }
+  return best;
+}
+/**
+ * 跨线图里中心离线第 k 行的同一行上，左边一台 a、右边一台 b 中心隔 pitch 格放不放得下：两台（朝向 0）的建造盒放到球面上，
+ * 隔开至少 ROW_PAD_M 米。和独立检查（emit/latitude.js 的 placedClashes）是同一个判法
+ */
+export function rowFits(a, b, pitch, side, k) {
+  const lat = rowLat(side, k);
+  const A = boxesAt(GAME_BOXES.get(a), lat, 0);
+  const B = boxesAt(GAME_BOXES.get(b), lat, (pitch * 2 * Math.PI) / LAT_BANDS[LINE_BANDS[side]].cells);
+  return A.every((p) => B.every((q) => boxGap(p, q) >= ROW_PAD_M));
+}
+/**
+ * 跨线图一块里这种工厂排紧的几何（ROW_TIGHT）：{ from, pitch, center, …, kmin, kmax }，kmin~kmax 是中心离线几行以内能用，latL / latR 是那一段最窄处
+ * 往西、往东占几格（同 latReach）。没有紧的排法返回 null
+ */
+export function rowTight(id, side) {
+  if (id === 2317) return null;
+  const t = ROW_TIGHT[side]?.[FACTORY_KIND[id]];
+  if (!t) return null;
+  const n = LAT_BANDS[LINE_BANDS[side]].hi - LAT_BANDS[LINE_BANDS[side]].lo + 1;
+  let kmin = Infinity;
+  let kmax = -Infinity;
+  for (let k = 0; k < n; k++)
+    if (rowFits(id, id, t.geo.pitch, side, k)) {
+      kmin = Math.min(kmin, k);
+      kmax = k;
+    }
+  if (kmax < 0) return null;
+  const e = rowEw(side, side === 'south' ? kmin : kmax, Math.max(...GAME_BOXES.get(id).map((b) => b.y1)));
+  const r = gameReach(id);
+  return { ...t.geo, from: t.from, kmin, kmax, latL: r.west / e, latR: r.east / e };
 }
 /** 这台工厂有没有高纬度版（化工厂、量子化工厂、原油精炼厂） */
 export const hasHighLatitude = (id) => id in GEOMETRY_HIGH_LATITUDE;
@@ -543,6 +630,11 @@ export function crossBands(keys) {
   };
   return { line: +(LAT_BANDS[s].hi * 0.36).toFixed(1), south: band(s, ks[0]), north: band(n, ks[1]), southKey: ks[0], northKey: ks[1] };
 }
+/**
+ * 跨 46.8° 线的图里线南（'south'）、线北（'north'）那一块所在的带，同 crossBands 的，多一个 exact：线南的块顶边挨着线、线北的底边挨着线，
+ * 每一行在哪个纬度是定的，独立检查按各行真实的位置查碰撞（emit/check.js），不按整条带最窄的格
+ */
+export const lineZone = (side) => ({ ...crossBands(['mid', 'high'])[side], exact: side });
 /** 一条带里东西向最宽的格（赤道的几倍）：南沿（第 lo − 1 行的北沿）那里，跨赤道的那条最宽的是赤道，1 */
 const bandWidest = (b) => (b.lo <= 0 && b.hi >= 0 ? 1 : (Math.cos((b.lo - 1) * ROW_RAD) * 1000) / b.cells);
 /**
@@ -570,41 +662,12 @@ export function widestEW(zone, rows) {
  * 没有余量；传送带按带子位置往上 0.2 m、半径 0.23 m 的球查（BELT_BALL）；分拣器只和分拣器互撞（这里不列）。
  * 纬度检查（emit/latitude.js）拿它按纬度区最窄的格把东西向压窄了查
  */
-const box = (x0, x1, y0, y1, z0, z1) => ({ x0, x1, y0, y1, z0, z1 });
-const SMELTER_BOX = [box(-1.154, 1.154, -1.154, 1.154, -0.5, 3.7)];
-const ASSEMBLER_BOX = [box(-1.52, 1.52, -1.52, 1.52, -0.32, 4.68)];
-const CHEM_BOX = [box(-3.183, -0.796, -1.226, 1.194, 0, 6.6), box(-2.268, 3.303, -1.273, 2.228, 0, 3.6), box(1.989, 3.422, -0.533, 1.456, 0, 3)];
-const LAB_BOX = [box(-2.228, 2.228, -2.228, 2.228, 0.1, 3.9)];
-const STATION_BOX = [box(-3.183, 3.183, -2.188, 2.188, 0, 26), box(-2.188, 2.188, -3.183, 3.183, 0, 26)];
-export const GAME_BOXES = new Map([
-  ...[2302, 2315, 2319].map((id) => [id, SMELTER_BOX]),
-  ...[2303, 2304, 2305, 2318].map((id) => [id, ASSEMBLER_BOX]),
-  [2309, CHEM_BOX],
-  [2317, CHEM_BOX],
-  [2308, [box(-1.389, 1.401, -3.104, 2.626, -0.55, 10.35)]],
-  [2310, [box(-4.655, 3.541, -2.4, 2.311, 1.37, 13.03), box(-4.138, 3.502, -2.212, 2.212, 0, 2)]],
-  [2901, LAB_BOX],
-  [2902, LAB_BOX],
-  [2103, STATION_BOX],
-  [2104, STATION_BOX],
-  [2212, [box(-2.746, 2.746, -2.746, 2.746, 6, 7), box(-1.05, 1.068, -1.194, 1.194, 0, 6)]],
-  [2201, [box(-0.239, 0.239, -0.239, 0.239, 0, 5.8)]],
-  [2204, [box(-2.109, 1.154, -3.104, 3.502, -0.5, 3.5)]],
-  [2313, [box(-0.279, 0.279, -1.273, 1.512, 0, 0.9), box(-0.279, 0.279, -1.273, 0.318, 0, 2.5)]],
-  // 骑带附件和信标。流速监测器的长边顺着传送带，见 game-rules 第 44 条。
-  [2030, [box(-0.3581, 0.3581, -0.4377, 0.4377, 0.025, 1.175)]],
-  [2401, [box(-0.199, 0.199, -0.199, 0.199, 0, 3)]],
-  [2314, [box(-1.7906, 1.7906, -1.7906, 1.7906, 0, 9)]],
-  [2208, [box(-3.7403, 3.7403, -2.1487, 2.1487, 4.5, 5.5), box(-2.1487, 2.1487, -3.7403, 3.7403, 4.5, 5.5), box(-2.3277, 2.3277, -1.8701, 1.8701, 0, 10)]],
-  [2209, [box(-4.6554, 4.6554, -4.6554, 4.6554, 5.605, 9.715), box(-3.1036, 3.1036, -3.1036, 3.1036, 0, 10.6)]],
-  [2040, [box(-0.398, 0.398, -0.139, 1.094, 0, 2.52), box(-0.398, 0.398, -1.154, 1.154, 0, 1)]],
-  [2101, [box(-1.194, 1.194, -1.194, 1.194, 0.1, 2.5)]],
-  [2102, [box(-2.328, 2.328, -1.552, 1.552, -0.15, 3.75)]],
-  [2106, [box(-1.791, 1.791, -1.194, 1.194, 0, 3.93), box(-1.791, 1.791, -1.791, 1.791, 0, 1.4)]],
-  [2107, [box(-1.233, 1.233, -1.313, 1.313, 0.15, 2.05)]],
-  // 四向分流器（模型 38，我们出图都写这个）：十字，臂长 0.947 格、臂宽 0.995 格，离地 0~2.3 m（game-rules 第 48、66 条；同 src/launch/check.js 的 BOXES[2020]）
-  [2020, [box(-0.4974, 0.4974, -0.947, 0.947, 0, 2.3), box(-0.947, 0.947, -0.4974, 0.4974, 0, 2.3)]],
-]);
+// 同一模型组共用盒数组。每行的 ID 按登记顺序展开，不能按数字键排序。出处见 data/BuildingBoxes.md。
+export const GAME_BOXES = new Map();
+for (const [ids, coords] of buildings.GAME_BOXES) {
+  const boxes = coords.map(([x0, x1, y0, y1, z0, z1]) => ({ x0, x1, y0, y1, z0, z1 }));
+  for (const id of ids) GAME_BOXES.set(id, boxes);
+}
 /** 传送带的碰撞球：带子位置往上 lift m、半径 r m（游戏代码，game-rules 第 35、38 条） */
 export const BELT_BALL = { lift: 0.2, r: 0.23 };
 /** 两座站中心偏 (dx, dy) 格（dx 东西）按最窄格宽折算后的格数，和 STATION_GAP 比（规划器、拼接用） */
@@ -649,7 +712,7 @@ export const stationEwRatio = (ew) => (ew && ew < STATION_EW_RATIO ? ew : STATIO
  * 判物流站和工厂碰撞时站身的半宽（格）。站身占 7×7，但制造台本体紧贴站身（中心隔 5）实测能放，
  * 而制造台碰撞体确实大于 3 格（两台隔 3 撞，按 3.2 算），按 3.5 + 1.6 > 5 会误报，所以站这边取 3.4。
  */
-export const STATION_HALF = 3.4;
+export const STATION_HALF = buildings.STATION_HALF;
 /**
  * 卫星配电站占 3×3，紧挨着制造台、熔炉放（中心隔 3，本体之间不留缝）实测可以（game-rules 第 17、19 条）。
  * 供电设施之间另有最小间距（实测，game-rules 第 19~21 条）：两座配电站中心隔 3~5 撞、隔 6 能放（东西向见 SUBSTATION_EW），
@@ -815,8 +878,8 @@ export const TANK_PORT = { 0: [0, 1.11], 1: [1.15, 0], 2: [0, -1.11], 3: [-1.15,
  * 蓝图里模型号写 0 或写错，游戏贴图生成预览时崩（BlueprintUtils.InitBuildPreviewByBPData 报 NullReferenceException，用户 12/05 实测）。
  * 四向分流器有三种样子（38、39、40），别的都是一种；出蓝图用第一个，独立检查认这几个
  */
-export const EXTRA_MODELS = { 2030: [208], 2212: [68], 2040: [257], 2401: [664], 2107: [371], 2106: [121], 2102: [52], 2204: [54], 2314: [119], 2020: [38, 39, 40] };
-export const STORE_BODY = { 2101: { w: 2.4, h: 2.4, lift: 2, cap: 30 }, 2102: { w: 4.4, h: 2.4, lift: 3, cap: 60 }, 2106: { w: 3.5, h: 3.5, lift: 3 } };
+export const EXTRA_MODELS = buildings.EXTRA_MODELS;
+export const STORE_BODY = buildings.STORE_BODY;
 export const DISTRIBUTOR_LIFT = { 2101: 1.875, 2102: 2.981 };
 /** 液体（同一份物品表的 IsFluid） */
 export const FLUIDS = new Set([1000, 1007, 1114, 1116, 1120, 1121]); // 水、原油、精炼油、硫酸、氢、重氢
@@ -852,37 +915,23 @@ export function recipeChoices(itemId) {
   const def = all.find((r) => r.outputs.length === 1) ?? all[0] ?? null; // 没有单产物配方时（反物质），带副产物的就是默认
   return def ? [def, ...all.filter((r) => r !== def)] : [];
 }
-export const BELT_IDS = { 1: 2001, 2: 2002, 3: 2003 };
+export const BELT_IDS = tiers.BELT_IDS;
 /** 单层（不堆叠）传送带运力，个/秒 */
-export const BELT_SPEED = { 1: 6, 2: 12, 3: 30 };
+export const BELT_SPEED = tiers.BELT_SPEED;
 
 /**
  * 建筑碰撞框（朝北、yaw 0 时）：宽、高、中心相对建筑位置的偏移。工厂取 factory() 的 collider，物流站 7×7，储物仓、储液罐取 STORE_BODY，
  * 卫星配电站 3×3；火力发电厂是验证合集 R 组实测的 6.5 × 3.5（朝东量的，game-rules 第 27、28 条；框往上挪半格是推断）。
- * 暂时没有调用方，留给以后统一碰撞框用
+ * 其余建筑的依据见 data/BuildingBoxes.md。
  */
 export const BUILDING_BODY = new Map([
-  ...[2302, 2315, 2319, 2303, 2304, 2305, 2318, 2309, 2317, 2901, 2902, 2310].map((id) => {
+  ...buildings.BUILDING_BODY.factories.map((id) => {
     const f = factory(id);
     return [id, { w: f.collider[0], h: f.collider[1], sx: f.colliderShift?.[0] ?? 0, sy: f.colliderShift?.[1] ?? 0 }];
   }),
-  ...[2103, 2104].map((id) => [id, { w: 2 * STATION_HALF, h: 2 * STATION_HALF, sx: 0, sy: 0 }]),
+  ...buildings.BUILDING_BODY.stations.map((id) => [id, { w: 2 * STATION_HALF, h: 2 * STATION_HALF, sx: 0, sy: 0 }]),
   ...Object.entries(STORE_BODY).map(([id, b]) => [Number(id), { w: b.w, h: b.h, sx: 0, sy: 0 }]),
-  [2212, { w: 3, h: 3, sx: 0, sy: 0 }],
-  [2204, { w: 3.5, h: 6.5, sx: -0.5, sy: 0 }],
-  [2311, { w: 4.34, h: 4.34, sx: 0, sy: 0 }], // 电磁轨道弹射器（弹射器阵列，src/launch）：建造盒 4.34 格见方
-  [2312, { w: 11.94, h: 9.07, sx: 0, sy: 1.43 }], // 垂直发射井：正面两角之间 11.94 宽，朝向 0 时北到 +5.97、南到 −3.10（out/colliders 模型 74）
-  [2208, { w: 7.48, h: 7.48, sx: 0, sy: 0 }], // 射线接收站：盘面十字的外接方（out/colliders 模型 73）
-  [2209, { w: 9.31, h: 9.31, sx: 0, sy: 0 }], // 能量枢纽：顶上 9.31 格见方（out/colliders 模型 45）
-  [2205, { w: 2.79, h: 2.79, sx: 0, sy: 0 }], // 太阳能板（模型 55）
-  [2211, { w: 3.5, h: 6.5, sx: -0.5, sy: 0 }], // 微型聚变发电站：建造盒和火力发电厂一样（out/colliders 模型 118、54）
-  [2210, { w: 6.84, h: 6.84, sx: 0, sy: 0 }], // 人造恒星：离地 2.5 m 起的十字的外接方（out/colliders 模型 56）
-  // 五种炮（炮阵，src/launch/turret.js 的 TURRETS）：建造盒的外接框
-  [3001, { w: 3.1, h: 3.1, sx: 0, sy: 0 }],
-  [3002, { w: 4.3, h: 4.3, sx: 0, sy: 0.2 }],
-  [3003, { w: 6.13, h: 6.72, sx: 0, sy: -0.5 }],
-  [3004, { w: 9.55, h: 9.55, sx: 0, sy: 0 }],
-  [3005, { w: 5.17, h: 5.17, sx: 0, sy: 0 }],
+  ...buildings.BUILDING_BODY.fixed,
 ]);
 /** 建筑 id 摆在 (x, y)、朝向 yaw 时碰撞框盖住中心的格子，逐个交给 put(gx, gy)；不认识的建筑不算 */
 export function bodyCells(id, x, y, yaw, put) {

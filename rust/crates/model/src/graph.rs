@@ -122,6 +122,8 @@ record! {
         /// 预检可行的各带分配。每行先记生产台数，再按消费者顺序记用料台数。
         lane_cap: Option<f64> = opt "laneCap",
         lane_plan: Option<Vec<Vec<f64>>> = opt "lanePlan",
+        /// 共用工厂的分带在均分附近凑不齐，起排沿用预检切点（graph.js）。
+        plan_cuts: Option<bool> = opt "planCuts",
     }
 }
 

@@ -218,6 +218,7 @@ function graphHandle(I, graph) {
 
 /** 在 Rust 里跑一份活（kind 'search' | 'cands' | 'optimize'）。跑不了返回 undefined（已经记成退回） */
 function run(kind, graph, task) {
+  if (graph.rowSide) return fallback('rows', '跨线图的一块各行间距不一样（graph.rowSide），Rust 版没移');
   const I = instance();
   if (!I) return fallback('load', loadError?.message ?? '没有实例');
   let h;
@@ -281,6 +282,11 @@ function failed(e, reason) {
   return fallback(reason, msg);
 }
 
+// 全喷主干接力（place.js 的 relayStarts）：接力起排的候选要在 JS 里打 sprayRelay 标记，收尾前按它复核（index.js 的 finishSearch）；
+// Rust 版读热启动只取行、块、站位，不打标记，交回的图就漏了复核、和 JS 出的不一样。所以带接力起点的这段搜索照 JS 跑
+const relayed = (o) => Array.isArray(o?.masterWarms) && o.masterWarms.some((w) => w?.sprayRelay);
+const RELAY_NOTE = '全喷主干接力的候选要在 JS 里打标记、收尾前复核，这段搜索照 JS 跑';
+
 /**
  * 帮手线程的一份活（tasks.js 的 runTask，kind 'search' | 'cands'）。开关关着、或者这份活 Rust 跑不了（要实时预览的快照、出错）时
  * 返回 undefined，调用方照 JS 跑。graph 是这个线程里这份活的图（tasks.js 的 graphOf）
@@ -289,6 +295,7 @@ export function rustTask(task, graph) {
   if (mode !== 'rust') return undefined;
   if (task.kind === 'search') {
     if (task.options?.snapshotMs > 0) return fallback('snapshot', '实时预览要每隔一会儿的快照，Rust 版出不了');
+    if (relayed(task.options)) return fallback('relay', RELAY_NOTE);
     return run('search', graph, { kind: 'search', options: task.options, rounds: task.rounds });
   }
   if (task.kind === 'cands') return run('cands', graph, { kind: 'cands', options: task.options, part: task.part, parts: task.parts });
@@ -299,6 +306,7 @@ export function rustTask(task, graph) {
 export function rustOptimize(graph, options) {
   if (mode !== 'rust') return undefined;
   if (options?.snapshotMs > 0) return fallback('snapshot', '实时预览要每隔一会儿的快照，Rust 版出不了');
+  if (relayed(options)) return fallback('relay', RELAY_NOTE);
   // 工作量的账（routeOptions.workStats）：单线程驱动在搜索前后读这个线程 JS 的计数器（work.js），Rust 跑的不进账
   if (options?.routeOptions?.workStats === true) return fallback('work', '记工作量的账（routeOptions.workStats）的搜索照 JS 跑');
   return run('optimize', graph, { kind: 'optimize', options });

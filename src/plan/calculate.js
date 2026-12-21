@@ -32,7 +32,7 @@ function fitSorters(calc, u, f, r, speed) {
     else lo = mid;
   }
   (calc.sorterFit ??= []).push({ unit: u.id, item: u.item, from: u.count, to: hi });
-  u.spare = hi - u.count;
+  // spare 只累计分带补机。分拣器要求的台数是分带的起点，实际轨距不够时的重排也一样。
   u.count = hi;
 }
 
@@ -88,7 +88,7 @@ export function spreadSorterLoad(calc, slow) {
     if (!failed.has(u.id) && !(adjacent.has(u.id) && calc.flows.some(f =>
       (f.from === u.id || f.to === u.id) && f.rate * DEFAULTS.headroom > u.count * SORTER_SPEED[2014][2]))) return u;
     sorterFit.push({ unit: u.id, item: u.item, from: u.count, to: u.count + 1 });
-    return { ...u, count: u.count + 1, spare: (u.spare ?? 0) + 1 };
+    return { ...u, count: u.count + 1 };
   });
   if (sorterFit.length === (calc.sorterFit?.length ?? 0)) return null;
   return { ...calc, units, sorterFit, lanePlans: undefined };

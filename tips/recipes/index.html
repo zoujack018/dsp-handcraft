@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>戴森球计划配方和产量：机器每分钟出多少、要放几台、分馏塔</title>
+<title>戴森球计划配方与产量 · 每台机器的产量和设备台数怎么算？</title>
 <link rel="icon" href="../../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
-<meta name="description" content="一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。">
+<meta name="description" content="根据配方时间和设备速度，算出一台机器每分钟能做多少，再按目标产量算需要几台。还可以查采矿机的采矿速度、分馏塔的重氢产量和研究站的速度。">
 <link rel="canonical" href="https://dspbp.com/tips/recipes/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/tips/recipes/">
 <link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/tips/recipes/">
@@ -14,8 +14,8 @@
 <link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/tips/recipes/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="戴森球计划蓝图生成器">
-<meta property="og:title" content="戴森球计划配方和产量：机器每分钟出多少、要放几台、分馏塔">
-<meta property="og:description" content="一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。">
+<meta property="og:title" content="戴森球计划配方与产量 · 每台机器的产量和设备台数怎么算？">
+<meta property="og:description" content="根据配方时间和设备速度，算出一台机器每分钟能做多少，再按目标产量算需要几台。还可以查采矿机的采矿速度、分馏塔的重氢产量和研究站的速度。">
 <meta property="og:url" content="https://dspbp.com/tips/recipes/">
 <meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
 <meta property="og:image:type" content="image/webp">
@@ -245,6 +245,92 @@ main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid
 .cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
 @media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
 @media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+
+#tip-find:not([open]) { display: none; }
+#tip-open, #tip-find {
+  color: var(--text); background: var(--surface);
+  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
+  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--line-2); padding: 0;
+}
+#tip-open {
+  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
+  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
+  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
+}
+#tip-open svg { display: block; margin: auto; }
+#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+html:has(#tip-find[open]) { overflow: hidden; }
+#tip-open:has(+ dialog[open]) { visibility: hidden; }
+#tip-find {
+  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
+  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
+  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
+  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
+}
+#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
+.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
+#tip-search {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
+  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
+}
+#tip-search::placeholder { color: var(--text-2); opacity: 1; }
+#tip-search::-webkit-search-cancel-button { display: none; }
+#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
+#tip-clear svg { vertical-align: middle; }
+#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
+#tip-close span:last-child { display: none; }
+#tip-list {
+  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
+}
+#tip-list a {
+  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
+  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
+}
+#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
+#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
+#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
+#tip-list a[aria-selected="true"] mark { color: inherit; }
+#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
+@media (pointer: coarse) {
+  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
+  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
+}
+.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
+#tip-count:not(:empty) { padding: 9px 20px 11px; }
+#tip-count + span { padding-right: 20px; }
+#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
+#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
+#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
+@media (hover: hover) {
+  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
+  #tip-find button:hover { color: var(--text); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tip-open { transition: transform .18s ease, background-color .18s ease; }
+  #tip-find[open] { animation: tip-show .16s ease-out; }
+  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+}
+@media (max-width: 639px), (max-height: 500px) {
+  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
+  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
+  .tip-input { height: 56px; padding: 0 10px 0 15px; }
+  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
+  #tip-search { font-size: 18px; }
+  #tip-close span:first-child, #tip-count + span { display: none; }
+  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
+  #tip-list {
+    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
+    mask-image: linear-gradient(black calc(100% - 12px), transparent);
+  }
+  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
+  #tip-list img { grid-row: span 2; }
+  #tip-list a span:last-child { font-size: 12px; }
+  #tip-count:not(:empty) { padding: 7px 16px 9px; }
+  #tip-list a span:nth-child(2) { text-wrap: pretty; }
+}
 </style>
 <style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
   --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
@@ -284,7 +370,7 @@ main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid
     setTimeout(function () { a.classList.remove('is-going'); }, 15000);
   });
 })();</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"怎么算一台机器每分钟出多少？","acceptedAnswer":{"@type":"Answer","text":"先看配方：几秒出几个，换成每分钟。配方上写的时间是 1 倍速的。再乘机器的倍率：制造台 Mk.I 0.75、Mk.II 1、Mk.III 1.5、重组式 3；熔炉电弧 1、位面 2、负熵 3；化工厂 1、量子化工厂 2；研究站 1、自演化研究站 3。例：电路板 1 秒出 2 个，1 倍速每分钟 120 个。Mk.III 制造台每台每分钟 180 个，重组式 360 个。所有配方在各级机器上每台每分钟出多少，见配方速度表。"}},{"@type":"Question","name":"要每分钟多少个，该放几台？","acceptedAnswer":{"@type":"Answer","text":"用要的数量除以一台每分钟出的数，有余数就多放一台。例：要每分钟 360 个电路板，Mk.III 制造台每台 180 个，放 2 台。例：钢材 3 秒出 1 个，一台电弧熔炉每分钟 20 个、吃 60 个铁块，正好一台铁块熔炉供得上。整条线每一步要几台，用量产计算器一次算完。"}},{"@type":"Question","name":"采矿机每分钟采多少？","acceptedAnswer":{"@type":"Answer","text":"采矿机每条矿脉每分钟 30 个，大型采矿机 60 个，再乘采矿速度科技的加成。盖住几条就乘几。范围里只能有一种矿。出口堵了会慢慢停下。每采一个扣一点储量，一条矿脉采光就消失，盖到的条数少了才变慢。开局选无限资源就采不完。油井的基础出油速度跟剩余储量成正比，最低每秒 0.1 个。大型采矿机能在窗口里调开采速度，从 100% 往上调。调高了耗电按速度的平方涨：2 倍速约 4 倍电。「矿物利用」每级采矿速度加 10%，每采一个扣的储量再乘 0.94，不限级数。"}},{"@type":"Question","name":"怎么让研究快一点？","acceptedAnswer":{"@type":"Answer","text":"多放研究站，并保证供电满：电不够研究就按比例变慢，不到 10% 就停。升「研究速度」：每台研究站都变快，不多耗电，但矩阵耗得更快，矩阵产量要跟上。矩阵喷增产剂：研究量多 12.5%~25%，多出来的部分不耗矩阵。一叠研究站的矩阵都从最底下那台进，最底下的分拣器要够快。机甲自己也能研究，相当于多一台研究站，耗核心能量。研究时自演化研究站不比矩阵研究站快，还耗 4 倍电。它的 3 倍速只在造矩阵时有用。也能花元数据直接买科技，只能用别的星区地址的存档攒的元数据。买了以后，这个存档有 7 个成就拿不到（见「元数据和成就」一组）。「研究速度」每级让每台研究站每秒多 60 hash：开局 60，3 级 240，之后不限级数，每级再加 60。"}},{"@type":"Question","name":"一台研究站每分钟出几个矩阵？","acceptedAnswer":{"@type":"Answer","text":"每台研究站每分钟出几个：电磁矩阵：矩阵研究站 20，自演化研究站 60；能量矩阵：矩阵研究站 10，自演化研究站 30；结构矩阵：矩阵研究站 7.5，自演化研究站 22.5；信息矩阵：矩阵研究站 6，自演化研究站 18；引力矩阵：矩阵研究站 5，自演化研究站 15；宇宙矩阵：矩阵研究站 4，自演化研究站 12。原料喷 Mk.III 增产剂选加速，再翻一倍。"}},{"@type":"Question","name":"所有设备制造速度如何计算？","acceptedAnswer":{"@type":"Answer","text":"速度按 1 倍算，耗电是满负荷工作时的：电弧熔炉：速度 1 倍，耗电 0.36 MW；位面熔炉：速度 2 倍，耗电 1.44 MW；负熵熔炉：速度 3 倍，耗电 2.88 MW；制造台 Mk.I：速度 0.75 倍，耗电 0.27 MW；制造台 Mk.II：速度 1 倍，耗电 0.54 MW；制造台 Mk.III：速度 1.5 倍，耗电 1.08 MW；重组式制造台：速度 3 倍，耗电 2.7 MW；化工厂：速度 1 倍，耗电 0.72 MW；量子化工厂：速度 2 倍，耗电 2.16 MW；矩阵研究站：速度 1 倍，耗电 0.48 MW；自演化研究站：速度 3 倍，耗电 1.92 MW。一台负熵熔炉顶 3 台电弧熔炉，耗电却是 8 台的量。喷了增产剂更费电，加速、增产都一样：Mk.I 是 1.3 倍，Mk.II 1.7 倍，Mk.III 2.5 倍。负熵熔炉喷 Mk.III 每台 7.2 MW。"}},{"@type":"Question","name":"矿挖光了怎么办？","acceptedAnswer":{"@type":"Answer","text":"一个矿点采到 0 就消失，采矿机盖住的其他矿点照样采，全没了才停。设置里能选什么时候弹矿脉枯竭的警告。研究「矿物利用」：每次采矿扣得更少，采得也更快；升得够高就不再扣。离出生星系越远，矿越多。也可以去别的星系开矿，用星际物流运回来。开新档时资源倍率选「无限」就永远采不完。抽水站、轨道采集器本来就采不完，原油萃取站也不会抽干。"}},{"@type":"Question","name":"精炼油不够，氢却堵满了，怎么用重整精炼处理余氢？","acceptedAnswer":{"@type":"Answer","text":"一台原油精炼厂做「等离子精炼」，把精炼油和氢都送给另一台做「重整精炼」，再给第二台送煤矿。两台满速、不喷增产剂，每分钟用 30 个原油和 15 个煤矿，出 45 个精炼油，刚好用完这条线新产的氢。要清空储液罐里的氢，另开一台做重整精炼。先放入 2 个精炼油，持续送煤矿和存下的氢。用四向分流器把回到精炼厂的出口设为优先出口，别设过滤，让多出的精炼油从另一个出口送走。这样每用掉 1 个氢和 1 个煤矿，就净多 1 个精炼油。精炼油也要有人用，否则满了还会停。别用 X射线裂解消耗余氢。它每次用 2 个氢，却会产出 3 个。"}},{"@type":"Question","name":"用可燃冰做石墨烯，副产氢总堵线，送到哪儿用得快？","acceptedAnswer":{"@type":"Answer","text":"优先送去做卡西米尔晶体。不喷增产剂时，两种配方每做 1 个晶体，都要 2 个石墨烯和 12 个氢。用可燃冰做这 2 个石墨烯，只副产 1 个氢。每做 1 个晶体，还能消耗其他产线的 11 个氢。满速时，一台制造台 Mk.III 做晶体平均每分钟用 270 个氢，一台微型粒子对撞机做重氢用 240 个。把副产氢和外来的氢分两条带，接进同一个四向分流器。把副产氢那边设为优先进口，不够时再补外来的氢。晶体堆满了就不再耗氢。还有余氢时，先少从外面运氢，再看重氢产线能用掉多少。"}},{"@type":"Question","name":"做紫糖时，刺笋结晶和分形硅石各能省掉哪一步？","acceptedAnswer":{"@type":"Answer","text":"刺笋结晶能替掉碳纳米管用的石墨烯和钛块。分形硅石能替掉晶格硅用的高纯硅块。只有一种珍奇也能单独换。做 1 个粒子宽带，碳纳米管和晶格硅各要 2 个。碳纳米管：普通配方 化工厂用 3 个石墨烯和 1 个钛块，珍奇配方 化工厂用 6 个刺笋结晶；晶格硅：普通配方 熔炉用 2 个高纯硅块，珍奇配方 制造台用 1 个分形硅石。研究「高强度材料」解锁两种碳纳米管配方。用分形硅石做晶格硅要研究「粒子可控」，设备也要从熔炉换成制造台。把这两种零件和 1 个塑料送进制造台，做成 1 个粒子宽带。再配 2 个处理器，做 1 个信息矩阵（紫糖）。处理器里的微晶元件仍要高纯硅块。"}},{"@type":"Question","name":"一座分馏塔能出多少重氢？","acceptedAnswer":{"@type":"Answer","text":"分馏的概率看喷的增产剂：不喷：分馏概率 1%；喷 Mk.I：分馏概率 1.25%；喷 Mk.II：分馏概率 1.5%；喷 Mk.III：分馏概率 2%。一座塔流过的氢最多接近满叠的极速传送带，每分钟约 7200 个，所以喷 Mk.III 时一座塔每分钟约 144 个重氢。60 座塔的阵列约每分钟 8640 个，正好是 60 × 7200 × 2%。阵列里给喷涂机用的增产剂，物流站那一格要设成「需求」：设成「供应」的格子，物流运输机、星际物流运输船不往里送。分馏塔窗口最下面那行是这座塔建好以来累计的「产物数 / 处理总数」，就是它实际的转化率。"}},{"@type":"Question","name":"做重氢，分馏塔和微型粒子对撞机哪个更省氢、更省电？","acceptedAnswer":{"@type":"Answer","text":"分馏塔更省氢。每做 1 个重氢，分馏塔只用掉 1 个氢，微型粒子对撞机要用 2 个。把分馏塔流出的氢接回入口，就能反复用。用黄带，分馏塔每做 1 个重氢更费电，因为同样开一分钟，产量更低。氢不集装、不喷增产剂时，黄带、绿带、蓝带跑满，塔的工作功率都是 0.72 MW，每分钟都用 43.2 MJ。每个氢通过一次有 1% 的机会变成重氢。黄带每秒送 6 个氢，绿带送 12 个，蓝带送 30 个。蓝带的平均产量是黄带的 5 倍，所以每个重氢只用五分之一的电。以下都按供电充足、满带进料、出口畅通、不喷增产剂计算。产量取长期平均，耗电只算机器本身。单层满带时，一座分馏塔的耗电和产量传送带（黄带）：每个重氢 12 MJ，重氢 3.6 个/分；高速传送带（绿带）：每个重氢 6 MJ，重氢 7.2 个/分；极速传送带（蓝带）：每个重氢 2.4 MJ，重氢 18 个/分。一台微型粒子对撞机满速时每分钟做 120 个重氢，每个用 6 MJ。按同样的重氢产量算，黄带分馏用电是对撞机的两倍，绿带和它持平，蓝带省 60%。蓝带上把氢叠高，每个重氢又会更费电。分馏塔每秒处理超过 30 个氢后，功率就会随处理量增加。从一层叠到四层，产量变成 4 倍，功率却从 0.72 MW 升到 3.96 MW，变成 5.5 倍。极速传送带满带时，一座分馏塔的耗电和产量一层：每个重氢 2.4 MJ，重氢 18 个/分；二层：每个重氢 3 MJ，重氢 36 个/分；三层：每个重氢 3.2 MJ，重氢 54 个/分；四层：每个重氢 3.3 MJ，重氢 72 个/分。想省电，先让单层蓝带跑满。地方紧、想让同一座塔多出重氢，再把氢叠到四层。"}},{"@type":"Question","name":"有了轨道采集器，还值得自己分馏重氢吗？","acceptedAnswer":{"@type":"Answer","text":"只缺重氢，先从气态巨星运。采集量够用，就不用再拿工厂里的氢做重氢。轨道采集器里的氢存满了，重氢照样采。只运重氢就行，不必把氢也运回来。看清星球的产物。冰巨星出的是可燃冰和氢，采不到重氢。运来的重氢不够，或者工厂有余氢、下游又用得掉重氢，再开分馏塔。重氢堆满了，分馏塔也会停。"}},{"@type":"Question","name":"油井一直抽，多久产量减半？停抽会恢复吗？","acceptedAnswer":{"@type":"Answer","text":"资源倍率 1 倍、没升「矿物利用」、供电充足时，连续抽约 12 小时，出油速度就会减半。停抽后不再下降，也不会恢复。一口油井从每秒 1.6 个原油降到最低要多久刚开始：出油速度 1.6 个/秒；12 小时：出油速度 0.8 个/秒；24 小时：出油速度 0.4 个/秒；36 小时：出油速度 0.2 个/秒；48 小时：出油速度 0.1 个/秒。基础出油速度降到每秒 0.1 个就不再降，油井不会抽干。资源倍率选「无限」时，从一开始就不减产。有限资源下，打开正在工作的原油萃取站。「持续采集」那一行显示的是当前条件下的预计减半时间。"}},{"@type":"Question","name":"「矿物利用」让哪些采集建筑变快？","acceptedAnswer":{"@type":"Answer","text":"它每级让采集速度加 10%，每采一个扣的储量还更少。不只是采矿机：大型采矿机、原油萃取站、抽水站也一样，每级快 10%。轨道采集器也吃这个加成，而且每级涨得比 10% 多：采集器要用掉一部分采到的气体给自己供电，这一份不跟着涨，多采的全归你。采得越少的气态巨星，涨得越多。机甲手动采矿不吃这个加成，一直是开局的速度。开了黑雾的存档，每级黑雾掉落也多 4%。"}},{"@type":"Question","name":"通关一共要多少个矩阵？","acceptedAnswer":{"@type":"Answer","text":"只算「任务完成 !」和它在科技树上的所有前置科技，需要电磁矩阵 16650 个，能量 14050，结构 7750，信息 2750，引力 5500，宇宙 4000，一共约 5 万个。其中「任务完成 !」本身要 4000 个宇宙矩阵。自己生产矩阵和原料还要另点科技，比如「信息矩阵」和「高强度轻质结构」。路上最贵的三项：宇宙矩阵、狄拉克逆变机制、行星电离层利用，每项一共要 8000~10000 个矩阵。「科技」页签里研究站能研究的全点完（「戴森球应力系统」点满 6 级）：电磁 88810，能量 87850，结构 57120，信息 44350，引力 41100，宇宙 4000，一共约 32 万个。上面不算「升级」页签里的科技。矩阵喷了增产剂，多出来的研究量不耗矩阵：全喷 Mk.III 大约只要上面的八成。"}},{"@type":"Question","name":"「矿物利用」升到多少级，采矿才完全不扣储量？","acceptedAnswer":{"@type":"Answer","text":"390 级。有限资源的存档里，升到这一级后，采矿机和大型采矿机采出矿石不再扣矿脉储量。不用为了继续开矿等到 390 级。此前每升一级，矿石消耗就比上一级少 6%，同一片矿能用得越来越久。消耗率显示为零，还不等于真的不扣矿；界面会先把很小的数显示成零。开新档时选「无限资源」，从一开始就不扣储量，不用等这项科技。已经挖没的矿点不会因为升级长回来。"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"怎么算一台机器每分钟出多少？","acceptedAnswer":{"@type":"Answer","text":"先看配方：几秒出几个，换成每分钟。配方上写的时间是 1 倍速的。再乘机器的倍率：制造台 Mk.I 0.75、Mk.II 1、Mk.III 1.5、重组式 3；熔炉电弧 1、位面 2、负熵 3；化工厂 1、量子化工厂 2；研究站 1、自演化研究站 3。例：电路板 1 秒出 2 个，1 倍速每分钟 120 个。Mk.III 制造台每台每分钟 180 个，重组式 360 个。所有配方在各级机器上每台每分钟出多少，见配方速度表。"}},{"@type":"Question","name":"知道每分钟要生产多少，怎么算需要几台设备？","acceptedAnswer":{"@type":"Answer","text":"用目标产量除以一台设备每分钟的产量，算出来不是整数就向上取整。例：要每分钟 360 个电路板，Mk.III 制造台每台 180 个，放 2 台。例：钢材 3 秒出 1 个，一台电弧熔炉每分钟 20 个、吃 60 个铁块，正好一台铁块熔炉供得上。整条线每一步要几台，用量产计算器一次算完。"}},{"@type":"Question","name":"采矿机每分钟采多少？","acceptedAnswer":{"@type":"Answer","text":"采矿机每条矿脉每分钟 30 个，大型采矿机 60 个，再乘采矿速度科技的加成。盖住几条就乘几。范围里只能有一种矿。出口堵了会慢慢停下。每采一个扣一点储量，一条矿脉采光就消失，盖到的条数少了才变慢。开局选无限资源就采不完。油井的基础出油速度跟剩余储量成正比，最低每秒 0.1 个。大型采矿机能在窗口里调开采速度，从 100% 往上调。调高了耗电按速度的平方涨：2 倍速约 4 倍电。「矿物利用」每级采矿速度加 10%，每采一个扣的储量再乘 0.94，不限级数。"}},{"@type":"Question","name":"怎么让研究快一点？","acceptedAnswer":{"@type":"Answer","text":"多放研究站，并保证供电满：电不够研究就按比例变慢，不到 10% 就停。升「研究速度」：每台研究站都变快，不多耗电，但矩阵耗得更快，矩阵产量要跟上。矩阵喷增产剂：研究量多 12.5%~25%，多出来的部分不耗矩阵。一叠研究站的矩阵都从最底下那台进，最底下的分拣器要够快。机甲自己也能研究，相当于多一台研究站，耗核心能量。研究时自演化研究站不比矩阵研究站快，还耗 4 倍电。它的 3 倍速只在造矩阵时有用。也能花元数据直接买科技，只能用别的星区地址的存档攒的元数据。买了以后，这个存档有 7 个成就拿不到（见「元数据和成就」一组）。「研究速度」每级让每台研究站每秒多 60 hash：开局 60，3 级 240，之后不限级数，每级再加 60。"}},{"@type":"Question","name":"一台研究站每分钟出几个矩阵？","acceptedAnswer":{"@type":"Answer","text":"每台研究站每分钟出几个：电磁矩阵：矩阵研究站 20，自演化研究站 60；能量矩阵：矩阵研究站 10，自演化研究站 30；结构矩阵：矩阵研究站 7.5，自演化研究站 22.5；信息矩阵：矩阵研究站 6，自演化研究站 18；引力矩阵：矩阵研究站 5，自演化研究站 15；宇宙矩阵：矩阵研究站 4，自演化研究站 12。原料喷 Mk.III 增产剂选加速，再翻一倍。"}},{"@type":"Question","name":"所有设备制造速度如何计算？","acceptedAnswer":{"@type":"Answer","text":"速度按 1 倍算，耗电是满负荷工作时的：电弧熔炉：速度 1 倍，耗电 0.36 MW；位面熔炉：速度 2 倍，耗电 1.44 MW；负熵熔炉：速度 3 倍，耗电 2.88 MW；制造台 Mk.I：速度 0.75 倍，耗电 0.27 MW；制造台 Mk.II：速度 1 倍，耗电 0.54 MW；制造台 Mk.III：速度 1.5 倍，耗电 1.08 MW；重组式制造台：速度 3 倍，耗电 2.7 MW；化工厂：速度 1 倍，耗电 0.72 MW；量子化工厂：速度 2 倍，耗电 2.16 MW；矩阵研究站：速度 1 倍，耗电 0.48 MW；自演化研究站：速度 3 倍，耗电 1.92 MW。一台负熵熔炉顶 3 台电弧熔炉，耗电却是 8 台的量。喷了增产剂更费电，加速、增产都一样：Mk.I 是 1.3 倍，Mk.II 1.7 倍，Mk.III 2.5 倍。负熵熔炉喷 Mk.III 每台 7.2 MW。"}},{"@type":"Question","name":"矿挖光了怎么办？","acceptedAnswer":{"@type":"Answer","text":"一个矿点采到 0 就消失，采矿机盖住的其他矿点照样采，全没了才停。设置里能选什么时候弹矿脉枯竭的警告。研究「矿物利用」：每次采矿扣得更少，采得也更快；升得够高就不再扣。离出生星系越远，矿越多。也可以去别的星系开矿，用星际物流运回来。开新档时资源倍率选「无限」就永远采不完。抽水站、轨道采集器本来就采不完，原油萃取站也不会抽干。"}},{"@type":"Question","name":"精炼油不够，氢却堵满了，怎么用重整精炼处理余氢？","acceptedAnswer":{"@type":"Answer","text":"一台原油精炼厂做「等离子精炼」，把精炼油和氢都送给另一台做「重整精炼」，再给第二台送煤矿。两台满速、不喷增产剂，每分钟用 30 个原油和 15 个煤矿，出 45 个精炼油，刚好用完这条线新产的氢。要清空储液罐里的氢，另开一台做重整精炼。先放入 2 个精炼油，持续送煤矿和存下的氢。用四向分流器把回到精炼厂的出口设为优先出口，别设过滤，让多出的精炼油从另一个出口送走。这样每用掉 1 个氢和 1 个煤矿，就净多 1 个精炼油。精炼油也要有人用，否则满了还会停。别用 X射线裂解消耗余氢。它每次用 2 个氢，却会产出 3 个。"}},{"@type":"Question","name":"用可燃冰做石墨烯，副产氢总堵线，送到哪儿用得快？","acceptedAnswer":{"@type":"Answer","text":"优先送去做卡西米尔晶体。不喷增产剂时，两种配方每做 1 个晶体，都要 2 个石墨烯和 12 个氢。用可燃冰做这 2 个石墨烯，只副产 1 个氢。每做 1 个晶体，还能消耗其他产线的 11 个氢。满速时，一台制造台 Mk.III 做晶体平均每分钟用 270 个氢，一台微型粒子对撞机做重氢用 240 个。把副产氢和外来的氢分两条带，接进同一个四向分流器。把副产氢那边设为优先进口，不够时再补外来的氢。晶体堆满了就不再耗氢。还有余氢时，先少从外面运氢，再看重氢产线能用掉多少。"}},{"@type":"Question","name":"做紫糖时，刺笋结晶和分形硅石各能省掉哪一步？","acceptedAnswer":{"@type":"Answer","text":"刺笋结晶能替掉碳纳米管用的石墨烯和钛块。分形硅石能替掉晶格硅用的高纯硅块。只有一种珍奇也能单独换。做 1 个粒子宽带，碳纳米管和晶格硅各要 2 个。碳纳米管：普通配方 化工厂用 3 个石墨烯和 1 个钛块，珍奇配方 化工厂用 6 个刺笋结晶；晶格硅：普通配方 熔炉用 2 个高纯硅块，珍奇配方 制造台用 1 个分形硅石。研究「高强度材料」解锁两种碳纳米管配方。用分形硅石做晶格硅要研究「粒子可控」，设备也要从熔炉换成制造台。把这两种零件和 1 个塑料送进制造台，做成 1 个粒子宽带。再配 2 个处理器，做 1 个信息矩阵（紫糖）。处理器里的微晶元件仍要高纯硅块。"}},{"@type":"Question","name":"一座分馏塔能出多少重氢？","acceptedAnswer":{"@type":"Answer","text":"分馏的概率看喷的增产剂：不喷：分馏概率 1%；喷 Mk.I：分馏概率 1.25%；喷 Mk.II：分馏概率 1.5%；喷 Mk.III：分馏概率 2%。一座塔流过的氢最多接近满叠的极速传送带，每分钟约 7200 个，所以喷 Mk.III 时一座塔每分钟约 144 个重氢。60 座塔的阵列约每分钟 8640 个，正好是 60 × 7200 × 2%。阵列里给喷涂机用的增产剂，物流站那一格要设成「需求」：设成「供应」的格子，物流运输机、星际物流运输船不往里送。分馏塔窗口最下面那行是这座塔建好以来累计的「产物数 / 处理总数」，就是它实际的转化率。"}},{"@type":"Question","name":"做重氢，分馏塔和微型粒子对撞机哪个更省氢、更省电？","acceptedAnswer":{"@type":"Answer","text":"分馏塔更省氢。每做 1 个重氢，分馏塔只用掉 1 个氢，微型粒子对撞机要用 2 个。把分馏塔流出的氢接回入口，就能反复用。用黄带，分馏塔每做 1 个重氢更费电，因为同样开一分钟，产量更低。氢不集装、不喷增产剂时，黄带、绿带、蓝带跑满，塔的工作功率都是 0.72 MW，每分钟都用 43.2 MJ。每个氢通过一次有 1% 的机会变成重氢。黄带每秒送 6 个氢，绿带送 12 个，蓝带送 30 个。蓝带的平均产量是黄带的 5 倍，所以每个重氢只用五分之一的电。以下都按供电充足、满带进料、出口畅通、不喷增产剂计算。产量取长期平均，耗电只算机器本身。单层满带时，一座分馏塔的耗电和产量传送带（黄带）：每个重氢 12 MJ，重氢 3.6 个/分；高速传送带（绿带）：每个重氢 6 MJ，重氢 7.2 个/分；极速传送带（蓝带）：每个重氢 2.4 MJ，重氢 18 个/分。一台微型粒子对撞机满速时每分钟做 120 个重氢，每个用 6 MJ。按同样的重氢产量算，黄带分馏用电是对撞机的两倍，绿带和它持平，蓝带省 60%。蓝带上把氢叠高，每个重氢又会更费电。分馏塔每秒处理超过 30 个氢后，功率就会随处理量增加。从一层叠到四层，产量变成 4 倍，功率却从 0.72 MW 升到 3.96 MW，变成 5.5 倍。极速传送带满带时，一座分馏塔的耗电和产量一层：每个重氢 2.4 MJ，重氢 18 个/分；二层：每个重氢 3 MJ，重氢 36 个/分；三层：每个重氢 3.2 MJ，重氢 54 个/分；四层：每个重氢 3.3 MJ，重氢 72 个/分。想省电，先让单层蓝带跑满。地方紧、想让同一座塔多出重氢，再把氢叠到四层。"}},{"@type":"Question","name":"有了轨道采集器，还值得自己分馏重氢吗？","acceptedAnswer":{"@type":"Answer","text":"只缺重氢，先从气态巨星运。采集量够用，就不用再拿工厂里的氢做重氢。轨道采集器里的氢存满了，重氢照样采。只运重氢就行，不必把氢也运回来。看清星球的产物。冰巨星出的是可燃冰和氢，采不到重氢。运来的重氢不够，或者工厂有余氢、下游又用得掉重氢，再开分馏塔。重氢堆满了，分馏塔也会停。"}},{"@type":"Question","name":"油井一直抽，多久产量减半？停抽会恢复吗？","acceptedAnswer":{"@type":"Answer","text":"资源倍率 1 倍、没升「矿物利用」、供电充足时，连续抽约 12 小时，出油速度就会减半。停抽后不再下降，也不会恢复。一口油井从每秒 1.6 个原油降到最低要多久刚开始：出油速度 1.6 个/秒；12 小时：出油速度 0.8 个/秒；24 小时：出油速度 0.4 个/秒；36 小时：出油速度 0.2 个/秒；48 小时：出油速度 0.1 个/秒。基础出油速度降到每秒 0.1 个就不再降，油井不会抽干。资源倍率选「无限」时，从一开始就不减产。有限资源下，打开正在工作的原油萃取站。「持续采集」那一行显示的是当前条件下的预计减半时间。"}},{"@type":"Question","name":"「矿物利用」让哪些采集建筑变快？","acceptedAnswer":{"@type":"Answer","text":"它每级让采集速度加 10%，每采一个扣的储量还更少。不只是采矿机：大型采矿机、原油萃取站、抽水站也一样，每级快 10%。轨道采集器也吃这个加成，而且每级涨得比 10% 多：采集器要用掉一部分采到的气体给自己供电，这一份不跟着涨，多采的全归你。采得越少的气态巨星，涨得越多。机甲手动采矿不吃这个加成，一直是开局的速度。开了黑雾的存档，每级黑雾掉落也多 4%。"}},{"@type":"Question","name":"通关一共要多少个矩阵？","acceptedAnswer":{"@type":"Answer","text":"只算「任务完成 !」和它在科技树上的所有前置科技，需要电磁矩阵 16650 个，能量 14050，结构 7750，信息 2750，引力 5500，宇宙 4000，一共约 5 万个。其中「任务完成 !」本身要 4000 个宇宙矩阵。自己生产矩阵和原料还要另点科技，比如「信息矩阵」和「高强度轻质结构」。路上最贵的三项：宇宙矩阵、狄拉克逆变机制、行星电离层利用，每项一共要 8000~10000 个矩阵。「科技」页签里研究站能研究的全点完（「戴森球应力系统」点满 6 级）：电磁 88810，能量 87850，结构 57120，信息 44350，引力 41100，宇宙 4000，一共约 32 万个。上面不算「升级」页签里的科技。矩阵喷了增产剂，多出来的研究量不耗矩阵：全喷 Mk.III 大约只要上面的八成。"}},{"@type":"Question","name":"「矿物利用」升到多少级，采矿才完全不扣储量？","acceptedAnswer":{"@type":"Answer","text":"390 级。有限资源的存档里，升到这一级后，采矿机和大型采矿机采出矿石不再扣矿脉储量。不用为了继续开矿等到 390 级。此前每升一级，矿石消耗就比上一级少 6%，同一片矿能用得越来越久。消耗率显示为零，还不等于真的不扣矿；界面会先把很小的数显示成零。开新档时选「无限资源」，从一开始就不扣储量，不用等这项科技。已经挖没的矿点不会因为升级长回来。"}}]}</script>
 <link rel="alternate" type="text/markdown" href="index.md">
 </head>
 <body>
@@ -292,19 +378,19 @@ main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid
 <header class="top shell"><a class="brand" href="../../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>戴森球计划工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量产计算器</a><a class="tool-tab" href="../../">蓝图生成器</a><a class="tool-tab" href="../../viewer/">蓝图预览器</a><a class="tool-tab" href="../../seed/">种子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">游戏资料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="语言">简体中文</summary><div class="lang-menu"><a href="../../zh-hant/tips/recipes/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/recipes/" hreflang="en" lang="en">English</a></div></details></div></header>
 <script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
 <div class="head shell">
-<h1>戴森球计划配方和产量：机器每分钟出多少、要放几台、分馏塔</h1>
-<p class="lead">一台机器每分钟出多少个，要每分钟多少个该放几台，采矿机采多少，分馏塔出多少重氢，研究怎么加快。</p>
+<h1>戴森球计划配方与产量 · 每台机器的产量和设备台数怎么算？</h1>
+<p class="lead">根据配方时间和设备速度，算出一台机器每分钟能做多少，再按目标产量算需要几台。还可以查采矿机的采矿速度、分馏塔的重氢产量和研究站的速度。</p>
 <nav class="chips" aria-label="分组"><a href="../">问题目录<small>235</small></a><a href="../new-game/">开新档<small>16</small></a><a href="../basics/">新手常问<small>19</small></a><a href="../why-stopped/">为什么不工作<small>8</small></a><a href="../upgrades/">科技和升级<small>12</small></a><a href="../power/">供电<small>16</small></a><a href="../belts/">传送带、分拣器和集装<small>17</small></a><a href="../recipes/" aria-current="page">配方和产量<small>17</small></a><a href="../scale-up/">配平和量产<small>5</small></a><a href="../buildings/">建筑、碰撞和纬度<small>8</small></a><a href="../spray/">增产剂<small>14</small></a><a href="../stations/">物流站和仓储<small>28</small></a><a href="../stars-planets/">恒星和行星<small>13</small></a><a href="../dark-fog/">黑雾和战斗<small>26</small></a><a href="../dyson/">戴森球<small>12</small></a><a href="../achievements/">元数据和成就<small>16</small></a><a href="../blueprint-code/">蓝图导入和使用<small>8</small></a></nav>
 </div>
 </div>
 <div class="shell body">
 <nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="../../icons/assembler-1.png" alt="" width="20" height="20">配方和产量<small>17</small></h2>
-<ul><li class="toc-h">产量和台数</li><li><a href="#recipe-rate">怎么算一台机器每分钟出多少</a></li><li><a href="#how-many-machines">要每分钟多少个，该放几台</a></li><li><a href="#miner-rate">采矿机每分钟采多少</a></li><li><a href="#research-faster">怎么让研究快一点</a></li><li><a href="#matrix-labs">一台研究站每分钟出几个矩阵</a></li><li><a href="#machine-tiers">所有设备制造速度如何计算</a></li><li class="toc-h">缺矿和副产氢</li><li><a href="#ore-depleted">矿挖光了怎么办</a></li><li><a href="#reform-refining-hydrogen">精炼油不够，氢却堵满</a></li><li><a href="#graphene-hydrogen-sink">石墨烯的副产氢送哪</a></li><li><a href="#purple-no-rare">紫糖用珍奇能省哪步</a></li><li class="toc-h">重氢</li><li><a href="#fractionator">一座分馏塔能出多少重氢</a></li><li><a href="#deuterium-cost">重氢用分馏塔还是对撞机</a></li><li><a href="#deuterium-orbit">有轨道采集器还要分馏吗</a></li><li class="toc-h">油井、矿脉和总量</li><li><a href="#oil-rate-over-time">油井多久产量减半</a></li><li><a href="#vein-utilization-scope">「矿物利用」让哪些采集建筑变快</a></li><li><a href="#matrix-total-to-finish">通关一共要多少个矩阵</a></li><li><a href="#vein-utilization-zero">采矿不扣储量要几级</a></li></ul>
+<ul><li class="toc-h">产量和台数</li><li><a href="#recipe-rate">怎么算一台机器每分钟出多少</a></li><li><a href="#how-many-machines">按产量算设备台数</a></li><li><a href="#miner-rate">采矿机每分钟采多少</a></li><li><a href="#research-faster">怎么让研究快一点</a></li><li><a href="#matrix-labs">一台研究站每分钟出几个矩阵</a></li><li><a href="#machine-tiers">所有设备制造速度如何计算</a></li><li class="toc-h">缺矿和副产氢</li><li><a href="#ore-depleted">矿挖光了怎么办</a></li><li><a href="#reform-refining-hydrogen">精炼油不够，氢却堵满</a></li><li><a href="#graphene-hydrogen-sink">石墨烯的副产氢送哪</a></li><li><a href="#purple-no-rare">紫糖用珍奇能省哪步</a></li><li class="toc-h">重氢</li><li><a href="#fractionator">一座分馏塔能出多少重氢</a></li><li><a href="#deuterium-cost">重氢用分馏塔还是对撞机</a></li><li><a href="#deuterium-orbit">有轨道采集器还要分馏吗</a></li><li class="toc-h">油井、矿脉和总量</li><li><a href="#oil-rate-over-time">油井多久产量减半</a></li><li><a href="#vein-utilization-scope">「矿物利用」让哪些采集建筑变快</a></li><li><a href="#matrix-total-to-finish">通关一共要多少个矩阵</a></li><li><a href="#vein-utilization-zero">采矿不扣储量要几级</a></li></ul>
 </nav>
 <main>
 <section id="recipes">
 <article><div class="q"><h3 id="recipe-rate">怎么算一台机器每分钟出多少？</h3><span class="dim">× 1.5</span></div><p>先看配方：几秒出几个，换成每分钟。配方上写的时间是 1 倍速的。</p><p>再乘机器的倍率：制造台 Mk.I 0.75、Mk.II 1、Mk.III 1.5、重组式 3；熔炉电弧 1、位面 2、负熵 3；化工厂 1、量子化工厂 2；研究站 1、自演化研究站 3。</p><p>例：电路板 1 秒出 2 个，1 倍速每分钟 120 个。Mk.III 制造台每台每分钟 180 个，重组式 360 个。</p><p>所有配方在各级机器上每台每分钟出多少，见<a href="../../recipes/">配方速度表</a>。</p></article>
-<article><div class="q"><h3 id="how-many-machines">要每分钟多少个，该放几台？</h3></div><p>用要的数量除以一台每分钟出的数，有余数就多放一台。</p><p>例：要每分钟 360 个电路板，Mk.III 制造台每台 180 个，放 2 台。</p><p>例：钢材 3 秒出 1 个，一台电弧熔炉每分钟 20 个、吃 60 个铁块，正好一台铁块熔炉供得上。</p><p>整条线每一步要几台，用<a href="../../calc/">量产计算器</a>一次算完。</p></article>
+<article><div class="q"><h3 id="how-many-machines">知道每分钟要生产多少，怎么算需要几台设备？</h3></div><p>用目标产量除以一台设备每分钟的产量，算出来不是整数就向上取整。</p><p>例：要每分钟 360 个电路板，Mk.III 制造台每台 180 个，放 2 台。</p><p>例：钢材 3 秒出 1 个，一台电弧熔炉每分钟 20 个、吃 60 个铁块，正好一台铁块熔炉供得上。</p><p>整条线每一步要几台，用<a href="../../calc/">量产计算器</a>一次算完。</p></article>
 <article><div class="q"><h3 id="miner-rate">采矿机每分钟采多少？</h3><span class="dim">30 / 60</span></div><p>采矿机每条矿脉每分钟 30 个，大型采矿机 60 个，再乘采矿速度科技的加成。盖住几条就乘几。</p><p>范围里只能有一种矿。出口堵了会慢慢停下。</p><p>每采一个扣一点储量，一条矿脉采光就消失，盖到的条数少了才变慢。开局选无限资源就采不完。</p><p>油井的基础出油速度跟剩余储量成正比，最低每秒 0.1 个。</p><p>大型采矿机能在窗口里调开采速度，从 100% 往上调。调高了耗电按速度的平方涨：2 倍速约 4 倍电。</p><p>「矿物利用」每级采矿速度加 10%，每采一个扣的储量再乘 0.94，不限级数。</p></article>
 <article><div class="q"><h3 id="research-faster">怎么让研究快一点？</h3></div><p>多放研究站，并保证供电满：电不够研究就按比例变慢，不到 10% 就停。</p><p>升「研究速度」：每台研究站都变快，不多耗电，但矩阵耗得更快，矩阵产量要跟上。</p><p>矩阵喷增产剂：研究量多 12.5%~25%，多出来的部分不耗矩阵。</p><p>一叠研究站的矩阵都从最底下那台进，最底下的分拣器要够快。</p><p>机甲自己也能研究，相当于多一台研究站，耗核心能量。</p><p>研究时自演化研究站不比矩阵研究站快，还耗 4 倍电。它的 3 倍速只在造矩阵时有用。</p><p>也能花元数据直接买科技，只能用别的星区地址的存档攒的元数据。买了以后，这个存档有 7 个成就拿不到（见<a href="../achievements/">「元数据和成就」一组</a>）。</p><p>「研究速度」每级让每台研究站每秒多 60 hash：开局 60，3 级 240，之后不限级数，每级再加 60。</p></article>
 <article><div class="q"><h3 id="matrix-labs">一台研究站每分钟出几个矩阵？</h3><span class="dim">20 / 10 / 7.5 / 6 / 5 / 4</span></div><figure class="t-table"><figcaption>每台研究站每分钟出几个：</figcaption><div class="scroll"><table><thead><tr><th scope="col">矩阵</th><th scope="col" class="n">矩阵研究站</th><th scope="col" class="n">自演化研究站</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../icons/t-matrix.png" alt="" width="18" height="18" loading="lazy">电磁矩阵</span></th><td class="n"><span>20<i class="dp" style="--dp:2"></i></span></td><td class="n"><span>60<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/e-matrix.png" alt="" width="18" height="18" loading="lazy">能量矩阵</span></th><td class="n"><span>10<i class="dp" style="--dp:2"></i></span></td><td class="n"><span>30<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/c-matrix.png" alt="" width="18" height="18" loading="lazy">结构矩阵</span></th><td class="n"><span>7.5</span></td><td class="n"><span>22.5</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/i-matrix.png" alt="" width="18" height="18" loading="lazy">信息矩阵</span></th><td class="n"><span>6<i class="dp" style="--dp:2"></i></span></td><td class="n"><span>18<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/g-matrix.png" alt="" width="18" height="18" loading="lazy">引力矩阵</span></th><td class="n"><span>5<i class="dp" style="--dp:2"></i></span></td><td class="n"><span>15<i class="dp" style="--dp:2"></i></span></td></tr><tr><th scope="row"><span><img class="ic" src="../../icons/u-matrix.png" alt="" width="18" height="18" loading="lazy">宇宙矩阵</span></th><td class="n"><span>4<i class="dp" style="--dp:2"></i></span></td><td class="n"><span>12<i class="dp" style="--dp:2"></i></span></td></tr></tbody></table></div></figure><p>原料喷 Mk.III 增产剂选加速，再翻一倍。</p></article>
@@ -326,6 +412,157 @@ main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid
 </main>
 </div>
 <footer class="shell"><nav class="links"><a href="../../calc/">量产计算器</a><a href="../../">蓝图生成器</a><a href="../../viewer/">蓝图预览器</a><a href="../../seed/">种子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../zh-hant/tips/recipes/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/recipes/" hreflang="en" lang="en">English</a></nav></footer>
-<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();</script>
+<script id="tip-index" type="application/json">{"groups":[["new-game","开新档",[["seed-resource-multiplier","资源倍率改了什么？"],["df-beginner","新手黑雾怎么设？"],["seed-home","出生星系里有什么？"],["df-settings","黑雾设置各项是什么意思？"],["df-quiet-start","想保留黑雾，怎么让出生星系开局没有巢穴？"],["df-home-odds","初始占领调到 50%，出生星系有多大机会出现巢穴？"],["df-spread","初始占领 100%，为什么还有空星系？黑雾多久会传过去？"],["env-hazards","「环境危害」开了会怎样？"],["vege-destruction","「植被破坏」管什么？"],["df-hardest","黑雾调哪项最难？"],["solid-vs-orbital-ice","星图上有可燃冰，为什么找不到矿脉？"],["seed-monopole","单极磁石在哪？"],["seed-special-stars","O 型星、黑洞一般多远？"],["seed-rare-stars","哪类恒星珍奇多？"],["home-only-finish","不出母星系、不采珍奇，怎么做白糖通关？"],["beginner-seed","和普通通关比，八种珍奇分别能省掉哪些步骤？"]],"../../icons/mono-mag-ore.png"],["basics","新手常问",[["early-power","前期发电用什么？"],["build-red","建筑为什么是红的，放不下？"],["sorter-stuck","分拣器为什么不拿东西？"],["inventory-full","背包满了怎么办？"],["dismantle-items","拆掉的东西去哪了？"],["upgrade-in-place","建筑能直接升级吗？"],["foundation","地基有什么用？"],["mecha-fuel","机甲烧什么燃料最好？"],["darkfog-defense","黑雾打来了先怎么防？"],["mecha-destroyed","机甲被打坏了怎么办？"],["station-slot-modes","供应、需求、仓储是什么意思？"],["fly-to-planet","怎么飞到别的星球？"],["interstellar-flight","机甲怎么去别的星系？"],["mecha-warp-energy","驱动引擎升级后，为什么开不了曲速？"],["sorter-disconnect-on-load","读档后分拣器显示红色断开，怎么查是哪一头断了？"],["delivery-package-stack","物流清单一格能放多少个？"],["mecha-upgrades","机甲升级后能跑多快、存多少能量？"],["mecha-replace-fuel","机甲提前换燃料，没烧完的能量去哪了？"],["foundation-sand","铺地基、填黑雾基地的坑要多少沙土？"]],"../../icons/wind-turbine.png"],["why-stopped","为什么不工作",[["factory-status","工厂为什么停了？"],["lab-idle","研究站为什么不动？"],["bp-grey","蓝图为什么是灰的？"],["drone-delivery","物流运输机为什么不送货？"],["ship-not-leaving","运输船为什么不起飞？"],["construction-drones","建设无人机为什么建得慢？"],["launch-not-firing","弹射器、发射井为什么不发射？"],["input-buffer","工厂进料口会囤多少原料？"]],"../../icons/monitor.png"],["upgrades","科技和升级",[["upgrades-first","新手先点哪几个升级？"],["upgrades-mecha","机甲和建造的升级管什么？"],["upgrades-factory","生产和物流的升级管什么？"],["tech-implicit-prereq","升级科技上一级研究完了，下一级为什么还是点不了？"],["mecha-research","机甲自己研究科技时，材料从哪扣、多快、耗多少能量？"],["cosmic-exploration","宇宙探索各级能看到什么？"],["yellow-before-stations","还没解锁星际物流站，做黄糖的钛怎么运回来？"],["early-rare-warp","还没做出绿糖，怎么从别的星系运回硫酸和有机晶体？"],["swarm-finish","只发太阳帆，不造火箭，怎么通关？"],["mecha-shield-full-energy","机甲护盾完全充满需要多少能量？"],["infinite-tech-matrix-cost","无限级的升级科技，越往后要多少宇宙矩阵？"],["tech-buyout-cost","用元数据买一项科技要花多少？研究了一半再买会便宜吗？"]],"../../icons/lab.png"],["power","供电",[["power-range","电力感应塔、配电站供多远？"],["wireless-power-use","无线输电塔怎么用？能给工厂供电吗？"],["generator-output","各种发电建筑发多少电？"],["geothermal-placement","地热发电站能放哪？放哪发电最多？"],["building-power","各种工厂耗多少电？"],["thermal-power","好燃料能多发电吗？"],["thermal-fuel-chain","火电厂串联喂燃料，为什么前面有煤，后面却拿不到？"],["fuel-burns-with-surplus","风、光的电够用时，火电还烧燃料吗？"],["fuel-values","各种燃料一个能发多少电？"],["wind-spacing","风机最近能挨多近？"],["wind-turbine-on-water","风力涡轮机要研究什么才能建在水上？"],["generators-as-poles","发电建筑能当电线杆用吗？"],["luminosity","光度和光能利用率有什么区别？"],["energy-exchanger","能量枢纽一台能放多少电？"],["artificial-star-fuel","人造恒星用电少时省燃料吗？"],["fractionator-power","分馏塔为什么会比标的 0.72 MW 更耗电？"]],"../../icons/tesla-coil.png"],["belts","传送带、分拣器和集装",[["belt-pickup","怎么把传送带上的东西拿进背包？能一直拿吗？"],["belt-throughput","一条传送带最多能运多少？"],["sorter-length","分拣器越长越慢吗？"],["belt-over-buildings","传送带能从建筑头顶过吗？"],["belt-same-direction","首尾相接的带子会自动连上吗？"],["splitter-even","四向分流器每个口分到的一样多吗？"],["splitter-filter","四向分流器的过滤怎么用？"],["traffic-monitor","怎么测一条产线每分钟能送出多少成品？"],["sorter-power","很长的分拣器为什么有时没电？"],["belt-port-height","接物流站的传送带能抬多高？"],["piler","集装机能叠到 4 层吗？"],["piler-split","叠好的货怎么拆回一层？"],["pile-sorter-stack","集装分拣器往带上能叠几层？"],["pile-sorter-speed","集装分拣器每分钟送多少？"],["pile-sorter-as-piler","一根集装分拣器能当集装机用吗？"],["belt-max-height","传送带最高能抬到第几层？"],["belt-max-slope","传送带最陡能多陡？怎样才能竖直往上走？"]],"../../icons/belt-1.png"],["recipes","配方和产量",[["recipe-rate","怎么算一台机器每分钟出多少？"],["how-many-machines","知道每分钟要生产多少，怎么算需要几台设备？"],["miner-rate","采矿机每分钟采多少？"],["research-faster","怎么让研究快一点？"],["matrix-labs","一台研究站每分钟出几个矩阵？"],["machine-tiers","所有设备制造速度如何计算？"],["ore-depleted","矿挖光了怎么办？"],["reform-refining-hydrogen","精炼油不够，氢却堵满了，怎么用重整精炼处理余氢？"],["graphene-hydrogen-sink","用可燃冰做石墨烯，副产氢总堵线，送到哪儿用得快？"],["purple-no-rare","做紫糖时，刺笋结晶和分形硅石各能省掉哪一步？"],["fractionator","一座分馏塔能出多少重氢？"],["deuterium-cost","做重氢，分馏塔和微型粒子对撞机哪个更省氢、更省电？"],["deuterium-orbit","有了轨道采集器，还值得自己分馏重氢吗？"],["oil-rate-over-time","油井一直抽，多久产量减半？停抽会恢复吗？"],["vein-utilization-scope","「矿物利用」让哪些采集建筑变快？"],["matrix-total-to-finish","通关一共要多少个矩阵？"],["vein-utilization-zero","「矿物利用」升到多少级，采矿才完全不扣储量？"]],"../../icons/assembler-1.png"],["scale-up","配平和量产",[["scale-steps","怎么从手搓走到量产？"],["balance","配平是什么，怎么算？"],["stats-panel","分析面板怎么看哪种料不够？"],["build-faster","怎么建得更快？"],["drone-upgrades","建设无人机升级后有多少、多快？"]],"../../icons/gear-wheel.png"],["buildings","建筑、碰撞和纬度",[["lab-stack","研究站能叠几层？"],["storage-stack","储物仓、储液罐最多能叠几层？"],["upgraded-same-size","高级设备比基础款大吗？"],["latitude","为什么换个纬度就撞？"],["building-spacing","建筑之间最紧能挨多近？"],["beltless-repaste","无带流贴下去没连上怎么办？"],["paste-collision","贴蓝图时游戏怎么判断撞没撞？"],["collider-sizes","各种建筑的碰撞框到底多大？"]],"../../icons/terrain-tool.png"],["spray","增产剂",[["proliferator","增产剂要怎么喷才有效？"],["spray-choose","加速还是增产，怎么选？"],["spray-usage","一个增产剂能喷几个？整条产线每分钟要用多少？"],["spray-effects","加速和增产各加多少？"],["spray-speed-only","哪些配方只能加速？"],["sprayer-low-power","喷涂机里有增产剂，为什么带上的货还是会漏喷？"],["spray-recoat","喷过的还会再喷吗？"],["spray-mixed-input","喷过和没喷的同种原料混进工厂，增产效果怎么算？"],["spray-coater-stack","喷涂机能叠起来吗？"],["spray-fuel","燃料喷增产剂有用吗？"],["research-spray","研究时喷矩阵有用吗？"],["warper-spray","翘曲器要喷增产剂吗？"],["handcraft-proliferator","手搓时用了喷过的原料，增产剂效果怎么算？"],["exchanger-proliferator","蓄电器喷增产剂后，能量枢纽充放电快多少？"]],"../../icons/accelerator-3.png"],["stations","物流站和仓储",[["station-no-sorters","物流站有货，为什么传送带不出货？需要分拣器吗？"],["station-supply","「供应」格为什么没人送货？"],["interstellar-transport","怎么把货运到别的星球？"],["ship-min-load","没装满一船能发吗？"],["station-storage","物流站每格能存多少？"],["station-power","物流站为什么这么耗电？"],["station-fleet","物流站能放几架运输机、几艘船？"],["transport-speed","运输机、运输船运多少、飞多快？"],["control-panel","物流控制面板怎么开？"],["tank-and-distributor","储液罐、物流配送器怎么接？"],["stack-sizes","一格能放多少个？"],["dispenser-range","物流配送器能送多远？"],["storage-limit-delivery","储物仓设了储存上限，为什么配送器回收的货还能放进去？"],["tank-output","储液罐往带上出货多快？"],["interstellar-warp","去别的星系还要什么？"],["ship-warpers","运输船一趟用几个翘曲器？"],["warp-distance","多远才开曲速？"],["station-warper-refill","星际物流站设成「仓储」的翘曲器，为什么数量还会减少？"],["holo-beacon","全息信标怎么用？怎么给工厂做标记？"],["beacon-monitor","怎么让全息信标在产线断货时变色？"],["station-output-stack","物流站往带上出货能叠几层？"],["station-same-item","进货和副产能共用一座站吗？"],["dedicated-route","怎么让两座星际站只互相送货？四种配对怎么选？"],["station-distance","两座物流站最近能挨多近？"],["carrier-engine-drones","「运输船引擎」每升一级，物流运输机快多少？"],["ship-dispatch","运输船多久派一艘？"],["drone-supplier-order","好几座站供应同一样东西，运输机先从哪座拿？"],["drone-backhaul","运输机来回会顺路带货吗？"]],"../../icons/interstellar-logistic-station.png"],["stars-planets","恒星和行星",[["where-silicon-titanium-oil","缺硅、缺钛、缺原油，该去哪种星球找？"],["distance-units","1 AU、1 光年有多远？"],["wind-by-planet","哪些星球风大？"],["solar-by-planet","光能利用率最高多少？"],["planet-rotation","「潮汐锁定」「横躺自转」是什么？"],["day-length","星球一天多长？"],["planet-zones","离恒星远近决定什么？"],["planet-count","一个星系有几颗行星？"],["star-types","恒星有哪几种？"],["deuterium-gas-giant","哪颗气态巨星重氢多？"],["gas-giant-collectors","一颗气态巨星放几台采集器？"],["star-luminosity","哪种恒星光度最高？"],["dyson-orbit","戴森球能造多大？"]],"../../icons/orbital-collector.png"],["dark-fog","黑雾和战斗",[["defense-plan","怎么搭一套防御？"],["turrets","各种炮塔打什么？"],["turret-ammo","炮塔怎么上弹药？"],["df-threat","威胁度怎么涨？"],["defense-support","干扰塔、信号塔、护盾有什么用？"],["auto-reconstruct","被黑雾打掉的建筑，怎样才会自己重建？"],["destroyed-items","建筑被黑雾打掉了，里面的东西能剩多少？"],["df-base-regrow","打掉的黑雾地面基地，怎样才不会长回来？"],["df-truce","怎么让黑雾休战？"],["df-communicator","黑雾通讯器在哪？"],["df-communicator-use","黑雾通讯器能做什么？"],["df-level","黑雾等级怎么涨？"],["mecha-fleets","机甲能带几队战斗机？每队几个位？"],["turret-supernova","炮塔的「超新星」模式能持续多久，结束后会怎样？"],["ammo-damage","各种弹药伤害多少？"],["df-drops","黑雾材料几级开始掉？"],["df-drop-lifetime","黑雾掉的东西多久消失？"],["df-more-drops","怎么让黑雾多掉东西？"],["df-core-element","核心素为什么一直不掉？"],["df-hidden-tech","黑雾科技怎么才显示？"],["df-unlocks","黑雾科技解锁什么？"],["df-manual-research","黑雾科技要多少黑雾矩阵，怎么研究？"],["df-recipes","黑雾建筑要什么材料？"],["df-materials-use","黑雾材料有什么用？"],["dark-fog-lens","黑雾引力透镜有什么用？"],["df-tinder","火种有攻击力吗？"]],"../../icons/turret-gauss.png"],["dyson","戴森球",[["sail-life","太阳帆为什么会消失？"],["launch-rate","弹射器、发射井每分钟打多少？"],["sail-absorb-rate","太阳帆为什么半天不往壳面上贴？"],["dyson-power-per-part","一张太阳帆、一枚火箭、一格壳面各发多少电？"],["node-latitude","节点为什么放不到高纬度？"],["ray-receiver","射线接收站出多少光子？"],["photon-slow","临界光子为什么出得慢？"],["ray-receiver-eta","射线接收站效率多少？射线传输效率要升几级？"],["home-star-white","附近没有 O 型星，留在母星系做白糖，慢在哪一步？"],["receiver-full-lens","临界光子堆满了，引力透镜为什么还在消耗？"],["shell-remove-sails","拆掉一块铺满的戴森球壳面，能收回多少太阳帆？"],["dyson-lag","造了戴森球为什么卡？"]],"../../icons/dyson-sphere-component.png"],["achievements","元数据和成就",[["ach-lost","什么情况下整个存档拿不到成就？"],["ach-metadata","用了元数据还能拿成就吗？"],["metadata","元数据怎么得？"],["df-achievements","调攻击性会影响成就吗？"],["metadata-multiplier","元数据倍率怎么算？"],["ach-same-save","为什么成就进度读档就没了？"],["ach-dozen-veins","「一打矿物」去哪找密集的矿堆，怎么用一台采矿机圈住 12 个矿点？"],["ach-wind","「没有煤？放心，有风力涡轮机」要几台？"],["ach-solar","「太阳能板，真香！」怎么铺能少用板子？"],["ach-exchanger","「南水北调，西电东输」要几台能量枢纽？"],["ach-difficulty","哪些成就要 1.0 难度？"],["ach-at-finish","哪些成就只在通关那一刻判？"],["ach-rare-after-finish","「外星矿物保护法」和「宇宙珍奇，收集完毕！」怎么在同一局拿？"],["ach-reform-sequence","「环境保护大师」「精卫填海」「死星计划」怎么安排顺序才不白铺？"],["ach-timed","限时成就怎么计时？"],["ach-tricks","几个冷门成就怎么拿？"]],"../../icons/u-matrix.png"],["blueprint-code","蓝图导入和使用",[["bp-library-import","网页上的蓝图代码怎么导入游戏？为什么按 Ctrl+V 会调出旧蓝图？"],["bp-without-items","身上没有的建筑，蓝图能先贴吗？"],["blueprint-mirror","蓝图能镜像吗？"],["dyson-blueprint","戴森球蓝图在哪贴？"],["bp-parts","蓝图代码由哪几段组成？"],["bp-checksum","校验码怎么算？"],["bp-binary","二进制数据怎么排？"],["bp-building","一座建筑的记录里存了什么？"]],"../../icons/processor.png"]],"labels":{"count":"{n} 条结果","empty":"没有找到相关问题，试试更短的关键词。"}}</script>
+<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="搜索游戏资料" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
+<dialog id="tip-find" aria-label="搜索游戏资料">
+  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+    <input type="search" id="tip-search" role="combobox" aria-label="搜索游戏资料" placeholder="搜索游戏资料" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
+    <button id="tip-clear" type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <button id="tip-close" type="button" aria-label="取消"><span>esc</span><span>取消</span></button>
+  </div>
+  <div id="tip-list" role="listbox" aria-label="搜索游戏资料" hidden></div>
+  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;选择　 ↵ &nbsp;打开</span></div>
+</dialog>
+<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
+  const get = (id) => document.getElementById(id);
+  const box = get('tip-find');
+  if (!box.showModal) return;
+  const trigger = get('tip-open');
+  const field = get('tip-search');
+  const clear = get('tip-clear');
+  const list = get('tip-list');
+  const count = get('tip-count');
+  const { groups, labels } = JSON.parse(get('tip-index').textContent);
+  const categories = document.querySelectorAll('.chips a');
+  const entries = groups.flatMap(([, group, questions, icon], i) => {
+    const url = categories[i + 1].href;
+    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
+  });
+  let terms = [], current = null;
+
+  function highlight(text, matches = terms) {
+    const span = document.createElement('span');
+    const value = text.toLowerCase();
+    let start = 0;
+    for (let i = 0; i < text.length;) {
+      const term = matches.find((s) => value.startsWith(s, i));
+      if (!term) { i++; continue; }
+      const mark = document.createElement('mark');
+      mark.textContent = text.slice(i, i + term.length);
+      span.append(text.slice(start, i), mark);
+      i += term.length;
+      start = i;
+    }
+    span.append(text.slice(start));
+    return span;
+  }
+
+  function select(link) {
+    if (link === current) return;
+    current?.setAttribute('aria-selected', 'false');
+    current = link;
+    if (current) {
+      current.setAttribute('aria-selected', 'true');
+      field.setAttribute('aria-activedescendant', current.id);
+    } else field.removeAttribute('aria-activedescendant');
+  }
+
+  function render() {
+    const found = find(entries, field.value);
+    terms = found.terms;
+    clear.hidden = !field.value;
+    const links = found.items.map(({ title, group, icon, href }, i) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.id = 'tip-hit-' + i;
+      link.tabIndex = -1;
+      link.setAttribute('role', 'option');
+      link.setAttribute('aria-selected', 'false');
+      const img = document.createElement('img');
+      img.src = icon;
+      img.alt = '';
+      img.width = img.height = 26;
+      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
+      link.append(img, highlight(title), highlight(group, categoryTerms));
+      return link;
+    });
+    list.replaceChildren(...links);
+    list.hidden = !links.length;
+    field.setAttribute('aria-expanded', String(!list.hidden));
+    list.scrollTop = 0;
+    select(list.firstElementChild);
+    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
+  }
+
+  function fit() {
+    const viewport = window.visualViewport;
+    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
+  }
+  function open() {
+    if (box.open) return;
+    field.value = '';
+    render();
+    fit();
+    box.showModal();
+    field.focus({ preventScroll: true });
+    window.visualViewport?.addEventListener('resize', fit);
+  }
+  box.addEventListener('close', () => {
+    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
+  });
+  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
+  get('tip-close').addEventListener('click', () => box.close());
+  clear.addEventListener('click', () => {
+    field.value = '';
+    render();
+    field.focus({ preventScroll: true });
+  });
+  list.addEventListener('pointermove', (e) => {
+    const link = e.target.closest('a');
+    if (link && e.pointerType === 'mouse') select(link);
+  });
+  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
+  list.addEventListener('click', (e) => {
+    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
+  });
+  field.addEventListener('input', render);
+  field.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      box.close();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      current?.click();
+    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
+      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
+    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
+    e.preventDefault();
+    open();
+  });
+  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
+  trigger.addEventListener('click', open);
+  trigger.hidden = false;
+})(function findTips(entries, query) {
+  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  const matches = [];
+  if (terms.length) {
+    for (const item of entries) {
+      const title = item.title.toLowerCase();
+      const group = item.group.toLowerCase();
+      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
+      const score = terms.filter((term) => title.includes(term)).length;
+      matches.push({ item, score });
+    }
+    matches.sort((a, b) => b.score - a.score);
+  }
+  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
+});</script>
 </body>
 </html>

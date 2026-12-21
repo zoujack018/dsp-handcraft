@@ -1,9 +1,9 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
 import { fromStr, toStr } from '../vendor/codec/parser.js';
-import { RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg } from '../gamedata.js';
+import { BELT_SPEED, SPRAY_LEVELS, crossBands, LAT_ZONE_KEYS, RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg, ROW_PAD_M } from '../gamedata.js';
 import { checkMonitors } from './monitor.js';
-import { latitudeClashes, buildBoxClashes, solidOf, solidsMeet, ballMeets, beltsNear } from './latitude.js';
+import { latitudeClashes, placedClashes, buildBoxClashes, solidOf, solidsMeet, ballMeets, beltsNear } from './latitude.js';
 import { yawOf, turnYaw, colliderBox, boxesOverlap, inBox, BOX_EPS as EPS } from '../rules/geometry.js';
 import { STATION_PORT_AT, GUESSED_PORTS } from '../rules/station.js';
 import { POWER, powerReach, beltHitsPower, inDiskBand, padByYaw } from '../rules/power.js';
@@ -11,7 +11,7 @@ import { slopesCross } from '../rules/belts.js';
 import { PILER_OVER, beltHitsPiler } from '../rules/piler.js';
 import { isRestack } from '../rules/restack.js';
 import { checkSorterPorts } from '../rules/sorter.js';
-import { COATER_HEADROOM, beltHitsCoater } from '../rules/coater.js';
+import { COATER_BEHIND, COATER_HEADROOM, beltHitsCoater } from '../rules/coater.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 
 /** 每种建筑能写的模型号（data/Buildings.json 加上 EXTRA_MODELS） */
@@ -27,6 +27,7 @@ const SPRAYS = new Set([1141, 1142, 1143]);
 // 工厂的槽位号 → 分拣器在工厂一端的落点相对中心的偏移（碰撞体见 rules/geometry.js）；数和来由见 gamedata.js 的 FACTORY_GEOMETRY
 const BODY = {};
 const isLab = (id) => id === 2901 || id === 2902;
+const isAssembler = (id) => (id >= 2303 && id <= 2305) || id === 2318;
 for (const id of [2302, 2315, 2319, 2303, 2304, 2305, 2318, 2309, 2317, 2901, 2902, 2310, 2308]) {
   const f = factory(id);
   const slot = {};
@@ -53,7 +54,6 @@ const isStation = (id) => id === 2103 || id === 2104;
 const turn = (b, d) => turnYaw(yawOf(b), d);
 /** 工厂碰撞体的中心和宽高 */
 const box = (f, P) => colliderBox(f.itemId, yawOf(f), P(f).x, P(f).y);
-const inside = (f, x, y, P) => inBox(box(f, P), x, y);
 /**
  * 带子在 (x, y) 这一格至少多高才能从工厂 f 头顶过（比工厂高出的层，OVER_MIN_Z）；null 是多高都不行（没量过的工厂）。
  * 化工厂左边那座塔（建筑自己坐标 x ≤ CHEM_TOWER.x 的几格）要 CHEM_TOWER.z
@@ -290,7 +290,8 @@ function sorterSpan(s, B, ew = NARROW_EW, slotAt = () => null) {
 /**
  * 多区域蓝图（跨线蓝图）按区查：每个区拆成一张单区蓝图（区里的坐标本来就从区的左下角算），各按那个区的纬度带查（zones[i]，同 checkBlueprint 的 opt.zone，
  * 可以是 latZone 的 key 或 crossBands 给的一条带），错和提醒前面写是哪个区。连到别的区的建筑记一条错（跨线的无带蓝图两边各是一条完整的线，不该有）。
- * opt.missingWarpers 多区时按区各给一个数组。返回同 checkBlueprint：{ ok, errors, warnings, stats: { areas: [每个区的 stats] } }
+ * opt.missingWarpers 多区时按区各给一个数组。recheck 记录由整图复核的跨区引用、供电范围错误的下标，原错误完整保留。
+ * 规划器按这里的错误选轮，网页也用这个结果。跨线供需只在命令行的 checkTwoAreas 里查。
  */
 export function checkAreas(str, zones, opt = {}) {
   const bp = fromStr(str.trim());
@@ -298,6 +299,7 @@ export function checkAreas(str, zones, opt = {}) {
   const errors = [];
   const warnings = [];
   const stats = [];
+  const recheck = { links: [], power: [] };
   bp.areas.forEach((area, a) => {
     const mine = bp.buildings.filter((b) => (b.areaIndex ?? 0) === a);
     const at = new Map(mine.map((b, i) => [b.index, i]));
@@ -316,13 +318,18 @@ export function checkAreas(str, zones, opt = {}) {
     const one = { ...bp, areas: [{ ...area, index: 0, parentIndex: -1, anchorLocalOffset: { x: 0, y: 0 } }], dragBoxSize: { ...area.size }, primaryAreaIdx: 0, cursorTargetArea: 0, buildings };
     const zone = zones?.[a];
     const name = typeof zone === 'object' ? zone.name : `第 ${a + 1} 区`;
-    const c = checkBlueprint(toStr(one), { ...opt, zone, missingWarpers: opt.missingWarpers?.[a] });
-    if (cross) errors.push(`${name}：${cross} 个建筑连到别的区`);
+    const power = [];
+    const c = checkBlueprint(toStr(one), { ...opt, zone, missingWarpers: opt.missingWarpers?.[a] }, power);
+    if (cross) {
+      recheck.links.push(errors.length);
+      errors.push(`${name}：${cross} 个建筑连到别的区`);
+    }
+    for (const i of power) recheck.power.push(errors.length + i);
     errors.push(...c.errors.map((e) => `${name}：${e}`));
     warnings.push(...c.warnings.map((w) => `${name}：${w}`));
     stats.push(c.stats);
   });
-  return { ok: errors.length === 0, errors, warnings, stats: { areas: stats } };
+  return { ok: errors.length === 0, errors, warnings, stats: { areas: stats }, recheck };
 }
 
 /**
@@ -381,6 +388,8 @@ export function crossChains(str) {
       if (n.length) down.push(...n);
       else tails.push(i);
     }
+    // 环没有头，照样要报不通，不能读空的 heads[0]。
+    if (!heads.length) heads.push(b.index);
     if (!tails.length) tails.push(b.index);
     for (const i of comp) seen.add(i);
     let crossings = 0;
@@ -432,12 +441,304 @@ export function crossChains(str) {
   return out;
 }
 
+/**
+ * 对整张跨线图复核。纬度取自两区各自的周长，线南顶在线上、线北从线起排（同 crossplan 的 areaCheck）。
+ * 两区每一行的纬度是定的，同 crossplan 用的 lineZone 带 exact：碰撞按各行真实的位置查（emit/latitude.js 的 placedClashes）
+ */
+export function checkTwoAreas(str, opt = {}) {
+  const bp = fromStr(str.trim());
+  if (bp.areas.length !== 2) throw new Error('checkTwoAreas 只查两区蓝图');
+  const [s, n] = bp.areas;
+  const pair = LAT_ZONE_KEYS.slice(1).map((k, i) => crossBands([LAT_ZONE_KEYS[i], k]))
+    .find((p) => p.south.cells === s.areaSegments * 5 && p.north.cells === n.areaSegments * 5);
+  const zones = pair && [pair.south, pair.north].map((zone, i) => {
+    const rows = bp.areas[i].size.y;
+    const [b] = zone.bands;
+    return { ...zone, exact: i ? 'north' : 'south', bands: [i ? { ...b, hi: b.lo + rows - 1 } : { ...b, lo: b.hi - rows + 1 }] };
+  });
+  const c = checkAreas(str, zones, opt);
+  const flow = flowOf(bp);
+  const warnings = [...c.warnings, ...flow.warnings];
+  const { areas } = c.stats;
+  const sum = (key) => areas.reduce((v, a) => v + a[key], 0);
+  const stats = { areas, width: bp.dragBoxSize.x, height: bp.dragBoxSize.y, buildings: bp.buildings.length, factories: sum('factories'), belts: sum('belts'), sorters: sum('sorters') };
+  if (!pair) return { ...c, ok: false, stats, flow, warnings, errors: ['认不出两区相邻的纬度带，未查接缝和球面供电', ...c.errors, ...flow.errors] };
+
+  const { links, power: flat } = c.recheck;
+  const joint = new Set([...links, ...flat]);
+  const errors = c.errors.filter((_, i) => !joint.has(i));
+  errors.push(...flow.errors);
+  // 拆开后每根过线带都会记「连到别的区」。只接受确实接到对区带子的输出，非带子和悬空引用仍报。
+  for (const b of bp.buildings) for (const k of ['inputObjIdx', 'outputObjIdx']) {
+    const j = b[k];
+    const t = bp.buildings[j];
+    if (j < 0 || (t && t.areaIndex === b.areaIndex)) continue;
+    if (!(k === 'outputObjIdx' && isBelt(b.itemId) && isBelt(t?.itemId))) errors.push(`建筑 ${b.index} 连到别的区或不存在的建筑 ${j}`);
+  }
+  // 分区按最宽格近似、看不到对区的电。保留分区提示，缺电清单用整张图上实际的球面距离。
+  const power = crossPower(str);
+  if (flat.length) warnings.push(`单独按区估算有 ${flat.length} 处超出供电范围，整图按球面距离复核有 ${power.uncovered.length} 处`);
+  for (const u of power.uncovered) {
+    const why = u.m == null ? '没有供电设施' : `距设施 ${u.node} 有 ${u.m.toFixed(2)} m，覆盖半径 ${u.cover} m`;
+    errors.push(`第 ${u.area + 1} 区${name(u.itemId)} ${u.index} 不在供电范围内（${why}）`);
+  }
+  if (power.nets > 1) warnings.push(`两区供电设施分成 ${power.nets} 张网`);
+  const seam = crossSeam(str);
+  errors.push(...seam.problems.map((p) => p.why));
+  const chains = crossChains(str);
+  for (const [i, ch] of chains.entries()) if (!ch.ok) errors.push(`跨线带 ${i + 1} 不通：${ch.why}`);
+  return { ok: !errors.length, errors, warnings, stats, chains, flow, seam, power, areaChecks: c };
+}
+
+// 按游戏的连接记录建有向图。集装机、分流器的出口写在下一节带子的 inputObjIdx 上。
+// 用建筑编号，不用坐标拼带子（两区各有自己的坐标原点）。
+function beltGraph(B) {
+  const nodes = new Map();
+  const inputs = new Map();
+  for (const b of B) if (isBelt(b.itemId) || b.itemId === PILER || b.itemId === SPLITTER) {
+    nodes.set(b.index, { b, prev: [], next: [], put: [], take: [] });
+  }
+  const link = (a, b) => {
+    if (a && b) {
+      a.next.push(b);
+      b.prev.push(a);
+    }
+  };
+  for (const n of nodes.values()) {
+    if (!isBelt(n.b.itemId)) continue;
+    link(n, nodes.get(n.b.outputObjIdx));
+    const from = nodes.get(n.b.inputObjIdx);
+    if (from && !isBelt(from.b.itemId)) link(from, n);
+  }
+  for (const s of B) {
+    if (!isSorter(s.itemId)) continue;
+    if (BODY[B[s.inputObjIdx]?.itemId]) nodes.get(s.outputObjIdx)?.put.push(s);
+    const n = nodes.get(s.inputObjIdx);
+    if (n && BODY[B[s.outputObjIdx]?.itemId]) {
+      n.take.push(s);
+      if (!inputs.has(s.outputObjIdx)) inputs.set(s.outputObjIdx, []);
+      inputs.get(s.outputObjIdx).push(n);
+    }
+    if (isRestack(s, B)) n.restack = true;
+  }
+  return { nodes, inputs };
+}
+
+// 只算经过喷涂机以后才取走的料。分流和集装不改变喷涂等级，工厂重新放料后不带增产。
+function sprayAt(B, nodes) {
+  const key = (b, dx = 0, dy = 0, dz = 0) => {
+    const { x, y, z } = cellOf(b);
+    return [b.areaIndex, x + dx, y + dy, z + dz].join(',');
+  };
+  const cells = new Map();
+  for (const n of nodes.values()) if (isBelt(n.b.itemId) && Math.abs(Z(n.b) - Math.round(Z(n.b))) < 0.05) cells.set(key(n.b), n);
+  for (const c of B) if (c.itemId === COATER) {
+    const [dx, dy] = COATER_BEHIND[(Math.round(c.yaw[0] / 90) * 90 % 360 + 360) % 360];
+    const base = cells.get(key(c));
+    let feed = cells.get(key(c, dx, dy, 1));
+    const seen = new Set();
+    while (feed && feed.prev.length === 1 && !seen.has(feed)) {
+      seen.add(feed);
+      feed = feed.prev[0];
+    }
+    if (!base || !feed) continue;
+    const head = feed.b;
+    const st = B[head.inputObjIdx]?.parameters;
+    const slot = st?.slots?.[head.inputFromSlot];
+    const item = st?.storage?.[slot?.storageIdx - 1]?.itemId ?? head.parameters?.iconId;
+    if (SPRAYS.has(item)) base.spray = item - 1140;
+  }
+  // 长带子用显式栈，避免递归深度随带长增加。
+  return (start) => {
+    const stack = [start];
+    const seen = new Set();
+    let level = 3;
+    while (stack.length) {
+      const n = stack.pop();
+      if (seen.has(n)) continue;
+      seen.add(n);
+      if (n.spray) level = Math.min(level, n.spray);
+      else if (n.put.length || !n.prev.length) return 0;
+      else stack.push(...n.prev);
+    }
+    return level;
+  };
+}
+
+// 凑整多放的机器不一定满转。只从最终交货带读目标（同一成品多口重复标总量），
+// 从配方反推各组的开工比例。没有交货标记的末道按满速算。绝不拿过线口标的数当作供需。
+function machineRates(bp, graph, rounding) {
+  const B = bp.buildings;
+  const levelOf = sprayAt(B, graph.nodes);
+  const machines = new Map(), groups = new Map(), consumers = new Map(), goals = new Map();
+  for (const { b, next } of graph.nodes.values()) {
+    const p = b.parameters;
+    // 图标可不填。进站的成品带末节才是交货口，不能把接入另一区的带头标签当作成品。
+    const outlet = isStation(B[b.outputObjIdx]?.itemId) || (b.outputObjIdx < 0 && bp.header.icons.includes(p?.iconId));
+    if (!next.length && p?.count > 0 && outlet) {
+      goals.set(p.iconId, Math.max(goals.get(p.iconId) ?? 0, p.count - rounding));
+    }
+  }
+  for (const b of B) {
+    const r = RECIPES.get(b.recipeId);
+    if (!r || !BODY[b.itemId]) continue;
+    let base = b;
+    for (let k = 0; k < 64 && isLab(base.itemId) && isLab(B[base.inputObjIdx]?.itemId); k++) base = B[base.inputObjIdx];
+    const feeds = graph.inputs.get(base.index);
+    const eff = feeds?.length && SPRAY_LEVELS[Math.min(...feeds.map(levelOf))];
+    const extra = eff && (r.proliferator & 2) && (!(r.proliferator & 1) || b.parameters?.acceleratorMode !== 1);
+    const speed = eff && !extra && (r.proliferator & 1) ? 1 + eff.speed : 1;
+    const cycles = 60 * ITEMS.get(b.itemId).speed * speed / r.time;
+    if (!groups.has(r.id)) {
+      const g = { r, cycles: 0, produced: 0 };
+      groups.set(r.id, g);
+      for (const x of r.inputs) {
+        if (!consumers.has(x.id)) consumers.set(x.id, []);
+        consumers.get(x.id).push({ g, count: x.count });
+      }
+    }
+    const g = groups.get(r.id);
+    if (!machines.has(base.index)) machines.set(base.index, { g, cycles: 0, produced: 0 });
+    for (const m of [g, machines.get(base.index)]) {
+      m.cycles += cycles;
+      m.produced += cycles * (extra ? 1 + eff.extra : 1);
+    }
+  }
+  // 一道配方可能同时出几种料，按要开得最多的那一种。上下游都取蓝图里实际摆出的机器。
+  const load = (g) => {
+    if (g.load != null) return g.load;
+    g.load = 1; // 自循环时以满速为界
+    let ratio = 0, used = false;
+    for (const o of g.r.outputs) {
+      const uses = consumers.get(o.id) ?? [];
+      if (!uses.length && !goals.has(o.id)) continue;
+      used = true;
+      let need = goals.get(o.id) ?? 0;
+      for (const x of uses) need += x.count * x.g.cycles * load(x.g);
+      ratio = Math.max(ratio, need / (g.produced * o.count));
+    }
+    return g.load = used ? Math.min(1, ratio) : 1;
+  };
+  for (const g of groups.values()) load(g);
+  return machines;
+}
+
+/**
+ * 只看蓝图的跨线带流量。独立的带不能互补。按实际取放顺序，先扣线前自用，分流后每支分别核算。
+ * 叠层科技没写进蓝图，按能达到的上限查（game-rules 第 2、36、45 条），上限仍不够才报运力不足。
+ */
+export function crossFlow(str) {
+  return flowOf(fromStr(str.trim()));
+}
+
+function flowOf(bp) {
+  const { lanes, warnings } = traceFlow(bp, 0);
+  const errors = [];
+  // 出图时成品标签取整（例如 2.5 写成 3）。标称量不够时再验取整下界，只有下界够的列为待核实。
+  let lower;
+  for (const lane of lanes) {
+    if (lane.ok) continue;
+    const { index, itemId, delivered, need, limit } = lane;
+    const msg = `跨线带 ${index}→${bp.buildings[index].outputObjIdx}（${name(itemId)}）供料不足：每分钟能送 ${+delivered.toFixed(3)}，需要 ${+need.toFixed(3)}${limit ? `，带子 ${limit.index} 运力上限 ${limit.cap}` : ''}`;
+    lower ??= new Map(traceFlow(bp, 0.5).lanes.map((l) => [l.index, l]));
+    if (lower.get(index)?.ok) {
+      lane.ok = null;
+      warnings.push(`${msg}（按成品标签取整下界则够，请核实目标产量）`);
+    } else errors.push(msg);
+  }
+  return { ok: !errors.length, lanes, errors, warnings };
+}
+
+function traceFlow(bp, rounding) {
+  const B = bp.buildings;
+  const graph = beltGraph(B);
+  const lanes = [], warnings = [];
+  const seen = new Set();
+  let machines;
+  for (const root of graph.nodes.values()) {
+    const b = root.b, t = B[b.outputObjIdx];
+    if (!isBelt(b.itemId) || !isBelt(t?.itemId) || b.areaIndex === t.areaIndex || seen.has(root)) continue;
+    const comp = new Set([root]);
+    for (const n of comp) {
+      seen.add(n);
+      for (const v of [...n.prev, ...n.next]) comp.add(v);
+    }
+    const puts = [...comp].flatMap((n) => n.put);
+    if (!puts.length || ![...comp].some((n) => n.take.length)) continue; // 无取放点由 crossChains 报
+    machines ??= machineRates(bp, graph, rounding);
+    const ids = new Set(puts.flatMap((s) => s.filterId ? [s.filterId] : RECIPES.get(B[s.inputObjIdx].recipeId)?.outputs.map((x) => x.id) ?? []));
+    const [id] = ids;
+    const who = `跨线带 ${b.index}→${t.index}`;
+    if (ids.size !== 1) {
+      warnings.push(`${who} 物品不唯一，无法核算供需`);
+      continue;
+    }
+    // 同台并联的分拣器只计一份，不能凭空多出一台机器。
+    const given = new Set(), taken = new Set();
+    const order = [];
+    let known = true;
+    for (const n of comp) {
+      n.give = n.need = 0;
+      n.pending = n.prev.length;
+      if (!n.pending) order.push(n);
+      for (const s of n.put) {
+        const m = machines.get(s.inputObjIdx);
+        const x = m?.g.r.outputs.find((o) => o.id === id);
+        if (!x) known = false;
+        else if (!given.has(m)) n.give += x.count * m.produced;
+        given.add(m);
+      }
+      for (const s of n.take) {
+        const m = machines.get(s.outputObjIdx);
+        const x = m?.g.r.inputs.find((o) => o.id === id);
+        if (!x) known = false;
+        else if (!taken.has(m)) n.need += x.count * m.cycles * m.g.load;
+        taken.add(m);
+      }
+    }
+    for (const n of order) for (const v of n.next) if (!--v.pending) order.push(v);
+    if (!known || order.length !== comp.size) {
+      warnings.push(`${who}（${name(id)}）配方不符或有环，无法核算供需`);
+      continue;
+    }
+    // 从尾到头算各支需要的份额，再顺流算实际能送多少。多进一出时到汇合点才合计。
+    for (let i = order.length - 1; i >= 0; i--) {
+      const n = order[i];
+      n.want = n.need + n.next.reduce((sum, v) => sum + Math.max(0, v.want - v.give), 0);
+    }
+    let need = 0, delivered = 0, limit = null;
+    for (const n of order) {
+      let flow = n.give;
+      n.stack = n.restack || n.put.some((s) => s.itemId === 2014) ? 4 : 1;
+      for (const p of n.prev) {
+        n.stack = Math.max(n.stack, p.stack);
+        flow += p.next.length === 1 ? p.out : Math.max(0, n.want - n.give) * Math.min(1, p.out / (p.want || 1));
+      }
+      if (n.b.itemId === PILER) n.stack = Math.min(4, 2 * n.stack);
+      if (isBelt(n.b.itemId)) {
+        const cap = BELT_SPEED[n.b.itemId - 2000] * 60 * n.stack;
+        if (cap < Math.min(flow, n.want) - 1e-6) limit = { index: n.b.index, cap };
+        flow = Math.min(cap, flow);
+      }
+      n.out = Math.max(0, flow - n.need);
+      if (n.b.areaIndex === t.areaIndex) {
+        need += n.need;
+        delivered += Math.min(n.need, flow);
+      }
+    }
+    const ok = delivered + 1e-6 >= need;
+    lanes.push({ index: b.index, itemId: id, need, delivered, limit, ok });
+  }
+  return { lanes, warnings };
+}
+
 const SPHERE_R = 200.2; // 底座离地 0.2 m 那层的半径（星球 200 m，game-rules 第 9、41 条）
 const ROW_RAD = (2 * Math.PI) / 1000; // 一行 0.36°
 const dist3 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 /**
  * 两区的跨线蓝图（plan/crossline.js 的 assembleCross：第 0 区顶在分割线上、第 1 区底在线上，两区西边对齐）贴在线上时每座建筑在哪：
- * 区里 (x, y) 在纬度第 (线 − 第 0 区行数 + y + 0.5) 行 / 第 (线 + y + 0.5) 行（一行 0.36°）、经度第 x + 0.5 格（每个区一圈几格按区里记的 areaSegments × 5）。
+ * 区里 (x, y) 在纬度第 (线 − 第 0 区行数 + 1 + y) 行 / 第 (线 + 1 + y) 行（一行 0.36°；游戏把建筑落在 0.36° 的整数倍上，PlanetGrid.SnapTo，
+ * 线南挨线那行正好在线上，同 gamedata.js 的 rowLat）、经度第 x 格（每个区一圈几格按区里记的 areaSegments × 5）。
  * line 同 crossPower。返回 { cells, row, Hs, ll(b) → { a 区, lat, lon（弧度）}, at(b) → 半径 SPHERE_R 的球面上的点 }
  */
 function crossGeo(bp, line, who) {
@@ -452,8 +753,9 @@ function crossGeo(bp, line, who) {
     const a = b.areaIndex ?? 0;
     const o = b.localOffset[0];
     // 经度：两区的起点同一条经线，第 x 列就是起点往东 x 格（游戏 BlueprintUtils 贴图时也不加半格，game-rules 第 66 条；
-    // 各区加半格的话两区的格宽不一样，线北整体会往东偏半格之差，46.8° 那条线约 0.18 m）。纬度两区一起挪半行，相对位置不变，照旧
-    return { a, lat: (a === 0 ? row - Hs + o.y + 0.5 : row + o.y + 0.5) * ROW_RAD, lon: (o.x * 2 * Math.PI) / cells[a] };
+    // 各区加半格的话两区的格宽不一样，线北整体会往东偏半格之差，46.8° 那条线约 0.18 m）。
+    // 纬度：12/15 以前两区一起往南挪了半行（相对位置不变，但格子按半行南边的算宽了一点，挨着下限的两座站会多算出约 5 厘米）
+    return { a, lat: (a === 0 ? row - Hs + 1 + o.y : row + 1 + o.y) * ROW_RAD, lon: (o.x * 2 * Math.PI) / cells[a] };
   };
   const at = (b) => {
     const { lat, lon } = ll(b);
@@ -643,11 +945,13 @@ function warperFlow(B, stations, belts, opt, err, warnings) {
  * opt.zone：按要贴的纬度区查（equator / mid / high / polar，gamedata.js 的 LAT_ZONES）：图高超过那区的纬度带、东西向按那区最窄的格
  * 压窄了会撞的（游戏的建造盒，emit/latitude.js）、两座物流站按那区的带算不够远的都报错，东西向离得近的提醒换成按那区判。
  * 单区蓝图的供电覆盖、设施连通按椭圆判：东西向按这么高的图在那区能贴到的最宽的格（gamedata.js 的 widestEW，game-rules 第 9 条）。
+ * zone 带 exact 的（gamedata.js 的 lineZone，跨线图的一区）每一行的纬度是定的，碰撞按各行真实的位置查，工厂之间还要隔开 ROW_PAD_M 米。
  * 不给时照旧：不知道贴在哪，按这张图的行数能贴到的最坏纬度记提醒
+ * opt.sharedPower：这张是跨线图的一区，供电和对面那区合着算，覆盖和连通不在这里查，调用方要拿 crossPower 查整张图
  * opt.edgePorts：普通物流（不接物流站，带子从图边进出）的图：每个对外的口都要通到图外、比图上别的东西往外多出一格，
  * 没做到的报错（shortPorts）。生成器出普通物流的图时开；接站、无带、别人的蓝图不开（口本来就不在图边，或者不是这样排的）
  */
-export function checkBlueprint(str, opt = {}) {
+export function checkBlueprint(str, opt = {}, powerErrors) {
   const bp = fromStr(str.trim());
   const B = bp.buildings;
   const errors = [];
@@ -663,6 +967,7 @@ export function checkBlueprint(str, opt = {}) {
   let latStats = null;
   let zoneEw = 1; // 按纬度区查时东西向最窄的格宽（顶盘的范围跟着放宽）
   let powerEw = 1; // 按纬度区查时供电东西向按这么宽的格（单区蓝图能贴到的最宽的）
+  let placed = null; // 每一行在哪个纬度知道时（跨线图的一区，zone.exact，gamedata.js 的 lineZone）：第 0 行是从赤道数第几行、一圈几格
   if (zone) {
     // 单张蓝图要整张落在一条纬度带里（游戏按区域的行数判，BlueprintUtils.GetAreaCount），不然报「非法跨越回归线」
     const rows = bp.areas.length === 1 ? bp.areas[0].size.y : bp.dragBoxSize.y;
@@ -675,9 +980,11 @@ export function checkBlueprint(str, opt = {}) {
     const ew = zone.free && bp.areas.length === 1 ? Math.max(zone.ew, narrowestEW(rows)) : zone.ew;
     zoneEw = ew;
     if (bp.areas.length === 1) powerEw = widestEW(zone, rows);
-    const clashes = latitudeClashes(B, ew);
+    if (zone.exact && bp.areas.length === 1) placed = { lo: zone.exact === 'south' ? zone.bands[0].hi - rows + 1 : zone.bands[0].lo, cells: zone.cells };
+    const clashes = placed ? placedClashes(B, placed, ROW_PAD_M) : latitudeClashes(B, ew);
     const pct = (ew * 100).toFixed(1);
-    for (const c of clashes) err(`东西向按${zone.name}最窄的格（赤道的 ${pct}%）算，${name(c.a.itemId)} ${c.a.index} 和${name(c.b.itemId)} ${c.b.index} 会撞`);
+    const how = placed ? `贴到分割线上时，` : `东西向按${zone.name}最窄的格（赤道的 ${pct}%）算，`;
+    for (const c of clashes) err(`${how}${name(c.a.itemId)} ${c.a.index} 和${name(c.b.itemId)} ${c.b.index} 会撞`);
     const counts = {};
     for (const c of clashes) counts[c.what] = (counts[c.what] ?? 0) + 1;
     latStats = { zone: zone.key, ew, rows: zone.rows, clashes: counts, powerEw };
@@ -689,19 +996,25 @@ export function checkBlueprint(str, opt = {}) {
     return { x: Math.round(o.x), y: Math.round(o.y), z: Math.round(o.z) };
   };
   const factories = B.filter((b) => BODY[b.itemId]);
-  // 按 8 格见方分桶的工厂（碰撞体盖到哪几桶就进哪几桶，桶里照工厂原来的先后）：查「这一格压着哪些工厂」只看那一桶，
-  // 带子、供电设施逐台和工厂比在几万节带子的图上要几分钟，结果和逐台比一样（碰撞体盖不到这一格的工厂本来就不报）
+  // 桶里存 factories 的下标，蓝图自带的 index 可能有错。按建筑对象查框的地方也复用这一份。
+  const facBoxes = factories.map((f) => box(f, P));
+  const boxByFactory = new Map();
+  // 碰撞体盖到的每个 8×8 桶都记下它，桶内保持工厂顺序。带子和供电设施查一个点只用看一个桶。
   const FB = 8;
   const facBuckets = new Map();
-  for (const f of factories) {
-    const b = box(f, P);
+  const bucketsByFactory = facBoxes.map((b, i) => {
+    boxByFactory.set(factories[i], b);
+    const buckets = [];
     for (let bx = Math.floor((b.x - b.w / 2) / FB); bx <= Math.floor((b.x + b.w / 2) / FB); bx++)
       for (let by = Math.floor((b.y - b.h / 2) / FB); by <= Math.floor((b.y + b.h / 2) / FB); by++) {
         const k = `${bx},${by}`;
-        (facBuckets.get(k) ?? facBuckets.set(k, []).get(k)).push(f);
+        const bucket = facBuckets.get(k) ?? facBuckets.set(k, []).get(k);
+        bucket.push(i);
+        buckets.push(bucket);
       }
-  }
-  const factoriesAt = (x, y) => facBuckets.get(`${Math.floor(x / FB)},${Math.floor(y / FB)}`) ?? [];
+    return buckets;
+  });
+  const factoryIndicesAt = (x, y) => facBuckets.get(`${Math.floor(x / FB)},${Math.floor(y / FB)}`) ?? [];
   const stations = B.filter((b) => isStation(b.itemId));
   const belts = B.filter((b) => isBelt(b.itemId));
   const sorters = B.filter((b) => isSorter(b.itemId));
@@ -736,20 +1049,22 @@ export function checkBlueprint(str, opt = {}) {
   // 2. 工厂之间不碰撞（同一叠研究站上下重合是正常的，按高度分开算）
   const LAB_H = 3;
   for (let i = 0; i < factories.length; i++) {
-    for (let j = i + 1; j < factories.length; j++) {
-      const a = factories[i];
+    // 相交必有公共桶。跨桶的同一对只查一次，按原来 j 的先后报错，截取前 cap 条也一样。
+    const a = factories[i];
+    const neighbors = new Set();
+    for (const bucket of bucketsByFactory[i]) for (const j of bucket) if (j > i) neighbors.add(j);
+    for (const j of [...neighbors].sort((u, v) => u - v)) {
       const c = factories[j];
-      const A = box(a, P);
-      const C = box(c, P);
       if (isLab(a.itemId) && isLab(c.itemId) && Math.abs(P(a).z - P(c).z) >= LAB_H) continue;
-      if (boxesOverlap(A, C)) err(`工厂 ${a.index} 与 ${c.index} 碰撞`);
+      if (placed && isAssembler(a.itemId) && isAssembler(c.itemId)) continue; // 制造台这个框（3.2 格）按赤道取的，格子宽的行隔 3 放得下；上面已按真实位置查过
+      if (boxesOverlap(facBoxes[i], facBoxes[j])) err(`工厂 ${a.index} 与 ${c.index} 碰撞`);
     }
   }
   // 2b. 游戏的建造盒比上面用的碰撞体大一圈的地方（原油精炼厂北边 2.63 格对 2.4、化工厂东边 3.42 格，game-rules 第 35 条；11/04 实测
   //     黄矩阵 60 紧排撞的就是这个）：赤道上就按建造盒交叠、碰撞体没交叠（上面没报）的工厂。离开赤道才撞的在纬度检查里报
-  for (const { a, b: c } of buildBoxClashes(factories)) {
+  for (const { a, b: c } of placed ? [] : buildBoxClashes(factories)) {
     if (isLab(a.itemId) && isLab(c.itemId) && Math.abs(P(a).z - P(c).z) >= LAB_H) continue;
-    if (!boxesOverlap(box(a, P), box(c, P))) err(`工厂 ${a.index} 与 ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
+    if (!boxesOverlap(boxByFactory.get(a), boxByFactory.get(c))) err(`工厂 ${a.index} 与 ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
   }
   // 2a. 研究站的叠法：上面一台正好在下面一台头顶（同一格、高 3），配方相同；悬空的研究站游戏里放不上去
   for (const f of factories) {
@@ -809,13 +1124,14 @@ export function checkBlueprint(str, opt = {}) {
     if (Z(b) < -0.01) err(`传送带 ${b.index} 在地面以下`);
     const off = Math.abs(b.localOffset[0].x - P(b).x) + Math.abs(b.localOffset[0].y - P(b).y);
     if (off > (pileLinked(b) || fanOf(b) >= 0 || tankLinked.has(b.index) ? 0.21 : 0.02)) err(`传送带 ${b.index} 偏离格子 ${off.toFixed(4)}`);
-    for (const f of factoriesAt(P(b).x, P(b).y)) {
+    for (const i of factoryIndicesAt(P(b).x, P(b).y)) {
+      const f = factories[i];
       // 熔炉、研究站、化工厂主体第 3 层，制造台第 3.6 层，化工厂的塔第 5 层（OVER_MIN_Z，实测）到第 OVERPASS_ZMAX 层
       // （7，只确认到这里）的带子能从头顶过；别的工厂、更低或更高（没确认）的带子照样报
       const dz = Z(b) - f.localOffset[0].z;
       const lo = overMin(f, P(b).x, P(b).y, P);
       if (lo != null && dz >= lo - 1e-6 && dz <= OVERPASS_ZMAX + 1e-6) continue;
-      if (inside(f, P(b).x, P(b).y, P)) err(`传送带 ${b.index} 压在工厂 ${f.index} 上`);
+      if (inBox(facBoxes[i], P(b).x, P(b).y)) err(`传送带 ${b.index} 压在工厂 ${f.index} 上`);
     }
   }
   if (noTechLift.length) err(`没解锁「超级磁场发生器」时贴不上：${noTechLift.length} 处原地竖直升降（如传送带 ${noTechLift.slice(0, 3).join('、')}）`);
@@ -904,7 +1220,7 @@ export function checkBlueprint(str, opt = {}) {
   for (const st of stations) {
     const c = P(st);
     for (const f of factories) {
-      const F = box(f, P);
+      const F = boxByFactory.get(f);
       if (Math.abs(F.x - c.x) < STATION_HALF + F.w / 2 - EPS && Math.abs(F.y - c.y) < STATION_HALF + F.h / 2 - EPS) err(`工厂 ${f.index} 与物流站 ${st.index} 碰撞`);
     }
     for (const o of stations) {
@@ -982,7 +1298,7 @@ export function checkBlueprint(str, opt = {}) {
       else if (z(b) > 0.05) err(`${name(b.itemId)} ${b.index} 悬空（z=${z(b).toFixed(2)}），下面没有同样的仓`);
       if (d) continue; // 叠在上面的占地和最下面那个一样，只查最下面那个
       const A = sbox(b);
-      for (const f of factories) if (boxesOverlap(A, box(f, P))) err(`${name(b.itemId)} ${b.index} 与工厂 ${f.index} 碰撞`);
+      for (const f of factories) if (boxesOverlap(A, boxByFactory.get(f))) err(`${name(b.itemId)} ${b.index} 与工厂 ${f.index} 碰撞`);
       for (const st of stations) if (Math.abs(A.x - P(st).x) < STATION_HALF + A.w / 2 - EPS && Math.abs(A.y - P(st).y) < STATION_HALF + A.h / 2 - EPS) err(`${name(b.itemId)} ${b.index} 与物流站 ${st.index} 碰撞`);
       for (const o of stores) if (o.index > b.index && !below(o) && boxesOverlap(A, sbox(o))) err(`${name(b.itemId)} ${b.index} 与 ${name(o.itemId)} ${o.index} 碰撞`);
       // 带子从头顶过：一叠最上面那个仓之上 STORE_OVER_Z 层（小型仓实测，大型仓、储液罐按碰撞盒推的），
@@ -1318,7 +1634,7 @@ export function checkBlueprint(str, opt = {}) {
   // （带头、物流站出站口，或最后一个往带上放料的出料分拣器）之前经过了喷涂机，取的料才算喷过——
   // 工厂产出的东西不带增产，放料口在喷涂机下游、或来源到取料口之间没有喷涂机，料就没喷到。
   // 一台工厂的原料要么全喷过、要么全没喷：只喷一部分时按最低一级算没有效果，喷过的增产剂白耗（BWIKI，game-rules 第 29 条）。
-  // 规划器只喷最终产物的直接原料，上游工厂的原料本来就不喷
+  // 规划器默认每道都喷；量产计算器带来的逐道喷法里不喷的那几组，原料在喷涂机上游取（不喷的工厂原料本来就不喷）
   let feedSorters = 0;
   let unsprayed = 0;
   let mixed = 0;
@@ -1400,7 +1716,7 @@ export function checkBlueprint(str, opt = {}) {
         else if (n.itemId === 2212 && Math.abs(P(st).x - x) <= STATION_CLEAR && Math.abs(P(st).y - y) <= STATION_CLEAR) err(`${what}离物流站 ${st.index} 太近（站身外还有 1 格碰撞圈）`);
         // 东西向隔 6 格这种：赤道附近能放，离赤道远了东西向格子变窄会撞（实测，game-rules 第 39 条）；不知道贴在哪个纬度，记提醒（规划器不这么摆，gamedata.js 的 STATION_EW）
         else if (!zone && n.itemId === 2212 && Math.abs(P(st).x - x) <= STATION_EW.x && Math.abs(P(st).y - y) <= STATION_EW.y) warnNear.add(`${what}离物流站 ${st.index} 东西向太近：离赤道远了东西向格子变窄会撞（用户实测回归线下东西隔 6、南北错开 4 行以内的撞）`);
-        for (const f of factoriesAt(x, y)) if (inside(f, x, y, P)) err(`${what}与工厂 ${f.index} 碰撞`);
+        for (const i of factoryIndicesAt(x, y)) if (inBox(facBoxes[i], x, y)) err(`${what}与工厂 ${factories[i].index} 碰撞`);
         for (const b of stores) {
           if (b.inputObjIdx >= 0) continue;
           const w = yawOf(b) % 180 ? STORE_BODY[b.itemId].h : STORE_BODY[b.itemId].w;
@@ -1424,7 +1740,7 @@ export function checkBlueprint(str, opt = {}) {
         const stacked = isLab(f.itemId) && factories.some((u) => u !== f && isLab(u.itemId) && P(u).x === P(f).x && P(u).y === P(f).y && P(u).z > 0);
         const m = substationPad({ kind: BODY[f.itemId].kind, levels: stacked ? 2 : 1 }).margin;
         if (!m) continue;
-        const r = padByYaw(box(f, P), yawOf(f), m); // 间隔按工厂自己的朝向转（rules/power.js）
+        const r = padByYaw(boxByFactory.get(f), yawOf(f), m); // 间隔按工厂自己的朝向转（rules/power.js）
         const sx = P(n).x, sy = P(n).y;
         if (sx - 1.5 < r.x1 - EPS && r.x0 < sx + 1.5 - EPS && sy - 1.5 < r.y1 - EPS && r.y0 < sy + 1.5 - EPS) {
           err(`卫星配电站 ${n.index} 离工厂 ${f.index} 太近（实测：化工厂左边和下沿、叠层研究站四周不能紧贴，对撞机左边和下面要隔 2 格、右边和上面隔 1 格，原油精炼厂左右和北边要隔 2 格、南边隔 1 行）`);
@@ -1460,13 +1776,19 @@ export function checkBlueprint(str, opt = {}) {
       }
     if (poleFar) warnings.push(`${poleFarN} 对电线杆离赤道远了不到 ${POLE_M} m：约 ${poleFar.deg}° 往北贴不上（比如${poleFar.who}，东西隔 ${poleFar.dx}、南北隔 ${poleFar.dy}）`);
     // 覆盖、连通：按纬度区查时东西向的格比赤道宽（powerEw），按椭圆判
-    const covered = (pt) => nodes.some((n) => (powerEw * (P(n).x - pt.x)) ** 2 + (P(n).y - pt.y) ** 2 <= SPEC.get(n.itemId).cover ** 2);
-    for (const f of factories) if (!covered(P(f))) err(`工厂 ${f.index} 不在供电范围内`);
-    for (const st of stations) if (!covered(P(st))) err(`物流站 ${st.index} 不在供电范围内`);
-    for (const d of [...pilers, ...coaters]) if (!covered(P(d))) err(`${d.itemId === PILER ? '自动集装机' : '喷涂机'} ${d.index} 不在供电范围内`);
-    for (const d of distributors) if (!covered(P(d))) err(`物流配送器 ${d.index} 不在供电范围内`); // 推断：给配送运输机充电要电（参数里有最大充能功率）
+    // opt.sharedPower：跨线图的一区，线边的由对面那区的设施供电，覆盖、连通由 crossPower 按整张图查（plan/crossplan.js 的 checkCross），这里不查
+    const covered = (pt) => opt.sharedPower || nodes.some((n) => (powerEw * (P(n).x - pt.x)) ** 2 + (P(n).y - pt.y) ** 2 <= SPEC.get(n.itemId).cover ** 2);
+    // 拆区时也照常报错，另记位置供整图按球面距离逐台复核。
+    const uncovered = (msg) => {
+      if (errors.length < cap) powerErrors?.push(errors.length);
+      err(msg);
+    };
+    for (const f of factories) if (!covered(P(f))) uncovered(`工厂 ${f.index} 不在供电范围内`);
+    for (const st of stations) if (!covered(P(st))) uncovered(`物流站 ${st.index} 不在供电范围内`);
+    for (const d of [...pilers, ...coaters]) if (!covered(P(d))) uncovered(`${d.itemId === PILER ? '自动集装机' : '喷涂机'} ${d.index} 不在供电范围内`);
+    for (const d of distributors) if (!covered(P(d))) uncovered(`物流配送器 ${d.index} 不在供电范围内`); // 推断：给配送运输机充电要电（参数里有最大充能功率）
     // 分拣器按取料端判（第一个坐标；游戏的用电插头在建筑位置上，分拣器的位置是取料端，docs/game-rules.md 第 33 条）
-    for (const s of sorters) if (!covered(s.localOffset[0])) err(`分拣器 ${s.index} 取料那头不在供电范围内`);
+    for (const s of sorters) if (!covered(s.localOffset[0])) uncovered(`分拣器 ${s.index} 取料那头不在供电范围内`);
     const seen = new Set([0]);
     const st = [0];
     while (st.length) {
@@ -1479,7 +1801,7 @@ export function checkBlueprint(str, opt = {}) {
         }
       });
     }
-    if (seen.size < nodes.length) warnings.push('电力设施没有连成一张网');
+    if (seen.size < nodes.length && !opt.sharedPower) warnings.push('电力设施没有连成一张网');
   }
 
   return {

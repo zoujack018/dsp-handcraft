@@ -16,9 +16,9 @@ const FAINT = '#6f90b3';
 const ARM = '#dbe8f7';
 const FRAME = '#82a2c3'; // 图框线，同布线图
 const SANS = '"DIN Alternate", "Bahnschrift", "PingFang SC", "Microsoft YaHei", sans-serif'; // 同布线图的字
-const KIND = { 2302: 'smelter', 2315: 'smelter', 2319: 'smelter', 2303: 'assembler', 2304: 'assembler', 2305: 'assembler', 2318: 'assembler', 2309: 'chemical', 2317: 'chemical', 2308: 'refinery', 2310: 'collider', 2901: 'lab', 2902: 'lab' };
+export const KIND = { 2302: 'smelter', 2315: 'smelter', 2319: 'smelter', 2303: 'assembler', 2304: 'assembler', 2305: 'assembler', 2318: 'assembler', 2309: 'chemical', 2317: 'chemical', 2308: 'refinery', 2310: 'collider', 2901: 'lab', 2902: 'lab' };
 /** 机器的框（格，朝北时）：宽、高、中心偏移；量子化工厂 8 宽（同 src/gamedata.js），研究站同布线图收到 4.3 */
-const FOOT = { smelter: [2.4, 2.4], assembler: [3.2, 3.2], lab: [4.3, 4.3], chemical: [6.8, 4, 0, 0.5], refinery: [2.8, 5.6, 0, -0.4], collider: [9, 5, -0.3, 0] };
+export const FOOT = { smelter: [2.4, 2.4], assembler: [3.2, 3.2], lab: [4.3, 4.3], chemical: [6.8, 4, 0, 0.5], refinery: [2.8, 5.6, 0, -0.4], collider: [9, 5, -0.3, 0] };
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const STATIONS = new Set([2103, 2104]);
@@ -32,7 +32,7 @@ const text = (x, y, value, size = 0.8, color = LINE, weight = 400, extra = '') =
 const yawOf = (b) => ((Math.round(b.yaw) % 360) + 360) % 360;
 // 预览器另画的建筑（opt.viewer）：碰撞体在朝北时的范围 [西, 东, 南, 北]（格，游戏 0.10.35 的建造碰撞体，out/colliders），
 // shape 是同布线图的画法（drawing.js 的 factoryShape 那几种，大小同布线图），没有画法的画成方框写 mark
-const EXTRA = {
+export const EXTRA = {
   2101: { box: [-1.2, 1.2, -1.2, 1.2], shape: 'store', mark: '仓' },
   2102: { box: [-2.2, 2.2, -1.2, 1.2], shape: 'store', mark: '仓' },
   2106: { box: [-1.75, 1.75, -1.75, 1.75], shape: 'smelter', mark: '罐' },
@@ -67,8 +67,8 @@ const EXTRA = {
   3010: { box: [-2.15, 2.15, -2.15, 2.15], mark: '近程' },
   2401: { box: [-0.2, 0.2, -0.2, 0.2], mark: '' }, // 全息信标（蓝图生成器放进去的）：碰撞体 0.4 格见方，画个不写字的小方块
 };
-const POWER_SIZE = { 2201: 1, 2202: 1, 2212: 3 }; // 电力感应塔、无线输电塔画小圆，卫星配电站 3×3
-const DEVICE = { 2040: 'piler', 2020: 'splitter' };
+export const POWER_SIZE = { 2201: 1, 2202: 1, 2212: 3 }; // 电力感应塔、无线输电塔画小圆，卫星配电站 3×3
+export const DEVICE = { 2040: 'piler', 2020: 'splitter' };
 /** 没有线稿的建筑：方框，中间写字（字跟着框大小；预览器有图标的贴图标，见 beltlessSvg 的 extra） */
 const plainBox = (cx, cy, w, h, mark, hidden) =>
   `<path d="M${F3(cx - w / 2)} ${F3(cy - h / 2)}h${F3(w)}v${F3(h)}h${F3(-w)}Z" fill="${hidden ? 'none' : PAPER}" stroke="${hidden ? FAINT : LINE}" stroke-width="${hidden ? 0.05 : 0.07}"${hidden ? ' stroke-dasharray="0.3 0.18"' : ''}/>` +

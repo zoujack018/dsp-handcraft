@@ -9,6 +9,8 @@ import { productCap } from '../piling.js';
  * 留 4 格刚好有两个能骑的位置（头顶被别的高架压住一个还有备胎）
  */
 const SPRAY_GAP = 4;
+// 只给段末重排用，不作为公开的走线选项，也不传进退火线程。
+export const SPRAY_FLIP = Symbol('原料入口换端');
 /**
  * 喷涂机骑在高架上（实测：喷涂机能骑在高架带上，增产剂带在它上一层横穿）：最后一个生产访问的段尾不在地面留空当，
  * 喷涂机骑在接下去那截高架段紧挨段尾的 5 格水平走行上（layout/elevation.js 的 sprayGapCells），
@@ -176,7 +178,7 @@ const colNewGen = () => {
 /** route() 的一步：读写共享的布局上下文 c */
 export function routeItems(c) {
   const { P, R, addLoad, addPenalty, atPort, bestColumn, blocksOf, entryCol, exitCol, graph, itemBids, opt, pos, rows, side, xL, xR } = c;
-  // 喷增产剂：只喷 opt.sprayItems 这几种物品（最终产物的直接原料），喷涂机要放在 opt.sprayTo 那几组（最终产物）取料之前、
+  // 喷增产剂：只喷 opt.sprayItems 这几种物品（吃到增产的那几组的原料），喷涂机要放在 opt.sprayTo 那几组（吃到增产的，下面叫「最终那几组」）取料之前、
   // 别的消费者都取完之后（上游吃到喷过的料不起作用，增产剂白耗）：这种带的访问排成「生产 → 别的消费者 → 最终那几组」，
   // 空当（SPRAY_GAP，见下面标 sprayHere 的几处）留在最终那几组前面；原料带给最终那几组单开入口，只喷那条。没给时不喷
   const leftEnds = side; // 原料段要朝右流、成品段要朝左流：靠左侧站列
@@ -216,7 +218,7 @@ export function routeItems(c) {
   let sprayHere = false; // 当前这条带喷不喷（routeFlow 开头定）
   let legSpray = false; // 当前这条带的中间产物喷涂机骑在段尾那截高架上（见 LEG_WINDOW）
   let rawSpray = false; // 当前这条原料带的入口留喷涂机空当（planChain 里定：只有全是最终那几组取料的原料带喷）
-  // 实验开关（网页不暴露）：opt.sprayGapOff 写 'in' / 'mid'（可用 + 连），那种地面空当不留、喷涂机也不放（配合 routeOptions.allowMissed）
+  // 实验开关（网页不暴露）：opt.sprayGapOff 写 'in' / 'mid'（可用 + 连），那种地面空当不留、喷涂机也不放。漏喷仍由 finishOne 判为不可行
   const gapOff = opt.sprayGapOff ? new Set(String(opt.sprayGapOff).split(/[+,]/).filter(Boolean)) : null;
   const offIn = gapOff !== null && gapOff.has('in');
   const offMid = gapOff !== null && gapOff.has('mid');
@@ -1943,5 +1945,25 @@ export function routeItems(c) {
   }
 
   Object.assign(c, { beltCap, chains, legs, pileCap, rawCap, segments, sides });
+  // 各物品都选完通道再换端，免得这五格改变后面物品的选道。原图挖过供电空位时，
+  // 第一遍也要照旧，等第二遍还原了相同的空位再动。分轨、接入口、高架、分拣器都还没排。
+  if (opt[SPRAY_FLIP] && (!opt.powerHoles || c.holePlan)) flipInput(c, opt[SPRAY_FLIP], westItems);
   if (labGaps.length) c.labGaps = labGaps; // 没有夹带的线不写（c 里占着位、是 undefined）
+}
+
+// 单段原料没有下游出口。取料区间不动，把 segOf 留的入口和直带从一头移到另一头。
+function flipInput({ segments, legs, entryCol, side, opt, xL }, input, westItems) {
+  const s = segments[input.id];
+  if (side || s?.sprayGap !== 'in' || s.itemId !== input.itemId || s.ch !== input.ch || s.dir !== input.dir) return;
+  const leg = legs.find(l => l.kind === 'in' && l.to === s.id);
+  if (!leg || leg.seam != null || westItems?.has(realItem(s.itemId))) return;
+  if (!opt.freeEnds && (opt.sameSide || opt.groupPorts) && legs.some(l => l !== leg && l.kind === 'in' && l.itemId === s.itemId)) return;
+  const shift = s.dir * (1 + SPRAY_GAP);
+  if (s.a + shift < xL) return;
+  s.a += shift;
+  s.b += shift;
+  s.dir = s.dout = -s.dir;
+  s.entryX = s.dir > 0 ? s.a : s.b;
+  s.exitX = s.dir > 0 ? s.b : s.a;
+  leg.edge = entryCol(s.dir);
 }

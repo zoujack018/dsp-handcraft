@@ -1,0 +1,15 @@
+{
+  "rules/sorter.SORTER_PORTS": "object",
+  "rules/sorter.canFeed": "function",
+  "rules/sorter.checkSorterPorts": "function",
+  "rules/restack.RESTACK_TECH": "number",
+  "rules/restack.RESTACK_FULL_TECH": "number",
+  "rules/restack.isRestack": "function",
+  "rules/restack.restackSorter": "function",
+  "rules/restack.swapPilers": "function",
+  "gamedata.boxesAt": "function",
+  "gamedata.boxGap": "function",
+  "gamedata.rowFits": "function",
+  "gamedata.rowTight": "function",
+  "gamedata.lineZone": "function"
+}

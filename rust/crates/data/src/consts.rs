@@ -19,35 +19,6 @@ pub struct SprayLevel {
     pub sprays: f64,
 }
 
-/// 增产剂 Mk.I~Mk.III（下标 = 等级，0 是 None，同 JS 的 null）
-pub const SPRAY_LEVELS: [Option<SprayLevel>; 4] = [
-    None,
-    Some(SprayLevel {
-        level: 1,
-        item: ItemId(1141),
-        name: "增产剂 Mk.I",
-        extra: 0.125,
-        speed: 0.25,
-        sprays: 12.0,
-    }),
-    Some(SprayLevel {
-        level: 2,
-        item: ItemId(1142),
-        name: "增产剂 Mk.II",
-        extra: 0.2,
-        speed: 0.5,
-        sprays: 24.0,
-    }),
-    Some(SprayLevel {
-        level: 3,
-        item: ItemId(1143),
-        name: "增产剂 Mk.III",
-        extra: 0.25,
-        speed: 1.0,
-        sprays: 60.0,
-    }),
-];
-
 /// 科技「集装分拣器改良」一级给集装分拣器的：out 往带上放货叠几层、in_ 一趟最多取几份（JS 的 in）、both 双向运送（game-rules 第 45 条）
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PileTech {
@@ -56,44 +27,8 @@ pub struct PileTech {
     pub both: bool,
 }
 
-/// 下标 = 科技等级，0 是没研究
-pub const PILE_SORTER_TECH: [PileTech; 7] = [
-    PileTech {
-        out: 1.0,
-        in_: 2.0,
-        both: false,
-    },
-    PileTech {
-        out: 2.0,
-        in_: 2.0,
-        both: false,
-    },
-    PileTech {
-        out: 2.0,
-        in_: 3.0,
-        both: false,
-    },
-    PileTech {
-        out: 3.0,
-        in_: 3.0,
-        both: false,
-    },
-    PileTech {
-        out: 3.0,
-        in_: 4.0,
-        both: false,
-    },
-    PileTech {
-        out: 4.0,
-        in_: 4.0,
-        both: false,
-    },
-    PileTech {
-        out: 4.0,
-        in_: 4.0,
-        both: true,
-    },
-];
+// 增产剂（0 档 None）、集装科技按等级下标读取。传送带编号和单层带速按等级查。
+include!(concat!(env!("OUT_DIR"), "/tiers.rs"));
 
 /// 研究站夹带：左边那叠用右侧 11 号槽位，右边那叠用左侧 4 号（game-rules 第 40 条）
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +43,9 @@ pub const LAB_GAP: LabGap = LabGap { left: 11, right: 4 };
 pub const POLE_M: f64 = 3.5;
 /// 判的时候多留的余量（m）：实测东西隔 3 在 21° 已贴不上，比按 3.5 m 算的 22.0° 早将近 1°，多留 2 cm 两条实测都对上（推断）
 pub const POLE_PAD: f64 = 0.02;
+/// 跨 46.8° 线的图里排紧的行，两台工厂的建造盒至少隔几米（JS 的 ROW_PAD_M：gamedata.js 的 rowFits、独立检查的 placedClashes 用，同 POLE_PAD 的 2 cm）。
+/// Rust 不排跨线（跨线的块交回 JS），这里只为和 JS 对拍
+pub const ROW_PAD_M: f64 = 0.02;
 
 /// 带子至少在第几层才能从熔炉、制造台头顶过（game-rules 第 31 条）
 pub const OVERPASS_Z: f64 = 4.0;
@@ -244,8 +182,8 @@ pub struct StationEw {
     pub y: f64,
 }
 pub const STATION_EW: StationEw = StationEw { x: 5.0, y: 3.0 };
-/// 判物流站和工厂碰撞时站身的半宽（格）
-pub const STATION_HALF: f64 = 3.4;
+// STATION_HALF（站身半宽，格）、EXTRA_MODELS 和 STORE_BODY 来自 data/BuildingBoxes.json。
+include!(concat!(env!("OUT_DIR"), "/buildings.rs"));
 /// 两座卫星配电站南北至少隔几行
 pub const SUBSTATION_GAP: f64 = 6.0;
 /// 两座卫星配电站东西至少隔几列（game-rules 第 41 条）
@@ -313,17 +251,6 @@ pub fn tank_port(port: u32) -> Option<[f64; 2]> {
 }
 
 /// Buildings.json 里没有的建筑的模型号（出蓝图用第一个）
-pub const EXTRA_MODELS: [(ItemId, &[u32]); 9] = [
-    (ItemId(2020), &[38, 39, 40]),
-    (ItemId(2040), &[257]),
-    (ItemId(2102), &[52]),
-    (ItemId(2106), &[121]),
-    (ItemId(2107), &[371]),
-    (ItemId(2204), &[54]),
-    (ItemId(2212), &[68]),
-    (ItemId(2314), &[119]),
-    (ItemId(2401), &[664]),
-];
 pub fn extra_models(id: ItemId) -> Option<&'static [u32]> {
     EXTRA_MODELS.iter().find(|(k, _)| *k == id).map(|(_, m)| *m)
 }
@@ -336,35 +263,6 @@ pub struct StoreBody {
     pub lift: f64,
     pub cap: Option<f64>,
 }
-pub const STORE_BODY: [(ItemId, StoreBody); 3] = [
-    (
-        ItemId(2101),
-        StoreBody {
-            w: 2.4,
-            h: 2.4,
-            lift: 2.0,
-            cap: Some(30.0),
-        },
-    ),
-    (
-        ItemId(2102),
-        StoreBody {
-            w: 4.4,
-            h: 2.4,
-            lift: 3.0,
-            cap: Some(60.0),
-        },
-    ),
-    (
-        ItemId(2106),
-        StoreBody {
-            w: 3.5,
-            h: 3.5,
-            lift: 3.0,
-            cap: None,
-        },
-    ),
-];
 pub fn store_body(id: ItemId) -> Option<StoreBody> {
     lookup(&STORE_BODY, id)
 }
@@ -381,13 +279,11 @@ pub fn is_fluid(id: ItemId) -> bool {
 }
 
 /// 传送带等级 → 物品编号
-pub const BELT_IDS: [(u32, ItemId); 3] = [(1, ItemId(2001)), (2, ItemId(2002)), (3, ItemId(2003))];
 pub fn belt_id(level: u32) -> Option<ItemId> {
     BELT_IDS.iter().find(|(k, _)| *k == level).map(|(_, v)| *v)
 }
 
 /// 单层（不堆叠）传送带运力，个/秒
-pub const BELT_SPEED: [(u32, f64); 3] = [(1, 6.0), (2, 12.0), (3, 30.0)];
 pub fn belt_speed(level: u32) -> Option<f64> {
     BELT_SPEED
         .iter()

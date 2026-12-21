@@ -1,7 +1,7 @@
 // 纬度检查：蓝图贴到某个纬度区时，东西向的格子按那区最窄的格（赤道的 ew 倍）变窄，建筑大小不变，
 // 赤道上挨着能放的到那里可能撞上。拿游戏的建造盒（gamedata.js 的 GAME_BOXES，game-rules 第 35 条）把东西向的位置压窄了查，
 // 只报赤道上不撞、压窄了才撞的（赤道上的碰撞由独立检查自己的框管）。
-import { GAME_BOXES, BELT_BALL, CELL_M, LEVEL_M } from '../gamedata.js';
+import { GAME_BOXES, BELT_BALL, CELL_M, LEVEL_M, boxesAt, boxGap } from '../gamedata.js';
 import { yawOf, turnYaw } from '../rules/geometry.js';
 
 const isBelt = (id) => id >= 2001 && id <= 2003;
@@ -199,5 +199,56 @@ export function latitudeClashes(B, ew) {
         if (ballHit(s, p, ew) && !ballHit(s, p, 1)) out.push({ a: s.b, b: t, what: what(s.b, t) });
       }
     }
+  return out;
+}
+
+// ---------- 知道每一行在哪个纬度时（跨线图贴下去吸在分割线上）：按球面上的真实位置查 ----------
+const ROW_RAD = (2 * Math.PI) / 1000; // 一行 0.36°
+const FACTORY = new Set([2302, 2315, 2319, 2303, 2304, 2305, 2318, 2309, 2317, 2308, 2310, 2901, 2902]);
+const MONITOR = 2030;
+
+/**
+ * 每一行的纬度都定了的图（跨线图的一区，第 0 行是从赤道数第 lo 行，一圈 cells 格）按真实位置查：[{ a, b, what }]，同 latitudeClashes。
+ * 第 n 行在 n × 0.36°（游戏的 PlanetGrid.SnapTo）。建筑和建筑：建造盒放到球面上做三维有向盒相交（gamedata.js 的 boxesAt、boxGap，
+ * 游戏贴图的判法，game-rules 第 35 条；规划器排紧用的 rowFits 是同一个判法）；两台都是工厂时还要隔开 pad 米。
+ * 带子和建筑：带子的碰撞球按带子那一行的格宽查，近处 3 节和喷涂机不查（同 latitudeClashes）
+ */
+export function placedClashes(B, { lo, cells }, pad = 0) {
+  const solids = solidsOf(B);
+  const belts = B.filter((b) => isBelt(b.itemId));
+  const near = beltsNear(B, belts);
+  const latOf = (y) => (lo + y) * ROW_RAD;
+  // 流速监测器骑在一节带子上（同一位置，emit/monitor.js 的 checkMonitors 也这样认），不和那节带子查
+  const atMonitor = new Set();
+  for (const m of B) if (m.itemId === MONITOR) for (const b of belts) if (Math.hypot(b.localOffset[0].x - m.localOffset[0].x, b.localOffset[0].y - m.localOffset[0].y, b.localOffset[0].z - m.localOffset[0].z) < 0.05) atMonitor.add(`${m.index} ${b.index}`);
+  const S = 12;
+  const grid = new Map();
+  const put = (x, y, v) => {
+    const k = `${Math.floor(x / S)},${Math.floor(y / S)}`;
+    (grid.get(k) ?? grid.set(k, []).get(k)).push(v);
+  };
+  for (const s of solids) {
+    s.at = boxesAt(s.boxes, latOf(s.y), (s.x * 2 * Math.PI) / cells, s.z);
+    put(s.x, s.y, s);
+  }
+  for (const b of belts) put(b.localOffset[0].x, b.localOffset[0].y, b);
+  const what = (a, b) => [latName(a.itemId), latName(b.itemId)].sort().join('|');
+  const out = [];
+  for (const s of solids) {
+    const [gi, gj] = [Math.floor(s.x / S), Math.floor(s.y / S)];
+    for (let di = -1; di <= 1; di++)
+      for (let dj = -1; dj <= 1; dj++)
+        for (const t of grid.get(`${gi + di},${gj + dj}`) ?? []) {
+          if (t.b) {
+            if (t.b.index <= s.b.index) continue;
+            const need = FACTORY.has(s.b.itemId) && FACTORY.has(t.b.itemId) && !(s.x === t.x && s.y === t.y) ? pad : -EPS;
+            if (s.at.some((a) => t.at.some((c) => boxGap(a, c) < need))) out.push({ a: s.b, b: t.b, what: what(s.b, t.b) });
+          } else if (s.b.itemId !== COATER && !near.get(s.b.index)?.has(t.index) && !atMonitor.has(`${s.b.index} ${t.index}`)) {
+            const p = t.localOffset[0];
+            const ew = (Math.cos(latOf(p.y)) * 1000) / cells;
+            if (ballMeets(s, (p.x - s.x) * ew, p.y - s.y, p.z)) out.push({ a: s.b, b: t, what: what(s.b, t) });
+          }
+        }
+  }
   return out;
 }

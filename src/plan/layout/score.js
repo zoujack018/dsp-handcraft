@@ -16,6 +16,39 @@ const legLen = (l) => l.cells.length + (l.kind !== 'link' && !l.direct ? 1 : 0);
 /** 不影响可行的惩罚（只是提示或口味）；plan/index.js 判「只因细长不可行」时也用 */
 // seam：跨线中间过线的块间物品段头离靠线的那条边远（layout/belts.js 的 SEAM_COST），只引着排，不算不可行
 export const softKind = (k) => k === 'aspect' || k === 'long' || k === 'fill' || k === 'spray' || k === 'seam';
+
+const armStart = (p, rowCy, so) => rowCy[p.row] + (so.side === 'top' ? p.g.edgeAbove : -p.g.edgeBelow);
+
+/** 段末只复核有预警的原料。两处机身各占连续三格，横穿中间两格之一就同时挡住两处。
+ * 同物品可能有几个入口，不能凭预警的物品号换端，也不能把工厂堵住取料格算作分拣器横穿。 */
+export function crossedSprayInputs(L) {
+  const warned = new Set(L.penalties.filter(p => p.kind === 'spray').map(p => p.item));
+  const inputs = [];
+  if (!warned.size) return inputs;
+  for (const { itemId, parts } of L.chains) {
+    if (!warned.has(itemId) || parts.length !== 2 || parts[1].seg == null || L.legs[parts[0].leg]?.kind !== 'in') continue;
+    const s = L.segments[parts[1].seg];
+    if (s.sprayGap !== 'in') continue;
+    const cells = sprayGapCells(s);
+    if (cells.length !== 4) continue;
+    let first = false, second = false;
+    for (const so of L.sorterList) {
+      if (so.segId === s.id) continue;
+      const i = cells.indexOf(so.col);
+      if (i < 0) continue;
+      const a = armStart(L.pos.get(so.bid), L.rowCy, so), b = L.segments[so.segId].y;
+      if (s.y < Math.min(a, b) || s.y > Math.max(a, b)) continue;
+      if (i <= 2) first = true;
+      if (i >= 1) second = true;
+      if (first && second) {
+        inputs.push(s);
+        break;
+      }
+    }
+  }
+  return inputs;
+}
+
 const NO_BLOCKS = [];
 // 每条带的格数（设了 maxBelt 时要逐条再看一遍），按线程复用
 let pathLenBuf = new Float64Array(64);
@@ -503,7 +536,7 @@ export function scoreLayout(c) {
     for (let i = 0; i < sorters.length; i++) {
       const so = sorters[i];
       const p = pos.get(so.bid);
-      const y0 = rowCy[p.row] + (so.side === 'top' ? p.g.edgeAbove : -p.g.edgeBelow);
+      const y0 = armStart(p, rowCy, so);
       const y1 = segments[so.segId].y;
       let list = spans.get(so.col);
       if (list === undefined) spans.set(so.col, (list = []));

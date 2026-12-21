@@ -1,12 +1,12 @@
-# Dyson Sphere Program blueprints: import, placement and format
+# How to import a blueprint in Dyson Sphere Program
 
-Import a blueprint code, save it and start building. Find out how to place a blueprint with missing buildings, whether you can mirror it and where to paste a Dyson sphere blueprint.
+Paste a factory blueprint code into Share Code in the Blueprint Library. Follow the screenshots to save and place it, and learn why Ctrl+V can bring up an older blueprint.
 
 Web page: https://dspbp.com/en/tips/blueprint-code/
 
 ## Using blueprints
 
-### How do I import a blueprint code into the game?
+### How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?
 
 1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3.
 

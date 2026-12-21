@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="boot" data-title-zh="戴森球计划量产计算器 · 产线配比" data-title-zh-hant="戴森球計劃量產計算器 · 產線配比" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-de="DSP-Produktionsrechner · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 生産計算機 · 生産ラインの比率計算" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
+<html lang="en" class="boot" data-title-zh="戴森球计划量产计算器 · 产线配比、设备数量和用电" data-title-zh-hant="戴森球計劃量產計算器 · 產線配比、設備數量和用電" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-de="DSP-Produktionsrechner · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 生産計算機 · 生産ラインの比率計算" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
 <title>DSP Production Calculator · Dyson Sphere Program</title>
 <link rel="icon" href="../../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
-<meta name="description" content="Dyson Sphere Program production calculator: pick target items and a rate per minute to see how many of each building and how much raw material you need, then turn the line into a blueprint you can paste into the game. Free, in your browser.">
+<meta name="description" content="Calculate production ratios, machine counts and power use in Dyson Sphere Program. Set a target rate per minute, check the inputs for each step and generate a blueprint for your factory.">
 <link rel="canonical" href="https://dspbp.com/en/calc/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/calc/">
 <link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/calc/">
@@ -22,7 +22,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DSP Blueprint Generator">
 <meta property="og:title" content="DSP Production Calculator · Dyson Sphere Program">
-<meta property="og:description" content="Dyson Sphere Program production calculator: pick target items and a rate per minute to see how many of each building and how much raw material you need, then turn the line into a blueprint you can paste into the game. Free, in your browser.">
+<meta property="og:description" content="Calculate production ratios, machine counts and power use in Dyson Sphere Program. Set a target rate per minute, check the inputs for each step and generate a blueprint for your factory.">
 <meta property="og:url" content="https://dspbp.com/en/calc/">
 <meta property="og:image" content="https://dspbp.com/img/calc-en.webp">
 <meta property="og:image:type" content="image/webp">
@@ -894,8 +894,8 @@ html.i18n-wait body { visibility: hidden; }
 #lang-hint { color: #1c2430; background: #fff; border: 1px solid rgb(16 42 74 / 0.16); box-shadow: 0 12px 32px rgb(16 42 74 / 0.18); }
 #lang-hint .hint-go { color: var(--on-accent); background: var(--accent); }
 #lang-hint .hint-x { color: #6b7685; }
-/* 公开网站入口底下的简介和常见问题（内容在 web/faq.js，web/site.js 的 calcPage 打包时按入口的语言放进来；开发仓库和 DSQ 的那份没有）。
-   页面照记过的选择出了另一种语言时不显示 */
+/* 简介和常见问题来自 web/faq.js。网站按入口语言打包，本地版随语言包替换，DSQ 不显示。
+   页面语言与简介不同时先隐藏，避免显示其他语言的内容。 */
 .about { max-width: 760px; margin: 24px 0 0; padding: 0 4px; font-size: 14px; line-height: 24px; color: var(--text-2); }
 .about h1 { margin: 0 0 10px; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--text); }
 .about h2 { margin: 28px 0 4px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
@@ -1142,17 +1142,17 @@ window.dsphcFitNav();
     <div class="sheet" id="body"><p class="loading">Loading recipes…</p></div>
     <section class="about" lang="en" data-i18n="off" aria-labelledby="about-title">
 <h1 id="about-title">Dyson Sphere Program Production Calculator</h1>
-<p>Pick target items and a rate per minute to see how many of each building the whole line needs, how much of each raw material per minute, and roughly how much power. You can hand the line straight to the blueprint generator and get a blueprint to paste into the game. Free, runs in your browser, no install and no account.</p>
+<p>Choose a product and set a rate per minute. Check the inputs and machine count at each step, plus the estimated power for the whole line. Select the steps to build and generate a blueprint you can paste into the game. Free in your browser, with no sign-up.</p>
 <h2>Questions and answers</h2>
 <div class="faq">
-<details><summary>How do I use it?</summary><p>Add target items on the left and set a rate per minute. The production list on the right shows how much of every intermediate product you need per minute and how many buildings make it. The buttons above the list change the belt, smelter, assembler and other building tiers and the proliferator, and the numbers follow.</p></details>
+<details><summary>How do I calculate machine counts and inputs for a target rate?</summary><p>Add a target item and enter the quantity per minute. The production list shows the rate and machine count for each intermediate product. Change the belt, smelter, assembler or proliferator settings to recalculate.</p></details>
 <details><summary>What does External supply mean?</summary><p>If you would rather not make something in the list yourself, open the recipe dropdown on its row and pick External supply. It is then brought in from elsewhere, and the buildings and raw materials upstream of it are no longer counted. Proliferator for spraying is treated as external supply too and is not made in the line.</p></details>
 <details><summary>How do I turn the result into a blueprint?</summary><p>Click the items in the list that you want to build (you can pick several; what they use is built along with them), then click Generate blueprint. The <a href="../">blueprint generator</a> opens in a new tab with the line filled in. Generate beltless blueprint makes a beltless layout instead.</p></details>
 <details><summary>Where does the recipe data come from?</summary><p>The recipe data and the interface come from <a href="https://github.com/122474363/DSQ" target="_blank" rel="noopener">DSQ</a>, an open-source (GPL-3.0) Dyson Sphere Program calculator.</p></details>
 <details><summary>Do you collect my data?</summary><p>No personal information, and no IP addresses.</p><p>To learn what needs fixing, the page sends a few anonymous records:</p><p>Whether a generation worked or failed, the settings used, and how long it took.</p><p>Copies, likes, and which picture was shared.</p><p>Nothing is sent from a copy opened on your own computer.</p></details>
 </div>
 </section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"How do I use it?","acceptedAnswer":{"@type":"Answer","text":"Add target items on the left and set a rate per minute. The production list on the right shows how much of every intermediate product you need per minute and how many buildings make it. The buttons above the list change the belt, smelter, assembler and other building tiers and the proliferator, and the numbers follow."}},{"@type":"Question","name":"What does External supply mean?","acceptedAnswer":{"@type":"Answer","text":"If you would rather not make something in the list yourself, open the recipe dropdown on its row and pick External supply. It is then brought in from elsewhere, and the buildings and raw materials upstream of it are no longer counted. Proliferator for spraying is treated as external supply too and is not made in the line."}},{"@type":"Question","name":"How do I turn the result into a blueprint?","acceptedAnswer":{"@type":"Answer","text":"Click the items in the list that you want to build (you can pick several; what they use is built along with them), then click Generate blueprint. The blueprint generator opens in a new tab with the line filled in. Generate beltless blueprint makes a beltless layout instead."}},{"@type":"Question","name":"Where does the recipe data come from?","acceptedAnswer":{"@type":"Answer","text":"The recipe data and the interface come from DSQ, an open-source (GPL-3.0) Dyson Sphere Program calculator."}},{"@type":"Question","name":"Do you collect my data?","acceptedAnswer":{"@type":"Answer","text":"No personal information, and no IP addresses. To learn what needs fixing, the page sends a few anonymous records: Whether a generation worked or failed, the settings used, and how long it took. Copies, likes, and which picture was shared. Nothing is sent from a copy opened on your own computer."}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"How do I calculate machine counts and inputs for a target rate?","acceptedAnswer":{"@type":"Answer","text":"Add a target item and enter the quantity per minute. The production list shows the rate and machine count for each intermediate product. Change the belt, smelter, assembler or proliferator settings to recalculate."}},{"@type":"Question","name":"What does External supply mean?","acceptedAnswer":{"@type":"Answer","text":"If you would rather not make something in the list yourself, open the recipe dropdown on its row and pick External supply. It is then brought in from elsewhere, and the buildings and raw materials upstream of it are no longer counted. Proliferator for spraying is treated as external supply too and is not made in the line."}},{"@type":"Question","name":"How do I turn the result into a blueprint?","acceptedAnswer":{"@type":"Answer","text":"Click the items in the list that you want to build (you can pick several; what they use is built along with them), then click Generate blueprint. The blueprint generator opens in a new tab with the line filled in. Generate beltless blueprint makes a beltless layout instead."}},{"@type":"Question","name":"Where does the recipe data come from?","acceptedAnswer":{"@type":"Answer","text":"The recipe data and the interface come from DSQ, an open-source (GPL-3.0) Dyson Sphere Program calculator."}},{"@type":"Question","name":"Do you collect my data?","acceptedAnswer":{"@type":"Answer","text":"No personal information, and no IP addresses. To learn what needs fixing, the page sends a few anonymous records: Whether a generation worked or failed, the settings used, and how long it took. Copies, likes, and which picture was shared. Nothing is sent from a copy opened on your own computer."}}]}</script>
   </main>
 </div>
 

@@ -1,6 +1,6 @@
 // 无带流生成器（src/vendor/dsq）的输入照生成器自己的产线计算出（src/calc/calculator.js 的 calculate，设置同排有带的蓝图）：
 // 每组工厂一条（设备、台数、配方每台每秒的原料和产物、增产剂用法、游戏配方 ID），原料和外部供应各一条（每秒要多少），
-// 顺序从目标往下一路展开（同 DSQ 老页面的表）。只喷最终产物那一道（calc.spray.to），增产剂从外面供，在原料里列一条。
+// 顺序从目标往下一路展开（同 DSQ 老页面的表）。每组照自己的喷法（calc.units[].spray，默认每道都喷），增产剂从外面供，在原料里列一条。
 // 一种东西既要运进来、又有配方顺带产出时（氢、精炼油这类）：产出的那份当另一种东西（氢是 DSQ 的 hydrogenOutput，别的照样加一个 …Output）
 // 单独送走，运进来的按全部用量算（同计算器 calc.js）。DSQ 只拆了氢；同一种东西两头都有时它的 generateConveyorBelts 凑不够量、停不下来
 import { itemMap, buildingMap } from '../vendor/dsq/data.js';

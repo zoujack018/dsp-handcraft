@@ -53,6 +53,17 @@ export function rerouteOptions(ro) {
   return o;
 }
 
+/** 空中各档里最便宜的代价。查表前与 AIR（第 1..maxH 位）相与，下标必为偶数；零号保留初值 0。 */
+export function minAirCosts(maxH, costs) {
+  const table = new Float64Array(2 ** (maxH + 1));
+  for (let m = 2; m < table.length; m += 2) {
+    let v = Infinity;
+    for (let h = 1; h <= maxH; h++) if (m & (1 << h) && costs[h] < v) v = costs[h];
+    table[m] = v;
+  }
+  return table;
+}
+
 /** 堆按 f 排，f 一样时先出走得远的（g 大的）：同样代价的路很多（地面上曼哈顿距离一样的走法），不这样会把一大片平手的格都出一遍 */
 const TIE = 1e-7;
 const DX = [1, 0, -1, 0];
@@ -838,13 +849,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     if (bound || (!size && cap === Infinity)) front = Infinity; // 都定了（地图里够得着的都算完了），或者只算了 U 以内的：没定的就是走不到（或用不上）
     return ms;
   };
-  // 每格空中那几档里最便宜的 a：下标是空着的档 & AIR（第 1..MAXH 档）
-  const MINA = new Float64Array(2 ** (MAXH + 1));
-  for (let m = 1; m < MINA.length; m++) {
-    let v = Infinity;
-    for (let h = 1; h <= MAXH; h++) if (m & (1 << h) && AH[h] < v) v = AH[h];
-    MINA[m] = v;
-  }
+  const MINA = minAirCosts(MAXH, AH);
   /**
    * 一截的 A*：starts（[{ c, d, straight, g0, port }]）到 goals（[{ c, bad, flip, port }]）。返回 { tiles: [x, y, h]（两头之间）, start, goal, cost }，走不通 null
    */

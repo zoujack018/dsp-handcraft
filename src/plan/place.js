@@ -7,6 +7,7 @@ import { route, routeStage, STATION_COLS } from './route.js';
 import { WORK } from './work.js';
 import { lankyHardOn, lankyWidth } from './layout/shared.js';
 import { softKind } from './layout/score.js';
+import { SPRAY_RELAY } from './spray-tune.js';
 import { layers } from './graph.js';
 import { typeset, typesetStates, typesetNeighbor, blockCaps, stationEstimate, polishCandidates } from './typeset.js';
 
@@ -217,11 +218,9 @@ let lastMove = null;
 
 /**
  * 主干内核各动作的占比（并行、辅路之外的那部分）：累计到 改空列、拆块、合块、挪一台 的上界，剩下的给 neighborRows（挪块、换块、镜像、换行）。
- * 默认 14% / 12% / 8% / 10% / 56%。MOVE_MIX 是实验用的另外两种配比（routeOptions.moveMix: 'a' | 'b'，默认不写）：
- * 把提出次数从几乎总被拒的 neighborRows 挪给改空列、合块、挪一台。a：19 / 12 / 12 / 17 / 40；b：24 / 8 / 16 / 24 / 28
+ * 各占 14% / 12% / 8% / 10% / 56%。
  */
-const MOVE_MIX_DEFAULT = [0.14, 0.26, 0.34, 0.44];
-const MOVE_MIX = { a: [0.19, 0.31, 0.43, 0.6], b: [0.24, 0.32, 0.48, 0.72] };
+const [mPad, mSplit, mMerge, mShift] = [0.14, 0.26, 0.34, 0.44];
 
 const newId = (gid, rand) => `${gid}~${Math.floor(rand() * 2 ** 31).toString(36)}`;
 
@@ -238,10 +237,8 @@ function removeBlock(st, bid) {
  * hot：当前布局里和惩罚有关的块（route() 的 hot）。有惩罚时一半的动作挑它们下手，
  * 搜索就把力气花在出问题的地方，而不是在已经排好的块上随机游走。
  * caps：每块最多几台（typeset.js 的 blockCaps），拆块上限按它放开（maxBlocks）；capMoves 时合并、挪台也不让超（routeOptions.capMoves，见 prepare）。
- * mix：改空列、拆块、合块、挪一台四种动作的累计占比（剩下的是 neighborRows），不给照 MOVE_MIX_DEFAULT
  */
-export function neighbor(graph, st, rand, usable = null, streets = false, hot = null, caps = null, capMoves = true, mix = null) {
-  const [mPad, mSplit, mMerge, mShift] = mix ?? MOVE_MIX_DEFAULT;
+export function neighbor(graph, st, rand, usable = null, streets = false, hot = null, caps = null, capMoves = true) {
   let u = rand();
   const all = st.rows.flat();
   const hotIn = (list) => (hot?.length ? list.filter((b) => hot.includes(b)) : []);
@@ -580,15 +577,17 @@ function prepare(graph, { iterations = 5000, restarts = 4, seed = 7, routeOption
       warmCands = [warmCand];
       for (const w of masterWarms.slice(1)) {
         const st = { rows: w.rows, blocks: w.blocks, pads: w.pads };
-        warmCands.push({ st, L: evalState(st) });
+        if (SPRAY_RELAY && w.sprayRelay) {
+          if (useStreets && w.streets?.length) st.streets = w.streets;
+          warmCands.push({ st, L: evalState(st), sprayRelay: true });
+        } else warmCands.push({ st, L: evalState(st) });
       }
     }
   }
   // 邻域：排版内核改队的顺序和行宽（typesetNeighbor），否则照旧搬块
   // 合并、挪台不让超运力（routeOptions.capMoves，默认限）：auto 热启动那次 planFrame 关掉（plan/index.js）
   const capMoves = routeOptions.capMoves !== false;
-  const moveMix = MOVE_MIX[routeOptions.moveMix] ?? null; // 实验用的动作配比，默认不写
-  const step = routeOptions.core === 'typeset' ? (st, rand, hot, progress) => typesetNeighbor(graph, st, rand, hot, usable, caps, stations, gapsOn, aspect, progress) : (st, rand, hot) => neighbor(graph, st, rand, usable, useStreets, hot, masterCaps, capMoves, moveMix);
+  const step = routeOptions.core === 'typeset' ? (st, rand, hot, progress) => typesetNeighbor(graph, st, rand, hot, usable, caps, stations, gapsOn, aspect, progress) : (st, rand, hot) => neighbor(graph, st, rand, usable, useStreets, hot, masterCaps, capMoves);
   return { graph, routeOptions, evalState, useStreets, usable, cands, step, iterations, restarts, seed, candidateLimit, snapshotMs, onSnapshot, warmCand, warmCands, caps, gapsOn, aspect };
 }
 
@@ -667,6 +666,33 @@ const hardSum = (L) => {
   for (const x of L.penalties || []) if (!softKind(x.kind)) sum += x.amount ?? 0;
   return sum;
 };
+
+// 主干接力只换起点。按下一段的选项重排，避免把放宽层数、改集装上限带来的降罚算成骨架改善。
+// 上次试过的水平没再改善就用回原起点；真实漏喷、同一处重复报的硬伤只在硬罚相等时分先后。
+export function relayStarts(graph, options, pick, tried, gain) {
+  const { masterWarm, masterWarms: starts, routeOptions: ro, restarts = 4 } = options;
+  if (!SPRAY_RELAY || ro.core === 'typeset' || !masterWarm || !Array.isArray(starts) || starts.length < 2 || restarts < 3 ||
+      pick.layout.feasible || !pick.rows?.length || pick.layout.laneRepair) return tried;
+  const { rows, blocks, pads, streets, layout } = pick;
+  const st = { rows, blocks, pads, ...(ro.streets === true && streets?.length ? { streets } : {}), sprayRelay: true };
+  const hard = hardSum(route(graph, rows, ro, pads, blocks, st.streets));
+  if (tried && hard > tried.hard) return tried;
+  const miss = layout.sprayMissed ?? Infinity;
+  const sites = new Set(layout.penalties.filter((p) => !softKind(p.kind)).map((p) =>
+    p.ch != null ? 'ch' + p.ch : JSON.stringify([p.leg, p.item, p.bids?.slice().sort()]))).size;
+  if (tried && hard === tried.hard && (miss > tried.miss || (miss === tried.miss && sites >= tried.sites))) return tried;
+  const penalty = (s) => hardSum(route(graph, s.rows, ro, s.pads, s.blocks));
+  const floor = Math.min(penalty(masterWarm), ...starts.slice(1).map(penalty));
+  if (!(Math.max(hard, hardSum(layout)) < floor * (1 - gain))) return tried;
+  // 默认三张，换第 3、6、9、12 轮。张数不同时展开原来的轮转，非接力轮仍用原下标。
+  // 没开 warmAll 时只有从 0 数的偶数轮用骨架，每六轮换其中两轮。
+  const n = starts.length === 3 && ro.warmAll === true ? 3 : restarts;
+  options.masterWarms = Array.from({ length: n }, (_, s) => {
+    const use = ro.warmAll === true ? s % 3 === 2 : s % 6 === 2 || s % 6 === 4;
+    return use ? st : starts[s % starts.length];
+  });
+  return { hard, miss, sites };
+}
 
 /**
  * 工作量的账（routeOptions.workStats === true，默认关、调参用，见 work.js）：每轮一份，只读（不抽随机数、不多算、不改状态）。
@@ -809,6 +835,8 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null, work = 
   // 不先随机挪几步：大线挪一步整张重新断行，一条惩罚的图挪完常常变成几十条，低温退不回来。
   // 每轮都接力（routeOptions.warmAll === true，默认关，网页和考卷的三档都开）：只管主干内核热启动（masterWarm），奇数轮也从那张出发；排版内核的接力照旧偶数轮
   const relay = warmCand && (s % 2 === 0 || (routeOptions.warmAll === true && routeOptions.core !== 'typeset'));
+  // 单线程各轮共用存档。只给这轮新留下的候选做标记，收尾时保护原轮次已经排出的图。
+  const previous = relay && warmCand.sprayRelay ? new Set(archive.map.values()) : null;
   let st = relay ? warmCand.st : cands[s % cands.length].st;
   if (!relay && s >= cands.length) for (let k = 0; k < 10; k++) st = step(st, rand, null);
   let cur = relay ? warmCand.L : evalState(st);
@@ -934,6 +962,10 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null, work = 
   }
   // 定点精修（排版内核接力的轮）：从这一轮最好的出发，单步邻域挨个试、取最好的一步，直到没有更好的
   if (relay && best.seq) best = polish(P, best, archive, roundEnd, work);
+  if (previous) {
+    best.sprayRelay = true;
+    for (const c of archive.map.values()) if (!previous.has(c)) c.sprayRelay = true;
+  }
   if (work !== null) work.routeCalls = WORK.route - route0;
   return best;
 }
@@ -999,7 +1031,11 @@ function conclude(P, best, history, archive, owns = null, moveStats = null, work
   if (changed) {
     if (workStats !== null) workStats.init.conclude = 1;
     const L = evalState(st);
-    if ((L.feasible || !best.layout.feasible) && L.cost <= best.layout.cost + 1e-9) best = keep(st, L);
+    if ((L.feasible || !best.layout.feasible) && L.cost <= best.layout.cost + 1e-9) {
+      const merged = keep(st, L);
+      if (best.sprayRelay) merged.sprayRelay = true;
+      best = merged;
+    }
   }
   return { ...best, history, candidates: [...archive.map.values()].sort((a, b) => a.layout.cost - b.layout.cost), ...(owns ? { skeletons: skeletonsOf(owns, skeletonCount(P.routeOptions)) } : {}), ...(moveStats ? { moveStats } : {}), ...(workStats ? { workStats } : {}) };
 }

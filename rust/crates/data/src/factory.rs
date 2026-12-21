@@ -282,6 +282,8 @@ const SLOTS_3X3: Slots = Slots {
     top: SideSlots::new(&[(0, 1), (1, 2), (-1, 0)]),
 };
 
+include!(concat!(env!("OUT_DIR"), "/colliders.rs"));
+
 /// FACTORY_GEOMETRY[kind]
 fn base_geo(kind: FactoryKind) -> Geo {
     // BOX3：熔炉、制造台共用的那几项
@@ -304,9 +306,9 @@ fn base_geo(kind: FactoryKind) -> Geo {
         supported: true,
     };
     match kind {
-        FactoryKind::Smelter => box3(3.0, 1.0, [2.4, 2.4]),
+        FactoryKind::Smelter => box3(3.0, 1.0, SMELTER),
         // 制造台碰撞体约 3.2×3.2，3 格间距会重叠，所以取 4
-        FactoryKind::Assembler => box3(4.0, 2.0, [3.2, 3.2]),
+        FactoryKind::Assembler => box3(4.0, 2.0, ASSEMBLER),
         // 化工厂：antian 的模板，下侧落点往上挪 0.284；碰撞体 6.8 × 4、往上偏 0.5（game-rules 第 19 条）
         FactoryKind::Chemical => Geo {
             pitch: 7.0,
@@ -324,8 +326,8 @@ fn base_geo(kind: FactoryKind) -> Geo {
             },
             slot_pos: None,
             tap: None,
-            collider: [6.8, 4.0],
-            collider_shift: Some([0.0, 0.5]),
+            collider: CHEMICAL,
+            collider_shift: Some(CHEMICAL_SHIFT),
             level_z: None,
             supported: true,
         },
@@ -356,8 +358,8 @@ fn base_geo(kind: FactoryKind) -> Geo {
                 (5, [-0.88, -0.799]),
             ])),
             tap: None,
-            collider: [2.8, 5.6],
-            collider_shift: Some([0.0, -0.4]),
+            collider: REFINERY,
+            collider_shift: Some(REFINERY_SHIFT),
             level_z: None,
             supported: true,
         },
@@ -388,8 +390,8 @@ fn base_geo(kind: FactoryKind) -> Geo {
                 (5, [-3.844, -0.801]),
             ])),
             tap: Some(-2.0),
-            collider: [9.0, 5.0],
-            collider_shift: Some([-0.3, 0.0]),
+            collider: COLLIDER,
+            collider_shift: Some(COLLIDER_SHIFT),
             level_z: None,
             supported: true,
         },
@@ -423,7 +425,7 @@ fn base_geo(kind: FactoryKind) -> Geo {
                 (11, [1.844, 0.794]),
             ])),
             tap: None,
-            collider: [4.5, 4.5],
+            collider: LAB,
             collider_shift: None,
             level_z: Some(3.0),
             supported: true,
@@ -440,7 +442,7 @@ const fn s(v: f64) -> Option<f64> {
 fn by_id(id: ItemId) -> Ov {
     match id.0 {
         2317 => Ov {
-            collider: Some([8.0, 4.0]),
+            collider: Some(QUANTUM),
             ..ov(s(8.0), s(4.0), s(1.0), s(9.0))
         },
         _ => Ov::default(),

@@ -14,10 +14,13 @@ export function zoomAround(camera, factor, anchor, width, height, fitScale) {
 }
 
 // topInset()：图纸上沿浮着的条有多高（像素），「全图」时让出来，在下面那块里居中；按适配那一刻的高度记住，之后拖动、缩放照它算
-export function createViewer({ box, enabled, onSelect, onFactory, onStation = () => {}, onMachine = () => {}, onClear, onZoom, zoomable = () => true, drag = null, topInset = () => 0 }) {
-  let svg = null, base = null, camera = null, inset = 0;
+// pad()：适配时四边各留多少像素 { l, r, t, b }（新版预览器：左右放尺寸线和坐标，点开建筑时下面留给小卡片）；不给就四边 18，同原来
+// scrollAtFit：新版生成器的触屏一直能点、能捏，只有放大后单指才拖图；旧版仍跟着 zoomable。
+export function createViewer({ box, enabled, onSelect, onFactory, onStation = () => {}, onMachine = () => {}, onClear, onZoom, zoomable = () => true, scrollAtFit = false, drag = null, topInset = () => 0, pad = null }) {
+  let svg = null, base = null, camera = null, inset = 0, gap = { l: 18, r: 18, t: 18, b: 18 };
   const pointers = new Map();
-  const fitScale = () => Math.max(0.01, Math.min((box.clientWidth - 36) / base.width, (box.clientHeight - 36 - inset) / base.height));
+  const scrollPage = () => scrollAtFit && camera.zoom <= 1;
+  const fitScale = () => Math.max(0.01, Math.min((box.clientWidth - gap.l - gap.r) / base.width, (box.clientHeight - gap.t - gap.b - inset) / base.height));
   const local = (event) => { const rect = box.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top }; };
   function refresh() {
     if (!enabled() || !svg || !camera || !box.clientWidth || !box.clientHeight) return;
@@ -32,12 +35,16 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     box.style.setProperty('--gs', `${step * scale}px`);
     box.style.setProperty('--gx', `${-(camera.x - width / 2) * scale}px`);
     box.style.setProperty('--gy', `${-(camera.y - height / 2) * scale}px`);
+    // 浏览器在落指时就决定能不能滚页面，不能等到拖动时再改。
+    if (scrollAtFit) box.style.touchAction = scrollPage() ? 'pan-y' : 'none';
     onZoom(Math.round(camera.zoom * 100));
   }
   function fit() {
     if (!base) return;
     inset = Math.max(0, Math.min(topInset() || 0, box.clientHeight / 2));
-    camera = { x: base.x + base.width / 2, y: base.y + base.height / 2 - inset / 2 / fitScale(), zoom: 1 };
+    gap = { l: 18, r: 18, t: 18, b: 18, ...(pad?.() ?? {}) }; // 按适配那一刻记住，之后拖动、缩放照它算
+    const s = fitScale();
+    camera = { x: base.x + base.width / 2 - (gap.l - gap.r) / 2 / s, y: base.y + base.height / 2 - (inset + gap.t - gap.b) / 2 / s, zoom: 1 };
     refresh();
   }
   function zoomBy(factor, anchor = { x: box.clientWidth / 2, y: box.clientHeight / 2 }) {
@@ -57,10 +64,15 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.clientHeight : 1);
     zoomBy(Math.exp(-Math.max(-150, Math.min(150, delta)) * 0.003), local(e));
   }, { passive: false });
+  if (scrollAtFit) box.addEventListener('touchstart', (e) => {
+    // 第二指落下后让图纸接管，免得竖着捏被当成滚页面。
+    if (enabled() && svg && e.touches.length > 1 && e.cancelable) e.preventDefault();
+  }, { passive: false });
   box.addEventListener('pointerdown', (e) => {
     if (!enabled() || !svg || ![0, 1].includes(e.button)) return;
-    if (e.pointerType === 'touch' && !zoomable()) return; // 预览时手指滑动是滚页面
-    e.preventDefault();
+    const touch = e.pointerType === 'touch';
+    if (touch && !scrollAtFit && !zoomable()) return;
+    if (!touch || !scrollPage()) e.preventDefault();
     box.focus({ preventScroll: true });
     const point = local(e);
     // 按在工厂上（储物仓、储液罐也画成 factory）记下它的介绍，就是悬停提示 <title> 那段字
@@ -87,6 +99,7 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     Object.assign(p, point);
     if (Math.hypot(p.x - p.start.x, p.y - p.start.y) > 4) p.moved = true;
     if (pointers.size === 1) {
+      if (e.pointerType === 'touch' && scrollPage()) return;
       if (p.moved && p.grab) {
         const scale = fitScale() * camera.zoom;
         drag.move((p.x - p.start.x) / scale, (p.y - p.start.y) / scale);
@@ -152,6 +165,7 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     reset() {
       camera = null;
       svg = null;
+      if (scrollAtFit) box.style.removeProperty('touch-action');
       for (const k of ['--gs', '--gx', '--gy']) box.style.removeProperty(k); // 没有图了：外面的格子回到 24 像素
     },
     /** 整张图的取景（attach 时 SVG 原来的 viewBox，缩放、平移改的不算）；没有图时 null。下载图片用 */
