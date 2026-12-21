@@ -92,6 +92,14 @@ export const SHARE_TABLES = {
   },
 };
 export const SHARE_VERSION = 2;
+/**
+ * 第 2 版上线以后加的喷法（2026/12/21，生成器的「只喷最后一道」）。冻结的表一个字不动，新喷法接在表的后面另列：
+ * 只加以前读不出来的新词，发出去的老链接一个都不变意思。只在喷的时候写（不喷时照默认，不多一段）。
+ * 还没更新的页面（浏览器缓存里的旧版）读到这个词：跳过这一段、别的照读，增产剂当不喷
+ */
+export const SPRAY_MODES_MORE = [['last', 'last']]; // [喷法, 短码里的词]：spray-last3
+const sprayModesOf = (T) => (T === SHARE_TABLES[2] ? [...T.sprayModes, ...SPRAY_MODES_MORE.map(([m]) => m)] : T.sprayModes);
+const sprayWordsOf = (T) => (T === SHARE_TABLES[2] ? [...T.sprayWords, ...SPRAY_MODES_MORE.map(([, w]) => w)] : T.sprayWords);
 /** 短码最长多少个字：第 2 版编出来超过就不给短码（页面分享不带方案的地址），读的时候超过的当没有 */
 export const MAX_LEN = 4000;
 /** 第 1 版读的上限：它的编码不看长度，按 LIMIT 写到头（六位数 ID、九位整数三位小数的产量）约 7400 字，都得读得出来（以前这里卡 4000） */
@@ -122,7 +130,8 @@ function cleanPlan(plan, T) {
   const belt = ['1', '2', '3'].includes(String(plan.belt)) ? String(plan.belt) : (T.belt ?? T.belts[0]);
   const m = /^([0-3])(\|speed)?$/.exec(typeof plan.spray === 'string' ? plan.spray : '');
   const level = m ? Number(m[1]) : (T.sprayLevel ?? T.sprayLevels[0]);
-  const mode = T.sprayModes.includes(plan.sprayMode) ? plan.sprayMode : m?.[2] ? 'speed' : T.sprayModes[0];
+  let mode = sprayModesOf(T).includes(plan.sprayMode) ? plan.sprayMode : m?.[2] ? 'speed' : T.sprayModes[0];
+  if (!level && !T.sprayModes.includes(mode)) mode = T.sprayModes[0]; // 后加的喷法只在喷的时候写
   return { targets: targets.slice(0, LIMIT.t), ext, recipes, ms, belt, level, mode };
 }
 
@@ -330,7 +339,7 @@ function encodeV2(c, g) {
   if (g.grid) segs.push(`${g.grid.cols}x${g.grid.rows}grid`);
   segs.push(...techSegs(c.ms, c.belt, g));
   if (c.level !== T.sprayLevels[0] || c.mode !== T.sprayModes[0]) {
-    const word = T.sprayWords[T.sprayModes.indexOf(c.mode)];
+    const word = sprayWordsOf(T)[sprayModesOf(T).indexOf(c.mode)];
     segs.push(`spray${word ? `-${word}` : ''}${c.level}`); // 等级放最后：spray-speed 截掉等级就不合法
   }
   if (g.effort === 'fine') segs.push('fine');
@@ -438,11 +447,11 @@ function decodeV2(code) {
       if ((ok = v != null && vals.includes(v))) over[key] = v;
     } else if (key === 'spray') {
       const m = /^(?:-([a-z]+))?(\d)$/.exec(body);
-      const md = m?.[1] ? T.sprayWords.indexOf(m[1]) : 0;
+      const md = m?.[1] ? sprayWordsOf(T).indexOf(m[1]) : 0;
       const lv = m ? T.sprayLevels.indexOf(Number(m[2])) : -1;
       if ((ok = !!m && md >= 0 && !(m[1] && !md) && lv >= 0)) {
         level = T.sprayLevels[lv];
-        mode = T.sprayModes[md];
+        mode = sprayModesOf(T)[md];
       }
     } else if (BARE.includes(key)) {
       if ((ok = !body && !num)) got[key] = true;

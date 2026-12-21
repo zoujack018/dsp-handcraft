@@ -29,7 +29,7 @@ import { engineSiteAllowed } from '../../src/plan/engine.js';
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
 // rust：左栏「Rust 加速」（'1' 开、'0' 关，默认关：用户 12/11 改定）；不进 OPTION_NAMES、buildParams，见下面「搜索引擎」
-const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', sprayway: 'extra', warper: '0', full: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100, rust: '0' };
+const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', sprayway: 'last', warper: '0', full: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100, rust: '0' };
 const OPTION_NAMES = ['layout', 'assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'station', 'pile', 'pilertech', 'power', 'spray', 'sprayway', 'warper', 'full', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
 const STATUS_TEXT = {
   ok: '只用熔炉、制造台和化工厂就能做',
@@ -398,10 +398,14 @@ function loadSettings() {
   delete state.target;
   // 多个目标：旧版本只有 targetId/rate
   state.targets = Array.isArray(s.targets) && s.targets.length ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) || 60, belts: Number(t.belts) > 0 ? Number(t.belts) : 1, stations: stationsOf(t.stations), ...gridOf(t) })) : [{ id: Number(s.targetId ?? DEFAULTS.targetId), rate: Number(s.rate ?? DEFAULTS.rate), belts: 1, stations: 1 }];
-  // 增产剂：以前的设置把喷法写在等级后面（1|speed 之类，光写等级的是增产），现在分成 spray（等级）、sprayway（喷法）两项
+  // 增产剂：以前的设置把喷法写在等级后面（1|speed 之类，光写等级的是增产），现在分成 spray（等级）、sprayway（喷法）两项。
+  // 喷法默认只喷最后一道（用户 12/21「把这个设为默认方案，就是如果什么都不点直接选的话」）：只有自己在「怎么喷」里点过的（wayPicked）照存的，
+  // 别的（新来的、以前的版本存的、分享链接和计算器带来过别的喷法的）打开都是只喷最后一道
+  // 4.5.9 以前的 1|speed 之类是在老下拉里自己点的「加速」（默认从来不是加速）：照全加速、算点过
   const [sprayLevel, sprayWay] = splitSpray(state.spray, s.sprayway);
   state.spray = sprayLevel ?? DEFAULTS.spray;
-  state.sprayway = sprayWay ?? DEFAULTS.sprayway;
+  state.wayPicked = (s.wayPicked === true || (s.sprayway == null && /\|speed$/.test(String(s.spray)))) && !!sprayWay;
+  state.sprayway = state.wayPicked ? sprayWay : DEFAULTS.sprayway;
   takeTech(readTech()); // 科技选项照全站那份（别的页面改过的）
   for (const name of OPTION_NAMES) {
     const el = document.querySelector(`input[name="${name}"][value="${state[name]}"]`) || document.querySelector(`input[name="${name}"][value="${DEFAULTS[name]}"]`);
@@ -425,11 +429,13 @@ function loadSettings() {
 // 顶上那排下拉里除了「物流方式」的几项（物流方式跟着排列方案变，一塔一物、无带生成会自己换）：哪个页面改了（计算器、这一页、
 // 别的标签页、英文入口），别的页面马上跟着换，下次打开也照它。只在用户自己选的时候写，
 // 读设置、从计算器带过来的方案（每类设备取用得最多的那种）不写。写法：设备、传送带、分拣器、等级照这边单选的值（字符串）；
-// 增产剂是 { level: 0~3, mode }，mode 是计算器的四种喷法 extra / speed / machines（设备最少）/ power（用电最少），这边等级记在 spray、
-// 喷法记在 sprayway（12/21 起这边也能选四种）
+// 增产剂是 { level: 0~3, mode }，mode 是计算器的四种喷法 extra / speed / machines（设备最少）/ power（用电最少）。这边只同步等级（spray）：
+// 喷法（sprayway）各页面管各的——这边多一种只喷最后一道（默认），计算器改顶栏任何一项都会把它自己的喷法写进来，跟着换就把默认冲掉了；
+// 这边写的时候 mode 照全站那份原来的（计算器的不动）
 const TECH = 'dsphc-tech';
 const TECH_NAMES = ['power', 'belt', 'sorter', 'pilertech', 'smelter', 'assembler', 'chemical', 'lab', 'labstack', 'spray'];
-const SPRAY_MODES = ['extra', 'speed', 'machines', 'power'];
+const SPRAY_MODES = ['extra', 'speed', 'machines', 'power', 'last']; // 这边的喷法；last 只喷最后一道（计算器没有）
+const CALC_SPRAY_MODES = ['extra', 'speed', 'machines', 'power']; // 全站那份里认的（计算器的四种）
 function readTech() {
   try {
     const t = JSON.parse(localStorage.getItem(TECH));
@@ -451,10 +457,11 @@ function techRadio(name, v) {
   const level = Number(v?.level);
   return [0, 1, 2, 3].includes(level) ? String(level) : null;
 }
-/** 这边的一项 → 全站那份的写法。增产剂：{ level, mode }，mode 是「怎么喷」选的那种（不喷时也记着，下次选等级照它） */
+/** 这边的一项 → 全站那份的写法。增产剂：{ level, mode }，只写等级，mode 照全站那份原来的（计算器的喷法，这边不改它） */
 function techValue(name) {
   if (name !== 'spray') return String(state[name]);
-  return { level: Number(state.spray) || 0, mode: SPRAY_MODES.includes(state.sprayway) ? state.sprayway : DEFAULTS.sprayway };
+  const mode = readTech().spray?.mode;
+  return { level: Number(state.spray) || 0, mode: CALC_SPRAY_MODES.includes(mode) ? mode : 'extra' };
 }
 /**
  * 增产剂的老写法（'0' 不喷，'1'~'3' 增产，'1|speed'~'3|speed' 加速；分享链接、计算器带来的方案、以前存的设置都这么写）加上另给的喷法 → [等级, 喷法]。
@@ -478,13 +485,6 @@ function takeTech(t) {
     if (String(state[name]) === v) continue;
     state[name] = name === 'labstack' ? Number(v) : v;
     setRadio(name, v);
-    changed = true;
-  }
-  // 增产剂的喷法：等级在上面换过了，喷法另记在 sprayway
-  const way = t.spray?.mode;
-  if (SPRAY_MODES.includes(way) && state.sprayway !== way) {
-    state.sprayway = way;
-    setRadio('sprayway', way);
     changed = true;
   }
   return changed;
@@ -975,10 +975,10 @@ function initOptionSelects() {
     const options = [...field.querySelectorAll('input[type="radio"]')];
     if (!options.length || name === 'lat') return; // 「建设纬度」有自己的处理（latOf、showLat）
     options.forEach((radio) => radio.addEventListener('change', () => {
+      if (name === 'sprayway') state.wayPicked = true; // 自己在「怎么喷」里点过：以后打开照它（loadSettings）
       readOptions();
       saveSettings();
       if (TECH_NAMES.includes(name)) writeTech({ [name]: techValue(name) }); // 科技选项：别的页面跟着换
-      else if (name === 'sprayway') writeTech({ spray: techValue('spray') }); // 喷法是全站那份增产剂里的 mode
     }));
   });
 }
@@ -3727,7 +3727,7 @@ function sharePlan() {
     recipes: { ...state.recipes },
     smelter: state.smelter, assembler: state.assembler, chemical: state.chemical, lab: state.lab, belt: state.belt,
     sorter: state.sorter, pile: state.pile, pilertech: state.pilertech, labstack: state.labstack, power: state.power, station: state.station,
-    spray: sprayOld(state.spray, state.sprayway), sprayMode: state.sprayway,
+    spray: sprayOld(state.spray, state.sprayway), sprayMode: Number(state.spray) > 0 ? state.sprayway : 'extra', // 不喷时不写喷法（短码里不多一段）
     beltless: flatMode(), tower, full: fullMode(), effort: state.effort, lat: state.lat.includes('high') ? 'high' : 'equator', grid: grid ? gridOf(grid) : null,
     aspect: state.aspect, warper: state.warper, beacon: $('beacon-field').disabled ? $('beacon-field').dataset.was ?? '1' : state.beacon, fracengine: state.fracengine, lumino: state.lumino, wind: state.wind,
     rare: state.rare, rareOff: [...state.rareOff],
@@ -3780,9 +3780,10 @@ function applyHandoff() {
   for (const [k, v] of Object.entries(handoff.options)) if (k !== 'spray' && document.querySelector(`input[name="${k}"][value="${v}"]`)) state[k] = v;
   if (handoff.options.spray != null || handoff.sprayMode) {
     // 增产剂带过来是老写法（1|speed 之类），设备最少、用电最少另写在 sprayMode
+    // 不喷的方案不动这边的喷法（分享短码不喷时读出来是全增产，照它换就冲掉了默认的只喷最后一道）
     const [level, way] = splitSpray(handoff.options.spray ?? state.spray, handoff.sprayMode);
     if (level != null) state.spray = level;
-    if (way) state.sprayway = way;
+    if (way && Number(state.spray) > 0) state.sprayway = way;
   }
   if (handoff.labstack) state.labstack = labStackOf(handoff.labstack);
   handoffSpray = handoff.sprayOf ? { spray: state.spray, way: state.sprayway, of: { ...handoff.sprayOf } } : null;

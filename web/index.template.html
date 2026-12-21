@@ -1606,10 +1606,12 @@ window.dsphcFitNav();
         <label><input type="radio" name="spray" value="3"><span>Mk.III</span></label>
       </div>
     </fieldset>
-    <!-- 喷法：data-face 是按钮上跟在等级后面的字（同计算器顶栏，增产、加速同以前），菜单里写全名；小字同计算器「怎么喷」 -->
+    <!-- 喷法：data-face 是按钮上跟在等级后面的字（同计算器顶栏，增产、加速同以前），菜单里写全名；后四种的小字同计算器「怎么喷」 -->
     <fieldset class="seg" data-name="sprayway" hidden>
       <legend>怎么喷</legend>
       <div class="opts">
+        <!-- 只喷最后一道：12/20 以前生成器的做法，用户 12/21 要回来当默认（app.js 的 DEFAULTS、wayPicked）；计算器没有这一种 -->
+        <label><input type="radio" name="sprayway" value="last"><span data-note="只有最后一道喷，前面的都不喷" data-face="最后一道">只喷最后一道</span></label>
         <label><input type="radio" name="sprayway" value="machines"><span data-note="靠近原矿的加速，越往后越增产" data-face="设备最少">设备最少</span></label>
         <label><input type="radio" name="sprayway" value="power"><span data-note="每行挑增产、加速或不喷" data-face="用电最少">用电最少</span></label>
         <label><input type="radio" name="sprayway" value="extra"><span data-note="只能加速的照样加速" data-face="增产">全增产</span></label>

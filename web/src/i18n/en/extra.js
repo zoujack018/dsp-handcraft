@@ -1276,6 +1276,9 @@ export default {
   '记工作量的账（work: true）的活照 JS 跑': 'Jobs that keep the work-count books (work: true) run in JS',
   // 顶上「喷增产剂」的二级菜单「怎么喷」（12/21，同量产计算器顶栏）
   '怎么喷': 'How to spray',
+  '只喷最后一道': 'Final step only',
+  '最后一道': 'Final step', // 按钮上跟在等级后面的字（data-face），按钮整句见下面 .pill-text
+  '只有最后一道喷，前面的都不喷': 'Only the final step is sprayed, none of the steps before it',
   '设备最少': 'Fewest buildings',
   '用电最少': 'Least power',
   '全增产': 'All extra products',
@@ -1315,6 +1318,9 @@ export const scoped = [
       'Mk.I 加速': 'Speed Mk.I',
       'Mk.II 加速': 'Speed Mk.II',
       'Mk.III 加速': 'Speed Mk.III',
+      'Mk.I 最后一道': 'Final Mk.I',
+      'Mk.II 最后一道': 'Final Mk.II',
+      'Mk.III 最后一道': 'Final Mk.III',
       'Mk.I 设备最少': 'Min. bldg. Mk.I',
       'Mk.II 设备最少': 'Min. bldg. Mk.II',
       'Mk.III 设备最少': 'Min. bldg. Mk.III',

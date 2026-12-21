@@ -28,7 +28,7 @@
 //   rare: 珍奇矿默认用上 true / false；rareOff: [物品 ID] 关掉的（rare 写了才认，没写是 []）。不写 rare 的照旧（只把氢、重氢当外部供应）
 //   autoSorter: true 按负荷与距离逐根判断，最多比 sorter 低一级，false 统一使用 sorter，未提供时沿用前期省料判断
 //   rust: 「Rust 加速」'1' 开 / '0' 关（4.4.0 起；不写的不动打开的人自己的设置）
-//   sprayMode: 喷法 'extra' 全增产 / 'speed' 全加速 / 'machines' 设备最少 / 'power' 用电最少（spray 照旧是老写法；新版生成器靠它认设备最少、用电最少，
+//   sprayMode: 喷法 'extra' 全增产 / 'speed' 全加速 / 'machines' 设备最少 / 'power' 用电最少 / 'last' 只喷最后一道（只有生成器有，12/21）（spray 照旧是老写法；新版生成器靠它认设备最少、用电最少，
 //              readHandoff 认不出的给 null）
 //   from: 'share' 是分享链接：只填好、不自动生成（不看 auto），页面上写「分享来的方案，点「生成蓝图」」，不当来源网页的名字
 //   排列方案不另加字段：无带生成写 beltless: true，一塔一物写 tower: true，都不写是直接生成。
@@ -50,7 +50,7 @@
 //     belt         传送带 1 普通、2 高速、3 极速                                                                belt2
 //     power-none / power-tesla / power-substation、station-none / station-pls / station-ils   供电、物流
 //     sorter1~4（4 是集装分拣器）、pile1~4（集装几层）、pilertech0~6（集装科技）、labstack3~15（研究站叠几层，只有单数）
-//     spray        增产剂：spray + 喷法的词 + 等级 0~3（全增产不写词：spray3；speed 全加速、fewer 设备最少、lowpower 用电最少：spray-speed3）
+//     spray        增产剂：spray + 喷法的词 + 等级 0~3（全增产不写词：spray3；speed 全加速、fewer 设备最少、lowpower 用电最少：spray-speed3；12/21 加 last 只喷最后一道，只在喷时写）
 //     fine、highlat、2.5aspect、withwarper / sharedwarper、nobeacon、anneal、80pctsun、150pctwind、norare
 //                  美观、高纬度、长宽比、翘曲器每站一格 / 共享一格、不放信标、分馏塔退火排、光能利用率 80%、风能利用率 150%、不用珍奇矿
 //     autosorter / fixedsorter    自动使用低一级分拣器 / 统一使用所选档位
@@ -95,7 +95,7 @@ export const OPTION_KEYS = ['assembler', 'smelter', 'chemical', 'lab', 'belt', '
 /** 分享链接加的几项页面设置：名字 → 认的值（同页面单选的 value） */
 export const SETTING_VALUES = { power: ['', 'tesla', 'substation'], station: ['', 'pls', 'ils'], lat: ['equator', 'high'], effort: ['normal', 'fine'], rust: ['0', '1'] };
 export const SHARE = 'share';
-const SPRAY_MODES = ['extra', 'speed', 'machines', 'power'];
+const SPRAY_MODES = ['extra', 'speed', 'machines', 'power', 'last'];
 
 const ids = (a) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
 

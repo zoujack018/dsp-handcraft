@@ -1074,12 +1074,12 @@ function lineInput(p, targets, frac, zone = beltZoneOf(p)) {
 }
 
 /**
- * 喷法选了设备最少、用电最少（sprayMode 'machines' | 'power'，页面不载游戏数据，在这里挑）：照这条线每道配方挑好增产、加速或不喷，
+ * 喷法选了设备最少、用电最少、只喷最后一道（sprayMode 'machines' | 'power' | 'last'，页面不载游戏数据，在这里挑）：照这条线每道配方挑好增产、加速或不喷，
  * 换成全增产加逐道的 sprayOf（src/calc/spray-ways.js）；带来的逐道喷法盖在上面。算不出来的照原样交下去（后面照全增产排，出错照常报）
  */
 const waysCache = new Map();
 function withSprayWays(p) {
-  if (!(sprayOf(p).level > 0) || !['machines', 'power'].includes(p.sprayMode)) return p;
+  if (!(sprayOf(p).level > 0) || !['machines', 'power', 'last'].includes(p.sprayMode)) return p;
   let input;
   try {
     const { targets, frac } = goalsOf(p);

@@ -1,13 +1,15 @@
 // 增产剂的两种「自己挑」的喷法（同量产计算器顶栏的「怎么喷」，web/next/tools/calc/engine.js 的 picksFor）：
 //   machines 设备最少：每道能增产也能加速的配方在两种里挑，整条线的工厂台数最少；
 //   power 用电最少：每道配方在增产、加速、不喷里挑（只能加速的在加速、不喷里挑，只能增产的在增产、不喷里挑），整条线工厂用电最少。
+//   last 只喷最后一道（2026/12/20 以前生成器的做法，用户 12/21「把原来的方案…作为一个新的选项」）：做目标的那几道增产（只能加速的照样加速），
+//   别的都不喷。计算器没有这一种。
 // 挑法同计算器：先都用第一种，一道一道换别的，合计少了就留下，直到换哪道都不再少（最多 20 遍）。台数、用电都不取整，不算采矿机。
 // 挑出来的写成 calculate 认的 sprayOf { 游戏配方 ID: 'extra' | 'speed' | 'none' }，喷法照 extra 算（没列的配方照默认）
 import { calculate } from './calculator.js';
 import { ITEMS, recipe as recipeOf } from '../gamedata.js';
 import { SPRAY_POWER } from '../metrics/energy.js';
 
-const WAYS = ['machines', 'power'];
+const WAYS = ['machines', 'power', 'last'];
 
 /** 这道配方能换的几种（第一种是起点）；没得挑给空 */
 function optionsOf(r, way) {
@@ -17,11 +19,12 @@ function optionsOf(r, way) {
 }
 
 /**
- * input：calculate 的输入（要喷增产剂，input.spray 1~3）；way：'machines' | 'power'。
+ * input：calculate 的输入（要喷增产剂，input.spray 1~3）；way：'machines' | 'power' | 'last'。
  * 返回 { 游戏配方 ID: 'extra' | 'speed' | 'none' }，别的喷法、不喷时给 null。input 里原有的 sprayOf 不看（调用的一方盖在上面）
  */
 export function sprayPicks(input, way) {
   if (!WAYS.includes(way) || !(Number(input?.spray) > 0)) return null;
+  if (way === 'last') return lastPicks(input);
   const mul = 1 + (SPRAY_POWER[input.spray] ?? 0);
   const total = (picks) => {
     let n = 0;
@@ -56,5 +59,14 @@ export function sprayPicks(input, way) {
       picks[id] = best;
     }
   }
+  return picks;
+}
+
+/** 只喷最后一道：做目标的配方增产（送出产线的副产不算），别的喷得了的配方都不喷；一道配方几组里有一组做目标就算 */
+function lastPicks(input) {
+  const res = calculate({ ...input, sprayMode: 'extra', sprayOf: null });
+  const goals = new Set(res.targets.map((t) => t.itemId));
+  const picks = {};
+  for (const u of res.units) if (u.spray && picks[u.recipeId] !== 'extra') picks[u.recipeId] = goals.has(u.itemId) ? 'extra' : 'none';
   return picks;
 }
