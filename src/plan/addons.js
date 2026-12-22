@@ -376,9 +376,10 @@ function stackPilers(L, tiles, cap, layers, fits, can, sides, used, name, room =
  *   L.coaters  [{chain, x, y, ix, iy, itemId}]   喷涂机所在格、取料格
  *   L.proLines [{cells, station: {k, slot} | null, edge, itemId, rate}]  增产剂带（逐格，从源头起），可能有几条
  *   L.addonNotes 放不下的说明；L.sprayMissed 没喷上的带数（应为 0，finishOne 据此判不可行）；L.stackShort 集装机放不下时的说明（有才写，finishOne 据此判不可行）
+ * inside：增产剂带不许绕到图外面（四周不留空），图不会因它变大；有喷不上的由 finishOne 放开再来
  * 集装机放不下时挪头顶的高架再放一遍（pilerRoom；room 写 false 不挪；会改接线 L.legs 的 cells、stub），挪之前调 roomReserve 替供电记预留位
  */
-export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null, sprayTo = null, coaterEw = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, powerOptions, roomReserve = null, room = true } = {}) {
+export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null, sprayTo = null, coaterEw = null, pile = false, sprayRate = 0, stackCap = 0, sorterStack = 1, powerOptions, roomReserve = null, room = true, inside = false } = {}) {
   L.pilers = [];
   L.coaters = [];
   L.proLines = [];
@@ -396,7 +397,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
     return !L.stations.some((st) => clash(box, x - st.x, y - st.y));
   };
   if (eff) {
-    // 四周各留两格给增产剂带绕路、给边缘入口往外接（最后裁掉没用到的）。
+    // 四周各留两格给增产剂带绕路、给边缘入口往外接（最后裁掉没用到的）；inside 时不留。
     // 不接站的布局里，原料入口的直带空当可能伸到负坐标（layout/belts.js 的 SPRAY_GAP），一并挪回正数
     let mnx = 0, mny = 0;
     for (const ch of L.chains) {
@@ -407,10 +408,11 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
       }
     }
     // 不接站时原料入口的喷涂机骑在入口往外接出的两三节上（layout/belts.js 的 edgeIn；入口原地升起时要三节），左右各留三格
-    const mx = L.stations?.length ? 2 : 3;
-    translateLayout(L, mx - mnx, 2 - mny);
+    const mx = inside ? 0 : L.stations?.length ? 2 : 3;
+    const my = inside ? 0 : 2;
+    translateLayout(L, mx - mnx, my - mny);
     L.width += 2 * mx - mnx;
-    L.height += 4 - mny;
+    L.height += 2 * my - mny;
   }
   const tiles = L.chains.map((ch) => chainTiles(L, ch));
   const sorterCells = new Set(L.sorterList.map((s) => key(s.col, L.segments[s.segId].y)));

@@ -1,6 +1,6 @@
 //! 读标准 JSON：serde_json（float_roundtrip，数逐位还原；preserve_order，对象的键照原来的先后）读成 serde_json::Value，再认标签
+use crate::fast::IndexMap;
 use crate::value::{Value, TYPED_KINDS};
-use indexmap::IndexMap;
 use serde_json::Value as J;
 
 /// 读错时的位置和原因：路径段在往外退的时候从里往外补，读对的时候不花功夫
@@ -79,7 +79,7 @@ fn from_json(j: &J) -> Result<Value, Bad> {
                     return Ok(v);
                 }
             }
-            let mut out = IndexMap::with_capacity(m.len());
+            let mut out = IndexMap::with_capacity_and_hasher(m.len(), Default::default());
             for (k, x) in m {
                 // 真对象里以 $ 开头的键写的时候多加了一个 $；只有一个 $ 的是没认出来的标签
                 let key = match k.strip_prefix('$') {
@@ -143,6 +143,11 @@ fn tagged(tag: &str, x: &J) -> Result<Option<Value>, Bad> {
         "$group" => Value::Group(
             x.as_str()
                 .ok_or_else(|| bad("$group 要字符串"))?
+                .to_string(),
+        ),
+        "$tight" => Value::Tight(
+            x.as_str()
+                .ok_or_else(|| bad("$tight 要字符串"))?
                 .to_string(),
         ),
         "$fn" => Value::Fn(x.as_str().ok_or_else(|| bad("$fn 要字符串"))?.to_string()),

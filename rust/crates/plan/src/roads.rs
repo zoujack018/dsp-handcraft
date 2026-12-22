@@ -6,8 +6,8 @@
 //! 不用每次清），不然用按 (x, y) 的哈希表。两边数出来一样；只有表外又落在 gk 撞号范围（y < -16 或 ≥ 4080）的格
 //! JS 会把两格数成一格，那种格 route() 排不出来。
 use crate::ctx::RouteCtx;
+use model::golden::fast::HashMap;
 use model::layout::{Leg, Road, Roads};
-use std::collections::HashMap;
 
 /// 格子坐标当哈希键：-0 和 +0 算一格（JS 的下标算出来一样）
 fn coord_key(x: f64) -> u64 {
@@ -182,7 +182,7 @@ pub fn road_stats_legs(sc: &mut RoadScratch, legs: &mut [Leg], at: &RoadsAt) -> 
                 w,
             }
         }
-        None => Counter::Map(HashMap::new()),
+        None => Counter::Map(HashMap::default()),
     };
     let mut max_stack = 0.0;
     let vx = &mut sc.vx;

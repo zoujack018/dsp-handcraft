@@ -75,6 +75,7 @@ Layouts are computed in your browser. Only when generation fails (no layout foun
 
 ## Recent changes
 
+- **4.6.0** Blueprints come out much faster: lines players really asked for now take less than a third of the time on average. The Rust engine is on by default (about 1 MB, downloaded once; the page falls back to the old engine if it cannot load). Big high-latitude lines split across the 46.8° line no longer redo good layouts again and again. Fully proliferated lines at high latitude are more compact, with shorter proliferator belts. Small lines that need two logistics stations work out more often. The estimated time is closer to the real one.
 - **4.4.6** Search engines that support IndexNow (Bing and others) are told about updated pages right after each release.
 - **4.4.5** Game doc: 7 new tested answers about tech (hidden prerequisites, mecha research, buying tech with Metadata, Dark Fog tech, Vein Utilization, wind turbines on water, delivery package stacks).
 - **4.4.4** Game doc topic grid: every cell lines up; questions that do not fit are left out.
@@ -190,6 +191,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **4.6.0** 出图快得多：玩家真实排过的产线，平均用时不到原来的三分之一。默认用 Rust 引擎（约 1 MB，只下载一次；下不到时自动换回原来的引擎）。高纬度跨 46.8° 线的大图不再把排好的图反复重排。高纬度全喷增产剂的图更紧凑，增产剂带更短。要两座物流站的小产线更容易排出来。预计用时更准。
 - **4.4.6** 每次更新后主动通知支持 IndexNow 的搜索引擎（Bing 等），新内容收录更快。
 - **4.4.5** 游戏资料：新增 7 条科技相关的实测问答（隐藏前置、机甲研究、元数据买断、黑雾科技、矿物利用、风电上水、物流清单堆叠）。
 - **4.4.4** 游戏资料目录页：每格对齐，放不下的问题不出。

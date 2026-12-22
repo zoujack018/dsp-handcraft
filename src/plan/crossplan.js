@@ -13,10 +13,11 @@ import { calculateLine } from './calculate.js';
 import { balanceCross, crossChoices, crossAspect, splitHalves, fitPair, westPorts, assembleSeam, assembleMid, seamAvoid, crossFrame, LINE_468 } from './crossline.js';
 import { movePower } from './power.js';
 import { emitBlueprint } from '../emit/blueprint.js';
-import { checkAreas, crossChains, crossPower, crossSeam, SEAM_KINDS } from '../emit/check.js';
+import { checkAreas, crossChains, crossPower, crossSeam, seamProbe, SEAM_KINDS } from '../emit/check.js';
 import { LANKY_RATIO, STATION_SIZE } from './layout/shared.js';
 import { aimCross } from './crossaim.js';
 import { connectedAfterRetry } from './connected.js';
+import { stationEstimate } from './typeset.js';
 import { lineZone, item, realItem } from '../gamedata.js';
 
 /** 先估后排时块最宽到估的宽的几倍（再加 4 列）：只给工厂行宽时，大线换成主干内核排会排到一倍半以上 */
@@ -180,6 +181,8 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
   const modeOf = new Map();
   /** 线北取几组 → 那种分法没给宽度那轮留没留通到线边的高架（seamLegs 挑出来的），给宽度再排时照它 */
   const legsOf = new Map();
+  /** 哪种分法的哪一块 → 集装机放不下时产物带退到了第几档（plan/index.js 的 PILE_LADDER）：同一块后面几轮从那一档起，不再从头撞一遍 */
+  const pileOf = new Map();
   /** 中间过线排不齐时整条线改回都走西边再排一遍（两块一样长是第一优先），这时为 true */
   let forceWest = false;
 
@@ -302,8 +305,10 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       const run = async (av, note) => {
         checkCancelled?.();
         const t = Date.now();
-        const { plan: p, reused, cacheable } = await getBlock(calc, { ...o, ...(deferWarpers ? { deferWarpers } : null), seed, powerOptions: { ...o.powerOptions, ew, ...(split.aim ? { seamClear: true } : null) }, ...(iterations ? { iterations, restarts: 1 } : null), ...(av?.length ? { avoidStations: av } : null) });
+        const pileKey = `${split.k}|${split.rates?.north ?? ''}|${part}`;
+        const { plan: p, reused, cacheable } = await getBlock(calc, { ...o, ...(pileOf.has(pileKey) ? { pileFrom: pileOf.get(pileKey) } : null), ...(deferWarpers ? { deferWarpers } : null), seed, powerOptions: { ...o.powerOptions, ew, ...(split.aim ? { seamClear: true } : null) }, ...(iterations ? { iterations, restarts: 1 } : null), ...(av?.length ? { avoidStations: av } : null) });
         onBlock?.(reused);
+        if (p.pileFrom) pileOf.set(pileKey, p.pileFrom);
         if (!cacheable) canJoin = false; // 参数里有认不出的东西、记不了的块，拼接也不记
         const L = p.layout;
         const pen = L.penalties.filter((x) => !['aspect', 'long', 'fill', 'seam'].includes(x.kind)).map((x) => x.kind);
@@ -346,7 +351,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       }
       const W = w.layout;
       log(`  ${label}改接到西边：${w.exits.length} 个口（${w.exits.map((e) => `${item(e.itemId).name}${e.kind === 'in' ? '进' : '出'}@${e.y}${e.kept ? `（多留 ${e.kept} 节原来的站线）` : ''}`).join(' ')}），西边让出 ${w.margin} 列，去掉 ${w.removed} 座站，改后 ${W.width}×${W.height}`);
-      const { blueprint, issues } = emitBlueprint(p.graph, W, { belt, sorter, stationPrefs: opts.stationPrefs, parts: opts.partsOf?.(W), title: `${name}·${label}` });
+      const { blueprint, issues } = emitBlueprint(p.graph, W, { belt, sorter, stationPrefs: opts.stationPrefs, parts: opts.partsOf?.(W), title: `${name}·${label}`, code: false });
       for (const m of issues) log(`  ! 出图：${m}`);
       parts[part] = { blueprint, exits: w.exits, layout: W, margin: w.margin };
       return L;
@@ -377,7 +382,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
 
   /** 一块照布局 L 出图 */
   function emitPart(part, graph, L) {
-    const { blueprint, issues } = emitBlueprint(graph, L, { belt, sorter, stationPrefs: opts.stationPrefs, parts: opts.partsOf?.(L), title: `${name}·${sideName(part)}` });
+    const { blueprint, issues } = emitBlueprint(graph, L, { belt, sorter, stationPrefs: opts.stationPrefs, parts: opts.partsOf?.(L), title: `${name}·${sideName(part)}`, code: false });
     for (const m of issues) log(`  ! 出图（${sideName(part)}）：${m}`);
     return blueprint;
   }
@@ -389,7 +394,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
 
   function finishWest(split, parts, ok, power) {
     if (!parts.south || !parts.north) return { ok: false, why: '有口接不到西边', code: 2 };
-    const cross = assembleSeam(parts.south, parts.north, (str) => crossSeam(str, LINE_468), { ...power, belt, stationPrefs: opts.stationPrefs, line: LINE_468, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品走西边主干过线`, icons });
+    const cross = assembleSeam(parts.south, parts.north, (str) => crossSeam(str, LINE_468), { ...power, probe: seamProbe, belt, stationPrefs: opts.stationPrefs, line: LINE_468, title: `${name}·跨线`, desc: `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品走西边主干过线`, icons });
     return assess(split, cross, ok);
   }
 
@@ -415,7 +420,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
   /** 中间过线：两块排好以后一起接（assembleMid），同 planOne 的返回，多带 mid、west（中间过线、走西边的物品） */
   function finishMid(split, parts, ok, power) {
     const emit = (part, L) => emitPart(part, parts[part].graph, L);
-    const r = assembleMid({ south: parts.south.layout, north: parts.north.layout }, split.crossing, (str) => crossSeam(str, LINE_468), { emit, ...power, belt, stationPrefs: opts.stationPrefs, line: LINE_468, crossTop, title: `${name}·跨线`, desc: split.rates ? `跨 ${LINE_468.lat}° 分割线：线南、线北两块各做一部分产量，互不相连` : `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品在两块中间南北过线`, icons });
+    const r = assembleMid({ south: parts.south.layout, north: parts.north.layout }, split.crossing, (str) => crossSeam(str, LINE_468), { emit, ...power, probe: seamProbe, belt, stationPrefs: opts.stationPrefs, line: LINE_468, crossTop, title: `${name}·跨线`, desc: split.rates ? `跨 ${LINE_468.lat}° 分割线：线南、线北两块各做一部分产量，互不相连` : `跨 ${LINE_468.lat}° 分割线：线南、线北两块，块间物品在两块中间南北过线`, icons });
     for (const f of r.failed) log(`  ✗ ${r.part ? `${sideName(r.part)}改接到西边：` : ''}${f.itemId ? `${item(f.itemId).name}（${f.kind === 'in' ? '原料' : f.kind === 'out' ? '产物' : f.kind}，leg ${f.leg}）：` : ''}${f.why}`);
     log(`  中间过线 ${r.mid.length} 种${r.mid.length ? `（${names(r.mid)}）` : ''}、西边主干 ${r.west.length} 种${r.west.length ? `（${names(r.west)}）` : ''}，拼了 ${r.loops} 次`);
     if (!r.cross) return { ok: false, why: '有口接不到西边', code: 2, mid: r.mid, west: [...new Set([...r.west, ...r.boxed])] };
@@ -426,6 +431,12 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     return { ...assess(split, r.cross, ok), mid: r.mid, west: r.west };
   }
 
+  /** 先估后排用：这块大概要几座物流站（块间物品不接站） */
+  const stationsOf = (split, part, graph) => {
+    const { station, routeOptions } = blockOptions({ westItems: westOn ? split.crossing : null }, { part, split });
+    return station ? stationEstimate(graph, { ...routeOptions, externalStack: station.stack, stationSlots: station.slots }) : 0;
+  };
+
   const balOpts = { line: LINE_468, rounds, tol, k, shape, fitFirst, onRepeat: opts.onRepeat };
   /** 排几轮、挑一轮：先估后排（aim），或者原来的 balanceCross */
   const balance = async () => {
@@ -433,7 +444,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     const { cands, splitOf } = crossChoices(whole, LINE_468);
     const pick = k == null ? cands : cands.filter((c) => c.k === k);
     // 指定了分法的、产线只有一种分法都留不住进出口的，不换成两块各做各的
-    return pick.length ? aimCross(pick, splitOf, planOne, { line: LINE_468, inputOf, halves: k == null ? (f) => splitHalves(whole, f, LINE_468) : null, log }) : null;
+    return pick.length ? aimCross(pick, splitOf, planOne, { line: LINE_468, inputOf, stationsOf, halves: k == null ? (f) => splitHalves(whole, f, LINE_468) : null, log }) : null;
   };
   let bal = await balance();
   if (bal && !bal.rounds.length) {

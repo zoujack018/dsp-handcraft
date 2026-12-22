@@ -30,7 +30,8 @@ impl ItemKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RealItem(pub u32);
 
-/// 组在 graph.groups 里的下标。JS 里布局的 pos[].g 直接引用组对象，这里存下标；标准 JSON 里写成 {"$group": 组号}
+/// 组在 graph.groups 里的下标。JS 里布局的 pos[].g 直接引用组对象，这里存下标；标准 JSON 里写成 {"$group": 组号}。
+/// 跨线图的一块里排紧的行，JS 的 pos[].g 是组的另一套几何（g.tight）：下标加上组数，标准 JSON 里写成 {"$tight": 组号}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GroupIdx(pub u32);
 
@@ -59,28 +60,36 @@ impl ToV for RealItem {
 
 impl FromV for GroupIdx {
     fn from_v(v: &Value, cx: &Cx) -> Res<Self> {
-        let Value::Group(id) = v else {
-            return Err(Error::new(format!(
-                "要组引用 {{\"$group\": …}}，实际是{}",
-                v.kind()
-            )));
+        let (id, tight) = match v {
+            Value::Group(id) => (id, false),
+            Value::Tight(id) => (id, true),
+            _ => {
+                return Err(Error::new(format!(
+                    "要组引用 {{\"$group\": …}}，实际是{}",
+                    v.kind()
+                )))
+            }
         };
         let table = cx
             .groups
             .ok_or_else(|| Error::new("读组引用要 graph（Cx::with_groups）"))?;
         table
             .index_of(id)
+            .map(|g| GroupIdx(g.0 + if tight { table.n_groups() as u32 } else { 0 }))
             .ok_or_else(|| Error::new(format!("graph 里没有组 {id}")))
     }
 }
 impl ToV for GroupIdx {
     fn to_v(&self, cx: &Cx) -> Value {
         let table = cx.groups.expect("写组引用要 graph（Cx::with_groups）");
-        Value::Group(
-            table
-                .id_of(*self)
-                .unwrap_or_else(|| panic!("graph 里没有第 {} 组", self.0))
-                .to_string(),
-        )
+        let id = table
+            .id_of(*self)
+            .unwrap_or_else(|| panic!("graph 里没有第 {} 组", self.0))
+            .to_string();
+        if (self.0 as usize) < table.n_groups() {
+            Value::Group(id)
+        } else {
+            Value::Tight(id)
+        }
     }
 }

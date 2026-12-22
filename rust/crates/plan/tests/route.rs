@@ -90,6 +90,7 @@ fn run(
 ) -> RouteOutcome {
     let mut hooks = RouteHooks {
         reject_floor: reject,
+        sooner: false,
     };
     route(graph, state, options, &mut hooks, sc).unwrap_or_else(|e| panic!("route() 抛错：{e}"))
 }

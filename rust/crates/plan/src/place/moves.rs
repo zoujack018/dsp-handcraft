@@ -9,7 +9,7 @@
 //!   邻域的动作只会造出同样合规的排法。
 use std::cmp::Ordering;
 
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::{Block, Dict, Graph, Group, SearchState};
 
 use crate::caps::BlockCaps;
@@ -141,7 +141,7 @@ pub(crate) fn max_blocks(
 
 /// blocksOfGroup：组号 → 这组的块（照 blocks 的先后）
 fn blocks_of_group(st: &SearchState) -> IndexMap<&str, Vec<&str>> {
-    let mut m: IndexMap<&str, Vec<&str>> = IndexMap::new();
+    let mut m: IndexMap<&str, Vec<&str>> = IndexMap::default();
     for (bid, b) in blocks_of(st).iter() {
         m.entry(b.gid.as_str()).or_default().push(bid.as_str());
     }
@@ -353,7 +353,11 @@ pub fn neighbor(
         let bid = pick_from(&cand, rand);
         let b = blk(blocks, bid.as_str()).clone();
         let k = 1.0 + (rand() * (b.n - 1.0)).floor();
-        let nid = new_id(&b.gid, rand);
+        let mut nid = new_id(&b.gid, rand);
+        // 接着上一段的图退火、种子又一样时会抽到图里已有的号
+        while blocks.contains_key(nid.as_str()) {
+            nid = new_id(&b.gid, rand);
+        }
         let mut nb = blocks.clone();
         nb.insert(
             bid.clone(),

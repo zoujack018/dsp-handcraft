@@ -1,4 +1,4 @@
-//! 网页和 Node 的 wasm 入口：JS 帮手线程的搜索活（kind 'search'、'cands'）和单线程驱动的搜索（'optimize'）交给 Rust 跑，
+//! 网页和 Node 的 wasm 入口：JS 帮手线程的搜索活（kind 'search'、'cands'）、后处理（'finish'、'reroute'）和单线程驱动的搜索（'optimize'）交给 Rust 跑，
 //! 结果照 JS 的样子交回去。JS 那头是 src/plan/rust-engine.js（编码、解码、退回 JS），开关在 src/plan/engine.js，编译用 tools/rust/build-wasm.mjs。
 //!
 //! 接口是裸的 C ABI（不用 wasm-bindgen）：字符串走线性内存（JS 用 dsp_alloc 要一块、写 UTF-8 进去），进出都是标准 JSON
@@ -9,6 +9,7 @@
 //!   0 是读不成（输出缓冲里是 {"error": …}）。JS 按图缓存句柄，同一个线程里一张图只送一次。`dsp_graph_drop(句柄)` 扔掉。
 //! - `dsp_run(句柄, ptr, len) -> 0 | 1 | 2`：跑一份活（{ kind: 'search' | 'cands' | 'optimize', options, rounds | part, parts }），
 //!   0 时输出缓冲里是结果（同 JS 的 searchRounds、evalCands、optimize 的返回值，布局 pos 的 g 写成 {"$group": 组号}），
+//!   后处理的活（{ kind: 'finish' | 'reroute', groups, layout, ctx, other?, names? }，见 plan 的 finish/ctx.rs）自带用到的组，不看句柄（给 0），
 //!   1 时是 {"error": …}（输入不对、route() 出错这类；panic 不在这里，是 trap，消息先经 env.report_panic 交给 JS），
 //!   2 时也是 {"error": …}：Rust 版不跑的选项（跨线用的、没移的、不认识的 routeOptions 键，model 的 RouteOptions::unsupported），
 //!   JS 那头照 JS 跑、按「option」记一次退回；3 时也是 {"error": …}：这个网址不能用 Rust 引擎（[`site`]），JS 那头按「host」退回。
@@ -16,7 +17,7 @@
 //!
 //! 一个实例（一个线程）一份 SearchCache（route() 的缓冲和 place.js 模块级的几个记录），一直用同一份，同 JS 的帮手线程。
 //! 导入：env.now_ms（Date.now()，搜索的时间上限看它）、env.perf_ms（performance.now()，只给账用）、env.report_panic，
-//! env.where_am_i（这个线程的 location.href：建引擎时问一次，[`site`] 判能不能跑；判在 wasm 里，改 JS 里的一处判断跑不起来），
+//! env.snapshot（实时预览：options.snapshotMs > 0 时每隔那么久交一次步数和目前最好那张），env.where_am_i（这个线程的 location.href：建引擎时问一次，[`site`] 判能不能跑；判在 wasm 里，改 JS 里的一处判断跑不起来），
 //! jsmath.exp / log / pow / sin / cos …（JS 的 Math，见 jsmath：网页里 Rust 和同一个页面的 JS 用同一份超越函数）。
 //! 内存：分配器是 [`alloc`] 的 TLSF，一开始就用整块初始内存（build.rs 的 --initial-memory），不 grow。
 //!
@@ -28,16 +29,22 @@ pub mod site;
 use std::cell::RefCell;
 
 use golden::Value;
-use indexmap::IndexMap;
-use model::conv::{FromV, ToV};
+use model::conv::{Cx, FromV, ToV};
+use model::golden::fast::IndexMap;
 use model::Graph;
-use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptions};
+use plan::finish::{finish_one, finish_tail, group_ids, FinishError, FinishOut, FinishTask};
+use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptions, Snapshot};
 
 /// 接口的版本：JS 那头对不上就不用（改了导出、导入或者 JSON 的约定时加一）。
 /// 2：dsp_run 多了返回 2（不跑的选项）；同时规划器跟上了 master 的分拣器两条规则，旧的 wasm 排出的图和新的 JS 不一样，不能再用。
 /// 3：多了导入 env.where_am_i 和返回 3（这个网址不能用，[`site`]）
 /// 4：跨线块选项。5：StationSlots 增加 sharedWarper（共享一格）
-pub const ABI: u32 = 5;
+/// 6：跨线图的一块各行间距不一样（graph.rowSide、组的 tight，pos 的 g 多了 {"$tight": 组号}）；全喷主干接力的标记（sprayRelay）；
+/// 多了导入 env.snapshot（实时预览）
+/// 7：估站位按站型隔开、不压喷涂机空当旁边（`plan::holes`），旧的 wasm 估得不一样，不能再用
+/// 8：多了后处理的活（finish、reroute，`plan::finish`）。9：后处理认 ctx.attachCoat（接站时替喷涂机留位置，`plan::finish::seats`）
+/// 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺，`plan::finish::coaters::plan`）；11：ctx.sprayCap（一条增产剂带最多运几个）
+pub const ABI: u32 = 11;
 
 /// 一个实例的账（dsp_stats 报给 JS）
 #[derive(Clone, Debug, Default)]
@@ -124,9 +131,69 @@ impl From<SearchError> for RunError {
 
 /// {"error": msg}
 fn error_text(msg: &str) -> String {
-    let mut m = IndexMap::new();
+    let mut m = IndexMap::default();
     m.insert("error".to_string(), Value::Str(msg.to_string()));
     golden::to_text(&Value::Obj(m))
+}
+
+/// 一次快照的标准 JSON：同 place.js 交给 onSnapshot 的那几样，只是没有当前那张的布局，
+/// 目前最好那张（best）和上一次报的一样时也不带（JS 那头接着用上一次的）
+fn snapshot_text(graph: &Graph, x: &Snapshot, last: &mut Option<(u32, (usize, u64))>) -> String {
+    let mut m = IndexMap::default();
+    let mut put = |k: &str, v: Value| {
+        m.insert(k.to_string(), v);
+    };
+    put("s", Value::Num(x.s as f64));
+    put("i", Value::Num(x.i as f64));
+    put("iterations", Value::Num(x.iterations));
+    put("T", Value::Num(x.t));
+    put("cost", Value::Num(x.cost));
+    put("feasible", Value::Bool(x.feasible));
+    put("accepted", Value::Num(x.accepted));
+    put("bestCost", Value::Num(x.best_cost()));
+    let key = Some((x.s, x.best_key()));
+    if *last != key {
+        *last = key;
+        put("best", x.best_layout().to_v(&graph.cx()));
+    }
+    golden::to_text(&Value::Obj(m))
+}
+
+/// 一份后处理的活（JS 的 finishOne、rerouteTail）：finish 交回 { layout, pre?: { layout, other } }、{ attachRetry: true } 或 null，reroute 交回布局
+fn finish_text(task: &Value) -> Result<String, RunError> {
+    let (graph, task) = FinishTask::from_value(task).map_err(|e| match e {
+        FinishError::Unsupported(m) => RunError::Unsupported(m),
+        FinishError::Bad(m) => RunError::Failed(m),
+    })?;
+    let obj = |v: Vec<(&str, Value)>| {
+        Value::Obj(v.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+    };
+    // 布局的组照交来的写法写回去：「#第几个」
+    let ids = group_ids(graph.groups.len());
+    let cx = Cx::with_groups(&ids);
+    let out = match task {
+        FinishTask::Finish { layout, ctx } => match finish_one(&graph, &layout, &ctx) {
+            FinishOut::None => Value::Null,
+            FinishOut::AttachRetry => obj(vec![("attachRetry", Value::Bool(true))]),
+            FinishOut::Done(f) => {
+                let mut v = vec![("layout", f.layout.to_v(&cx))];
+                if let Some((l, other)) = &f.pre {
+                    let pre = vec![("layout", l.to_v(&cx)), ("other", Value::Num(*other))];
+                    v.push(("pre", obj(pre)));
+                }
+                obj(v)
+            }
+        },
+        FinishTask::Reroute {
+            mut layout,
+            ctx,
+            other,
+        } => {
+            finish_tail(&graph, &mut layout, &ctx, other);
+            layout.to_v(&cx)
+        }
+    };
+    Ok(golden::to_text(&out))
 }
 
 impl Engine {
@@ -152,8 +219,7 @@ impl Engine {
         let t0 = host::perf_ms();
         self.stats.in_bytes += text.len() as f64;
         let v = golden::parse(text).map_err(|e| format!("图不是标准 JSON：{e}"))?;
-        let g =
-            Graph::from_v(&v, &model::conv::Cx::default()).map_err(|e| format!("图读不成：{e}"))?;
+        let g = Graph::from_v(&v, &Cx::default()).map_err(|e| format!("图读不成：{e}"))?;
         let slot = match self.graphs.iter().position(Option::is_none) {
             Some(i) => {
                 self.graphs[i] = Some(g);
@@ -195,20 +261,31 @@ impl Engine {
         }
         let t0 = host::perf_ms();
         self.stats.in_bytes += text.len() as f64;
+        let task = golden::parse(text).map_err(|e| format!("活不是标准 JSON：{e}"))?;
+        let kind = task.get("kind").and_then(Value::as_str);
+        if matches!(kind, Some("finish" | "reroute")) {
+            let t1 = host::perf_ms();
+            self.stats.parse_ms += t1 - t0;
+            let out = finish_text(&task);
+            self.stats.run_ms += host::perf_ms() - t1;
+            return out;
+        }
         let graph = self
             .graphs
             .get((h as usize).wrapping_sub(1))
             .and_then(Option::as_ref)
             .ok_or_else(|| format!("没有句柄 {h} 的图"))?;
-        let task = golden::parse(text).map_err(|e| format!("活不是标准 JSON：{e}"))?;
         let t1 = host::perf_ms();
         self.stats.parse_ms += t1 - t0;
         let now = host::now_ms;
+        let mut last = None;
+        let mut snap = |x: &Snapshot| host::snapshot(&snapshot_text(graph, x, &mut last));
         let mut ctl = Ctl {
             now_ms: if clock { Some(&now) } else { None },
             trace: None,
+            snap: Some(&mut snap),
         };
-        let out = match task.get("kind").and_then(Value::as_str) {
+        let out = match kind {
             // 单线程驱动（plan/index.js 的 runRequest 里 search 那一支）：整段搜索 + 收尾
             Some("optimize") => {
                 let cx = graph.cx();
@@ -231,7 +308,7 @@ impl Engine {
     pub fn stats_text(&self) -> String {
         let s = &self.stats;
         let h = alloc::global_stats();
-        let mut m = IndexMap::new();
+        let mut m = IndexMap::default();
         let mut put = |k: &str, v: f64| {
             m.insert(k.to_string(), Value::Num(v));
         };

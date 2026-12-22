@@ -386,6 +386,7 @@ fn anneal_pass(
             };
             let mut hooks = RouteHooks {
                 reject_floor: Some(&mut rejects),
+                sooner: true,
             };
             let out = route_lite(&c.graph, s, &options, &opt, &mut hooks, sc).unwrap();
             let ok = match out {

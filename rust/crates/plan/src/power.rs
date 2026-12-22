@@ -1,7 +1,7 @@
 //! 供电里搜索要用的估算（src/plan/power.js 的 powerScale、powerBands，和它们要的 occupancy 那一截 mark）。
-//! 放供电设施（placePower、fitPlacement、addPower、occupancy 的其余部分、markDisk）是后处理，还没移。
-//! mark 只移了搜索时布局里会有的东西：后处理才有的 proLines、coaters、pilers、站的 proSlot 这里没有（route() 的中间结果里没有这些键）。
-use indexmap::IndexMap;
+//! 放供电设施（placePower、fitPlacement、addPower、markDisk）是后处理，在 finish/power.rs。
+//! mark 只移了搜索时布局里会有的东西：后处理才有的 proLines、coaters、pilers、站的 proSlot 这里没有，finish/power.rs 另有一份全的。
+use model::golden::fast::IndexMap;
 
 use data::rules::power::{power_reach, power_spec, PowerType, ReachOpts};
 use data::{
@@ -55,6 +55,8 @@ pub struct PowerOpts {
     pub skip_stubs: bool,
     /// 挪不了的接线（L.legs 的下标）
     pub keep_stubs: Option<Vec<u32>>,
+    /// 跨线图的一块：挨着分割线几行先不放卫星配电站的中心（只有放供电时看，finish/power.rs）
+    pub seam_clear: bool,
 }
 
 /// JS 的真假
@@ -247,6 +249,7 @@ impl PowerOpts {
             row_gaps: m.get("rowGaps").is_some_and(truthy),
             skip_stubs: m.get("skipStubs").is_some_and(truthy),
             keep_stubs,
+            seam_clear: m.get("seamClear").and_then(Value::as_bool) == Some(true),
         })
     }
 }
@@ -303,14 +306,14 @@ pub const STUB_KEEP: usize = 3;
 const M: f64 = 24.0;
 
 /// 被占格子的位图（不分高度）：第 x 列记在第 x + M 列。JS 是 Uint8Array，非整数的下标读写都落空，这里照样
-struct Grid {
+pub(crate) struct Grid {
     bits: Vec<u8>,
     gw: f64,
     gh: f64,
 }
 
 impl Grid {
-    fn new(w: f64, h: f64) -> Grid {
+    pub(crate) fn new(w: f64, h: f64) -> Grid {
         Grid::with(Vec::new(), w, h)
     }
     /// 借一块旧的缓冲（清成全 0 再用）
@@ -327,7 +330,7 @@ impl Grid {
         (i.fract() == 0.0 && i >= 0.0 && i < self.bits.len() as f64).then_some(i as usize)
     }
     /// add(x, y)
-    fn add(&mut self, x: f64, y: f64) {
+    pub(crate) fn add(&mut self, x: f64, y: f64) {
         let gx = x + M;
         let gy = y + M;
         if gx >= 0.0 && gy >= 0.0 && gx < self.gw && gy < self.gh {
@@ -399,13 +402,13 @@ impl Grid {
         }
     }
     /// 一串格子 [x, y, …]
-    fn cells(&mut self, cs: &[[f64; 3]]) {
+    pub(crate) fn cells(&mut self, cs: &[[f64; 3]]) {
         for c in cs {
             self.add(c[0], c[1]);
         }
     }
     /// line(x0, x1, y)：第 y 行 x0..x1 这几格（起点和行号是整数时整段直接写，别的一格一格 add，同 JS）
-    fn line(&mut self, x0: f64, x1: f64, y: f64) {
+    pub(crate) fn line(&mut self, x0: f64, x1: f64, y: f64) {
         let gy = y + M;
         if !is_int(x0) || !is_int(gy) {
             let mut x = x0;
@@ -438,6 +441,16 @@ impl Grid {
             }
             gx += 1.0;
         }
+    }
+    /// has(x, y)
+    pub(crate) fn has(&self, x: f64, y: f64) -> bool {
+        let gx = x + M;
+        let gy = y + M;
+        gx >= 0.0
+            && gy >= 0.0
+            && gx < self.gw
+            && gy < self.gh
+            && self.idx(gx, gy).is_some_and(|i| self.on(i))
     }
     /// 位图第 i 格（i = gy·GW + gx）是 1 吗；出界当空
     #[inline]
@@ -630,6 +643,34 @@ fn prev_bit(row: &[u64], to: usize) -> Option<usize> {
     }
 }
 
+/// 位图里一个目标左右够得着的那一截列（不到 64 列）
+struct Window {
+    /// 每行几个字
+    wpw: usize,
+    /// 从第几列起
+    x0: usize,
+    /// 这一截有几列就有几个 1
+    all: u64,
+    right: u64,
+    left: u64,
+}
+
+impl Window {
+    /// 第 y 行的这一截：第 i 位是第 x0 + i 列
+    #[inline]
+    fn row(&self, bits: &[u64], y: usize) -> u64 {
+        let row = &bits[y * self.wpw..(y + 1) * self.wpw];
+        let (w, b) = (self.x0 >> 6, self.x0 & 63);
+        let mut m = row[w] >> b;
+        if b != 0 {
+            if let Some(&hi) = row.get(w + 1) {
+                m |= hi << (64 - b);
+            }
+        }
+        m & self.all
+    }
+}
+
 /// 配电站能放中心的格，按位（图宽、图长是整数时用，代替 JS 那两张每列往左、往右最近的可放格的表）：
 /// place 第 y 行（每行 wpw 个字）第 c 位是以 (c, y) 为中心、边长 2·hh + 1 的方块里都没被占。
 /// 同 JS 逐行扫的算法：横着从 c − hh 到 c + hh 都空的记进 hz，竖着连着 2·hh + 1 行都是的才算；离边不到 hh 的行、列都放不下（0）
@@ -699,7 +740,7 @@ fn build_place(
 }
 
 /// 组的几何换成 data 的 GroupGeo（graph.js 的组：factoryId、levels、levelZ 都有，latEw 按纬度区排时才有）
-fn geo(g: &Group) -> GroupGeo {
+pub(crate) fn geo(g: &Group) -> GroupGeo {
     GroupGeo {
         kind: FactoryKind::parse(g.kind.as_str()),
         factory_id: Some(ItemId(g.factory_id)),
@@ -770,7 +811,7 @@ fn dict_get<V>(d: &Dict<V>, x: f64) -> Option<&V> {
 
 /// slotPoint(g, side, off)：分拣器在工厂一端的落点（相对工厂中心）：有槽位精确位置的用它，别的落在本列、y 为 ±edge。
 /// off 按 JS 的属性键查槽位表（-0 当 0，带小数的查不到）
-fn slot_point(g: &Group, side: Side, off: f64) -> (f64, f64) {
+pub(crate) fn slot_point(g: &Group, side: Side, off: f64) -> (f64, f64) {
     let table = match side {
         Side::Bottom => &g.slots.bottom,
         Side::Top => &g.slots.top,
@@ -1039,7 +1080,7 @@ pub fn occupancy(graph: &Graph, l: &PowerView, power: ItemId, opt: &PowerOpts) -
     let mut occ = Grid::new(l.width, l.height);
     let mut t: Vec<Target> = Vec::new();
     let mut slots = SlotMemo::default();
-    slots.reset(graph.groups.len());
+    slots.reset(graph.n_geos());
     mark(graph, l, opt, power, &mut occ, &mut t, &mut slots);
     let gw = occ.gw as usize;
     let cells = (0..occ.bits.len())
@@ -1066,16 +1107,42 @@ pub fn power_bands_in(
     ty: PowerType,
     opt: &PowerOpts,
 ) -> PowerPlan {
+    let mut occ = Grid::with(std::mem::take(&mut sc.occ), l.width, l.height);
+    let mut t = std::mem::take(&mut sc.targets);
+    t.clear();
+    sc.slots.reset(graph.n_geos());
+    let item = power_spec(ty).item_id;
+    mark(graph, l, opt, item, &mut occ, &mut t, &mut sc.slots);
+    let plan = bands_of(
+        sc,
+        ty,
+        [l.width, l.height],
+        opt,
+        occ,
+        t.len(),
+        |i| [t[i].x, t[i].y],
+        |i| t[i].lonely(graph, l),
+    );
+    sc.targets = t; // 缓冲还回去下次用
+    plan
+}
+
+/// powerBands 的后半：占格 occ 和 n 个目标（at 第几个在哪）已经数好了，看哪些落单、往哪几条边加地。
+/// lonely 只给落单的那几个叫（取名字）
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bands_of(
+    sc: &mut PowerScratch,
+    ty: PowerType,
+    [w, hgt]: [f64; 2],
+    opt: &PowerOpts,
+    occ: Grid,
+    n_targets: usize,
+    at: impl Fn(usize) -> [f64; 2],
+    name: impl Fn(usize) -> Lonely,
+) -> PowerPlan {
     let spec = power_spec(ty);
     let cover = power_reach(ty, &opt.reach).cover;
-    let [kx, ky] = power_scale(ty, l.width, l.height, opt, true);
-    let w = l.width;
-    let hgt = l.height;
-    let mut occ = Grid::with(std::mem::take(&mut sc.occ), w, hgt);
-    let t = &mut sc.targets;
-    t.clear();
-    sc.slots.reset(graph.groups.len());
-    mark(graph, l, opt, spec.item_id, &mut occ, t, &mut sc.slots);
+    let [kx, ky] = power_scale(ty, w, hgt, opt, true);
     let h = (spec.size - 1.0) / 2.0;
     let r = h; // ringOf(spec)
     let band = 1.0 + h + r; // 外沿加地的宽度（等于设施边长）
@@ -1173,7 +1240,48 @@ pub fn power_bands_in(
         let xl = jsmath::min(x1, tx0.floor()); // 左边从这一列找起
                                                // 四个界都是整数（图宽是整数时总是这样）才几格一起找
         let fast = is_int(x0) && is_int(x1) && is_int(xr) && is_int(xl);
+        // 位图的表、x0 到 x1 不到 64 列（配电站的半径总是这样）：每行只取这一截的位，同 hit 里那一支算得一样
+        let win = (bits_table && fast && x1 - x0 < 64.0).then(|| Window {
+            wpw,
+            x0: x0 as usize,
+            all: u64::MAX >> (63 - (x1 - x0) as u32),
+            // xr 起往右的、到 xl 为止的（没有时 0）
+            right: if xr <= x1 {
+                u64::MAX << (xr - x0) as u32
+            } else {
+                0
+            },
+            left: if xl >= x0 {
+                u64::MAX >> (63 - (xl - x0) as u32)
+            } else {
+                0
+            },
+        });
         let mut hit = |y: f64| -> bool {
+            if let Some(q) = &win {
+                let m = q.row(place, y as usize);
+                if m == 0 {
+                    return false;
+                }
+                let dy2 = sq(ky * (y - ty0));
+                let r = m & q.right;
+                if r != 0 {
+                    let nx = x0 + r.trailing_zeros() as f64;
+                    if sq(kx * (nx - tx0)) + dy2 <= r2 {
+                        (wx, wy) = (nx, y);
+                        return true;
+                    }
+                }
+                let l = m & q.left;
+                if l != 0 {
+                    let px = x0 + (63 - l.leading_zeros()) as f64;
+                    if sq(kx * (px - tx0)) + dy2 <= r2 {
+                        (wx, wy) = (px, y);
+                        return true;
+                    }
+                }
+                return false;
+            }
             let dy2 = sq(ky * (y - ty0));
             let mut x = -1.0;
             if bits_table {
@@ -1263,10 +1371,12 @@ pub fn power_bands_in(
         }
         false
     };
-    let lonely: Vec<Lonely> = t
-        .iter()
-        .filter(|tg| !near(tg.x, tg.y))
-        .map(|tg| tg.lonely(graph, l))
+    let lonely: Vec<Lonely> = (0..n_targets)
+        .filter(|&i| {
+            let [x, y] = at(i);
+            !near(x, y)
+        })
+        .map(name)
         .collect();
     sc.occ = occ.bits; // 位图还回去下次用
     let none = Ext {

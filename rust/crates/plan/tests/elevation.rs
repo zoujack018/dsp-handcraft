@@ -204,7 +204,9 @@ fn step_case(step: Step, dir: &Path, case: &str, bad: &mut Bad) -> (usize, usize
             "{label}：调用之前的 c 应该刚排完出入口"
         );
         match step {
-            Step::Ramp => ramp_legs(&mut ctx, &mut sc),
+            Step::Ramp => {
+                ramp_legs(&mut ctx, &mut sc, None);
+            }
             Step::Estimate => estimate_legs(&mut ctx),
             Step::Lift => {
                 let m = meta_text(rec);

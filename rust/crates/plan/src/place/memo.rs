@@ -1,5 +1,5 @@
 //! 认排法用的键：place.js 的 stateMemo（同一轮退火评估过的排法）和 exactKey 认排法的那两处（canonOf、initWork 的 unique）
-use std::collections::HashMap;
+use model::golden::fast::HashMap;
 use std::rc::Rc;
 
 use model::SearchState;
@@ -31,10 +31,10 @@ impl StateMemo {
     pub fn new(limit: usize) -> Self {
         StateMemo {
             limit,
-            ids: HashMap::new(),
+            ids: HashMap::default(),
             buf: Vec::new(),
-            now: HashMap::new(),
-            old: HashMap::new(),
+            now: HashMap::default(),
+            old: HashMap::default(),
         }
     }
 
@@ -195,7 +195,7 @@ pub fn exact_state_key(st: &SearchState) -> Vec<u8> {
 
 /// canonOf：单子里每个初始解和前面哪个一模一样（exactKey），canon[i] 是头一个一样的下标（自己是头一个时等于 i）
 pub fn canon_of(states: &[SearchState]) -> Vec<u32> {
-    let mut first: HashMap<Vec<u8>, u32> = HashMap::new();
+    let mut first: HashMap<Vec<u8>, u32> = HashMap::default();
     states
         .iter()
         .enumerate()

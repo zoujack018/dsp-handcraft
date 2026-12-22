@@ -226,6 +226,7 @@ fn run_line(line: &Line, count: &mut Count, bad: &mut Bad) {
                 "preLegFloor" => {
                     let mut never = |_: f64| false;
                     let hooks = RouteHooks {
+                        sooner: false,
                         reject_floor: if has_reject(&inputs) {
                             Some(&mut never)
                         } else {
@@ -289,6 +290,7 @@ fn run_line(line: &Line, count: &mut Count, bad: &mut Bad) {
                         }
                     };
                     let mut hooks = RouteHooks {
+                        sooner: false,
                         reject_floor: if has_reject(&inputs) {
                             Some(&mut replay)
                         } else {

@@ -10,8 +10,8 @@
 //! - JS 开关缓存结果一样（cache-check.json）
 //! - Rust 的按通道缓存（ChanCache）只影响速度：抓到的调用开关缓存、Scratch 每次新建和一直用（跨线）、缓存改小了挤掉绕回，结果都一样
 //! - route() 标准答案（route/<线>/route/NNN.json）的布局重排一遍，要和它的 sorterList 一样
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 use model::conv::{from_value, FromV, ToV};
 use model::graph::Graph;
 use model::layout::{Channel, Pos, Segment, Side, Sides};

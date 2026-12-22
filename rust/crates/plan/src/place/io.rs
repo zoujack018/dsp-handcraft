@@ -6,8 +6,8 @@
 //! - [`Concluded`]：optimize、mergeRounds（conclude）的 { ...best, history, candidates, skeletons?, moveStats?, workStats? }。
 //!
 //! 布局里有组引用（pos 的 g），读写都要带 graph 的上下文（`graph.cx()`）。
-use indexmap::IndexMap;
 use model::conv::{Cx, Dict, Error, FromV, Rd, Res, ToV, Wr};
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::layout::Layout;
 use model::{Block, RouteOptions, SearchState};
@@ -42,25 +42,39 @@ pub fn route_options_of(v: &Value, cx: &Cx) -> Res<RouteOptions> {
     }
 }
 
-/// 热启动的一张（masterWarm、masterWarms 的一项）：只取 rows、blocks、pads（同 prepare），别的键不管
-fn warm_state(v: &Value, cx: &Cx, what: &str) -> Res<SearchState> {
+/// 全喷主干接力的标记（place.js 的 relayStarts、runRound）：接力那张起点、从它搜出来的候选都带着，收尾前按它复核（plan/index.js）
+pub(crate) const SPRAY_RELAY: &str = "sprayRelay";
+
+/// 热启动的一张（masterWarm、masterWarms 的一项）：只取 rows、blocks、pads（同 prepare），别的键不管；
+/// 接力那张（sprayRelay）标记留在 extra 里，开着辅路时连 streets 一起取。masterWarm 自己（relay 为假）不看这个标记
+fn warm_state(v: &Value, cx: &Cx, what: &str, relay: bool, streets: bool) -> Res<SearchState> {
     let m = v
         .as_obj()
         .ok_or_else(|| Error::new(format!("{what} 要是对象")))?;
     let get = |k: &str| m.get(k).ok_or_else(|| Error::new(format!("{what} 缺 {k}")));
+    let relay = relay && m.get(SPRAY_RELAY).is_some_and(truthy);
+    let mut extra = IndexMap::default();
+    if relay {
+        extra.insert(SPRAY_RELAY.to_string(), Value::Bool(true));
+    }
+    let streets = match m.get("streets").filter(|x| relay && streets && truthy(x)) {
+        Some(x) => Some(FromV::from_v(x, cx).map_err(|e| e.at(".streets"))?)
+            .filter(|s: &Vec<f64>| !s.is_empty()),
+        None => None,
+    };
     Ok(SearchState {
         rows: FromV::from_v(get("rows")?, cx).map_err(|e| e.at(".rows"))?,
         pads: FromV::from_v(get("pads")?, cx).map_err(|e| e.at(".pads"))?,
         blocks: Some(FromV::from_v(get("blocks")?, cx).map_err(|e| e.at(".blocks"))?),
-        streets: None,
-        extra: IndexMap::new(),
+        streets,
+        extra,
     })
 }
 
 /// 搜索的参数（prepare 的 options）。没给的照 JS 的默认（iterations 5000、restarts 4、seed 7、candidateLimit 12）。
 /// 驱动交来的 options 带着一堆别的键（power、targetSpace……），这里不管。
 /// 只认数的几项（iterations、restarts、seed、candidateLimit）给了别的类型时报错（JS 会照算出怪结果：字符串种子拼接、null 当 0……）。
-/// onSnapshot、snapshotMs（实时预览的快照钩子）不支持：钩子是函数，传不进来；snapshotMs 没有钩子时 JS 里也不起作用
+/// onSnapshot（实时预览的快照钩子）是函数，传不进来：宿主给 [`super::Ctl::snap`]，隔多久报一次看 snapshotMs
 #[derive(Clone, Debug, PartialEq)]
 pub struct SearchOptions {
     pub iterations: f64,
@@ -80,6 +94,8 @@ pub struct SearchOptions {
     pub cand_rank: Option<Rank>,
     /// 时间上限（毫秒）：null、0、没给都是不限。要有钟（[`super::Ctl::now_ms`]）才起作用
     pub time_limit: Option<f64>,
+    /// 实时预览每隔几毫秒报一次（0 是不报）。要有钟和 [`super::Ctl::snap`] 才起作用
+    pub snapshot_ms: f64,
 }
 
 impl Default for SearchOptions {
@@ -96,6 +112,7 @@ impl Default for SearchOptions {
             master_warms: None,
             cand_rank: None,
             time_limit: None,
+            snapshot_ms: 0.0,
         }
     }
 }
@@ -124,15 +141,16 @@ impl FromV for SearchOptions {
             None | Some(Value::Null) => None,
             Some(x) => Some(FromV::from_v(x, cx).map_err(|e| e.at(".initial"))?),
         };
+        let streets = route_options.streets == Some(true);
         let master_warm = match get("masterWarm") {
-            Some(x) if truthy(x) => Some(warm_state(x, cx, "masterWarm")?),
+            Some(x) if truthy(x) => Some(warm_state(x, cx, "masterWarm", false, false)?),
             _ => None,
         };
         let master_warms = match get("masterWarms") {
             Some(Value::Arr(a)) if a.len() >= 2 => Some(
                 a.iter()
                     .enumerate()
-                    .map(|(i, w)| warm_state(w, cx, &format!("masterWarms[{i}]")))
+                    .map(|(i, w)| warm_state(w, cx, &format!("masterWarms[{i}]"), i > 0, streets))
                     .collect::<Res<Vec<_>>>()?,
             ),
             _ => None,
@@ -158,6 +176,7 @@ impl FromV for SearchOptions {
             master_warms,
             cand_rank,
             time_limit,
+            snapshot_ms: num("snapshotMs", d.snapshot_ms)?,
         })
     }
 }

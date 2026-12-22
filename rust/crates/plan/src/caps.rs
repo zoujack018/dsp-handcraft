@@ -11,12 +11,12 @@
 //! - layers：组之间有环时 JS 递归到栈溢出（RangeError），这里 panic 说是哪个组（buildGraph 出的图没有环）。
 use std::cmp::Ordering;
 
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::graph::{Graph, Group};
 use model::ids::{GroupIdx, ItemKey};
 use model::options::{Opt, RouteOptions};
 
-use crate::piling::pile_cap_of;
+use crate::piling::{item_pile_cap, pile_cap_of};
 use crate::shared::{reserved_slots, STATION_SLOTS};
 
 /// 站位（边缘放站时才有）：一个站位让第 r、r+1 两行在右端（left 时在左端）空出 BAY 列，给 7×7 的物流站（站离工厂至少隔 1 格）
@@ -72,7 +72,7 @@ pub fn layers(graph: &Graph) -> IndexMap<String, u32> {
         layer.insert(g.id.clone(), l);
         l
     }
-    let mut layer = IndexMap::with_capacity(graph.groups.len());
+    let mut layer = IndexMap::with_capacity_and_hasher(graph.groups.len(), Default::default());
     let mut busy = vec![false; graph.groups.len()];
     for i in 0..graph.groups.len() {
         visit(graph, GroupIdx(i as u32), &mut layer, &mut busy);
@@ -126,13 +126,24 @@ pub fn block_caps(graph: &Graph, ro: &RouteOptions, piled: bool) -> BlockCaps {
         };
         jsmath::max(pile, sorter_cap)
     };
+    let own = ro.pile_items.as_deref();
+    let cap_of = |id| {
+        item_pile_cap(
+            own.filter(|_| piled),
+            speed * 60.0,
+            ro.stack.unwrap_or(d.stack),
+            ro.sorter_stack.unwrap_or(d.sorter_stack),
+            id,
+            item_cap,
+        )
+    };
     let pile_raw = ro.pile_raw.as_deref().unwrap_or(&[]);
-    let mut caps = IndexMap::with_capacity(graph.groups.len());
+    let mut caps = IndexMap::with_capacity_and_hasher(graph.groups.len(), Default::default());
     for g in &graph.groups {
         let mut n = f64::INFINITY;
         for o in &g.outputs {
             if o.per_factory > 0.0 {
-                n = jsmath::min(n, item_cap / o.per_factory);
+                n = jsmath::min(n, cap_of(o.item_id) / o.per_factory);
             }
         }
         for it in graph.items.values() {
@@ -141,7 +152,7 @@ pub fn block_caps(graph: &Graph, ro: &RouteOptions, piled: bool) -> BlockCaps {
                     let cap = if it.producer == "RAW" && !pile_raw.contains(&it.item_id) {
                         raw_cap
                     } else {
-                        item_cap
+                        cap_of(it.item_id)
                     };
                     n = jsmath::min(n, cap / (c.rate / g.count));
                 }
@@ -308,8 +319,8 @@ pub fn units_of(graph: &Graph, caps: Option<&BlockCaps>) -> Units {
             }
         }
     }
-    let mut by_id = IndexMap::new();
-    let mut of = IndexMap::with_capacity(graph.groups.len());
+    let mut by_id = IndexMap::default();
+    let mut of = IndexMap::with_capacity_and_hasher(graph.groups.len(), Default::default());
     for (gi, g) in graph.groups.iter().enumerate() {
         let cap = caps.and_then(|c| c.get(&g.id)).unwrap_or(f64::INFINITY);
         let mut sizes: Vec<f64> = Vec::new();

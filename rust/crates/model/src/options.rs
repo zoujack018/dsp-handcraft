@@ -8,8 +8,8 @@
 use crate::conv::{Cx, Dict, Error, FromV, Rd, Res, ToV, Wr};
 use crate::ids::{ItemKey, RealItem};
 use crate::{record, str_enum};
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 
 // model 不依赖 data crate。两者在编译时引入同一个 JSON 数字。
 const SORTER_HEADROOM: f64 = include!("../../../../data/SorterHeadroom.json");
@@ -119,7 +119,7 @@ impl Default for PenaltyTable {
             height: 400.0,
             spray: 1500.0,
             lanky: 400.0,
-            extra: IndexMap::new(),
+            extra: IndexMap::default(),
         }
     }
 }
@@ -260,7 +260,7 @@ macro_rules! route_options {
 
         impl Default for Opt {
             fn default() -> Self {
-                Opt { $( $f: $def, )* penalty: PenaltyTable::default(), $( $cf: None, )* extra: IndexMap::new() }
+                Opt { $( $f: $def, )* penalty: PenaltyTable::default(), $( $cf: None, )* extra: IndexMap::default() }
             }
         }
 
@@ -412,6 +412,8 @@ route_options! {
         seam_legs: Option<bool> = opt "seamLegs",
         /// 别的块用带子送来的原料（按产物带的运力算）
         pile_raw: Option<Vec<ItemKey>> = opt "pileRaw",
+        /// 单独定过集装机台数的产物：[[物品真号, 台数], …]，台数同 pileModel，0 是产物带不放集装机；没写的照 pileModel
+        pile_items: Option<Vec<[f64; 2]>> = opt "pileItems",
         /// 实验开关
         spray_on_legs: Option<bool> = opt "sprayOnLegs",
         spray_gap_off: Option<String> = opt "sprayGapOff",
@@ -439,7 +441,7 @@ route_options! {
 /// routeOptions 里 route() 和搜索（place.js、typeset.js）都不读、只有驱动和后处理读的键（plan/index.js、reroute.js 的 rerouteOptions、
 /// ground.js 的 groundOptions、addons……，网页的 pileTech 规划器还不读）：Rust 版的搜索不管它们，结果照样和 JS 一样。
 /// 另有一族 rr 加大写字母开头的（rrTau 这种，reroute.js 认）见 [`RouteOptions::unsupported`]
-pub const DRIVER_ONLY_KEYS: [&str; 18] = [
+pub const DRIVER_ONLY_KEYS: [&str; 20] = [
     "reroute",
     "groundTax",
     "taxGround",
@@ -453,10 +455,12 @@ pub const DRIVER_ONLY_KEYS: [&str; 18] = [
     "bigIters",
     "lanes",
     "autoSegments",
+    "attachCoat",
     "attachHeur",
     "attachKeep",
     "pilerRoom",
     "splitCands",
+    "sprayPlan",
     "pileTech",
 ];
 
@@ -501,4 +505,6 @@ pub struct RouteHooks<'a> {
     /// rejectFloor(下限)：退火问「最终代价不低于这个下限时是不是注定被拒」，答 true 就提前返回 `Rejected { cost: 下限 }`。
     /// place.js 给的那个会偷看下一个随机数、读当前代价和温度；挖配电站空位的第二遍外面再包一层（route.js）
     pub reject_floor: Option<&'a mut dyn FnMut(f64) -> bool>,
+    /// 高架之前、坡道里多问几次（JS 没有这几问）：结果一样，只是拒得早。对拍要逐问比时关着
+    pub sooner: bool,
 }

@@ -27,7 +27,7 @@ export function suggest(params, machines) {
     if (!input || field.hidden || field.disabled || input.checked) return;
     rows.push({ name, title, note, input });
   }
-  if (typeof WebAssembly !== 'undefined') add('rust', 'Rust 加速', '排图用时少四到五成，要下载约 0.6 MB');
+  if (typeof WebAssembly !== 'undefined') add('rust', 'Rust 加速', '排图用时少四到五成，要下载约 1 MB');
   add('beacon', '全息信标', '远远就能看到产量，出货够亮绿、不够亮红');
   if (!rows.length) return;
 

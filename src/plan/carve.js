@@ -12,6 +12,7 @@ import { deliveredStats } from '../metrics/delivered.js';
 import { validate } from './validate.js';
 import { emitBlueprint } from '../emit/blueprint.js';
 import { checkBlueprint } from '../emit/check.js';
+import { holds, reread, toStr } from '../vendor/codec/parser.js';
 
 // 只在 0…limit 内求最短路。权为零的同一桶边走边加，不依赖排序。
 function distances(links, size, reverse, start, limit) {
@@ -541,15 +542,17 @@ export function takeCarveCheck(graph, layout, { belt, sorter, stationPrefs, zone
   if (!c || c.graph !== graph || c.full !== layout || layout.rotated || stationPrefs != null) return;
   if (c.belt !== belt || c.sorter !== sorter || c.noTech !== noTech || c.edgePorts !== edgePorts ||
       c.zone !== JSON.stringify(zone)) return;
+  const str = toStr(c.blueprint);
+  if (!holds(str, c.blueprint)) return; // 裁的时候只查了建筑数据，交出去的字符串解开来要和查过的一样
   certified.delete(c.source);
   certified.delete(layout);
-  return c.checked;
+  return { str, ...c.checked };
 }
 
 // 出入口要用最后伸到框外那份验，可供挑选的仍是伸之前那份。
-function safe(L, N, opt) {
+function safe(L, N, opt, check) {
   const full = opt.full.get(N);
-  return full.area < (L.space?.area ?? L.area) && verify(N, full, opt);
+  return full.area < (L.space?.area ?? L.area) && (!check || verify(N, full, opt));
 }
 
 export function verifyOriginal(L, opt) {
@@ -564,15 +567,15 @@ function verify(N, full, opt) {
   if (opt.maxAspect && Math.max(width, height) > opt.maxAspect * Math.min(width, height)) return false;
   const v = validate(opt.graph, full);
   if (!v.ok) return false;
-  const { str, issues } = emitBlueprint(opt.graph, full, { belt: opt.belt, sorter: opt.sorter, stationPrefs: opt.stationPrefs });
+  const { blueprint, issues } = emitBlueprint(opt.graph, full, { belt: opt.belt, sorter: opt.sorter, stationPrefs: opt.stationPrefs, code: false });
   if (issues.length) return false;
   const noTech = !!N.noLift, edgePorts = !opt.station;
-  const check = checkBlueprint(str, { zone: opt.zone, noTech, edgePorts });
+  const check = checkBlueprint(reread(blueprint), { zone: opt.zone, noTech, edgePorts });
   if (!check.ok) return false;
   if (opt.stationPrefs == null) {
     full.space = N.space;
     const entry = { source: N, full, graph: opt.graph, belt: opt.belt, sorter: opt.sorter, noTech, edgePorts,
-      zone: JSON.stringify(opt.zone), checked: { str, issues, check, v } };
+      zone: JSON.stringify(opt.zone), blueprint, checked: { issues, check, v } };
     certified.set(N, entry);
     certified.set(full, entry);
   }
@@ -613,13 +616,32 @@ export function carveWinner(original, candidates, choose, lanky, target) {
 
 // 每个候选先重走，再从上一张验证过的图提一刀。过了两检才可以从它继续剪。
 export function carveCandidates(start, opt) {
+  return chain(start, { ...opt, full: new WeakMap() }, true);
+}
+
+/**
+ * 裁完用 pick 挑一张，每刀都过两检时结果同 pick(carveCandidates(start, opt))。两检几乎都过，所以先一口气剪到底，只查最后一张和挑中的那张。
+ * 这两张有一张没过就退回去一刀一查，交出去的一定查过
+ */
+export function carvePick(start, opt, pick) {
   opt = { ...opt, full: new WeakMap() };
+  const all = chain(start, opt, false);
+  if (!all.length) return pick(all);
+  const passed = (c) => certified.has(c.layout) || verify(c.layout, opt.full.get(c.layout), opt);
+  if (passed(all.at(-1))) {
+    const best = pick(all);
+    if (!all.includes(best) || passed(best)) return best;
+  }
+  return pick(chain(start, opt, true));
+}
+
+function chain(start, opt, check) {
   const out = [];
   let current = start.layout;
   for (;;) {
     let found = null;
     for (const next of proposals(current, opt)) {
-      if (!safe(current, next, opt)) continue;
+      if (!safe(current, next, opt, check)) continue;
       found = next;
       break;
     }

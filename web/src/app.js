@@ -28,8 +28,8 @@ import { engineSiteAllowed } from '../../src/plan/engine.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'dsp-handcraft:settings';
-// rust：左栏「Rust 加速」（'1' 开、'0' 关，默认关：用户 12/11 改定）；不进 OPTION_NAMES、buildParams，见下面「搜索引擎」
-const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', sprayway: 'last', warper: '0', full: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100, rust: '0' };
+// rust：左栏「Rust 加速」（'1' 开、'0' 关，默认开：用户 12/21「默认开 rust」）；不进 OPTION_NAMES、buildParams，见下面「搜索引擎」
+const DEFAULTS = { layout: 'line', targetId: 6005, rate: 60, ext: [], recipes: {}, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', power: 'substation', station: 'ils', pile: '4', pilertech: '0', spray: '0', sprayway: 'last', warper: '0', full: '0', aspect: '', orient: 'h', effort: 'normal', page: 1, lat: ['equator'], defs: null, stationPrefs: null, fracengine: 'template', beacon: '1', rare: true, rareOff: [], barOff: false, lumino: 1, wind: 100, rust: '1' };
 const OPTION_NAMES = ['layout', 'assembler', 'smelter', 'chemical', 'lab', 'belt', 'sorter', 'station', 'pile', 'pilertech', 'power', 'spray', 'sprayway', 'warper', 'full', 'aspect', 'effort', 'fracengine', 'beacon']; // 没有排布方向（统一横排），网页也不切块
 const STATUS_TEXT = {
   ok: '只用熔炉、制造台和化工厂就能做',
@@ -387,6 +387,8 @@ function loadSettings() {
   // rareOff 是关掉的物品（照默认配方；有机晶体、氢、重氢照常在产线里做），换目标也记着
   state.rare = Object.keys(s).length ? s.rare === true : true;
   state.rareOff = Array.isArray(s.rareOff) ? [...new Set(s.rareOff.map(Number).filter((n) => n > 0))] : [];
+  // 「Rust 加速」默认开：以前默认关，存着的 '0' 分不出是不是自己关的，只认改成默认开以后自己点过的（rustPicked）
+  if (s.rustPicked !== true) state.rust = DEFAULTS.rust;
   delete state.burn; // 「就地烧掉」已经删了，旧设置里的不认
   delete state.proslot; // 没有「增产剂格」选项了，喷增产剂就留一格
   delete state.sorterstack; // 「集装分拣器往带上叠几层」换成了按科技等级选（pilertech），旧键不认
@@ -1722,6 +1724,7 @@ function initRust() {
 }
 document.querySelectorAll('input[name="rust"]').forEach((el) => el.addEventListener('change', () => {
   state.rust = el.value;
+  state.rustPicked = true;
   saveSettings();
   send({ type: 'useEngine', engine: engineWanted() });
   rustWait(engineWanted() === 'rust' && !rustReady); // 打开时后台马上去取：编好以前写「加载中…」
@@ -3512,10 +3515,13 @@ const reported = new Set(); // 同一种失败、同一份设置，打开页面�
  * 开关故意不在 buildParams 里（出的图一样），只在发的时候并进去；页面上比「改了哪几项」、去重照旧用原来的 params
  */
 const withRust = (params) => (params ? { ...params, rust: engineWanted() === 'rust' ? '1' : '0' } : null);
-/** ok 事件的 result 加上这一次实际是哪份引擎排的、退回 JS 的原因和次数（后台的 engineRun：worker.js 的 engineAccEnd） */
+/**
+ * ok 事件的 result 加上这一次实际是哪份引擎排的、退回 JS 的原因和次数（后台的 engineRun：worker.js 的 engineAccEnd）。
+ * 存的是开着、可 wasm 取不到（rustBroken，页面已经改回 JS）的记一次 broken：不记的话看着像自己关的
+ */
 const engineOf = (d) => {
   const r = d?.engineRun ?? d?.improve?.engineRun; // 继续优化的在 improve 里
-  return r ? { engine: r.engine, fallbacks: r.fallbacks } : {};
+  return r ? { engine: r.engine, fallbacks: rustBroken && state.rust === '1' ? { ...r.fallbacks, broken: 1 } : r.fallbacks } : {};
 };
 /** 预告里这份设置的建筑数（和 params 对得上才有） */
 function forecastMachines(params) {
@@ -3732,7 +3738,6 @@ function sharePlan() {
     aspect: state.aspect, warper: state.warper, beacon: $('beacon-field').disabled ? $('beacon-field').dataset.was ?? '1' : state.beacon, fracengine: state.fracengine, lumino: state.lumino, wind: state.wind,
     rare: state.rare, rareOff: [...state.rareOff],
     autoSorter: state.autoSorter,
-    rust: state.rust, // 「Rust 加速」：开着的写进短码，打开的人跟着开；关着的不写，不动打开的人自己的设置（share-code.js）
   };
 }
 function shareLink() {

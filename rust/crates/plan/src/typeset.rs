@@ -31,10 +31,11 @@
 //! 对 JS 的测试在 tests/typeset.rs（标准答案是 tools/rust/capture-typeset.mjs 导到 typeset/ 的、跑真搜索时抓的调用）。
 use std::sync::{Arc, OnceLock};
 
-use indexmap::IndexMap;
 use model::conv::{Cx, Dict, ToV};
+use model::golden::fast::IndexMap;
 use model::golden::Value;
-use model::graph::Graph;
+use model::graph::{Graph, RowSide};
+use model::ids::GroupIdx;
 use model::state::SearchState;
 
 use crate::caps::{gap_chunk, units_of, BlockCaps, Units};
@@ -45,7 +46,7 @@ mod polish;
 mod spectral;
 mod states;
 
-pub use breaks::{row_target, SeqInfo};
+pub use breaks::{row_target, RowGeo, SeqInfo};
 pub use moves::{unit_of_block, vertical_partner, LocalFail, TsMove};
 pub use polish::PolishCandidates;
 pub use spectral::{
@@ -168,6 +169,24 @@ impl TsState {
     }
 }
 
+/// 一组在一套几何里断行要看的几样
+#[derive(Clone, Copy, Debug)]
+struct GroupGeo {
+    pitch: f64,
+    trail: f64,
+    /// gapChunk(geo)
+    chunk: f64,
+    /// 跨线图用电力感应塔（graph.rowTower）时，平常自带空列、排紧以后没有了的（制造台）一定开缝，不然那几行没处放塔
+    forced: bool,
+}
+
+impl GroupGeo {
+    /// gapOn（typeset.js）：开没开供电缝。open：状态里开了（gaps 里有这组）
+    fn gap_on(&self, open: bool) -> bool {
+        (self.forced || open) && self.chunk > 0.0
+    }
+}
+
 /// 排版内核一次搜索的上下文：图、caps、分身单元（JS 的 unitsOf(graph, caps)）、选项，和几张按单元、按组的表。只读
 pub struct TsCtx<'g> {
     pub graph: &'g Graph,
@@ -181,7 +200,10 @@ pub struct TsCtx<'g> {
     /// 每个单元（by_id 的下标）：组的下标、台数
     unit_g: Vec<u32>,
     unit_n: Vec<f64>,
-    /// 每组：gapChunk、caps.get(g.id) ?? Infinity、这组的单元（下标，按序号）
+    /// 各套几何（每套按组排）和断行的第几行用第几套（见 SeqInfo 的 geos、geo_at）
+    geos: Vec<Vec<GroupGeo>>,
+    geo_at: Vec<u32>,
+    /// 每组：gapChunk（组自己的几何）、caps.get(g.id) ?? Infinity、这组的单元（下标，按序号）
     g_chunk: Vec<f64>,
     g_cap: Vec<f64>,
     g_units: Vec<Vec<u32>>,
@@ -210,6 +232,7 @@ impl<'g> TsCtx<'g> {
             g_units[u.g.0 as usize].push(i as u32);
         }
         let g_chunk: Vec<f64> = graph.groups.iter().map(gap_chunk).collect();
+        let (geos, geo_at) = row_geos(graph, &g_chunk);
         let g_cap = graph
             .groups
             .iter()
@@ -235,12 +258,30 @@ impl<'g> TsCtx<'g> {
             range,
             unit_g,
             unit_n,
+            geos,
+            geo_at,
             g_chunk,
             g_cap,
             g_units,
             pool,
             eigen: OnceLock::new(),
         }
+    }
+
+    /// 状态里开了供电缝的组（gaps.includes(g.id)），按组下标
+    fn open_gaps(&self, gaps: Option<&[String]>) -> Vec<bool> {
+        let mut open = vec![false; self.graph.groups.len()];
+        for gid in gaps.unwrap_or(&[]) {
+            if let Some(gi) = self.group_index(gid) {
+                open[gi] = true;
+            }
+        }
+        open
+    }
+
+    /// 线南的块：断行从挨着线的那行（最上面）往下数，排完把行倒过来
+    fn south(&self) -> bool {
+        self.graph.row_side == Some(RowSide::South)
     }
 
     /// laplacianEigen(graph)：第一次用时算
@@ -324,6 +365,41 @@ impl<'g> TsCtx<'g> {
     }
 }
 
+/// seqInfo 的 geos 里只看图的那一半：平常一套（组自己的）；跨线图的一块（graph.rowPhases > 0）第 t 行用 rowGeo(graph, g, t)，
+/// t 数到 rowPhases 为止（再往后都和它一样），挨着的几行一样时合用一套
+fn row_geos(graph: &Graph, g_chunk: &[f64]) -> (Vec<Vec<GroupGeo>>, Vec<u32>) {
+    let tower = graph.row_tower == Some(true);
+    let of = |ids: &[GroupIdx]| -> Vec<GroupGeo> {
+        ids.iter()
+            .enumerate()
+            .map(|(i, &x)| {
+                let g = graph.group(x);
+                GroupGeo {
+                    pitch: g.pitch,
+                    trail: g.trailing,
+                    chunk: gap_chunk(g),
+                    forced: tower && x.0 as usize != i && g_chunk[i] == 0.0,
+                }
+            })
+            .collect()
+    };
+    let plain = (0..graph.groups.len() as u32).map(GroupIdx);
+    let phases = graph.row_phases.unwrap_or(0.0);
+    if phases.is_nan() || phases <= 0.0 {
+        return (vec![of(&plain.collect::<Vec<_>>())], Vec::new());
+    }
+    let mut sets: Vec<Vec<GroupIdx>> = Vec::new();
+    let mut at = Vec::new();
+    for t in 0..=phases as usize {
+        let ids: Vec<GroupIdx> = plain.clone().map(|g| graph.row_geo(g, t)).collect();
+        if sets.last() != Some(&ids) {
+            sets.push(ids);
+        }
+        at.push(sets.len() as u32 - 1);
+    }
+    (sets.iter().map(|ids| of(ids)).collect(), at)
+}
+
 /// JS 默认的字符串排序（Array.prototype.sort() 不给比较函数）：按 UTF-16 码元比
 pub(crate) fn js_sort_strings(v: &mut [String]) {
     v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
@@ -338,7 +414,7 @@ impl TsState {
     /// 写成 JS 的状态对象 `{ seq, W, bays?, gaps?, rows, blocks, pads, cuts? }`（键的先后同 JS；dp 不写）
     pub fn to_value(&self, ctx: &TsCtx) -> Value {
         let cx = Cx::default();
-        let mut m = IndexMap::new();
+        let mut m = IndexMap::default();
         m.insert(
             "seq".to_string(),
             Value::Arr(
@@ -415,7 +491,7 @@ impl TsState {
             }
         }
         let mut plan = ss.clone();
-        plan.extra = IndexMap::new();
+        plan.extra = IndexMap::default();
         plan.streets = None;
         if plan.blocks.is_none() {
             return Err("排版内核的状态要有 blocks".into());
@@ -437,7 +513,7 @@ pub fn bays_value(b: &[Bay]) -> Value {
     Value::Arr(
         b.iter()
             .map(|b| {
-                Value::Obj(IndexMap::from([
+                Value::Obj(IndexMap::from_iter([
                     ("r".to_string(), Value::Num(b.r as f64)),
                     ("left".to_string(), Value::Bool(b.left)),
                 ]))

@@ -23,6 +23,7 @@ JS 写（`tools/rust/cjson.mjs` 的 `cjson`），Rust 读写（`golden::parse`�
 | `{"$set":[v,…]}` | Set，照插入的先后 |
 | `{"$typed":["Int32Array",[…]]}` | 类型数组，元素照数的写法 |
 | `{"$group":"g3"}` | graph 的组对象：只在 `graph.groups` 里写全，别处（布局 `pos` 的 `g`、`graph.byId` 的值）只写组号；Rust 读成组下标（`model::GroupIdx`） |
+| `{"$tight":"g3"}` | 跨线图的一块里这个组排紧那套几何的对象（`g.tight`）：只在 `graph.groups` 那一项的 `tight` 里写全，布局 `pos` 的 `g` 只写组号；Rust 读成组下标 + 组数 |
 | `{"$fn":"name"}` | 函数，只写名字。导出脚本用 `fn: 'throw'`，碰到函数就报错；route() 的结果里没有 |
 
 ## 别的规矩

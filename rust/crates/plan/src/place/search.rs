@@ -15,18 +15,22 @@
 //! - mergeRounds、precompute 里不评估热启动那几张（JS 的 prepare 每次都评估，只有 runRound 用得上；precompute 只为填 candsMemo）。
 //!   工作量的账里热启动几张照数。
 //! - 排版内核的断行缓存（JS 的 st.dp）不放进排法，runRound 在当前排法旁边另带一份（见 ts.rs），起点不带；只为提速，结果一样。
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
+
+use model::golden::fast::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::layout::{Layout, PenaltyKind};
 use model::options::{EarlySorters, Opt, RouteHooks};
 use model::{Dict, Graph, RouteOptions, SearchState};
 
 use super::init::{initial_states, split_over, whole_blocks};
-use super::io::{truthy, CandsOut, Concluded, Kept, Rank, RoundOut, SearchOptions, Skeleton};
+use super::io::{
+    truthy, CandsOut, Concluded, Kept, Rank, RoundOut, SearchOptions, Skeleton, SPRAY_RELAY,
+};
 use super::memo::{canon_of, exact_state_key, MemoEntry, StateMemo};
 use super::moves::{move_mix, neighbor, num_order, truthy as num_truthy};
 use super::stats::{hard_sum, top_hard_kind, InitWork, MoveStats, RoundWork, SearchWork};
@@ -166,7 +170,7 @@ fn check_state(graph: &Graph, st: &SearchState, what: &str) -> Result<(), Search
 
 /// keep 留下的排法：rows、pads、blocks、streets 各复制一份，排版内核的 seq（连 W）、bays、gaps 是真时才带
 fn kept_state(st: &SearchState) -> SearchState {
-    let mut extra = IndexMap::new();
+    let mut extra = IndexMap::default();
     if let Some(seq) = st.extra.get("seq").filter(|v| truthy(v)) {
         extra.insert("seq".to_string(), seq.clone());
         extra.insert(
@@ -249,6 +253,15 @@ impl Entry {
             lay: Lay::Lite(l.clone()),
         }
     }
+    /// 从全喷主干接力那张搜出来的：打 sprayRelay（写结果时在最后，同 JS）
+    fn mark_relay(&mut self) {
+        self.st
+            .extra
+            .insert(SPRAY_RELAY.to_string(), Value::Bool(true));
+    }
+    fn is_relay(&self) -> bool {
+        self.st.extra.contains_key(SPRAY_RELAY)
+    }
     /// 线程交回来的一份（JS 那份布局）
     fn full(k: Kept) -> Self {
         let st = SearchState {
@@ -280,6 +293,37 @@ impl Entry {
     }
 }
 
+/// 实时预览的一次快照（place.js 的 onSnapshot 收的那份）：步数、温度、当前和目前最好那张的代价；
+/// 当前那张的布局不带（没人用），目前最好那张换了才拼一次（[`Snapshot::best_layout`]）
+pub struct Snapshot<'a> {
+    pub s: u32,
+    pub i: u64,
+    pub iterations: f64,
+    pub t: f64,
+    pub cost: f64,
+    pub feasible: bool,
+    pub accepted: f64,
+    best: &'a Entry,
+}
+
+impl Snapshot<'_> {
+    pub fn best_cost(&self) -> f64 {
+        self.best.lay.cost()
+    }
+    /// 认目前最好那张换没换：布局的地址（快照之间布局可能释放、地址再用，配上代价一起比）
+    pub fn best_key(&self) -> (usize, u64) {
+        let at = match &self.best.lay {
+            Lay::Lite(l) => Arc::as_ptr(l) as usize,
+            Lay::Full(l) => Arc::as_ptr(l) as usize,
+        };
+        (at, self.best.lay.cost().to_bits())
+    }
+    /// 目前最好那张的布局（JS 那份）
+    pub fn best_layout(&self) -> model::Layout {
+        self.best.materialize().layout
+    }
+}
+
 /// 不留的 route_lite 结果还给缓冲（还有别人拿着时不还）
 fn recycle(sc: &mut RouteScratch, l: Arc<Scored>) {
     if let Ok(s) = Arc::try_unwrap(l) {
@@ -306,6 +350,8 @@ fn shape_key(w: f64, h: f64) -> String {
 /// map 的先后同 JS 的 Map（改值不挪位置）
 struct Archive {
     limit: f64,
+    /// 全喷主干接力的轮：这一轮新放进来的打上 sprayRelay（JS 在一轮收尾时给新进的打，先后不影响结果）
+    relay: bool,
     map: IndexMap<String, Entry>,
 }
 
@@ -313,7 +359,8 @@ impl Archive {
     fn new(limit: f64) -> Self {
         Archive {
             limit,
-            map: IndexMap::new(),
+            relay: false,
+            map: IndexMap::default(),
         }
     }
     fn remember(&mut self, sc: &mut RouteScratch, st: &SearchState, l: &Arc<Scored>) {
@@ -326,7 +373,11 @@ impl Archive {
             Some(e) => l.cost < e.lay.cost(),
         };
         if put {
-            if let Some(old) = self.map.insert(k, Entry::keep(st, l)) {
+            let mut e = Entry::keep(st, l);
+            if self.relay {
+                e.mark_relay();
+            }
+            if let Some(old) = self.map.insert(k, e) {
                 recycle_entry(sc, old);
             }
         }
@@ -411,7 +462,7 @@ fn make_states(
             pads: Dict::new(),
             blocks: Some(whole_blocks(graph)),
             streets: None,
-            extra: IndexMap::new(),
+            extra: IndexMap::default(),
         };
         if let Some(t) = &s.ts {
             ts::states(t); // JS 先算一遍单子（排版内核）再扔掉
@@ -532,6 +583,15 @@ fn ranked_cands(
 struct WarmCand {
     st: SearchState,
     l: Option<Arc<Scored>>,
+    /// 全喷主干接力那张
+    relay: bool,
+}
+
+impl WarmCand {
+    fn new(mut st: SearchState, l: Option<Arc<Scored>>) -> Self {
+        let relay = st.extra.shift_remove(SPRAY_RELAY).is_some();
+        WarmCand { st, l, relay }
+    }
 }
 
 /// prepare 的结果（JS 的 P）
@@ -663,17 +723,17 @@ fn prepare<'a>(
     if let (Some(w), Some(t)) = (&o.warm, &setup.ts) {
         let st = ts::warm_state(t, w)?;
         let l = ev(cache, &st)?;
-        warm = Some(WarmCand { st, l });
+        warm = Some(WarmCand::new(st, l));
     } else if let (Some(mw), None) = (&o.master_warm, &setup.ts) {
         check_state(graph, mw, "masterWarm")?;
         let l = ev(cache, mw)?;
-        let first = WarmCand { st: mw.clone(), l };
+        let first = WarmCand::new(mw.clone(), l);
         if let Some(list) = &o.master_warms {
             let mut ws = vec![first.clone()];
             for (i, w) in list.iter().enumerate().skip(1) {
                 check_state(graph, w, &format!("masterWarms[{i}]"))?;
                 let l = ev(cache, w)?;
-                ws.push(WarmCand { st: w.clone(), l });
+                ws.push(WarmCand::new(w.clone(), l));
             }
             warms = Some(ws);
         }
@@ -948,6 +1008,7 @@ fn eval_search(
         };
         let mut hooks = RouteHooks {
             reject_floor: Some(&mut rf),
+            sooner: true,
         };
         route_lite(p.graph, x, p.ro(), &p.opt, &mut hooks, sc)?
     };
@@ -974,6 +1035,7 @@ fn run_round(
     s: u32,
     round_end: f64,
     archive: &mut Archive,
+    carried: Option<&Entry>,
     mut stats: Option<&mut MoveStats>,
     mut work: Option<&mut RoundWork>,
     ctl: &mut Ctl,
@@ -990,6 +1052,9 @@ fn run_round(
     // 接力：偶数轮都从热启动那张出发；warmAll 时主干内核奇数轮也是
     let relay =
         warm.is_some() && (s.is_multiple_of(2) || (p.ro().warm_all == Some(true) && !typeset));
+    // 单线程各轮共用存档：只给这轮新留下的候选做标记
+    let marked = relay && warm.is_some_and(|w| w.relay);
+    archive.relay = marked;
     let mut st = match (relay, warm) {
         (true, Some(w)) => w.st.clone(),
         _ => cands[s as usize % cands.len()].st.clone(),
@@ -1038,16 +1103,44 @@ fn run_round(
     let mut recent: VecDeque<(SearchState, Arc<Scored>)> =
         VecDeque::from([(st.clone(), cur.clone())]);
     let mut hot = hot_of(&cur);
-    let mut seen_keys: HashSet<Box<[u16]>> = HashSet::new();
+    let mut seen_keys: HashSet<Box<[u16]>> = HashSet::default();
+    // 实时预览的快照：借每 32 步那次时间检查，到点把这一轮目前最好那张交出去（只读，不影响结果）
+    let every = p.o.snapshot_ms;
+    let mut next_snap = match ctl.now_ms {
+        Some(now) if ctl.snap.is_some() && every > 0.0 => now() + every,
+        _ => f64::INFINITY,
+    };
+    let mut accepted = 0.0;
     let mut i: u64 = 0;
     while (i as f64) < iterations {
         if i & 31 == 0 {
             if let Some(now) = ctl.now_ms {
-                if now() > round_end {
+                let now = now();
+                if now > round_end {
                     if let Some(w) = work.as_deref_mut() {
                         w.cut = 1.0;
                     }
                     break;
+                }
+                if now >= next_snap {
+                    next_snap = now + every;
+                    // 目前最好：这一轮的没超过前面几轮带下来的那张（carried）时报带下来的
+                    let top = match carried {
+                        Some(c) if !better(best.lay.rank(), c.lay.rank()) => c,
+                        _ => &best,
+                    };
+                    if let Some(f) = ctl.snap.as_deref_mut() {
+                        f(&Snapshot {
+                            s,
+                            i,
+                            iterations,
+                            t: t0 * jsmath::pow(t1 / t0, i as f64 / iterations),
+                            cost: cur.cost,
+                            feasible: cur.feasible,
+                            accepted,
+                            best: top,
+                        });
+                    }
                 }
             }
         }
@@ -1160,6 +1253,7 @@ fn run_round(
                     stats.acc_by_tenth[tenth] += 1.0;
                 }
             }
+            accepted += 1.0;
             let changed = !Arc::ptr_eq(&l, &cur);
             if changed {
                 recent.push_back((cand.clone(), l.clone()));
@@ -1219,6 +1313,10 @@ fn run_round(
     // 定点精修（排版内核接力的轮）：从这一轮最好的出发，单步邻域挨个试
     if relay && best.st.extra.get("seq").is_some_and(truthy) {
         best = polish(p, sc, best, archive, round_end, work.as_deref_mut(), ctl)?;
+    }
+    if marked {
+        best.mark_relay();
+        archive.relay = false;
     }
     if let Some(w) = work {
         w.route_calls = (sc.calls - route0) as f64;
@@ -1281,6 +1379,7 @@ fn polish(
             let mut floor_rejects = |floor: f64| ref_ok && floor >= ref_cost;
             let mut hooks = RouteHooks {
                 reject_floor: Some(&mut floor_rejects),
+                sooner: true,
             };
             let r = route_lite(p.graph, &st, &ro, &opt, &mut hooks, sc)?;
             if let Some(w) = work.as_deref_mut() {
@@ -1376,7 +1475,7 @@ fn skeletons_of(owns: &[Entry], k: usize) -> Vec<Skeleton> {
             .or_else(|| js_diff(a.cost - b.cost))
             .unwrap_or_else(|| a.i.cmp(&b.i))
     });
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     let mut out = Vec::new();
     for x in list {
         let key = format!(
@@ -1413,7 +1512,7 @@ fn init_work(cache: &mut SearchCache, p: &Prepared) -> InitWork {
         .as_ref()
         .is_some_and(|(wg, wk)| Arc::ptr_eq(wg, &g) && *wk == key);
     cache.work_init = Some((g, key));
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     let mut unique = 0;
     for c in p.cands.iter() {
         if seen.insert(exact_state_key(&c.st)) {
@@ -1456,7 +1555,7 @@ fn conclude(
         pads: best.st.pads.clone(),
         blocks: Some(best.st.blocks.clone().unwrap_or_default()),
         streets: Some(best.st.streets().to_vec()),
-        extra: IndexMap::new(),
+        extra: IndexMap::default(),
     };
     let mut changed = false;
     if p.setup.ts.is_none() {
@@ -1492,7 +1591,11 @@ fn conclude(
         }
         let l = p.eval(sc, &st)?;
         if (l.feasible || !best.lay.feasible()) && l.cost <= best.lay.cost() + 1e-9 {
+            let relay = best.is_relay();
             best = Entry::keep(&st, &l);
+            if relay {
+                best.mark_relay();
+            }
         }
     }
     let mut cands: Vec<&Entry> = archive.map.values().collect();
@@ -1561,6 +1664,7 @@ pub fn search_rounds(
             s,
             round_end,
             &mut archive,
+            None,
             stats.as_mut(),
             work.as_mut(),
             ctl,
@@ -1617,6 +1721,7 @@ pub fn optimize(
             s,
             round_end,
             &mut archive,
+            Some(&best),
             stats.as_mut(),
             work.as_mut(),
             ctl,

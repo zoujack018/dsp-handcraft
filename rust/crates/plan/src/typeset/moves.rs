@@ -83,14 +83,18 @@ pub fn vertical_partner<'s>(
     rand: &mut impl FnMut() -> f64,
 ) -> Option<&'s str> {
     // 每行每块的横向范围 [x0, x1]
-    let spans_of = |row: &'s [String]| -> Vec<(&'s str, f64, f64)> {
+    let n_rows = plan.rows.len();
+    let spans_of = |r: usize, row: &'s [String]| -> Vec<(&'s str, f64, f64)> {
+        let t = graph.row_from_line(r, n_rows);
         let mut x = 0.0;
         row.iter()
             .map(|b| {
                 let bl = block_of(plan, b);
-                let g = graph
-                    .group_by_id(&bl.gid)
+                let gi = *graph
+                    .by_id
+                    .get(&bl.gid)
                     .unwrap_or_else(|| panic!("verticalPartner：没有组 {}", bl.gid));
+                let g = graph.group(graph.row_geo(gi, t));
                 x += plan.pads.get(b).copied().map_or(0.0, or_zero);
                 let x0 = x;
                 let x1 = x + bl.n * g.pitch + g.trailing - 1.0;
@@ -102,7 +106,7 @@ pub fn vertical_partner<'s>(
     // at：bid 那块（有重名时 JS 取最后一个）
     let mut at: Option<(usize, f64, f64)> = None;
     for (r, row) in plan.rows.iter().enumerate() {
-        for (b, x0, x1) in spans_of(row) {
+        for (b, x0, x1) in spans_of(r, row) {
             if b == bid {
                 at = Some((r, x0, x1));
             }
@@ -115,7 +119,7 @@ pub fn vertical_partner<'s>(
         (i >= 0 && (i as usize) < plan.rows.len()).then_some(i as usize)
     };
     let other = pick(if up { 1 } else { -1 }).or_else(|| pick(if up { -1 } else { 1 }))?;
-    let over: Vec<&str> = spans_of(&plan.rows[other])
+    let over: Vec<&str> = spans_of(other, &plan.rows[other])
         .into_iter()
         .filter(|&(_, a0, a1)| a1 >= x0 && a0 <= x1)
         .map(|(b, _, _)| b)
@@ -284,7 +288,8 @@ impl TsCtx<'_> {
                 .plan
                 .rows
                 .iter()
-                .position(|row| row.iter().any(|b| b == bid));
+                .position(|row| row.iter().any(|b| b == bid))
+                .map(|r| self.graph.row_from_line(r, nr));
         }
         let r = match r {
             Some(r) => r,

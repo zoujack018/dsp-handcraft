@@ -25,10 +25,15 @@ if (!TEMPLATE.has(2040)) {
 const fresh = (itemId) => {
   const t = TEMPLATE.get(itemId);
   if (!t) throw new Error(`缺少建筑模板 ${itemId}`);
-  const b = structuredClone(t);
-  delete b.itemName;
-  delete b.attributes;
-  return b;
+  return copyOf(t);
+};
+/** 模板照样抄一份（都是普通的对象、数组和数）；一张图几千座建筑，structuredClone 太慢 */
+const copyOf = (v) => {
+  if (Array.isArray(v)) return v.map(copyOf);
+  if (v === null || typeof v !== 'object') return v;
+  const o = {};
+  for (const k in v) if (k !== 'itemName' && k !== 'attributes') o[k] = copyOf(v[k]);
+  return o;
 };
 const HEADING = { E: 90, W: 270, N: 0, S: 180 };
 const LIFT_SHIFT = 0.0016;
@@ -61,7 +66,7 @@ export function emitWarperLinks(layout, stationB, build, prefs) {
 /**
  * @param graph 生产图
  * @param layout route() 的结果
- * @param {{belt?: 1|2|3, sorter?: number, parts?: object, title?: string, targetId?: number}} opt
+ * @param {{belt?: 1|2|3, sorter?: number, parts?: object, title?: string, targetId?: number, code?: boolean}} opt code: false 只要 blueprint，不编码成字符串
  */
 export function emitBlueprint(graph, layout, opt = {}) {
   const beltId = BELT_IDS[opt.belt ?? 3];
@@ -400,5 +405,5 @@ export function emitBlueprint(graph, layout, opt = {}) {
   };
   // 竖排：在横排的坐标系里排好、出好，最后整张顺时针转 90°（和游戏里贴图时转一下一样）
   if (layout.rotated) rotateBlueprint(bp);
-  return { blueprint: bp, str: toStr(bp), issues };
+  return { blueprint: bp, str: opt.code === false ? null : toStr(bp), issues };
 }

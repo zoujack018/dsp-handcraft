@@ -1,5 +1,5 @@
 //! JS 的值（标准 JSON 读进来的样子）。格式见 FORMAT.md
-use indexmap::IndexMap;
+use crate::fast::IndexMap;
 
 /// 类型数组的种类（JS 的构造函数名）
 pub const TYPED_KINDS: [&str; 9] = [
@@ -36,6 +36,8 @@ pub enum Value {
     Typed(String, Vec<f64>),
     /// graph 的组对象（只写组号）
     Group(String),
+    /// 组排紧那套几何的对象（跨线图的一块，graph.js 的 g.tight）：只写组号
+    Tight(String),
     /// 函数（只有名字）
     Fn(String),
 }
@@ -51,6 +53,7 @@ impl PartialEq for Value {
             (Value::Num(a), Value::Num(b)) => num(*a, *b),
             (Value::Str(a), Value::Str(b))
             | (Value::Group(a), Value::Group(b))
+            | (Value::Tight(a), Value::Tight(b))
             | (Value::Fn(a), Value::Fn(b)) => a == b,
             (Value::Arr(a), Value::Arr(b)) | (Value::Set(a), Value::Set(b)) => a == b,
             (Value::Obj(a), Value::Obj(b)) | (Value::Rec(a), Value::Rec(b)) => {
@@ -84,6 +87,7 @@ impl Value {
             Value::Set(_) => "Set",
             Value::Typed(..) => "类型数组",
             Value::Group(_) => "组引用",
+            Value::Tight(_) => "排紧的组引用",
             Value::Fn(_) => "函数",
         }
     }

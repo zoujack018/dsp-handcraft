@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::{num, rec, Tally};
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 use model::conv::{Cx, FromV, ToV};
 use model::graph::Graph;
 use model::state::SearchState;

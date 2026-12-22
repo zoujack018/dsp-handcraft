@@ -1,7 +1,7 @@
 //! 初始解（place.js 的 wholeBlocks、splitOver、layeredRows、wrapRows、initialStates）
-use std::collections::HashSet;
+use model::golden::fast::HashSet;
 
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::{Block, Dict, Graph, SearchState};
 
 use super::moves::{compact, truthy};
@@ -39,7 +39,7 @@ pub fn split_over(st: SearchState, caps: Option<&BlockCaps>) -> SearchState {
         return st;
     }
     let mut used: HashSet<String> = blocks.keys().cloned().collect();
-    let mut pieces: IndexMap<String, Vec<String>> = IndexMap::new();
+    let mut pieces: IndexMap<String, Vec<String>> = IndexMap::default();
     let mut out: Dict<Block> = Dict::new();
     for (bid, b) in blocks.iter() {
         if !over(b) {
@@ -169,7 +169,7 @@ pub fn wrap_rows(graph: &Graph, width: f64) -> SearchState {
         pads,
         blocks: Some(blocks),
         streets: None,
-        extra: IndexMap::new(),
+        extra: IndexMap::default(),
     }
 }
 
@@ -194,7 +194,7 @@ pub fn initial_states(
             pads: Dict::new(),
             blocks: Some(whole_blocks(graph)),
             streets: None,
-            extra: IndexMap::new(),
+            extra: IndexMap::default(),
         };
         states.push(split_over(st, caps));
     }

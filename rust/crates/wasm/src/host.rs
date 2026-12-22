@@ -17,6 +17,9 @@ mod imp {
         /// 这个线程的 location.href（UTF-8，Node 里没有是空的）：写进 [ptr, ptr + cap)，返回整串的字节数（比 cap 长时只写了前面）
         #[link_name = "where_am_i"]
         fn host_where_am_i(ptr: *mut u8, cap: usize) -> usize;
+        /// 实时预览的一次快照（标准 JSON，UTF-8）：JS 当场解码、交给钩子。里面不能再调这个实例的导出
+        #[link_name = "snapshot"]
+        fn host_snapshot(ptr: *const u8, len: usize);
     }
 
     pub fn now_ms() -> f64 {
@@ -27,6 +30,9 @@ mod imp {
     }
     pub fn report_panic(msg: &str) {
         unsafe { host_report_panic(msg.as_ptr(), msg.len()) }
+    }
+    pub fn snapshot(text: &str) {
+        unsafe { host_snapshot(text.as_ptr(), text.len()) }
     }
     /// 这个线程在哪个网址（建引擎时问一次）
     pub fn location() -> String {
@@ -59,10 +65,11 @@ mod imp {
     pub fn report_panic(msg: &str) {
         eprintln!("dsp_engine panic：{msg}");
     }
+    pub fn snapshot(_: &str) {}
     /// 本机（测试、命令行）同 Node：没有 location
     pub fn location() -> String {
         String::new()
     }
 }
 
-pub use imp::{location, now_ms, perf_ms, report_panic};
+pub use imp::{location, now_ms, perf_ms, report_panic, snapshot};

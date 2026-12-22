@@ -548,10 +548,112 @@ impl Heap {
     }
 }
 
+/// 小块（数据区不超过这么多字节）走 [`Binned`] 的空闲链
+const BIN_MAX: usize = 1024;
+
+/// TLSF 前面的一层：小块按大小一格一条空闲链，释放时挂回同格、下次同样大小的直接取下来，不进 TLSF 合并、切分。
+/// 搜索每一步都要、都放一大批同样大小的小块，绝大多数在这里就拿到了。链里的块在 TLSF 看来还占着（stats 的 in_use 算它们）；
+/// 池不够时先 [`Binned::flush`] 全还回去合并，再考虑加池
+pub struct Binned {
+    pub heap: Heap,
+    /// 数据区 k × 8 字节的那格：链头（数据区地址，0 是空的），后一块的地址写在数据区第一格
+    bins: [usize; BIN_MAX / W + 1],
+}
+
+impl Default for Binned {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Binned {
+    pub const fn new() -> Self {
+        Binned {
+            heap: Heap::new(),
+            bins: [0; BIN_MAX / W + 1],
+        }
+    }
+
+    /// 这样大小、对齐的块归哪一格；太大、对齐超过 8 的不归（直接走 TLSF）
+    #[inline(always)]
+    fn bin_of(size: usize, align: usize) -> Option<usize> {
+        if size > BIN_MAX || align > W {
+            return None;
+        }
+        Some(align_up(size, W).max(MIN_PAYLOAD) / W)
+    }
+
+    /// # Safety
+    /// 同 [`Heap::alloc`]
+    #[inline]
+    pub unsafe fn alloc(&mut self, size: usize, align: usize) -> *mut u8 {
+        if let Some(k) = Self::bin_of(size, align) {
+            let p = self.bins[k];
+            if p != 0 {
+                self.bins[k] = rd(p);
+                return p as *mut u8;
+            }
+        }
+        self.heap.alloc(size, align)
+    }
+
+    /// # Safety
+    /// p 是这里交出去、还没释放的，size、align 是它现在的大小和对齐（最后一次 alloc / realloc 要的）
+    #[inline]
+    pub unsafe fn free(&mut self, p: *mut u8, size: usize, align: usize) {
+        match Self::bin_of(size, align) {
+            Some(k) if !p.is_null() => {
+                wr(p as usize, self.bins[k]);
+                self.bins[k] = p as usize;
+            }
+            _ => self.heap.free(p),
+        }
+    }
+
+    /// 小块放大：同格的不动，不同格的换一块；别的（缩小、本来就大的）交给 TLSF 原地改
+    ///
+    /// # Safety
+    /// 同 [`Heap::realloc`]
+    pub unsafe fn realloc(&mut self, p: *mut u8, old: usize, align: usize, new: usize) -> *mut u8 {
+        if new > old {
+            if let Some(k) = Self::bin_of(old, align) {
+                if Self::bin_of(new, align) == Some(k) {
+                    return p;
+                }
+                let q = self.alloc(new, align);
+                if !q.is_null() {
+                    ptr::copy_nonoverlapping(p, q, old);
+                    self.free(p, old, align);
+                }
+                return q;
+            }
+        }
+        self.heap.realloc(p, old, align, new)
+    }
+
+    /// 链里的全还给 TLSF（合并成大块）；一块都没有时返回 false
+    ///
+    /// # Safety
+    /// 同 [`Heap::free`]
+    pub unsafe fn flush(&mut self) -> bool {
+        let mut any = false;
+        for k in 0..self.bins.len() {
+            let mut p = core::mem::take(&mut self.bins[k]);
+            while p != 0 {
+                let next = rd(p);
+                self.heap.free(p as *mut u8);
+                p = next;
+                any = true;
+            }
+        }
+        any
+    }
+}
+
 /// wasm 里的全局分配器：第一次分配时把 [__heap_base, 初始内存的末尾) 当成一个池；用完了 grow（至少 16 MB）再加一个池
 #[cfg(target_arch = "wasm32")]
 mod global {
-    use super::Heap;
+    use super::Binned;
     use core::alloc::{GlobalAlloc, Layout};
     use core::cell::UnsafeCell;
 
@@ -564,26 +666,40 @@ mod global {
     /// 不够时一次至少 grow 这么多页（16 MB）
     const GROW_MIN_PAGES: usize = 256;
 
-    pub struct Global(UnsafeCell<(bool, Heap)>);
+    pub struct Global(UnsafeCell<(bool, Binned)>);
     // wasm32-unknown-unknown 只有一个线程
     unsafe impl Sync for Global {}
 
     #[global_allocator]
-    pub static ALLOC: Global = Global(UnsafeCell::new((false, Heap::new())));
+    pub static ALLOC: Global = Global(UnsafeCell::new((false, Binned::new())));
 
     impl Global {
         #[allow(clippy::mut_from_ref)]
-        unsafe fn heap(&self) -> &mut Heap {
+        unsafe fn heap(&self) -> &mut Binned {
             let st = &mut *self.0.get();
             if !st.0 {
                 st.0 = true;
                 let base = core::ptr::addr_of!(__heap_base) as usize;
                 let end = core::arch::wasm32::memory_size(0) * PAGE;
-                st.1.add_pool(base, end);
+                st.1.heap.add_pool(base, end);
             }
             &mut st.1
         }
-        /// 不够了：grow 一块（够这次要的，至少 GROW_MIN_PAGES 页）加成新池
+        /// 不够了：先把小块的空闲链还回去，还不够再 grow；拿到了返回指针
+        #[cold]
+        unsafe fn make_room(&self, size: usize, align: usize) -> *mut u8 {
+            if self.heap().flush() {
+                let p = self.heap().alloc(size, align);
+                if !p.is_null() {
+                    return p;
+                }
+            }
+            if !self.grow(size, align) {
+                return core::ptr::null_mut();
+            }
+            self.heap().alloc(size, align)
+        }
+        /// grow 一块（够这次要的，至少 GROW_MIN_PAGES 页）加成新池
         unsafe fn grow(&self, size: usize, align: usize) -> bool {
             let pages = super::pool_for(size, align)
                 .div_ceil(PAGE)
@@ -592,33 +708,38 @@ mod global {
             if old == usize::MAX {
                 return false;
             }
-            let h = self.heap();
+            let h = &mut self.heap().heap;
             h.stats.grows += 1;
             h.add_pool(old * PAGE, (old + pages) * PAGE)
         }
         /// 分配器的账
         pub fn stats(&self) -> super::HeapStats {
-            unsafe { self.heap().stats }
+            unsafe { self.heap().heap.stats }
         }
     }
 
     unsafe impl GlobalAlloc for Global {
         unsafe fn alloc(&self, l: Layout) -> *mut u8 {
             let p = self.heap().alloc(l.size(), l.align());
-            if !p.is_null() || !self.grow(l.size(), l.align()) {
+            if !p.is_null() {
                 return p;
             }
-            self.heap().alloc(l.size(), l.align())
+            self.make_room(l.size(), l.align())
         }
-        unsafe fn dealloc(&self, p: *mut u8, _: Layout) {
-            self.heap().free(p)
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            self.heap().free(p, l.size(), l.align())
         }
         unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
             let q = self.heap().realloc(p, l.size(), l.align(), new);
-            if !q.is_null() || !self.grow(new, l.align()) {
+            if !q.is_null() {
                 return q;
             }
-            self.heap().realloc(p, l.size(), l.align(), new)
+            let q = self.make_room(new, l.align());
+            if !q.is_null() {
+                core::ptr::copy_nonoverlapping(p, q, l.size().min(new));
+                self.heap().free(p, l.size(), l.align());
+            }
+            q
         }
     }
 }
@@ -765,6 +886,87 @@ mod tests {
         assert_eq!((used, free), (0, 1));
         assert_eq!(h.stats.in_use, 0);
         assert!(h.stats.peak > 0 && h.stats.high_water >= h.stats.peak / 2);
+    }
+
+    #[test]
+    fn bins_reuse_and_never_overlap() {
+        let mut arena = Arena::new(4 << 20);
+        let (s, e) = arena.range();
+        let mut h = Binned::new();
+        unsafe { assert!(h.heap.add_pool(s, e)) };
+        let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+        // (指针, 大小, 对齐, 填的字节)
+        let mut live: Vec<(usize, usize, usize, u8)> = Vec::new();
+        let fill = |p: usize, n: usize, v: u8| unsafe { ptr::write_bytes(p as *mut u8, v, n) };
+        let verify = |p: usize, n: usize, v: u8| unsafe {
+            for i in 0..n {
+                assert_eq!(*((p + i) as *const u8), v, "块 {p:#x} 的第 {i} 字节被改了");
+            }
+        };
+        let size_of = |rng: &mut Rng| match rng.below(10) {
+            0..=6 => rng.below(120) as usize + 1,
+            7..=8 => rng.below(2 * BIN_MAX as u64) as usize + 1,
+            _ => rng.below(60_000) as usize + 1,
+        };
+        for step in 0..80_000u32 {
+            let v = (step % 251) as u8;
+            let r = rng.below(100);
+            if r < 48 || live.is_empty() {
+                let (n, a) = (size_of(&mut rng), [1, 4, 8, 8, 64][rng.below(5) as usize]);
+                let mut p = unsafe { h.alloc(n, a) } as usize;
+                if p == 0 {
+                    unsafe { h.flush() };
+                    p = unsafe { h.alloc(n, a) } as usize;
+                    if p == 0 {
+                        continue;
+                    }
+                }
+                assert_eq!(p % a, 0, "对齐");
+                fill(p, n, v);
+                live.push((p, n, a, v));
+            } else if r < 85 {
+                let k = rng.below(live.len() as u64) as usize;
+                let (p, n, a, v) = live.swap_remove(k);
+                verify(p, n, v);
+                unsafe { h.free(p as *mut u8, n, a) };
+            } else {
+                let k = rng.below(live.len() as u64) as usize;
+                let (p, n, a, old) = live[k];
+                let new = if rng.below(3) == 0 {
+                    (n / 2).max(1)
+                } else {
+                    n + size_of(&mut rng)
+                };
+                let q = unsafe { h.realloc(p as *mut u8, n, a, new) } as usize;
+                if q == 0 {
+                    continue; // 满了，原来那块还在
+                }
+                assert_eq!(q % a, 0, "realloc 后的对齐");
+                verify(q, n.min(new), old);
+                fill(q, new, v);
+                live[k] = (q, new, a, v);
+            }
+            if step % 1499 == 0 {
+                unsafe { h.heap.check(&[(s, e)]) }.unwrap_or_else(|m| panic!("第 {step} 步：{m}"));
+            }
+        }
+        // 放回去的同样大小马上用得上
+        let p = unsafe { h.alloc(40, 8) };
+        unsafe { h.free(p, 40, 8) };
+        assert_eq!(unsafe { h.alloc(33, 8) }, p, "同一格的取回刚放的那块");
+        unsafe { h.free(p, 33, 8) };
+        for (p, n, a, v) in live.drain(..) {
+            verify(p, n, v);
+            unsafe { h.free(p as *mut u8, n, a) };
+        }
+        assert!(unsafe { h.flush() });
+        assert!(!unsafe { h.flush() }, "还过一遍就空了");
+        assert_eq!(
+            unsafe { h.heap.check(&[(s, e)]) }.unwrap(),
+            (0, 1),
+            "全还回去只剩一整块"
+        );
+        assert_eq!(h.heap.stats.in_use, 0);
     }
 
     #[test]

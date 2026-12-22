@@ -1,8 +1,8 @@
 //! 动作的账和工作量的账（place.js 的 MOVE_FIELDS、newMoveStats、moveCell、addMoveStats、topHardKind、hardSum、
 //! newRoundWork、initWork 的结果）：routeOptions.moveStats / workStats 是 true 时才记，只读（不抽随机数、不多算、不改状态）。
 //! 写出来的样子同 JS（moves、按种类的表是 JS 对象，键照第一次出现的先后）。
-use indexmap::IndexMap;
 use model::conv::{Cx, Dict, Error, FromV, Rd, Res, ToV, Wr};
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::layout::PenaltyKind;
 
@@ -51,7 +51,7 @@ pub struct MoveStats {
 impl Default for MoveStats {
     fn default() -> Self {
         MoveStats {
-            moves: IndexMap::new(),
+            moves: IndexMap::default(),
             n_by_tenth: [0.0; 10],
             acc_by_tenth: [0.0; 10],
         }

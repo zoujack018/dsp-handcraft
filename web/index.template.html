@@ -1504,9 +1504,9 @@ window.dsphcFitNav();
       <span class="rate"><input type="number" id="lumino" min="10" max="500" step="1" inputmode="numeric"><span>%</span></span>
       <p class="hint">太阳能环一排的出力跟着乘，星图里行星信息上写的光能利用率</p>
     </div>
-    <!-- 搜索交给 Rust 引擎（wasm），默认关：rust/LICENSE 许的网址以外脚本藏起；下载、编译时写「加载中…」，取不到或 60 秒没编好时灰掉、写「加载失败」那行（app.js 的 initRust、rustState、rustFailed） -->
+    <!-- 搜索交给 Rust 引擎（wasm），默认开：rust/LICENSE 许的网址以外脚本藏起；下载、编译时写「加载中…」，取不到或 60 秒没编好时灰掉、写「加载失败」那行（app.js 的 initRust、rustState、rustFailed） -->
     <fieldset class="seg" id="rust-field">
-      <legend>Rust 加速<span class="help" tabindex="0" role="note" aria-label="排图用时少四到五成，线越大省得越多。&#10;第一次打开要下载约 0.6 MB。">?</span></legend>
+      <legend>Rust 加速<span class="help" tabindex="0" role="note" aria-label="排图用时少四到五成，线越大省得越多。&#10;第一次打开要下载约 1 MB。">?</span></legend>
       <div class="opts">
         <label><input type="radio" name="rust" value="1"><span>开</span></label>
         <label><input type="radio" name="rust" value="0"><span>关</span></label>

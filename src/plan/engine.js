@@ -1,6 +1,6 @@
 // 搜索用哪份引擎：'js'（src/plan/place.js，一直是参照）或 'rust'（rust/crates/wasm 编的 wasm，桥在 plan/rust-engine.js）。
 // 这个常数是线程里的默认（Node 的命令行、考卷、测试默认 JS）。打开的三种办法（都只换退火搜索：帮手线程的 search、cands 活和单线程驱动的 optimize；后处理、驱动照旧是 JS）：
-//   网页：生成器左栏「Rust 加速」（默认关，web/src/app.js 的 DEFAULTS.rust；地址加 ?engine=rust / ?engine=js 定开页时开不开），
+//   网页：生成器左栏「Rust 加速」（默认开，web/src/app.js 的 DEFAULTS.rust；地址加 ?engine=rust / ?engine=js 定开页时开不开），
 //         app.js 每次都明说要哪份，后台线程取 wasm、编好交给帮手线程（web/src/worker.js 的 engineApply；没编好时那一次照 JS，不等），网页不看下面这个常数；
 //   Node：环境变量 DSP_ENGINE=rust（DSP_ENGINE_WASM=<路径> 换 wasm 文件，默认 rust/pkg/dsp-engine.wasm，npm run build:wasm 出）；
 //   另做一份 Rust 默认开的代码树（考卷 --trees 对比用）：把下面这个常数改成 'rust'。

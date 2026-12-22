@@ -21,7 +21,7 @@ use crate::shared::{
     keep_free_slot, permutations, station_item_cap, west_edge_items, STATION_SIZE,
 };
 use data::{station_ew_ratio, STATION_GAP};
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::ids::{ItemKey, RealItem};
 use model::layout::{
@@ -497,12 +497,13 @@ impl<'c, 'a> Ports<'c, 'a> {
             x: leg.edge().expect("出入口"),
             y: leg.py().expect("出入口"),
             rate: leg.rate,
-            leg: leg.id,
-            direct,
+            leg: Some(leg.id),
+            direct: Some(direct),
             bus,
             seam: None,
             station: station.map(|(k, _)| k as u32),
             slot: station.map(|(_, slot)| slot),
+            spray: None,
         });
     }
 
@@ -860,7 +861,7 @@ impl<'c, 'a> Ports<'c, 'a> {
         let opt = self.opt;
         // 按真实物品和进出分（同 stations.js 的 stationGroups）：送出去的设为供应，要进的设为需求；副产物和产线自己要用的同种物品
         // 各占一格、不进同一座站（下面 groupBy；game-rules 第 37 条）
-        let mut by_item: IndexMap<i64, Vec<usize>> = IndexMap::new();
+        let mut by_item: IndexMap<i64, Vec<usize>> = IndexMap::default();
         for (i, l) in self.c.legs.iter().enumerate() {
             let real = l.item_id.real().0 as i64;
             let key = match l.kind {
@@ -1016,9 +1017,11 @@ impl<'c, 'a> Ports<'c, 'a> {
             let leg = &self.c.legs[l];
             self.stations[rec.k].ports.push(StationPort {
                 slot: rec.slot,
-                leg: leg.id,
+                leg: Some(leg.id),
                 item_id: leg.item_id,
                 dir: if is_in(leg) { Io::Out } else { Io::In },
+                spray: None,
+                warper: None,
             });
             let direct = leg.direct();
             self.push_port(l, direct, None, Some((rec.k, rec.slot)));

@@ -220,7 +220,7 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 // 快档每轮 3000 步（每轮步数是最管用的旋钮）；每轮上限 20 秒，不然引力矩阵 30 这样的线一轮会被截掉
 // 细档的 groundTax：高架落地加变层税，一段高架少在层之间来回变（src/plan/ground.js）
 // core：用哪个内核（src/plan/index.js 的 planCore；routeOptions.core 写明的为准），不写是主干内核。三档都 'auto'（快档 4.2.0 起）：先排版内核，
-// 第 2 段搜完还不可行换主干内核、从排版内核最好那张热启动（docs/history.md「内核分档」）。
+// 搜完几段换主干内核、从排版内核最好那张热启动，由下面的 RELAY 定（没开接力的按 autoSegments）。
 // 细档 autoSegments 4：排版内核搜满 4 段还不可行才换（大线常在第 3、4 段才排出）
 // 三档都不开 fresh（整次没达标、卡住停的换种子从头再排，src/plan/index.js 的 planFresh）：没达标的线排一整次就交；
 // holdHoles 2：估的站位让供电（src/plan/route.js 的 holdHoles，只在细档开）
@@ -230,20 +230,24 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 // 没设尺寸上限时比 4:1 还细长算不可行（lankyHard；长边不超过 64 格的小图不算），见 src/plan/index.js 的 planFrame、docs/layout-model.md
 const FEASIBLE_FIRST = { warmAll: true, sideFallback: false, lankyHard: true };
 // 4.2.0 起：接站寻路换启发值（attachHeur，三档）；大搜按骨架上还剩几条硬罚交给小搜（handoffLeft）、交 3 张骨架（skeletons），
-// 标准档、快档大搜每轮 2000 步（bigIters，美观档照档位步数）；快档也先大搜再小搜（core 'auto'）。见 src/plan/index.js 的 planFrame、planCore
-const HANDOFF = { handoffLeft: true, skeletons: 3 };
+// 标准档、快档大搜每轮 2000 步，美观档 3000 步（bigIters）；快档也先大搜再小搜（core 'auto'）。见 src/plan/index.js 的 planFrame、planCore
+// 接力（relay，各项见 src/plan/index.js 的 planCore）：大搜搜一段就交（不能用的 give、能用但没达标的 after），小搜每段从最好那张接着退火，段段都短
+const RELAY = { push: 2, after: 1, give: 1, first: 0.5, hard: 0.5, long: 4, steps: 0.25, wait: 8, lanes: 2 };
+// 跨线的块要排得下另一块留的宽度，小搜一上来就缩步数会把两块都排大：第一段照整段搜，后面的段搜一半（单区只搜四分之一）
+const CROSS_RELAY = { push: 2, after: 1, give: 1, hard: 0.5, long: 4, steps: 0.5, lanes: 2 };
+const HANDOFF = { handoffLeft: true, skeletons: 3, relay: RELAY };
 // 步数逐段翻倍（iterRamp，src/plan/index.js 的 searchOpts）：三档都不开；开关在规划器里、默认关。哪一档在这里写上 iterRamp，预计用时跟着乘 RAMP_TIME（estimateSeconds）
 const EFFORT = {
   quick: { iterations: 3000, restarts: 2, timeLimit: 20000, targetSpace: 0.5, retries: 1, untilTarget: { maxMs: 15 * 60000 }, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
   normal: { iterations: 3000, restarts: 4, timeLimit: 30000, targetSpace: 0.66, retries: 2, untilTarget: { maxMs: 60 * 60000 }, powerHoles: true, core: 'auto', ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 2000, attachHeur: true },
-  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, holdHoles: 2, ...FEASIBLE_FIRST, ...HANDOFF, attachHeur: true },
+  fine: { iterations: 8000, restarts: 6, timeLimit: null, targetSpace: 0.8, retries: 4, untilTarget: { maxMs: 200 * 60000 }, powerHoles: true, groundTax: true, core: 'auto', autoSegments: 4, aspectTarget: 1.78, holdHoles: 2, ...FEASIBLE_FIRST, ...HANDOFF, bigIters: 3000, attachHeur: true },
 };
 /** 赤道的标准档：大搜每轮 1000 步，用时少约两成、除带利用率差不多。高纬度不减：图会变大，跨线还容易多重排几轮 */
 const NORMAL_EQUATOR = { ...EFFORT.normal, bigIters: 1000 };
 const effortOf = (p) => (EFFORT[p.effort || 'normal'] === EFFORT.normal && beltZoneOf(p) !== 'high' ? NORMAL_EQUATOR : EFFORT[p.effort || 'normal']);
 
 /** 4.2.0 起档位上加的搜索开关：测速那份活不带（同 FEASIBLE_FIRST） */
-const SEARCH_420 = ['handoffLeft', 'skeletons', 'bigIters', 'attachHeur'];
+const SEARCH_420 = ['handoffLeft', 'skeletons', 'bigIters', 'attachHeur', 'relay'];
 
 // 别的网页带来的物品和配方（嵌在量产量化计算器里时，那边新出的物品随方案带过来，见 web/src/handoff.js 的 defs）。
 // 帮手线程各有一份游戏数据，开的时候也发一份过去（makePool）
@@ -565,7 +569,7 @@ function engineApply() {
   const msg = loads && !got ? { type: 'engine', mode: 'js' } : !got ? { type: 'engine', mode: engineWant } : got.module ? { type: 'engine', mode: 'rust', module: got.module } : { type: 'engine', mode: 'rust', error: got.error };
   if (engineMsg && engineMsg.mode === msg.mode && !engineMsg.error === !msg.error) return;
   engineMsg = msg;
-  takeEngine(msg); // 这个线程自己（单线程回退时的搜索；planOne 看它定要不要实时预览）
+  takeEngine(msg); // 这个线程自己（单线程回退时的搜索）
   if (pool) pool.post(msg); // 开着的帮手线程
 }
 let engineHave = false; // 这个线程拿到过编好的模块：之后只换开关（再换模块会扔掉实例，下一份活要重新实例化）
@@ -614,13 +618,15 @@ function makePool() {
   try {
     const idle = [];
     const queue = [];
+    let spares = []; // 不一定用得上的活（提前开的下一段搜索，task.spare 是编号）：别的都派完了才派
     const waiting = new Map();
     let seq = 0;
     let paused = false;
+    let closed = null; // 关了的原因：关了以后再派的活当场按出错退回，不能排着等（没有线程去做，排图流程会一直等下去）
     const pump = () => {
-      while (!paused && idle.length && queue.length) {
+      while (!paused && idle.length && (queue.length || spares.length)) {
         const w = idle.pop();
-        const job = queue.shift();
+        const job = queue.shift() ?? spares.shift();
         waiting.set(job.id, job);
         w.postMessage({ type: 'task', id: job.id, task: job.task });
       }
@@ -650,36 +656,52 @@ function makePool() {
       w.onerror = (e) => {
         e.preventDefault?.();
         if (!workers.includes(w)) return;
-        for (const job of waiting.values()) job.reject(new Error(e.message || '帮手线程出错'));
-        waiting.clear();
+        close(new Error(e.message || '帮手线程出错'), mine.ok); // 这一次由 once 单线程重来；试都没试通的（poolReady）不再新开
       };
       idle.push(w);
       return w;
     };
+    /** 关掉这个池子：停掉帮手线程，在跑的、排着的、之后再派的活都按 why 退回 */
+    const close = (why, renew) => {
+      if (closed) return;
+      closed = why;
+      for (const w of workers) w.terminate();
+      workers = [];
+      idle.length = 0;
+      for (const job of [...waiting.values(), ...queue.splice(0), ...spares.splice(0)]) job.reject(why);
+      waiting.clear();
+      if (pool === mine && renew) pool = null; // 下次生成再新开
+    };
     const size = threads;
     workers = Array.from({ length: size }, spawn);
-    pool = {
+    const mine = pool = {
       size,
       run: (task) => new Promise((resolve, reject) => {
-        queue.push({ id: ++seq, task, resolve, reject, acc: planAcc });
+        if (closed) return reject(closed);
+        (task.spare ? spares : queue).push({ id: ++seq, task, resolve, reject, acc: planAcc });
         pump();
       }),
+      // 提前开的那段用上了：没派出去的转成正经的活
+      promote: (id) => {
+        queue.push(...spares.filter((job) => job.task.spare === id));
+        spares = spares.filter((job) => job.task.spare !== id);
+      },
+      // 不要了：没派出去的收回（已经在跑的让它跑完，没人等）
+      drop: (id) => {
+        const got = spares.filter((job) => job.task.spare === id);
+        spares = spares.filter((job) => job.task.spare !== id);
+        for (const job of got) job.reject(new Error('不要了'));
+      },
       // 发给每个开着的帮手线程（换引擎，engineApply）：排在它们后面的活之前处理
       post: (m) => {
         for (const w of workers) w.postMessage(m);
       },
       // 取消本轮生成：停掉所有帮手线程（正在跑的退火没法中途叫停，只能整个关掉），没做完的活都按出错退回；下次生成再新开
-      stop: () => {
-        for (const w of workers) w.terminate();
-        workers = [];
-        for (const job of [...waiting.values(), ...queue.splice(0)]) job.reject(new Error('已停止'));
-        waiting.clear();
-        pool = null;
-      },
+      stop: () => close(new Error('已停止'), true),
       // 暂停（排有带的超时，页面的 beltTimeout）：停掉帮手线程，手上没做完的活按派出的先后放回队列最前面，排图流程原地等着、算完的都留着；
       // 继续（resume，页面的「强制继续」）时重开同样多的帮手线程接着派。每份活的输入是定的，重做出来的一样，所以结果和不停一样
       pause: () => {
-        if (paused) return;
+        if (paused || closed) return;
         paused = true;
         for (const w of workers) w.terminate();
         workers = [];
@@ -688,7 +710,7 @@ function makePool() {
         waiting.clear();
       },
       resume: () => {
-        if (!paused) return;
+        if (!paused || closed) return;
         paused = false;
         workers = Array.from({ length: size }, spawn);
         pump();
@@ -789,7 +811,7 @@ async function runBench() {
 // 开搜前估整次（搜索和后处理）的 log 秒数。tools/time-survey 在 M6 上分引擎拟合，
 // 只用开搜前能算的量。纬度与档位一起计，赤道标准档的减步数也在系数里。
 const TIME_MODEL = {
-  ref: { benchMs: 333.354927, threads: 8 }, // 两套都用网页的 JS 测速换算
+  ref: { benchMs: 335.291052, threads: 8 }, // 两套都用网页的 JS 测速换算
   js: {
     intercept: -4.783407307412269,
     logMachines: 0.24185087595940993,
@@ -808,19 +830,19 @@ const TIME_MODEL = {
     noPower: -0.2012448042328329,
   },
   rust: {
-    intercept: -5.220267873482169,
-    logMachines: 0.17277993399402172,
-    logItems: 1.0953498748726789,
-    logSplit: 1.2854641555052713,
-    fine: 1.7603480866513677,
-    normalHigh: 0.3393704624626204,
-    crossSize: 1.7551568904605055,
-    spray: 0.37802203518583,
-    hint: 0.683704513280058,
-    over100: 0.5504496767315058,
-    laneBand: 1.1643744444577044,
-    normalHard: 0.6431521062054186,
-    normalSmall: 0.7304838662056278,
+    intercept: -4.847832332535066,
+    logMachines: 0.20713185277317267,
+    logItems: 0.7967992309878292,
+    logSplit: 0.9968490117293274,
+    fine: 1.0610169307715753,
+    normalHigh: 0.2324293014522405,
+    crossSize: 1.5146435659876443,
+    spray: 0.5880288400965697,
+    hint: 1.2636326681101546,
+    over100: 0.49387201933157293,
+    laneBand: 1.871572531185268,
+    normalHard: 0.43050109659953817,
+    normalSmall: 0.5976322371235347,
   },
   segs: { normal: { ok: 1, flag: 6 }, fine: { ok: 8, flag: 9 } }, // 只用来把整次摊到各段，快档按标准档
 };
@@ -924,6 +946,7 @@ function estimateSeconds(calc, effort, p, threads, engine = engineMode() === 'ru
  */
 function tracked(helpers, id, est, restarts, preview = null) {
   const n = { search: [0, 0], finish: [0, 0] };
+  const guessed = new Map(); // 猜着先收尾的：编号 → 领走没有、做完没有
   // 搜到第几段：搜索的活带着 planLineAsync 编的段号（seg，整个线程连着数，换种子重排也不重复），段号一变就是新的一段
   let gen = 0;
   let lastSeg = null;
@@ -941,6 +964,24 @@ function tracked(helpers, id, est, restarts, preview = null) {
       const k = n[task.kind];
       // 接站拆成两份时不预留的那份（planLineAsync 的 finishSplit）不另算一个候选；别的活（初始解分片、提前重走）不进进度
       if (!k || task.twin) return helpers.run(task);
+      // 退火完就收尾的（planLineAsync 的 finishEarly）是猜的，领走了（promote）才算一个候选
+      if (task.kind === 'finish' && task.spare) {
+        const g = { used: false, done: false };
+        guessed.set(task.spare, g);
+        const end = () => {
+          g.done = true;
+          if (!g.used) return;
+          k[0]++;
+          post();
+        };
+        return helpers.run(task).then((r) => {
+          end();
+          return r;
+        }, (e) => {
+          guessed.delete(task.spare);
+          throw e;
+        });
+      }
       k[1]++;
       // 给搜索任务标上第几段（没达标接着搜时一段一段来），快照带着它回来，预览好不认上一段的旧账。
       // 按 seg 变没变数（每段少开几轮时，routeOptions.lanes，一段的活数不等于 restarts）；没带 seg 的照活数推
@@ -959,8 +1000,21 @@ function tracked(helpers, id, est, restarts, preview = null) {
         k[0]++;
         post();
         return r;
+      }, (e) => {
+        if (task.spare) k[1]--; // 提前开的那段没派出去就不要了
+        throw e;
       });
     },
+    ...(helpers.drop ? { drop: helpers.drop, promote: (spare) => {
+      helpers.promote(spare);
+      const g = guessed.get(spare);
+      if (!g) return;
+      guessed.delete(spare);
+      g.used = true;
+      n.finish[1]++;
+      if (g.done) n.finish[0]++;
+      post();
+    } } : null),
   };
 }
 
@@ -1144,10 +1198,10 @@ async function run(p, id = 0) {
   const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible, target: r.target });
   const t0 = performance.now();
   const ctx = { p, targets, frac, calc, helpers, pool, effort, restarts, id, t0, est };
-  // 估出来一定高过 50 行、也压不下来的，不先排整张，直接跨线（heightSearch: false 关掉）。两区仍走原来的拼接和独立检查，失败再排整张，不重复排两区
+  // 估出来高过 50 行、也压不下来的，不先排整张，直接跨线（heightSearch: false 关掉）。玩家自己设了长宽比的照旧先排整张：跨线图管不到长宽比，
+  // 估高又会估多，1:1 的电磁矩阵 1320 整张刚好 48×48，直接跨线成了 65×45。两区仍走原来的拼接和独立检查，失败再排整张，不重复排两区
   if (p.heightSearch !== false && beltZoneOf(p) === 'high' && (p.station === 'ils' || p.station === 'pls')
-      && !p.stationPrefs && !aspectCap(p) && (!p.orient || p.orient === 'h')
-      && preferCross(calc, CROSS_ROWS, SQUASH_ASPECT, SQUASH_SPREAD)) {
+      && !aspectCap(p) && (!p.orient || p.orient === 'h') && preferCross(calc, CROSS_ROWS, SQUASH_ASPECT, crossStations(p))) {
     ctx.prior = await tryCross(ctx);
     if (cancelled.has(id)) return { error: CANCELLED };
     if (ctx.prior && !ctx.prior.failed) return { ...ctx.prior, ms: performance.now() - t0 };
@@ -1394,8 +1448,7 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
       // 同样的输入再点一次「生成蓝图」换一个种子（app.js 记这是第几次）；第一次用规划器默认的种子，和命令行一样
       ...(p.again > 0 ? { seed: 7 + AGAIN_SEED * p.again } : {}),
     };
-    // Rust 引擎出不了退火中途的快照（src/plan/rust-engine.js）：开着时不要实时预览，搜索才交得给它
-    if (preview && engineMode() !== 'rust') {
+    if (preview) {
       options.snapshotMs = 500; // 实时预览：每半秒报一次步数（实测估时用），这一轮最好那张换了才带图、最多一秒一份
       if (!helpers) {
         // 单线程回退：就地装快照钩子（多线程时帮手线程自己装，见 onmessage 的 task 分支）
@@ -1457,8 +1510,10 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
 // 跨线也不成的照旧出那张高的，写清只能贴在赤道附近
 /** 高于这么多行的图贴不进 46.8° 线以南那条带 */
 const CROSS_ROWS = 50;
-/** 页面没设长宽比上限时，压到 50 行的那张长宽比不超过这个才用 */
+/** 页面没设长宽比上限时，照这个长宽比估压不压得进 50 行、要不要直接跨线，压的时候也尽量不超过它 */
 const SQUASH_ASPECT = 2;
+/** 压出来的那张长宽比不超过这个就用，不再另排跨线图（用户 2026/12/22 从 2 放宽：70×30 排成了却换成大六成的跨线图）。页面设了上限的照页面的 */
+const SQUASH_KEEP = 3;
 /** 估压到 50 行以后的长宽比：这张的面积铺成 50 行、再乘这个（14 条测试线实际是估的 1.1~1.5 倍）；估的超过上限不试压，直接跨线 */
 const SQUASH_SPREAD = 1.3;
 /**
@@ -1467,6 +1522,8 @@ const SQUASH_SPREAD = 1.3;
  */
 const CROSS_TIME = 2;
 const CANCELLED = '已取消本轮生成。';
+/** 估几座物流站要看的选项（height-search.js 的 preferCross） */
+const crossStations = (p) => ({ ...routeOf(p), externalStack: Number(p.pile || 1), stationSlots: stationOf(p).slots });
 /** 换到下一步（压 50 行、跨线）：进度条照这一步重新估，状态栏写在做什么（页面 setBusy 的计时器） */
 const stageMsg = (id, stage, est) => self.postMessage({ type: 'progress', id, stage, est, reest: true, search: null, finish: null, round: 0 });
 
@@ -1478,6 +1535,7 @@ async function tallHigh(d, ctx) {
   const first = lastLine?.id === id ? lastLine : null;
   const tall = { width: d.metrics.width, height: d.metrics.height };
   const cap = aspectCap(p) ?? SQUASH_ASPECT;
+  const keep = aspectCap(p) ?? SQUASH_KEEP;
   const used = () => ms() / 1000;
   const one = (est.search + est.finish) * est.segs;
   if (((tall.width * tall.height) / CROSS_ROWS ** 2) * SQUASH_SPREAD <= cap) {
@@ -1485,7 +1543,7 @@ async function tallHigh(d, ctx) {
     const s = await planOne(calc, p, helpers, effort, restarts, null, null, { maxHeight: CROSS_ROWS, maxAspect: cap });
     if (cancelled.has(id)) return { error: CANCELLED };
     const m = s.metrics;
-    const why = s.error ? s.error : !s.feasible ? '不可行' : !s.check.ok ? `检查没过：${s.check.errors[0] ?? ''}` : m.height > CROSS_ROWS ? `还有 ${m.height} 行` : Math.max(m.width / m.height, m.height / m.width) > cap ? `长宽比超过 ${cap}` : null;
+    const why = s.error ? s.error : !s.feasible ? '不可行' : !s.check.ok ? `检查没过：${s.check.errors[0] ?? ''}` : m.height > CROSS_ROWS ? `还有 ${m.height} 行` : Math.max(m.width / m.height, m.height / m.width) > keep ? `长宽比超过 ${keep}` : null;
     console.info(`[dsp-handcraft] 高纬度：图 ${tall.width}×${tall.height} 太高，压到 50 行以内${s.error ? '' : ` 排成 ${m.width}×${m.height}`}，${why ? `不用（${why}）` : '用这张'}`);
     if (!why) return { ...s, ms: ms(), squash: { from: tall } };
     if (first) lastLine = first;
@@ -1553,7 +1611,7 @@ async function crossRun(ctx) {
     },
     planBlock: (c, o) => (helpers ? planLineAsync(c, o, helpers) : planLine(c, o)),
     blockOptions: (more, { split }) => ({
-      ...effort, restarts, routeOptions: routeOf(p, { maxAspect: null, ...more }), station: stationOf(p), power: p.power || null, orient: 'h',
+      ...effort, ...(effort.relay ? { relay: CROSS_RELAY } : null), restarts, routeOptions: routeOf(p, { maxAspect: null, ...more }), station: stationOf(p), power: p.power || null, orient: 'h',
       // 两区已有可拼的方案时，只对指定宽度的补排块提前结束重试（frameStop: false 关掉）。没定宽的块仍可按原参数命中缓存
       ...(p.frameStop !== false && (split.shape || split.again) && more.rowWidth ? { frameStop: true } : null),
     }),

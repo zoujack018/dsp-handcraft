@@ -1042,9 +1042,9 @@ export default {
   '四向分流器 {0} 的口号不对（{1}）': 'Splitter {0} has wrong port numbers ({1})',
   // 左栏「Rust 加速」（搜索交给 Rust 引擎，web/index.template.html 的 #rust-field；标题在页面上照文件末尾 scoped 那条翻）
   'Rust 加速': 'Rust acceleration',
-  '排图用时少四到五成，线越大省得越多。\n第一次打开要下载约 0.6 MB。': 'Cuts layout time by 40–50%. The larger the line, the more time you save.\nDownloads about 0.6 MB on first use.',
+  '排图用时少四到五成，线越大省得越多。\n第一次打开要下载约 1 MB。': 'Cuts layout time by 40–50%. The larger the line, the more time you save.\nDownloads about 1 MB on first use.',
   '这条线很大，建议打开': 'This is a very large line. Recommended:',
-  '排图用时少四到五成，要下载约 0.6 MB': 'Cuts layout time by 40–50%. Downloads about 0.6 MB.',
+  '排图用时少四到五成，要下载约 1 MB': 'Cuts layout time by 40–50%. Downloads about 1 MB.',
   '远远就能看到产量，出货够亮绿、不够亮红': 'See output from afar. Green when on target, red when below.',
   '打开': 'Turn on',
   '已打开': 'On',
@@ -1242,9 +1242,7 @@ export default {
   '(实例还没建好)': '(instance not created yet)',
   'wasm 的接口版本 {0}，这边要 {1}（重新 npm run build:wasm）': 'wasm interface version {0}, but {1} is needed (run npm run build:wasm again)',
   '没有实例': 'No instance',
-  '实时预览要每隔一会儿的快照，Rust 版出不了': 'Live preview needs snapshots every so often, which the Rust version cannot give',
   // 4.5.7 以后新加的检查、Rust 退回原因（检查补漏 12/19、跨线命令行按区查、全喷主干接力 12/21）
-  '全喷主干接力的候选要在 JS 里打标记、收尾前复核，这段搜索照 JS 跑': 'Full-spray relay candidates must be marked and rechecked in JS, so this search runs in JS',
   '第 {0} 条增产剂带没有带子': 'Proliferator belt {0} has no belt pieces',
   '第 {0} 条增产剂': 'Proliferator belt {0}',
   '格子 ({0}) 同时被增产剂带和翘曲器带占用': 'Tile ({0}) is used by both a proliferator belt and a warper belt',

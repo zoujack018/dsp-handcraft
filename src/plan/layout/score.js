@@ -6,7 +6,8 @@ import { powerBands } from '../power.js';
 import { stationHoles } from '../holes.js';
 import { STATION_COLS, TOL, gk, LANKY_RATIO, lankyHardOn, isLanky } from './shared.js';
 import { sprayGapCells, roadStats } from './elevation.js';
-import { BELT_SPEED } from '../../gamedata.js';
+import { BELT_SPEED, realItem } from '../../gamedata.js';
+import { itemPileCap } from '../piling.js';
 
 /** 劈开的段按继续走的那一半算 */
 const segLen = (s) => (s.split == null ? s.b - s.a + 1 : s.cont === 'L' ? s.split - s.a : s.cont === 'R' ? s.b - s.split + 1 : Math.max(s.split - s.a, s.b - s.split + 1));
@@ -267,9 +268,10 @@ export function preLegElevFloor(c, nDead) {
   return preLegBase(c) + pen + (n2 + 2 * n3) * opt.sorterLenWeight;
 }
 
-/** 估站位的选项（holes.js 的 stationHoles）：块外的站（avoidStations）、不接站的物品（westItems，跨线蓝图块间的物品） */
+/** 估站位的选项（holes.js 的 stationHoles）：站型、额外格子、块外的站（avoidStations）、不接站的物品（westItems，跨线蓝图块间的物品） */
 function holeOptsOf(opt) {
-  const o = opt.avoidStations ? { slots: opt.stationSlots, avoid: opt.avoidStations, type: opt.stationType } : { slots: opt.stationSlots };
+  const o = { slots: opt.stationSlots, type: opt.stationType };
+  if (opt.avoidStations) o.avoid = opt.avoidStations;
   if (opt.westItems?.length) o.west = opt.westItems;
   return o;
 }
@@ -292,6 +294,7 @@ export function scoreLayout(c) {
   // 不依赖分拣器的部分先算（流量、尺寸、带数、结构、叠层、口味）；这几项的惩罚先存在 late 里，排在分拣器、喷涂的惩罚之后记
   const late = [];
   let throughPenalty = -1;
+  const capOf = (id) => (opt.pileItems ? itemPileCap(opt, BELT_SPEED[opt.belt] * 60, realItem(id), pileCap) : pileCap);
   // 每条带（原料每个入口一条，产物一种一条）的流量不能超过单条带运力（产物带是 layout/belts.js 的 pileCap：开集装机时按 pileModel，
   // 集装分拣器叠层时按 sorterStack，说明文字跟着写）。按还差几条带罚（⌈流量 ÷ 运力⌉ − 1 条，每条 P.belt）：超不到一倍的照旧一份，
   // 一条带塞好几条带的量时不比拆开以后站口不够（P.route 一条）便宜
@@ -306,7 +309,7 @@ export function scoreLayout(c) {
     const it = graph.items.get(ch.itemId);
     // 别的块用带子送来的原料（opt.pileRaw，layout/belts.js）按产物带的运力算
     const asRaw = it.producer === 'RAW' && !opt.pileRaw?.includes(ch.itemId);
-    const cap = asRaw ? rawCap : pileCap;
+    const cap = asRaw ? rawCap : capOf(ch.itemId);
     if (rate > cap + TOL && ch.itemId === opt.throughItem && !asRaw) throughPenalty = late.length;
     if (rate > cap + TOL) late.push(['belt', P.belt * (Math.ceil(rate / cap - TOL / cap) - 1), `${it.name} 流量 ${rate.toFixed(0)}/分 超过${cap > beltCap && !asRaw ? (opt.sorterStack > 1 && cap === BELT_SPEED[opt.belt] * 60 * opt.sorterStack ? `一条带叠 ${opt.sorterStack} 层的` : opt.pileModel > 0 ? `一条带过 ${Math.floor(opt.pileModel)} 台集装机的` : '一条带叠 4 层的') : '单条带'}运力 ${opt.pileModel > 0 ? Math.round(cap) : cap}/分`, itemBids(ch.itemId)]);
   }
@@ -458,7 +461,7 @@ export function scoreLayout(c) {
       const cons = graph.items.get(itemId).consumers;
       let total = 0;
       for (let k = 0; k < cons.length; k++) total += cons[k].rate;
-      shape.entries += Math.max(0, n - Math.ceil(total / (opt.pileRaw?.includes(itemId) ? pileCap : rawCap) - TOL));
+      shape.entries += Math.max(0, n - Math.ceil(total / (opt.pileRaw?.includes(itemId) ? capOf(itemId) : rawCap) - TOL));
     }
     shape.long = longCells;
     shape.cost = shape.single * opt.singleWeight * width + shape.split * opt.splitWeight + shape.far * opt.farWeight + shape.entries * opt.entryWeight + shape.long * opt.longWeight;

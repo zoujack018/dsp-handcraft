@@ -1,9 +1,10 @@
 // 物流站的空地估算（搜索时用）：边缘放站模式下，站是排完生产区之后才放进去的。
 // 搜索阶段不真的接线（A* 太慢），只估两件事：把每座站放进布局里或贴在边上要多占多少面积，
 // 以及站离它要接的出入口有多远。计入成本后，退火会主动在出入口附近留出 7×7 的空地。
-import { STATION_GAP, stationSpan, realItem, stationEwRatio } from '../gamedata.js';
+import { STATION_GAP, STATION_GAP_PLS, stationSpan, realItem, stationEwRatio } from '../gamedata.js';
 import { avoidClash } from './avoid.js';
 import { keepFreeSlot, stationItemCap, zoneEw } from './layout/shared.js';
+import { sprayGuards } from './layout/elevation.js';
 
 const SIZE = 7;
 const HALF = 3;
@@ -44,7 +45,8 @@ export function stationGroups(ports, axis = 'x', slots = null) {
 /**
  * @param {*} L route() 的中间结果：pos, rowCy, segments, legs, ports, sorterList, width, height
  * avoid：块外的物流站（plan/avoid.js，同这张布局的坐标），估的站位当它们是已经放了的站，type 是这块自己的站（'pls' / 'ils'）
- * west：不接站的物品（真实编号的数组，routeOptions.westItems），它们的口不估站
+ * west：不接站的物品（真实编号的数组，routeOptions.westItems），它们的口不估站。跨线的块（west 不空）估得宽松些：两站照星际站的间距隔开、
+ *   不管喷涂机空当旁边——站挤进产线里面会挡住块间的带子走到接缝的路
  * @returns {{cost: number, growth: number, dist: number, sites: {x: number, y: number}[]}}
  */
 export function stationHoles(L, { pad = SIZE + 2, distWeight = 1, slots = null, avoid = null, type = 'ils', west = null } = {}) {
@@ -92,6 +94,10 @@ export function stationHoles(L, { pad = SIZE + 2, distWeight = 1, slots = null, 
     const y1 = L.segments[s.segId].y;
     for (let y = Math.min(e, y1); y <= Math.max(e, y1); y++) mark(s.col, y);
   }
+  // 喷涂机空当旁边那几格站身也不能压（同接站的 gapNear，stations.js 的 obstacles）
+  const cross = !!west?.length;
+  const guards = cross ? null : sprayGuards(L.segments, L.legs);
+  if (guards) for (const list of [guards.guard2, guards.guard1, guards.guardZ]) for (const c of list) mark(c[0], c[1]);
   // 7×7 全空的左上角，也按位存（行 gy 第 gx 位）：先把 gy 起往下 SIZE 行或起来取反，得到「这一列往下 SIZE 格都空」，
   // 再把右边 SIZE - 1 列移过来与上，得到「从这一列起往右 SIZE 列都是」。网格外的列当作占着
   const PH = Math.max(0, GH - SIZE + 1);
@@ -111,10 +117,11 @@ export function stationHoles(L, { pad = SIZE + 2, distWeight = 1, slots = null, 
     }
   }
   const taken = [];
-  // 两座站至少隔 STATION_GAP 格（东西向按最窄格宽折算，gamedata.js 的 stationSpan），自然也就不重叠
+  // 两座站至少隔 gap 格（东西向按最窄格宽折算，gamedata.js 的 stationSpan），自然也就不重叠；两座都是行星内物流站时近得多（同接站的 stationGap）
+  const gap = type === 'pls' && !cross ? STATION_GAP_PLS : STATION_GAP;
   const ewSt = stationEwRatio(zoneEw(L)); // 按纬度区排、那区比 STATION_EW_RATIO 还窄（极地）时按那区折算
   const outside = avoid?.length ? avoidClash(avoid, type, ewSt) : null;
-  const clash = (x, y) => taken.some((t) => stationSpan(t.x - x, t.y - y, ewSt) < STATION_GAP) || (outside !== null && outside(x, y));
+  const clash = (x, y) => taken.some((t) => stationSpan(t.x - x, t.y - y, ewSt) < gap) || (outside !== null && outside(x, y));
   let bx0 = 0;
   let by0 = 0;
   let bx1 = W - 1;

@@ -109,6 +109,15 @@ export function productCap(slot, stack, sorterStack, pilers, pileModel) {
 }
 
 /**
+ * 单独定过集装机台数的物品（route 选项 pileItems：[[真号, 台数], …]，台数同 pileModel，0 是不放）按它定的算，别的照 all。
+ * id：真号；o：合好默认值的 route 选项；all：没单独定的一条最多运多少
+ */
+export function itemPileCap(o, slot, id, all) {
+  const own = o.pileItems?.find((x) => x[0] === id);
+  return own ? productCap(slot, o.stack, o.sorterStack, own[1] > 0, own[1] || null) : all;
+}
+
+/**
  * 取料 e 个（每分钟）：保守，只减物品、格位不多于物品数（取料的分拣器拿的是整个货物，这里当它不减格位）。
  * 减哪些：先把 2 层的减成单个、再减 3 层的、最后减 4 层的（4 层的过集装机不再变少，留着它对后面的集装机更保守）；
  * 都是单个了才减格位。改写并返回 c

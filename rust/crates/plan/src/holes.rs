@@ -1,15 +1,16 @@
 //! 物流站的空地估算（src/plan/holes.js，搜索时用）：边缘放站模式下，站是排完生产区之后才放进去的。搜索阶段不真的接线，
 //! 只估把每座站放进布局里或贴在边上要多占多少面积、站离它要接的出入口有多远；计入成本后退火会主动在出入口附近留出 7×7 的空地。
 //! 位图照 JS 按 32 位一个字存（u32，位运算同 JS 的 Int32Array）；坐标是 JS 的数（f64），下标、移位前照 JS 的 ToInt32 换。
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 
-use data::{station_ew_ratio, station_span, STATION_GAP};
+use data::{station_ew_ratio, station_span, STATION_GAP, STATION_GAP_PLS};
 use model::graph::Graph;
 use model::ids::RealItem;
 use model::layout::{Holes, Io, Leg, Port, Segment, Side, Site};
 use model::options::{AvoidStation, StationSlots, StationType};
 
 use crate::avoid::avoid_clash;
+use crate::elevation::spray_guards;
 use crate::power::zone_ew;
 use crate::shared::{keep_free_slot, station_item_cap};
 use crate::sorters::{PosView, SorterPlan};
@@ -45,7 +46,7 @@ pub fn station_groups<'a>(
 ) -> Vec<Vec<GroupItem<'a>>> {
     let cap = station_item_cap(slots);
     // 按真实物品和进出分（JS 的键是 `${真号}${'<' 或 '>'}`，Map 照第一次出现的先后）
-    let mut by_item: IndexMap<(RealItem, bool), Vec<&'a Port>> = IndexMap::new();
+    let mut by_item: IndexMap<(RealItem, bool), Vec<&'a Port>> = IndexMap::default();
     for &p in ports {
         by_item
             .entry((p.item_id.real(), p.kind == Io::In))
@@ -119,7 +120,7 @@ pub struct HoleOpts<'a> {
     pub slots: Option<&'a StationSlots>,
     /// 块外的站（plan/avoid.js），同这张布局的坐标
     pub avoid: Option<&'a [AvoidStation]>,
-    /// 这块自己的站（JS 不写是 'ils'；只在和块外的站比时看）
+    /// 这块自己的站（JS 不写是 'ils'）：两座站要隔多远看它
     pub ty: Option<StationType>,
     /// 不接站的物品（真号，routeOptions.westItems），它们的口不估站（JS 的 west 给了就滤，空数组也滤）
     pub west: Option<&'a [RealItem]>,
@@ -339,6 +340,17 @@ pub fn station_holes_in(sc: &mut HoleScratch, graph: &Graph, l: &HoleView, o: &H
         let y1 = l.segments[s.seg_id.expect("分拣器要有段") as usize].y;
         occ.mark_col(s.col, jsmath::min(e, y1), jsmath::max(e, y1));
     }
+    // 喷涂机空当旁边那几格站身也不能压（同接站的 gapNear）。跨线的块（west 不空）不管这个、两站照星际站的间距隔开（同 JS）
+    let cross = o.west.is_some_and(|w| !w.is_empty());
+    if !cross && l.segments.iter().any(|s| s.spray_gap.is_some()) {
+        let g = spray_guards(l.segments, Some(l.legs), false);
+        for c in g.guard2.iter().chain(&g.guard1) {
+            occ.mark(c[0], c[1]);
+        }
+        for c in &g.guard_z {
+            occ.mark(c[0], c[1]);
+        }
+    }
     // 7×7 全空的左上角，也按位存（行 gy 第 gx 位）：先把 gy 起往下 SIZE 行或起来取反，再把右边 SIZE − 1 列移过来与上。网格外的列当作占着
     let ph = jsmath::max(0.0, gh - SIZE as f64 + 1.0) as usize;
     let free = reset(&mut sc.free, ph * wpr, 0);
@@ -366,7 +378,12 @@ pub fn station_holes_in(sc: &mut HoleScratch, graph: &Graph, l: &HoleView, o: &H
         }
     }
     let mut taken: Vec<Site> = Vec::new();
-    // 两座站至少隔 STATION_GAP 格（东西向按最窄格宽折算），自然也就不重叠
+    // 两座站至少隔 gap 格（东西向按最窄格宽折算），自然也就不重叠；两座都是行星内物流站时近得多（同接站的 stationGap）
+    let gap = if o.ty == Some(StationType::Pls) && !cross {
+        STATION_GAP_PLS
+    } else {
+        STATION_GAP
+    };
     let ew_st = station_ew_ratio(zone_ew(graph, l.pos));
     let outside = match o.avoid {
         Some(a) if !a.is_empty() => Some(avoid_clash(a, o.ty, ew_st)),
@@ -375,7 +392,7 @@ pub fn station_holes_in(sc: &mut HoleScratch, graph: &Graph, l: &HoleView, o: &H
     let clash = |taken: &[Site], x: f64, y: f64| {
         taken
             .iter()
-            .any(|t| station_span(t.x - x, t.y - y, ew_st) < STATION_GAP)
+            .any(|t| station_span(t.x - x, t.y - y, ew_st) < gap)
             || outside.as_ref().is_some_and(|c| c.hits(x, y))
     };
     let (mut bx0, mut by0, mut bx1, mut by1) = (0.0, 0.0, w - 1.0, h - 1.0);

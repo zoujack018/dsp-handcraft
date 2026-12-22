@@ -1,8 +1,8 @@
 //! powerholes.rs（src/plan/layout/powerholes.js）对拍 JS：tools/rust/capture-score.mjs 在 route() 里抓的 powerHoles 的每一次调用
 //! （out/rust-golden/calls/powerholes/：em90ss 600 个排法开挖空位，另有换了 ew、跨线、限宽、覆盖半径、纬度区、竖排、靠左侧站的线）。
 //! 第 0 个参数是第一遍的布局，只记了 powerHoles 读的几项（rows、pos、rowCy、width、height、powerPlan）；返回的空位计划逐位比
+use golden::fast::IndexMap;
 use golden::{Opts, Value};
-use indexmap::IndexMap;
 use model::conv::{Cx, FromV, ToV};
 use model::layout::{HolePlan, Lonely, Pos, PowerPlan};
 use model::options::Opt;

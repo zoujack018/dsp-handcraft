@@ -1,8 +1,8 @@
 //! 搜索状态（src/plan/place.js、typeset.js）：route() 吃的 rows / pads / blocks / streets
 use crate::conv::{Cx, Dict, FromV, Rd, Res, ToV, Wr};
 use crate::record;
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 
 record! {
     /// 块：属于哪组、几台

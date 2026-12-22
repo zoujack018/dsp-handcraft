@@ -1,7 +1,7 @@
 // 每种物品的路线：挂通道（贪心集合覆盖）、定访问顺序和流向、落实成地面段和高架段
 import { BELT_SPEED, LAB_GAP, baseItem, realItem } from '../../gamedata.js';
 import { CH_PITCH, STATION_COLS, TOL, permutations, westEdgeItems, westFreeItems } from './shared.js';
-import { productCap } from '../piling.js';
+import { productCap, itemPileCap } from '../piling.js';
 
 /**
  * 喷增产剂（opt.sprayItems）时给喷涂机留的直带空当：入口（原料）或最后一个生产访问的段尾，在 1 格出入口之外再多留这么多格，
@@ -364,7 +364,8 @@ export function routeItems(c) {
   // （放在哪儿是后处理，plan/addons.js 的 stackPilers），一条带按 plan/piling.js 的 pileCapOf 算（opt.pileModel；整个式子是 piling.js 的 productCap）；关掉时和单条带一样。
   // 集装分拣器放上带的本来就叠 sorterStack 层（route.js 的 DEFAULTS）：大于 1 时按单条带格位 × 层数拆带、不指望集装机
   // （那要一条带好几台集装机，搜索看不见放不放得下）
-  const pileCap = productCap(BELT_SPEED[opt.belt] * 60, opt.stack, opt.sorterStack, opt.pilers, opt.pileModel);
+  const pileAll = productCap(BELT_SPEED[opt.belt] * 60, opt.stack, opt.sorterStack, opt.pilers, opt.pileModel);
+  let pileCap = pileAll; // 正在排的这种物品的（opt.pileItems 里单独定过的不一样）
   // 排物品的顺序：只能走某一个通道的先排，能二选一的后排（让它们去轨道少的那边）；原料入口随时可以多开，最后排
   const flex = (f) => {
     if (f.producer === 'RAW') return 3;
@@ -1914,6 +1915,7 @@ export function routeItems(c) {
       if (flexOf[t] !== k) continue;
       f = items[t];
       isRaw = f.producer === 'RAW';
+      if (opt.pileItems) pileCap = itemPileCap(opt, BELT_SPEED[opt.belt] * 60, realItem(f.itemId), pileAll);
       const westHere = westItems !== null && westItems.has(realItem(f.itemId));
       endsLeft = leftEnds || westHere;
       freeHere = !!opt.freeEnds && !westHere;
@@ -1944,7 +1946,7 @@ export function routeItems(c) {
     }
   }
 
-  Object.assign(c, { beltCap, chains, legs, pileCap, rawCap, segments, sides });
+  Object.assign(c, { beltCap, chains, legs, pileCap: pileAll, rawCap, segments, sides });
   // 各物品都选完通道再换端，免得这五格改变后面物品的选道。原图挖过供电空位时，
   // 第一遍也要照旧，等第二遍还原了相同的空位再动。分轨、接入口、高架、分拣器都还没排。
   if (opt[SPRAY_FLIP] && (!opt.powerHoles || c.holePlan)) flipInput(c, opt[SPRAY_FLIP], westItems);

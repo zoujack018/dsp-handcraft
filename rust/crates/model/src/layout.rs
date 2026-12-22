@@ -3,13 +3,14 @@
 //! R1 positions.js placeBlocks、R2 belts.js routeItems、R3 tracks.js placeTracks、R4 ports.js placePorts、
 //! R5 elevation.js（liftLegs / rampLegs / estimateLegs / roadStats）、R6 score.js scoreLayout。
 //! 这几步都读写 route() 的上下文 c；Rust 里那个上下文直接用这里的类型（Pos、Segment、Leg……），最后拼成 Layout。
-//! 后处理（接站、供电、附件……）加的字段不在这里，碰到会报「不认识的键」。
+//! 后处理（plan/src/finish/）加的字段也在这里，都是可以没有的（搜索不写）；不认识的键照旧报错。
 use crate::conv::{Cx, Dict, Error, FromV, Rd, Res, ToV, Wr};
 use crate::ids::{GroupIdx, ItemKey};
+use crate::options::StationType;
 use crate::state::Block;
 use crate::{record, str_enum};
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 
 /// 格子 [x, y, z]：z 是高架的层（noLift 时有半层）
 pub type Cell = [f64; 3];
@@ -174,8 +175,10 @@ pub struct InLeg {
     /// 侧边总线的列（R4，groupPorts）
     pub bus: Option<f64>,
     pub station: Option<LegStation>,
-    /// 口到站之间的地面格（靠左侧时，R4）
+    /// 口到站之间的地面格（靠左侧时 R4 写；接站以后是整条站线，从站口往外）
     pub stub: Option<Vec<Cell>>,
+    /// 边缘入口往外接出去的几节，最外头的在前（后处理：喷涂机腾地方、伸到图外）
+    pub pre: Option<Vec<Cell>>,
 }
 
 /// 段到段
@@ -199,6 +202,8 @@ pub struct OutLeg {
     pub py: f64,
     pub station: Option<LegStation>,
     pub stub: Option<Vec<Cell>>,
+    /// 出口往外多接的几节，最外头的在后（后处理：伸到图外）
+    pub post: Option<Vec<Cell>>,
 }
 
 /// 高架段的种类（JS 里是 kind 字段，字段随种类不同）
@@ -290,6 +295,48 @@ impl Leg {
             LegKind::Link(_) => None,
         }
     }
+    pub fn station(&self) -> Option<&LegStation> {
+        match &self.kind {
+            LegKind::In(l) => l.station.as_ref(),
+            LegKind::Out(l) => l.station.as_ref(),
+            LegKind::Link(_) => None,
+        }
+    }
+    pub fn gap(&self) -> Option<u32> {
+        match &self.kind {
+            LegKind::Out(l) => l.gap,
+            _ => None,
+        }
+    }
+    /// 接站写的四样（JS 的 `l.station = …; l.stub = …; l.direct = …`）：段到段的高架没有
+    pub fn set_station(&mut self, station: Option<LegStation>) {
+        match &mut self.kind {
+            LegKind::In(l) => l.station = station,
+            LegKind::Out(l) => l.station = station,
+            LegKind::Link(_) => panic!("段到段的高架不接站"),
+        }
+    }
+    pub fn set_stub(&mut self, stub: Option<Vec<Cell>>) {
+        match &mut self.kind {
+            LegKind::In(l) => l.stub = stub,
+            LegKind::Out(l) => l.stub = stub,
+            LegKind::Link(_) => panic!("段到段的高架不接站"),
+        }
+    }
+    pub fn stub_mut(&mut self) -> Option<&mut Vec<Cell>> {
+        match &mut self.kind {
+            LegKind::In(l) => l.stub.as_mut(),
+            LegKind::Out(l) => l.stub.as_mut(),
+            LegKind::Link(_) => None,
+        }
+    }
+    pub fn set_direct(&mut self, direct: Option<bool>) {
+        match &mut self.kind {
+            LegKind::In(l) => l.direct = direct,
+            LegKind::Out(l) => l.direct = direct,
+            LegKind::Link(_) => panic!("段到段的高架没有 direct"),
+        }
+    }
 }
 
 impl FromV for Leg {
@@ -307,6 +354,7 @@ impl FromV for Leg {
                 bus: r.opt("bus")?,
                 station: r.opt("station")?,
                 stub: r.opt("stub")?,
+                pre: r.opt("pre")?,
             }),
             "link" => LegKind::Link(LinkLeg {
                 from: r.req("from")?,
@@ -322,6 +370,7 @@ impl FromV for Leg {
                 py: r.req("py")?,
                 station: r.opt("station")?,
                 stub: r.opt("stub")?,
+                post: r.opt("post")?,
             }),
             k => {
                 return Err(Error::new(format!(
@@ -389,6 +438,7 @@ impl ToV for Leg {
                 if l.station.is_some() {
                     w.opt("direct", &l.direct);
                 }
+                w.opt("pre", &l.pre);
             }
             LegKind::Link(l) => {
                 w.req("to", &l.to);
@@ -405,6 +455,7 @@ impl ToV for Leg {
                 if l.station.is_some() {
                     w.opt("direct", &l.direct);
                 }
+                w.opt("post", &l.post);
             }
         }
         w.req("shadow", &self.shadow);
@@ -423,15 +474,17 @@ record! {
         x: f64 = req "x",
         y: f64 = req "y",
         rate: f64 = req "rate",
-        /// 哪段高架
-        leg: u32 = req "leg",
-        direct: bool = req "direct",
+        /// 哪段高架（后处理加的增产剂口没有）
+        leg: Option<u32> = opt "leg",
+        direct: Option<bool> = opt "direct",
         /// 侧边总线的口（只写 true；legs 上的 bus 是列号）
         bus: Option<bool> = opt "bus",
         seam: Option<bool> = opt "seam",
         /// 靠左侧时：第几个站、哪个槽
         station: Option<u32> = opt "station",
         slot: Option<u32> = opt "slot",
+        /// 后处理加的增产剂口（只写 true）
+        spray: Option<bool> = opt "spray",
     }
 }
 
@@ -504,16 +557,79 @@ record! {
     }
 }
 
-record! {
-    /// 一条罚分（route.js 的 addPenalty）。先后算数：提前拒绝的下限是同序的部分和，hot 按它
-    pub struct Penalty {
-        kind: PenaltyKind = req "kind",
-        amount: f64 = req "amount",
-        msg: String = req "msg",
-        bids: Option<Vec<String>> = nul "bids",
-        item: Option<ItemKey> = nul "item",
-        leg: Option<u32> = nul "leg",
-        ch: Option<u32> = nul "ch",
+/// 一条罚分（route.js 的 addPenalty）。先后算数：提前拒绝的下限是同序的部分和，hot 按它
+#[derive(Clone, Debug, PartialEq)]
+pub struct Penalty {
+    pub kind: PenaltyKind,
+    pub amount: f64,
+    pub msg: String,
+    pub bids: Option<Vec<String>>,
+    pub item: Option<ItemKey>,
+    pub leg: Option<u32>,
+    pub ch: Option<u32>,
+    /// 后处理加的（finishOne / finishTail）：JS 只写 kind、amount、msg 三个键
+    pub bare: bool,
+}
+
+impl Penalty {
+    /// 后处理加的一条：amount 0，只有说明
+    pub fn finish(kind: PenaltyKind, msg: String) -> Self {
+        Penalty {
+            kind,
+            amount: 0.0,
+            msg,
+            bids: None,
+            item: None,
+            leg: None,
+            ch: None,
+            bare: true,
+        }
+    }
+}
+
+impl FromV for Penalty {
+    fn from_v(v: &Value, cx: &Cx) -> Res<Self> {
+        let mut r = Rd::new(v, cx, "Penalty")?;
+        let kind = r.req("kind")?;
+        let amount = r.req("amount")?;
+        let msg = r.req("msg")?;
+        let bids: Option<Option<Vec<String>>> = r.opt_nul("bids")?;
+        let bare = bids.is_none();
+        let out = if bare {
+            Penalty {
+                amount,
+                ..Penalty::finish(kind, msg)
+            }
+        } else {
+            Penalty {
+                kind,
+                amount,
+                msg,
+                bids: bids.flatten(),
+                item: r.nul("item")?,
+                leg: r.nul("leg")?,
+                ch: r.nul("ch")?,
+                bare,
+            }
+        };
+        r.end()?;
+        Ok(out)
+    }
+}
+
+impl ToV for Penalty {
+    fn to_v(&self, cx: &Cx) -> Value {
+        let mut w = Wr::new(cx);
+        w.req("kind", &self.kind);
+        w.req("amount", &self.amount);
+        w.req("msg", &self.msg);
+        if !self.bare {
+            w.nul("bids", &self.bids);
+            w.nul("item", &self.item);
+            w.nul("leg", &self.leg);
+            w.nul("ch", &self.ch);
+        }
+        w.done()
     }
 }
 
@@ -579,10 +695,14 @@ record! {
 record! {
     pub struct StationPort {
         slot: u32 = req "slot",
-        leg: u32 = req "leg",
+        /// 接哪段高架（增产剂、翘曲器的口没有）
+        leg: Option<u32> = opt "leg",
         item_id: ItemKey = req "itemId",
         /// 站往外送是 out
         dir: Io = req "dir",
+        /// 增产剂的口、共享翘曲器的口（只写 true）
+        spray: Option<bool> = opt "spray",
+        warper: Option<bool> = opt "warper",
     }
 }
 
@@ -594,6 +714,8 @@ record! {
         items: Vec<StationItem> = req "items",
         ports: Vec<StationPort> = req "ports",
         stack: f64 = req "stack",
+        /// 替增产剂带留的站口（接站时记）
+        pro_slot: Option<u32> = opt "proSlot",
     }
 }
 
@@ -665,6 +787,135 @@ record! {
     }
 }
 
+// ---------- 后处理加的（plan/src/finish/） ----------
+
+record! {
+    /// 先选好的一组供电设施位（powerReserve）
+    pub struct PowerReserve {
+        kind: String = req "type",
+        /// 重走时记的没有这个键
+        item_id: Option<u32> = opt "itemId",
+        nodes: Vec<Site> = req "nodes",
+    }
+}
+
+record! {
+    pub struct PowerOptionsUsed {
+        row_gaps: bool = req "rowGaps",
+    }
+}
+
+record! {
+    /// 放好的供电（power.js 的 placePower、fitPlacement）
+    pub struct Power {
+        options: PowerOptionsUsed = req "options",
+        kind: String = req "type",
+        name: String = req "name",
+        item_id: u32 = req "itemId",
+        model: f64 = req "model",
+        size: f64 = req "size",
+        cover: f64 = req "cover",
+        link: f64 = req "link",
+        /// 东西向、南北向一格是赤道一格的几倍（都是 1 时没有）
+        ew_scale: Option<[f64; 2]> = opt "ewScale",
+        /// 设施中心（往左、往下加地时可以是负的）
+        nodes: Vec<Site> = req "nodes",
+        extend: Ext = req "extend",
+        uncovered: f64 = req "uncovered",
+        warnings: Vec<String> = req "warnings",
+    }
+}
+
+record! {
+    /// 自动集装机：第几条链、在哪、朝哪
+    pub struct Piler {
+        chain: u32 = req "chain",
+        x: f64 = req "x",
+        y: f64 = req "y",
+        dx: f64 = req "dx",
+        dy: f64 = req "dy",
+        item_id: ItemKey = req "itemId",
+    }
+}
+
+record! {
+    /// 喷涂机：第几条链、在哪（z 是带的层）、取料那一格
+    pub struct Coater {
+        chain: u32 = req "chain",
+        x: f64 = req "x",
+        y: f64 = req "y",
+        z: f64 = req "z",
+        ix: f64 = req "ix",
+        iy: f64 = req "iy",
+        item_id: ItemKey = req "itemId",
+    }
+}
+
+record! {
+    /// 增产剂带。从站来的有 station，从图外来的有 edge（最外头那一格）
+    pub struct ProLine {
+        cells: Vec<Cell> = req "cells",
+        station: Option<LegStation> = nul "station",
+        item_id: u32 = req "itemId",
+        rate: f64 = req "rate",
+        edge: Option<[f64; 2]> = nul "edge",
+    }
+}
+
+record! {
+    /// 共享翘曲器的带（跨线拼完才有）
+    pub struct WarperLink {
+        from: LegStation = req "from",
+        to: LegStation = req "to",
+        cells: Vec<Cell> = req "cells",
+    }
+}
+
+record! {
+    /// 利用率（metrics/space.js、delivered.js；后一种多两样）
+    pub struct Space {
+        edge_cost: Option<f64> = opt "edgeCost",
+        space: f64 = req "space",
+        ex_belt: Option<f64> = opt "exBelt",
+        factory: f64 = req "factory",
+        rows: f64 = req "rows",
+        used_cells: f64 = req "usedCells",
+        factory_cells: f64 = req "factoryCells",
+        area: f64 = req "area",
+    }
+}
+
+record! {
+    /// 伸到图外以后的面积和带数（只有省带的方案要）
+    pub struct Delivery {
+        area: f64 = req "area",
+        belts: f64 = req "belts",
+    }
+}
+
+record! {
+    /// 重走的账（reroute.js 的 L.reroute）。几个用时在 Rust 里记 0
+    pub struct RerouteStats {
+        nets: f64 = req "nets",
+        passes: f64 = req "passes",
+        kept: f64 = req "kept",
+        switched: f64 = req "switched",
+        flipped: f64 = req "flipped",
+        self_fix: f64 = req "selfFix",
+        pops: f64 = req "pops",
+        map_pops: f64 = req "mapPops",
+        map_ms: f64 = req "mapMs",
+        pow_ms: f64 = req "powMs",
+        setup_ms: f64 = req "setupMs",
+        pass_ms: f64 = req "passMs",
+        meets: Option<Vec<f64>> = nul "meets",
+        reverted: f64 = req "reverted",
+        gated: Option<f64> = opt "gated",
+        repair_ms: f64 = req "repairMs",
+        ms: f64 = req "ms",
+    }
+}
+
 record! {
     /// route() 排完的布局（score.js 结尾的 result）。rows、pads、blocks 在 JS 里就是搜索状态的那几个对象
     pub struct Layout {
@@ -730,6 +981,38 @@ record! {
         lab_gaps: Option<Vec<LabGap>> = opt "labGaps",
         /// route.js 在 noLift 时加（只写 true）
         no_lift: Option<bool> = opt "noLift",
+        /// 跨线图的一块：哪几行离线远了（近了）放回原来的间距（route.js 的 looseRows），没放开过的没有这个键
+        loose: Option<Vec<bool>> = opt "loose",
+        /// 另切过分带的带着切点（lane-cuts.js；后处理不读，原样留着）
+        lane_repair: Option<Value> = opt "laneRepair",
+        // 下面是后处理加的（都可以没有）
+        station_type: Option<StationType> = opt "stationType",
+        /// 站接在边缘时是 'edge'
+        station_mode: Option<String> = opt "stationMode",
+        attach_kept: Option<f64> = opt "attachKept",
+        /// 先选好的供电设施位，放供电时用掉、删掉
+        power_reserve: Option<PowerReserve> = opt "powerReserve",
+        /// 高架落地省了几节
+        grounded_belts: Option<f64> = opt "groundedBelts",
+        warper_notes: Option<Vec<String>> = opt "warperNotes",
+        warper_links: Option<Vec<WarperLink>> = opt "warperLinks",
+        pilers: Option<Vec<Piler>> = opt "pilers",
+        coaters: Option<Vec<Coater>> = opt "coaters",
+        pro_lines: Option<Vec<ProLine>> = opt "proLines",
+        addon_notes: Option<Vec<String>> = opt "addonNotes",
+        /// 几条带没喷上
+        spray_missed: Option<f64> = opt "sprayMissed",
+        /// 集装机放不下时的说明
+        stack_short: Option<String> = opt "stackShort",
+        reroute: Option<RerouteStats> = opt "reroute",
+        power: Option<Power> = opt "power",
+        /// 布局坐标加上它是出蓝图的坐标（往左、往下加了地）
+        origin: Option<Site> = opt "origin",
+        /// 伸到图外四边各加了几格
+        ports_out: Option<Ext> = opt "portsOut",
+        delivery: Option<Delivery> = opt "delivery",
+        space: Option<Space> = opt "space",
+        final_cost: Option<f64> = opt "finalCost",
     }
 }
 

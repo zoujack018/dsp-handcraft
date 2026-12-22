@@ -278,6 +278,11 @@ export function fromStr(str, { raw = false } = {}) {
   if (str[p2] !== '"') throw Error('Checksum not found');
   if (checksum(str.substring(0, p2)) !== str.substring(p2 + 1)) throw Error('Checksum mismatch');
   const decoded = pako.ungzip(bytesOf(atob(str.substring(p1 + 1, p2))));
+  return readData(header, decoded, raw);
+}
+
+/** 解压后的整段建筑数据读成蓝图 */
+function readData(header, decoded, raw) {
   const r = new Cursor(new DataView(decoded.buffer));
   const meta = {
     version: r.getInt32(),
@@ -309,6 +314,12 @@ function encode(bp, size, write, paramsOf) {
   let text = `${START}0,${bp.header.layout},`;
   for (const i of bp.header.icons) text += `${i},`;
   text += `0,${localTicks(new Date(bp.header.time))},${bp.header.gameVersion},${encodeURIComponent(bp.header.shortDesc)},${encodeURIComponent(bp.header.desc)}"`;
+  text += btoa(stringOf(pako.gzip(dataOf(bp, size, write, paramsOf))));
+  return `${text}"${checksum(text)}`;
+}
+
+/** 蓝图字符串里压缩之前的那一段 */
+function dataOf(bp, size, write, paramsOf) {
   // 字节数：头 28、区域个数 1、每个区域 14、建筑个数 4，每座 81 加 size、参数
   let bytes = 28 + 1 + 14 * bp.areas.length + 4 + 81 * bp.buildings.length;
   for (const b of bp.buildings) {
@@ -328,8 +339,16 @@ function encode(bp, size, write, paramsOf) {
   for (const a of bp.areas) writeArea(w, a);
   w.setInt32(bp.buildings.length);
   for (const b of bp.buildings) write(w, b);
-  text += btoa(stringOf(pako.gzip(data)));
-  return `${text}"${checksum(text)}`;
+  return data;
+}
+
+/** 同 fromStr(toStr(bp))，建筑数据照样写成字节再读回来（坐标的取舍一样），只省掉压缩、校验码这一来一回。头照原样 */
+export const reread = (bp) => readData(bp.header, dataOf(bp, (b) => contentSize(b), writeBuilding, getParamParser), false);
+/** 字符串解开来的建筑数据和 bp 写成的字节是不是一样 */
+export function holds(str, bp) {
+  const a = fromStr(str, { raw: true }).raw;
+  const b = dataOf(bp, (x) => contentSize(x), writeBuilding, getParamParser);
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 export const toStr = (bp) => encode(bp, (b) => contentSize(b), writeBuilding, getParamParser);

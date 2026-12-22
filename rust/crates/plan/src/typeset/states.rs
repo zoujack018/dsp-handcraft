@@ -116,7 +116,14 @@ impl TsCtx<'_> {
         let spectral = self.expand(&self.spectral_order());
         let mut reversed = spectral.clone();
         reversed.reverse();
-        let layered = self.expand(&layered_order(self.graph));
+        // 线南的块从挨着线的那行往下断行，队也从那头排起：原料照旧在下边
+        let order = |mut seq: Vec<u32>| {
+            if self.south() {
+                seq.reverse();
+            }
+            seq
+        };
+        let layered = order(self.expand(&layered_order(self.graph)));
         let seqs = [spectral, reversed, layered];
         let mut widths: Vec<f64> = Vec::new();
         // 行数最多试到 12，大线再往上加到「3:1 时大约几行」+ 4
@@ -163,7 +170,8 @@ impl TsCtx<'_> {
         }
         // 二维谱排序：每种行宽按它大约排几行切带
         for &w in &widths {
-            let seq = self.expand(&self.spectral_snake(jsmath::max(1.0, jsmath::round(total / w))));
+            let snake = self.spectral_snake(jsmath::max(1.0, jsmath::round(total / w)));
+            let seq = order(self.expand(&snake));
             states.push(bare(self.state(seq, w, None, None, None)));
         }
         // 电力感应塔时每个初始解再多一份「没有自带空列的组全开供电缝」

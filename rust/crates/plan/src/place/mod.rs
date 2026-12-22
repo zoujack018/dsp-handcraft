@@ -35,7 +35,7 @@ pub use io::{CandsOut, Concluded, Kept, Rank, RoundOut, SearchOptions, Skeleton}
 pub use moves::{move_mix, neighbor, neighbor_rows, Move, MOVE_MIX_DEFAULT};
 pub use search::{
     adopt_cands, cached_rank, eval_cands, merge_rounds, optimize, precompute, rank_cands,
-    search_rounds, SearchCache,
+    search_rounds, SearchCache, Snapshot,
 };
 pub use stats::{InitWork, MoveCell, MoveStats, RoundWork, SearchWork};
 
@@ -110,6 +110,8 @@ pub struct Ctl<'a> {
     pub now_ms: Option<&'a dyn Fn() -> f64>,
     /// 每一步记一条（不给就不记）
     pub trace: Option<&'a mut dyn FnMut(&Trace<'_>)>,
+    /// 实时预览：每隔 options.snapshotMs 报一次（不给就不报；要有钟）
+    pub snap: Option<&'a mut dyn FnMut(&Snapshot<'_>)>,
 }
 
 /// 线程池里的一份搜索活（JS 的 tasks.js 的 runTask，kind 'search'、'cands'）：task 是 JS 的样子

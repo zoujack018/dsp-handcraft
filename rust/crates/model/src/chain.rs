@@ -1,6 +1,4 @@
 //! chainTiles（src/model/layout.js）：一种物品的整条带按流向列出每一格 [x, y, z]，劈开的段里死胡同那一半单独成链（extra）。
-//! 后处理才加的 leg.pre（边缘入口往外接出去的几节）、leg.post（出口往外多接的一节）model 的 Leg 还没有，这里也不看：
-//! route() 出的布局里没有这两个键，移后处理时补。
 use crate::layout::{Cell, Chain, Cont, LabGap, Layout, Leg, LegKind, LegStation, Part, Segment};
 use crate::record;
 
@@ -70,6 +68,9 @@ pub fn chain_tiles(
                             main.extend_from_slice(stub);
                             in_station = k.station.clone();
                         }
+                        if let Some(pre) = &k.pre {
+                            main.extend_from_slice(pre);
+                        }
                         if k.direct != Some(true) && l.seam.is_none() {
                             main.push([k.edge, k.py, 0.0]);
                         }
@@ -80,6 +81,9 @@ pub fn chain_tiles(
                         main.extend_from_slice(&l.cells);
                         if k.direct != Some(true) && l.seam.is_none() {
                             main.push([k.edge, k.py, 0.0]);
+                        }
+                        if let Some(post) = &k.post {
+                            main.extend_from_slice(post);
                         }
                         if let Some(stub) = &k.stub {
                             main.extend(stub.iter().rev().copied());

@@ -174,6 +174,7 @@ function probe(start, startDir, ec, ex, ey, ez, lastDir, W, H, maxLevel, G, ig, 
         at = 0;
         if (below >= B) {
           verdict = 1;
+          stepsOut = true;
           break;
         }
         if (F >= cutF) {
@@ -365,6 +366,9 @@ export function midCosts(G, e, row, along, forward, targets, limit, D) {
 
 /** 哪些终点（连同走进去的方向、网格大小）A* 已经耗完过预算：再找它们时先预判（只影响速度） */
 const spent = new Set();
+/** 上一次 pathfind 没找到，是搜到步数上限停的、或者找到的路压到自己（也许有路），不是搜遍了真的没有 */
+let stepsOut = false;
+export const ranOutOfSteps = () => stepsOut;
 const spentKey = (end, endDir, W, H, maxLevel) => `${end[0]},${end[1]},${end[2]},${endDir},${W},${H},${maxLevel}`;
 
 const POCKET = 64;
@@ -728,6 +732,7 @@ function pathfind0(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
     // 预算耗完了：记下这个终点
     if (spent.size >= 4096) spent.clear();
     spent.add(sk);
+    stepsOut = true;
   }
   return result;
 }
@@ -938,7 +943,8 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
   const Ht = table.D;
   const hs0 = extendHeur(table, sz0 * plane + sy0 * W + sx0);
   if (hs0 === HINF) return null;
-  if (hs0 * HK >= cut + 1e-6) return CUT;
+  const f0 = hs0 * HK + TURN * minTurns(startDir, ex - sx0, ey - sy0);
+  if (f0 >= cut + 1e-6) return CUT;
   ensure(plane * (maxLevel + 1) * 10);
   const DP = dpA;
   {
@@ -963,7 +969,7 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
   DP[2 * from + 1] = -1;
   T[nt++] = from;
   HI[0] = (((sy0 * W + sx0) << zb) | sz0) << 4 | (startDir << 1);
-  FG[0] = hs0 * HK;
+  FG[0] = f0;
   FG[1] = 0;
   n = 1;
   FG[2] = Infinity;
@@ -1069,7 +1075,8 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
       }
       DP[2 * i] = g;
       DP[2 * i + 1] = qh;
-      const f = g + hn * HK;
+      const ny = Math.floor(nc2 / W);
+      const f = g + (hn * HK + TURN * minTurns(nd, ex - (nc2 - ny * W), ey - ny));
       if (n + 1 === hcap) {
         const grow = (a, A) => {
           const b2 = new A(a.length * 2);
@@ -1102,6 +1109,7 @@ function pathfindH(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, e
     const sk = spentKey(end, endDir, W, H, maxLevel);
     if (spent.size >= 4096) spent.clear();
     spent.add(sk);
+    stepsOut = true;
   }
   return result;
 }
@@ -1120,17 +1128,20 @@ function portDir(p, leg) {
  */
 export function pathfind(start, end, O, W, H, maxLevel, startDir = 4, ignore = null, endDir = 4, cut = Infinity, pre = false) {
   WORK.pathfind++;
+  stepsOut = false;
   const avoid = new Set();
   // 接站开了 heur（attachStations 的 heur，默认关）、寻路用的正是这一组的网格：换成看得见障碍的启发值（pathfindH）
   const find = heurCtx !== null && O.grid === heurCtx.grid ? pathfindH : pathfind0;
   for (let k = 0; k < 4; k++) {
     const r = find(start, end, O, W, H, maxLevel, startDir, ignore, endDir, avoid, cut, pre);
+    if (!r && k) stepsOut = true;
     if (!r || r === CUT) return r;
     const seen = new Set();
     const dup = r.cells.map((c) => cell(...c)).filter((c) => (seen.has(c) ? true : (seen.add(c), false)));
     if (!dup.length) return r;
     for (const c of dup) avoid.add(c);
   }
+  stepsOut = true;
   return null;
 }
 
@@ -1219,7 +1230,7 @@ function stationFits(L, cells, W, H) {
   };
 }
 
-function stationGroups(L, slots = null, west = null) {
+function stationGroups(L, slots, west, axis) {
   const cap = stationItemCap(slots); // 每座最多 5 种；增产剂、翘曲器的空格整张留够（keepFreeSlot）
   // 按真实物品和进出分：送出去的（成品、副产物）设为供应，产线要用的设为需求。副产物和产线自己要用的同种物品（比如氢）
   // 各占一格、放在两座站（下面装站时同种物品不进同一座，game-rules 第 37 条）
@@ -1236,7 +1247,6 @@ function stationGroups(L, slots = null, west = null) {
     for (let i = 0; i < ports.length; i += 12) out.push({ itemId, role, ports: ports.slice(i, i + 12) });
     return out;
   }).sort((a, b) => {
-    const axis = L.width >= L.height ? 'x' : 'y';
     const mean = (it) => it.ports.reduce((n, p) => n + p[axis], 0) / it.ports.length;
     return mean(a) - mean(b) || b.ports.length - a.ports.length;
   });
@@ -1280,6 +1290,8 @@ function splitGroup(group) {
  * 但代价相等的路可能挑另一条，原来耗完出堆预算没找到的路可能找到，所以结果偶尔和关着不同
  * avoid：块外的物流站（plan/avoid.js，[{ x, y, type }]，source 的坐标），选站位时当成已经放了的站
  * west：不接站的物品（真实编号的数组，routeOptions.westItems：跨线蓝图块间的物品，拼的时候 plan/crossline.js 的 westPorts 接到块的西边），这些口原样留着
+ * 布局带着搜索估的站位（holes.sites）时先照它接（est）：接前面的站时替后面的站留着估的那块地方，站线不从那儿穿；估在左边、下边外面的也放得下。
+ * 照估的接不上，再不看估的位置接一次（和没有估的站位时一步不差）。要诊断信息时、跨线的块（west 不空）不照估的接
  */
 const PRO_OPEN = 200; // 留给增产剂带的站口：从口外走得到这么多格才算走得出去
 let proKept = false; // 这一次接站有没有替增产剂带留过口（attachStations 看）
@@ -1288,6 +1300,11 @@ export function attachStations(source, opts = {}) {
   budgetCap = ATTACH_BUDGET;
   try {
     proKept = false;
+    if (source.holes?.sites?.length && !opts.diagnostics && !opts.west?.length) {
+      const est = attachStations0(source, { ...opts, est: source.holes.sites, split: false, fail: null });
+      if (est) return est;
+      proKept = false;
+    }
     const got = attachStations0(source, opts);
     // 替增产剂带留了口、后面有一组接不上：不留口从头再接（和没有留口这回事时一步不差）
     return got || !proKept ? got : attachStations0(source, { ...opts, noPro: true });
@@ -1296,7 +1313,7 @@ export function attachStations(source, opts = {}) {
     heurCtx = null;
   }
 }
-function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null, noPro = false, heur = false, avoid = null, west = null } = {}) {
+function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, maxHeight = null, maxLevel = 6, siteLimit = 10, diagnostics = null, reserve = [], reserveItem = null, slots = null, split = false, keep = 0, fail = null, noPro = false, heur = false, avoid = null, west = null, est = null } = {}) {
   // 要诊断信息时每个站位都接到底（哪个口接不上都记下来）；不要时，注定比已有最好站位贵的站位中途就放弃（见下）
   const prune = !diagnostics;
   const L = structuredClone(source);
@@ -1305,15 +1322,24 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   let shiftX = 1;
   for (const sg of L.segments) shiftX = Math.max(shiftX, -sg.a, -sg.b);
   for (const p of L.ports) shiftX = Math.max(shiftX, -p.x);
-  translateLayout(L, shiftX, 1);
+  // 估的站位（est）有伸到左边、下边外面的：那边多空出 padX 列、padY 行放得下它。没用上的不算面积，最后裁掉
+  let padX = 0;
+  let padY = 0;
+  for (const q of est ?? []) {
+    padX = Math.max(padX, 4 - q.x - shiftX);
+    padY = Math.max(padY, 3 - q.y);
+  }
+  shiftX += padX;
+  const shiftY = 1 + padY;
+  translateLayout(L, shiftX, shiftY);
   L.width += 1 + shiftX;
-  L.height += 2;
-  L.area = L.width * L.height;
+  L.height += 1 + shiftY;
+  L.area = (L.width - padX) * (L.height - padY);
   const O = obstacles(L);
   // 预留的格子（比如先按紧凑布局选好的电力塔位置）：站和接线都不占
-  for (const [x, y] of reserve) O.solid.add(key(x + shiftX, y + 1));
+  for (const [x, y] of reserve) O.solid.add(key(x + shiftX, y + shiftY));
   // 块外的站（plan/avoid.js）：跟着平移，选站位时当成已经放了的站
-  const outside = avoid?.length ? avoidClash(avoid.map((p) => ({ ...p, x: p.x + shiftX, y: p.y + 1 })), type, stationEwRatio(zoneEw(L))) : null;
+  const outside = avoid?.length ? avoidClash(avoid.map((p) => ({ ...p, x: p.x + shiftX, y: p.y + shiftY })), type, stationEwRatio(zoneEw(L))) : null;
   // 挡站身的整数格（solid、ground、projection、gapNear）：之后每放一座站，站身和接线的格子也接着记进来（和那几个集合同步）
   const fitCells = [];
   for (const set of [O.solid, O.ground, O.projection, O.gapNear]) if (set) intCells(set, fitCells);
@@ -1321,7 +1347,8 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   L.stationType = type;
   const gap = stationGap(type);
   const capSlots = { ...(slots ?? {}), cap: slots?.cap ?? stationSlots(type) };
-  const groups = stationGroups(L, capSlots, west);
+  const long = est ? source : L; // 照估的接时分组要和估的一样（holes.js 按没留边的布局分）
+  const groups = stationGroups(L, capSlots, west, long.width >= long.height ? 'x' : 'y');
   const itemCap = stationItemCap(capSlots);
   // 同级成品进站的格不能再出料（第 37 条）。别的站也没有空格时，照 keepFreeSlot 挪一种另开一座。
   const selfSpray = slots?.proItem && groups.some((g) => g.some((it) => it.itemId === slots.proItem && it.role === 'supply'));
@@ -1383,15 +1410,15 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
   // 六个方向漫出去不到 POCKET 格就走完了——哪条站线也进不来。寻路只比这样漫更受限，站身和站线只会多挡，
   // 所以有这样的口这一次、下一次都接不上，不用把别的组接完、把站位都试过才知道
   {
-    const Wd = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2, L.width + 10)) : L.width + 10;
-    const Hd = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2, L.height + 10)) : L.height + 10;
+    const Wd = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2 + padX, L.width + 10)) : L.width + 10;
+    const Hd = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2 + padY, L.height + 10)) : L.height + 10;
     const open = new Set([...keepOf.values()].flat()); // 当空的带子格
     for (const p of L.ports) {
       const leg = L.legs[p.leg];
       for (const q of leg.cells ?? []) open.add(cell(...q));
       if (!leg.direct && leg.gap == null) open.add(cell(leg.edge, leg.py, 0));
     }
-    const reserved = new Set(reserve.map(([x, y]) => key(x + shiftX, y + 1)));
+    const reserved = new Set(reserve.map(([x, y]) => key(x + shiftX, y + shiftY)));
     const blocked = (x, y, z) => {
       const k2 = key(x, y);
       if (O.solid.has(k2) && !reserved.has(k2)) return true;
@@ -1431,6 +1458,8 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       if (ends.every(([x, y]) => pocket(x, y))) return null;
     }
   }
+  /** 站心放在 (x, y) 以后的外框面积（左边、下边空着没用上的 padX 列、padY 行不算） */
+  const areaWith = (x, y) => (Math.max(L.width, x + 4) - Math.min(padX, x - 3)) * (Math.max(L.height, y + 4) - Math.min(padY, y - 3));
   for (let gi = 0; gi < groups.length; gi++) {
     const group = groups[gi];
     const ports = group.flatMap((it) => it.ports);
@@ -1438,23 +1467,40 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     // 增产剂小线可能只有一台工厂，第二座站得找出两站间距那么远。
     const ewSt = stationEwRatio(zoneEw(L)); // 两站东西向按哪个格宽折算
     const extra = splitPro && gi === 1 ? Math.ceil(gap / ewSt) : 10;
-    const W = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2, L.width + extra)) : L.width + extra;
-    const H = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2, L.height + extra)) : L.height + extra;
-    const fits = stationFits(L, fitCells, W, H);
+    let W, H;
+    const room = (n) => {
+      W = maxWidth ? Math.max(L.width, Math.min(maxWidth + 2 + padX, L.width + n)) : L.width + n;
+      H = maxHeight ? Math.max(L.height, Math.min(maxHeight + 2 + padY, L.height + n)) : L.height + n;
+    };
     const ewX = stationEwX(zoneEw(L) ?? 1); // 配电站离站东西向（按纬度区排时那区更窄就多让，gamedata.js 的 stationEwX）
+    // 照估的站位接：估的个数对得上时，这一组估的那个（mine）也试，later 是还没接的几组的（离它们太近的站位不要，站身那 7×7 站线不走）
+    const at = est?.length === groups.length ? est.map((q) => ({ x: q.x + shiftX, y: q.y + shiftY })) : null;
+    const later = at ? at.slice(gi + 1) : [];
     const sites = [];
-    for (let x = 3; x + 3 < W; x++) for (let y = 3; y + 3 < H; y++) {
-      if (maxWidth && Math.max(L.width - 2, x + 3) - Math.min(1, x - 3) + 1 > maxWidth) continue;
-      if (maxHeight && Math.max(L.height - 2, y + 3) - Math.min(1, y - 3) + 1 > maxHeight) continue;
-      if (!fits(x, y)) continue;
-      // 预留的是卫星配电站时，它的格子不进站身外那 1 格碰撞圈（电力感应塔可以贴着站身）
-      if (reserveItem === 2212 && reserve.some(([rx, ry]) => (Math.abs(rx + shiftX - x) <= STATION_CLEAR && Math.abs(ry + 1 - y) <= STATION_CLEAR) || (Math.abs(rx + shiftX - x) <= ewX && Math.abs(ry + 1 - y) <= STATION_EW.y))) continue;
-      if (L.stations.some((st) => stationSpan(st.x - x, st.y - y, ewSt) < gap)) continue; // 游戏要求两站隔开（东西向按最窄格宽折算，gamedata.js）
-      if (outside !== null && outside(x, y)) continue;
-      const area = Math.max(L.width, x + 4) * Math.max(L.height, y + 4);
-      // 候选站位按到原来段头的距离排（按近的那头排的话，离边远、撑大外框的站位会挤进前几名）
-      const distance = ports.reduce((n, p) => n + Math.abs(p.x - x) + Math.abs(p.y - y), 0);
-      sites.push({ x, y, score: (area - L.area) * 2 + distance });
+    const scan = () => {
+      const fits = stationFits(L, fitCells, W, H);
+      for (let x = 3; x + 3 < W; x++) for (let y = 3; y + 3 < H; y++) {
+        if (maxWidth && Math.max(L.width - 2, x + 3) - Math.min(padX + 1, x - 3) + 1 > maxWidth) continue;
+        if (maxHeight && Math.max(L.height - 2, y + 3) - Math.min(padY + 1, y - 3) + 1 > maxHeight) continue;
+        if (!fits(x, y)) continue;
+        // 预留的是卫星配电站时，它的格子不进站身外那 1 格碰撞圈（电力感应塔可以贴着站身）
+        if (reserveItem === 2212 && reserve.some(([rx, ry]) => (Math.abs(rx + shiftX - x) <= STATION_CLEAR && Math.abs(ry + shiftY - y) <= STATION_CLEAR) || (Math.abs(rx + shiftX - x) <= ewX && Math.abs(ry + shiftY - y) <= STATION_EW.y))) continue;
+        if (L.stations.some((st) => stationSpan(st.x - x, st.y - y, ewSt) < gap)) continue; // 游戏要求两站隔开（东西向按最窄格宽折算，gamedata.js）
+        if (outside !== null && outside(x, y)) continue;
+        if (later.some((q) => stationSpan(q.x - x, q.y - y, ewSt) < gap)) continue;
+        const area = areaWith(x, y);
+        // 候选站位按到原来段头的距离排（按近的那头排的话，离边远、撑大外框的站位会挤进前几名）
+        const distance = ports.reduce((n, p) => n + Math.abs(p.x - x) + Math.abs(p.y - y), 0);
+        sites.push({ x, y, score: (area - L.area) * 2 + distance });
+      }
+    };
+    room(extra);
+    scan();
+    // 一处都放不下：产线比两站要隔开的距离小得多，得往外看到那么远
+    const far = Math.ceil(gap / ewSt);
+    if (!sites.length && far > extra) {
+      room(far);
+      scan();
     }
     sites.sort((a, b) => a.score - b.score);
     // 邻近坐标的失败通常同源；保留分散的候选站位。
@@ -1463,8 +1509,11 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       if (candidates.every((p) => Math.abs(p.x - s.x) + Math.abs(p.y - s.y) >= 3)) candidates.push(s);
       if (candidates.length >= siteLimit) break;
     }
+    const mine = at && sites.find((s) => s.x === at[gi].x && s.y === at[gi].y);
+    if (mine && !candidates.includes(mine)) candidates.unshift(mine);
     let best = null;
     const base = candidates.length ? obstacleGrid(O, W, H, maxLevel) : null;
+    if (base) for (const q of later) for (let y = Math.max(0, q.y - 3); y <= Math.min(H - 1, q.y + 3); y++) for (let x = Math.max(0, q.x - 3); x <= Math.min(W - 1, q.x + 3); x++) base.solid[y * W + x] = 1;
     // heur：这一组的寻路用反向最短路的启发值（heurContext）。这一组各口自己那截高架、出入口格和替它留着的格子（寻路的 ignore）当空的
     heurCtx = heur === true && base ? heurContext(base, ports.flatMap((p) => {
       const lg = L.legs[p.leg];
@@ -1566,7 +1615,7 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       let proFree = null;
       // 这个站位得分的下限（站本身已经把外框撑到这么大，接线只会撑得更大，接线代价都不是负的）：下限加上已接的代价
       // 不比最好站位的得分低，这个站位就不可能被选上（要严格更低才换），后面的口不用再接
-      const floor = (Math.max(L.width, s.x + 4) * Math.max(L.height, s.y + 4) - L.area) * 2;
+      const floor = (areaWith(s.x, s.y) - L.area) * 2;
       if (prune && best && floor >= best.score) continue;
       const order = ports.slice().sort((a, b) => (Math.abs(headX(a, s.x) - s.x) + Math.abs(a.y - s.y)) - (Math.abs(headX(b, s.x) - s.x) + Math.abs(b.y - s.y)));
       // rest[k]：第 k 个口及以后还没接的口的得分下限之和（routeFloor）；floor + 已接的代价 + rest 不比最好站位的得分低就注定选不上
@@ -1702,10 +1751,15 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
       undo.length = 0;
       if (routes.length !== ports.length) continue;
       if (proMode && !proFree.length) continue;
-      let width = Math.max(L.width, s.x + 4), height = Math.max(L.height, s.y + 4);
-      for (const r of routes) for (const [x, y] of r.cells) { width = Math.max(width, x + 1); height = Math.max(height, y + 1); }
-      const score = (width * height - L.area) * 2 + cost;
-      if (!best || score < best.score) best = { ...s, routes, width, height, score, ops, pro: proMode, proSlot: proMode ? proFree[0] : null };
+      let width = Math.max(L.width, s.x + 4), height = Math.max(L.height, s.y + 4), left = Math.min(padX, s.x - 3), low = Math.min(padY, s.y - 3);
+      for (const r of routes) for (const [x, y] of r.cells) {
+        width = Math.max(width, x + 1);
+        height = Math.max(height, y + 1);
+        left = Math.min(left, x);
+        low = Math.min(low, y);
+      }
+      const score = ((width - left) * (height - low) - L.area) * 2 + cost;
+      if (!best || score < best.score) best = { ...s, routes, width, height, left, low, score, ops, pro: proMode, proSlot: proMode ? proFree[0] : null };
     }
     if (!best) {
       const parts = split ? splitGroup(group) : null;
@@ -1772,7 +1826,9 @@ function attachStations0(source, { type = 'ils', stack = 1, maxWidth = null, max
     }
     L.width = best.width;
     L.height = best.height;
-    L.area = L.width * L.height;
+    padX = best.left;
+    padY = best.low;
+    L.area = (L.width - padX) * (L.height - padY);
   }
   L.stationMode = 'edge';
   cropToContent(L);

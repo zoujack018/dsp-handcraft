@@ -283,7 +283,8 @@ export function neighbor(graph, st, rand, usable = null, streets = false, hot = 
     const bid = pickFrom(cand);
     const b = st.blocks[bid];
     const k = 1 + Math.floor(rand() * (b.n - 1));
-    const nid = newId(b.gid, rand);
+    let nid = newId(b.gid, rand);
+    while (nid in st.blocks) nid = newId(b.gid, rand); // 接着上一段的图退火、种子又一样时会抽到图里已有的号
     const blocks = { ...st.blocks, [bid]: { gid: b.gid, n: b.n - k }, [nid]: { gid: b.gid, n: k } };
     const rows = clone(st.rows);
     const ri = rows.findIndex((r) => r.includes(bid));
@@ -538,8 +539,9 @@ export function adoptCands(graph, options, rank) {
  * snapshotMs / onSnapshot：实时预览的快照钩子（网页「观摩退火」用）。每隔约 snapshotMs 毫秒把当前状态
  * 报给 onSnapshot，钩子只读（不碰随机数、不多算 evalState、不改搜索状态），不影响结果。
  * candRank：初始解已经分片评估过（rankCands 的名次，planLineAsync 带来），按它建 cands，不再逐个评估
+ * evalWarm：写 false 时热启动那几张不评估（只数张数）：合并各轮、提前算初始解都不从它们出发，布局没人读（同 Rust 版的 eval_warm）
  */
-function prepare(graph, { iterations = 5000, restarts = 4, seed = 7, routeOptions = {}, initial, candidateLimit = 12, snapshotMs = 0, onSnapshot = null, warm = null, masterWarm = null, masterWarms = null, candRank = null } = {}) {
+function prepare(graph, { iterations = 5000, restarts = 4, seed = 7, routeOptions = {}, initial, candidateLimit = 12, snapshotMs = 0, onSnapshot = null, warm = null, masterWarm = null, masterWarms = null, candRank = null } = {}, evalWarm = true) {
   const evalState = (st) => route(graph, st.rows, routeOptions, st.pads, st.blocks, st.streets || []);
   // 辅路（预留整列空地）默认不开：大产线上多出来的邻域动作把搜索搅散了。需要时 routeOptions.streets = true。
   const useStreets = routeOptions.streets === true;
@@ -563,7 +565,11 @@ function prepare(graph, { iterations = 5000, restarts = 4, seed = 7, routeOption
   // 接力退火（排版内核）：上一段最好那张的队、行宽、站位、供电缝，重新排版、评估一遍，偶数轮从它出发（runRound）
   let warmCand = null;
   let warmCands = null;
-  if (warm && routeOptions.core === 'typeset') {
+  if (!evalWarm) {
+    // 只留张数（工作量的账 initWork 数它），没有布局
+    if (routeOptions.core === 'typeset' ? warm : masterWarm) warmCand = { st: null, L: null };
+    if (warmCand && routeOptions.core !== 'typeset' && Array.isArray(masterWarms) && masterWarms.length >= 2) warmCands = masterWarms.map(() => warmCand);
+  } else if (warm && routeOptions.core === 'typeset') {
     const st = { seq: warm.seq, W: warm.W, ...(warm.bays ? { bays: warm.bays } : {}), ...(warm.gaps ? { gaps: warm.gaps } : {}), ...typeset(graph, warm.seq, warm.W, caps, warm.bays, warm.gaps) };
     warmCand = { st, L: evalState(st) };
   } else if (masterWarm && routeOptions.core !== 'typeset') {
@@ -594,7 +600,7 @@ function prepare(graph, { iterations = 5000, restarts = 4, seed = 7, routeOption
 // 提前把初始解算好（只为填 candsMemo）：planLineAsync 派完各轮退火、等线程回来之前在主线程调它，初始解和搜索并行算。
 // 必须和 mergeRounds 传同一个 options（req.options）才命中：candsMemo 的键只看 routeOptions 和 initial，不看 timeLimit / onSnapshot
 export function precompute(graph, options = {}) {
-  prepare(graph, options);
+  prepare(graph, options, false);
 }
 
 const keep = (st, layout) => ({ layout, rows: clone(st.rows), pads: { ...st.pads }, blocks: { ...st.blocks }, streets: [...(st.streets || [])], ...(st.seq ? { seq: st.seq.slice(), W: st.W } : {}), ...(st.bays ? { bays: st.bays.map((b) => ({ ...b })) } : {}), ...(st.gaps ? { gaps: st.gaps.slice() } : {}) });
@@ -1121,7 +1127,7 @@ export function searchRounds(graph, options = {}, rounds = []) {
  * 只有存档满了以后、代价并列的候选留哪个可能不同（optimize 多轮共用一份存档，这里每轮一份再合并）。
  */
 export function mergeRounds(graph, options = {}, parts = []) {
-  const P = prepare(graph, options);
+  const P = prepare(graph, options, false);
   const sorted = parts.slice().sort((a, b) => a.s - b.s);
   const archive = makeArchive(P.candidateLimit);
   for (const c of P.cands) if (c.L) archive.remember(c.st, c.L);

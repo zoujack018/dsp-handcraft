@@ -181,7 +181,10 @@ impl<'a> Cx<'a> {
             (Value::Bool(x), Value::Bool(y)) if x == y => {}
             (Value::Num(x), Value::Num(y)) if num_same(*x, *y) => {}
             (Value::Str(x), Value::Str(y)) if x == y => {}
-            (Value::Group(x), Value::Group(y)) | (Value::Fn(x), Value::Fn(y)) if x == y => {}
+            (Value::Group(x), Value::Group(y))
+            | (Value::Tight(x), Value::Tight(y))
+            | (Value::Fn(x), Value::Fn(y))
+                if x == y => {}
             (Value::Arr(x), Value::Arr(y)) => self.list(x, y, false),
             (Value::Set(x), Value::Set(y)) => self.list(x, y, true),
             (Value::Typed(kx, x), Value::Typed(ky, y)) => {
@@ -248,8 +251,8 @@ impl<'a> Cx<'a> {
     }
     fn object(
         &mut self,
-        x: &'a indexmap::IndexMap<String, Value>,
-        y: &'a indexmap::IndexMap<String, Value>,
+        x: &'a crate::fast::IndexMap<String, Value>,
+        y: &'a crate::fast::IndexMap<String, Value>,
         ordered: bool,
     ) {
         for k in x.keys() {

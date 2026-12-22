@@ -1,7 +1,7 @@
 // 高纬度先试单区还是两区。只搜生产区的断行和通道，不做实际布线。
-// 这是选搜索顺序的估算。没枚举所有组序，没看物流站、供电、高架和槽位，不能据此宣告无解。
+// 这是选搜索顺序的估算。没枚举所有组序，没看供电、高架和槽位，不能据此宣告无解。
 import { buildGraph } from './graph.js';
-import { spectralOrder } from './typeset.js';
+import { spectralOrder, stationEstimate } from './typeset.js';
 
 /**
  * 固定工厂队列、限定宽度的最矮排法。同一组可以在任意两台间断行。
@@ -43,11 +43,27 @@ export function stripHeight(groups, width) {
   return Math.min(dp[end], dp[end + 1] + 1, dp[end + 2] + 2, dp[end + 3] + 3);
 }
 
-/** 按网页压高的面积门槛折算可用宽度，配方序和谱序都太高时，优先排两区。 */
-export function preferCross(calc, rows, aspect, spread) {
+/**
+ * 排出来的高大约是 stripHeight 的几倍（连一座物流站）；第一座以外的物流站每座多占多少格，摊到块宽上加高。
+ * 42 块排成了的跨线块拟合：不算站时平均差 25%，站多的估小 2~3 倍；算上以后差 13%
+ */
+export const STRIP_SLACK = 1.3;
+const STATION_AREA = 400;
+/** stations 座物流站在 width 格宽的块里多占几行 */
+export const stationRows = (stations, width) => (STATION_AREA * Math.max(0, stations - 1)) / width;
+/** 块比工厂行宽出来的列（左右边缘、出入口） */
+export const EDGE = 3;
+/** 估的高超过上限的几成就算放不下：再矮的偶尔能横着排进去 */
+const SURE = 0.96;
+
+/**
+ * 最宽 rows × aspect 格时估的高超过 rows 行：整张放不下，优先排两区。按配方序和谱序里矮的那种算。
+ * routeOptions（带 externalStack、stationSlots）：接物流站的线估几座站用，不给按一座算
+ */
+export function preferCross(calc, rows, aspect, routeOptions = null) {
   if (calc.units.length < 2) return false;
-  const width = Math.floor(rows * aspect / spread);
-  if (!Number.isFinite(width) || width < 1) return false;
+  const width = Math.floor(rows * aspect);
+  if (!Number.isFinite(width) || width <= EDGE) return false;
   let graph;
   try {
     graph = buildGraph(calc);
@@ -56,7 +72,8 @@ export function preferCross(calc, rows, aspect, spread) {
   }
   // 先检查连每台一格都塞不下的情况，避免为任意大的输入展开队列。
   if (graph.groups.reduce((n, g) => n + g.count, 0) > rows * width) return true;
-  if (stripHeight(graph.groups, width) <= rows) return false;
+  const most = (rows * SURE - stationRows(routeOptions ? stationEstimate(graph, routeOptions) : 1, width)) / STRIP_SLACK;
+  if (stripHeight(graph.groups, width - EDGE) <= most) return false;
   const order = spectralOrder(graph).map(id => graph.byId.get(id));
-  return stripHeight(order, width) > rows;
+  return stripHeight(order, width - EDGE) > most;
 }

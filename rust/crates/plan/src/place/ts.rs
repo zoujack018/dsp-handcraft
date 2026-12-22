@@ -16,7 +16,7 @@
 //! 排法交过来时 extra 里的 seq 每一步按单元号查一遍下标（[`parse`]）；rows、blocks 不复制（[`TsView`] 借着用）。
 use std::sync::Arc;
 
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::options::PowerKind;
 use model::{Graph, RouteOptions, SearchState};
@@ -70,7 +70,7 @@ pub fn setup<'g>(
 
 /// 排版内核的状态换成搜索里的排法：rows、pads、blocks 挪过去，extra 写 seq（单元号）、W、bays?、gaps?、cuts?；dp 另交
 fn to_search(ctx: &TsCtx, st: TsState) -> (SearchState, Option<Arc<Dp>>) {
-    let mut extra = IndexMap::with_capacity(5);
+    let mut extra = IndexMap::with_capacity_and_hasher(5, Default::default());
     let seq = st
         .seq
         .iter()

@@ -20,10 +20,10 @@ use crate::shared::STATION_COLS;
 use crate::sorters::PosView;
 use data::rules::power::{power_reach, PowerType};
 use data::{power_apart, substation_pad, FactoryKind, GroupGeo, ItemId, SUBSTATION};
+use model::golden::fast::HashSet;
 use model::graph::{Graph, Group};
 use model::layout::{HolePlan, Layout, Lonely};
 use model::options::Opt;
-use std::collections::HashSet;
 
 /// 第二遍行的位置会有一点出入（通道宽窄跟着变），覆盖按半径少 1 格算
 const MARGIN: f64 = 1.0;
@@ -521,7 +521,7 @@ pub fn power_holes(
         col_at: Vec::new(),
         plan: Vec::new(),
         row_p: vec![Vec::new(); r],
-        used: vec![HashSet::new(); r],
+        used: vec![HashSet::default(); r],
         close: vec![None; r],
         s_min: f64::INFINITY,
         s_max: f64::NEG_INFINITY,

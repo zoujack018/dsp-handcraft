@@ -5,6 +5,7 @@ pub mod belts; // src/plan/layout/belts.js（route 第二步：物品挂通道�
 pub mod caps; // src/plan/graph.js 的 layers，typeset.js 的 blockCaps、unitsOf、stationEstimate、gapChunk（退火的基础）
 pub mod ctx; // route() 的上下文 c（src/plan/route.js 的 layout()）
 pub mod elevation; // src/plan/layout/elevation.js（高架：liftLegs、rampLegs、estimateLegs、sprayGuards）
+pub mod finish; // 后处理：src/plan/index.js 的 finishOne、finishTail、extendPorts 和它们叫的 stations、power、ground、addons、reroute、coordinates、metrics/
 pub mod holes; // src/plan/holes.js
 pub mod levels; // src/plan/layout/levels.js
 pub mod piling; // src/plan/piling.js

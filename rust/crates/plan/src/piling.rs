@@ -2,6 +2,8 @@
 //! 带上的货物记成 c[1..4]：每分钟各有几个 1~4 层的货物（c[0] 不用，照 JS 留着）。格位 = 货物数，物品 = 层数合计。
 //! JS 的 REACH 缓存（pileReach 按 cap|k 记结果）只为快，这里不要：每次现算，结果一样。
 
+use model::ids::ItemKey;
+
 /// 一条带每分钟占的格位过了单条带运力的这么多（极速带 1700 / 1800）就在下游放一台集装机
 pub const STACK_AT: f64 = 17.0 / 18.0;
 
@@ -153,6 +155,23 @@ pub fn product_cap(
             },
             slot,
         )
+    }
+}
+
+/// itemPileCap(o, slot, id, all)：单独定过集装机台数的物品（route 选项 pileItems）按它定的算，别的照 all
+pub fn item_pile_cap(
+    own: Option<&[[f64; 2]]>,
+    slot: f64,
+    stack: f64,
+    sorter_stack: f64,
+    id: ItemKey,
+    all: f64,
+) -> f64 {
+    let Some(list) = own else { return all };
+    let id = f64::from(id.real().0);
+    match list.iter().find(|x| x[0] == id) {
+        Some(x) => product_cap(slot, stack, sorter_stack, x[1] > 0.0, Some(x[1])),
+        None => all,
     }
 }
 

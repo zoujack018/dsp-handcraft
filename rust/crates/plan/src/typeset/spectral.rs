@@ -174,7 +174,7 @@ pub fn spectral_order(graph: &Graph, eigen: &LapEigen) -> Vec<String> {
         .collect()
 }
 
-fn layer_of(layer: &indexmap::IndexMap<String, u32>, id: &str) -> u32 {
+fn layer_of(layer: &model::golden::fast::IndexMap<String, u32>, id: &str) -> u32 {
     *layer
         .get(id)
         .unwrap_or_else(|| panic!("layers 里没有组 {id}"))

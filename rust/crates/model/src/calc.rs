@@ -1,5 +1,6 @@
 //! calc：calculate() 的输入和结果（src/calc/calculator.js）。规划器不改它，buildGraph 读它
 use crate::conv::{Cx, Dict, Error, FromV, Res, ToV};
+use crate::graph::RowSide;
 use crate::ids::RealItem;
 use crate::{record, str_enum};
 use golden::Value;
@@ -65,9 +66,14 @@ record! {
         /// 喷增产剂时优先用哪种效果（'extra' 增产、'speed' 加速；calculate 在配方不支持时换另一种）。这个读法是给 Rust 引擎独立写的（rust/ 按 rust/LICENSE 发），只读不算
         spray_effect: Option<SprayMode> = opt "sprayMode",
         spray_for: Option<Option<Vec<f64>>> = opt_nul "sprayFor",
+        /// 逐道配方的喷法：游戏配方号 → 'extra' | 'speed' | 'none'（不喷）
+        spray_of: Option<Option<Dict<String>>> = opt_nul "sprayOf",
         latitude: Option<String> = opt "latitude",
         zone: Option<Option<String>> = opt_nul "zone",
         zone_cap: Option<bool> = opt "zoneCap",
+        /// 跨 46.8° 线的图里这一块在线的哪一侧；rowTower 是同时用电力感应塔
+        row_side: Option<RowSide> = opt "rowSide",
+        row_tower: Option<bool> = opt "rowTower",
     }
 }
 
@@ -182,6 +188,9 @@ record! {
         zone: Option<String> = opt "zone",
         /// 只在 false 时有
         zone_cap: Option<bool> = opt "zoneCap",
+        /// 跨 46.8° 线的图的一块才有（输入里的原样放进来）
+        row_side: Option<RowSide> = opt "rowSide",
+        row_tower: Option<bool> = opt "rowTower",
         /// plan/splitfit.js 的 fitSplits 加的（网页用），没细分
         split_fit: Option<Value> = opt "splitFit",
     }

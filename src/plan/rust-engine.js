@@ -1,6 +1,7 @@
-// 搜索的 Rust 引擎（rust/crates/wasm 编的 wasm）在 JS 这边的桥：开关打开时，帮手线程的 search、cands 活（tasks.js 的 runTask）
-// 和单线程驱动的搜索（index.js 的 runRequest 里的 optimize）交给 wasm 跑，结果解码成和 JS 的 searchRounds、evalCands、optimize
-// 一模一样的对象（Map、组对象的引用、-0 / NaN / Infinity、undefined、键的先后），驱动和后处理照旧是 JS、分不出是谁算的。
+// 搜索和后处理的 Rust 引擎（rust/crates/wasm 编的 wasm）在 JS 这边的桥：开关打开时，帮手线程的 search、cands、finish、reroute 活
+// （tasks.js 的 runTask）和就地执行的搜索、后处理（index.js 的 runRequest）交给 wasm 跑，结果解码成和 JS 的 searchRounds、evalCands、optimize
+// 一模一样的对象（Map、组对象的引用、-0 / NaN / Infinity、undefined、键的先后），后处理的同 finishOne、rerouteTail，只是布局里键的先后可能不同。
+// 驱动照旧是 JS、分不出是谁算的。
 // 开关在 engine.js（默认 JS）。跑不了、出错、trap 时退回 JS，不悄悄退：每种原因数一次、第一次打一行（engineStats 看）。
 // Rust 版不跑的选项（它不认识的 routeOptions 键，
 // rust/crates/model 的 RouteOptions::unsupported）由 wasm 认出来、交回 2，这边按「option」退回 JS：悄悄不管一个选项会排出不一样的图。
@@ -14,15 +15,19 @@
 //   实例       第一次要用时同步实例化（帮手线程、Node 里都行）；trap 过就扔掉，下一份活重新实例化（编好的模块留着）
 //   图         按对象认：同一张图在一个线程里只送一次（句柄留在实例里），换了图就扔掉旧的
 // 交换的格式是标准 JSON（tools/rust/cjson.mjs、rust/crates/golden/FORMAT.md）：打标签的 undefined、-0、NaN、±Infinity、Map、Set、
-// 类型数组、组引用（{"$group": 组号}，交回来时换成这个线程的图里的组对象），真对象里以 $ 开头的键多加一个 $。
+// 类型数组、组引用（{"$group": 组号}，交回来时换成这个线程的图里的组对象；跨线图里排紧的那套几何 g.tight 是 {"$tight": 组号}），真对象里以 $ 开头的键多加一个 $。
+import { ITEMS, realItem } from '../gamedata.js';
 import { ENGINE_DEFAULT } from './engine.js';
 
 /**
  * wasm 的接口版本（rust/crates/wasm 的 ABI），对不上不用。2：dsp_run 多了返回 2（不跑的选项），规划器跟上了 master 的分拣器两条规则；
  * 3：多了导入 env.where_am_i、返回 3（这个网址不能用）；4：支持跨线块的行宽、空列与接缝高架
- * 5：StationSlots 增加 sharedWarper（共享一格）
+ * 5：StationSlots 增加 sharedWarper（共享一格）；6：跨线图的一块各行间距不一样（graph.rowSide、{"$tight": 组号}），
+ * 全喷主干接力的标记（sprayRelay），多了导入 env.snapshot（实时预览）；7：估站位按站型隔开、不压喷涂机空当旁边（holes.js），旧的 wasm 估得不一样；
+ * 8：多了后处理的活（finish、reroute）；9：后处理认 ctx.attachCoat（接站时替喷涂机留位置）；
+ * 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺）；11：ctx.sprayCap（一条增产剂带最多运几个）
  */
-const ABI = 5;
+const ABI = 11;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
@@ -48,6 +53,7 @@ let compiled = null; // 编好的模块
 let loadError = null; // 读不成、编不成、实例化不成的原因：有了就一直退回 JS
 let inst = null; // { ex 导出, inPtr, inCap 输入缓冲 }
 let graphOn = null; // { graph, handle, groups: Map<组号, 组对象> }
+let onSnap = null; // 正在跑的这份活的实时预览钩子（options.onSnapshot）
 let lastPanic = null; // wasm panic 时 env.report_panic 交来的消息
 
 // ---------- 账 ----------
@@ -57,6 +63,8 @@ const stats = {
   search: 0,
   cands: 0,
   optimize: 0,
+  finish: 0,
+  reroute: 0,
   fallbacks: 0, // 本该给 Rust、退回 JS 的
   reasons: {}, // 原因 → 次数
   traps: 0, // wasm trap（panic、越界、栈溢出……）
@@ -147,6 +155,14 @@ function instance() {
           if (b.length <= cap) new Uint8Array(ex.memory.buffer, p, b.length).set(b);
           return b.length;
         },
+        // 实时预览（options.snapshotMs）：搜索中途交来步数和目前最好那张。钩子出错只丢这一次预览，不影响搜索
+        snapshot: (p, n) => {
+          try {
+            onSnap?.(td.decode(new Uint8Array(ex.memory.buffer, p, n)));
+          } catch {
+            /* 预览丢一次就算了 */
+          }
+        },
         report_panic: (p, n) => {
           lastPanic = ex ? td.decode(new Uint8Array(ex.memory.buffer, p, n)) : '(实例还没建好)';
         },
@@ -216,9 +232,23 @@ function graphHandle(I, graph) {
   return h;
 }
 
+/**
+ * 实时预览的钩子（place.js 的 onSnapshot 收的那份）：目前最好那张换了才带布局，没换接着用上一次解出来的同一个对象
+ * （网页按对象认换没换）。当前那张的布局（layout）Rust 版不带
+ */
+function snapHook(graph, options) {
+  const hook = options?.onSnapshot;
+  if (typeof hook !== 'function' || !(options.snapshotMs > 0)) return null;
+  let best = null;
+  return (text) => {
+    const x = decode(text, graphOn.groups);
+    if (x.best) best = x.best;
+    hook({ graph, ...x, best });
+  };
+}
+
 /** 在 Rust 里跑一份活（kind 'search' | 'cands' | 'optimize'）。跑不了返回 undefined（已经记成退回） */
 function run(kind, graph, task) {
-  if (graph.rowSide) return fallback('rows', '跨线图的一块各行间距不一样（graph.rowSide），Rust 版没移');
   const I = instance();
   if (!I) return fallback('load', loadError?.message ?? '没有实例');
   let h;
@@ -227,10 +257,22 @@ function run(kind, graph, task) {
   } catch (e) {
     return failed(e, e.reason === 'graph' ? 'graph' : 'trap');
   }
+  // 钩子是函数，编不成 JSON：留在这边，wasm 经 env.snapshot 叫它；没有钩子时不用报
+  const { onSnapshot, snapshotMs, ...options } = task.options ?? {};
+  onSnap = snapHook(graph, task.options);
+  try {
+    return call(I, kind, h, () => encode({ ...task, options: onSnap ? { ...options, snapshotMs } : options }, graph.groups), graphOn.groups);
+  } finally {
+    onSnap = null;
+  }
+}
+
+/** 编码、调 dsp_run、解码。h：图的句柄（后处理的活不用，给 0）；groups：组号 → 结果里要换成的组对象 */
+function call(I, kind, h, write, groups) {
   let text;
   const t0 = performance.now();
   try {
-    text = encode(task, graph.groups);
+    text = write();
   } catch (e) {
     return fallback('encode', e.message);
   }
@@ -260,7 +302,7 @@ function run(kind, graph, task) {
   }
   let value;
   try {
-    value = decode(out, graphOn.groups);
+    value = decode(out, groups);
   } catch (e) {
     return fallback('decode', e.message);
   }
@@ -268,6 +310,55 @@ function run(kind, graph, task) {
   stats.tasks++;
   stats[kind]++;
   return value;
+}
+
+/**
+ * 后处理的活写成标准 JSON：布局用到的组写全一份（排紧的那套几何 tight 不带，pos 的 g 用到它时它自己就是一个组），pos 的 g 写成 {"$group":"#第几个"}；
+ * ctx 里没给的（null、undefined）不写；names 是说明里要用的物品名字。groups 收「#第几个」→ 原来的组对象
+ */
+function finishText(kind, layout, ctx, other, groups) {
+  const refs = [];
+  const own = [];
+  const refOf = new Map();
+  const pos = new Map();
+  for (const [id, p] of layout.pos) {
+    let ref = refOf.get(p.g);
+    if (!ref) {
+      ref = { id: `#${refs.length}` };
+      const { tight, ...g } = p.g;
+      refOf.set(p.g, ref);
+      refs.push(ref);
+      own.push(g);
+      groups.set(ref.id, p.g);
+    }
+    pos.set(id, { ...p, g: ref });
+  }
+  const lean = {};
+  for (const k of Object.keys(ctx)) if (ctx[k] != null) lean[k] = ctx[k];
+  const names = {};
+  for (const ch of layout.chains ?? []) {
+    const id = realItem(ch.itemId);
+    const name = ITEMS.get(id)?.name;
+    if (name != null) names[id] = name;
+  }
+  const task = { kind, groups: own, layout: { ...layout, pos }, ctx: lean, names };
+  if (kind === 'reroute') task.other = other;
+  return encode(task, refs);
+}
+
+/**
+ * 一份后处理的活（tasks.js 的 runTask、index.js 的 runRequest）：{ kind: 'finish', cand, ctx } → 同 finishOne，{ kind: 'reroute', layout, ctx, other } → 同 rerouteTail。
+ * 交来的布局不改。开关关着、跑不了时返回 undefined，调用方照 JS 跑
+ */
+export function rustFinish(task) {
+  if (mode !== 'rust') return undefined;
+  const I = instance();
+  if (!I) return fallback('load', loadError?.message ?? '没有实例');
+  const groups = new Map();
+  const layout = task.kind === 'finish' ? task.cand.layout : task.layout;
+  const r = call(I, task.kind, 0, () => finishText(task.kind, layout, task.ctx, task.other, groups), groups);
+  if (task.kind !== 'finish' || !r || r.attachRetry) return r;
+  return { ...task.cand, ...r };
 }
 
 /** wasm 里出了事（trap、送图失败）：扔掉实例（下次重建），记成退回 */
@@ -282,20 +373,13 @@ function failed(e, reason) {
   return fallback(reason, msg);
 }
 
-// 全喷主干接力（place.js 的 relayStarts）：接力起排的候选要在 JS 里打 sprayRelay 标记，收尾前按它复核（index.js 的 finishSearch）；
-// Rust 版读热启动只取行、块、站位，不打标记，交回的图就漏了复核、和 JS 出的不一样。所以带接力起点的这段搜索照 JS 跑
-const relayed = (o) => Array.isArray(o?.masterWarms) && o.masterWarms.some((w) => w?.sprayRelay);
-const RELAY_NOTE = '全喷主干接力的候选要在 JS 里打标记、收尾前复核，这段搜索照 JS 跑';
-
 /**
- * 帮手线程的一份活（tasks.js 的 runTask，kind 'search' | 'cands'）。开关关着、或者这份活 Rust 跑不了（要实时预览的快照、出错）时
+ * 帮手线程的一份活（tasks.js 的 runTask，kind 'search' | 'cands'）。开关关着、或者这份活 Rust 跑不了（出错）时
  * 返回 undefined，调用方照 JS 跑。graph 是这个线程里这份活的图（tasks.js 的 graphOf）
  */
 export function rustTask(task, graph) {
   if (mode !== 'rust') return undefined;
   if (task.kind === 'search') {
-    if (task.options?.snapshotMs > 0) return fallback('snapshot', '实时预览要每隔一会儿的快照，Rust 版出不了');
-    if (relayed(task.options)) return fallback('relay', RELAY_NOTE);
     return run('search', graph, { kind: 'search', options: task.options, rounds: task.rounds });
   }
   if (task.kind === 'cands') return run('cands', graph, { kind: 'cands', options: task.options, part: task.part, parts: task.parts });
@@ -305,15 +389,13 @@ export function rustTask(task, graph) {
 /** 单线程驱动的搜索（index.js 的 runRequest，place.js 的 optimize）；同 rustTask，跑不了返回 undefined */
 export function rustOptimize(graph, options) {
   if (mode !== 'rust') return undefined;
-  if (options?.snapshotMs > 0) return fallback('snapshot', '实时预览要每隔一会儿的快照，Rust 版出不了');
-  if (relayed(options)) return fallback('relay', RELAY_NOTE);
   // 工作量的账（routeOptions.workStats）：单线程驱动在搜索前后读这个线程 JS 的计数器（work.js），Rust 跑的不进账
   if (options?.routeOptions?.workStats === true) return fallback('work', '记工作量的账（routeOptions.workStats）的搜索照 JS 跑');
   return run('optimize', graph, { kind: 'optimize', options });
 }
 
 /**
- * 不看开关和上面那几条（快照、工作量的账），直接在 Rust 里跑一份活（{ kind: 'search' | 'cands' | 'optimize', … }）：对拍工具用
+ * 不看开关和上面那条（工作量的账），直接在 Rust 里跑一份活（{ kind: 'search' | 'cands' | 'optimize', … }）：对拍工具用
  * （tools/rust/wasm-golden.mjs 的 optimize 带着 routeOptions.workStats，要比 Rust 那份每轮的账）。跑不了返回 undefined
  */
 export function rustRun(graph, task) {
@@ -360,11 +442,16 @@ const numText = (x) => (Number.isFinite(x) ? (Object.is(x, -0) ? '{"$num":"-0"}'
 
 /**
  * 写成标准 JSON（同 tools/rust/cjson.mjs 的 cjson(v, { groups, fn: 'throw' })）：groups（图的组对象）只在这个数组里写全，
- * 别处写 {"$group": 组号}。函数、类的实例、数组空洞照样报错（调用方退回 JS）
+ * 别处写 {"$group": 组号}（组的 tight 也一样，别处写 {"$tight": 组号}）。函数、类的实例、数组空洞照样报错（调用方退回 JS）
  */
 export function encode(value, groups = null) {
   const gid = new Map();
-  if (groups) for (const g of groups) gid.set(g, g.id);
+  const tightOf = new Map();
+  if (groups)
+    for (const g of groups) {
+      gid.set(g, g.id);
+      if (g.tight) tightOf.set(g.tight, g.id);
+    }
   let out = '';
   const walk = (v, parent) => {
     switch (typeof v) {
@@ -394,6 +481,13 @@ export function encode(value, groups = null) {
       if (id !== undefined) {
         out += `{"$group":${JSON.stringify(id)}}`;
         return;
+      }
+      if (tightOf.size && parent?.tight !== v) {
+        const t = tightOf.get(v);
+        if (t !== undefined) {
+          out += `{"$tight":${JSON.stringify(t)}}`;
+          return;
+        }
       }
     }
     if (Array.isArray(v)) {
@@ -477,6 +571,11 @@ function tagged(tag, x, groups) {
     case '$group': {
       const g = groups?.get(x);
       if (!g) throw new Error(`结果里的组 ${x} 不在这张图里`);
+      return g;
+    }
+    case '$tight': {
+      const g = groups?.get(x)?.tight;
+      if (!g) throw new Error(`结果里的组 ${x} 没有排紧的几何`);
       return g;
     }
     default:

@@ -157,7 +157,7 @@ export default {
   '一座物流站只管一种产物，最整齐': 'Each Logistics Station handles one product; the tidiest',
   '：占地小，只能建在赤道附近。': ': smaller, but can only be built near the equator.',
   '：占地大一点，除了两极哪里都能建。太高的图分成两块，跨 46.8° 线贴。': ': a bit larger, but can be built anywhere except the poles. A very tall layout is split in two and pasted across the 46.8° line.',
-  '排图用时少四到五成，线越大省得越多。第一次打开要下载约 0.6 MB。': 'Layout takes 40 to 50% less time; the bigger the line, the more it saves. The first use downloads about 0.6 MB.',
+  '排图用时少四到五成，线越大省得越多。第一次打开要下载约 1 MB。': 'Layout takes 40 to 50% less time; the bigger the line, the more it saves. The first use downloads about 1 MB.',
   '开：填几座，每座物流站都塞满。': 'On: enter how many stations; each Logistics Station is filled up.',
   '产量自动算好，写在顶上。': 'The output is worked out for you and shown at the top.',
   '一塔一物一次只做一样：只留一个目标才能改。把每分钟改小也会快很多。': 'One station, one item makes one thing at a time: keep a single target to change it. Lowering the rate per minute also makes it much faster.',

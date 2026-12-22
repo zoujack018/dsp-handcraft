@@ -171,6 +171,11 @@ pub fn write_value(out: &mut String, v: &Value) {
             write_str(out, id);
             out.push('}');
         }
+        Value::Tight(id) => {
+            out.push_str(r#"{"$tight":"#);
+            write_str(out, id);
+            out.push('}');
+        }
         Value::Fn(name) => {
             out.push_str(r#"{"$fn":"#);
             write_str(out, name);

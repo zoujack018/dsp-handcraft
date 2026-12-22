@@ -15,10 +15,10 @@
 // 照 JS 的 !(a < b)（NaN 时也成立）；下标循环照 JS 写，几个数组同一个下标
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
 use crate::ctx::{RouteCtx, RouteError, Stage, TRACK_UNSET, UNSET};
-use crate::piling::product_cap;
+use crate::piling::{item_pile_cap, product_cap};
 use crate::positions::{Column, Columns};
 use crate::shared::{track_perms, west_edge_items, west_free_items, CH_PITCH, STATION_COLS, TOL};
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::graph::{Graph, ItemFlow};
 use model::ids::{ItemKey, RealItem};
@@ -337,7 +337,11 @@ struct Setup<'a> {
     can_prune: bool,
     belt_cap: f64,
     raw_cap: f64,
+    /// 正在排的这种物品的产物带一条最多运多少（opt.pileItems 里单独定过的和 pile_all 不一样）
     pile_cap: f64,
+    pile_all: f64,
+    /// 单条带每分钟的格位
+    slot: f64,
 }
 
 /// route_items 反复用的缓冲（route.rs 的 RouteScratch 里一份，见 [`route_items_with`]）。只为了快：每次用之前都重置，
@@ -696,6 +700,8 @@ impl<'r, 'a> Router<'r, 'a> {
             belt_cap,
             raw_cap,
             pile_cap,
+            pile_all: pile_cap,
+            slot: speed * 60.0,
         };
         let mut w = w;
         // placeBlocks 按 rows 的先后放块、记 pos，第 k 块在 pos 的第 k 项：先比一下块号（不用散列），对不上再查
@@ -811,7 +817,7 @@ impl<'r, 'a> Router<'r, 'a> {
             cols: self.cols,
             w: self.w,
             belt_cap: self.s.belt_cap,
-            pile_cap: self.s.pile_cap,
+            pile_cap: self.s.pile_all,
             raw_cap: self.s.raw_cap,
             sides,
             segments: self.segments,
@@ -1021,6 +1027,14 @@ impl<'r, 'a> Router<'r, 'a> {
         self.name = &f.name;
         self.per_factory = f.per_factory.unwrap_or(f64::NAN);
         self.is_raw = f.producer == "RAW";
+        self.s.pile_cap = item_pile_cap(
+            self.opt.pile_items.as_deref(),
+            self.s.slot,
+            self.opt.stack,
+            self.opt.sorter_stack,
+            f.item_id,
+            self.s.pile_all,
+        );
         let west_here = self
             .s
             .west_items
@@ -3193,6 +3207,7 @@ impl<'r, 'a> Router<'r, 'a> {
             item: Some(self.item),
             leg: None,
             ch: None,
+            bare: false,
         });
     }
 
@@ -3321,6 +3336,7 @@ impl<'r, 'a> Router<'r, 'a> {
                     bus: None,
                     station: None,
                     stub: None,
+                    pre: None,
                 }),
                 flow,
                 id,
@@ -3518,6 +3534,7 @@ impl<'r, 'a> Router<'r, 'a> {
                         py: UNSET,
                         station: None,
                         stub: None,
+                        post: None,
                     }),
                     self.out_rate,
                     id,
@@ -3608,6 +3625,7 @@ impl<'r, 'a> Router<'r, 'a> {
                         py: UNSET,
                         station: None,
                         stub: None,
+                        post: None,
                     }),
                     rate,
                     id,

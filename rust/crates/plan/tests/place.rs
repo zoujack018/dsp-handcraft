@@ -246,6 +246,24 @@ fn js_trace(v: &Value) -> Vec<RoundTrace> {
         .collect()
 }
 
+/// 工作量的账里 route 的次数：Rust 拒得早、记下的下限小，可能多问几遍（见 trace_diff），多出来的照 JS 的算
+fn same_calls(want: &Value, got: &mut Value) {
+    match (want, got) {
+        (Value::Arr(w), Value::Arr(g)) => w.iter().zip(g).for_each(|(w, g)| same_calls(w, g)),
+        (w, Value::Obj(g) | Value::Rec(g)) => {
+            let calls = |v: &Value| v.get("routeCalls").and_then(Value::as_num);
+            if let (Some(ws), Some(gs)) = (w.get("workStats"), g.get_mut("workStats")) {
+                if let (Some(a), Some(b), Value::Obj(m) | Value::Rec(m)) = (calls(ws), calls(gs), gs) {
+                    if b > a {
+                        m.insert("routeCalls".into(), Value::Num(a));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// 两份记录第一处分岔（没有分岔时 None）
 fn trace_diff(want: &[RoundTrace], got: &[RoundTrace]) -> Option<String> {
     if want.len() != got.len() {
@@ -268,10 +286,11 @@ fn trace_diff(want: &[RoundTrace], got: &[RoundTrace]) -> Option<String> {
             if a.0 != b.0
                 || a.1 != b.1
                 || a.2 != b.2
-                || !same_num(a.3, b.3)
+                // 被拒的步记的是拒绝那一刻的下限：Rust 问得比 JS 早，数会不一样，不参与决定
+                || (a.2 != 1 && !same_num(a.3, b.3))
                 || a.4 != b.4
                 || a.5 != b.5
-                || a.6 != b.6
+                || a.6 > b.6 // 拒得早、记下的下限小，再碰到同一个排法时可能要重问一遍
             {
                 return Some(format!(
                     "s{} 第 {k} 步分岔：JS [i {}, 摘要 {}, 收场 {}, 代价 {}, 接受 {}, 抽 {}, route {}]，Rust [i {}, 摘要 {}, 收场 {}, 代价 {}, 接受 {}, 抽 {}, route {}]",
@@ -365,10 +384,11 @@ fn worker_line(name: &str) -> (Count, Bad) {
             let mut ctl = Ctl {
                 now_ms: None,
                 trace: Some(&mut rec),
+                snap: None,
             };
             run_task(&mut cache, &graph, task, &mut ctl)
         };
-        let out = match out {
+        let mut out = match out {
             Ok(v) => v,
             Err(err) => {
                 bad.push(|| format!("{}：Rust 出错 {err}", label()));
@@ -394,6 +414,7 @@ fn worker_line(name: &str) -> (Count, Bad) {
                 bad.push(|| format!("{}：逐步记录 {d}", label()));
             }
         }
+        same_calls(e.get("out").expect("out"), &mut out);
         bad.diff(label, e.get("out").expect("out"), &out);
         let _ = &cx;
     }
@@ -749,6 +770,7 @@ fn clock_cuts_rounds() {
     let mut ctl = Ctl {
         now_ms: Some(&now),
         trace: None,
+        snap: None,
     };
     let out = search_rounds(&mut cache, &graph, &o, &[0], &mut ctl).expect("跑得完");
     let w = out[0].work_stats.as_ref().expect("开着工作量的账");
@@ -800,6 +822,7 @@ fn clock_cuts_polish() {
     let mut ctl = Ctl {
         now_ms: Some(&now),
         trace: None,
+        snap: None,
     };
     let out = search_rounds(&mut cache, &graph, &o, &[0], &mut ctl).expect("跑得完");
     let w = out[0].work_stats.as_ref().expect("开着工作量的账");

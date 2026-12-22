@@ -6,7 +6,7 @@
 import { calculateLine } from './calculate.js';
 import { buildGraph } from './graph.js';
 import { spectralOrder } from './typeset.js';
-import { stripHeight } from './height-search.js';
+import { stripHeight, stationRows, STRIP_SLACK, EDGE } from './height-search.js';
 import { LANKY_RATIO } from './layout/shared.js';
 import { crossAspect, crossFrame, pickRound } from './crossline.js';
 
@@ -14,7 +14,7 @@ import { crossAspect, crossFrame, pickRound } from './crossline.js';
  * 还没排过的块：实际高当成 stripHeight 的几倍。27 条高纬线排出来中位是 1.4（四分之一不到 1.25），行数封着时能压得更矮，取低一点；
  * 取 1.4 比过，用时反而多一成半、面积不变。排过以后照那一块实际的倍数改，最多算到 SLACK_MAX（排得特别松的多半是没排好，不是这条线本来就高）
  */
-const SLACK = 1.3;
+const SLACK = STRIP_SLACK;
 const SLACK_MAX = 1.55;
 /** 按 SLACK 哪种分法占满一圈都放不下时，再按这个倍数看一遍（排得最紧的一成才到）：还放不下就是真放不进这两条带，不排了 */
 const SLACK_MIN = 1.1;
@@ -25,8 +25,6 @@ const HINT = [1.05, 3];
 /** 两块宽差到这么多倍就加价（用户 2026/12/10：两块一样长优先，「偏差小可以」）：每多一倍加几成 */
 const EVEN = 1.25;
 const UNEVEN_COST = 0.5;
-/** 块比工厂行宽出来的列（左右边缘、出入口） */
-const EDGE = 3;
 /** 试的宽度：最窄放得下的这么多倍 */
 const WIDER = [1, 1.08, 1.17, 1.27, 1.4, 1.6];
 /** 先按最窄的宽粗算每种分法，最好的这几种再细估（二十几种分法全细估要半秒） */
@@ -68,6 +66,7 @@ export function heights(input) {
     return memo.get(w);
   };
   return {
+    graph,
     strip,
     at(width) {
       const w = Math.max(1, Math.floor(width));
@@ -85,6 +84,9 @@ export function heights(input) {
   };
 }
 
+/** 一块里这么多座物流站以内估高不另外算 */
+const FREE_STATIONS = 3;
+
 /** 竖长的也加一点价（用户要横的，16:9）：宽高比到这么多就不加 */
 const ASPECT_WIDE = 1.2;
 
@@ -98,23 +100,34 @@ const scoreOfRound = (r) => (r.ok ? scoreOf(r.width, r.areas.south.y + r.areas.n
 
 /**
  * 先估后排。choices：能选的分法（crossline.js 的 candidatesOf 的项），splitOf(k) 给那种分法的两块，inputOf(split, part) 给一块的计算器输入。
+ * stationsOf(split, part, graph)：这块大概要几座物流站，不给按一座。
  * halves(f)：两块各做一部分、互不相连的分法（splitHalves），按组分排不方正时才用；不给就不用。
  * planOne(split, i) 排一轮，同 balanceCross；split.aim 是两块工厂行各排多宽 { south, north }（各自的格），i 大于 0 时带 split.again。
  * 最多排 rounds 轮；怎么分都放不进两条带时一轮都不排（rounds 是空的）。返回同 balanceCross：{ rounds, best, why, starved }，rounds 的 shape 是 null、aim 是那轮的宽、predicted 是排之前估的
  */
-export async function aimCross(choices, splitOf, planOne, { line, inputOf = (split, part) => split[part].input, halves = null, rounds = 4, log = () => {} }) {
+export async function aimCross(choices, splitOf, planOne, { line, inputOf = (split, part) => split[part].input, stationsOf = () => 1, halves = null, rounds = 4, log = () => {} }) {
   const r = line.south.cells / line.north.cells;
   const caps = { south: line.south.rows * ROOM.south, north: line.north.rows * ROOM.north };
-  const armOf = (split) => ({ split, est: { south: heights(inputOf(split, 'south')), north: heights(inputOf(split, 'north')) }, slack: { south: SLACK, north: SLACK }, tried: [], bad: 1, fails: 0 });
+  const armOf = (split) => {
+    const est = { south: heights(inputOf(split, 'south')), north: heights(inputOf(split, 'north')) };
+    const stations = { south: stationsOf(split, 'south', est.south.graph), north: stationsOf(split, 'north', est.north.graph) };
+    return { split, est, stations, slack: { south: SLACK, north: SLACK }, tried: [], bad: 1, fails: 0 };
+  };
   const arms = choices.map((c) => armOf(splitOf(c.k)));
+  /** 一块排 w 格宽时物流站占几行。三座以内多半贴着块边就放下了，不算（算的话站少的线排得偏宽，除带利用率平均低一点） */
+  const siteRows = (arm, part, w) => (arm.stations[part] > FREE_STATIONS ? stationRows(arm.stations[part], w) : 0);
+  /** 一块排 w 格宽、工厂行 h 行时估的高，连物流站占的 */
+  const tall = (arm, part, h, w) => h * arm.slack[part] + siteRows(arm, part, w);
+  /** 一块总共 w 格宽时估的高 */
+  const rowsAt = (arm, part, w) => tall(arm, part, arm.est[part].strip(Math.floor(w - EDGE)), w);
   /** 两块都排 W 格宽（线南的格）时行数够不够 */
-  const roomy = (arm, W) => arm.est.south.strip(Math.floor(W - EDGE)) * arm.slack.south <= caps.south && arm.est.north.strip(Math.floor(W / r - EDGE)) * arm.slack.north <= caps.north;
+  const roomy = (arm, W) => rowsAt(arm, 'south', W) <= caps.south && rowsAt(arm, 'north', W / r) <= caps.north;
   /** 这种分法两块都排 W 格宽时估的两区 */
   const guess = (arm, W) => {
     const s = arm.est.south.at(W - EDGE);
     const n = arm.est.north.at(W / r - EDGE);
-    const hs = s.h * arm.slack.south;
-    const hn = n.h * arm.slack.north;
+    const hs = tall(arm, 'south', s.h, s.w + EDGE);
+    const hn = tall(arm, 'north', n.h, n.w + EDGE);
     const f = crossFrame({ x: s.w + EDGE, y: hs }, { x: n.w + EDGE, y: hn }, line);
     return { W, key: `${s.h} ${n.h}`, south: { x: s.w + EDGE, y: Math.round(hs) }, north: { x: n.w + EDGE, y: Math.round(hn) }, ...f, score: scoreOf(f.width, hs + hn, f.ratio, arm.split.crossing.length) * arm.bad };
   };
@@ -130,7 +143,7 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
       if (roomy(arm, m)) hi = m;
       else lo = m;
     }
-    const rows = arm.est.south.strip(Math.floor(hi - EDGE)) * arm.slack.south + arm.est.north.strip(Math.floor(hi / r - EDGE)) * arm.slack.north;
+    const rows = rowsAt(arm, 'south', hi) + rowsAt(arm, 'north', hi / r);
     return { arm, W: hi, score: scoreOf(hi, rows, 1, arm.split.crossing.length) * arm.bad };
   };
   /** 这种分法估得最好的、还没排过的宽度 */
@@ -190,7 +203,7 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
     for (const part of ['south', 'north']) {
       const block = result?.blocks?.[part];
       if (!block) continue;
-      const got = block.height / arm.est[part].strip(Math.max(1, Math.round(block.width - EDGE)));
+      const got = (block.height - siteRows(arm, part, block.width)) / arm.est[part].strip(Math.max(1, Math.round(block.width - EDGE)));
       if (Number.isFinite(got)) arm.slack[part] = block.feasible === false ? Math.max(arm.slack[part] * 1.1, Math.min(got, SLACK_MAX)) : Math.min(SLACK_MAX, Math.max(1, got));
       else if (block.feasible === false) arm.slack[part] *= 1.1;
     }

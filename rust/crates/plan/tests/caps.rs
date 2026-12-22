@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common::{arg, num, out, rec, Tally};
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 use model::conv::{Cx, FromV};
 use model::graph::Graph;
 use model::options::RouteOptions;

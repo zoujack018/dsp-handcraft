@@ -1,6 +1,7 @@
 //! JS 导出的标准答案（`out/rust-golden/`）：读标准 JSON、原样写回、逐位比、报差在哪。
 //! 格式见 FORMAT.md（JS 那头是 tools/rust/cjson.mjs），用法和验证见 README.md
 pub mod diff;
+pub mod fast;
 pub mod path;
 pub mod read;
 pub mod route;

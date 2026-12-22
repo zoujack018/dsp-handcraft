@@ -14,7 +14,7 @@ import { LANKY_FREE_LONG } from './layout/shared.js';
 import { calculateLine } from './calculate.js';
 import { item, factory, realItem, crossBands, latZone, BELT_IDS, STATION_GAP, CELL_M } from '../gamedata.js';
 import { translateLayout } from './coordinates.js';
-import { fixedObstacles, linkWarpers, obstacleGrid, pathfind, withBudget, CUT, dirIndex, DIRS, midCosts } from './stations.js';
+import { fixedObstacles, linkWarpers, obstacleGrid, pathfind, ranOutOfSteps, withBudget, CUT, dirIndex, DIRS, midCosts } from './stations.js';
 import { chainTiles } from '../model/layout.js';
 import { emitWarperLinks } from '../emit/blueprint.js';
 import { ballMeets, solidOf } from '../emit/latitude.js';
@@ -199,6 +199,8 @@ const stepDir = (a, b) => {
 
 /** 西边接线的寻路预算（同接站，plan/stations.js 的 ATTACH_BUDGET） */
 const WEST_BUDGET = 240000;
+/** westPorts 先看一个口单独接不接得到时，试离它最近的几行 */
+const WEST_PROBE = 3;
 
 /**
  * 改接到西边时挡路的东西：obstacles（工厂、分拣器、各条带、喷涂保护区）之外，还有物流站的站身、增产剂带、喷涂机和集装机那几格
@@ -235,6 +237,38 @@ function recountBelts(L) {
 }
 
 /**
+ * 从 c 接的那一格往外漫：一次走一格，上下左右前后都行，只看挡不挡路，不管坡和拐弯（比寻路松）。漫到西边让出来的 m 列里返回 true；
+ * 漫不到，寻路一定也找不到
+ */
+function flooded(grid, c, m) {
+  const { W, H, maxLevel, solid, ground, belts } = grid;
+  const plane = W * H;
+  const seen = new Uint8Array(plane * (maxLevel + 1));
+  for (const [x, y, z] of c.extra) for (const l of [z, Math.ceil(z)]) if (Number.isInteger(l) && l <= maxLevel) seen[l * plane + y * W + x + m] = 1; // 多留的那几节不让穿过去
+  const todo = [c.target[2] * plane + c.target[1] * W + c.target[0] + m];
+  seen[todo[0]] = 1;
+  while (todo.length) {
+    const at = todo.pop();
+    const z = Math.floor(at / plane);
+    const y = Math.floor((at - z * plane) / W);
+    const x = at - z * plane - y * W;
+    if (x < m) return true;
+    for (const [dx, dy, dz] of [[-1, 0, 0], [0, -1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0, 0, -1]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      const nz = z + dz;
+      if (nx < 0 || ny < 0 || nz < 0 || nx >= W || ny >= H || nz > maxLevel) continue;
+      const flat = ny * W + nx;
+      const to = nz * plane + flat;
+      if (seen[to] || solid[flat] || belts[to] || (!nz && ground[flat])) continue;
+      seen[to] = 1;
+      todo.push(to);
+    }
+  }
+  return false;
+}
+
+/**
  * 块间物品改接到块的西边（跨线蓝图，西边主干接它们）：source 是排好的一块（接了物流站，station.place 'edge'），itemIds 是块间物品（真实编号）。
  * 这些物品的每个口：拆掉站线、站里那一格（站里不剩口的整座站去掉，别的站、口的编号跟着改），再从段头（原料是段首、产物是段尾，
  * 研究站夹带是带尾）用接站那套寻路（plan/stations.js 的 pathfind：地面、水平高架、原地升降）接到块的西边：西边整张往东让出 m 列，
@@ -243,7 +277,7 @@ function recountBelts(L) {
  * 原来的站线是用半层的坡接进去的，或者沿着头顶压着别的带子的通道走了一长段），往站那头多留原来的站线（最多 keep 节），
  * 接到留下那截的头上：留到头一个只接它一个就接得到的那格为止。
  * 挑出口那一行：离段头近的 tries 行都试，取接线最短的（这几行都接不上时再往远的行一行行试，接上一行就停）；
- * 一个口接不上先让它先接，还不行西边再多让一列，最多 m 到 maxMargin。
+ * 一个口接不上先让它先接，还不行西边再多让一列，最多 m 到 maxMargin；只接它一个、西边让出最多的列也接不到的，马上认输，不再换先后、多让列。
  * 别的口（原料、成品）、别的东西都不动。
  * 返回 { layout（改好的一份，source 不动；坐标原点归到 0）, exits: [{ itemId, kind, y, z, leg, rate, kept（多留了几节原来的站线）}]（出口在新布局第 0 列第 y 行第 z 层）,
  *        failed: [{ itemId, kind, leg, why }]（有接不上的时 layout 是 null）, margin, removed（去掉了几座站） }
@@ -335,13 +369,27 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
   }
 
   const H = base.height;
-  /** 在 L（西边已经让出 m 列）上按 order 一个个接；返回 { routes: job → { y, path, c（接到哪，cands 的一项）} } 或 { stuck: 接不上的那个 } */
-  const attempt = (L, O0, m, order) => {
+  /** westBlockers 加上网格版的障碍（寻路直接查数组，只为快，接出来的线不变） */
+  const blockersOf = (L, m) => {
+    const O = westBlockers(L, top, freedAt(m));
+    return { ...O, grid: obstacleGrid(O, L.width, H, top) };
+  };
+  /** 在 L（西边已经让出 m 列）上按 order 一个个接；返回 { routes: job → { y, path, c（接到哪，cands 的一项）} } 或 { stuck: 接不上的那个, cut（有没有哪一行是搜到步数上限停的）} */
+  const attempt = (L, O0, m, order, probe = 0) => {
     const belts = new Set(O0.belts);
-    const O = { ...O0, belts };
+    const grid = { ...O0.grid, belts: O0.grid.belts.slice() };
+    const O = { ...O0, belts, grid };
+    /** belts 里加、去一格（"x,y,z"），网格跟着改 */
+    const put = (q, on) => {
+      if (on) belts.add(q);
+      else belts.delete(q);
+      const [x, y, z] = q.split(',').map(Number);
+      if (Number.isInteger(z) && x >= 0 && y >= 0 && z >= 0 && x < L.width && y < H && z <= top) grid.belts[(z * H + y) * L.width + x] = on ? 1 : 0;
+    };
     const used = new Set();
     const taken = new Set(); // 这一遍新接的线占的格
     const routes = new Map();
+    let cut = false;
     for (const job of order) {
       let got = null;
       for (const c of job.cands) {
@@ -350,7 +398,7 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
         for (const [x, y, z] of c.extra) keys.push(k3(x + m, y, z), ...(Number.isInteger(z) ? [] : [k3(x + m, y, Math.ceil(z))]));
         if (keys.some((q) => taken.has(q))) continue;
         const added = keys.filter((q) => !belts.has(q));
-        for (const q of added) belts.add(q);
+        for (const q of added) put(q, true);
         const end = [c.target[0] + m, c.target[1], c.target[2]];
         const rows = [];
         for (let y = 0; y < H; y++) if (!used.has(y)) rows.push(y);
@@ -358,9 +406,10 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
         let best = null;
         let found = 0;
         for (let i = 0; i < rows.length; i++) {
-          if (i >= tries && best) break;
+          if (probe ? i >= probe || best : i >= tries && best) break;
           const y = rows[i];
           const path = withBudget(WEST_BUDGET, () => pathfind([0, y, 0], end, O, L.width, H, top, 0, null, c.endDir));
+          if (!path) cut ||= ranOutOfSteps();
           if (!path || path === CUT) continue;
           if (!best || path.cost < best.path.cost) best = { y, path, c };
           if (++found >= 4) break;
@@ -370,12 +419,12 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
           got = best;
           break;
         }
-        for (const q of added) belts.delete(q);
+        for (const q of added) put(q, false);
       }
-      if (!got) return { stuck: job };
+      if (!got) return { stuck: job, cut };
       used.add(got.y);
       for (const c of got.path.cells.slice(0, -1)) {
-        belts.add(k3(...c));
+        put(k3(...c), true);
         taken.add(k3(...c));
       }
       routes.set(job, got);
@@ -385,20 +434,37 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
   /** 拆掉的站线在地面的格子，西边让出 m 列以后的坐标 */
   const freedAt = (m) => new Set(freed.map(([x, y]) => k2(x + m, y)));
   const mMax = maxMargin ?? 2 + jobs.length;
-  // 接到哪：只接它一个、西边让出 mMax 列时头一个接得到的那格（段头接得到就是段头，原来的站线一节都不多留）；都接不到的照旧接段头（下面报接不上）。
-  // 定下来以后各口一起接时不再换，和别的口抢路靠换先后、往西多让列
-  {
-    const L = structuredClone(base);
-    translateLayout(L, mMax, 0);
-    L.width += mMax;
-    const O0 = westBlockers(L, top, freedAt(mMax));
-    for (const job of jobs) {
-      job.kept = job.cands.length > 1 ? job.cands.at(-1).extra.length : 0;
-      if (job.cands.length < 2) continue;
-      const pick = job.cands.find((c) => attempt(L, O0, mMax, [{ ...job, cands: [c] }]).routes);
-      job.cands = [pick ?? job.cands[0]];
-      job.target = job.cands[0].target;
+  /**
+   * 西边让出最多的列、只接它一个时接不接得到 c 这一格：0 一定接不到，2 接得到，1 说不准。先从这一格往外一格格漫开（flooded）：
+   * 漫不到让出来的那几列，就是四周被围死了，整块一行行搜也接不到。漫得到的再试离它最近的 WEST_PROBE 行：让出来的那几列是空的，
+   * 从哪一行进来都能先沿着它们走到别的行，近的都搜遍了没有路，远的也没有；只是搜到步数上限就停的说不准
+   */
+  let wide = null;
+  const reach = (c) => {
+    if (!wide) {
+      const L = structuredClone(base);
+      translateLayout(L, mMax, 0);
+      L.width += mMax;
+      wide = { L, O0: blockersOf(L, mMax) };
     }
+    if (!flooded(wide.O0.grid, c, mMax)) return 0;
+    const r = attempt(wide.L, wide.O0, mMax, [{ cands: [c] }], WEST_PROBE);
+    return r.routes ? 2 : r.cut ? 1 : 0;
+  };
+  // 接到哪：只接它一个、西边让出 mMax 列时头一个接得到的那格（段头接得到就是段头，原来的站线一节都不多留）；
+  // 一个都没试出路就用头一个说不准的，都一定接不到的照旧接段头（下面报接不上）。
+  // 定下来以后各口一起接时不再换，和别的口抢路靠换先后、往西多让列
+  for (const job of jobs) {
+    job.kept = job.cands.length > 1 ? job.cands.at(-1).extra.length : 0;
+    if (job.cands.length < 2) continue;
+    let pick = null;
+    for (const c of job.cands) {
+      const sure = reach(c);
+      if (sure === 2 || (sure && !pick)) pick = c;
+      if (sure === 2) break;
+    }
+    job.cands = [pick ?? job.cands[0]];
+    job.target = job.cands[0].target;
   }
   const order0 = jobs.slice().sort((a, b) => a.target[0] - b.target[0] || a.target[1] - b.target[1]);
   let stuck = null;
@@ -407,7 +473,7 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
     translateLayout(L, m, 0);
     L.width += m;
     L.area = L.width * L.height;
-    const O0 = westBlockers(L, top, freedAt(m));
+    const O0 = blockersOf(L, m);
     let order = order0;
     const tried = new Set();
     for (;;) {
@@ -424,26 +490,26 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
         return { layout: L, exits, failed, margin: m, removed };
       }
       stuck = r.stuck;
+      // 只接它一个、西边让出最多的列也接不到：再换先后、多让列都没用
+      stuck.alone ??= reach(stuck.cands[0]) > 0;
+      if (!stuck.alone) break;
       // 接不上的那个先接；它已经是第一个、或者轮过一遍了，西边再多让一列
       if (order[0] === stuck || tried.has(stuck)) break;
       tried.add(stuck);
       order = [stuck, ...order.filter((x) => x !== stuck)];
     }
+    if (!stuck.alone) break;
   }
   // 说清楚为什么：只接它一个（别的块间物品的带子都不在）也接不上，是段头四周被挡死了；不然是和别的块间物品抢路
-  const L = structuredClone(base);
-  translateLayout(L, mMax, 0);
-  L.width += mMax;
-  const alone = attempt(L, westBlockers(L, top, freedAt(mMax)), mMax, [stuck]);
   const [tx, ty] = stuck.target;
   const byStation = (base.stations || []).some((st) => Math.abs(st.x - tx) <= 4 && Math.abs(st.y - ty) <= 4);
   failed.push({
     itemId: stuck.itemId,
     kind: stuck.kind,
     leg: stuck.p.leg,
-    why: alone.routes
+    why: stuck.alone
       ? `和别的块间物品的带子抢路，西边让出 ${mMax} 列也排不开`
-      : `从西边接不到它的${stuck.tail.length ? '留下的那截站线' : '段头'}（${stuck.target.join(',')}，西边让出 ${mMax} 列、每一行都试了${stuck.kept ? `，往站那头多留 1 ~ ${stuck.kept} 节原来的站线也接不到` : ''}）${byStation ? '：紧挨着一座还管着别的物品的物流站，站身不挪，只有站那一面进得去' : ''}`,
+      : `从西边接不到它的${stuck.tail.length ? '留下的那截站线' : '段头'}（${stuck.target.join(',')}，西边让出 ${mMax} 列、最近的 ${WEST_PROBE} 行都试了${stuck.kept ? `，往站那头多留 1 ~ ${stuck.kept} 节原来的站线也接不到` : ''}）${byStation ? '：紧挨着一座还管着别的物品的物流站，站身不挪，只有站那一面进得去' : ''}`,
   });
   return { layout: null, exits: [], failed, margin: mMax, removed };
 }
@@ -564,6 +630,62 @@ function reachField(G, s) {
 }
 
 /**
+ * 带方向的漫：照 stations.js 的 pathfind0 的走法（不掉头，升降的那一格不拐弯，竖直落进终点时方向要对），看出口 e 和各格之间走不走得通。
+ * out 为 true 时从出口往外走（朝 e.dir 起步），返回各格能以哪些样子走到；false 时反过来，返回从各格以哪些样子出发走得进出口。
+ * 每格一个数，第 方向 × 2 + 刚升降过 位（方向 4：还没走过）。openExit：出口那一格当空格（也能再走回来）
+ */
+export function reachStates(G, e, out, openExit) {
+  const { W, H, maxLevel, solid, ground, belts } = G;
+  const plane = W * H;
+  const seen = new Uint16Array(plane * (maxLevel + 1));
+  const end = (e.z * H + e.y) * W + e.x;
+  const st = [];
+  const push = (c, d, l) => {
+    const bit = 1 << (d * 2 + l);
+    if (seen[c] & bit) return;
+    seen[c] |= bit;
+    st.push(c * 10 + d * 2 + l);
+  };
+  if (out) push(end, e.dir, 0);
+  else for (let d = 0; d < 5; d++) for (let l = 0; l < 2; l++) if (!l || d === 4 || e.dir === 4 || d === e.dir) push(end, d, l);
+  const open = (x, y, z) => {
+    if (x < 0 || y < 0 || x >= W || y >= H || z < 0 || z > maxLevel) return -1;
+    const c2 = y * W + x;
+    const c = z * plane + c2;
+    return (solid[c2] || belts[c] || (!z && ground[c2])) && !(openExit && c === end) ? -1 : c;
+  };
+  while (st.length) {
+    const s = st.pop();
+    const l = s & 1;
+    const c = Math.floor(s / 10);
+    const d = (s - c * 10) >> 1;
+    const z = Math.floor(c / plane);
+    const y = Math.floor((c - z * plane) / W);
+    const x = c - z * plane - y * W;
+    if (out) {
+      for (let m = 0; m < 4; m++) {
+        if (d < 4 && ((m ^ 1) === d || (l && m !== d))) continue;
+        const n = open(x + DIRS[m][0], y + DIRS[m][1], z);
+        if (n >= 0) push(n, m, 0);
+      }
+      for (const dz of [1, -1]) {
+        const n = open(x, y, z + dz);
+        if (n >= 0) push(n, d, 1);
+      }
+    } else if (l) {
+      for (const dz of [1, -1]) {
+        const n = open(x, y, z - dz);
+        if (n >= 0) for (const k of [0, 1]) push(n, d, k);
+      }
+    } else if (d < 4) {
+      const n = open(x - DIRS[d][0], y - DIRS[d][1], z);
+      if (n >= 0) for (let q = 0; q < 5; q++) if (q === 4 || (q ^ 1) !== d) for (const k of [0, 1]) if (!k || q === 4 || q === d) push(n, q, k);
+    }
+  }
+  return seen;
+}
+
+/**
  * 中间过线：每一对口（mp[i] = { dir: 'N' | 'S', es（线南那块的出口，seamExits 的一项）, en（线北的）}）从出口走到靠线的那条边，
  * 在线南第 a 列最北那行 ↔ 线北第 b 列第 0 行直着过线（两边各两节直着走，在地面或高架一层：同主干，game-rules 第 52 条），再走到另一块的出口。
  * 列对得上：两块拼的时候各往东挪 T、Tn 列，线南（区里）第 a + T 列接线北第 crossColumn(a + T) − Tn 列（只用 crossColumns 挑的那些列，错开不到半格、一列只对一列）。
@@ -660,9 +782,23 @@ export function routeMids(mp, { S, N, line = LINE_468, top = 6, T = 0, Tn = 0, t
         }
       cand.sort((u, v) => u.lb - v.lb || u.z - v.z || u.a - v.a);
       let best = null;
+      // 有一列走不到以后，从这边的出口照现在的带子漫一遍（reachStates）：余下的列走不到的不再寻路，免得每列都搜遍整块才认输。
+      // 出口就在边上的列（ds、dn）撤临时格时会放开出口自己那一格，有这种列时漫的时候把它当空的（只会多说走得到）
+      const openExit = cand.some((c) => c.ds || c.dn);
+      let seenS = null;
+      let seenN = null;
+      // out：路是从出口往线边走的。线边那格（inner）：往外走的看走不走得到（竖直落进去的方向要是过线的方向 d），往里走的看朝 d 出发进不进得了出口
+      const seen = (G, e, out, d) => {
+        if (!canCut || !(e.dir >= 0 && e.dir <= 4)) return () => true;
+        const D = reachStates(G, e, out, openExit);
+        let mask = 0;
+        for (let q = 0; q < 5; q++) for (const l of [0, 1]) if (out ? !l || q === 4 || q === d : q === d && !l) mask |= 1 << (q * 2 + l);
+        return (x, y, z) => (D[at(G, x, y, z)] & mask) !== 0;
+      };
       for (let k = 0; k < cand.length && k < tries; k++) {
         const c = cand[k];
         if (best && c.lb >= best.cost) break;
+        if ((seenS && !c.ds && !seenS(c.a, Hs - 2, c.z)) || (seenN && !c.dn && !seenN(c.b, 1, c.z))) continue;
         // 过线那一节（区边上的）先占上，寻路不从它中间穿过去
         const edgeS = k3(c.a, Hs - 1, c.z);
         const edgeN = k3(c.b, 0, c.z);
@@ -692,12 +828,20 @@ export function routeMids(mp, { S, N, line = LINE_468, top = 6, T = 0, Tn = 0, t
         // 距离给南边设限（原有候选排序、截断仍照旧）。重试换顺序时网格重置。
         if (c.dn && ON.grid.belts[at(gn, c.b, 0, c.z)]) northOpened = true;
         gn.belts[at(gn, c.b, 0, c.z)] = 0;
+        if (!ps) seenS ??= seen(gs, p.es, p.dir === 'N', p.dir === 'N' ? 2 : 3);
+        else if (ps !== CUT && !pn) seenN ??= seen(gn, p.en, p.dir !== 'N', p.dir === 'N' ? 2 : 3);
         if (!ps || ps === CUT || !pn || pn === CUT) continue;
         const cost = ps.cost + pn.cost;
         if (!best && canCut) price(p, gs, gn, cand, k + 1, cost);
         if (!best || cost < best.cost) best = { ...c, ps, pn, cost };
       }
       if (!best) return i;
+      // 出口就在边上时，上面撤临时占位把出口自己那一格也放开了：接好这一对就占回去，不然后面接的那几对会从它中间穿过去
+      for (const [O, B, G, e] of [[OS, bs, gs, p.es], [ON, bn, gn, p.en]]) {
+        if (!O.belts.has(k3(e.x, e.y, e.z))) continue;
+        B.add(k3(e.x, e.y, e.z));
+        G.belts[at(G, e.x, e.y, e.z)] = 1;
+      }
       // 按流向、不含两头的出口：往北送的，线南从出口走到过线那节、线北从过线那节走到出口；往南送的反过来（出口就是过线那节的那一边没有）
       const { a, b, z, ps, pn } = best;
       const south = best.ds ? [] : p.dir === 'N' ? [...ps.cells.slice(1), [a, Hs - 1, z]] : [[a, Hs - 1, z], ...ps.cells.slice(0, -1)];
@@ -1048,10 +1192,11 @@ function seamBlockers(buildings, area, line, Hs, shift, L) {
  * 中间过线（south、north 带 mids：seamExits 的出口，这时 layout 要给，margin 照实给、没让列是 0）：这几种物品不进西边主干，
  * 同一种物品同一个方向两边的口按列从西到东一一配对，主干排好（T、Tn 定了，没有走西边的口时就是 minT）以后 routeMids 从出口接到靠线的那条边、直接南北过线，
  * 接法同主干（出口那节朝向改成去路，过线那节连到另一区，接进来的头一节贴标签）。接不上的记在 midFailed（物品编号），那几种这张图里没接。
+ * fits(T, Tn)（assembleSeam 挪块用）：两块往东挪几列定了以后先问一句，返回 false 就不往下拼（str 是 null）。
  * 返回 { str, blueprint, T, Tn, pairs: [{ itemId, dir, ys, yn, c, cn, rate, mid?（中间过线的：z 过线在第几层、belts 新铺几节、direct [线南, 线北] 出口就是过线那节）}], errors, warnings,
  *        content: { south, north: { x, y } }（两块连主干占多宽，不算中间过线走到块东边外面的列；没有中间过线时就是两区的大小）, midFailed? }；主干排不开时 str 是 null
  */
-export function assembleCross(south, north, { belt = 3, stationPrefs, line = LINE_468, title = '跨线产线', desc = '', icons = null, maxLevel = null, minT = [0, 0], crossTop = MID_LEVEL } = {}) {
+export function assembleCross(south, north, { belt = 3, stationPrefs, line = LINE_468, title = '跨线产线', desc = '', icons = null, maxLevel = null, minT = [0, 0], crossTop = MID_LEVEL, fits = null } = {}) {
   const errors = [];
   // 各根带上的供需分别算。即使总量一样，没用分流器接通的两根带也不能互补（matchRates）
   const warnings = [];
@@ -1141,6 +1286,7 @@ export function assembleCross(south, north, { belt = 3, stationPrefs, line = LIN
   }
   // 中间过线、没有走西边的口时主干是空的：两块照 minT 往东挪（assembleSeam 挪块用）
   const { T, Tn } = mid && !pairs.length ? { T: minT[0], Tn: minT[1] } : trunk;
+  if (fits && !fits(T, Tn)) return { str: null, blueprint: null, T, Tn, pairs, errors, warnings, starved };
   const shift = [T, Tn];
   // 线南那块往东挪 T 列、线北那块挪 Tn 列，线北那块编号接着排、放进第 1 区
   const buildings = [];
@@ -1393,9 +1539,10 @@ export function assembleCross(south, north, { belt = 3, stationPrefs, line = LIN
  * 拼跨线蓝图（assembleCross）再查接缝（seamOf(str) → { ok, … }，emit/check.js 的 crossSeam）。有毛病时把一块往东多挪几列再拼
  * （主干在那一区多让几列）：线南多挪 1 … maxShift 列、线北多挪 1 … maxShift 列，按多出来的宽（线北一列按线南的 南 ÷ 北 列算）从少到多试，
  * 一样多先挪线北，取头一个接缝干净的；都不干净、主干排不开时返回不挪的那张。线北的站让开线南的站（seamAvoid）是按估的挪法让的，
- * 实际挪得不一样时在这里补；线北没让开（让了排不成、不让再排的）时站离得太近要挪十来列。opts 同 assembleCross。返回 assembleCross 的返回加上 seam（返回那张的接缝）、shift: [线南多挪几列, 线北多挪几列]
+ * 实际挪得不一样时在这里补；线北没让开（让了排不成、不让再排的）时站离得太近要挪十来列。
+ * probe（emit/check.js 的 seamProbe）：挪完两块原有的建筑自己就撞的不拼，只省时间，挑中的一样。opts 同 assembleCross。返回 assembleCross 的返回加上 seam（返回那张的接缝）、shift: [线南多挪几列, 线北多挪几列]
  */
-export function assembleSeam(south, north, seamOf, { maxShift = 12, repower = null, powerOf = null, ...opts } = {}) {
+export function assembleSeam(south, north, seamOf, { maxShift = 12, repower = null, powerOf = null, probe = null, ...opts } = {}) {
   const base = assembleCross(south, north, opts);
   // 中间过线有接不上的：交回去（assembleMid 把它们改走西边主干再拼），不挪块
   if (!base.str || base.midFailed?.length) return { ...base, seam: null, shift: [0, 0] };
@@ -1409,8 +1556,9 @@ export function assembleSeam(south, north, seamOf, { maxShift = 12, repower = nu
   const tries = [];
   for (let d = 1; d <= maxShift; d++) tries.push([0, d], [d, 0]);
   tries.sort((a, b) => a[0] + a[1] * r - (b[0] + b[1] * r) || b[1] - a[1]);
+  const fits = probe?.(south.blueprint, north.blueprint, line);
   for (const [ds, dn] of tries) {
-    const c = assembleCross(south, north, { ...opts, minT: [base.T + ds, base.Tn + dn] });
+    const c = assembleCross(south, north, { ...opts, minT: [base.T + ds, base.Tn + dn], fits });
     if (!c.str || c.midFailed?.length) continue;
     const s2 = seamOf(c.str);
     if (s2.ok) return { ...c, seam: s2, shift: [c.T - base.T, c.Tn - base.Tn] };

@@ -22,8 +22,8 @@
 //! `ctx.to_v()` 和 JS 调用之后的 c 用 golden::diff 比（例子见 tests/positions.rs）。
 use crate::positions::Columns;
 use crate::score::ScorePen;
-use indexmap::IndexMap;
 use model::conv::{Cx, Dict, Error, FromV, Res, ToV};
+use model::golden::fast::IndexMap;
 use model::golden::{self, Value};
 use model::ids::ItemKey;
 use model::layout::{
@@ -106,6 +106,7 @@ impl Penalties {
             item,
             leg,
             ch,
+            bare: false,
         });
     }
 }
@@ -149,6 +150,8 @@ pub struct RouteCtx<'a> {
     pub penalties: Penalties,
     /// 第二遍要挖的配电站空位（layout/powerholes.js），第一遍 None（JS 的 null）
     pub hole_plan: Option<&'a [HolePlan]>,
+    /// 跨线图里不排紧的行（route.rs 的 loose_rows），平常 None（JS 的 null）
+    pub loose: Option<Vec<bool>>,
     /// 跑到了哪一步（JS 里没有，见文件开头）
     pub stage: Stage,
 
@@ -234,10 +237,11 @@ impl<'a> RouteCtx<'a> {
             r: state.rows.len(),
             penalties: Penalties::default(),
             hole_plan,
+            loose: None,
             stage: Stage::New,
             places: Vec::new(),
-            pos: IndexMap::new(),
-            blocks_of: IndexMap::new(),
+            pos: IndexMap::default(),
+            blocks_of: IndexMap::default(),
             corridor: UNSET,
             power_holes: &[],
             row_above: Vec::new(),
@@ -253,7 +257,7 @@ impl<'a> RouteCtx<'a> {
             pile_cap: UNSET,
             raw_cap: UNSET,
             segments: Vec::new(),
-            sides: IndexMap::new(),
+            sides: IndexMap::default(),
             lab_gaps: None,
             channels: Vec::new(),
             height: UNSET,
@@ -331,6 +335,11 @@ impl<'a> RouteCtx<'a> {
                 "holePlan",
                 Stage::New,
                 self.hole_plan.map_or(Value::Null, |h| arr(h, cx)),
+            ),
+            (
+                "loose",
+                Stage::New,
+                self.loose.as_ref().map_or(Value::Null, |l| arr(l, cx)),
             ),
             // R1
             ("addLoad", Stage::Placed, fun("addLoad")),
@@ -494,6 +503,10 @@ impl<'a> RouteCtx<'a> {
             return Err(Error::new("快照的 side、R 和 rows、opt 对不上"));
         }
         ctx.penalties = Penalties(rd(need("penalties")?, cx, "penalties")?);
+        ctx.loose = match get("loose") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(rd(v, cx, "loose")?),
+        };
         if let Some(pos) = get("pos") {
             ctx.stage = Stage::Placed;
             let pos: IndexMap<String, Pos> = rd(pos, cx, "pos")?;
@@ -629,7 +642,7 @@ impl CtxInputs {
                 streets: Some(
                     FromV::from_v(rd("streets")?, &cx).map_err(|e: Error| e.at(".streets"))?,
                 ),
-                extra: IndexMap::new(),
+                extra: IndexMap::default(),
             },
             options: FromV::from_v(rd("options")?, &cx).map_err(|e: Error| e.at(".options"))?,
             opt: FromV::from_v(rd("opt")?, &cx).map_err(|e: Error| e.at(".opt"))?,

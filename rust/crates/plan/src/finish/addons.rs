@@ -1,0 +1,395 @@
+//! 喷涂机、增产剂带、自动集装机（src/plan/addons.js 的 addAddons）。这里是总流程和两边共用的「这一格能不能放」；
+//! 带上集装和给集装机让位在 pilers.rs，喷涂机和增产剂带在 coaters.rs。
+use super::cells::{k2, HashMap, HashSet};
+use super::coords::translate_layout;
+use super::lat::{solid_of, station_clash, LatProbe, Solid, StationClash};
+use super::path::dir_index;
+use super::power::ROW_RAD;
+use super::{coaters, pilers};
+use crate::power::{Ew, PowerOpts};
+use crate::spray::spray_gap_cells;
+use data::rules::piler::PILER_OVER;
+use data::{ItemId, SPRAY_LEVELS};
+use model::chain::ChainTiles;
+use model::golden::Value;
+use model::graph::Graph;
+use model::ids::{ItemKey, RealItem};
+use model::layout::{Cell, Layout, LegKind, Part, Piler, Side};
+
+/// addAddons 的选项
+#[derive(Clone, Copy)]
+pub struct AddonOpts<'a> {
+    /// 共享翘曲器、不止一座站：增产剂不去占那一格
+    pub keep_warper: bool,
+    pub spray: u32,
+    pub spray_items: &'a [ItemKey],
+    pub spray_to: &'a [String],
+    pub coater_ew: Option<f64>,
+    pub pile: bool,
+    pub stack_cap: f64,
+    pub sorter_stack: f64,
+    /// 没带宽长上限的那份
+    pub power_options: &'a PowerOpts,
+    /// 集装机放不下时挪不挪头顶的高架
+    pub room: bool,
+    /// 挪之前替供电记预留位
+    pub room_reserve: Option<&'a dyn Fn(&mut Layout)>,
+    /// 增产剂带不许绕到图外面（四周不留空）
+    pub inside: bool,
+    /// 接站的增产剂带先定串法再铺（coaters/plan.rs），最多铺几回；0 是照旧就近接
+    pub plan: u32,
+    /// 一条增产剂带每分钟最多运几个（没有上限是 ∞）
+    pub line_cap: f64,
+    /// 说明里物品的叫法
+    pub names: &'a Names,
+}
+
+/// 物品的名字（JS 那边随活带过来：读进来的模组数据里也有物品）
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Names(pub HashMap<RealItem, String>);
+
+impl Names {
+    /// { 物品号: 名字 }；没有就是空的
+    pub fn from_value(v: Option<&Value>) -> Result<Names, String> {
+        let mut out = Names::default();
+        for (k, name) in v.and_then(Value::as_obj).into_iter().flatten() {
+            let id = k.parse().map_err(|_| format!("names 的键 {k}"))?;
+            let name = name.as_str().ok_or_else(|| format!("names 的 {k}"))?;
+            out.0.insert(RealItem(id), name.to_string());
+        }
+        Ok(out)
+    }
+    pub fn of(&self, id: ItemKey) -> String {
+        let real = id.real();
+        self.0
+            .get(&real)
+            .cloned()
+            .unwrap_or_else(|| id.0.to_string())
+    }
+}
+
+/// stackChain(L, ch, cap)：产物带里运的超过单条带运力 cap 的
+pub(super) fn stack_chain(l: &Layout, ch: usize, cap: f64) -> bool {
+    let parts = &l.chains[ch].parts;
+    // 原料：站口出来的是叠好的，不在这里集装
+    if let Some(Part::Leg(k)) = parts.first() {
+        if matches!(l.legs[*k as usize].kind, LegKind::In(_)) {
+            return false;
+        }
+    }
+    let rate = parts
+        .iter()
+        .filter_map(|p| match p {
+            Part::Seg(s) => Some(l.segments[*s as usize].rate),
+            Part::Leg(_) | Part::Gap(_) => None,
+        })
+        .fold(0.0, jsmath::max);
+    rate > cap + 1e-6
+}
+
+/// needsStacking(L, stackCap, sorterStack)
+pub fn needs_stacking(l: &Layout, stack_cap: f64, sorter_stack: f64) -> bool {
+    stack_cap > 0.0 && (0..l.chains.len()).any(|i| stack_chain(l, i, stack_cap * sorter_stack))
+}
+
+/// 第 k 格和前后两格在一条直线上、同一层
+pub(super) fn straight(t: &[Cell], k: usize) -> bool {
+    if k == 0 || k + 1 >= t.len() {
+        return false;
+    }
+    let (a, b, c) = (t[k - 1], t[k], t[k + 1]);
+    if a[2] != b[2] || c[2] != b[2] {
+        return false;
+    }
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    dx.abs() + dy.abs() == 1.0 && c[0] - b[0] == dx && c[1] - b[1] == dy
+}
+
+/// 图上哪些格放得了喷涂机、集装机
+pub(super) struct Env<'a> {
+    pub names: &'a Names,
+    pub tiles: Vec<ChainTiles>,
+    /// 分拣器接带子的格
+    pub sorters: HashSet<i64>,
+    /// 分拣器横穿的格（整根）
+    pub span: HashSet<i64>,
+    /// 每格有带子的层（高于地面的）
+    pub levels: HashMap<i64, Vec<f64>>,
+    pub used: HashSet<i64>,
+    /// 喷涂机的空当：集装机不去占
+    pub gaps: HashSet<i64>,
+    pub stations: Vec<[f64; 2]>,
+    clash: Option<StationClash>,
+    /// 跨线图的一块：工厂和每一行东西向的格宽（赤道的几倍），集装机按它让开工厂（JS 没有这一项）
+    rows: Option<(LatProbe, Vec<f64>)>,
+    /// 集装机的建造盒，朝东、西、北、南
+    boxes: [Solid; 4],
+    pub pilers: Vec<Piler>,
+}
+
+impl Env<'_> {
+    /// 重数每格头顶有哪几层带子
+    pub fn scan_air(&mut self) {
+        self.levels.clear();
+        for t in &self.tiles {
+            for c in t.main.iter().chain(t.extra.iter().flatten()) {
+                if c[2] > 0.0 {
+                    self.levels.entry(k2(c[0], c[1])).or_default().push(c[2]);
+                }
+            }
+        }
+    }
+    pub fn near_station(&self, x: f64, y: f64) -> bool {
+        self.stations
+            .iter()
+            .any(|s| (s[0] - x).abs() <= 3.0 && (s[1] - y).abs() <= 3.0)
+    }
+    /// 除了头顶有没有高架，别的都能放
+    pub fn bare(&self, x: f64, y: f64) -> bool {
+        let k = k2(x, y);
+        !self.sorters.contains(&k)
+            && !self.near_station(x, y)
+            && !self.used.contains(&k)
+            && !self.gaps.contains(&k)
+    }
+    pub fn free(&self, x: f64, y: f64) -> bool {
+        self.bare(x, y) && !self.levels.contains_key(&k2(x, y))
+    }
+    /// 集装机放得进第 k 格：直的，按纬度压窄以后也不撞站
+    pub fn piler_fits(&self, m: &[Cell], k: usize) -> bool {
+        if !straight(m, k) {
+            return false;
+        }
+        if self.clash.is_none() && self.rows.is_none() {
+            return true;
+        }
+        let [x, y, _] = m[k];
+        let d = dir_index(m[k + 1][0] - x, m[k + 1][1] - y).expect("直带朝四个方向之一");
+        let b = &self.boxes[d as usize];
+        if let Some((probe, ew)) = &self.rows {
+            if ew.get(y as usize).is_some_and(|&e| probe.meets(b, x, y, e)) {
+                return false;
+            }
+        }
+        let Some(clash) = &self.clash else {
+            return true;
+        };
+        !self
+            .stations
+            .iter()
+            .any(|s| clash.hits(b, x - s[0], y - s[1]))
+    }
+    /// 集装机放在第 k 格时，前后那两格头顶的带子够不够高
+    pub fn piler_sides(&self, m: &[Cell], k: usize) -> bool {
+        [(k - 1, PILER_OVER[0]), (k + 1, PILER_OVER[2])]
+            .iter()
+            .all(|&(i, over)| {
+                let at = self.levels.get(&k2(m[i][0], m[i][1]));
+                !at.is_some_and(|v| v.iter().any(|&z| z < over))
+            })
+    }
+    /// 第 k 格放一台集装机，流向第 k + 1 格
+    pub fn add_piler(&mut self, chain: usize, item_id: ItemKey, m: &[Cell], k: usize) {
+        let [x, y, _] = m[k];
+        self.pilers.push(Piler {
+            chain: chain as u32,
+            x,
+            y,
+            dx: m[k + 1][0] - x,
+            dy: m[k + 1][1] - y,
+            item_id,
+        });
+    }
+}
+
+/// 布局里各条带逐格
+pub(super) fn all_tiles(l: &Layout) -> Vec<ChainTiles> {
+    l.chains.iter().map(|ch| l.chain_tiles(ch)).collect()
+}
+
+/// 跨线图的一块每一行在哪个纬度是定的（线南的顶行、线北的底行挨着分割线）：各行东西向的格宽和工厂的建造盒。
+/// 独立检查按各行真实的位置查（emit/check.js 的 placedClashes），这里往窄的那边多算一行
+fn row_probe(graph: &Graph, l: &Layout, o: &AddonOpts) -> Option<(LatProbe, Vec<f64>)> {
+    if !o.pile && o.stack_cap == 0.0 {
+        return None;
+    }
+    let Some(Ew::Cross { line, south, cells }) = o.power_options.ew else {
+        return None;
+    };
+    let first = if south { line - l.height } else { line };
+    let ew = (0..l.height.ceil() as usize)
+        .map(|y| jsmath::cos((first + y as f64 + 1.0) * ROW_RAD) * 1000.0 / cells)
+        .collect();
+    let mut p = LatProbe::new(1.0);
+    p.add_factories(graph, l);
+    Some((p, ew))
+}
+
+/// addAddons(L, opts)：直接改 l
+pub fn add_addons(graph: &Graph, l: &mut Layout, o: &AddonOpts) {
+    l.pilers = Some(Vec::new());
+    l.coaters = Some(Vec::new());
+    l.pro_lines = Some(Vec::new());
+    l.addon_notes = Some(Vec::new());
+    l.spray_missed = Some(0.0);
+    if o.spray == 0 && !o.pile && o.stack_cap == 0.0 {
+        return;
+    }
+    let eff = SPRAY_LEVELS.get(o.spray as usize).and_then(Option::as_ref);
+    let clash = if o.pile || o.stack_cap != 0.0 {
+        station_clash(graph, l, o.power_options)
+    } else {
+        None
+    };
+    if eff.is_some() {
+        // 四周各留两格给增产剂带绕路（不接站时左右三格，喷涂机骑在入口往外接的几节上），最后裁掉没用到的。
+        // 伸到负坐标的直带空当一并挪回来
+        let (mut nx, mut ny) = (0.0f64, 0.0f64);
+        for t in all_tiles(l) {
+            for c in t.main.iter().chain(t.extra.iter().flatten()) {
+                nx = nx.min(c[0]);
+                ny = ny.min(c[1]);
+            }
+        }
+        let (mx, my) = match (o.inside, l.stations.is_empty()) {
+            (true, _) => (0.0, 0.0),
+            (false, false) => (2.0, 2.0),
+            (false, true) => (3.0, 2.0),
+        };
+        translate_layout(l, mx - nx, my - ny);
+        l.width += 2.0 * mx - nx;
+        l.height += 2.0 * my - ny;
+    }
+    let mut env = Env {
+        names: o.names,
+        tiles: all_tiles(l),
+        sorters: HashSet::default(),
+        span: HashSet::default(),
+        levels: HashMap::default(),
+        used: HashSet::default(),
+        gaps: HashSet::default(),
+        stations: l.stations.iter().map(|s| [s.x, s.y]).collect(),
+        clash,
+        rows: row_probe(graph, l, o),
+        boxes: [90.0, 270.0, 0.0, 180.0]
+            .map(|yaw| solid_of(ItemId(2040), 0.0, yaw).expect("集装机有建造盒")),
+        pilers: Vec::new(),
+    };
+    for s in &l.sorter_list {
+        let p = &l.pos[&s.bid];
+        let g = graph.group(p.g);
+        let y0 = l.row_cy[p.row as usize]
+            + match s.side {
+                Side::Top => g.edge_above,
+                Side::Bottom => -g.edge_below,
+            };
+        let y1 = l.segments[s.seg_id.expect("分拣器要有段") as usize].y;
+        env.sorters.insert(k2(s.col, y1));
+        let mut y = y0.min(y1);
+        while y <= y0.max(y1) {
+            env.span.insert(k2(s.col, y));
+            y += 1.0;
+        }
+    }
+    for g in l.lab_gaps.iter().flatten() {
+        env.sorters.extend(g.taps.iter().map(|t| k2(g.x, t.y)));
+    }
+    env.scan_air();
+    if eff.is_some() {
+        for s in l.segments.iter().filter(|s| s.spray_gap.is_some()) {
+            env.gaps
+                .extend(spray_gap_cells(s).into_iter().map(|x| k2(x, s.y)));
+        }
+    }
+    let mut notes: Vec<String> = Vec::new();
+    // 运的超过一条带的产物带上集装：先放，出线前的集装机、喷涂机都让开这几格
+    if needs_stacking(l, o.stack_cap, o.sorter_stack) {
+        let short = pilers::stack(graph, l, &mut env, o, &mut notes);
+        if !short.is_empty() {
+            notes.push(short.clone());
+            l.stack_short = Some(short);
+        }
+    }
+    if o.pile {
+        pile_exits(l, &mut env, &mut notes);
+    }
+    if let Some(eff) = eff {
+        coaters::spray(graph, l, &mut env, o, eff, &mut notes);
+        l.pilers = Some(env.pilers);
+        crop(graph, l);
+    } else {
+        l.pilers = Some(env.pilers);
+    }
+    l.addon_notes = Some(notes);
+    // 集装机那一格拆成两节带子
+    l.belts += l.pilers.as_ref().map_or(0, Vec::len) as f64;
+    l.area = l.width * l.height;
+}
+
+/// pile：每条成品带出线之前放一台集装机，挑离出口最近能放的那格
+fn pile_exits(l: &Layout, env: &mut Env, notes: &mut Vec<String>) {
+    let mut missed = Vec::new();
+    for ci in 0..env.tiles.len() {
+        let t = &env.tiles[ci];
+        if t.out_station.is_none() && !t.out_port {
+            continue;
+        }
+        let m = t.main.clone();
+        let item = l.chains[ci].item_id;
+        let at = (1..m.len().saturating_sub(1)).rev().find(|&k| {
+            env.piler_fits(&m, k) && env.free(m[k][0], m[k][1]) && env.piler_sides(&m, k)
+        });
+        match at {
+            Some(k) => {
+                env.add_piler(ci, item, &m, k);
+                env.used.insert(k2(m[k][0], m[k][1]));
+            }
+            None => missed.push(env.names.of(item)),
+        }
+    }
+    if !missed.is_empty() {
+        notes.push(format!(
+            "产物「{}」出线前没有能放自动集装机的直带，没集装",
+            missed.join("、")
+        ));
+    }
+}
+
+/// 裁掉没用到的边（带数不重数）
+fn crop(graph: &Graph, l: &mut Layout) {
+    let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
+    let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let mut include = |x: f64, y: f64| {
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    };
+    for p in l.pos.values() {
+        let g = graph.group(p.g);
+        let hw = (g.body_width - 1.0) / 2.0;
+        let cy = l.row_cy[p.row as usize];
+        for &c in &p.centers {
+            include(c - hw, cy - g.body_below);
+            include(c + hw, cy + g.body_above);
+        }
+    }
+    for s in &l.stations {
+        include(s.x - 3.0, s.y - 3.0);
+        include(s.x + 3.0, s.y + 3.0);
+    }
+    for t in all_tiles(l) {
+        for c in t.main.iter().chain(t.extra.iter().flatten()) {
+            include(c[0], c[1]);
+        }
+    }
+    for p in &l.ports {
+        include(p.x, p.y);
+    }
+    for c in l.pro_lines.iter().flatten().flat_map(|p| &p.cells) {
+        include(c[0], c[1]);
+    }
+    translate_layout(l, -x0, -y0);
+    l.width = x1 - x0 + 1.0;
+    l.height = y1 - y0 + 1.0;
+}

@@ -4,8 +4,8 @@
 mod common;
 
 use common::*;
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 use model::conv::{Cx, FromV, ToV};
 use model::graph::Graph;
 use model::layout::{Chain, LabGap, Layout, Leg, Pos, Segment, Sorter};
@@ -251,11 +251,14 @@ fn power_opts_of_route() {
 fn broken_seam_does_not_mark_ground_port() {
     let graph = Graph {
         groups: vec![],
-        by_id: IndexMap::new(),
-        items: IndexMap::new(),
+        by_id: IndexMap::default(),
+        items: IndexMap::default(),
         target: model::ids::RealItem(1001),
+        row_side: None,
+        row_phases: None,
+        row_tower: None,
     };
-    let pos: IndexMap<String, Pos> = IndexMap::new();
+    let pos: IndexMap<String, Pos> = IndexMap::default();
     let plan = SorterPlan::of_list(&[], (&pos).into());
     for kind in ["in", "out"] {
         let endpoint = if kind == "in" {

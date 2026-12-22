@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::graph::Graph;
 use model::ids::RealItem;

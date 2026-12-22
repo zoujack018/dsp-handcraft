@@ -3,8 +3,8 @@
 //! - `Dict`（JS 普通对象当字典用）写成 `Value::Obj`，键的先后算数；`IndexMap` 写成 JS 的 Map。
 //! - 键的三种「没有」分开：没有这个键（`opt`）、值是 null（`nul`）、值是 undefined（`und`）。
 use crate::ids::GroupIdx;
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 use std::fmt;
 use std::hash::Hash;
 
@@ -42,7 +42,10 @@ pub type Res<T> = Result<T, Error>;
 /// 组号 ↔ 组下标（Graph 实现它；读 graph 自己时用一张临时表）
 pub trait GroupTable {
     fn index_of(&self, id: &str) -> Option<GroupIdx>;
+    /// 组号；排紧那套几何的下标（组下标 + 组数）给的也是那个组的号
     fn id_of(&self, g: GroupIdx) -> Option<&str>;
+    /// 一共几组：不小于它的下标是「组下标 + 组数」，指那个组排紧的几何（Group.tight）
+    fn n_groups(&self) -> usize;
 }
 
 /// 一串组号当表用（读 graph 时 byId 还没建好）
@@ -54,6 +57,9 @@ impl GroupTable for Vec<String> {
     }
     fn id_of(&self, g: GroupIdx) -> Option<&str> {
         self.get(g.0 as usize).map(String::as_str)
+    }
+    fn n_groups(&self) -> usize {
+        self.len()
     }
 }
 
@@ -193,6 +199,18 @@ impl<T: ToV> ToV for Vec<T> {
     }
 }
 
+/// 装箱的（组里套着的另一套几何）
+impl<T: FromV> FromV for Box<T> {
+    fn from_v(v: &Value, cx: &Cx) -> Res<Self> {
+        T::from_v(v, cx).map(Box::new)
+    }
+}
+impl<T: ToV> ToV for Box<T> {
+    fn to_v(&self, cx: &Cx) -> Value {
+        (**self).to_v(cx)
+    }
+}
+
 /// 定长数组（格子 [x, y, z]、[dx, dy] 这种）
 impl<T: FromV, const N: usize> FromV for [T; N] {
     fn from_v(v: &Value, cx: &Cx) -> Res<Self> {
@@ -219,7 +237,7 @@ impl<K: MapKey, V: FromV> FromV for IndexMap<K, V> {
         let Value::Map(es) = v else {
             return Err(want("Map", v));
         };
-        let mut out = IndexMap::with_capacity(es.len());
+        let mut out = IndexMap::with_capacity_and_hasher(es.len(), Default::default());
         for (i, (k, x)) in es.iter().enumerate() {
             let key = K::from_v(k, cx).map_err(|e| e.at(&format!("<key {i}>")))?;
             let val =
@@ -251,7 +269,7 @@ impl<V: PartialEq> PartialEq for Dict<V> {
 
 impl<V> Default for Dict<V> {
     fn default() -> Self {
-        Dict(IndexMap::new())
+        Dict(IndexMap::default())
     }
 }
 
@@ -272,7 +290,7 @@ pub fn array_index(k: &str) -> Option<u32> {
 
 impl<V> Dict<V> {
     pub fn new() -> Self {
-        Dict(IndexMap::new())
+        Dict(IndexMap::default())
     }
     pub fn len(&self) -> usize {
         self.0.len()
@@ -344,7 +362,7 @@ impl<V: FromV> FromV for Dict<V> {
             Value::Obj(m) | Value::Rec(m) => m,
             _ => return Err(want("对象", v)),
         };
-        let mut out = IndexMap::with_capacity(m.len());
+        let mut out = IndexMap::with_capacity_and_hasher(m.len(), Default::default());
         let mut last: Option<u32> = None;
         let mut named = false;
         for (k, x) in m {
@@ -464,7 +482,7 @@ impl<'v, 'c> Rd<'v, 'c> {
     }
     /// 还没读的键（照原来的先后），给存别的键的记录用
     pub fn rest(&mut self) -> IndexMap<String, Value> {
-        let mut out = IndexMap::new();
+        let mut out = IndexMap::default();
         for (i, (k, v)) in self.m.iter().enumerate() {
             if !self.used[i] {
                 self.used[i] = true;
@@ -503,7 +521,7 @@ pub struct Wr<'c> {
 impl<'c> Wr<'c> {
     pub fn new(cx: &'c Cx<'c>) -> Self {
         Wr {
-            m: IndexMap::new(),
+            m: IndexMap::default(),
             cx,
         }
     }

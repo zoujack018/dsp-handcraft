@@ -3,7 +3,7 @@
 许可：本目录（`rust/`）和编出来的 `dsp-engine.wasm` 按 [`LICENSE`](LICENSE)（只许在 https://dspbp.com 上运行和使用）；
 仓库的其余部分照旧 GPL-3.0（仓库根目录的 `LICENSE`）。
 
-和 `src/` 的 JS 并行（用户 2026/12/10 定的）：JS 是参照，Rust 是网页左栏「Rust 加速」背后的另一份实现。不必和 JS 逐位一样（用户 12/10）：验收看用时、除带利用率和独立检查；和 JS 对拍是找 bug 的工具。总的计划、分层、移植要照抄的地方见开发仓库的 `docs/rust-port.md`。
+网页默认用它（左栏「Rust 加速」，用户 2026/12/21 定的默认开），`src/` 的 JS 搜索冻住，当退路和对拍的参照；以后提速只改这边。不必和 JS 逐位一样（用户 12/10）：验收看用时、除带利用率和独立检查；和 JS 对拍是找 bug 的工具。总的计划、分层、移植要照抄的地方见开发仓库的 `docs/rust-port.md`。
 
 ## 编 wasm
 
@@ -16,8 +16,8 @@ cargo build --release --target wasm32-unknown-unknown -p wasm
 cp target/wasm32-unknown-unknown/release/dsp_engine.wasm dsp-engine.wasm
 ```
 
-出来约 1.8 MB。初始内存 128 MB、栈 4 MB 由 `crates/wasm/build.rs` 写进链接参数。`Cargo.lock` 跟着仓库走，同样的工具链编出来同样的依赖。
-放到网站根目录（和生成器页面同一层），旁边放 [`dsp-engine.LICENSE.txt`](dsp-engine.LICENSE.txt)；生成器左栏开了「Rust 加速」才取它。
+出来约 2.7 MB。初始内存 128 MB、栈 4 MB 由 `crates/wasm/build.rs` 写进链接参数。`Cargo.lock` 跟着仓库走，同样的工具链编出来同样的依赖。
+放到网站根目录（和生成器页面同一层），旁边放 [`dsp-engine.LICENSE.txt`](dsp-engine.LICENSE.txt)；生成器左栏「Rust 加速」开着（默认）就取它。
 开发仓库里 `npm run build:wasm` 做的是同一件事、抄到 `rust/pkg/`，`npm run build:web` 再连许可说明一起抄进 `web/dist/`。
 
 ## 测试
@@ -90,8 +90,10 @@ cd rust && cargo test --release --workspace
 | `typeset.js`（排版内核：谱排序、排版和增量断行、初始解、邻域、精修的候选） | `plan::typeset` | 邻域重放 9152 次（连抽几次随机数）、typeset 12560 次（连断行缓存）、初始解 1.6 万个、精修候选 7608 个 |
 | `place.js`（摆放搜索：初始解、邻域、stateMemo、runRound、定点精修、searchRounds、evalCands、mergeRounds、optimize） | `plan::place` | 驱动真跑出来的和合成的搜索活逐步比：search 185 份 36506 步（排版内核 106 份 7016 步），评估初始解 129 份，主线程的调用 217 次；按纬度区排的线 3 条（极地 1、网页的高纬度 2） |
 
-还没移：后处理（`finishOne`：接站、高架落地、翘曲器、喷涂和集装、重走、供电）、挑中后的重走（`rerouteTail`）、驱动（`planLine`、`planLineAsync`）、
-建图（`buildGraph`：现在由 JS 建好传进来）。搜索已经能在网页和 Node 里跑（下面「wasm 入口」）。
+| 后处理（`index.js` 的 `finishOne`、`finishTail`、`extendPorts`；`stations.js`、`addons.js`、`ground.js`、`reroute.js`、`coordinates.js`、`power.js` 的放塔、`metrics/`） | `plan::finish` | `capture-finish.mjs`：20 条线的 176 份活重放，16 个函数各自比（接站 86、放塔 207、喷涂集装 62、重走 33、整条 133 次……），过桥再整份比（`wasm-finish.mjs`） |
+
+还没移：驱动（`planLine`、`planLineAsync`）、建图（`buildGraph`：现在由 JS 建好传进来）、裁空缝（`carve.js`、`lane-cuts.js`）、跨线拼接（`crossline.js`、`crossplan.js`）、
+压高（`height-search.js`）、出蓝图（`emit/`）。独立检查（`emit/check.js`）留在 JS 当裁判。
 
 跟上 master（2026/12/11，发版分支 `release/4.4.0`，合到 master c4a3a61b）：rust/engine 从 221f5d4 分出去以后 master 改的规划器，移了两条分拣器规则——
 分拣器从两边伸到带子按真实槽位判（bfd89e79：`data::face_too_close`、`FACE_EW`，`sorters.rs` 的 face_setup 每列每侧记两台；12/11 又去掉了写的错开
@@ -103,8 +105,20 @@ cd rust && cargo test --release --workspace
 跨线块的六个 routeOptions（rowWidth、midStreets、seamEdge、seamCost、seamLegs、westFree）现已移入 Rust（ABI 4）。
 行宽限制、固定空列、接缝距离代价、通到线边的高架、块间物品的口都按 JS 语义处理；拼两块、后处理、驱动仍在 JS。
 不认识的 routeOptions 键仍交回 2，桥按「option」退回 JS；只给驱动和后处理读的键列在 `DRIVER_ONLY_KEYS`。
+2026/12/21（ABI 6）补齐了还会整段退回 JS 的三样，现在网页的搜索全在 Rust 里：
+- 跨线排紧（JS 5b1ce26c，4.5.8 起默认开）：图的 rowSide、rowPhases、rowTower 和组的 tight、tightFrom；`Graph::row_geo` 给第 t 行用哪套几何，
+  `GroupIdx` 加上组数就是那一组的 tight，标准 JSON 写 `{"$tight": 组号}`。断行（`typeset.rs` 的 row_geos）把相邻一样的行并成一套，不跨线时只有一套、走原来那条路；
+  排紧的行放不下时放开再排在 `route.rs` 的 loose_rows。
+- 全喷主干接力：热启动那张的 sprayRelay 认了，从它搜出来的候选照 JS 打标记（`place/search.rs` 的 marked）。
+- 实时预览：搜索里每 32 步看一次钟，到 snapshotMs 就经导入 `env.snapshot` 交一次步数和目前最好那张；那张没换就不重发布局。
+2026/12/22（ABI 7）没有新选项，只是估站位（`holes.rs`）跟着 JS 变了：两站间距按站型（行星站 `STATION_GAP_PLS`），喷涂机空当旁边那几格当占了；跨线的块（west 不空）两样都照旧。旧的 wasm 估得不一样，不能再用。
+2026/12/22（ABI 8）后处理也在 Rust 里了：多了 finish、reroute 两种活。活自带用到的组（不看图的句柄），ctx 里不认识的键照样交回 2；说明里的物品名字由桥带进来（`names`，模组的物品也对）。
+2026/12/22（ABI 9）后处理认 ctx.attachCoat：接站时替喷涂机留位置（`finish/seats.rs`），JS 收到照旧做，所以两边对拍要去掉这个键。
+2026/12/22（ABI 10）后处理认 ctx.sprayPlan：接站的增产剂带先定串法再铺（`finish/coaters/plan.rs`），数字是最多铺几回，没有或 0 照旧就近接。也只有 Rust 做，对拍去掉。
+2026/12/22（ABI 11）后处理认 ctx.sprayCap：一条增产剂带每分钟最多运几个，定串法、就近接、顺路接都不超，超了另开一条；站口不够、分开就喷不全的照旧接，代价多算两成面积。和 sprayPlan 一起给，没有就不管。
+重走自己记的用时（`layout.reroute` 的 mapMs 这些）Rust 都写 0，布局里键的先后和 JS 不一样，别的逐位一样。
+跨线 15 题（12 线程，同机交替跑）图全部一样，合计 146.8 → 119.4 秒，每题都快，中位快 24%。
 新旧桥和 wasm 必须一起更新。跨线对照测试在 `test/rust-engine.test.js`，完整网页测速工具在 `tools/rust/web-cross.mjs`。
-本轮证据和未覆盖范围见 `docs/rust-cross-speed.md`。
 
 route() 的用时：`cd rust && cargo run --release -p plan --example route_bench -- --js js.txt`（同 `tools/perf/bench.mjs` 的 7 条线各 600 个排法；
 js.txt 是紧挨着跑的 `node tools/perf/bench.mjs . out/perf-corpus.json --reps 3` 的输出；`--steps` 各步各用多少，`--lite` 只量搜索用的那列，
@@ -124,34 +138,40 @@ earlySorters 'auto' 在 Rust 里定成不提前（`route.rs` 的 `AUTO_EARLY` �
 动态规划约一到两成、分配和释放内存约两成；排版的状态（seq、W、bays、gaps、cuts）现在放在 SearchState 的 extra 里（字符串和 JSON 值），
 每步解析一遍，要提速从这几处下手。
 
+找热点用真实的活：`tools/rust/capture-tasks.mjs` 插在 `tools/rust/web-cross.mjs` 前面，把一次网页生成派给帮手线程的活和结果录成文件；
+`cd rust && cargo run --release -p wasm --example replay -- <目录> [--reps 3] [--only 名字]` 原生重放、计时、核结果，挂 `sample` 之类采样。
+12/21 跨线 13 题的份额：布线 27%、打分 21%（里面供电 8%）、断行 10%、高架 9%、排分拣器 8%。当天做的三处（图不变）：字典的散列从 SipHash
+换成 `golden::fast`、分配器前面加一层按大小分格的空闲链（`crates/wasm/src/alloc.rs` 的 `Binned`）、估供电只看够得着的那一截，合起来搜索快 14.6%（wasm 回放 14.2 → 12.2 秒）。
+新写的代码要字典就用 `golden::fast` 的 `IndexMap`、`HashMap`、`HashSet`，别直接用标准库的。
+
 ## wasm 入口（`crates/wasm`）和开关
 
-- 编：`npm run build:wasm` 出 `rust/pkg/dsp-engine.wasm`（约 1.8 MB，不进仓库）；`npm run build:web` 有它就抄进 `web/dist/`（不内联进页面，开了开关才取）。
-- 开关默认 JS（`src/plan/engine.js` 的 `ENGINE_DEFAULT`，Node 里）。网页：生成器左栏「Rust 加速」（默认关，用户 12/11；存在设置里；关着时不下载 wasm；地址加 `?engine=rust` / `?engine=js` 定开页时开不开；要走 http，`tools/serve.js` 认 .wasm），
+- 编：`npm run build:wasm` 出 `rust/pkg/dsp-engine.wasm`（约 2.7 MB、压缩后 0.9 MB，不进仓库）；`npm run build:web` 有它就抄进 `web/dist/`（不内联进页面，开关开着才取）。
+- 开关：Node 里默认 JS（`src/plan/engine.js` 的 `ENGINE_DEFAULT`）。网页：生成器左栏「Rust 加速」（默认开，用户 12/21；存在设置里；关着时不下载 wasm；地址加 `?engine=rust` / `?engine=js` 定开页时开不开；要走 http，`tools/serve.js` 认 .wasm），
   改了下一次生成、继续优化起换（`web/src/worker.js` 的 engineApply：开着的帮手线程也换；wasm 还在下载、编译时那一次照 JS 排、记成退回「loading」，不等它，左栏写「加载中…」）；不在 `site.rs` 名单里的网址不显示这一项（`engine.js` 的 `engineSiteAllowed`，
   `test/rust-engine.test.js` 拿 `site.rs` 对），wasm 取不到或 60 秒没编好时这一项关掉、灰掉、写一行原因；Node：`DSP_ENGINE=rust`
   （`DSP_ENGINE_WASM` 换文件）；考卷比两份代码时另做一份把默认值改成 'rust' 的代码树，别设 `DSP_ENGINE`（两份都会被它改）。
-- 交给 wasm 的只有搜索：帮手线程的 search、cands 活，单线程驱动的 optimize（`src/plan/tasks.js` 的 runTask、`index.js` 的 runRequest）；
-  后处理、驱动、主线程的 mergeRounds 照旧 JS。桥是 `src/plan/rust-engine.js`：图每个线程送一次，进出是 cjson 那套标准 JSON，
-  结果解码成和 JS 一模一样的对象（`$group` 换回这个线程的组对象）；每个线程记账（活数、退回、扩内存、wasm 和转 JSON 的时间），
+- 交给 wasm 的：搜索和后处理，帮手线程的 search、cands、finish、reroute 活，就地执行的 optimize 和后处理（`src/plan/tasks.js` 的 runTask、`index.js` 的 runRequest）；
+  驱动、主线程的 mergeRounds 照旧 JS。桥是 `src/plan/rust-engine.js`：图每个线程送一次，进出是 cjson 那套标准 JSON，
+  结果解码成和 JS 一模一样的对象（`$group`、`$tight` 换回这个线程的组对象和它排紧的那套几何）；每个线程记账（活数、退回、扩内存、wasm 和转 JSON 的时间），
   页面上 `await dspEngineStats()`、Node 里 `{ kind: 'engineStats' }` 的活看。
-- 跑不了的退回 JS（每种原因记账、打一次日志）：wasm 取不到（load）、网页里 wasm 还在下载编译时开排的那一整次（loading，后台线程记一次）、要快照（实时预览）、记工作量的账（work: true）、Rust 版不跑的选项（option：
+- 跑不了的退回 JS（每种原因记账、打一次日志）：wasm 取不到（load）、网页里 wasm 还在下载编译时开排的那一整次（loading，后台线程记一次）、记工作量的账（work: true）、Rust 版不跑的选项（option：
   无效的 westFree 类型、不认识的 routeOptions 键，dsp_run 返回 2）、Rust 报错或陷阱（陷阱后实例重建）。
 - 只在作者自己的网站上跑（`rust/LICENSE`）：wasm 建引擎时问这个线程的 `location.href`（导入 `env.where_am_i`，帮手线程是 blob: 地址、看里面那个），
   能跑的只有 dspbp.com、www.dspbp.com、本机（localhost、127.0.0.1、[::1]、*.localhost）、file: 页面、Cloudflare Pages 预览（dspbp.pages.dev、
   *.dspbp.pages.dev）和 Node（没有 location）；别处每份活交回 3，桥按「host」退回 JS（DSQ 嵌的页面也是，照旧 JS）。判在 wasm 里（`crates/wasm/src/site.rs`）；
   网页照同一份名单定显不显示左栏那一项（`src/plan/engine.js` 的 `ENGINE_SITES`），改名单两边一起改（`npm test` 拿 site.rs 对）。
-- 接口版本 `dsp_abi()` 是 3（12/11：dsp_run 返回 2 是不跑的选项、3 是网址不能用，多了导入 `env.where_am_i`；规划器跟上了 master 的分拣器规则）。
+- 接口版本 `dsp_abi()` 见 `ABI`（每版改了什么写在 `crates/wasm/src/lib.rs` 的 `ABI` 上面）。
   桥只认同一个版本：没重编的旧 wasm 排出的图和新的 JS 不一样，对不上就整个退回 JS（load）。
 - 裸 C ABI，不加依赖：`dsp_alloc`/`dsp_free`、`dsp_graph_load`/`dsp_graph_drop`、`dsp_run`、`dsp_out_ptr`/`dsp_out_len`、`dsp_stats`；
-  从 JS 引入 `env.now_ms`（Date.now，时间上限用）、`env.perf_ms`、`env.report_panic`、`env.where_am_i`，wasm32 上 jsmath 的 exp、log、cos、pow 用宿主的 Math，
+  从 JS 引入 `env.now_ms`（Date.now，时间上限用）、`env.perf_ms`、`env.report_panic`、`env.where_am_i`、`env.snapshot`（实时预览），wasm32 上 jsmath 的 exp、log、cos、pow 用宿主的 Math，
   所以在哪个浏览器、哪个系统上都和同一线程里 JS 算的逐位一样。
-- 内存：V8 的线程里任何 ArrayBuffer 分离（包括 `WebAssembly.Memory.grow`）都会让这个线程所有类型数组慢 3%~30%，后处理还在这个线程里跑，
+- 内存：V8 的线程里任何 ArrayBuffer 分离（包括 `WebAssembly.Memory.grow`）都会让这个线程所有类型数组慢 3%~30%，退回 JS 的活还在这个线程里跑，
   所以初始内存一次给 128 MB（`crates/wasm/build.rs`），自带 TLSF 分配器整块用、不 grow（不够才应急扩，记账、警告一次）。
   282 份标准答案在一个实例里跑完最高用到 68.5 MB；默认线每个帮手线程 12~19 MB。
 - 测速（网页开页测的那段）开着 Rust 也照 JS 跑（`worker.js` 的 timeBench 给 `engine: 'js'`）：预计用时（TIME_MODEL）和排有带的超时都按 JS 定的；
   用 Rust 测会快 2.5~4.7 倍，两样都跟着缩、和 JS 对不齐。Rust 版要不要按它自己的快慢估时，等定怎么上线时再定。
-- 开 Rust 时页面不要实时预览（观摩退火）：Rust 出不了退火中途的快照（`worker.js` 的 planOne）。
+- wasm 取不到时页面改回 JS，上报里「Rust 加速」就成了关着的；这时 ok 事件的 fallbacks 带 `broken: 1`（`web/src/app.js` 的 engineOf），量加载失败有多少看它。
 
 12/10 晚量的（`out/exam-hl-1210/rust-1210/结果.md`，验收线开跑前写在同目录 `prereg.txt`）：网页口径考卷 hl-1210 的 50 道 × 种子 0~2，
 三个 Colab 高配会话，两份代码挨着跑（ABBA）：用时合计 JS 1322.5 秒、Rust 628.8 秒，少 52.5%（2.10 倍；大线小线都 2.1 倍）；

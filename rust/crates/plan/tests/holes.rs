@@ -3,8 +3,8 @@
 mod common;
 
 use common::*;
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 use model::conv::{Cx, ToV};
 use model::graph::Graph;
 use model::ids::RealItem;

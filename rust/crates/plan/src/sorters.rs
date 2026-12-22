@@ -19,8 +19,8 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::int_plus_one)]
 use data::rules::sorter::{SORTER_HEADROOM, SORTER_SPEED};
 use data::{face_ew, face_too_close_in, SIDE_SLOT};
-use indexmap::IndexMap;
 use model::conv::{Cx, Dict, FromV, Rd, Res, ToV, Wr};
+use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::graph::{Graph, Group};
 use model::layout::{Channel, Io, Layout, Pos, Segment, Side, Sides, Sorter};
@@ -443,7 +443,7 @@ impl FromV for SorterPlan {
         let too_long: Vec<js::TooLong> = r.req("tooLong")?;
         r.end()?;
         // 块的行不知道（没有 pos）：用到时按块号查（SorterPlan::spot）
-        let mut plan = SorterPlan::of_list(&sorters, PosView::Map(&IndexMap::new()));
+        let mut plan = SorterPlan::of_list(&sorters, PosView::Map(&IndexMap::default()));
         plan.clashes = clashes;
         for x in &slow {
             let (group, item, bid) = (plan.push(&x.group), plan.push(&x.item), plan.push(&x.bid));
@@ -1633,7 +1633,7 @@ pub fn assign_sorters(
         s.name_epoch += 1;
     }
     s.info.clear();
-    s.info.resize(graph.groups.len(), [None, None]);
+    s.info.resize(graph.n_geos(), [None, None]);
     s.fracs.clear();
 
     // 段按通道分桶：通道 ch 的段是 seg_at[seg_start[ch] .. seg_start[ch + 1])，按 segments 的先后

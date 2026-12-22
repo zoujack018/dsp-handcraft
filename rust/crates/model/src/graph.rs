@@ -3,8 +3,8 @@ use crate::calc::{Latitude, SprayMode};
 use crate::conv::{Cx, Dict, FromV, GroupTable, Rd, Res, ToV, Wr};
 use crate::ids::{GroupIdx, ItemKey, RealItem};
 use crate::{record, str_enum};
+use golden::fast::IndexMap;
 use golden::Value;
-use indexmap::IndexMap;
 
 str_enum! {
     /// 工厂种类（gamedata.js 的 factory().kind）
@@ -15,6 +15,14 @@ str_enum! {
         Refinery = "refinery",
         Collider = "collider",
         Lab = "lab",
+    }
+}
+
+str_enum! {
+    /// 跨 46.8° 线的图里这一块在线的哪一侧（calc.rowSide）
+    pub enum RowSide {
+        South = "south",
+        North = "north",
     }
 }
 
@@ -93,6 +101,13 @@ record! {
         /// 喷了增产剂时这一组在游戏里按哪种效果算（出蓝图写加速开关用，搜索不读）；没喷是 null。
         /// 这个读法是给 Rust 引擎独立写的（rust/ 按 rust/LICENSE 发）：照 JS 图上给的值原样认
         spray_effect: Option<SprayMode> = nul "sprayMode",
+        /// 只有排紧那套几何（tight）有：离分割线几行到几行之间放得下（route.rs 的 loose_rows）
+        kmin: Option<f64> = opt "kmin",
+        kmax: Option<f64> = opt "kmax",
+        /// 跨线图的一块：格子够宽的行用的另一套几何（同一个组，间距、中心、建造盒伸出多少不一样）
+        tight: Option<Box<Group>> = opt "tight",
+        /// 从分割线那头数第几行起（线南）、到第几行为止（线北）排紧
+        tight_from: Option<f64> = opt "tightFrom",
     }
 }
 
@@ -136,11 +151,58 @@ pub struct Graph {
     pub items: IndexMap<ItemKey, ItemFlow>,
     /// 第一个目标（真号）
     pub target: RealItem,
+    /// 跨线图的一块才有（JS 别的图没有这几个键）：在线的哪一侧、各行间距分几档（最大的 tightFrom）、排紧的行要不要给塔留缝
+    pub row_side: Option<RowSide>,
+    pub row_phases: Option<f64>,
+    pub row_tower: Option<bool>,
 }
 
 impl Graph {
+    /// 下标的组；下标加了组数的是那个组排紧的几何（见 GroupIdx）
+    #[inline]
     pub fn group(&self, g: GroupIdx) -> &Group {
-        &self.groups[g.0 as usize]
+        match self.groups.get(g.0 as usize) {
+            Some(x) => x,
+            None => self.tight_group(g),
+        }
+    }
+    #[cold]
+    #[inline(never)]
+    fn tight_group(&self, g: GroupIdx) -> &Group {
+        self.groups[g.0 as usize - self.groups.len()]
+            .tight
+            .as_deref()
+            .expect("这个组没有排紧的几何")
+    }
+    /// 按组下标（GroupIdx）开表要多大：有排紧的几何时是两倍
+    pub fn n_geos(&self) -> usize {
+        self.groups.len() * if self.row_side.is_some() { 2 } else { 1 }
+    }
+    /// rowGeo（graph.js）：从分割线那头数第 t 行的工厂用哪套几何（不是跨线图时就是组自己）。g 是组的下标，不加组数
+    pub fn row_geo(&self, g: GroupIdx, t: usize) -> GroupIdx {
+        let x = &self.groups[g.0 as usize];
+        if x.tight.is_none() {
+            return g;
+        }
+        let from = x.tight_from.unwrap_or(f64::NAN);
+        let tight = if self.row_side == Some(RowSide::South) {
+            t as f64 >= from
+        } else {
+            (t as f64) < from
+        };
+        if tight {
+            GroupIdx(g.0 + self.groups.len() as u32)
+        } else {
+            g
+        }
+    }
+    /// rowFromLine（graph.js）：第 r 行（自下而上，一共 rows 行）从分割线那头数是第几行
+    pub fn row_from_line(&self, r: usize, rows: usize) -> usize {
+        if self.row_side == Some(RowSide::South) {
+            rows - 1 - r
+        } else {
+            r
+        }
     }
     /// 按组号找
     pub fn group_by_id(&self, id: &str) -> Option<&Group> {
@@ -157,7 +219,14 @@ impl GroupTable for Graph {
         self.by_id.get(id).copied()
     }
     fn id_of(&self, g: GroupIdx) -> Option<&str> {
-        self.groups.get(g.0 as usize).map(|x| x.id.as_str())
+        let n = self.groups.len();
+        let i = g.0 as usize;
+        self.groups
+            .get(if i < n { i } else { i - n })
+            .map(|x| x.id.as_str())
+    }
+    fn n_groups(&self) -> usize {
+        self.groups.len()
     }
 }
 
@@ -171,12 +240,18 @@ impl FromV for Graph {
         let by_id = r.req_in("byId", &own)?;
         let items = r.req("items")?;
         let target = r.req("target")?;
+        let row_side = r.opt("rowSide")?;
+        let row_phases = r.opt("rowPhases")?;
+        let row_tower = r.opt("rowTower")?;
         r.end()?;
         Ok(Graph {
             groups,
             by_id,
             items,
             target,
+            row_side,
+            row_phases,
+            row_tower,
         })
     }
 }
@@ -189,6 +264,9 @@ impl ToV for Graph {
         w.req("byId", &self.by_id);
         w.req("items", &self.items);
         w.req("target", &self.target);
+        w.opt("rowSide", &self.row_side);
+        w.opt("rowPhases", &self.row_phases);
+        w.opt("rowTower", &self.row_tower);
         w.done()
     }
 }

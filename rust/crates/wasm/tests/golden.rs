@@ -59,6 +59,19 @@ fn first_diff(want: &str, got: &str) -> String {
     )
 }
 
+/// 去掉 workStats 的 routeCalls（这一轮实际调了几次 route()）再比：JS 注明它不稳（place.js 的 newRoundWork），
+/// 引擎拒得更早时，同一排法再被提出就要重算一次，图和别的数都一样
+fn no_route_calls(s: &str) -> String {
+    const KEY: &str = "\"routeCalls\":";
+    let mut parts = s.split(KEY);
+    let mut out = parts.next().unwrap_or("").to_string();
+    for p in parts {
+        out.push_str(KEY);
+        out.push_str(p.trim_start_matches(|c: char| c.is_ascii_digit()));
+    }
+    out
+}
+
 #[derive(Default)]
 struct Tally {
     tasks: usize,
@@ -82,7 +95,7 @@ fn line(name: &str) -> Tally {
         t.tasks += 1;
         t.bytes += want.len();
         match eng.run(h, &task, false) {
-            Ok(got) if got == want => {}
+            Ok(got) if got == want || no_route_calls(&got) == no_route_calls(&want) => {}
             Ok(got) => t.bad.push(format!(
                 "{name} 帮手第 {i} 份活：{}",
                 first_diff(&want, &got)
@@ -98,7 +111,7 @@ fn line(name: &str) -> Tally {
             continue;
         }
         let i = e.get("i").and_then(Value::as_num).expect("i");
-        let mut task = indexmap::IndexMap::new();
+        let mut task = golden::fast::IndexMap::default();
         task.insert("kind".to_string(), Value::Str("optimize".into()));
         task.insert(
             "options".to_string(),
@@ -108,7 +121,7 @@ fn line(name: &str) -> Tally {
         t.tasks += 1;
         t.bytes += want.len();
         match main.run(h, &golden::to_text(&Value::Obj(task)), false) {
-            Ok(got) if got == want => {}
+            Ok(got) if got == want || no_route_calls(&got) == no_route_calls(&want) => {}
             Ok(got) => t.bad.push(format!(
                 "{name} 主线程第 {i} 次 optimize：{}",
                 first_diff(&want, &got)
@@ -172,10 +185,16 @@ fn errors_come_back_as_text() {
         .load_graph(&std::fs::read_to_string(dir.join("graph.json")).expect("graph.json"))
         .expect("图");
     assert!(eng
-        .run(h, r#"{"kind":"finish"}"#, false)
+        .run(h, r#"{"kind":"nope"}"#, false)
         .unwrap_err()
         .to_string()
         .contains("不认识的活"));
+    // 后处理的活不看句柄
+    assert!(eng
+        .run(0, r#"{"kind":"finish"}"#, false)
+        .unwrap_err()
+        .to_string()
+        .contains("没有 ctx"));
     assert!(eng
         .run(
             h,

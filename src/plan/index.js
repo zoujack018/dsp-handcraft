@@ -11,7 +11,7 @@ import { explainSorters } from './sorter-advice.js';
 import { buildGraph } from './graph.js';
 import { sprayTarget } from './spray-target.js';
 import { refineLanes, verifiedLanes } from './lane-cuts.js';
-import { carvedDelivery, carveCandidates, carveWinner, carveGroup, verifyOriginal } from './carve.js';
+import { carvedDelivery, carveCandidates, carvePick, carveWinner, carveGroup, verifyOriginal } from './carve.js';
 import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands, relayStarts } from './place.js';
 import { SPRAY_RELAY, spraysUpstream } from './spray-tune.js';
 import { addPower, placePower, fitPlacement, STUB_KEEP } from './power.js';
@@ -22,15 +22,15 @@ import { translateLayout } from './coordinates.js';
 import { groundRoutes, groundOptions } from './ground.js';
 import { rerouteBelts, rerouteOptions, beltStats, rerouteWorse } from './reroute.js';
 import { addAddons, needsStacking } from './addons.js';
-import { route, stackCapOf, sorterStackOf, looseRows, DEFAULTS as ROUTE_DEFAULTS } from './route.js';
+import { route, stackCapOf, productCapOf, sorterStackOf, looseRows, DEFAULTS as ROUTE_DEFAULTS } from './route.js';
 import { isLanky } from './layout/shared.js';
 import { SPRAY_FLIP } from './layout/belts.js';
 import { crossedSprayInputs, softKind } from './layout/score.js';
-import { powerCells, latZone, lineZone, freeZone, FREE_ZONES, SPRAY_LEVELS } from '../gamedata.js';
+import { BELT_SPEED, powerCells, item, realItem, latZone, lineZone, freeZone, FREE_ZONES, SPRAY_LEVELS } from '../gamedata.js';
 import { chainTiles } from '../model/layout.js';
 import { slopesCross } from '../rules/belts.js';
 import { zeroWork, snapWork, workSince, addCounts } from './work.js';
-import { rustOptimize } from './rust-engine.js';
+import { rustOptimize, rustFinish } from './rust-engine.js';
 
 export const TARGET_SPACE = 0.8;
 /** 为了利用率达标，传送带最多比代价最小的候选多这么多 */
@@ -43,11 +43,26 @@ export const AUTO_SEGMENTS = 2;
  * 中间的照旧搜满 giveUpAfter 段交。剩得越少主干内核越修得成，剩得多时排版内核换接力再搜一段降得多
  */
 export const HANDOFF = { now: 3, hold: 7, max: 4, gain: 0.1 };
+/** 搜索那张带着这几种罚分，接站、供电这些后处理就救不回来，一定还是不可行（planFrame 的 peekNext 只拿它猜，猜错只费时间） */
+const DEAD = new Set(['tracks', 'slow', 'level']);
+/** 见 planFrame 的 pushUp */
+const PUSH_MAX = 16;
+const isDead = (L) => !L.feasible && L.penalties.some((x) => DEAD.has(x.kind) && x.amount > 0);
 /** 步数逐段翻倍（options.iterRamp）时每轮最少走几步 */
 const ITER_RAMP_MIN = 20;
-/** 集装机放不下、只因为这个不可行时，后面各段一条产物带依次按几台集装机够得着的排（route.js 的 pileModel；planFrame 的 relaxPile）；
- * 0 是产物带不放集装机，一条带不超过单条带运力（route.js 的 pilers 关掉） */
+/** 集装机放不下、只因为这个不可行时，后面各段放不下的那几种产物一条带依次按几台集装机够得着的排（route.js 的 pileItems；planFrame 的 relaxPile）；
+ * 0 是产物带不放集装机，一条带不超过单条带运力 */
 export const PILE_LADDER = [3, 1, 0];
+/** 集装机放不下的那几种物品：真号 → 流量最大的那条带每分钟运多少 */
+function shortItems(L) {
+  const out = new Map();
+  for (const ch of L.chains) {
+    const id = realItem(ch.itemId);
+    if (!L.stackShort.includes(`${item(id).name}（有一段`)) continue;
+    for (const q of ch.parts) if (q.seg != null) out.set(id, Math.max(out.get(id) ?? 0, L.segments[q.seg].rate));
+  }
+  return out;
+}
 
 /**
  * 物流站选项统一成 { place, stack }：
@@ -136,6 +151,10 @@ const ATTACH_KEEP = 3;
  * ctx：{ station, power, powerOptions, maxWidth, maxHeight, noGrounding, ground（高架落地的选项，ground.js 的 groundOptions，变层税没开时 null）, aw, spray, sprayItems, sprayTo, pile, sprayRate,
  *        stackCap（产物带上放集装机，route.js 的 stackCapOf，0 是关着）, sorterStack（集装分拣器往带上叠几层，1 时不写）,
  *        attachKeep（接不上站再接的那一次留几层，写 0 是不再接；route 选项同名，不写是 ATTACH_KEEP）,
+ *        attachCoat（接边缘站又喷增产剂时 true：接过来的线上替喷涂机留位置，见 rust/crates/plan/src/finish/seats.rs。只有 Rust 版做，JS 照旧不管；
+ *        route 选项同名，写 false 不留；跨线的块不留）,
+ *        sprayPlan（接站又喷增产剂时：增产剂带先定串法再铺，最多铺几回取最短，SPRAY_PLAN。也只有 Rust 版做；route 选项同名，写 0 照旧就近接；跨线的块不做）,
+ *        sprayCap（同 sprayPlan 一起给：一条增产剂带每分钟最多运几个，带子运力 × 站出货叠几层，超了另开一条）,
  *        attachHeur（true 时接站的寻路换成看得见障碍的启发值，attachStations 的 heur；route 选项同名，默认关）,
  *        pilerRoom（写 false 时集装机放不下不挪头顶的高架，plan/addons.js 的 pilerRoom；route 选项同名，不写是挪） }
  */
@@ -216,7 +235,11 @@ export function finishOne(cand, ctx) {
     };
     if (spray && power && L.feasible) reserve();
     // 不喷增产剂时，给集装机让位（addAddons 里挪头顶的高架）之前才记预留位
-    addAddons(L, { keepWarper: shared && L.stations?.length > 1, spray, sprayItems, sprayTo, coaterEw: ctx.coaterEw, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, powerOptions, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false });
+    const addOpts = { keepWarper: shared && L.stations?.length > 1, spray, sprayItems, sprayTo, coaterEw: ctx.coaterEw, pile, sprayRate, stackCap: stack ? stackCap : 0, sorterStack, powerOptions, roomReserve: power && !spray ? reserve : null, room: ctx.pilerRoom !== false };
+    // 接了站的喷涂图：增产剂带先不许绕到图外面，全喷上了就用它；有喷不上的再放开四周两格从头放（跨线的块照旧，见 planFrame 的 gapTurns）
+    const within = spray && L.stations?.length && !ctx.westItems?.length ? addAddons(structuredClone(L), { ...addOpts, inside: true }) : null;
+    if (within && !within.sprayMissed && !within.stackShort) L = within;
+    else addAddons(L, addOpts);
     // 集装机放不下（有一段带上单个物品占的格位超过一条带的运力）：那条带运不过来，按不可行处理
     if (L.stackShort) {
       L.feasible = false;
@@ -261,6 +284,9 @@ function powerRoom(L, power, po, maxLevel) {
   }
   return L;
 }
+
+/** 接站的增产剂带先定串法再铺，一张最多铺几回（ctx.sprayPlan，rust/crates/plan/src/finish/coaters/plan.rs；routeOptions.sprayPlan 能改，0 是照旧就近接） */
+const SPRAY_PLAN = 12;
 
 /** 搜索代价里除了面积和带数以外的部分（finishOne 的 other）：L 是后处理之前的候选布局，aw 是这一段的面积权重 */
 function searchOther(L, aw) {
@@ -1000,6 +1026,16 @@ function* planFresh(calc, options) {
  * 换过的在返回值的 coreSwitch 里记着排版内核搜了几段、热启动没有（warm），网页打到控制台的「规划细节」；searchRounds、ms 是两次合计。
  * routeOptions.handoffLeft === true（默认关，实验用）：什么时候换不看固定段数，看最好那张还剩几条硬罚（HANDOFF，planFrame 的 handNow），
  * coreSwitch.handoff 记着第几段交的、交时剩几条
+ *
+ * 接力（options.relay，默认没有，网页和考卷的三档都给）：排版内核只搜开头，剩下的由主干内核一段段接着最好那张退火（relayMaster），
+ * 段段都短。交出去的图不会比交接时差：能用的几张连图一起带过去（carry）。各项：
+ *   give、after  排版内核搜完第几段就交：还不能用时看 give，能用但没达标看 after
+ *   first        主干内核头一段的步数打几折
+ *   hard、long   还不能用的段打几折；连着 long 段没进步就改回整段
+ *   steps        能用以后的段打几折
+ *   wait         还不能用时连着几段没进步才停（没给是 4）
+ *   lanes        还不能用时，除了最好那张，再从上一段别的几路的结果出发
+ *   push         还不能用时每段把卡住的那几种罚分乘几倍（pushUp）
  */
 function* planCore(calc, options) {
   const ro = options.routeOptions || {};
@@ -1019,19 +1055,31 @@ function* planCore(calc, options) {
   };
   if (core !== 'auto') return yield* planFrame(calc, { ...base, routeOptions: pin(core) });
   // 排版内核搜几段还不可行才换：档位给的 options.autoSegments（美观档），routeOptions.autoSegments 写明的为准，都没写 AUTO_SEGMENTS
-  const a = yield* planFrame(calc, { ...base, routeOptions: pin('typeset'), giveUpAfter: Number(ro.autoSegments ?? options.autoSegments ?? AUTO_SEGMENTS) });
-  if (!a.gaveUp) return a;
   const master = pin('master');
   const left = (cap, used) => Math.max(cap * 0.5, cap - used);
   const ut = options.untilTarget;
-  const b = yield* planFrame(calc, {
+  let masterGraph = null; // 提前开的那段和真排的那次用同一份图：初始解的名次按图记（place.js 的 cachedRank）
+  const masterOptions = (a) => ({
     ...base,
+    // 交来的是能用的图（relay.after）时连图和候选一起带过去：主干内核没排出更好的就还交它
+    graph: a.carry ? a.graph : (masterGraph ??= buildGraph(calc)),
+    ...(a.carry ? { carry: a.carry } : {}),
     routeOptions: master,
     ...(a.warm ? { masterWarm: a.warm } : {}),
     ...(a.warms ? { masterWarms: a.warms } : {}),
+    ...(a.sprayGapTurns === false ? { sprayGapTurns: false } : {}),
+    ...(a.pileFrom ? { pileFrom: a.pileFrom } : {}),
     ...(ut ? { untilTarget: { ...ut, ...(ut.maxMs != null ? { maxMs: left(ut.maxMs, a.ms) } : {}), ...(ut.maxSegments != null ? { maxSegments: Math.ceil(left(ut.maxSegments, a.searchRounds)) } : {}) } } : {}),
     ...(options.onRound ? { onRound: (r) => options.onRound({ ...r, round: r.round + a.searchRounds }) } : {}),
   });
+  // 提前开下一段（planFrame 的 peekNext）：排版内核这就要交接时，主干内核那一次的第一段搜什么
+  const peekMaster = (a) => {
+    const first = planFrame(calc, masterOptions(a)).next().value;
+    return first?.kind === 'search' ? first : null;
+  };
+  const a = yield* planFrame(calc, { ...base, routeOptions: pin('typeset'), giveUpAfter: Number(ro.autoSegments ?? options.autoSegments ?? AUTO_SEGMENTS), peekMaster });
+  if (!a.gaveUp) return a;
+  const b = yield* planFrame(calc, masterOptions(a));
   return keepResume(b, { ...b, searchRounds: a.searchRounds + b.searchRounds, ms: a.ms + b.ms, coreSwitch: { from: 'typeset', segments: a.searchRounds, warm: !!a.warm, ...(a.handoff ? { handoff: a.handoff } : {}) }, ...(a.unattachedSegments != null ? { unattachedSegments: a.unattachedSegments + (b.unattachedSegments ?? 0) } : {}) });
 }
 
@@ -1066,7 +1114,7 @@ function sprayFlips(graph, cands, ro) {
 
 /** 在一个方向上规划（宽、长上限按给定的算） */
 function* planFrame(calc, options) {
-  const graph = buildGraph(calc);
+  const graph = options.graph ?? buildGraph(calc); // options.graph：planCore 建好的那份
   const flipInputs = spraysUpstream(calc);
   // 排紧的行要给电力感应塔留缝（typeset.js 的 gapOn）：记在计算器的结果里（calc.rowTower），帮手线程照 calc 重建的图才一样
   if (graph.rowSide && options.power === 'tesla' && !graph.rowTower) throw new Error('跨线图排紧的块用电力感应塔时，计算器输入要带 rowTower（plan/crossplan.js 的 place）');
@@ -1076,9 +1124,12 @@ function* planFrame(calc, options) {
   const effectiveTargetSpace = sprayTarget(calc, target); // 只管达标和收手，段内挑图、裁剪仍按原目标
   const upstream = SPRAY_RELAY && spraysUpstream(calc);
   const routeOptions = { ...options.routeOptions };
+  // 哪几种产物一条带按几台集装机排（见 relaxPile）。options.pileFrom：前面排过同一份、已经放宽过的，从它起
+  const pileAuto = routeOptions.pileModel === undefined && routeOptions.pilers !== false;
+  if (pileAuto && options.pileFrom) routeOptions.pileItems = options.pileFrom;
   delete routeOptions.station;
   if (station?.place === 'side') routeOptions.station = { type: station.type, stack: station.stack, slots: station.slots && { ...station.slots, cap: stationSlots(station.type) } };
-  if (station?.place === 'edge') Object.assign(routeOptions, { externalStack: station.stack, stationHoles: options.stationHoles ?? true, freeEnds: options.freeEnds ?? true, stationSlots: station.slots, stationType: station.type });
+  if (station?.place === 'edge') Object.assign(routeOptions, { externalStack: station.stack, stationHoles: options.stationHoles ?? true, freeEnds: options.freeEnds ?? true, stationSlots: routeOptions.westItems?.length ? station.slots : { warper: false, keepFree: false, ...station.slots, cap: stationSlots(station.type) }, stationType: station.type });
   // 块外的物流站（options.avoidStations，plan/avoid.js）：搜索估的站位、靠左侧的站列、接站都当成已经放了的站
   if (options.avoidStations?.length) routeOptions.avoidStations = options.avoidStations;
   // 不接站的物品（routeOptions.westItems：跨线蓝图块间的物品，拼的时候 plan/crossline.js 的 westPorts 从口接到块的西边）：
@@ -1127,8 +1178,17 @@ function* planFrame(calc, options) {
   // 后处理放不下塔照样不可行，和供给顺序、超轨一样当硬约束
   if (tsRules) routeOptions.penalty = { power: 2000, ...routeOptions.penalty };
   const deadline = options.timeLimit ? t + options.timeLimit : null;
+  const maxRetries = options.adaptive === false ? 0 : options.retries ?? 1;
   let rampSeg = 0; // 这一次 planFrame 里已经搜了几段（iterRamp 用）：每次 planFrame 各数各的，内核交接、竖排横排各排一次、检查没过重排都从 0 数起
+  // 接边缘站又喷增产剂的图，原料进来那头留不留喷涂机的直带，一段一换：不留时（layout/belts.js 的 sprayGapOff 'in'）喷涂机骑在站接过来的带子上
+  // （addons.js 沿整条链找地方），图小得多，偶尔没地方骑、喷不上；留着的稳。单数段不留、双数段留，候选放在一起挑。
+  // 头一段不留就喷不上的，当这一段没搜过，从留着的重新开始、以后都留（见 finished 那里），换主干内核也带过去（options.sprayGapTurns）。
+  // 继续优化（more）那几段照挑中那张的走法。一共只搜一段的（没有第二次机会）不轮，routeOptions 写明了 sprayGapOff 的照写明的
+  // 跨线的块（routeOptions.westItems 不空）不轮，接站、估站位、放增产剂带也都照以前的：站和喷涂机挤紧了，块间的带子走不到接缝，要整块重搜
+  let gapSeg = 0;
+  let gapTurns = !!calc.spray && options.sprayGapTurns !== false && routeOptions.sprayGapOff == null && !routeOptions.westItems?.length && (maxRetries > 0 || !!options.untilTarget);
   const searchOpts = (ro, timeLimit, ramp = true) => {
+    if (ramp && gapTurns && station?.place === 'edge' && gapSeg++ % 2 === 0) ro = { ...ro, sprayGapOff: 'in' };
     const o = { ...options, routeOptions: ro, timeLimit };
     // 排版内核每轮走几步（routeOptions.bigIters，正整数；默认不写，照档位的步数；实验用）：排版内核降下来的硬罚大半在头一成步数里，
     // 后面磨不动，短一点省下的给接力、给主干内核。只改排版内核的搜索，主干内核照档位
@@ -1152,6 +1212,14 @@ function* planFrame(calc, options) {
     delete o.finishCache;
     delete o.finishTwin; // planLineAsync 自己看
     delete o.rerouteAhead; // 提前重走的开关，只在这里看（aheadOn）
+    delete o.searchAhead; // 提前开下一段的开关和主干内核那一次的第一段（peekNext）
+    delete o.finishAhead; // 退火完就收尾的开关（beginOf）
+    delete o.peekMaster;
+    delete o.sprayGapTurns;
+    delete o.pileFrom;
+    delete o.relay;
+    delete o.carry;
+    delete o.graph;
     // 每段少开几轮（routeOptions.lanes，默认不限）：1 以上是最多几轮，0~1 是档位轮数的几成（往上取整）。轮少了同时跑的线程少，
     // 都落在快的核上、互相抢得少，一轮走完同样的步数快得多；轮数多少对结果影响小
     const lanes = Number(ro.lanes);
@@ -1163,11 +1231,7 @@ function* planFrame(calc, options) {
   // 即使没有额外增叠，高纬的工厂和站旁也要按实际格宽给喷涂机留位置。
   const coaterEw = calc.zone && (calc.sideLabSplit || (calc.zone === 'high' && calc.spray)) ? latZone(calc.zone).ew : null;
   const carving = () => options.carve === true && (options.orient ?? 'h') === 'h' && station?.place !== 'side' && !routeOptions.avoidStations?.length && !routeOptions.westItems?.length;
-  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ ...(options.economy ? { economy: true } : null), ...(graph.rowSide ? { rowSide: graph.rowSide } : null), ...(carving() ? { carve: true } : null), ...(coaterEw ? { coaterEw } : null), station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
-
-  let result = yield { kind: 'search', graph, options: searchOpts(routeOptions, options.timeLimit ?? null) };
-  // 带几张骨架（routeOptions.skeletons，见 handBack）：最近一段搜索结果里各轮挑出来的那几张（place.js 的 skeletonsOf），关着时没有
-  let lastSk = result.skeletons ?? null;
+  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ ...(options.economy ? { economy: true } : null), ...(graph.rowSide ? { rowSide: graph.rowSide } : null), ...(carving() ? { carve: true } : null), ...(coaterEw ? { coaterEw } : null), station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(calc.spray && station?.place === 'edge' && routeOptions.attachCoat !== false && !routeOptions.westItems?.length ? { attachCoat: true } : {}), ...(calc.spray && station && !routeOptions.westItems?.length && (routeOptions.sprayPlan ?? SPRAY_PLAN) > 0 ? { sprayPlan: routeOptions.sprayPlan ?? SPRAY_PLAN, sprayCap: BELT_SPEED[routeOptions.belt ?? ROUTE_DEFAULTS.belt] * 60 * Math.max(1, station.stack) } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
 
   const allocations = new Map();
   const pool = (res, ro = routeOptions, refine = true) => {
@@ -1200,10 +1264,36 @@ function* planFrame(calc, options) {
     if (!before.has(L)) before.set(L, spaceStats(L));
     return before.get(L);
   };
+  /**
+   * 卡在不能用时把卡住的那几种硬罚分加倍（relay.push，每段乘一次，封顶 PUSH_MAX 倍）：罚得比修它要多占的地还轻时，搜索会一直停在不能用的那张上。
+   * 每张候选记着自己是按几倍搜出来的，比代价、看进步时换算到同一个倍数。排得出来了就改回原来的
+   */
+  let push = null;
+  const plainPenalty = routeOptions.penalty;
+  const repriced = (L, q, now = push) => {
+    if (!options.relay?.push) return 0;
+    let sum = 0;
+    for (const x of L.penalties) {
+      if (softKind(x.kind) && x.amount !== 0) continue;
+      const n = now?.[x.kind] ?? 1;
+      // 后处理才发现的（集装机放不下、没喷上、供不到电）罚分写的是 0，照这一种平时的罚分算
+      sum += x.amount > 0 ? x.amount * (n / (q?.[x.kind] ?? 1) - 1) : (ROUTE_DEFAULTS.penalty[x.kind] ?? 0) * n;
+    }
+    return sum;
+  };
+  const pushUp = (L) => {
+    if (!options.relay?.push || routeOptions.core === 'typeset' || (L.feasible && !push)) return;
+    push = L.feasible ? null : { ...push };
+    const kinds = new Set(L.feasible ? [] : L.penalties.filter((x) => !softKind(x.kind) || x.amount === 0).map((x) => x.kind));
+    for (const k of kinds) push[k] = Math.min(PUSH_MAX, (push[k] ?? 1) * options.relay.push);
+    if (push) routeOptions.penalty = { ...plainPenalty, ...Object.fromEntries(Object.entries(push).map(([k, n]) => [k, (plainPenalty?.[k] ?? ROUTE_DEFAULTS.penalty[k]) * n])) };
+    else if (plainPenalty) routeOptions.penalty = plainPenalty;
+    else delete routeOptions.penalty;
+  };
   const choose = (list, reference = false) => {
     const ok = list.filter((c) => c.layout.feasible);
     const use = ok.length ? ok : list;
-    const cost = ({ layout: L }) => L.finalCost + (reference ? 0 : L.space.edgeCost ?? 0);
+    const cost = ({ layout: L, push: q }) => L.finalCost + (reference ? 0 : L.space.edgeCost ?? 0) + (ok.length ? 0 : repriced(L, q));
     const base = use.reduce((a, b) => (cost(b) < cost(a) ? b : a));
     const slack = options.beltSlack ?? BELT_SLACK;
     const kept = use.filter((c) => c.layout.belts <= base.layout.belts * (1 + slack) + 1e-9);
@@ -1252,6 +1342,30 @@ function* planFrame(calc, options) {
   // 接不上站（null）的也记。options.finishCache === false 关掉（测试、核对用）
   const finishMemo = options.finishCache === false ? null : new Map();
   const memo = finishMemo;
+  // 后处理记录的键里布局那一半。搜索的候选只读，同一个对象只算一次
+  const layoutKeys = new WeakMap();
+  const layoutKey = (L) => {
+    let k = layoutKeys.get(L);
+    if (k === undefined) {
+      const t = canonical(L, 'cost');
+      layoutKeys.set(L, (k = t === null ? null : `${hash128(t)}:${t.length}`));
+    }
+    return k;
+  };
+  // 退火完就收尾（多线程驱动用，见 finishEarly）：一段搜索的几轮有快有慢，先退完的线程不等最慢的那轮，
+  // 拿已经回来的几轮照 pool 的规矩排出眼下的前几名先收尾。这里给驱动每张的键（后处理记录那个键）、代价和面积权重，
+  // 都回来以后真挑中的三样都对得上才用（finish 的 keys），猜错的不要；后处理只看布局和 ctx，先做后做一样，所以结果和不提前一样。
+  // options.finishAhead === true 才开，默认关：后处理在 Rust 里已经很短，提前做省下的和猜错白做的差不多抵消；退回 JS 时短题更慢（猜着先做的抢了核）
+  const beginOf = (ro, c, memo = finishMemo) => {
+    if (options.finishAhead !== true || !memo) return {};
+    const fc = rrPick ? { ...c, keepPre: true } : c;
+    const ck = canonical(fc, 'aw');
+    if (ck === null) return {};
+    return { begin: (res) => pool(res, ro, false).flatMap((cand) => {
+      const s = layoutKey(cand.layout);
+      return s === null || memo.has(`${s}|${ck}`) ? [] : [{ key: `${s}|${ck}`, cost: cand.layout.cost, aw: fc.aw, cand, ctx: fc }];
+    }) };
+  };
   const settled = new WeakMap();
   // 后处理命中会产生一个新候选。沿用同一条后处理记录做几何身份，复用范围限于本次搜索。
   // 跨面积权重时 cost 会变，重走守门看的是 finalCost，后者和 other 必须完全相同。
@@ -1299,7 +1413,7 @@ function* planFrame(calc, options) {
     return kept;
   };
   // 一批后处理（prev：这一批之前的候选，提前重走的提示要用；memo：用哪份后处理记录，继续优化 more 给自己的一份）
-  const finish = function* (cands, c, prev = [], memo = finishMemo) {
+  const finish = function* (cands, c, prev = [], memo = finishMemo, next = null) {
     const n = cands.length;
     const flips = flipInputs && station?.place !== 'side' && sprayFlips(graph, cands, {
       ...routeOptions, areaWeight: c.aw, maxWidth: c.maxWidth, maxHeight: c.maxHeight,
@@ -1324,13 +1438,14 @@ function* planFrame(calc, options) {
       return { ahead: { want } };
     };
     let res;
-    if (!memo) res = yield { kind: 'finish', cands, ctx: fc, ...hint((i, got) => got[i]) };
+    const peek = next && options.searchAhead !== false ? { next } : null;
+    if (!memo) res = yield { kind: 'finish', cands, ctx: fc, ...hint((i, got) => got[i]), ...peek };
     else {
       const { aw = 1 } = fc;
       const ck = canonical(fc, 'aw');
       const keys = cands.map((x) => {
-        const s = ck === null ? null : canonical(x.layout, 'cost');
-        return s === null ? null : `${hash128(s)}:${s.length}|${ck}`;
+        const s = ck === null ? null : layoutKey(x.layout);
+        return s === null ? null : `${s}|${ck}`;
       });
       const cost = cands.map((x) => x.layout.cost);
       const hit = keys.map((k) => (k !== null && memo.has(k) ? memo.get(k) : undefined));
@@ -1343,7 +1458,7 @@ function* planFrame(calc, options) {
       if (c.carve && bySource) reused.forEach((entry, i) => {
         if (entry) sourceOf.set(entry.layout, hit[i].layout);
       });
-      const got = yield { kind: 'finish', cands, ctx: fc, ...(cached.size ? { cached } : {}), ...hint((i, g) => (cached.has(i) ? reused[i] : g[i])) };
+      const got = yield { kind: 'finish', cands, ctx: fc, keys: keys.map((key, i) => ({ key, cost: cost[i], aw: fc.aw })), ...(cached.size ? { cached } : {}), ...hint((i, g) => (cached.has(i) ? reused[i] : g[i])), ...(cached.size < cands.length ? peek : null) };
       res = cands.map((x, i) => {
         if (hit[i] !== undefined) return reused[i];
         const r = got[i];
@@ -1368,16 +1483,195 @@ function* planFrame(calc, options) {
   const tuned = (x) => x.sprayRelay;
   const fits = (a, b) => a.area <= b.area && a.belts <= b.belts;
   const verified = (L) => !L.sprayMissed && (carvedDelivery(L) || verifyOriginal(L, opt));
-  const finishSearch = function* (res, ro, c, prev = []) {
-    const list = yield* finish(pool(res, ro), c, prev);
+  // 接力时整批都救不回来（DEAD）的先不接站、不供电：反正要接着搜，只要行、块当起点。搜到最后还是它才补做（raw 是没动过的候选）
+  const asIs = (c) => ({ ...c, raw: c, layout: { ...c.layout, space: spaceStats(c.layout), finalCost: c.layout.cost } });
+  // at：这是哪一段（peekNext 用）
+  const finishSearch = function* (res, ro, c, prev = [], at = null) {
+    const cands = pool(res, ro);
+    if (options.relay && cands.length && cands.every((x) => isDead(x.layout))) return cands.map(asIs);
+    const list = yield* finish(cands, c, prev, finishMemo, at && (() => peekNext(cands, at)));
+    if (ro.sprayGapOff) for (const x of list) x.sprayGapOff = ro.sprayGapOff; // 从它换序、接着优化时照同样的走法
     if (!upstream) return list;
     if (!list.some(tuned)) return list;
     const base = [...prev, ...list.filter((x) => !tuned(x))].filter((x) => x.layout.feasible);
     const ref = base.length ? choose(base).layout : null;
     return list.filter((x) => !tuned(x) || !x.layout.feasible || ((!ref || fits(x.layout, ref)) && verified(x.layout)));
   };
-  let finished = dropPre(yield* finishSearch(result, routeOptions, ctx()));
-  let fallback = false;
+  // 下面这些是一段段搜的规矩。提前开下一段（peekNext）在头一批后处理时就要用，所以放在这里
+  let finished = [];
+  let pick = null; // 目前挑中的那张
+  let fallback = false; // 退回过站列没有
+  const noSide = routeOptions.sideFallback === false && station?.place === 'edge'; // 不退回站列，见下面的 hold
+  let unattached = 0; // 几段是靠占位（hold）撑着的
+  let aw = routeOptions.areaWeight ?? 1;
+  let rounds = 1;
+  // 接力退火（排版内核）：后面每一段从目前最好那张接着退一半的轮（place.js 的 warm），不是都从头再来：
+  // 大线一段段从头搜，常常每段都卡在同一个地方
+  const warmOf = (c) => (routeOptions.core === 'typeset' && c?.seq ? { seq: c.seq, W: c.W, bays: c.bays ?? null, gaps: c.gaps ?? null } : null);
+  // 已有能拼的轮次后，为了两区等宽才补排的那块，接力小搜第一段仍不可行就交回上层试别的宽度。
+  // 这里只跳过两段重试循环，接站回退、候选收尾、两区挑图和独立检查不变。
+  const stopAfter = (L) => options.frameStop === true && !!options.masterWarm && routeOptions.rowWidth > 0 && routeOptions.maxWidth > 0 && !L.feasible;
+  // 仍要搜下一段时，起点跟随原批骨架，免得裁图改变未搜各段的种子路径。
+  // 用户点继续优化则接着实际交图的 pick（见 more）。
+  const nextWarm = (p) => warmOf(carving() && p.layout.feasible ? choose(finished, true) : p);
+  let tried = null, lastPick = null;
+  /**
+   * 主干内核接着搜的段也从最好那张出发：排版内核交来的骨架每段都从头降温，搜出来的最好那张不接着用的话，后面各段只是换种子重来。
+   * 能用了各轮都从最好那张出发；还不能用时偶数轮从它出发，奇数轮照旧从骨架出发。接不上站、集装机放不下、漏喷、供电差几台这些后处理才看得出，
+   * 退火看不见，从那张出发只会又排出一堆同样救不回来的，不接
+   */
+  const finishFault = (L) => L.unattached || L.stackShort || L.sprayMissed || L.penalties.some((x) => x.kind === 'power');
+  const relayMaster = (o, p) => {
+    if (!options.relay || routeOptions.core === 'typeset' || !options.masterWarm || fallback) return false;
+    const c = carving() && p.layout.feasible ? choose(finished, true) : p;
+    const L = c.layout;
+    if (!c.rows?.length || L.laneRepair || (!L.feasible && (upstream || finishFault(L)))) return false;
+    const st = { rows: c.rows, blocks: c.blocks, pads: c.pads };
+    const old = options.masterWarms ?? [options.masterWarm];
+    // 还不能用时：最好那张、上一段别的轮各自排到的（毛病少的先，形状不同）、原来的骨架轮着来
+    const own = options.relay.lanes && !L.feasible ? (lastSk ?? []).filter((x) => `${x.width}x${x.height}` !== `${L.width}x${L.height}`).slice(0, options.relay.lanes).map((x) => ({ rows: x.rows, blocks: x.blocks, pads: x.pads })) : [];
+    const from = L.feasible ? [st] : own.length ? [st, ...own] : null;
+    o.masterWarms = Array.from({ length: Math.max(2, o.restarts ?? 4) }, (_, s) => (from ? from[s % from.length] : s % 2 === 0 ? st : old[s % old.length]));
+    return true;
+  };
+  /**
+   * 接着搜的一段从哪张出发、走几步：主干内核接力时，还不能用的段步数打 relay.hard 折，能用以后打 relay.steps 折。
+   * still：连着几段没进步了。短段走 relay.long 段还没进步就改回整段
+   */
+  const setWarm = (o, p, still = 0) => {
+    const warm = nextWarm(p);
+    if (warm) o.warm = warm;
+    const relay = relayMaster(o, p);
+    const cut = options.relay && routeOptions.core !== 'typeset' && (p.layout.feasible ? relay && options.relay.steps : still < (options.relay.long ?? Infinity) && options.relay.hard);
+    if (cut) o.iterations = Math.round(o.iterations * cut);
+    if (SPRAY_RELAY && upstream && !fallback && options.masterWarms?.length > 1 && p !== lastPick) {
+      tried = relayStarts(graph, o, p, tried, HANDOFF.gain);
+      lastPick = p;
+    }
+    return relay;
+  };
+  // planCore 的内核 'auto' 用：搜完第 giveUpAfter 段最好那张还不可行就不往下搜了，交回去换主干内核，带上这张的行、块、空列给主干内核热启动
+  const giveUp = (L, n) => n >= (options.giveUpAfter ?? Infinity) && !L.feasible;
+  // 按还剩几条交接（routeOptions.handoffLeft，见 HANDOFF）：只在 auto 的排版内核那次（带 giveUpAfter）起作用。
+  // 剩几条不数软罚，也不数「分拣器不够快」（slow，跟着超轨来的）；硬罚合计不含软罚、含 slow。
+  // 挑中那张太细长（带 lanky 罚分）照旧搜满 giveUpAfter 段：形状是排版内核的事，交出去主干内核也改不了
+  const handoffOn = routeOptions.handoffLeft === true && options.giveUpAfter != null;
+  const hardOf = (L) => L.penalties.filter((x) => !softKind(x.kind));
+  const leftOf = (L) => hardOf(L).filter((x) => x.kind !== 'slow').length;
+  const hardSum = (L) => hardOf(L).reduce((a, x) => a + (x.amount ?? 0), 0);
+  let lastHard = null; // 上一段挑中那张的硬罚合计（第一段没有，算有进步）
+  // 搜完第 n 段、挑中 L 时交不交；prev 是上一段挑中那张的硬罚合计
+  const handOver = (L, n, prev) => {
+    if (!handoffOn) return giveUp(L, n);
+    // 排版内核排出能用的了、还没达标：搜满 relay.after 段也交给主干内核，从这张接着挪块
+    if (L.feasible) return n >= (options.relay?.after ?? Infinity) && !met(L);
+    const G = options.giveUpAfter;
+    if (L.penalties.some((x) => x.kind === 'lanky')) return n >= G;
+    if (options.relay?.give && n >= options.relay.give) return true; // 小搜会接着各路自己的结果走时，排版内核多排几段不如早交
+    const k = leftOf(L);
+    if (k <= HANDOFF.now) return true;
+    if (n >= Math.max(G, HANDOFF.max)) return true;
+    if (k >= HANDOFF.hold) return prev != null && !(hardSum(L) < prev * (1 - HANDOFF.gain));
+    return n >= G;
+  };
+  const handNow = () => {
+    const prev = lastHard;
+    if (handoffOn) lastHard = hardSum(pick.layout);
+    return handOver(pick.layout, rounds, prev);
+  };
+  // 带几张骨架（routeOptions.skeletons 是 2 以上的整数，默认关，实验用）：warm 之外再交 warms，第 0 张就是 warm（挑中的那张），
+  // 后面接最近一段搜索各轮挑出来的、和它形状（宽 × 高）不同又不是同一张的，凑到 K 张（不够就少几张）；planCore 交给主干内核的 masterWarms
+  const skK = Number.isInteger(routeOptions.skeletons) && routeOptions.skeletons > 1 ? routeOptions.skeletons : 0;
+  const warmsOf = (warm, pick) => {
+    const same = JSON.stringify(warm);
+    const shape = `${pick.layout.width}x${pick.layout.height}`;
+    const more = lastSk.filter((x) => `${x.width}x${x.height}` !== shape && JSON.stringify({ rows: x.rows, blocks: x.blocks, pads: x.pads }) !== same);
+    return [warm, ...more.slice(0, skK - 1).map((x) => ({ rows: x.rows, blocks: x.blocks, pads: x.pads }))];
+  };
+  const handBack = (p = pick, n = rounds) => {
+    if (p.layout.feasible) p = choose(finished, true); // 同 nextWarm：从没裁过的那张接着搜
+    const warm = p.rows?.length ? { rows: p.rows, blocks: p.blocks, pads: p.pads } : null;
+    return { gaveUp: true, ...(p.layout.feasible ? { graph, carry: finished.filter((x) => x.layout.feasible) } : {}), ...(pileAuto && routeOptions.pileItems ? { pileFrom: routeOptions.pileItems } : {}), ...(gapTurns ? {} : { sprayGapTurns: false }), searchRounds: n, ms: Date.now() - t, warm, ...(skK && warm && lastSk ? { warms: warmsOf(warm, p) } : {}), ...(noSide ? { unattachedSegments: unattached } : {}), ...(handoffOn ? { handoff: { after: n, left: leftOf(p.layout) } } : {}) };
+  };
+  // 可行优先：最好那张还不可行时，加重面积只会把图挤得更密、更难可行，这时面积权重不加，换个种子再搜；可行了才加重面积去压利用率
+  const ff = options.feasibleFirst !== false;
+  // 不可行时仍按原条件重试，别因喷涂折算跳过降罚的段。
+  const needsRetry = (L) => L.space.space < (L.feasible ? effectiveTargetSpace : target) || lanky(L);
+  const met = (L) => !!L.feasible && L.space.space >= effectiveTargetSpace && !lanky(L);
+  const stopAt = options.untilTarget ? t + options.untilTarget.maxMs : null;
+  const segCap = options.untilTarget?.maxSegments ?? Infinity;
+  // 挑中 p 以后的下一段：重试的第 k 段、接着搜的第 k 段各用什么参数。w 是这一段之前的面积权重
+  const retrySearch = (k, w, p) => {
+    const stuck = ff && !p.layout.feasible;
+    const areaWeight = stuck ? w : w * 2;
+    const o = searchOpts({ ...routeOptions, areaWeight }, deadline ? deadline - Date.now() : options.timeLimit ?? null);
+    if (setWarm(o, p) || stuck) o.seed = (options.seed ?? 7) + 7919 * (k + 1); // 都从最好那张出发时同一个种子会走同样的路
+    return { aw: areaWeight, o };
+  };
+  const untilSearch = (k, w, p, still = 0) => {
+    const areaWeight = ff && !p.layout.feasible ? routeOptions.areaWeight ?? 1 : Math.min(w * 2, 16); // 还不可行：面积权重回到原值，只换种子
+    const o = searchOpts({ ...routeOptions, areaWeight }, Math.min(options.timeLimit ?? Infinity, stopAt - Date.now()));
+    o.seed = (options.seed ?? 7) + 1009 * k;
+    setWarm(o, p, still);
+    return { aw: areaWeight, o };
+  };
+  /**
+   * 提前开下一段（多线程驱动用，driveAsync）：一批后处理多半只占一两个线程，搜出来的又常常是后处理救不回来的（DEAD：超轨、分拣器不够快……），
+   * 这时下一段搜什么已经能算出来，不等后处理做完就开。只是猜：真要搜下一段时参数对得上才用，对不上照旧另搜，所以结果和不提前一样。
+   * cands 是正在后处理的这一批，at 是这是哪一段（loop：null 头一段、'retry' 重试、'until' 接着搜）。猜不准的返回 null
+   */
+  function peekNext(cands, at) {
+    if (!cands.length || !cands.every((c) => isDead(c.layout))) return null;
+    // 有可行的就还是它；都不可行时按后处理之前的代价猜
+    let p = at.loop ? pick : null;
+    if (!p?.layout.feasible) {
+      const c = cands.reduce((a, b) => (b.layout.cost < a.layout.cost ? b : a));
+      if (!p || c.layout.cost < p.layout.cost) p = { ...c, layout: { ...c.layout, space: spaceStats(c.layout) } };
+    }
+    return guessNext(p, at, p === pick);
+  }
+  /** 挑中 p 时下一段搜什么；不搜了返回 null。只猜，不留下改动 */
+  function guessNext(p, at, same) {
+    const L = p.layout;
+    const kept = [rampSeg, tried, lastPick, routeOptions.maxLevel, gapSeg];
+    try {
+      if (!at.loop && station?.place === 'edge' && routeOptions.maxLevel == null && !lankyOnly(L)) routeOptions.maxLevel = 6; // 同 levelRelaxed
+      if (stopAfter(L)) return null;
+      const n = at.loop ? rounds + 1 : 1;
+      if ((at.loop || handoffOn) && handOver(L, n, lastHard)) return options.peekMaster?.(handBack(p, n)) ?? null;
+      const k = at.loop === 'retry' ? at.k + 1 : 0;
+      if (at.loop !== 'until' && k < maxRetries && needsRetry(L) && (!deadline || deadline - Date.now() > 2000)) return { graph, options: retrySearch(k, aw, p).o };
+      if (!options.untilTarget || met(L) || !(stopAt - Date.now() > 2000) || n >= segCap) return null;
+      if (at.loop === 'until' && same && at.still + 1 >= at.patience(L)) return null;
+      return { graph, options: untilSearch(at.loop === 'until' ? at.k + 1 : 1, aw, p, at.loop === 'until' ? at.still + same : 0).o };
+    } finally {
+      [rampSeg, tried, lastPick, , gapSeg] = kept;
+      if (kept[3] === undefined) delete routeOptions.maxLevel;
+    }
+  }
+  /**
+   * 接力时排得出来以后，下一段从哪张出发不看挑图、裁空缝的结果（relayMaster 用的是没裁过的那张），而挑图、裁空缝都在主线程上，帮手闲着：
+   * 先把下一段交给驱动开着（driveAsync 的 early）。同 peekNext 只是猜，单线程驱动不理它
+   */
+  const startNext = function* (at) {
+    if (!options.relay || options.searchAhead === false || !carving()) return;
+    const p = choose(finished, true);
+    const next = p.layout.feasible ? guessNext(p, at, false) : null;
+    if (next) yield { kind: 'early', graph: next.graph, options: next.options };
+  };
+  const firstSearch = searchOpts(routeOptions, options.timeLimit ?? null);
+  if (options.relay?.first && options.masterWarm && routeOptions.core !== 'typeset') firstSearch.iterations = Math.round(firstSearch.iterations * options.relay.first);
+  let result = yield { kind: 'search', graph, options: firstSearch, ...beginOf(firstSearch.routeOptions, ctx()) };
+  // 带几张骨架（routeOptions.skeletons，见 handBack）：最近一段搜索结果里各轮挑出来的那几张（place.js 的 skeletonsOf），关着时没有
+  let lastSk = result.skeletons ?? null;
+  finished = dropPre(yield* finishSearch(result, firstSearch.routeOptions, ctx(), [], { loop: null, k: 0 }));
+  if (firstSearch.routeOptions.sprayGapOff && gapTurns && !finished.some((x) => x.layout.feasible) && (!finished.length || finished.some((x) => x.layout.sprayMissed))) {
+    gapTurns = false;
+    rampSeg = 0;
+    result = yield { kind: 'search', graph, options: searchOpts(routeOptions, deadline ? Math.max(options.timeLimit * 0.5, deadline - Date.now()) : options.timeLimit ?? null), ...beginOf(routeOptions, ctx()) };
+    lastSk = result.skeletons ?? null;
+    finished = dropPre(yield* finishSearch(result, routeOptions, ctx(), [], { loop: null, k: 0 }));
+  }
   // 退回站列：改用靠左侧的站列重新搜索（不是悄悄丢掉物流站），之后这一次 planFrame 一直是站列
   const sideSearch = function* () {
     fallback = true;
@@ -1388,7 +1682,7 @@ function* planFrame(calc, options) {
     delete routeOptions.freeEnds;
     delete routeOptions.stationSlots;
     // 退回站列要重搜一遍：大产线第一遍搜索常常把时间上限用光，这里至少再给原预算的一半，不然只剩 1 秒搜出来的是废图
-    result = yield { kind: 'search', graph, options: searchOpts(routeOptions, deadline ? Math.max(options.timeLimit * 0.5, deadline - Date.now()) : options.timeLimit ?? null) };
+    result = yield { kind: 'search', graph, options: searchOpts(routeOptions, deadline ? Math.max(options.timeLimit * 0.5, deadline - Date.now()) : options.timeLimit ?? null), ...beginOf(routeOptions, ctx()) };
     lastSk = result.skeletons ?? null;
     finished = dropPre(yield* finishSearch(result, routeOptions, ctx()));
   };
@@ -1396,10 +1690,9 @@ function* planFrame(calc, options) {
   // 手里放一张占位的候选（hold）：这一段搜索最好的那张，标成不可行、没接站（unattached），最终代价加 UNATTACHED_COST，
   // 有接上站的候选时一定挑接上的；不带供电之前那份布局（pre），挑完重走、提前重走都不会用它。
   // 之后各段这一批也都接不上、手里还只有占位的时，再放这一段最好的那张（最好那张跟着搜索走）；有真接上站的以后不再放。
-  // 搜到最后挑中的还是占位的，才退回站列（sideSearch），用它的结果交图
-  const noSide = routeOptions.sideFallback === false && station?.place === 'edge';
-  const hold = (res) => {
-    const c = pool(res, routeOptions, false)[0];
+  // 搜到最后挑中的还是占位的，才退回站列（sideSearch），用它的结果交图。开没开是上面的 noSide
+  const hold = (res) => holdOf(pool(res, routeOptions, false)[0]);
+  const holdOf = (c) => {
     const L = { ...c.layout, feasible: false, unattached: true };
     L.space = spaceStats(L);
     L.finalCost = L.cost + UNATTACHED_COST;
@@ -1427,8 +1720,7 @@ function* planFrame(calc, options) {
     const layout = { ...raw.layout };
     if (layout.addonNotes) layout.addonNotes = [...layout.addonNotes];
     const ready = yield* polish({ ...raw, layout });
-    const candidates = carveCandidates(ready, opt);
-    let best = carveWinner(ready, candidates, choose, lanky, target);
+    let best = carvePick(ready, opt, (list) => carveWinner(ready, list, choose, lanky, target));
     // 重走本身也会减少地面带。若原图已过线、重走再裁仍不达标，验证原图后才允许回退。
     // 重走有时修好了原本碰撞的几格，所以这里也要做独立检查。
     if (best.layout.space.space < target && ready.layout.rerouteGuard?.used && layout.space.space >= target &&
@@ -1451,7 +1743,7 @@ function* planFrame(calc, options) {
     if ((!swaps && !slide) || lanky(base.layout)) return base;
     if (swapped.has(base)) return swapped.get(base);
     const c = base.srcCtx ?? ctx();
-    const ro = { ...routeOptions, areaWeight: c.aw };
+    const ro = { ...routeOptions, areaWeight: c.aw, ...(base.sprayGapOff ? { sprayGapOff: base.sprayGapOff } : {}) };
     const { rows, pads, blocks, streets, seq, W, bays, gaps, layout: { width, height, cost } } = base;
     const source = { rows, pads, blocks, streets, seq, W, bays, gaps, layout: { width, height, cost } };
     const group = yield { kind: 'neighbors', graph, source, ro, swaps, slide, station: !!station };
@@ -1460,6 +1752,7 @@ function* planFrame(calc, options) {
       for (const item of yield* finish(group, c)) {
         if (!item.layout.feasible) continue;
         if (base.sprayRelay) item.sprayRelay = true;
+        if (base.sprayGapOff) item.sprayGapOff = base.sprayGapOff;
         if (base.pileModel != null) item.pileModel = base.pileModel;
         const { ready, best } = yield* crop(item);
         if (best.layout.space.area >= base.layout.space.area) continue;
@@ -1509,97 +1802,48 @@ function* planFrame(calc, options) {
     }
     return swap ? yield* trySwap(winner) : winner;
   };
-  let pick = yield* settle(finished);
-  let unattached = pick.layout.unattached ? 1 : 0; // 几段是靠占位撑着的
+  // 放宽以后搜出来的候选记着按几台集装机排的（挑中这样一张时在规划细节里说一句）
+  const markPile = (list, items) => {
+    if (pileAuto && items) for (const x of list) x.pileModel = Math.min(...items.map((q) => q[1]));
+    if (push) for (const x of list) x.push = push;
+    return list;
+  };
+  markPile(finished, routeOptions.pileItems);
+  if (options.carry) finished = dropPre([...options.carry, ...finished]);
+  yield* startNext({ loop: null, k: 0 });
+  pick = yield* settle(finished);
+  unattached = pick.layout.unattached ? 1 : 0;
   // 物流站放进空地时搜索里的高架最多 4 层（route.js 的 DEFAULTS.maxLevel；站列模式、接站的线、增产剂带都是 6 层）：第一段搜完（接上站以后）
   // 最好那张还不可行时，后面各段搜索放到 6 层（有的线卡在高架层数上）。routeOptions 里写明了 maxLevel 的照写明的
   // 细长硬罚分（route.js 的 lankyHard）：只因为它不可行的（别的硬罚分都没有、喷涂也不缺）不算卡在高架层数、集装机上，这两样的放宽不因它触发
   const levelRelaxed = station?.place === 'edge' && routeOptions.maxLevel == null && !pick.layout.feasible && !lankyOnly(pick.layout);
   if (levelRelaxed) routeOptions.maxLevel = 6;
   // 集装机放不下（一条带要的集装机太多，比如集装分拣器没研究改良时）：最好那张只因为这个不可行（L.stackShort，别的硬罚项都没有）时，
-  // 后面各段产物带一条按 PILE_LADDER[i] 台集装机够得着的排（route.js 的 pileModel，超了拆带），还是只因为这个不可行再往下一级。
-  // 只在这时才改：中途有工厂取料的长带过集装机排得下，拆了带通道轨道常不够。routeOptions 写明了 pileModel、关了集装机的照写明的
-  const pileAuto = routeOptions.pileModel === undefined && routeOptions.pilers !== false;
-  let pileStep = 0;
+  // 后面各段放不下的那几种产物一条带按 PILE_LADDER[i] 台集装机够得着的排（route.js 的 pileItems，超了拆带），还是放不下再往下一级。
+  // 只在这时才改、只改放不下的那几种：中途有工厂取料的长带过集装机排得下，拆了带通道轨道常不够。routeOptions 写明了 pileModel、关了集装机的照写明的。
+  // 一条都不拆的那一档跳过（只比单条带的运力多一点时，前两档都这样）
   const relaxPile = () => {
     const L = pick.layout;
-    if (!pileAuto || pileStep >= PILE_LADDER.length || L.feasible || !L.stackShort || L.sprayMissed) return;
-    // 细长（lanky）和长宽比一样不挡：它不是集装机的事，也不因它放宽（上面先看 stackShort）
-    if (!L.penalties.every((x) => (x.kind === 'belt' && x.msg === L.stackShort) || x.kind === 'aspect' || x.kind === 'long' || x.kind === 'fill' || x.kind === 'spray' || x.kind === 'lanky')) return;
-    routeOptions.pileModel = PILE_LADDER[pileStep++];
-    if (routeOptions.pileModel === 0) routeOptions.pilers = false;
-  };
-  // 放宽以后搜出来的候选记着按几台集装机排的（挑中这样一张时在规划细节里说一句）
-  const markPile = (list, pm) => {
-    if (pileStep > 0 && pm != null) for (const x of list) x.pileModel = pm;
-    return list;
+    if (!pileAuto || L.feasible || !L.stackShort || L.sprayMissed) return;
+    // 细长（lanky）和长宽比一样不挡：它不是集装机的事，也不因它放宽（上面先看 stackShort）。差几台供电也不挡：换个排法多半就有了
+    if (!L.penalties.every((x) => (x.kind === 'belt' && x.msg === L.stackShort) || softKind(x.kind) || x.kind === 'lanky' || x.kind === 'power')) return;
+    const now = new Map(routeOptions.pileItems);
+    for (const [id, rate] of shortItems(L)) {
+      let k = PILE_LADDER.indexOf(now.get(id)) + 1;
+      while (k < PILE_LADDER.length - 1 && productCapOf({ ...routeOptions, pileModel: PILE_LADDER[k] }) >= rate) k++;
+      if (k < PILE_LADDER.length) now.set(id, PILE_LADDER[k]);
+    }
+    if (now.size) routeOptions.pileItems = [...now];
   };
   relaxPile();
-  // 接力退火（排版内核）：后面每一段从目前最好那张接着退一半的轮（place.js 的 warm），不是都从头再来：
-  // 大线一段段从头搜，常常每段都卡在同一个地方
-  const warmOf = (c) => (routeOptions.core === 'typeset' && c?.seq ? { seq: c.seq, W: c.W, bays: c.bays ?? null, gaps: c.gaps ?? null } : null);
-  // 已有能拼的轮次后，为了两区等宽才补排的那块，接力小搜第一段仍不可行就交回上层试别的宽度。
-  // 这里只跳过两段重试循环，接站回退、候选收尾、两区挑图和独立检查不变。
-  const stop = options.frameStop === true && options.masterWarm && routeOptions.rowWidth > 0 && routeOptions.maxWidth > 0 && !pick.layout.feasible;
+  pushUp(pick.layout);
   // 空间利用率没到目标：把面积的权重加倍再搜（用剩下的时间），最多 retries 轮，达标就停；各轮的候选放在一起挑。
   // 网页的搜索力度按利用率目标分档（web/src/worker.js 的 EFFORT）
-  // 仍要搜下一段时，起点跟随原批骨架，免得裁图改变未搜各段的种子路径。
-  // 用户点继续优化则接着实际交图的 pick（见 more）。
-  const nextWarm = () => warmOf(carving() && pick.layout.feasible ? choose(finished, true) : pick);
-  let tried = null, lastPick = null;
-  const setWarm = (o) => {
-    const warm = nextWarm();
-    if (warm) o.warm = warm;
-    if (SPRAY_RELAY && upstream && !fallback && options.masterWarms?.length > 1 && pick !== lastPick) {
-      tried = relayStarts(graph, o, pick, tried, HANDOFF.gain);
-      lastPick = pick;
-    }
-  };
-  const retries = stop || options.adaptive === false ? 0 : options.retries ?? 1;
-  let aw = routeOptions.areaWeight ?? 1;
-  let rounds = 1;
-  // planCore 的内核 'auto' 用：搜完第 giveUpAfter 段最好那张还不可行就不往下搜了，交回去换主干内核，带上这张的行、块、空列给主干内核热启动
-  const giveUp = () => rounds >= (options.giveUpAfter ?? Infinity) && !pick.layout.feasible;
-  // 按还剩几条交接（routeOptions.handoffLeft，见 HANDOFF）：只在 auto 的排版内核那次（带 giveUpAfter）起作用。
-  // 剩几条不数软罚，也不数「分拣器不够快」（slow，跟着超轨来的）；硬罚合计不含软罚、含 slow。
-  // 挑中那张太细长（带 lanky 罚分）照旧搜满 giveUpAfter 段：形状是排版内核的事，交出去主干内核也改不了
-  const handoffOn = routeOptions.handoffLeft === true && options.giveUpAfter != null;
-  const hardOf = (L) => L.penalties.filter((x) => !softKind(x.kind));
-  const leftOf = (L) => hardOf(L).filter((x) => x.kind !== 'slow').length;
-  const hardSum = (L) => hardOf(L).reduce((a, x) => a + (x.amount ?? 0), 0);
-  let lastHard = null; // 上一段挑中那张的硬罚合计（第一段没有，算有进步）
-  const handNow = () => {
-    if (!handoffOn) return giveUp();
-    const L = pick.layout;
-    const sum = hardSum(L);
-    const prev = lastHard;
-    lastHard = sum;
-    if (L.feasible) return false;
-    const G = options.giveUpAfter;
-    if (L.penalties.some((x) => x.kind === 'lanky')) return rounds >= G;
-    const n = leftOf(L);
-    if (n <= HANDOFF.now) return true;
-    if (rounds >= Math.max(G, HANDOFF.max)) return true;
-    if (n >= HANDOFF.hold) return prev != null && !(sum < prev * (1 - HANDOFF.gain));
-    return rounds >= G;
-  };
-  // 带几张骨架（routeOptions.skeletons 是 2 以上的整数，默认关，实验用）：warm 之外再交 warms，第 0 张就是 warm（挑中的那张），
-  // 后面接最近一段搜索各轮挑出来的、和它形状（宽 × 高）不同又不是同一张的，凑到 K 张（不够就少几张）；planCore 交给主干内核的 masterWarms
-  const skK = Number.isInteger(routeOptions.skeletons) && routeOptions.skeletons > 1 ? routeOptions.skeletons : 0;
-  const warmsOf = (warm) => {
-    const same = JSON.stringify(warm);
-    const shape = `${pick.layout.width}x${pick.layout.height}`;
-    const more = lastSk.filter((x) => `${x.width}x${x.height}` !== shape && JSON.stringify({ rows: x.rows, blocks: x.blocks, pads: x.pads }) !== same);
-    return [warm, ...more.slice(0, skK - 1).map((x) => ({ rows: x.rows, blocks: x.blocks, pads: x.pads }))];
-  };
-  const handBack = () => {
-    const warm = pick.rows?.length ? { rows: pick.rows, blocks: pick.blocks, pads: pick.pads } : null;
-    return { gaveUp: true, searchRounds: rounds, ms: Date.now() - t, warm, ...(skK && warm && lastSk ? { warms: warmsOf(warm) } : {}), ...(noSide ? { unattachedSegments: unattached } : {}), ...(handoffOn ? { handoff: { after: rounds, left: leftOf(pick.layout) } } : {}) };
-  };
+  const stop = stopAfter(pick.layout);
+  const retries = stop ? 0 : maxRetries;
+  aw = routeOptions.areaWeight ?? 1;
   // 每段搜完报给 onRound（网页的进度条、考卷的逐段记录）：罚分合计、是否太细长只给考卷分析「什么时候该认输」用
   const roundInfo = () => ({ round: rounds, space: pick.layout.space.space, feasible: !!pick.layout.feasible, target: effectiveTargetSpace, pen: pick.layout.penalties.reduce((a, x) => a + (x.amount ?? 0), 0), lanky: lanky(pick.layout) });
-  // 可行优先：最好那张还不可行时，加重面积只会把图挤得更密、更难可行，这时面积权重不加，换个种子再搜；可行了才加重面积去压利用率
-  const ff = options.feasibleFirst !== false;
   // 按还剩几条交接时第一段搜完也看（剩得少的不用再搜一段）
   if (handoffOn && handNow()) return handBack();
   // 头一段因提前重走或裁剪过线且占地里地面带比其余建筑还多，仍按原预算多看一段。
@@ -1612,23 +1856,20 @@ function* planFrame(calc, options) {
     return originalSpace(ref.layout).space < effectiveTargetSpace;
   };
   const keep = retries && beltHeavy() ? pick : null;
-  // 不可行时仍按原条件重试，别因喷涂折算跳过降罚的段。
-  const needsRetry = (L) => L.space.space < (L.feasible ? effectiveTargetSpace : target) || lanky(L);
   for (let k = 0; k < retries && ((k === 0 && keep) || needsRetry(pick.layout)) && (!deadline || deadline - Date.now() > 2000); k++) {
-    const stuck = ff && !pick.layout.feasible;
-    if (!stuck) aw *= 2;
-    const ro = { ...routeOptions, areaWeight: aw };
-    const so = searchOpts(ro, deadline ? deadline - Date.now() : options.timeLimit ?? null);
-    if (stuck) so.seed = (options.seed ?? 7) + 7919 * (k + 1);
-    setWarm(so);
-    const again = yield { kind: 'search', graph, options: so };
+    const next = retrySearch(k, aw, pick);
+    aw = next.aw;
+    const ro = next.o.routeOptions;
+    const again = yield { kind: 'search', graph, options: next.o, ...beginOf(ro, ctx(aw)) };
     lastSk = again.skeletons ?? null;
-    const more = markPile(yield* finishSearch(again, ro, ctx(aw), finished), ro.pileModel);
+    const more = markPile(yield* finishSearch(again, ro, ctx(aw), finished, { loop: 'retry', k }), ro.pileItems);
     finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
+    yield* startNext({ loop: 'retry', k });
     pick = yield* settle(finished, pick);
     if (keep && (!pick.layout.feasible || lanky(pick.layout) || pick.layout.space.space < effectiveTargetSpace)) pick = keep;
     if (pick.layout.unattached) unattached++;
     relaxPile();
+    pushUp(pick.layout);
     rounds++;
     options.onRound?.(roundInfo());
     if (handNow()) return handBack();
@@ -1636,49 +1877,47 @@ function* planFrame(calc, options) {
   // 没达标接着搜（网页的三档用）：照上面搜完还没达标（不可行或利用率不到目标），换种子、面积权重继续加倍（封顶 16）再搜，
   // 直到达标或到 untilTarget.maxMs，达没达标写在 targetMet 里。没进展就停（利用率卡住时不然会一直搜到时间上限）：
   // 每多搜一段看最好那张有没有进步（变可行，或利用率涨了至少 1 个百分点）。连续没进步就交出最好那张（stalled）
-  const met = (L) => !!L.feasible && L.space.space >= effectiveTargetSpace && !lanky(L);
   let stalled = false;
   if (options.untilTarget && !stop) {
-    const stopAt = t + options.untilTarget.maxMs;
     // 还不可行时「进步」看罚分合计降没降（降 2% 以上），不看利用率——不可行的图越排越密没用；耐心 4 段
-    const penOf = (L) => L.penalties.reduce((a, x) => a + (x.amount ?? 0), 0);
+    const penOf = (L, q) => L.penalties.reduce((a, x) => a + (x.amount ?? 0), 0) + repriced(L, q, null);
     const spaceGain = 0.01;
     const patience = (L) => {
-      if (!L.feasible) return options.untilTarget.patienceInfeasible ?? 4;
+      if (!L.feasible) return options.untilTarget.patienceInfeasible ?? options.relay?.wait ?? 4;
       // 喷涂要留直带，重试后还差一个百分点以上时只多等一段。接近目标或还太细长的照旧。
       const far = calc.spray?.items?.length && !lanky(L) && L.space.space + spaceGain < effectiveTargetSpace;
       return options.untilTarget.patience ?? (far ? 1 : 3);
     };
-    const state = (L, space = L.space) => ({ feasible: !!L.feasible, space: space.space, pen: penOf(L) });
+    const state = (L, space = L.space, q = null) => ({ feasible: !!L.feasible, space: space.space, pen: penOf(L, q) });
     const better = (now, old) => (!now.feasible && !old.feasible ? now.pen <= old.pen * 0.98 - 1e-9 : (now.feasible && !old.feasible) || (now.feasible === old.feasible && now.space >= old.space + spaceGain));
     // 裁过的图起点高，原图还在一段段变好时它可能看着没动。裁的时候两张都看，哪张有进步都接着搜，不比不裁时早收手
     const uncut = () => (carving() ? ((L) => state(L, L.feasible ? originalSpace(L) : L.space))(choose(finished, true).layout) : null);
-    let best = state(pick.layout);
+    let best = state(pick.layout, undefined, pick.push);
     let bestUncut = uncut();
     let still = 0;
     // maxSegments：整次规划最多搜几段（含第一段），按段数收手、和机器快慢无关（tools/exam 用；网页不传，按时间）
-    const segCap = options.untilTarget.maxSegments ?? Infinity;
     for (let k = 1; !met(pick.layout) && stopAt - Date.now() > 2000 && rounds < segCap; k++) {
       if (still >= patience(pick.layout)) {
         stalled = true;
         break;
       }
-      aw = ff && !pick.layout.feasible ? routeOptions.areaWeight ?? 1 : Math.min(aw * 2, 16); // 还不可行：面积权重回到原值，只换种子
-      const o = searchOpts({ ...routeOptions, areaWeight: aw }, Math.min(options.timeLimit ?? Infinity, stopAt - Date.now()));
-      o.seed = (options.seed ?? 7) + 1009 * k;
-      setWarm(o);
-      const pm = routeOptions.pileModel;
-      const again = yield { kind: 'search', graph, options: o };
+      const next = untilSearch(k, aw, pick, still);
+      aw = next.aw;
+      const o = next.o;
+      const pm = routeOptions.pileItems;
+      const again = yield { kind: 'search', graph, options: o, ...beginOf(o.routeOptions, ctx(aw)) };
       lastSk = again.skeletons ?? null;
-      const more = markPile(yield* finishSearch(again, o.routeOptions, ctx(aw), finished), pm);
+      const more = markPile(yield* finishSearch(again, o.routeOptions, ctx(aw), finished, { loop: 'until', k, still, patience }), pm);
       finished = dropPre([...finished, ...more, ...holdIf(again, more)]);
+      yield* startNext({ loop: 'until', k, still, patience });
       pick = yield* settle(finished, pick);
       if (pick.layout.unattached) unattached++;
       relaxPile();
+      pushUp(pick.layout);
       rounds++;
       options.onRound?.(roundInfo());
       if (handNow()) return handBack();
-      const now = state(pick.layout);
+      const now = state(pick.layout, undefined, pick.push);
       const nowUncut = uncut();
       const up = better(now, best);
       const upUncut = nowUncut && better(nowUncut, bestUncut);
@@ -1690,6 +1929,11 @@ function* planFrame(calc, options) {
   // 按还剩几条交接时，接着搜的段用完（retries 用完、没进展停下、到时间或段数上限）最好那张还不可行，也交给主干内核：
   // 不把不可行的骨架当结果交出去。只因太细长不可行的不交（下面改回可行交图）
   if (handoffOn && !pick.layout.feasible && !(!pick.layout.unattached && lankyOnly(pick.layout))) return handBack();
+  if (pick.raw) {
+    const done = yield* finish([pick.raw], ctx(aw));
+    finished = [...finished.filter((x) => !x.raw), ...(done.length ? done : [holdOf(pick.raw)])];
+    pick = yield* settle(finished);
+  }
   // 不退回站列时搜到最后挑中的还是占位的：这时才退回站列，总得交出一张图
   if (noSide && pick.layout.unattached) {
     yield* sideSearch();
@@ -1713,7 +1957,7 @@ function* planFrame(calc, options) {
   const more = function* (from, seed, ms, own, offer, caps = null) {
     const book = memo && { has: (k) => own.has(k) || memo.has(k), get: (k) => (own.has(k) ? own.get(k) : memo.get(k)), set: (k, v) => own.set(k, v) };
     const aw = ff && !from.layout.feasible ? routeOptions.areaWeight ?? 1 : MORE_AW;
-    const ro = { ...routeOptions, areaWeight: aw, ...caps };
+    const ro = { ...routeOptions, areaWeight: aw, ...(from.sprayGapOff ? { sprayGapOff: from.sprayGapOff } : {}), ...caps };
     const limit = ms == null ? options.timeLimit ?? null : Math.min(options.timeLimit ?? Infinity, Math.max(2000, ms));
     const o = searchOpts(ro, limit, false);
     delete o.onSnapshot;
@@ -1724,8 +1968,8 @@ function* planFrame(calc, options) {
       o.masterWarm = { rows: from.rows, blocks: from.blocks, pads: from.pads };
       delete o.masterWarms;
     }
-    const again = yield { kind: 'search', graph, options: o };
-    const list = markPile(yield* finish(pool(again, ro), { ...ctx(aw), ...caps }, [], book), ro.pileModel);
+    const again = yield { kind: 'search', graph, options: o, ...beginOf(ro, { ...ctx(aw), ...caps }, book) };
+    const list = markPile(yield* finish(pool(again, ro), { ...ctx(aw), ...caps }, [], book), ro.pileItems);
     for (const c of list) {
       if (!c.layout.feasible || c.layout.unattached || lanky(c.layout)) continue;
       const layout = { ...c.layout };
@@ -1775,7 +2019,7 @@ function* planFrame(calc, options) {
   const rest = { ...result };
   delete rest.candidates; // 候选只在这里用，不往外带
   delete rest.skeletons;
-  const out = { graph, ...rest, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout: pick.layout, station, stationFallback: fallback, levelRelaxed, pileRelaxed: pick.pileModel ?? null, targetSpace: target, ...(effectiveTargetSpace !== target ? { effectiveTargetSpace } : {}), targetMet: met(pick.layout), stalled, searchRounds: rounds, ms: Date.now() - t, ...(noSide ? { unattachedSegments: unattached } : {}) };
+  const out = { graph, ...rest, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout: pick.layout, station, stationFallback: fallback, levelRelaxed, pileRelaxed: pick.pileModel ?? null, ...(pileAuto && routeOptions.pileItems ? { pileFrom: routeOptions.pileItems } : {}), targetSpace: target, ...(effectiveTargetSpace !== target ? { effectiveTargetSpace } : {}), targetMet: met(pick.layout), stalled, searchRounds: rounds, ms: Date.now() - t, ...(noSide ? { unattachedSegments: unattached } : {}) };
   // 接着搜（more）用不着的放掉：候选不再从这些里挑，最后一段搜索的结果（带着全部候选、骨架）也不要了
   finished = null;
   bySource = null;
@@ -1878,13 +2122,19 @@ function rerouteCtx(ro) {
  * 接物流站（edge）时 finishOne 把段两头直接裁在交来的布局上，这里先复制一份再交：搜索记下的初始解之后几段还会原样再交来，
  * 多线程驱动交给线程的本来就是结构化克隆，这样两种驱动交给后处理的候选才一样
  */
-export function runRequest(req) {
-  // 搜索引擎开成 Rust 时（engine.js）整段搜索交给 wasm（rust-engine.js），跑不了的照 JS
+export function runRequest(req, counted = false) {
+  // 引擎开成 Rust 时（engine.js）整段搜索、后处理交给 wasm（rust-engine.js），跑不了的照 JS。counted：在记工作量的账（计数器只有 JS 那份在数），后处理照 JS
   if (req.kind === 'search') return rustOptimize(req.graph, req.options) ?? optimize(req.graph, req.options);
+  if (req.kind === 'early') return null; // 提前开下一段（startNext）只对多线程驱动有用
   if (req.kind === 'neighbors') return carveGroup(req.graph, req);
-  if (req.kind === 'reroute') return rerouteTail(req);
+  const inRust = (task) => (counted ? undefined : rustFinish(task));
+  if (req.kind === 'reroute') return inRust(req) ?? rerouteTail(req);
   const own = (c) => (req.ctx.station?.place === 'edge' ? { ...c, layout: structuredClone(c.layout) } : c);
-  return req.cands.map((c, i) => (req.cached?.has(i) ? null : finishOne(own(c), req.ctx)));
+  const one = (cand) => {
+    const r = inRust({ kind: 'finish', cand, ctx: req.ctx });
+    return r === undefined ? finishOne(own(cand), req.ctx) : r;
+  };
+  return req.cands.map((c, i) => (req.cached?.has(i) ? null : one(c)));
 }
 
 /**
@@ -1955,14 +2205,14 @@ function closeLedger(book) {
 }
 /**
  * 多线程驱动记账用的线程池：每份活带上 work（tasks.js 的 runTask 回 { r, w }），回来时把 w 记下。
- * 先派出去、不一定用的（提前重走的 reroute、带 twin 的不预留那份接站）先记成没用上，用上时驱动调 use；alias 给 .catch 包过的那份认同一个记录
+ * 先派出去、不一定用的（提前重走的 reroute、带 twin 的不预留那份接站、带 spare 的提前开的搜索）先记成没用上，用上时驱动调 use；alias 给 .catch 包过的那份认同一个记录
  */
 function countedPool(pool, book) {
   const recOf = new WeakMap();
   return {
     size: pool.size,
     run(task) {
-      const rec = { seg: book.cur, phase: task.kind === 'finish' || task.kind === 'neighbors' ? 'finish' : task.kind === 'reroute' ? 'reroute' : 'search', used: !(task.kind === 'reroute' || task.twin), w: null };
+      const rec = { seg: book.cur, phase: task.kind === 'finish' || task.kind === 'neighbors' ? 'finish' : task.kind === 'reroute' ? 'reroute' : 'search', used: !(task.kind === 'reroute' || task.twin || task.spare), spare: task.spare, w: null };
       book.recs.push(rec);
       const p = pool.run({ ...task, work: true }).then((x) => {
         rec.w = x.w;
@@ -1971,6 +2221,13 @@ function countedPool(pool, book) {
       recOf.set(p, rec);
       return p;
     },
+    ...(pool.drop ? {
+      drop: (id) => pool.drop(id),
+      promote(id) {
+        for (const rec of book.recs) if (id === rec.spare) Object.assign(rec, { used: true, seg: book.cur });
+        pool.promote(id);
+      },
+    } : null),
     alias(q, p) {
       const rec = recOf.get(p);
       if (rec) recOf.set(q, rec);
@@ -2001,7 +2258,7 @@ function driveSync(gen, options) {
     const req = r.value;
     bookReq(book, req);
     const a = snapWork();
-    const res = runRequest(req);
+    const res = runRequest(req, true);
     bookRes(book, req, res, workSince(a));
     r = gen.next(res);
   }
@@ -2015,12 +2272,67 @@ let segSerial = 0;
 let rrSerial = 0;
 
 /**
+ * 退火完就收尾（planFrame 的 beginOf）：一段搜索里每回来一轮，就把已经回来的几轮合并、排出眼下的前几名，没收尾过的先派出去。
+ * 都带 spare（各有各的编号）：线程池先派退火，线程空了才轮到它们；名次掉出去、还没派的收回。
+ * 接站要拆成两份的（twin，同 finishSplit）先派带预留的，接不上再派不预留的；领走时还没做完、照 finishSplit 又该两份同时派的，这时补派不预留的。
+ * take 按键领走一份（代价、面积权重也要一样），end 把没人领的收回（已经在跑的让它跑完，没人等）
+ */
+function finishEarly(pool, twin, seen) {
+  const runs = new Map(); // 键 → { cand, ctx, id, cost, aw, used, res }
+  const bare = (x) => {
+    if (!x.bare) {
+      x.bare = pool.run({ kind: 'finish', cand: x.cand, ctx: { ...x.ctx, attachTry: 'bare' }, twin: true, ...(x.used ? null : { spare: x.id }) });
+      x.bare.catch(() => {});
+    }
+    return x.bare;
+  };
+  const run = async (x) => {
+    if (!twin(x.ctx)) return pool.run({ kind: 'finish', cand: x.cand, ctx: x.ctx, spare: x.id });
+    const r = await pool.run({ kind: 'finish', cand: x.cand, ctx: { ...x.ctx, attachTry: 'reserve' }, spare: x.id });
+    x.tried = true;
+    seen.done++;
+    if (!r?.attachRetry) return r;
+    seen.retried++;
+    const q = bare(x);
+    if (x.used) pool.use?.(q); // 工作量的账（countedPool）：这份不预留的用上了
+    return q;
+  };
+  return {
+    look(top) {
+      const keys = new Set(top.map((x) => x.key));
+      for (const [key, x] of runs) if (!keys.has(key)) pool.drop(x.id); // 还没派的这时被拒，下面的 catch 把它划掉
+      for (const { key, ...x } of top) {
+        if (runs.has(key)) continue;
+        x.id = ++earlySerial;
+        runs.set(key, x);
+        x.res = run(x);
+        x.res.catch(() => runs.get(key) === x && runs.delete(key)); // 收回的、取消生成时停掉的没人等
+      }
+    },
+    /** both：这一批照 finishSplit 是不是两份同时派 */
+    take({ key, cost, aw }, both) {
+      const x = runs.get(key);
+      if (!x || !Object.is(x.cost, cost) || !Object.is(x.aw, aw)) return null;
+      runs.delete(key); // 两个候选不共用一份结果
+      x.used = true;
+      pool.promote(x.id);
+      if (both && !x.tried) bare(x);
+      return x.res;
+    },
+    end() {
+      for (const x of runs.values()) pool.drop(x.id);
+      runs.clear();
+    },
+  };
+}
+
+/**
  * 多线程驱动的一批后处理：每个候选一个小流程，拿到后处理结果后看要不要派提前重走（req.ahead，见 planFrame 的 finish、aheadOn）。
  * ahead：编号 → 提前算的第一次重走（Promise，出错的给 null，到时候当场算）。seen 不是 null 时接站拆成两份活（finishSplit，seen 是它的账）。
  * 只在这一批还有候选没做完时派（有空着的线程可以叠着算；最后一个做完时主线程马上就挑、接着搜或者重走，派了只会和下一段搜索抢线程），
  * 派的是「现在就挑」会挑中的那张、还没派过的。开批时只留开批时会挑中的那张的（别的被比下去了；以后又挑回来的到时候再派或当场算）
  */
-async function finishBatch(req, pool, ahead, seen = null) {
+async function finishBatch(req, pool, ahead, seen = null, begun = null) {
   const want = req.ahead?.want ?? null;
   const got = new Array(req.cands.length);
   let left = req.cands.length - (req.cached?.size ?? 0);
@@ -2033,7 +2345,15 @@ async function finishBatch(req, pool, ahead, seen = null) {
   };
   // 每个候选拿到后处理结果的那份 Promise：接物流站又要供电时接站拆成两份活（finishSplit），别的一份。
   // 后处理记录里已有结果的候选（req.cached）不派。交给线程的是结构化克隆，主线程的候选布局不会被改
-  const results = seen ? finishSplit(req, pool, seen) : req.cands.map((cand, i) => (req.cached?.has(i) ? null : pool.run({ kind: 'finish', cand, ctx: req.ctx })));
+  // 搜索时就开始收尾的（finishEarly）领过来，候选的其余几项换成这一批里的那个；没领走的收回
+  const early = req.cands.map((cand, i) => {
+    const res = begun && req.keys && !req.cached?.has(i) ? begun.take(req.keys[i], !!seen && twinNow(seen, pool, req.cands.length)) : null;
+    return res && res.then((r) => r && { ...cand, layout: r.layout, ...(r.pre ? { pre: r.pre } : {}) });
+  });
+  begun?.end();
+  const todo = req.cands.map((_, i) => !req.cached?.has(i) && !early[i]);
+  const rest = seen ? finishSplit(req, pool, seen, todo) : req.cands.map((cand, i) => (todo[i] ? pool.run({ kind: 'finish', cand, ctx: req.ctx }) : null));
+  const results = req.cands.map((_, i) => early[i] ?? rest[i]);
   // 开批时先问一次（排在这批后处理的活后面派）
   if (want) {
     const w = want(got);
@@ -2066,11 +2386,13 @@ async function driveAsync(gen, options, pool0, calc) {
   const book = workOn(options) ? newLedger() : null; // 工作量的账（见 newLedger）
   const pool = book ? countedPool(pool0, book) : pool0;
   let r = gen.next();
-  let seg = 0; // 这一段搜索的编号：各份搜索的活带上（seg），网页的实时预览按它变没变认段（web/src/worker.js 的 tracked）
+  let early = null; // 提前开的下一段搜索（startEarly）
   // 接站拆成两份活（finishSplit）；options.finishTwin === false 关掉（测试、核对用）。seen：这次规划里做完了几份带预留的、其中几份要重接（只影响快慢）
   const split = options.finishTwin !== false;
   const seen = { done: 0, retried: 0 };
   const ahead = new Map(); // 提前重走：候选编号 → Promise（见 finishBatch）
+  const twin = (c) => split && c.station?.place === 'edge' && !!c.power; // 接站拆不拆成两份活
+  const begun = pool.drop ? finishEarly(pool, twin, seen) : null; // 退火完就收尾的那几份
   while (!r.done) {
     const req = r.value;
     let res;
@@ -2080,34 +2402,24 @@ async function driveAsync(gen, options, pool0, calc) {
       a = snapWork();
     }
     if (req.kind === 'search') {
-      seg = ++segSerial;
-      // 每轮一份活，线程池按先来先做分派：各轮用时差得不少（同样步数，布局大小不同），这样比按轮号预先分组更均匀。
-      // 有时间上限而轮数多于线程时，每轮只给自己那份时间，排在后面的轮次也有时间跑。
-      const n = req.options.restarts ?? 4;
-      let opts = { ...req.options };
-      delete opts.onSnapshot; // 函数不能结构化克隆；帮手线程按 opts.snapshotMs 自己装快照钩子
-      if (opts.timeLimit && n > pool.size) opts.timeLimit = Math.max(500, (opts.timeLimit * pool.size) / n);
-      // 分开评估初始解（routeOptions.splitCands，默认开，写 false / 0 关）：不然每个线程开轮前都把全部初始解评估一遍（排版内核两百来个，和一轮退火差不多久）。
-      // 先切成线程数那么多片、各线程评估一片（place.js 的 evalCands），排好名次（rankCands）交给各轮，各轮只评估名次第一的那个；
-      // 同样的参数再搜一段时直接用记下的名次（cachedRank）。结果和不分开一样
-      let rank = null;
-      if ((req.options.routeOptions?.splitCands ?? true) && !req.options.initial) {
-        rank = cachedRank(req.graph, req.options);
-        if (!rank) {
-          const co = { routeOptions: opts.routeOptions };
-          const parts = await Promise.all(Array.from({ length: pool.size }, (_, k) => pool.run({ kind: 'cands', calc, options: co, part: k, parts: pool.size, seg })));
-          rank = rankCands(req.graph, req.options, parts);
-        }
-        opts = { ...opts, candRank: rank };
+      const e = early;
+      early = null;
+      begun?.end();
+      const onPart = begun && req.begin ? (res) => begun.look(req.begin(res)) : null;
+      if (e?.fits(req)) res = await e.use(onPart);
+      else {
+        e?.drop();
+        res = await runSearch(req.graph, req.options, calc, pool, { onPart });
       }
-      // pool.run 是同步往线程 postMessage 的，先把各轮的 Promise 建出来（工作线程随即开跑）、不 await，
-      // 主线程趁各轮在跑把初始解算好（place.js 的 precompute；分开评估时按名次补上主线程要的布局，adoptCands）
-      const pending = Promise.all(Array.from({ length: n }, (_, s) => pool.run({ kind: 'search', calc, options: opts, rounds: [s], seg })));
-      pending.catch(() => {}); // precompute 若抛错，pending 还在飞——先挂个 catch 免得变成 unhandledRejection（下面的 await 仍会把真正的错抛出来）
-      if (rank) adoptCands(req.graph, req.options, rank);
-      else precompute(req.graph, req.options); // 和 mergeRounds 用同一个 req.options：键一样，命中 memo
-      const parts = (await pending).flat();
-      res = mergeRounds(req.graph, req.options, parts);
+    } else if (req.kind === 'early') {
+      if (pool.drop) {
+        if (!early?.fits(req)) {
+          early?.drop();
+          early = startEarly(req, calc, pool);
+        }
+        await early.sent; // 等各轮都派出去再回去：挑图、裁空缝时主线程收不了消息
+      }
+      res = null;
     } else if (req.kind === 'neighbors') {
       // 搜索线程刚跑过 route，主线程不必再预热。只发骨架和后处理前的费用。
       const { graph, ...task } = req;
@@ -2121,32 +2433,114 @@ async function driveAsync(gen, options, pool0, calc) {
       else ahead.clear();
       const got = pre && (await pre);
       if (got) pool.use?.(pre);
-      res = got || runRequest(req);
-    } else res = await finishBatch(req, pool, ahead, split && req.ctx.station?.place === 'edge' && req.ctx.power ? seen : null);
+      res = got || runRequest(req, !!book);
+    } else {
+      const batch = finishBatch(req, pool, ahead, twin(req.ctx) ? seen : null, begun);
+      // 这批后处理的活派出去了，线程还有空：下一段搜什么算得出来就先开（planFrame 的 peekNext），排在正经的活后面
+      if (req.next && pool.drop) {
+        early?.drop();
+        const guess = req.next();
+        early = guess && startEarly(guess, calc, pool);
+      }
+      res = await batch;
+    }
     if (book) bookRes(book, req, res, workSince(a));
     r = gen.next(res);
   }
+  early?.drop();
+  begun?.end();
   return book ? keepResume(r.value, { ...r.value, workStats: closeLedger(book) }) : r.value;
+}
+
+/** 两段搜索的参数一不一样看这个：都是普通对象和数；时间上限、回调不算（时间上限只管到点停，提前开的到的是同一个点） */
+const searchKey = ({ timeLimit, ...o }) => JSON.stringify(o);
+let earlySerial = 0;
+/** 提前开一段搜索：活都带 spare（这一段的编号，线程池先派别的，没派出去的能按它收回）。use 等结果，drop 不要了 */
+function startEarly({ graph, options }, calc, pool) {
+  const key = searchKey(options);
+  const spare = ++earlySerial;
+  let state = 'early'; // 用上了（used）以后再派的就是正经的活；不要了（gone）就不再派
+  const run = (task) => (state === 'gone' ? Promise.reject(new Error('不要了')) : pool.run(state === 'used' ? task : { ...task, spare }));
+  const watch = { onPart: null };
+  const sent = new Promise((done) => (watch.sent = done));
+  const res = runSearch(graph, options, calc, { size: pool.size, run }, watch);
+  res.catch(() => watch.sent()); // 收回的、取消生成时停掉的没人等
+  return {
+    sent,
+    fits: (req) => req.graph === graph && searchKey(req.options) === key,
+    use: (onPart) => {
+      state = 'used';
+      pool.promote(spare);
+      watch.onPart = onPart;
+      watch.look?.();
+      return res;
+    },
+    drop: () => {
+      state = 'gone';
+      pool.drop(spare);
+    },
+  };
+}
+
+/** 搜一段：各轮分给线程池，合并。watch.onPart：每回来一轮（最后一轮不算），把已经回来的几轮合并的结果交给它（finishEarly） */
+async function runSearch(graph, options, calc, pool, watch = {}) {
+  const seg = ++segSerial; // 这一段的编号：各份搜索的活带上，网页的实时预览按它变没变认段（web/src/worker.js 的 tracked）
+  // 每轮一份活，线程池按先来先做分派：各轮用时差得不少（同样步数，布局大小不同），这样比按轮号预先分组更均匀。
+  // 有时间上限而轮数多于线程时，每轮只给自己那份时间，排在后面的轮次也有时间跑。
+  const n = options.restarts ?? 4;
+  let opts = { ...options };
+  delete opts.onSnapshot; // 函数不能结构化克隆；帮手线程按 opts.snapshotMs 自己装快照钩子
+  if (opts.timeLimit && n > pool.size) opts.timeLimit = Math.max(500, (opts.timeLimit * pool.size) / n);
+  // 分开评估初始解（routeOptions.splitCands，默认开，写 false / 0 关）：不然每个线程开轮前都把全部初始解评估一遍（排版内核两百来个，和一轮退火差不多久）。
+  // 先切成线程数那么多片、各线程评估一片（place.js 的 evalCands），排好名次（rankCands）交给各轮，各轮只评估名次第一的那个；
+  // 同样的参数再搜一段时直接用记下的名次（cachedRank）。结果和不分开一样
+  let rank = null;
+  if ((options.routeOptions?.splitCands ?? true) && !options.initial) {
+    rank = cachedRank(graph, options);
+    if (!rank) {
+      const co = { routeOptions: opts.routeOptions };
+      const parts = await Promise.all(Array.from({ length: pool.size }, (_, k) => pool.run({ kind: 'cands', calc, options: co, part: k, parts: pool.size, seg })));
+      rank = rankCands(graph, options, parts);
+    }
+    opts = { ...opts, candRank: rank };
+  }
+  // pool.run 是同步往线程 postMessage 的，先把各轮的 Promise 建出来（工作线程随即开跑）、不 await，
+  // 主线程趁各轮在跑把初始解算好（place.js 的 precompute；分开评估时按名次补上主线程要的布局，adoptCands）
+  const back = [];
+  watch.look = () => {
+    if (watch.onPart && back.length && back.length < n) watch.onPart(mergeRounds(graph, options, back));
+  };
+  const pending = Promise.all(Array.from({ length: n }, (_, s) => pool.run({ kind: 'search', calc, options: opts, rounds: [s], seg }).then((part) => {
+    back.push(...part);
+    watch.look();
+    return part;
+  })));
+  pending.catch(() => {}); // precompute 若抛错，pending 还在飞——先挂个 catch 免得变成 unhandledRejection（下面的 await 仍会把真正的错抛出来）
+  if (rank) adoptCands(graph, options, rank);
+  else precompute(graph, options); // 和 mergeRounds 用同一个 options：键一样，命中 memo
+  watch.sent?.();
+  const parts = (await pending).flat();
+  return mergeRounds(graph, options, parts);
 }
 
 /** 要重接的占做完的带预留那份的这么多以上才两份同时派（finishSplit）：重接少时同时派的不预留那份多半白算，还占着线程 */
 const TWIN_SHARE = 1 / 3;
+const twinNow = (seen, pool, n) => seen.retried > 0 && seen.retried >= seen.done * TWIN_SHARE && pool.size >= 2 * n;
 /**
  * 接物流站（edge）又要供电的后处理，多线程时把 finishOne 里一先一后的两次接站拆成两份活（ctx.attachTry）：
  * 带预留那份接上了就用它；接不上（返回 { attachRetry: true }）就用不预留那份。两份从同一个候选（各自一份结构化克隆）出发，
  * 供电预选只读布局、attachStations 先复制再改，所以不预留那份和 finishOne 接不上以后再接的那次一字不差。
  * 这次规划里做完的带预留那份要重接的已经有 TWIN_SHARE 那么多（seen）、线程又够每个候选两份时，两份同时派（带预留的先派、先占线程），
  * 用不上的那份白算完扔掉、不等它；否则只派带预留的，要重接的再补派不预留的。补派、同时派的不预留那份带 twin（网页的进度不数它，web/src/worker.js 的 tracked）。
- * 返回每个候选一个 Promise（finishBatch 等）
+ * todo：哪几个要做。返回每个候选一个 Promise（finishBatch 等）
  */
-function finishSplit(req, pool, seen) {
-  const todo = req.cands.map((_, i) => !req.cached?.has(i));
+function finishSplit(req, pool, seen, todo) {
   const n = todo.filter(Boolean).length;
   const reserveCtx = { ...req.ctx, attachTry: 'reserve' };
   const bareCtx = { ...req.ctx, attachTry: 'bare' };
   const bare = (cand) => pool.run({ kind: 'finish', cand, ctx: bareCtx, twin: true });
   const first = req.cands.map((cand, i) => (todo[i] ? pool.run({ kind: 'finish', cand, ctx: reserveCtx }) : null));
-  const both = seen.retried > 0 && seen.retried >= seen.done * TWIN_SHARE && pool.size >= 2 * n ? req.cands.map((cand, i) => (todo[i] ? bare(cand) : null)) : null;
+  const both = twinNow(seen, pool, n) ? req.cands.map((cand, i) => (todo[i] ? bare(cand) : null)) : null;
   // 用不上的那份没人等：先挂个 catch，免得线程池停掉（取消生成）时变成 unhandledRejection
   if (both) for (const p of both) p?.catch(() => {});
   return first.map(async (p, i) => {

@@ -7,7 +7,7 @@
 //! bestColumn 后面的列不可能更便宜时就停。
 use crate::ctx::{RouteCtx, RouteError, Stage};
 use crate::shared::{STATION_COLS, STATION_SIZE, TRUNK};
-use indexmap::IndexMap;
+use model::golden::fast::IndexMap;
 use model::ids::{GroupIdx, ItemKey};
 use model::layout::{HolePlan, Pos};
 
@@ -228,6 +228,16 @@ fn place(c: &mut RouteCtx, pl: &mut Placer) -> Result<(), RouteError> {
     let by_id = &graph.by_id;
     let blocks = c.blocks.map(|d| d.as_map());
     let pads = c.pads.as_map();
+    let loose = c.loose.as_deref();
+    // geoOf：第 r 行里这一组的几何。跨线图的一块里格子够宽的行排紧，量过离线几行、放不下的行（loose）照原来的间距
+    let cross = graph.row_side.is_some();
+    let geo_of = |g: GroupIdx, r: usize| {
+        if !cross || loose.is_some_and(|l| l[r]) {
+            g
+        } else {
+            graph.row_geo(g, graph.row_from_line(r, rows.len()))
+        }
+    };
     pl.gids.build(by_id);
     if let Some(b) = blocks.filter(|b| b.len() >= 2) {
         pl.blks.build(b);
@@ -259,7 +269,7 @@ fn place(c: &mut RouteCtx, pl: &mut Placer) -> Result<(), RouteError> {
     }
     if let Some(n) = opt.mid_streets.filter(|&n| n > 0.0) {
         let mut width = 0.0;
-        for row in rows {
+        for (r, row) in rows.iter().enumerate() {
             let mut w = 0.0;
             for bid in row {
                 let (gid, count) = match blocks.and_then(|b| b.get(bid)) {
@@ -275,11 +285,12 @@ fn place(c: &mut RouteCtx, pl: &mut Placer) -> Result<(), RouteError> {
                             .count,
                     ),
                 };
-                let g = graph.group(
+                let g = graph.group(geo_of(
                     *by_id
                         .get(gid)
                         .ok_or_else(|| RouteError::new(format!("没有组 {gid}")))?,
-                );
+                    r,
+                ));
                 let pad = pads
                     .get(bid)
                     .copied()
@@ -316,7 +327,7 @@ fn place(c: &mut RouteCtx, pl: &mut Placer) -> Result<(), RouteError> {
                             (bid.as_str(), graph.group(by_id[b]).count, b)
                         }
                     };
-                let gi = by_id[b];
+                let gi = geo_of(by_id[b], r);
                 let g = graph.group(gi);
                 // 按纬度区排时两块交界的两台在那区最窄的格上也不能撞：中心距不够两边建造盒伸出的格数就补空列，和退火给的左边空列取大的
                 let lp = match prev.map(|p| graph.group(p)) {

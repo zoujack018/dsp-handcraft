@@ -35,8 +35,9 @@ use crate::sorters::{
     SorterInput, SorterOpts,
 };
 use crate::spray::spray_gap_cells;
-use indexmap::IndexMap;
 use model::conv::Dict;
+use model::golden::fast::HashSet;
+use model::golden::fast::IndexMap;
 use model::graph::Group;
 use model::ids::ItemKey;
 use model::layout::{
@@ -46,7 +47,6 @@ use model::layout::{
 };
 use model::options::{Opt, PenaltyTable, RouteHooks};
 use model::state::{Block, SearchState};
-use std::collections::HashSet;
 
 // ---------- 小工具 ----------
 
@@ -92,6 +92,18 @@ fn at(v: &[f64], i: u32) -> f64 {
 /// opt.pileRaw?.includes(itemId)
 fn pile_raw_has(opt: &Opt, item: ItemKey) -> bool {
     opt.pile_raw.as_ref().is_some_and(|v| v.contains(&item))
+}
+
+/// 这种物品的产物带一条最多运多少（all：没单独定的）
+fn cap_of(opt: &Opt, all: f64, item: ItemKey) -> f64 {
+    crate::piling::item_pile_cap(
+        opt.pile_items.as_deref(),
+        belt_speed_of(opt.belt) * 60.0,
+        opt.stack,
+        opt.sorter_stack,
+        item,
+        all,
+    )
 }
 
 /// BELT_SPEED[opt.belt]：不是 1、2、3 时 undefined（NaN）
@@ -262,7 +274,7 @@ fn pre_leg_base(c: &RouteCtx) -> f64 {
     }
     let mut port_cells = 0.0;
     for p in &c.ports {
-        if !p.direct {
+        if p.direct != Some(true) {
             port_cells += 1.0;
         }
     }
@@ -449,15 +461,15 @@ pub fn pre_leg_elev_floor(c: &RouteCtx, n_dead: usize) -> Option<f64> {
 
 // ---------- 打分 ----------
 
-/// 估站位的选项（holeOptsOf）：块外的站（avoidStations）、不接站的物品（westItems）
+/// 估站位的选项（holeOptsOf）：站型、额外格子、块外的站（avoidStations）、不接站的物品（westItems）
 fn hole_opts_of(opt: &Opt) -> HoleOpts<'_> {
     let mut o = HoleOpts {
         slots: opt.station_slots.as_ref().and_then(Option::as_ref),
+        ty: opt.station_type,
         ..HoleOpts::default()
     };
     if let Some(av) = &opt.avoid_stations {
         o.avoid = Some(av.as_slice());
-        o.ty = opt.station_type;
     }
     if let Some(w) = opt.west_items.as_ref().filter(|w| !w.is_empty()) {
         o.west = Some(w.as_slice());
@@ -569,6 +581,7 @@ impl ScorePen {
             item,
             leg: None,
             ch: None,
+            bare: false,
         }
     }
 
@@ -622,6 +635,7 @@ fn pens_out(pens: &[ScorePen], plan: &SorterPlan, out: &mut Vec<Penalty>) {
             item: Some(sl.item_id),
             leg: None,
             ch: None,
+            bare: false,
         });
     }
 }
@@ -668,7 +682,7 @@ impl Solid<'_> {
             return false;
         }
         if self.set.is_none() {
-            let mut set = HashSet::new();
+            let mut set = HashSet::default();
             for &(p, g) in &self.blocks {
                 let hw = (g.body_width - 1.0) / 2.0;
                 let cy = at(self.row_cy, p.row);
@@ -813,6 +827,8 @@ pub struct Scored {
     pub lab_gaps: Option<Vec<LabGap>>,
     /// route.js 在 noLift 时加（只写 true）
     pub no_lift: Option<bool>,
+    /// 跨线图的一块放回原来间距的行（route.js 的 looseRows），没有时 None
+    pub loose: Option<Vec<bool>>,
 }
 
 impl Scored {
@@ -843,7 +859,7 @@ impl Scored {
     /// L.hot：和惩罚有关的块，按第一次出现的先后去重
     pub fn hot<'s>(&'s self) -> Vec<&'s str> {
         let mut hot: Vec<&str> = Vec::new();
-        let mut seen: HashSet<&str> = HashSet::new();
+        let mut seen: HashSet<&str> = HashSet::default();
         let mut add = |b: &'s str| {
             if seen.insert(b) {
                 hot.push(b);
@@ -881,7 +897,7 @@ impl Scored {
         pens_out(&self.pens, &self.plan, &mut penalties);
         // 和惩罚有关的块：按第一次出现的先后去重
         let mut hot: Vec<String> = Vec::new();
-        let mut seen: HashSet<&str> = HashSet::new();
+        let mut seen: HashSet<&str> = HashSet::default();
         for x in &penalties {
             for b in x.bids.iter().flatten() {
                 if seen.insert(b.as_str()) {
@@ -969,6 +985,29 @@ impl Scored {
             quick: self.quick,
             lab_gaps: self.lab_gaps,
             no_lift: self.no_lift,
+            loose: self.loose,
+            // 后处理加的（plan/src/finish/），搜索不写
+            lane_repair: None,
+            station_type: None,
+            station_mode: None,
+            attach_kept: None,
+            power_reserve: None,
+            grounded_belts: None,
+            warper_notes: None,
+            warper_links: None,
+            pilers: None,
+            coaters: None,
+            pro_lines: None,
+            addon_notes: None,
+            spray_missed: None,
+            stack_short: None,
+            reroute: None,
+            power: None,
+            origin: None,
+            ports_out: None,
+            delivery: None,
+            space: None,
+            final_cost: None,
         }
     }
 }
@@ -980,6 +1019,141 @@ fn grab<T: Clone + Default>(take: bool, x: &mut T) -> T {
     } else {
         x.clone()
     }
+}
+
+/// 结构代价里和高架怎么定层无关的几个数：一排一台、无故拆块、隔着行、多开入口（long、cost 留给调用方）
+fn shape_counts(c: &RouteCtx) -> Shape {
+    let (graph, opt) = (c.graph, c.opt);
+    let mut shape = Shape {
+        single: 0.0,
+        split: 0.0,
+        far: 0.0,
+        entries: 0.0,
+        long: 0.0,
+        cost: 0.0,
+    };
+    let mut gi = 0; // rows 摊平的先后一般就是 pos 的先后：先猜下一块
+    for row in c.rows {
+        let mut n = 0.0;
+        for bid in row {
+            let (i, pp) = pos_near(c, gi, bid);
+            gi = i + 1;
+            n += pp.n;
+        }
+        if n == 1.0 {
+            shape.single += 1.0;
+        }
+    }
+    let usable_w = match opt.max_width.filter(|&x| num_truthy(x)) {
+        Some(mw) => mw - if c.side { STATION_COLS + 1.0 } else { 2.0 },
+        None => f64::INFINITY,
+    };
+    for g in &graph.groups {
+        // blocksOf.get(g.id)（places 的下标，没有时空的）
+        let bl: &[usize] = c.blocks_of.get(&g.id).map_or(&[], Vec::as_slice);
+        let need = if usable_w.is_finite() {
+            jsmath::max(1.0, (g.width / usable_w).ceil())
+        } else {
+            1.0
+        };
+        shape.split += jsmath::max(0.0, bl.len() as f64 - need);
+        if bl.len() < 2 {
+            continue; // 只有一块的组隔不了行
+        }
+        // 各块所在的行去重后，相邻两行之间空出的行数之和 = (最大 − 最小) − (行数 − 1)
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        let mut nr = 0.0;
+        for (i, &k) in bl.iter().enumerate() {
+            let r = c.places[k].row;
+            if bl[..i].iter().any(|&x| c.places[x].row == r) {
+                continue;
+            }
+            nr += 1.0;
+            let r = r as f64;
+            if r < lo {
+                lo = r;
+            }
+            if r > hi {
+                hi = r;
+            }
+        }
+        shape.far += hi - lo - (nr - 1.0);
+    }
+    // 同一种原料的入口数（按第一次出现的先后）超过运力所需的部分
+    for (i, l) in c.legs.iter().enumerate() {
+        if !matches!(l.kind, LegKind::In(_)) {
+            continue;
+        }
+        let item = l.item_id;
+        let is_in = |m: &Leg| matches!(m.kind, LegKind::In(_)) && m.item_id == item;
+        if c.legs[..i].iter().any(is_in) {
+            continue;
+        }
+        let n = 1 + c.legs[i + 1..].iter().filter(|m| is_in(m)).count();
+        let cons = &graph
+            .items
+            .get(&item)
+            .unwrap_or_else(|| panic!("graph.items 里没有物品 {}", item.0))
+            .consumers;
+        let mut total = 0.0;
+        for k in cons {
+            total += k.rate;
+        }
+        let cap = if pile_raw_has(opt, item) {
+            cap_of(opt, c.pile_cap, item)
+        } else {
+            c.raw_cap
+        };
+        shape.entries += jsmath::max(0.0, n as f64 - (total / cap - TOL).ceil());
+    }
+    shape
+}
+
+/// 土地利用率：工厂行里被工厂占满的比例；站列那几列本来就不放工厂，不算进分母
+fn fill_of(c: &RouteCtx, width: f64) -> f64 {
+    let mut factory_cols = 0.0;
+    for (_, pp) in c.pos_iter() {
+        factory_cols += pp.n * c.graph.group(pp.g).pitch;
+    }
+    if c.r > 0 {
+        factory_cols
+            / (c.r as f64 * jsmath::max(1.0, width - if c.side { STATION_COLS } else { 0.0 }))
+    } else {
+        0.0
+    }
+}
+
+/// 高架定层之前的下限：面积、地面带、结构代价、太空的罚分这时都定了，高架至少有水平那几格（legs 由
+/// elevation.rs 的 [`crate::elevation::leg_cost_floor`] 算）。分拣器排好了（c.sorter_plan）就连它的惩罚和长度代价一起算。
+/// 只在 preLegFloor 算得了时用（权重、罚分都不是负的）
+pub fn pre_elev_floor(c: &RouteCtx, legs: f64) -> f64 {
+    let (opt, p) = (c.opt, c.p());
+    let mut width = c.x_r;
+    for s in &c.segments {
+        width = jsmath::max(width, s.b + 1.0);
+    }
+    for q in &c.ports {
+        width = jsmath::max(width, q.x + 1.0);
+    }
+    let mut pen = pre_leg_slots_pen(c);
+    let mut len = 0.0;
+    if let Some(plan) = &c.sorter_plan {
+        pen = add_plan_pen(p, plan, pen);
+        len = sorter_len_cost(plan, opt.sorter_len_weight);
+    } else if let Some(n) = &c.want_counts {
+        pen = add_count_pen(p, n.n_too_long, n.n_slow, pen);
+    }
+    let fill = fill_of(c, width);
+    if fill < opt.min_fill {
+        pen += jsmath::round(p.fill * (opt.min_fill - fill) * (width * c.height));
+    }
+    let sh = shape_counts(c);
+    let shape = sh.single * opt.single_weight * width
+        + sh.split * opt.split_weight
+        + sh.far * opt.far_weight
+        + sh.entries * opt.entry_weight;
+    pre_leg_base(c) + legs + pen + shape + len
 }
 
 /// 已经记下的惩罚的和：c.penalties 再接 c.score_pens（同 JS 的 c.penalties 同序累加）
@@ -1064,7 +1238,11 @@ fn score_impl(
             .unwrap_or_else(|| panic!("graph.items 里没有物品 {}", ch.item_id.0));
         // 别的块用带子送来的原料（opt.pileRaw）按产物带的运力算
         let as_raw = it.producer == "RAW" && !pile_raw_has(opt, ch.item_id);
-        let cap = if as_raw { c.raw_cap } else { c.pile_cap };
+        let cap = if as_raw {
+            c.raw_cap
+        } else {
+            cap_of(opt, c.pile_cap, ch.item_id)
+        };
         if rate > cap + TOL {
             let pile = opt.pile_model.unwrap_or(f64::NAN);
             let how = if cap > c.belt_cap && !as_raw {
@@ -1270,23 +1448,13 @@ fn score_impl(
     }
     let mut port_cells = 0.0;
     for pt in &c.ports {
-        if !pt.direct {
+        if pt.direct != Some(true) {
             port_cells += 1.0;
         }
     }
     let ground_belts = seg_cells + port_cells + stub_cells;
     let area = width * height;
-    // 土地利用率：工厂行里被工厂占满的比例；站列那几列本来就不放工厂，不算进分母
-    let mut factory_cols = 0.0;
-    for (_, pp) in c.pos_iter() {
-        factory_cols += pp.n * graph.group(pp.g).pitch;
-    }
-    let fill = if c.r > 0 {
-        factory_cols
-            / (c.r as f64 * jsmath::max(1.0, width - if c.side { STATION_COLS } else { 0.0 }))
-    } else {
-        0.0
-    };
+    let fill = fill_of(c, width);
     if fill < opt.min_fill {
         late.push(ScorePen {
             kind: PenaltyKind::Fill,
@@ -1294,90 +1462,7 @@ fn score_impl(
             what: PenWhat::Fill(fill, opt.min_fill),
         });
     }
-    // 结构代价：一排一台、无故拆块、多开入口、超长高架
-    let mut shape = Shape {
-        single: 0.0,
-        split: 0.0,
-        far: 0.0,
-        entries: 0.0,
-        long: 0.0,
-        cost: 0.0,
-    };
-    let mut gi = 0; // rows 摊平的先后一般就是 pos 的先后：先猜下一块
-    for row in c.rows {
-        let mut n = 0.0;
-        for bid in row {
-            let (i, pp) = pos_near(c, gi, bid);
-            gi = i + 1;
-            n += pp.n;
-        }
-        if n == 1.0 {
-            shape.single += 1.0;
-        }
-    }
-    let usable_w = match opt.max_width.filter(|&x| num_truthy(x)) {
-        Some(mw) => mw - if c.side { STATION_COLS + 1.0 } else { 2.0 },
-        None => f64::INFINITY,
-    };
-    for g in &graph.groups {
-        // blocksOf.get(g.id)（places 的下标，没有时空的）
-        let bl: &[usize] = c.blocks_of.get(&g.id).map_or(&[], Vec::as_slice);
-        let need = if usable_w.is_finite() {
-            jsmath::max(1.0, (g.width / usable_w).ceil())
-        } else {
-            1.0
-        };
-        shape.split += jsmath::max(0.0, bl.len() as f64 - need);
-        if bl.len() < 2 {
-            continue; // 只有一块的组隔不了行
-        }
-        // 各块所在的行去重后，相邻两行之间空出的行数之和 = (最大 − 最小) − (行数 − 1)
-        let mut lo = f64::INFINITY;
-        let mut hi = f64::NEG_INFINITY;
-        let mut nr = 0.0;
-        for (i, &k) in bl.iter().enumerate() {
-            let r = c.places[k].row;
-            if bl[..i].iter().any(|&x| c.places[x].row == r) {
-                continue;
-            }
-            nr += 1.0;
-            let r = r as f64;
-            if r < lo {
-                lo = r;
-            }
-            if r > hi {
-                hi = r;
-            }
-        }
-        shape.far += hi - lo - (nr - 1.0);
-    }
-    // 同一种原料的入口数（按第一次出现的先后）超过运力所需的部分
-    for (i, l) in c.legs.iter().enumerate() {
-        if !matches!(l.kind, LegKind::In(_)) {
-            continue;
-        }
-        let item = l.item_id;
-        let is_in = |m: &Leg| matches!(m.kind, LegKind::In(_)) && m.item_id == item;
-        if c.legs[..i].iter().any(is_in) {
-            continue;
-        }
-        let n = 1 + c.legs[i + 1..].iter().filter(|m| is_in(m)).count();
-        let cons = &graph
-            .items
-            .get(&item)
-            .unwrap_or_else(|| panic!("graph.items 里没有物品 {}", item.0))
-            .consumers;
-        let mut total = 0.0;
-        for k in cons {
-            total += k.rate;
-        }
-        let cap = if pile_raw_has(opt, item) {
-            c.pile_cap
-        } else {
-            c.raw_cap
-        };
-        shape.entries += jsmath::max(0.0, n as f64 - (total / cap - TOL).ceil());
-    }
+    let mut shape = shape_counts(c);
     shape.long = long_cells;
     shape.cost = shape.single * opt.single_weight * width
         + shape.split * opt.split_weight
@@ -1666,7 +1751,7 @@ fn score_impl(
         let pp = power_bands_in(&mut b.power, graph, &view, power_type(kind), &po);
         if num_truthy(pp.unreachable) {
             // 有块号的（去掉空的），按第一次出现的先后去重
-            let mut seen = HashSet::new();
+            let mut seen = HashSet::default();
             let bids: Vec<String> = pp
                 .lonely
                 .iter()
@@ -1733,6 +1818,7 @@ fn score_impl(
                 items: st.items,
                 ports: st.ports,
                 stack,
+                pro_slot: None,
             })
             .collect()
     } else {
@@ -1744,6 +1830,7 @@ fn score_impl(
                 items: st.items.clone(),
                 ports: st.ports.clone(),
                 stack,
+                pro_slot: None,
             })
             .collect()
     };
@@ -1790,5 +1877,6 @@ fn score_impl(
         quick: opt.quick,
         lab_gaps: grab(take, &mut c.lab_gaps),
         no_lift: None,
+        loose: None,
     })))
 }

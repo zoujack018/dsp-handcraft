@@ -25,19 +25,22 @@
 //! - WORK.route（route() 调了几次）和 routeStage（第一遍在哪一问被拒）是 JS 模块级的计数，这里在 RouteScratch 的 `calls`、`stage`。
 //! - 第二遍的 rejectFloor 包一层（下限 ≥ 第一遍的代价就拒，不然问原来的）：JS 不管原来有没有都包，这里照样，所以没给 rejectFloor 时
 //!   第二遍也会提前拒（preLegFloor 只看有没有）。
+//! - 高架之前多问一次（score.rs 的 pre_elev_floor：面积、带长、罚分、结构代价都算上），noLift 时坡道里断开一段再问一次：
+//!   JS 要等 scoreLayout 才问，这时高架已经白算了。只是拒得早，被拒时交回的下限跟着不一样。hooks 的 sooner 开着才问（搜索开着，对拍关着）。
 use crate::belts::{self, route_items_with};
 use crate::ctx::{RouteCtx, RouteError};
-use crate::elevation::{self, estimate_legs, lift_legs, ramp_legs};
+use crate::elevation::{self, estimate_legs, leg_cost_floor, lift_legs, ramp_legs};
 use crate::piling::product_cap;
 use crate::positions::{place_blocks, Columns};
 use crate::powerholes::{power_holes, PowerHolesInput};
 use crate::score::{
-    pre_leg_elev_floor, pre_leg_floor, pre_leg_sorter_floor, pre_leg_want_floor, score_layout_take,
+    pre_elev_floor, pre_leg_elev_floor, pre_leg_floor, pre_leg_sorter_floor, pre_leg_want_floor, score_layout_take,
     sorter_plan_of, ScoreScratch,
 };
 pub use crate::score::{Routed, Scored};
 use crate::sorters;
 use crate::{ports::place_ports, tracks::place_tracks};
+use model::graph::RowSide;
 use model::layout::{HolePlan, RouteOutcome};
 use model::options::{EarlySorters, Opt, PowerKind, RouteHooks, RouteOptions};
 use model::{Graph, SearchState};
@@ -150,7 +153,7 @@ pub fn route_lite(
     sc: &mut RouteScratch,
 ) -> Result<Routed, RouteError> {
     sc.calls += 1;
-    let first = layout(graph, state, options, opt, hooks, sc, None)?;
+    let first = layout(graph, state, options, opt, hooks, sc, None, None)?;
     let Routed::Done(fl) = &first else {
         return Ok(first);
     };
@@ -183,8 +186,20 @@ pub fn route_lite(
     let mut wrapped = |floor: f64| floor >= first_cost || orig.as_mut().is_some_and(|f| f(floor));
     let mut hooks2 = RouteHooks {
         reject_floor: Some(&mut wrapped),
+        sooner: hooks.sooner,
     };
-    let second = layout(graph, state, options, opt, &mut hooks2, sc, Some(&plan))?;
+    // 照第一遍放开的行排
+    let loose = fl.loose.clone();
+    let second = layout(
+        graph,
+        state,
+        options,
+        opt,
+        &mut hooks2,
+        sc,
+        Some(&plan),
+        loose,
+    )?;
     Ok(if second.cost() < first_cost {
         second
     } else {
@@ -200,7 +215,44 @@ fn ask(hooks: &mut RouteHooks, floor: f64) -> bool {
     }
 }
 
-/// layout()：排一遍。hole_plan 是要挖的配电站空位（第二遍才有）。positions 的缓冲借给上下文用，用完（出错也一样）还回来
+/// looseRows（route.js）：排紧的行里有没有离线的距离不对的（跨线图的一块）：有就返回放开了哪几行（c.loose 加上它们），没有返回 None
+fn loose_rows(c: &RouteCtx) -> Option<Vec<bool>> {
+    let south = c.graph.row_side == Some(RowSide::South);
+    let mut out: Option<Vec<bool>> = None;
+    for (r, row) in c.rows.iter().enumerate() {
+        if c.loose.as_ref().is_some_and(|l| l[r]) {
+            continue;
+        }
+        let k = if south {
+            c.height - 1.0 - c.row_cy[r]
+        } else {
+            c.row_cy[r]
+        };
+        let off = row.iter().any(|bid| {
+            let g = c.graph.group(c.places[c.pos[bid.as_str()]].g);
+            match (g.kmin, g.kmax) {
+                (Some(lo), Some(hi)) => !(k >= lo && k <= hi),
+                _ => false,
+            }
+        });
+        if off {
+            out.get_or_insert_with(|| {
+                c.loose.clone().unwrap_or_else(|| vec![false; c.rows.len()])
+            })[r] = true;
+        }
+    }
+    out
+}
+
+/// steps() 的结果：排完了（或者被拒了），或者有排紧的行要放回原来的间距、整个重排
+enum Stepped {
+    Out(Routed),
+    Loose(Vec<bool>),
+}
+
+/// layout()：排一遍。hole_plan 是要挖的配电站空位（第二遍才有），loose 是跨线图里不排紧的行。
+/// 行高定了以后量到排紧的行离线不够近（远），就放开那几行重排（JS 是递归；每次至少放开一行，最多排行数那么多遍）
+#[allow(clippy::too_many_arguments)]
 fn layout(
     graph: &Graph,
     state: &SearchState,
@@ -209,15 +261,37 @@ fn layout(
     hooks: &mut RouteHooks,
     sc: &mut RouteScratch,
     hole_plan: Option<&[HolePlan]>,
+    mut loose: Option<Vec<bool>>,
 ) -> Result<Routed, RouteError> {
+    loop {
+        match layout_once(graph, state, options, opt, hooks, sc, hole_plan, loose)? {
+            Stepped::Out(r) => return Ok(r),
+            Stepped::Loose(more) => loose = Some(more),
+        }
+    }
+}
+
+/// layout() 的一趟。positions 的缓冲借给上下文用，用完（出错也一样）还回来
+#[allow(clippy::too_many_arguments)]
+fn layout_once(
+    graph: &Graph,
+    state: &SearchState,
+    options: &RouteOptions,
+    opt: &Opt,
+    hooks: &mut RouteHooks,
+    sc: &mut RouteScratch,
+    hole_plan: Option<&[HolePlan]>,
+    loose: Option<Vec<bool>>,
+) -> Result<Stepped, RouteError> {
     let mut c = RouteCtx::new(graph, state, options, opt, hole_plan);
+    c.loose = loose;
     c.cols = std::mem::take(&mut sc.cols);
     let out = steps(&mut c, hooks, sc);
     let mut cols = std::mem::take(&mut c.cols);
     cols.recycle(&mut c); // 块的位置那几张表留给下一次覆盖着写
     sc.cols = cols;
     // 被提前拒了：布线写的段、链、两侧表还在 c 里，缓冲直接留给下一次（算完的那几样在结果里，调用方用完可以 give_back）
-    if let Ok(Routed::Rejected { .. }) = out {
+    if let Ok(Stepped::Out(Routed::Rejected { .. }) | Stepped::Loose(_)) = out {
         sc.belts.give_back(
             std::mem::take(&mut c.segments),
             std::mem::take(&mut c.chains),
@@ -232,12 +306,17 @@ fn steps(
     c: &mut RouteCtx,
     hooks: &mut RouteHooks,
     sc: &mut RouteScratch,
-) -> Result<Routed, RouteError> {
+) -> Result<Stepped, RouteError> {
     let opt = c.opt;
     let first = c.hole_plan.is_none();
     place_blocks(c)?;
     route_items_with(c, &mut sc.belts)?;
     place_tracks(c)?;
+    if c.graph.row_phases.is_some_and(|n| n > 0.0) {
+        if let Some(more) = loose_rows(c) {
+            return Ok(Stepped::Loose(more));
+        }
+    }
     place_ports(c)?;
     // 退火提前拒绝：高架之前按最终代价的下限问一次（preLegFloor，算不了时 None；JS 里高架约占 route 一半时间，Rust 里约两成）
     if first {
@@ -249,7 +328,7 @@ fn steps(
             if first {
                 sc.stage = RouteStage::PreLeg;
             }
-            return Ok(Routed::Rejected { cost: f });
+            return Ok(Stepped::Out(Routed::Rejected { cost: f }));
         }
         // 再补上分拣器位、够不着、太慢问一次（preLegWantFloor，写 c.want_counts）
         if let Some(f) = pre_leg_want_floor(c, &mut sc.sorters)? {
@@ -257,7 +336,7 @@ fn steps(
                 if first {
                     sc.stage = RouteStage::Want;
                 }
-                return Ok(Routed::Rejected { cost: f });
+                return Ok(Stepped::Out(Routed::Rejected { cost: f }));
             }
         }
     }
@@ -274,8 +353,16 @@ fn steps(
         c.sorter_plan = Some(plan);
         if let Some(f) = floor {
             if ask(hooks, f) {
-                return Ok(Routed::Rejected { cost: f });
+                return Ok(Stepped::Out(Routed::Rejected { cost: f }));
             }
+        }
+    }
+    // 高架定层是 route 里最贵的一步，之前把已经定了的代价都算上再问一次
+    let legs = (hooks.sooner && floor_pre.is_some() && !opt.quick).then(|| leg_cost_floor(c, &mut sc.elevation));
+    if let Some(legs) = legs {
+        let f = pre_elev_floor(c, legs);
+        if ask(hooks, f) {
+            return Ok(Stepped::Out(Routed::Rejected { cost: f }));
         }
     }
     if opt.no_lift {
@@ -283,7 +370,24 @@ fn steps(
         if c.sorter_plan.is_none() {
             c.sorter_plan = Some(sorter_plan_of(c, &mut sc.sorters)?);
         }
-        ramp_legs(c, &mut sc.elevation);
+        // 断开一段罚很多，定下来一段就再问一次
+        let mut cost = 0.0;
+        let gone = if let Some(legs) = legs {
+            let f = pre_elev_floor(c, legs);
+            if ask(hooks, f) {
+                return Ok(Stepped::Out(Routed::Rejected { cost: f }));
+            }
+            let mut worse = |more: f64| {
+                cost = f + more;
+                ask(hooks, cost)
+            };
+            ramp_legs(c, &mut sc.elevation, Some(&mut worse))
+        } else {
+            ramp_legs(c, &mut sc.elevation, None)
+        };
+        if gone {
+            return Ok(Stepped::Out(Routed::Rejected { cost }));
+        }
     } else if opt.quick {
         estimate_legs(c);
     } else {
@@ -297,16 +401,17 @@ fn steps(
         };
         lift_legs(c, &mut sc.elevation, Some(&mut elev_ask))?;
         if let Some(f) = c.elev_rejected {
-            return Ok(Routed::Rejected { cost: f });
+            return Ok(Stepped::Out(Routed::Rejected { cost: f }));
         }
     }
     let mut res = score_layout_take(c, hooks, &mut sc.sorters, &mut sc.score)?;
-    if opt.no_lift {
-        if let Routed::Done(l) = &mut res {
+    if let Routed::Done(l) = &mut res {
+        if opt.no_lift {
             l.no_lift = Some(true); // 后处理（plan/index.js）、校验（plan/validate.js）认这个
         }
+        l.loose = c.loose.take(); // 挖空位的第二遍照第一遍放开的行排
     }
-    Ok(res)
+    Ok(Stepped::Out(res))
 }
 
 // ---------- 按选项算数的小函数（参数是调用方给 route() 的选项，没写的按 DEFAULTS） ----------

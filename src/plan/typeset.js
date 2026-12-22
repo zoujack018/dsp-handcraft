@@ -9,7 +9,7 @@ import { CUT_RADIUS, layers, rowGeo, rowFromLine } from './graph.js';
 import { BELT_SPEED, realItem } from '../gamedata.js';
 import { DEFAULTS, STATION_SLOTS } from './route.js';
 import { lankyWidth, reservedSlots } from './layout/shared.js';
-import { pileCapOf } from './piling.js';
+import { pileCapOf, itemPileCap } from './piling.js';
 
 /** 断开一个组（一组分到两行）的罚分，和「一行空 4 列」相当 */
 const SPLIT_COST = 16;
@@ -26,12 +26,14 @@ export function blockCaps(graph, ro = {}, piled = false) {
   const rawCap = beltCap * Math.max(1, ro.station?.stack ?? ro.externalStack ?? DEFAULTS.externalStack);
   const sorterCap = BELT_SPEED[ro.belt ?? DEFAULTS.belt] * 60 * (ro.sorterStack || 1);
   const itemCap = (ro.sorterStack || 1) > 1 ? Math.max(beltCap, sorterCap) : Math.max(piled && (ro.pilers ?? DEFAULTS.pilers) ? Math.max(beltCap, pileCapOf(BELT_SPEED[ro.belt ?? DEFAULTS.belt] * 60, ro.pileModel ?? DEFAULTS.pileModel)) : beltCap, sorterCap);
+  const own = { ...DEFAULTS, ...ro };
+  const capOf = (id) => (piled && ro.pileItems ? itemPileCap(own, BELT_SPEED[own.belt] * 60, realItem(id), itemCap) : itemCap);
   const caps = new Map();
   for (const g of graph.groups) {
     let n = Infinity;
-    for (const o of g.outputs) if (o.perFactory > 0) n = Math.min(n, itemCap / o.perFactory);
+    for (const o of g.outputs) if (o.perFactory > 0) n = Math.min(n, capOf(o.itemId) / o.perFactory);
     for (const it of graph.items.values())
-      for (const c of it.consumers) if (c.to === g.id && c.rate > 0) n = Math.min(n, (it.producer === 'RAW' && !ro.pileRaw?.includes(it.itemId) ? rawCap : itemCap) / (c.rate / g.count));
+      for (const c of it.consumers) if (c.to === g.id && c.rate > 0) n = Math.min(n, (it.producer === 'RAW' && !ro.pileRaw?.includes(it.itemId) ? rawCap : capOf(it.itemId)) / (c.rate / g.count));
     caps.set(g.id, Math.max(1, Math.floor(n + 1e-9)));
   }
   caps.beltCap = Math.max(beltCap, sorterCap); // 分身单元按带切（unitsOf）要用：只切产物

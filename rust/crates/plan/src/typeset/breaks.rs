@@ -4,20 +4,16 @@
 //! 宽度的累加、代价的加法先后、严格小于和提前停的条件都照抄 JS（scanRow 和 breakRows 里内联的那份），结果逐位一样。
 use std::sync::Arc;
 
-use indexmap::IndexMap;
 use model::conv::Dict;
+use model::golden::fast::IndexMap;
 use model::state::{Block, SearchState};
 
 use super::{dict, Bay, Dp, TsCtx, TypesetOut, SPLIT_COST};
 use crate::caps::BAY;
 
-/// 排版的准备（seqInfo）：队里各单元的几何、一块最多几台、开没开缝、各单元从第几台起、每台属于第几个单元。下标 k 是队里的位置
+/// 一套行内的几何（seqInfo 的 geos 的一项）。下标 k 是队里的位置
 #[derive(Clone, Debug)]
-pub struct SeqInfo {
-    /// 第 k 个是哪个单元（下标，同 seq）
-    pub us: Vec<u32>,
-    /// 单元的组（graph.groups 的下标）
-    pub gs: Vec<u32>,
+pub struct RowGeo {
     /// 开了供电缝（gaps 里有这组、这组开得了缝）
     pub gap: Vec<bool>,
     /// 一块最多几台：运力（caps）和供电缝（每 gapChunk 台一块）取小的；都没有是 Infinity
@@ -26,6 +22,19 @@ pub struct SeqInfo {
     pub trail: Vec<f64>,
     /// 行内另起一块时加的列数（trailing + 开缝的 1 列）
     pub chunk: Vec<f64>,
+}
+
+/// 排版的准备（seqInfo）：队里各单元的几何、一块最多几台、开没开缝、各单元从第几台起、每台属于第几个单元。下标 k 是队里的位置
+#[derive(Clone, Debug)]
+pub struct SeqInfo {
+    /// 第 k 个是哪个单元（下标，同 seq）
+    pub us: Vec<u32>,
+    /// 单元的组（graph.groups 的下标）
+    pub gs: Vec<u32>,
+    /// 各套几何：平常只有一套。跨线图的一块挨着线的头几行和后面的行间距不一样，JS 一行一套，这里一样的几行合用一套
+    pub geos: Vec<RowGeo>,
+    /// 从断行的第 0 行数起，第 t 行用 geos 的第几套（最后一项管它和后面所有的行）；只有一套时是空的
+    pub geo_at: Vec<u32>,
     /// 第 k 个单元从第几台起、止于第几台（不含）
     pub start: Vec<usize>,
     pub stop: Vec<usize>,
@@ -35,6 +44,20 @@ pub struct SeqInfo {
     pub grp: Vec<u32>,
     /// cap 都是正整数（安全整数内）或 +Infinity：断行时行内另起一块用倒数计数（和取模一样），否则照 scanRow 取模
     pub steady: bool,
+}
+
+impl SeqInfo {
+    /// 第 t 行用第几套几何
+    #[inline]
+    fn geo_index(&self, t: usize) -> usize {
+        match self.geo_at.last() {
+            None => 0,
+            Some(&last) => self.geo_at.get(t).copied().unwrap_or(last) as usize,
+        }
+    }
+    fn geo(&self, t: usize) -> &RowGeo {
+        &self.geos[self.geo_index(t)]
+    }
 }
 
 /// Number.isSafeInteger
@@ -57,23 +80,13 @@ pub fn row_target(w: f64, bays: Option<&[Bay]>, r: usize) -> f64 {
 impl TsCtx<'_> {
     /// seqInfo(graph, seq, caps, gaps)：队里是分身单元，台数是单元的，几何是组的
     pub fn seq_info(&self, seq: &[u32], gaps: Option<&[String]>) -> SeqInfo {
-        let ng = self.graph.groups.len();
-        // gaps?.includes(g.id) ? gapChunk(g) > 0 : false，按组先查好
-        let mut gap_g = vec![false; ng];
-        for gid in gaps.unwrap_or(&[]) {
-            if let Some(gi) = self.group_index(gid) {
-                gap_g[gi] = self.g_chunk[gi] > 0.0;
-            }
-        }
+        let open = self.open_gaps(gaps);
         let n = seq.len();
         let mut info = SeqInfo {
             us: seq.to_vec(),
             gs: Vec::with_capacity(n),
-            gap: Vec::with_capacity(n),
-            cap: Vec::with_capacity(n),
-            pitch: Vec::with_capacity(n),
-            trail: Vec::with_capacity(n),
-            chunk: Vec::with_capacity(n),
+            geos: Vec::with_capacity(self.geos.len()),
+            geo_at: self.geo_at.clone(),
             start: Vec::with_capacity(n),
             stop: Vec::with_capacity(n),
             n: 0,
@@ -82,23 +95,32 @@ impl TsCtx<'_> {
         };
         let mut total = 0usize;
         for &u in seq {
-            let gi = self.group_of(u);
-            let g = &self.graph.groups[gi];
-            let gap = gap_g[gi];
-            let cap = jsmath::min(
-                self.g_cap[gi],
-                if gap { self.g_chunk[gi] } else { f64::INFINITY },
-            );
-            info.gs.push(gi as u32);
-            info.gap.push(gap);
-            info.cap.push(cap);
-            info.pitch.push(g.pitch);
-            info.trail.push(g.trailing);
-            info.chunk.push(g.trailing + if gap { 1.0 } else { 0.0 });
-            info.steady &= cap == f64::INFINITY || (safe_integer(cap) && cap >= 1.0);
+            info.gs.push(self.group_of(u) as u32);
             info.start.push(total);
             total += self.unit_n[u as usize] as usize;
             info.stop.push(total);
+        }
+        for t in 0..self.geos.len() {
+            let mut geo = RowGeo {
+                gap: Vec::with_capacity(n),
+                cap: Vec::with_capacity(n),
+                pitch: Vec::with_capacity(n),
+                trail: Vec::with_capacity(n),
+                chunk: Vec::with_capacity(n),
+            };
+            for &gi in &info.gs {
+                let gi = gi as usize;
+                let g = &self.geos[t][gi];
+                let gap = g.gap_on(open[gi]);
+                let cap = jsmath::min(self.g_cap[gi], if gap { g.chunk } else { f64::INFINITY });
+                geo.gap.push(gap);
+                geo.cap.push(cap);
+                geo.pitch.push(g.pitch);
+                geo.trail.push(g.trail);
+                geo.chunk.push(g.trail + if gap { 1.0 } else { 0.0 });
+                info.steady &= cap == f64::INFINITY || (safe_integer(cap) && cap >= 1.0);
+            }
+            info.geos.push(geo);
         }
         info.n = total;
         info.grp = Vec::with_capacity(total);
@@ -110,7 +132,8 @@ impl TsCtx<'_> {
     }
 
     /// typeset(graph, seq, W, caps, bays, gaps, prevDp)：排版。bays 盖到的行少 BAY 列，左端的站位再给那行最左一块加 BAY 列空列；
-    /// 奇数行反过来铺（蛇形），奇数行最左那块右移半个工厂（制造台 2 列、别的 1 列）。prev_dp：上一次断行的 dp，前缀能抄就抄（dpCache）
+    /// 奇数行反过来铺（蛇形），奇数行最左那块右移半个工厂（制造台 2 列、别的 1 列）。跨线图的一块从挨着分割线的那一行断起
+    /// （断行的第 0 行就是它，cuts、bays 的行号都这样数），线南的排完再把行倒过来。prev_dp：上一次断行的 dp，前缀能抄就抄（dpCache）
     pub fn typeset(
         &self,
         seq: &[u32],
@@ -170,23 +193,23 @@ impl TsCtx<'_> {
             })
             .collect();
         // 每段几块：Math.max(1, Math.ceil(m / cap[k]))（cap 是 NaN 时是 NaN，那段一块也不出，同 JS）
-        let n_of = |k: usize, m: f64| jsmath::max(1.0, (m / info.cap[k]).ceil());
+        let n_of = |t: usize, k: usize, m: f64| jsmath::max(1.0, (m / info.geo(t).cap[k]).ceil());
         // 每个单元一共几块（JS 是 Int32Array：+= 以后按 ToInt32 存）
         let mut pieces = vec![0i32; info.us.len()];
-        for list in &runs {
+        for (t, list) in runs.iter().enumerate() {
             for &(k, m) in list {
-                pieces[k] = jsmath::to_int32(pieces[k] as f64 + n_of(k, m));
+                pieces[k] = jsmath::to_int32(pieces[k] as f64 + n_of(t, k, m));
             }
         }
         let mut seen = vec![0i32; info.us.len()];
         let mut rows: Vec<Vec<String>> = Vec::with_capacity(runs.len());
         let mut blocks: Dict<Block> = dict();
-        for list in &runs {
+        for (t, list) in runs.iter().enumerate() {
             let mut row = Vec::with_capacity(list.len());
             for &(k, m) in list {
                 let gid = &self.graph.groups[info.gs[k] as usize].id;
                 let uid = self.unit_id(info.us[k]);
-                let nb = n_of(k, m);
+                let nb = n_of(t, k, m);
                 let mut b = 0.0;
                 while b < nb {
                     let bid = if pieces[k] == 1 {
@@ -242,15 +265,15 @@ impl TsCtx<'_> {
                 }
             }
         }
-        if let Some(gs) = gaps.filter(|g| !g.is_empty()) {
-            let on = |bid: &str| {
-                let gid = &blocks.get(bid).expect("刚建的块").gid;
-                gs.contains(gid)
-                    && self
-                        .group_index(gid)
-                        .is_some_and(|gi| self.g_chunk[gi] > 0.0)
-            };
-            for r in &rows {
+        if gaps.is_some_and(|g| !g.is_empty()) || self.graph.row_tower == Some(true) {
+            let open = self.open_gaps(gaps);
+            for (t, r) in rows.iter().enumerate() {
+                let geo = &self.geos[info.geo_index(t)];
+                let on = |bid: &str| {
+                    let gid = &blocks.get(bid).expect("刚建的块").gid;
+                    self.group_index(gid)
+                        .is_some_and(|gi| geo[gi].gap_on(open[gi]))
+                };
                 for i in 1..r.len() {
                     if on(&r[i]) || on(&r[i - 1]) {
                         let old = pads.get(&r[i]).copied().unwrap_or(0.0);
@@ -259,12 +282,15 @@ impl TsCtx<'_> {
                 }
             }
         }
+        if self.south() {
+            rows.reverse();
+        }
         SearchState {
             rows,
             pads,
             blocks: Some(blocks),
             streets: None,
-            extra: IndexMap::new(),
+            extra: IndexMap::default(),
         }
     }
 }
@@ -307,34 +333,42 @@ pub fn dp_cache(
     (p0 > 0).then_some(p0)
 }
 
-/// scanRow(I, p, end, Wt, visit)：从第 p 台起铺一行（目标宽 Wt），逐台调 visit(q, slack)（这一行铺到第 q 台为止）。
+/// scanRow(I, p, end, Wt, visit, t)：第 t 行（断行的行号，定用哪套几何），从第 p 台起铺一行（目标宽 Wt），逐台调 visit(q, slack)（这一行铺到第 q 台为止）。
 /// 换组加 trailing、开缝的组和邻块之间加 1 列、超过一块的运力或缝距行内另起一块（steady 时倒数计数，不然 run % cap === 0）。
 /// 一台都放不下时只报那一台
-pub fn scan_row(info: &SeqInfo, p: usize, end: usize, wt: f64, mut visit: impl FnMut(usize, f64)) {
+pub fn scan_row(
+    info: &SeqInfo,
+    p: usize,
+    end: usize,
+    wt: f64,
+    t: usize,
+    mut visit: impl FnMut(usize, f64),
+) {
+    let geo = info.geo(t);
     let mut width = 0.0;
     let mut last: Option<usize> = None;
     let mut run = 0.0; // 这一行里当前这组已经排了几台（取模那条路用）
     let mut left = 0.0; // 倒数计数：当前这组再排几台就另起一块（steady 时用）
     for q in p + 1..=end {
         let k = info.grp[q - 1] as usize;
-        width += info.pitch[k];
+        width += geo.pitch[k];
         if last != Some(k) {
             let gapcol = match last {
-                Some(l) if info.gap[k] || info.gap[l] => 1.0,
+                Some(l) if geo.gap[k] || geo.gap[l] => 1.0,
                 _ => 0.0,
             };
-            width += info.trail[k] + gapcol;
+            width += geo.trail[k] + gapcol;
             last = Some(k);
             run = 0.0;
-            left = info.cap[k];
+            left = geo.cap[k];
         } else if if info.steady {
             left -= 1.0;
             left == 0.0
         } else {
-            run % info.cap[k] == 0.0
+            run % geo.cap[k] == 0.0
         } {
-            width += info.chunk[k];
-            left = info.cap[k];
+            width += geo.chunk[k];
+            left = geo.cap[k];
         }
         run += 1.0;
         if width > wt && q > p + 1 {
@@ -348,8 +382,8 @@ pub fn scan_row(info: &SeqInfo, p: usize, end: usize, wt: f64, mut visit: impl F
 }
 
 /// breakRows(I, W, bays, cache)：全局断行（动态规划），返回每行的 [起, 止) 台号，连同 dp 的 cost、prev、S。
-/// 行号状态：0..nb−1 是第几行，nb 是第 nb 行及以后（都按 W）。cache（dp 和 P0）：q ≤ P0 的 cost、prev 直接抄，
-/// 外层从还够得着 P0 的那台起（从 P0 往前累加 pitch 当宽度下界）。JS 里抄的前缀和从头算的一样：铺到 q ≤ P0 的行只含前 P0 台，
+/// 行号状态：0..nb−1 是第几行，nb 是第 nb 行及以后（都按 W）；没有站位、各行间距也一样时只有一个状态。cache（dp 和 P0）：q ≤ P0 的 cost、prev 直接抄，
+/// 外层从还够得着 P0 的那台起（从 P0 往前累加 pitch 当宽度下界，几套几何时取最窄的）。JS 里抄的前缀和从头算的一样：铺到 q ≤ P0 的行只含前 P0 台，
 /// 这些台没变；从更早的台起的行宽度下界已经超过 W（trailing、空列都不小于 0），够不着 P0 以后。
 /// steady 时按单元分两层算每个起点的宽度，不然逐行调 scan_row 取模（relaxScan）
 pub fn break_rows(
@@ -360,11 +394,12 @@ pub fn break_rows(
 ) -> (Vec<[u32; 2]>, Vec<f64>, Vec<i32>, usize) {
     let n = info.n;
     let bays_list = bays.unwrap_or(&[]);
-    let nb = if bays_list.is_empty() {
-        0
-    } else {
-        bays_list.iter().map(|b| b.r as usize).max().unwrap_or(0) + 2
-    };
+    let nb = bays_list
+        .iter()
+        .map(|b| b.r as usize + 2)
+        .max()
+        .unwrap_or(0)
+        .max(info.geo_at.len().saturating_sub(1));
     let s = nb + 1;
     let mut wr = vec![w; s];
     for b in bays_list {
@@ -383,7 +418,13 @@ pub fn break_rows(
             let mut acc = 0.0;
             p_start = p0;
             for p in (0..p0).rev() {
-                acc += info.pitch[info.grp[p] as usize];
+                let k = info.grp[p] as usize;
+                acc += match &info.geos[..] {
+                    [g] => g.pitch[k],
+                    gs => gs
+                        .iter()
+                        .fold(f64::INFINITY, |a, g| jsmath::min(a, g.pitch[k])),
+                };
                 if acc > w {
                     break;
                 }
@@ -401,12 +442,12 @@ pub fn break_rows(
         } else {
             0.0
         };
-        // 没有站位时只有一种行宽，直接写入，不需要临时表。
+        // 没有站位时只有一种行宽（各行几何也一样），直接写入，不需要临时表。
         if s == 1 && info.steady {
             let c0 = cost[p];
             if c0 != f64::INFINITY {
                 let mut at = p;
-                scan_widths(info, p, w, |width| {
+                scan_widths(info, 0, p, w, |width| {
                     at += 1;
                     let slack = jsmath::max(0.0, w - width);
                     let c = c0 + slack * slack + split;
@@ -419,11 +460,8 @@ pub fn break_rows(
             continue;
         }
         // 从同一台开始，运力切块、供电缝和组尾占格只由队列决定。
-        // 站位只会把可用宽度从 w 变小，各行号状态取同一张宽度表的前缀即可。
-        if info.steady {
-            widths.clear();
-            scan_widths(info, p, w, |width| widths.push(width));
-        }
+        // 站位只会把可用宽度从 w 变小，用同一套几何的各行号状态取同一张宽度表的前缀即可（同一套的行是连着的，换了才重算）。
+        let mut have = usize::MAX;
         for r in 0..s {
             let c0 = cost[p * s + r];
             if c0 == f64::INFINITY {
@@ -433,8 +471,14 @@ pub fn break_rows(
             let wt = wr[r];
             let from = (p * s + r) as i32;
             if !info.steady {
-                relax_scan(info, p, wt, c0, split, &mut cost, &mut prev, s, to, from);
+                relax_scan(info, p, wt, c0, split, &mut cost, &mut prev, s, to, from, r);
                 continue;
+            }
+            let gi = info.geo_index(r);
+            if have != gi {
+                have = gi;
+                widths.clear();
+                scan_widths(info, gi, p, w, |width| widths.push(width));
             }
             // 已抄好的格子不用再次比较。仍按 p、r 递增更新，同分保留较早的起点。
             let skip = copied.saturating_sub(p);
@@ -485,19 +529,18 @@ pub fn break_rows(
     (cuts, cost, prev, s)
 }
 
-/// 枚举从 p 开始的一行，依次给出每个可选断点的累计宽度。第一台单独放不下时也报一次。
+/// 枚举从 p 开始的一行（用第 gi 套几何），依次给出每个可选断点的累计宽度。第一台单独放不下时也报一次。
 #[inline]
-fn scan_widths(info: &SeqInfo, p: usize, wt: f64, mut visit: impl FnMut(f64)) {
+fn scan_widths(info: &SeqInfo, gi: usize, p: usize, wt: f64, mut visit: impl FnMut(f64)) {
     let n = info.n;
-    let (pitch, trail, chunk, gap, cap, grp, stop) = (
-        &info.pitch,
-        &info.trail,
-        &info.chunk,
-        &info.gap,
-        &info.cap,
-        &info.grp,
-        &info.stop,
-    );
+    let RowGeo {
+        pitch,
+        trail,
+        chunk,
+        gap,
+        cap,
+    } = &info.geos[gi];
+    let (grp, stop) = (&info.grp, &info.stop);
     // 内联 scanRow：外层每个单元一次（换组：加 pitch、trailing + 缝，倒数计数置成 cap[k]），内层同单元的后面几台
     // （加 pitch，倒数到 0 再加 chunk）。没有台的单元（stop[k] < q）跳过，不算换组
     let mut width = 0.0;
@@ -557,8 +600,9 @@ fn relax_scan(
     s: usize,
     to: usize,
     from: i32,
+    t: usize,
 ) {
-    scan_row(info, p, info.n, wt, |q, slack| {
+    scan_row(info, p, info.n, wt, t, |q, slack| {
         let c = c0 + slack * slack + split;
         let at = q * s + to;
         if c < cost[at] {
@@ -595,7 +639,8 @@ pub fn break_window(
             if c0 == f64::INFINITY {
                 continue;
             }
-            scan_row(info, p, p1, row_target(w, bays, r0 + j), |q, slack| {
+            let t = r0 + j;
+            scan_row(info, p, p1, row_target(w, bays, t), t, |q, slack| {
                 let c = c0 + slack * slack + split;
                 let at = (q - p0) * (m + 1) + j + 1;
                 if c < cost[at] {
@@ -627,15 +672,28 @@ mod tests {
 
     #[test]
     fn shared_widths_match_per_row_scan() {
-        // 取模路径仍逐行算宽度。两者要在重叠站位、超宽首台、供电缝、空单元和跨缓存边界时完全一致。
-        let mut info = SeqInfo {
-            us: vec![0, 1, 2, 3],
-            gs: vec![0, 1, 2, 3],
+        // 取模路径仍逐行算宽度。两者要在重叠站位、超宽首台、供电缝、空单元、各行几何不同和跨缓存边界时完全一致。
+        let wide = RowGeo {
             gap: vec![true, false, false, true],
             cap: vec![2., 1., f64::INFINITY, 1.],
             pitch: vec![4., 3., 3., 4.],
             trail: vec![1., 0., 0., 1.],
             chunk: vec![2., 0., 0., 2.],
+        };
+        let mut tight = wide.clone();
+        tight.pitch = vec![3., 3., 3., 4.];
+        tight.trail = vec![0., 0., 0., 1.];
+        check_widths(vec![wide.clone()], vec![]);
+        check_widths(vec![tight.clone(), wide.clone()], vec![0, 0, 1]);
+        check_widths(vec![wide, tight], vec![0, 0, 0, 1]);
+    }
+
+    fn check_widths(geos: Vec<RowGeo>, geo_at: Vec<u32>) {
+        let mut info = SeqInfo {
+            us: vec![0, 1, 2, 3],
+            gs: vec![0, 1, 2, 3],
+            geos,
+            geo_at,
             start: vec![0, 4, 4, 7],
             stop: vec![4, 4, 7, 10],
             n: 10,
