@@ -71,10 +71,11 @@ Download this repository (Code → Download ZIP), unzip it and open `en/index.ht
 
 ## Privacy
 
-Layouts are computed in your browser. Only when generation fails (no layout found, the layout is infeasible, or the checks fail) does the page send that line's settings, the error and the page version, so we can see which lines need fixing. No IP address or personal data, nothing for lines that work, and nothing when opened offline.
+Layouts are computed in your browser. To learn what needs fixing, the page sends a few anonymous records: whether a generation worked or failed, the settings used and how long it took, script errors, and copies, likes and shares. No IP address or personal data, and nothing when opened offline.
 
 ## Recent changes
 
+- **4.6.1** Thermal power plants: columns of three, all facing one way, with as many fuel belts as needed, so 100 MW now fits in one blueprint instead of four. Artificial stars come out as one long row up to 64 cells wide. Arrays on the Consume tab at high latitude stay within 50 rows, and the page says how far north or south each one can be pasted; some fractionator arrays need a few more copies. Some lines where several groups of machines share one material, which used to fail, now work out.
 - **4.6.0** Blueprints come out much faster: lines players really asked for now take less than a third of the time on average. The Rust engine is on by default (about 1 MB, downloaded once; the page falls back to the old engine if it cannot load). Big high-latitude lines split across the 46.8° line no longer redo good layouts again and again. Fully proliferated lines at high latitude are more compact, with shorter proliferator belts. Small lines that need two logistics stations work out more often. The estimated time is closer to the real one.
 - **4.4.6** Search engines that support IndexNow (Bing and others) are told about updated pages right after each release.
 - **4.4.5** Game doc: 7 new tested answers about tech (hidden prerequisites, mecha research, buying tech with Metadata, Dark Fog tech, Vein Utilization, wind turbines on water, delivery package stacks).
@@ -187,10 +188,11 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 隐私
 
-排布全在你自己的浏览器里算。只有生成失败时（没排出来、排出来不可行、检查没过），页面会把这一次的产线设置、报错和网页版本号发给我们，用来统计哪些产线要修。不带 IP 和个人信息，成功的产线不发，离线打开的不发。
+排布全在你自己的浏览器里算。为了知道哪里要改，页面会发几样匿名记录：生成成功还是失败、用的设置、用了多久，页面脚本的报错，还有复制、点赞、分享。不记 IP，不收个人信息，离线打开的不发。
 
 ## 最近更新
 
+- **4.6.1** 火力发电厂一列三台、都朝一个方向，燃料带不够就多拉几条，100 MW 从贴四张变成一张。人造恒星 64 格以内排成一长排。消耗页的阵列选高纬度时不超过 50 行，页面写清能贴到南北纬几度；有些分馏塔阵列要多贴几张。几组工厂共用一种料的产线，有些以前排不出来的现在能排出来。
 - **4.6.0** 出图快得多：玩家真实排过的产线，平均用时不到原来的三分之一。默认用 Rust 引擎（约 1 MB，只下载一次；下不到时自动换回原来的引擎）。高纬度跨 46.8° 线的大图不再把排好的图反复重排。高纬度全喷增产剂的图更紧凑，增产剂带更短。要两座物流站的小产线更容易排出来。预计用时更准。
 - **4.4.6** 每次更新后主动通知支持 IndexNow 的搜索引擎（Bing 等），新内容收录更快。
 - **4.4.5** 游戏资料：新增 7 条科技相关的实测问答（隐藏前置、机甲研究、元数据买断、黑雾科技、矿物利用、风电上水、物流清单堆叠）。

@@ -118,7 +118,8 @@ export function powerDistance(bp, zone) {
 export const demands = (st, slot) => slot?.localRole === 2 || (st.itemId === 2104 && slot?.remoteRole === 2);
 
 // 串行供料：全图只有主料和可选的增产剂。无站时断带也会产生带头，须逐条验图标、条数和去向。
-export function checkChains(B, belts, st, err) {
+// 主料默认只有一条带；many 为真时可以有几条（火电厂阵列），每条有没有用上、运不运得过来由调用方逐条查。
+export function checkChains(B, belts, st, err, many = false) {
   const P = (b) => b.localOffset[0];
   const chains = [];
   const seen = new Set();
@@ -154,7 +155,8 @@ export function checkChains(B, belts, st, err) {
   }
   if (seen.size !== belts.length) err(`有 ${belts.length - seen.size} 节带子没有接到入口`);
   const coaters = B.filter((b) => b.itemId === COATER).length;
-  if (chains.length !== 1 + coaters || chains.filter((c) => PRO.has(c.item)).length !== coaters) err('供料带数量不对');
+  const feeds = chains.filter((c) => !PRO.has(c.item)).length;
+  if (chains.length - feeds !== coaters || (many ? feeds < 1 : feeds !== 1)) err('供料带数量不对');
   return chains;
 }
 

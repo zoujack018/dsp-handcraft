@@ -695,8 +695,8 @@ export function annealedArray(rate, { spray = 3, sprayD = spray > 0, pilerFresh 
 
 /**
  * 按建设纬度排（zone，gamedata.js 的 latZone）：先照 annealedArray 排一张，图高、宽放得进那一片的纬度带就用它；
- * 放不下就多贴几份、每份排小一点：先试最小的（每份只要一座塔的量），它都放不下（极地 15 行）就给原来那张、说明里写；
- * 放得下就在两头之间二分，找放得进的最少份数（每次重新退火，份数多了每份塔少、图矮）。
+ * 放不下就多贴几份、每份排小一点（每次重新退火，份数多了每份塔少、图矮）：从多贴一份试起，步子翻倍，放得下了再往回二分，找最少的份数；
+ * 每份只要一座塔的量都放不下（极地 15 行）就给原来那张、说明里写。
  */
 export function annealedFit(rate, { zone = null, ...opts } = {}) {
   const base = annealedArray(rate, opts);
@@ -707,8 +707,14 @@ export function annealedFit(rate, { zone = null, ...opts } = {}) {
   const at = (copies) => { try { return annealedArray(rate, { ...opts, copies }); } catch { return null; } };
   const band = `「建设纬度」${z.name}的纬度带（${z.rows} 行高）`;
   let lo = base.plan.copies; // 放不下
-  let hi = Math.max(lo + 1, base.plan.towers); // 每份一座塔的量
-  let best = at(hi);
+  let hi = lo;
+  let best = null;
+  const most = Math.max(lo + 1, base.plan.towers); // 每份一座塔的量
+  for (let step = 1; !fits(best) && hi < most; step *= 2) {
+    lo = hi;
+    hi = Math.min(most, lo + step);
+    best = at(hi);
+  }
   if (!fits(best)) {
     base.notes.unshift(`${band}放不下一组氢循环（${best ? `最小一份也要 ${best.width}×${best.height}` : '排不出更小的'}），换个纬度（赤道、中纬、高纬放得下）。这张照不分纬度排，贴不进这一片。`);
     return base;
@@ -725,15 +731,25 @@ export function annealedFit(rate, { zone = null, ...opts } = {}) {
 
 /**
  * 不退火、只估：按稳态够数要几座塔（K = 1~3 里塔最少的那种分法）、几份、几台集装机（每组 2 台）和喷涂机（喷时每组 2 台）、一座站。
- * 给网页「生成蓝图」下面那行预告用（和 fractionatorArray 的结果一样有 plan.copies、fracs、buildings，buildings 只有 itemId）
+ * 给网页「生成蓝图」下面那行预告用（和 fractionatorArray 的结果一样有 plan.copies、fracs、buildings，buildings 只有 itemId）。
+ * zone 限了行数时，照塔最多的那组估图高（两座塔一层、4 格，加站和带子），估着放不下就多一份，同 annealedFit
  */
-export function annealedEstimate(rate, { spray = 3, sprayD = spray > 0 } = {}) {
+export function annealedEstimate(rate, { spray = 3, sprayD = spray > 0, zone = null } = {}) {
   const p = p0(spray);
-  const copies = Math.max(1, Math.ceil(rate / (maxPerStation(p) * 0.995)));
-  let best = null;
-  for (const K of [1, 2, 3]) for (const split of K === 3 ? [-4, -2, 0, 2] : [0]) {
-    const c = towersFor(rate / copies, p, K, split);
-    if (c && (!best || c.reduce((a, n) => a + n, 0) < best.reduce((a, n) => a + n, 0))) best = c;
+  let copies = Math.max(1, Math.ceil(rate / (maxPerStation(p) * 0.995)));
+  const pick = () => {
+    let best = null;
+    for (const K of [1, 2, 3]) for (const split of K === 3 ? [-4, -2, 0, 2] : [0]) {
+      const c = towersFor(rate / copies, p, K, split);
+      if (c && (!best || c.reduce((a, n) => a + n, 0) < best.reduce((a, n) => a + n, 0))) best = c;
+    }
+    return best;
+  };
+  let best = pick();
+  const rows = zone ? (typeof zone === 'object' ? zone : latZone(zone)).rows : Infinity;
+  while (best && Math.max(...best) > 1 && 4 * Math.ceil(Math.max(...best) / 2) + (spray ? 20 : 13) > rows) {
+    copies++;
+    best = pick();
   }
   const towers = best ? best.reduce((a, n) => a + n, 0) : 0;
   const groups = best ? best.length : 0;

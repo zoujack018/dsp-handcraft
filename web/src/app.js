@@ -3306,6 +3306,7 @@ function fillPorts(d) {
 function zoneNote(d) {
   // 继续优化、复制等操作会覆盖状态栏；高图的粘贴限制要一直留在检查栏。
   if (d.tall) return `<li class="err">这张高 ${esc(d.tall.rows)} 行，高纬度贴不下，只能贴在赤道附近。</li>`;
+  if (d.reach) return `<li>能贴到南北纬 ${d.reach}°。粘贴时别转向。</li>`;
   if (d.zone && d.array && d.ports.length) return '<li>粘贴时别转向。</li>';
   if (d.zone) return `<li>按${esc(d.zone.name)}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。</li>`;
   return '';

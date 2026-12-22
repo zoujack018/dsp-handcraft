@@ -38,6 +38,7 @@ import { relabelBlueprint } from '../../src/codec/relabel.js';
 import { beaconWords, lineOfCalc, partsOf, beaconCharge, monitorGoal } from './beacon.js';
 import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'; // 珍奇默认、默认外部供应（考卷也用这一份）
 import { WIND_MW, EJECTOR_WORK_MW as EJ_WORK_MW, EJECTOR_IDLE_MW as EJ_IDLE_MW, SILO_WORK_MW, SILO_IDLE_MW, RECEIVER_WORK_MW, RECEIVER_IDLE_MW, EXCHANGER_MW_PER as EXCHANGER_MW, EXCHANGER_PER_MIN, POLE_WORK_MW, POLE_IDLE_MW, SPRAY as LAUNCH_SPRAY, TURRETS as TURRET_DATA, GENS as FUEL_GENS, FUELS } from '../../src/launch/specs.js';
+import { arrayZone, reachDeg } from '../../src/launch/latitude.js';
 import { part, setPartsBase, prefetchParts } from './parts.js';
 // 消耗页阵列、分馏塔阵列、一塔一物、无带这四块代码（parts.js）：下面这些同名函数第一次调用时才取那一块（网站上第一次取要下载）
 const lazy = (name) => new Proxy({}, { get: (_, k) => (...a) => part(name)[k](...a) });
@@ -1117,6 +1118,10 @@ const edgePortsOf = (p) => !p.station;
 const zoneOf = (p) => (p.lat === 'none' ? null : String(p.lat ?? '').split(',').some((k) => k !== 'equator' && LAT_ZONE_KEYS.includes(k)) ? 'high' : 'equator');
 /** 那一档不封顶的样子（gamedata.js 的 freeZone：间距照最窄的格，rows、cells 是 Infinity），没选（测速那条线）为 null */
 const zoneFor = (p) => (zoneOf(p) ? freeZone(zoneOf(p)) : null);
+/** 消耗页阵列封在哪（arrayZone：高纬度 50 行、800 格） */
+const arrayZoneFor = (p) => (zoneOf(p) ? arrayZone(zoneOf(p)) : null);
+/** 高纬度的阵列能贴到几度；自己填的排法高过 50 行时同产线，写高纬度贴不下（tall） */
+const arrayReach = (p, { width, height }) => (zoneOf(p) !== 'high' ? {} : { reach: reachDeg(width, height, freeZone('high')), ...(height > CROSS_ROWS ? { tall: { rows: height } } : {}) });
 /** 结果里给页面写「按哪档排」的那几项 */
 const zoneInfo = (z) => (z ? (({ name, from, to }) => ({ name, from, to }))(freeZone(typeof z === 'object' ? z.key : z)) : null);
 /** 有带产线按哪档排：只有高纬度按区排；选赤道时不按区（同 lat 'none'：化工厂、精炼厂照赤道压缩间距） */
@@ -2104,18 +2109,18 @@ function energyTexts(e, cfg) {
 
 /**
  * 分馏阵列也照左栏的长宽比上限和「建设纬度」（src/fractionate/array.js 按上限挑每份几个循环、每个循环几座；
- * 图高、宽不超过那一片的纬度带，连着选几档时取最北那档，同 zoneOf）。
+ * 高纬度的图高、宽封在 50 行、800 格里，连着选几档时取最北那档，同 zoneOf）。
  * 一律照原图竖着出：横着放时塔距和循环两头最外面那条带都到了东西向，离开赤道就撞（game-rules 第 42 条）；
  * 竖着出的在任何纬度都能贴（array.js 的 checkArray 按最窄纬度查过）
  */
 /** 「蓝图长宽比」填 N 时长边比短边的上限：N 和 1/N 大的那个（填小于 1 是竖长的） */
 const aspectCap = (p) => (Number(p.aspect) > 0 ? Math.max(Number(p.aspect), 1 / Number(p.aspect)) : null);
-const arrayLimits = (p) => ({ maxWidth: null, maxHeight: null, maxAspect: aspectCap(p), orient: 'v', zone: zoneFor(p) });
+const arrayLimits = (p) => ({ maxWidth: null, maxHeight: null, maxAspect: aspectCap(p), orient: 'v', zone: arrayZoneFor(p) });
 // 地面回路没有第二种排法。旧链接即使带着方案 2，也先按这套设备能放的排。
 const fractionOptions = (p) => needsGroundLoop(p) ? launchOptions(p) : arrayLimits(p);
 function fractionEstimate(rate, p) {
   const spray = sprayOf(p).level;
-  if (!needsGroundLoop(p) && p.fracengine === 'anneal') return annealedEstimate(rate, { spray });
+  if (!needsGroundLoop(p) && p.fracengine === 'anneal') return annealedEstimate(rate, { spray, zone: arrayZoneFor(p) });
   const r = fractionatorArray(rate, { spray, ...fractionOptions(p) });
   if (pilerTechOf(p) >= RESTACK_FULL_TECH) restackArray(r);
   return r;
@@ -2211,6 +2216,7 @@ function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal = null, 
     stationCfg: cfg,
     array: { notes: r.notes, plan: r.plan, fracs: r.fracs, legend: r.plan.engine === 'loop' ? '' : undefined },
     zone: zoneInfo(limits.zone),
+    ...(p ? arrayReach(p, r) : {}),
     energy,
   };
 }
@@ -2419,8 +2425,9 @@ function towerEnergy(r, cfg) {
  * 站出货叠几层、供电、翘曲器格、宽长和长宽比上限；发射井阵列的井距跟「高纬度间距展开」（赤道 / 兼容），弹射器阵列不看
  */
 const launchOptions = (p) => {
-  // 「建设纬度」选的那一档（同产线）：间距按那里最窄的格，图高、宽不封顶
-  const zone = freeZone(zoneOf(p) ?? 'equator');
+  const grid = Number(p.grid?.cols) >= 1 && Number(p.grid?.rows) >= 1 ? { cols: Math.round(p.grid.cols), rows: Math.round(p.grid.rows) } : null;
+  // 「建设纬度」选的那一档：间距按那里最窄的格，高纬度封在 50 行、800 格里。自己填了排法的照填的出，不封
+  const zone = (grid ? freeZone : arrayZone)(zoneOf(p) ?? 'equator');
   return {
     spray: sprayOf(p).level,
     belt: Number(p.belt) || 3,
@@ -2432,21 +2439,22 @@ const launchOptions = (p) => {
     warper: warpersOn(p),
     lumino: Number(p.lumino) > 0 ? Number(p.lumino) : 1, // 光能利用率（行星信息里的百分比 ÷ 100，只管太阳能环）
     wind: Number(p.wind) > 0 ? Number(p.wind) / 100 : 1, // 风能利用率（左栏填的是 %，只管风电阵列）
-    grid: Number(p.grid?.cols) >= 1 && Number(p.grid?.rows) >= 1 ? { cols: Math.round(p.grid.cols), rows: Math.round(p.grid.rows) } : null, // 消耗页填的每排几台 × 几排
+    grid, // 消耗页填的每排几台 × 几排
     ...arrayLimits(p),
     zone,
     maxHeight: zone.rows,
     maxWidth: zone.cells,
   };
 };
-// 阵列的接带位置看图标。每张分别写够这一张满负荷的供料量。
+// 阵列的接带位置看图标。每张分别写够这一张满负荷的供料量；几条燃料带的（火电厂，lanePerMin 按带头的先后）写各自那条的。
 function arrayPorts(B, feed, r, output = null) {
   const ports = [];
+  let lane = 0;
   for (const b of B) {
     const id = b.parameters?.iconId;
     if (!id || b.itemId < 2001 || b.itemId > 2003) continue;
     const out = output?.id === id;
-    const rate = out ? output.rate : id === feed?.id ? feed.rate : r.proPerMin;
+    const rate = out ? output.rate : id === feed?.id ? r.lanePerMin?.[lane++] ?? feed.rate : r.proPerMin;
     ports.push({ kind: out ? 'out' : 'in', item: ITEMS.get(id).name, rate });
   }
   return ports;
@@ -2531,8 +2539,9 @@ function launchRun(L, rate, p) {
     blueprint,
     stationCfg: cfg,
     array: { notes: r.notes, legend: r.legend, plan: { copies: r.copies, engine: L.engine }, fracs: n },
-    // 「建设纬度」：检查栏写一句按哪片排、贴的时候别转 90°（同直接生成，app.js 的 zoneNote）
+    // 「建设纬度」：检查栏写一句按哪片排（高纬度写能贴到几度）、贴的时候别转 90°（app.js 的 zoneNote）
     zone: zoneInfo(zoneOf(p) ?? 'equator'),
+    ...arrayReach(p, r),
     energy,
     use: useOf(r),
   };

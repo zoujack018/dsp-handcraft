@@ -108,23 +108,26 @@ function placePower(slots, o, extra, p) {
   const scale = (q) => ({ ...q, x: q.x * ex });
   if (o.power === 'substation') {
     // 候选：带北每两台井中间、往北 OFF + 3 格（背靠背两排井的缝）；站北、站南 7 格。
-    // 只有一条带时没有缝，放在同一排两台井中间、井中心往背面 1 格（顶盘夹在两台井主体之间，不出井的外框）；两条以上，里面的缝够得着最上、最下两排
-    const cands = [{ x: 0, y: 7 }, { x: 0, y: -7 }];
-    const init = [];
+    // 只有一条带时没有缝，放在同一排两台井中间、井中心往背面 1 格（顶盘夹在两台井主体之间，不出井的外框）；两条以上，里面的缝够得着最上、最下两排。
+    // 离赤道远、格子宽的地方差一点够不着时，挪到缝的正中间（OFF + 3.5 格）再试
     const rows = Math.max(...slots.map((s) => s.r)) + 1;
     const last = new Map();
     for (const s of slots) last.set(`${s.r}${s.side}`, Math.max(last.get(`${s.r}${s.side}`) ?? 0, s.k));
-    for (const s of slots) {
-      if (s.k >= last.get(`${s.r}${s.side}`)) continue;
-      const back = rows === 1 ? 1 : 3;
-      if (s.side === 'up' && (s.r < rows - 1 || rows === 1)) {
-        if (s.r % 2 === 0 && s.k % 2 === 0) init.push(cands.length);
-        cands.push({ x: s.x + p / 2, y: s.by + OFF + back });
-      } else if (s.side === 'down' && rows === 1) cands.push({ x: s.x + p / 2, y: s.by - OFF - back });
-    }
     const { cover, link } = powerReach('substation');
-    const got = greedy(targets.map(scale), cands.map(scale), init, cover, link);
-    return got && { towers: [], subs: got.map((i) => cands[i]) };
+    const place = (back) => {
+      const cands = [{ x: 0, y: 7 }, { x: 0, y: -7 }];
+      const init = [];
+      for (const s of slots) {
+        if (s.k >= last.get(`${s.r}${s.side}`)) continue;
+        if (s.side === 'up' && (s.r < rows - 1 || rows === 1)) {
+          if (s.r % 2 === 0 && s.k % 2 === 0) init.push(cands.length);
+          cands.push({ x: s.x + p / 2, y: s.by + OFF + back });
+        } else if (s.side === 'down' && rows === 1) cands.push({ x: s.x + p / 2, y: s.by - OFF - back });
+      }
+      const got = greedy(targets.map(scale), cands.map(scale), init, cover, link);
+      return got && { towers: [], subs: got.map((i) => cands[i]) };
+    };
+    return rows === 1 ? place(1) : place(3) ?? place(OFF / 2);
   }
   // 电力感应塔：井正面两角之间、带子旁边 2 格（带北的井在分拣器东边 2 格，带南的在西边 2 格）；
   // 背靠背两排井的缝里（带北那台东边 6 格、往北 3 格：前后两台井都在 7.96 格内）；站北、站南 5 格

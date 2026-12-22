@@ -20,8 +20,48 @@ const ITEM_LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 // unitsOf 在均分点附近试的生产台数范围。单一消费组时，切点两侧各自能供满几台可以直接算。
 export const CUT_RADIUS = 4;
+/**
+ * 几组共用一种料：照 unitsOf 的默认切法（各组排成一列，依次装满每条带）找切点，切点两边凑不出整台、
+ * 缺的又比每条带摊到的余量多，就算默认切法供不满
+ */
+function sharedShort(f, byId) {
+  const P = byId.get(f.producer).count;
+  const k = f.lanePlan.length;
+  const p = f.perFactory;
+  const parts = f.consumers.map((c) => ({ rate: c.rate, d: c.rate / byId.get(c.to).count }));
+  const gapAt = (edge) => {
+    let from = 0;
+    for (const c of parts) {
+      if (edge > from + 1e-6 && edge < from + c.rate - 1e-6) {
+        const n = (edge - from) / c.d;
+        return Math.abs(n - Math.round(n)) * c.d;
+      }
+      from += c.rate;
+    }
+    return 0;
+  };
+  const spare = (P * p - f.rate) / k;
+  let last = 0;
+  for (let j = 1; j < k; j++) {
+    const eq = (j * f.rate) / k / p;
+    let gap = Infinity;
+    let pick = -1;
+    const hi = Math.min(P - 1, Math.ceil(eq) + CUT_RADIUS);
+    for (let n = Math.max(last + 1, Math.floor(eq) - CUT_RADIUS); n <= hi && (n - last) * p <= f.laneCap + 1e-6; n++) {
+      const g = gapAt(n * p);
+      if (g < gap - 1e-6) {
+        gap = g;
+        pick = n;
+      }
+    }
+    if (pick < 0 || gap > spare + 1e-6) return true;
+    last = pick;
+  }
+  return false;
+}
+/** 要不要从整台方案的切点起排：默认切法在均分附近没有整台切点时要 */
 function needsPlan(f, byId) {
-  if (f.consumers.length !== 1) return false;
+  if (f.consumers.length !== 1) return sharedShort(f, byId);
   const P = byId.get(f.producer).count;
   const C = byId.get(f.consumers[0].to).count;
   const d = f.rate / C;

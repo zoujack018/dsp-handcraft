@@ -144,7 +144,8 @@ function sizeFor(n, o) {
   let best = null;
   const none = { sub: new Set(), towers: [] };
   for (let rows = 1; rows <= 30; rows++) {
-    if (o.maxHeight != null && extent(grid(rows, 2, o), [], none, o).height > o.maxHeight + 1) break; // 带子再多只会更长
+    const g2 = grid(rows, 2, o);
+    if (o.maxHeight != null && extent(g2, g2.slots, none, o).height > o.maxHeight + 1) break; // 排数再多只会更高
     for (let m = 2; m <= 80; m++) {
       const g = grid(rows, m, o);
       if (g.slots.length < n) continue;

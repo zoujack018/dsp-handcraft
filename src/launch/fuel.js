@@ -5,7 +5,13 @@
 //     东面 3 号口（+0.692，横向 0）、4 号口（+0.692，+0.8）；横向那 0.8 是米折成赤道的格，朝东、朝西时在东西向，图上要除以格宽。
 //   人造恒星（模型 56）：2 号口在朝向 0 时的南面、离中心 1.789 格（「人造恒星10x2」）。
 // 分拣器一律南北向（南北向的格子不随纬度变）。物流站在西南角，一条燃料带从站东面中间的口（10 号）出来，东西向蛇形走完（同弹射器阵列 ejector.js）。
-//   火电、聚变（用户 2026/12/05：「可以首尾相接，后一个直接从前一个肚子里取货，能接多长看分拣器多快」，摆法照用户的火电组 test/fixtures/ref-thermal-bank.bp.txt）：
+//   火电：都挂在带南、朝东（一条带只喂一边），
+//     一列 3 台首尾相接（接法同下面聚变的链），台数凑成 3 的倍数，列和列隔一个东西间距。一条带运得过来就一条带蛇形走完；
+//     运不过来时几条带一行挨一行从西边进来：最南那条喂最西边几列，
+//     走到头就断；下一条在它北边一行，喂往东的几列，那几列跟着往北挪一格，依次往右上错开。每条带喂满才换下一条。
+//     带子从物流站的几个口出来（lanes.js，一座最多 9 条），没接站时每条带头一个图标。一层太长就分几层，每层照样错开。
+//     喷增产剂时只排一条带（一台喷涂机骑一条带），不够分几份粘贴。
+//   聚变（用户 2026/12/05：「可以首尾相接，后一个直接从前一个肚子里取货，能接多长看分拣器多快」，摆法照用户的火电组 test/fixtures/ref-thermal-bank.bp.txt）：
 //     一条链南北一列、相邻两台隔 4 格；链头离带 3 格，带上两个分拣器送进链头的 1、0 号口，往后每一节两个分拣器从上一台的 3、4 号口取、
 //     送进下一台的 1、0 号口（都长 1）。带南的链朝东（yaw 90）往南接，带北的链朝西（yaw 270）往北接，南北两边错开半个东西间距。
 //     一条链最多几台：两个分拣器（按长 1 的速度）运得过来的那么多（plan/sorters.js 的 SORTER_SPEED ÷ 每台每分钟烧的燃料）。
@@ -13,6 +19,7 @@
 //   人造恒星：北排朝北（yaw 0）中心在带北 4 格、分拣器长 2，南排朝南（yaw 180）中心在带南 3 格、长 1（两排中心隔 7，十字隔开 0.16 格），
 //     南排往东错开 2 格（北排分拣器离北排恒星 4 格 = 5.03 m，够不着它 5 m 的覆盖，要靠南排那座）；十字离地 2.5 m 起，带子、分拣器从底下过；
 //     带和带隔 14 格。纬度带太矮（极地 15 行）放不下两排时只排带北一排（中心在带北 3 格、长 1，同原图），带和带隔 7 格。
+//   形状：长边不超过 64 格（metrics/shape.js 的 LANKY_FREE_LONG，同产线：小图不管长宽比）就只排一条（一层），再大挑外接 16:9 框最小的。
 //   东西间距按「建设纬度」那一片最窄的格：建造盒东西宽（火电 6.60、恒星 6.84 格）÷ 格宽再加 0.1，取整往上。
 // 发电建筑自己就是电线杆（游戏数据：火电、聚变连接 11.75 m、覆盖 4.5 m，人造恒星 15 m、5 m；覆盖按贴地的水平距离，PowerSystem）：
 //   彼此连成一张网，也给分拣器供电（分拣器的插头在取料那头，game-rules 第 33 条）；站和喷涂机另放一座电力感应塔（站北 5 格）
@@ -21,12 +28,14 @@
 //   喷增产剂：能增产的燃料（煤、精炼油、氢、液氢燃料棒、氘核燃料棒……）每台多发 12.5% / 20% / 25%，烧燃料的速度不变；
 //   反物质、奇异湮灭燃料棒只能加速：功率和烧燃料都 ×1.25 / 1.5 / 2。喷涂机骑在站口后面那段带上，增产剂带照弹射器阵列。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
-import { GAME_VERSION, CELL_M } from '../gamedata.js';
+import { GAME_VERSION, CELL_M, latZone } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
 import { SORTER_SPEED } from '../rules/sorter.js';
 import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote } from './common.js';
 import { checkChains, checkCapacity, checkCoaters, powerDistance, BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, isBelt, isStation, SORTER_HW, SORTER_TRIM } from './check.js';
 import { STATION_PORT_AT } from '../rules/station.js';
+import { LANKY_FREE_LONG, isLanky } from '../metrics/shape.js';
+import { MAX_LANES, stationLanes, lanePath } from './lanes.js';
 import { FUELS, GENS } from './specs.js';
 
 /** 增产剂让能增产的燃料多发多少（incTableMilli，Mk.I~III） */
@@ -58,8 +67,12 @@ function bodyRect(id, u, ew) {
   return r;
 }
 
-/** 链（火电、聚变）：链头离带几格、相邻两台隔几格 */
-const CHAIN = { head: 3, step: 4 };
+/** 链（火电、聚变）：链头离带几格、相邻两台隔几格、一台的建造盒从中心往链尾伸多远 */
+const CHAIN = { head: 3, step: 4, tail: 1.154 };
+/** 火电一列几台；喂它的分拣器哪一级都运得动（最慢的两个分拣器一共 180/分，3 台烧煤正好 180） */
+const COLUMN = 3;
+/** 火电一列 L 台时，带子和南边（上一层）的带子至少隔几行 */
+const columnRow = (L) => Math.ceil(CHAIN.head + CHAIN.step * (L - 1) + CHAIN.tail + 0.183);
 /** 人造恒星每一侧：中心离带 dy、朝向、分拣器长度 */
 const STAR = {
   up: { dy: 4, yaw: 0, len: 2 },
@@ -86,8 +99,18 @@ export function perUnit(genId, fuelId, spray = 0) {
   return { mw, fuelPerMin };
 }
 
+/** 链头 u 从带子（y 那一行）取料、后面的从上一台（units 里第 prev 个）取料：每台两个分拣器，进 1、0 号口 */
+function linkChain(u, prev, units, y, ew) {
+  for (const [fromSlot, slot] of [[3, 1], [4, 0]]) {
+    const drop = slotAt('chain', u, slot, ew);
+    const pick = prev === 'belt' ? [drop[0], y] : slotAt('chain', units[prev], fromSlot, ew);
+    u.feeds.push({ from: prev, fromSlot: prev === 'belt' ? -1 : fromSlot, slot, pick, drop, len: 1 });
+  }
+}
+
 /**
- * 一张图的排法：rows 条带，每条带每一侧 m 列（链）或 m 个位（人造恒星），共 n 台；L 一条链最多几台（人造恒星为 1）；mode 'both' | 'up'（人造恒星只排带北）。
+ * 一张图的排法：rows 条带，每条带每一侧 m 列（链）或 m 个位（人造恒星），共 n 台；L 一条链最多几台（人造恒星为 1）；
+ * mode 'both' | 'up'（人造恒星只排带北）| 'down'（火电只排带南）。
  * 返回 { rows, row 带和带隔几格, xL, xR 带子东西两头, units: [{ x, y, yaw, r, feeds: [{ from: 'belt' | 上一台的下标, fromSlot, slot, pick, drop, len }] }] }，
  * units 按顺着带子的先后排（链里从链头往下）
  */
@@ -98,7 +121,7 @@ function layout(n, L, rows, m, o, mode) {
   const cols = [];
   let row, xS, xN;
   if (geo === 'chain') {
-    row = Math.ceil(2 * (CHAIN.head + CHAIN.step * (L - 1) + 1.154) + 0.3);
+    row = mode === 'down' ? columnRow(L) : Math.ceil(2 * (CHAIN.head + CHAIN.step * (L - 1) + CHAIN.tail) + 0.3);
     // 第一列离站：南边链头的建造盒西沿要让开站身（3.18）、喷的时候让开增产剂带（x = 5）和喷涂机前后两格；北边链头同样让开站身
     xS = Math.ceil(Math.max(o.spray ? 9 : 7, 6.287 / ew + 0.02, o.spray ? 5.183 + 3.104 / ew + 0.02 : 0));
     xN = Math.max(xS + Math.floor(P / 2), Math.ceil(6.684 / ew + 0.02));
@@ -108,7 +131,7 @@ function layout(n, L, rows, m, o, mode) {
     xS = xN + STAR.stagger;
   }
   // 顺着带子的先后：同一个 k 南边那列（位）在前——人造恒星北排的分拣器靠南排那座供电，北排有的南排一定有
-  const sides = mode === 'up' ? ['N'] : ['S', 'N'];
+  const sides = mode === 'up' ? ['N'] : mode === 'down' ? ['S'] : ['S', 'N'];
   for (let r = 0; r < rows; r++) {
     const east = r % 2 === 0;
     for (let k = 0; k < m; k++) for (const side of sides) cols.push({ r, k, side, x: (side === 'S' ? xS : xN) + P * k, along: r * 1e6 + (east ? k : -k) * 2 + (side === 'N' ? 1 : 0) });
@@ -126,12 +149,7 @@ function layout(n, L, rows, m, o, mode) {
       const yaw = south ? 90 : 270;
       for (let k = 0; k < len; k++) {
         const u = { x: c.x, y: south ? Y - CHAIN.head - CHAIN.step * k : Y + CHAIN.head + CHAIN.step * k, yaw, r: c.r, by: Y, feeds: [] };
-        const prev = k ? units.length - 1 : 'belt';
-        for (const [fromSlot, slot] of [[3, 1], [4, 0]]) {
-          const drop = slotAt('chain', u, slot, ew);
-          const pick = prev === 'belt' ? [drop[0], Y] : slotAt('chain', units[prev], fromSlot, ew);
-          u.feeds.push({ from: prev, fromSlot: prev === 'belt' ? -1 : fromSlot, slot, pick, drop, len: 1 });
-        }
+        linkChain(u, k ? units.length - 1 : 'belt', units, Y, ew);
         units.push(u);
       }
     } else {
@@ -143,10 +161,60 @@ function layout(n, L, rows, m, o, mode) {
       units.push(u);
     }
   }
-  const lastX = Math.max(xS, xN) + P * (m - 1);
+  const lastX = (mode === 'down' ? xS : Math.max(xS, xN)) + P * (m - 1);
   const end = geo === 'chain' ? Math.ceil(3.501 / ew + 0.25) : Math.ceil(1.85 / ew + 0.25);
   return { rows, row, xL: PORT.dx, xR: lastX + end, end: !o.station && n === 1 ? 2 : end, units, mode, L };
 }
+
+/**
+ * 火电要几条带时的排法：M 列（每列 L 台）分成几层，每层 m 列（最后一层是剩下的），每条带喂 per 列，往东每换一条带往北错一格。
+ * 返回的字段同 layout()，另有 lanes: [{ slot 站口（没接站为 null）, path 经过的格 }]；接站时坐标以站中心为原点
+ */
+function steps(M, L, m, per, o) {
+  const ew = o.zone.ew;
+  const P = o.pitch;
+  const lanes = []; // 从南到北：{ y, cols 喂的几列在这一层排第几 }
+  for (let left = M, y = 0; left > 0; left -= m) {
+    if (lanes.length) y = lanes.at(-1).y + columnRow(L);
+    const here = Math.min(m, left);
+    for (let c = 0; c < here; c += per) lanes.push({ y: y++, cols: Array.from({ length: Math.min(per, here - c) }, (_, i) => c + i) });
+  }
+  const low = Math.floor(-(CHAIN.head + CHAIN.step * (L - 1) + CHAIN.tail));
+  const st = o.station ? stationLanes(lanes.map((l) => l.y), low, ew) : null;
+  if (o.station && !st) return null;
+  const sy = st?.sy ?? 0;
+  // 第一列同 layout()；站东边有带子竖着走的，建造盒的西沿（离中心 3.104）还要让开它
+  const x0 = Math.max(7, Math.ceil(6.287 / ew + 0.02), st?.right != null ? st.right + Math.ceil(3.287 / ew + 0.02) : 0);
+  const units = [];
+  const paths = lanes.map((lane, i) => {
+    const y = lane.y - sy;
+    for (const c of lane.cols) for (let k = 0; k < L; k++) {
+      const u = { x: x0 + P * c, y: y - CHAIN.head - CHAIN.step * k, yaw: 90, r: i, by: y, feeds: [] };
+      linkChain(u, k ? units.length - 1 : 'belt', units, y, ew);
+      units.push(u);
+    }
+    const to = x0 + P * lane.cols.at(-1) + Math.round(0.8 / ew) + 1; // 最后一处取料再往外一格
+    return st ? { slot: st.lanes[i].slot, path: lanePath(st.lanes[i], to) } : { slot: null, path: lanePath({ dx: PORT.dx, dy: y, s: y, t: y, x: null }, to) };
+  });
+  const g = { rows: Math.ceil(M / m), units, mode: 'steps', L, lanes: paths };
+  g.node = nodeAt(o, paths);
+  return g;
+}
+
+/** 几条带从站的几个口出来时，供电设施放在站边哪里：照原来的位置起依次试，底座碰不到带子的第一处（顶盘在带子、发电厂上方） */
+function nodeAt(o, lanes) {
+  if (!NODE_AT[o.power]) return null;
+  const far = Math.ceil(5.93 / o.zone.ew + 0.02); // 配电站顶盘和站身东西向让开
+  const spots = o.power === 'substation' ? [[0, 6], [0, -6], [-far, 0]] : [[2, 5], [2, -5], [-3, 5], [-3, -5], [-5, 0]];
+  const [bx, by] = o.power === 'substation' ? [1.069, 1.194] : [0.239, 0.239];
+  const free = ([x, y]) => lanes.every((l) => l.path.every(([a, b]) => Math.abs(a - x) * o.zone.ew >= bx + BELT_R || Math.abs(b - y) >= by + BELT_R));
+  const [x, y] = spots.find(free) ?? spots.at(-1);
+  return { x, y };
+}
+
+/** 送燃料的每条带：从哪个口出、经过哪些格 */
+const lanesOf = (g) => g.lanes ?? [{ slot: PORT.slot, path: beltPath(g) }];
+const nodeOf = (g, o) => (g.lanes ? g.node : NODE_AT[o.power]);
 
 /** 带子按流向的每一格：第 0 条带往东，到头往北拐上下一条，往西……（站口那节在最前）；最后一条带截到最远那台的取料处再往外 end 格 */
 function beltPath(g) {
@@ -177,21 +245,66 @@ function extent(g, o) {
     y1 = Math.max(y1, Math.ceil(yb - 1e-9));
   };
   if (o.station) at(-3, 3, -3, 3);
-  for (const [x, y] of beltPath(g)) at(x, x, y, y);
+  for (const l of lanesOf(g)) for (const [x, y] of l.path) at(x, x, y, y);
   if (o.spray) for (const [x, y] of PRO_PATH) at(x, x, y, y);
   for (const u of g.units) {
     const [a, b, c, d] = bodyRect(o.gen, u, o.zone.ew);
     at(a, b, c, d);
   }
-  const s = NODE_AT[o.power];
+  const s = nodeOf(g, o);
   const h = o.power === 'substation' ? 3 : 0;
   if (s) at(s.x - h, s.x + h, s.y - h, s.y + h);
-  return singleExtent({ width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 }, o, g.units.length);
+  return singleExtent({ width: x1 - x0 + 1, height: y1 - y0 + 1, x0, y0 }, o, o.column ? g.units.length / o.column : g.units.length);
+}
+
+/** 小图不管长宽比：只排一条带（一层）、长边不超过 64 格，左栏也没设上限的，不再比别的形状 */
+const free = (e, o) => o.maxAspect == null && Math.max(e.width, e.height) <= LANKY_FREE_LONG;
+const boxOf = (e) => Math.max(e.width / 16, e.height / 9);
+
+/**
+ * 火电一张放 n 台（一列 L 台）：perBelt 一条带喂得了几列。一条带够就只用一条、蛇形走几条；不够照 steps() 错开，
+ * 带子用最少的条数，那样太细长或超出上限时才多用几条、多分几层。返回 { g, rows, m, L, mode }，放不下返回 null
+ */
+function columnsFor(n, L, perBelt, o) {
+  const M = n / L;
+  const one = M <= perBelt;
+  if (!one && o.spray) return null;
+  const need = Math.ceil(M / perBelt);
+  const ports = o.station ? MAX_LANES : o.maxHeight; // 一条带至少占一行
+  if (!one && need > ports) return null;
+  // 上下两层的发电厂隔着上一层错开的那几条带，再多就连不成一张电网
+  const stack = Math.floor(GENS[o.gen].link / CELL_M) - (columnRow(L) - CHAIN.step * (L - 1)) + 1;
+  const count = (w) => Math.floor(M / w) * Math.ceil(w / perBelt) + Math.ceil((M % w) / perBelt); // 每层 w 列要几条带
+  const shape = (most) => {
+    let best = null;
+    let last = 0;
+    for (let rows = 1; rows <= M; rows++) {
+      let m = Math.ceil(M / rows);
+      while (!one && m < M && count(m) > most) m++;
+      if (m === last || (!one && (count(m) > most || (m < M && Math.ceil(m / perBelt) > stack)))) continue;
+      last = m;
+      const g = one ? layout(n, L, rows, m, o, 'down') : steps(M, L, m, perBelt, o);
+      if (!g || (one && !g.units.some((u) => u.r === rows - 1))) continue;
+      const e = extent(g, o);
+      if (o.maxHeight != null && e.height > o.maxHeight) break;
+      const c = { g, rows: g.rows, m, L, mode: g.mode, box: boxOf(e), lanky: isLanky(e.width, e.height) };
+      if (fits(e, o)) {
+        if (rows === 1 && free(e, o)) return c;
+        if (!best || c.box < best.box - 1e-9) best = c;
+      }
+      if (best && e.height / 9 >= e.width / 16) break; // 再多分只会更高
+    }
+    return best;
+  };
+  const few = shape(need);
+  if (one || (few && !few.lanky)) return few;
+  const more = shape(ports);
+  return few && !(more && more.box < few.box - 1e-9) ? few : more;
 }
 
 /**
- * 一张图放 n 台：人造恒星先试带北带南两排、放不下再试只排带北一排，挑带子条数，装得下、在上限以内、外接 16:9 框最小的。
- * 火电、聚变（用户 2026/12/05：首尾相接，「能接多长看分拣器多快」）：一条链能接几台就尽量接几台（不超过 maxL），只要整张还是横的
+ * 人造恒星、聚变一张图放 n 台：人造恒星先试带北带南两排、放不下再试只排带北一排，挑带子条数，装得下、在上限以内、外接 16:9 框最小的（小图只排一条带）。
+ * 聚变（用户 2026/12/05：首尾相接，「能接多长看分拣器多快」）：一条链能接几台就尽量接几台（不超过 maxL），只要整张还是横的
  * （宽不小于高）；每种链长各挑 16:9 框最小的带子条数，横的里面挑链最长的，都竖着才挑 16:9 框最小的
  */
 function sizeFor(n, o, maxL) {
@@ -206,8 +319,9 @@ function sizeFor(n, o, maxL) {
       const e = extent(g, o);
       if (o.maxHeight != null && e.height > o.maxHeight) break;
       if (!fits(e, o)) continue;
-      const box = Math.max(e.width / 16, e.height / 9);
+      const box = boxOf(e);
       if (!best || box < best.box - 1e-9) best = { L, rows, m, mode, box, wide: e.width >= e.height };
+      if (!chain && rows === 1 && free(e, o)) break;
     }
     return best;
   };
@@ -241,30 +355,47 @@ export function fuelArray(mw, opts = {}) {
   o.pitch = Math.ceil(G.width / o.zone.ew + 0.1);
   const F = FUELS[o.fuel];
   const unit = perUnit(G.id, o.fuel, o.spray);
-  const need = Math.max(1, Math.ceil(mw / unit.mw - 1e-9));
+  // 火电一列 3 台；命令行的极地纬度带只有 15 行、放不下 3 台一列时少放（网页的两档不封顶）
+  o.column = G.id === 2204 ? [COLUMN, 2, 1].find((L) => L === 1 || extent(layout(L, L, 1, 1, o, 'down'), o).height <= o.maxHeight) : 0;
+  if (o.column && !o.station && !Number.isFinite(o.maxHeight)) {
+    // 赤道那档不封高、不接站又不限带子条数：封在那条带放得下的行数、16:9 的框里，再多就多贴几张
+    o.maxHeight = latZone('equator').rows;
+    o.maxWidth = Math.min(o.maxWidth, Math.floor((o.maxHeight * 16) / 9));
+  }
+  const lot = o.column || 1; // 台数凑成几的倍数
+  const need = Math.ceil(Math.max(1, Math.ceil(mw / unit.mw - 1e-9)) / lot) * lot;
   const belt = BELTS[o.belt];
   const beltMin = belt.perMin * o.pile;
   const cap = Math.max(1, Math.floor(beltMin / unit.fuelPerMin + 1e-9));
   // 一条链：链头那两个分拣器要运整条链烧的燃料
   const sorterMin = SORTER_SPEED[o.sorter][1];
-  const maxL = G.geo === 'chain' ? Math.max(1, Math.floor((2 * sorterMin) / unit.fuelPerMin + 1e-9)) : 1;
-  let copies = Math.max(1, Math.ceil(need / cap));
-  let n = Math.ceil(need / copies);
-  let size = sizeFor(n, o, maxL);
-  while (!size && n > 1) {
+  const maxL = o.column || (G.geo === 'chain' ? Math.max(1, Math.floor((2 * sorterMin) / unit.fuelPerMin + 1e-9)) : 1);
+  const perBelt = Math.floor(cap / lot); // 火电一条带喂得了几列（最慢的带、烧煤也有 2 列）
+  // 一张最多几台：火电可以多拉几条带，站口、喷涂机限着条数
+  const most = !o.column ? cap : perBelt * lot * (o.spray ? 1 : o.station ? MAX_LANES : o.maxHeight);
+  const sizeOf = (k) => (o.column ? columnsFor(k, o.column, perBelt, o) : sizeFor(k, o, maxL));
+  const share = (k) => Math.ceil(need / lot / k) * lot;
+  let copies = Math.max(1, Math.ceil(need / most));
+  let n = share(copies);
+  let size = sizeOf(n);
+  while (!size && n > lot) {
     copies++;
-    n = Math.ceil(need / copies);
-    size = sizeFor(n, o, maxL);
+    n = share(copies);
+    size = sizeOf(n);
   }
   if (!size) throw new Error(`${G.name}阵列在「建设纬度」${o.zone.name}放不下：一台连着带子、物流站就超出那里的纬度带（${o.zone.rows} 行）。`);
-  const g = layout(n, size.L, size.rows, size.m, o, size.mode);
+  const g = size.g ?? layout(n, size.L, size.rows, size.m, o, size.mode);
 
   // ---------- 记录 ----------
   const { B, add, base, station, spray, chain: chainFrom } = records(o);
-  const st = station(o.fuel, PORT.slot, PRO_SLOT);
-  const path = beltPath(g);
-  const fuelBelt = chainFrom(st, path, PORT.slot, o.fuel);
-  const beltAt = new Map(path.map(([x, y], i) => [`${x},${y}`, fuelBelt[i]]));
+  const st = station(o.fuel, lanesOf(g)[0].slot, PRO_SLOT);
+  const beltAt = new Map();
+  const lanes = lanesOf(g);
+  for (const { slot, path } of lanes) {
+    if (st) st.parameters.slots[slot] = { dir: 1, storageIdx: 1 };
+    const list = chainFrom(st, path, slot, o.fuel);
+    path.forEach(([x, y], i) => beltAt.set(`${x},${y}`, list[i]));
+  }
   spray(st);
   const gens = g.units.map((u) => add(base(G.id, G.model, u.x, u.y, u.yaw)));
   // 链头负担整列，越往后要搬的越少。两根分拣器均分同一段，不改链长。
@@ -285,7 +416,7 @@ export function fuelArray(mw, opts = {}) {
       Object.assign(so, { inputObjIdx: src.index, inputFromSlot: f.fromSlot, inputToSlot: 1, outputObjIdx: gens[i].index, outputToSlot: f.slot, outputFromSlot: 0 });
     }
   });
-  const node = NODE_AT[o.power];
+  const node = nodeOf(g, o);
   if (node) add(base(o.power === 'substation' ? SUB : TESLA, o.power === 'substation' ? 68 : 44, node.x, node.y));
 
   // ---------- 平移到从 0 开始、外框 ----------
@@ -319,19 +450,25 @@ export function fuelArray(mw, opts = {}) {
   const sprayText = !o.spray ? '' : F.productive ? `，${F.name}喷了${s.name}每台多发 ${Math.round(EXTRA[o.spray] * 100)}%、烧得一样快` : `，${F.name}只能加速，喷了${s.name}功率和烧得都 ×${s.speed}`;
   const notes = !st ? beltNotes(copies) : [
     `每台${G.name}烧${F.name}满负荷 ${r2(unit.mw)} MW、每分钟 ${r2(unit.fuelPerMin)} 个${F.double ? '（人造恒星烧奇异湮灭燃料棒功率翻倍）' : ''}${sprayText}；${n} 台满负荷 ${Math.round(peak)} MW，每分钟烧 ${r2(fuelPerMin)} 个。用电少的时候按用多少烧多少。`,
-    chains && !o.autoSorter
+    o.column
+      ? `每列 ${size.L} 台首尾相接，都朝一边：第一台从带上取料，后面的从前一台取。`
+      : chains && !o.autoSorter
       ? `首尾相接：每条链只有链头从带上取料，后面每台用两个分拣器从上一台取燃料；这张一条链 ${size.L} 台（两个${SORTER_NAME[o.sorter]}每分钟运 ${2 * sorterMin} 个，最多接 ${maxL} 台）。`
       : '',
     zoneNote(G.name, o.pitch, height, o.zone),
     o.spray
       ? `${stName}需求${F.name}和${s.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}），站口后面那台喷涂机给燃料喷上，增产剂每分钟约 ${r2(proPerMin)} 个。`
       : `${stName}需求${F.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}）。`,
-    `${G.name}自己就是电线杆，彼此连成一张网、也给分拣器供电；${o.power ? `站北那座${o.power === 'substation' ? '卫星配电站' : '电力感应塔'}给物流站${o.spray ? '和喷涂机' : ''}供电，` : '没放供电设施，物流站要自己接电；'}挨着你的电网贴上，发的电就并进去。`,
+    `${G.name}自己就是电线杆，彼此连成一张网、也给分拣器供电；${o.power ? `${g.lanes ? '站边' : '站北'}那座${o.power === 'substation' ? '卫星配电站' : '电力感应塔'}给物流站${o.spray ? '和喷涂机' : ''}供电，` : '没放供电设施，物流站要自己接电；'}挨着你的电网贴上，发的电就并进去。`,
   ].filter(Boolean);
   if (st && size.mode === 'up') notes.splice(1, 0, `「建设纬度」${o.zone.name}的纬度带只有 ${o.zone.rows} 行，放不下带南那一排：每条带只在北边排一排。`);
-  if (o.station && copies > 1) notes.unshift(`要 ${need} 台；一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，一张图最多 ${cap} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);
+  if (st && lanes.length > 1) notes.splice(1, 0, `一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，够 ${perBelt} 列。这张用 ${lanes.length} 条带，每换一条往右上错一格。`);
+  if (!st && lanes.length > 1) notes.push(`${lanes.length} 条带都要接${F.name}。`);
+  if (o.station && copies > 1) notes.unshift(o.column ? `要 ${need} 台，分 ${copies} 份粘贴，每份 ${n} 台。` : `要 ${need} 台；一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，一张图最多 ${cap} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);
   const legend = !st ? '' : [
-    chains
+    o.column
+      ? `图中 A 是${G.name}（先画成方块），${F.name}带从物流站出来，发电厂都挂在带子一边，每列第一台从带上取料、后面的从前一台取`
+      : chains
       ? `图中 A 是${G.name}（先画成方块），一条${F.name}带从物流站出来蛇形走完，带南带北挂着一条条链，链头从带上取料、后面每台从上一台取`
       : `图中 A 是${G.name}（先画成方块），一条${F.name}带从物流站出来蛇形走完，${size.mode === 'up' ? '带北一排' : '带北、带南各一排'}，每台一个分拣器取料`,
     o.power === 'substation' ? '黄框是卫星配电站' : o.power === 'tesla' ? '黄圈是电力感应塔' : '',
@@ -339,8 +476,8 @@ export function fuelArray(mw, opts = {}) {
   ].filter(Boolean).join('；') + '。';
   return {
     str: toStr(bp), bp, width, height, units: n, gen: G.id, fuel: o.fuel, copies, need, per: unit.mw, mw: peak, rows: size.rows, m: size.m, L: size.L, maxL, mode: size.mode,
-    pitch: o.pitch, notes, legend, spray: o.spray, sprayMode: F.productive ? 'extra' : 'speed', power: o.power, station: o.station, sorter: o.sorter, cap, narrow: o.zone.ew, zone: o.zone.key,
-    feedId: o.fuel, feedPerMin: fuelPerMin, fuelPerUnit: unit.fuelPerMin, proPerMin, subs: o.power === 'substation' ? 1 : 0, towers: o.power === 'tesla' ? 1 : 0,
+    lanes: lanes.length, pitch: o.pitch, notes, legend, spray: o.spray, sprayMode: F.productive ? 'extra' : 'speed', power: o.power, station: o.station, sorter: o.sorter, cap, narrow: o.zone.ew, zone: o.zone.key,
+    feedId: o.fuel, feedPerMin: fuelPerMin, lanePerMin: g.lanes && lanes.map((_, i) => g.units.filter((u) => u.r === i).length * unit.fuelPerMin), fuelPerUnit: unit.fuelPerMin, proPerMin, subs: o.power === 'substation' ? 1 : 0, towers: o.power === 'tesla' ? 1 : 0,
     sorters: B.filter((b) => SORTER_MODEL[b.itemId]).length,
   };
 }
@@ -398,7 +535,7 @@ export function fuelModel(r) {
 
 /**
  * 燃料发电阵列的独立检查：只读蓝图字符串。
- * 带子：从物流站的口出来一节接一节；送燃料的那条只有一条；燃料对得上建筑（火电烧能烧的、聚变烧氘核燃料棒、人造恒星烧反物质 / 奇异湮灭燃料棒）。
+ * 带子：从物流站的口出来一节接一节；送燃料的只有一条，火电可以有几条（同一种燃料，每条都有发电厂从上面取；喷增产剂时照旧只有一条）；燃料对得上建筑（火电烧能烧的、聚变烧氘核燃料棒、人造恒星烧反物质 / 奇异湮灭燃料棒）。
  * 分拣器：南北向；从燃料带上取（取料那头在带子那一行、离带子那节不到半格）或从同一种发电建筑的口取，送进发电建筑的口；两头对准量过的口
  *   （南北那一维差不过 0.01 格；东西那一维是米，按 [narrow, 1] 里某个格宽对得上就算）；长度：两头不到 1.7 格算长 1（用户的火电组 1.62 格写的长 1），
  *   再长按四舍五入；取料处不重复、分拣器之间不撞。每台发电建筑都有分拣器喂、喂它的都从同一处来（燃料带或同一台），顺着喂回去能到燃料带；
@@ -406,7 +543,8 @@ export function fuelModel(r) {
  * 碰撞：建造盒两两、带子压建筑，赤道和 narrow（这一片最窄的格宽）各查一遍（同 check.js 的 checkLaunchArray）。
  * 供电：发电建筑、电力感应塔、卫星配电站都是电线杆（各自的覆盖、连接半径，两座连得上按两者连接距离大的那个），连成一张网；
  *   分拣器取料那头都在某座的覆盖里；放了塔或配电站时物流站、喷涂机、全息信标也要在覆盖里。供电设施中心距不小于 3.5 m。
- * 运力：台数 × 每台每分钟烧的燃料不超过一条带（带速 × 站出货叠几层）。
+ * 火电：都朝一个方向，从带上取料的都在带子同一边。
+ * 运力：每条带喂的那几台每分钟烧的燃料不超过它运得过来的（带速 × 站出货叠几层）。
  */
 export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
   const bp = fromStr(str.trim());
@@ -433,12 +571,14 @@ export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
   const st = stations[0];
 
   // ---------- 带子 ----------
-  const chains = checkChains(B, belts, st, err);
+  const many = G.id === 2204 && !B.some((b) => b.itemId === COATER);
+  const chains = checkChains(B, belts, st, err, many);
   const fuelChains = chains.filter((c) => FUELS[c.item]);
-  if (fuelChains.length !== 1) err(`物流站送燃料的带子 ${fuelChains.length} 条（应为 1 条）`);
+  if (many ? !fuelChains.length : fuelChains.length !== 1) err(`物流站送燃料的带子 ${fuelChains.length} 条（应为 1 条）`);
+  if (new Set(fuelChains.map((c) => c.item)).size > 1) err('几条燃料带送的不是同一种燃料');
   const fuel = fuelChains[0]?.item;
   if (fuel && !G.fuels.includes(fuel)) err(`${G.name}不烧${FUELS[fuel].name}`);
-  const fuelSet = new Set((fuelChains[0]?.list ?? []).map((b) => b.index));
+  const fuelOf = new Map(fuelChains.flatMap((c, i) => c.list.map((b) => [b.index, i]))); // 带子 → 第几条燃料带
   const at = new Map();
   for (const t of belts) {
     const k = `${P(t).x},${P(t).y},${P(t).z}`;
@@ -491,7 +631,7 @@ export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
     const e = B[s.outputObjIdx];
     if (!e || e.itemId !== G.id) { err(`分拣器 ${s.index} 没送进${G.name}`); continue; }
     if (isBelt(t)) {
-      if (!fuelSet.has(t.index)) { err(`分拣器 ${s.index} 不是从燃料带上取料`); continue; }
+      if (!fuelOf.has(t.index)) { err(`分拣器 ${s.index} 不是从燃料带上取料`); continue; }
       if (Math.abs(P(s).y - P(t).y) > 0.01 || Math.abs(P(s).x - P(t).x) > 0.5 + 1e-9) err(`分拣器 ${s.index} 取料那头不在带子 ${t.index} 上`);
     } else if (t?.itemId === G.id) {
       if (!onSlot(P(s), t, s.inputFromSlot)) err(`分拣器 ${s.index} 取料那头 (${P(s).x.toFixed(3)},${P(s).y.toFixed(3)}) 没对准${G.name} ${t.index} 的 ${s.inputFromSlot} 号口`);
@@ -515,11 +655,15 @@ export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
   // 每台：有分拣器喂、都从同一处来，顺着喂回去能到燃料带；每个分拣器运的不超过它的速度
   const spray = PRO.indexOf(chains.find((c) => PRO.includes(c.item))?.item);
   const perMinOf = fuel && G.fuels.includes(fuel) ? perUnit(G.id, fuel, Math.max(0, spray)).fuelPerMin : 0;
+  // 喂 e 的那一处：上一台的编号，或 'belt'；几个分拣器不是从同一处（同一条带）取的返回 null
   const srcOf = (e) => {
     const list = feeds.get(e.index) ?? [];
-    const from = new Set(list.map((s) => (isBelt(B[s.inputObjIdx]) ? 'belt' : s.inputObjIdx)));
-    return from.size === 1 ? [...from][0] : null;
+    const from = new Set(list.map((s) => (isBelt(B[s.inputObjIdx]) ? `带${fuelOf.get(s.inputObjIdx)}` : s.inputObjIdx)));
+    if (from.size !== 1) return null;
+    const [src] = from;
+    return typeof src === 'string' ? 'belt' : src;
   };
+  const fedBy = fuelChains.map(() => 0); // 每条燃料带喂了几台
   for (const e of gens) {
     const list = feeds.get(e.index) ?? [];
     if (!list.length) { err(`${G.name} ${e.index} 没有分拣器喂`); continue; }
@@ -528,9 +672,16 @@ export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
     let cur = e;
     for (let guard = 0; srcOf(cur) !== 'belt'; guard++) {
       const up = srcOf(cur);
-      if (up == null || guard > gens.length) { err(`${G.name} ${e.index} 顺着喂回去到不了燃料带`); break; }
+      if (up == null || guard > gens.length) { err(`${G.name} ${e.index} 顺着喂回去到不了燃料带`); cur = null; break; }
       cur = B[up];
     }
+    if (cur) fedBy[fuelOf.get(feeds.get(cur.index)[0].inputObjIdx)]++;
+  }
+  fedBy.forEach((n, i) => { if (!n) err(`第 ${i + 1} 条燃料带没有${G.name}取料`); });
+  if (G.id === 2204) {
+    if (new Set(gens.map((e) => ((Math.round(e.yaw[0]) % 360) + 360) % 360)).size > 1) err(`${G.name}朝向不一致`);
+    const side = new Set(of(isSorter).filter((s) => isBelt(B[s.inputObjIdx])).map((s) => Math.sign(P(s, 1).y - P(s).y)));
+    if (side.size > 1) err(`${G.name}有的在带子这边、有的在那边`);
   }
   if (perMinOf) {
     // 一台和它后面那几台烧的，由喂它的几个分拣器均分
@@ -601,6 +752,6 @@ export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
   }
 
   // ---------- 运力 ----------
-  checkCapacity(fuelChains[0], st, gens.length * perMinOf, err);
+  fuelChains.forEach((c, i) => checkCapacity(c, st, fedBy[i] * perMinOf, err));
   return { ok: errors.length === 0, errors, stats: { buildings: B.length, gens: gens.length, sorters: of(isSorter).length, belts: belts.length, substations: subs.length, towers: towers.length, coaters: of((b) => b.itemId === COATER).length } };
 }
