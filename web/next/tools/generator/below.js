@@ -1,6 +1,8 @@
 // 图下的接口和检查沿用旧版 fillPorts、fillNotes、fillFlatPorts。站口和库存分开列，同一种料不一定只接一个口。
 // 规划器自己的过程和来由打到控制台（dev）。用到才下，和 draw.js 一起
 import { num } from '../../lib/format.js';
+import { extraNote, shortNotes } from '../../../src/extra-note.js';
+import { SORTER } from './parts.js';
 
 const ROLE_NAMES = ['仓储', '供应', '需求'];
 const fmt = (v) => num(v, 1);
@@ -55,6 +57,14 @@ function zoneNote(d) {
 /** 排不出可行的图时按问题种类合并成几行（同旧版的 PEN） */
 const PEN = { tracks: '通道里带子太多，分拣器够不着', slots: '工厂一侧要接的物品超过分拣器位', shortfall: '有工厂取不到料', clash: '上下两行的分拣器撞在同一列', slow: '分拣器不够快', belt: '带子流量超过单条带运力', level: '高架叠不下', route: '有带子接不上', spray: '有带子留不出喷涂机的位置', power: '有工厂不在供电范围内', width: '超过宽度上限', height: '超过长度上限' };
 
+/** 出图后试跑的话（web/src/worker.js 的 yieldGuard，同旧版 flowNotes）：产不够写实际能产多少；多放了工厂的写几台、为什么 */
+function flowNotes(d) {
+  const li = shortNotes(d.flow, fmt).map((x) => ({ t: `${x.name}实际约产 ${x.got}/分，要的是 ${x.rate}。`, err: true }));
+  const extra = d.feasible ? extraNote(d.extra, (id) => SORTER[id]) : '';
+  if (extra) li.push({ t: extra });
+  return li;
+}
+
 /**
  * 「检查」：li [{ t 一句话, err 要改的（红）, ok 通过 }]，dev 是控制台里看的细节。flat：无带蓝图不报（DSQ 的槽位写法、隔空连带子是无带流本来的样子），
  * li 是 null，这一栏藏起来（同旧版）
@@ -73,8 +83,8 @@ export function notesOf(d, { flat = false } = {}) {
     else li.push({ t: '图中 A~D 是四个氢循环（各接物流站一个出站口）；三角指向分馏塔的产物口。原图的高架有两种高度（0.5 和 1 层），分在 L2、L3 查看。' });
     return { li, dev };
   }
-  if (check.ok && d.feasible) li.push({ t: '检查通过。', ok: true });
-  if (d.sorterFit) li.push({ t: `为分摊分拣器负荷，多放了 ${d.sorterFit.reduce((s, f) => s + f.to - f.from, 0)} 台工厂。` });
+  if (check.ok && d.feasible && d.flow?.ok !== false) li.push({ t: '检查通过。', ok: true });
+  li.push(...flowNotes(d));
   dev.push(...(check.warnings ?? []));
   const kinds = new Map();
   for (const p of d.penalties ?? []) {
@@ -100,7 +110,7 @@ export function notesOf(d, { flat = false } = {}) {
   const tech = [m.lifted && '直上直下的垂直传送带', m.steep && '一格升一层的陡坡'].filter(Boolean);
   const unlock = tech.length && !m.noLift ? '需解锁「超级磁场发生器」' : '';
   if (unlock) li.push({ t: `用到${tech.join('和')}，前期没解锁「超级磁场发生器」时建不了。` });
-  if (!m.power) li.push({ t: '没放供电，贴好后自己补。' });
+  if (d.metrics && !m.power) li.push({ t: '没放供电，贴好后自己补。' }); // 跨线图没有 metrics，供电两块里都有
   li.push(...zoneNote(d));
   const ad = d.addons;
   if (ad?.spray) {

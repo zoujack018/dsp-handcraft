@@ -135,6 +135,7 @@ function splitFrom(input, { calc, units, real, area, total }, k, line) {
   const rest = { ...input };
   delete rest.target;
   delete rest.rate;
+  delete rest.spare; // 下面的目标取自整条线的流量，已经多排过了
   const eq = latZone('equator').ew;
   const zoneOf = (part) => (input.zone && line[part].ew >= eq && latZone(input.zone).ew < eq ? { zone: 'equator' } : null);
   const block = (inside, part) => {

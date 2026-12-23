@@ -2,6 +2,7 @@
 //! 这里没有就是默认。不认识的键报「不跑」（[`FinishError::Unsupported`]），JS 那头照 JS 跑。
 use super::addons::Names;
 use super::ground::GroundTax;
+use super::path::Tidy;
 use super::reroute::RerouteOpts;
 use crate::power::PowerOpts;
 use model::conv::{Cx, FromV, GroupTable, Rd};
@@ -82,7 +83,11 @@ pub struct FinishCtx {
     pub spray_plan: u32,
     /// 一条增产剂带每分钟最多运几个（带子运力 × 站出货叠几层），定串法、就近接都不超；没有就不管
     pub spray_cap: f64,
+    /// 喷涂机和增产剂带要不要走得整齐（path.rs 的 Tidy；JS 不认，照旧只比谁短）
+    pub spray_tidy: Tidy,
     pub hold_holes: Option<f64>,
+    /// 2300 格以下的图，接站另换几种先后各做一遍、留最好的（JS 那份不做；0 只接一遍）
+    pub attach_tries: u32,
     pub piler_room: bool,
     pub avoid_stations: Vec<AvoidStation>,
     pub west_items: Vec<RealItem>,
@@ -212,7 +217,12 @@ impl FinishCtx {
             attach_coat: r.flag("attachCoat")?,
             spray_plan: r.get("sprayPlan")?.unwrap_or(0.0) as u32,
             spray_cap: r.get("sprayCap")?.unwrap_or(f64::INFINITY),
+            spray_tidy: match r.flag("sprayTidy")? {
+                true => Tidy::ON,
+                false => Tidy::OFF,
+            },
             hold_holes: r.get("holdHoles")?,
+            attach_tries: r.get("attachTries")?.unwrap_or(0.0) as u32,
             piler_room: r.get("pilerRoom")?.unwrap_or(true),
             avoid_stations: r.get("avoidStations")?.unwrap_or_default(),
             west_items: r.get("westItems")?.unwrap_or_default(),
@@ -277,6 +287,8 @@ impl FinishTask {
         let cx = Cx::default();
         let groups =
             Vec::<Group>::from_v(need("groups")?, &cx).map_err(|e| bad(format!("groups{e}")))?;
+        let body = |g: &Group| g.count * g.body_width * g.body_height;
+        ctx.spray_tidy = ctx.spray_tidy.sized(groups.iter().map(body).sum());
         let ids = group_ids(groups.len());
         let table: &dyn GroupTable = &ids;
         let layout = Layout::from_v(need("layout")?, &Cx::with_groups(table))

@@ -1166,7 +1166,7 @@ function renderPhone() {
   const goal = P.phoneGoal(st, nameOf);
   const p = runPct(), pct = Math.round(p * 100), words = ui.run && p == null ? P.runWords(ui.run.improve) : null;
   const sheet = ui.run ? words?.label ?? `生成中 ${pct}%`
-    : L === 'done' ? (ui.flat ? '看图解' : ui.unlock ? '看条件' : '检查通过')
+    : L === 'done' ? (ui.res?.flow?.ok === false ? '产量不够' : ui.flat ? '看图解' : ui.unlock ? '看条件' : '检查通过')
     : L === 'error' ? '不能用'
     : !st.targets.length ? P.EMPTY : graphFailed() ? P.LOAD_ERROR : !fc ? P.PREPARE : '还没画';
   const big = P.tooBig(fc, direct());

@@ -32,10 +32,11 @@ use seats::{Coat, Seat};
 pub use ctx::{group_ids, groups_graph, AttachTry, FinishCtx, FinishError, FinishTask};
 
 use crate::power::{power_type, PowerOpts};
+use data::rules::coater::belt_hits_coater;
 use data::{power_cells, ItemId, SPRAY_LEVELS};
 use model::golden::Value;
 use model::graph::RowSide;
-use model::layout::{Delivery, Layout, Leg, Penalty, PenaltyKind, PowerReserve, Site};
+use model::layout::{Cell, Delivery, Layout, Leg, Penalty, PenaltyKind, PowerReserve, Site};
 use model::options::{PowerKind, StationSlots, StationType};
 use model::Graph;
 
@@ -104,13 +105,14 @@ type Attached = (Layout, Vec<Seat>);
 
 /// 接站（station.place === 'edge'）：依次试带预留塔位、不带、留着头顶的（index.js 的 finishOne 里那一段）。
 /// Err(()) 是要驱动另派「不带预留」的那份活。coat：接过来的线上替喷涂机留位置（seats.rs），一起交出留在哪；
-/// only：只做驱动拆出来的那一次
+/// only：只做驱动拆出来的那一次；shuffle：换个先后接（AttachOpts）
 fn attach(
     graph: &Graph,
     from: &Layout,
     ctx: &FinishCtx,
     coat: Option<Coat>,
     only: Option<AttachTry>,
+    shuffle: u64,
 ) -> Result<Option<Attached>, ()> {
     let st = ctx.station.as_ref().expect("接站要有 station");
     let slots = stations::Slots {
@@ -137,6 +139,7 @@ fn attach(
         split: false,
         keep: 0,
         coat,
+        shuffle,
     };
     let po = power_opts(ctx);
     let sites = |from: &Layout| -> PowerSites {
@@ -293,8 +296,66 @@ pub fn hold_power(graph: &Graph, l: &mut Layout, power: PowerKind, po: &PowerOpt
     }
 }
 
-/// finishOne：一个搜索候选走完全部后处理
+/// 多大的图才换先后（格）：再大的省不出地，一遍后处理又贵
+const TRY_AREA: f64 = 2300.0;
+
+/// 有没有带子贴着喷涂机头顶过（独立检查的 beltHitsCoater，网页会当排坏了）
+fn over_coater(l: &Layout) -> bool {
+    let coaters = l.coaters.as_deref().unwrap_or(&[]);
+    if coaters.is_empty() {
+        return false;
+    }
+    let hit = |c: &Cell| {
+        coaters
+            .iter()
+            .any(|q| q.x == c[0] && q.y == c[1] && belt_hits_coater(c[2] - q.z))
+    };
+    let lines = l.pro_lines.as_deref().unwrap_or(&[]);
+    lines.iter().any(|p| p.cells.iter().any(hit))
+        || l.chains.iter().any(|ch| {
+            let t = l.chain_tiles(ch);
+            std::iter::once(&t.main).chain(&t.extra).flatten().any(hit)
+        })
+}
+
+/// finishOne：一个搜索候选走完全部后处理。ctx.attach_tries 不是 0 时，2300 格以下的图接站另换这么多种先后各做一遍，
+/// 留最终代价最小的能用的；带子贴着喷涂机头顶过的排在后面。要整齐时隔一遍不管整齐地接（finish_once）
 pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
+    let mut best = finish_once(graph, cand, ctx, 0);
+    if ctx.attach_tries == 0 || !ctx.station.as_ref().is_some_and(|s| s.edge) {
+        return best;
+    }
+    let area = match &best {
+        // 带预留的接不上：驱动另有不带预留的那份活，换先后在那份里做
+        FinishOut::AttachRetry => return best,
+        FinishOut::None => cand.area,
+        FinishOut::Done(f) => f.layout.area,
+    };
+    if area >= TRY_AREA {
+        return best;
+    }
+    let rank = |f: &FinishOut| match f {
+        FinishOut::Done(f) => {
+            let class = match f.layout.feasible {
+                true => over_coater(&f.layout) as u8,
+                false => 2,
+            };
+            (class, f.layout.final_cost.unwrap_or(f64::INFINITY))
+        }
+        _ => (3, f64::INFINITY),
+    };
+    let mut have = rank(&best);
+    for i in 1..=ctx.attach_tries as u64 {
+        let got = finish_once(graph, cand, ctx, i);
+        let now = rank(&got);
+        if now < have {
+            (best, have) = (got, now);
+        }
+    }
+    best
+}
+
+fn finish_once(graph: &Graph, cand: &Layout, ctx: &FinishCtx, shuffle: u64) -> FinishOut {
     let mut l = cand.clone();
     let edge = ctx.station.as_ref().is_some_and(|s| s.edge);
     if let Some(s) = ctx.station.as_ref().filter(|s| !s.edge) {
@@ -305,6 +366,11 @@ pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
     ends::trim_segment_ends(graph, &mut l);
     let mut seats = Vec::new();
     if edge {
+        // 换先后的几遍里隔一遍不管整齐：非要并排，小图有时得多占一两成的地，两样都接出来，最后连占地带整齐一起比
+        let tidy = match shuffle > 0 && shuffle % 2 == 0 {
+            true => path::Tidy::OFF,
+            false => ctx.spray_tidy,
+        };
         // 先要求每条要喷的站线都留得出喷涂机的位置，留不出来再照原来的接
         let coat = (ctx.attach_coat
             && ctx.spray > 0
@@ -314,11 +380,12 @@ pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
             items: &ctx.spray_items,
             to: &ctx.spray_to,
             ew: ctx.coater_ew,
+            tidy,
         })
         .filter(|c| seats::wanted(&l, c));
-        let mut got = attach(graph, &l, ctx, coat, ctx.attach_try);
+        let mut got = attach(graph, &l, ctx, coat, ctx.attach_try, shuffle);
         if coat.is_some() && matches!(got, Ok(None)) {
-            got = attach(graph, &l, ctx, None, None);
+            got = attach(graph, &l, ctx, None, None, shuffle);
         }
         (l, seats) = match got {
             Err(()) => return FinishOut::AttachRetry,
@@ -374,16 +441,33 @@ pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
             inside: false,
             plan: ctx.spray_plan,
             line_cap: ctx.spray_cap,
+            tidy: ctx.spray_tidy,
+            pins: &[],
             names: &ctx.names,
+        };
+        let pins = match ctx.spray_tidy.lone > 0.0 {
+            true => seats::rows(&l, &seats),
+            false => Vec::new(),
         };
         // 接了站的喷涂图：增产剂带先不许绕到图外面，全喷上了就用它；有喷不上的再放开从头放（跨线的块照旧）
         let try_within = ctx.spray > 0 && !l.stations.is_empty() && ctx.west_items.is_empty();
-        let within = try_within.then(|| {
+        let within = |pins: &[Cell]| {
             let mut l = l.clone();
-            addons::add_addons(graph, &mut l, &addons::AddonOpts { inside: true, ..o });
-            l
-        });
-        match within.filter(|l| l.spray_missed == Some(0.0) && l.stack_short.is_none()) {
+            let o = addons::AddonOpts {
+                inside: true,
+                pins,
+                ..o
+            };
+            addons::add_addons(graph, &mut l, &o);
+            Some(l).filter(|l| l.spray_missed == Some(0.0) && l.stack_short.is_none())
+        };
+        // 并排留好的先照留的放，喷不全再随便挑
+        let got = match (try_within, pins.is_empty()) {
+            (false, _) => None,
+            (true, true) => within(&[]),
+            (true, false) => within(&pins).or_else(|| within(&[])),
+        };
+        match got {
             Some(w) => l = w,
             None => addons::add_addons(graph, &mut l, &o),
         }
@@ -406,6 +490,9 @@ pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
         true => other + OVERLOAD * l.area,
         false => other,
     };
+    if ctx.spray_tidy.pick > 0.0 {
+        l.spray_mess = Some(ctx.spray_tidy.pick * addons::mess(&l, &ctx.spray_tidy));
+    }
     let pre = ctx.keep_pre.then(|| (l.clone(), other));
     finish_tail(graph, &mut l, ctx, other);
     FinishOut::Done(Box::new(Finished { layout: l, pre }))
@@ -508,7 +595,7 @@ pub fn finish_tail(graph: &Graph, l: &mut Layout, ctx: &FinishCtx, other: f64) {
     } else {
         space::space_stats(graph, l)
     });
-    l.final_cost = Some(l.area + l.belts + other);
+    l.final_cost = Some(l.area + l.belts + other + l.spray_mess.unwrap_or(0.0));
 }
 
 /// looseRows({ ...L, graph: { rowSide } }, L.origin?.y ?? 0) 有没有（route.js）：排紧的行离分割线的距离还对不对

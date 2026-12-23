@@ -1001,6 +1001,7 @@ impl Scored {
             addon_notes: None,
             spray_missed: None,
             stack_short: None,
+            spray_mess: None,
             reroute: None,
             power: None,
             origin: None,

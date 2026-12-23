@@ -345,6 +345,7 @@ fn attach_opts<'a>(
         avoid,
         west,
         coat: None,
+        shuffle: 0,
     }
 }
 
@@ -461,6 +462,8 @@ fn added() {
             inside: yes("inside").unwrap_or(false),
             plan: 0,
             line_cap: f64::INFINITY,
+            tidy: plan::finish::path::Tidy::OFF,
+            pins: &[],
             names: &all,
         };
         addons::add_addons(&c.graph, l, &o);

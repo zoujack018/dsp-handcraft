@@ -154,7 +154,10 @@ const ATTACH_KEEP = 3;
  *        attachCoat（接边缘站又喷增产剂时 true：接过来的线上替喷涂机留位置，见 rust/crates/plan/src/finish/seats.rs。只有 Rust 版做，JS 照旧不管；
  *        route 选项同名，写 false 不留；跨线的块不留）,
  *        sprayPlan（接站又喷增产剂时：增产剂带先定串法再铺，最多铺几回取最短，SPRAY_PLAN。也只有 Rust 版做；route 选项同名，写 0 照旧就近接；跨线的块不做）,
+ *        sprayTidy（接站又喷增产剂时 true：几条原料出站就并排喷，接站、放喷涂机、铺增产剂带、最终代价都算上整不整齐，见 rust/crates/plan/src/finish/path.rs 的 Tidy。只有 Rust 版做；
+ *        route 选项同名，写 false 照旧；跨线的块不做）,
  *        sprayCap（同 sprayPlan 一起给：一条增产剂带每分钟最多运几个，带子运力 × 站出货叠几层，超了另开一条）,
+ *        attachTries（接边缘站时：不到 2300 格的图，接站另换几种先后各做一遍、留最终代价最小的，ATTACH_TRIES。也只有 Rust 版做；route 选项同名，写 0 只接一遍；跨线的块不做）,
  *        attachHeur（true 时接站的寻路换成看得见障碍的启发值，attachStations 的 heur；route 选项同名，默认关）,
  *        pilerRoom（写 false 时集装机放不下不挪头顶的高架，plan/addons.js 的 pilerRoom；route 选项同名，不写是挪） }
  */
@@ -287,6 +290,8 @@ function powerRoom(L, power, po, maxLevel) {
 
 /** 接站的增产剂带先定串法再铺，一张最多铺几回（ctx.sprayPlan，rust/crates/plan/src/finish/coaters/plan.rs；routeOptions.sprayPlan 能改，0 是照旧就近接） */
 const SPRAY_PLAN = 12;
+/** 小图接站另换几种先后（ctx.attachTries，rust/crates/plan/src/finish/mod.rs 的 finish_one；routeOptions.attachTries 能改，0 是只接一遍） */
+const ATTACH_TRIES = 4;
 
 /** 搜索代价里除了面积和带数以外的部分（finishOne 的 other）：L 是后处理之前的候选布局，aw 是这一段的面积权重 */
 function searchOther(L, aw) {
@@ -302,7 +307,7 @@ function reuseFinish(cand, e, cost, other) {
   if (!e) return null;
   const layout = { ...e.layout, cost };
   if (layout.addonNotes) layout.addonNotes = [...layout.addonNotes];
-  layout.finalCost = layout.area + layout.belts + other;
+  layout.finalCost = layout.area + layout.belts + other + (layout.sprayMess ?? 0);
   if (!e.pre) return { ...cand, layout };
   return { ...cand, layout, pre: { layout: { ...e.pre.layout, cost }, other } };
 }
@@ -1137,6 +1142,10 @@ function* planFrame(calc, options) {
   const power = options.power && options.power !== 'none' ? options.power : null;
   const powerOptions = powerOptionsOf(calc, options.powerOptions);
   if (power) Object.assign(routeOptions, { power, powerOptions });
+  // 接站又喷的图要整齐（只有 Rust 版做，写 false 照旧）：几条原料出站就并排喷；接站、放喷涂机、铺增产剂带、挑图都算上
+  // 离站多远、高几层、拐几个弯。跨线的块照旧
+  if (calc.spray && station?.place === 'edge' && !routeOptions.westItems?.length && routeOptions.sprayTidy !== false) routeOptions.sprayTidy = true;
+  else delete routeOptions.sprayTidy;
   if (options.powerHoles) routeOptions.powerHoles = true; // 卫星配电站在行里挖空位（route.js，标准档、细档开）
   if (options.holdHoles != null && routeOptions.holdHoles == null) routeOptions.holdHoles = options.holdHoles; // 估的站位让供电（route.js 的 holdHoles，细档 2；routeOptions 里写明的为准）
   if (options.groundTax && routeOptions.groundTax == null) routeOptions.groundTax = true; // 高架落地加变层税（ground.js，细档开；routeOptions 里写明的为准）
@@ -1231,7 +1240,7 @@ function* planFrame(calc, options) {
   // 即使没有额外增叠，高纬的工厂和站旁也要按实际格宽给喷涂机留位置。
   const coaterEw = calc.zone && (calc.sideLabSplit || (calc.zone === 'high' && calc.spray)) ? latZone(calc.zone).ew : null;
   const carving = () => options.carve === true && (options.orient ?? 'h') === 'h' && station?.place !== 'side' && !routeOptions.avoidStations?.length && !routeOptions.westItems?.length;
-  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ ...(options.economy ? { economy: true } : null), ...(graph.rowSide ? { rowSide: graph.rowSide } : null), ...(carving() ? { carve: true } : null), ...(coaterEw ? { coaterEw } : null), station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(calc.spray && station?.place === 'edge' && routeOptions.attachCoat !== false && !routeOptions.westItems?.length ? { attachCoat: true } : {}), ...(calc.spray && station && !routeOptions.westItems?.length && (routeOptions.sprayPlan ?? SPRAY_PLAN) > 0 ? { sprayPlan: routeOptions.sprayPlan ?? SPRAY_PLAN, sprayCap: BELT_SPEED[routeOptions.belt ?? ROUTE_DEFAULTS.belt] * 60 * Math.max(1, station.stack) } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
+  const ctx = (aw = routeOptions.areaWeight ?? 1) => ({ ...(options.economy ? { economy: true } : null), ...(graph.rowSide ? { rowSide: graph.rowSide } : null), ...(carving() ? { carve: true } : null), ...(coaterEw ? { coaterEw } : null), station: station && { ...station }, power, powerOptions, maxWidth: routeOptions.maxWidth, maxHeight: routeOptions.maxHeight, noGrounding: !!options.noGrounding, ground: groundOptions(routeOptions), aw, spray: calc.spray ? calc.spray.level : 0, sprayItems: calc.spray?.items ?? null, sprayTo: calc.spray?.to ?? null, pile: !!options.pile, sprayRate: calc.spray?.rate ?? 0, stackCap: stackCapOf(routeOptions), ...sorterStackCtx(routeOptions), ...rerouteCtx(routeOptions), ...(routeOptions.attachKeep != null ? { attachKeep: routeOptions.attachKeep } : {}), ...(routeOptions.attachHeur === true ? { attachHeur: true } : {}), ...(calc.spray && station?.place === 'edge' && routeOptions.attachCoat !== false && !routeOptions.westItems?.length ? { attachCoat: true } : {}), ...(calc.spray && station && !routeOptions.westItems?.length && (routeOptions.sprayPlan ?? SPRAY_PLAN) > 0 ? { sprayPlan: routeOptions.sprayPlan ?? SPRAY_PLAN, sprayCap: BELT_SPEED[routeOptions.belt ?? ROUTE_DEFAULTS.belt] * 60 * Math.max(1, station.stack) } : {}), ...(station?.place === 'edge' && !routeOptions.westItems?.length && (routeOptions.attachTries ?? ATTACH_TRIES) > 0 ? { attachTries: routeOptions.attachTries ?? ATTACH_TRIES } : {}), ...(routeOptions.sprayTidy === true ? { sprayTidy: true } : {}), ...(routeOptions.holdHoles != null ? { holdHoles: routeOptions.holdHoles } : {}), ...(routeOptions.pilerRoom === false ? { pilerRoom: false } : {}), ...(routeOptions.avoidStations ? { avoidStations: routeOptions.avoidStations } : {}), ...(routeOptions.westItems?.length ? { westItems: routeOptions.westItems } : {}) });
 
   const allocations = new Map();
   const pool = (res, ro = routeOptions, refine = true) => {
@@ -1676,6 +1685,7 @@ function* planFrame(calc, options) {
   const sideSearch = function* () {
     fallback = true;
     station.place = 'side';
+    delete routeOptions.sprayTidy;
     routeOptions.station = { type: station.type, stack: station.stack, slots: station.slots && { ...station.slots, cap: stationSlots(station.type) } };
     delete routeOptions.externalStack;
     delete routeOptions.stationHoles;

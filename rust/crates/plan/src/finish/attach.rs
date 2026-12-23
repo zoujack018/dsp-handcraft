@@ -4,7 +4,7 @@ use super::cells::{k2, k3, xy_of, HashMap, HashSet};
 use super::coords::{crop_to_content, translate_layout};
 use super::path::{
     dir_index, obstacles, port_dir, port_stub, straight_floor, with_finder, Ask, Finder, Grid,
-    Heur, Obstacles, Route, ATTACH_BUDGET, DIRS, POCKET,
+    Heur, Mate, Obstacles, Route, Tidy, ATTACH_BUDGET, CLIMB, DIRS, POCKET, TURN,
 };
 use super::seats::{first_tap, Clash, Ride, Rider, Seat};
 use super::stations::{station_slots, AttachOpts, Stuck};
@@ -298,6 +298,21 @@ fn around([x, y, z]: [i32; 3]) -> [[i32; 3]; 6] {
     ]
 }
 
+/// 喷涂机并排放在站的哪一侧：几台、用哪几个口。每个口往外直着走 4 格，喷涂机骑在口外第二格
+#[derive(Clone, Debug)]
+struct Yard {
+    n: usize,
+    slots: Vec<u32>,
+}
+
+/// 站口 slot 往外直着的 4 格、朝哪边
+fn lane(s: [i32; 2], slot: u32) -> ([[i32; 3]; 4], u8) {
+    let q = &STATION_PORTS[slot as usize];
+    let d = dir_index(q.nx, q.ny).expect("站口朝四个方向之一");
+    let ([x, y, _], [dx, dy]) = (out_cell(s, slot), DIRS[d as usize]);
+    ([0, 1, 2, 3].map(|i| [x + i * dx, y + i * dy, 0]), d)
+}
+
 /// 选中的一条接线
 struct Wire {
     port: usize,
@@ -321,6 +336,8 @@ struct Best {
     /// 对带子集合的增删：是不是删、哪格
     ops: Vec<(bool, i64)>,
     pro: Option<u32>,
+    /// 有几台并排
+    row: bool,
 }
 
 /// 外框：宽、高（从第 0 格算），左边、下边空着没用上的列数、行数
@@ -387,6 +404,8 @@ struct Attach<'a> {
     /// 替喷涂机留的位置（o.coat）；高纬度会碰上工厂、站的地方
     seats: Vec<Seat>,
     clash: Option<Clash>,
+    /// 留好的那些骑在哪格、朝哪边：后接的能和它们并排
+    mates: Vec<Mate>,
 }
 
 /// 一个口：自己那截高架（接上以后让出来）、能接的地方
@@ -412,6 +431,14 @@ struct Plug {
 }
 
 impl Plug {
+    /// 这条线上要替喷涂机留位置
+    fn coated(&self) -> bool {
+        !self.spray && self.taps[0].is_some()
+    }
+    /// 不管从哪头进料都要留
+    fn rides(&self) -> bool {
+        self.coated() && (self.tail.is_none() || self.taps[1].is_some())
+    }
     /// 用哪一列当段头：段尾离站横向更近就用段尾
     fn flips(&self, x: i32) -> bool {
         self.tail
@@ -434,11 +461,21 @@ impl Plug {
             None => lb,
         }
     }
-    /// 同 floor，但绕开这一组开始时就有的障碍，准得多。mine：这一组接的时候可能让出来的格。一个站口都接不出去是无穷大
-    fn reach(&self, g: &Grid, heur: &mut Heur, s: [i32; 2], mine: &HashSet<usize>) -> f64 {
+    /// 同 floor，但绕开这一组开始时就有的障碍，准得多。mine：这一组接的时候可能让出来的格。一个站口都接不出去是无穷大。
+    /// only：只用这几个口
+    fn reach(
+        &self,
+        g: &Grid,
+        heur: &mut Heur,
+        s: [i32; 2],
+        mine: &HashSet<usize>,
+        only: Option<&[u32]>,
+    ) -> f64 {
         let own = self.own.len() as f64;
         let mut lb = f64::INFINITY;
-        for slot in usable(g, s, &[true; PORTS], Some(mine)) {
+        let mut slots = usable(g, s, &[true; PORTS], Some(mine));
+        slots.retain(|n| only.is_none_or(|q| q.contains(n)));
+        for slot in slots {
             let q = &STATION_PORTS[slot as usize];
             let dir = dir_index(q.nx, q.ny).expect("站口朝四个方向之一");
             let mut to = |x: i32, y: i32| heur.floor(g, out_cell(s, slot), dir, [x, y, 0]);
@@ -598,6 +635,7 @@ fn run(
         })
         .collect();
     let clash = o.coat.and_then(|c| Clash::new(graph, &l, &c, o.kind));
+    let shuffle = o.shuffle;
     let mut a = Attach {
         graph,
         o,
@@ -609,13 +647,14 @@ fn run(
         frame,
         seats: Vec::new(),
         clash,
+        mates: Vec::new(),
     };
     a.keep_heads(&groups);
     let mut wired: Option<HashSet<i64>> = fail.is_some().then(HashSet::default);
     if a.walled_in(&groups, &reserve) {
         return (None, pro_kept);
     }
-    let at: Vec<Site> = est
+    let mut at: Vec<Site> = est
         .unwrap_or(&[])
         .iter()
         .map(|q| Site {
@@ -623,6 +662,13 @@ fn run(
             y: q.y + dy,
         })
         .collect();
+    if shuffle != 0 && shuffle % 2 == 0 && !split_pro {
+        // 照估的站位接时，估的那几个跟着一起换
+        if at.len() == groups.len() {
+            mix(&mut at, shuffle);
+        }
+        mix(&mut groups, shuffle);
+    }
     let mut gi = 0;
     while gi < groups.len() {
         let group = groups[gi].clone();
@@ -672,6 +718,17 @@ fn run(
     l.station_mode = Some("edge".to_string());
     crop_to_content(graph, &mut l);
     (Some((l, a.seats)), pro_kept)
+}
+
+/// 按种子打乱（xorshift）
+fn mix<T>(v: &mut [T], seed: u64) {
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    for i in (1..v.len()).rev() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        v.swap(i, ((x >> 16) % (i as u64 + 1)) as usize);
+    }
 }
 
 /// 这一组站位怎么挑
@@ -982,7 +1039,7 @@ impl Attach<'_> {
         let asks: Vec<Plug> = ports.iter().map(|&p| self.ask(&g, p)).collect();
         let mut heur = self.o.heur.then(|| {
             let own: Vec<usize> = asks.iter().flat_map(|a| a.ignore.clone()).collect();
-            Heur::new(&g, &own)
+            Heur::new(&g, &own, self.o.coat.map_or(CLIMB, |c| c.tidy.climb))
         });
         // 先试下限最小的站位，早点有一个好的，别的多半不用接就知道比不过。没有启发值时照原来的先后、用直线距离的下限
         let grow = |s| (self.frame.with_station(s).area() - self.frame.area()) * 2.0;
@@ -990,7 +1047,7 @@ impl Attach<'_> {
             Some(heur) => {
                 let mine: HashSet<usize> = asks.iter().flat_map(|a| a.ignore.clone()).collect();
                 let all = sites.iter().enumerate().map(|(i, &s)| {
-                    let lb: Vec<f64> = asks.iter().map(|a| a.reach(&g, heur, s, &mine)).collect();
+                    let lb: Vec<f64> = asks.iter().map(|a| a.reach(&g, heur, s, &mine, None)).collect();
                     let sum = grow(s) + lb.iter().sum::<f64>();
                     (i, s, lb, sum)
                 });
@@ -1010,28 +1067,97 @@ impl Attach<'_> {
             if !pro && best.as_ref().is_some_and(|(_, b)| b.pro.is_some()) {
                 break;
             }
-            for (i, s, floors, _) in &tries {
+            for (i, s, floors, sum) in &tries {
                 // 得分一样时算排在前面的那个站位
                 let limit = best.as_ref().map(|(j, b)| match i < j {
                     true => b.score.next_up(),
                     false => b.score,
                 });
-                let got = self.try_site(
-                    finder,
-                    &mut g,
-                    heur.as_mut(),
-                    &asks,
-                    floors,
-                    *s,
-                    pro,
-                    limit,
-                );
-                if let Some(b) = got {
-                    best = Some((*i, b));
+                // 连下限都比不过的不用看能不能并排
+                if limit.is_some_and(|m| *sum >= m + 1e-6) {
+                    continue;
+                }
+                let mut limit = limit;
+                for (yard, floors) in self.yards(finder, &g, heur.as_mut(), &asks, *s, floors) {
+                    // 有能并排的了，别处不并排的不用再试
+                    if yard.is_none() && best.as_ref().is_some_and(|(_, b)| b.row) {
+                        break;
+                    }
+                    let row = yard.is_some();
+                    let got = self.try_site(
+                        finder,
+                        &mut g,
+                        heur.as_mut(),
+                        &asks,
+                        &floors,
+                        *s,
+                        pro,
+                        limit,
+                        yard.as_ref(),
+                    );
+                    if let Some(mut b) = got {
+                        b.row = row;
+                        limit = Some(b.score);
+                        best = Some((*i, b));
+                    }
                 }
             }
         }
         best.map(|(_, b)| b)
+    }
+    /// 站位 s 上哪几侧的口前面放得下两台以上并排的喷涂机：要喷的头几条都从那一侧出来，几侧各试一遍，都不行才不指定哪一侧。
+    /// 各带每个口接线得分的下限
+    fn yards(
+        &self,
+        finder: &mut Finder,
+        g: &Grid,
+        heur: Option<&mut Heur>,
+        asks: &[Plug],
+        s: [i32; 2],
+        floors: &[f64],
+    ) -> Vec<(Option<Yard>, Vec<f64>)> {
+        let mut out = Vec::new();
+        let tidy = self.o.coat.map_or(Tidy::OFF, |c| c.tidy);
+        let mut near: Vec<usize> = (0..asks.len()).filter(|&i| asks[i].coated()).collect();
+        if tidy.lone > 0.0 && near.len() > 1 {
+            near.sort_by_key(|&i| asks[i].dist(s));
+            let mine: Vec<usize> = asks.iter().flat_map(|a| a.ignore.clone()).collect();
+            let stations = self.l.stations.iter().map(|q| [q.x, q.y]);
+            let stations: Vec<[f64; 2]> = stations.chain([s.map(f64::from)]).collect();
+            let mut open = |slot: &u32| {
+                let (c, d) = lane(s, *slot);
+                let clear = c.iter().all(|&[x, y, _]| {
+                    g.inside(x, y, 0) && {
+                        let i = g.at(x, y, 0);
+                        !g.solid[i] && !g.ground[i] && (!g.belts[i] || mine.contains(&i))
+                    }
+                });
+                clear
+                    && finder.sits(g, &mine, c[1], d, &self.mates)
+                    && !(self.clash.as_ref()).is_some_and(|q| q.hits(c[1], d, &stations))
+            };
+            for side in 0..4 {
+                let slots: Vec<u32> = (side * 3..side * 3 + 3).filter(&mut open).collect();
+                let n = slots.len().min(near.len());
+                if n > 1 {
+                    out.push((Some(Yard { n, slots }), floors.to_vec()));
+                }
+            }
+            if let Some(heur) = heur {
+                let mine: HashSet<usize> = mine.into_iter().collect();
+                for (y, lb) in &mut out {
+                    let y = y.as_ref().expect("都指定了哪一侧");
+                    for &i in &near[..y.n] {
+                        lb[i] = lb[i].max(asks[i].reach(g, heur, s, &mine, Some(&y.slots)));
+                    }
+                }
+                let sum = |lb: &[f64]| lb.iter().sum::<f64>();
+                out.retain(|q| sum(&q.1) < f64::INFINITY);
+                out.sort_by(|a, b| sum(&a.1).total_cmp(&sum(&b.1)));
+            }
+        }
+        out.push((None, floors.to_vec()));
+        out
     }
     /// 在站位 s 上把这一组都接一遍。得分低于 limit 才返回。floors：每个口接线得分的下限
     #[allow(clippy::too_many_arguments)]
@@ -1045,6 +1171,7 @@ impl Attach<'_> {
         s: [i32; 2],
         pro: bool,
         limit: Option<f64>,
+        yard: Option<&Yard>,
     ) -> Option<Best> {
         let area = self.frame.area();
         let frame = self.frame.with_station(s);
@@ -1054,6 +1181,22 @@ impl Attach<'_> {
         }
         let mut order: Vec<(&Plug, f64)> = asks.iter().zip(floors.iter().copied()).collect();
         order.sort_by_key(|(a, _)| a.dist(s));
+        if self.o.shuffle != 0 {
+            let at = (s[0] as u64) << 40 | (s[1] as u64) << 20;
+            mix(&mut order, self.o.shuffle ^ at);
+        }
+        if yard.is_some() {
+            // 要喷的先接，最近的三条都从这一侧出来
+            order.sort_by_key(|(a, _)| !a.coated());
+        }
+        // 不并排、也没有能并排的：最先接的那条喷涂机一定落单
+        let lone = self.o.coat.map_or(0.0, |c| c.tidy.lone);
+        if lone > 0.0 && yard.is_none() && self.mates.is_empty() {
+            let first = order.iter_mut().find(|(a, _)| a.coated());
+            if let Some((_, lb)) = first.filter(|(a, _)| a.rides()) {
+                *lb += lone;
+            }
+        }
         // rest[k]：第 k 个口及以后还没接的口的得分下限之和
         let mut rest = vec![0.0; order.len() + 1];
         if let Some(m) = limit {
@@ -1073,12 +1216,19 @@ impl Attach<'_> {
             }
         }
         let got = self.wire_all(
-            finder, g, heur, &mut undo, &order, s, pro, floor, &rest, limit,
+            finder, g, heur, &mut undo, &order, s, pro, floor, &rest, limit, yard,
         );
         let pro_slot = got.as_ref().filter(|_| pro).and_then(|t| {
             let mut v = usable(g, s, &t.free, None);
             v.retain(|&n| opens(g, s, n));
-            v.sort_by_key(|&n| is_guessed_port(n));
+            // 从哪个口出来离并排的那几台最近
+            let row = |n: u32| {
+                let [x, y, _] = out_cell(s, n);
+                let near = t.wires.iter().filter_map(|w| w.seat);
+                let near = near.map(|q| (q.mid[0] - x).abs() + (q.mid[1] - y).abs());
+                yard.and(near.min()).unwrap_or(0)
+            };
+            v.sort_by_key(|&n| (is_guessed_port(n), row(n)));
             v.first().copied()
         });
         undo.back(g, 0);
@@ -1107,6 +1257,7 @@ impl Attach<'_> {
             score,
             ops,
             pro: pro_slot,
+            row: false,
         })
     }
     /// 一个口一个口接。有一个接不上、或者注定选不上，就 None
@@ -1123,6 +1274,7 @@ impl Attach<'_> {
         floor: f64,
         rest: &[f64],
         limit: Option<f64>,
+        yard: Option<&Yard>,
     ) -> Option<Trial> {
         let mut t = Trial {
             wires: Vec::new(),
@@ -1130,16 +1282,36 @@ impl Attach<'_> {
             ops: Vec::new(),
             free: [true; PORTS],
         };
+        let tidy = self.o.coat.map_or(Tidy::OFF, |c| c.tidy);
+        let mut mates = self.mates.clone();
+        // 几台并排的那几条直路先都占着，谁也别从别人的路上过
+        let mut lanes: Vec<(u32, usize, bool)> = Vec::new();
+        for &slot in yard.iter().flat_map(|y| &y.slots) {
+            for c in lane(s, slot).0 {
+                let i = g.at(c[0], c[1], 0);
+                lanes.push((slot, i, g.belts[i]));
+                undo.belt(g, i, true);
+            }
+        }
         for (k, a) in order.iter().enumerate() {
             if let Some(m) = limit {
                 if floor + t.cost >= m || floor + t.cost + rest[k] >= m + 1e-6 {
                     return None;
                 }
             }
+            if yard.is_some_and(|y| k == y.n) {
+                // 并排的接完了，没用上的那条直路让出来
+                for (slot, i, was) in lanes.drain(..) {
+                    if t.free[slot as usize] {
+                        undo.belt(g, i, was);
+                    }
+                }
+            }
             // 还能用的站口比没接的口少：一定接不上
             let need = order.len() - k;
             if usable(g, s, &t.free, None).len() < need {
-                let pass = order[k..].iter().flat_map(|a| a.ignore.clone()).collect();
+                let own = order[k..].iter().flat_map(|a| a.ignore.clone());
+                let pass = own.chain(lanes.iter().map(|q| q.1)).collect();
                 if usable(g, s, &t.free, Some(&pass)).len() < need {
                     return None;
                 }
@@ -1156,7 +1328,12 @@ impl Attach<'_> {
                 &t.free,
                 lim,
                 later,
+                &mates,
+                yard.filter(|y| k < y.n && a.coated()),
             )?;
+            if tidy != Tidy::OFF {
+                mates.extend(w.seat.map(|q| (q.mid, q.dir)));
+            }
             t.free[w.slot as usize] = false;
             if w.direct {
                 for &c in &a.own {
@@ -1198,6 +1375,8 @@ impl Attach<'_> {
         free: &Free,
         need: f64,
         later: Option<&[&Plug]>,
+        mates: &[Mate],
+        yard: Option<&Yard>,
     ) -> Option<Wire> {
         let own = a.own.len() as f64;
         let mut chosen: Option<Wire> = None;
@@ -1222,13 +1401,15 @@ impl Attach<'_> {
                     tap,
                     clash: self.clash.as_ref(),
                     stations: st.chain([s.map(f64::from)]).collect(),
+                    mates,
+                    tidy: self.o.coat.map_or(Tidy::OFF, |c| c.tidy),
                 }
             });
             let px = if flip { target[0] } else { a.at[0] };
             let mut slots: Vec<u32> = STATION_PORTS
                 .iter()
                 .map(|q| q.slot)
-                .filter(|&n| free[n as usize])
+                .filter(|&n| free[n as usize] && yard.is_none_or(|y| y.slots.contains(&n)))
                 .collect();
             slots.sort_by_key(|&n| {
                 let [x, y, _] = out_cell(s, n);
@@ -1243,10 +1424,12 @@ impl Attach<'_> {
                         g.belts[i] && !a.ignore.contains(&i)
                     }
                 });
-                let start = stub[2];
-                if shut {
+                if shut && yard.is_none() {
                     continue;
                 }
+                // 并排的：口外 4 格直路已经定了，从第 4 格接着找
+                let row = yard.map(|_| lane(s, slot));
+                let start = row.map_or(stub[2], |(c, _)| c[3]);
                 let i = g.at(start[0], start[1], 0);
                 if g.solid[i] || g.ground[i] {
                     continue;
@@ -1254,6 +1437,11 @@ impl Attach<'_> {
                 let q = &STATION_PORTS[slot as usize];
                 let far = |t: [i32; 2]| ((start[0] - t[0]).abs() + (start[1] - t[1]).abs()) as f64;
                 let lim = chosen.as_ref().map_or(need, |c| c.cost);
+                // 没有能并排的：一定要付落单的钱
+                let sure = match (yard, &rider) {
+                    (None, Some(r)) if mates.is_empty() => r.tidy.lone,
+                    _ => 0.0,
+                };
                 // 直接接不上时还能退回原来的出入口格
                 let back = !flip && target != a.at && rider.is_none();
                 let ask = Ask {
@@ -1262,9 +1450,12 @@ impl Attach<'_> {
                     start_dir: dir_index(q.nx, q.ny).expect("站口朝四个方向之一"),
                     end_dir: target_dir,
                     ignore: &a.ignore,
-                    cut: (lim - 2.0).max(far(target) + 0.02),
+                    cut: (lim - 2.0 - sure).max(far(target) + 0.02),
                     pre: chosen.is_some(),
                     budget: ATTACH_BUDGET,
+                    climb: self.o.coat.map_or(CLIMB, |c| c.tidy.climb),
+                    turn: TURN,
+                    lean: self.o.coat.map_or(1.0, |c| c.tidy.lean),
                 };
                 let fall = Ask {
                     end: [a.at[0], a.at[1], 0],
@@ -1274,6 +1465,15 @@ impl Attach<'_> {
                     ..ask
                 };
                 let (first, seat) = match &rider {
+                    Some(_) if row.is_some() => {
+                        let (c, dir) = row.expect("刚看过");
+                        let ride = Ride {
+                            mid: c[1],
+                            dir,
+                            k: 3,
+                        };
+                        (finder.find(g, heur.as_deref_mut(), &ask), Some(ride))
+                    }
                     Some(r) => r.find(finder, g, heur.as_deref_mut(), &ask),
                     None if a.spray => (Route::None, None),
                     None => (finder.find(g, heur.as_deref_mut(), &ask), None),
@@ -1307,6 +1507,7 @@ impl Attach<'_> {
                     continue;
                 };
                 let mut cells = vec![stub[0], stub[1]];
+                cells.extend(row.iter().flat_map(|(c, _)| &c[..3]));
                 cells.extend(&path[..path.len() - 1]);
                 if let Some(later) = later {
                     let mark = undo.0.len();
@@ -1317,6 +1518,9 @@ impl Attach<'_> {
                     let mut left = *free;
                     left[slot as usize] = false;
                     let own = a.own.iter().filter_map(|&k| g.key3(k));
+                    let lanes = yard.iter().flat_map(|y| &y.slots).filter(|&&n| n != slot);
+                    let lanes = lanes.flat_map(|&n| lane(s, n).0);
+                    let own = own.chain(lanes.map(|c| g.at(c[0], c[1], 0)));
                     let pass = own
                         .chain(later.iter().flat_map(|a| a.ignore.iter().copied()))
                         .collect();
@@ -1326,7 +1530,12 @@ impl Attach<'_> {
                         continue;
                     }
                 }
-                let score = cost + 2.0 + if direct { 0.0 } else { own };
+                let lone = match (yard, &rider, &seat) {
+                    (None, Some(r), Some(q)) => r.tidy.alone(q.mid, q.dir, mates),
+                    _ => 0.0,
+                };
+                let lane = if row.is_some() { 3.0 } else { 0.0 };
+                let score = cost + 2.0 + lone + lane + if direct { 0.0 } else { own };
                 if score < lim {
                     chosen = Some(Wire {
                         port: a.port,
@@ -1340,7 +1549,7 @@ impl Attach<'_> {
                     });
                 }
                 // 已经是地面最短路，不用再试更远的口
-                if cost <= far(if direct { target } else { a.at }) + 0.01 {
+                if lone == 0.0 && cost <= far(if direct { target } else { a.at }) + 0.01 {
                     break;
                 }
             }
@@ -1419,6 +1628,9 @@ impl Attach<'_> {
             }
             if let Some(q) = r.seat {
                 self.seats.push(Seat { leg: li, k: q.k });
+                if self.o.coat.is_some_and(|c| c.tidy != Tidy::OFF) {
+                    self.mates.push((q.mid, q.dir));
+                }
                 self.fit.extend(q.holds().map(|c| [c[0], c[1]]));
             }
         }

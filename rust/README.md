@@ -40,6 +40,9 @@ cargo clippy --release --workspace --all-targets
 - `crates/model`：布局数据的结构（graph、搜索状态、route 选项、布局 L），和 JS 导出的标准答案互转。
 - `crates/golden`：读 JS 导出的标准答案、逐字比、报差在哪。
 - `crates/plan`：规划器，一个 JS 文件对一个模块，进度见下表。
+- `crates/flow`：出图后试跑产量：一帧一帧跑一张蓝图的带子、分拣器、工厂、喷涂机、集装机，量成品一分钟出多少。只有 Rust 这一份，没有 JS 退路；
+  网络由 `src/emit/flow-net.js` 从蓝图读，怎么跑、够不够由 `src/plan/flow-check.js` 定。`tests/belt.rs` 拿逐个往前挪的朴素写法对，
+  整张图拿用户进游戏看过监测器的七张对（`test/flow-check.test.js`）。规则照游戏的行为自己写，不抄反编译代码（规矩 8）。
 - `crates/wasm`：给网页和 Node 的 wasm 入口（下面「wasm 入口」）。
 - JS 那头的导出脚本在 `tools/rust/`：`cjson.mjs` 标准 JSON（格式见 `crates/golden/FORMAT.md`），`dump-route.mjs` 导 route() 的整份结果，`dump-data.mjs` 导游戏数据，`capture-lib.mjs` 按函数边界抓真实调用（拷一份 src、在副本里给函数包一层，记调用前后的参数、返回值和回调的先后；`loadRouteCases()` 读 route() 那份的排法，抓到的调用和 route() 标准答案同一批输入）。
 
@@ -116,6 +119,7 @@ cd rust && cargo test --release --workspace
 2026/12/22（ABI 9）后处理认 ctx.attachCoat：接站时替喷涂机留位置（`finish/seats.rs`），JS 收到照旧做，所以两边对拍要去掉这个键。
 2026/12/22（ABI 10）后处理认 ctx.sprayPlan：接站的增产剂带先定串法再铺（`finish/coaters/plan.rs`），数字是最多铺几回，没有或 0 照旧就近接。也只有 Rust 做，对拍去掉。
 2026/12/22（ABI 11）后处理认 ctx.sprayCap：一条增产剂带每分钟最多运几个，定串法、就近接、顺路接都不超，超了另开一条；站口不够、分开就喷不全的照旧接，代价多算两成面积。和 sprayPlan 一起给，没有就不管。
+2026/12/23（ABI 13）后处理认 ctx.attachTries：不到 2300 格的图接站另换几种先后各做一遍，留最终代价最小的能用的，带子贴着喷涂机头顶过的排在后面（`finish/mod.rs` 的 `finish_one`）。也只有 Rust 做，对拍去掉。
 重走自己记的用时（`layout.reroute` 的 mapMs 这些）Rust 都写 0，布局里键的先后和 JS 不一样，别的逐位一样。
 跨线 15 题（12 线程，同机交替跑）图全部一样，合计 146.8 → 119.4 秒，每题都快，中位快 24%。
 新旧桥和 wasm 必须一起更新。跨线对照测试在 `test/rust-engine.test.js`，完整网页测速工具在 `tools/rust/web-cross.mjs`。
@@ -151,7 +155,7 @@ earlySorters 'auto' 在 Rust 里定成不提前（`route.rs` 的 `AUTO_EARLY` �
   改了下一次生成、继续优化起换（`web/src/worker.js` 的 engineApply：开着的帮手线程也换；wasm 还在下载、编译时那一次照 JS 排、记成退回「loading」，不等它，左栏写「加载中…」）；不在 `site.rs` 名单里的网址不显示这一项（`engine.js` 的 `engineSiteAllowed`，
   `test/rust-engine.test.js` 拿 `site.rs` 对），wasm 取不到或 60 秒没编好时这一项关掉、灰掉、写一行原因；Node：`DSP_ENGINE=rust`
   （`DSP_ENGINE_WASM` 换文件）；考卷比两份代码时另做一份把默认值改成 'rust' 的代码树，别设 `DSP_ENGINE`（两份都会被它改）。
-- 交给 wasm 的：搜索和后处理，帮手线程的 search、cands、finish、reroute 活，就地执行的 optimize 和后处理（`src/plan/tasks.js` 的 runTask、`index.js` 的 runRequest）；
+- 交给 wasm 的：出图后试跑（flow，关着 Rust 就不试跑），搜索和后处理，帮手线程的 search、cands、finish、reroute 活，就地执行的 optimize 和后处理（`src/plan/tasks.js` 的 runTask、`index.js` 的 runRequest）；
   驱动、主线程的 mergeRounds 照旧 JS。桥是 `src/plan/rust-engine.js`：图每个线程送一次，进出是 cjson 那套标准 JSON，
   结果解码成和 JS 一模一样的对象（`$group`、`$tight` 换回这个线程的组对象和它排紧的那套几何）；每个线程记账（活数、退回、扩内存、wasm 和转 JSON 的时间），
   页面上 `await dspEngineStats()`、Node 里 `{ kind: 'engineStats' }` 的活看。

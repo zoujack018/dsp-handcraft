@@ -13,6 +13,7 @@ name = "dsp_engine"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+flow = { path = "../flow" }
 golden = { path = "../golden" }
 model = { path = "../model" }
 plan = { path = "../plan" }

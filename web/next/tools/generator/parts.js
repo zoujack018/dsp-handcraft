@@ -116,7 +116,8 @@ export function statsDone(res, size, unlock) {
   const issues = (res.check?.errors?.length ?? 0) + (res.penalties?.length ?? 0) + (res.validate?.errors?.length ?? 0);
   const flat = res.text != null && res.blueprint == null;
   const ok = res.feasible !== false && res.check?.ok !== false;
-  const last = flat ? ['建造步骤', '看图解', '', 'howto']
+  const last = ok && res.flow?.ok === false ? ['检查', '产量不够', '', 'to-check'] // 出图后试跑产不够
+    : flat ? ['建造步骤', '看图解', '', 'howto']
     : ok && unlock ? ['布局检查', html`通过<small class="gn-conditions">看条件</small>`, '', 'to-check']
     : ['检查', ok ? '通过' : `${issues || ''} 处要看`, '', 'to-check'];
   const space = res.metrics?.space?.space;

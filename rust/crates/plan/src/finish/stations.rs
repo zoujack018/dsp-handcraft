@@ -1,7 +1,7 @@
 //! 物流站（src/plan/stations.js）：接站的选项、给供电让位（clearStubs）、翘曲器格（storeWarpers）。接站本身在 attach.rs，寻路在 path.rs。
 use super::cells::{k2, k3, HashSet};
 use super::coords::{crop_to_content, translate_layout};
-use super::path::{dir_index, obstacles, port_dir, with_finder, Ask, Grid, Route};
+use super::path::{dir_index, obstacles, port_dir, with_finder, Ask, Grid, Route, CLIMB, TURN};
 use super::seats::{holds, Coat, Seat};
 use crate::shared::{gap_end, zone_ew};
 use data::rules::power::in_disk_band;
@@ -47,6 +47,8 @@ pub struct AttachOpts<'a> {
     pub west: &'a [RealItem],
     /// 哪些带要喷：接过来的线上替喷涂机留位置（ctx.attachCoat）。None 照旧不管
     pub coat: Option<Coat<'a>>,
+    /// 换个先后接：0 照旧（近的先接）；别的按它打乱一座站里各口的先后，双数再把几座站的先后也打乱
+    pub shuffle: u64,
 }
 
 /// 接不上时往里记（attachStations 的 fail）
@@ -186,6 +188,9 @@ pub fn clear_stubs(
             cut: f64::INFINITY,
             pre: false,
             budget: usize::MAX,
+            climb: CLIMB,
+            turn: TURN,
+            lean: 1.0,
         };
         let Route::Path { cells: path, .. } = with_finder(|f| f.find(&g, None, &ask)) else {
             return Some(Cleared::Failed(i as u32));

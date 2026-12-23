@@ -2,7 +2,7 @@
 //! 快满了就放一台自动集装机；要放的那格头顶有高架时，把头顶那几截抬高或绕开再放。
 use super::addons::{stack_chain, AddonOpts, Env};
 use super::cells::{k2, k3, HashMap, HashSet};
-use super::path::{dir_index, obstacles, with_finder, Ask, Grid, Obstacles, Route, PATH_BUDGET};
+use super::path::{dir_index, obstacles, with_finder, Ask, Grid, Obstacles, Route, CLIMB, PATH_BUDGET, TURN};
 use super::stations::{body_cells, disk_ring};
 use crate::piling::{pile_once, slots_of, take_items, Cargo, STACK_AT};
 use crate::shared::zone_ew;
@@ -556,6 +556,9 @@ impl Room {
             cut: cost_of(&v, a, b) + ROOM_EXTRA,
             pre: false,
             budget: PATH_BUDGET,
+            climb: CLIMB,
+            turn: TURN,
+            lean: 1.0,
         };
         let Route::Path { cells, .. } = with_finder(|f| f.find(&self.g, None, &ask)) else {
             return false;

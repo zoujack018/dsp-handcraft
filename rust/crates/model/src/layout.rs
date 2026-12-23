@@ -1004,6 +1004,8 @@ record! {
         spray_missed: Option<f64> = opt "sprayMissed",
         /// 集装机放不下时的说明
         stack_short: Option<String> = opt "stackShort",
+        /// 喷涂机和增产剂带不整齐，最终代价多算多少（ctx.sprayTidy）
+        spray_mess: Option<f64> = opt "sprayMess",
         reroute: Option<RerouteStats> = opt "reroute",
         power: Option<Power> = opt "power",
         /// 布局坐标加上它是出蓝图的坐标（往左、往下加了地）

@@ -13,7 +13,7 @@ import { buildGraph } from './graph.js';
 import { searchRounds, evalCands, exactKey } from './place.js';
 import { finishOne, rerouteTail, planLine } from './index.js';
 import { snapWork, workSince } from './work.js';
-import { rustTask, rustFinish, skipRust, engineStats, engineMode } from './rust-engine.js';
+import { rustTask, rustFinish, rustFlow, skipRust, engineStats, engineMode } from './rust-engine.js';
 
 const RUST_KINDS = ['search', 'cands', 'finish', 'reroute'];
 
@@ -62,6 +62,7 @@ function jsTask(task) {
     delete out.graph;
     return out;
   }
+  if (task.kind === 'flow') return rustFlow(task) ?? null; // 只有 Rust 一份：跑不了就不量
   if (task.kind === 'engineStats') return engineStats();
   throw new Error(`未知任务 ${task.kind}`);
 }

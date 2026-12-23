@@ -1,8 +1,17 @@
 // 英文词典（补遗）：照着页面走一遍时补的，盖在别的几份上面。键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是英文。
 export default {
   '「{0}」的分拣器运力不足，建议试用{1}。': 'The sorters for {0} cannot keep up. Try {1}.',
-  '已增加工厂分摊分拣器负荷，实际台数以出图为准。': 'Extra factories share the sorter load. The final count may vary.',
-  '为分摊分拣器负荷，多放了 {0} 台工厂。': 'Added {0} factories to share the sorter load.',
+  // 多放了几台工厂（extra-note.js）
+  '分拣器送得慢，会多放 {0} 台工厂。换{1}可以少放。': 'These sorters are slow, so the plan adds extra factories: {0}. With {1} it needs fewer.',
+  '分拣器送得慢，会多放 {0} 台工厂。': 'These sorters are slow, so the plan adds extra factories: {0}.',
+  '分拣器送得慢，多放了 {0} 台工厂。换{1}可以少放。': 'These sorters are slow, so extra factories were added: {0}. With {1} it needs fewer.',
+  '分拣器送得慢，多放了 {0} 台工厂。': 'These sorters are slow, so extra factories were added: {0}.',
+  // 出图后试跑，产不够就再排（worker.js 的 yieldGuard）
+  '{0}实际约产 {1}/分，要的是 {2}。': '{0} really makes about {1}/min, not {2}.',
+  '为了产够，多放了 {0} 台工厂。': 'Extra factories added to reach the rate: {0}.',
+  '产量不够': 'Below target',
+  '产量不够，换一张再排': 'Falls short of the rate, trying another layout',
+  '产量不够，多留点余量再排': 'Falls short of the rate, laying out again with more margin',
   '留 {0}% 余量要 {1} 个，现在只能送 {2} 个。': 'With {0}% headroom that is {1}, but they can only move {2}.',
   '已用最高档。请降低产量，或把这道工序拆到另一张蓝图。': 'Already using the fastest sorters. Lower the rate or move this step to another blueprint.',
   '{0} 的「{1}」每台需 {2}/分，预留 {3}% 后需 {4}/分。{5} 根 {6} 格长的分拣器合计 {7}/分。': 'Each factory making {0} needs {2} {1}/min, or {4}/min with {3}% headroom. {5} sorters spanning {6} cells can move {7}/min in total.',

@@ -44,7 +44,10 @@ use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptio
 /// 7：估站位按站型隔开、不压喷涂机空当旁边（`plan::holes`），旧的 wasm 估得不一样，不能再用
 /// 8：多了后处理的活（finish、reroute，`plan::finish`）。9：后处理认 ctx.attachCoat（接站时替喷涂机留位置，`plan::finish::seats`）
 /// 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺，`plan::finish::coaters::plan`）；11：ctx.sprayCap（一条增产剂带最多运几个）
-pub const ABI: u32 = 11;
+/// 12：多了出图后试跑产量的活（flow，`flow::run`），不用送图
+/// 13：后处理认 ctx.attachTries（小图接站多换几种先后，`plan::finish::finish_one`）
+/// 14：后处理认 ctx.sprayTidy（喷涂机靠着站并排放、增产剂带少拐弯少抬高，`plan::finish::path::Tidy`）
+pub const ABI: u32 = 14;
 
 /// 一个实例的账（dsp_stats 报给 JS）
 #[derive(Clone, Debug, Default)]
@@ -159,6 +162,27 @@ fn snapshot_text(graph: &Graph, x: &Snapshot, last: &mut Option<(u32, (usize, u6
     golden::to_text(&Value::Obj(m))
 }
 
+/// 一次试跑：{ net, order } → { rates, share }（crates/flow）
+fn flow_text(task: &Value) -> Result<String, RunError> {
+    let part = |k: &str| {
+        task.get(k)
+            .ok_or_else(|| RunError::Failed(format!("缺 {k}")))
+    };
+    let net = flow::Net::from_v(part("net")?).map_err(RunError::Failed)?;
+    let order = flow::Order::from_v(part("order")?).map_err(RunError::Failed)?;
+    let a = flow::run(&net, &order);
+    let out = [
+        (
+            "rates",
+            Value::Arr(a.rates.into_iter().map(Value::Num).collect()),
+        ),
+        ("share", Value::Num(a.share)),
+    ];
+    Ok(golden::to_text(&Value::Obj(
+        out.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+    )))
+}
+
 /// 一份后处理的活（JS 的 finishOne、rerouteTail）：finish 交回 { layout, pre?: { layout, other } }、{ attachRetry: true } 或 null，reroute 交回布局
 fn finish_text(task: &Value) -> Result<String, RunError> {
     let (graph, task) = FinishTask::from_value(task).map_err(|e| match e {
@@ -267,6 +291,14 @@ impl Engine {
             let t1 = host::perf_ms();
             self.stats.parse_ms += t1 - t0;
             let out = finish_text(&task);
+            self.stats.run_ms += host::perf_ms() - t1;
+            return out;
+        }
+        // 出图后跑一遍看产量够不够（crates/flow）
+        if kind == Some("flow") {
+            let t1 = host::perf_ms();
+            self.stats.parse_ms += t1 - t0;
+            let out = flow_text(&task);
             self.stats.run_ms += host::perf_ms() - t1;
             return out;
         }

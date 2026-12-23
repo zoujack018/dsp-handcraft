@@ -38,8 +38,10 @@ const EPS = 1e-9;
  * @param {boolean} [o.zoneCap] false：图高、图宽不封在那区的纬度带里（网页左栏的两档，gamedata.js 的 freeZone），写进返回值给 plan/index.js
  * @param {'south'|'north'} [o.rowSide] 跨 46.8° 线的图里这一块在线的哪一侧：每一行的纬度是定的，格子够宽的行把工厂排紧（gamedata.js 的 rowTight）。原样放进返回值
  * @param {boolean} [o.rowTower] 同时用电力感应塔：排紧的行给塔留缝（plan/typeset.js 的 gapOn）。有 rowSide 时原样放进返回值（帮手线程照返回值重建生产图）
+ * @param {number} [o.spare=1] 整条线按要的产量的多少倍排（1.05 是多排 5%）：台数、流量、用料都按多的算，target、rate、targets、label 还是要的数。
+ *   试跑产不够时用（网页 worker.js 的 yieldGuard）
  */
-export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, labSorter = null, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayOf = null, latitude = 'high', zone = null, zoneCap = true, rowSide = null, rowTower = false }) {
+export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, labSorter = null, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayOf = null, latitude = 'high', zone = null, zoneCap = true, rowSide = null, rowTower = false, spare = 1 }) {
   const goals = (targets?.length ? targets : [{ target, rate }]).map((t) => ({ item: item(t.target), rate: Number(t.rate) }));
   const targetItem = goals[0].item;
   const extIds = new Set(raw.map((n) => item(n).id));
@@ -80,7 +82,7 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
   for (const g of goals) visit(g.item.id);
 
   const demand = new Map();
-  for (const g of goals) demand.set(g.item.id, (demand.get(g.item.id) || 0) + g.rate);
+  for (const g of goals) demand.set(g.item.id, (demand.get(g.item.id) || 0) + g.rate * spare);
   const eff = SPRAY_LEVELS[spray] ?? null;
   // 每道配方喷不喷、用哪种：逐道的（sprayOf）优先，没列的照 sprayMode；配方不吃增产剂（proliferator 为 0）或没有原料就不喷。
   // （数据里 proliferator & 2 能增产、& 1 能加速：反物质质能储存、X 射线裂解这类只能加速；选的那种不支持就换另一种，和量产计算器 sprayOf 一致）
@@ -98,7 +100,7 @@ export function calculate({ target, rate, targets, smelter = 2302, assembler = 2
   const units = [];
   const rawSupply = [];
   const byproducts = [];
-  const flows = goals.map((g) => ({ itemId: g.item.id, from: null, to: 'OUT', rate: g.rate }));
+  const flows = goals.map((g) => ({ itemId: g.item.id, from: null, to: 'OUT', rate: g.rate * spare }));
   // 同一道多产物配方被几种物品同时选中（石墨烯、氢都选了石墨烯（高效）；精炼油当目标、氢也要用时的等离子精炼）：只开一组工厂，
   // 台数按缺得最多的那种算，这几种产物都直接供产线（unit.shared），多出来的跟着自己那条带一起送出（flow.extra）。
   // 轮到其中最后一种时几种的需求都齐了（后序倒过来走，用它们的都在前面），这组在那时开；配方的原料是它们共同的下游，排在更后面

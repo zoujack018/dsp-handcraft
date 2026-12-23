@@ -3,7 +3,7 @@
 use super::cells::{k2, HashMap, HashSet};
 use super::coords::translate_layout;
 use super::lat::{solid_of, station_clash, LatProbe, Solid, StationClash};
-use super::path::dir_index;
+use super::path::{abreast, dir_index, Mate, Tidy};
 use super::power::ROW_RAD;
 use super::{coaters, pilers};
 use crate::power::{Ew, PowerOpts};
@@ -14,7 +14,7 @@ use model::chain::ChainTiles;
 use model::golden::Value;
 use model::graph::Graph;
 use model::ids::{ItemKey, RealItem};
-use model::layout::{Cell, Layout, LegKind, Part, Piler, Side};
+use model::layout::{Cell, Layout, LegKind, Part, Piler, Side, Station};
 
 /// addAddons 的选项
 #[derive(Clone, Copy)]
@@ -40,6 +40,10 @@ pub struct AddonOpts<'a> {
     pub plan: u32,
     /// 一条增产剂带每分钟最多运几个（没有上限是 ∞）
     pub line_cap: f64,
+    /// 喷涂机、增产剂带走得整不整齐
+    pub tidy: Tidy,
+    /// 接站时并排留好的几台骑在哪格
+    pub pins: &'a [Cell],
     /// 说明里物品的叫法
     pub names: &'a Names,
 }
@@ -392,4 +396,43 @@ fn crop(graph: &Graph, l: &mut Layout) {
     translate_layout(l, -x0, -y0);
     l.width = x1 - x0 + 1.0;
     l.height = y1 - y0 + 1.0;
+}
+
+/// 第 chain 条链上的东西是不是从站里（或者图外）送来的，不是图里做出来的
+pub(super) fn from_outside(l: &Layout, chain: usize) -> bool {
+    let first = l.chains[chain].parts.first();
+    matches!(first, Some(Part::Leg(i)) if matches!(l.legs[*i as usize].kind, LegKind::In(_)))
+}
+
+/// 喷涂机和增产剂带有多不整齐：原料的离最近的站几格、有没有并排的、带子高架几格、拐几个弯，照 [`Tidy`] 各项算
+pub fn mess(l: &Layout, t: &Tidy) -> f64 {
+    let coaters = l.coaters.as_deref().unwrap_or(&[]);
+    let mates: Vec<Mate> = coaters
+        .iter()
+        .filter_map(|c| {
+            let d = dir_index(c.x - c.ix, c.y - c.iy)?;
+            Some(([c.x as i32, c.y as i32, c.z as i32], d))
+        })
+        .collect();
+    let mut sum = 0.0;
+    for (i, &m) in mates.iter().enumerate() {
+        let [x, y, z] = m.0.map(f64::from);
+        let far = |s: &Station| ((s.x - x).abs().max((s.y - y).abs()) - 5.0).max(0.0);
+        let near = l.stations.iter().map(far).fold(f64::INFINITY, f64::min);
+        if near.is_finite() && from_outside(l, coaters[i].chain as usize) {
+            sum += t.near * near;
+        }
+        sum += t.tall * z;
+        let row = (0..mates.len()).any(|j| j != i && abreast(mates[j], m));
+        if !row {
+            sum += t.lone;
+        }
+    }
+    for q in l.pro_lines.as_deref().unwrap_or(&[]) {
+        sum += q.cells.iter().map(|c| c[2] * t.climb).sum::<f64>();
+        let flat = q.cells.windows(2).filter(|w| w[0][2] == w[1][2]);
+        let dirs: Vec<_> = flat.map(|w| [w[1][0] - w[0][0], w[1][1] - w[0][1]]).collect();
+        sum += dirs.windows(2).filter(|w| w[0] != w[1]).count() as f64 * t.turn;
+    }
+    sum
 }

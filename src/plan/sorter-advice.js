@@ -6,11 +6,15 @@ import { SORTER_SPEED } from '../rules/sorter.js';
  */
 export const fasterSorter = (current, hint) => Object.keys(SORTER_SPEED).find(id => Number(id) > Math.max(Number(current), Number(hint ?? 0) - 1)) ?? null;
 
+const SPREAD_OK = new Set(['slow', 'tracks', 'aspect']); // 轨道多跟着不够快来，长宽比是软的
+
 /**
- * 最高档还不够快的图值不值得给不够的组各加一台、再排一遍（calculate.js 的 spreadSorterLoad）。救不回来的不让玩家白等：
+ * 分拣器还不够快的图值不值得给不够的组各加一台、再排一遍（calculate.js 的 spreadSorterLoad）。救不回来的不让玩家白等：
  * 加一台以后按眼前的根数、距离还差两倍以上的；不够快的组超过四分之一的（整张排不下，加了只会更挤）。小线组数少，三组以内都试
+ * 图上还有接不上、缺料、撞列、缺电的，加台数救不了，只多等一倍（12/23 量的：33 次重排成了 26 次，成的都只有不够快这一种）。集装那档照 12/14 定的，不看这条
  */
-export const worthSpreading = (advice, groups) => advice.gap <= 2 && advice.units.length <= Math.max(3, groups / 4);
+export const worthSpreading = (advice, groups, kinds = []) => advice.gap <= 2 && advice.units.length <= Math.max(3, groups / 4)
+  && (advice.current === '2014' || kinds.every((k) => SPREAD_OK.has(k)));
 
 // 「不够快」写清每台要多少、现在这几根送得了多少。只在选定布局后算一次，JS 和 Rust 共用。
 // 按每块第一台的实际根数和距离算，需求取未四舍五入的生产图。

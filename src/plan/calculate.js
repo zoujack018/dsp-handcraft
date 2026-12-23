@@ -8,7 +8,7 @@ import { DEFAULTS } from './route.js';
 const EPS = 1e-9;
 
 // 上下各三槽的工厂。先试最有利的轨距和并排根数，仍不够才分摊给更多机器。
-// 只改台数，保留配方、产量、用料和分拣器档位。较低档仅给预告建议。
+// 只改台数，保留配方、产量、用料和分拣器档位。四档都这样做（用户 12/23），不是最高档的另记一句建议换哪档（sorterHint）。
 function fitSorters(calc, u, f, r, speed) {
   if (Object.keys(f.slots?.top ?? {}).length !== 3 || Object.keys(f.slots?.bottom ?? {}).length !== 3) return;
   if (r.inputs.length + r.outputs.length > 6 || !Number.isSafeInteger(u.count) || u.count < 1) return;
@@ -20,7 +20,6 @@ function fitSorters(calc, u, f, r, speed) {
   if (speed !== SORTER_SPEED[2014]) {
     const tier = Object.keys(SORTER_SPEED).find(id => canFeed(loads(u.count), SORTER_SPEED[id])) ?? '2014'; // 单台哪档都喂不过来的也建议最高档：换过去会自动多放几台
     if (Number(tier) > Number(calc.sorterHint?.tier ?? 0)) calc.sorterHint = { item: u.item, tier };
-    return;
   }
   // 每种物品单根伸三格也够时一定可行，作为二分的上界。
   let lo = u.count;
@@ -72,8 +71,8 @@ export function calculateLine(input) {
   return calc;
 }
 
-/** 实际轨距比预估远时，给运力不足的组加一台。已分摊的组和相邻工厂会争近轨，连同直接相接、单根伸两格不够的组一起试。 */
-export function spreadSorterLoad(calc, slow) {
+/** 实际轨距比预估远时，给运力不足的组加一台。已分摊的组和相邻工厂会争近轨，连同直接相接、单根伸两格不够的组一起试。tier 是现在用的那档 */
+export function spreadSorterLoad(calc, slow, tier = '2014') {
   const failed = new Set(slow);
   const fitted = new Set(calc.sorterFit?.map(f => f.unit));
   const adjacent = new Set();
@@ -86,7 +85,7 @@ export function spreadSorterLoad(calc, slow) {
   const units = calc.units.map(u => {
     if (u.stacks != null) return u;
     if (!failed.has(u.id) && !(adjacent.has(u.id) && calc.flows.some(f =>
-      (f.from === u.id || f.to === u.id) && f.rate * DEFAULTS.headroom > u.count * SORTER_SPEED[2014][2]))) return u;
+      (f.from === u.id || f.to === u.id) && f.rate * DEFAULTS.headroom > u.count * SORTER_SPEED[tier][2]))) return u;
     sorterFit.push({ unit: u.id, item: u.item, from: u.count, to: u.count + 1 });
     return { ...u, count: u.count + 1 };
   });

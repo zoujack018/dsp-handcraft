@@ -1,10 +1,10 @@
 //! 喷涂机和增产剂带（src/plan/addons.js 的 addAddons 里 eff 那一大段）。每条要喷的带先列出能骑喷涂机的位置，
 //! 再从站的空口（或者图的左右边缘）铺增产剂带，在取料格头顶一层横穿过去。
-use super::addons::{straight, AddonOpts, Env};
+use super::addons::{from_outside, straight, AddonOpts, Env};
 use super::cells::{k2, k3, HashMap, HashSet};
 use super::lat::LatProbe;
 use super::path::{
-    dir_index, obstacles, port_stub, with_finder, Ask, Grid, Heur, Obstacles, Route,
+    dir_index, obstacles, port_stub, with_finder, Ask, Grid, Heur, Obstacles, Route, Tidy, TURN,
 };
 use super::pilers::{reserve_power, MAX_Z};
 use super::stations::{body_cells, station_slots};
@@ -96,6 +96,8 @@ impl Seat {
 #[derive(Clone)]
 struct Want {
     chain: usize,
+    /// 从站里（或者图外）送来的，不是图里做出来的
+    raw: bool,
     item: ItemKey,
     rate: f64,
     seats: Vec<Seat>,
@@ -261,6 +263,7 @@ pub(super) fn spray(
         used_new: Vec::new(),
         held: Vec::new(),
         heur: None,
+        tidy: o.tidy,
     };
     let served = if stationed {
         p.from_stations(o.plan, !o.inside)
@@ -490,6 +493,10 @@ fn find_wants(
             missed.push(env.names.of(item));
             continue;
         }
+        // 接站时和旁边的并排留好的，就骑在那里
+        if let Some(s) = seats.iter().find(|s| o.pins.contains(&[s.x, s.y, s.z])) {
+            seats = vec![s.clone()];
+        }
         // 过喷涂机的料：最终那几组取的，加上接着送去成品出口的
         let mut rate = 0.0;
         for p in &l.chains[ci].parts {
@@ -512,6 +519,7 @@ fn find_wants(
         }
         wants.push(Want {
             chain: ci,
+            raw: from_outside(l, ci),
             item,
             rate: rate / eff.sprays,
             seats,
@@ -608,6 +616,7 @@ struct Pave<'a> {
     held: Vec<Cell>,
     /// 开工前的障碍算出来的下限（先定串法才用）
     heur: Option<Heur>,
+    tidy: Tidy,
 }
 
 impl Pave<'_> {
@@ -653,6 +662,13 @@ impl Pave<'_> {
     fn inside(&self, c: Cell) -> bool {
         self.at([c[0], c[1], 0.0]).is_some()
     }
+    /// 喷涂机骑在这里多付多少（plan.rs 的单位）：每高一层；原料的再加离最近的站身每远一格，口外第二格最近，不付
+    fn fee(&self, x: f64, y: f64, z: f64, raw: bool) -> i32 {
+        let far = |s: &Station| ((s.x - x).abs() - 3.0).max(0.0) + ((s.y - y).abs() - 3.0).max(0.0);
+        let d = self.l.stations.iter().map(far).fold(f64::INFINITY, f64::min);
+        let d = if raw && d.is_finite() { (d - 2.0).max(0.0) } else { 0.0 };
+        ((self.tidy.near * d + self.tidy.tall * z) * 25.0).round() as i32
+    }
     /// 开工前的障碍都绕开，从 a 到 b 至少铺多长（plan.rs 的单位）；走不到是 None
     fn least(&mut self, a: Cell, b: Cell) -> Option<i32> {
         let h = self.heur.as_mut()?;
@@ -671,6 +687,9 @@ impl Pave<'_> {
             cut,
             pre: false,
             budget: usize::MAX, // 一张图只有几台喷涂机，走得到的都找得到
+            climb: self.tidy.climb,
+            turn: self.tidy.turn.max(TURN),
+            lean: self.tidy.lean,
         };
         with_finder(|f| f.find(&self.g, self.heur.as_mut(), &ask))
     }
@@ -1166,7 +1185,13 @@ impl Pave<'_> {
         }
         Laid {
             missed: todo.len(),
-            len: lines.iter().map(|q| toll(&q.cells)).sum(),
+            len: lines
+                .iter()
+                .map(|q| toll(&q.cells, &self.tidy))
+                .chain(self.coaters.iter().map(|c| {
+                    self.fee(c.x, c.y, c.z, from_outside(self.l, c.chain as usize))
+                }))
+                .sum(),
             lines,
             coaters: std::mem::take(&mut self.coaters),
             stations: std::mem::replace(&mut self.l.stations, start.stations.clone()),
@@ -1182,7 +1207,7 @@ impl Pave<'_> {
         if tries == 0 || self.sources().is_empty() {
             self.nearest(&mut todo, &mut lines);
         } else {
-            self.heur = Some(Heur::new(&self.g, &[]));
+            self.heur = Some(Heur::new(&self.g, &[], self.tidy.climb));
             let start = Start {
                 wants: self.wants.clone(),
                 stations: self.l.stations.clone(),
@@ -1200,10 +1225,12 @@ impl Pave<'_> {
                 }
                 self.cap = limit;
                 let mut plan = Planner::new(self, &all);
+                // 连着几回没变好
+                let mut idle = 0;
                 for k in 0..=tries {
                     todo.clone_from(&all);
                     let most = full(&best);
-                    if k == tries && most.is_some() {
+                    if most.is_some() && (k == tries || idle >= self.tidy.wait) {
                         break;
                     }
                     let how = match k < tries {
@@ -1219,8 +1246,10 @@ impl Pave<'_> {
                     }
                     let now = self.take(&todo, &mut lines, &start);
                     let worse = |b: &Laid| (b.missed, b.len) <= (now.missed, now.len);
+                    idle += 1;
                     if done && !best.as_ref().is_some_and(worse) {
                         best = Some(now);
+                        idle = 0;
                     }
                 }
             }

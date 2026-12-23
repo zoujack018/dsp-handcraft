@@ -3,7 +3,9 @@
 //! 到放喷涂机时（coaters.rs）不看这里记的，照旧把整条带能骑的地方都列出来挑。
 use super::cells::{k3, HashMap};
 use super::lat::LatProbe;
-use super::path::{berth_cells, dir_index, Ask, Berth, Finder, Grid, Heur, Route, DIRS};
+use super::path::{
+    abreast, berth_cells, dir_index, Ask, Berth, Finder, Grid, Heur, Mate, Route, Tidy, DIRS,
+};
 use data::rules::coater::coater_yaw;
 use data::ItemId;
 use model::ids::ItemKey;
@@ -18,6 +20,7 @@ pub struct Coat<'a> {
     pub items: &'a [ItemKey],
     pub to: &'a [String],
     pub ew: Option<f64>,
+    pub tidy: Tidy,
 }
 
 /// 一条站线上替喷涂机留的位置：哪段接线、喷涂机中间那格是带上第几格（站口那格是 0，可以数进段里）
@@ -30,6 +33,11 @@ pub struct Seat {
 impl Seat {
     /// 要空着的格（现在的坐标）；线太短、那里不直了的没有
     pub fn holds(&self, l: &Layout) -> Vec<Cell> {
+        let hold = |(mid, d)| berth_cells(mid, d).map(|c| c.map(f64::from)).to_vec();
+        self.mate(l).map(hold).unwrap_or_default()
+    }
+    /// 骑在哪格、带子朝哪边
+    fn mate(&self, l: &Layout) -> Option<Mate> {
         let leg = &l.legs[self.leg as usize];
         let stub = leg.stub().unwrap_or(&[]);
         let seg = leg.to().map(|s| &l.segments[s as usize]);
@@ -40,15 +48,8 @@ impl Seat {
                 Some([s.entry_x? + i * s.dir, s.y, 0.0])
             }),
         };
-        let (Some(a), Some(b)) = (at(self.k - 1), at(self.k)) else {
-            return Vec::new();
-        };
-        let Some(d) = dir_index(b[0] - a[0], b[1] - a[1]) else {
-            return Vec::new();
-        };
-        berth_cells(b.map(|v| v as i32), d)
-            .map(|c| c.map(f64::from))
-            .to_vec()
+        let (a, b) = (at(self.k - 1)?, at(self.k)?);
+        Some((b.map(|v| v as i32), dir_index(b[0] - a[0], b[1] - a[1])?))
     }
 }
 
@@ -74,6 +75,9 @@ pub struct Rider<'a> {
     pub clash: Option<&'a Clash>,
     /// 已经放了的站（连正在试的那座）
     pub stations: Vec<[f64; 2]>,
+    /// 已经留好的喷涂机：能和它们并排
+    pub mates: &'a [Mate],
+    pub tidy: Tidy,
 }
 
 impl Rider<'_> {
@@ -93,35 +97,67 @@ impl Rider<'_> {
             let dx = DIRS[dir as usize][0];
             let i = (2..=self.tap - 2).find(|&i| {
                 let c = [x + i * dx, y, z];
-                finder.sits(g, ask.ignore, c, dir) && !clash(c, dir)
+                finder.sits(g, ask.ignore, c, dir, self.mates) && !clash(c, dir)
             })?;
             Some(([x + i * dx, y, z], dir, i as usize))
         });
+        // 骑在段里的那种也按离站多远加价，和骑在站线上的比；只比谁短时骑在段里的先用
+        let mut lent: Option<(Route, Ride, f64)> = None;
         if let Some((mid, dir, i)) = inner {
-            let r = finder.find(g, heur.as_deref_mut(), ask);
-            let Route::Path { cells, .. } = &r else {
-                return (r, None);
+            let more = self.tidy.fee(mid, ask.start);
+            let less = Ask {
+                cut: ask.cut - more,
+                ..*ask
             };
-            let k = cells.len() + 1 + i;
-            let ride = Ride { mid, dir, k };
-            let hold = ride.holds();
-            if !cells.iter().any(|c| hold.contains(c)) {
+            match finder.find(g, heur.as_deref_mut(), &less) {
+                Route::Path { cells, cost } => {
+                    let k = cells.len() + 1 + i;
+                    let ride = Ride { mid, dir, k };
+                    let hold = ride.holds();
+                    if !cells.iter().any(|c| hold.contains(c)) {
+                        let cost = cost + more;
+                        lent = Some((Route::Path { cells, cost }, ride, cost));
+                    }
+                }
+                Route::Cut if more > 0.0 => {}
+                r => return (r, None),
+            }
+        }
+        if self.tidy == Tidy::OFF {
+            if let Some((r, ride, _)) = lent {
                 return (r, Some(ride));
             }
         }
+        let cut = lent.as_ref().map_or(ask.cut, |q| q.2.min(ask.cut));
+        let ask = &Ask {
+            cut,
+            ..*ask
+        };
         let mut b = Berth {
             tap: self.tap,
             clash: &mut clash,
+            mates: self.mates,
+            tidy: self.tidy,
         };
         let (r, (mid, dir)) = finder.find_berth(g, heur, ask, &mut b);
         let Route::Path { cells, .. } = &r else {
-            return (r, None);
+            return match lent {
+                Some((r, ride, _)) => (r, Some(ride)),
+                None => (r, None),
+            };
         };
         // 不在路上的在段里
         let k = cells.iter().position(|&c| c == mid);
         let k = k.unwrap_or_else(|| cells.len() - 1 + mid[0].abs_diff(x) as usize);
         (r, Some(Ride { mid, dir, k: k + 2 }))
     }
+}
+
+/// 留的位置里和别的并排的那几台骑在哪格
+pub fn rows(l: &Layout, seats: &[Seat]) -> Vec<Cell> {
+    let all: Vec<Mate> = seats.iter().filter_map(|s| s.mate(l)).collect();
+    let row = all.iter().filter(|&&a| all.iter().any(|&b| abreast(a, b)));
+    row.map(|a| a.0.map(f64::from)).collect()
 }
 
 /// 几条线留的位置合起来要空着的格

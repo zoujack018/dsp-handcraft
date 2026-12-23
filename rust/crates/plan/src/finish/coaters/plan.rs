@@ -1,10 +1,8 @@
 //! 增产剂带先定串法再铺（ctx.sprayPlan，只有 Rust 版做）：哪条带接哪几台喷涂机、什么次序、每台骑在哪、从哪个站口出，
 //! 先一起定好（局部搜索），再照着铺。长度先按直线算，定下来用到的几截再按绕开障碍的下限估准、重定；
 //! 真铺出来比估的长、接不上的也记下来，下一回照记的重定。coaters.rs 的 from_stations 铺几回取最短。
-use super::{Attach, Cell, Dir, Line, Pave, Seat, Source};
+use super::{Attach, Cell, Dir, Line, Pave, Seat, Source, Tidy};
 
-/// 一条要喷的带最多挑几个位置来定串法
-const SEATS: usize = 8;
 /// 长度按寻路的走法算（× 25，不算拐弯，同 path.rs 的下限表）：高架第一层平走一格 28，升降一层 100
 const FLAT: i32 = 28;
 const CLIMB: i32 = 100;
@@ -32,12 +30,52 @@ pub(super) enum Lay {
 }
 
 /// 一段带子的长度（FLAT、CLIMB 的单位）
-pub(super) fn toll(cells: &[Cell]) -> i32 {
+pub(super) fn toll(cells: &[Cell], tidy: &Tidy) -> i32 {
+    let up = (tidy.climb * 25.0).round() as i32;
     let step = |q: &[Cell]| match q[0][2] == q[1][2] {
-        true => 25 + 3 * q[0][2] as i32,
+        true => 25 + up * q[0][2] as i32,
         false => CLIMB,
     };
-    cells.windows(2).map(step).sum()
+    let mut len = cells.windows(2).map(step).sum();
+    if tidy.turn > 0.0 {
+        // 升降那几节不算，看升降前后平着走的方向
+        let flat = cells.windows(2).filter(|q| q[0][2] == q[1][2]);
+        let dirs: Vec<Dir> = flat
+            .map(|q| [q[1][0] - q[0][0], q[1][1] - q[0][1]])
+            .collect();
+        let bends = dirs.windows(2).filter(|q| q[0] != q[1]).count() as i32;
+        len += bends * bend_of(tidy);
+    }
+    len
+}
+
+/// 拐一个弯多付多少
+fn bend_of(tidy: &Tidy) -> i32 {
+    (tidy.turn * 25.0).round() as i32
+}
+
+/// 从 a 朝 d 走出来、朝 e 走进 b，至少拐几个弯
+fn bends(a: Cell, d: Dir, b: Cell, e: Dir) -> i32 {
+    let (vx, vy) = (b[0] - a[0], b[1] - a[1]);
+    let ahead = vx * d[0] + vy * d[1];
+    let side = (vx * d[1]).abs() + (vy * d[0]).abs();
+    let turn = d[0] * e[0] + d[1] * e[1];
+    if turn > 0.0 {
+        return match (side == 0.0, ahead >= 0.0) {
+            (true, true) => 0,
+            (false, true) => 2,
+            _ => 4,
+        };
+    }
+    if turn < 0.0 {
+        return if side == 0.0 { 4 } else { 2 };
+    }
+    // 朝旁边进去：先往前走到那条线上，再顺着 e 走进去
+    if ahead >= 0.0 && vx * e[0] + vy * e[1] >= 0.0 {
+        1
+    } else {
+        3
+    }
 }
 
 /// 骑在一个位置上、从一个方向横穿取料格。同一个位置的两个方向挨着放（下标差最低一位）；
@@ -62,14 +100,16 @@ pub(super) struct Planner {
     /// 每条带的位置（定的时候的）
     seats: Vec<Vec<Seat>>,
     stops: Vec<Stop>,
+    /// 骑在那里多付多少（[`Pave::fee`]）
+    fee: Vec<i32>,
     /// 每条带的选项在 stops 里从哪到哪
     range: Vec<(usize, usize)>,
     /// hops[a * n + b]：过了 a 再接 b，中间铺多长
     hops: Vec<i32>,
     /// 那一截估准了没有（绕开开工前就有的障碍的下限，或者真铺过）
     sure: Vec<bool>,
-    /// 站口（站、口、口外第一格）
-    ports: Vec<(u32, u32, Cell)>,
+    /// 站口（站、口、口外第一格、朝哪边）
+    ports: Vec<(u32, u32, Cell, Dir)>,
     /// first[p * n + b]：从站口 p 出来接 b，中间铺多长
     first: Vec<i32>,
     first_sure: Vec<bool>,
@@ -113,7 +153,7 @@ impl Planner {
             .collect();
         // 位置多的隔几格挑一个：各条带都挑同样那几列（竖带是行），喷涂机才排得成一条直线
         let most = ok.iter().map(|v| v.1.len()).max().unwrap_or(0);
-        let gap = most.div_ceil(SEATS).max(1) as i64;
+        let gap = most.div_ceil(p.tidy.seats).max(1) as i64;
         let mut stops: Vec<Stop> = Vec::new();
         let mut range = Vec::new();
         for (v, (end, ok)) in seats.iter().zip(&ok) {
@@ -142,10 +182,18 @@ impl Planner {
         let from = p.sources();
         let from = from
             .iter()
-            .map(|s| (s.station.k, s.station.slot, s.stub[2]));
-        let mut plan = Planner::of(ids, seats, stops, range, from.collect());
+            .map(|s| (s.station.k, s.station.slot, s.stub[2], s.dir));
+        let bend = bend_of(&p.tidy);
+        let mut plan = Planner::of(ids, seats, stops, range, from.collect(), bend);
         plan.rate = todo.iter().map(|&w| p.wants[w].rate).collect();
         plan.cap = p.cap;
+        plan.fee = (0..plan.range.len())
+            .flat_map(|w| (plan.range[w].0..plan.range[w].1).map(move |s| (w, s)))
+            .map(|(w, s)| {
+                let q = &plan.seats[w][plan.stops[s].seat];
+                p.fee(q.x, q.y, q.z, p.wants[todo[w]].raw)
+            })
+            .collect();
         plan
     }
     /// 选项、站口都有了，两两之间先按直线算
@@ -154,7 +202,8 @@ impl Planner {
         seats: Vec<Vec<Seat>>,
         stops: Vec<Stop>,
         range: Vec<(usize, usize)>,
-        ports: Vec<(u32, u32, Cell)>,
+        ports: Vec<(u32, u32, Cell, Dir)>,
+        bend: i32,
     ) -> Planner {
         let n = stops.len();
         // 只能当最后一台的，倒过来的那个选项
@@ -171,7 +220,7 @@ impl Planner {
                 } else if on {
                     -FLAT
                 } else {
-                    steps(p.to, q.from)
+                    steps(p.to, q.from) + bend * bends(p.to, p.dir, q.from, q.dir)
                 };
             }
         }
@@ -180,12 +229,16 @@ impl Planner {
             .flat_map(|q| {
                 (0..n).map(|b| match back(b) {
                     true => NEVER,
-                    false => steps(q.2, stops[b].from),
+                    false => {
+                        let s = &stops[b];
+                        steps(q.2, s.from) + bend * bends(q.2, q.3, s.from, s.dir)
+                    }
                 })
             })
             .collect();
         Planner {
             rate: vec![0.0; ids.len()],
+            fee: vec![0; n],
             cap: f64::INFINITY,
             ids,
             seats,
@@ -224,7 +277,7 @@ impl Planner {
         if runs.is_empty() {
             pick = vec![0; self.ids.len()];
             for (w, &(a, b)) in self.range.iter().enumerate() {
-                if let Some(s) = (a..b).min_by_key(|&s| open[s]) {
+                if let Some(s) = (a..b).min_by_key(|&s| open[s] + self.fee[s]) {
                     pick[w] = s;
                     runs.push(vec![w]);
                 }
@@ -247,8 +300,10 @@ impl Planner {
                             let (s, e) = (pick[run[i]], pick[run[j]]);
                             let off = edge(p, Some(s)) + edge(Some(e), q) - edge(p, q);
                             let whole = run.len() == j + 1 - i;
+                            // 只挪一台时能换位置：现在这个位置多付的也省得下
+                            let fee = if i == j { self.fee[s] } else { 0 };
                             // 抽走省下的还不如现在最好的那步，插哪都不用看
-                            if best.0 <= -off - if whole && room < 0 { NEVER / 4 } else { 0 } {
+                            if best.0 <= -off - fee - if whole && room < 0 { NEVER / 4 } else { 0 } {
                                 continue;
                             }
                             let mut try_at =
@@ -266,7 +321,8 @@ impl Planner {
                                         let (a, b) = self.range[run[i]];
                                         for s in a..b {
                                             see(
-                                                edge(p, Some(s)) + edge(Some(s), q),
+                                                edge(p, Some(s)) + edge(Some(s), q) + self.fee[s]
+                                                    - fee,
                                                 false,
                                                 Some(s),
                                             );
@@ -330,7 +386,10 @@ impl Planner {
             let mut better = false;
             for run in &runs {
                 let was: i32 = (0..run.len())
-                    .map(|i| edge(i.checked_sub(1).map(|k| pick[run[k]]), Some(pick[run[i]])))
+                    .map(|i| {
+                        let s = pick[run[i]];
+                        edge(i.checked_sub(1).map(|k| pick[run[k]]), Some(s)) + self.fee[s]
+                    })
                     .sum();
                 let (now, stops) = self.choose(run, |b| open[b]);
                 if now < was {
@@ -377,7 +436,7 @@ impl Planner {
     fn choose(&self, run: &[usize], open: impl Fn(usize) -> i32) -> (i32, Vec<usize>) {
         let n = self.stops.len();
         let (a, b) = self.range[run[0]];
-        let mut cost: Vec<i32> = (a..b).map(open).collect();
+        let mut cost: Vec<i32> = (a..b).map(|s| open(s) + self.fee[s]).collect();
         let mut back: Vec<Vec<usize>> = Vec::new();
         for q in run.windows(2) {
             let ((a, b), (c, d)) = (self.range[q[0]], self.range[q[1]]);
@@ -386,6 +445,7 @@ impl Planner {
                     (a..b)
                         .map(|s| (cost[s - a] + self.hops[s * n + t], s))
                         .min()
+                        .map(|(v, s)| (v + self.fee[t], s))
                         .expect("每条带都有选项")
                 })
                 .unzip();
@@ -418,7 +478,8 @@ impl Planner {
                 .stops
                 .iter()
                 .map(|q| if self.stops[q.1].end { 1 } else { 2 });
-            head + hops.sum::<i32>() + FLAT * cells.sum::<i32>()
+            let fees = r.stops.iter().map(|q| self.fee[q.1]);
+            head + hops.sum::<i32>() + FLAT * cells.sum::<i32>() + fees.sum::<i32>()
         };
         runs.iter().map(run).sum()
     }
@@ -494,7 +555,7 @@ impl Planner {
         let mut stubs: Vec<[Cell; 3]> = Vec::new();
         let sources = p.sources();
         for run in runs.iter().rev() {
-            let (k, slot, _) = self.ports[run.port];
+            let (k, slot, ..) = self.ports[run.port];
             let src = sources
                 .iter()
                 .find(|q| q.station.k == k && q.station.slot == slot);
@@ -503,7 +564,7 @@ impl Planner {
         for run in runs {
             p.held = stubs.concat();
             stubs.pop();
-            let (k, slot, _) = self.ports[run.port];
+            let (k, slot, ..) = self.ports[run.port];
             let mut line: Option<usize> = None;
             let mut last: Option<usize> = None;
             for (i, s) in run.stops {
@@ -550,7 +611,11 @@ impl Planner {
                     Some(h) => {
                         // 到取料格为止，取料格那一步另算（total）
                         let road = &h.cells[..h.cells.len() - !h.dead as usize];
-                        (toll(&[a.cur, road[0]]) + toll(road) - FLAT).max(was)
+                        {
+                            let mut way = vec![a.cur];
+                            way.extend(road);
+                            toll(&way, &p.tidy) - FLAT
+                        }.max(was)
                     }
                     None => was + DEAD_END,
                 };
@@ -618,13 +683,14 @@ mod tests {
             }
             range.push((a, stops.len()));
         }
-        let ports = (0..ports).map(|k| (k as u32, 0, [roll(30) as f64, 0.0, 0.0]));
+        let ports = (0..ports).map(|k| (k as u32, 0, [roll(30) as f64, 0.0, 0.0], [0.0, 1.0]));
         Planner::of(
             (0..wants).collect(),
             Vec::new(),
             stops,
             range,
             ports.collect(),
+            0,
         )
     }
 

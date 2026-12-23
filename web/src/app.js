@@ -23,6 +23,7 @@ import { BELT_TIME_LIMIT_MS, ROUTE_MACHINES, BELT_TIME_REF_BENCH_MS, BELT_TIME_F
 import { tracker, reportBase, SESSION, catchErrors } from './telemetry.js';
 import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
 import { forecastProblem } from './forecast.js';
+import { extraNote, extraAhead, shortNotes } from './extra-note.js';
 import { classify } from '../../src/report-codes.js';
 import { engineSiteAllowed } from '../../src/plan/engine.js';
 
@@ -289,6 +290,7 @@ function handle(m) {
     requestForecast(); // 测完速，预告的用时按这台机器重算一次
   } else if (m.type === 'progress' && m.id === reqId) {
     // est0 是开搜前报的第一个预计，之后不改；换到下一步时（reest：高纬度太高，压到 50 行或跨线，worker.js 的 tallHigh）照那一步的预计重算
+    if (m.drawn) clearTimeout(beltTimer); // 已经有一张能用的了，只是产量差一点、在再排（worker.js 的 yieldGuard，自己有时限）
     progress = { ...progress, ...m, est0: m.reest ? m.est : progress?.est0 ?? m.est ?? null };
   } else if (m.type === 'preview' && m.id === reqId) {
     onPreview(m); // 搜索中目前最好的那张
@@ -1987,13 +1989,12 @@ function renderForecast() {
   const full = tw?.full ? (tw.stations > 1 ? `（满载 ${tw.stations} 座，每座 ${+tw.full.toFixed(2)} 带）` : `（满载 ${fmt(tw.full)} 带）`) : '';
   if (tw) rest.unshift(`产量 ${fmt(tw.rate * tw.sheets)}/分${full}${tw.stack > 1 && !tw.full ? `（${tw.stack} 份叠成一张）` : ''}${tw.sheets > 1 ? `（要贴 ${tw.sheets} 张，每张 ${fmt(tw.rate)}/分）` : ''}`);
   $('forecast').textContent = array ? [kinds, ...rest].join(' · ') : `建筑 ${fmt(d.machines)} 台（${kinds}）· ${rest.join(' · ')}`;
-  if (d.sorterHint || d.sorterFit) {
+  const ahead = extraAhead(d.extra, d.sorterHint, sorterName);
+  if (ahead) {
     // 单独翻译这条提示，避免把它插进上一行用电量的译文中间。
     const note = document.createElement('small');
     note.className = 'sorter-hint';
-    note.textContent = d.sorterHint
-      ? `「${d.sorterHint.item}」的分拣器运力不足，建议试用${sorterName(d.sorterHint.tier)}。`
-      : '已增加工厂分摊分拣器负荷，实际台数以出图为准。';
+    note.textContent = ahead;
     $('forecast').append(note);
   }
   // 选好科技、算出台数就建议，赶在生成之前；正在排、图上就是照这份设置排的都不弹
@@ -2538,7 +2539,8 @@ function showFlat(data, keepView = false) {
   $('sheet-stats').hidden = false;
   $('sheet-stats').innerHTML =
     (cross ? `<span>线南<b>${size(cross.south)}</b></span><span>线北<b>${size(cross.north)}</b></span>` : `<span><b>${st.width}×${st.height}</b>格</span>`) +
-    `<span>工厂<b>${st.factories}</b></span><span>分拣器<b>${st.sorters}</b></span><span>传送带<b>${st.belts}</b></span>`;
+    `<span>工厂<b>${st.factories}</b></span><span>分拣器<b>${st.sorters}</b></span><span>传送带<b>${st.belts}</b></span>` +
+    (cross && data.flow?.ok === false ? '<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 1 处</span>' : '');
   $('rail-tabs').hidden = false;
   if (cross) {
     floors = flat.floors;
@@ -2570,7 +2572,10 @@ function showFlat(data, keepView = false) {
   $('copy-top').hidden = false;
   $('copy-top').textContent = '复制蓝图';
   zoneStale();
-  $('notes').closest('.panel').hidden = true; // 无带蓝图不报规则警告（DSQ 的槽位写法、隔空连带子是无带流本来的样子），逐条的进控制台
+  // 无带蓝图不报规则警告（DSQ 的槽位写法、隔空连带子是无带流本来的样子），逐条的进控制台。跨线图只写产量够不够
+  const said = cross ? flowNotes(data) : [];
+  $('notes').closest('.panel').hidden = !said.length;
+  $('notes').innerHTML = said.join('');
   fillFlatPorts();
   if (issues.length) console.info(`[dsp-handcraft] ${cross ? '跨线' : '无带'}蓝图检查：\n` + issues.map((x) => `- ${x}`).join('\n'));
 }
@@ -2832,12 +2837,21 @@ const fmt = (n) => (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) :
 const arrayRate = (n) => n > 0 && n < 1 ? +n.toPrecision(3) : fmt(n);
 const colorOf = (d, itemId) => routeColor(d.model, itemId);
 
+/** 出图后试跑产不够写实际能产多少（worker.js 的 yieldGuard）；多放了工厂的写几台、为什么 */
+function flowNotes(d) {
+  const li = shortNotes(d.flow, fmt).map((x) => `<li class="err">${esc(x.name)}实际约产 ${x.got}/分，要的是 ${x.rate}。</li>`);
+  const extra = d.feasible ? extraNote(d.extra, sorterName) : '';
+  if (extra) li.push(`<li>${extra}</li>`);
+  return li;
+}
+
 /** 画布标题栏：尺寸、利用率、带数、检查结果，生成完一眼看到 */
 function fillSheetStats(d) {
   const m = d.metrics;
-  const ok = d.feasible && d.check.ok;
+  const short = d.flow?.ok === false; // 试跑产不够（worker.js 的 yieldGuard）
+  const ok = d.feasible && d.check.ok && !short;
   const copies = d.array?.plan.engine === 'tower' ? 1 : d.array?.plan.copies;
-  const issues = d.check.errors.length + (d.penalties?.length || 0) + d.validate.errors.length;
+  const issues = d.check.errors.length + (d.penalties?.length || 0) + d.validate.errors.length + (short ? 1 : 0);
   $('sheet-stats').hidden = false;
   $('sheet-stats').innerHTML =
     `<span><b>${m.width}×${m.height}</b>格</span>` +
@@ -3329,11 +3343,8 @@ function fillNotes(d) {
   }
   // 只写玩家要知道、要动手的；规划器自己的过程和来由打到控制台（开发者工具里看），不占页面
   const dev = [];
-  if (d.check.ok && d.feasible) li.push('<li class="ok">检查通过。</li>');
-  if (d.sorterFit) {
-    const extra = d.sorterFit.reduce((sum, f) => sum + f.to - f.from, 0);
-    li.push(`<li>为分摊分拣器负荷，多放了 ${extra} 台工厂。</li>`);
-  }
+  if (d.check.ok && d.feasible && d.flow?.ok !== false) li.push('<li class="ok">检查通过。</li>');
+  li.push(...flowNotes(d));
   dev.push(...d.check.warnings);
   // 排不出可行的图时：图纸上方的红条已经说了怎么办，这里按问题种类合并成几行（几处、举一个例子），明细进控制台。
   // 图本身可行、出蓝图检查却报错（那是 bug）时照常逐条列出来

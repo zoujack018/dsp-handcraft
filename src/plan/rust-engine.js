@@ -25,9 +25,11 @@ import { ENGINE_DEFAULT } from './engine.js';
  * 5：StationSlots 增加 sharedWarper（共享一格）；6：跨线图的一块各行间距不一样（graph.rowSide、{"$tight": 组号}），
  * 全喷主干接力的标记（sprayRelay），多了导入 env.snapshot（实时预览）；7：估站位按站型隔开、不压喷涂机空当旁边（holes.js），旧的 wasm 估得不一样；
  * 8：多了后处理的活（finish、reroute）；9：后处理认 ctx.attachCoat（接站时替喷涂机留位置）；
- * 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺）；11：ctx.sprayCap（一条增产剂带最多运几个）
+ * 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺）；11：ctx.sprayCap（一条增产剂带最多运几个）；
+ * 12：多了出图后试跑的活（flow）；13：后处理认 ctx.attachTries（小图接站多换几种先后）；
+ * 14：后处理认 ctx.sprayTidy（喷涂机靠着站并排放、增产剂带少拐弯少抬高）
  */
-const ABI = 11;
+const ABI = 14;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
@@ -65,6 +67,7 @@ const stats = {
   optimize: 0,
   finish: 0,
   reroute: 0,
+  flow: 0, // 出图后试跑的
   fallbacks: 0, // 本该给 Rust、退回 JS 的
   reasons: {}, // 原因 → 次数
   traps: 0, // wasm trap（panic、越界、栈溢出……）
@@ -110,9 +113,12 @@ export function setEngine(m, src) {
   loadError = src instanceof Error ? src : null;
 }
 
-/** 网页：取 wasm、编好（后台线程做一次，编好的模块交给帮手线程） */
+/**
+ * 网页：取 wasm、编好（后台线程做一次，编好的模块交给帮手线程）。地址带接口号：文件名每版都一样，
+ * 刚发版时浏览器还存着旧的（能用十分钟），新页面拿到旧 wasm 整页退回 JS
+ */
 export async function compileEngine(url) {
-  const r = await fetch(url);
+  const r = await fetch(`${url}?v=${ABI}`);
   if (!r.ok) throw new Error(`取不到 ${url}（HTTP ${r.status}）`);
   return WebAssembly.compile(await r.arrayBuffer());
 }
@@ -371,6 +377,17 @@ function failed(e, reason) {
   const msg = `${e?.message ?? e}${lastPanic ? `（panic：${lastPanic}）` : ''}`;
   lastPanic = null;
   return fallback(reason, msg);
+}
+
+/**
+ * 出图后跑一遍看产量（rust/crates/flow）：net 是 src/emit/flow-net.js 从蓝图读的网络，order 是怎么跑（flow-check.js）。
+ * 只有 Rust 这一份：开关没开、跑不了时返回 undefined，这张图就不量
+ */
+export function rustFlow(task) {
+  if (mode !== 'rust') return undefined;
+  const I = instance();
+  if (!I) return fallback('load', loadError?.message ?? '没有实例');
+  return call(I, 'flow', 0, () => JSON.stringify(task), null);
 }
 
 /**
