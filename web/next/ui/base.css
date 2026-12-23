@@ -1,0 +1,44 @@
+/* 基础：盒子、字、按钮、键盘焦点。颜色和字号都引 tokens.css */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+[hidden] { display: none !important; }
+body { background: var(--paper); color: var(--ink); font: var(--fs-body)/1.4 var(--font); }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; font: inherit; }
+ul, ol { list-style: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+::selection { background: var(--tint); }
+
+/* 数字：DIN 粗体，等宽数位，右对齐的一列对得齐 */
+.num { font-family: var(--font-num); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 基线对齐：盒子底边裁到字母基线（text-box），所以「基线在哪」就是「底边在哪」。
+   一行里的字都放进 align-items: flex-end 的容器，底下留多少就决定基线在哪：样图的「基线 y」照抄成数。
+   不认 text-box 的浏览器（写这份时只有 Firefox）底边在字的下沿，基线会高一两像素，排版不乱 */
+.bl { text-box-trim: trim-end; text-box-edge: text alphabetic; white-space: nowrap; }
+
+/* 小图形：线条，跟字一个颜色 */
+.nx-g { fill: none; stroke: currentColor; overflow: visible; flex: none; }
+.nx-chev { stroke-width: 1.4; color: var(--ink3); }
+.nx-x { stroke-width: 1.2; color: var(--ink3); }
+.nx-pmg { stroke-width: 1.5; color: var(--glyph); }
+.nx-go { stroke-width: 1.8; }
+.nx-ok { stroke-width: 1.8; color: var(--ink); }
+
+/* 滚动条：细、不抢眼 */
+* { scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
+
+/* 换深浅色时整页淡入淡出（theme-boot.js 用 View Transitions），少动画的直接换 */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+
+/* 外语入口：整页翻好之前先不显示（ui/lang-boot.js 加、ui/lang.js 翻完去掉，最多等 1.5 秒） */
+html.i18n-wait body { visibility: hidden; }
+/* 中文入口给浏览器不是中文的人看的一条提示（ui/lang-boot.js）：底下居中浮着 */
+.nx-langhint { position: fixed; left: 16px; right: 16px; bottom: 24px; z-index: 3000; width: fit-content; margin: 0 auto; display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 16px; background: var(--ink); color: var(--paper); font: var(--fs-body)/18px var(--font); }
+.nx-langhint-go { padding: 6px 12px; background: var(--paper); color: var(--ink); font-weight: 600; }
+.nx-langhint-x { width: 28px; height: 28px; color: var(--paper); font-size: var(--fs-name); }

@@ -1,0 +1,17 @@
+/* 组件样张自己的样式：量产计算器那张表的栏宽（四栏 240 | 240 | 240 | 144）和三道竖线（骑在分界上，从顶栏下面一直到底，同样图） */
+.nx-cal { --cols: 240px 240px 240px 144px; overflow-x: auto; overflow-y: hidden; }
+.nx-cal > * { min-width: 864px; }
+.nx-cal .nx-stats { grid-template-columns: var(--cols); }
+.nx-cal::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    linear-gradient(var(--hair), var(--hair)) 239.5px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--hair), var(--hair)) 479.5px 0 / 1px 100% no-repeat,
+    linear-gradient(var(--hair), var(--hair)) 719.5px 0 / 1px 100% no-repeat;
+}
+@media (max-width: 640px) {
+  .nx-cal .nx-stats { height: auto; grid-template-columns: 1fr 1fr; grid-auto-rows: 72px; }
+  .nx-cal .nx-table { overflow-x: auto; }
+  .nx-cal .nx-thead, .nx-cal .nx-tr { width: 864px; }
+  .nx-cal::after { display: none; }
+}

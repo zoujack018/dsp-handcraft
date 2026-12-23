@@ -1,0 +1,17 @@
+/* 原理图（ui/schematic.js；生成器画布里、计算器表下面）：线、方块、字。颜色走变量，换深浅色不重画 */
+.nx-sc .sc-ln { fill: none; stroke: var(--ink3); stroke-width: 1; }
+.nx-sc .sc-ar { fill: var(--ink3); }
+.nx-sc .sc-tb { fill: var(--paper); }
+/* 线从字后面过：字带一圈纸色的边 */
+.nx-sc .sc-t, .nx-sc .sc-v { paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.nx-sc .sc-de { fill: none; stroke: var(--scheme-draft); stroke-width: 1; stroke-dasharray: 3 5; stroke-linejoin: round; }
+.nx-sc .sc-dn rect { fill: var(--paper); stroke: var(--scheme-draft); }
+.nx-sc .sc-stack rect { fill: var(--paper); stroke: var(--ink); }
+[data-theme='dark'] .nx-sc .sc-stack rect { stroke: var(--ink3); }
+/* 矿卡：比工厂轻一档的细边 */
+.nx-sc .sc-ore rect { fill: var(--paper); stroke: var(--ink3); }
+.nx-sc .sc-l { font-family: var(--font-num); font-size: var(--fs-name); font-weight: 700; text-anchor: middle; fill: var(--d-tag); }
+.nx-sc .sc-t { font-size: var(--fs-label); text-anchor: middle; fill: var(--ink); }
+.nx-sc .sc-q { font-family: var(--font-num); font-weight: 700; font-size: var(--fs-label); fill: var(--ink2); }
+.nx-sc .sc-v { font-family: var(--font-num); font-weight: 700; fill: var(--ink); }
+.nx-sc .sc-mid { text-anchor: middle; }

@@ -1,0 +1,105 @@
+// 分享和带过来的方案：这一页的目标和设置编成 ?s= 短码（web/src/share-code.js，新旧两版同一种，老链接照样开）；
+// 打开时读地址里的 ?s=（分享来的：只填好，点了「生成蓝图」才存）和 #plan=（量产计算器「生成蓝图」带过来的，web/src/handoff.js），读完从地址里去掉。
+// 写法照旧版 web/src/app.js 的 sharePlan、shareHandoff、applyHandoff
+import { encodeShare, decodeShare } from '../../../src/share-code.js';
+import { readHandoff } from '../../../src/handoff.js';
+import { CHOICES, SPRAY_MODES, paramsOf, sprayParts, sprayValue } from './state.js';
+import { luminoOf, windOf } from './consume.js';
+
+/** 一条带每分钟运几个（同旧版 BELT_PER_MIN）：一塔一物把每分钟折成几带时用 */
+export const BELT_PER_MIN = { 1: 360, 2: 720, 3: 1800 };
+/** 每分钟 → 几带（照传送带和物流站叠几层，同旧版 towerPerBelt；四位小数） */
+export const beltsOf = (rate, st) => Math.max(0.0001, Math.round((rate / (BELT_PER_MIN[st.belt] * (Number(st.pile) || 1))) * 1e4) / 1e4);
+
+/** 「分享」链接带的方案（同旧版 sharePlan）；一样目标都没有给 null */
+export function sharePlan(st, idOfName) {
+  // 照交给后台的排法和数量。消耗页可能还记着上次的一塔一物，这次用不上。
+  const p = paramsOf(st), tower = p.layout === 'tower', full = p.full === '1';
+  const targets = st.targets.map((t, i) => ({ id: t.id, rate: t.rate, ...(tower ? { [full ? 'stations' : 'belts']: p.targets[i].rate } : {}) }));
+  if (!targets.length) return null;
+  // 增产剂：spray 照老写法（等级，全加速带 |speed；share-code.js 只认这两种），喷法写在 sprayMode
+  const sp = sprayParts(st.spray);
+  return {
+    targets, ext: st.ext.map((n) => idOfName.get(n)).filter(Boolean), recipes: { ...st.recipes },
+    smelter: st.smelter, assembler: st.assembler, chemical: st.chemical, lab: st.lab, belt: st.belt, sorter: st.sorter, pile: st.pile, pilertech: st.pilertech,
+    labstack: st.labstack, power: st.power, station: st.station, spray: sp.mode === 'speed' && sp.level ? `${sp.level}|speed` : String(sp.level), sprayMode: sp.mode,
+    beltless: p.layout === 'flat', tower, full, effort: st.effort, lat: st.lat, grid: p.grid ?? null, aspect: st.aspect, warper: st.warper, beacon: st.beacon,
+    fracengine: st.fracengine, lumino: st.lumino, wind: st.wind, rare: st.rare, rareOff: [...st.rareOff], autoSorter: st.autoSorter,
+  };
+}
+/** 短码（编不出、太长给 null，分享这一页的干净地址） */
+export function shareCode(st, idOfName) {
+  const p = sharePlan(st, idOfName);
+  return p ? encodeShare(p) : null;
+}
+
+/** 地址里带来的方案：#plan= 为准（同时有 ?s= 也拿掉）；读不出来的当没有。读完从地址里去掉，刷新不再填 */
+export function takeLink(loc = location) {
+  const params = new URLSearchParams(loc.search);
+  let h = null;
+  if (params.has('s')) {
+    const p = decodeShare(params.get('s'));
+    h = p ? readHandoff(`#plan=${encodeURIComponent(JSON.stringify(p))}`) : null;
+    if (h) h.more = { pilertech: p.pilertech, warper: p.warper, beacon: p.beacon, aspect: p.aspect, fracengine: p.fracengine, grid: p.grid, lumino: p.lumino, wind: p.wind };
+    params.delete('s');
+  }
+  const plan = readHandoff(loc.hash);
+  if (plan) h = plan;
+  if (h || loc.search.includes('s=') || plan) history.replaceState(null, '', loc.pathname + (params.toString() ? `?${params}` : ''));
+  return h;
+}
+
+/** 带过来的方案放进设置（同旧版 applyHandoff）；byId 物品表（外部供应带的是物品编号，这边存名字）。返回认不出的目标几个 */
+export function applyLink(st, h, byId) {
+  const known = h.targets.filter((t) => byId.has(t.id));
+  if (known.length) {
+    st.targets = known.map((t) => ({ ...t }));
+    if (h.more?.grid) Object.assign(st.targets[0], h.more.grid);
+    st.sel = 0;
+  }
+  st.recipes = { ...h.recipes };
+  st.ext = h.ext.map((id) => byId.get(id)?.name).filter(Boolean);
+  for (const [k, v] of Object.entries(h.options ?? {})) if (CHOICES[k]?.includes(String(v))) st[k] = String(v);
+  // 增产剂：等级和喷法分开带（设备最少、用电最少、只喷最后一道只写在 sprayMode）。不喷的方案不动这边记着的喷法（同旧版）
+  if (h.options?.spray != null) {
+    const { level, mode } = sprayParts(h.options.spray);
+    if (level) st.sprayWay = SPRAY_MODES.includes(h.sprayMode) ? h.sprayMode : mode;
+    st.spray = sprayValue(level, st.sprayWay);
+  }
+  st.sprayOf = h.sprayOf ? { at: st.spray, of: { ...h.sprayOf } } : null; // 计算器带来的逐行喷法：只管这次打开、增产剂没改过（paramsOf）
+  if (h.share || h.settings?.autoSorter != null) st.autoSorter = h.settings?.autoSorter ?? null;
+  if (h.labstack) st.labstack = Math.min(15, Math.max(1, Math.round(h.labstack)));
+  for (const k of ['power', 'station', 'effort', 'lat', 'rust']) if (h.settings?.[k] != null && CHOICES[k].includes(h.settings[k])) st[k] = h.settings[k];
+  st.full = h.tower && h.settings?.full === '1' ? '1' : '0';
+  if (h.share) {
+    st.lumino = luminoOf(h.more?.lumino);
+    st.wind = windOf(h.more?.wind);
+  }
+  if (h.rare != null) {
+    st.rare = h.rare;
+    st.rareOff = [...(h.rareOff ?? [])];
+  }
+  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'aspect', 'fracengine']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
+  st.defs = h.defs ?? null; // 计算器带来的新物品、新配方（同旧版 applyHandoff：分享来的没有，清掉）
+  st.layout = h.beltless ? 'flat' : h.tower ? 'tower' : 'line';
+  // 计算器带过来的一塔一物是每分钟：折成几带（分享链接带了几带的照它）
+  if (h.tower && st.full === '0') for (const t of st.targets) if (!(t.belts > 0)) t.belts = beltsOf(t.rate, st);
+  return h.targets.length - known.length;
+}
+
+/**
+ * 带过来的方案每样东西的配方都带了（计算器这样带）：照产线（chain）里的配方选项，和默认一样的、只有一种配方的去掉，
+ * 只留真正换过的（同旧版 onChain 的 pruned；不然外部供应弹窗里都算换过）。改 st.recipes，返回去掉了几样
+ */
+export function pruneRecipes(st, d) {
+  const choices = new Map((d?.recipes ?? []).map((r) => [r.id, r]));
+  let n = 0;
+  for (const k of Object.keys(st.recipes)) {
+    const c = choices.get(Number(k));
+    if (!c || Number(c.def?.id) === Number(st.recipes[k])) {
+      delete st.recipes[k];
+      n++;
+    }
+  }
+  return n;
+}

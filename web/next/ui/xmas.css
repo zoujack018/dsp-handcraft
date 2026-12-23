@@ -1,0 +1,147 @@
+/* 圣诞装饰（ui/xmas.js）：颜色只写在这里。白天描墨边（同白图纸），夜里不描边、不发光。过了季节整层不显示 */
+:root {
+  --xm-red: #d6303a; --xm-red2: #a81f2c;
+  --xm-green: #1b9a63; --xm-green2: #10764a;
+  --xm-gold: #f0b428; --xm-gold2: #c98a10;
+  --xm-blue: #2f8fd8; --xm-violet: #9a55c4;
+  --xm-snow: #f1f8fd; --xm-shade: #a9cce6; --xm-edge: var(--ink);
+  --xm-skin: #f8cfae; --xm-cheek: #f19a88; --xm-nose: #ea8f7a; --xm-wood: #9c6a3a; --xm-eye: #10263f;
+  --xm-fur: #b57f4b; --xm-fur2: #8f5f34; --xm-brick: #c8644f; --xm-ginger: #c98a4e; --xm-ginger2: #ad7038; --xm-flake: #8fbfe2;
+  --xm-b0: #e0353f; --xm-b1: #f0b428; --xm-b2: #18a068; --xm-b3: #2f8fd8;
+  --xm-wire: var(--ink); --xm-off: .3;
+}
+[data-theme='dark'] {
+  --xm-red: #dd4148; --xm-red2: #a92c36;
+  --xm-green: #2f9d68; --xm-green2: #207850;
+  --xm-gold: #f0c258; --xm-gold2: #c4913a;
+  --xm-blue: #5a9fe2; --xm-violet: #a884d0;
+  --xm-snow: #f8f6f4; --xm-shade: #c5bdb5; --xm-edge: transparent;
+  --xm-skin: #efc3a0; --xm-cheek: #e48f7f; --xm-nose: #de8270; --xm-wood: #8d6038; --xm-eye: #2a1d15;
+  --xm-fur: #a8744a; --xm-fur2: #7f5533; --xm-brick: #9c4a3c; --xm-ginger: #b57a45; --xm-ginger2: #94602f; --xm-flake: #ece7e1;
+  --xm-b0: #ff6259; --xm-b1: #ffc94f; --xm-b2: #3fc784; --xm-b3: #64adff;
+  --xm-wire: #9e9893; --xm-off: .26;
+}
+html:not([data-xmas='on']) .xm { display: none; }
+.xm { pointer-events: none; }
+
+.xm .r { fill: var(--xm-red); } .xm .r2 { fill: var(--xm-red2); }
+.xm .g { fill: var(--xm-green); } .xm .g2 { fill: var(--xm-green2); }
+.xm .y { fill: var(--xm-gold); } .xm .y2 { fill: var(--xm-gold2); }
+.xm .b { fill: var(--xm-blue); } .xm .v { fill: var(--xm-violet); }
+.xm .w { fill: var(--xm-snow); } .xm .s { fill: var(--xm-shade); }
+.xm .t { fill: var(--xm-wood); } .xm .sk { fill: var(--xm-skin); } .xm .ck { fill: var(--xm-cheek); opacity: .55; } .xm .ns { fill: var(--xm-nose); }
+.xm .ey { fill: var(--xm-eye); } .xm .hi { fill: #fff; opacity: .8; }
+.xm .k { fill: #000; opacity: .16; }
+.xm .t2 { fill: color-mix(in srgb, var(--xm-wood) 68%, #000); }
+.xm .f { fill: var(--xm-fur); } .xm .f2 { fill: var(--xm-fur2); }
+.xm .br { fill: var(--xm-brick); } .xm .gi { fill: var(--xm-ginger); } .xm .gi2 { fill: var(--xm-ginger2); }
+/* 线条画的：肢体（.lo 是底下那道描边）、鹿角、项圈、窗格、松针、拐杖糖 */
+.xm .lo { fill: none; stroke: var(--xm-edge); stroke-linecap: round; stroke-linejoin: round; }
+.xm .ll { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.xm .ll.f { stroke: var(--xm-fur); } .xm .ll.f2 { stroke: var(--xm-fur2); }
+.xm .an { fill: none; stroke: var(--xm-wood); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.xm .rb { fill: none; stroke: var(--xm-red); stroke-width: 5; stroke-linecap: round; }
+.xm .wl2 { fill: none; stroke: var(--xm-wood); stroke-width: 2; }
+.xm .ng { fill: none; stroke: var(--xm-green); stroke-width: 1.7; stroke-linecap: round; } .xm .ng2 { fill: none; stroke: var(--xm-green2); stroke-width: 1.9; stroke-linecap: round; }
+.xm .cw { fill: none; stroke: var(--xm-snow); stroke-width: 7; stroke-linecap: round; } .xm .cr { fill: none; stroke: var(--xm-red); stroke-width: 7; stroke-dasharray: 6 6; }
+.xm .yl { fill: none; stroke: var(--xm-gold); stroke-width: 2.6; stroke-linecap: round; }
+.xm .gl { fill: none; stroke: var(--xm-green2); stroke-width: 2; stroke-linecap: round; }
+.xm .o { stroke: var(--xm-edge); stroke-width: 1.6; stroke-linejoin: round; }
+
+/* 雪：下面一层影子色，上面一层白 */
+.xm .xs { fill: var(--xm-shade); stroke: var(--xm-edge); stroke-width: .07; stroke-linejoin: round; }
+.xm .xw { fill: var(--xm-snow); }
+.xm-cap { position: absolute; left: -1px; top: -9px; overflow: visible; }
+.xm-cap .xs, .xm.px .xs { stroke-width: 1; }
+
+/* 图上标着红的毛病时，装饰让开 */
+.gn[data-look='error'] .xm-sheet { display: none; }
+
+/* 生成器左下角按钮顶上的雪 */
+.xm-go { position: absolute; left: 0; right: 0; bottom: 72px; height: 0; z-index: 2; overflow: visible; clip-path: inset(-20px 0); }
+.xm-go > .xm-cap { left: 0; top: -8px; }
+@media (width < 1152px) { .xm-go { display: none; } }
+
+/* 灯：灯座一小截墨色，灯泡四种颜色；一拍灭一组，顺着带子往前走 */
+.xm .xc { fill: none; stroke: var(--xm-wire); stroke-width: .13; }
+.xm .xb { stroke: none; }
+.xm .c0 { fill: var(--xm-b0); } .xm .c1 { fill: var(--xm-b1); } .xm .c2 { fill: var(--xm-b2); } .xm .c3 { fill: var(--xm-b3); }
+.xm-lights.px .xc { stroke-width: 1.5; }
+.xm-lights:not([data-beat]) .p0, .xm-lights[data-beat='0'] .p0, .xm-lights[data-beat='1'] .p1, .xm-lights[data-beat='2'] .p2, .xm-lights[data-beat='3'] .p3 { opacity: var(--xm-off); }
+.xm-tree:not([data-beat]) .p0 .hi, .xm-tree[data-beat='0'] .p0 .hi, .xm-tree[data-beat='1'] .p1 .hi, .xm-tree[data-beat='2'] .p2 .hi, .xm-tree[data-beat='3'] .p3 .hi { opacity: 0; }
+
+/* 画布底下：地上一溜雪，树在左边，老人从底边后面探出头 */
+.xm-scene { position: absolute; height: 0; z-index: 4; }
+.xm-scene[hidden] { display: none; }
+.xm-scene svg { display: block; overflow: visible; }
+.xm-ground { position: absolute; left: 0; top: -16px; }
+.xm-drift .wl { fill: none; stroke: var(--xm-edge); stroke-width: 1; }
+.xm-tree { position: absolute; bottom: 3px; }
+.xm-tree .o { stroke-width: 1.8; }
+.xm-santa { position: absolute; bottom: 0; }
+.xm-shead { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; overflow: hidden !important; }
+.xm-shands { position: absolute; left: 0; top: 0; width: 100%; }
+.xm-santa .el { display: none; fill: none; stroke: var(--xm-eye); stroke-width: 2.4; stroke-linecap: round; }
+.xm-santa.wink .xe { display: none; } .xm-santa.wink .el { display: inline; }
+
+/* 姜饼屋 */
+.xm-extra { position: absolute; }
+
+/* 松枝挂在画布上沿 */
+.xm-garland { position: absolute; left: 0; top: -1px; height: 34px; z-index: 2; overflow: hidden; }
+.xm-garland[hidden] { display: none; }
+
+/* 工序图里成品那张卡片：右上角一个蝴蝶结 */
+.xm-goalbow { position: absolute; right: -9px; top: -10px; width: 26px; overflow: visible; }
+/* 栏线和读数那道线交叉的地方一枝冬青 */
+.xm-holly { position: absolute; z-index: 5; top: 60px; width: 36px; overflow: visible; }
+.xm-holly.l { left: calc(var(--side-w) - 18px); } .xm-holly.r { right: calc(var(--side-w) - 18px); }
+@media (max-width: 640px) { .xm-holly { display: none; } }
+@media (640px < width < 1152px) { .nx-blueprint .xm-holly, .xm-holly.r { display: none; } }
+
+/* 尺寸线当拐杖糖 */
+html[data-xmas='on'] .nx-target .nx-dim::before { top: 6px; height: 4px; background: repeating-linear-gradient(-55deg, var(--xm-red) 0 5px, var(--xm-snow) 5px 10px); }
+
+/* 下雪：三层，远的小、淡、慢，近的大、快，还带几片雪花；左右轻轻晃。只动 transform，一块砖（--h）那么高接上开头 */
+.xm-fall { position: absolute; inset: 0; overflow: hidden; }
+.cl-chain > .xm-fall, .cl-chain > .xm-deer { z-index: -1; }
+.xm-fall i { position: absolute; inset: 0 -14px; animation: xm-sway 7s ease-in-out infinite alternate; }
+.xm-fall svg { position: absolute; left: 0; top: calc(var(--h) * -1); width: 100%; height: calc(100% + var(--h)); animation: xm-snow 27s linear infinite; }
+.xm-fall .l0 { opacity: .4; } .xm-fall .l1 { opacity: .5; animation-duration: 5.5s; } .xm-fall .l2 { opacity: .6; animation-duration: 4.6s; }
+.xm-fall .l1 svg { animation-duration: 19s; } .xm-fall .l2 svg { animation-duration: 15s; }
+.xm .fd { fill: var(--xm-flake); } .xm .fl { fill: none; stroke: var(--xm-flake); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes xm-snow { to { transform: translateY(var(--h)); } }
+@keyframes xm-sway { from { transform: translateX(-10px); } to { transform: translateX(10px); } }
+
+/* 飘过去的一对驯鹿：位置由 ui/xmas.js 的 startDeer 走，这里各自一起一伏 */
+.xm-deer { position: absolute; left: 0; display: flex; }
+.xm-deer svg { height: 100%; overflow: visible; animation: xm-prance 1.5s ease-in-out infinite; }
+.xm-deer svg + svg { margin-left: -8px; animation-delay: -.6s; }
+@keyframes xm-prance { from, to { transform: translateY(2px) rotate(2deg); } 50% { transform: translateY(-5px) rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) { .xm-fall i, .xm-fall svg { animation: none; } }
+
+/* 顶栏站标的帽子：扣在右上角 */
+.xm-logohat { position: absolute; left: 28px; top: 4px; transform: rotate(14deg); overflow: visible; }
+.xm-logohat .o { stroke-width: 4; }
+/* 顶栏的「圣诞」按钮（平时是「旧版」两个字，topbar.js）：开着，礼物是红的；旧版页面上同一个按钮是线框礼物（tools/old-switch.mjs） */
+.nx-old-x { display: none; }
+[data-xmas] .nx-old-t { display: none; }
+[data-xmas] .nx-old-x { display: flex; align-items: flex-end; color: var(--ink); }
+.nx-gift { flex: none; margin: 0 6px -2px 0; }
+.nx-gift .b { fill: var(--xm-red); }
+.nx-gift .l { fill: var(--xm-red2); }
+.nx-gift .t { fill: #fff; }
+.nx-gift .k { fill: none; stroke: var(--xm-red); stroke-width: 1.5; stroke-linejoin: round; }
+/* 手机上只留图标，和「分享」「更多」排一行 */
+@media (max-width: 640px) {
+  [data-xmas] .nx-top-r > a.nx-old { display: flex; }
+  [data-xmas] .nx-old-x .bl { display: none; }
+  .nx-gift { margin-right: 0; }
+}
+/* 手机、分屏的站标位置不同（top.css） */
+@media (max-width: 640px) {
+  .xm-logohat { left: 20px; top: 3px; }
+}
+@media (640px < width < 1152px) {
+  .nx-blueprint .xm-logohat { top: 3px; }
+}

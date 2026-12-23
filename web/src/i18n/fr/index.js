@@ -8,9 +8,12 @@ import engine2 from './engine2.js';
 import extra, { scoped as generatorScoped } from './extra.js';
 import calcDict, { scoped as calcScoped } from './calc.js';
 import beaconWords from './beacon.js';
+import nextDict, { scoped as nextScoped } from './next.js';
 
 // hint：没有中文的浏览器打开中文页时那条提示（这页是中文 / 换成法文的按钮 / 关掉），同页面开头定语言那段脚本的 HINT
 export const meta = { name: 'Français', html: 'fr', game: 1036, style: 'latin', hint: ['Cette page est en chinois.', 'Passer en français', 'Fermer'] };
 export const generator = { names, dicts: [engine2, engine1, app, template, extra], scoped: generatorScoped }; // 后面的盖前面的
 export const calc = { names, dicts: [calcDict], scoped: calcScoped };
 export const beacon = { ...beaconWords, names }; // 蓝图里全息信标上的字（web/src/beacon.js）
+// 新版前端（web/next）：接法同英文那份（en/index.js 的 next）
+export const next = /* @__PURE__ */ (() => ({ names, dicts: [calcDict, engine2, engine1, app, template, extra, nextDict], scoped: [...nextScoped, ...calcScoped, ...generatorScoped] }))();

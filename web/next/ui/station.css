@@ -1,0 +1,33 @@
+/* 右栏详情的共用样式（物流站详情，生成器、预览器都用；工厂、带子详情另在生成器 page.css）。类名沿用 gn-，从生成器挪来 */
+.gn-pw { padding: 0 var(--pad) 24px; }
+.gn-pw-h { position: relative; height: 56px; display: flex; align-items: flex-end; gap: 12px; padding-bottom: 12px; }
+.gn-pw-t { font-size: var(--fs-name); font-weight: 600; }
+.gn-pw-s { font-size: var(--fs-label); color: var(--ink2); }
+.gn-pw-x { position: absolute; right: 0; top: 24px; width: 16px; height: 16px; display: grid; place-items: center; }
+.gn-pw-x .nx-x { width: 11px; height: 11px; }
+.gn-pw-sec { padding: 22px 0 12px; border-top: 1px solid var(--hair); font-size: var(--fs-label); font-weight: 400; color: var(--ink2); }
+.gn-pw-f { padding-top: 16px; border-top: 1px solid var(--hair); font-size: var(--fs-label); line-height: 1.7; color: var(--ink2); white-space: normal; }
+/* 右栏的详情（样图 12）：点物流站、点工厂、点带子。一项一行，能改的值下面一道虚线（点了出菜单或换一个） */
+.gn-dt-sec { display: flex; justify-content: space-between; }
+.gn-dt-note { color: var(--ink2); }
+.gn-dt-kvs { list-style: none; margin: 0 0 4px; padding: 0; }
+.gn-dt-kv { min-height: 40px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 13px; border-top: 1px dotted var(--dot); }
+.gn-dt-kv:first-child { border-top-color: var(--hair); border-top-style: solid; }
+.gn-dt-k { flex: none; font-size: var(--fs-body); }
+.gn-dt-v { min-width: 0; overflow-x: clip; text-overflow: ellipsis; font-size: var(--fs-body); text-align: right; }
+.gn-dt-v .num, .gn-dt-v.num { font-size: var(--fs-name); font-weight: 700; }
+.gn-dt-u { margin-left: 4px; font-size: var(--fs-label); font-weight: 400; color: var(--ink2); }
+.gn-edit { padding: 0 0 1px; border-bottom: 1px dotted var(--ink2); color: var(--ink); cursor: pointer; }
+.gn-edit:hover { border-bottom-style: solid; border-bottom-color: var(--ink); }
+.gn-dt-v .gn-edit.num { font-size: var(--fs-name); font-weight: 700; }
+/* 物流站的格子：图标、名字、上限；下面几个口进出、本地 / 星际要还是供 */
+.gn-st-rows { list-style: none; margin: 0 0 8px; padding: 0; }
+.gn-st-row { height: 56px; display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; grid-template-rows: 26px 18px; column-gap: var(--icon-gap); align-items: end; border-top: 1px dotted var(--dot); }
+.gn-st-row:first-child { border-top: 1px solid var(--hair); }
+.gn-st-row > .nx-ic { grid-row: 1 / 3; align-self: center; }
+.gn-st-n { grid-column: 2; overflow-x: clip; text-overflow: ellipsis; font-size: var(--fs-body); font-weight: 600; }
+.gn-st-cap { grid-column: 3; justify-self: end; font-size: var(--fs-name); font-weight: 700; }
+.gn-st-p { grid-column: 2; grid-row: 2; font-size: var(--fs-label); color: var(--ink2); }
+.gn-st-rs { grid-column: 3; grid-row: 2; justify-self: end; display: flex; gap: 12px; font-size: var(--fs-label); }
+.gn-st-rk { margin-right: 5px; color: var(--ink2); }
+.gn-st-rv { font-size: var(--fs-body); font-weight: 600; }

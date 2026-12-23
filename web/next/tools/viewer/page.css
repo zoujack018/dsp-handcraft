@@ -1,0 +1,106 @@
+/* 蓝图预览器自己的样式：左栏把蓝图字符串推到底；画布的几种看法；大图 */
+.vw-left { display: flex; flex-direction: column; }
+.vw-slot { display: contents; }
+.vw-left .nx-label, .vw-left .nx-pick { right: var(--pad); }
+.vw-left .nx-label { display: flex; justify-content: space-between; }
+/* 名字或译文过长，整句满速对照换到下一行并裁掉。 */
+.vw-left .nx-tname { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; gap: 12px 6px; height: 24px; overflow: clip; }
+.vw-left .nx-tname > span { height: 24px; display: flex; align-items: flex-end; }
+.vw-full { margin-left: auto; gap: 4px; font-size: var(--fs-label); font-weight: 400; color: var(--ink2); }
+.vw-full .num { font-size: var(--fs-name); color: var(--ink); }
+
+/* 画布：底下白天细线格子（格子线对着尺寸线上的刻度、跟着缩放，main.js 调 ui/canvas.js 的 gridVars）、夜里星点；看图的那层铺满，上面一层尺寸线、放大镜，再上面小卡片 */
+.vw-canvas {
+  --bx: var(--gx, 0px); --by: var(--gy, 0px); --b5: var(--g5, 120px); --b1: var(--g1, 24px);
+  background:
+    linear-gradient(to right, var(--grid5) 1px, transparent 1px) var(--bx) var(--by) / var(--b5, 120px) var(--b5, 120px),
+    linear-gradient(to bottom, var(--grid5) 1px, transparent 1px) var(--bx) var(--by) / var(--b5, 120px) var(--b5, 120px),
+    linear-gradient(to right, var(--grid) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px);
+}
+.vw-starbox { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.vw-starbox > svg { transform: translate(var(--sx, -24px), var(--sy, -24px)); }
+.vw-cam { position: absolute; inset: 0; overflow: hidden; outline: none; cursor: grab; touch-action: none; }
+.vw-cam.is-panning { cursor: grabbing; }
+.vw-cam [role="button"]:focus { outline: none; }
+.vw-corners { fill: none; stroke: var(--paper); stroke-width: 5; }
+.vw-corners path + path { stroke: var(--ink); stroke-width: 2.5; }
+.vw-canvas:not([data-keys]) :is(.vw-corners, .vw-keys),
+.vw-canvas[data-keys] .vw-mouse { display: none; }
+.vw-keys { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; row-gap: 4px; padding: 0 var(--pad); white-space: normal; color: var(--ink2); }
+.vw-key-name { color: var(--ink); }
+.vw-back { display: none; position: absolute; bottom: 20px; right: var(--pad); font-size: var(--fs-label); color: var(--ink2); pointer-events: none; }
+.vw-canvas[data-keys][data-state="pick"] .vw-back { display: block; }
+.vw-cam > svg { display: block; overflow: visible; }
+.vw-cam [data-machine], .vw-cam [data-station] { cursor: pointer; }
+.vw-cam [data-machine]:hover, .vw-cam [data-station]:hover { filter: brightness(.97); }
+[data-theme='dark'] .vw-cam [data-machine]:hover, [data-theme='dark'] .vw-cam [data-station]:hover { filter: brightness(1.15); }
+.vw-over, .vw-lensbox { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.vw-canvas:not([data-state='pick']) .vw-lensbox { display: none; }
+/* 小卡片、楼层图、用电分布：铺满画布的一层，只有里面的东西能点；y 照画布高度算好（贴着底） */
+.vw-lay { position: absolute; inset: 0; pointer-events: none; }
+.vw-lay > * { pointer-events: auto; }
+.vw-lay .nx-card { position: absolute; bottom: auto; }
+.vw-floors { position: absolute; left: 0; bottom: 0; overflow: visible; pointer-events: none; }
+.vw-close { position: absolute; right: 24px; display: flex; align-items: flex-end; font-size: var(--fs-label); color: var(--ink2); }
+.vw-close:hover { color: var(--ink); }
+
+
+/* 没贴蓝图、解不开：画布中间一段话 */
+body.vw-empty .vw-rmain, body.vw-empty .vw-left > [data-slot='out'],
+body.vw-empty .vw-left > [data-slot='out'] + .nx-head, body.vw-empty .vw-left > [data-slot='info'] { display: none; }
+body.vw-empty .nx-hot-t { bottom: 28px; }
+.vw-canvas[data-state='empty'] .vw-cam, .vw-canvas[data-state='empty'] .vw-over { visibility: hidden; }
+.vw-canvas:not([data-state='empty']) .vw-msg { display: none; }
+.vw-canvas:not([data-state='view']) .nx-hint { display: none; }
+.vw-msg { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: 360px; text-align: center; }
+.vw-msg-t { font-size: var(--fs-name); font-weight: 600; }
+.vw-msg-s { margin-top: 12px; font-size: var(--fs-label); line-height: 20px; color: var(--ink2); }
+.vw-try { margin-top: 20px; font-size: var(--fs-body); color: var(--ink); border-bottom: 1px solid var(--hair); padding-bottom: 2px; }
+.vw-try:hover { border-color: var(--ink); }
+
+/* 没贴蓝图时：读数写淡一点；没过检查的写成提醒色 */
+.vw-none .nx-stat-t { color: var(--ink3); font-weight: 400; }
+.vw-bad .nx-stat:last-child .nx-stat-t { color: var(--warn); }
+.vw-none-t { padding: 12px var(--pad) 0; font-size: var(--fs-label); line-height: 18px; color: var(--ink3); white-space: normal; }
+
+/* 指到线号上：一个小签 */
+.vw-tip { position: absolute; z-index: 4; transform: translateY(-50%); padding: 4px 8px; background: var(--paper); border: 1px solid var(--hair); font-size: var(--fs-label); white-space: nowrap; pointer-events: none; }
+
+/* 大图：两栏收起来，画布铺满 */
+body.vw-big .nx-shell { grid-template-columns: 0 minmax(0, 1fr) 0; }
+body.vw-big .nx-side { visibility: hidden; }
+body.vw-big .nx-shell::before, body.vw-big .nx-shell::after { display: none; }
+
+/* 检查一项一行（独立评审） */
+.vw-checks1 .nx-chiprow { grid-template-columns: 1fr; }
+.vw-side[hidden], .vw-rmain[hidden] { display: none; }
+/* 站的设置下面：这座的设置抄给所有站 */
+.vw-setall { display: block; margin: 4px 0 0 auto; padding: 0 0 1px; border-bottom: 1px dotted var(--ink2); font-size: var(--fs-label); color: var(--ink); }
+.vw-setall:hover { border-bottom-style: solid; border-bottom-color: var(--ink); }
+
+/* 桌面和手机各说各的（「贴到左下角 / 下面」「按 Ctrl+V / 粘贴」） */
+.vw-pk { display: none; }
+
+/* 窄屏：一栏往下翻。先是读数、画布、底栏；再是右栏（复制蓝图、线路、原料、科技选项、检查）；最后左栏（产出、这张蓝图、蓝图字符串）。
+   没贴蓝图时右栏全是空的，不放 */
+@media (width < 1152px) {
+  .vw-dk { display: none; }
+  .vw-pk { display: inline; }
+  body.nx-blueprint .nx-shell { display: flex; flex-direction: column; }
+  .nx-mid { order: 1; }
+  .nx-right { order: 2; }
+  .nx-left { order: 3; }
+  body.vw-empty .nx-right { display: none; }
+  .vw-msg { left: 24px; right: 24px; width: auto; transform: translateY(-50%); }
+  .vw-side, .vw-rmain { overflow: visible; }
+  .vw-canvas .vw-lensbox { display: none; }
+}
+@media (640px < width < 1152px) {
+  .nx-blueprint .nx-right .nx-hot { border-top: var(--frame-w) solid var(--frame); }
+  .nx-mid > .vw-lay { position: static; flex: none; padding-block: 20px 24px; border-top: 1px solid var(--hair); }
+  .nx-mid > .vw-lay .nx-card { position: relative; }
+}
+@media (max-width: 640px) {
+  .vw-canvas { flex: none; height: 62vh; min-height: 360px; }
+}

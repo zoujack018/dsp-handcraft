@@ -1,0 +1,36 @@
+/* 线路表（lines.js）：一行 24，基线在行中线下 4.5；线号圆心在「栏左 + 9」，每分钟靠右到「栏右 − 24」。
+   右栏 288 宽、内容 240：线号 26 | 名字（放不下出省略号）| 从哪 28 | 箭头 36 | 到哪 36 | 每分钟 48 */
+.nx-lines { padding: 0 var(--pad); }
+.nx-line { position: relative; height: 24px; display: grid; grid-template-columns: 26px minmax(0, 1fr) 28px 36px 36px 48px; grid-template-rows: 16.5px; align-items: end; padding-bottom: 7.5px; font-size: var(--fs-body); }
+/* 行高写死：线号圆（18 高）不把这一行撑高，字的基线才在行中线下 4.5 */
+.nx-line > .nx-lb { align-self: start; margin-top: 3px; }
+.nx-ln-n { overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+.nx-ln-f, .nx-ln-t { font-family: var(--font-num); font-weight: 400; color: var(--ink2); white-space: nowrap; }
+.nx-ln-f { justify-self: end; }
+.nx-ln-t { padding-left: 4px; }
+.nx-ln-v { justify-self: end; margin-bottom: -0.5px; font-size: var(--fs-name); }
+/* 从哪到哪中间的箭头：白天 3 粗、夜里 1.5 */
+.nx-ln-a { position: relative; align-self: stretch; }
+.nx-ln-a::before { content: ''; position: absolute; left: 7px; width: 22px; top: calc(12px - var(--ln-w) / 2); height: var(--ln-w); background: var(--c); }
+.nx-ln-a::after { content: ''; position: absolute; left: 27px; top: 7px; width: 6px; height: 10px; background: var(--c); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.nx-lines { --ln-w: 3px; }
+[data-theme='dark'] .nx-lines { --ln-w: 1.5px; }
+
+/* 线号小圆：白天实心，字色和图纸一致；夜里空心、字是线的颜色 */
+.nx-lb { overflow: visible; flex: none; }
+.nx-lb circle { fill: var(--c); }
+.nx-lb text { fill: var(--badge-fg); font-family: var(--font-num); font-weight: 700; text-anchor: middle; }
+[data-theme='dark'] .nx-lb circle { fill: var(--paper); stroke: var(--c); stroke-width: 1.2px; r: calc(var(--r) * 1px - 0.6px); }
+[data-theme='dark'] .nx-lb text { fill: var(--c); font-size: calc(var(--r) * 1.36px); }
+
+/* 出了问题的那条（生成器报错时）：名字标红，箭头换成虚线 */
+.nx-line.bad .nx-ln-n { color: var(--warn); font-weight: 600; }
+.nx-line.bad .nx-ln-a::before { background: repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px); }
+
+/* 图上的字母：线路表下面，两列（先往下排满一列）；字母和线路表里「从哪到哪」的字母同字体 */
+.nx-legend { padding: 14px var(--pad) 0; }
+.nx-legend-t { font-size: var(--fs-label); color: var(--ink2); }
+.nx-legend dl { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), 24px); grid-template-columns: 1fr 1fr; column-gap: 12px; margin: 6px 0 0; }
+.nx-lg { display: flex; align-items: flex-end; gap: 8px; min-width: 0; padding-bottom: 5px; }
+.nx-lg dt { flex: none; width: 12px; font-size: var(--fs-label); font-weight: 600; color: var(--ink); }
+.nx-lg dd { margin: 0; min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-label); color: var(--ink2); }

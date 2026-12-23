@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-title-zh="戴森球计划蓝图预览器 · 贴蓝图看平面图" data-title-zh-hant="戴森球計劃藍圖預覽器 · 貼藍圖看平面圖" data-title-en="DSP Blueprint Viewer · Dyson Sphere Program" data-title-de="DSP-Bauplan-Vorschau · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 設計図ビューアー · 設計図を貼って平面図を表示" data-title-ko="다이슨 스피어 프로그램 청사진 뷰어 · 청사진을 붙여넣어 평면도 보기" data-title-es="Visor de planos DSP · Dyson Sphere Program" data-title-ru="Просмотр чертежей DSP · Dyson Sphere Program">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Visionneuse de plans DSP · Dyson Sphere Program</title>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script>(function(){var r="fr",a={"zh":"/new/viewer/","zh-hant":"/new/zh-hant/viewer/","en":"/new/en/viewer/","fr":"/new/fr/viewer/","de":"/new/de/viewer/","ja":"/new/ja/viewer/","ko":"/new/ko/viewer/","es":"/new/es/viewer/","ru":"/new/ru/viewer/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=a,window.dsphcLang=r;for(var d=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],f=!1,n=null,c=0;c<d.length;c++){var v=String(d[c]).toLowerCase(),o=v.split("-")[0];o==="zh"&&(f=!0,/^zh-(hant|tw|hk|mo)\b/.test(v)&&(o="zh-hant")),!n&&l[o]&&(n=o)}var i=null;try{i=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var p=!!(i&&l.hasOwnProperty(i)),g=document.documentElement;if(p&&i!==r&&a[i]){var u=new URL(a[i],location.href),w=new URLSearchParams(location.search);w.delete("lang"),u.search=w.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(m){}if(!(!a[t]||t===r)){var e=new URL(a[t],location.href);e.search=location.search,e.hash=location.hash,location.href=e.href}},r!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=n&&n!=="zh"?n:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!p&&r==="zh"&&(!f||n==="zh-hant")&&s&&a[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(m){}t.remove()},document.body.appendChild(t)})})();</script>
+<link rel="stylesheet" href="/new/a/ui-JTJ5V6VL.css">
+<link rel="stylesheet" href="/new/a/viewer-page-XQR6WPPY.css">
+<link rel="icon" href="/favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="Collez un code de plan Dyson Sphere Program pour voir son plan au sol, sa production, ses matériaux, ses bâtiments et sa consommation. Changez le niveau des fours, assembleurs et convoyeurs de tout le plan, puis copiez-le. Gratuit, en ligne.">
+<link rel="canonical" href="https://dspbp.com/fr/viewer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Générateur de plans DSP">
+<meta property="og:title" content="Visionneuse de plans DSP · Dyson Sphere Program">
+<meta property="og:description" content="Collez un code de plan Dyson Sphere Program pour voir son plan au sol, sa production, ses matériaux, ses bâtiments et sa consommation. Changez le niveau des fours, assembleurs et convoyeurs de tout le plan, puis copiez-le. Gratuit, en ligne.">
+<meta property="og:url" content="https://dspbp.com/fr/viewer/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-en.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="The generator with a Gravity Matrix 60/min line">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body class="nx nx-long nx-blueprint vw-empty">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/new/fr/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>Boîte à outils DSP</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">Français</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" aria-label="Outils"><a class="nx-tab bl" href="/new/fr/calc/">Calculateur de production</a><a class="nx-tab bl" href="/new/fr/">Générateur de plans</a><a class="nx-tab on bl" href="/new/fr/viewer/" aria-current="page">Visionneuse de plans</a><a class="nx-tab bl" href="/new/fr/seed/">Chercheur de graines</a><a class="nx-tab bl" href="/new/en/tips/">Mécanismes du jeu</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/fr/viewer/" data-act="old"><span class="nx-old-t bl">Ancienne version</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">Noël</span></span></a><button type="button" data-act="theme"><span class="bl">Mode sombre</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Code source</span></a><button type="button" data-act="share"><span class="bl">Partager</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Plus</span></button></div>
+</div></header>
+<main class="nx-shell">
+<aside class="nx-side nx-left">
+<div class="nx-scroll vw-left">
+<div class="vw-slot" data-slot="out"></div>
+<header class="nx-head"><h2 class="bl">Ce plan</h2></header>
+<div class="vw-slot" data-slot="info"><ul class="nx-rows"><li class="nx-row nx-kv"><span class="bl">Nom</span><span class="nx-kv-v bl">—</span></li><li class="nx-row nx-kv"><span class="bl">Version du jeu</span><span class="nx-kv-v bl">—</span></li><li class="nx-row nx-kv"><span class="bl">Longueur</span><span class="nx-kv-v bl">—</span></li></ul></div>
+<div class="nx-fill"></div>
+<header class="nx-head"><h2 class="bl">Code du plan</h2><button class="nx-note" type="button" data-act="clear"><span class="bl">Effacer</span></button></header>
+<div class="nx-bpbox"><div class="nx-bpframe"><textarea class="nx-bp" spellcheck="false" autocomplete="off" aria-label="蓝图字符串" placeholder="把蓝图字符串贴在这里"></textarea></div></div>
+</div>
+<button class="nx-paste" type="button" data-act="paste"><span class="nx-paste-t bl">Coller un autre</span><span class="nx-paste-s bl">点这里，再<span class="vw-dk">faites Ctrl+V</span><span class="vw-pk">collez</span></span></button>
+<input class="vw-file" type="file" accept=".txt,text/plain" hidden>
+</aside>
+<section class="nx-mid">
+<div class="vw-slot" data-slot="stats"><div class="vw-none"><div class="nx-stats short"><div class="nx-stat"><span class="nx-stat-k bl">Taille</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">Actif Énergie</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">传送带</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">Vérifications</span><div class="nx-stat-t bl">—</div></div></div></div></div>
+<div class="nx-canvas vw-canvas" data-state="empty">
+<div class="vw-starbox" aria-hidden="true"></div>
+<div class="vw-cam" tabindex="0" aria-label="Vue en plan: glissez pour déplacer, molette pour zoomer"></div>
+<svg class="vw-over" aria-hidden="true"></svg>
+<svg class="vw-lensbox nx-sheet" aria-hidden="true"></svg>
+<div class="vw-lay" aria-live="polite"></div>
+<p class="nx-hint bl"><span class="vw-mouse">Cliquez un bâtiment pour ses flux, un niveau pour le voir seul</span><span class="vw-keys"><b class="vw-key-name"></b><span id="vw-key-help">Flèches: déplacer, Maj + flèches: choisir, Entrée: flux</span></span></p>
+<p class="vw-back bl">Échap: retour au bâtiment</p>
+<div class="vw-slot" data-slot="msg"><div class="vw-msg" role="status"><p class="vw-msg-t"><span class="vw-dk">Collez le code du plan en bas à gauche</span><span class="vw-pk">Collez le code du plan ci-dessous</span></p><button class="vw-try" type="button" data-act="example">Voir d’abord un exemple</button></div></div>
+<p class="vw-tip" role="tooltip" hidden></p>
+</div>
+<div class="vw-slot" data-slot="bar"><div class="nx-cbar off" inert>
+<div class="nx-ctabs" role="tablist" aria-label="Choisir un niveau"><button type="button" role="tab" class="on" aria-selected="true" data-act="floor" data-v="all"><span class="bl">Ensemble</span></button></div>
+<button class="nx-cextra" type="button" data-act="extra" aria-pressed="false"><span class="bl">Répartition conso.</span></button>
+<div class="nx-zoom"><button type="button" data-act="fit"><span class="bl">Ajuster</span></button><button class="nx-zg" type="button" data-act="zoom-out" aria-label="Zoom arrière"><svg class="nx-g nx-pmg" width="13" height="13" viewBox="-1 -1 13 13" aria-hidden="true"><path d="M0 5.5h11"/></svg></button><span class="nx-zoom-v num bl">100%</span><button class="nx-zg" type="button" data-act="zoom-in" aria-label="Zoom avant"><svg class="nx-g nx-pmg" width="13" height="13" viewBox="-1 -1 13 13" aria-hidden="true"><path d="M0 5.5h11M5.5 0v11"/></svg></button><button class="nx-cimg" type="button" data-act="copy-image"><span class="bl">Copier l'image</span></button><button type="button" data-act="big"><span class="bl">Agrandir</span></button></div>
+</div></div>
+</section>
+<aside class="nx-side nx-right">
+<div class="vw-slot" data-slot="hot"><button class="nx-hot" type="button" data-act="copy" disabled><span class="nx-hot-t bl">Copier le plan</span><svg class="nx-g nx-go nx-copy" width="24" height="24" viewBox="-1 -1 24 24" aria-hidden="true"><path d="M6 6h16v16h-16z"/><path d="M1 17h-1v-17h17v1"/></svg></button></div>
+<div class="nx-scroll vw-side" hidden></div>
+<div class="nx-scroll vw-rmain">
+<div class="vw-slot" data-slot="lines"></div>
+<div class="nx-gap"></div>
+<header class="nx-head"><h2 class="bl">Matériaux à apporter</h2></header>
+<div class="vw-slot" data-slot="raw"></div>
+<div class="nx-gap"></div>
+<div class="vw-slot" data-slot="techhead"><header class="nx-head"><h2 class="bl">Technologies</h2></header></div>
+<div class="vw-slot" data-slot="tech"></div>
+<div class="nx-gap"></div>
+<div class="vw-slot" data-slot="checkhead"><header class="nx-head"><h2 class="bl">Vérifications</h2></header></div>
+<div class="vw-slot" data-slot="checks"></div>
+</div>
+</aside>
+</main>
+<div class="nx-below"><section class="about" lang="fr" data-i18n="off" aria-labelledby="about-title">
+<h1 id="about-title">Visionneuse de plans pour Dyson Sphere Program</h1>
+<p>Collez un code de plan copié dans le jeu: le plan s'affiche tout de suite à plat.</p>
+<p>Vous voyez ce que le plan produit par minute, les matières à apporter, les bâtiments à préparer et la consommation électrique.</p>
+<p>Fours, assembleurs, convoyeurs et le reste peuvent passer d'un coup au niveau voulu sur tout le plan, puis se recopier dans le jeu.</p>
+<p>Gratuit et utilisable directement dans le navigateur, sans installation ni inscription.</p>
+<h2>Questions fréquentes</h2>
+<div class="faq">
+<details><summary>D'où vient le code du plan?</summary><p>Dans le jeu, ouvrez un plan et cliquez sur « Copier le code du plan ». Un code qu'on vous a envoyé fonctionne aussi.</p></details>
+<details><summary>Que peut-on y voir?</summary><p>La production, les matières à apporter, la liste des bâtiments et la consommation électrique.</p><p>Cliquez sur une usine pour voir sa recette et sa production par minute, sur une station logistique pour voir ce que contient chaque emplacement.</p></details>
+<details><summary>Que peut-on changer?</summary><p>Stations logistiques, convoyeurs, trieurs, fours, assembleurs, usines chimiques, labos et multiplicateur: le niveau change sur tout le plan.</p><p>« Tout régler » propose trois réglages: Maximum (Nuée), Maximum, Minimum. Ensuite, cliquez sur « Copier le plan ».</p></details>
+<details><summary>Comment la production est-elle calculée?</summary><p>Chaque usine est comptée à pleine vitesse, que les convoyeurs suivent ou non.</p><p>Si quelque chose manque, la page indique où la ligne est bloquée.</p></details>
+<details><summary>Que vérifient les « Vérifications »?</summary><p>Seulement ce qui pose problème au collage dans le jeu: bâtiments qui se chevauchent, stations logistiques trop proches, installations électriques trop proches, convoyeurs non raccordés, trieurs trop inclinés.</p><p>Les grands plans qui franchissent des bandes de latitude ne sont pas vérifiés.</p></details>
+<details><summary>Mon plan est-il envoyé quelque part?</summary><p>Non, tout est calculé dans votre navigateur.</p></details>
+<details><summary>Comment le montrer à quelqu'un?</summary><p>Cliquez sur le bouton rond en haut à droite du schéma pour copier une image du plan.</p></details>
+<details><summary>Je veux un nouveau plan</summary><p>Utilisez le <a href="../">Générateur de plans</a>: choisissez la cible et la production, et il en dispose un pour vous.</p></details>
+</div>
+</section>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"fr","mainEntity":[{"@type":"Question","name":"D'où vient le code du plan?","acceptedAnswer":{"@type":"Answer","text":"Dans le jeu, ouvrez un plan et cliquez sur « Copier le code du plan ». Un code qu'on vous a envoyé fonctionne aussi."}},{"@type":"Question","name":"Que peut-on y voir?","acceptedAnswer":{"@type":"Answer","text":"La production, les matières à apporter, la liste des bâtiments et la consommation électrique. Cliquez sur une usine pour voir sa recette et sa production par minute, sur une station logistique pour voir ce que contient chaque emplacement."}},{"@type":"Question","name":"Que peut-on changer?","acceptedAnswer":{"@type":"Answer","text":"Stations logistiques, convoyeurs, trieurs, fours, assembleurs, usines chimiques, labos et multiplicateur: le niveau change sur tout le plan. « Tout régler » propose trois réglages: Maximum (Nuée), Maximum, Minimum. Ensuite, cliquez sur « Copier le plan »."}},{"@type":"Question","name":"Comment la production est-elle calculée?","acceptedAnswer":{"@type":"Answer","text":"Chaque usine est comptée à pleine vitesse, que les convoyeurs suivent ou non. Si quelque chose manque, la page indique où la ligne est bloquée."}},{"@type":"Question","name":"Que vérifient les « Vérifications »?","acceptedAnswer":{"@type":"Answer","text":"Seulement ce qui pose problème au collage dans le jeu: bâtiments qui se chevauchent, stations logistiques trop proches, installations électriques trop proches, convoyeurs non raccordés, trieurs trop inclinés. Les grands plans qui franchissent des bandes de latitude ne sont pas vérifiés."}},{"@type":"Question","name":"Mon plan est-il envoyé quelque part?","acceptedAnswer":{"@type":"Answer","text":"Non, tout est calculé dans votre navigateur."}},{"@type":"Question","name":"Comment le montrer à quelqu'un?","acceptedAnswer":{"@type":"Answer","text":"Cliquez sur le bouton rond en haut à droite du schéma pour copier une image du plan."}},{"@type":"Question","name":"Je veux un nouveau plan","acceptedAnswer":{"@type":"Answer","text":"Utilisez le Générateur de plans: choisissez la cible et la production, et il en dispose un pour vous."}}]}</script></div>
+<link rel="modulepreload" href="/new/a/c-XGFVPRUT.js">
+<link rel="modulepreload" href="/new/a/c-CAEMON5L.js">
+<link rel="modulepreload" href="/new/a/c-UXVVFRTJ.js">
+<link rel="modulepreload" href="/new/a/c-FNV7BLHB.js">
+<link rel="modulepreload" href="/new/a/c-OPKE5AT4.js">
+<link rel="modulepreload" href="/new/a/c-FO6YHNHF.js">
+<link rel="modulepreload" href="/new/a/c-MTESA4QH.js">
+<link rel="modulepreload" href="/new/a/c-7J5DIZYF.js">
+<link rel="modulepreload" href="/new/a/c-OXFXJSX5.js">
+<link rel="modulepreload" href="/new/a/c-GUMOE73U.js">
+<link rel="modulepreload" href="/new/a/c-LMSC4CDS.js">
+<link rel="modulepreload" href="/new/a/c-SCHCICKO.js">
+<link rel="modulepreload" href="/new/a/c-ZECQIKUZ.js">
+<link rel="modulepreload" href="/new/a/c-2CBK55EJ.js">
+<link rel="modulepreload" href="/new/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/new/a/c-UXYOOXS5.js">
+<script type="module" src="/new/a/viewer-DEVEG6H7.js"></script>
+</body>
+</html>

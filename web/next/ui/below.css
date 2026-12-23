@@ -1,0 +1,19 @@
+/* 往下翻（同旧版：工具下面是简介和常见问题，生成器另有蓝图字符串、接口、检查和反馈）：五个工具共用 */
+.nx-below { position: relative; padding: 40px 24px 64px calc(var(--side-w) + 24px); border-top: var(--frame-w) solid var(--frame); font-size: var(--fs-body); line-height: 22px; color: var(--ink2); }
+.nx-below > * { max-width: 760px; }
+.nx-below h1, .nx-below h2 { margin: 0 0 8px; font-size: var(--fs-name); line-height: 26px; font-weight: 600; color: var(--ink); }
+.nx-below h2 { font-size: var(--fs-body); }
+.nx-below p { margin: 0 0 10px; }
+.nx-below a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.nx-below .about { margin-bottom: 44px; }
+.nx-below .about:last-child { margin-bottom: 0; }
+.nx-below .faq details { border-top: 1px dotted var(--dot); padding: 10px 0; }
+.nx-below .faq details:last-child { border-bottom: 1px dotted var(--dot); }
+.nx-below .faq summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+.nx-below .faq details p { margin: 8px 0 0; }
+@media (640px < width < 1152px) {
+  .nx-blueprint .nx-below { padding-left: var(--pad); }
+}
+@media (max-width: 640px) {
+  .nx-below { padding: 24px 16px 40px; }
+}

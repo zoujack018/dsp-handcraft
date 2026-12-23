@@ -1,0 +1,24 @@
+/* 弹窗（dialog.js）：白底、深色外框（白天 1.5、夜里 1），四边留 32；标题 18 号粗；按钮 48 高，橙色的是下一步 */
+.nx-dlg { max-width: calc(100vw - 32px); max-height: calc(100vh - 64px); padding: 0; border: var(--frame-w) solid var(--frame); background: var(--paper); color: var(--ink); }
+.nx-dlg::backdrop { background: rgb(16 38 63 / .18); }
+[data-theme='dark'] .nx-dlg::backdrop { background: rgb(0 0 0 / .45); }
+.nx-dlg-h { position: relative; display: flex; align-items: flex-end; height: 64px; padding: 0 64px 18px 32px; }
+.nx-dlg-t { font-size: var(--fs-name); font-weight: 600; }
+.nx-dlg-x { position: absolute; right: 22px; top: 22px; width: 20px; height: 20px; display: grid; place-items: center; }
+.nx-dlg-x .nx-x { width: 12px; height: 12px; }
+.nx-dlg-x:hover .nx-x { color: var(--ink); }
+.nx-dlg-b { padding: 8px 32px 0; font-size: var(--fs-body); line-height: 1.8; }
+.nx-dlg-f { display: flex; justify-content: flex-end; gap: 24px; padding: 32px; }
+.nx-dlg-btn { flex: 0 1 232px; height: 48px; display: flex; justify-content: center; align-items: center; border: 1px solid var(--ink); font-size: var(--fs-body); font-weight: 600; }
+.nx-dlg-btn:not(.hot):enabled:hover { text-decoration: underline solid var(--ink3) 1px; text-underline-offset: 3px; }
+.nx-dlg-btn.hot { border-color: var(--hot); background: var(--hot); color: var(--hot-ink); }
+[data-theme='dark'] .nx-dlg-btn.hot { border-color: var(--hot-line); }
+.nx-dlg-btn.hot:hover { background: color-mix(in srgb, var(--hot) 92%, var(--ink)); }
+/* 弹窗里的大数字（这条线很大：1,580 台工厂） */
+.nx-dlg-big { display: flex; align-items: flex-end; gap: 6px; margin: 8px 0 16px; }
+.nx-dlg-big .num { font-size: var(--fs-stat); line-height: 1; color: var(--big); }
+.nx-dlg-big .u { padding-bottom: 6px; font-size: var(--fs-label); color: var(--ink2); }
+/* 小注：浅底一块、细框，标题粗一点 */
+.nx-tipbox { position: fixed; z-index: 40; padding: 16px 20px; border: 1px solid var(--overlay-edge); background: var(--paper); color: var(--ink); font-size: var(--fs-label); line-height: 1.7; pointer-events: none; }
+.nx-tipbox b { font-weight: 600; font-size: var(--fs-body); }
+.nx-tipbox p + p { margin-top: 8px; }

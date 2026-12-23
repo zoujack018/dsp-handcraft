@@ -1,0 +1,160 @@
+/* 画布（canvas.js）：中间那块的底、尺寸线、提示、底栏、小卡片 */
+.nx-canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+
+/* 放蓝图的那一层（页面给大小和位置）；底下的格子画在它的 ::before 上，铺满画布、和蓝图左上角对齐（--gx、--gy） */
+.nx-stage { position: absolute; }
+.nx-stage::before {
+  content: ''; position: absolute; inset: -960px; z-index: -1; pointer-events: none;
+  --bx: calc(960px + var(--gx, 0px)); --by: calc(960px + var(--gy, 0px));
+  background:
+    linear-gradient(to right, var(--grid5) 1px, transparent 1px) var(--bx) var(--by) / 120px 120px,
+    linear-gradient(to bottom, var(--grid5) 1px, transparent 1px) var(--bx) var(--by) / 120px 120px,
+    linear-gradient(to right, var(--grid) 1px, transparent 1px) var(--bx) var(--by) / 24px 24px,
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px) var(--bx) var(--by) / 24px 24px;
+}
+.nx-stage > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.nx-stars { pointer-events: none; }
+.nx-stars .s1 { fill: var(--star1); } .nx-stars .s2 { fill: var(--star2); } .nx-stars .s3 { fill: var(--star3); } .nx-stars .s4 { fill: var(--star4); }
+:root:not([data-theme='dark']) .nx-stars { display: none; }
+
+/* 两套图（白天、夜里）只显示当前这套 */
+:root:not([data-theme='dark']) .t-d, [data-theme='dark'] .t-l { display: none; }
+
+/* 蓝图外面一圈：框线和尺寸线深色 1、刻度淡一点、格数 30 号数字 */
+.nx-frame .f-line { fill: none; stroke: var(--rule); stroke-width: 1; }
+.nx-frame .f-tick { fill: none; stroke: var(--ink3); stroke-width: 1; }
+.nx-frame .f-tri { fill: var(--dim); }
+.nx-frame .f-num { font: 700 var(--fs-stat) var(--font-num); fill: var(--ink); }
+.nx-frame .f-num tspan { font-size: var(--fs-body); }
+.nx-frame .f-coord { font: 400 var(--fs-label) var(--font-num); fill: var(--ink2); }
+.vw-back { fill: var(--paper); fill-opacity: .6; }
+
+/* 提示：画布底下居中，基线离底 26 */
+.nx-hint { position: absolute; left: 0; right: 0; bottom: 26px; text-align: center; font-size: var(--fs-label); color: var(--ink3); pointer-events: none; }
+
+/* 底栏：上面一道外框粗线，字的基线离顶 29；选中的一层上面一道 3 粗线贴着顶 */
+.nx-cbar { position: relative; height: 48px; flex: none; display: flex; align-items: flex-end; padding: 0 var(--pad) 19px; font-size: var(--fs-body); }
+.nx-cbar::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--frame-w) / -2); height: var(--frame-w); background: var(--frame); z-index: 2; }
+.nx-cbar button { display: flex; align-items: flex-end; }
+.nx-ctabs { display: flex; gap: 22px; }
+.nx-ctabs > button { position: relative; color: var(--ink3); }
+.nx-ctabs > button.on { color: var(--ink); font-weight: 600; }
+.nx-ctabs > button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 26px; height: 3px; background: var(--ink); }
+.nx-ctabs > button:not(.on):hover { color: var(--ink); }
+.nx-cextra { --gap: 36px; position: relative; margin-left: var(--gap); color: var(--ink2); white-space: nowrap; }
+/* 只标楼层后的电力开关。手机工序图的「全图 / 看清」另有自己的选中线。 */
+.nx-cbar:not(.off) .nx-ctabs:has([data-act="floor"]) + .nx-cextra[aria-pressed]::before {
+  content: ''; position: absolute; left: calc(var(--gap) / -2); bottom: -4px; width: 1px; height: 19px; background: var(--divider);
+}
+.nx-cbar:not(.off) .nx-ctabs:has([data-act="floor"]) ~ .nx-cextra[aria-pressed="true"]::after {
+  content: ''; position: absolute; inset: auto 0 -7px; height: 2px; background: var(--mark);
+}
+.nx-cextra + .nx-cextra { margin-left: 22px; }
+.nx-cnote { margin-left: auto; font-size: var(--fs-label); color: var(--ink2); }
+.nx-zoom { margin-left: auto; display: flex; align-items: flex-end; color: var(--ink2); }
+.nx-zoom > button:first-child { margin-right: 17px; }
+.nx-zoom .nx-zg { margin-bottom: -1.5px; }
+.nx-zoom-v { width: 57px; text-align: center; font-weight: 400; font-size: var(--fs-body); color: var(--ink); }
+.nx-zoom > button:last-child { margin-left: 30px; }
+.nx-zoom > .nx-cimg { margin-left: 30px; }
+.nx-zoom > .nx-cimg + button:last-child { margin-left: 24px; }
+.nx-cextra:hover, .nx-zoom > button:hover { color: var(--ink); }
+.nx-cextra.on { color: var(--ink); font-weight: 600; }
+
+/* 小卡片：196 宽，标题基线离卡片顶 24、说明 46；进出料一行 30（几行就多高，--h），第一道实线、中间点线、最后实线；最下面一行贴着底 */
+.nx-card { position: absolute; width: 196px; height: var(--h, 180px); }
+.nx-card-t { position: absolute; left: 0; bottom: calc(var(--h, 180px) - 24px); font-size: var(--fs-name); font-weight: 600; }
+.nx-card-x { position: absolute; right: 0; bottom: calc(var(--h, 180px) - 24px); display: flex; align-items: flex-end; font-size: var(--fs-label); color: var(--ink2); }
+.nx-card-x:hover { color: var(--ink); }
+.nx-card-s { position: absolute; left: 0; bottom: calc(var(--h, 180px) - 46px); font-size: var(--fs-label); color: var(--ink2); }
+.nx-card-rows { position: absolute; left: 0; right: 0; top: 63.5px; }
+.nx-card-rows::before, .nx-card-rows::after { content: ''; position: absolute; left: 0; right: 0; height: 1px; background: var(--hair); }
+.nx-card-rows::before { top: -.5px; }
+.nx-card-rows::after { bottom: -.5px; }
+.nx-crow { position: relative; height: 30px; display: flex; align-items: flex-end; padding-bottom: 10.5px; }
+.nx-crow + .nx-crow::before { content: ''; position: absolute; left: 0; right: 0; top: -.5px; height: 1px; background: var(--row-dots); }
+.nx-crow-k { width: 22px; flex: none; font-size: var(--fs-label); color: var(--ink2); }
+.nx-crow > .nx-ic { align-self: flex-start; margin: 3.5px var(--icon-gap) 0 0; }
+.nx-crow-v { margin-left: auto; font-size: var(--fs-name); }
+.nx-card-f { position: absolute; left: 0; bottom: 6px; font-size: var(--fs-label); color: var(--ink2); }
+
+/* 放大镜和楼层图（画在 svg 里）：圈和框的颜色、粗细跟着深浅色 */
+.vw-lens { fill: none; stroke: var(--line); stroke-width: var(--line-w); }
+.vw-lens-fill { fill: var(--paper); }
+.vw-tan { stroke: var(--rule); stroke-width: .8; }
+.vw-floor { fill: var(--paper); }
+.vw-floor.on { stroke: var(--ink); stroke-width: var(--floor-on, .3); }
+.vw-floor.off { stroke: var(--line); stroke-width: var(--floor-off, .18); }
+[data-theme='dark'] .vw-floor.on { --floor-on: .2; }
+[data-theme='dark'] .vw-floor.off { --floor-off: .1; }
+.vw-lab { font: 700 var(--fs-name) var(--font-num); fill: var(--ink3); text-anchor: end; }
+.vw-lab.on { fill: var(--ink); }
+.vw-cells { font-size: var(--fs-label); fill: var(--ink2); text-anchor: end; }
+.vw-note { font-size: var(--fs-label); fill: var(--ink2); text-anchor: end; }
+
+/* 底栏没贴蓝图时：都淡下去、点不了 */
+.nx-cbar.off .nx-ctabs > button, .nx-cbar.off .nx-cextra, .nx-cbar.off .nx-zoom > * { color: var(--ink3); }
+.nx-cbar.off .nx-ctabs > button.on::after { background: var(--ink3); }
+
+/* 图纸（sheet.js）：建筑的线稿颜色走 var(--d-…)（写在属性里），这里只管字、带子、分拣器、线号这些白天夜里画法不一样的 */
+.nx-sheet .d-tag { fill: var(--d-tag); font-family: var(--font-num); font-weight: 500; }
+.nx-sheet .d-text { fill: var(--d-text); font-family: var(--font-num); }
+.nx-sheet .d-text.f { fill: var(--d-fine); }
+.nx-sheet .d-box { fill: var(--d-body); stroke: var(--d-line); stroke-width: .07; }
+/* 带子：底下一道纸色垫着，上面是线；高架的虚线；白天粗、带箭头，夜里细线 */
+.nx-sheet .u { fill: none; stroke: var(--paper); stroke-width: .5; stroke-linejoin: miter; }
+.nx-sheet .l { fill: none; stroke: var(--c); stroke-width: .29; stroke-linejoin: miter; stroke-linecap: square; }
+.nx-sheet .up .l { stroke-linecap: butt; stroke-dasharray: .6 .18; }
+.nx-sheet .ad { fill: none; stroke: var(--c); stroke-width: .1; }
+.nx-sheet .an, .nx-sheet .vn, .nx-sheet .snw, .nx-sheet .st, .nx-sheet .bn0, .nx-sheet .bn, .nx-sheet .bnt { display: none; }
+.nx-sheet .vd { fill: var(--paper); stroke: var(--c); stroke-width: .1; }
+.nx-sheet path.vd { fill: none; stroke-width: .08; }
+/* 线号：白天实心圆，字色和线路表一致 */
+.nx-sheet .bd { fill: var(--c); stroke: var(--paper); stroke-width: .09; }
+.nx-sheet .bdt, .nx-sheet .bnt { font: 700 .63px var(--font-num); text-anchor: middle; fill: var(--badge-fg); pointer-events: none; }
+.nx-sheet .bul { cursor: help; }
+[data-theme='dark'] .nx-sheet .u { stroke-width: .42; }
+[data-theme='dark'] .nx-sheet .l { stroke-width: .085; stroke-linecap: butt; }
+[data-theme='dark'] .nx-sheet .up .l { stroke-dasharray: .34 .16; }
+[data-theme='dark'] .nx-sheet .ad, [data-theme='dark'] .nx-sheet .vd, [data-theme='dark'] .nx-sheet .sd, [data-theme='dark'] .nx-sheet .bd, [data-theme='dark'] .nx-sheet .bdt { display: none; }
+[data-theme='dark'] .nx-sheet .an { display: inline; fill: none; stroke: var(--c); stroke-width: .065; }
+[data-theme='dark'] .nx-sheet .vn { display: inline; fill: var(--paper); stroke: var(--c); stroke-width: .05; }
+[data-theme='dark'] .nx-sheet path.vn { fill: none; stroke-width: .045; }
+/* 夜里：分拣器一根细线、一个小圈，落在带上的那头一颗星；线号是空心圆、字是线的颜色 */
+[data-theme='dark'] .nx-sheet .snw, [data-theme='dark'] .nx-sheet .st { display: inline; }
+[data-theme='dark'] .nx-sheet .sn { fill: none; stroke: var(--dim); stroke-width: .04; }
+[data-theme='dark'] .nx-sheet .sn.so { fill: var(--paper); }
+[data-theme='dark'] .nx-sheet .st0 { fill: var(--paper); }
+[data-theme='dark'] .nx-sheet .st1 { fill: var(--d-star); }
+[data-theme='dark'] .nx-sheet .bn0, [data-theme='dark'] .nx-sheet .bn, [data-theme='dark'] .nx-sheet .bnt { display: inline; }
+[data-theme='dark'] .nx-sheet .bn0 { fill: var(--paper); }
+[data-theme='dark'] .nx-sheet .bn { fill: var(--paper); stroke: var(--c); stroke-width: .05; }
+[data-theme='dark'] .nx-sheet .bnt { font-size: .54px; fill: var(--c); }
+/* 楼层图里的一层：建筑只画框，带子细线 */
+.nx-sheet .fl-b { fill: var(--paper); stroke: var(--line); stroke-width: .12; }
+.nx-sheet .fl-r { fill: none; stroke: var(--c); stroke-width: .5; }
+[data-theme='dark'] .nx-sheet .fl-b { stroke-width: .07; }
+[data-theme='dark'] .nx-sheet .fl-r { stroke-width: .24; }
+
+
+/* 分屏时已铺满宽度，收起「大图」。首屏留出顶栏 88、读数 72、工具栏 48 和动作 72，矮屏往下滚。 */
+@media (640px < width < 1152px) {
+  .nx-blueprint .nx-canvas { flex: none; height: max(420px, calc(100vh - 280px)); }
+  .nx-blueprint .nx-cbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap; }
+  .nx-blueprint .nx-cbar::before { top: 0; }
+  .nx-blueprint .nx-cbar > * { flex: none; }
+  .nx-blueprint .nx-zoom [data-act="big"] { display: none; }
+}
+
+/* 手机：底栏放不下就横着滚（不把整页撑宽），间隔小一点 */
+@media (max-width: 640px) {
+  .nx-cbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding-left: 16px; padding-right: 16px; white-space: nowrap; }
+  .nx-cbar::-webkit-scrollbar { display: none; }
+  .nx-cbar > * { flex: none; }
+  .nx-ctabs { gap: 16px; }
+  .nx-cextra { --gap: 20px; }
+  .nx-zoom { margin-left: 20px; }
+  .nx-zoom > button:first-child { margin-right: 10px; }
+  .nx-zoom > button:last-child { display: none; }
+  .nx-zoom > .nx-cimg { margin-left: 16px; }
+}

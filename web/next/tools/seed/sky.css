@@ -1,0 +1,102 @@
+/* 特效开着时的星图：网站原来的星空（星云、背景小星、写实的星、原来的名字），样式照旧版 web/seed.template.html 原样搬来，
+   只换了外面的类名（.map → .sd-map.orig）和颜色变量名（旧版的 --ink、--ink-2 → --o-ink、--o-ink2，免得和新版的墨色撞）。
+   白天紫色、夜里中性黑，两种都暗（用户 12/17：特效开着时字一律浅色） */
+.sd-map.orig { overflow: hidden; background: var(--sky); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; outline: none; }
+.sd-map.orig:focus-visible { box-shadow: inset 0 0 0 1px var(--o-ink2); }
+.sd-map.orig.is-panning { cursor: grabbing; }
+.sd-map.orig > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* 背景星（同游戏里的星）：很小很锐的白亮核（边上带一点星的颜色），光晕紧贴着核、往外很快淡掉（像真星的点光，不是一块彩色圆斑），
+   亮的那些加两道细的十字光芒；亮着的时候不规则地闪（明暗快速起伏，像大气里的闪烁）。不跟着挪动缩放，点不到。
+   两组轮流亮（用户：「一组闪完直接闪另一组」「交替速度有点太慢」）：一轮 6 秒，每组亮 3 秒，前一组 0.4 秒淡出、后一组紧接着亮起；
+   减少动效、特效关了时不闪、只留第一组。看得远时整层淡一点（淡多少由页面逻辑按远近定） */
+/* 星云（原型，seed-nebula.js）：WebGL 画布，最底下一层，拉满整块；换种子烘贴图的那几帧藏起来，烘完淡入；进 1 光年时淡下去 */
+.sd-map.orig > .nebula { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; transition: opacity 0.4s; }
+.sd-map.orig > .nebula.baking { opacity: 0 !important; transition: none; }
+/* 写实的星和行星（seed-real.js）：叠在 SVG 上面、名字下面；开着时 SVG 的星点、中间的恒星、行星藏起来（还在，悬停提示照旧） */
+.sd-map.orig > canvas.real { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.sd-map.orig.real-on .sd-svg .stars > g, .sd-map.orig.real-on .sd-svg > circle.glow, .sd-map.orig.real-on .sd-svg > g.sun, .sd-map.orig.real-on .sd-svg > g:not([class]) { opacity: 0 !important; }
+.sd-map.orig .dust { position: absolute; inset: 0; pointer-events: none; }
+/* 背景星两组轮流亮：一组的亮度按余弦、另一组按正弦（相差半圈），一组暗下去的同时另一组亮起来，16 秒一圈；
+   cubic-bezier(0.37, 0, 0.63, 1) 就是半段余弦的形状，来回走（alternate）连起来是一条平滑的余弦 */
+.sd-map.orig .dust > div { position: absolute; inset: 0; animation: dust-swap 8s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
+.sd-map.orig .dust > div + div { animation-delay: -8s; }
+@keyframes dust-swap { from { opacity: 1; } to { opacity: 0; } }
+.sd-map.orig .dust i { position: absolute; width: calc(var(--h) * 2); height: calc(var(--h) * 2); margin: calc(var(--h) * -1) 0 0 calc(var(--h) * -1); background: radial-gradient(circle, #fff 0, #fff calc(var(--c) * 0.55), rgb(var(--t)) var(--c), transparent calc(var(--c) + 0.7px)), radial-gradient(closest-side, rgb(var(--t) / 0.5), rgb(var(--t) / 0.22) 10%, rgb(var(--t) / 0.09) 22%, rgb(var(--t) / 0.035) 40%, rgb(var(--t) / 0.01) 65%, rgb(var(--t) / 0)); opacity: calc((var(--lo) + var(--hi)) / 2); animation: var(--k) var(--d) cubic-bezier(0.37, 0, 0.63, 1) var(--dl) infinite; }
+.sd-map.orig .dust i.sp::before, .sd-map.orig .dust i.sp::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--h) * 2.3); height: 1px; margin: -0.5px 0 0 calc(var(--h) * -1.15); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.1) 32%, rgb(255 255 255 / 0.6) 50%, rgb(255 255 255 / 0.1) 68%, transparent); }
+.sd-map.orig .dust i.sp::after { transform: rotate(90deg); }
+/* 每颗星自己的明暗（乘上所在那组的亮度）：平时暗（--lo），隔一阵亮起来到 --hi 再暗下去，起落是半段余弦；
+   四种亮法：一闪（tw-a）、亮一会儿（tw-b）、亮很久（tw-c）、连闪两下（tw-d）。哪种、多久一轮（6~16 秒）、多亮、从哪开始，每颗星各不一样（seed-app.js 的 sprinkle） */
+@keyframes tw-a { 0%, 42% { opacity: var(--lo); } 50% { opacity: var(--hi); } 58%, 100% { opacity: var(--lo); } }
+@keyframes tw-b { 0%, 30% { opacity: var(--lo); } 42%, 56% { opacity: var(--hi); } 68%, 100% { opacity: var(--lo); } }
+@keyframes tw-c { 0%, 12% { opacity: var(--lo); } 28%, 70% { opacity: var(--hi); } 86%, 100% { opacity: var(--lo); } }
+@keyframes tw-d { 0%, 30% { opacity: var(--lo); } 37% { opacity: var(--hi); } 43% { opacity: calc((var(--lo) + var(--hi)) / 2); } 50% { opacity: var(--hi); } 58%, 100% { opacity: var(--lo); } }
+/* 特效关了（右上角的开关，或者这台电脑画得太慢自动关）：背景星不闪、只留一组，同减少动效；星云画布藏起来（seed-nebula.js） */
+.sd-map.orig.fx-off .dust i, .sd-map.orig.fx-off .dust > div { animation: none; }
+.sd-map.orig.fx-off .dust > div + div { display: none; }
+/* 进出星系时旧画面的快照（放大或缩小着淡出），点不到 */
+.sd-map.orig > .ghost { position: absolute; inset: 0; pointer-events: none; }
+.sd-map.orig > .ghost > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.sd-map.orig > .ghost .lab { pointer-events: none; }
+/* 星图：星是白边带一点高光的圆豆；6、12 光年两个圈和行星轨道是细细的实线，比星座线还淡。
+   光晕浓淡 --glow 由页面逻辑按远近定（近处 0.2，12 光年那样 0.07，再远没有）；远处的星 --fa 从 0 到 1 渐渐画淡、去掉光晕高光白边 */
+.sd-map.orig .ring { fill: none; stroke: var(--o-ink2); stroke-opacity: 0.28; stroke-width: 1; }
+.sd-map.orig .ring-t { fill: var(--o-ink2); font: 500 var(--fs-label) var(--font); text-anchor: middle; } /* 圈上的「6 ly」「12 ly」：写在圈顶上面一点，不压线、字后面不垫底色（用户 12/10「取消字后面的这个」） */
+/* 圈平时藏起来（拖、缩放、换档时淡入，停手淡出；鼠标停在「6 ly」「12 ly」按钮上时显示），见 seed-app.js 的 pokeRings；
+   特效关着时一直显示（没有星云挡着、不讲沉浸，用户 12/10「在没有特效的情况下还是常显」） */
+.sd-map.orig .ring, .sd-map.orig .ring-t { opacity: 0; transition: opacity 0.8s ease-out; }
+.sd-map.orig.rings-on .ring, .sd-map.orig.rings-on .ring-t, .sd-map.orig.rings-hold .ring, .sd-map.orig.rings-hold .ring-t, .sd-map.orig.fx-off .ring, .sd-map.orig.fx-off .ring-t { opacity: 1; transition-duration: 0.15s; }
+/* 比例尺：左下角一段横线（两头短竖）+ 多少光年，平时一直在，很淡 */
+.sd-map.orig .map-scale { position: absolute; left: 16px; top: 22px; display: flex; align-items: flex-end; gap: 6px; pointer-events: none; font: 500 var(--fs-label)/1 var(--font); color: var(--o-ink2); text-shadow: 0 0 3px var(--sky), 0 0 6px var(--sky); }
+.sd-map.orig .map-scale i { display: block; height: 5px; border: 1px solid currentColor; border-top: 0; opacity: 0.75; }
+.sd-map.orig .map-scale[hidden] { display: none; }
+.sd-map.orig .glow { opacity: var(--glow, 0.2); }
+.sd-map.orig .bean { stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; }
+.sd-map.orig .bean-edge { fill: none; stroke: rgb(255 255 255 / 0.9); stroke-width: 1.5; vector-effect: non-scaling-stroke; } /* 1 光年的星球放大缩小，白边照旧 1.5 像素 */
+.sd-map.orig .shine { fill: #fff; opacity: 0.75; }
+.sd-map.orig .bh { fill: #0b1622; stroke: #9aa9bb; stroke-width: 1.5; }
+.sd-map.orig .bh + .shine { opacity: 0.35; }
+.sd-map.orig .stars > g { opacity: calc(1 - 0.5 * var(--fa, 0)); }
+.sd-map.orig .stars .glow { opacity: calc(var(--glow, 0.2) * (1 - var(--fa, 0))); }
+.sd-map.orig .stars .shine { opacity: calc(0.75 * (1 - var(--fa, 0))); }
+.sd-map.orig .stars .bean { stroke-width: calc(1.5px * (1 - var(--fa, 0))); }
+/* 星座线：细细的实线，在星和名字下面；一头是远处的星的跟着淡 */
+.sd-map.orig .con { fill: none; stroke: var(--o-ink2); stroke-opacity: calc(0.4 - 0.31 * var(--fa, 0)); stroke-width: 1.2; stroke-linecap: round; }
+.sd-map.orig .home-ring { fill: none; stroke: var(--sk-home); stroke-width: 2.1; }
+.sd-map.orig .sel-ring { fill: none; stroke: var(--o-ink); stroke-width: 2.1; }
+@media (prefers-reduced-motion: no-preference) {
+  .sd-map.orig .sel-ring.pop { transform-box: fill-box; transform-origin: center; animation: sel-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+@keyframes sel-pop { from { transform: scale(0.55); opacity: 0; } }
+.sd-map.orig .orbit { fill: none; stroke: var(--o-ink2); stroke-opacity: 0.28; stroke-width: 1; }
+.sd-map.orig .orbit.moon { stroke-opacity: 0.22; }
+.sd-map.orig .sd-labs { position: absolute; overflow: hidden; pointer-events: none; }
+.sd-map.orig .sd-labs.no-rare .lab.orb :is(.rt, .ri) { display: none; } /* 1 光年关了珍奇：行星名字下面不放珍奇图标 */
+/* 名字是素字，描一圈底纸色压在圈和线上也读得清；珍奇色块挂在名字下面排一行，超过 4 个挤紧一点；放不下时退成只有名字（.bare） */
+.sd-map.orig .lab { position: absolute; top: 0; left: 0; padding: 0 2px; font-size: var(--fs-label); line-height: 15px; white-space: nowrap; color: var(--o-ink); text-shadow: 0 0 3px var(--sky), 0 0 2px var(--sky), 0 0 1px var(--sky); cursor: pointer; pointer-events: auto; }
+.sd-map.orig .lab b { display: block; font-weight: 400; }
+.sd-map.orig .lab.home b { font-weight: 600; color: var(--sk-home); }
+.sd-map.orig .lab.picked b { font-weight: 600; }
+.sd-map.orig .lab .ics { display: flex; gap: 3px; margin-top: 2px; }
+.sd-map.orig .lab .ics.many { gap: 1px; }
+.sd-map.orig .lab .ri { display: block; flex: none; width: 14px; height: 14px; } /* 名字后面的珍奇：游戏原版图标 */
+.sd-map.orig .lab.left { text-align: right; }
+.sd-map.orig .lab.left :is(.ics, .tags) { justify-content: flex-end; }
+.sd-map.orig .lab.bare .ics { display: none; }
+.sd-map.orig .lab.off { visibility: hidden; pointer-events: none; }
+/* 1 光年：行星名字下面一排小块（潮汐锁定填色，别的描边）和珍奇色块；放不下时淡出、放得下再淡入 */
+.sd-map.orig .lab.orb { font-size: var(--fs-body); line-height: 16px; cursor: default; transition: opacity 0.15s cubic-bezier(0.22, 1, 0.36, 1); }
+.sd-map.orig .lab.orb.fade { opacity: 0; pointer-events: none; }
+.sd-map.orig .lab .tags { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.sd-map.orig .tg { flex: none; height: 16px; padding: 0 6px; font-size: var(--fs-label); line-height: 14px; font-style: normal; color: var(--o-ink2); text-shadow: none; background: var(--sky); border: 1px solid var(--map-btn); border-radius: 8px; }
+.sd-map.orig .tg.lock { color: #fff; background: var(--map-on); border-color: var(--map-on); }
+
+/* 珍奇色块（没有游戏图标的氢）：圆角小方块，中间一颗白菱形（同旧版） */
+.sd-map.orig .rt { position: relative; display: inline-block; flex: none; width: 11px; height: 11px; vertical-align: middle; background: var(--c); border-radius: 3px; }
+.sd-map.orig .rt::after { content: ""; position: absolute; inset: 3px; background: #fff; opacity: 0.6; transform: rotate(45deg) scale(0.8); }
+.sd-map.orig .rt.lt { box-shadow: inset 0 0 0 1px rgb(15 29 46 / 0.2); }
+.sd-map.orig .rt.lt::after { background: #1c2c40; opacity: 0.35; }
+.sd-map.orig .rt.dk { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.45); }
+@media (prefers-reduced-motion: reduce) {
+  .sd-map.orig .dust i, .sd-map.orig .dust > div { animation: none; }
+  .sd-map.orig .dust > div + div { display: none; }
+}

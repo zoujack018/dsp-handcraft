@@ -1,0 +1,180 @@
+/* 设计系统的数，全站只在这里写一次。白天「白图纸」、夜里「月岩」（<html data-theme="dark">）。
+   数照样图：out/redesign-1217/kit.mjs 的 P、BELT 和 moon.json；规矩见 docs/redesign.md 第二节。
+   组件里不写颜色和字号，只引这里的名字。 */
+:root {
+  color-scheme: light;
+
+  /* 纸和字 */
+  --paper: #fbfcfc;
+  --ink: #10263f;        /* 墨：正文、数 */
+  --ink2: #4a6078;       /* 次要字：块标题、单位、说明 */
+  --ink3: #5d7187;       /* 更淡的字：没选的选项、小箭头 */
+  --ok-ink: var(--ink);
+  --field-ink: var(--ink);
+  --big: #10263f;        /* 大数字 */
+  --mark: #10263f;       /* 选中：增产剂下划线、选中行左边那道条 */
+  --tint: #eef2f5;       /* 选中行的浅底 */
+  --hover: #f5f7f9;      /* 外供节点斜纹 */
+
+  /* 线：只用四种（外框、表头下面、块和块之间、行与行之间），另有表格竖线和按钮框用的细线 */
+  --frame: #10263f;  --frame-w: 1.5px;
+  --rule: #10263f;
+  --head-rule: var(--rule);
+  --along-ink: var(--ink);
+  --scheme-draft: #c3ced8;
+  --overlay-edge: var(--frame);
+  --divider: #bcc7d1;
+  --dot: #a9b7c4;
+  --row-dots: linear-gradient(to right, var(--dot) 1px, transparent 1px) 0 0 / 4px 1px repeat-x;
+  --hair: #ccd5dd;
+  --dim: #10263f;        /* 尺寸线 */
+  --glyph: #10263f;      /* 加减号 */
+  --line: #10263f;       /* 画布上的线：放大镜的圈、楼层的框 */
+  --line-w: 1.5px;
+
+  /* 画布底下：白天 24 一格的细线、120 一格的稍深线；夜里换成星点（canvas.js 的 starfield） */
+  --grid: #edf1f4;
+  --grid5: #dce4ea;
+  --star1: transparent; --star2: transparent; --star3: transparent; --star4: transparent;
+
+  /* 星图底色跟随主题。开启特效时不论主题都用夜间图例。 */
+  --sky: #2e317c;
+  --o-ink: #e6f0ff; --o-ink2: #acc2da; --sk-home: #ffd76a;
+  --map-btn: #575a9c; --map-on: #4c50b0;
+  --sk-O: #2463d4; --sk-B: #4a8fdc; --sk-F: #d5e4f2;
+  --sk-G: #e2a800; --sk-K: #ea7a1e; --sk-M: #d8432f; --pp-ns: #9a55c4;
+  --dust-1: #bab4af; --dust-2: #7d7773; --dust-3: #68625e; --dust-4: #8a6a52;
+  --fx-panel: #1f1c19; --fx-check: #14110f;
+
+  /* 每页唯一的橙色「下一步」 */
+  --hot: #ff5a1f;
+  --hot-ink: #10263f;
+  --hot-sub: #10263f;
+  --hot-line: transparent;
+  --hot-off: #d9e0e6;    /* 太大的线：「生成蓝图」灰掉（点了先问要不要改用一塔一物） */
+  --hot-off-ink: #4a6078;
+  --hot-off-line: transparent;
+  /* 生成中左下角的进度：填满的那截和压在上面的字 */
+  --prog: #10263f;
+  --prog-ink: #fbfcfc;
+  --prog-sub: #fbfcfc;
+
+  /* 提醒（没过的检查、报错）：和 ② 号线的红分开 */
+  --warn: #a8261b;
+
+  /* 线号 ①–⑧（带子）和不分线的墨色 */
+  --belt-1: #149a68;  --belt-2: #c9304d;  --belt-3: #e2a800;  --belt-4: #2f8fd8;
+  --belt-5: #9a55c4;  --belt-6: #86a80c;  --belt-7: #9c6a3a;  --belt-8: #14a3a0;
+  --belt-ink: #10263f;
+  /* 白天线号是实心圆。①④ 上用月岩深字，普通墨色的对比不够。 */
+  --badge-deep: #14110f; --badge-white: #fff;
+  --badge-1: var(--badge-deep); --badge-2: var(--badge-white);
+  --badge-3: var(--badge-deep); --badge-4: var(--badge-deep);
+  --badge-5: var(--badge-white); --badge-6: var(--badge-deep);
+  --badge-7: var(--badge-white); --badge-8: var(--badge-deep);
+
+  /* 图纸上的建筑：机身、轮廓、特征线、细节线、供电和供电的底、字（照样图 asset.mjs 的 TONE「白天现在」） */
+  --d-body: #f0f4f7; --d-line: #10263f; --d-fine: #3b546d; --d-faint: #71879c;
+  --d-pw: #b98600; --d-pbg: #ffefc0; --d-text: #10263f; --d-tag: #10263f; --d-star: #e4e2e0;
+
+  /* 字：数字 DIN Alternate（备选 Bahnschrift），中文系统黑体 */
+  --font: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-num: 'DIN Alternate', 'Bahnschrift', 'PingFang SC', sans-serif;
+  --font-mono: 'SF Mono', Menlo, Consolas, monospace;
+  --fs-label: 12px;      /* 块标题、表头、单位 */
+  --fs-body: 14px;       /* 正文、物品名、导航和菜单 */
+  --fs-name: 18px;       /* 名称、主按钮、行内读数 */
+  --fs-stat: 30px;       /* 顶排统计、当前答案、图纸尺寸 */
+
+  /* 两处定宽控件单独留字宽。中文三项和两段 11 间隔共占 100，珍奇的「开 关」共占 48。 */
+  --spray-text-size: 13px;
+  --rare-text-size: 16px;
+
+  /* 尺寸和间距 */
+  --top-h: 48px;
+  --side-w: 288px;
+  --pad: 24px;           /* 每栏左右留 24 */
+  --icon: 24px;          /* 列表图标；名字在「图标 + 32」 */
+  --icon-condition: 20px;
+  --icon-gap: 8px;
+  --item-indent: calc(var(--icon) + var(--icon-gap));
+  --icon-big: 36px;
+  --head-h: 48px;        /* 块标题那一行 */
+  --row-h: 36px;         /* 侧栏一行 */
+  --row-table: 44px;     /* 表格一行 */
+  --block-gap: 8px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: #14110f;
+  --ink: #d2ccc7;
+  --ink2: #9e9893;
+  --ink3: #86807b;
+  --big: #f8f6f4;
+  --mark: #f8f6f4;
+  --tint: #1f1c19;
+  --hover: #1a1714;
+
+  --frame: #413c38;  --frame-w: 1px;
+  --rule: #413c38;
+  --head-rule: var(--dim);
+  --along-ink: var(--dim);
+  --scheme-draft: #4b4540;
+  --overlay-edge: var(--dim);
+  --divider: #413c38;
+  --dot: #4a4440;
+  --hair: #2b2622;
+  --dim: #6f6965;
+  --glyph: #9e9893;
+  --line: #87827d;
+  --line-w: 1px;
+
+  --grid: transparent;
+  --grid5: transparent;
+  --star1: #bab4af; --star2: #7d7773; --star3: #443f3b; --star4: #322d29;
+
+  --sky: #121212;
+  --o-ink: #ededef; --o-ink2: #a6a6ad;
+  --map-btn: rgb(255 255 255 / .16); --map-on: #3a3a3a;
+  --dust-1: var(--star1); --dust-2: var(--star2);
+
+  /* 夜里不铺橙：一块暗底，只剩字和一道细线 */
+  --hot: #1f1c19;
+  --hot-ink: #e8875f;
+  --hot-sub: #9e9893;
+  --hot-line: #e8875f;
+  --hot-off: #1f1c19;
+  --hot-off-ink: #9e9893;
+  --hot-off-line: #86807b;
+  --prog: #3b3531;
+  --prog-ink: #f8f6f4;
+  --prog-sub: #9e9893;
+
+  --warn: #ec8f7f;
+
+  --belt-1: #7abc98;  --belt-2: #db9597;  --belt-3: #c1a86b;  --belt-4: #80b0de;
+  --belt-5: #b79dd6;  --belt-6: #a2b477;  --belt-7: #d49e75;  --belt-8: #63bbc0;
+  --belt-ink: #f8f6f4;
+
+  --d-body: #1f1b18; --d-line: #f3eee8; --d-fine: #aca59e; --d-faint: #7d766f;
+  --d-pw: #e3bd68; --d-pbg: #352b17; --d-text: #cfc8c1; --d-tag: #f8f4ef; --d-star: #e4e2e0;
+}
+
+:root:is([data-theme=dark], .sd-fx) {
+  --sk-O: #8fb4e8; --sk-B: #a9c6e6; --sk-F: #efece6;
+  --sk-G: #dcc88c; --sk-K: #e0b184; --sk-M: #e09a86; --pp-ns: #b79dd6;
+}
+
+/* 星空铺满窗口，白天的星云上也要用浅字。 */
+html.sd-fx {
+  color-scheme: dark;
+  --paper: transparent; --ink: #f0ebe6; --ink2: #d2ccc7; --ink3: #b9b2ac;
+  --big: #f8f6f4; --mark: #f8f6f4; --tint: rgb(255 255 255 / .1); --hover: rgb(255 255 255 / .06);
+  --frame: rgb(255 255 255 / .26); --frame-w: 1px; --rule: var(--frame);
+  --divider: rgb(255 255 255 / .2); --dot: rgb(255 255 255 / .32); --hair: var(--divider);
+  --dim: var(--ink3); --glyph: var(--ink2);
+  --hot: transparent; --hot-ink: #e8875f; --hot-sub: var(--ink2); --hot-line: var(--hot-ink);
+  --warn: #f0a596;
+}

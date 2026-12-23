@@ -959,6 +959,10 @@ html :is(#lang-hint, #line-hint) .hint-x { color: #b4b4b8; }
 #ext-edit .ext-ico { display: inline-block; flex: none; color: var(--text-2); }
 #goals .goal { cursor: pointer; } /* 整张目标卡都能点（换目标，用户 12/11） */
 #goals .goal .rate { cursor: text; }
+/* 每分钟那格能点的范围扩到卡边和两旁的缝：底下垫一层透明的，点框旁边算点框，不误开换目标 */
+#goals .goal .rate { z-index: 0; }
+#goals .goal .rate::before { content: ""; position: absolute; inset: -6px -4px; z-index: -1; }
+#goals .goal .rate:hover input { border-color: var(--line-2); }
 @media (max-width: 640px) {
   .gen-app { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); }
   .gen-app :is(.side, .main, .stage, .actions) { display: contents; }
@@ -1010,6 +1014,8 @@ html :is(#lang-hint, #line-hint) .hint-x { color: #b4b4b8; }
   #goals .goal .rate input { width: calc(var(--w, 2ch) + 2px); min-width: calc(2ch + 2px); height: 26px; padding: 0; font-size: 15px; color: var(--text-2); background: transparent; border: 0; border-radius: 0; }
   #goals .goal .rate input:hover, #goals .goal .rate input:focus { color: var(--text); background: transparent; border: 0; }
   #goals .goal .rate > span { position: static; flex: none; font-size: 12px; line-height: 20px; }
+  #goals .goal .rate::before { inset: -5px -9px -9px -5px; } /* 手机：往下到卡边，往左占图标那道缝的一半（框有 1 的边，从边里面算） */
+  #goals .goal:not(:has(.rm[hidden])) .rate::before { right: -41px; } /* 有 × 时连 × 下面那块空的也算 */
   #goals .goal-rate { grid-column: 1 / -1; }
   /* 一塔一物（用户 12/11 画的）：「= 7200/分」写在自己那张卡正下面、靠右，「添加目标」补在卡右边的空格。
      目标、折算两两交替（目标 1、折算 1、目标 2……），按第几张定左右列，dense 让后面的卡和「添加目标」回填上面的空格 */

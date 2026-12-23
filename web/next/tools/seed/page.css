@@ -1,0 +1,299 @@
+/* 种子查找器（parts.js、map.js）。位置照样图 out/redesign-1217/seed.mjs（5-种子查找器、20-找到种子、8-手机版）；
+   右栏、块标题、行照全站统一后的规矩（右栏 288、块标题 12 号灰字、一行 36）。左栏顶上一行字和读数一样落在 72（样图那张早先画在 80）。
+   .bl 的底边就是字的基线，所以「基线在 y」写成「底边离块底多少」 */
+@import './sky.css';
+
+/* 星的颜色（样图 seed.mjs 的 TC、GL）：白天鲜一点、描墨边；夜里和特效开着时淡一点、不描边 */
+.sk-O { fill: var(--sk-O); color: var(--sk-O); } .sk-B { fill: var(--sk-B); color: var(--sk-B); } .sk-F { fill: var(--sk-F); color: var(--sk-F); }
+.sk-G { fill: var(--sk-G); color: var(--sk-G); } .sk-K { fill: var(--sk-K); color: var(--sk-K); } .sk-M { fill: var(--sk-M); color: var(--sk-M); }
+
+/* 工具那一屏占满窗口，往下翻是简介和常见问题（同生成器） */
+body.sd-page { height: auto; min-height: 100vh; overflow: visible; }
+body.sd-page .nx-shell { flex: none; height: calc(100vh - var(--top-h, 48px)); }
+.sd-slot { flex: none; }
+.sd-phonly { display: none; }
+
+/* ---------- 左栏上半：种子（块 48–200） ---------- */
+.sd-top { position: relative; height: 152px; }
+.sd-k { position: absolute; left: var(--pad); bottom: 128px; font-size: var(--fs-label); color: var(--ink2); }
+.sd-tr { position: absolute; right: var(--pad); bottom: 128px; display: flex; align-items: flex-end; font-size: var(--fs-body); color: var(--ink2); }
+.sd-tr:hover { color: var(--ink); }
+/* 种子号 63 号，能直接改：下面一道点线，指上去是输入光标（评审 12/17） */
+.sd-num { position: absolute; left: 22px; bottom: 64px; font-size: 63px; color: var(--big); outline: none; cursor: text; caret-color: var(--ink2); }
+.sd-num::after { content: ''; position: absolute; left: 2px; right: 0; bottom: -8px; border-bottom: 1px dotted var(--ink3); pointer-events: none; }
+.sd-num:hover::after, .sd-num:focus::after { border-bottom-style: solid; border-color: var(--ink2); }
+/* 尺寸线：两头短竖线和箭头，线在字两边断开（字后面不垫底色，特效开着时也对） */
+.sd-dimx { position: absolute; left: var(--pad); right: var(--pad); height: 16px; display: flex; align-items: flex-end; padding-bottom: 3.56px; color: var(--ink2); font-size: var(--fs-label); }
+.sd-dimx::after { content: ''; position: absolute; inset: 0; border: solid var(--dim); border-width: 0 1px; pointer-events: none; }
+.sd-seg { flex: 1; align-self: flex-start; height: 1px; margin-top: 7.5px; background: var(--dim); }
+.sd-dimt { flex: none; padding: 0 10px; display: flex; align-items: flex-end; color: var(--ink2); }
+.sd-dimt .nx-chev { margin: 0 -2px 1.5px 6px; }
+button.sd-dimt:hover { color: var(--ink); }
+.sd-dim { top: 108px; } /* 线在 164 */
+.sd-hint { position: absolute; left: var(--pad); bottom: 10px; font-size: var(--fs-label); color: var(--warn); }
+
+/* 找到的种子（样图 20，块 48–260）：「找到」「改条件」在 72，大数字 128 号基线 182，尺寸线 210，条件一行基线 248 */
+.sd-found { height: 212px; }
+.sd-found .sd-k, .sd-found .sd-tr { bottom: 188px; }
+.sd-n { position: absolute; left: 20px; bottom: 78px; font-size: 128px; color: var(--big); }
+.sd-dim2 { top: 154px; }
+.sd-sum { position: absolute; left: var(--pad); right: var(--pad); top: 186px; margin: 0; font-size: var(--fs-body); line-height: 18px; color: var(--ink2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sd-found.two { height: 230px; }
+
+/* 一行字：盒子 28 高，字的基线贴底（概率、找到的种子下面那行） */
+.sd-line { height: 28px; display: flex; align-items: flex-end; padding: 0 var(--pad); }
+.sd-prob { font-size: var(--fs-label); color: var(--ink2); }
+.sd-warn { margin: 8px var(--pad) 0; font-size: var(--fs-label); line-height: 18px; color: var(--warn); }
+
+/* ---------- 找种子：三组格子（组名后面一道细线；一格 116 宽、29 高，两列隔 8） ---------- */
+.sd-find { display: none; }
+.sd-groups { padding: 4px var(--pad) 0; }
+.sd-grp { margin-bottom: 14px; }
+.sd-gt { display: flex; align-items: flex-end; gap: 8px; height: 12px; margin-bottom: 10px; font-size: var(--fs-label); color: var(--ink2); }
+.sd-gt::after { content: ''; flex: 1; height: 1px; margin-bottom: 3.5px; background: var(--hair); }
+.sd-cells { display: grid; grid-template-columns: 116px 116px; column-gap: 8px; grid-auto-rows: 29px; }
+.sd-cell { position: relative; min-width: 0; display: flex; align-items: flex-end; padding-bottom: 10px; font-size: var(--fs-body); color: var(--ink3); text-align: left; }
+.sd-cell > .nx-ic {
+  --s: var(--icon-condition);
+  align-self: flex-start;
+  margin: calc((28px - var(--s)) / 2) calc(var(--item-indent) - var(--s)) 0 0;
+}
+.sd-cell > .bl { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+.sd-cell.sel > .bl { max-width: 94px; }
+.sd-cell::after { content: ''; position: absolute; left: 0; right: 0; top: 27px; height: 1px; background: var(--hair); }
+.sd-cell.on { color: var(--ink); font-weight: 600; }
+.sd-cell.on::after { top: 25.5px; height: 2.5px; background: var(--ink); }
+.sd-cell .nx-chev { position: absolute; left: 99px; top: 11px; }
+.sd-cell:hover:not(:disabled) { color: var(--ink); }
+.sd-cell:disabled { cursor: default; opacity: .4; }
+
+/* 找到的种子：一行 46，上面一道细线，种子号 18 号基线离行顶 31，右边一个往右的箭头；现在看的那个浅底、左边一道深色条 */
+.sd-res { margin-top: 8px; }
+.sd-found.two + * .sd-res, .sd[data-view='found'] .sd-res { margin-top: 8px; }
+.sd-ri { position: relative; width: 100%; height: 46px; display: flex; align-items: flex-end; padding: 0 var(--pad) 15px; text-align: left; }
+.sd-ri::before { content: ''; position: absolute; left: var(--pad); right: var(--pad); top: -.5px; height: 1px; background: var(--hair); }
+.sd-res li + li .sd-ri::before { background: var(--row-dots); }
+.sd-res li:last-child .sd-ri::after { content: ''; position: absolute; left: var(--pad); right: var(--pad); bottom: -.5px; height: 1px; background: var(--hair); }
+.sd-rn { font-size: var(--fs-name); }
+.sd-arr { position: absolute; right: 24px; top: 20px; stroke-width: 1.4; color: var(--ink3); }
+.sd-ri:hover .sd-rn, .sd-near:enabled:hover .sd-nn { text-decoration: underline solid var(--ink3) 1px; text-underline-offset: 3px; }
+.sd-ri:hover .sd-arr { color: var(--ink); }
+.sd-ri.on { background: var(--tint); }
+.sd-ri.on::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--mark); }
+.sd-rf { font-size: var(--fs-label); color: var(--ink3); }
+
+/* 左下角那块：往后找（没勾条件时淡下去，点了没用） */
+.sd-go.off .nx-paste { cursor: default; }
+.sd-go.off .nx-paste .nx-paste-t { color: var(--ink3); text-decoration: none; }
+
+/* ---------- 中间：读数（母星名字后面一个灰的类型，空 8） ---------- */
+.sd-stats { grid-template-columns: repeat(4, 1fr); }
+.sd-u { margin-left: 8px; font-weight: 400; }
+.sd-canvas { position: relative; background: var(--paper); }
+
+/* 底栏（样子不变）：看多远从 312 起，四档隔 20；图例从 640 起；特效、珍奇、连线三个勾靠右，字的右边到 1004、1066、1128 */
+.sd-bar { gap: 0; container-type: inline-size; }
+.sd-bk { font-size: var(--fs-label); color: var(--ink2); }
+.sd-tabs { display: flex; gap: 20px; margin-left: 16px; }
+.sd-tabs > button { position: relative; display: flex; align-items: flex-end; color: var(--ink3); }
+.sd-tabs > button.on { color: var(--ink); font-weight: 600; }
+.sd-tabs > button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 26px; height: 3px; background: var(--ink); }
+.sd-tabs > button:not(.on):hover { color: var(--ink); }
+/* 图例一项：圆心在项的左边（半径 5），字从圆心 + 10 起；下一项的圆心在这项字的后面 + 20（同样图 lx += 22 + 字宽 + 8） */
+.sd-lg { position: absolute; left: 352px; top: 0; height: 48px; display: flex; font-size: var(--fs-label); color: var(--ink2); pointer-events: none; }
+.sd-lgi { position: relative; display: flex; align-items: flex-end; padding: 0 0 19.5px 10px; margin-right: 20px; }
+.sd-lgi svg { position: absolute; left: -6px; top: 18px; overflow: visible; }
+.pp-lg { stroke: var(--ink); stroke-width: 1.3; }
+[data-theme='dark'] .pp-lg, html.sd-fx .pp-lg { stroke: none; }
+.sd-tg { position: absolute; right: var(--pad); bottom: 19px; display: flex; gap: 18px; }
+.sd-tgb { display: flex; align-items: flex-end; color: var(--ink3); }
+.sd-tgb.on { color: var(--ink); }
+.sd-tgb:hover:not(:disabled) { color: var(--ink); }
+.sd-tgb:disabled { opacity: .45; cursor: default; }
+.sd-tgb[aria-busy] { opacity: .6; cursor: progress; }
+.sd-box { position: relative; width: 13px; height: 13px; margin: 0 5px -1px 0; border: 1px solid var(--dot); }
+.sd-tgb.on .sd-box { background: var(--ink); border-color: var(--ink); }
+.sd-tgb.on .sd-box::after { content: ''; position: absolute; inset: -1px; background: var(--paper);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13'%3E%3Cpath d='M3.5 6.5l2.4 2.6l4.2-5' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13'%3E%3Cpath d='M3.5 6.5l2.4 2.6l4.2-5' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E"); }
+html.sd-fx .sd-tgb.on .sd-box::after { background: var(--fx-check); }
+
+/* ---------- 右栏上面：选中那颗星（块 120–346：轴在 224，行星名字 292，图标 297–313，说明 334；两行说明时高 18） ---------- */
+.sd-star { position: relative; height: 226px; }
+.sd-star.two { height: 244px; }
+.sd-star .nx-head { position: relative; }
+.sd-chr { margin: 0 3px 1px 5px; stroke-width: 1.4; color: var(--ink3); }
+.sd-dg { position: absolute; left: 0; top: 48px; overflow: visible; }
+.sd-dls { position: absolute; inset: 0; pointer-events: none; }
+.sd-dl { position: absolute; max-width: var(--w); overflow-x: clip; text-overflow: ellipsis; transform: translate(-50%, -100%); font-size: var(--fs-label); color: var(--ink); }
+.sd-dl.b { font-weight: 600; }
+.sd-di { position: absolute; display: flex; gap: 1px; transform: translateX(-50%); pointer-events: auto; }
+.sd-cap { position: absolute; left: var(--pad); bottom: calc(12px + var(--j, 0) * 18px); max-width: 240px; overflow-x: clip; text-overflow: ellipsis; font-size: var(--fs-label); color: var(--ink2); }
+.pp-axis2 { fill: none; stroke: var(--ink3); stroke-dasharray: 14 4 2 4; }
+.pp-orb2 { fill: none; stroke: var(--ink3); }
+
+/* 右栏下面：珍奇离母星多远（一行 36，图标 24，名字在后 32，星名从 1268 起，数靠右；中间隔一道线再是特殊恒星） */
+.sd-nears { padding: 0 var(--pad); }
+.sd-near { width: 100%; text-align: left; }
+.sd-nears li + li .sd-near::before { content: ''; position: absolute; left: 0; right: 0; top: -.5px; height: 1px; background: var(--row-dots); }
+.sd-near > .sd-mark { align-self: flex-start; flex: none; margin: calc((var(--row-h) - var(--icon)) / 2) var(--icon-gap) 0 0; }
+.sd-nn { width: 60px; flex: none; }
+.sd-nw { flex: 1; min-width: 0; overflow-x: clip; text-overflow: ellipsis; padding-right: 8px; color: var(--ink2); }
+.sd-none { margin-left: auto; font-size: var(--fs-label); color: var(--ink3); }
+.sd-near:disabled { cursor: default; }
+.sd-near.on { background: var(--tint); box-shadow: calc(var(--pad) * -1) 0 0 var(--tint), var(--pad) 0 0 var(--tint); }
+.sd-near.on::after { content: ''; position: absolute; left: calc(var(--pad) * -1); top: 0; bottom: 0; width: 4px; background: var(--mark); }
+.sd-near.on .sd-nn { font-weight: 600; }
+.sd-nears2 { position: relative; margin-top: 12px; padding-bottom: 12px; }
+.sd-nears2::before { content: ''; position: absolute; left: var(--pad); right: var(--pad); top: -6.5px; height: 1px; background: var(--hair); }
+
+/* ---------- 星图：白纸那套（特效关着，look.js 的图形） ---------- */
+.sd-map { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; outline: none; }
+.sd-map:focus-visible { box-shadow: inset 0 0 0 1px var(--ink2); }
+.sd-map.is-panning { cursor: grabbing; }
+.sd-map > .sd-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+.sd-map > .pp-dust { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sd-map.orig > .pp-dust { display: none; }
+.pp-dust .d1 { fill: var(--dust-1); } .pp-dust .d2 { fill: var(--dust-2); } .pp-dust .d3 { fill: var(--dust-3); } .pp-dust .d4 { fill: var(--dust-4); }
+.sd-map > .sd-labs { position: absolute; overflow: hidden; pointer-events: none; }
+.sd-map > .ghost { position: absolute; inset: 0; pointer-events: none; }
+.sd-map > .ghost > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.sd-map > .ghost > .sd-labs { position: absolute; overflow: hidden; }
+@media (pointer: coarse) { .sd-map { touch-action: pan-y; } }
+.pp-st { stroke: var(--ink); }
+.pp-kn { fill: var(--paper); }
+.pp-ink { fill: var(--ink); }
+.pp-ns { fill: var(--pp-ns); }
+.pp-ray { fill: none; stroke: currentColor; }
+.pp-dimline { stroke: var(--dim); stroke-width: 1; }
+.pp-ring { fill: none; stroke: var(--hair); stroke-width: .8; }
+.pp-ring.main { stroke: var(--ink); stroke-width: 1; }
+.pp-axis { fill: none; stroke: var(--hair); }
+.pp-tick { fill: none; stroke: var(--ink2); }
+.pp-tn { font: 400 var(--fs-label) var(--font-num); fill: var(--ink2); }
+.pp-rlb { fill: var(--paper); }
+.pp-rl { font: 700 var(--fs-body) var(--font-num); fill: var(--ink); }
+.pp-rl tspan { font-size: var(--fs-label); }
+.pp-con { fill: none; stroke: var(--ink2); stroke-width: 1; }
+.pp-hr { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.pp-dl { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.pp-ar { fill: var(--ink); }
+.pp-dt { font: 700 var(--fs-name) var(--font-num); fill: var(--ink); }
+.pp-dt tspan { font-size: var(--fs-label); }
+.sd-map.paper .orbit { fill: none; stroke: var(--ink2); }
+.sd-map.paper .orbit.moon { stroke: var(--ink3); }
+[data-theme='dark'] .pp-ring.main, [data-theme='dark'] .pp-tick, [data-theme='dark'] .pp-dl, [data-theme='dark'] .sd-map.paper .orbit { stroke: var(--dim); }
+[data-theme='dark'] .pp-con { stroke: var(--dim); stroke-width: .8; }
+@media (prefers-reduced-motion: no-preference) {
+  .sd-map.paper .pp-sel.pop { transform-box: fill-box; transform-origin: center; animation: sel-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+/* 名字：字下垫纸色（压在圈和线上也读得清），珍奇图标挂在名字后面一排；名字放在星的左边时图标也在左边 */
+.sd-map.paper .lab { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 3px; padding: 0 1px; font-size: var(--fs-label); line-height: 15px; white-space: nowrap; color: var(--ink); cursor: pointer; pointer-events: auto; }
+.sd-map.paper .lab b { background: var(--paper); font-weight: 400; }
+.sd-map.paper .lab.picked b, .sd-map.paper .lab.sp b { font-weight: 600; }
+.sd-map.paper .lab.home b { font-size: var(--fs-body); font-weight: 600; }
+.sd-map.paper .lab .ics { display: flex; gap: 1px; }
+.sd-map.paper .lab.many .ics { gap: 0; }
+.sd-map.paper .lab.left { flex-direction: row-reverse; }
+.sd-map.paper .lab.bare .ics { display: none; }
+.sd-map.paper .lab.off { visibility: hidden; pointer-events: none; }
+/* 星系里面：行星名字（14 号）下面一行小字写特点，再一排珍奇和气体的图标；出生的那颗粗；恒星的名字在它正下面 */
+.sd-map.paper .lab.orb { flex-direction: column; align-items: flex-start; gap: 2px; font-size: var(--fs-body); line-height: 17px; cursor: default; transition: opacity .15s cubic-bezier(0.22, 1, 0.36, 1); }
+.sd-map.paper .lab.orb.mid { align-items: center; }
+.sd-map.paper .lab.orb.left { flex-direction: column; align-items: flex-end; }
+.sd-map.paper .lab.orb.fade { opacity: 0; pointer-events: none; }
+.sd-map.paper .lab.orb.birth b { font-weight: 600; }
+.sd-map.paper .lab .tags { display: flex; align-items: center; gap: 6px; font-size: var(--fs-label); line-height: 14px; color: var(--ink2); }
+.sd-map.paper .lab .tg { font-style: normal; }
+.sd-map.paper .lab .its { display: flex; gap: 1px; }
+.sd-map.paper .sd-labs.no-rare .its { display: none; }
+.sd-map.paper .lab.sun-n { font-size: var(--fs-body); line-height: 18px; cursor: default; }
+.sd-map.paper .lab.sun-n b { font-weight: 600; }
+
+/* ---------- 特效开着（用户 12/17 定「甲 全透明」）：原来的星空铺满整个窗口、在页面后面；页面的底色全透明，字一律浅色。
+   灰字提亮（评审：白天灰字压在蓝星云上对比只有 1.9:1）。往下翻那几段垫上星空的颜色 ---------- */
+html.sd-fx body { background: transparent; }
+/* 打开页面、星空还没下来那一下：底色先是夜空的，白纸那套星图不露出来 */
+html.sd-fx { background: var(--sky); }
+html.sd-fx .sd-map.paper { visibility: hidden; }
+/* 星空全透明，随机贴着种子放，避开右边的亮云。 */
+html.sd-fx .sd-top { display: grid; grid-template: 24px / max-content max-content; align-items: end; column-gap: 16px; padding-inline: var(--pad); }
+html.sd-fx .sd-top > :is(.sd-k, .sd-tr) { position: relative; inset: auto; }
+html.sd-fx .sd-top > .sd-tr { z-index: 1; height: 24px; color: var(--big); font-weight: 600; }
+html.sd-fx .sd-top > .sd-tr:is(:hover, :focus-visible) .bl,
+html.sd-fx button.sd-size:is(:hover, :focus-visible) .bl { text-decoration: underline; text-underline-offset: 3px; }
+html.sd-fx button.sd-size, html.sd-fx button.sd-size .nx-chev,
+html.sd-fx .sd-star button.nx-note, html.sd-fx .sd-pha, html.sd-fx .sd-phb { color: var(--big); }
+html.sd-fx .sd-map { position: fixed; inset: 0; z-index: -1; }
+/* 星图层在页面后面（z-index -1），点、拖要穿过页面落到它上面：整页不接，顶栏、两边、读数、底栏、往下翻这些再接回来 */
+html.sd-fx body, html.sd-fx .nx-shell, html.sd-fx .nx-mid, html.sd-fx .sd-canvas { pointer-events: none; }
+html.sd-fx body > :not(.nx-shell) { pointer-events: auto; }
+html.sd-fx .nx-side, html.sd-fx .nx-mid > .sd-slot, html.sd-fx .sd-map { pointer-events: auto; }
+html.sd-fx .sd-canvas { background: none; }
+html.sd-fx .sd-below { background: var(--sky); }
+/* 手机底栏钉在最下面、内容从它底下滚过去：垫上夜空的颜色，字不透上来 */
+html.sd-fx .nx-phbar { background: var(--sky); }
+html.sd-fx :is(.nx-menu, .nx-picker, .nx-dlg, .nx-tipbox) { background: var(--fx-panel); }
+
+/* ---------- 往下翻：简介和常见问题（同生成器，字从中间那栏左边起） ---------- */
+.sd-below { position: relative; padding: 40px 24px 64px calc(var(--side-w) + 24px); border-top: var(--frame-w) solid var(--frame); font-size: var(--fs-body); line-height: 22px; color: var(--ink2); }
+.sd-below > * { max-width: 760px; }
+.sd-below h1, .sd-below h2 { margin: 0 0 8px; font-size: var(--fs-name); line-height: 26px; font-weight: 600; color: var(--ink); }
+.sd-below h2 { font-size: var(--fs-body); }
+.sd-below p { margin: 0 0 10px; }
+.sd-below a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.sd-below .about { margin-bottom: 0; }
+.sd-below .faq details { border-top: 1px dotted var(--dot); padding: 10px 0; }
+.sd-below .faq details:last-child { border-bottom: 1px dotted var(--dot); }
+.sd-below .faq summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+.sd-below .faq details p { margin: 8px 0 0; }
+
+/* 菜单放不下（恒星数 33 档）时自己滚 */
+body.sd-page .nx-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+
+/* ---------- 手机（样图 8）：两页。「找种子」是左栏（种子、条件或找到的种子、往后找）和往下翻；
+   「星图」是顶上种子号一行（右边随机、往后找）、星图、底栏，下面是选中那颗星和珍奇离母星多远。复制种子在底栏最右 ---------- */
+@media (max-width: 640px) {
+  body.sd-page .nx-shell { height: auto; }
+  .sd-condhead .nx-note { margin-left: 16px; }
+  .sd-find { margin: 0 0 -19.5px auto; height: var(--head-h); display: flex; align-items: flex-end; padding: 0 0 19.5px 12px; gap: 8px; font-size: var(--fs-body); font-weight: 600; color: var(--big); }
+  .sd-find:disabled { color: var(--ink3); cursor: default; }
+  .sd-find .sd-arr { position: static; margin-bottom: 1px; color: inherit; }
+  body.sd-page[data-ph='find'] .nx-mid, body.sd-page[data-ph='find'] .nx-right { display: none; }
+  body.sd-page[data-ph='map'] .nx-left, body.sd-page[data-ph='map'] .sd-below { display: none; }
+  body.sd-page .nx-right > [data-slot='hot'], body.sd-page .sd-stats { display: none; }
+  body.sd-page .nx-side, body.sd-page .nx-mid { border-bottom: 0; }
+  .sd-phonly { display: block; }
+  .sd-phs { position: relative; height: 68px; }
+  .sd-phs::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--frame-w) / -2); height: var(--frame-w); background: var(--frame); }
+  .sd-phn { position: absolute; left: 15px; bottom: 16px; font-size: 48px; color: var(--big); }
+  .sd-pha, .sd-phb { position: absolute; right: 16px; display: flex; align-items: flex-end; font-size: var(--fs-body); color: var(--ink2); }
+  .sd-pha { bottom: 36px; }
+  .sd-phb { bottom: 17px; }
+  .sd-canvas { flex: none; height: 371px; }
+  .sd-bar { overflow-x: auto; }
+  .sd-lg { position: static; margin-left: 26px; height: auto; flex: none; }
+  .sd-lgi { padding-bottom: 0; }
+  .sd-lgi svg { top: auto; bottom: -1px; }
+  .sd-tg { position: static; margin-left: 20px; flex: none; }
+  .sd-below { padding: 24px 16px 40px; }
+  .sd-rscroll { overflow: visible; }
+}
+@media (max-width: 640px) {
+  .sd-map.paper .lab { font-size: var(--fs-label); line-height: 14px; }
+  .sd-map.paper .lab .nx-ic { --s: 14px !important; }
+  .sd-map.paper .lab.home b { font-size: var(--fs-label); }
+}
+
+/* 底栏放不下时先收起颜色图例，再窄就整条左右滚（外语的字长，早一点收） */
+@container (width < 788px) { .sd-lg { display: none; } }
+@container (width < 862px) { html:not([lang^="zh"]) .sd-lg { display: none; } }
+@container (width < 600px) { .sd-tg { position: static; margin-left: 20px; flex: none; } }
+@media (640px < width < 1180px) { .sd-bar { overflow-x: auto; } }
+/* 平板、分屏：四格读数一样宽，长的收尾用省略号，光谱型先让掉 */
+@media (640px < width < 1152px) {
+  .sd-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sd-stats .nx-stat { min-width: 0; overflow-x: clip; }
+  .sd-stats .nx-stat-t, .sd-stats .nx-stat-k { right: 4px; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (640px < width < 1000px) { .sd-stats .sd-u { display: none; } }

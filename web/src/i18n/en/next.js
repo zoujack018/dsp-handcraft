@@ -1,6 +1,10 @@
 // 新版前端（web/next，docs/frontend.md）的话：新版页面的语言包是生成器、计算器两份词典加这一份，这一份盖在最上面。
 // 只写新版页面上新出的字（旧词典里有的不重写）；补法同 extra.js（node tools/i18n/status.mjs en 列出还没翻的）。
 export default {
+  '圣诞': 'Christmas',
+  '新版': 'New version',
+  '打开圣诞新版': 'Open the new Christmas version',
+  '关掉就回旧版界面': 'Turn off to go back to the old version',
   '物流站送来和换配方': 'Station inputs and recipe options',
   '正在准备工序图…': 'Preparing process graph…',
   '工序图没载入': 'Process graph failed to load',

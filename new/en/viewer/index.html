@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en" data-lang="en" data-title-zh="戴森球计划蓝图预览器 · 贴蓝图看平面图" data-title-zh-hant="戴森球計劃藍圖預覽器 · 貼藍圖看平面圖" data-title-fr="Visionneuse de plans DSP · Dyson Sphere Program" data-title-de="DSP-Bauplan-Vorschau · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 設計図ビューアー · 設計図を貼って平面図を表示" data-title-ko="다이슨 스피어 프로그램 청사진 뷰어 · 청사진을 붙여넣어 평면도 보기" data-title-es="Visor de planos DSP · Dyson Sphere Program" data-title-ru="Просмотр чертежей DSP · Dyson Sphere Program">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>DSP Blueprint Viewer · Dyson Sphere Program</title>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script>(function(){var r="en",a={"zh":"/new/viewer/","zh-hant":"/new/zh-hant/viewer/","en":"/new/en/viewer/","fr":"/new/fr/viewer/","de":"/new/de/viewer/","ja":"/new/ja/viewer/","ko":"/new/ko/viewer/","es":"/new/es/viewer/","ru":"/new/ru/viewer/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=a,window.dsphcLang=r;for(var d=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],f=!1,n=null,c=0;c<d.length;c++){var v=String(d[c]).toLowerCase(),o=v.split("-")[0];o==="zh"&&(f=!0,/^zh-(hant|tw|hk|mo)\b/.test(v)&&(o="zh-hant")),!n&&l[o]&&(n=o)}var i=null;try{i=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var p=!!(i&&l.hasOwnProperty(i)),g=document.documentElement;if(p&&i!==r&&a[i]){var u=new URL(a[i],location.href),w=new URLSearchParams(location.search);w.delete("lang"),u.search=w.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(m){}if(!(!a[t]||t===r)){var e=new URL(a[t],location.href);e.search=location.search,e.hash=location.hash,location.href=e.href}},r!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=n&&n!=="zh"?n:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!p&&r==="zh"&&(!f||n==="zh-hant")&&s&&a[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(m){}t.remove()},document.body.appendChild(t)})})();</script>
+<link rel="stylesheet" href="/new/a/ui-JTJ5V6VL.css">
+<link rel="stylesheet" href="/new/a/viewer-page-XQR6WPPY.css">
+<link rel="icon" href="/favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="Paste a Dyson Sphere Program blueprint string to see it drawn as a floor plan, with its output, inputs, building list and power use. Swap smelter, assembler and belt tiers across the whole blueprint and copy it back. Free, in your browser.">
+<link rel="canonical" href="https://dspbp.com/en/viewer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DSP Blueprint Generator">
+<meta property="og:title" content="DSP Blueprint Viewer · Dyson Sphere Program">
+<meta property="og:description" content="Paste a Dyson Sphere Program blueprint string to see it drawn as a floor plan, with its output, inputs, building list and power use. Swap smelter, assembler and belt tiers across the whole blueprint and copy it back. Free, in your browser.">
+<meta property="og:url" content="https://dspbp.com/en/viewer/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-en.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="The generator with a Gravity Matrix 60/min line">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body class="nx nx-long nx-blueprint vw-empty">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/new/en/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>DSP Toolkit</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">English</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" aria-label="Tools"><a class="nx-tab bl" href="/new/en/calc/">Production Calculator</a><a class="nx-tab bl" href="/new/en/">Blueprint Generator</a><a class="nx-tab on bl" href="/new/en/viewer/" aria-current="page">Blueprint Viewer</a><a class="nx-tab bl" href="/new/en/seed/">Seed Finder</a><a class="nx-tab bl" href="/new/en/tips/">Game doc</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/en/viewer/" data-act="old"><span class="nx-old-t bl">Old version</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">Christmas</span></span></a><button type="button" data-act="theme"><span class="bl">Dark mode</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Source code</span></a><button type="button" data-act="share"><span class="bl">Share</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">More</span></button></div>
+</div></header>
+<main class="nx-shell">
+<aside class="nx-side nx-left">
+<div class="nx-scroll vw-left">
+<div class="vw-slot" data-slot="out"></div>
+<header class="nx-head"><h2 class="bl">This blueprint</h2></header>
+<div class="vw-slot" data-slot="info"><ul class="nx-rows"><li class="nx-row nx-kv"><span class="bl">Name</span><span class="nx-kv-v bl">—</span></li><li class="nx-row nx-kv"><span class="bl">Game version</span><span class="nx-kv-v bl">—</span></li><li class="nx-row nx-kv"><span class="bl">Length</span><span class="nx-kv-v bl">—</span></li></ul></div>
+<div class="nx-fill"></div>
+<header class="nx-head"><h2 class="bl">Blueprint string</h2><button class="nx-note" type="button" data-act="clear"><span class="bl">Clear</span></button></header>
+<div class="nx-bpbox"><div class="nx-bpframe"><textarea class="nx-bp" spellcheck="false" autocomplete="off" aria-label="蓝图字符串" placeholder="把蓝图字符串贴在这里"></textarea></div></div>
+</div>
+<button class="nx-paste" type="button" data-act="paste"><span class="nx-paste-t bl">Paste a new one</span><span class="nx-paste-s bl">点这里，再<span class="vw-dk">press Ctrl+V</span><span class="vw-pk">paste</span></span></button>
+<input class="vw-file" type="file" accept=".txt,text/plain" hidden>
+</aside>
+<section class="nx-mid">
+<div class="vw-slot" data-slot="stats"><div class="vw-none"><div class="nx-stats short"><div class="nx-stat"><span class="nx-stat-k bl">Size</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">Working Power use</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">传送带</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">Checks</span><div class="nx-stat-t bl">—</div></div></div></div></div>
+<div class="nx-canvas vw-canvas" data-state="empty">
+<div class="vw-starbox" aria-hidden="true"></div>
+<div class="vw-cam" tabindex="0" aria-label="Blueprint plan: drag to pan, scroll to zoom"></div>
+<svg class="vw-over" aria-hidden="true"></svg>
+<svg class="vw-lensbox nx-sheet" aria-hidden="true"></svg>
+<div class="vw-lay" aria-live="polite"></div>
+<p class="nx-hint bl"><span class="vw-mouse">Click a building for inputs and outputs, or a level to view it</span><span class="vw-keys"><b class="vw-key-name"></b><span id="vw-key-help">Arrows pan, Shift + arrows select, Enter shows inputs and outputs</span></span></p>
+<p class="vw-back bl">Esc to return to the building</p>
+<div class="vw-slot" data-slot="msg"><div class="vw-msg" role="status"><p class="vw-msg-t"><span class="vw-dk">Paste the blueprint string at the bottom left</span><span class="vw-pk">Paste the blueprint string below</span></p><button class="vw-try" type="button" data-act="example">See an example first</button></div></div>
+<p class="vw-tip" role="tooltip" hidden></p>
+</div>
+<div class="vw-slot" data-slot="bar"><div class="nx-cbar off" inert>
+<div class="nx-ctabs" role="tablist" aria-label="Choose a level"><button type="button" role="tab" class="on" aria-selected="true" data-act="floor" data-v="all"><span class="bl">Overview</span></button></div>
+<button class="nx-cextra" type="button" data-act="extra" aria-pressed="false"><span class="bl">Power breakdown</span></button>
+<div class="nx-zoom"><button type="button" data-act="fit"><span class="bl">Fit</span></button><button class="nx-zg" type="button" data-act="zoom-out" aria-label="Zoom out"><svg class="nx-g nx-pmg" width="13" height="13" viewBox="-1 -1 13 13" aria-hidden="true"><path d="M0 5.5h11"/></svg></button><span class="nx-zoom-v num bl">100%</span><button class="nx-zg" type="button" data-act="zoom-in" aria-label="Zoom in"><svg class="nx-g nx-pmg" width="13" height="13" viewBox="-1 -1 13 13" aria-hidden="true"><path d="M0 5.5h11M5.5 0v11"/></svg></button><button class="nx-cimg" type="button" data-act="copy-image"><span class="bl">Copy image</span></button><button type="button" data-act="big"><span class="bl">Expand</span></button></div>
+</div></div>
+</section>
+<aside class="nx-side nx-right">
+<div class="vw-slot" data-slot="hot"><button class="nx-hot" type="button" data-act="copy" disabled><span class="nx-hot-t bl">Copy blueprint</span><svg class="nx-g nx-go nx-copy" width="24" height="24" viewBox="-1 -1 24 24" aria-hidden="true"><path d="M6 6h16v16h-16z"/><path d="M1 17h-1v-17h17v1"/></svg></button></div>
+<div class="nx-scroll vw-side" hidden></div>
+<div class="nx-scroll vw-rmain">
+<div class="vw-slot" data-slot="lines"></div>
+<div class="nx-gap"></div>
+<header class="nx-head"><h2 class="bl">Materials to bring in</h2></header>
+<div class="vw-slot" data-slot="raw"></div>
+<div class="nx-gap"></div>
+<div class="vw-slot" data-slot="techhead"><header class="nx-head"><h2 class="bl">Technology</h2></header></div>
+<div class="vw-slot" data-slot="tech"></div>
+<div class="nx-gap"></div>
+<div class="vw-slot" data-slot="checkhead"><header class="nx-head"><h2 class="bl">Checks</h2></header></div>
+<div class="vw-slot" data-slot="checks"></div>
+</div>
+</aside>
+</main>
+<div class="nx-below"><section class="about" lang="en" data-i18n="off" aria-labelledby="about-title">
+<h1 id="about-title">Dyson Sphere Program Blueprint Viewer</h1>
+<p>Paste a blueprint code copied from the game and see it drawn as a floor plan.</p>
+<p>It shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses.</p>
+<p>Smelters, assemblers, belts and more can be swapped to another tier across the whole blueprint, then copied back into the game.</p>
+<p>Free, runs in your browser. No install, no account.</p>
+<h2>Questions and answers</h2>
+<div class="faq">
+<details><summary>Where do I get a blueprint code?</summary><p>Open a blueprint in the game and click &quot;Copy Blueprint Code&quot;. A code someone sent you works too.</p></details>
+<details><summary>What does it show?</summary><p>Output, inputs, the building list and power.</p><p>Click a factory for its recipe and rate per minute. Click a logistics station to see what each slot holds.</p></details>
+<details><summary>What can I change?</summary><p>Logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator: the tier changes across the whole blueprint.</p><p>&quot;Tech&quot; has four presets: Low tech, Mid tech, High tech, High tech (Dark Fog). Then click &quot;Copy blueprint&quot;.</p></details>
+<details><summary>How is the output worked out?</summary><p>Every factory is assumed to run at full speed, whether or not the belts can keep up.</p><p>If something cannot be supplied, it says where the line is stuck.</p></details>
+<details><summary>What does &quot;Checks&quot; look for?</summary><p>Only what goes wrong when pasted into the game: buildings overlapping, logistics stations too close, power facilities too close, belts not connected, sorters at too steep an angle.</p><p>Large blueprints that span latitude bands are not checked.</p></details>
+<details><summary>Is my blueprint uploaded?</summary><p>No. Everything is worked out in your own browser.</p></details>
+<details><summary>How do I show it to someone?</summary><p>Click the round button at the top right of the drawing to copy a picture of the floor plan.</p></details>
+<details><summary>I want a new blueprint</summary><p>Use the <a href="../">Blueprint Generator</a>: pick a target and a rate, and it lays one out.</p></details>
+</div>
+</section>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Where do I get a blueprint code?","acceptedAnswer":{"@type":"Answer","text":"Open a blueprint in the game and click \"Copy Blueprint Code\". A code someone sent you works too."}},{"@type":"Question","name":"What does it show?","acceptedAnswer":{"@type":"Answer","text":"Output, inputs, the building list and power. Click a factory for its recipe and rate per minute. Click a logistics station to see what each slot holds."}},{"@type":"Question","name":"What can I change?","acceptedAnswer":{"@type":"Answer","text":"Logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator: the tier changes across the whole blueprint. \"Tech\" has four presets: Low tech, Mid tech, High tech, High tech (Dark Fog). Then click \"Copy blueprint\"."}},{"@type":"Question","name":"How is the output worked out?","acceptedAnswer":{"@type":"Answer","text":"Every factory is assumed to run at full speed, whether or not the belts can keep up. If something cannot be supplied, it says where the line is stuck."}},{"@type":"Question","name":"What does \"Checks\" look for?","acceptedAnswer":{"@type":"Answer","text":"Only what goes wrong when pasted into the game: buildings overlapping, logistics stations too close, power facilities too close, belts not connected, sorters at too steep an angle. Large blueprints that span latitude bands are not checked."}},{"@type":"Question","name":"Is my blueprint uploaded?","acceptedAnswer":{"@type":"Answer","text":"No. Everything is worked out in your own browser."}},{"@type":"Question","name":"How do I show it to someone?","acceptedAnswer":{"@type":"Answer","text":"Click the round button at the top right of the drawing to copy a picture of the floor plan."}},{"@type":"Question","name":"I want a new blueprint","acceptedAnswer":{"@type":"Answer","text":"Use the Blueprint Generator: pick a target and a rate, and it lays one out."}}]}</script></div>
+<link rel="modulepreload" href="/new/a/c-XGFVPRUT.js">
+<link rel="modulepreload" href="/new/a/c-CAEMON5L.js">
+<link rel="modulepreload" href="/new/a/c-UXVVFRTJ.js">
+<link rel="modulepreload" href="/new/a/c-FNV7BLHB.js">
+<link rel="modulepreload" href="/new/a/c-OPKE5AT4.js">
+<link rel="modulepreload" href="/new/a/c-FO6YHNHF.js">
+<link rel="modulepreload" href="/new/a/c-MTESA4QH.js">
+<link rel="modulepreload" href="/new/a/c-7J5DIZYF.js">
+<link rel="modulepreload" href="/new/a/c-OXFXJSX5.js">
+<link rel="modulepreload" href="/new/a/c-GUMOE73U.js">
+<link rel="modulepreload" href="/new/a/c-LMSC4CDS.js">
+<link rel="modulepreload" href="/new/a/c-SCHCICKO.js">
+<link rel="modulepreload" href="/new/a/c-ZECQIKUZ.js">
+<link rel="modulepreload" href="/new/a/c-2CBK55EJ.js">
+<link rel="modulepreload" href="/new/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/new/a/c-UXYOOXS5.js">
+<script type="module" src="/new/a/viewer-DEVEG6H7.js"></script>
+</body>
+</html>

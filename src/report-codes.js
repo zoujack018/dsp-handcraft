@@ -5,7 +5,7 @@
 //   guard   页面该拦：点生成之前就能知道排不了，页面应当先说、给个按钮
 //   setting 玩家设置：设置本身排不出来（太慢的分拣器之类），页面应当先提示改哪一项
 //   limit   算法排不了：设置合理、排法还做不到，看能不能改进搜索或布线
-//   design  设计如此：按设计的去向（超时转无带），只看量
+//   design  设计如此：按设计的去向（超时弹窗问改一塔一物还是强制继续），只看量
 //   other   没认出来：要补编号
 
 export const CATS = {
@@ -34,7 +34,7 @@ export const CODES = [
   { code: 'spray_missed', cat: 'limit', title: '有带没喷上增产剂', match: /条进工厂的带没喷上增产剂/, next: '重跑；还在就看喷涂机让位' },
   { code: 'power_uncovered', cat: 'limit', title: '有设备不在供电范围', match: /不在.{1,12}范围内/, next: '重跑；还在就看补供电' },
   { code: 'oversize', cat: 'limit', title: '接站、供电后超过大小上限', match: /超过上限 \d+ 格/, next: '重跑；还在就看大小上限和接站' },
-  { code: 'belt_timeout', cat: 'design', title: '排有带超时，改出无带', match: /排有带的超时/, next: '只看次数和台数分布；多了再看提速' },
+  { code: 'belt_timeout', cat: 'design', title: '排有带超时', match: /排有带的超时/, next: '只看次数和台数分布；多了再看提速' },
   { code: 'cancelled', cat: 'design', title: '玩家取消', match: /已取消本轮生成/, next: '不用管' },
   // 兜底：认不出原文时按报告种类
   { code: 'check_other', cat: 'bug', title: '独立检查没过（其他）', kind: 'check', next: '看原文，补编号' },

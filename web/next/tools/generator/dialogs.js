@@ -1,0 +1,64 @@
+// 生成器的几个说明和弹窗（样子照样图 11-菜单和小注、15-说明弹窗；字照旧版 web/index.template.html 的小问号）：
+// - 设置标签的小注：排列方案（三种各一张小图）、建设纬度、全息信标、Rust 加速；
+// - 这条线很大：要几台工厂，建议改用一塔一物（科技换成高科技（黑雾），同旧版 ROUTE_TUNE），或者照样排带子；
+// - 无带蓝图怎么用：三步（贴下去、拆掉带子、原地再贴），这次打开页面第一次出无带蓝图时弹一次（同旧版 flatHowto）
+import { html, raw } from '../../ui/html.js';
+import { openDialog } from '../../ui/dialog.js';
+import { num } from '../../lib/format.js';
+
+// 三种排列方案的小图（96×56，线条走样式里的颜色）
+const box = (x, y, s = 14) => `<rect x="${x}" y="${y}" width="${s}" height="${s}"/>`;
+const PICS = {
+  line: `${box(14, 6)}${box(36, 6)}${box(24, 36)}${box(46, 36)}<path class="b" d="M8 27H90"/>`,
+  flat: `${box(14, 8)}${box(34, 8)}${box(54, 8)}${box(14, 32)}${box(34, 32)}${box(54, 32)}`,
+  tower: `<path d="M10 16l6-6h12l6 6v20l-6 6h-12l-6-6z"/>${box(60, 8)}${box(60, 34)}<path class="b" d="M34 26H90"/>`,
+};
+const pic = (k) => `<svg class="gn-pic" width="96" height="56" viewBox="0 0 96 56" aria-hidden="true">${PICS[k]}</svg>`;
+
+/** 设置标签的小注（指着带点线的标签时出来） */
+export const HELP = {
+  layout: `<div class="gn-help">${[['line', '直接生成', '带子连好，贴一次就能用'], ['flat', '无带生成', '不铺带子，出图快；建好后拆掉重贴一次'], ['tower', '一塔一物', '一座物流站只管一种产物，最整齐']]
+    .map(([k, t, s]) => `<div class="gn-help-r">${pic(k)}<p><b>${t}</b><br>${s}</p></div>`).join('')}</div>`,
+  lat: '<p><b>赤道</b>：占地小，只能建在赤道附近。</p><p><b>高纬度</b>：占地大一点，除了两极哪里都能建。太高的图分成两块，跨 46.8° 线贴。</p>',
+  beacon: '<p>显示产量、原料和用电。成品带能装流速监测器时，出货达标亮绿，不足亮红。</p>',
+  rust: '<p>排图用时少四到五成，线越大省得越多。第一次打开要下载约 1 MB。</p>',
+  full: '<p>开：填几座，每座物流站都塞满。</p><p>产量自动算好，写在顶上。</p>', // 同旧版「满载模式」的小注（旧版写在目标下面，新版在顶上那排读数里）
+};
+
+/**
+ * 这条线很大（网站的规矩：1000 台以上，web/src/limits.js）：machines 要几台；check 一塔一物排不排得了（引擎的预告：error 是排不了的原因）。
+ * onForce 照样排带子；onTower 改用一塔一物
+ */
+export function bigDialog({ machines, check, many, onForce, onTower }) {
+  const can = !many && check && !check.error;
+  const why = many ? '一塔一物一次只做一样：只留一个目标才能改。把每分钟改小也会快很多。'
+    : !check ? '一塔一物排不排得了还没算出来。'
+    : check.error ? `一塔一物排不了：${check.error}。把每分钟改小会快很多。`
+    : raw('带子要排很久。<br>改用一塔一物（科技换成高科技（黑雾）），一下就出图。');
+  return openDialog({
+    title: '这条线很大',
+    width: 552,
+    body: html`<div class="nx-dlg-big"><span class="num">${num(machines)}</span><span class="u">台工厂</span></div><p>${why}</p>`,
+    actions: [{ label: '照样排带子', act: 'force' }, ...(can ? [{ label: '改用一塔一物', act: 'tower', hot: true }] : [])],
+    onAct: (act, close) => {
+      close();
+      if (act === 'force') onForce();
+      else if (act === 'tower') onTower();
+    },
+  });
+}
+
+// 无带蓝图怎么用：三张小图（带子、拆掉的虚线、分拣器连上）
+const STEP = (belt, dots) => `<svg class="gn-step" width="136" height="104" viewBox="0 0 136 104" aria-hidden="true"><rect x="20" y="16" width="40" height="40"/><rect x="76" y="16" width="40" height="40"/><path d="M40 56v24M96 56v24"/>`
+  + `<circle cx="40" cy="80" r="3" class="${dots}"/><circle cx="96" cy="80" r="3" class="${dots}"/><path class="b${belt}" d="M10 86H126"/></svg>`;
+export function howtoDialog() {
+  return openDialog({
+    title: '无带蓝图怎么用',
+    width: 576,
+    body: html`<div class="gn-steps">${raw([[STEP('', 'o'), '1 贴下去', '等它全部建好'], [STEP(' cut', 'o'), '2 拆掉带子', '只拆带子，别的不动'], [STEP('', 'f'), '3 原地再贴', '分拣器就都连上了']]
+      .map(([svg, t, s]) => `<div class="gn-step-c">${svg}<p><b>${t}</b><br>${s}</p></div>`).join(''))}</div>
+<p class="gn-steps-n">接了物流站的，站和带子之间会断一小段，自己接上。</p>`,
+    actions: [{ label: '知道了', act: 'ok', hot: true }],
+    onAct: (act, close) => close(),
+  });
+}

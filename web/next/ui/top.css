@@ -1,0 +1,79 @@
+/* 顶栏（topbar.js）。照样图 kit.mjs 的 top()：高 48，所有字的基线 29（离底 19）；
+   站名 14 号粗体从 56 起，图标 22 在 (24, 13)；语言靠左栏右边（字到 250，小箭头 257–264）；
+   工具从 312 起、间隔 28，选中的粗一点、下面一道 3 粗线贴着底；右边 12 号灰字靠右到 1416、间隔 24，头一个是「旧版」（圣诞季是「圣诞」） */
+.nx-top { position: relative; z-index: 3; height: var(--top-h); flex: none; }
+/* 放不下时整排横着滚，不叠在一起（窄屏怎么排还没设计） */
+.nx-top-in { height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.nx-top-in::-webkit-scrollbar { display: none; }
+.nx-top-l, .nx-tabs, .nx-top-r { flex: none; display: flex; align-items: flex-end; padding-bottom: 19px; }
+.nx-top::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--frame-w) / -2); height: var(--frame-w); background: var(--frame); pointer-events: none; }
+
+.nx-top-l { position: relative; width: var(--side-w); padding-left: 56px; padding-right: var(--pad); }
+.nx-logo { position: absolute; left: 24px; top: 13px; width: 22px; height: 22px; }
+.nx-brand { font-size: var(--fs-body); font-weight: 600; }
+.nx-lang, .nx-top-r { font-size: var(--fs-label); }
+.nx-lang { margin-left: auto; display: flex; align-items: flex-end; color: var(--ink2); }
+.nx-lang .nx-chev { margin: 0 -1px 1.5px 6px; }
+
+.nx-tabs { gap: 28px; margin-left: var(--pad); font-size: var(--fs-body); color: var(--ink2); }
+.nx-tab { position: relative; }
+.nx-tab.on { color: var(--ink); font-weight: 600; }
+.nx-tab.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -19px; height: 3px; background: var(--ink); }
+
+.nx-top-r { margin-left: auto; gap: var(--pad); padding-left: var(--pad); padding-right: var(--pad); color: var(--ink2); }
+.nx-top-r > * { display: flex; align-items: flex-end; }
+
+.nx-tab:hover, .nx-lang:hover, .nx-top-r > :hover { color: var(--ink); }
+
+.nx-more { display: none; }
+/* 手机（样图 8）：顶栏两行。第一行站名，右边「分享」「更多」（语言、深浅色、源代码、旧版收进「更多」）；第二行五个工具，放不下横着滚 */
+@media (max-width: 640px) {
+  .nx-top { height: 88px; }
+  .nx-top-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 44px; overflow: visible; }
+  .nx-top-l { width: auto; padding: 0 0 13px 44px; }
+  .nx-logo { left: 16px; top: 12px; }
+  .nx-lang, .nx-top-r [data-act="theme"], .nx-top-r > a { display: none; }
+  .nx-top-l { grid-row: 1; grid-column: 1; }
+  .nx-top-r { grid-row: 1; grid-column: 2; margin-left: 0; padding: 0 16px 13px; gap: 20px; }
+  .nx-more { display: flex; }
+  .nx-tabs { grid-row: 2; grid-column: 1 / -1; margin: 0; padding: 0 16px 15px; gap: 22px; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-label); }
+  .nx-tabs::-webkit-scrollbar { display: none; }
+  .nx-tab { flex: none; }
+  .nx-tab.on::after { bottom: -15px; }
+}
+/* 手机窄时把空白让给五个工具，长译名仍能横滚。 */
+@media (max-width: 432px) {
+  .nx-tabs { padding-inline: 10px; gap: 10px; justify-content: space-between; }
+}
+
+/* 分屏沿用两行导航，站标、工具和最右的「更多」对齐读数的留白。 */
+@media (640px < width < 1152px) {
+  .nx-blueprint .nx-top { height: 88px; }
+  .nx-blueprint .nx-top-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 44px; overflow: visible; }
+  .nx-blueprint .nx-top-l { width: auto; padding-bottom: 13px; }
+  .nx-blueprint .nx-logo { top: 12px; }
+  .nx-blueprint .nx-lang, .nx-blueprint .nx-top-r [data-act="theme"], .nx-blueprint .nx-top-r > a:not(.nx-old) { display: none; }
+  .nx-blueprint .nx-top-r { grid-area: 1 / 2; padding-bottom: 13px; }
+  .nx-blueprint .nx-more { display: flex; }
+  .nx-blueprint .nx-tabs { grid-area: 2 / 1 / 3 / -1; margin: 0; padding: 0 var(--pad) 15px; overflow-x: auto; scrollbar-width: none; }
+  .nx-blueprint .nx-tab { flex: none; }
+  .nx-blueprint .nx-tab.on::after { bottom: -15px; }
+}
+
+/* 不够宽时深浅色、源代码收进「更多」，右边那几个不被挤出去；外文的字长，早一点收 */
+@media (640px < width < 1152px) {
+  .nx-top-r > :is([data-act="theme"], a:not(.nx-old)) { display: none; }
+  .nx-more { display: flex; }
+}
+@media (1152px <= width < 1400px) {
+  html:not([lang^='zh']) .nx-top-r > :is([data-act="theme"], a:not(.nx-old)) { display: none; }
+  html:not([lang^='zh']) .nx-more { display: flex; }
+}
+/* 还放不下（窄窗口、俄文、法文）：中间五个工具自己横着滑，右边不动。当前那个滑到看得见的地方在 topbar.js */
+@media (width > 640px) {
+  .nx-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .nx-tab { flex: none; }
+}
+@media (1152px <= width < 1500px) {
+  html:not([lang^='zh']) .nx-tabs { gap: 16px; }
+}

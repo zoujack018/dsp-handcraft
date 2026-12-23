@@ -1,0 +1,151 @@
+// 画布（中间那块）的零件，生成器和预览器共用（样式 canvas.css）：
+// 夜里的星点（白天的细线格子是样式里的背景）、蓝图外面一圈尺寸线和坐标、提示、底栏、点了东西出来的小卡片。
+// 照样图 out/redesign-1217/kit.mjs 的 grid、plan.mjs 的 frame、viewer.mjs 的底栏和卡片。颜色都走样式里的类，换深浅色不用重画
+import { html, raw } from './html.js';
+import { icon, labelOf } from './icon.js';
+import { plus, minus } from './glyphs.js';
+import { blueprintScreen, phone } from './phone.js';
+import { xmasOn } from './season.js';
+
+const F = (n) => +Number(n).toFixed(2);
+
+/** 夜里画布上的星点：24 一格，离边 66 以内偶尔亮一点。ox、oy 让点和蓝图左上角对齐（同样图的随机种子，点的位置一样） */
+export const starfield = (w, h, ox = 0, oy = 0) => {
+  let q = 25220033, out = '';
+  const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  for (let y = oy + Math.ceil(-oy / 24) * 24; y < h; y += 24) {
+    for (let x = ox + Math.ceil(-ox / 24) * 24; x < w; x += 24) {
+      const k = rnd();
+      if (x < 4 || y < 4 || x > w - 4 || y > h - 4) continue;
+      const rim = Math.min(x, y, w - x, h - y) < 66;
+      const [r, c] = rim && k > 0.96 ? [1.25, 1] : rim && k > 0.86 ? [0.95, 2] : k > 0.6 ? [0.7, 3] : [0.55, 4];
+      out += `<circle class="s${c}" cx="${F(x)}" cy="${F(y)}" r="${r}"/>`;
+    }
+  }
+  return raw(`<svg class="nx-stars" width="${w}" height="${h}" aria-hidden="true">${out}</svg>`);
+};
+
+/** 箭头三角（尺寸线两头）：从 (x, y) 朝 (dx, dy) 方向，长 9、半宽 2.6 */
+const tri = (x, y, dx, dy, k = 9, t = 2.6) => `<path class="f-tri" d="M${F(x)} ${F(y)}L${F(x + dx * k + dy * t)} ${F(y + dy * k + dx * t)}L${F(x + dx * k - dy * t)} ${F(y + dy * k - dx * t)}Z"/>`;
+
+// 30 号尺寸字从基线往上 27.6，12 号刻度字往下 3。再留 8、5 像素，向上取整到 4 的倍数。
+const DIM_Y = -1.75 * 24, DIM_BASE = DIM_Y + 11, TICK_BASE = 32;
+const roundUp4 = (v) => Math.ceil(v / 4) * 4;
+export const FRAME_MIN_PAD = { t: roundUp4(-DIM_BASE + 27.6 + 8), b: roundUp4(TICK_BASE + 3 + 5) };
+
+// 两页共用一套全图留白。分屏详情在工具栏下，只有楼层图要多留位置。手机沿用原取景。
+const WIDE = { l: 59, r: 79, ...FRAME_MIN_PAD };
+const NARROW = { l: 36, r: 60, ...FRAME_MIN_PAD };
+export const PHONE_VIEW_PAD = { l: 36, r: 60, t: 44, b: 30 };
+const XMAS_T = 14; // 上沿挂松枝，尺寸线往下让
+const XMAS_B = 172; // 刻度 35，剩下的放树
+export function framePad(box, { w, h }, mode, single) {
+  if (single) return mode === 'floors' ? { ...NARROW, b: 250 } : NARROW;
+  if (mode !== 'view') return { ...WIDE, t: 84, b: 308 };
+  // 取景中心由 (t - b) / 2 决定。按宽放得下时保留原来的 +10，余高不够才让出下方的空白。
+  const on = xmasOn(), t = WIDE.t + (on ? XMAS_T : 0);
+  const room = box.clientHeight - (box.clientWidth - WIDE.l - WIDE.r) * h / w - t;
+  if (!on) return { ...WIDE, b: Math.max(WIDE.b, Math.min(room, WIDE.t - 20)) };
+  // 圣诞装饰开着：图往上靠，底下的地方放树和老人（ui/xmas.js 的 createScene）；还差一点时图最多收窄 7%。本来就按高放的不动，两边有地方。
+  // 至少多留 16 放底边那溜雪，不盖住刻度的字。
+  if (room < 60) return { ...WIDE, t, b: Math.max(WIDE.b + 16, room) };
+  const wide = box.clientWidth - WIDE.l - WIDE.r, slim = Math.min(wide * 0.07, Math.max(0, XMAS_B - room) * w / h) / 2;
+  return { l: WIDE.l + slim, r: WIDE.r + slim, t, b: Math.max(WIDE.b, Math.min(room + slim * 2 * h / w, XMAS_B)) };
+}
+
+/** 分屏时，标题被底部 72 像素的动作栏挡住才把画布顶对齐窗口。只在用户展开详情时调用。 */
+export function revealDetail(canvas, title) {
+  if (!title || !blueprintScreen().matches || phone()) return;
+  const { top, bottom } = title.getBoundingClientRect();
+  if (top >= 0 && bottom <= innerHeight - 72) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  canvas.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
+}
+
+/** 蓝图外面一圈：四边的框线、上面量宽、右边量高（格数）、下边和左边的刻度（每 5 格一个数）。
+ *  W、H 是格数，U 是一格多少像素；原点是蓝图左上角，放进画布时外面套 translate */
+export const frameSvg = (W, H, U, { label = [W, H], step = 1 } = {}) => {
+  const x1 = W * U, y1 = H * U, o = 8, y = DIM_Y, m = x1 / 2, X = x1 + 1.5 * 24, n = y1 / 2;
+  // 刻度每 step 格一个（格子太小时 5、25 格一个，免得挤成一片），每 5 个长一点、写一个数
+  let ticks = '';
+  for (let i = 0; i < W; i += step) ticks += `M${F((i + 0.5) * U)} ${F(y1 + 8)}v${(i / step) % 5 ? 4 : 9}`;
+  for (let i = 0; i < H; i += step) ticks += `M${-8} ${F(y1 - (i + 0.5) * U)}h-${(i / step) % 5 ? 4 : 9}`;
+  let coords = '';
+  for (let i = 0; i < W; i += 5 * step) coords += `<text class="f-coord" x="${F((i + 0.5) * U)}" y="${F(y1 + TICK_BASE)}" text-anchor="middle">${i}</text>`;
+  for (let i = 0; i < H; i += 5 * step) coords += `<text class="f-coord" x="-22" y="${F(y1 - (i + 0.5) * U + 4.5)}" text-anchor="end">${i}</text>`;
+  // 长尺寸也要给「格」和两端空白留位置。按一位最多 18 像素估，短数沿用原断口。
+  const halfGap = (v, min) => Math.max(min, String(v).length * 9 + 18);
+  const dx = halfGap(label[0], 44), dy = halfGap(label[1], 40);
+  return raw(`<g class="nx-frame">`
+    + `<path class="f-line" d="M${-o} 0H${x1 + o}M${-o} ${y1}H${x1 + o}M0 ${-o}V${y1 + o}M${x1} ${-o}V${y1 + o}"/>`
+    + `<path class="f-line" d="M0 -12V${y - 8}M${x1} -12V${y - 8}M0 ${y}H${F(m - dx)}M${F(m + dx)} ${y}H${x1}"/>${tri(0, y, 1, 0)}${tri(x1, y, -1, 0)}`
+    + `<text class="f-num" x="${F(m)}" y="${DIM_BASE}" text-anchor="middle">${label[0]}<tspan dx="5">格</tspan></text>`
+    + `<path class="f-line" d="M${x1 + 12} 0H${X + 8}M${x1 + 12} ${y1}H${X + 8}M${X} 0V${F(n - dy)}M${X} ${F(n + dy)}V${y1}"/>${tri(X, 0, 0, 1)}${tri(X, y1, 0, -1)}`
+    + `<g transform="translate(${X} ${F(n)}) rotate(-90)"><text class="f-num" y="11" text-anchor="middle">${label[1]}<tspan dx="5">格</tspan></text></g>`
+    + `<path class="f-tick" d="${ticks}"/>${coords}</g>`);
+};
+
+/**
+ * 底下的格子跟着刻度走（用户 12/19：缩放时格子变得很怪，要和刻度绑在一起）：一道格子线正对一个刻度（刻度在格子正中，见 frameSvg），
+ * 每 5 个刻度一道深一点的，对着写数的长刻度；刻度隔不到 12 像素时只画深的那几道（不然密成一片）。
+ * 写成画布上的样式变量 --gx、--gy（线从哪起）、--g5（深线隔多远）、--g1（浅线隔多远），格子的样式照它们画。
+ * x、y 是蓝图外沿左上角在画布上的位置，U 一格多少像素，H 蓝图几格高，step 几格一个刻度（同 frameSvg）
+ */
+export function gridVars(el, { x, y, U, H, step }) {
+  const t = step * U, T = 5 * t, m = (v) => ((v % T) + T) % T, F = (n) => +n.toFixed(4); // 多留几位：格子一张张铺过去，两位小数的差会攒起来
+  // 刻度是 1 像素宽、正中在 (i + 0.5) 格处；竖的刻度从下往上数。格子线是格子图案左（上）边 1 像素，往回挪半个像素正好盖住刻度
+  el.style.setProperty('--gx', `${F(m(x + 0.5 * U - 0.5))}px`);
+  el.style.setProperty('--gy', `${F(m(y + (H - 0.5) * U - 0.5))}px`);
+  el.style.setProperty('--g5', `${F(T)}px`);
+  el.style.setProperty('--g1', `${F(t >= 12 ? t : T)}px`);
+}
+
+/** 画布最下面那一行提示（平时才有） */
+export const hint = (text) => html`<p class="nx-hint bl">${text}</p>`;
+
+/** 底栏：左边几个页签（选中的上面一道粗线；预览器、生成器画好后是看哪一层，生成器开场是原理图、布局图），旁边小字按钮；
+ *  右边缩放，或者一行说明（note），bare 时右边空着。extra 是一个字（act 为 extra）或者 [[act, 字, 开着没有], …]（第三项给了就是开关，开着的加粗） */
+export const canvasBar = ({ tabs, active, extra = '', zoom = '100%', disabled = false, tabAct = 'floor', note = '', label = '看哪一层', copyImage = false, bare = false }) => {
+  const extras = Array.isArray(extra) ? extra : extra ? [['extra', extra]] : [];
+  return html`<div class="nx-cbar${disabled ? ' off' : ''}"${disabled ? html` inert` : ''}>
+<div class="nx-ctabs" role="tablist" aria-label="${label}">${tabs.map(([v, t]) => html`<button type="button" role="tab" class="${v === active ? 'on' : ''}" aria-selected="${v === active ? 'true' : 'false'}" data-act="${tabAct}" data-v="${v}"><span class="bl">${t}</span></button>`)}</div>
+${extras.map(([act, t, on]) => html`<button class="nx-cextra${on ? ' on' : ''}" type="button" data-act="${act}"${on == null ? '' : html` aria-pressed="${on ? 'true' : 'false'}"`}><span class="bl">${t}</span></button>`)}
+${note ? html`<p class="nx-cnote bl">${note}</p>` : bare ? '' : html`<div class="nx-zoom"><button type="button" data-act="fit"><span class="bl">全图</span></button><button class="nx-zg" type="button" data-act="zoom-out" aria-label="缩小">${minus(11)}</button><span class="nx-zoom-v num bl">${zoom}</span><button class="nx-zg" type="button" data-act="zoom-in" aria-label="放大">${plus(11)}</button>${copyImage ? html`<button class="nx-cimg" type="button" data-act="copy-image"><span class="bl">复制图片</span></button>` : ''}<button type="button" data-act="big"><span class="bl">大图</span></button></div>`}
+</div>`;
+};
+
+/** 小卡片多高：进出料每行 30，3 行是 180（同样图） */
+export const cardHeight = (rows) => 63.5 + rows * 30 + 26.5;
+
+/** 点了东西出来的小卡片（196 宽）：标题和「收起」、一行说明、进出料各一行、最下面一行小字 */
+export const detailCard = ({ title, sub = '', rows = [], foot = '', close = '收起', x, y }) => html`<div class="nx-card" style="left:${x}px;top:${y}px;--h:${cardHeight(rows.length)}px">
+<h3 class="nx-card-t bl">${title}</h3><button class="nx-card-x" type="button" data-act="close"><span class="bl">${close}</span></button>
+${sub ? html`<p class="nx-card-s bl">${sub}</p>` : ''}
+${rows.length ? html`<ul class="nx-card-rows">${rows.map(([k, name, n]) => html`<li class="nx-crow"><span class="nx-crow-k bl">${k}</span>${icon(name)}<span class="bl">${labelOf(name)}</span><span class="nx-crow-v num bl">${n}</span></li>`)}</ul>` : ''}
+${foot ? html`<p class="nx-card-f bl">${foot}</p>` : ''}
+</div>`;
+
+/**
+ * 楼层图（预览器、生成器看 L1–L3 时贴着画布底）：每层斜着叠起来（细线），选中的那层框和字是深的，右边写 L 几、几格。
+ * m 是 ui/sheet.js 的图纸模型；floorSvg 画一层（sheet.js 的，页面传进来，免得这里带上画图那块代码）；cls 是外层 SVG 的类名
+ */
+export function floorStack(m, { w, h, floor, floorSvg, cls = 'vw-floors' }) {
+  const list = m.floors.filter((f) => f.cells.size), W = m.bounds.w, H = m.bounds.h;
+  const k = Math.min(5.1, 221 / ((W + H) * 0.866)), ax = w / 2 - 40, lx = w / 2 + 140, gy = Math.min(60, 180 / Math.max(1, list.length - 1));
+  let s = `<text class="vw-note" x="${F(lx)}" y="${h - 246}">楼层</text>`;
+  list.forEach((fl, i) => {
+    const oy = h - 100 - i * gy, on = fl.z === floor;
+    const t = `matrix(${F(0.866 * k)} ${F(0.5 * k * 0.62)} ${F(-0.866 * k)} ${F(0.5 * k * 0.62)} ${F(ax - (W - H) * 0.433 * k)} ${F(oy - (W + H) * 0.25 * k * 0.62)})`;
+    s += `<g transform="${t}"><rect class="vw-floor ${on ? 'on' : 'off'}" width="${F(W)}" height="${F(H)}" fill-opacity="${i ? 0.78 : 1}"/>${floorSvg(m, fl.z)}</g>`;
+    s += `<text class="vw-lab${on ? ' on' : ''}" x="${F(lx)}" y="${F(oy + 6)}">L${fl.z + 1}</text><text class="vw-cells" x="${F(lx)}" y="${F(oy + 22)}">${fl.cells.size} 格</text>`;
+  });
+  return `<svg class="${cls} nx-sheet" width="${w}" height="${h}" aria-label="楼层图">${s}</svg>`;
+}
+
+/** 看某一层时主图上别的层的带子淡下去（样式写进 box 里的一个 <style>；z 为 null 放开）。生成器、预览器共用 */
+export function dimFloors(box, z) {
+  let st = box.querySelector('style.nx-dimf');
+  if (z == null) return st?.remove();
+  if (!st) box.append(st = Object.assign(document.createElement('style'), { className: 'nx-dimf' }));
+  st.textContent = `.rn:not([data-z='${Number(z)}']),.via{opacity:.3}.xm-run:not([data-z='${Number(z)}']){display:none}`;
+}

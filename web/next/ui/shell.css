@@ -1,0 +1,70 @@
+/* 三栏骨架：左 288 | 中间 | 右 288，顶栏下面占满一屏，三栏各自滚动。
+   外框两道竖线画在骨架上（不跟着栏里的内容滚），和 SVG 的描边一样骑在分界线正中 */
+body.nx { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.nx-shell { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--side-w); }
+.nx-shell::before, .nx-shell::after { content: ''; position: absolute; top: 0; bottom: 0; z-index: 3; width: var(--frame-w); background: var(--frame); pointer-events: none; }
+.nx-shell::before { left: calc(var(--side-w) - var(--frame-w) / 2); }
+.nx-shell::after { right: calc(var(--side-w) - var(--frame-w) / 2); }
+/* 下面还有往下翻那一段的页（body.nx-long）：工具还是占满一屏，整页往下能滚 */
+body.nx-long { height: auto; min-height: 100vh; overflow: visible; }
+body.nx-long .nx-shell { flex: none; height: calc(100vh - var(--top-h, 48px)); }
+
+.nx-side, .nx-mid { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* 放不下就滚：块标题停在顶上（panel.css 的 .nx-head），内容从下面往上走 */
+.nx-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+/* 手机：三栏叠起来，整页一起滚（手机版的样子还没设计，这里只保证不坏） */
+@media (max-width: 640px) {
+  body.nx { height: auto; overflow: visible; }
+  .nx-shell, body.nx-long .nx-shell { display: block; height: auto; }
+  .nx-shell::before, .nx-shell::after { display: none; }
+  .nx-side, .nx-mid { border-bottom: var(--frame-w) solid var(--frame); }
+  .nx-scroll { overflow: visible; }
+}
+
+/* 手机版的底栏（ui/phone.js，样图 8）：贴着屏幕底，72 高；左边两页各 100 宽，上面一道 3 粗线是现在这页；最右橙色一格是下一步 */
+.nx-phbar { display: none; }
+@media (max-width: 640px) {
+  body.nx-ph { padding-bottom: 72px; }
+  .nx-phbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; height: 72px; display: flex; background: var(--paper); border-top: var(--frame-w) solid var(--frame); }
+  .nx-phtab { position: relative; width: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: var(--ink2); }
+  .nx-phtab b { font-size: var(--fs-body); font-weight: 400; }
+  .nx-phtab small { max-width: 90px; overflow-x: clip; text-overflow: ellipsis; font-size: var(--fs-label); color: var(--ink2); }
+  .nx-phtab.on b { color: var(--ink); font-weight: 600; }
+  .nx-phtab.on::before { content: ''; position: absolute; left: 30px; right: 30px; top: 0; height: 3px; background: var(--ink); }
+  .nx-phhot { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; padding: 0 20px; background: var(--hot); color: var(--hot-ink); }
+  .nx-phhot b { font-size: var(--fs-name); font-weight: 600; }
+  .nx-phhot small { font-size: var(--fs-label); }
+  .nx-phhot:disabled { background: color-mix(in srgb, var(--hot) 55%, var(--paper)); color: color-mix(in srgb, var(--hot-ink) 55%, var(--paper)); } /* 实色，不透出底下（同 panel.css） */
+}
+
+/* 两个蓝图工具的侧栏会挤掉四格读数。分屏时改成整页滚，设置和清单不再各自滚。 */
+@media (640px < width < 1152px) {
+  body.nx-blueprint .nx-shell { display: block; height: auto; }
+  .nx-blueprint .nx-shell::before, .nx-blueprint .nx-shell::after { display: none; }
+  .nx-blueprint .nx-scroll { flex: none; overflow: visible; }
+
+  body.nx-blueprint.nx-ph { padding-bottom: 72px; }
+  .nx-blueprint .nx-phbar {
+    position: fixed; inset: auto 0 0; z-index: 25; height: 72px;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) var(--side-w);
+    background: var(--paper); border-top: var(--frame-w) solid var(--frame);
+  }
+  .nx-blueprint .nx-phbar button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--ink2); }
+  .nx-blueprint .nx-phtab b { font-weight: 400; }
+  .nx-blueprint .nx-phtab.on b { font-weight: 600; color: var(--ink); }
+  .nx-blueprint .nx-phtab.on::before { content: ''; position: absolute; top: 0; width: 40px; height: 3px; background: var(--ink); }
+  .nx-blueprint .nx-phbar small { max-width: 100%; font-size: var(--fs-label); }
+  .nx-blueprint .nx-phtab small { max-width: calc(100% - 2 * var(--pad)); overflow-x: clip; text-overflow: ellipsis; }
+  .nx-blueprint .nx-phbar .nx-phhot { align-items: flex-start; padding-inline: var(--pad); background: var(--hot); color: var(--hot-ink); border-bottom: 1px solid var(--hot-line); }
+  .nx-blueprint .nx-phhot b { font-size: var(--fs-name); font-weight: 600; }
+  .nx-blueprint .nx-phbar .nx-phhot:disabled { background: var(--hot-off); color: var(--hot-off-ink); border-color: var(--hot-off-line); }
+}
+
+/* 计算器和种子查找器（平板、分屏）：三栏放不下，左右两栏叠成左边一列、各自滚，中间那块拿到剩下的全部宽度 */
+@media (640px < width < 1152px) {
+  body:not(.nx-blueprint) .nx-shell { grid-template-columns: var(--side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  body:not(.nx-blueprint) .nx-shell::after { display: none; }
+  body:not(.nx-blueprint) .nx-shell > .nx-mid { grid-area: 1 / 2 / 3 / 3; }
+  body:not(.nx-blueprint) .nx-shell > .nx-right { grid-area: 2 / 1; border-top: var(--frame-w) solid var(--frame); }
+}

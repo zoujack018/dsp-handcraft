@@ -1,0 +1,15 @@
+/* 设计系统的样式，五个工具共用这一个文件（打包成 ui-<哈希>.css，浏览器只下一次）。工具自己的样式另放，只写它特有的 */
+@import './tokens.css';
+@import './base.css';
+@import './icons.css';
+@import './top.css';
+@import './shell.css';
+@import './panel.css';
+@import './table.css';
+@import './canvas.css';
+@import './lines.css';
+@import './dialog.css';
+@import './station.css';
+@import './below.css';
+@import './schematic.css';
+@import './xmas.css';

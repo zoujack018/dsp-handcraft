@@ -743,6 +743,10 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 #ext-edit { gap: 5px; padding-left: 8px; }
 #goals .goal { cursor: pointer; } /* 整张目标卡都能点（换目标，用户 12/11） */
 #goals .goal .rate { cursor: text; }
+/* 每分钟那格能点的范围扩到卡边和两旁的缝：底下垫一层透明的，点框旁边算点框，不误开换目标 */
+#goals .goal .rate { z-index: 0; }
+#goals .goal .rate::before { content: ""; position: absolute; inset: -6px -4px; z-index: -1; }
+#goals .goal .rate:hover input { border-color: var(--line-2); }
 .ext-ico { display: inline-block; flex: none; color: var(--text-2); }
 .list td.c-pick { display: none; }
 @media (max-width: 640px) {
@@ -790,6 +794,8 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
   .goal .rate input { width: calc(var(--w, 2ch) + 2px); min-width: calc(2ch + 2px); height: 26px; padding: 0; font-size: 15px; color: var(--text-2); background: transparent; border: 0; border-radius: 0; }
   .goal .rate input:hover, .goal .rate input:focus { color: var(--text); background: transparent; border: 0; }
   .goal .rate span { position: static; flex: none; font-size: 12px; line-height: 20px; }
+  #goals .goal .rate::before { inset: -5px -9px -9px -5px; } /* 手机：往下到卡边，往左占图标那道缝的一半（框有 1 的边，从边里面算） */
+  #goals .goal:not(:only-child) .rate::before { right: -41px; } /* 有 × 时连 × 下面那块空的也算 */
   .goal.launch .rate input { padding: 0; }
   /* 外部供应：「调整」带图标（同科技那个），排在最前，和各项一起换行（用户 12/11） */
   .ext-row > .chips { display: contents; }
@@ -1078,6 +1084,7 @@ html #lang-hint .hint-x { color: #b4b4b8; }
   });
 })();
 </script>
+<style>#dsphc-new{white-space:nowrap}#dsphc-new .x,#dsphc-new i{display:none}html #dsphc-new .n{display:inline}#dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E");flex:none;width:16px;height:16px;background:currentColor;-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}html[data-xmas] #dsphc-new .n{display:none}html[data-xmas] #dsphc-new .x{display:inline}html[data-xmas] #dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13M12 8c-.8-3-2.400-5-4.500-5A2.500 2.500 0 0 0 7.500 8ZM12 8c.8-3 2.400-5 4.500-5a2.500 2.500 0 0 1 0 5Z'/%3E%3C/svg%3E");display:block}html.nav-icons #dsphc-new:not(.t) .n,html.nav-icons #dsphc-new:not(.t) .x{display:none!important}html.nav-icons #dsphc-new:not(.t) i{display:block}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}html.dsphc-fold #dsphc-new:not(.t) .n,html.dsphc-fold #dsphc-new:not(.t) .x{display:none!important}html.dsphc-fold #dsphc-new:not(.t) i{display:block}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){html #dsphc-new:not(.t) .n,html #dsphc-new:not(.t) .x{display:none!important}html #dsphc-new:not(.t) i{display:block}}.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}</style><script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
 </head>
 <body>
 <header class="strip">
@@ -1087,7 +1094,8 @@ html #lang-hint .hint-x { color: #b4b4b8; }
     <!-- 原版计算器在站点根目录：只有放进 DSQ 的那份显示（tools/build-web.js --dsq 去掉 hidden） -->
     <a class="strip-btn" id="classic" href="../" title="回到原版计算器" hidden>切换原版</a>
     <!-- 深浅色、源代码：12/10 以前在左栏最下面，挪上来和生成器右上角一样（深浅色的字和图标由 calc.js 的 renderTheme 写） -->
-    <button class="strip-btn" id="theme" type="button" data-act="theme"><i class="ico i-moon" aria-hidden="true"></i><span>ダークモード</span></button>
+    <a class="strip-btn" id="dsphc-new" href="/new/" data-i18n="off" data-tip="クリスマス版の新画面を開く"><i aria-hidden="true"></i><span class="n">新版</span><span class="x">クリスマス</span></a><script>(function(){var e=document.getElementById("dsphc-new");if(location.protocol==="file:"){e.parentNode.removeChild(e);return}function i(){var t=location.pathname;t.slice(-10)==="index.html"&&(t=t.slice(0,-10)),e.href="/new"+t+location.search+location.hash}i(),document.documentElement.hasAttribute("data-xmas")?(e.setAttribute("role","switch"),e.setAttribute("aria-checked","false"),e.title=e.dataset.tip,e.setAttribute("aria-label",e.querySelector(".x").textContent)):(e.title=e.querySelector(".n").textContent,e.setAttribute("aria-label",e.title)),e.addEventListener("pointerdown",i),e.addEventListener("keydown",function(t){t.key===" "&&(t.preventDefault(),e.click())}),e.addEventListener("click",function(){i();try{window.dsphcGoals&&sessionStorage.setItem("dsphc-back",JSON.stringify(window.dsphcGoals()));var t=document.querySelector("textarea#paste");t&&t.value.trim()&&sessionStorage.setItem("dsphc-view-bp",t.value.trim())}catch(a){}})})();</script>
+<button class="strip-btn" id="theme" type="button" data-act="theme"><i class="ico i-moon" aria-hidden="true"></i><span>ダークモード</span></button>
     <a class="strip-btn" id="src-link" href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><i class="ico i-code" aria-hidden="true"></i><span>ソースコード</span></a>
     <button class="strip-btn" id="share" type="button" data-act="share" hidden><i class="ico i-share" aria-hidden="true"></i><span>分享</span></button>
   </div>
@@ -1102,7 +1110,7 @@ window.dsphcFitNav = function () {
   for (var j = 0; j < steps.length && nav.scrollWidth > nav.clientWidth + 1; j++) root.classList.add(steps[j]);
 };
 window.dsphcFitNav();
-</script>
+</script><script>(function(){var o=window.dsphcFitNav,a=document.documentElement,e=["dsphc-fold","nav-icons","nav-icons-all","dsphc-fold2"];window.dsphcFitNav=function(){a.classList.remove(e[0],e[3]),o();var s=document.getElementById("dsphc-new"),t=s&&s.closest("header");if(!(!t||!matchMedia("(max-width: 860px)").matches)){s.style.display="none";var n=t.offsetHeight,c=t.scrollWidth;s.style.display="";for(var d=0;d<e.length&&(t.offsetHeight>n||t.scrollWidth>c);d++)a.classList.add(e[d])}},window.dsphcFitNav()})();</script>
 <div class="app">
   <aside class="side" aria-label="目标和设置">
     <div class="group goal-g">

@@ -711,6 +711,10 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
 #ext-edit { gap: 5px; padding-left: 8px; }
 #goals .goal { cursor: pointer; } /* 整张目标卡都能点（换目标，用户 12/11） */
 #goals .goal .rate { cursor: text; }
+/* 每分钟那格能点的范围扩到卡边和两旁的缝：底下垫一层透明的，点框旁边算点框，不误开换目标 */
+#goals .goal .rate { z-index: 0; }
+#goals .goal .rate::before { content: ""; position: absolute; inset: -6px -4px; z-index: -1; }
+#goals .goal .rate:hover input { border-color: var(--line-2); }
 .ext-ico { display: inline-block; flex: none; color: var(--text-2); }
 .list td.c-pick { display: none; }
 @media (max-width: 640px) {
@@ -758,6 +762,8 @@ dialog:not([open])::backdrop { opacity: 0; transition-duration: 0.15s; }
   .goal .rate input { width: calc(var(--w, 2ch) + 2px); min-width: calc(2ch + 2px); height: 26px; padding: 0; font-size: 15px; color: var(--text-2); background: transparent; border: 0; border-radius: 0; }
   .goal .rate input:hover, .goal .rate input:focus { color: var(--text); background: transparent; border: 0; }
   .goal .rate span { position: static; flex: none; font-size: 12px; line-height: 20px; }
+  #goals .goal .rate::before { inset: -5px -9px -9px -5px; } /* 手机：往下到卡边，往左占图标那道缝的一半（框有 1 的边，从边里面算） */
+  #goals .goal:not(:only-child) .rate::before { right: -41px; } /* 有 × 时连 × 下面那块空的也算 */
   .goal.launch .rate input { padding: 0; }
   /* 外部供应：「调整」带图标（同科技那个），排在最前，和各项一起换行（用户 12/11） */
   .ext-row > .chips { display: contents; }

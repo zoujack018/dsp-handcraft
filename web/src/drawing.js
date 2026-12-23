@@ -177,8 +177,8 @@ const coaterDir = (dv, routes) => {
   return 0;
 };
 
-// icon(物品编号)：原料入口旁边画的物品图标，返回以 (0, 0) 为中心、0.8 格见方的 SVG 标记（或 null）；页面给，不给就不画
-export function drawingSvg(model, floors, { level = 0, focus = '', selected = '', buildings = true, sorters = true, power = false, mini = false, id = 'main', label = '产线布线图', icon = null, outputIcons = false, faults = null } = {}) {
+// icon(物品编号)：进出口旁边画的物品图标，返回以 (0, 0) 为中心、0.8 格见方的 SVG 标记（或 null）；页面给，不给就不画
+export function drawingSvg(model, floors, { level = 0, focus = '', selected = '', buildings = true, sorters = true, power = false, mini = false, id = 'main', label = '产线布线图', icon = null, faults = null } = {}) {
   const W = model.width, H = model.height;
   // 竖排（model.rotated）：图在横排的坐标里画，最后整组顺时针转 90° 显示（和出出来的蓝图一致），字再各自转回来摆正
   const rot = !!model.rotated;
@@ -377,9 +377,9 @@ export function drawingSvg(model, floors, { level = 0, focus = '', selected = ''
       const x = X(p[0]), y = Y(p[1]);
       const bp = rot ? [p[1] + oy, W - 1 - (p[0] + ox)] : [p[0] + ox, p[1] + oy]; // 提示里的坐标按出出来的蓝图说
       parts.push(`<g ${attrs(route.itemId)}>${title(`${kind} · ${model.items[route.itemId]?.name} · (${bp[0]}, ${bp[1]})`)}${portShape(x, y, tint(route.itemId, routeColor(model, route.itemId)), kind === '原料入口')}</g>`);
-      // 原料入口和外接阵列出口旁边的物品图标：口在左右边上（或往里一格）就放到图框外面、贴着框，
+      // 原料入口和成品出口旁边的物品图标：口在左右边上（或往里一格）就放到图框外面、贴着框，
       // 在图里面的放在圈上面；竖排时转回来摆正
-      const g = (kind === '原料入口' || outputIcons) && icon?.(route.itemId);
+      const g = icon?.(route.itemId);
       if (!g) continue;
       const edge = x <= 1.5 || x >= W - 1.5;
       const ix = !edge ? x : x < W / 2 ? -0.55 : W + 0.55, iy = edge ? y : y - 0.95;

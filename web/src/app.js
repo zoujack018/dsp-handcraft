@@ -1043,7 +1043,7 @@ function pic(x, lazy = false) {
   if (iconMode && c.icon) return `<img class="gl pic" src="${ICONS}${esc(c.icon)}.png" alt=""${late} onerror="this.remove()">${glyphSvg(x)}`;
   return glyphSvg(x);
 }
-/** 图纸上原料入口旁边的物品图标（drawing.js 的 icon）：图片和物品面板同一个来源，没有图片就用线条图形；以 (0, 0) 为中心、0.8 格见方 */
+/** 图纸上进出口旁边的物品图标（drawing.js 的 icon）：图片和物品面板同一个来源，没有图片就用线条图形；以 (0, 0) 为中心、0.8 格见方 */
 function drawIcon(itemId) {
   const it = byId.get(Number(itemId));
   if (!it) return null;
@@ -2912,7 +2912,7 @@ function drawSheet(d) {
     }
   }
   const faults = d.feasible ? null : faultsOf(d);
-  box.innerHTML = drawingSvg(d.model, floors, { ...view, label: `${d.title ?? d.target} · ${name} 布线图`, icon: drawIcon, outputIcons: !!d.array, faults });
+  box.innerHTML = drawingSvg(d.model, floors, { ...view, label: `${d.title ?? d.target} · ${name} 布线图`, icon: drawIcon, faults });
   viewer.attach(box.querySelector('svg'));
   showRouteInfo();
 }
