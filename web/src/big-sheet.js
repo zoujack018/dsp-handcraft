@@ -96,8 +96,8 @@ function arrowOf(a, b) {
  * 机器照画、变淡（生成器，同跨线图）。seam：跨线的大图，46.8° 线在哪（同 beltlessSvg）。返回同 beltlessSvg 的 viewer（svg、items、groups、stats、machines、beltItem、floors、thumbnail），
  * svg 里只有整张看的那一档，放上页面以后交给 mountSheet
  */
-export function bigSheet(buildings, icon, { stationTip = false, level = 'all', seam = null } = {}) {
-  const d = beltlessSvg(buildings, icon, null, { viewer: true, pieces: true, stationTip, level, seam });
+export function bigSheet(buildings, icon, { stationTip = false, level = 'all', seam = null, frame = false } = {}) {
+  const d = beltlessSvg(buildings, icon, null, { viewer: true, pieces: true, stationTip, level, seam, frame });
   const { sheet, viewBox, floors, colorOf } = d;
   const rect = (fill, more = '') => `<rect x="${F3(sheet.x)}" y="${F3(sheet.y)}" width="${F3(sheet.w)}" height="${F3(sheet.h)}" fill="${fill}"${more}/>`;
   const details = detailsOf(d, level);

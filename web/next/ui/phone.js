@@ -8,5 +8,5 @@ export const phoneBar = ({ pages, on, hot }) => html`<nav class="nx-phbar" aria-
 /** 手机上吗（640 宽以下，同 shell.css） */
 export const phone = () => matchMedia('(max-width: 640px)').matches;
 
-// 两侧各 288，四格读数各留 144。只给生成器和预览器用，选物窗仍按 phone() 排。
+// 两侧各 264，中间放得下四格读数。只给生成器和预览器用，选物窗仍按 phone() 排。
 export const blueprintScreen = () => matchMedia('(width < 1152px)');

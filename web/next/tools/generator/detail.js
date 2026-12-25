@@ -58,9 +58,9 @@ export function machineInfo(d, index) {
   }
   const list = [...rows.values()].sort((x, y) => Number(y.into) - Number(x.into) || x.n - y.n);
   const main = g.outputs.reduce((x, y) => (y.rate > x.rate ? y : x), g.outputs[0]);
-  // 放大那张：工厂居中，四边留到分拣器落在带上的那头再多一格多；宽高比照右栏那块（240 : 150）
+  // 放大那张：工厂居中，四边留到分拣器落在带上的那头再多一格多；宽高比照右栏那块（216 : 150）
   const half = { w: mm.w / 2 + reach + 1.2, h: mm.h / 2 + reach + 1.2 };
-  const k = 240 / 150;
+  const k = 216 / 150;
   if (half.w / half.h < k) half.w = half.h * k; else half.h = half.w / k;
   return {
     tag: mm.tag, name: nameOf(main.id), factory: g.factory, count: g.n, levels: mm.levels,

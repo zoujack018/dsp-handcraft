@@ -46,11 +46,11 @@
   --dust-1: #bab4af; --dust-2: #7d7773; --dust-3: #68625e; --dust-4: #8a6a52;
   --fx-panel: #1f1c19; --fx-check: #14110f;
 
-  /* 每页唯一的橙色「下一步」 */
-  --hot: #ff5a1f;
-  --hot-hover: color-mix(in srgb, var(--hot) 92%, var(--ink));
-  --hot-ink: #10263f;
-  --hot-sub: #10263f;
+  /* 每页唯一的「下一步」：白天深蓝（用户 12/25「左下角的按键还是用深蓝色」），夜里橙 */
+  --hot: #10263f;
+  --hot-hover: #1c3a5c;
+  --hot-ink: #fbfcfc;
+  --hot-sub: rgb(251 252 252 / .72);
   --hot-line: transparent;
   --hot-off: #d9e0e6;    /* 太大的线：「生成蓝图」灰掉（点了先问要不要改用一塔一物） */
   --hot-off-ink: #4a6078;
@@ -74,12 +74,12 @@
   --badge-5: var(--badge-white); --badge-6: var(--badge-deep);
   --badge-7: var(--badge-white); --badge-8: var(--badge-deep);
 
-  /* 图纸上的建筑：机身、轮廓、特征线、细节线、供电和供电的底、字（照样图 asset.mjs 的 TONE「白天现在」） */
-  --d-body: #f0f4f7; --d-line: #10263f; --d-fine: #3b546d; --d-faint: #71879c;
-  --d-pw: #b98600; --d-pbg: #ffefc0; --d-text: #10263f; --d-tag: #10263f; --d-star: #e4e2e0;
+  /* 图纸上的建筑：机身、轮廓、特征线、细节线、供电和供电的底、字。白天白底、很深很深的蓝线（用户 12/25「更加高对比度」「把纯黑变成很深很深的蓝色」） */
+  --d-body: #fff; --d-line: #06142e; --d-fine: #06142e; --d-faint: #47546b;
+  --d-pw: #b98600; --d-pbg: #ffefc0; --d-text: #06142e; --d-tag: #06142e; --d-star: #e4e2e0;
 
   /* 字：数字 DIN Alternate（备选 Bahnschrift），中文系统黑体 */
-  --font: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; /* 外语在 Windows 上另有一套，见 base.css */
   --font-num: 'DIN Alternate', 'Bahnschrift', 'PingFang SC', sans-serif;
   --font-mono: 'SF Mono', Menlo, Consolas, monospace;
   --fs-label: 12px;      /* 块标题、表头、单位 */
@@ -87,13 +87,12 @@
   --fs-name: 18px;       /* 名称、主按钮、行内读数 */
   --fs-stat: 30px;       /* 顶排统计、当前答案、图纸尺寸 */
 
-  /* 两处定宽控件单独留字宽。中文三项和两段 11 间隔共占 100，珍奇的「开 关」共占 48。 */
+  /* 两处定宽控件单独留字宽。中文三项和两段 11 间隔共占 100。 */
   --spray-text-size: 13px;
-  --rare-text-size: 16px;
 
   /* 尺寸和间距 */
   --top-h: 48px;
-  --side-w: 288px;
+  --side-w: 264px;
   --pad: 24px;           /* 每栏左右留 24 */
   --icon: 24px;          /* 列表图标；名字在「图标 + 32」 */
   --icon-condition: 20px;
@@ -191,6 +190,21 @@
   --d-pw: #ffd166; --d-pbg: rgb(255 214 102 / .12); --d-text: #f0f0f0; --d-tag: #f0f0f0; --d-star: #f0f0f0;
 }
 
+/* 顶栏是一条星空（用户 12/25「顶栏的话用深一点的蓝，然后加星空」「顶栏的话，我是很喜欢星空这个的」）：星星位置固定、不闪，三道很淡的轨道弧。白天深蓝，夜里就在原来的底上。
+   种子查找器开着特效时顶栏是透明的，下面有真的星图，不加。中间的画布白天是白纸（同一句话「中间画布的话改为白色」）。
+   星星一块 2560 宽、左右平铺；字底下垫一块底色，星和弧不穿过字 */
+:root { --night-sky: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2560' height='48' fill='none' stroke='%23d6e5f8' stroke-linecap='round'%3E%3Cpath stroke-width='1.5' stroke-opacity='0.3' d='M21 34h0M22 13h0M53 29h0M54 42h0M106 38h0M120 40h0M133 4h0M133 22h0M145 12h0M159 22h0M186 8h0M191 32h0M210 7h0M252 17h0M277 6h0M278 29h0M288 20h0M300 15h0M372 21h0M418 33h0M435 11h0M456 32h0M487 10h0M522 11h0M541 40h0M548 14h0M618 2h0M634 39h0M682 5h0M687 35h0M741 39h0M765 39h0M790 3h0M800 29h0M844 33h0M848 2h0M874 12h0M880 24h0M908 45h0M910 15h0M919 34h0M924 15h0M954 41h0M1023 11h0M1036 38h0M1042 6h0M1056 29h0M1080 20h0M1092 43h0M1094 10h0M1207 21h0M1231 43h0M1268 41h0M1283 32h0M1286 22h0M1289 3h0M1338 22h0M1390 16h0M1418 31h0M1478 18h0M1540 40h0M1577 33h0M1649 21h0M1664 30h0M1664 18h0M1683 32h0M1730 44h0M1735 27h0M1749 32h0M1756 11h0M1784 4h0M1794 19h0M1806 43h0M1809 11h0M1906 38h0M1916 41h0M1934 21h0M1967 23h0M2004 43h0M2027 25h0M2074 24h0M2084 34h0M2148 8h0M2207 28h0M2269 20h0M2278 9h0M2289 9h0M2319 31h0M2333 16h0M2340 45h0M2345 3h0M2366 18h0M2399 4h0M2429 36h0M2431 3h0M2457 5h0M2486 24h0M2499 31h0'/%3E%3Cpath stroke-width='1.6' stroke-opacity='0.45' d='M11 20h0M32 12h0M77 17h0M156 41h0M169 8h0M199 42h0M241 23h0M262 34h0M279 44h0M312 38h0M342 23h0M351 10h0M365 2h0M388 38h0M402 21h0M442 26h0M499 29h0M529 35h0M563 7h0M569 20h0M585 42h0M588 25h0M597 10h0M617 12h0M702 37h0M708 17h0M731 42h0M760 16h0M805 13h0M822 7h0M833 26h0M840 44h0M883 44h0M930 32h0M936 3h0M963 7h0M995 20h0M1005 15h0M1005 32h0M1017 24h0M1042 16h0M1073 35h0M1103 37h0M1114 44h0M1118 10h0M1136 10h0M1144 36h0M1148 25h0M1215 30h0M1258 39h0M1265 17h0M1307 17h0M1319 32h0M1323 21h0M1369 36h0M1384 6h0M1442 3h0M1526 23h0M1540 26h0M1593 7h0M1631 27h0M1633 14h0M1692 14h0M1831 26h0M1846 7h0M1860 24h0M1875 16h0M1907 13h0M1921 24h0M1924 12h0M1947 20h0M1949 41h0M1976 6h0M2016 38h0M2038 25h0M2047 34h0M2050 24h0M2073 45h0M2088 19h0M2106 20h0M2128 23h0M2129 12h0M2184 27h0M2208 45h0M2218 25h0M2230 33h0M2249 31h0M2279 21h0M2279 36h0M2294 42h0M2306 7h0M2306 36h0M2329 42h0M2364 28h0M2391 32h0M2402 28h0M2416 2h0M2448 31h0M2498 8h0M2532 2h0M2535 11h0M2556 36h0'/%3E%3Cpath stroke-width='2.2' stroke-opacity='0.58' d='M233 44h0M324 8h0M351 39h0M374 12h0M433 28h0M450 15h0M450 5h0M468 5h0M512 21h0M513 43h0M640 22h0M645 4h0M667 25h0M890 18h0M940 17h0M958 26h0M985 19h0M996 40h0M1018 41h0M1039 28h0M1101 25h0M1107 11h0M1124 42h0M1164 16h0M1182 15h0M1189 28h0M1233 25h0M1240 7h0M1255 28h0M1356 44h0M1364 10h0M1407 25h0M1438 38h0M1468 11h0M1493 7h0M1502 42h0M1574 10h0M1605 13h0M1771 6h0M1795 34h0M1830 14h0M1871 38h0M1892 15h0M1945 30h0M1989 31h0M2006 18h0M2025 34h0M2106 11h0M2139 40h0M2157 28h0M2235 14h0M2319 5h0M2455 22h0M2472 43h0M2526 35h0'/%3E%3Cpath stroke-width='3.2' stroke-opacity='0.7' d='M78 33h0M223 28h0M325 25h0M381 2h0M722 22h0M1424 8h0M1585 44h0M1599 42h0M1724 31h0M1746 42h0M1964 3h0M2085 6h0M2201 4h0M2249 21h0M2376 33h0'/%3E%3Cpath stroke-width='1' stroke-opacity='.38' d='M72 33h12m-6-6v12M217 28h12m-6-6v12M319 25h12m-6-6v12M716 22h12m-6-6v12M1718 31h12m-6-6v12M2243 21h12m-6-6v12M2370 33h12m-6-6v12'/%3E%3C/svg%3E"); --orbits: radial-gradient(circle at 72% calc(100% + 213px), transparent 259.2px, rgb(214 229 248 / 0.3) 260px, transparent 260.8px), radial-gradient(circle at 72% calc(100% + 271px), transparent 329.2px, rgb(214 229 248 / 0.18) 330px, transparent 330.8px), radial-gradient(circle at 10% calc(100% + 344px), transparent 419.2px, rgb(214 229 248 / 0.18) 420px, transparent 420.8px); }
+[data-theme=dark] { --night-sky: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2560' height='48' fill='none' stroke='%23fff' stroke-linecap='round'%3E%3Cpath stroke-width='1.5' stroke-opacity='0.3' d='M21 34h0M22 13h0M53 29h0M54 42h0M106 38h0M120 40h0M133 4h0M133 22h0M145 12h0M159 22h0M186 8h0M191 32h0M210 7h0M252 17h0M277 6h0M278 29h0M288 20h0M300 15h0M372 21h0M418 33h0M435 11h0M456 32h0M487 10h0M522 11h0M541 40h0M548 14h0M618 2h0M634 39h0M682 5h0M687 35h0M741 39h0M765 39h0M790 3h0M800 29h0M844 33h0M848 2h0M874 12h0M880 24h0M908 45h0M910 15h0M919 34h0M924 15h0M954 41h0M1023 11h0M1036 38h0M1042 6h0M1056 29h0M1080 20h0M1092 43h0M1094 10h0M1207 21h0M1231 43h0M1268 41h0M1283 32h0M1286 22h0M1289 3h0M1338 22h0M1390 16h0M1418 31h0M1478 18h0M1540 40h0M1577 33h0M1649 21h0M1664 30h0M1664 18h0M1683 32h0M1730 44h0M1735 27h0M1749 32h0M1756 11h0M1784 4h0M1794 19h0M1806 43h0M1809 11h0M1906 38h0M1916 41h0M1934 21h0M1967 23h0M2004 43h0M2027 25h0M2074 24h0M2084 34h0M2148 8h0M2207 28h0M2269 20h0M2278 9h0M2289 9h0M2319 31h0M2333 16h0M2340 45h0M2345 3h0M2366 18h0M2399 4h0M2429 36h0M2431 3h0M2457 5h0M2486 24h0M2499 31h0'/%3E%3Cpath stroke-width='1.6' stroke-opacity='0.45' d='M11 20h0M32 12h0M77 17h0M156 41h0M169 8h0M199 42h0M241 23h0M262 34h0M279 44h0M312 38h0M342 23h0M351 10h0M365 2h0M388 38h0M402 21h0M442 26h0M499 29h0M529 35h0M563 7h0M569 20h0M585 42h0M588 25h0M597 10h0M617 12h0M702 37h0M708 17h0M731 42h0M760 16h0M805 13h0M822 7h0M833 26h0M840 44h0M883 44h0M930 32h0M936 3h0M963 7h0M995 20h0M1005 15h0M1005 32h0M1017 24h0M1042 16h0M1073 35h0M1103 37h0M1114 44h0M1118 10h0M1136 10h0M1144 36h0M1148 25h0M1215 30h0M1258 39h0M1265 17h0M1307 17h0M1319 32h0M1323 21h0M1369 36h0M1384 6h0M1442 3h0M1526 23h0M1540 26h0M1593 7h0M1631 27h0M1633 14h0M1692 14h0M1831 26h0M1846 7h0M1860 24h0M1875 16h0M1907 13h0M1921 24h0M1924 12h0M1947 20h0M1949 41h0M1976 6h0M2016 38h0M2038 25h0M2047 34h0M2050 24h0M2073 45h0M2088 19h0M2106 20h0M2128 23h0M2129 12h0M2184 27h0M2208 45h0M2218 25h0M2230 33h0M2249 31h0M2279 21h0M2279 36h0M2294 42h0M2306 7h0M2306 36h0M2329 42h0M2364 28h0M2391 32h0M2402 28h0M2416 2h0M2448 31h0M2498 8h0M2532 2h0M2535 11h0M2556 36h0'/%3E%3Cpath stroke-width='2.2' stroke-opacity='0.58' d='M233 44h0M324 8h0M351 39h0M374 12h0M433 28h0M450 15h0M450 5h0M468 5h0M512 21h0M513 43h0M640 22h0M645 4h0M667 25h0M890 18h0M940 17h0M958 26h0M985 19h0M996 40h0M1018 41h0M1039 28h0M1101 25h0M1107 11h0M1124 42h0M1164 16h0M1182 15h0M1189 28h0M1233 25h0M1240 7h0M1255 28h0M1356 44h0M1364 10h0M1407 25h0M1438 38h0M1468 11h0M1493 7h0M1502 42h0M1574 10h0M1605 13h0M1771 6h0M1795 34h0M1830 14h0M1871 38h0M1892 15h0M1945 30h0M1989 31h0M2006 18h0M2025 34h0M2106 11h0M2139 40h0M2157 28h0M2235 14h0M2319 5h0M2455 22h0M2472 43h0M2526 35h0'/%3E%3Cpath stroke-width='3.2' stroke-opacity='0.7' d='M78 33h0M223 28h0M325 25h0M381 2h0M722 22h0M1424 8h0M1585 44h0M1599 42h0M1724 31h0M1746 42h0M1964 3h0M2085 6h0M2201 4h0M2249 21h0M2376 33h0'/%3E%3Cpath stroke-width='1' stroke-opacity='.38' d='M72 33h12m-6-6v12M217 28h12m-6-6v12M319 25h12m-6-6v12M716 22h12m-6-6v12M1718 31h12m-6-6v12M2243 21h12m-6-6v12M2370 33h12m-6-6v12'/%3E%3C/svg%3E"); --orbits: radial-gradient(circle at 72% calc(100% + 213px), transparent 259.2px, rgb(255 255 255 / 0.3) 260px, transparent 260.8px), radial-gradient(circle at 72% calc(100% + 271px), transparent 329.2px, rgb(255 255 255 / 0.18) 330px, transparent 330.8px), radial-gradient(circle at 10% calc(100% + 344px), transparent 419.2px, rgb(255 255 255 / 0.18) 420px, transparent 420.8px); }
+:root:not([data-theme=dark], .sd-fx) .nx-top {
+  --paper: #0b2240; --raised: #0b2240;
+  --ink: #eef5ff; --ink2: #b9cde4; --ink3: #93aecb; --big: #eef5ff; --mark: #eef5ff;
+  --tint: rgb(230 240 255 / .1); --hover: rgb(230 240 255 / .06); --menu-hover: var(--tint);
+  --hair: rgb(230 240 255 / .22); --glyph: #eef5ff; --line: #eef5ff; --warn: #ff9485;
+  color: var(--ink); background-color: var(--paper);
+}
+:root:not(.sd-fx) .nx-top { background-image: var(--orbits), var(--night-sky); background-repeat: repeat-x; }
+:root:not(.sd-fx) .nx-top :is(.nx-brand, .nx-lang, .nx-tab, .nx-top-r > *) { background-color: var(--paper); box-shadow: 0 0 0 3px var(--paper); }
+
 :root:is([data-theme=dark], .sd-fx) {
   --sk-O: #8fb4e8; --sk-B: #a9c6e6; --sk-F: #efece6;
   --sk-G: #dcc88c; --sk-K: #e0b184; --sk-M: #e09a86; --pp-ns: #b79dd6;
@@ -204,6 +218,6 @@ html.sd-fx {
   --frame: rgb(255 255 255 / .26); --frame-w: 1px; --rule: var(--frame);
   --divider: rgb(255 255 255 / .2); --dot: rgb(255 255 255 / .32); --hair: var(--divider);
   --dim: var(--ink3); --glyph: var(--ink2);
-  --hot: transparent; --hot-ink: #e8875f; --hot-sub: var(--ink2); --hot-line: var(--hot-ink);
+  --hot: transparent; --hot-hover: rgb(255 255 255 / .08); --hot-ink: #e8875f; --hot-sub: var(--ink2); --hot-line: var(--hot-ink);
   --warn: #f0a596;
 }

@@ -2,7 +2,9 @@
 .vw-left { display: flex; flex-direction: column; }
 .vw-slot { display: contents; }
 .vw-left .nx-label, .vw-left .nx-pick { right: var(--pad); }
-.vw-left .nx-label { display: flex; justify-content: space-between; }
+.vw-left .nx-label { display: flex; justify-content: space-between; gap: 8px; }
+.vw-left .nx-label > .bl { flex: none; }
+.vw-left .nx-label > .bl + .bl { flex: 0 1 auto; min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
 /* 名字或译文过长，整句满速对照换到下一行并裁掉。 */
 .vw-left .nx-tname { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; gap: 12px 6px; height: 30px; padding-bottom: 6px; margin-bottom: -6px; overflow: clip; }
 /* 下面多留 6 让字底下那截露出来（.bl 底边裁到基线），换到第二行的仍在 36 以下被裁掉（用户 12/25「字显示得不完全」） */
@@ -10,14 +12,10 @@
 .vw-full { margin-left: auto; gap: 4px; font-size: var(--fs-label); font-weight: 400; color: var(--ink2); }
 .vw-full .num { font-size: var(--fs-name); color: var(--ink); }
 
-/* 画布：底下白天细线格子（格子线对着尺寸线上的刻度、跟着缩放，main.js 调 ui/canvas.js 的 gridVars）、夜里星点；看图的那层铺满，上面一层尺寸线、放大镜，再上面小卡片 */
+/* 画布：底下白天是大格套小格的细线（ui/canvas.css；对着尺寸线上的刻度、跟着缩放，main.js 调 ui/canvas.js 的 gridVars）、夜里星点；看图的那层铺满，上面一层尺寸线、放大镜，再上面小卡片 */
 .vw-canvas {
-  --bx: var(--gx, 0px); --by: var(--gy, 0px); --b5: var(--g5, 120px); --b1: var(--g1, 24px);
-  background:
-    linear-gradient(to right, var(--grid5) 1px, transparent 1px) var(--bx) var(--by) / var(--b5, 120px) var(--b5, 120px),
-    linear-gradient(to bottom, var(--grid5) 1px, transparent 1px) var(--bx) var(--by) / var(--b5, 120px) var(--b5, 120px),
-    linear-gradient(to right, var(--grid) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px);
+  --bx: var(--gx, 0px); --by: var(--gy, 0px); --b5: var(--g5, 120px); --b1: var(--g1, 24px); --k5: var(--gk5, 1); --k1: var(--gk1, 1);
+  background: var(--marks);
 }
 .vw-starbox { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .vw-starbox > svg { transform: translate(var(--sx, -24px), var(--sy, -24px)); }

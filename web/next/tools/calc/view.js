@@ -3,7 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { html, raw } from '../../ui/html.js';
 import { about } from '../../../site.js';
+import { DSQ } from '../../lib/links.js';
 import { TABS, CHEV } from './parts.js';
+
+/** DSQ 那份底下写站长原来左栏底部的几行（web/dsq/foot.html） */
+const DSQ_FOOT = DSQ ? readFileSync(new URL('../../../dsq/foot.html', import.meta.url), 'utf8') : '';
 
 // 介绍照 4.6 原样，只换一句：「生成无带蓝图」那句换成一塔一物（画稿 about()）
 const SWAP = {
@@ -28,7 +32,6 @@ const extDialog = () => html`<dialog id="ext-dialog" aria-labelledby="ext-title"
 export const calcMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shell cl-shell">
 <aside class="nx-side nx-left cl-left">
 <div class="cl-lscroll"><div class="cl-slot" data-slot="goal"><div class="head"><span>目标产物</span></div></div><div class="cl-slot" data-slot="ext"></div></div>
-<div class="cl-scene" data-slot="scene" aria-hidden="true"></div>
 <div class="cl-hot" data-slot="hot"><button type="button" class="hot tw" disabled><b>生成一塔一物蓝图</b><small>正在准备计算器…</small></button><button type="button" class="hot" disabled><b>生成蓝图</b><small>正在准备计算器…</small></button></div>
 </aside>
 <section class="nx-mid cl-mid"><div class="cl-wide">
@@ -38,7 +41,7 @@ export const calcMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shell cl-
 <div class="pan" id="cl-pan" role="tabpanel" data-slot="pan"></div>
 <div class="tbl" data-slot="table"><p class="one" role="status">正在准备计算器…</p></div>
 <div class="endline"></div>
-<div class="cl-about">${raw(aboutCalc(lang))}</div>
+<div class="cl-about">${DSQ ? raw(DSQ_FOOT) : raw(aboutCalc(lang))}</div>
 </div>
 </div></section>
 </main>

@@ -5,6 +5,7 @@ import { createExtGraph, renderSide } from '../../../src/ext-graph.js';
 import { ITEM_TYPES } from 'nx:calc-types';
 import { inner } from '../../ui/html.js';
 import { icon } from '../../ui/icon.js';
+import { wheelArea, wheelFactor, tierArea, REACH } from '../../ui/wheel.js';
 
 /** 当原料的那几样（有机晶体在珍奇矿里）：氢、重氢（气态巨星的轨道采集器）、硫酸（硫酸海），在线里时弹窗右边一列各一张卡 */
 const RAW_LIKE = ['氢', '重氢', '硫酸'];
@@ -21,8 +22,18 @@ export function extView(c, { commit, ref, toast }) {
   const craftable = (name) => (c.PRODUCERS.get(name) || []).some((r) => !r.source);
   const type = (name) => ITEM_TYPES[c.gameIds[name]] ?? 0;
   const gl = (name) => inner(icon(ref(name), 28)).replace('class="nx-ic', 'class="gl nx-ic');
+  // 鼠标在图上时滚轮缩放，出了图照常上下滚（用户 12/25）
+  const tiers = document.getElementById('tiers');
+  const zooming = wheelArea(tiers, (e) => {
+    const stage = tiers.querySelector('.tree-stage');
+    if (!stage) return false;
+    const r = stage.getBoundingClientRect(), s = r.width / stage.offsetWidth;
+    const hit = tierArea([...stage.querySelectorAll('.xt')].map((c) => [c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight]));
+    return hit((e.clientX - r.left) / s, (e.clientY - r.top) / s, REACH / s);
+  });
   const graph = createExtGraph({
-    box: document.getElementById('tiers'),
+    box: tiers,
+    wheelIn: (e) => (zooming(e) ? wheelFactor(e, tiers.clientHeight) : 0),
     foot: document.getElementById('ext-foot'),
     title: document.getElementById('ext-title'),
     fmt: c.num,

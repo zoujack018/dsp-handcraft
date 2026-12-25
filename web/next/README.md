@@ -23,4 +23,4 @@ node tools/build-next.mjs
 
 一个文件夹出好几页的（游戏资料）在 `tools/build-next.mjs` 的 `PAGES` 里写 `pages`：view.js 返回 `[{ out, fill, files }]`，同一个模板、同一份脚本和样式；view.js 还能给 `modules()`（页面 import 的 `nx:名字` 模块，如资料搜索的题目表）和 `assets()`（原样抄过去的图）。
 
-输出在 `out/next/`（新版在网站根目录；`new/` 是跳回根目录的空页；旧版用 `node tools/old-switch.mjs --from <发布副本> --to out/next` 抄进 `old/`），要用网址打开（模块脚本在 file:// 下打不开）。本机 `.claude/launch.json` 的 `next` 挂在 5230 端口，样张在 `/gallery/`。
+输出在 `out/next/`（新版在网站根目录；`new/` 是跳回根目录的空页；旧版用 `node tools/old-switch.mjs --from <发布副本> --to out/next` 抄进 `ov/`），要用网址打开（模块脚本在 file:// 下打不开）。本机 `.claude/launch.json` 的 `next` 挂在 5230 端口，样张在 `/gallery/`。

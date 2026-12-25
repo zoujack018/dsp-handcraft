@@ -1,5 +1,5 @@
 // 种子查找器各块的 HTML（纯函数，打包时在 Node 里画架子，页面里换内容也用它）。位置照样图 out/redesign-1217/seed.mjs（5-种子查找器、20-找到种子），
-// 右栏、块标题、行照全站统一后的规矩（右栏 288、块标题 12 号灰字、一行 36、图标 24 名字在后 32、数靠右 24）。样式 page.css
+// 右栏、块标题、行照全站统一后的规矩（右栏 264、块标题 12 号灰字、一行 36、图标 24 名字在后 32、数靠右 24）。样式 page.css
 import { html, raw } from '../../ui/html.js';
 import { blockHead, pasteArea, hotButton } from '../../ui/panel.js';
 import { chev } from '../../ui/glyphs.js';
@@ -76,13 +76,19 @@ const right7 = () => raw('<svg class="nx-g sd-chr" width="6" height="9" viewBox=
  * 右栏上面：选中那颗星（样图 5 右上）。块标题是星名，右边「进去看」（进它的星系，已经在里面时不出）；
  * 中间一张小图（行星按轨道排，名字下面挂珍奇和气体的图标），下面一两行说明
  */
-export function starBlock(s, { night = false, inside = false, w = 288 } = {}) {
+export function starBlock(s, { night = false, inside = false, w = 264 } = {}) {
   const orbits = orbitsOf(s), d = diagramOf(s, orbits, { night, x1: w - 24 });
   const cap = captionOf(s);
+  const moons = []; // 已经摆好的卫星名：两颗挨得近、字会叠时，后一个往上挪一行
   const lab = (l) => {
-    const name = tn(l.p.theme), half = [...name].reduce((w, c) => w + (/[\u3400-\u9fff]/.test(c) ? 12 : 6.6), 0) / 2; // 英文名按字母宽算
+    const name = tn(l.p.theme), half = [...name].reduce((w, c) => w + (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(c) ? 12 : 6.6), 0) / 2; // 拉丁、俄文按字母宽算
     const x = l.moon ? Math.min(Math.max(l.x, 24 + half), w - 12 - half) : l.x; // 卫星的名字写在小圈外面，别出了栏
-    return html`<span class="sd-dl${l.bold ? ' b' : ''}${l.moon ? ' m' : ''} bl" style="left:${+x.toFixed(2)}px;top:${+l.y.toFixed(2)}px;--w:${Math.max(24, Math.round(l.w))}px">${name}</span>`;
+    let y = l.y;
+    if (l.moon) {
+      for (const m of moons) if (Math.abs(m.y - y) < 12 && Math.abs(m.x - x) < m.half + half + 4) y = m.y - 12;
+      moons.push({ x, y, half });
+    }
+    return html`<span class="sd-dl${l.bold ? ' b' : ''}${l.moon ? ' m' : ''} bl" title="${name}" style="left:${+x.toFixed(2)}px;top:${+y.toFixed(2)}px;--w:${Math.max(24, Math.round(l.w))}px">${name}</span>`;
   };
   const its = (it) => {
     const list = itemsOf(it.p), fit = Math.max(1, Math.floor(it.w / 17));
@@ -92,7 +98,7 @@ export function starBlock(s, { night = false, inside = false, w = 288 } = {}) {
 <header class="nx-head"><h2 class="bl">${starName(s)}</h2>${inside ? '' : html`<button class="nx-note" type="button" data-act="enter"><span class="bl">进去看</span>${right7()}</button>`}</header>
 <svg class="sd-dg" width="${w}" height="168" viewBox="0 48 ${w} 168" aria-hidden="true">${raw(d.svg)}</svg>
 <div class="sd-dls">${d.labels.map(lab)}${d.items.map(its)}</div>
-${cap.map((t, i) => html`<p class="sd-cap bl" style="--j:${cap.length - 1 - i}">${t}</p>`)}
+${cap.map((t, i) => html`<p class="sd-cap bl" title="${t}" style="--j:${cap.length - 1 - i}">${t}</p>`)}
 </section>`;
 }
 

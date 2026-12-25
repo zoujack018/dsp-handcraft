@@ -12,7 +12,7 @@ const TECH = 'dsphc-tech';
 
 /** 每项能取的值（同旧版页面上的单选） */
 export const CHOICES = {
-  layout: ['line', 'flat', 'tower'], effort: ['normal', 'fine'], lat: ['equator', 'high'], warper: ['1', 'shared', '0'], beacon: ['1', '0'], rust: ['1', '0'], aspect: ['', '4', '3', '2'],
+  layout: ['line', 'flat', 'tower'], effort: ['normal', 'fine'], lat: ['equator', 'high'], warper: ['1', 'shared', '0'], beacon: ['1', '0'], rust: ['1', '0'],
   assembler: ['2303', '2304', '2305', '2318'], smelter: ['2302', '2315', '2319'], chemical: ['2309', '2317'], lab: ['2901', '2902'],
   belt: ['1', '2', '3'], sorter: ['2011', '2012', '2013', '2014'], station: ['ils', 'pls', ''], power: ['substation', 'tesla', ''],
   pile: ['1', '2', '3', '4'], pilertech: ['0', '1', '2', '3', '4', '5', '6'], spray: ['0', ...[1, 2, 3].flatMap((l) => [String(l), `${l}|speed`, `${l}|machines`, `${l}|power`, `${l}|last`])],
@@ -21,22 +21,25 @@ export const CHOICES = {
 /** 全站同步的那几项（同旧版 TECH_NAMES；物流站不同步：跟着排列方案变）。
  *  物流站叠几层（pile，运输站集装物流）也同步：计算器的一塔一物按它算一条带运多少，两边「约 x 带」才对得上（12/25） */
 const TECH_NAMES = ['power', 'belt', 'sorter', 'pilertech', 'smelter', 'assembler', 'chemical', 'lab', 'labstack', 'spray', 'pile'];
+/** 里面计算器也管的几项：它一打开就记上 */
+const CALC_NAMES = ['belt', 'smelter', 'assembler', 'chemical', 'lab', 'spray'];
 /** 喷法：last 只喷最后一道，只有生成器有，是默认（用户 12/21）；全站那份里只有前四种（计算器的） */
 export const SPRAY_MODES = ['extra', 'speed', 'machines', 'power', 'last'];
 const CALC_SPRAY_MODES = SPRAY_MODES.slice(0, 4);
 
 export const DEFAULTS = {
-  targets: [{ id: 6005, rate: 60 }], sel: 0, layout: 'line', effort: 'normal', lat: 'equator', warper: '0', beacon: '1', rust: '1', aspect: '', fracengine: 'template', full: '0', lumino: 1, wind: 100, defs: null,
+  targets: [{ id: 6005, rate: 60 }], sel: 0, layout: 'line', effort: 'normal', lat: 'equator', warper: '0', beacon: '1', rust: '1', fracengine: 'template', full: '0', lumino: 1, wind: 100, defs: null,
   ext: [], recipes: {}, rare: true, rareOff: [], stationPrefs: null,
   assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', station: 'ils', stationPick: 'ils', pile: '4', pilertech: '0', power: 'substation', spray: '0', sprayWay: 'last', autoSorter: null,
 };
 
+/** 「高科技」那一套（parts.js 的 TUNES 也用） */
+export const TUNE_HIGH = { power: 'substation', station: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', spray: '0', pilertech: '6', pile: '4', labstack: 9 };
+/** 第一次来的人看到的：白糖每分钟 60、高科技那一套（用户 12/25「把白糖 60 作为新用户一进来看的第一页」「第一个默认设置全部都调为高科技」）。
+ *  只在新旧两版都没存过设置时用（load）；DEFAULTS 不动，存着的旧设置缺哪项还照它补，以前用过的人看到的不变 */
+export const FRESH = { ...DEFAULTS, targets: [{ id: 6006, rate: 60 }], ...TUNE_HIGH };
+
 const pick = (v, key) => (CHOICES[key].includes(String(v)) ? String(v) : DEFAULTS[key]);
-/** 长宽比：左栏给三个数，旧版能自己填（留一位小数），存着的、分享链接里的 2.5 这类照收；认不出的是不限 */
-export function aspectOf(v) {
-  const a = Math.round(Math.min(9999, Number(v) || 0) * 10) / 10;
-  return a > 0 ? String(a) : '';
-}
 /** 一塔一物得有物流站：不接站（传送带）时换成上次选的那种（同旧版 applyLayout 的 stationPick） */
 export function fixStation(st) {
   if (st.station) st.stationPick = st.station;
@@ -54,7 +57,6 @@ function clean(s, known) {
   if (targets.length) st.targets = targets;
   st.sel = Math.min(Math.max(0, Number(s?.sel) || 0), st.targets.length - 1);
   for (const key of Object.keys(CHOICES)) if (s && key in s) st[key] = pick(s[key], key);
-  st.aspect = aspectOf(s?.aspect);
   st.stationPick = s?.stationPick === 'pls' ? 'pls' : 'ils';
   // Rust 加速默认开（同旧版）：存着的只认自己点过的（rustPicked）
   st.rustPicked = s?.rustPicked === true;
@@ -173,9 +175,9 @@ function readBack() {
 
 /**
  * 旧版那份（now）和存的时候（then，原文）比，算不算在旧版里改过。开着的旧标签页自己会重存一遍，下面几样不算：
- * 全站同步的科技（别的页面改了它跟着换；叠几层另外比，lib/pile.js）、物品面板翻到第几页这种只管界面的、以前没有这一项它补上的默认
+ * 新版没有的长宽比、全站同步的科技（别的页面改了它跟着换；叠几层另外比，lib/pile.js）、物品面板翻到第几页这种只管界面的、以前没有这一项它补上的默认
  */
-const NOT_OWN = new Set([...TECH_NAMES, 'page', 'barOff', 'orient', 'orientPicked', 'targetId', 'rate', 'legacyTarget', 'sprayway']);
+const NOT_OWN = new Set([...TECH_NAMES, 'page', 'barOff', 'orient', 'orientPicked', 'targetId', 'rate', 'legacyTarget', 'sprayway', 'aspect']);
 function editedInOld(then, now) {
   const a = fromOld(parse(then)), b = fromOld(parse(now));
   if (!b) return false;
@@ -186,18 +188,31 @@ function editedInOld(then, now) {
     return was !== undefined && JSON.stringify(was) !== JSON.stringify(b[k]);
   });
 }
+/** 旧版自己存着的长宽比（新版没有这一项）：切回旧版时原样带回去，不然照新版的链接变成不限 */
+export const oldAspect = () => String(parse(read(OLD))?.aspect ?? '');
 /**
  * 打开页面：新版存的；没有、或者上次存过以后在旧版里又改过设置（editedInOld），照旧版现在的；都没有用默认。
- * 这样两版来回切，看到的一直是最后改的那份。known(物品编号) 认不认得这样东西（物品表里有）
+ * 这样两版来回切，看到的一直是最后改的那份。known(物品编号) 认不认得这样东西（物品表里有）；linked 这次带着方案（链接）来
  */
-export function load(known) {
+export function load(known, linked = false) {
   const old = read(OLD), { pile, late } = pileNow();
   let s = parse(read(STORE));
   if (typeof s !== 'object') s = null; // 坏数据当没有
   if (old && editedInOld(s?.old, old)) s = fromOld(parse(old)) ?? s;
-  const st = clean(s, known);
-  putTech(st, { ...readTech(), ...(pile && { pile }) });
+  const tech = readTech(), none = !s && !Object.keys(tech).length, calcUsed = !!(read('dsq-calc-tabs') ?? read('dsq-calc-next'));
+  let st = clean(s ?? FRESH, known);
+  // 没存过设置、可在计算器或旧版里用过、全站科技里有不是高科技的：科技照原来的默认，不拼成半套高科技（增产剂不算哪一档的，不比）。
+  // 全站科技是空的、计算器却存过（12/05 以前用的人），什么都没存过、点着别人的链接来的（链接里没写的几项，发的人看到的是原来的默认）：也是
+  const { spray: _, ...gear } = tech;
+  if (!s && (putTech(st, gear) || (none && (linked || calcUsed)))) st = clean({ ...DEFAULTS, targets: FRESH.targets }, known);
+  putTech(st, { ...tech, ...(pile && { pile }) });
   if (late && readTech().pile !== pile) writeTech(st, ['pile']); // 旧版改它不写全站那份：替它记上，不然存过再开又变回去
+  // 全站那份里还没有的几项：照这边的记上（同旧版、计算器），去旧版、计算器看到的一样，旧版也不会拿它的默认填上。
+  // 两种不记：第一次来就点着别人的链接；计算器存过、它管的几项却还没记进来的（等它自己记，不然它存着的设备被这边盖掉）
+  if (!(none && linked)) {
+    const had = readTech(), miss = TECH_NAMES.filter((n) => !(n in had) && !(calcUsed && CALC_NAMES.includes(n)));
+    if (miss.length) writeTech(st, miss);
+  }
   fixStation(st);
   const goals = readBack().filter((g) => known(g.id)), key = (list) => list.map((t) => `${t.id}:${t.rate}`).join();
   if (goals.length && st.layout !== 'tower' && key(goals) !== key(st.targets)) {
@@ -206,6 +221,24 @@ export function load(known) {
     for (const g of goals) if (g.recipe > 0) st.recipes[g.id] = g.recipe;
   }
   return st;
+}
+/** 上次这几样目标用到哪几种机器（parts.js 的 usedKinds）：再打开时引擎还没算好，顶上那排先照它摆，不会先摆满再缩 */
+const USES = 'dsphc-gen-uses';
+const usesKey = (st) => st.targets.map((t) => t.id).join();
+export function lastUses(st) {
+  try {
+    const u = JSON.parse(localStorage.getItem(USES));
+    return u?.key === usesKey(st) && Array.isArray(u.uses) ? u.uses : null;
+  } catch {
+    return null;
+  }
+}
+export function saveUses(st, uses) {
+  try {
+    if (uses) localStorage.setItem(USES, JSON.stringify({ key: usesKey(st), uses }));
+  } catch {
+    /* 存不了就算了 */
+  }
 }
 /** old 是存的时候旧版那份的原文，下次打开比一比就知道在旧版里改过没有（load） */
 export function save(st) {
@@ -242,7 +275,7 @@ export function paramsOf(st) {
     station: st.station, pile: st.pile, pilertech: st.pilertech, power: st.power, spray: sp.level, sprayMode: sp.mode,
     ...(st.sprayOf && st.sprayOf.at === st.spray ? { sprayOf: { ...st.sprayOf.of } } : {}), // 计算器带来的逐行喷法（share.js），增产剂改过就不照它了
     ...(canAutoSort(st) ? { autoSorter: autoSorterOn(st) } : {}),
-    warper: st.warper, full: full ? '1' : '0', aspect: st.aspect, effort: st.effort, fracengine: st.fracengine, beacon: st.beacon,
+    warper: st.warper, full: full ? '1' : '0', aspect: '', effort: st.effort, fracengine: st.fracengine, beacon: st.beacon,
     ...(st.layout === 'line' || consume ? { carve: true } : {}), lat: st.lat, stationPrefs: st.stationPrefs ?? null, orient: 'h', labstack: st.labstack, lumino: st.lumino, wind: st.wind,
     // 不带 big：大的线切不切成块排由后台定（worker.js 的 wantsBig，标准在 src/plan/big/worth.js；用户 12/24「这个不用交给用户决定」），
     // 切成块拼的大图照 draw.js 的 drawBig 画、below.js 的 mosaicLines 写说明
@@ -255,10 +288,10 @@ export function paramsOf(st) {
 /** 上报带的设置：交给后台的那份，加两样只给统计看的，都写 '1' / '0'：这一次要没要 Rust（同旧版 withRust）、是不是用圣诞模式生成的（ui/season.js） */
 export const reportParams = (params, { rust, xmas }) => ({ ...params, rust: rust ? '1' : '0', xmas: xmas ? '1' : '0' });
 
-/** 别的页面改了全站科技选项：onTech()（设置已经换好）；同旧版只换别人改的那几项 */
-export function watchTech(st, onTech) {
+/** 别的页面改了全站科技选项：onTech()（设置已经换好）；同旧版只换别人改的那几项。held() 为真时不跟：看着的是别人分享的方案 */
+export function watchTech(st, onTech, held = () => false) {
   addEventListener('storage', (e) => {
-    if (e.key !== TECH) return;
+    if (e.key !== TECH || held()) return;
     let was = {};
     try {
       was = JSON.parse(e.oldValue) || {};

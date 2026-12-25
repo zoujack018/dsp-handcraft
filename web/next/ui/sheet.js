@@ -27,19 +27,23 @@ const text = (x, y, v, size = 0.8, c = '', w = 400, e = '') => `<text class="d-t
 const plainBox = (cx, cy, w, h, mark) => `<path class="d-box" d="M${F3(cx - w / 2)} ${F3(cy - h / 2)}h${F3(w)}v${F3(h)}h${F3(-w)}Z"/>${mark ? text(F3(cx), F3(cy), mark, F3(Math.max(0.3, Math.min(0.8, (w * 0.8) / mark.length, h * 0.4))), '#a9c4e0', 500) : ''}`;
 
 /** 原理图里的一台机器：线稿里这种机器的样子（不写字母，字母页面自己写），size 格宽，原点在中间 */
-export const machineGlyph = (kind, size) => recolor(factoryShape(kind, 0, 0, size, size, { letter: '', text: () => '', tag: () => '', hatch: 'nx-h', levels: 1 }));
+export const machineGlyph = (kind, size) => recolor(factoryShape(kind, 0, 0, size, size, { letter: '', text: () => '', tag: () => '', hatch: 'nx-h', frame: true, levels: 1 }));
 
 /** 图纸要的 <defs>：三种疏密的斜线（工厂、物流站的手打阴影），颜色是特征线 */
 export const sheetDefs = () => hatchDefs('nx-h').replaceAll('#a9c4e0', 'var(--d-fine)');
+
+/** 一格最多放到多大（像素）：小图不撑满画布（用户 12/25「搞一个上限」），照画布高定，大屏小屏看着一样 */
+export const cellMost = (high) => Math.max(20, high / 22);
 
 /**
  * 建筑表（预览器的 lookOf：index、itemId、at 每个落点 [x, y, z]、yaw、in、out、product、filter、label）→ 画图要的东西，坐标是格、y 朝下。
  * order 给了就照它编线号（生成器：和原理图、线路表同一套号），没给的物品接在后面按第一次出现；不给全按第一次出现。
  * letters（产物编号 → 字母）给了就照它写工厂的字母（生成器：照引擎的，熔炉小写），没给的照看图的先后排。
  * 返回 routes（每条带：运的物品、经过的格）、items（带子运的物品；第几个就是第几号线）、ends（线号放哪：每条带的头尾，让开分流器）、
- * machines、sorters、stations、power、devices、extras、bounds（外沿）、stats（几样数）、beltItem（每节带运什么）
+ * machines、sorters、stations、power、devices、extras、bounds（外沿）、stats（几样数）、beltItem（每节带运什么）、
+ * ports（从外面进来、送出去的口，旁边放物品图标；接物流站的不算）。icon(物品编号) 回 { name, href }，不给就不画图标
  */
-export function sheetModel(buildings, { order = [], letters = null, pick = false } = {}) {
+export function sheetModel(buildings, { order = [], letters = null, pick = false, icon = null } = {}) {
   const byIdx = new Map(buildings.map((b) => [b.index, b]));
   const isBelt = (b) => !!b && BELTS.has(b.itemId);
   const isMachine = (b) => !!b && !!KIND[b.itemId];
@@ -79,7 +83,7 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
   const clear = (n) => !stands.has(cellOf(n).join());
   const found = [...new Set(chains.map((c) => c.item).filter(Boolean))];
   const items = [...order.filter((id) => found.includes(id)), ...found.filter((id) => !order.includes(id))];
-  const routes = [], ends = [], beltItem = new Map();
+  const routes = [], ends = [], ports = [], beltItem = new Map();
   for (const c of chains) {
     const cells = c.nodes.map((n) => [...cellOf(n), n.at[0][2]]);
     for (const [x, y] of cells) grow(x, y, 0.5);
@@ -88,6 +92,9 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     // 线号：每条认得出运什么、不太短（3 节以上）的带，头尾各一个（同样图的地铁线）。不盖住分流器：落在它那格的不放，
     // 两头都落在分流器上的放中间；从图外进来没走几节就进分流器的，再短也写上从哪进
     const head = c.nodes[0], tail = c.nodes[c.nodes.length - 1];
+    // 进出口（同旧版预览器）：带头、带尾贴着物品标签、又不接物流站的
+    if (head.label && !isStation(byIdx.get(head.in))) ports.push({ cell: cellOf(head), from: c.nodes[1] ? cellOf(c.nodes[1]) : null, item: head.label, input: true });
+    if (tail !== head && tail.label && !isStation(byIdx.get(tail.out))) ports.push({ cell: cellOf(tail), from: cellOf(c.nodes[c.nodes.length - 2]), item: tail.label, input: false });
     const long = c.nodes.length >= 3, inlet = clear(head) && !byIdx.has(head.in) && !clear(tail);
     if (c.item && (long || inlet)) {
       const free = c.nodes.filter(clear), tips = [head, tail].filter(clear);
@@ -185,14 +192,64 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
   }
   if (!Number.isFinite(x0)) [x0, y0, x1, y1] = [0, 0, 1, 1]; // 空蓝图
   const factories = [...stacks.values()].reduce((a, m) => a + m.levels, 0);
+  const bounds = { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 };
   return {
-    routes, items, ends, machines, sorters, devices, stations, power, others, beltItem, pick,
+    routes, items, ends, ports: icon ? placePorts(ports, { routes, machines, sorters, devices, stations, power, others, bounds }, icon) : [], machines, sorters, devices, stations, power, others, beltItem, pick,
     groups: [...groups.values()],
     floors: sliceRoutes(routes),
-    bounds: { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 },
+    bounds,
     stats: { factories, sorters: sorters.length, belts: seen.size, power: power.length, stations: stations.length },
   };
 }
+
+/**
+ * 进出口的物品图标放哪（1 格见方；照旧版 web/src/drawing.js）：口在图边上（或往里一格）的放到图框外面、贴着框，在图里面的放在带子往外的那格。
+ * 几个口抢一个地方的（两层带子叠在同一格）顺着边挪一格，那格有东西的换旁边的空格。
+ * ports 每项 { cell, from 带子上挨着的那格, item, input }；返回加上 at（图标正中）、side（在框外哪边，'' 是在图里）、name、href
+ */
+export function placePorts(ports, { routes = [], machines = [], sorters = [], devices = [], stations = [], power = [], others = [], bounds: b }, icon) {
+  const busy = new Set(), put = (x, y) => busy.add(`${Math.round(x)},${Math.round(y)}`), box = (x, y, w, h = w) => {
+    for (let i = Math.ceil(x - w / 2); i <= x + w / 2; i++) for (let j = Math.ceil(y - h / 2); j <= y + h / 2; j++) put(i, j);
+  };
+  for (const r of routes) for (const [x, y] of r.cells) put(x, y);
+  for (const s of sorters) { put(s.fx, s.fy); put(s.ex, s.ey); }
+  for (const m of [...machines, ...others]) box(m.cx, m.cy, m.w, m.h);
+  for (const s of stations) box(s.x, s.y, 7);
+  for (const p of power) box(p.x, p.y, p.size ?? 1);
+  for (const d of devices) box(d.x, d.y, d.kind === 'coater' && d.rot % 180 === 0 ? 3 : 1, d.kind === 'coater' && d.rot % 180 ? 3 : 1);
+  const SIDES = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
+  const placed = [], free = ([x, y]) => placed.every(([u, v]) => Math.abs(u - x) > 0.98 || Math.abs(v - y) > 0.98);
+  const list = ports.map((p) => {
+    const [x, y] = p.cell, out = p.from ? [Math.sign(x - p.from[0]), Math.sign(y - p.from[1])] : [0, -1];
+    const near = { left: x - b.x0 <= 1.5, right: b.x1 - x <= 1.5, top: y - b.y0 <= 1.5, bottom: b.y1 - y <= 1.5 };
+    const side = Object.keys(SIDES).find((k) => near[k] && SIDES[k][0] === out[0] && SIDES[k][1] === out[1]) ?? (near.left ? 'left' : near.right ? 'right' : '');
+    const off = (d) => ({ left: [b.x0 - d, y], right: [b.x1 + d, y], top: [x, b.y0 - d], bottom: [x, b.y1 + d] })[side];
+    return { ...p, ...icon(p.item), side, out, off, at: null };
+  });
+  const take = (p, at) => { p.at = at; placed.push(at); };
+  for (const p of list) if (p.side && free(p.off(0.55))) take(p, p.off(0.55));
+  for (const p of list) {
+    if (p.at) continue;
+    const [x, y] = p.cell, [dx, dy] = p.out, turn = [[-dy, dx], [dy, -dx]];
+    if (p.side) {
+      const [u, v] = p.off(0.55), along = p.side === 'left' || p.side === 'right' ? [0, 1] : [1, 0];
+      take(p, [1, -1, 2, -2].map((k) => [u + along[0] * k, v + along[1] * k]).find(free) ?? p.off(1.6));
+      continue;
+    }
+    const spots = [[x + dx, y + dy], ...turn.map(([i, j]) => [x + i, y + j]), ...turn.map(([i, j]) => [x + dx + i, y + dy + j]), [x + 2 * dx, y + 2 * dy], [x + 3 * dx, y + 3 * dy]];
+    take(p, spots.find((s) => !busy.has(`${Math.round(s[0])},${Math.round(s[1])}`) && free(s)) ?? spots[0]);
+  }
+  return list.map(({ out, off, from, ...p }) => p);
+}
+/** 图框外面放了口的图标时，那几格的刻度让开（canvas.js 的 frameSvg）：left 从上往下第几格、bottom 从左往右第几格，right、top 是有没有 */
+export const portGaps = (m) => {
+  const at = (side) => (m.ports ?? []).filter((p) => p.side === side && p.href).map((p) => p.at);
+  return { left: at('left').map((a) => a[1] - m.bounds.y0), bottom: at('bottom').map((a) => a[0] - m.bounds.x0), right: at('right').length > 0, top: at('top').length > 0 };
+};
+const TEXT = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+/** 进出口旁边的物品图标：指着写是原料入口还是成品出口 */
+const portSvg = (p) => (p.href ? `<g class="port" data-item="${p.item}"><title>${p.input ? '原料入口' : '成品出口'} · ${String(p.name).replace(/[&<>]/g, (c) => TEXT[c])}</title>`
+  + `<rect x="${F3(p.at[0] - 0.5)}" y="${F3(p.at[1] - 0.5)}" width="1" height="1"/><image href="${p.href}" x="${F3(p.at[0] - 0.42)}" y="${F3(p.at[1] - 0.42)}" width="0.84" height="0.84"/></g>` : '');
 
 /** 第几号线的颜色变量（8 种轮着用）；看不出运什么的是墨色 */
 export const lineVar = (items, item) => { const n = items.indexOf(item); return n < 0 ? 'var(--belt-ink)' : beltVar(n + 1); };
@@ -248,13 +305,13 @@ export function bulletSvg(m, e) {
     + `<circle class="bn0" cx="${x}" cy="${y}" r="0.46"/><circle class="bn" cx="${x}" cy="${y}" r="0.35"/><text class="bnt" x="${x}" y="${F3(y + 0.19)}">${n}</text></g>`;
 }
 
-/** 整张图（不带外面的 <svg>）：工厂、别的建筑、物流站，地面的带子，分拣器和喷涂机，高架的带子（虚线），供电，夜里的星，最上面线号 */
+/** 整张图（不带外面的 <svg>）：工厂、别的建筑、物流站，地面的带子，分拣器和喷涂机，高架的带子（虚线），供电，夜里的星，最上面线号和进出口的物品图标 */
 export function sheetSvg(m) {
   let s = '';
-  for (const mm of m.machines) s += `<g data-machine="${mm.index}">${recolor(factoryShape(mm.kind, F3(mm.cx), F3(mm.cy), F3(mm.w), F3(mm.h), { letter: mm.g.letter, num: mm.num, text, tag, hatch: 'nx-h', levels: mm.levels, sub: mm.itemId === 2318 || mm.itemId === 2317 ? 'advanced' : undefined, round: mm.round }))}</g>`;
+  for (const mm of m.machines) s += `<g data-machine="${mm.index}">${recolor(factoryShape(mm.kind, F3(mm.cx), F3(mm.cy), F3(mm.w), F3(mm.h), { letter: mm.g.letter, num: mm.num, text, tag, hatch: 'nx-h', frame: true, levels: mm.levels, sub: mm.itemId === 2318 || mm.itemId === 2317 ? 'advanced' : undefined, round: mm.round }))}</g>`;
   for (const o of m.others) {
     const { e } = o, mark = o.topped ? '' : e.mark;
-    const shape = e.shape ? factoryShape(e.shape, F3(o.cx), F3(o.cy), F3(o.w), F3(o.h), { letter: mark, dist: o.topped, text, tag, hatch: 'nx-h', sub: e.sub }) : plainBox(o.cx, o.cy, o.w, o.h, mark);
+    const shape = e.shape ? factoryShape(e.shape, F3(o.cx), F3(o.cy), F3(o.w), F3(o.h), { letter: mark, dist: o.topped, text, tag, hatch: 'nx-h', frame: true, sub: e.sub }) : plainBox(o.cx, o.cy, o.w, o.h, mark);
     s += `<g data-machine="${o.index}">${recolor(shape)}</g>`;
   }
   for (const st of m.stations) s += `<g data-station="${st.no - 1}">${recolor(stationShape(F3(st.x), F3(st.y), `T${st.no}`, { hatch: 'nx-h', text }))}</g>`;
@@ -272,6 +329,7 @@ export function sheetSvg(m) {
     used.add(key);
     s += bulletSvg(m, e);
   }
+  for (const p of m.ports ?? []) s += portSvg(p);
   return s;
 }
 

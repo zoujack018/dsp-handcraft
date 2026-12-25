@@ -1,4 +1,4 @@
-/* 三栏骨架：左 288 | 中间 | 右 288，顶栏下面占满一屏，三栏各自滚动。
+/* 三栏骨架：左 264 | 中间 | 右 264，顶栏下面占满一屏，三栏各自滚动。
    外框两道竖线画在骨架上（不跟着栏里的内容滚），和 SVG 的描边一样骑在分界线正中 */
 body.nx { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .nx-shell { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--side-w); }

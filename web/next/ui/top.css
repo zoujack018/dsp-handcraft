@@ -2,7 +2,7 @@
    站名 14 号粗体从 54 起，图标 22 在 (24, 13)；语言紧跟站名、隔 28；
    工具从 312 起、间隔 24，选中的粗一点、下面一道 3 粗线贴着底；右边 12 号灰字靠右到 1416、间隔 22，头一个是「旧版」（圣诞季是礼物加「圣诞」）。
    夜里顶栏和左栏比中间深一档（#0f0f10，tokens.css 的 --side-bg） */
-.nx-top { position: relative; z-index: 3; height: var(--top-h); flex: none; background: var(--paper); }
+.nx-top { position: relative; z-index: 3; height: var(--top-h); flex: none; background-color: var(--paper); }
 /* 放不下时整排横着滚，不叠在一起（窄屏怎么排还没设计） */
 .nx-top-in { height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .nx-top-in::-webkit-scrollbar { display: none; }
@@ -90,4 +90,12 @@ html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) {
 }
 @media (1152px <= width < 1500px) {
   html:not([lang^='zh']) .nx-tabs { gap: 16px; }
+}
+/* 俄文、法文、西文的五个工具名最长：窄一点就收右边那两个，间隔也小一点，头尾不被切掉 */
+@media (1400px <= width < 1560px) {
+  html:is(:lang(ru), :lang(fr), :lang(es)) .nx-top-r > :is([data-act="theme"], a:not(.nx-old)) { display: none; }
+  html:is(:lang(ru), :lang(fr), :lang(es)) .nx-more { display: flex; }
+}
+@media (1152px <= width < 1400px) {
+  html:is(:lang(ru), :lang(fr), :lang(es)) .nx-tabs { gap: 12px; font-size: 13px; }
 }

@@ -6,6 +6,7 @@ import { calculate } from '../../src/calc/calculator.js';
 import { sprayPicks } from '../../src/calc/spray-ways.js';
 import { calculateLine, spreadSorterLoad } from '../../src/plan/calculate.js';
 import { fasterSorter, worthSpreading } from '../../src/plan/sorter-advice.js';
+import { upgradeOf, crowded } from '../../src/plan/bottleneck.js';
 import { planLine, planLineAsync, planSteps, AGAIN_SEED, planMoreAsync, canPlanMore, keepResume, planSpares, planRough, planReadyAsync } from '../../src/plan/index.js';
 import { SORTER_SPEED } from '../../src/rules/sorter.js';
 import { pileCapOf } from '../../src/plan/piling.js';
@@ -1180,6 +1181,7 @@ function previewer(id, est, restarts, threads, maxMs) {
   return ctl;
 }
 let activeId = 0;
+let running = null; // 最近开排的那一份 { id, params }：超时问瓶颈用（upgradeFor）
 let pausedId = null; // 排有带的超时暂停着的那一份（页面的 beltTimeout）：页面「强制继续」时接着排，开别的排图、取消时停掉
 const stopped = new Set(); // 继续优化点了「停下」的：不再搜，把手里最好的交回去
 const cancelled = new Set(); // 页面取消了的请求（取消本轮生成）：搜索那边后来再出结果就不发了
@@ -1376,6 +1378,33 @@ function cutHint(d, p, targets, frac) {
     return why && lineMachines(p, targets, frac) >= RESCUE_FROM ? { ...d, cutWhy: why } : d;
   } catch {
     return d;
+  }
+}
+
+/**
+ * 排不出来（不能用、报错、超时）时卡在传送带还是分拣器、建议升到哪一级（src/plan/bottleneck.js），排成了、拿不准的是 null。
+ * d 是排出来的那份；超时没有（null），只看带子
+ */
+function upgradeFor(p, d = null) {
+  if (p.layout === 'tower' || p.layout === 'flat' || (d && (drawnOk(d) || d.full || d.partsFailed || d.suggestRaw))) return null;
+  try {
+    const { targets, frac } = goalsOf(p);
+    if (frac.ej.goal || (frac.on && frac.isGoal) || !targets.every((t) => t.rate > 0)) return null;
+    const calc = plannedCalc(lineInput(p, targets, frac), p);
+    return upgradeOf({ ...beltAsk(calc, p), penalties: d?.penalties ?? null, advice: d?.sorterAdvice ?? null });
+  } catch {
+    return null; // 算不出产线的照原来那句报
+  }
+}
+/** bottleneck.js 要的几项：生产图和现在选的档 */
+const beltAsk = (calc, p) => ({ graph: buildGraph(calc), belt: String(p.belt), sorter: String(p.sorter), stack: p.station ? Number(p.pile || 1) : 1, hint: calc.sorterHint?.tier });
+/** 预告里的同一项：带子慢到多半排不出来的才写 */
+function upgradeAhead(calc, p) {
+  try {
+    const ask = beltAsk(calc, p);
+    return crowded(ask) ? upgradeOf(ask) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -1889,10 +1918,12 @@ function forecast(p) {
     if (full) return { error: full, full: true, chainItems, supplied, ...rare };
     const will = wantsBig(p, targets, frac);
     const big = p.layout !== 'flat' && (will || machines >= ROUTE_MACHINES) ? bigForecast(p) : null;
+    const upgrade = p.layout === 'flat' ? null : upgradeAhead(calc, p);
     return {
       machines,
       ...(calc.sorterHint ? { sorterHint: calc.sorterHint } : {}),
       ...(calc.sorterFit ? { sorterFit: calc.sorterFit } : {}),
+      ...(upgrade ? { upgrade } : null),
       ...(p.layout === 'flat' ? null : extraOf(calc, p)),
       byFactory: [...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       seconds: (est.search + est.finish) * est.segs, // 页面显示的「预计约 N 秒」
@@ -3893,7 +3924,8 @@ self.onmessage = async (ev) => {
     if (activeId === msg.id && pool?.pause) {
       pool.pause();
       pausedId = msg.id;
-      self.postMessage({ type: 'paused', id: msg.id });
+      const upgrade = running?.id === msg.id ? upgradeFor(running.params) : null; // 超时：说得清是带子慢的，弹窗里一起说
+      self.postMessage({ type: 'paused', id: msg.id, ...(upgrade ? { upgrade } : null) });
     }
     return;
   }
@@ -3954,13 +3986,17 @@ self.onmessage = async (ev) => {
       planning++;
       let data;
       const acc = engineAccStart();
+      const params = withMonitorIP(msg.params);
+      running = { id: msg.id, params };
       try {
-        data = await run(withMonitorIP(msg.params), msg.id);
+        data = await run(params, msg.id);
       } finally {
         planning--;
         if (activeId === msg.id) activeId = null; // 已交卷的编号不再接受暂停，避免把空闲线程池挂起
       }
       if (data && typeof data === 'object') data.engineRun = engineAccEnd(acc);
+      const upgrade = data && !cancelled.has(msg.id) ? upgradeFor(params, data) : null;
+      if (upgrade) data.upgrade = upgrade;
       if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data });
     } else if (msg.type === 'bench') {
       await runBench(); // 不抛错：测不成就算了

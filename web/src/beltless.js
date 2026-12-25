@@ -261,7 +261,7 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
     nth.set(m.g, num);
     if (view) marked.push({ index: m.b.index, letter: m.g.letter, num, levels: m.levels });
     put(boxes, m.cx, m.cy, () => {
-      const shape = factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', levels: m.levels, hidden: level > 0, sub: m.b.itemId === 2318 || m.b.itemId === 2317 ? 'advanced' : undefined, round: m.kind === 'refinery' ? roundOf(m) : undefined });
+      const shape = factoryShape(m.kind, m.cx, m.cy, m.w, m.h, { letter: m.g.letter, num, text, tag, hatch: 'bl-hatch', frame: opt.frame, levels: m.levels, hidden: level > 0, sub: m.b.itemId === 2318 || m.b.itemId === 2317 ? 'advanced' : undefined, round: m.kind === 'refinery' ? roundOf(m) : undefined });
       return view ? `<g class="factory" data-machine="${m.b.index}">${shape}</g>` : shape;
     });
   }

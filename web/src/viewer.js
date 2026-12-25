@@ -118,7 +118,7 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     refresh();
   }
   box.addEventListener('wheel', (e) => {
-    if (!enabled() || !svg || !zoomable()) return; // 预览时不拦滚轮，页面照常滚动
+    if (!enabled() || !svg || !zoomable(e)) return; // 预览时不拦滚轮，页面照常滚动
     e.preventDefault();
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.clientHeight : 1);
     zoomBy(Math.exp(-Math.max(-150, Math.min(150, delta)) * 0.003), local(e));

@@ -30,7 +30,7 @@ ${tools ? html`<p class="gn-pw-f bl">${tools}</p>` : ''}</section>`;
  * 挨着的两个数离得太近只留一个
  */
 function flowChart(flow, len, max) {
-  const W = 240, H = 132, top = 20, bot = 8, x = (at) => (len > 1 ? (at / (len - 1)) * W : 0), y = (v) => top + (H - top - bot) * (1 - v / Math.max(1, max));
+  const W = 216, H = 132, top = 20, bot = 8, x = (at) => (len > 1 ? (at / (len - 1)) * W : 0), y = (v) => top + (H - top - bot) * (1 - v / Math.max(1, max));
   let d = '';
   const flats = [];
   flow.forEach((f, i) => {

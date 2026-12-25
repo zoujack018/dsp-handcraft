@@ -3,6 +3,7 @@
 // 回话有 progress、preview（目前最好的一张）、result、forecast……，原样交给 onMessage
 import { WORKER } from 'nx:gen';
 import { langPack } from '../../ui/lang.js';
+import { DSQ } from '../../lib/links.js';
 
 export function createEngine(onMessage, { engine = () => 'js', benchMs = () => null } = {}) {
   let worker = null, failed = false, loading = false, partsTimer = 0;
@@ -27,14 +28,14 @@ export function createEngine(onMessage, { engine = () => 'js', benchMs = () => n
     }, 60000);
     let url;
     try {
-      const res = await fetch(WORKER, { signal: ctrl.signal });
-      if (!res.ok) throw Error();
-      const src = await res.text();
-      if (!src.trim()) throw Error();
+      const res = DSQ ? null : await fetch(WORKER, { signal: ctrl.signal }); // DSQ 那份的后台线程是模块，和页面共用几个文件，照地址开
+      if (res && !res.ok) throw Error();
+      const src = res ? await res.text() : '';
+      if (res && !src.trim()) throw Error();
       const beacon = (await langPack())?.beacon ?? null; // 外语入口：蓝图里全息信标上的字照这种语言（同旧版 workerInit）
       if (ctrl.signal.aborted) return false; // 等语言包时可能已经超时、重试了
-      url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-      const w = new Worker(url);
+      if (!DSQ) url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      const w = DSQ ? new Worker(WORKER, { type: 'module' }) : new Worker(url);
       worker = w;
       w.onmessage = ({ data }) => {
         if (worker !== w) return;
@@ -48,7 +49,7 @@ export function createEngine(onMessage, { engine = () => 'js', benchMs = () => n
       // 按需下载的几块在网站根目录的 engine/ 下面；Rust 引擎的 wasm 在网站根的 dsp-engine.wasm（同旧版）
       // tablet：iPad 的浏览器写自己是 Mac，照触屏认出来告诉后台（同旧版 workerInit：手机、平板上不切块排，worker.js 的 bigReason）
       // benchMs：开页测过的速，换过后台线程以后带给新的（同旧版 workerInit）：不带的话新线程照参照机算，慢电脑上太早改切块
-      send({ type: 'init', src, benchMs: benchMs(), threads: navigator.hardwareConcurrency || 4, parts: new URL('/', location.href).href, beacon, engine: engine(), engineWasm: new URL('/dsp-engine.wasm', location.href).href, tablet: navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent) });
+      send({ type: 'init', src, benchMs: benchMs(), threads: navigator.hardwareConcurrency || 4, parts: new URL(DSQ ? './' : '/', location.href).href, beacon, engine: engine(), engineWasm: DSQ ? null : new URL('/dsp-engine.wasm', location.href).href, tablet: navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent) });
       loading = false;
       return true;
     } catch {

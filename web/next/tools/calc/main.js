@@ -6,10 +6,11 @@ import { DATA, GAME_IDS, ICONS } from 'nx:dsq';
 import { wireTopbar } from '../../ui/topbar.js';
 import { html, inner } from '../../ui/html.js';
 import { xmasOn } from '../../ui/season.js';
-import { tr, LANG_DIR } from '../../ui/lang.js';
+import { tr, LANG, LANG_DIR, startLang } from '../../ui/lang.js';
 import { openPicker } from '../../ui/picker.js';
 import { toolHref } from '../../lib/links.js';
 import { pileOf, pileNow } from '../../lib/pile.js';
+import { genTech } from '../../lib/gen-tech.js';
 import { encodeShare, decodeShare } from '../../../src/share-code.js';
 import { tracker, catchErrors } from '../../../src/telemetry.js';
 import { version } from '../../../../package.json';
@@ -35,6 +36,13 @@ const ui = { tab: 'raw', gi: 0, pile: 4 };
 function load() {
   const got = restore(c);
   c.state = got ? got.state : structuredClone(c.BASE);
+  // 第一次来的人：白糖每分钟 60、高科技那一档（用户 12/25，同生成器的 FRESH）；用过生成器的，设备照他那边的。全站科技那份存过的下面照它改
+  if (!got) {
+    c.state.goals = [{ name: '宇宙矩阵', rate: 60 }];
+    const gen = genTech();
+    if (gen) c.putTech(c.state, gen);
+    else c.applyTune(c.TUNES.find((t) => t.label === '高科技'));
+  }
   const s = c.state;
   s.goals = s.goals.filter((g) => c.PRODUCERS.has(g.name) || c.ICON_AT.has(g.name));
   for (const [k, v] of Object.entries(s.recipe)) if (!c.PRODUCERS.has(k) || (v !== 'raw' && v !== 'ext' && !c.BY_KEY.has(v))) delete s.recipe[k];
@@ -72,7 +80,16 @@ function waysOf(level) {
   }
   return waysCache.get(sig);
 }
-let painted = false, ext = null, fitScene = () => {};
+let painted = false, ext = null;
+/** 外语：左栏目标名放不下的（Annihilation Constraint Sphere），单那一个小一号；译名有多长要翻完才知道，所以画完再量 */
+function fitGoals() {
+  if (/^zh/.test(LANG)) return;
+  window.dsphcFlush?.();
+  for (const n of document.querySelectorAll('.cl-left .goal .tg .nm')) {
+    n.classList.remove('sm');
+    n.classList.toggle('sm', n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1);
+  }
+}
 /** 重画全部；tab 是刚换了读数格（明细从那边滑进来） */
 function draw({ tab = null } = {}) {
   const s = c.state;
@@ -81,6 +98,7 @@ function draw({ tab = null } = {}) {
   const h0 = pan?.offsetHeight;
   F = painted ? frame([$('.cl-left'), $('.cl-scr')]) : null;
   put('goal', P.goalBlock(s, ui.gi));
+  fitGoals();
   put('ext', P.extBlock(last, s));
   put('strip', P.strip(s, s.spray.level && last?.goals.length ? waysOf(s.spray.level) : null));
   put('stats', P.stats(last, ui.tab));
@@ -100,7 +118,6 @@ function draw({ tab = null } = {}) {
   }
   painted = true;
   ext?.draw(last);
-  fitScene($('[data-slot="ext"]'));
 }
 function update() {
   last = c.compute();
@@ -144,7 +161,8 @@ function pin(h) {
   const r0 = h.getBoundingClientRect(), row = (h.closest('.tr') || h).getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', right: 'auto', minWidth: `${Math.round(r0.width)}px`, display: 'block', visibility: 'hidden' });
   const w = m.offsetWidth, hh = m.offsetHeight;
-  let x = m.classList.contains('mr') ? r0.right - w : r0.left, y = h.closest('.tr') ? row.bottom : r0.bottom;
+  // 表里的往左让 17（框 1 + 每项左边空 16）：菜单的图标、字正对着那格的图标
+  let x = r0.left - (h.closest('.td') ? 17 : 0), y = h.closest('.tr') ? row.bottom : r0.bottom;
   if (y + hh > innerHeight - 8) y = Math.max(8, (h.closest('.tr') ? row.top : r0.top) - hh);
   Object.assign(m.style, { left: `${Math.max(8, Math.min(innerWidth - 8 - w, x))}px`, top: `${y}px`, display: '', visibility: '' });
 }
@@ -409,9 +427,11 @@ function openBlueprint({ tower = false } = {}) {
   const plan = pk.rows.some((r) => pk.tops.has(r.u)) ? c.picked(last, c.blueprintPlan) : c.blueprintPlan(last);
   if (!plan) return toast('选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西');
   plan.auto = false;
+  // 研究站叠几层照生成器自己的，物流站叠几层照科技选项：写死 15 层、叠 4 层会让那边从高科技、中科技变成「自定义」
+  delete plan.labstack;
+  plan.pile = String(ui.pile);
   if (tower) {
     plan.tower = true;
-    plan.pile = String(ui.pile);
     const perBelt = c.BELTS[c.state.belt][1] * ui.pile;
     for (const t of plan.targets) t.rate = Number((Math.ceil(t.rate / perBelt * 100 - 1e-9) / 100 * perBelt).toFixed(3));
   }
@@ -478,11 +498,15 @@ watch({
   },
   onState: () => { if (!hold) { load(); closeOpen(); update(); } },
 });
-addEventListener('resize', () => fitScene($('[data-slot="ext"]')));
-// 圣诞装饰（festive.js，过了季节不下）：左栏底下一棵树、一座姜饼屋
-if (xmasOn()) import('./festive.js').then((m) => { fitScene = m.festive($('[data-slot="scene"]')); fitScene($('[data-slot="ext"]')); });
-// 飘雪（用户 12/25：五页都有）：垫在右边整块（科技条、读数、表）最底下，表滚动时雪不跟着走
-if (xmasOn()) import('../../ui/xmas.js').then(({ snowfall }) => { const w = $('.cl-wide'); w.classList.add('xm-host'); snowfall(w); });
+// 圣诞装饰（ui/xmas.js，过了季节不下）：左栏底下「生成一塔一物蓝图」上面的空处站几样摆件，每次打开随机挑。
+// 飘雪（用户 12/25：四页都有）垫在右边整块（科技条、读数、表）最底下，表滚动时雪不跟着走
+if (xmasOn()) import('../../ui/xmas.js').then(({ columnSet, buttonSnow, snowfall }) => {
+  const w = $('.cl-wide');
+  w.classList.add('xm-host');
+  snowfall(w);
+  columnSet($('.cl-left'), 0, () => $('.cl-lscroll'), () => $('.cl-hot'));
+  buttonSnow($('.cl-left'), 144, '.cl-hot .hot');
+});
 
 // ---------- 地址里带来的：分享短码 ?s=、蓝图生成器带回来的 #plan=（读完去掉，刷新不再开） ----------
 function bringBack(targets, p) {
@@ -533,3 +557,4 @@ if (!hold) {
   if (merged && !undoGoals) toast('以前的几个页面并成了一页'); // 刚换了目标的留着「撤销」那句
 }
 update();
+if (!/^zh/.test(LANG)) startLang().then(fitGoals);

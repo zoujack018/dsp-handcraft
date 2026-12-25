@@ -172,7 +172,7 @@ function goSpec() {
 }
 function renderStar() {
   if (!state.g) return;
-  const w = phone() ? Math.round($('.nx-right')?.getBoundingClientRect().width || 288) : 288; // 手机上右栏整屏宽，小图跟着放宽
+  const w = ($('.nx-right')?.clientWidth || 264); // 右栏多宽小图画多宽（手机上整屏宽）
   put('star', starBlock(state.g.stars[state.sel], { night: nightLook(), inside: ui.inside, w }));
 }
 function renderNear() {

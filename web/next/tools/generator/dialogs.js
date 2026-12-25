@@ -52,8 +52,9 @@ export function bigDialog({ machines, check, many, cut = '', onForce, onTower })
 /**
  * 排有带的到了时限还没排完（同旧版 app.js 的 timeoutAsk，字照旧版）：why「有带的排了 x 秒还没排完。」；check、many 同 bigDialog。
  * 「强制继续」不管时限排到底（暂停着的那一份接着排），「改用一塔一物」排得了才有；关了不点就是都不要了（onDrop）
+ * up：卡在带子、分拣器上的（{ why, label }，后台的 upgrade），橙色按钮换成升级它
  */
-export function timeoutDialog({ why, check, many, onForce, onTower, onDrop }) {
+export function timeoutDialog({ why, check, many, up = null, onForce, onTower, onUpgrade, onDrop }) {
   const can = !many && check && !check.error && !check.partsFailed;
   const notes = many ? ['只留一个目标就能改用一塔一物。']
     : !check ? []
@@ -64,13 +65,14 @@ export function timeoutDialog({ why, check, many, onForce, onTower, onDrop }) {
   return openDialog({
     title: '还没排完',
     width: 552,
-    body: html`<p>${why}</p>${notes.map((n) => html`<p>${n}</p>`)}`,
-    actions: [{ label: '强制继续', act: 'force' }, ...(can ? [{ label: '改用一塔一物', act: 'tower', hot: true }] : [])],
+    body: html`<p>${why}</p>${up ? html`<p>${up.why}</p>` : ''}${notes.map((n) => html`<p>${n}</p>`)}`,
+    actions: [{ label: '强制继续', act: 'force' }, ...(can ? [{ label: '改用一塔一物', act: 'tower', hot: !up }] : []), ...(up ? [{ label: up.label, act: 'up', hot: true }] : [])],
     onAct: (act, close) => {
       acted = true;
       close();
       if (act === 'force') onForce();
       else if (act === 'tower') onTower();
+      else if (act === 'up') onUpgrade();
     },
     onClose: () => { if (!acted) onDrop?.(); },
   });

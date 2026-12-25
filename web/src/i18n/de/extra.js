@@ -1532,6 +1532,14 @@ export default {
   '出错：{0}': 'Fehler: {0}',
   '用不着了': 'Nicht mehr nötig',
   '这个网址不能用 Rust 引擎': 'Rust-Engine unter dieser Adresse nicht nutzbar',
+  // 排不出来时卡在哪样（src/plan/bottleneck.js 的 why）
+  '传送带不够快：{0}每分钟要 {1} 个，一条普通传送带只运 {2} 个。': 'Fließbänder zu langsam: {0} braucht {1}/min, aber ein Fließband Typ I schafft nur {2}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条普通传送带叠 {2} 层也只运 {3} 个。': 'Fließbänder zu langsam: {0} braucht {1}/min, aber ein Fließband Typ I schafft auch {2}-fach gestapelt nur {3}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条高速传送带只运 {2} 个。': 'Fließbänder zu langsam: {0} braucht {1}/min, aber ein Fließband Typ II schafft nur {2}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条高速传送带叠 {2} 层也只运 {3} 个。': 'Fließbänder zu langsam: {0} braucht {1}/min, aber ein Fließband Typ II schafft auch {2}-fach gestapelt nur {3}.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的普通分拣器只搬 {5} 个。': 'Sorter zu langsam: Jede Anlage für {0} muss {1}/min {2} bewegen, aber {3} × Sorter Typ I über {4} Felder: höchstens {5}.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的高速分拣器只搬 {5} 个。': 'Sorter zu langsam: Jede Anlage für {0} muss {1}/min {2} bewegen, aber {3} × Sorter Typ II über {4} Felder: höchstens {5}.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的极速分拣器只搬 {5} 个。': 'Sorter zu langsam: Jede Anlage für {0} muss {1}/min {2} bewegen, aber {3} × Sorter Typ III über {4} Felder: höchstens {5}.',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数

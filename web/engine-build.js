@@ -16,11 +16,11 @@ const GROUPS = ['launch', 'fractionate', 'tower', 'beltless', 'cross', 'big'];
 
 /**
  * esbuild：调用方传进来（开发仓库和发布副本各自 node_modules 里的）；opts：同 bundle() 的打包选项（iife、压缩……）。
- * 返回 { workerSrc, files: [{ path: 'engine/launch-1a2b3c4d.js', text }] }（split: false 时 files 为空）
+ * 返回 { workerSrc, files: [{ path: 'engine/launch-1a2b3c4d.js', text }] }（split: false 时 files 为空）。plugins：每一遍都带上的 esbuild 插件（tools/build-dsq.mjs 用它拿掉 Rust 那套）
  */
-export async function buildEngine({ esbuild, root, opts, split }) {
+export async function buildEngine({ esbuild, root, opts, split, plugins = [] }) {
   const entry = path.join(root, 'web/src/worker.js');
-  const build = async (extra) => (await esbuild.build({ ...opts, absWorkingDir: root, bundle: true, write: false, ...extra })).outputFiles[0].text;
+  const build = async (extra) => (await esbuild.build({ ...opts, absWorkingDir: root, bundle: true, write: false, ...extra, plugins: [...plugins, ...(extra.plugins ?? [])] })).outputFiles[0].text;
   if (!split) return { workerSrc: await build({ entryPoints: [entry] }), files: [] };
 
   const rel = (p) => path.relative(root, p).split(path.sep).join('/');
@@ -35,7 +35,7 @@ export async function buildEngine({ esbuild, root, opts, split }) {
     },
   });
   const coreOf = async (registry, files) => {
-    const r = await esbuild.build({ ...opts, absWorkingDir: root, bundle: true, write: false, metafile: true, entryPoints: [entry], plugins: [corePlugin(registry, files)] });
+    const r = await esbuild.build({ ...opts, absWorkingDir: root, bundle: true, write: false, metafile: true, entryPoints: [entry], plugins: [...plugins, corePlugin(registry, files)] });
     return { text: r.outputFiles[0].text, inputs: new Set(Object.keys(r.metafile.inputs).filter((k) => !k.startsWith('dsphc:')).map((k) => rel(path.resolve(root, k)))) };
   };
   const first = await coreOf('', {});

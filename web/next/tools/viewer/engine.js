@@ -10,8 +10,8 @@ import { ITEMS } from '../../../../src/gamedata.js';
 import { BEACON_ID } from '../../../../src/codec/beacon.js';
 import vanilla from '../../../../data/Vanilla.json' with { type: 'json' };
 import { lookOf, shortVersion } from '../../lib/blueprint.js';
-import { sheetModel, sheetSvg, floorSvg, sheetDefs, bulletSvg } from '../../ui/sheet.js';
-import { sheetXmas } from '../../ui/xmas.js';
+import { sheetModel, sheetSvg, floorSvg, sheetDefs, portGaps } from '../../ui/sheet.js';
+import { pic } from '../../ui/icon.js';
 import { BIG_SHEET, bigSheet, mountSheet } from './big.js';
 import { num } from '../../lib/format.js';
 
@@ -44,8 +44,8 @@ export function analyze(text, pick = {}) {
   const bp = fromStr(cur);
   const look = lookOf(bp);
   const sum = summarize(bp.buildings);
-  const model = sheetModel(look);
-  // 两万个建筑以上的大图（拼图、游戏里的大蓝图）：整张看时笔画并在一起，放大才逐块画（big.js）；圣诞彩灯不挂
+  const model = sheetModel(look, { icon: (id) => ({ name: nameOf(id), href: pic(ref(id)) }) }); // icon：进出口旁边的物品图标（两万个建筑以上的大图不画）
+  // 两万个建筑以上的大图（拼图、游戏里的大蓝图）：整张看时笔画并在一起，放大才逐块画（big.js）
   const tiled = look.length >= BIG_SHEET ? bigSheet(model) : null;
   const { w, h } = model.bounds;
   const main = sum.flow.outputs[0] ?? null;
@@ -70,11 +70,11 @@ export function analyze(text, pick = {}) {
     return { n: i + 1, item: nameOf(item), from: from || demand.get(item) || '外面', to: to || supply.get(item) || (outs.has(item) ? '成品' : '外面'), source: made.has(item) ? 'made' : inRate.has(item) ? 'input' : 'unknown', rate: made.get(item) ?? inRate.get(item) ?? '—', last: outs.has(item) && !to };
   });
   return {
-    cur, bp, look, sum, model, lines,
+    cur, bp, look, sum, model, lines, gaps: look.length >= BIG_SHEET ? null : portGaps(model),
     legend: model.machines.map((m) => [m.g.letter, nameOf(m.g.product)]),
     outs: sum.flow.outputs.map((x) => [ref(x.id), num(x.rate)]),
     total: sum.list.reduce((n, x) => n + x.n, 0),
-    svg: tiled ? tiled.svg : sheetSvg(model), defs: sheetDefs(), xmas: tiled ? '' : sheetXmas(model, (e) => bulletSvg(model, e)),
+    svg: tiled ? tiled.svg : sheetSvg(model), defs: sheetDefs(),
     tiled, lens: tiled?.far, // 放大镜里拷的那份：大图只拷整张看那一档
     size: [Math.round(w), Math.round(h)],
     main: main && { ...ref(main.id), id: main.id, rate: main.rate, full: made.get(main.id), count: counts.get(main.id) },

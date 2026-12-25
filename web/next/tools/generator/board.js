@@ -4,19 +4,23 @@
 // 放大才逐个画（viewer.js 的 glide），看层换它的 setLevel，不出楼层图
 import { createViewer } from '../../../src/viewer.js';
 import { frameSvg, oldFrameReach, framePad, PHONE_VIEW_PAD, starfield, dimFloors, gridVars } from '../../ui/canvas.js';
+import { cellMost } from '../../ui/sheet.js';
 import { badgeStyle } from '../../ui/lines.js';
+import { wheelArea, inRect } from '../../ui/wheel.js';
 import { blueprintScreen, phone } from '../../ui/phone.js';
 
 const F = (n) => +Number(n).toFixed(2);
 const mod = (v) => ((v % 24) + 24) % 24;
 const PAD_PHONE = { view: PHONE_VIEW_PAD, floors: { ...PHONE_VIEW_PAD, t: 50, b: 250 } };
-/** 宽屏整张看时的留白（样图 v4 的 centerSheet）：图连外圈尺寸线四边再空 60，上下放在正中。挂着松枝时画布顶上 33 归松枝，这一层本身就从它下面开始（page.css 的 xm-band）。
- *  尺寸线照旧版按格画、跟着缩放（canvas.js 的 oldFrame），伸出多远也按格：先估出全图时一格多大，再折成像素 */
-const M = 60;
-const padWide = (cam, { w, h }) => {
-  const e = oldFrameReach(w, h);
-  const U = Math.max(0, Math.min((cam.clientWidth - 2 * M) / (w + e.l + e.r), (cam.clientHeight - 2 * M) / (h + e.t + e.b)));
-  return { l: M + e.l * U, r: M + e.r * U, t: M + e.t * U, b: M + e.b * U };
+/** 宽屏整张看时的留白（样图 v4 的 centerSheet）：图连外圈尺寸线四边再空 14，尽量占满（用户 12/25「尽量非常非常满」；以前 60），上下放在正中。挂着松枝时画布顶上一条归松枝，这一层本身就从它下面开始（page.css 的 xm-band）。
+ *  尺寸线照旧版按格画、跟着缩放（canvas.js 的 oldFrame），伸出多远也按格：先估出全图时一格多大，再折成像素。
+ *  小图不撑满（同日「小的线……搞一个上限」）：一格最多是画布高的 1/22，多出来的地方四边匀开 */
+const M = 14;
+export const padWide = ({ clientWidth: W, clientHeight: H }, { w, h }) => {
+  const e = oldFrameReach(w, h), nw = w + e.l + e.r, nh = h + e.t + e.b;
+  const U = Math.max(0, Math.min((W - 2 * M) / nw, (H - 2 * M) / nh, cellMost(H)));
+  const x = Math.max(M, (W - nw * U) / 2), y = Math.max(M, (H - nh * U) / 2);
+  return { l: x + e.l * U, r: x + e.r * U, t: y + e.t * U, b: y + e.b * U };
 };
 
 // 线号画在尺寸线那层，用屏幕像素量间距。只挪号码，屏外或被详情遮住的端点不画。
@@ -55,15 +59,20 @@ export function routeMarks(model, { run, n }, { s, x, y, width, height }) {
   return svg;
 }
 
-export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onView = () => {} } = {}) {
+export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = {}) {
   const narrow = blueprintScreen();
   const box = canvas.querySelector('.gn-board'), cam = box.querySelector('.gn-cam'), over = box.querySelector('.gn-over'), lay = box.querySelector('.gn-lay'), sky = box.querySelector('.gn-bstars');
   let selected = null;
-  let d = null, sheet = null, mount = null, mode = 'view', floor = 0, lastW = 0, wheelZoom = false;
+  let d = null, sheet = null, mount = null, mode = 'view', floor = 0, lastW = 0;
   let mobile = phone(), zoom = 100;
-  // 页面能往下翻（往下翻那几段）：平时滚轮滚页面，双指捏、按住 ⌘ / Ctrl 滚才缩放，大图铺满时滚轮就缩放（同旧版 viewer.js 的说法）；
-  // 全图单指滚页面，放大后单指拖图。点选和双指缩放一直能用
-  cam.addEventListener('wheel', (e) => { wheelZoom = e.ctrlKey || e.metaKey || document.body.classList.contains('gn-big'); }, { capture: true, passive: true });
+  // 鼠标在图上（外框往外多留一点）时滚轮缩放，出了图滚页面（用户 12/25）；大图铺满时没有页面可滚，哪里都缩放。
+  // 触屏：全图单指滚页面，放大后单指拖图。点选和双指缩放一直能用
+  const zooming = wheelArea(cam, (e) => {
+    if (!sheet || !d) return false;
+    if (document.body.classList.contains('gn-big')) return true;
+    const r = cam.getBoundingClientRect(), { s, x, y } = where(), b = d.model.bounds;
+    return inRect(e.clientX - r.left, e.clientY - r.top, [x, y, x + b.w * s, y + b.h * s]);
+  });
   const viewer = createViewer({
     box: cam,
     enabled: () => !!d,
@@ -73,7 +82,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
     onClear: () => onClear(),
     onZoom: (n) => overlay(n),
     scrollAtFit: true,
-    zoomable: () => wheelZoom || document.body.classList.contains('gn-big'),
+    zoomable: zooming,
     pad: () => phone() ? PAD_PHONE[mode] : mode === 'view' && !narrow.matches ? padWide(cam, d.model.bounds) : framePad(cam, d.model.bounds, mode, narrow.matches),
   });
   new ResizeObserver(() => {
@@ -114,11 +123,10 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
       const covered = panel && !panel.hidden && !narrow.matches && !canvas.closest('.gn-railed') ? panel.offsetWidth : 0; // 有右栏时细节盖在右栏上，不挡图
       marks = routeMarks(d.model, selected, { s, x, y, width: cam.clientWidth - covered, height: cam.clientHeight });
     }
-    over.innerHTML = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(b.w, b.h, s, { label: d.size, step, old: true })}</g>${marks}`;
-    gridVars(canvas, { x, y, U: s, H: b.h, step });
+    over.innerHTML = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(b.w, b.h, s, { label: d.size, step, old: true, gaps: d.gaps })}</g>${marks}`;
+    gridVars(canvas, { x, y, U: s, H: b.h });
     sky.style.setProperty('--sx', `${F(mod(x) - 24)}px`);
     sky.style.setProperty('--sy', `${F(mod(y) - 24)}px`);
-    onView();
   }
 
   return {
@@ -169,13 +177,11 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
       if (item == null) return st?.remove();
       if (!st) box.append(st = Object.assign(document.createElement('style'), { className: 'gn-focus' }));
       const id = Number(item);
-      st.textContent = `.gn-board .gn-body .rn:not([data-item='${id}']),.gn-board .gn-body .bul:not([data-item='${id}']),.gn-board .xm-nums .bul:not([data-item='${id}']),.gn-board .gn-body .via{opacity:.16}.gn-board .xm-run:not([data-item='${id}']){display:none}`;
+      st.textContent = `.gn-board .gn-body .rn:not([data-item='${id}']),.gn-board .gn-body .bul:not([data-item='${id}']),.gn-board .gn-body .port:not([data-item='${id}']),.gn-board .gn-body .via{opacity:.16}`;
     },
     /** 有带子的那几层的层高，低到高（底栏出哪几个按钮） */
     levels: () => (d ? d.model.floors.filter((f) => f.cells.size).map((f) => f.z) : []),
     fit: () => viewer.fit(),
-    /** 整张摆着、没放大也没看单层（这时画布底下才放圣诞树） */
-    plain: () => !!d && zoom === 100 && mode === 'view',
     zoomBy: (k) => viewer.zoomBy(k),
     refresh: () => viewer.refresh(),
     /** 复制图片用：图纸的 SVG 和整张图的范围（缩放、平移不算） */

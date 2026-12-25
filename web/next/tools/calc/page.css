@@ -1,13 +1,13 @@
 /* 量产计算器（12/25 定稿的画稿 out/layout-1224/v4/ ?p=calc，样式照 v4.css、mock.css 抄，数一样）。
-   两栏：左 288 目标产物、外部供应、两个生成按钮；中间科技条 48、读数 72，下面明细和表格一起滚（表头停在读数下面），表格完了是介绍。
-   中间四列一样宽（1440 宽时各 288），科技条两格合起来一列，竖线和读数、表格对齐；窄于 1152 时中间整块横着滚，不挤。
+   两栏：左 264 目标产物、外部供应、两个生成按钮；中间科技条 48、读数 72，下面明细和表格一起滚（表头停在读数下面），表格完了是介绍。
+   中间四列一样宽（1440 宽时各 294），科技条两格合起来一列，竖线和读数、表格对齐；窄于 1152 时中间整块横着滚，不挤。
    动画：缓动 --ease、挪位置 --ease-move，时长 .12 / .15 / .2 秒（用户 12/25：跟老的一样，不要闪切）；少动画的一律不动 */
 .cl-page {
   --cl-ease: var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
   --cl-move: var(--ease-move, cubic-bezier(0.77, 0, 0.175, 1));
   --cl-d1: var(--dur-1, .12s); --cl-d2: var(--dur-2, .15s); --cl-d3: var(--dur-3, .2s);
   --cl-bg: var(--paper);
-  --cl-hot-hover: #f0521a;
+  --cl-hot-hover: #1c3a5c;
   --flash: color-mix(in srgb, #ee8a33 24%, var(--paper));
   --cl-menu-edge: var(--ink); --cl-menu-shadow: var(--hair); --cl-menu-hover: var(--tint);
   --cl-row-hover: color-mix(in srgb, var(--tint) 60%, transparent);
@@ -22,23 +22,21 @@
   --divider: #4a4a4e; --dot: #56565a; --hair: #333336; --dim: #8a8a8f; --glyph: #a1a1a6; --line: #8a8a8f;
   --hot: #f0913a; --hot-ink: #141415; --hot-sub: rgb(20 20 21 / .72); --hot-line: transparent;
   --hot-off: #2a2a2d; --hot-off-ink: #a1a1a6; --hot-off-line: transparent;
-  --xm-snow: #f5f5f7; --xm-shade: #c4c4c8; --xm-flake: #ebebef; --xm-wire: #a1a1a6; --xm-edge: #ededed;
   --cl-bg: #0f0f10; --cl-hot-hover: #f5a052;
   --flash: color-mix(in srgb, #f0913a 22%, var(--paper));
   --cl-menu-edge: #6e6e73; --cl-menu-shadow: #000; --cl-menu-hover: #2c2c2f; --cl-row-hover: #202022;
   --cl-stats-rule: #6e6e73; --cl-head-top: #6e6e73; --cl-head-bottom: #29292c; --cl-bar: #f5f5f7;
 }
-[data-theme='dark'] .cl-page .nx-top { background: #0f0f10; }
+[data-theme='dark'] .cl-page .nx-top { background-color: #0f0f10; }
 
 /* ---------- 骨架：两栏（没有右栏） ---------- */
 .cl-page .nx-shell { grid-template-columns: var(--side-w) minmax(0, 1fr); }
 .cl-page .nx-shell::after { display: none; }
 .cl-left { overflow: hidden; background: var(--cl-bg); }
 .cl-lscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding-bottom: 8px; }
-.cl-scene { position: absolute; left: 0; bottom: 144px; width: var(--side-w); pointer-events: none; z-index: 1; }
 .cl-hot { position: relative; flex: none; height: 144px; z-index: 2; }
 .cl-mid { overflow-x: auto; overflow-y: hidden; }
-.cl-wide { min-width: 1152px; height: 100%; display: flex; flex-direction: column; }
+.cl-wide { min-width: 1000px; height: 100%; display: flex; flex-direction: column; }
 .cl-scr { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .cl-page [data-anim] { position: relative; }
 .cl-page :is(.hv-b, .mi, .mw, .stat, .hot, .pk, .chip .x, .act, .seg button, .goal .grid button, .goal .pm button) { cursor: pointer; }
@@ -46,22 +44,31 @@
 /* ---------- 弹出菜单（C1 墨线框）：名字一列对齐，右边小字；选中的名字下面一道粗线 ---------- */
 .cl-page .hv { position: relative; }
 .cl-page .mm {
-  display: none; position: absolute; left: 0; top: 100%; min-width: 100%; z-index: 60; white-space: nowrap; font-weight: 400; text-align: left; padding: 4px 0; cursor: default;
+  display: none; position: absolute; left: 0; top: 100%; min-width: 100%; z-index: 60; white-space: nowrap; font-weight: 400; text-align: left; padding: 6px 0; cursor: default;
   background: var(--paper); color: var(--ink); border: 1px solid var(--cl-menu-edge); box-shadow: 4px 4px 0 var(--cl-menu-shadow);
   transition: opacity var(--cl-d1) var(--cl-ease), translate var(--cl-d1) var(--cl-ease);
 }
 .cl-page .mm.mr { left: auto; right: 0; }
+/* 换配方的菜单：每项画图标加数量，和点开它的那格一样大、上下对齐；右边是设备图标和几秒；选中的图标底下一道粗线 */
+.cl-page .way .mi > .pic { position: relative; flex: none; display: flex; align-items: center; height: 100%; }
+.cl-page .way .mi.on > .pic::after { content: ''; position: absolute; left: 0; right: 2px; bottom: 2px; height: 2px; background: var(--ink); }
+.cl-page .way .mi > .pic + .t { margin-left: 8px; }
+.cl-page .way .mi > small { display: flex; align-items: center; justify-content: flex-end; padding-left: 28px; color: var(--ink2); }
+.cl-page .way .mi > small .nx-ic { margin-right: 6px; }
+.cl-page .way .mi > small > span { min-width: 34px; }
+html:not(:lang(zh)) .cl-page .td .mi { font-size: 13px; }
 .cl-page .hv:hover:not(.shut) > .mm, .cl-page .hv.open > .mm { display: block; }
 .cl-page .shut > .mm { display: none !important; }
 /* 弹开：淡入、从上面落下 4（同旧版 .pill-menu）；收起不动画 */
 @starting-style { .cl-page .mm { opacity: 0; translate: 0 -4px; } }
 .cl-page .mm-h { display: flex; align-items: flex-end; height: 30px; padding: 0 16px 8px; margin-bottom: 4px; font-size: 12px; color: var(--ink2); border-bottom: 1px solid var(--hair); }
-.cl-page .mi { position: relative; width: 100%; height: 32px; display: flex; align-items: center; padding: 0 12px 0 16px; font-size: 14px; text-align: left; }
-.cl-page .mi > .m-ic { width: 32px; flex: none; display: flex; }
+/* 图标和字跟点开它的那格上下对齐、一样大（用户 12/25）：左边空 --cx，图标 22，后面空 --cg；每项 36 高 */
+.cl-page .mi { position: relative; width: 100%; height: 36px; display: flex; align-items: center; padding: 0 12px 0 calc(var(--cx, 17px) - 1px); font-size: 14px; text-align: left; }
+.cl-page .mi > .m-ic { width: calc(22px + var(--cg, 10px)); flex: none; display: flex; }
 .cl-page .mi > .m-ic .nx-ic { --s: 22px; }
 .cl-page .mi > .t { flex: none; }
 .cl-page .mi > .t > span { padding-bottom: 1px; }
-.cl-page .mi > small { flex: 1; padding: 0 16px; font-size: 12px; color: var(--ink3); }
+.cl-page .mi > small { flex: 1 0 auto; padding-left: 20px; text-align: right; font-size: 12px; color: var(--ink3); }
 .cl-page .mi.on > .t > span { font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .cl-page :is(.mi, .mw:not(.h)):is(:hover, :focus-visible) { background: var(--cl-menu-hover); outline: 0; }
 /* 喷法比一比：四种喷法各要几台、多少电、多少原料，最好的加粗 */
@@ -79,16 +86,24 @@
 /* ---------- 科技条（A4）：一格写现在用的（图标 + 名字 ▾），移上去停一下弹（从别处划过不会顺手弹开），移开马上收 ---------- */
 .cl-page .st { position: relative; flex: none; height: 48px; display: grid; grid-template-columns: 150fr 138fr 128fr 160fr 136fr 152fr 158fr 130fr; background: var(--paper); border-bottom: 1px solid var(--divider); z-index: 8; }
 .cl-page .st:hover, .cl-page .st:has(.open) { z-index: 30; }
-.cl-page .sc { min-width: 0; display: flex; transition: background-color var(--cl-d2) var(--cl-ease); }
-.cl-page .sc > .hv-b { flex: 1; min-width: 0; height: 47px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 14px; white-space: nowrap; text-align: left; }
-.cl-page .sc.c1 > .hv-b { padding-left: 24px; }
+.cl-page .sc { --cx: 10px; --cg: 6px; min-width: 0; display: flex; }
+.cl-page .sc.c1 { --cx: 24px; }
+.cl-page .sc > .hv-b { flex: 1; min-width: 0; height: 47px; display: flex; align-items: center; gap: var(--cg); padding: 0 10px 0 var(--cx); font-size: 14px; white-space: nowrap; text-align: left; }
 .cl-page .sc .nx-ic { --s: 22px; }
 .cl-page .sc .k { font-size: 12px; color: var(--ink2); }
 .cl-page .sc .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cl-page .sc .v.b { font-weight: 600; }
 .cl-page .sc .cl-chev { margin-left: 0; }
-.cl-page .sc:hover, .cl-page .sc.open { background: var(--cl-menu-hover); }
+/* 指着不铺色块，底下画一道粗线（同生成器顶上那排，用户 12/25「色块不好看」） */
+.cl-page .sc::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; z-index: 1; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform var(--cl-d2) var(--cl-ease); }
+.cl-page .sc:is(:hover, .open)::after { transform: none; }
 .cl-page .sc + .sc::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: var(--hair); }
+/* 1280 宽（1920 的屏放大 150%）：箭头让给名字（中文「极速传送带」「量子化工厂」留着箭头也放不下），俄文研究站的菜单往左开 */
+@media (width < 1400px) {
+  .cl-page .sc .cl-chev { display: none; }
+  .cl-page .sc > .hv-b { padding-right: 4px; }
+  :lang(ru) .cl-page .sc:nth-last-child(3) > .mm { left: auto; right: 0; }
+}
 .cl-page .sc.gap::before { background: var(--divider); top: 10px; bottom: 10px; }
 .cl-page .st .hv > .mm { display: block; visibility: hidden; opacity: 0; translate: 0 -4px; transition: none; }
 /* 藏着的菜单（visibility: hidden）照样算页面宽：手机上整页比屏幕宽、能左右拖（发版前审查 12/25 量的 360 宽屏 431～526）。窄屏把科技条横着收住，竖着照样往下开 */
@@ -115,6 +130,7 @@
 .cl-g li:nth-child(n + 5)::before { content: ''; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: var(--row-dots); }
 .cl-g li .nx-ic { margin-right: 8px; }
 .cl-g li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (width < 1400px) { html:not(:lang(zh)) .cl-g li .nm { font-size: 13px; line-height: 14px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding-bottom: 2px; margin-bottom: -2px; } }
 .cl-g li .sub { flex: none; margin-left: 6px; font-size: 12px; color: var(--ink2); }
 .cl-g li .v { flex: none; margin-left: auto; padding-left: 8px; font-family: var(--font-num); font-size: 18px; }
 .cl-g li .u { margin-left: 4px; font-family: var(--font); font-size: 12px; color: var(--ink2); }
@@ -139,8 +155,8 @@
 .cl-page .td .pk { display: flex; align-items: center; min-width: 0; height: 100%; text-align: left; }
 .cl-page .td .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-page .td .nm.b { font-weight: 600; }
-/* 外语物品名长（Microcrystalline Component、Elektromagnetische Matrix），表里小一号，多数放得下；还长的照旧省略（12/25 发版前量的） */
-html:not(:lang(zh)) .cl-page .td .nm { font-size: 13px; letter-spacing: -0.1px; }
+/* 外语物品名长（Microcrystalline Component、Elektromagnetische Matrix），表里小一号，一行写不下折成两行（用户 12/25「修复多语言显示问题」） */
+html:not(:lang(zh)) .cl-page .td .nm { font-size: 13px; letter-spacing: -0.1px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 15px; hyphens: auto; overflow-wrap: anywhere; padding-bottom: 2px; margin-bottom: -2px; }
 .cl-page .td .r { margin-left: auto; display: flex; align-items: baseline; gap: 4px; padding-left: 8px; flex: none; }
 .cl-page .td .n18 { font-family: var(--font-num); font-size: 18px; }
 .cl-page .td .n20 { font-family: var(--font-num); font-size: 18px; font-weight: 600; }
@@ -154,9 +170,18 @@ html:not(:lang(zh)) .cl-page .td .nm { font-size: 13px; letter-spacing: -0.1px; 
 .cl-page .td .ing { display: flex; align-items: center; margin-right: 10px; flex: none; }
 .cl-page .td .ing .nx-ic { margin-right: 2px; }
 .cl-page .td .ing .q { font-style: normal; font-family: var(--font-num); color: var(--ink2); font-size: 12px; }
-.cl-page .td .secs { margin-left: auto; flex: none; height: 100%; }
-.cl-page .td .secs > .hv-b { font-size: 12px; color: var(--ink2); white-space: nowrap; }
-.cl-page .td .secs:hover > .hv-b, .cl-page .td .secs.open > .hv-b, .cl-page .td .mh:hover .nm, .cl-page .td .mc:hover .nm { color: var(--ink); }
+/* 换配方：箭头跟在图标右边 */
+.cl-page .td .way { flex: none; height: 100%; }
+.cl-page .way .ing:last-of-type { margin-right: 2px; }
+/* 六样原料的（宇宙矩阵）挨紧一点，右边「15 秒」不折行 */
+.cl-page .way:has(> .hv-b > .ing:nth-of-type(6)) .ing { margin-right: 4px; }
+@media (width < 1400px) { :is(.cl-page .way:has(> .hv-b > .ing:nth-of-type(4)), html:not(:lang(zh)) .cl-page .way:has(> .hv-b > .ing:nth-of-type(3))) :is(.ing, .ing .nx-ic) { margin-right: 0; } .cl-page .way:has(> .hv-b > .ing:nth-of-type(4)) .cl-chev { margin-left: 1px; } .cl-page .way:has(> .hv-b > .ing:nth-of-type(6)) .ing { margin-right: -1px; } }
+.cl-page .way:hover > .hv-b > .cl-chev, .cl-page .way.open > .hv-b > .cl-chev { color: var(--ink); }
+.cl-page .td .secs { margin-left: auto; padding-left: 6px; flex: none; font-size: 12px; line-height: 15px; color: var(--ink2); text-align: right; white-space: nowrap; }
+.cl-page .td .secs.by { flex: 0 1 auto; min-width: min-content; white-space: normal; }
+.cl-page .td .secs > span { display: inline-block; white-space: nowrap; }
+.cl-page .td .secs > span + span { margin-left: 4px; } /* 「出 2 · 2 秒」一截、「有副产」一截：放不下只在两截中间折，最多两行 */
+.cl-page .td .mh:hover .nm, .cl-page .td .mc:hover .nm { color: var(--ink); }
 /* 表里的数能直接改（改了所有目标按比例跟着变）：平时看着和别的数一样，指上去才露出能改 */
 .cl-edit { outline: 0; border-radius: 0; cursor: text; min-width: 1ch; }
 .cl-edit:hover { box-shadow: inset 0 -1px 0 var(--ink3); }
@@ -173,6 +198,9 @@ html:not(:lang(zh)) .cl-page .td .nm { font-size: 13px; letter-spacing: -0.1px; 
 .cl-page .seg .off { opacity: .4; cursor: default; }
 
 /* ---------- 表格完了：一条分割线，留白，再写介绍和常见问题（照线上 4.6 的样式） ---------- */
+.cl-page .spare { margin-top: 32px; }
+.cl-page .spare b { font-size: 13px; }
+.cl-page .spare .from { grid-column: 2 / -1; } /* 做什么时出来的：右边几栏空着，写得下 */
 .cl-page .endline { height: 1px; margin: 40px 24px 0; background: var(--divider); }
 .cl-about .about { --ab-line: rgb(15 23 42 / 0.08); --u-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); max-width: 760px; margin: 40px 0 48px 20px; padding: 0 4px; font-size: 14px; line-height: 24px; color: var(--ink2); }
 [data-theme='dark'] .cl-about .about { --ab-line: rgb(237 237 237 / 0.08); }
@@ -195,19 +223,29 @@ html:not(:lang(zh)) .cl-page .td .nm { font-size: 13px; letter-spacing: -0.1px; 
 .cl-left .goal { position: relative; padding: 0 24px 14px; }
 .cl-left .goal.empty { padding-bottom: 24px; }
 .cl-left .goal .first { height: 44px; font-size: 18px; font-weight: 600; text-decoration: underline; text-underline-offset: 6px; }
-.cl-left .goal .tgs { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
-.cl-left .goal .tgs > .tg:only-child { grid-column: 1 / -1; }
-.cl-left .goal .tg { min-width: 0; height: 48px; display: flex; }
+.cl-left .goal .tgs { position: relative; display: grid; row-gap: 8px; }
+.cl-left .goal .tg { position: relative; min-width: 0; height: 48px; display: flex; }
 .cl-left .goal .tg > .tg-b { display: flex; align-items: center; gap: 10px; min-width: 0; height: 100%; font-size: 18px; font-weight: 600; text-align: left; }
 .cl-left .goal .tg .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 1px; }
-/* 外语：目标名长（Electromagnetic Matrix），字小一号、放不下折两行（用户 12/25） */
-html:not(:lang(zh)) .cl-left .goal .tg .nm { white-space: normal; font-size: 16px; line-height: 19px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* 外语：目标名长（Electromagnetic Matrix），字小一号、放不下折行，最多三行 */
+html:not(:lang(zh)) .cl-left .goal .tg .nm { white-space: normal; font-size: 15px; line-height: 16px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; padding-bottom: 2px; margin-bottom: -2px; }
 .cl-left .goal .tg .cl-chev { margin-left: -3px; }
-/* 两样起（最多 8 样，一排两个）：图标 28、字 14，名字放得下四五个字（18 号只放得下「电磁…」，用户 12/25 要能加到 8 样） */
-.cl-left .goal .tgs:has(> .tg + .tg) .tg > .tg-b { gap: 8px; font-size: 14px; }
-.cl-left .goal .tgs:has(> .tg + .tg) .tg > .tg-b > .nx-ic { --s: 28px !important; }
-html:not(:lang(zh)) .cl-left .goal .tgs:has(> .tg + .tg) .tg .nm { font-size: 13px; line-height: 15px; }
-.cl-left .goal .tg.on .nm { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+/* 两三样一行一个，还是一样时那么大；四样起一排两个（田字格，最多 8 样，用户 12/25），图标 28、字 14，长了缩（goalFont），没有箭头。
+   选中的同生成器的格子：浅底，贴着底边一道粗线（跟着字画的下划线，名字折两行时夹在两行中间、一行时被裁掉） */
+.cl-left .goal .tgs:is(.rows, .four) { margin-bottom: 8px; }
+.cl-left .goal .tgs:is(.rows, .four) .tg-b { flex: 1; padding: 0 6px; }
+.cl-left .goal .tgs.four { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; }
+.cl-left .goal .tgs.four .tg-b { gap: 6px; padding-right: 2px; }
+.cl-left .goal .tgs.four .nm { font-size: var(--fz); }
+:lang(zh) .cl-left .goal .tgs.four .nm.two { font-size: 14px; line-height: 17px; white-space: normal; } /* 六个字的（卡西米尔晶体）折两行，不缩到 10 号 */
+.cl-left .goal .tgs.four .tg-b > .nx-ic { --s: 28px !important; }
+html:not(:lang(zh)) .cl-left .goal .tgs.four .nm { font-size: 12px; line-height: 14px; overflow-wrap: break-word; hyphens: auto; }
+/* 还放不下的（main.js 的 fitGoals 挂上 sm） */
+html:not(:lang(zh)) .cl-left .goal .tg .nm.sm { font-size: 13px; line-height: 15px; letter-spacing: -.2px; overflow-wrap: break-word; hyphens: auto; }
+html:not(:lang(zh)) .cl-left .goal .tgs.four:has(.sm) .tg { height: 56px; }
+html:not(:lang(zh)) .cl-left .goal .tgs.four .nm.sm { font-size: 11px; line-height: 12px; -webkit-line-clamp: 4; padding-bottom: 2px; margin-bottom: -2px; }
+.cl-left .goal .tg.on { background: var(--tint); }
+.cl-left .goal .tg.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--ink); pointer-events: none; }
 .cl-left .goal .grid { display: grid; grid-template-columns: repeat(6, 44px); gap: 2px; padding: 6px 12px 10px; }
 .cl-left .goal .grid button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; transition: background-color var(--cl-d1) var(--cl-ease); }
 .cl-left .goal .grid button .nx-ic { margin: 0; }
@@ -232,9 +270,11 @@ html:not(:lang(zh)) .cl-left .goal .tgs:has(> .tg + .tg) .tg .nm { font-size: 13
 .cl-left .head.exh { transition: background-color var(--cl-d2) var(--cl-ease); }
 .cl-left .head.exh:hover { background: var(--tint); }
 .cl-left .head.exh:hover .act { color: var(--ink); }
-.cl-left .chips { padding: 0 24px 12px; display: grid; grid-template-columns: 116px 116px; column-gap: 8px; row-gap: 4px; }
-.cl-left .chip { min-width: 0; height: 32px; display: flex; align-items: center; gap: 6px; margin-right: -6px; font-size: 14px; } /* 画稿里名字能伸进两列中间的空里（金伯利矿石不截） */
+.cl-left .chips { padding: 0 24px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; row-gap: 4px; }
+.cl-left .chip { min-width: 0; height: 32px; display: flex; align-items: center; gap: 4px; margin-right: -6px; font-size: 13px; } /* 名字能伸进两列中间的空里；左栏 264，五个字（金伯利矿石）正好不截 */
 .cl-left .chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(:lang(zh)) .cl-left .chips { grid-template-columns: minmax(0, 1fr); row-gap: 0; } /* 外语名字长：一行一样，不截 */
+html:not(:lang(zh)) .cl-left .chips:has(> .chip:nth-child(4)) .chip { height: 26px; }
 .cl-left .chip .x { position: relative; flex: none; margin-left: auto; font-size: 12px; color: var(--ink3); transition: color var(--cl-d1) var(--cl-ease); }
 .cl-left .chip .x::after { content: ''; position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
 .cl-left .chip .x:hover { color: var(--ink); }
@@ -310,11 +350,18 @@ html:not(:lang(zh)) .cl-left .goal .tgs:has(> .tg + .tg) .tg .nm { font-size: 13
 @media (max-width: 640px) {
   .cl-left { overflow: visible; }
   .cl-lscroll { overflow: visible; }
-  .cl-scene { display: none; }
   .cl-mid { overflow: visible; }
   .cl-wide { min-width: 0; height: auto; }
   .cl-page .st { height: auto; grid-template-columns: 1fr 1fr; }
   .cl-page .sc::before { display: none; }
+  .cl-page .sc > .mm { width: max-content; max-width: calc(100vw - 32px); }
+  .cl-page .sc:nth-child(even) > .mm { left: auto; right: 0; }
+  .cl-page .sc > .mm :is(.t, .n, small) { white-space: normal; }
+  .cl-page .sc > .mm .mi { height: auto; min-height: 36px; }
+  .cl-page .mw-m { min-width: 0; }
+  .cl-page .mw { height: auto; min-height: 44px; grid-template-columns: 1fr minmax(44px, max-content) minmax(52px, max-content) minmax(52px, max-content); column-gap: 8px; padding: 4px 12px; }
+  .cl-page .sc > .mm .mi > .t { flex: 0 1 auto; }
+  .cl-page .sc > .mm .mi > small { flex: 1 1 0; min-width: min-content; } /* 至少放得下最长的一个词，名字太长的自己折行 */
   .cl-page .stats { height: auto; grid-template-columns: 1fr 1fr; }
   .cl-page .stat { height: 72px; }
   .cl-page .stat.on { box-shadow: inset 0 -3px 0 var(--cl-bar); }

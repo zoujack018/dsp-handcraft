@@ -67,7 +67,7 @@ const lead = (label, big, under) => html`<div class="tp-lead"><span class="tp-le
 const dimH1 = (name, rest) => html`<div class="nx-dim tp-dim"><i class="nx-arr l"></i><i class="nx-arr r"></i><div class="nx-dim-t tp-dimt"><h1 class="bl">${name}</h1><span class="bl">${rest}</span></div></div>`;
 
 /** 一章一行（样图 6 左栏：38 一行，章号、章名、条数） */
-const chapterList = (list, label) => html`<nav class="tp-chaps" aria-label="${label}">${list.map(([n, name, count, href]) => html`<a class="tp-chap" href="${href}"><span class="tp-chap-n num bl">${two(n)}</span><span class="tp-chap-t bl">${name}</span><span class="tp-chap-c num bl">${count}</span></a>`)}</nav>`;
+const chapterList = (list, label) => html`<nav class="tp-chaps" aria-label="${label}">${list.map(([n, name, count, href]) => html`<a class="tp-chap" href="${href}"><span class="tp-chap-n num bl">${two(n)}</span><span class="tp-chap-t bl" title="${name}">${name}</span><span class="tp-chap-c num bl">${count}</span></a>`)}</nav>`;
 
 /** 首页的三个快捷入口（旧版目录页导语里的那行，独立评审：放在 235 下面，一项一行） */
 const quick = () => {
@@ -98,7 +98,7 @@ const peekText = (x) => {
   return widthEm(x.q) * 14 <= room ? x.q : `${tocName(x)}？`;
 };
 const cell = (g, i) => html`<section class="tp-cc" aria-labelledby="cc-${g.id}">
-<a class="tp-cc-h" href="${groupHref(g)}" id="cc-${g.id}"><span class="tp-cc-n num bl">${two(i + 1)}</span><span class="tp-cc-t bl">${g.title}</span>${arrow()}</a>
+<a class="tp-cc-h" href="${groupHref(g)}" id="cc-${g.id}"><span class="tp-cc-n num bl">${two(i + 1)}</span><span class="tp-cc-t bl" title="${g.title}">${g.title}</span>${arrow()}</a>
 <span class="tp-cc-ic">${icon(CHAPTER_ICONS[g.id])}</span>
 <ul class="tp-qs">${peekItems(g).map((x) => html`<li><a class="tp-qa" href="${itemHref(g, x)}"><span class="tp-qt bl">${peekText(x)}</span>${x.key ? html`<span class="tp-qk num bl">${x.key}</span>` : ''}</a></li>`)}</ul>
 </section>`;

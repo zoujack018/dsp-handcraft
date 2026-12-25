@@ -24,11 +24,10 @@ let packP = null;
 /** 这一页的语言包（中文是 null）：{ names, dicts, scoped, style, fallback?, beacon } */
 export const langPack = () => (packP ??= LANG === 'zh' || !PACKS[LANG] ? Promise.resolve(null) : PACKS[LANG]().then((m) => m.default, () => null));
 
-let started = false;
+let started = null;
 /** 翻这一页（只翻一次；之后的改动 page.js 自己跟着翻）；翻好了把先藏着的页面露出来 */
-export async function startLang() {
-  if (started) return;
-  started = true;
+export const startLang = () => (started ??= translate());
+async function translate() {
   const pack = await langPack();
   if (pack) (await import('../../src/i18n/page.js')).translatePage(pack); // 翻法也用到才下：中文页不带
   document.documentElement.classList.remove('i18n-wait');

@@ -195,7 +195,7 @@ export function layoutGraph({ nodes, edges }, o = GRAPH) {
 }
 /**
  * 依赖图连线的走法（纯函数）：每个有原料的产物一组 { to, px, bottom, bar, drops: [{ from, x, top }] }（to、from 是 nodes 的下标）——
- * 从产物底边中点 (px, bottom) 往下到横线 y = bar（底边下 o.bar，同层的产物按 x 依次再错开 o.lane），横线从最左的落点延到最右的落点（含 px），
+ * 从产物底边中点 (px, bottom) 往下到横线 y = bar（底边下 o.bar，同层的产物按 x 依次再错开 o.lane；L.pos 里给了 bar 的照它），横线从最左的落点延到最右的落点（含 px），
  * 再竖直往下到每个原料卡片顶边（top）上的落点 x。一个原料被 k 个产物用时，顶边上均匀分开 k 个落点，按产物的 x 从左到右分给它们；
  * 跨层的线落在均分点上会从中间层的卡片后面穿过时，在顶边上另找一个不被挡住的点（保持左右次序，相邻至少隔 8），找不到就还用均分点；
  * 产物的中点正对着原料卡的顶边时优先落在那里，一根竖线直通、不拐台阶（差几像素也拐一下很难看）；
@@ -222,7 +222,7 @@ export function graphRoutes({ nodes, edges }, L, o = GRAPH) {
     return l <= r ? Math.min(Math.max(L.pos[p].x, l), r) : null;
   };
   const stem = new Map(); // 产物 → 竖线从它哪里出（挪了的才记）
-  const bar = (p) => L.pos[p].y + o.h + o.bar + o.lane * Math.max(0, L.pos[p].lane);
+  const bar = (p) => L.pos[p].bar ?? L.pos[p].y + o.h + o.bar + o.lane * Math.max(0, L.pos[p].lane);
   const cheapest = (xs) => xs.reduce((m, t) => (t.cost < m.cost ? t : m));
   for (const [a, ps] of users) {
     const P = L.pos[a];
@@ -416,7 +416,8 @@ function addCss() {
  *   settle() 画完、量卡片之前调一下（计算器英文模式马上翻完；可以不给）。
  * 返回 { reset(html) 刚打开、数据还没来时先显示的, render(d) 画 / 重画, focus(id) 高亮一种物品（null 恢复）, graph() 现在画着的图 }
  */
-export function createExtGraph({ box, foot, title, fmt, icon, onPick, settle }) {
+// wheelIn(e)：滚轮不按 Ctrl 时要不要缩放、缩放几倍（新版计算器：鼠标在图上才缩放，出了图照常滚）；不给就都照常滚
+export function createExtGraph({ box, foot, title, fmt, icon, onPick, settle, wheelIn = () => 0 }) {
   addCss();
   let G = null; // 现在画着的依赖图（extGraph）
   let focusId = null; // 悬停或聚焦着的物品（重画以后接着亮）
@@ -654,9 +655,12 @@ export function createExtGraph({ box, foot, title, fmt, icon, onPick, settle }) 
     'wheel',
     (e) => {
       const cv = e.target.closest('.tree-canvas');
-      if (!cv || !(e.ctrlKey || e.metaKey) || pinch != null) return;
+      if (!cv || pinch != null) return;
+      const by = e.ctrlKey || e.metaKey ? 0 : wheelIn(e);
+      if (!by && !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault(); // 不让浏览器整页缩放
       const [fx, fy] = canvasPoint(cv, e);
+      if (by) return zoomTo(zoom * by, fx, fy);
       // 鼠标滚轮一格（deltaY 几十上百）走一档，触控板捏合（每次几个像素）连续缩放
       if (e.deltaMode || Math.abs(e.deltaY) >= 50) stepZoom(-Math.sign(e.deltaY), fx, fy);
       else zoomTo(zoom * Math.exp(-e.deltaY * 0.01), fx, fy);

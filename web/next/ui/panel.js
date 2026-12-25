@@ -66,13 +66,13 @@ ${remove && rows ? html`<button class="nx-add nx-rm" type="button" data-act="rm-
 </div></section>`;
 };
 
-/** 名字在格子里多大：最大 14，长了缩，字宽不超过 72（格子 116 宽减去图标和两边）。汉字一个字宽，别的算半个多一点 */
-const goalFont = (text) => {
+/** 名字在格子里多大（计算器的田字格也用）：最大 14，长了缩，字宽不超过 60（格子 104 宽减去图标和两边）。汉字一个字宽，别的算半个多一点 */
+export const goalFont = (text) => {
   let w = 0;
   for (const ch of String(text)) w += ch.charCodeAt(0) > 0x2e80 ? 1 : 0.58;
-  return +Math.min(14, 72 / Math.max(0.1, w)).toFixed(2);
+  return +Math.min(14, 60 / Math.max(0.1, w)).toFixed(2);
 };
-/** 几样目标的格子：一个 116×44，一排两个，格子之间空 8、不画线（用户 12/19 晚）；选中的浅底、下面一道粗线，点别的换成改它，右键去掉 */
+/** 几样目标的格子：一个 104×44，一排两个，格子之间空 8、不画线（用户 12/19 晚）；选中的浅底、下面一道粗线，点别的换成改它，右键去掉 */
 const goalGrid = (goals) => html`<div class="nx-goals" role="tablist" aria-label="几样目标">${goals.map((g, i) => html`<button class="nx-goal${g.on ? ' on' : ''}" type="button" role="tab" aria-selected="${g.on ? 'true' : 'false'}" data-act="goal" data-i="${i}" title="右键去掉" style="--fz:${goalFont(labelOf(g.name))}px">${icon(g.name, 28)}<span class="bl">${labelOf(g.name)}</span>${g.rate != null ? html`<span class="nx-goal-r num">${num(g.rate)}</span>` : ''}</button>`)}</div>`;
 
 /** 左栏的一项设置（一行 48）：左边小字标签，右边几个选项，选中的粗、下面一道线。
@@ -84,10 +84,11 @@ export const pickRow = ({ label, value, act }) => html`<button class="nx-opt nx-
 
 /** 生成中的左下角：从左往右填满，压在填了的那截上的字反过来；右边「停下」。pct 0–1 */
 export const progressBlock = ({ pct, stop = '停下', label = '生成蓝图', hint = '' }) => {
-  const button = html`<button class="nx-stop" type="button" data-act="stop"><i class="nx-prog-sq"></i><span class="nx-prog-st bl">${stop}</span></button>`;
+  const word = html`<i class="nx-prog-sq"></i><span class="bl">${stop}</span>`; // 两层各写一份：底下是按钮，上面是涨过来那层反色的字
+  const button = html`<button class="nx-stop" type="button" data-act="stop">${word}</button>`;
   if (pct == null) return html`<div class="nx-prog over"><b>${label}</b><small>${hint}</small>${button}</div>`;
   const v = html`<span class="nx-prog-v num bl">${Math.round(pct * 100)}<span class="nx-unit">%</span></span>`;
-  return html`<div class="nx-prog" style="--p:${+pct.toFixed(4)}"><div class="nx-prog-a" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}">${v}</div><div class="nx-prog-b" aria-hidden="true">${v}<i class="nx-prog-sq"></i><span class="nx-prog-st bl">${stop}</span></div>${button}</div>`;
+  return html`<div class="nx-prog" style="--p:${+pct.toFixed(4)}"><div class="nx-prog-a" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}">${v}</div><div class="nx-prog-b" aria-hidden="true">${v}<span class="nx-stop">${word}</span></div>${button}</div>`;
 };
 
 /** 画好后的左下角：大字一行、小字一行（点了接着排），右边一个小字按钮（重新生成） */

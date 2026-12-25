@@ -1,5 +1,13 @@
 /* 画布（canvas.js）：中间那块的底、尺寸线、提示、底栏、小卡片 */
-.nx-canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.nx-canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; --mark5: rgb(28 74 130 / calc(.23 * var(--k5, 1))); --mark1: rgb(28 74 130 / calc(.11 * var(--k1, 1)));
+  --marks:
+    linear-gradient(to right, var(--mark5) 1px, transparent 1px) var(--bx) var(--by) / var(--b5, 120px) var(--b5, 120px),
+    linear-gradient(to bottom, var(--mark5) 1px, transparent 1px) var(--bx) var(--by) / var(--b5, 120px) var(--b5, 120px),
+    linear-gradient(to right, var(--mark1) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px),
+    linear-gradient(to bottom, var(--mark1) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px);
+}
+/* 底下的网格（用户 12/25「白纸蓝线」「大小格小格的那个，深一点」，看过真页面又说「浅一点，不要这么深的」）：大格套小格的细线，大格 --mark5、小格 --mark1，--k5、--k1 是缩小以后画几成深。各页画布给 --bx、--by（从哪起）、--b5、--b1（大格、小格多大），再把 --marks 铺上；夜里只有生成器的工序图有（generator/page.css） */
+[data-theme='dark'] .nx-canvas { --mark5: transparent; --mark1: transparent; }
 
 /* 放蓝图的那一层（页面给大小和位置）；底下的格子画在它的 ::before 上，铺满画布、和蓝图左上角对齐（--gx、--gy） */
 .nx-stage { position: absolute; }
@@ -122,7 +130,9 @@ html:not(:lang(zh)) .nx-cru { margin-left: .25em; } /* 外语数和单位之间�
 /* 线号：白天实心圆，字色和线路表一致 */
 .nx-sheet .bd { fill: var(--c); stroke: var(--paper); stroke-width: .09; }
 .nx-sheet .bdt, .nx-sheet .bnt { font: 700 .63px var(--font-num); text-anchor: middle; fill: var(--badge-fg); pointer-events: none; }
-.nx-sheet .bul { cursor: help; }
+.nx-sheet .bul, .nx-sheet .port { cursor: help; }
+/* 进出口旁边的物品图标：一格见方的小框（同旧版） */
+.nx-sheet .port rect { fill: var(--paper); stroke: var(--d-fine); stroke-width: .04; }
 [data-theme='dark'] .nx-sheet .u { stroke-width: .42; }
 [data-theme='dark'] .nx-sheet .l { stroke-width: .085; stroke-linecap: butt; }
 [data-theme='dark'] .nx-sheet .up .l { stroke-dasharray: .34 .16; }

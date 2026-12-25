@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戴森球计划为什么不工作：蓝图灰了、工厂停了、研究站不动</title>
+<link rel="icon" href="../../favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<meta name="description" content="蓝图是灰的，工厂停了，研究站不动，运输机、运输船不送货，弹射器不发射，一条条查原因。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="戴森球计划蓝图生成器">
+<meta property="og:title" content="戴森球计划为什么不工作：蓝图灰了、工厂停了、研究站不动">
+<meta property="og:description" content="蓝图是灰的，工厂停了，研究站不动，运输机、运输船不送货，弹射器不发射，一条条查原因。">
+<meta property="og:url" content="https://dspbp.com/tips/why-stopped/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-zh.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="蓝图生成器：引力矩阵 60/分">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
+  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
+  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
+  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
+html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
+.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
+.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.top .links::-webkit-scrollbar { display: none; }
+.top .links a { position: relative; display: flex; align-items: center; }
+.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
+.top .links a[aria-current="page"] { cursor: default; }
+.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+.tab-ink { view-transition-name: tool-ink; }
+html.vt-nav .top .links a::after { content: none; }
+::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
+html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
+.band .top .links a.is-going { color: var(--ink); }
+.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
+@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+.links { display: flex; gap: 24px; font-size: 14px; }
+.lang { position: relative; flex: none; font-size: 14px; }
+.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
+.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
+.lang-menu a:hover { background: var(--bg); }
+.links a { white-space: nowrap; transition: color 0.15s; }
+.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
+.head { padding-top: 32px; padding-bottom: 32px; }
+h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
+.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
+.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
+.chips a:hover { border-color: var(--ink-2); }
+.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
+.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.toc-g + .toc-g { margin-top: 24px; }
+.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
+.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
+.toc li + li { margin-top: 2px; }
+.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
+.toc li a:hover { color: var(--text); }
+.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
+main { padding: 40px 0 64px; min-width: 0; }
+section { scroll-margin-top: 24px; }
+section + section { margin-top: 48px; }
+section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
+article { padding: 24px 0; border-bottom: 1px solid var(--line); }
+article:last-child { border-bottom: 0; padding-bottom: 0; }
+.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
+h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
+p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
+article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
+article figcaption { margin: 0; }
+.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
+.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.tfig text { font: 13px var(--ui); fill: var(--text-2); }
+.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
+.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
+.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
+.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
+.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
+.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
+.tfig .belt { fill: none; stroke: var(--line-3); stroke-width: 1; } .tfig text.key { fill: var(--text); font-weight: 500; }
+article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
+article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
+article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
+article thead th + th, article td.n + td.n { padding-left: 24px; }
+article tbody tr:first-child > * { padding-top: 8px; }
+article tbody tr.g > * { padding-top: 12px; }
+article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+article tbody tr.gh:first-child > th { padding-top: 6px; }
+article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
+article tbody th { color: var(--text); font-weight: 500; }
+article tbody th > span, article td > span { position: relative; background: var(--bg); }
+article tbody th > span { padding-right: 8px; }
+article td > span { padding: 0 8px; }
+article td:last-child > span { padding-right: 0; }
+article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article thead th.n { font-family: var(--ui); }
+article .cmp th, article .cmp td { background: none; }
+article .cmp tbody th > span { padding-right: 16px; }
+article .cmp td.n + td.n { padding-left: 32px; }
+article .bv { display: flex; align-items: center; gap: 12px; }
+article .bv > span:last-child { flex: none; }
+article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
+article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
+article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
+  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
+article tbody th { white-space: normal; }
+article .bars { --bar: 240px; }
+article .bars th, article .bars td { background: none; }
+article .bars tbody th > span { padding-right: 16px; }
+article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
+article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
+article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
+article figcaption + p.gh { margin-top: 8px; }
+article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
+article p.gh + ul.kvl { margin-top: 2px; }
+.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.kvl .nm { color: var(--text); font-weight: 500; }
+.kvl .vs { display: flex; gap: 20px; }
+.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
+.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
+.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
+.kvl.tx .vs, .kvl.tx .kv { display: contents; }
+.kvl.tx small { margin: 0 0 0 24px; }
+.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.tx.quiet { grid-template-columns: fit-content(42%) minmax(0, 1fr); column-gap: 20px; }
+.kvl.tx.quiet .nm { grid-column: 1; min-width: 5em; margin: 0; }
+.kvl.quiet small { display: none; }
+:lang(en) .kvl.tx.quiet .nm { min-width: 9.6em; }
+@media (max-width: 480px) { :lang(en) .kvl.tx.quiet { grid-template-columns: 6.8em minmax(0, 1fr); column-gap: 14px; } :lang(en) .kvl.tx.quiet .nm { min-width: 0; } }
+.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
+@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
+article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
+.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
+.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
+.ask > p { margin: 0 0 16px; }
+.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask summary:hover { border-color: var(--text-3); }
+.ask details[open] summary { display: none; }
+.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
+.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
+.ask button:hover { background: var(--accent-ink); }
+.ask button:disabled { opacity: 0.6; cursor: default; }
+.ask-status { font-size: 14px; color: var(--text); }
+.ask-status.err { color: #c43c2c; }
+.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
+.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding-bottom: 40px; }
+footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
+footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
+@media (max-width: 899px) {
+  .shell { padding: 0 16px; }
+  .body { display: block; }
+  .toc { display: none; }
+  .head { padding-top: 24px; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .chips { margin-top: 24px; }
+  main { padding-top: 24px; }
+  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
+
+footer .links { flex-wrap: wrap; }
+.lead a { display: inline-block; }
+@media (max-width: 599px) {
+  .chips { margin-top: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+  .chips a { flex: none; }
+  .head.shell { padding-bottom: 20px; }
+}
+.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
+.chips a[aria-current] small { color: inherit; opacity: 0.7; }
+.toc { --up: 0px; --down: 0px; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
+.toc.up { --up: 48px; }
+.toc.down { --down: 48px; }
+.toc h2 { align-items: center; margin-bottom: 12px; font-size: 15px; }
+.toc h2 img { flex: none; }
+.toc ul { box-shadow: none; }
+.toc li + li { margin-top: 0; }
+.toc li.toc-h { margin: 16px 0 2px; font-size: 12px; line-height: 20px; font-weight: 400; color: var(--text-3); }
+.toc li.toc-h:first-child { margin-top: 0; }
+.toc li a { padding: 3px 0 3px 14px; border-left: 0; box-shadow: inset 1px 0 var(--line-2); text-spacing-trim: trim-start; transition: color 0.15s; }
+.toc li a[aria-current] { color: var(--accent-ink); box-shadow: inset 2px 0 var(--accent); }
+section > h2.subhead { margin-top: 32px; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
+.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
+.pager a.prev { grid-column: 1; }
+.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pager a.top::before { content: "↑"; }
+.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
+.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
+.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
+.pager .prev small::before { content: "← "; }
+.pager .next small::after { content: " →"; }
+@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
+main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
+.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
+.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
+.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
+.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
+.cat h2 img { flex: none; }
+.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
+.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
+.cat .all::after { content: " →"; }
+.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
+@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
+@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
+
+#tip-find:not([open]) { display: none; }
+#tip-open, #tip-find {
+  color: var(--text); background: var(--surface);
+  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
+  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--line-2); padding: 0;
+}
+#tip-open {
+  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
+  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
+  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
+}
+#tip-open svg { display: block; margin: auto; }
+#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+html:has(#tip-find[open]) { overflow: hidden; }
+#tip-open:has(+ dialog[open]) { visibility: hidden; }
+#tip-find {
+  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
+  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
+  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
+  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
+}
+#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
+.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
+#tip-search {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
+  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
+}
+#tip-search::placeholder { color: var(--text-2); opacity: 1; }
+#tip-search::-webkit-search-cancel-button { display: none; }
+#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
+#tip-clear svg { vertical-align: middle; }
+#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
+#tip-close span:last-child { display: none; }
+#tip-list {
+  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
+}
+#tip-list a {
+  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
+  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
+}
+#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
+#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
+#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
+#tip-list a[aria-selected="true"] mark { color: inherit; }
+#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
+@media (pointer: coarse) {
+  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
+  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
+}
+.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
+#tip-count:not(:empty) { padding: 9px 20px 11px; }
+#tip-count + span { padding-right: 20px; }
+#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
+#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
+#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
+@media (hover: hover) {
+  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
+  #tip-find button:hover { color: var(--text); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tip-open { transition: transform .18s ease, background-color .18s ease; }
+  #tip-find[open] { animation: tip-show .16s ease-out; }
+  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+}
+@media (max-width: 639px), (max-height: 500px) {
+  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
+  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
+  .tip-input { height: 56px; padding: 0 10px 0 15px; }
+  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
+  #tip-search { font-size: 18px; }
+  #tip-close span:first-child, #tip-count + span { display: none; }
+  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
+  #tip-list {
+    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
+    mask-image: linear-gradient(black calc(100% - 12px), transparent);
+  }
+  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
+  #tip-list img { grid-row: span 2; }
+  #tip-list a span:last-child { font-size: 12px; }
+  #tip-count:not(:empty) { padding: 7px 16px 9px; }
+  #tip-list a span:nth-child(2) { text-wrap: pretty; }
+}
+
+article .pic { display: block; width: 72px; height: 72px; object-fit: contain; }
+.kvl.tx.pics { grid-template-columns: 72px max-content 1fr; column-gap: 14px; }
+.kvl.pics li { align-items: start; padding: 8px 0; }
+.kvl.pics .pic { grid-column: 1; grid-row: 1 / span 4; align-self: center; }
+.kvl.tx.pics .nm { grid-column: 2 / -1; }
+.kvl.tx.pics small { margin-left: 0; line-height: 22px; }
+.kvl.tx.quiet.pics, :lang(en) .kvl.tx.quiet.pics { grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; }
+.kvl.tx.quiet.pics :is(.nm, b) { grid-column: 2; }
+.its { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.its .it { white-space: nowrap; }
+.its .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.kvl.tx.its-t { grid-template-columns: 1fr; }
+.kvl.its-t small { display: none; }
+.kvl.its-t b { margin-left: 24px; }
+.kvl.tx.quiet.its-t { grid-template-columns: fit-content(42%) minmax(0, 1fr); }
+.kvl.tx.quiet.its-t b { margin-left: 0; }
+@media (max-width: 480px) { .kvl.tx.quiet.its-t { grid-template-columns: fit-content(36%) minmax(0, 1fr); column-gap: 12px; } .kvl.tx.quiet.its-t .nm { min-width: 0; } .its .it { white-space: normal; } }
+.ccalc { max-width: 560px; margin: 4px 0 18px; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--line-2); font-size: 14px; }
+article .ccalc .cc-t { margin: 0 0 10px; color: var(--text); font-weight: 500; }
+.cc-k { display: inline-flex; border: 1px solid var(--line-3); }
+.cc-k button { height: 32px; padding: 0 14px; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.cc-k button + button { border-left: 1px solid var(--line-3); }
+.cc-k button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.cc-k button:focus-visible, .ccalc input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cc-h { margin-top: 6px; color: var(--text-3); font-size: 12px; line-height: 20px; text-align: right; }
+.cc-row, .cc-l { display: grid; grid-template-columns: 5em minmax(60px, 1fr) auto 5em; align-items: center; gap: 12px; min-height: 40px; }
+.cc-row[hidden] { display: none; }
+.cc-n { color: var(--text); }
+.cc-row input[type="range"] { width: 100%; margin: 0; accent-color: var(--text-2); }
+.cc-v { color: var(--text-3); white-space: nowrap; }
+.ccalc input[type="number"] { width: 88px; height: 32px; padding: 0 8px; border: 1px solid var(--line-3); border-radius: 0; background: var(--bg); color: var(--text); font: 14px var(--mono); }
+.cc-row output { text-align: right; color: var(--text); font: 500 20px/28px var(--mono); font-variant-numeric: tabular-nums; }
+.cc-l { grid-template-columns: max-content 88px; margin-top: 4px; }
+@media (max-width: 480px) { .ccalc { padding: 12px; } .cc-row { grid-template-columns: 1fr auto 4em; gap: 0 10px; padding: 4px 0; } .cc-row input[type="range"] { grid-column: 1 / -1; grid-row: 2; height: 32px; } }
+</style>
+<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
+  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
+  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
+<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
+<link rel="expect" href="#tool-nav" blocking="render">
+<script>(function () {
+  var root = document.documentElement, ink = null;
+  var clean = function () {
+    root.classList.remove('vt-nav');
+    if (ink) ink.remove();
+    ink = null;
+    var going = document.querySelectorAll('.tool-tab.is-going');
+    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
+  };
+  var swap = function (e) {
+    var vt = e.viewTransition;
+    if (!vt) return;
+    vt.ready.catch(function () {});
+    clean();
+    var cur = document.querySelector('#tool-nav [aria-current]');
+    if (!cur) return;
+    root.classList.add('vt-nav');
+    ink = document.createElement('i');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    cur.appendChild(ink);
+    vt.finished.then(clean, clean);
+  };
+  addEventListener('pageswap', swap);
+  addEventListener('pagereveal', swap);
+  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+    a.classList.add('is-going');
+    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
+  });
+})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"工厂为什么停了？","acceptedAnswer":{"@type":"Answer","text":"「缺少原材料」：有一种原料不够一次用。「产物堆积」：做好的没人拿走。熔炉存到 100 个就停，制造台存到 10 次的产量，化工厂、原油精炼厂、粒子对撞机存到 20 次。有几个产物的配方，任何一种存满整台就停。比如等离子精炼的氢没人拿，精炼厂就停了。「电力不足」时按比例变慢，供电不到 10% 就完全停。"}},{"@type":"Question","name":"采矿机、抽水站为什么停了？","acceptedAnswer":{"@type":"Answer","text":"点开它，看面板上写的状态：产物堆积：货出不去：出口没接传送带，或者带子堵住了。机器里攒到 50 个就停。；无矿物：圈里的矿挖光了。拆掉，换个地方放。；停止运转：供电率不到 10%。接上电网，或者加发电。。出货靠直接接在出口上的传送带，分拣器接不到采矿机、抽水站和原油萃取站上。急用时点开它，点面板里的产物图标，能把货拿到身上。大型采矿机是另一套：它自己像物流站一样存货，那一格存满了就停。要接传送带运走，或者让别的物流站派运输机来取。"}},{"@type":"Question","name":"建筑头顶的缺电图标，三种分别是什么意思？","acceptedAnswer":{"@type":"Answer","text":"缺电图标分三种：未接通电网：什么情况 建筑不在任何供电范围里，怎么办 补电力感应塔；电网内无供电：什么情况 这张电网供电率不到 10%，建筑停住，怎么办 加发电，或补燃料；电力供应严重不足：什么情况 供电率在 10%~50% 之间，怎么办 加发电。供电率到了 50% 以上，就算电还不够，头顶也不再有图标，建筑照样比满电时慢。"}},{"@type":"Question","name":"屏幕上方的警报图标是哪来的？怎么加、怎么关？","acceptedAnswer":{"@type":"Answer","text":"屏幕上方那排带数字的图标是提醒栏，数字是这一类有几处。你自己追踪的地点和信标也排在这里。鼠标移到一个图标上，下面会按种类列出来，并画线指过去。用鼠标左键点一下，可以固定住。采矿机、制造台、研究站、烧燃料的发电厂、炮塔这些，默认不上报。要盯哪一座，就点开它，把面板上的「警报关」点成「警报开」。之后它缺电、缺料、没选配方这些问题才会出现在上方，每座要单独开。采矿机开了警报，也只报缺电和矿快挖完，货堆积了不报。矿点挖空会另外弹提示，不用开警报。建筑受损、虚影缺材料，这两种不用开就会提醒。建筑头顶的图标是另一回事：不开警报也会显示。嫌乱可以在设置「游戏」页的「建筑警告图标」里按种类关掉，或者在详情显示里把「建筑警报」整个关掉。"}},{"@type":"Question","name":"研究站为什么不动？","acceptedAnswer":{"@type":"Answer","text":"研究站要切到「科研模式」。所有研究站一起研究队列最前面那一项，不能各选各的。显示「等待科技」：队列空了、暂停了，队首科技的前置还没研究，或者队首科技要机甲自己研究（比如驱动引擎 1 级、黑雾科技）。显示「矩阵不足」：这项科技要的矩阵少了任何一种。分拣器送料时，每种矩阵一台存到 10 个左右就不收了；手动能放到 100 个。供电不到 10% 就停。"}},{"@type":"Question","name":"工厂进料口会囤多少原料？","acceptedAnswer":{"@type":"Answer","text":"每种原料囤够大约 3 秒用的：3 秒能做几次，再多 1 次，最少 2 次。例子：炼铁块，电弧熔炉囤 4 个铁矿，负熵熔炉囤 10 个。喷了增产剂选加速，按加快后的速度算，多囤一点；选增产不变。分拣器一次放下手里一整叠，所以实际会多一点。研究站研究时，每种矩阵囤 10 个；做矩阵时，每种原料大多囤 6 个。"}},{"@type":"Question","name":"分馏塔为什么不出重氢？","acceptedAnswer":{"@type":"Answer","text":"分馏塔的氢要能进、也要能出：从一个口进，没变成重氢的从另一个口出去；重氢走单独的第三个口。下面任何一处不通，整座就停：没有氢进来；氢的出口没接带子，或者带子堵住了；重氢没人运走；供电率不到 10%。串成一排时，末端的氢要接回前面或者有地方去，否则一堵就从后往前全停。都通着只是出得慢，那是正常的：不喷增产剂时，平均 100 个氢才出 1 个重氢。算法见一座分馏塔能出多少重氢。"}},{"@type":"Question","name":"物流运输机为什么不送货？","acceptedAnswer":{"@type":"Answer","text":"两座站要在同一颗星上，同一种东西一边设「本地供应」、一边设「本地需求」。「仓储」不配对。派机的站要有空闲运输机，还要有电：每趟 0.8 MJ，再加距离每米 40 kJ。供应方的存货要超过「（运输机载量 − 1）× 起送量」，运输机起送量默认 10%；需求方这一格要还有空位。距离要在「运输机最远路程」以内，默认是整颗星。"}},{"@type":"Question","name":"运输船为什么不起飞？","acceptedAnswer":{"@type":"Answer","text":"两边都要是星际站（供应的一边也可以是轨道采集器）、在不同星球上，同一种东西一边设「星际供应」、一边设「星际需求」。供应站可用的货要达到起送量。默认 100%，通常要够装满一船。如果这一格的储存上限更低，达到上限就够了。站里要有空闲的船和足够的电，距离要在「运输船最远路程」以内。默认设置下，航程达到 12 AU 时，要先解锁运输船曲速，派船的站里还得有至少 2 个翘曲器。配对模式设成「自检配对」或「专属配对」时，没设配对的任务不派船。"}},{"@type":"Question","name":"物流配送器为什么不动？","acceptedAnswer":{"@type":"Answer","text":"先点开配送器，面板会直接说缺什么：未设置配送对象：怎么办 选送给机甲，还是送给别的配送器；未指定物品过滤器：怎么办 在面板里选一种物品；未放入配送运输机：怎么办 放进配送运输机，最多 10 架；未接入电网：怎么办 给它供电；有物品滞留：怎么办 储物仓放不下了，腾地方或点开取走。没有提示还是不动，就看另一头。送给机甲：机甲要在配送范围内，开局只有大约九分之一个星球；背包旁「物流」清单的开关要开着，里面要有这种物品，数量低于下限才送，高于上限才收；太空航行时不送。怎么设看自动给机甲补货。送给别的配送器：一台选「供应」、另一台选「需求」，两台选同一种物品、在配送范围内；供的仓里要有货，收的仓要有空位。怎么设看从一个仓运到另一个。"}},{"@type":"Question","name":"几种货混在一条带上送进物流站，为什么整条带都停了？","acceptedAnswer":{"@type":"Answer","text":"因为物流站只收设了格子、而且那一格还没存满的货。排在带子最前头的那件不满足，它就停在进口，后面的货不管是什么都过不去。所以只要有一种货满了，别的货也一起断。做法：带上每种货都给一个格子，并保证都有去处。容易堆积的货单独走一条带，或者在进站前用四向分流器过滤分出去。星际物流站另外会收翘曲器，只要翘曲器那一格还没满。"}},{"@type":"Question","name":"能量枢纽为什么不充电也不放电？","acceptedAnswer":{"@type":"Answer","text":"刚建好的枢纽是待机，要在面板里选「充电」或「放电」，等几秒才开始。选了还不动，按模式查：充电：不动的原因 电网没有多余的电；充电：不动的原因 没有空蓄电器进来；充电：不动的原因 充满的没人取走，攒到 20 个；放电：不动的原因 没有蓄电器（满）进来；放电：不动的原因 放空的没人取走，攒到 20 个；放电：不动的原因 电网里没有东西在用电。充电只吃富余的电，同一电网里的蓄电器还排在它前面。带子接进来的方向是进货，接出去的是出货。长期运转要两样都接：一条送进去，一条把换下来的运走。"}},{"@type":"Question","name":"蓝图为什么是灰的？","acceptedAnswer":{"@type":"Answer","text":"建造栏里的蓝图按钮是灰的：还没研究「批量建造」。蓝图里的建筑或地基太多，超过「批量建造」的上限，整张标红贴不了。批量建造升级会放宽：5 级起不限建筑数，6 级连地基数也不限。气态巨星上用不了蓝图。单个建筑标红：和别的东西撞了；研究站、储物仓叠得太高（要升「垂直建造」）；没研究「超级磁场发生器」时带子太陡；采矿机范围内没矿或混了两种矿。游戏不查蓝图里的建筑解没解锁。缺少的建筑会先放成虚影。"}},{"@type":"Question","name":"建设无人机为什么建得慢？","acceptedAnswer":{"@type":"Answer","text":"同时飞几架看「通讯控制」科技，飞多快看「无人机引擎」科技。无人机飞行要耗机甲核心的能量，能量不够就慢，用完就停。机甲在飞行时（速度超过 20 m/s）不派新的无人机；离开这颗星球，修理和返航的无人机直接收回，已经派去建造的照样飞过去建完。"}},{"@type":"Question","name":"弹射器、发射井为什么不发射？","acceptedAnswer":{"@type":"Answer","text":"电磁轨道弹射器：没选轨道、没有太阳帆、电不够、面板上的「目标仰角」不在 5°~60° 之间（显示「俯仰限制」），或者路线被别的行星挡住。垂直发射井：戴森球上没有还缺结构的节点或框架时，显示「待机 无需求」。只剩壳面没铺时也不打，壳面要的是太阳帆。"}},{"@type":"Question","name":"炮塔有弹药，为什么不开火？","acceptedAnswer":{"@type":"Answer","text":"先看敌人它打不打得着，按下面几项查：打哪里：怎样就打不着 磁化电浆炮只打高空和太空；高斯机枪塔、高频激光塔、聚爆加农炮、近程电浆塔只打地面和低空；中继站：怎样就打不着 飞在高空时，只有导弹防御塔和磁化电浆炮能打，默认关着，要打开「高空」；太近：怎样就打不着 聚爆加农炮 12 米内、近程电浆塔 8 米内打不到；目标开关：怎样就打不着 面板里「地面」「低空」「太空」有的被关掉了；供电：怎样就打不着 供电率不到 10%，面板显示「电力不足」。以上都没问题、面板显示「索敌中」，就只是没有打得着的敌人。各塔的射程见各种炮塔打什么。"}},{"@type":"Question","name":"行星护盾为什么充不上、盖不全？","acceptedAnswer":{"@type":"Answer","text":"看到哪种情况，对着查：护盾不涨：发生器接的那张电网没有多余的电。别的电网多出来的用不上；刚建好没反应：发生器要先给自己充能。面板上的「支撑力」要过一会儿才涨到 100%；只盖住一块：一台只管一片地方，要分开多放几台，两台至少隔 36 米，一颗星球最多 80 台；快满时涨得慢：正常，充到三分之二以上会越来越慢；刚被打穿：等 6 秒才开始回。护盾只用电网里富余的电回充。发电刚好够用时，它一点也涨不了，要多建发电设施。面板上的「全球填充度」点一下能换成「防御覆盖度」，看星球有多少面积已经盖住。"}}]}</script>
+<meta name="robots" content="noindex" data-dsphc-old>
+<style>#dsphc-new{white-space:nowrap}#dsphc-new i{display:none}html #dsphc-new .n{display:inline}#dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E");flex:none;width:16px;height:16px;background:currentColor;-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}html[data-xmas] #dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13M12 8c-.8-3-2.400-5-4.500-5A2.500 2.500 0 0 0 7.500 8ZM12 8c.8-3 2.400-5 4.500-5a2.500 2.500 0 0 1 0 5Z'/%3E%3C/svg%3E");display:block}html.nav-icons #dsphc-new:not(.t) .n{display:none!important}html.nav-icons #dsphc-new:not(.t) i{display:block}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}html.dsphc-fold #dsphc-new:not(.t) .n{display:none!important}html.dsphc-fold #dsphc-new:not(.t) i{display:block}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){html #dsphc-new:not(.t) .n{display:none!important}html #dsphc-new:not(.t) i{display:block}}.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}</style><script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+</head>
+<body>
+<div class="band">
+<header class="top shell"><a class="brand" href="../../"><img src="../../favicon.ico" alt="" width="20" height="20"><span>戴森球计划工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量产计算器</a><a class="tool-tab" href="../../">蓝图生成器</a><a class="tool-tab" href="../../viewer/">蓝图预览器</a><a class="tool-tab" href="../../seed/">种子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">游戏资料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="语言">简体中文</summary><div class="lang-menu"><a href="../../zh-hant/tips/why-stopped/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/why-stopped/" hreflang="en" lang="en">English</a></div></details><a class="t" id="dsphc-new" href="/" data-i18n="off" title="点了换到 5.0.1"><i aria-hidden="true"></i><span class="n">4.6.4</span></a><script>(function(){var t=document.getElementById("dsphc-new");if(location.protocol==="file:"){t.parentNode.removeChild(t);return}function i(){var e=location.pathname;e.slice(-10)==="index.html"&&(e=e.slice(0,-10)),e.indexOf("/ov/")===0&&(e=e.slice(3)),t.href=e+location.search+location.hash}i(),t.addEventListener("pointerdown",i),t.addEventListener("click",function(){i();try{window.dsphcGoals&&sessionStorage.setItem("dsphc-back",JSON.stringify(window.dsphcGoals()));var e=document.querySelector("textarea#paste");e&&e.value.trim()&&sessionStorage.setItem("dsphc-view-bp",e.value.trim())}catch(n){}})})();</script>
+</div></header>
+<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
+<div class="head shell">
+<h1>戴森球计划为什么不工作：蓝图灰了、工厂停了、研究站不动</h1>
+<p class="lead">蓝图是灰的，工厂停了，研究站不动，运输机、运输船不送货，弹射器不发射，一条条查原因。</p>
+<nav class="chips" aria-label="分组"><a href="../">问题目录<small>384</small></a><a href="../new-game/">开新档<small>24</small></a><a href="../basics/">新手常问<small>30</small></a><a href="../why-stopped/" aria-current="page">为什么不工作<small>17</small></a><a href="../upgrades/">科技和升级<small>17</small></a><a href="../power/">供电<small>24</small></a><a href="../belts/">传送带、分拣器和集装<small>26</small></a><a href="../recipes/">配方和产量<small>23</small></a><a href="../scale-up/">配平和量产<small>16</small></a><a href="../buildings/">建筑、碰撞和纬度<small>19</small></a><a href="../spray/">增产剂<small>25</small></a><a href="../stations/">物流站和仓储<small>37</small></a><a href="../stars-planets/">恒星和行星<small>25</small></a><a href="../dark-fog/">黑雾和战斗<small>37</small></a><a href="../dyson/">戴森球<small>24</small></a><a href="../achievements/">元数据和成就<small>26</small></a><a href="../blueprint-code/">蓝图导入和使用<small>14</small></a></nav>
+</div>
+</div>
+<div class="shell body">
+<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="../../icons/monitor.png" alt="" width="20" height="20">为什么不工作<small>17</small></h2>
+<ul><li class="toc-h">工厂和研究站</li><li><a href="#factory-status">工厂为什么停了</a></li><li><a href="#miner-stopped">采矿机、抽水站为什么停了</a></li><li><a href="#power-signs">头顶的缺电图标</a></li><li><a href="#top-warnings">屏幕上方的警报</a></li><li><a href="#lab-idle">研究站为什么不动</a></li><li><a href="#input-buffer">工厂进料口会囤多少原料</a></li><li><a href="#fractionator-stopped">分馏塔为什么不出重氢</a></li><li class="toc-h">物流站和能量枢纽</li><li><a href="#drone-delivery">物流运输机为什么不送货</a></li><li><a href="#ship-not-leaving">运输船为什么不起飞</a></li><li><a href="#dispenser-idle">物流配送器为什么不动</a></li><li><a href="#station-mixed-belt">混带进站为什么停了</a></li><li><a href="#exchanger-idle">能量枢纽为什么不动</a></li><li class="toc-h">蓝图、发射和炮塔</li><li><a href="#bp-grey">蓝图为什么是灰的</a></li><li><a href="#construction-drones">建设无人机为什么建得慢</a></li><li><a href="#launch-not-firing">弹射器、发射井为什么不发射</a></li><li><a href="#turret-not-firing">炮塔有弹药，为什么不开火</a></li><li><a href="#shield-weak">行星护盾为什么充不上、盖不全</a></li></ul>
+</nav>
+<main>
+<section id="why-stopped">
+<article><div class="q"><h3 id="factory-status">工厂为什么停了？</h3><span class="dim">100 / 10 / 20</span></div><p>「缺少原材料」：有一种原料不够一次用。</p><p>「产物堆积」：做好的没人拿走。熔炉存到 100 个就停，制造台存到 10 次的产量，化工厂、原油精炼厂、粒子对撞机存到 20 次。</p><p>有几个产物的配方，任何一种存满整台就停。比如等离子精炼的氢没人拿，精炼厂就停了。</p><p>「电力不足」时按比例变慢，供电不到 10% 就完全停。</p></article>
+<article><div class="q"><h3 id="miner-stopped">采矿机、抽水站为什么停了？</h3></div><figure class="t-list"><figcaption>点开它，看面板上写的状态：</figcaption><ul class="kvl tx quiet"><li><span class="nm">产物堆积</span><span class="vs"><span class="kv"><small>怎么回事，怎么办</small><b>货出不去：出口没接传送带，或者带子堵住了。机器里攒到 50 个就停。</b></span></span></li><li><span class="nm">无矿物</span><span class="vs"><span class="kv"><small>怎么回事，怎么办</small><b>圈里的矿挖光了。拆掉，换个地方放。</b></span></span></li><li><span class="nm">停止运转</span><span class="vs"><span class="kv"><small>怎么回事，怎么办</small><b>供电率不到 10%。接上电网，或者加发电。</b></span></span></li></ul></figure><p>出货靠直接接在出口上的传送带，分拣器接不到采矿机、抽水站和原油萃取站上。急用时点开它，点面板里的产物图标，能把货拿到身上。</p><p>大型采矿机是另一套：它自己像物流站一样存货，那一格存满了就停。要接传送带运走，或者让别的物流站派运输机来取。</p></article>
+<article><div class="q"><h3 id="power-signs">建筑头顶的缺电图标，三种分别是什么意思？</h3></div><figure class="t-list"><figcaption>缺电图标分三种：</figcaption><ul class="kvl tx pics"><li><img class="pic" src="../../img/tip-power-1.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="nm">未接通电网</span><span class="vs"><span class="kv"><small>什么情况</small><b>建筑不在任何供电范围里</b></span><span class="kv"><small>怎么办</small><b>补电力感应塔</b></span></span></li><li><img class="pic" src="../../img/tip-power-2.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="nm">电网内无供电</span><span class="vs"><span class="kv"><small>什么情况</small><b>这张电网供电率不到 10%，建筑停住</b></span><span class="kv"><small>怎么办</small><b>加发电，或补燃料</b></span></span></li><li><img class="pic" src="../../img/tip-power-3.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="nm">电力供应严重不足</span><span class="vs"><span class="kv"><small>什么情况</small><b>供电率在 10%~50% 之间</b></span><span class="kv"><small>怎么办</small><b>加发电</b></span></span></li></ul></figure><p>供电率到了 50% 以上，就算电还不够，头顶也不再有图标，建筑照样比满电时慢。</p></article>
+<article><div class="q"><h3 id="top-warnings">屏幕上方的警报图标是哪来的？怎么加、怎么关？</h3></div><p>屏幕上方那排带数字的图标是提醒栏，数字是这一类有几处。你自己追踪的地点和信标也排在这里。</p><p>鼠标移到一个图标上，下面会按种类列出来，并画线指过去。用鼠标左键点一下，可以固定住。</p><p>采矿机、制造台、研究站、烧燃料的发电厂、炮塔这些，默认不上报。要盯哪一座，就点开它，把面板上的「警报关」点成「警报开」。之后它缺电、缺料、没选配方这些问题才会出现在上方，每座要单独开。</p><p>采矿机开了警报，也只报缺电和矿快挖完，货堆积了不报。矿点挖空会<a href="../recipes/#ore-depleted">另外弹提示</a>，不用开警报。</p><p>建筑受损、虚影缺材料，这两种不用开就会提醒。</p><p>建筑头顶的图标是另一回事：不开警报也会显示。嫌乱可以在设置「游戏」页的「建筑警告图标」里按种类关掉，或者在<a href="../stars-planets/#detail-display">详情显示</a>里把「建筑警报」整个关掉。</p></article>
+<article><div class="q"><h3 id="lab-idle">研究站为什么不动？</h3></div><p>研究站要切到「科研模式」。所有研究站一起研究队列最前面那一项，不能各选各的。</p><p>显示「等待科技」：队列空了、暂停了，队首科技的前置还没研究，或者队首科技要机甲自己研究（比如驱动引擎 1 级、黑雾科技）。</p><p>显示「矩阵不足」：这项科技要的矩阵少了任何一种。分拣器送料时，每种矩阵一台存到 10 个左右就不收了；手动能放到 100 个。</p><p>供电不到 10% 就停。</p></article>
+<article><div class="q"><h3 id="input-buffer">工厂进料口会囤多少原料？</h3><span class="dim">3 秒</span></div><p>每种原料囤够大约 3 秒用的：3 秒能做几次，再多 1 次，最少 2 次。</p><p>例子：炼铁块，电弧熔炉囤 4 个铁矿，负熵熔炉囤 10 个。</p><p>喷了增产剂选加速，按加快后的速度算，多囤一点；选增产不变。</p><p>分拣器一次放下手里一整叠，所以实际会多一点。</p><p>研究站研究时，每种矩阵囤 10 个；做矩阵时，每种原料大多囤 6 个。</p></article>
+<article><div class="q"><h3 id="fractionator-stopped">分馏塔为什么不出重氢？</h3></div><p>分馏塔的氢要能进、也要能出：从一个口进，没变成重氢的从另一个口出去；重氢走单独的第三个口。</p><figure class="tfig"><figcaption>分馏塔的三个口（从上往下看）</figcaption><div role="img" aria-label="分馏塔从上往下看：左右两个口一进一出走氢，第三个口在侧面，单独出重氢。"><svg viewBox="0 0 360 176" width="360" height="176"><rect class="belt" x="0" y="58" width="126" height="20"/><path class="dimln" d="M10 63l5 5l-5 5"/><path class="dimln" d="M32 63l5 5l-5 5"/><path class="dimln" d="M54 63l5 5l-5 5"/><path class="dimln" d="M76 63l5 5l-5 5"/><path class="dimln" d="M98 63l5 5l-5 5"/><rect class="belt" x="234" y="58" width="126" height="20"/><path class="dimln" d="M244 63l5 5l-5 5"/><path class="dimln" d="M266 63l5 5l-5 5"/><path class="dimln" d="M288 63l5 5l-5 5"/><path class="dimln" d="M310 63l5 5l-5 5"/><path class="dimln" d="M332 63l5 5l-5 5"/><rect class="belt" x="170" y="122" width="20" height="54"/><path class="dimln" d="M175 134l5 5l5 -5M175 156l5 5l5 -5"/><rect class="bld" x="126" y="14" width="108" height="108"/><text x="180" y="73" text-anchor="middle">分馏塔</text><text x="0" y="48">氢进</text><text x="360" y="48" text-anchor="end">没变的氢出</text><text x="200" y="154" class="key">重氢出</text></svg></div></figure><p>下面任何一处不通，整座就停：没有氢进来；氢的出口没接带子，或者带子堵住了；重氢没人运走；供电率不到 10%。</p><p>串成一排时，末端的氢要接回前面或者有地方去，否则一堵就从后往前全停。</p><p>都通着只是出得慢，那是正常的：不喷增产剂时，平均 100 个氢才出 1 个重氢。算法见<a href="../recipes/#fractionator">一座分馏塔能出多少重氢</a>。</p></article>
+<article><div class="q"><h3 id="drone-delivery">物流运输机为什么不送货？</h3></div><p>两座站要在同一颗星上，同一种东西一边设「本地供应」、一边设「本地需求」。「仓储」不配对。</p><p>派机的站要有空闲运输机，还要有电：每趟 0.8 MJ，再加距离每米 40 kJ。</p><p>供应方的存货要超过「（运输机载量 − 1）× 起送量」，运输机起送量默认 10%；需求方这一格要还有空位。</p><p>距离要在「运输机最远路程」以内，默认是整颗星。</p></article>
+<article><div class="q"><h3 id="ship-not-leaving">运输船为什么不起飞？</h3></div><p>两边都要是星际站（供应的一边也可以是轨道采集器）、在不同星球上，同一种东西一边设「星际供应」、一边设「星际需求」。</p><p>供应站可用的货要达到起送量。默认 100%，通常要够装满一船。如果这一格的储存上限更低，达到上限就够了。</p><p>站里要有空闲的船和足够的电，距离要在「运输船最远路程」以内。</p><p>默认设置下，航程达到 12 AU 时，要先解锁运输船曲速，派船的站里还得有至少 2 个翘曲器。</p><p>配对模式设成「自检配对」或「专属配对」时，没设配对的任务不派船。</p></article>
+<article><div class="q"><h3 id="dispenser-idle">物流配送器为什么不动？</h3></div><figure class="t-list"><figcaption>先点开配送器，面板会直接说缺什么：</figcaption><ul class="kvl tx"><li><span class="nm">未设置配送对象</span><span class="vs"><span class="kv"><small>怎么办</small><b>选送给机甲，还是送给别的配送器</b></span></span></li><li><span class="nm">未指定物品过滤器</span><span class="vs"><span class="kv"><small>怎么办</small><b>在面板里选一种物品</b></span></span></li><li><span class="nm">未放入配送运输机</span><span class="vs"><span class="kv"><small>怎么办</small><b>放进配送运输机，最多 10 架</b></span></span></li><li><span class="nm">未接入电网</span><span class="vs"><span class="kv"><small>怎么办</small><b>给它供电</b></span></span></li><li><span class="nm">有物品滞留</span><span class="vs"><span class="kv"><small>怎么办</small><b>储物仓放不下了，腾地方或点开取走</b></span></span></li></ul></figure><p>没有提示还是不动，就看另一头。</p><p>送给机甲：机甲要在<a href="../stations/#dispenser-range">配送范围</a>内，开局只有大约九分之一个星球；背包旁「物流」清单的开关要开着，里面要有这种物品，数量低于下限才送，高于上限才收；太空航行时不送。怎么设看<a href="../stations/#distributor-mecha-refill">自动给机甲补货</a>。</p><p>送给别的配送器：一台选「供应」、另一台选「需求」，两台选同一种物品、在配送范围内；供的仓里要有货，收的仓要有空位。怎么设看<a href="../stations/#distributor-transfer">从一个仓运到另一个</a>。</p></article>
+<article><div class="q"><h3 id="station-mixed-belt">几种货混在一条带上送进物流站，为什么整条带都停了？</h3></div><p>因为物流站只收设了格子、而且那一格还没存满的货。</p><p>排在带子最前头的那件不满足，它就停在进口，后面的货不管是什么都过不去。所以只要有一种货满了，别的货也一起断。</p><p>做法：带上每种货都给一个格子，并保证都有去处。容易堆积的货单独走一条带，或者在进站前用<a href="../belts/#splitter-filter">四向分流器过滤</a>分出去。</p><p>星际物流站另外会收翘曲器，只要翘曲器那一格还没满。</p></article>
+<article><div class="q"><h3 id="exchanger-idle">能量枢纽为什么不充电也不放电？</h3></div><p>刚建好的枢纽是待机，要在面板里选「充电」或「放电」，等几秒才开始。</p><figure class="t-list"><figcaption>选了还不动，按模式查：</figcaption><ul class="kvl tx"><li><span class="nm">充电</span><span class="vs"><span class="kv"><small>不动的原因</small><b>电网没有多余的电</b></span></span></li><li><span class="nm">充电</span><span class="vs"><span class="kv"><small>不动的原因</small><b>没有空蓄电器进来</b></span></span></li><li><span class="nm">充电</span><span class="vs"><span class="kv"><small>不动的原因</small><b>充满的没人取走，攒到 20 个</b></span></span></li><li><span class="nm">放电</span><span class="vs"><span class="kv"><small>不动的原因</small><b>没有蓄电器（满）进来</b></span></span></li><li><span class="nm">放电</span><span class="vs"><span class="kv"><small>不动的原因</small><b>放空的没人取走，攒到 20 个</b></span></span></li><li><span class="nm">放电</span><span class="vs"><span class="kv"><small>不动的原因</small><b>电网里没有东西在用电</b></span></span></li></ul></figure><p>充电只吃富余的电，同一电网里的蓄电器还排在它前面。</p><p>带子接进来的方向是进货，接出去的是出货。长期运转要两样都接：一条送进去，一条把换下来的运走。</p></article>
+<article><div class="q"><h3 id="bp-grey">蓝图为什么是灰的？</h3></div><p>建造栏里的蓝图按钮是灰的：还没研究「批量建造」。</p><p>蓝图里的建筑或地基太多，超过「批量建造」的上限，整张标红贴不了。批量建造升级会放宽：5 级起不限建筑数，6 级连地基数也不限。</p><p>气态巨星上用不了蓝图。</p><p>单个建筑标红：和别的东西撞了；研究站、储物仓叠得太高（要升「垂直建造」）；没研究「超级磁场发生器」时带子太陡；采矿机范围内没矿或混了两种矿。</p><p>游戏不查蓝图里的建筑解没解锁。<a href="../blueprint-code/#bp-without-items">缺少的建筑会先放成虚影</a>。</p></article>
+<article><div class="q"><h3 id="construction-drones">建设无人机为什么建得慢？</h3></div><p>同时飞几架看「通讯控制」科技，飞多快看「无人机引擎」科技。</p><p>无人机飞行要耗机甲核心的能量，能量不够就慢，用完就停。</p><p>机甲在飞行时（速度超过 20 m/s）不派新的无人机；离开这颗星球，修理和返航的无人机直接收回，已经派去建造的照样飞过去建完。</p></article>
+<article><div class="q"><h3 id="launch-not-firing">弹射器、发射井为什么不发射？</h3><span class="dim">5° ~ 60°</span></div><p>电磁轨道弹射器：没选轨道、没有太阳帆、电不够、面板上的「目标仰角」不在 5°~60° 之间（显示「俯仰限制」），或者路线被别的行星挡住。</p><p>垂直发射井：戴森球上没有还缺结构的节点或框架时，显示「待机 无需求」。只剩壳面没铺时也不打，壳面要的是太阳帆。</p></article>
+<article><div class="q"><h3 id="turret-not-firing">炮塔有弹药，为什么不开火？</h3></div><figure class="t-list"><figcaption>先看敌人它打不打得着，按下面几项查：</figcaption><ul class="kvl tx"><li><span class="nm">打哪里</span><span class="vs"><span class="kv"><small>怎样就打不着</small><b>磁化电浆炮只打高空和太空；高斯机枪塔、高频激光塔、聚爆加农炮、近程电浆塔只打地面和低空</b></span></span></li><li><span class="nm">中继站</span><span class="vs"><span class="kv"><small>怎样就打不着</small><b>飞在高空时，只有导弹防御塔和磁化电浆炮能打，默认关着，要打开「高空」</b></span></span></li><li><span class="nm">太近</span><span class="vs"><span class="kv"><small>怎样就打不着</small><b>聚爆加农炮 12 米内、近程电浆塔 8 米内打不到</b></span></span></li><li><span class="nm">目标开关</span><span class="vs"><span class="kv"><small>怎样就打不着</small><b>面板里「地面」「低空」「太空」有的被关掉了</b></span></span></li><li><span class="nm">供电</span><span class="vs"><span class="kv"><small>怎样就打不着</small><b>供电率不到 10%，面板显示「电力不足」</b></span></span></li></ul></figure><p>以上都没问题、面板显示「索敌中」，就只是没有打得着的敌人。各塔的射程见<a href="../dark-fog/#turrets">各种炮塔打什么</a>。</p></article>
+<article><div class="q"><h3 id="shield-weak">行星护盾为什么充不上、盖不全？</h3></div><figure class="t-list"><figcaption>看到哪种情况，对着查：</figcaption><ul class="kvl tx quiet"><li><span class="nm">护盾不涨</span><span class="vs"><span class="kv"><small>原因和办法</small><b>发生器接的那张电网没有多余的电。别的电网多出来的用不上</b></span></span></li><li><span class="nm">刚建好没反应</span><span class="vs"><span class="kv"><small>原因和办法</small><b>发生器要先给自己充能。面板上的「支撑力」要过一会儿才涨到 100%</b></span></span></li><li><span class="nm">只盖住一块</span><span class="vs"><span class="kv"><small>原因和办法</small><b>一台只管一片地方，要分开多放几台，两台至少隔 36 米，一颗星球最多 80 台</b></span></span></li><li><span class="nm">快满时涨得慢</span><span class="vs"><span class="kv"><small>原因和办法</small><b>正常，充到三分之二以上会越来越慢</b></span></span></li><li><span class="nm">刚被打穿</span><span class="vs"><span class="kv"><small>原因和办法</small><b>等 6 秒才开始回</b></span></span></li></ul></figure><p>护盾只用电网里富余的电回充。发电刚好够用时，它一点也涨不了，要多建发电设施。</p><p>面板上的「全球填充度」点一下能换成「防御覆盖度」，看星球有多少面积已经盖住。</p></article>
+</section>
+<nav class="pager" aria-label="分组"><a class="prev" rel="prev" href="../basics/"><small>上一组</small><span>新手常问</span></a><a class="top" href="#top">回到顶部</a><a class="next" rel="next" href="../upgrades/"><small>下一组</small><span>科技和升级</span></a></nav>
+<section id="ask" class="ask"><h2>没找到你的问题？</h2><p>写下来发给我们，查清楚后补进这一页。</p><details><summary>提个问题</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先写一下你的问题&quot;,&quot;sending&quot;:&quot;发送中…&quot;,&quot;sent&quot;:&quot;已收到，谢谢！&quot;,&quot;failed&quot;:&quot;没发出去，请稍后再试&quot;,&quot;lang&quot;:&quot;zh&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分馏塔怎么摆最省地方？" aria-label="提个问题"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只发你写的这段字，不带别的信息。</p></form></details></section>
+</main>
+</div>
+<footer class="shell"><nav class="links"><a href="../../calc/">量产计算器</a><a href="../../">蓝图生成器</a><a href="../../viewer/">蓝图预览器</a><a href="../../seed/">种子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../zh-hant/tips/why-stopped/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a><a href="../../en/tips/why-stopped/" hreflang="en" lang="en">English</a></nav></footer>
+<script id="tip-index" type="application/json">{"groups":[["new-game","开新档",[["seed-resource-multiplier","资源倍率改了什么？"],["df-beginner","新手黑雾怎么设？"],["seed-home","出生星系里有什么？"],["df-settings","黑雾设置各项是什么意思？"],["df-quiet-start","想保留黑雾，怎么让出生星系开局没有巢穴？"],["df-home-odds","初始占领调到 50%，出生星系有多大机会出现巢穴？"],["df-spread","初始占领 100%，为什么还有空星系？黑雾多久会传过去？"],["df-hardest","黑雾调哪项最难？"],["star-count","开新档选 32 颗还是 64 颗恒星？"],["cluster-address","星区地址每段是什么？怎么让朋友开同一张图？"],["sandbox-mode","沙盒模式能做什么？开了还能关吗？"],["env-hazards","「环境危害」开了会怎样？"],["vege-destruction","「植被破坏」管什么？"],["settings-after-start","没开黑雾的存档，能中途打开吗？还有哪些设置能改？"],["start-inventory","开局身上有什么？飞行舱拆了得什么？"],["hints-off","目标提示和顾问喊话，怎么关、怎么开回来？"],["birth-rocks","敲石头能获得什么？"],["birth-trees","出生星球上砍树能得到什么？"],["solid-vs-orbital-ice","星图上有可燃冰，为什么找不到矿脉？"],["seed-monopole","单极磁石在哪？"],["seed-special-stars","O 型星、黑洞一般多远？"],["seed-rare-stars","哪类恒星珍奇多？"],["home-only-finish","不出母星系、不采珍奇，怎么做白糖通关？"],["beginner-seed","和普通通关比，八种珍奇分别能省掉哪些步骤？"]],"../../icons/mono-mag-ore.png"],["basics","新手常问",[["early-power","前期发电用什么？"],["panel-keys","打开背包、星图、科技树各按什么键？"],["build-red","建筑为什么是红的，放不下？"],["sorter-stuck","分拣器为什么不拿东西？"],["upgrade-in-place","建筑能直接升级吗？"],["foundation","地基有什么用？"],["screenshot-hide-ui","怎么把界面藏起来、截图？"],["inventory-full","背包满了怎么办？"],["inventory-clicks","背包和储物仓之间，怎么一次搬很多东西？"],["quick-take-put","不打开面板，能直接从机器里拿货、塞料吗？"],["dismantle-items","拆掉的东西去哪了？"],["discard-items","不要的东西怎么扔掉？扔了还能捡回来吗？"],["hand-mining-speed","手动挖矿有多快？能升级变快吗？"],["handcraft-speed","手搓速度怎么提升，最快到多少？"],["cannot-handcraft","哪些东西不能手搓？"],["mecha-fuel","机甲烧什么燃料最好？"],["fuel-empty","燃料烧光了，机甲会怎么样？"],["walk-energy","走路也耗核心能量吗？"],["mecha-hp-recover","机甲受伤了怎么回血？"],["darkfog-defense","黑雾打来了先怎么防？"],["mecha-destroyed","机甲被打坏了怎么办？"],["station-slot-modes","供应、需求、仓储是什么意思？"],["fly-to-planet","怎么飞到别的星球？"],["interstellar-flight","机甲怎么去别的星系？"],["mecha-warp-energy","驱动引擎升级后，为什么开不了曲速？"],["sorter-disconnect-on-load","读档后分拣器显示红色断开，怎么查是哪一头断了？"],["delivery-package-stack","物流清单一格能放多少个？"],["mecha-upgrades","机甲升级后能跑多快、存多少能量？"],["mecha-replace-fuel","机甲提前换燃料，没烧完的能量去哪了？"],["foundation-sand","铺地基、填黑雾基地的坑要多少沙土？"]],"../../icons/wind-turbine.png"],["why-stopped","为什么不工作",[["factory-status","工厂为什么停了？"],["miner-stopped","采矿机、抽水站为什么停了？"],["power-signs","建筑头顶的缺电图标，三种分别是什么意思？"],["top-warnings","屏幕上方的警报图标是哪来的？怎么加、怎么关？"],["lab-idle","研究站为什么不动？"],["input-buffer","工厂进料口会囤多少原料？"],["fractionator-stopped","分馏塔为什么不出重氢？"],["drone-delivery","物流运输机为什么不送货？"],["ship-not-leaving","运输船为什么不起飞？"],["dispenser-idle","物流配送器为什么不动？"],["station-mixed-belt","几种货混在一条带上送进物流站，为什么整条带都停了？"],["exchanger-idle","能量枢纽为什么不充电也不放电？"],["bp-grey","蓝图为什么是灰的？"],["construction-drones","建设无人机为什么建得慢？"],["launch-not-firing","弹射器、发射井为什么不发射？"],["turret-not-firing","炮塔有弹药，为什么不开火？"],["shield-weak","行星护盾为什么充不上、盖不全？"]],"../../icons/monitor.png"],["upgrades","科技和升级",[["upgrades-first","新手先点哪几个升级？"],["upgrades-mecha","机甲和建造的升级管什么？"],["inventory-size","背包有几格？「机舱容量」每级加几格？"],["upgrades-factory","生产和物流的升级管什么？"],["tech-implicit-prereq","升级科技上一级研究完了，下一级为什么还是点不了？"],["research-queue","研究队列最多能排几项？"],["tech-gift-items","研究完科技会直接送东西吗？送哪些？"],["research-switch","科技研究到一半换别的，进度会丢吗？"],["mecha-research","机甲自己研究科技时，材料从哪扣、多快、耗多少能量？"],["cosmic-exploration","宇宙探索各级能看到什么？"],["yellow-before-stations","还没解锁星际物流站，做黄糖的钛怎么运回来？"],["early-rare-warp","还没做出绿糖，怎么从别的星系运回硫酸和有机晶体？"],["swarm-finish","只发太阳帆，不造火箭，怎么通关？"],["mecha-shield-full-energy","机甲护盾完全充满需要多少能量？"],["infinite-upgrade-gain","哪些升级能一直升下去，每级加多少？"],["infinite-tech-matrix-cost","无限级的升级科技，越往后要多少宇宙矩阵？"],["tech-buyout-cost","用元数据买一项科技要花多少？研究了一半再买会便宜吗？"]],"../../icons/lab.png"],["power","供电",[["power-range","电力感应塔、配电站供多远？"],["wireless-power-use","无线输电塔怎么用？能给工厂供电吗？"],["substation-charge","卫星配电站能给机甲充电吗？"],["generator-output","各种发电建筑发多少电？"],["geothermal-placement","地热发电站能放哪？放哪发电最多？"],["building-power","各种工厂耗多少电？"],["idle-power","工厂停着不干活，还耗电吗？"],["power-stats","怎么看整颗星球电够不够、谁最耗电？"],["low-power-speed","电不够的时候，工厂会慢多少？"],["thermal-power","好燃料能多发电吗？"],["thermal-fuel-chain","火电厂串联喂燃料，为什么前面有煤，后面却拿不到？"],["fuel-burns-with-surplus","风、光的电够用时，火电还烧燃料吗？"],["power-priority","电有富余时先充谁？电不够时谁先顶上？"],["fuel-values","各种燃料一个能发多少电？"],["fuel-rod-time","一根燃料棒能烧多久？"],["wind-spacing","风机最近能挨多近？"],["wind-turbine-on-water","风力涡轮机要研究什么才能建在水上？"],["generators-as-poles","发电建筑能当电线杆用吗？"],["luminosity","光度和光能利用率有什么区别？"],["polar-solar","太阳能板铺在两极，能一直发电吗？"],["accumulator-dismantle","拆掉没充满的蓄电器，里面的电还在吗？"],["energy-exchanger","能量枢纽一台能放多少电？"],["artificial-star-fuel","人造恒星用电少时省燃料吗？"],["fractionator-power","分馏塔为什么会比标的 0.72 MW 更耗电？"]],"../../icons/tesla-coil.png"],["belts","传送带、分拣器和集装",[["belt-pickup","怎么把传送带上的东西拿进背包？能一直拿吗？"],["belt-build-keys","铺传送带的时候能按哪些键？"],["belt-over-buildings","传送带能从建筑头顶过吗？"],["belt-same-direction","首尾相接的带子会自动连上吗？"],["belt-reverse","传送带方向铺反了，要拆掉重铺吗？"],["belt-tag-icon","传送带上的图标和数字是怎么标上去的？"],["belt-mixed-junk","传送带上混进了别的货，怎么清掉？"],["belt-throughput","一条传送带最多能运多少？"],["belt-mixed-speed","高级和低级传送带能接在一起吗？按哪级算？"],["sorter-length","分拣器越长越慢吗？"],["sorter-build-tip","放分拣器时旁边弹出的框是什么意思？"],["sorter-power","很长的分拣器为什么有时没电？"],["belt-port-height","接物流站的传送带能抬多高？"],["station-belt-pick","从物流站往外拉传送带时，旁边那几个图标是干什么的？"],["splitter-even","四向分流器每个口分到的一样多吗？"],["splitter-filter","四向分流器的过滤怎么用？"],["traffic-monitor","怎么测一条产线每分钟能送出多少成品？"],["monitor-alarm","流速监测器怎么分清是缺料还是堵住了？"],["belt-power","传送带、分拣器和分流器要耗电吗？"],["piler","集装机能叠到 4 层吗？"],["piler-split","叠好的货怎么拆回一层？"],["pile-sorter-stack","集装分拣器往带上能叠几层？"],["pile-sorter-speed","集装分拣器每分钟送多少？"],["pile-sorter-as-piler","一根集装分拣器能当集装机用吗？"],["belt-max-height","传送带最高能抬到第几层？"],["belt-max-slope","传送带最陡能多陡？怎样才能竖直往上走？"]],"../../icons/belt-1.png"],["recipes","配方和产量",[["recipe-rate","怎么算一台机器每分钟出多少？"],["how-many-machines","知道每分钟要生产多少，怎么算需要几台设备？"],["machine-tiers","所有设备制造速度如何计算？"],["miner-rate","采矿机每分钟采多少？"],["pump-rate","一座抽水站每分钟抽多少？"],["collector-rate","一台轨道采集器每分钟能采多少？"],["research-faster","怎么让研究快一点？"],["matrix-labs","一台研究站每分钟出几个矩阵？"],["ore-depleted","矿挖光了怎么办？"],["purple-no-rare","做紫糖时，刺笋结晶和分形硅石各能省掉哪一步？"],["warper-recipe-choice","翘曲器用引力透镜做，还是用引力矩阵做？"],["two-output-recipes","哪些配方一次出两样东西？一样堆满了会怎样？"],["hydrogen-sources","缺氢去哪弄？"],["reform-refining-hydrogen","精炼油不够，氢却堵满了，怎么用重整精炼处理余氢？"],["xray-cracking","X射线裂解有什么用？为什么接好了不开工？"],["graphene-hydrogen-sink","用可燃冰做石墨烯，副产氢总堵线，送到哪儿用得快？"],["fractionator","一座分馏塔能出多少重氢？"],["deuterium-cost","做重氢，分馏塔和微型粒子对撞机哪个更省氢、更省电？"],["deuterium-orbit","有了轨道采集器，还值得自己分馏重氢吗？"],["oil-rate-over-time","油井一直抽，多久产量减半？停抽会恢复吗？"],["vein-utilization-scope","「矿物利用」让哪些采集建筑变快？"],["matrix-total-to-finish","通关一共要多少个矩阵？"],["vein-utilization-zero","「矿物利用」升到多少级，采矿才完全不扣储量？"]],"../../icons/assembler-1.png"],["scale-up","配平和量产",[["scale-steps","怎么从手搓走到量产？"],["balance","配平是什么，怎么算？"],["stats-panel","分析面板怎么看哪种料不够？"],["find-producers","某样东西是哪颗星球在产、在用，怎么查？"],["dashboard","仪表盘怎么打开，图表怎么加上去？"],["storage-cap","怎么让储物仓只存一点，别把原料全吞进去？"],["build-faster","怎么建得更快？"],["copy-recipe","很多台机器要设同一个配方，得一台台点开选吗？"],["copy-factory","做好的一条产线，怎么整块复制到别处？"],["bulk-upgrade","一大片低级设备，怎么直接升到最高级？"],["bulk-dismantle","怎么一次拆掉一大片？"],["drone-upgrades","建设无人机升级后有多少、多快？"],["fps-ups","屏幕上一绿一蓝两个数是什么意思？"],["perf-panel","工厂做大后卡了，怎么查是什么在拖？"],["thread-count","设置里的「逻辑帧线程数量」要改吗？"],["sim-speed","能让游戏加速，少等一会儿吗？"]],"../../icons/gear-wheel.png"],["buildings","建筑、碰撞和纬度",[["lab-stack","研究站能叠几层？"],["storage-stack","储物仓、储液罐最多能叠几层？"],["upgraded-same-size","高级设备比基础款大吗？"],["latitude","为什么换个纬度就撞？"],["grid-meters","星球上的一格是多少米？"],["building-spacing","建筑之间最紧能挨多近？"],["miner-range","采矿机和大型采矿机能圈多大范围？"],["miner-angle","采矿机怎么转小角度，多盖几条矿脉？"],["water-pump-place","抽水站要怎么放？哪些海能抽？"],["gas-giant-build","气态巨星上能建什么？"],["build-range","离机甲多远就放不下建筑了？"],["drag-build","怎么一次拖出一整排建筑？"],["trees-rocks-blocking","树和石头挡着，要先砍掉才能盖吗？"],["vein-blocks-building","熔炉、制造台压到矿脉上放不下，怎么办？"],["foundation-toolbar","地基工具栏上的那些按钮都是干什么的？"],["foundation-remove","铺错的地基怎么铲掉？"],["beltless-repaste","无带流贴下去没连上怎么办？"],["paste-collision","贴蓝图时游戏怎么判断撞没撞？"],["collider-sizes","各种建筑的碰撞框到底多大？"]],"../../icons/terrain-tool.png"],["spray","增产剂",[["proliferator","增产剂要怎么喷才有效？"],["spray-choose","加速还是增产，怎么选？"],["spray-usage","一个增产剂能喷几个？整条产线每分钟要用多少？"],["spray-effects","加速和增产各加多少？"],["spray-materials","三级增产剂各要什么材料？"],["spray-mode-switch","喷了增产剂，工厂是加速还是增产？在哪切换？"],["spray-speed-only","哪些配方只能加速？"],["sprayer-window","喷涂机窗口上的每个数是什么意思？"],["sprayer-idle","喷涂机一直显示「待机」，是坏了吗？"],["sprayer-low-power","喷涂机里有增产剂，为什么带上的货还是会漏喷？"],["spray-coater-speed","一台喷涂机跟得上满叠的极速传送带吗？"],["spray-hand-fill","没接增产剂传送带，能手动往喷涂机里放吗？"],["spray-change-tier","换了高级增产剂，为什么喷出来的还是低级的？"],["spray-coater-stack","喷涂机能叠起来吗？"],["spray-extra-progress","增产多出来的那一份什么时候出？"],["spray-recoat","喷过的还会再喷吗？"],["spray-mixed-input","喷过和没喷的同种原料混进工厂，增产效果怎么算？"],["spray-storage-mix","喷过的货放进储物仓、物流站，拿出来还算喷过吗？"],["spray-fraction-loop","分馏塔流出来的氢，要重新喷增产剂吗？"],["spray-fuel","燃料喷增产剂有用吗？"],["research-spray","研究时喷矩阵有用吗？"],["warper-spray","翘曲器要喷增产剂吗？"],["handcraft-proliferator","手搓时用了喷过的原料，增产剂效果怎么算？"],["spray-built-items","给建筑、战斗无人机喷增产剂有用吗？"],["exchanger-proliferator","蓄电器喷增产剂后，能量枢纽充放电快多少？"]],"../../icons/accelerator-3.png"],["stations","物流站和仓储",[["station-no-sorters","物流站有货，为什么传送带不出货？需要分拣器吗？"],["station-panel","物流站面板下半部分的每个滑条和开关是什么意思？"],["station-slot-numbers","物流站格子里的「在途」和上限滑条是什么意思？货怎么拿回背包？"],["station-supply","「供应」格为什么没人送货？"],["interstellar-transport","怎么把货运到别的星球？"],["ship-min-load","没装满一船能发吗？"],["station-storage","物流站每格能存多少？"],["station-power","物流站为什么这么耗电？"],["station-fleet","物流站能放几架运输机、几艘船？"],["station-dismantle-inflight","拆物流站时，路上的运输机和运输船会怎样？"],["ship-darkfog","黑雾会打掉飞在路上的运输船吗？"],["transport-speed","运输机、运输船运多少、飞多快？"],["control-panel","物流控制面板怎么开？"],["stack-sizes","一格能放多少个？"],["storage-capacity","储物仓和储液罐各能装多少？"],["storage-stack-order","储物仓叠起来，货先进哪层、先从哪层拿？"],["storage-limit-delivery","储物仓设了储存上限，为什么配送器回收的货还能放进去？"],["storage-slot-filter","怎么让储物仓的某一格只放一种东西？"],["tank-output","储液罐往带上出货多快？"],["tank-and-distributor","储液罐、物流配送器怎么接？"],["distributor-mecha-refill","怎么让配送器自动给机甲补货？"],["distributor-transfer","怎么用配送器把货从一个储物仓运到另一个？"],["dispenser-range","物流配送器能送多远？"],["interstellar-warp","去别的星系还要什么？"],["ship-warpers","运输船一趟用几个翘曲器？"],["warp-distance","多远才开曲速？"],["station-warper-refill","星际物流站设成「仓储」的翘曲器，为什么数量还会减少？"],["holo-beacon","全息信标怎么用？怎么给工厂做标记？"],["beacon-monitor","怎么让全息信标在产线断货时变色？"],["station-output-stack","物流站往带上出货能叠几层？"],["station-same-item","进货和副产能共用一座站吗？"],["dedicated-route","怎么让两座星际站只互相送货？四种配对怎么选？"],["station-distance","两座物流站最近能挨多近？"],["carrier-engine-drones","「运输船引擎」每升一级，物流运输机快多少？"],["ship-dispatch","运输船多久派一艘？"],["drone-supplier-order","好几座站供应同一样东西，运输机先从哪座拿？"],["drone-backhaul","运输机来回会顺路带货吗？"]],"../../icons/interstellar-logistic-station.png"],["stars-planets","恒星和行星",[["where-silicon-titanium-oil","缺硅、缺钛、缺原油，该去哪种星球找？"],["planet-liquids","水和硫酸去哪种星球抽？"],["rare-vein-planets","金伯利、光栅石这些珍奇矿在哪种星球？"],["veins-under-sea","海底下的矿和原油能采吗？"],["wind-by-planet","哪些星球风大？"],["solar-by-planet","光能利用率最高多少？"],["planet-info","星球信息面板上的每个数是什么意思？"],["planet-globe","左下角的纬度、冬季半球和秒数是什么意思？"],["planet-rotation","「潮汐锁定」「横躺自转」是什么？"],["day-length","星球一天多长？"],["constructible-area","哪种星球能直接铺工厂的地方最多？"],["offline-planets","离开星球后，那里的工厂还在生产吗？"],["star-info","恒星信息面板上的光谱、光度这些是什么意思？"],["starmap-other-planets","星图里双击别的恒星，为什么看不到它的行星？"],["rename-astro","怎么给星球、恒星改名？"],["distance-units","1 AU、1 光年有多远？"],["vein-highlight","怎么在星球上一眼找到某一种矿？"],["detail-display","右下角「详情显示」里的几个开关各管什么？"],["planet-zones","离恒星远近决定什么？"],["planet-count","一个星系有几颗行星？"],["star-types","恒星有哪几种？"],["deuterium-gas-giant","哪颗气态巨星重氢多？"],["gas-giant-collectors","一颗气态巨星放几台采集器？"],["star-luminosity","哪种恒星光度最高？"],["dyson-orbit","戴森球能造多大？"]],"../../icons/orbital-collector.png"],["dark-fog","黑雾和战斗",[["defense-plan","怎么搭一套防御？"],["df-turret-range","黑雾基地的炮塔打多远？"],["turrets","各种炮塔打什么？"],["df-turret-priority","炮塔窗口里的地面、低空、高空、太空按钮怎么设？"],["turret-ammo","炮塔怎么上弹药？"],["defense-support","干扰塔、信号塔、护盾有什么用？"],["planet-shield-upgrade","「行星护盾」科技升级后有什么变化？"],["auto-reconstruct","被黑雾打掉的建筑，怎样才会自己重建？"],["building-repair","建筑被打伤了，血会自己回吗？"],["df-battle-base-window","战场分析基站窗口里的开关和滑条管什么？"],["destroyed-items","建筑被黑雾打掉了，里面的东西能剩多少？"],["df-threat","威胁度怎么涨？"],["df-monitor-panel","左上角的黑雾威胁条，每一行是什么意思？"],["df-base-regrow","打掉的黑雾地面基地，怎样才不会长回来？"],["df-truce","怎么让黑雾休战？"],["df-communicator","黑雾通讯器在哪？"],["df-communicator-use","黑雾通讯器能做什么？"],["df-level","黑雾等级怎么涨？"],["df-unit-hp","黑雾地面单位和建筑有多少血？"],["mecha-shield-block","机甲能量护盾能挡多少伤害？"],["turret-supernova","炮塔的「超新星」模式能持续多久，结束后会怎样？"],["ammo-damage","各种弹药伤害多少？"],["mecha-fleets","机甲能带几队战斗机？每队几个位？"],["df-drone-types","五种战斗机有什么区别？"],["df-fleet-launch","战斗无人机怎么手动放出去、收回来？"],["df-drops","黑雾材料几级开始掉？"],["df-drop-lifetime","黑雾掉的东西多久消失？"],["df-more-drops","怎么让黑雾多掉东西？"],["df-relay-beacon","能让黑雾基地建在我指定的地方吗？"],["df-core-element","核心素为什么一直不掉？"],["df-hidden-tech","黑雾科技怎么才显示？"],["df-unlocks","黑雾科技解锁什么？"],["df-manual-research","黑雾科技要多少黑雾矩阵，怎么研究？"],["df-recipes","黑雾建筑要什么材料？"],["df-materials-use","黑雾材料有什么用？"],["dark-fog-lens","黑雾引力透镜有什么用？"],["df-tinder","火种有攻击力吗？"]],"../../icons/turret-gauss.png"],["dyson","戴森球",[["dyson-first-shell","第一次造戴森壳，先做什么后做什么？"],["dyson-panel","戴森球面板上的每个数是什么意思？"],["dyson-hide","戴森球、戴森云太挡视线，能藏起来吗？"],["sail-life","太阳帆为什么会消失？"],["launch-rate","弹射器、发射井每分钟打多少？"],["ejector-auto-orbit","弹射器打不到当前轨道时，能自动换轨道吗？"],["swarm-orbit-delete","戴森云的轨道怎么加、怎么删？"],["silo-placement","垂直发射井要对着恒星放吗？"],["sail-absorb-rate","太阳帆为什么半天不往壳面上贴？"],["rockets-per-node","一个节点、一段框架要几枚火箭？"],["sails-per-shell","铺满一层戴森壳要多少张太阳帆？"],["dyson-power-per-part","一张太阳帆、一枚火箭、一格壳面各发多少电？"],["node-latitude","节点为什么放不到高纬度？"],["dyson-layer-limit","一个戴森球最多能建几层壳、几条戴森云轨道？"],["ray-receiver","射线接收站出多少光子？"],["ray-receiver-panel","射线接收站窗口上的每一项是什么意思？"],["dyson-power-other-star","一个星系的戴森球，能给别的星系供电吗？"],["photon-slow","临界光子为什么出得慢？"],["ray-receiver-eta","射线接收站效率多少？射线传输效率要升几级？"],["home-star-white","附近没有 O 型星，留在母星系做白糖，慢在哪一步？"],["receiver-full-lens","临界光子堆满了，引力透镜为什么还在消耗？"],["shell-remove-sails","拆掉一块铺满的戴森球壳面，能收回多少太阳帆？"],["node-remove-rockets","拆掉节点或框架，火箭能收回吗？"],["dyson-lag","造了戴森球为什么卡？"]],"../../icons/dyson-sphere-component.png"],["achievements","元数据和成就",[["ach-lost","什么情况下整个存档拿不到成就？"],["ach-metadata","用了元数据还能拿成就吗？"],["df-achievements","调攻击性会影响成就吗？"],["ach-same-save","为什么成就进度读档就没了？"],["ach-progress","成就做到多少了在哪看？有没有隐藏成就？"],["ach-files","换电脑或重装游戏，成就和元数据还在吗？"],["metadata","元数据怎么得？"],["metadata-panel","元数据面板上的每个数是什么意思？明明有元数据，为什么提取不了？"],["metadata-extract","白色的元数据除了提取宇宙矩阵，还能换什么？"],["metadata-spend-reload","元数据花掉了，读旧档能退回来吗？"],["metadata-multiplier","元数据倍率怎么算？"],["ach-dozen-veins","「一打矿物」去哪找密集的矿堆，怎么用一台采矿机圈住 12 个矿点？"],["ach-wind","「没有煤？放心，有风力涡轮机」要几台？"],["ach-solar","「太阳能板，真香！」怎么铺能少用板子？"],["ach-exchanger","「南水北调，西电东输」要几台能量枢纽？"],["ach-battery","「以备不时之需」要几个蓄电器？"],["ach-stack-seven","「叠叠乐」要叠几层？"],["ach-deuterium-rate","「重氢转转转」要多少座分馏塔？"],["ach-forge","「合成器要起火了」手动合成怎么到 400%？"],["ach-difficulty","哪些成就要 1.0 难度？"],["ach-at-finish","哪些成就只在通关那一刻判？"],["ach-rare-after-finish","「外星矿物保护法」和「宇宙珍奇，收集完毕！」怎么在同一局拿？"],["ach-reform-sequence","「环境保护大师」「精卫填海」「死星计划」怎么安排顺序才不白铺？"],["ach-timed","限时成就怎么计时？"],["ach-tricks","几个冷门成就怎么拿？"],["ach-gas-fuel","「绝处逢生」怎么拿？"]],"../../icons/u-matrix.png"],["blueprint-code","蓝图导入和使用",[["bp-library-import","网页上的蓝图代码怎么导入游戏？为什么按 Ctrl+V 会调出旧蓝图？"],["bp-without-items","身上没有的建筑，蓝图能先贴吗？"],["blueprint-mirror","蓝图能镜像吗？"],["dyson-blueprint","戴森球蓝图在哪贴？"],["bp-locked-recipe","蓝图里用了我还没解锁的配方，贴下去会怎样？"],["bp-force-paste","蓝图只有几处撞了，能先贴其余的吗？"],["bp-panel","蓝图详情面板上的每一项是干什么的？"],["bp-checklist","贴蓝图前，要带的建筑能列成清单吗？"],["bp-station-settings","物流站的设置会跟着蓝图过去吗？"],["bp-files","蓝图存在哪个文件夹？怎么备份？"],["bp-parts","蓝图代码由哪几段组成？"],["bp-checksum","校验码怎么算？"],["bp-binary","二进制数据怎么排？"],["bp-building","一座建筑的记录里存了什么？"]],"../../icons/processor.png"]],"labels":{"count":"{n} 条结果","empty":"没有找到相关问题，试试更短的关键词。"}}</script>
+<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="搜索游戏资料" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
+<dialog id="tip-find" aria-label="搜索游戏资料">
+  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+    <input type="search" id="tip-search" role="combobox" aria-label="搜索游戏资料" placeholder="搜索游戏资料" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
+    <button id="tip-clear" type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <button id="tip-close" type="button" aria-label="取消"><span>esc</span><span>取消</span></button>
+  </div>
+  <div id="tip-list" role="listbox" aria-label="搜索游戏资料" hidden></div>
+  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;选择　 ↵ &nbsp;打开</span></div>
+</dialog>
+<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
+  const get = (id) => document.getElementById(id);
+  const box = get('tip-find');
+  if (!box.showModal) return;
+  const trigger = get('tip-open');
+  const field = get('tip-search');
+  const clear = get('tip-clear');
+  const list = get('tip-list');
+  const count = get('tip-count');
+  const { groups, labels } = JSON.parse(get('tip-index').textContent);
+  const categories = document.querySelectorAll('.chips a');
+  const entries = groups.flatMap(([, group, questions, icon], i) => {
+    const url = categories[i + 1].href;
+    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
+  });
+  let terms = [], current = null;
+
+  function highlight(text, matches = terms) {
+    const span = document.createElement('span');
+    const value = text.toLowerCase();
+    let start = 0;
+    for (let i = 0; i < text.length;) {
+      const term = matches.find((s) => value.startsWith(s, i));
+      if (!term) { i++; continue; }
+      const mark = document.createElement('mark');
+      mark.textContent = text.slice(i, i + term.length);
+      span.append(text.slice(start, i), mark);
+      i += term.length;
+      start = i;
+    }
+    span.append(text.slice(start));
+    return span;
+  }
+
+  function select(link) {
+    if (link === current) return;
+    current?.setAttribute('aria-selected', 'false');
+    current = link;
+    if (current) {
+      current.setAttribute('aria-selected', 'true');
+      field.setAttribute('aria-activedescendant', current.id);
+    } else field.removeAttribute('aria-activedescendant');
+  }
+
+  function render() {
+    const found = find(entries, field.value);
+    terms = found.terms;
+    clear.hidden = !field.value;
+    const links = found.items.map(({ title, group, icon, href }, i) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.id = 'tip-hit-' + i;
+      link.tabIndex = -1;
+      link.setAttribute('role', 'option');
+      link.setAttribute('aria-selected', 'false');
+      const img = document.createElement('img');
+      img.src = icon;
+      img.alt = '';
+      img.width = img.height = 26;
+      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
+      link.append(img, highlight(title), highlight(group, categoryTerms));
+      return link;
+    });
+    list.replaceChildren(...links);
+    list.hidden = !links.length;
+    field.setAttribute('aria-expanded', String(!list.hidden));
+    list.scrollTop = 0;
+    select(list.firstElementChild);
+    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
+  }
+
+  function fit() {
+    const viewport = window.visualViewport;
+    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
+  }
+  function open() {
+    if (box.open) return;
+    field.value = '';
+    render();
+    fit();
+    box.showModal();
+    field.focus({ preventScroll: true });
+    window.visualViewport?.addEventListener('resize', fit);
+  }
+  box.addEventListener('close', () => {
+    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
+  });
+  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
+  get('tip-close').addEventListener('click', () => box.close());
+  clear.addEventListener('click', () => {
+    field.value = '';
+    render();
+    field.focus({ preventScroll: true });
+  });
+  list.addEventListener('pointermove', (e) => {
+    const link = e.target.closest('a');
+    if (link && e.pointerType === 'mouse') select(link);
+  });
+  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
+  list.addEventListener('click', (e) => {
+    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
+  });
+  field.addEventListener('input', render);
+  field.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      box.close();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      current?.click();
+    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
+      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
+    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
+    e.preventDefault();
+    open();
+  });
+  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
+  trigger.addEventListener('click', open);
+  trigger.hidden = false;
+})(function findTips(entries, query) {
+  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  const matches = [];
+  if (terms.length) {
+    for (const item of entries) {
+      const title = item.title.toLowerCase();
+      const group = item.group.toLowerCase();
+      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
+      const score = terms.filter((term) => title.includes(term)).length;
+      matches.push({ item, score });
+    }
+    matches.sort((a, b) => b.score - a.score);
+  }
+  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
+});</script>
+</body>
+</html>

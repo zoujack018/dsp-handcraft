@@ -30,7 +30,7 @@
   // 点了另一个工具：那一格下面的载入线开始长，新页面出来前一直在；万一没换成页，15 秒后拿掉
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('#nx-tabs .nx-tab[href]');
-    if (!a || a.classList.contains('on') || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!a || a.target || e.defaultPrevented || a.classList.contains('on') || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     a.classList.add('going');
     setTimeout(function () { a.classList.remove('going'); }, 15000);
   });

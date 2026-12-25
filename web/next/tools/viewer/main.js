@@ -3,12 +3,14 @@
 // 用户 12/25：看单层时图下面的楼层叠图、「用电分布」那张卡和底栏那一项都删了（没用、做得不好）
 // 解开、算、画的代码（engine.js）贴了蓝图才下；页面没贴蓝图时的样子打包时已经画好（view.js）
 import { wireTopbar } from '../../ui/topbar.js';
+import { picsReady } from '../../ui/icon.js';
 import { html, inner } from '../../ui/html.js';
 import { xmasOn } from '../../ui/season.js';
 import { blueprintScreen, phone } from '../../ui/phone.js';
 import { createViewer } from '../../../src/viewer.js';
 import { starfield, frameSvg, framePad, PHONE_VIEW_PAD, revealDetail, detailCard, cardHeight, dimFloors, gridVars } from '../../ui/canvas.js';
 import { openMenu, closeMenu } from '../../ui/menu.js';
+import { wheelArea, inRect } from '../../ui/wheel.js';
 import { outBlock, infoList, statsOf, barOf, hotOf, rawList, techList, techHead, checkHead, checksOf, msg, EMPTY, linesList } from './parts.js';
 import { FAMILY, FAMILY_OF, TUNES, tunePick, tidy, sprayText, SPRAY_NOTE, sprayOf, pileOf } from './tiers.js';
 import { buildingButtons, directions, nearest, corners } from './keyboard.js';
@@ -50,6 +52,13 @@ const PH = blueprintScreen();
 const PAD_PHONE = { view: PHONE_VIEW_PAD, open: { ...PHONE_VIEW_PAD, b: 250 } };
 let sheet = null, mounted = null, mobile = phone(); // mounted：大图才有，big.js 的 mountSheet（整张看、放大逐块画）
 let buttons = new Map(), cursor = null, returnView = null, zoom = 100;
+// 鼠标在图上（外框往外多留一点）时滚轮缩放，出了图滚页面（用户 12/25，同生成器的 board.js）；大图铺满时哪里都缩放
+const zooming = wheelArea(cam, (e) => {
+  if (!sheet || !state.data) return false;
+  if (state.big) return true;
+  const r = cam.getBoundingClientRect(), { s, x, y } = where(), b = state.data.model.bounds;
+  return inRect(e.clientX - r.left, e.clientY - r.top, [x, y, x + b.w * s, y + b.h * s]);
+});
 const viewer = createViewer({
   box: cam,
   enabled: () => !!state.data,
@@ -58,7 +67,7 @@ const viewer = createViewer({
   onMachine: (i) => pick({ machine: Number(i) }),
   onClear: () => { if (state.mode === 'pick') show('view'); },
   onZoom: (n) => overlay(n),
-  zoomable: () => true,
+  zoomable: zooming,
   scrollAtFit: true,
   pad: () => phone() ? PAD_PHONE[state.mode === 'view' ? 'view' : 'open'] : framePad(cam, state.data.model.bounds, state.mode, PH.matches),
 });
@@ -103,13 +112,12 @@ function overlay(n) {
   const { s, x, y, at } = where(), m = state.data.model;
   let step = 1;
   while (step * s < 6) step *= 5;
-  let out = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(m.bounds.w, m.bounds.h, s, { label: state.data.size, step })}</g>`;
-  gridVars(canvas, { x, y, U: s, H: m.bounds.h, step });
+  let out = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(m.bounds.w, m.bounds.h, s, { label: state.data.size, step, gaps: state.data.gaps })}</g>`;
+  gridVars(canvas, { x, y, U: s, H: m.bounds.h });
   $('.vw-starbox').style.setProperty('--sx', `${F(mod(x) - 24)}px`);
   $('.vw-starbox').style.setProperty('--sy', `${F(mod(y) - 24)}px`);
   if (cursor && cursor.node === document.activeElement) out += corners(cursor, at([cursor.x, cursor.y]), s);
   over.innerHTML = out;
-  paintXmas();
   if (!PH.matches && state.mode === 'pick' && state.card) lens(at(state.card.at), s);
 }
 
@@ -137,25 +145,12 @@ function lens([sx, sy], s) {
   set('.mag', { transform: `translate(${F(bx - cx * K)} ${F(by - cy * K)}) scale(${F(K)})` });
 }
 
-// 圣诞装饰（ui/xmas.js，过了季节不下）：图纸上的灯和雪在 engine.js 里跟图一起画，这里管画布底下的树和老人——没贴蓝图、整张摆着时才放
-let paintXmas = () => {};
-if (xmasOn()) import('../../ui/xmas.js').then(({ createScene, rectsIn, startLights, snowfall }) => {
-  snowfall(canvas); // 飘雪（用户 12/25：五页都有），同生成器：垫在画布最底下，图和字都在上面
-  const scene = createScene($('.nx-mid'), canvas);
-  let frame = 0;
-  startLights();
-  paintXmas = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      const show = state.mode === 'empty' || (state.mode === 'view' && zoom === 100);
-      // 底下那句提示一整行宽，只避开字
-      const line = document.createRange(), els = [...canvas.querySelectorAll(state.mode === 'empty' ? '[data-slot="msg"] *' : '.nx-frame'), line];
-      line.selectNodeContents(canvas.querySelector('.nx-hint'));
-      scene.place(rectsIn(canvas, els), show);
-    });
-  };
-  new ResizeObserver(() => paintXmas()).observe(canvas);
-  paintXmas();
+// 圣诞装饰（ui/xmas.js，过了季节不下）：左栏「这张蓝图」和「蓝图字符串」中间、右栏底下的空处站几样摆件，每次打开随机挑。图纸上不挂灯
+if (xmasOn()) import('../../ui/xmas.js').then(({ columnSet, buttonSnow, snowfall }) => {
+  snowfall(canvas); // 飘雪（用户 12/25：四页都有），同生成器：垫在画布最底下，图和字都在上面
+  columnSet($('.nx-left'), 0, () => $('.vw-left'), () => $('.vw-left > .nx-fill').nextElementSibling);
+  columnSet($('.nx-right'), 1, () => (rmain.hidden ? side : rmain));
+  buttonSnow($('.nx-left'), 72, '.nx-hot, .nx-paste, [data-act="paste"]');
 });
 
 // ---------- 三种看法：平时、点了建筑（pick）、看楼层（floors） ----------
@@ -164,7 +159,6 @@ function show(mode) {
   if (mode !== 'pick') returnView = null;
   state.mode = mode;
   canvas.dataset.state = mode;
-  paintXmas();
   if (mode !== 'pick') state.card = null;
   renderLayer();
   dimFloors(cam, mode === 'floors' ? state.floor : null); // 看某一层：主图上别的层淡下去（独立评审）
@@ -291,7 +285,6 @@ function empty(m = EMPTY, retry = '') {
   cam.innerHTML = '';
   over.innerHTML = '';
   canvas.dataset.state = state.mode = 'empty';
-  paintXmas();
   renderLayer();
   stars();
   document.body.classList.add('vw-empty');
@@ -308,7 +301,7 @@ async function load(raw, id = nextInput()) {
   if (!E) empty(['正在打开蓝图…']);
   let orig, data;
   try {
-    E ??= await import('./engine.js');
+    [E] = await Promise.all([E ?? import('./engine.js'), picsReady()]);
     if (id !== inputId) return;
     orig = E.originals(text);
     data = E.analyze(text, {});
@@ -351,7 +344,7 @@ function draw(keep) {
   const d = state.data, index = keep ? cursor?.index : null;
   const refocus = keep && cursor && (cursor.node === document.activeElement || returnView);
   if (!keep) returnView = null;
-  cam.innerHTML = `<svg class="nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${fullBox()}"><defs>${d.defs}</defs><g id="vw-body">${d.svg}</g>${d.xmas}</svg>`;
+  cam.innerHTML = `<svg class="nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${fullBox()}"><defs>${d.defs}</defs><g id="vw-body">${d.svg}</g></svg>`;
   sheet = cam.firstElementChild;
   mounted = d.tiled ? E.mountSheet(sheet, d.tiled) : null;
   // 大图整张看时工厂并成了几笔，键盘只走得到物流站（放大逐块画出来的工厂照样点得开）

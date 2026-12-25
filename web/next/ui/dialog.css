@@ -13,7 +13,7 @@
 .nx-dlg-btn:not(.hot):enabled:hover { text-decoration: underline solid var(--ink3) 1px; text-underline-offset: 3px; }
 .nx-dlg-btn.hot { border-color: var(--hot); background: var(--hot); color: var(--hot-ink); }
 [data-theme='dark'] .nx-dlg-btn.hot { border-color: var(--hot-line); }
-.nx-dlg-btn.hot:hover { background: color-mix(in srgb, var(--hot) 92%, var(--ink)); }
+.nx-dlg-btn.hot:hover { background: var(--hot-hover); }
 /* 弹窗里的大数字（这条线很大：1,580 台工厂） */
 .nx-dlg-big { display: flex; align-items: flex-end; gap: 6px; margin: 8px 0 16px; }
 .nx-dlg-big .num { font-size: var(--fs-stat); line-height: 1; color: var(--big); }

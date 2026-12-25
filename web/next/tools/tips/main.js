@@ -153,5 +153,5 @@ if (form) {
   });
 }
 
-// 飘雪（用户 12/25：五页都有）：垫在右边整块最底下，题目和字都在上面
+// 飘雪（用户 12/25：四页都有）：垫在右边整块最底下，题目和字都在上面
 if (xmasOn()) import('../../ui/xmas.js').then(({ snowfall }) => { const m = $('.tp-main'); if (!m) return; m.classList.add('xm-host'); snowfall(m); });

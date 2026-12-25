@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 打包新版前端（web/next/，方案见 docs/frontend.md）。用网址打开（模块脚本在 file:// 下打不开）。
-// 新版是网站默认打开的界面（用户 12/25），页面在网站根目录，脚本和样式在 a/；旧版整套在 old/（tools/old-switch.mjs 放）。引擎（engine/、dsp-engine.wasm）和截图（img/）
+// 新版是网站默认打开的界面（用户 12/25），页面在网站根目录，脚本和样式在 a/；旧版整套在 ov/（tools/old-switch.mjs 放）。引擎（engine/、dsp-engine.wasm）和截图（img/）
 // 放在根目录。12/25 以前新版在 new/ 下面：那里的页面换成跳到根目录同一页的跳转页，new/a/ 里以前的文件留着（发版前开着的页面还要下）。
-// 默认输出 out/next/（不进 git，每次清空重出），之后用 tools/old-switch.mjs 把旧版放进 out/next/old/。
+// 默认输出 out/next/（不进 git，每次清空重出），之后用 tools/old-switch.mjs 把旧版放进 out/next/ov/。
 // - 所有页面的脚本一次打：ESM 拆分，几页共用的代码自动拆成公共文件（a/c-<哈希>.js），用 import() 的用到才下；
 // - 设计系统的样式一个文件（a/ui-<哈希>.css）五个工具共用，每页自己的样式另一个；图标图集跟着样式抄成带哈希的文件；
 // - 每页的 HTML 在这里先画好（顶栏和页面内容都是 web/next/ui 的纯函数），首屏不等脚本；深浅色、换工具的动画那几段内联在 <head>。
@@ -17,6 +17,7 @@ import { loadDsq, loadIcons } from './dsq-data.mjs';
 import { buildEngine, catalogOf, writeEngineFiles } from '../web/engine-build.js';
 import { LANGS, SITE, nextHead } from '../web/site.js';
 import { NEW_ROOT, OLD_ROOT, LEGACY_NEW_ROOT, newUrl } from '../web/next/lib/links.js';
+import { redirectPage } from './old-switch.mjs';
 import { prerender, packFor } from '../web/src/i18n/prerender.js';
 import { MAINTAINED } from '../web/src/i18n/langs.js';
 
@@ -25,7 +26,7 @@ const dev = process.argv.includes('--dev');
 // --site：照网站的样子出（标题照网站的，搜索引擎收：没有 noindex，canonical、hreflang、Markdown 副本指着根目录这一页）；
 // 不给是本地看的（标题带「新版」、noindex）
 const site = process.argv.includes('--site');
-// --out：网站根目录（发布副本）。那里还有旧版（old/）和别的文件：只覆盖新版的页面、往 a/ 里加文件，什么都不删（a/、new/a/ 里以前的文件发版前开着的页面还要下）；
+// --out：网站根目录（发布副本）。那里还有旧版（ov/）和别的文件：只覆盖新版的页面、往 a/ 里加文件，什么都不删（a/、new/a/ 里以前的文件发版前开着的页面还要下）；
 // 不给就是 out/next/，每次清空重出
 const given = process.argv.indexOf('--out');
 const OUT = given > 0 ? path.resolve(process.argv[given + 1]) : path.join(root, 'out/next');
@@ -52,8 +53,8 @@ const langModule = (l) => {
   const sealed = !MAINTAINED.includes(l) && l !== 'zh-hant';
   if (l === 'en') return `import { next, meta, beacon } from './en/index.js';\nexport default { ...next, style: meta.style, beacon };`;
   if (!sealed) return `import { generator, meta, beacon } from './${l}/index.js';\nexport default { ...generator, style: meta.style, beacon };`;
-  return `import { next, meta, beacon } from './${l}/index.js';\nimport { next as enNext, meta as enMeta, beacon as enBeacon } from './en/index.js';\n`
-    + `export default { ...next, style: meta.style, fallback: { ...enNext, style: enMeta.style }, beacon: { ...enBeacon, ...beacon } };`;
+  return `import { next, meta, beacon } from './${l}/index.js';\nimport { next as enNext, meta as enMeta, beacon as enBeacon } from './en/index.js';\nimport { englishBack } from './back.js';\n`
+    + `export default { ...next, style: meta.style, fallback: { ...englishBack(next, enNext), style: enMeta.style }, beacon: { ...enBeacon, ...beacon } };`;
 };
 
 // 图标图集的名字表：计算器原有的 web/calc/calc-icons.js（window.CALC_ICONS = {...}），读出来给 ui/icon.js（NX_ICONS）
@@ -70,7 +71,7 @@ if (given < 0) {
   fs.rmSync(OUT, { recursive: true, force: true });
 } else {
   if (!fs.existsSync(path.join(OUT, 'index.html'))) throw new Error(`${OUT} 里没有 index.html，不像网站的根目录`);
-  // 旧版要先放进 old/（tools/old-switch.mjs --in），再出新版：新版的页面会盖掉根目录的旧版页面
+  // 旧版要先放进 ov/（tools/old-switch.mjs --in），再出新版：新版的页面会盖掉根目录的旧版页面
   if (!fs.existsSync(path.join(OUT, OLD_ROOT.slice(1), 'index.html'))) throw new Error(`${OUT} 里没有 ${OLD_ROOT.slice(1)}/：先跑 tools/old-switch.mjs --in，不然旧版就被盖掉了`);
 }
 fs.mkdirSync(path.join(NEW, 'a'), { recursive: true });
@@ -120,7 +121,7 @@ const js = await esbuild.build({
   ...common,
   entryPoints: Object.fromEntries(PAGES.map((p) => [p.name, `${p.dir}/main.js`])),
   splitting: true, format: 'esm', platform: 'browser', target: ['es2020'], chunkNames: 'c-[hash]', legalComments: 'none',
-  define: { NX_ICONS: JSON.stringify(ICONS) },
+  define: { NX_ICONS: JSON.stringify(ICONS), NX_DSQ: 'false' },
   plugins: [dsqPlugin],
 });
 const css = await esbuild.build({
@@ -142,19 +143,6 @@ const theme = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next
 const xmas = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next/ui/xmas-boot.js'), 'utf8'), { minify: !dev, target: 'es2015' })).code.trim();
 const langBoot = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next/ui/lang-boot.js'), 'utf8'), { minify: !dev, target: 'es2015' })).code.trim();
 const nav = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next/ui/nav-boot.js'), 'utf8'), { minify: !dev, target: 'es2015' })).code.trim();
-/** 以前新版地址上的跳转页：马上去根目录同一页（地址里的 ?s=、# 一起带过去），不跑脚本的照 meta refresh 走；搜索引擎当永久跳转 */
-const redirectPage = (to, htmlLang) => `<!DOCTYPE html>
-<html lang="${htmlLang}">
-<head>
-<meta charset="utf-8">
-<title>dspbp.com</title>
-<link rel="canonical" href="${SITE}${to.slice(1)}">
-<meta http-equiv="refresh" content="0; url=${to}">
-<script>location.replace(${JSON.stringify(to)} + location.search + location.hash);</script>
-</head>
-<body><a href="${to}">${to}</a></body>
-</html>
-`;
 const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1');
 /** 填语言那段的两个空。压缩后引号会变成双引号，两种都认；没填上就别出页面（填不上时每页都当外语藏着，记过语言的还会一直跳回自己） */
 const boot = (l, alt) => {
@@ -210,7 +198,7 @@ for (const p of PAGES) {
     const at = `/${[dir, one.out.replace(/index\.html$/, '')].filter(Boolean).join('/')}`;
     const hop = path.join(LEGACY, dir, one.out);
     fs.mkdirSync(path.dirname(hop), { recursive: true });
-    fs.writeFileSync(hop, redirectPage(newUrl(at), LANGS[l].html));
+    fs.writeFileSync(hop, redirectPage(newUrl(at), LANGS[l].html, SITE + newUrl(at).slice(1)));
     // 第一次打开要下的：页面 + 样式 + 脚本和它直接 import 的（图集另算，用 import() 的不算）。只报中文那页；一个文件夹出好几页的只报头一页和最大的一页
     if (l !== 'zh') return;
     const first = [html, ...[...styles.map((s) => s.file), main.file, ...main.imports.map((u) => path.join(OUT, u))].map((f) => fs.readFileSync(path.resolve(root, f)))];

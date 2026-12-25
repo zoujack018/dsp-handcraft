@@ -2,15 +2,16 @@
 // 转成新图纸的模型（ui/sheet.js 的 sheetModel 那样的）再画（sheetSvg），样子和排好的那张一样。用到才下。
 // 规划器的坐标 y 朝上、原点在 origin，竖排的（rotated）出蓝图时整张顺时针转 90°：这里照转好的位置摆（字照旧正着写）
 import { sliceRoutes, footprint } from '../../../src/drawing.js';
-import { sheetSvg, sheetDefs } from '../../ui/sheet.js';
+import { sheetSvg, sheetDefs, placePorts, cellMost } from '../../ui/sheet.js';
+import { pic } from '../../ui/icon.js';
 
 const F = (v) => +Number(v).toFixed(3);
 const COATER_ROT = { 0: 0, 90: 90, 180: 180, 270: 270 };
 
 /**
- * model：规划器的模型；order 线号顺序（物品编号，同原理图）。返回 { svg, w, h }（svg 是整张图，viewBox 留半格边）
+ * model：规划器的模型；order 线号顺序（物品编号，同原理图）；high 画布多高：小图不撑满，同排好的那张（窄屏不给）。返回 { svg, w, h }（svg 是整张图，viewBox 留半格边）
  */
-export function previewSvg(model, { order = [] } = {}) {
+export function previewSvg(model, { order = [], high = 0 } = {}) {
   const W = model.width, H = model.height, rot = !!model.rotated;
   const ox = model.origin?.x ?? 0, oy = model.origin?.y ?? 0;
   // 规划器坐标 → 图纸坐标（y 朝下）；竖排的再顺时针转 90°
@@ -55,6 +56,13 @@ export function previewSvg(model, { order = [] } = {}) {
     return { kind: 'coater', x, y, rot: COATER_ROT[(dir + (rot ? 90 : 0)) % 360] ?? 0 };
   });
   const m = { routes, items, ends, machines, sorters, devices, stations, power, others: [], floors: sliceRoutes(routes), bounds: { x0: 0, y0: 0, x1: DW, y1: DH, w: DW, h: DH } };
-  const svg = `<svg class="gn-sheet nx-sheet gn-peek" xmlns="http://www.w3.org/2000/svg" viewBox="${F(-0.5)} ${F(-0.5)} ${F(DW + 1)} ${F(DH + 1)}" preserveAspectRatio="xMidYMid meet" aria-label="目前最好的布局图"><defs>${sheetDefs()}</defs>${sheetSvg(m)}</svg>`;
+  // 进出口旁边的物品图标：规划器写了哪条带的头、尾是口（web/src/model.js 的 inPort、outPort）
+  m.ports = placePorts(routes.flatMap((r, k) => {
+    const { inPort, outPort } = model.routes[k], c = r.cells;
+    return [...(inPort ? [{ cell: c[0], from: c[1], item: r.itemId, input: true }] : []), ...(outPort ? [{ cell: c.at(-1), from: c.at(-2), item: r.itemId, input: false }] : [])];
+  }), m, (id) => { const name = model.items?.[id]?.name ?? ''; return { name, href: name ? pic(name) : '' }; });
+  const pad = m.ports.some((p) => p.side && p.href) ? 1.2 : 0.5; // 图框外面有图标：留出地方
+  const cell = high && cellMost(high);
+  const svg = `<svg class="gn-sheet nx-sheet gn-peek" xmlns="http://www.w3.org/2000/svg" viewBox="${F(-pad)} ${F(-pad)} ${F(DW + 2 * pad)} ${F(DH + 2 * pad)}" preserveAspectRatio="xMidYMid meet" ${cell ? ` style="max-width:${F((DW + 2 * pad) * cell)}px;max-height:${F((DH + 2 * pad) * cell)}px"` : ''} aria-label="目前最好的布局图"><defs>${sheetDefs()}</defs>${sheetSvg(m)}</svg>`;
   return { svg, w: DW, h: DH };
 }

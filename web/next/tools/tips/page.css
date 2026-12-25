@@ -5,9 +5,9 @@
 body.nx.tp { display: block; height: auto; min-height: 100vh; overflow: visible; }
 :root:has(body.tp) { scrollbar-gutter: stable; }
 html.tp-finding { overflow: hidden; }
-body.tp .nx-top { position: sticky; top: 0; z-index: 6; background: var(--paper); }
+body.tp .nx-top { position: sticky; top: 0; z-index: 6; background-color: var(--paper); }
 
-/* 两栏：左 288 | 右边三格宽（样图每格 384）；左边那道外框画在骨架上，跟着整页一样长 */
+/* 两栏：左 264 | 右边三格宽（样图每格 384）；左边那道外框画在骨架上，跟着整页一样长 */
 .tp-shell { position: relative; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: calc(100vh - var(--top-h)); }
 .tp-shell::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--side-w) - var(--frame-w) / 2); z-index: 5; width: var(--frame-w); background: var(--frame); pointer-events: none; }
 .tp-side { position: sticky; top: var(--top-h); align-self: start; height: calc(100vh - var(--top-h)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 40px; }
@@ -62,6 +62,7 @@ a.tp-cell:hover .tp-arrow { color: var(--ink); }
 
 /* 一章的目录：小组名 12 号灰字后面一道细线（离基线 4）；一条至少 30 高、14 号，长标题可换行；读到的那条加粗、下面一道 2.5 的线（基线下 7） */
 .tp-chap > .tp-chap-t { flex: 1; min-width: 0; margin-right: 10px; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+html:not(:lang(zh)) .tp-chap > .tp-chap-t { align-self: center; position: relative; top: 7px; font-size: 13px; line-height: 14px; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-box-trim: none; padding-bottom: 2px; } /* 放不下折两行 */
 .tp-toc { padding: 16px var(--pad) 0; }
 .tp-part { display: flex; align-items: flex-end; height: 24px; padding-bottom: 12px; font-size: var(--fs-label); color: var(--ink2); }
 .tp-part::after { content: ''; flex: 1; height: 1px; margin: 0 0 3.5px 8px; background: var(--hair); }
@@ -92,6 +93,8 @@ a.tp-near-a:hover > span + span { color: var(--ink); }
 .tp-cc-h { position: absolute; left: 0; top: 0; right: 64px; height: 52px; display: flex; align-items: flex-end; padding: 0 0 17px 60px; }
 .tp-cc-n { position: absolute; left: var(--pad); bottom: 17px; font-size: var(--fs-name); }
 .tp-cc-t { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-name); font-weight: 600; }
+html:not(:lang(zh)) .tp-cc-t { font-size: 15px; }
+@media (width < 1400px) { html:not(:lang(zh)) .tp-cc-t { font-size: 13px; } }
 .tp-cc-h .tp-arrow { flex: none; position: static; width: 14px; height: 11px; margin: 0 0 1.5px 8px; stroke-width: 1.4; color: var(--ink3); }
 .tp-cc-h:hover .tp-cc-t { text-decoration: underline; text-underline-offset: 4px; }
 .tp-cc-h:hover .tp-arrow { color: var(--ink); }
@@ -102,6 +105,7 @@ a.tp-near-a:hover > span + span { color: var(--ink); }
 .tp-qa { display: flex; align-items: flex-end; height: 25px; padding-bottom: 7px; font-size: var(--fs-body); }
 .tp-qa:has(.tp-qk) { background: linear-gradient(to right, var(--ink3) 1.4px, transparent 1.4px) 0 calc(100% - 9.8px) / 6px 1.4px repeat-x; }
 .tp-qt { min-width: 0; padding-right: 8px; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; background: var(--paper); }
+@media (width < 1560px) { html:not(:lang(zh), :lang(ja), :lang(ko)) .tp-qa { font-size: 13px; } html:not(:lang(zh)) .tp-qt { padding-right: 4px; } }
 .tp-qk { flex: none; margin: 0 0 -1px auto; padding-left: 8px; font-size: var(--fs-body); background: var(--paper); }
 .tp-qa:hover .tp-qt { text-decoration: underline; text-underline-offset: 4px; }
 

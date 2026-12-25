@@ -23,10 +23,41 @@ export const iconAt = (name) => (typeof name === 'object' && name ? AT.get(name.
 /** 写在页面上的名字：物品可以是名字，也可以是 { name, grid } */
 export const labelOf = (n) => (typeof n === 'object' && n ? n.name : n);
 
-/** 图标：列表 24、目标和产出 36。找不到的留同样大的空位，排版不跳 */
+/** 图标：列表 24、目标和产出 36。找不到的留同样大的空位，排版不跳。{ name, off: true } 是变灰的那种（没有增产剂） */
 export const icon = (name, size = 24) => {
   // 常规图和缺图占位由所在行定大小，窄格缩放时图集坐标一起变。
   const i = iconAt(name), custom = size === 24 ? '' : `--s:${size}px;`;
   if (i < 0) return html`<i class="nx-ic miss"${custom ? html` style="${custom}"` : ''} aria-hidden="true"></i>`;
-  return html`<i class="nx-ic" style="${custom}--c:${i % LIST.cols};--r:${Math.floor(i / LIST.cols)}" aria-hidden="true"></i>`;
+  return html`<i class="nx-ic${name?.off ? ' off' : ''}" style="${custom}--c:${i % LIST.cols};--r:${Math.floor(i / LIST.cols)}" aria-hidden="true"></i>`;
 };
+
+// ---------- 图纸（SVG）里的图标：进出口旁边那些 ----------
+// 样式里的背景图放不进 SVG，也进不了「复制图片」，所以从同一张图集里裁成一小张一小张的。先等 picsReady()，再照名字取 pic()
+let atlas = null, waiting = null;
+const cut = new Map();
+/** 图集读进来（浏览器早就下过，只是解一次）；读不了的不挡着画图，图标那格空着 */
+export const picsReady = () => (waiting ??= (async () => {
+  const probe = Object.assign(document.createElement('i'), { className: 'nx-ic' });
+  probe.hidden = true;
+  document.body.append(probe);
+  const urls = [...getComputedStyle(probe).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)].map((m) => m[1]);
+  probe.remove();
+  for (const src of urls) { // 前一种格式浏览器不认就试下一种
+    const img = Object.assign(new Image(), { src });
+    if (await img.decode().then(() => true, () => false)) return void (atlas = img);
+  }
+  waiting = null;
+})().catch(() => { waiting = null; }));
+/** 一个图标的图片地址（64 像素见方）；没有这个图标、图集没读进来是空串 */
+export function pic(name) {
+  const i = iconAt(name);
+  if (i < 0 || !atlas) return '';
+  if (!cut.has(i)) {
+    const s = atlas.naturalWidth / LIST.cols, cv = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+    try {
+      cv.getContext('2d').drawImage(atlas, (i % LIST.cols) * s, Math.floor(i / LIST.cols) * s, s, s, 0, 0, 64, 64);
+      cut.set(i, cv.toDataURL());
+    } catch { return ''; }
+  }
+  return cut.get(i);
+}

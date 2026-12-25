@@ -1559,6 +1559,14 @@ export default {
   '出错：{0}': 'Error: {0}',
   '用不着了': 'No longer needed',
   '这个网址不能用 Rust 引擎': 'The Rust engine cannot be used at this address',
+  // 排不出来时卡在哪样（src/plan/bottleneck.js 的 why）
+  '传送带不够快：{0}每分钟要 {1} 个，一条普通传送带只运 {2} 个。': 'Belts too slow: {0} needs {1}/min, but one Conveyor Belt Mk.I carries only {2}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条普通传送带叠 {2} 层也只运 {3} 个。': 'Belts too slow: {0} needs {1}/min, but one Conveyor Belt Mk.I carries only {3}, even stacked {2} high.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条高速传送带只运 {2} 个。': 'Belts too slow: {0} needs {1}/min, but one Conveyor Belt Mk.II carries only {2}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条高速传送带叠 {2} 层也只运 {3} 个。': 'Belts too slow: {0} needs {1}/min, but one Conveyor Belt Mk.II carries only {3}, even stacked {2} high.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的普通分拣器只搬 {5} 个。': 'Sorters too slow: each factory making {0} must move {1} {2}/min, but {3} × Sorter Mk.I reaching {4} cells can move only {5}.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的高速分拣器只搬 {5} 个。': 'Sorters too slow: each factory making {0} must move {1} {2}/min, but {3} × Sorter Mk.II reaching {4} cells can move only {5}.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的极速分拣器只搬 {5} 个。': 'Sorters too slow: each factory making {0} must move {1} {2}/min, but {3} × Sorter Mk.III reaching {4} cells can move only {5}.',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数

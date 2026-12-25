@@ -6,11 +6,11 @@ import { fromStr } from '../../../../src/vendor/codec/parser.js';
 import { blueprintLabel, relabelBlueprint } from '../../../../src/codec/relabel.js';
 import { summarize, powerUse } from '../../../../src/view/summary.js';
 import { POWER } from '../../../../src/rules/power.js';
-import { CELL_M } from '../../../../src/gamedata.js';
+import { CELL_M, ITEMS } from '../../../../src/gamedata.js';
 import { lookOf } from '../../lib/blueprint.js';
-import { sheetModel, sheetSvg, sheetDefs, floorSvg, bulletSvg } from '../../ui/sheet.js';
-import { sheetXmas } from '../../ui/xmas.js';
+import { sheetModel, sheetSvg, sheetDefs, floorSvg, portGaps } from '../../ui/sheet.js';
 import { beltVar } from '../../ui/lines.js';
+import { pic } from '../../ui/icon.js';
 
 export { floorSvg };
 /** 建筑数到这么多就换大图的画法（同 web/src/big-sheet.js 的 BIG_SHEET；那块代码大图才用、用到才下，这里另写一份，测试核对两边一样） */
@@ -25,6 +25,8 @@ export function outBlueprint(str) {
 }
 
 const F = (v) => +Number(v).toFixed(3);
+/** 进出口旁边的物品图标：名字和图片（图片要先等 ui/icon.js 的 picsReady，没等到就不画） */
+export const portIcon = (id) => { const name = ITEMS.get(Number(id))?.name ?? ''; return { name, href: name ? pic(name) : '' }; };
 const STATIONS = new Set([2103, 2104]), POWERS = new Set([2201, 2212]), SORTERS = new Set([2011, 2012, 2013, 2014]), BELTS = new Set([2001, 2002, 2003]);
 /** 供电设施管多远（格）：游戏里的米数按赤道一格折（同规划器 rules/power.js 的 powerReach，按中心点判） */
 const REACH = new Map(Object.values(POWER).map((p) => [p.itemId, p.cover / CELL_M]));
@@ -38,7 +40,7 @@ const REACH = new Map(Object.values(POWER).map((p) => [p.itemId, p.cover / CELL_
 export function drawResult(str, { order = [], letters = null, bad = [], size: given = null, seam = null } = {}) {
   const bp = fromStr(str);
   const look = lookOf(bp);
-  const m = sheetModel(look, { order, letters, pick: true }); // pick：每段带子点得到（右栏写这条带）
+  const m = sheetModel(look, { order, letters, pick: true, icon: portIcon }); // pick：每段带子点得到（右栏写这条带）；icon：进出口旁边的物品图标
   const b = m.bounds;
   const counts = { station: 0, power: 0, sorter: 0, belt: 0 };
   for (const bb of bp.buildings) {
@@ -54,10 +56,10 @@ export function drawResult(str, { order = [], letters = null, bad = [], size: gi
   const cover = m.power.filter((o) => REACH.has(o.itemId)).map((o) => `<circle cx="${F(o.x)}" cy="${F(o.y)}" r="${F(REACH.get(o.itemId))}"/>`).join('');
   const body = sheetSvg(m);
   const svg = `<svg class="gn-sheet nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${F(b.x0)} ${F(b.y0)} ${F(b.w)} ${F(b.h)}" aria-label="布局图"><defs>${sheetDefs()}</defs>${badCss}`
-    + `<g class="gn-cover">${cover}</g><g class="gn-body">${body}</g>${seamSvg(seam, b.x0, b.w)}${sheetXmas(m, (e) => bulletSvg(m, e))}<g class="gn-cover gn-cover-top">${cover}</g></svg>`;
+    + `<g class="gn-cover">${cover}</g><g class="gn-body">${body}</g>${seamSvg(seam, b.x0, b.w)}<g class="gn-cover gn-cover-top">${cover}</g></svg>`;
   const sum = summarize(bp.buildings);
   // look、sum、body 留给右栏的详情（detail.js：点工厂、点带子；放大那张图照 body 再画一份）
-  return { svg, body, model: m, look, sum, size, counts, stations: m.stations.length, power: sum.power };
+  return { svg, body, model: m, gaps: portGaps(m), look, sum, size, counts, stations: m.stations.length, power: sum.power };
 }
 
 /** 跨线图的 46.8° 线（同旧版 web/src/beltless.js 的 seamOf）：横穿图的虚线，左端上方写纬度；y 是图上的（游戏的 y 朝北，图上朝下）。颜色、粗细在 page.css */
@@ -79,7 +81,7 @@ const PAINT = [
  */
 export async function drawBig(buildings, { order = [], seam = null, size: given = null, str = null } = {}) {
   const { bigSheet, mountSheet } = await import('../../../src/big-sheet.js');
-  const raw = bigSheet(buildings, () => null, { stationTip: true, seam });
+  const raw = bigSheet(buildings, () => null, { stationTip: true, seam, frame: true });
   // 线号：order 里有的照它，没有的接在后面；同一种颜色只认第一个（旧版 12 种颜色轮着用）
   const nums = new Map();
   for (const id of [...order, ...raw.items.map((x) => x.id)]) if (!nums.has(id)) nums.set(id, nums.size + 1);

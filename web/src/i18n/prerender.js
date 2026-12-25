@@ -4,6 +4,7 @@
 // 整行连标签一起翻的（page.js 的 line）、带 data-note 的选项字、只在某一块里另有翻法的（scoped 词典里有的字）、data-i18n="off" 里的、认不出的字符实体。
 // 繁体（按字形转的语言包）一个字一个字换，和怎么分段无关：上面拿不准的那几样也照样换，输入框的提示字也换，只留 data-i18n="off" 里的和认不出的字符实体。
 import { createTranslator, CJK, normKey } from './core.js';
+import { englishBack } from './back.js';
 import { PACKS, MAINTAINED, NEXT } from './langs.js';
 
 const ATTRS = ['title', 'aria-label', 'placeholder', 'alt', 'data-note', 'data-tag', 'data-short']; // 同 page.js
@@ -19,7 +20,7 @@ export function packFor(lang, kind) {
   if (!base) return null;
   const own = { ...base, style: p.meta.style };
   if (MAINTAINED.includes(lang) || own.convert) return own; // 按字形转的（繁体）不会翻不全，不带英文
-  return { ...own, fallback: { ...(kind === 'next' ? NEXT.en : PACKS.en[kind]), style: PACKS.en.meta.style } };
+  return { ...own, fallback: { ...(kind === 'next' ? englishBack(own, NEXT.en) : PACKS.en[kind]), style: PACKS.en.meta.style } };
 }
 
 const decode = (s) => {

@@ -1543,6 +1543,14 @@ export default {
   '出错：{0}': 'Error: {0}',
   '用不着了': 'Ya no hace falta',
   '这个网址不能用 Rust 引擎': 'El motor Rust no se puede usar en esta dirección',
+  // 排不出来时卡在哪样（src/plan/bottleneck.js 的 why）
+  '传送带不够快：{0}每分钟要 {1} 个，一条普通传送带只运 {2} 个。': 'Cintas demasiado lentas: hacen falta {1}/min de {0}, pero una Cinta Transportadora Mk.I solo lleva {2}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条普通传送带叠 {2} 层也只运 {3} 个。': 'Cintas demasiado lentas: hacen falta {1}/min de {0}, pero una Cinta Transportadora Mk.I solo lleva {3}, incluso apilando de {2} en {2}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条高速传送带只运 {2} 个。': 'Cintas demasiado lentas: hacen falta {1}/min de {0}, pero una Cinta Transportadora Mk.II solo lleva {2}.',
+  '传送带不够快：{0}每分钟要 {1} 个，一条高速传送带叠 {2} 层也只运 {3} 个。': 'Cintas demasiado lentas: hacen falta {1}/min de {0}, pero una Cinta Transportadora Mk.II solo lleva {3}, incluso apilando de {2} en {2}.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的普通分拣器只搬 {5} 个。': 'Clasificadores demasiado lentos: cada fábrica de {0} debe mover {1}/min de {2}, pero {3} × Clasificador de {4} casillas: {5} como máximo.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的高速分拣器只搬 {5} 个。': 'Clasificadores demasiado lentos: cada fábrica de {0} debe mover {1}/min de {2}, pero {3} × Clasificador Mk.II de {4} casillas: {5} como máximo.',
+  '分拣器不够快：做{0}的工厂，每台每分钟要搬 {1} 个{2}，{3} 根伸 {4} 格的极速分拣器只搬 {5} 个。': 'Clasificadores demasiado lentos: cada fábrica de {0} debe mover {1}/min de {2}, pero {3} × Clasificador Mk.III de {4} casillas: {5} como máximo.',
 };
 
 // 只在页面某一块里才这么翻的（[选择器, 词典]）：顶上一排按钮写短名（同量产计算器顶栏，下拉里、悬停写全名），图纸标题栏的统计是复数

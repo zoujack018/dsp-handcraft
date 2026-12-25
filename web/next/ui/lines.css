@@ -1,5 +1,5 @@
 /* 线路表（lines.js）：一行 24，基线在行中线下 4.5；线号圆心在「栏左 + 9」，每分钟靠右到「栏右 − 24」。
-   右栏 288 宽、内容 240：线号 26 | 名字（放不下出省略号）| 从哪 28 | 箭头 36 | 到哪 36 | 每分钟 48 */
+   右栏 264 宽、内容 216：线号 26 | 名字（放不下出省略号）| 从哪 28 | 箭头 36 | 到哪 36 | 每分钟 48 */
 .nx-lines { padding: 0 var(--pad); }
 .nx-line { position: relative; height: 24px; display: grid; grid-template-columns: 26px minmax(0, 1fr) 28px 36px 36px 48px; grid-template-rows: 16.5px; align-items: end; padding-bottom: 7.5px; font-size: var(--fs-body); }
 /* 行高写死：线号圆（18 高）不把这一行撑高，字的基线才在行中线下 4.5 */
@@ -13,6 +13,15 @@
 .nx-ln-a { position: relative; align-self: stretch; }
 .nx-ln-a::before { content: ''; position: absolute; left: 7px; width: 22px; top: calc(12px - var(--ln-w) / 2); height: var(--ln-w); background: var(--c); }
 .nx-ln-a::after { content: ''; position: absolute; left: 27px; top: 7px; width: 6px; height: 10px; background: var(--c); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+/* 外语名字长：一条线两行，名字和每分钟在上，从哪到哪在下 */
+html:not(:lang(zh)) .nx-line { height: 40px; grid-template-columns: 26px auto 36px minmax(0, 1fr) auto; grid-template-rows: 18px 16px; align-items: center; padding: 3px 0; }
+html:not(:lang(zh)) .nx-line > .nx-lb { grid-row: 1; margin: 0; align-self: center; }
+html:not(:lang(zh)) .nx-ln-n { grid-area: 1 / 2 / auto / 5; }
+html:not(:lang(zh)) .nx-ln-v { grid-area: 1 / 5; margin: 0; padding-left: 8px; }
+html:not(:lang(zh)) :is(.nx-ln-f, .nx-ln-a, .nx-ln-t) { grid-row: 2; }
+html:not(:lang(zh)) .nx-ln-f { grid-column: 2; }
+html:not(:lang(zh)) .nx-ln-a { grid-column: 3; margin-top: -4px; } /* 箭头照 24 高的行画的，这里行高 16 */
+html:not(:lang(zh)) .nx-ln-t { grid-column: 4; }
 .nx-lines { --ln-w: 3px; }
 [data-theme='dark'] .nx-lines { --ln-w: 1.5px; }
 
@@ -34,3 +43,5 @@
 .nx-lg { display: flex; align-items: flex-end; gap: 8px; min-width: 0; padding-bottom: 5px; }
 .nx-lg dt { flex: none; width: 12px; font-size: var(--fs-label); font-weight: 600; color: var(--ink); }
 .nx-lg dd { margin: 0; min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-label); color: var(--ink2); }
+/* 外语：一行一个 */
+html:not(:lang(zh)) .nx-legend dl { grid-auto-flow: row; grid-template-rows: none; grid-auto-rows: 24px; grid-template-columns: minmax(0, 1fr); }

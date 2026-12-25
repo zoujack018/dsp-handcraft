@@ -64,13 +64,15 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
     return s + label(cx, cy, 1.05, 2 * r - 0.9) + (levels > 1 ? text(cx, cy + r * 0.5, `×${levels}`, 0.36, FINE, 500) : '');
   }
   if (kind === 'collider') {
-    // 粒子对撞机：三只圆盘排在一条轴线上、两两咬合；只留线，不填斜线
-    const r = Math.min(h * 0.4, w * 0.212), bx = cx - 0.35, r2 = r * 0.66, r3 = r * 0.46;
-    const xr = bx + r + r2 - 0.46, xl = bx - r - r3 + 0.35;
-    const yc = cy - 0.1;
-    for (const d2 of [circD(xl, yc, r3), circD(xr, yc, r2), circD(bx, yc, r)]) s += `<path d="${d2}" fill="${PAPER}"/>`;
-    s += line(circD(xl, yc, r3)) + line(circD(xr, yc, r2)) + line(circD(bx, yc, r)) + ring(bx, yc, r * 0.7, FAINT, THIN);
-    return s + label(bx, yc, 1.05, r * 1.3);
+    // 粒子对撞机：三只圆盘排在一条轴线上、两两咬合；只留线，不填斜线。竖放的（高比宽大）轴线也竖过来：右头那只到下面
+    const T = h > w, L = T ? h : w, S = T ? w : h, k = o.frame ? 0 : 0.1, M = (a) => (T ? [cx - k, cy + a] : [cx + a, cy - k]);
+    // o.frame（新版界面）：里面收一圈细框，同制造台，三只圆小一点、放正中
+    if (o.frame) s += line(rectD(x0 + 0.42, y0 + 0.42, x1 - 0.42, y1 - 0.42), FINE, THIN);
+    const r = o.frame ? Math.min(S * 0.33, L * 0.2) : Math.min(S * 0.4, L * 0.212), r2 = r * 0.66, r3 = r * 0.46;
+    const big = M(-0.35), right = M(-0.35 + r + r2 - 0.46), left = M(-0.35 - r - r3 + 0.35);
+    for (const d2 of [circD(...left, r3), circD(...right, r2), circD(...big, r)]) s += `<path d="${d2}" fill="${PAPER}"/>`;
+    s += line(circD(...left, r3)) + line(circD(...right, r2)) + line(circD(...big, r)) + ring(...big, r * 0.7, FAINT, THIN);
+    return s + label(...big, 1.05, r * 1.3);
   }
   if (kind === 'chemical') {
     // 化工厂：方正的厂房，里面收一圈细线写标号；右边一只大玻璃球罐压在一块铺疏斜线的底座上（底座伸到右边）。
@@ -79,6 +81,12 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
     const T = h > w, L = T ? h : w, S = T ? w : h, a0 = cx - L / 2, b0 = cy - S / 2, a1 = cx + L / 2, b1 = cy + S / 2;
     const M = (a, b) => (T ? [cx + (b - cy), cy + (a - cx)] : [a, b]);
     const rr = (p0, q0, p1, q1) => { const [u0, v0] = M(p0, q0), [u1, v1] = M(p1, q1); return rectD(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1)); };
+    if (o.frame) {
+      // 新版界面：里面收一圈细框，同制造台；球罐放在框里右边，不画底座
+      const adv = o.sub === 'advanced', r = adv ? Math.min(1.4, (S - 0.84) * 0.45) : Math.min(1.15, (S - 0.3) * 0.34), qx = a1 - 0.72 - r, [px, py] = M(qx, cy), room = qx - r - 0.25 - (a0 + 0.38), [lx, ly] = M(a0 + 0.42 + room / 2, cy);
+      s += line(rr(a0 + 0.42, b0 + 0.42, a1 - 0.42, b1 - 0.42), FINE, THIN) + solid(circD(px, py, r)) + (adv ? ring(px, py, r - 0.24, FINE, MED) + ring(px, py, r - 0.42, FAINT, THIN) : '') + glint(px, py, r - (adv ? 0.24 : 0));
+      return s + (mark ? tag(F3(lx), F3(ly), mark, num, F3(Math.min(1.0, room / 1.9, (T ? S - 0.9 : 9) / 1.2))) : '');
+    }
     const adv = o.sub === 'advanced', yc = (b0 + b1 - 0.3) / 2, r = adv ? Math.min(1.5, (S - 0.3) * 0.45) : Math.min(1.15, (S - 0.3) * 0.37);
     const qx = a1 - 0.6 - r, bx = qx - r - 0.25, [px, py] = M(qx, yc);
     s += line(rr(a0 + 0.38, b0 + 0.38, bx, b1 - 0.5), FINE, THIN) + filled(rr(bx, yc - r * 0.62, a1 - 0.42, yc + r * 0.62), '-l', FINE, THIN);

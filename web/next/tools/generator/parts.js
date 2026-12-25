@@ -1,6 +1,6 @@
 // 生成器页面上的几块（纯函数）：数从引擎来（预告 forecast、排好的结果 result、画好的图 drawResult），样子照样图：
 // 开场 1-生成器-开场、几样一起做 1b、生成中 13、画好 2、报错 14（out/redesign-1217/）。栏宽、目标块、右栏的行和计算器一样
-//（左右 288、列表图标 24、一行 36，用户 12/17 定的，见 docs/decisions.md）
+//（左右 264（用户 12/25「现在的 90% 左右」）、列表图标 24、一行 36，用户 12/17 定的，见 docs/decisions.md）
 import { html, raw } from '../../ui/html.js';
 import { icon } from '../../ui/icon.js';
 import { cross, chev } from '../../ui/glyphs.js';
@@ -8,7 +8,7 @@ import { targetBlock, optRow, pickRow, stats, hotButton, rowList, doneBlock, pas
 import { canvasBar } from '../../ui/canvas.js';
 import { num } from '../../lib/format.js';
 import { consumeMode, launchMode, LAUNCH_UNIT, fuelOf, luminoOn, windOn, useTarget, GRID_OK } from './consume.js';
-import { DEFAULTS } from './state.js';
+import { DEFAULTS, TUNE_HIGH } from './state.js';
 import { GENERATORS } from '../../../../src/metrics/energy.js';
 
 /** 网站现在的规矩：1000 台以上的线，点「生成蓝图」先问要不要改用一塔一物（web/src/limits.js 的 ROUTE_MACHINES） */
@@ -75,7 +75,7 @@ function consumeRows(st, fc) {
   return out;
 }
 
-/** 左栏的设置（照现在网站左栏那几项；长宽比有「不限」，那是网站的默认） */
+/** 左栏的设置（照现在网站左栏那几项；「蓝图长宽比」删掉了，用户 12/25：不重要） */
 export const OPTIONS = [
   { label: '排列方案', name: 'layout', help: 'layout', options: [['line', '直接生成'], ['flat', '无带生成'], ['tower', '一塔一物']] },
   { label: '满载模式', name: 'full', help: 'full', options: [['1', '开'], ['0', '关']], only: 'tower' },
@@ -84,8 +84,7 @@ export const OPTIONS = [
   { label: '分馏阵列排法', name: 'fracengine', options: [['template', '方案 1'], ['anneal', '方案 2']], only: 'frac' },
   { label: '全息信标', name: 'beacon', help: 'beacon', options: [['1', '开'], ['0', '关']] },
   { label: 'Rust 加速', name: 'rust', help: 'rust', options: [['1', '开'], ['0', '关']] },
-  { label: '自备翘曲器', name: 'warper', options: [['1', '每站一格'], ['shared', '共享一格'], ['0', '不放']] }, // 往后挪两格（用户 12/19）
-  { label: '蓝图长宽比', name: 'aspect', options: [['', '不限'], ['4', '4 : 1'], ['3', '3 : 1'], ['2', '2 : 1']] },
+  { label: '准备翘曲器', name: 'warper', options: [['1', '每站'], ['shared', '共享'], ['0', '不放']] }, // 往后挪两格（用户 12/19）；字改短（用户 12/25）
 ];
 /** 左栏的设置；rust：{ note 这一项下面一行小字（加载中…、加载失败）, off 灰掉 } */
 /** frac：「分馏阵列排法」只在目标是重氢、选了分馏塔阵列、不用地面回路时有（同旧版 toggleFracEngine），下面写方案 2 还没进游戏验过 */
@@ -93,9 +92,7 @@ export const OPTIONS = [
  *  外部供应那行用户 12/19 晚去掉了（生成前直接在工序图上点），科技选项是第一行 */
 export const optionRows = (st, { rust = {}, frac = false, fc = null, tech = '' } = {}) => {
   const consume = consumeMode(st);
-  // 旧版自己填过、分享链接带来的长宽比（2.5 这类）：三个数里没有的顶掉最后一格（五格放不下），看得见选着它
-  const own = (o) => (o.name === 'aspect' && !o.options.some(([v]) => v === st.aspect) ? { ...o, options: [...o.options.slice(0, -1), [st.aspect, `${st.aspect} : 1`]] } : o);
-  const shown = OPTIONS.map(own).filter((o) => !(o.name === 'rust' && rust.hide) && !(o.only === 'frac' && !frac) && !(o.only === 'tower' && (st.layout !== 'tower' || consume)));
+  const shown = OPTIONS.filter((o) => !(o.name === 'rust' && rust.hide) && !(o.only === 'frac' && !frac) && !(o.only === 'tower' && (st.layout !== 'tower' || consume)));
   return html`<div class="nx-opts">${tech}${consume ? consumeRows(st, fc) : ''}${shown.map((o) => optRow({ ...o, value: o.name === 'rust' && rust.off ? '0' : st[o.name], ...(o.name === 'rust' ? { note: rust.note ?? '', off: !!rust.off } : {}), ...(o.only === 'frac' ? { note: '方案 2 还没进游戏验过' } : {}), ...(consume && (o.name === 'layout' || o.name === 'effort') ? { off: true } : {}) }))}</div>`;
 };
 
@@ -181,13 +178,26 @@ export const goDone = (secs, { improve = false } = {}) => html`<div class="gn-tb
   : doneBlock({ title: '重新生成', sub: `已完成，用时 ${secs} 秒`, act: 'regen' })}`;
 /** 从画好的蓝图点「改配方」回到工序图时，「生成蓝图」上面一行：回到刚才那张（右边小字写它多大） */
 export const goBack = ([w, h]) => html`<button class="gn-back" type="button" data-act="back"><span class="bl">← 回到刚才的蓝图</span><small class="bl">${w}×${h} 格</small></button>`;
-export const goError = () => pasteArea({ title: '重新生成', sub: '照现在的设置，换个样子', act: 'regen' });
+const UPGRADE = { belt: ['升级传送带', BELT], sorter: ['升级分拣器', SORTER] };
+/** 该升哪几样，主要卡在的那样排头一个（后台的 upgrade，src/plan/bottleneck.js） */
+export const upgradesOf = (up) => Object.keys(UPGRADE).filter((k) => UPGRADE[k][1][up?.[k]]).sort((a, b) => (b === up.main) - (a === up.main));
+export const upgradeTitle = (up) => { const ks = upgradesOf(up); return ks.length > 1 ? '升级传送带和分拣器' : UPGRADE[ks[0]][0]; };
+const upgradeNames = (up) => upgradesOf(up).map((k) => UPGRADE[k][1][up[k]]);
+/** 生成前就看得出带子不够快、多半排不出来（预告里的 upgrade）：「生成蓝图」上面一行，点了只换带子，不马上排 */
+export const goAhead = (up) => html`<button class="gn-back" type="button" data-act="up-ahead"><span class="bl">${upgradeTitle(up)}</span><small class="bl">不升多半排不出来</small></button>`;
+/** 报错后的左下角：卡在带子、分拣器上的，大按钮直接升级、马上重排（两样都不够快的一起升：只升主要那样，13 道里只有 7 道排得成，一起升 11 道）；别的是换个样子再排一次。
+ *  不劝换「搜索力度」（用户 12/25「不要再怪搜索力度了，搜索力度跟这个没有关系」） */
+export function goFail(up) {
+  const to = upgradeNames(up);
+  if (!to.length) return hotButton({ title: '再排一次', sub: '换个排法，或者改小一点', act: 'regen' });
+  const sub = to.length > 1 ? html`<span>${to[0]}</span> + <span>${to[1]}</span>` : `换成${to[0]}，马上重排`;
+  return html`${pasteArea({ title: '重新生成', sub: '照现在的设置，换个样子', act: 'regen' })}${hotButton({ title: upgradeTitle(up), sub, act: 'upgrade' })}`;
+}
 
 /** 顶上一排最右那格（用户 12/19 晚：复制蓝图放回右上角，顶上凑五格）：画好后橙色「复制蓝图」；
  *  别的时候灰着，副行写什么时候能复制（橙色每页只给下一步那一个） */
 export const copyOff = (sub) => hotButton({ title: '复制蓝图', sub, act: 'copy', glyph: 'copy', disabled: true });
 export const hotCopy = (chars, copied = false, unlock = '') => hotButton({ title: copied ? '已复制' : '复制蓝图', sub: copied ? '进游戏按 O，贴进蓝图库' : unlock || `${num(chars)} 字符`, act: 'copy', glyph: 'copy' });
-export const hotRetry = (effort) => (effort === 'fine' ? hotButton({ title: '再排一次', sub: '换个排法，或者改小一点', act: 'regen' }) : hotButton({ title: '调到美观，再排一次', sub: '多搜一会儿，换个排法', act: 'retry' }));
 
 /** 科技选项：这条线要建的每种设备几台（能换型号的带小箭头）；物流站、供电、分拣器、传送带排好后才知道几个；最后是增产剂 */
 export function techList(st, fc, counts = null) {
@@ -204,7 +214,7 @@ export function techList(st, fc, counts = null) {
   rows.push([{ name: BELT[st.belt], key: 'belt' }, counts ? counts.belt : '—']);
   const [level, mode] = String(st.spray || '0').split('|');
   const l = Number(level) || 0;
-  rows.push([{ name: l ? SPRAY_NAME[l] : '增产剂', atlas: l ? SPRAY_ATLAS[l] : '增产剂Mk.Ⅲ', key: 'spray' }, l ? SPRAY_WAY[mode] ?? '增产' : '不喷']);
+  rows.push(l ? [{ name: SPRAY_NAME[l], atlas: SPRAY_ATLAS[l], key: 'spray' }, SPRAY_WAY[mode] ?? '增产'] : [{ ...NO_SPRAY, name: '不喷增产剂', key: 'spray' }, '']);
   return rowList(rows, { pick: (r) => !!r.key, act: 'tech' });
 }
 export const techNote = () => html`<p class="gn-note bl">— 排好后才知道要几个</p>`;
@@ -214,7 +224,6 @@ export const techFold = ({ open = false, preset = '', list = '', note = false })
 
 /** 一键换整套（同旧版 TUNES，物流方式照旧版的 logistics）；最高那档叫「黑雾科技」（用户 12/25） */
 const TUNE_LOW = { power: 'tesla', station: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', spray: '0', pilertech: '0', labstack: 3 };
-const TUNE_HIGH = { power: 'substation', station: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', spray: '0', pilertech: '6', pile: '4', labstack: 9 };
 export const TUNES = [
   ['低科技', '普通传送带、Mk.I 制造台', TUNE_LOW],
   ['中科技', '高速传送带、Mk.II 制造台', { ...TUNE_LOW, station: 'pls', belt: '2', sorter: '2013', assembler: '2304', pile: '1', labstack: 5 }],
@@ -245,6 +254,8 @@ const PILER = [['未研究', '带上叠 1 层，每趟 2 个'], ['1 级', '带�
 const LABS = [3, 5, 7, 9, 11, 13, 15].map((n, i) => [String(n), i ? `${i} 级` : '未研究', `${n} 层`]);
 /** 怎么喷（用户 12/25：太长了，字少一点） */
 export const WAYS = [['last', '最后一道', '前面都不喷'], ['machines', '设备最少', '先加速，后增产'], ['power', '用电最少', '每行挑最省电的'], ['extra', '全增产', '能增产就增产'], ['speed', '全加速', '原料不省']];
+/** 不喷增产剂：图标变灰 */
+const NO_SPRAY = { name: '增产剂', atlas: '增产剂Mk.Ⅲ', off: true };
 /** 每格：k 设置的键，items [值, 菜单里的名字, 右边小字, 格子里的短名字, 图标（空 = 不画）] */
 const STRIP = [
   { k: 'power', label: '供电', hide: [''], items: [['', '不放电线杆', '', '不放', ''], ['tesla', '电力感应塔', '', '感应塔'], ['substation', '卫星配电站', '', '卫星站']] }, // 没人不接电：菜单里不列（用户 12/25）
@@ -255,24 +266,25 @@ const STRIP = [
   { k: 'assembler', label: '制造台', items: [['2303', '制造台 Mk.I', '速度 ×0.75', 'Mk.I'], ['2304', '制造台 Mk.II', '速度 ×1', 'Mk.II'], ['2305', '制造台 Mk.III', '速度 ×1.5', 'Mk.III'], ['2318', '重组式制造台', '速度 ×3', '重组']] },
   { k: 'chemical', label: '化工厂', items: [['2309', '化工厂', '速度 ×1', '普通'], ['2317', '量子化工厂', '速度 ×2', '量子']] },
   { k: 'lab', label: '研究站', items: [['2901', '矩阵研究站', '速度 ×1', '矩阵'], ['2902', '自演化研究站', '速度 ×3', '自演化']] },
-  { k: 'spray', label: '增产剂', items: [['0', '不喷', '', '不喷', ''], ['1', '增产剂 Mk.I', '', 'Mk.I', SPRAY_ATLAS[1]], ['2', '增产剂 Mk.II', '', 'Mk.II', SPRAY_ATLAS[2]], ['3', '增产剂 Mk.III', '', 'Mk.III', SPRAY_ATLAS[3]]] },
+  { k: 'spray', label: '增产剂', items: [['0', '不喷增产剂', '', '不喷增产剂', NO_SPRAY], ['1', '增产剂 Mk.I', '', 'Mk.I', SPRAY_ATLAS[1]], ['2', '增产剂 Mk.II', '', 'Mk.II', SPRAY_ATLAS[2]], ['3', '增产剂 Mk.III', '', 'Mk.III', SPRAY_ATLAS[3]]] },
 ];
 const arrowR = raw('<svg class="nx-g gn-mar" width="7" height="10" viewBox="-1 -1 7 10" aria-hidden="true"><path d="M.5.5L4 4L.5 7.5"/></svg>');
 /** 菜单：rows [{ k, v, t, note, icon, on, off, sub }]、{ sep }、{ box, t, on, off }；head 顶上一行小字（二级菜单写是什么）；left 往左开 */
 function stripMenu(rows, { head = '', left = false, cls = '' } = {}) {
   const icons = rows.some((r) => r.icon);
-  const mark = (r) => (icons ? html`<span class="gn-mic">${r.icon ? icon(r.icon, 22) : ''}</span>` : '');
+  const mark = (r) => (icons ? html`<span class="gn-mic">${r.icon ? icon(r.icon, 20) : ''}</span>` : '');
   return html`<div class="gn-mm${left ? ' lf' : ''}${cls ? ` ${cls}` : ''}" role="menu">${head ? html`<div class="gn-mh bl" role="presentation">${head}</div>` : ''}${rows.map((r) => {
     if (r.sep) return html`<div class="gn-msep" role="separator"></div>`;
     if (r.box != null) return html`<div class="gn-mi bx${r.off ? ' off' : ''}" role="none"><button class="gn-mb" type="button" role="menuitemcheckbox" aria-checked="${r.on ? 'true' : 'false'}" data-act="tk" data-k="${r.k}"${r.off ? html` disabled` : ''}>${mark(r)}<span class="gn-mt2 bl">${r.t}</span><span class="gn-box${r.on ? ' on' : ''}"></span></button></div>`;
     return html`<div class="gn-mi${r.on ? ' on' : ''}${r.sub ? ' has' : ''}" role="none"><button class="gn-mb" type="button" role="menuitemradio" aria-checked="${r.on ? 'true' : 'false'}" data-act="tk" data-k="${r.k}" data-v="${r.v}"${r.w ? html` data-w="${r.w}"` : ''}${r.sub ? html` aria-haspopup="menu"` : ''}>${mark(r)}<span class="gn-mt bl"><span>${r.t}</span></span><small class="gn-mn bl">${r.note || ''}</small><span class="gn-mars">${r.sub ? arrowR : ''}</span></button>${r.sub || ''}</div>`;
   })}</div>`;
 }
-/** 一格：小字、图标 + 短名字、菜单 */
-const stripCell = (k, label, value, menu, { ico = '', tech = false } = {}) => html`<div class="gn-rc${tech ? ' t' : ''}" data-k="${k}"><button class="gn-rch" type="button" data-act="tk-open" aria-haspopup="menu" aria-expanded="false"><small class="bl"><span class="gn-rk">${label}</span>${chev()}</small><span class="gn-rv">${ico ? icon(ico, 20) : ''}<span class="bl">${value}</span></span></button>${menu}</div>`;
+/** 一格：小字、图标 + 短名字、菜单。宽屏（page.css，1900 像素起）放得下：短名字换成全名 full，小字右边写几个关键的数 info（带速、倍率、叠几层） */
+const stripCell = (k, label, value, menu, { ico = '', tech = false, full = '', info = [], off = false } = {}) => html`<div class="gn-rc${tech ? ' t' : ''}" data-k="${k}"${off ? html` hidden` : ''}><button class="gn-rch" type="button" data-act="tk-open" aria-haspopup="menu" aria-expanded="false"><small class="bl"><span class="gn-rk">${label}</span>${info.map((t) => html`<span class="gn-ri">${t}</span>`)}</small><span class="gn-rv">${ico ? icon(ico, 20) : ''}<span class="bl${full && full !== value ? ' sh' : ''}">${value}</span>${full && full !== value ? html`<span class="bl fu">${full}</span>` : ''}${chev()}</span></button>${menu}</div>`;
 /** 十格：科技、供电、物流站、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂（顺序同旧版那排）。
- *  科技那格写哪一套（tuneName）；canAuto 能不能自动用低一级分拣器（早期科技才有），auto 开着没有 */
-export function techStrip(st, { canAuto = false, auto = false } = {}) {
+ *  科技那格写哪一套（tuneName）；canAuto 能不能自动用低一级分拣器（早期科技才有），auto 开着没有；
+ *  uses 这条线要哪几种机器（usedKinds）：用不到的那格收起来，别的变宽（用户 12/25），null 是还不知道，全列 */
+export function techStrip(st, { canAuto = false, auto = false, uses = null } = {}) {
   const tune = tuneOf(st);
   const cells = [stripCell('tune', '科技', tuneName(st), stripMenu(TUNES.map(([t, note], i) => ({ k: 'tune', v: String(i), t, note, on: tune === i }))), { tech: true })];
   const spray = String(st.spray || '0').split('|'), level = spray[0] || '0', way = WAYS.some(([w]) => w === spray[1]) ? spray[1] : 'extra'; // 全增产不写喷法
@@ -287,36 +299,64 @@ export function techStrip(st, { canAuto = false, auto = false } = {}) {
     const hide = g.k === 'station' && st.layout === 'tower' && !consumeMode(st) ? [''] : g.hide ?? []; // 一塔一物得有站：只列两种（同旧版）
     const rows = g.items.filter(([v]) => !hide.includes(v)).map(([v, t, note, , ic]) => ({ k: g.k, v, t, note, icon: ic ?? t, on: v === cur, sub: subOf[g.k]?.(v) ?? '' }));
     if (g.k === 'sorter') rows.push({ sep: true }, { k: 'auto', box: true, t: '自动使用低一级分拣器', on: canAuto && auto, off: !canAuto });
-    cells.push(stripCell(g.k, g.label, now[3], stripMenu(rows), { ico: now[4] ?? now[1] }));
+    const more = { station: () => cur && PILE.find(([v]) => v === String(st.pile))?.[2], lab: () => LABS.find(([v]) => v === String(st.labstack))?.[2], spray: () => level !== '0' && WAYS.find(([w]) => w === way)?.[1] }[g.k]?.();
+    cells.push(stripCell(g.k, g.label, now[3], stripMenu(rows), { ico: now[4] ?? now[1], full: now[1] === g.label ? '' : now[1], info: [now[2], more].filter(Boolean), off: !!uses && !!KIND_KEY[g.k] && !uses.includes(g.k) }));
   }
   return html`<div class="gn-strip" role="group" aria-label="科技和设备">${cells}</div>`;
 }
 
 /** 底栏读数（样图 v4：顶上那排读数挪到底栏，跟在标签后面，字号同底栏、淡一档）：cells [名字, 数, 单位, 点了做什么]。
- *  名字写短（满负荷、用时、利用率），尺寸只写数；单位紧跟着数；「检查通过」连着写。点了做什么的是按钮（检查跳到下面的检查，工作用电开用电那栏） */
-const READ_KEY = { 工厂满负荷: '满负荷', 预计用时: '用时', 空间利用率: '利用率', 布局检查: '检查', 尺寸: '' };
-export const readouts = (cells) => cells.map(([k0, v, u = '', act = ''], i) => {
+ *  名字写短（预计功耗、用时、利用率），尺寸只写数；单位紧跟着数；「检查通过」连着写。点了做什么的是按钮（检查跳到下面的检查，工作用电开用电那栏） */
+const READ_KEY = { 工厂满负荷: '预计功耗', 预计用时: '用时', 空间利用率: '利用率', 布局检查: '检查', 尺寸: '', 共几台: '建筑', 每份几台: '每份' };
+export const readouts = (cells, lead = true) => cells.map(([k0, v, u = '', act = ''], i) => {
   const k = READ_KEY[k0] ?? k0;
   const body = html`<span class="bl">${k}${k && k !== '检查' ? ' ' : ''}<span class="nx-crv">${typeof v === 'number' ? num(v) : v}</span>${u ? html`<span class="nx-cru">${u}</span>` : ''}</span>`;
-  const cls = `nx-cextra nx-cread${i ? '' : ' first'}`;
+  const cls = `nx-cextra nx-cread${i || !lead ? '' : ' first'}`;
   return act ? html`<button class="${cls}" type="button" data-act="${act}" data-k="${k0}">${body}</button>` : html`<span class="${cls}" data-k="${k0}">${body}</span>`;
 });
+
+/** 要建的机器几台，写在底栏（用户 12/25「为什么不显示需要多少建筑（多少熔炉多少制造台）」「直接加在底栏就可以了」）：
+ *  宽屏写名字，放不下时换成小图标（page.css 的 .gn-need）。list：引擎预告、画好后用电账里的 byFactory */
+const SHORT = [[/熔炉$/, '熔炉'], [/^(重组式)?制造台/, '制造台'], [/化工厂$/, '化工厂'], [/研究站$/, '研究站'], [/精炼厂$/, '精炼厂'], [/对撞机$/, '对撞机']];
+/** 这条线要哪几种能换型号的机器（KIND_KEY 的名字）：照引擎预告的台数，分馏塔、射线接收站这类阵列一种也没有；报错的不知道，回 null */
+const KIND_NAME = { 熔炉: 'smelter', 制造台: 'assembler', 化工厂: 'chemical', 研究站: 'lab' };
+export const usedKinds = (fc) => (fc?.byFactory?.length && !fc.error ? [...new Set(fc.byFactory.map(({ name }) => KIND_NAME[SHORT.find(([re]) => re.test(name))?.[1]]).filter(Boolean))] : null);
+const needCell = (list) => html`<span class="nx-cextra nx-cread gn-need" data-k="要建">${list.map(({ name, count }) => html`<span class="gn-nq" title="${name}">${icon(name, 18)}<span class="bl gn-nq-t">${SHORT.find(([re]) => re.test(name))?.[1] ?? name}</span><span class="bl">${num(count)}</span></span>`)}</span>`;
+/** 底栏写哪几种机器：生成前、生成中照引擎预告（报错、还没算好时不写；阵列只有一种，「分馏塔 9 座」那格已经写了），画好后照这张图的电账，要贴几份的写明是一份。
+ *  power 是要另写的那格功耗：生成中读数换成用时，没有功耗了；[名字, 瓦] */
+export function barNeed({ look, tower = false, fc = null, res = null, running = false }) {
+  if (look === 'open' || look === 'run') {
+    if (!fc || fc.error || (fc.frac && !tower && !running)) return undefined;
+    return { list: fc.byFactory ?? [], power: running ? ['工厂满负荷', fullPower(fc.power)] : null };
+  }
+  if (look !== 'done' || !res?.energy) return undefined;
+  return { list: res.energy.byFactory ?? [], each: res.array?.plan?.copies > 1, power: running ? ['工作用电', fullPower(res.energy)] : null };
+}
+/** 读数加上要建的机器：接在「建筑」后面；没有「建筑」那格的（生成中、画好后）接在最后，先写一共几台。
+ *  生成中每帧照顺序改前四个数（main.js 的 tick），所以后加的都排在它们后面 */
+function barReads(reads, { list = [], each = false, power = null } = {}) {
+  const machines = [...list].filter((f) => f.count > 0).sort((a, b) => b.count - a.count);
+  if (!machines.length) return readouts(reads);
+  const own = reads[0]?.[0] === '建筑', i = own ? 1 : reads.length;
+  const more = power?.[1] > 0 && !reads.some(([k]) => k === power[0]) ? [[power[0], say(power[1] / 1e6), 'MW']] : [];
+  return html`${readouts([...reads.slice(0, i), ...(own ? [] : [[each ? '每份几台' : '共几台', machines.reduce((n, f) => n + f.count, 0), '台']])])}${needCell(machines)}${readouts([...reads.slice(i), ...more], false)}`;
+}
 
 /** 画布底栏：生成前是工序图（生成中多一个布局图）、读数和一句说明；画好后看哪一层、读数、缩放；报错时那句话（红字）
  *  （样图 v4：读数从顶上一排挪下来，「用电分布」「供电范围」两个开关去掉，用户 12/24） */
 // 生成前画布里是工序图（用户 12/19 晚：外部供应直接摆在这里），右边写怎么改；生成中照旧能看目前最好的一张。
-// hint：右边那句换成它：生成中后台在做哪一步（progress 的 stage，同旧版状态栏句首）、生成前预告里分拣器那句（同旧版预告下面那行小字）
-export const barPlan = (active = 'plan', { layout = true, canPick = true, zoom = '', reads = [], hint = '' } = {}) => canvasBar({
+// moved：宽屏上放大、挪过工序图（graph-cam.js），出一个「全图」回到整张。hint：右边那句换成它：生成中后台在做哪一步（progress 的 stage，同旧版状态栏句首）、生成前预告里分拣器那句（同旧版预告下面那行小字）
+export const barPlan = (active = 'plan', { layout = true, canPick = true, zoom = '', moved = false, reads = [], need, hint = '' } = {}) => canvasBar({
   tabs: layout ? [['plan', '工序图'], ['layout', '布局图']] : [['plan', '工序图']], active, tabAct: 'view', bare: true,
-  extra: zoom && active === 'plan' ? [['ext-fit', '全图', zoom === 'fit'], ['ext-read', '看清', zoom === 'read']] : '',
-  reads: readouts(reads),
+  extra: zoom && active === 'plan' ? [['ext-fit', '全图', zoom === 'fit'], ['ext-read', '看清', zoom === 'read']] : moved && active === 'plan' ? [['ext-fit', '全图']] : '',
+  reads: barReads(reads, need),
   note: hint || (active === 'layout' ? '还在搜，这是目前最好的一张'
-    : !canPick ? '' : zoom === 'read' ? '滑动看图，点物品改外供' : zoom ? '点物品改外供' : '点击卡片改为外部供应'), label: '看哪张图',
+    : !canPick ? '' : zoom === 'read' ? '滑动看图，点物品改外供' : zoom ? '点物品改外供' : '点击卡片改为外部供应'), noteKeep: !!hint, label: '看哪张图',
 });
 /** 画好后的底栏：总览、图上有的那几层（同预览器）、读数 */
 // levels 是有带子的那几层的层高：叠带的图有半层（0、0.5、1），按钮的值是层高 + 1，写法同楼层图右边的 L1.5
 const floorTabs = (levels) => [['all', '总览'], ...levels.map((z) => [String(z + 1), `L${z + 1}`])];
-export const barDone = ({ levels = [0, 1, 2], floor = 'all', reads = [] } = {}) => canvasBar({ tabs: floorTabs(levels), active: floor, reads: readouts(reads), copyImage: true });
+export const barDone = ({ levels = [0, 1, 2], floor = 'all', reads = [], need } = {}) => canvasBar({ tabs: floorTabs(levels), active: floor, reads: barReads(reads, need), copyImage: true });
 /** 报错：读数那排没了，哪里不能用、为什么写在底栏（红字，原来在顶上一排）；有撞在一起的带子时后面跟一句红虚线 */
 export const barError = (note = '红虚线：撞在一起的带子', { levels = [0, 1, 2], floor = 'all', title = '', text = '' } = {}) => canvasBar({ tabs: floorTabs(levels), active: floor,
   reads: title ? html`<p class="nx-cextra gn-cerr bl" role="alert"><b>${title}</b>${text ? html`<span>${text}</span>` : ''}</p>` : '', note });

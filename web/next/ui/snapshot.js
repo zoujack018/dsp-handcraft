@@ -6,7 +6,7 @@ const PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity
  * svg：页面上的图纸；box：要画的范围（图纸坐标 { x, y, width, height }，不给照 SVG 的 viewBox）；px：一格画几像素（最大边不超过 4000）。
  * 回 PNG 的 Blob
  */
-export async function svgPng(svg, { box = null, px = 36, pad = 1 } = {}) {
+export async function svgPng(svg, { box = null, px = 36, pad = svg.querySelector('.port') ? 1.2 : 1 } = {}) { // 图框外面有进出口图标的多留一点
   const vb = box ?? svg.viewBox.baseVal;
   const x = vb.x - pad, y = vb.y - pad, w = vb.width + pad * 2, h = vb.height + pad * 2;
   const k = Math.min(px, 4000 / Math.max(w, h));
@@ -22,7 +22,7 @@ export async function svgPng(svg, { box = null, px = 36, pad = 1 } = {}) {
   clone.setAttribute('width', W);
   clone.setAttribute('height', H);
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  const paper = getComputedStyle(document.body).backgroundColor || '#fbfcfc';
+  const paper = getComputedStyle(svg).getPropertyValue('--paper').trim() || getComputedStyle(document.body).backgroundColor || '#fbfcfc'; // 画布的底（夜里和页面的底不一样）
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' }));
   try {
     const img = new Image();

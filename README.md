@@ -67,7 +67,7 @@ A few settings worth knowing:
 
 ## Offline copy
 
-Download this repository (Code → Download ZIP), unzip it and open `en/index.html`. The calculator is `en/calc/index.html`. Nothing needs to be installed.
+Download this repository (Code → Download ZIP), unzip it and open `ov/en/index.html` (the original version). The calculator is `ov/en/calc/index.html`. Nothing needs to be installed.
 
 ## Privacy
 
@@ -75,6 +75,7 @@ Layouts are computed in your browser. To learn what needs fixing, the page sends
 
 ## Recent changes
 
+- **5.0.1** The bar under the drawing now shows what a line needs before you build it: how many of each machine, the total and the estimated power. If a line cannot be laid out because belts or sorters are too slow, the page says which one and offers a one-click upgrade. Scrolling over a drawing zooms it; scrolling anywhere else moves the page. Item icons are back at the inputs and outputs of blueprints without logistics stations. The top row lists only the machines the line uses. The light theme gets a white drawing with a blue grid under a starry dark blue header. Drawings fill more of the canvas, and small ones no longer blow up. The calculator lists surplus byproducts such as hydrogen. Menus line up with the button you point at, and each rare ore on the right is one block you can click anywhere. The side columns are a little narrower and the blueprint aspect ratio option is gone. Recipe menus in the calculator show item icons with amounts instead of long names. Pages in other languages no longer have cut-off or overlapping text. The button at the top right shows the version you are on, 5.0.1 or 4.6.4; 4.6.4 is the original interface and now lives at /ov/, and old links go there on their own. A first visit now opens with Universe Matrix at 60 per minute and high-tech machines; settings you saved before stay as they are. New hand-drawn Christmas decorations.
 - **5.0.0** The new interface is now the default: dspbp.com opens the new calculator, generator, viewer, seed finder and game notes, and the Old version button at the top right takes you back to the previous look (kept in full under /old/). Ordinary lines now stack belts by default, one on the ground and one half a level up in the same cell, so blueprints are smaller. Very large lines are split into blocks, laid out and joined into one blueprint; if a line cannot fit on one planet the page marks it red and says how much fits. Proliferated lines without a logistics station split the spray belt with four-way splitters. Layout and finishing are faster, and Stop in Keep improving now stops at once. The game notes grew to 384 entries, and all seven other languages are fully translated.
 - **4.6.3** Every blueprint is now test-run right after it is drawn. If it falls short of the rate you asked for, the page tries another layout, then one with a little more margin, and if it is still short it tells you what the line really makes. When the sorters cannot keep up, the generator adds a few factories instead of giving up. Fully proliferated lines look tidier: spray coaters sit side by side next to the logistics station, and proliferator belts turn and climb less. Small lines that connect to a logistics station are slightly more compact.
 - **4.6.2** Christmas version: click the gift button next to Dark mode to switch to a new look with snow, lights and Santa, on every tool except the seed finder, where the same button just says New version. Click it again to go back; your targets, settings and blueprints come along. After New Year the decorations go away and the button says New version everywhere. Many more interface texts are translated into French, German, Japanese, Korean, Spanish and Russian. The drawing shows the item icon at each product exit.
@@ -187,7 +188,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 离线使用
 
-在这个仓库点 Code → Download ZIP，解压后打开 `index.html` 就行，量产计算器是 `calc/index.html`。不用安装任何东西。
+在这个仓库点 Code → Download ZIP，解压后打开 `ov/index.html`（4.6.4 那套界面）就行，量产计算器是 `ov/calc/index.html`。不用安装任何东西。
 
 ## 隐私
 
@@ -195,6 +196,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **5.0.1** 底栏写要建多少：每种机器几台、一共几台、预计功耗，生成前就有。排不出来时，说清是传送带还是分拣器不够快，点一下就升级。鼠标在图上滚轮放大缩小，出了图滚的是页面。不接物流站的蓝图，进出口旁边的物品图标回来了。顶上那排只列这条线用得到的机器。白天的图纸换成白底蓝格，顶栏是深蓝星空。工序图和蓝图铺得更满，小图不会放得过大。量产计算器会写出多余的氢之类的副产物。下拉菜单和格子对齐、每项一样高；右栏的珍奇一样一块，点哪里都能开关。左右两栏收窄了一点，「蓝图长宽比」去掉了。计算器换配方的菜单改用图标加数量，不写一长串名字。外语页面不再截字、叠字。右上角的按钮写现在是哪一版：5.0.1 或 4.6.4；4.6.4 是原来那套界面，搬到 /ov/，老链接会自己跳过去。第一次打开就是白糖每分钟 60、高科技那一档，以前存过的设置不变。圣诞装饰重新画了一套。
 - **5.0.0** 新版界面成了默认：打开网站就是新版的计算器、生成器、预览器、种子查找器和游戏资料，右上角「旧版」能切回原来的样子（旧版整套还在 /old/）。普通产线默认叠带，地面一条、半层高一条走同一格，图更小。特别大的线自动切成几块排好再拼成一张；一个星球放不下时标红，写最多能做多少。不接物流站又喷增产剂时，用四向分流器分路。排图和收尾都提速了，「继续优化」点停下马上停。游戏资料扩到 384 条，七种外语的界面文字都补齐了。
 - **4.6.3** 出图后自动试跑一遍。产量不够就换一张再排，还不够就多留点余量再排，都不够会写清实际能产多少。分拣器送得慢时自动多放几台工厂，不再只说排不出来。全喷增产剂的图更整齐：喷涂机靠着物流站并排放，增产剂带少拐弯、少抬高。接物流站的小图也紧凑一点。
 - **4.6.2** 圣诞新版：点「深色模式」旁边的礼物按钮，换成有雪、彩灯和圣诞老人的新界面，再点一下换回来，目标、设置和蓝图都带过去。种子查找器没有圣诞装饰，按钮写「新版」。过了元旦装饰收起来，按钮都写「新版」。法、德、日、韩、西、俄六种语言补了很多没翻的字。布线图的成品出口也画物品图标。

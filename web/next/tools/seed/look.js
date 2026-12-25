@@ -76,10 +76,10 @@ export function markSvg(key, night = false) {
 
 /**
  * 右栏选中那颗星的小图（样图 5 右上）：一条点划线当轴，恒星在左，行星按轨道顺序往右排，每颗一段弧当轨道；
- * 巨星的卫星画在它外面一个小圈上。box 是整块（288 宽）里的坐标，轴在 y = Y。
+ * 巨星的卫星画在它外面一个小圈上。box 是整块（264 宽）里的坐标，轴在 y = Y。
  * 回 { svg, labels: [{ x, y, w, text, bold, up }], items: [{ x, y, list }] }：名字和图标用 HTML 摆（能省略、图标是图集）
  */
-export function diagramOf(star, orbits, { night = false, x0 = 24, x1 = 264, Y = 104 } = {}) {
+export function diagramOf(star, orbits, { night = false, x0 = 24, x1 = 240, Y = 104 } = {}) {
   const sx = x0 + 14, n = orbits.length;
   let svg = `<path class="pp-axis2" d="M${x0} ${Y}H${x1}"/>`;
   const labels = [], items = [];

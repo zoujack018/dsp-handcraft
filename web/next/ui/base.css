@@ -2,6 +2,9 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 [hidden] { display: none !important; }
+/* 外语在 Windows 上先用 Segoe UI：微软雅黑的撇号占一个汉字宽，「isn't」会断成两截；日文的字形也不对 */
+html:not(:lang(zh)) { --font: 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif; }
+html:lang(ja) { --font: 'PingFang SC', 'Segoe UI', 'Yu Gothic UI', 'Microsoft YaHei', system-ui, sans-serif; }
 body { background: var(--paper); color: var(--ink); font: var(--fs-body)/1.4 var(--font); }
 h1, h2, h3, p, ul, ol { margin: 0; padding: 0; font: inherit; }
 ul, ol { list-style: none; }

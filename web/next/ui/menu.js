@@ -16,6 +16,19 @@ export const menuHtml = ({ title = '', items }) => html`<div class="nx-menu" rol
 
 let open = null;
 
+/** 一块里第一段看得见的字：左边在哪、多大 */
+function firstText(el) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (!n.data.trim()) continue;
+    const r = document.createRange();
+    r.selectNodeContents(n);
+    const b = r.getBoundingClientRect();
+    if (b.width) return { x: b.left, size: parseFloat(getComputedStyle(n.parentElement).fontSize) };
+  }
+  return null;
+}
+
 /** 在 anchor 下面（放不下就上面）开一个菜单；选了一项调 onPick(value) */
 export function openMenu(anchor, spec, onPick) {
   closeMenu();
@@ -23,12 +36,19 @@ export function openMenu(anchor, spec, onPick) {
   host.className = 'nx-menu-host';
   host.innerHTML = String(menuHtml(spec));
   document.body.append(host);
-  const menu = host.firstElementChild, r = anchor.getBoundingClientRect();
+  window.dsphcFlush?.(); // 外语：先翻好再量，不然照中文的宽度摆，翻完就伸出屏幕右边
+  const menu = host.firstElementChild, r = anchor.getBoundingClientRect(), from = firstText(anchor);
+  // 字和点开它的那行字一样大、左边对齐，菜单至少和那行一样宽（右边放得下的话；17 是菜单的框加左边空）（用户 12/25「字体应该跟原文一样大，而且要跟原文强制对齐」）
+  if (from) menu.style.setProperty('--mfs', `${Math.min(14, Math.max(12, from.size))}px`);
+  menu.style.minWidth = `${Math.max(160, Math.min(Math.round(r.width) + 34, Math.floor(innerWidth - 8 - (from?.x ?? r.left) + 17)))}px`;
   // 名字一列对齐：量出最宽的名字，每项的名字都占这么宽（右边的小字就排成一列）
   const tw = Math.max(0, ...[...menu.querySelectorAll('.nx-mi-l')].map((l) => l.getBoundingClientRect().width));
   if (tw) menu.style.setProperty('--tw', `${Math.ceil(tw)}px`);
   const mh = menu.offsetHeight, mw = menu.offsetWidth, up = r.bottom + 4 + mh > innerHeight - 8;
-  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - mw - 8))}px`;
+  menu.style.left = '0px';
+  const item = menu.querySelector('.nx-mi-l'), mine = from && item && firstText(item);
+  const left = mine ? from.x - mine.x : r.left;
+  menu.style.left = `${Math.max(4, Math.min(left, innerWidth - mw - 8))}px`;
   menu.style.top = `${up ? Math.max(8, r.top - 4 - mh) : r.bottom + 4}px`;
   menu.classList.toggle('up', up); // 开在按钮上面的从下往上淡入
   const onDoc = (e) => { if (!host.contains(e.target) && !anchor.contains(e.target)) closeMenu(); };

@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import { html, raw } from '../../ui/html.js';
 import { about } from '../../../site.js';
 import { starfield } from '../../ui/canvas.js';
-import { DEFAULTS } from './state.js';
+import { DSQ } from '../../lib/links.js';
+import { DEFAULTS, FRESH } from './state.js';
 import { PREPARE, optionRows, statsOpen, statsRow, goOpen, barPlan, resultBlocks, techFold, copyOff, techStrip } from './parts.js';
 
 /**
@@ -29,9 +30,12 @@ ${raw(FIXES)}
 </section>`;
 const below = (lang) => html`<div class="nx-below gn-below">
 <section class="gn-res" data-slot="res" aria-label="蓝图字符串、接口和检查">${resultBlocks(null)}</section>
-${raw(about('gen', lang))}
-${feedback()}
+${DSQ ? '' : html`${raw(about('gen', lang))}
+${feedback()}`}
 </div>`;
+
+/** DSQ 那份的星点：一小块平铺，不逐个写 */
+const starTile = () => raw(`<svg class="nx-stars" width="1152" height="732"><pattern id="gn-star" width="288" height="192" patternUnits="userSpaceOnUse">${String(starfield(288, 192, 12, 12)).replace(/<\/?svg[^>]*>/g, '')}</pattern><rect width="100%" height="100%" fill="url(#gn-star)"/></svg>`);
 
 export const generatorMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shell gn" data-look="open">
 <span class="gn-live" data-slot="live" role="status" aria-atomic="true"></span>
@@ -39,18 +43,18 @@ export const generatorMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shel
 <div class="nx-scroll">
 <div class="gn-slot" data-slot="goal"><section class="nx-target"></section></div>
 <p class="gn-reason" data-slot="reason" role="alert"></p>
-<div class="gn-slot" data-slot="opts">${optionRows(DEFAULTS, { tech: techFold({}) })}</div>
+<div class="gn-slot" data-slot="opts">${optionRows(DEFAULTS, { rust: { hide: DSQ }, tech: techFold({}) })}</div>
 </div>
 <div class="gn-slot" data-slot="go">${goOpen(null)}</div>
 </aside>
 <section class="nx-mid">
-<div class="gn-slot" data-slot="strip">${techStrip(DEFAULTS)}</div>
+<div class="gn-slot" data-slot="strip">${techStrip(FRESH)}</div>
 <div class="gn-slot" data-slot="stats">${statsRow(statsOpen(null))}</div>
 <div class="gn-copy" data-slot="copy">${copyOff('生成后能复制')}</div>
 <div class="nx-canvas gn-canvas" data-look="open" style="--px:12px;--py:12px">
-<div class="gn-stars" aria-hidden="true">${starfield(1152, 732, 12, 12)}</div>
+<div class="gn-stars" aria-hidden="true">${DSQ ? starTile() : starfield(1152, 732, 12, 12)}</div>
 <div class="gn-view" data-slot="view"></div>
-<div class="gn-board"><div class="gn-bstars" aria-hidden="true"></div><div class="gn-cam" tabindex="0" aria-label="布局图：拖动平移，按住 Ctrl 或 ⌘ 滚滚轮缩放"></div><svg class="gn-over" aria-hidden="true"></svg><div class="gn-lay"></div></div>
+<div class="gn-board"><div class="gn-bstars" aria-hidden="true"></div><div class="gn-cam" tabindex="0" aria-label="布局图：拖动平移，滚轮缩放"></div><svg class="gn-over" aria-hidden="true"></svg><div class="gn-lay"></div></div>
 <p class="gn-msg bl" data-slot="msg">${PREPARE}</p>
 </div>
 <div class="nx-scroll gn-panel" data-slot="panel" hidden></div>

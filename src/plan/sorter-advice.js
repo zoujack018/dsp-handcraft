@@ -30,6 +30,7 @@ export function explainSorters(graph, layout, sorter, headroom) {
   }
   const units = new Set();
   let gap = 0; // 不够的组各加一台以后，需求（含余量）还是眼前运力的几倍，取最大的
+  let worst = null; // 差得最多的那一处：哪组、搬什么、每台要多少（不含余量）、现在几根几格、送得了多少（瓶颈那句话用，bottleneck.js）
   const fmt = n => +n.toFixed(2);
   const penalties = layout.penalties.map(p => {
     if (p.kind !== 'slow') return p;
@@ -44,9 +45,10 @@ export function explainSorters(graph, layout, sorter, headroom) {
     const rate = side ? g.perFactory : total / g.count;
     const capacity = lengths.reduce((sum, len) => sum + (SORTER_SPEED[sorter]?.[len] ?? 0), 0);
     if (capacity > 0) gap = Math.max(gap, rate * headroom * g.count / (g.count + 1) / capacity); // 伸 4 格够不着的（运力 0）是轨道的毛病，不算
+    if (capacity > 0 && !(worst && worst.need / worst.capacity >= rate / capacity)) worst = { group: g.item, item: it.name, need: rate, capacity, arms: lengths.length, length: lengths[0] };
     const margin = Math.round((headroom - 1) * 100);
     const msg = `${g.item} 的「${it.name}」每台需 ${fmt(rate)}/分，预留 ${margin}% 后需 ${fmt(rate * headroom)}/分。${lengths.length} 根 ${lengths[0]} 格长的分拣器合计 ${capacity}/分。`;
     return { ...p, msg };
   });
-  return { ...layout, penalties, sorterAdvice: { units: [...units], gap, current: String(sorter) } };
+  return { ...layout, penalties, sorterAdvice: { units: [...units], gap, current: String(sorter), ...(worst ? { worst } : null) } };
 }
