@@ -26,6 +26,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fold"
+version = "0.1.0"
+
+[[package]]
 name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -178,6 +182,7 @@ name = "wasm"
 version = "0.1.0"
 dependencies = [
  "flow",
+ "fold",
  "golden",
  "indexmap",
  "model",

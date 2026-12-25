@@ -1,9 +1,8 @@
 //! 接站、喷涂、给供电让位共用的障碍和寻路（src/plan/stations.js 的 obstacles、obstacleGrid、pathfind、pathfindH、probe、heurContext）。
 //!
 //! 一条接线：地面优先，升降昂贵，每拐一次弯多付 TURN。水平走一步高度不变，升降都是原地竖直的一节，只在直行的格子里做。
-//! 出堆的先后、浮点加法的顺序和 JS 一样，等价的路挑的是同一条。
+//! 找到的路和 JS 那份一样省；一样省的有好几条时挑哪条，和 JS 不同。
 use super::cells::{k2, k3, xy_of, xyz_of, HashMap, HashSet};
-use super::heap::Heap;
 use crate::elevation::{spray_guards, Guards};
 use data::rules::station::STATION_PORTS;
 use model::layout::{Cell, Io, Layout, Leg, Port, Side};
@@ -291,14 +290,14 @@ pub struct Ask<'a> {
     pub start: [i32; 3],
     pub end: [i32; 3],
     pub start_dir: u8,
+    /// 从这几处出发也行，和 start 一起找，走最省的那条（[`Finder::find_berth`] 不看）
+    pub also: &'a [([i32; 3], u8)],
     /// 终点之后链继续走的方向：竖直落进终点时要朝它
     pub end_dir: Option<u8>,
     /// 有带子也能走的格（网格下标）
     pub ignore: &'a [usize],
     /// 只有代价小于它的路才有用
     pub cut: f64,
-    /// 估计多半找不到有用的路：先用桶队列预判（只影响速度）
-    pub pre: bool,
     /// 最多出堆几次
     pub budget: usize,
     /// 高一层水平走一步多付多少（[`CLIMB`]；增产剂带的见 [`Tidy`]）
@@ -354,23 +353,103 @@ pub fn abreast(([x, y, z], d): Mate, ([u, v, w], e): Mate) -> bool {
     d >> 1 == e >> 1 && z == w && ox * ax + oy * ay == 0 && (1..=2).contains(&(ox.abs() + oy.abs()))
 }
 
+/// 找路里的代价都是整数，一格算 50（高一层多付的 0.12 格、喷涂机离站口每远一格的半格都除得尽），
+/// 再乘 STARTS：空出来的零头记是从哪处出发的（见 [`astar`]），比不过代价差的最小一档
+const CELL: i32 = 50 * STARTS;
+/// 最多从几处一起出发
+const STARTS: i32 = 4;
+const UNIT: f64 = CELL as f64;
+fn units(v: f64) -> i32 {
+    (v * 50.0).round() as i32 * STARTS
+}
+/// 代价到了多少就不要了（cut 是无穷大时不设）
+fn stop_at(cut: f64) -> i32 {
+    let most = (i32::MAX / STARTS) as f64;
+    ((cut + 1e-6) * 50.0).ceil().min(most) as i32 * STARTS
+}
+/// 竖着走一节
+const LIFT: i32 = 4 * CELL;
+
 #[derive(Clone, Copy)]
 struct Node {
-    g: f64,
+    g: i32,
     from: u32,
 }
 const FAR: Node = Node {
-    g: f64::INFINITY,
+    g: i32::MAX,
     from: NONE,
 };
 const NONE: u32 = u32::MAX;
+
+/// 桶队列：f 小的先出，一样的后进先出——沿着一条路走到底，一样贵的别的路就不用看了
+#[derive(Default)]
+struct Queue {
+    /// 第 f − base 桶里最后进来的（items 的下标，NONE 是空的）；哪些桶不空，64 个一组
+    head: Vec<u32>,
+    live: Vec<u64>,
+    /// 代价、状态、同一桶的下一个
+    items: Vec<(i32, u32, u32)>,
+    base: i32,
+    /// 比它小的桶都空着；用到过的最大的一组
+    cur: usize,
+    top: usize,
+}
+
+impl Queue {
+    /// 清空。base：f 不会比它小多少（小的都算在最前面那桶）
+    fn reset(&mut self, base: i32) {
+        for w in 0..self.live.len().min(self.top + 1) {
+            while self.live[w] != 0 {
+                self.head[w * 64 + self.live[w].trailing_zeros() as usize] = NONE;
+                self.live[w] &= self.live[w] - 1;
+            }
+        }
+        self.items.clear();
+        (self.base, self.cur, self.top) = (base, 0, 0);
+    }
+    #[inline]
+    fn push(&mut self, f: i32, g: i32, v: u32) {
+        let b = (f - self.base).max(0) as usize;
+        if b >= self.head.len() {
+            let n = (b + 1).next_power_of_two().max(1024);
+            self.head.resize(n, NONE);
+            self.live.resize(n / 64, 0);
+        }
+        self.items.push((g, v, self.head[b]));
+        self.head[b] = self.items.len() as u32 - 1;
+        self.live[b / 64] |= 1 << (b % 64);
+        self.cur = self.cur.min(b);
+        self.top = self.top.max(b / 64);
+    }
+    /// 代价和状态
+    #[inline]
+    fn pop(&mut self) -> Option<(i32, u32)> {
+        let mut w = self.cur / 64;
+        let mut bits = *self.live.get(w)? & (!0 << (self.cur % 64));
+        while bits == 0 {
+            w += 1;
+            if w > self.top {
+                return None;
+            }
+            bits = self.live[w];
+        }
+        let b = w * 64 + bits.trailing_zeros() as usize;
+        self.cur = b;
+        let (g, v, next) = self.items[self.head[b] as usize];
+        self.head[b] = next;
+        if next == NONE {
+            self.live[w] &= !(1 << (b % 64));
+        }
+        Some((g, v))
+    }
+}
 
 /// 寻路的工作区（按线程复用，见 [`with_finder`]）
 #[derive(Default)]
 pub struct Finder {
     node: Vec<Node>,
     touched: Vec<u32>,
-    heap: Heap<(f64, u32)>,
+    queue: Queue,
     /// 这一次能走的带子格、要绕开的格（戳）
     ignore: Vec<u32>,
     avoid: Vec<u32>,
@@ -378,8 +457,6 @@ pub struct Finder {
     probe: Probe,
     /// 骑过喷涂机的状态（node 的下标）→ 喷涂机在哪格（find_berth）
     mids: HashMap<u32, [i32; 3]>,
-    /// 哪些终点出堆预算耗完过：再找它们时先预判（只影响速度）
-    spent: HashSet<([i32; 3], u8, i32, i32, i32)>,
 }
 
 thread_local! {
@@ -434,8 +511,8 @@ impl Walls<'_> {
         }) && clear(ix + dy, iy + dx, z + 1)
             && clear(ix - dy, iy - dx, z + 1)
     }
-    /// from 被围在一小块里、碰不到 to
-    fn enclosed(&self, from: [i32; 3], to: [i32; 3]) -> bool {
+    /// from 被围在一小块里、哪个 to 都碰不到
+    fn enclosed(&self, from: [i32; 3], to: &[([i32; 3], u8)]) -> bool {
         // 到过的格：开放寻址的小表（最多 POCKET 个）
         const SLOTS: usize = 4 * POCKET;
         let mut table = [u32::MAX; SLOTS];
@@ -465,7 +542,7 @@ impl Walls<'_> {
                 if !self.g.inside(n[0], n[1], n[2]) {
                     continue;
                 }
-                if n == to {
+                if to.iter().any(|t| t.0 == n) {
                     return false;
                 }
                 if self.hit(n) || !add(self.g.at(n[0], n[1], n[2])) {
@@ -481,11 +558,18 @@ impl Walls<'_> {
         true
     }
     /// 终点有没有进路：从同一层的相邻格水平走进，或者从这一列竖直落进
-    fn reachable(&self, start: [i32; 3], [ex, ey, ez]: [i32; 3], end_dir: Option<u8>) -> bool {
-        if start[0] == ex && start[1] == ey {
+    fn reachable(
+        &self,
+        from: &[([i32; 3], u8)],
+        [ex, ey, ez]: [i32; 3],
+        end_dir: Option<u8>,
+    ) -> bool {
+        if from.iter().any(|&([x, y, _], _)| x == ex && y == ey) {
             return true;
         }
-        let open = |c: [i32; 3]| self.g.inside(c[0], c[1], c[2]) && (c == start || !self.hit(c));
+        let open = |c: [i32; 3]| {
+            self.g.inside(c[0], c[1], c[2]) && (from.iter().any(|q| q.0 == c) || !self.hit(c))
+        };
         if DIRS.iter().any(|d| open([ex - d[0], ey - d[1], ez])) {
             return true;
         }
@@ -521,8 +605,48 @@ fn step(g: &Grid, m: u8, x: i32, y: i32, c2: usize, z: i32) -> Option<(i32, i32,
 }
 
 impl Finder {
-    /// 找一条接线。路径自己压到自己时把重复的格子当障碍再找，最多几次
+    /// 找一条接线。几处一起找到的那条压到了自己，或者次数用完了还没找到，就改成一处一处找，挑最省的
     pub fn find(&mut self, g: &Grid, mut heur: Option<&mut Heur>, a: &Ask) -> Route {
+        if a.also.is_empty() {
+            let r = self.clear(g, heur, a, 4);
+            return r.unwrap_or(Route::None);
+        }
+        if let Some(r) = self.clear(g, heur.as_deref_mut(), a, 1) {
+            return r;
+        }
+        let mut best = Route::None;
+        let mut cut = a.cut;
+        for (start, start_dir) in [(a.start, a.start_dir)].iter().chain(a.also).copied() {
+            let one = Ask {
+                start,
+                start_dir,
+                also: &[],
+                cut,
+                ..*a
+            };
+            match self.clear(g, heur.as_deref_mut(), &one, 4) {
+                Some(Route::Path { cells, cost }) => {
+                    // 头一条刚好等于限价也算找到，后面的要更省才换
+                    if cost < cut || !matches!(best, Route::Path { .. }) {
+                        cut = cost;
+                        best = Route::Path { cells, cost };
+                    }
+                }
+                Some(Route::Cut) if best == Route::None => best = Route::Cut,
+                _ => {}
+            }
+        }
+        best
+    }
+    /// 路径自己压到自己时把重复的格子当障碍再找，最多找几次；每次都压到就 None。
+    /// 几处一起找、次数用完了的也是 None：多半是其中一处通向一大片死路，说不准别的几处通不通
+    fn clear(
+        &mut self,
+        g: &Grid,
+        mut heur: Option<&mut Heur>,
+        a: &Ask,
+        times: usize,
+    ) -> Option<Route> {
         let n = g.belts.len();
         if self.ignore.len() < n {
             self.ignore.resize(n, 0);
@@ -533,10 +657,13 @@ impl Finder {
         for &c in a.ignore {
             self.ignore[c] = ig;
         }
-        for _ in 0..4 {
-            let r = self.once(g, heur.as_deref_mut(), a, ig);
+        for _ in 0..times {
+            let (r, spent) = self.once(g, heur.as_deref_mut(), a, ig);
+            if spent && !a.also.is_empty() {
+                return None;
+            }
             let Route::Path { cells, .. } = &r else {
-                return r;
+                return Some(r);
             };
             let mut seen: HashSet<usize> = HashSet::default();
             let mut dup = false;
@@ -548,10 +675,10 @@ impl Finder {
                 }
             }
             if !dup {
-                return r;
+                return Some(r);
             }
         }
-        Route::None
+        None
     }
 
     /// 喷涂机能不能骑在 mid（[`Walls::sits`]）；ignore 里的带子当没有
@@ -643,10 +770,11 @@ impl Finder {
             ig: stamp,
             av: stamp,
         };
-        if walls.enclosed(a.end, a.start)
-            || walls.enclosed(a.start, a.end)
-            || !walls.reachable(a.start, a.end, a.end_dir)
-            || self.probe.sealed(&walls, a)
+        let from = [(a.start, a.start_dir)];
+        if walls.enclosed(a.end, &from)
+            || walls.enclosed(a.start, &[(a.end, 0)])
+            || !walls.reachable(&from, a.end, a.end_dir)
+            || self.probe.sealed(&walls, a, &from)
         {
             return none;
         }
@@ -660,33 +788,24 @@ impl Finder {
         let work = (
             &mut self.node,
             &mut self.touched,
-            &mut self.heap,
+            &mut self.queue,
             &mut self.mids,
         );
+        let stop = stop_at(a.cut);
         let r = match heur {
-            None => {
-                let h = |_: usize, _: u8, x: i32, y: i32, z: i32| {
-                    ((x - ex).abs() + (y - ey).abs() + z * 4) as f64
-                };
-                let stop = a.cut + ez as f64 * 4.0 + 1e-6;
-                astar_berth(&walls, a, b, budget, stop, h, work)
-            }
+            None => astar_berth(&walls, a, b, budget, stop, straight(a.end), work),
             Some(heur) => {
                 let (free, t) = heur.table(g, g.at(ex, ey, ez) as u32);
-                let h0 = t.upto(g, free, g.at(sx, sy, sz));
-                if h0 == HINF {
+                if t.upto(g, free, g.at(sx, sy, sz)) == HINF {
                     return none;
                 }
-                // 同 once：至少要拐的几次另加
-                let bend = |d: u8, x: i32, y: i32| a.turn * min_turns(d, ex - x, ey - y) as f64;
-                if h0 as f64 * HK + bend(a.start_dir, sx, sy) >= a.cut + 1e-6 {
-                    return (Route::Cut, [0; 3], 0);
-                }
+                // 看得见障碍的距离没算拐弯，至少要拐的几次另加
+                let turn = units(a.turn);
                 let h = |c: usize, d: u8, x: i32, y: i32, _: i32| match t.upto(g, free, c) {
-                    HINF => f64::INFINITY,
-                    v => v as f64 * HK + bend(d, x, y),
+                    HINF => HINF,
+                    v => v * FINE + turn * min_turns(d, ex - x, ey - y),
                 };
-                astar_berth(&walls, a, b, budget, a.cut + 1e-6, h, work)
+                astar_berth(&walls, a, b, budget, stop, h, work)
             }
         };
         for i in self.touched.drain(..) {
@@ -695,16 +814,26 @@ impl Finder {
         r
     }
 
-    fn once(&mut self, g: &Grid, heur: Option<&mut Heur>, a: &Ask, stamp: u32) -> Route {
-        let ([sx, sy, sz], [ex, ey, ez]) = (a.start, a.end);
-        if a.cut != f64::INFINITY
-            && straight_floor(a.start_dir, ex - sx, ey - sy) + 4.0 * (ez - sz).abs() as f64
-                >= a.cut + 1e-6
-        {
-            return Route::Cut;
+    /// 第二项：是不是次数用完了还没到
+    fn once(
+        &mut self,
+        g: &Grid,
+        heur: Option<&mut Heur>,
+        a: &Ask,
+        stamp: u32,
+    ) -> (Route, bool) {
+        let [ex, ey, ez] = a.end;
+        let far = |&([x, y, z], d): &([i32; 3], u8)| {
+            straight_floor(d, ex - x, ey - y) + 4.0 * (ez - z).abs() as f64 >= a.cut + 1e-6
+        };
+        let mut from: Vec<([i32; 3], u8)> = vec![(a.start, a.start_dir)];
+        from.extend(a.also);
+        if a.cut != f64::INFINITY && from.iter().all(far) {
+            return (Route::Cut, false);
         }
-        if !g.inside(sx, sy, sz) || !g.inside(ex, ey, ez) {
-            return Route::None;
+        from.retain(|&([x, y, z], _)| g.inside(x, y, z));
+        if from.is_empty() || !g.inside(ex, ey, ez) {
+            return (Route::None, false);
         }
         let walls = Walls {
             g,
@@ -713,101 +842,96 @@ impl Finder {
             ig: stamp,
             av: stamp,
         };
-        if walls.enclosed(a.end, a.start)
-            || walls.enclosed(a.start, a.end)
-            || !walls.reachable(a.start, a.end, a.end_dir)
-            || self.probe.sealed(&walls, a)
-        {
-            return Route::None;
+        let shut = |walls: &Walls, from: &[([i32; 3], u8)]| {
+            walls.enclosed(a.end, from) || !walls.reachable(from, a.end, a.end_dir)
+        };
+        if shut(&walls, &from) || self.probe.sealed(&walls, a, &from) {
+            return (Route::None, false);
+        }
+        from.retain(|q| !walls.enclosed(q.0, &[(a.end, 0)]));
+        if from.is_empty() {
+            return (Route::None, false);
         }
         let budget = a.budget.min(g.belts.len() * 5);
-        let key = (a.end, a.end_dir.unwrap_or(NO_DIR), g.w, g.h, g.max);
         let states = g.belts.len() * 10;
         if self.node.len() < states {
             self.node.resize(states, FAR);
         }
-        let (r, left) = match heur {
-            None => {
-                let pre = a.pre && a.cut != f64::INFINITY;
-                if pre || self.spent.contains(&key) {
-                    match self.probe.run(&walls, a, budget) {
-                        Verdict::Dead => return Route::None,
-                        Verdict::Dear => return Route::Cut,
-                        Verdict::Unsure => {}
+        let stop = stop_at(a.cut);
+        let mut seek = |t: Option<(&[bool], &mut Table)>, budget: usize| {
+            let work = (&mut self.node[..], &mut self.touched, &mut self.queue);
+            let r = match t {
+                None => astar(&walls, a, &from, budget, stop, straight(a.end), work),
+                Some((free, t)) => {
+                    // 看得见障碍的距离没算拐弯，至少要拐的几次另加
+                    let turn = units(a.turn);
+                    let h = |c: usize, d: u8, x: i32, y: i32, _: i32| match t.upto(g, free, c) {
+                        HINF => HINF,
+                        v => v * FINE + turn * min_turns(d, ex - x, ey - y),
+                    };
+                    astar(&walls, a, &from, budget, stop, h, work)
+                }
+            };
+            for i in self.touched.drain(..) {
+                self.node[i as usize] = FAR;
+            }
+            r
+        };
+        match heur {
+            None => seek(None, budget),
+            Some(heur) => {
+                // 一张表抵得上一格出堆一次。走了一半还没到：表是照开工时的障碍算的，多半有后来铺的带挡在路上，照眼下的另算一张从头找
+                let ec = g.at(ex, ey, ez) as u32;
+                // 这个终点还没有表：先不看障碍走几步，出发那头被围死的几步就走完了，不用白建一张表。能去的格走光了还没到，换哪种估价都到不了
+                if a.also.is_empty() && a.cut == f64::INFINITY && !heur.tables.contains_key(&ec) {
+                    if let (Route::None, false) = seek(None, budget.min(PEEK)) {
+                        return (Route::None, false);
                     }
                 }
-                let h = |_: usize, _: u8, x: i32, y: i32, z: i32| {
-                    ((x - ex).abs() + (y - ey).abs() + z * 4) as f64
-                };
-                let stop = a.cut + ez as f64 * 4.0 + 1e-6;
-                astar(
-                    &walls,
-                    a,
-                    budget,
-                    stop,
-                    h,
-                    &mut self.node,
-                    &mut self.touched,
-                    &mut self.heap,
-                )
-            }
-            Some(heur) => {
-                let (free, t) = heur.table(g, g.at(ex, ey, ez) as u32);
-                let h0 = t.upto(g, free, g.at(sx, sy, sz));
-                if h0 == HINF {
-                    return Route::None;
+                let first = budget.min(g.belts.len() / 2);
+                match seek(Some(heur.table(g, ec)), first) {
+                    (_, true) if first < budget => {
+                        let cells = 0..g.belts.len();
+                        let free: Vec<bool> =
+                            cells.map(|c| !walls.blocked(c, c % g.plane)).collect();
+                        let mut t = Table::new(g, ec, heur.up);
+                        seek(Some((&free, &mut t)), budget)
+                    }
+                    r => r,
                 }
-                // 看得见障碍的距离没算拐弯，至少要拐的几次另加
-                let bend = |d: u8, x: i32, y: i32| a.turn * min_turns(d, ex - x, ey - y) as f64;
-                if h0 as f64 * HK + bend(a.start_dir, sx, sy) >= a.cut + 1e-6 {
-                    return Route::Cut;
-                }
-                let h = |c: usize, d: u8, x: i32, y: i32, _: i32| match t.upto(g, free, c) {
-                    HINF => f64::INFINITY,
-                    v => v as f64 * HK + bend(d, x, y),
-                };
-                astar(
-                    &walls,
-                    a,
-                    budget,
-                    a.cut + 1e-6,
-                    h,
-                    &mut self.node,
-                    &mut self.touched,
-                    &mut self.heap,
-                )
             }
-        };
-        for i in self.touched.drain(..) {
-            self.node[i as usize] = FAR;
         }
-        if r == Route::None && left {
-            // 预算耗完了：记下这个终点
-            if self.spent.len() >= 4096 {
-                self.spent.clear();
-            }
-            self.spent.insert(key);
-        }
-        r
     }
 }
 
-/// 主循环。堆顶的 f 到了 stop 就返回 Cut。第二项：堆里还有没有东西
-#[allow(clippy::too_many_arguments)]
+/// 不看障碍的估价：横着竖着各差几格
+fn straight([ex, ey, ez]: [i32; 3]) -> impl FnMut(usize, u8, i32, i32, i32) -> i32 {
+    move |_, _, x, y, z| ((x - ex).abs() + (y - ey).abs()) * CELL + (z - ez).abs() * LIFT
+}
+
+/// f：走过的加上估的，估的乘 lean 倍
+fn f_of(lean: f64) -> impl Fn(i32, i32) -> i32 {
+    move |g, h| match lean == 1.0 {
+        true => g + h,
+        false => g + (h as f64 * lean) as i32,
+    }
+}
+
+/// 主循环：h 是估的剩下的路（HINF 是走不到），估下来到了 stop 的路不看，因为这个没找到就返回 Cut。
+/// 第二项：是不是出堆 budget 次还没到
 fn astar(
     walls: &Walls,
     a: &Ask,
+    from: &[([i32; 3], u8)],
     budget: usize,
-    stop: f64,
-    mut h: impl FnMut(usize, u8, i32, i32, i32) -> f64,
-    node: &mut [Node],
-    touched: &mut Vec<u32>,
-    heap: &mut Heap<(f64, u32)>,
+    stop: i32,
+    mut h: impl FnMut(usize, u8, i32, i32, i32) -> i32,
+    (node, touched, queue): (&mut [Node], &mut Vec<u32>, &mut Queue),
 ) -> (Route, bool) {
     let g = walls.g;
     let plane = g.plane;
     let ec = g.at(a.end[0], a.end[1], a.end[2]);
-    // 堆里存的编号：平面格 << (zb + 4) | 层 << 4 | 方向 << 1 | 刚升降过；node 的下标是 (格子 × 5 + 方向) × 2 + 刚升降过
+    // 队列里存的编号：平面格 << (zb + 4) | 层 << 4 | 方向 << 1 | 刚升降过；node 的下标是 (格子 × 5 + 方向) × 2 + 刚升降过
     let zb = 32 - (g.max as u32).leading_zeros();
     let zs = zb + 4;
     let zm = (1u32 << zb) - 1;
@@ -818,24 +942,29 @@ fn astar(
         let c = ((v >> 4) & zm) as usize * plane + (v >> zs) as usize;
         (c * 5 + ((v >> 1) & 7) as usize) * 2 + (v & 1) as usize
     };
-    let [sx, sy, sz] = a.start;
-    let from = pack(g.at(sx, sy, 0), sz, a.start_dir, false);
-    heap.clear();
-    node[slot(from)] = Node { g: 0.0, from: NONE };
-    touched.push(slot(from) as u32);
-    let lean = a.lean;
-    // 有没有因为比不过 cut 丢掉的
+    let (climb, turn, f) = (units(a.climb), units(a.turn), f_of(a.lean));
+    // 有没有因为比不过 stop 丢掉的
     let mut cut = false;
-    let h0 = h(g.at(sx, sy, sz), a.start_dir, sx, sy, sz);
-    heap.push(h0 * lean, (0.0, from));
+    let far: Vec<i32> = (from.iter())
+        .map(|&([x, y, z], d)| h(g.at(x, y, z), d, x, y, z))
+        .collect();
+    queue.reset(far.iter().copied().min().expect("至少一处"));
+    // 一样省的走排在前面的那处：第几处记在代价的零头里，只在代价一样时分得出先后，不影响比不比得过 stop
+    debug_assert!(from.len() <= STARTS as usize);
+    for (k, (&([x, y, z], d), &h0)) in (0..).zip(from.iter().zip(&far)) {
+        if h0 >= stop {
+            cut |= h0 != HINF;
+            continue;
+        }
+        let v = pack(g.at(x, y, 0), z, d, false);
+        node[slot(v)] = Node { g: k, from: NONE };
+        touched.push(slot(v) as u32);
+        queue.push(f(k, h0), k, v);
+    }
     for _ in 0..budget {
-        let Some(f) = heap.top() else {
+        let Some((qg, q)) = queue.pop() else {
             return (if cut { Route::Cut } else { Route::None }, false);
         };
-        if lean == 1.0 && f >= stop {
-            return (Route::Cut, true);
-        }
-        let (_, (qg, q)) = heap.pop().expect("刚看过");
         let lifted = q & 1 == 1;
         let d = ((q >> 1) & 7) as u8;
         let z = ((q >> 4) & zm) as i32;
@@ -859,9 +988,14 @@ fn astar(
                 v = node[slot(v)].from;
             }
             cells.reverse();
-            return (Route::Path { cells, cost: qg }, true);
+            let k = from
+                .iter()
+                .position(|q| q.0 == cells[0])
+                .expect("出发的地方");
+            let cost = (qg - k as i32) as f64 / UNIT;
+            return (Route::Path { cells, cost }, false);
         }
-        let flat = 1.0 + z as f64 * a.climb; // 水平走一步的代价（拐弯再加 a.turn）
+        let flat = CELL + z * climb; // 水平走一步的代价（拐弯再加 turn）
         for m in 0..6u8 {
             // 不掉头；升降的那一格不拐弯
             if m < 4 && d < 4 && (m ^ 1 == d || (lifted && m != d)) {
@@ -871,9 +1005,9 @@ fn astar(
                 continue;
             };
             let (nd, cost) = if m < 4 {
-                (m, if d < 4 && d != m { flat + a.turn } else { flat })
+                (m, if d < 4 && d != m { flat + turn } else { flat })
             } else {
-                (d, 4.0)
+                (d, LIFT)
             };
             let nc = nz as usize * plane + n2;
             if nc != ec && walls.blocked(nc, n2) {
@@ -886,21 +1020,21 @@ fn astar(
                 continue;
             }
             let hn = h(nc, nd, nx, ny, nz);
-            if hn == f64::INFINITY {
+            if hn == HINF {
                 continue;
             }
-            if lean > 1.0 && ng + hn >= stop {
+            if ng + hn >= stop {
                 cut = true;
                 continue;
             }
-            if old == f64::INFINITY {
+            if old == i32::MAX {
                 touched.push(i as u32);
             }
             node[i] = Node { g: ng, from: q };
-            heap.push(ng + hn * lean, (ng, pack(n2, nz, nd, m >= 4)));
+            queue.push(f(ng, hn), ng, pack(n2, nz, nd, m >= 4));
         }
     }
-    (Route::None, !heap.is_empty())
+    (if cut { Route::Cut } else { Route::None }, true)
 }
 
 /// 喷涂机骑在 mid、带子朝第 d 个方向走时替它空着的格：压着的 3 格头顶两层，取料格（上游那格）两侧的头顶一层
@@ -922,7 +1056,7 @@ pub fn berth_cells([x, y, z]: [i32; 3], d: u8) -> [[i32; 3]; 8] {
 type BerthWork<'a> = (
     &'a mut Vec<Node>,
     &'a mut Vec<u32>,
-    &'a mut Heap<(f64, u32)>,
+    &'a mut Queue,
     &'a mut HashMap<u32, [i32; 3]>,
 );
 
@@ -933,9 +1067,9 @@ fn astar_berth(
     a: &Ask,
     b: &mut Berth,
     budget: usize,
-    stop: f64,
-    mut h: impl FnMut(usize, u8, i32, i32, i32) -> f64,
-    (node, touched, heap, mids): BerthWork,
+    stop: i32,
+    mut h: impl FnMut(usize, u8, i32, i32, i32) -> i32,
+    (node, touched, queue, mids): BerthWork,
 ) -> (Route, [i32; 3], u8) {
     let g = walls.g;
     let plane = g.plane;
@@ -954,29 +1088,27 @@ fn astar_berth(
     let none = (Route::None, [0; 3], 0);
     let [sx, sy, sz] = a.start;
     let from = pack(g.at(sx, sy, 0), sz, false, a.start_dir, false);
-    heap.clear();
-    node[slot(from)] = Node { g: 0.0, from: NONE };
-    touched.push(slot(from) as u32);
     // 还没骑过的，除了到段头的路，喷涂机多半骑得比这里离站还远
     let tidy = b.tidy;
-    let wait = |hn: f64, at: [i32; 3]| {
+    let near = units(tidy.near);
+    let wait = |hn: i32, at: [i32; 3]| {
         let far = (at[0] - a.start[0]).abs() + (at[1] - a.start[1]).abs();
-        hn + tidy.near * (far - 1).max(0) as f64
+        hn + near * (far - 1).max(0)
     };
     let h0 = wait(h(g.at(sx, sy, sz), a.start_dir, sx, sy, sz), a.start);
     if h0 >= stop {
         return (Route::Cut, [0; 3], 0);
     }
-    let lean = a.lean;
+    node[slot(from)] = Node { g: 0, from: NONE };
+    touched.push(slot(from) as u32);
+    let (climb, bend, f) = (units(a.climb), units(a.turn), f_of(a.lean));
     let mut cut = false;
-    heap.push(h0 * lean, (0.0, from));
+    queue.reset(h0);
+    queue.push(f(0, h0), 0, from);
     for _ in 0..budget {
-        let Some((f, (qg, q))) = heap.pop() else {
+        let Some((qg, q)) = queue.pop() else {
             return if cut { (Route::Cut, [0; 3], 0) } else { none };
         };
-        if lean == 1.0 && f >= stop {
-            return (Route::Cut, [0; 3], 0);
-        }
         let lifted = q & 1 == 1;
         let past = q >> 4 & 1 == 1;
         let d = ((q >> 1) & 7) as u8;
@@ -992,10 +1124,10 @@ fn astar_berth(
             if !past || (lifted && d < 4 && a.end_dir.is_some_and(|e| e != d)) {
                 continue;
             }
-            return berth_path(g, node, mids, q, (zs, zm), slot, qg);
+            return berth_path(g, node, mids, q, (zs, zm), slot, qg as f64 / UNIT);
         }
-        let flat = 1.0 + z as f64 * a.climb;
-        let mut put = |to: u32, nc: usize, at: [i32; 3], cost: f64| {
+        let flat = CELL + z * climb;
+        let mut put = |to: u32, nc: usize, at: [i32; 3], cost: i32| {
             let nd = ((to >> 1) & 7) as u8;
             let i = slot(to);
             let ng = qg + cost;
@@ -1004,19 +1136,19 @@ fn astar_berth(
                 return false;
             }
             let hn = h(nc, nd, at[0], at[1], at[2]);
-            if hn == f64::INFINITY {
+            if hn == HINF {
                 return false;
             }
             let hn = if to >> 4 & 1 == 1 { hn } else { wait(hn, at) };
-            if lean > 1.0 && ng + hn >= stop {
+            if ng + hn >= stop {
                 cut = true;
                 return false;
             }
-            if old == f64::INFINITY {
+            if old == i32::MAX {
                 touched.push(i as u32);
             }
             node[i] = Node { g: ng, from: q };
-            heap.push(ng + hn * lean, (ng, to));
+            queue.push(f(ng, hn), ng, to);
             true
         };
         for m in 0..6u8 {
@@ -1027,9 +1159,9 @@ fn astar_berth(
                 continue;
             };
             let (nd, cost) = if m < 4 {
-                (m, if d < 4 && d != m { flat + a.turn } else { flat })
+                (m, if d < 4 && d != m { flat + bend } else { flat })
             } else {
-                (d, 4.0)
+                (d, LIFT)
             };
             let nc = nz as usize * plane + n2;
             if nc != ec && walls.blocked(nc, n2) {
@@ -1040,7 +1172,7 @@ fn astar_berth(
                 continue;
             }
             // 从这一格起一口气走完骑喷涂机的 5 格（自己算第 1 格）；起点上游的站口那格也能算第 1 格
-            let turn = if d < 4 && d != m { a.turn } else { 0.0 };
+            let turn = if d < 4 && d != m { bend } else { 0 };
             let first = q == from && m == a.start_dir;
             for n in if first { 3..=4 } else { 4..=4 } {
                 let [dx, dy] = DIRS[m as usize];
@@ -1069,9 +1201,7 @@ fn astar_berth(
                 let [tx, ty, _] = at(end);
                 let t2 = g.at(tx, ty, 0);
                 let to = pack(t2, z, true, m, false);
-                let cost = end as f64 * flat
-                    + turn
-                    + tidy.fee(mid, a.start);
+                let cost = end * flat + turn + units(tidy.fee(mid, a.start));
                 if put(to, z as usize * plane + t2, [tx, ty, z], cost) {
                     mids.insert(slot(to) as u32, mid);
                 }
@@ -1127,62 +1257,38 @@ fn berth_path(
 
 // —— 预判 ——
 
-enum Verdict {
-    /// A* 一定找不到
-    Dead,
-    /// 找到的路代价都不小于 cut
-    Dear,
-    Unsure,
-}
-
-/// 桶队列的工作区（stations.js 的 probe）：代价是 A* 的 25 倍，全是整数，按 f 一层层出。
-/// 出到第 F 层时 F 以下已经出过预算那么多个状态，或者队列空了，A* 一定找不到
+/// 倒着淹用的工作区
 #[derive(Default)]
 struct Probe {
     dist: Vec<i32>,
     touched: Vec<u32>,
-    /// 状态、代价、同一桶的下一个
-    q: Vec<(u32, i32, u32)>,
 }
 
 /// 从终点倒着最多淹几个状态
 const BACK: usize = 400;
 
-/// 一步 f 最多涨 200，环形桶数要比它大
-const RING: usize = 512;
-
 impl Probe {
-    fn run(&mut self, walls: &Walls, a: &Ask, budget: usize) -> Verdict {
-        let g = walls.g;
-        let states = g.belts.len() * 10;
-        if self.dist.len() < states {
-            self.dist.resize(states, i32::MAX);
-        }
-        let v = self.go(walls, a, budget);
-        for i in self.touched.drain(..) {
-            self.dist[i as usize] = i32::MAX;
-        }
-        v
-    }
     /// 从终点倒着走，只碰得到一小块、里面没有起点：一定走不到。格子连得上也可能进不去（不许掉头、升降那格不拐弯、
     /// 落进终点要顺着链的方向），A* 要把起点那边走得到的全走完才知道
-    fn sealed(&mut self, walls: &Walls, a: &Ask) -> bool {
+    fn sealed(&mut self, walls: &Walls, a: &Ask, from: &[([i32; 3], u8)]) -> bool {
         let states = walls.g.belts.len() * 10;
         if self.dist.len() < states {
             self.dist.resize(states, i32::MAX);
         }
-        let v = self.back(walls, a);
+        let v = self.back(walls, a, from);
         for i in self.touched.drain(..) {
             self.dist[i as usize] = i32::MAX;
         }
         v
     }
-    fn back(&mut self, walls: &Walls, a: &Ask) -> bool {
+    fn back(&mut self, walls: &Walls, a: &Ask, from: &[([i32; 3], u8)]) -> bool {
         let g = walls.g;
         let ec = g.at(a.end[0], a.end[1], a.end[2]);
-        let from = (g.at(a.start[0], a.start[1], a.start[2]) * 5 + a.start_dir as usize) * 2;
         // 没有方向的状态只有起点没方向时才有
-        let dirs = if a.start_dir < 4 { 4 } else { 5 };
+        let dirs = if from.iter().all(|q| q.1 < 4) { 4 } else { 5 };
+        let from: Vec<usize> = (from.iter())
+            .map(|&([x, y, z], d)| (g.at(x, y, z) * 5 + d as usize) * 2)
+            .collect();
         let (dist, seen) = (&mut self.dist, &mut self.touched);
         // 状态记进 seen 就算淹到了，按记的先后一个个往回走
         let mut add = |seen: &mut Vec<u32>, i: usize| {
@@ -1204,7 +1310,7 @@ impl Probe {
             }
             let i = seen[k] as usize;
             k += 1;
-            if i == from {
+            if from.contains(&i) {
                 return false;
             }
             let (c, d, lifted) = (i / 10, i / 2 % 5, i & 1 == 1);
@@ -1223,7 +1329,7 @@ impl Probe {
                 for pd in 0..dirs {
                     for pl in [false, true] {
                         let j = (p * 5 + pd) * 2 + pl as usize;
-                        if ok(pd, pl) && (!shut || j == from) {
+                        if ok(pd, pl) && (!shut || from.contains(&j)) {
                             add(seen, j);
                         }
                     }
@@ -1233,106 +1339,12 @@ impl Probe {
                 prev(4, &|pd, _| pd == d);
                 prev(5, &|pd, _| pd == d);
             } else if d < 4 {
-                prev(d ^ 1, &|pd, pl| pd == 4 || (pd ^ 1 != d && (!pl || pd == d)));
+                prev(d ^ 1, &|pd, pl| {
+                    pd == 4 || (pd ^ 1 != d && (!pl || pd == d))
+                });
             }
         }
         true
-    }
-    fn go(&mut self, walls: &Walls, a: &Ask, budget: usize) -> Verdict {
-        let g = walls.g;
-        let plane = g.plane;
-        let [ex, ey, ez] = a.end;
-        let ec = g.at(ex, ey, ez);
-        let [sx, sy, sz] = a.start;
-        let mut head = [NONE; RING];
-        let from = ((g.at(sx, sy, sz) * 5 + a.start_dir as usize) * 2) as u32;
-        let mut f = 25 * ((sx - ex).abs() + (sy - ey).abs()) + 100 * sz;
-        self.dist[from as usize] = 0;
-        self.touched.push(from);
-        self.q.clear();
-        self.q.push((from, 0, NONE));
-        head[f as usize % RING] = 0;
-        let mut live = 1;
-        let mut below = 0; // f 比当前层小的、出过的状态
-        let mut at = 0; // 当前层出过的状态
-        let cut_f = if a.cut == f64::INFINITY {
-            f64::INFINITY
-        } else {
-            25.0 * (a.cut + 1e-6) + (100 * ez) as f64
-        };
-        if f as f64 >= cut_f {
-            return Verdict::Dear;
-        }
-        while live > 0 {
-            let b = f as usize % RING;
-            let e = head[b];
-            if e == NONE {
-                f += 1;
-                below += at;
-                at = 0;
-                if below >= budget {
-                    return Verdict::Dead;
-                }
-                if f as f64 >= cut_f {
-                    return Verdict::Dear;
-                }
-                continue;
-            }
-            let (qi, qg, next) = self.q[e as usize];
-            head[b] = next;
-            live -= 1;
-            if qg != self.dist[qi as usize] {
-                continue;
-            }
-            let lifted = qi & 1 == 1;
-            let d = ((qi >> 1) % 5) as u8;
-            let c = (qi / 10) as usize;
-            if c == ec {
-                if lifted && d < 4 && a.end_dir.is_some_and(|e| e != d) {
-                    continue;
-                }
-                return Verdict::Unsure;
-            }
-            at += 1;
-            let z = (c / plane) as i32;
-            let c2 = c % plane;
-            let y = (c2 / g.w as usize) as i32;
-            let x = (c2 % g.w as usize) as i32;
-            let flat = 25 + 3 * z;
-            for m in 0..6u8 {
-                if m < 4 && d < 4 && (m ^ 1 == d || (lifted && m != d)) {
-                    continue;
-                }
-                let Some((nx, ny, n2, nz)) = step(g, m, x, y, c2, z) else {
-                    continue;
-                };
-                let (nd, cost) = if m < 4 {
-                    (m, if d < 4 && d != m { flat + 50 } else { flat })
-                } else {
-                    (d, 100)
-                };
-                let nc = nz as usize * plane + n2;
-                if nc != ec && walls.blocked(nc, n2) {
-                    continue;
-                }
-                let i = (nc * 5 + nd as usize) * 2 + (m >= 4) as usize;
-                let ng = qg + cost;
-                let old = self.dist[i];
-                if ng >= old {
-                    continue;
-                }
-                if old == i32::MAX {
-                    self.touched.push(i as u32);
-                }
-                self.dist[i] = ng;
-                let nf = ng + 25 * ((nx - ex).abs() + (ny - ey).abs()) + 100 * nz;
-                let b = nf as usize % RING;
-                self.q.push((i as u32, ng, head[b]));
-                head[b] = self.q.len() as u32 - 1;
-                live += 1;
-            }
-        }
-        Verdict::Dead
     }
 }
 
@@ -1341,22 +1353,38 @@ impl Probe {
 /// 按距离排的桶至少几个
 const HRING: usize = 128;
 const HINF: i32 = i32::MAX;
-/// 换回寻路的代价，乘 (1 − 1e-9) 盖住浮点舍入
-const HK: f64 = (1.0 - 1e-9) / 25.0;
+/// 表里的代价记得粗一点（一格算 25），乘这么多才是找路的
+const FINE: i32 = CELL / 25;
+/// 表里还没走到的格
+const OUT: u16 = u16::MAX;
+/// 一格只用两个字节，2600 格以外的都记成这么远：估少了不要紧，不能当走不到
+const MOST: i32 = OUT as i32 - 1;
+/// 建表之前先不看障碍走几步，看出发那头是不是围死了
+const PEEK: usize = 256;
+/// 一组的表占到这么多字节，要建新表时先随手扔四分之一，再用到时重算（结果一样）；老表接着往外扩的不拦，量过的一组多占两成。wasm 的内存只涨不退，八个线程一起涨。
+/// 别挑最久没用的扔：接喷涂机拿同一批几百个终点一轮轮地问，最久没用的正好马上要用
+const TABLES: usize = 128 << 20;
 
 /// 一组（一座站）接线用的启发值（stations.js 的 heurContext、heurTable、extendHeur）：放宽的网格上到每个终点的反向最短路，
 /// 走多远算多远。这一组各口自己能走的格子当空的，别的照这一组开始时的网格
 pub struct Heur {
     free: Vec<bool>,
     tables: HashMap<u32, Table>,
+    /// 表占到多少字节就扔
+    most: usize,
+    /// 满了扔哪几张
+    dice: u32,
     /// 高一层水平走一步多付多少（× 25）
     up: i32,
 }
 
 struct Table {
-    d: Vec<i32>,
-    /// 等着往外扩的：格子、坐标（x、y 各 12 位，z 8 位）、距离
-    ring: Vec<Vec<(u32, u32, i32)>>,
+    d: Vec<u16>,
+    /// 等着往外扩的，按距离对桶数取余分桶：每桶最后进来的一个（wait 的下标），空出来的位置串在 spare 后面
+    ring: Vec<u32>,
+    /// 格子、坐标（x、y 各 12 位，z 8 位）、同一桶的下一个
+    wait: Vec<(u32, u32, u32)>,
+    spare: u32,
     cur: i32,
     live: usize,
     up: i32,
@@ -1380,6 +1408,8 @@ impl Heur {
         Heur {
             free,
             tables: HashMap::default(),
+            most: TABLES,
+            dice: 1,
             up: (climb * 25.0 + 1e-6) as i32,
         }
     }
@@ -1392,7 +1422,7 @@ impl Heur {
         let (free, t) = self.table(g, g.at(ex, ey, ez) as u32);
         match t.upto(g, free, g.at(sx, sy, sz)) {
             HINF => f64::INFINITY,
-            d => d as f64 * HK + TURN * min_turns(dir, ex - sx, ey - sy) as f64,
+            d => (d * FINE) as f64 / UNIT + TURN * min_turns(dir, ex - sx, ey - sy) as f64,
         }
     }
     /// 两格之间的代价下限（× 25，不算拐弯），绕开开工前的障碍。走不到是 None。两头哪头有算过的表就用哪头的
@@ -1406,76 +1436,131 @@ impl Heur {
         Some(t.upto(g, free, from)).filter(|&d| d != HINF)
     }
     fn table(&mut self, g: &Grid, ec: u32) -> (&[bool], &mut Table) {
-        let n = self.free.len();
-        // 桶数比最贵的一步大（升降 100、最高一层水平走一步）
-        let ring = (26 + self.up as usize * g.max as usize).next_power_of_two();
         let up = self.up;
-        let t = self.tables.entry(ec).or_insert_with(|| {
-            let mut d = vec![HINF; n];
-            d[ec as usize] = 0;
-            let mut ring = vec![Vec::new(); ring.max(HRING)];
-            let (z, c2) = (ec as usize / g.plane, ec as usize % g.plane);
-            let (x, y) = (c2 % g.w as usize, c2 / g.w as usize);
-            ring[0].push((ec, (x << 20 | y << 8 | z) as u32, 0));
-            Table {
-                d,
-                ring,
-                cur: 0,
-                live: 1,
-                up,
-            }
-        });
-        (&self.free, t)
+        let new = !self.tables.contains_key(&ec);
+        while new && self.tables.len() >= 8 && self.held() > self.most {
+            let dice = &mut self.dice;
+            self.tables.retain(|_, _| {
+                *dice = dice.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                *dice >> 30 > 0
+            });
+        }
+        let t = self.tables.entry(ec);
+        (&self.free, t.or_insert_with(|| Table::new(g, ec, up)))
+    }
+    /// 现在的表一共占多少字节
+    fn held(&self) -> usize {
+        let one = |t: &Table| {
+            size_of_val(&t.d[..])
+                + size_of_val(&t.ring[..])
+                + t.wait.capacity() * size_of::<(u32, u32, u32)>()
+        };
+        self.tables.values().map(one).sum()
     }
 }
 
 impl Table {
+    fn new(g: &Grid, ec: u32, up: i32) -> Table {
+        // 桶数比最贵的一步大（升降 100、最高一层水平走一步）
+        let ring = (26 + up as usize * g.max as usize).next_power_of_two();
+        let mut ring = vec![NONE; ring.max(HRING)];
+        ring[0] = 0;
+        let mut d = vec![OUT; g.belts.len()];
+        d[ec as usize] = 0;
+        let (z, c2) = (ec as usize / g.plane, ec as usize % g.plane);
+        let (x, y) = (c2 % g.w as usize, c2 / g.w as usize);
+        Table {
+            d,
+            ring,
+            wait: vec![(ec, (x << 20 | y << 8 | z) as u32, NONE)],
+            spare: NONE,
+            cur: 0,
+            live: 1,
+            up,
+        }
+    }
     /// 第 want 格到终点的代价下限（× 25），走不到是 HINF。距离不大于 cur 的都已经定了，没到的接着算
     #[inline]
     fn upto(&mut self, g: &Grid, free: &[bool], want: usize) -> i32 {
-        if self.d[want] > self.cur {
+        if self.d[want] as i32 > self.cur {
             self.grow(g, free, want);
         }
-        self.d[want]
+        match self.d[want] {
+            OUT => HINF,
+            d => d as i32,
+        }
     }
     fn grow(&mut self, g: &Grid, free: &[bool], want: usize) {
-        let many = self.ring.len();
-        while self.live > 0 && self.d[want] > self.cur {
-            let at = self.cur as usize % many;
-            let Some((c, at, d)) = self.ring[at].pop() else {
-                self.ring[at] = Vec::new(); // 用完的桶还掉内存：大图一份活有几百张表，留着能占到 1 GB 多
+        let mask = self.ring.len() - 1;
+        let w = g.w as usize;
+        let edge = [(g.w as u32 - 1) << 20, (g.h as u32 - 1) << 8, g.max as u32];
+        while self.live > 0 && self.d[want] as i32 > self.cur {
+            let b = self.cur as usize & mask;
+            let i = self.ring[b];
+            if i == NONE {
                 self.cur += 1;
                 continue;
-            };
+            }
+            let (c, at, next) = self.wait[i as usize];
+            self.ring[b] = next;
+            self.wait[i as usize].2 = self.spare;
+            self.spare = i;
             self.live -= 1;
-            let c = c as usize;
-            if d != self.d[c] {
+            // 桶数比最贵的一步大，这一桶里的都正好是 cur 这么远；后来找到更近的就过期了
+            let (c, d) = (c as usize, self.cur);
+            if self.d[c] as i32 != d {
                 continue;
             }
-            let [x, y, z] = [at >> 20, at >> 8 & 0xfff, at & 0xff];
-            let flat = d + 25 + self.up * z as i32;
-            let w = g.w as usize;
-            for (ok, u, to, nd) in [
-                (x + 1 < g.w as u32, c + 1, at.wrapping_add(1 << 20), flat),
-                (x > 0, c.wrapping_sub(1), at.wrapping_sub(1 << 20), flat),
-                (y + 1 < g.h as u32, c + w, at.wrapping_add(1 << 8), flat),
-                (y > 0, c.wrapping_sub(w), at.wrapping_sub(1 << 8), flat),
-                (z < g.max as u32, c + g.plane, at + 1, d + 100),
-                (z > 0, c.wrapping_sub(g.plane), at.wrapping_sub(1), d + 100),
-            ] {
-                if !ok || nd >= self.d[u] {
-                    continue;
-                }
-                self.d[u] = nd;
-                if free[u] {
-                    self.ring[nd as usize % many].push((u as u32, to, nd));
-                    self.live += 1;
-                }
+            let (x, y, z) = (at & 0xfff << 20, at & 0xfff << 8, at & 0xff);
+            let flat = (d + CELL / FINE + self.up * z as i32).min(MOST);
+            let lift = (d + LIFT / FINE).min(MOST);
+            if x < edge[0] {
+                self.reach(free, c + 1, at + (1 << 20), flat);
+            }
+            if x > 0 {
+                self.reach(free, c - 1, at - (1 << 20), flat);
+            }
+            if y < edge[1] {
+                self.reach(free, c + w, at + (1 << 8), flat);
+            }
+            if y > 0 {
+                self.reach(free, c - w, at - (1 << 8), flat);
+            }
+            if z < edge[2] {
+                self.reach(free, c + g.plane, at + 1, lift);
+            }
+            if z > 0 {
+                self.reach(free, c - g.plane, at - 1, lift);
             }
         }
         if self.live == 0 {
             self.cur = HINF;
         }
+    }
+    /// 走到 u 格要 d：比记着的近就记下，空格接着往外扩
+    #[inline]
+    fn reach(&mut self, free: &[bool], u: usize, at: u32, d: i32) {
+        if d >= self.d[u] as i32 {
+            return;
+        }
+        self.d[u] = d as u16;
+        if !free[u] {
+            return;
+        }
+        let b = d as usize & (self.ring.len() - 1);
+        let item = (u as u32, at, self.ring[b]);
+        self.ring[b] = match self.spare {
+            NONE => {
+                self.wait.push(item);
+                self.wait.len() as u32 - 1
+            }
+            i => {
+                self.spare = self.wait[i as usize].2;
+                self.wait[i as usize] = item;
+                i
+            }
+        };
+        self.live += 1;
     }
 }
 
@@ -1488,4 +1573,153 @@ pub fn port_dir(p: &Port, leg: &Leg) -> Option<u8> {
         leg.cells.iter().rev().find(off)
     }?;
     dir_index(jsmath::sign(next[0] - p.x), jsmath::sign(next[1] - p.y))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 表满了扔几张、再用到时重算：最少只留几张和全留着，问出来的一样
+    #[test]
+    fn few_tables_same_answers() {
+        let (w, h, max) = (24, 18, 3);
+        let mut seed = 7u32;
+        let mut roll = |n: i32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) as i32 % n
+        };
+        let mut o = Obstacles::default();
+        for _ in 0..500 {
+            o.belts
+                .insert(k3(roll(w) as f64, roll(h) as f64, roll(max + 1) as f64));
+        }
+        let g = Grid::new(&o, w, h, max);
+        let heur = || Heur::new(&g, &[], CLIMB);
+        let (mut all, mut few) = (heur(), heur());
+        few.most = 0;
+        let ends: Vec<[i32; 3]> = (0..24).map(|_| [roll(w), roll(h), roll(max + 1)]).collect();
+        let mut near = 0;
+        for _ in 0..600 {
+            let (a, b, dir) = (
+                ends[roll(24) as usize],
+                ends[roll(24) as usize],
+                roll(4) as u8,
+            );
+            assert_eq!(all.least(&g, a, b), few.least(&g, a, b));
+            assert_eq!(all.floor(&g, a, dir, b), few.floor(&g, a, dir, b));
+            assert!(few.tables.len() <= 8);
+            near += all.least(&g, a, b).is_some() as i32;
+        }
+        assert!(all.tables.len() > 16 && near > 100, "题太简单");
+    }
+
+    /// 走得通、可路长过表里记得下的：下限照样给得出，带着表也找得到，和不带表找到的一样
+    #[test]
+    fn longer_than_a_table_can_count() {
+        // 隔一行一堵墙，缺口一左一右，来回走 2804 步
+        let (w, h) = (121, 45);
+        let mut o = Obstacles::default();
+        for y in (1..h).step_by(2) {
+            let gap = if y % 4 == 1 { w - 1 } else { 0 };
+            for x in (0..w).filter(|&x| x != gap) {
+                o.belts.insert(k3(x as f64, y as f64, 0.0));
+            }
+        }
+        let g = Grid::new(&o, w, h, 0);
+        let mut heur = Heur::new(&g, &[], CLIMB);
+        let ask = Ask {
+            start: [0, 0, 0],
+            start_dir: 0,
+            also: &[],
+            end: [w - 1, h - 1, 0],
+            end_dir: None,
+            ignore: &[],
+            cut: f64::INFINITY,
+            budget: ATTACH_BUDGET,
+            climb: CLIMB,
+            turn: TURN,
+            lean: 1.0,
+        };
+        let mut finder = Finder::default();
+        let Route::Path { cost, .. } = finder.find(&g, None, &ask) else {
+            panic!("不带表也没找到")
+        };
+        assert!(cost > 2700.0, "题太简单：{cost}");
+        let least = heur.floor(&g, ask.start, 0, ask.end);
+        assert!(least > 2600.0 && least <= cost, "下限 {least}，真的 {cost}");
+        match finder.find(&g, Some(&mut heur), &ask) {
+            Route::Path { cost: c, .. } => assert_eq!(c, cost),
+            r => panic!("带着表没找到：{r:?}"),
+        }
+    }
+
+    /// 几处一起找，一处通向一大片死路、把次数用完：别的那处走得通就要找到
+    #[test]
+    fn one_dead_end_does_not_starve_the_rest() {
+        let (w, h) = (60, 40);
+        let mut o = Obstacles::default();
+        // 西半边是空场，和终点隔着一堵墙；东边只有一条贴着边的路通到终点
+        for y in 0..h {
+            for x in 30..w {
+                if x == 30 || !(y == 0 || x == w - 1) {
+                    o.belts.insert(k3(x as f64, y as f64, 0.0));
+                }
+            }
+        }
+        let g = Grid::new(&o, w, h, 0);
+        let far = ([w - 1, h - 1, 0], 3);
+        let ask = Ask {
+            start: [29, 0, 0],
+            start_dir: 2,
+            also: &[far],
+            end: [31, 0, 0],
+            end_dir: None,
+            ignore: &[],
+            cut: f64::INFINITY,
+            budget: 500,
+            climb: CLIMB,
+            turn: TURN,
+            lean: 1.0,
+        };
+        let mut finder = Finder::default();
+        let one = Ask {
+            start: far.0,
+            start_dir: far.1,
+            also: &[],
+            ..ask
+        };
+        let want = finder.find(&g, None, &one);
+        let Route::Path { cost, .. } = want else {
+            panic!("单独也没找到")
+        };
+        assert_eq!(finder.find(&g, None, &ask), want);
+        // 刚好等于限价的也算，和单独找一样；两处一样省的走排在前面的那处
+        for also in [&[far][..], &[far, far]] {
+            let edge = Ask {
+                also,
+                cut: cost,
+                ..ask
+            };
+            assert!(finder.clear(&g, None, &edge, 1).is_none(), "次数没用完");
+            assert_eq!(finder.find(&g, None, &edge), want);
+        }
+    }
+
+    /// 三百多台的图上，一组的表最多占 128 MB（八个线程一起涨也受得了），又留得下接喷涂机要轮着问的几百个终点：
+    /// 每张都从这头算到那头，连等着往外扩的一起数
+    #[test]
+    fn tables_fit_a_big_chart() {
+        let g = Grid::new(&Obstacles::default(), 220, 140, 6);
+        let mut h = Heur::new(&g, &[], CLIMB);
+        h.most /= 8;
+        let (mut top, mut kept) = (0, 0);
+        for i in 0..150 {
+            h.least(&g, [219, 139, 0], [i, 0, 0]);
+            top = top.max(h.held());
+            kept = kept.max(h.tables.len());
+        }
+        let one = top / kept;
+        assert!(kept < 150 && top <= h.most + one, "{kept} 张占 {top} 字节");
+        assert!(kept * 8 > 250, "只留得下 {} 张", kept * 8);
+    }
 }

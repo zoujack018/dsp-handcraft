@@ -8,7 +8,7 @@ Web page: https://dspbp.com/en/tips/new-game/
 
 ### What does the resource multiplier change?
 
-The resource multiplier only changes how much ore there is. Stars, planets and which ores appear stay the same.
+The resource multiplier changes how much ore each vein holds. It also changes the Metadata multiplier and how many ordinary items the Dark Fog drops. Stars, planets and which ores appear stay the same.
 
 The farther a system is from the birth star, the more ore it has: beyond 16 ly about 2.7 times the birth system, beyond 32 ly about 7 times.
 
@@ -18,7 +18,7 @@ At 0.1x (very scarce), Gas Giant output is multiplied by another 0.8.
 
 Do not want a war: turn off Enemy Forces. Want to fight them yourself but not be attacked: set Aggressiveness to Passive.
 
-Want to fight but afraid of it being hard: Aggressiveness Torpid, Initial Level 0, Initial Occupation 50%, Growth Speed 50%, all three factors 50%. Difficulty is about 0.31 (the default is 1).
+Want to fight but afraid of it being hard: Aggressiveness Torpid, Initial Level 0, Initial Growth 50%, Initial Occupation 50%, Growth Speed 50%, all three factors 50%. Difficulty is about 0.31 (the default is 1).
 
 The lower the difficulty, the less the Metadata multiplier gains. Maxing out the difficulty adds another 100%.
 
@@ -28,9 +28,9 @@ The birth star is always a G-type star.
 
 There is one Gas Giant or Ice Giant, and the birth planet is its moon.
 
-The starting planet has no silicon or titanium veins. You can sometimes pick up a little Titanium Ore by gathering rocks.
+The starting planet has no silicon or titanium veins. The big rocks on the ground sometimes give a little Titanium Ore and Silicon Ore. The small fragments only give Stone.
 
-The only rare resources possible are Fire Ice (about 60% of seeds) and Stalagmite Crystal (about 1%). No other rare resources.
+Machines can collect at most two rare resources in the birth system. About 60% of seeds have Fire Ice, mostly on an Ice Giant. Only about 15% have Fire Ice veins on the ground. [Veins and Ice Giants are collected differently](https://dspbp.com/en/tips/new-game/#solid-vs-orbital-ice). Fewer than 1% of seeds have Stalagmite Crystal.
 
 ### What do the Dark Fog settings mean?
 
@@ -40,7 +40,7 @@ Aggressiveness has six levels. Dummy never attacks. Passive only fights back whe
 
 Initial Level sets the starting level of hives and bases (0–10). Initial Growth sets how far hives have developed. Initial Occupation affects how many systems start with hives. Max Density affects both the hive limit per system and the chance of starting with a hive.
 
-Growth Speed: how fast nests build and spread. Power Threat Factor and Combat Threat Factor: how much threat you add by using power and by fighting. Combat Experience Factor: how fast they gain experience when hit.
+Growth Speed: how fast hives build and spread. Power Threat Factor and Combat Threat Factor: how much threat you add by using power and by fighting. Combat Experience Factor: how fast they gain experience when hit.
 
 ### How do I keep the Dark Fog but start with no hives in my home system?
 
@@ -86,11 +86,67 @@ There is no fixed time for an empty system to get a hive. Once a Seed is built a
 
 The more Seeds in flight, the less likely another one is to leave. At default Growth Speed, one Seed in flight brings the chance down to about 4.38% per attempt. Lowering Growth Speed slows Seed production but leaves cruising speed unchanged.
 
+### Which Dark Fog setting is hardest?
+
+Key number: 1 ~ 10
+
+Difficulty is 1 by default and 10 with everything maxed.
+
+Max out just one setting: Initial Level 10 or Combat Experience Factor 1000% is hardest, both 1.5. Next are Rampage, Power Threat Factor 1000% and Combat Threat Factor 1000%, all 1.375. Max Density 3x is 1.36 and Initial Occupation 200% is 1.27.
+
+Aggressiveness and the two threat factors multiply with each other. When they are raised together, Aggressiveness matters most: with everything maxed, dropping only Rampage back to Normal takes difficulty from 10 to 7.
+
+A warning pops up when difficulty goes above 6, or above 4.5 if Aggressiveness is set to Rampage.
+
+### Should a new game have 32 or 64 stars?
+
+Pick 64 stars for more star systems and more places for Dyson spheres. Pick 32 if you want everything closer together. You can finish the game with either, and both have all seven rare vein types.
+
+Here is the difference:
+
+- Planets: 32 stars about 118, 64 stars about 244
+- Black holes / neutron stars: 32 stars 1 each, 64 stars 1 each
+- White dwarfs: 32 stars 1, 64 stars 2
+- O-type stars: 32 stars usually 1, 64 stars usually 1 to 2
+- Nearest O-type star (ly): 32 stars about 16, 64 stars about 19
+- Nearest Unipolar Magnet (ly): 32 stars about 14, 64 stars about 19
+- Farthest star (ly): 32 stars about 25, 64 stars about 40
+
+The distances and planet counts are typical values. Some seeds differ a lot. Use the [seed finder](https://dspbp.com/en/seed/) to check which seed is good.
+
+### What does each part of the Cluster Address mean?
+
+Press Esc to see the Cluster Address.
+
+Take 12345678-64-Z10-10 as an example:
+
+- 12345678: Cluster Seed. It decides what the star map looks like
+- 64: Number of Stars
+- A or Z: A means Dark Fog is off, Z means it is on
+- Extra E after it: Environmental Hazards are on
+- S: Sandbox save. With S, there is no A, Z or E
+- Two digits after the letter: Resource Multiplier times 10: 05 is 0.5x, 10 is 1x, 99 is infinite
+- Last two digits: Dark Fog difficulty times 10: 10 is difficulty 1. Saves with Dark Fog off and Sandbox saves do not have this part
+
+To let a friend start the same map: in New Game, put the 8 digits into Cluster Seed and pick the same Number of Stars. To get the same ore amounts too, the [resource multiplier](https://dspbp.com/en/tips/new-game/#seed-resource-multiplier) must also match.
+
+For Dark Fog Settings, the address only records the difficulty. Set each option to match by hand.
+
+### What can Sandbox Mode do? Can I turn it off?
+
+In Sandbox Mode you can unlock tech right in the tech tree and teleport to other planets from the starmap. Turn on “Free Item” in the Replicator to get items without materials. Turn up “Fast Build” in Sandbox Tools and buildings are finished as soon as you place them. Both are off by default.
+
+The price: this save cannot get achievements, produces no Metadata and cannot use Metadata.
+
+You cannot turn it off. Once a game is saved with Sandbox Tools, it stays a sandbox save.
+
+You can also turn it on for a normal save: check “Activate Sandbox Tools” when loading. If you only want to try it, do not overwrite your old save. That one stays a normal save.
+
 ### What happens with Environmental Hazards on?
 
 Chosen when you start a new game. Off by default. When on, the mecha takes damage from the environment: hitting the ground fast, sitting in water, sulfuric acid or lava, sinking into a gas giant’s clouds, or flying into a star.
 
-Only the speed straight into the ground counts. The starting health survives about 1267 m/s. A hard landing also hurts buildings within 16 m.
+Only the speed straight into the ground counts. Below 60 m/s you take no damage, and the starting health survives about 950 m/s. A hard landing also hurts buildings within 16 m.
 
 The Energy Shield uses 8 times as much energy to block environmental damage.
 
@@ -102,17 +158,87 @@ On by default: when the mecha walks or flies into trees, it knocks them down.
 
 When off, the mecha no longer breaks vegetation, and weapons do only one tenth of the damage to it. It does not change the Metadata multiplier.
 
-### Which Dark Fog setting is hardest?
+### Can I turn on Dark Fog in an old save?
 
-Key number: 1 ~ 10
+No. Dark Fog on or off is decided when you start a new save. To fight it, you have to start a new game.
 
-Difficulty is 1 by default and 10 with everything maxed.
+- Cluster Seed, Number of Stars: Cannot change
+- Resource Multiplier: Cannot change
+- Dark Fog on or off, Initial Level and so on: Cannot change
+- Environmental Hazards, Vegetation Destruction: Cannot change
+- Aggressiveness: Can change in saves with Dark Fog on: spend Metadata through the Dark Fog Communicator
+- Sandbox Tools: Can be turned on when you load. [Once you save with them, you cannot turn them off](https://dspbp.com/en/tips/new-game/#sandbox-mode)
+- How many goal hints: Can change: [pick again in game or when loading](https://dspbp.com/en/tips/new-game/#hints-off)
 
-Max out just one setting: Initial Level 10 or Combat Experience Factor 1000% is hardest, both 1.5. Next are Rampage, Power Threat Factor 1000% and Combat Threat Factor 1000%, all 1.375. Max Density 3x is 1.36 and Initial Occupation 200% is 1.27.
+To replay the same star map with Dark Fog, enter the same seed and Number of Stars as before. Turning on Dark Fog makes it a different Cluster Address. The Metadata your old save built up can be used in the new one to [buy tech](https://dspbp.com/en/tips/achievements/#metadata).
 
-Aggressiveness and the two threat factors multiply with each other. When they are raised together, Aggressiveness matters most: with everything maxed, dropping only Rampage back to Normal takes difficulty from 10 to 7.
+### What do I start with? What is in the capsule?
 
-A warning pops up when difficulty goes above 6.
+You start with an empty Inventory of 40 slots. The mecha’s Core Energy is full (120 MJ), and you have 3 Construction Drones.
+
+Dismantle the capsule you landed in and you get these:
+
+- Hydrogen Fuel Rod: Count 3
+- Iron Ingot: Count 10
+- Magnet: Count 10
+- Copper Ingot: Count 10
+
+While the capsule is there, you cannot place buildings right next to it.
+
+If you want the “Memento!” achievement, do not dismantle it. Keep it until you finish the game.
+
+### How do I turn goals and the advisor off or on?
+
+Goal hints and the advisor voice are two separate switches. You can change goal hints in game, but not in the “Settings” menu. Move your mouse over the goal panel on the left side of the screen and two buttons appear:
+
+- Gear: Pick a goal hint level again. To turn hints off, pick “Skilled Explorer”.
+- Double arrow: Collapses the panel. Use it when the panel is just in your way for now.
+
+If the panel is gone (for example, you picked “Skilled Explorer”), press Esc and click “Save Game” to make a save. Then open “Load Game”, select the save you just made, open the “Game Goals” dropdown, pick a level and click “Load game”.
+
+Who each of the three levels suits:
+
+- Detailed Hints: You often do not know what to do next
+- Key Point: You only want a hint at the big steps
+- Skilled Explorer: You want no goal hints
+
+Advisor voice: open “Settings” and turn “Advisor tutorial tips” off or on.
+
+To reread tutorials, press G (default) to open the Guidebook.
+
+### What do I get from breaking rocks?
+
+All rocks on the birth planet give Stone. Big rocks may also give Titanium Ore or Silicon Ore.
+
+The birth planet has no titanium or silicon veins. For titanium, look for Bluegrey Stone. It is the biggest kind and always gives Titanium Ore.
+
+What one rock on the birth planet gives:
+
+- Bluegrey Stone: Always gives 12 Stone, 20 Titanium Ore, May give 10 Coal (10%), 5 Kimberlite Ore (6%)
+- Domed Greenstone: Always gives 12 Stone, May give 12 Titanium Ore (27%), 8 Silicon Ore (20%), 5 Kimberlite Ore (2%)
+- Twin-peaked Greenstone: Always gives 10 Stone, May give 10 Titanium Ore (25%), 6 Silicon Ore (20%), 4 Kimberlite Ore (2%)
+- White-veined Stone: Always gives 6 Stone, May give 6 Titanium Ore (15%), 4 Silicon Ore (15%)
+- Elongated White-veined Stone: Always gives 5 Stone, May give 5 Titanium Ore (15%), 3 Silicon Ore (15%)
+- Small rubble on the ground: Always gives 1 to 2 Stone, May give Nothing
+
+Big rocks come in different sizes, so you may get a bit more or less than the table says.
+
+Drops are fixed when the game starts. Reload and break the same rock again and you get the same result.
+
+### What do trees give on the birth planet?
+
+Mostly Log and Plant Fuel, and your mecha can burn both. Some trees may also drop Organic Crystal, Carbon Nanotube, Coal or Crude Oil.
+
+What one tree gives:
+
+- Greenleaf Elm: Always gives 17 Log, 25 Plant Fuel, May give 6 Organic Crystal (10%), 6 Carbon Nanotube (2%)
+- Yellowleaf Elm: Always gives 10 Log, 15 Plant Fuel, May give 5 Organic Crystal (25%)
+- Twin-trunk Elm: Always gives 12 Log, 18 Plant Fuel, May give 5 Organic Crystal (10%)
+- Broadleaf Privet: Always gives 10 Plant Fuel, May give Nothing
+- Narrowleaf Agave: Always gives 6 Plant Fuel, May give Nothing
+- Dead Elm: Always gives 9 Log, May give 4 Coal (10%), 2 Crude Oil (5%)
+
+Trees come in different sizes, so you may get a bit more or less than the table says. For Organic Crystal, go for Yellowleaf Elm.
 
 ### Why does the star map show Fire Ice when I can’t find a vein?
 
@@ -134,7 +260,7 @@ Key number: ~20 ly
 
 Only in systems with a Neutron Star or Black Hole: their rocky planets always have one.
 
-A 64-star cluster has 1 Neutron Star and 1 Black Hole. The nearest Unipolar Magnet is usually about 20 ly away, and 90% are within 10 to 32 ly.
+A 64-star cluster has 1 Neutron Star and 1 Black Hole. The nearest Unipolar Magnet is usually about 20 ly away, and 80% are within 10 to 32 ly.
 
 A 32-star cluster is closer, usually about 14 ly.
 
@@ -160,7 +286,7 @@ The chance of rare resources depends on star type: highest at Red Dwarfs (M-type
 
 The rocky planets of a White Dwarf always have Kimberlite Ore, Fractal Silicon and Grating Crystal.
 
-Organic Crystal only appears on ocean planets, so look at ordinary stars. There is none near White Dwarfs, Neutron Stars or Black Holes.
+Organic Crystal is always on Tropicana, Sakura Ocean, Crimsonis, Prairiea, Savanna and Pandora Swamp planets, and sometimes on Onyxtopia. Look at ordinary stars. There is none near White Dwarfs, Neutron Stars or Black Holes.
 
 ### How do I finish in my home system with no rare resources?
 

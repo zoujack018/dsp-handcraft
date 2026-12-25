@@ -5,12 +5,33 @@ import { changedKeys } from './telemetry.js';
 const ARRAYS = new Set(['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'fuel', 'wind']);
 const num = (v) => (Number.isFinite(v) ? v : null);
 
-/** 后台排出来的一张（有带、一塔一物、各种阵列、跨线图）→ result；数照标题栏、图纸参数（fillSheetStats、fillTitleBlock） */
+/** 后台排出来的一张（有带、一塔一物、各种阵列、跨线图、切块拼成的大图）→ result；数照标题栏、图纸参数（fillSheetStats、fillTitleBlock） */
 export function planResult(d) {
   // 跨线图（worker.js 的 crossRun）：宽记线南那块的，长记两块加起来的
   const flow = d.flow ? { flow: Math.round(d.flow.share * 1000) / 1000 } : null;
   const short = d.flow?.ok === false ? 1 : 0;
-  if (d.cross) return { ...flow, w: num(d.cross.south.x), h: num(d.cross.south.y + d.cross.north.y), util: null, belts: null, stations: Array.isArray(d.stationCfg) ? d.stationCfg.length : null, warn: short, threads: num(d.threads), layout: 'cross' };
+  if (d.cross && !d.mosaic) return { ...flow, w: num(d.cross.south.x), h: num(d.cross.south.y + d.cross.north.y), util: null, belts: null, stations: Array.isArray(d.stationCfg) ? d.stationCfg.length : null, warn: short, threads: num(d.threads), layout: 'cross' };
+  // 大图（worker.js 的 bigRun）：kinds 种块共 copies 份，folded 份是叠带的；warn 照标题栏：检查报的加上产量不够的块
+  if (d.mosaic) {
+    const g = d.mosaic;
+    return {
+      ...flow,
+      w: num(g.w),
+      h: num(g.h),
+      util: null,
+      belts: null,
+      stations: Array.isArray(d.stationCfg) ? d.stationCfg.length : null,
+      warn: (d.check?.errors?.length ?? 0) + (g.short?.length ?? 0),
+      threads: num(d.threads),
+      layout: 'mosaic',
+      ...(g.north ? { north: num(g.north) } : null), // 跨线的大图：线北那块几格宽
+      kinds: num(g.kinds),
+      copies: num(g.copies),
+      folded: Array.isArray(g.parts) ? g.parts.filter((x) => x.folded).length : null,
+      spots: num(g.spots),
+      times: g.times ?? null,
+    };
+  }
   const m = d.metrics ?? {};
   const ok = !!(d.feasible && d.check?.ok);
   const warn = ok ? short : (d.check?.errors?.length ?? 0) + (d.penalties?.length ?? 0) + (d.validate?.errors?.length ?? 0);

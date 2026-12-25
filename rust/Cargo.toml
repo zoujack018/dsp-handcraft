@@ -2,7 +2,7 @@
 [workspace]
 resolver = "2"
 # 逐个列出：仓库放在带方括号的路径里时，cargo 会把 crates/* 里的方括号当成通配符，写 crates/* 会失败
-members = ["crates/data", "crates/flow", "crates/golden", "crates/jsmath", "crates/model", "crates/plan", "crates/wasm"]
+members = ["crates/data", "crates/flow", "crates/fold", "crates/golden", "crates/jsmath", "crates/model", "crates/plan", "crates/wasm"]
 
 [workspace.package]
 edition = "2021"

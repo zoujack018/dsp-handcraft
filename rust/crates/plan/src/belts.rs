@@ -6,25 +6,25 @@
 //! 这里整理成一个结构体 Router：局部变量变字段、内部函数变方法，每次 route_items 新建一个；池子和各种表在 [`Scratch`] 里
 //! （route.rs 的 RouteScratch 里一份，跨调用反复用，用之前重置）。JS 只为快记下的两样照留，都是纯缓存、不改结果：
 //! 竖直列的结果（COL_SLOTS 那张表，这里按参数原样比键，不会撞）和原料带试算过的方案（plan）。
-//! Rust 另外为了快（结果一样）：组号查每次建的小散列表（不用 IndexMap 的 SipHash）；两侧表先记在按块的小表里，跑完才建成 IndexMap；
+//! Rust 另外为了快（结果一样）：组号查每次建的小散列表（不用 IndexMap 的 SipHash）；两侧表是按块下标的平表，不建 IndexMap（ctx.rs 的 SideLists）；
+//! 一条带的流向不逐个枚举，一层一层展开、下界比手上最好的还贵的不往下算（consider）；取放事件用到时才按块并进排好的（ensure_sorted）；
 //! 交给 c 的段、高架段、链照上一次的个数先分配；调用方把用完的结果还回来时（[`Scratch::give_back`]），段的取放表（连着块号字符串）、
 //! 链的 parts、两侧表接着用上一次的缓冲（不还就照常新建）。
 //!
-//! 和 JS 一样的地方（对拍靠它们）：段、高架段、链、罚分的先后；浮点加法的先后（流向枚举的前缀表、动态规划、代价的式子都照抄）；
+//! 和 JS 一样的地方（对拍靠它们）：段、高架段、链、罚分的先后；浮点加法的先后（流向逐层展开时的累加、动态规划、代价的式子都照抄）；
 //! 稳定排序、比较函数照抄（都是按数比，自洽）。新建的高架段 py、level 先填 UNSET、shadow 空；段的 track 填 -1、y 填 UNSET（ctx.rs）。
 // 照 JS 的 !(a < b)（NaN 时也成立）；下标循环照 JS 写，几个数组同一个下标
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
-use crate::ctx::{RouteCtx, RouteError, Stage, TRACK_UNSET, UNSET};
+use crate::ctx::{side_no, RouteCtx, RouteError, SideLists, Stage, TRACK_UNSET, UNSET};
 use crate::piling::{item_pile_cap, product_cap};
 use crate::positions::{Column, Columns};
 use crate::shared::{track_perms, west_edge_items, west_free_items, CH_PITCH, STATION_COLS, TOL};
-use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::graph::{Graph, ItemFlow};
 use model::ids::{ItemKey, RealItem};
 use model::layout::{
     Chain, Cont, InLeg, Io, LabGap, LabTap, Leg, LegKind, LegSpray, LinkLeg, OutLeg, Part, Penalty,
-    PenaltyKind, Pos, Segment, Sides, SprayGap, Tap,
+    PenaltyKind, Pos, Segment, Side, SprayGap, Tap,
 };
 use model::options::Opt;
 use std::cmp::Ordering;
@@ -33,8 +33,9 @@ use std::cmp::Ordering;
 const SPRAY_GAP: f64 = 4.0;
 /// 喷涂机骑在高架上时，那截高架的竖直列离段尾至少这么多格（窗口 5 格直带）
 const LEG_WINDOW: f64 = 5.0;
-/// 一条带的访问多于这么多个时，各段流向不再逐个枚举 2^k 种组合，改按段做动态规划（consider_chain）
-const ENUM_K: usize = 16;
+/// 一条带的访问多于这么多个时，各段流向不再逐个枚举 2^k 种组合，改按段做动态规划（consider_chain）。
+/// 代价一样；几种流向打平时挑缺口小的，逐个枚举是挑先数到的
+const ENUM_K: usize = 10;
 /// 按侧拆段的判断：整段比两行里横向范围短的那一行长出这么多格以上
 const SIDE_SPLIT: f64 = 24.0;
 const INF: f64 = f64::INFINITY;
@@ -116,20 +117,56 @@ struct Cons {
     d: f64,
 }
 
-/// 访问：挂在一个通道上的一组生产者、消费者（只在一条带里用；访问池的格子反复用，见 new_visit）。取放事件是事件池的 [e0, e1)，
-/// 按挂上的先后；s 是排好的事件在 sx、sv 里从哪起（None：还没排，JS 的 −1）
+/// 一块挂通道时要看的几样（每次从 places、组里抄成一排，挨着放；下标同 ctx.places）
+#[derive(Clone, Copy, Debug)]
+struct Blk {
+    /// 能挂的通道是 row..=top（没有上侧口的 top 就是 row）
+    row: u32,
+    top: u32,
+    /// sides 的下标
+    si: u32,
+    /// 取放料的各列是 tap_x[t0..t1]
+    t0: u32,
+    t1: u32,
+    /// 占位的两端、取放料的列范围
+    x0: f64,
+    x1: f64,
+    tmin: f64,
+    tmax: f64,
+    col_cap: f64,
+}
+
+/// 两个数里小的、大的：b 是 NaN 得 NaN，a 是 NaN 也留着（同 Math.min、Math.max，只差 0 和 −0 并列时给哪个）
+fn lower(a: f64, b: f64) -> f64 {
+    if b < a || b.is_nan() {
+        b
+    } else {
+        a
+    }
+}
+fn upper(a: f64, b: f64) -> f64 {
+    if b > a || b.is_nan() {
+        b
+    } else {
+        a
+    }
+}
+
+/// 访问：挂在一个通道上的一组生产者、消费者（只在一条带里用；访问池的格子反复用，见 new_visit）。取放事件是各块每台工厂一个
+/// （先生产者、再消费者，都按挂上的先后），用到排好的才列出来：n 是几个，s 是排好的在 sx、sv 里从哪起（None：还没排，JS 的 −1）
 #[derive(Clone, Debug, Default)]
 struct Visit {
     ch: usize,
     key: usize,
     p: Vec<usize>,
     c: Vec<Cons>,
-    e0: usize,
-    e1: usize,
+    n: usize,
     s: Option<usize>,
     tmin: f64,
     tmax: f64,
     total: f64,
+    /// 原料访问的取放事件之和（逐个加；None：还没算）
+    sum: Option<f64>,
     /// cutsOf 的结果（cuts_done 之后才算数）
     cuts: Vec<HeadCut>,
     cuts_done: bool,
@@ -227,6 +264,147 @@ struct SplitHead {
     exit_x: Option<f64>,
 }
 
+/// 一个顺序下前几段定了流向的走法（consider 逐层展开：一层一段，每段两个流向）
+#[derive(Clone, Copy, Debug, Default)]
+struct Pre {
+    /// 末端余量、一路上最低的余量、各段总长、喷涂空当被截短几处（加法的先后和逐个走法从头算时一样）
+    acc: f64,
+    worst: f64,
+    len: f64,
+    short: f64,
+    /// 缺口以外各项的下界（最后一层连缺口一起，是总代价的下界）：只拿来淘汰，不进结果
+    lb: f64,
+    /// 第 i 位是第 i 段的流向（1 朝左；劈开的第 0 段恒为 0）
+    mask: u32,
+}
+
+/// 相邻两段之间那一截在一种流向组合下的代价
+#[derive(Clone, Copy, Debug)]
+struct Link {
+    /// 展开时用的下界（找过竖直列以后也不改：走法的 lb 里加的是它）
+    lb: f64,
+    /// 真代价和挑中的列，known 之后才算数（走不通的 pick 是 Null，cost 按 5000 记）
+    cost: f64,
+    pick: Pick,
+    known: bool,
+}
+
+const NO_LINK: Link = Link {
+    lb: 0.0,
+    cost: 0.0,
+    pick: Pick::Null,
+    known: false,
+};
+
+/// 顺序里的第 i 段（数组的下标是流向：0 朝右、1 朝左；劈开的第 0 段两格一样）和展开到这一段的走法
+#[derive(Clone, Copy, Debug)]
+struct Step {
+    /// 这条带的第几个访问（w.vis 的下标）
+    j: usize,
+    /// segOf 的下标（劈开的是 -1）
+    at: [i64; 2],
+    d: [f64; 2],
+    x_in: [f64; 2],
+    x_out: [f64; 2],
+    len: [f64; 2],
+    short: [f64; 2],
+    /// 图边那一截（第 0 段是入口、最后一段是出口）的长度，-1 是没有这一截；走不通几处
+    end_len: [f64; 2],
+    end_bad: [f64; 2],
+    ch: f64,
+    /// 和上一段之间那一截跨过的通道、四种流向组合的代价（上一段的流向是第 0 位、这一段的是第 1 位）
+    ap: f64,
+    link: [Link; 4],
+    /// 走法是 pre[from..to]，其中 from..mid 是这一段朝右的；都按 mask 从小到大
+    from: usize,
+    mid: usize,
+    to: usize,
+}
+
+const NO_STEP: Step = Step {
+    j: 0,
+    at: [-1; 2],
+    d: [0.0; 2],
+    x_in: [0.0; 2],
+    x_out: [0.0; 2],
+    len: [0.0; 2],
+    short: [0.0; 2],
+    end_len: [-1.0; 2],
+    end_bad: [0.0; 2],
+    ch: 0.0,
+    ap: 0.0,
+    link: [NO_LINK; 4],
+    from: 0,
+    mid: 0,
+    to: 0,
+};
+
+/// 一个访问按一个流向、从余量 acc 开始走一遍的结果：走完剩多少、途中最低多少（和 0 取小的）。acc 按位比
+#[derive(Clone, Copy, Debug)]
+struct Pass {
+    acc: Option<u64>,
+    end: f64,
+    low: f64,
+}
+
+const NO_PASS: Pass = Pass {
+    acc: None,
+    end: 0.0,
+    low: 0.0,
+};
+
+/// 依次加上各个取放事件：(加完是多少, 途中最低多少，和 0 取小的)
+fn run_events(acc: f64, evs: &[f64]) -> (f64, f64) {
+    let mut end = acc;
+    let mut low = 0.0;
+    for &v in evs {
+        end += v;
+        low = if end < low { end } else { low };
+    }
+    // 同 Math.min：途中有 NaN 就得 NaN（加到哪一步出现的 NaN 都留到最后）；余量从 0 加起，不会是 -0
+    (end, if end.is_nan() { end } else { low })
+}
+
+/// 上一段 p 和这一段 st 之间那一截，流向组合 c：方向把竖直列夹空了的当场就知道走不通，别的先估下界。
+/// xl、xr 是竖直列能用的左右两端，g0min 是列离上一段段尾至少几格
+fn link_low(p: &Step, st: &Step, c: usize, xl: f64, xr: f64, g0min: f64) -> Link {
+    let (b0, b1) = (c & 1, c >> 1);
+    let (xs, xd) = (p.x_out[b0], st.x_in[b1]);
+    let (d0, d1) = (p.d[b0], st.d[b1]);
+    // 同 col_room（方向都是 ±1）
+    let lo = upper(
+        if d0 > 0.0 { upper(xl, xs + g0min) } else { xl },
+        if d1 < 0.0 { xd + 1.0 } else { xl },
+    );
+    let hi = lower(
+        if d0 < 0.0 { lower(xr, xs - g0min) } else { xr },
+        if d1 > 0.0 { xd - 1.0 } else { xr },
+    );
+    if lo > hi {
+        return Link {
+            lb: 5000.0,
+            cost: 5000.0,
+            pick: Pick::Null,
+            known: true,
+        };
+    }
+    // bestColumn 的代价至少是两头的横向距离，离哪头不到 2 格就多 3：同向时列夹在两头中间，反向时列在两头的同一边、至少隔 1 格
+    let dx = (xd - xs).abs();
+    let base = if d0 != d1 {
+        dx + 4.0
+    } else if dx < 3.0 {
+        dx + 6.0
+    } else if dx < 4.0 {
+        dx + 3.0
+    } else {
+        dx
+    };
+    Link {
+        lb: lower(5000.0, base + st.ap + 2.0),
+        ..NO_LINK
+    }
+}
+
 /// splitFlow 分出的一条带
 struct FlowPart {
     p: Vec<usize>,
@@ -270,24 +448,47 @@ struct Tried {
     plan: Plan,
 }
 
-/// routeFlow 挂通道那一步的表（attach）
-#[derive(Default)]
-struct AttachBufs {
-    /// 这条带的块：生产者在前（eb：places 的下标，ef：sides 的下标）
-    eb: Vec<usize>,
-    ef: Vec<usize>,
-    /// 还没挂上的块（eb 的下标）；rest 是这一轮剩下的
-    left: Vec<usize>,
-    rest: Vec<usize>,
-    /// 每块挂到下方、上方通道时的 colDemand
-    dem: Vec<i32>,
-    sel: Vec<u8>,
-    /// 按通道：能覆盖几块、几个生产者、横向范围、挤爆几处分拣器列
-    s_n: Vec<i32>,
-    s_prod: Vec<i32>,
-    s_lo: Vec<f64>,
-    s_hi: Vec<f64>,
-    s_cols: Vec<f64>,
+/// 还没挂上通道的一块（attach）
+#[derive(Clone, Copy)]
+struct Todo {
+    /// 这条带的第几块（生产者在前）、ctx.places 的下标
+    i: usize,
+    p: usize,
+    b: Blk,
+    /// 挂到下方、上方通道时的 colDemand
+    low: i32,
+    high: i32,
+    /// 这一轮：0 够不着挑中的通道，1 够得着但会挤爆分拣器列、另一侧还有余地，2 挂上
+    sel: u8,
+}
+
+/// 一个通道这一轮能覆盖几块、几个生产者、横向范围、挤爆几处分拣器列（attach）
+#[derive(Clone, Copy)]
+struct Reach {
+    n: i32,
+    prod: i32,
+    lo: f64,
+    hi: f64,
+    cols: f64,
+}
+
+const NO_REACH: Reach = Reach {
+    n: 0,
+    prod: 0,
+    lo: INF,
+    hi: -INF,
+    cols: 0.0,
+};
+
+impl Reach {
+    /// 加上一块：这一侧已经要用 dem 种分拣器
+    fn add(&mut self, b: &Blk, dem: i32, prod: bool) {
+        self.n += 1;
+        self.prod += i32::from(prod);
+        self.lo = lower(self.lo, b.tmin);
+        self.hi = upper(self.hi, b.tmax);
+        self.cols += upper(0.0, dem as f64 + 1.0 - b.col_cap);
+    }
 }
 
 /// 原料带切单元、分组那一步的表（chain_raw）
@@ -333,7 +534,7 @@ struct Setup<'a> {
     off_mid: bool,
     /// !!opt.freeEnds
     free_ends: bool,
-    /// crowdWeight ≥ 0：试算可以按下界提前放弃
+    /// crowdWeight ≥ 0（图宽也是有限的数）：试算可以按下界提前放弃
     can_prune: bool,
     belt_cap: f64,
     raw_cap: f64,
@@ -349,18 +550,20 @@ struct Setup<'a> {
 #[derive(Default)]
 pub struct Scratch {
     // ---------- 块 ----------
-    /// ctx.places 的下标 → sides 的下标（块号在 pos 里的位置）
-    side_of: Vec<usize>,
-    /// 每行的块（rows 的先后，pos.get(块号)）
-    row_pos: Vec<Vec<usize>>,
+    /// 每块挂通道时要看的（ctx.places 的先后），和它们取放料的各列（每台工厂的中心 + tap，从左到右）
+    blks: Vec<Blk>,
+    tap_x: Vec<f64>,
+    /// 各行的块（rows 的先后，pos.get(块号)）挨着放：(x0, x1, sides 的下标)，第 r 行是 row_at[r]..row_at[r + 1]
+    row_blks: Vec<(f64, f64, u32)>,
+    row_at: Vec<u32>,
     /// faceOf 记下的（按 sides 的下标）：对面一行里横向重叠的块（sides 的下标）是 face_pool 的 [0]..[1]（下面一行的块，
     /// 看它们的上侧）和 [1]..[2]（上面一行的，看下侧）；[0] 是 NO 时还没算
     faces: Vec<[u32; 3]>,
-    face_pool: Vec<usize>,
+    face_pool: Vec<u32>,
     /// 通道 → 已排下的地面段 (a, b)（估算轨道占用）
     ch_segs: Vec<Vec<(f64, f64)>>,
-    /// 两侧表（c.sides）先记在这里：第 2·si 项是块 si 的下侧、2·si + 1 项是上侧，物品按记上的先后（跑完才建成 IndexMap）
-    side_items: Vec<Vec<(ItemKey, Io)>>,
+    /// 两侧表：跑的时候记在这里，跑完整张挪给 c.sides；结果还回来时又放回这里，下一次覆盖着写
+    sides: SideLists,
     /// 组号的小散列表（每次按 graph.by_id 的键建，开放寻址、至多半满）：格里是 by_id 的下标 + 1，0 是空格
     gid_slots: Vec<u32>,
     /// by_id 的下标 → blocksOf 的下标（NO：这组没有块）
@@ -380,9 +583,7 @@ pub struct Scratch {
     col_gen: u64,
 
     // ---------- 一条带 ----------
-    /// 取放事件池（EX、EV）和排好的事件（SX、SV），每条带从头用
-    ex: Vec<f64>,
-    ev: Vec<f64>,
+    /// 排好的取放事件（SX、SV），每条带从头用
     sx: Vec<f64>,
     sv: Vec<f64>,
     /// 访问池（前 n_visits 格是这条带的）
@@ -391,7 +592,9 @@ pub struct Scratch {
     tried: Vec<Tried>,
     /// 这条带的访问（routeFlow 挂好的先后）
     tv: Vec<usize>,
-    attach: AttachBufs,
+    /// attach 的表：还没挂上的块、各通道
+    todo: Vec<Todo>,
+    reach: Vec<Reach>,
     raw: RawBufs,
     /// planChain 的结果
     plan: Plan,
@@ -406,11 +609,11 @@ pub struct Scratch {
     gb: Vec<f64>,
     gh: Vec<i32>,
     gd: Vec<bool>,
-    s_acc: Vec<f64>,
-    s_worst: Vec<f64>,
-    s_len: Vec<f64>,
-    s_short: Vec<f64>,
-    rest: Vec<f64>,
+    /// 逐层展开用的：各层的走法接在一起、每段一项、这几层照哪个顺序建的、每个访问每个流向最近走过的一遍
+    pre: Vec<Pre>,
+    steps: Vec<Step>,
+    order: Vec<usize>,
+    passes: Vec<Pass>,
     m_at: Vec<i64>,
     m_ch: Vec<f64>,
     m_in: Vec<f64>,
@@ -421,7 +624,6 @@ pub struct Scratch {
     ti: Vec<f64>,
     to: Vec<f64>,
     ap: Vec<f64>,
-    rt: Vec<f64>,
     picks: Vec<Pick>,
     lk: Vec<Option<Option<Column>>>,
     b_at: Vec<i64>,
@@ -433,23 +635,52 @@ pub struct Scratch {
     taps_pool: Vec<Vec<Tap>>,
     /// 链的 parts
     parts_pool: Vec<Vec<Part>>,
-    /// 上一次的两侧表（外层，里层的表已经拆进 side_maps）：这一次同一位置的块号一样时接着用那一项
-    sides_old: IndexMap<String, Sides>,
-    /// 外层退下来的键
-    side_keys: Vec<String>,
-    /// 里层的表（用之前清空）
-    side_maps: Vec<IndexMap<ItemKey, Io>>,
 }
 
 impl Scratch {
+    /// planChain 的表按访问个数 k 取够长的（用之前都先写好，多出来的不清）
+    fn fit(&mut self, k: usize) {
+        if self.b_j.len() < k {
+            self.ga.resize(2 * k * k, 0.0);
+            self.gb.resize(2 * k * k, 0.0);
+            self.gh.resize(2 * k * k, 0);
+            self.gd.resize(2 * k * k, false);
+            self.b_at.resize(k, 0);
+            self.b_j.resize(k, 0);
+            self.b_cols.resize(k, Pick::Null);
+            self.steps.resize(k, NO_STEP);
+            self.order.resize(k, 0);
+            self.passes.resize(2 * k, NO_PASS);
+        }
+        if k > ENUM_K && self.lk.len() < 4 * k {
+            self.m_at.resize(k, 0);
+            self.picks.resize(k, Pick::Null);
+            self.m_ch.resize(k, 0.0);
+            self.m_in.resize(k, 0.0);
+            self.m_out.resize(k, 0.0);
+            self.m_d.resize(k, 0.0);
+            self.m_dout.resize(k, 0.0);
+            self.ta.resize(2 * k, 0);
+            self.ti.resize(2 * k, 0.0);
+            self.to.resize(2 * k, 0.0);
+            self.ap.resize(k, 0.0);
+            self.lk.resize(4 * k, None);
+        }
+    }
+
+    /// 两侧表里块 b 朝着通道 ch 的那一侧记上这种物品（同 Map.set：记过的改值、位置不变）
+    fn side_set(&mut self, item: ItemKey, b: &Blk, ch: usize, io: Io) {
+        let side = if ch != b.row as usize {
+            Side::Top
+        } else {
+            Side::Bottom
+        };
+        self.sides.set(side_no(b.si as usize, side), item, io);
+    }
+
     /// 用完的布线结果还回来（route.rs 的 RouteScratch::give_back 调；可以不还，结果一样）：段的取放表、链的 parts、
     /// 两侧表的缓冲留给下一次覆盖着写，省得一次次分配、释放
-    pub fn give_back(
-        &mut self,
-        segments: Vec<Segment>,
-        chains: Vec<Chain>,
-        mut sides: IndexMap<String, Sides>,
-    ) {
+    pub fn give_back(&mut self, segments: Vec<Segment>, chains: Vec<Chain>, sides: SideLists) {
         // 倒着放：下一次先拿到的是第一段的（同一位置的段多半还是同一种物品、同几块，块号不用重写）
         for sg in segments.into_iter().rev() {
             if self.taps_pool.len() < POOL_MAX {
@@ -461,16 +692,7 @@ impl Scratch {
                 self.parts_pool.push(ch.parts);
             }
         }
-        for (_, sd) in sides.iter_mut() {
-            for m in [&mut sd.bottom, &mut sd.top] {
-                if m.capacity() > 0 && self.side_maps.len() < POOL_MAX {
-                    self.side_maps.push(std::mem::take(m));
-                }
-            }
-        }
-        if sides.len() <= POOL_MAX {
-            self.sides_old = sides;
-        }
+        self.sides = sides;
     }
 }
 
@@ -485,7 +707,7 @@ struct Router<'r, 'a> {
     s: Setup<'a>,
     w: Scratch,
 
-    // ---------- 写进 c 的（两侧表在 w.side_items） ----------
+    // ---------- 写进 c 的（两侧表在 w.sides） ----------
     segments: Vec<Segment>,
     legs: Vec<Leg>,
     chains: Vec<Chain>,
@@ -510,6 +732,8 @@ struct Router<'r, 'a> {
     spray_here: bool,
     leg_spray: bool,
     raw_spray: bool,
+    /// 这种物品的流量都是有限的数
+    rates_ok: bool,
     /// 访问池、试算记录用了几格
     n_visits: usize,
     n_tried: usize,
@@ -518,6 +742,12 @@ struct Router<'r, 'a> {
     vk: usize,
     gap_at: i64,
     raw_skip: bool,
+    /// 数都是有限的、没有代价是负的那一项：可以按下界淘汰走法
+    can_cut: bool,
+    /// 有的段站列截完可能是负长度：没展开完的走法不能按下界淘汰
+    neg_len: bool,
+    /// 照 w.order 建好了几层（下一个顺序前面几个访问一样时接着用）
+    built: usize,
     has: bool,
     b_cost: f64,
     b_shortfall: f64,
@@ -538,7 +768,6 @@ struct Output {
     belt_cap: f64,
     pile_cap: f64,
     raw_cap: f64,
-    sides: Vec<Sides>,
     segments: Vec<Segment>,
     legs: Vec<Leg>,
     chains: Vec<Chain>,
@@ -573,52 +802,13 @@ pub fn route_items_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteE
     c.pile_cap = out.pile_cap;
     c.raw_cap = out.raw_cap;
     c.segments = out.segments;
-    // c.sides 的键就是 pos 的键（先后也同）
-    c.sides = if sc.sides_old.is_empty() {
-        c.pos.keys().cloned().zip(out.sides).collect()
-    } else {
-        sides_reusing(sc, c.pos.keys(), out.sides)
-    };
+    c.sides = std::mem::take(&mut sc.sides);
     // 没有夹带的线不写（c 里占着位）
     if !out.lab_gaps.is_empty() {
         c.lab_gaps = Some(out.lab_gaps);
     }
     c.stage = Stage::Routed;
     Ok(())
-}
-
-/// 用还回来的上一次那张两侧表拼这一次的：同一位置的块号一样时接着用那一项（不重插、不要新的键），从第一处不一样起退下来、照常插
-#[cold]
-#[inline(never)]
-fn sides_reusing<'k>(
-    sc: &mut Scratch,
-    keys: impl Iterator<Item = &'k String>,
-    sides_new: Vec<Sides>,
-) -> IndexMap<String, Sides> {
-    let mut sides = std::mem::take(&mut sc.sides_old);
-    sides.reserve(sides_new.len().saturating_sub(sides.len()));
-    let (mut nk, mut keep) = (0, sides.len());
-    for (k, sd) in keys.zip(sides_new) {
-        if nk < keep && same_str(sides.get_index(nk).expect("nk < keep").0, k) {
-            sides[nk] = sd;
-        } else {
-            if nk < keep {
-                sc.side_keys
-                    .extend(sides.drain(nk..keep).map(|(key, _)| key));
-                keep = nk;
-            }
-            let mut key = sc.side_keys.pop().unwrap_or_default();
-            key.clear();
-            key.push_str(k);
-            sides.insert(key, sd);
-        }
-        nk += 1;
-    }
-    if nk < keep {
-        sc.side_keys
-            .extend(sides.drain(nk..keep).map(|(key, _)| key));
-    }
-    sides
 }
 
 /// 新建的高架段：cells、shadow 空，level 等 R5 再写
@@ -696,7 +886,7 @@ impl<'r, 'a> Router<'r, 'a> {
             off_in: gap_off.contains(&"in"),
             off_mid: gap_off.contains(&"mid"),
             free_ends: opt.free_ends == Some(true),
-            can_prune: opt.crowd_weight >= 0.0,
+            can_prune: opt.crowd_weight >= 0.0 && (c.x_r - c.x_l).is_finite(),
             belt_cap,
             raw_cap,
             pile_cap,
@@ -705,38 +895,53 @@ impl<'r, 'a> Router<'r, 'a> {
         };
         let mut w = w;
         // placeBlocks 按 rows 的先后放块、记 pos，第 k 块在 pos 的第 k 项：先比一下块号（不用散列），对不上再查
-        w.side_of.clear();
-        w.side_of.extend(places.iter().enumerate().map(|(k, p)| {
-            if c.pos.get_index(k).is_some_and(|(b, _)| same_str(b, &p.bid)) {
+        w.blks.clear();
+        w.tap_x.clear();
+        for (k, p) in places.iter().enumerate() {
+            let si = if c.pos.get_index(k).is_some_and(|(b, _)| same_str(b, &p.bid)) {
                 k
             } else {
                 c.pos
                     .get_index_of(&p.bid)
                     .expect("placeBlocks 把每一块都放进了 pos")
-            }
-        }));
-        w.row_pos.resize_with(c.rows.len(), Vec::new);
+            };
+            let g = c.graph.group(p.g);
+            let t0 = w.tap_x.len() as u32;
+            w.tap_x.extend(p.centers.iter().map(|&x| x + g.tap));
+            w.blks.push(Blk {
+                row: p.row,
+                top: p.row + u32::from(g.no_top != Some(true)),
+                si: si as u32,
+                t0,
+                t1: w.tap_x.len() as u32,
+                x0: p.x0,
+                x1: p.x1,
+                tmin: p.tmin,
+                tmax: p.tmax,
+                col_cap: g.col_cap,
+            });
+        }
+        w.row_blks.clear();
+        w.row_at.clear();
+        w.row_at.push(0);
         let mut t = 0;
-        for (out, row) in w.row_pos.iter_mut().zip(c.rows) {
-            out.clear();
+        for row in c.rows {
             for bid in row {
-                out.push(match c.pos.get_index(t) {
+                let k = match c.pos.get_index(t) {
                     Some((b, &k)) if same_str(b, bid) => k,
                     _ => c.pos[bid.as_str()],
-                });
+                };
+                let b = &w.blks[k];
+                w.row_blks.push((b.x0, b.x1, b.si));
                 t += 1;
             }
+            w.row_at.push(w.row_blks.len() as u32);
         }
         let n_pos = c.pos.len();
         w.faces.clear();
         w.faces.resize(n_pos, [NO; 3]);
         w.face_pool.clear();
-        if w.side_items.len() < 2 * n_pos {
-            w.side_items.resize_with(2 * n_pos, Vec::new);
-        }
-        for l in &mut w.side_items[..2 * n_pos] {
-            l.clear();
-        }
+        w.sides.reset(n_pos);
         w.ch_segs.resize_with(c.r + 1, Vec::new);
         for segs in &mut w.ch_segs {
             segs.clear();
@@ -751,6 +956,7 @@ impl<'r, 'a> Router<'r, 'a> {
                 COL_SLOTS
             ];
         }
+        w.fit(4);
         // 上一次记下的竖直列都作废
         w.col_gen += 1;
         let n_out = w.n_out;
@@ -781,11 +987,15 @@ impl<'r, 'a> Router<'r, 'a> {
             spray_here: false,
             leg_spray: false,
             raw_spray: false,
+            rates_ok: false,
             n_visits: 0,
             n_tried: 0,
             vk: 0,
             gap_at: -1,
             raw_skip: false,
+            can_cut: false,
+            neg_len: false,
+            built: 0,
             has: false,
             b_cost: 0.0,
             b_shortfall: 0.0,
@@ -802,58 +1012,18 @@ impl<'r, 'a> Router<'r, 'a> {
 
     fn finish(mut self) -> Output {
         self.w.n_out = [self.segments.len(), self.legs.len(), self.chains.len()];
-        let n_pos = self.c.pos.len();
-        let sides = if self.w.side_maps.is_empty() {
-            (0..n_pos)
-                .map(|si| Sides {
-                    bottom: self.w.side_items[2 * si].iter().copied().collect(),
-                    top: self.w.side_items[2 * si + 1].iter().copied().collect(),
-                })
-                .collect()
-        } else {
-            self.sides_from_pool(n_pos)
-        };
         Output {
             cols: self.cols,
             w: self.w,
             belt_cap: self.s.belt_cap,
             pile_cap: self.s.pile_all,
             raw_cap: self.s.raw_cap,
-            sides,
             segments: self.segments,
             legs: self.legs,
             chains: self.chains,
             lab_gaps: self.lab_gaps,
             penalties: self.penalties,
         }
-    }
-
-    /// 两侧表用还回来的里层表拼：空的一侧照原样（不分配），有物品的用还回来的表（清空了接着用），用完了才新建
-    #[cold]
-    #[inline(never)]
-    fn sides_from_pool(&mut self, n_pos: usize) -> Vec<Sides> {
-        let mut maps = std::mem::take(&mut self.w.side_maps);
-        let mut side = |items: &[(ItemKey, Io)]| -> IndexMap<ItemKey, Io> {
-            if items.is_empty() {
-                return items.iter().copied().collect();
-            }
-            match maps.pop() {
-                Some(mut m) => {
-                    m.clear();
-                    m.extend(items.iter().copied());
-                    m
-                }
-                None => items.iter().copied().collect(),
-            }
-        };
-        let sides = (0..n_pos)
-            .map(|si| Sides {
-                bottom: side(&self.w.side_items[2 * si]),
-                top: side(&self.w.side_items[2 * si + 1]),
-            })
-            .collect();
-        self.w.side_maps = maps;
-        sides
     }
 
     /// 建组号表（gid_slots、gid_bo）：graph.by_id 的每个键放进散列表，blocksOf 的每个键查一次记下下标
@@ -1059,6 +1229,7 @@ impl<'r, 'a> Router<'r, 'a> {
         };
         let mut cons = std::mem::take(&mut self.w.cons);
         cons.clear();
+        self.rates_ok = self.is_raw || self.per_factory.is_finite();
         let mut out_all = 0.0;
         for (j, cn) in f.consumers.iter().enumerate() {
             if cn.to == "OUT" {
@@ -1070,11 +1241,10 @@ impl<'r, 'a> Router<'r, 'a> {
             let g = self
                 .group_at(gr)
                 .ok_or_else(|| RouteError::new(format!("graph 里没有组 {}", cn.to)))?;
+            let d = cn.rate / g.count;
+            self.rates_ok &= d.is_finite();
             for &p in bs {
-                cons.push(Cons {
-                    p,
-                    d: cn.rate / g.count,
-                });
+                cons.push(Cons { p, d });
             }
         }
         if !self.is_raw {
@@ -1108,62 +1278,49 @@ impl<'r, 'a> Router<'r, 'a> {
         self.s.spray_to.is_some_and(|s| s.iter().any(|g| g == gid))
     }
 
-    /// near：第 fr 行里和块 p 横向重叠的块（sides 的下标），接在 face_pool 后面
-    fn near(&mut self, p: &Pos, fr: i64) {
+    /// near：第 fr 行里和 [x0, x1] 横向重叠的块（sides 的下标），接在 face_pool 后面
+    fn near(&mut self, x0: f64, x1: f64, fr: i64) {
         if fr >= 0 && (fr as usize) < self.c.r {
-            for &q in &self.w.row_pos[fr as usize] {
-                let qp = &self.places[q];
-                if qp.x0 <= p.x1 && qp.x1 >= p.x0 {
-                    self.w.face_pool.push(self.w.side_of[q]);
+            let w = &mut self.w;
+            let row = w.row_at[fr as usize] as usize..w.row_at[fr as usize + 1] as usize;
+            for &(a, b, si) in &w.row_blks[row] {
+                if a <= x1 && b >= x0 {
+                    w.face_pool.push(si);
                 }
             }
         }
     }
 
-    /// faceOf：块的两侧表和对面一行里重叠的块，按块号只算一次。返回 sides 的下标
-    fn face_of(&mut self, p: usize) -> usize {
-        let si = self.w.side_of[p];
+    /// faceOf：块的两侧表和对面一行里重叠的块，按块号只算一次
+    fn face_of(&mut self, p: usize) {
+        let b = self.w.blks[p];
+        let si = b.si as usize;
         if self.w.faces[si][0] == NO {
-            let pos = self.pos(p);
-            let row = pos.row as i64;
+            let row = b.row as i64;
             let start = self.w.face_pool.len() as u32;
-            self.near(pos, row - 1);
+            self.near(b.x0, b.x1, row - 1);
             let mid = self.w.face_pool.len() as u32;
-            self.near(pos, row + 1);
+            self.near(b.x0, b.x1, row + 1);
             self.w.faces[si] = [start, mid, self.w.face_pool.len() as u32];
-        }
-        si
-    }
-
-    /// 两侧表：块 si 的下侧（low）或上侧记上的物品
-    fn side_list(&self, si: usize, low: bool) -> &[(ItemKey, Io)] {
-        &self.w.side_items[2 * si + usize::from(!low)]
-    }
-
-    /// 两侧表里块 si 的下侧（low）或上侧记上这种物品（同 Map.set：记过的改值、位置不变）
-    fn side_set(&mut self, si: usize, low: bool, io: Io) {
-        let item = self.item;
-        let l = &mut self.w.side_items[2 * si + usize::from(!low)];
-        match l.iter_mut().find(|e| e.0 == item) {
-            Some(e) => e.1 = io,
-            None => l.push((item, io)),
         }
     }
 
     /// colDemand：块 si 挂到下方、上方通道时，这一列附近已经要用的分拣器种数（本侧已接的物品数、对面一行重叠块里最多的物品数取大的），
     /// 两侧一起算
     fn col_demands(&self, si: usize) -> (i32, i32) {
-        let [start, mid, end] = self.w.faces[si];
+        let w = &self.w;
+        let [start, mid, end] = w.faces[si];
         debug_assert!(start != NO, "faceOf 算过");
-        let mut low = self.side_list(si, true).len();
-        for &q in &self.w.face_pool[start as usize..mid as usize] {
-            low = low.max(self.side_list(q, false).len());
+        let n = |i: usize, side: Side| w.sides.len_of(side_no(i, side)) as i32;
+        let mut low = n(si, Side::Bottom);
+        for &q in &w.face_pool[start as usize..mid as usize] {
+            low = low.max(n(q as usize, Side::Top));
         }
-        let mut high = self.side_list(si, false).len();
-        for &q in &self.w.face_pool[mid as usize..end as usize] {
-            high = high.max(self.side_list(q, true).len());
+        let mut high = n(si, Side::Top);
+        for &q in &w.face_pool[mid as usize..end as usize] {
+            high = high.max(n(q as usize, Side::Bottom));
         }
-        (low as i32, high as i32)
+        (low, high)
     }
 
     /// 通道 k 里已排下的地面段有几段落在 [lo − 1, hi + 1] 里
@@ -1178,16 +1335,14 @@ impl<'r, 'a> Router<'r, 'a> {
         load
     }
 
-    /// pushCenters：块 p 每台工厂的中间那列（中心 + tap）各记一个事件
-    fn push_centers(&mut self, p: usize, val: f64) {
-        let cs = &self.places[p].centers;
-        let tap = self.g(p).tap;
-        self.w.ex.extend(cs.iter().map(|&x| x + tap));
-        self.w.ev.extend(std::iter::repeat_n(val, cs.len()));
+    /// 块 p 有几个取放事件（每台工厂一个）
+    fn n_taps(&self, p: usize) -> usize {
+        let b = &self.w.blks[p];
+        (b.t1 - b.t0) as usize
     }
 
-    /// 访问池里的下一格（成员清空，取放事件从 e0 起、先是空的），返回下标
-    fn new_visit(&mut self, ch: usize, key: usize, e0: usize, tmin: f64, tmax: f64) -> usize {
+    /// 访问池里的下一格（成员清空），返回下标
+    fn new_visit(&mut self, ch: usize, key: usize, tmin: f64, tmax: f64) -> usize {
         let n = self.n_visits;
         self.n_visits += 1;
         if n == self.w.visits.len() {
@@ -1198,18 +1353,18 @@ impl<'r, 'a> Router<'r, 'a> {
         v.key = key;
         v.p.clear();
         v.c.clear();
-        v.e0 = e0;
-        v.e1 = e0;
+        v.n = 0;
         v.s = None;
         v.tmin = tmin;
         v.tmax = tmax;
         v.total = 0.0;
+        v.sum = None;
         v.cuts.clear();
         v.cuts_done = false;
         n
     }
 
-    /// makeVisit：访问 src 里 fp 留下的生产者、fc 留下的消费者（先后不变）成一个新访问，取放事件按生产者、消费者的先后
+    /// makeVisit：访问 src 里 fp 留下的生产者、fc 留下的消费者（先后不变）成一个新访问
     fn make_visit(
         &mut self,
         ch: usize,
@@ -1217,8 +1372,8 @@ impl<'r, 'a> Router<'r, 'a> {
         fp: impl Fn(&Self, usize) -> bool,
         fc: impl Fn(&Self, &Cons) -> bool,
     ) -> usize {
-        let e0 = self.w.ex.len();
-        let v = self.new_visit(ch, ch, e0, INF, -INF);
+        let v = self.new_visit(ch, ch, INF, -INF);
+        let mut n = 0;
         let mut tmin = INF;
         let mut tmax = -INF;
         for t in 0..self.w.visits[src].p.len() {
@@ -1227,7 +1382,7 @@ impl<'r, 'a> Router<'r, 'a> {
                 continue;
             }
             self.w.visits[v].p.push(p);
-            self.push_centers(p, self.per_factory);
+            n += self.n_taps(p);
             tmin = jsmath::min(tmin, self.places[p].tmin);
             tmax = jsmath::max(tmax, self.places[p].tmax);
         }
@@ -1237,13 +1392,12 @@ impl<'r, 'a> Router<'r, 'a> {
                 continue;
             }
             self.w.visits[v].c.push(cc);
-            self.push_centers(cc.p, -cc.d);
+            n += self.n_taps(cc.p);
             tmin = jsmath::min(tmin, self.places[cc.p].tmin);
             tmax = jsmath::max(tmax, self.places[cc.p].tmax);
         }
-        let e1 = self.w.ex.len();
         let nv = &mut self.w.visits[v];
-        nv.e1 = e1;
+        nv.n = n;
         nv.tmin = tmin;
         nv.tmax = tmax;
         v
@@ -1307,8 +1461,6 @@ impl<'r, 'a> Router<'r, 'a> {
             }
         }
         self.leg_spray = self.spray_here && self.opt.spray_on_legs != Some(false);
-        self.w.ex.clear();
-        self.w.ev.clear();
         self.w.sx.clear();
         self.w.sv.clear();
         self.n_visits = 0;
@@ -1341,177 +1493,122 @@ impl<'r, 'a> Router<'r, 'a> {
 
     /// routeFlow 的第 1 步：每个块挂到上方或下方通道，贪心集合覆盖，让一种物品经过的通道尽量少。挂好的访问按先后记进 tv
     fn attach(&mut self, prod_blocks: &[usize], cons: &[Cons], tv: &mut Vec<usize>) {
-        let mut a = std::mem::take(&mut self.w.attach);
         let n_p = prod_blocks.len();
-        let n = n_p + cons.len();
-        a.eb.clear();
-        a.eb.extend_from_slice(prod_blocks);
-        a.eb.extend(cons.iter().map(|c| c.p));
-        a.ef.clear();
-        for i in 0..n {
-            let si = self.face_of(a.eb[i]);
-            a.ef.push(si);
-        }
-        a.left.clear();
-        a.left.extend(0..n);
-        // dem、sel、s_* 只管够长：用到的格每一轮都先写后读
-        grow(&mut a.dem, 2 * n, 0);
-        grow(&mut a.sel, n, 0);
-        let big_r = self.c.r;
-        // 这条带的块能挂的通道都在 kLo..kHi 里
-        let mut k_lo = big_r;
+        let mut left = std::mem::take(&mut self.w.todo);
+        let mut reach = std::mem::take(&mut self.w.reach);
+        left.clear();
+        // 这条带的块能挂的通道都在 k_lo..=k_hi 里，reach[k − k_lo] 是通道 k
+        let mut k_lo = self.c.r;
         let mut k_hi = 0;
-        for &p in &a.eb {
-            let row = self.pos(p).row as usize;
-            if row < k_lo {
-                k_lo = row;
-            }
-            let top = if self.g(p).no_top == Some(true) {
-                row
-            } else {
-                row + 1
-            };
-            if top > k_hi {
-                k_hi = top;
-            }
+        let all = prod_blocks.iter().copied().chain(cons.iter().map(|c| c.p));
+        for (i, p) in all.enumerate() {
+            self.face_of(p);
+            let b = self.w.blks[p];
+            k_lo = k_lo.min(b.row as usize);
+            k_hi = k_hi.max(b.top as usize);
+            left.push(Todo {
+                i,
+                p,
+                b,
+                low: 0,
+                high: 0,
+                sel: 0,
+            });
         }
-        grow(&mut a.s_n, big_r + 1, 0);
-        grow(&mut a.s_prod, big_r + 1, 0);
-        grow(&mut a.s_lo, big_r + 1, 0.0);
-        grow(&mut a.s_hi, big_r + 1, 0.0);
-        grow(&mut a.s_cols, big_r + 1, 0.0);
-        while !a.left.is_empty() {
+        while !left.is_empty() {
             // 每个通道：能覆盖几个块、其中几个生产者、横向范围，以及挂过来会挤爆几处分拣器列
-            for k in k_lo..=k_hi {
-                a.s_n[k] = 0;
-                a.s_prod[k] = 0;
-                a.s_lo[k] = INF;
-                a.s_hi[k] = -INF;
-                a.s_cols[k] = 0.0;
-            }
-            for &i in &a.left {
-                let p = a.eb[i];
-                let pos = self.pos(p);
-                let g = self.g(p);
-                let r = pos.row as usize;
-                let no_top = g.no_top == Some(true);
-                let top = if no_top { r } else { r + 1 };
-                for ch in r..=top {
-                    a.s_n[ch] += 1;
-                    if i < n_p {
-                        a.s_prod[ch] += 1;
-                    }
-                    a.s_lo[ch] = jsmath::min(a.s_lo[ch], pos.tmin);
-                    a.s_hi[ch] = jsmath::max(a.s_hi[ch], pos.tmax);
-                }
-                (a.dem[2 * i], a.dem[2 * i + 1]) = self.col_demands(a.ef[i]);
-                a.s_cols[r] += jsmath::max(0.0, a.dem[2 * i] as f64 + 1.0 - g.col_cap);
-                if !no_top {
-                    a.s_cols[r + 1] += jsmath::max(0.0, a.dem[2 * i + 1] as f64 + 1.0 - g.col_cap);
+            reach.clear();
+            reach.resize(k_hi - k_lo + 1, NO_REACH);
+            for t in &mut left {
+                let b = &t.b;
+                (t.low, t.high) = self.col_demands(b.si as usize);
+                let r = b.row as usize - k_lo;
+                reach[r].add(b, t.low, t.i < n_p);
+                if b.top > b.row {
+                    reach[r + 1].add(b, t.high, t.i < n_p);
                 }
             }
             // 覆盖得多的通道优先；一样多时先挑分拣器列更宽裕的，再挑已有地面段更少的、有生产者的，最后挑通道号大的
-            let mut ch: i64 = -1;
+            let mut best: Option<usize> = None;
             let mut pv = 0.0;
-            let mut pc = 0.0;
             let mut pl: i32 = -1;
-            let mut pp = 0;
-            for k in k_lo..=k_hi {
-                if a.s_n[k] == 0 {
+            for (k, q) in reach.iter().enumerate() {
+                if q.n == 0 {
                     continue;
                 }
-                let cols = a.s_cols[k];
                 // 会挤爆分拣器列的挂法，宁可多经过一个通道：每挤爆一处按少覆盖两个块算
-                let sv = a.s_n[k] as f64 - 2.0 * cols;
+                let sv = q.n as f64 - 2.0 * q.cols;
                 let mut load = -1;
-                let better = if ch < 0 || sv > pv {
-                    true
-                } else if sv != pv {
-                    false
-                } else if cols != pc {
-                    cols < pc
-                } else {
-                    let cu = ch as usize;
-                    if pl < 0 {
-                        pl = self.load_of(cu, a.s_lo[cu], a.s_hi[cu]);
+                let better = match best.map(|c| &reach[c]) {
+                    None => true,
+                    Some(_) if sv > pv => true,
+                    Some(_) if sv != pv => false,
+                    Some(c) if q.cols != c.cols => q.cols < c.cols,
+                    Some(c) => {
+                        if pl < 0 {
+                            pl = self.load_of(k_lo + best.expect("有挑中的"), c.lo, c.hi);
+                        }
+                        load = self.load_of(k_lo + k, q.lo, q.hi);
+                        load < pl || (load == pl && q.prod >= c.prod)
                     }
-                    load = self.load_of(k, a.s_lo[k], a.s_hi[k]);
-                    load < pl
-                        || (load == pl
-                            && (a.s_prod[k] > pp || (a.s_prod[k] == pp && k as i64 > ch)))
                 };
                 if better {
-                    ch = k as i64;
+                    best = Some(k);
                     pv = sv;
-                    pc = cols;
                     pl = load;
-                    pp = a.s_prod[k];
                 }
             }
-            let ch = ch as usize;
+            let at = best.expect("还有块没挂，总有通道够得着");
+            let ch = k_lo + at;
             // 这个块挂过来会挤爆分拣器列、而另一侧还有余地时，先不挂，留给下一轮（一个都挂不上时就不挑了）
-            let mut n_fit = 0;
-            for (t, &i) in a.left.iter().enumerate() {
-                let p = a.eb[i];
-                let row = self.pos(p).row as usize;
-                let g = self.g(p);
-                let no_top = g.no_top == Some(true);
-                if !(row == ch || (row + 1 == ch && !no_top)) {
-                    a.sel[t] = 0;
+            let mut need = 1;
+            for t in &mut left {
+                let b = &t.b;
+                let (row, top) = (b.row as usize, b.top as usize);
+                if row != ch && top != ch {
+                    t.sel = 0;
                     continue;
                 }
-                let low = row == ch;
-                let other = if low { row + 1 } else { row };
-                let (here, there) = if low {
-                    (a.dem[2 * i], a.dem[2 * i + 1])
+                let (here, there, other) = if row == ch {
+                    (t.low, t.high, top)
                 } else {
-                    (a.dem[2 * i + 1], a.dem[2 * i])
+                    (t.high, t.low, row)
                 };
-                let fit = no_top
-                    || !(here as f64 + 1.0 > g.col_cap
-                        && there as f64 + 1.0 <= g.col_cap
-                        && a.s_n[other] != 0);
-                a.sel[t] = if fit { 2 } else { 1 };
-                if fit {
-                    n_fit += 1;
-                }
+                let fit = top == row
+                    || !(here as f64 + 1.0 > b.col_cap
+                        && there as f64 + 1.0 <= b.col_cap
+                        && reach[other - k_lo].n != 0);
+                t.sel = 1 + u8::from(fit);
+                need = need.max(t.sel);
             }
-            let need = if n_fit > 0 { 2 } else { 1 };
-            let e0 = self.w.ex.len();
-            // 挂上的块直接记进这个访问（建访问之前不会有别的访问）
-            let v = self.new_visit(ch, ch, e0, INF, -INF);
+            let v = self.new_visit(ch, ch, INF, -INF);
+            let mut n_ev = 0;
             let mut tmin = INF;
             let mut tmax = -INF;
-            a.rest.clear();
-            for (t, &i) in a.left.iter().enumerate() {
-                if a.sel[t] < need {
-                    a.rest.push(i);
+            let mut kept = 0;
+            for t in 0..left.len() {
+                let Todo { i, p, b, sel, .. } = left[t];
+                if sel < need {
+                    left[kept] = left[t];
+                    kept += 1;
                     continue;
                 }
-                let p = a.eb[i];
                 let prod = i < n_p;
-                let pos = self.pos(p);
                 // 立刻记上，后面的块据此判断列是否够用
-                self.side_set(
-                    a.ef[i],
-                    ch == pos.row as usize,
-                    if prod { Io::Out } else { Io::In },
-                );
+                let io = if prod { Io::Out } else { Io::In };
+                self.w.side_set(self.item, &b, ch, io);
                 if prod {
                     self.w.visits[v].p.push(p);
-                    self.push_centers(p, self.per_factory);
                 } else {
-                    let cc = cons[i - n_p];
-                    self.w.visits[v].c.push(cc);
-                    self.push_centers(p, -cc.d);
+                    self.w.visits[v].c.push(cons[i - n_p]);
                 }
-                tmin = jsmath::min(tmin, pos.tmin);
-                tmax = jsmath::max(tmax, pos.tmax);
+                n_ev += (b.t1 - b.t0) as usize;
+                tmin = lower(tmin, b.tmin);
+                tmax = upper(tmax, b.tmax);
             }
-            std::mem::swap(&mut a.left, &mut a.rest);
-            let e1 = self.w.ex.len();
+            left.truncate(kept);
             let nv = &mut self.w.visits[v];
-            nv.e1 = e1;
+            nv.n = n_ev;
             nv.tmin = tmin;
             nv.tmax = tmax;
             // 喷增产剂时一个访问里生产者、消费者不能交错：拆成先 P 后 C 两个访问；别的消费者和最终那几组也不能交错，再拆
@@ -1551,7 +1648,8 @@ impl<'r, 'a> Router<'r, 'a> {
                 tv.push(v);
             }
         }
-        self.w.attach = a;
+        self.w.todo = left;
+        self.w.reach = reach;
     }
 
     /// 原料带：一个通道里原料需求超过单条带运力时按位置切成几段，各开一个入口；能串通道时串与不串都试算，取便宜的
@@ -1587,8 +1685,7 @@ impl<'r, 'a> Router<'r, 'a> {
                     Some(u) => self.w.visits[u].total + need > cap + TOL,
                 };
                 if start {
-                    let e = self.w.ex.len();
-                    let u = self.new_visit(ch, key, e, f64::NAN, f64::NAN);
+                    let u = self.new_visit(ch, key, f64::NAN, f64::NAN);
                     rb.units.push(u);
                     rb.fresh.push(u);
                     cur = Some(u);
@@ -1596,8 +1693,7 @@ impl<'r, 'a> Router<'r, 'a> {
                 let u = cur.expect("刚建好");
                 self.w.visits[u].c.push(cc);
                 self.w.visits[u].total += need;
-                self.push_centers(cc.p, -cc.d);
-                self.w.visits[u].e1 = self.w.ex.len();
+                self.w.visits[u].n += self.n_taps(cc.p);
             }
         }
         for &u in &rb.fresh {
@@ -1967,15 +2063,13 @@ impl<'r, 'a> Router<'r, 'a> {
         let mut xs = std::mem::take(&mut self.w.xs);
         xs.clear();
         for &p in &self.w.visits[vi].p {
-            let tap = self.g(p).tap;
-            for &x in &self.places[p].centers {
-                xs.push(x + tap);
-            }
+            let b = &self.w.blks[p];
+            xs.extend_from_slice(&self.w.tap_x[b.t0 as usize..b.t1 as usize]);
         }
         xs.sort_by(f64::total_cmp);
         self.ensure_sorted(vi);
         let v = &mut self.w.visits[vi];
-        let n = v.e1 - v.e0;
+        let n = v.n;
         let s = v.s.expect("刚排过");
         let (sx, sv) = (&self.w.sx[s..s + 2 * n], &self.w.sv[s..s + 2 * n]);
         v.cuts.clear();
@@ -2009,41 +2103,59 @@ impl<'r, 'a> Router<'r, 'a> {
         self.w.xs = xs;
     }
 
-    /// sortEv：访问的取放事件按流向排好（每个访问只排一次）：向右流 x 从小到大、同一列先放后取；向左流把向右流的按 x 分组倒过来
+    /// sortEv：访问的取放事件按流向排好（每个访问只排一次）：向右流 x 从小到大、同一列先放后取；向左流把向右流的按 x 分组倒过来。
+    /// 块里各列本来就从左到右，一块一块地并进排好的（和逐个插入排出来的一样，稳定）
     fn ensure_sorted(&mut self, vi: usize) {
         if self.w.visits[vi].s.is_some() {
             return;
         }
-        let (e0, e1) = (self.w.visits[vi].e0, self.w.visits[vi].e1);
-        let n = e1 - e0;
-        let s = self.w.sx.len();
-        self.w.visits[vi].s = Some(s);
-        let (sx, sv) = (&mut self.w.sx, &mut self.w.sv);
-        sx.extend_from_slice(&self.w.ex[e0..e1]);
-        sv.extend_from_slice(&self.w.ev[e0..e1]);
-        // 插入排序（就地）
-        for t in 1..n {
-            let x = sx[s + t];
-            let val = sv[s + t];
-            let mut j = s + t; // 要放的位置（JS 的 j + 1）
-            while j > s && (sx[j - 1] > x || (sx[j - 1] == x && sv[j - 1] < val)) {
-                sx[j] = sx[j - 1];
-                sv[j] = sv[j - 1];
-                j -= 1;
+        let w = &mut self.w;
+        let s = w.sx.len();
+        let v = &mut w.visits[vi];
+        v.s = Some(s);
+        let n = v.n;
+        w.sx.resize(s + 2 * n, 0.0);
+        w.sv.resize(s + 2 * n, 0.0);
+        let (sx, back_x) = w.sx[s..].split_at_mut(n);
+        let (sv, back_v) = w.sv[s..].split_at_mut(n);
+        let pf = self.per_factory;
+        let mut m = 0; // 排好了几个
+        let blocks = (v.p.iter().map(|&p| (p, pf))).chain(v.c.iter().map(|c| (c.p, -c.d)));
+        for (p, val) in blocks {
+            let b = &w.blks[p];
+            let xs = &w.tap_x[b.t0 as usize..b.t1 as usize];
+            // 从右往左并：排好的里在新的这个右边的（同一列里值更小的也算）往后挪，腾出来的格放新的
+            let mut i = m;
+            let mut to = m + xs.len();
+            m = to;
+            for &x in xs.iter().rev() {
+                while i > 0 && (sx[i - 1] > x || (sx[i - 1] == x && sv[i - 1] < val)) {
+                    i -= 1;
+                    to -= 1;
+                    sx[to] = sx[i];
+                    sv[to] = sv[i];
+                }
+                to -= 1;
+                sx[to] = x;
+                sv[to] = val;
             }
-            sx[j] = x;
-            sv[j] = val;
         }
-        let mut i = s + n;
-        while i > s {
-            let mut j = i - 1;
-            while j > s && sx[j - 1] == sx[i - 1] {
-                j -= 1;
+        // 倒过来抄一遍，再把同一列的几个换回原来的先后
+        for ((bx, bv), (&x, &v)) in back_x
+            .iter_mut()
+            .zip(&mut *back_v)
+            .zip(sx.iter().zip(&*sv).rev())
+        {
+            (*bx, *bv) = (x, v);
+        }
+        let mut i = 0;
+        while i + 1 < n {
+            let mut j = i + 1;
+            while j < n && back_x[j] == back_x[i] {
+                j += 1;
             }
-            for t in j..i {
-                let (x, v) = (sx[t], sv[t]);
-                sx.push(x);
-                sv.push(v);
+            if j > i + 1 {
+                back_v[i..j].reverse();
             }
             i = j;
         }
@@ -2127,6 +2239,27 @@ impl<'r, 'a> Router<'r, 'a> {
         at
     }
 
+    /// 出段、进段的方向和图的两边给两段之间的竖直列留了地方没有
+    fn col_room(&self, xs: f64, d0: f64, xd: f64, d1: f64, g0min: f64) -> bool {
+        let mut lo = self.c.x_l;
+        let mut hi = self.c.x_r + 1.0;
+        if d0 > 0.0 {
+            lo = jsmath::max(lo, xs + g0min);
+        } else if d0 < 0.0 {
+            hi = jsmath::min(hi, xs - g0min);
+        } else {
+            return false;
+        }
+        if d1 > 0.0 {
+            hi = jsmath::min(hi, xd - 1.0);
+        } else if d1 < 0.0 {
+            lo = jsmath::max(lo, xd + 1.0);
+        } else {
+            return false;
+        }
+        !(lo > hi)
+    }
+
     /// column：两段之间的竖直列（c.bestColumn）。出段、进段的方向把可用的范围夹空了时不用扫列也知道是 null；
     /// 同样的参数在下一次 addLoad 之前记下来
     #[allow(clippy::too_many_arguments)]
@@ -2140,23 +2273,7 @@ impl<'r, 'a> Router<'r, 'a> {
         c2: f64,
         g0min: f64,
     ) -> Option<Column> {
-        let mut lo = self.c.x_l;
-        let mut hi = self.c.x_r + 1.0;
-        if d0 > 0.0 {
-            lo = jsmath::max(lo, xs + g0min);
-        } else if d0 < 0.0 {
-            hi = jsmath::min(hi, xs - g0min);
-        } else {
-            return None;
-        }
-        if d1 > 0.0 {
-            hi = jsmath::min(hi, xd - 1.0);
-        } else if d1 < 0.0 {
-            lo = jsmath::max(lo, xd + 1.0);
-        } else {
-            return None;
-        }
-        if lo > hi {
+        if !self.col_room(xs, d0, xd, d1, g0min) {
             return None;
         }
         let key = [
@@ -2193,6 +2310,18 @@ impl<'r, 'a> Router<'r, 'a> {
         self.load_ver += 1;
     }
 
+    /// 原料访问的取放事件之和：逐台工厂加（原料带只有消费者），记在访问上
+    fn raw_sum(&mut self, vi: usize) -> f64 {
+        let mut sum = 0.0;
+        for cc in &self.w.visits[vi].c {
+            for _ in 0..self.n_taps(cc.p) {
+                sum += -cc.d;
+            }
+        }
+        self.w.visits[vi].sum = Some(sum);
+        sum
+    }
+
     /// planChain：访问是 w.vis（原料带是一组单元，产物带是这条带的全部访问）。枚举顺序和流向，取供给缺口最小、带子最短的方案，
     /// 写进 w.plan；没有方案时返回 false（JS 的 null）
     fn plan_chain(&mut self) -> bool {
@@ -2200,13 +2329,12 @@ impl<'r, 'a> Router<'r, 'a> {
         let mut flow = self.rate;
         if self.is_raw {
             flow = 0.0;
-            for &vi in &self.w.vis {
-                let v = &self.w.visits[vi];
-                let mut t = 0.0;
-                for e in v.e0..v.e1 {
-                    t += self.w.ev[e];
-                }
-                flow -= t;
+            for t in 0..k {
+                let vi = self.w.vis[t];
+                flow -= match self.w.visits[vi].sum {
+                    Some(sum) => sum,
+                    None => self.raw_sum(vi),
+                };
             }
         }
         // 顺序用访问的下标表示
@@ -2220,22 +2348,14 @@ impl<'r, 'a> Router<'r, 'a> {
         // 喷增产剂：访问排成「生产 → 别的消费者（nN 个）→ 最终那几组」，空当留在第 nP + nN − 1 个访问的段尾；
         // 原料带的空当留在入口那头，只有全是最终那几组取料的才喷
         let mut n_p = 0;
-        let mut any_c = false;
-        for &vi in &self.w.vis {
-            let v = &self.w.visits[vi];
-            if !v.p.is_empty() {
-                n_p += 1;
-            }
-            if !v.c.is_empty() {
-                any_c = true;
-            }
-        }
         let mut n_n = 0;
+        let mut any_c = false;
         if self.spray_here {
-            any_c = false;
             for &vi in &self.w.vis {
                 let v = &self.w.visits[vi];
-                if v.p.is_empty() && !v.c.is_empty() {
+                if !v.p.is_empty() {
+                    n_p += 1;
+                } else if !v.c.is_empty() {
                     if self.rank_of(vi) == 1 {
                         n_n += 1;
                     } else {
@@ -2246,41 +2366,30 @@ impl<'r, 'a> Router<'r, 'a> {
         }
         self.vk = k;
         self.raw_skip = self.is_raw && flow.is_finite();
-        self.gap_at = if self.spray_here && !self.is_raw && any_c {
+        self.gap_at = if !self.is_raw && any_c {
             (n_p + n_n) as i64 - 1
         } else {
             -1
         };
         self.raw_spray = self.spray_here && self.is_raw && n_n == 0;
         self.has = false;
-        // 临时数组按访问个数取够长的
-        let ns = (2usize << k.min(ENUM_K)) - 2; // 前缀表只在逐个枚举时用
-        let w = &mut self.w;
-        grow(&mut w.ga, 2 * k * k, 0.0);
-        grow(&mut w.gb, 2 * k * k, 0.0);
-        grow(&mut w.gh, 2 * k * k, 0);
-        grow(&mut w.gd, 2 * k * k, false);
-        grow(&mut w.s_acc, ns, 0.0);
-        grow(&mut w.s_worst, ns, 0.0);
-        grow(&mut w.s_len, ns, 0.0);
-        grow(&mut w.s_short, ns, 0.0);
-        grow(&mut w.rest, k, 0.0);
-        grow(&mut w.m_at, k, 0);
-        grow(&mut w.b_at, k, 0);
-        grow(&mut w.b_j, k, 0);
-        grow(&mut w.picks, k, Pick::Null);
-        grow(&mut w.b_cols, k, Pick::Null);
-        grow(&mut w.m_ch, k, 0.0);
-        grow(&mut w.m_in, k, 0.0);
-        grow(&mut w.m_out, k, 0.0);
-        grow(&mut w.m_d, k, 0.0);
-        grow(&mut w.m_dout, k, 0.0);
-        grow(&mut w.ta, 2 * k, 0);
-        grow(&mut w.ti, 2 * k, 0.0);
-        grow(&mut w.to, 2 * k, 0.0);
-        grow(&mut w.ap, k, 0.0);
-        grow(&mut w.rt, 4 * k, 0.0);
-        grow(&mut w.lk, 4 * k, None);
+        self.can_cut = false;
+        self.neg_len = false;
+        self.built = 0;
+        // 只有一个访问时不用逐层展开的那些
+        if k > 1 {
+            let mut finite = self.s.can_prune && self.rates_ok && self.out_rate.is_finite();
+            for &vi in &self.w.vis {
+                let v = &self.w.visits[vi];
+                finite &= (v.tmax - v.tmin).is_finite();
+                self.neg_len |= !(v.tmin <= v.tmax) || (self.c.side && v.tmax < STATION_COLS - 1.0);
+            }
+            self.can_cut = finite;
+            self.w.fit(k);
+            if k <= ENUM_K {
+                self.w.passes[..2 * k].fill(NO_PASS);
+            }
+        }
         self.w.gd[..2 * k * k].fill(false);
         for ix in orders {
             if !self.is_raw && self.w.visits[self.w.vis[ix[0]]].p.is_empty() {
@@ -2423,7 +2532,36 @@ impl<'r, 'a> Router<'r, 'a> {
         true
     }
 
-    /// 和目前最好的比，好就记下（consider、considerChain 结尾同一段）
+    /// 比目前最好的好
+    fn better(&self, cost: f64) -> bool {
+        !self.has || cost < self.b_cost - TOL
+    }
+
+    /// 记成目前最好的（各段的 b_at、b_j、b_cols 由调用的地方写）
+    fn keep(
+        &mut self,
+        cost: f64,
+        shortfall: f64,
+        bad: f64,
+        spray_short: f64,
+        split: Option<SplitHead>,
+    ) {
+        self.has = true;
+        self.b_cost = cost;
+        self.b_shortfall = shortfall;
+        self.b_bad = bad;
+        self.b_spray = spray_short;
+        if let Some(h) = split {
+            self.b_sa = h.a;
+            self.b_sb = h.b;
+            self.b_sm = Some(h.m);
+            self.b_scont = h.cont;
+            self.b_sdout = h.dout;
+            self.b_sexit_x = h.exit_x;
+        }
+    }
+
+    /// 和目前最好的比，好就记下（considerChain 的结尾）
     #[allow(clippy::too_many_arguments)]
     fn keep_if_better(
         &mut self,
@@ -2435,28 +2573,8 @@ impl<'r, 'a> Router<'r, 'a> {
         split: Option<SplitHead>,
     ) {
         let k = self.vk;
-        if !self.has || cost < self.b_cost - TOL {
-            self.has = true;
-            self.b_cost = cost;
-            self.b_shortfall = shortfall;
-            self.b_bad = bad;
-            self.b_spray = spray_short;
-            if let Some(SplitHead {
-                a: s_a,
-                b: s_b,
-                m,
-                cont,
-                dout: s_dout,
-                exit_x: s_exit_x,
-            }) = split
-            {
-                self.b_sa = s_a;
-                self.b_sb = s_b;
-                self.b_sm = Some(m);
-                self.b_scont = cont;
-                self.b_sdout = s_dout;
-                self.b_sexit_x = s_exit_x;
-            }
+        if self.better(cost) {
+            self.keep(cost, shortfall, bad, spray_short, split);
             for i in 0..k {
                 self.w.b_at[i] = self.w.m_at[i];
                 self.w.b_j[i] = ix[i];
@@ -2476,372 +2594,517 @@ impl<'r, 'a> Router<'r, 'a> {
         let mut n = 0;
         for &vi in &self.w.vis {
             let v = &self.w.visits[vi];
-            n += v.e1 - v.e0;
+            n += v.n;
             if n > 4096 || !(v.tmin <= v.tmax) || (self.c.side && v.tmax < STATION_COLS - 1.0) {
                 return INF;
             }
-            for &x in &self.w.ev[v.e0..v.e1] {
+            let prods = v.p.iter().map(|&p| (p, self.per_factory));
+            for (p, x) in prods.chain(v.c.iter().map(|c| (c.p, -c.d))) {
                 if !(x.abs() <= 65536.0) {
                     return INF;
                 }
                 if vi != head {
-                    sum += x;
+                    for _ in 0..self.n_taps(p) {
+                        sum += x;
+                    }
                 }
             }
         }
         sum + 1.0 / 512.0
     }
 
-    /// consider：顺序 ix 下枚举各段流向，逐个和最好的比；m 有值时第 0 段从 m 劈开（和流向无关，mask 第 0 位恒为 0），cont 是继续往下走的那一半
-    fn consider(&mut self, ix: &[usize], cut: Option<HeadCut>, cont: Option<Cont>) {
-        let m = cut.map(|v| v.x);
-        let k = self.vk;
-        let split = m.is_some();
-        let step = if split { 2 } else { 1 };
-        let i0 = if split { 1 } else { 0 }; // 劈开时第 0 段在下面单算，其余各段从这里起
-        let mut s_a = 0.0;
-        let mut s_b = 0.0;
-        let mut s_dout = 0.0;
-        let mut s_exit_x = None;
-        // 这个顺序下第 i 截高架（两段的流向各两种）找到的竖直列：lk[i * 4 + 两段的方向位]
-        self.w.lk[..4 * k.saturating_sub(1)].fill(None);
-        if let Some(cut) = cut {
-            // 劈开：左半 [a, m-1] 向左流，右半 [m, b] 向右流；cont 是继续往下走的那一半，另一半是死胡同
-            let vi = self.w.vis[ix[0]];
-            let exit = k > 1 || self.out_rate > 0.0;
-            let v = &self.w.visits[vi];
-            let acc = match cont {
-                Some(Cont::L) => cut.left,
-                Some(Cont::R) => cut.right,
-                None => 0.0,
-            };
-            let worst = cut.worst;
-            let mut len = 0.0;
-            let (mut a, mut b) = (v.tmin, v.tmax);
-            if exit && cont == Some(Cont::R) {
-                b += 1.0;
-            }
-            if exit && cont == Some(Cont::L) {
-                a -= 1.0;
-            }
-            let dout = match cont {
-                Some(Cont::R) => 1.0,
-                Some(Cont::L) => -1.0,
-                None => 0.0,
-            };
-            s_a = a;
-            s_b = b;
-            s_dout = dout;
-            s_exit_x = if dout > 0.0 {
-                Some(b)
-            } else if dout < 0.0 {
-                Some(a)
-            } else {
-                None
-            };
-            len += b - a + 1.0;
-            self.w.s_acc[0] = acc;
-            self.w.s_worst[0] = worst;
-            self.w.s_len[0] = len;
-            self.w.s_short[0] = 0.0;
-            self.w.m_at[0] = -1;
-            self.w.m_ch[0] = v.ch as f64;
-            self.w.m_in[0] = 0.0; // 劈开的段没有进口（只有原料带才看进口，原料带不劈）
-            self.w.m_out[0] = if dout != 0.0 {
-                s_exit_x.expect("有出口")
-            } else {
-                0.0
-            };
-            self.w.m_d[0] = 0.0;
-            self.w.m_dout[0] = dout;
-            // 下面按方向位查第 0 段出口的地方：劈开的段和流向无关，两格都是它
-            self.w.to[0] = self.w.m_out[0];
-            self.w.to[1] = self.w.m_out[0];
+    /// 一段都没走时的走法
+    fn root(&self) -> Pre {
+        Pre {
+            acc: if self.is_raw { INF } else { 0.0 },
+            ..Pre::default()
         }
-        let split_info = m.map(|m| SplitHead {
-            a: s_a,
-            b: s_b,
-            m,
-            cont,
-            dout: s_dout,
-            exit_x: s_exit_x,
-        });
-        // 访问多时按段做动态规划，不建前缀表、不逐个枚举
+    }
+
+    /// 入口那一截（只有原料带有）：长度（段头已经在口上时没有这一截，记 -1）、走不通几处。d 是第一段的流向
+    fn in_end(&self, x: f64, d: f64) -> (f64, f64) {
+        if !self.is_raw {
+            return (-1.0, 0.0);
+        }
+        let c0 = self.c.entry_col(d);
+        let len = if !self.free_here && !self.c.at_port(x, c0) {
+            (x - c0).abs() + 2.0
+        } else {
+            -1.0
+        };
+        // 接物流站：原料段要朝右流
+        (len, f64::from(self.ends_left && d != 1.0))
+    }
+
+    /// 到成品出口那一截，同 in_end。d 是最后一段出口的方向（0 是没有出口）
+    fn out_end(&self, x: f64, d: f64) -> (f64, f64) {
+        if !(self.out_rate > 0.0) {
+            return (-1.0, 0.0);
+        }
+        if d == 0.0 {
+            return (-1.0, 1.0);
+        }
+        let c1 = self.c.exit_col(d);
+        let len = if !self.free_here && !self.c.at_port(x, c1) {
+            (c1 - x).abs() + 2.0
+        } else {
+            -1.0
+        };
+        // 接物流站：成品要朝左流回走廊
+        (len, f64::from(self.ends_left && d != -1.0))
+    }
+
+    /// 供给缺口：途中最低的余量，再加上到成品出口时差多少
+    fn shortfall_of(&self, worst: f64, acc: f64) -> f64 {
+        let mut shortfall = -worst;
+        if !self.is_raw && self.out_rate > 0.0 {
+            shortfall += jsmath::max(0.0, self.out_rate - acc);
+        }
+        shortfall
+    }
+
+    /// 劈开的第 0 段：左半 [a, m-1] 向左流，右半 [m, b] 向右流；cont 是继续往下走的那一半，另一半是死胡同
+    fn split_head(&self, vi: usize, cut: HeadCut, cont: Option<Cont>) -> (SplitHead, Pre) {
+        let exit = self.vk > 1 || self.out_rate > 0.0;
+        let v = &self.w.visits[vi];
+        let (mut a, mut b) = (v.tmin, v.tmax);
+        if exit && cont == Some(Cont::R) {
+            b += 1.0;
+        }
+        if exit && cont == Some(Cont::L) {
+            a -= 1.0;
+        }
+        let (dout, exit_x, acc) = match cont {
+            Some(Cont::R) => (1.0, Some(b), cut.right),
+            Some(Cont::L) => (-1.0, Some(a), cut.left),
+            None => (0.0, None, 0.0),
+        };
+        let len = b - a + 1.0;
+        (
+            SplitHead {
+                a,
+                b,
+                m: cut.x,
+                cont,
+                dout,
+                exit_x,
+            },
+            Pre {
+                acc,
+                worst: cut.worst,
+                len,
+                short: 0.0,
+                lb: len,
+                mask: 0,
+            },
+        )
+    }
+
+    /// consider：顺序 ix 下枚举各段流向，逐个和最好的比（mask 从小到大，第 i 位是第 i 段的流向）；cut 有值时第 0 段从那里劈开
+    /// （和流向无关，mask 第 0 位恒为 0），cont 是继续往下走的那一半。
+    ///
+    /// 不逐个走法从头算：一层一段地展开，前面几段一样的走法只算一次，上一个顺序开头几个访问一样时那几层接着用。
+    /// 每个走法带着代价的下界，比 bound（最好的加 1 格）还高的扔掉、不再往下展开、也不去找竖直列。
+    /// 最后一层先把下界最小的那个算出来收紧 bound，再照 mask 的先后逐个比，记下的和全枚举一样：一次 consider 至多 2^16 个走法、
+    /// 每个至多让「最好的」少降 TOL，加起来到不了留的 1 格，所以扔掉的走法就算曾经领先，也会在下界最小的那个那里追平
+    fn consider(&mut self, ix: &[usize], cut: Option<HeadCut>, cont: Option<Cont>) {
+        let k = self.vk;
+        let head = cut.map(|c| self.split_head(self.w.vis[ix[0]], c, cont));
+        // 访问多时按段做动态规划，不逐个枚举
         if k > ENUM_K {
-            self.consider_chain(ix, i0, split_info);
+            self.consider_chain(ix, head);
             return;
         }
-        // 枚举流向时 mask 的低位变得最快，同一个前缀只算一次（每个量的加法先后和逐个方案从头算时一样）
-        for i in i0..k {
-            let off = (2usize << i) - 2;
-            let prev = (1usize << i).wrapping_sub(2);
-            let low = (1usize << i) - 1;
-            let j = ix[i];
-            let at0 = self.seg_of(j, i, 0);
-            let at1 = self.seg_of(j, i, 1);
-            self.w.ta[2 * i] = at0;
-            self.w.ta[2 * i + 1] = at1;
-            self.w.ti[2 * i] = self.w.ga[at0];
-            self.w.to[2 * i] = self.w.gb[at0];
-            self.w.ti[2 * i + 1] = self.w.gb[at1];
-            self.w.to[2 * i + 1] = self.w.ga[at1];
-            let vi = self.w.vis[j];
-            let v = &self.w.visits[vi];
-            self.w.m_ch[i] = v.ch as f64;
-            let n = v.e1 - v.e0;
-            let s = v.sorted_start(self.raw_skip);
-            for back in 0..2usize {
-                let at = if back == 1 { at1 } else { at0 };
-                let es = if back == 1 { s + n } else { s };
-                let dsh = (self.w.gh[at] & 1) as f64;
-                let dlen = self.w.gb[at] - self.w.ga[at] + 1.0;
-                // 不同的上游走法可能送来完全相同的余量。仅在同一段、同一方向内复用。
-                let mut last = None;
-                let (mut end, mut low_mark) = (0.0, 0.0);
-                let mut p = back << i;
-                while p < (back + 1) << i {
-                    let mut acc = if self.is_raw { INF } else { 0.0 };
-                    let mut worst = 0.0;
-                    let mut len = 0.0;
-                    let mut sh = 0.0;
-                    if i > 0 {
-                        let q = prev.wrapping_add(p & low);
-                        acc = self.w.s_acc[q];
-                        worst = self.w.s_worst[q];
-                        len = self.w.s_len[q];
-                        sh = self.w.s_short[q];
-                    }
-                    if !self.raw_skip {
-                        if last != Some(acc.to_bits()) {
-                            last = Some(acc.to_bits());
-                            end = acc;
-                            low_mark = 0.0;
-                            for &v in &self.w.sv[es..es + n] {
-                                end += v;
-                                low_mark = jsmath::min(low_mark, end);
-                            }
-                        }
-                        acc = end;
-                        worst = jsmath::min(worst, low_mark);
-                    }
-                    sh += dsh;
-                    len += dlen;
-                    self.w.s_acc[off + p] = acc;
-                    self.w.s_worst[off + p] = worst;
-                    self.w.s_len[off + p] = len;
-                    self.w.s_short[off + p] = sh;
-                    p += step;
-                }
+        let mut bound = if self.can_cut && self.has {
+            self.b_cost + 1.0
+        } else {
+            INF
+        };
+        let mut i = 0;
+        if let Some((h, pre)) = head {
+            self.put_head(ix[0], h, pre);
+            i = 1;
+        } else {
+            if k == 1 {
+                self.consider_one();
+                return;
             }
-        }
-        // 第 i 截竖直列跨过的通道；rest 里第 i 截那一项在没找过竖直列时只看两段的方向，按方向位先算好
-        for i in 0..k.saturating_sub(1) {
-            self.w.ap[i] = (self.w.m_ch[i] - self.w.m_ch[i + 1]).abs() * CH_PITCH;
-            let dy = self.w.ap[i] + 2.0;
-            for c in 0..4 {
-                self.w.rt[i * 4 + c] = jsmath::min(
-                    5000.0,
-                    jsmath::max(
-                        2.0,
-                        (self.w.ti[2 * i + 2 + (c >> 1)] - self.w.to[2 * i + (c & 1)]).abs(),
-                    ) + dy,
-                );
-            }
-        }
-        let top = (1usize << k) - 2;
-        let mut pm: Option<usize> = None; // 上一个填过各段的 mask
-        for mask in (0..1usize << k).step_by(step) {
-            // 原料入口限定在一边：第一段朝右流（mask 最低位 0）的从左边进，朝左流的从右边进
-            if self.raw_side != 0 && (mask & 1) != usize::from(self.raw_side > 0) {
-                continue;
-            }
-            let acc = self.w.s_acc[top + mask];
-            let worst = self.w.s_worst[top + mask];
-            let mut len = self.w.s_len[top + mask];
-            let spray_short = self.w.s_short[top + mask];
-            // 没有喷涂合段时，其余代价非负。必输的方向不用填各段的进出点。
-            if self.s.can_prune
-                && self.has
-                && k > 1
-                && self.gap_at < 0
-                && -worst * 1000.0 + len > self.b_cost + 1.0
-            {
-                continue;
-            }
-            // 这个方案的各段：只重写和上一个填过的 mask 流向不同的那几段（劈开的第 0 段不在这里写）
-            let chg = match pm {
-                None => (1usize << k) - 1,
-                Some(pm) => mask ^ pm,
-            };
-            pm = Some(mask);
-            let mut i = i0;
-            while chg >> i != 0 {
-                if (chg >> i) & 1 != 0 {
-                    let back = (mask >> i) & 1;
-                    let t = 2 * i + back;
-                    self.w.m_at[i] = self.w.ta[t] as i64;
-                    self.w.m_in[i] = self.w.ti[t];
-                    self.w.m_out[i] = self.w.to[t];
-                    let d = if back == 1 { -1.0 } else { 1.0 };
-                    self.w.m_d[i] = d;
-                    self.w.m_dout[i] = d;
-                }
+            while i < self.built && self.w.order[i] == ix[i] {
                 i += 1;
             }
-            let mut bad = 0.0;
-            // 高架段长度（竖直部分按跨过的通道数估）
-            let c0 = self.c.entry_col(self.w.m_d[0]);
-            if self.is_raw && !self.free_here && !self.c.at_port(self.w.m_in[0], c0) {
-                len += (self.w.m_in[0] - c0).abs() + 2.0;
+            // 上一个顺序展开到这里就一个走法都不剩了
+            if i > 0 && i == self.built && self.w.steps[i - 1].from == self.w.steps[i - 1].to {
+                return;
             }
-            // 接物流站：原料段要朝右流；成品要朝左流回走廊
-            if self.ends_left && self.is_raw && self.w.m_d[0] != 1.0 {
-                bad += 1.0;
+        }
+        while i < k {
+            self.prep(i, ix[i]);
+            // 后面的段可能是负的长度时，中途的下界不作数
+            let open = self.neg_len && i + 1 < k;
+            self.expand(i, if open { INF } else { bound });
+            self.w.order[i] = ix[i];
+            i += 1;
+            if self.w.steps[i - 1].from == self.w.steps[i - 1].to {
+                break;
             }
-            let mut shortfall = -worst;
-            if !self.is_raw && self.out_rate > 0.0 {
-                shortfall += jsmath::max(0.0, self.out_rate - acc);
-            }
-            // 到成品出口那一截和中间的竖直列无关：先算出来给下界用，最后才加进 len
-            let mut out_bad = 0.0;
-            let mut out_len = -1.0;
-            if self.out_rate > 0.0 {
-                let dl = self.w.m_dout[k - 1];
-                if dl == 0.0 {
-                    out_bad += 1.0;
-                } else {
-                    let c1 = self.c.exit_col(dl);
-                    if !self.free_here && !self.c.at_port(self.w.m_out[k - 1], c1) {
-                        out_len = (c1 - self.w.m_out[k - 1]).abs() + 2.0;
-                    }
-                    if self.ends_left && dl != -1.0 {
-                        out_bad += 1.0;
-                    }
+        }
+        self.built = if head.is_some() { 0 } else { i };
+        let (from, to) = (self.w.steps[i - 1].from, self.w.steps[i - 1].to);
+        if self.can_cut && to - from > 1 {
+            let mut q = from;
+            for t in from + 1..to {
+                if self.w.pre[t].lb < self.w.pre[q].lb {
+                    q = t;
                 }
             }
-            // 喷涂：最后一个生产访问和紧接着的第一个消费访问在同一个通道、同向、隔得够远时，两段在地面接成一条
-            let mut can_join = false;
-            let mut join_cost = 0.0;
-            if self.gap_at >= 0 && (self.gap_at as usize) + 1 < k {
-                let g = self.gap_at as usize;
-                let vp = &self.w.visits[self.w.vis[ix[g]]];
-                let vc = &self.w.visits[self.w.vis[ix[g + 1]]];
-                let room = if self.w.m_d[g] > 0.0 {
-                    vc.tmin - vp.tmax
-                } else {
-                    vp.tmin - vc.tmax
-                };
-                if vp.ch == vc.ch
-                    && self.w.m_d[g] == self.w.m_d[g + 1]
-                    && room >= (if self.s.off_mid { 1.0 } else { 1.0 + SPRAY_GAP })
-                {
-                    let ap = self.w.m_at[g] as usize;
-                    let ac = self.w.m_at[g + 1] as usize;
-                    can_join = true;
-                    join_cost = jsmath::max(self.w.gb[ap], self.w.gb[ac])
-                        - jsmath::min(self.w.ga[ap], self.w.ga[ac])
-                        + 1.0
-                        - (self.w.gb[ap] - self.w.ga[ap] + 1.0)
-                        - (self.w.gb[ac] - self.w.ga[ac] + 1.0);
-                }
+            if let Some((cost, ..)) = self.settle(self.w.pre[q], bound) {
+                bound = jsmath::min(bound, cost + 1.0);
             }
-            // 还没接的各截高架至少多长（rest[i]：第 i 截起），只在剪枝时算
-            let prune = self.s.can_prune && self.has;
-            if prune {
-                self.w.rest[k - 1] = 0.0;
-                for i in (0..k - 1).rev() {
-                    if can_join && i as i64 == self.gap_at {
-                        self.w.rest[i] = self.w.rest[i + 1] + join_cost;
-                        continue;
-                    }
-                    self.w.rest[i] = self.w.rest[i + 1] + self.w.rt[i * 4 + ((mask >> i) & 3)];
-                }
-            }
-            let mut cut = false;
-            for i in 0..k - 1 {
-                // 下界剪枝：比最好的好不到 TOL（再留 1 格的余量）就不再找竖直列
-                if prune
-                    && !(shortfall * 1000.0
-                        + (bad + out_bad) * 5000.0
-                        + spray_short * 5000.0
-                        + len
-                        + (if out_len >= 0.0 { out_len } else { 0.0 })
-                        + self.w.rest[i]
-                        < self.b_cost - TOL + 1.0)
-                {
-                    cut = true;
-                    break;
-                }
-                if can_join && i as i64 == self.gap_at {
-                    self.w.picks[i] = Pick::Join;
-                    len += join_cost;
-                    continue;
-                }
-                let li = i * 4 + ((mask >> i) & 3);
-                let bc = match self.w.lk[li] {
-                    Some(bc) => bc,
-                    None => {
-                        // 段尾骑喷涂机的那截高架：竖直列离段尾至少 LEG_WINDOW 格
-                        let g0min = if self.leg_spray && i as i64 == self.gap_at {
-                            LEG_WINDOW
-                        } else {
-                            1.0
-                        };
-                        let bc = self.column(
-                            self.w.m_out[i],
-                            self.w.m_dout[i],
-                            self.w.m_in[i + 1],
-                            self.w.m_d[i + 1],
-                            self.w.m_ch[i],
-                            self.w.m_ch[i + 1],
-                            g0min,
-                        );
-                        self.w.lk[li] = Some(bc);
-                        // 之后的方案在 rest 里照找到的算
-                        self.w.rt[li] = match bc {
-                            None => 5000.0,
-                            Some(b) => jsmath::min(5000.0, b.cost + (self.w.ap[i] + 2.0)),
-                        };
-                        bc
-                    }
-                };
-                match bc {
-                    None => {
-                        self.w.picks[i] = Pick::Null;
-                        bad += 1.0;
-                    }
-                    Some(b) => {
-                        self.w.picks[i] = Pick::X(b.x);
-                        len += b.cost + self.w.ap[i] + 2.0;
-                    }
-                }
-            }
-            if cut {
+        }
+        for t in from..to {
+            let e = self.w.pre[t];
+            if e.lb > bound {
                 continue;
+            }
+            let Some((cost, shortfall, bad)) = self.settle(e, bound) else {
+                continue;
+            };
+            if self.better(cost) {
+                self.keep(cost, shortfall, bad, e.short, head.map(|h| h.0));
+                for i in 0..k {
+                    let st = &self.w.steps[i];
+                    self.w.b_at[i] = st.at[(e.mask >> i) as usize & 1];
+                    self.w.b_j[i] = ix[i];
+                    if i > 0 {
+                        self.w.b_cols[i - 1] = st.link[(e.mask >> (i - 1)) as usize & 3].pick;
+                    }
+                }
+                if self.can_cut {
+                    bound = jsmath::min(bound, cost + 1.0);
+                }
+            }
+        }
+    }
+
+    /// 只有一个访问（最常见，原料带多半这样）：两个流向直接算
+    fn consider_one(&mut self) {
+        for back in 0..2usize {
+            // 原料入口限定在一边：朝右流的从左边进，朝左流的从右边进
+            if self.raw_side != 0 && back != usize::from(self.raw_side > 0) {
+                continue;
+            }
+            let at = self.seg_of(0, 0, back);
+            let (a, b) = (self.w.ga[at], self.w.gb[at]);
+            let (x_in, x_out, d) = if back == 1 { (b, a, -1.0) } else { (a, b, 1.0) };
+            let mut acc = self.root().acc;
+            let mut worst = 0.0;
+            if !self.raw_skip {
+                let v = &self.w.visits[self.w.vis[0]];
+                let n = v.n;
+                let es = v.sorted_start(false) + back * n;
+                (acc, worst) = run_events(acc, &self.w.sv[es..es + n]);
+            }
+            let short = (self.w.gh[at] & 1) as f64;
+            let mut len = b - a + 1.0;
+            let (in_len, in_bad) = self.in_end(x_in, d);
+            let (out_len, out_bad) = self.out_end(x_out, d);
+            if in_len >= 0.0 {
+                len += in_len;
             }
             if out_len >= 0.0 {
                 len += out_len;
             }
-            bad += out_bad;
-            let cost = shortfall * 1000.0 + bad * 5000.0 + spray_short * 5000.0 + len;
-            self.keep_if_better(ix, cost, shortfall, bad, spray_short, split_info);
+            let shortfall = self.shortfall_of(worst, acc);
+            let bad = in_bad + out_bad;
+            let cost = shortfall * 1000.0 + bad * 5000.0 + short * 5000.0 + len;
+            if self.better(cost) {
+                self.keep(cost, shortfall, bad, short, None);
+                self.w.b_at[0] = at as i64;
+                self.w.b_j[0] = 0;
+            }
         }
+    }
+
+    /// 劈开的第 0 段当第 0 层：只有一个走法
+    fn put_head(&mut self, j: usize, h: SplitHead, pre: Pre) {
+        let x_out = h.exit_x.unwrap_or(0.0);
+        let mut st = Step {
+            j,
+            d: [h.dout; 2],
+            x_out: [x_out; 2],
+            ch: self.w.visits[self.w.vis[j]].ch as f64,
+            from: 1,
+            mid: 2,
+            to: 2,
+            ..NO_STEP
+        };
+        let mut pre = pre;
+        if self.vk == 1 {
+            let (len, bad) = self.out_end(x_out, h.dout);
+            st.end_len = [len; 2];
+            st.end_bad = [bad; 2];
+            pre.lb += jsmath::max(0.0, len)
+                + bad * 5000.0
+                + self.shortfall_of(pre.worst, pre.acc) * 1000.0;
+        }
+        self.w.steps[0] = st;
+        grow(&mut self.w.pre, 2, Pre::default());
+        self.w.pre[1] = pre;
+    }
+
+    /// 顺序里第 i 个访问是第 j 个：两个流向各是哪一段，和上一段之间四种流向组合的下界
+    fn prep(&mut self, i: usize, j: usize) {
+        let at = [self.seg_of(j, i, 0), self.seg_of(j, i, 1)];
+        let w = &self.w;
+        let (a, b) = ([w.ga[at[0]], w.ga[at[1]]], [w.gb[at[0]], w.gb[at[1]]]);
+        let short = at.map(|x| (w.gh[x] & 1) as f64);
+        let (x_in, x_out) = ([a[0], b[1]], [b[0], a[1]]);
+        let ends = if i == 0 {
+            [self.in_end(x_in[0], 1.0), self.in_end(x_in[1], -1.0)]
+        } else if i + 1 == self.vk {
+            [self.out_end(x_out[0], 1.0), self.out_end(x_out[1], -1.0)]
+        } else {
+            [(-1.0, 0.0); 2]
+        };
+        let g0min = if i > 0 { self.g0_min(i - 1) } else { 1.0 };
+        let Scratch {
+            steps,
+            visits,
+            vis,
+            ga,
+            gb,
+            ..
+        } = &mut self.w;
+        let (done, rest) = steps.split_at_mut(i);
+        let st = &mut rest[0];
+        let v = &visits[vis[j]];
+        st.j = j;
+        st.at = at.map(|x| x as i64);
+        st.d = [1.0, -1.0];
+        st.x_in = x_in;
+        st.x_out = x_out;
+        st.len = [b[0] - a[0] + 1.0, b[1] - a[1] + 1.0];
+        st.short = short;
+        st.end_len = ends.map(|e| e.0);
+        st.end_bad = ends.map(|e| e.1);
+        st.ch = v.ch as f64;
+        let Some(p) = done.last() else {
+            st.ap = 0.0;
+            st.link = [NO_LINK; 4];
+            return;
+        };
+        st.ap = (p.ch - st.ch).abs() * CH_PITCH;
+        for c in 0..4 {
+            st.link[c] = link_low(p, st, c, self.c.x_l, self.c.x_r + 1.0, g0min);
+        }
+        // 喷涂：最后一个生产访问和紧接着的第一个消费访问在同一个通道、同向、隔得够远时，两段在地面接成一条
+        if i as i64 - 1 == self.gap_at {
+            let vp = &visits[vis[p.j]];
+            let room = [v.tmin - vp.tmax, vp.tmin - v.tmax];
+            let need = if self.s.off_mid { 1.0 } else { 1.0 + SPRAY_GAP };
+            for t in 0..2 {
+                if vp.ch == v.ch && room[t] >= need {
+                    let q = p.at[t] as usize;
+                    // 接起来比两段分开长多少
+                    let cost = jsmath::max(gb[q], b[t]) - jsmath::min(ga[q], a[t]) + 1.0
+                        - (gb[q] - ga[q] + 1.0)
+                        - (b[t] - a[t] + 1.0);
+                    st.link[3 * t] = Link {
+                        lb: cost,
+                        cost,
+                        pick: Pick::Join,
+                        known: true,
+                    };
+                }
+            }
+        }
+    }
+
+    /// 段尾骑喷涂机的那截高架（第 i 段后面的）：竖直列离段尾至少 LEG_WINDOW 格
+    fn g0_min(&self, i: usize) -> f64 {
+        if self.leg_spray && i as i64 == self.gap_at {
+            LEG_WINDOW
+        } else {
+            1.0
+        }
+    }
+
+    /// 第 i 层：上一层的每个走法接上这一段的两个流向，下界比 bound 高的扔掉
+    fn expand(&mut self, i: usize, bound: f64) {
+        let last = i + 1 == self.vk;
+        let (raw_skip, raw_side) = (self.raw_skip, self.raw_side);
+        let need = if last && !self.is_raw && self.out_rate > 0.0 {
+            self.out_rate
+        } else {
+            -INF // 不用交给成品出口：max(0, need − acc) 恒为 0
+        };
+        // 上一层的走法：pf..pm 上一段朝右、pm..pt 朝左。第 0 层从 root 展开
+        let (pf, pm, pt) = if i == 0 {
+            (0, 1, 1)
+        } else {
+            let p = &self.w.steps[i - 1];
+            (p.from, p.mid, p.to)
+        };
+        grow(&mut self.w.pre, pt + 2 * (pt - pf), Pre::default());
+        if i == 0 {
+            self.w.pre[0] = self.root();
+        }
+        let w = &mut self.w;
+        let st = &mut w.steps[i];
+        let v = &w.visits[w.vis[st.j]];
+        let n_ev = v.n;
+        let s = v.sorted_start(raw_skip);
+        let (old, new) = w.pre.split_at_mut(pt);
+        let mut n = 0;
+        st.from = pt;
+        for back in 0..2usize {
+            // 原料入口限定在一边：第一段朝右流的从左边进，朝左流的从右边进
+            if i == 0 && raw_side != 0 && back != usize::from(raw_side > 0) {
+                if back == 0 {
+                    st.mid = pt;
+                }
+                continue;
+            }
+            let pass = &mut w.passes[2 * st.j + back];
+            let own = st.len[back]
+                + (st.short[back] + st.end_bad[back]) * 5000.0
+                + jsmath::max(0.0, st.end_len[back]);
+            for (d0, from) in [&old[pf..pm], &old[pm..pt]].into_iter().enumerate() {
+                let add = own + st.link[d0 | (back << 1)].lb;
+                for q in from {
+                    let mut lb = q.lb + add;
+                    let (mut acc, mut worst) = (q.acc, q.worst);
+                    if lb - worst * 1000.0 > bound {
+                        continue;
+                    }
+                    if !raw_skip {
+                        // 不同的上游走法可能送来完全相同的余量
+                        if pass.acc != Some(acc.to_bits()) {
+                            let es = s + back * n_ev;
+                            pass.acc = Some(acc.to_bits());
+                            (pass.end, pass.low) = run_events(acc, &w.sv[es..es + n_ev]);
+                        }
+                        acc = pass.end;
+                        worst = jsmath::min(worst, pass.low);
+                    }
+                    let full = lb + (jsmath::max(0.0, need - acc) - worst) * 1000.0;
+                    if full > bound {
+                        continue;
+                    }
+                    if last {
+                        lb = full;
+                    }
+                    new[n] = Pre {
+                        acc,
+                        worst,
+                        len: q.len + st.len[back],
+                        short: q.short + st.short[back],
+                        lb,
+                        mask: q.mask | (back as u32) << i,
+                    };
+                    n += 1;
+                }
+            }
+            if back == 0 {
+                st.mid = pt + n;
+            }
+        }
+        st.to = pt + n;
+    }
+
+    /// 一个定了各段流向的走法：找各截的竖直列，算出 (代价, 缺口, 走不通几处)。下界已经比 bound 高时中途放弃
+    fn settle(&mut self, e: Pre, bound: f64) -> Option<(f64, f64, f64)> {
+        let k = self.vk;
+        let at = |i: usize| (e.mask >> (i - 1)) as usize & 3;
+        // 找过的先换成真代价，剩下的边找边换
+        let mut lb = e.lb;
+        let mut todo = false;
+        for i in 1..k {
+            let l = &self.w.steps[i].link[at(i)];
+            if l.known {
+                lb += l.cost - l.lb;
+            } else {
+                todo = true;
+            }
+        }
+        if lb > bound {
+            return None;
+        }
+        if todo {
+            for i in 1..k {
+                let c = at(i);
+                if self.w.steps[i].link[c].known {
+                    continue;
+                }
+                let (p, st) = (&self.w.steps[i - 1], &self.w.steps[i]);
+                let (b0, b1) = (c & 1, c >> 1);
+                let (xs, d0, xd, d1) = (p.x_out[b0], p.d[b0], st.x_in[b1], st.d[b1]);
+                let (c1, c2, ap) = (p.ch, st.ch, st.ap);
+                let bc = self.column(xs, d0, xd, d1, c1, c2, self.g0_min(i - 1));
+                let l = &mut self.w.steps[i].link[c];
+                l.known = true;
+                (l.cost, l.pick) = match bc {
+                    None => (5000.0, Pick::Null),
+                    Some(b) => (b.cost + ap + 2.0, Pick::X(b.x)),
+                };
+                lb += l.cost - l.lb;
+                if lb > bound {
+                    return None;
+                }
+            }
+        }
+        // 各项照原来的先后加
+        let mut len = e.len;
+        let mut bad = 0.0;
+        if k > 1 {
+            let (st, b) = (&self.w.steps[0], e.mask as usize & 1);
+            if st.end_len[b] >= 0.0 {
+                len += st.end_len[b];
+            }
+            bad += st.end_bad[b];
+        }
+        for i in 1..k {
+            let l = &self.w.steps[i].link[at(i)];
+            if l.pick == Pick::Null {
+                bad += 1.0;
+            } else {
+                len += l.cost;
+            }
+        }
+        let (st, b) = (&self.w.steps[k - 1], (e.mask >> (k - 1)) as usize & 1);
+        if st.end_len[b] >= 0.0 {
+            len += st.end_len[b];
+        }
+        bad += st.end_bad[b];
+        let shortfall = self.shortfall_of(e.worst, e.acc);
+        let cost = shortfall * 1000.0 + bad * 5000.0 + e.short * 5000.0 + len;
+        Some((cost, shortfall, bad))
     }
 
     /// considerChain：consider 的另一种算法（访问多于 ENUM_K 个时用）：同一个代价，不逐个枚举流向。
     /// 缺口只看各段自己那一截在它的流向下最低的累计量（CW）；逐个取 θ，只许 CW ≥ θ 的流向，沿链做动态规划求其余各项之和的最小值，
     /// 挑出来的流向照 consider 里逐个方案的式子、同样的加法先后再算一遍
-    fn consider_chain(&mut self, ix: &[usize], i0: usize, split_info: Option<SplitHead>) {
+    fn consider_chain(&mut self, ix: &[usize], head: Option<(SplitHead, Pre)>) {
         let k = self.vk;
+        let split_info = head.map(|h| h.0);
         let split = split_info.is_some();
-        let acc0 = if split {
-            self.w.s_acc[0]
-        } else if self.is_raw {
-            INF
-        } else {
-            0.0
-        };
-        let worst0 = if split { self.w.s_worst[0] } else { 0.0 };
+        let i0 = usize::from(split); // 劈开时第 0 段单算，其余各段从这里起
+        let Pre {
+            acc: acc0,
+            worst: worst0,
+            len: len0,
+            short: short0,
+            ..
+        } = head.map_or(self.root(), |h| h.1);
+        self.w.lk[..4 * (k - 1)].fill(None);
+        if let Some((h, _)) = head {
+            self.w.m_at[0] = -1;
+            self.w.m_ch[0] = self.w.visits[self.w.vis[ix[0]]].ch as f64;
+            self.w.m_in[0] = 0.0; // 劈开的段没有进口（只有原料带才看进口，原料带不劈）
+            self.w.m_out[0] = h.exit_x.unwrap_or(0.0);
+            self.w.m_d[0] = 0.0;
+            self.w.m_dout[0] = h.dout;
+        }
         let mut cw = vec![0.0f64; 2 * k];
         let mut uc = vec![0.0f64; 2 * k];
         let mut pc = vec![0.0f64; 4 * k];
@@ -2861,7 +3124,7 @@ impl<'r, 'a> Router<'r, 'a> {
             self.w.to[2 * i + 1] = self.w.ga[at1];
             let v = &self.w.visits[self.w.vis[j]];
             self.w.m_ch[i] = v.ch as f64;
-            let n = v.e1 - v.e0;
+            let n = v.n;
             let s = v.sorted_start(self.raw_skip);
             let mut next = acc;
             for back in 0..2usize {
@@ -3084,14 +3347,14 @@ impl<'r, 'a> Router<'r, 'a> {
         best(best_theta, true, &mut bk, &mut mb);
         // 照 consider 里 mask 那一圈的式子算这个方案
         let mut worst = worst0;
-        let mut len = if split { self.w.s_len[0] } else { 0.0 };
-        let mut spray_short = if split { self.w.s_short[0] } else { 0.0 };
+        let mut len = len0;
+        let mut spray_short = short0;
         acc = acc0;
         for i in i0..k {
             let b = mb[i] as usize;
             let at = self.w.ta[2 * i + b];
             let v = &self.w.visits[self.w.vis[ix[i]]];
-            let n = v.e1 - v.e0;
+            let n = v.n;
             let s = v.sorted_start(self.raw_skip);
             let es = if b == 1 { s + n } else { s };
             if !self.raw_skip {
@@ -3213,8 +3476,8 @@ impl<'r, 'a> Router<'r, 'a> {
 
     /// sides 里块 p 朝着通道 ch 的那一侧记上这种物品
     fn mark_side(&mut self, p: usize, ch: usize, io: Io) {
-        let si = self.w.side_of[p];
-        self.side_set(si, ch == self.places[p].row as usize, io);
+        let b = self.w.blks[p];
+        self.w.side_set(self.item, &b, ch, io);
     }
 
     /// 还回来的取放表改写成这一段的：生产者 ps 放料，再消费者 cs、c2 取料（块号的字符串接着用）。

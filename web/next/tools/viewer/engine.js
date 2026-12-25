@@ -12,9 +12,10 @@ import vanilla from '../../../../data/Vanilla.json' with { type: 'json' };
 import { lookOf, shortVersion } from '../../lib/blueprint.js';
 import { sheetModel, sheetSvg, floorSvg, sheetDefs, bulletSvg } from '../../ui/sheet.js';
 import { sheetXmas } from '../../ui/xmas.js';
+import { BIG_SHEET, bigSheet, mountSheet } from './big.js';
 import { num } from '../../lib/format.js';
 
-export { floorSvg };
+export { floorSvg, mountSheet };
 
 const GRID = new Map(vanilla.items.map((x) => [x.ID, x.GridIndex]));
 export const nameOf = (id) => ITEMS.get(Number(id))?.name ?? (Number(id) === BEACON_ID ? '全息信标' : `未知 ${id}`);
@@ -44,6 +45,8 @@ export function analyze(text, pick = {}) {
   const look = lookOf(bp);
   const sum = summarize(bp.buildings);
   const model = sheetModel(look);
+  // 两万个建筑以上的大图（拼图、游戏里的大蓝图）：整张看时笔画并在一起，放大才逐块画（big.js）；圣诞彩灯不挂
+  const tiled = look.length >= BIG_SHEET ? bigSheet(model) : null;
   const { w, h } = model.bounds;
   const main = sum.flow.outputs[0] ?? null;
   const [pv, pu] = sum.power.work ? fmtWatts(sum.power.work).split(' ') : ['0', 'kW'];
@@ -71,7 +74,8 @@ export function analyze(text, pick = {}) {
     legend: model.machines.map((m) => [m.g.letter, nameOf(m.g.product)]),
     outs: sum.flow.outputs.map((x) => [ref(x.id), num(x.rate)]),
     total: sum.list.reduce((n, x) => n + x.n, 0),
-    svg: sheetSvg(model), defs: sheetDefs(), xmas: sheetXmas(model, (e) => bulletSvg(model, e)),
+    svg: tiled ? tiled.svg : sheetSvg(model), defs: sheetDefs(), xmas: tiled ? '' : sheetXmas(model, (e) => bulletSvg(model, e)),
+    tiled, lens: tiled?.far, // 放大镜里拷的那份：大图只拷整张看那一档
     size: [Math.round(w), Math.round(h)],
     main: main && { ...ref(main.id), id: main.id, rate: main.rate, full: made.get(main.id), count: counts.get(main.id) },
     others: sum.flow.outputs.slice(1).map((x) => `${x.name} ${num(x.rate)}`),

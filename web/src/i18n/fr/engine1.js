@@ -128,7 +128,7 @@ export default {
   '分拣器 {0} {1}槽位 {2} 未知': "Trieur {0}: l'emplacement {2} du {1} est inconnu",
   '分拣器 {0} {1}槽位 {2} 与位置不符': "Trieur {0}: l'emplacement {2} du {1} ne correspond pas à la position",
   '分拣器 {0} {1}连到了不支持的建筑': 'Trieur {0}: le {1} est relié à un bâtiment non pris en charge',
-  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': "Le trieur {0} est trop incliné: dénivelé de {1} niveaux entre ses extrémités, {2}° > {3}° (le jeu affiche «\u00a0Déviation trop importante\u00a0»; testé: un trieur de longueur 1 entre un convoyeur au niveau 0.5 et un assembleur devient rouge)",
+  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「偏角太大」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': "Le trieur {0} est trop incliné: dénivelé de {1} niveaux entre ses extrémités, {2}° > {3}° (le jeu affiche «\u00a0Déviation trop importante\u00a0»; testé: un trieur de longueur 1 entre un convoyeur au niveau 0.5 et un assembleur devient rouge)",
   '有 {0} 根分拣器接在高处的带子上，赤道上不超过 {1}°，离赤道远、东西向的格子变窄（或整张转 90° 贴）时可能太斜贴不上（如分拣器 {2}；实测低纬度 D1 D4 D6 D11 D13 变红）': "{0} trieurs sont reliés à des convoyeurs surélevés: au plus {1}° à l'équateur, mais loin de l'équateur, où les cases sont plus étroites d'est en ouest (ou si le plan entier est collé tourné de 90°), ils peuvent être trop inclinés pour être collés (p. ex. trieur {2}; testé à basse latitude: D1 D4 D6 D11 D13 deviennent rouges)",
   '分拣器 {0} 与 {1} 在 {2} 接到同一格或交叉，会碰撞': 'Les trieurs {0} et {1} sont reliés à la même case ou se croisent en {2}: ils entreront en collision',
   '有储物仓往带上放料，但没设过滤或配送器，不知道放的是什么': 'Un entrepôt dépose des objets sur un convoyeur sans filtre ni distributeur: impossible de savoir lesquels',

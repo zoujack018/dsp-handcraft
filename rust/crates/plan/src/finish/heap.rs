@@ -1,4 +1,4 @@
-//! 寻路用的二叉堆：按 f 小的先出，平手时的先后同 JS 那几份手写的堆（reroute.js、stations.js）——平手的先后决定挑哪条等价的路。
+//! 给供电让位用的二叉堆：按 f 小的先出，平手时的先后同 reroute.js 手写的堆——平手的先后决定挑哪条等价的路。接站的寻路用 path.rs 的桶队列。
 
 pub struct Heap<T>(Vec<(f64, T)>);
 
@@ -14,11 +14,6 @@ impl<T: Copy> Heap<T> {
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
-    }
-    /// 堆顶的 f
-    #[inline]
-    pub fn top(&self) -> Option<f64> {
-        self.0.first().map(|t| t.0)
     }
     #[inline]
     pub fn push(&mut self, f: f64, v: T) {

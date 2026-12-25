@@ -96,11 +96,18 @@ function outputEnds(B, id) {
   });
 }
 
-/** 只在最后一个取放点、并带点或独立设备之后测，避免漏数。 */
+/** 离地是整层加 half 层（0 或 0.5） */
+const onLevel = (b, half) => Math.abs(b.localOffset[0].z - half - Math.round(b.localOffset[0].z - half)) < 0.2;
+
+/**
+ * 只在最后一个取放点、并带点或独立设备之后测，避免漏数。整层的带上放不下才骑半层带（叠带）：
+ * 底下多半还有一条地面带，低 0.67 m，游戏只认 0.3 m 以内的带子，不会挂错（game-rules 第 44、97 条）
+ */
 function place(bp, end, goal, ip, zones, { prev, taps }) {
   const B = bp.buildings;
-  for (let b = end; b && !taps.has(b.index); b = prev.get(b.index)) {
-    if (!straightBelt(b, prev.get(b.index), B[b.outputObjIdx], yawOf(b))) continue;
+  const spots = [];
+  for (let b = end; b && !taps.has(b.index); b = prev.get(b.index)) if (straightBelt(b, prev.get(b.index), B[b.outputObjIdx], yawOf(b))) spots.push(b);
+  for (const b of [0, 0.5].flatMap((half) => spots.filter((x) => onLevel(x, half)))) {
     const m = monitorOn(b, goal, ip);
     const scale = monitorScale(bp, b.areaIndex, zones?.[b.areaIndex]);
     if (!monitorSpace(B, m, b, scale)) continue;

@@ -1,5 +1,5 @@
-// 小菜单（点小箭头、「调整」出来的几项，样式 panel.css）：一项一行，右边一行小字；现在选的那项粗一点、下面一道粗线（选中统一是下面一道粗线）。
-// 点外面、按 Esc 关，关了焦点回到点开它的那个按钮
+// 小菜单（点小箭头、「调整」出来的几项，样式 panel.css）：C1 墨线框（12/24 画稿）。一项一行，名字一列对齐，右边小字紧跟着；现在选的那项粗一点、下面一道粗线（选中统一是下面一道粗线）。
+// 开的时候从按钮那边淡入、挪 4 像素（panel.css 的 @starting-style，同旧版）；点外面、按 Esc 关，关了焦点回到点开它的那个按钮
 import { html } from './html.js';
 import { icon } from './icon.js';
 
@@ -23,9 +23,14 @@ export function openMenu(anchor, spec, onPick) {
   host.className = 'nx-menu-host';
   host.innerHTML = String(menuHtml(spec));
   document.body.append(host);
-  const menu = host.firstElementChild, r = anchor.getBoundingClientRect(), mh = menu.offsetHeight, mw = menu.offsetWidth;
+  const menu = host.firstElementChild, r = anchor.getBoundingClientRect();
+  // 名字一列对齐：量出最宽的名字，每项的名字都占这么宽（右边的小字就排成一列）
+  const tw = Math.max(0, ...[...menu.querySelectorAll('.nx-mi-l')].map((l) => l.getBoundingClientRect().width));
+  if (tw) menu.style.setProperty('--tw', `${Math.ceil(tw)}px`);
+  const mh = menu.offsetHeight, mw = menu.offsetWidth, up = r.bottom + 4 + mh > innerHeight - 8;
   menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - mw - 8))}px`;
-  menu.style.top = `${r.bottom + 4 + mh > innerHeight - 8 ? Math.max(8, r.top - 4 - mh) : r.bottom + 4}px`;
+  menu.style.top = `${up ? Math.max(8, r.top - 4 - mh) : r.bottom + 4}px`;
+  menu.classList.toggle('up', up); // 开在按钮上面的从下往上淡入
   const onDoc = (e) => { if (!host.contains(e.target) && !anchor.contains(e.target)) closeMenu(); };
   const onKey = (e) => {
     if (e.key !== 'Escape') return;

@@ -41,8 +41,8 @@ export const statsOf = (d, checked = undefined) => {
   return html`<div class="${bad ? 'vw-bad' : ''}">${stats([['尺寸', `${d.size[0]}×${d.size[1]}`, '格'], ['工作用电', d.power.value, d.power.unit], ['传送带', num(d.model.stats.belts), '格'], ['检查', ck]], { short: true })}</div>`;
 };
 
-/** 底栏：总览、每一层（L1…），用电分布，缩放；没贴蓝图时都点不了 */
-export const barOf = (d, active = 'all', power = false) => canvasBar({ tabs: [TABS_ALL, ...(d ? d.model.floors.filter((f) => f.cells.size).map((f) => [String(f.z + 1), `L${f.z + 1}`]) : [])], active, extra: [['extra', '用电分布', power]], disabled: !d, copyImage: true });
+/** 底栏：总览、每一层（L1…），缩放；没贴蓝图时都点不了 */
+export const barOf = (d, active = 'all') => canvasBar({ tabs: [TABS_ALL, ...(d ? d.model.floors.filter((f) => f.cells.size).map((f) => [String(f.z + 1), `L${f.z + 1}`]) : [])], active, disabled: !d, copyImage: true });
 
 /** 复制蓝图（每页唯一的橙色）：没贴蓝图时点不了 */
 export const hotOf = (d) => hotButton({ title: '复制蓝图', sub: d ? '换过型号，就复制换好的' : '', act: 'copy', glyph: 'copy', disabled: !d });

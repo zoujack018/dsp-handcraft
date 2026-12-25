@@ -20,9 +20,42 @@ If the belt stays empty, check the selected slot for stock on hand and the belt 
 
 Planetary and Interstellar Logistics Stations each have 12 ports, one belt per port. The #6 entry here draws from the Interstellar Logistics Station’s Space Warper slot.
 
+### What do the station panel settings do?
+
+The “Station Settings” tab in the lower half of the panel has these settings. Interstellar stations also have a “Priority Settings” tab next to it for pairing and routes. See [which pairing mode to use](https://dspbp.com/en/tips/stations/#dedicated-route).
+
+Both station types:
+- Max. Charging Power: The most power the station uses to charge its battery. The default is 12 MW for planetary stations and 60 MW for interstellar ones. You can set it from half of the default up to 5 times the default. See [power use](https://dspbp.com/en/tips/stations/#station-power).
+- Drone transport range: The farthest this station’s drones will fly, measured as an angle on the planet. 180° is the whole planet (default).
+- Min. Load of Drones: How full a drone load has to be, as a percentage, before one is sent (default 10%).
+- Outgoing integration count: How high cargo is stacked on output belts. “Up to tech limit” next to it is checked by default, so it stacks as high as your tech allows. To set it lower, uncheck it first. Both options only appear after you research [Station Integrated Logistics](https://dspbp.com/en/tips/stations/#station-output-stack).
+
+Interstellar stations only:
+- Vessel transport range: This station won’t send vessels to stations farther than this distance in ly. ∞ means no limit (default).
+- Orbital Collector: When on (default), this station’s vessels pick up from Orbital Collectors. Turn it off and they don’t.
+- Warp distance: Vessels only use Space Warpers to warp on trips longer than this (default 12 AU).
+- Warpers required: When on (default), routes longer than the warp distance need “Logistics Carrier Engine” level 4 and at least 2 Space Warpers in this station before a vessel leaves. When off, vessels fly there slowly without Space Warpers.
+- Min. Load of Vessels: How full a vessel load has to be, as a percentage, before one is sent (default 100%, a full load). See [can ships leave partly full](https://dspbp.com/en/tips/stations/#ship-min-load).
+
+These settings only affect this station: the drones and vessels it sends, its power use and its output. “Default” means the starting value of a newly built station.
+
+The box at the top of the panel lets you [name the station](https://dspbp.com/en/tips/stations/#control-panel). You can then search for it by name in the Logistics Control Panel. Point-to-point pairing (linking one station to another) also needs the station to have a name first.
+
+### What do In Transit and the limit slider do?
+
+“In Transit” is the amount drones and vessels have already ordered. A positive number is on its way to this slot. A negative number has been ordered away and is waiting for pickup.
+
+What you can see and do on one slot:
+
+- Current: How many are stored now.
+- Limit slider: Belts stop feeding the slot when it reaches this number. Other stations also use it to work out how many it still needs. One step is 100. If you set it below the current amount, the extra items stay.
+- Hold right-click on the item icon: Move the mouse left or right to pick an amount. Let go to hold it in your hand, then click an Inventory slot to put it down.
+- Left-click the icon while holding the same item: Puts it in. By hand you can go over the slider limit, up to the slot’s max capacity. See [how much a slot holds](https://dspbp.com/en/tips/stations/#station-storage).
+- “Clear settings” button on the icon: It only shows when you hover the icon. All the cargo goes back to your Inventory, and what doesn’t fit drops on the ground. The slot becomes empty, so you have to pick the item again, and again on any belt output that used it.
+
 ### Why won’t Drones fill a Provider slot?
 
-A Provider slot only takes what belts bring in or what you put in by hand. Logistics Drones and Interstellar Logistics Vessels do not deliver into it, and may even carry its items away to other stations that ask for them.
+A Provider slot only takes what belts bring in or what you put in by hand. Logistics Drones and Interstellar Logistics Vessels do not deliver into it, and may even carry its items away to other stations that ask for them. In an Interstellar Logistics Station, the local and remote settings work separately: a slot set to "Remote Receiver + Local Provider" still gets deliveries from vessels.
 
 For items delivered from other stations, choose Local Receiver for same-planet trips or Remote Receiver for trips between planets.
 
@@ -60,7 +93,7 @@ If you set Max. Charging Power to 60.0 MW, the station can draw up to that much 
 
 Use the actual setting for each station when sizing your grid. For example, three stations limited to 30 MW each can add up to 90 MW of charging demand on top of production.
 
-A drone trip takes 0.8 MJ, plus 40 kJ per meter. A vessel trip takes 6 MJ to start, more the farther it goes, and 100 MJ extra when it warps.
+A drone trip takes 0.8 MJ, plus 40 kJ per meter. Within one star system, a vessel trip takes tens to hundreds of MJ, more the farther it goes. Warping adds 100 MJ, and trips to other star systems add another 72 MJ per light-year.
 
 ### How many Drones and Vessels can a station hold?
 
@@ -69,6 +102,20 @@ Key number: 100 / 10
 Interstellar Logistics Station: 100 Drones and 10 Vessels.
 
 Planetary Logistics Station: 50 Drones and no Vessels.
+
+### What happens to Drones and Vessels in flight if I dismantle a station?
+
+Drones and Vessels that this station sent out and that haven’t returned yet just vanish. The cargo they carry is lost too.
+
+Dismantling only returns what is in the station: cargo in the slots, parked Drones and Vessels, and Space Warpers.
+
+Before dismantling, set every slot to “Depot” (on an interstellar station, change both Local and Remote). The station stops sending new ones. Wait until all Drones and Vessels are back, then dismantle.
+
+### Can Dark Fog shoot down Vessels in flight?
+
+No. Vessels and Drones in flight can’t be hit. They need no escort, and they still deliver when the route crosses Dark Fog.
+
+What you need to defend is the stations at both ends. When a station is destroyed, the Drones and Vessels it sent out that haven’t returned vanish with their cargo. You also [lose part](https://dspbp.com/en/tips/dark-fog/#destroyed-items) of the goods in the station.
 
 ### How much do Drones and Vessels carry, and how fast do they fly?
 
@@ -98,10 +145,6 @@ Press I by default. The panel lists every logistics station, Orbital Collector a
 
 Click a station to see its transport, change its settings, set groups, pairing mode and P2P Pairing without flying there.
 
-### How do Storage Tanks and Logistics Distributors connect?
-
-A Storage Tank needs no sorters: belts connect straight to its four sides, and when tanks are stacked, belts connect only to the bottom one. A Logistics Distributor sits on top of a depot (on the topmost one when depots are stacked) and serves that stack.
-
 ### How many items fit in one slot?
 
 Key number: 100
@@ -112,11 +155,95 @@ Gear, Magnet, Circuit Board, Processor, all matrices, Proliferator, Solar Sail, 
 
 Rare ores (Fire Ice, Kimberlite Ore, Fractal Silicon, Grating Crystal, Stalagmite Crystal, Unipolar Magnet) and most buildings: 50.
 
-Liquids (Water, Crude Oil, Refined Oil, Sulfuric Acid, Hydrogen, Deuterium): only 20. Fuel rods: 30.
+Liquids (Water, Crude Oil, Refined Oil, Sulfuric Acid, Hydrogen, Deuterium): only 20. Hydrogen, Deuteron and Antimatter Fuel Rods: 30. Strange Annihilation Fuel Rod: 50.
 
 Foundation 1000, Energy Shard 2000, Dark Fog Matrix 1000, other Dark Fog materials 500.
 
 This number is for inventory and Depot slots. Logistics Stations store by count and ignore it.
+
+### How much do Depots and Storage Tanks hold?
+
+Storage Tanks hold a lot more: one takes 10,000 units of fluid. A Depot Mk.I holds only 600 Hydrogen.
+
+What one container holds:
+
+- Depot Mk.I: Slots 30, Hydrogen 600 items
+- Depot Mk.II: Slots 60, Hydrogen 1200 items
+- Storage Tank: Slots No slots, Hydrogen 10000 items
+
+A Depot’s capacity depends on its slots and [how many fit in one slot](https://dspbp.com/en/tips/stations/#stack-sizes). Iron Ingots stack to 100 per slot, so a Depot Mk.I holds 3,000 and a Depot Mk.II holds 6,000.
+
+### In stacked Depots, which level fills and empties first?
+
+Items fill upward from the level your Sorter connects to. That level has to be full before they go into the next one up. Taking out is the reverse: the top level empties first.
+
+A Sorter can only use the level it connects to and the ones above. It can’t reach lower ones. Connect both input and output Sorters to the bottom level to use the whole stack.
+
+If the output Sorter connects higher than the input one, items stored in the levels below it can’t be taken out.
+
+### Why can a Logistics Distributor return items past a Depot storage limit?
+
+When collecting items from Icarus, a Logistics Distributor ignores the Depot storage limit. Returned items can enter restricted slots if the Depot still has space that accepts them.
+
+Normal deliveries between Logistics Distributors check the receiving Depot storage limit. These are different cases.
+
+For example, with only one slot enabled, Conveyor Belts collected from Icarus can still fill later empty slots. Orders from another Distributor are scheduled against the enabled slots.
+
+To keep items on Icarus, adjust the collection threshold in the logistics list or disable collection from Icarus on the Distributor. Lowering the Depot storage limit does not block this collection.
+
+### How do I make a Depot slot hold one item?
+
+Open the Depot, and with nothing in your hand, point at the slot and press the middle mouse button (default). A slot with cargo locks to that item. An empty slot opens an item list so you can pick one. Press it again to unlock.
+
+A locked slot only takes that item. An unlocked slot takes anything.
+
+To lock many slots at once, use the “Set Filter” button on the panel:
+
+- Set Uniform Filter: Pick an item first. Empty slots, and slots that already hold it, are all locked to it. Slots holding something else don’t change.
+- Set by Existing Items: Locks each slot with cargo to what it holds now.
+- Clear All Filters: Unlocks everything.
+
+In a stack of Depots, set each level separately. To limit how many slots automatic delivery can fill, whatever the item, use the [storage limit](https://dspbp.com/en/tips/scale-up/#storage-cap).
+
+### How fast does a Storage Tank put fluid on a belt?
+
+Key number: 1,800/min
+
+Each port feeds one belt at that belt's full speed, per minute:
+
+- Conveyor Belt Mk.I: Per minute 360
+- Conveyor Belt Mk.II: Per minute 720
+- Conveyor Belt Mk.III: Per minute 1,800
+
+It never stacks, and no research changes that; put an Automatic Piler after it to stack. A tank has four ports: belts pointing away take fluid out, belts pointing in bring it in, so four Mk.III belts out give 7,200 per minute.
+
+Filling works the same way: it takes as fast as the belt brings, stacked cargo whole. The panel has separate Input and Output switches.
+
+In a stack of tanks only the bottom one connects to belts. Upper tanks flow down at 120 per second; when filling, the bottom one fills first and then the ones above.
+
+### How do Storage Tanks and Logistics Distributors connect?
+
+A Storage Tank needs no sorters: belts connect straight to its four sides, and when tanks are stacked, belts connect only to the bottom one. A Logistics Distributor sits on top of a depot (on the topmost one when depots are stacked) and serves that stack.
+
+### How do I get a Logistics Distributor to restock my mecha?
+
+You set up both sides: the Distributor decides what to send, and the mecha decides how much it wants.
+
+Put the Distributor on top of a Depot that holds the item. Power it, put Logistics Bots in it and select the item. For the Icarus mode, keep the default “Provide to and collect from Icarus”.
+
+Then open your inventory, pick the same item in the Logistics List next to it, and drag the “Demand extent” slider. When your inventory and the list together hold less than the lower limit, Bots bring more. Above the upper limit, they take the extra back. If you change the mode to “Provide to Icarus”, they deliver and never collect.
+
+One Distributor delivers only one item, so build one for each item you want. The mecha also has to be within [Distribution Range](https://dspbp.com/en/tips/stations/#dispenser-range).
+
+### How do I move items from one Depot to another with Distributors?
+
+Put a Distributor on top of each Depot and select the same item on both. Set the sending one to “Provide to other distributors” and the receiving one to “Request from other distributors”.
+
+A newly placed Distributor has this setting off, so turn it on yourself. Power both, put Logistics Bots in at least one, and keep the two Depots within [Distribution Range](https://dspbp.com/en/tips/stations/#dispenser-range).
+
+The receiving Depot keeps taking items until no more fit. To store only a little, lower its storage limit.
+
+At the start, one Bot carries 8 per trip. One Distributor holds up to 10 Bots.
 
 ### How far does a Logistics Distributor deliver?
 
@@ -140,32 +267,6 @@ As a share of the planet: level 1 covers a quarter, 2 a bit under half, 3 about 
 The same range applies to deliveries to you and between distributors.
 
 A logistics station’s “Drone transport range” is a different setting.
-
-### Why can a Logistics Distributor return items past a Depot storage limit?
-
-When collecting items from Icarus, a Logistics Distributor ignores the Depot storage limit. Returned items can enter restricted slots if the Depot still has space that accepts them.
-
-Normal deliveries between Logistics Distributors check the receiving Depot storage limit. These are different cases.
-
-For example, with only one slot enabled, Conveyor Belts collected from Icarus can still fill later empty slots. Orders from another Distributor are scheduled against the enabled slots.
-
-To keep items on Icarus, adjust the collection threshold in the logistics list or disable collection from Icarus on the Distributor. Lowering the Depot storage limit does not block this collection.
-
-### How fast does a Storage Tank put fluid on a belt?
-
-Key number: 1,800/min
-
-Each port feeds one belt at that belt's full speed, per minute:
-
-- Conveyor Belt Mk.I: Per minute 360
-- Conveyor Belt Mk.II: Per minute 720
-- Conveyor Belt Mk.III: Per minute 1,800
-
-It never stacks, and no research changes that; put an Automatic Piler after it to stack. A tank has four ports: belts pointing away take fluid out, belts pointing in bring it in, so four Mk.III belts out give 7,200 per minute.
-
-Filling works the same way: it takes as fast as the belt brings, stacked cargo whole. The panel has separate Input and Output switches.
-
-In a stack of tanks only the bottom one connects to belts. Upper tanks flow down at 120 per second; when filling, the bottom one fills first and then the ones above.
 
 ### What else do I need to go to another star system?
 
@@ -245,7 +346,7 @@ To watch for a complete stop, set Target flow to 0 and Condition to “greater t
 
 Key number: 1 ~ 4 high
 
-This station outputs one item per belt slot. Outgoing integration count is set to 1 and Up to tech limit is off. Each level of Station Integrated Logistics adds one possible layer, up to four. This setting does not affect Drone or Vessel capacity.
+It depends on the “Station Integrated Logistics” tech. Stations start at 1 layer, and each level adds one more, up to 4. This setting does not affect Drone or Vessel capacity.
 
 Figure: Outgoing integration count is 1 and Up to tech limit is unchecked.
 
@@ -305,7 +406,7 @@ To give one station first choice, keep Priority Pairing. With Self-check or Desi
 
 Key number: 29 m
 
-The game measures the straight-line distance between station centers: at least 29 m when either is an Interstellar Logistics Station, which is about 23.1 cells at the equator (24 cells works, 23 does not), and at least 15 m between two Planetary Logistics Stations. East-west cells narrow away from the equator, so stations side by side east to west need a few extra cells: two Interstellar Logistics Stations 25 cells apart east to west were too close when pasted farther from the equator, and 27 cells apart was fine.
+The game measures the straight-line distance between station centers: at least 29 m when either is an Interstellar Logistics Station, which is about 23.1 cells at the equator (24 cells works, 23 does not), and at least 15 m between two Planetary Logistics Stations. At some latitudes cells are narrower east to west than at the equator, so stations side by side east to west need a few extra cells: two Interstellar Logistics Stations 25 cells apart east to west are too close where cells are narrow (for example at latitudes 23° to 29° and 43° to 47°), and 27 cells apart is usually fine. Near the poles, leave a few more.
 
 ### How much faster does each level of Logistics Carrier Engine make Logistics Drones?
 
@@ -321,9 +422,9 @@ It also speeds up Logistics Bots, and from level 3 Interstellar Logistics Vessel
 
 ### How often are ships sent?
 
-By default at most 1 ship per second.
+By default a station sends at most 1 Vessel per second.
 
-Point-to-point routes send up to 6 per second. Planet routes and planetary system routes send 2 per second.
+For point-to-point pairs, a station sends up to 6 per second. For planet routes and planetary system routes, up to 2 per second each. A station set to Ignore Pairing still sends at most 1.
 
 ### Several stations supply the same item. Which one do drones take from first?
 

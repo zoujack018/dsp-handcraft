@@ -117,6 +117,10 @@ pub fn translate_layout(l: &mut Layout, dx: f64, dy: f64) {
             e[0] += dx;
             e[1] += dy;
         }
+        if let Some(f) = &mut pl.fan {
+            f[0] += dx;
+            f[1] += dy;
+        }
     }
 }
 
@@ -173,8 +177,10 @@ pub fn crop_to_content(graph: &Graph, l: &mut Layout) {
     for p in l.pilers.iter().flatten() {
         include(p.x, p.y);
     }
-    // 集装机那一格拆成两节带子
+    // 集装机那一格拆成两节带子；四向分流器那一格拆成进、出两节，分出去的多一节
     belts += l.pilers.as_ref().map_or(0, Vec::len);
+    let fans = l.pro_lines.iter().flatten().filter(|p| p.fan.is_some());
+    belts += 2 * fans.count();
     translate_layout(l, -x0, -y0);
     l.width = x1 - x0 + 1.0;
     l.height = y1 - y0 + 1.0;

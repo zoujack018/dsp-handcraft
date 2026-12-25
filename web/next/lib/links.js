@@ -1,7 +1,11 @@
 // 站里各页的地址，和新旧两版之间的链接（docs/frontend.md 第四节）。
-// 打开网站先看旧版（用户 12/23）：旧版在网站根目录，新版整套在 /new/ 下面，里面的路径和旧版一样。
-// 两版共用根目录的引擎（engine/、dsp-engine.wasm）、截图（img/）和网站图标，这几样不加 /new
-export const NEW_ROOT = '/new';
+// 新版是网站默认打开的界面（用户 12/25：「这个上线之后就为默认的网页打开的界面了，然后老的界面就在右上角切换…老的就放在一个单独的文件夹」）：
+// 新版在网站根目录，旧版整套在 /old/ 下面，里面的路径和新版一样（/old/en/calc/）。12/25 以前新版在 /new/ 下面，那些地址跳到根目录同一页（tools/build-next.mjs 出跳转页）。
+// 两版共用根目录的引擎（engine/、dsp-engine.wasm）、截图（img/）和网站图标；旧版页面用相对地址，/old/ 里另有一份
+export const NEW_ROOT = '';
+export const OLD_ROOT = '/old';
+/** 12/25 以前新版的前缀：这下面的页面换成跳到根目录同一页的跳转页，脚本和样式（/new/a/）留着给发版前开着的页面 */
+export const LEGACY_NEW_ROOT = '/new';
 
 /** 从网站根目录算起的一页（/en/calc/）在新版里的地址 */
 export const newUrl = (path) => `${NEW_ROOT}${path}`;
@@ -18,5 +22,8 @@ export const toolHref = (tool, lang = '') => {
   return newUrl(`/${dir ? `${dir}/` : ''}${TOOL_PATH[tool] ?? ''}`);
 };
 
-/** 同一个工具旧版的地址（去掉开头的 /new）；search 是现在地址里的 ?s=… 这类，原样带过去（旧版本来就认分享短码）；path 是工具里的某一页（游戏资料的一章，两版地址一样） */
-export const oldHref = (tool, { lang = '', search = '', path = toolHref(tool, lang) } = {}) => `${path.startsWith(`${NEW_ROOT}/`) ? path.slice(NEW_ROOT.length) : path}${search}`;
+/** 同一个工具旧版的地址（前面加 /old）；search 是现在地址里的 ?s=… 这类，原样带过去（旧版本来就认分享短码）；path 是工具里的某一页（游戏资料的一章，两版地址一样） */
+export const oldHref = (tool, { lang = '', search = '', path = toolHref(tool, lang) } = {}) => {
+  const p = path.startsWith(`${LEGACY_NEW_ROOT}/`) ? path.slice(LEGACY_NEW_ROOT.length) : path;
+  return `${p.startsWith(`${OLD_ROOT}/`) ? '' : OLD_ROOT}${p}${search}`;
+};

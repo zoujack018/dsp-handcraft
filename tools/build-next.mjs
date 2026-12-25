@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // 打包新版前端（web/next/，方案见 docs/frontend.md）。用网址打开（模块脚本在 file:// 下打不开）。
-// 网站根目录是旧版（用户 12/23：打开网站先看旧版），新版的页面、脚本、样式都在 new/ 下面；引擎（engine/、dsp-engine.wasm）和截图（img/）
-// 两版共用一份，放在根目录。默认输出 out/next/（不进 git），之后用 tools/old-switch.mjs 把旧版放进同一个根目录、加上换新版的按钮。
-// - 所有页面的脚本一次打：ESM 拆分，几页共用的代码自动拆成公共文件（new/a/c-<哈希>.js），用 import() 的用到才下；
-// - 设计系统的样式一个文件（new/a/ui-<哈希>.css）五个工具共用，每页自己的样式另一个；图标图集跟着样式抄成带哈希的文件；
-// - 每页的 HTML 在这里先画好（顶栏和页面内容都是 web/next/ui 的纯函数），首屏不等脚本；深浅色那段内联在 <head>。
+// 新版是网站默认打开的界面（用户 12/25），页面在网站根目录，脚本和样式在 a/；旧版整套在 old/（tools/old-switch.mjs 放）。引擎（engine/、dsp-engine.wasm）和截图（img/）
+// 放在根目录。12/25 以前新版在 new/ 下面：那里的页面换成跳到根目录同一页的跳转页，new/a/ 里以前的文件留着（发版前开着的页面还要下）。
+// 默认输出 out/next/（不进 git，每次清空重出），之后用 tools/old-switch.mjs 把旧版放进 out/next/old/。
+// - 所有页面的脚本一次打：ESM 拆分，几页共用的代码自动拆成公共文件（a/c-<哈希>.js），用 import() 的用到才下；
+// - 设计系统的样式一个文件（a/ui-<哈希>.css）五个工具共用，每页自己的样式另一个；图标图集跟着样式抄成带哈希的文件；
+// - 每页的 HTML 在这里先画好（顶栏和页面内容都是 web/next/ui 的纯函数），首屏不等脚本；深浅色、换工具的动画那几段内联在 <head>。
 // 用法：node tools/build-next.mjs [--dev] [--site --out <网站根目录>]（--dev 不压缩，好查）
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,19 +15,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { loadDsq, loadIcons } from './dsq-data.mjs';
 import { buildEngine, catalogOf, writeEngineFiles } from '../web/engine-build.js';
-import { LANGS, nextHead } from '../web/site.js';
-import { NEW_ROOT, newUrl } from '../web/next/lib/links.js';
+import { LANGS, SITE, nextHead } from '../web/site.js';
+import { NEW_ROOT, OLD_ROOT, LEGACY_NEW_ROOT, newUrl } from '../web/next/lib/links.js';
 import { prerender, packFor } from '../web/src/i18n/prerender.js';
 import { MAINTAINED } from '../web/src/i18n/langs.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dev = process.argv.includes('--dev');
-// --site：照网站的样子出（标题照网站的）；不给是本地看的（标题带「新版」）。两种都是 noindex：内容和根目录的旧版一样，不和它抢搜索
+// --site：照网站的样子出（标题照网站的，搜索引擎收：没有 noindex，canonical、hreflang、Markdown 副本指着根目录这一页）；
+// 不给是本地看的（标题带「新版」、noindex）
 const site = process.argv.includes('--site');
-// --out：网站根目录（发布副本）。那里还有旧版和别的文件，只动 new/，而且留着 new/a/ 里以前的文件（发版前打开的页面还要下）；不给就是 out/next/，每次清空重出
+// --out：网站根目录（发布副本）。那里还有旧版（old/）和别的文件：只覆盖新版的页面、往 a/ 里加文件，什么都不删（a/、new/a/ 里以前的文件发版前开着的页面还要下）；
+// 不给就是 out/next/，每次清空重出
 const given = process.argv.indexOf('--out');
 const OUT = given > 0 ? path.resolve(process.argv[given + 1]) : path.join(root, 'out/next');
-const NEW = path.join(OUT, NEW_ROOT.slice(1)); // 新版的页面和 a/
+const NEW = path.join(OUT, NEW_ROOT.slice(1)); // 新版的页面和 a/（根目录）
+const LEGACY = path.join(OUT, LEGACY_NEW_ROOT.slice(1)); // 以前新版在的 new/：只放跳转页
 
 // 页面：dir 里有 index.html（模板）、view.js（导出画页面内容的函数，收 { lang }）、main.js（页面里的脚本）、page.css（可以没有）。
 // kind 是 web/site.js 里这一页的叫法（头上的标签、各语言的地址照它）；有 kind 的每种语言出一个入口（中文在根目录，外语在 en/ 这样的目录里），组件样张只出中文。
@@ -60,13 +64,19 @@ globalThis.NX_ICONS = ICONS;
 const views = Object.fromEntries(await Promise.all(PAGES.map(async (p) => [p.name, await import(pathToFileURL(path.join(root, p.dir, 'view.js')).href)])));
 const virtual = Object.assign({}, ...Object.values(views).map((v) => v.modules?.() ?? {}));
 
-if (given < 0) fs.rmSync(OUT, { recursive: true, force: true });
-else if (!fs.existsSync(path.join(OUT, 'index.html'))) throw new Error(`${OUT} 里没有 index.html，不像网站的根目录`);
-else for (const f of fs.existsSync(NEW) ? fs.readdirSync(NEW) : []) if (f !== 'a') fs.rmSync(path.join(NEW, f), { recursive: true });
+// 只在自己的 out/next/ 里清空；发布副本里一个文件都不删（12/24 一次带 --delete 的同步删空过整个项目，见 docs/decisions.md）
+if (given < 0) {
+  if (path.relative(root, OUT) !== path.join('out', 'next')) throw new Error(`不清空 ${OUT}`);
+  fs.rmSync(OUT, { recursive: true, force: true });
+} else {
+  if (!fs.existsSync(path.join(OUT, 'index.html'))) throw new Error(`${OUT} 里没有 index.html，不像网站的根目录`);
+  // 旧版要先放进 old/（tools/old-switch.mjs --in），再出新版：新版的页面会盖掉根目录的旧版页面
+  if (!fs.existsSync(path.join(OUT, OLD_ROOT.slice(1), 'index.html'))) throw new Error(`${OUT} 里没有 ${OLD_ROOT.slice(1)}/：先跑 tools/old-switch.mjs --in，不然旧版就被盖掉了`);
+}
 fs.mkdirSync(path.join(NEW, 'a'), { recursive: true });
 const common = { absWorkingDir: root, bundle: true, minify: !dev, metafile: true, logLevel: 'error', outdir: path.join(NEW, 'a'), entryNames: '[name]-[hash]', assetNames: '[name]-[hash]' };
 
-// 生成器的后台线程（web/src/worker.js，新旧两版同一份代码，打法同旧版 web/engine-build.js）：整份一个带哈希的文件 new/a/gen-worker-<哈希>.js，
+// 生成器的后台线程（web/src/worker.js，新旧两版同一份代码，打法同旧版 web/engine-build.js）：整份一个带哈希的文件 a/gen-worker-<哈希>.js，
 // 页面画出来以后才下（tools/generator/engine.js）；一塔一物、无带这几块按需下载的在网站根的 engine/ 下面，和旧版是同一批文件。物品表（选物品用）打包时先算好，
 // 和配方、图集一样做成模块 nx:gen，页面不等后台线程
 const engine = await buildEngine({ esbuild, root, opts: { format: 'iife', platform: 'browser', target: ['es2020'], minify: !dev, legalComments: 'none', logLevel: 'error' }, split: true });
@@ -83,7 +93,7 @@ if (fs.existsSync(wasmSrc)) {
   fs.copyFileSync(path.join(root, 'rust/dsp-engine.LICENSE.txt'), path.join(OUT, 'dsp-engine.LICENSE.txt'));
 }
 
-// 种子查找器找种子、算概率的后台线程（web/src/seed-worker.js，新旧两版同一份；旧版内联成 Blob，新版单独一个带哈希的文件 new/a/seed-worker-<哈希>.js），
+// 种子查找器找种子、算概率的后台线程（web/src/seed-worker.js，新旧两版同一份；旧版内联成 Blob，新版单独一个带哈希的文件 a/seed-worker-<哈希>.js），
 // 点「往后找」或碰到找种子那块才开（tools/seed/search.js）。地址做成模块 nx:seed
 const seedWorker = await esbuild.build({ absWorkingDir: root, entryPoints: ['web/src/seed-worker.js'], bundle: true, write: false, format: 'iife', platform: 'browser', target: ['es2020'], minify: !dev, legalComments: 'none', logLevel: 'error' });
 const seedWorkerSrc = seedWorker.outputFiles[0].text;
@@ -119,7 +129,7 @@ const css = await esbuild.build({
   loader: { '.avif': 'file', '.webp': 'file' },
 });
 
-/** 入口 → 打出来的文件（网址，以 /new/a/ 开头）和它直接 import 的公共文件 */
+/** 入口 → 打出来的文件（网址，以 /a/ 开头）和它直接 import 的公共文件 */
 const outputs = { ...js.metafile.outputs, ...css.metafile.outputs };
 const url = (file) => `/${path.relative(OUT, path.join(root, file)).split(path.sep).join('/')}`;
 const entryOut = (entry) => {
@@ -131,6 +141,20 @@ const entryOut = (entry) => {
 const theme = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next/ui/theme-boot.js'), 'utf8'), { minify: !dev, target: 'es2015' })).code.trim();
 const xmas = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next/ui/xmas-boot.js'), 'utf8'), { minify: !dev, target: 'es2015' })).code.trim();
 const langBoot = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next/ui/lang-boot.js'), 'utf8'), { minify: !dev, target: 'es2015' })).code.trim();
+const nav = (await esbuild.transform(fs.readFileSync(path.join(root, 'web/next/ui/nav-boot.js'), 'utf8'), { minify: !dev, target: 'es2015' })).code.trim();
+/** 以前新版地址上的跳转页：马上去根目录同一页（地址里的 ?s=、# 一起带过去），不跑脚本的照 meta refresh 走；搜索引擎当永久跳转 */
+const redirectPage = (to, htmlLang) => `<!DOCTYPE html>
+<html lang="${htmlLang}">
+<head>
+<meta charset="utf-8">
+<title>dspbp.com</title>
+<link rel="canonical" href="${SITE}${to.slice(1)}">
+<meta http-equiv="refresh" content="0; url=${to}">
+<script>location.replace(${JSON.stringify(to)} + location.search + location.hash);</script>
+</head>
+<body><a href="${to}">${to}</a></body>
+</html>
+`;
 const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1');
 /** 填语言那段的两个空。压缩后引号会变成双引号，两种都认；没填上就别出页面（填不上时每页都当外语藏着，记过语言的还会一直跳回自己） */
 const boot = (l, alt) => {
@@ -155,7 +179,7 @@ for (const p of PAGES) {
     const head = p.kind ? nextHead(p.kind, l) : null;
     const alt = head ? Object.fromEntries(Object.entries(head.alt).map(([k2, u]) => [k2, newUrl(u)])) : one.alt; // 各语言同一页的地址（定语言那段脚本用；游戏资料的由 view.js 给）
     const fill = {
-      theme: `<script>${safe(theme)}</script>${p.tool === 'seed' ? '' : `\n<script>${safe(xmas)}</script>`}${alt ? `\n<script>${safe(boot(l, alt))}</script>` : ''}`,
+      theme: `<script>${safe(theme)}</script>${p.tool === 'seed' ? '' : `\n<script>${safe(xmas)}</script>`}${alt ? `\n<script>${safe(boot(l, alt))}</script>` : ''}\n<link rel="expect" href="#nx-tabs" blocking="render">\n<script>${safe(nav)}</script>`,
       css: styles.map((s) => `<link rel="stylesheet" href="${s.url}">`).join('\n'),
       topbar: String(topbarHtml({ tool: p.tool, lang: dir })),
       js: [...main.imports.map((u) => `<link rel="modulepreload" href="${u}">`), `<script type="module" src="${main.url}"></script>`].join('\n'),
@@ -172,12 +196,21 @@ for (const p of PAGES) {
       html = html.replace('<link rel="icon" href="/favicon.ico">', `<link rel="icon" href="/favicon.ico">\n${head.tags.join('\n')}`);
     } else if (l !== 'zh') html = html.replace('<html lang="zh-CN">', `<html lang="${LANGS[l].html}" data-lang="${l}">`); // 游戏资料的外语页：头上的标签 view.js 给了
     if (l !== 'zh') html = prerender(html, packFor(l, 'next')); // 外语入口：写死的界面字先翻好，给不跑脚本的抓取器看（运行时照样整页翻）
-    // canonical 指着根目录的旧版同一页；hreflang、Markdown 副本那几行只留在旧版页面上
-    html = html.replace(/[ \t]*<link rel="alternate" [^>]*>\r?\n?/g, '');
-    if (!html.includes('<meta name="robots" content="noindex">')) throw new Error(`${one.out} 没有 noindex`);
+    // 网站上的：搜索引擎收这一页（canonical 是它自己，hreflang 互相指，Markdown 副本在旁边，sitemap 照旧列根目录的地址）。本地看的照旧 noindex
+    const NOINDEX = '<meta name="robots" content="noindex">';
+    if (!html.includes(NOINDEX)) throw new Error(`${p.dir}/index.html 模板里没有 noindex`);
+    if (site) {
+      html = html.replace(/[ \t]*<meta name="robots" content="noindex">\r?\n?/, '');
+      if (!(head || one.alt) || html.includes(NOINDEX) || !html.includes('<link rel="canonical" href="https://dspbp.com/')) throw new Error(`${one.out} 的 canonical / noindex 不对`);
+    } else html = html.replace(/[ \t]*<link rel="alternate" [^>]*>\r?\n?/g, '');
     const to = path.join(NEW, dir, one.out);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, html);
+    // 以前新版的地址（/new/en/calc/ 这样）：跳到根目录同一页，带上 ?s=、#种子号
+    const at = `/${[dir, one.out.replace(/index\.html$/, '')].filter(Boolean).join('/')}`;
+    const hop = path.join(LEGACY, dir, one.out);
+    fs.mkdirSync(path.dirname(hop), { recursive: true });
+    fs.writeFileSync(hop, redirectPage(newUrl(at), LANGS[l].html));
     // 第一次打开要下的：页面 + 样式 + 脚本和它直接 import 的（图集另算，用 import() 的不算）。只报中文那页；一个文件夹出好几页的只报头一页和最大的一页
     if (l !== 'zh') return;
     const first = [html, ...[...styles.map((s) => s.file), main.file, ...main.imports.map((u) => path.join(OUT, u))].map((f) => fs.readFileSync(path.resolve(root, f)))];

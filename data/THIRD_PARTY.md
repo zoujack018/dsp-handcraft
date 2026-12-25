@@ -14,6 +14,7 @@ Rust 搜索引擎的源代码（`rust/` 目录）和网站上编出来的 `dsp-e
 | `src/seed/`（种子查找器的星区生成：恒星、行星、主题、矿脉、星名），`src/seed/data/game-data.json`（行星主题表、矿脉表），`src/seed/names.js`（星名表） | 照游戏《戴森球计划》0.10.35 的星区生成逻辑用 JS 重写，数据表从游戏文件导出；结果和 [soarqin/DSPSeedCalc](https://github.com/soarqin/DSPSeedCalc) 的输出逐字段对过 | 游戏的内容和数据版权归 Youthcat Studio |
 | `icons/*.png`（物品图标）、`favicon.ico`（网站图标） | [122474363/DSQ](https://github.com/122474363/DSQ)（戴森球计划量产量化计算器）的 `Scripts/data.json`、`favicon.ico` 导出；物品图标原图是游戏《戴森球计划》的美术素材 | DSQ 仓库为 GPL-3.0；游戏素材版权归原作者 |
 | `web/src/seed-rare-icons.js`（种子查找器里八种珍奇和重氢的小图标，48×48 的 WebP） | 和物品图标同一个来源：DSQ 的 `Scripts/data.json` 里游戏原版的物品图标，`web/src/make-rare-icons.py` 裁边、缩小后写进这个文件；原图是游戏《戴森球计划》的美术素材 | DSQ 仓库为 GPL-3.0；游戏素材版权归原作者 |
+| `img/` 的 `tip-*.webp`（游戏资料页里的按钮、缺电、树和石头的小图标）、`station-*.avif`（物流站和传送带的游戏截图） | 游戏《戴森球计划》里的图标和截图 | 游戏素材版权归原作者，只作说明用 |
 
 本项目对这些文件的修改：
 

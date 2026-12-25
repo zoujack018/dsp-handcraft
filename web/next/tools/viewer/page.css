@@ -4,7 +4,8 @@
 .vw-left .nx-label, .vw-left .nx-pick { right: var(--pad); }
 .vw-left .nx-label { display: flex; justify-content: space-between; }
 /* 名字或译文过长，整句满速对照换到下一行并裁掉。 */
-.vw-left .nx-tname { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; gap: 12px 6px; height: 24px; overflow: clip; }
+.vw-left .nx-tname { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; gap: 12px 6px; height: 30px; padding-bottom: 6px; margin-bottom: -6px; overflow: clip; }
+/* 下面多留 6 让字底下那截露出来（.bl 底边裁到基线），换到第二行的仍在 36 以下被裁掉（用户 12/25「字显示得不完全」） */
 .vw-left .nx-tname > span { height: 24px; display: flex; align-items: flex-end; }
 .vw-full { margin-left: auto; gap: 4px; font-size: var(--fs-label); font-weight: 400; color: var(--ink2); }
 .vw-full .num { font-size: var(--fs-name); color: var(--ink); }
@@ -35,15 +36,13 @@
 .vw-cam [data-machine], .vw-cam [data-station] { cursor: pointer; }
 .vw-cam [data-machine]:hover, .vw-cam [data-station]:hover { filter: brightness(.97); }
 [data-theme='dark'] .vw-cam [data-machine]:hover, [data-theme='dark'] .vw-cam [data-station]:hover { filter: brightness(1.15); }
+.bs-tiny .bs-labels { display: none; } /* 大图缩得很小时工厂上的字看不清，不画（big.js） */
 .vw-over, .vw-lensbox { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .vw-canvas:not([data-state='pick']) .vw-lensbox { display: none; }
-/* 小卡片、楼层图、用电分布：铺满画布的一层，只有里面的东西能点；y 照画布高度算好（贴着底） */
+/* 点了建筑的小卡片：铺满画布的一层，只有里面的东西能点；y 照画布高度算好（贴着底） */
 .vw-lay { position: absolute; inset: 0; pointer-events: none; }
 .vw-lay > * { pointer-events: auto; }
 .vw-lay .nx-card { position: absolute; bottom: auto; }
-.vw-floors { position: absolute; left: 0; bottom: 0; overflow: visible; pointer-events: none; }
-.vw-close { position: absolute; right: 24px; display: flex; align-items: flex-end; font-size: var(--fs-label); color: var(--ink2); }
-.vw-close:hover { color: var(--ink); }
 
 
 /* 没贴蓝图、解不开：画布中间一段话 */

@@ -45,7 +45,7 @@ export const plusTop = (z, dy = 0) => Math.min(204 - Math.round(z * 0.72), 120) 
 
 /** 左上角的大数字块：生成器、计算器是「目标产物」（能换、能加减、能添加目标），预览器是「产出」（只看）。
  *  pick 名字能点开换，pm 带加减，add 是最下面那行（null 不要，块矮 30） */
-export const targetBlock = ({ label = '目标产物', name, rate, unit = '个 / 分钟', pick = true, pm = true, add = '＋ 添加目标', empty = '', editable = false, rateLabel = '每分钟要多少', goals = null, remove = '' }) => {
+export const targetBlock = ({ label = '目标产物', name, rate, unit = '个 / 分钟', pick = true, pm = true, add = '＋ 添加目标', empty = '', editable = false, rateLabel = '每分钟要多少', goals = null, remove = '', full = false }) => {
   // 还没有东西（预览器没贴蓝图、这张图不出东西）：只写标签和一行淡字
   if (name == null) return html`<section class="nx-target${add ? '' : ' short'}"><div class="nx-tin"><h2 class="nx-label bl">${label}</h2><p class="nx-tempty bl">${empty}</p></div></section>`;
   // 能改的那个写到 4 位小数（Astra 12/19：1.25 写成 1.3、0.0083 带写成 0，点进去再出来就按写的存了）；只看的照全站一位
@@ -61,7 +61,7 @@ ${editable ? html`<div class="nx-big num bl" contenteditable="plaintext-only" in
 ${pm ? html`<button class="nx-pm" type="button" data-act="more" style="top:${plusTop(z, dy)}px" aria-label="多一点">${plus()}</button>
 <button class="nx-pm" type="button" data-act="less" style="top:${166 + dy}px" aria-label="少一点">${minus()}</button>` : ''}
 ${dim(unit)}
-${add ? html`<button class="nx-add" type="button" data-act="add"><span class="bl">${add}</span></button>` : ''}
+${add && !full ? html`<button class="nx-add" type="button" data-act="add"><span class="bl">${add}</span></button>` : ''}
 ${remove && rows ? html`<button class="nx-add nx-rm" type="button" data-act="rm-goal"><span class="bl">${remove}</span></button>` : ''}
 </div></section>`;
 };

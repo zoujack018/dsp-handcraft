@@ -9,11 +9,11 @@
 //     （上游的工厂吃到的是没喷的：只喷一部分原料不起作用，增产剂白耗）；走线已经保证不交错并留出直带空当（layout/belts.js 的 sprayHere / SPRAY_GAP）。
 import { chainTiles } from '../model/layout.js';
 import { translateLayout } from './coordinates.js';
-import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, stationClash, withBudget } from './stations.js';
+import { obstacles, obstacleGrid, pathfind, dirIndex, CUT, stationSlots, stationClash, stationSquash, withBudget } from './stations.js';
 import { STATION_PORTS } from '../rules/station.js';
 import { PILER_OVER } from '../rules/piler.js';
 import { COATER_BEHIND, coaterYaw } from '../rules/coater.js';
-import { latProbe, solidOf } from '../emit/latitude.js';
+import { latProbe, solidOf, solidsMeet } from '../emit/latitude.js';
 import { sprayGapCells } from './layout/elevation.js';
 import { portRays, zoneEw } from './layout/shared.js';
 import { SPRAY_LEVELS, ITEMS, realItem, baseItem, powerCells, diskReach } from '../gamedata.js';
@@ -25,6 +25,13 @@ export { COATER_BEHIND, coaterYaw }; // 旧路径：现在在 rules/coater.js
 const key = (x, y) => `${x},${y}`;
 const cell = (x, y, z) => `${x},${y},${z}`;
 const PILER_BOXES = [90, 270, 0, 180].map((yaw) => solidOf({ itemId: 2040, localOffset: [{ z: 0 }], yaw: [yaw] })); // dirIndex 的东、西、北、南
+
+/** 布局里的物流站和工厂（叠着的每层都算）：{ x, y, solid 建造盒 } */
+function* addonSolids(L) {
+  const at = (itemId, x, y, z = 0) => ({ x, y, solid: solidOf({ itemId, localOffset: [{ z }] }) });
+  for (const st of L.stations ?? []) yield at(L.stationType === 'pls' ? 2103 : 2104, st.x, st.y);
+  for (const { g, centers, row } of L.pos.values()) for (const x of centers) for (let lv = 0; lv < (g.levels ?? 1); lv++) yield at(g.factoryId, x, L.rowCy[row], lv ? lv * g.levelZ : 0);
+}
 
 /** 第 k 格和前后两格在一条直线上、同一层（地面或高架：实测喷涂机能骑在高架带上） */
 const straight = (t, k) => {
@@ -389,12 +396,21 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
   const eff = SPRAY_LEVELS[spray] ?? null;
   // 集装机沿着带子伸进邻格。先按朝向避开站，挪头顶高架也不能放到会撞的位置。
   const clash = (pile || stackCap) && stationClash(L, powerOptions);
+  // 集装机的建造盒不碰工厂、物流站和已经放下的集装机，压到要贴的那一片最窄的格也不碰（game-rules 第 98 条；跨线图一行一个格宽，只有 Rust 那份查）
+  const squash = (pile || stackCap) && stationSquash(L, powerOptions);
+  const squashes = [[1, 1], ...(squash ? [squash] : [])];
+  /** 建造盒 solid 放在 (x, y) 碰不碰 s（{ x, y, solid }） */
+  const meets = (s, solid, x, y) => Math.abs(s.x - x) <= 12 && Math.abs(s.y - y) <= 12 && squashes.some(([ex, ey]) => solidsMeet(s.solid, solid, (x - s.x) * ex, (y - s.y) * ey));
+  const meetsPiler = (solid, x, y) => L.pilers.some((p) => meets({ x: p.x, y: p.y, solid: PILER_BOXES[dirIndex(p.dx, p.dy)] }, solid, x, y));
+  let shops = null;
   const pilerFits = (m, k) => {
     if (!straight(m, k)) return false;
-    if (!clash) return true;
+    if (!pile && !stackCap) return true;
+    shops ??= [...addonSolids(L)];
     const [x, y] = m[k];
     const box = PILER_BOXES[dirIndex(m[k + 1][0] - x, m[k + 1][1] - y)];
-    return !L.stations.some((st) => clash(box, x - st.x, y - st.y));
+    if (meetsPiler(box, x, y) || shops.some((s) => meets(s, box, x, y))) return false;
+    return !clash || !L.stations.some((st) => clash(box, x - st.x, y - st.y));
   };
   if (eff) {
     // 四周各留两格给增产剂带绕路、给边缘入口往外接（最后裁掉没用到的）；inside 时不留。
@@ -553,7 +569,9 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
       }
     }
     const hit = coaterEw && latProbe(coaterObstacles(), coaterEw);
-    const coaterHits = ([x, y, z], [ix, iy]) => hit && hit(2313, x, y, z, coaterYaw(ix - x, iy - y));
+    // 集装机先放：喷涂机也让开它
+    const coaterHits = ([x, y, z], [ix, iy]) => (hit && hit(2313, x, y, z, coaterYaw(ix - x, iy - y)))
+      || (L.pilers.length > 0 && meetsPiler(solidOf({ itemId: 2313, localOffset: [{ z }], yaw: [coaterYaw(ix - x, iy - y)] }), x, y));
     const isFinal = (bid) => finalGroups.has(L.pos.get(bid)?.gid);
     const tapsByChain = new Map(); // ci -> [{x, y, io, fin}]
     for (const s of L.sorterList) {

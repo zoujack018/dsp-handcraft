@@ -13,6 +13,7 @@
 //!   1 时是 {"error": …}（输入不对、route() 出错这类；panic 不在这里，是 trap，消息先经 env.report_panic 交给 JS），
 //!   2 时也是 {"error": …}：Rust 版不跑的选项（跨线用的、没移的、不认识的 routeOptions 键，model 的 RouteOptions::unsupported），
 //!   JS 那头照 JS 跑、按「option」记一次退回；3 时也是 {"error": …}：这个网址不能用 Rust 引擎（[`site`]），JS 那头按「host」退回。
+//! - `dsp_fold_*`：叠带里最费的几个循环（一份活里要叫几万次，数不走 JSON），见 fold.rs。
 //! - `dsp_stats() -> 长度`：实例的账写进输出缓冲（活数、各段用时、分配器的账：占着、最多占着、用到的最高地址、grow 了几次）。
 //!
 //! 一个实例（一个线程）一份 SearchCache（route() 的缓冲和 place.js 模块级的几个记录），一直用同一份，同 JS 的帮手线程。
@@ -23,7 +24,10 @@
 //!
 //! 对拍：tests/golden.rs（本机，文字层逐字比 JS 的结果）；过 JS 的桥整份比是 tools/rust/wasm-golden.mjs，整次规划是 tools/rust/wasm-e2e.mjs。
 pub mod alloc;
+mod fold;
 mod host;
+#[cfg(pgo_gen)]
+mod pgo;
 pub mod site;
 
 use std::cell::RefCell;
@@ -47,7 +51,10 @@ use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptio
 /// 12：多了出图后试跑产量的活（flow，`flow::run`），不用送图
 /// 13：后处理认 ctx.attachTries（小图接站多换几种先后，`plan::finish::finish_one`）
 /// 14：后处理认 ctx.sprayTidy（喷涂机靠着站并排放、增产剂带少拐弯少抬高，`plan::finish::path::Tidy`）
-pub const ABI: u32 = 14;
+/// 15：ctx.sprayFan（不接站时增产剂带用四向分流器分路，`plan::finish::coaters` 的 from_edges；布局的 proLines 多了 fan）
+/// 16：没加新的活和选项，后处理找路、试跑换了更快的算法：升一号，浏览器才不会接着用存着的旧 wasm
+/// 18：没加新的（17 是分支 climb-more 在用），放集装机的规则改了。20：多了叠带的小调用（dsp_fold_*，[`fold`]），19 是它没发过的上一版
+pub const ABI: u32 = 20;
 
 /// 一个实例的账（dsp_stats 报给 JS）
 #[derive(Clone, Debug, Default)]
@@ -314,8 +321,8 @@ impl Engine {
         let mut snap = |x: &Snapshot| host::snapshot(&snapshot_text(graph, x, &mut last));
         let mut ctl = Ctl {
             now_ms: if clock { Some(&now) } else { None },
-            trace: None,
             snap: Some(&mut snap),
+            ..Ctl::default()
         };
         let out = match kind {
             // 单线程驱动（plan/index.js 的 runRequest 里 search 那一支）：整段搜索 + 收尾
@@ -404,6 +411,12 @@ unsafe fn input<'a>(ptr: *const u8, len: usize) -> Result<&'a str, String> {
 #[no_mangle]
 pub extern "C" fn dsp_abi() -> u32 {
     ABI
+}
+
+/// 叠带的小调用（[`fold`]）能不能用：同 dsp_run 返回 3 的那条，只许在能跑的网址。先叫它：引擎、panic 的钩子也是这时建的
+#[no_mangle]
+pub extern "C" fn dsp_fold_allowed() -> u32 {
+    with(|e| e.site_ok as u32)
 }
 
 /// 要一块 len 字节的内存（JS 往里写输入），对齐 1
@@ -498,6 +511,16 @@ pub unsafe extern "C" fn dsp_run(h: u32, ptr: *const u8, len: usize) -> u32 {
 pub extern "C" fn dsp_stats() -> usize {
     with(|e| {
         e.out = e.stats_text().into_bytes();
+        e.out.len()
+    })
+}
+
+/// 录画像的构建才有：把计数写成 .profraw 放进输出缓冲，返回长度
+#[cfg(pgo_gen)]
+#[no_mangle]
+pub extern "C" fn dsp_prof() -> usize {
+    with(|e| {
+        e.out = pgo::raw();
         e.out.len()
     })
 }

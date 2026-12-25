@@ -20,14 +20,27 @@
 .gn-edit { padding: 0 0 1px; border-bottom: 1px dotted var(--ink2); color: var(--ink); cursor: pointer; }
 .gn-edit:hover { border-bottom-style: solid; border-bottom-color: var(--ink); }
 .gn-dt-v .gn-edit.num { font-size: var(--fs-name); font-weight: 700; }
-/* 物流站的格子：图标、名字、上限；下面几个口进出、本地 / 星际要还是供 */
-.gn-st-rows { list-style: none; margin: 0 0 8px; padding: 0; }
-.gn-st-row { height: 56px; display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; grid-template-rows: 26px 18px; column-gap: var(--icon-gap); align-items: end; border-top: 1px dotted var(--dot); }
-.gn-st-row:first-child { border-top: 1px solid var(--hair); }
-.gn-st-row > .nx-ic { grid-row: 1 / 3; align-self: center; }
-.gn-st-n { grid-column: 2; overflow-x: clip; text-overflow: ellipsis; font-size: var(--fs-body); font-weight: 600; }
-.gn-st-cap { grid-column: 3; justify-self: end; font-size: var(--fs-name); font-weight: 700; }
-.gn-st-p { grid-column: 2; grid-row: 2; font-size: var(--fs-label); color: var(--ink2); }
-.gn-st-rs { grid-column: 3; grid-row: 2; justify-self: end; display: flex; gap: 12px; font-size: var(--fs-label); }
-.gn-st-rk { margin-right: 5px; color: var(--ink2); }
-.gn-st-rv { font-size: var(--fs-body); font-weight: 600; }
+/* 物流站的格子照旧版（游戏里物流站面板）：一格一块，左边色条跟星际那头；名字和几个口，上限和滑条；右边本地 / 星际两个色块，点一下换
+   颜色同旧版：供应蓝、需求橙、仓储灰（用户 12/25「改成和游戏画面老版本的设置一样」） */
+.gn-st-rows { list-style: none; display: grid; gap: 4px; margin: 0 0 12px; padding: 0; }
+.gn-st-row { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) 68px; align-items: center; column-gap: 8px; padding: 8px 8px 8px 9px; background: var(--tint); border-left: 3px solid #5b6c80; }
+.gn-st-row.r1 { border-left-color: #3e9bbd; }
+.gn-st-row.r2 { border-left-color: #e0884f; }
+.gn-st-mid { min-width: 0; display: flex; flex-direction: column; }
+.gn-st-name { display: flex; flex-direction: column; gap: 6px; min-width: 0; } /* 名字一行、几个口一行：栏窄，挤在一行名字会被截掉 */
+.gn-st-name b { min-width: 0; overflow-x: clip; text-overflow: ellipsis; font-size: var(--fs-body); font-weight: 600; }
+.gn-st-name small { font-size: var(--fs-label); color: var(--ink2); }
+.gn-st-cap { margin: 8px 0 6px; font-size: var(--fs-label); color: var(--ink2); }
+.gn-st-cap b { color: var(--ink); font-weight: 600; }
+.gn-st-slider { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 10px; margin: 0; background: linear-gradient(90deg, var(--ink) var(--p, 0%), var(--hair) var(--p, 0%)); border: 1px solid var(--dot); border-radius: 0; cursor: pointer; }
+.gn-st-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 14px; background: var(--ink); border: 0; }
+.gn-st-slider::-moz-range-thumb { width: 4px; height: 14px; background: var(--ink); border: 0; border-radius: 0; }
+.gn-st-slider:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.gn-st-btns { display: grid; gap: 4px; }
+.gn-st-role { padding: 4px 0; color: #fff; font-size: var(--fs-label); font-weight: 600; line-height: 1.3; text-align: center; background: #5b6c80; cursor: pointer; transition: filter var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)), background-color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
+.gn-st-role.r1 { background: #3a8fb0; }
+.gn-st-role.r2 { background: #d97f45; }
+.gn-st-role:hover { filter: brightness(1.12); }
+.gn-st-row.is-empty { grid-template-columns: var(--icon) minmax(0, 1fr); min-height: 44px; color: var(--ink3); }
+.gn-st-hole { width: 22px; height: 22px; margin: 1px; border-radius: 50%; background: var(--hair); }
+.gn-st-empty { text-align: center; font-size: var(--fs-body); letter-spacing: .2em; }

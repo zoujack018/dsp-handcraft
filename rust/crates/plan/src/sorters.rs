@@ -5,7 +5,7 @@
 //! 和 JS 不一样的地方：
 //! - 按通道的缓存（JS 的 SC）在 [`Scratch`] 里（`ChanCache`），只影响速度：调用方留一份 Scratch 反复用，排法相近的布局里
 //!   一模一样的通道就不再做动态规划。结构照 JS（arena 环形区、哈希 → 槽号、满 4096 条挤掉最早的、命中前逐项比完整的键），
-//!   键照 Rust 这边真正读到的值拼（见 `chan_key`）。tools/rust/capture-sorters.mjs 核过 JS 开关缓存一字不差
+//!   键只拼结果用得着的那几样，不拼列号和段的范围（见 `chan_key`），整排挪过的通道也认得出来。tools/rust/capture-sorters.mjs 核过 JS 开关缓存一字不差
 //!   （calls/sorters/cache-check.json），Rust 的测试核开关缓存、Scratch 新建和一直用、缓存改小了挤掉绕回，结果都一样。
 //! - JS 模块级的暂存（DP、UP、COL、FACE、POOL）放进 [`Scratch`]，调用方留一份反复用（结果和它的历史无关，同 JS）。
 //! - 工厂中心不是整数、一个通道里的工厂跨了 400 万列以上、轨道号离谱（< -1 或 > 255）、一种物品要上百万根：JS 会读到
@@ -17,13 +17,14 @@
 //!   分拣器另记块的组和行（[`PlanSorter`] 的 g、row，估供电、估站位不用再按块号查 pos）。读写 JS 那份、比相等时按字的内容。
 // 照抄 JS 的写法：!(a < b) 遇 NaN 和 a >= b 不一样；整数的 c - 1 >= t 留着和 JS 对得上
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::int_plus_one)]
+use crate::ctx::{side_no, SideLists};
 use data::rules::sorter::{SORTER_HEADROOM, SORTER_SPEED};
 use data::{face_ew, face_too_close_in, SIDE_SLOT};
 use model::conv::{Cx, Dict, FromV, Rd, Res, ToV, Wr};
 use model::golden::fast::IndexMap;
 use model::golden::Value;
 use model::graph::{Graph, Group};
-use model::layout::{Channel, Io, Layout, Pos, Segment, Side, Sides, Sorter};
+use model::layout::{Channel, Io, Layout, Pos, Segment, Side, Sorter};
 use model::{record, GroupIdx, ItemKey};
 use std::collections::HashMap;
 use std::fmt;
@@ -304,6 +305,40 @@ mod js {
     }
 }
 
+/// 分拣器所在那一侧的 (行的中心 y, 工厂边线 y)：分拣器按列排，一上一下交替着来，两侧各记住上一次的组和行，一样就不用再取。
+/// 一份只给一张布局用
+pub struct SideY<'a> {
+    graph: &'a Graph,
+    row_cy: &'a [f64],
+    last: [(GroupIdx, u32, f64, f64); 2],
+}
+
+impl<'a> SideY<'a> {
+    pub fn new(graph: &'a Graph, row_cy: &'a [f64]) -> Self {
+        SideY {
+            graph,
+            row_cy,
+            last: [(GroupIdx(u32::MAX), NO_ROW, f64::NAN, f64::NAN); 2],
+        }
+    }
+
+    #[inline]
+    pub fn get(&mut self, g: GroupIdx, row: u32, side: Side) -> (f64, f64) {
+        let last = &mut self.last[(side == Side::Top) as usize];
+        if last.0 != g || last.1 != row {
+            let x = self.graph.group(g);
+            let cy = self.row_cy[row as usize];
+            let edge = if side == Side::Bottom {
+                cy - x.edge_below
+            } else {
+                cy + x.edge_above
+            };
+            *last = (g, row, cy, edge);
+        }
+        (last.2, last.3)
+    }
+}
+
 impl SorterPlan {
     /// 一段字
     pub fn str(&self, s: Span) -> &str {
@@ -540,7 +575,7 @@ pub fn sorter_plan(
     s: &mut Scratch,
     graph: &Graph,
     l: &SorterInput,
-    side_io: &IndexMap<String, Sides>,
+    side_io: &SideLists,
     o: &SorterOpts,
 ) -> Result<SorterPlan, SorterError> {
     match assign_sorters(
@@ -563,7 +598,7 @@ pub fn sorter_counts(
     s: &mut Scratch,
     graph: &Graph,
     l: &SorterInput,
-    side_io: &IndexMap<String, Sides>,
+    side_io: &SideLists,
     sorter: f64,
     headroom: f64,
 ) -> Result<SorterCounts, SorterError> {
@@ -621,13 +656,6 @@ fn slots_of(g: &Group, side: Side) -> &Dict<u32> {
     }
 }
 
-fn io_of(sd: &Sides, side: Side) -> &IndexMap<ItemKey, Io> {
-    match side {
-        Side::Bottom => &sd.bottom,
-        Side::Top => &sd.top,
-    }
-}
-
 /// JS 用数当对象的键（o[x]）：ToString(x) 交给 f。整数（|x| < 1e15，-0 写 "0"）写在栈上，不分配
 fn with_js_key<R>(x: f64, f: impl FnOnce(&str) -> R) -> R {
     if x.fract() == 0.0 && x.abs() < 1e15 {
@@ -637,6 +665,12 @@ fn with_js_key<R>(x: f64, f: impl FnOnce(&str) -> R) -> R {
     } else {
         f(&jsmath::number_to_string(x))
     }
+}
+
+/// 两个短字（块号、组号，几个字节）一样不一样：就地逐字节比，比叫 memcmp 省
+#[inline]
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).all(|(x, y)| x == y)
 }
 
 /// 键是 ToString 写出来的整数（"0"，或者可带 - 的、不以 0 开头的 1~15 位数字；"-0"、"01"、"+1" 都不是）时返回它
@@ -906,7 +940,6 @@ fn pick_off(u: &Unit, i: usize) -> i8 {
 /// 一组工厂一侧的槽位信息（按组、按侧一次调用里只算一次）
 #[derive(Clone, Copy, Debug)]
 struct SideInfo {
-    cap: f64,
     mask: u32,
     /// fracOf 的结果在 Scratch.fracs 里第几项 + 1（0 是 None）
     frac: u16,
@@ -1014,6 +1047,10 @@ pub struct Scratch {
     fd: Vec<f64>,
     tr: Vec<i32>,
     dout: Vec<bool>,
+    /// solve 一层里每根的轨道和三个编码（见用的地方）
+    lanes: Vec<[i32; 4]>,
+    /// 上一次 solve 各台的落位
+    picked: Vec<[i8; 3]>,
     base: [f64; 8],
     // 每段带最上游的出料列（JS 的 UP）
     up_col: Vec<f64>,
@@ -1043,6 +1080,11 @@ pub struct Scratch {
     seg_start: Vec<usize>,
     seg_at: Vec<SegAt>,
     info: Vec<[Option<SideInfo>; 2]>,
+    /// 一个通道里各物品的第一段（见 assign_sorters 的通道循环）
+    seg_head: Vec<(u32, u32)>,
+    seg_epoch: u32,
+    /// 各物品上次在 graph.items 里查到第几个（按物品号的余数记，只拿来先猜）
+    item_at: Vec<u32>,
     /// 本次调用里槽位不在整格上的各组各侧的偏移（SideInfo.frac、Unit.frac 指过来）
     fracs: Vec<[f64; 3]>,
     /// 本通道每台的合法排列（validCols 记住的，排好序以后按台的下标）
@@ -1050,7 +1092,7 @@ pub struct Scratch {
     // 每行各块在 L.pos、sideIo 里的下标（每次调用开头查一遍，每块只查一次；没有的记 NONE，用到时再报错）：
     // 第 r 行是 row_ent[row_start[r] .. row_start[r + 1])
     row_start: Vec<usize>,
-    row_ent: Vec<(usize, usize)>,
+    row_ent: Vec<usize>,
     // 上一次排落位的 sorters、slow、tooLong 有几条、字有多长（这一次先按它留地方）
     out_len: [usize; 4],
     // 安排里的字（SorterPlan 的 text）：这一次调用里各块（L.pos 的下标）、各物品（graph.items 的下标）的字拼过没有（打戳）、在哪
@@ -1103,6 +1145,9 @@ fn item_name(s: &mut Scratch, text: &mut String, graph: &Graph, item_i: usize) -
     s.item_names[item_i] = n;
     n
 }
+
+/// Scratch.item_at 记几项
+const ITEM_AT: usize = 256;
 
 /// row_ent 里查不到的块
 const NONE: usize = usize::MAX;
@@ -1184,6 +1229,20 @@ impl Scratch {
         self.epoch
     }
 
+    /// graph.items 里这种物品是第几个（没有是 None）。先猜上次查到的位置：那个位置的键就是它时一定是它（键不重）
+    #[inline]
+    fn item_index(&mut self, graph: &Graph, item: ItemKey) -> Option<usize> {
+        let at = &mut self.item_at[item.0 as usize % ITEM_AT];
+        match graph.items.get_index(*at as usize) {
+            Some((&k, _)) if k == item => Some(*at as usize),
+            _ => {
+                let i = graph.items.get_index_of(&item)?;
+                *at = i as u32;
+                Some(i)
+            }
+        }
+    }
+
     /// 这一组这一侧的槽位信息
     fn side_info(&mut self, graph: &Graph, gi: GroupIdx, side: Side) -> SideInfo {
         let h = (side == Side::Bottom) as usize;
@@ -1199,7 +1258,6 @@ impl Scratch {
             None => 0,
         };
         let x = SideInfo {
-            cap: side_cap(g, side),
             mask: slot_mask_of(g, side, g.tap),
             frac,
         };
@@ -1291,12 +1349,9 @@ struct ChanCache {
     kh: u64,
     /// 没命中、有断料时：各台的断料根数
     starve: Vec<u32>,
-    // 段的局部编号：seg_stamp 是本轮的才算见过，seg_local 是编号，seg_pos 是它那几项在键里的起点
-    seg_stamp: Vec<u32>,
-    seg_local: Vec<u64>,
-    seg_pos: Vec<usize>,
-    /// 段号第一次出现时是 segments 里第几项
-    seg_si: Vec<usize>,
+    // 半段带（half_idx）的局部编号：half_stamp 是本轮的才算见过，half_local 是编号
+    half_stamp: Vec<u32>,
+    half_local: Vec<u32>,
     epoch: u32,
     stats: CacheStats,
 }
@@ -1307,24 +1362,42 @@ impl Default for ChanCache {
     }
 }
 
-/// 段那几项：a、b、dir、split（null 记 0）的位，和 split 有没有、fed 拼的一项
-fn seg_words(sg: &Segment) -> [u64; 5] {
-    [
-        sg.a.to_bits(),
-        sg.b.to_bits(),
-        sg.dir.to_bits(),
-        sg.split.map_or(0, f64::to_bits),
-        sg.split.is_some() as u64 | (sg.fed as u64) << 1,
-    ]
+/// 这根分拣器能落的列（位 0、1、2 是 cx − 1、cx、cx + 1）：有槽位、在所接那段带的范围里（劈开的带还要在所属的半段）
+fn want_mask(seg: Option<&Segment>, slot_mask: u32, cx: f64) -> u32 {
+    let mut m = slot_mask; // 这一列没有槽位（对撞机只有中心左边两列）
+    let Some(sg) = seg else {
+        return m;
+    };
+    for o in -1i32..=1 {
+        let col = cx + o as f64;
+        if col < sg.a || col > sg.b {
+            m &= !(1 << (o + 1));
+        } else if let Some(sp) = sg.split {
+            // 劈开的带：取料/出料列要和所属半段一致（工厂中心在哪半边就用哪半边）
+            if !(if cx < sp { col < sp } else { col >= sp }) {
+                m &= !(1 << (o + 1));
+            }
+        }
+    }
+    m
 }
 
-/// chanKey：本通道（units 已排好序）的键写进 c.key、哈希写 c.kh，返回长度；有拼不下的值时 None（不缓存）。
-/// 键把动态规划、断料、碰撞统计、faceSetup 真正读到的都按位拼进去：开头一项是台数、bits、wide、any_frac；
-/// 每台一项是 cx、根数 k、slot_mask、below、有没有 frac、tap 是不是 0，有 frac 的再跟三项它的位，tap 不是 0 的再跟一项它的位
-/// （faceSetup 按工厂中心 cx − tap 和槽位的真实偏移比真实距离；真实数据里 tap 只有对撞机是 −2，它的 frac 本来就和别的工厂不一样）；
-/// 每根一项是轨道、dir、所接段在本通道里的局部编号（按段号第一次出现从 1 排，没接段记 0），段第一次出现时再跟五项（`seg_words`）。
-/// 段号（halfIdx 用它分辨同一段带）同一个再次出现时那五项要和第一次一样，不然不缓存。别的字段（长度、物品……）只往结果里填，
-/// 命中时用这一次的 units 现填。段只属于一个通道，UP、COL 每个通道换轮次号，所以键相同结果就相同
+/// 键里一根分拣器的编码占几位（见 `chan_key`）
+const WANT_BITS: u32 = 20;
+
+/// 本通道（units 已排好序）的键写进 c.key、哈希写 c.kh，返回长度；有拼不下的值时 None（不缓存）。
+/// 不拼列号和段的范围，只拼动态规划、断料、碰撞统计从它们算出来的那几样（整排左右挪了、带子长了一截但没碍着谁的通道也就认得出来）：
+/// - 开头一项是台数、any_frac、wide、bits；
+/// - 每台是离前一台几列（满 far 列都记 far：隔这么远的两台落不到同一列、挨不着，只剩谁在左谁在右）、below，和各根的编码；
+/// - 每根是流向（flow_dir）、dir、fed、能落的列（[`want_mask`]）、轨道、接的那半段带（half_idx）在本通道里的局部编号
+///   （第一次出现时从 1 排，没接段记 0）；
+/// - 有槽位不在整格上的工厂时，每台再跟槽位、tap、槽位的偏移（face_setup 按它们比真实距离，两台之间只看中心差几格）。
+///
+/// 一台一般就一项：不到 4 根、轨道不到 15、局部编号不到 512 的，各根的编码（WANT_BITS 位，流向那两位不是 0，没有的根记 0）拼在一起。
+/// 不然先一项记根数（末三位是 7，和前面那种分得开），再每根两项。
+/// 别的字段（长度、物品……）只往结果里填，命中时用这一次的 units 现填。段只属于一个通道，UP、COL 每个通道换轮次号，
+/// 所以键相同结果就相同
+#[allow(clippy::too_many_arguments)]
 fn chan_key(
     c: &mut ChanCache,
     units: &[Unit],
@@ -1333,58 +1406,87 @@ fn chan_key(
     fracs: &[[f64; 3]],
     segs: &[Segment],
     head: u64,
+    any_frac: bool,
 ) -> Option<usize> {
     let key = &mut c.key;
     key.clear();
     key.push(head);
-    let ep = next_epoch(&mut c.epoch, &mut c.seg_stamp);
-    let mut n_local = 0u64;
+    let ep = next_epoch(&mut c.epoch, &mut c.half_stamp);
+    let mut n_local = 0u32;
+    // 一根的编码（轨道、局部编号另给）
+    let mut code_of = |u: &Unit, w: &Want| -> Option<(u64, u32)> {
+        let seg = w.seg.map(|si| &segs[si]);
+        let fd = flow_dir(seg, u.cx);
+        let flow = if fd == 0.0 {
+            1
+        } else if fd == 1.0 {
+            2
+        } else if fd == -1.0 {
+            3
+        } else {
+            return None;
+        };
+        let mut code = flow
+            | ((w.dir == Io::Out) as u64) << 2
+            | (want_mask(seg, u.slot_mask, u.cx) as u64) << 4;
+        let mut local = 0;
+        if let Some(sg) = seg {
+            code |= (sg.fed as u64) << 3;
+            let h = half_idx(sg, u.cx);
+            if c.half_stamp[h] != ep {
+                c.half_stamp[h] = ep;
+                n_local += 1;
+                c.half_local[h] = n_local;
+            }
+            local = c.half_local[h];
+        }
+        Some((code, local))
+    };
+    // 同一列上才会撞；有槽位不在整格上的，相邻两列也比
+    let far = if any_frac { 4 } else { 3 };
+    let mut prev = units.first()?.cxi;
     for u in units {
-        let k = u.k();
-        if k >= 1 << 24 || u.slot_mask >= 8 || u.cxi as i32 as i64 != u.cxi {
+        let d = u.cxi - prev;
+        prev = u.cxi;
+        if d < 0 || u.slot_mask >= 8 {
             return None;
         }
-        let tap = u.cx - u.fcx; // 同 face_setup
-        key.push(
-            u.cxi as i32 as u32 as u64
-                | (k as u64) << 32
-                | (u.slot_mask as u64) << 56
-                | (u.below as u64) << 59
-                | ((u.frac != 0) as u64) << 60
-                | ((tap != 0.0) as u64) << 61,
-        );
-        if u.frac != 0 {
-            key.extend(fracs[u.frac as usize - 1].map(f64::to_bits));
+        let place = d.min(far) as u64 | (u.below as u64) << 3;
+        let need = &need_idx[u.needs.0 as usize..u.needs.1 as usize];
+        let mut word = place;
+        let mut fits = need.len() <= 3;
+        // 同一种物品的几根连着，编码一样
+        let (mut last, mut code) = (usize::MAX, 0);
+        for (i, &j) in need.iter().take(3).enumerate() {
+            if j != last {
+                last = j;
+                let w = &wants[j];
+                let (v, local) = code_of(u, w)?;
+                fits &= (-1..=14).contains(&w.track) && local < 512;
+                code = v | ((w.track + 1) as u64 & 15) << 7 | (local as u64 & 511) << 11;
+            }
+            word |= code << (4 + WANT_BITS * i as u32);
         }
-        if tap != 0.0 {
-            key.push(tap.to_bits());
-        }
-        for &j in &need_idx[u.needs.0 as usize..u.needs.1 as usize] {
-            let w = &wants[j];
-            let v = w.track as u32 as u64 | ((w.dir == Io::Out) as u64) << 32;
-            let Some(si) = w.seg else {
+        if fits {
+            key.push(word);
+        } else {
+            key.push(7 | place << 3 | (need.len() as u64) << 7);
+            for &j in need {
+                let w = &wants[j];
+                let (v, local) = code_of(u, w)?;
                 key.push(v);
-                continue;
-            };
-            let sg = &segs[si];
-            let id = sg.id as usize;
-            if c.seg_stamp[id] != ep {
-                c.seg_stamp[id] = ep;
-                n_local += 1;
-                c.seg_local[id] = n_local;
-                c.seg_si[id] = si;
-                key.push(v | n_local << 33);
-                c.seg_pos[id] = key.len();
-                key.extend(seg_words(sg));
-            } else {
-                key.push(v | c.seg_local[id] << 33);
-                // 同一个段（segments 里同一项）那五项当然一样；段号相同的另一项才要比
-                if c.seg_si[id] != si {
-                    let p = c.seg_pos[id];
-                    if key[p..p + 5] != seg_words(sg) {
-                        return None;
-                    }
-                }
+                key.push(w.track as u32 as u64 | (local as u64) << 32);
+            }
+        }
+        if any_frac {
+            // 中心列是 1/8 的整数倍（总是这样），两台中心的差才没有舍入，才能不管整排在哪
+            if (u.fcx * 8.0).fract() != 0.0 {
+                return None;
+            }
+            key.push(u.slot_mask as u64 | ((u.frac != 0) as u64) << 3);
+            key.push((u.cx - u.fcx).to_bits()); // 同 face_setup 的 tap
+            if u.frac != 0 {
+                key.extend(fracs[u.frac as usize - 1].map(f64::to_bits));
             }
         }
     }
@@ -1421,10 +1523,8 @@ impl ChanCache {
             key: Vec::new(),
             kh: 0,
             starve: Vec::new(),
-            seg_stamp: Vec::new(),
-            seg_local: Vec::new(),
-            seg_pos: Vec::new(),
-            seg_si: Vec::new(),
+            half_stamp: Vec::new(),
+            half_local: Vec::new(),
             epoch: 0,
             stats: CacheStats::default(),
         }
@@ -1432,11 +1532,9 @@ impl ChanCache {
 
     /// 段号放得下 n_seg 个
     fn seg_ready(&mut self, n_seg: usize) {
-        if self.seg_stamp.len() < n_seg {
-            grow(&mut self.seg_stamp, n_seg);
-            grow(&mut self.seg_local, n_seg);
-            grow(&mut self.seg_pos, n_seg);
-            grow(&mut self.seg_si, n_seg);
+        if self.half_stamp.len() < 3 * n_seg {
+            grow(&mut self.half_stamp, 3 * n_seg);
+            grow(&mut self.half_local, 3 * n_seg);
         }
     }
 
@@ -1604,7 +1702,7 @@ pub fn assign_sorters(
     s: &mut Scratch,
     graph: &Graph,
     l: &SorterInput,
-    side_io: &IndexMap<String, Sides>,
+    side_io: &SideLists,
     o: &SorterOpts,
 ) -> Result<Assigned, SorterError> {
     let speed = speed_table(o.sorter).ok_or(SorterError::UnknownSorter(o.sorter))?;
@@ -1635,6 +1733,10 @@ pub fn assign_sorters(
     s.info.clear();
     s.info.resize(graph.n_geos(), [None, None]);
     s.fracs.clear();
+    s.item_at.resize(ITEM_AT, 0);
+    if s.seg_head.len() < graph.items.len() {
+        s.seg_head.resize(graph.items.len(), (0, 0));
+    }
 
     // 段按通道分桶：通道 ch 的段是 seg_at[seg_start[ch] .. seg_start[ch + 1])，按 segments 的先后
     let segs = l.segments;
@@ -1662,6 +1764,7 @@ pub fn assign_sorters(
             item: sg.item_id.0,
             a: sg.a,
             b: sg.b,
+            next: 0,
         };
         *at += 1;
     }
@@ -1673,24 +1776,22 @@ pub fn assign_sorters(
     if cache {
         s.cache.seg_ready(n_seg);
     }
-    // L.pos、sideIo 的先后一般和 rows 摊平以后一样（route() 排出来的都是这样）：先猜上一块的下一个，键对得上就是它，对不上再按键查
+    if side_io.blocks() != l.pos.len() {
+        return unsupported("两侧表和 pos 的块对不上".to_string());
+    }
+    // L.pos 的先后一般和 rows 摊平以后一样（route() 排出来的都是这样）：先猜上一块的下一个，键对得上就是它，对不上再按键查
     s.row_start.clear();
     s.row_ent.clear();
-    let (mut gp, mut gs) = (0usize, 0usize);
+    let mut gp = 0usize;
     for row in l.rows {
         s.row_start.push(s.row_ent.len());
         for bid in row {
             let pi = match l.pos.get_index(gp) {
-                Some((k, _)) if k == bid.as_str() => gp,
+                Some((k, _)) if same(k, bid) => gp,
                 _ => l.pos.get_index_of(bid).unwrap_or(NONE),
             };
-            let si = match side_io.get_index(gs) {
-                Some((k, _)) if k == bid => gs,
-                _ => side_io.get_index_of(bid).unwrap_or(NONE),
-            };
             gp = pi.wrapping_add(1);
-            gs = si.wrapping_add(1);
-            s.row_ent.push((pi, si));
+            s.row_ent.push(pi);
         }
     }
     s.row_start.push(s.row_ent.len());
@@ -1728,6 +1829,23 @@ pub fn assign_sorters(
         s.need_idx.clear();
         let mut n_below = 0;
         let mut any_frac = false;
+        // 这个通道里同一种物品的段串起来：seg_head[物品在 graph.items 里第几个] 是 (轮次号, 第一段在 seg_at 里第几项 + 1)，
+        // 后面的在 next（0 是没有了）。graph.items 里没有的物品没有工厂要接，不串
+        if s.seg_epoch == u32::MAX {
+            s.seg_head.fill((0, 0));
+            s.seg_epoch = 0;
+        }
+        s.seg_epoch += 1;
+        let ep = s.seg_epoch;
+        if (0..=max_ch).contains(&c) {
+            for j in (s.seg_start[c as usize]..s.seg_start[c as usize + 1]).rev() {
+                if let Some(i) = s.item_index(graph, ItemKey(s.seg_at[j].item)) {
+                    let head = &mut s.seg_head[i];
+                    s.seg_at[j].next = if head.0 == ep { head.1 } else { 0 };
+                    *head = (ep, j as u32 + 1);
+                }
+            }
+        }
         for h in 0..2 {
             let row_idx = if h == 0 { c - 1 } else { c };
             let (side, below) = if h == 0 {
@@ -1743,17 +1861,14 @@ pub fn assign_sorters(
             }
             let r0 = s.row_start[row_idx as usize];
             for (ri, bid) in l.rows[row_idx as usize].iter().enumerate() {
-                let (pos_i, side_i) = s.row_ent[r0 + ri];
+                let pos_i = s.row_ent[r0 + ri];
                 if pos_i == NONE {
                     return unsupported(format!("pos 里没有块 {bid}"));
                 }
                 let p = l.pos.get_index(pos_i).expect("row_ent 查过").1;
                 let g = graph.group(p.g);
-                if side_i == NONE {
-                    return unsupported(format!("sides 里没有块 {bid}"));
-                }
-                let io = io_of(&side_io[side_i], side);
-                if io.is_empty() {
+                let io = side_no(pos_i, side);
+                if side_io.len_of(io) == 0 {
                     continue;
                 }
                 let tap = g.tap;
@@ -1769,25 +1884,26 @@ pub fn assign_sorters(
                     l.row_below.get(c as usize).copied().unwrap_or(f64::NAN) - g.edge_below
                 };
                 let w0 = s.wants.len();
-                for (&item, &dir) in io {
+                for (item, dir) in side_io.items_of(io) {
                     // wantOf
-                    let seg = seg_for(s, segs, max_ch, item, c, cx0, bid);
+                    let Some(item_i) = s.item_index(graph, item) else {
+                        return unsupported(format!("graph.items 里没有 {}", item.0));
+                    };
+                    let seg = seg_for(s, segs, ep, item_i, cx0, bid);
                     let track = seg.map_or(0, |i| segs[i].track);
                     let length = (if below {
                         track as f64 + 1.0
                     } else {
                         chan.n - track as f64
                     }) + fextra;
-                    let Some((item_i, _, it)) = graph.items.get_full(&item) else {
-                        return unsupported(format!("graph.items 里没有 {}", item.0));
-                    };
+                    let it = &graph.items[item_i];
                     // 取料按这一组的消费量（consumers 里第一个是这一组的，没有记 0）
                     let mut total = 0.0;
                     if dir == Io::Out {
                         total = it.rate;
                     } else {
                         for cons in &it.consumers {
-                            if cons.to == p.gid {
+                            if same(&cons.to, &p.gid) {
                                 total = cons.rate;
                                 break;
                             }
@@ -1823,8 +1939,8 @@ pub fn assign_sorters(
                 for w in &s.wants[w0..w1] {
                     total += w.k;
                 }
-                let info = s.side_info(graph, p.g, side);
-                while total > info.cap {
+                let cap = side_cap(g, side);
+                while total > cap {
                     // k 最大（> 1）的里面排在最前的那个减一根
                     let mut best: Option<usize> = None;
                     for j in w0..w1 {
@@ -1851,6 +1967,7 @@ pub fn assign_sorters(
                     }
                     continue;
                 }
+                let info = s.side_info(graph, p.g, side);
                 let n0 = s.need_idx.len();
                 for j in w0..w1 {
                     let mut t = 0.0;
@@ -1953,6 +2070,7 @@ pub fn assign_sorters(
                 &s.fracs,
                 segs,
                 head,
+                any_frac,
             );
             match kn {
                 Some(n) => {
@@ -2005,7 +2123,13 @@ pub fn assign_sorters(
                     clean = true;
                     break;
                 }
+                s.picked.clear();
+                s.picked.extend(s.units.iter().map(|u| u.pick));
                 solve(s, segs, enc, hz, true);
+                // 落位没变：最上游的出料列、断料也都没变，再排几遍还是这样
+                if s.units.iter().map(|u| u.pick).eq(s.picked.iter().copied()) {
+                    break;
+                }
                 upstream_out(s, segs);
             }
             // 要放进缓存时记各台的断料根数（全通了不记）
@@ -2078,29 +2202,35 @@ pub fn assign_sorters(
 fn seg_for(
     s: &Scratch,
     segs: &[Segment],
-    max_ch: i64,
-    item: ItemKey,
-    ch: i64,
+    ep: u32,
+    item_i: usize,
     cx: f64,
     bid: &str,
 ) -> Option<usize> {
-    if !(ch >= 0 && ch <= max_ch) {
-        return None;
-    }
-    let (j0, j1) = (s.seg_start[ch as usize], s.seg_start[ch as usize + 1]);
-    // 没有把这个块列为接口的段时用物品、范围对得上的第一段（JS 的第二遍，条件一样，第一遍顺手记下）
-    let mut first = None;
-    for e in &s.seg_at[j0..j1] {
-        // JS 还看 !s.taps：taps 总是数组（空的也算有）
-        if e.item != item.0 || !(e.a <= cx + 1.0 && e.b >= cx - 1.0) {
-            continue;
+    let (e, head) = s.seg_head[item_i];
+    let mut at = if e == ep { head } else { 0 };
+    // 这种物品在这个通道里的段依次看，范围对得上的才算。JS 还看 !s.taps：taps 总是数组（空的也算有）
+    let mut hits = std::iter::from_fn(|| {
+        while at != 0 {
+            let x = &s.seg_at[at as usize - 1];
+            at = x.next;
+            if x.a <= cx + 1.0 && x.b >= cx - 1.0 {
+                return Some(x.si);
+            }
         }
-        if segs[e.si].taps.iter().any(|t| t.bid == bid) {
-            return Some(e.si);
-        }
-        first = first.or(Some(e.si));
-    }
-    first
+        None
+    });
+    let first = hits.next()?;
+    // 只有一段（多半是这样）：列没列这个块都是它
+    let Some(second) = hits.next() else {
+        return Some(first);
+    };
+    // 不止一段时取把这个块列为接口的第一段，都没有就取第一段
+    [first, second]
+        .into_iter()
+        .chain(hits)
+        .find(|&si| segs[si].taps.iter().any(|t| same(&t.bid, bid)))
+        .or(Some(first))
 }
 
 /// 段按通道分桶后的一项：segments 里第几项，和 segFor 先比的物品、范围（不用每次去翻整个 Segment）
@@ -2108,6 +2238,8 @@ fn seg_for(
 struct SegAt {
     si: usize,
     item: u32,
+    /// 同一通道同一物品的下一段（在 seg_at 里第几项 + 1，0 是没有了）
+    next: u32,
     a: f64,
     b: f64,
 }
@@ -2295,22 +2427,7 @@ fn valid_cols(s: &mut Scratch, segs: &[Segment], ui: usize) -> Opts {
         let mut masks = 0u32;
         for i in 0..k {
             let w = &s.wants[s.need_idx[u.need(i)]];
-            let mut m = u.slot_mask; // 这一列没有槽位（对撞机只有中心左边两列）
-            if let Some(si) = w.seg {
-                let sg = &segs[si];
-                for o in -1i32..=1 {
-                    let col = u.cx + o as f64;
-                    if col < sg.a || col > sg.b {
-                        m &= !(1 << (o + 1));
-                    } else if let Some(sp) = sg.split {
-                        // 劈开的带：取料/出料列要和所属半段一致（工厂中心在哪半边就用哪半边）
-                        if !(if u.cx < sp { col < sp } else { col >= sp }) {
-                            m &= !(1 << (o + 1));
-                        }
-                    }
-                }
-            }
-            masks |= m << (3 * i);
+            masks |= want_mask(w.seg.map(|si| &segs[si]), u.slot_mask, u.cx) << (3 * i);
         }
         perms_for(k, masks)
     } else {
@@ -2393,6 +2510,7 @@ fn solve(s: &mut Scratch, segs: &[Segment], e: Enc, hz: bool, with_ups: bool) {
     s.cost[0][0] = 0.0;
     s.keys[0] = 0;
     let (mut ks, mut ke, mut top) = (0usize, 1usize, 1usize);
+    let mut may_prev = 0i32; // 上一层各状态的位或起来（多记不漏）
     let mut prev_cx = if nu > 0 { s.units[0].cx } else { 0.0 };
     for ui in 0..nu {
         let u = s.units[ui];
@@ -2441,130 +2559,117 @@ fn solve(s: &mut Scratch, segs: &[Segment], e: Enc, hz: bool, with_ups: bool) {
         let stamp = s.dp_epoch();
         let start = top;
         s.layer[ui] = start as i32;
-        let mut n_slot = 0usize;
+        let near = d < 3.0;
         let sh_d = jsmath::to_uint32(bits as f64 * d) as i32;
+        // 每根：轨道、落在空列上写的编码、那一列已有对面的一根时哪些编码 [lo, hi) 是错开的
+        s.lanes.clear();
+        s.lanes.extend(s.tr[..k].iter().map(|&t| {
+            if below {
+                [t, 1 + t, ab + t + 1, ab + nt]
+            } else {
+                [t, ab + t, 1, 1 + nt.min(t)]
+            }
+        }));
+        // 这一层新状态里可能有的位：编码都不是负的，下面只有清位和或，所以新状态不会比它大。数组先留够，圈里就不用再看
+        let mut may = if near { sar(may_prev, sh_d) } else { 0 };
+        for l in &s.lanes {
+            for c in 0..=2 + (hz && u.face[2] & 4 != 0) as i32 {
+                may |= shl(l[1] | cmask, bits * c);
+            }
+        }
+        if may as usize >= s.size {
+            s.dp_grow(may as usize);
+        }
+        may_prev = may;
+        let n_st = ke - ks;
+        grow(&mut s.tns, 8 * n_st);
+        grow(&mut s.tcl, 8 * n_st);
+        grow(&mut s.refc, 8 * n_st);
+        grow(&mut s.keys, top + n_st * n_o);
+        grow(&mut s.back, top + n_st * n_o);
+        let [c0s, c1s] = &mut s.cost;
+        let (cost, cost_n) = if cur == 0 { (c0s, c1s) } else { (c1s, c0s) };
+        let (cost, cost_n) = (&cost[..], &mut cost_n[..]);
+        let (keys, back) = (&mut s.keys[..], &mut s.back[..]);
+        let (memo, slot, refc) = (&mut s.memo[..], &mut s.slot[..], &mut s.refc[..]);
+        let (seen, pos) = (&mut s.seen[..], &mut s.pos[..]);
+        let base = &s.base[..n_o];
+        let lanes = &s.lanes[..];
+        let mut n_slot = 0usize;
         for ki in ks..ke {
-            let st0 = s.keys[ki];
-            let c0 = s.cost[cur][st0 as usize];
-            let st = if d >= 3.0 { 0 } else { sar(st0, sh_d) };
-            let b8;
-            if st >= 0 && (st as usize) < s.size && s.memo[st as usize] == stamp {
+            let st0 = keys[ki];
+            let c0 = cost[st0 as usize];
+            let st = if near { sar(st0, sh_d) } else { 0 };
+            if memo[st as usize] == stamp {
                 // 这一组本层算过：新状态都已登记，只剩比代价。本状态代价不比 ref 小时一个都换不下来，整组跳过
-                let b = s.slot[st as usize] as usize;
-                if !(c0 < s.refc[b]) {
+                let b = slot[st as usize] as usize;
+                if !(c0 < refc[b]) {
                     continue;
                 }
-                s.refc[b] = c0;
+                refc[b] = c0;
+                let (tns, tcl) = (&s.tns[b..b + n_o], &s.tcl[b..b + n_o]);
                 for oi in 0..n_o {
-                    let ns = s.tns[b + oi] as usize;
-                    let c = c0 + s.tcl[b + oi] as f64 * WCLASH + s.base[oi];
-                    if c < s.cost[nxt][ns] - 1e-9 {
-                        s.cost[nxt][ns] = c;
-                        let p = s.pos[ns] as usize;
-                        s.back[p] = st0.wrapping_mul(64).wrapping_add(oi as i32);
+                    let ns = tns[oi] as usize;
+                    let c = c0 + tcl[oi] as f64 * WCLASH + base[oi];
+                    if c < cost_n[ns] - 1e-9 {
+                        cost_n[ns] = c;
+                        back[pos[ns] as usize] = st0.wrapping_mul(64).wrapping_add(oi as i32);
                     }
                 }
                 continue;
-            } else {
-                b8 = 8 * n_slot;
-                n_slot += 1;
-                if b8 + 8 > s.tns.len() {
-                    grow(&mut s.tns, b8 + 8);
-                    grow(&mut s.tcl, b8 + 8);
-                    grow(&mut s.refc, b8 + 8);
-                }
-                s.refc[b8] = c0;
-                for oi in 0..n_o {
-                    let mut ns = st;
-                    let mut clash = 0i32;
-                    for i in 0..k {
-                        let off = opts.off(oi, i) as i32;
-                        let sh = bits * (off + 1);
-                        let cur_c = sar(ns, sh) & cmask;
-                        let t = s.tr[i];
-                        let code = if cur_c == 0 {
-                            if below {
-                                1 + t
-                            } else {
-                                ab + t
-                            }
-                        } else {
-                            let ok = if below {
-                                cur_c >= ab && cur_c < ab + nt && t < cur_c - ab
-                            } else {
-                                cur_c >= 1 && cur_c < 1 + nt && cur_c - 1 < t
-                            };
-                            if !ok {
-                                clash += 1;
-                            }
-                            cmask
-                        };
-                        ns = (ns & !shl(cmask, sh)) | shl(code, sh);
-                    }
-                    if hz {
-                        // 相邻两列挨得近的：左邻、右邻那列已有对面的就比轨道；右邻是对面那台的 −1 列时把这一根记进去
-                        let fa = u.face;
-                        for i in 0..k {
-                            let off = opts.off(oi, i) as i32;
-                            let fl = fa[(off + 1) as usize];
-                            if fl == 0 {
-                                continue;
-                            }
-                            let t = s.tr[i];
-                            if fl & 1 != 0 {
-                                clash +=
-                                    face_hit(sar(st, bits * off) & cmask, below, t, ab, nt, cmask);
-                            }
-                            if fl & 2 != 0 {
-                                clash += face_hit(
-                                    sar(st, bits * (off + 2)) & cmask,
-                                    below,
-                                    t,
-                                    ab,
-                                    nt,
-                                    cmask,
-                                );
-                            }
-                        }
-                        for i in 0..k {
-                            let off = opts.off(oi, i) as i32;
-                            if fa[(off + 1) as usize] & 4 != 0 {
-                                let t = s.tr[i];
-                                ns = face_fold(ns, bits * (off + 2), below, t, ab, nt, cmask);
-                            }
-                        }
-                    }
-                    s.tns[b8 + oi] = ns;
-                    s.tcl[b8 + oi] = clash;
-                }
-                if st >= 0 && (st as usize) < s.size {
-                    s.memo[st as usize] = stamp;
-                    s.slot[st as usize] = b8 as i32;
-                }
             }
+            let b8 = 8 * n_slot;
+            n_slot += 1;
+            memo[st as usize] = stamp;
+            slot[st as usize] = b8 as i32;
+            refc[b8] = c0;
+            let (tns, tcl) = (&mut s.tns[b8..b8 + n_o], &mut s.tcl[b8..b8 + n_o]);
             for oi in 0..n_o {
-                let ns = s.tns[b8 + oi];
-                let c = c0 + s.tcl[b8 + oi] as f64 * WCLASH + s.base[oi];
-                let nsu = ns as usize;
-                if nsu >= s.size {
-                    s.dp_grow(nsu);
+                let mut ns = st;
+                let mut clash = 0i32;
+                for (i, &[_, empty, lo, hi]) in lanes.iter().enumerate() {
+                    let sh = bits * (opts.off(oi, i) as i32 + 1);
+                    let c = sar(ns, sh) & cmask;
+                    clash += (c != 0 && !(c >= lo && c < hi)) as i32;
+                    let code = if c == 0 { empty } else { cmask };
+                    ns = (ns & !shl(cmask, sh)) | shl(code, sh);
                 }
-                let bp = st0.wrapping_mul(64).wrapping_add(oi as i32);
-                if s.seen[nsu] != stamp {
-                    s.seen[nsu] = stamp;
-                    s.pos[nsu] = top as i32;
-                    s.cost[nxt][nsu] = c;
-                    if top >= s.keys.len() {
-                        grow(&mut s.keys, top + 1);
-                        grow(&mut s.back, top + 1);
+                if hz {
+                    // 相邻两列挨得近的：左邻、右邻那列已有对面的就比轨道；右邻是对面那台的 −1 列时把这一根记进去
+                    let fa = u.face;
+                    for (i, &[t, ..]) in lanes.iter().enumerate() {
+                        let off = opts.off(oi, i) as i32;
+                        let fl = fa[(off + 1) as usize];
+                        if fl & 1 != 0 {
+                            clash += face_hit(sar(st, bits * off) & cmask, below, t, ab, nt, cmask);
+                        }
+                        if fl & 2 != 0 {
+                            let c = sar(st, bits * (off + 2)) & cmask;
+                            clash += face_hit(c, below, t, ab, nt, cmask);
+                        }
                     }
-                    s.keys[top] = ns;
-                    s.back[top] = bp;
+                    for (i, &[t, ..]) in lanes.iter().enumerate() {
+                        let off = opts.off(oi, i) as i32;
+                        if fa[(off + 1) as usize] & 4 != 0 {
+                            ns = face_fold(ns, bits * (off + 2), below, t, ab, nt, cmask);
+                        }
+                    }
+                }
+                tns[oi] = ns;
+                tcl[oi] = clash;
+                let c = c0 + clash as f64 * WCLASH + base[oi];
+                let bp = st0.wrapping_mul(64).wrapping_add(oi as i32);
+                let nsu = ns as usize;
+                if seen[nsu] != stamp {
+                    seen[nsu] = stamp;
+                    pos[nsu] = top as i32;
+                    cost_n[nsu] = c;
+                    keys[top] = ns;
+                    back[top] = bp;
                     top += 1;
-                } else if c < s.cost[nxt][nsu] - 1e-9 {
-                    s.cost[nxt][nsu] = c;
-                    let p = s.pos[nsu] as usize;
-                    s.back[p] = bp;
+                } else if c < cost_n[nsu] - 1e-9 {
+                    cost_n[nsu] = c;
+                    back[pos[nsu] as usize] = bp;
                 }
             }
         }

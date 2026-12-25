@@ -1,18 +1,18 @@
 // 打包生成器的后台线程（web/src/worker.js）。开发仓库的 tools/build-web.js 和发布副本的 web/build.js 都用这一份。
 //
 // split: false：全带上的一份（web/src/parts.js），给 DSQ 和嵌进别的网站的单文件版。
-// split: true：网站用。消耗页阵列、分馏塔阵列、一塔一物、无带、跨线图几块（web/src/parts/*.js）各拆成一个文件
-//   engine/<名字>-<内容哈希>.js，后台线程第一次用到才下载（web/src/parts-lazy.js）。四块用到的公共模块
+// split: true：网站用。消耗页阵列、分馏塔阵列、一塔一物、无带、跨线图、大图几块（web/src/parts/*.js）各拆成一个文件
+//   engine/<名字>-<内容哈希>.js，后台线程第一次用到才下载（web/src/parts-lazy.js）。它们用到的公共模块
 //   （gamedata.js 这些后台线程本来就有的）不另带一份：后台线程把它们登记在 globalThis.__dsphcShared 上（dsphc:shared），
-//   拆出去的文件从那里拿，所以是同一份（gamedata.js 加了计算器带来的新物品，四块里也看得见）。
-//   做法：先打一遍后台线程（四块不带），记下它带了哪些模块；四块打包时凡是这些模块都换成从登记表拿；
+//   拆出去的文件从那里拿，所以是同一份（gamedata.js 加了计算器带来的新物品，拆出去的里也看得见）。
+//   做法：先打一遍后台线程（这几块不带），记下它带了哪些模块；这几块打包时凡是这些模块都换成从登记表拿；
 //   再把登记表（这几块真用到的那些模块）加进后台线程打最后一遍，带的模块和第一遍一样（不一样就报错）。
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
 
-const GROUPS = ['launch', 'fractionate', 'tower', 'beltless', 'cross'];
+const GROUPS = ['launch', 'fractionate', 'tower', 'beltless', 'cross', 'big'];
 
 /**
  * esbuild：调用方传进来（开发仓库和发布副本各自 node_modules 里的）；opts：同 bundle() 的打包选项（iife、压缩……）。
@@ -25,7 +25,7 @@ export async function buildEngine({ esbuild, root, opts, split }) {
 
   const rel = (p) => path.relative(root, p).split(path.sep).join('/');
   const partsJs = path.join(root, 'web/src/parts.js');
-  // 后台线程这一边：parts.js 换成 parts-lazy.js，dsphc:shared 是登记表、dsphc:parts-files 是四块的文件名
+  // 后台线程这一边：parts.js 换成 parts-lazy.js，dsphc:shared 是登记表、dsphc:parts-files 是各块的文件名
   const corePlugin = (registry, files) => ({
     name: 'dsphc-core',
     setup(b) {
@@ -49,7 +49,7 @@ export async function buildEngine({ esbuild, root, opts, split }) {
     }
     return namesCache.get(abs);
   };
-  const shared = new Map(); // 相对路径 → 绝对路径：四块真用到的公共模块
+  const shared = new Map(); // 相对路径 → 绝对路径：这几块真用到的公共模块
   const files = {};
   const texts = [];
   for (const g of GROUPS) {

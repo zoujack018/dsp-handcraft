@@ -1,0 +1,104 @@
+// 普通产线叠带的一份活（tasks.js 的 kind 'fold'，在帮手线程里做）：叠一张，走通、过门、过检查，再试跑；产不够的换一张，都不够就边叠边试跑地再找一遍。
+//
+// 和切块拼大图的 foldChecked 不同：不一定在赤道，不一定接站，试跑也在这里做（哪张产不够就换一张，不用整条线重排）。
+import { latitudeClashes } from '../../emit/latitude.js';
+import { blueprintStats } from '../../metrics/blueprint.js';
+import { isLanky } from '../../metrics/shape.js';
+import { fromStr } from '../../vendor/codec/parser.js';
+import { FLOW_RUNS, flowTasks, flowVerdict } from '../flow-check.js';
+import { rustFlow } from '../rust-engine.js';
+import { foldFaults, untriedMachines } from './guard.js';
+import { fold } from './index.js';
+
+/** 没按纬度区排的图：东西向压窄到几成还不撞。叠完的不能比原图早撞，免得原来贴得下的地方贴不下 */
+const NARROW = [0.918, 0.93, 0.945, 0.96, 0.975, 0.99];
+const GRACE = 300; // 到点了，手上这张的试跑再宽限几毫秒
+const BACK = 3; // 最小的那张试跑不够，最多再往回看几张
+const LOOSE = '叠完空地多了';
+/** 压到 clear 那么窄、或者更窄的哪一档不撞 */
+const clearBy = (bp, clear) => clear >= 1 || NARROW.filter((ew) => ew <= clear).reverse().some((ew) => !latitudeClashes(bp.buildings, ew).length);
+const firstClear = (bp) => NARROW.find((ew) => !latitudeClashes(bp.buildings, ew).length) ?? 1;
+
+/**
+ * task { str 平铺的蓝图, high 按高纬度排的, seed, work, ms 最多做多久, maxAspect 长宽比上限, maxRows 最多几行, lanky 没设上限时许不许叠成太细长的, cap 面积比这小才要, dense 空间利用率（blueprintStats 量的）低于这个的不要：图小了、空地反而多了,
+ *   check 独立检查的选项 { edgePorts, requireWarpers, missingWarpers }, goals [{ item, rate }], stack, tech 试跑要的（同 flowTasks），
+ *   watch 成品是哪样：它进站那条带上给流速监测器留一格，
+ *   trial: false 只叠不试跑（many.js 自己挑哪张去试），again 直接从「边叠边试跑」那遍做起 }
+ * 回 { ok: true, str, w, h, stats { area, usedCells, exBelt, beltCells }, share 试跑出到几成（够是 1）, rates, untried } 或 { ok: false, why, near }；
+ * trial: false 时回 { ok: true, all: 最小的几张 { str, w, h, stats, untried, flow 试跑要派的几份活（量不了是 null） }，小的在前 }。
+ * near：都产不够时出得最多的那张（同样的格式），平铺的也产不够时调用方再比
+ */
+export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false }) {
+  const until = performance.now() + ms;
+  const before = fromStr(str.trim());
+  const clear = high ? 0 : firstClear(before);
+  let near = null;
+  const gate = (s, w, h, bp) => {
+    if (h > maxRows) return '太高';
+    if (!maxAspect && !lanky && isLanky(w, h)) return '太细长';
+    const fault = foldFaults(bp);
+    if (fault) return `门：${fault}`;
+    return !high && !clearBy(bp, clear) ? '纬度高一点就撞' : null;
+  };
+  const loose = ({ usedCells, area }) => usedCells / area < dense;
+  const seen = new Map(); // 蓝图 → 试跑过的那份结果，空地多了不要的是 null
+  const tried = ({ str: s, w, h }) => {
+    if (seen.has(s)) return seen.get(s);
+    const bp = fromStr(s);
+    const stats = blueprintStats(bp);
+    if (loose(stats)) {
+      seen.set(s, null);
+      return null;
+    }
+    const got = trial(bp.buildings, { goals, stack, tech }, until + GRACE);
+    const one = { str: s, w, h, stats, share: got && (got.ok ? 1 : got.share), rates: got?.rates ?? null, untried: untriedMachines(bp) };
+    seen.set(s, one);
+    if (got && !got.ok && !got.late && (!near || one.share > near.share)) near = one;
+    return one;
+  };
+  /** 量不了的也不要：分拣器可能伸长了，够不够全看试跑 */
+  const short = (one) => (!one ? LOOSE : one.share === 1 ? null : one.share == null ? '产量量不了' : `试跑 ${Math.round(one.share * 1000) / 10}%`);
+  const how = { seed, work, zone: high ? 'high' : null, maxAspect, until, cap, check, watch, quick: true };
+  if (!direct) {
+    const r = fold(str, { ...how, accept: gate });
+    if (!r.ok) return { ok: false, why: r.why, near };
+    const few = r.all.slice(-BACK).reverse();
+    if (!tries) {
+      const all = few.map((one) => untested(one, { goals, stack, tech })).filter((x) => !loose(x.stats));
+      return all.length ? { ok: true, all } : { ok: false, why: LOOSE };
+    }
+    // 多半最小的那张就够，只试跑它；不够才往回看大一点的
+    for (const one of few) {
+      const x = tried(one);
+      if (!short(x)) return { ok: true, ...x };
+      if (performance.now() > until) break;
+    }
+  }
+  // 几张都不够：再叠一遍，每张当场试跑，不够就换别的底子
+  if (performance.now() < until) {
+    const again = fold(str, { ...how, seed: seed + 1, accept: (s, w, h, bp) => gate(s, w, h, bp) ?? short(tried({ str: s, w, h })) });
+    if (again.ok) return { ok: true, ...tried(again) };
+  }
+  return { ok: false, why: near ? short(near) : '没试跑完', near };
+}
+
+/** 叠好还没试跑的一张 */
+function untested({ str, w, h, bp }, how) {
+  return { str, w, h, stats: blueprintStats(bp), untried: untriedMachines(bp), flow: flowTasks(bp.buildings, how).tasks ?? null };
+}
+
+/** 试跑一张：够不够定下来就停。量不了（有不认得的建筑、没有 Rust）返回 null；过了 until 还没定下来的当不够（late） */
+function trial(buildings, how, until) {
+  const { tasks } = flowTasks(buildings, how);
+  if (!tasks) return null;
+  const runs = [];
+  for (const t of tasks) {
+    const r = rustFlow(t);
+    if (!r) return null;
+    runs.push(r);
+    const v = flowVerdict(runs);
+    if (v?.ok || (v && runs.length === FLOW_RUNS)) return v;
+    if (performance.now() > until) return { ok: false, share: 0, late: true };
+  }
+  return flowVerdict(runs);
+}

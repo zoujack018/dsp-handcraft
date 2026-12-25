@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// 给网站根目录的旧版页面加上换新版的按钮（docs/frontend.md 第四节；用户 12/23：打开网站先看旧版，新版在 /new/ 下面，里面的路径一样）。
-//   node tools/old-switch.mjs --in <网站根目录>              发布副本里，node web/build.js 出完页面以后就地加
-//   node tools/old-switch.mjs --from out/release --to out/next 本地看：把旧版抄进 build-next.mjs 刚出的根目录再加（from 只读）
-// 旧页面只多头上一段样式（圣诞季另有一段脚本）和「深色模式」左边一个礼物图标的「圣诞」按钮，别的一个字不动：旧版还是搜索引擎收的那份。
-// 圣诞季才是礼物，平时、种子查找器是「新版」两个字。点一下到新版同一页：地址里的 ?s= 和 #（种子号）原样带过去；
+// 把旧版整套放进网站的 old/，给每页加上换新版的按钮（docs/frontend.md 第四节；用户 12/25：新版是网站默认打开的界面，旧版放在一个单独的文件夹，在右上角切换）。
+//   node tools/old-switch.mjs --in <网站根目录>               发布副本里：旧版刚出在根目录（node web/build.js），抄进 old/ 再加按钮；之后 build-next.mjs --site --out . 用新版盖掉根目录的页面
+//   node tools/old-switch.mjs --from out/release --to out/next 本地看：把旧版抄进 build-next.mjs 刚出的 out/next/old/（from 只读；from 里已经有 old/ 的就抄那份）
+// 旧版的页面都用相对地址，整套抄进 old/ 照样能用，里面的路径和新版一样（/old/en/calc/）。旧页面只多头上一段样式和 noindex（圣诞季另有一段脚本）、
+// 「深色模式」左边一个按钮，去掉 canonical 和 hreflang（搜索引擎只收根目录的新版），别的一个字不动。
+// 圣诞季按钮是线框礼物加「圣诞」，平时、种子查找器是「新版」两个字。点一下到新版同一页（地址去掉 /old）：?s= 和 #（种子号）原样带过去；
 // 生成器框里的目标、预览器框里的蓝图放在 sessionStorage 带过去。
 // 新版要用网址打开：下载整个仓库、双击 index.html 离线用的，按钮自己拿掉。自己打包的 web/dist/ 和 DSQ 那份没有新版可去，不加。
 import fs from 'node:fs';
@@ -12,12 +13,12 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { META, nextDicts } from '../web/src/i18n/langs.js';
 import { createTranslator } from '../web/src/i18n/core.js';
-import { NEW_ROOT } from '../web/next/lib/links.js';
+import { OLD_ROOT, LEGACY_NEW_ROOT } from '../web/next/lib/links.js';
 
 const arg = (k, dflt) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : dflt; };
 
-/** 根目录下不是旧版页面的：开发用的、网站自己的、新版 */
-const SKIP = new Set([NEW_ROOT.slice(1), '.git', '.gitignore', '.nojekyll', '.DS_Store', 'src', 'data', 'rust', 'web', 'design', 'tools', 'test', 'node_modules',
+/** 根目录下不抄进 old/ 的：开发用的、网站自己的（sitemap、robots 这些只在根目录）、新版的脚本和以前的 new/、old/ 自己 */
+const SKIP = new Set([OLD_ROOT.slice(1), LEGACY_NEW_ROOT.slice(1), 'a', '.git', '.gitignore', '.nojekyll', '.DS_Store', 'src', 'data', 'rust', 'web', 'design', 'tools', 'test', 'node_modules',
   'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'CNAME', 'BingSiteAuth.xml', 'sitemap.xml', 'robots.txt', 'llms.txt']);
 const skipTop = (name) => SKIP.has(name) || /^[0-9a-f]{32}\.txt$/.test(name); // 末一条：IndexNow 密钥文件
 
@@ -50,14 +51,15 @@ const CSS = `#dsphc-new{white-space:nowrap}#dsphc-new .x,#dsphc-new i{display:no
   + `${small('html.nav-icons')}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}`
   + `${small('html.dsphc-fold')}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){${small('html')}}`
   + `.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}`;
-/** 点了去新版同一页：地址前面加 /new，去掉末尾的 index.html。地址点的那一刻再算（种子号一直在变） */
+/** 点了去新版同一页：地址去掉开头的 /old 和末尾的 index.html。地址点的那一刻再算（种子号一直在变） */
 const GO = mini(`(function () {
   var a = document.getElementById('dsphc-new');
   if (location.protocol === 'file:') { a.parentNode.removeChild(a); return; }
   function aim() {
     var p = location.pathname;
     if (p.slice(-10) === 'index.html') p = p.slice(0, -10);
-    a.href = '${NEW_ROOT}' + p + location.search + location.hash;
+    if (p.indexOf('${OLD_ROOT}/') === 0) p = p.slice(${OLD_ROOT.length});
+    a.href = p + location.search + location.hash;
   }
   aim();
   if (document.documentElement.hasAttribute('data-xmas')) { a.setAttribute('role', 'switch'); a.setAttribute('aria-checked', 'false'); a.title = a.dataset.tip; a.setAttribute('aria-label', a.querySelector('.x').textContent); }
@@ -91,16 +93,30 @@ const FOLD = mini(`(function () {
 })();`);
 const FIT = /window\.dsphcFitNav\(\);\s*<\/script>/;
 
+/** 这一版加过的记号（在 noindex 那行上）：有它就不再加 */
+const MARK = '<meta name="robots" content="noindex" data-dsphc-old>';
+
+/** 4.6.2、4.6.3 发版时旧版在根目录，加过一版指着 /new 的按钮：拿掉，好重新加（本地用发布副本的根目录当旧版时碰得到） */
+export function unpatchHtml(html) {
+  if (!html.includes('id="dsphc-new"') || html.includes(MARK)) return html;
+  return html
+    .replace(/<style>#dsphc-new\{[^<]*<\/style>(?:<script>(?:(?!<\/script>)[\s\S])*<\/script>)?\n(?=<\/head>)/, '')
+    .replace(/<a class="[^"]*" id="dsphc-new"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a><script>(?:(?!<\/script>)[\s\S])*<\/script>\n/, '')
+    .replace(/(window\.dsphcFitNav\(\);\s*<\/script>)<script>(?:(?!<\/script>)[\s\S])*dsphc-fold(?:(?!<\/script>)[\s\S])*<\/script>/, '$1');
+}
+
 export function patchHtml(html) {
-  let s = html;
-  if (s.includes('id="dsphc-new"')) return s; // 已经加过
+  let s = unpatchHtml(html);
+  if (s.includes(MARK)) return s; // 已经加过
   const lang = /<html[^>]*\slang="([^"]+)"/.exec(s)?.[1] ?? 'zh-CN';
   // 种子查找器不过圣诞（用户 12/23）：不放季节那段，一直是「新版」
   const seed = /(^|\/)seed\/$/.test(/rel="canonical" href="https:\/\/dspbp\.com\/([^"]*)"/.exec(s)?.[1] ?? '');
-  s = s.replace('</head>', () => `<style>${CSS}</style>${seed ? '' : `<script>${SEASON}</script>`}\n</head>`);
+  // 搜索引擎只收根目录的新版：旧版每页 noindex，canonical、hreflang（和 Markdown 副本那几行）拿掉，免得和 noindex 打架、把根目录那页也带成不收
+  s = s.replace(/[ \t]*<link rel="(?:canonical|alternate)"[^>]*>\r?\n?/g, '');
+  s = s.replace('</head>', () => `${MARK}\n<style>${CSS}</style>${seed ? '' : `<script>${SEASON}</script>`}\n</head>`);
   // 放在「深色模式」左边：生成器、预览器、种子页是 #theme-btn，计算器是 #theme；资料页没有深浅色，放在语言后面
   const { next, xmas, tip } = LABEL(lang);
-  const link = (cls) => `<a class="${cls}" id="dsphc-new" href="${NEW_ROOT}/" data-i18n="off" data-tip="${tip}"><i aria-hidden="true"></i><span class="n">${next}</span><span class="x">${xmas}</span></a><script>${GO}</script>\n`;
+  const link = (cls) => `<a class="${cls}" id="dsphc-new" href="/" data-i18n="off" data-tip="${tip}"><i aria-hidden="true"></i><span class="n">${next}</span><span class="x">${xmas}</span></a><script>${GO}</script>\n`;
   const theme = /<button [^>]*\bid="theme(?:-btn)?"[^>]*>/.exec(s), top = s.indexOf('<div class="top-r">');
   const at = theme ? theme.index : top < 0 ? -1 : s.lastIndexOf('</div>', s.indexOf('</header>', top));
   if (theme) s = s.replace(FIT, (m) => `${m}<script>${FOLD}</script>`);
@@ -125,23 +141,30 @@ function* oldFiles(dir, rel = '') {
   }
 }
 
+/** 根目录那页是不是旧版（旧版的顶栏是 #tool-nav，新版是 #nx-tabs） */
+const isOld = (file) => { const h = fs.readFileSync(file, 'utf8'); return h.includes('id="tool-nav"') && !h.includes('id="nx-tabs"'); };
+
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? '')) {
-  const inPlace = arg('--in'), from = path.resolve(inPlace ?? arg('--from', 'out/release')), to = path.resolve(inPlace ?? arg('--to', 'out/next'));
+  const inPlace = arg('--in');
+  const site = path.resolve(inPlace ?? arg('--to', 'out/next'));
+  let from = path.resolve(inPlace ?? arg('--from', 'out/release'));
+  if (!inPlace && fs.existsSync(path.join(from, OLD_ROOT.slice(1), 'index.html'))) from = path.join(from, OLD_ROOT.slice(1)); // 发布副本 12/25 以后：旧版在它的 old/
+  const to = path.join(site, OLD_ROOT.slice(1));
   if (!fs.existsSync(path.join(from, 'index.html'))) throw new Error(`${from} 里没有 index.html，不像旧版网站的根目录`);
-  if (!fs.existsSync(path.join(to, NEW_ROOT.slice(1), 'index.html'))) throw new Error(`${to} 里没有 ${NEW_ROOT.slice(1)}/：先跑 tools/build-next.mjs，不然按钮点了是空页`);
+  if (!isOld(path.join(from, 'index.html'))) throw new Error(`${from}/index.html 不是旧版${inPlace ? '：先出旧版（node web/build.js），再跑这个，最后才是 build-next.mjs' : ''}`);
+  if (!inPlace && !fs.existsSync(path.join(site, 'index.html'))) throw new Error(`${site} 里没有新版：先跑 tools/build-next.mjs，不然按钮点了是空页`);
   let n = 0, pages = 0;
   for (const f of oldFiles(from)) {
     const a = path.join(from, f), b = path.join(to, f);
+    fs.mkdirSync(path.dirname(b), { recursive: true });
     if (f.endsWith('.html')) {
-      const html = patched(fs.readFileSync(a, 'utf8'), f);
-      fs.mkdirSync(path.dirname(b), { recursive: true });
-      fs.writeFileSync(b, html);
+      if (!isOld(a)) continue; // 根目录上回发版留下的新版页（旧版不出的，如样张 gallery/）不抄进 old/
+      fs.writeFileSync(b, patched(fs.readFileSync(a, 'utf8'), f));
       pages++;
-    } else if (a !== b) {
-      fs.mkdirSync(path.dirname(b), { recursive: true });
+    } else {
       fs.copyFileSync(a, b);
       n++;
     }
   }
-  console.log(`旧版 ${pages} 个页面加了换新版的按钮${inPlace ? '' : `，另抄了 ${n} 个文件`}`);
+  console.log(`旧版 ${pages} 个页面抄进 ${path.relative(process.cwd(), to) || '.'}、加了换新版的按钮，另抄了 ${n} 个文件`);
 }

@@ -18,7 +18,7 @@ fn ask(start: [i32; 3], end: [i32; 3]) -> Ask<'static> {
         end_dir: Some(0),
         ignore: &[],
         cut: f64::INFINITY,
-        pre: false,
+        also: &[],
         budget: 240_000,
         climb: CLIMB,
         turn: TURN,

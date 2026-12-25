@@ -96,10 +96,12 @@ impl PolishCandidates<'_, '_> {
     /// make(s2, W2, gaps2)：`{ seq, W, bays?, gaps?, ...typeset(…, base.dp) }`
     fn make(&mut self, seq: Vec<u32>, w: f64, gaps: Option<Vec<String>>) -> TsState {
         let (cx, st) = (self.cx, self.st);
-        let base = self
-            .base
-            .get_or_insert_with(|| cx.typeset(st.seq, st.w, st.bays, st.gaps, None).dp);
-        cx.state(seq, w, st.bays.map(<[Bay]>::to_vec), gaps, Some(base))
+        let bays = || st.bays.map(<[Bay]>::to_vec);
+        if self.base.is_none() {
+            let g = st.gaps.map(<[String]>::to_vec);
+            self.base = cx.draft(st.seq.to_vec(), st.w, bays(), g, None).dp;
+        }
+        cx.state(seq, w, bays(), gaps, self.base.as_deref())
     }
 
     fn swapped(&self, i: usize, j: usize) -> Vec<u32> {

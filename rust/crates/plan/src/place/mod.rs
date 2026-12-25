@@ -112,6 +112,9 @@ pub struct Ctl<'a> {
     pub trace: Option<&'a mut dyn FnMut(&Trace<'_>)>,
     /// 实时预览：每隔 options.snapshotMs 报一次（不给就不报；要有钟）
     pub snap: Option<&'a mut dyn FnMut(&Snapshot<'_>)>,
+    /// 备忘按带块号的键查（同 JS）。平常不带块号：换了块号的同一张排法直接判拒，图一样，route() 少调几次；
+    /// 和 JS 逐步对 route() 次数、在哪儿收场时要开。记账（moveStats、workStats）的搜索总是按带块号的查
+    pub by_name: bool,
 }
 
 /// 线程池里的一份搜索活（JS 的 tasks.js 的 runTask，kind 'search'、'cands'）：task 是 JS 的样子

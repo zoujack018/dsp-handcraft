@@ -9,14 +9,14 @@
 // 引着排在靠线的那几条通道（routeOptions.westFree、seamEdge），拼的时候从段头接到靠线的那条边，线南第 a 列直接接线北第 round(0.75·a) 列（同一条经线），
 // 南北过线（assembleMid、seamExits、routeMids）；两块口数对不上（要分流、合流）、中间接不上的才走西边主干。
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
-import { toStr } from '../vendor/codec/parser.js';
+import { reread, toStr } from '../vendor/codec/parser.js';
 import { LANKY_FREE_LONG } from './layout/shared.js';
 import { calculateLine } from './calculate.js';
 import { item, factory, realItem, crossBands, latZone, BELT_IDS, STATION_GAP, CELL_M } from '../gamedata.js';
 import { translateLayout } from './coordinates.js';
 import { fixedObstacles, linkWarpers, obstacleGrid, pathfind, ranOutOfSteps, withBudget, CUT, dirIndex, DIRS, midCosts } from './stations.js';
 import { chainTiles } from '../model/layout.js';
-import { emitWarperLinks } from '../emit/blueprint.js';
+import { copyOf, emitWarperLinks } from '../emit/blueprint.js';
 import { ballMeets, solidOf } from '../emit/latitude.js';
 
 const BANDS_468 = crossBands(['mid', 'high']);
@@ -202,6 +202,11 @@ const stepDir = (a, b) => {
 const WEST_BUDGET = 240000;
 /** westPorts 先看一个口单独接不接得到时，试离它最近的几行 */
 const WEST_PROBE = 3;
+/**
+ * westPorts 倒着漫（reachStates）最多走几步。终点关在一小块里才筛得掉行，几百步就漫完了；漫过几千步的都是走得到的，漫完整块要十几毫秒，白花
+ * （2026/12/24 在十几道高纬线上看过：筛掉了行的最多 211 步，一行也没筛掉的都在 1 万步以上）
+ */
+const WEST_STATES = 2000;
 
 /**
  * 改接到西边时挡路的东西：obstacles（工厂、分拣器、各条带、喷涂保护区）之外，还有物流站的站身、增产剂带、喷涂机和集装机那几格
@@ -239,9 +244,9 @@ function recountBelts(L) {
 
 /**
  * 从 c 接的那一格往外漫：一次走一格，上下左右前后都行，只看挡不挡路，不管坡和拐弯（比寻路松）。漫到西边让出来的 m 列里返回 true；
- * 漫不到，寻路一定也找不到
+ * 漫不到，寻路一定也找不到。给了 doors 就漫到底，记下哪几行的门（从西边那一节往东的头一格）漫得到：漫不到的，从那一行进来一定没有路
  */
-function flooded(grid, c, m) {
+function flooded(grid, c, m, doors = null) {
   const { W, H, maxLevel, solid, ground, belts } = grid;
   const plane = W * H;
   const seen = new Uint8Array(plane * (maxLevel + 1));
@@ -253,7 +258,8 @@ function flooded(grid, c, m) {
     const z = Math.floor(at / plane);
     const y = Math.floor((at - z * plane) / W);
     const x = at - z * plane - y * W;
-    if (x < m) return true;
+    if (doors) doors[y] |= x === 1 && z === 0;
+    else if (x < m) return true;
     for (const [dx, dy, dz] of [[-1, 0, 0], [0, -1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0, 0, -1]]) {
       const nx = x + dx;
       const ny = y + dy;
@@ -406,11 +412,20 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
         rows.sort((a, b) => Math.abs(a - end[1]) - Math.abs(b - end[1]) || a - b);
         let best = null;
         let found = 0;
+        let doors = null; // 有一行没有路才漫。不漫的话，围死的口要把每一行都搜遍整块，一次白等 7～11 秒
         for (let i = 0; i < rows.length; i++) {
           if (probe ? i >= probe || best : i >= tries && best) break;
           const y = rows[i];
+          if (doors && !doors[y]) continue;
           const path = withBudget(WEST_BUDGET, () => pathfind([0, y, 0], end, O, L.width, H, top, 0, null, c.endDir));
-          if (!path) cut ||= ranOutOfSteps();
+          if (!path && !doors) {
+            flooded(grid, c, m, (doors = new Uint8Array(H)));
+            // flooded 不看拐弯和升降，漫得到的行有时全都走不到，一行行搜满步数要十几毫秒一行。再照寻路的走法从终点倒着漫一遍，走不到的行也不搜。
+            // probe 时不筛：那时没找到路还要分是没有路还是步数用完（cut）
+            const open = probe ? null : westRows(grid, end, c.endDir);
+            if (open) for (let q = 0; q < H; q++) if (!open[q]) doors[q] = 0;
+          }
+          if (!path && doors[y]) cut ||= ranOutOfSteps();
           if (!path || path === CUT) continue;
           if (!best || path.cost < best.path.cost) best = { y, path, c };
           if (++found >= 4) break;
@@ -633,9 +648,10 @@ function reachField(G, s) {
 /**
  * 带方向的漫：照 stations.js 的 pathfind0 的走法（不掉头，升降的那一格不拐弯，竖直落进终点时方向要对），看出口 e 和各格之间走不走得通。
  * out 为 true 时从出口往外走（朝 e.dir 起步），返回各格能以哪些样子走到；false 时反过来，返回从各格以哪些样子出发走得进出口。
- * 每格一个数，第 方向 × 2 + 刚升降过 位（方向 4：还没走过）。openExit：出口那一格当空格（也能再走回来）
+ * 每格一个数，第 方向 × 2 + 刚升降过 位（方向 4：还没走过）。openExit：出口那一格当空格（也能再走回来）。
+ * most：走出这么多步还没漫完就停，返回 null（说不准）
  */
-export function reachStates(G, e, out, openExit) {
+export function reachStates(G, e, out, openExit, most = Infinity) {
   const { W, H, maxLevel, solid, ground, belts } = G;
   const plane = W * H;
   const seen = new Uint16Array(plane * (maxLevel + 1));
@@ -656,6 +672,7 @@ export function reachStates(G, e, out, openExit) {
     return (solid[c2] || belts[c] || (!z && ground[c2])) && !(openExit && c === end) ? -1 : c;
   };
   while (st.length) {
+    if (--most < 0) return null;
     const s = st.pop();
     const l = s & 1;
     const c = Math.floor(s / 10);
@@ -684,6 +701,12 @@ export function reachStates(G, e, out, openExit) {
     }
   }
   return seen;
+}
+
+/** 从终点倒着漫，看哪几行从西边那一节（[0, 行, 0]，朝东起步，头一步只能进第 1 列那格）走得到：一行一个 0 / 1；漫不完返回 null（说不准） */
+export function westRows(G, end, endDir) {
+  const states = reachStates(G, { x: end[0], y: end[1], z: end[2], dir: endDir }, false, false, WEST_STATES);
+  return states && Uint8Array.from({ length: G.H }, (_, y) => states[y * G.W + 1] & 1);
 }
 
 /**
@@ -1193,11 +1216,11 @@ function seamBlockers(buildings, area, line, Hs, shift, L) {
  * 中间过线（south、north 带 mids：seamExits 的出口，这时 layout 要给，margin 照实给、没让列是 0）：这几种物品不进西边主干，
  * 同一种物品同一个方向两边的口按列从西到东一一配对，主干排好（T、Tn 定了，没有走西边的口时就是 minT）以后 routeMids 从出口接到靠线的那条边、直接南北过线，
  * 接法同主干（出口那节朝向改成去路，过线那节连到另一区，接进来的头一节贴标签）。接不上的记在 midFailed（物品编号），那几种这张图里没接。
- * fits(T, Tn)（assembleSeam 挪块用）：两块往东挪几列定了以后先问一句，返回 false 就不往下拼（str 是 null）。
- * 返回 { str, blueprint, T, Tn, pairs: [{ itemId, dir, ys, yn, c, cn, rate, mid?（中间过线的：z 过线在第几层、belts 新铺几节、direct [线南, 线北] 出口就是过线那节）}], errors, warnings,
- *        content: { south, north: { x, y } }（两块连主干占多宽，不算中间过线走到块东边外面的列；没有中间过线时就是两区的大小）, midFailed? }；主干排不开时 str 是 null
+ * fits(T, Tn)（assembleSeam 挪块用）：两块往东挪几列定了以后先问一句，返回 false 就不往下拼（blueprint 是 null）。
+ * 返回 { str（code: false 时 null：一条线要拼好几张，交出去的只有一张，压缩一张要十几毫秒）, blueprint, read（blueprint 编成蓝图码再解开的样子，几处检查共用这一份、都只读）, T, Tn, pairs: [{ itemId, dir, ys, yn, c, cn, rate, mid?（中间过线的：z 过线在第几层、belts 新铺几节、direct [线南, 线北] 出口就是过线那节）}], errors, warnings,
+ *        content: { south, north: { x, y } }（两块连主干占多宽，不算中间过线走到块东边外面的列；没有中间过线时就是两区的大小）, midFailed? }；主干排不开时 str、blueprint、read 是 null
  */
-export function assembleCross(south, north, { belt = 3, stationPrefs, line = LINE_468, title = '跨线产线', desc = '', icons = null, maxLevel = null, minT = [0, 0], crossTop = MID_LEVEL, fits = null } = {}) {
+export function assembleCross(south, north, { belt = 3, stationPrefs, line = LINE_468, title = '跨线产线', desc = '', icons = null, maxLevel = null, minT = [0, 0], crossTop = MID_LEVEL, fits = null, code = true } = {}) {
   const errors = [];
   // 各根带上的供需分别算。即使总量一样，没用分流器接通的两根带也不能互补（matchRates）
   const warnings = [];
@@ -1283,18 +1306,18 @@ export function assembleCross(south, north, { belt = 3, stationPrefs, line = LIN
   const trunk = routeTrunk(pairs, { Hs, Hn, line, maxLevel: top, south: margin(south, Hs - 1), north: margin(north, 0), minT });
   if (!trunk) {
     errors.push(`西边主干排不开（${pairs.length} 对口，线南 ${Hs} 行、线北 ${Hn} 行）`);
-    return { str: null, blueprint: null, T: null, Tn: null, pairs, errors, warnings, starved };
+    return { str: null, blueprint: null, read: null, T: null, Tn: null, pairs, errors, warnings, starved };
   }
   // 中间过线、没有走西边的口时主干是空的：两块照 minT 往东挪（assembleSeam 挪块用）
   const { T, Tn } = mid && !pairs.length ? { T: minT[0], Tn: minT[1] } : trunk;
-  if (fits && !fits(T, Tn)) return { str: null, blueprint: null, T, Tn, pairs, errors, warnings, starved };
+  if (fits && !fits(T, Tn)) return { str: null, blueprint: null, read: null, T, Tn, pairs, errors, warnings, starved };
   const shift = [T, Tn];
   // 线南那块往东挪 T 列、线北那块挪 Tn 列，线北那块编号接着排、放进第 1 区
   const buildings = [];
   for (const [bp, area] of [[south.blueprint, 0], [north.blueprint, 1]]) {
     const off = buildings.length;
     for (const b of bp.buildings) {
-      const c = structuredClone(b);
+      const c = copyOf(b); // 整座抄：后面会就地改坐标、站的货格和带口，两块自己的蓝图还要留着再拼
       c.index = b.index + off;
       c.areaIndex = area;
       for (const k of ['inputObjIdx', 'outputObjIdx']) if (c[k] >= 0) c[k] += off;
@@ -1533,11 +1556,11 @@ export function assembleCross(south, north, { belt = 3, stationPrefs, line = LIN
   };
   // 两块连主干占多宽（不算中间过线走到块东边外面的那几列：两块一样长按这个比）
   const content = { south: { x: T + sizeS.x, y: Hs }, north: { x: Tn + sizeN.x, y: Hn } };
-  return { str: toStr(blueprint), blueprint, T, Tn, pairs, errors, warnings, starved, content, ...warpers, ...(mid ? { midFailed } : null) };
+  return { str: code ? toStr(blueprint) : null, blueprint, read: reread(blueprint), T, Tn, pairs, errors, warnings, starved, content, ...warpers, ...(mid ? { midFailed } : null) };
 }
 
 /**
- * 拼跨线蓝图（assembleCross）再查接缝（seamOf(str) → { ok, … }，emit/check.js 的 crossSeam）。有毛病时把一块往东多挪几列再拼
+ * 拼跨线蓝图（assembleCross）再查接缝（seamOf(read) → { ok, … }，read 是 assembleCross 给的那份解开的蓝图，emit/check.js 的 crossSeam）。有毛病时把一块往东多挪几列再拼
  * （主干在那一区多让几列）：线南多挪 1 … maxShift 列、线北多挪 1 … maxShift 列，按多出来的宽（线北一列按线南的 南 ÷ 北 列算）从少到多试，
  * 一样多先挪线北，取头一个接缝干净的；都不干净、主干排不开时返回不挪的那张。线北的站让开线南的站（seamAvoid）是按估的挪法让的，
  * 实际挪得不一样时在这里补；线北没让开（让了排不成、不让再排的）时站离得太近要挪十来列。
@@ -1546,8 +1569,8 @@ export function assembleCross(south, north, { belt = 3, stationPrefs, line = LIN
 export function assembleSeam(south, north, seamOf, { maxShift = 12, repower = null, powerOf = null, probe = null, ...opts } = {}) {
   const base = assembleCross(south, north, opts);
   // 中间过线有接不上的：交回去（assembleMid 把它们改走西边主干再拼），不挪块
-  if (!base.str || base.midFailed?.length) return { ...base, seam: null, shift: [0, 0] };
-  const seam = seamOf(base.str);
+  if (!base.blueprint || base.midFailed?.length) return { ...base, seam: null, shift: [0, 0] };
+  const seam = seamOf(base.read);
   if (seam.ok) return { ...base, seam, shift: [0, 0] };
   // 接缝的毛病都是卫星配电站的：先换位置、再撤一座，比挪块便宜
   const fixed = (repower && movedPower(south, north, base, seam, seamOf, repower, opts)) || (powerOf && droppedPower(south, north, base, seam, seamOf, powerOf, opts));
@@ -1560,8 +1583,8 @@ export function assembleSeam(south, north, seamOf, { maxShift = 12, repower = nu
   const fits = probe?.(south.blueprint, north.blueprint, line);
   for (const [ds, dn] of tries) {
     const c = assembleCross(south, north, { ...opts, minT: [base.T + ds, base.Tn + dn], fits });
-    if (!c.str || c.midFailed?.length) continue;
-    const s2 = seamOf(c.str);
+    if (!c.blueprint || c.midFailed?.length) continue;
+    const s2 = seamOf(c.read);
     if (s2.ok) return { ...c, seam: s2, shift: [c.T - base.T, c.Tn - base.Tn] };
   }
   return { ...base, seam, shift: [0, 0] };
@@ -1596,8 +1619,8 @@ function movedPower(south, north, base, seam, seamOf, repower, opts) {
     const got = repower(part, me.layout, bad);
     if (!got) continue;
     const c = assembleCross(part === 'south' ? { ...south, ...got } : south, part === 'north' ? { ...north, ...got } : north, { ...opts, minT: [base.T, base.Tn] });
-    if (!c.str || c.midFailed?.length) continue;
-    const s = seamOf(c.str);
+    if (!c.blueprint || c.midFailed?.length) continue;
+    const s = seamOf(c.read);
     if (s.ok) return { ...c, seam: s, shift: [0, 0], repowered: part };
   }
   return null;
@@ -1618,18 +1641,18 @@ function without(blueprint, drop) {
 function droppedPower(south, north, base, seam, seamOf, powerOf, opts) {
   const isPower = (p, i) => p.items[i] === SUBSTATION;
   if (!seam.problems.every((p) => isPower(p, 0) || isPower(p, 1))) return null;
-  const nets = powerOf(base.str).nets;
+  const nets = powerOf(base.read).nets;
   const off = south.blueprint.buildings.length;
   const build = (drop) => {
     const s = { ...south, blueprint: without(south.blueprint, new Set([...drop].filter((i) => i < off))) };
     const n = { ...north, blueprint: without(north.blueprint, new Set([...drop].filter((i) => i >= off).map((i) => i - off))) };
     const c = assembleCross(s, n, { ...opts, minT: [base.T, base.Tn] });
-    if (!c.str || c.midFailed?.length) return null;
-    const p = powerOf(c.str);
+    if (!c.blueprint || c.midFailed?.length) return null;
+    const p = powerOf(c.read);
     return p.uncovered.length || p.nets > nets ? null : c;
   };
   const done = (c, drop) => {
-    const s = seamOf(c.str);
+    const s = seamOf(c.read);
     return s.ok ? { ...c, seam: s, shift: [0, 0], sharedPower: drop.size } : null;
   };
   for (const side of [1, 0]) {

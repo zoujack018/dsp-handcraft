@@ -10,7 +10,7 @@ Web page: https://dspbp.com/en/tips/basics/
 
 Key number: 2.16 MW
 
-Wind Turbine: burns no fuel and works the same day and night. Each one makes 300 kW times the wind energy utilization.
+Wind Turbine: burns no fuel and works the same day and night. Each one makes 300 kW times the Wind Energy Ratio.
 
 Solar Panel: burns no fuel. In full sun each panel makes 360 kW times the Solar Energy Ratio. Panels keep generating for a while after sunset. Store extra power in Accumulators.
 
@@ -20,15 +20,41 @@ Tip: place Wind Turbines first. Add Thermal Power Plants once you have Coal. Onc
 
 Thermal power runs short later on. One Miniature Particle Collider uses 12 MW, as much as 5.6 Thermal Power Plants. 100 Negentropy Smelters need 288 MW, about 134 Thermal Power Plants. Later, switch to Mini Fusion Power Plants (15 MW) and Artificial Stars (72 MW). Or build a Dyson sphere and collect power with Ray Receivers.
 
+### Which keys open the inventory and star map?
+
+These are the default keys:
+
+Open panels:
+- E: Inventory
+- F: Replicator (crafting by hand is here)
+- C: Mecha Panel
+- T: Tech tree
+- P: Statistics Panel (output and power use)
+- I: Logistics Control Panel
+- M: Planet View
+- V: Star map
+- H: Detail Display menu
+- G: Guidebook
+
+Enter modes:
+- B: Build
+- X: Dismantle
+- U: Upgrade
+- Z: Combat (picking up litter is here too)
+
+I only opens after you research one of Planetary Logistics System, Distribution Logistics System or Holo Beacon. U only works once you have unlocked a higher-tier building, such as the Sorter Mk.II.
+
+E and Esc close panels, and you cannot rebind these two. You can change all the other keys above in the settings.
+
 ### Why is the building red and cannot be placed?
 
 "Collide with other object": it hits another building or belt. This is the most common one.
 
-"Out of building range": you are too far from the mecha. Move closer. "Foundation required": the ground is water or a low spot. Lay Foundation first.
+"Out of building range": when placing by hand, the spot is usually too far from the mecha. Move closer. When pasting a blueprint, a belt in it is too high. Upgrade Vertical Construction. "Foundation required": the ground is water or a low spot. Lay Foundation first.
 
 "Lack Item": you do not have this building. Placing by hand only checks your Inventory, not tech.
 
-Some buildings need a minimum gap. Power poles, Wind Turbines and Logistics Stations all report an error when too close. A Mining Machine needs veins of a single ore type in range. A Water Pump must sit on water.
+Some buildings need a minimum gap. Power poles, Wind Turbines and Logistics Stations all report an error when too close. A Mining Machine needs veins of a single ore type in range. A Water Pump goes on the shore, with its body on land and its intake over the water.
 
 "Conveyor Belt can't be directly connected...": a belt cannot feed a factory directly. Put a Sorter between them.
 
@@ -42,24 +68,6 @@ With a filter set, it takes only that one item. The direction is fixed when you 
 
 Below 10% power it does not move.
 
-### What if my Inventory is full?
-
-What does not fit goes to the matching slot in the Logistics List first. If that is full too, it drops on the ground.
-
-Research "Inventory Capacity" for more slots. The Logistics List only exists after you research "Distribution Logistics System".
-
-Put a Logistics Distributor on top of a Depot, load Logistics Bots, and pick an item. Then, in "Logistics" next to your Inventory, set a request range for that item. If you have too little, it is sent to you. If you have too much, it is taken away.
-
-Tip: near home, set up a Depot on "Collect all types". When your Inventory is full, lower the limit and let the Logistics Bots collect it.
-
-### Where do dismantled items go?
-
-The building and everything inside it go back to your Inventory. Half-finished materials in a factory are returned too.
-
-What does not fit in your Inventory goes to the matching slot in the Logistics List. If that is full too, it drops on the ground. Items on the ground do not vanish (Dark Fog drops do). Walk close and you pick them up.
-
-Depots and Logistics Stations often hold a lot. A pop-up asks before you dismantle them. Tip: free up Inventory space before dismantling.
-
 ### Can I upgrade buildings in place?
 
 Yes, no need to dismantle. Open "Upgrade Mode" in the build menu and click. The building is swapped for the next tier on the spot. Recipes and connections stay.
@@ -68,17 +76,137 @@ These can be upgraded: Conveyor Belts, Sorters, Assembling Machines, Smelters, C
 
 Each upgrade takes 1 new building from your Inventory. The old building goes back to your Inventory.
 
-You can box-select a whole area. For Conveyor Belts, hold Shift to upgrade a whole belt at once.
+You can box-select a whole area. For Conveyor Belts, hold Shift to upgrade all connected pieces of the same tier on that belt. Click belts that merge into it separately. For pieces too far from the mecha, move closer and click again.
 
 ### What is Foundation for?
 
-Foundation levels the ground. To build on water or in a low spot, lay Foundation first. After “Steel Smelting”, Wind Turbines and Holo Beacons can go on water without it.
+Foundation levels the ground. To put a building on water or in a low spot, lay Foundation first (Conveyor Belts do not need it). After “Steel Smelting”, Wind Turbines and Holo Beacons can go on water without it.
 
 On land you can build without it. The building flattens high ground by itself and gives you the Soil Pile it digs up.
 
 Foundation can also be painted and decorated. Terrain can be restored, and the Foundation you used is returned.
 
 Tip: only lay Foundation when you expand onto water or low ground, or when you want it to look nice.
+
+### How do I hide the UI and take screenshots?
+
+Press F11 (default) to hide the UI. The first press hides the interface, the second also hides the mecha, and the third brings them back. Pressing Esc along the way also brings them back.
+
+Press Shift+F11 (default) to enter screenshot mode, then press Enter to take a shot. There you can choose the resolution (the current view, 2 or 4 times that, or a fixed size), adjust the camera angle and lighting, and pause the game to frame your shot. Press Esc or Shift+F11 again to exit.
+
+Pictures are in Documents\Dyson Sphere Program\Screenshot. Click “Explore Screenshots” on the panel to open the folder.
+
+### What if my Inventory is full?
+
+What does not fit goes to the matching slot in the Logistics List first. If that is full too, it drops on the ground.
+
+Research "Inventory Capacity" for more slots. The Logistics List only exists after you research "Distribution Logistics System".
+
+Put a Logistics Distributor on top of a Depot, load Logistics Bots, and pick an item. Then, in "Logistics" next to your Inventory, set a request range for that item. If you have too little, it is sent to you. If you have too much, it is taken away.
+
+Tip: near home, set up a Depot on "Collect all types". When your Inventory is full, add the items you want gone to the Logistics List and lower their upper limit, and the Logistics Bots collect them. Items not on the list are not collected.
+
+### How do I move lots of items to a Depot at once?
+
+What each click does:
+
+- Left-click: Only inventory open Pick up this slot, Depot open too Pick up this slot
+- Shift+left-click: Only inventory open Pick up this slot, then click the same item to add more, Depot open too Move this slot to the other side
+- Ctrl+left-click an item: Only inventory open Pick up all of that item, Depot open too Move all of that item to the other side
+- Ctrl+left-click an empty slot: Only inventory open Sort automatically, Depot open too Sort first, then move everything to the other side
+- Right-click: Only inventory open Split. You choose how many to take, Depot open too Split. You choose how many to take
+- Ctrl+right-click an item: Only inventory open Take some from the total of that item, Depot open too Take some from the total of that item
+- Holding items, right-click an empty slot: Only inventory open Put down 1, Depot open too Put down 1
+
+With a Depot open, items move from the side you click to the other side.
+
+The fastest way to empty a whole Depot: do not open it. Point at it with empty hands and press Ctrl+left-click. Everything inside goes into your inventory. If it is already open, Ctrl+left-click an empty slot in it.
+
+It works the other way too. With a Depot open, Ctrl+left-click an empty slot in your inventory, and your whole inventory is dumped into the Depot. Your hands must be empty first. Whatever does not fit stays where it is.
+
+If you have no empty slot at all, Shift+left-click one slot to move it away first. Then Ctrl+left-click the slot you freed.
+
+### Can I take items without opening panels?
+
+Yes. Point at a building and press Ctrl+left-click (default). With empty hands (no item on your cursor) it takes items out. With items in hand it puts them in. You have to be close enough. Hold the button and move the mouse along a row of the same building. It does them one after another.
+
+What Ctrl+left-click with empty hands gets you:
+
+- Assemblers, smelters and so on: Finished products. Ingredients stay inside
+- Mining Machine: Ore that has been mined but not sent out yet
+- Depot: Everything inside
+- Thermal Power Plant and so on: The fuel inside
+- Turrets that use ammo: The ammo inside
+
+Logistics stations are the exception. This does not take cargo out of them. Open the panel to take it.
+
+With a panel open there are two more keys. With empty hands, hold Tab to refill materials from your inventory. Hold ` (the key below Esc) to take the products.
+
+Careful: if you press Tab with empty hands while a Depot panel is open, your whole inventory goes into the Depot, as much as fits.
+
+### Where do dismantled items go?
+
+The building and everything inside it go back to your Inventory. Half-finished materials in a factory are returned too.
+
+What does not fit in your Inventory goes to the matching slot in the Logistics List. If that is full too, it drops on the ground. Items on the ground do not vanish (Dark Fog drops do). To pick them up, walk close, press Z to open the Combat Interface, then aim the mouse at them and hold the left button.
+
+Depots and Logistics Stations often hold a lot. A pop-up asks before you dismantle them. Tip: free up Inventory space before dismantling.
+
+### How do I throw away items I don’t want?
+
+Pick the item up with your mouse and press Delete (default) to throw it out. Thrown items become litter. They stay on the ground and do not vanish on their own, so you [can pick them up again](https://dspbp.com/en/tips/basics/#dismantle-items).
+
+Shift+Delete deletes the item forever. You cannot get it back.
+
+When there is litter, a small panel showing the count as “… littered” appears. It has two buttons:
+
+- Activate Combat Interface: Enter the combat interface and pick litter up yourself.
+- Remove all litter: Deletes all litter in the whole universe at once. It happens as soon as you click, with no confirmation.
+
+Think before you delete. Dark Fog drops you have not picked up count as litter too, so they are deleted as well.
+
+### How fast is mining by hand?
+
+You cannot upgrade it. It stays the same from start to finish. How much you mine per minute depends on the ore:
+
+- Coal, Fire Ice: Per minute 120
+- Stone: Per minute 80
+- Iron, Copper, Silicon, Titanium, Organic Crystal: Per minute 60
+- Kimberlite, Fractal Silicon, Grating Crystal, Stalagmite Crystal: Per minute 40
+- Unipolar Magnet: Per minute 30
+
+No tech speeds up hand mining. [“Vein Utilization”](https://dspbp.com/en/tips/recipes/#vein-utilization-scope) only affects mining buildings. You cannot mine Crude Oil by hand.
+
+Mining uses 510 kW. Ore you mine by hand also comes out of the vein’s reserves (not when resources are set to infinite).
+
+### How can I craft faster by hand?
+
+The fastest is 4 times the starting speed. Replicator Speed under each condition:
+
+- At the start: Speed 100%
+- Research “High-Speed Assembling”: Speed 150%
+- Then research “Quantum Printing”: Speed 200%
+- Then burn Energy Shards: Speed 300%
+- Energy Shards sprayed with Proliferator Mk.III: Speed 400%
+
+100% means the time listed in the recipe. That is already faster than an Assembling Machine Mk.I (0.75×).
+
+Energy Shard is a fuel dropped by the Dark Fog. It only speeds you up while it is burning. When Core Energy runs low, crafting still slows down.
+
+### Which items can’t be crafted by hand?
+
+You cannot craft these by hand. You need a building:
+
+- Smelters: Cannot be hand-crafted Steel, Titanium Alloy, Diamond, Crystal Silicon, Silicon Ore (smelted from Stone)
+- Oil Refinery: Cannot be hand-crafted Refined Oil, Hydrogen
+- Chemical Plants: Cannot be hand-crafted Plastic, Sulfuric Acid, Graphene, Carbon Nanotube, Explosive Unit, Crystal Explosive Unit
+- Miniature Particle Collider: Cannot be hand-crafted Deuterium, Antimatter, Strange Matter
+- Assemblers: Cannot be hand-crafted Antimatter Fuel Rod, Antimatter Capsule, Strange Annihilation Fuel Rod
+- Matrix Labs: Cannot be hand-crafted Universe Matrix
+
+You cannot hand-craft the Organic Crystal recipe that uses Plastic. You can hand-craft “Organic Crystal (original)”, made from Log, Plant Fuel and Water. Besides the Collider, the Fractionator also makes Deuterium.
+
+When you craft something, missing parts are crafted automatically if they can be made by hand and their recipe is unlocked. If a missing part is on this list, make it in a building first and put it in your Inventory.
 
 ### What is the best fuel for the mecha?
 
@@ -101,13 +229,41 @@ Better fuel refills core energy faster. Counting Coal as 1x:
 
 Log, Plant Fuel, Organic Crystal, Diamond, Graphene and Carbon Nanotube are below 1x, slower than Coal.
 
-A used-up Accumulator comes back empty. While Energy Shard burns, hand-crafting is also 1.5x faster. Fuel sprayed with proliferator is a bit faster still.
+A used-up Accumulator comes back empty. While Energy Shard burns, hand-crafting also runs at 1.5x its normal speed. Fuel sprayed with proliferator is a bit faster still.
+
+### What if my mecha runs out of fuel?
+
+It first uses the energy left in the core. After that everything gets slower, but you never get completely stuck. The mecha keeps generating energy by itself at 80 kW.
+
+You walk at most 2 m/s (normally 6 m/s at the start). Mining by hand drops to about one sixth of normal speed, and crafting by hand to about a quarter.
+
+You can still cut trees and plants, just slowly. Put the Log and Plant Fuel you get into the fuel chamber and you speed up again. Log restores energy only a little slower than Coal.
+
+If there is a powered [Wireless Power Tower](https://dspbp.com/en/tips/power/#wireless-power-use) nearby, standing next to it also recharges you.
+
+### Does walking use core energy?
+
+Yes. Standing still uses none. At the start, walking uses 500 kW and one jump uses 900 kJ.
+
+At the start, burning Coal plus the mecha’s own generation gives 880 kW. That is enough even while walking.
+
+“Mechanical Frame” makes you walk faster, and it uses more energy too. Fully upgraded you walk 16 m/s and need 1.33 MW. If you have not upgraded “Energy Circuit” by then and only burn Coal, running nonstop slowly drains your energy.
+
+If you changed your look in the mecha editor, its weight affects energy use.
+
+### How does my mecha heal?
+
+No repair needed. It heals by itself after 6 seconds without taking damage.
+
+It restores 90 points per second. Mecha Durability is 1500 at the start, so going from nearly empty to full takes about 17 seconds.
+
+Any damage during those 6 seconds restarts the count. Researching “Mecha Core” raises maximum durability. The healing speed stays the same, so a full heal takes longer.
 
 ### How do I defend against Dark Fog first?
 
 The Gauss Turret uses bullets. You can build it right on a Conveyor Belt, and one belt can feed a whole row of turrets. The Laser Turret needs no ammo, but it uses a lot of power.
 
-The Battlefield Analysis Base sends combat drones to guard your base. After you research Auto Reconstruction Marking, it also rebuilds destroyed buildings by itself.
+The Battlefield Analysis Base sends combat drones to guard your base, but you must put Prototypes in its storage first. After you research Auto Reconstruction Marking, it also rebuilds destroyed buildings by itself.
 
 The Planetary Shield Generator only blocks damage coming from space. For targets in space, use Missile Turrets and Plasma Turrets.
 
@@ -133,7 +289,7 @@ Conveyor Belts ignore these three settings. You can feed any slot that is not fu
 
 "Drive Engine" level 1 allows low flight. Level 2 allows going into space.
 
-After takeoff, climb. At about 50 m height with some speed, you enter Cruise Mode. Aim the crosshair at a planet and you will land on it.
+After takeoff, climb. At about 50 m height with some speed, you enter Cruise Mode. Aim the crosshair at a planet and hold W to fly there (hold Shift to speed up). You land when you get close.
 
 In Cruise Mode, only speeding up, slowing down and turning use core energy. Steady flight uses none. Better fuel refills energy faster: Hydrogen Fuel Rod 3 times, Deuteron Fuel Rod 4 times, Antimatter Fuel Rod 6 times.
 
@@ -145,7 +301,7 @@ Key number: 1 warper / jump
 
 You need “Drive Engine” level 4 to warp. Level 5 makes warp faster.
 
-Pick a target in the Starmap and set “Navigate”. Arrows then guide you in space. The game has no autopilot, so you fly yourself.
+Click a target in the Starmap and turn on “Indicator”. Arrows then guide you in space. The game has no autopilot, so you fly yourself.
 
 First fly away from the planet, far enough above the ground to warp. Each warp uses 1 Space Warper. The mecha’s warper slot holds up to 20. Turn on auto-refill and it tops up from your inventory.
 

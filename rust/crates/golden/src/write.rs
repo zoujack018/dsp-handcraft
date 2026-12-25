@@ -11,9 +11,39 @@ pub fn js_num(x: f64) -> String {
     if x.is_infinite() {
         return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
     }
-    if x == 0.0 {
-        return "0".into();
+    let mut out = String::new();
+    if !push_int(&mut out, x) {
+        out = sci_text(x);
     }
+    out
+}
+
+/// 绝对值小于 2^53 的整数直接写十进制（JS 也是这么写，-0 写 "0"）；不是这种数不写、回 false。结果里的数几乎都是它
+fn push_int(out: &mut String, x: f64) -> bool {
+    if x.abs() >= 9007199254740992.0 || x != x.trunc() {
+        return false;
+    }
+    let mut n = x.abs() as u64;
+    let mut buf = [0u8; 17]; // 16 位数字加一个负号
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    if x < 0.0 {
+        i -= 1;
+        buf[i] = b'-';
+    }
+    out.push_str(std::str::from_utf8(&buf[i..]).expect("只有数字和负号"));
+    true
+}
+
+/// 不为 0 的有限数：拿最短往返的数字串照 JS 的写法排
+fn sci_text(x: f64) -> String {
     let sci = format!("{:e}", x.abs());
     let (mant, exp) = sci.split_once('e').expect("{:e} 总有 e");
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
@@ -59,29 +89,36 @@ pub fn num_text(out: &mut String, x: f64) {
         } else {
             r#"{"$num":"-Infinity"}"#
         });
-    } else {
-        out.push_str(&js_num(x));
+    } else if !push_int(out, x) {
+        out.push_str(&sci_text(x));
     }
 }
 
 /// 字符串照 JSON.stringify 转义：" \ 和 0x00~0x1F（\b \f \n \r \t 用短写，别的 \u00xx 小写），其余原样
 pub fn write_str(out: &mut String, s: &str) {
     out.push('"');
-    for c in s.chars() {
+    // 要转义的都是单字节，多字节字符的每个字节都不小于 0x80：按字节找，中间没碰到的整段抄
+    let mut from = 0;
+    for (i, &c) in s.as_bytes().iter().enumerate() {
+        if c >= 0x20 && c != b'"' && c != b'\\' {
+            continue;
+        }
+        out.push_str(&s[from..i]);
+        from = i + 1;
         match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            0x8 => out.push_str("\\b"),
+            0xc => out.push_str("\\f"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            c => {
+                let _ = write!(out, "\\u{c:04x}");
             }
-            c => out.push(c),
         }
     }
+    out.push_str(&s[from..]);
     out.push('"');
 }
 
@@ -180,6 +217,71 @@ pub fn write_value(out: &mut String, v: &Value) {
             out.push_str(r#"{"$fn":"#);
             write_str(out, name);
             out.push('}');
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 逐字符的老写法，当标准
+    fn slow_str(s: &str) -> String {
+        let mut out = String::from("\"");
+        for c in s.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\u{8}' => out.push_str("\\b"),
+                '\u{c}' => out.push_str("\\f"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    }
+
+    #[test]
+    fn 整数直接写和拿最短往返数字串排的一样() {
+        let top = 9007199254740992u64;
+        let mut xs: Vec<u64> = (1..200_000).chain((0..=53).flat_map(|k| [(1u64 << k) - 1, 1 << k, (1 << k) + 1])).collect();
+        xs.extend((0..16).flat_map(|k| [10u64.pow(k) - 1, 10u64.pow(k), 10u64.pow(k) + 1]));
+        let mut r = 0x9e3779b97f4a7c15u64;
+        for i in 0..300_000 {
+            r ^= r << 13;
+            r ^= r >> 7;
+            r ^= r << 17;
+            xs.push(r >> (11 + i % 50));
+        }
+        for n in xs.into_iter().filter(|n| *n > 0 && *n <= top + 1) {
+            for x in [n as f64, -(n as f64)] {
+                assert_eq!(js_num(x), sci_text(x));
+                let mut out = String::new();
+                num_text(&mut out, x);
+                assert_eq!(out, sci_text(x));
+            }
+        }
+        for (x, want) in [(0.0, "0"), (-0.0, "0"), (0.5, "0.5"), (-1.25, "-1.25"), (1e21, "1e+21"), (9007199254740994.0, "9007199254740994")] {
+            assert_eq!(js_num(x), want);
+        }
+        let mut out = String::new();
+        num_text(&mut out, -0.0);
+        assert_eq!(out, r#"{"$num":"-0"}"#);
+    }
+
+    #[test]
+    fn 字符串整段抄和逐字符转义的一样() {
+        let all: String = (0u32..0x300).chain([0x4e00, 0x9f99, 0xffff, 0x1f600]).filter_map(char::from_u32).collect();
+        let mut cases = vec![String::new(), all.clone(), "\"\"\\\\".into(), "尾巴\n".into(), "\u{0}头".into()];
+        cases.extend(all.chars().map(|c| format!("甲{c}b{c}{c}")));
+        for s in cases {
+            let mut out = String::new();
+            write_str(&mut out, &s);
+            assert_eq!(out, slow_str(&s));
         }
     }
 }

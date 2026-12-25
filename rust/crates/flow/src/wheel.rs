@@ -59,6 +59,14 @@ impl Wheel {
         }
     }
 
+    /// 睡着的叫早一点：第 t 帧起来（本来更早就照旧）。t 不能早过 now
+    pub fn sooner(&mut self, i: usize, now: u32, t: u32) {
+        if t < self.due[i] {
+            self.due[i] = t;
+            self.mark(i, t.min(now + TURN - 1));
+        }
+    }
+
     /// 等人叫的：叫它在第 t 帧起来
     pub fn call(&mut self, i: usize, t: u32) {
         if self.due[i] == NEVER {

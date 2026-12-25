@@ -1,111 +1,11 @@
-<!doctype html>
-<html lang="de" data-lang="de" data-title-zh="戴森球计划量产计算器 · 产线配比、设备数量和用电" data-title-zh-hant="戴森球計劃量產計算器 · 產線配比、設備數量和用電" data-title-en="DSP Production Calculator · Dyson Sphere Program" data-title-fr="Calculateur de production DSP · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム 生産計算機 · 生産ラインの比率計算" data-title-ko="다이슨 스피어 프로그램 생산 계산기 · 생산 라인 비율 계산" data-title-es="Calculadora de producción DSP · Dyson Sphere Program" data-title-ru="Калькулятор производства DSP · Dyson Sphere Program">
+<!DOCTYPE html>
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>DSP-Produktionsrechner · Dyson Sphere Program</title>
-<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
-<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
-<script>(function(){var r="de",a={"zh":"/new/calc/","zh-hant":"/new/zh-hant/calc/","en":"/new/en/calc/","fr":"/new/fr/calc/","de":"/new/de/calc/","ja":"/new/ja/calc/","ko":"/new/ko/calc/","es":"/new/es/calc/","ru":"/new/ru/calc/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=a,window.dsphcLang=r;for(var d=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],f=!1,n=null,c=0;c<d.length;c++){var v=String(d[c]).toLowerCase(),o=v.split("-")[0];o==="zh"&&(f=!0,/^zh-(hant|tw|hk|mo)\b/.test(v)&&(o="zh-hant")),!n&&l[o]&&(n=o)}var i=null;try{i=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var p=!!(i&&l.hasOwnProperty(i)),g=document.documentElement;if(p&&i!==r&&a[i]){var u=new URL(a[i],location.href),w=new URLSearchParams(location.search);w.delete("lang"),u.search=w.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(m){}if(!(!a[t]||t===r)){var e=new URL(a[t],location.href);e.search=location.search,e.hash=location.hash,location.href=e.href}},r!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=n&&n!=="zh"?n:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!p&&r==="zh"&&(!f||n==="zh-hant")&&s&&a[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(m){}t.remove()},document.body.appendChild(t)})})();</script>
-<link rel="stylesheet" href="/new/a/ui-JTJ5V6VL.css">
-<link rel="stylesheet" href="/new/a/calc-page-LIMW3ZVF.css">
-<link rel="icon" href="/favicon.ico">
-<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
-<meta name="description" content="Produktionsrechner für Dyson Sphere Program: Er zeigt, wie viele Anlagen und Rohstoffe deine Linie braucht, und macht daraus einen Bauplan. Kostenlos, im Browser.">
+<title>dspbp.com</title>
 <link rel="canonical" href="https://dspbp.com/de/calc/">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="DSP-Bauplan-Generator">
-<meta property="og:title" content="DSP-Produktionsrechner · Dyson Sphere Program">
-<meta property="og:description" content="Produktionsrechner für Dyson Sphere Program: Er zeigt, wie viele Anlagen und Rohstoffe deine Linie braucht, und macht daraus einen Bauplan. Kostenlos, im Browser.">
-<meta property="og:url" content="https://dspbp.com/de/calc/">
-<meta property="og:image" content="https://dspbp.com/img/calc-en.webp">
-<meta property="og:image:type" content="image/webp">
-<meta property="og:image:width" content="2880">
-<meta property="og:image:height" content="1800">
-<meta property="og:image:alt" content="Der Produktionsrechner mit der Produktionsliste für Gravitationsmatrix, 60/min">
-<meta property="og:locale" content="de_DE">
-<meta property="og:locale:alternate" content="zh_CN">
-<meta property="og:locale:alternate" content="zh_TW">
-<meta property="og:locale:alternate" content="en_US">
-<meta property="og:locale:alternate" content="fr_FR">
-<meta property="og:locale:alternate" content="ja_JP">
-<meta property="og:locale:alternate" content="ko_KR">
-<meta property="og:locale:alternate" content="es_ES">
-<meta property="og:locale:alternate" content="ru_RU">
-<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0; url=/de/calc/">
+<script>location.replace("/de/calc/" + location.search + location.hash);</script>
 </head>
-<body class="nx nx-long">
-<header class="nx-top"><div class="nx-top-in">
-<div class="nx-top-l"><a class="nx-brand bl" href="/new/de/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>DSP-Toolbox</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">Deutsch</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
-<nav class="nx-tabs" aria-label="Werkzeuge"><a class="nx-tab on bl" href="/new/de/calc/" aria-current="page">Produktionsrechner</a><a class="nx-tab bl" href="/new/de/">Bauplan-Generator</a><a class="nx-tab bl" href="/new/de/viewer/">Bauplan-Vorschau</a><a class="nx-tab bl" href="/new/de/seed/">Seed-Finder</a><a class="nx-tab bl" href="/new/en/tips/">Spielmechanik</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/de/calc/" data-act="old"><span class="nx-old-t bl">Alte Version</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">Weihnachten</span></span></a><button type="button" data-act="theme"><span class="bl">Dunkler Modus</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Quellcode</span></a><button type="button" data-act="share"><span class="bl">Teilen</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Mehr</span></button></div>
-</div></header>
-<main class="nx-shell">
-<aside class="nx-side nx-left"><div class="nx-scroll">
-<div class="cl-slot" data-slot="goal"><section class="nx-target"></section></div>
-<div class="cl-slot" data-slot="more"></div>
-<header class="nx-head"><h2 class="bl">Externe Zufuhr</h2><button class="nx-note" type="button" data-act="rare-menu"><span class="bl">Bearbeiten</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></header>
-<div class="cl-slot" data-slot="ext"></div>
-<div class="nx-gap"></div>
-<header class="nx-head"><h2 class="bl">Technologie</h2><button class="nx-note" type="button" data-act="tune"><span class="bl">Bearbeiten</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></header>
-<div class="cl-slot" data-slot="tech"></div>
-</div></aside>
-<section class="nx-mid nx-cal">
-<div class="cl-slot" data-slot="stats"><div class="nx-stats"><div class="nx-stat"><span class="nx-stat-k bl">Stromverbrauch ≈</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">Anlagen</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">原料</span><div class="nx-stat-t bl">—</div></div><div class="nx-stat"><span class="nx-stat-k bl">Proliferator</span><div class="nx-stat-t bl">—</div></div></div></div>
-<div class="cl-slot" data-slot="table"><div class="nx-table" role="table">
-<div class="nx-thead" role="row"><div class="nx-th" role="columnheader"><span class="bl">物品</span><span class="nx-th-n bl">Zeile klicken: wählen</span><span class="nx-r"><span class="bl">每分钟</span></span></div><div class="nx-th" role="columnheader"><span class="bl">Anlagen</span><span class="nx-r"><span class="bl">Anzahl</span></span></div><div class="nx-th" role="columnheader"><span class="bl">原料</span><span class="nx-r"><span class="bl">Pro Vorgang</span></span></div><div class="nx-th" role="columnheader"><span class="bl">Proliferator</span></div></div>
-
-<p class="cl-none bl" role="status">Rechner wird vorbereitet…</p></div></div>
-</section>
-<aside class="nx-side nx-right">
-<div class="cl-slot" data-slot="hot"><div class="cl-hot"><button class="nx-hot" type="button" data-act="blueprint" disabled><span class="nx-hot-t bl">Bauplan erstellen</span><svg class="nx-g nx-go" width="23" height="16" viewBox="-1 -1 23 16" aria-hidden="true"><path d="M0 7h21m-7-7l7 7l-7 7"/></svg></button></div></div>
-<div class="nx-scroll">
-<header class="nx-head"><h2 class="bl">原料</h2><span class="nx-note"><span class="bl">/ Minute</span></span></header>
-<div class="cl-slot" data-slot="raw"></div>
-<div class="nx-gap"></div>
-<header class="nx-head"><h2 class="bl">Stromversorgung</h2><span class="nx-note"><span class="bl">Eins reicht</span></span></header>
-<div class="cl-slot" data-slot="power"></div>
-<div class="nx-gap"></div>
-<header class="nx-head"><h2 class="bl">Strom je Gebäude</h2><span class="nx-note"><span class="bl">MW</span></span></header>
-<div class="cl-slot" data-slot="powerby"></div>
-<div class="cl-slot" data-slot="spray"></div>
-<div class="cl-slot" data-slot="surplus"></div>
-</div>
-</aside>
-</main>
-<div class="nx-below"><section class="about" lang="de" data-i18n="off" aria-labelledby="about-title">
-<h1 id="about-title">Dyson Sphere Program: Produktionsrechner</h1>
-<p>Wähle Zielprodukte und eine Menge pro Minute, und der Rechner ermittelt, wie viele Anlagen jeder Art die ganze Linie braucht, wie viel von jedem Rohstoff pro Minute nötig ist und ungefähr wie viel Strom. Die berechnete Linie kannst du direkt an den Bauplan-Generator übergeben und daraus einen Bauplan machen lassen, den du im Spiel einfügen kannst. Kostenlos, läuft im Browser, ohne Installation und ohne Registrierung.</p>
-<h2>Häufige Fragen</h2>
-<div class="faq">
-<details><summary>Wie benutze ich den Rechner?</summary><p>Füge links Zielprodukte hinzu und gib die Menge pro Minute ein; rechts erscheint dann die Produktionsliste: wie viel du von jedem Zwischenprodukt pro Minute brauchst und wie viele Anlagen dafür nötig sind. Mit den Schaltflächen über der Liste wechselst du die Typen von Fließbändern, Schmelzöfen, Assemblierern und anderen Anlagen sowie den Proliferator, und die Zahlen passen sich an.</p></details>
-<details><summary>Was bedeutet „Externe Zufuhr“?</summary><p>Wenn du etwas aus der Liste nicht selbst herstellen willst, öffne in seiner Zeile das Dropdown-Menü für den Entwurf und wähle „Externe Zufuhr“. Dann wird es von woanders angeliefert, und die vorgelagerten Anlagen und Rohstoffe werden nicht mehr mitgerechnet. Auch der Proliferator zum Besprühen gilt als extern zugeführt und wird nicht in dieser Linie hergestellt.</p></details>
-<details><summary>Wie mache ich aus dem Ergebnis einen Bauplan?</summary><p>Klicke in der Liste die Gegenstände an, die du herstellen willst (mehrere sind möglich; was sie brauchen, wird mit hergestellt), und dann auf „Bauplan erstellen“. Der <a href="../">Bauplan-Generator</a> öffnet sich in einem neuen Tab, mit der Linie schon eingetragen. „Bandlosen Bauplan erstellen“ liefert stattdessen einen bandlosen Bauplan.</p></details>
-<details><summary>Woher stammen die Entwurfsdaten?</summary><p>Die Entwurfsdaten und die Oberfläche stammen von <a href="https://github.com/122474363/DSQ" target="_blank" rel="noopener">DSQ</a>, einem Open-Source-Produktionsrechner für Dyson Sphere Program (GPL-3.0).</p></details>
-<details><summary>Sammelt ihr meine Daten?</summary><p>Keine persönlichen Daten und keine IP-Adressen.</p><p>Um zu wissen, was verbessert werden muss, sendet die Seite einige anonyme Einträge:</p><p>Ob eine Erzeugung geklappt hat oder fehlgeschlagen ist, welche Einstellungen genutzt wurden und wie lange es gedauert hat.</p><p>Kopien, Likes und welches Bild geteilt wurde.</p><p>Von einer Kopie, die auf deinem eigenen Rechner geöffnet wird, wird nichts gesendet.</p></details>
-</div>
-</section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"de","mainEntity":[{"@type":"Question","name":"Wie benutze ich den Rechner?","acceptedAnswer":{"@type":"Answer","text":"Füge links Zielprodukte hinzu und gib die Menge pro Minute ein; rechts erscheint dann die Produktionsliste: wie viel du von jedem Zwischenprodukt pro Minute brauchst und wie viele Anlagen dafür nötig sind. Mit den Schaltflächen über der Liste wechselst du die Typen von Fließbändern, Schmelzöfen, Assemblierern und anderen Anlagen sowie den Proliferator, und die Zahlen passen sich an."}},{"@type":"Question","name":"Was bedeutet „Externe Zufuhr“?","acceptedAnswer":{"@type":"Answer","text":"Wenn du etwas aus der Liste nicht selbst herstellen willst, öffne in seiner Zeile das Dropdown-Menü für den Entwurf und wähle „Externe Zufuhr“. Dann wird es von woanders angeliefert, und die vorgelagerten Anlagen und Rohstoffe werden nicht mehr mitgerechnet. Auch der Proliferator zum Besprühen gilt als extern zugeführt und wird nicht in dieser Linie hergestellt."}},{"@type":"Question","name":"Wie mache ich aus dem Ergebnis einen Bauplan?","acceptedAnswer":{"@type":"Answer","text":"Klicke in der Liste die Gegenstände an, die du herstellen willst (mehrere sind möglich; was sie brauchen, wird mit hergestellt), und dann auf „Bauplan erstellen“. Der Bauplan-Generator öffnet sich in einem neuen Tab, mit der Linie schon eingetragen. „Bandlosen Bauplan erstellen“ liefert stattdessen einen bandlosen Bauplan."}},{"@type":"Question","name":"Woher stammen die Entwurfsdaten?","acceptedAnswer":{"@type":"Answer","text":"Die Entwurfsdaten und die Oberfläche stammen von DSQ, einem Open-Source-Produktionsrechner für Dyson Sphere Program (GPL-3.0)."}},{"@type":"Question","name":"Sammelt ihr meine Daten?","acceptedAnswer":{"@type":"Answer","text":"Keine persönlichen Daten und keine IP-Adressen. Um zu wissen, was verbessert werden muss, sendet die Seite einige anonyme Einträge: Ob eine Erzeugung geklappt hat oder fehlgeschlagen ist, welche Einstellungen genutzt wurden und wie lange es gedauert hat. Kopien, Likes und welches Bild geteilt wurde. Von einer Kopie, die auf deinem eigenen Rechner geöffnet wird, wird nichts gesendet."}}]}</script></div>
-<p class="cl-toast" role="status" hidden></p>
-<link rel="modulepreload" href="/new/a/c-QFQLG556.js">
-<link rel="modulepreload" href="/new/a/c-BN7PZ7PP.js">
-<link rel="modulepreload" href="/new/a/c-CAEMON5L.js">
-<link rel="modulepreload" href="/new/a/c-LH3PPAU7.js">
-<link rel="modulepreload" href="/new/a/c-WUQ7VIMM.js">
-<link rel="modulepreload" href="/new/a/c-OPKE5AT4.js">
-<link rel="modulepreload" href="/new/a/c-FO6YHNHF.js">
-<link rel="modulepreload" href="/new/a/c-MTESA4QH.js">
-<link rel="modulepreload" href="/new/a/c-7J5DIZYF.js">
-<link rel="modulepreload" href="/new/a/c-OXFXJSX5.js">
-<link rel="modulepreload" href="/new/a/c-GBLWZHEP.js">
-<link rel="modulepreload" href="/new/a/c-LMSC4CDS.js">
-<link rel="modulepreload" href="/new/a/c-SZISEF2E.js">
-<link rel="modulepreload" href="/new/a/c-ZECQIKUZ.js">
-<link rel="modulepreload" href="/new/a/c-A2QFMEWI.js">
-<link rel="modulepreload" href="/new/a/c-ZZETEDEZ.js">
-<link rel="modulepreload" href="/new/a/c-HAGGREZ7.js">
-<link rel="modulepreload" href="/new/a/c-UXYOOXS5.js">
-<script type="module" src="/new/a/calc-UM2TMA3M.js"></script>
-</body>
+<body><a href="/de/calc/">/de/calc/</a></body>
 </html>

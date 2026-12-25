@@ -26,8 +26,10 @@
   var h = document.documentElement;
   if (chosen && l !== LANG && ALT[l]) {
     var to = new URL(ALT[l], location.href);
-    var q = new URLSearchParams(location.search);
-    q.delete('lang');
+    // 记过另一种语言的，?lang= 也带过去：到了那边还照它，不然照记过的又跳回来
+    var q = new URLSearchParams(location.search), saved = null;
+    try { saved = localStorage.getItem('dsphc-lang'); } catch (e) {}
+    if (!saved || saved === l) q.delete('lang');
     to.search = q.toString();
     to.hash = location.hash;
     window.dsphcLeaving = true;
@@ -40,7 +42,9 @@
     try { localStorage.setItem('dsphc-lang', to); } catch (e) {}
     if (!ALT[to] || to === LANG) return;
     var u = new URL(ALT[to], location.href);
-    u.search = location.search;
+    var q = new URLSearchParams(location.search);
+    q.delete('lang'); // 自己选了就照选的，地址里给的那种不算了
+    u.search = q.toString();
     u.hash = location.hash;
     location.href = u.href;
   };

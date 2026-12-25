@@ -39,7 +39,8 @@ export function renderModel(graph, L, parts) {
     if (items[k]) items[k].rate += f.rate;
     else items[k] = { name: f.name, letter: f.letter, rate: f.rate };
   }
-  for (const pl of L.proLines || []) items[pl.itemId] = { name: ITEMS.get(pl.itemId).name, letter: 'p', rate: (items[pl.itemId]?.rate ?? 0) + (pl.rate ?? 0) };
+  // 从四向分流器分出去的那几条，量已经算在进来那条里
+  for (const pl of L.proLines || []) items[pl.itemId] = { name: ITEMS.get(pl.itemId).name, letter: 'p', rate: (items[pl.itemId]?.rate ?? 0) + (pl.fan ? 0 : pl.rate ?? 0) };
   const segments = L.segments.map((s) => ({ id: s.id, itemId: baseItem(s.itemId), a: s.a, b: s.b, y: s.y, ch: s.ch, dir: s.dir, split: s.split, rate: s.rate }));
   const legs = L.legs.map((l) => ({ id: l.id, itemId: baseItem(l.itemId), kind: l.kind, level: l.level, cells: l.cells, road: l.road }));
   const sorters = L.sorterList.map((s) => {
@@ -68,14 +69,14 @@ export function renderModel(graph, L, parts) {
     const tiles = chainTiles(L, ch);
     return [tiles.main, ...tiles.extra].map((cells, i) => ({ itemId: baseItem(ch.itemId), ...(parts && { beltId: parts.belts.get(ch) }), cells, inPort: i === 0 && tiles.inPort && !tiles.inStation, outPort: i === 0 && tiles.outPort && !tiles.outStation })).filter((r) => r.cells.length);
   });
-  // 增产剂带（可能几条：从物流站空口或边缘入口出来，横穿各台喷涂机背后那格）
-  for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, ...(parts && { beltId: parts.belts.get(pl) }), cells: pl.cells, inPort: !pl.station, outPort: false });
+  // 增产剂带（可能几条：从物流站空口、边缘入口或别的增产剂带上的四向分流器出来，横穿各台喷涂机背后那格）。分出来的那条从分流器那格画起
+  for (const pl of L.proLines || []) routes.push({ itemId: pl.itemId, ...(parts && { beltId: parts.belts.get(pl) }), cells: pl.fan ? [[pl.fan[0], pl.fan[1], 0], ...pl.cells] : pl.cells, inPort: !pl.station && !pl.fan, outPort: false });
   // 站间翘曲器没有固定流量。产线本身也在做翘曲器时，保留产量。
   for (const w of L.warperLinks || []) {
     items[WARPER] ??= { name: ITEMS.get(WARPER).name, letter: 'w', rate: null };
     routes.push({ itemId: WARPER, ...(parts && { beltId: parts.belts.get(w) }), cells: w.cells, inPort: false, outPort: false });
   }
-  // 喷涂机、自动集装机画成压在带子上的小符号（drawing.js 的 devices）
-  const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater', ...(c.ix != null ? { to: [c.x - c.ix, c.y - c.iy] } : {}) })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' }))];
+  // 喷涂机、自动集装机、给增产剂带分路的四向分流器画成压在带子上的小符号（drawing.js 的 devices）
+  const devices = [...(L.coaters || []).map((c) => ({ x: c.x, y: c.y, kind: 'coater', ...(c.ix != null ? { to: [c.x - c.ix, c.y - c.iy] } : {}) })), ...(L.pilers || []).map((p) => ({ x: p.x, y: p.y, kind: 'piler' })), ...(L.proLines || []).filter((pl) => pl.fan).map((pl) => ({ x: pl.fan[0], y: pl.fan[1], kind: 'splitter' }))];
   return { width: L.width, height: L.height, rotated: !!L.rotated, origin: L.origin ?? { x: 0, y: 0 }, rows, items, segments, legs, sorters, power, stations, stationSites, stubs, routes, devices, streets: L.streets || [], trunk: L.trunk ?? null };
 }

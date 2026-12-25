@@ -943,6 +943,7 @@ impl Columns {
     /// bestColumn：两段之间的竖直列。出段在 xs 沿 d0 方向离开、进段在 xd 沿 d1 方向进入，竖直走在通道 c1、c2 之间；
     /// 两头最好都隔 2 格以上，只隔 1 格的也能用、多付 3 格；g0min 是出段那头至少隔几格（JS 默认 1）。
     /// 代价是两头的横向距离加上这列已有的竖直段 × crowdWeight，取最小的（并列取列号小的）；没有能用的列时 None
+    /// 这里的代价要是改便宜了，belts.rs 的 link_low（淘汰走法用的下界）要跟着改：下界估高了会悄悄丢掉更好的走法
     #[allow(clippy::too_many_arguments)]
     pub fn best_column(
         &mut self,
@@ -1009,6 +1010,9 @@ impl Columns {
             // 位图：穿过的行（lo..hi−1）在 x0..x1 这几个字里按位或起来，没被占的位就是能用的列，从低位往高位挨个取
             let (x0, x1) = (x0 as i32, x1 as i32);
             let (lo, hi) = (lo as usize, hi as usize);
+            if early && d0 == -1.0 && d1 == 1.0 && g0min >= 0.0 && self.crowd_weight.is_finite() {
+                return self.best_left(xs, xd, (x0, x1), (lo, hi), g0min);
+            }
             let mut w = x0 >> 5;
             'scan: while w <= x1 >> 5 && x1 >= x0 {
                 let mut m: i32 = 0;
@@ -1032,7 +1036,7 @@ impl Columns {
                     let low = free & free.wrapping_neg();
                     free ^= low;
                     let x = ((w << 5) + 31 - (low as u32).leading_zeros() as i32) as f64;
-                    if early && best.0 && jsmath::max(flat, 2.0 * x - xs - xd) >= best.2 {
+                    if early && best.0 && (flat >= best.2 || 2.0 * x - xs - xd >= best.2) {
                         break 'scan;
                     }
                     let g0 = (x - xs) * d0;
@@ -1071,6 +1075,57 @@ impl Columns {
             x: best.1,
             cost: best.2,
         })
+    }
+
+    /// bestColumn 里出段往左走、进段往右走的那种：能用的列（x0..=x1，穿过第 rows.0..rows.1 行）都在两头的左边，越往右越近。
+    /// 从右往左看：再往左的列至少要 xs + xd − 2x（精确的整数），比目前最好的贵就停；一样贵的取左边的（同从左往右取第一个最便宜的）
+    fn best_left(
+        &self,
+        xs: f64,
+        xd: f64,
+        (x0, x1): (i32, i32),
+        rows: (usize, usize),
+        g0min: f64,
+    ) -> Option<Column> {
+        let mut best: Option<Column> = None;
+        if x1 < x0 {
+            return None;
+        }
+        let mut w = x1 >> 5;
+        while w >= x0 >> 5 {
+            let mut m: i32 = 0;
+            for r in rows.0..rows.1 {
+                m |= self.busy[r * self.nw + w as usize];
+            }
+            let lo = 0.max(x0 - (w << 5));
+            let hi = 31.min(x1 - (w << 5));
+            let mut free = !m as u32 & (u32::MAX >> (31 - hi)) & (u32::MAX << lo);
+            while free != 0 {
+                let top = 31 - free.leading_zeros() as i32;
+                free ^= 1 << top;
+                let x = ((w << 5) + top) as f64;
+                let far = xs + xd - 2.0 * x;
+                if best.is_some_and(|b| far > b.cost) {
+                    return best;
+                }
+                let g0 = xs - x;
+                let g1 = xd - x;
+                if g0 < g0min || g1 < 1.0 {
+                    continue;
+                }
+                let base =
+                    far + if g0 < 2.0 { 3.0 } else { 0.0 } + if g1 < 2.0 { 3.0 } else { 0.0 };
+                if best.is_some_and(|b| base > b.cost) {
+                    continue;
+                }
+                let cost = base + self.hits(x, rows.0 as f64, rows.1 as f64) * self.crowd_weight;
+                if best.is_none_or(|b| cost <= b.cost) {
+                    best = Some(Column { x, cost });
+                }
+            }
+            w -= 1;
+        }
+        best
     }
 }
 

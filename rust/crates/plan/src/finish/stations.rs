@@ -186,7 +186,7 @@ pub fn clear_stubs(
             end_dir,
             ignore: &[g.at(start[0], start[1], start[2])],
             cut: f64::INFINITY,
-            pre: false,
+            also: &[],
             budget: usize::MAX,
             climb: CLIMB,
             turn: TURN,

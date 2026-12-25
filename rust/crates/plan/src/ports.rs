@@ -4,9 +4,9 @@
 //!
 //! JS 的 placePorts 是一个套着 30 个内部函数的大函数，这里是 Ports 结构体（共用的局部变量变字段）加一组方法，方法名照 JS 的内部函数。
 //! 和 JS 的对应：
-//! - 地面占用表（groundBuf、usedBuf 按代际、戳复用，表外的格子记进数字键的 Set）：这里每次现建 Grid，表的大小、编号、表外的数字键都照 JS，
-//!   站口方案每试一个换一个戳。JS 模块顶上按线程复用的数组（SCRATCH、LISTS、PLANS、CEN_A / CEN_B、rowUsed / rowAvoid）都是先写后读、
-//!   只读这一次写过的，这里用局部的 Vec，结果一样（要提速时再把 Grid 放进每线程的暂存，靠左侧时一次要清约 0.5 MB）。
+//! - 地面占用表（groundBuf、usedBuf 按代际、戳复用，表外的格子记进数字键的 Set）：这里是 Grid，一格一位、每次清零（缓冲在 Scratch 里，
+//!   按线程复用），表的大小、编号、表外的数字键都照 JS，站口方案每试一个清一次。JS 模块顶上按线程复用的数组（SCRATCH、LISTS、PLANS、
+//!   CEN_A / CEN_B、rowUsed / rowAvoid）都是先写后读、只读这一次写过的，这里用局部的 Vec，结果一样。
 //! - zoneEw(c) 照 shared.js 写在这里（shared.rs 的 zone_ew 收的是 IndexMap<块号, Pos>，RouteCtx 存的是下标）。
 //! - 侧边总线的行号戳（整数行进戳数组、别的进 Set）合起来就是按 SameValueZero 比的一个集合，这里就写成集合。
 //! - yOf（入口、出口所在的行）：R4 不改段的 y、夹带的 y1，开头每段高架算一次（leg_y）。
@@ -93,20 +93,24 @@ fn span(from: f64, to: f64) -> impl Iterator<Item = f64> {
     (0..n as u64).map(move |i| from + step * i as f64)
 }
 
-/// 按 (x, y) 记的格子表（JS 的 groundBuf + far、usedBuf + farUsed）：布局四周各留 GM 格的范围按 (x + GM)·GH + (y + GM) 编号，
-/// 记这一次的戳；范围外的记数字键 gk（几乎不会）。编号不是整数的格子（JS 往类型数组的小数下标写是空操作）记不进、也查不到
+/// 按 (x, y) 记的格子表（JS 的 groundBuf + far、usedBuf + farUsed）：布局四周各留 GM 格的范围按 (x + GM)·GH + (y + GM) 编号、一格一位；
+/// 范围外的记数字键 gk（几乎不会）。编号不是整数的格子（JS 往类型数组的小数下标写是空操作）记不进、也查不到。
+/// 地面段是一行一行的：表的宽高都是整数时（总是这样）位图按行排，一段、一行整字整字地写和查；不是整数时编号直接当第几位
 #[derive(Clone, Debug, Default)]
 struct Grid {
     gw: f64,
     gh: f64,
-    cells: Vec<u32>,
-    stamp: u32,
+    /// 格子数（编号到这里为止）
+    n: usize,
+    /// 按行排时一行几个字，0 是没按行排
+    nw: usize,
+    bits: Vec<u32>,
     far: Vec<f64>,
 }
 
 /// 一格落在表的哪里
 enum Slot {
-    /// 表里第几项
+    /// 位图的第几位
     In(usize),
     /// 范围内但编号不是整数：记不进
     Lost,
@@ -114,30 +118,58 @@ enum Slot {
     Far(f64),
 }
 
+/// 位图一行里 [a, b] 这几列（a ≤ b）的各个字和那个字里的位
+fn span_words(a: usize, b: usize) -> impl Iterator<Item = (usize, u32)> {
+    let (wa, wb) = (a >> 5, b >> 5);
+    (wa..=wb).map(move |w| {
+        let lo = if w == wa { a & 31 } else { 0 };
+        let hi = if w == wb { b & 31 } else { 31 };
+        (w, (u32::MAX >> (31 - hi)) & (u32::MAX << lo))
+    })
+}
+
 impl Grid {
-    fn new(gw: f64, gh: f64) -> Grid {
+    /// 换成 gw × gh 的空表（缓冲接着用）
+    fn reset(&mut self, gw: f64, gh: f64) {
         let size = gw * gh;
         let n = if size > 0.0 { size as usize } else { 0 }; // NaN、负数：表是空的（JS 那时范围判断也都不成立）
-        Grid {
-            gw,
-            gh,
-            cells: vec![0; n],
-            stamp: 1,
-            far: Vec::new(),
-        }
+        self.gw = gw;
+        self.gh = gh;
+        self.n = n;
+        let whole = |v: f64| v.fract() == 0.0 && v > 0.0 && v < 1e6;
+        let len = if whole(gw) && whole(gh) {
+            self.nw = (gw as usize).div_ceil(32);
+            self.nw * gh as usize
+        } else {
+            self.nw = 0;
+            n.div_ceil(32)
+        };
+        self.bits.clear();
+        self.bits.resize(len, 0);
+        self.far.clear();
     }
-    /// 换一个戳：之前记的都当空着（JS 每试一个站口方案换一个 usedStamp、farUsed 清空）
+    /// 之前记的都当空着（JS 每试一个站口方案换一个 usedStamp、farUsed 清空）
     fn renew(&mut self) {
-        self.stamp += 1;
+        self.bits.fill(0);
         self.far.clear();
     }
     fn slot(&self, x: f64, y: f64) -> Slot {
         let gx = x + GM;
         let gy = y + GM;
         if gx >= 0.0 && gy >= 0.0 && gx < self.gw && gy < self.gh {
+            if self.nw > 0 && gx.fract() == 0.0 && gy.fract() == 0.0 {
+                return Slot::In(gy as usize * self.nw * 32 + gx as usize);
+            }
             let i = gx * self.gh + gy;
-            if i.fract() == 0.0 && i < self.cells.len() as f64 {
-                Slot::In(i as usize)
+            if i.fract() == 0.0 && i < self.n as f64 {
+                let i = i as usize;
+                if self.nw > 0 {
+                    // 同一个编号的那一格（列、行带小数，编号凑巧是整数）
+                    let gh = self.gh as usize;
+                    Slot::In(i % gh * self.nw * 32 + i / gh)
+                } else {
+                    Slot::In(i)
+                }
             } else {
                 Slot::Lost
             }
@@ -147,7 +179,7 @@ impl Grid {
     }
     fn put(&mut self, x: f64, y: f64) {
         match self.slot(x, y) {
-            Slot::In(i) => self.cells[i] = self.stamp,
+            Slot::In(i) => self.bits[i >> 5] |= 1 << (i & 31),
             Slot::Lost => {}
             Slot::Far(k) => {
                 if !self.far.iter().any(|&q| same_value_zero(q, k)) {
@@ -158,11 +190,55 @@ impl Grid {
     }
     fn has(&self, x: f64, y: f64) -> bool {
         match self.slot(x, y) {
-            Slot::In(i) => self.cells[i] == self.stamp,
+            Slot::In(i) => self.bits[i >> 5] & (1 << (i & 31)) != 0,
             Slot::Lost => false,
             Slot::Far(k) => self.far.iter().any(|&q| same_value_zero(q, k)),
         }
     }
+    /// 第 y 行的 lo..=hi 列都是范围里的整数格时：位图这一行的字、列号（从 GM 格外算起）。别的情况返回 None，一格一格来
+    fn row(&self, lo: f64, hi: f64, y: f64) -> Option<(usize, usize, usize)> {
+        let (a, b, gy) = (lo + GM, hi + GM, y + GM);
+        let ok = self.nw > 0
+            && a.fract() == 0.0
+            && b.fract() == 0.0
+            && gy.fract() == 0.0
+            && a >= 0.0
+            && a <= b
+            && b < self.gw
+            && gy >= 0.0
+            && gy < self.gh;
+        ok.then(|| (gy as usize * self.nw, a as usize, b as usize))
+    }
+    /// for (x = a; x <= b; x++) put(x, y)
+    fn put_row(&mut self, a: f64, b: f64, y: f64) {
+        if let Some((r, lo, hi)) = self.row(a, b, y) {
+            for (w, m) in span_words(lo, hi) {
+                self.bits[r + w] |= m;
+            }
+            return;
+        }
+        let mut x = a;
+        while x <= b {
+            self.put(x, y);
+            x += 1.0;
+        }
+    }
+    /// 第 y 行从 from 一格一格走到 to（含两头，哪边大都行）都空着
+    fn row_free(&self, from: f64, to: f64, y: f64) -> bool {
+        let (a, b) = if to >= from { (from, to) } else { (to, from) };
+        if let Some((r, lo, hi)) = self.row(a, b, y) {
+            return span_words(lo, hi).all(|(w, m)| self.bits[r + w] & m == 0);
+        }
+        span(from, to).all(|x| !self.has(x, y))
+    }
+}
+
+/// placePorts 按线程复用的缓冲（每次重置，结果和以前装过什么无关）
+#[derive(Clone, Debug, Default)]
+pub struct Scratch {
+    ground: Grid,
+    used: Grid,
+    leg_y: Vec<f64>,
 }
 
 /// 研究站夹带的出口（JS 的 leg.gap，只有 'out' 有）
@@ -307,19 +383,33 @@ struct Ports<'c, 'a> {
 
 /// route() 的一步（ports.js 的 placePorts）：读 R1~R3 写的字段，写高架段的口、c 的 ports、stations、height
 pub fn place_ports(c: &mut RouteCtx) -> Result<(), RouteError> {
-    let mut p = Ports::new(c);
-    if !p.c.side {
-        p.edge_ports()?;
+    place_ports_with(c, &mut Scratch::default())
+}
+
+/// 同 [`place_ports`]，缓冲用 sc 的（route() 每个线程留一份）
+pub fn place_ports_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteError> {
+    let mut p = Ports::new(c, sc);
+    let res = if !p.c.side {
+        p.edge_ports()
     } else {
-        p.side_stations()?;
-    }
+        p.side_stations()
+    };
     let Ports {
         c,
         height,
+        ground,
+        leg_y,
         ports,
         stations,
+        sd,
         ..
     } = p;
+    *sc = Scratch {
+        ground,
+        used: sd.used,
+        leg_y,
+    };
+    res?;
     // 逐个写回 c
     c.ports = ports;
     c.stations = stations;
@@ -329,7 +419,7 @@ pub fn place_ports(c: &mut RouteCtx) -> Result<(), RouteError> {
 }
 
 impl<'c, 'a> Ports<'c, 'a> {
-    fn new(c: &'c mut RouteCtx<'a>) -> Self {
+    fn new(c: &'c mut RouteCtx<'a>, sc: &mut Scratch) -> Self {
         let opt: &'a Opt = c.opt;
         let height = c.height;
         // ---------- E. 高架段与出入口 ----------
@@ -340,13 +430,10 @@ impl<'c, 'a> Ports<'c, 'a> {
         } else {
             height
         }) + 2.0 * GM;
-        let mut ground = Grid::new(gw, gh);
+        let mut ground = std::mem::take(&mut sc.ground);
+        ground.reset(gw, gh);
         for s in &c.segments {
-            let mut x = s.a;
-            while x <= s.b {
-                ground.put(x, s.y);
-                x += 1.0;
-            }
+            ground.put_row(s.a, s.b, s.y);
         }
         // 研究站夹带（layout/belts.js 的 labGaps）：那一列的地面格；它的高架从带尾原地升起、往北一格到上方通道第一条轨头顶（gapRow 那一行）再拐向出口
         if let Some(gaps) = &c.lab_gaps {
@@ -358,21 +445,19 @@ impl<'c, 'a> Ports<'c, 'a> {
                 }
             }
         }
-        let leg_y = c
-            .legs
-            .iter()
-            .map(|leg| match &leg.kind {
-                LegKind::Link(_) => f64::NAN,
-                LegKind::Out(o) if o.gap.is_some() => gap_row(c, leg),
-                LegKind::In(_) | LegKind::Out(_) => c.segments[seg_index(c, leg)].y,
-            })
-            .collect();
+        let mut leg_y = std::mem::take(&mut sc.leg_y);
+        leg_y.clear();
+        leg_y.extend(c.legs.iter().map(|leg| match &leg.kind {
+            LegKind::Link(_) => f64::NAN,
+            LegKind::Out(o) if o.gap.is_some() => gap_row(c, leg),
+            LegKind::In(_) | LegKind::Out(_) => c.segments[seg_index(c, leg)].y,
+        }));
+        let mut used = std::mem::take(&mut sc.used);
+        if c.side {
+            used.reset(gw, gh);
+        }
         let sd = SideState {
-            used: if c.side {
-                Grid::new(gw, gh)
-            } else {
-                Grid::default()
-            },
+            used,
             ..SideState::default()
         };
         Ports {
@@ -435,7 +520,7 @@ impl<'c, 'a> Ports<'c, 'a> {
 
     /// rowFree：endX + d 到 col（含两端）这一行地面是否都空着
     fn row_free(&self, end_x: f64, d: f64, col: f64, y: f64) -> bool {
-        span(end_x + d, col).all(|x| !self.ground.has(x, y))
+        self.ground.row_free(end_x + d, col, y)
     }
 
     /// 高架段的端头：入口接的段首、出口接的段尾（段、方向、端头的列）
@@ -464,9 +549,8 @@ impl<'c, 'a> Ports<'c, 'a> {
         if !self.row_free(end, d, col, y) {
             return Ok(false);
         }
-        for x in span(end + d, col) {
-            self.ground.put(x, y);
-        }
+        self.ground
+            .put_row((end + d).min(col), (end + d).max(col), y);
         let inward = is_in(&self.c.legs[l]);
         let s = &mut self.c.segments[si];
         if d > 0.0 {

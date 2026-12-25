@@ -6,6 +6,8 @@ import { LANG_DIR, LANG } from '../../ui/lang.js';
 import { newUrl, toolHref } from '../../lib/links.js';
 import { phone } from '../../ui/phone.js';
 import { reportBase, SESSION } from '../../../src/telemetry.js';
+import { wireCollector } from '../../../tip-collector.js';
+import { xmasOn } from '../../ui/season.js';
 
 wireTopbar(undefined, { tool: 'tips' });
 // 手机上五个工具一行放不下、左右滑：「游戏资料」在最后，先滚进来（同旧版资料页的 NAV_SCROLL）
@@ -17,6 +19,7 @@ wireTopbar(undefined, { tool: 'tips' });
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const kind = document.body.dataset.tp;
+wireCollector(document); // 轨道采集器小计算器（只有「配方产量」那章有）
 
 // ---------- 搜索 ----------
 const dialog = $('.tp-find'), retry = $('.tp-fretry');
@@ -149,3 +152,6 @@ if (form) {
     b.disabled = false;
   });
 }
+
+// 飘雪（用户 12/25：五页都有）：垫在右边整块最底下，题目和字都在上面
+if (xmasOn()) import('../../ui/xmas.js').then(({ snowfall }) => { const m = $('.tp-main'); if (!m) return; m.classList.add('xm-host'); snowfall(m); });

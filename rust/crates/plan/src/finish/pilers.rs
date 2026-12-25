@@ -554,7 +554,7 @@ impl Room {
             end_dir: dir(v[b], v[b + 1]),
             ignore: &[],
             cut: cost_of(&v, a, b) + ROOM_EXTRA,
-            pre: false,
+            also: &[],
             budget: PATH_BUDGET,
             climb: CLIMB,
             turn: TURN,

@@ -252,3 +252,71 @@ export function placedClashes(B, { lo, cells }, pad = 0) {
   }
   return out;
 }
+
+/** 赤道那条带：南北各 80 行，一圈 1000 格；最窄的格 0.876，挑对子时再放宽一点 */
+const EQUATOR = { lo: -80, hi: 80, cells: 1000, ew: 0.87 };
+/**
+ * 同一张图要在赤道那条带里换好几个南北位置查时用（整张几万座，placedClashes 一遍要半秒多）：先把整条带里可能碰到的对子挑出来，
+ * 之后每个位置只查这些。返回 (lo) → 第 0 行放在第 lo 行撞不撞，和 placedClashes(B, { lo, cells: 1000 }) 有没有结果一样（test/pack.test.js 比）
+ */
+export function equatorProbe(B) {
+  const solids = solidsOf(B);
+  const belts = B.filter((b) => isBelt(b.itemId));
+  const near = beltsNear(B, belts);
+  const S = 12;
+  const grid = new Map();
+  const put = (x, y, v) => {
+    const k = Math.floor(x / S) * 4096 + Math.floor(y / S);
+    (grid.get(k) ?? grid.set(k, []).get(k)).push(v);
+  };
+  solids.forEach((s, i) => put(s.x, s.y, Object.assign(s, { i })));
+  for (const b of belts) put(b.localOffset[0].x, b.localOffset[0].y, b);
+  // 一座建筑的盒子合起来的范围；两个范围南北、上下留一点余量（球面上两座的朝向差一点点），东西向按最窄的格到赤道的格都算上
+  const span = (s) => ({ x0: Math.min(...s.boxes.map((a) => a.x0)), x1: Math.max(...s.boxes.map((a) => a.x1)), y0: Math.min(...s.boxes.map((a) => a.y0)), y1: Math.max(...s.boxes.map((a) => a.y1)) });
+  const M = 0.2;
+  const spans = solids.map(span);
+  const meets = (a, c, dx, dy) =>
+    a.y1 + M > dy + c.y0 && dy + c.y1 + M > a.y0 && a.x1 + M > Math.min(dx, dx * EQUATOR.ew) + c.x0 && Math.max(dx, dx * EQUATOR.ew) + c.x1 + M > a.x0;
+  const R = BELT_BALL.r / CELL_M;
+  const BALL = { x0: -R, x1: R, y0: -R, y1: R };
+  const pairs = []; // 建筑对建筑
+  const balls = []; // 建筑对带子
+  for (const s of solids) {
+    const [gi, gj] = [Math.floor(s.x / S), Math.floor(s.y / S)];
+    for (let di = -1; di <= 1; di++)
+      for (let dj = -1; dj <= 1; dj++)
+        for (const t of grid.get((gi + di) * 4096 + gj + dj) ?? []) {
+          if (t.b) {
+            if (t.b.index > s.b.index && meets(spans[s.i], spans[t.i], t.x - s.x, t.y - s.y)) pairs.push([s, t]);
+            continue;
+          }
+          const p = t.localOffset[0];
+          if (s.b.itemId === COATER || !meets(spans[s.i], BALL, p.x - s.x, p.y - s.y) || near.get(s.b.index)?.has(t.index)) continue;
+          if (s.b.itemId === MONITOR && Math.hypot(p.x - s.x, p.y - s.y, p.z - s.b.localOffset[0].z) < 0.05) continue; // 监测器骑着的那节
+          balls.push([s, p]);
+        }
+  }
+  return (lo) => {
+    const latOf = (y) => (lo + y) * ROW_RAD;
+    const placed = new Map();
+    const at = (s) => placed.get(s) ?? placed.set(s, boxesAt(s.boxes, latOf(s.y), (s.x * 2 * Math.PI) / EQUATOR.cells, s.z)).get(s);
+    return pairs.some(([s, t]) => {
+      const need = FACTORY.has(s.b.itemId) && FACTORY.has(t.b.itemId) && !(s.x === t.x && s.y === t.y) ? 0 : -EPS;
+      return at(s).some((a) => at(t).some((c) => boxGap(a, c) < need));
+    }) || balls.some(([s, p]) => ballMeets(s, (p.x - s.x) * ((Math.cos(latOf(p.y)) * 1000) / EQUATOR.cells), p.y - s.y, p.z));
+  };
+}
+/**
+ * 一张 rows 行高的图贴在赤道那条带里能放在哪几处：正中对着赤道放，往南、往北各能连着挪几行都不撞。
+ * 返回 { south, north }（行）；正中对着赤道就撞的、比这条带还高的返回 null。hits：equatorProbe(B)，已经有了就传进来
+ */
+export function placeBand(B, rows, hits = equatorProbe(B)) {
+  const mid = -Math.floor((rows - 1) / 2);
+  const fits = (lo) => lo >= EQUATOR.lo && lo + rows - 1 <= EQUATOR.hi && !hits(lo);
+  if (!fits(mid)) return null;
+  let south = 0;
+  let north = 0;
+  while (fits(mid - south - 1)) south++;
+  while (fits(mid + north + 1)) north++;
+  return { south, north };
+}

@@ -2,6 +2,7 @@
 // 规划器自己的过程和来由打到控制台（dev）。用到才下，和 draw.js 一起
 import { num } from '../../lib/format.js';
 import { extraNote, shortNotes } from '../../../src/extra-note.js';
+import { cutPlan } from '../../../src/big-note.js';
 import { SORTER } from './parts.js';
 
 const ROLE_NAMES = ['仓储', '供应', '需求'];
@@ -18,10 +19,66 @@ function warperNote(w) {
   return [`${w.n} 座物流站存一格空间翘曲器，${w.linked} 座通过传送带接收。`, ...(w.notes ?? [])];
 }
 
+/**
+ * 切块拼成的大图（worker.js 的 bigRun，结果里的 mosaic）「检查」里的几条 [{ t, err }]：产量不够的块（红）、几种块几份、怎么贴、
+ * 块之间运什么、还要从外面送多少、副产物要运走、哪几座站缺翘曲器、运输科技要高。原句同旧版 web/src/big-note.js 的 mosaicNotes（那边写成 <li>，这边一句一项）；
+ * 块之间运的东西多于 5 样时只列 4 样，后面写还有几样（旧版收进「还有 N 样」的折叠里）
+ */
+const LISTED = 4;
+export function mosaicLines(m) {
+  const high = m.north ? [`线南 ${m.w}×${m.south}，线北 ${m.north}×${m.h - m.south}。`, '贴的时候吸到 46.8° 线上，别转方向。'] : [`整张 ${m.w} 列 × ${m.h} 行。`, '贴在 28.8° 到 46.8° 之间，别转方向。'];
+  const li = [
+    ...(m.short ?? []).map((x) => ({ t: x.share > 0 ? `「${x.name}」这块只能产出要的 ${Math.floor(x.share * 100)}%。` : `「${x.name}」这块没试跑成，产量没核对。`, err: true })),
+    { t: `${m.kinds} 种块，共 ${m.copies} 份。` },
+    ...(m.high ? high : [`整张 ${m.w} 列 × ${m.h} 行。`, '只能贴在赤道附近，别转方向。']).map((t) => ({ t })),
+  ];
+  // spots：南北 7 个位置里几个贴得下
+  if (!m.high && m.spots < 7) li.push({ t: '贴不下就往南或往北挪 5 行。' });
+  const between = m.between ?? [];
+  if (between.length) {
+    const row = (x) => `${x.name} ${fmt(Math.min(x.need, x.supply))}/分`; // 只写图里自己做、自己用的那部分
+    const shown = between.length > LISTED + 1 ? LISTED : between.length; // 只多一样就不收了
+    const more = between.length - shown;
+    li.push({ t: `块之间靠物流站运：${between.slice(0, shown).map(row).join('、')}${more ? `，还有 ${more} 样` : ''}。` });
+  }
+  for (const x of between) if (x.supply < 0.99 * x.need) li.push({ t: `${x.name}还要从外面送 ${fmt(x.need - x.supply)}/分。` });
+  for (const x of m.spill ?? []) li.push({ t: `多出${x.name} ${fmt(x.rate)}/分，要运走，不然会堵。` });
+  if (m.dry?.length) li.push({ t: `物流站 ${m.dry.join('、')} 接不上翘曲器带，也没有空格存翘曲器。` });
+  li.push({ t: '运输机、运输船的科技要高，不然料送不够。' });
+  return li;
+}
+/** 大图的「接口」：一种块贴好几份，存的东西一样的站并成一行，写几座（同旧版 big-note.js 的 stationRows）。storageOf(站) 是这座站存什么的那几个字 */
+export function stationGroups(cfgs, storageOf) {
+  const same = new Map();
+  cfgs.forEach((cfg, k) => {
+    const s = storageOf(cfg);
+    (same.get(s) ?? same.set(s, []).get(s)).push(k + 1);
+  });
+  return [...same].map(([s, at]) => (at.length > 1 ? `${at.length} 座物流站：${s}` : `物流站 ${at[0]}：${s}`));
+}
+/** 跨线图（高纬度排太高时，worker.js 的 tallHigh → crossRun）出图后的几句：两块多大、怎么贴；两块各做各的写线北做几成；太长的写调低产量（同旧版状态栏，一句一项，外语页按句翻） */
+function crossLines(c) {
+  return [
+    `跨线图：线南 ${c.south.x}×${c.south.y}、线北 ${c.north.x}×${c.north.y}。贴的时候吸到 46.8° 线上。`,
+    c.northShare ? `两块各做各的，互不相连，线北做 ${c.northShare}%。` : '',
+    c.long ? '图太长，产量调低会方正些。' : '',
+  ].filter(Boolean).map((t) => ({ t }));
+}
+
 /** 「接口」：物流站居中的按站列出存什么、哪几个口；阵列列出入口出口；靠边的写从哪一边第几行送入、出来。flat 是无带蓝图 */
 export function portsOf(d, nameOf, { flat = false } = {}) {
+  const storageOf = (cfg) => cfg.storage.filter((x) => x.itemId).map((x) => `${nameOf(x.itemId)}（${cfgTxt(x)}）`).join('、');
+  // 大图：一样的站并成一行；跨线图：两块各有物流站，列每座存什么（位置在图上看），后面接共享翘曲器那几句（同旧版 fillFlatPorts）
+  if (d.mosaic) {
+    const rows = stationGroups(d.stationCfg ?? [], storageOf);
+    return rows.length ? rows : ['没有物流站'];
+  }
+  if (d.cross) {
+    const rows = (d.stationCfg ?? []).map((cfg, k) => `物流站 ${k + 1}：${storageOf(cfg)}`);
+    return [...(rows.length ? rows : ['没有物流站']), ...warperNote(d.cross.warper)];
+  }
   if (flat) {
-    const rows = (d.stationCfg ?? []).map((cfg, k) => `物流站 ${k + 1}：${cfg.storage.filter((x) => x.itemId).map((x) => `${nameOf(x.itemId)}（${cfgTxt(x)}）`).join('、')}`);
+    const rows = (d.stationCfg ?? []).map((cfg, k) => `物流站 ${k + 1}：${storageOf(cfg)}`);
     return rows.length ? rows : ['没有物流站'];
   }
   if (d.stations?.length) {
@@ -67,12 +124,24 @@ function flowNotes(d) {
 
 /**
  * 「检查」：li [{ t 一句话, err 要改的（红）, ok 通过 }]，dev 是控制台里看的细节。flat：无带蓝图不报（DSQ 的槽位写法、隔空连带子是无带流本来的样子），
- * li 是 null，这一栏藏起来（同旧版）
+ * li 是 null，这一栏藏起来（同旧版）。cut：这个网站能切块排（有「Rust 加速」、没灰掉），排不成又差一样设置就能切的写差哪样（worker.js 的 cutHint）
  */
-export function notesOf(d, { flat = false } = {}) {
+export function notesOf(d, { flat = false, cut = false } = {}) {
   const li = [], dev = [];
   const check = d.check ?? { ok: true, errors: [], warnings: [] }, validate = d.validate ?? { errors: [] }, m = d.metrics ?? {};
-  if (flat) return { li: null, dev: [...(check.errors ?? [])] };
+  if (flat) {
+    // 照建设纬度查出会撞的、长宽比守不住的要告诉玩家（同旧版状态栏）；别的几条照旧只进控制台
+    const hit = d.lat ? (check.errors ?? []).filter((e) => /^(?:[^：]*：)?东西向按/.test(e)) : [];
+    const li = [...hit.slice(0, 3).map((t) => ({ t, err: true })), ...(!hit.length && d.zone?.limitMiss ? [{ t: '宽、长上限守不住，照最接近的出了', err: true }] : [])];
+    return { li: li.length ? li : null, dev: [...(check.errors ?? [])] };
+  }
+  // 大图：检查报的（红）、试跑产不够的，再写几种块、怎么贴、块之间运什么；不写「检查通过」（同旧版 showFlat）
+  if (d.mosaic) {
+    for (const e of check.errors ?? []) li.push({ t: e, err: true });
+    li.push(...flowNotes(d), ...mosaicLines(d.mosaic));
+    dev.push(...(check.warnings ?? []));
+    return { li, dev };
+  }
   if (d.array) {
     for (const e of check.errors ?? []) li.push({ t: e, err: true });
     dev.push(...(check.warnings ?? []));
@@ -106,11 +175,13 @@ export function notesOf(d, { flat = false } = {}) {
   }
   if (m.stationFallback) li.push({ t: '物流站没放进空地，改成了靠左侧站列。可以在「外部供应」里拆出一部分再试。', err: true });
   for (const s of m.splitFit ?? []) dev.push(`拆带凑整：${s.item} 多放 ${s.to - s.from} 台${s.factory}（${s.from} → ${s.to}），分 ${s.belts} 条带才凑得齐`);
-  if (!d.feasible && m.factories > 120) li.push({ t: '产线太大，排不下。可以在「外部供应」里把电路板、处理器这类中间产物设为外部供应，分开生成。', err: true });
+  if (!d.feasible && d.cutWhy && cut) li.push({ t: '产线太大，一张图排不下。', err: true }, { t: cutPlan({ why: d.cutWhy }), err: true }); // 同旧版 cutFix
+  else if (!d.feasible && m.factories > 120) li.push({ t: '产线太大，排不下。可以在「外部供应」里把电路板、处理器这类中间产物设为外部供应，分开生成。', err: true });
   const tech = [m.lifted && '直上直下的垂直传送带', m.steep && '一格升一层的陡坡'].filter(Boolean);
   const unlock = tech.length && !m.noLift ? '需解锁「超级磁场发生器」' : '';
   if (unlock) li.push({ t: `用到${tech.join('和')}，前期没解锁「超级磁场发生器」时建不了。` });
   if (d.metrics && !m.power) li.push({ t: '没放供电，贴好后自己补。' }); // 跨线图没有 metrics，供电两块里都有
+  if (d.cross) li.push(...crossLines(d.cross));
   li.push(...zoneNote(d));
   const ad = d.addons;
   if (ad?.spray) {

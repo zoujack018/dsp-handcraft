@@ -3,13 +3,22 @@
 // 写法照旧版 web/src/app.js 的 sharePlan、shareHandoff、applyHandoff
 import { encodeShare, decodeShare } from '../../../src/share-code.js';
 import { readHandoff } from '../../../src/handoff.js';
-import { CHOICES, SPRAY_MODES, paramsOf, sprayParts, sprayValue } from './state.js';
-import { luminoOf, windOf } from './consume.js';
+import { CHOICES, SPRAY_MODES, aspectOf, fixStation, paramsOf, sprayParts, sprayValue } from './state.js';
+import { consumeMode, luminoOf, windOf } from './consume.js';
 
 /** 一条带每分钟运几个（同旧版 BELT_PER_MIN）：一塔一物把每分钟折成几带时用 */
 export const BELT_PER_MIN = { 1: 360, 2: 720, 3: 1800 };
 /** 每分钟 → 几带（照传送带和物流站叠几层，同旧版 towerPerBelt；四位小数） */
 export const beltsOf = (rate, st) => Math.max(0.0001, Math.round((rate / (BELT_PER_MIN[st.belt] * (Number(st.pile) || 1))) * 1e4) / 1e4);
+
+/** 点顶栏「量产计算器」带过去的目标（同旧版 goalsOut，用户 12/06）：都是每分钟产量，自己选了配方的带上配方（消耗页的阵列靠它）。fc 是现在这份预告，满载几座的产量照它，没有就照几带折 */
+export function goalsOut(st, fc = null) {
+  const tower = st.layout === 'tower' && !consumeMode(st), full = tower && st.full === '1' && fc?.tower?.rate > 0 ? fc.tower.rate : 0;
+  return st.targets.map((t) => {
+    const rate = full || (tower ? (t.belts ?? 1) * BELT_PER_MIN[st.belt] * (Number(st.pile) || 1) : t.rate), recipe = Number(st.recipes[t.id]);
+    return { id: t.id, rate: Number(Number(rate).toFixed(3)), ...(recipe > 0 ? { recipe } : {}) };
+  }).filter((g) => g.id > 0 && g.rate > 0);
+}
 
 /** 「分享」链接带的方案（同旧版 sharePlan）；一样目标都没有给 null */
 export function sharePlan(st, idOfName) {
@@ -79,9 +88,11 @@ export function applyLink(st, h, byId) {
     st.rare = h.rare;
     st.rareOff = [...(h.rareOff ?? [])];
   }
-  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'aspect', 'fracengine']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
+  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'fracengine']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
+  if (h.more?.aspect != null) st.aspect = aspectOf(h.more.aspect);
   st.defs = h.defs ?? null; // 计算器带来的新物品、新配方（同旧版 applyHandoff：分享来的没有，清掉）
   st.layout = h.beltless ? 'flat' : h.tower ? 'tower' : 'line';
+  fixStation(st);
   // 计算器带过来的一塔一物是每分钟：折成几带（分享链接带了几带的照它）
   if (h.tower && st.full === '0') for (const t of st.targets) if (!(t.belts > 0)) t.belts = beltsOf(t.rate, st);
   return h.targets.length - known.length;

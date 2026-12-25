@@ -18,31 +18,21 @@ Ctrl-click pickup needs room for the whole stack. If the belt carries a stack of
 
 When you use the belt panel, anything that fits in neither your inventory nor the Logistics List drops on the ground.
 
-### How much can one belt carry?
+### Which keys can I use while laying belts?
 
-Key number: 7,200/min
+While holding a belt, these keys work (default keys):
 
-Items per minute on a full belt:
+- ↑, ↓: Raise or lower the end you are laying by one level. Hold to keep changing
+- Keypad 0: Reset height to zero, and flatten a tilted belt
+- R: Change the path: cycles through two right-angle layouts and a straight line
+- Tab: Change how it climbs: go straight up or down near the start. Press again to switch back. You need to research Super Magnetic Field Generator first
+- ←, →: Tilt the belt left or right, 15° per press. When pulling from a logistics station it does not tilt, and these two keys [pick cargo](https://dspbp.com/en/tips/belts/#station-belt-pick) instead
+- Hold Shift: No snapping: the end you are laying will not stick to building ports or other belts
+- Hold Ctrl: Use after raising the belt: the end sits directly above the ground point under your mouse
 
-- Conveyor Belt Mk.I: Unstacked 360 /min, Stacked 4 high 1,440 /min
-- Conveyor Belt Mk.II: Unstacked 720 /min, Stacked 4 high 2,880 /min
-- Conveyor Belt Mk.III: Unstacked 1,800 /min, Stacked 4 high 7,200 /min
+R and Tab only work after you have clicked the start point and are dragging the belt.
 
-Cargo stacks up to 4 high. Stacking comes from Pile Sorters, Automatic Pilers or logistics station output; Sorter Mk.I, Mk.II and Mk.III never stack.
-
-### Are longer sorters slower?
-
-Key number: 360 / 180 / 120
-
-Yes. A sorter can reach 1 to 3 cells, and the longer it is, the longer each round trip takes. Round trips per minute:
-
-- Sorter Mk.I: Length 1 90, Length 2 45, Length 3 30
-- Sorter Mk.II: Length 1 180, Length 2 90, Length 3 60
-- Sorter Mk.III: Length 1 360, Length 2 180, Length 3 120
-
-How many items a trip moves depends on where it picks: from a machine, 1; from a belt, the whole piece of cargo, so 4 when it is stacked 4 high. Stack the input belt first and the same sorter feeds a machine several times faster.
-
-A Pile Sorter takes several items per trip and is counted separately; see “How much does a pile sorter move per minute?”.
+For how high you can go, see [vertical construction](https://dspbp.com/en/tips/belts/#belt-max-height).
 
 ### Can a belt pass over buildings?
 
@@ -64,6 +54,108 @@ Belts can also pass over sorters.
 ### Do belts joined end to end connect?
 
 No. Two pieces end to end in the same direction still paste as two pieces, and items do not flow from the first to the second. The blueprint has to say they are linked.
+
+### Can I reverse a belt without rebuilding?
+
+Yes, but the joints do not reconnect by themselves. Where an end meets another belt, dismantle that joint and lay it again. The middle can stay.
+
+Click the belt to open its panel and press “Reverse path”, and items run backward. But the end that merged into another belt comes apart, and the end that was not connected stays that way. Dismantle one or two pieces at the joint, then drag the belt over and connect it again.
+
+Ports already connected to a building such as a Splitter, Storage Tank or Logistics Station stay connected, and their direction flips. A port that fed a Logistics Station becomes an output and sends out the last item it took in. To send something else, or if nothing ever went in, click it and choose. If both sides of a Piler are reversed, [stacking turns into unstacking](https://dspbp.com/en/tips/belts/#piler-split).
+
+Items on the belt stay there. A few that cannot be put back go to your Inventory. Sorters on the belt do not need to be replaced.
+
+Very long lines (1024 pieces or more) do not have this button.
+
+### How do I put icons and numbers on a belt?
+
+Click the belt segment you want to mark. Its panel has “Memo tag icon”. Left-click it and pick an icon, and that icon shows above this segment.
+
+The number box only appears after you pick an icon. The number you enter shows next to the icon, for example how much this belt should carry per minute. You write the number yourself. The game does not update it to match the real flow.
+
+To use an item’s icon directly, hold that item and click the icon slot. The item goes back to your inventory. Right-click the icon slot to clear it.
+
+Icons and numbers are saved with blueprints. To see the real flow, install a [Traffic Monitor](https://dspbp.com/en/tips/belts/#traffic-monitor).
+
+### How do I clear junk off a belt?
+
+Dismantle the belt pieces where the item is stuck. The items go back to your Inventory. Then rebuild the belt. If there are only a few, you can also [pick them up from the belt](https://dspbp.com/en/tips/belts/#belt-pickup) without dismantling.
+
+It sits there because factories only take what they need. Other items travel to the end of the belt and block everything behind them.
+
+If junk keeps showing up: near the end of the belt, attach a Sorter that moves it into a Depot. Click the Sorter, click “Set filter” and pick the junk item. It then takes only that item, and everything else passes. To cancel, click the clear button next to the filter.
+
+### How much can one belt carry?
+
+Key number: 7,200/min
+
+Items per minute on a full belt:
+
+- Conveyor Belt Mk.I: Unstacked 360 /min, Stacked 4 high 1,440 /min
+- Conveyor Belt Mk.II: Unstacked 720 /min, Stacked 4 high 2,880 /min
+- Conveyor Belt Mk.III: Unstacked 1,800 /min, Stacked 4 high 7,200 /min
+
+Cargo stacks up to 4 high. To stack cargo, use an Automatic Piler, a Pile Sorter (research Pile Sorter Upgrade first), or let logistics stations and Advanced Mining Machines stack it on output (research Station Integrated Logistics first). Sorter Mk.I, Mk.II and Mk.III never make a stack taller, but they pass on cargo that is already stacked as a whole stack.
+
+### Can I join fast and slow belts?
+
+Yes. Each piece moves at its own tier’s speed, and the slowest stretch limits the whole line.
+
+For example, with one Conveyor Belt Mk.I piece in the middle of a Conveyor Belt Mk.III line, items slow down there. The whole line passes at most 360 per minute (unstacked), the same as a line of all basic belts. Items queue up in front of it.
+
+So to speed up, upgrade the whole line. In [Upgrade Mode](https://dspbp.com/en/tips/basics/#upgrade-in-place), Shift-click a belt to upgrade all connected pieces of the same tier. It stops at a different tier or a Splitter, and branches merging in are not upgraded. Click the remaining parts again, or box-select the whole area.
+
+### Are longer sorters slower?
+
+Key number: 360 / 180 / 120
+
+Yes. A sorter can reach 1 to 3 cells, and the longer it is, the longer each round trip takes. Round trips per minute:
+
+- Sorter Mk.I: Length 1 90, Length 2 45, Length 3 30
+- Sorter Mk.II: Length 1 180, Length 2 90, Length 3 60
+- Sorter Mk.III: Length 1 360, Length 2 180, Length 3 120
+
+How many items a trip moves depends on where it picks: from a machine, 1; from a belt, the whole piece of cargo, so 4 when it is stacked 4 high. Stack the input belt first and the same sorter feeds a machine several times faster.
+
+A Pile Sorter takes several items per trip and is counted separately; see “How much does a pile sorter move per minute?”.
+
+### What is the popup when placing a Sorter?
+
+After you click the start point and move the mouse toward the other end, a small box appears with two lines. The top one is “Outfeed”, “Infeed”, “Bridge” or “No connection”. The bottom one is how many trips it makes per second:
+
+- Outfeed: Takes from a building and puts onto a belt
+- Infeed: Takes from a belt and sends into a building
+- Bridge: Both ends are buildings, or both ends are belts
+- No connection: The other end is not attached to anything yet
+- trip/s: How many trips this Sorter makes per second. [The more grid cells it spans, the smaller the number](https://dspbp.com/en/tips/belts/#sorter-length). Watch it change as you move the mouse
+
+Sometimes there are also a few item icons next to the box. Use them to set a filter right away. The Sorter then only takes the item you pick. The first slot, marked “None”, means no filter. Press Tab or → for the next one, and ← for the previous one (default keys).
+
+Icons appear when the start point is one of these: a factory whose recipe has two or more products, a factory that can run such recipes and has none selected yet, a logistics station with cargo set, a Depot with items in it, or a belt carrying mixed cargo.
+
+### Why does a long sorter sometimes have no power?
+
+A sorter's power plug is at the end it picks from. A sorter that takes from a belt into a machine needs the belt end inside a Tesla Tower or Satellite Substation range; one that takes from a machine onto a belt needs the machine end covered. The two ends of a 3-cell sorter are far apart, so place power around the end it picks from.
+
+### How high can the belt at a logistics station port be?
+
+Key number: ≤ 4 m
+
+When pasting a blueprint, the belt piece that connects to a station may be at most 4 m from the station's center. A station's port piece is about 2.24 cells from the station center, so it can sit at level 0.5, 1 or 2, but level 2.5 is too far. Within 3 pieces out from the port, belts may rise inside the station's footprint. When you drag a belt by hand, the port piece always stays at the same height, even if you raise the belt.
+
+### What are the icons when I pull a belt from a station?
+
+They let you pick which item this port outputs. Choose while dragging from the station port, and you do not have to open the station settings again. The first slot, marked “None”, means no pick yet. The #1 and #2 at the top right of the icons are the station’s slot numbers.
+
+Use these keys to switch (default keys):
+
+- →: Next one
+- ←: Previous one
+- Keypad numbers: Pick that slot directly. 0 means no pick yet
+
+Tab also picks the next one, but it changes how the belt climbs at the same time. Keypad 0 also resets the belt height to zero.
+
+You can pick a slot that has no item yet. Whatever you put in that slot later is what this belt outputs. Once vessels can warp, the Interstellar Logistics Station icons include the Space Warper too.
 
 ### Does each output of a Splitter get the same amount?
 
@@ -111,15 +203,42 @@ To measure what the smelters can produce at full speed, keep them supplied with 
 
 To spot a supply interruption from a distance, [link a Holo Beacon to the monitor](https://dspbp.com/en/tips/stations/#beacon-monitor).
 
-### Why does a long sorter sometimes have no power?
+### Can a Traffic Monitor tell shortage from jam?
 
-A sorter's power plug is at the end it picks from. A sorter that takes from a belt into a machine needs the belt end inside a Tesla Tower or Satellite Substation range; one that takes from a machine onto a belt needs the machine end covered. The two ends of a 3-cell sorter are far apart, so place power around the end it picks from.
+First set the condition and target flow (see [measuring line flow](https://dspbp.com/en/tips/belts/#traffic-monitor)). Then set the alarm to “Fail and no cargo”. If it sounds, the flow is too low and the belt has gaps. Check why the upstream cannot keep up.
 
-### How high can the belt at a logistics station port be?
+If the flow is too low but it stays silent, the belt is full. Check what is jammed or taking too slowly downstream. For a belt with mixed cargo, clear the “Item filter” first. With a filter set, other items count as gaps too, so it sounds even when the belt is jammed. Once cleared, it counts all cargo on the belt, so change “Target flow” to the sum of all the items. “Fail and cargo pass” only checks whether there is cargo at the monitor. It also sounds when cargo passes during a shortage, so do not rely on it alone to call it a jam.
 
-Key number: ≤ 4 m
+The “Speaker alarm” and “Global alarm” dropdowns have these options:
 
-The belt piece that connects to a building may be at most 4 m from the building's center. A station's port piece is about 2.24 cells from the station center, so it can sit at level 0.5, 1 or 2, but level 2.5 is too far. Within 3 pieces out from the port, belts may rise inside the station's footprint.
+- Fail: Flow does not meet the condition
+- Pass: Flow meets the condition
+- Cargo pass: Cargo is passing the monitor
+- No cargo: No cargo at the monitor. Gaps between items count too
+- Fail and cargo pass: Flow does not meet the condition and there is cargo at the monitor
+- Fail and no cargo: Flow does not meet the condition and there is a gap in the short stretch around the monitor
+
+The “condition” in the table means the condition and target flow you entered.
+
+The “Speaker alarm” sounds at the monitor and needs power. The “Global alarm” appears in the alert list on screen, and you can see it from other planets too. When you choose it, an extra icon slot appears. Click it to pick an icon, and the list groups alerts by icon.
+
+A newly placed monitor waits for one full Cycle before it starts judging the flow.
+
+### Do belts, Sorters and Splitters use power?
+
+Conveyor Belts and Splitters use no power and keep running during a blackout. Sorters need power.
+
+Power use per unit:
+
+- Conveyor Belt, Splitter: Working 0 kW, Idle 0 kW
+- Sorter Mk.I: Working 18 kW, Idle 9 kW
+- Sorter Mk.II: Working 36 kW, Idle 9 kW
+- Sorter Mk.III: Working 72 kW, Idle 9 kW
+- Pile Sorter: Working 144 kW, Idle 9 kW
+- Automatic Piler: Working 144 kW, Idle 9 kW
+- Traffic Monitor: Working 36 kW
+
+A Sorter only counts as working while it moves items. While it waits for items or cannot unload, it is idle. A Traffic Monitor on a belt always counts as 36 kW. One Sorter uses little, but hundreds of them in a big factory add up.
 
 ### Can a piler stack to 4?
 
@@ -127,9 +246,9 @@ Key number: 1 → 2 → 4
 
 A piler has a high end and a low end. Cargo goes in at the low end and out at the high end, and it stacks each piece onto the one in front: two single items become one 2-high piece, two 2-high pieces become one 4-high piece. The cap is 4, and the rest stays on the second piece: 2 high plus 3 high comes out as 4 high plus 1.
 
-The second piece has to follow right behind the first, nose to tail, so only a full belt stacks. It merges two at a time, so a full belt of single items comes out 2 high, with gaps between pieces; a second piler right after it does almost nothing. Leave one straight belt cell before and after a piler, and do not put it on a raised belt.
+The second piece has to follow right behind the first, nose to tail. On a full belt of one item everything stacks; on a belt with gaps, only pieces that touch each other do. It merges two at a time, so a full belt of single items comes out 2 high, with gaps between pieces; a second piler right after it does almost nothing. Leave one straight belt cell before and after a piler, and do not put it on a raised belt.
 
-The piler itself has no tiers; the 4-high cap is fixed in the code, and the Station Integrated Logistics research only affects stations. Without power, cargo passes through unstacked; with too little power, some of it does.
+The piler itself has no tiers; the 4-high cap is fixed in the code, and the Station Integrated Logistics research only affects output from logistics stations and Advanced Mining Machines. Without power, cargo passes through unstacked; with too little power, some of it does.
 
 ### How do I unstack cargo back to single items?
 
@@ -141,7 +260,7 @@ One piler splits one piece of cargo into two, halving the stack: 4 high becomes 
 
 One piler halves at most, so to take 4-high cargo all the way down to single items, chain two.
 
-Like stacking, it needs power: without power, cargo passes through whole; with too little power, some of it does. With full power it keeps up with a full belt.
+Like stacking, it needs power: without power, cargo passes through whole; with too little power, some of it does. Splitting doubles the pieces of cargo, so with the same belt tier in and out, only half of a full stacked belt gets through and the input backs up.
 
 ### How high does a Pile Sorter stack items on a belt?
 
@@ -160,7 +279,7 @@ How high a logistics station stacks its output is a different research, Station 
 
 ### How much does a pile sorter move per minute?
 
-The usual figures of 600, 300 and 150 count one item per trip. The real rates are much higher, and depend on your Pile Sorter Upgrade level.
+Speed tables usually list 600, 300 and 150 (length 1, 2 and 3). The real rates are much higher, and depend on your Pile Sorter Upgrade level.
 
 Up to level 5 it still makes round trips, so longer is slower. From a machine onto a Mk.III belt, about this many per minute:
 
@@ -171,19 +290,19 @@ Up to level 5 it still makes round trips, so longer is slower. From a machine on
 
 From level 6 (the last) it stops making round trips: as soon as one end picks up, the other end puts down, so length no longer matters. The top speed is 120 per second, 7,200 per minute, exactly one full Mk.III belt stacked 4 high. The game calls it picking up and unloading at the same time.
 
-Taking from a belt into a machine (unstacked cargo): about 900 to 1,000 per minute at length 1 and 360 to 550 at length 3; multiply by the stack height when the cargo is stacked. When that item is sparse on the belt, picking is much slower.
+Below level 6, taking from a full Mk.III belt into a machine (unstacked cargo): about 900 to 1,000 per minute at length 1 and 360 to 550 at length 3. At level 6 length makes no difference, and it can take everything the belt brings. Multiply by the stack height when the cargo is stacked. When that item is sparse on the belt, picking is much slower.
 
 ### Can one Pile Sorter work as a piler?
 
 Key number: level 6
 
-Yes, once Pile Sorter Upgrade reaches level 6. Put both ends of the Pile Sorter on the same belt, facing backwards: it takes from downstream and puts back upstream.
+Yes, ideally with Pile Sorter Upgrade at level 6. Levels 1 to 5 also stack, just not as high, and need a sorter of length 1. Without the research it does not stack. Put both ends of the Pile Sorter on the same belt, facing backwards: it takes from downstream and puts back upstream.
 
 Why it works: when it puts cargo on a belt, it tops up nearby cargo of the same item to 4 high. What it takes downstream goes back upstream onto passing cargo; once its hand is full it stops taking, and everything that passes is 4 high.
 
 At level 6, on any belt and at lengths 1 to 3, everything comes out 4 high, as much as goes in, without jamming; when first placed it swallows a dozen or so items, leaving a short gap downstream. At level 5 it still makes round trips, and on a Mk.III belt only part of the cargo reaches 4 high. Facing forwards (take upstream, put downstream) hardly stacks.
 
-Compared with an Automatic Piler, which only doubles and needs a full belt: from level 6 one backwards Pile Sorter reaches 4 high on its own, even on a sparse belt.
+Compared with an Automatic Piler, which at most doubles the stack and leaves some cargo unstacked on a belt with gaps: from level 6 one backwards Pile Sorter reaches 4 high on its own, even on a sparse belt.
 
 ### How high can a conveyor belt be raised?
 

@@ -12,6 +12,9 @@ body.tp .nx-top { position: sticky; top: 0; z-index: 6; background: var(--paper)
 .tp-shell::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--side-w) - var(--frame-w) / 2); z-index: 5; width: var(--frame-w); background: var(--frame); pointer-events: none; }
 .tp-side { position: sticky; top: var(--top-h); align-self: start; height: calc(100vh - var(--top-h)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 40px; }
 .tp-side::-webkit-scrollbar { display: none; }
+/* 夜里左栏和顶栏一样深（12/25 外壳，同 tokens.css 的 .nx-left） */
+:root[data-theme='dark'] .tp-side { --paper: var(--side-bg); }
+.tp-side { background: var(--paper); }
 .tp-main { min-width: 0; }
 
 /* ---------- 顶上三格：游戏资料 | 配方速度表 | 搜索（样图：小字基线 72、标题 102；三格之间、下面都是粗线） ---------- */
@@ -175,6 +178,7 @@ a.tp-rc:hover .tp-rc-t { text-decoration: underline; text-underline-offset: 4px;
 /* 分组的一行：12 号灰字（同侧栏小组名）；只空开的一行 12 高 */
 .tp-gr > th { height: 36px; padding-bottom: 10px !important; vertical-align: bottom; }
 .tp-gl { display: flex; align-items: flex-end; font-size: var(--fs-label); color: var(--ink2); }
+.tp-gl .bl { min-width: 0; white-space: normal; }
 .tp-gl::after { content: ''; flex: 1; height: 1px; margin: 0 0 3.5px 8px; background: var(--hair); }
 .tp-gap > td { height: 12px; }
 /* 表格：表头 48（字基线 29.5，下面一道深线），一行 44（字基线 28、图标上下居中），行与行之间细点线；数 18 号靠右、按小数点对齐 */
@@ -219,6 +223,31 @@ a.tp-rc:hover .tp-rc-t { text-decoration: underline; text-underline-offset: 4px;
 .tfig .dimln { fill: none; stroke: var(--ink2); stroke-width: 1; }
 .tfig .ctr { fill: none; stroke: var(--ink3); stroke-width: 1; stroke-dasharray: 3 3; }
 .tfig .cells { fill: none; stroke: var(--hair); stroke-width: 1; }
+.tfig .belt { fill: none; stroke: var(--hair); stroke-width: 1; }
+.tfig text.key { fill: var(--ink); font-weight: 500; }
+
+/* 清单里的配图（石头、树、缺电标识）和格子里的物品图标（web/tip-extras.js） */
+.tp-list .pic { grid-row: 1 / span 2; width: 72px; height: 72px; object-fit: contain; align-self: center; }
+.tp-list.pics > li { grid-template-columns: 72px minmax(0, 1fr); row-gap: 4px; align-items: start; }
+.its { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.its .it { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.its .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* 轨道采集器小计算器（web/tip-collector.js）：每行名字、滑块、每秒的数、每分钟的产量 */
+.ccalc { max-width: 560px; padding: 16px; border: var(--frame-w) solid var(--frame); font-size: var(--fs-body); color: var(--ink); }
+.ccalc[hidden], .cc-row[hidden] { display: none; }
+.ccalc .cc-t { margin: 0 0 12px; font-weight: 500; }
+.cc-k { display: inline-flex; border: 1px solid var(--divider); }
+.cc-k button { height: 32px; padding: 0 14px; border: 0; background: none; color: var(--ink2); font: inherit; cursor: pointer; }
+.cc-k button + button { border-left: 1px solid var(--divider); }
+.cc-k button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.cc-h { margin-top: 8px; font-size: var(--fs-label); line-height: 16px; color: var(--ink3); text-align: right; }
+.cc-row, .cc-l { display: grid; grid-template-columns: 5em minmax(60px, 1fr) auto 5em; align-items: center; gap: 12px; min-height: 44px; }
+.cc-row input[type='range'] { width: 100%; margin: 0; accent-color: var(--ink2); }
+.cc-v { color: var(--ink3); white-space: nowrap; }
+.ccalc input[type='number'] { width: 88px; height: 32px; padding: 0 8px; border: 1px solid var(--divider); border-radius: 0; background: none; color: var(--ink); font: 700 14px var(--font-num); }
+.cc-row output { text-align: right; font: 700 22px/28px var(--font-num); font-variant-numeric: tabular-nums; }
+.cc-l { grid-template-columns: max-content 88px; margin-top: 4px; }
 
 /* 游戏截图的几步（物流站、全息信标；旧版 tip-guides.js 出的，类名照旧）：一步一行，说明在左、截图在右，宽的截图放下面；直角，不加圆角 */
 .tp-guide { margin-top: 24px; }
@@ -277,6 +306,9 @@ a.tp-rc:hover .tp-rc-t { text-decoration: underline; text-underline-offset: 4px;
 .tp-find { margin: 0; padding: 0; border: 0; width: auto; height: auto; max-width: none; max-height: none; background: transparent; color: inherit; }
 .tp-find::backdrop { background: transparent; }
 .tp-find:not([open]) { display: none; }
+/* 整块面板的搜索只淡入淡出，不要 base.css 弹窗那一下缩放 */
+dialog.tp-find, dialog.tp-find:not([open]) { transform: none; }
+@starting-style { dialog.tp-find[open] { transform: none; } }
 .tp-fbox { flex: none; max-height: 100%; display: flex; flex-direction: column; background: var(--paper); }
 .tp-fveil { flex: 1; background: color-mix(in srgb, var(--paper) 90%, transparent); }
 .tp-frow { position: relative; flex: none; height: 72px; }
@@ -387,6 +419,8 @@ a.tp-rc:hover .tp-rc-t { text-decoration: underline; text-underline-offset: 4px;
   .tp-bars .tp-rn { text-box-trim: none; }
   .tp-bars tbody tr:not(.tp-gr):not(.tp-gap) > td { vertical-align: middle; }
   .tp-list > li { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .cc-row { grid-template-columns: 1fr auto 4em; gap: 0 10px; padding: 6px 0; }
+  .cc-row input[type='range'] { grid-column: 1 / -1; grid-row: 2; height: 32px; }
   .tp-guide .guide-step { grid-template-columns: 100%; gap: 10px; }
   .tp-sub { padding-left: 16px; }
   .tp-ask, .tp-foot { padding-left: 16px; padding-right: 16px; }

@@ -14,16 +14,21 @@ import { avoidClash } from './avoid.js';
 export const stationSlots = (type) => (type === 'pls' ? 4 : STATION_SLOTS);
 export const stationGap = (type) => (type === 'pls' ? STATION_GAP_PLS : STATION_GAP);
 
-/** 接好站以后放塔、集装机：和 latitudeClashes 一样，只补东西向压窄后才撞站的格。竖排时布局的 y 是东西向。 */
-export function stationClash(L, opt) {
-  if (!L.stations?.length) return null;
+/** 压到要贴的那一片最窄的格时，布局的 x、y 两个方向各是几倍 [ex, ey]（竖排时布局的 y 是东西向）；不按纬度排的是 null */
+export function stationSquash(L, opt) {
   const zone = opt?.zone;
   const ew = zone ? latZone(zone).ew : zoneEw(L);
   if (!ew) return null;
   const turned = opt?.ewAxis === 'y';
   const k = zone?.free ? Math.max(ew, narrowestEW(turned ? L.width : L.height)) : ew;
+  return turned ? [1, k] : [k, 1];
+}
+/** 接好站以后放塔、集装机：和 latitudeClashes 一样，只补东西向压窄后才撞站的格 */
+export function stationClash(L, opt) {
+  const squash = L.stations?.length ? stationSquash(L, opt) : null;
+  if (!squash) return null;
   const station = solidOf({ itemId: L.stationType === 'pls' ? 2103 : 2104, localOffset: [{ z: 0 }] });
-  return (box, dx, dy) => solidsMeet(station, box, turned ? dx : dx * k, turned ? dy * k : dy) && !solidsMeet(station, box, dx, dy);
+  return (box, dx, dy) => solidsMeet(station, box, dx * squash[0], dy * squash[1]) && !solidsMeet(station, box, dx, dy);
 }
 
 const key = (x, y) => `${x},${y}`;

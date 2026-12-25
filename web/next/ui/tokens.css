@@ -1,5 +1,5 @@
-/* 设计系统的数，全站只在这里写一次。白天「白图纸」、夜里「月岩」（<html data-theme="dark">）。
-   数照样图：out/redesign-1217/kit.mjs 的 P、BELT 和 moon.json；规矩见 docs/redesign.md 第二节。
+/* 设计系统的数，全站只在这里写一次。白天「白图纸」、夜里照线上 4.6 的中性黑（<html data-theme="dark">，用户 12/25：不用月岩暖黑）。
+   白天的数照样图 out/redesign-1217/kit.mjs 的 P、BELT；夜里照 12/24 画稿 out/layout-1224/v4/v4.js 的 NIGHT_CSS 和 PAL.night。规矩见 docs/redesign.md 第二节、docs/decisions.md「新版前端」。
    组件里不写颜色和字号，只引这里的名字。 */
 :root {
   color-scheme: light;
@@ -48,6 +48,7 @@
 
   /* 每页唯一的橙色「下一步」 */
   --hot: #ff5a1f;
+  --hot-hover: color-mix(in srgb, var(--hot) 92%, var(--ink));
   --hot-ink: #10263f;
   --hot-sub: #10263f;
   --hot-line: transparent;
@@ -103,63 +104,91 @@
   --row-h: 36px;         /* 侧栏一行 */
   --row-table: 44px;     /* 表格一行 */
   --block-gap: 8px;
+
+  /* 顶栏和左栏的底（夜里比中间深一档，同 4.6）、凸起的块（夜里一塔一物那格）、画布的底（生成器夜里 #121212） */
+  --side-bg: var(--paper);
+  --raised: var(--tint);
+  --canvas: var(--paper);
+  /* 菜单（C1 墨线框，12/24 画稿）：墨线框、右下一道硬影子 */
+  --menu-shade: var(--hair);
+  --menu-hover: var(--tint);
+
+  /* 动效：照旧版（web/index.template.html）。--ease 淡入淡出、换色；--ease-move 在屏幕上从一处挪到另一处（换工具时下划线滑过去）。
+     时长三档：0.12 菜单淡入、0.15 悬停换色和收起、0.2 浮层和换页。设了少动画的全关（base.css） */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-1: .12s;
+  --dur-2: .15s;
+  --dur-3: .2s;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --paper: #14110f;
-  --ink: #d2ccc7;
-  --ink2: #9e9893;
-  --ink3: #86807b;
-  --big: #f8f6f4;
-  --mark: #f8f6f4;
-  --tint: #1f1c19;
-  --hover: #1a1714;
+  /* 底：中间 #141415，顶栏和左栏 #0f0f10；悬停 #1d1d1f，凸起的块 #232325 */
+  --paper: #141415;
+  --side-bg: #0f0f10;
+  --raised: #232325;
+  --canvas: #121212;
+  --ink: #ededed;
+  --ink2: #a1a1a6;
+  --ink3: #85858b;
+  --big: #f5f5f7;
+  --mark: #f5f5f7;
+  --tint: #1d1d1f;
+  --hover: #19191b;
 
-  --frame: #413c38;  --frame-w: 1px;
-  --rule: #413c38;
-  --head-rule: var(--dim);
+  /* 线：边框 #8a8a8f（要看得清，12/25），表头下面和菜单框 #6e6e73，分隔 #4a4a4e，点线 #56565a，细线 #333336 */
+  --frame: #8a8a8f;  --frame-w: 1px;
+  --rule: #8a8a8f;
+  --head-rule: #6e6e73;
   --along-ink: var(--dim);
-  --scheme-draft: #4b4540;
-  --overlay-edge: var(--dim);
-  --divider: #413c38;
-  --dot: #4a4440;
-  --hair: #2b2622;
-  --dim: #6f6965;
-  --glyph: #9e9893;
-  --line: #87827d;
+  --scheme-draft: #48484c;
+  --overlay-edge: #6e6e73;
+  --menu-shade: #000;
+  --menu-hover: #2c2c2f;     /* 夜里悬停要看得出来（画稿） */
+  --divider: #4a4a4e;
+  --dot: #56565a;
+  --hair: #333336;
+  --dim: #8a8a8f;
+  --glyph: #a1a1a6;
+  --line: #8a8a8f;
   --line-w: 1px;
 
   --grid: transparent;
   --grid5: transparent;
-  --star1: #bab4af; --star2: #7d7773; --star3: #443f3b; --star4: #322d29;
+  --star1: #b8b8bc; --star2: #7a7a7f; --star3: #424245; --star4: #303033;
 
   --sky: #121212;
   --o-ink: #ededef; --o-ink2: #a6a6ad;
   --map-btn: rgb(255 255 255 / .16); --map-on: #3a3a3a;
   --dust-1: var(--star1); --dust-2: var(--star2);
 
-  /* 夜里不铺橙：一块暗底，只剩字和一道细线 */
-  --hot: #1f1c19;
-  --hot-ink: #e8875f;
-  --hot-sub: #9e9893;
-  --hot-line: #e8875f;
-  --hot-off: #1f1c19;
-  --hot-off-ink: #9e9893;
-  --hot-off-line: #86807b;
-  --prog: #3b3531;
-  --prog-ink: #f8f6f4;
-  --prog-sub: #9e9893;
+  /* 主按钮（生成蓝图、复制蓝图）：4.6 那种实心橙底、深字（12/25） */
+  --hot: #f0913a;
+  --hot-hover: #f5a052;
+  --hot-ink: #141415;
+  --hot-sub: rgb(20 20 21 / .72);
+  --hot-line: transparent;
+  --hot-off: #2a2a2d;
+  --hot-off-ink: #a1a1a6;
+  --hot-off-line: transparent;
+  --prog: #ededed;
+  --prog-ink: #141415;
+  --prog-sub: #3a3a3d;
 
   --warn: #ec8f7f;
 
-  --belt-1: #7abc98;  --belt-2: #db9597;  --belt-3: #c1a86b;  --belt-4: #80b0de;
-  --belt-5: #b79dd6;  --belt-6: #a2b477;  --belt-7: #d49e75;  --belt-8: #63bbc0;
-  --belt-ink: #f8f6f4;
+  /* 画布：4.6 夜里的粉彩线，线号圆里是深字 */
+  --belt-1: #7fd1ae;  --belt-2: #f4978e;  --belt-3: #ffd166;  --belt-4: #9ad0f5;
+  --belt-5: #e8b4f8;  --belt-6: #c5e17a;  --belt-7: #ffb877;  --belt-8: #8ee3e0;
+  --belt-ink: #f5f5f7;
+  --badge-deep: #121212;
+  --badge-1: #121212; --badge-2: #121212; --badge-3: #121212; --badge-4: #121212;
+  --badge-5: #121212; --badge-6: #121212; --badge-7: #121212; --badge-8: #121212;
 
-  --d-body: #1f1b18; --d-line: #f3eee8; --d-fine: #aca59e; --d-faint: #7d766f;
-  --d-pw: #e3bd68; --d-pbg: #352b17; --d-text: #cfc8c1; --d-tag: #f8f4ef; --d-star: #e4e2e0;
+  --d-body: #121212; --d-line: #f2f2f2; --d-fine: #c2c2c2; --d-faint: #7a7a7a;
+  --d-pw: #ffd166; --d-pbg: rgb(255 214 102 / .12); --d-text: #f0f0f0; --d-tag: #f0f0f0; --d-star: #f0f0f0;
 }
 
 :root:is([data-theme=dark], .sd-fx) {

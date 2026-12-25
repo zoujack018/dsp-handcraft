@@ -1,31 +1,36 @@
-// 蓝图预览器：贴蓝图（或打开文件、拖进来）→ 画出来、两栏填上数。点建筑看进出料（放大镜和小卡片），点 L1–L3 看楼层，
-// 「用电分布」看哪些在用电；科技选项的小箭头、「调整」换设备等级，复制的是换好的；指到线号上说这条线运什么。
+// 蓝图预览器：贴蓝图（或打开文件、拖进来）→ 画出来、两栏填上数。点建筑看进出料（放大镜和小卡片），点 L1–L3 看那一层（别的层淡下去）；
+// 科技选项的小箭头、「调整」换设备等级，复制的是换好的；指到线号上说这条线运什么。
+// 用户 12/25：看单层时图下面的楼层叠图、「用电分布」那张卡和底栏那一项都删了（没用、做得不好）
 // 解开、算、画的代码（engine.js）贴了蓝图才下；页面没贴蓝图时的样子打包时已经画好（view.js）
 import { wireTopbar } from '../../ui/topbar.js';
 import { html, inner } from '../../ui/html.js';
 import { xmasOn } from '../../ui/season.js';
 import { blueprintScreen, phone } from '../../ui/phone.js';
 import { createViewer } from '../../../src/viewer.js';
-import { starfield, frameSvg, framePad, PHONE_VIEW_PAD, revealDetail, detailCard, cardHeight, floorStack, dimFloors, gridVars } from '../../ui/canvas.js';
+import { starfield, frameSvg, framePad, PHONE_VIEW_PAD, revealDetail, detailCard, cardHeight, dimFloors, gridVars } from '../../ui/canvas.js';
 import { openMenu, closeMenu } from '../../ui/menu.js';
 import { outBlock, infoList, statsOf, barOf, hotOf, rawList, techList, techHead, checkHead, checksOf, msg, EMPTY, linesList } from './parts.js';
 import { FAMILY, FAMILY_OF, TUNES, tunePick, tidy, sprayText, SPRAY_NOTE, sprayOf, pileOf } from './tiers.js';
 import { buildingButtons, directions, nearest, corners } from './keyboard.js';
+import { placeOf } from './place.js';
 import { num } from '../../lib/format.js';
 import { tracker, catchErrors } from '../../../src/telemetry.js';
 import { version } from '../../../../package.json';
 
 catchErrors('view', version); // 页面脚本出错也报（jserror，同旧版）
 const events = tracker('view', version);
+const TOO_BIG = 'too-big'; // 带不过来的蓝图只留这个记号（旧版 app.js、viewer-app.js 同一个）
 
 wireTopbar(undefined, {
   tool: 'viewer',
-  // 换旧版：带上贴着的蓝图（同生成器带过来的那份，旧版预览器打开时取走）
+  // 换旧版：带上贴着的蓝图（同生成器带过来的那份，旧版预览器打开时取走）；存不下只留个记号，旧版说「蓝图太大，带不过来」
   onOld: () => {
     try {
       if (state.text) sessionStorage.setItem('dsphc-view-bp', state.text);
       else sessionStorage.removeItem('dsphc-view-bp');
-    } catch { /* 存不下：不带 */ }
+    } catch {
+      try { sessionStorage.setItem('dsphc-view-bp', TOO_BIG); } catch { /* 浏览器不让存：不带 */ }
+    }
   },
   onShare: (r) => { if (r === 'copied' || r === 'shared') events.send('share', { detail: 'link' }); },
 });
@@ -43,7 +48,7 @@ const state = { text: '', pick: {}, tune: null, orig: null, data: null, mode: 'e
 // ---------- 看图：拖动平移、滚轮缩放（web/src/viewer.js），四边留出尺寸线和坐标的地方；点开细节时下面再留给放大镜和小卡片 ----------
 const PH = blueprintScreen();
 const PAD_PHONE = { view: PHONE_VIEW_PAD, open: { ...PHONE_VIEW_PAD, b: 250 } };
-let sheet = null, mobile = phone();
+let sheet = null, mounted = null, mobile = phone(); // mounted：大图才有，big.js 的 mountSheet（整张看、放大逐块画）
 let buttons = new Map(), cursor = null, returnView = null, zoom = 100;
 const viewer = createViewer({
   box: cam,
@@ -83,10 +88,10 @@ function stars() {
   $('.vw-starbox').innerHTML = state.data ? String(starfield(cam.clientWidth + 48, cam.clientHeight + 48, 0, 0)) : '';
 }
 
-/** 蓝图在画布上的位置：一格多少像素（s），外沿左上角在哪（x、y） */
+/** 蓝图在画布上的位置：一格多少像素（s），外沿左上角在哪（x、y）。大图整张看时图是当图片挪的，照 place.js 算回来 */
 function where() {
-  const vb = sheet.viewBox.baseVal, s = cam.clientWidth / vb.width, b = state.data.model.bounds;
-  return { s, x: (b.x0 - vb.x) * s, y: (b.y0 - vb.y) * s, at: ([cx, cy]) => [(cx - vb.x) * s, (cy - vb.y) * s] };
+  const v = placeOf(sheet, cam.clientWidth), s = v.s, b = state.data.model.bounds;
+  return { s, x: (b.x0 - v.x) * s, y: (b.y0 - v.y) * s, at: ([cx, cy]) => [(cx - v.x) * s, (cy - v.y) * s] };
 }
 
 /** 每次挪、缩放以后：缩放比例、外面一圈尺寸线和坐标、底下格子和星点的位置、放大镜 */
@@ -109,10 +114,13 @@ function overlay(n) {
 }
 
 /** 放大镜：原地一个圈（半径 55），左下一个大一倍的圈（2 : 1），两圈之间两条切线。大圈里是整张图的一份拷贝
- *  （<use> 引过去的那份认不出颜色变量，画成黑的），点开时放一次，之后挪、缩放只改位置 */
+ *  （<use> 引过去的那份认不出颜色变量，画成黑的），每张图放一次，之后点别的建筑、挪、缩放只改位置。大图只拷整张看那一档 */
+let lensOf = null;
 function lensBuild() {
+  if (lensOf === state.data) return;
+  lensOf = state.data;
   lensbox.innerHTML = `<path class="vw-tan"/><circle class="vw-lens src" r="55"/><clipPath id="vw-lclip"><circle class="clip" r="110"/></clipPath><circle class="vw-lens-fill big" r="110"/>`
-    + `<g clip-path="url(#vw-lclip)"><g class="mag">${state.data.svg}</g></g><circle class="vw-lens big" r="110"/>`;
+    + `<g clip-path="url(#vw-lclip)"><g class="mag">${state.data.lens ?? state.data.svg}</g></g><circle class="vw-lens big" r="110"/>`;
 }
 function lens([sx, sy], s) {
   const sr = 55, R = 110, bx = 136, by = cam.clientHeight - 130, K = 2 * s, [cx, cy] = state.card.at;
@@ -131,7 +139,8 @@ function lens([sx, sy], s) {
 
 // 圣诞装饰（ui/xmas.js，过了季节不下）：图纸上的灯和雪在 engine.js 里跟图一起画，这里管画布底下的树和老人——没贴蓝图、整张摆着时才放
 let paintXmas = () => {};
-if (xmasOn()) import('../../ui/xmas.js').then(({ createScene, rectsIn, startLights }) => {
+if (xmasOn()) import('../../ui/xmas.js').then(({ createScene, rectsIn, startLights, snowfall }) => {
+  snowfall(canvas); // 飘雪（用户 12/25：五页都有），同生成器：垫在画布最底下，图和字都在上面
   const scene = createScene($('.nx-mid'), canvas);
   let frame = 0;
   startLights();
@@ -149,7 +158,7 @@ if (xmasOn()) import('../../ui/xmas.js').then(({ createScene, rectsIn, startLigh
   paintXmas();
 });
 
-// ---------- 三种看法：平时、点了建筑（pick）、看楼层（floors）、用电分布（power） ----------
+// ---------- 三种看法：平时、点了建筑（pick）、看楼层（floors） ----------
 function show(mode) {
   const back = mode === 'view' && returnView;
   if (mode !== 'pick') returnView = null;
@@ -159,7 +168,7 @@ function show(mode) {
   if (mode !== 'pick') state.card = null;
   renderLayer();
   dimFloors(cam, mode === 'floors' ? state.floor : null); // 看某一层：主图上别的层淡下去（独立评审）
-  put('bar', barOf(state.data, mode === 'floors' ? String(state.floor + 1) : 'all', mode === 'power'));
+  put('bar', barOf(state.data, mode === 'floors' ? String(state.floor + 1) : 'all'));
   sideFill();
   viewer.fit();
   if (back) {
@@ -167,39 +176,28 @@ function show(mode) {
     // 换型号重画后，save 恢复的是旧 SVG。接回新图时保留原来的取景和比例。
     if (back.sheet !== sheet) {
       sheet.setAttribute('viewBox', fullBox());
-      viewer.attach(sheet, false, true);
+      viewer.attach(sheet, false, true, mounted);
     }
     cursor?.node.focus({ preventScroll: true });
   }
 }
 
-/** 分屏把同一张卡片接到工具栏后面。楼层图始终贴着画布底，手机和宽屏的卡片也留在画布里。 */
+/** 分屏把同一张卡片接到工具栏后面，手机和宽屏的卡片留在画布里。 */
 function renderLayer() {
-  const below = PH.matches && !phone() && (state.mode === 'pick' || state.mode === 'power');
+  const below = PH.matches && !phone() && state.mode === 'pick';
   const host = below ? $('.nx-mid') : canvas;
   if (lay.parentElement !== host) host.append(lay);
   lay.innerHTML = layer(below);
 }
 function layer(below) {
-  const h = cam.clientHeight, d = state.data;
+  const h = cam.clientHeight;
   const cardY = (rows) => below ? 0 : h - 52 - cardHeight(rows.length);
   if (state.mode === 'pick' && state.card) {
     const x = PH.matches ? (phone() ? 12 : 24) : 270;
     const sub = PH.matches ? state.card.sub : state.card.lensSub ?? state.card.sub;
     return String(detailCard({ ...state.card, sub, x, y: cardY(state.card.rows) }));
   }
-  if (state.mode === 'power') {
-    const p = d.power;
-    const rows = p.rows.slice(0, 5).map(([n, it, w]) => ['', { ...it, name: `${it.name} ×${n}` }, w]);
-    return String(detailCard({ title: '用电分布', sub: '按一直在干活算', rows, foot: p.charge ? `物流站充电另算，最多 ${p.charge}` : p.rows.length > 5 ? `另有 ${p.rows.length - 5} 种` : '', x: 24, y: cardY(rows) }));
-  }
-  if (state.mode === 'floors') return floors(h);
   return '';
-}
-
-/** 楼层图（ui/canvas.js 的 floorStack，生成器也用）和「收起」 */
-function floors(h) {
-  return `${floorStack(state.data.model, { w: cam.clientWidth, h, floor: state.floor, floorSvg: E.floorSvg })}<button class="vw-close" type="button" data-act="close" style="bottom:246px"><span class="bl">收起</span></button>`;
 }
 
 async function pick(sel) {
@@ -219,6 +217,7 @@ async function sideFill() {
   const k = state.mode === 'pick' ? state.card?.sel?.station : null, cfg = k != null ? state.data?.stationCfg?.[k] : null;
   if (cfg && !ST) {
     ST = await import('../../ui/station.js');
+    ST.stationSliders(side, (i, v) => stationEdit({ dataset: { act: 'st-cap', i: String(i), v: String(v) } })); // 上限滑条：松手才改（同旧版）
     if (state.mode !== 'pick' || state.card?.sel?.station !== k || state.data.stationCfg[k] !== cfg) return;
   }
   side.hidden = !cfg;
@@ -255,9 +254,9 @@ function stationEdit(t) {
   };
   const setOne = (key, v) => applyStations(editStation(k, { set: { [key]: v } }));
   if (act === 'st-role') return slot(Number(t.dataset.i), { [t.dataset.k]: NEXT_ROLE[cfg.storage[t.dataset.i][t.dataset.k]] ?? 1 });
-  if (act === 'st-max') {
-    const i = Number(t.dataset.i), now = cfg.storage[i].max;
-    return openMenu(t, { title: '这一格最多存多少', items: ST.capOptions(cfg.type, now).map((v) => ({ value: String(v), label: num(v), on: v === now })) }, (v) => slot(i, { max: Number(v) }));
+  if (act === 'st-cap') { // 上限滑条松手（同旧版）
+    const i = Number(t.dataset.i), v = Number(t.dataset.v);
+    return v === cfg.storage[i]?.max ? undefined : slot(i, { max: v });
   }
   if (act === 'st-flag') return setOne(t.dataset.k, !cfg.set[t.dataset.k]);
   if (act === 'st-set') {
@@ -287,7 +286,7 @@ function empty(m = EMPTY, retry = '') {
   buttons.clear();
   cam.tabIndex = 0;
   canvas.toggleAttribute('data-keys', false);
-  sheet = null;
+  sheet = mounted = lensOf = null;
   viewer.reset();
   cam.innerHTML = '';
   over.innerHTML = '';
@@ -354,13 +353,15 @@ function draw(keep) {
   if (!keep) returnView = null;
   cam.innerHTML = `<svg class="nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${fullBox()}"><defs>${d.defs}</defs><g id="vw-body">${d.svg}</g>${d.xmas}</svg>`;
   sheet = cam.firstElementChild;
+  mounted = d.tiled ? E.mountSheet(sheet, d.tiled) : null;
+  // 大图整张看时工厂并成了几笔，键盘只走得到物流站（放大逐块画出来的工厂照样点得开）
   buttons = buildingButtons(cam, d.model, E.nameOf);
   cursor = [...buttons.values()].find((b) => b.index === index) ?? buttons.values().next().value;
   cam.tabIndex = cursor ? -1 : 0;
   cursor?.node.setAttribute('tabindex', '0');
   canvas.toggleAttribute('data-keys', false);
   stars();
-  viewer.attach(sheet, !keep, keep);
+  viewer.attach(sheet, !keep, keep, mounted);
   if (refocus) cursor?.node.focus({ preventScroll: true });
 }
 
@@ -494,10 +495,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'retry') load(ta.value);
   else if (act === 'close') show('view');
   else if (act === 'floor') { if (a.dataset.v === 'all') show('view'); else { state.floor = Number(a.dataset.v) - 1; show('floors'); } }
-  else if (act === 'extra') {
-    show(state.mode === 'power' ? 'view' : 'power');
-    if (state.mode === 'power') revealDetail(canvas, lay.querySelector('.nx-card-t'));
-  }
   else if (act === 'fit') viewer.fit();
   else if (act === 'zoom-in') viewer.zoomBy(1.25);
   else if (act === 'zoom-out') viewer.zoomBy(0.8);
@@ -518,7 +515,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.key !== 'Escape') return;
   if (state.big) big(false);
-  else if (state.mode === 'pick' || state.mode === 'floors' || state.mode === 'power') show('view');
+  else if (state.mode === 'pick' || state.mode === 'floors') show('view');
 });
 
 /** 大图：两栏收起来，画布铺满 */
@@ -529,11 +526,15 @@ function big(on) {
   if (b) b.textContent = on ? '退出大图' : '大图';
 }
 
-/** 复制图片（独立评审）：照现在的颜色把整张平面图画成 PNG 放进剪贴板，不让写的存成文件；按钮上的字说一下 */
+/** 复制图片（独立评审）：照现在的颜色把整张平面图画成 PNG 放进剪贴板，不让写的存成文件；按钮上的字说一下。
+ *  大图照整张看那一档画（放大时页面上只有取景框附近的细节）：svgPng 一开头就照页面上算好的颜色拷完，拷完马上还原 */
 async function copyImage(btn) {
   if (!sheet || !state.data) return;
   const { svgPng, copyPng } = await import('../../ui/snapshot.js');
-  const r = await copyPng(svgPng(sheet, { box: viewer.fullBox() }), `${(state.data.info[0]?.[1] ?? 'blueprint').replace(/[\\/:*?"<>|]/g, '')}.png`);
+  const back = mounted?.whole();
+  let png;
+  try { png = svgPng(sheet, { box: viewer.fullBox() }); } finally { back?.(); }
+  const r = await copyPng(png, `${(state.data.info[0]?.[1] ?? 'blueprint').replace(/[\\/:*?"<>|]/g, '')}.png`);
   const t = btn.querySelector('.bl'), was = '复制图片';
   t.textContent = r === 'copied' ? '已复制' : r === 'saved' ? '存成文件了' : '复制不了';
   setTimeout(() => { t.textContent = was; }, 1800);
@@ -629,13 +630,18 @@ cam.addEventListener('pointerover', (e) => {
 cam.addEventListener('pointerout', (e) => { if (e.target.closest('.bul')) tip.hidden = true; });
 cam.addEventListener('pointerdown', () => { tip.hidden = true; closeMenu(); });
 
-// 从生成器顶栏「蓝图预览器」过来的：带着那边那张蓝图（生成器放在 sessionStorage 的 dsphc-view-bp，取了就删；同旧版，旧版生成器带来的也认）
+// 从生成器顶栏「蓝图预览器」过来的：带着那边那张蓝图（生成器放在 sessionStorage 的 dsphc-view-bp，取了就删；同旧版，旧版生成器带来的也认）。
+// 浏览器存不下那么长的蓝图，生成器只留了个记号（同旧版 4.6）
+let tooBig = false;
 try {
   const carried = sessionStorage.getItem('dsphc-view-bp');
   if (carried) {
     sessionStorage.removeItem('dsphc-view-bp');
-    ta.value = carried;
+    if (carried === TOO_BIG) {
+      tooBig = true;
+      empty(['蓝图太大，带不过来', '回生成器复制，再贴到这里']);
+    } else ta.value = carried;
   }
 } catch { /* 浏览器不让读：照常 */ }
 // 浏览器记着上次框里的字（返回、刷新）：照样画出来
-if (ta.value.trim()) load(ta.value);
+if (!tooBig && ta.value.trim()) load(ta.value);

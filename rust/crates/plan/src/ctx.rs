@@ -27,8 +27,8 @@ use model::golden::fast::IndexMap;
 use model::golden::{self, Value};
 use model::ids::ItemKey;
 use model::layout::{
-    Chain, Channel, HolePlan, LabGap, Leg, Penalty, PenaltyKind, Port, Pos, Roads, Segment, Sides,
-    StationItem, StationPort,
+    Chain, Channel, HolePlan, Io, LabGap, Leg, Penalty, PenaltyKind, Port, Pos, Roads, Segment,
+    Side, Sides, StationItem, StationPort,
 };
 use model::options::{Opt, PenaltyTable, RouteOptions};
 use model::state::{Block, SearchState};
@@ -60,6 +60,136 @@ pub enum Stage {
     Ported,
     /// R5 开头起：每段高架都有了 shadow、level
     Elevated,
+}
+
+/// 每块上下两侧各接哪些物品（JS 的 c.sides：块号 → { bottom, top }，各是 物品 → 取 / 放 的 Map）记成的平表。块用它在 pos 里的
+/// 下标 i 认，第 2i 侧是下侧、2i + 1 侧是上侧（[`side_no`]）；一侧的物品按记上的先后串着（就是 Map 的先后）。
+/// 布线边挂通道边记、记完整张挪给 c，分拣器和打分直接读；写快照、拼 JS 那份布局时才拼成 Map（[`SideLists::to_map`]）
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SideLists {
+    at: Vec<SideAt>,
+    items: Vec<SideItem>,
+}
+
+/// 一侧：几种物品、第一种在 items 里第几项（没有时 SIDE_END）
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SideAt {
+    n: u32,
+    first: u32,
+}
+
+/// 一侧的一种物品，next 是这一侧的下一种（没有时 SIDE_END）
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SideItem {
+    item: ItemKey,
+    io: Io,
+    next: u32,
+}
+
+const SIDE_END: u32 = u32::MAX;
+
+/// pos 里第 i 块的下侧、上侧在 [`SideLists`] 里是第几侧
+#[inline]
+pub fn side_no(i: usize, side: Side) -> usize {
+    2 * i + usize::from(side == Side::Top)
+}
+
+impl SideLists {
+    /// n 块的空表（缓冲接着用）
+    pub fn reset(&mut self, n: usize) {
+        self.items.clear();
+        self.at.clear();
+        self.at.resize(
+            2 * n,
+            SideAt {
+                n: 0,
+                first: SIDE_END,
+            },
+        );
+    }
+
+    /// 几块
+    pub fn blocks(&self) -> usize {
+        self.at.len() / 2
+    }
+
+    /// 第 k 侧有几种物品
+    #[inline]
+    pub fn len_of(&self, k: usize) -> usize {
+        self.at[k].n as usize
+    }
+
+    /// 第 k 侧的物品（记上的先后）
+    #[inline]
+    pub fn items_of(&self, k: usize) -> impl Iterator<Item = (ItemKey, Io)> + '_ {
+        let mut j = self.at[k].first;
+        std::iter::from_fn(move || {
+            let e = self.items.get(j as usize)?;
+            j = e.next;
+            Some((e.item, e.io))
+        })
+    }
+
+    /// 第 k 侧记上这种物品（同 Map.set：记过的改值、先后不变）
+    pub fn set(&mut self, k: usize, item: ItemKey, io: Io) {
+        let mut last = SIDE_END;
+        let mut j = self.at[k].first;
+        while j != SIDE_END {
+            let e = &mut self.items[j as usize];
+            if e.item == item {
+                e.io = io;
+                return;
+            }
+            last = j;
+            j = e.next;
+        }
+        let new = self.items.len() as u32;
+        self.items.push(SideItem {
+            item,
+            io,
+            next: SIDE_END,
+        });
+        match last {
+            SIDE_END => self.at[k].first = new,
+            _ => self.items[last as usize].next = new,
+        }
+        self.at[k].n += 1;
+    }
+
+    /// 拼成 JS 那张 Map，bids 是 pos 的键（按 pos 的先后）
+    pub fn to_map<'k>(&self, bids: impl Iterator<Item = &'k String>) -> IndexMap<String, Sides> {
+        bids.zip(0..self.blocks())
+            .map(|(bid, i)| {
+                let side = |s| self.items_of(side_no(i, s)).collect();
+                let sides = Sides {
+                    bottom: side(Side::Bottom),
+                    top: side(Side::Top),
+                };
+                (bid.clone(), sides)
+            })
+            .collect()
+    }
+
+    /// 从 JS 那张 Map 抄（读快照、对拍用）：bids 是 pos 的键。两边的块对不上时返回 None
+    pub fn from_map<'k>(
+        bids: impl ExactSizeIterator<Item = &'k String>,
+        map: &IndexMap<String, Sides>,
+    ) -> Option<Self> {
+        if map.len() != bids.len() {
+            return None;
+        }
+        let mut l = SideLists::default();
+        l.reset(bids.len());
+        for (i, bid) in bids.enumerate() {
+            let sd = map.get(bid)?;
+            for (side, items) in [(Side::Bottom, &sd.bottom), (Side::Top, &sd.top)] {
+                for (&item, &io) in items {
+                    l.set(side_no(i, side), item, io);
+                }
+            }
+        }
+        Some(l)
+    }
 }
 
 /// route() 里 JS 会抛错的地方（块的台数对不上、未知的组……）：消息照 JS 的意思写
@@ -186,8 +316,8 @@ pub struct RouteCtx<'a> {
     pub pile_cap: f64,
     pub raw_cap: f64,
     pub segments: Vec<Segment>,
-    /// 块号 → 上下两侧各接哪些物品
-    pub sides: IndexMap<String, Sides>,
+    /// 每块上下两侧各接哪些物品（按 pos 的下标，不拼成 JS 那张 Map）
+    pub sides: SideLists,
     /// 研究站夹带：有才写（JS 没有夹带的线不写，c 里是 undefined）
     pub lab_gaps: Option<Vec<LabGap>>,
 
@@ -257,7 +387,7 @@ impl<'a> RouteCtx<'a> {
             pile_cap: UNSET,
             raw_cap: UNSET,
             segments: Vec::new(),
-            sides: IndexMap::default(),
+            sides: SideLists::default(),
             lab_gaps: None,
             channels: Vec::new(),
             height: UNSET,
@@ -367,7 +497,11 @@ impl<'a> RouteCtx<'a> {
             ("pileCap", Stage::Routed, num(self.pile_cap)),
             ("rawCap", Stage::Routed, num(self.raw_cap)),
             ("segments", Stage::Routed, segments),
-            ("sides", Stage::Routed, self.sides.to_v(cx)),
+            (
+                "sides",
+                Stage::Routed,
+                self.sides.to_map(self.pos.keys()).to_v(cx),
+            ),
             (
                 "labGaps",
                 Stage::New,
@@ -562,7 +696,8 @@ impl<'a> RouteCtx<'a> {
             ctx.chains = rd(need("chains")?, cx, "chains")?;
             ctx.pile_cap = read("pileCap")?;
             ctx.raw_cap = read("rawCap")?;
-            ctx.sides = rd(need("sides")?, cx, "sides")?;
+            ctx.sides = SideLists::from_map(ctx.pos.keys(), &rd(need("sides")?, cx, "sides")?)
+                .ok_or_else(|| Error::new("sides 和 pos 的块对不上"))?;
             let segs = segs
                 .as_arr()
                 .ok_or_else(|| Error::new("segments 要是数组"))?;
@@ -690,4 +825,59 @@ fn read_leg(v: &Value, cx: &Cx) -> Res<Leg> {
     m.entry("shadow".into()).or_insert(Value::Arr(Vec::new()));
     m.entry("level".into()).or_insert(Value::Num(UNSET));
     Leg::from_v(&Value::Obj(m), cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 平表和 JS 那张 Map 一样：同一串 set 各做一遍（同一种物品会重复记、改值），块数忽大忽小、缓冲一直接着用
+    #[test]
+    fn side_lists_same_as_map() {
+        let mut l = SideLists::default();
+        let mut seed = 1u32;
+        let mut rand = |n: usize| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (seed >> 16) as usize % n
+        };
+        for n in [3, 40, 1, 17, 0, 40, 5] {
+            let bids: Vec<String> = (0..n).map(|i| format!("b{i}")).collect();
+            let mut map: IndexMap<String, Sides> = IndexMap::default();
+            for b in &bids {
+                let (bottom, top) = Default::default();
+                map.insert(b.clone(), Sides { bottom, top });
+            }
+            l.reset(n);
+            assert_eq!(l.blocks(), n);
+            for _ in 0..n * 9 {
+                let (i, item) = (rand(n), ItemKey(1000 + rand(6) as u32));
+                let side = [Side::Bottom, Side::Top][rand(2)];
+                let io = [Io::In, Io::Out][rand(2)];
+                l.set(side_no(i, side), item, io);
+                let sd = &mut map[i];
+                match side {
+                    Side::Bottom => sd.bottom.insert(item, io),
+                    Side::Top => sd.top.insert(item, io),
+                };
+            }
+            // 先后也要一样：排成一列再比（IndexMap 相等不看先后）
+            let flat = |m: &IndexMap<String, Sides>| -> Vec<_> {
+                let side = |s: &IndexMap<ItemKey, Io>| s.iter().map(|(&k, &v)| (k, v)).collect();
+                m.iter()
+                    .map(|(b, s)| -> (_, Vec<_>, Vec<_>) {
+                        (b.clone(), side(&s.bottom), side(&s.top))
+                    })
+                    .collect()
+            };
+            assert_eq!(flat(&l.to_map(bids.iter())), flat(&map));
+            let back = SideLists::from_map(bids.iter(), &map).expect("块对得上");
+            assert_eq!(flat(&back.to_map(bids.iter())), flat(&map));
+            for (i, sd) in map.values().enumerate() {
+                assert_eq!(l.len_of(side_no(i, Side::Bottom)), sd.bottom.len());
+                assert_eq!(l.len_of(side_no(i, Side::Top)), sd.top.len());
+            }
+        }
+        let one = [String::from("b0")];
+        assert!(SideLists::from_map(one.iter(), &IndexMap::default()).is_none());
+    }
 }

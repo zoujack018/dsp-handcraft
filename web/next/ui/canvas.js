@@ -62,9 +62,44 @@ export function revealDetail(canvas, title) {
   canvas.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
 }
 
+/** 旧版尺寸字多大（格）：一般 1 格高，大图跟着长，最多 1.8 格（同 web/src/drawing.js） */
+const oldDimSize = (W, H) => Math.min(1.8, Math.max(1, Math.max(W, H) / 90));
+/** 旧版那圈伸出蓝图多远（格）：左边是刻度数（中心在 -0.85，按位数估半宽），右、上是尺寸线加半个字高，下边是刻度数。生成器算全图留白用 */
+export const oldFrameReach = (W, H) => {
+  const ds = oldDimSize(W, H);
+  return { l: 0.9 + String(Math.max(0, Math.floor((H - 1) / 5) * 5)).length * 0.18, r: 1.4 + ds / 2, t: 1.4 + ds / 2, b: 1.3 };
+};
+/** 照旧版 4.6 的图框和尺寸线（web/src/drawing.js「外框、尺寸线、标尺」原样搬过来，用户 12/25「我只想要跟原版一样的效果」）：
+ *  全按格画，跟着缩放一起变大变小（线宽、字也是）；框线就是蓝图那一圈，不伸出角；上边、右边各一道尺寸线，两头一道斜杠，中间断开写「80x」；
+ *  下边、左边每格一个刻度（每 5 格长一点、写一个数）。颜色在 canvas.css 的 .nx-frame.old（夜里是旧版深色那几个灰） */
+const oldFrame = (W, H, U, [lw, lh]) => {
+  const k = (v) => F(v * U); // 格 → 像素
+  const ds = oldDimSize(W, H), half = (ds * 2.6 + 1.2) / 2; // 旧版是字底下一块纸色把线断开，宽 ds × 2.6 + 1.2
+  const lines = `M0 ${k(-0.4)}V${k(-1.35)}M${k(W)} ${k(-0.4)}V${k(-1.35)}`
+    + `M0 ${k(-1.35)}H${k(W / 2 - half)}M${k(W / 2 + half)} ${k(-1.35)}H${k(W)}`
+    + `M${k(-0.2)} ${k(-1.1)}L${k(0.2)} ${k(-1.6)}M${k(W - 0.2)} ${k(-1.1)}L${k(W + 0.2)} ${k(-1.6)}`
+    + `M${k(W + 0.4)} 0H${k(W + 1.35)}M${k(W + 0.4)} ${k(H)}H${k(W + 1.35)}`
+    + `M${k(W + 1.35)} 0V${k(H / 2 - half)}M${k(W + 1.35)} ${k(H / 2 + half)}V${k(H)}`
+    + `M${k(W + 1.1)} ${k(-0.2)}L${k(W + 1.6)} ${k(0.2)}M${k(W + 1.1)} ${k(H - 0.2)}L${k(W + 1.6)} ${k(H + 0.2)}`;
+  const text = (x, y, v, size, cls) => `<text class="${cls}" x="${x}" y="${y}" font-size="${F(size * U)}" text-anchor="middle" dominant-baseline="central">${v}</text>`;
+  let ticks = '', coords = '';
+  for (let x = 0; x < W; x++) ticks += `M${k(x + 0.5)} ${k(H)}v${k(x % 5 ? 0.1 : 0.24)}`;
+  for (let y = 0; y < H; y++) ticks += `M0 ${k(H - y - 0.5)}h${k(y % 5 ? -0.1 : -0.24)}`;
+  for (let x = 0; x < W; x += 5) coords += text(k(x + 0.5), k(H + 0.95), x, 0.62, 'o-axis');
+  for (let y = 0; y < H; y += 5) coords += text(k(-0.85), k(H - y - 0.5), y, 0.62, 'o-axis');
+  return raw(`<g class="nx-frame old">`
+    + `<rect class="o-frame" width="${k(W)}" height="${k(H)}" stroke-width="${F(0.07 * U)}"/>`
+    + `<path class="o-line" d="${lines}" stroke-width="${F(0.05 * U)}"/>`
+    + text(k(W / 2), k(-1.35), `${lw}x`, ds, 'o-dim')
+    + `<g transform="translate(${k(W + 1.35)} ${k(H / 2)}) rotate(-90)">${text(0, 0, `${lh}x`, ds, 'o-dim')}</g>`
+    + `<path class="o-line" d="${ticks}" stroke-width="${F(0.04 * U)}"/>${coords}</g>`);
+};
+
 /** 蓝图外面一圈：四边的框线、上面量宽、右边量高（格数）、下边和左边的刻度（每 5 格一个数）。
- *  W、H 是格数，U 是一格多少像素；原点是蓝图左上角，放进画布时外面套 translate */
-export const frameSvg = (W, H, U, { label = [W, H], step = 1 } = {}) => {
+ *  W、H 是格数，U 是一格多少像素；原点是蓝图左上角，放进画布时外面套 translate。
+ *  old：生成器用旧版那圈（上面的 oldFrame） */
+export const frameSvg = (W, H, U, { label = [W, H], step = 1, old = false } = {}) => {
+  if (old) return oldFrame(W, H, U, label);
   const x1 = W * U, y1 = H * U, o = 8, y = DIM_Y, m = x1 / 2, X = x1 + 1.5 * 24, n = y1 / 2;
   // 刻度每 step 格一个（格子太小时 5、25 格一个，免得挤成一片），每 5 个长一点、写一个数
   let ticks = '';
@@ -104,12 +139,13 @@ export function gridVars(el, { x, y, U, H, step }) {
 export const hint = (text) => html`<p class="nx-hint bl">${text}</p>`;
 
 /** 底栏：左边几个页签（选中的上面一道粗线；预览器、生成器画好后是看哪一层，生成器开场是原理图、布局图），旁边小字按钮；
- *  右边缩放，或者一行说明（note），bare 时右边空着。extra 是一个字（act 为 extra）或者 [[act, 字, 开着没有], …]（第三项给了就是开关，开着的加粗） */
-export const canvasBar = ({ tabs, active, extra = '', zoom = '100%', disabled = false, tabAct = 'floor', note = '', label = '看哪一层', copyImage = false, bare = false }) => {
+ *  右边缩放，或者一行说明（note），bare 时右边空着。extra 是一个字（act 为 extra）或者 [[act, 字, 开着没有], …]（第三项给了就是开关，开着的加粗）；
+ *  reads 是接在后面的几个读数（生成器的，已经拼好的 HTML） */
+export const canvasBar = ({ tabs, active, extra = '', reads = '', zoom = '100%', disabled = false, tabAct = 'floor', note = '', label = '看哪一层', copyImage = false, bare = false }) => {
   const extras = Array.isArray(extra) ? extra : extra ? [['extra', extra]] : [];
   return html`<div class="nx-cbar${disabled ? ' off' : ''}"${disabled ? html` inert` : ''}>
 <div class="nx-ctabs" role="tablist" aria-label="${label}">${tabs.map(([v, t]) => html`<button type="button" role="tab" class="${v === active ? 'on' : ''}" aria-selected="${v === active ? 'true' : 'false'}" data-act="${tabAct}" data-v="${v}"><span class="bl">${t}</span></button>`)}</div>
-${extras.map(([act, t, on]) => html`<button class="nx-cextra${on ? ' on' : ''}" type="button" data-act="${act}"${on == null ? '' : html` aria-pressed="${on ? 'true' : 'false'}"`}><span class="bl">${t}</span></button>`)}
+${extras.map(([act, t, on]) => html`<button class="nx-cextra${on ? ' on' : ''}" type="button" data-act="${act}"${on == null ? '' : html` aria-pressed="${on ? 'true' : 'false'}"`}><span class="bl">${t}</span></button>`)}${reads}
 ${note ? html`<p class="nx-cnote bl">${note}</p>` : bare ? '' : html`<div class="nx-zoom"><button type="button" data-act="fit"><span class="bl">全图</span></button><button class="nx-zg" type="button" data-act="zoom-out" aria-label="缩小">${minus(11)}</button><span class="nx-zoom-v num bl">${zoom}</span><button class="nx-zg" type="button" data-act="zoom-in" aria-label="放大">${plus(11)}</button>${copyImage ? html`<button class="nx-cimg" type="button" data-act="copy-image"><span class="bl">复制图片</span></button>` : ''}<button type="button" data-act="big"><span class="bl">大图</span></button></div>`}
 </div>`;
 };

@@ -1,6 +1,6 @@
 // 从蓝图读出「料怎么流」的网络，交给 Rust 的 flow（rust/crates/flow）逐帧跑一遍，量每种成品一分钟真能出多少。
 // 只读蓝图本身，不看规划器的数据：检查的是玩家贴下去的那张。有不认得的东西就整张不量（unsupported），不硬算。
-// 现在不认：四向分流器、分馏塔、一条带里混两级、环带、集装机拆货。
+// 现在不认：设了优先口或过滤的四向分流器、分馏塔、一条带里混两级、环带、集装机拆货。
 import { fromStr } from '../vendor/codec/parser.js';
 import { RECIPES, factory, ITEMS } from '../gamedata.js';
 
@@ -25,11 +25,11 @@ const factoryOf = (id) => {
 };
 
 /**
- * 蓝图字符串 → { net, made, mixed }，或者 { unsupported: [原因…] }。made：图里工厂做得出来的物品；
+ * 蓝图字符串（或者还没编码的建筑表）→ { net, made, mixed }，或者 { unsupported: [原因…] }。made：图里工厂做得出来的物品；
  * mixed：出口上又有工厂做的、又有站里发来的，分不清产了多少的物品
  */
-export function flowNet(str) {
-  const B = fromStr(str.trim()).buildings;
+export function flowNet(bp) {
+  const B = typeof bp === 'string' ? fromStr(bp.trim()).buildings : bp;
   const byIndex = new Map(B.map((b) => [b.index, b]));
   const bad = new Set();
   const belts = B.filter((b) => BELT[b.itemId]);
@@ -72,9 +72,8 @@ export function flowNet(str) {
   const facs = [];
   const facAt = new Map();
   for (const b of B) {
-    if (isBelt(b) || TRIP[b.itemId] || STATION.has(b.itemId) || b.itemId === PILER || b.itemId === COATER) continue;
-    if (b.itemId === SPLITTER) bad.add(name(SPLITTER));
-    if (!b.recipeId || b.itemId === SPLITTER) continue;
+    if (isBelt(b) || TRIP[b.itemId] || STATION.has(b.itemId) || b.itemId === PILER || b.itemId === COATER || b.itemId === SPLITTER) continue;
+    if (!b.recipeId) continue;
     const r = RECIPES.get(b.recipeId);
     const f = factoryOf(b.itemId);
     if (!r || !f) {
@@ -138,15 +137,32 @@ export function flowNet(str) {
   const sprayLine = new Set(coats.map((c) => c.feed[0]));
   const lastTake = new Map();
   for (const a of arms) if (a.from.length === 2) lastTake.set(a.from[0], Math.max(lastTake.get(a.from[0]) ?? 0, a.from[1]));
-  // 一条带的料还会流到哪几条：并进别的带、过自动集装机
+  // 四向分流器：送进它的、从它出来的各是哪几条带，照口号排
+  const fans = new Map();
+  for (const b of B) {
+    if (b.itemId !== SPLITTER) continue;
+    if (b.filterId || b.parameters?.priority?.some(Boolean)) bad.add('四向分流器设了优先口或过滤');
+    fans.set(b.index, { from: [], to: [] });
+  }
+  lines.forEach((v, k) => {
+    const [h, t] = [v[0], v.at(-1)];
+    fans.get(t.outputObjIdx)?.from.push([t.outputToSlot, k]);
+    fans.get(h.inputObjIdx)?.to.push([h.inputFromSlot, k]);
+  });
+  for (const f of fans.values()) {
+    if (!f.from.length || !f.to.length) bad.add('四向分流器没接全');
+    for (const side of ['from', 'to']) f[side] = f[side].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  }
+  // 一条带的料还会流到哪几条：并进别的带、过自动集装机、过四向分流器
   const next = lines.map((v) => {
     const n = byIndex.get(v.at(-1).outputObjIdx);
-    if (isBelt(n)) return at.get(n.index)[0];
-    return n?.itemId === PILER ? lines.findIndex((w) => w[0].inputObjIdx === n.index) : -1;
+    if (isBelt(n)) return [at.get(n.index)[0]];
+    if (n?.itemId === SPLITTER) return fans.get(n.index).to;
+    return n?.itemId === PILER ? lines.flatMap((w, j) => (w[0].inputObjIdx === n.index ? [j] : [])) : [];
   });
   const flowsTo = (k) => {
-    const s = new Set();
-    for (let j = k; j >= 0 && !s.has(j); j = next[j]) s.add(j);
+    const s = new Set([k]);
+    for (const j of s) for (const i of next[j]) s.add(i); // 边走边加：Set 会接着走到新加的
     return s;
   };
   const fed = new Set(arms.filter((a) => a.to.length === 2).map((a) => a.to[0]));
@@ -164,7 +180,9 @@ export function flowNet(str) {
       else if (at !== 6 && !(box.max > 0)) bad.add('站里有一格上限是 0'); // 不会自动补货，玩家自己放多少不知道
       else heads.push({ k, item, station: true, stack: s.parameters.pilerCount ?? 0, need: 0 });
     } else if (s?.itemId === PILER) pilerOf(s.index).to = k;
-    else if (s && !isBelt(s)) bad.add(`带子从${name(s.itemId)}出来`);
+    else if (s && !isBelt(s)) {
+      if (s.itemId !== SPLITTER) bad.add(`带子从${name(s.itemId)}出来`); // 从分流器分出来的，料看送进它的那几条
+    }
     else if (!fed.has(k) && !v.some((b) => into.get(b.index)?.some((x) => at.get(x.index)[0] !== k))) {
       // 不接站的来料：谁也不往上放。物品看标签，没有标签就看取料的工厂用什么
       const tag = v.find((b) => b.parameters?.iconId)?.parameters;
@@ -177,8 +195,8 @@ export function flowNet(str) {
     else if (n?.itemId === PILER) {
       if (t.outputToSlot !== 1) bad.add('自动集装机拆货');
       pilerOf(n.index).from = k;
-    } else if (n) bad.add(`带子接到${name(n.itemId)}`);
-    else if (!sprayLine.has(k) && loaded.has(k) && (lastTake.get(k) ?? -1) < (v.length - 1) * CELL) {
+    } else if (n && n.itemId !== SPLITTER) bad.add(`带子接到${name(n.itemId)}`);
+    else if (!n && !sprayLine.has(k) && loaded.has(k) && (lastTake.get(k) ?? -1) < (v.length - 1) * CELL) {
       // 不接站的出货口：最后一个取料口后面还有带子，料从带尾走。中间料的带子有人取、带尾又没贴标签的，是死胡同
       tails.push({ k, to: [], shared: lastTake.has(k) && !t.parameters?.iconId });
     }
@@ -193,7 +211,7 @@ export function flowNet(str) {
     if (!t.pass) for (const h of heads) if (flowsTo(h.k).has(t.k)) mixed.add(h.item);
   }
   return {
-    net: { belts: lines.map((v) => [v.length * CELL, BELT[v[0].itemId]]), facs, arms, coats, pilers: [...pilers.values()], heads, tails },
+    net: { belts: lines.map((v) => [v.length * CELL, BELT[v[0].itemId]]), facs, arms, coats, pilers: [...pilers.values()], fans: [...fans.values()], heads, tails },
     made: new Set(facs.flatMap((f) => f.gives.map((x) => x[0]))), mixed,
   };
 }

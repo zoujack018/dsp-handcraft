@@ -5,12 +5,14 @@
 //   { kind: 'finish', cand, ctx }              一个候选的后处理 → finishOne 的结果（ctx.attachTry 拆开接站时可能是 { attachRetry: true }，见 finishOne）
 //   { kind: 'reroute', layout, ctx, other }    提前算的挑中时的第一次重走（planLineAsync 的 finishBatch）→ rerouteTail 的结果
 //   { kind: 'plan', calc, options }            整条产线单线程规划（基准、压力测试并行跑多条产线用）→ 去掉 graph 的 planLine 结果
+//   { kind: 'fold', str, … }                   一张平铺的图叠带、过全部的关（fold/line.js 的 foldLine）
 // 带 work: true 的（多线程驱动记工作量的账时，index.js 的 countedPool）回 { r: 上面的结果, w: 这份活干的（work.js 的 workSince） }
 //   { kind: 'engineStats' }                    这个线程搜索引擎的账（rust-engine.js 的 engineStats，量 Rust 版用）
 // 引擎开成 Rust 时（engine.js），search、cands、finish、reroute 交给 wasm（rust-engine.js），结果和 JS 的一样；跑不了的退回 JS
 import { carveGroup } from './carve.js';
 import { buildGraph } from './graph.js';
 import { searchRounds, evalCands, exactKey } from './place.js';
+import { foldLine } from './fold/line.js';
 import { finishOne, rerouteTail, planLine } from './index.js';
 import { snapWork, workSince } from './work.js';
 import { rustTask, rustFinish, rustFlow, skipRust, engineStats, engineMode } from './rust-engine.js';
@@ -63,6 +65,7 @@ function jsTask(task) {
     return out;
   }
   if (task.kind === 'flow') return rustFlow(task) ?? null; // 只有 Rust 一份：跑不了就不量
+  if (task.kind === 'fold') return foldLine(task);
   if (task.kind === 'engineStats') return engineStats();
   throw new Error(`未知任务 ${task.kind}`);
 }

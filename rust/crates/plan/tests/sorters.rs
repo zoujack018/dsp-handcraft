@@ -12,11 +12,12 @@
 //! - route() 标准答案（route/<线>/route/NNN.json）的布局重排一遍，要和它的 sorterList 一样
 use golden::fast::IndexMap;
 use golden::Value;
-use model::conv::{from_value, FromV, ToV};
+use model::conv::{from_value, Cx, FromV, ToV};
 use model::graph::Graph;
 use model::layout::{Channel, Pos, Segment, Side, Sides};
 use model::options::Opt;
 use model::{GroupIdx, RouteOutcome};
+use plan::ctx::SideLists;
 use plan::sorters::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -115,6 +116,14 @@ fn arg(v: &Value, i: usize) -> &Value {
     &v.get("in").and_then(|x| x.as_arr()).expect("in 是数组")[i]
 }
 
+/// JS 的 sideIo（第 3 个参数）按 L.pos 的下标抄成平表
+fn side_lists(l: &LayoutIn, v: &Value, cx: &Cx, here: &str) -> SideLists {
+    let map = IndexMap::<String, Sides>::from_v(v, cx)
+        .unwrap_or_else(|e| panic!("{here} 的 sideIo：{e}"));
+    SideLists::from_map(l.pos.keys(), &map)
+        .unwrap_or_else(|| panic!("{here}：sideIo 和 pos 的块对不上"))
+}
+
 /// 一个文件的结果
 #[derive(Default)]
 struct Tally {
@@ -152,8 +161,7 @@ fn run_file(path: &Path, s: &mut Scratch) -> Tally {
             "{here}：graph 那个参数应该没写"
         );
         let l = LayoutIn::from_v(arg(&v, 1), &cx).unwrap_or_else(|e| panic!("{here} 的 L：{e}"));
-        let sides = IndexMap::<String, Sides>::from_v(arg(&v, 2), &cx)
-            .unwrap_or_else(|e| panic!("{here} 的 sideIo：{e}"));
+        let sides = side_lists(&l, arg(&v, 2), &cx, &here);
         let o =
             SorterOpts::from_v(arg(&v, 3), &cx).unwrap_or_else(|e| panic!("{here} 的选项：{e}"));
         let input = SorterInput {
@@ -336,7 +344,7 @@ fn js_cache_on_off_same() {
 struct Call {
     case: String,
     l: LayoutIn,
-    sides: IndexMap<String, Sides>,
+    sides: SideLists,
     o: SorterOpts,
 }
 
@@ -355,11 +363,11 @@ fn all_calls() -> (BTreeMap<String, Graph>, Vec<Call>) {
         let cx = graph.cx();
         for v in lines(f) {
             let here = format!("{} 第 {} 行", f.display(), calls.len());
+            let l = LayoutIn::from_v(arg(&v, 1), &cx).unwrap_or_else(|e| panic!("{here}：{e}"));
             calls.push(Call {
                 case: case.clone(),
-                l: LayoutIn::from_v(arg(&v, 1), &cx).unwrap_or_else(|e| panic!("{here}：{e}")),
-                sides: IndexMap::<String, Sides>::from_v(arg(&v, 2), &cx)
-                    .unwrap_or_else(|e| panic!("{here}：{e}")),
+                sides: side_lists(&l, arg(&v, 2), &cx, &here),
+                l,
                 o: SorterOpts::from_v(arg(&v, 3), &cx).unwrap_or_else(|e| panic!("{here}：{e}")),
             });
         }
@@ -521,7 +529,8 @@ fn route_golden_sorter_list() {
                 &mut s,
                 &graph,
                 &SorterInput::from_layout(&layout),
-                &layout.sides,
+                &SideLists::from_map(layout.pos.keys(), &layout.sides)
+                    .expect("sides 和 pos 对得上"),
                 &o,
             )
             .unwrap_or_else(|e| panic!("{}：{e}", f.display()));

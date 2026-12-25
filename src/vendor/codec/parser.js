@@ -68,8 +68,8 @@ function writeArea(w, a) {
 
 const isBeltId = (id) => id > 2000 && id < 2010;
 const isSorterId = (id) => id > 2010 && id < 2020;
-// 坐标、朝向读出来留 4 位小数（float32 的尾数噪声去掉）
-const fix4 = (x) => +x?.toFixed(4) || 0;
+// 坐标、朝向读出来留 4 位小数（float32 的尾数噪声去掉）。大多是整数，整数原样就是（-0 记成 0），不用写成字再读回来
+const fix4 = (x) => (Number.isInteger(x) ? x || 0 : +x?.toFixed(4) || 0);
 
 /** 两头之间的那几项（新老格式一样） */
 function readLinks(r, b) {
@@ -277,9 +277,10 @@ export function fromStr(str, { raw = false } = {}) {
   const p2 = str.length - 33;
   if (str[p2] !== '"') throw Error('Checksum not found');
   if (checksum(str.substring(0, p2)) !== str.substring(p2 + 1)) throw Error('Checksum mismatch');
-  const decoded = pako.ungzip(bytesOf(atob(str.substring(p1 + 1, p2))));
-  return readData(header, decoded, raw);
+  return readData(header, unzip(str, p1, p2), raw);
 }
+/** 压缩的那一段（p1、p2 是两头引号的位置）解开来的字节 */
+const unzip = (str, p1, p2) => pako.ungzip(bytesOf(atob(str.substring(p1 + 1, p2))));
 
 /** 解压后的整段建筑数据读成蓝图 */
 function readData(header, decoded, raw) {
@@ -344,11 +345,15 @@ function dataOf(bp, size, write, paramsOf) {
 
 /** 同 fromStr(toStr(bp))，建筑数据照样写成字节再读回来（坐标的取舍一样），只省掉压缩、校验码这一来一回。头照原样 */
 export const reread = (bp) => readData(bp.header, dataOf(bp, (b) => contentSize(b), writeBuilding, getParamParser), false);
-/** 字符串解开来的建筑数据和 bp 写成的字节是不是一样 */
+/** 字符串（校验码也对）解开来的建筑数据和 bp 写成的字节是不是一样 */
 export function holds(str, bp) {
-  const a = fromStr(str, { raw: true }).raw;
+  const p2 = str.length - 33;
+  if (checksum(str.substring(0, p2)) !== str.substring(p2 + 1)) return false;
+  const a = unzip(str, str.indexOf('"', START.length), p2);
   const b = dataOf(bp, (x) => contentSize(x), writeBuilding, getParamParser);
-  return a.length === b.length && a.every((v, i) => v === b[i]);
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 export const toStr = (bp) => encode(bp, (b) => contentSize(b), writeBuilding, getParamParser);

@@ -14,7 +14,12 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 flow = { path = "../flow" }
+fold = { path = "../fold" }
 golden = { path = "../golden" }
 model = { path = "../model" }
 plan = { path = "../plan" }
 indexmap.workspace = true
+
+[lints.rust]
+# 只在录画像的构建里开（tools/rust/build-pgo.mjs）
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(pgo_gen)"] }

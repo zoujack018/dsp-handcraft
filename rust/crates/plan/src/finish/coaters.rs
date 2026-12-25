@@ -2,13 +2,14 @@
 //! 再从站的空口（或者图的左右边缘）铺增产剂带，在取料格头顶一层横穿过去。
 use super::addons::{from_outside, straight, AddonOpts, Env};
 use super::cells::{k2, k3, HashMap, HashSet};
-use super::lat::LatProbe;
+use super::lat::{ball_meets, solid_of, solids_meet, LatProbe, Solid};
 use super::path::{
     dir_index, obstacles, port_stub, with_finder, Ask, Grid, Heur, Obstacles, Route, Tidy, TURN,
 };
 use super::pilers::{reserve_power, MAX_Z};
 use super::stations::{body_cells, station_slots};
-use crate::shared::port_rays;
+use crate::power::Ew;
+use crate::shared::{port_rays, zone_ew};
 use data::rules::coater::coater_yaw;
 use data::rules::piler::PILER_OVER;
 use data::rules::station::STATION_PORTS;
@@ -36,6 +37,16 @@ const HOP_SLACK: f64 = 1.6;
 const EDGE_OPTIONS: usize = 40;
 const EDGE_KEEP: usize = 6;
 const EDGE_SOURCES: usize = 8;
+/// 不接站、用分流器分路时：一回最多试几个能放分流器的位置（一格两侧算两个）
+const FAN_SPOTS: usize = 12;
+/// 四向分流器、喷涂机
+const FAN: ItemId = ItemId(2020);
+const COATER: ItemId = ItemId(2313);
+/// 分流器碰得着的带子的层（game-rules 第 66 条：第 0~1.5 层，第 2 层起从头顶过都不碰）
+const FAN_Z: [f64; 4] = [0.0, 0.5, 1.0, 1.5];
+/// 分流器那一格和四邻：赤道上十字伸到的格（game-rules 第 66 条）。之后的供电、重走线、伸口都让开
+pub(super) const FAN_REACH: [[f64; 2]; 5] =
+    [[0.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]];
 
 type Dir = [f64; 2];
 
@@ -195,7 +206,9 @@ fn align(wants: &mut [Want], blocked: impl Fn(f64, f64) -> bool) {
     }
 }
 
-/// 喷涂机和增产剂带。直接改 l，说明写进 notes
+/// 喷涂机和增产剂带。直接改 l，说明写进 notes。
+/// 不接站又开了 ctx.sprayFan：照旧铺一遍，开了不止一个口（或有喷涂机接不上）时，再试每个口进来先过一台四向分流器、
+/// 别的从分流器上分出去（game-rules 第 96 条）；接不上的更少、或一样少但口更少，才用分流器那一版
 pub(super) fn spray(
     graph: &Graph,
     l: &mut Layout,
@@ -204,6 +217,81 @@ pub(super) fn spray(
     eff: &SprayLevel,
     notes: &mut Vec<String>,
 ) {
+    let e = match o.power_options.ew {
+        Some(Ew::Cross { .. }) => None, // 跨线图的一块每行格宽不同，不分路
+        Some(Ew::Num(v)) => Some(v),
+        None => Some(1.0),
+    };
+    let Some(e) = e.filter(|_| o.fan && l.stations.is_empty()) else {
+        spray_once(graph, l, env, o, eff, notes, Pass::Js);
+        return;
+    };
+    let e = e.min(zone_ew(graph, &l.pos).unwrap_or(1.0));
+    let (was, used) = (l.clone(), env.used.clone());
+    let mut plain = Vec::new();
+    // 第一条带就把喷涂机全串上了：一个口就够，不分路
+    if spray_once(graph, l, env, o, eff, &mut plain, Pass::One) == 0 {
+        notes.extend(plain);
+        return;
+    }
+    let inlets = |l: &Layout| {
+        l.pro_lines
+            .iter()
+            .flatten()
+            .filter(|p| p.edge.is_some())
+            .count()
+    };
+    *l = was.clone();
+    env.used.clone_from(&used);
+    let mut more = Vec::new();
+    let geo = FanGeo::new(e);
+    let got = (
+        spray_once(graph, l, env, o, eff, &mut more, Pass::Fan(geo)),
+        inlets(l),
+    );
+    // 全喷上、只开一个口：照旧铺至少要两个口或有接不上的，不用再铺出来比
+    if got != (0, 1) {
+        let fanned = std::mem::replace(l, was);
+        let kept = std::mem::replace(&mut env.used, used);
+        plain.clear();
+        let left = spray_once(graph, l, env, o, eff, &mut plain, Pass::All);
+        if got >= (left, inlets(l)) {
+            notes.extend(plain);
+            return;
+        }
+        *l = fanned;
+        env.used = kept;
+    }
+    notes.extend(more);
+}
+
+/// 一遍怎么铺。除了 Js 那种，头顶已经有增产剂带的位置都不骑喷涂机（JS 照骑，出来的图撞）
+enum Pass {
+    /// 照 JS
+    Js,
+    /// 不接站：只铺第一条带，看它串不串得完
+    One,
+    /// 不接站：照旧铺，不分路
+    All,
+    /// 不接站：用四向分流器分路
+    Fan(FanGeo),
+}
+
+/// 铺一遍，返回几台喷涂机接不上增产剂带（没地方骑的不算）
+fn spray_once(
+    graph: &Graph,
+    l: &mut Layout,
+    env: &mut Env,
+    o: &AddonOpts,
+    eff: &SprayLevel,
+    notes: &mut Vec<String>,
+    pass: Pass,
+) -> usize {
+    let (strict, once) = (!matches!(pass, Pass::Js), matches!(pass, Pass::One));
+    let fan = match pass {
+        Pass::Fan(f) => Some(f),
+        _ => None,
+    };
     let mut obs = obstacles(graph, l);
     // 接站时替增产剂带挡着的保护区、留的站口在这里放开；真有带子的格照旧是障碍
     let mut guard: Vec<Cell> = Vec::new();
@@ -247,6 +335,28 @@ pub(super) fn spray(
         }
     }
     let g = Grid::new(&obs, l.width as i32, l.height as i32, MAX_Z);
+    // 分流器要让开的：工厂（制造台的建造盒伸出占地，斜对角也碰得着）、集装机、预留的供电设施
+    let mut stands: Vec<(Solid, f64, f64)> = Vec::new();
+    if fan.is_some() {
+        for q in l.pos.values() {
+            let t = solid_of(ItemId(graph.group(q.g).factory_id), 0.0, 0.0);
+            let y = l.row_cy[q.row as usize];
+            stands.extend(
+                t.iter()
+                    .flat_map(|t| q.centers.iter().map(|&x| (t.clone(), x, y))),
+            );
+        }
+        for p in &env.pilers {
+            let yaw = coater_yaw(-p.dx, -p.dy); // 朝流向（同 coater_yaw：取料格在身后）
+            stands.extend(solid_of(ItemId(2040), 0.0, yaw).map(|t| (t, p.x, p.y)));
+        }
+        if let Some(r) = &l.power_reserve {
+            let item = ItemId(r.item_id.unwrap_or(0));
+            for n in &r.nodes {
+                stands.extend(solid_of(item, 0.0, 0.0).map(|t| (t, n.x, n.y)));
+            }
+        }
+    }
     let mut p = Pave {
         l,
         used: &mut env.used,
@@ -264,6 +374,11 @@ pub(super) fn spray(
         held: Vec::new(),
         heur: None,
         tidy: o.tidy,
+        fan,
+        fans: Vec::new(),
+        stands,
+        strict,
+        once,
     };
     let served = if stationed {
         p.from_stations(o.plan, !o.inside)
@@ -301,6 +416,7 @@ pub(super) fn spray(
             list(&unserved)
         ));
     }
+    unserved.len()
 }
 
 /// 每条要喷的带挑出能骑喷涂机的位置：压着的 3 格没有分拣器横穿、头顶没有高架，取料格头顶一层至少从一侧进得来
@@ -350,6 +466,9 @@ fn find_wants(
         probe
             .as_ref()
             .is_some_and(|p| p.hits(ItemId(2313), c[0], c[1], c[2], yaw))
+            // 集装机先放：喷涂机让开它
+            || !env.pilers.is_empty()
+                && solid_of(ItemId(2313), c[2], yaw).is_some_and(|b| env.meets_piler(&b, c[0], c[1]))
     };
     let head_blocked = |c: &Cell| {
         let at = env.levels.get(&k2(c[0], c[1]));
@@ -617,6 +736,16 @@ struct Pave<'a> {
     /// 开工前的障碍算出来的下限（先定串法才用）
     heur: Option<Heur>,
     tidy: Tidy,
+    /// 不接站时用分流器分路（ctx.sprayFan）；None 是照旧每条另开口
+    fan: Option<FanGeo>,
+    /// 已放的分流器（地面那一格）
+    fans: Vec<Cell>,
+    /// 分流器要让开的别的建筑：工厂、集装机、预留的供电设施（建造盒、位置）
+    stands: Vec<(Solid, f64, f64)>,
+    /// 头顶已经有增产剂带的位置不骑
+    strict: bool,
+    /// 从边缘只铺一条
+    once: bool,
 }
 
 impl Pave<'_> {
@@ -665,8 +794,17 @@ impl Pave<'_> {
     /// 喷涂机骑在这里多付多少（plan.rs 的单位）：每高一层；原料的再加离最近的站身每远一格，口外第二格最近，不付
     fn fee(&self, x: f64, y: f64, z: f64, raw: bool) -> i32 {
         let far = |s: &Station| ((s.x - x).abs() - 3.0).max(0.0) + ((s.y - y).abs() - 3.0).max(0.0);
-        let d = self.l.stations.iter().map(far).fold(f64::INFINITY, f64::min);
-        let d = if raw && d.is_finite() { (d - 2.0).max(0.0) } else { 0.0 };
+        let d = self
+            .l
+            .stations
+            .iter()
+            .map(far)
+            .fold(f64::INFINITY, f64::min);
+        let d = if raw && d.is_finite() {
+            (d - 2.0).max(0.0)
+        } else {
+            0.0
+        };
         ((self.tidy.near * d + self.tidy.tall * z) * 25.0).round() as i32
     }
     /// 开工前的障碍都绕开，从 a 到 b 至少铺多长（plan.rs 的单位）；走不到是 None
@@ -685,7 +823,7 @@ impl Pave<'_> {
             end_dir: dir_index(end[0], end[1]),
             ignore: &[],
             cut,
-            pre: false,
+            also: &[],
             budget: usize::MAX, // 一张图只有几台喷涂机，走得到的都找得到
             climb: self.tidy.climb,
             turn: self.tidy.turn.max(TURN),
@@ -731,6 +869,7 @@ impl Pave<'_> {
             rate: done.iter().fold(0.0, |a, &w| a + self.wants[w].rate),
             edge,
             cells,
+            fan: None,
         });
     }
 
@@ -1188,9 +1327,11 @@ impl Pave<'_> {
             len: lines
                 .iter()
                 .map(|q| toll(&q.cells, &self.tidy))
-                .chain(self.coaters.iter().map(|c| {
-                    self.fee(c.x, c.y, c.z, from_outside(self.l, c.chain as usize))
-                }))
+                .chain(
+                    self.coaters
+                        .iter()
+                        .map(|c| self.fee(c.x, c.y, c.z, from_outside(self.l, c.chain as usize))),
+                )
                 .sum(),
             lines,
             coaters: std::mem::take(&mut self.coaters),
@@ -1272,11 +1413,50 @@ impl Pave<'_> {
     fn from_edges(&mut self) -> HashSet<usize> {
         let mut todo: Vec<usize> = (0..self.wants.len()).collect();
         let (w, h) = (self.g.w, self.g.h);
+        // 每条带从哪条带上的分流器分出来（None 是从边缘进来的）
+        let mut parent: Vec<Option<usize>> = Vec::new();
+        if self.fan.is_some() {
+            // 分路要试很多条，用看得见障碍的估价：路一样长，少翻大半格子。照旧铺的那两遍不用（一样长的路会换走法）
+            self.heur = Some(Heur::new(&self.g, &[], self.tidy.climb));
+        }
         while !todo.is_empty() {
             let all: Vec<&Seat> = todo.iter().flat_map(|&q| &self.wants[q].seats).collect();
             let n = all.len().max(1) as f64;
             let cx = all.iter().fold(0.0, |a, s| a + s.ix) / n;
             let cy = all.iter().fold(0.0, |a, s| a + s.iy) / n;
+            // 已经有一条进来了：先试从已铺的带上用分流器分出去，都不成再另开口
+            if self.fan.is_some() && !self.lines.is_empty() {
+                let mut best: Option<(Spot, Thread)> = None;
+                // 一个口进来的总量不超过一条带运得了的：满了的那几条不占名额
+                let room = |s: &Spot| self.cap - self.lines[root_of(&parent, s.line)].rate;
+                let fits = |s: &Spot| {
+                    let room = room(s) + 1e-6;
+                    todo.iter().any(|&w| self.wants[w].rate <= room)
+                };
+                let sp = self.spots(&todo, cx, cy).into_iter().filter(fits);
+                let sp: Vec<(f64, Spot)> = sp.map(|s| (room(&s), s)).take(FAN_SPOTS).collect();
+                for (room, s) in sp {
+                    let got = self.try_fan(&todo, &s, best.as_ref().map(|b| &b.1), room);
+                    self.revert();
+                    let Some(got) = got.filter(|g| !g.done.is_empty()) else {
+                        continue;
+                    };
+                    let better = best.as_ref().is_none_or(|(_, b)| {
+                        (got.done.len(), b.cells.len()) > (b.done.len(), got.cells.len())
+                    });
+                    if better {
+                        let whole = got.done.len() == todo.len();
+                        best = Some((s, got));
+                        if whole {
+                            break;
+                        }
+                    }
+                }
+                if let Some((s, t)) = best {
+                    self.lay_fan(&s, t, &mut todo, &mut parent);
+                    continue;
+                }
+            }
             let mut sources: Vec<(f64, Cell, Dir)> = Vec::new();
             for (x, nx) in [(0.0, 1.0), ((w - 1) as f64, -1.0)] {
                 for y in (0..h).map(f64::from) {
@@ -1293,10 +1473,18 @@ impl Pave<'_> {
                 }
             }
             sources.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if self.fan.is_some() {
+                // 分路时每个口进来先在地面走两格：口、分流器那格、出分流器第一格（这一格可以原地升上去），以后从分流器两侧分出去
+                sources.retain(|&(_, e, d)| self.lead_room(e, d, &todo));
+            }
             sources.truncate(EDGE_SOURCES);
             let mut best: Option<Thread> = None;
             for &(_, start, dir) in &sources {
-                let got = self.thread(&todo, start, dir, best.as_ref());
+                let got = if self.fan.is_some() {
+                    self.lead(&todo, start, dir, best.as_ref())
+                } else {
+                    self.thread(&todo, start, dir, best.as_ref(), self.cap)
+                };
                 self.revert();
                 let Some(got) = got.filter(|g| !g.done.is_empty()) else {
                     continue;
@@ -1324,6 +1512,7 @@ impl Pave<'_> {
             let ws: Vec<usize> = done.iter().map(|d| d.0).collect();
             let start = cells[0];
             self.add_line(cells, &ws, None);
+            parent.push(None);
             self.l.ports.push(Port {
                 kind: Io::In,
                 item_id: ItemKey(self.item.0),
@@ -1339,10 +1528,222 @@ impl Pave<'_> {
                 spray: Some(true),
             });
             todo.retain(|w| !ws.contains(w));
+            if self.once {
+                break;
+            }
         }
         (0..self.wants.len())
             .filter(|w| !todo.contains(w))
             .collect()
+    }
+    /// 喷涂机骑在 s 上碰不碰已放的分流器
+    fn seat_clear(&self, s: &Seat) -> bool {
+        let Some(f) = self.fan.as_ref().filter(|_| !self.fans.is_empty()) else {
+            return true;
+        };
+        let t = coater_solid(s.x, s.y, s.z, s.ix, s.iy);
+        self.fans.iter().all(|&c| !f.meets(c, &t, s.x, s.y))
+    }
+    /// 骑在 s 上，头顶那一层有没有已经铺了的带子（held 是还没接到的取料格，占着但没有带子）
+    fn open_top(&self, s: &Seat, held: &HashSet<i64>) -> bool {
+        let c = s.head()[0];
+        !self.strict || !self.has(c) || held.contains(&k3(c[0], c[1], c[2]))
+    }
+    /// 口在 e、往 d 进来：分流器那格 e+d 和出去那格 e+2d 都在地面空着，放得下分流器（fan_room），离已有的分流器至少 3 格
+    fn lead_room(&self, e: Cell, d: Dir, todo: &[usize]) -> bool {
+        let Some(f) = &self.fan else {
+            return false;
+        };
+        let c = [e[0] + d[0], e[1] + d[1], 0.0];
+        let q = [c[0] + d[0], c[1] + d[1], 0.0];
+        let gap = |g: &Cell| (g[0] - c[0]).abs() + (g[1] - c[1]).abs();
+        !self.has(q)
+            && !self.fans.iter().any(|g| gap(g) < 3.0)
+            && self.fan_room(f, c, e, q, None, todo)
+    }
+    /// 从口 e 进来、先在地面走 e → e+d（以后放分流器）→ e+2d，再串喷涂机（只改网格，调用的人撤）。
+    /// 分流器碰得着的格先挡上（这三格的地面和出去那格头顶除外），留给以后分出去的那几路
+    fn lead(&mut self, todo: &[usize], e: Cell, d: Dir, best: Option<&Thread>) -> Option<Thread> {
+        let hit = self.fan.as_ref().expect("分路").hit.clone();
+        let c = [e[0] + d[0], e[1] + d[1], 0.0];
+        let q = [c[0] + d[0], c[1] + d[1], 0.0];
+        let up = [q[0], q[1], 1.0];
+        for h in &hit {
+            for z in [0.0, 1.0] {
+                let k = [c[0] + h[0], c[1] + h[1], z];
+                if k != q && k != up && !self.has(k) {
+                    self.try_set(k, true);
+                }
+            }
+        }
+        let mut t = self.thread(todo, q, d, best, self.cap)?;
+        t.cells.splice(0..0, [e, c]);
+        Some(t)
+    }
+    /// 能放分流器的格（离还没接的那几台近的在前）：在已铺的增产剂带上、地面、前后两节也在地面直着进出，
+    /// 进来那一节前面不在挨着它那格原地降下来（实测没试过；出去那一格原地升上去试过，game-rules 第 96 条），
+    /// 离已有的分流器至少 3 格（实测隔 3 格能放）
+    fn spots(&self, todo: &[usize], cx: f64, cy: f64) -> Vec<Spot> {
+        let Some(f) = &self.fan else {
+            return Vec::new();
+        };
+        let same = |a: Cell, b: Cell| a[0] == b[0] && a[1] == b[1];
+        let next = |a: Cell, b: Cell| (a[0] - b[0]).abs() + (a[1] - b[1]).abs() == 1.0;
+        let mut out: Vec<(f64, Spot)> = Vec::new();
+        for (li, pl) in self.lines.iter().enumerate() {
+            let t = &pl.cells;
+            for i in 1..t.len().saturating_sub(1) {
+                let (c, p, q) = (t[i], t[i - 1], t[i + 1]);
+                if c[2] != 0.0 || p[2] != 0.0 || q[2] != 0.0 || !next(p, c) || !next(q, c) {
+                    continue;
+                }
+                if i >= 2 && same(t[i - 2], p) {
+                    continue;
+                }
+                let gap = |g: &Cell| (g[0] - c[0]).abs() + (g[1] - c[1]).abs();
+                let lift = t.get(i + 2).filter(|r| same(**r, q)).copied();
+                if self.fans.iter().any(|g| gap(g) < 3.0) || !self.fan_room(f, c, p, q, lift, todo)
+                {
+                    continue;
+                }
+                let dist = (c[0] - cx).abs() + (c[1] - cy).abs();
+                for d in [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]] {
+                    let n = [c[0] + d[0], c[1] + d[1], 0.0];
+                    if !same(n, p) && !same(n, q) {
+                        out.push((dist, Spot { line: li, c, n, d }));
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out.into_iter().map(|x| x.1).collect()
+    }
+    /// 分流器放在 c（这条带从 p 进、往 q 出）：碰得着的格里没有别的带子（第 0~1.5 层），本格和四邻不压工厂、分拣器、
+    /// 口外那行、喷涂机、集装机，建造盒不碰已有的喷涂机、集装机、预留的供电；还没接的每一台都还剩能骑的位置
+    fn fan_room(
+        &self,
+        f: &FanGeo,
+        c: Cell,
+        p: Cell,
+        q: Cell,
+        lift: Option<Cell>,
+        todo: &[usize],
+    ) -> bool {
+        for [dx, dy] in &f.hit {
+            let (x, y) = (c[0] + dx, c[1] + dy);
+            let k = [x, y, 0.0];
+            if !self.inside(k) {
+                return false;
+            }
+            let ground = self.at(k).is_some_and(|i| self.g.ground[i]);
+            if dx.abs() + dy.abs() <= 1.0
+                && (self.solid(k) || ground || self.used.contains(&k2(x, y)))
+            {
+                return false;
+            }
+            for z in FAN_Z {
+                let cell = [x, y, z];
+                // 进出那两节和这条带在出去那一格原地升上去的那节（lift），离分流器 3 节以内，不算撞（game-rules 第 66 条）
+                let own = (z == 0.0 && (cell == c || cell == p || cell == q)) || Some(cell) == lift;
+                if !own && self.has(cell) {
+                    return false;
+                }
+            }
+        }
+        for co in &self.coaters {
+            let t = coater_solid(co.x, co.y, co.z, co.ix, co.iy);
+            if f.meets(c, &t, co.x, co.y) {
+                return false;
+            }
+        }
+        if self.stands.iter().any(|(t, x, y)| f.meets(c, t, *x, *y)) {
+            return false;
+        }
+        let near = |s: &Seat| {
+            s.z + 1.0 <= 1.5
+                && f.hit
+                    .iter()
+                    .any(|h| s.ix == c[0] + h[0] && s.iy == c[1] + h[1])
+        };
+        todo.iter().all(|&w| {
+            self.wants[w].seats.iter().any(|s| {
+                let t = coater_solid(s.x, s.y, s.z, s.ix, s.iy);
+                !near(s) && !f.meets(c, &t, s.x, s.y)
+            })
+        })
+    }
+    /// 从分流器 s 分出去串一回（只改网格，调用的人撤）：分流器碰得着的格先挡上（分出去那一格的地面和头顶除外，
+    /// 那一格可以原地升上去，game-rules 第 96 条）
+    fn try_fan(
+        &mut self,
+        todo: &[usize],
+        s: &Spot,
+        best: Option<&Thread>,
+        room: f64,
+    ) -> Option<Thread> {
+        let hit = self.fan.as_ref().expect("分路").hit.clone();
+        for h in &hit {
+            for z in [0.0, 1.0] {
+                let c = [s.c[0] + h[0], s.c[1] + h[1], z];
+                if c[..2] != s.n[..2] && !self.has(c) {
+                    self.try_set(c, true);
+                }
+            }
+        }
+        self.fans.push(s.c);
+        let got = self.thread(todo, s.n, s.d, best, room);
+        self.fans.pop();
+        got
+    }
+    /// 真放分流器 s、铺分出去的那一路 t：碰得着的格以后都不许走；上游几条带一直到进来那个口，运的都加上这一路的
+    fn lay_fan(
+        &mut self,
+        s: &Spot,
+        t: Thread,
+        todo: &mut Vec<usize>,
+        parent: &mut Vec<Option<usize>>,
+    ) {
+        let Thread { cells, done } = t;
+        for (w, seat) in &done {
+            self.seat(*w, seat);
+        }
+        for &c in &cells {
+            self.put(c);
+        }
+        let hit = self.fan.as_ref().expect("分路").hit.clone();
+        for h in &hit {
+            for z in [0.0, 1.0] {
+                if let Some(i) = self.at([s.c[0] + h[0], s.c[1] + h[1], z]) {
+                    self.g.belts[i] = true;
+                }
+            }
+        }
+        self.fans.push(s.c);
+        let ws: Vec<usize> = done.iter().map(|d| d.0).collect();
+        let rate = ws.iter().fold(0.0, |a, &w| a + self.wants[w].rate);
+        self.add_line(cells, &ws, None);
+        // 分流器那一格拆成进、出两节，分出去的那一路多一节吸在口上
+        self.l.belts += 2.0;
+        let line = self.lines.last_mut().expect("刚加的");
+        line.edge = None;
+        line.fan = Some([s.c[0], s.c[1]]);
+        parent.push(Some(s.line));
+        let mut i = s.line;
+        loop {
+            self.lines[i].rate += rate;
+            match parent[i] {
+                Some(p) => i = p,
+                None => break,
+            }
+        }
+        let head = self.lines[i].cells[0];
+        let port = self.l.ports.iter_mut().find(|p| {
+            p.spray == Some(true) && p.station.is_none() && p.x == head[0] && p.y == head[1]
+        });
+        if let Some(p) = port {
+            p.rate += rate;
+        }
+        todo.retain(|w| !ws.contains(w));
     }
     /// 从一个源头把喷涂机一台台串下去。串不过已有最好那条的 None
     fn thread(
@@ -1351,8 +1752,12 @@ impl Pave<'_> {
         start: Cell,
         dir: Dir,
         best: Option<&Thread>,
+        room: f64,
     ) -> Option<Thread> {
         self.try_set(start, true);
+        // 这条带还运得了多少：再串就超的那台不串，留给下一条。一台自己就超一条带的，单独给它一条
+        let mut room = room;
+        let whole = room >= self.cap;
         // 还没接到的取料格先当障碍；上一条线铺过的不算本次的预留格
         let mut held: HashSet<i64> = HashSet::default();
         let key = |c: Cell| k3(c[0], c[1], c[2]);
@@ -1387,16 +1792,35 @@ impl Pave<'_> {
             };
             todo.sort_by(|a, b| dist(a).total_cmp(&dist(b)));
             let w = todo.remove(0);
+            let rate = self.wants[w].rate;
+            if rate > room + 1e-6 && !(whole && t.done.is_empty()) {
+                continue;
+            }
+            room -= rate;
+            let fits = |q: &usize| self.wants[*q].rate <= room + 1e-6;
+            let next: Vec<usize> = todo.iter().copied().filter(fits).collect();
             // 先横穿；横穿不过去时从空的那一侧进来、在取料格上终止
             let got = self
-                .step(&todo, w, cur, dir, true, &held)
-                .or_else(|| self.step(&todo, w, cur, dir, false, &held));
-            let Some(got) = got else { continue };
+                .step(&next, w, cur, dir, true, &held)
+                .or_else(|| self.step(&next, w, cur, dir, false, &held));
+            let Some(got) = got else {
+                room += rate;
+                continue;
+            };
             for &c in got.cells.iter().chain(&got.seat.head()) {
                 held.remove(&key(c));
             }
             for &c in &got.cells {
                 self.try_set(c, true);
+            }
+            // 从分流器出来那一格头顶留着只给它原地升上去：没这么走的话，走开以后不许再绕回来（第 1 层碰分流器）
+            if self.fan.is_some() && t.done.is_empty() {
+                let up = [start[0], start[1], 1.0];
+                match got.cells.iter().position(|&c| c == up) {
+                    Some(0) => {}
+                    Some(_) => return None,
+                    None => self.try_set(up, true),
+                }
             }
             t.cells.extend(&got.cells);
             dir = got.dir;
@@ -1405,16 +1829,20 @@ impl Pave<'_> {
             // 顺路：现在停在别的要喷的带的取料格上（方向横穿），再往前走一格就把那台也喂上
             while !dead {
                 let cur = *t.cells.last().expect("有格");
-                let on = |s: &Seat| s.intake() == cur && s.crosses(dir);
+                let fits =
+                    |s: &Seat| s.intake() == cur && self.seat_clear(s) && self.open_top(s, &held);
+                let on = |s: &Seat| s.crosses(dir) && fits(s);
+                let light = |q: usize| next.contains(&q) && self.wants[q].rate <= room + 1e-6;
                 let Some(i) = todo
                     .iter()
-                    .position(|&q| self.wants[q].seats.iter().any(on))
+                    .position(|&q| light(q) && self.wants[q].seats.iter().any(on))
                 else {
                     break;
                 };
                 let q = todo.remove(i);
+                room -= self.wants[q].rate;
                 let seats = &self.wants[q].seats;
-                let seat = seats.iter().find(|s| s.intake() == cur);
+                let seat = seats.iter().find(|s| fits(s));
                 let seat = seat.expect("刚找到").clone();
                 for c in seat.head() {
                     held.remove(&key(c));
@@ -1449,7 +1877,7 @@ impl Pave<'_> {
         let is_held = |c: Cell| held.contains(&k3(c[0], c[1], c[2]));
         for i in 0..self.wants[w].seats.len() {
             let s = self.wants[w].seats[i].clone();
-            if !is_held(s.intake()) {
+            if !is_held(s.intake()) || !self.seat_clear(&s) || !self.open_top(&s, held) {
                 continue;
             }
             let head: Vec<Cell> = s.head().into_iter().filter(|&c| !self.has(c)).collect();
@@ -1509,4 +1937,62 @@ impl Pave<'_> {
 struct Thread {
     cells: Vec<Cell>,
     done: Vec<(usize, Seat)>,
+}
+
+/// 不接站时给增产剂带分路的四向分流器（game-rules 第 66、96 条）：建造盒、碰得着的格
+struct FanGeo {
+    solid: Solid,
+    /// 东西向压窄到赤道的几倍（按纬度区排的图；竖排时布局的 y 是东西向，两个方向都按压窄了算）
+    e: f64,
+    /// 分流器往东、往北偏这么多的格里，第 0~1.5 层的带子会碰到它
+    hit: Vec<[f64; 2]>,
+}
+
+impl FanGeo {
+    fn new(e: f64) -> FanGeo {
+        let solid = solid_of(FAN, 0.0, 0.0).expect("分流器有建造盒");
+        let mut hit = Vec::new();
+        for dx in -3..=3 {
+            for dy in -3..=3 {
+                let (dx, dy) = (f64::from(dx), f64::from(dy));
+                let near = FAN_Z.iter().any(|&z| {
+                    ball_meets(&solid, dx * e, dy, z) || ball_meets(&solid, dx, dy * e, z)
+                });
+                if near {
+                    hit.push([dx, dy]);
+                }
+            }
+        }
+        FanGeo { solid, e, hit }
+    }
+    /// 别的建筑 t（在 x、y）的建造盒碰不碰 f 那一格的分流器
+    fn meets(&self, f: Cell, t: &Solid, x: f64, y: f64) -> bool {
+        let (dx, dy) = (x - f[0], y - f[1]);
+        if dx.abs() > 8.0 || dy.abs() > 8.0 {
+            return false;
+        }
+        solids_meet(&self.solid, t, dx * self.e, dy) || solids_meet(&self.solid, t, dx, dy * self.e)
+    }
+}
+
+/// 喷涂机骑在 (x, y) 第 z 层、取料格在 (ix, iy) 时的建造盒
+fn coater_solid(x: f64, y: f64, z: f64, ix: f64, iy: f64) -> Solid {
+    solid_of(COATER, z, coater_yaw(ix - x, iy - y)).expect("喷涂机有建造盒")
+}
+
+/// 能放分流器的一格：第 line 条增产剂带经过的地面格 c，分出去的那一路从挨着的 n 往 d 走
+#[derive(Clone, Copy)]
+struct Spot {
+    line: usize,
+    c: Cell,
+    n: Cell,
+    d: Dir,
+}
+
+/// 第 i 条带一直往上（从哪条带分出来）找到从边缘进来的那条
+fn root_of(parent: &[Option<usize>], mut i: usize) -> usize {
+    while let Some(p) = parent[i] {
+        i = p;
+    }
+    i
 }

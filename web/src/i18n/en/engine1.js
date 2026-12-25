@@ -49,6 +49,7 @@ export default {
   '建筑 {0} 的 {1}={2} 越界': 'Building {0}: {1}={2} is out of range',
   '工厂 {0} 与 {1} 碰撞': 'Factory {0} collides with {1}',
   '工厂 {0} 与 {1} 按游戏的建造盒会撞（赤道上就撞）': 'Factory {0} collides with {1} by the game\'s build box (already at the equator)',
+  '{0} {1} 与{2} {3} 按游戏的建造盒会撞（赤道上就撞）': '{0} {1} collides with {2} {3} by the game\'s build box (already at the equator)',
   '研究站 {0} 没有正好叠在研究站 {1} 头顶': 'Lab {0} is not stacked exactly on top of lab {1}',
   '研究站 {0} 和下面的 {1} 配方不同': 'Lab {0} has a different recipe from lab {1} below it',
   '研究站 {0} 悬空（z={1}），下面没有研究站': 'Lab {0} is floating (z={1}), no lab below it',
@@ -129,7 +130,7 @@ export default {
   '分拣器 {0} {1}槽位 {2} 未知': 'Sorter {0}: {1} end slot {2} is unknown',
   '分拣器 {0} {1}槽位 {2} 与位置不符': 'Sorter {0}: {1} end slot {2} does not match the position',
   '分拣器 {0} {1}连到了不支持的建筑': 'Sorter {0}: {1} end connects to an unsupported building',
-  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': 'Sorter {0} is too steep: ends differ by {1} levels, {2}° > {3}° (the game reports "Too steep"; tested: a length-1 sorter from a belt at 0.5 levels to an assembler turns red)',
+  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「偏角太大」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': 'Sorter {0} is too steep: ends differ by {1} levels, {2}° > {3}° (the game reports "Too steep"; tested: a length-1 sorter from a belt at 0.5 levels to an assembler turns red)',
   '有 {0} 根分拣器接在高处的带子上，赤道上不超过 {1}°，离赤道远、东西向的格子变窄（或整张转 90° 贴）时可能太斜贴不上（如分拣器 {2}；实测低纬度 D1 D4 D6 D11 D13 变红）': '{0} sorters connect to raised belts: at most {1}° on the equator, but away from the equator, where east-west cells get narrower (or if the whole blueprint is pasted turned 90°), they may be too steep to paste (e.g. sorter {2}; tested at low latitude: D1 D4 D6 D11 D13 turned red)',
   '分拣器 {0} 与 {1} 在 {2} 接到同一格或交叉，会碰撞': 'Sorters {0} and {1} connect to the same cell or cross at {2}, they will collide',
   // 分拣器两头跨的格数按当地格宽算，东西向的离赤道越远越短（check.js 的 sorterSpan，game-rules 第 64 条）

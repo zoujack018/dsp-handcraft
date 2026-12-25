@@ -107,6 +107,14 @@ pub fn station_clash_of(graph: &Graph, l: &Layout, opt: &PowerOpts) -> Option<St
 }
 
 impl StationClash {
+    /// 压窄以后，布局的 x、y 两个方向各是几倍
+    pub fn narrow(&self) -> [f64; 2] {
+        if self.turned {
+            [1.0, self.k]
+        } else {
+            [self.k, 1.0]
+        }
+    }
     /// b 比站往东 dx、往北 dy（布局坐标）时，压窄以后撞、不压不撞
     pub fn hits(&self, b: &Solid, dx: f64, dy: f64) -> bool {
         let (x, y) = if self.turned {
@@ -152,6 +160,10 @@ impl LatProbe {
     }
     /// 建造盒 s 放在 (x, y)、东西向压到 e 倍时撞不撞
     pub fn meets(&self, s: &Solid, x: f64, y: f64, e: f64) -> bool {
+        self.meets_at(s, x, y, [e, 1.0])
+    }
+    /// 同上，布局的 x、y 两个方向各压到几倍（竖排时布局的 y 是东西向）
+    pub fn meets_at(&self, s: &Solid, x: f64, y: f64, [ex, ey]: [f64; 2]) -> bool {
         let near = |a: f64, b: f64| ((a / TILE).floor() - (b / TILE).floor()).abs() <= 1.0;
         self.at.iter().any(|([tx, ty], t)| {
             near(x, *tx)
@@ -160,10 +172,10 @@ impl LatProbe {
                     t.boxes.iter().any(|c| {
                         !(s.z + a.z1 <= t.z + c.z0 + EPS
                             || t.z + c.z1 <= s.z + a.z0 + EPS
-                            || y + a.y1 <= ty + c.y0 + EPS
-                            || ty + c.y1 <= y + a.y0 + EPS
-                            || x * e + a.x1 <= tx * e + c.x0 + EPS
-                            || tx * e + c.x1 <= x * e + a.x0 + EPS)
+                            || y * ey + a.y1 <= ty * ey + c.y0 + EPS
+                            || ty * ey + c.y1 <= y * ey + a.y0 + EPS
+                            || x * ex + a.x1 <= tx * ex + c.x0 + EPS
+                            || tx * ex + c.x1 <= x * ex + a.x0 + EPS)
                     })
                 })
         })

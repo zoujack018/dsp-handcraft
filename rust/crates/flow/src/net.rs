@@ -1,5 +1,5 @@
 //! 网络和总循环。网络的写法见 src/emit/flow-net.js
-use crate::{Arm, Belt, Coater, Dice, Piler, Plant, Stage, Wheel, KINDS};
+use crate::{Arm, Bell, Belt, Coater, Dice, Fan, Nap, Piler, Plant, Stage, Wheel, When, KINDS, NEVER};
 use golden::Value;
 
 /// 分拣器、喷涂机接在哪：第几条带的第几小段，或者第几台工厂
@@ -60,6 +60,8 @@ pub struct Net {
     arms: Vec<ArmNet>,
     coats: Vec<Coat>,
     pilers: Vec<(usize, usize)>,
+    /// 四向分流器：送进它的、从它出来的各是哪几条带
+    fans: Vec<(Vec<usize>, Vec<usize>)>,
     heads: Vec<Head>,
     tails: Vec<Tail>,
 }
@@ -203,6 +205,16 @@ impl Net {
             .iter()
             .map(|p| Ok((belt_of(num(p, "from")?)?, belt_of(num(p, "to")?)?)))
             .collect::<Result<_, String>>()?;
+        let several = |f: &Value, key: &str| -> Result<Vec<usize>, String> {
+            nums(f.get(key).unwrap_or(&Value::Null))
+                .into_iter()
+                .map(belt_of)
+                .collect()
+        };
+        let fans = arr(v, "fans")?
+            .iter()
+            .map(|f| Ok((several(f, "from")?, several(f, "to")?)))
+            .collect::<Result<_, String>>()?;
         let heads = arr(v, "heads")?
             .iter()
             .map(|h| {
@@ -240,6 +252,7 @@ impl Net {
             arms,
             coats,
             pilers,
+            fans,
             heads,
             tails,
         })
@@ -316,6 +329,36 @@ impl Window {
 }
 
 pub fn run(net: &Net, o: &Order) -> Answer {
+    go(net, o, false, |_| ())
+}
+
+/// 送走的一叠：第几帧、哪条带、什么货、几个、几点
+#[doc(hidden)]
+pub type Exit = (u64, usize, u32, i32, i32);
+
+/// 对拍用：连每一叠是几时送走的一起给。awake：分拣器、带头、叠着的研究站都不睡，上次没成的也不记，每帧真去试一回，
+/// 慢，结果要和睡的一个不差
+#[doc(hidden)]
+pub fn run_exits(net: &Net, o: &Order, awake: bool) -> (Answer, Vec<Exit>) {
+    let mut exits = Vec::new();
+    let answer = go(net, o, awake, |e| exits.push(e));
+    (answer, exits)
+}
+
+/// 正往带头送货的（物流站出货、外来的料）
+struct Feeder {
+    k: usize,
+    item: u32,
+    /// 一叠几个
+    n: i32,
+    /// 上一帧刚送过，这一帧歇着
+    fed: bool,
+    /// 这一帧之前送不进去；算的时候带头那个被拿走过几次，次数变了就不算数
+    wait: u32,
+    ends: u32,
+}
+
+fn go(net: &Net, o: &Order, awake: bool, mut exit: impl FnMut(Exit)) -> Answer {
     let mut dice = Dice::new(o.seed);
     let mut belts: Vec<Belt> = net.belts.iter().map(|b| Belt::new(b.0, b.1)).collect();
     let mut plants: Vec<Plant> = net
@@ -361,9 +404,11 @@ pub fn run(net: &Net, o: &Order) -> Answer {
             stuck: None,
             blind: (0, 0),
             refused: None,
+            nap: Nap::No,
         })
         .collect();
     let mut trips = Wheel::new(arms.iter().map(|a| a.wake).collect());
+    let bell = Bell::new(&arms, belts.len(), plants.len());
     // 从每台工厂取货的是哪几根
     let mut takers: Vec<Vec<usize>> = vec![Vec::new(); net.facs.len()];
     for (i, a) in net.arms.iter().enumerate() {
@@ -400,8 +445,13 @@ pub fn run(net: &Net, o: &Order) -> Answer {
             second: None,
         })
         .collect();
+    let mut fans: Vec<Fan> = net
+        .fans
+        .iter()
+        .map(|(from, to)| Fan::new(from.clone(), to.clone()))
+        .collect();
     // 物流站出货按站里设的叠层；外来的料一条带装不下才叠
-    let mut heads: Vec<(usize, u32, i32, bool)> = net
+    let mut heads: Vec<Feeder> = net
         .heads
         .iter()
         .map(|h| {
@@ -415,7 +465,14 @@ pub fn run(net: &Net, o: &Order) -> Answer {
             } else {
                 ((h.need / full).ceil() as i32).clamp(1, 4)
             };
-            (h.k, h.item, n, false)
+            Feeder {
+                k: h.k,
+                item: h.item,
+                n,
+                fed: false,
+                wait: 0,
+                ends: 0,
+            }
         })
         .collect();
     // 叠着的研究站每 4 帧递一次，按编号错开；上次没东西可递时记下两座的 turn
@@ -433,6 +490,8 @@ pub fn run(net: &Net, o: &Order) -> Answer {
         .map(|&m| Window::new(m, o.minutes, o.goals.len()))
         .collect();
     let mut seen = 0;
+    // 这一帧刚出了成品的工厂
+    let mut fresh: Vec<usize> = Vec::new();
 
     let mut t = 0u64;
     loop {
@@ -445,7 +504,6 @@ pub fn run(net: &Net, o: &Order) -> Answer {
             seen += 1;
         }
         let now = t.min(u32::MAX as u64) as u32;
-        let mut fresh = false;
         for k in 0..shifts.words() {
             let mut m = shifts.take(now, k);
             while m != 0 {
@@ -455,33 +513,37 @@ pub fn run(net: &Net, o: &Order) -> Answer {
                     let next = plants[i].work(now);
                     plants[i].poked = false;
                     shifts.next(i, now, next);
-                    fresh |= plants[i].fresh;
+                    if std::mem::take(&mut plants[i].fresh) {
+                        fresh.push(i);
+                    }
+                    bell.plant(i, When::Before, now, &arms, &belts, &plants, &mut trips);
                 }
             }
         }
         for (low, up, seen) in &mut labs[now as usize & 3] {
             let (low, up) = (*low, *up);
             let state = (plants[low].turn as u64) << 32 | plants[up].turn as u64;
-            if state == *seen {
+            if state == *seen && !awake {
                 continue;
             }
             if !crate::relay(&mut plants, low, up) {
                 *seen = state;
                 continue;
             }
-            fresh |= plants[low].fresh;
+            if std::mem::take(&mut plants[low].fresh) {
+                fresh.push(low);
+            }
+            for f in [low, up] {
+                bell.plant(f, When::Before, now, &arms, &belts, &plants, &mut trips);
+            }
             if plants[up].poked {
                 plants[up].poked = false;
                 shifts.call(up, now + 1);
             }
         }
-        if fresh {
-            for (p, takers) in plants.iter_mut().zip(&takers) {
-                if !p.fresh {
-                    continue;
-                }
-                p.fresh = false;
-                for &i in takers {
+        for f in fresh.drain(..) {
+            for &i in &takers[f] {
+                if arms[i].nap == Nap::No {
                     trips.call(i, now);
                 }
             }
@@ -496,30 +558,74 @@ pub fn run(net: &Net, o: &Order) -> Answer {
                 }
                 let a = &mut arms[i];
                 a.wake = 0;
+                a.nap = Nap::No;
                 if a.fast {
                     a.step_both(now, &mut belts, &mut plants);
                 } else {
                     a.step(now, &mut belts, &mut plants);
                 }
+                if awake {
+                    a.wake = match std::mem::replace(&mut a.nap, Nap::No) {
+                        // 等工厂出货的也每帧去看
+                        Nap::No if a.wake == NEVER => 0,
+                        Nap::No => a.wake,
+                        Nap::Full { next, .. } => next,
+                        _ => 0,
+                    };
+                    a.forget();
+                }
                 trips.next(i, now, a.wake);
+                let when = When::Arm(i);
                 for end in [a.from, a.to] {
-                    if let End::Plant(f) = end {
-                        if plants[f].poked {
+                    match end {
+                        End::Plant(f) if plants[f].poked => {
                             plants[f].poked = false;
                             shifts.call(f, now + 1);
+                            bell.plant(f, when, now, &arms, &belts, &plants, &mut trips);
                         }
+                        End::Belt(b, _) => {
+                            bell.belt(b, when, now, &mut arms, &mut belts, &mut trips)
+                        }
+                        _ => {}
                     }
                 }
+                // 它叫起来的、编号比它大的这一帧就轮得到
+                m |= trips.take(now, k);
+            }
+        }
+        for f in &mut fans {
+            f.step(&mut belts);
+            // 分流器拿走、放上的也要叫人
+            for &k in f.from.iter().chain(&f.to) {
+                bell.belt(k, When::After, now, &mut arms, &mut belts, &mut trips);
             }
         }
         for c in &mut coats {
             c.step(&mut belts);
+            bell.belt(
+                c.feed.0,
+                When::After,
+                now,
+                &mut arms,
+                &mut belts,
+                &mut trips,
+            );
         }
         for p in &mut pilers {
             p.step(&mut belts);
+            for k in [p.from, p.to] {
+                bell.belt(k, When::After, now, &mut arms, &mut belts, &mut trips);
+            }
         }
         for h in &mut heads {
-            h.3 = !h.3 && belts[h.0].feed(h.1, h.2);
+            let b = &mut belts[h.k];
+            if now < h.wait && h.ends == b.ends && !awake {
+                continue;
+            }
+            h.fed = !h.fed && b.feed(h.item, h.n);
+            h.ends = b.ends;
+            h.wait = if h.fed { 0 } else { now + b.feedable() as u32 };
+            bell.belt(h.k, When::After, now, &mut arms, &mut belts, &mut trips);
         }
         for (q, g) in quota.iter_mut().zip(&o.goals) {
             if g.cut {
@@ -541,6 +647,9 @@ pub fn run(net: &Net, o: &Order) -> Answer {
                 let at = at.min(belts[j].len - 6);
                 if belts[j].insert(at, c.item, c.n, c.inc) {
                     belts[e.k].pop_front();
+                    for k in [j, e.k] {
+                        bell.belt(k, When::After, now, &mut arms, &mut belts, &mut trips);
+                    }
                 }
                 continue;
             }
@@ -558,6 +667,8 @@ pub fn run(net: &Net, o: &Order) -> Answer {
                 }
             }
             belts[e.k].pop_front();
+            exit((t, e.k, c.item, c.n, c.inc));
+            bell.belt(e.k, When::After, now, &mut arms, &mut belts, &mut trips);
         }
         for b in &mut belts {
             b.advance();

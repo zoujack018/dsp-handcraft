@@ -2,14 +2,16 @@
 //! 队依次铺开（第 k 个单元 count 台、每台占 pitch 列，每段末尾多 trailing 列），每行宽不超过它的目标宽度，
 //! 动态规划挑断行的位置（每行空出来的列数平方和 + 每断开一个组 SPLIT_COST，合计最小；只有一台都放不下时那一行照放）。
 //! 宽度的累加、代价的加法先后、严格小于和提前停的条件都照抄 JS（scanRow 和 breakRows 里内联的那份），结果逐位一样。
+use std::rc::Rc;
 use std::sync::Arc;
 
 use model::conv::Dict;
 use model::golden::fast::IndexMap;
 use model::state::{Block, SearchState};
 
-use super::{dict, Bay, Dp, TsCtx, TypesetOut, SPLIT_COST};
+use super::{dict, Bay, Dp, TsCtx, TsDraft, TypesetOut, SPLIT_COST};
 use crate::caps::BAY;
+use crate::place::memo::small;
 
 /// 一套行内的几何（seqInfo 的 geos 的一项）。下标 k 是队里的位置
 #[derive(Clone, Debug)]
@@ -42,6 +44,8 @@ pub struct SeqInfo {
     pub n: usize,
     /// 每台属于第几个单元（队里的位置）
     pub grp: Vec<u32>,
+    /// 各套几何的间距、组尾都是小分数（TsCtx 的 exact）：行宽怎么加都没有舍入，断行可以查表
+    pub exact: bool,
     /// cap 都是正整数（安全整数内）或 +Infinity：断行时行内另起一块用倒数计数（和取模一样），否则照 scanRow 取模
     pub steady: bool,
 }
@@ -91,6 +95,7 @@ impl TsCtx<'_> {
             stop: Vec::with_capacity(n),
             n: 0,
             grp: Vec::new(),
+            exact: self.exact,
             steady: true,
         };
         let mut total = 0usize;
@@ -143,12 +148,61 @@ impl TsCtx<'_> {
         prev_dp: Option<&Dp>,
     ) -> TypesetOut {
         let info = self.seq_info(seq, gaps);
-        let p0 = dp_cache(&info, w, bays, gaps, seq, prev_dp);
-        let (cuts, cost, prev, s) = break_rows(&info, w, bays, p0.map(|p| (prev_dp.unwrap(), p)));
-        let plan = self.build_rows(&info, &cuts, bays, gaps);
+        let (cuts, dp) = self.breaks(&info, seq, w, bays, gaps, prev_dp, true);
+        TypesetOut {
+            plan: self.plan_of(&self.grid(&info, &cuts, bays, gaps)),
+            cuts,
+            dp: Arc::new(dp),
+        }
+    }
+
+    /// 同 typeset，排成草稿（不拼字符串，见 TsDraft）；断行只算用得着的格子（见 break_rows）：排出来一样，dp 只有代价不超过 bound 的格子和整张表一样
+    pub(super) fn draft(
+        &self,
+        seq: Vec<u32>,
+        w: f64,
+        bays: Option<Vec<Bay>>,
+        gaps: Option<Vec<String>>,
+        prev_dp: Option<&Dp>,
+    ) -> TsDraft {
+        let (b, g) = (bays.as_deref(), gaps.as_deref());
+        let info = self.seq_info(&seq, g);
+        let (cuts, dp) = self.breaks(&info, &seq, w, b, g, prev_dp, false);
+        TsDraft {
+            grid: self.grid(&info, &cuts, b, g),
+            seq,
+            w,
+            bays,
+            gaps,
+            cuts,
+            dp: Some(Arc::new(dp)),
+        }
+    }
+
+    /// 断行：每行的 [起, 止) 和给下一步当缓存的 dp
+    #[allow(clippy::too_many_arguments)]
+    fn breaks(
+        &self,
+        info: &SeqInfo,
+        seq: &[u32],
+        w: f64,
+        bays: Option<&[Bay]>,
+        gaps: Option<&[String]>,
+        prev_dp: Option<&Dp>,
+        full: bool,
+    ) -> (Vec<[u32; 2]>, Dp) {
+        let p0 = dp_cache(info, w, bays, gaps, seq, prev_dp);
+        let Broken {
+            cuts,
+            cost,
+            prev,
+            s,
+            bound,
+        } = break_rows(info, w, bays, prev_dp.zip(p0), full);
         let dp = Dp {
             cost,
             prev,
+            bound,
             n: info.n,
             s,
             w,
@@ -157,130 +211,167 @@ impl TsCtx<'_> {
             seq: seq.to_vec(),
             reused: p0.unwrap_or(0),
         };
-        TypesetOut {
-            plan,
-            cuts,
-            dp: Arc::new(dp),
-        }
+        (cuts, dp)
     }
 
-    /// buildRows(graph, I, cuts, bays, gaps)：由断点建行。每行按单元分段，一段超过一块最多几台再平均切成几块；
-    /// 一个单元只有一块时块号就是单元号，否则 单元号~t块号（按出现的先后数）。奇数行反过来，空列（错开、站位、供电缝）
-    pub fn build_rows(
+    /// buildRows(graph, I, cuts, bays, gaps) 的前一半：由断点分块、排行、定空列，不拼块号。每行按单元分段，一段超过一块最多几台再平均切成几块。
+    /// 空列：错开、站位、供电缝
+    pub(super) fn grid(
         &self,
         info: &SeqInfo,
         cuts: &[[u32; 2]],
         bays: Option<&[Bay]>,
         gaps: Option<&[String]>,
-    ) -> SearchState {
-        // 每行按单元分段 [k, 台数]
-        let runs: Vec<Vec<(usize, f64)>> = cuts
-            .iter()
-            .map(|&[p, q]| {
-                let (p, q) = (p as usize, q as usize);
-                let mut list = Vec::new();
-                let mut i = p;
-                while i < q {
-                    let k = info.grp[i];
-                    let mut j = i;
-                    while j < q && info.grp[j] == k {
-                        j += 1;
-                    }
-                    list.push((k as usize, (j - i) as f64));
-                    i = j;
+    ) -> Grid {
+        let mut pieces: Vec<Piece> = Vec::with_capacity(info.us.len() + cuts.len());
+        let mut ends = Vec::with_capacity(cuts.len());
+        for (t, &[p, q]) in cuts.iter().enumerate() {
+            let cap = &info.geo(t).cap;
+            let (mut i, q) = (p as usize, q as usize);
+            while i < q {
+                let k = info.grp[i] as usize;
+                let j = info.stop[k].min(q);
+                let m = (j - i) as f64;
+                i = j;
+                let mut put = |n: f64| {
+                    pieces.push(Piece {
+                        k: k as u32,
+                        u: info.us[k],
+                        no: None,
+                        n,
+                    })
+                };
+                // 几块：Math.max(1, Math.ceil(m / cap[k]))（cap 是 NaN 时是 NaN，那段一块也不出，同 JS）
+                let nb = jsmath::max(1.0, (m / cap[k]).ceil());
+                if nb == 1.0 {
+                    put(m);
+                    continue;
                 }
-                list
-            })
-            .collect();
-        // 每段几块：Math.max(1, Math.ceil(m / cap[k]))（cap 是 NaN 时是 NaN，那段一块也不出，同 JS）
-        let n_of = |t: usize, k: usize, m: f64| jsmath::max(1.0, (m / info.geo(t).cap[k]).ceil());
-        // 每个单元一共几块（JS 是 Int32Array：+= 以后按 ToInt32 存）
-        let mut pieces = vec![0i32; info.us.len()];
-        for (t, list) in runs.iter().enumerate() {
-            for &(k, m) in list {
-                pieces[k] = jsmath::to_int32(pieces[k] as f64 + n_of(t, k, m));
-            }
-        }
-        let mut seen = vec![0i32; info.us.len()];
-        let mut rows: Vec<Vec<String>> = Vec::with_capacity(runs.len());
-        let mut blocks: Dict<Block> = dict();
-        for (t, list) in runs.iter().enumerate() {
-            let mut row = Vec::with_capacity(list.len());
-            for &(k, m) in list {
-                let gid = &self.graph.groups[info.gs[k] as usize].id;
-                let uid = self.unit_id(info.us[k]);
-                let nb = n_of(t, k, m);
                 let mut b = 0.0;
                 while b < nb {
-                    let bid = if pieces[k] == 1 {
-                        uid.to_string()
-                    } else {
-                        format!("{uid}~t{}", seen[k])
-                    };
-                    seen[k] += 1;
-                    let n = (m / nb).floor() + if b < m % nb { 1.0 } else { 0.0 };
-                    blocks.insert(
-                        bid.clone(),
-                        Block {
-                            gid: gid.clone(),
-                            n,
-                        },
-                    );
-                    row.push(bid);
+                    put((m / nb).floor() + if b < m % nb { 1.0 } else { 0.0 });
                     b += 1.0;
                 }
             }
-            rows.push(row);
+            ends.push(pieces.len());
         }
-        for (i, r) in rows.iter_mut().enumerate() {
-            if i % 2 == 1 {
-                r.reverse();
+        // 一个单元的几块挨在一起（队里一个单元只出现一次）：不止一块的才编号
+        for same in pieces.chunk_by_mut(|a, b| a.k == b.k) {
+            if same.len() > 1 {
+                for (i, x) in same.iter_mut().enumerate() {
+                    x.no = Some(i as u32);
+                }
             }
         }
-        let mut pads: Dict<f64> = dict();
-        let group_of_block = |bid: &str| {
-            let gid = &blocks.get(bid).expect("刚建的块").gid;
-            self.graph
-                .group_by_id(gid)
-                .unwrap_or_else(|| panic!("排版：没有组 {gid}"))
+        // 空列：先放的在前，再加的不挪位置（同 JS 的对象）。slot：每块在 pads 里第几个（从 1 数，0 是还没有）
+        let mut pads: Vec<(u32, f64)> = Vec::new();
+        let mut slot = vec![0usize; pieces.len()];
+        let mut add = |i: usize, v: f64| match slot[i] {
+            0 => {
+                pads.push((i as u32, v));
+                slot[i] = pads.len();
+            }
+            s => pads[s - 1].1 += v,
         };
-        for (i, r) in rows.iter().enumerate() {
-            if i % 2 == 1 && !r.is_empty() {
-                let pad = if group_of_block(&r[0]).pitch == 4.0 {
-                    2.0
-                } else {
-                    1.0
-                };
-                pads.insert(r[0].clone(), pad);
+        // 第 t 行从左往右第 i 块（奇数行反过来铺）
+        let row = |t: usize| if t == 0 { 0 } else { ends[t - 1] }..ends[t];
+        let nth = |t: usize, i: usize| {
+            let r = row(t);
+            if t % 2 == 1 {
+                r.end - 1 - i
+            } else {
+                r.start + i
+            }
+        };
+        for t in (1..ends.len()).step_by(2) {
+            if !row(t).is_empty() {
+                let i = nth(t, 0);
+                let g = &self.graph.groups[self.group_of(pieces[i].u)];
+                add(i, if g.pitch == 4.0 { 2.0 } else { 1.0 });
             }
         }
-        for b in bays.unwrap_or(&[]) {
-            if !b.left {
-                continue;
-            }
-            for r in [b.r as usize, b.r as usize + 1] {
-                if let Some(first) = rows.get(r).and_then(|row| row.first()) {
-                    let old = pads.get(first).copied().unwrap_or(0.0);
-                    pads.insert(first.clone(), or_zero(old) + BAY);
+        for b in bays.unwrap_or(&[]).iter().filter(|b| b.left) {
+            for t in [b.r as usize, b.r as usize + 1] {
+                if t < ends.len() && !row(t).is_empty() {
+                    add(nth(t, 0), BAY);
                 }
             }
         }
         if gaps.is_some_and(|g| !g.is_empty()) || self.graph.row_tower == Some(true) {
-            let open = self.open_gaps(gaps);
-            for (t, r) in rows.iter().enumerate() {
-                let geo = &self.geos[info.geo_index(t)];
-                let on = |bid: &str| {
-                    let gid = &blocks.get(bid).expect("刚建的块").gid;
-                    self.group_index(gid)
-                        .is_some_and(|gi| geo[gi].gap_on(open[gi]))
-                };
-                for i in 1..r.len() {
-                    if on(&r[i]) || on(&r[i - 1]) {
-                        let old = pads.get(&r[i]).copied().unwrap_or(0.0);
-                        pads.insert(r[i].clone(), or_zero(old) + 1.0);
+            for t in 0..ends.len() {
+                let gap = &info.geo(t).gap;
+                let on = |i: usize| gap[pieces[i].k as usize];
+                for i in 1..row(t).len() {
+                    if on(nth(t, i)) || on(nth(t, i - 1)) {
+                        add(nth(t, i), 1.0);
                     }
                 }
             }
+        }
+        Grid { pieces, ends, pads }
+    }
+
+    /// 一张排法的键（见 Grid::key）：队、断行、站位、供电缝定了它的 rows、blocks、pads
+    pub(crate) fn key_of(
+        &self,
+        seq: &[u32],
+        cuts: &[[u32; 2]],
+        bays: Option<&[Bay]>,
+        gaps: Option<&[String]>,
+    ) -> Option<Rc<[u16]>> {
+        self.grid(&self.seq_info(seq, gaps), cuts, bays, gaps).key()
+    }
+
+    /// 不带块号的键（同 StateMemo::shape）：有几行、每行到第几块为止，再依次写各块的组、台数、空列。
+    /// 同一个 ctx 里这把键一样的两张，每行从左到右各块的组、台数、空列都一样，只是同组的几个单元可能换了位置
+    pub(crate) fn shape_key(&self, g: &Grid) -> Option<Rc<[u16]>> {
+        let at = 1 + g.ends.len();
+        let mut k = Vec::with_capacity(at + 3 * g.pieces.len());
+        let mut ok = true;
+        let mut code = |v: f64| {
+            ok &= small(v);
+            v as u16
+        };
+        k.push(code(g.ends.len() as f64));
+        k.extend(g.ends.iter().map(|&to| code(to as f64)));
+        for x in &g.pieces {
+            k.extend([code(self.group_of(x.u) as f64), code(x.n), 0]);
+        }
+        for &(i, v) in &g.pads {
+            k[at + 3 * i as usize + 2] = code(v);
+        }
+        ok.then(|| k.into())
+    }
+
+    /// buildRows 的后一半：拼成 rows、blocks、pads。一个单元只有一块时块号就是单元号，否则 单元号~t块号（按出现的先后数）；
+    /// 奇数行反过来，线南的块把行倒过来
+    pub(crate) fn plan_of(&self, g: &Grid) -> SearchState {
+        let mut blocks: Dict<Block> = dict();
+        let mut pads: Dict<f64> = dict();
+        let mut ids: Vec<String> = Vec::with_capacity(g.pieces.len());
+        for x in &g.pieces {
+            let uid = self.unit_id(x.u);
+            let id = match x.no {
+                None => uid.to_string(),
+                Some(no) => numbered(uid, no),
+            };
+            let gid = self.graph.groups[self.group_of(x.u)].id.clone();
+            blocks.insert(id.clone(), Block { gid, n: x.n });
+            ids.push(id);
+        }
+        for &(i, v) in &g.pads {
+            pads.insert(ids[i as usize].clone(), v);
+        }
+        let mut ids = ids.into_iter();
+        let mut from = 0;
+        let mut rows: Vec<Vec<String>> = Vec::with_capacity(g.ends.len());
+        for (t, &to) in g.ends.iter().enumerate() {
+            let mut row: Vec<String> = ids.by_ref().take(to - from).collect();
+            from = to;
+            if t % 2 == 1 {
+                row.reverse();
+            }
+            rows.push(row);
         }
         if self.south() {
             rows.reverse();
@@ -295,13 +386,75 @@ impl TsCtx<'_> {
     }
 }
 
-/// JS 的 `x || 0`（数）：0、NaN 当 0
-fn or_zero(x: f64) -> f64 {
-    if x == 0.0 || x.is_nan() {
-        0.0
-    } else {
-        x
+/// 一块（草稿里的）
+#[derive(Clone, Copy, Debug)]
+struct Piece {
+    /// 队里第几个单元
+    k: u32,
+    /// 哪个单元（下标）
+    u: u32,
+    /// 这个单元的第几块；只有一块时没有
+    no: Option<u32>,
+    /// 几台
+    n: f64,
+}
+
+/// 分好块、排好行、定好空列的排法，还没拼块号
+#[derive(Clone, Debug)]
+pub(crate) struct Grid {
+    /// 各块，按铺的先后（一行接一行，奇数行还没反过来）
+    pieces: Vec<Piece>,
+    /// 每行到第几块为止（不含）
+    ends: Vec<usize>,
+    /// 空列：[第几块, 几列]，按放进去的先后
+    pads: Vec<(u32, f64)>,
+}
+
+impl Grid {
+    /// 认排法用的键：同一个 ctx 里两张草稿的键一样 ⇔ 拼出来的 rows、blocks、pads（连键的先后）一样：
+    /// 每行有哪几个单元的块、各几台定了块号和 blocks，第几块空几列定了 pads。有放不进 16 位的数时 None
+    pub(crate) fn key(&self) -> Option<Rc<[u16]>> {
+        let mut k = Vec::with_capacity(1 + self.ends.len() + 2 * (self.pieces.len() + self.pads.len()));
+        let mut ok = true;
+        let mut put = |v: f64| {
+            ok &= small(v);
+            k.push(v as u16);
+        };
+        put(self.ends.len() as f64);
+        let mut from = 0;
+        for &to in &self.ends {
+            put((to - from) as f64);
+            for x in &self.pieces[from..to] {
+                put(x.u as f64);
+                put(x.n);
+            }
+            from = to;
+        }
+        for &(i, v) in &self.pads {
+            put(i as f64);
+            put(v);
+        }
+        ok.then(|| k.into())
     }
+}
+
+/// 单元号~t块号
+fn numbered(uid: &str, no: u32) -> String {
+    let mut digits = [0u8; 10];
+    let (mut at, mut x) = (digits.len(), no);
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (x % 10) as u8;
+        x /= 10;
+        if x == 0 {
+            break;
+        }
+    }
+    let mut id = String::with_capacity(uid.len() + 2 + digits.len() - at);
+    id.push_str(uid);
+    id.push_str("~t");
+    id.extend(digits[at..].iter().map(|&d| d as char));
+    id
 }
 
 /// dpCache(I, W, bays, gaps, seq, dp)：增量断行能不能抄前缀。拿 dp 记着的队比，改动点之前的台（grp[0..P0)）不变；
@@ -381,17 +534,92 @@ pub fn scan_row(
     }
 }
 
+/// 一套几何下，从任意一台起铺一行的宽度，查表得（行宽的几样都是小分数时累加没有舍入，加的先后不影响结果）
+struct Spans {
+    /// at[q]：从表头那个单元的第一台起一直铺到第 q 台为止有多宽（不折行）
+    at: Vec<f64>,
+    /// 每个单元：at 里它前面那一截（连和前一个单元之间的缝），减掉就是从这个单元第一台起铺的宽度
+    base: Vec<f64>,
+}
+
+impl Spans {
+    /// 从第 p 台所在的单元建起，更早的台不能查
+    fn new(info: &SeqInfo, gi: usize, p: usize) -> Self {
+        let geo = &info.geos[gi];
+        let mut at = vec![0.0; info.n + 1];
+        let mut base = vec![0.0; info.us.len()];
+        let mut width = 0.0;
+        let mut last: Option<usize> = None;
+        for k in info.grp[p] as usize..info.us.len() {
+            let (from, to) = (info.start[k], info.stop[k]);
+            if from == to {
+                continue; // 没有台的单元不算换组（同 scan_widths）
+            }
+            width += match last {
+                Some(l) if geo.gap[k] || geo.gap[l] => 1.0,
+                _ => 0.0,
+            };
+            last = Some(k);
+            base[k] = width;
+            width += geo.trail[k];
+            let mut left = geo.cap[k];
+            for (i, a) in at[from + 1..=to].iter_mut().enumerate() {
+                width += geo.pitch[k];
+                if i > 0 {
+                    left -= 1.0;
+                    if left == 0.0 {
+                        width += geo.chunk[k];
+                        left = geo.cap[k];
+                    }
+                }
+                *a = width;
+            }
+        }
+        Spans { at, base }
+    }
+
+    /// 从第 p 台起铺一行，铺到第 q 台为止有多宽
+    fn from<'s>(&'s self, info: &SeqInfo, p: usize) -> impl Fn(usize) -> f64 + 's {
+        let k = info.grp[p] as usize;
+        let (start, stop, base) = (info.start[k], info.stop[k], self.base[k]);
+        // 出了这个单元以后，和从表头铺的只差一个常数
+        let rest = self.at[start + stop - p] - base - self.at[stop];
+        move |q| {
+            if q <= stop {
+                self.at[start + q - p] - base
+            } else {
+                self.at[q] + rest
+            }
+        }
+    }
+}
+
+/// 断行动态规划的结果
+pub struct Broken {
+    /// 每行的 [起, 止) 台号
+    pub cuts: Vec<[u32; 2]>,
+    pub cost: Vec<f64>,
+    pub prev: Vec<i32>,
+    pub s: usize,
+    pub bound: f64,
+}
+
 /// breakRows(I, W, bays, cache)：全局断行（动态规划），返回每行的 [起, 止) 台号，连同 dp 的 cost、prev、S。
 /// 行号状态：0..nb−1 是第几行，nb 是第 nb 行及以后（都按 W）；没有站位、各行间距也一样时只有一个状态。cache（dp 和 P0）：q ≤ P0 的 cost、prev 直接抄，
 /// 外层从还够得着 P0 的那台起（从 P0 往前累加 pitch 当宽度下界，几套几何时取最窄的）。JS 里抄的前缀和从头算的一样：铺到 q ≤ P0 的行只含前 P0 台，
 /// 这些台没变；从更早的台起的行宽度下界已经超过 W（trailing、空列都不小于 0），够不着 P0 以后。
-/// steady 时按单元分两层算每个起点的宽度，不然逐行调 scan_row 取模（relaxScan）
+///
+/// full 时整张表都算（同 JS）。不然只算代价不超过上界 bound 的格子：每行的代价都不小于 0，代价超过 bound 的格子不会在总代价不超过
+/// bound 的排法里，不从它往后铺、往它那儿铺的也不记。这样代价不超过 bound 的格子（cost、prev，连同分时留谁）和整张表的一样，
+/// 别的格子记的都比 bound 大；终点的代价不超过 bound，断行就和整张表的一样，超过了就放宽上界重来。
+/// 抄前缀时上界用 dp 的那个（它的表只准到那儿）
 pub fn break_rows(
     info: &SeqInfo,
     w: f64,
     bays: Option<&[Bay]>,
     cache: Option<(&Dp, usize)>,
-) -> (Vec<[u32; 2]>, Vec<f64>, Vec<i32>, usize) {
+    full: bool,
+) -> Broken {
     let n = info.n;
     let bays_list = bays.unwrap_or(&[]);
     let nb = bays_list
@@ -407,111 +635,58 @@ pub fn break_rows(
             wr[r] -= BAY;
         }
     }
-    let mut cost = vec![f64::INFINITY; (n + 1) * s];
-    let mut prev = vec![-1i32; (n + 1) * s];
-    let mut p_start = 0;
-    match cache {
-        Some((dp, p0)) => {
-            let m = (p0 + 1) * s;
-            cost[..m].copy_from_slice(&dp.cost[..m]);
-            prev[..m].copy_from_slice(&dp.prev[..m]);
-            let mut acc = 0.0;
-            p_start = p0;
-            for p in (0..p0).rev() {
-                let k = info.grp[p] as usize;
-                acc += match &info.geos[..] {
-                    [g] => g.pitch[k],
-                    gs => gs
-                        .iter()
-                        .fold(f64::INFINITY, |a, g| jsmath::min(a, g.pitch[k])),
-                };
-                if acc > w {
-                    break;
-                }
-                p_start = p;
+    let cells = (n + 1) * s;
+    let (mut cost, mut prev) = (Vec::with_capacity(cells), Vec::with_capacity(cells));
+    let mut bound = match cache {
+        _ if full => f64::INFINITY,
+        Some((dp, _)) => dp.bound,
+        None => first_bound(info, &wr),
+    };
+    if let Some((dp, p0)) = cache.filter(|(dp, _)| dp.bound >= bound) {
+        let m = (p0 + 1) * s;
+        cost.extend_from_slice(&dp.cost[..m]);
+        prev.extend_from_slice(&dp.prev[..m]);
+        cost.resize(cells, f64::INFINITY);
+        prev.resize(cells, -1);
+        let mut acc = 0.0;
+        let mut p_start = p0;
+        for p in (0..p0).rev() {
+            let k = info.grp[p] as usize;
+            acc += match &info.geos[..] {
+                [g] => g.pitch[k],
+                gs => gs
+                    .iter()
+                    .fold(f64::INFINITY, |a, g| jsmath::min(a, g.pitch[k])),
+            };
+            if acc > w {
+                break;
             }
+            p_start = p;
         }
-        None => cost[0] = 0.0,
-    }
-    let grp = &info.grp;
-    let copied = cache.map_or(0, |(_, p)| p);
-    let mut widths = Vec::new();
-    for p in p_start..n {
-        let split = if p > 0 && grp[p] == grp[p - 1] {
-            SPLIT_COST
-        } else {
-            0.0
-        };
-        // 没有站位时只有一种行宽（各行几何也一样），直接写入，不需要临时表。
-        if s == 1 && info.steady {
-            let c0 = cost[p];
-            if c0 != f64::INFINITY {
-                let mut at = p;
-                scan_widths(info, 0, p, w, |width| {
-                    at += 1;
-                    let slack = jsmath::max(0.0, w - width);
-                    let c = c0 + slack * slack + split;
-                    if c < cost[at] {
-                        cost[at] = c;
-                        prev[at] = p as i32;
-                    }
-                });
-            }
-            continue;
-        }
-        // 从同一台开始，运力切块、供电缝和组尾占格只由队列决定。
-        // 站位只会把可用宽度从 w 变小，用同一套几何的各行号状态取同一张宽度表的前缀即可（同一套的行是连着的，换了才重算）。
-        let mut have = usize::MAX;
-        for r in 0..s {
-            let c0 = cost[p * s + r];
-            if c0 == f64::INFINITY {
-                continue;
-            }
-            let to = (r + 1).min(nb);
-            let wt = wr[r];
-            let from = (p * s + r) as i32;
-            if !info.steady {
-                relax_scan(info, p, wt, c0, split, &mut cost, &mut prev, s, to, from, r);
-                continue;
-            }
-            let gi = info.geo_index(r);
-            if have != gi {
-                have = gi;
-                widths.clear();
-                scan_widths(info, gi, p, w, |width| widths.push(width));
-            }
-            // 已抄好的格子不用再次比较。仍按 p、r 递增更新，同分保留较早的起点。
-            let skip = copied.saturating_sub(p);
-            let mut at = (p + skip) * s + to;
-            if skip == 0 && widths[0] > wt {
-                let c = c0 + split;
-                if c < cost[at + s] {
-                    cost[at + s] = c;
-                    prev[at + s] = from;
-                }
-                continue;
-            }
-            for &width in widths.iter().skip(skip) {
-                if width > wt {
-                    break;
-                }
-                at += s;
-                let slack = wt - width;
-                let c = c0 + slack * slack + split;
-                if c < cost[at] {
-                    cost[at] = c;
-                    prev[at] = from;
-                }
-            }
-        }
+        fill(info, &wr, p_start, p0, bound, &mut cost, &mut prev);
+    } else {
+        cost.resize(cells, f64::INFINITY);
+        prev.resize(cells, -1);
+        cost[0] = 0.0;
+        fill(info, &wr, 0, 0, bound, &mut cost, &mut prev);
     }
     // 终点：各行号状态里代价最小的（一样时取行号小的）
-    let mut end = n * s;
-    for r in 1..s {
-        if cost[n * s + r] < cost[end] {
-            end = n * s + r;
+    let end = loop {
+        let mut end = n * s;
+        for r in 1..s {
+            if cost[n * s + r] < cost[end] {
+                end = n * s + r;
+            }
         }
-    }
+        if cost[end] <= bound {
+            break end;
+        }
+        bound = if bound < 1e6 { bound * 4.0 } else { f64::INFINITY };
+        cost.fill(f64::INFINITY);
+        prev.fill(-1);
+        cost[0] = 0.0;
+        fill(info, &wr, 0, 0, bound, &mut cost, &mut prev);
+    };
     let mut cuts = Vec::new();
     let mut at = end;
     while at >= s {
@@ -526,7 +701,148 @@ pub fn break_rows(
         at = pv;
     }
     cuts.reverse();
-    (cuts, cost, prev, s)
+    Broken {
+        cuts,
+        cost,
+        prev,
+        s,
+        bound,
+    }
+}
+
+/// 从头断行时先拿多大的上界试：行数最少和多一行时，空列匀到各行的代价取小的，再给参差和断开的组留余量。
+/// 只影响快慢：小了要重来，大了多算几格
+fn first_bound(info: &SeqInfo, wr: &[f64]) -> f64 {
+    let geo = info.geo(usize::MAX);
+    let total: f64 = (0..info.us.len())
+        .filter(|&k| info.stop[k] > info.start[k])
+        .map(|k| {
+            let m = (info.stop[k] - info.start[k]) as f64;
+            geo.trail[k] + m * geo.pitch[k] + ((m - 1.0) / geo.cap[k]).floor() * geo.chunk[k]
+        })
+        .sum();
+    let last = wr[wr.len() - 1];
+    let (mut rows, mut room) = (0usize, 0.0);
+    while room < total && rows < info.n {
+        room += wr.get(rows).copied().unwrap_or(last);
+        rows += 1;
+    }
+    let r = rows as f64;
+    let even = |slack: f64, r: f64| slack * slack / r;
+    let more = room + wr.get(rows).copied().unwrap_or(last);
+    let least = jsmath::min(even(room - total, r), even(more - total, r + 1.0));
+    2.0 * least + 24.0 * r + 100.0
+}
+
+/// 填断行的表：第 p_start 台起，每台、每个行号状态各铺一行，更新铺得到的格子。第 copied 台以前的格子已经是对的，不碰。
+/// 按 p、r 递增更新，同分保留较早的起点。steady 时宽度查表（exact）或按单元分两层算，不然逐行调 scan_row 取模（relaxScan）
+fn fill(
+    info: &SeqInfo,
+    wr: &[f64],
+    p_start: usize,
+    copied: usize,
+    bound: f64,
+    cost: &mut [f64],
+    prev: &mut [i32],
+) {
+    let (n, s, grp) = (info.n, wr.len(), &info.grp);
+    if p_start >= n {
+        return;
+    }
+    let spans: Vec<Spans> = if info.steady && info.exact {
+        (0..info.geos.len())
+            .map(|gi| Spans::new(info, gi, p_start))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    // 每个行号状态的一行最远铺到第几台：起点往后挪，它只会往后挪
+    let mut reach = vec![p_start; s];
+    // 每台有哪几个行号状态写过（[起, 止)，抄来的当都写过）：一台多半只有一两个，不用每个都看
+    let mut live = vec![(0u32, s as u32); n + 1];
+    live[copied + 1..].fill((s as u32, 0));
+    let mut widths = Vec::new();
+    for p in p_start..n {
+        let split = if p > 0 && grp[p] == grp[p - 1] {
+            SPLIT_COST
+        } else {
+            0.0
+        };
+        let mut have = usize::MAX;
+        for r in live[p].0 as usize..live[p].1 as usize {
+            let c0 = cost[p * s + r];
+            if c0 > bound || c0 == f64::INFINITY {
+                continue;
+            }
+            let to = (r + 1).min(s - 1);
+            let wt = wr[r];
+            let from = (p * s + r) as i32;
+            if !info.steady {
+                live[p + 1..].fill((0, s as u32));
+                relax_scan(info, p, wt, c0, split, cost, prev, s, to, from, r);
+                continue;
+            }
+            // 铺到第 q 台、代价 c 的一条
+            let put = |q: usize, c: f64| {
+                let at = q * s + to;
+                if c < cost[at] {
+                    cost[at] = c;
+                    prev[at] = from;
+                    let l = &mut live[q];
+                    *l = (l.0.min(to as u32), l.1.max(to as u32 + 1));
+                }
+            };
+            let lo = p.max(copied);
+            let gi = info.geo_index(r);
+            if info.exact {
+                let width = spans[gi].from(info, p);
+                let mut q = reach[r].max(p);
+                while q < n && width(q + 1) <= wt {
+                    q += 1;
+                }
+                reach[r] = q;
+                relax_back(p, q, lo, wt, c0, split, bound, width, put);
+            } else {
+                // 站位只会把可用宽度从 w 变小，用同一套几何的各行号状态取同一张宽度表的前缀即可（同一套的行是连着的，换了才重算）
+                if have != gi {
+                    have = gi;
+                    widths.clear();
+                    scan_widths(info, gi, p, wr[s - 1], |width| widths.push(width));
+                }
+                let q = p + widths.iter().take_while(|&&x| x <= wt).count();
+                let width = |q: usize| widths[q - p - 1];
+                relax_back(p, q, lo, wt, c0, split, bound, width, put);
+            }
+        }
+    }
+}
+
+/// 从第 p 台起的一行最远放得下第 q 台：从那儿往回，铺到每一台（lo 以后的）各报一条代价。越往回空得越多，超过上界就不用再看。
+/// 一台都放不下（q == p）时那一行照放一台
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn relax_back(
+    p: usize,
+    q: usize,
+    lo: usize,
+    wt: f64,
+    c0: f64,
+    split: f64,
+    bound: f64,
+    width: impl Fn(usize) -> f64,
+    mut put: impl FnMut(usize, f64),
+) {
+    if q == p && lo == p {
+        put(p + 1, c0 + split);
+    }
+    for q in (lo + 1..=q).rev() {
+        let slack = wt - width(q);
+        let c = c0 + slack * slack + split;
+        if c > bound {
+            break;
+        }
+        put(q, c);
+    }
 }
 
 /// 枚举从 p 开始的一行（用第 gi 套几何），依次给出每个可选断点的累计宽度。第一台单独放不下时也报一次。
@@ -698,6 +1014,7 @@ mod tests {
             stop: vec![4, 4, 7, 10],
             n: 10,
             grp: vec![0, 0, 0, 0, 2, 2, 2, 3, 3, 3],
+            exact: true,
             steady: true,
         };
         let bays = [
@@ -708,12 +1025,13 @@ mod tests {
         for count in 0..=bays.len() {
             let bs = Some(&bays[..count]);
             for w in [4., 5., 9., 16., 24., 28.5, 36., 68.] {
-                info.steady = false;
-                let (cuts, cost, prev, s) = break_rows(&info, w, bs, None);
-                let dp = Dp {
-                    cost,
-                    prev,
-                    s,
+                (info.steady, info.exact) = (false, true);
+                let want = break_rows(&info, w, bs, None, true);
+                let dp_of = |b: &Broken| Dp {
+                    cost: b.cost.clone(),
+                    prev: b.prev.clone(),
+                    bound: b.bound,
+                    s: b.s,
                     n: info.n,
                     w,
                     bays: bs.map(<[Bay]>::to_vec),
@@ -721,20 +1039,39 @@ mod tests {
                     seq: info.us.clone(),
                     reused: 0,
                 };
+                let dp = dp_of(&want);
                 info.steady = true;
-                for p in 0..=info.n {
-                    let cache = (p > 0).then_some((&dp, p));
-                    let (got, costs, parents, size) = break_rows(&info, w, bs, cache);
-                    assert_eq!((&got, &parents, size), (&cuts, &dp.prev, s));
-                    assert!(
-                        costs
-                            .iter()
-                            .zip(&dp.cost)
-                            .all(|(x, y)| x.to_bits() == y.to_bits()),
-                        "w={w}, bays={count}, p={p}"
-                    );
+                for exact in [false, true] {
+                    info.exact = exact;
+                    let part = dp_of(&break_rows(&info, w, bs, None, false));
+                    for p in 0..=info.n {
+                        let got = break_rows(&info, w, bs, (p > 0).then_some((&dp, p)), true);
+                        assert_eq!((&got.cuts, &got.prev, got.s), (&want.cuts, &dp.prev, dp.s));
+                        assert!(
+                            same_up_to(&got, &want, f64::INFINITY),
+                            "w={w}, bays={count}, p={p}, exact={exact}"
+                        );
+                        // 只算用得着的格子：断行一样，代价不超过上界的格子一样，别的都记得比上界大
+                        let got = break_rows(&info, w, bs, (p > 0).then_some((&part, p)), false);
+                        assert_eq!(got.cuts, want.cuts);
+                        assert!(
+                            same_up_to(&got, &want, got.bound),
+                            "只算用得着的：w={w}, bays={count}, p={p}, exact={exact}"
+                        );
+                    }
                 }
             }
         }
+    }
+
+    /// 代价不超过 bound 的格子 cost、prev 都一样，别的格子都比 bound 大
+    fn same_up_to(got: &Broken, want: &Broken, bound: f64) -> bool {
+        (0..want.cost.len()).all(|i| {
+            if want.cost[i] <= bound {
+                got.cost[i].to_bits() == want.cost[i].to_bits() && got.prev[i] == want.prev[i]
+            } else {
+                got.cost[i] > bound
+            }
+        })
     }
 }

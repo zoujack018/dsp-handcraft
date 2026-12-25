@@ -105,6 +105,9 @@ html[data-xmas='on'] .nx-target .nx-dim::before { top: 6px; height: 4px; backgro
 /* 下雪：三层，远的小、淡、慢，近的大、快，还带几片雪花；左右轻轻晃。只动 transform，一块砖（--h）那么高接上开头 */
 .xm-fall { position: absolute; inset: 0; overflow: hidden; }
 .cl-chain > .xm-fall, .cl-chain > .xm-deer { z-index: -1; }
+/* 计算器、游戏资料的飘雪（用户 12/25「5 栏都有」）：垫在中间那块最底下，表和字都在上面；有底色的格子（读数、科技条）把雪盖住 */
+.xm-host { position: relative; isolation: isolate; }
+.xm-host > .xm-fall { z-index: -1; }
 .xm-fall i { position: absolute; inset: 0 -14px; animation: xm-sway 7s ease-in-out infinite alternate; }
 .xm-fall svg { position: absolute; left: 0; top: calc(var(--h) * -1); width: 100%; height: calc(100% + var(--h)); animation: xm-snow 27s linear infinite; }
 .xm-fall .l0 { opacity: .4; } .xm-fall .l1 { opacity: .5; animation-duration: 5.5s; } .xm-fall .l2 { opacity: .6; animation-duration: 4.6s; }

@@ -14,7 +14,9 @@
 //!   实时预览的快照（onSnapshot、snapshotMs）不支持。
 //! - mergeRounds、precompute 里不评估热启动那几张（JS 的 prepare 每次都评估，只有 runRound 用得上；precompute 只为填 candsMemo）。
 //!   工作量的账里热启动几张照数。
-//! - 排版内核的断行缓存（JS 的 st.dp）不放进排法，runRound 在当前排法旁边另带一份（见 ts.rs），起点不带；只为提速，结果一样。
+//! - 排版内核的断行缓存（JS 的 st.dp）不放进排法，runRound 在当前排法旁边另带一份（见 ts.rs 的 Live），起点不带；只为提速，结果一样。
+//! - 认排法（sameState、stateMemo）比键不比字符串；排版内核一步出的是草稿，认出来是评估过的就不拼 rows、blocks（见 [`Next`]）。
+//! - stateMemo 按不带块号的键查（见 [`Next::shape`]）：同一张排法换了块号，JS 要重排一遍才知道被拒，这里直接判。
 use std::collections::VecDeque;
 
 use model::golden::fast::HashSet;
@@ -34,12 +36,12 @@ use super::io::{
 use super::memo::{canon_of, exact_state_key, MemoEntry, StateMemo};
 use super::moves::{move_mix, neighbor, num_order, truthy as num_truthy};
 use super::stats::{hard_sum, top_hard_kind, InitWork, MoveStats, RoundWork, SearchWork};
-use super::ts::{self, TsSetup};
+use super::ts::{self, Live, TsSetup};
 use super::{Ctl, SearchError, Trace};
 use crate::caps::{block_caps, BlockCaps};
 use crate::route::{resolve_options, route_lite, RouteScratch, RouteStage, Routed, Scored};
 use crate::shared::{lanky_hard_on_given, STATION_COLS};
-use crate::typeset::Dp;
+use crate::typeset::TsDraft;
 
 /// stateMemo 一张表最多记几个（JS 的 stateMemo() 默认）
 const MEMO_LIMIT: usize = 2048;
@@ -625,19 +627,26 @@ impl Prepared<'_> {
     fn eval(&self, sc: &mut RouteScratch, st: &SearchState) -> Result<Arc<Scored>, SearchError> {
         eval_state(self.graph, self.ro(), &self.opt, sc, st)
     }
-    /// 一步邻域（JS 的 P.step）：返回新的排法、动作的名字（动作的账用）和新排法的断行缓存（排版内核才有，见 ts.rs；
-    /// dp 是 st 的，只为提速）
+    /// 一步邻域（JS 的 P.step）：交回新的排法和动作的名字（动作的账用）。live 是 st 在排版内核里的样子（主干内核没有）
     fn step(
         &self,
         st: &SearchState,
-        dp: Option<&Arc<Dp>>,
+        live: Option<&Live>,
         draw: &mut Draw,
         hot: Option<&[String]>,
         progress: Option<f64>,
-    ) -> Result<(SearchState, &'static str, Option<Arc<Dp>>), SearchError> {
+    ) -> Result<(Next, &'static str), SearchError> {
         if let Some(t) = &self.setup.ts {
-            let (n, d) = ts::neighbor(t, st, dp, &mut || draw.next(), hot, progress)?;
-            return Ok((n, "typeset", d));
+            let mut rand = || draw.next();
+            let draft = match live {
+                Some(l) => ts::neighbor(t, st, l, &mut rand, hot, progress),
+                None => ts::neighbor(t, st, &Live::read(t, st)?, &mut rand, hot, progress),
+            };
+            let next = Next {
+                st: None,
+                draft: Some(draft),
+            };
+            return Ok((next, "typeset"));
         }
         let (n, mv) = neighbor(
             self.graph,
@@ -650,7 +659,87 @@ impl Prepared<'_> {
             self.cap_moves,
             self.mix.as_ref(),
         );
-        Ok((n, mv.as_str(), None))
+        let next = Next {
+            st: Some(n),
+            draft: None,
+        };
+        Ok((next, mv.as_str()))
+    }
+
+    /// 走到新的排法：换掉 st、live。same：和 st 一模一样（rows、blocks、pads 不用再拼，排版内核的 seq 这些可能不一样）
+    fn take(&self, next: Next, same: bool, st: &mut SearchState, live: &mut Option<Live>) {
+        let Next { st: built, draft } = next;
+        match (built, &draft, &self.setup.ts) {
+            (Some(n), ..) => *st = n,
+            (None, Some(d), Some(t)) if !same => *st = ts::plan_of(t, d),
+            _ => {}
+        }
+        if let (Some(d), Some(t)) = (draft, &self.setup.ts) {
+            let l = Live::from(d);
+            st.extra = l.extra(t);
+            *live = Some(l);
+        }
+    }
+
+    /// 起点的键（以后每一步的键 [`Next::key`] 交回来）
+    fn start_key(
+        &self,
+        memo: &mut StateMemo,
+        st: &SearchState,
+        live: &mut Option<Live>,
+    ) -> Option<Rc<[u16]>> {
+        let Some(t) = &self.setup.ts else {
+            return memo.key(st);
+        };
+        if live.is_none() {
+            *live = Live::read(t, st).ok(); // 读不成时留给 step 报
+        }
+        live.as_ref()?.key(t)
+    }
+}
+
+/// 一步邻域出的排法：主干内核的是拼好的；排版内核的先是草稿，要排图、比字符串时才拼（多半认出评估过就扔了）
+struct Next {
+    st: Option<SearchState>,
+    draft: Option<TsDraft>,
+}
+
+impl Next {
+    /// 认排法用的键：两张的键都有时，键一样 ⇔ [`same_state`]
+    fn key(&self, memo: &mut StateMemo) -> Option<Rc<[u16]>> {
+        match (&self.draft, &self.st) {
+            (Some(d), _) => d.grid.key(),
+            (None, Some(st)) => memo.key(st),
+            (None, None) => None,
+        }
+    }
+
+    /// 查备忘、存备忘用的键，不带块号：键一样 ⇒ route() 问的下限和代价一样（布局里的块号可能不一样）
+    fn shape(&self, p: &Prepared, memo: &mut StateMemo) -> Option<Rc<[u16]>> {
+        match (&self.draft, &p.setup.ts, &self.st) {
+            (Some(d), Some(t), _) => t.ctx.shape_key(&d.grid),
+            (None, _, Some(st)) => memo.shape(st),
+            _ => None,
+        }
+    }
+
+    /// 拼好的排法（排版内核的不带 extra：route() 不看）
+    fn plan(&mut self, p: &Prepared) -> &SearchState {
+        if let (None, Some(d), Some(t)) = (&self.st, &self.draft, &p.setup.ts) {
+            self.st = Some(ts::plan_of(t, d));
+        }
+        self.st.as_ref().expect("不是草稿就是拼好的")
+    }
+
+    /// 连 extra 都拼好（逐步记录用）
+    fn full(&self, p: &Prepared) -> SearchState {
+        let (mut st, mut live) = (SearchState::default(), None);
+        let next = Next {
+            st: self.st.clone(),
+            draft: self.draft.clone(),
+        };
+        p.take(next, false, &mut st, &mut live);
+        st
     }
 }
 
@@ -961,28 +1050,33 @@ fn hot_of(l: &Scored) -> Vec<String> {
 }
 
 /// runRound 的 evalSearch：记下过（stateMemo）就按记下的下限和代价照原来的规则判——有下限现在会被拒，或算完过、偷看随机数不接受 → 被拒；
-/// 接受且是最近接受过的几个排法之一就用它当时的结果；否则调 route()（rejectFloor 偷看随机数，按当前代价和温度判）
+/// 接受且是最近接受过的几个排法之一就用它当时的结果；否则调 route()（rejectFloor 偷看随机数，按当前代价和温度判）。
+/// key 是 x 带块号的键，认最近那几个用它；查备忘、存备忘用不带块号的（by_name 时也用 key，见 [`Ctl::by_name`]）
 #[allow(clippy::too_many_arguments)]
 fn eval_search(
     p: &Prepared,
     sc: &mut RouteScratch,
     memo: &mut StateMemo,
-    recent: &VecDeque<(SearchState, Arc<Scored>)>,
-    x: &SearchState,
+    recent: &VecDeque<(Option<Rc<[u16]>>, Arc<Scored>)>,
+    x: &mut Next,
+    key: &Option<Rc<[u16]>>,
+    by_name: bool,
     cur_cost: f64,
     t: f64,
     peek: f64,
-    key_out: Option<&mut Option<Box<[u16]>>>,
 ) -> Result<Eval, SearchError> {
     // rejects(floor)：按 floor 都接受不了（留 1e-9 余量盖过舍入）就一定被拒
     let thr = jsmath::log(peek) - 1e-9;
     let rejects = |floor: f64| floor > cur_cost && (cur_cost - floor) / t < thr;
-    let key = memo.key(x);
-    if let Some(k) = key_out {
-        k.clone_from(&key); // 工作量的账认「头一回见」用
-    }
-    if let Some(k) = &key {
+    let known = if by_name {
+        key.clone()
+    } else {
+        x.shape(p, memo)
+    };
+    if let Some(k) = &known {
         if let Some(seen) = memo.get(k) {
+            #[cfg(test)]
+            tests::recheck(p, sc, x, key, &seen);
             for &f in &seen.floors {
                 if rejects(f) {
                     return Ok(Eval::Rejected(f));
@@ -992,8 +1086,8 @@ fn eval_search(
                 if !(c <= cur_cost || peek < jsmath::exp((cur_cost - c) / t)) {
                     return Ok(Eval::Rejected(c));
                 }
-                for (rs, rl) in recent {
-                    if same_state(rs, x) {
+                for (rk, rl) in recent {
+                    if key.is_some() && rk == key {
                         return Ok(Eval::Layout(rl.clone()));
                     }
                 }
@@ -1010,18 +1104,24 @@ fn eval_search(
             reject_floor: Some(&mut rf),
             sooner: true,
         };
-        route_lite(p.graph, x, p.ro(), &p.opt, &mut hooks, sc)?
+        route_lite(p.graph, x.plan(p), p.ro(), &p.opt, &mut hooks, sc)?
     };
     let out = match r {
         Routed::Rejected { cost } => Eval::Rejected(cost),
         Routed::Done(s) => Eval::Layout(Arc::new(*s)),
     };
-    if let Some(k) = key {
+    if let Some(k) = known {
         let cost = match &out {
             Eval::Rejected(_) => None,
             Eval::Layout(l) => Some(l.cost),
         };
-        memo.set(k, Rc::new(MemoEntry { floors, cost }));
+        let e = MemoEntry {
+            floors,
+            cost,
+            #[cfg(test)]
+            named: key.clone(),
+        };
+        memo.set(k, Rc::new(e));
     }
     Ok(out)
 }
@@ -1059,13 +1159,12 @@ fn run_round(
         (true, Some(w)) => w.st.clone(),
         _ => cands[s as usize % cands.len()].st.clone(),
     };
-    // 排版内核：st 的断行缓存（JS 的 st.dp），跟着 st 走；起点不带（见 ts.rs）
-    let mut st_dp: Option<Arc<Dp>> = None;
+    // 排版内核：st 在排版内核里的样子（连断行缓存，JS 的 st.dp），跟着 st 走
+    let mut live: Option<Live> = None;
     if !relay && s as usize >= cands.len() {
         for _ in 0..10 {
-            let (n, _, d) = p.step(&st, st_dp.as_ref(), &mut draw, None, None)?;
-            st = n;
-            st_dp = d;
+            let (n, _) = p.step(&st, live.as_ref(), &mut draw, None, None)?;
+            p.take(n, false, &mut st, &mut live);
         }
     }
     let mut cur = match (relay, warm) {
@@ -1100,10 +1199,12 @@ fn run_round(
     let t1 = 0.5;
     let iterations = p.o.iterations;
     let mut memo = StateMemo::new(MEMO_LIMIT);
-    let mut recent: VecDeque<(SearchState, Arc<Scored>)> =
-        VecDeque::from([(st.clone(), cur.clone())]);
+    // 账里要记头一回见的排法在哪儿收场，得真排一遍
+    let by_name = ctl.by_name || stats.is_some() || work.is_some();
+    let mut st_key = p.start_key(&mut memo, &st, &mut live);
+    let mut recent = VecDeque::from([(st_key.clone(), cur.clone())]);
     let mut hot = hot_of(&cur);
-    let mut seen_keys: HashSet<Box<[u16]>> = HashSet::default();
+    let mut seen_keys: HashSet<Rc<[u16]>> = HashSet::default();
     // 实时预览的快照：借每 32 步那次时间检查，到点把这一轮目前最好那张交出去（只读，不影响结果）
     let every = p.o.snapshot_ms;
     let mut next_snap = match ctl.now_ms {
@@ -1145,9 +1246,9 @@ fn run_round(
             }
         }
         let t = t0 * jsmath::pow(t1 / t0, i as f64 / iterations);
-        let (cand, mv, cand_dp) = p.step(
+        let (mut cand, mv) = p.step(
             &st,
-            st_dp.as_ref(),
+            live.as_ref(),
             &mut draw,
             Some(&hot),
             Some(i as f64 / iterations),
@@ -1162,22 +1263,26 @@ fn run_round(
             cell = Some((mv, kind, tenth));
         }
         // 没改状态时直接沿用当前的结果：代价相等，接受判断在抽随机数之前就成立
-        let same = same_state(&cand, &st);
-        let mut key = None;
+        let key = cand.key(&mut memo);
+        let same = match (&key, &st_key) {
+            (Some(a), Some(b)) => a == b,
+            _ => same_state(cand.plan(p), &st),
+        };
+        let traced = ctl.trace.is_some().then(|| cand.full(p));
         let out = if same {
             Eval::Layout(cur.clone())
         } else {
-            let key_out = work.is_some().then_some(&mut key);
             eval_search(
                 p,
                 sc,
                 &mut memo,
                 &recent,
-                &cand,
+                &mut cand,
+                &key,
+                by_name,
                 cur.cost,
                 t,
                 draw.peek(),
-                key_out,
             )?
         };
         // 工作量的账：头一回见的排法（fresh）一定调了 route()，按它在哪儿收场记
@@ -1190,8 +1295,8 @@ fn run_round(
                 w.repeat += 1.0;
             } else {
                 fresh = true;
-                if let Some(k) = key.take() {
-                    seen_keys.insert(k);
+                if let Some(k) = &key {
+                    seen_keys.insert(k.clone());
                 }
             }
         }
@@ -1210,10 +1315,10 @@ fn run_round(
                     }
                 }
                 draw.next(); // 注定被拒：抽掉接受判断本来要抽的那个随机数
-                if let Some(tr) = ctl.trace.as_deref_mut() {
+                if let (Some(tr), Some(cand)) = (ctl.trace.as_deref_mut(), &traced) {
                     tr(&Trace::Step {
                         i,
-                        cand: &cand,
+                        cand,
                         code: 1,
                         cost,
                         accepted: false,
@@ -1256,15 +1361,15 @@ fn run_round(
             accepted += 1.0;
             let changed = !Arc::ptr_eq(&l, &cur);
             if changed {
-                recent.push_back((cand.clone(), l.clone()));
+                recent.push_back((key.clone(), l.clone()));
                 if recent.len() > 4 {
                     if let Some((_, old)) = recent.pop_front() {
                         recycle(sc, old);
                     }
                 }
             }
-            st = cand;
-            st_dp = cand_dp;
+            p.take(cand, same, &mut st, &mut live);
+            st_key = key;
             let old = std::mem::replace(&mut cur, l);
             recycle(sc, old);
             if changed {
@@ -1295,10 +1400,10 @@ fn run_round(
                     w.late += 1.0;
                 }
             }
-            if let Some(tr) = ctl.trace.as_deref_mut() {
+            if let (Some(tr), Some(cand)) = (ctl.trace.as_deref_mut(), &traced) {
                 tr(&Trace::Step {
                     i,
-                    cand: &cand,
+                    cand,
                     code: 2,
                     cost: l.cost,
                     accepted: false,
@@ -1830,5 +1935,139 @@ fn slice_end(end: f64, len: usize) -> usize {
         (len as f64 + e).max(0.0) as usize
     } else {
         e.min(len as f64) as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::path::Path;
+
+    use model::conv::{Cx, FromV, ToV};
+
+    use super::*;
+
+    thread_local! {
+        /// recheck 核对了几次，其中换了块号的几次
+        static CHECKED: Cell<[u64; 2]> = const { Cell::new([0; 2]) };
+    }
+
+    /// 备忘命中时真排一遍（照当初收场的地方停），问的下限、收场、代价要和记下的逐位一样。不改搜索的计数
+    pub(super) fn recheck(
+        p: &Prepared,
+        sc: &mut RouteScratch,
+        x: &mut Next,
+        key: &Option<Rc<[u16]>>,
+        seen: &MemoEntry,
+    ) {
+        let (calls, stage) = (sc.calls, sc.stage);
+        let mut floors = Vec::new();
+        let r = {
+            // 当初被拒的在最后问的那个下限上拒，算完的一路不拒
+            let mut rf = |f: f64| {
+                floors.push(f);
+                seen.cost.is_none() && floors.len() == seen.floors.len()
+            };
+            let mut hooks = RouteHooks {
+                reject_floor: Some(&mut rf),
+                sooner: true,
+            };
+            route_lite(p.graph, x.plan(p), p.ro(), &p.opt, &mut hooks, sc).expect("当初排得完")
+        };
+        let cost = match &r {
+            Routed::Rejected { .. } => None,
+            Routed::Done(s) => Some(s.cost),
+        };
+        let bits = |v: &[f64]| v.iter().map(|f| f.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&floors), bits(&seen.floors), "问的下限和记下的不一样");
+        assert_eq!(
+            cost.map(f64::to_bits),
+            seen.cost.map(f64::to_bits),
+            "收场、代价和记下的不一样"
+        );
+        sc.give_back(r);
+        (sc.calls, sc.stage) = (calls, stage);
+        let [n, renamed] = CHECKED.get();
+        CHECKED.set([n + 1, renamed + (seen.named != *key) as u64]);
+    }
+
+    /// 一条线的 search 活：两种键各跑一遍，结果逐位一样；返回不带块号的那遍 [步数, 核对几次, 换了块号的几次]，分主干、排版内核
+    fn line(dir: &Path) -> [[u64; 3]; 2] {
+        let graph = Graph::from_v(
+            &golden::load(&dir.join("graph.json")),
+            &Cx::default(),
+        )
+        .expect("图读得成");
+        let cx = graph.cx();
+        let mut cache = SearchCache::new();
+        let mut tot = [[0; 3]; 2];
+        let text = std::fs::read_to_string(dir.join("worker.jsonl")).expect("读得了 worker.jsonl");
+        for l in text.lines().filter(|l| !l.is_empty()) {
+            let e = golden::parse(l).expect("一行一份活");
+            if e.get("kind").and_then(Value::as_str) != Some("search") {
+                continue;
+            }
+            let task = e.get("task").expect("task");
+            let mut o =
+                SearchOptions::from_v(task.get("options").expect("options"), &cx).expect("options");
+            // 记账的搜索总按带块号的键查：这里不记
+            o.route_options.move_stats = None;
+            o.route_options.work_stats = None;
+            let core = is_typeset(&o.route_options) as usize;
+            if core == 1 {
+                o.iterations *= 8.0; // 导的那几份步数少，换了块号的碰不到几次
+            }
+            let rounds: Vec<u32> =
+                FromV::from_v(task.get("rounds").expect("rounds"), &cx).expect("rounds");
+            let mut run = |by_name: bool| {
+                CHECKED.set([0; 2]);
+                let mut steps = 0;
+                let mut rec = |t: &Trace| steps += matches!(t, Trace::Step { .. }) as u64;
+                let mut ctl = Ctl {
+                    trace: Some(&mut rec),
+                    by_name,
+                    ..Ctl::default()
+                };
+                let out = search_rounds(&mut cache, &graph, &o, &rounds, &mut ctl).expect("跑得完");
+                let [n, renamed] = CHECKED.get();
+                (Value::Arr(out.iter().map(|r| r.to_v(&cx)).collect()), [steps, n, renamed])
+            };
+            let (want, by_name) = run(true);
+            let (got, by_shape) = run(false);
+            let d = golden::diff(&want, &got, &golden::Opts::default().max(3));
+            assert!(d.same(), "{}：两种键搜出来不一样：{}", dir.display(), d.text());
+            assert_eq!(by_name[2], 0, "带块号的键命中的不会换块号");
+            for (a, b) in tot[core].iter_mut().zip(by_shape) {
+                *a += b;
+            }
+        }
+        tot
+    }
+
+    /// 备忘按不带块号的键查：每次命中都真排一遍核对（[`recheck`]），整份结果和按带块号的键查时一样
+    #[test]
+    fn memo_without_names_same() {
+        let root = golden::require("search", "tools/rust/dump-search.mjs");
+        let m = golden::load(&root.join("manifest.json"));
+        let lines = m.get("lines").and_then(Value::as_obj).expect("lines");
+        let tot = std::thread::scope(|s| {
+            let hs: Vec<_> = lines
+                .keys()
+                .map(|n| root.join(n))
+                .map(|dir| s.spawn(move || line(&dir)))
+                .collect();
+            let mut tot = [[0; 3]; 2];
+            for h in hs {
+                let t = h.join().expect("线程没 panic");
+                for (a, b) in tot.iter_mut().flatten().zip(t.iter().flatten()) {
+                    *a += b;
+                }
+            }
+            tot
+        });
+        for (core, [steps, n, renamed]) in ["主干内核", "排版内核"].iter().zip(tot) {
+            println!("{core}：{steps} 步，备忘命中 {n} 次，其中换了块号的 {renamed} 次");
+            assert!(renamed >= 50, "{core}换了块号的命中太少（{renamed}）");
+        }
     }
 }

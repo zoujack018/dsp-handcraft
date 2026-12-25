@@ -1,10 +1,9 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-lang="zh-hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>戴森球計劃恆星和行星：光度、戴森球大小、風大的星球、光能</title>
-<link rel="icon" href="../../../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="恆星有哪幾種，哪種光度最高，戴森球能造多大，缺硅、鈦、原油去哪種星球，哪些星球風大，氣態巨星放幾台採集器。">
 <link rel="canonical" href="https://dspbp.com/zh-hant/tips/stars-planets/">
@@ -26,540 +25,124 @@
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<style>
-:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
-  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
-  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
-  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
-html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
-html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
-a { color: inherit; text-decoration: none; }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
-.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
-.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
-.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
-.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
-.top .links::-webkit-scrollbar { display: none; }
-.top .links a { position: relative; display: flex; align-items: center; }
-.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
-.top .links a[aria-current="page"] { cursor: default; }
-.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-.tab-ink { view-transition-name: tool-ink; }
-html.vt-nav .top .links a::after { content: none; }
-::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
-html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
-.band .top .links a.is-going { color: var(--ink); }
-.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
-@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
-.links { display: flex; gap: 24px; font-size: 14px; }
-.lang { position: relative; flex: none; font-size: 14px; }
-.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
-.lang summary::-webkit-details-marker { display: none; }
-.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
-.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
-.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
-.lang-menu a:hover { background: var(--bg); }
-.links a { white-space: nowrap; transition: color 0.15s; }
-.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
-.head { padding-top: 32px; padding-bottom: 32px; }
-h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
-.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
-.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
-.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
-.chips a:hover { border-color: var(--ink-2); }
-.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
-.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
-.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
-.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.toc-g + .toc-g { margin-top: 24px; }
-.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
-.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
-.toc li + li { margin-top: 2px; }
-.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
-.toc li a:hover { color: var(--text); }
-.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
-main { padding: 40px 0 64px; min-width: 0; }
-section { scroll-margin-top: 24px; }
-section + section { margin-top: 48px; }
-section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
-article { padding: 24px 0; border-bottom: 1px solid var(--line); }
-article:last-child { border-bottom: 0; padding-bottom: 0; }
-.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
-h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
-p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
-article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
-article figcaption { margin: 0; }
-.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
-.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
-.tfig text { font: 13px var(--ui); fill: var(--text-2); }
-.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
-.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
-.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
-.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
-.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
-.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
-.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
-article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
-article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
-article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
-article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
-article thead th + th, article td.n + td.n { padding-left: 24px; }
-article tbody tr:first-child > * { padding-top: 8px; }
-article tbody tr.g > * { padding-top: 12px; }
-article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
-article tbody tr.gh:first-child > th { padding-top: 6px; }
-article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
-article tbody th { color: var(--text); font-weight: 500; }
-article tbody th > span, article td > span { position: relative; background: var(--bg); }
-article tbody th > span { padding-right: 8px; }
-article td > span { padding: 0 8px; }
-article td:last-child > span { padding-right: 0; }
-article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article thead th.n { font-family: var(--ui); }
-article .cmp th, article .cmp td { background: none; }
-article .cmp tbody th > span { padding-right: 16px; }
-article .cmp td.n + td.n { padding-left: 32px; }
-article .bv { display: flex; align-items: center; gap: 12px; }
-article .bv > span:last-child { flex: none; }
-article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
-article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
-article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
-  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
-article tbody th { white-space: normal; }
-article .bars { --bar: 240px; }
-article .bars th, article .bars td { background: none; }
-article .bars tbody th > span { padding-right: 16px; }
-article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
-article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
-article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
-article figcaption + p.gh { margin-top: 8px; }
-article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
-article p.gh + ul.kvl { margin-top: 2px; }
-.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
-.kvl .nm { color: var(--text); font-weight: 500; }
-.kvl .vs { display: flex; gap: 20px; }
-.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
-.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
-.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
-.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
-.kvl.tx .vs, .kvl.tx .kv { display: contents; }
-.kvl.tx small { margin: 0 0 0 24px; }
-.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
-.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
-@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
-article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
-.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
-.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
-.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
-.ask > p { margin: 0 0 16px; }
-.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
-.ask summary::-webkit-details-marker { display: none; }
-.ask summary:hover { border-color: var(--text-3); }
-.ask details[open] summary { display: none; }
-.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
-.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
-.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
-.ask button:hover { background: var(--accent-ink); }
-.ask button:disabled { opacity: 0.6; cursor: default; }
-.ask-status { font-size: 14px; color: var(--text); }
-.ask-status.err { color: #c43c2c; }
-.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
-.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-footer { padding-bottom: 40px; }
-footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
-footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
-@media (max-width: 899px) {
-  .shell { padding: 0 16px; }
-  .body { display: block; }
-  .toc { display: none; }
-  .head { padding-top: 24px; }
-  h1 { font-size: 24px; line-height: 32px; }
-  .chips { margin-top: 24px; }
-  main { padding-top: 24px; }
-  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
-}
-@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
-
-footer .links { flex-wrap: wrap; }
-.lead a { display: inline-block; }
-@media (max-width: 599px) {
-  .chips { margin-top: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
-  .chips a { flex: none; }
-  .head.shell { padding-bottom: 20px; }
-}
-.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
-.chips a[aria-current] small { color: inherit; opacity: 0.7; }
-.toc { --up: 0px; --down: 0px; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
-.toc.up { --up: 48px; }
-.toc.down { --down: 48px; }
-.toc h2 { align-items: center; margin-bottom: 12px; font-size: 15px; }
-.toc h2 img { flex: none; }
-.toc ul { box-shadow: none; }
-.toc li + li { margin-top: 0; }
-.toc li.toc-h { margin: 16px 0 2px; font-size: 12px; line-height: 20px; font-weight: 400; color: var(--text-3); }
-.toc li.toc-h:first-child { margin-top: 0; }
-.toc li a { padding: 3px 0 3px 14px; border-left: 0; box-shadow: inset 1px 0 var(--line-2); text-spacing-trim: trim-start; transition: color 0.15s; }
-.toc li a[aria-current] { color: var(--accent-ink); box-shadow: inset 2px 0 var(--accent); }
-section > h2.subhead { margin-top: 32px; }
-.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
-.pager a.prev { grid-column: 1; }
-.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
-.pager a.top::before { content: "↑"; }
-.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
-.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
-.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
-.pager .prev small::before { content: "← "; }
-.pager .next small::after { content: " →"; }
-@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
-main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
-.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
-.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
-.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
-.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
-.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
-.cat h2 img { flex: none; }
-.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
-.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
-.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
-.cat .all::after { content: " →"; }
-.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
-@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
-@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
-
-#tip-find:not([open]) { display: none; }
-#tip-open, #tip-find {
-  color: var(--text); background: var(--surface);
-  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
-  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid var(--line-2); padding: 0;
-}
-#tip-open {
-  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
-  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
-  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
-}
-#tip-open svg { display: block; margin: auto; }
-#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-html:has(#tip-find[open]) { overflow: hidden; }
-#tip-open:has(+ dialog[open]) { visibility: hidden; }
-#tip-find {
-  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
-  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
-  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
-  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
-}
-#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
-.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
-.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
-#tip-search {
-  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
-  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
-}
-#tip-search::placeholder { color: var(--text-2); opacity: 1; }
-#tip-search::-webkit-search-cancel-button { display: none; }
-#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
-#tip-clear svg { vertical-align: middle; }
-#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
-#tip-close span:last-child { display: none; }
-#tip-list {
-  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
-}
-#tip-list a {
-  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
-  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
-}
-#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
-#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
-#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
-#tip-list a[aria-selected="true"] mark { color: inherit; }
-#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
-@media (pointer: coarse) {
-  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
-  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
-}
-.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
-#tip-count:not(:empty) { padding: 9px 20px 11px; }
-#tip-count + span { padding-right: 20px; }
-#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
-#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
-#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
-@media (hover: hover) {
-  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
-  #tip-find button:hover { color: var(--text); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #tip-open { transition: transform .18s ease, background-color .18s ease; }
-  #tip-find[open] { animation: tip-show .16s ease-out; }
-  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
-}
-@media (max-width: 639px), (max-height: 500px) {
-  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
-  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
-  .tip-input { height: 56px; padding: 0 10px 0 15px; }
-  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
-  #tip-search { font-size: 18px; }
-  #tip-close span:first-child, #tip-count + span { display: none; }
-  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
-  #tip-list {
-    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
-    mask-image: linear-gradient(black calc(100% - 12px), transparent);
-  }
-  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
-  #tip-list img { grid-row: span 2; }
-  #tip-list a span:last-child { font-size: 12px; }
-  #tip-count:not(:empty) { padding: 7px 16px 9px; }
-  #tip-list a span:nth-child(2) { text-wrap: pretty; }
-}
-</style>
-<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
-  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
-  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
-<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
-<link rel="expect" href="#tool-nav" blocking="render">
-<script>(function () {
-  var root = document.documentElement, ink = null;
-  var clean = function () {
-    root.classList.remove('vt-nav');
-    if (ink) ink.remove();
-    ink = null;
-    var going = document.querySelectorAll('.tool-tab.is-going');
-    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
-  };
-  var swap = function (e) {
-    var vt = e.viewTransition;
-    if (!vt) return;
-    vt.ready.catch(function () {});
-    clean();
-    var cur = document.querySelector('#tool-nav [aria-current]');
-    if (!cur) return;
-    root.classList.add('vt-nav');
-    ink = document.createElement('i');
-    ink.className = 'tab-ink';
-    ink.setAttribute('aria-hidden', 'true');
-    cur.appendChild(ink);
-    vt.finished.then(clean, clean);
-  };
-  addEventListener('pageswap', swap);
-  addEventListener('pagereveal', swap);
-  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
-    a.classList.add('is-going');
-    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
-  });
-})();</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"缺硅、缺鈦、缺原油，該去哪種星球找？","acceptedAnswer":{"@type":"Answer","text":"每種星球帶哪些礦大體是固定的。出生星球地中海沒有硅礦脈和鈦礦脈。氣態巨星、冰巨星上沒有礦。原油只有海洋類星球有，別的星球都沒有。三種礦去哪找：原油：最多 海洋叢林、櫻林海，其次 潘多拉沼澤、草原；硅石：最多 海洋叢林，其次 黑石鹽灘，也不少 戈壁、櫻林海、潘多拉沼澤；鈦石：最多 冰原凍土，其次 熔岩、猩紅冰湖，也不少 火山灰、颶風石林。缺硅石也能用石礦煉：熔爐裡 10 個石礦出 1 個硅石。上面說的是這類星球通常有的，具體一顆有多少，看星球詳情。"}},{"@type":"Question","name":"1 AU、1 光年有多遠？","acceptedAnswer":{"@type":"Answer","text":"1 AU 是 4 萬米，1 光年是 60 AU，也就是 240 萬米。恆星之間至少隔 2 光年。整個星區是扁的，像一張盤子。岩質星球半徑都是 200 米，大小一樣。氣態巨星、冰巨星半徑 800 米，上面不能建東西，只能在軌道上放採集器。"}},{"@type":"Question","name":"哪些星球風大？","acceptedAnswer":{"@type":"Answer","text":"風力渦輪機發電乘星球信息裡的「風能利用率」。它只看星球類型，同一類星球都一樣。風最大：颶風石林 160%，乾旱荒漠、橙晶荒漠 150%，極寒凍土 130%。黑石鹽灘 110%。海洋類裡，草原、熱帶草原、水世界 110%，地中海和別的 100%。戈壁、火山灰 80%；熔岩、冰原凍土、猩紅冰湖 70%；灰燼凍土 40%。貧瘠荒漠 0%，風機在那裡不發電。"}},{"@type":"Question","name":"光能利用率最高多少？","acceptedAnswer":{"@type":"Answer","text":"離恆星越近越高，過了 100% 以後漲得越來越慢。巨星旁的星球最高，140%~174%；中子星那顆約 145%。O、B 型星最近的行星約 150%；出生星系最亮的一般 130% 左右。白矮星旁只有 20%~55%；黑洞那顆 85%~97%。衛星按它繞著的那顆巨星離恆星多遠算。"}},{"@type":"Question","name":"「潮汐鎖定」「橫躺自轉」是什麼？","acceptedAnswer":{"@type":"Answer","text":"少數星球自轉特殊，星球信息裡會寫出來。潮汐鎖定永晝永夜：一面永遠對著恆星。那一面太陽能板一直發電，射線接收站也不停。約 2% 的岩質星球有。潮汐鎖定 1:2、1:4：晝夜比一般星球長得多。各約 1.5%。潮汐鎖定只出在直接繞恆星、離恆星較近的岩質星球上，衛星沒有。橫躺自轉：自轉軸幾乎躺平，兩極輪流對著恆星，約 4%。反向自轉：轉的方向和別的星球相反，約 5%。"}},{"@type":"Question","name":"星球一天多長？","acceptedAnswer":{"@type":"Answer","text":"自轉週期寫在星球信息裡，單位是秒。大多數星球一天 6~18 分鐘，一半在 10 分鐘上下。白矮星、中子星、黑洞旁的岩質星球轉得更快。星球轉得快，太陽能板每次曬到太陽和轉到暗處的時間都變短，一天的平均功率不會因此提高。"}},{"@type":"Question","name":"離恆星遠近決定什麼？","acceptedAnswer":{"@type":"Answer","text":"離恆星近的熱：多是熔岩、火山灰，也有乾旱荒漠、戈壁這類熱沙漠。離得遠的冷：多是冰原凍土、極寒凍土，也有灰燼凍土、猩紅冰湖、貧瘠荒漠這類冷沙漠。不遠不近的宜居帶裡會出海洋類星球：草原、熱帶草原、水世界、海洋叢林、櫻林海、紅石、潘多拉沼澤。64 顆恆星的星區一般有 20~24 顆海洋類星球，多在 G、K、M、F 型星旁邊；巨星幾乎沒有，白矮星、中子星、黑洞沒有。地中海只當出生星球。火山灰有硫酸海，出生星系裡沒有火山灰。"}},{"@type":"Question","name":"一個星系有幾顆行星？","acceptedAnswer":{"@type":"Answer","text":"普通恆星越熱，行星越多。各種恆星有幾顆：M 型：行星 1~4 顆；K 型：行星 1~5 顆；G、F、A 型：行星 3~5 顆；B 型：行星 4~6 顆；O 型：行星 5~6 顆；中子星：行星 1 顆；黑洞：行星 1 顆；白矮星：行星 1~2 顆；巨星：行星 1~3 顆。出生星系總是 4 顆。這裡的顆數含衛星。衛星只繞著氣態巨星、冰巨星轉，都是岩質星球。有 2 顆以上衛星的，星球信息裡寫「多衛星」。"}},{"@type":"Question","name":"恆星有哪幾種？","acceptedAnswer":{"@type":"Answer","text":"普通恆星按溫度從低到高分 7 型：M、K、G、F、A、B、O。巨星分紅巨星、黃巨星、白巨星、藍巨星。另外還有白矮星、中子星、黑洞。64 顆恆星的星區裡大約有：B 型 20 顆，G 型 13 顆（含出生恆星），K 型 10 顆，F 型 5 顆，M 型 4 顆，A 型 3 顆，O 型 2 顆。巨星 2 顆左右，多是紅巨星；藍巨星約一半的星區有；黃巨星、白巨星極少。白矮星 2 顆，中子星、黑洞各 1 顆。離出生點越遠，恆星越熱：M 型一般在 6 光年左右，O 型一般在 24 光年左右。"}},{"@type":"Question","name":"哪顆氣態巨星重氫多？","acceptedAnswer":{"@type":"Answer","text":"氣態巨星有兩種，名字一樣：一種出氫和重氫大約 24 比 1，另一種大約 5 比 1，重氫是前一種的 4 倍。重氫多的那種只在出生星系外，約三分之一的氣態巨星是它。看星球信息裡重氫那行的數字就能分出來。冰巨星出可燃冰和氫，大約 7 比 3。"}},{"@type":"Question","name":"一顆氣態巨星放幾台採集器？","acceptedAnswer":{"@type":"Answer","text":"最多 40 台。遊戲沒有台數上限，是採集器之間的間距限制出來的。離出生恆星越遠，氣巨產量越高，32 光年外約是母星系的 1.8 倍。"}},{"@type":"Question","name":"哪種恆星光度最高？","acceptedAnswer":{"@type":"Answer","text":"光度寫在恆星信息裡，戴森球發多少電就乘它。出生恆星約 1。藍巨星：光度 1.6~2.7；O 型：光度 2.0~2.5；B 型：光度 1.4~2.0；A 型：光度 1.1~1.4；F 型：光度 約 1.1；G 型：光度 約 1；K 型：光度 約 0.9；M 型：光度 約 0.85；紅巨星：光度 0.8~1.1；中子星：光度 0.6~0.8；白矮星：光度 0.3~0.5；黑洞：光度 約 0.2。黑洞最暗：同樣的戴森球，發電只有出生恆星的五分之一左右。"}},{"@type":"Question","name":"戴森球能造多大？","acceptedAnswer":{"@type":"Answer","text":"建層、加軌道時，半徑只能在這顆恆星的最小、最大值之間拖。最小一般是 4000 米；O、B 型星、黑洞、巨星本身大，最小要更遠，巨星最多要 2.7 萬米。各種恆星最大能拖到多大：M、K、G 型：最大半徑 約 2 萬米；F 型：最大半徑 2.6~3.5 萬米；A 型：最大半徑 3.5~4.7 萬米；B 型：最大半徑 4.7~6.4 萬米；O 型：最大半徑 6.4~7.4 萬米；白矮星：最大半徑 2~4 萬米；黑洞：最大半徑 5.5~6.5 萬米；紅巨星：最大半徑 6~9 萬米；中子星：最大半徑 6.5~8.6 萬米；藍巨星：最大半徑 16~24 萬米。殼面發電按面積算：同樣鋪滿，半徑大一倍，發電約是 4 倍。所以藍巨星又亮、又能造最大的球。"}}]}</script>
-<style>#dsphc-new{white-space:nowrap}#dsphc-new .x,#dsphc-new i{display:none}html #dsphc-new .n{display:inline}#dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E");flex:none;width:16px;height:16px;background:currentColor;-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}html[data-xmas] #dsphc-new .n{display:none}html[data-xmas] #dsphc-new .x{display:inline}html[data-xmas] #dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13M12 8c-.8-3-2.400-5-4.500-5A2.500 2.500 0 0 0 7.500 8ZM12 8c.8-3 2.400-5 4.500-5a2.500 2.500 0 0 1 0 5Z'/%3E%3C/svg%3E");display:block}html.nav-icons #dsphc-new:not(.t) .n,html.nav-icons #dsphc-new:not(.t) .x{display:none!important}html.nav-icons #dsphc-new:not(.t) i{display:block}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}html.dsphc-fold #dsphc-new:not(.t) .n,html.dsphc-fold #dsphc-new:not(.t) .x{display:none!important}html.dsphc-fold #dsphc-new:not(.t) i{display:block}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){html #dsphc-new:not(.t) .n,html #dsphc-new:not(.t) .x{display:none!important}html #dsphc-new:not(.t) i{display:block}}.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}</style><script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"缺硅、缺鈦、缺原油，該去哪種星球找？","acceptedAnswer":{"@type":"Answer","text":"每種星球帶哪些礦大體是固定的。出生星球地中海沒有硅礦脈和鈦礦脈。氣態巨星、冰巨星上沒有礦。原油只有海洋類星球有，別的星球都沒有。三種礦去哪找：原油：最多 海洋叢林、櫻林海，其次 潘多拉沼澤、草原；硅石：最多 戈壁、潘多拉沼澤，其次 黑石鹽灘、灰燼凍土，也不少 海洋叢林、熱帶草原；鈦石：最多 冰原凍土，其次 熔岩、猩紅冰湖，也不少 火山灰、颶風石林。缺硅石也能用石礦煉：熔爐裡 10 個石礦出 1 個硅石。上面說的是這類星球通常有的，具體一顆有多少，看星球詳情。"}},{"@type":"Question","name":"水和硫酸去哪種星球抽？","acceptedAnswer":{"@type":"Answer","text":"水去地中海、草原、水世界這類有水海的星球抽，冰原凍土也行。硫酸只有火山灰星球能抽。抽水站只能抽水和硫酸。各類岩質星球的海洋是：水（能抽）：星球類型 地中海、海洋叢林、櫻林海、紅石、草原、熱帶草原、水世界、冰原凍土；硫酸（能抽）：星球類型 火山灰；熔岩：星球類型 熔岩；冰：星球類型 猩紅冰湖；沒有海洋：星球類型 乾旱荒漠、灰燼凍土、貧瘠荒漠、戈壁、黑石鹽灘、颶風石林、橙晶荒漠、極寒凍土、潘多拉沼澤。別看名字猜：潘多拉沼澤沒有水可抽，冰原凍土反而有。出生星系裡沒有火山灰，想直接抽硫酸得去別的星系。在那之前只能用化工廠做硫酸。星球詳情的「海洋類型」一行直接寫著是哪種。熔岩抽不上來，但能放地熱發電站。"}},{"@type":"Question","name":"金伯利、光柵石這些珍奇礦在哪種星球？","acceptedAnswer":{"@type":"Answer","text":"看星球類型，有幾類星球一定有，另一些只是可能有。出生星系以外，各類星球出的珍奇礦：可燃冰：一定有 冰原凍土、猩紅冰湖、極寒凍土，可能有 灰燼凍土、貧瘠荒漠；金伯利礦石：一定有 極寒凍土，可能有 乾旱荒漠、熔岩、貧瘠荒漠、戈壁、紅石、黑石鹽灘、颶風石林、猩紅冰湖；分形硅石：可能有 灰燼凍土、熔岩、冰原凍土、戈壁、颶風石林、潘多拉沼澤；有機晶體：一定有 海洋叢林、櫻林海、紅石、草原、熱帶草原、潘多拉沼澤，可能有 橙晶荒漠；光柵石：一定有 橙晶荒漠，可能有 熔岩、冰原凍土、貧瘠荒漠、戈壁、黑石鹽灘、颶風石林、猩紅冰湖、極寒凍土；刺筍結晶：一定有 水世界，可能有 海洋叢林、櫻林海、紅石、草原、熱帶草原、貧瘠荒漠、潘多拉沼澤。白矮星旁的岩質星球不管什麼類型，都有金伯利礦石、分形硅石和光柵石。單極磁石只在中子星和黑洞旁的岩質星球上。出生星系裡珍奇很少，見出生星系裡有什麼。哪類恆星旁更容易出，見哪類恆星珍奇多。"}},{"@type":"Question","name":"海底下的礦和原油能採嗎？","acceptedAnswer":{"@type":"Answer","text":"能。用地基把那片海填平，礦會跟著升到地面，再放採礦機或原油萃取站。鋪的時候別用「礦物掩埋」。一般的海洋星球，固體礦不會長在海裡，只有個別原油湧泉在海底。水世界不一樣：刺筍結晶長在海裡，煤和原油也有在海裡的。想拿「環境保護大師」成就的話，通關前別鋪地基。"}},{"@type":"Question","name":"哪些星球風大？","acceptedAnswer":{"@type":"Answer","text":"風力渦輪機發電乘星球信息裡的「風能利用率」。它只看星球類型，同一類星球都一樣。風最大：颶風石林 160%，乾旱荒漠、橙晶荒漠 150%，極寒凍土 130%。黑石鹽灘 110%。海洋類裡，草原、熱帶草原、水世界 110%，地中海和別的 100%。戈壁、火山灰 80%；熔岩、冰原凍土、猩紅冰湖 70%；灰燼凍土 40%。貧瘠荒漠 0%，風機在那裡不發電。"}},{"@type":"Question","name":"光能利用率最高多少？","acceptedAnswer":{"@type":"Answer","text":"離恆星越近越高，過了 100% 以後漲得越來越慢。巨星旁的星球最高，140%~174%；中子星那顆約 145%。O、B 型星最近的行星約 150%；出生星系最亮的一般 130% 左右。白矮星旁只有 20%~55%；黑洞那顆 85%~97%。衛星按它繞著的那顆巨星離恆星多遠算。"}},{"@type":"Question","name":"星球信息面板上的每個數是什麼意思？","acceptedAnswer":{"@type":"Answer","text":"在星圖裡點一顆星球，看到的面板從上往下是：剩餘儲量：點開能選下面算哪些儲量：「剩餘儲量」全都算，「已規劃採集」只算有設備在採的，「未規劃採集」只算還沒採的。；各種資源：每顆星球列的都不一樣。岩質星球寫礦還剩多少個；鐵礦、銅礦、硅石、鈦石、石礦、煤礦這六種，沒有也會列，寫 0。氣態巨星和冰巨星寫「可採集」，數越大，軌道採集器採得越快，而且採不完。；海洋類型：海裡是什麼。寫「水」「硫酸」的，能用抽水站抽。；適建區域：不鋪地基就能直接建的地面佔多少。100% 就是到處都能建。；風能利用率：風力渦輪機發的電要乘這個數。100% 是標準，150% 就多發一半，0% 就不發電。哪種星球風大看這裡。；光能利用率：太陽能板發的電要乘這個數。同一個星系裡，離恆星越近越高。；原油、珍奇：有才列。原油寫每秒能出多少個，珍奇寫還剩多少個。；軌道半徑：離它繞著的星多遠，1 AU 是 4 萬米。寫「環繞恆星」的，就是離恆星多遠。寫「環繞幾號星」的是衛星，寫的是離那顆氣態巨星或冰巨星多遠。；公轉週期：公轉是繞著別的星轉。這是繞一整圈要多少秒，3600 秒是 1 小時。行星短的 20 來分鐘，長的十幾個小時。繞恆星一圈就是一年，冬天夏天輪一遍。衛星的一年，看它繞著的那顆行星的公轉週期。；自轉週期：自轉是自己原地轉。轉一圈，太陽升起落下一次，所以差不多就是一天。面板頂上寫著潮汐鎖定或軌道共振的除外。前面有負號的，轉的方向和別的星球相反。；軌道傾角：軌道歪多少度。把它繞著的星想成放在一張平桌子正中間：0° 的軌道平貼著桌面；有度數的，像一個斜著穿過桌面的圈，一半在桌面上邊，一半在下邊。數越大越斜。；升交點經度：軌道往哪邊歪。那個斜著的圈會穿過桌面兩次，星球從桌面下邊升到上邊的那個點，就叫升交點。繞桌子一圈分成 360°，同一個星系的行星都從同一個方向數起，這個數就是升交點在第幾度。只有規劃戴森球時用得上：加戴森雲軌道時照著填，太陽帆就和這顆行星在同一個平面上轉。；地軸傾角：星球自己歪多少度。0° 是站直了轉，90° 是躺著轉，地球約 23°。越歪，冬天和夏天差得越多：夏天白天長，太陽能發得多；冬天白天短，發得少。南北兩半冬夏相反，你這邊是冬是夏看左下角。負號只表示往另一邊歪，看大小就行。。角度後面的 ′ 念「分」，60 分是 1 度。4° 35′ 就是 4 度半多一點。三個角度裡，建廠只用看地軸傾角：兩極鋪太陽能要挑接近 0° 的。衛星還要看軌道傾角，兩個都接近 0°，冬夏才差得少。在戴森球面板裡加戴森雲軌道時，軌道傾角和升交點經度要一起填。「分」除以 60 變成小數：4° 35′ 填 4.58。衛星要填它繞著的那顆行星的。加殼層時也有這兩格。面板上選了「剩餘儲量」，這些才寫全。選了還是沒有礦的數，或者寫著「未知」，要升宇宙探索。資源倍率選「無限」的存檔，礦寫的是有幾個礦點。"}},{"@type":"Question","name":"左下角的緯度、冬季半球和秒數是什麼意思？","acceptedAnswer":{"@type":"Answer","text":"都在說機甲腳下這個地方。38° 19′ 北：緯度：離赤道多遠，這裡是 38 度多。赤道是 0°，南北兩極是 90°。；3° 49′ 西：經度：東西方向的位置，從一條連著南北兩極的 0° 線往東或往西數。和緯度一起記下來，下次能找回這裡。；夏季半球：白天比黑夜長，太陽能板一天發的電多。；冬季半球：白天比黑夜短，太陽能板一天發的電少。；熱帶：正午的太陽差不多在頭頂。；極晝：太陽整天不落。；極夜：太陽整天不升起。。最下面的秒數是什麼，看旁邊的圖標：太陽：現在是白天，秒數是還有多久天黑。；月牙：現在是夜裡，秒數是還有多久天亮。；箭頭朝下：不到 30 秒就天黑。；箭頭朝上：不到 30 秒就天亮。。貼大藍圖前先看緯度，數越小離赤道越近：南北越長的藍圖，要貼得離赤道越近。冬天和夏天會輪換。星球信息面板上的「公轉週期」是繞恆星一圈的時間，除以 2 就是一個冬天有多長。你在衛星上的話，查它繞著的那顆行星。潮汐鎖定的星球永遠同一面朝著恆星，不會天黑天亮，所以沒有秒數。朝著恆星的一面都寫「熱帶、永晝」，背面都寫「寒帶、永夜」，和緯度沒關係。"}},{"@type":"Question","name":"「潮汐鎖定」「橫躺自轉」是什麼？","acceptedAnswer":{"@type":"Answer","text":"少數星球自轉特殊，星球信息裡會寫出來。潮汐鎖定永晝永夜：一面永遠對著恆星。那一面太陽能板一直發電，射線接收站也不停。約 2% 的岩質星球有。軌道共振 1:2、1:4：晝夜多半比一般星球長，1:2 的長得多。各約 1.5%。潮汐鎖定和軌道共振只出在直接繞恆星、離恆星較近的岩質星球上，衛星沒有。橫躺自轉：自轉軸幾乎躺平，兩極輪流對著恆星，約 4%。反向自轉：轉的方向和別的星球相反，約 5%。"}},{"@type":"Question","name":"星球一天多長？","acceptedAnswer":{"@type":"Answer","text":"自轉週期寫在星球信息裡，單位是秒。大多數星球一天 6~18 分鐘，一半在 10 分鐘上下。白矮星、中子星、黑洞旁的岩質星球轉得更快。星球轉得快，太陽能板每次曬到太陽和轉到暗處的時間都變短，一天的平均功率不會因此提高。"}},{"@type":"Question","name":"哪種星球能直接鋪工廠的地方最多？","acceptedAnswer":{"@type":"Answer","text":"猩紅冰湖最省事，適建區域固定是 100%，冰面上直接建。別的星球看星球詳情裡的「適建區域」：它是現在不用鋪地基就能建的地面佔比。海和低窪處不算。這個數不用升宇宙探索就能看。鋪了地基的地方也算進去，數會漲。"}},{"@type":"Question","name":"離開星球後，那裡的工廠還在生產嗎？","acceptedAnswer":{"@type":"Answer","text":"在。你去過並建了東西的星球，人走了照樣採礦、生產、發電、運貨，飛到別的星系也一樣。電網每顆星球各算各的，哪顆缺電就得在哪顆上補。想把電從一顆星球運到另一顆，用能量樞紐和蓄電器。"}},{"@type":"Question","name":"恆星信息面板上的光譜、光度這些是什麼意思？","acceptedAnswer":{"@type":"Answer","text":"在星圖裡點一顆恆星。挑星系、造戴森球，主要看「光度」和資源。面板上的字是這個意思：名字：恆星的名字，點一下能改。；類型：比如「G 型恆星」「紅巨星」「黑洞」。恆星有哪幾種看這裡。；礦物和原油：整個星系所有行星加起來，有才列。礦是還剩多少（資源無限的存檔是幾個礦點），原油是每秒能出多少。；海洋：哪顆行星的海是水或硫酸，就單列一行。；氫、重氫、可燃冰：氣態巨星、冰巨星上能採的，每顆分開列。數越大，軌道採集器採得越快。；質量：單位是太陽，1 就是和太陽一樣重。建廠和發電用不上。；光譜類型：按溫度分的字母，從冷到熱是 M、K、G、F、A、B、O。白矮星、中子星、黑洞寫 X。；半徑：單位是太陽。特別大的星，戴森球沒法造得很小。；光度：戴森球發的電要乘這個數。2 就是同樣的戴森球發兩倍的電。哪種恆星光度高。；表面溫度：單位是 K，減 273 就是攝氏度。建廠用不上。；年齡：單位是億年。建廠用不上。。資源沒列出來、下面寫著「更多信息需要宇宙探索等級」的，要升宇宙探索：自己所在的星系要 2 級，6 光年內的要 3 級，更遠的要 4 級。單顆行星有什麼，看星球信息面板。"}},{"@type":"Question","name":"星圖裡雙擊別的恆星，為什麼看不到它的行星？","acceptedAnswer":{"@type":"Answer","text":"這要看宇宙探索升到幾級。自己所在的星系一直能看。別的星系是這樣：0~2 級：機甲到過其中一顆行星的；3 級：離機甲 6 光年以內的；4 級：全部。升到 3 級時只認距離：超過 6 光年的星系，去過也雙擊不出行星。看到行星以後，點其中一顆就能打開星球信息。看不到的先升科技，或者飛過去。"}},{"@type":"Question","name":"怎麼給星球、恆星改名？","acceptedAnswer":{"@type":"Answer","text":"直接點名字就能打字，打完按回車或點別處。三個地方都能改：星球信息面板頂上、恆星信息面板頂上、左下角星球縮略圖旁的名字。打字的時候，名字旁邊會出現一個按鈕：插入圖標：把物品圖標插進名字裡。比如在名字前放一個硅石圖標，星圖上一眼就認得出。。想改回原名，把名字全刪掉就行。左下角那個名字：在星球上改的是這顆星球，在星系裡飛的時候改的是這個星系的恆星。"}},{"@type":"Question","name":"1 AU、1 光年有多遠？","acceptedAnswer":{"@type":"Answer","text":"1 AU 是 4 萬米，1 光年是 60 AU，也就是 240 萬米。恆星之間至少隔 2 光年。整個星區是扁的，像一張盤子。岩質星球半徑都是 200 米，大小一樣。氣態巨星、冰巨星半徑 800 米，上面不能建東西，只能在軌道上放採集器。"}},{"@type":"Question","name":"怎麼在星球上一眼找到某一種礦？","acceptedAnswer":{"@type":"Answer","text":"默認按 M 打開行星視圖，會出現星球信息面板。鼠標放到面板裡礦物的圖標上，每種礦旁邊都冒出一個按鈕：礦脈高亮：點哪種礦的，哪種礦就在星球上描邊。可以同時點亮幾種，再點一次關掉。。轉一轉星球就能看到它們分布在哪。點過的會跟著存檔記住。高亮只在行星視圖裡看得到，看的是機甲腳下這顆星球，要先升 1 級宇宙探索。想在平常的畫面裡看每個礦堆有多少，用詳情顯示裡的「礦脈分布」。"}},{"@type":"Question","name":"右下角「詳情顯示」裡的幾個開關各管什麼？","acceptedAnswer":{"@type":"Answer","text":"默認按 H 打開「詳情顯示」，按鈕上只有圖標，鼠標停上去能看到名字和說明。這些開關是：電力網絡：打開後顯示什麼 供電範圍和接線。，開新檔時 關；礦脈分布：打開後顯示什麼 腳下星球每個礦堆的礦種、礦點數和儲量。要先升 1 級宇宙探索。，開新檔時 關；太空導航：打開後顯示什麼 在太空裡標出附近天體的位置。，開新檔時 開；防禦範圍：打開後顯示什麼 炮塔等防禦建築管得到哪裡。，開新檔時 關；建築警報：打開後顯示什麼 建築頭頂的缺電等警告圖標。，開新檔時 開；建築圖標：打開後顯示什麼 建築上的物品圖標，能看出它在做什麼。，開新檔時 開；指示燈光：打開後顯示什麼 夜裡跟著機甲的一盞燈，默認按 L 也能開關。，開新檔時 開；耐久度：打開後顯示什麼 單位和建築的血條。，開新檔時 開。畫面太亂，就關掉「建築圖標」和「建築警報」。"}},{"@type":"Question","name":"離恆星遠近決定什麼？","acceptedAnswer":{"@type":"Answer","text":"離恆星近的熱：多是熔岩、火山灰，也有乾旱荒漠、戈壁這類熱沙漠。離得遠的冷：多是冰原凍土、極寒凍土，也有灰燼凍土、猩紅冰湖、貧瘠荒漠這類冷沙漠。不遠不近的宜居帶裡會出海洋類星球：草原、熱帶草原、水世界、海洋叢林、櫻林海、紅石、潘多拉沼澤。64 顆恆星的星區一般有 20~24 顆海洋類星球，多在 G、K、M、F 型星旁邊；巨星幾乎沒有，白矮星、中子星、黑洞沒有。地中海只當出生星球。火山灰有硫酸海，出生星系裡沒有火山灰。"}},{"@type":"Question","name":"一個星系有幾顆行星？","acceptedAnswer":{"@type":"Answer","text":"普通恆星越熱，行星越多。各種恆星有幾顆：M 型：行星 1~4 顆；K 型：行星 1~5 顆；G、F、A 型：行星 3~5 顆；B 型：行星 4~6 顆；O 型：行星 5~6 顆；中子星：行星 1 顆；黑洞：行星 1 顆；白矮星：行星 1~2 顆；巨星：行星 1~3 顆。出生星系總是 4 顆。這裡的顆數含衛星。衛星只繞著氣態巨星、冰巨星轉，都是岩質星球。有 2 顆以上衛星的，星球信息裡寫「多衛星」。"}},{"@type":"Question","name":"恆星有哪幾種？","acceptedAnswer":{"@type":"Answer","text":"普通恆星按溫度從低到高分 7 型：M、K、G、F、A、B、O。巨星分紅巨星、黃巨星、白巨星、藍巨星。另外還有白矮星、中子星、黑洞。64 顆恆星的星區裡大約有：B 型 20 顆，G 型 13 顆（含出生恆星），K 型 10 顆，F 型 5 顆，M 型 4 顆，A 型 3 顆，O 型 2 顆。巨星 2 顆左右，多是紅巨星；藍巨星約一半的星區有；黃巨星、白巨星極少。白矮星 2 顆，中子星、黑洞各 1 顆。離出生點越遠，恆星越熱：M 型一般在 6 光年左右，O 型一般在 24 光年左右。"}},{"@type":"Question","name":"哪顆氣態巨星重氫多？","acceptedAnswer":{"@type":"Answer","text":"氣態巨星有兩種，名字一樣：一種出氫和重氫大約 24 比 1，另一種大約 5 比 1，重氫是前一種的 4 倍。重氫多的那種只在出生星系外，約三分之一的氣態巨星是它。看星球信息裡重氫那行的數字就能分出來。冰巨星出可燃冰和氫，大約 7 比 3。"}},{"@type":"Question","name":"一顆氣態巨星放幾台採集器？","acceptedAnswer":{"@type":"Answer","text":"最多 40 台。遊戲沒有台數上限，是採集器之間的間距限制出來的。離出生恆星越遠，氣態巨星產量越高。星球信息裡的數，32 光年處約是母星系的 1.8 倍。採集器要先燒掉一部分養自己，沒升「礦物利用」時實得差更多：氣態巨星約 2.5 倍，冰巨星近 4 倍。"}},{"@type":"Question","name":"哪種恆星光度最高？","acceptedAnswer":{"@type":"Answer","text":"光度寫在恆星信息裡，戴森球發多少電就乘它。出生恆星約 1。藍巨星：光度 1.6~2.7；O 型：光度 2.0~2.5；B 型：光度 1.4~2.0；A 型：光度 1.1~1.4；F 型：光度 約 1.1；G 型：光度 約 1；K 型：光度 約 0.9；M 型：光度 約 0.85；紅巨星：光度 0.8~1.1；中子星：光度 0.6~0.8；白矮星：光度 0.3~0.5；黑洞：光度 約 0.2。黑洞最暗：同樣的戴森球，發電只有出生恆星的五分之一左右。"}},{"@type":"Question","name":"戴森球能造多大？","acceptedAnswer":{"@type":"Answer","text":"建層、加軌道時，半徑只能在這顆恆星的最小、最大值之間拖。最小一般是 4000 米；O、B 型星、黑洞、巨星本身大，最小要更遠，巨星最多要 2.7 萬米。各種恆星最大能拖到多大：M、K、G 型：最大半徑 1.8~2.6 萬米；F 型：最大半徑 2.6~3.5 萬米；A 型：最大半徑 3.5~4.7 萬米；B 型：最大半徑 4.7~6.4 萬米；O 型：最大半徑 6.4~7.4 萬米；白矮星：最大半徑 1.8~4.4 萬米；黑洞：最大半徑 5.5~6.5 萬米；紅巨星：最大半徑 6~9 萬米；中子星：最大半徑 6.5~8.6 萬米；藍巨星：最大半徑 16~24 萬米。殼面發電按面積算：同樣鋪滿，半徑大一倍，發電約是 4 倍。所以藍巨星又亮、又能造最大的球。"}}]}</script>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script>(function(){var i="zh-hant",n={"zh":"/tips/stars-planets/","zh-hant":"/zh-hant/tips/stars-planets/","en":"/en/tips/stars-planets/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=n,window.dsphcLang=i;for(var p=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],v=!1,r=null,c=0;c<p.length;c++){var w=String(p[c]).toLowerCase(),o=w.split("-")[0];o==="zh"&&(v=!0,/^zh-(hant|tw|hk|mo)\b/.test(w)&&(o="zh-hant")),!r&&l[o]&&(r=o)}var a=null;try{a=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var m=!!(a&&l.hasOwnProperty(a)),g=document.documentElement;if(m&&a!==i&&n[a]){var u=new URL(n[a],location.href),L=new URLSearchParams(location.search),d=null;try{d=localStorage.getItem("dsphc-lang")}catch(t){}(!d||d===a)&&L.delete("lang"),u.search=L.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(b){}if(!(!n[t]||t===i)){var e=new URL(n[t],location.href),f=new URLSearchParams(location.search);f.delete("lang"),e.search=f.toString(),e.hash=location.hash,location.href=e.href}},i!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=r&&r!=="zh"?r:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!m&&i==="zh"&&(!v||r==="zh-hant")&&s&&n[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(f){}t.remove()},document.body.appendChild(t)})})();</script>
+<link rel="expect" href="#nx-tabs" blocking="render">
+<script>(function(){var i=document.documentElement,n=null,a=function(){i.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},r=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(i.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",r),addEventListener("pagereveal",r),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
+<link rel="stylesheet" href="/a/ui-R7TJMQRV.css">
+<link rel="stylesheet" href="/a/tips-page-IJ6OQSP4.css">
+<link rel="icon" href="/favicon.ico">
 </head>
-<body>
-<div class="band">
-<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>戴森球計劃工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量產計算器</a><a class="tool-tab" href="../../">藍圖生成器</a><a class="tool-tab" href="../../viewer/">藍圖預覽器</a><a class="tool-tab" href="../../seed/">種子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">遊戲資料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="語言">繁體中文</summary><div class="lang-menu"><a href="../../../tips/stars-planets/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/stars-planets/" hreflang="en" lang="en">English</a></div></details><a class="t" id="dsphc-new" href="/new/" data-i18n="off" data-tip="打開聖誕新版"><i aria-hidden="true"></i><span class="n">新版</span><span class="x">聖誕</span></a><script>(function(){var e=document.getElementById("dsphc-new");if(location.protocol==="file:"){e.parentNode.removeChild(e);return}function i(){var t=location.pathname;t.slice(-10)==="index.html"&&(t=t.slice(0,-10)),e.href="/new"+t+location.search+location.hash}i(),document.documentElement.hasAttribute("data-xmas")?(e.setAttribute("role","switch"),e.setAttribute("aria-checked","false"),e.title=e.dataset.tip,e.setAttribute("aria-label",e.querySelector(".x").textContent)):(e.title=e.querySelector(".n").textContent,e.setAttribute("aria-label",e.title)),e.addEventListener("pointerdown",i),e.addEventListener("keydown",function(t){t.key===" "&&(t.preventDefault(),e.click())}),e.addEventListener("click",function(){i();try{window.dsphcGoals&&sessionStorage.setItem("dsphc-back",JSON.stringify(window.dsphcGoals()));var t=document.querySelector("textarea#paste");t&&t.value.trim()&&sessionStorage.setItem("dsphc-view-bp",t.value.trim())}catch(a){}})})();</script>
+<body class="nx tp nx-ph" data-tp="group">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/zh-hant/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>戴森球計劃工具箱</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">繁體中文</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" id="nx-tabs" aria-label="工具"><a class="nx-tab bl" href="/zh-hant/calc/">量產計算器</a><a class="nx-tab bl" href="/zh-hant/">藍圖生成器</a><a class="nx-tab bl" href="/zh-hant/viewer/">藍圖預覽器</a><a class="nx-tab bl" href="/zh-hant/seed/">種子查找器</a><a class="nx-tab on bl" href="/zh-hant/tips/" aria-current="page">遊戲資料</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/old/zh-hant/tips/" data-act="old"><span class="nx-old-t bl">舊版</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">聖誕</span></span></a><button type="button" data-act="theme"><span class="bl">深色模式</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">源代碼</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>
-<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
-<div class="head shell">
-<h1>戴森球計劃恆星和行星：光度、戴森球大小、風大的星球、光能</h1>
-<p class="lead">恆星有哪幾種，哪種光度最高，戴森球能造多大，缺硅、鈦、原油去哪種星球，哪些星球風大，氣態巨星放幾台採集器。</p>
-<nav class="chips" aria-label="分組"><a href="../">問題目錄<small>235</small></a><a href="../new-game/">開新檔<small>16</small></a><a href="../basics/">新手常問<small>19</small></a><a href="../why-stopped/">為什麼不工作<small>8</small></a><a href="../upgrades/">科技和升級<small>12</small></a><a href="../power/">供電<small>16</small></a><a href="../belts/">傳送帶、分揀器和集裝<small>17</small></a><a href="../recipes/">配方和產量<small>17</small></a><a href="../scale-up/">配平和量產<small>5</small></a><a href="../buildings/">建築、碰撞和緯度<small>8</small></a><a href="../spray/">增產劑<small>14</small></a><a href="../stations/">物流站和倉儲<small>28</small></a><a href="../stars-planets/" aria-current="page">恆星和行星<small>13</small></a><a href="../dark-fog/">黑霧和戰鬥<small>26</small></a><a href="../dyson/">戴森球<small>12</small></a><a href="../achievements/">元數據和成就<small>16</small></a><a href="../blueprint-code/">藍圖導入和使用<small>8</small></a></nav>
+<div class="tp-shell" data-tp="group">
+<aside class="tp-side"><div class="tp-lead"><span class="tp-lead-k bl">第 12 章</span><div class="tp-big num bl">12</div><div class="nx-dim tp-dim"><i class="nx-arr l"></i><i class="nx-arr r"></i><div class="nx-dim-t tp-dimt"><h1 class="bl">恆星和行星</h1><span class="bl">，25 條</span></div></div></div><nav class="tp-toc" aria-label="恆星和行星：這一章的問題"><p class="tp-part"><span class="bl">去哪找資源</span></p><a class="tp-ti on" href="#where-silicon-titanium-oil" aria-current="true"><span class="bl">缺硅、缺鈦、缺原油去哪找</span></a><a class="tp-ti" href="#planet-liquids"><span class="bl">水和硫酸去哪種星球抽</span></a><a class="tp-ti" href="#rare-vein-planets"><span class="bl">珍奇礦在哪種星球</span></a><a class="tp-ti" href="#veins-under-sea"><span class="bl">海底下的礦和原油能採嗎</span></a><a class="tp-ti" href="#wind-by-planet"><span class="bl">哪些星球風大</span></a><a class="tp-ti" href="#solar-by-planet"><span class="bl">光能利用率最高多少</span></a><p class="tp-part"><span class="bl">行星</span></p><a class="tp-ti" href="#planet-info"><span class="bl">星球信息面板上的每個數是什麼意思</span></a><a class="tp-ti" href="#planet-globe"><span class="bl">左下角的緯度、秒數</span></a><a class="tp-ti" href="#planet-rotation"><span class="bl">「潮汐鎖定」「橫躺自轉」是什麼</span></a><a class="tp-ti" href="#day-length"><span class="bl">星球一天多長</span></a><a class="tp-ti" href="#constructible-area"><span class="bl">哪種星球平地多</span></a><a class="tp-ti" href="#offline-planets"><span class="bl">離開後工廠還生產嗎</span></a><p class="tp-part"><span class="bl">星圖和畫面顯示</span></p><a class="tp-ti" href="#star-info"><span class="bl">恆星面板上的數</span></a><a class="tp-ti" href="#starmap-other-planets"><span class="bl">看不到別的星系的行星</span></a><a class="tp-ti" href="#rename-astro"><span class="bl">怎麼給星球、恆星改名</span></a><a class="tp-ti" href="#distance-units"><span class="bl">1 AU、1 光年有多遠</span></a><a class="tp-ti" href="#vein-highlight"><span class="bl">怎麼在星球上一眼找到某一種礦</span></a><a class="tp-ti" href="#detail-display"><span class="bl">詳情顯示的開關</span></a><p class="tp-part"><span class="bl">恆星和星系</span></p><a class="tp-ti" href="#planet-zones"><span class="bl">離恆星遠近決定什麼</span></a><a class="tp-ti" href="#planet-count"><span class="bl">一個星系有幾顆行星</span></a><a class="tp-ti" href="#star-types"><span class="bl">恆星有哪幾種</span></a><a class="tp-ti" href="#deuterium-gas-giant"><span class="bl">哪顆氣態巨星重氫多</span></a><a class="tp-ti" href="#gas-giant-collectors"><span class="bl">一顆氣態巨星放幾台採集器</span></a><a class="tp-ti" href="#star-luminosity"><span class="bl">哪種恆星光度最高</span></a><a class="tp-ti" href="#dyson-orbit"><span class="bl">戴森球能造多大</span></a></nav><nav class="tp-near" aria-label="上一章、下一章"><a class="tp-near-a" rel="prev" href="/zh-hant/tips/stations/"><span class="num bl">11</span><span class="bl">物流站和倉儲</span></a><a class="tp-near-a" rel="next" href="/zh-hant/tips/dark-fog/"><span class="num bl">13</span><span class="bl">黑霧和戰鬥</span></a></nav></aside>
+<main class="tp-main"><nav class="tp-row" aria-label="遊戲資料"><a class="tp-cell" href="/zh-hant/tips/"><span class="tp-cell-k bl">回目錄</span><span class="tp-cell-t bl">遊戲資料</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M16 6H0M6 0L0 6L6 12"/></svg></a><a class="tp-cell" href="/zh-hant/recipes/"><span class="tp-cell-k bl">每台每分鐘出多少</span><span class="tp-cell-t bl">配方速度表</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M0 6H16M10 0L16 6L10 12"/></svg></a><button class="nx-hot" type="button" data-act="find"><span class="nx-hot-t bl">搜索</span><span class="nx-hot-s bl">384 條問題裡找答案</span><svg class="nx-g nx-go nx-glass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M15 7.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0M13 13l7 7"/></svg></button></nav><div class="tp-body"><div class="tp-items"><article class="tp-item fig" id="where-silicon-titanium-oil">
+<header class="tp-head"><h2 class="tp-q">缺硅、缺鈦、缺原油，該去哪種星球找？</h2></header>
+<div class="tp-text"><p>每種星球帶哪些礦大體是固定的。出生星球地中海沒有硅礦脈和鈦礦脈。氣態巨星、冰巨星上沒有礦。</p><p>原油只有海洋類星球有，別的星球都沒有。</p><p>缺硅石也能用石礦煉：熔爐裡 10 個石礦出 1 個硅石。上面說的是這類星球通常有的，具體一顆有多少，看星球詳情。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">三種礦去哪找：</span></figcaption><ul class="tp-list tx"><li><span class="tp-ln"><i class="nx-ic" style="--c:0;--r:6" aria-hidden="true"></i><span>原油</span></span><span class="tp-lv"><span class="tp-lkv"><small>最多</small><span>海洋叢林、櫻林海</span></span><span class="tp-lkv"><small>其次</small><span>潘多拉沼澤、草原</span></span></span></li><li><span class="tp-ln"><i class="nx-ic" style="--c:6;--r:2" aria-hidden="true"></i><span>硅石</span></span><span class="tp-lv"><span class="tp-lkv"><small>最多</small><span>戈壁、潘多拉沼澤</span></span><span class="tp-lkv"><small>其次</small><span>黑石鹽灘、灰燼凍土</span></span><span class="tp-lkv"><small>也不少</small><span>海洋叢林、熱帶草原</span></span></span></li><li><span class="tp-ln"><i class="nx-ic miss"></i><span>鈦石</span></span><span class="tp-lv"><span class="tp-lkv"><small>最多</small><span>冰原凍土</span></span><span class="tp-lkv"><small>其次</small><span>熔岩、猩紅冰湖</span></span><span class="tp-lkv"><small>也不少</small><span>火山灰、颶風石林</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="planet-liquids">
+<header class="tp-head"><h2 class="tp-q">水和硫酸去哪種星球抽？</h2></header>
+<div class="tp-text"><p>水去地中海、草原、水世界這類有水海的星球抽，冰原凍土也行。硫酸只有火山灰星球能抽。</p><p>抽水站只能抽水和硫酸。</p><p>別看名字猜：潘多拉沼澤沒有水可抽，冰原凍土反而有。</p><p>出生星系裡沒有火山灰，想直接抽硫酸得去別的星系。在那之前只能用化工廠做硫酸。</p><p>星球詳情的「海洋類型」一行直接寫著是哪種。熔岩抽不上來，但能放<a href="/zh-hant/tips/power/#geothermal-placement">地熱發電站</a>。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">各類岩質星球的海洋是：</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>水（能抽）</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">星球類型</small><span>地中海、海洋叢林、櫻林海、紅石、草原、熱帶草原、水世界、冰原凍土</span></span></span></li><li><span class="tp-ln"><span>硫酸（能抽）</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">星球類型</small><span>火山灰</span></span></span></li><li><span class="tp-ln"><span>熔岩</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">星球類型</small><span>熔岩</span></span></span></li><li><span class="tp-ln"><span>冰</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">星球類型</small><span>猩紅冰湖</span></span></span></li><li><span class="tp-ln"><span>沒有海洋</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">星球類型</small><span>乾旱荒漠、灰燼凍土、貧瘠荒漠、戈壁、黑石鹽灘、颶風石林、橙晶荒漠、極寒凍土、潘多拉沼澤</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="rare-vein-planets">
+<header class="tp-head"><h2 class="tp-q">金伯利、光柵石這些珍奇礦在哪種星球？</h2></header>
+<div class="tp-text"><p>看星球類型，有幾類星球一定有，另一些只是可能有。</p><p>白矮星旁的岩質星球不管什麼類型，都有金伯利礦石、分形硅石和光柵石。單極磁石只在中子星和黑洞旁的岩質星球上。</p><p>出生星系裡珍奇很少，見<a href="/zh-hant/tips/new-game/#seed-home">出生星系裡有什麼</a>。哪類恆星旁更容易出，見<a href="/zh-hant/tips/new-game/#seed-rare-stars">哪類恆星珍奇多</a>。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">出生星系以外，各類星球出的珍奇礦：</span></figcaption><ul class="tp-list tx"><li><span class="tp-ln"><i class="nx-ic" style="--c:9;--r:5" aria-hidden="true"></i><span>可燃冰</span></span><span class="tp-lv"><span class="tp-lkv"><small>一定有</small><span>冰原凍土、猩紅冰湖、極寒凍土</span></span><span class="tp-lkv"><small>可能有</small><span>灰燼凍土、貧瘠荒漠</span></span></span></li><li><span class="tp-ln"><i class="nx-ic miss"></i><span>金伯利礦石</span></span><span class="tp-lv"><span class="tp-lkv"><small>一定有</small><span>極寒凍土</span></span><span class="tp-lkv"><small>可能有</small><span>乾旱荒漠、熔岩、貧瘠荒漠、戈壁、紅石、黑石鹽灘、颶風石林、猩紅冰湖</span></span></span></li><li><span class="tp-ln"><i class="nx-ic" style="--c:13;--r:5" aria-hidden="true"></i><span>分形硅石</span></span><span class="tp-lv"><span class="tp-lkv"><small>可能有</small><span>灰燼凍土、熔岩、冰原凍土、戈壁、颶風石林、潘多拉沼澤</span></span></span></li><li><span class="tp-ln"><i class="nx-ic miss"></i><span>有機晶體</span></span><span class="tp-lv"><span class="tp-lkv"><small>一定有</small><span>海洋叢林、櫻林海、紅石、草原、熱帶草原、潘多拉沼澤</span></span><span class="tp-lkv"><small>可能有</small><span>橙晶荒漠</span></span></span></li><li><span class="tp-ln"><i class="nx-ic miss"></i><span>光柵石</span></span><span class="tp-lv"><span class="tp-lkv"><small>一定有</small><span>橙晶荒漠</span></span><span class="tp-lkv"><small>可能有</small><span>熔岩、冰原凍土、貧瘠荒漠、戈壁、黑石鹽灘、颶風石林、猩紅冰湖、極寒凍土</span></span></span></li><li><span class="tp-ln"><i class="nx-ic miss"></i><span>刺筍結晶</span></span><span class="tp-lv"><span class="tp-lkv"><small>一定有</small><span>水世界</span></span><span class="tp-lkv"><small>可能有</small><span>海洋叢林、櫻林海、紅石、草原、熱帶草原、貧瘠荒漠、潘多拉沼澤</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="veins-under-sea">
+<header class="tp-head"><h2 class="tp-q">海底下的礦和原油能採嗎？</h2></header>
+<div class="tp-text"><p>能。用地基把那片海填平，礦會跟著升到地面，再放採礦機或原油萃取站。鋪的時候別用「礦物掩埋」。</p><p>一般的海洋星球，固體礦不會長在海裡，只有個別原油湧泉在海底。</p><p>水世界不一樣：刺筍結晶長在海裡，煤和原油也有在海裡的。</p><p>想拿「環境保護大師」成就的話，通關前別鋪<a href="/zh-hant/tips/basics/#foundation">地基</a>。</p></div>
+</article><article class="tp-item keyed" id="wind-by-planet">
+<header class="tp-head"><h2 class="tp-q">哪些星球風大？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">0 ~ 160%</span></p></header>
+<div class="tp-text"><p>風力渦輪機發電乘星球信息裡的「風能利用率」。它只看星球類型，同一類星球都一樣。</p><p>風最大：颶風石林 160%，乾旱荒漠、橙晶荒漠 150%，極寒凍土 130%。</p><p>黑石鹽灘 110%。海洋類裡，草原、熱帶草原、水世界 110%，地中海和別的 100%。</p><p>戈壁、火山灰 80%；熔岩、冰原凍土、猩紅冰湖 70%；灰燼凍土 40%。</p><p>貧瘠荒漠 0%，風機在那裡不發電。</p></div>
+</article><article class="tp-item keyed" id="solar-by-planet">
+<header class="tp-head"><h2 class="tp-q">光能利用率最高多少？</h2><p class="tp-key" style="--kz:30px"><span class="tp-ku bl">最高</span><span class="tp-kv num bl">174%</span></p></header>
+<div class="tp-text"><p>離恆星越近越高，過了 100% 以後漲得越來越慢。</p><p>巨星旁的星球最高，140%~174%；中子星那顆約 145%。</p><p>O、B 型星最近的行星約 150%；出生星系最亮的一般 130% 左右。</p><p>白矮星旁只有 20%~55%；黑洞那顆 85%~97%。</p><p>衛星按它繞著的那顆巨星離恆星多遠算。</p></div>
+</article><article class="tp-item fig" id="planet-info">
+<header class="tp-head"><h2 class="tp-q">星球信息面板上的每個數是什麼意思？</h2></header>
+<div class="tp-text"><p>角度後面的 ′ 念「分」，60 分是 1 度。4° 35′ 就是 4 度半多一點。</p><p>三個角度裡，建廠只用看地軸傾角：<a href="/zh-hant/tips/power/#polar-solar">兩極鋪太陽能</a>要挑接近 0° 的。衛星還要看軌道傾角，兩個都接近 0°，冬夏才差得少。</p><p>在戴森球面板裡加戴森雲軌道時，軌道傾角和升交點經度要一起填。「分」除以 60 變成小數：4° 35′ 填 4.58。衛星要填它繞著的那顆行星的。加殼層時也有這兩格。</p><p>面板上選了「剩餘儲量」，這些才寫全。選了還是沒有礦的數，或者寫著「未知」，要升<a href="/zh-hant/tips/upgrades/#cosmic-exploration">宇宙探索</a>。資源倍率選「無限」的存檔，礦寫的是有幾個礦點。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">在星圖裡點一顆星球，看到的面板從上往下是：</span></figcaption><p class="tp-gl"><span class="bl">這顆星球有什麼</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>剩餘儲量</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>點開能選下面算哪些儲量：「剩餘儲量」全都算，「已規劃採集」只算有設備在採的，「未規劃採集」只算還沒採的。</span></span></span></li><li><span class="tp-ln"><span>各種資源</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>每顆星球列的都不一樣。岩質星球寫礦還剩多少個；鐵礦、銅礦、硅石、鈦石、石礦、煤礦這六種，沒有也會列，寫 0。氣態巨星和冰巨星寫「可採集」，數越大，軌道採集器<a href="/zh-hant/tips/recipes/#collector-rate">採得越快</a>，而且採不完。</span></span></span></li></ul><p class="tp-gl"><span class="bl">只有岩質星球寫的（氣態巨星和冰巨星沒有地面）</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>海洋類型</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>海裡是什麼。寫「水」「硫酸」的，能用<a href="/zh-hant/tips/stars-planets/#planet-liquids">抽水站抽</a>。</span></span></span></li><li><span class="tp-ln"><span>適建區域</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>不鋪地基就能直接建的地面佔多少。100% 就是<a href="/zh-hant/tips/stars-planets/#constructible-area">到處都能建</a>。</span></span></span></li><li><span class="tp-ln"><span>風能利用率</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>風力渦輪機發的電要乘這個數。100% 是標準，150% 就多發一半，0% 就不發電。<a href="/zh-hant/tips/stars-planets/#wind-by-planet">哪種星球風大</a>看這裡。</span></span></span></li><li><span class="tp-ln"><span>光能利用率</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>太陽能板發的電要乘這個數。同一個星系裡，<a href="/zh-hant/tips/stars-planets/#solar-by-planet">離恆星越近越高</a>。</span></span></span></li><li><span class="tp-ln"><span>原油、珍奇</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>有才列。原油寫每秒能出多少個，珍奇寫還剩多少個。</span></span></span></li></ul><p class="tp-gl"><span class="bl">這顆星球怎麼轉</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>軌道半徑</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>離它繞著的星多遠，<a href="/zh-hant/tips/stars-planets/#distance-units">1 AU 是 4 萬米</a>。寫「環繞恆星」的，就是離恆星多遠。寫「環繞幾號星」的是衛星，寫的是離那顆氣態巨星或冰巨星多遠。</span></span></span></li><li><span class="tp-ln"><span>公轉週期</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>公轉是繞著別的星轉。這是繞一整圈要多少秒，3600 秒是 1 小時。行星短的 20 來分鐘，長的十幾個小時。繞恆星一圈就是一年，冬天夏天輪一遍。衛星的一年，看它繞著的那顆行星的公轉週期。</span></span></span></li><li><span class="tp-ln"><span>自轉週期</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>自轉是自己原地轉。轉一圈，太陽升起落下一次，所以差不多就是<a href="/zh-hant/tips/stars-planets/#day-length">一天</a>。面板頂上寫著<a href="/zh-hant/tips/stars-planets/#planet-rotation">潮汐鎖定或軌道共振</a>的除外。前面有負號的，轉的方向和別的星球相反。</span></span></span></li><li><span class="tp-ln"><span>軌道傾角</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>軌道歪多少度。把它繞著的星想成放在一張平桌子正中間：0° 的軌道平貼著桌面；有度數的，像一個斜著穿過桌面的圈，一半在桌面上邊，一半在下邊。數越大越斜。</span></span></span></li><li><span class="tp-ln"><span>升交點經度</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>軌道往哪邊歪。那個斜著的圈會穿過桌面兩次，星球從桌面下邊升到上邊的那個點，就叫升交點。繞桌子一圈分成 360°，同一個星系的行星都從同一個方向數起，這個數就是升交點在第幾度。只有規劃戴森球時用得上：加戴森雲軌道時照著填，太陽帆就和這顆行星在同一個平面上轉。</span></span></span></li><li><span class="tp-ln"><span>地軸傾角</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>星球自己歪多少度。0° 是站直了轉，90° 是躺著轉，地球約 23°。越歪，冬天和夏天差得越多：夏天白天長，太陽能發得多；冬天白天短，發得少。南北兩半冬夏相反，<a href="/zh-hant/tips/stars-planets/#planet-globe">你這邊是冬是夏</a>看左下角。負號只表示往另一邊歪，看大小就行。</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="planet-globe">
+<header class="tp-head"><h2 class="tp-q">左下角的緯度、冬季半球和秒數是什麼意思？</h2></header>
+<div class="tp-text"><p>貼大藍圖前先看緯度，數越小離赤道越近：<a href="/zh-hant/tips/buildings/#latitude">南北越長的藍圖，要貼得離赤道越近</a>。</p><p>冬天和夏天會輪換。<a href="/zh-hant/tips/stars-planets/#planet-info">星球信息面板</a>上的「公轉週期」是繞恆星一圈的時間，除以 2 就是一個冬天有多長。你在衛星上的話，查它繞著的那顆行星。</p><p>潮汐鎖定的星球永遠同一面朝著恆星，不會天黑天亮，所以沒有秒數。朝著恆星的一面都寫「熱帶、永晝」，背面都寫「寒帶、永夜」，和緯度沒關係。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">都在說機甲腳下這個地方。</span></figcaption><p class="tp-gl"><span class="bl">你在哪</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>38° 19′ 北</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>緯度：離赤道多遠，這裡是 38 度多。赤道是 0°，南北兩極是 90°。</span></span></span></li><li><span class="tp-ln"><span>3° 49′ 西</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>經度：東西方向的位置，從一條連著南北兩極的 0° 線往東或往西數。和緯度一起記下來，下次能找回這裡。</span></span></span></li></ul><p class="tp-gl"><span class="bl">現在是什麼季節</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>夏季半球</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>白天比黑夜長，太陽能板一天發的電多。</span></span></span></li><li><span class="tp-ln"><span>冬季半球</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>白天比黑夜短，太陽能板一天發的電少。</span></span></span></li><li><span class="tp-ln"><span>熱帶</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>正午的太陽差不多在頭頂。</span></span></span></li><li><span class="tp-ln"><span>極晝</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>太陽整天不落。</span></span></span></li><li><span class="tp-ln"><span>極夜</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>太陽整天不升起。</span></span></span></li></ul></figure><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">最下面的秒數是什麼，看旁邊的圖標：</span></figcaption><ul class="tp-list tx one pics"><li><img class="pic" src="/img/tip-btn-day.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>太陽</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>現在是白天，秒數是還有多久天黑。</span></span></span></li><li><img class="pic" src="/img/tip-btn-night.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>月牙</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>現在是夜裡，秒數是還有多久天亮。</span></span></span></li><li><img class="pic" src="/img/tip-btn-sunset.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>箭頭朝下</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>不到 30 秒就天黑。</span></span></span></li><li><img class="pic" src="/img/tip-btn-sunrise.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>箭頭朝上</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>不到 30 秒就天亮。</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="planet-rotation">
+<header class="tp-head"><h2 class="tp-q">「潮汐鎖定」「橫躺自轉」是什麼？</h2></header>
+<div class="tp-text"><p>少數星球自轉特殊，星球信息裡會寫出來。</p><p>潮汐鎖定永晝永夜：一面永遠對著恆星。那一面太陽能板一直發電，射線接收站也不停。約 2% 的岩質星球有。</p><p>軌道共振 1:2、1:4：晝夜多半比一般星球長，1:2 的長得多。各約 1.5%。</p><p>潮汐鎖定和軌道共振只出在直接繞恆星、離恆星較近的岩質星球上，衛星沒有。</p><p>橫躺自轉：自轉軸幾乎躺平，兩極輪流對著恆星，約 4%。反向自轉：轉的方向和別的星球相反，約 5%。</p></div>
+</article><article class="tp-item keyed" id="day-length">
+<header class="tp-head"><h2 class="tp-q">星球一天多長？</h2><p class="tp-key" style="--kz:30px"><span class="tp-ku bl">約</span><span class="tp-kv num bl">10</span><span class="tp-ku bl">分鐘</span></p></header>
+<div class="tp-text"><p>自轉週期寫在星球信息裡，單位是秒。</p><p>大多數星球一天 6~18 分鐘，一半在 10 分鐘上下。</p><p>白矮星、中子星、黑洞旁的岩質星球轉得更快。</p><p>星球轉得快，太陽能板每次曬到太陽和轉到暗處的時間都變短，一天的平均功率不會因此提高。</p></div>
+</article><article class="tp-item" id="constructible-area">
+<header class="tp-head"><h2 class="tp-q">哪種星球能直接鋪工廠的地方最多？</h2></header>
+<div class="tp-text"><p>猩紅冰湖最省事，適建區域固定是 100%，冰面上直接建。</p><p>別的星球看星球詳情裡的「適建區域」：它是現在不用鋪地基就能建的地面佔比。海和低窪處不算。</p><p>這個數不用升宇宙探索就能看。鋪了地基的地方也算進去，數會漲。</p></div>
+</article><article class="tp-item" id="offline-planets">
+<header class="tp-head"><h2 class="tp-q">離開星球後，那裡的工廠還在生產嗎？</h2></header>
+<div class="tp-text"><p>在。你去過並建了東西的星球，人走了照樣採礦、生產、發電、運貨，飛到別的星系也一樣。</p><p>電網每顆星球各算各的，哪顆缺電就得在哪顆上補。想把電從一顆星球運到另一顆，用<a href="/zh-hant/tips/power/#energy-exchanger">能量樞紐</a>和蓄電器。</p></div>
+</article><article class="tp-item fig" id="star-info">
+<header class="tp-head"><h2 class="tp-q">恆星信息面板上的光譜、光度這些是什麼意思？</h2></header>
+<div class="tp-text"><p>在星圖裡點一顆恆星。挑星系、造戴森球，主要看「光度」和資源。</p><p>資源沒列出來、下面寫著「更多信息需要宇宙探索等級」的，要升<a href="/zh-hant/tips/upgrades/#cosmic-exploration">宇宙探索</a>：自己所在的星系要 2 級，6 光年內的要 3 級，更遠的要 4 級。單顆行星有什麼，看<a href="/zh-hant/tips/stars-planets/#planet-info">星球信息面板</a>。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">面板上的字是這個意思：</span></figcaption><p class="tp-gl"><span class="bl">最上面</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>名字</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>恆星的名字，點一下能<a href="/zh-hant/tips/stars-planets/#rename-astro">改</a>。</span></span></span></li><li><span class="tp-ln"><span>類型</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>比如「G 型恆星」「紅巨星」「黑洞」。<a href="/zh-hant/tips/stars-planets/#star-types">恆星有哪幾種</a>看這裡。</span></span></span></li></ul><p class="tp-gl"><span class="bl">中間的資源（下拉框選「行星系總儲量」時）</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>礦物和原油</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>整個星系所有行星加起來，有才列。礦是還剩多少（資源無限的存檔是幾個礦點），原油是每秒能出多少。</span></span></span></li><li><span class="tp-ln"><span>海洋</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>哪顆行星的海是水或硫酸，就單列一行。</span></span></span></li><li><span class="tp-ln"><span>氫、重氫、可燃冰</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>氣態巨星、冰巨星上能採的，每顆分開列。數越大，<a href="/zh-hant/tips/recipes/#collector-rate">軌道採集器</a>採得越快。</span></span></span></li></ul><p class="tp-gl"><span class="bl">最下面，恆星本身的數</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>質量</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>單位是太陽，1 就是和太陽一樣重。建廠和發電用不上。</span></span></span></li><li><span class="tp-ln"><span>光譜類型</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>按溫度分的字母，從冷到熱是 M、K、G、F、A、B、O。白矮星、中子星、黑洞寫 X。</span></span></span></li><li><span class="tp-ln"><span>半徑</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>單位是太陽。特別大的星，<a href="/zh-hant/tips/stars-planets/#dyson-orbit">戴森球沒法造得很小</a>。</span></span></span></li><li><span class="tp-ln"><span>光度</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>戴森球發的電要乘這個數。2 就是同樣的戴森球發兩倍的電。<a href="/zh-hant/tips/stars-planets/#star-luminosity">哪種恆星光度高</a>。</span></span></span></li><li><span class="tp-ln"><span>表面溫度</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>單位是 K，減 273 就是攝氏度。建廠用不上。</span></span></span></li><li><span class="tp-ln"><span>年齡</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>單位是億年。建廠用不上。</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="starmap-other-planets">
+<header class="tp-head"><h2 class="tp-q">星圖裡雙擊別的恆星，為什麼看不到它的行星？</h2></header>
+<div class="tp-text"><p>這要看<a href="/zh-hant/tips/upgrades/#cosmic-exploration">宇宙探索</a>升到幾級。自己所在的星系一直能看。</p><p>升到 3 級時只認距離：超過 6 光年的星系，去過也雙擊不出行星。</p><p>看到行星以後，點其中一顆就能打開星球信息。看不到的先升科技，或者飛過去。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">別的星系是這樣：</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>0~2 級</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">雙擊能看到哪些星系的行星</small><span>機甲到過其中一顆行星的</span></span></span></li><li><span class="tp-ln"><span>3 級</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">雙擊能看到哪些星系的行星</small><span>離機甲 6 光年以內的</span></span></span></li><li><span class="tp-ln"><span>4 級</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">雙擊能看到哪些星系的行星</small><span>全部</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="rename-astro">
+<header class="tp-head"><h2 class="tp-q">怎麼給星球、恆星改名？</h2></header>
+<div class="tp-text"><p>直接點名字就能打字，打完按回車或點別處。三個地方都能改：星球信息面板頂上、恆星信息面板頂上、左下角星球縮略圖旁的名字。</p><p>想改回原名，把名字全刪掉就行。</p><p>左下角那個名字：在星球上改的是這顆星球，在星系裡飛的時候改的是這個星系的恆星。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">打字的時候，名字旁邊會出現一個按鈕：</span></figcaption><ul class="tp-list tx one pics"><li><img class="pic" src="/img/tip-btn-insert.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>插入圖標</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>把物品圖標插進名字裡。比如在名字前放一個硅石圖標，星圖上一眼就認得出。</span></span></span></li></ul></figure></div>
+</article><article class="tp-item keyed" id="distance-units">
+<header class="tp-head"><h2 class="tp-q">1 AU、1 光年有多遠？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">1 光年 = 60</span><span class="tp-ku bl">AU</span></p></header>
+<div class="tp-text"><p>1 AU 是 4 萬米，1 光年是 60 AU，也就是 240 萬米。</p><p>恆星之間至少隔 2 光年。整個星區是扁的，像一張盤子。</p><p>岩質星球半徑都是 200 米，大小一樣。氣態巨星、冰巨星半徑 800 米，上面不能建東西，只能在軌道上放採集器。</p></div>
+</article><article class="tp-item fig" id="vein-highlight">
+<header class="tp-head"><h2 class="tp-q">怎麼在星球上一眼找到某一種礦？</h2></header>
+<div class="tp-text"><p>默認按 M 打開行星視圖，會出現星球信息面板。</p><p>轉一轉星球就能看到它們分布在哪。點過的會跟著存檔記住。</p><p>高亮只在行星視圖裡看得到，看的是機甲腳下這顆星球，要先升 1 級<a href="/zh-hant/tips/upgrades/#cosmic-exploration">宇宙探索</a>。想在平常的畫面裡看每個礦堆有多少，用<a href="/zh-hant/tips/stars-planets/#detail-display">詳情顯示</a>裡的「礦脈分布」。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">鼠標放到面板裡礦物的圖標上，每種礦旁邊都冒出一個按鈕：</span></figcaption><ul class="tp-list tx one pics"><li><img class="pic" src="/img/tip-btn-highlight.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>礦脈高亮</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>點哪種礦的，哪種礦就在星球上描邊。可以同時點亮幾種，再點一次關掉。</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="detail-display">
+<header class="tp-head"><h2 class="tp-q">右下角「詳情顯示」裡的幾個開關各管什麼？</h2></header>
+<div class="tp-text"><p>默認按 H 打開「詳情顯示」，按鈕上只有圖標，鼠標停上去能看到名字和說明。</p><p>畫面太亂，就關掉「建築圖標」和「建築警報」。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">這些開關是：</span></figcaption><p class="tp-gl"><span class="bl">上排，從左到右</span></p><ul class="tp-list tx pics"><li><img class="pic" src="/img/tip-btn-power.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>電力網絡</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>供電範圍和接線。</span></span><span class="tp-lkv"><small>開新檔時</small><span>關</span></span></span></li><li><img class="pic" src="/img/tip-btn-veins.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>礦脈分布</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>腳下星球每個礦堆的礦種、礦點數和儲量。要先升 1 級宇宙探索。</span></span><span class="tp-lkv"><small>開新檔時</small><span>關</span></span></span></li><li><img class="pic" src="/img/tip-btn-space.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>太空導航</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>在太空裡標出附近天體的位置。</span></span><span class="tp-lkv"><small>開新檔時</small><span>開</span></span></span></li><li><img class="pic" src="/img/tip-btn-defense.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>防禦範圍</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>炮塔等防禦建築管得到哪裡。</span></span><span class="tp-lkv"><small>開新檔時</small><span>關</span></span></span></li></ul><p class="tp-gl"><span class="bl">下排，從左到右</span></p><ul class="tp-list tx pics"><li><img class="pic" src="/img/tip-btn-alert.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>建築警報</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>建築頭頂的缺電等警告圖標。</span></span><span class="tp-lkv"><small>開新檔時</small><span>開</span></span></span></li><li><img class="pic" src="/img/tip-btn-icons.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>建築圖標</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>建築上的物品圖標，能看出它在做什麼。</span></span><span class="tp-lkv"><small>開新檔時</small><span>開</span></span></span></li><li><img class="pic" src="/img/tip-btn-day.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>指示燈光</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>夜裡跟著機甲的一盞燈，默認按 L 也能開關。</span></span><span class="tp-lkv"><small>開新檔時</small><span>開</span></span></span></li><li><img class="pic" src="/img/tip-btn-hp.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>耐久度</span></span><span class="tp-lv"><span class="tp-lkv"><small>打開後顯示什麼</small><span>單位和建築的血條。</span></span><span class="tp-lkv"><small>開新檔時</small><span>開</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="planet-zones">
+<header class="tp-head"><h2 class="tp-q">離恆星遠近決定什麼？</h2></header>
+<div class="tp-text"><p>離恆星近的熱：多是熔岩、火山灰，也有乾旱荒漠、戈壁這類熱沙漠。</p><p>離得遠的冷：多是冰原凍土、極寒凍土，也有灰燼凍土、猩紅冰湖、貧瘠荒漠這類冷沙漠。</p><p>不遠不近的宜居帶裡會出海洋類星球：草原、熱帶草原、水世界、海洋叢林、櫻林海、紅石、潘多拉沼澤。</p><p>64 顆恆星的星區一般有 20~24 顆海洋類星球，多在 G、K、M、F 型星旁邊；巨星幾乎沒有，白矮星、中子星、黑洞沒有。</p><p>地中海只當出生星球。火山灰有硫酸海，出生星系裡沒有火山灰。</p></div>
+</article><article class="tp-item fig" id="planet-count">
+<header class="tp-head"><h2 class="tp-q">一個星系有幾顆行星？</h2></header>
+<div class="tp-text"><p>普通恆星越熱，行星越多。</p><p>出生星系總是 4 顆。</p><p>這裡的顆數含衛星。衛星只繞著氣態巨星、冰巨星轉，都是岩質星球。</p><p>有 2 顆以上衛星的，星球信息裡寫「多衛星」。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2 cmp two" style="--nw:94px"><figcaption class="tp-cap"><span class="tp-cap-t">各種恆星有幾顆：</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">恆星</span></th><th scope="col" class="n"><span class="bl">行星（顆）</span></th></tr></thead><tbody><tr class="tp-gr"><th colspan="2" scope="rowgroup"><span class="tp-gl"><span class="bl">普通恆星</span></span></th></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">M 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.167;--b:0.667" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1~4</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">K 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.167;--b:0.833" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1~5</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">G、F、A 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.5;--b:0.833" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">3~5</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">B 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.667;--b:1" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">4~6</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">O 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.833;--b:1" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">5~6</span></span></td></tr><tr class="tp-gr"><th colspan="2" scope="rowgroup"><span class="tp-gl"><span class="bl">特殊恆星</span></span></th></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">中子星</span><span class="tp-barbox"><span class="tp-bar tiny" style="--a:0.167;--b:0.167" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">黑洞</span><span class="tp-barbox"><span class="tp-bar tiny" style="--a:0.167;--b:0.167" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">白矮星</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.167;--b:0.333" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1~2</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">巨星</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.167;--b:0.5" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1~3</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item" id="star-types">
+<header class="tp-head"><h2 class="tp-q">恆星有哪幾種？</h2></header>
+<div class="tp-text"><p>普通恆星按溫度從低到高分 7 型：M、K、G、F、A、B、O。</p><p>巨星分紅巨星、黃巨星、白巨星、藍巨星。另外還有白矮星、中子星、黑洞。</p><p>64 顆恆星的星區裡大約有：B 型 20 顆，G 型 13 顆（含出生恆星），K 型 10 顆，F 型 5 顆，M 型 4 顆，A 型 3 顆，O 型 2 顆。</p><p>巨星 2 顆左右，多是紅巨星；藍巨星約一半的星區有；黃巨星、白巨星極少。白矮星 2 顆，中子星、黑洞各 1 顆。</p><p>離出生點越遠，恆星越熱：M 型一般在 6 光年左右，O 型一般在 24 光年左右。</p></div>
+</article><article class="tp-item keyed" id="deuterium-gas-giant">
+<header class="tp-head"><h2 class="tp-q">哪顆氣態巨星重氫多？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">4</span><span class="tp-ku bl">倍</span></p></header>
+<div class="tp-text"><p>氣態巨星有兩種，名字一樣：一種出氫和重氫大約 24 比 1，另一種大約 5 比 1，重氫是前一種的 4 倍。</p><p>重氫多的那種只在出生星系外，約三分之一的氣態巨星是它。看星球信息裡重氫那行的數字就能分出來。</p><p>冰巨星出可燃冰和氫，大約 7 比 3。</p></div>
+</article><article class="tp-item keyed" id="gas-giant-collectors">
+<header class="tp-head"><h2 class="tp-q">一顆氣態巨星放幾台採集器？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">40</span><span class="tp-ku bl">台</span></p></header>
+<div class="tp-text"><p>最多 40 台。遊戲沒有台數上限，是採集器之間的間距限制出來的。</p><p>離出生恆星越遠，氣態巨星產量越高。星球信息裡的數，32 光年處約是母星系的 1.8 倍。採集器要先燒掉一部分養自己，沒升「礦物利用」時實得差更多：氣態巨星約 2.5 倍，冰巨星近 4 倍。</p></div>
+</article><article class="tp-item fig keyed" id="star-luminosity">
+<header class="tp-head"><h2 class="tp-q">哪種恆星光度最高？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">0.2 ~ 2.7</span></p></header>
+<div class="tp-text"><p>光度寫在恆星信息裡，戴森球發多少電就乘它。</p><p>黑洞最暗：同樣的戴森球，發電只有出生恆星的五分之一左右。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2 cmp two" style="--nw:66px"><figcaption class="tp-cap"><span class="tp-cap-t">出生恆星約 1。</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">恆星</span></th><th scope="col" class="n"><span class="bl">光度</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">藍巨星</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.593;--b:1" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1.6~2.7<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">O 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.741;--b:0.926" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">2.0~2.5<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">B 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.519;--b:0.741" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1.4~2.0<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">A 型</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.407;--b:0.519" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1.1~1.4<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">F 型</span><span class="tp-barbox"><span class="tp-bar tiny" style="--a:0.407;--b:0.407" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">約 1.1<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">G 型</span><span class="tp-barbox"><span class="tp-bar tiny" style="--a:0.37;--b:0.37" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">約 1<i class="tp-dp" aria-hidden="true">.000</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">K 型</span><span class="tp-barbox"><span class="tp-bar tiny" style="--a:0.333;--b:0.333" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">約 0.9<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">M 型</span><span class="tp-barbox"><span class="tp-bar tiny" style="--a:0.315;--b:0.315" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">約 0.85</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">紅巨星</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.296;--b:0.407" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">0.8~1.1<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">中子星</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.222;--b:0.296" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">0.6~0.8<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">白矮星</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.111;--b:0.185" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">0.3~0.5<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">黑洞</span><span class="tp-barbox"><span class="tp-bar tiny" style="--a:0.074;--b:0.074" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">約 0.2<i class="tp-dp" aria-hidden="true">0</i></span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item fig keyed" id="dyson-orbit">
+<header class="tp-head"><h2 class="tp-q">戴森球能造多大？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">4000</span><span class="tp-ku bl">m</span></p></header>
+<div class="tp-text"><p>建層、加軌道時，半徑只能在這顆恆星的最小、最大值之間拖。最小一般是 4000 米；O、B 型星、黑洞、巨星本身大，最小要更遠，巨星最多要 2.7 萬米。</p><p>殼面發電按面積算：同樣鋪滿，半徑大一倍，發電約是 4 倍。所以藍巨星又亮、又能造最大的球。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2 cmp two" style="--nw:94px"><figcaption class="tp-cap"><span class="tp-cap-t">各種恆星最大能拖到多大：</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">恆星</span></th><th scope="col" class="n"><span class="bl">最大半徑（萬米）</span></th></tr></thead><tbody><tr class="tp-gr"><th colspan="2" scope="rowgroup"><span class="tp-gl"><span class="bl">普通恆星</span></span></th></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">M、K、G 型</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.075;--b:0.108" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1.8~2.6</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">F 型</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.108;--b:0.146" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">2.6~3.5</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">A 型</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.146;--b:0.196" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">3.5~4.7</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">B 型</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.196;--b:0.267" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">4.7~6.4</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">O 型</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.267;--b:0.308" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">6.4~7.4</span></span></td></tr><tr class="tp-gr"><th colspan="2" scope="rowgroup"><span class="tp-gl"><span class="bl">特殊恆星</span></span></th></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">白矮星</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.075;--b:0.183" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1.8~4.4</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">黑洞</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.229;--b:0.271" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">5.5~6.5</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">紅巨星</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.25;--b:0.375" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">6~9<i class="tp-dp" aria-hidden="true">.00</i></span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">中子星</span><span class="tp-barbox"><span class="tp-bar short" style="--a:0.271;--b:0.358" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">6.5~8.6</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">藍巨星</span><span class="tp-barbox"><span class="tp-bar long" style="--a:0.667;--b:1" aria-hidden="true"><i></i></span></span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">16~24<i class="tp-dp" aria-hidden="true">.00</i></span></span></td></tr></tbody></table></div></figure></div>
+</article></div><section class="tp-ask" id="ask" aria-labelledby="ask-h"><h2 class="tp-ask-h" id="ask-h">沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p>
+<details><summary>提個問題</summary><form class="tp-ask-f" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea>
+<div class="tp-ask-row"><button type="submit">提交</button><span class="tp-ask-st" role="status"></span></div><p class="tp-ask-n">只發你寫的這段字，不帶別的信息。</p></form></details></section><footer class="tp-foot"><span>其他語言：</span><a href="/tips/stars-planets/" hreflang="zh-CN" lang="zh-CN">簡體中文</a><a href="/en/tips/stars-planets/" hreflang="en" lang="en">English</a></footer></div></main>
 </div>
-</div>
-<div class="shell body">
-<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="../../../icons/orbital-collector.png" alt="" width="20" height="20">恆星和行星<small>13</small></h2>
-<ul><li class="toc-h">行星</li><li><a href="#where-silicon-titanium-oil">缺硅、缺鈦、缺原油去哪找</a></li><li><a href="#distance-units">1 AU、1 光年有多遠</a></li><li><a href="#wind-by-planet">哪些星球風大</a></li><li><a href="#solar-by-planet">光能利用率最高多少</a></li><li><a href="#planet-rotation">「潮汐鎖定」「橫躺自轉」是什麼</a></li><li><a href="#day-length">星球一天多長</a></li><li class="toc-h">恆星和星系</li><li><a href="#planet-zones">離恆星遠近決定什麼</a></li><li><a href="#planet-count">一個星系有幾顆行星</a></li><li><a href="#star-types">恆星有哪幾種</a></li><li><a href="#deuterium-gas-giant">哪顆氣態巨星重氫多</a></li><li><a href="#gas-giant-collectors">一顆氣態巨星放幾台採集器</a></li><li><a href="#star-luminosity">哪種恆星光度最高</a></li><li><a href="#dyson-orbit">戴森球能造多大</a></li></ul>
-</nav>
-<main>
-<section id="stars-planets">
-<article><div class="q"><h3 id="where-silicon-titanium-oil">缺硅、缺鈦、缺原油，該去哪種星球找？</h3></div><p>每種星球帶哪些礦大體是固定的。出生星球地中海沒有硅礦脈和鈦礦脈。氣態巨星、冰巨星上沒有礦。</p><figure class="t-list"><figcaption>原油只有海洋類星球有，別的星球都沒有。三種礦去哪找：</figcaption><ul class="kvl tx"><li><span class="nm"><img class="ic" src="../../../icons/oil.png" alt="" width="18" height="18" loading="lazy">原油</span><span class="vs"><span class="kv"><small>最多</small><b>海洋叢林、櫻林海</b></span><span class="kv"><small>其次</small><b>潘多拉沼澤、草原</b></span></span></li><li><span class="nm"><img class="ic" src="../../../icons/silicium-ore.png" alt="" width="18" height="18" loading="lazy">硅石</span><span class="vs"><span class="kv"><small>最多</small><b>海洋叢林</b></span><span class="kv"><small>其次</small><b>黑石鹽灘</b></span><span class="kv"><small>也不少</small><b>戈壁、櫻林海、潘多拉沼澤</b></span></span></li><li><span class="nm"><img class="ic" src="../../../icons/titanium-ore.png" alt="" width="18" height="18" loading="lazy">鈦石</span><span class="vs"><span class="kv"><small>最多</small><b>冰原凍土</b></span><span class="kv"><small>其次</small><b>熔岩、猩紅冰湖</b></span><span class="kv"><small>也不少</small><b>火山灰、颶風石林</b></span></span></li></ul></figure><p>缺硅石也能用石礦煉：熔爐裡 10 個石礦出 1 個硅石。上面說的是這類星球通常有的，具體一顆有多少，看星球詳情。</p></article>
-<article><div class="q"><h3 id="distance-units">1 AU、1 光年有多遠？</h3><span class="dim">1 光年 = 60 AU</span></div><p>1 AU 是 4 萬米，1 光年是 60 AU，也就是 240 萬米。</p><p>恆星之間至少隔 2 光年。整個星區是扁的，像一張盤子。</p><p>岩質星球半徑都是 200 米，大小一樣。氣態巨星、冰巨星半徑 800 米，上面不能建東西，只能在軌道上放採集器。</p></article>
-<article><div class="q"><h3 id="wind-by-planet">哪些星球風大？</h3><span class="dim">0 ~ 160%</span></div><p>風力渦輪機發電乘星球信息裡的「風能利用率」。它只看星球類型，同一類星球都一樣。</p><p>風最大：颶風石林 160%，乾旱荒漠、橙晶荒漠 150%，極寒凍土 130%。</p><p>黑石鹽灘 110%。海洋類裡，草原、熱帶草原、水世界 110%，地中海和別的 100%。</p><p>戈壁、火山灰 80%；熔岩、冰原凍土、猩紅冰湖 70%；灰燼凍土 40%。</p><p>貧瘠荒漠 0%，風機在那裡不發電。</p></article>
-<article><div class="q"><h3 id="solar-by-planet">光能利用率最高多少？</h3><span class="dim">最高 174%</span></div><p>離恆星越近越高，過了 100% 以後漲得越來越慢。</p><p>巨星旁的星球最高，140%~174%；中子星那顆約 145%。</p><p>O、B 型星最近的行星約 150%；出生星系最亮的一般 130% 左右。</p><p>白矮星旁只有 20%~55%；黑洞那顆 85%~97%。</p><p>衛星按它繞著的那顆巨星離恆星多遠算。</p></article>
-<article><div class="q"><h3 id="planet-rotation">「潮汐鎖定」「橫躺自轉」是什麼？</h3></div><p>少數星球自轉特殊，星球信息裡會寫出來。</p><p>潮汐鎖定永晝永夜：一面永遠對著恆星。那一面太陽能板一直發電，射線接收站也不停。約 2% 的岩質星球有。</p><p>潮汐鎖定 1:2、1:4：晝夜比一般星球長得多。各約 1.5%。</p><p>潮汐鎖定只出在直接繞恆星、離恆星較近的岩質星球上，衛星沒有。</p><p>橫躺自轉：自轉軸幾乎躺平，兩極輪流對著恆星，約 4%。反向自轉：轉的方向和別的星球相反，約 5%。</p></article>
-<article><div class="q"><h3 id="day-length">星球一天多長？</h3><span class="dim">約 10 分鐘</span></div><p>自轉週期寫在星球信息裡，單位是秒。</p><p>大多數星球一天 6~18 分鐘，一半在 10 分鐘上下。</p><p>白矮星、中子星、黑洞旁的岩質星球轉得更快。</p><p>星球轉得快，太陽能板每次曬到太陽和轉到暗處的時間都變短，一天的平均功率不會因此提高。</p></article>
-<article><div class="q"><h3 id="planet-zones">離恆星遠近決定什麼？</h3></div><p>離恆星近的熱：多是熔岩、火山灰，也有乾旱荒漠、戈壁這類熱沙漠。</p><p>離得遠的冷：多是冰原凍土、極寒凍土，也有灰燼凍土、猩紅冰湖、貧瘠荒漠這類冷沙漠。</p><p>不遠不近的宜居帶裡會出海洋類星球：草原、熱帶草原、水世界、海洋叢林、櫻林海、紅石、潘多拉沼澤。</p><p>64 顆恆星的星區一般有 20~24 顆海洋類星球，多在 G、K、M、F 型星旁邊；巨星幾乎沒有，白矮星、中子星、黑洞沒有。</p><p>地中海只當出生星球。火山灰有硫酸海，出生星系裡沒有火山灰。</p></article>
-<article><div class="q"><h3 id="planet-count">一個星系有幾顆行星？</h3></div><figure class="t-table"><figcaption>普通恆星越熱，行星越多。各種恆星有幾顆：</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">恆星</th><th scope="col" class="n">行星（顆）</th></tr></thead><tbody><tr class="gh"><th colspan="2" scope="rowgroup">普通恆星</th></tr><tr><th scope="row"><span>M 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.167;--b:0.667" aria-hidden="true"></span><span>1~4</span></div></td></tr><tr><th scope="row"><span>K 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.167;--b:0.833" aria-hidden="true"></span><span>1~5</span></div></td></tr><tr><th scope="row"><span>G、F、A 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.5;--b:0.833" aria-hidden="true"></span><span>3~5</span></div></td></tr><tr><th scope="row"><span>B 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.667;--b:1" aria-hidden="true"></span><span>4~6</span></div></td></tr><tr><th scope="row"><span>O 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.833;--b:1" aria-hidden="true"></span><span>5~6</span></div></td></tr><tr class="gh"><th colspan="2" scope="rowgroup">特殊恆星</th></tr><tr><th scope="row"><span>中子星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.167;--b:0.167" aria-hidden="true"></span><span>1</span></div></td></tr><tr><th scope="row"><span>黑洞</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.167;--b:0.167" aria-hidden="true"></span><span>1</span></div></td></tr><tr><th scope="row"><span>白矮星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.167;--b:0.333" aria-hidden="true"></span><span>1~2</span></div></td></tr><tr><th scope="row"><span>巨星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.167;--b:0.5" aria-hidden="true"></span><span>1~3</span></div></td></tr></tbody></table></div></figure><p>出生星系總是 4 顆。</p><p>這裡的顆數含衛星。衛星只繞著氣態巨星、冰巨星轉，都是岩質星球。</p><p>有 2 顆以上衛星的，星球信息裡寫「多衛星」。</p></article>
-<article><div class="q"><h3 id="star-types">恆星有哪幾種？</h3></div><p>普通恆星按溫度從低到高分 7 型：M、K、G、F、A、B、O。</p><p>巨星分紅巨星、黃巨星、白巨星、藍巨星。另外還有白矮星、中子星、黑洞。</p><p>64 顆恆星的星區裡大約有：B 型 20 顆，G 型 13 顆（含出生恆星），K 型 10 顆，F 型 5 顆，M 型 4 顆，A 型 3 顆，O 型 2 顆。</p><p>巨星 2 顆左右，多是紅巨星；藍巨星約一半的星區有；黃巨星、白巨星極少。白矮星 2 顆，中子星、黑洞各 1 顆。</p><p>離出生點越遠，恆星越熱：M 型一般在 6 光年左右，O 型一般在 24 光年左右。</p></article>
-<article><div class="q"><h3 id="deuterium-gas-giant">哪顆氣態巨星重氫多？</h3><span class="dim">4 倍</span></div><p>氣態巨星有兩種，名字一樣：一種出氫和重氫大約 24 比 1，另一種大約 5 比 1，重氫是前一種的 4 倍。</p><p>重氫多的那種只在出生星系外，約三分之一的氣態巨星是它。看星球信息裡重氫那行的數字就能分出來。</p><p>冰巨星出可燃冰和氫，大約 7 比 3。</p></article>
-<article><div class="q"><h3 id="gas-giant-collectors">一顆氣態巨星放幾台採集器？</h3><span class="dim">40 台</span></div><p>最多 40 台。遊戲沒有台數上限，是採集器之間的間距限制出來的。</p><p>離出生恆星越遠，氣巨產量越高，32 光年外約是母星系的 1.8 倍。</p></article>
-<article><div class="q"><h3 id="star-luminosity">哪種恆星光度最高？</h3><span class="dim">0.2 ~ 2.7</span></div><figure class="t-table"><figcaption>光度寫在恆星信息裡，戴森球發多少電就乘它。出生恆星約 1。</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">恆星</th><th scope="col" class="n">光度</th></tr></thead><tbody><tr><th scope="row"><span>藍巨星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.593;--b:1" aria-hidden="true"></span><span>1.6~2.7<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>O 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.741;--b:0.926" aria-hidden="true"></span><span>2.0~2.5<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>B 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.519;--b:0.741" aria-hidden="true"></span><span>1.4~2.0<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>A 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.407;--b:0.519" aria-hidden="true"></span><span>1.1~1.4<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>F 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.407;--b:0.407" aria-hidden="true"></span><span>約 1.1<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>G 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.37;--b:0.37" aria-hidden="true"></span><span>約 1<i class="dp" style="--dp:3"></i></span></div></td></tr><tr><th scope="row"><span>K 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.333;--b:0.333" aria-hidden="true"></span><span>約 0.9<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>M 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.315;--b:0.315" aria-hidden="true"></span><span>約 0.85</span></div></td></tr><tr><th scope="row"><span>紅巨星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.296;--b:0.407" aria-hidden="true"></span><span>0.8~1.1<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>中子星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.222;--b:0.296" aria-hidden="true"></span><span>0.6~0.8<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>白矮星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.111;--b:0.185" aria-hidden="true"></span><span>0.3~0.5<i class="dp" style="--dp:1"></i></span></div></td></tr><tr><th scope="row"><span>黑洞</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.074;--b:0.074" aria-hidden="true"></span><span>約 0.2<i class="dp" style="--dp:1"></i></span></div></td></tr></tbody></table></div></figure><p>黑洞最暗：同樣的戴森球，發電只有出生恆星的五分之一左右。</p></article>
-<article><div class="q"><h3 id="dyson-orbit">戴森球能造多大？</h3><span class="dim">4000 m</span></div><p>建層、加軌道時，半徑只能在這顆恆星的最小、最大值之間拖。最小一般是 4000 米；O、B 型星、黑洞、巨星本身大，最小要更遠，巨星最多要 2.7 萬米。</p><figure class="t-table"><figcaption>各種恆星最大能拖到多大：</figcaption><div class="scroll"><table class="cmp"><thead><tr><th scope="col">恆星</th><th scope="col" class="n">最大半徑（萬米）</th></tr></thead><tbody><tr class="gh"><th colspan="2" scope="rowgroup">普通恆星</th></tr><tr><th scope="row"><span>M、K、G 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.083;--b:0.083" aria-hidden="true"></span><span>約 2<i class="dp" style="--dp:2"></i></span></div></td></tr><tr><th scope="row"><span>F 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.108;--b:0.146" aria-hidden="true"></span><span>2.6~3.5</span></div></td></tr><tr><th scope="row"><span>A 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.146;--b:0.196" aria-hidden="true"></span><span>3.5~4.7</span></div></td></tr><tr><th scope="row"><span>B 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.196;--b:0.267" aria-hidden="true"></span><span>4.7~6.4</span></div></td></tr><tr><th scope="row"><span>O 型</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.267;--b:0.308" aria-hidden="true"></span><span>6.4~7.4</span></div></td></tr><tr class="gh"><th colspan="2" scope="rowgroup">特殊恆星</th></tr><tr><th scope="row"><span>白矮星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.083;--b:0.167" aria-hidden="true"></span><span>2~4<i class="dp" style="--dp:2"></i></span></div></td></tr><tr><th scope="row"><span>黑洞</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.229;--b:0.271" aria-hidden="true"></span><span>5.5~6.5</span></div></td></tr><tr><th scope="row"><span>紅巨星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.25;--b:0.375" aria-hidden="true"></span><span>6~9<i class="dp" style="--dp:2"></i></span></div></td></tr><tr><th scope="row"><span>中子星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.271;--b:0.358" aria-hidden="true"></span><span>6.5~8.6</span></div></td></tr><tr><th scope="row"><span>藍巨星</span></th><td class="n"><div class="bv"><span class="bar" style="--a:0.667;--b:1" aria-hidden="true"></span><span>16~24<i class="dp" style="--dp:2"></i></span></div></td></tr></tbody></table></div></figure><p>殼面發電按面積算：同樣鋪滿，半徑大一倍，發電約是 4 倍。所以藍巨星又亮、又能造最大的球。</p></article>
-</section>
-<nav class="pager" aria-label="分組"><a class="prev" rel="prev" href="../stations/"><small>上一組</small><span>物流站和倉儲</span></a><a class="top" href="#top">回到頂部</a><a class="next" rel="next" href="../dark-fog/"><small>下一組</small><span>黑霧和戰鬥</span></a></nav>
-<section id="ask" class="ask"><h2>沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p><details><summary>提個問題</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只發你寫的這段字，不帶別的信息。</p></form></details></section>
-</main>
-</div>
-<footer class="shell"><nav class="links"><a href="../../calc/">量產計算器</a><a href="../../">藍圖生成器</a><a href="../../viewer/">藍圖預覽器</a><a href="../../seed/">種子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../../tips/stars-planets/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/stars-planets/" hreflang="en" lang="en">English</a></nav></footer>
-<script id="tip-index" type="application/json">{"groups":[["new-game","開新檔",[["seed-resource-multiplier","資源倍率改了什麼？"],["df-beginner","新手黑霧怎麼設？"],["seed-home","出生星系裡有什麼？"],["df-settings","黑霧設置各項是什麼意思？"],["df-quiet-start","想保留黑霧，怎麼讓出生星系開局沒有巢穴？"],["df-home-odds","初始佔領調到 50%，出生星系有多大機會出現巢穴？"],["df-spread","初始佔領 100%，為什麼還有空星系？黑霧多久會傳過去？"],["env-hazards","「環境危害」開了會怎樣？"],["vege-destruction","「植被破壞」管什麼？"],["df-hardest","黑霧調哪項最難？"],["solid-vs-orbital-ice","星圖上有可燃冰，為什麼找不到礦脈？"],["seed-monopole","單極磁石在哪？"],["seed-special-stars","O 型星、黑洞一般多遠？"],["seed-rare-stars","哪類恆星珍奇多？"],["home-only-finish","不出母星系、不採珍奇，怎麼做白糖通關？"],["beginner-seed","和普通通關比，八種珍奇分別能省掉哪些步驟？"]],"../../../icons/mono-mag-ore.png"],["basics","新手常問",[["early-power","前期發電用什麼？"],["build-red","建築為什麼是紅的，放不下？"],["sorter-stuck","分揀器為什麼不拿東西？"],["inventory-full","背包滿了怎麼辦？"],["dismantle-items","拆掉的東西去哪了？"],["upgrade-in-place","建築能直接升級嗎？"],["foundation","地基有什麼用？"],["mecha-fuel","機甲燒什麼燃料最好？"],["darkfog-defense","黑霧打來了先怎麼防？"],["mecha-destroyed","機甲被打壞了怎麼辦？"],["station-slot-modes","供應、需求、倉儲是什麼意思？"],["fly-to-planet","怎麼飛到別的星球？"],["interstellar-flight","機甲怎麼去別的星系？"],["mecha-warp-energy","驅動引擎升級後，為什麼開不了曲速？"],["sorter-disconnect-on-load","讀檔後分揀器顯示紅色斷開，怎麼查是哪一頭斷了？"],["delivery-package-stack","物流清單一格能放多少個？"],["mecha-upgrades","機甲升級後能跑多快、存多少能量？"],["mecha-replace-fuel","機甲提前換燃料，沒燒完的能量去哪了？"],["foundation-sand","鋪地基、填黑霧基地的坑要多少沙土？"]],"../../../icons/wind-turbine.png"],["why-stopped","為什麼不工作",[["factory-status","工廠為什麼停了？"],["lab-idle","研究站為什麼不動？"],["bp-grey","藍圖為什麼是灰的？"],["drone-delivery","物流運輸機為什麼不送貨？"],["ship-not-leaving","運輸船為什麼不起飛？"],["construction-drones","建設無人機為什麼建得慢？"],["launch-not-firing","彈射器、發射井為什麼不發射？"],["input-buffer","工廠進料口會囤多少原料？"]],"../../../icons/monitor.png"],["upgrades","科技和升級",[["upgrades-first","新手先點哪幾個升級？"],["upgrades-mecha","機甲和建造的升級管什麼？"],["upgrades-factory","生產和物流的升級管什麼？"],["tech-implicit-prereq","升級科技上一級研究完了，下一級為什麼還是點不了？"],["mecha-research","機甲自己研究科技時，材料從哪扣、多快、耗多少能量？"],["cosmic-exploration","宇宙探索各級能看到什麼？"],["yellow-before-stations","還沒解鎖星際物流站，做黃糖的鈦怎麼運回來？"],["early-rare-warp","還沒做出綠糖，怎麼從別的星系運回硫酸和有機晶體？"],["swarm-finish","只發太陽帆，不造火箭，怎麼通關？"],["mecha-shield-full-energy","機甲護盾完全充滿需要多少能量？"],["infinite-tech-matrix-cost","無限級的升級科技，越往後要多少宇宙矩陣？"],["tech-buyout-cost","用元數據買一項科技要花多少？研究了一半再買會便宜嗎？"]],"../../../icons/lab.png"],["power","供電",[["power-range","電力感應塔、配電站供多遠？"],["wireless-power-use","無線輸電塔怎麼用？能給工廠供電嗎？"],["generator-output","各種發電建築發多少電？"],["geothermal-placement","地熱發電站能放哪？放哪發電最多？"],["building-power","各種工廠耗多少電？"],["thermal-power","好燃料能多發電嗎？"],["thermal-fuel-chain","火電廠串聯餵燃料，為什麼前面有煤，後面卻拿不到？"],["fuel-burns-with-surplus","風、光的電夠用時，火電還燒燃料嗎？"],["fuel-values","各種燃料一個能發多少電？"],["wind-spacing","風機最近能挨多近？"],["wind-turbine-on-water","風力渦輪機要研究什麼才能建在水上？"],["generators-as-poles","發電建築能當電線桿用嗎？"],["luminosity","光度和光能利用率有什麼區別？"],["energy-exchanger","能量樞紐一台能放多少電？"],["artificial-star-fuel","人造恆星用電少時省燃料嗎？"],["fractionator-power","分餾塔為什麼會比標的 0.72 MW 更耗電？"]],"../../../icons/tesla-coil.png"],["belts","傳送帶、分揀器和集裝",[["belt-pickup","怎麼把傳送帶上的東西拿進背包？能一直拿嗎？"],["belt-throughput","一條傳送帶最多能運多少？"],["sorter-length","分揀器越長越慢嗎？"],["belt-over-buildings","傳送帶能從建築頭頂過嗎？"],["belt-same-direction","首尾相接的帶子會自動連上嗎？"],["splitter-even","四向分流器每個口分到的一樣多嗎？"],["splitter-filter","四向分流器的過濾怎麼用？"],["traffic-monitor","怎麼測一條產線每分鐘能送出多少成品？"],["sorter-power","很長的分揀器為什麼有時沒電？"],["belt-port-height","接物流站的傳送帶能抬多高？"],["piler","集裝機能疊到 4 層嗎？"],["piler-split","疊好的貨怎麼拆回一層？"],["pile-sorter-stack","集裝分揀器往帶上能疊幾層？"],["pile-sorter-speed","集裝分揀器每分鐘送多少？"],["pile-sorter-as-piler","一根集裝分揀器能當集裝機用嗎？"],["belt-max-height","傳送帶最高能抬到第幾層？"],["belt-max-slope","傳送帶最陡能多陡？怎樣才能豎直往上走？"]],"../../../icons/belt-1.png"],["recipes","配方和產量",[["recipe-rate","怎麼算一台機器每分鐘出多少？"],["how-many-machines","知道每分鐘要生產多少，怎麼算需要幾台設備？"],["miner-rate","採礦機每分鐘採多少？"],["research-faster","怎麼讓研究快一點？"],["matrix-labs","一台研究站每分鐘出幾個矩陣？"],["machine-tiers","所有設備製造速度如何計算？"],["ore-depleted","礦挖光了怎麼辦？"],["reform-refining-hydrogen","精煉油不夠，氫卻堵滿了，怎麼用重整精煉處理餘氫？"],["graphene-hydrogen-sink","用可燃冰做石墨烯，副產氫總堵線，送到哪兒用得快？"],["purple-no-rare","做紫糖時，刺筍結晶和分形硅石各能省掉哪一步？"],["fractionator","一座分餾塔能出多少重氫？"],["deuterium-cost","做重氫，分餾塔和微型粒子對撞機哪個更省氫、更省電？"],["deuterium-orbit","有了軌道採集器，還值得自己分餾重氫嗎？"],["oil-rate-over-time","油井一直抽，多久產量減半？停抽會恢復嗎？"],["vein-utilization-scope","「礦物利用」讓哪些採集建築變快？"],["matrix-total-to-finish","通關一共要多少個矩陣？"],["vein-utilization-zero","「礦物利用」升到多少級，採礦才完全不扣儲量？"]],"../../../icons/assembler-1.png"],["scale-up","配平和量產",[["scale-steps","怎麼從手搓走到量產？"],["balance","配平是什麼，怎麼算？"],["stats-panel","分析面板怎麼看哪種料不夠？"],["build-faster","怎麼建得更快？"],["drone-upgrades","建設無人機升級後有多少、多快？"]],"../../../icons/gear-wheel.png"],["buildings","建築、碰撞和緯度",[["lab-stack","研究站能疊幾層？"],["storage-stack","儲物倉、儲液罐最多能疊幾層？"],["upgraded-same-size","高級設備比基礎款大嗎？"],["latitude","為什麼換個緯度就撞？"],["building-spacing","建築之間最緊能挨多近？"],["beltless-repaste","無帶流貼下去沒連上怎麼辦？"],["paste-collision","貼藍圖時遊戲怎麼判斷撞沒撞？"],["collider-sizes","各種建築的碰撞框到底多大？"]],"../../../icons/terrain-tool.png"],["spray","增產劑",[["proliferator","增產劑要怎麼噴才有效？"],["spray-choose","加速還是增產，怎麼選？"],["spray-usage","一個增產劑能噴幾個？整條產線每分鐘要用多少？"],["spray-effects","加速和增產各加多少？"],["spray-speed-only","哪些配方只能加速？"],["sprayer-low-power","噴塗機裡有增產劑，為什麼帶上的貨還是會漏噴？"],["spray-recoat","噴過的還會再噴嗎？"],["spray-mixed-input","噴過和沒噴的同種原料混進工廠，增產效果怎麼算？"],["spray-coater-stack","噴塗機能疊起來嗎？"],["spray-fuel","燃料噴增產劑有用嗎？"],["research-spray","研究時噴矩陣有用嗎？"],["warper-spray","翹曲器要噴增產劑嗎？"],["handcraft-proliferator","手搓時用了噴過的原料，增產劑效果怎麼算？"],["exchanger-proliferator","蓄電器噴增產劑後，能量樞紐充放電快多少？"]],"../../../icons/accelerator-3.png"],["stations","物流站和倉儲",[["station-no-sorters","物流站有貨，為什麼傳送帶不出貨？需要分揀器嗎？"],["station-supply","「供應」格為什麼沒人送貨？"],["interstellar-transport","怎麼把貨運到別的星球？"],["ship-min-load","沒裝滿一船能發嗎？"],["station-storage","物流站每格能存多少？"],["station-power","物流站為什麼這麼耗電？"],["station-fleet","物流站能放幾架運輸機、幾艘船？"],["transport-speed","運輸機、運輸船運多少、飛多快？"],["control-panel","物流控制面板怎麼開？"],["tank-and-distributor","儲液罐、物流配送器怎麼接？"],["stack-sizes","一格能放多少個？"],["dispenser-range","物流配送器能送多遠？"],["storage-limit-delivery","儲物倉設了儲存上限，為什麼配送器回收的貨還能放進去？"],["tank-output","儲液罐往帶上出貨多快？"],["interstellar-warp","去別的星系還要什麼？"],["ship-warpers","運輸船一趟用幾個翹曲器？"],["warp-distance","多遠才開曲速？"],["station-warper-refill","星際物流站設成「倉儲」的翹曲器，為什麼數量還會減少？"],["holo-beacon","全息信標怎麼用？怎麼給工廠做標記？"],["beacon-monitor","怎麼讓全息信標在產線斷貨時變色？"],["station-output-stack","物流站往帶上出貨能疊幾層？"],["station-same-item","進貨和副產能共用一座站嗎？"],["dedicated-route","怎麼讓兩座星際站只互相送貨？四種配對怎麼選？"],["station-distance","兩座物流站最近能挨多近？"],["carrier-engine-drones","「運輸船引擎」每升一級，物流運輸機快多少？"],["ship-dispatch","運輸船多久派一艘？"],["drone-supplier-order","好幾座站供應同一樣東西，運輸機先從哪座拿？"],["drone-backhaul","運輸機來回會順路帶貨嗎？"]],"../../../icons/interstellar-logistic-station.png"],["stars-planets","恆星和行星",[["where-silicon-titanium-oil","缺硅、缺鈦、缺原油，該去哪種星球找？"],["distance-units","1 AU、1 光年有多遠？"],["wind-by-planet","哪些星球風大？"],["solar-by-planet","光能利用率最高多少？"],["planet-rotation","「潮汐鎖定」「橫躺自轉」是什麼？"],["day-length","星球一天多長？"],["planet-zones","離恆星遠近決定什麼？"],["planet-count","一個星系有幾顆行星？"],["star-types","恆星有哪幾種？"],["deuterium-gas-giant","哪顆氣態巨星重氫多？"],["gas-giant-collectors","一顆氣態巨星放幾台採集器？"],["star-luminosity","哪種恆星光度最高？"],["dyson-orbit","戴森球能造多大？"]],"../../../icons/orbital-collector.png"],["dark-fog","黑霧和戰鬥",[["defense-plan","怎麼搭一套防禦？"],["turrets","各種炮塔打什麼？"],["turret-ammo","炮塔怎麼上彈藥？"],["df-threat","威脅度怎麼漲？"],["defense-support","干擾塔、信號塔、護盾有什麼用？"],["auto-reconstruct","被黑霧打掉的建築，怎樣才會自己重建？"],["destroyed-items","建築被黑霧打掉了，裡面的東西能剩多少？"],["df-base-regrow","打掉的黑霧地面基地，怎樣才不會長回來？"],["df-truce","怎麼讓黑霧休戰？"],["df-communicator","黑霧通訊器在哪？"],["df-communicator-use","黑霧通訊器能做什麼？"],["df-level","黑霧等級怎麼漲？"],["mecha-fleets","機甲能帶幾隊戰鬥機？每隊幾個位？"],["turret-supernova","炮塔的「超新星」模式能持續多久，結束後會怎樣？"],["ammo-damage","各種彈藥傷害多少？"],["df-drops","黑霧材料幾級開始掉？"],["df-drop-lifetime","黑霧掉的東西多久消失？"],["df-more-drops","怎麼讓黑霧多掉東西？"],["df-core-element","核心素為什麼一直不掉？"],["df-hidden-tech","黑霧科技怎麼才顯示？"],["df-unlocks","黑霧科技解鎖什麼？"],["df-manual-research","黑霧科技要多少黑霧矩陣，怎麼研究？"],["df-recipes","黑霧建築要什麼材料？"],["df-materials-use","黑霧材料有什麼用？"],["dark-fog-lens","黑霧引力透鏡有什麼用？"],["df-tinder","火種有攻擊力嗎？"]],"../../../icons/turret-gauss.png"],["dyson","戴森球",[["sail-life","太陽帆為什麼會消失？"],["launch-rate","彈射器、發射井每分鐘打多少？"],["sail-absorb-rate","太陽帆為什麼半天不往殼面上貼？"],["dyson-power-per-part","一張太陽帆、一枚火箭、一格殼面各發多少電？"],["node-latitude","節點為什麼放不到高緯度？"],["ray-receiver","射線接收站出多少光子？"],["photon-slow","臨界光子為什麼出得慢？"],["ray-receiver-eta","射線接收站效率多少？射線傳輸效率要升幾級？"],["home-star-white","附近沒有 O 型星，留在母星系做白糖，慢在哪一步？"],["receiver-full-lens","臨界光子堆滿了，引力透鏡為什麼還在消耗？"],["shell-remove-sails","拆掉一塊鋪滿的戴森球殼面，能收回多少太陽帆？"],["dyson-lag","造了戴森球為什麼卡？"]],"../../../icons/dyson-sphere-component.png"],["achievements","元數據和成就",[["ach-lost","什麼情況下整個存檔拿不到成就？"],["ach-metadata","用了元數據還能拿成就嗎？"],["metadata","元數據怎麼得？"],["df-achievements","調攻擊性會影響成就嗎？"],["metadata-multiplier","元數據倍率怎麼算？"],["ach-same-save","為什麼成就進度讀檔就沒了？"],["ach-dozen-veins","「一打礦物」去哪找密集的礦堆，怎麼用一台採礦機圈住 12 個礦點？"],["ach-wind","「沒有煤？放心，有風力渦輪機」要幾台？"],["ach-solar","「太陽能板，真香！」怎麼鋪能少用板子？"],["ach-exchanger","「南水北調，西電東輸」要幾台能量樞紐？"],["ach-difficulty","哪些成就要 1.0 難度？"],["ach-at-finish","哪些成就只在通關那一刻判？"],["ach-rare-after-finish","「外星礦物保護法」和「宇宙珍奇，收集完畢！」怎麼在同一局拿？"],["ach-reform-sequence","「環境保護大師」「精衛填海」「死星計劃」怎麼安排順序才不白鋪？"],["ach-timed","限時成就怎麼計時？"],["ach-tricks","幾個冷門成就怎麼拿？"]],"../../../icons/u-matrix.png"],["blueprint-code","藍圖導入和使用",[["bp-library-import","網頁上的藍圖代碼怎麼導入遊戲？為什麼按 Ctrl+V 會調出舊藍圖？"],["bp-without-items","身上沒有的建築，藍圖能先貼嗎？"],["blueprint-mirror","藍圖能鏡像嗎？"],["dyson-blueprint","戴森球藍圖在哪貼？"],["bp-parts","藍圖代碼由哪幾段組成？"],["bp-checksum","校驗碼怎麼算？"],["bp-binary","二進制數據怎麼排？"],["bp-building","一座建築的記錄裡存了什麼？"]],"../../../icons/processor.png"]],"labels":{"count":"{n} 條結果","empty":"沒有找到相關問題，試試更短的關鍵詞。"}}</script>
-<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="搜索遊戲資料" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
-<dialog id="tip-find" aria-label="搜索遊戲資料">
-  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-    <input type="search" id="tip-search" role="combobox" aria-label="搜索遊戲資料" placeholder="搜索遊戲資料" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
-    <button id="tip-clear" type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-    <button id="tip-close" type="button" aria-label="取消"><span>esc</span><span>取消</span></button>
-  </div>
-  <div id="tip-list" role="listbox" aria-label="搜索遊戲資料" hidden></div>
-  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;選擇　 ↵ &nbsp;打開</span></div>
+<dialog class="tp-find" aria-label="搜索遊戲資料">
+<div class="tp-fbox"><div class="tp-frow"><svg class="nx-g tp-fglass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M17 8.5a8.5 8.5 0 1 1 -17 0a8.5 8.5 0 1 1 17 0M14.5 14.5l6 6"/></svg>
+<input class="tp-fin" type="search" role="combobox" aria-label="搜索遊戲資料" aria-autocomplete="list" aria-controls="tp-hits" aria-expanded="false" placeholder="輸入關鍵詞，比如幾層" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120">
+<button class="tp-fclr" type="button" data-act="clear"><span class="bl">清空</span></button><button class="tp-fesc" type="button" data-act="close" aria-label="關上搜索"><span class="tp-esc">esc</span><span class="tp-cancel bl">取消</span></button></div>
+<div class="tp-hits" id="tp-hits" role="listbox" aria-label="搜到的問題"></div>
+<div class="tp-ffoot" hidden><span class="tp-fcount bl" role="status"></span><button class="tp-fretry bl" type="button" hidden>重試</button><span class="tp-fhint bl">上下鍵選，回車打開</span></div></div>
+<div class="tp-fveil" data-act="close"></div>
 </dialog>
-<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
-  const get = (id) => document.getElementById(id);
-  const box = get('tip-find');
-  if (!box.showModal) return;
-  const trigger = get('tip-open');
-  const field = get('tip-search');
-  const clear = get('tip-clear');
-  const list = get('tip-list');
-  const count = get('tip-count');
-  const { groups, labels } = JSON.parse(get('tip-index').textContent);
-  const categories = document.querySelectorAll('.chips a');
-  const entries = groups.flatMap(([, group, questions, icon], i) => {
-    const url = categories[i + 1].href;
-    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
-  });
-  let terms = [], current = null;
-
-  function highlight(text, matches = terms) {
-    const span = document.createElement('span');
-    const value = text.toLowerCase();
-    let start = 0;
-    for (let i = 0; i < text.length;) {
-      const term = matches.find((s) => value.startsWith(s, i));
-      if (!term) { i++; continue; }
-      const mark = document.createElement('mark');
-      mark.textContent = text.slice(i, i + term.length);
-      span.append(text.slice(start, i), mark);
-      i += term.length;
-      start = i;
-    }
-    span.append(text.slice(start));
-    return span;
-  }
-
-  function select(link) {
-    if (link === current) return;
-    current?.setAttribute('aria-selected', 'false');
-    current = link;
-    if (current) {
-      current.setAttribute('aria-selected', 'true');
-      field.setAttribute('aria-activedescendant', current.id);
-    } else field.removeAttribute('aria-activedescendant');
-  }
-
-  function render() {
-    const found = find(entries, field.value);
-    terms = found.terms;
-    clear.hidden = !field.value;
-    const links = found.items.map(({ title, group, icon, href }, i) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.id = 'tip-hit-' + i;
-      link.tabIndex = -1;
-      link.setAttribute('role', 'option');
-      link.setAttribute('aria-selected', 'false');
-      const img = document.createElement('img');
-      img.src = icon;
-      img.alt = '';
-      img.width = img.height = 26;
-      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
-      link.append(img, highlight(title), highlight(group, categoryTerms));
-      return link;
-    });
-    list.replaceChildren(...links);
-    list.hidden = !links.length;
-    field.setAttribute('aria-expanded', String(!list.hidden));
-    list.scrollTop = 0;
-    select(list.firstElementChild);
-    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
-  }
-
-  function fit() {
-    const viewport = window.visualViewport;
-    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
-  }
-  function open() {
-    if (box.open) return;
-    field.value = '';
-    render();
-    fit();
-    box.showModal();
-    field.focus({ preventScroll: true });
-    window.visualViewport?.addEventListener('resize', fit);
-  }
-  box.addEventListener('close', () => {
-    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
-  });
-  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
-  get('tip-close').addEventListener('click', () => box.close());
-  clear.addEventListener('click', () => {
-    field.value = '';
-    render();
-    field.focus({ preventScroll: true });
-  });
-  list.addEventListener('pointermove', (e) => {
-    const link = e.target.closest('a');
-    if (link && e.pointerType === 'mouse') select(link);
-  });
-  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
-  list.addEventListener('click', (e) => {
-    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
-  });
-  field.addEventListener('input', render);
-  field.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      box.close();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      current?.click();
-    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
-      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
-    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
-    e.preventDefault();
-    open();
-  });
-  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
-  trigger.addEventListener('click', open);
-  trigger.hidden = false;
-})(function findTips(entries, query) {
-  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
-  const matches = [];
-  if (terms.length) {
-    for (const item of entries) {
-      const title = item.title.toLowerCase();
-      const group = item.group.toLowerCase();
-      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
-      const score = terms.filter((term) => title.includes(term)).length;
-      matches.push({ item, score });
-    }
-    matches.sort((a, b) => b.score - a.score);
-  }
-  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
-});</script>
+<nav class="nx-phbar" aria-label="頁面"><button class="nx-phtab" type="button" data-act="ph" data-v="cat" aria-current="false"><b class="bl">目錄</b><small class="bl">16 章</small></button><button class="nx-phtab on" type="button" data-act="ph" data-v="toc" aria-current="true"><b class="bl">恆星和行星</b><small class="bl">25 條問題</small></button><button class="nx-phhot" type="button" data-act="find"><b class="bl">搜索</b><small class="bl">384 條問題</small></button></nav>
+<link rel="modulepreload" href="/a/c-OXFXJSX5.js">
+<link rel="modulepreload" href="/a/c-IFBL5JIE.js">
+<link rel="modulepreload" href="/a/c-A4KHO6FH.js">
+<link rel="modulepreload" href="/a/c-LMSC4CDS.js">
+<link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
+<link rel="modulepreload" href="/a/c-A2QFMEWI.js">
+<link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
+<link rel="modulepreload" href="/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/a/c-UXYOOXS5.js">
+<script type="module" src="/a/tips-6ORAQK5C.js"></script>
 </body>
 </html>

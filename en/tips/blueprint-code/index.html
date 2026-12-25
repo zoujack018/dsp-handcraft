@@ -1,10 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to import a blueprint in Dyson Sphere Program</title>
-<link rel="icon" href="../../../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="Paste a factory blueprint code into Share Code in the Blueprint Library. Follow the screenshots to save and place it, and learn why Ctrl+V can bring up an older blueprint.">
 <link rel="canonical" href="https://dspbp.com/en/tips/blueprint-code/">
@@ -26,537 +25,89 @@
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:locale:alternate" content="zh_TW">
 <meta name="twitter:card" content="summary_large_image">
-<style>
-:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
-  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
-  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
-  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
-html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
-html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
-a { color: inherit; text-decoration: none; }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
-.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
-.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
-.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
-.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
-.top .links::-webkit-scrollbar { display: none; }
-.top .links a { position: relative; display: flex; align-items: center; }
-.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
-.top .links a[aria-current="page"] { cursor: default; }
-.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-.tab-ink { view-transition-name: tool-ink; }
-html.vt-nav .top .links a::after { content: none; }
-::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
-html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
-.band .top .links a.is-going { color: var(--ink); }
-.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
-@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
-.links { display: flex; gap: 24px; font-size: 14px; }
-.lang { position: relative; flex: none; font-size: 14px; }
-.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
-.lang summary::-webkit-details-marker { display: none; }
-.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
-.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
-.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
-.lang-menu a:hover { background: var(--bg); }
-.links a { white-space: nowrap; transition: color 0.15s; }
-.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
-.head { padding-top: 32px; padding-bottom: 32px; }
-h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
-.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
-.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
-.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
-.chips a:hover { border-color: var(--ink-2); }
-.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
-.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
-.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
-.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.toc-g + .toc-g { margin-top: 24px; }
-.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
-.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
-.toc li + li { margin-top: 2px; }
-.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
-.toc li a:hover { color: var(--text); }
-.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
-main { padding: 40px 0 64px; min-width: 0; }
-section { scroll-margin-top: 24px; }
-section + section { margin-top: 48px; }
-section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
-article { padding: 24px 0; border-bottom: 1px solid var(--line); }
-article:last-child { border-bottom: 0; padding-bottom: 0; }
-.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
-h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
-p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
-article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
-article figcaption { margin: 0; }
-.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
-.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
-.tfig text { font: 13px var(--ui); fill: var(--text-2); }
-.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
-.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
-.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
-.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
-.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
-.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
-.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
-article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
-article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
-article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
-article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
-article thead th + th, article td.n + td.n { padding-left: 24px; }
-article tbody tr:first-child > * { padding-top: 8px; }
-article tbody tr.g > * { padding-top: 12px; }
-article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
-article tbody tr.gh:first-child > th { padding-top: 6px; }
-article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
-article tbody th { color: var(--text); font-weight: 500; }
-article tbody th > span, article td > span { position: relative; background: var(--bg); }
-article tbody th > span { padding-right: 8px; }
-article td > span { padding: 0 8px; }
-article td:last-child > span { padding-right: 0; }
-article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article thead th.n { font-family: var(--ui); }
-article .cmp th, article .cmp td { background: none; }
-article .cmp tbody th > span { padding-right: 16px; }
-article .cmp td.n + td.n { padding-left: 32px; }
-article .bv { display: flex; align-items: center; gap: 12px; }
-article .bv > span:last-child { flex: none; }
-article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
-article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
-article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
-  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
-article tbody th { white-space: normal; }
-article .bars { --bar: 240px; }
-article .bars th, article .bars td { background: none; }
-article .bars tbody th > span { padding-right: 16px; }
-article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
-article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
-article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
-article figcaption + p.gh { margin-top: 8px; }
-article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
-article p.gh + ul.kvl { margin-top: 2px; }
-.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
-.kvl .nm { color: var(--text); font-weight: 500; }
-.kvl .vs { display: flex; gap: 20px; }
-.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
-.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
-.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
-.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
-.kvl.tx .vs, .kvl.tx .kv { display: contents; }
-.kvl.tx small { margin: 0 0 0 24px; }
-.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
-.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
-@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
-article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
-.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
-.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
-.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
-.ask > p { margin: 0 0 16px; }
-.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
-.ask summary::-webkit-details-marker { display: none; }
-.ask summary:hover { border-color: var(--text-3); }
-.ask details[open] summary { display: none; }
-.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
-.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
-.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
-.ask button:hover { background: var(--accent-ink); }
-.ask button:disabled { opacity: 0.6; cursor: default; }
-.ask-status { font-size: 14px; color: var(--text); }
-.ask-status.err { color: #c43c2c; }
-.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
-.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-footer { padding-bottom: 40px; }
-footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
-footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
-@media (max-width: 899px) {
-  .shell { padding: 0 16px; }
-  .body { display: block; }
-  .toc { display: none; }
-  .head { padding-top: 24px; }
-  h1 { font-size: 24px; line-height: 32px; }
-  .chips { margin-top: 24px; }
-  main { padding-top: 24px; }
-  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
-}
-@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
-
-footer .links { flex-wrap: wrap; }
-.lead a { display: inline-block; }
-@media (max-width: 599px) {
-  .chips { margin-top: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
-  .chips a { flex: none; }
-  .head.shell { padding-bottom: 20px; }
-}
-.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
-.chips a[aria-current] small { color: inherit; opacity: 0.7; }
-.toc { --up: 0px; --down: 0px; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
-.toc.up { --up: 48px; }
-.toc.down { --down: 48px; }
-.toc h2 { align-items: center; margin-bottom: 12px; font-size: 15px; }
-.toc h2 img { flex: none; }
-.toc ul { box-shadow: none; }
-.toc li + li { margin-top: 0; }
-.toc li.toc-h { margin: 16px 0 2px; font-size: 12px; line-height: 20px; font-weight: 400; color: var(--text-3); }
-.toc li.toc-h:first-child { margin-top: 0; }
-.toc li a { padding: 3px 0 3px 14px; border-left: 0; box-shadow: inset 1px 0 var(--line-2); text-spacing-trim: trim-start; transition: color 0.15s; }
-.toc li a[aria-current] { color: var(--accent-ink); box-shadow: inset 2px 0 var(--accent); }
-section > h2.subhead { margin-top: 32px; }
-.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
-.pager a.prev { grid-column: 1; }
-.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
-.pager a.top::before { content: "↑"; }
-.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
-.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
-.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
-.pager .prev small::before { content: "← "; }
-.pager .next small::after { content: " →"; }
-@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
-main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
-.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
-.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
-.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
-.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
-.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
-.cat h2 img { flex: none; }
-.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
-.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
-.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
-.cat .all::after { content: " →"; }
-.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
-@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
-@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
-
-#tip-find:not([open]) { display: none; }
-#tip-open, #tip-find {
-  color: var(--text); background: var(--surface);
-  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
-  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid var(--line-2); padding: 0;
-}
-#tip-open {
-  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
-  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
-  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
-}
-#tip-open svg { display: block; margin: auto; }
-#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-html:has(#tip-find[open]) { overflow: hidden; }
-#tip-open:has(+ dialog[open]) { visibility: hidden; }
-#tip-find {
-  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
-  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
-  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
-  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
-}
-#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
-.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
-.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
-#tip-search {
-  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
-  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
-}
-#tip-search::placeholder { color: var(--text-2); opacity: 1; }
-#tip-search::-webkit-search-cancel-button { display: none; }
-#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
-#tip-clear svg { vertical-align: middle; }
-#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
-#tip-close span:last-child { display: none; }
-#tip-list {
-  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
-}
-#tip-list a {
-  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
-  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
-}
-#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
-#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
-#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
-#tip-list a[aria-selected="true"] mark { color: inherit; }
-#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
-@media (pointer: coarse) {
-  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
-  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
-}
-.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
-#tip-count:not(:empty) { padding: 9px 20px 11px; }
-#tip-count + span { padding-right: 20px; }
-#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
-#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
-#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
-@media (hover: hover) {
-  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
-  #tip-find button:hover { color: var(--text); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #tip-open { transition: transform .18s ease, background-color .18s ease; }
-  #tip-find[open] { animation: tip-show .16s ease-out; }
-  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
-}
-@media (max-width: 639px), (max-height: 500px) {
-  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
-  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
-  .tip-input { height: 56px; padding: 0 10px 0 15px; }
-  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
-  #tip-search { font-size: 18px; }
-  #tip-close span:first-child, #tip-count + span { display: none; }
-  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
-  #tip-list {
-    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
-    mask-image: linear-gradient(black calc(100% - 12px), transparent);
-  }
-  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
-  #tip-list img { grid-row: span 2; }
-  #tip-list a span:last-child { font-size: 12px; }
-  #tip-count:not(:empty) { padding: 7px 16px 9px; }
-  #tip-list a span:nth-child(2) { text-wrap: pretty; }
-}
-</style>
-<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
-  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
-  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
-<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
-<link rel="expect" href="#tool-nav" blocking="render">
-<script>(function () {
-  var root = document.documentElement, ink = null;
-  var clean = function () {
-    root.classList.remove('vt-nav');
-    if (ink) ink.remove();
-    ink = null;
-    var going = document.querySelectorAll('.tool-tab.is-going');
-    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
-  };
-  var swap = function (e) {
-    var vt = e.viewTransition;
-    if (!vt) return;
-    vt.ready.catch(function () {});
-    clean();
-    var cur = document.querySelector('#tool-nav [aria-current]');
-    if (!cur) return;
-    root.classList.add('vt-nav');
-    ink = document.createElement('i');
-    ink.className = 'tab-ink';
-    ink.setAttribute('aria-hidden', 'true');
-    cur.appendChild(ink);
-    vt.finished.then(clean, clean);
-  };
-  addEventListener('pageswap', swap);
-  addEventListener('pagereveal', swap);
-  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
-    a.classList.add('is-going');
-    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
-  });
-})();</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?","acceptedAnswer":{"@type":"Answer","text":"1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3. 2. Create an empty blueprint. Click the paper with a plus sign immediately to the right of the scissors at the top left. Its tooltip says New Empty Blueprint. The book with a plus sign creates a New Blueprint Book. 3. Paste the code. Click the empty blueprint once. In the Share Code row on the right, click Paste, between Copy and Facility Only. Paste imports the icons and description too. Choose Facility Only to keep the existing ones. 4. Save the blueprint. Check the Components count (or Foundations for a foundation-only blueprint), then click Save Changes at the bottom right. Saving over an existing blueprint replaces its contents. 5. Use the blueprint. Double-click the saved blueprint and choose where to build it on the planet."}},{"@type":"Question","name":"Can I paste a blueprint with buildings I don’t have?","acceptedAnswer":{"@type":"Answer","text":"Yes. Buildings you have are used directly, and the ones you don’t are placed as green ghosts. Once you have that building in your inventory, the mecha fills nearby ghosts automatically, and Construction Drones build them. It does not refill while the mecha is flying in space. You can also hold the left mouse button on a ghost to build it by hand."}},{"@type":"Question","name":"Can a blueprint be mirrored?","acceptedAnswer":{"@type":"Answer","text":"No. A pasted blueprint can only turn by 90° (180° for large multi-latitude blueprints); the game has no mirror or flip. To change the belt or building tiers of a whole blueprint, use the Blueprint Viewer: paste the blueprint code and swap tiers for logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator across the whole blueprint. One-click adjust has three settings: highest (Dark Fog), highest and lowest. Then click Copy blueprint and paste it back into the game. The viewer also shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses."}},{"@type":"Question","name":"Where do Dyson sphere blueprints go?","acceptedAnswer":{"@type":"Answer","text":"Dyson sphere blueprints start with DYBP:, factory blueprints with BLUEPRINT:. They are not interchangeable. Paste them in the Dyson sphere editor: single shell layer, all shell layers, Dyson swarm orbits and the whole sphere each have their own paste button. If the clipboard holds the wrong type, that paste button is greyed out."}},{"@type":"Question","name":"What parts make up a blueprint code?","acceptedAnswer":{"@type":"Answer","text":"It starts with BLUEPRINT:, then a run of comma-separated header fields: format version, icon layout, 5 icons, save time, game version, name and more. Version 0.10.35 saves format version 1, followed by the author and a description. Inside one pair of double quotes is Base64 of gzip-compressed building data, so it always starts with H4sI. After the last double quote comes a 32-digit hexadecimal checksum. The save time is in .NET ticks: counted from year 1, adding 1 every 100 nanoseconds."}},{"@type":"Question","name":"How is the checksum computed?","acceptedAnswer":{"@type":"Answer","text":"It is a hash of all the text before the last double quote. It is the game's own modified MD5: two of the starting values differ from standard MD5, so an off-the-shelf MD5 library gives the wrong result. The game checks it first and errors out on a mismatch. So after you change the name, description or building data, recompute the checksum."}},{"@type":"Question","name":"How is the binary data laid out?","acceptedAnswer":{"@type":"Answer","text":"Little-endian. It starts with 7 int32 values: version, cursor position x and y, cursor area, width and height of the selection, main area index. Then 1 byte for the number of areas, and 14 bytes per area: index, parent area, latitude anchor, cells around the planet divided by 5, offset, width and height. Large blueprints that span latitudes are put together from several areas. Then an int32 for the number of buildings, followed by the buildings one by one."}},{"@type":"Question","name":"What is stored in one building record?","acceptedAnswer":{"@type":"Answer","text":"It starts with an int32 that sets the format: -101 and -102 are the new formats from 0.10.31 (-102 adds a string after the parameters, used by Holographic Beacons), -100 is from 0.10.30, and other numbers are older formats. Then the index, item ID, model index and area. Position x and y are in cells (east, north), z is in levels (one level is 4/3 m). Rotation is in degrees: 0 is north, 90 is east. In the new formats only sorters store the positions of both ends. Then the links: the index and slot number of the building connected on the output and input side (-1 means not connected), the recipe ID and the filter item ID. Last the parameters: a count (int16) followed by that many int32. Logistics stations always have 2,048. The code we use to read and write blueprints is in src/vendor/codec of the source code, open source under GPL-3.0."}}]}</script>
 <link rel="alternate" type="text/markdown" href="index.md">
-<style>#dsphc-new{white-space:nowrap}#dsphc-new .x,#dsphc-new i{display:none}html #dsphc-new .n{display:inline}#dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E");flex:none;width:16px;height:16px;background:currentColor;-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}html[data-xmas] #dsphc-new .n{display:none}html[data-xmas] #dsphc-new .x{display:inline}html[data-xmas] #dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13M12 8c-.8-3-2.400-5-4.500-5A2.500 2.500 0 0 0 7.500 8ZM12 8c.8-3 2.400-5 4.500-5a2.500 2.500 0 0 1 0 5Z'/%3E%3C/svg%3E");display:block}html.nav-icons #dsphc-new:not(.t) .n,html.nav-icons #dsphc-new:not(.t) .x{display:none!important}html.nav-icons #dsphc-new:not(.t) i{display:block}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}html.dsphc-fold #dsphc-new:not(.t) .n,html.dsphc-fold #dsphc-new:not(.t) .x{display:none!important}html.dsphc-fold #dsphc-new:not(.t) i{display:block}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){html #dsphc-new:not(.t) .n,html #dsphc-new:not(.t) .x{display:none!important}html #dsphc-new:not(.t) i{display:block}}.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}</style><script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?","acceptedAnswer":{"@type":"Answer","text":"1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3. 2. Create an empty blueprint. Click the paper with a plus sign immediately to the right of the scissors at the top left. Its tooltip says New Empty Blueprint. The book with a plus sign creates a New Blueprint Book. 3. Paste the code. Click the empty blueprint once. In the Share Code row on the right, click Paste, between Copy and Facility Only. Paste imports the icons and description too. Choose Facility Only to keep the existing ones. 4. Save the blueprint. Check the Components count (or Foundations for a foundation-only blueprint), then click Save Changes at the bottom right. Saving over an existing blueprint replaces its contents. 5. Use the blueprint. Double-click the saved blueprint and choose where to build it on the planet."}},{"@type":"Question","name":"Can I paste a blueprint with buildings I don’t have?","acceptedAnswer":{"@type":"Answer","text":"Yes. Buildings you have are used directly and appear as green ghosts. The ones you don’t have are placed as white ghosts. Once you have that building in your inventory, the mecha fills nearby ghosts automatically, and Construction Drones build them. It does not refill while the mecha is flying in space. You can also hold the left mouse button on a ghost to build it by hand."}},{"@type":"Question","name":"Can a blueprint be mirrored?","acceptedAnswer":{"@type":"Answer","text":"No. A pasted blueprint can only turn by 90°; the game has no mirror or flip. Large blueprints that span latitude bands ignore the rotate keys: the game turns them to fit the hemisphere under your cursor. The exception is one centered on the equator band with the same number of bands on each side, which turns 180° per key press. To change the belt or building tiers of a whole blueprint, use the Blueprint Viewer: paste the blueprint code and swap tiers for logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator across the whole blueprint. The Tech menu has four settings: Low tech, Mid tech, High tech and High tech (Dark Fog). Then click Copy blueprint and paste it back into the game. The viewer also shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses."}},{"@type":"Question","name":"Where do Dyson sphere blueprints go?","acceptedAnswer":{"@type":"Answer","text":"Dyson sphere blueprints start with DYBP:, factory blueprints with BLUEPRINT:. They are not interchangeable. Paste them in the Dyson sphere editor: single shell layer, all shell layers, Dyson swarm orbits and the whole sphere each have their own paste button. If the clipboard holds the wrong type, that paste button is greyed out."}},{"@type":"Question","name":"What if a blueprint uses a locked recipe?","acceptedAnswer":{"@type":"Answer","text":"It still pastes, but the locked recipe isn’t set. The machine is empty once built and doesn’t produce. After you research it, open the machine and pick the recipe yourself. What counts is the moment the ghost gets built. If you finish the research while it is still a ghost, the recipe is right once built. Three other things are also cut down to your current tech: A station slot limit higher than you can set: Lowered to the highest you can set now.; A station stack count higher than you have researched: Changed to follow your tech limit.; A Ray Receiver set to “Photon Generation” when you haven’t researched “Dirac Inversion Mechanism”: Becomes “Power Generation”.. Missing buildings are another matter: they are placed as ghosts first. Things that need tech, such as stacking too high or belts too steep, are marked red."}},{"@type":"Question","name":"A few spots of my blueprint collide. Can I paste the rest?","acceptedAnswer":{"@type":"Answer","text":"Yes. After clicking gives an error, hold Shift and press Enter. The buildings with no problem are placed and the ones marked red are skipped. Pasting this way does not lay the blueprint’s Foundation. To see what’s wrong first, hold Ctrl to show only the buildings with errors, or Shift to show only the good ones. Once you fix the problem, press Enter to check again. If it passes, the whole blueprint is placed. If the blueprint needs Foundation, first lay it with the key shown on screen. If you are over the “Mass Construction” building limit, you can’t skip past it this way."}},{"@type":"Question","name":"What does the blueprint panel do?","acceptedAnswer":{"@type":"Answer","text":"After you change anything on the panel, click “Save Changes”. If you don’t, the change is not saved. Thumbnail Text: The name the blueprint shows in the library. A name longer than 60 characters can’t be saved.; Icons on the thumbnail: Click to pick an icon, right-click to remove it. You can also choose how many and how they are laid out.; Author, Blueprint Description: Write what you like. Both are inside the blueprint code, so other people who get the code can see them. The description holds up to 2000 characters.; Version: Filled in by you, such as which revision this is.; New Attribute: Your own note fields, up to 20.; Creation Version: Which game version the blueprint was made with. “Creation Time” next to it is when it was made.; Components, Foundations: The count in the blueprint and your current limit. Red means over the limit, so upgrade “Mass Construction”.; Building icons and numbers: How many of each building you need. A red number means your Inventory is short. Right-click the icon to remove all buildings of that kind from the blueprint. Left-click it while pasting to mark that building with another color.; Prepare Materials: Makes a list from the buildings and counts in the blueprint.; Share Code: “Copy” gets the whole blueprint code to send to others. The short text in the box is only the start. The byte count after it is the length of the whole code.; Paste, Facility Only: Replaces this blueprint’s content with the code you just copied. It applies after saving. “Facility Only” keeps the original name, icons and description.; Path: Where it is saved and its file name. Change the path to move the blueprint to another blueprint book or to rename the file.."}},{"@type":"Question","name":"Can I list the buildings a paste needs?","acceptedAnswer":{"@type":"Answer","text":"Yes. Click “Prepare Materials” on the blueprint panel. A list pops up with how many of each building the blueprint needs, Foundation included. The list is named after the blueprint’s Thumbnail Text. Each item has two numbers: how many are in your Inventory and how many you need (hover to see “Held/Planned”). The color changes once you have enough. Items in the Logistics List don’t count as held. To paste several copies, click the “Plan Multiplier” numbers on the list, and the amounts needed are multiplied. Picking both 2 and 3 gives 6 times. The list window has “Pin Window” so you can read it while you craft. You can keep up to 8 lists. You can also make one from the Inventory window without a blueprint and add items yourself."}},{"@type":"Question","name":"Do logistics station settings carry over in a blueprint?","acceptedAnswer":{"@type":"Answer","text":"Most of them do. What each slot holds, Provider or Receiver, its storage limit, and which item each belt port outputs are all pasted as they were. Charging power, maximum Drone and Vessel range, minimum load, warp distance, warpers required and outgoing integration count come along too. The goods, Drones, Vessels and Space Warpers in the station are not created from nothing. If the original had auto-replenish on for Drones or Vessels, the new station takes them from your inventory when built. Interstellar Logistics Station groups and pairing settings and station names don’t carry over. Set them yourself after pasting."}},{"@type":"Question","name":"Where are blueprints saved, and how do I back them up?","acceptedAnswer":{"@type":"Answer","text":"In the Dyson Sphere Program\\Blueprint folder inside Documents. You can also open the current folder straight from the Blueprint Library. Each blueprint is a .txt file containing its Blueprint code. Each subfolder is a blueprint book. To back up, copy the whole Blueprint folder. On a new computer, put it back in the same place and open the Blueprint Library to see it. Blueprints are not in your game saves, so backing up saves doesn’t include them. All saves share the same Blueprint Library."}},{"@type":"Question","name":"What parts make up a blueprint code?","acceptedAnswer":{"@type":"Answer","text":"It starts with BLUEPRINT:, then a run of comma-separated header fields: format version, icon layout, 5 icons, save time, game version, name and more. Version 0.10.35 saves format version 1, followed by the author and a description. Inside one pair of double quotes is Base64 of gzip-compressed building data, so it always starts with H4sI. After the last double quote comes a 32-digit hexadecimal checksum. The save time is in .NET ticks: counted from year 1, adding 1 every 100 nanoseconds."}},{"@type":"Question","name":"How is the checksum computed?","acceptedAnswer":{"@type":"Answer","text":"It is a hash of all the text before the last double quote. It is the game's own modified MD5: 2 of the 4 starting values and 8 of the 64 constants differ from standard MD5, so an off-the-shelf MD5 library gives the wrong result. Letters in the result must be uppercase. The game checks it first and errors out on a mismatch. So after you change the name, description or building data, recompute the checksum."}},{"@type":"Question","name":"How is the binary data laid out?","acceptedAnswer":{"@type":"Answer","text":"Little-endian. It starts with 7 int32 values: version, cursor position x and y, cursor area, width and height of the selection, main area index. Then 1 byte for the number of areas, and 14 bytes per area: index, parent area, column of the alignment point in the parent area (counted from 0), cells around the planet divided by 5, column of the same point in this area, rows from the south edge of the parent area north to the south edge of this one (negative means south), width and height. Large blueprints that span latitudes are put together from several areas. Then an int32 for the number of buildings, followed by the buildings one by one. If the version at the start is 2 (what 0.10.35 saves), 1 int32 (currently 1) and 1 byte come after the buildings: 0 means no Foundation, 1 means Foundation data follows. Without these 5 bytes the game cannot load the blueprint."}},{"@type":"Question","name":"What is stored in one building record?","acceptedAnswer":{"@type":"Answer","text":"It starts with an int32 that sets the format: -101 is the new format from 0.10.31. Version 0.10.35 saves -102, which adds 1 int32 after the parameters of every building; if it is above 0, a string follows (the name and notes of a Holo Beacon, also repeated on buildings listed after the beacon). -100 is from 0.10.30, and other numbers are older formats. Then the index, item ID, model index and area. Position x and y are in cells (east, north), z is in levels (one level is 4/3 m). Rotation is in degrees: 0 is north, 90 is east. In the new formats only sorters store the positions of both ends. Then the links: the index and slot number of the building connected on the output and input side (-1 means not connected), the recipe ID and the filter item ID. Last the parameters: a count (int16) followed by that many int32. Logistics stations always have 2,048. The code we use to read and write blueprints is in src/vendor/codec of the source code, open source under GPL-3.0."}}]}</script>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script>(function(){var i="en",n={"zh":"/tips/blueprint-code/","zh-hant":"/zh-hant/tips/blueprint-code/","en":"/en/tips/blueprint-code/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=n,window.dsphcLang=i;for(var p=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],v=!1,r=null,c=0;c<p.length;c++){var w=String(p[c]).toLowerCase(),o=w.split("-")[0];o==="zh"&&(v=!0,/^zh-(hant|tw|hk|mo)\b/.test(w)&&(o="zh-hant")),!r&&l[o]&&(r=o)}var a=null;try{a=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var m=!!(a&&l.hasOwnProperty(a)),g=document.documentElement;if(m&&a!==i&&n[a]){var u=new URL(n[a],location.href),L=new URLSearchParams(location.search),d=null;try{d=localStorage.getItem("dsphc-lang")}catch(t){}(!d||d===a)&&L.delete("lang"),u.search=L.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(b){}if(!(!n[t]||t===i)){var e=new URL(n[t],location.href),f=new URLSearchParams(location.search);f.delete("lang"),e.search=f.toString(),e.hash=location.hash,location.href=e.href}},i!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=r&&r!=="zh"?r:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!m&&i==="zh"&&(!v||r==="zh-hant")&&s&&n[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(f){}t.remove()},document.body.appendChild(t)})})();</script>
+<link rel="expect" href="#nx-tabs" blocking="render">
+<script>(function(){var i=document.documentElement,n=null,a=function(){i.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},r=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(i.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",r),addEventListener("pagereveal",r),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
+<link rel="stylesheet" href="/a/ui-R7TJMQRV.css">
+<link rel="stylesheet" href="/a/tips-page-IJ6OQSP4.css">
+<link rel="icon" href="/favicon.ico">
 </head>
-<body>
-<div class="band">
-<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>DSP Toolkit</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">Production Calculator</a><a class="tool-tab" href="../../">Blueprint Generator</a><a class="tool-tab" href="../../viewer/">Blueprint Viewer</a><a class="tool-tab" href="../../seed/">Seed Finder</a><a class="tool-tab" aria-current="true" href="../../tips/">Game doc</a><a class="tool-tab" href="../../recipes/">Recipe speeds</a></nav><details class="lang"><summary aria-label="Language">English</summary><div class="lang-menu"><a href="../../../tips/blueprint-code/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/blueprint-code/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></div></details><a class="t" id="dsphc-new" href="/new/" data-i18n="off" data-tip="Open the new Christmas version"><i aria-hidden="true"></i><span class="n">New version</span><span class="x">Christmas</span></a><script>(function(){var e=document.getElementById("dsphc-new");if(location.protocol==="file:"){e.parentNode.removeChild(e);return}function i(){var t=location.pathname;t.slice(-10)==="index.html"&&(t=t.slice(0,-10)),e.href="/new"+t+location.search+location.hash}i(),document.documentElement.hasAttribute("data-xmas")?(e.setAttribute("role","switch"),e.setAttribute("aria-checked","false"),e.title=e.dataset.tip,e.setAttribute("aria-label",e.querySelector(".x").textContent)):(e.title=e.querySelector(".n").textContent,e.setAttribute("aria-label",e.title)),e.addEventListener("pointerdown",i),e.addEventListener("keydown",function(t){t.key===" "&&(t.preventDefault(),e.click())}),e.addEventListener("click",function(){i();try{window.dsphcGoals&&sessionStorage.setItem("dsphc-back",JSON.stringify(window.dsphcGoals()));var t=document.querySelector("textarea#paste");t&&t.value.trim()&&sessionStorage.setItem("dsphc-view-bp",t.value.trim())}catch(a){}})})();</script>
+<body class="nx tp nx-ph" data-tp="group">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/en/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>DSP Toolkit</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">English</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" id="nx-tabs" aria-label="Tools"><a class="nx-tab bl" href="/en/calc/">Production Calculator</a><a class="nx-tab bl" href="/en/">Blueprint Generator</a><a class="nx-tab bl" href="/en/viewer/">Blueprint Viewer</a><a class="nx-tab bl" href="/en/seed/">Seed Finder</a><a class="nx-tab on bl" href="/en/tips/" aria-current="page">Game doc</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/old/en/tips/" data-act="old"><span class="nx-old-t bl">Old version</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">Christmas</span></span></a><button type="button" data-act="theme"><span class="bl">Dark mode</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Source code</span></a><button type="button" data-act="share"><span class="bl">Share</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">More</span></button></div>
 </div></header>
-<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
-<div class="head shell">
-<h1>How to import a blueprint in Dyson Sphere Program</h1>
-<p class="lead">Paste a factory blueprint code into Share Code in the Blueprint Library. Follow the screenshots to save and place it, and learn why Ctrl+V can bring up an older blueprint.</p>
-<nav class="chips" aria-label="Topics"><a href="../">All questions<small>235</small></a><a href="../new-game/">New game<small>16</small></a><a href="../basics/">Beginner questions<small>19</small></a><a href="../why-stopped/">Why isn’t it working?<small>8</small></a><a href="../upgrades/">Tech and upgrades<small>12</small></a><a href="../power/">Power<small>16</small></a><a href="../belts/">Belts, sorters and pilers<small>17</small></a><a href="../recipes/">Recipes and output<small>17</small></a><a href="../scale-up/">Balancing and scaling up<small>5</small></a><a href="../buildings/">Buildings, collisions and latitude<small>8</small></a><a href="../spray/">Proliferator<small>14</small></a><a href="../stations/">Logistics stations and storage<small>28</small></a><a href="../stars-planets/">Stars and planets<small>13</small></a><a href="../dark-fog/">Dark Fog and combat<small>26</small></a><a href="../dyson/">Dyson sphere<small>12</small></a><a href="../achievements/">Metadata and achievements<small>16</small></a><a href="../blueprint-code/" aria-current="page">Using blueprints<small>8</small></a></nav>
+<div class="tp-shell" data-tp="group">
+<aside class="tp-side"><div class="tp-lead"><span class="tp-lead-k bl">Chapter 16</span><div class="tp-big num bl">16</div><div class="nx-dim tp-dim"><i class="nx-arr l"></i><i class="nx-arr r"></i><div class="nx-dim-t tp-dimt"><h1 class="bl">Using blueprints</h1><span class="bl">, 14 questions</span></div></div></div><nav class="tp-toc" aria-label="Using blueprints: questions in this chapter"><p class="tp-part"><span class="bl">Importing and pasting</span></p><a class="tp-ti on" href="#bp-library-import" aria-current="true"><span class="bl">Importing a blueprint code</span></a><a class="tp-ti" href="#bp-without-items"><span class="bl">Pasting without the buildings</span></a><a class="tp-ti" href="#blueprint-mirror"><span class="bl">Can a blueprint be mirrored</span></a><a class="tp-ti" href="#dyson-blueprint"><span class="bl">Where do Dyson sphere blueprints go</span></a><a class="tp-ti" href="#bp-locked-recipe"><span class="bl">Locked recipes in a blueprint</span></a><a class="tp-ti" href="#bp-force-paste"><span class="bl">Paste around collisions</span></a><p class="tp-part"><span class="bl">Panel, settings and files</span></p><a class="tp-ti" href="#bp-panel"><span class="bl">Blueprint panel items</span></a><a class="tp-ti" href="#bp-checklist"><span class="bl">Material list from a blueprint</span></a><a class="tp-ti" href="#bp-station-settings"><span class="bl">Station settings in blueprints</span></a><a class="tp-ti" href="#bp-files"><span class="bl">Blueprint folder and backup</span></a><p class="tp-part"><span class="bl">Appendix · Blueprint code format</span></p><a class="tp-ti" href="#bp-parts"><span class="bl">What parts make up a blueprint code</span></a><a class="tp-ti" href="#bp-checksum"><span class="bl">How is the checksum computed</span></a><a class="tp-ti" href="#bp-binary"><span class="bl">How is the binary data laid out</span></a><a class="tp-ti" href="#bp-building"><span class="bl">What one building record holds</span></a></nav><nav class="tp-near" aria-label="Previous and next chapter"><a class="tp-near-a" rel="prev" href="/en/tips/achievements/"><span class="num bl">15</span><span class="bl">Metadata and achievements</span></a><span class="tp-near-a"></span></nav></aside>
+<main class="tp-main"><nav class="tp-row" aria-label="Game doc"><a class="tp-cell" href="/en/tips/"><span class="tp-cell-k bl">Back to contents</span><span class="tp-cell-t bl">Game doc</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M16 6H0M6 0L0 6L6 12"/></svg></a><a class="tp-cell" href="/en/recipes/"><span class="tp-cell-k bl">Output per building per minute</span><span class="tp-cell-t bl">Recipe speeds</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M0 6H16M10 0L16 6L10 12"/></svg></a><button class="nx-hot" type="button" data-act="find"><span class="nx-hot-t bl">Search</span><span class="nx-hot-s bl">Find answers in 384 questions</span><svg class="nx-g nx-go nx-glass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M15 7.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0M13 13l7 7"/></svg></button></nav><div class="tp-body"><div class="tp-items"><article class="tp-item" id="bp-library-import">
+<header class="tp-head"><h2 class="tp-q">How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?</h2></header>
+<div class="tp-text"><p>1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3.</p><p>2. Create an empty blueprint. Click the paper with a plus sign immediately to the right of the scissors at the top left. Its tooltip says New Empty Blueprint. The book with a plus sign creates a New Blueprint Book.</p><img src="/img/blueprint-buttons-en.webp" alt="" loading="lazy" decoding="async" width="192" height="96" style="display:block;margin:6px 0 12px;object-fit:none;object-position:0 -0px;border-radius:4px"><p>3. Paste the code. Click the empty blueprint once. In the Share Code row on the right, click Paste, between Copy and Facility Only. Paste imports the icons and description too. Choose Facility Only to keep the existing ones.</p><img src="/img/blueprint-buttons-en.webp" alt="" loading="lazy" decoding="async" width="240" height="48" style="display:block;margin:6px 0 12px;object-fit:none;object-position:0 -96px;border-radius:4px"><p>4. Save the blueprint. Check the Components count (or Foundations for a foundation-only blueprint), then click Save Changes at the bottom right. Saving over an existing blueprint replaces its contents.</p><img src="/img/blueprint-buttons-en.webp" alt="" loading="lazy" decoding="async" width="156" height="64" style="display:block;margin:6px 0 12px;object-fit:none;object-position:0 -144px;border-radius:4px"><p>5. Use the blueprint. Double-click the saved blueprint and choose where to build it on the planet.</p></div>
+</article><article class="tp-item" id="bp-without-items">
+<header class="tp-head"><h2 class="tp-q">Can I paste a blueprint with buildings I don’t have?</h2></header>
+<div class="tp-text"><p>Yes. Buildings you have are used directly and appear as green ghosts. The ones you don’t have are placed as white ghosts.</p><p>Once you have that building in your inventory, the mecha fills nearby ghosts automatically, and Construction Drones build them. It does not refill while the mecha is flying in space.</p><p>You can also hold the left mouse button on a ghost to build it by hand.</p></div>
+</article><article class="tp-item" id="blueprint-mirror">
+<header class="tp-head"><h2 class="tp-q">Can a blueprint be mirrored?</h2></header>
+<div class="tp-text"><p>No. A pasted blueprint can only turn by 90°; the game has no mirror or flip. Large blueprints that span latitude bands ignore the rotate keys: the game turns them to fit the hemisphere under your cursor. The exception is one centered on the equator band with the same number of bands on each side, which turns 180° per key press.</p><p>To change the belt or building tiers of a whole blueprint, use the <a href="/en/viewer/">Blueprint Viewer</a>: paste the blueprint code and swap tiers for logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator across the whole blueprint.</p><p>The Tech menu has four settings: Low tech, Mid tech, High tech and High tech (Dark Fog). Then click Copy blueprint and paste it back into the game.</p><p>The viewer also shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses.</p></div>
+</article><article class="tp-item" id="dyson-blueprint">
+<header class="tp-head"><h2 class="tp-q">Where do Dyson sphere blueprints go?</h2></header>
+<div class="tp-text"><p>Dyson sphere blueprints start with DYBP:, factory blueprints with BLUEPRINT:. They are not interchangeable.</p><p>Paste them in the Dyson sphere editor: single shell layer, all shell layers, Dyson swarm orbits and the whole sphere each have their own paste button.</p><p>If the clipboard holds the wrong type, that paste button is greyed out.</p></div>
+</article><article class="tp-item fig" id="bp-locked-recipe">
+<header class="tp-head"><h2 class="tp-q">What if a blueprint uses a locked recipe?</h2></header>
+<div class="tp-text"><p>It still pastes, but the locked recipe isn’t set. The machine is empty once built and doesn’t produce. After you research it, open the machine and pick the recipe yourself.</p><p>What counts is the moment the ghost gets built. If you finish the research while it is still a ghost, the recipe is right once built.</p><p>Missing buildings are another matter: they are <a href="/en/tips/blueprint-code/#bp-without-items">placed as ghosts first</a>. Things that need tech, such as stacking too high or belts too steep, are <a href="/en/tips/why-stopped/#bp-grey">marked red</a>.</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">Three other things are also cut down to your current tech:</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>A station slot limit higher than you can set</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What it becomes</small><span>Lowered to the highest you can set now.</span></span></span></li><li><span class="tp-ln"><span>A station stack count higher than you have researched</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What it becomes</small><span>Changed to follow your tech limit.</span></span></span></li><li><span class="tp-ln"><span>A Ray Receiver set to “Photon Generation” when you haven’t researched “Dirac Inversion Mechanism”</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What it becomes</small><span>Becomes “Power Generation”.</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="bp-force-paste">
+<header class="tp-head"><h2 class="tp-q">A few spots of my blueprint collide. Can I paste the rest?</h2></header>
+<div class="tp-text"><p>Yes. After clicking gives an error, hold Shift and press Enter. The buildings with no problem are placed and the ones marked red are skipped. Pasting this way does not lay the blueprint’s Foundation.</p><p>To see what’s wrong first, hold Ctrl to show only the buildings with errors, or Shift to show only the good ones.</p><p>Once you fix the problem, press Enter to check again. If it passes, the whole blueprint is placed. If the blueprint needs Foundation, first lay it with the key shown on screen.</p><p>If you are over the “Mass Construction” building limit, you can’t skip past it this way.</p></div>
+</article><article class="tp-item fig" id="bp-panel">
+<header class="tp-head"><h2 class="tp-q">What does the blueprint panel do?</h2></header>
+<div class="tp-text"></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">After you change anything on the panel, click “Save Changes”. If you don’t, the change is not saved.</span></figcaption><p class="tp-gl"><span class="bl">Name and icons</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>Thumbnail Text</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>The name the blueprint shows in the library. A name longer than 60 characters can’t be saved.</span></span></span></li><li><span class="tp-ln"><span>Icons on the thumbnail</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>Click to pick an icon, right-click to remove it. You can also choose how many and how they are laid out.</span></span></span></li><li><span class="tp-ln"><span>Author, Blueprint Description</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>Write what you like. Both are inside the blueprint code, so other people who get the code can see them. The description holds up to 2000 characters.</span></span></span></li><li><span class="tp-ln"><span>Version</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>Filled in by you, such as which revision this is.</span></span></span></li><li><span class="tp-ln"><span>New Attribute</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>Your own note fields, up to 20.</span></span></span></li><li><span class="tp-ln"><span>Creation Version</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>Which game version the blueprint was made with. “Creation Time” next to it is when it was made.</span></span></span></li></ul><p class="tp-gl"><span class="bl">What’s in the blueprint</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>Components, Foundations</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>The count in the blueprint and your current limit. Red means over the limit, so upgrade “Mass Construction”.</span></span></span></li><li><span class="tp-ln"><span>Building icons and numbers</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>How many of each building you need. A red number means your Inventory is short. Right-click the icon to remove all buildings of that kind from the blueprint. Left-click it while pasting to mark that building with another color.</span></span></span></li><li><span class="tp-ln"><span>Prepare Materials</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span><a href="/en/tips/blueprint-code/#bp-checklist">Makes a list</a> from the buildings and counts in the blueprint.</span></span></span></li></ul><p class="tp-gl"><span class="bl">Sharing and saving</span></p><ul class="tp-list tx one"><li><span class="tp-ln"><span>Share Code</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>“Copy” gets the whole blueprint code to send to others. The short text in the box is only the start. The byte count after it is the length of the whole code.</span></span></span></li><li><span class="tp-ln"><span>Paste, Facility Only</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>Replaces this blueprint’s content with the code you just copied. It applies after saving. “Facility Only” keeps the original name, icons and description.</span></span></span></li><li><span class="tp-ln"><span>Path</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Meaning and use</small><span>Where it is saved and its file name. Change the path to move the blueprint to another blueprint book or to rename the file.</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="bp-checklist">
+<header class="tp-head"><h2 class="tp-q">Can I list the buildings a paste needs?</h2></header>
+<div class="tp-text"><p>Yes. Click “Prepare Materials” on the blueprint panel. A list pops up with how many of each building the blueprint needs, Foundation included. The list is named after the blueprint’s Thumbnail Text.</p><p>Each item has two numbers: how many are in your Inventory and how many you need (hover to see “Held/Planned”). The color changes once you have enough. Items in the Logistics List don’t count as held.</p><p>To paste several copies, click the “Plan Multiplier” numbers on the list, and the amounts needed are multiplied. Picking both 2 and 3 gives 6 times.</p><p>The list window has “Pin Window” so you can read it while you craft. You can keep up to 8 lists. You can also make one from the Inventory window without a blueprint and add items yourself.</p></div>
+</article><article class="tp-item" id="bp-station-settings">
+<header class="tp-head"><h2 class="tp-q">Do logistics station settings carry over in a blueprint?</h2></header>
+<div class="tp-text"><p>Most of them do. What each slot holds, Provider or Receiver, its storage limit, and which item each belt port outputs are all pasted as they were.</p><p>Charging power, maximum Drone and Vessel range, minimum load, warp distance, warpers required and outgoing integration count come along too.</p><p>The goods, Drones, Vessels and Space Warpers in the station are not created from nothing. If the original had auto-replenish on for Drones or Vessels, the new station takes them from your inventory when built.</p><p>Interstellar Logistics Station groups and pairing settings and station names don’t carry over. Set them yourself after pasting.</p></div>
+</article><article class="tp-item" id="bp-files">
+<header class="tp-head"><h2 class="tp-q">Where are blueprints saved, and how do I back them up?</h2></header>
+<div class="tp-text"><p>In the Dyson Sphere Program\Blueprint folder inside Documents. You can also open the current folder straight from the Blueprint Library.</p><p>Each blueprint is a .txt file containing its Blueprint code. Each subfolder is a blueprint book.</p><p>To back up, copy the whole Blueprint folder. On a new computer, put it back in the same place and open the Blueprint Library to see it.</p><p>Blueprints are not in your game saves, so backing up saves doesn’t include them. All saves share the same Blueprint Library.</p></div>
+</article><h2 class="tp-sub"><span class="bl">Appendix · Blueprint code format</span></h2><article class="tp-item keyed" id="bp-parts">
+<header class="tp-head"><h2 class="tp-q">What parts make up a blueprint code?</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">H4sI</span></p></header>
+<div class="tp-text"><p>It starts with BLUEPRINT:, then a run of comma-separated header fields: format version, icon layout, 5 icons, save time, game version, name and more. Version 0.10.35 saves format version 1, followed by the author and a description.</p><p>Inside one pair of double quotes is Base64 of gzip-compressed building data, so it always starts with H4sI.</p><p>After the last double quote comes a 32-digit hexadecimal checksum.</p><p>The save time is in .NET ticks: counted from year 1, adding 1 every 100 nanoseconds.</p></div>
+</article><article class="tp-item" id="bp-checksum">
+<header class="tp-head"><h2 class="tp-q">How is the checksum computed?</h2></header>
+<div class="tp-text"><p>It is a hash of all the text before the last double quote.</p><p>It is the game's own modified MD5: 2 of the 4 starting values and 8 of the 64 constants differ from standard MD5, so an off-the-shelf MD5 library gives the wrong result. Letters in the result must be uppercase.</p><p>The game checks it first and errors out on a mismatch. So after you change the name, description or building data, recompute the checksum.</p></div>
+</article><article class="tp-item" id="bp-binary">
+<header class="tp-head"><h2 class="tp-q">How is the binary data laid out?</h2></header>
+<div class="tp-text"><p>Little-endian.</p><p>It starts with 7 int32 values: version, cursor position x and y, cursor area, width and height of the selection, main area index.</p><p>Then 1 byte for the number of areas, and 14 bytes per area: index, parent area, column of the alignment point in the parent area (counted from 0), cells around the planet divided by 5, column of the same point in this area, rows from the south edge of the parent area north to the south edge of this one (negative means south), width and height. Large blueprints that span latitudes are put together from several areas.</p><p>Then an int32 for the number of buildings, followed by the buildings one by one. If the version at the start is 2 (what 0.10.35 saves), 1 int32 (currently 1) and 1 byte come after the buildings: 0 means no Foundation, 1 means Foundation data follows. Without these 5 bytes the game cannot load the blueprint.</p></div>
+</article><article class="tp-item" id="bp-building">
+<header class="tp-head"><h2 class="tp-q">What is stored in one building record?</h2></header>
+<div class="tp-text"><p>It starts with an int32 that sets the format: -101 is the new format from 0.10.31. Version 0.10.35 saves -102, which adds 1 int32 after the parameters of every building; if it is above 0, a string follows (the name and notes of a Holo Beacon, also repeated on buildings listed after the beacon). -100 is from 0.10.30, and other numbers are older formats.</p><p>Then the index, item ID, model index and area. Position x and y are in cells (east, north), z is in levels (one level is 4/3 m). Rotation is in degrees: 0 is north, 90 is east. In the new formats only sorters store the positions of both ends.</p><p>Then the links: the index and slot number of the building connected on the output and input side (-1 means not connected), the recipe ID and the filter item ID.</p><p>Last the parameters: a count (int16) followed by that many int32. Logistics stations always have 2,048.</p><p>The code we use to read and write blueprints is in src/vendor/codec of the <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">source code</a>, open source under GPL-3.0.</p></div>
+</article></div><section class="tp-ask" id="ask" aria-labelledby="ask-h"><h2 class="tp-ask-h" id="ask-h">Didn’t find your question?</h2><p>Send it to us. We’ll look into it and add it to this page.</p>
+<details><summary>Ask a question</summary><form class="tp-ask-f" data-l="{&quot;empty&quot;:&quot;Write your question first&quot;,&quot;sending&quot;:&quot;Sending…&quot;,&quot;sent&quot;:&quot;Got it, thank you!&quot;,&quot;failed&quot;:&quot;Couldn’t send it, please try again later&quot;,&quot;lang&quot;:&quot;en&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="For example: what’s the most compact way to lay out fractionators?" aria-label="Ask a question"></textarea>
+<div class="tp-ask-row"><button type="submit">Send</button><span class="tp-ask-st" role="status"></span></div><p class="tp-ask-n">Only the text you write is sent, nothing else.</p></form></details></section><footer class="tp-foot"><span>Other languages: </span><a href="/tips/blueprint-code/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="/zh-hant/tips/blueprint-code/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></footer></div></main>
 </div>
-</div>
-<div class="shell body">
-<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="../../../icons/processor.png" alt="" width="20" height="20">Using blueprints<small>8</small></h2>
-<ul><li><a href="#bp-library-import">Importing a blueprint code</a></li><li><a href="#bp-without-items">Pasting without the buildings</a></li><li><a href="#blueprint-mirror">Can a blueprint be mirrored</a></li><li><a href="#dyson-blueprint">Where do Dyson sphere blueprints go</a></li><li class="toc-h">Appendix · Blueprint code format</li><li><a href="#bp-parts">What parts make up a blueprint code</a></li><li><a href="#bp-checksum">How is the checksum computed</a></li><li><a href="#bp-binary">How is the binary data laid out</a></li><li><a href="#bp-building">What one building record holds</a></li></ul>
-</nav>
-<main>
-<section id="blueprint-code">
-<article><div class="q"><h3 id="bp-library-import">How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?</h3></div><p>1. Open the Blueprint Library. After researching Mass Construction, copy the entire blueprint code, return to the game and press the letter O or the number 0. Ctrl+V also opens the library if the in-game blueprint clipboard is empty. If it already holds a blueprint, Ctrl+V enters blueprint paste mode. To import a code from the web, use Paste in step 3.</p><p>2. Create an empty blueprint. Click the paper with a plus sign immediately to the right of the scissors at the top left. Its tooltip says New Empty Blueprint. The book with a plus sign creates a New Blueprint Book.</p><img src="../../../img/blueprint-buttons-en.webp" alt="" loading="lazy" decoding="async" width="192" height="96" style="display:block;margin:6px 0 12px;object-fit:none;object-position:0 -0px;border-radius:4px"><p>3. Paste the code. Click the empty blueprint once. In the Share Code row on the right, click Paste, between Copy and Facility Only. Paste imports the icons and description too. Choose Facility Only to keep the existing ones.</p><img src="../../../img/blueprint-buttons-en.webp" alt="" loading="lazy" decoding="async" width="240" height="48" style="display:block;margin:6px 0 12px;object-fit:none;object-position:0 -96px;border-radius:4px"><p>4. Save the blueprint. Check the Components count (or Foundations for a foundation-only blueprint), then click Save Changes at the bottom right. Saving over an existing blueprint replaces its contents.</p><img src="../../../img/blueprint-buttons-en.webp" alt="" loading="lazy" decoding="async" width="156" height="64" style="display:block;margin:6px 0 12px;object-fit:none;object-position:0 -144px;border-radius:4px"><p>5. Use the blueprint. Double-click the saved blueprint and choose where to build it on the planet.</p></article>
-<article><div class="q"><h3 id="bp-without-items">Can I paste a blueprint with buildings I don’t have?</h3></div><p>Yes. Buildings you have are used directly, and the ones you don’t are placed as green ghosts.</p><p>Once you have that building in your inventory, the mecha fills nearby ghosts automatically, and Construction Drones build them. It does not refill while the mecha is flying in space.</p><p>You can also hold the left mouse button on a ghost to build it by hand.</p></article>
-<article><div class="q"><h3 id="blueprint-mirror">Can a blueprint be mirrored?</h3></div><p>No. A pasted blueprint can only turn by 90° (180° for large multi-latitude blueprints); the game has no mirror or flip.</p><p>To change the belt or building tiers of a whole blueprint, use the <a href="../../viewer/">Blueprint Viewer</a>: paste the blueprint code and swap tiers for logistics stations, belts, sorters, smelters, assemblers, chemical plants, labs and proliferator across the whole blueprint.</p><p>One-click adjust has three settings: highest (Dark Fog), highest and lowest. Then click Copy blueprint and paste it back into the game.</p><p>The viewer also shows what the blueprint makes per minute, what has to be brought in, which buildings to prepare and how much power it uses.</p></article>
-<article><div class="q"><h3 id="dyson-blueprint">Where do Dyson sphere blueprints go?</h3></div><p>Dyson sphere blueprints start with DYBP:, factory blueprints with BLUEPRINT:. They are not interchangeable.</p><p>Paste them in the Dyson sphere editor: single shell layer, all shell layers, Dyson swarm orbits and the whole sphere each have their own paste button.</p><p>If the clipboard holds the wrong type, that paste button is greyed out.</p></article>
-<h2 class="subhead">Appendix · Blueprint code format</h2>
-<article><div class="q"><h3 id="bp-parts">What parts make up a blueprint code?</h3><span class="dim">H4sI</span></div><p>It starts with BLUEPRINT:, then a run of comma-separated header fields: format version, icon layout, 5 icons, save time, game version, name and more. Version 0.10.35 saves format version 1, followed by the author and a description.</p><p>Inside one pair of double quotes is Base64 of gzip-compressed building data, so it always starts with H4sI.</p><p>After the last double quote comes a 32-digit hexadecimal checksum.</p><p>The save time is in .NET ticks: counted from year 1, adding 1 every 100 nanoseconds.</p></article>
-<article><div class="q"><h3 id="bp-checksum">How is the checksum computed?</h3></div><p>It is a hash of all the text before the last double quote.</p><p>It is the game's own modified MD5: two of the starting values differ from standard MD5, so an off-the-shelf MD5 library gives the wrong result.</p><p>The game checks it first and errors out on a mismatch. So after you change the name, description or building data, recompute the checksum.</p></article>
-<article><div class="q"><h3 id="bp-binary">How is the binary data laid out?</h3></div><p>Little-endian.</p><p>It starts with 7 int32 values: version, cursor position x and y, cursor area, width and height of the selection, main area index.</p><p>Then 1 byte for the number of areas, and 14 bytes per area: index, parent area, latitude anchor, cells around the planet divided by 5, offset, width and height. Large blueprints that span latitudes are put together from several areas.</p><p>Then an int32 for the number of buildings, followed by the buildings one by one.</p></article>
-<article><div class="q"><h3 id="bp-building">What is stored in one building record?</h3></div><p>It starts with an int32 that sets the format: -101 and -102 are the new formats from 0.10.31 (-102 adds a string after the parameters, used by Holographic Beacons), -100 is from 0.10.30, and other numbers are older formats.</p><p>Then the index, item ID, model index and area. Position x and y are in cells (east, north), z is in levels (one level is 4/3 m). Rotation is in degrees: 0 is north, 90 is east. In the new formats only sorters store the positions of both ends.</p><p>Then the links: the index and slot number of the building connected on the output and input side (-1 means not connected), the recipe ID and the filter item ID.</p><p>Last the parameters: a count (int16) followed by that many int32. Logistics stations always have 2,048.</p><p>The code we use to read and write blueprints is in src/vendor/codec of the <a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener">source code</a>, open source under GPL-3.0.</p></article>
-</section>
-<nav class="pager" aria-label="Topics"><a class="prev" rel="prev" href="../achievements/"><small>Previous topic</small><span>Metadata and achievements</span></a><a class="top" href="#top">Back to top</a></nav>
-<section id="ask" class="ask"><h2>Didn’t find your question?</h2><p>Send it to us. We’ll look into it and add it to this page.</p><details><summary>Ask a question</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;Write your question first&quot;,&quot;sending&quot;:&quot;Sending…&quot;,&quot;sent&quot;:&quot;Got it, thank you!&quot;,&quot;failed&quot;:&quot;Couldn’t send it, please try again later&quot;,&quot;lang&quot;:&quot;en&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="For example: what’s the most compact way to lay out fractionators?" aria-label="Ask a question"></textarea><div class="ask-row"><button type="submit">Send</button><span class="ask-status" role="status"></span></div><p class="ask-note">Only the text you write is sent, nothing else.</p></form></details></section>
-</main>
-</div>
-<footer class="shell"><nav class="links"><a href="../../calc/">Production Calculator</a><a href="../../">Blueprint Generator</a><a href="../../viewer/">Blueprint Viewer</a><a href="../../seed/">Seed Finder</a><a href="../../recipes/">Recipe speeds</a><a href="../../../tips/blueprint-code/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/blueprint-code/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav></footer>
-<script id="tip-index" type="application/json">{"groups":[["new-game","New game",[["seed-resource-multiplier","What does the resource multiplier change?"],["df-beginner","How should a new player set Dark Fog?"],["seed-home","What is in the birth system?"],["df-settings","What do the Dark Fog settings mean?"],["df-quiet-start","How do I keep the Dark Fog but start with no hives in my home system?"],["df-home-odds","At 50% Initial Occupation, what are the odds of a hive in my home system?"],["df-spread","Why are some systems empty at 100% Initial Occupation? How fast does the Dark Fog spread?"],["env-hazards","What happens with Environmental Hazards on?"],["vege-destruction","What does Vegetation Destruction do?"],["df-hardest","Which Dark Fog setting is hardest?"],["solid-vs-orbital-ice","Why does the star map show Fire Ice when I can’t find a vein?"],["seed-monopole","Where are Unipolar Magnets?"],["seed-special-stars","How far are O-type stars and Black Holes?"],["seed-rare-stars","Which stars have more rare resources?"],["home-only-finish","How do I finish in my home system with no rare resources?"],["beginner-seed","What does each rare resource save on the way to white science?"]],"../../../icons/mono-mag-ore.png"],["basics","Beginner questions",[["early-power","What should I use for early power?"],["build-red","Why is the building red and cannot be placed?"],["sorter-stuck","Why does my Sorter not pick anything up?"],["inventory-full","What if my Inventory is full?"],["dismantle-items","Where do dismantled items go?"],["upgrade-in-place","Can I upgrade buildings in place?"],["foundation","What is Foundation for?"],["mecha-fuel","What is the best fuel for the mecha?"],["darkfog-defense","How do I defend against Dark Fog first?"],["mecha-destroyed","What if my mecha is destroyed?"],["station-slot-modes","What do Provider, Receiver and Depot mean?"],["fly-to-planet","How do I fly to another planet?"],["interstellar-flight","How do I fly to another star system?"],["mecha-warp-energy","Why can’t I warp after upgrading the Drive Engine?"],["sorter-disconnect-on-load","After loading a save, how do I tell which end of a Sorter has lost its connection?"],["delivery-package-stack","How many items fit in one Logistics List slot?"],["mecha-upgrades","How fast can the mecha go, and how much energy can it store?"],["mecha-replace-fuel","What happens to the energy left in a fuel rod if I switch fuels early?"],["foundation-sand","How much Soil Pile do Foundation and filling a Dark Fog base pit cost?"]],"../../../icons/wind-turbine.png"],["why-stopped","Why isn’t it working?",[["factory-status","Why did my factory stop?"],["lab-idle","Why is my lab idle?"],["bp-grey","Why is my blueprint greyed out?"],["drone-delivery","Why won’t my Logistics Drones deliver?"],["ship-not-leaving","Why won’t my Logistics Vessels leave?"],["construction-drones","Why are my Construction Drones slow?"],["launch-not-firing","Why won’t my ejectors and silos fire?"],["input-buffer","How much input does a factory stock up?"]],"../../../icons/monitor.png"],["upgrades","Tech and upgrades",[["upgrades-first","What should I upgrade first?"],["upgrades-mecha","What do the mecha and building upgrades do?"],["upgrades-factory","What do the production and logistics upgrades do?"],["tech-implicit-prereq","Why can’t I queue the next upgrade level?"],["mecha-research","When the mecha researches by itself, where do the materials come from, how fast is it, and how much energy does it use?"],["cosmic-exploration","What does each Cosmic Exploration level show?"],["yellow-before-stations","How do I get titanium for yellow science before I unlock interstellar shipping?"],["early-rare-warp","How do I import Sulfuric Acid and Organic Crystals before green science?"],["swarm-finish","How do I finish the game with Solar Sails and no rockets?"],["mecha-shield-full-energy","How much energy does it take to fully charge the mecha's shield?"],["infinite-tech-matrix-cost","How many Universe Matrices do the endless upgrades take?"],["tech-buyout-cost","How much Metadata does buying a tech cost? Is it cheaper when it is half researched?"]],"../../../icons/lab.png"],["power","Power",[["power-range","How far do power towers reach?"],["wireless-power-use","How do I use a Wireless Power Tower? Can it power factories?"],["generator-output","How much power does each generator make?"],["geothermal-placement","Where should I build a Geothermal Power Station?"],["building-power","How much power does each building use?"],["thermal-power","Does better fuel give more power?"],["thermal-fuel-chain","Why can a chained Thermal Power Plant have coal but pass none to the next plant?"],["fuel-burns-with-surplus","Does a Thermal Power Plant burn fuel when wind and solar are enough?"],["fuel-values","How much energy does each fuel give?"],["wind-spacing","How close can wind turbines be?"],["wind-turbine-on-water","What do I research to build Wind Turbines on water?"],["generators-as-poles","Can power buildings work as poles?"],["luminosity","Luminosity or Solar Energy Ratio: what is the difference?"],["energy-exchanger","How much power does one Energy Exchanger put out?"],["artificial-star-fuel","Does an Artificial Star save fuel at low demand?"],["fractionator-power","Why can a Fractionator use more than its listed 0.72 MW?"]],"../../../icons/tesla-coil.png"],["belts","Belts, sorters and pilers",[["belt-pickup","How do I pick up items from a Conveyor Belt and keep collecting them?"],["belt-throughput","How much can one belt carry?"],["sorter-length","Are longer sorters slower?"],["belt-over-buildings","Can a belt pass over buildings?"],["belt-same-direction","Do belts joined end to end connect?"],["splitter-even","Does each output of a Splitter get the same amount?"],["splitter-filter","How does the Splitter filter work?"],["traffic-monitor","How do I measure items per minute with a Traffic Monitor?"],["sorter-power","Why does a long sorter sometimes have no power?"],["belt-port-height","How high can the belt at a logistics station port be?"],["piler","Can a piler stack to 4?"],["piler-split","How do I unstack cargo back to single items?"],["pile-sorter-stack","How high does a Pile Sorter stack items on a belt?"],["pile-sorter-speed","How much does a pile sorter move per minute?"],["pile-sorter-as-piler","Can one Pile Sorter work as a piler?"],["belt-max-height","How high can a conveyor belt be raised?"],["belt-max-slope","How steep can a conveyor belt be, and how do I make it go straight up?"]],"../../../icons/belt-1.png"],["recipes","Recipes and output",[["recipe-rate","How do I work out what one machine makes per minute?"],["how-many-machines","How many machines do I need for a given rate per minute?"],["miner-rate","How much does a miner mine per minute?"],["research-faster","How do I research faster?"],["matrix-labs","How many matrices does one lab make per minute?"],["machine-tiers","How fast is each machine?"],["ore-depleted","What if the ore runs out?"],["reform-refining-hydrogen","How do I use Reformed Refinement when Hydrogen backs up and I still need Refined Oil?"],["graphene-hydrogen-sink","Where can I use the Hydrogen that backs up when I make Graphene from Fire Ice?"],["purple-no-rare","What do Stalagmite Crystal and Fractal Silicon save on purple science?"],["fractionator","How much Deuterium does one Fractionator make?"],["deuterium-cost","Which uses less Hydrogen and electricity for Deuterium, a Fractionator or a Miniature Particle Collider?"],["deuterium-orbit","Are Fractionators still worth running once I have Orbital Collectors?"],["oil-rate-over-time","How long does it take for oil output to halve? Does a well recover when pumping stops?"],["vein-utilization-scope","Which collectors does “Vein Utilization” speed up?"],["matrix-total-to-finish","How many matrices does it take to finish the game?"],["vein-utilization-zero","What level of Vein Utilization stops ore depletion completely?"]],"../../../icons/assembler-1.png"],["scale-up","Balancing and scaling up",[["scale-steps","How do I go from hand-built to mass production?"],["balance","What is balancing and how do I calculate it?"],["stats-panel","How do I use the Statistics Panel to see what is short?"],["build-faster","How do I build faster?"],["drone-upgrades","How many Construction Drones can I have, and how fast are they?"]],"../../../icons/gear-wheel.png"],["buildings","Buildings, collisions and latitude",[["lab-stack","How many Matrix Labs can I stack?"],["storage-stack","How many Depots or Storage Tanks can I stack?"],["upgraded-same-size","Are upgraded buildings bigger?"],["latitude","Why does it collide at another latitude?"],["building-spacing","How tightly can buildings be packed?"],["beltless-repaste","Beltless blueprint not connected?"],["paste-collision","How does the game decide whether a pasted blueprint collides?"],["collider-sizes","How big are the buildings' collision boxes?"]],"../../../icons/terrain-tool.png"],["spray","Proliferator",[["proliferator","How do I apply Proliferator?"],["spray-choose","Speed or extra products: which one?"],["spray-usage","How much Proliferator does a line need per minute?"],["spray-effects","What do speedup and extra products add?"],["spray-speed-only","Which recipes only take speedup?"],["sprayer-low-power","Why does a Spray Coater miss items even with Proliferator in stock?"],["spray-recoat","Does a coater spray an item twice?"],["spray-mixed-input","What happens when sprayed and unsprayed items of the same ingredient mix in a factory?"],["spray-coater-stack","Can spray coaters be stacked?"],["spray-fuel","Does spraying fuel help?"],["research-spray","Does spraying matrices help research?"],["warper-spray","Should Space Warpers be sprayed?"],["handcraft-proliferator","Do sprayed ingredients give bonuses when hand-crafting?"],["exchanger-proliferator","How much does Proliferator speed up Energy Exchanger charging and discharging?"]],"../../../icons/accelerator-3.png"],["stations","Logistics stations and storage",[["station-no-sorters","Why is my station’s output belt empty?"],["station-supply","Why won’t Drones fill a Provider slot?"],["interstellar-transport","How do I ship between planets?"],["ship-min-load","Can ships leave partly full?"],["station-storage","How much does a station slot hold?"],["station-power","Why do logistics stations use so much power?"],["station-fleet","How many Drones and Vessels can a station hold?"],["transport-speed","How much do Drones and Vessels carry, and how fast do they fly?"],["control-panel","How do I open the Logistics Control Panel?"],["tank-and-distributor","How do Storage Tanks and Logistics Distributors connect?"],["stack-sizes","How many items fit in one slot?"],["dispenser-range","How far does a Logistics Distributor deliver?"],["storage-limit-delivery","Why can a Logistics Distributor return items past a Depot storage limit?"],["tank-output","How fast does a Storage Tank put fluid on a belt?"],["interstellar-warp","What else do I need to go to another star system?"],["ship-warpers","How many warpers does a ship use per trip?"],["warp-distance","How far before ships warp?"],["station-warper-refill","Why do Space Warpers decrease in an Interstellar Logistics Station slot set to Depot?"],["holo-beacon","How do I mark a factory with a Holo Beacon?"],["beacon-monitor","How can a Holo Beacon warn me when a belt stops moving?"],["station-output-stack","How high does a logistics station stack items it puts on a belt?"],["station-same-item","Can one station import and collect a byproduct?"],["dedicated-route","How do I keep two stations trading only with each other? Which pairing mode should I use?"],["station-distance","How close can two logistics stations be?"],["carrier-engine-drones","How much faster does each level of Logistics Carrier Engine make Logistics Drones?"],["ship-dispatch","How often are ships sent?"],["drone-supplier-order","Several stations supply the same item. Which one do drones take from first?"],["drone-backhaul","Do drones carry cargo on the way back?"]],"../../../icons/interstellar-logistic-station.png"],["stars-planets","Stars and planets",[["where-silicon-titanium-oil","Short on silicon, titanium or crude oil: which planets should I look on?"],["distance-units","How far is 1 AU or 1 ly?"],["wind-by-planet","Which planets are windy?"],["solar-by-planet","How high can the Solar Energy Ratio go?"],["planet-rotation","What are “Tidal Locking” and “Horizontal Rotation”?"],["day-length","How long is a day on a planet?"],["planet-zones","What does distance from the star decide?"],["planet-count","How many planets does a system have?"],["star-types","What kinds of stars are there?"],["deuterium-gas-giant","Which Gas Giant has more deuterium?"],["gas-giant-collectors","How many collectors fit on a gas giant?"],["star-luminosity","Which stars have the highest luminosity?"],["dyson-orbit","How big can a Dyson sphere be?"]],"../../../icons/orbital-collector.png"],["dark-fog","Dark Fog and combat",[["defense-plan","How do I set up a defense?"],["turrets","What does each turret hit?"],["turret-ammo","How do I load ammo into turrets?"],["df-threat","How does threat build up?"],["defense-support","What do Jammer Towers, Signal Towers and shields do?"],["auto-reconstruct","What does it take for buildings destroyed by the Dark Fog to rebuild themselves?"],["destroyed-items","When Dark Fog destroys a building, how much of what is inside is left?"],["df-base-regrow","What stops a destroyed Dark Fog ground base from growing back?"],["df-truce","How do I make Dark Fog stop attacking?"],["df-communicator","Where is the Dark Fog Communicator?"],["df-communicator-use","What can the Dark Fog Communicator do?"],["df-level","How does Dark Fog level up?"],["mecha-fleets","How many fighter squadrons can the mecha carry, and how many slots each?"],["turret-supernova","How long does turret Supernova last, and what happens afterward?"],["ammo-damage","How much damage does each ammo do?"],["df-drops","When do Dark Fog materials start dropping?"],["df-drop-lifetime","How long until Dark Fog drops disappear?"],["df-more-drops","How do I get more Dark Fog drops?"],["df-core-element","Why won’t Core Elements drop?"],["df-hidden-tech","How do Dark Fog techs appear?"],["df-unlocks","What do Dark Fog techs unlock?"],["df-manual-research","How many Dark Fog Matrices do the Dark Fog techs take, and how do I research them?"],["df-recipes","What do Dark Fog buildings cost?"],["df-materials-use","What are Dark Fog materials used for?"],["dark-fog-lens","What does the Dark Fog Lens do?"],["df-tinder","Does a Seed have an attack?"]],"../../../icons/turret-gauss.png"],["dyson","Dyson sphere",[["sail-life","Why do Solar Sails disappear?"],["launch-rate","How many does an ejector or silo launch per minute?"],["sail-absorb-rate","Why do Solar Sails take so long to attach to the shell?"],["dyson-power-per-part","How much power do sails, rockets and shell cells add?"],["node-latitude","Why can’t I place a node at a high latitude?"],["ray-receiver","How many photons does a Ray Receiver make?"],["photon-slow","Why are Critical Photons so slow?"],["ray-receiver-eta","What is a Ray Receiver’s efficiency? What level of Ray Transmission Efficiency do I need?"],["home-star-white","What slows down white science without a nearby O-type star?"],["receiver-full-lens","Why does a Ray Receiver keep using Graviton Lenses when its Critical Photon output is full?"],["shell-remove-sails","How many Solar Sails do I get back when I remove a completed Dyson Shell panel?"],["dyson-lag","Why does the game lag after I build a Dyson sphere?"]],"../../../icons/dyson-sphere-component.png"],["achievements","Metadata and achievements",[["ach-lost","What disables achievements?"],["ach-metadata","Does using Metadata block achievements?"],["metadata","How is Metadata earned?"],["df-achievements","Does changing Aggressiveness affect achievements?"],["metadata-multiplier","How is the Metadata multiplier set?"],["ach-same-save","Why does achievement progress vanish when I load a save?"],["ach-dozen-veins","Where can I find a dense patch for “Minerals by the dozen”, and how do I cover 12 veins with one miner?"],["ach-wind","How many Wind Turbines do I need for “No coal? No problem!”?"],["ach-solar","How do I place Solar Panels to reach 180 MW for “Sunbather”?"],["ach-exchanger","How do I reach 300 MW of discharge for “All systems are go!”?"],["ach-difficulty","Which achievements need difficulty 1.0?"],["ach-at-finish","Which achievements are only checked at the moment of finishing the game?"],["ach-rare-after-finish","How do I earn “Alien Mineral Protection Act” and “Magpie” in one save?"],["ach-reform-sequence","How do I earn “Environmentalist”, “Determination” and “I saw this in a movie once” without laying Foundations twice?"],["ach-timed","How are the timed achievements timed?"],["ach-tricks","How do I get a few of the obscure achievements?"]],"../../../icons/u-matrix.png"],["blueprint-code","Using blueprints",[["bp-library-import","How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?"],["bp-without-items","Can I paste a blueprint with buildings I don’t have?"],["blueprint-mirror","Can a blueprint be mirrored?"],["dyson-blueprint","Where do Dyson sphere blueprints go?"],["bp-parts","What parts make up a blueprint code?"],["bp-checksum","How is the checksum computed?"],["bp-binary","How is the binary data laid out?"],["bp-building","What is stored in one building record?"]],"../../../icons/processor.png"]],"labels":{"count":"Results · {n}","empty":"No matches. Try a shorter keyword."}}</script>
-<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="Search game guides" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
-<dialog id="tip-find" aria-label="Search game guides">
-  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-    <input type="search" id="tip-search" role="combobox" aria-label="Search game guides" placeholder="Search game guides" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
-    <button id="tip-clear" type="button" aria-label="Clear search" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-    <button id="tip-close" type="button" aria-label="Cancel"><span>esc</span><span>Cancel</span></button>
-  </div>
-  <div id="tip-list" role="listbox" aria-label="Search game guides" hidden></div>
-  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;Select　 ↵ &nbsp;Open</span></div>
+<dialog class="tp-find" aria-label="Search game doc">
+<div class="tp-fbox"><div class="tp-frow"><svg class="nx-g tp-fglass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M17 8.5a8.5 8.5 0 1 1 -17 0a8.5 8.5 0 1 1 17 0M14.5 14.5l6 6"/></svg>
+<input class="tp-fin" type="search" role="combobox" aria-label="Search game doc" aria-autocomplete="list" aria-controls="tp-hits" aria-expanded="false" placeholder="Enter a keyword, e.g. layers" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120">
+<button class="tp-fclr" type="button" data-act="clear"><span class="bl">Clear</span></button><button class="tp-fesc" type="button" data-act="close" aria-label="Close search"><span class="tp-esc">esc</span><span class="tp-cancel bl">Cancel</span></button></div>
+<div class="tp-hits" id="tp-hits" role="listbox" aria-label="Matching questions"></div>
+<div class="tp-ffoot" hidden><span class="tp-fcount bl" role="status"></span><button class="tp-fretry bl" type="button" hidden>Retry</button><span class="tp-fhint bl">Up and down to select, Enter to open</span></div></div>
+<div class="tp-fveil" data-act="close"></div>
 </dialog>
-<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
-  const get = (id) => document.getElementById(id);
-  const box = get('tip-find');
-  if (!box.showModal) return;
-  const trigger = get('tip-open');
-  const field = get('tip-search');
-  const clear = get('tip-clear');
-  const list = get('tip-list');
-  const count = get('tip-count');
-  const { groups, labels } = JSON.parse(get('tip-index').textContent);
-  const categories = document.querySelectorAll('.chips a');
-  const entries = groups.flatMap(([, group, questions, icon], i) => {
-    const url = categories[i + 1].href;
-    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
-  });
-  let terms = [], current = null;
-
-  function highlight(text, matches = terms) {
-    const span = document.createElement('span');
-    const value = text.toLowerCase();
-    let start = 0;
-    for (let i = 0; i < text.length;) {
-      const term = matches.find((s) => value.startsWith(s, i));
-      if (!term) { i++; continue; }
-      const mark = document.createElement('mark');
-      mark.textContent = text.slice(i, i + term.length);
-      span.append(text.slice(start, i), mark);
-      i += term.length;
-      start = i;
-    }
-    span.append(text.slice(start));
-    return span;
-  }
-
-  function select(link) {
-    if (link === current) return;
-    current?.setAttribute('aria-selected', 'false');
-    current = link;
-    if (current) {
-      current.setAttribute('aria-selected', 'true');
-      field.setAttribute('aria-activedescendant', current.id);
-    } else field.removeAttribute('aria-activedescendant');
-  }
-
-  function render() {
-    const found = find(entries, field.value);
-    terms = found.terms;
-    clear.hidden = !field.value;
-    const links = found.items.map(({ title, group, icon, href }, i) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.id = 'tip-hit-' + i;
-      link.tabIndex = -1;
-      link.setAttribute('role', 'option');
-      link.setAttribute('aria-selected', 'false');
-      const img = document.createElement('img');
-      img.src = icon;
-      img.alt = '';
-      img.width = img.height = 26;
-      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
-      link.append(img, highlight(title), highlight(group, categoryTerms));
-      return link;
-    });
-    list.replaceChildren(...links);
-    list.hidden = !links.length;
-    field.setAttribute('aria-expanded', String(!list.hidden));
-    list.scrollTop = 0;
-    select(list.firstElementChild);
-    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
-  }
-
-  function fit() {
-    const viewport = window.visualViewport;
-    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
-  }
-  function open() {
-    if (box.open) return;
-    field.value = '';
-    render();
-    fit();
-    box.showModal();
-    field.focus({ preventScroll: true });
-    window.visualViewport?.addEventListener('resize', fit);
-  }
-  box.addEventListener('close', () => {
-    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
-  });
-  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
-  get('tip-close').addEventListener('click', () => box.close());
-  clear.addEventListener('click', () => {
-    field.value = '';
-    render();
-    field.focus({ preventScroll: true });
-  });
-  list.addEventListener('pointermove', (e) => {
-    const link = e.target.closest('a');
-    if (link && e.pointerType === 'mouse') select(link);
-  });
-  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
-  list.addEventListener('click', (e) => {
-    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
-  });
-  field.addEventListener('input', render);
-  field.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      box.close();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      current?.click();
-    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
-      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
-    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
-    e.preventDefault();
-    open();
-  });
-  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
-  trigger.addEventListener('click', open);
-  trigger.hidden = false;
-})(function findTips(entries, query) {
-  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
-  const matches = [];
-  if (terms.length) {
-    for (const item of entries) {
-      const title = item.title.toLowerCase();
-      const group = item.group.toLowerCase();
-      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
-      const score = terms.filter((term) => title.includes(term)).length;
-      matches.push({ item, score });
-    }
-    matches.sort((a, b) => b.score - a.score);
-  }
-  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
-});</script>
+<nav class="nx-phbar" aria-label="Pages"><button class="nx-phtab" type="button" data-act="ph" data-v="cat" aria-current="false"><b class="bl">Contents</b><small class="bl">16 chapters</small></button><button class="nx-phtab on" type="button" data-act="ph" data-v="toc" aria-current="true"><b class="bl">Using blueprints</b><small class="bl">14 questions</small></button><button class="nx-phhot" type="button" data-act="find"><b class="bl">Search</b><small class="bl">384 questions</small></button></nav>
+<link rel="modulepreload" href="/a/c-OXFXJSX5.js">
+<link rel="modulepreload" href="/a/c-IFBL5JIE.js">
+<link rel="modulepreload" href="/a/c-A4KHO6FH.js">
+<link rel="modulepreload" href="/a/c-LMSC4CDS.js">
+<link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
+<link rel="modulepreload" href="/a/c-A2QFMEWI.js">
+<link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
+<link rel="modulepreload" href="/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/a/c-UXYOOXS5.js">
+<script type="module" src="/a/tips-6ORAQK5C.js"></script>
 </body>
 </html>

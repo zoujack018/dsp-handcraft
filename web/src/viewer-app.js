@@ -3,6 +3,7 @@
 // （src/codec/retier.js，只改建筑编号和模型号），复制的是换过的。全在这个页面里算，蓝图不发到哪里（只在点「分享」时记一条，telemetry.js）。
 import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { beltlessSvg } from './beltless.js';
+import { BIG_SHEET, bigSheet, mountSheet } from './big-sheet.js';
 import { createViewer } from './viewer.js';
 import { initHead } from './head.js';
 import { imageAllowed, wireLinkShare, wireImageMenu, wireImageButtons } from './share-image.js';
@@ -314,11 +315,14 @@ function sizeOf(bp, st) {
 }
 function draw(first = false) {
   const keep = !!state.drawn && !first;
-  state.drawn = beltlessSvg(state.look, drawIcon, null, { viewer: true, level: state.level });
+  const big = state.look.length >= BIG_SHEET; // 切块拼成的大图：样子同平常的图，整张看时笔画并在一起，放大才逐个画
+  state.drawn = big ? bigSheet(state.look, drawIcon, { level: state.level }) : beltlessSvg(state.look, drawIcon, null, { viewer: true, level: state.level });
   const box = $('drawing');
   box.classList.add('has-svg');
   box.innerHTML = state.drawn.svg;
-  viewer.attach(box.querySelector('svg'), !keep, keep);
+  const svg = box.querySelector('svg');
+  state.sheet = big ? mountSheet(svg, state.drawn) : null;
+  viewer.attach(svg, !keep, keep, state.sheet);
   $('sheet-tools').querySelectorAll('button').forEach((b) => (b.disabled = false));
   const st = state.drawn.stats;
   const [w, h] = sizeOf(state.bp, st);
@@ -852,7 +856,7 @@ function shareImageArgs() {
   const [w, h] = sizeOf(state.bp, state.drawn.stats);
   const own = state.bp.header.shortDesc?.trim();
   const main = state.sum?.flow.outputs[0]?.name;
-  return { svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: own && own !== '新蓝图' ? own : main ? tr(main) : $('sheet-name').textContent };
+  return { svg: state.sheet?.still() ?? svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: own && own !== '新蓝图' ? own : main ? tr(main) : $('sheet-name').textContent };
 }
 const events = tracker('view', version);
 const onShare = (detail) => events.send('share', { detail });
@@ -885,7 +889,9 @@ try {
   const carried = sessionStorage.getItem('dsphc-view-bp');
   if (carried) {
     sessionStorage.removeItem('dsphc-view-bp');
-    $('paste').value = carried;
+    // 浏览器存不下那么长的蓝图，生成器只留了个记号
+    if (carried === 'too-big') setStatus('蓝图太大，带不过来。回生成器复制，再贴到这里。');
+    else $('paste').value = carried;
   }
 } catch {
   /* 浏览器不让读：照常空着 */

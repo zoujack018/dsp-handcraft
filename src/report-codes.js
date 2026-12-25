@@ -25,6 +25,7 @@ export const CODES = [
   { code: 'tower_station_slots', cat: 'guard', title: '一塔一物物流站格数不够', match: /要 \d+ 种物品，(行星内物流站只有 4 格|星际物流站只有 5 格)/, next: '预告里先说格数不够，给「换星际物流站」按钮' },
   { code: 'tower_rate', cat: 'guard', title: '一塔一物几带、几座没填对', match: /要几带需要是正数|要几座需要是正整数/, next: '输入框当场标红，不等生成' },
   { code: 'rate_positive', cat: 'guard', title: '产量没填对', match: /每分钟产量需要是正数/, next: '输入框当场标红，不等生成' },
+  { code: 'planet_full', cat: 'guard', title: '一个星球放不下', match: /一个星球放不下|高纬度放不下/, next: '预告里已经标红、不让排；还有报上来的，是估着放得下、拼出来超了一圈，看估宽准不准（parts/big.js 的 guessWidth）' },
   { code: 'frac_only', cat: 'guard', title: '分馏阵列只能一个目标', match: /选了分馏塔阵列时，目标只能是/, next: '选分馏阵列时页面先提示只留一个目标' },
   { code: 'launch_only', cat: 'guard', title: '发射、接收类阵列只能一个目标', match: /时，目标只能是它一种/, next: '选这类阵列时页面先提示只留一个目标' },
   { code: 'station_in_out', cat: 'bug', title: '物流站同一物品既进又出', match: /既有带子进站又有带子出站/, next: '重跑；还在就查接站时副产物和原料同物品分站' },

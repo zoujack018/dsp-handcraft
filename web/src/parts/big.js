@@ -1,0 +1,92 @@
+// 大图（1000 台以上的线切成块，拼成一张）里网页后台用到的函数：见 web/src/parts.js。
+// 切块、菜单、站格在 src/plan/big，叠带和它的核对在 src/plan/fold，装箱在 src/emit/pack；怎么串起来在 worker.js 的 blockTask、bigRun。
+import { relabelBlueprint } from '../../../src/codec/relabel.js';
+import { H, MENU, MENU_HIGH } from '../../../src/plan/big/menu.js';
+import { NORTH, SOUTH } from '../../../src/emit/pack/bands.js';
+import { smelterArea } from '../../../src/plan/big/estimate.js';
+
+export { cutLine, halve, spillOf } from '../../../src/plan/big/cut.js';
+export { estimateArea } from '../../../src/plan/big/estimate.js';
+export { MENU, EXTRA, MENU_HIGH, EXTRA_HIGH, HIGH_MAX, STRIP, shapeOptions } from '../../../src/plan/big/menu.js';
+export { slotCaps } from '../../../src/plan/big/station-slots.js';
+export { foldChecked } from '../../../src/plan/fold/index.js';
+export { HIGH } from '../../../src/emit/pack/bands.js';
+export { packCross, crossErrors, CROSS_STEPS, CROSS_CIRCLE, CROSS_ZONES, SOUTH_ROWS } from '../../../src/emit/pack/cross.js';
+export { packBlocks, placesOf, landsSomewhere, fitsCircle, CIRCLE, packSteps } from '../../../src/emit/pack/index.js';
+export { goalsFor } from '../../../src/plan/flow-check.js';
+
+// ---------- 估多宽、要多久 ----------
+/**
+ * 估的面积铺成 131 行，叠好、拼好以后实际大约是它的几成：喷增产剂的带子多，叠起来省得多。
+ * 2026/12/24 拿 84 题的实宽凑的，当晚又真排 128 题（63 种产物，赤道、高纬度各一张）加了 FIX
+ */
+const FOLDED = 0.87;
+const FOLDED_SPRAY = 0.12;
+/** 高纬度跨线的：线南 50 行，线北 25 行、一圈少四分之一的格，折成线南的格一共多少行 */
+const HIGH_ROWS = SOUTH.H + (NORTH.H * NORTH.cells) / SOUTH.cells;
+const sprayedShare = ({ units }) => units.reduce((n, u) => n + (u.spray ? u.count : 0), 0) / units.reduce((n, u) => n + u.count, 0);
+/**
+ * 熔炉占的地越多、一份越大，实际越宽（高纬度行少，大块不好拼，差得更多）：再乘 e 的（底 + 熔炉占几成 × 熔炉 + 平均一份几千格 ÷ 3 × 大小）次方。
+ * 205 题拟合，留一验证：赤道误差 5%、最大 17%，高纬度 7%、最大 29%；不乘的话高纬度最多少估四成（反物质）。一份的大小只在量过的范围里算
+ */
+const FIX = { base: -0.122, smelter: 0.23, size: 0.041, most: 4.7 };
+const FIX_HIGH = { base: -0.279, smelter: 0.285, size: 0.321, most: 2.7 };
+/** 整张大约多宽（格；高纬度是线南几格）。blocks：cutLine 的，带着 area（一份估几格） */
+export function guessWidth(blocks, high = false) {
+  const total = (f) => blocks.reduce((sum, b) => sum + b.n * f(b), 0);
+  const area = total((b) => b.area);
+  const fix = high ? FIX_HIGH : FIX;
+  const size = Math.min(fix.most, area / total(() => 1) / 3000);
+  const folded = total((b) => b.area * (FOLDED - FOLDED_SPRAY * sprayedShare(b.calc)));
+  return (folded / (high ? HIGH_ROWS : H)) * Math.exp(fix.base + (fix.smelter * total((b) => smelterArea(b.calc, b.n))) / area + fix.size * size);
+}
+
+/**
+ * 一块一种形状从头做到尾大约几秒，照参照机（worker.js 的 TIME_MODEL.ref）单线程算。
+ * 2026/12/24 拿考试 28 题的用时（Windows，8 个帮手一起做，测速比参照机慢 15%）凑的，整张估的是实际的 0.75～1.5 倍，中位 1.02。改了 menu.js 的档位或叠带要重新凑
+ */
+const SPRAYED = 1.6; // 喷增产剂的多几条带子、好多喷涂机，叠起来费时
+export const blockSeconds = (b) => (0.9 + 1.15 * (b.area / 1000) ** 0.7) * (b.calc.units.some((u) => u.spray) ? SPRAYED : 1);
+/** 几个种子一起装一回大约几秒 */
+const PACK_SECONDS = 8;
+/** 高纬度的：拼图步数少，一两回就成；块小、三种都是省时那档，排一块只要赤道的四成（考试 31 张，实际是估的 0.74～2.43 倍，中位 1.02） */
+const CROSS_PACK_SECONDS = 3;
+const CROSS_SHARE = 0.4;
+/** 活的时限（毫秒，慢机器再乘倍数）：只防卡死和帮手悄悄没了，正常的碰不到 */
+export const blockLimit = (b) => Math.max(120, 12 * blockSeconds(b)) * 1000;
+export const PACK_LIMIT = 120000;
+/** 整张大约几秒。lanes 几个帮手一起做，slow 这台机器比参照机慢几倍 */
+export function guessSeconds(blocks, lanes, slow = 1, high = false) {
+  const each = blocks.flatMap((b) => (high ? MENU_HIGH : MENU).map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));
+  const sum = each.reduce((a, x) => a + x, 0);
+  return slow * (Math.max(sum / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS));
+}
+
+// ---------- 拼好以后 ----------
+/** 整条线的计算结果，台数换成图里数出来的（每块各自凑整，比整条线算的多几台）：用电、信标、「已完成」照它写 */
+export function countedCalc(calc, buildings) {
+  const placed = new Map();
+  for (const b of buildings) if (b.recipeId > 0) placed.set(b.recipeId, (placed.get(b.recipeId) ?? 0) + 1);
+  const sizeOf = (u) => u.labs ?? u.count;
+  const left = new Map(); // 同一道配方分成几组的：还剩几台、还剩几组的算出来的台数没分
+  for (const u of calc.units) if (u.recipeId) left.set(u.recipeId, { n: placed.get(u.recipeId) ?? 0, of: (left.get(u.recipeId)?.of ?? 0) + sizeOf(u) });
+  const units = calc.units.map((u) => {
+    if (!u.recipeId) return u;
+    const x = left.get(u.recipeId);
+    const n = Math.round((x.n * sizeOf(u)) / x.of);
+    x.n -= n;
+    x.of -= sizeOf(u);
+    return { ...u, ...(u.labs != null ? { labs: n } : { count: n }) };
+  });
+  return { ...calc, units };
+}
+
+const isBelt = (id) => id >= 2001 && id <= 2003;
+const isSorter = (id) => id >= 2011 && id <= 2014;
+/** 蓝图的说明：尺寸、怎么拼的、有多少建筑（名字、图标 packBlocks 写好了） */
+export function described(str, { w, h, north = 0, high = false, kinds, copies, buildings }) {
+  const count = (keep) => buildings.filter(keep).length;
+  const size = !high ? `${w}×${h} 格，只能贴在赤道附近` : north ? `线南 ${w}×${SOUTH.H}、线北 ${north}×${h - SOUTH.H} 格，贴在 46.8° 线上` : `${w}×${h} 格，贴在 28.8°～46.8° 之间`;
+  const desc = `${size}；${kinds} 种块、${copies} 份拼成；传送带 ${count((b) => isBelt(b.itemId))}，分拣器 ${count((b) => isSorter(b.itemId))}，工厂 ${count((b) => b.recipeId > 0)}，物流站 ${count((b) => b.itemId === 2104)}。dsp-handcraft 生成`;
+  return relabelBlueprint(str, { desc });
+}

@@ -2,7 +2,7 @@
 //!
 //! 状态照 JS 的样子走 [`SearchState`]：rows、pads、blocks 是排出来的排法；seq（单元号）、W、bays、gaps、cuts 在 extra 里，
 //! 先后同 JS 的状态 `{ seq, W, bays?, gaps?, rows, blocks, pads, cuts, dp? }`（keep 照抄 seq、W、bays、gaps，见 search.rs 的 kept_state）。
-//! 断行的缓存 dp 不放进 extra（它不是数据）：runRound 在当前排法旁边另带一份（[`neighbor`] 收、交回），只为提速，有没有结果都一样。
+//! runRound 在当前排法旁边另带一份排版内核里的样子（[`Live`]，连断行的缓存 dp；dp 不是数据，不放进 extra，只为提速，有没有结果都一样）。
 //! 起点（初始解、热启动、接力那张）不带：JS 的初始解也不带；热启动那张 JS 带着，这里第一步从头断行，结果一样。
 //!
 //! 1. [`setup`]：searchSetup 里排版内核那几项（JS 的 S）建 [`TsCtx`]：caps = blockCaps(graph, routeOptions)，stations（stationHoles 时
@@ -13,7 +13,8 @@
 //! 4. [`neighbor`]：runRound 的 step，typesetNeighbor（progress 是 i / iterations，起点扰动那 10 步是 None）。动作的账记成 'typeset'。
 //! 5. [`polish_candidates`]：runRound 末尾定点精修挨个评估的候选（polishCandidates）。精修本身（place.js 的 polish）在 search.rs。
 //!
-//! 排法交过来时 extra 里的 seq 每一步按单元号查一遍下标（[`parse`]）；rows、blocks 不复制（[`TsView`] 借着用）。
+//! 起点交过来时 extra 里的 seq 按单元号查一遍下标（[`parse`]）；rows、blocks 不复制（[`TsView`] 借着用）。
+use std::rc::Rc;
 use std::sync::Arc;
 
 use model::golden::fast::IndexMap;
@@ -24,7 +25,7 @@ use model::{Graph, RouteOptions, SearchState};
 use super::SearchError;
 use crate::caps::{block_caps, station_estimate};
 use crate::typeset::{
-    bays_of, bays_value, cuts_of, cuts_value, Bay, Dp, TsCtx, TsParams, TsState, TsView,
+    bays_of, bays_value, cuts_of, cuts_value, Bay, Dp, TsCtx, TsDraft, TsParams, TsState, TsView,
 };
 
 /// searchSetup 里排版内核的几项（JS 的 S.caps、stations、gapsOn、aspect，连同 usable、lanky）：都在 ctx 里（ctx.caps、ctx.params）
@@ -68,29 +69,41 @@ pub fn setup<'g>(
     })
 }
 
-/// 排版内核的状态换成搜索里的排法：rows、pads、blocks 挪过去，extra 写 seq（单元号）、W、bays?、gaps?、cuts?；dp 另交
-fn to_search(ctx: &TsCtx, st: TsState) -> (SearchState, Option<Arc<Dp>>) {
+/// 排法 extra 里排版内核的几样：seq（单元号）、W、bays?、gaps?、cuts?
+fn extra_of(ctx: &TsCtx, x: &Parsed) -> IndexMap<String, Value> {
     let mut extra = IndexMap::with_capacity_and_hasher(5, Default::default());
-    let seq = st
+    let seq = x
         .seq
         .iter()
         .map(|&u| Value::Str(ctx.unit_id(u).to_string()))
         .collect();
     extra.insert("seq".to_string(), Value::Arr(seq));
-    extra.insert("W".to_string(), Value::Num(st.w));
-    if let Some(b) = &st.bays {
+    extra.insert("W".to_string(), Value::Num(x.w));
+    if let Some(b) = &x.bays {
         extra.insert("bays".to_string(), bays_value(b));
     }
-    if let Some(g) = &st.gaps {
+    if let Some(g) = &x.gaps {
         let g = g.iter().map(|s| Value::Str(s.clone())).collect();
         extra.insert("gaps".to_string(), Value::Arr(g));
     }
-    if let Some(c) = &st.cuts {
+    if let Some(c) = &x.cuts {
         extra.insert("cuts".to_string(), cuts_value(c));
     }
+    extra
+}
+
+/// 排版内核的状态换成搜索里的排法：rows、pads、blocks 挪过去，别的写进 extra（dp 不带）
+fn to_search(ctx: &TsCtx, st: TsState) -> SearchState {
+    let x = Parsed {
+        seq: st.seq,
+        w: st.w,
+        bays: st.bays,
+        gaps: st.gaps,
+        cuts: st.cuts,
+    };
     let mut ss = st.plan;
-    ss.extra = extra;
-    (ss, st.dp)
+    ss.extra = extra_of(ctx, &x);
+    ss
 }
 
 /// 搜索里的排法读回排版内核的几样（extra 的 seq、W、bays、gaps、cuts），rows、pads、blocks 借排法本身的（[`Parsed::view`]）
@@ -113,6 +126,50 @@ impl Parsed {
             plan: st,
             cuts: self.cuts.as_deref(),
             dp,
+        }
+    }
+}
+
+/// 退火的当前排法在排版内核里的样子，跟着它走：不用每一步从 extra 里读回来
+pub struct Live {
+    x: Parsed,
+    /// 断行的缓存（JS 的 st.dp）
+    dp: Option<Arc<Dp>>,
+}
+
+impl Live {
+    /// 从排法读回来（起点；不带断行缓存，第一步从头断行，结果一样）
+    pub fn read(t: &TsSetup, st: &SearchState) -> Result<Self, SearchError> {
+        Ok(Live {
+            x: parse(t, st)?,
+            dp: None,
+        })
+    }
+
+    /// 认排法用的键（同 [`TsDraft`] 的）
+    pub fn key(&self, t: &TsSetup) -> Option<Rc<[u16]>> {
+        let x = &self.x;
+        let (bays, gaps) = (x.bays.as_deref(), x.gaps.as_deref());
+        t.ctx.key_of(&x.seq, x.cuts.as_deref()?, bays, gaps)
+    }
+
+    /// 排法的 extra
+    pub fn extra(&self, t: &TsSetup) -> IndexMap<String, Value> {
+        extra_of(&t.ctx, &self.x)
+    }
+}
+
+impl From<TsDraft> for Live {
+    fn from(d: TsDraft) -> Self {
+        Live {
+            x: Parsed {
+                seq: d.seq,
+                w: d.w,
+                bays: d.bays,
+                gaps: d.gaps,
+                cuts: Some(d.cuts),
+            },
+            dp: d.dp,
         }
     }
 }
@@ -173,7 +230,7 @@ pub fn states(t: &TsSetup) -> Vec<SearchState> {
     t.ctx
         .typeset_states()
         .into_iter()
-        .map(|st| to_search(&t.ctx, st).0)
+        .map(|st| to_search(&t.ctx, st))
         .collect()
 }
 
@@ -194,24 +251,28 @@ pub fn warm_state(t: &TsSetup, warm: &Value) -> Result<SearchState, SearchError>
         .map(|v| strs(v, "warm.gaps"))
         .transpose()?;
     let st = t.ctx.state(seq, w, bays, gaps, None);
-    Ok(to_search(&t.ctx, st).0)
+    Ok(to_search(&t.ctx, st))
 }
 
-/// runRound 的一步（typesetNeighbor）：st 是当前排法，dp 是它的断行缓存（runRound 另带的；没有就从头断行），
-/// hot 没有时是 None（起点扰动那几步），progress 是 i / iterations。交回新的排法和它的 dp
+/// runRound 的一步（typesetNeighbor）：st 是当前排法，live 是它在排版内核里的样子，hot 没有时是 None（起点扰动那几步），
+/// progress 是 i / iterations。交回草稿（要用时 [`plan_of`] 才拼 rows、blocks、pads）
 pub fn neighbor<R: FnMut() -> f64>(
     t: &TsSetup,
     st: &SearchState,
-    dp: Option<&Arc<Dp>>,
+    live: &Live,
     rand: &mut R,
     hot: Option<&[String]>,
     progress: Option<f64>,
-) -> Result<(SearchState, Option<Arc<Dp>>), SearchError> {
-    let p = parse(t, st)?;
-    let out = t
-        .ctx
-        .typeset_neighbor(p.view(st, dp), rand, hot.unwrap_or(&[]), progress);
-    Ok(to_search(&t.ctx, out))
+) -> TsDraft {
+    let view = live.x.view(st, live.dp.as_ref());
+    t.ctx
+        .neighbor_draft(view, rand, hot.unwrap_or(&[]), progress)
+        .0
+}
+
+/// 草稿的 rows、blocks、pads（extra 空着：route() 不看）
+pub fn plan_of(t: &TsSetup, d: &TsDraft) -> SearchState {
+    t.ctx.plan_of(&d.grid)
 }
 
 /// 定点精修的候选（polishCandidates(graph, cur, cur.layout.hot, caps, usable, gapsOn, aspect)）：cur 是 keep 过的排法，
@@ -224,5 +285,5 @@ pub fn polish_candidates<'a, 'g>(
 ) -> impl Iterator<Item = SearchState> + 'a {
     let ctx = &t.ctx;
     ctx.polish_candidates(p.view(cur, None), hot)
-        .map(move |st| to_search(ctx, st).0)
+        .map(move |st| to_search(ctx, st))
 }

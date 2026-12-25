@@ -16,7 +16,7 @@ use model::ids::GroupIdx;
 use model::layout::{Chain, Ext, LabGap, Leg, LegKind, Lonely, Part, PowerPlan, Segment, Side};
 use model::options::{Opt, PowerKind};
 
-use crate::sorters::{PosView, SorterPlan};
+use crate::sorters::{PosView, SideY, SorterPlan};
 
 /// 一行 0.36°
 const ROW_RAD: f64 = (2.0 * std::f64::consts::PI) / 1000.0;
@@ -305,11 +305,16 @@ pub const STUB_KEEP: usize = 3;
 /// 布局外四周留的余量（余量外的格一律当空）
 const M: f64 = 24.0;
 
-/// 被占格子的位图（不分高度）：第 x 列记在第 x + M 列。JS 是 Uint8Array，非整数的下标读写都落空，这里照样
+/// 被占格子的位图（不分高度）：第 x 列记在第 x + M 列，第 gy·gw + gx 格是第几位。JS 是 Uint8Array，非整数的下标读写都落空，这里照样
 pub(crate) struct Grid {
-    bits: Vec<u8>,
+    /// 每个字 64 格；末尾多一个字，跨字取的时候不用另看出没出界（总是 0）
+    bits: Vec<u64>,
+    /// 一共几格
+    n: usize,
     gw: f64,
     gh: f64,
+    /// 图宽、图长是整数时每行几格（总是这样），不然 0：坐标是整数的格不用再按 f64 算下标
+    wide: usize,
 }
 
 impl Grid {
@@ -317,66 +322,88 @@ impl Grid {
         Grid::with(Vec::new(), w, h)
     }
     /// 借一块旧的缓冲（清成全 0 再用）
-    fn with(mut bits: Vec<u8>, w: f64, h: f64) -> Grid {
+    fn with(mut bits: Vec<u64>, w: f64, h: f64) -> Grid {
         let gw = w + 2.0 * M;
         let gh = h + 2.0 * M;
+        let n = (gw * gh).max(0.0) as usize;
         bits.clear();
-        bits.resize((gw * gh).max(0.0) as usize, 0);
-        Grid { bits, gw, gh }
+        bits.resize(n / 64 + 2, 0);
+        let whole = is_int(gw) && is_int(gh) && gw > 0.0 && gh > 0.0;
+        Grid {
+            bits,
+            n,
+            gw,
+            gh,
+            wide: if whole { gw as usize } else { 0 },
+        }
     }
     #[inline]
     fn idx(&self, gx: f64, gy: f64) -> Option<usize> {
         let i = gy * self.gw + gx;
-        (i.fract() == 0.0 && i >= 0.0 && i < self.bits.len() as f64).then_some(i as usize)
+        (i.fract() == 0.0 && i >= 0.0 && i < self.n as f64).then_some(i as usize)
+    }
+    #[inline]
+    fn set(&mut self, i: usize) {
+        self.bits[i >> 6] |= 1 << (i & 63);
+    }
+    /// 第 a 格到第 b 格（a ≤ b < n）
+    #[inline]
+    fn fill(&mut self, a: usize, b: usize) {
+        let (wa, wb) = (a >> 6, b >> 6);
+        let (lo, hi) = (u64::MAX << (a & 63), u64::MAX >> (63 - (b & 63)));
+        if wa == wb {
+            self.bits[wa] |= lo & hi;
+            return;
+        }
+        self.bits[wa] |= lo;
+        self.bits[wa + 1..wb].fill(u64::MAX);
+        self.bits[wb] |= hi;
     }
     /// add(x, y)
+    #[inline]
     pub(crate) fn add(&mut self, x: f64, y: f64) {
         let gx = x + M;
         let gy = y + M;
         if gx >= 0.0 && gy >= 0.0 && gx < self.gw && gy < self.gh {
-            if let Some(i) = self.idx(gx, gy) {
-                self.bits[i] = 1;
+            let (cx, cy) = (gx as usize, gy as usize);
+            if self.wide > 0 && cx as f64 == gx && cy as f64 == gy {
+                self.set(cy * self.wide + cx);
+            } else if let Some(i) = self.idx(gx, gy) {
+                self.set(i);
             }
         }
     }
-    /// 第 i 格起往后 8 格（第 i 格在最低的字节；出界的那几格读成 0，同 on 的出界当空）
+    /// 第 i 格起往后 64 格（第 i 格在最低位；出界的那几格读成 0，同 on 的出界当空）
     #[inline]
-    fn word8(&self, i: usize) -> u64 {
-        match self.bits.get(i..i + 8) {
-            Some(b) => u64::from_le_bytes(b.try_into().expect("8 个字节")),
-            None => {
-                let mut b = [0u8; 8];
-                if i < self.bits.len() {
-                    let n = self.bits.len() - i;
-                    b[..n].copy_from_slice(&self.bits[i..]);
-                }
-                u64::from_le_bytes(b)
-            }
+    fn word(&self, i: usize) -> u64 {
+        let (w, s) = (i >> 6, i & 63);
+        let lo = self.bits.get(w).map_or(0, |b| b >> s);
+        if s == 0 {
+            return lo;
         }
+        lo | self.bits.get(w + 1).map_or(0, |b| b << (64 - s))
     }
-    /// a..=b 里第一个空格（不是 1 的，出界的也算），没有时 None。一次看 8 格（格里只会是 0 或 1）
+    /// a..=b 里第一个空格（不是 1 的，出界的也算），没有时 None。一次看 64 格
     fn first_free(&self, a: usize, b: usize) -> Option<usize> {
         let mut i = a;
         while i <= b {
-            // 每个字节最低位是 1 的是空格
-            let free = !self.word8(i) & 0x0101_0101_0101_0101;
+            let free = !self.word(i);
             if free != 0 {
-                let j = i + (free.trailing_zeros() / 8) as usize;
+                let j = i + free.trailing_zeros() as usize;
                 return (j <= b).then_some(j);
             }
-            i += 8;
+            i += 64;
         }
         None
     }
     /// a..=b 里最后一个空格（a ≤ b），没有时 None
     fn last_free(&self, a: usize, b: usize) -> Option<usize> {
-        let mut end = b; // 这一轮看 end − 7 ..= end（不到 a 的部分不算）
+        let mut end = b; // 这一轮看 end − 63 ..= end（不到 a 的部分不算）
         loop {
-            let lo = end.saturating_sub(7).max(a);
-            let free =
-                !self.word8(lo) & 0x0101_0101_0101_0101 & (u64::MAX >> (8 * (7 - (end - lo))));
+            let lo = end.saturating_sub(63).max(a);
+            let free = !self.word(lo) & (u64::MAX >> (63 - (end - lo)));
             if free != 0 {
-                return Some(lo + (63 - free.leading_zeros() as usize) / 8);
+                return Some(lo + 63 - free.leading_zeros() as usize);
             }
             if lo == a {
                 return None;
@@ -390,12 +417,21 @@ impl Grid {
         if !(gx >= 0.0 && gx < self.gw) {
             return;
         }
+        if self.wide > 0 && is_int(gx) && is_int(ya) && is_int(yb) {
+            let (a, b) = (jsmath::max(ya + M, 0.0), jsmath::min(yb + M, self.gh));
+            let mut i = a as usize * self.wide + gx as usize;
+            for _ in a as usize..b.max(0.0) as usize {
+                self.set(i);
+                i += self.wide;
+            }
+            return;
+        }
         let mut y = ya;
         while y < yb {
             let gy = y + M;
             if gy >= 0.0 && gy < self.gh {
                 if let Some(i) = self.idx(gx, gy) {
-                    self.bits[i] = 1;
+                    self.set(i);
                 }
             }
             y += 1.0;
@@ -428,18 +464,42 @@ impl Grid {
         // （gx > b 时 ia > ib，一格也不写）
         let (ia, ib) = (o + gx, o + b.floor());
         if is_int(ia) && is_int(ib) {
-            let last = jsmath::min(ib, self.bits.len() as f64 - 1.0);
+            let last = jsmath::min(ib, self.n as f64 - 1.0);
             if ia <= last {
-                self.bits[ia as usize..=last as usize].fill(1);
+                self.fill(ia as usize, last as usize);
             }
             return;
         }
         while gx <= b {
             let i = o + gx;
-            if i < self.bits.len() as f64 {
-                self.bits[i as usize] = 1;
+            if i < self.n as f64 {
+                self.set(i as usize);
             }
             gx += 1.0;
+        }
+    }
+    /// y 从 ya 起每次加 1 到 yb 的每一行都 line(x0, x1, y)。起点是整数时两头先裁到图里，每行就是连着的一段
+    fn rect(&mut self, x0: f64, x1: f64, ya: f64, yb: f64) {
+        if self.wide == 0 || !is_int(x0) || !is_int(ya) || !(x1 - x0 < 1e6 && yb - ya < 1e6) {
+            let mut y = ya;
+            while y <= yb {
+                self.line(x0, x1, y);
+                y += 1.0;
+            }
+            return;
+        }
+        let a = (x0 + M).max(0.0);
+        let b = (x1 + M).floor().min(self.gw - 1.0);
+        let ga = (ya + M).max(0.0);
+        let gb = (yb + M).floor().min(self.gh - 1.0);
+        if !(a <= b && ga <= gb) {
+            return;
+        }
+        let (a, len) = (a as usize, (b - a) as usize);
+        let mut i = ga as usize * self.wide + a;
+        for _ in ga as usize..=gb as usize {
+            self.fill(i, i + len);
+            i += self.wide;
         }
     }
     /// has(x, y)
@@ -455,7 +515,9 @@ impl Grid {
     /// 位图第 i 格（i = gy·GW + gx）是 1 吗；出界当空
     #[inline]
     fn on(&self, i: usize) -> bool {
-        self.bits.get(i) == Some(&1)
+        self.bits
+            .get(i >> 6)
+            .is_some_and(|b| b >> (i & 63) & 1 != 0)
     }
 }
 
@@ -572,9 +634,10 @@ impl SlotMemo {
 
 /// powerBands 反复用的缓冲（route() 的 RouteScratch 里留一份）：位图、目标、配电站那两张表、查过的槽位落点。
 /// 每次用之前都重置，结果和它以前装过什么、给哪张图用过无关
+/// （seen 不重置，猜的时候当场验）
 #[derive(Default)]
 pub struct PowerScratch {
-    occ: Vec<u8>,
+    occ: Vec<u64>,
     targets: Vec<Target>,
     prev: Vec<i32>,
     next: Vec<i32>,
@@ -583,8 +646,15 @@ pub struct PowerScratch {
     place: Vec<u64>,
     hz: Vec<u64>,
     fr: Vec<u64>,
+    /// 按列再记的那份（RowSets）
+    cols: Vec<u64>,
+    /// 每一带（4 × 4 格，SEEN 带一轮回）的目标上次找到的那格；只拿来先猜，猜的都重新验
+    seen: Vec<[u16; 2]>,
     slots: SlotMemo,
 }
+
+/// PowerScratch.seen 横竖各几带
+const SEEN: usize = 32;
 
 /// 第 wi 个字的 (F >> d)：第 j 位是 F 的第 64·wi + j + d 位（出界读 0）
 fn shr_word(f: &[u64], wi: usize, d: usize) -> u64 {
@@ -643,6 +713,54 @@ fn prev_bit(row: &[u64], to: usize) -> Option<usize> {
     }
 }
 
+/// 能放配电站中心的格按列再记一份，回答「左右够得着的那 2·reach + 1 列里，哪几行有能放的格」：
+/// 先每列按行号存位（每列 yw 个字，左右各垫 span 列空的），再两两或起来，cols[c] 盖住从 c 起的 p 列；
+/// 问的时候取两截叠着盖满 span 列（同滑动窗口取最大值的倍增表）
+struct RowSets {
+    yw: usize,
+    span: usize,
+    p: usize,
+}
+
+impl RowSets {
+    fn build(cols: &mut Vec<u64>, place: &[u64], wu: usize, hu: usize, reach: usize) -> RowSets {
+        let (wpw, yw, span) = (wu.div_ceil(64), hu.div_ceil(64), 2 * reach + 1);
+        cols.clear();
+        cols.resize((wu + 2 * span) * yw, 0);
+        for (y, row) in place.chunks_exact(wpw.max(1)).enumerate() {
+            for (wi, &m) in row.iter().enumerate() {
+                let mut m = m;
+                while m != 0 {
+                    let x = wi * 64 + m.trailing_zeros() as usize;
+                    cols[(x + span) * yw + (y >> 6)] |= 1 << (y & 63);
+                    m &= m - 1;
+                }
+            }
+        }
+        let mut p = 1;
+        while 2 * p <= span {
+            for i in 0..cols.len() - p * yw {
+                cols[i] |= cols[i + p * yw];
+            }
+            p *= 2;
+        }
+        RowSets { yw, span, p }
+    }
+    /// 第 tx − reach 到 tx + reach 列（−reach ≤ tx < 列数 + reach）里有能放的格的行：第 i 位是第 y0 + i 行，只取 all 那几位
+    #[inline]
+    fn rows(&self, cols: &[u64], tx: i32, y0: usize, all: u64) -> u64 {
+        let reach = (self.span / 2) as i32;
+        let a = (tx - reach + self.span as i32) as usize * self.yw;
+        let b = (tx + reach + 1 + self.span as i32) as usize * self.yw - self.p * self.yw;
+        let (w, s) = (y0 >> 6, y0 & 63);
+        let mut m = (cols[a + w] | cols[b + w]) >> s;
+        if s != 0 && w + 1 < self.yw {
+            m |= (cols[a + w + 1] | cols[b + w + 1]) << (64 - s);
+        }
+        m & all
+    }
+}
+
 /// 位图里一个目标左右够得着的那一截列（不到 64 列）
 struct Window {
     /// 每行几个字
@@ -697,15 +815,10 @@ fn build_place(
     fr.clear();
     fr.resize(wpw, 0);
     for y in 0..hu {
-        // 这一行的空格（第 x 位是 (x, y) 空着）：8 格一读，每字节的最低位（格里只会是 0 或 1）拼成 8 位
+        // 这一行的空格（第 x 位是 (x, y) 空着）
         let g = (y + mu) * gw + mu;
-        fr.fill(0);
-        let mut x = 0;
-        while x < wu {
-            let v = occ.word8(g + x) & 0x0101_0101_0101_0101;
-            let taken = v.wrapping_mul(0x0102_0408_1020_4080) >> 56;
-            fr[x >> 6] |= (!taken & 0xff) << (x & 63);
-            x += 8;
+        for (wi, f) in fr.iter_mut().enumerate() {
+            *f = !occ.word(g + wi * 64);
         }
         if !wu.is_multiple_of(64) {
             fr[wpw - 1] &= (1u64 << (wu % 64)) - 1;
@@ -886,23 +999,14 @@ fn mark(
             (hug, hug, 0.0, 0.0)
         };
         let on = |v: f64| v != 0.0 && !v.is_nan();
-        let ex_l = if on(sb) || on(sa) { left } else { 0.0 };
-        let ex_r = if on(sb) || on(sa) { right } else { 0.0 };
+        let ex = on(sb) || on(sa);
+        let (ex_l, ex_r) = if ex { (left, right) } else { (0.0, 0.0) };
         for &cx in &p.centers {
-            let mut y = cy - below;
-            while y <= cy + above {
-                occ.line(cx - hw - left, cx + hw + right, y);
-                y += 1.0;
-            }
-            let mut k = 1.0;
-            while k <= sb {
-                occ.line(cx - hw - ex_l, cx + hw + ex_r, cy - below - k);
-                k += 1.0;
-            }
-            let mut k = 1.0;
-            while k <= sa {
-                occ.line(cx - hw - ex_l, cx + hw + ex_r, cy + above + k);
-                k += 1.0;
+            occ.rect(cx - hw - left, cx + hw + right, cy - below, cy + above);
+            if ex {
+                let (x0, x1) = (cx - hw - ex_l, cx + hw + ex_r);
+                occ.rect(x0, x1, cy - below - sb.floor(), cy - below - 1.0);
+                occ.rect(x0, x1, cy + above + 1.0, cy + above + sa.floor());
             }
             t.push(Target {
                 x: cx,
@@ -986,14 +1090,19 @@ fn mark(
         } else {
             3.0
         };
-        let mut dx = -c;
-        while dx <= c {
-            let mut dy = -c;
-            while dy <= c {
-                occ.add(sx + dx, sy + dy);
-                dy += 1.0;
+        if occ.wide > 0 {
+            occ.rect(sx - c, sx + c, sy - c, sy + c);
+        } else {
+            // 图宽、图长不是整数时只能一格一格写：add 不写算不出整格的那几格，line 照写
+            let mut dx = -c;
+            while dx <= c {
+                let mut dy = -c;
+                while dy <= c {
+                    occ.add(sx + dx, sy + dy);
+                    dy += 1.0;
+                }
+                dx += 1.0;
             }
-            dx += 1.0;
         }
         // 东西向再让一列（STATION_EW）；按纬度区排、那区格子更窄时多让几列（stationEwX）
         if power == SUBSTATION {
@@ -1016,17 +1125,12 @@ fn mark(
             what: What::Station,
         });
     }
+    let mut side_y = SideY::new(graph, l.row_cy);
     for (si, s) in l.plan.sorters.iter().enumerate() {
         // 所在块的组和行（排的时候记下了，不再按块号查 pos）
         let (gi, row) = l.plan.spot(s, l.pos);
-        let g = graph.group(gi);
+        let (ry, edge) = side_y.get(gi, row, s.side);
         let seg = &l.segments[s.seg_id.expect("分拣器要有段") as usize];
-        let ry = l.row_cy[row as usize];
-        let edge = if s.side == Side::Bottom {
-            ry - g.edge_below
-        } else {
-            ry + g.edge_above
-        };
         let lo = jsmath::min(edge, seg.y);
         let hi = jsmath::max(edge, seg.y);
         occ.add_col(s.col, lo + 1.0, hi);
@@ -1083,7 +1187,7 @@ pub fn occupancy(graph: &Graph, l: &PowerView, power: ItemId, opt: &PowerOpts) -
     slots.reset(graph.n_geos());
     mark(graph, l, opt, power, &mut occ, &mut t, &mut slots);
     let gw = occ.gw as usize;
-    let cells = (0..occ.bits.len())
+    let cells = (0..occ.n)
         .filter(|&i| occ.on(i))
         .map(|i| [(i % gw) as f64 - M, (i / gw) as f64 - M])
         .collect();
@@ -1217,16 +1321,15 @@ pub(crate) fn bands_of(
     }
     let place = &sc.place;
     let rr = cover.floor();
+    // 目标上下左右各看 rr + 1 格，不到 64 格才用得上按列记的那份
+    let sets = (bits_table && n > 0 && (0.0..31.0).contains(&rr))
+        .then(|| RowSets::build(&mut sc.cols, place, wu, hu, rr as usize + 1));
+    let cols = &sc.cols;
     let r2 = cover * cover;
-    let sq = |v: f64| jsmath::pow(v, 2.0);
-    // 一个目标附近有没有能放的格：每行只看 t.x 左边、右边离它最近的那一格可放格；从目标那一行往外找，找到就停。
-    // 上一个目标找到的那格（wx, wy）先拿来判一下（半径不是负数时才这样）
-    let reuse = cover >= 0.0;
-    let (mut wx, mut wy) = (f64::NAN, f64::NAN);
-    let mut near = |tx0: f64, ty0: f64| -> bool {
-        if reuse && sq(kx * (wx - tx0)) + sq(ky * (wy - ty0)) <= r2 {
-            return true;
-        }
+    let sq = |v: f64| v * v; // 同 jsmath::pow(v, 2.0)
+                             // 一个目标附近有没有能放的格：每行只看 t.x 左边、右边离它最近的那一格可放格；从目标那一行往外找，找到就停。
+                             // 返回找到的那格
+    let find = |tx0: f64, ty0: f64| -> Option<[f64; 2]> {
         let tx = jsmath::round(tx0);
         let ty = jsmath::round(ty0);
         let x0 = jsmath::max(0.0, tx - rr - 1.0);
@@ -1234,54 +1337,70 @@ pub(crate) fn bands_of(
         let y0 = jsmath::max(0.0, ty - rr - 1.0);
         let y1 = jsmath::min(hgt - 1.0, ty + rr + 1.0);
         if !(x0 <= x1 && y0 <= y1) {
-            return false;
+            return None;
         }
         let xr = jsmath::max(x0, tx0.ceil()); // 右边从这一列找起
         let xl = jsmath::min(x1, tx0.floor()); // 左边从这一列找起
                                                // 四个界都是整数（图宽是整数时总是这样）才几格一起找
         let fast = is_int(x0) && is_int(x1) && is_int(xr) && is_int(xl);
-        // 位图的表、x0 到 x1 不到 64 列（配电站的半径总是这样）：每行只取这一截的位，同 hit 里那一支算得一样
-        let win = (bits_table && fast && x1 - x0 < 64.0).then(|| Window {
-            wpw,
-            x0: x0 as usize,
-            all: u64::MAX >> (63 - (x1 - x0) as u32),
-            // xr 起往右的、到 xl 为止的（没有时 0）
-            right: if xr <= x1 {
-                u64::MAX << (xr - x0) as u32
-            } else {
-                0
-            },
-            left: if xl >= x0 {
-                u64::MAX >> (63 - (xl - x0) as u32)
-            } else {
-                0
-            },
-        });
-        let mut hit = |y: f64| -> bool {
-            if let Some(q) = &win {
-                let m = q.row(place, y as usize);
-                if m == 0 {
-                    return false;
-                }
+        // 位图的表、x0 到 x1 不到 64 列（配电站的半径总是这样）：每行只取这一截的位，同 hit 里查表那一支算得一样
+        if let (Some(sets), true) = (&sets, fast && is_int(y0) && is_int(y1)) {
+            let win = Window {
+                wpw,
+                x0: x0 as usize,
+                all: u64::MAX >> (63 - (x1 - x0) as u32),
+                // xr 起往右的、到 xl 为止的（没有时 0）
+                right: if xr <= x1 {
+                    u64::MAX << (xr - x0) as u32
+                } else {
+                    0
+                },
+                left: if xl >= x0 {
+                    u64::MAX >> (63 - (xl - x0) as u32)
+                } else {
+                    0
+                },
+            };
+            // 这一截列里有能放的格的行，分成目标那一行及以上、以下两半，每次取离目标近的（一样近先上面，同下面 d 从 0 起往外找）
+            let rows = sets.rows(
+                cols,
+                tx as i32,
+                y0 as usize,
+                u64::MAX >> (63 - (y1 - y0) as u32),
+            );
+            let t = (ty - y0) as i32;
+            let up = u64::MAX.checked_shl(t.max(0) as u32).unwrap_or(0);
+            let (mut hi, mut lo) = (rows & up, rows & !up);
+            while hi != 0 || lo != 0 {
+                let (yh, yl) = (hi.trailing_zeros() as i32, 63 - lo.leading_zeros() as i32);
+                let i = if lo == 0 || (hi != 0 && yh - t <= t - yl) {
+                    hi &= hi - 1;
+                    yh
+                } else {
+                    lo ^= 1 << yl;
+                    yl
+                };
+                let y = y0 + i as f64;
+                let m = win.row(place, y0 as usize + i as usize);
                 let dy2 = sq(ky * (y - ty0));
-                let r = m & q.right;
+                let r = m & win.right;
                 if r != 0 {
                     let nx = x0 + r.trailing_zeros() as f64;
                     if sq(kx * (nx - tx0)) + dy2 <= r2 {
-                        (wx, wy) = (nx, y);
-                        return true;
+                        return Some([nx, y]);
                     }
                 }
-                let l = m & q.left;
+                let l = m & win.left;
                 if l != 0 {
                     let px = x0 + (63 - l.leading_zeros()) as f64;
                     if sq(kx * (px - tx0)) + dy2 <= r2 {
-                        (wx, wy) = (px, y);
-                        return true;
+                        return Some([px, y]);
                     }
                 }
-                return false;
             }
+            return None;
+        }
+        let hit = |y: f64| -> Option<[f64; 2]> {
             let dy2 = sq(ky * (y - ty0));
             let mut x = -1.0;
             if bits_table {
@@ -1351,33 +1470,63 @@ pub(crate) fn bands_of(
                     c -= 1.0;
                 }
             }
-            if x < 0.0 {
-                return false;
-            }
-            wx = x;
-            wy = y;
-            true
+            (x >= 0.0).then_some([x, y])
         };
         let dmax = jsmath::max(y1 - ty, ty - y0);
         let mut d = 0.0;
         while d <= dmax {
-            if ty + d >= y0 && ty + d <= y1 && hit(ty + d) {
-                return true;
+            if ty + d >= y0 && ty + d <= y1 {
+                if let Some(p) = hit(ty + d) {
+                    return Some(p);
+                }
             }
-            if d != 0.0 && ty - d >= y0 && ty - d <= y1 && hit(ty - d) {
-                return true;
+            if d != 0.0 && ty - d >= y0 && ty - d <= y1 {
+                if let Some(p) = hit(ty - d) {
+                    return Some(p);
+                }
             }
             d += 1.0;
         }
-        false
+        None
     };
-    let lonely: Vec<Lonely> = (0..n_targets)
-        .filter(|&i| {
-            let [x, y] = at(i);
-            !near(x, y)
-        })
-        .map(name)
-        .collect();
+    // 有没有够得着的，和拿哪一格来判没关系（上面那样找，有一格够得着就一定找得到），所以先拿现成的判：上一个目标找到的那格，
+    // 再是这一带（4 × 4 格）上次找到的那格。后一种跨着几张图留着，先看这张图上它还能不能放
+    let covers = |p: [f64; 2], [x, y]: [f64; 2]| sq(kx * (p[0] - x)) + sq(ky * (p[1] - y)) <= r2;
+    let reuse = cover >= 0.0; // 半径是负数时上面那样找不到
+    let known = reuse && is_int(w) && is_int(hgt) && (bits_table || !table);
+    let open = |x: usize, y: usize| {
+        x < wu
+            && y < hu
+            && if bits_table {
+                place[y * wpw + (x >> 6)] >> (x & 63) & 1 != 0
+            } else {
+                !occ.on((y + mu) * gw + mu + x)
+            }
+    };
+    let seen = &mut sc.seen;
+    seen.resize(SEEN * SEEN, [0; 2]);
+    let mut last = [f64::NAN; 2];
+    let mut near = |t: [f64; 2]| -> bool {
+        if reuse && covers(last, t) {
+            return true;
+        }
+        let k = (t[1] as usize >> 2) % SEEN * SEEN + (t[0] as usize >> 2) % SEEN;
+        if known {
+            let [x, y] = seen[k];
+            let p = [x as f64, y as f64];
+            if open(x as usize, y as usize) && covers(p, t) {
+                last = p;
+                return true;
+            }
+        }
+        let Some(p) = find(t[0], t[1]) else {
+            return false;
+        };
+        last = p;
+        seen[k] = p.map(|v| v as u16);
+        true
+    };
+    let lonely: Vec<Lonely> = (0..n_targets).filter(|&i| !near(at(i))).map(name).collect();
     sc.occ = occ.bits; // 位图还回去下次用
     let none = Ext {
         left: 0.0,

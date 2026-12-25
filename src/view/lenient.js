@@ -6,9 +6,11 @@
 import { checkBlueprint } from '../emit/check.js';
 import { fromStr } from '../vendor/codec/parser.js';
 
-/** 几类：key、页面上写的名字、认哪些报错 */
+/** 集装机碰分流器：独立检查一律按 38 号的十字算，39、40 号的形状不一样（game-rules 第 66 条），会误报，只认 38 号的 */
+const onFan = (m, at) => at.get(Number(/^自动集装机 \d+ 和四向分流器 (\d+) 撞了$/.exec(m)?.[1]))?.modelIndex === 38;
+/** 几类：key、页面上写的名字、认哪些报错（at：编号 → 建筑） */
 export const RULES = [
-  { key: 'clash', name: '建筑不相撞', bad: '建筑相撞', test: (m) => (/与.*碰撞$/.test(m) || /压在/.test(m)) && !/^分拣器/.test(m) },
+  { key: 'clash', name: '建筑不相撞', bad: '建筑相撞', test: (m, at) => (/与.*(碰撞|按游戏的建造盒会撞（赤道上就撞）)$/.test(m) || /压在/.test(m) || onFan(m, at)) && !/^分拣器/.test(m) },
   { key: 'station', name: '物流站间距够', bad: '物流站太近', test: (m) => /^物流站 \d+ 与 \d+ 相距/.test(m) },
   { key: 'power', name: '供电设施间距够', bad: '供电设施太近', test: (m) => /离得太近（中心至少隔|顶盘相碰|离工厂 \d+ 太近/.test(m) },
   { key: 'belt', name: '传送带接得上', bad: '传送带接不上', test: (m) => /^传送带 \d+→\d+ (不相邻|两节相距超过|斜着升降)|^传送带 \d+ 在地面以下/.test(m) },
@@ -24,8 +26,9 @@ export function lenientCheck(str) {
   const sane = (p) => Math.abs(p.x) < 1e4 && Math.abs(p.y) < 1e4 && Math.abs(p.z) < 1e4;
   if (!bp.buildings.every((b) => b.localOffset.every(sane))) throw new Error('coordinates out of range');
   const { errors } = checkBlueprint(str, { maxErrors: 1e7 });
+  const at = new Map(bp.buildings.map((b) => [b.index, b]));
   return RULES.map((r) => {
-    const hit = errors.filter(r.test);
+    const hit = errors.filter((m) => r.test(m, at));
     return { key: r.key, name: r.name, bad: r.bad, count: hit.length, samples: hit.slice(0, 3) };
   });
 }

@@ -27,9 +27,13 @@ import { ENGINE_DEFAULT } from './engine.js';
  * 8：多了后处理的活（finish、reroute）；9：后处理认 ctx.attachCoat（接站时替喷涂机留位置）；
  * 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺）；11：ctx.sprayCap（一条增产剂带最多运几个）；
  * 12：多了出图后试跑的活（flow）；13：后处理认 ctx.attachTries（小图接站多换几种先后）；
- * 14：后处理认 ctx.sprayTidy（喷涂机靠着站并排放、增产剂带少拐弯少抬高）
+ * 14：后处理认 ctx.sprayTidy（喷涂机靠着站并排放、增产剂带少拐弯少抬高）；
+ * 15：ctx.sprayFan（不接站时增产剂带用四向分流器分路，布局的 proLines 多了 fan）；
+ * 16：没加新的活和选项，后处理找路、试跑换了更快的算法：升一号，浏览器才不会接着用存着的旧 wasm
+ * 18：也没加新的（17 是分支 climb-more 在用），放集装机时让开工厂、物流站和别的集装机（game-rules 第 98 条）：旧 wasm 出的图贴上会红
+ * 20：多了叠带的小调用（dsp_fold_*，src/plan/fold/fast.js 直接叫）。19 是它没发过的上一版
  */
-const ABI = 14;
+const ABI = 20;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
@@ -209,14 +213,14 @@ function wasmCall(I, f) {
   const before = I.ex.memory.buffer.byteLength;
   const r = f();
   const after = I.ex.memory.buffer.byteLength;
-  if (after !== before) {
-    stats.grows++;
-    if (!warned.has('grow')) {
-      warned.add('grow');
-      console.warn(`[dsp-handcraft] Rust 引擎的内存 grow 了（${before} → ${after} 字节）：初始内存不够（rust/crates/wasm/build.rs），这个线程的类型数组以后会慢`);
-    }
-  }
+  if (after !== before) grew(before, after);
   return r;
+}
+function grew(before, after) {
+  stats.grows++;
+  if (warned.has('grow')) return;
+  warned.add('grow');
+  console.warn(`[dsp-handcraft] Rust 引擎的内存 grow 了（${before} → ${after} 字节）：初始内存不够（rust/crates/wasm/build.rs），这个线程的类型数组以后会慢`);
 }
 
 /** 图的句柄：同一个对象只送一次，换了图扔掉旧的 */
@@ -237,6 +241,23 @@ function graphHandle(I, graph) {
   stats.graphMs += performance.now() - t0;
   return h;
 }
+
+/**
+ * 叠带的几个小调用（src/plan/fold/fast.js，rust/crates/wasm 的 fold.rs）直接用的导出。开关关着、没有实例、这个网址不能用时返回 null，那次叠带照 JS 做。
+ * 一次叠带问一回，别留着：trap 过的实例会换掉
+ */
+export function foldEngine() {
+  if (mode !== 'rust') return null;
+  const I = instance();
+  if (!I) fallback('load', loadError?.message ?? '没有实例');
+  else if (!I.ex.dsp_fold_allowed()) fallback('host', '这个网址不能用 Rust 引擎');
+  else return I.ex;
+  return null;
+}
+/** 叠带的小调用里内存变大了，记一次 */
+export const foldGrew = grew;
+/** 叠带的小调用出了事：同别的活，扔掉实例、记成退回 */
+export const foldFailed = (e) => void failed(e, 'trap');
 
 /**
  * 实时预览的钩子（place.js 的 onSnapshot 收的那份）：目前最好那张换了才带布局，没换接着用上一次解出来的同一个对象

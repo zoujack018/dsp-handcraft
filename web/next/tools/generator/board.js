@@ -1,15 +1,23 @@
 // 画好的那张放在画布里看（用到才下，和 draw.js 一起）：拖动平移、滚轮和底栏缩放（web/src/viewer.js，同预览器），四边尺寸线、坐标、
-// 底下格子、夜里星点跟着图走；点 L1–L3 看楼层（楼层图同预览器，ui/canvas.js 的 floorStack）；「供电范围」显示每座供电设施管到哪；
-// 点物流站、工厂交给页面（onPick）
+// 底下格子、夜里星点跟着图走；点右栏的楼层看那一层（别的层淡下去）；「供电范围」显示每座供电设施管到哪；
+// 点物流站、工厂交给页面（onPick）。几万个建筑的大图（draw.js 的 drawBig）交给 big-sheet.js 的 mountSheet：拖动只挪画好的那张、
+// 放大才逐个画（viewer.js 的 glide），看层换它的 setLevel，不出楼层图
 import { createViewer } from '../../../src/viewer.js';
-import { frameSvg, framePad, PHONE_VIEW_PAD, starfield, floorStack, dimFloors, gridVars } from '../../ui/canvas.js';
+import { frameSvg, oldFrameReach, framePad, PHONE_VIEW_PAD, starfield, dimFloors, gridVars } from '../../ui/canvas.js';
 import { badgeStyle } from '../../ui/lines.js';
 import { blueprintScreen, phone } from '../../ui/phone.js';
-import { floorSvg } from './draw.js';
 
 const F = (n) => +Number(n).toFixed(2);
 const mod = (v) => ((v % 24) + 24) % 24;
 const PAD_PHONE = { view: PHONE_VIEW_PAD, floors: { ...PHONE_VIEW_PAD, t: 50, b: 250 } };
+/** 宽屏整张看时的留白（样图 v4 的 centerSheet）：图连外圈尺寸线四边再空 60，上下放在正中。挂着松枝时画布顶上 33 归松枝，这一层本身就从它下面开始（page.css 的 xm-band）。
+ *  尺寸线照旧版按格画、跟着缩放（canvas.js 的 oldFrame），伸出多远也按格：先估出全图时一格多大，再折成像素 */
+const M = 60;
+const padWide = (cam, { w, h }) => {
+  const e = oldFrameReach(w, h);
+  const U = Math.max(0, Math.min((cam.clientWidth - 2 * M) / (w + e.l + e.r), (cam.clientHeight - 2 * M) / (h + e.t + e.b)));
+  return { l: M + e.l * U, r: M + e.r * U, t: M + e.t * U, b: M + e.b * U };
+};
 
 // 线号画在尺寸线那层，用屏幕像素量间距。只挪号码，屏外或被详情遮住的端点不画。
 export function routeMarks(model, { run, n }, { s, x, y, width, height }) {
@@ -51,7 +59,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
   const narrow = blueprintScreen();
   const box = canvas.querySelector('.gn-board'), cam = box.querySelector('.gn-cam'), over = box.querySelector('.gn-over'), lay = box.querySelector('.gn-lay'), sky = box.querySelector('.gn-bstars');
   let selected = null;
-  let d = null, sheet = null, mode = 'view', floor = 0, lastW = 0, wheelZoom = false;
+  let d = null, sheet = null, mount = null, mode = 'view', floor = 0, lastW = 0, wheelZoom = false;
   let mobile = phone(), zoom = 100;
   // 页面能往下翻（往下翻那几段）：平时滚轮滚页面，双指捏、按住 ⌘ / Ctrl 滚才缩放，大图铺满时滚轮就缩放（同旧版 viewer.js 的说法）；
   // 全图单指滚页面，放大后单指拖图。点选和双指缩放一直能用
@@ -66,7 +74,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
     onZoom: (n) => overlay(n),
     scrollAtFit: true,
     zoomable: () => wheelZoom || document.body.classList.contains('gn-big'),
-    pad: () => phone() ? PAD_PHONE[mode] : framePad(cam, d.model.bounds, mode, narrow.matches),
+    pad: () => phone() ? PAD_PHONE[mode] : mode === 'view' && !narrow.matches ? padWide(cam, d.model.bounds) : framePad(cam, d.model.bounds, mode, narrow.matches),
   });
   new ResizeObserver(() => {
     const w = cam.clientWidth, was = lastW;
@@ -77,14 +85,18 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
     mobile = phone();
     if (!was || wasMobile !== mobile || (!mobile && zoom === 100)) viewer.fit(); // 换到手机或全图换高宽后重新算留白
     else viewer.refresh();
-    if (mode === 'floors') lay.innerHTML = floors();
   }).observe(cam);
 
   /** 夜里的星点：比画布大一圈（48），跟着图挪的时候只平移不重画（同预览器） */
   const stars = () => { sky.innerHTML = String(starfield(cam.clientWidth + 48, cam.clientHeight + 48, 0, 0)); };
-  /** 图在画布上的位置：一格多少像素、外沿左上角在哪 */
+  /** 图在画布上的位置：一格多少像素、外沿左上角在哪。大图拖动时 viewBox 是铺好的那一片、整张靠 transform 挪（viewer.js 的 glide），照它在屏幕上的位置量 */
   function where() {
-    const vb = sheet.viewBox.baseVal, s = cam.clientWidth / vb.width, b = d.model.bounds;
+    const vb = sheet.viewBox.baseVal, b = d.model.bounds;
+    if (mount) {
+      const r = sheet.getBoundingClientRect(), c = cam.getBoundingClientRect(), s = r.width / vb.width;
+      return { s, x: r.left - c.left + (b.x0 - vb.x) * s, y: r.top - c.top + (b.y0 - vb.y) * s };
+    }
+    const s = cam.clientWidth / vb.width;
     return { s, x: (b.x0 - vb.x) * s, y: (b.y0 - vb.y) * s };
   }
   /** 每次挪、缩放以后：缩放比例、四边尺寸线和坐标、底下格子和星点的位置 */
@@ -99,19 +111,14 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
     let marks = '';
     if (selected) {
       const panel = canvas.closest('.nx-mid')?.querySelector('.gn-panel');
-      const covered = panel && !panel.hidden && !narrow.matches ? panel.offsetWidth : 0;
-      marks = routeMarks(d.model, selected, { s, x, y, width: cam.clientWidth - covered, height: cam.clientHeight - (mode === 'floors' ? 250 : 0) });
+      const covered = panel && !panel.hidden && !narrow.matches && !canvas.closest('.gn-railed') ? panel.offsetWidth : 0; // 有右栏时细节盖在右栏上，不挡图
+      marks = routeMarks(d.model, selected, { s, x, y, width: cam.clientWidth - covered, height: cam.clientHeight });
     }
-    over.innerHTML = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(b.w, b.h, s, { label: d.size, step })}</g>${marks}`;
+    over.innerHTML = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(b.w, b.h, s, { label: d.size, step, old: true })}</g>${marks}`;
     gridVars(canvas, { x, y, U: s, H: b.h, step });
     sky.style.setProperty('--sx', `${F(mod(x) - 24)}px`);
     sky.style.setProperty('--sy', `${F(mod(y) - 24)}px`);
     onView();
-  }
-  /** 楼层图（贴着画布底）和「收起」 */
-  function floors() {
-    const h = cam.clientHeight;
-    return `${floorStack(d.model, { w: cam.clientWidth, h, floor, floorSvg, cls: 'gn-floors' })}<button class="gn-close" type="button" data-act="floor" data-v="all" style="bottom:246px"><span class="bl">收起</span></button>`;
   }
 
   return {
@@ -125,26 +132,30 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
         lay.innerHTML = '';
         cam.innerHTML = drawn.svg;
         sheet = cam.firstElementChild;
+        mount = drawn.big ? drawn.big.mount(sheet) : null;
         stars();
-        viewer.attach(sheet, true); // 藏着时（画布还没换样子）放不准，看得见时 ResizeObserver 再放一次
+        viewer.attach(sheet, true, false, mount); // 藏着时（画布还没换样子）放不准，看得见时 ResizeObserver 再放一次
       } else viewer.refresh();
     },
     clear() {
       selected = null;
       d = null;
       sheet = null;
+      mount = null;
       cam.innerHTML = '';
       over.innerHTML = '';
       lay.innerHTML = '';
       viewer.reset();
     },
-    /** 看哪层：'all' 总览（地面实线、高架叠在一起），1–3 看那一层（下面出楼层图） */
+    /** 看哪层：'all' 总览（地面实线、高架叠在一起），别的是层高 + 1，看那一层（下面出楼层图） */
     floor(v) {
       if (!d) return;
-      mode = v === 'all' ? 'view' : 'floors';
+      if (mount) { // 大图：只换带子那层（看高架时机器变淡），不出楼层图
+        mount.setLevel(v === 'all' ? 'all' : Number(v) - 1);
+        return viewer.refresh();
+      }
       floor = v === 'all' ? 0 : Number(v) - 1;
-      lay.innerHTML = mode === 'floors' ? floors() : '';
-      dimFloors(cam, mode === 'floors' ? floor : null); // 看某一层：主图上别的层淡下去
+      dimFloors(cam, v === 'all' ? null : floor); // 看某一层：主图上别的层淡下去（楼层小图在右栏，画布底下不再出楼层图，用户 12/25）
       viewer.fit();
     },
     /** 供电范围开 / 关 */
@@ -160,8 +171,8 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
       const id = Number(item);
       st.textContent = `.gn-board .gn-body .rn:not([data-item='${id}']),.gn-board .gn-body .bul:not([data-item='${id}']),.gn-board .xm-nums .bul:not([data-item='${id}']),.gn-board .gn-body .via{opacity:.16}.gn-board .xm-run:not([data-item='${id}']){display:none}`;
     },
-    /** 这张图有几层（底栏 L1–L3 哪几个能点） */
-    levels: () => (d ? d.model.floors.filter((f) => f.cells.size).length : 0),
+    /** 有带子的那几层的层高，低到高（底栏出哪几个按钮） */
+    levels: () => (d ? d.model.floors.filter((f) => f.cells.size).map((f) => f.z) : []),
     fit: () => viewer.fit(),
     /** 整张摆着、没放大也没看单层（这时画布底下才放圣诞树） */
     plain: () => !!d && zoom === 100 && mode === 'view',
@@ -169,6 +180,20 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {}, onV
     refresh: () => viewer.refresh(),
     /** 复制图片用：图纸的 SVG 和整张图的范围（缩放、平移不算） */
     sheet: () => sheet,
+    /** 大图复制图片前：临时只显示整张看的那一档（带字），回一个还原的函数；平常的图什么都不做 */
+    whole() {
+      const far = mount && sheet.querySelector('.bs-far'), near = far && sheet.querySelector('.bs-near');
+      if (!near) return () => {};
+      const was = [far.style.display, near.style.display, far.classList.contains('bs-tiny')];
+      far.style.display = '';
+      near.style.display = 'none';
+      far.classList.remove('bs-tiny');
+      return () => {
+        far.style.display = was[0];
+        near.style.display = was[1];
+        far.classList.toggle('bs-tiny', was[2]);
+      };
+    },
     fullBox: () => viewer.fullBox(),
   };
 }

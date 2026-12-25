@@ -1,4 +1,5 @@
-// 顶栏：站名和语言（和左栏一样宽）、五个工具、右边几个小字按钮，头一个（深浅色左边）换旧版：圣诞季是礼物图标加「圣诞」（开着），平时是「旧版」。五个工具同一份（样式 top.css）。
+// 顶栏：站名和紧跟着的语言（左块和左栏一样宽）、五个工具、右边几个小字按钮，头一个（深浅色左边）换旧版：圣诞季是礼物图标加「圣诞」（开着），平时是「旧版」。五个工具同一份（样式 top.css，照 12/24 画稿）。
+// 换工具时下划线滑到新那一格、整页淡过去：ui/nav-boot.js（内联在 <head>）
 // topbarHtml 打包时在 Node 里画进页面（首屏就有、不等脚本），wireTopbar 在页面里接上点击
 import { html, raw } from './html.js';
 import { chev } from './glyphs.js';
@@ -16,7 +17,7 @@ export function topbarHtml({ tool, lang = '' } = {}) {
     : html`<a class="nx-tab bl" href="${toolHref(id, lang)}">${name}</a>`);
   return html`<header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="${toolHref('gen', lang)}"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt="">${logoHat()}戴森球计划工具箱</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">${LANG_NAMES[lang || 'zh']}</span>${chev()}</button></div>
-<nav class="nx-tabs" aria-label="工具">${TOOLS.map(tab)}</nav>
+<nav class="nx-tabs" id="nx-tabs" aria-label="工具">${TOOLS.map(tab)}</nav>
 <div class="nx-top-r"><a class="nx-old" href="${oldHref(tool, { lang })}" data-act="old"><span class="nx-old-t bl">旧版</span><span class="nx-old-x">${giftIcon()}<span class="bl">圣诞</span></span></a><button type="button" data-act="theme"><span class="bl">深色模式</span></button><a href="${SOURCE}" target="_blank" rel="noopener"><span class="bl">源代码</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>`;
 }

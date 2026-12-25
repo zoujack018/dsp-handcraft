@@ -462,7 +462,7 @@ function project(L, vertical, cut, opt, rematch) {
   if (L.streets) N.streets = L.streets.map((x) => X(x, 0));
   if (L.pilers) N.pilers = L.pilers.map(move);
   if (L.coaters) N.coaters = L.coaters.map((c) => ({ ...move(c), ix: X(c.ix, c.iy, (c.z ?? 0) + 1), iy: Y(c.ix, c.iy, (c.z ?? 0) + 1) }));
-  if (L.proLines) N.proLines = L.proLines.map((pl) => ({ ...pl, cells: points(pl.cells), edge: pl.edge && point(pl.edge) }));
+  if (L.proLines) N.proLines = L.proLines.map((pl) => ({ ...pl, cells: points(pl.cells), edge: pl.edge && point(pl.edge), ...(pl.fan ? { fan: point(pl.fan) } : null) }));
   if (rematch && !reassign(L, N)) return null;
   // 机身前后各一格也不准把半层斜带挤进来。正常的增产剂带在上一整层。
   let forbidden;
@@ -474,7 +474,8 @@ function project(L, vertical, cut, opt, rematch) {
     forbidden.add(center + step);
   }
   let half, blockedSlope = false;
-  N.belts = N.pilers?.length ?? 0;
+  // 集装机、分出去的增产剂带（四向分流器）那几格在蓝图里各多几节
+  N.belts = (N.pilers?.length ?? 0) + 2 * (N.proLines ?? []).filter((pl) => pl.fan).length;
   N.airBelts = N.longestBelt = 0;
   const count = (path) => {
     N.belts += path.length;
@@ -537,11 +538,13 @@ const certified = new WeakMap();
 export function carvedDelivery(layout) {
   return certified.get(layout)?.full;
 }
-export function takeCarveCheck(graph, layout, { belt, sorter, stationPrefs, zone, noTech, edgePorts }) {
+// onBlueprint：对得上时，编码之前先把建筑数据交出去（网页拿它先派试跑）
+export function takeCarveCheck(graph, layout, { belt, sorter, stationPrefs, zone, noTech, edgePorts, onBlueprint }) {
   const c = certified.get(layout);
   if (!c || c.graph !== graph || c.full !== layout || layout.rotated || stationPrefs != null) return;
   if (c.belt !== belt || c.sorter !== sorter || c.noTech !== noTech || c.edgePorts !== edgePorts ||
       c.zone !== JSON.stringify(zone)) return;
+  onBlueprint?.(c.blueprint);
   const str = toStr(c.blueprint);
   if (!holds(str, c.blueprint)) return; // 裁的时候只查了建筑数据，交出去的字符串解开来要和查过的一样
   certified.delete(c.source);

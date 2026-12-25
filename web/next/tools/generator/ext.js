@@ -9,9 +9,17 @@ import { blockHead } from '../../ui/panel.js';
 import { cross } from '../../ui/glyphs.js';
 import { num } from '../../lib/format.js';
 import { extGraph, layoutGraph, graphLinks, GRAPH } from '../../../src/ext-graph.js';
+import { tr } from '../../ui/lang.js';
+/** 卡片 76 宽、名字一行放得下约 66：外语按译名量，放不下的折两行、字小一号（用户 12/25：英文名被截成「Unipolar ...」）。汉字一个字宽 12，别的算 6.6 */
+const longName = (name) => { let w = 0; for (const ch of tr(String(name))) w += ch.charCodeAt(0) > 0x2e80 ? 12 : 6.6; return w > 68; };
 
 /** 卡片多大、间距（比旧版小：上面图标、下面名字和数） */
 const O = { ...GRAPH, w: 76, h: 72, gap: 8, link: 44, pad: 24 };
+/** 能点的卡片右上角的记号，鼠标指上去才出来（page.css 的 .gn-xm）：线上做的是红叉（点了去掉、改成外面送来），外面送来的是回转箭头（点了改回线上做） */
+const MARK = {
+  line: raw('<svg class="gn-xm" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7m0-7l-7 7"/></svg>'),
+  ext: raw('<svg class="gn-xm" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.54 8.5A4 4 0 1 0 3.17 3.67M3.17 1.27V3.67H5.57"/></svg>'),
+};
 /** 默认外部供应的那几样（有机晶体、氢、重氢）和硫酸：当原矿，开 / 关（同旧版 RAW_LIKE、AUTO_RAW） */
 export const RAW_LIKE = [1117, 1120, 1121, 1116];
 const AUTO_RAW = [1117, 1120, 1121];
@@ -71,9 +79,9 @@ function graphHtml(d, ink = false) {
     const kind = goal ? 'goal' : u.state === 'raw' ? 'raw' : u.state === 'external' ? 'ext' : u.state === 'by' ? 'by' : 'line';
     const pick = kind === 'line' || kind === 'ext';
     const count = u.count && kind !== 'ext' && kind !== 'raw' ? html`<span class="gn-xn">${num(u.count)} 台</span>` : '';
-    const inner = html`${icon({ name: u.name }, 24)}<span class="gn-xt">${u.name}</span><span class="gn-xr"><span class="num">${num(u.rate ?? 0)}</span>${count}</span>`;
+    const inner = html`${icon({ name: u.name }, 24)}<span class="gn-xt${longName(u.name) ? ' two' : ''}">${u.name}</span><span class="gn-xr"><span class="num">${num(u.rate ?? 0)}</span>${count}</span>`;
     const style = `left:${p.x - O.w / 2}px;top:${y}px;width:${O.w}px;height:${O.h}px`;
-    return pick ? html`<button class="gn-xc ${kind}" type="button" data-act="ext-pick" data-name="${u.name}" style="${style}" title="${kind === 'ext' ? '点了改回在这条线里做' : '点了改成从外面送来'}">${inner}</button>`
+    return pick ? html`<button class="gn-xc ${kind}" type="button" data-act="ext-pick" data-name="${u.name}" style="${style}" title="${kind === 'ext' ? '点了改回在这条线里做' : '点了改成从外面送来'}">${inner}${MARK[kind]}</button>`
       : html`<div class="gn-xc ${kind}" style="${style}">${inner}</div>`;
   });
   return html`<div class="gn-xg${ink ? ' ink' : ''}" style="width:${L.width}px;height:${H}px${ink ? ';--ink:0' : ''}"><svg class="gn-xl" width="${L.width}" height="${H}" aria-hidden="true"><g transform="translate(0 ${H}) scale(1 -1)">${raw(graphLinks(G, L, O))}</g></svg>${cards}</div>`;
@@ -104,7 +112,7 @@ export function extCanvas(d, { ink = false } = {}) {
   return html`<div class="gn-xcv">${body}</div>`;
 }
 
-/** 生成前的右栏：珍奇、当原矿的几样、换配方，一样一行开 / 关；有副产物的说一句（原来写在外部供应左栏） */
+/** 生成前的右栏：珍奇、当原矿的几样、换配方，一样一行开 / 关 */
 export function extSide(d, st, nameOf, { tower = false, fc = null } = {}) {
   if (tower) {
     const items = !fc?.error && fc?.supplied?.filter(Boolean);
@@ -113,6 +121,5 @@ export function extSide(d, st, nameOf, { tower = false, fc = null } = {}) {
       ${d?.goals?.length && !d.error ? sideHtml(d, st, nameOf, true) : ''}</div>`;
   }
   if (!d?.goals?.length || d.error) return html`<div class="nx-scroll"></div>`;
-  const by = (d.byproducts ?? []).map((b) => `${b.of}会多出${b.name} ${num(b.rate)} / 分，单独一条带送出来`);
-  return html`<div class="nx-scroll">${sideHtml(d, st, nameOf, false)}${by.length ? html`<p class="gn-xby bl">${by.join('；')}。</p>` : ''}</div>`;
+  return html`<div class="nx-scroll">${sideHtml(d, st, nameOf, false)}</div>`; // 「石墨烯会多出氢…」那句删掉（样图 v4，用户 12/25）
 }

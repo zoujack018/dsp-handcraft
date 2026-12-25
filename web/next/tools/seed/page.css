@@ -138,6 +138,8 @@ html.sd-fx .sd-tgb.on .sd-box::after { background: var(--fx-check); }
 .sd-nears li + li .sd-near::before { content: ''; position: absolute; left: 0; right: 0; top: -.5px; height: 1px; background: var(--row-dots); }
 .sd-near > .sd-mark { align-self: flex-start; flex: none; margin: calc((var(--row-h) - var(--icon)) / 2) var(--icon-gap) 0 0; }
 .sd-nn { width: 60px; flex: none; }
+/* 外语：名字一格 60 只放得下五六个字母（Kimbe…），放宽到 96，星名那格跟着让（用户 12/25「其他语言界面有点粗糙」） */
+html:not(:lang(zh)) .sd-nn { width: 96px; overflow-x: clip; text-overflow: ellipsis; padding-right: 8px; }
 .sd-nw { flex: 1; min-width: 0; overflow-x: clip; text-overflow: ellipsis; padding-right: 8px; color: var(--ink2); }
 .sd-none { margin-left: auto; font-size: var(--fs-label); color: var(--ink3); }
 .sd-near:disabled { cursor: default; }
@@ -216,8 +218,8 @@ html.sd-fx body { background: transparent; }
 /* 打开页面、星空还没下来那一下：底色先是夜空的，白纸那套星图不露出来 */
 html.sd-fx { background: var(--sky); }
 html.sd-fx .sd-map.paper { visibility: hidden; }
-/* 星空全透明，随机贴着种子放，避开右边的亮云。 */
-html.sd-fx .sd-top { display: grid; grid-template: 24px / max-content max-content; align-items: end; column-gap: 16px; padding-inline: var(--pad); }
+/* 星空全透明：「种子」在左、「随机」在右上角（同目标产物那块的「添加目标」，用户 12/25「随机放右上角」；原来贴着种子放、避开右边的亮云） */
+html.sd-fx .sd-top { display: grid; grid-template: 24px / 1fr max-content; align-items: end; column-gap: 16px; padding-inline: var(--pad); }
 html.sd-fx .sd-top > :is(.sd-k, .sd-tr) { position: relative; inset: auto; }
 html.sd-fx .sd-top > .sd-tr { z-index: 1; height: 24px; color: var(--big); font-weight: 600; }
 html.sd-fx .sd-top > .sd-tr:is(:hover, :focus-visible) .bl,

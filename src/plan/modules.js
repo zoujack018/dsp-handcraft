@@ -99,13 +99,18 @@ export function splitLine(input, { splitItems = SPLIT_ITEMS, maxItems = MODULE_I
   // 打包，一次合并一对（只在冶炼和非冶炼各自内部合并）：
   //   第一轮挑合并后省下站口最多的一对（省 0 个就停）；
   //   第二轮把剩下的小块凑起来：挑合并后物品最少的一对，直到哪一对合起来都超上限
+  const memo = new WeakMap(); // 一对簇合起来的统计：每并一对只换掉两个簇，别的对子不用重算
+  const pairStats = (a, b) => {
+    const row = memo.get(a) ?? memo.set(a, new Map()).get(a);
+    return row.get(b) ?? row.set(b, stats([...a.groups, ...b.groups])).get(b);
+  };
   const mergeBest = (score) => {
     let best = null;
     for (let i = 0; i < clusters.length; i++)
       for (let j = i + 1; j < clusters.length; j++) {
         const [a, b] = [clusters[i], clusters[j]];
         if (a.smelt !== b.smelt) continue;
-        const s = stats([...a.groups, ...b.groups]);
+        const s = pairStats(a, b);
         if (!fits(s)) continue;
         const v = score(a, b, s);
         if (v != null && (!best || v > best.v)) best = { i, j, s, v };

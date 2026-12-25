@@ -3,13 +3,15 @@
 //! 纸面上算够的图不一定够：分拣器来回要时间，料来得不巧就隔一个漏一个（docs/game-rules.md 第 3 条，用户 12/23 实测 7 张）。
 //! 输入是 src/emit/flow-net.js 从蓝图读出的网络。工厂和分拣器在头一分钟里先后开工（无人机一台台建起来），先后由 seed 定。
 //! 参照是开发仓库 out/yield-1223/tools/sim3.mjs，结果一个不差（tests/）。
+mod bell;
 pub mod belt;
 mod net;
 mod wheel;
 
 pub use belt::{Belt, Cargo};
-pub use net::{run, Answer, Goal, Net, Order};
+pub use net::{run, run_exits, Answer, Goal, Net, Order};
 
+use bell::{Bell, When};
 use net::{End, Fac};
 use wheel::Wheel;
 
@@ -57,6 +59,21 @@ struct Plant<'a> {
 
 /// 睡到有人叫
 const NEVER: u32 = u32::MAX;
+
+/// 分拣器睡着在等什么。每帧醒来看一眼的话，九成多是白看；谁动了它等的东西，谁来叫它
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Nap {
+    /// 没睡，或者自己算好了几时醒
+    No,
+    /// 等带上的货过来（最早几时到算好了）：新放上来的货可能更早到；工厂满了要按另一个节拍歇
+    Blind,
+    /// 带上有货，工厂不收这种
+    Refused,
+    /// 工厂满了，隔 every 帧看一眼，下一眼在 next
+    Full { next: u32, every: u32 },
+    /// 带上没口子放货；owed：前面还得先拿走几个才轮得到（0 是算好了几时醒）
+    Packed { owed: i32 },
+}
 
 impl Plant<'_> {
     /// 来了料、拿走了成品
@@ -262,6 +279,7 @@ struct Arm {
     blind: (u32, u32),
     /// 带上那种货工厂不收时，工厂的 turn
     refused: Option<u32>,
+    nap: Nap,
 }
 
 impl Arm {
@@ -356,14 +374,19 @@ impl Arm {
     /// 放一次，返回放没放下
     fn place(&mut self, belts: &mut [Belt], plants: &mut [Plant]) -> bool {
         if let End::Belt(k, at) = self.to {
+            // 会叠的每次放完都照手里的个数重数叠数，没放下也数：四件一叠，没拿满的还能接着拿
+            let recount = |n: i32| if n > 0 { (n - 1) / 4 + 1 } else { 0 };
             if self.stuck == Some(belts[k].turn) {
+                if self.pile > 1 {
+                    self.stacks = recount(self.n);
+                }
                 return false;
             }
             self.stuck = None;
             if self.pile > 1 {
                 let had = self.n;
                 belts[k].insert_piled(at, self.item, self.pile, &mut self.n, &mut self.inc);
-                self.stacks = if self.n > 0 { (self.n - 1) / 4 + 1 } else { 0 };
+                self.stacks = recount(self.n);
                 if self.n == had {
                     self.stuck = Some(belts[k].turn);
                 }
@@ -393,6 +416,13 @@ impl Arm {
         true
     }
 
+    /// 对拍用：上次没拿到、没放下的都不记，下一帧真去试
+    fn forget(&mut self) {
+        self.blind = (0, 0);
+        self.refused = None;
+        self.stuck = None;
+    }
+
     /// 倒着数的等待：还没到就再等一帧
     fn resting(&mut self) -> bool {
         let r = self.idle >= 1;
@@ -414,8 +444,9 @@ impl Arm {
                 }
                 if self.item == 0 {
                     self.time = 0;
-                    self.rest(now);
+                    self.rest(now, plants);
                     self.await_source(plants);
+                    self.doze(now, belts, plants);
                     return;
                 }
                 self.time += FRAME;
@@ -431,14 +462,16 @@ impl Arm {
                 }
                 if self.full_plant(plants) {
                     self.idle = 10;
-                    self.rest(now);
+                    self.rest(now, plants);
                     return;
                 }
-                self.place(belts, plants);
+                let did = self.place(belts, plants);
                 if self.stacks == 0 {
                     self.empty();
                     self.stage = Stage::Pick;
                     self.wake = now + self.trip.max(2);
+                } else if !did {
+                    self.squeeze(now, belts);
                 }
             }
         }
@@ -456,11 +489,59 @@ impl Arm {
         }
     }
 
-    /// 歇着的那几帧什么也不做：直接睡过去
-    fn rest(&mut self, now: u32) {
+    /// 歇着的那几帧什么也不做：直接睡过去。工厂满着的话睡到它又收得下，醒来的时刻还是原来的节拍
+    /// （空着手隔 10 帧看一眼，拿着东西隔 11 帧）
+    fn rest(&mut self, now: u32, plants: &[Plant]) {
         if self.idle > 0 {
-            self.wake = now + 1 + self.idle as u32;
+            let next = now + 1 + self.idle as u32;
             self.idle = 0;
+            if self.full_plant(plants) {
+                let every = if self.item == 0 { 10 } else { 11 };
+                self.nap = Nap::Full { next, every };
+                self.wake = NEVER;
+            } else {
+                self.wake = next;
+            }
+        }
+    }
+
+    /// 空着手、这一帧没拿到带上的货：没有别的动静的话，几时再看才有用
+    fn doze(&mut self, now: u32, belts: &[Belt], plants: &[Plant]) {
+        let End::Belt(k, _) = self.from else { return };
+        if self.wake != 0 {
+            return;
+        }
+        let b = &belts[k];
+        let state = match self.to {
+            // 满着的下一帧要改按另一个节拍歇
+            End::Plant(f) if !plants[f].open => return,
+            End::Plant(f) => plants[f].turn,
+            End::Belt(..) => 0,
+        };
+        if self.blind.1 == b.puts && self.blind.0 > now + 1 {
+            self.nap = Nap::Blind;
+            self.wake = self.blind.0;
+        } else if self.refused == Some(state) && b.only != belt::MIXED {
+            self.nap = Nap::Refused;
+            self.wake = NEVER;
+        }
+    }
+
+    /// 拿满了、带上放不下：没有别的动静的话，几时再试才有用
+    fn squeeze(&mut self, now: u32, belts: &[Belt]) {
+        let End::Belt(k, at) = self.to else { return };
+        if self.wake != 0 || self.stuck != Some(belts[k].turn) {
+            return;
+        }
+        let fill = (self.pile > 1).then_some((self.item, self.pile));
+        let (w, owed) = belts[k].opening(at, fill);
+        if owed > 0 || w > 1 {
+            self.nap = Nap::Packed { owed };
+            self.wake = if owed > 0 {
+                NEVER
+            } else {
+                now.saturating_add(w as u32)
+            };
         }
     }
 
@@ -468,10 +549,12 @@ impl Arm {
     fn step_both(&mut self, now: u32, belts: &mut [Belt], plants: &mut [Plant]) {
         self.both(now, belts, plants);
         if self.item == 0 {
-            self.rest(now);
+            self.rest(now, plants);
             self.await_source(plants);
+            self.doze(now, belts, plants);
         } else if self.stacks >= self.max {
-            self.rest(now);
+            self.rest(now, plants);
+            self.squeeze(now, belts);
         }
     }
 
@@ -650,6 +733,42 @@ impl Piler {
                 self.first = None;
             }
             _ => {}
+        }
+    }
+}
+
+/// 四向分流器，没设优先口、过滤（游戏的 UpdateSplitter）：每帧每条送进来的带把末端那个货物整个挪到一条出去的带头上，
+/// 从排头找第一条带头有空的，用过的挪到队尾；都没空就停着
+pub struct Fan {
+    pub from: Vec<usize>,
+    pub to: Vec<usize>,
+}
+
+impl Fan {
+    pub fn new(from: Vec<usize>, to: Vec<usize>) -> Self {
+        Fan { from, to }
+    }
+
+    pub fn step(&mut self, belts: &mut [Belt]) {
+        // 先看哪几条末端有货，再一条条来。用过的挪到队尾以后，后面几条还照挪之前的位置算（游戏就这么写）
+        let mut ready = [(0, 0); 4];
+        let mut n = 0;
+        for (i, &k) in self.from.iter().enumerate().take(4) {
+            if belts[k].front().is_some() {
+                ready[n] = (i, k);
+                n += 1;
+            }
+        }
+        for &(i, k) in &ready[..n] {
+            let mut outs = self.to.iter().enumerate();
+            let Some((o, j, gap)) = outs.find_map(|(o, &j)| belts[j].head_gap().map(|g| (o, j, g)))
+            else {
+                continue;
+            };
+            let c = belts[k].pop_front();
+            belts[j].put(gap + 4, c.item, c.n, c.inc);
+            self.from[i..].rotate_left(1);
+            self.to[o..].rotate_left(1);
         }
     }
 }

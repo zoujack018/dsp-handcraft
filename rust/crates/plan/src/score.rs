@@ -25,7 +25,7 @@
 //! 6. score_layout(c, hooks, s)；opt.no_lift 又没被拒时给布局加 no_lift = Some(true)。
 // 照抄 JS 的写法：!(a >= b) 遇 NaN 和 a < b 不一样；区间判断照 JS 写两个比较
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::manual_range_contains)]
-use crate::ctx::{RouteCtx, RouteError, SorterPlan};
+use crate::ctx::{side_no, RouteCtx, RouteError, SideLists, SorterPlan};
 use crate::holes::{station_holes_in, HoleOpts, HoleScratch, HoleView};
 use crate::power::{power_bands_in, power_type, PowerOpts, PowerScratch, PowerView};
 use crate::roads::{road_stats_in, road_stats_legs, RoadScratch, RoadsAt};
@@ -42,7 +42,7 @@ use model::graph::Group;
 use model::ids::ItemKey;
 use model::layout::{
     Chain, Channel, Cont, HolePlan, Holes, LabGap, Layout, Leg, LegKind, Part, Penalty,
-    PenaltyKind, Port, Pos, PowerPlan, Roads, RouteOutcome, Segment, Shape, Side, Sides, SprayGap,
+    PenaltyKind, Port, Pos, PowerPlan, Roads, RouteOutcome, Segment, Shape, Side, SprayGap,
     Station, Taste,
 };
 use model::options::{Opt, PenaltyTable, RouteHooks};
@@ -123,7 +123,7 @@ fn group_of<'a>(c: &RouteCtx<'a>, bid: &str) -> &'a Group {
     c.graph.group(p.g)
 }
 
-/// pos.get(bid)，先猜它是 pos 的第 i 块（按 rows、sides 的先后走时多半是），对不上再按块号查。返回 (第几块, 位置)
+/// pos.get(bid)，先猜它是 pos 的第 i 块（按 rows 的先后走时多半是），对不上再按块号查。返回 (第几块, 位置)
 fn pos_near<'c>(c: &'c RouteCtx, i: usize, bid: &str) -> (usize, &'c Pos) {
     if let Some((k, &pi)) = c.pos.get_index(i) {
         if k == bid {
@@ -374,17 +374,14 @@ fn pre_leg_slots_pen(c: &RouteCtx) -> f64 {
 /// 分拣器位（slots）逐条加到 pen 上
 fn add_slots_pen(c: &RouteCtx, mut pen: f64) -> f64 {
     let p = c.p();
-    let mut gi = 0; // sides 的先后一般就是 pos 的先后：先猜下一块
-    for (bid, sd) in &c.sides {
-        let (i, pp) = pos_near(c, gi, bid);
-        gi = i + 1;
-        let g = c.graph.group(pp.g);
-        let nb = sd.bottom.len() as f64;
+    for (i, &pi) in c.pos.values().enumerate() {
+        let g = c.graph.group(c.places[pi].g);
+        let nb = c.sides.len_of(side_no(i, Side::Bottom)) as f64;
         let cb = side_cap(g, Side::Bottom);
         if nb > cb {
             pen += p.slots * (nb - cb);
         }
-        let nt = sd.top.len() as f64;
+        let nt = c.sides.len_of(side_no(i, Side::Top)) as f64;
         let ct = side_cap(g, Side::Top);
         if nt > ct {
             pen += p.slots * (nt - ct);
@@ -788,7 +785,8 @@ pub struct Scored {
     pub legs: Vec<Leg>,
     pub ports: Vec<Port>,
     pub chains: Vec<Chain>,
-    pub sides: IndexMap<String, Sides>,
+    /// 每块上下两侧各接哪些物品（按 pos_keys 的下标；拼布局时拼成 IndexMap<块号, Sides>）
+    pub sides: SideLists,
     pub width: f64,
     pub height: f64,
     pub area: f64,
@@ -936,6 +934,7 @@ impl Scored {
         sorter_lengths.insert("2", n2);
         sorter_lengths.insert("3", n3);
         let places = self.places;
+        let sides = self.sides.to_map(self.pos_keys.keys());
         let pos = self
             .pos_keys
             .into_iter()
@@ -954,7 +953,7 @@ impl Scored {
             legs,
             ports: self.ports,
             chains: self.chains,
-            sides: self.sides,
+            sides,
             width: self.width,
             height: self.height,
             area: self.area,
@@ -1183,12 +1182,9 @@ fn score_impl(
 
     // ---------- F. 约束检查与计数 ----------
     // 每块上下两侧要接的物品种数不能超过分拣器位
-    let mut gi = 0; // sides 的先后一般就是 pos 的先后：先猜下一块
-    for (bid, sd) in &c.sides {
-        let (i, pp) = pos_near(c, gi, bid);
-        gi = i + 1;
-        let g = c.graph.group(pp.g);
-        let nb = sd.bottom.len() as f64;
+    for (i, (bid, &pi)) in c.pos.iter().enumerate() {
+        let g = c.graph.group(c.places[pi].g);
+        let nb = c.sides.len_of(side_no(i, Side::Bottom)) as f64;
         let cb = side_cap(g, Side::Bottom);
         if nb > cb {
             let msg = format!(
@@ -1205,7 +1201,7 @@ fn score_impl(
                 None,
             ));
         }
-        let nt = sd.top.len() as f64;
+        let nt = c.sides.len_of(side_no(i, Side::Top)) as f64;
         let ct = side_cap(g, Side::Top);
         if nt > ct {
             let msg = format!(
@@ -1597,9 +1593,26 @@ fn score_impl(
     }
     // 喷涂机的空当要真能骑（喷增产剂时）：压着的 3 格上不能有分拣器横穿，取料格两侧不能都是工厂。两个候选位置都被堵的按走不通罚
     if opt.spray_items.is_some() {
+        // 要看的喷涂空当。edgeIn：喷涂机在图外边距里的入口接出段上，图里没有要护的格
+        let gaps: Vec<(&Segment, Vec<f64>)> = c
+            .segments
+            .iter()
+            .filter(|sg| !matches!(sg.spray_gap, None | Some(SprayGap::EdgeIn)))
+            .map(|sg| (sg, spray_gap_cells(sg)))
+            .collect();
+        // 这些空当在哪几列（列的键混成 6 位，各占一位）：别的列上的分拣器不会被问到，不用算它横穿哪一截
+        let bit = |k: u64| 1u64 << (k.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 58);
+        let cols = gaps
+            .iter()
+            .flat_map(|(_, cells)| cells)
+            .fold(0, |m, &x| m | bit(num_key(x)));
         // 分拣器横穿的 y 区间 (列的键, 下, 上)，按列排好（同一列的几段先后不要紧，只问有没有一段盖住 y）
-        let mut spans: Vec<(u64, f64, f64)> = Vec::with_capacity(plan.sorters.len());
+        let mut spans: Vec<(u64, f64, f64)> = Vec::new();
         for so in &plan.sorters {
+            let key = num_key(so.col);
+            if cols & bit(key) == 0 {
+                continue;
+            }
             // 分拣器所在块的组和行（排的时候记下了，不再按块号查 pos）
             let (gi, row) = plan.spot(so, pos_view(c));
             let g = graph.group(gi);
@@ -1617,7 +1630,7 @@ fn score_impl(
                 )
             });
             let y1 = c.segments[seg as usize].y;
-            spans.push((num_key(so.col), jsmath::min(y0, y1), jsmath::max(y0, y1)));
+            spans.push((key, jsmath::min(y0, y1), jsmath::max(y0, y1)));
         }
         spans.sort_unstable_by_key(|sp| sp.0);
         let crossed = |x: f64, y: f64| {
@@ -1656,12 +1669,7 @@ fn score_impl(
             .filter_map(|l| l.spray().map(|sp| sp.seg))
             .collect();
         let mut blocked: Vec<ItemKey> = Vec::new();
-        for sg in &c.segments {
-            // edgeIn：喷涂机在图外边距里的入口接出段上，图里没有要护的格
-            if matches!(sg.spray_gap, None | Some(SprayGap::EdgeIn)) {
-                continue;
-            }
-            let cells = spray_gap_cells(sg);
+        for (sg, cells) in &gaps {
             let elevated = win_leg.contains(&sg.id);
             let mut ok = |ki: usize| {
                 if ki + 2 >= cells.len() {
@@ -1753,11 +1761,18 @@ fn score_impl(
         if num_truthy(pp.unreachable) {
             // 有块号的（去掉空的），按第一次出现的先后去重
             let mut seen = HashSet::default();
+            let mut last = [""; 2]; // 最近见过的两个（同一块的常常连着，或者和对面那块交替），一样的不用再查 seen
             let bids: Vec<String> = pp
                 .lonely
                 .iter()
                 .filter_map(|t| t.bid.as_deref())
-                .filter(|b| !b.is_empty() && seen.insert(*b))
+                .filter(|&b| {
+                    if b.is_empty() || last.contains(&b) {
+                        return false;
+                    }
+                    last = [b, last[0]];
+                    seen.insert(b)
+                })
                 .map(str::to_string)
                 .collect();
             c.score_pens.push(ScorePen::text(

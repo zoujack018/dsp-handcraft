@@ -27,8 +27,8 @@ const fresh = (itemId) => {
   if (!t) throw new Error(`缺少建筑模板 ${itemId}`);
   return copyOf(t);
 };
-/** 模板照样抄一份（都是普通的对象、数组和数）；一张图几千座建筑，structuredClone 太慢 */
-const copyOf = (v) => {
+/** 模板、出好的建筑照样抄一份（都是普通的对象、数组和数，模板的物品名、属性不要）；一张图几千座建筑，structuredClone 太慢 */
+export const copyOf = (v) => {
   if (Array.isArray(v)) return v.map(copyOf);
   if (v === null || typeof v !== 'object') return v;
   const o = {};
@@ -66,7 +66,7 @@ export function emitWarperLinks(layout, stationB, build, prefs) {
 /**
  * @param graph 生产图
  * @param layout route() 的结果
- * @param {{belt?: 1|2|3, sorter?: number, parts?: object, title?: string, targetId?: number, code?: boolean}} opt code: false 只要 blueprint，不编码成字符串
+ * @param {{belt?: 1|2|3, sorter?: number, parts?: object, title?: string, targetId?: number, code?: boolean, onBlueprint?: (bp: object) => void}} opt code: false 只要 blueprint，不编码成字符串；onBlueprint：没有问题的，编码之前先把 blueprint 交出去
  */
 export function emitBlueprint(graph, layout, opt = {}) {
   const beltId = BELT_IDS[opt.belt ?? 3];
@@ -260,6 +260,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
   if (stationB.length) emitWarperLinks(layout, stationB, build, opt.stationPrefs);
 
   // ---------- 增产剂带（可能几条）、喷涂机、自动集装机（plan/addons.js 的摆法） ----------
+  const branches = []; // 从四向分流器分出来的那几条：[带, 头一节]
   for (const pl of layout.proLines || []) {
     const bs = build(pl.cells);
     if (!bs.length) continue;
@@ -267,7 +268,49 @@ export function emitBlueprint(graph, layout, opt = {}) {
       bs[0].inputObjIdx = stationB[pl.station.k].index;
       bs[0].inputFromSlot = pl.station.slot;
     }
-    label(bs[0], pl.itemId, pl.rate ?? 0);
+    if (pl.fan) branches.push([pl, bs[0]]);
+    else label(bs[0], pl.itemId, pl.rate ?? 0); // 分出来的那几条不是入口，不贴标签
+  }
+  // 四向分流器（不接站时增产剂带只开一个口，别的从已铺的带上分出来；rust 的 coaters.rs，game-rules 第 96 条）：分流器那一格
+  // 原来那节拆成进、出两节，各吸在分流器的口上，离中心 FAN_SNAP 格；分出去的那条头上多一节吸在对应的口上（同 plan/crossline.js）
+  const FAN_SNAP = 0.2;
+  const FAN_SLOT = { N: 0, E: 1, S: 2, W: 3 }; // 朝向 0 时各面的口号（game-rules 第 48 条）
+  const STEP = { E: [1, 0], W: [-1, 0], N: [0, 1], S: [0, -1] };
+  const BACK = { E: 'W', W: 'E', N: 'S', S: 'N' };
+  const isBeltId = (id) => id >= 2001 && id <= 2003;
+  for (const [pl, head] of branches) {
+    const [fx, fy] = pl.fan;
+    const mid = beltAt.get(key(fx, fy, 0));
+    const prev = mid && buildings.find((b) => b.outputObjIdx === mid.index && isBeltId(b.itemId));
+    const next = mid && mid.outputObjIdx >= 0 ? buildings[mid.outputObjIdx] : null;
+    if (!prev || !next) {
+      issues.push(`四向分流器在 (${fx},${fy}) 找不到前后接着的增产剂带，已略过`);
+      continue;
+    }
+    // 从分流器往这一节是哪一面
+    const side = (b) => dirOf(Math.round(b.localOffset[0].x) - (fx + ox), Math.round(b.localOffset[0].y) - (fy + oy));
+    const [sIn, sOut, sBr] = [side(prev), side(next), side(head)];
+    const sp = fresh(2020);
+    sp.localOffset = at(fx, fy, 0);
+    sp.yaw = [0, 0];
+    add(sp);
+    const snap = (s) => at(fx + STEP[s][0] * FAN_SNAP, fy + STEP[s][1] * FAN_SNAP, 0);
+    mid.localOffset = snap(sIn);
+    mid.yaw = [HEADING[BACK[sIn]], HEADING[BACK[sIn]]];
+    mid.outputObjIdx = sp.index;
+    mid.outputToSlot = FAN_SLOT[sIn];
+    for (const [s, to] of [[sOut, next], [sBr, head]]) {
+      const b = fresh(mid.itemId);
+      b.localOffset = snap(s);
+      b.yaw = [HEADING[s], HEADING[s]];
+      b.parameters = null;
+      b.inputObjIdx = sp.index;
+      b.inputFromSlot = FAN_SLOT[s];
+      b.inputToSlot = 1;
+      b.outputObjIdx = to.index;
+      b.outputToSlot = 1;
+      add(b);
+    }
   }
   for (const c of layout.coaters || []) {
     const b = fresh(2313);
@@ -405,5 +448,6 @@ export function emitBlueprint(graph, layout, opt = {}) {
   };
   // 竖排：在横排的坐标系里排好、出好，最后整张顺时针转 90°（和游戏里贴图时转一下一样）
   if (layout.rotated) rotateBlueprint(bp);
+  if (!issues.length) opt.onBlueprint?.(bp);
   return { blueprint: bp, str: opt.code === false ? null : toStr(bp), issues };
 }

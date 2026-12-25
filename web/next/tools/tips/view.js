@@ -9,6 +9,7 @@ import { phoneBar } from '../../ui/phone.js';
 import { TIPS } from '../../../faq.js';
 import * as site from '../../../site.js';
 import { stationGuide } from '../../../tip-guides.js';
+import { itemById, picHtml, itemsHtml, collectorHtml } from '../../../tip-extras.js';
 import { topRow, keyLine, widthEm, arrow } from './parts.js';
 import { newUrl } from '../../lib/links.js';
 
@@ -55,7 +56,8 @@ const rowIcon = (name) => {
   return null;
 };
 const tableIcons = (t) => {
-  const icons = t.rows.map((r) => (site.isMark(r) ? null : rowIcon(r[0])));
+  if (t.noIcons) return null;
+  const icons = t.rows.map((r, k) => (site.isMark(r) ? null : rowIcon(t.rowItems ? itemById(t.rowItems[k]).Name.replace(/\s/g, ' ') : r[0])));
   return icons.some(Boolean) ? icons : null;
 };
 
@@ -169,11 +171,12 @@ const listTable = (t, cap) => {
   const one = t.head.length === 2;
   const out = [];
   let items = [];
-  const flush = () => { if (items.length) out.push(html`<ul class="tp-list${words ? ' tx' : ''}${one ? ' one' : ''}">${items}</ul>`); items = []; };
+  const flush = () => { if (items.length) out.push(html`<ul class="tp-list${words ? ' tx' : ''}${one ? ' one' : ''}${t.pics ? ' pics' : ''}">${items}</ul>`); items = []; };
+  const value = (c, i, k) => (t.cellItems && i === 0 ? raw(itemsHtml(c, t.cellItems[k], (id) => String(icon(rowIcon(itemById(id).Name) ?? '')), esc)) : rich(site.withUnit(c, heads[i + 1].unit)));
   t.rows.forEach((r, k) => {
     if (site.isMark(r)) { flush(); if (r.length) out.push(html`<p class="tp-gl"><span class="bl">${rich(r[0])}</span></p>`); return; }
-    const vals = r.slice(1).map((c, i) => (c === '—' ? '' : html`<span class="tp-lkv"><small${one ? html` class="tp-vh"` : ''}>${rich(heads[i + 1].label)}</small><span>${rich(site.withUnit(c, heads[i + 1].unit))}</span></span>`));
-    items.push(html`<li><span class="tp-ln">${icons ? (icons[k] ? icon(icons[k]) : html`<i class="nx-ic miss"></i>`) : ''}<span>${rich(r[0])}</span></span><span class="tp-lv">${vals}</span></li>`);
+    const vals = r.slice(1).map((c, i) => (c === '—' ? '' : html`<span class="tp-lkv"><small${one ? html` class="tp-vh"` : ''}>${rich(heads[i + 1].label)}</small><span>${value(c, i, k)}</span></span>`));
+    items.push(html`<li>${t.pics ? raw(picHtml(t.pics[k], '/')) : ''}<span class="tp-ln">${icons && !t.pics ? (icons[k] ? icon(icons[k]) : html`<i class="nx-ic miss"></i>`) : ''}<span>${rich(r[0])}</span></span><span class="tp-lv">${vals}</span></li>`);
   });
   flush();
   return html`<figure class="tp-t tp-lst">${cap ? html`<figcaption class="tp-cap"><span class="tp-cap-t">${rich(cap)}</span></figcaption>` : ''}${out}</figure>`;
@@ -210,6 +213,7 @@ export function answerParts(x) {
       continue;
     }
     text.push(html`<p>${rich(p)}</p>`);
+    if (i === 0 && x.calc) figs.push(raw(collectorHtml(x.calc, esc)));
     if (x.id === 'bp-library-import') text.push(raw(site.blueprintButton(i + 1, '/', LANG)));
     if (i === 0 && x.fig) {
       if (x.fig.steps || x.fig.shot) {

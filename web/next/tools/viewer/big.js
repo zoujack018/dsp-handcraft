@@ -1,0 +1,350 @@
+// 上万个建筑的大图（玩家贴进来的拼图、游戏里的大蓝图）怎么画：同旧版 web/src/big-sheet.js 的两档，样子照白图纸 ui/sheet.js。
+// 照平常那样每个建筑一段 SVG，两万五千个建筑的图有八万个元素、五六兆字，打开慢、拖不动。所以分两档：
+//   整张看：每样东西还是 sheet.js 画的那段，只是同一种笔画（属性一样、外面那层组的类和样式也一样）并成一笔；
+//   字单放一组，每格不到 LABEL 像素时藏起来。物流站、升降点、线号原样留着（站要能点，线号指上去说运什么）。
+//   放大到每格 NEAR 像素以上：sheet.js 的原样，只画取景框附近的小块，拖到哪儿补哪儿，拖出去的拿掉。
+// 每样东西怎么画不另写：把图纸模型切成只剩这一样，交给 sheet.js 的 sheetSvg（普通图的输出一字不动）。
+// 带子是例外：一条带要按小块切开，这里照 sheet.js 的样子另画（一层一样物品一组 .rn，里面 .u 衬线、.l 线、.ad/.an 箭头），
+// 类和变量同普通图，canvas.css 的白天夜里、dimFloors 的看单层照样管用
+import { sheetSvg, bulletSvg, lineVar } from '../../ui/sheet.js';
+import { runPoints } from '../../../src/drawing.js';
+
+/** 多少个建筑以上改用这里的画法（同旧版；平常的图最多一万出头，照旧） */
+export const BIG_SHEET = 20000;
+/** 每格多少像素以上逐个画 */
+export const NEAR = 12;
+/** 每格不到多少像素就不画工厂上的字 */
+export const LABEL = 3;
+/** 细节按多大一块补（格） */
+const TILE = 16;
+/** 最宽的建筑从中心往外伸这么多格：取景框往外多补一圈，边上的不缺半个 */
+const REACH = 9;
+/** 放到最大时每格多少像素 */
+const MAX_CELL = 64;
+
+const F3 = (v) => Math.round(v * 1000) / 1000;
+const SHAPES = new Set(['path', 'circle', 'rect', 'polyline', 'polygon', 'line']);
+const TOKEN = /<text\b[^]*?<\/text>|<title>[^]*?<\/title>|<(\/?)([a-z]+)\b([^>]*?)(\/?)>/g;
+const num = (attrs, k, d = NaN) => {
+  const m = new RegExp(` ${k}="([^"]*)"`).exec(attrs);
+  return m ? Number(m[1]) : d;
+};
+const drop = (attrs, keys) => attrs.replace(new RegExp(` (?:${keys})="[^"]*"`, 'g'), '');
+const pointsOf = (attrs) => (/ points="([^"]*)"/.exec(attrs)?.[1].trim().split(/\s+/) ?? []).map((p) => p.split(',').map(Number));
+
+/** 带 translate(…) rotate(…) 的折线（分拣器夜里的小箭头）：算成图上的坐标；别的变换、带弧线的拆不开，回 null */
+function bake(d, transform) {
+  const t = /^translate\((-?[\d.e-]+)[ ,]+(-?[\d.e-]+)\)(?: rotate\((-?[\d.e-]+)\))?$/.exec(transform.trim());
+  if (!t) return null;
+  const steps = [...d.matchAll(/([ML])\s*(-?[\d.e-]+)[ ,](-?[\d.e-]+)\s*/g)];
+  if (steps.map((s) => s[0]).join('') !== d) return null;
+  const [tx, ty, deg = 0] = t.slice(1).map((v) => Number(v ?? 0));
+  const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+  return steps.map(([, op, x, y]) => `${op}${F3(tx + x * c - y * s)} ${F3(ty + x * s + y * c)}`).join('');
+}
+
+/** 一个图形的轨迹和别的属性（同样的能并成一笔）；画不成一条轨迹的回 null */
+function traceOf(name, attrs) {
+  let d = null, rest = attrs;
+  if (name === 'path') {
+    d = / d="([^"]*)"/.exec(attrs)?.[1] ?? null;
+    rest = drop(attrs, 'd');
+    const t = / transform="([^"]*)"/.exec(attrs);
+    if (d && t) {
+      d = bake(d, t[1]);
+      rest = drop(rest, 'transform');
+    }
+  } else if (/ transform=/.test(attrs)) return null;
+  else if (name === 'circle') {
+    const [x, y, r] = [num(attrs, 'cx', 0), num(attrs, 'cy', 0), num(attrs, 'r')];
+    d = `M${F3(x - r)} ${y}a${r} ${r} 0 1 0 ${F3(2 * r)} 0a${r} ${r} 0 1 0 ${F3(-2 * r)} 0Z`;
+    rest = drop(attrs, 'cx|cy|r');
+  } else if (name === 'rect') {
+    if (/ r[xy]=/.test(attrs)) return null;
+    const [x, y, w, h] = [num(attrs, 'x', 0), num(attrs, 'y', 0), num(attrs, 'width'), num(attrs, 'height')];
+    d = `M${x} ${y}h${w}v${h}h${-w}Z`;
+    rest = drop(attrs, 'x|y|width|height');
+  } else if (name === 'line') {
+    d = `M${num(attrs, 'x1', 0)} ${num(attrs, 'y1', 0)}L${num(attrs, 'x2', 0)} ${num(attrs, 'y2', 0)}`;
+    rest = drop(attrs, 'x1|y1|x2|y2');
+  } else if (name === 'polyline' || name === 'polygon') {
+    const pts = pointsOf(attrs);
+    if (!pts.length) return null;
+    d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('') + (name === 'polygon' ? 'Z' : '');
+    rest = drop(attrs, 'points');
+  }
+  return d && !/NaN/.test(d) ? [rest.trim(), d] : null;
+}
+
+/** 外面那层组里管样子的：类和样式（data-machine 这类不管样子，并掉） */
+const ctxOf = (attrs) => [/ class="[^"]*"/, / style="[^"]*"/].map((re) => re.exec(attrs)?.[0] ?? '').join('');
+/** 照记下的外层把里面的包起来 */
+const wrap = (ctx, inner) => (ctx ? ctx.split('|').reduceRight((s, a) => `<g${a}>${s}</g>`, inner) : inner);
+
+/**
+ * 一层里互不压着的一堆东西（每样一段 SVG）并成几笔：同一种笔画、外层也一样的接在一起。一样东西里谁先画谁后画不变：
+ * 它的每一笔只往后找一样的，找不到就新开一笔。返回 { shapes, labels 字单放, raw 原样留着的 }。
+ * 能点的物流站、升降点、线号、带透明度的、有拆不开的图形的，原样留着
+ */
+export function merge(parts) {
+  const strokes = [];
+  const labels = new Map();
+  let raw = '';
+  for (const part of parts) {
+    if (/ data-station=| opacity=| class="(?:via|bul)"/.test(part)) {
+      raw += part;
+      continue;
+    }
+    const found = [], words = [], stack = [];
+    let ok = true;
+    for (const [all, close, name, attrs, self] of part.matchAll(TOKEN)) {
+      const ctx = stack.filter(Boolean).join('|');
+      if (!name) {
+        if (all.startsWith('<text')) words.push([ctx, all]);
+        continue;
+      }
+      if (name === 'g') {
+        if (close) stack.pop();
+        else if (!self) stack.push(ctxOf(attrs));
+        continue;
+      }
+      const trace = !close && SHAPES.has(name) ? traceOf(name, attrs) : null;
+      if (!trace) {
+        ok = false;
+        break;
+      }
+      found.push([ctx, ...trace]);
+    }
+    if (!ok) {
+      raw += part;
+      continue;
+    }
+    let at = 0;
+    for (const [ctx, style, d] of found) {
+      while (at < strokes.length && (strokes[at].style !== style || strokes[at].ctx !== ctx)) at++;
+      if (at === strokes.length) strokes.push({ ctx, style, d: [] });
+      strokes[at].d.push(d);
+    }
+    for (const [ctx, w] of words) labels.set(ctx, (labels.get(ctx) ?? '') + w);
+  }
+  // 挨着的几笔外层一样的，包在同一组里
+  let shapes = '';
+  for (let i = 0; i < strokes.length;) {
+    let inner = '', j = i;
+    for (; j < strokes.length && strokes[j].ctx === strokes[i].ctx; j++) inner += `<path d="${strokes[j].d.join('')}"${strokes[j].style ? ` ${strokes[j].style}` : ''}/>`;
+    shapes += wrap(strokes[i].ctx, inner);
+    i = j;
+  }
+  return { shapes, raw, labels: [...labels].map(([ctx, w]) => wrap(ctx, w)).join('') };
+}
+
+/** 一串格子连成一笔：只留起点、拐角、终点 */
+function lineOf(pts) {
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    if (c && (b[0] - a[0]) * (c[1] - b[1]) === (b[1] - a[1]) * (c[0] - b[0]) && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) > 0) continue;
+    d += `L${b[0]} ${b[1]}`;
+  }
+  return d;
+}
+/** 一段折线按小块切开：到了块边上多连一格，隔壁那块接着画 */
+function cutRun(pts, where, each) {
+  for (let from = 0, i = 1; i < pts.length; i++) {
+    if (where(...pts[i]) === where(...pts[from]) && i < pts.length - 1) continue;
+    each(pts[from], lineOf(pts.slice(from, i + 1)));
+    from = i;
+  }
+}
+/** 箭头（同 sheet.js 的 floorRuns）：白天的画在 b 那格，夜里的画在 a、b 中间，朝 a → b，算成图上的坐标 */
+const DAY = [[-0.2, -0.24], [0.08, 0], [-0.2, 0.24]];
+const NIGHT = [[-0.14, -0.13], [0, 0], [-0.14, 0.13]];
+function arrowOf(shape, [x, y], a, b) {
+  const n = Math.hypot(b[0] - a[0], b[1] - a[1]), u = (b[0] - a[0]) / n, v = (b[1] - a[1]) / n;
+  return shape.map(([p, q], i) => `${i ? 'L' : 'M'}${F3(x + p * u - q * v)} ${F3(y + p * v + q * u)}`).join('');
+}
+
+/**
+ * 一层带子按小块分（where(x, y) → 第几块）：每块里同一样物品的并成一组 .rn（属性同 sheet.js），升降点原样。回 (第几块) => 那块的 SVG
+ */
+function floorOf(m, fl, where, one) {
+  const tiles = new Map();
+  const tile = (x, y) => {
+    const k = where(x, y);
+    return tiles.get(k) ?? tiles.set(k, { items: new Map(), vias: '' }).get(k);
+  };
+  const of = (t, item) => t.items.get(item) ?? t.items.set(item, { line: '', ad: '', an: '' }).get(item);
+  for (const run of fl.runs) {
+    const pts = runPoints(run);
+    if (pts.length < 2) continue;
+    cutRun(pts, where, (p, d) => { of(tile(...p), run.itemId).line += d; });
+    for (let i = 3; i < pts.length - 1; i += 6) {
+      const [a, b, e] = [pts[i - 1], pts[i], pts[i + 1]];
+      if (b[0] - a[0] !== e[0] - b[0] || b[1] - a[1] !== e[1] - b[1]) continue;
+      const t = of(tile(b[0], b[1]), run.itemId);
+      t.ad += arrowOf(DAY, b, a, b);
+      t.an += arrowOf(NIGHT, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], a, b);
+    }
+  }
+  const seen = new Set();
+  for (const v of fl.vias) {
+    const key = `${v.x},${v.y},${v.itemId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tile(v.x, v.y).vias += one('floors', { z: fl.z, runs: [], vias: [v] });
+  }
+  const up = fl.z > 0 ? ' up' : '';
+  return (k) => {
+    const t = tiles.get(k);
+    if (!t) return '';
+    let s = '';
+    for (const [item, x] of t.items) {
+      s += `<g class="rn${up}" data-item="${item}" data-z="${fl.z}" style="--c:${lineVar(m.items, item)}">`
+        + `${x.line ? `<path class="u" d="${x.line}"/><path class="l" d="${x.line}"/>` : ''}${x.ad ? `<path class="ad" d="${x.ad}"/>` : ''}${x.an ? `<path class="an" d="${x.an}"/>` : ''}</g>`;
+    }
+    return s + t.vias;
+  };
+}
+
+/** 图纸模型（sheet.js 的 sheetModel）→ 从下到上一层层：每样东西在哪、怎么画（同 sheetSvg 的先后） */
+function layersOf(m) {
+  const blank = { machines: [], others: [], stations: [], floors: [], sorters: [], devices: [], power: [], ends: [], items: m.items, pick: m.pick };
+  const one = (k, x) => sheetSvg({ ...blank, [k]: [x] });
+  const at = (x, y, draw) => ({ x, y, draw });
+  const parts = (k, x, y) => m[k].map((o) => at(o[x], o[y], () => one(k, o)));
+  // 分拣器一段里先是臂，最后是落点的星（星在最上面一层）
+  const half = (so, star) => {
+    const s = one('sorters', so), cut = s.lastIndexOf('<g class="st">');
+    return star ? s.slice(cut) : s.slice(0, cut);
+  };
+  const used = new Set();
+  const bullets = m.ends.filter((e) => !used.has(e.cell.join()) && used.add(e.cell.join())).map((e) => at(e.cell[0], e.cell[1], () => bulletSvg(m, e)));
+  const ground = m.floors.find((f) => f.z === 0);
+  return { one, layers: [
+    { parts: [...parts('machines', 'cx', 'cy'), ...parts('others', 'cx', 'cy')], merge: true },
+    { parts: parts('stations', 'x', 'y') },
+    ...(ground ? [{ floor: ground }] : []),
+    { parts: m.sorters.map((so) => at((so.fx + so.ex) / 2, (so.fy + so.ey) / 2, () => half(so, false))), merge: true },
+    { parts: parts('devices', 'x', 'y'), merge: true },
+    ...m.floors.filter((f) => f.z > 0).map((floor) => ({ floor })),
+    { parts: parts('power', 'x', 'y'), merge: true },
+    { parts: m.sorters.map((so) => at(so.ex, so.ey, () => half(so, true))), merge: true },
+    { parts: bullets },
+  ] };
+}
+
+/**
+ * 图纸模型 → 大图：svg（放进 <svg class="nx-sheet"> 的，只有整张看那一档，细节那一档的架子空着，放上页面以后交给 mountSheet）、
+ * far（整张看那一档，放大镜用）、details（细节按小块现拼）
+ */
+export function bigSheet(m) {
+  const { one, layers } = layersOf(m);
+  const { x0, y0, w, h } = m.bounds;
+  const nx = Math.ceil(w / TILE) + 1, ny = Math.ceil(h / TILE) + 1;
+  const col = (x) => Math.floor((x - x0) / TILE), row = (y) => Math.floor((y - y0) / TILE);
+  const keyOf = (x, y) => Math.max(0, Math.min(ny - 1, row(y))) * nx + Math.max(0, Math.min(nx - 1, col(x)));
+  /** 一列东西按中心分进各小块 */
+  const spread = (list) => {
+    const tiles = new Map();
+    for (const p of list) {
+      const k = keyOf(p.x, p.y);
+      (tiles.get(k) ?? tiles.set(k, []).get(k)).push(p);
+    }
+    return (k) => tiles.get(k)?.map((p) => p.draw()).join('') ?? '';
+  };
+  const far = layers.map((l) => {
+    if (l.floor) return floorOf(m, l.floor, () => 0, one)(0);
+    const drawn = l.parts.map((p) => p.draw());
+    if (!l.merge) return drawn.join('');
+    const { shapes, raw, labels } = merge(drawn);
+    return shapes + raw + (labels ? `<g class="bs-labels">${labels}</g>` : '');
+  }).join('');
+  let near = null;
+  const details = {
+    /** 细节各层：(第几块) => 那块在这一层的 SVG（第一次放大才拼） */
+    layers: () => (near ??= layers.map((l) => (l.floor ? floorOf(m, l.floor, keyOf, one) : spread(l.parts)))),
+    /** 取景框（图上的坐标）里有哪些小块 */
+    tilesIn: ({ x, y, width, height }) => {
+      const out = [];
+      for (let r = Math.max(0, row(y - REACH)); r <= Math.min(ny - 1, row(y + height + REACH)); r++)
+        for (let c = Math.max(0, col(x - REACH)); c <= Math.min(nx - 1, col(x + width + REACH)); c++) out.push(r * nx + c);
+      return out;
+    },
+    count: nx * ny,
+  };
+  const svg = `<g class="bs-far">${far}</g><g class="bs-near" style="display:none"><g class="bs-layers"></g></g>`;
+  return { svg, far, details };
+}
+
+/**
+ * 接管放上页面的那张 svg（d 是 bigSheet 的返回）。交给 web/src/viewer.js 的 attach：
+ *   onView(取景框, 每格几像素)：每次挪动、缩放后调，换档、补小块、拿掉看不见的；
+ *   maxScale：放到最大时每格几像素；near：每格不到这么多像素时，看图工具把整张当一张图片挪（viewer.js 的 glide）。
+ * whole()：复制图片用，页面上那张临时只显示整张那一档（带字），回一个还原的函数
+ */
+export function mountSheet(svg, d) {
+  const far = svg.querySelector('.bs-far');
+  const near = svg.querySelector('.bs-near');
+  const holder = svg.querySelector('.bs-layers');
+  let layers = null; // 细节各层：{ draw, node }
+  let close = false;
+  let labels = true;
+  const on = new Map(); // 已经画着的小块 → 它在各层里的那几组
+  const clear = () => {
+    holder.replaceChildren();
+    layers = null;
+    on.clear();
+  };
+  const fill = (view) => {
+    layers ??= d.details.layers().map((draw) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      holder.append(node);
+      return { draw, node };
+    });
+    const want = new Set(d.details.tilesIn(view));
+    for (const [k, nodes] of on) {
+      if (want.has(k)) continue;
+      for (const n of nodes) n.remove();
+      on.delete(k);
+    }
+    for (const k of want) {
+      if (on.has(k)) continue;
+      const nodes = [];
+      for (const { draw, node } of layers) {
+        const html = draw(k);
+        if (!html) continue;
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.innerHTML = html;
+        node.append(g);
+        nodes.push(g);
+      }
+      on.set(k, nodes);
+    }
+  };
+  return {
+    maxScale: MAX_CELL,
+    near: NEAR,
+    onView(view, scale) {
+      const legible = scale >= LABEL;
+      if (legible !== labels) far.classList.toggle('bs-tiny', !(labels = legible));
+      const now = scale >= NEAR;
+      if (now) fill(view);
+      if (now === close) return;
+      close = now;
+      far.style.display = now ? 'none' : '';
+      near.style.display = now ? '' : 'none';
+      if (!now) clear();
+    },
+    whole() {
+      const was = [far.style.display, near.style.display, labels];
+      far.style.display = '';
+      near.style.display = 'none';
+      far.classList.toggle('bs-tiny', false);
+      return () => {
+        far.style.display = was[0];
+        near.style.display = was[1];
+        far.classList.toggle('bs-tiny', !was[2]);
+      };
+    },
+  };
+}

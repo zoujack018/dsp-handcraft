@@ -164,3 +164,65 @@ fn insert_keeps_order_and_room() {
         "两种都要试到：{put} {refused}"
     );
 }
+
+/// 放不下时说「最早几帧以后、前面还得先拿走几个」：没人拿、没人放的话，这么多帧以内真的一直放不下；
+/// 出口隔一阵拿走一个的话，没拿够以前也放不下
+#[test]
+fn opening_time_is_never_too_long() {
+    let mut met = 0;
+    for seed in 0..6000u64 {
+        let mut r = Rng(seed * 31 + 9);
+        let len = 21 * (3 + r.below(30));
+        let mut b = Belt::new(len, [1, 2, 5][(seed % 3) as usize]);
+        let load = 1 + r.below(6);
+        for _ in 0..r.below(500) {
+            b.advance();
+            if r.below(load) == 0 {
+                b.feed(1 + r.below(2) as u32, 1 + r.below(4));
+            }
+            if r.below(9) == 0 {
+                let p = r.below(len);
+                b.insert(p, 1, 1 + r.below(4), 0);
+            }
+            if r.below(12) == 0 && b.front().is_some() {
+                b.pop_front();
+            }
+        }
+        let at = r.below(len);
+        let piled = r.below(2) == 0;
+        let fits = |b: &Belt| {
+            let mut b = b.clone();
+            if piled {
+                let (mut n, mut inc) = (3, 0);
+                b.insert_piled(at, 1, 4, &mut n, &mut inc);
+                n < 3
+            } else {
+                b.insert(at, 1, 1, 0)
+            }
+        };
+        if at < 4 || at + 5 >= len || fits(&b) {
+            continue;
+        }
+        let (wait, owed) = b.opening(at, piled.then_some((1, 4)));
+        let (gone, mut left) = (r.below(3), owed);
+        met += 1;
+        for k in 1..400 {
+            b.advance();
+            if if owed > 0 { left > 0 } else { k < wait } {
+                assert!(
+                    !fits(&b),
+                    "种子 {seed}：放在 {at}，说要 {wait} 帧、先走 {owed} 个，第 {k} 帧就放得下了"
+                );
+            }
+            if gone > 0 && r.below(gone * 4) == 0 && b.front().is_some() {
+                let near = b.count() > 1 && b.pos(1) >= at;
+                b.pop_front();
+                if !near {
+                    break;
+                }
+                left -= 1;
+            }
+        }
+    }
+    assert!(met > 1500, "真遇到放不下的只有 {met}");
+}

@@ -18,7 +18,7 @@ cp target/wasm32-unknown-unknown/release/dsp_engine.wasm dsp-engine.wasm
 
 出来约 2.7 MB。初始内存 128 MB、栈 4 MB 由 `crates/wasm/build.rs` 写进链接参数。`Cargo.lock` 跟着仓库走，同样的工具链编出来同样的依赖。
 放到网站根目录（和生成器页面同一层），旁边放 [`dsp-engine.LICENSE.txt`](dsp-engine.LICENSE.txt)；生成器左栏「Rust 加速」开着（默认）就取它。
-开发仓库里 `npm run build:wasm` 做的是同一件事、抄到 `rust/pkg/`，`npm run build:web` 再连许可说明一起抄进 `web/dist/`。
+开发仓库里 `npm run build:wasm` 编完再改一遍二进制（`tools/rust/wasm-post.mjs`：短的抄内存、填内存不跳出 wasm，快一点，结果一样）、抄到 `rust/pkg/`，`npm run build:web` 再连许可说明一起抄进 `web/dist/`。
 
 ## 测试
 
@@ -43,6 +43,8 @@ cargo clippy --release --workspace --all-targets
 - `crates/flow`：出图后试跑产量：一帧一帧跑一张蓝图的带子、分拣器、工厂、喷涂机、集装机，量成品一分钟出多少。只有 Rust 这一份，没有 JS 退路；
   网络由 `src/emit/flow-net.js` 从蓝图读，怎么跑、够不够由 `src/plan/flow-check.js` 定。`tests/belt.rs` 拿逐个往前挪的朴素写法对，
   整张图拿用户进游戏看过监测器的七张对（`test/flow-check.test.js`）。规则照游戏的行为自己写，不抄反编译代码（规矩 8）。
+- `crates/fold`：叠带里最费的几个循环：走线、一条通道怎么排、给配电站开洞。JS 那份（`src/plan/fold/`）是退路和参照，改一边另一边要跟着改；
+  对拍是 `test/fold-rust.test.js` 和 `tools/fold/`。
 - `crates/wasm`：给网页和 Node 的 wasm 入口（下面「wasm 入口」）。
 - JS 那头的导出脚本在 `tools/rust/`：`cjson.mjs` 标准 JSON（格式见 `crates/golden/FORMAT.md`），`dump-route.mjs` 导 route() 的整份结果，`dump-data.mjs` 导游戏数据，`capture-lib.mjs` 按函数边界抓真实调用（拷一份 src、在副本里给函数包一层，记调用前后的参数、返回值和回调的先后；`loadRouteCases()` 读 route() 那份的排法，抓到的调用和 route() 标准答案同一批输入）。
 
@@ -120,6 +122,8 @@ cd rust && cargo test --release --workspace
 2026/12/22（ABI 10）后处理认 ctx.sprayPlan：接站的增产剂带先定串法再铺（`finish/coaters/plan.rs`），数字是最多铺几回，没有或 0 照旧就近接。也只有 Rust 做，对拍去掉。
 2026/12/22（ABI 11）后处理认 ctx.sprayCap：一条增产剂带每分钟最多运几个，定串法、就近接、顺路接都不超，超了另开一条；站口不够、分开就喷不全的照旧接，代价多算两成面积。和 sprayPlan 一起给，没有就不管。
 2026/12/23（ABI 13）后处理认 ctx.attachTries：不到 2300 格的图接站另换几种先后各做一遍，留最终代价最小的能用的，带子贴着喷涂机头顶过的排在后面（`finish/mod.rs` 的 `finish_one`）。也只有 Rust 做，对拍去掉。
+2026/12/24（ABI 16）没有新选项：后处理找路换了算法，一样省的路可能和以前不是同一条。
+2026/12/24（ABI 18，17 是分支 climb-more 在用）没有新选项：放集装机时让开工厂、物流站和别的集装机的建造盒（game-rules 第 98 条），JS 那份一样改了。
 重走自己记的用时（`layout.reroute` 的 mapMs 这些）Rust 都写 0，布局里键的先后和 JS 不一样，别的逐位一样。
 跨线 15 题（12 线程，同机交替跑）图全部一样，合计 146.8 → 119.4 秒，每题都快，中位快 24%。
 新旧桥和 wasm 必须一起更新。跨线对照测试在 `test/rust-engine.test.js`，完整网页测速工具在 `tools/rust/web-cross.mjs`。

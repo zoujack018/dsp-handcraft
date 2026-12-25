@@ -1,0 +1,7 @@
+# 叠带里最费的几个紧凑循环：走线（route）、一条通道怎么排（seat）。别的步骤还在 src/plan/fold/ 的 JS 里
+[package]
+name = "fold"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true

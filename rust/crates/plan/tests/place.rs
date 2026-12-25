@@ -385,6 +385,7 @@ fn worker_line(name: &str) -> (Count, Bad) {
                 now_ms: None,
                 trace: Some(&mut rec),
                 snap: None,
+                by_name: true, // 逐步比 route() 调了几次、在哪儿收场：照 JS 按带块号的键查备忘
             };
             run_task(&mut cache, &graph, task, &mut ctl)
         };
@@ -769,8 +770,7 @@ fn clock_cuts_rounds() {
     let mut cache = SearchCache::new();
     let mut ctl = Ctl {
         now_ms: Some(&now),
-        trace: None,
-        snap: None,
+        ..Ctl::default()
     };
     let out = search_rounds(&mut cache, &graph, &o, &[0], &mut ctl).expect("跑得完");
     let w = out[0].work_stats.as_ref().expect("开着工作量的账");
@@ -821,8 +821,7 @@ fn clock_cuts_polish() {
     let mut cache = SearchCache::new();
     let mut ctl = Ctl {
         now_ms: Some(&now),
-        trace: None,
-        snap: None,
+        ..Ctl::default()
     };
     let out = search_rounds(&mut cache, &graph, &o, &[0], &mut ctl).expect("跑得完");
     let w = out[0].work_stats.as_ref().expect("开着工作量的账");

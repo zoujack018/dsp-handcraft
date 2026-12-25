@@ -1,7 +1,7 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
 import { fromStr, reread } from '../vendor/codec/parser.js';
-import { BELT_SPEED, SPRAY_LEVELS, crossBands, LAT_ZONE_KEYS, RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg, ROW_PAD_M } from '../gamedata.js';
+import { BELT_SPEED, SPRAY_LEVELS, crossBands, LAT_ZONE_KEYS, RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, slotDepth, armSkew, slotSlip, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg, ROW_PAD_M } from '../gamedata.js';
 import { checkMonitors } from './monitor.js';
 import { latitudeClashes, placedClashes, buildBoxClashes, solidOf, solidsMeet, ballMeets, beltsNear } from './latitude.js';
 import { yawOf, turnYaw, colliderBox, boxesOverlap, inBox, BOX_EPS as EPS } from '../rules/geometry.js';
@@ -20,6 +20,8 @@ for (const [id, ms] of Object.entries(EXTRA_MODELS)) MODELS.set(Number(id), new 
 
 const isBelt = (id) => id >= 2001 && id <= 2003;
 const isSorter = (id) => id >= 2011 && id <= 2014;
+/** 几种检查都收蓝图码，也收已经解开的蓝图对象（一张图要过几种检查的，解一次几处共用；这里只读，不改它） */
+const opened = (str) => (typeof str === 'string' ? fromStr(str.trim()) : str);
 const SPLITTER = 2020; // 分流器（不用电）
 const PILER = 2040; // 自动集装机：带子 → 1 号口，0 号口 → 带子，进出两节挤在同一格里（各偏 0.2 格）
 const COATER = 2313; // 喷涂机：骑在第 z 层的带子上，背后那格上方第 z + 1 层有增产剂带横穿；同一格可以上下叠（z 差 2），不能悬空（实测，game-rules 第 28 条）
@@ -221,35 +223,37 @@ export function portRays(str) {
 }
 
 /**
- * 分拣器两头的高差不为 0 时有多斜（游戏代码 + 实测，docs/game-rules.md 第 38 条）：
- * 贴图时工厂、箱子那头吸到槽位上（槽位离中心的距离按米固定），带子那头留在蓝图写的格子上，槽位高差带来的那点偏移带子那头跟着挪，
- * 所以高差就是蓝图里两头写的 z 之差；游戏查连线和两头朝向的夹角，取高的那头（多出星球曲率那一点）。
- * 工厂那头：熔炉、制造台写在工厂边上（规划器的写法，离中心 1 格）时换成槽位真实的深度 SLOT_DEPTH，别的（口位是照游戏写的蓝图量的）
- * 按写的位置。东西向的格子离赤道越远越窄，槽位的米数不变，东西向的分拣器就更短更斜；整张转 90° 贴时南北向的也一样，
- * 所以 narrow 一律按最窄的格（NARROW_EW）算。
- * 返回 { dz 高差（层）, equator 赤道上的度数, narrow 最窄的格上的度数 }；两头一样高、两头都是带子或者认不出工厂那头时返回 null
+ * 分拣器有多歪（游戏代码 + 实测，docs/game-rules.md 第 38 条）：游戏查连线和两头朝向的夹角。
+ * 高差：贴图时工厂、箱子那头吸到槽位上（槽位离中心的距离按米固定），带子那头留在蓝图写的格子上，高差就是蓝图里两头写的 z 之差。
+ * 横里：带子写的朝向和分拣器大致垂直时，带子那头跟着槽位一起横移，不歪；拐弯、到头那格的带子朝向常和分拣器一顺，不跟，就差出 slotSlip 那么多
+ * （用户 2026/12/24 实测：跨线大图线北两根红，算出来正好是那两根，25.1°、24.1°）。
+ * 工厂那头：熔炉、制造台写在工厂边上（规划器的写法，离中心 1 格）时，化工厂上边写 2 格的，换成槽位真实的深度（slotDepth），别的按写的位置。
+ * 东西向的格子各纬度不一样宽，槽位的米数不变：东西向的分拣器格子越窄越短越斜；南北向的格子越宽横里错得越多。
+ * [lo, hi] 是东西向最窄、最宽的格宽。返回 { dz 高差（层）, equator 赤道上的度数, narrow 东西向取最窄的格时的度数（整张可能转 90° 贴，南北向的也按最窄算）,
+ * worst 照现在的朝向贴、格宽在 lo～hi 里最大的度数 }；两头都是带子、认不出工厂那头、又平又不歪的返回 null
  */
-function sorterTilt(s, B, ew = NARROW_EW) {
+function sorterTilt(s, B, lo = NARROW_EW, hi = 1) {
   const [p0, p1] = s.localOffset;
-  const dz = p1.z - p0.z;
-  if (Math.abs(dz) < 0.01) return null;
   const a = B[s.inputObjIdx];
   const b = B[s.outputObjIdx];
   const fa = a && !isBelt(a.itemId);
   const fb = b && !isBelt(b.itemId);
   if (fa === fb) return null;
-  const f = fa ? a : b;
-  const pf = fa ? p0 : p1;
-  const pb = fa ? p1 : p0;
+  const [f, belt] = fa ? [a, b] : [b, a];
+  if (!f || !belt) return null;
+  const dz = p1.z - p0.z;
+  const [pf, pb] = fa ? [p0, p1] : [p1, p0];
   const c = f.localOffset[0];
   // 沿分拣器那条轴：工厂中心到带子那头、到工厂那头各多少格
-  const ax = Math.abs(pb.x - pf.x) >= Math.abs(pb.y - pf.y) ? 'x' : 'y';
+  const [ax, cross] = Math.abs(pb.x - pf.x) >= Math.abs(pb.y - pf.y) ? ['x', 'y'] : ['y', 'x'];
+  const yaw = ((belt.yaw?.[0] ?? 0) * Math.PI) / 180;
+  const follows = Math.abs(ax === 'x' ? Math.sin(yaw) : Math.cos(yaw)) < 0.5;
+  if (follows && Math.abs(dz) < 0.01) return null;
   const reach = Math.abs(pb[ax] - c[ax]);
-  let depth = Math.abs(pf[ax] - c[ax]);
-  if (SLOT_DEPTH[f.itemId] != null && Math.abs(depth - 1) < 0.02) depth = SLOT_DEPTH[f.itemId];
-  const R = 200.4; // 带子、分拣器所在的球面半径（星球 200 + 0.2 + 一点）
-  const deg = (h) => (h > 0.05 ? (Math.atan((Math.abs(dz) * LEVEL_M + (h * h) / (2 * R)) / h) * 180) / Math.PI : 90);
-  return { dz, equator: deg((reach - depth) * CELL_M), narrow: deg(reach * CELL_M * ew - depth * CELL_M) };
+  const depth = slotDepth(f.itemId, Math.abs(pf[ax] - c[ax]));
+  // along、side：顺着、横着分拣器的格宽各是赤道的几倍
+  const deg = (along, side) => armSkew((reach * along - depth) * CELL_M, Math.abs(dz) * LEVEL_M, follows ? null : slotSlip(pf[cross] - c[cross], side));
+  return { dz, equator: deg(1, 1), narrow: deg(lo, 1), worst: ax === 'x' ? deg(lo, 1) : Math.max(deg(1, lo), deg(1, hi)) };
 }
 
 /**
@@ -294,7 +298,7 @@ function sorterSpan(s, B, ew = NARROW_EW, slotAt = () => null) {
  * 规划器按这里的错误选轮，网页也用这个结果。跨线供需只在命令行的 checkTwoAreas 里查。
  */
 export function checkAreas(str, zones, opt = {}) {
-  const bp = fromStr(str.trim());
+  const bp = opened(str);
   if (bp.areas.length < 2) return checkBlueprint(str, { ...opt, zone: zones?.[0] });
   const errors = [];
   const warnings = [];
@@ -340,7 +344,7 @@ export function checkAreas(str, zones, opt = {}) {
  * 返回 [{ items 放上带的物品（出料分拣器的过滤）, from 头所在的区, to 尾所在的区, crossings 过了几次线, belts 节数, ok, why }]
  */
 export function crossChains(str) {
-  const B = fromStr(str.trim()).buildings;
+  const B = opened(str).buildings;
   const area = (b) => b.areaIndex ?? 0;
   const belt = (i) => i >= 0 && isBelt(B[i]?.itemId);
   const fan = (i) => i >= 0 && B[i]?.itemId === SPLITTER;
@@ -803,7 +807,7 @@ const POWER_NODE_M = 3.5;
  * 返回 { ok, problems: [{ kind, why, a, b（建筑编号，a 在第 0 区）, items: [两座的物品编号], at: [[x, y], [x, y]]（各自区里的位置）, m?（离得几米）, need?（要几米）}], counts: { kind: 几条 } }
  */
 export function crossSeam(str, line = null) {
-  return seamCheck(fromStr(str.trim()), line);
+  return seamCheck(opened(str), line);
 }
 
 /** 解出来的坐标、朝向：蓝图串里存单精度，解的时候留四位小数（vendor/codec/parser.js） */
@@ -921,7 +925,7 @@ function seamCheck(bp, line, first = false) {
  * 返回 { uncovered: [{ index, itemId, area, x, y, m 离最近那座几米, cover 那座的覆盖半径（m）, node 那座的编号 }], nets 设施连成几张网, nodes 几座, consumers 几台 }
  */
 export function crossPower(str, line = null) {
-  const bp = fromStr(str.trim());
+  const bp = opened(str);
   const B = bp.buildings;
   const { at } = crossGeo(bp, line, 'crossPower');
   const dist = dist3;
@@ -1012,7 +1016,7 @@ function warperFlow(B, stations, belts, opt, err, warnings) {
  * 没做到的报错（shortPorts）。生成器出普通物流的图时开；接站、无带、别人的蓝图不开（口本来就不在图边，或者不是这样排的）
  */
 export function checkBlueprint(str, opt = {}, powerErrors) {
-  const bp = typeof str === 'string' ? fromStr(str.trim()) : str;
+  const bp = opened(str);
   const B = bp.buildings;
   const errors = [];
   const warnings = [];
@@ -1125,6 +1129,10 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
   for (const { a, b: c } of placed ? [] : buildBoxClashes(factories)) {
     if (isLab(a.itemId) && isLab(c.itemId) && Math.abs(P(a).z - P(c).z) >= LAB_H) continue;
     if (!boxesOverlap(boxByFactory.get(a), boxByFactory.get(c))) err(`工厂 ${a.index} 与 ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
+  }
+  //     自动集装机碰工厂、物流站、另一台集装机的（用户 2026/12/24 实测，game-rules 第 98 条），喷涂机、供电设施也照建造盒算；碰分流器的在 3a' 报
+  for (const { a, b: c } of placed || !pilers.length ? [] : buildBoxClashes(B)) {
+    if ((a.itemId === PILER || c.itemId === PILER) && a.itemId !== SPLITTER && c.itemId !== SPLITTER) err(`${name(a.itemId)} ${a.index} 与${name(c.itemId)} ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
   }
   // 2a. 研究站的叠法：上面一台正好在下面一台头顶（同一格、高 3），配方相同；悬空的研究站游戏里放不上去
   for (const f of factories) {
@@ -1274,6 +1282,29 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
     for (const b of outs) if (Math.hypot(sp.localOffset[0].x - b.localOffset[0].x, sp.localOffset[0].y - b.localOffset[0].y) > 0.25) err(`传送带 ${b.index} 从四向分流器 ${sp.index} 出来但不在它那一格`);
     const slots = [...ins.map((b) => b.outputToSlot), ...outs.map((b) => b.inputFromSlot)];
     if (slots.some((k) => !(k >= 0 && k <= 3)) || new Set(slots).size !== slots.length) err(`四向分流器 ${sp.index} 的口号不对（${slots.join('、')}）`);
+  }
+  // 3a'. 四向分流器的碰撞（game-rules 第 66 条，按赤道算；离开赤道才撞的在纬度检查里报）：带子的碰撞球碰到分流器的十字就撞，
+  //      接着分流器的带子往前往后 3 节以内的放过（beltsNear）；别的建筑的建造盒和十字交叠也撞
+  const fans = B.filter((b) => b.itemId === SPLITTER);
+  if (fans.length) {
+    const near = beltsNear(B, belts);
+    for (const sp of fans) {
+      const s = solidOf(sp);
+      const o = sp.localOffset[0];
+      for (const b of belts) {
+        const q = b.localOffset[0];
+        const [dx, dy] = [q.x - o.x, q.y - o.y];
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2 || near.get(sp.index)?.has(b.index)) continue;
+        if (ballMeets(s, dx, dy, q.z)) err(`传送带 ${b.index} 和四向分流器 ${sp.index} 撞了`);
+      }
+      for (const t of B) {
+        if (t === sp || isBelt(t.itemId)) continue;
+        const u = solidOf(t);
+        const q = t.localOffset[0];
+        const [dx, dy] = [q.x - o.x, q.y - o.y];
+        if (u && Math.abs(dx) < 8 && Math.abs(dy) < 8 && solidsMeet(s, u, dx, dy)) err(`${name(t.itemId)} ${t.index} 和四向分流器 ${sp.index} 撞了`);
+      }
+    }
   }
   // 3b. 物流站：不和工厂、别的站碰撞；高架带不从站上方过；地面带只能是站口那几节（中心 ±2 的站口格和外圈 ±3）
   // 站身按半宽 3.4 判（制造台本体紧贴站身实测能放，gamedata.js 的 STATION_HALF）；站身外那 1 格碰撞圈只挡卫星配电站（第 6 节），工厂可以贴着站身
@@ -1445,11 +1476,13 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
         else if (Math.abs(P(o).x + off[0] - p.x) > 0.01 || Math.abs(P(o).y + off[1] - p.y) > 0.01) err(`分拣器 ${s.index} ${which}槽位 ${slot} 与位置不符`);
       } else err(`分拣器 ${s.index} ${which}连到了不支持的建筑`);
     }
-    // 斜度：两头高差不为 0 时（带子那头写在高处），连线和两头朝向的夹角不能超过 24°（游戏报「太斜」）。见 sorterTilt
-    const tilt = sorterTilt(s, B, zone?.ew);
+    // 斜度：连线和两头朝向的夹角不能超过 24°（游戏报「偏角太大」）。见 sorterTilt。按纬度区查时按那区的格宽（行的位置定了就按那一行），超了报错；不给区时赤道上超了报错，别处会超的提醒
+    const wide = placed && (Math.cos(((placed.lo + (p0.y + p1.y) / 2) * 2 * Math.PI) / 1000) * 1000) / placed.cells;
+    const tilt = sorterTilt(s, B, wide ?? (zone ? zoneEw : undefined), wide ?? powerEw);
     if (tilt) {
-      if (tilt.equator > SORTER_MAX_TILT) err(`分拣器 ${s.index} 太斜：两头高差 ${+tilt.dz.toFixed(3)} 层、${tilt.equator.toFixed(1)}° > ${SORTER_MAX_TILT}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）`);
-      else if (tilt.narrow > SORTER_MAX_TILT) steepSorters.push(s.index);
+      const deg = zone ? tilt.worst : tilt.equator;
+      if (deg > SORTER_MAX_TILT) err(`分拣器 ${s.index} 太斜：两头高差 ${+tilt.dz.toFixed(3)} 层、${deg.toFixed(1)}° > ${SORTER_MAX_TILT}°（游戏报「偏角太大」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）`);
+      else if (!zone && tilt.narrow > SORTER_MAX_TILT) steepSorters.push(s.index);
     }
     // 太近：两头跨的格数按当地格宽算，东西向的短分拣器离赤道越远越短（sorterSpan，游戏代码，game-rules 第 64 条）。赤道上就不够的报错；
     // 按纬度区查时那区最窄的格上不够的也报错（贴图全有或全无，一根整张贴不下），不给区时只提醒
@@ -1767,6 +1800,7 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
       for (let y = Math.round(Math.min(p0.y, p1.y)); y <= Math.round(Math.max(p0.y, p1.y)); y++) for (let x = Math.round(Math.min(p0.x, p1.x)); x <= Math.round(Math.max(p0.x, p1.x)); x++) taken.add(`${x},${y}`);
     }
     for (const d of [...pilers, ...coaters]) taken.add(`${P(d).x},${P(d).y}`);
+    const labTops = new Set(factories.filter((u) => isLab(u.itemId) && P(u).z > 0).map((u) => `${P(u).x},${P(u).y}`)); // 头顶还有研究站的
     const warnNear = new Set(); // 配电站东西向离物流站太近的（每座配电站、每座站只记一次）
     for (const n of nodes) {
       const s = SPEC.get(n.itemId);
@@ -1800,7 +1834,7 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
       // 卫星配电站 3×3 和工厂碰撞体之间要再隔开的距离（实测，gamedata.js 的 substationPad 的 margin）。间隔按工厂自己的朝向，转了方向的蓝图跟着转
       if (n.itemId === 2212) for (const f of factories) {
         if (P(f).z > 0) continue; // 叠起来的研究站只看最底下那台
-        const stacked = isLab(f.itemId) && factories.some((u) => u !== f && isLab(u.itemId) && P(u).x === P(f).x && P(u).y === P(f).y && P(u).z > 0);
+        const stacked = isLab(f.itemId) && labTops.has(`${P(f).x},${P(f).y}`);
         const m = substationPad({ kind: BODY[f.itemId].kind, levels: stacked ? 2 : 1 }).margin;
         if (!m) continue;
         const r = padByYaw(boxByFactory.get(f), yawOf(f), m); // 间隔按工厂自己的朝向转（rules/power.js）

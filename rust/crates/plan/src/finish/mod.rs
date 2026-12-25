@@ -443,6 +443,7 @@ fn finish_once(graph: &Graph, cand: &Layout, ctx: &FinishCtx, shuffle: u64) -> F
             line_cap: ctx.spray_cap,
             tidy: ctx.spray_tidy,
             pins: &[],
+            fan: ctx.spray_fan,
             names: &ctx.names,
         };
         let pins = match ctx.spray_tidy.lone > 0.0 {

@@ -27,6 +27,15 @@
 .nx-frame .f-num { font: 700 var(--fs-stat) var(--font-num); fill: var(--ink); }
 .nx-frame .f-num tspan { font-size: var(--fs-body); }
 .nx-frame .f-coord { font: 400 var(--fs-label) var(--font-num); fill: var(--ink2); }
+/* 生成器那圈照旧版（canvas.js 的 oldFrame）：线宽、字号跟着缩放，写在元素上，这里只管颜色。白天按白纸取深浅（字最深、刻度数次之、线最淡），夜里就是旧版深色那几个灰 */
+.nx-frame.old .o-frame, .nx-frame.old .o-line { fill: none; stroke: var(--ink3); }
+.nx-frame.old text { font-family: var(--font-num); font-weight: 400; }
+.nx-frame.old .o-dim { fill: var(--ink); }
+.nx-frame.old .o-axis { fill: var(--ink2); }
+[data-theme='dark'] .nx-frame.old .o-frame { stroke: #939393; }
+[data-theme='dark'] .nx-frame.old .o-line { stroke: #9a9a9a; }
+[data-theme='dark'] .nx-frame.old .o-dim { fill: #d2d2d2; }
+[data-theme='dark'] .nx-frame.old .o-axis { fill: #acacac; }
 .vw-back { fill: var(--paper); fill-opacity: .6; }
 
 /* 提示：画布底下居中，基线离底 26 */
@@ -50,6 +59,7 @@
   content: ''; position: absolute; inset: auto 0 -7px; height: 2px; background: var(--mark);
 }
 .nx-cextra + .nx-cextra { margin-left: 22px; }
+html:not(:lang(zh)) .nx-cru { margin-left: .25em; } /* 外语数和单位之间空一格 */
 .nx-cnote { margin-left: auto; font-size: var(--fs-label); color: var(--ink2); }
 .nx-zoom { margin-left: auto; display: flex; align-items: flex-end; color: var(--ink2); }
 .nx-zoom > button:first-child { margin-right: 17px; }

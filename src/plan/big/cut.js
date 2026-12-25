@@ -1,0 +1,146 @@
+// 大图第一步：把一条上千台的线切成块，每块再分成几份一样的，一份不超过 max 台。
+//
+// 和分模块（plan/modules.js 的 splitLine）不同的一处：每块自带熔炉。只吃矿的熔炉产物（铁块、铜块、石墨……）不单独成块，
+// 谁用谁自己炼，块和块之间只运做好的零件。切的时候先把这些锭当外面送来的，切完再让每块自己做。
+// 自带熔炉以后一块会变大，事先不知道该按多紧的上限去切，所以几档上限都切一遍，挑份数最少的。
+import { calculateLine } from '../calculate.js';
+import { splitLine } from '../modules.js';
+import { factory, item } from '../../gamedata.js';
+
+/** 每块经物流站进出最多几种物品（一座站 5 种，14 种以内 3 座） */
+const MAX_EXT = 14;
+/** 自带熔炉以后会多出几种矿，物品上限放宽这么多才算超 */
+const ITEMS_SLACK = 2;
+/** 试哪几档：物品上限减几种、台数上限打几折 */
+const ITEMS_STEPS = [0, 3, 6];
+const MACHINE_STEPS = [1, 0.75, 0.5];
+const MIN_ITEMS = 4;
+
+/** 一共几台（研究站按叠数算，一叠算一台） */
+const machinesOf = (calc) => calc.units.reduce((n, u) => n + u.count, 0);
+
+/** 每种物品的流量合计 { 物品号: 每分钟 } */
+function sumByItem(flows) {
+  const sum = new Map();
+  for (const f of flows) sum.set(f.itemId, (sum.get(f.itemId) ?? 0) + f.rate);
+  return sum;
+}
+
+/** 最大的那种外来料每分钟多少 */
+const topInflow = (calc) => Math.max(0, ...sumByItem(calc.flows.filter((f) => f.from === 'RAW')).values());
+
+/** 只吃外来料的熔炉产物：每块自己炼的就是这些。目标自己不算，它要照样做出来送走 */
+function ownSmelts(calc) {
+  const wanted = new Set(calc.targets.map((t) => t.itemId));
+  const fromOutside = (u) => calc.flows.filter((f) => f.to === u.id).every((f) => f.from === 'RAW');
+  return calc.units.filter((u) => factory(u.factoryId).kind === 'smelter' && fromOutside(u) && !wanted.has(u.itemId)).map((u) => u.itemId);
+}
+
+/** 按一档上限切一遍，回每块 { name, raw, targets, calc, machines, items, ext }，都是没分份之前的 */
+function splitOnce(settings, targets, raw, smelts, limits) {
+  // 切的时候不带余量，不然每块的目标先乘一遍、算这一块时又乘一遍
+  const modules = splitLine({ ...settings, spare: 1, targets, raw: [...raw, ...smelts] }, { force: true, maxExt: MAX_EXT, ...limits });
+  return modules.map((m) => {
+    // 锭从外来料里拿掉，这一块就会自己炼
+    const own = {
+      name: m.name,
+      raw: m.input.raw.filter((id) => !smelts.includes(id)),
+      targets: m.targets.map((t) => ({ target: t.itemId, rate: t.rate })),
+    };
+    const calc = calculateLine({ ...settings, targets: own.targets, raw: own.raw });
+    const outside = calc.flows.filter((f) => f.from === 'RAW' || f.to === 'OUT');
+    return { ...own, calc, machines: machinesOf(calc), items: sumByItem(calc.flows).size, ext: sumByItem(outside).size };
+  });
+}
+
+/** 分成 n 份，一份要做多少：四位小数；不到 1 的多留几位，不然取整就差出百分之几。误差都不超过万分之一 */
+function shareOf(rate, n) {
+  const x = rate / n;
+  return x >= 1 ? Number(x.toFixed(4)) : Number(x.toPrecision(5));
+}
+
+/** 这一块分几份。n0 按台数和外来料算；分开以后每道配方各自凑整，一份可能又多出几台，超了就再多分一份 */
+function copiesOf(m, settings, { max, inflow }) {
+  const n0 = Math.max(1, Math.ceil(m.machines / max), Math.ceil(topInflow(m.calc) / inflow));
+  for (let n = n0; ; n++) {
+    const targets = m.targets.map((t) => ({ target: t.target, rate: shareOf(t.rate, n) }));
+    const machines = machinesOf(calculateLine({ ...settings, targets, raw: m.raw }));
+    // 每道配方都只剩一台了，再分也少不下去。写成「不大于」：产量填得不对、台数算不出来时也停得下来
+    if (!(machines > max) || machines <= m.calc.units.length) return { n, n0, targets, machines };
+  }
+}
+
+/** 块和块之间要运的货：有的块要从外面进、有的块又往外送的那几种，全图合计每分钟要多少、出多少。喷涂用掉的增产剂也算（图里有配方要它时：用低一级的喷着做高一级的） */
+function tradeOf(modules) {
+  const flows = modules.flatMap((m) => m.calc.flows);
+  const need = sumByItem(flows.filter((f) => f.from === 'RAW'));
+  const supply = sumByItem(flows.filter((f) => f.to === 'OUT'));
+  for (const { calc: { spray } } of modules) if (spray && need.has(spray.item)) need.set(spray.item, need.get(spray.item) + spray.rate);
+  return [...need].filter(([id]) => supply.has(id)).map(([id, rate]) => ({ item: id, need: rate, supply: supply.get(id) }));
+}
+
+/**
+ * 切一条线。input 是后台 lineInput 的那一份（calculate 的参数，外部供应、自选配方、逐道喷法、珍奇都已经定好），原样照用。
+ * max 一份最多几台，items 一块最多几种物品，inflow 一份的一种外来料每分钟最多几件（带子、站叠层低时调用方给小的）。
+ * 返回：
+ *   blocks [{ id, name, n 几份, n0 只按台数和外来料算的份数, targets [{ target 物品号, rate 一份每分钟 }], raw 外来料的物品号,
+ *     machines 一份几台（研究站按叠算）, calc 这一块没分份的计算结果 }]
+ *   between [{ item, need, supply }] 块和块之间要运的货，全图合计每分钟
+ *   over 几块的物品种数或进出种数超了上限（照样给出来，排不排得成看后面）
+ * 一道配方自己就超过 max 台，或者外来料太多，靠多分几份解决，不算 over。
+ *
+ * 多留的余量（input.spare）不进 targets：每块的计算结果照多的算，targets 写要的数，排每块时照样带上 spare，不会乘两遍。
+ */
+export function cutLine(input, { max = 250, items = 10, inflow = 10000 } = {}) {
+  const { target, rate, targets: asked, raw: outside = [], ...settings } = input;
+  const targets = (asked?.length ? asked : [{ target, rate }]).map((t) => ({ target: item(t.target).id, rate: Number(t.rate) }));
+  const raw = [...new Set(outside.map((x) => item(x).id))];
+  const smelts = ownSmelts(calculateLine({ ...settings, targets, raw }));
+
+  let best = null;
+  for (const less of ITEMS_STEPS) {
+    if (less && items - less < MIN_ITEMS) continue;
+    for (const part of MACHINE_STEPS) {
+      const modules = splitOnce(settings, targets, raw, smelts, { maxItems: items - less, maxMachines: max * part });
+      const over = modules.filter((m) => m.items > items + ITEMS_SLACK || m.ext > MAX_EXT).length;
+      // 先看超没超限，再看份数。一样的留先试的（上限宽的）
+      const score = over * 1e6 + modules.reduce((n, m) => n + Math.ceil(m.machines / max), 0);
+      if (!best || score < best.score) best = { score, over, modules };
+    }
+  }
+
+  const blocks = best.modules.map((m, id) => {
+    const { n, n0, targets: one, machines } = copiesOf(m, settings, { max, inflow });
+    return { id, name: m.name, n, n0, targets: one, raw: m.raw, machines, calc: m.calc };
+  });
+  return { blocks, between: tradeOf(best.modules), over: best.over };
+}
+
+/** 一块怎么排都排不出来时，对半切小：份数翻倍，一份的量和台数减半（台数是折的，每道配方各自凑整会多出一点） */
+export function halve(block) {
+  const { n, machines, targets, area } = block;
+  return { ...block, n: n * 2, machines: machines / 2, targets: targets.map((t) => ({ ...t, rate: t.rate / 2 })), ...(area ? { area: area / 2 } : null) };
+}
+
+/**
+ * 整张图里做得比用得多、会一直堆的货，每分钟多出多少：[{ item, rate }]，多的在前。没有就是空的。
+ * 多半是副产的氢；目标是氢时是精炼油。站里堆满以后，出它的那几台会停，连主产物一起停，所以要告诉玩家运走。
+ * targets、spare 是 cutLine 收的那份：成品本来就要运走，按余量多做的那点也不算多。
+ */
+export function spillOf(blocks, targets = [], spare = 1) {
+  const left = new Map();
+  const add = (id, rate) => left.set(id, (left.get(id) ?? 0) + rate);
+  const made = new Map();
+  for (const { calc } of blocks) {
+    for (const f of calc.flows) {
+      if (f.to === 'OUT') {
+        add(f.itemId, f.rate);
+        made.set(f.itemId, (made.get(f.itemId) ?? 0) + f.rate);
+      }
+      if (f.from === 'RAW') add(f.itemId, -f.rate);
+    }
+  }
+  for (const t of targets) add(item(t.target).id, -Number(t.rate) * spare);
+  // 不到千分之一的是取整的零头
+  return [...left].filter(([id, rate]) => rate > 1e-3 * (made.get(id) ?? Infinity)).map(([id, rate]) => ({ item: id, rate })).sort((a, b) => b.rate - a.rate);
+}

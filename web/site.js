@@ -6,6 +6,7 @@
 // 带 FAQPage 结构化数据。本地计算器复用同一份简介和问答（localCalcAbout）。嵌进 DSQ 的那份不经过这里。
 import fs from 'node:fs';
 import { stationGuide, GUIDE_CSS } from './tip-guides.js';
+import { itemById, picHtml, itemsHtml, collectorHtml, wireCollector, EXTRA_CSS } from './tip-extras.js';
 import { ABOUT, TIPS, SITE_TEXT } from './faq.js';
 import VANILLA from '../data/Vanilla.json' with { type: 'json' };
 import EN_NAMES from './src/i18n/en/names.js';
@@ -214,7 +215,7 @@ const cjk = (lang) => !LANGS[lang].sep;
 // cell：格子里的字怎么写（结构化数据去掉链接，Markdown 副本写全链接）
 const rowText = (t, r, lang, cell = unlink) => {
   const heads = t.head.map(splitHead);
-  const vals = r.slice(1).map((c, i) => (c === '—' ? '' : `${heads[i + 1].label} ${withUnit(cell(c), heads[i + 1].unit)}`)).filter(Boolean);
+  const vals = r.slice(1).map((c, i) => (c === '—' ? '' : `${t.quiet ? '' : `${heads[i + 1].label} `}${withUnit(cell(c), heads[i + 1].unit)}`)).filter(Boolean);
   return `${cell(r[0])}${cjk(lang) ? '：' : ': '}${vals.join(cjk(lang) ? '，' : ', ')}`;
 };
 // 表摊成一行字（结构化数据用）
@@ -263,20 +264,21 @@ const fracPads = (t) =>
     return f.map((x) => most - x);
   });
 // 名字前的游戏图标：按中文行名找物品（别的语言用中文同一行的名字，见 tipIcons）；找不到就空着。只给人认，alt 为空
-const ICON_ALIAS = { 满的蓄电器: '蓄电器（满）', 氢燃料棒: '液氢燃料棒', '氢、重氢': '氢' };
+const ICON_ALIAS = { 满的蓄电器: '蓄电器（满）', '氢、重氢': '氢' };
 let itemByName;
 const iconOf = (zhName) => {
   itemByName ??= Object.fromEntries(VANILLA.items.map((x) => [x.Name.replace(/\s/g, ''), x]));
   const x = itemByName[(ICON_ALIAS[zhName] ?? zhName).replace(/\s/g, '')];
   return x && ICON_FILES.has(`${x.IconName}.png`) ? x.IconName : null;
 };
-// 一张表每行的图标（分组行是 null）；没有一行有图标就整张不留位
+// 一张表每行的图标（分组行是 null）；没有一行有图标、或者表上写了 noIcons，就整张不留位
 const tipIcons = (zhTable, t) => {
-  if (!zhTable || zhTable.rows.length !== t.rows.length) return null;
-  const icons = zhTable.rows.map((r) => (isMark(r) ? null : iconOf(r[0])));
+  if (!zhTable || t.noIcons || zhTable.rows.length !== t.rows.length) return null;
+  const icons = zhTable.rows.map((r, k) => (isMark(r) ? null : t.rowItems ? itemById(t.rowItems[k]).IconName : iconOf(r[0])));
   return icons.some(Boolean) ? icons : null;
 };
-const iconHtml = (icons, j, up) => (!icons ? '' : icons[j] ? `<img class="ic" src="${up}icons/${icons[j]}.png" alt="" width="18" height="18" loading="lazy">` : '<i class="ic"></i>');
+const imgIcon = (name, up) => `<img class="ic" src="${up}icons/${name}.png" alt="" width="18" height="18" loading="lazy">`;
+const iconHtml = (icons, j, up) => (!icons ? '' : icons[j] ? imgIcon(icons[j], up) : '<i class="ic"></i>');
 // 表格、条形图：<table>，组名一行（scope="rowgroup"），只空开的组下一行带 g。
 // 表格：格子里的字包一层 span，引导点画在格子底上、span 用底色盖住字后面那段；画尺寸线的格子线和数一起放进 .bv（线占剩下的宽）。
 // 条形图：数那格一条实心条（从零起，长短照最大的那个），数写在条尾
@@ -323,10 +325,11 @@ const listHtml = (t, icons, up) => {
   const groups = [{ name: '', items: [] }];
   t.rows.forEach((r, k) => {
     if (isMark(r)) return groups.push({ name: r[0] ?? '', items: [] });
-    const vals = r.slice(1).map((c, i) => (c === '—' ? '' : `<span class="kv"><small>${rich(heads[i + 1].label)}</small><b>${rich(withUnit(c, heads[i + 1].unit))}</b></span>`)).join('');
-    groups.at(-1).items.push(`<li><span class="nm">${iconHtml(icons, k, up)}${rich(r[0])}</span><span class="vs">${vals}</span></li>`);
+    const value = (c, i) => (t.cellItems && i === 0 ? itemsHtml(c, t.cellItems[k], (id) => imgIcon(itemById(id).IconName, up), esc) : rich(withUnit(c, heads[i + 1].unit)));
+    const vals = r.slice(1).map((c, i) => (c === '—' ? '' : `<span class="kv"><small>${rich(heads[i + 1].label)}</small><b>${value(c, i)}</b></span>`)).join('');
+    groups.at(-1).items.push(`<li>${t.pics ? picHtml(t.pics[k], up) : ''}<span class="nm">${t.pics ? '' : iconHtml(icons, k, up)}${rich(r[0])}</span><span class="vs">${vals}</span></li>`);
   });
-  const cls = ['kvl', words ? 'tx' : '', one ? 'one' : ''].filter(Boolean).join(' ');
+  const cls = ['kvl', words ? 'tx' : '', one ? 'one' : '', t.pics ? 'pics' : '', t.cellItems ? 'its-t' : '', t.quiet ? 'quiet' : ''].filter(Boolean).join(' ');
   return groups.filter((g) => g.name || g.items.length).map((g) => `${g.name ? `<p class="gh">${rich(g.name)}</p>` : ''}<ul class="${cls}">${g.items.join('')}</ul>`).join('');
 };
 const tableHtml = (t, icons, up) => (tableKind(t) === 'list' ? listHtml(t, icons, up) : gridHtml(t, tableKind(t), icons, up));
@@ -365,6 +368,21 @@ const FIGS = {
       `<text x="235" y="29">${esc(keep)}</text>`,
       `<text x="235" y="107">${esc(outside)}</text>`,
       `<text x="235" y="201" class="bad">${esc(bury)}</text>`,
+      '</svg>',
+    ].join('');
+  },
+  // 分馏塔俯视：氢从一个口进、对面的口出，重氢走侧面单独的口。text：[氢进, 氢出, 重氢, 分馏塔]
+  'fractionator-ports': ([into, out, product, name]) => {
+    const belt = (x, w) => `<rect class="belt" x="${x}" y="58" width="${w}" height="20"/>${Array.from({ length: Math.floor(w / 22) }, (_, i) => `<path class="dimln" d="M${x + 10 + i * 22} 63l5 5l-5 5"/>`).join('')}`;
+    return [
+      '<svg viewBox="0 0 360 176" width="360" height="176">',
+      belt(0, 126), belt(234, 126),
+      '<rect class="belt" x="170" y="122" width="20" height="54"/><path class="dimln" d="M175 134l5 5l5 -5M175 156l5 5l5 -5"/>',
+      '<rect class="bld" x="126" y="14" width="108" height="108"/>',
+      `<text x="180" y="73" text-anchor="middle">${esc(name)}</text>`,
+      `<text x="0" y="48">${esc(into)}</text>`,
+      `<text x="360" y="48" text-anchor="end">${esc(out)}</text>`,
+      `<text x="200" y="154" class="key">${esc(product)}</text>`,
       '</svg>',
     ].join('');
   },
@@ -418,6 +436,7 @@ const answersHtml = (x, zhItem, up, lang) => {
     if (!isTable(p) && !isTable(x.a[i + 1])) {
       out.push(`<p>${rich(p)}</p>`);
       if (x.id === 'bp-library-import') out.push(blueprintButton(i + 1, up, lang));
+      if (i === 0 && x.calc) out.push(collectorHtml(x.calc, esc));
       if (i === 0 && x.fig) {
         if (x.fig.steps || x.fig.shot) {
           out.push(stationGuide(x, up, esc, lang));
@@ -780,6 +799,8 @@ function tipsGroupPage(lang, gid) {
   const i = TIPS_GROUPS.indexOf(gid);
   const g = t.groups[i];
   const guides = g.items.some((x) => x.fig?.steps || x.fig?.shot);
+  const calc = g.items.some((x) => x.calc);
+  const extras = calc || g.items.some((x) => x.a.some((p) => p.pics || p.cellItems));
   const zhTip = Object.fromEntries(tipItems('zh').map((x) => [x.id, x]));
   const up = toRoot(lang, 2);
   const dim = (x) => (x.key ? `<span class="dim">${esc(x.key)}</span>` : '');
@@ -787,7 +808,7 @@ function tipsGroupPage(lang, gid) {
   const near = (j, label, rel) => (t.groups[j] ? `<a class="${rel}" rel="${rel}" href="../${t.groups[j].id}/"><small>${esc(label)}</small><span>${esc(t.groups[j].title)}</span></a>` : '');
   return sidePage(lang, 'tips', {
     t: { title: g.pageTitle, name: g.pageTitle, lead: [g.pageDescription], topicsTitle: t.topicsTitle },
-    css: SPLIT_CSS + SEARCH_CSS + (guides ? GUIDE_CSS : ''),
+    css: SPLIT_CSS + SEARCH_CSS + (guides ? GUIDE_CSS : '') + (extras ? EXTRA_CSS : ''),
     search: tipSearchBox(lang, 2),
     pages: TIPS_GROUP_PAGES[gid],
     depth: 2,
@@ -812,7 +833,7 @@ function tipsGroupPage(lang, gid) {
       '</main>',
       '</div>',
     ],
-    script: SCROLL_TOPIC + TIPS_SPY + LANG_MENU + TIPS_ASK + SEARCH_SCRIPT,
+    script: SCROLL_TOPIC + TIPS_SPY + LANG_MENU + TIPS_ASK + SEARCH_SCRIPT + (calc ? `(${wireCollector})(document);` : ''),
   });
 }
 /** 游戏机制页：有分组页的语言（SPLIT_LANGS）出目录页，别的（日文）还是一整页 */
@@ -928,6 +949,7 @@ article figcaption { margin: 0; }
 .tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
 .tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
 .tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
+.tfig .belt { fill: none; stroke: var(--line-3); stroke-width: 1; } .tfig text.key { fill: var(--text); font-weight: 500; }
 article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
 article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
 article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
@@ -977,6 +999,11 @@ article p.gh + ul.kvl { margin-top: 2px; }
 .kvl.tx .vs, .kvl.tx .kv { display: contents; }
 .kvl.tx small { margin: 0 0 0 24px; }
 .kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
+.kvl.tx.quiet { grid-template-columns: fit-content(42%) minmax(0, 1fr); column-gap: 20px; }
+.kvl.tx.quiet .nm { grid-column: 1; min-width: 5em; margin: 0; }
+.kvl.quiet small { display: none; }
+:lang(en) .kvl.tx.quiet .nm { min-width: 9.6em; }
+@media (max-width: 480px) { :lang(en) .kvl.tx.quiet { grid-template-columns: 6.8em minmax(0, 1fr); column-gap: 14px; } :lang(en) .kvl.tx.quiet .nm { min-width: 0; } }
 .kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
 @media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }

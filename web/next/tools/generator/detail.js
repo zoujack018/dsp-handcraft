@@ -106,8 +106,9 @@ export function routeInfo(d, run) {
     }
     return [...by].map(([g, n]) => (into ? nameOf(g.product) : `${g.letter} ${nameOf(g.factoryId)}，${n} 台`));
   };
-  const from = [...(fromSt ? [`物流站 T${fromSt}`] : []), ...groupsText(puts, false)];
-  const to = [...new Set([...groupsText(takes, true), ...(toSt ? [`物流站 T${toSt}`] : [])])];
+  const split = (i) => (byIdx.get(i)?.itemId === 2020 ? ['四向分流器'] : []); // 增产剂带分路用的
+  const from = [...(fromSt ? [`物流站 T${fromSt}`] : []), ...split(head?.in), ...groupsText(puts, false)];
+  const to = [...new Set([...groupsText(takes, true), ...(toSt ? [`物流站 T${toSt}`] : []), ...split(tail?.out)])];
   // 一路运多少：每节带上的量（经过放、取的那节之后）；从站里出来的开头是后面取走的减去放上来的
   const delta = new Array(r.belts.length).fill(0);
   for (const p of puts) delta[p.at] += rate(p.m, false);

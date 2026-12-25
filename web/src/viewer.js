@@ -3,8 +3,8 @@
 // 只有「大图」铺满时滚轮、双指才缩放；按钮、键盘缩放和鼠标拖动平移任何时候都能用。
 // drag：图上能整块拖的东西（无带蓝图的带子区）。grab(按下的元素) 说按在上面了没有，按住拖时 move(dx, dy) 给离按下时挪了多少（图上的单位），
 // 松开 end(true)，两指、取消时 end(false)
-export function zoomAround(camera, factor, anchor, width, height, fitScale) {
-  const next = Math.min(24, Math.max(0.35, camera.zoom * factor));
+export function zoomAround(camera, factor, anchor, width, height, fitScale, most = 24) {
+  const next = Math.min(most, Math.max(0.35, camera.zoom * factor));
   const before = fitScale * camera.zoom, after = fitScale * next;
   return {
     x: camera.x + (anchor.x - width / 2) * (1 / before - 1 / after),
@@ -13,22 +13,80 @@ export function zoomAround(camera, factor, anchor, width, height, fitScale) {
   };
 }
 
+/** 大图停下多少毫秒以后按新的大小重铺 */
+const SETTLE = 160;
+
 // topInset()：图纸上沿浮着的条有多高（像素），「全图」时让出来，在下面那块里居中；按适配那一刻的高度记住，之后拖动、缩放照它算
 // pad()：适配时四边各留多少像素 { l, r, t, b }（新版预览器：左右放尺寸线和坐标，点开建筑时下面留给小卡片）；不给就四边 18，同原来
 // scrollAtFit：新版生成器的触屏一直能点、能捏，只有放大后单指才拖图；旧版仍跟着 zoomable。
 export function createViewer({ box, enabled, onSelect, onFactory, onStation = () => {}, onMachine = () => {}, onClear, onZoom, zoomable = () => true, scrollAtFit = false, drag = null, topInset = () => 0, pad = null }) {
   let svg = null, base = null, camera = null, inset = 0, gap = { l: 18, r: 18, t: 18, b: 18 };
+  let big = null; // 上万个建筑的大图（big-sheet.js 的 mountSheet）：每次挪动告诉它取景框，挪动攒到下一帧一起画
+  let frame = 0;
+  // 大图整张看时（每格不到 big.near 像素）有几万条线，一帧画不完：铺好一张，拖动、缩放只挪这一张，停下来再按新的大小铺
+  let laid = null; // 铺着的那张：图上哪一片 { x, y, width, height }，scale 铺的时候每格几像素
+  let settling = 0;
   const pointers = new Map();
   const scrollPage = () => scrollAtFit && camera.zoom <= 1;
   const fitScale = () => Math.max(0.01, Math.min((box.clientWidth - gap.l - gap.r) / base.width, (box.clientHeight - gap.t - gap.b - inset) / base.height));
   const local = (event) => { const rect = box.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top }; };
   function refresh() {
+    if (!big) return paint();
+    // 一帧里滚轮、拖动会来好几下，大图每下都重画就跟不上手：只在下一帧画一次最后的样子
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      paint();
+    });
+  }
+  function lift() {
+    clearTimeout(settling);
+    settling = 0;
+    laid = null;
+  }
+  /** 照现在的大小铺一张：框里的，四边再各多铺半屏（拖一点不缺边），图外面没有东西的不铺 */
+  function lay(view, scale) {
+    lift();
+    const span = (from, size, low, most) => {
+      const a = Math.max(low, from - size / 2), b = Math.min(low + most, from + size * 1.5);
+      return b > a ? [a, b - a] : [from, size]; // 图整个拖到框外面了
+    };
+    const [x, width] = span(view.x, view.width, base.x, base.width);
+    const [y, height] = span(view.y, view.height, base.y, base.height);
+    laid = { x, y, width, height, scale };
+    svg.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
+    Object.assign(svg.style, { width: `${width * scale}px`, height: `${height * scale}px`, transformOrigin: '0 0', willChange: 'transform' });
+    big.onView(view, scale);
+  }
+  function glide(view, scale) {
+    if (!laid) lay(view, scale);
+    const short = (from, size, a, len, low, most) => Math.max(from, low) < a - 1e-6 || Math.min(from + size, low + most) > a + len + 1e-6;
+    const bare = short(view.x, view.width, laid.x, laid.width, base.x, base.width) || short(view.y, view.height, laid.y, laid.height, base.y, base.height);
+    if (bare || scale !== laid.scale) {
+      if (!bare) { // 边上没缺：等手停了再铺。缺了边就不等，手不停也到点补上
+        clearTimeout(settling);
+        settling = 0;
+      }
+      settling ||= setTimeout(() => {
+        lift();
+        paint();
+      }, SETTLE);
+    }
+    svg.style.transform = `translate(${(laid.x - view.x) * scale}px, ${(laid.y - view.y) * scale}px) scale(${scale / laid.scale})`;
+  }
+  function paint() {
     if (!enabled() || !svg || !camera || !box.clientWidth || !box.clientHeight) return;
     const scale = fitScale() * camera.zoom;
     const width = box.clientWidth / scale, height = box.clientHeight / scale;
-    svg.setAttribute('viewBox', `${camera.x - width / 2} ${camera.y - height / 2} ${width} ${height}`);
-    svg.style.width = `${box.clientWidth}px`;
-    svg.style.height = `${box.clientHeight}px`;
+    const view = { x: camera.x - width / 2, y: camera.y - height / 2, width, height };
+    if (big && scale < big.near) glide(view, scale);
+    else {
+      svg.setAttribute('viewBox', `${view.x} ${view.y} ${width} ${height}`);
+      svg.style.width = `${box.clientWidth}px`;
+      svg.style.height = `${box.clientHeight}px`;
+      lift();
+      if (svg.style.transform) svg.style.transform = svg.style.willChange = '';
+      big?.onView(view, scale);
+    }
     // 图纸外面的淡格子跟着图走（样式在模板的 .drawing）：一条线落在图上 5 格的整数倍上，格子小于 10 像素时改成 25 格
     let step = 5;
     while (step * scale < 10) step *= 5;
@@ -41,6 +99,7 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
   }
   function fit() {
     if (!base) return;
+    lift(); // 整张要现铺，不然只有放大时铺的那一片
     inset = Math.max(0, Math.min(topInset() || 0, box.clientHeight / 2));
     gap = { l: 18, r: 18, t: 18, b: 18, ...(pad?.() ?? {}) }; // 按适配那一刻记住，之后拖动、缩放照它算
     const s = fitScale();
@@ -49,7 +108,7 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
   }
   function zoomBy(factor, anchor = { x: box.clientWidth / 2, y: box.clientHeight / 2 }) {
     if (!camera || !enabled()) return;
-    camera = zoomAround(camera, factor, anchor, box.clientWidth, box.clientHeight, fitScale());
+    camera = zoomAround(camera, factor, anchor, box.clientWidth, box.clientHeight, fitScale(), big ? Math.max(24, big.maxScale / fitScale()) : 24);
     refresh();
   }
   function pan(dx, dy) {
@@ -140,10 +199,12 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     else if (e.key === 'ArrowDown') pan(0, -50);
   });
   return {
-    /** keepScale：图的范围变了也照原来的比例画（换上同一张图更新过的样子时用） */
-    attach(element, reset = false, keepScale = false) {
+    /** keepScale：图的范围变了也照原来的比例画（换上同一张图更新过的样子时用）；sheet：大图才给，big-sheet.js 的 mountSheet */
+    attach(element, reset = false, keepScale = false, sheet = null) {
       const scale = keepScale && camera && base ? fitScale() * camera.zoom : 0;
+      lift();
       svg = element;
+      big = sheet;
       const b = svg.viewBox.baseVal;
       base = { x: b.x, y: b.y, width: b.width, height: b.height };
       if (!camera || reset) fit();
@@ -155,16 +216,19 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
     fit, zoomBy, refresh,
     /** 搜索预览临时换走图纸。取消时把原来的 SVG 接回来，沿用原取景，不能把缩放过的 viewBox 当成全图。 */
     save() {
-      const old = { svg, base, camera, inset };
+      const old = { svg, base, camera, inset, big };
       return () => {
-        ({ svg, base, camera, inset } = old);
+        lift();
+        ({ svg, base, camera, inset, big } = old);
         if (svg) refresh();
         else this.reset();
       };
     },
     reset() {
+      lift();
       camera = null;
       svg = null;
+      big = null;
       if (scrollAtFit) box.style.removeProperty('touch-action');
       for (const k of ['--gs', '--gx', '--gy']) box.style.removeProperty(k); // 没有图了：外面的格子回到 24 像素
     },

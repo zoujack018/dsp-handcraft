@@ -128,7 +128,7 @@ export default {
   '分拣器 {0} {1}槽位 {2} 未知': 'Sorter {0}: Slot {2} am {1}-Ende ist unbekannt',
   '分拣器 {0} {1}槽位 {2} 与位置不符': 'Sorter {0}: Slot {2} am {1}-Ende passt nicht zur Position',
   '分拣器 {0} {1}连到了不支持的建筑': 'Sorter {0}: {1}-Ende ist mit einem nicht unterstützten Gebäude verbunden',
-  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「太斜」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': 'Sorter {0} ist zu steil: Höhenunterschied der Enden {1} Ebenen, {2}° > {3}° (das Spiel meldet „Neigung zu steil“; getestet: Ein Sorter der Länge 1 von einem Band auf Ebene 0.5 zu einem Assemblierer wird rot)',
+  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「偏角太大」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': 'Sorter {0} ist zu steil: Höhenunterschied der Enden {1} Ebenen, {2}° > {3}° (das Spiel meldet „Neigung zu steil“; getestet: Ein Sorter der Länge 1 von einem Band auf Ebene 0.5 zu einem Assemblierer wird rot)',
   '有 {0} 根分拣器接在高处的带子上，赤道上不超过 {1}°，离赤道远、东西向的格子变窄（或整张转 90° 贴）时可能太斜贴不上（如分拣器 {2}；实测低纬度 D1 D4 D6 D11 D13 变红）': '{0} Sorter sind an erhöhte Bänder angeschlossen: Am Äquator höchstens {1}°, aber abseits des Äquators, wo die Felder in Ost-West-Richtung schmaler werden (oder wenn der ganze Bauplan um 90° gedreht eingefügt wird), sind sie womöglich zu steil zum Einfügen (z. B. Sorter {2}; getestet in niedrigen Breiten: D1 D4 D6 D11 D13 wurden rot)',
   '分拣器 {0} 与 {1} 在 {2} 接到同一格或交叉，会碰撞': 'Sorter {0} und {1} greifen bei {2} auf dasselbe Feld zu oder kreuzen sich und kollidieren',
   '有储物仓往带上放料，但没设过滤或配送器，不知道放的是什么': 'Ein Depot legt Gegenstände auf ein Band, hat aber weder Filter noch Frachtverteiler; unklar, was es ablegt',

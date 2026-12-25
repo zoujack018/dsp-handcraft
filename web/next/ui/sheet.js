@@ -6,7 +6,7 @@
 // 换深浅色只换变量，不用重画。
 import { factoryShape, stationShape, powerShape, deviceShape, sorterShape, sliceRoutes, runPoints, hatchDefs } from '../../src/drawing.js';
 import { badgeStyle, beltVar } from './lines.js';
-import { KIND, FOOT, EXTRA, POWER_SIZE, DEVICE } from '../../src/beltless.js';
+import { KIND, FOOT, EXTRA, POWER_SIZE, DEVICE, passSplitters } from '../../src/beltless.js';
 
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
@@ -36,7 +36,7 @@ export const sheetDefs = () => hatchDefs('nx-h').replaceAll('#a9c4e0', 'var(--d-
  * 建筑表（预览器的 lookOf：index、itemId、at 每个落点 [x, y, z]、yaw、in、out、product、filter、label）→ 画图要的东西，坐标是格、y 朝下。
  * order 给了就照它编线号（生成器：和原理图、线路表同一套号），没给的物品接在后面按第一次出现；不给全按第一次出现。
  * letters（产物编号 → 字母）给了就照它写工厂的字母（生成器：照引擎的，熔炉小写），没给的照看图的先后排。
- * 返回 routes（每条带：运的物品、经过的格）、items（带子运的物品；第几个就是第几号线）、ends（线号放哪：每条带的头尾）、
+ * 返回 routes（每条带：运的物品、经过的格）、items（带子运的物品；第几个就是第几号线）、ends（线号放哪：每条带的头尾，让开分流器）、
  * machines、sorters、stations、power、devices、extras、bounds（外沿）、stats（几样数）、beltItem（每节带运什么）
  */
 export function sheetModel(buildings, { order = [], letters = null, pick = false } = {}) {
@@ -74,6 +74,9 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     for (let n = b; isBelt(n) && !seen.has(n.index); n = byIdx.get(n.out)) { nodes.push(n); seen.add(n.index); }
     chains.push({ nodes, item: nodes.map((n) => itemOf.get(n.index)).find(Boolean) || 0 });
   }
+  passSplitters(chains, byIdx, itemOf);
+  const stands = new Set(buildings.filter((b) => b.itemId === 2020).map((b) => cellOf(b).join())); // 四向分流器占的格
+  const clear = (n) => !stands.has(cellOf(n).join());
   const found = [...new Set(chains.map((c) => c.item).filter(Boolean))];
   const items = [...order.filter((id) => found.includes(id)), ...found.filter((id) => !order.includes(id))];
   const routes = [], ends = [], beltItem = new Map();
@@ -82,11 +85,13 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     for (const [x, y] of cells) grow(x, y, 0.5);
     routes.push({ itemId: c.item, cells, belts: c.nodes.map((n) => n.index), beltId: String(routes.length) });
     for (const n of c.nodes) beltItem.set(n.index, c.item);
-    // 线号：每条认得出运什么、不太短（3 节以上）的带，头尾各一个（同样图的地铁线）
+    // 线号：每条认得出运什么、不太短（3 节以上）的带，头尾各一个（同样图的地铁线）。不盖住分流器：落在它那格的不放，
+    // 两头都落在分流器上的放中间；从图外进来没走几节就进分流器的，再短也写上从哪进
     const head = c.nodes[0], tail = c.nodes[c.nodes.length - 1];
-    if (c.item && c.nodes.length >= 3) {
-      ends.push({ cell: cellOf(head), item: c.item, input: true });
-      if (tail !== head) ends.push({ cell: cellOf(tail), item: c.item, input: false });
+    const long = c.nodes.length >= 3, inlet = clear(head) && !byIdx.has(head.in) && !clear(tail);
+    if (c.item && (long || inlet)) {
+      const free = c.nodes.filter(clear), tips = [head, tail].filter(clear);
+      for (const n of tips.length ? tips : free.slice(free.length >> 1, (free.length >> 1) + 1)) ends.push({ cell: cellOf(n), item: c.item, input: n === head });
     }
   }
   // 工厂：研究站叠几层只画一个框；每组一个字母，每台按看图的顺序（从上往下、每行从左往右）编号
@@ -270,16 +275,16 @@ export function sheetSvg(m) {
   return s;
 }
 
-/** 楼层图里的一层（细线）：地面那层带上工厂和物流站的框，每层只画这一层的带子。原点挪到外沿左上角 */
-export function floorSvg(m, z) {
+/** 楼层图里的一层（细线）：地面那层带上工厂和物流站的框，每层只画这一层的带子。原点挪到外沿左上角。
+ *  z 为 'all' 时画所有层的带子；boxes 画不画工厂和物流站的框（默认只有地面那层画；生成器右栏的楼层小图每层都画，同旧版） */
+export function floorSvg(m, z, { boxes = z === 0 } = {}) {
   const { x0, y0 } = m.bounds;
   let s = '';
-  if (z === 0) {
+  if (boxes) {
     for (const mm of m.machines) s += `<rect class="fl-b" x="${F3(mm.cx - mm.w / 2)}" y="${F3(mm.cy - mm.h / 2)}" width="${F3(mm.w)}" height="${F3(mm.h)}"/>`;
     for (const st of m.stations) s += `<path class="fl-b" d="M${F3(st.x - 2.6)} ${F3(st.y - 3.4)}h5.2l.8 .8v5.2l-.8 .8h-5.2l-.8 -.8v-5.2z"/>`;
   }
-  const fl = m.floors.find((f) => f.z === z);
-  if (fl) for (const run of fl.runs) {
+  for (const fl of m.floors) if (z === 'all' || fl.z === z) for (const run of fl.runs) {
     const pts = runPoints(run);
     if (pts.length < 2) continue;
     s += `<polyline class="fl-r" style="--c:${lineVar(m.items, run.itemId)}" points="${pts.map((p) => `${F3(p[0])},${F3(p[1])}`).join(' ')}"/>`;

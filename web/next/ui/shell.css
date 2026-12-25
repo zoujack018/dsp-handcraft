@@ -10,6 +10,10 @@ body.nx-long { height: auto; min-height: 100vh; overflow: visible; }
 body.nx-long .nx-shell { flex: none; height: calc(100vh - var(--top-h, 48px)); }
 
 .nx-side, .nx-mid { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.nx-left { background: var(--paper); }
+/* 夜里顶栏和左栏比中间深一档（4.6，tokens.css 的 --side-bg）：在这两块里纸色就是这个底，里面停在顶上的块标题、尺寸线断开处跟着一起深。
+   种子查找器开着特效时纸是透明的（tokens.css 的 html.sd-fx），不换 */
+:root[data-theme='dark']:not(.sd-fx) :is(.nx-top, .nx-left) { --paper: var(--side-bg); }
 /* 放不下就滚：块标题停在顶上（panel.css 的 .nx-head），内容从下面往上走 */
 .nx-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 

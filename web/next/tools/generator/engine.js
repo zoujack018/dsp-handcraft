@@ -4,7 +4,7 @@
 import { WORKER } from 'nx:gen';
 import { langPack } from '../../ui/lang.js';
 
-export function createEngine(onMessage, { engine = () => 'js' } = {}) {
+export function createEngine(onMessage, { engine = () => 'js', benchMs = () => null } = {}) {
   let worker = null, failed = false, loading = false, partsTimer = 0;
   // 下载期间不攒旧方案，开好线程后页面只问现在这一份。
   const send = (msg) => worker?.postMessage(msg);
@@ -46,7 +46,9 @@ export function createEngine(onMessage, { engine = () => 'js' } = {}) {
       };
       w.onerror = () => { if (worker === w) fail('计算代码运行失败'); };
       // 按需下载的几块在网站根目录的 engine/ 下面；Rust 引擎的 wasm 在网站根的 dsp-engine.wasm（同旧版）
-      send({ type: 'init', src, threads: navigator.hardwareConcurrency || 4, parts: new URL('/', location.href).href, beacon, engine: engine(), engineWasm: new URL('/dsp-engine.wasm', location.href).href });
+      // tablet：iPad 的浏览器写自己是 Mac，照触屏认出来告诉后台（同旧版 workerInit：手机、平板上不切块排，worker.js 的 bigReason）
+      // benchMs：开页测过的速，换过后台线程以后带给新的（同旧版 workerInit）：不带的话新线程照参照机算，慢电脑上太早改切块
+      send({ type: 'init', src, benchMs: benchMs(), threads: navigator.hardwareConcurrency || 4, parts: new URL('/', location.href).href, beacon, engine: engine(), engineWasm: new URL('/dsp-engine.wasm', location.href).href, tablet: navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent) });
       loading = false;
       return true;
     } catch {
@@ -57,5 +59,12 @@ export function createEngine(onMessage, { engine = () => 'js' } = {}) {
       if (url) URL.revokeObjectURL(url);
     }
   }
-  return { start, send, get ready() { return !!worker; }, get failed() { return failed; } };
+  /** 整个换掉后台线程（排有带的到时限、发了暂停 3 秒没回话，同旧版 restartWorker）：旧的不会再回话，之后照第一次开那样 start */
+  function stop() {
+    clearTimeout(partsTimer);
+    worker?.terminate();
+    worker = null;
+    loading = false;
+  }
+  return { start, send, stop, get ready() { return !!worker; }, get failed() { return failed; } };
 }

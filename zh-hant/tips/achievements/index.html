@@ -1,10 +1,9 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-lang="zh-hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>戴森球計劃元數據和成就：元數據怎麼得、什麼情況拿不到成就</title>
-<link rel="icon" href="../../../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="元數據怎麼得、哪些存檔能拿成就，採礦和供電成就怎麼做，哪些成就要先通關再採珍奇、鋪地基，黑霧難度和通關計時怎麼算。">
 <link rel="canonical" href="https://dspbp.com/zh-hant/tips/achievements/">
@@ -26,543 +25,128 @@
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<style>
-:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
-  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
-  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
-  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
-html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
-html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
-a { color: inherit; text-decoration: none; }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
-.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
-.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
-.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
-.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
-.top .links::-webkit-scrollbar { display: none; }
-.top .links a { position: relative; display: flex; align-items: center; }
-.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
-.top .links a[aria-current="page"] { cursor: default; }
-.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-.tab-ink { view-transition-name: tool-ink; }
-html.vt-nav .top .links a::after { content: none; }
-::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
-html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
-.band .top .links a.is-going { color: var(--ink); }
-.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
-@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
-.links { display: flex; gap: 24px; font-size: 14px; }
-.lang { position: relative; flex: none; font-size: 14px; }
-.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
-.lang summary::-webkit-details-marker { display: none; }
-.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
-.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
-.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
-.lang-menu a:hover { background: var(--bg); }
-.links a { white-space: nowrap; transition: color 0.15s; }
-.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
-.head { padding-top: 32px; padding-bottom: 32px; }
-h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
-.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
-.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
-.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
-.chips a:hover { border-color: var(--ink-2); }
-.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
-.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
-.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
-.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.toc-g + .toc-g { margin-top: 24px; }
-.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
-.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
-.toc li + li { margin-top: 2px; }
-.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
-.toc li a:hover { color: var(--text); }
-.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
-main { padding: 40px 0 64px; min-width: 0; }
-section { scroll-margin-top: 24px; }
-section + section { margin-top: 48px; }
-section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
-article { padding: 24px 0; border-bottom: 1px solid var(--line); }
-article:last-child { border-bottom: 0; padding-bottom: 0; }
-.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
-h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
-p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
-article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
-article figcaption { margin: 0; }
-.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
-.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
-.tfig text { font: 13px var(--ui); fill: var(--text-2); }
-.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
-.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
-.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
-.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
-.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
-.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
-.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
-article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
-article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
-article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
-article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
-article thead th + th, article td.n + td.n { padding-left: 24px; }
-article tbody tr:first-child > * { padding-top: 8px; }
-article tbody tr.g > * { padding-top: 12px; }
-article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
-article tbody tr.gh:first-child > th { padding-top: 6px; }
-article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
-article tbody th { color: var(--text); font-weight: 500; }
-article tbody th > span, article td > span { position: relative; background: var(--bg); }
-article tbody th > span { padding-right: 8px; }
-article td > span { padding: 0 8px; }
-article td:last-child > span { padding-right: 0; }
-article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article thead th.n { font-family: var(--ui); }
-article .cmp th, article .cmp td { background: none; }
-article .cmp tbody th > span { padding-right: 16px; }
-article .cmp td.n + td.n { padding-left: 32px; }
-article .bv { display: flex; align-items: center; gap: 12px; }
-article .bv > span:last-child { flex: none; }
-article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
-article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
-article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
-  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
-article tbody th { white-space: normal; }
-article .bars { --bar: 240px; }
-article .bars th, article .bars td { background: none; }
-article .bars tbody th > span { padding-right: 16px; }
-article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
-article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
-article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
-article figcaption + p.gh { margin-top: 8px; }
-article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
-article p.gh + ul.kvl { margin-top: 2px; }
-.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
-.kvl .nm { color: var(--text); font-weight: 500; }
-.kvl .vs { display: flex; gap: 20px; }
-.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
-.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
-.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
-.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
-.kvl.tx .vs, .kvl.tx .kv { display: contents; }
-.kvl.tx small { margin: 0 0 0 24px; }
-.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
-.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
-@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
-article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
-.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
-.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
-.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
-.ask > p { margin: 0 0 16px; }
-.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
-.ask summary::-webkit-details-marker { display: none; }
-.ask summary:hover { border-color: var(--text-3); }
-.ask details[open] summary { display: none; }
-.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
-.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
-.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
-.ask button:hover { background: var(--accent-ink); }
-.ask button:disabled { opacity: 0.6; cursor: default; }
-.ask-status { font-size: 14px; color: var(--text); }
-.ask-status.err { color: #c43c2c; }
-.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
-.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-footer { padding-bottom: 40px; }
-footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
-footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
-@media (max-width: 899px) {
-  .shell { padding: 0 16px; }
-  .body { display: block; }
-  .toc { display: none; }
-  .head { padding-top: 24px; }
-  h1 { font-size: 24px; line-height: 32px; }
-  .chips { margin-top: 24px; }
-  main { padding-top: 24px; }
-  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
-}
-@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
-
-footer .links { flex-wrap: wrap; }
-.lead a { display: inline-block; }
-@media (max-width: 599px) {
-  .chips { margin-top: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
-  .chips a { flex: none; }
-  .head.shell { padding-bottom: 20px; }
-}
-.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
-.chips a[aria-current] small { color: inherit; opacity: 0.7; }
-.toc { --up: 0px; --down: 0px; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
-.toc.up { --up: 48px; }
-.toc.down { --down: 48px; }
-.toc h2 { align-items: center; margin-bottom: 12px; font-size: 15px; }
-.toc h2 img { flex: none; }
-.toc ul { box-shadow: none; }
-.toc li + li { margin-top: 0; }
-.toc li.toc-h { margin: 16px 0 2px; font-size: 12px; line-height: 20px; font-weight: 400; color: var(--text-3); }
-.toc li.toc-h:first-child { margin-top: 0; }
-.toc li a { padding: 3px 0 3px 14px; border-left: 0; box-shadow: inset 1px 0 var(--line-2); text-spacing-trim: trim-start; transition: color 0.15s; }
-.toc li a[aria-current] { color: var(--accent-ink); box-shadow: inset 2px 0 var(--accent); }
-section > h2.subhead { margin-top: 32px; }
-.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
-.pager a.prev { grid-column: 1; }
-.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
-.pager a.top::before { content: "↑"; }
-.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
-.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
-.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
-.pager .prev small::before { content: "← "; }
-.pager .next small::after { content: " →"; }
-@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
-main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
-.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
-.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
-.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
-.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
-.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
-.cat h2 img { flex: none; }
-.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
-.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
-.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
-.cat .all::after { content: " →"; }
-.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
-@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
-@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
-
-#tip-find:not([open]) { display: none; }
-#tip-open, #tip-find {
-  color: var(--text); background: var(--surface);
-  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
-  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid var(--line-2); padding: 0;
-}
-#tip-open {
-  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
-  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
-  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
-}
-#tip-open svg { display: block; margin: auto; }
-#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-html:has(#tip-find[open]) { overflow: hidden; }
-#tip-open:has(+ dialog[open]) { visibility: hidden; }
-#tip-find {
-  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
-  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
-  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
-  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
-}
-#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
-.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
-.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
-#tip-search {
-  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
-  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
-}
-#tip-search::placeholder { color: var(--text-2); opacity: 1; }
-#tip-search::-webkit-search-cancel-button { display: none; }
-#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
-#tip-clear svg { vertical-align: middle; }
-#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
-#tip-close span:last-child { display: none; }
-#tip-list {
-  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
-}
-#tip-list a {
-  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
-  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
-}
-#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
-#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
-#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
-#tip-list a[aria-selected="true"] mark { color: inherit; }
-#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
-@media (pointer: coarse) {
-  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
-  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
-}
-.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
-#tip-count:not(:empty) { padding: 9px 20px 11px; }
-#tip-count + span { padding-right: 20px; }
-#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
-#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
-#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
-@media (hover: hover) {
-  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
-  #tip-find button:hover { color: var(--text); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #tip-open { transition: transform .18s ease, background-color .18s ease; }
-  #tip-find[open] { animation: tip-show .16s ease-out; }
-  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
-}
-@media (max-width: 639px), (max-height: 500px) {
-  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
-  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
-  .tip-input { height: 56px; padding: 0 10px 0 15px; }
-  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
-  #tip-search { font-size: 18px; }
-  #tip-close span:first-child, #tip-count + span { display: none; }
-  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
-  #tip-list {
-    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
-    mask-image: linear-gradient(black calc(100% - 12px), transparent);
-  }
-  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
-  #tip-list img { grid-row: span 2; }
-  #tip-list a span:last-child { font-size: 12px; }
-  #tip-count:not(:empty) { padding: 7px 16px 9px; }
-  #tip-list a span:nth-child(2) { text-wrap: pretty; }
-}
-</style>
-<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
-  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
-  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
-<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
-<link rel="expect" href="#tool-nav" blocking="render">
-<script>(function () {
-  var root = document.documentElement, ink = null;
-  var clean = function () {
-    root.classList.remove('vt-nav');
-    if (ink) ink.remove();
-    ink = null;
-    var going = document.querySelectorAll('.tool-tab.is-going');
-    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
-  };
-  var swap = function (e) {
-    var vt = e.viewTransition;
-    if (!vt) return;
-    vt.ready.catch(function () {});
-    clean();
-    var cur = document.querySelector('#tool-nav [aria-current]');
-    if (!cur) return;
-    root.classList.add('vt-nav');
-    ink = document.createElement('i');
-    ink.className = 'tab-ink';
-    ink.setAttribute('aria-hidden', 'true');
-    cur.appendChild(ink);
-    vt.finished.then(clean, clean);
-  };
-  addEventListener('pageswap', swap);
-  addEventListener('pagereveal', swap);
-  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
-    a.classList.add('is-going');
-    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
-  });
-})();</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"什麼情況下整個存檔拿不到成就？","acceptedAnswer":{"@type":"Answer","text":"變成沙盒模式：新建時選了沙盒、機甲被打壞後點「以沙盒模式繼續」、讀檔時勾了「啟用沙盒模式工具」。變了就回不去。不是自己建的檔：玩別人的存檔、換了帳號、在不同平台之間拷存檔。存檔記了「異常」：來自改數據的 mod、改過的藍圖（比如採礦機速度超上限）或控制台命令。異常寫進存檔不會消失，只能讀之前的存檔。很老的存檔（2021 年 9 月以前建的）和點過「清除所有成就數據」的存檔，成就檢測是關著的，在成就面板點「開啟成就檢測」就能恢復。"}},{"@type":"Question","name":"用了元數據還能拿成就嗎？","acceptedAnswer":{"@type":"Answer","text":"大部分能。只有 7 個不行：人類邁出的一大步、報告主腦任務已完成、0.5 倍資源通關、一點也不肝、不可能完成的任務、扼殺於搖籃、過於冒進。算「用了元數據」的：用元數據買科技，從元數據提取矩陣或黑霧材料。只看這一個存檔。不算的：黑霧通訊器裡調攻擊性、買休戰，用元數據復活機甲。"}},{"@type":"Question","name":"元數據怎麼得？","acceptedAnswer":{"@type":"Answer","text":"按最近一小時各種矩陣的平均每分鐘產量，乘上這個星區的元數據倍率。同一個星區地址的幾個存檔，只按產得最多的算。本星區產的元數據，這一局只能用來重建伊卡洛斯；換個星區地址開新檔，才能買斷科技或提取成矩陣。用過沙盒模式的存檔不產元數據。"}},{"@type":"Question","name":"調攻擊性會影響成就嗎？","acceptedAnswer":{"@type":"Answer","text":"通訊器花的元數據不算「使用元數據」，不會因此拿不到成就。但有 6 個成就要有效難度不低於 1：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。攻擊性調低後難度低於 1，就拿不到了。"}},{"@type":"Question","name":"元數據倍率怎麼算？","acceptedAnswer":{"@type":"Answer","text":"先看資源倍率：0.1 倍：元數據倍率 400%；0.5 倍：元數據倍率 200%；1 倍：元數據倍率 100%；2 倍：元數據倍率 80%；無限：元數據倍率 40%。開黑霧時按難度再往上加，難度拉滿另加 100%。存檔按這一局到過的最低倍率記。用黑霧通訊器把攻擊性調低，倍率會永久變低。"}},{"@type":"Question","name":"為什麼成就進度讀檔就沒了？","acceptedAnswer":{"@type":"Answer","text":"讀檔時，有些還沒解鎖的成就會先清掉進度，再從存檔裡取數。發射太陽帆、上傳宇宙矩陣、累計耗電都接著存檔裡的數字算。兩個存檔的數字不能相加。有些要「同時」做到：20 個礦脈同時被埋、100 座射線接收站的效率同時達到 85% 以上（先把射線傳輸效率升上去）、40 座激光塔同時打一個目標。成就本身記在帳號上，拿到就同步到 Steam，不跟存檔走。"}},{"@type":"Question","name":"「一打礦物」去哪找密集的礦堆，怎麼用一台採礦機圈住 12 個礦點？","acceptedAnswer":{"@type":"Answer","text":"在母星先找煤礦和石礦，一堆能有二十多個礦點。出生點那兩小堆鐵礦、銅礦每堆最多 6 個。能飛到別的星球後，優先找「貧瘠荒漠」的石礦，單堆最多 29 個，原版裡上限最高。宇宙探索升到 1 級後，按 H 打開「詳情顯示」，點「礦脈分布」。看礦名前面的數量，比如「24 個石礦脈」。先挑二十多個點擠成一團的，儲量高的礦堆也可能很分散。把普通採礦機的扇形朝向礦堆，繞著礦堆試擺一圈。比較預覽第一行的數字，選數字最大的一邊。「11 x」就是差 1 個礦點，下面的 /min 是產量。按住 Shift 慢慢挪鼠標，輕點 R 或右方向鍵微調角度，左方向鍵往回調。如果在邊上怎麼擺都只有「11 x」，把機身往礦堆裡挪一點。即使虛影標紅，也先看能不能圈到「12 x」。圈夠 12 個且能放下，就直接建。只有機身被礦點擋住，才需要用地基騰位置。還想拿環境保護大師的話，通關前別鋪地基，先換個地方試。記住擋機身的那個點。拿出地基，按減號鍵把筆刷縮到 1 × 1，切到「礦物掩埋」，從礦堆外側對準那個點刷一下。新放的採礦機只算露在地面的礦點。換回採礦機再看。要是從「12 x」掉到「11 x」，可能把旁邊的礦點也埋了。趁還沒蓋建築，把地基切到「礦物還原」，在誤埋處刷一下，再調機身。按住 Shift 點左鍵，等無人機蓋好，不用接電。要一台普通採礦機同時圈住至少 12 個點，大型採礦機和幾台合起來都不算。已經圈夠卻提示「需要資源」，檢查有沒有混進第二種礦。"}},{"@type":"Question","name":"「沒有煤？放心，有風力渦輪機」要幾台？","acceptedAnswer":{"@type":"Answer","text":"在母星建滿 200 台風力渦輪機就夠了。母星的風能利用率是 100%，每台 300 kW，合起來正好 60 MW。工廠用不完這些電也能拿成就。想一次鋪好，打開藍圖生成器的 60 MW 風電陣列。鏈接已選好「消耗」裡的「風力渦輪機」，把「風能利用率」改成這顆星球的數值，再點「生成藍圖」。按星球信息裡的「風能利用率」查最少台數。風能 40%：風機 500 台，每台功率 120 kW；風能 70%：風機 286 台，每台功率 210 kW；風能 80%：風機 250 台，每台功率 240 kW；風能 100%：風機 200 台，每台功率 300 kW；風能 110%：風機 182 台，每台功率 330 kW；風能 130%：風機 154 台，每台功率 390 kW；風能 150%：風機 134 台，每台功率 450 kW；風能 160%：風機 125 台，每台功率 480 kW。點開一台風機，如果「風力」是 80%，每台就只有 240 kW。200 台合計 48 MW，再補 50 台。風力不會隨時間變，遇到 0% 就得換顆星球。地方不夠，研究「鋼材冶煉」後可以在水上建風機。同一顆星球上的風機分在幾個電網也算。電網裡還有火電廠時，別拿整張網的「發電性能」當風電看。"}},{"@type":"Question","name":"「太陽能板，真香！」怎麼鋪能少用板子？","acceptedAnswer":{"@type":"Answer","text":"把太陽能板集中鋪在一片，讓它們同時曬足太陽。同一顆星球上的太陽能板同時能發 180 MW 就夠了，分在幾個電網也算，工廠用多少電都行。先看星球信息，挑一顆「地軸傾角」接近 0° 的。如果「光能利用率」是 100%，在赤道附近鋪 20 排，每排 25 塊。等到當地正午，500 塊就能一起發滿。打開藍圖生成器的 500 塊太陽能板方陣，已選好「消耗」裡的「太陽能板」。保留 20 排、25 列，直接點「生成藍圖」。顯示的約 98.3 MW 是全天平均，正午能發到 180 MW。同樣的 500 塊繞赤道鋪一整圈，總有一部分在夜面。要是選了潮汐鎖定的星球，直接鋪在向陽面中央。整片同時發滿時，達到 180 MW 最少要鋪多少塊？光能 60%：太陽能板 834 塊，每塊功率 216 kW；光能 70%：太陽能板 715 塊，每塊功率 252 kW；光能 80%：太陽能板 625 塊，每塊功率 288 kW；光能 90%：太陽能板 556 塊，每塊功率 324 kW；光能 100%：太陽能板 500 塊，每塊功率 360 kW；光能 110%：太陽能板 455 塊，每塊功率 396 kW；光能 120%：太陽能板 417 塊，每塊功率 432 kW；光能 125%：太陽能板 400 塊，每塊功率 450 kW；光能 150%：太陽能板 334 塊，每塊功率 540 kW。光能利用率在兩行之間，按較低的那行備料就夠。比如 105% 可以照 100% 那行鋪 500 塊。沒跳成就，點開最外排幾塊板看「光照」。星球是 100%，板子卻只有 80%，先等整片都曬到太陽。星球本身只有 80%，每塊最多 288 kW。把生成器的「光能利用率」改成 80%，排數改成 25，列數仍填 25，一共 625 塊。"}},{"@type":"Question","name":"「南水北調，西電東輸」要幾台能量樞紐？","acceptedAnswer":{"@type":"Answer","text":"在同一顆星球上放 6 台。不噴增產劑時，每台能量樞紐的放電功率上限是 54 MW。5 台只有 270 MW，6 台就有 324 MW，夠拿成就。先備好 6 個「蓄電器（滿）」。手頭只有空的，就在電力有富餘的電網上把一台樞紐設為「充電」，放入空蓄電器，充滿後取出。找塊遠離工廠電網的空地，手動往每台樞紐裡放 1 個滿蓄電器，全部切到「放電」，等幾秒。這樣設置第 6 台時，前幾台的電還在。面板上實際放多少電取決於用電量。即使分在幾個電網，只要 6 台同時有電可放就夠了，不用特意開機器耗掉 300 MW。想長期給工廠供電，打開藍圖生成器的 300 MW 放電陣列。鏈接已選好「消耗」裡的「能量樞紐」。點「生成藍圖」，6 台樞紐、物流站和傳送帶會一起排好。把滿蓄電器送進物流站就行。接在工廠裡卻沒拿到成就，先看哪台斷了料。滿功率時一個滿蓄電器只夠用 10 秒。用傳送帶從一個口送滿的進去，從另一個口把空的運走。空的攢到 20 個，樞紐用完存電就換不了下一個。只想建 3 台，可以給滿蓄電器噴增產劑 Mk.III。等 3 台都用上噴過的蓄電器，每台能放 108 MW，合起來也是 324 MW。"}},{"@type":"Question","name":"哪些成就要 1.0 難度？","acceptedAnswer":{"@type":"Answer","text":"6 個：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。都要開著黑霧。黑霧全用默認設置，難度正好 1.0。建檔時調低任何一項，這 6 個就永久拿不到。之後用黑霧通訊器調低攻擊性也一樣，再調回去也補不回來。「你先動的手」要在「被動」攻擊性下被黑霧打壞，而被動會讓難度低於 1，所以它和上面 6 個不能在同一個存檔拿。"}},{"@type":"Question","name":"哪些成就只在通關那一刻判？","acceptedAnswer":{"@type":"Answer","text":"研究完「任務完成 !」那一刻判一次：紀念碑、通關、0.5 倍資源通關、25 小時和 10 小時通關、太陽帆 ? 沒有 !、環境保護大師、外星礦物保護法、愛惜財產、和平主義者、戰鬥機狂熱。那一刻存檔如果是沙盒、有異常或者成就檢測關著，就再也拿不到。紀念碑：別手動拆飛行艙。環境保護大師：一個地基都不能用，貼藍圖鋪的地基、填黑霧基地的坑用掉的地基都算。太陽帆 ? 沒有 !：全程不能有太陽帆進軌道，戴森球只用火箭造。外星礦物保護法：機甲和採礦機都不能採稀有礦脈。戰鬥機狂熱：高斯機槍塔、高頻激光塔、聚爆加農炮、磁化電漿炮、導彈防禦塔、干擾塔、近程電漿塔一座都不能造過；信號塔、護盾、戰場分析基站可以。和平主義者：不打掉黑霧建築，打黑霧單位沒關係。"}},{"@type":"Question","name":"「外星礦物保護法」和「宇宙珍奇，收集完畢！」怎麼在同一局拿？","acceptedAnswer":{"@type":"Answer","text":"先按普通路線通關。研究完「任務完成 !」，等「外星礦物保護法」亮了，再繼續這局，用機甲去挖稀有礦脈。通關前，從稀有礦脈挖出哪怕 1 個，也會錯過「外星礦物保護法」。手採、機器採都算，拆掉機器也沒用。去冰巨星採可燃冰、從硫酸海抽硫酸、砍樹拿有機晶體都安全。通關後，把宇宙探索升到 4 級，就能在星圖上查全星區的礦脈。落地後右鍵點礦脈，讓機甲親手採。這七種礦每種手採至少 10 個。出發前先在星圖上確認礦脈。冰原凍土：手採的礦物 可燃冰；草原、海洋叢林：手採的礦物 有機晶體；水世界、草原或海洋叢林：手採的礦物 刺筍結晶；白矮星的岩質行星：手採的礦物 金伯利礦石、分形硅石、光柵石；中子星或黑洞的岩質行星：手採的礦物 單極磁石。去白矮星可以一趟採三種。去水世界鋪地基前，順手採 10 個刺筍結晶。進度卡在 6/7，先查可燃冰和有機晶體。冰巨星採的、砍樹掉的、採礦機挖的都不算手採礦脈。"}},{"@type":"Question","name":"「環境保護大師」「精衛填海」「死星計劃」怎麼安排順序才不白鋪？","acceptedAnswer":{"@type":"Answer","text":"想一局拿齊，先在星圖上找一顆類型寫著「水世界」的行星。先不消耗地基通關，等「環境保護大師」亮了，再去這顆星球鋪地基。沒有水世界也能在其他岩質行星做「死星計劃」，但拿不到「精衛填海」。通關前可以先生產地基。貼藍圖時取消勾選「粘貼藍圖中的地基」，也別點「自動補充地基支撐」。黑霧基地留下的坑可以直接蓋地熱發電站，別用地基填。不記得用沒用過，按 P 打開生產統計，選「統計全星區」和「總計」。如果地基這一行的「消耗總量」大於 0，還原地形也不會清零，想拿成就就得讀第一次使用地基之前的存檔。「精衛填海」要在一顆水世界鋪滿 80,000 個不同的格子。按 = 把筆刷調到 10 × 10，一邊貼著赤道。按住 Shift，用左鍵沿東西方向拖出直線。每圈寬 10 格，朝同一極緊挨著鋪 8 圈，正好夠。接著做「死星計劃」。整顆星球共 325,600 格，先前的 80,000 格都算。備足沙土。用藍圖時重新勾選「粘貼藍圖中的地基」，取消「僅在窪地中放置地基」，手鋪時注意在網格變寬的分界線兩邊分別補一遍。拉直線或貼藍圖鋪完還沒跳成就，先存檔再讀檔，讓遊戲重新檢查。還沒拿到就沿分界線和兩極找空隙。重複刷同一格或換顏色都不加進度。"}},{"@type":"Question","name":"限時成就怎麼計時？","acceptedAnswer":{"@type":"Answer","text":"按遊戲裡的時間算，存檔、讀檔不重置，暫停時不走。開局 1 小時內：人類邁出的一大步（登陸另一顆岩質星球）、扼殺於搖籃（打掉一座黑霧地面基地，再把坑填平或在坑上放地熱發電站）、過於冒進（讓出生星系的黑霧巢穴打過來）。25 小時、10 小時通關：資源倍率要 1 倍或更低，選「無限」不算。這幾個都不能用元數據，不能靠買科技趕進度。"}},{"@type":"Question","name":"幾個冷門成就怎麼拿？","acceptedAnswer":{"@type":"Answer","text":"啦啦啦，種太陽 !：出生星球南極、北極（離極點約 11° 以內）各一座，冰原凍土星球一座，潮汐鎖定星球背著恆星那面一座，4 座人造恆星同時在燒。世代航行：驅動引擎 4 級以前，不開曲速飛到別的星系降落。最近的星也有 2~3 光年，要飛幾十分鐘，燃料帶足。燒煤上天：從起飛到降落另一顆星球，燃料格裡全程只燒煤。人是鐵，飯是鋼：在地面上讓能量低於 5% 撐 3 分鐘。發生了什麼 ?我變成了太空垃圾 !：在太空裡把燃料和能量都耗光，背包裡也不能有燃料。跳跳樂：不進入飛行，站到 40 米高的建築頂上。"}}]}</script>
-<style>#dsphc-new{white-space:nowrap}#dsphc-new .x,#dsphc-new i{display:none}html #dsphc-new .n{display:inline}#dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E");flex:none;width:16px;height:16px;background:currentColor;-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}html[data-xmas] #dsphc-new .n{display:none}html[data-xmas] #dsphc-new .x{display:inline}html[data-xmas] #dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13M12 8c-.8-3-2.400-5-4.500-5A2.500 2.500 0 0 0 7.500 8ZM12 8c.8-3 2.400-5 4.500-5a2.500 2.500 0 0 1 0 5Z'/%3E%3C/svg%3E");display:block}html.nav-icons #dsphc-new:not(.t) .n,html.nav-icons #dsphc-new:not(.t) .x{display:none!important}html.nav-icons #dsphc-new:not(.t) i{display:block}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}html.dsphc-fold #dsphc-new:not(.t) .n,html.dsphc-fold #dsphc-new:not(.t) .x{display:none!important}html.dsphc-fold #dsphc-new:not(.t) i{display:block}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){html #dsphc-new:not(.t) .n,html #dsphc-new:not(.t) .x{display:none!important}html #dsphc-new:not(.t) i{display:block}}.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}</style><script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"什麼情況下整個存檔拿不到成就？","acceptedAnswer":{"@type":"Answer","text":"變成沙盒模式：新建時選了沙盒、機甲被打壞後點「以沙盒模式繼續」、讀檔時勾了「啟用沙盒模式工具」。變了就回不去。不是自己建的檔：玩別人的存檔、換了帳號、在不同平台之間拷存檔。存檔記了「異常」：來自改數據的 mod、改過的藍圖（比如採礦機速度超上限）或控制台命令。異常寫進存檔不會消失，只能讀之前的存檔。很老的存檔（2021 年 9 月以前建的）和點過「清除所有成就數據」的存檔，成就檢測是關著的，在成就面板點「開啟成就檢測」就能恢復。"}},{"@type":"Question","name":"用了元數據還能拿成就嗎？","acceptedAnswer":{"@type":"Answer","text":"大部分能。只有 7 個不行：「人類邁出的一大步」「報告主腦，任務已完成」「0.5 倍（或以下）資源通關」「一點也不肝」「不可能完成的任務」「扼殺於搖籃」「過於冒進」。算「用了元數據」的：用元數據買科技，從元數據提取矩陣或黑霧材料。只看這一個存檔。不算的：黑霧通訊器裡調攻擊性、買休戰，用元數據復活機甲。"}},{"@type":"Question","name":"調攻擊性會影響成就嗎？","acceptedAnswer":{"@type":"Answer","text":"通訊器花的元數據不算「使用元數據」，不會因此拿不到成就。但有 6 個成就要有效難度不低於 1：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。攻擊性調低後難度低於 1，還沒拿到的就拿不到了。"}},{"@type":"Question","name":"為什麼成就進度讀檔就沒了？","acceptedAnswer":{"@type":"Answer","text":"讀檔時，有些還沒解鎖的成就會先清掉進度，再從存檔裡取數。發射太陽帆、上傳宇宙矩陣、累計耗電都接著存檔裡的數字算。兩個存檔的數字不能相加。有些要「同時」做到：20 個礦脈同時被埋、100 座射線接收站的效率同時達到 85% 以上（先把射線傳輸效率升上去）、40 座激光塔同時打一個目標。成就本身記在帳號上，拿到就同步到 Steam，不跟存檔走。"}},{"@type":"Question","name":"成就做到多少了在哪看？有沒有隱藏成就？","acceptedAnswer":{"@type":"Answer","text":"打開分析面板（默認按 P），點「成就」頁籤。面板上有總數，寫著拿到了幾個、一共幾個。沒有藏起來的成就，128 個全列在這裡，沒拿到的也寫著名字和條件，只是顏色很淡。列表分三段：「已達成」「進行中」「未達成」。大多數要攢數的成就，有了進度就排進「進行中」，寫著「現在 / 目標」，越接近完成越靠前。只分做到、沒做到的成就沒有進度條，比如「疊疊樂」。「儲液狂魔」這幾個要湊數的也不顯示進度，湊齊了直接變成「已達成」。"}},{"@type":"Question","name":"換電腦或重裝遊戲，成就和元數據還在嗎？","acceptedAnswer":{"@type":"Answer","text":"只是重裝遊戲、沒清空「文檔」，兩樣都還在。換電腦的話，成就還在，元數據要自己拷。成就：用同一個 Steam 帳號進遊戲，拿到手的會從 Steam 上讀回來。還沒拿到的，進度跟著存檔走，把 Save 文件夾裡的存檔拷過去就行。元數據不支持雲存檔。關掉遊戲，把舊電腦「文檔」裡 Dyson Sphere Program 下面的 Property 文件夾拷到新電腦同一個位置。Property 文件夾和放存檔的 Save 文件夾是分開的，只拷存檔不會帶上元數據。換了帳號，拷過去也讀不出來。舊電腦已經沒了、手上還有產矩陣的存檔，也能找回一部分：用同一個帳號讀它，開著跑，元數據會按現在的產量重新記上。"}},{"@type":"Question","name":"元數據怎麼得？","acceptedAnswer":{"@type":"Answer","text":"按最近一小時各種矩陣的平均每分鐘產量，乘上這個星區的元數據倍率。同一個星區地址的幾個存檔，只按產得最多的算。本星區產的元數據，這一局只能用來重建伊卡洛斯，或在黑霧通訊器裡調攻擊性、買休戰；換個星區地址開新檔，才能買斷科技或提取成矩陣。用過沙盒模式的存檔不產元數據。"}},{"@type":"Question","name":"元數據面板上的每個數是什麼意思？明明有元數據，為什麼提取不了？","acceptedAnswer":{"@type":"Answer","text":"打開分析面板（默認按 P），點「元數據」頁籤。卡片按矩陣分，「元電磁」即電磁矩陣。剩餘總量：所有星區產出的，減掉所有存檔花掉的；當前可用數量：現在能提取、能買科技的數；本局遊戲貢獻：最近一小時平均每分鐘的矩陣產量，乘元數據倍率。只記歷來最高的一次；貢獻旁邊的百分數：這個存檔的元數據倍率；該星區總貢獻：同一個星區地址的幾個存檔裡，最高的那個數；本局遊戲提取：這個存檔花掉的；總提取：所有存檔加起來花掉的。「當前可用數量」等於剩餘總量減掉本星區的貢獻，因為本星區產的不能在本星區提取或買科技。只在這一個星區產過元數據，它就是 0，提取按鈕按不了。換個星區地址開新檔就能用了。沙盒模式、用別的帳號讀這個存檔時，可用數量也是 0。"}},{"@type":"Question","name":"白色的元數據除了提取宇宙矩陣，還能換什麼？","acceptedAnswer":{"@type":"Answer","text":"打開分析面板（默認按 P）的「元數據」頁籤。其他五張卡片都是 1 點換 1 個對應的矩陣，只有白色的「元宇宙」還能換別的：點它的提取按鈕，先勾選一種，再定花幾點。1 點元宇宙能換什麼：宇宙矩陣：到手 1 個；五色矩陣：到手 各 1 個；黑霧矩陣：到手 20 個；能量碎片：到手 60 個；硅基神經元、物質重組器、負熵奇點（實際扣 3 點）：到手 各 10 個；核心素：到手 10 個。硅基神經元、物質重組器、負熵奇點只能三樣一起換，選幾點就實際扣 3 倍；點數不夠 3 倍，後面的就拿不到。「五色矩陣」指電磁、能量、結構、信息、引力矩陣。東西進背包，裝不下的會掉在身邊，變成垃圾塊，能撿回來。滑條一次最多選 2000 點。提取過之後，這個存檔有 7 個成就拿不到了，見用了元數據還能拿成就嗎。"}},{"@type":"Question","name":"元數據花掉了，讀舊檔能退回來嗎？","acceptedAnswer":{"@type":"Answer","text":"退不回來。元數據記在帳號上，不跟存檔走。讀花錢之前的存檔，買的科技沒了，花掉的元數據也不回來。買科技、提取矩陣或黑霧材料、復活機甲、用黑霧通訊器，花掉的都從總數裡扣。攢下的數不會因為停產減少。花掉的想補回來，要讓某個星區產得比它以前的最高紀錄多，或者換個新星區開檔去產。"}},{"@type":"Question","name":"元數據倍率怎麼算？","acceptedAnswer":{"@type":"Answer","text":"先看資源倍率：0.1 倍：元數據倍率 400%；0.5 倍：元數據倍率 200%；1 倍：元數據倍率 100%；2 倍：元數據倍率 80%；無限：元數據倍率 40%。開黑霧時按難度再往上加，難度拉滿另加 100%。存檔按這一局到過的最低倍率記。用黑霧通訊器把攻擊性調低，倍率會永久變低。"}},{"@type":"Question","name":"「一打礦物」去哪找密集的礦堆，怎麼用一台採礦機圈住 12 個礦點？","acceptedAnswer":{"@type":"Answer","text":"在母星先找煤礦和石礦，一堆能有二十多個礦點。出生點那兩小堆鐵礦、銅礦每堆最多 6 個。能飛到別的星球後，優先找「貧瘠荒漠」的石礦，單堆最多 29 個，原版裡上限最高。宇宙探索升到 1 級後，按 H 打開「詳情顯示」，點「礦脈分布」。看礦名前面的數量，比如「24 個石礦脈」。先挑二十多個點擠成一團的，儲量高的礦堆也可能很分散。把普通採礦機的扇形朝向礦堆，繞著礦堆試擺一圈。比較預覽第一行的數字，選數字最大的一邊。「11 x」就是差 1 個礦點，下面的 /min 是產量。按住 Shift 慢慢挪鼠標，輕點 R 或右方向鍵微調角度，左方向鍵往回調。如果在邊上怎麼擺都只有「11 x」，把機身往礦堆裡挪一點。即使虛影標紅，也先看能不能圈到「12 x」。圈夠 12 個且能放下，就直接建。只有機身被礦點擋住，才需要用地基騰位置。還想拿環境保護大師的話，通關前別鋪地基，先換個地方試。記住擋機身的那個點。拿出地基，按減號鍵把筆刷縮到 1 × 1，切到「礦物掩埋」，從礦堆外側對準那個點刷一下。新放的採礦機只算露在地面的礦點。換回採礦機再看。要是從「12 x」掉到「11 x」，可能把旁邊的礦點也埋了。趁還沒蓋建築，把地基切到「礦物還原」，在誤埋處刷一下，再調機身。按住 Shift 點左鍵，等無人機蓋好，不用接電。要一台普通採礦機同時圈住至少 12 個點，大型採礦機和幾台合起來都不算。已經圈夠卻提示「需要資源」，檢查有沒有混進第二種礦。"}},{"@type":"Question","name":"「沒有煤？放心，有風力渦輪機」要幾台？","acceptedAnswer":{"@type":"Answer","text":"在母星建滿 200 台風力渦輪機就夠了。母星的風能利用率是 100%，每台 300 kW，合起來正好 60 MW。工廠用不完這些電也能拿成就。想一次鋪好，打開藍圖生成器的 60 MW 風電陣列。鏈接已選好「消耗」裡的「風力渦輪機」，把「風能利用率」改成這顆星球的數值，再點「生成藍圖」。按星球信息裡的「風能利用率」查最少台數。風能 40%：風機 500 台，每台功率 120 kW；風能 70%：風機 286 台，每台功率 210 kW；風能 80%：風機 250 台，每台功率 240 kW；風能 100%：風機 200 台，每台功率 300 kW；風能 110%：風機 182 台，每台功率 330 kW；風能 130%：風機 154 台，每台功率 390 kW；風能 150%：風機 134 台，每台功率 450 kW；風能 160%：風機 125 台，每台功率 480 kW。點開一台風機，如果「風力」是 80%，每台就只有 240 kW。200 台合計 48 MW，再補 50 台。風力不會隨時間變，遇到 0% 就得換顆星球。地方不夠，研究「鋼材冶煉」後可以在水上建風機。同一顆星球上的風機分在幾個電網也算。電網裡還有火電廠時，別拿整張網的「發電性能」當風電看。"}},{"@type":"Question","name":"「太陽能板，真香！」怎麼鋪能少用板子？","acceptedAnswer":{"@type":"Answer","text":"把太陽能板集中鋪在一片，讓它們同時曬足太陽。同一顆星球上的太陽能板同時能發 180 MW 就夠了，分在幾個電網也算，工廠用多少電都行。先看星球信息，挑一顆「地軸傾角」接近 0° 的。如果「光能利用率」是 100%，在赤道附近鋪 20 排，每排 25 塊。等到當地正午，500 塊就能一起發滿。打開藍圖生成器的 500 塊太陽能板方陣，已選好「消耗」裡的「太陽能板」。保留 20 排、25 列，直接點「生成藍圖」。顯示的約 98.3 MW 是全天平均，正午能發到 180 MW。同樣的 500 塊繞赤道鋪一整圈，總有一部分在夜面。要是選了潮汐鎖定的星球，直接鋪在向陽面中央。整片同時發滿時，達到 180 MW 最少要鋪多少塊？光能 60%：太陽能板 834 塊，每塊功率 216 kW；光能 70%：太陽能板 715 塊，每塊功率 252 kW；光能 80%：太陽能板 625 塊，每塊功率 288 kW；光能 90%：太陽能板 556 塊，每塊功率 324 kW；光能 100%：太陽能板 500 塊，每塊功率 360 kW；光能 110%：太陽能板 455 塊，每塊功率 396 kW；光能 120%：太陽能板 417 塊，每塊功率 432 kW；光能 125%：太陽能板 400 塊，每塊功率 450 kW；光能 150%：太陽能板 334 塊，每塊功率 540 kW。光能利用率在兩行之間，按較低的那行備料就夠。比如 105% 可以照 100% 那行鋪 500 塊。沒跳成就，點開最外排幾塊板看「光照」。星球是 100%，板子卻只有 80%，先等整片都曬到太陽。星球本身只有 80%，每塊最多 288 kW。把生成器的「光能利用率」改成 80%，排數改成 25，列數仍填 25，一共 625 塊。"}},{"@type":"Question","name":"「南水北調，西電東輸」要幾台能量樞紐？","acceptedAnswer":{"@type":"Answer","text":"在同一顆星球上放 6 台。不噴增產劑時，每台能量樞紐的放電功率上限是 54 MW。5 台只有 270 MW，6 台就有 324 MW，夠拿成就。先備好 6 個「蓄電器（滿）」。手頭只有空的，就在電力有富餘的電網上把一台樞紐設為「充電」，放入空蓄電器，充滿後取出。找塊遠離工廠電網的空地，手動往每台樞紐裡放 1 個滿蓄電器，全部切到「放電」，等幾秒。這樣設置第 6 台時，前幾台的電還在。面板上實際放多少電取決於用電量。即使分在幾個電網，只要 6 台同時有電可放就夠了，不用特意開機器耗掉 300 MW。想長期給工廠供電，打開藍圖生成器的 300 MW 放電陣列。鏈接已選好「消耗」裡的「能量樞紐」。點「生成藍圖」，6 台樞紐、物流站和傳送帶會一起排好。把滿蓄電器送進物流站就行。接在工廠裡卻沒拿到成就，先看哪台斷了料。滿功率時一個滿蓄電器只夠用 10 秒。用傳送帶從一個口送滿的進去，從另一個口把空的運走。空的攢到 20 個，樞紐用完存電就換不了下一個。只想建 3 台，可以給滿蓄電器噴增產劑 Mk.III。等 3 台都用上噴過的蓄電器，每台能放 108 MW，合起來也是 324 MW。"}},{"@type":"Question","name":"「以備不時之需」要幾個蓄電器？","acceptedAnswer":{"@type":"Answer","text":"50 個滿的。全星區所有蓄電器裡存的電合起來達到 27 GJ 就跳，幾顆星球分著放也行。直接放「蓄電器（滿）」，落地就是滿電，不用等充電。倉庫和背包裡的不算，能量樞紐裡的也不算。放在單獨的空地上最穩。接在缺電的電網上，蓄電器一放電，總數就不夠了。"}},{"@type":"Question","name":"「疊疊樂」要疊幾層？","acceptedAnswer":{"@type":"Answer","text":"疊到第 7 層就跳。成就說明寫的是「超過 7 層」，其實剛好 7 層就算。最省科技的辦法是疊研究站：「垂直建造」升到 2 級，研究站就能疊 7 層。最後一層要放矩陣研究站，放自演化研究站不算。儲物倉、儲液罐、四向分流器也算，但要升到 5 級才夠 7 層。"}},{"@type":"Question","name":"「重氫轉轉轉」要多少座分餾塔？","acceptedAnswer":{"@type":"Answer","text":"同一顆星球上，不噴增產劑最少 24 座，噴 Mk.III 最少 12 座。要求是最近 1 小時用分餾塔分出 100,000 個重氫。每座塔都用極速傳送帶進料、氫疊滿 4 層時，最少要這麼多座：不噴：分餾塔 24 座；Mk.I：分餾塔 19 座；Mk.II：分餾塔 16 座；Mk.III：分餾塔 12 座。對撞機、軌道採集器的重氫不算，幾顆星球的分餾塔也不能相加。進料不滿就得多建，見分餾塔出多少重氫。"}},{"@type":"Question","name":"「合成器要起火了」手動合成怎麼到 400%？","acceptedAnswer":{"@type":"Answer","text":"手動合成速度到 400% 時，手搓任意東西就跳。先研究完「高速製造」和「量子打印」，再在燃燒室裡燒噴了增產劑 Mk.III 的能量碎片。剛好 400%，少一步都不夠，每一步加多少見手搓速度。能量碎片是黑霧掉的東西，也可以用元數據提取。機甲能量別見底，不然合成會變慢。"}},{"@type":"Question","name":"哪些成就要 1.0 難度？","acceptedAnswer":{"@type":"Answer","text":"6 個：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。都要開著黑霧。黑霧全用默認設置，難度正好 1.0。建檔界面會顯示「當前難度係數」，低於 1.0 開局，這個存檔就拿不到這 6 個。只把一項調低、別的不動，就會低於 1.0。沒拿到之前，用黑霧通訊器調低攻擊性，讓難度低於 1.0 也一樣，再調回去也補不回來。「你先動的手」要在「被動」攻擊性下被黑霧打壞，所以留到最後：上面要拿的都拿到了，再用黑霧通訊器把攻擊性降到「被動」（要花元數據）。「扼殺於搖籃」要打掉黑霧基地，「和平主義者」要到通關都沒打掉一個黑霧建築，一局裡不能兩個都拿。想都拿：先拿「扼殺於搖籃」，再讀回打基地之前的存檔。"}},{"@type":"Question","name":"哪些成就只在通關那一刻判？","acceptedAnswer":{"@type":"Answer","text":"研究完「任務完成 !」那一刻判一次：紀念碑、通關、0.5 倍資源通關、25 小時和 10 小時通關、太陽帆 ? 沒有 !、環境保護大師、外星礦物保護法、愛惜財產、和平主義者、戰鬥機狂熱。那一刻存檔如果是沙盒、有異常或者成就檢測關著，就再也拿不到。紀念碑：別手動拆飛行艙。環境保護大師：一個地基都不能用，貼藍圖鋪的地基、填黑霧基地的坑用掉的地基都算。太陽帆 ? 沒有 !：全程不能有太陽帆進軌道，戴森球只用火箭造。外星礦物保護法：機甲和採礦機都不能採稀有礦脈。戰鬥機狂熱：高斯機槍塔、高頻激光塔、聚爆加農炮、磁化電漿炮、導彈防禦塔、干擾塔、近程電漿塔一座都不能造過；信號塔、護盾、戰場分析基站可以。和平主義者：不打掉黑霧建築，打黑霧單位沒關係。"}},{"@type":"Question","name":"「外星礦物保護法」和「宇宙珍奇，收集完畢！」怎麼在同一局拿？","acceptedAnswer":{"@type":"Answer","text":"先按普通路線通關。研究完「任務完成 !」，等「外星礦物保護法」亮了，再繼續這局，用機甲去挖稀有礦脈。通關前，從稀有礦脈挖出哪怕 1 個，也會錯過「外星礦物保護法」。手採、機器採都算，拆掉機器也沒用。去冰巨星採可燃冰、從硫酸海抽硫酸、砍樹拿有機晶體都安全。通關後，把宇宙探索升到 4 級，就能在星圖上查全星區的礦脈。落地後右鍵點礦脈，讓機甲親手採。這七種礦每種手採至少 10 個。出發前先在星圖上確認礦脈。冰原凍土：手採的礦物 可燃冰；草原、海洋叢林：手採的礦物 有機晶體；水世界、草原或海洋叢林：手採的礦物 刺筍結晶；白矮星的岩質行星：手採的礦物 金伯利礦石、分形硅石、光柵石；中子星或黑洞的岩質行星：手採的礦物 單極磁石。去白矮星可以一趟採三種。去水世界鋪地基前，順手採 10 個刺筍結晶。進度卡在 6/7，先查可燃冰和有機晶體。冰巨星採的、砍樹掉的、採礦機挖的都不算手採礦脈。"}},{"@type":"Question","name":"「環境保護大師」「精衛填海」「死星計劃」怎麼安排順序才不白鋪？","acceptedAnswer":{"@type":"Answer","text":"想一局拿齊，先在星圖上找一顆類型寫著「水世界」的行星。先不消耗地基通關，等「環境保護大師」亮了，再去這顆星球鋪地基。沒有水世界也能在其他岩質行星做「死星計劃」，但拿不到「精衛填海」。通關前可以先生產地基。貼藍圖時取消勾選「粘貼藍圖中的地基」，也別點「自動補充地基支撐」。黑霧基地留下的坑可以直接蓋地熱發電站，別用地基填。不記得用沒用過，按 P 打開生產統計，選「統計全星區」和「總計」。如果地基這一行的「消耗總量」大於 0，還原地形也不會清零，想拿成就就得讀第一次使用地基之前的存檔。「精衛填海」要在一顆水世界鋪滿 80,000 個不同的格子。按 = 把筆刷調到 10 × 10，一邊貼著赤道。按住 Shift，用左鍵沿東西方向拖出直線。每圈寬 10 格，朝同一極緊挨著鋪 8 圈，正好夠。接著做「死星計劃」。整顆星球共 325,600 格，先前的 80,000 格都算。備足沙土。用藍圖時重新勾選「粘貼藍圖中的地基」，取消「僅在窪地中放置地基」，手鋪時注意在網格變寬的分界線兩邊分別補一遍。拉直線或貼藍圖鋪完還沒跳成就，先存檔再讀檔，讓遊戲重新檢查。還沒拿到就沿分界線和兩極找空隙。重複刷同一格或換顏色都不加進度。"}},{"@type":"Question","name":"限時成就怎麼計時？","acceptedAnswer":{"@type":"Answer","text":"按遊戲裡的時間算，存檔、讀檔不重置，暫停時不走。開局 1 小時內：人類邁出的一大步（登陸另一顆岩質星球）、扼殺於搖籃（打掉一座黑霧地面基地，再把坑填平或在坑上放地熱發電站；貼藍圖填的坑不算）、過於冒進（讓出生星系的黑霧巢穴打過來）。25 小時、10 小時通關：資源倍率要 1 倍或更低，選「無限」不算。這幾個都不能用元數據，不能靠買科技趕進度。"}},{"@type":"Question","name":"幾個冷門成就怎麼拿？","acceptedAnswer":{"@type":"Answer","text":"啦啦啦，種太陽 !：出生星球南極、北極（離極點約 11° 以內）各一座，冰原凍土星球一座，潮汐鎖定星球背著恆星那面一座，4 座人造恆星同時在燒。光放燃料棒不算，每座都要連著正在用電的設施才會燒。世代航行：驅動引擎 4 級以前，不開曲速飛到別的星系降落。最近的星也有 2~3 光年，要飛幾十分鐘，燃料帶足。燒煤上天：從起飛到降落另一顆星球，燃料格裡全程只燒煤。人是鐵，飯是鋼：在地面上讓能量低於 5% 撐 3 分鐘。發生了什麼 ?我變成了太空垃圾 !：在太空裡把燃料和能量都耗光，背包裡也不能有燃料。跳跳樂：不進入飛行，站到 40 米高的建築頂上。"}},{"@type":"Question","name":"「絕處逢生」怎麼拿？","acceptedAnswer":{"@type":"Answer","text":"飛到氣態巨星或冰巨星上，讓核心能量低於 5%，點「手動開採氣態巨星物質」按鈕，採到 20 個氫。有氣態巨星就去氣態巨星，出氫比冰巨星快得多。先清空燃燒室，並關掉機體面板裡的「自動補充燃料」，不然剛採到的氫會被拿去燒。正在燒的那一份拿不出來。剩得多的話，往燃燒室放 1 份木材，空著手點「清除殘餘進度」把它清掉，見提前換燃料。然後到處飛，把能量耗到 5% 以下。採的時候要一直低於 5%，回到 5% 以上，已經採的就從頭數。燃燒室空著時，懸停耗的能量比機甲自己回的多，停著採就行，能量不會漲回去。軌道採集器採的不算，要機甲自己採。"}}]}</script>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script>(function(){var i="zh-hant",n={"zh":"/tips/achievements/","zh-hant":"/zh-hant/tips/achievements/","en":"/en/tips/achievements/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=n,window.dsphcLang=i;for(var p=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],v=!1,r=null,c=0;c<p.length;c++){var w=String(p[c]).toLowerCase(),o=w.split("-")[0];o==="zh"&&(v=!0,/^zh-(hant|tw|hk|mo)\b/.test(w)&&(o="zh-hant")),!r&&l[o]&&(r=o)}var a=null;try{a=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var m=!!(a&&l.hasOwnProperty(a)),g=document.documentElement;if(m&&a!==i&&n[a]){var u=new URL(n[a],location.href),L=new URLSearchParams(location.search),d=null;try{d=localStorage.getItem("dsphc-lang")}catch(t){}(!d||d===a)&&L.delete("lang"),u.search=L.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(b){}if(!(!n[t]||t===i)){var e=new URL(n[t],location.href),f=new URLSearchParams(location.search);f.delete("lang"),e.search=f.toString(),e.hash=location.hash,location.href=e.href}},i!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=r&&r!=="zh"?r:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!m&&i==="zh"&&(!v||r==="zh-hant")&&s&&n[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(f){}t.remove()},document.body.appendChild(t)})})();</script>
+<link rel="expect" href="#nx-tabs" blocking="render">
+<script>(function(){var i=document.documentElement,n=null,a=function(){i.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},r=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(i.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",r),addEventListener("pagereveal",r),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
+<link rel="stylesheet" href="/a/ui-R7TJMQRV.css">
+<link rel="stylesheet" href="/a/tips-page-IJ6OQSP4.css">
+<link rel="icon" href="/favicon.ico">
 </head>
-<body>
-<div class="band">
-<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>戴森球計劃工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量產計算器</a><a class="tool-tab" href="../../">藍圖生成器</a><a class="tool-tab" href="../../viewer/">藍圖預覽器</a><a class="tool-tab" href="../../seed/">種子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">遊戲資料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="語言">繁體中文</summary><div class="lang-menu"><a href="../../../tips/achievements/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/achievements/" hreflang="en" lang="en">English</a></div></details><a class="t" id="dsphc-new" href="/new/" data-i18n="off" data-tip="打開聖誕新版"><i aria-hidden="true"></i><span class="n">新版</span><span class="x">聖誕</span></a><script>(function(){var e=document.getElementById("dsphc-new");if(location.protocol==="file:"){e.parentNode.removeChild(e);return}function i(){var t=location.pathname;t.slice(-10)==="index.html"&&(t=t.slice(0,-10)),e.href="/new"+t+location.search+location.hash}i(),document.documentElement.hasAttribute("data-xmas")?(e.setAttribute("role","switch"),e.setAttribute("aria-checked","false"),e.title=e.dataset.tip,e.setAttribute("aria-label",e.querySelector(".x").textContent)):(e.title=e.querySelector(".n").textContent,e.setAttribute("aria-label",e.title)),e.addEventListener("pointerdown",i),e.addEventListener("keydown",function(t){t.key===" "&&(t.preventDefault(),e.click())}),e.addEventListener("click",function(){i();try{window.dsphcGoals&&sessionStorage.setItem("dsphc-back",JSON.stringify(window.dsphcGoals()));var t=document.querySelector("textarea#paste");t&&t.value.trim()&&sessionStorage.setItem("dsphc-view-bp",t.value.trim())}catch(a){}})})();</script>
+<body class="nx tp nx-ph" data-tp="group">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/zh-hant/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>戴森球計劃工具箱</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">繁體中文</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" id="nx-tabs" aria-label="工具"><a class="nx-tab bl" href="/zh-hant/calc/">量產計算器</a><a class="nx-tab bl" href="/zh-hant/">藍圖生成器</a><a class="nx-tab bl" href="/zh-hant/viewer/">藍圖預覽器</a><a class="nx-tab bl" href="/zh-hant/seed/">種子查找器</a><a class="nx-tab on bl" href="/zh-hant/tips/" aria-current="page">遊戲資料</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/old/zh-hant/tips/" data-act="old"><span class="nx-old-t bl">舊版</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">聖誕</span></span></a><button type="button" data-act="theme"><span class="bl">深色模式</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">源代碼</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>
-<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
-<div class="head shell">
-<h1>戴森球計劃元數據和成就：元數據怎麼得、什麼情況拿不到成就</h1>
-<p class="lead">元數據怎麼得、哪些存檔能拿成就，採礦和供電成就怎麼做，哪些成就要先通關再採珍奇、鋪地基，黑霧難度和通關計時怎麼算。</p>
-<nav class="chips" aria-label="分組"><a href="../">問題目錄<small>235</small></a><a href="../new-game/">開新檔<small>16</small></a><a href="../basics/">新手常問<small>19</small></a><a href="../why-stopped/">為什麼不工作<small>8</small></a><a href="../upgrades/">科技和升級<small>12</small></a><a href="../power/">供電<small>16</small></a><a href="../belts/">傳送帶、分揀器和集裝<small>17</small></a><a href="../recipes/">配方和產量<small>17</small></a><a href="../scale-up/">配平和量產<small>5</small></a><a href="../buildings/">建築、碰撞和緯度<small>8</small></a><a href="../spray/">增產劑<small>14</small></a><a href="../stations/">物流站和倉儲<small>28</small></a><a href="../stars-planets/">恆星和行星<small>13</small></a><a href="../dark-fog/">黑霧和戰鬥<small>26</small></a><a href="../dyson/">戴森球<small>12</small></a><a href="../achievements/" aria-current="page">元數據和成就<small>16</small></a><a href="../blueprint-code/">藍圖導入和使用<small>8</small></a></nav>
+<div class="tp-shell" data-tp="group">
+<aside class="tp-side"><div class="tp-lead"><span class="tp-lead-k bl">第 15 章</span><div class="tp-big num bl">15</div><div class="nx-dim tp-dim"><i class="nx-arr l"></i><i class="nx-arr r"></i><div class="nx-dim-t tp-dimt"><h1 class="bl">元數據和成就</h1><span class="bl">，26 條</span></div></div></div><nav class="tp-toc" aria-label="元數據和成就：這一章的問題"><p class="tp-part"><span class="bl">成就資格和進度</span></p><a class="tp-ti on" href="#ach-lost" aria-current="true"><span class="bl">什麼情況下整個存檔拿不到成就</span></a><a class="tp-ti" href="#ach-metadata"><span class="bl">用了元數據還能拿成就嗎</span></a><a class="tp-ti" href="#df-achievements"><span class="bl">調攻擊性會影響成就嗎</span></a><a class="tp-ti" href="#ach-same-save"><span class="bl">為什麼成就進度讀檔就沒了</span></a><a class="tp-ti" href="#ach-progress"><span class="bl">成就進度在哪看</span></a><a class="tp-ti" href="#ach-files"><span class="bl">換電腦，成就還在嗎</span></a><p class="tp-part"><span class="bl">元數據</span></p><a class="tp-ti" href="#metadata"><span class="bl">元數據怎麼得</span></a><a class="tp-ti" href="#metadata-panel"><span class="bl">元數據面板怎麼看</span></a><a class="tp-ti" href="#metadata-extract"><span class="bl">白色元數據能換什麼</span></a><a class="tp-ti" href="#metadata-spend-reload"><span class="bl">元數據花掉了，讀舊檔能退回來嗎</span></a><a class="tp-ti" href="#metadata-multiplier"><span class="bl">元數據倍率怎麼算</span></a><p class="tp-part"><span class="bl">採礦和供電成就</span></p><a class="tp-ti" href="#ach-dozen-veins"><span class="bl">「一打礦物」怎麼拿</span></a><a class="tp-ti" href="#ach-wind"><span class="bl">風力渦輪機成就要幾台</span></a><a class="tp-ti" href="#ach-solar"><span class="bl">太陽能成就怎麼省板子</span></a><a class="tp-ti" href="#ach-exchanger"><span class="bl">「南水北調」要幾台樞紐</span></a><a class="tp-ti" href="#ach-battery"><span class="bl">「以備不時之需」要幾個蓄電器</span></a><p class="tp-part"><span class="bl">疊放、重氫和手搓成就</span></p><a class="tp-ti" href="#ach-stack-seven"><span class="bl">「疊疊樂」要疊幾層</span></a><a class="tp-ti" href="#ach-deuterium-rate"><span class="bl">「重氫轉轉轉」要多少座分餾塔</span></a><a class="tp-ti" href="#ach-forge"><span class="bl">手搓速度到 400%</span></a><p class="tp-part"><span class="bl">難度、時機和順序</span></p><a class="tp-ti" href="#ach-difficulty"><span class="bl">哪些成就要 1.0 難度</span></a><a class="tp-ti" href="#ach-at-finish"><span class="bl">哪些成就只在通關那一刻判</span></a><a class="tp-ti" href="#ach-rare-after-finish"><span class="bl">兩個珍奇成就同局拿</span></a><a class="tp-ti" href="#ach-reform-sequence"><span class="bl">三個地基成就的順序</span></a><a class="tp-ti" href="#ach-timed"><span class="bl">限時成就怎麼計時</span></a><a class="tp-ti" href="#ach-tricks"><span class="bl">幾個冷門成就怎麼拿</span></a><a class="tp-ti" href="#ach-gas-fuel"><span class="bl">「絕處逢生」怎麼拿</span></a></nav><nav class="tp-near" aria-label="上一章、下一章"><a class="tp-near-a" rel="prev" href="/zh-hant/tips/dyson/"><span class="num bl">14</span><span class="bl">戴森球</span></a><a class="tp-near-a" rel="next" href="/zh-hant/tips/blueprint-code/"><span class="num bl">16</span><span class="bl">藍圖導入和使用</span></a></nav></aside>
+<main class="tp-main"><nav class="tp-row" aria-label="遊戲資料"><a class="tp-cell" href="/zh-hant/tips/"><span class="tp-cell-k bl">回目錄</span><span class="tp-cell-t bl">遊戲資料</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M16 6H0M6 0L0 6L6 12"/></svg></a><a class="tp-cell" href="/zh-hant/recipes/"><span class="tp-cell-k bl">每台每分鐘出多少</span><span class="tp-cell-t bl">配方速度表</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M0 6H16M10 0L16 6L10 12"/></svg></a><button class="nx-hot" type="button" data-act="find"><span class="nx-hot-t bl">搜索</span><span class="nx-hot-s bl">384 條問題裡找答案</span><svg class="nx-g nx-go nx-glass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M15 7.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0M13 13l7 7"/></svg></button></nav><div class="tp-body"><div class="tp-items"><article class="tp-item" id="ach-lost">
+<header class="tp-head"><h2 class="tp-q">什麼情況下整個存檔拿不到成就？</h2></header>
+<div class="tp-text"><p>變成沙盒模式：新建時選了沙盒、機甲被打壞後點「以沙盒模式繼續」、讀檔時勾了「啟用沙盒模式工具」。變了就回不去。</p><p>不是自己建的檔：玩別人的存檔、換了帳號、在不同平台之間拷存檔。</p><p>存檔記了「異常」：來自改數據的 mod、改過的藍圖（比如採礦機速度超上限）或控制台命令。異常寫進存檔不會消失，只能讀之前的存檔。</p><p>很老的存檔（2021 年 9 月以前建的）和點過「清除所有成就數據」的存檔，成就檢測是關著的，在成就面板點「開啟成就檢測」就能恢復。</p></div>
+</article><article class="tp-item keyed" id="ach-metadata">
+<header class="tp-head"><h2 class="tp-q">用了元數據還能拿成就嗎？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">7</span><span class="tp-ku bl">個</span></p></header>
+<div class="tp-text"><p>大部分能。只有 7 個不行：「人類邁出的一大步」「報告主腦，任務已完成」「0.5 倍（或以下）資源通關」「一點也不肝」「不可能完成的任務」「扼殺於搖籃」「過於冒進」。</p><p>算「用了元數據」的：用元數據買科技，從元數據提取矩陣或黑霧材料。只看這一個存檔。</p><p>不算的：黑霧通訊器裡調攻擊性、買休戰，用元數據復活機甲。</p></div>
+</article><article class="tp-item" id="df-achievements">
+<header class="tp-head"><h2 class="tp-q">調攻擊性會影響成就嗎？</h2></header>
+<div class="tp-text"><p>通訊器花的元數據不算「使用元數據」，不會因此拿不到成就。</p><p>但有 6 個成就要有效難度不低於 1：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。攻擊性調低後難度低於 1，還沒拿到的就拿不到了。</p></div>
+</article><article class="tp-item" id="ach-same-save">
+<header class="tp-head"><h2 class="tp-q">為什麼成就進度讀檔就沒了？</h2></header>
+<div class="tp-text"><p>讀檔時，有些還沒解鎖的成就會先清掉進度，再從存檔裡取數。發射太陽帆、上傳宇宙矩陣、累計耗電都接著存檔裡的數字算。兩個存檔的數字不能相加。</p><p>有些要「同時」做到：20 個礦脈同時被埋、100 座射線接收站的效率同時達到 85% 以上（先把射線傳輸效率升上去）、40 座激光塔同時打一個目標。</p><p>成就本身記在帳號上，拿到就同步到 Steam，不跟存檔走。</p></div>
+</article><article class="tp-item" id="ach-progress">
+<header class="tp-head"><h2 class="tp-q">成就做到多少了在哪看？有沒有隱藏成就？</h2></header>
+<div class="tp-text"><p>打開分析面板（默認按 P），點「成就」頁籤。面板上有總數，寫著拿到了幾個、一共幾個。</p><p>沒有藏起來的成就，128 個全列在這裡，沒拿到的也寫著名字和條件，只是顏色很淡。</p><p>列表分三段：「已達成」「進行中」「未達成」。大多數要攢數的成就，有了進度就排進「進行中」，寫著「現在 / 目標」，越接近完成越靠前。只分做到、沒做到的成就沒有進度條，比如「疊疊樂」。「儲液狂魔」這幾個要湊數的也不顯示進度，湊齊了直接變成「已達成」。</p></div>
+</article><article class="tp-item" id="ach-files">
+<header class="tp-head"><h2 class="tp-q">換電腦或重裝遊戲，成就和元數據還在嗎？</h2></header>
+<div class="tp-text"><p>只是重裝遊戲、沒清空「文檔」，兩樣都還在。換電腦的話，成就還在，元數據要自己拷。</p><p>成就：用同一個 Steam 帳號進遊戲，拿到手的會從 Steam 上讀回來。還沒拿到的，進度跟著存檔走，把 Save 文件夾裡的存檔拷過去就行。</p><p>元數據不支持雲存檔。關掉遊戲，把舊電腦「文檔」裡 Dyson Sphere Program 下面的 Property 文件夾拷到新電腦同一個位置。</p><p>Property 文件夾和放存檔的 Save 文件夾是分開的，只拷存檔不會帶上元數據。換了帳號，拷過去也讀不出來。</p><p>舊電腦已經沒了、手上還有產矩陣的存檔，也能找回一部分：用同一個帳號讀它，開著跑，元數據會按現在的產量重新記上。</p></div>
+</article><article class="tp-item" id="metadata">
+<header class="tp-head"><h2 class="tp-q">元數據怎麼得？</h2></header>
+<div class="tp-text"><p>按最近一小時各種矩陣的平均每分鐘產量，乘上這個星區的元數據倍率。</p><p>同一個星區地址的幾個存檔，只按產得最多的算。</p><p>本星區產的元數據，這一局只能用來重建伊卡洛斯，或在黑霧通訊器裡調攻擊性、買休戰；換個星區地址開新檔，才能買斷科技或提取成矩陣。</p><p>用過沙盒模式的存檔不產元數據。</p></div>
+</article><article class="tp-item fig" id="metadata-panel">
+<header class="tp-head"><h2 class="tp-q">元數據面板上的每個數是什麼意思？明明有元數據，為什麼提取不了？</h2></header>
+<div class="tp-text"><p>打開分析面板（默認按 P），點「元數據」頁籤。</p><p>「當前可用數量」等於剩餘總量減掉本星區的貢獻，因為本星區產的不能在本星區提取或買科技。只在這一個星區產過元數據，它就是 0，提取按鈕按不了。換個星區地址開新檔就能用了。</p><p>沙盒模式、用別的帳號讀這個存檔時，可用數量也是 0。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">卡片按矩陣分，「元電磁」即電磁矩陣。</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>剩餘總量</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>所有星區產出的，減掉所有存檔花掉的</span></span></span></li><li><span class="tp-ln"><span>當前可用數量</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>現在能提取、能買科技的數</span></span></span></li><li><span class="tp-ln"><span>本局遊戲貢獻</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>最近一小時平均每分鐘的矩陣產量，乘元數據倍率。只記歷來最高的一次</span></span></span></li><li><span class="tp-ln"><span>貢獻旁邊的百分數</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>這個存檔的元數據倍率</span></span></span></li><li><span class="tp-ln"><span>該星區總貢獻</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>同一個星區地址的幾個存檔裡，最高的那個數</span></span></span></li><li><span class="tp-ln"><span>本局遊戲提取</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>這個存檔花掉的</span></span></span></li><li><span class="tp-ln"><span>總提取</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>所有存檔加起來花掉的</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="metadata-extract">
+<header class="tp-head"><h2 class="tp-q">白色的元數據除了提取宇宙矩陣，還能換什麼？</h2></header>
+<div class="tp-text"><p>打開分析面板（默認按 P）的「元數據」頁籤。其他五張卡片都是 1 點換 1 個對應的矩陣，只有白色的「元宇宙」還能換別的：點它的提取按鈕，先勾選一種，再定花幾點。</p><p>硅基神經元、物質重組器、負熵奇點只能三樣一起換，選幾點就實際扣 3 倍；點數不夠 3 倍，後面的就拿不到。</p><p>「五色矩陣」指電磁、能量、結構、信息、引力矩陣。</p><p>東西進背包，裝不下的會掉在身邊，變成垃圾塊，<a href="/zh-hant/tips/basics/#dismantle-items">能撿回來</a>。滑條一次最多選 2000 點。提取過之後，這個存檔有 7 個成就拿不到了，見<a href="/zh-hant/tips/achievements/#ach-metadata">用了元數據還能拿成就嗎</a>。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">1 點元宇宙能換什麼：</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><i class="nx-ic" style="--c:8;--r:5" aria-hidden="true"></i><span>宇宙矩陣</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">到手</small><span>1 個</span></span></span></li><li><span class="tp-ln"><i class="nx-ic" style="--c:3;--r:5" aria-hidden="true"></i><span>五色矩陣</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">到手</small><span>各 1 個</span></span></span></li><li><span class="tp-ln"><i class="nx-ic" style="--c:1;--r:7" aria-hidden="true"></i><span>黑霧矩陣</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">到手</small><span>20 個</span></span></span></li><li><span class="tp-ln"><i class="nx-ic" style="--c:13;--r:6" aria-hidden="true"></i><span>能量碎片</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">到手</small><span>60 個</span></span></span></li><li><span class="tp-ln"><i class="nx-ic" style="--c:0;--r:7" aria-hidden="true"></i><span>硅基神經元、物質重組器、負熵奇點（實際扣 3 點）</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">到手</small><span>各 10 個</span></span></span></li><li><span class="tp-ln"><i class="nx-ic" style="--c:12;--r:6" aria-hidden="true"></i><span>核心素</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">到手</small><span>10 個</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="metadata-spend-reload">
+<header class="tp-head"><h2 class="tp-q">元數據花掉了，讀舊檔能退回來嗎？</h2></header>
+<div class="tp-text"><p>退不回來。元數據記在帳號上，不跟存檔走。讀花錢之前的存檔，買的科技沒了，花掉的元數據也不回來。</p><p>買科技、提取矩陣或黑霧材料、復活機甲、用黑霧通訊器，花掉的都從總數裡扣。</p><p>攢下的數不會因為停產減少。花掉的想補回來，要讓某個星區產得比它以前的最高紀錄多，或者換個新星區開檔去產。</p></div>
+</article><article class="tp-item fig keyed" id="metadata-multiplier">
+<header class="tp-head"><h2 class="tp-q">元數據倍率怎麼算？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">400% ~ 40%</span></p></header>
+<div class="tp-text"><p>開黑霧時按難度再往上加，難度拉滿另加 100%。</p><p>存檔按這一局到過的最低倍率記。用黑霧通訊器把攻擊性調低，倍率會永久變低。</p></div><div class="tp-fig"><figure class="tp-t tp-bars" style="--nw:108px"><figcaption class="tp-cap"><span class="tp-cap-t">先看資源倍率：</span><span class="tp-cap-u bl">元數據倍率</span></figcaption>
+<table><thead class="tp-vh"><tr><th scope="col"><span class="bl">資源倍率</span></th><th scope="col" class="n"><span class="bl">元數據倍率</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">0.1 倍</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:1" aria-hidden="true"><i></i></span><span class="tp-bv num bl">400%</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">0.5 倍</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.5" aria-hidden="true"><i></i></span><span class="tp-bv num bl">200%</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">1 倍</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.25" aria-hidden="true"><i></i></span><span class="tp-bv num bl">100%</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">2 倍</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.2" aria-hidden="true"><i></i></span><span class="tp-bv num bl">80%</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">無限</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.1" aria-hidden="true"><i></i></span><span class="tp-bv num bl">40%</span></span></td></tr></tbody></table></figure></div>
+</article><article class="tp-item fig keyed" id="ach-dozen-veins">
+<header class="tp-head"><h2 class="tp-q">「一打礦物」去哪找密集的礦堆，怎麼用一台採礦機圈住 12 個礦點？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">12</span><span class="tp-ku bl">x</span></p></header>
+<div class="tp-text"><p>在母星先找煤礦和石礦，一堆能有二十多個礦點。出生點那兩小堆鐵礦、銅礦每堆最多 6 個。能飛到別的星球後，優先找「貧瘠荒漠」的石礦，單堆最多 29 個，原版裡上限最高。</p><p><a href="/zh-hant/tips/upgrades/#cosmic-exploration">宇宙探索</a>升到 1 級後，按 H 打開「詳情顯示」，點「礦脈分布」。看礦名前面的數量，比如「24 個石礦脈」。先挑二十多個點擠成一團的，儲量高的礦堆也可能很分散。</p><p>把普通採礦機的扇形朝向礦堆，繞著礦堆試擺一圈。比較預覽第一行的數字，選數字最大的一邊。「11 x」就是差 1 個礦點，下面的 /min 是產量。</p><p>按住 Shift 慢慢挪鼠標，輕點 R 或右方向鍵微調角度，左方向鍵往回調。如果在邊上怎麼擺都只有「11 x」，把機身往礦堆裡挪一點。即使虛影標紅，也先看能不能圈到「12 x」。</p><p>圈夠 12 個且能放下，就直接建。只有機身被礦點擋住，才需要用地基騰位置。還想拿<a href="/zh-hant/tips/achievements/#ach-reform-sequence">環境保護大師</a>的話，通關前別鋪地基，先換個地方試。</p><p>記住擋機身的那個點。拿出地基，按減號鍵把筆刷縮到 1 × 1，切到「礦物掩埋」，從礦堆外側對準那個點刷一下。新放的採礦機只算露在地面的礦點。</p><p>換回採礦機再看。要是從「12 x」掉到「11 x」，可能把旁邊的礦點也埋了。趁還沒蓋建築，把地基切到「礦物還原」，在誤埋處刷一下，再調機身。</p><p>按住 Shift 點左鍵，等無人機蓋好，不用接電。要一台普通採礦機同時圈住至少 12 個點，大型採礦機和幾台合起來都不算。已經圈夠卻提示「需要資源」，檢查有沒有混進第二種礦。</p></div><div class="tp-fig"><figure class="tfig"><figcaption>已經圈夠 12 個，機身卻被礦點擋住時，才用地基騰位置。</figcaption><div role="img" aria-label="普通採礦機的扇形裡有 12 個藍色礦點。只掩埋機身下方打叉的礦點，保留扇形裡的 12 個。"><svg viewBox="0 0 360 220" width="360" height="220"><g transform="translate(106 196)"><path d="M0 -19.2l-84.75 -90.52a124 124 0 0 1 169.5 0Z" fill="var(--accent)" fill-opacity=".09" stroke="var(--accent)" stroke-width="1.25"/><circle cx="0.0" cy="-106.7" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-2.4" cy="-73.1" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-31.2" cy="-94.4" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-6.1" cy="-39.8" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="33.3" cy="-111.8" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="25.3" cy="-52.2" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-34.4" cy="-63.4" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="48.3" cy="-76.5" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-23.8" cy="-127.2" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-64.8" cy="-92.2" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="66.2" cy="-106.1" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="12.6" cy="-138.4" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-51.0" cy="-34.1" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="81.8" cy="-72.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-44.5" cy="-153.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="28.0" cy="-18.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-82.4" cy="-21.9" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="107.5" cy="-94.4" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-63.4" cy="-181.4" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-36.2" cy="-4.0" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-98.2" cy="-94.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-77.8" cy="-55.2" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="112.6" cy="-127.5" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><rect x="-17" y="-17" width="34" height="34" rx="5" class="bld"/><circle r="9" fill="var(--bad)"/><path d="M-4 -4l8 8m0 -8l-8 8" stroke="white" stroke-width="2"/></g><path d="M151 61L187 24H229" fill="none" stroke="var(--accent)"/><path d="M219 102H229" class="dimln"/><path d="M117 196H229" stroke="var(--bad)"/><text x="235" y="29">保留這 12 個</text><text x="235" y="107">範圍外的礦點</text><text x="235" y="201" class="bad">只埋擋機身的這個</text></svg></div></figure></div>
+</article><article class="tp-item fig keyed" id="ach-wind">
+<header class="tp-head"><h2 class="tp-q">「沒有煤？放心，有風力渦輪機」要幾台？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">60</span><span class="tp-ku bl">MW</span></p></header>
+<div class="tp-text"><p>在母星建滿 200 台風力渦輪機就夠了。母星的風能利用率是 100%，每台 300 kW，合起來正好 60 MW。工廠用不完這些電也能拿成就。</p><p>想一次鋪好，打開<a href="/zh-hant/">藍圖生成器的 60 MW 風電陣列</a>。鏈接已選好「消耗」裡的「風力渦輪機」，把「風能利用率」改成這顆星球的數值，再點「生成藍圖」。</p><p>點開一台風機，如果「風力」是 80%，每台就只有 240 kW。200 台合計 48 MW，再補 50 台。風力不會隨時間變，遇到 0% 就得<a href="/zh-hant/tips/stars-planets/#wind-by-planet">換顆星球</a>。</p><p>地方不夠，研究「鋼材冶煉」後可以<a href="/zh-hant/tips/power/#wind-turbine-on-water">在水上建風機</a>。同一顆星球上的風機分在幾個電網也算。電網裡還有火電廠時，別拿整張網的「發電性能」當風電看。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2" style="--nw:84px"><figcaption class="tp-cap"><span class="tp-cap-t">按星球信息裡的「風能利用率」查最少台數。</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">星球條件</span></th><th scope="col" class="n"><span class="bl">風機（台）</span></th><th scope="col" class="n"><span class="bl">每台功率（kW）</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 40%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">500</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">120</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 70%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">286</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">210</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 80%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">250</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">240</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 100%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">200</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">300</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 110%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">182</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">330</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 130%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">154</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">390</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 150%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">134</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">450</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">風能 160%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">125</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">480</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item fig keyed" id="ach-solar">
+<header class="tp-head"><h2 class="tp-q">「太陽能板，真香！」怎麼鋪能少用板子？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">180</span><span class="tp-ku bl">MW</span></p></header>
+<div class="tp-text"><p>把太陽能板集中鋪在一片，讓它們同時曬足太陽。同一顆星球上的太陽能板同時能發 180 MW 就夠了，分在幾個電網也算，工廠用多少電都行。</p><p>先看星球信息，挑一顆「地軸傾角」接近 0° 的。如果「光能利用率」是 100%，在赤道附近鋪 20 排，每排 25 塊。等到當地正午，500 塊就能一起發滿。</p><p>打開<a href="/zh-hant/">藍圖生成器的 500 塊太陽能板方陣</a>，已選好「消耗」裡的「太陽能板」。保留 20 排、25 列，直接點「生成藍圖」。顯示的約 98.3 MW 是全天平均，正午能發到 180 MW。</p><p>同樣的 500 塊繞赤道鋪一整圈，總有一部分在夜面。要是選了潮汐鎖定的星球，直接鋪在向陽面中央。</p><p>光能利用率在兩行之間，按較低的那行備料就夠。比如 105% 可以照 100% 那行鋪 500 塊。</p><p>沒跳成就，點開最外排幾塊板看「光照」。星球是 100%，板子卻只有 80%，先等整片都曬到太陽。星球本身只有 80%，每塊最多 288 kW。把生成器的「光能利用率」改成 80%，排數改成 25，列數仍填 25，一共 625 塊。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2" style="--nw:84px"><figcaption class="tp-cap"><span class="tp-cap-t">整片同時發滿時，達到 180 MW 最少要鋪多少塊？</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">星球條件</span></th><th scope="col" class="n"><span class="bl">太陽能板（塊）</span></th><th scope="col" class="n"><span class="bl">每塊功率（kW）</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 60%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">834</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">216</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 70%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">715</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">252</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 80%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">625</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">288</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 90%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">556</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">324</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 100%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">500</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">360</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 110%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">455</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">396</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 120%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">417</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">432</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 125%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">400</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">450</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">光能 150%</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">334</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">540</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item keyed" id="ach-exchanger">
+<header class="tp-head"><h2 class="tp-q">「南水北調，西電東輸」要幾台能量樞紐？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">300</span><span class="tp-ku bl">MW</span></p></header>
+<div class="tp-text"><p>在同一顆星球上放 6 台。不噴增產劑時，每台能量樞紐的放電功率上限是 54 MW。5 台只有 270 MW，6 台就有 324 MW，夠拿成就。</p><p>先備好 6 個「蓄電器（滿）」。手頭只有空的，就在電力有富餘的電網上把一台樞紐設為「充電」，放入空蓄電器，充滿後取出。</p><p>找塊遠離工廠電網的空地，手動往每台樞紐裡放 1 個滿蓄電器，全部切到「放電」，等幾秒。這樣設置第 6 台時，前幾台的電還在。</p><p>面板上實際放多少電取決於用電量。即使分在幾個電網，只要 6 台同時有電可放就夠了，不用特意開機器耗掉 300 MW。</p><p>想長期給工廠供電，打開<a href="/zh-hant/">藍圖生成器的 300 MW 放電陣列</a>。鏈接已選好「消耗」裡的「能量樞紐」。點「生成藍圖」，6 台樞紐、物流站和傳送帶會一起排好。把滿蓄電器送進物流站就行。</p><p>接在工廠裡卻沒拿到成就，先看哪台斷了料。滿功率時一個滿蓄電器只夠用 10 秒。用傳送帶從一個口送滿的進去，從另一個口把空的運走。空的攢到 20 個，樞紐用完存電就換不了下一個。</p><p>只想建 3 台，可以給滿蓄電器<a href="/zh-hant/tips/spray/#exchanger-proliferator">噴增產劑 Mk.III</a>。等 3 台都用上噴過的蓄電器，每台能放 108 MW，合起來也是 324 MW。</p></div>
+</article><article class="tp-item" id="ach-battery">
+<header class="tp-head"><h2 class="tp-q">「以備不時之需」要幾個蓄電器？</h2></header>
+<div class="tp-text"><p>50 個滿的。全星區所有蓄電器裡存的電合起來達到 27 GJ 就跳，幾顆星球分著放也行。</p><p>直接放「蓄電器（滿）」，落地就是滿電，不用等充電。倉庫和背包裡的不算，能量樞紐裡的也不算。</p><p>放在單獨的空地上最穩。接在缺電的電網上，蓄電器一放電，總數就不夠了。</p></div>
+</article><article class="tp-item" id="ach-stack-seven">
+<header class="tp-head"><h2 class="tp-q">「疊疊樂」要疊幾層？</h2></header>
+<div class="tp-text"><p>疊到第 7 層就跳。成就說明寫的是「超過 7 層」，其實剛好 7 層就算。</p><p>最省科技的辦法是疊<a href="/zh-hant/tips/buildings/#lab-stack">研究站</a>：「垂直建造」升到 2 級，研究站就能疊 7 層。最後一層要放矩陣研究站，放自演化研究站不算。</p><p>儲物倉、儲液罐、四向分流器也算，但要升到 5 級才夠 7 層。</p></div>
+</article><article class="tp-item fig" id="ach-deuterium-rate">
+<header class="tp-head"><h2 class="tp-q">「重氫轉轉轉」要多少座分餾塔？</h2></header>
+<div class="tp-text"><p>同一顆星球上，不噴增產劑最少 24 座，噴 Mk.III 最少 12 座。要求是最近 1 小時用分餾塔分出 100,000 個重氫。</p><p>對撞機、軌道採集器的重氫不算，幾顆星球的分餾塔也不能相加。進料不滿就得多建，見<a href="/zh-hant/tips/recipes/#fractionator">分餾塔出多少重氫</a>。</p></div><div class="tp-fig"><figure class="tp-t tp-bars" style="--nw:108px"><figcaption class="tp-cap"><span class="tp-cap-t">每座塔都用極速傳送帶進料、氫疊滿 4 層時，最少要這麼多座：</span><span class="tp-cap-u bl">座</span></figcaption>
+<table><thead class="tp-vh"><tr><th scope="col"><span class="bl">增產劑</span></th><th scope="col" class="n"><span class="bl">分餾塔（座）</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">不噴</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:1" aria-hidden="true"><i></i></span><span class="tp-bv num bl">24</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">Mk.I</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.792" aria-hidden="true"><i></i></span><span class="tp-bv num bl">19</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">Mk.II</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.667" aria-hidden="true"><i></i></span><span class="tp-bv num bl">16</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">Mk.III</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.5" aria-hidden="true"><i></i></span><span class="tp-bv num bl">12</span></span></td></tr></tbody></table></figure></div>
+</article><article class="tp-item" id="ach-forge">
+<header class="tp-head"><h2 class="tp-q">「合成器要起火了」手動合成怎麼到 400%？</h2></header>
+<div class="tp-text"><p>手動合成速度到 400% 時，手搓任意東西就跳。</p><p>先研究完「高速製造」和「量子打印」，再在燃燒室裡燒噴了增產劑 Mk.III 的能量碎片。剛好 400%，少一步都不夠，每一步加多少見<a href="/zh-hant/tips/basics/#handcraft-speed">手搓速度</a>。</p><p>能量碎片是黑霧掉的東西，也可以<a href="/zh-hant/tips/achievements/#ach-metadata">用元數據提取</a>。機甲能量別見底，不然合成會變慢。</p></div>
+</article><article class="tp-item keyed" id="ach-difficulty">
+<header class="tp-head"><h2 class="tp-q">哪些成就要 1.0 難度？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">6</span><span class="tp-ku bl">個</span></p></header>
+<div class="tp-text"><p>6 個：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。都要開著黑霧。</p><p>黑霧全用默認設置，難度正好 1.0。建檔界面會顯示「當前難度係數」，低於 1.0 開局，這個存檔就拿不到這 6 個。只把一項調低、別的不動，就會低於 1.0。</p><p>沒拿到之前，用黑霧通訊器調低攻擊性，讓難度低於 1.0 也一樣，再調回去也補不回來。</p><p>「你先動的手」要在「被動」攻擊性下被黑霧打壞，所以留到最後：上面要拿的都拿到了，再用黑霧通訊器把攻擊性降到「被動」（要花元數據）。</p><p>「扼殺於搖籃」要打掉黑霧基地，「和平主義者」要到通關都沒打掉一個黑霧建築，一局裡不能兩個都拿。想都拿：先拿「扼殺於搖籃」，再讀回打基地之前的存檔。</p></div>
+</article><article class="tp-item" id="ach-at-finish">
+<header class="tp-head"><h2 class="tp-q">哪些成就只在通關那一刻判？</h2></header>
+<div class="tp-text"><p>研究完「任務完成 !」那一刻判一次：紀念碑、通關、0.5 倍資源通關、25 小時和 10 小時通關、太陽帆 ? 沒有 !、環境保護大師、外星礦物保護法、愛惜財產、和平主義者、戰鬥機狂熱。</p><p>那一刻存檔如果是沙盒、有異常或者成就檢測關著，就再也拿不到。</p><p>紀念碑：別手動拆飛行艙。環境保護大師：一個地基都不能用，貼藍圖鋪的地基、填黑霧基地的坑用掉的地基都算。</p><p>太陽帆 ? 沒有 !：全程不能有太陽帆進軌道，戴森球只用火箭造。外星礦物保護法：機甲和採礦機都不能採稀有礦脈。</p><p>戰鬥機狂熱：高斯機槍塔、高頻激光塔、聚爆加農炮、磁化電漿炮、導彈防禦塔、干擾塔、近程電漿塔一座都不能造過；信號塔、護盾、戰場分析基站可以。和平主義者：不打掉黑霧建築，打黑霧單位沒關係。</p></div>
+</article><article class="tp-item fig keyed" id="ach-rare-after-finish">
+<header class="tp-head"><h2 class="tp-q">「外星礦物保護法」和「宇宙珍奇，收集完畢！」怎麼在同一局拿？</h2><p class="tp-key" style="--kz:30px"><span class="tp-ku bl">每種</span><span class="tp-kv num bl">10</span><span class="tp-ku bl">個</span></p></header>
+<div class="tp-text"><p>先按<a href="/zh-hant/tips/new-game/#home-only-finish">普通路線</a>通關。研究完「任務完成 !」，等「外星礦物保護法」亮了，再繼續這局，用機甲去挖稀有礦脈。</p><p>通關前，從稀有礦脈挖出哪怕 1 個，也會錯過「外星礦物保護法」。手採、機器採都算，拆掉機器也沒用。去<a href="/zh-hant/tips/new-game/#solid-vs-orbital-ice">冰巨星採可燃冰</a>、從硫酸海抽硫酸、砍樹拿有機晶體都安全。</p><p>通關後，把<a href="/zh-hant/tips/upgrades/#cosmic-exploration">宇宙探索</a>升到 4 級，就能在星圖上查全星區的礦脈。落地後右鍵點礦脈，讓機甲親手採。</p><p>這七種礦每種手採至少 10 個。</p><p>去白矮星可以一趟採三種。去水世界鋪地基前，順手採 10 個刺筍結晶。進度卡在 6/7，先查可燃冰和有機晶體。冰巨星採的、砍樹掉的、採礦機挖的都不算手採礦脈。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">出發前先在星圖上確認礦脈。</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>冰原凍土</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">手採的礦物</small><span>可燃冰</span></span></span></li><li><span class="tp-ln"><span>草原、海洋叢林</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">手採的礦物</small><span>有機晶體</span></span></span></li><li><span class="tp-ln"><span>水世界、草原或海洋叢林</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">手採的礦物</small><span>刺筍結晶</span></span></span></li><li><span class="tp-ln"><span>白矮星的岩質行星</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">手採的礦物</small><span>金伯利礦石、分形硅石、光柵石</span></span></span></li><li><span class="tp-ln"><span>中子星或黑洞的岩質行星</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">手採的礦物</small><span>單極磁石</span></span></span></li></ul></figure></div>
+</article><article class="tp-item keyed" id="ach-reform-sequence">
+<header class="tp-head"><h2 class="tp-q">「環境保護大師」「精衛填海」「死星計劃」怎麼安排順序才不白鋪？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">8</span><span class="tp-ku bl">萬格</span></p></header>
+<div class="tp-text"><p>想一局拿齊，先在星圖上找一顆類型寫著「水世界」的行星。先不消耗地基通關，等「環境保護大師」亮了，再去這顆星球鋪地基。沒有水世界也能在其他岩質行星做「死星計劃」，但拿不到「精衛填海」。</p><p>通關前可以先生產地基。貼藍圖時取消勾選「粘貼藍圖中的地基」，也別點「自動補充地基支撐」。黑霧基地留下的坑可以直接蓋<a href="/zh-hant/tips/power/#geothermal-placement">地熱發電站</a>，別用地基填。</p><p>不記得用沒用過，按 P 打開<a href="/zh-hant/tips/scale-up/#stats-panel">生產統計</a>，選「統計全星區」和「總計」。如果地基這一行的「消耗總量」大於 0，還原地形也不會清零，想拿成就就得讀第一次使用地基之前的存檔。</p><p>「精衛填海」要在一顆水世界鋪滿 80,000 個不同的格子。按 = 把筆刷調到 10 × 10，一邊貼著赤道。按住 Shift，用左鍵沿東西方向拖出直線。每圈寬 10 格，朝同一極緊挨著鋪 8 圈，正好夠。</p><p>接著做「死星計劃」。整顆星球共 325,600 格，先前的 80,000 格都算。備足<a href="/zh-hant/tips/basics/#foundation-sand">沙土</a>。用藍圖時重新勾選「粘貼藍圖中的地基」，取消「僅在窪地中放置地基」，手鋪時注意在網格變寬的分界線兩邊分別補一遍。</p><p>拉直線或貼藍圖鋪完還沒跳成就，先存檔再讀檔，讓遊戲重新檢查。還沒拿到就沿分界線和兩極找空隙。重複刷同一格或換顏色都不加進度。</p></div>
+</article><article class="tp-item" id="ach-timed">
+<header class="tp-head"><h2 class="tp-q">限時成就怎麼計時？</h2></header>
+<div class="tp-text"><p>按遊戲裡的時間算，存檔、讀檔不重置，暫停時不走。</p><p>開局 1 小時內：人類邁出的一大步（登陸另一顆岩質星球）、扼殺於搖籃（打掉一座黑霧地面基地，再把坑填平或在坑上放地熱發電站；貼藍圖填的坑不算）、過於冒進（讓出生星系的黑霧巢穴打過來）。</p><p>25 小時、10 小時通關：資源倍率要 1 倍或更低，選「無限」不算。</p><p>這幾個都不能用元數據，不能靠買科技趕進度。</p></div>
+</article><article class="tp-item" id="ach-tricks">
+<header class="tp-head"><h2 class="tp-q">幾個冷門成就怎麼拿？</h2></header>
+<div class="tp-text"><p>啦啦啦，種太陽 !：出生星球南極、北極（離極點約 11° 以內）各一座，冰原凍土星球一座，潮汐鎖定星球背著恆星那面一座，4 座人造恆星同時在燒。光放燃料棒不算，每座都要連著正在用電的設施才會燒。</p><p>世代航行：驅動引擎 4 級以前，不開曲速飛到別的星系降落。最近的星也有 2~3 光年，要飛幾十分鐘，燃料帶足。</p><p>燒煤上天：從起飛到降落另一顆星球，燃料格裡全程只燒煤。</p><p>人是鐵，飯是鋼：在地面上讓能量低於 5% 撐 3 分鐘。發生了什麼 ?我變成了太空垃圾 !：在太空裡把燃料和能量都耗光，背包裡也不能有燃料。</p><p>跳跳樂：不進入飛行，站到 40 米高的建築頂上。</p></div>
+</article><article class="tp-item" id="ach-gas-fuel">
+<header class="tp-head"><h2 class="tp-q">「絕處逢生」怎麼拿？</h2></header>
+<div class="tp-text"><p>飛到氣態巨星或冰巨星上，讓核心能量低於 5%，點「手動開採氣態巨星物質」按鈕，採到 20 個氫。有氣態巨星就去氣態巨星，出氫比冰巨星快得多。</p><p>先清空燃燒室，並關掉機體面板裡的「自動補充燃料」，不然剛採到的氫會被拿去燒。正在燒的那一份拿不出來。剩得多的話，往燃燒室放 1 份木材，空著手點「清除殘餘進度」把它清掉，見<a href="/zh-hant/tips/basics/#mecha-replace-fuel">提前換燃料</a>。然後到處飛，把能量耗到 5% 以下。</p><p>採的時候要一直低於 5%，回到 5% 以上，已經採的就從頭數。燃燒室空著時，懸停耗的能量比機甲自己回的多，停著採就行，能量不會漲回去。</p><p>軌道採集器採的不算，要機甲自己採。</p></div>
+</article></div><section class="tp-ask" id="ask" aria-labelledby="ask-h"><h2 class="tp-ask-h" id="ask-h">沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p>
+<details><summary>提個問題</summary><form class="tp-ask-f" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea>
+<div class="tp-ask-row"><button type="submit">提交</button><span class="tp-ask-st" role="status"></span></div><p class="tp-ask-n">只發你寫的這段字，不帶別的信息。</p></form></details></section><footer class="tp-foot"><span>其他語言：</span><a href="/tips/achievements/" hreflang="zh-CN" lang="zh-CN">簡體中文</a><a href="/en/tips/achievements/" hreflang="en" lang="en">English</a></footer></div></main>
 </div>
-</div>
-<div class="shell body">
-<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="../../../icons/u-matrix.png" alt="" width="20" height="20">元數據和成就<small>16</small></h2>
-<ul><li class="toc-h">元數據和成就資格</li><li><a href="#ach-lost">什麼情況下整個存檔拿不到成就</a></li><li><a href="#ach-metadata">用了元數據還能拿成就嗎</a></li><li><a href="#metadata">元數據怎麼得</a></li><li><a href="#df-achievements">調攻擊性會影響成就嗎</a></li><li><a href="#metadata-multiplier">元數據倍率怎麼算</a></li><li><a href="#ach-same-save">為什麼成就進度讀檔就沒了</a></li><li class="toc-h">採礦和供電成就</li><li><a href="#ach-dozen-veins">「一打礦物」怎麼拿</a></li><li><a href="#ach-wind">風力渦輪機成就要幾台</a></li><li><a href="#ach-solar">太陽能成就怎麼省板子</a></li><li><a href="#ach-exchanger">「南水北調」要幾台樞紐</a></li><li class="toc-h">難度、時機和順序</li><li><a href="#ach-difficulty">哪些成就要 1.0 難度</a></li><li><a href="#ach-at-finish">哪些成就只在通關那一刻判</a></li><li><a href="#ach-rare-after-finish">兩個珍奇成就同局拿</a></li><li><a href="#ach-reform-sequence">三個地基成就的順序</a></li><li><a href="#ach-timed">限時成就怎麼計時</a></li><li><a href="#ach-tricks">幾個冷門成就怎麼拿</a></li></ul>
-</nav>
-<main>
-<section id="achievements">
-<article><div class="q"><h3 id="ach-lost">什麼情況下整個存檔拿不到成就？</h3></div><p>變成沙盒模式：新建時選了沙盒、機甲被打壞後點「以沙盒模式繼續」、讀檔時勾了「啟用沙盒模式工具」。變了就回不去。</p><p>不是自己建的檔：玩別人的存檔、換了帳號、在不同平台之間拷存檔。</p><p>存檔記了「異常」：來自改數據的 mod、改過的藍圖（比如採礦機速度超上限）或控制台命令。異常寫進存檔不會消失，只能讀之前的存檔。</p><p>很老的存檔（2021 年 9 月以前建的）和點過「清除所有成就數據」的存檔，成就檢測是關著的，在成就面板點「開啟成就檢測」就能恢復。</p></article>
-<article><div class="q"><h3 id="ach-metadata">用了元數據還能拿成就嗎？</h3><span class="dim">7 個</span></div><p>大部分能。只有 7 個不行：人類邁出的一大步、報告主腦任務已完成、0.5 倍資源通關、一點也不肝、不可能完成的任務、扼殺於搖籃、過於冒進。</p><p>算「用了元數據」的：用元數據買科技，從元數據提取矩陣或黑霧材料。只看這一個存檔。</p><p>不算的：黑霧通訊器裡調攻擊性、買休戰，用元數據復活機甲。</p></article>
-<article><div class="q"><h3 id="metadata">元數據怎麼得？</h3></div><p>按最近一小時各種矩陣的平均每分鐘產量，乘上這個星區的元數據倍率。</p><p>同一個星區地址的幾個存檔，只按產得最多的算。</p><p>本星區產的元數據，這一局只能用來重建伊卡洛斯；換個星區地址開新檔，才能買斷科技或提取成矩陣。</p><p>用過沙盒模式的存檔不產元數據。</p></article>
-<article><div class="q"><h3 id="df-achievements">調攻擊性會影響成就嗎？</h3></div><p>通訊器花的元數據不算「使用元數據」，不會因此拿不到成就。</p><p>但有 6 個成就要有效難度不低於 1：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。攻擊性調低後難度低於 1，就拿不到了。</p></article>
-<article><div class="q"><h3 id="metadata-multiplier">元數據倍率怎麼算？</h3><span class="dim">400% ~ 40%</span></div><figure class="t-bars"><figcaption>先看資源倍率：</figcaption><div class="scroll"><table class="bars"><thead><tr><th scope="col">資源倍率</th><th scope="col">元數據倍率</th></tr></thead><tbody><tr><th scope="row"><span>0.1 倍</span></th><td class="bk"><span class="fill" style="--w:1" aria-hidden="true"></span><span>400%</span></td></tr><tr><th scope="row"><span>0.5 倍</span></th><td class="bk"><span class="fill" style="--w:0.5" aria-hidden="true"></span><span>200%</span></td></tr><tr><th scope="row"><span>1 倍</span></th><td class="bk"><span class="fill" style="--w:0.25" aria-hidden="true"></span><span>100%</span></td></tr><tr><th scope="row"><span>2 倍</span></th><td class="bk"><span class="fill" style="--w:0.2" aria-hidden="true"></span><span>80%</span></td></tr><tr><th scope="row"><span>無限</span></th><td class="bk"><span class="fill" style="--w:0.1" aria-hidden="true"></span><span>40%</span></td></tr></tbody></table></div></figure><p>開黑霧時按難度再往上加，難度拉滿另加 100%。</p><p>存檔按這一局到過的最低倍率記。用黑霧通訊器把攻擊性調低，倍率會永久變低。</p></article>
-<article><div class="q"><h3 id="ach-same-save">為什麼成就進度讀檔就沒了？</h3></div><p>讀檔時，有些還沒解鎖的成就會先清掉進度，再從存檔裡取數。發射太陽帆、上傳宇宙矩陣、累計耗電都接著存檔裡的數字算。兩個存檔的數字不能相加。</p><p>有些要「同時」做到：20 個礦脈同時被埋、100 座射線接收站的效率同時達到 85% 以上（先把射線傳輸效率升上去）、40 座激光塔同時打一個目標。</p><p>成就本身記在帳號上，拿到就同步到 Steam，不跟存檔走。</p></article>
-<article><div class="q"><h3 id="ach-dozen-veins">「一打礦物」去哪找密集的礦堆，怎麼用一台採礦機圈住 12 個礦點？</h3><span class="dim">12 x</span></div><p>在母星先找煤礦和石礦，一堆能有二十多個礦點。出生點那兩小堆鐵礦、銅礦每堆最多 6 個。能飛到別的星球後，優先找「貧瘠荒漠」的石礦，單堆最多 29 個，原版裡上限最高。</p><figure class="tfig"><figcaption>已經圈夠 12 個，機身卻被礦點擋住時，才用地基騰位置。</figcaption><div role="img" aria-label="普通採礦機的扇形裡有 12 個藍色礦點。只掩埋機身下方打叉的礦點，保留扇形裡的 12 個。"><svg viewBox="0 0 360 220" width="360" height="220"><g transform="translate(106 196)"><path d="M0 -19.2l-84.75 -90.52a124 124 0 0 1 169.5 0Z" fill="var(--accent)" fill-opacity=".09" stroke="var(--accent)" stroke-width="1.25"/><circle cx="0.0" cy="-106.7" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-2.4" cy="-73.1" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-31.2" cy="-94.4" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-6.1" cy="-39.8" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="33.3" cy="-111.8" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="25.3" cy="-52.2" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-34.4" cy="-63.4" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="48.3" cy="-76.5" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-23.8" cy="-127.2" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-64.8" cy="-92.2" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="66.2" cy="-106.1" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="12.6" cy="-138.4" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-51.0" cy="-34.1" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="81.8" cy="-72.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-44.5" cy="-153.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="28.0" cy="-18.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-82.4" cy="-21.9" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="107.5" cy="-94.4" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-63.4" cy="-181.4" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-36.2" cy="-4.0" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-98.2" cy="-94.6" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="-77.8" cy="-55.2" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><circle cx="112.6" cy="-127.5" r="4.5" fill="var(--line-3)" stroke="var(--bg)" stroke-width="1.5"/><rect x="-17" y="-17" width="34" height="34" rx="5" class="bld"/><circle r="9" fill="var(--bad)"/><path d="M-4 -4l8 8m0 -8l-8 8" stroke="white" stroke-width="2"/></g><path d="M151 61L187 24H229" fill="none" stroke="var(--accent)"/><path d="M219 102H229" class="dimln"/><path d="M117 196H229" stroke="var(--bad)"/><text x="235" y="29">保留這 12 個</text><text x="235" y="107">範圍外的礦點</text><text x="235" y="201" class="bad">只埋擋機身的這個</text></svg></div></figure><p><a href="../upgrades/#cosmic-exploration">宇宙探索</a>升到 1 級後，按 H 打開「詳情顯示」，點「礦脈分布」。看礦名前面的數量，比如「24 個石礦脈」。先挑二十多個點擠成一團的，儲量高的礦堆也可能很分散。</p><p>把普通採礦機的扇形朝向礦堆，繞著礦堆試擺一圈。比較預覽第一行的數字，選數字最大的一邊。「11 x」就是差 1 個礦點，下面的 /min 是產量。</p><p>按住 Shift 慢慢挪鼠標，輕點 R 或右方向鍵微調角度，左方向鍵往回調。如果在邊上怎麼擺都只有「11 x」，把機身往礦堆裡挪一點。即使虛影標紅，也先看能不能圈到「12 x」。</p><p>圈夠 12 個且能放下，就直接建。只有機身被礦點擋住，才需要用地基騰位置。還想拿<a href="../achievements/#ach-reform-sequence">環境保護大師</a>的話，通關前別鋪地基，先換個地方試。</p><p>記住擋機身的那個點。拿出地基，按減號鍵把筆刷縮到 1 × 1，切到「礦物掩埋」，從礦堆外側對準那個點刷一下。新放的採礦機只算露在地面的礦點。</p><p>換回採礦機再看。要是從「12 x」掉到「11 x」，可能把旁邊的礦點也埋了。趁還沒蓋建築，把地基切到「礦物還原」，在誤埋處刷一下，再調機身。</p><p>按住 Shift 點左鍵，等無人機蓋好，不用接電。要一台普通採礦機同時圈住至少 12 個點，大型採礦機和幾台合起來都不算。已經圈夠卻提示「需要資源」，檢查有沒有混進第二種礦。</p></article>
-<article><div class="q"><h3 id="ach-wind">「沒有煤？放心，有風力渦輪機」要幾台？</h3><span class="dim">60 MW</span></div><p>在母星建滿 200 台風力渦輪機就夠了。母星的風能利用率是 100%，每台 300 kW，合起來正好 60 MW。工廠用不完這些電也能拿成就。</p><p>想一次鋪好，打開<a href="../../?s=60r2wind">藍圖生成器的 60 MW 風電陣列</a>。鏈接已選好「消耗」裡的「風力渦輪機」，把「風能利用率」改成這顆星球的數值，再點「生成藍圖」。</p><figure class="t-table"><figcaption>按星球信息裡的「風能利用率」查最少台數。</figcaption><div class="scroll"><table><thead><tr><th scope="col">星球條件</th><th scope="col" class="n">風機（台）</th><th scope="col" class="n">每台功率（kW）</th></tr></thead><tbody><tr><th scope="row"><span>風能 40%</span></th><td class="n"><span>500</span></td><td class="n"><span>120</span></td></tr><tr><th scope="row"><span>風能 70%</span></th><td class="n"><span>286</span></td><td class="n"><span>210</span></td></tr><tr><th scope="row"><span>風能 80%</span></th><td class="n"><span>250</span></td><td class="n"><span>240</span></td></tr><tr><th scope="row"><span>風能 100%</span></th><td class="n"><span>200</span></td><td class="n"><span>300</span></td></tr><tr><th scope="row"><span>風能 110%</span></th><td class="n"><span>182</span></td><td class="n"><span>330</span></td></tr><tr><th scope="row"><span>風能 130%</span></th><td class="n"><span>154</span></td><td class="n"><span>390</span></td></tr><tr><th scope="row"><span>風能 150%</span></th><td class="n"><span>134</span></td><td class="n"><span>450</span></td></tr><tr><th scope="row"><span>風能 160%</span></th><td class="n"><span>125</span></td><td class="n"><span>480</span></td></tr></tbody></table></div></figure><p>點開一台風機，如果「風力」是 80%，每台就只有 240 kW。200 台合計 48 MW，再補 50 台。風力不會隨時間變，遇到 0% 就得<a href="../stars-planets/#wind-by-planet">換顆星球</a>。</p><p>地方不夠，研究「鋼材冶煉」後可以<a href="../power/#wind-turbine-on-water">在水上建風機</a>。同一顆星球上的風機分在幾個電網也算。電網裡還有火電廠時，別拿整張網的「發電性能」當風電看。</p></article>
-<article><div class="q"><h3 id="ach-solar">「太陽能板，真香！」怎麼鋪能少用板子？</h3><span class="dim">180 MW</span></div><p>把太陽能板集中鋪在一片，讓它們同時曬足太陽。同一顆星球上的太陽能板同時能發 180 MW 就夠了，分在幾個電網也算，工廠用多少電都行。</p><p>先看星球信息，挑一顆「地軸傾角」接近 0° 的。如果「光能利用率」是 100%，在赤道附近鋪 20 排，每排 25 塊。等到當地正午，500 塊就能一起發滿。</p><p>打開<a href="../../?s=180r2solar_25x20grid">藍圖生成器的 500 塊太陽能板方陣</a>，已選好「消耗」裡的「太陽能板」。保留 20 排、25 列，直接點「生成藍圖」。顯示的約 98.3 MW 是全天平均，正午能發到 180 MW。</p><p>同樣的 500 塊繞赤道鋪一整圈，總有一部分在夜面。要是選了潮汐鎖定的星球，直接鋪在向陽面中央。</p><figure class="t-table"><figcaption>整片同時發滿時，達到 180 MW 最少要鋪多少塊？</figcaption><div class="scroll"><table><thead><tr><th scope="col">星球條件</th><th scope="col" class="n">太陽能板（塊）</th><th scope="col" class="n">每塊功率（kW）</th></tr></thead><tbody><tr><th scope="row"><span>光能 60%</span></th><td class="n"><span>834</span></td><td class="n"><span>216</span></td></tr><tr><th scope="row"><span>光能 70%</span></th><td class="n"><span>715</span></td><td class="n"><span>252</span></td></tr><tr><th scope="row"><span>光能 80%</span></th><td class="n"><span>625</span></td><td class="n"><span>288</span></td></tr><tr><th scope="row"><span>光能 90%</span></th><td class="n"><span>556</span></td><td class="n"><span>324</span></td></tr><tr><th scope="row"><span>光能 100%</span></th><td class="n"><span>500</span></td><td class="n"><span>360</span></td></tr><tr><th scope="row"><span>光能 110%</span></th><td class="n"><span>455</span></td><td class="n"><span>396</span></td></tr><tr><th scope="row"><span>光能 120%</span></th><td class="n"><span>417</span></td><td class="n"><span>432</span></td></tr><tr><th scope="row"><span>光能 125%</span></th><td class="n"><span>400</span></td><td class="n"><span>450</span></td></tr><tr><th scope="row"><span>光能 150%</span></th><td class="n"><span>334</span></td><td class="n"><span>540</span></td></tr></tbody></table></div></figure><p>光能利用率在兩行之間，按較低的那行備料就夠。比如 105% 可以照 100% 那行鋪 500 塊。</p><p>沒跳成就，點開最外排幾塊板看「光照」。星球是 100%，板子卻只有 80%，先等整片都曬到太陽。星球本身只有 80%，每塊最多 288 kW。把生成器的「光能利用率」改成 80%，排數改成 25，列數仍填 25，一共 625 塊。</p></article>
-<article><div class="q"><h3 id="ach-exchanger">「南水北調，西電東輸」要幾台能量樞紐？</h3><span class="dim">300 MW</span></div><p>在同一顆星球上放 6 台。不噴增產劑時，每台能量樞紐的放電功率上限是 54 MW。5 台只有 270 MW，6 台就有 324 MW，夠拿成就。</p><p>先備好 6 個「蓄電器（滿）」。手頭只有空的，就在電力有富餘的電網上把一台樞紐設為「充電」，放入空蓄電器，充滿後取出。</p><p>找塊遠離工廠電網的空地，手動往每台樞紐裡放 1 個滿蓄電器，全部切到「放電」，等幾秒。這樣設置第 6 台時，前幾台的電還在。</p><p>面板上實際放多少電取決於用電量。即使分在幾個電網，只要 6 台同時有電可放就夠了，不用特意開機器耗掉 300 MW。</p><p>想長期給工廠供電，打開<a href="../../?s=300r2exchanger">藍圖生成器的 300 MW 放電陣列</a>。鏈接已選好「消耗」裡的「能量樞紐」。點「生成藍圖」，6 台樞紐、物流站和傳送帶會一起排好。把滿蓄電器送進物流站就行。</p><p>接在工廠裡卻沒拿到成就，先看哪台斷了料。滿功率時一個滿蓄電器只夠用 10 秒。用傳送帶從一個口送滿的進去，從另一個口把空的運走。空的攢到 20 個，樞紐用完存電就換不了下一個。</p><p>只想建 3 台，可以給滿蓄電器<a href="../spray/#exchanger-proliferator">噴增產劑 Mk.III</a>。等 3 台都用上噴過的蓄電器，每台能放 108 MW，合起來也是 324 MW。</p></article>
-<article><div class="q"><h3 id="ach-difficulty">哪些成就要 1.0 難度？</h3><span class="dim">6 個</span></div><p>6 個：愛惜財產、扼殺於搖籃、和平主義者、舞台中央、戰鬥機狂熱、過於冒進。都要開著黑霧。</p><p>黑霧全用默認設置，難度正好 1.0。建檔時調低任何一項，這 6 個就永久拿不到。</p><p>之後用黑霧通訊器調低攻擊性也一樣，再調回去也補不回來。</p><p>「你先動的手」要在「被動」攻擊性下被黑霧打壞，而被動會讓難度低於 1，所以它和上面 6 個不能在同一個存檔拿。</p></article>
-<article><div class="q"><h3 id="ach-at-finish">哪些成就只在通關那一刻判？</h3></div><p>研究完「任務完成 !」那一刻判一次：紀念碑、通關、0.5 倍資源通關、25 小時和 10 小時通關、太陽帆 ? 沒有 !、環境保護大師、外星礦物保護法、愛惜財產、和平主義者、戰鬥機狂熱。</p><p>那一刻存檔如果是沙盒、有異常或者成就檢測關著，就再也拿不到。</p><p>紀念碑：別手動拆飛行艙。環境保護大師：一個地基都不能用，貼藍圖鋪的地基、填黑霧基地的坑用掉的地基都算。</p><p>太陽帆 ? 沒有 !：全程不能有太陽帆進軌道，戴森球只用火箭造。外星礦物保護法：機甲和採礦機都不能採稀有礦脈。</p><p>戰鬥機狂熱：高斯機槍塔、高頻激光塔、聚爆加農炮、磁化電漿炮、導彈防禦塔、干擾塔、近程電漿塔一座都不能造過；信號塔、護盾、戰場分析基站可以。和平主義者：不打掉黑霧建築，打黑霧單位沒關係。</p></article>
-<article><div class="q"><h3 id="ach-rare-after-finish">「外星礦物保護法」和「宇宙珍奇，收集完畢！」怎麼在同一局拿？</h3><span class="dim">每種 10 個</span></div><p>先按<a href="../new-game/#home-only-finish">普通路線</a>通關。研究完「任務完成 !」，等「外星礦物保護法」亮了，再繼續這局，用機甲去挖稀有礦脈。</p><p>通關前，從稀有礦脈挖出哪怕 1 個，也會錯過「外星礦物保護法」。手採、機器採都算，拆掉機器也沒用。去<a href="../new-game/#solid-vs-orbital-ice">冰巨星採可燃冰</a>、從硫酸海抽硫酸、砍樹拿有機晶體都安全。</p><p>通關後，把<a href="../upgrades/#cosmic-exploration">宇宙探索</a>升到 4 級，就能在星圖上查全星區的礦脈。落地後右鍵點礦脈，讓機甲親手採。</p><figure class="t-list"><figcaption>這七種礦每種手採至少 10 個。出發前先在星圖上確認礦脈。</figcaption><ul class="kvl tx"><li><span class="nm">冰原凍土</span><span class="vs"><span class="kv"><small>手採的礦物</small><b>可燃冰</b></span></span></li><li><span class="nm">草原、海洋叢林</span><span class="vs"><span class="kv"><small>手採的礦物</small><b>有機晶體</b></span></span></li><li><span class="nm">水世界、草原或海洋叢林</span><span class="vs"><span class="kv"><small>手採的礦物</small><b>刺筍結晶</b></span></span></li><li><span class="nm">白矮星的岩質行星</span><span class="vs"><span class="kv"><small>手採的礦物</small><b>金伯利礦石、分形硅石、光柵石</b></span></span></li><li><span class="nm">中子星或黑洞的岩質行星</span><span class="vs"><span class="kv"><small>手採的礦物</small><b>單極磁石</b></span></span></li></ul></figure><p>去白矮星可以一趟採三種。去水世界鋪地基前，順手採 10 個刺筍結晶。進度卡在 6/7，先查可燃冰和有機晶體。冰巨星採的、砍樹掉的、採礦機挖的都不算手採礦脈。</p></article>
-<article><div class="q"><h3 id="ach-reform-sequence">「環境保護大師」「精衛填海」「死星計劃」怎麼安排順序才不白鋪？</h3><span class="dim">8 萬格</span></div><p>想一局拿齊，先在星圖上找一顆類型寫著「水世界」的行星。先不消耗地基通關，等「環境保護大師」亮了，再去這顆星球鋪地基。沒有水世界也能在其他岩質行星做「死星計劃」，但拿不到「精衛填海」。</p><p>通關前可以先生產地基。貼藍圖時取消勾選「粘貼藍圖中的地基」，也別點「自動補充地基支撐」。黑霧基地留下的坑可以直接蓋<a href="../power/#geothermal-placement">地熱發電站</a>，別用地基填。</p><p>不記得用沒用過，按 P 打開<a href="../scale-up/#stats-panel">生產統計</a>，選「統計全星區」和「總計」。如果地基這一行的「消耗總量」大於 0，還原地形也不會清零，想拿成就就得讀第一次使用地基之前的存檔。</p><p>「精衛填海」要在一顆水世界鋪滿 80,000 個不同的格子。按 = 把筆刷調到 10 × 10，一邊貼著赤道。按住 Shift，用左鍵沿東西方向拖出直線。每圈寬 10 格，朝同一極緊挨著鋪 8 圈，正好夠。</p><p>接著做「死星計劃」。整顆星球共 325,600 格，先前的 80,000 格都算。備足<a href="../basics/#foundation-sand">沙土</a>。用藍圖時重新勾選「粘貼藍圖中的地基」，取消「僅在窪地中放置地基」，手鋪時注意在網格變寬的分界線兩邊分別補一遍。</p><p>拉直線或貼藍圖鋪完還沒跳成就，先存檔再讀檔，讓遊戲重新檢查。還沒拿到就沿分界線和兩極找空隙。重複刷同一格或換顏色都不加進度。</p></article>
-<article><div class="q"><h3 id="ach-timed">限時成就怎麼計時？</h3></div><p>按遊戲裡的時間算，存檔、讀檔不重置，暫停時不走。</p><p>開局 1 小時內：人類邁出的一大步（登陸另一顆岩質星球）、扼殺於搖籃（打掉一座黑霧地面基地，再把坑填平或在坑上放地熱發電站）、過於冒進（讓出生星系的黑霧巢穴打過來）。</p><p>25 小時、10 小時通關：資源倍率要 1 倍或更低，選「無限」不算。</p><p>這幾個都不能用元數據，不能靠買科技趕進度。</p></article>
-<article><div class="q"><h3 id="ach-tricks">幾個冷門成就怎麼拿？</h3></div><p>啦啦啦，種太陽 !：出生星球南極、北極（離極點約 11° 以內）各一座，冰原凍土星球一座，潮汐鎖定星球背著恆星那面一座，4 座人造恆星同時在燒。</p><p>世代航行：驅動引擎 4 級以前，不開曲速飛到別的星系降落。最近的星也有 2~3 光年，要飛幾十分鐘，燃料帶足。</p><p>燒煤上天：從起飛到降落另一顆星球，燃料格裡全程只燒煤。</p><p>人是鐵，飯是鋼：在地面上讓能量低於 5% 撐 3 分鐘。發生了什麼 ?我變成了太空垃圾 !：在太空裡把燃料和能量都耗光，背包裡也不能有燃料。</p><p>跳跳樂：不進入飛行，站到 40 米高的建築頂上。</p></article>
-</section>
-<nav class="pager" aria-label="分組"><a class="prev" rel="prev" href="../dyson/"><small>上一組</small><span>戴森球</span></a><a class="top" href="#top">回到頂部</a><a class="next" rel="next" href="../blueprint-code/"><small>下一組</small><span>藍圖導入和使用</span></a></nav>
-<section id="ask" class="ask"><h2>沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p><details><summary>提個問題</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只發你寫的這段字，不帶別的信息。</p></form></details></section>
-</main>
-</div>
-<footer class="shell"><nav class="links"><a href="../../calc/">量產計算器</a><a href="../../">藍圖生成器</a><a href="../../viewer/">藍圖預覽器</a><a href="../../seed/">種子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../../tips/achievements/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/achievements/" hreflang="en" lang="en">English</a></nav></footer>
-<script id="tip-index" type="application/json">{"groups":[["new-game","開新檔",[["seed-resource-multiplier","資源倍率改了什麼？"],["df-beginner","新手黑霧怎麼設？"],["seed-home","出生星系裡有什麼？"],["df-settings","黑霧設置各項是什麼意思？"],["df-quiet-start","想保留黑霧，怎麼讓出生星系開局沒有巢穴？"],["df-home-odds","初始佔領調到 50%，出生星系有多大機會出現巢穴？"],["df-spread","初始佔領 100%，為什麼還有空星系？黑霧多久會傳過去？"],["env-hazards","「環境危害」開了會怎樣？"],["vege-destruction","「植被破壞」管什麼？"],["df-hardest","黑霧調哪項最難？"],["solid-vs-orbital-ice","星圖上有可燃冰，為什麼找不到礦脈？"],["seed-monopole","單極磁石在哪？"],["seed-special-stars","O 型星、黑洞一般多遠？"],["seed-rare-stars","哪類恆星珍奇多？"],["home-only-finish","不出母星系、不採珍奇，怎麼做白糖通關？"],["beginner-seed","和普通通關比，八種珍奇分別能省掉哪些步驟？"]],"../../../icons/mono-mag-ore.png"],["basics","新手常問",[["early-power","前期發電用什麼？"],["build-red","建築為什麼是紅的，放不下？"],["sorter-stuck","分揀器為什麼不拿東西？"],["inventory-full","背包滿了怎麼辦？"],["dismantle-items","拆掉的東西去哪了？"],["upgrade-in-place","建築能直接升級嗎？"],["foundation","地基有什麼用？"],["mecha-fuel","機甲燒什麼燃料最好？"],["darkfog-defense","黑霧打來了先怎麼防？"],["mecha-destroyed","機甲被打壞了怎麼辦？"],["station-slot-modes","供應、需求、倉儲是什麼意思？"],["fly-to-planet","怎麼飛到別的星球？"],["interstellar-flight","機甲怎麼去別的星系？"],["mecha-warp-energy","驅動引擎升級後，為什麼開不了曲速？"],["sorter-disconnect-on-load","讀檔後分揀器顯示紅色斷開，怎麼查是哪一頭斷了？"],["delivery-package-stack","物流清單一格能放多少個？"],["mecha-upgrades","機甲升級後能跑多快、存多少能量？"],["mecha-replace-fuel","機甲提前換燃料，沒燒完的能量去哪了？"],["foundation-sand","鋪地基、填黑霧基地的坑要多少沙土？"]],"../../../icons/wind-turbine.png"],["why-stopped","為什麼不工作",[["factory-status","工廠為什麼停了？"],["lab-idle","研究站為什麼不動？"],["bp-grey","藍圖為什麼是灰的？"],["drone-delivery","物流運輸機為什麼不送貨？"],["ship-not-leaving","運輸船為什麼不起飛？"],["construction-drones","建設無人機為什麼建得慢？"],["launch-not-firing","彈射器、發射井為什麼不發射？"],["input-buffer","工廠進料口會囤多少原料？"]],"../../../icons/monitor.png"],["upgrades","科技和升級",[["upgrades-first","新手先點哪幾個升級？"],["upgrades-mecha","機甲和建造的升級管什麼？"],["upgrades-factory","生產和物流的升級管什麼？"],["tech-implicit-prereq","升級科技上一級研究完了，下一級為什麼還是點不了？"],["mecha-research","機甲自己研究科技時，材料從哪扣、多快、耗多少能量？"],["cosmic-exploration","宇宙探索各級能看到什麼？"],["yellow-before-stations","還沒解鎖星際物流站，做黃糖的鈦怎麼運回來？"],["early-rare-warp","還沒做出綠糖，怎麼從別的星系運回硫酸和有機晶體？"],["swarm-finish","只發太陽帆，不造火箭，怎麼通關？"],["mecha-shield-full-energy","機甲護盾完全充滿需要多少能量？"],["infinite-tech-matrix-cost","無限級的升級科技，越往後要多少宇宙矩陣？"],["tech-buyout-cost","用元數據買一項科技要花多少？研究了一半再買會便宜嗎？"]],"../../../icons/lab.png"],["power","供電",[["power-range","電力感應塔、配電站供多遠？"],["wireless-power-use","無線輸電塔怎麼用？能給工廠供電嗎？"],["generator-output","各種發電建築發多少電？"],["geothermal-placement","地熱發電站能放哪？放哪發電最多？"],["building-power","各種工廠耗多少電？"],["thermal-power","好燃料能多發電嗎？"],["thermal-fuel-chain","火電廠串聯餵燃料，為什麼前面有煤，後面卻拿不到？"],["fuel-burns-with-surplus","風、光的電夠用時，火電還燒燃料嗎？"],["fuel-values","各種燃料一個能發多少電？"],["wind-spacing","風機最近能挨多近？"],["wind-turbine-on-water","風力渦輪機要研究什麼才能建在水上？"],["generators-as-poles","發電建築能當電線桿用嗎？"],["luminosity","光度和光能利用率有什麼區別？"],["energy-exchanger","能量樞紐一台能放多少電？"],["artificial-star-fuel","人造恆星用電少時省燃料嗎？"],["fractionator-power","分餾塔為什麼會比標的 0.72 MW 更耗電？"]],"../../../icons/tesla-coil.png"],["belts","傳送帶、分揀器和集裝",[["belt-pickup","怎麼把傳送帶上的東西拿進背包？能一直拿嗎？"],["belt-throughput","一條傳送帶最多能運多少？"],["sorter-length","分揀器越長越慢嗎？"],["belt-over-buildings","傳送帶能從建築頭頂過嗎？"],["belt-same-direction","首尾相接的帶子會自動連上嗎？"],["splitter-even","四向分流器每個口分到的一樣多嗎？"],["splitter-filter","四向分流器的過濾怎麼用？"],["traffic-monitor","怎麼測一條產線每分鐘能送出多少成品？"],["sorter-power","很長的分揀器為什麼有時沒電？"],["belt-port-height","接物流站的傳送帶能抬多高？"],["piler","集裝機能疊到 4 層嗎？"],["piler-split","疊好的貨怎麼拆回一層？"],["pile-sorter-stack","集裝分揀器往帶上能疊幾層？"],["pile-sorter-speed","集裝分揀器每分鐘送多少？"],["pile-sorter-as-piler","一根集裝分揀器能當集裝機用嗎？"],["belt-max-height","傳送帶最高能抬到第幾層？"],["belt-max-slope","傳送帶最陡能多陡？怎樣才能豎直往上走？"]],"../../../icons/belt-1.png"],["recipes","配方和產量",[["recipe-rate","怎麼算一台機器每分鐘出多少？"],["how-many-machines","知道每分鐘要生產多少，怎麼算需要幾台設備？"],["miner-rate","採礦機每分鐘採多少？"],["research-faster","怎麼讓研究快一點？"],["matrix-labs","一台研究站每分鐘出幾個矩陣？"],["machine-tiers","所有設備製造速度如何計算？"],["ore-depleted","礦挖光了怎麼辦？"],["reform-refining-hydrogen","精煉油不夠，氫卻堵滿了，怎麼用重整精煉處理餘氫？"],["graphene-hydrogen-sink","用可燃冰做石墨烯，副產氫總堵線，送到哪兒用得快？"],["purple-no-rare","做紫糖時，刺筍結晶和分形硅石各能省掉哪一步？"],["fractionator","一座分餾塔能出多少重氫？"],["deuterium-cost","做重氫，分餾塔和微型粒子對撞機哪個更省氫、更省電？"],["deuterium-orbit","有了軌道採集器，還值得自己分餾重氫嗎？"],["oil-rate-over-time","油井一直抽，多久產量減半？停抽會恢復嗎？"],["vein-utilization-scope","「礦物利用」讓哪些採集建築變快？"],["matrix-total-to-finish","通關一共要多少個矩陣？"],["vein-utilization-zero","「礦物利用」升到多少級，採礦才完全不扣儲量？"]],"../../../icons/assembler-1.png"],["scale-up","配平和量產",[["scale-steps","怎麼從手搓走到量產？"],["balance","配平是什麼，怎麼算？"],["stats-panel","分析面板怎麼看哪種料不夠？"],["build-faster","怎麼建得更快？"],["drone-upgrades","建設無人機升級後有多少、多快？"]],"../../../icons/gear-wheel.png"],["buildings","建築、碰撞和緯度",[["lab-stack","研究站能疊幾層？"],["storage-stack","儲物倉、儲液罐最多能疊幾層？"],["upgraded-same-size","高級設備比基礎款大嗎？"],["latitude","為什麼換個緯度就撞？"],["building-spacing","建築之間最緊能挨多近？"],["beltless-repaste","無帶流貼下去沒連上怎麼辦？"],["paste-collision","貼藍圖時遊戲怎麼判斷撞沒撞？"],["collider-sizes","各種建築的碰撞框到底多大？"]],"../../../icons/terrain-tool.png"],["spray","增產劑",[["proliferator","增產劑要怎麼噴才有效？"],["spray-choose","加速還是增產，怎麼選？"],["spray-usage","一個增產劑能噴幾個？整條產線每分鐘要用多少？"],["spray-effects","加速和增產各加多少？"],["spray-speed-only","哪些配方只能加速？"],["sprayer-low-power","噴塗機裡有增產劑，為什麼帶上的貨還是會漏噴？"],["spray-recoat","噴過的還會再噴嗎？"],["spray-mixed-input","噴過和沒噴的同種原料混進工廠，增產效果怎麼算？"],["spray-coater-stack","噴塗機能疊起來嗎？"],["spray-fuel","燃料噴增產劑有用嗎？"],["research-spray","研究時噴矩陣有用嗎？"],["warper-spray","翹曲器要噴增產劑嗎？"],["handcraft-proliferator","手搓時用了噴過的原料，增產劑效果怎麼算？"],["exchanger-proliferator","蓄電器噴增產劑後，能量樞紐充放電快多少？"]],"../../../icons/accelerator-3.png"],["stations","物流站和倉儲",[["station-no-sorters","物流站有貨，為什麼傳送帶不出貨？需要分揀器嗎？"],["station-supply","「供應」格為什麼沒人送貨？"],["interstellar-transport","怎麼把貨運到別的星球？"],["ship-min-load","沒裝滿一船能發嗎？"],["station-storage","物流站每格能存多少？"],["station-power","物流站為什麼這麼耗電？"],["station-fleet","物流站能放幾架運輸機、幾艘船？"],["transport-speed","運輸機、運輸船運多少、飛多快？"],["control-panel","物流控制面板怎麼開？"],["tank-and-distributor","儲液罐、物流配送器怎麼接？"],["stack-sizes","一格能放多少個？"],["dispenser-range","物流配送器能送多遠？"],["storage-limit-delivery","儲物倉設了儲存上限，為什麼配送器回收的貨還能放進去？"],["tank-output","儲液罐往帶上出貨多快？"],["interstellar-warp","去別的星系還要什麼？"],["ship-warpers","運輸船一趟用幾個翹曲器？"],["warp-distance","多遠才開曲速？"],["station-warper-refill","星際物流站設成「倉儲」的翹曲器，為什麼數量還會減少？"],["holo-beacon","全息信標怎麼用？怎麼給工廠做標記？"],["beacon-monitor","怎麼讓全息信標在產線斷貨時變色？"],["station-output-stack","物流站往帶上出貨能疊幾層？"],["station-same-item","進貨和副產能共用一座站嗎？"],["dedicated-route","怎麼讓兩座星際站只互相送貨？四種配對怎麼選？"],["station-distance","兩座物流站最近能挨多近？"],["carrier-engine-drones","「運輸船引擎」每升一級，物流運輸機快多少？"],["ship-dispatch","運輸船多久派一艘？"],["drone-supplier-order","好幾座站供應同一樣東西，運輸機先從哪座拿？"],["drone-backhaul","運輸機來回會順路帶貨嗎？"]],"../../../icons/interstellar-logistic-station.png"],["stars-planets","恆星和行星",[["where-silicon-titanium-oil","缺硅、缺鈦、缺原油，該去哪種星球找？"],["distance-units","1 AU、1 光年有多遠？"],["wind-by-planet","哪些星球風大？"],["solar-by-planet","光能利用率最高多少？"],["planet-rotation","「潮汐鎖定」「橫躺自轉」是什麼？"],["day-length","星球一天多長？"],["planet-zones","離恆星遠近決定什麼？"],["planet-count","一個星系有幾顆行星？"],["star-types","恆星有哪幾種？"],["deuterium-gas-giant","哪顆氣態巨星重氫多？"],["gas-giant-collectors","一顆氣態巨星放幾台採集器？"],["star-luminosity","哪種恆星光度最高？"],["dyson-orbit","戴森球能造多大？"]],"../../../icons/orbital-collector.png"],["dark-fog","黑霧和戰鬥",[["defense-plan","怎麼搭一套防禦？"],["turrets","各種炮塔打什麼？"],["turret-ammo","炮塔怎麼上彈藥？"],["df-threat","威脅度怎麼漲？"],["defense-support","干擾塔、信號塔、護盾有什麼用？"],["auto-reconstruct","被黑霧打掉的建築，怎樣才會自己重建？"],["destroyed-items","建築被黑霧打掉了，裡面的東西能剩多少？"],["df-base-regrow","打掉的黑霧地面基地，怎樣才不會長回來？"],["df-truce","怎麼讓黑霧休戰？"],["df-communicator","黑霧通訊器在哪？"],["df-communicator-use","黑霧通訊器能做什麼？"],["df-level","黑霧等級怎麼漲？"],["mecha-fleets","機甲能帶幾隊戰鬥機？每隊幾個位？"],["turret-supernova","炮塔的「超新星」模式能持續多久，結束後會怎樣？"],["ammo-damage","各種彈藥傷害多少？"],["df-drops","黑霧材料幾級開始掉？"],["df-drop-lifetime","黑霧掉的東西多久消失？"],["df-more-drops","怎麼讓黑霧多掉東西？"],["df-core-element","核心素為什麼一直不掉？"],["df-hidden-tech","黑霧科技怎麼才顯示？"],["df-unlocks","黑霧科技解鎖什麼？"],["df-manual-research","黑霧科技要多少黑霧矩陣，怎麼研究？"],["df-recipes","黑霧建築要什麼材料？"],["df-materials-use","黑霧材料有什麼用？"],["dark-fog-lens","黑霧引力透鏡有什麼用？"],["df-tinder","火種有攻擊力嗎？"]],"../../../icons/turret-gauss.png"],["dyson","戴森球",[["sail-life","太陽帆為什麼會消失？"],["launch-rate","彈射器、發射井每分鐘打多少？"],["sail-absorb-rate","太陽帆為什麼半天不往殼面上貼？"],["dyson-power-per-part","一張太陽帆、一枚火箭、一格殼面各發多少電？"],["node-latitude","節點為什麼放不到高緯度？"],["ray-receiver","射線接收站出多少光子？"],["photon-slow","臨界光子為什麼出得慢？"],["ray-receiver-eta","射線接收站效率多少？射線傳輸效率要升幾級？"],["home-star-white","附近沒有 O 型星，留在母星系做白糖，慢在哪一步？"],["receiver-full-lens","臨界光子堆滿了，引力透鏡為什麼還在消耗？"],["shell-remove-sails","拆掉一塊鋪滿的戴森球殼面，能收回多少太陽帆？"],["dyson-lag","造了戴森球為什麼卡？"]],"../../../icons/dyson-sphere-component.png"],["achievements","元數據和成就",[["ach-lost","什麼情況下整個存檔拿不到成就？"],["ach-metadata","用了元數據還能拿成就嗎？"],["metadata","元數據怎麼得？"],["df-achievements","調攻擊性會影響成就嗎？"],["metadata-multiplier","元數據倍率怎麼算？"],["ach-same-save","為什麼成就進度讀檔就沒了？"],["ach-dozen-veins","「一打礦物」去哪找密集的礦堆，怎麼用一台採礦機圈住 12 個礦點？"],["ach-wind","「沒有煤？放心，有風力渦輪機」要幾台？"],["ach-solar","「太陽能板，真香！」怎麼鋪能少用板子？"],["ach-exchanger","「南水北調，西電東輸」要幾台能量樞紐？"],["ach-difficulty","哪些成就要 1.0 難度？"],["ach-at-finish","哪些成就只在通關那一刻判？"],["ach-rare-after-finish","「外星礦物保護法」和「宇宙珍奇，收集完畢！」怎麼在同一局拿？"],["ach-reform-sequence","「環境保護大師」「精衛填海」「死星計劃」怎麼安排順序才不白鋪？"],["ach-timed","限時成就怎麼計時？"],["ach-tricks","幾個冷門成就怎麼拿？"]],"../../../icons/u-matrix.png"],["blueprint-code","藍圖導入和使用",[["bp-library-import","網頁上的藍圖代碼怎麼導入遊戲？為什麼按 Ctrl+V 會調出舊藍圖？"],["bp-without-items","身上沒有的建築，藍圖能先貼嗎？"],["blueprint-mirror","藍圖能鏡像嗎？"],["dyson-blueprint","戴森球藍圖在哪貼？"],["bp-parts","藍圖代碼由哪幾段組成？"],["bp-checksum","校驗碼怎麼算？"],["bp-binary","二進制數據怎麼排？"],["bp-building","一座建築的記錄裡存了什麼？"]],"../../../icons/processor.png"]],"labels":{"count":"{n} 條結果","empty":"沒有找到相關問題，試試更短的關鍵詞。"}}</script>
-<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="搜索遊戲資料" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
-<dialog id="tip-find" aria-label="搜索遊戲資料">
-  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-    <input type="search" id="tip-search" role="combobox" aria-label="搜索遊戲資料" placeholder="搜索遊戲資料" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
-    <button id="tip-clear" type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-    <button id="tip-close" type="button" aria-label="取消"><span>esc</span><span>取消</span></button>
-  </div>
-  <div id="tip-list" role="listbox" aria-label="搜索遊戲資料" hidden></div>
-  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;選擇　 ↵ &nbsp;打開</span></div>
+<dialog class="tp-find" aria-label="搜索遊戲資料">
+<div class="tp-fbox"><div class="tp-frow"><svg class="nx-g tp-fglass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M17 8.5a8.5 8.5 0 1 1 -17 0a8.5 8.5 0 1 1 17 0M14.5 14.5l6 6"/></svg>
+<input class="tp-fin" type="search" role="combobox" aria-label="搜索遊戲資料" aria-autocomplete="list" aria-controls="tp-hits" aria-expanded="false" placeholder="輸入關鍵詞，比如幾層" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120">
+<button class="tp-fclr" type="button" data-act="clear"><span class="bl">清空</span></button><button class="tp-fesc" type="button" data-act="close" aria-label="關上搜索"><span class="tp-esc">esc</span><span class="tp-cancel bl">取消</span></button></div>
+<div class="tp-hits" id="tp-hits" role="listbox" aria-label="搜到的問題"></div>
+<div class="tp-ffoot" hidden><span class="tp-fcount bl" role="status"></span><button class="tp-fretry bl" type="button" hidden>重試</button><span class="tp-fhint bl">上下鍵選，回車打開</span></div></div>
+<div class="tp-fveil" data-act="close"></div>
 </dialog>
-<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
-  const get = (id) => document.getElementById(id);
-  const box = get('tip-find');
-  if (!box.showModal) return;
-  const trigger = get('tip-open');
-  const field = get('tip-search');
-  const clear = get('tip-clear');
-  const list = get('tip-list');
-  const count = get('tip-count');
-  const { groups, labels } = JSON.parse(get('tip-index').textContent);
-  const categories = document.querySelectorAll('.chips a');
-  const entries = groups.flatMap(([, group, questions, icon], i) => {
-    const url = categories[i + 1].href;
-    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
-  });
-  let terms = [], current = null;
-
-  function highlight(text, matches = terms) {
-    const span = document.createElement('span');
-    const value = text.toLowerCase();
-    let start = 0;
-    for (let i = 0; i < text.length;) {
-      const term = matches.find((s) => value.startsWith(s, i));
-      if (!term) { i++; continue; }
-      const mark = document.createElement('mark');
-      mark.textContent = text.slice(i, i + term.length);
-      span.append(text.slice(start, i), mark);
-      i += term.length;
-      start = i;
-    }
-    span.append(text.slice(start));
-    return span;
-  }
-
-  function select(link) {
-    if (link === current) return;
-    current?.setAttribute('aria-selected', 'false');
-    current = link;
-    if (current) {
-      current.setAttribute('aria-selected', 'true');
-      field.setAttribute('aria-activedescendant', current.id);
-    } else field.removeAttribute('aria-activedescendant');
-  }
-
-  function render() {
-    const found = find(entries, field.value);
-    terms = found.terms;
-    clear.hidden = !field.value;
-    const links = found.items.map(({ title, group, icon, href }, i) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.id = 'tip-hit-' + i;
-      link.tabIndex = -1;
-      link.setAttribute('role', 'option');
-      link.setAttribute('aria-selected', 'false');
-      const img = document.createElement('img');
-      img.src = icon;
-      img.alt = '';
-      img.width = img.height = 26;
-      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
-      link.append(img, highlight(title), highlight(group, categoryTerms));
-      return link;
-    });
-    list.replaceChildren(...links);
-    list.hidden = !links.length;
-    field.setAttribute('aria-expanded', String(!list.hidden));
-    list.scrollTop = 0;
-    select(list.firstElementChild);
-    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
-  }
-
-  function fit() {
-    const viewport = window.visualViewport;
-    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
-  }
-  function open() {
-    if (box.open) return;
-    field.value = '';
-    render();
-    fit();
-    box.showModal();
-    field.focus({ preventScroll: true });
-    window.visualViewport?.addEventListener('resize', fit);
-  }
-  box.addEventListener('close', () => {
-    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
-  });
-  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
-  get('tip-close').addEventListener('click', () => box.close());
-  clear.addEventListener('click', () => {
-    field.value = '';
-    render();
-    field.focus({ preventScroll: true });
-  });
-  list.addEventListener('pointermove', (e) => {
-    const link = e.target.closest('a');
-    if (link && e.pointerType === 'mouse') select(link);
-  });
-  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
-  list.addEventListener('click', (e) => {
-    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
-  });
-  field.addEventListener('input', render);
-  field.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      box.close();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      current?.click();
-    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
-      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
-    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
-    e.preventDefault();
-    open();
-  });
-  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
-  trigger.addEventListener('click', open);
-  trigger.hidden = false;
-})(function findTips(entries, query) {
-  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
-  const matches = [];
-  if (terms.length) {
-    for (const item of entries) {
-      const title = item.title.toLowerCase();
-      const group = item.group.toLowerCase();
-      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
-      const score = terms.filter((term) => title.includes(term)).length;
-      matches.push({ item, score });
-    }
-    matches.sort((a, b) => b.score - a.score);
-  }
-  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
-});</script>
+<nav class="nx-phbar" aria-label="頁面"><button class="nx-phtab" type="button" data-act="ph" data-v="cat" aria-current="false"><b class="bl">目錄</b><small class="bl">16 章</small></button><button class="nx-phtab on" type="button" data-act="ph" data-v="toc" aria-current="true"><b class="bl">元數據和成就</b><small class="bl">26 條問題</small></button><button class="nx-phhot" type="button" data-act="find"><b class="bl">搜索</b><small class="bl">384 條問題</small></button></nav>
+<link rel="modulepreload" href="/a/c-OXFXJSX5.js">
+<link rel="modulepreload" href="/a/c-IFBL5JIE.js">
+<link rel="modulepreload" href="/a/c-A4KHO6FH.js">
+<link rel="modulepreload" href="/a/c-LMSC4CDS.js">
+<link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
+<link rel="modulepreload" href="/a/c-A2QFMEWI.js">
+<link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
+<link rel="modulepreload" href="/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/a/c-UXYOOXS5.js">
+<script type="module" src="/a/tips-6ORAQK5C.js"></script>
 </body>
 </html>

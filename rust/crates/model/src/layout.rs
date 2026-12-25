@@ -852,13 +852,15 @@ record! {
 }
 
 record! {
-    /// 增产剂带。从站来的有 station，从图外来的有 edge（最外头那一格）
+    /// 增产剂带。从站来的有 station，从图外来的有 edge（最外头那一格）；从别的增产剂带上的四向分流器分出来的有 fan
+    /// （分流器那一格：在另一条带的格子里，地面；这条带的头一格挨着它，game-rules 第 96 条）
     pub struct ProLine {
         cells: Vec<Cell> = req "cells",
         station: Option<LegStation> = nul "station",
         item_id: u32 = req "itemId",
         rate: f64 = req "rate",
         edge: Option<[f64; 2]> = nul "edge",
+        fan: Option<[f64; 2]> = opt "fan",
     }
 }
 

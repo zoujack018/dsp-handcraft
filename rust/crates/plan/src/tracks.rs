@@ -2,8 +2,10 @@
 //! 再定各通道和工厂行的纵向位置。写段的 track、y，c 的 channels、height、rowCy；研究站夹带（labGaps）填纵向的格子。
 //!
 //! 和 JS 的对应：
-//! - JS 模块顶上按线程复用的数组（SCRATCH、LISTS、BUCKETS）这里每次现建：都是先写后读、只读这一次写过的，结果一样。
+//! - JS 模块顶上按线程复用的数组（SCRATCH、LISTS、BUCKETS）在 [`Scratch`] 里，按线程复用：都是先写后读、只读这一次写过的，结果一样。
 //! - 插入排序照抄（比较函数遇 NaN 时和别的稳定排序排得不一样，段的 a、b 不会是 NaN，照抄最好对）。
+//! - 轨道重排时各使用者的代价多半是整数：先按「原来第几条轨 → 挪到第几条」加成一张小表（sum_users），每种排列只加几个数
+//!   （整数加法和先后无关）；有不是整数的就照 JS 逐个使用者加。
 //! - 类型数组照 JS 的存法：宽通道里多伸的格数存进 Int32Array（ToInt32，小数截掉、NaN 是 0）。
 //! - JS 读 undefined 抛错的地方（不认识的分拣器、通道号超出、轨数超过 TRACK_PERMS 的表）返回 RouteError；
 //!   块号不在 pos 里、noTrackWith 指的段不在 segments 里是前几步的毛病，直接 panic。
@@ -45,8 +47,113 @@ fn pos_of<'c>(c: &'c RouteCtx, bid: &str) -> &'c Pos {
         .unwrap_or_else(|| panic!("段的取放口接的块 {bid} 不在 pos 里"))
 }
 
+/// placeTracks 按线程复用的缓冲（每次先写后读，结果和以前装过什么无关）
+#[derive(Clone, Debug, Default)]
+pub struct Scratch {
+    /// 每个通道的段：第 ch 个通道是 ids[first[ch]..first[ch + 1]]（段在 segments 里的下标，先后同 segments）
+    first: Vec<usize>,
+    ids: Vec<usize>,
+    /// 一个通道按 (a, b) 排好的段：(a, b, 段)，和只有段的那一份
+    order: Vec<(f64, f64, usize)>,
+    segs: Vec<usize>,
+    /// 各个使用者原来在第几条轨、挪到各条轨的代价、够不着没有
+    track: Vec<i32>,
+    at: Vec<f64>,
+    far: Vec<u8>,
+}
+
+/// 轨道重排：一个通道里各个使用者（取放口）的代价和够不着的根数，按 (原来第几条, 挪到第几条) 加起来。
+/// 只管多伸 0~2 格、台数是不大的整数的（几乎都是）：这时代价都是整数，怎么分组加都没有舍入，和逐个使用者加一样。
+/// 有一个不是（或者分拣器不认识）就返回 false，调用方照 JS 逐个加
+fn sum_users(
+    c: &RouteCtx,
+    ch: &Channel,
+    segs: &[usize],
+    speed: Option<[f64; 3]>,
+    sum: &mut [[f64; 4]; 4],
+    sum_far: &mut [[u32; 4]; 4],
+) -> bool {
+    let Some(speed) = speed else {
+        return false;
+    };
+    let least = speed[0].min(speed[1]).min(speed[2]);
+    // 按 (原来第几条, 从上面还是下面伸过来, 多伸几格) 分组
+    let mut lump = [[[Lump::default(); 3]; 2]; 4];
+    let headroom = c.opt.headroom;
+    let mut users = 0usize;
+    for &si in segs {
+        let s = &c.segments[si];
+        users += s.taps.len();
+        let lump = &mut lump[s.track as usize];
+        for tp in &s.taps {
+            let p = pos_of(c, &tp.bid);
+            let below = p.row != ch.c; // 从下面一行的工厂伸上来（否则是上面一行伸下来）
+            let extra = if below {
+                c.extra_top(p)
+            } else {
+                c.extra_bottom(p)
+            };
+            let e = extra as usize;
+            let need = tp.rate * headroom;
+            let plain = need < least * 1e3
+                && e < 3
+                && e as f64 == extra
+                && p.n.abs() < MANY
+                && p.n.trunc() == p.n;
+            if !plain {
+                return false;
+            }
+            let q = &mut lump[below as usize][e];
+            q.many += p.n;
+            q.count += 1;
+            if need > least {
+                for (more, sp) in q.more.iter_mut().zip(speed) {
+                    let k = (need / sp - 1e-9).ceil();
+                    *more += p.n * (jsmath::max(0.0, k - 1.0) * 3.0);
+                }
+            }
+        }
+    }
+    let n = ch.n as usize;
+    for (from, sides) in lump.iter().enumerate() {
+        for (below, extras) in sides.iter().enumerate() {
+            for (e, q) in extras.iter().enumerate() {
+                if q.count == 0 {
+                    continue;
+                }
+                for t in 0..n {
+                    let len = if below == 1 { t + 1 } else { n - t } + e;
+                    if len > 3 {
+                        sum[from][t] += q.many * 100.0; // 够不着
+                        sum_far[from][t] += q.count;
+                    } else {
+                        sum[from][t] += q.many * (len - 1) as f64 + q.more[len - 1];
+                    }
+                }
+            }
+        }
+    }
+    users < 1 << 20
+}
+
+/// 台数不超过这么多（一个通道的使用者不超过 2^20 个、一个口要的分拣器不超过一千根）时，代价怎么加都在能精确表示的整数里
+const MANY: f64 = 1e5;
+
+/// 一组使用者：台数的和、口的个数；长 1、2、3 格时一根分拣器不够的，多出来的几根按 3 格一根计（乘上台数）加起来
+#[derive(Clone, Copy, Debug, Default)]
+struct Lump {
+    many: f64,
+    count: u32,
+    more: [f64; 3],
+}
+
 /// route() 的一步（tracks.js 的 placeTracks）：读 R1、R2 写的字段，写段的 track、y 和 c 的 channels、height、rowCy
 pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
+    place_tracks_with(c, &mut Scratch::default())
+}
+
+/// 同 [`place_tracks`]，缓冲用 sc 的（route() 每个线程留一份）
+pub fn place_tracks_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteError> {
     let r = c.r;
     let opt = c.opt;
     let p_tracks = c.p().tracks;
@@ -57,44 +164,65 @@ pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
         .is_some_and(|g| g.iter().any(|gp| gp.row as usize + 1 == r));
     // ---------- C. 轨道分配（左边缘算法；实测同轨首尾相接的两段不会被游戏自动连上，所以可以紧挨） ----------
     // 每个通道的地面段（段在 segments 里的下标，保持 segments 里的先后），下面 C、C2 共用。通道号超出 0..R 的跳过（JS 接着在 D 里抛错）
-    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); r + 1];
+    let Scratch {
+        first,
+        ids,
+        order,
+        segs,
+        track,
+        at,
+        far,
+    } = sc;
+    first.clear();
+    first.resize(r + 2, 0);
+    for s in &c.segments {
+        if s.ch as usize <= r {
+            first[s.ch as usize + 1] += 1;
+        }
+    }
+    for ch in 0..=r {
+        first[ch + 1] += first[ch];
+    }
+    ids.clear();
+    ids.resize(first[r + 1], 0);
     for (i, s) in c.segments.iter().enumerate() {
         let ch = s.ch as usize;
-        if ch > r {
-            continue;
+        if ch <= r {
+            ids[first[ch]] = i;
+            first[ch] += 1; // 先当写到哪了用，写完就是下一个通道的开头
         }
-        buckets[ch].push(i);
     }
+    first.copy_within(0..=r, 1);
+    first[0] = 0;
     let mut channels: Vec<Channel> = Vec::with_capacity(r + 1);
-    for (ci, bucket) in buckets.iter().enumerate() {
+    for ci in 0..=r {
         // 按 (a, b) 从小到大排（稳定的插入排序；一个通道里段不多）
-        let mut segs = bucket.clone();
-        for i in 1..segs.len() {
-            let s = segs[i];
-            let (sa, sb) = (c.segments[s].a, c.segments[s].b);
-            let mut j = i;
+        order.clear();
+        for &s in &ids[first[ci]..first[ci + 1]] {
+            let me = (c.segments[s].a, c.segments[s].b, s);
+            order.push(me);
+            let mut j = order.len() - 1;
             while j > 0 {
-                let q = &c.segments[segs[j - 1]];
-                if q.a > sa || (q.a == sa && q.b > sb) {
-                    segs[j] = segs[j - 1];
+                let q = order[j - 1];
+                if q.0 > me.0 || (q.0 == me.0 && q.1 > me.1) {
+                    order[j] = q;
                     j -= 1;
                 } else {
                     break;
                 }
             }
-            segs[j] = s;
+            order[j] = me;
         }
         // 各条轨道目前的末端
         let mut tr: Vec<f64> = Vec::new();
-        for &s in &segs {
-            let a = c.segments[s].a;
+        for &(a, b, s) in order.iter() {
             let t = (0..tr.len())
                 .find(|&i| a >= tr[i] + 1.0 && !partner_on(&c.segments, s, i as i32))
                 .unwrap_or_else(|| {
                     tr.push(0.0);
                     tr.len() - 1
                 });
-            tr[t] = c.segments[s].b;
+            tr[t] = b;
             c.segments[s].track = t as i32;
         }
         let mut ch = Channel {
@@ -107,7 +235,9 @@ pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
         };
         // 宽通道（opt.wideTracks）：按够得着重新分轨，成了就不罚、下面 C2 也不再重排
         if opt.wide_tracks && ch.n > opt.max_tracks {
-            wide_assign(c, &mut ch, &segs);
+            segs.clear();
+            segs.extend(order.iter().map(|x| x.2));
+            wide_assign(c, &mut ch, segs);
         }
         let wide = ch.wide == Some(true);
         // 第 4 条轨（opt.fourthTrack）：下方那行的分拣器够得着第 0~2 条、上方那行够得着第 1~3 条，每根都够得着的排法在下面 C2 里找，
@@ -141,13 +271,13 @@ pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
     // ---------- C2. 轨道重排：常用的轨道挪到离使用它的工厂更近的一侧，分拣器就短 ----------
     // 4 条轨道（fourthTrack）时还要挑一种每根分拣器都够得着的排法：先比够不着的根数、再比代价；一根都躲不开就按超轨罚
     let speed = speed_table(opt.sorter);
-    for (ci, segs) in buckets.iter().enumerate() {
-        let ch = &channels[ci];
+    for (ci, ch) in channels.iter().enumerate() {
         let n = ch.n;
         let four = opt.fourth_track && n == opt.max_tracks + 1.0;
         if ch.wide == Some(true) || n < 2.0 || (n > 3.0 && !four) {
             continue;
         }
+        let segs = &ids[first[ci]..first[ci + 1]];
         let nn = n as usize;
         let perms = if nn <= 4 {
             track_perms(nn)
@@ -157,16 +287,18 @@ pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
                 ch.c
             )));
         };
-        // 每个使用者（各段的各个取放口，按段在 segments 里、口的先后）原来在第几条轨道（track），挪到第 t 条轨道时的代价 at[n·u + t]：
-        // 只取决于 t，先算好，各种排列直接查；far[n·u + t] 是够不着（只在 4 条轨道时数）
-        let nu: usize = segs.iter().map(|&s| c.segments[s].taps.len()).sum();
-        let mut track: Vec<i32> = Vec::with_capacity(nu);
-        let mut at = vec![0.0f64; nn * nu];
-        let mut far: Option<Vec<u8>> = four.then(|| vec![0u8; nn * nu]);
-        for &si in segs {
+        // 同样的代价、够不着的根数按 (原来第几条, 挪到第几条) 加起来，各种排列只加几个数
+        let mut sum = [[0.0f64; 4]; 4];
+        let mut sum_far = [[0u32; 4]; 4];
+        let whole = sum_users(c, ch, segs, speed, &mut sum, &mut sum_far);
+        // 有代价不是整数的：每个使用者（各段的各个取放口，按段在 segments 里、口的先后）原来在第几条轨道（track），
+        // 挪到第 t 条轨道时的代价 at[n·u + t]：只取决于 t，先算好，各种排列直接查；far[n·u + t] 是够不着（只在 4 条轨道时数）
+        track.clear();
+        at.clear();
+        far.clear();
+        for &si in if whole { &[][..] } else { segs } {
             let s = &c.segments[si];
             for tp in &s.taps {
-                let u = track.len();
                 let p = pos_of(c, &tp.bid);
                 let below = p.row != ch.c; // 从下面一行的工厂伸上来（否则是上面一行伸下来）
                 let extra = if below {
@@ -178,26 +310,25 @@ pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
                 for t in 0..nn {
                     let len = (if below { t as f64 + 1.0 } else { n - t as f64 }) + extra;
                     if len > 3.0 {
-                        at[nn * u + t] = p.n * 100.0; // 够不着
-                        if let Some(f) = far.as_mut() {
-                            f[nn * u + t] = 1;
+                        if four {
+                            far.push(1);
                         }
+                        at.push(p.n * 100.0); // 够不着
                         continue;
                     }
-                    if let Some(f) = far.as_mut() {
-                        f[nn * u + t] = 0;
+                    if four {
+                        far.push(0);
                     }
                     // JS 的 speed[len]：分拣器不认识时 speed 是 undefined，读它抛错；长度不是 1、2、3 时是 undefined，除出来 NaN
-                    let sp = speed.ok_or_else(|| {
+                    let sp = speed.as_ref().ok_or_else(|| {
                         RouteError::new(format!(
                             "不认识的分拣器 {}（rules/sorter.js 的 SORTER_SPEED 里没有）",
                             jsmath::number_to_string(opt.sorter)
                         ))
                     })?;
-                    let k = ((tp.rate * opt.headroom) / speed_at(&sp, len).unwrap_or(f64::NAN)
-                        - 1e-9)
-                        .ceil();
-                    at[nn * u + t] = p.n * (len - 1.0 + jsmath::max(0.0, k - 1.0) * 3.0);
+                    let sp = speed_at(sp, len).unwrap_or(f64::NAN);
+                    let k = ((tp.rate * opt.headroom) / sp - 1e-9).ceil();
+                    at.push(p.n * (len - 1.0 + jsmath::max(0.0, k - 1.0) * 3.0));
                 }
             }
         }
@@ -207,16 +338,23 @@ pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
         for perm in perms {
             let mut cost = 0.0;
             let mut nf = 0u32;
-            for (i, &t) in track.iter().enumerate() {
-                let j = nn * i + perm[t as usize];
-                cost += at[j];
-                if let Some(f) = &far {
-                    nf += f[j] as u32;
+            if whole {
+                for (t, &to) in perm.iter().enumerate() {
+                    cost += sum[t][to];
+                    nf += sum_far[t][to];
+                }
+            } else {
+                for (i, &t) in track.iter().enumerate() {
+                    let j = nn * i + perm[t as usize];
+                    cost += at[j];
+                    if four {
+                        nf += far[j] as u32;
+                    }
                 }
             }
             let better = match pick {
                 None => true,
-                Some(_) if far.is_some() => nf < pick_far || (nf == pick_far && cost < pick_cost),
+                Some(_) if four => nf < pick_far || (nf == pick_far && cost < pick_cost),
                 Some(_) => cost < pick_cost,
             };
             if better {

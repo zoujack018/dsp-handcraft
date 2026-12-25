@@ -4,7 +4,7 @@
 use model::state::SearchState;
 
 use super::breaks::break_window;
-use super::{block_of, js_sort_strings, Bay, TsCtx, TsState, TsView};
+use super::{block_of, js_sort_strings, Bay, TsCtx, TsDraft, TsState, TsView};
 
 /// typesetNeighbor 这一步走了哪个动作。JS 不分（moveStats 里排版内核的动作都记成 'typeset'），这里只给统计、测试看
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -158,6 +158,11 @@ impl TsCtx<'_> {
         st: TsView<'_>,
         rand: &mut R,
     ) -> (TsState, TsMove) {
+        let (out, kind) = self.bay_draft(st, rand);
+        (self.built(out), kind)
+    }
+
+    fn bay_draft<R: FnMut() -> f64>(&self, st: TsView<'_>, rand: &mut R) -> (TsDraft, TsMove) {
         let rows = st.plan.rows.len() as f64;
         let mut bays: Vec<Bay> = st.bays.map(<[Bay]>::to_vec).unwrap_or_default();
         let free = |bays: &[Bay], r: f64, skip: Option<usize>| {
@@ -199,7 +204,7 @@ impl TsCtx<'_> {
             kind = TsMove::BayFlip;
         }
         bays.sort_by_key(|b| b.r);
-        let out = self.state(
+        let out = self.draft(
             st.seq.to_vec(),
             st.w,
             Some(bays),
@@ -217,6 +222,16 @@ impl TsCtx<'_> {
         rand: &mut R,
         hot: &[H],
     ) -> (TsState, TsMove) {
+        let (out, kind) = self.gap_draft(st, rand, hot);
+        (self.built(out), kind)
+    }
+
+    fn gap_draft<H: AsRef<str>, R: FnMut() -> f64>(
+        &self,
+        st: TsView<'_>,
+        rand: &mut R,
+        hot: &[H],
+    ) -> (TsDraft, TsMove) {
         // hot 里的块的组：去重（按第一次出现）、只留开得了缝的
         let mut hot_g: Vec<&str> = Vec::new();
         for b in hot {
@@ -256,7 +271,7 @@ impl TsCtx<'_> {
                 (false, false) => TsMove::GapPoolOff,
             }
         };
-        let out = self.state(
+        let out = self.draft(
             st.seq.to_vec(),
             st.w,
             st.bays.map(<[Bay]>::to_vec),
@@ -275,6 +290,16 @@ impl TsCtx<'_> {
         rand: &mut R,
         hot: &[H],
     ) -> Result<(TsState, TsMove), LocalFail> {
+        let (out, kind) = self.local_draft(st, rand, hot)?;
+        Ok((self.built(out), kind))
+    }
+
+    fn local_draft<H: AsRef<str>, R: FnMut() -> f64>(
+        &self,
+        st: TsView<'_>,
+        rand: &mut R,
+        hot: &[H],
+    ) -> Result<(TsDraft, TsMove), LocalFail> {
         let cuts = match st.cuts {
             Some(c) if c.len() >= 2 => c,
             _ => return Err(LocalFail::Rows),
@@ -356,14 +381,13 @@ impl TsCtx<'_> {
         cuts2.extend_from_slice(&cuts[..ra]);
         cuts2.extend_from_slice(&win);
         cuts2.extend_from_slice(&cuts[rb + 1..]);
-        let plan = self.build_rows(&info, &cuts2, st.bays, st.gaps);
-        let out = TsState {
+        let out = TsDraft {
+            grid: self.grid(&info, &cuts2, st.bays, st.gaps),
             seq,
             w: st.w,
             bays: st.bays.map(<[Bay]>::to_vec),
             gaps: st.gaps.map(<[String]>::to_vec),
-            plan,
-            cuts: Some(cuts2),
+            cuts: cuts2,
             dp: st.dp.cloned(),
         };
         Ok((out, kind))
@@ -392,19 +416,31 @@ impl TsCtx<'_> {
         hot: &[H],
         progress: Option<f64>,
     ) -> (TsState, TsMove, Option<LocalFail>) {
+        let (out, kind, fail) = self.neighbor_draft(st, rand, hot, progress);
+        (self.built(out), kind, fail)
+    }
+
+    /// 同 typeset_neighbor_traced，交回草稿
+    pub(crate) fn neighbor_draft<H: AsRef<str>, R: FnMut() -> f64>(
+        &self,
+        st: TsView<'_>,
+        rand: &mut R,
+        hot: &[H],
+        progress: Option<f64>,
+    ) -> (TsDraft, TsMove, Option<LocalFail>) {
         let p = &self.params;
         if p.stations > 0.0 && rand() < 0.15 {
-            let (out, kind) = self.bay_neighbor(st, rand);
+            let (out, kind) = self.bay_draft(st, rand);
             return (out, kind, None);
         }
         if p.gaps_on && rand() < 0.05 {
-            let (out, kind) = self.gap_neighbor(st, rand, hot);
+            let (out, kind) = self.gap_draft(st, rand, hot);
             return (out, kind, None);
         }
         // 局部重排的比例随退火进度从一成升到六成（没有进度时四成）
         let mut local_fail = None;
         if rand() < progress.map_or(0.4, |x| 0.1 + 0.5 * x) {
-            match self.local_move(st, rand, hot) {
+            match self.local_draft(st, rand, hot) {
                 Ok((out, kind)) => return (out, kind, None),
                 Err(e) => local_fail = Some(e),
             }
@@ -501,7 +537,7 @@ impl TsCtx<'_> {
             kind = TsMove::Width;
         }
         // 增量断行：st.dp 是上一次断行的 dp，前缀能抄就抄
-        let out = self.state(
+        let out = self.draft(
             seq,
             w,
             st.bays.map(<[Bay]>::to_vec),

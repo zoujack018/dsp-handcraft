@@ -7,8 +7,7 @@
 //!
 //! 和 JS 的差别（都不改结果）：
 //! - JS 按线程复用的模块级数组（归属表、平面表、约束边、动态规划表）收进 [`Scratch`]，调用方一个线程留一份、每次传进来。
-//!   归属表照 JS 按代际免清零（每格存 代际 × 4096 + 段号 + 2），平面表按戳；rampLegs 的平面表每次清零
-//!   （JS 用戳，每格读之前都先 touch 过，一样）。
+//!   归属表一格一个位表（每层一位，低 32 位是戳，免清零），平面表按戳；rampLegs 的平面表也按戳，只管各段走过的格。
 //! - JS 的 cellCache 用 `段号 × 64 + 层` 当键（maxLevel ≥ 40 才会撞），这里用 (段号, 层)。
 //! - JS 的格子 [x, y, z] 是共享的小数组（realizeFlat、rampLegs 原地改 z），这里各段各自一份，结果一样。
 //!   liftLegs 算出来的各段各层的格子依次放在 Scratch 的格子池里（`Pooled` 记区间），落到段上时才抄成段自己的 Vec。
@@ -18,10 +17,10 @@ use model::golden::fast::{HashMap, HashSet};
 
 use crate::ctx::{RouteCtx, RouteError, Stage};
 use crate::levels::{solve_levels_with, to_csr_with, Csr, LevelInput, LevelScratch};
-use crate::shared::{gk, line, port_rays};
+use crate::shared::{gk, line};
 use crate::spray::spray_gap_cells;
 use model::ids::ItemKey;
-use model::layout::{Cell, LabGap, Leg, LegKind, PenaltyKind, Segment, Side, SprayGap};
+use model::layout::{Cell, LabGap, Leg, LegKind, PenaltyKind, Port, Segment, Side, SprayGap};
 use model::options::Opt;
 
 /// 升降那一叠：地面那一端原地竖直升到第 L − DZ 层（gamedata.js 的 RAMP_MAX_DZ，现在是 0）
@@ -763,21 +762,23 @@ fn route_penalty(c: &mut RouteCtx, i: usize, why: Option<&str>) {
 /// 只为快：内容不跨调用（每次按代际、戳重置或清零），调用方一个线程留一份，`Scratch::default()` 起步
 #[derive(Debug, Default)]
 pub struct Scratch {
-    /// 高架格的归属表：按 (x, y, z) 编成一维下标，每格存「代际 × 4096 + 段 ID + 2」，代际不同就当没人占
-    grid: Vec<u32>,
-    grid_gen: u32,
-    /// 平面格子（按 (x, y) 编号）的临时表：slot 记「这一格这一轮编过的槽号」（高 32 位是戳、低 32 位是槽号）、
-    /// seen 查自己走回头路、fix 记「固定的东西占过这一格」。戳不同就当没记过
-    plane_slot: Vec<u64>,
+    /// 归属表：按平面格，每格 mw 个字的位表。最低 32 位是戳（对不上就当整格没人），接着一位记「固定的东西直接占过这一格」（[`FIXED`]），
+    /// 再往上一层一位（第 0 层在 [`LEVEL0`]）记有没有人。每格几个字变了就整张清零重来
+    occ: Vec<u64>,
+    occ_st: u32,
+    occ_mw: usize,
+    /// 平面格子（按 (x, y) 编号）的临时表：约束表的槽（见 [`Slot`]）、seen 查自己走回头路。戳不同就当没记过
+    slots: Vec<Slot>,
     plane_seen: Vec<u32>,
-    plane_fix: Vec<u32>,
     plane_stamp: u32,
     /// 只有高度变的段的平面格号（水平部分、升降那一叠、碰到固定东西的那几格）依次排在这里，每段只记开头和个数
     geo_buf: Vec<u32>,
-    /// 约束表：每个平面格子（按第一次出现编的槽号）上有哪些段的水平部分、升降那一叠（位表，每槽 nw 个字），
+    /// 约束表（段多、一个字装不下时）：每个平面格子（按第一次出现编的槽号）上有哪些段的水平部分、升降那一叠（位表，每槽 nw 个字）；
+    /// 段不超过 32 时直接记在 slots 里，slot_at 是第几槽在哪个平面格。
     /// 哪些槽上有两段以上（位表，第 k 位是第 k 槽），每段那一行（neq、above）已经有了哪些段（位表）
     slot_h: Vec<u32>,
     slot_s: Vec<u32>,
+    slot_at: Vec<u32>,
     slot_multi: Vec<u32>,
     seen_n: Vec<u32>,
     seen_a: Vec<u32>,
@@ -798,55 +799,127 @@ pub struct Scratch {
     cell_pool: Vec<Cell>,
     cells1: Vec<Option<Pooled>>,
     cells_at: Vec<(u32, i64, Pooled)>,
-    /// liftLegs 每段的几何（按段 ID）、fixedOk 挑出来的格（按 flat 的下标）和别的按段的表（见 [`LiftBufs`]）
+    /// liftLegs 每段的几何（按段 ID）和别的按段的表（见 [`LiftBufs`]）
     geo_of: Vec<Option<Geo>>,
-    flat_ids: Vec<u32>,
-    touch_of: Vec<Option<Option<Touch>>>,
     bufs: LiftBufs,
-    /// rampLegs 的平面表：blk 固定挡住的半层位，occ 已排的段占的半层位，rsv 留给哪一段的 0.5 层（段号 + 1），
-    /// head 每格往 +x、+y 两条边上记的段（链表头，条目号 + 1）
-    rp_blk: Vec<u32>,
-    rp_occ: Vec<u32>,
-    rp_rsv: Vec<u32>,
-    rp_head: Vec<u32>,
-    /// 边上的条目：下一条、哪一次记进来的、这条边小格号那头的半层、另一头的半层
-    re_next: Vec<u32>,
-    re_leg: Vec<u32>,
-    re_a: Vec<u8>,
-    re_b: Vec<u8>,
+    /// rampLegs 的（整份拿出来用、用完还回去）
+    ramp: RampBufs,
+}
+
+/// rampLegs 平面表的一格。只有各段走过的格（和两头接地面的格）用得到：排之前先把它们清空、盖上这一次的戳，别的格不管
+#[derive(Clone, Copy, Debug, Default)]
+struct RampCell {
+    st: u32,
+    /// 固定挡住的半层位、已排的段占的半层位
+    blk: u32,
+    occ: u32,
+    /// 0.5 层留给哪一段（段号 + 1）
+    rsv: u32,
+    /// 往右、往上两条边上记的段（链表头，条目号 + 1）
+    head: [u32; 2],
+    /// 哪一段（或者哪一次修）走过这一格
+    seen: u32,
+}
+
+/// 边上的条目：下一条、哪一次记进来的、这条边小格号那头的半层、另一头的半层
+#[derive(Clone, Copy, Debug)]
+struct RampEdge {
+    next: u32,
+    leg: u32,
+    a: u8,
+    b: u8,
+}
+
+/// rampLegs 按线程复用的表。按格的几张（keys、turn、prof）各段依次排，第 t 段的从 t.k0 起、t.n 个
+#[derive(Debug, Default)]
+struct RampBufs {
+    st: u32,
+    cells: Vec<RampCell>,
+    edges: Vec<RampEdge>,
+    todo: Vec<RampLeg>,
+    /// 各格的平面格号、在这一格拐不拐弯、定下来的半层
+    keys: Vec<u32>,
+    turn: Vec<bool>,
+    prof: Vec<u8>,
+    /// 段（idx）排下了没有
+    got: Vec<bool>,
+    dead: Vec<bool>,
+    failed: Vec<usize>,
+    /// 每一次记进来的条目是不是还在（拿掉一段只关它这次的号）；段（idx）→ 它这次的号
+    alive: Vec<bool>,
+    leg_cid: Vec<usize>,
     /// 动态规划：每格走得通的半层（位表）、从上一格的哪个半层来的
-    rp_can: Vec<u32>,
-    rp_from: Vec<u8>,
+    can: Vec<u32>,
+    from: Vec<u8>,
+    /// 刚排出来的剖面、修的时候被挪开的那段的
+    ks: Vec<u8>,
+    ku: Vec<u8>,
 }
 
 impl Scratch {
-    /// ownerGrid：归属表至少 size 格，换一个代际（用到 50 万代清零重来：代际 × 4096 不超过 u32，同 JS 不超过 Int32）
-    fn grid_next(&mut self, size: usize) -> u32 {
-        if self.grid.len() < size {
-            let n = size.max(self.grid.len() + self.grid.len() / 2);
-            self.grid = vec![0; n];
-            self.grid_gen = 0;
-        } else if self.grid_gen >= 500_000 {
-            self.grid.fill(0);
-            self.grid_gen = 0;
-        }
-        self.grid_gen += 1;
-        self.grid_gen
+    /// 换一个 c：CellsFor 重填，各段的格子从空的起（缓冲区留着以前的容量）
+    fn prepare(&mut self, c: &RouteCtx) {
+        self.shapes.fill_from(c);
+        self.cell_pool.clear();
+        self.cells1.clear();
+        self.cells1.resize(c.legs.len(), None);
+        self.cells_at.clear();
     }
 
-    /// planeScratch：平面表至少 size 格（一次 liftLegs 最多用「段数 + 几个」个戳，离上限留足余量）
+    /// cellsFor(l, L) 算好，水平部分、影子格接在格子池末尾
+    fn compute(&mut self, leg: &Leg, l: f64) -> Pooled {
+        self.shapes.cells_for_into(leg, l, &mut self.cell_tmp);
+        let t = &self.cell_tmp;
+        let c0 = self.cell_pool.len() as u32;
+        self.cell_pool.extend_from_slice(&t.cells);
+        let c1 = self.cell_pool.len() as u32;
+        self.cell_pool.extend_from_slice(&t.shadow);
+        Pooled {
+            c0,
+            c1,
+            s1: self.cell_pool.len() as u32,
+            ends: t.ends(),
+            varies: t.varies,
+        }
+    }
+
+    /// 段在第 1 层的格子（算过就不再算）
+    fn first(&mut self, leg: &Leg) -> Pooled {
+        let i = leg.id as usize;
+        if let Some(a) = self.cells1[i] {
+            return a;
+        }
+        let a = self.compute(leg, 1.0);
+        self.cells1[i] = Some(a);
+        a
+    }
+
+    /// 归属表至少 size 格、每格 mw 个字，换一个戳（用完了清零重来）
+    fn occ_next(&mut self, size: usize, mw: usize) -> u32 {
+        if self.occ.len() < size * mw {
+            let n = (size * mw).max(self.occ.len() + self.occ.len() / 2);
+            self.occ = vec![0; n];
+            self.occ_st = 0;
+        } else if self.occ_mw != mw || self.occ_st == u32::MAX {
+            // 每格换了字数只清零、不加长：最高层不同的图轮着来时，每换一次长一半，内存会被占光
+            self.occ.fill(0);
+            self.occ_st = 0;
+        }
+        self.occ_mw = mw;
+        self.occ_st += 1;
+        self.occ_st
+    }
+
+    /// 平面格子的临时表至少 size 格
     fn plane_prepare(&mut self, size: usize) {
         if self.plane_seen.len() < size {
             let n = size.max(self.plane_seen.len() + self.plane_seen.len() / 2);
-            self.plane_slot = vec![0; n];
+            self.slots = vec![Slot::default(); n];
             self.plane_seen = vec![0; n];
-            self.plane_fix = vec![0; n];
             self.plane_stamp = 0;
         } else if self.plane_stamp >= 2_000_000_000 {
-            self.plane_slot.fill(0);
-            for v in [&mut self.plane_seen, &mut self.plane_fix] {
-                v.fill(0);
-            }
+            self.slots.fill(Slot::default());
+            self.plane_seen.fill(0);
             self.plane_stamp = 0;
         }
     }
@@ -859,17 +932,57 @@ impl Scratch {
 
 // ---------------------------------------------------------------- liftLegs
 
-/// 归属表里没人占（段 ID 从 0 起，-1 是物流站和喷涂保护区）
-const NONE: i32 = -3;
+/// 归属表一格的位：低 32 位是戳，这一位是「固定的东西（物流站、喷涂保护区、形状随层变的段、喷涂窗口）直接占过」，第 z 层在第 LEVEL0 + z 位
+const STAMP: u64 = u32::MAX as u64;
+const FIXED: u64 = 1 << 32;
+const LEVEL0: usize = 33;
+/// 第 0 个字里第 1 层以下的位（高架从第 1 层起）
+const LOW: u64 = (1 << (LEVEL0 + 1)) - 1;
 
-/// 归属表的尺寸：(x, y) 的平面格号 = (x + gx) · gh + (y + gm)，第 z 层的下标 = 平面格号 · stride + z
+/// 约束表的一格（平面格）：戳、槽号（按第一次出现编）、有哪些段的水平部分和升降那一叠（位表，第 k 位是 flat 的第 k 段；段不超过 32 时用）
+#[derive(Clone, Copy, Debug, Default)]
+struct Slot {
+    st: u32,
+    id: u32,
+    h: u32,
+    s: u32,
+}
+
+/// 平面格 p 的槽：这一轮（戳 st）第一次出现就编新槽号，已经有别的段（不是 bit 这段）就在 multi 里记成有约束的槽
+#[inline]
+fn slot_of<'c>(
+    c: &'c mut Slot,
+    p: usize,
+    st: u32,
+    bit: u32,
+    slot_at: &mut Vec<u32>,
+    multi: &mut [u32],
+) -> &'c mut Slot {
+    if c.st != st {
+        *c = Slot {
+            st,
+            id: slot_at.len() as u32,
+            h: 0,
+            s: 0,
+        };
+        slot_at.push(p as u32);
+    } else if (c.h | c.s) & !bit != 0 {
+        multi[(c.id >> 5) as usize] |= 1 << (c.id & 31);
+    }
+    c
+}
+
+/// 归属表的尺寸：(x, y) 的平面格号 = (y + gm) · w + (x + gx)
 #[derive(Clone, Copy, Debug)]
 struct Dims {
     gx: f64,
     gm: f64,
     gw: f64,
     gh: f64,
+    /// 一行几格、一格几层、一格几个字
+    w: usize,
     stride: usize,
+    mw: usize,
 }
 
 impl Dims {
@@ -881,12 +994,18 @@ impl Dims {
         if !(px >= 0.0 && py >= 0.0 && px < self.gw && py < self.gh) {
             return Err(out_of_grid(x, y));
         }
-        Ok(px as usize * self.gh as usize + py as usize)
+        Ok(py as usize * self.w + px as usize)
     }
-    /// ak：(x, y, z) 在归属表里的下标。z 不查上限（JS 也不查：窗口头顶的 L + 2 在最高层时会落到下一格的低层上）
+    /// 格 p 的第 z 层在归属表的哪个字、哪一位。z 不查上限，JS 也不查：一格 stride 层，窗口头顶的 L + 2 在最高层时落到 y 大 1 那格的低层上
     #[inline]
-    fn ak(&self, x: f64, y: f64, z: f64) -> Result<usize, RouteError> {
-        Ok(self.plane(x, y)? * self.stride + z as usize)
+    fn at(&self, p: usize, z: usize) -> (usize, usize, u64) {
+        let (p, z) = if z >= self.stride {
+            (p + self.w, z - self.stride)
+        } else {
+            (p, z)
+        };
+        let b = LEVEL0 + z;
+        (p, b >> 6, 1 << (b & 63))
     }
 }
 
@@ -907,15 +1026,6 @@ struct Geo {
     ps_off: usize,
     ps_len: usize,
     dup: bool,
-}
-
-/// fixedOk 挑出来的「固定的东西占过的」那几格（也排在 geo_buf 里）
-#[derive(Clone, Copy, Debug)]
-struct Touch {
-    pb_off: usize,
-    pb_len: usize,
-    ps_off: usize,
-    ps_len: usize,
 }
 
 /// 一段高架某一层的 cellsFor 结果：水平部分、影子格依次放在 Scratch 的格子池里（[c0, c1)、[c1, s1)），两头的几格、形状随不随层变另记
@@ -955,77 +1065,103 @@ struct LiftBufs {
     geos: Vec<Geo>,
     bad: Vec<bool>,
     lens: Vec<u32>,
+    /// fixedOk：flat 的每段放哪几层不碰固定的东西（位表，每段 mw 个字，位的排法同归属表）
+    ok: Vec<u64>,
     /// 按段 ID：是不是分好层的 flat 的段
     is_flat: Vec<bool>,
 }
 
 /// liftLegs 的局部状态（JS 的一串局部变量和闭包）。不借 c：c 的字段照常能改，elevAsk 能拿到整个 c。
-/// 每段的格子（cellsFor(l, 1) 按段 ID 在 sc.cells1；别的层只有形状随层变的段、带窗口的段才用到，在 sc.cells_at）、几何（sc.geo_of）、
-/// fixedOk 的表（sc.flat_ids：flat 的第 k 个的段 ID；sc.touch_of：挑出来的那几格，None 还没挑，Some(None) 自己走回头路、哪一层都不行）在 sc 里
+/// 每段的格子（cellsFor(l, 1) 按段 ID 在 sc.cells1；别的层只有形状随层变的段、带窗口的段才用到，在 sc.cells_at）、几何（sc.geo_of）在 sc 里。
+///
+/// 归属表只记有没有人、不记是谁：只有固定的东西才记进来，问一段能不能放的时候它自己都还没放
 struct Lift<'s> {
     sc: &'s mut Scratch,
     dims: Dims,
-    gen: u32,
-    /// 这一戳记「固定的东西（物流站、喷涂保护区、形状随层变的段、喷涂窗口）占过这一格」
-    fix_st: u32,
-    /// 记过几次：一次都没有时谁都碰不到固定的东西
-    n_fix: usize,
+    st: u32,
+    /// 有没有固定的东西：没有时谁都碰不到
+    any: bool,
 }
 
 impl Lift<'_> {
-    fn owner_at(&self, k: usize) -> i32 {
-        // 超出表尾（最高层的 L + 2）同 JS 读到 undefined：当没人占
-        match self.sc.grid.get(k) {
-            Some(&v) if v >> 12 == self.gen => (v & 4095) as i32 - 2,
-            _ => NONE,
+    /// 归属表的格 p（这一次头一回碰到就清空）
+    fn occ_mut(&mut self, p: usize) -> Option<&mut [u64]> {
+        let mw = self.dims.mw;
+        let c = self.sc.occ.get_mut(p * mw..(p + 1) * mw)?;
+        if c[0] as u32 != self.st {
+            c.fill(0);
+            c[0] = self.st as u64;
+        }
+        Some(c)
+    }
+    /// 格 p 的第 z 层有没有人
+    fn taken(&self, p: usize, z: usize) -> bool {
+        let (p, w, b) = self.dims.at(p, z);
+        let mw = self.dims.mw;
+        let c = self.sc.occ.get(p * mw..(p + 1) * mw);
+        c.is_some_and(|c| c[0] as u32 == self.st && c[w] & b != 0)
+    }
+    /// 占上格 p 的第 z 层
+    fn take(&mut self, p: usize, z: usize) {
+        let (p, w, b) = self.dims.at(p, z);
+        if let Some(c) = self.occ_mut(p) {
+            c[w] |= b;
         }
     }
-    fn set_owner(&mut self, k: usize, id: i32) {
-        let v = self.gen * 4096 + (id + 2) as u32;
-        if let Some(g) = self.sc.grid.get_mut(k) {
-            *g = v;
-        }
-    }
-    fn fix_at(&mut self, x: f64, y: f64) -> Result<(), RouteError> {
-        let p = self.dims.plane(x, y)?;
-        self.sc.plane_fix[p] = self.fix_st;
-        self.n_fix += 1;
-        Ok(())
+    /// 记「固定的东西直接占过格 p」
+    fn fix(&mut self, p: usize) {
+        self.occ_mut(p).expect("平面格在归属表里")[0] |= FIXED;
+        self.any = true;
     }
 
-    /// cellsFor(l, L) 算好，水平部分、影子格接在格子池末尾
-    fn compute(&mut self, leg: &Leg, l: f64) -> Pooled {
-        let sc = &mut *self.sc;
-        sc.shapes.cells_for_into(leg, l, &mut sc.cell_tmp);
-        let t = &sc.cell_tmp;
-        let c0 = sc.cell_pool.len() as u32;
-        sc.cell_pool.extend_from_slice(&t.cells);
-        let c1 = sc.cell_pool.len() as u32;
-        sc.cell_pool.extend_from_slice(&t.shadow);
-        Pooled {
-            c0,
-            c1,
-            s1: sc.cell_pool.len() as u32,
-            ends: t.ends(),
-            varies: t.varies,
+    /// 只有高度变的段放哪几层没人挡：水平部分的格那一层空着、升降那一叠的格 1..=L 层都空着。返回第 w 个字（位的排法同归属表），
+    /// 要从第 0 个字依次问，open 起先是 true（记着更低的字里那一叠有没有碰到人）。
+    /// fixed 时只看固定的东西直接占过的格（fixedOk：落到下一格低层上的那种不算，同 JS）
+    fn levels(&self, g: &Geo, fixed: bool, w: usize, open: &mut bool) -> u64 {
+        let (mask, tag) = if fixed {
+            (STAMP | FIXED, self.st as u64 | FIXED)
+        } else {
+            (STAMP, self.st as u64)
+        };
+        let mw = self.dims.mw;
+        let occ = &self.sc.occ[..];
+        let or = |off: usize, len: usize| {
+            let mut v = 0;
+            for &p in &self.sc.geo_buf[off..off + len] {
+                let i = p as usize * mw;
+                if occ[i] & mask == tag {
+                    v |= occ[i + w];
+                }
+            }
+            v
+        };
+        let (mut h, mut s) = (or(g.pb_off, g.pb_len), or(g.ps_off, g.ps_len));
+        if w == 0 {
+            h |= LOW;
+            s &= !LOW;
         }
+        if !*open {
+            return 0;
+        }
+        if s != 0 {
+            *open = false;
+            // 那一叠最低碰到人的那一层以下
+            h |= !((s & s.wrapping_neg()) - 1);
+        }
+        !h
     }
 
     /// cellsAt(l, L) 先算好（同一段同一层只算一次：路径不随分配过程变）
     fn ensure(&mut self, leg: &Leg, l: i64) {
         if l == 1 {
-            let i = leg.id as usize;
-            if self.sc.cells1[i].is_none() {
-                let a = self.compute(leg, 1.0);
-                self.sc.cells1[i] = Some(a);
-            }
+            self.sc.first(leg);
         } else if !self
             .sc
             .cells_at
             .iter()
             .any(|&(id, ll, _)| id == leg.id && ll == l)
         {
-            let a = self.compute(leg, l as f64);
+            let a = self.sc.compute(leg, l as f64);
             self.sc.cells_at.push((leg.id, l, a));
         }
     }
@@ -1103,82 +1239,110 @@ impl Lift<'_> {
         Ok(g)
     }
 
+    /// 同 geo（只有高度变的段：flat 的第 k 段，k < 32），一边算一边记进约束表（戳 at_st）：走回头路、升降那一叠里重复的格都用自己那一位认
+    fn geo_slots(&mut self, leg: &Leg, k: usize, at_st: u32) -> Result<Geo, RouteError> {
+        let dims = self.dims;
+        let sc = &mut *self.sc;
+        let a = sc.cells1[leg.id as usize].expect("第 1 层的格子算过");
+        let bit = 1u32 << k;
+        let (buf, slot_at, multi) = (&mut sc.geo_buf, &mut sc.slot_at, &mut sc.slot_multi);
+        let pool = &sc.cell_pool;
+        let pb_off = buf.len();
+        let mut dup = false;
+        for q in &pool[a.c0 as usize..a.c1 as usize] {
+            let p = dims.plane(q[0], q[1])?;
+            buf.push(p as u32);
+            let c = slot_of(&mut sc.slots[p], p, at_st, bit, slot_at, multi);
+            dup |= c.h & bit != 0;
+            c.h |= bit;
+        }
+        let ps_off = buf.len();
+        for q in &pool[a.c1 as usize..a.s1 as usize] {
+            let p = dims.plane(q[0], q[1])?;
+            let c = slot_of(&mut sc.slots[p], p, at_st, bit, slot_at, multi);
+            if c.s & bit == 0 {
+                c.s |= bit;
+                buf.push(p as u32);
+            }
+        }
+        let g = Geo {
+            flat: true,
+            pb_off,
+            pb_len: ps_off - pb_off,
+            ps_off,
+            ps_len: buf.len() - ps_off,
+            dup,
+        };
+        sc.geo_of[leg.id as usize] = Some(g);
+        Ok(g)
+    }
+
     /// conflicts(l, L).who 是空的：格子和升降那一叠没被别人占，同一段也没走回头路（形状随层变的段用）
     fn no_conflicts(&mut self, leg: &Leg, l: i64) -> Result<bool, RouteError> {
         self.ensure(leg, l);
         let a = self.got(leg.id, l);
-        let me = leg.id as i32;
         let mut free = true;
         // 水平部分和影子格在池里是挨着的
         for q in &self.sc.cell_pool[a.c0 as usize..a.s1 as usize] {
-            let o = self.owner_at(self.dims.ak(q[0], q[1], q[2])?);
-            if o != NONE && o != me {
+            if self.taken(self.dims.plane(q[0], q[1])?, q[2] as usize) {
                 free = false;
             }
         }
         let mut seen = HashSet::default();
         for q in self.sc.cells_of(&a) {
-            if !seen.insert(self.dims.ak(q[0], q[1], q[2])?) {
+            if !seen.insert((self.dims.plane(q[0], q[1])?, q[2] as usize)) {
                 free = false;
             }
         }
         Ok(free)
     }
 
-    /// isFree(l, L)
-    fn is_free(&mut self, leg: &Leg, l: i64) -> Result<bool, RouteError> {
+    /// 没人挡（isFree(l, L)）的最低一层，带喷涂窗口（候选格的 x、y）的还要 winFree；到第 top 层都没有就是 None
+    fn lowest(
+        &mut self,
+        leg: &Leg,
+        top: i64,
+        win: Option<(&[f64], f64)>,
+    ) -> Result<Option<i64>, RouteError> {
         let g = self.geo(leg)?;
         if g.dup {
-            return Ok(false);
+            return Ok(None);
         }
         if !g.flat {
-            return self.no_conflicts(leg, l);
-        }
-        Ok(self.flat_free(leg.id, g.pb_off, g.pb_len, g.ps_off, g.ps_len, l))
-    }
-
-    /// flatFree：只有高度变的段放第 L 层时，水平部分（平面格 geo_buf[pb_off..+pb_len)）和升降那一叠
-    /// （平面格 geo_buf[ps_off..+ps_len)，占 1..L−DZ 层）有没有被别人占
-    fn flat_free(
-        &self,
-        id: u32,
-        pb_off: usize,
-        pb_len: usize,
-        ps_off: usize,
-        ps_len: usize,
-        l: i64,
-    ) -> bool {
-        let stride = self.dims.stride;
-        let me = id as i32;
-        for &p in &self.sc.geo_buf[pb_off..pb_off + pb_len] {
-            let o = self.owner_at(p as usize * stride + l as usize);
-            if o != NONE && o != me {
-                return false;
+            for l in 1..=top {
+                if self.no_conflicts(leg, l)? && self.win_free(win, l)? {
+                    return Ok(Some(l));
+                }
             }
+            return Ok(None);
         }
-        let zmax = l - DZ as i64;
-        for &p in &self.sc.geo_buf[ps_off..ps_off + ps_len] {
-            for z in 1..=zmax {
-                let o = self.owner_at(p as usize * stride + z as usize);
-                if o != NONE && o != me {
-                    return false;
+        let mut open = true;
+        for w in 0..self.dims.mw {
+            let mut m = self.levels(&g, false, w, &mut open);
+            while m != 0 {
+                let l = (w * 64 + m.trailing_zeros() as usize - LEVEL0) as i64;
+                m &= m - 1;
+                if l > top {
+                    return Ok(None);
+                }
+                if self.win_free(win, l)? {
+                    return Ok(Some(l));
                 }
             }
         }
-        true
+        Ok(None)
     }
 
     /// place：l 放在第 L 层（cellsAt(l, L) 的格子和升降那一叠），占上归属表
     fn place(&mut self, leg: &mut Leg, l: i64) -> Result<(), RouteError> {
         self.ensure(leg, l);
         let a = self.got(leg.id, l);
-        let id = leg.id as i32;
         // 水平部分和影子格在池里是挨着的（先水平部分后影子格，同 JS）
         for t in a.c0..a.s1 {
             let q = self.sc.cell_pool[t as usize];
-            let k = self.dims.ak(q[0], q[1], q[2])?;
-            self.set_owner(k, id);
-            self.fix_at(q[0], q[1])?;
+            let p = self.dims.plane(q[0], q[1])?;
+            self.take(p, q[2] as usize);
+            self.fix(p);
         }
         leg.level = l as f64;
         leg.cells = self.sc.cells_of(&a).to_vec();
@@ -1187,21 +1351,20 @@ impl Lift<'_> {
     }
 
     /// winFree：带喷涂窗口的段放第 L 层时，窗口候选格头顶两层、取料格候选两侧一层没有别的段
-    fn win_free(&self, id: u32, cells: &[f64], y: f64, l: i64) -> Result<bool, RouteError> {
-        let me = id as i32;
-        let lf = l as f64;
+    fn win_free(&self, win: Option<(&[f64], f64)>, l: i64) -> Result<bool, RouteError> {
+        let Some((cells, y)) = win else {
+            return Ok(true);
+        };
+        let l = l as usize;
         for &x in cells {
-            for z in [lf + 1.0, lf + 2.0] {
-                let o = self.owner_at(self.dims.ak(x, y, z)?);
-                if o != NONE && o != me {
-                    return Ok(false);
-                }
+            let p = self.dims.plane(x, y)?;
+            if self.taken(p, l + 1) || self.taken(p, l + 2) {
+                return Ok(false);
             }
         }
         for &x in cells.iter().take(2) {
             for yy in [y - 1.0, y + 1.0] {
-                let o = self.owner_at(self.dims.ak(x, yy, lf + 1.0)?);
-                if o != NONE && o != me {
+                if self.taken(self.dims.plane(x, yy)?, l + 1) {
                     return Ok(false);
                 }
             }
@@ -1211,72 +1374,21 @@ impl Lift<'_> {
 
     /// winPlace：窗口的保护区当成固定的东西占住
     fn win_place(&mut self, cells: &[f64], y: f64, l: i64) -> Result<(), RouteError> {
-        let lf = l as f64;
+        let l = l as usize;
         for &x in cells {
-            for z in [lf + 1.0, lf + 2.0] {
-                let k = self.dims.ak(x, y, z)?;
-                self.set_owner(k, -1);
-            }
-            self.fix_at(x, y)?;
+            let p = self.dims.plane(x, y)?;
+            self.take(p, l + 1);
+            self.take(p, l + 2);
+            self.fix(p);
         }
         for &x in cells.iter().take(2) {
             for yy in [y - 1.0, y + 1.0] {
-                let k = self.dims.ak(x, yy, lf + 1.0)?;
-                self.set_owner(k, -1);
-                self.fix_at(x, yy)?;
+                let p = self.dims.plane(x, yy)?;
+                self.take(p, l + 1);
+                self.fix(p);
             }
         }
         Ok(())
-    }
-
-    /// fixedOk(k, L)：flat 的第 k 段放第 L 层和固定的东西冲不冲突（就是 isFree）。只有固定的东西占过的平面格才可能有人，
-    /// 每段先挑出这几格（多数段一格都没有），之后每次只查它们
-    fn fixed_ok(&mut self, k: usize, l: i32) -> bool {
-        let id = self.sc.flat_ids[k];
-        let t = match self.sc.touch_of[k] {
-            Some(t) => t,
-            None => {
-                let g = self.sc.geo_of[id as usize].expect("flat 的段算过 geo");
-                let t = if g.dup {
-                    None
-                } else if self.n_fix == 0 {
-                    Some(Touch {
-                        pb_off: 0,
-                        pb_len: 0,
-                        ps_off: 0,
-                        ps_len: 0,
-                    })
-                } else {
-                    let pb_off = self.touched(g.pb_off, g.pb_len);
-                    let ps_off = self.sc.geo_buf.len();
-                    self.touched(g.ps_off, g.ps_len);
-                    Some(Touch {
-                        pb_off,
-                        pb_len: ps_off - pb_off,
-                        ps_off,
-                        ps_len: self.sc.geo_buf.len() - ps_off,
-                    })
-                };
-                self.sc.touch_of[k] = Some(t);
-                t
-            }
-        };
-        match t {
-            None => false,
-            Some(t) => self.flat_free(id, t.pb_off, t.pb_len, t.ps_off, t.ps_len, l as i64),
-        }
-    }
-
-    /// geo_buf[off..off+len) 里固定的东西占过的那几格接着排在 geo_buf 末尾（先后不变），返回开头
-    fn touched(&mut self, off: usize, len: usize) -> usize {
-        let start = self.sc.geo_buf.len();
-        for i in off..off + len {
-            let p = self.sc.geo_buf[i];
-            if self.sc.plane_fix[p as usize] == self.fix_st {
-                self.sc.geo_buf.push(p);
-            }
-        }
-        start
     }
 }
 
@@ -1297,15 +1409,25 @@ pub type ElevAsk<'h> = dyn FnMut(&RouteCtx, usize) -> Option<f64> + 'h;
 pub fn lift_legs(
     c: &mut RouteCtx,
     sc: &mut Scratch,
+    hook: Option<&mut ElevAsk>,
+) -> Result<(), RouteError> {
+    sc.prepare(c);
+    lift_legs_ready(c, sc, hook)
+}
+
+/// 同 [`lift_legs`]，刚对同一个 c 问过 [`leg_cost_floor`]（之后段、高架段没动过）：它算好的格子接着用
+pub fn lift_legs_ready(
+    c: &mut RouteCtx,
+    sc: &mut Scratch,
     mut hook: Option<&mut ElevAsk>,
 ) -> Result<(), RouteError> {
     c.stage = Stage::Elevated;
     let opt = c.opt;
     // JS 的 null 在加减里当 0（调用方给 maxLevel: null、又不靠左侧时）
     let ml = opt.max_level.unwrap_or(0.0);
-    sc.shapes.fill_from(c);
-    // 最高会试到 maxLevel + 24 层，所以每格按 maxLevel + 25 层编号
+    // 最高会试到 maxLevel + 24 层，所以每格 maxLevel + 25 层
     let stride = (ml + 25.0) as usize;
+    let mw = (LEVEL0 + stride).div_ceil(64);
     let gm = 24.0; // 四周留的余量（高架可能走到布局外一两格）
     let gh = c.height + 2.0 * gm;
     // 右边从最靠外的出入口算起：侧边总线的口在布局外、每条原料带各占一列
@@ -1318,18 +1440,15 @@ pub fn lift_legs(
         }
     }
     let gw = x_out + 2.0 + 2.0 * gm;
-    let gen = sc.grid_next((gw * gh) as usize * stride);
     if c.legs.len() + 2 >= 4096 {
         return Err(RouteError::new(format!("高架段太多（{}）", c.legs.len())));
     }
-    sc.plane_prepare((gw * gh) as usize);
-    let fix_st = sc.next_stamp();
+    let w = gw.ceil() as usize;
+    let size = w * gh.ceil() as usize;
+    let st = sc.occ_next(size, mw);
+    sc.plane_prepare(size);
     let n_legs = c.legs.len();
-    // 每段的格子、几何从空的起（缓冲区留着以前的容量）
-    sc.cell_pool.clear();
-    sc.cells1.clear();
-    sc.cells1.resize(n_legs, None);
-    sc.cells_at.clear();
+    // 每段的几何从空的起（缓冲区留着以前的容量）
     sc.geo_of.clear();
     sc.geo_of.resize(n_legs, None);
     sc.geo_buf.clear();
@@ -1341,11 +1460,12 @@ pub fn lift_legs(
             gm,
             gw,
             gh,
+            w,
             stride,
+            mw,
         },
-        gen,
-        fix_st,
-        n_fix: 0,
+        st,
+        any: false,
     };
     let top = ml + 24.0;
     let top_i = top as i64;
@@ -1353,26 +1473,26 @@ pub fn lift_legs(
         for dx in -3..=3 {
             for dy in -3..=3 {
                 let (x, y) = (st.x + dx as f64, st.y + dy as f64);
-                let b = lift.dims.ak(x, y, 0.0)?;
-                for z in 1..=top_i {
-                    lift.set_owner(b + z as usize, -1);
-                }
-                lift.fix_at(x, y)?;
+                let p = lift.dims.plane(x, y)?;
+                lift.fix(p);
+                let c = lift.occ_mut(p).expect("平面格在归属表里");
+                c[0] |= !LOW;
+                c[1..].fill(!0);
             }
         }
     }
     // 喷涂机空当的保护区（喷增产剂时才有）：候选格头顶两层、取料格邻格第 1 层不给高架用
     let guards = spray_guards(&c.segments, Some(&c.legs), true);
     for &[x, y] in &guards.guard2 {
-        let b = lift.dims.ak(x, y, 0.0)?;
-        lift.set_owner(b + 1, -1);
-        lift.set_owner(b + 2, -1);
-        lift.fix_at(x, y)?;
+        let p = lift.dims.plane(x, y)?;
+        lift.take(p, 1);
+        lift.take(p, 2);
+        lift.fix(p);
     }
     for &[x, y] in &guards.guard1 {
-        let k = lift.dims.ak(x, y, 1.0)?;
-        lift.set_owner(k, -1);
-        lift.fix_at(x, y)?;
+        let p = lift.dims.plane(x, y)?;
+        lift.take(p, 1);
+        lift.fix(p);
     }
     for l in c.legs.iter_mut() {
         l.cells = Vec::new();
@@ -1398,8 +1518,22 @@ pub fn lift_legs(
     // 先按排好的次序把每段的几何算出来、挑出只有高度变的段，再排形状随层变的段和带窗口的段
     let flat = &mut b.flat;
     flat.clear();
+    // 段不超过 32 时算几何的时候顺手把约束表也记了（见 geo_slots），多的后面再记
+    let small = todo.len() <= 32;
+    let at_st = lift.sc.next_stamp();
+    lift.sc.slot_at.clear();
+    lift.sc.slot_multi.clear();
+    if small {
+        let n = lift.sc.cell_pool.len().div_ceil(32);
+        lift.sc.slot_multi.resize(n, 0);
+    }
     for &(li, _) in todo.iter() {
-        if lift.geo(&c.legs[li])?.flat && c.legs[li].spray().is_none() {
+        let leg = &c.legs[li];
+        let plain = leg.spray().is_none();
+        if small && plain && !lift.got(leg.id, 1).varies {
+            lift.geo_slots(leg, flat.len(), at_st)?;
+            flat.push(li);
+        } else if lift.geo(leg)?.flat && plain {
             flat.push(li);
         }
     }
@@ -1408,17 +1542,10 @@ pub fn lift_legs(
         if lift.geo(&c.legs[li])?.flat && spray.is_none() {
             continue;
         }
-        let mut l = 1i64;
         if let Some(seg) = spray {
             let win = spray_gap_cells(&c.segments[seg]);
             let wy = c.segments[seg].y;
-            let id = c.legs[li].id;
-            while l <= top_i
-                && !(lift.is_free(&c.legs[li], l)? && lift.win_free(id, &win, wy, l)?)
-            {
-                l += 1;
-            }
-            if l <= top_i {
+            if let Some(l) = lift.lowest(&c.legs[li], top_i, Some((&win, wy)))? {
                 settle(c, &mut lift, li, l, cap)?;
                 lift.win_place(&win, wy, l)?;
             } else {
@@ -1426,10 +1553,7 @@ pub fn lift_legs(
             }
             continue;
         }
-        while l <= top_i && !lift.is_free(&c.legs[li], l)? {
-            l += 1;
-        }
-        if l <= top_i {
+        if let Some(l) = lift.lowest(&c.legs[li], top_i, None)? {
             settle(c, &mut lift, li, l, cap)?;
         } else {
             broken(c, li);
@@ -1453,19 +1577,16 @@ pub fn lift_legs(
     // 两叠升降同格：JS 比两段 l.cells 的长短、短的（一样长时前一段）放不下，这时 flat 的段都还没放、都是空的，所以总是前一段，
     // 就是 s 里除了段号最大的都放不下。位表按 32 位一个字，段多时一格几个字
     let nw = n.div_ceil(32).max(1);
-    let n_e: usize = geos.iter().map(|g| g.pb_len + g.ps_len).sum();
-    let at_st = lift.sc.next_stamp();
-    let mut n_s = 0usize;
-    {
-        let sc = &mut *lift.sc;
+    let sc = &mut *lift.sc;
+    if !small {
+        let n_e: usize = geos.iter().map(|g| g.pb_len + g.ps_len).sum();
+        let mut n_s = 0usize;
         // 格子最多 n_e 个，每格的位表先清零。哪些槽上有两段以上在加的时候就记下（只有这些槽有约束）
         for v in [&mut sc.slot_h, &mut sc.slot_s] {
             v.clear();
             v.resize(n_e * nw, 0);
         }
-        sc.slot_multi.clear();
         sc.slot_multi.resize(n_e.div_ceil(32), 0);
-        let stamp = (at_st as u64) << 32;
         for (k, g) in geos.iter().enumerate() {
             let (w, bit) = (k >> 5, 1u32 << (k & 31));
             for (range, horiz) in [
@@ -1475,11 +1596,13 @@ pub fn lift_legs(
                 for i in range {
                     let p = sc.geo_buf[i] as usize;
                     // 这一轮第一次出现的格子编新槽号
-                    let v = sc.plane_slot[p];
-                    let seen = v >> 32 == at_st as u64;
-                    let sl = if seen { v as u32 as usize } else { n_s };
-                    sc.plane_slot[p] = stamp | sl as u64;
-                    n_s += !seen as usize;
+                    let at = &mut sc.slots[p];
+                    if at.st != at_st {
+                        at.st = at_st;
+                        at.id = n_s as u32;
+                        n_s += 1;
+                    }
+                    let sl = at.id as usize;
                     // 槽上已经有别的段：记成有约束的槽
                     let base = sl * nw;
                     let mut other = 0u32;
@@ -1496,59 +1619,65 @@ pub fn lift_legs(
                 }
             }
         }
-        sc.neq_e.clear();
-        sc.above_e.clear();
-        for v in [&mut sc.seen_n, &mut sc.seen_a] {
-            v.clear();
-            v.resize(n * nw, 0);
-        }
-        // 有约束的槽按槽号从小到大走（同 JS 格子第一次出现的先后）
-        for mw in 0..sc.slot_multi.len() {
-            let mut mbits = sc.slot_multi[mw];
-            while mbits != 0 {
-                let sl = mw * 32 + mbits.trailing_zeros() as usize;
-                mbits &= mbits - 1;
-                let h = &sc.slot_h[sl * nw..(sl + 1) * nw];
-                let s = &sc.slot_s[sl * nw..(sl + 1) * nw];
-                for (hw, &hword) in h.iter().enumerate() {
-                    let mut hb = hword;
-                    while hb != 0 {
-                        let i = hw * 32 + hb.trailing_zeros() as usize;
-                        hb &= hb - 1;
-                        for (rows, edges, add) in [
-                            (&mut sc.seen_n, &mut sc.neq_e, h),
-                            (&mut sc.seen_a, &mut sc.above_e, s),
-                        ] {
-                            for (w, &aw) in add.iter().enumerate() {
-                                let me = if w == hw { 1u32 << (i & 31) } else { 0 };
-                                let seen = &mut rows[i * nw + w];
-                                let mut nb = aw & !me & !*seen;
-                                *seen |= nb;
-                                while nb != 0 {
-                                    let j = w * 32 + nb.trailing_zeros() as usize;
-                                    nb &= nb - 1;
-                                    edges.extend([i as u32, j as u32]);
-                                }
+    }
+    sc.neq_e.clear();
+    sc.above_e.clear();
+    for v in [&mut sc.seen_n, &mut sc.seen_a] {
+        v.clear();
+        v.resize(n * nw, 0);
+    }
+    // 有约束的槽按槽号从小到大走（同 JS 格子第一次出现的先后）
+    for mw in 0..sc.slot_multi.len() {
+        let mut mbits = sc.slot_multi[mw];
+        while mbits != 0 {
+            let sl = mw * 32 + mbits.trailing_zeros() as usize;
+            mbits &= mbits - 1;
+            let one;
+            let (h, s) = if small {
+                one = sc.slots[sc.slot_at[sl] as usize];
+                (std::slice::from_ref(&one.h), std::slice::from_ref(&one.s))
+            } else {
+                let at = sl * nw..(sl + 1) * nw;
+                (&sc.slot_h[at.clone()], &sc.slot_s[at])
+            };
+            for (hw, &hword) in h.iter().enumerate() {
+                let mut hb = hword;
+                while hb != 0 {
+                    let i = hw * 32 + hb.trailing_zeros() as usize;
+                    hb &= hb - 1;
+                    for (rows, edges, add) in [
+                        (&mut sc.seen_n, &mut sc.neq_e, h),
+                        (&mut sc.seen_a, &mut sc.above_e, s),
+                    ] {
+                        for (w, &aw) in add.iter().enumerate() {
+                            let me = if w == hw { 1u32 << (i & 31) } else { 0 };
+                            let seen = &mut rows[i * nw + w];
+                            let mut nb = aw & !me & !*seen;
+                            *seen |= nb;
+                            while nb != 0 {
+                                let j = w * 32 + nb.trailing_zeros() as usize;
+                                nb &= nb - 1;
+                                edges.extend([i as u32, j as u32]);
                             }
                         }
                     }
                 }
-                let stacks: u32 = s.iter().map(|x| x.count_ones()).sum();
-                if stacks >= 2 {
-                    // s 里段号最大的那一段留着，别的都放不下
-                    let top = (0..nw)
-                        .rev()
-                        .find(|&w| s[w] != 0)
-                        .map(|w| w * 32 + 31 - s[w].leading_zeros() as usize)
-                        .expect("s 里有段");
-                    for (w, &sw) in s.iter().enumerate() {
-                        let mut sb = sw;
-                        while sb != 0 {
-                            let k = w * 32 + sb.trailing_zeros() as usize;
-                            sb &= sb - 1;
-                            if k != top {
-                                bad[k] = true;
-                            }
+            }
+            let stacks: u32 = s.iter().map(|x| x.count_ones()).sum();
+            if stacks >= 2 {
+                // s 里段号最大的那一段留着，别的都放不下
+                let top = (0..nw)
+                    .rev()
+                    .find(|&w| s[w] != 0)
+                    .map(|w| w * 32 + 31 - s[w].leading_zeros() as usize)
+                    .expect("s 里有段");
+                for (w, &sw) in s.iter().enumerate() {
+                    let mut sb = sw;
+                    while sb != 0 {
+                        let k = w * 32 + sb.trailing_zeros() as usize;
+                        sb &= sb - 1;
+                        if k != top {
+                            bad[k] = true;
                         }
                     }
                 }
@@ -1556,7 +1685,6 @@ pub fn lift_legs(
         }
     }
     // CSR 的缓冲区先拿出来（solve_levels 借着它们的时候 fixed_ok 要改 lift），用完放回去
-    let sc = &mut *lift.sc;
     let mut neq_off = std::mem::take(&mut sc.neq_off);
     let mut neq_adj = std::mem::take(&mut sc.neq_adj);
     let mut above_off = std::mem::take(&mut sc.above_off);
@@ -1593,16 +1721,26 @@ pub fn lift_legs(
     );
     let lens = &mut b.lens;
     lens.clear();
-    lens.extend(
-        flat.iter()
-            .zip(geos.iter())
-            .map(|(&li, g)| (lift.got(c.legs[li].id, 1).n_cells() + g.ps_len) as u32),
-    );
-    let sc = &mut *lift.sc;
-    sc.flat_ids.clear();
-    sc.flat_ids.extend(flat.iter().map(|&li| c.legs[li].id));
-    sc.touch_of.clear();
-    sc.touch_of.resize(n, None);
+    lens.extend(geos.iter().map(|g| (g.pb_len + g.ps_len) as u32));
+    // fixedOk(k, L)：flat 的第 k 段放第 L 层和固定的东西冲不冲突；自己走回头路的哪一层都不行
+    let ok = &mut b.ok;
+    ok.clear();
+    for g in geos.iter() {
+        let mut open = !g.dup;
+        for w in 0..mw {
+            ok.push(if lift.any {
+                lift.levels(g, true, w, &mut open)
+            } else if open {
+                !0
+            } else {
+                0
+            });
+        }
+    }
+    let fixed_ok = |k: usize, l: i32| {
+        let b = LEVEL0 + l as usize;
+        ok[k * mw + (b >> 6)] >> (b & 63) & 1 != 0
+    };
     let input = LevelInput {
         len: lens,
         neq: Csr {
@@ -1636,7 +1774,7 @@ pub fn lift_legs(
         };
         let on_greedy: Option<&mut dyn FnMut(usize) -> bool> =
             if ask { Some(&mut greedy) } else { None };
-        solve_levels_with(&mut ls, n, &input, |k, l| lift.fixed_ok(k, l), on_greedy)
+        solve_levels_with(&mut ls, n, &input, fixed_ok, on_greedy)
     };
     {
         let sc = &mut *lift.sc;
@@ -1735,82 +1873,87 @@ const RAMP_REPAIR: usize = 8;
 const RAMP_RIVALS: usize = 4;
 
 /// rampLegs 里的一段（JS 的 todo 项）
+#[derive(Clone, Copy, Debug)]
 struct RampLeg {
     /// c.legs 的下标
     li: usize,
-    r: LegCells,
+    /// 第 1 层的格子
+    r: Pooled,
     /// 水平格数
     n: usize,
-    /// 排序之前的先后（prof、legCid、留 0.5 层用它）
+    /// 排序之前的先后（got、leg_cid、留 0.5 层用它）
     idx: usize,
+    /// 各格的格号、拐弯、剖面从那几张表的第几项起
+    k0: usize,
     /// 断开的原因（形状随层变、带喷涂窗口、自己走回头路）
     why: Option<&'static str>,
-    /// 各格的平面格号
-    keys: Vec<usize>,
     /// 两头接地面的格（没有时 -1）
     rise: isize,
     drop: isize,
-    /// 在这一格拐弯
-    turn: Vec<bool>,
 }
 
-/// rampLegs 的表：平面表、边、动态规划
+/// rampLegs 的表：平面表、边、动态规划（都在 [`RampBufs`] 里）
 struct Ramp<'s> {
-    sc: &'s mut Scratch,
-    /// 平面表一列几格（格号按 x 优先排，+x 一格差 hh）
-    hh: usize,
+    cells: &'s mut [RampCell],
+    edges: &'s mut Vec<RampEdge>,
+    keys: &'s [u32],
+    turn: &'s [bool],
+    alive: &'s mut Vec<bool>,
+    leg_cid: &'s mut [usize],
+    can: &'s mut Vec<u32>,
+    from: &'s mut Vec<u8>,
+    /// 平面表一行几格（格号一行一行排，+y 一格差 ww）
+    ww: usize,
     /// 最高到第几个半层
     k: usize,
-    /// 每一次记进来的条目是不是还在（拿掉一段只关它这次的号）
-    alive: Vec<bool>,
-    /// 段（idx）→ 它这次的号
-    leg_cid: Vec<usize>,
 }
 
-impl Ramp<'_> {
-    /// 从格 p 走到相邻的格 q 那条边的槽和方向：p 是小那头时 (2p+dir, false)，q 是小那头时 (2q+dir, true)
-    fn edge_of(&self, p: usize, q: usize) -> (usize, bool) {
-        let hh = self.hh;
-        if q == p + hh {
-            (2 * p, false)
-        } else if q + hh == p {
-            (2 * q, true)
-        } else if q == p + 1 {
-            (2 * p + 1, false)
+impl<'s> Ramp<'s> {
+    /// 段 t 各格的格号
+    fn keys_of(&self, t: &RampLeg) -> &'s [u32] {
+        &self.keys[t.k0..t.k0 + t.n]
+    }
+
+    /// 从格 p 走到下一格 q 那条边：记在小格号那头的哪条（右 0、上 1），p 是不是大的那头。
+    /// 两格不挨着时（段朝口的反方向流，中间那截是空的）算 q 往上那条，同 JS
+    fn edge_of(&self, p: usize, q: usize) -> (usize, usize, bool) {
+        if q == p + 1 {
+            (p, 0, false)
+        } else if q + 1 == p {
+            (q, 0, true)
+        } else if q == p + self.ww {
+            (p, 1, false)
         } else {
-            (2 * q + 1, true)
+            (q, 1, true)
         }
     }
 
     fn put_edge(&mut self, p: usize, kp: u8, q: usize, kq: u8, cid: usize) {
-        let (slot, flip) = self.edge_of(p, q);
-        let sc = &mut *self.sc;
-        sc.re_next.push(sc.rp_head[slot]);
-        sc.re_leg.push(cid as u32);
-        sc.re_a.push(if flip { kq } else { kp });
-        sc.re_b.push(if flip { kp } else { kq });
-        sc.rp_head[slot] = sc.re_next.len() as u32;
+        let (at, dir, flip) = self.edge_of(p, q);
+        let head = &mut self.cells[at].head[dir];
+        self.edges.push(RampEdge {
+            next: *head,
+            leg: cid as u32,
+            a: if flip { kq } else { kp },
+            b: if flip { kp } else { kq },
+        });
+        *head = self.edges.len() as u32;
     }
 
     /// 两头接地面那两条边也不能和已排的段对调上下（地面那头在第 0 个半层）
     fn edge_ok(&self, p: usize, q: usize, kp: usize, kq: usize) -> bool {
-        let (slot, flip) = self.edge_of(p, q);
-        let sc = &*self.sc;
-        let mut e = sc.rp_head[slot] as usize;
+        let (at, dir, flip) = self.edge_of(p, q);
+        let mut e = self.cells[at].head[dir] as usize;
         while e != 0 {
-            let i = e - 1;
-            if self.alive[sc.re_leg[i] as usize] {
+            let x = self.edges[e - 1];
+            if self.alive[x.leg as usize] {
                 // 别的段在 p 格的半层、在 q 格的
-                let (a, b) = if flip {
-                    (sc.re_b[i], sc.re_a[i])
-                } else {
-                    (sc.re_a[i], sc.re_b[i])
-                };
+                let (a, b) = if flip { (x.b, x.a) } else { (x.a, x.b) };
                 if (kp > a as usize) != (kq > b as usize) {
                     return false;
                 }
             }
-            e = sc.re_next[i] as usize;
+            e = x.next as usize;
         }
         true
     }
@@ -1819,11 +1962,11 @@ impl Ramp<'_> {
     fn open(&self, t: &RampLeg) -> bool {
         let all = ((1u64 << (self.k + 1)) - 1) as u32;
         let mut r = 0b11u32;
-        for (i, &k) in t.keys.iter().enumerate() {
+        for (i, &k) in self.keys_of(t).iter().enumerate() {
             if i > 0 {
                 r |= r << 1 | r >> 1;
             }
-            r &= all & !self.sc.rp_blk[k];
+            r &= all & !self.cells[k as usize].blk;
             if r == 0 {
                 return false;
             }
@@ -1832,23 +1975,21 @@ impl Ramp<'_> {
     }
 
     /// 在已排的段之外给段 t 挑剖面（动态规划：走到第 i 格、在第 k 个半层的最小代价）。从地面那一头上来，
-    /// 第 0 格只能在地面或 0.5 层；最后一格也一样（落地那一步也算一次变高度）。同一条边上挨着已排的段走时不能和它对调上下。排不下返回 None。
+    /// 第 0 格只能在地面或 0.5 层；最后一格也一样（落地那一步也算一次变高度）。同一条边上挨着已排的段走时不能和它对调上下。
+    /// 剖面写进 ks，排不下返回 false。
     ///
     /// 先用位表来回扫一遍，看每格哪些半层在一条完整的剖面上（不看上下对调，只会放宽）：没有就是排不下，不用算代价；有的话只算这些。
     /// 三种转移从低到高比、一样的留前一个，代价按走的先后加，和逐个试一字不差
-    fn solve(&mut self, t: &RampLeg) -> Option<Vec<u8>> {
+    fn solve(&mut self, t: &RampLeg, ks: &mut Vec<u8>) -> bool {
         let (n, kk) = (t.n, self.k);
-        let keys = &t.keys;
         let me = (t.idx + 1) as u32;
         let all = ((1u64 << (kk + 1)) - 1) as u32;
-        let mut can = std::mem::take(&mut self.sc.rp_can);
+        let mut can = std::mem::take(self.can);
         can.clear();
         let mut r = 0b11u32;
-        for (i, &k0) in keys.iter().enumerate() {
-            let rsv = self.sc.rp_rsv[k0];
-            let bad = self.sc.rp_blk[k0]
-                | self.sc.rp_occ[k0]
-                | if rsv != 0 && rsv != me { 0b10 } else { 0 };
+        for (i, &k0) in self.keys_of(t).iter().enumerate() {
+            let q = &self.cells[k0 as usize];
+            let bad = q.blk | q.occ | if q.rsv != 0 && q.rsv != me { 0b10 } else { 0 };
             if i > 0 {
                 r |= r << 1 | r >> 1;
             }
@@ -1859,8 +2000,8 @@ impl Ramp<'_> {
             can.push(r);
         }
         if r & 0b11 == 0 {
-            self.sc.rp_can = can;
-            return None;
+            *self.can = can;
+            return false;
         }
         r = 0b11;
         for (i, m) in can.iter_mut().enumerate().rev() {
@@ -1870,34 +2011,35 @@ impl Ramp<'_> {
             r &= *m;
             *m = r;
         }
-        let got = self.solve_on(t, &can);
-        self.sc.rp_can = can;
+        let got = self.solve_on(t, &can, ks);
+        *self.can = can;
         got
     }
 
     /// solve 的后一半：can 是每格还走得通的半层
-    fn solve_on(&mut self, t: &RampLeg, can: &[u32]) -> Option<Vec<u8>> {
+    fn solve_on(&mut self, t: &RampLeg, can: &[u32], ks: &mut Vec<u8>) -> bool {
         const W: usize = 32;
         let n = t.n;
-        let keys = &t.keys[..n];
+        let keys = self.keys_of(t);
+        let turn = &self.turn[t.k0..t.k0 + n];
         // 上一格、这一格各半层的代价（两边各垫一格走不到的，省掉边上的判断）
         let mut prev = [f64::INFINITY; W + 2];
-        let mut from = std::mem::take(&mut self.sc.rp_from);
+        let mut from = std::mem::take(self.from);
         if from.len() < n * W {
             from.resize(n * W * 2, 0);
         }
         for k in 0..=1usize {
             if can[0] & (1 << k) != 0
-                && (t.rise < 0 || self.edge_ok(t.rise as usize, keys[0], 0, k))
+                && (t.rise < 0 || self.edge_ok(t.rise as usize, keys[0] as usize, 0, k))
             {
                 prev[k + 1] = RAMP_CELL * k as f64 + if k != 0 { RAMP_CHANGE } else { 0.0 };
             }
         }
         for i in 1..n {
             let mut next = [f64::INFINITY; W + 2];
-            let (slot, flip) = self.edge_of(keys[i - 1], keys[i]);
-            let sc = &*self.sc;
-            let step = if t.turn[i] || t.turn[i - 1] {
+            let (at, dir, flip) = self.edge_of(keys[i - 1] as usize, keys[i] as usize);
+            let edges = &self.edges[..];
+            let step = if turn[i] || turn[i - 1] {
                 (RAMP_CHANGE, RAMP_TURN)
             } else {
                 (RAMP_CHANGE, 0.0)
@@ -1905,9 +2047,9 @@ impl Ramp<'_> {
             let row: &mut [u8; W] = (&mut from[i * W..(i + 1) * W]).try_into().expect("一行");
             let mut left = can[i];
             // 这条边上还在的段：上一格在 a、这一格在 b。这一格高过 b 的上一格也得高过 a，不高过的也不能高过
-            let mut e = sc.rp_head[slot] as usize;
-            while e != 0 && !self.alive[sc.re_leg[e - 1] as usize] {
-                e = sc.re_next[e - 1] as usize;
+            let mut e = self.cells[at].head[dir] as usize;
+            while e != 0 && !self.alive[edges[e - 1].leg as usize] {
+                e = edges[e - 1].next as usize;
             }
             if e == 0 {
                 while left != 0 {
@@ -1932,19 +2074,15 @@ impl Ramp<'_> {
                 // 每个半层 k 能从哪几层来（位表）
                 let mut ok = [u32::MAX; W];
                 while e != 0 {
-                    let j = e - 1;
-                    if self.alive[sc.re_leg[j] as usize] {
-                        let (a, b) = if flip {
-                            (sc.re_b[j], sc.re_a[j])
-                        } else {
-                            (sc.re_a[j], sc.re_b[j])
-                        };
+                    let x = edges[e - 1];
+                    if self.alive[x.leg as usize] {
+                        let (a, b) = if flip { (x.b, x.a) } else { (x.a, x.b) };
                         let low = ((2u64 << a) - 1) as u32; // 第 0..=a 个半层
                         for (k, m) in ok.iter_mut().enumerate() {
                             *m &= if k > b as usize { !low } else { low };
                         }
                     }
-                    e = sc.re_next[j] as usize;
+                    e = x.next as usize;
                 }
                 while left != 0 {
                     let k = left.trailing_zeros() as usize & (W - 1);
@@ -1971,7 +2109,7 @@ impl Ramp<'_> {
         let mut k_end: Option<usize> = None;
         let mut c_end = f64::INFINITY;
         for k in 0..=1usize {
-            if t.drop >= 0 && !self.edge_ok(keys[n - 1], t.drop as usize, k, 0) {
+            if t.drop >= 0 && !self.edge_ok(keys[n - 1] as usize, t.drop as usize, k, 0) {
                 continue;
             }
             let v = prev[k + 1] + if k != 0 { RAMP_CHANGE } else { 0.0 };
@@ -1980,42 +2118,42 @@ impl Ramp<'_> {
                 k_end = Some(k);
             }
         }
-        let got = k_end.map(|k_end| {
-            let mut ks = vec![0u8; n];
+        if let Some(k_end) = k_end {
+            ks.clear();
+            ks.resize(n, 0);
             ks[n - 1] = k_end as u8;
             for i in (1..n).rev() {
                 ks[i - 1] = from[i * W + ks[i] as usize];
             }
-            ks
-        });
-        self.sc.rp_from = from;
-        got
+        }
+        *self.from = from;
+        k_end.is_some()
     }
 
     /// commit：段 t 按剖面 ks 记进表（占的半层、走过的边；两头接地面那两条也记，地面那头按第 0 个半层）
     fn commit(&mut self, t: &RampLeg, ks: &[u8]) {
-        let (keys, n) = (&t.keys, t.n);
+        let (keys, n) = (self.keys_of(t), t.n);
         let cid = self.alive.len();
         self.alive.push(true);
         self.leg_cid[t.idx] = cid;
         if t.rise >= 0 {
-            self.put_edge(t.rise as usize, 0, keys[0], ks[0], cid);
+            self.put_edge(t.rise as usize, 0, keys[0] as usize, ks[0], cid);
         }
         if t.drop >= 0 {
-            self.put_edge(keys[n - 1], ks[n - 1], t.drop as usize, 0, cid);
+            self.put_edge(keys[n - 1] as usize, ks[n - 1], t.drop as usize, 0, cid);
         }
         for i in 0..n {
-            self.sc.rp_occ[keys[i]] |= 1 << ks[i];
+            self.cells[keys[i] as usize].occ |= 1 << ks[i];
             if i > 0 {
-                self.put_edge(keys[i - 1], ks[i - 1], keys[i], ks[i], cid);
+                self.put_edge(keys[i - 1] as usize, ks[i - 1], keys[i] as usize, ks[i], cid);
             }
         }
     }
 
     /// uncommit：把段 t 从表里拿掉（它边上的条目关掉）
     fn uncommit(&mut self, t: &RampLeg, ks: &[u8]) {
-        for (&k, &b) in t.keys.iter().zip(ks) {
-            self.sc.rp_occ[k] &= !(1u32 << b);
+        for (&k, &b) in self.keys_of(t).iter().zip(ks) {
+            self.cells[k as usize].occ &= !(1u32 << b);
         }
         self.alive[self.leg_cid[t.idx]] = false;
     }
@@ -2023,25 +2161,27 @@ impl Ramp<'_> {
     /// release：两头那一格替它留的 0.5 层放开
     fn release(&mut self, t: &RampLeg) {
         let me = (t.idx + 1) as u32;
-        for k in [t.keys[0], t.keys[t.n - 1]] {
-            if self.sc.rp_rsv[k] == me {
-                self.sc.rp_rsv[k] = 0;
+        let keys = self.keys_of(t);
+        for k in [keys[0], keys[t.n - 1]] {
+            let q = &mut self.cells[k as usize];
+            if q.rsv == me {
+                q.rsv = 0;
             }
         }
     }
 }
 
-/// 高架代价的下限：每段放得下就至少有第 1 层那几格水平的（长出来的另计），放不下记的罚分更多
+/// 高架代价的下限：每段放得下就至少有第 1 层那几格水平的（长出来的另计），放不下记的罚分更多。
+/// 算好的格子留在 sc 里，接着排高架时用 [`lift_legs_ready`]、[`ramp_legs_ready`] 就不用再算
 pub fn leg_cost_floor(c: &RouteCtx, sc: &mut Scratch) -> f64 {
     let broken = c.p().route * 4.0;
-    sc.shapes.fill_from(c);
+    sc.prepare(c);
     let mut sum = 0.0;
     for l in &c.legs {
         if l.direct() {
             continue;
         }
-        sc.shapes.cells_for_into(l, 1.0, &mut sc.cell_tmp);
-        sum += jsmath::min(leg_least(c.opt, sc.cell_tmp.cells.len()), broken);
+        sum += jsmath::min(leg_least(c.opt, sc.first(l).n_cells()), broken);
     }
     sum
 }
@@ -2063,6 +2203,28 @@ fn leg_least(opt: &Opt, n: usize) -> f64 {
 ///
 /// ask：断开的段一定下来就问一次（参数是这几段的罚分比 [`leg_cost_floor`] 里算的多出来的），答 true 时这张排法作废、当场返回 true
 pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(f64) -> bool>) -> bool {
+    sc.prepare(c);
+    ramp_legs_ready(c, sc, ask)
+}
+
+/// 同 [`ramp_legs`]，刚对同一个 c 问过 [`leg_cost_floor`]（之后段、高架段没动过）：它算好的格子接着用
+pub fn ramp_legs_ready(
+    c: &mut RouteCtx,
+    sc: &mut Scratch,
+    ask: Option<&mut dyn FnMut(f64) -> bool>,
+) -> bool {
+    let mut b = std::mem::take(&mut sc.ramp);
+    let gone = ramp_legs_on(c, sc, &mut b, ask);
+    sc.ramp = b;
+    gone
+}
+
+fn ramp_legs_on(
+    c: &mut RouteCtx,
+    sc: &mut Scratch,
+    b: &mut RampBufs,
+    ask: Option<&mut dyn FnMut(f64) -> bool>,
+) -> bool {
     c.stage = Stage::Elevated;
     let opt = c.opt;
     let (mut ask, mut worse) = (ask, 0.0);
@@ -2079,12 +2241,30 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
         worse > was && ask(worse)
     };
     let ml = opt.max_level.unwrap_or(0.0);
-    let shapes = CellsFor::of(c);
     // 最高到第几个半层（再高算无处可放）
     let kk = jsmath::min(30.0, 2.0 * (ml + 2.0)) as usize;
     let all: u32 = ((1u64 << (kk + 1)) - 1) as u32; // 第 0..K 个半层
-                                                    // 排的次序：长的先排（水平格数从多到少，一样长保持原来的先后），同 liftLegs
-    let mut todo: Vec<RampLeg> = Vec::new();
+    let RampBufs {
+        st,
+        cells,
+        edges,
+        todo,
+        keys,
+        turn,
+        prof,
+        got,
+        dead,
+        failed,
+        alive,
+        leg_cid,
+        can,
+        from,
+        ks,
+        ku,
+    } = b;
+    // 排的次序：长的先排（水平格数从多到少，一样长保持原来的先后），同 liftLegs
+    todo.clear();
+    let mut n_cells = 0;
     for li in 0..c.legs.len() {
         let l = &mut c.legs[li];
         l.cells = Vec::new();
@@ -2093,22 +2273,21 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
         if l.direct() {
             continue;
         }
-        let r = shapes.cells_for(&c.legs[li], 1.0);
-        let n = r.cells.len();
-        let idx = todo.len();
+        let r = sc.first(l);
+        let n = r.n_cells();
         todo.push(RampLeg {
             li,
             r,
             n,
-            idx,
+            idx: todo.len(),
+            k0: n_cells,
             why: None,
-            keys: Vec::new(),
             rise: -1,
             drop: -1,
-            turn: Vec::new(),
         });
+        n_cells += n;
     }
-    todo.sort_by_key(|t| std::cmp::Reverse(t.n));
+    todo.sort_unstable_by_key(|t| (std::cmp::Reverse(t.n), t.idx));
     // 平面表的范围：各段走过的格和两头接地面的格，四周留 1 格
     let (mut x0, mut x1, mut y0, mut y1) = (
         f64::INFINITY,
@@ -2130,14 +2309,11 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
             y1 = y;
         }
     };
-    for t in &todo {
-        for q in &t.r.cells {
+    for t in todo.iter() {
+        for q in sc.cells_of(&t.r) {
             span(q[0], q[1]);
         }
-        if let Some(q) = t.r.rise {
-            span(q[0], q[1]);
-        }
-        if let Some(q) = t.r.drop {
+        for q in [t.r.ends.rise, t.r.ends.drop].into_iter().flatten() {
             span(q[0], q[1]);
         }
     }
@@ -2148,46 +2324,88 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
     y0 -= 1.0;
     x1 += 1.0;
     y1 += 1.0;
-    let hh = (y1 - y0 + 1.0) as usize;
-    let size = (x1 - x0 + 1.0) as usize * hh;
-    // 每次清零（JS 按戳，读之前都 touch 过，一样）
-    for v in [&mut sc.rp_blk, &mut sc.rp_occ, &mut sc.rp_rsv] {
-        v.clear();
-        v.resize(size, 0);
+    let ww = (x1 - x0 + 1.0) as usize;
+    let size = (y1 - y0 + 1.0) as usize * ww;
+    if cells.len() < size {
+        cells.resize(size, RampCell::default());
     }
-    sc.rp_head.clear();
-    sc.rp_head.resize(2 * size, 0);
-    sc.re_next.clear();
-    sc.re_leg.clear();
-    sc.re_a.clear();
-    sc.re_b.clear();
+    if *st == u32::MAX {
+        cells.fill(RampCell::default());
+        *st = 0;
+    }
+    *st += 1;
+    let st = *st;
+    edges.clear();
     let at = |x: f64, y: f64| -> isize {
         if x < x0 || x > x1 || y < y0 || y > y1 {
             -1
         } else {
-            ((x - x0) as usize * hh + (y - y0) as usize) as isize
+            ((y - y0) as usize * ww + (x - x0) as usize) as isize
         }
     };
-    let block_at = |sc: &mut Scratch, x: f64, y: f64, m: u32| {
+    // 头一次碰到的格清空（JS 按戳，读之前都 touch 过，一样）
+    let touch = |q: &mut RampCell| {
+        if q.st != st {
+            *q = RampCell {
+                st,
+                ..RampCell::default()
+            };
+        }
+    };
+    // 每段的平面格号、地面那两头；断开的原因
+    keys.clear();
+    keys.resize(n_cells, 0);
+    for t in todo.iter_mut() {
+        let me = (t.idx + 1) as u32;
+        let mut again = false; // 自己走回头路
+        for (k, q) in keys[t.k0..].iter_mut().zip(sc.cells_of(&t.r)) {
+            *k = at(q[0], q[1]) as u32;
+            let q = &mut cells[*k as usize];
+            touch(q);
+            again |= q.seen == me;
+            q.seen = me;
+        }
+        let ends = t.r.ends;
+        for (i, q) in [(&mut t.rise, ends.rise), (&mut t.drop, ends.drop)] {
+            if let Some(q) = q {
+                *i = at(q[0], q[1]);
+                touch(&mut cells[*i as usize]);
+            }
+        }
+        if t.r.varies {
+            t.why = Some("这里只能原地升降");
+        } else if c.legs[t.li].spray().is_some() {
+            t.why = Some("喷涂机要骑在平的一截高架上");
+        } else if again {
+            t.why = Some("自己走回头路");
+        }
+    }
+    // 固定挡住的：没有段走过的格不用记
+    let block = |q: &mut RampCell, m: u32| {
+        if q.st == st {
+            q.blk |= m;
+        }
+    };
+    let mut block_at = |x: f64, y: f64, m: u32| {
         let i = at(x, y);
         if i >= 0 {
-            sc.rp_blk[i as usize] |= m;
+            block(&mut cells[i as usize], m);
         }
     };
     // 固定挡住的（见上面的说明）；分拣器手臂那几格：下侧的分拣器从带子往上伸到工厂、上侧的往下
     for st in &c.stations {
         for dx in -3..=3 {
             for dy in -3..=3 {
-                block_at(sc, st.x + dx as f64, st.y + dy as f64, all);
+                block_at(st.x + dx as f64, st.y + dy as f64, all);
             }
         }
     }
     let guards = spray_guards(&c.segments, Some(&c.legs), true);
     for &[x, y] in &guards.guard2 {
-        block_at(sc, x, y, 0b111111);
+        block_at(x, y, 0b111111);
     }
     for &[x, y] in &guards.guard1 {
-        block_at(sc, x, y, 0b101);
+        block_at(x, y, 0b101);
     }
     if let Some(plan) = &c.sorter_plan {
         for s in &plan.sorters {
@@ -2199,134 +2417,152 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
             let sg = if s.side == Side::Top { -1.0 } else { 1.0 };
             let mut k = 0.0;
             while k < s.length {
-                block_at(sc, s.col, seg.y + sg * k, 0b11);
+                block_at(s.col, seg.y + sg * k, 0b11);
                 k += 1.0;
             }
-        }
-    }
-    for s in &c.segments {
-        if s.y < y0 || s.y > y1 {
-            continue;
-        }
-        let mut x = jsmath::max(s.a, x0);
-        while x <= jsmath::min(s.b, x1) {
-            block_at(sc, x, s.y, 1);
-            x += 1.0;
         }
     }
     // 研究站夹带的地面格
     for gp in c.lab_gaps.iter().flatten() {
         let mut y = gp.y0;
         while y <= gp.y1 {
-            block_at(sc, gp.x, y, 1);
+            block_at(gp.x, y, 1);
             y += 1.0;
         }
     }
     for q in &c.ports {
-        block_at(sc, q.x, q.y, 1);
-    }
-    for [x, y] in port_rays(&c.ports, c.x_r + 1.0) {
-        if x >= x0 && x <= x1 {
-            block_at(sc, x, y, 1);
-        }
+        block_at(q.x, q.y, 1);
     }
     // 各段两头接地面的那一格、走廊里多走的那一格
-    for t in &todo {
-        for q in [t.r.rise, t.r.drop].into_iter().flatten() {
-            block_at(sc, q[0], q[1], 1);
+    for t in todo.iter() {
+        let e = &t.r.ends;
+        for q in [e.rise, e.drop].into_iter().flatten() {
+            block_at(q[0], q[1], 1);
         }
-        for q in [t.r.pre, t.r.post].into_iter().flatten() {
-            block_at(sc, q[0], q[1], 1);
+        for q in [e.pre, e.post].into_iter().flatten() {
+            block_at(q[0], q[1], 1);
         }
     }
-    // 每段不随排法变的东西：平面格号、地面那两头、转弯的格；两头那一格的 0.5 层先替它留着（坡从这里起；那一格空着的地面它自己也能用）
-    for t in todo.iter_mut() {
-        let n = t.n;
-        if n == 0 {
+    // 一行地面 [a, b]（a 起一格一格走）
+    let mut block_row = |a: f64, b: f64, y: f64| {
+        if !(y >= y0 && y <= y1) {
+            return;
+        }
+        let b = jsmath::min(b, x1);
+        if a.fract() == 0.0 && a >= x0 && a <= b {
+            let i = at(a, y) as usize;
+            for q in &mut cells[i..=i + (b - a) as usize] {
+                block(q, 1);
+            }
+            return;
+        }
+        let mut x = a;
+        while x <= b {
+            let i = at(x, y);
+            if i >= 0 {
+                block(&mut cells[i as usize], 1);
+            }
+            x += 1.0;
+        }
+    };
+    for s in &c.segments {
+        block_row(jsmath::max(s.a, x0), s.b, s.y);
+    }
+    // 边缘的口往布局外伸的那一行（shared.rs 的 port_rays）：只看平面表范围里的那几格
+    let width = c.x_r + 1.0;
+    for q in &c.ports {
+        let Some((d, end)) = port_ray(q, width) else {
             continue;
-        }
-        if t.r.varies {
-            t.why = Some("这里只能原地升降");
-        } else if c.legs[t.li].spray().is_some() {
-            t.why = Some("喷涂机要骑在平的一截高架上");
-        }
-        let cs = &t.r.cells;
-        t.keys = cs.iter().map(|q| at(q[0], q[1]) as usize).collect();
-        if t.why.is_none() {
-            let distinct: HashSet<usize> = t.keys.iter().copied().collect();
-            if distinct.len() < n {
-                t.why = Some("自己走回头路");
-            }
-        }
-        if t.why.is_some() {
-            continue;
-        }
-        t.rise = t.r.rise.map_or(-1, |q| at(q[0], q[1]));
-        t.drop = t.r.drop.map_or(-1, |q| at(q[0], q[1]));
-        let prev_of = |i: usize| -> Option<[f64; 2]> {
-            if i > 0 {
-                Some([cs[i - 1][0], cs[i - 1][1]])
-            } else {
-                t.r.rise
-            }
         };
-        let next_of = |i: usize| -> Option<[f64; 2]> {
-            if i + 1 < n {
-                Some([cs[i + 1][0], cs[i + 1][1]])
-            } else {
-                t.r.drop
-            }
-        };
-        let mut turn = vec![false; n];
-        for (i, q) in cs.iter().enumerate() {
-            if let (Some(a), Some(b)) = (prev_of(i), next_of(i)) {
-                if q[0] - a[0] != b[0] - q[0] || q[1] - a[1] != b[1] - q[1] {
-                    turn[i] = true;
+        let mut x = q.x + d;
+        if d < 0.0 {
+            while x >= end && x >= x0 {
+                if x <= x1 {
+                    block_row(x, x, q.y);
                 }
+                x += d;
+            }
+        } else {
+            while x < end && x <= x1 {
+                if x >= x0 {
+                    block_row(x, x, q.y);
+                }
+                x += d;
             }
         }
-        t.turn = turn;
-        for k in [t.keys[0], t.keys[n - 1]] {
-            if sc.rp_rsv[k] == 0 {
-                sc.rp_rsv[k] = (t.idx + 1) as u32;
+    }
+    // 转弯的格；两头那一格的 0.5 层先替它留着（坡从这里起；那一格空着的地面它自己也能用）
+    turn.clear();
+    turn.resize(n_cells, false);
+    for t in todo.iter() {
+        let n = t.n;
+        if n == 0 || t.why.is_some() {
+            continue;
+        }
+        let cs = sc.cells_of(&t.r);
+        let bend = |a: [f64; 2], q: &Cell, b: [f64; 2]| {
+            q[0] - a[0] != b[0] - q[0] || q[1] - a[1] != b[1] - q[1]
+        };
+        let xy = |q: &Cell| [q[0], q[1]];
+        let turn = &mut turn[t.k0..t.k0 + n];
+        for i in 0..n {
+            let a = if i > 0 { Some(xy(&cs[i - 1])) } else { t.r.ends.rise };
+            let b = if i + 1 < n { Some(xy(&cs[i + 1])) } else { t.r.ends.drop };
+            if let (Some(a), Some(b)) = (a, b) {
+                turn[i] = bend(a, &cs[i], b);
+            }
+        }
+        for k in [keys[t.k0], keys[t.k0 + n - 1]] {
+            let q = &mut cells[k as usize];
+            if q.rsv == 0 {
+                q.rsv = (t.idx + 1) as u32;
             }
         }
     }
     let n_todo = todo.len();
+    alive.clear();
+    leg_cid.clear();
+    leg_cid.resize(n_todo, 0);
     let mut rp = Ramp {
-        sc,
-        hh,
+        cells,
+        edges,
+        keys,
+        turn,
+        alive,
+        leg_cid,
+        can,
+        from,
+        ww,
         k: kk,
-        alive: Vec::with_capacity(n_todo * 2 + 8),
-        leg_cid: vec![0; n_todo],
     };
     // 不算别的段、光是固定的东西就挡死了的段：怎么换先后都排不下
-    let dead: Vec<bool> = todo
-        .iter()
-        .map(|t| t.n > 0 && (t.why.is_some() || !rp.open(t)))
-        .collect();
-    if lost(&mut todo.iter().zip(&dead).filter(|x| *x.1).map(|x| x.0.n)) {
+    dead.clear();
+    dead.extend(
+        todo.iter()
+            .map(|t| t.n > 0 && (t.why.is_some() || !rp.open(t))),
+    );
+    if lost(&mut todo.iter().zip(dead.iter()).filter(|x| *x.1).map(|x| x.0.n)) {
         return true;
     }
     // 先按次序一段段排；排不下的再试着和挡它的段换先后（把那段拿掉、先排它、再把那段放回去，两段都排得下才换）
-    let mut prof: Vec<Option<Vec<u8>>> = vec![None; n_todo];
-    let mut failed: Vec<usize> = Vec::new(); // todo 的下标
+    prof.clear();
+    prof.resize(n_cells, 0);
+    got.clear();
+    got.resize(n_todo, false);
+    failed.clear(); // todo 的下标
     for (ti, t) in todo.iter().enumerate() {
         if t.n == 0 || t.why.is_some() {
             continue;
         }
-        let got = if dead[ti] { None } else { rp.solve(t) };
-        match got {
-            Some(ks) => {
-                rp.commit(t, &ks);
-                prof[t.idx] = Some(ks);
-            }
-            None => {
-                failed.push(ti);
-                // 排不下的太多，后面的不会再修
-                if failed.len() > RAMP_REPAIR && !dead[ti] && lost(&mut std::iter::once(t.n)) {
-                    return true;
-                }
+        if !dead[ti] && rp.solve(t, ks) {
+            rp.commit(t, ks);
+            prof[t.k0..t.k0 + t.n].copy_from_slice(ks);
+            got[t.idx] = true;
+        } else {
+            failed.push(ti);
+            // 排不下的太多，后面的不会再修
+            if failed.len() > RAMP_REPAIR && !dead[ti] && lost(&mut std::iter::once(t.n)) {
+                return true;
             }
         }
     }
@@ -2336,35 +2572,40 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
             rp.release(t);
             continue;
         }
-        let mine: HashSet<usize> = t.keys.iter().copied().collect();
+        let mine = (n_todo + 1 + f) as u32;
+        for &k in rp.keys_of(t) {
+            rp.cells[k as usize].seen = mine;
+        }
         let mut tried = 0;
         let mut done = false;
-        for u in &todo {
+        for u in todo.iter() {
             if tried >= RAMP_RIVALS {
                 break;
             }
-            let Some(ku0) = prof[u.idx].clone() else {
+            if !got[u.idx] {
                 continue;
-            };
-            if !u.keys.iter().any(|k| mine.contains(k)) {
+            }
+            if !rp.keys_of(u).iter().any(|&k| rp.cells[k as usize].seen == mine) {
                 continue;
             }
             tried += 1;
-            rp.uncommit(u, &ku0);
-            if let Some(ks) = rp.solve(t) {
-                rp.commit(t, &ks);
-                if let Some(ku) = rp.solve(u) {
-                    rp.commit(u, &ku);
-                    prof[t.idx] = Some(ks);
-                    prof[u.idx] = Some(ku);
+            let ku0 = &mut prof[u.k0..u.k0 + u.n];
+            rp.uncommit(u, ku0);
+            if rp.solve(t, ks) {
+                rp.commit(t, ks);
+                if rp.solve(u, ku) {
+                    rp.commit(u, ku);
+                    ku0.copy_from_slice(ku);
+                    prof[t.k0..t.k0 + t.n].copy_from_slice(ks);
+                    got[t.idx] = true;
                     done = true;
                     break;
                 }
-                rp.uncommit(t, &ks);
+                rp.uncommit(t, ks);
             }
             // 换不成：放回原样（它边上的条目还在，把它那次的号重新打开就是原来那份）
-            for (&k, &b) in u.keys.iter().zip(&ku0) {
-                rp.sc.rp_occ[k] |= 1 << b;
+            for (&k, &b) in rp.keys_of(u).iter().zip(ku0.iter()) {
+                rp.cells[k as usize].occ |= 1 << b;
             }
             let cid = rp.leg_cid[u.idx];
             rp.alive[cid] = true;
@@ -2378,25 +2619,29 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
     }
     // 落成最终格子，按排的次序记惩罚
     let cap = ml;
-    for t in &todo {
+    for t in todo.iter() {
         if t.n == 0 {
             continue;
         }
         let li = t.li;
-        let Some(ks) = &prof[t.idx] else {
+        if !got[t.idx] {
             c.legs[li].broken = Some(true);
             c.legs[li].level = 0.0;
             route_penalty(c, li, t.why);
             continue;
-        };
+        }
+        let ks = &prof[t.k0..t.k0 + t.n];
         let top = ks.iter().copied().max().unwrap_or(0);
         let level = top as f64 / 2.0;
         let mut cells = Vec::with_capacity(t.n + 2);
-        cells.extend(t.r.pre);
-        for (q, &k) in t.r.cells.iter().zip(ks) {
-            cells.push([q[0], q[1], k as f64 / 2.0]);
-        }
-        cells.extend(t.r.post);
+        cells.extend(t.r.ends.pre);
+        cells.extend(
+            sc.cells_of(&t.r)
+                .iter()
+                .zip(ks)
+                .map(|(q, &k)| [q[0], q[1], k as f64 / 2.0]),
+        );
+        cells.extend(t.r.ends.post);
         let l = &mut c.legs[li];
         l.level = level;
         l.cells = cells;
@@ -2405,6 +2650,21 @@ pub fn ramp_legs(c: &mut RouteCtx, sc: &mut Scratch, ask: Option<&mut dyn FnMut(
         }
     }
     false
+}
+
+/// 边缘的口往布局外延伸几格（同 shared.rs 的 RAY_OUT）
+const RAY_OUT: f64 = 64.0;
+
+/// portRays（shared.rs 的 port_rays）里一个口的那一行：往哪边、走到哪为止（往左含、往右不含）；接站的、接缝的口没有
+fn port_ray(p: &Port, width: f64) -> Option<(f64, f64)> {
+    if p.station.is_some() || p.seam == Some(true) {
+        return None;
+    }
+    Some(if p.x <= (width - 1.0) / 2.0 {
+        (-1.0, -RAY_OUT)
+    } else {
+        (1.0, width + RAY_OUT)
+    })
 }
 
 // ---------------------------------------------------------------- estimateLegs
@@ -2585,5 +2845,28 @@ pub fn estimate_legs(c: &mut RouteCtx) {
     // 罚分照 JS 的先后（每段排完当场记；这里排的时候借着 c.segments，排完按同样的先后补上）
     for (li, over, l) in penalties {
         level_penalty(c, li, c.p().level * over, l as f64);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 最高层不同的图在同一个线程里轮着来（每格一个字、两个字来回换）：表不能越换越大，换了以后要清零、换新戳
+    #[test]
+    fn occ_does_not_grow_when_words_change() {
+        let mut s = Scratch::default();
+        s.occ_next(1000, 2);
+        let n = s.occ.len();
+        for i in 0..200 {
+            let mw = 1 + i % 2;
+            let st = s.occ_next(1000, mw);
+            assert_eq!((s.occ.len(), s.occ_mw), (n, mw));
+            assert!(st > 0 && s.occ.iter().all(|&x| x == 0));
+            s.occ[i] = u64::from(st) << 32 | 1;
+        }
+        assert_eq!(s.occ_next(1000, 2), s.occ_st);
+        s.occ_next(2000, 2);
+        assert_eq!(s.occ.len(), 4000);
     }
 }

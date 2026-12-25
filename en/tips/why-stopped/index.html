@@ -1,10 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dyson Sphere Program not working: grey blueprint, idle factory</title>
-<link rel="icon" href="../../../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="Why a blueprint is grey, a factory stopped, a lab is idle, Drones and Vessels do not deliver, or Ejectors do not fire.">
 <link rel="canonical" href="https://dspbp.com/en/tips/why-stopped/">
@@ -26,536 +25,98 @@
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:locale:alternate" content="zh_TW">
 <meta name="twitter:card" content="summary_large_image">
-<style>
-:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
-  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
-  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
-  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
-html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
-html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
-a { color: inherit; text-decoration: none; }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
-.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
-.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
-.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
-.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
-.top .links::-webkit-scrollbar { display: none; }
-.top .links a { position: relative; display: flex; align-items: center; }
-.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
-.top .links a[aria-current="page"] { cursor: default; }
-.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-.tab-ink { view-transition-name: tool-ink; }
-html.vt-nav .top .links a::after { content: none; }
-::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
-html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
-.band .top .links a.is-going { color: var(--ink); }
-.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
-@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
-.links { display: flex; gap: 24px; font-size: 14px; }
-.lang { position: relative; flex: none; font-size: 14px; }
-.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
-.lang summary::-webkit-details-marker { display: none; }
-.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
-.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
-.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
-.lang-menu a:hover { background: var(--bg); }
-.links a { white-space: nowrap; transition: color 0.15s; }
-.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
-.head { padding-top: 32px; padding-bottom: 32px; }
-h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
-.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
-.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
-.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
-.chips a:hover { border-color: var(--ink-2); }
-.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
-.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
-.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
-.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.toc-g + .toc-g { margin-top: 24px; }
-.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
-.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
-.toc li + li { margin-top: 2px; }
-.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
-.toc li a:hover { color: var(--text); }
-.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
-main { padding: 40px 0 64px; min-width: 0; }
-section { scroll-margin-top: 24px; }
-section + section { margin-top: 48px; }
-section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
-article { padding: 24px 0; border-bottom: 1px solid var(--line); }
-article:last-child { border-bottom: 0; padding-bottom: 0; }
-.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
-h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
-p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
-article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
-article figcaption { margin: 0; }
-.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
-.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
-.tfig text { font: 13px var(--ui); fill: var(--text-2); }
-.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
-.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
-.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
-.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
-.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
-.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
-.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
-article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
-article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
-article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
-article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
-article thead th + th, article td.n + td.n { padding-left: 24px; }
-article tbody tr:first-child > * { padding-top: 8px; }
-article tbody tr.g > * { padding-top: 12px; }
-article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
-article tbody tr.gh:first-child > th { padding-top: 6px; }
-article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
-article tbody th { color: var(--text); font-weight: 500; }
-article tbody th > span, article td > span { position: relative; background: var(--bg); }
-article tbody th > span { padding-right: 8px; }
-article td > span { padding: 0 8px; }
-article td:last-child > span { padding-right: 0; }
-article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article thead th.n { font-family: var(--ui); }
-article .cmp th, article .cmp td { background: none; }
-article .cmp tbody th > span { padding-right: 16px; }
-article .cmp td.n + td.n { padding-left: 32px; }
-article .bv { display: flex; align-items: center; gap: 12px; }
-article .bv > span:last-child { flex: none; }
-article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
-article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
-article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
-  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
-article tbody th { white-space: normal; }
-article .bars { --bar: 240px; }
-article .bars th, article .bars td { background: none; }
-article .bars tbody th > span { padding-right: 16px; }
-article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
-article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
-article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
-article figcaption + p.gh { margin-top: 8px; }
-article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
-article p.gh + ul.kvl { margin-top: 2px; }
-.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
-.kvl .nm { color: var(--text); font-weight: 500; }
-.kvl .vs { display: flex; gap: 20px; }
-.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
-.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
-.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
-.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
-.kvl.tx .vs, .kvl.tx .kv { display: contents; }
-.kvl.tx small { margin: 0 0 0 24px; }
-.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
-.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
-@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
-article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
-.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
-.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
-.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
-.ask > p { margin: 0 0 16px; }
-.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
-.ask summary::-webkit-details-marker { display: none; }
-.ask summary:hover { border-color: var(--text-3); }
-.ask details[open] summary { display: none; }
-.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
-.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
-.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
-.ask button:hover { background: var(--accent-ink); }
-.ask button:disabled { opacity: 0.6; cursor: default; }
-.ask-status { font-size: 14px; color: var(--text); }
-.ask-status.err { color: #c43c2c; }
-.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
-.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-footer { padding-bottom: 40px; }
-footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
-footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
-@media (max-width: 899px) {
-  .shell { padding: 0 16px; }
-  .body { display: block; }
-  .toc { display: none; }
-  .head { padding-top: 24px; }
-  h1 { font-size: 24px; line-height: 32px; }
-  .chips { margin-top: 24px; }
-  main { padding-top: 24px; }
-  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
-}
-@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
-
-footer .links { flex-wrap: wrap; }
-.lead a { display: inline-block; }
-@media (max-width: 599px) {
-  .chips { margin-top: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
-  .chips a { flex: none; }
-  .head.shell { padding-bottom: 20px; }
-}
-.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
-.chips a[aria-current] small { color: inherit; opacity: 0.7; }
-.toc { --up: 0px; --down: 0px; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
-.toc.up { --up: 48px; }
-.toc.down { --down: 48px; }
-.toc h2 { align-items: center; margin-bottom: 12px; font-size: 15px; }
-.toc h2 img { flex: none; }
-.toc ul { box-shadow: none; }
-.toc li + li { margin-top: 0; }
-.toc li.toc-h { margin: 16px 0 2px; font-size: 12px; line-height: 20px; font-weight: 400; color: var(--text-3); }
-.toc li.toc-h:first-child { margin-top: 0; }
-.toc li a { padding: 3px 0 3px 14px; border-left: 0; box-shadow: inset 1px 0 var(--line-2); text-spacing-trim: trim-start; transition: color 0.15s; }
-.toc li a[aria-current] { color: var(--accent-ink); box-shadow: inset 2px 0 var(--accent); }
-section > h2.subhead { margin-top: 32px; }
-.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
-.pager a.prev { grid-column: 1; }
-.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
-.pager a.top::before { content: "↑"; }
-.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
-.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
-.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
-.pager .prev small::before { content: "← "; }
-.pager .next small::after { content: " →"; }
-@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
-main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
-.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
-.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
-.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
-.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
-.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
-.cat h2 img { flex: none; }
-.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
-.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
-.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
-.cat .all::after { content: " →"; }
-.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
-@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
-@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
-
-#tip-find:not([open]) { display: none; }
-#tip-open, #tip-find {
-  color: var(--text); background: var(--surface);
-  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
-  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid var(--line-2); padding: 0;
-}
-#tip-open {
-  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
-  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
-  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
-}
-#tip-open svg { display: block; margin: auto; }
-#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-html:has(#tip-find[open]) { overflow: hidden; }
-#tip-open:has(+ dialog[open]) { visibility: hidden; }
-#tip-find {
-  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
-  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
-  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
-  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
-}
-#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
-.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
-.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
-#tip-search {
-  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
-  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
-}
-#tip-search::placeholder { color: var(--text-2); opacity: 1; }
-#tip-search::-webkit-search-cancel-button { display: none; }
-#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
-#tip-clear svg { vertical-align: middle; }
-#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
-#tip-close span:last-child { display: none; }
-#tip-list {
-  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
-}
-#tip-list a {
-  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
-  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
-}
-#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
-#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
-#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
-#tip-list a[aria-selected="true"] mark { color: inherit; }
-#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
-@media (pointer: coarse) {
-  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
-  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
-}
-.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
-#tip-count:not(:empty) { padding: 9px 20px 11px; }
-#tip-count + span { padding-right: 20px; }
-#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
-#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
-#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
-@media (hover: hover) {
-  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
-  #tip-find button:hover { color: var(--text); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #tip-open { transition: transform .18s ease, background-color .18s ease; }
-  #tip-find[open] { animation: tip-show .16s ease-out; }
-  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
-}
-@media (max-width: 639px), (max-height: 500px) {
-  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
-  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
-  .tip-input { height: 56px; padding: 0 10px 0 15px; }
-  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
-  #tip-search { font-size: 18px; }
-  #tip-close span:first-child, #tip-count + span { display: none; }
-  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
-  #tip-list {
-    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
-    mask-image: linear-gradient(black calc(100% - 12px), transparent);
-  }
-  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
-  #tip-list img { grid-row: span 2; }
-  #tip-list a span:last-child { font-size: 12px; }
-  #tip-count:not(:empty) { padding: 7px 16px 9px; }
-  #tip-list a span:nth-child(2) { text-wrap: pretty; }
-}
-</style>
-<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
-  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
-  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
-<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
-<link rel="expect" href="#tool-nav" blocking="render">
-<script>(function () {
-  var root = document.documentElement, ink = null;
-  var clean = function () {
-    root.classList.remove('vt-nav');
-    if (ink) ink.remove();
-    ink = null;
-    var going = document.querySelectorAll('.tool-tab.is-going');
-    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
-  };
-  var swap = function (e) {
-    var vt = e.viewTransition;
-    if (!vt) return;
-    vt.ready.catch(function () {});
-    clean();
-    var cur = document.querySelector('#tool-nav [aria-current]');
-    if (!cur) return;
-    root.classList.add('vt-nav');
-    ink = document.createElement('i');
-    ink.className = 'tab-ink';
-    ink.setAttribute('aria-hidden', 'true');
-    cur.appendChild(ink);
-    vt.finished.then(clean, clean);
-  };
-  addEventListener('pageswap', swap);
-  addEventListener('pagereveal', swap);
-  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
-    a.classList.add('is-going');
-    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
-  });
-})();</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Why did my factory stop?","acceptedAnswer":{"@type":"Answer","text":"“Lack of material”: one of the inputs is not enough for one cycle. “Product overflow”: nobody takes the finished items away. A Smelter stops at 100 stored, an Assembler at 10 cycles of output, and a Chemical Plant, Oil Refinery or Particle Collider at 20 cycles. For a recipe with several products, any one product that is full stops the whole machine. For example, if nobody takes the Hydrogen from Plasma Refining, the refinery stops. “Insufficient power” slows it in proportion, and below 10% power it stops completely."}},{"@type":"Question","name":"Why is my lab idle?","acceptedAnswer":{"@type":"Answer","text":"The Matrix Lab must be set to research mode. All labs work on the first item in the queue together; you cannot pick one each. “Waiting for technology” means the queue is empty, paused, or the first tech still needs another tech researched. “Lack of matrix” means the tech needs a matrix that is missing. A lab holds at most 10 of each matrix. Below 10% power it stops."}},{"@type":"Question","name":"Why is my blueprint greyed out?","acceptedAnswer":{"@type":"Answer","text":"The blueprint button in the build bar is grey: you have not researched Mass Construction yet. The blueprint has more buildings or foundations than Mass Construction allows, so the whole paste turns red. Upgrading Mass Construction raises the limit, and the last two levels remove it. Blueprints do not work on gas giants. One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner covers no veins or more than one ore type; an Orbital Collector is not on the equator. The game does not check whether the buildings in a blueprint are unlocked. Missing buildings appear as ghosts."}},{"@type":"Question","name":"Why won’t my Logistics Drones deliver?","acceptedAnswer":{"@type":"Answer","text":"Both stations must be on the same planet. For the same item, one is set to “Local Provider” and the other to “Local Receiver”. “Depot” does not pair. The sending station needs a free drone and power: 0.8 MJ per trip, plus 40 kJ per meter. The provider’s stock must be above (drone capacity − 1) times “Min. Load of Drones”, which is 10% by default. The receiver must still have room in that slot. The distance must be within “Drone transport range”, which is the whole planet by default."}},{"@type":"Question","name":"Why won’t my Logistics Vessels leave?","acceptedAnswer":{"@type":"Answer","text":"Both must be Interstellar Logistics Stations on different planets. For the same item, one is set to “Remote Provider” and the other to “Remote Receiver”. The supplying station needs enough available stock to meet the minimum load. The default is 100%, usually a full vessel. If the slot has a lower storage limit, reaching that limit is enough. The station needs a free vessel and enough power, and the distance must be within “Vessel transport range”. With the default settings, trips of 12 AU or more require vessel warp to be unlocked and at least 2 Space Warpers at the dispatching station. With Self-check Pairing or Designated Pairing, tasks with no pairing set get no vessels."}},{"@type":"Question","name":"Why are my Construction Drones slow?","acceptedAnswer":{"@type":"Answer","text":"How many fly at once depends on the Communication Control tech. How fast they fly depends on the Drone Engine tech. Flying drones use energy from the Mecha Core. If it runs low they slow down, and if it runs out they stop. No new drones are sent while the mecha is flying faster than 20 m/s. If you leave the planet, drones that have not finished are recalled."}},{"@type":"Question","name":"Why won’t my ejectors and silos fire?","acceptedAnswer":{"@type":"Answer","text":"EM-Rail Ejector: no orbit chosen, no Solar Sails, not enough power, the star is not 5° to 60° above the horizon, or another planet blocks the path. Vertical Launching Silo: when the Dyson sphere has no node or frame that still needs structure, it shows “Idle, No demand”. It also holds fire when only shell surface is left, since shells need Solar Sails."}},{"@type":"Question","name":"How much input does a factory stock up?","acceptedAnswer":{"@type":"Answer","text":"It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2. Examples: for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10. With Proliferator on speedup it uses the faster speed and stocks a bit more; on extra products it does not change. A Sorter drops its whole stack in at once, so the real amount can be a bit more. A Matrix Lab doing research stocks 10 of each matrix. A lab making matrices mostly stocks 6 of each input."}}]}</script>
 <link rel="alternate" type="text/markdown" href="index.md">
-<style>#dsphc-new{white-space:nowrap}#dsphc-new .x,#dsphc-new i{display:none}html #dsphc-new .n{display:inline}#dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E");flex:none;width:16px;height:16px;background:currentColor;-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}html[data-xmas] #dsphc-new .n{display:none}html[data-xmas] #dsphc-new .x{display:inline}html[data-xmas] #dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13M12 8c-.8-3-2.400-5-4.500-5A2.500 2.500 0 0 0 7.500 8ZM12 8c.8-3 2.400-5 4.500-5a2.500 2.500 0 0 1 0 5Z'/%3E%3C/svg%3E");display:block}html.nav-icons #dsphc-new:not(.t) .n,html.nav-icons #dsphc-new:not(.t) .x{display:none!important}html.nav-icons #dsphc-new:not(.t) i{display:block}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}html.dsphc-fold #dsphc-new:not(.t) .n,html.dsphc-fold #dsphc-new:not(.t) .x{display:none!important}html.dsphc-fold #dsphc-new:not(.t) i{display:block}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){html #dsphc-new:not(.t) .n,html #dsphc-new:not(.t) .x{display:none!important}html #dsphc-new:not(.t) i{display:block}}.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}</style><script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"en","mainEntity":[{"@type":"Question","name":"Why did my factory stop?","acceptedAnswer":{"@type":"Answer","text":"“Lack of material”: one of the inputs is not enough for one cycle. “Product overflow”: nobody takes the finished items away. A Smelter stops at 100 stored, an Assembler at 10 cycles of output, and a Chemical Plant, Oil Refinery or Particle Collider at 20 cycles. For a recipe with several products, any one product that is full stops the whole machine. For example, if nobody takes the Hydrogen from Plasma Refining, the refinery stops. “Insufficient power” slows it in proportion, and below 10% power it stops completely."}},{"@type":"Question","name":"Why did my Mining Machine or Water Pump stop?","acceptedAnswer":{"@type":"Answer","text":"Click it and check the status on the panel: Product overflow: Items cannot get out: no belt on the output, or the belt is full and not moving. The machine stops once it holds 50.; No vein: The ore in range is mined out. Dismantle it and place it somewhere else.; Suspended: Power supply is below 10%. Connect it to the grid, or add more power.. Items leave through a belt connected straight to the output. Sorters cannot connect to a Mining Machine, Water Pump or Oil Extractor. If you need the items right away, click the building and then the product icon on the panel to take them. The Advanced Mining Machine works differently. It stores items in a slot, like a logistics station, and stops when the slot is full. Take the items away with a belt, or have another logistics station send drones to fetch them."}},{"@type":"Question","name":"What do the three power icons over buildings mean?","acceptedAnswer":{"@type":"Answer","text":"There are three kinds of power icons: Power Grid disconnected: What it means The building is outside every power coverage area, What to do Add a Tesla Tower; No power supply within Power Grid: What it means This grid’s sufficiency is below 10% and the building stops, What to do Add power plants or fuel; Severe power shortage: What it means Sufficiency is between 10% and 50%, What to do Add power plants. Once sufficiency is above 50%, the icon goes away even if power is still short. The building is still slower than at full power."}},{"@type":"Question","name":"What are the warning icons at the top?","acceptedAnswer":{"@type":"Answer","text":"The row of icons with numbers at the top of the screen is the alert bar. The number is how many places have that problem. Places and beacons you track are shown here too. Hover over an icon and a list sorted by type appears below, with lines pointing to each spot. Left-click the icon to keep the list open. Mining Machines, Assemblers, Matrix Labs, fuel-burning power plants, turrets and the like do not report by default. To watch one, click it and switch “Alarm Off” on its panel to “Alarm On”. After that, problems such as no power, missing materials or no recipe show up at the top. You have to turn this on for each building. With the alarm on, a Mining Machine only reports power shortage and ore running low. It does not report that its output is blocked. A depleted ore node shows its own popup, with no alarm needed. Two things alert you without turning anything on: damaged buildings, and building ghosts (placed but not built yet) that lack materials. The icons above buildings are a different thing. They show even without the alarm on. If they clutter the screen, turn them off by type under “Building warning icon” on the “Gameplay” tab in the settings. Or turn off “Building Alarm” entirely in Detail Display."}},{"@type":"Question","name":"Why is my lab idle?","acceptedAnswer":{"@type":"Answer","text":"The Matrix Lab must be set to Research Mode. All labs work on the first item in the queue together; you cannot pick one each. “Waiting for technology” means the queue is empty or paused, the first tech still needs another tech researched, or the first tech is one the mecha must research itself, such as Drive Engine level 1 or the Dark Fog techs. “Lack of matrix” means the tech needs a matrix that is missing. Sorters stop at about 10 of each matrix per lab; by hand you can put in up to 100. Below 10% power it stops."}},{"@type":"Question","name":"How much input does a factory stock up?","acceptedAnswer":{"@type":"Answer","text":"It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2. Examples: for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10. With Proliferator on speedup it uses the faster speed and stocks a bit more; on extra products it does not change. A Sorter drops its whole stack in at once, so the real amount can be a bit more. A Matrix Lab doing research stocks 10 of each matrix. A lab making matrices mostly stocks 6 of each input."}},{"@type":"Question","name":"Why is my Fractionator making nothing?","acceptedAnswer":{"@type":"Answer","text":"Hydrogen must be able to go into a Fractionator and also come out. It goes in one port, and whatever did not turn into Deuterium leaves by another. Deuterium comes out of its own third port. The whole Fractionator stops if any of these happens: no Hydrogen comes in; the Hydrogen output has no belt or the belt is jammed; nobody takes the Deuterium away; power is below 10%. If you chain them in a row, send the Hydrogen at the end back to the front or somewhere else. Otherwise it backs up and they all stop, from the last one to the first. If everything flows and it is just slow, that is normal. Without proliferator, it takes 100 Hydrogen on average to get 1 Deuterium. For the math, see how much Deuterium one Fractionator makes."}},{"@type":"Question","name":"Why won’t my Logistics Drones deliver?","acceptedAnswer":{"@type":"Answer","text":"Both stations must be on the same planet. For the same item, one is set to “Local Provider” and the other to “Local Receiver”. “Depot” does not pair. The sending station needs a free drone and power: 0.8 MJ per trip, plus 40 kJ per meter. The provider’s stock must be above (drone capacity − 1) times “Min. Load of Drones”, which is 10% by default. The receiver must still have room in that slot. The distance must be within “Drone transport range”, which is the whole planet by default."}},{"@type":"Question","name":"Why won’t my Logistics Vessels leave?","acceptedAnswer":{"@type":"Answer","text":"Both must be Interstellar Logistics Stations on different planets (the supplier can also be an Orbital Collector). For the same item, one is set to “Remote Provider” and the other to “Remote Receiver”. The supplying station needs enough available stock to meet the minimum load. The default is 100%, usually a full vessel. If the slot has a lower storage limit, reaching that limit is enough. The station needs a free vessel and enough power, and the distance must be within “Vessel transport range”. With the default settings, trips of 12 AU or more require vessel warp to be unlocked and at least 2 Space Warpers at the dispatching station. With Self-check Pairing or Designated Pairing, tasks with no pairing set get no vessels."}},{"@type":"Question","name":"Why is my Logistics Distributor idle?","acceptedAnswer":{"@type":"Answer","text":"Click the Distributor first. The panel tells you what is missing: Operation failed: No recipient specified: What to do Choose to deliver to the mecha or to other Distributors; Operation failed: No item filter specified: What to do Pick an item in the panel; Active distribution failed: No Logistics Bot: What to do Put in Logistics Bots, up to 10; Active distribution failed: Power Grid disconnected: What to do Give it power; Abnormal: Excess items: What to do The Depot has no room. Free up space, or click to take the items out. If there is no message and it still does nothing, check the other end. Delivering to the mecha: the mecha must be within Distribution Range, which is only about one ninth of the planet at the start. The “Logistics” list next to your Inventory must be switched on and include the item. It delivers only when you have less than the lower limit, and takes only when you have more than the upper limit. It does not deliver while you are sailing in space. For setup, see how to restock your mecha automatically. Delivering to another Distributor: set one to “Provide to other distributors” and the other to “Request from other distributors”. Both need the same item and must be within Distribution Range. The supplying Depot needs the item, and the receiving Depot needs free space. For setup, see how to move items from one Depot to another."}},{"@type":"Question","name":"Why does a mixed belt stop at my station?","acceptedAnswer":{"@type":"Answer","text":"A Logistics Station only accepts items that have a slot set and whose slot is not full yet. If the item at the front of the belt does not qualify, it stops at the input. Nothing behind it can pass, whatever it is. So once one item is full, the others are cut off too. Fix: give every item on the belt its own slot, and make sure each one has somewhere to go. Put items that tend to pile up on their own belt, or split them off before the station with the Splitter filter. An Interstellar Logistics Station also takes Space Warpers, as long as the Warper slot is not full."}},{"@type":"Question","name":"Why is my Energy Exchanger idle?","acceptedAnswer":{"@type":"Answer","text":"A new Exchanger is on standby. Choose “Charge” or “Discharge” in the panel and wait a few seconds for it to start. If it still does nothing, check by mode: Charge: Why it is not working The grid has no spare power; Charge: Why it is not working No empty Accumulators are coming in; Charge: Why it is not working Nobody takes the full ones away and 20 have piled up; Discharge: Why it is not working No Accumulator (full) is coming in; Discharge: Why it is not working Nobody takes the empty ones away and 20 have piled up; Discharge: Why it is not working Nothing on the grid is using power. Charging only uses surplus power, and Accumulators on the same grid get it first. A belt pointing into the Exchanger feeds it, and a belt pointing out takes items away. To keep it running you need both: one belt to bring them in and one to carry the swapped ones off."}},{"@type":"Question","name":"Why is my blueprint greyed out?","acceptedAnswer":{"@type":"Answer","text":"The blueprint button in the build bar is grey: you have not researched Mass Construction yet. The blueprint has more buildings or foundations than Mass Construction allows, so the whole paste turns red. Upgrading Mass Construction raises the limit: level 5 removes the building limit, and level 6 removes the foundation limit too. Blueprints do not work on gas giants. One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner covers no veins or more than one ore type. The game does not check whether the buildings in a blueprint are unlocked. Missing buildings appear as ghosts."}},{"@type":"Question","name":"Why are my Construction Drones slow?","acceptedAnswer":{"@type":"Answer","text":"How many fly at once depends on the Communication Control tech. How fast they fly depends on the Drone Engine tech. Flying drones use energy from the Mecha Core. If it runs low they slow down, and if it runs out they stop. No new drones are sent while the mecha is flying faster than 20 m/s. If you leave the planet, drones that are repairing or flying back are recalled at once, but those already sent to build still fly there and finish."}},{"@type":"Question","name":"Why won’t my ejectors and silos fire?","acceptedAnswer":{"@type":"Answer","text":"EM-Rail Ejector: no orbit chosen, no Solar Sails, not enough power, the “Target pitch angle” in its panel is not between 5° and 60° (it shows “Pitch Limit”), or another planet blocks the path. Vertical Launching Silo: when the Dyson sphere has no node or frame that still needs structure, it shows “Idle, No demand”. It also holds fire when only shell surface is left, since shells need Solar Sails."}},{"@type":"Question","name":"My turret has ammo. Why won’t it fire?","acceptedAnswer":{"@type":"Answer","text":"First check whether it can hit the enemy at all: What it targets: When it cannot hit The Plasma Turret only hits the Upper Air and space. The Gauss Turret, Laser Turret, Implosion Cannon and SR Plasma Turret only hit the ground and Low Air; Relay Station: When it cannot hit While it flies high, only the Missile Turret and Plasma Turret can hit it. This is off by default, so turn on “Upper Air”; Too close: When it cannot hit The Implosion Cannon cannot hit within 12 m, and the SR Plasma Turret within 8 m; Target switches: When it cannot hit One of “Ground”, “Low Air” or “Space” is turned off in the panel; Power: When it cannot hit Sufficiency is below 10% and the panel says “Insufficient power”. If all of these are fine and the panel says “Searching Enemies”, there is simply no enemy it can hit. For each turret’s range, see what each turret hits."}},{"@type":"Question","name":"Why won’t my planetary shield charge or cover the whole planet?","acceptedAnswer":{"@type":"Answer","text":"Find what you see and check: Shield does not rise: The grid the generator is on has no spare power. Spare power on other grids does not help; No response right after building: The generator has to charge itself first. “Support” on the panel takes a while to reach 100%; Only covers one patch: One generator covers only one area. Spread more of them out, at least 36 m apart, up to 80 per planet; Slows down near full: Normal. Past two thirds it charges slower and slower; Just got broken through: It waits 6 seconds before it starts recovering. The shield recharges only from spare power on the grid. If your grid makes enough power but has none left over, the shield will not rise at all. Build more power generators. Click “Fill Ratio” on the panel to switch to “Defense Coverage”. It shows how much of the planet’s surface is covered."}}]}</script>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script>(function(){var i="en",n={"zh":"/tips/why-stopped/","zh-hant":"/zh-hant/tips/why-stopped/","en":"/en/tips/why-stopped/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=n,window.dsphcLang=i;for(var p=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],v=!1,r=null,c=0;c<p.length;c++){var w=String(p[c]).toLowerCase(),o=w.split("-")[0];o==="zh"&&(v=!0,/^zh-(hant|tw|hk|mo)\b/.test(w)&&(o="zh-hant")),!r&&l[o]&&(r=o)}var a=null;try{a=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var m=!!(a&&l.hasOwnProperty(a)),g=document.documentElement;if(m&&a!==i&&n[a]){var u=new URL(n[a],location.href),L=new URLSearchParams(location.search),d=null;try{d=localStorage.getItem("dsphc-lang")}catch(t){}(!d||d===a)&&L.delete("lang"),u.search=L.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(b){}if(!(!n[t]||t===i)){var e=new URL(n[t],location.href),f=new URLSearchParams(location.search);f.delete("lang"),e.search=f.toString(),e.hash=location.hash,location.href=e.href}},i!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=r&&r!=="zh"?r:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!m&&i==="zh"&&(!v||r==="zh-hant")&&s&&n[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(f){}t.remove()},document.body.appendChild(t)})})();</script>
+<link rel="expect" href="#nx-tabs" blocking="render">
+<script>(function(){var i=document.documentElement,n=null,a=function(){i.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},r=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(i.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",r),addEventListener("pagereveal",r),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
+<link rel="stylesheet" href="/a/ui-R7TJMQRV.css">
+<link rel="stylesheet" href="/a/tips-page-IJ6OQSP4.css">
+<link rel="icon" href="/favicon.ico">
 </head>
-<body>
-<div class="band">
-<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>DSP Toolkit</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">Production Calculator</a><a class="tool-tab" href="../../">Blueprint Generator</a><a class="tool-tab" href="../../viewer/">Blueprint Viewer</a><a class="tool-tab" href="../../seed/">Seed Finder</a><a class="tool-tab" aria-current="true" href="../../tips/">Game doc</a><a class="tool-tab" href="../../recipes/">Recipe speeds</a></nav><details class="lang"><summary aria-label="Language">English</summary><div class="lang-menu"><a href="../../../tips/why-stopped/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/why-stopped/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></div></details><a class="t" id="dsphc-new" href="/new/" data-i18n="off" data-tip="Open the new Christmas version"><i aria-hidden="true"></i><span class="n">New version</span><span class="x">Christmas</span></a><script>(function(){var e=document.getElementById("dsphc-new");if(location.protocol==="file:"){e.parentNode.removeChild(e);return}function i(){var t=location.pathname;t.slice(-10)==="index.html"&&(t=t.slice(0,-10)),e.href="/new"+t+location.search+location.hash}i(),document.documentElement.hasAttribute("data-xmas")?(e.setAttribute("role","switch"),e.setAttribute("aria-checked","false"),e.title=e.dataset.tip,e.setAttribute("aria-label",e.querySelector(".x").textContent)):(e.title=e.querySelector(".n").textContent,e.setAttribute("aria-label",e.title)),e.addEventListener("pointerdown",i),e.addEventListener("keydown",function(t){t.key===" "&&(t.preventDefault(),e.click())}),e.addEventListener("click",function(){i();try{window.dsphcGoals&&sessionStorage.setItem("dsphc-back",JSON.stringify(window.dsphcGoals()));var t=document.querySelector("textarea#paste");t&&t.value.trim()&&sessionStorage.setItem("dsphc-view-bp",t.value.trim())}catch(a){}})})();</script>
+<body class="nx tp nx-ph" data-tp="group">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/en/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>DSP Toolkit</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">English</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" id="nx-tabs" aria-label="Tools"><a class="nx-tab bl" href="/en/calc/">Production Calculator</a><a class="nx-tab bl" href="/en/">Blueprint Generator</a><a class="nx-tab bl" href="/en/viewer/">Blueprint Viewer</a><a class="nx-tab bl" href="/en/seed/">Seed Finder</a><a class="nx-tab on bl" href="/en/tips/" aria-current="page">Game doc</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/old/en/tips/" data-act="old"><span class="nx-old-t bl">Old version</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">Christmas</span></span></a><button type="button" data-act="theme"><span class="bl">Dark mode</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Source code</span></a><button type="button" data-act="share"><span class="bl">Share</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">More</span></button></div>
 </div></header>
-<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
-<div class="head shell">
-<h1>Dyson Sphere Program not working: grey blueprint, idle factory</h1>
-<p class="lead">Why a blueprint is grey, a factory stopped, a lab is idle, Drones and Vessels do not deliver, or Ejectors do not fire.</p>
-<nav class="chips" aria-label="Topics"><a href="../">All questions<small>235</small></a><a href="../new-game/">New game<small>16</small></a><a href="../basics/">Beginner questions<small>19</small></a><a href="../why-stopped/" aria-current="page">Why isn’t it working?<small>8</small></a><a href="../upgrades/">Tech and upgrades<small>12</small></a><a href="../power/">Power<small>16</small></a><a href="../belts/">Belts, sorters and pilers<small>17</small></a><a href="../recipes/">Recipes and output<small>17</small></a><a href="../scale-up/">Balancing and scaling up<small>5</small></a><a href="../buildings/">Buildings, collisions and latitude<small>8</small></a><a href="../spray/">Proliferator<small>14</small></a><a href="../stations/">Logistics stations and storage<small>28</small></a><a href="../stars-planets/">Stars and planets<small>13</small></a><a href="../dark-fog/">Dark Fog and combat<small>26</small></a><a href="../dyson/">Dyson sphere<small>12</small></a><a href="../achievements/">Metadata and achievements<small>16</small></a><a href="../blueprint-code/">Using blueprints<small>8</small></a></nav>
+<div class="tp-shell" data-tp="group">
+<aside class="tp-side"><div class="tp-lead"><span class="tp-lead-k bl">Chapter 3</span><div class="tp-big num bl">03</div><div class="nx-dim tp-dim"><i class="nx-arr l"></i><i class="nx-arr r"></i><div class="nx-dim-t tp-dimt"><h1 class="bl">Why isn’t it working?</h1><span class="bl">, 17 questions</span></div></div></div><nav class="tp-toc" aria-label="Why isn’t it working?: questions in this chapter"><p class="tp-part"><span class="bl">Factories and labs</span></p><a class="tp-ti on" href="#factory-status" aria-current="true"><span class="bl">Why did my factory stop</span></a><a class="tp-ti" href="#miner-stopped"><span class="bl">Miner or pump stopped</span></a><a class="tp-ti" href="#power-signs"><span class="bl">Power icons over buildings</span></a><a class="tp-ti" href="#top-warnings"><span class="bl">Warning icons at the top</span></a><a class="tp-ti" href="#lab-idle"><span class="bl">Why is my lab idle</span></a><a class="tp-ti" href="#input-buffer"><span class="bl">How much input a factory holds</span></a><a class="tp-ti" href="#fractionator-stopped"><span class="bl">Fractionator makes no Deuterium</span></a><p class="tp-part"><span class="bl">Stations and Energy Exchangers</span></p><a class="tp-ti" href="#drone-delivery"><span class="bl">Why won’t my drones deliver</span></a><a class="tp-ti" href="#ship-not-leaving"><span class="bl">Why won’t my Logistics Vessels leave</span></a><a class="tp-ti" href="#dispenser-idle"><span class="bl">Distributor not working</span></a><a class="tp-ti" href="#station-mixed-belt"><span class="bl">Mixed belt into a station</span></a><a class="tp-ti" href="#exchanger-idle"><span class="bl">Why is my Energy Exchanger idle</span></a><p class="tp-part"><span class="bl">Blueprints, launchers, turrets</span></p><a class="tp-ti" href="#bp-grey"><span class="bl">Why is my blueprint greyed out</span></a><a class="tp-ti" href="#construction-drones"><span class="bl">Why are my Construction Drones slow</span></a><a class="tp-ti" href="#launch-not-firing"><span class="bl">Why won’t my ejectors and silos fire</span></a><a class="tp-ti" href="#turret-not-firing"><span class="bl">Turret not firing</span></a><a class="tp-ti" href="#shield-weak"><span class="bl">Planetary shield problems</span></a></nav><nav class="tp-near" aria-label="Previous and next chapter"><a class="tp-near-a" rel="prev" href="/en/tips/basics/"><span class="num bl">02</span><span class="bl">Beginner questions</span></a><a class="tp-near-a" rel="next" href="/en/tips/upgrades/"><span class="num bl">04</span><span class="bl">Tech and upgrades</span></a></nav></aside>
+<main class="tp-main"><nav class="tp-row" aria-label="Game doc"><a class="tp-cell" href="/en/tips/"><span class="tp-cell-k bl">Back to contents</span><span class="tp-cell-t bl">Game doc</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M16 6H0M6 0L0 6L6 12"/></svg></a><a class="tp-cell" href="/en/recipes/"><span class="tp-cell-k bl">Output per building per minute</span><span class="tp-cell-t bl">Recipe speeds</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M0 6H16M10 0L16 6L10 12"/></svg></a><button class="nx-hot" type="button" data-act="find"><span class="nx-hot-t bl">Search</span><span class="nx-hot-s bl">Find answers in 384 questions</span><svg class="nx-g nx-go nx-glass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M15 7.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0M13 13l7 7"/></svg></button></nav><div class="tp-body"><div class="tp-items"><article class="tp-item keyed" id="factory-status">
+<header class="tp-head"><h2 class="tp-q">Why did my factory stop?</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">100 / 10 / 20</span></p></header>
+<div class="tp-text"><p>“Lack of material”: one of the inputs is not enough for one cycle.</p><p>“Product overflow”: nobody takes the finished items away. A Smelter stops at 100 stored, an Assembler at 10 cycles of output, and a Chemical Plant, Oil Refinery or Particle Collider at 20 cycles.</p><p>For a recipe with several products, any one product that is full stops the whole machine. For example, if nobody takes the Hydrogen from Plasma Refining, the refinery stops.</p><p>“Insufficient power” slows it in proportion, and below 10% power it stops completely.</p></div>
+</article><article class="tp-item fig" id="miner-stopped">
+<header class="tp-head"><h2 class="tp-q">Why did my Mining Machine or Water Pump stop?</h2></header>
+<div class="tp-text"><p>Items leave through a belt connected straight to the output. Sorters cannot connect to a Mining Machine, Water Pump or Oil Extractor. If you need the items right away, click the building and then the product icon on the panel to take them.</p><p>The Advanced Mining Machine works differently. It stores items in a slot, like a logistics station, and stops when the slot is full. Take the items away with a belt, or have another logistics station send drones to fetch them.</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">Click it and check the status on the panel:</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>Product overflow</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>Items cannot get out: no belt on the output, or the belt is full and not moving. The machine stops once it holds 50.</span></span></span></li><li><span class="tp-ln"><span>No vein</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>The ore in range is mined out. Dismantle it and place it somewhere else.</span></span></span></li><li><span class="tp-ln"><span>Suspended</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>Power supply is below 10%. Connect it to the grid, or add more power.</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="power-signs">
+<header class="tp-head"><h2 class="tp-q">What do the three power icons over buildings mean?</h2></header>
+<div class="tp-text"><p>Once sufficiency is above 50%, the icon goes away even if power is still short. The building is still slower than at full power.</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">There are three kinds of power icons:</span></figcaption><ul class="tp-list tx pics"><li><img class="pic" src="/img/tip-power-1.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>Power Grid disconnected</span></span><span class="tp-lv"><span class="tp-lkv"><small>What it means</small><span>The building is outside every power coverage area</span></span><span class="tp-lkv"><small>What to do</small><span>Add a Tesla Tower</span></span></span></li><li><img class="pic" src="/img/tip-power-2.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>No power supply within Power Grid</span></span><span class="tp-lv"><span class="tp-lkv"><small>What it means</small><span>This grid’s sufficiency is below 10% and the building stops</span></span><span class="tp-lkv"><small>What to do</small><span>Add power plants or fuel</span></span></span></li><li><img class="pic" src="/img/tip-power-3.webp" alt="" width="72" height="72" loading="lazy" decoding="async"><span class="tp-ln"><span>Severe power shortage</span></span><span class="tp-lv"><span class="tp-lkv"><small>What it means</small><span>Sufficiency is between 10% and 50%</span></span><span class="tp-lkv"><small>What to do</small><span>Add power plants</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="top-warnings">
+<header class="tp-head"><h2 class="tp-q">What are the warning icons at the top?</h2></header>
+<div class="tp-text"><p>The row of icons with numbers at the top of the screen is the alert bar. The number is how many places have that problem. Places and beacons you track are shown here too.</p><p>Hover over an icon and a list sorted by type appears below, with lines pointing to each spot. Left-click the icon to keep the list open.</p><p>Mining Machines, Assemblers, Matrix Labs, fuel-burning power plants, turrets and the like do not report by default. To watch one, click it and switch “Alarm Off” on its panel to “Alarm On”. After that, problems such as no power, missing materials or no recipe show up at the top. You have to turn this on for each building.</p><p>With the alarm on, a Mining Machine only reports power shortage and ore running low. It does not report that its output is blocked. A depleted ore node <a href="/en/tips/recipes/#ore-depleted">shows its own popup</a>, with no alarm needed.</p><p>Two things alert you without turning anything on: damaged buildings, and building ghosts (placed but not built yet) that lack materials.</p><p>The icons above buildings are a different thing. They show even without the alarm on. If they clutter the screen, turn them off by type under “Building warning icon” on the “Gameplay” tab in the settings. Or turn off “Building Alarm” entirely in <a href="/en/tips/stars-planets/#detail-display">Detail Display</a>.</p></div>
+</article><article class="tp-item" id="lab-idle">
+<header class="tp-head"><h2 class="tp-q">Why is my lab idle?</h2></header>
+<div class="tp-text"><p>The Matrix Lab must be set to Research Mode. All labs work on the first item in the queue together; you cannot pick one each.</p><p>“Waiting for technology” means the queue is empty or paused, the first tech still needs another tech researched, or the first tech is one the mecha must research itself, such as Drive Engine level 1 or the Dark Fog techs.</p><p>“Lack of matrix” means the tech needs a matrix that is missing. Sorters stop at about 10 of each matrix per lab; by hand you can put in up to 100.</p><p>Below 10% power it stops.</p></div>
+</article><article class="tp-item keyed" id="input-buffer">
+<header class="tp-head"><h2 class="tp-q">How much input does a factory stock up?</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">3</span><span class="tp-ku bl">s</span></p></header>
+<div class="tp-text"><p>It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2.</p><p>Examples: for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10.</p><p>With Proliferator on speedup it uses the faster speed and stocks a bit more; on extra products it does not change.</p><p>A Sorter drops its whole stack in at once, so the real amount can be a bit more.</p><p>A Matrix Lab doing research stocks 10 of each matrix. A lab making matrices mostly stocks 6 of each input.</p></div>
+</article><article class="tp-item fig" id="fractionator-stopped">
+<header class="tp-head"><h2 class="tp-q">Why is my Fractionator making nothing?</h2></header>
+<div class="tp-text"><p>Hydrogen must be able to go into a Fractionator and also come out. It goes in one port, and whatever did not turn into Deuterium leaves by another. Deuterium comes out of its own third port.</p><p>The whole Fractionator stops if any of these happens: no Hydrogen comes in; the Hydrogen output has no belt or the belt is jammed; nobody takes the Deuterium away; power is below 10%.</p><p>If you chain them in a row, send the Hydrogen at the end back to the front or somewhere else. Otherwise it backs up and they all stop, from the last one to the first.</p><p>If everything flows and it is just slow, that is normal. Without proliferator, it takes 100 Hydrogen on average to get 1 Deuterium. For the math, see <a href="/en/tips/recipes/#fractionator">how much Deuterium one Fractionator makes</a>.</p></div><div class="tp-fig"><figure class="tfig"><figcaption>The three Fractionator ports (top view)</figcaption><div role="img" aria-label="Top view of a Fractionator: Hydrogen goes in one side port and out the other. A third port on the side outputs only Deuterium."><svg viewBox="0 0 360 176" width="360" height="176"><rect class="belt" x="0" y="58" width="126" height="20"/><path class="dimln" d="M10 63l5 5l-5 5"/><path class="dimln" d="M32 63l5 5l-5 5"/><path class="dimln" d="M54 63l5 5l-5 5"/><path class="dimln" d="M76 63l5 5l-5 5"/><path class="dimln" d="M98 63l5 5l-5 5"/><rect class="belt" x="234" y="58" width="126" height="20"/><path class="dimln" d="M244 63l5 5l-5 5"/><path class="dimln" d="M266 63l5 5l-5 5"/><path class="dimln" d="M288 63l5 5l-5 5"/><path class="dimln" d="M310 63l5 5l-5 5"/><path class="dimln" d="M332 63l5 5l-5 5"/><rect class="belt" x="170" y="122" width="20" height="54"/><path class="dimln" d="M175 134l5 5l5 -5M175 156l5 5l5 -5"/><rect class="bld" x="126" y="14" width="108" height="108"/><text x="180" y="73" text-anchor="middle">Fractionator</text><text x="0" y="48">Hydrogen in</text><text x="360" y="48" text-anchor="end">Hydrogen out</text><text x="200" y="154" class="key">Deuterium out</text></svg></div></figure></div>
+</article><article class="tp-item" id="drone-delivery">
+<header class="tp-head"><h2 class="tp-q">Why won’t my Logistics Drones deliver?</h2></header>
+<div class="tp-text"><p>Both stations must be on the same planet. For the same item, one is set to “Local Provider” and the other to “Local Receiver”. “Depot” does not pair.</p><p>The sending station needs a free drone and power: 0.8 MJ per trip, plus 40 kJ per meter.</p><p>The provider’s stock must be above (drone capacity − 1) times “Min. Load of Drones”, which is 10% by default. The receiver must still have room in that slot.</p><p>The distance must be within “Drone transport range”, which is the whole planet by default.</p></div>
+</article><article class="tp-item" id="ship-not-leaving">
+<header class="tp-head"><h2 class="tp-q">Why won’t my Logistics Vessels leave?</h2></header>
+<div class="tp-text"><p>Both must be Interstellar Logistics Stations on different planets (the supplier can also be an Orbital Collector). For the same item, one is set to “Remote Provider” and the other to “Remote Receiver”.</p><p>The supplying station needs enough available stock to meet the minimum load. The default is 100%, usually a full vessel. If the slot has a lower storage limit, reaching that limit is enough.</p><p>The station needs a free vessel and enough power, and the distance must be within “Vessel transport range”.</p><p>With the default settings, trips of 12 AU or more require vessel warp to be unlocked and at least 2 Space Warpers at the dispatching station.</p><p>With Self-check Pairing or Designated Pairing, tasks with no pairing set get no vessels.</p></div>
+</article><article class="tp-item fig" id="dispenser-idle">
+<header class="tp-head"><h2 class="tp-q">Why is my Logistics Distributor idle?</h2></header>
+<div class="tp-text"><p>If there is no message and it still does nothing, check the other end.</p><p>Delivering to the mecha: the mecha must be within <a href="/en/tips/stations/#dispenser-range">Distribution Range</a>, which is only about one ninth of the planet at the start. The “Logistics” list next to your Inventory must be switched on and include the item. It delivers only when you have less than the lower limit, and takes only when you have more than the upper limit. It does not deliver while you are sailing in space. For setup, see <a href="/en/tips/stations/#distributor-mecha-refill">how to restock your mecha automatically</a>.</p><p>Delivering to another Distributor: set one to “Provide to other distributors” and the other to “Request from other distributors”. Both need the same item and must be within Distribution Range. The supplying Depot needs the item, and the receiving Depot needs free space. For setup, see <a href="/en/tips/stations/#distributor-transfer">how to move items from one Depot to another</a>.</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">Click the Distributor first. The panel tells you what is missing:</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>Operation failed: No recipient specified</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What to do</small><span>Choose to deliver to the mecha or to other Distributors</span></span></span></li><li><span class="tp-ln"><span>Operation failed: No item filter specified</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What to do</small><span>Pick an item in the panel</span></span></span></li><li><span class="tp-ln"><span>Active distribution failed: No Logistics Bot</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What to do</small><span>Put in Logistics Bots, up to 10</span></span></span></li><li><span class="tp-ln"><span>Active distribution failed: Power Grid disconnected</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What to do</small><span>Give it power</span></span></span></li><li><span class="tp-ln"><span>Abnormal: Excess items</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">What to do</small><span>The Depot has no room. Free up space, or click to take the items out</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="station-mixed-belt">
+<header class="tp-head"><h2 class="tp-q">Why does a mixed belt stop at my station?</h2></header>
+<div class="tp-text"><p>A Logistics Station only accepts items that have a slot set and whose slot is not full yet.</p><p>If the item at the front of the belt does not qualify, it stops at the input. Nothing behind it can pass, whatever it is. So once one item is full, the others are cut off too.</p><p>Fix: give every item on the belt its own slot, and make sure each one has somewhere to go. Put items that tend to pile up on their own belt, or split them off before the station with the <a href="/en/tips/belts/#splitter-filter">Splitter filter</a>.</p><p>An Interstellar Logistics Station also takes Space Warpers, as long as the Warper slot is not full.</p></div>
+</article><article class="tp-item fig" id="exchanger-idle">
+<header class="tp-head"><h2 class="tp-q">Why is my Energy Exchanger idle?</h2></header>
+<div class="tp-text"><p>A new Exchanger is on standby. Choose “Charge” or “Discharge” in the panel and wait a few seconds for it to start.</p><p>Charging only uses surplus power, and Accumulators on the same grid get it first.</p><p>A belt pointing into the Exchanger feeds it, and a belt pointing out takes items away. To keep it running you need both: one belt to bring them in and one to carry the swapped ones off.</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">If it still does nothing, check by mode:</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>Charge</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Why it is not working</small><span>The grid has no spare power</span></span></span></li><li><span class="tp-ln"><span>Charge</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Why it is not working</small><span>No empty Accumulators are coming in</span></span></span></li><li><span class="tp-ln"><span>Charge</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Why it is not working</small><span>Nobody takes the full ones away and 20 have piled up</span></span></span></li><li><span class="tp-ln"><span>Discharge</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Why it is not working</small><span>No Accumulator (full) is coming in</span></span></span></li><li><span class="tp-ln"><span>Discharge</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Why it is not working</small><span>Nobody takes the empty ones away and 20 have piled up</span></span></span></li><li><span class="tp-ln"><span>Discharge</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Why it is not working</small><span>Nothing on the grid is using power</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="bp-grey">
+<header class="tp-head"><h2 class="tp-q">Why is my blueprint greyed out?</h2></header>
+<div class="tp-text"><p>The blueprint button in the build bar is grey: you have not researched Mass Construction yet.</p><p>The blueprint has more buildings or foundations than Mass Construction allows, so the whole paste turns red. Upgrading Mass Construction raises the limit: level 5 removes the building limit, and level 6 removes the foundation limit too.</p><p>Blueprints do not work on gas giants.</p><p>One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner covers no veins or more than one ore type.</p><p>The game does not check whether the buildings in a blueprint are unlocked. <a href="/en/tips/blueprint-code/#bp-without-items">Missing buildings appear as ghosts</a>.</p></div>
+</article><article class="tp-item" id="construction-drones">
+<header class="tp-head"><h2 class="tp-q">Why are my Construction Drones slow?</h2></header>
+<div class="tp-text"><p>How many fly at once depends on the Communication Control tech. How fast they fly depends on the Drone Engine tech.</p><p>Flying drones use energy from the Mecha Core. If it runs low they slow down, and if it runs out they stop.</p><p>No new drones are sent while the mecha is flying faster than 20 m/s. If you leave the planet, drones that are repairing or flying back are recalled at once, but those already sent to build still fly there and finish.</p></div>
+</article><article class="tp-item keyed" id="launch-not-firing">
+<header class="tp-head"><h2 class="tp-q">Why won’t my ejectors and silos fire?</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">5° ~ 60°</span></p></header>
+<div class="tp-text"><p>EM-Rail Ejector: no orbit chosen, no Solar Sails, not enough power, the “Target pitch angle” in its panel is not between 5° and 60° (it shows “Pitch Limit”), or another planet blocks the path.</p><p>Vertical Launching Silo: when the Dyson sphere has no node or frame that still needs structure, it shows “Idle, No demand”. It also holds fire when only shell surface is left, since shells need Solar Sails.</p></div>
+</article><article class="tp-item fig" id="turret-not-firing">
+<header class="tp-head"><h2 class="tp-q">My turret has ammo. Why won’t it fire?</h2></header>
+<div class="tp-text"><p>If all of these are fine and the panel says “Searching Enemies”, there is simply no enemy it can hit. For each turret’s range, see <a href="/en/tips/dark-fog/#turrets">what each turret hits</a>.</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">First check whether it can hit the enemy at all:</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>What it targets</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">When it cannot hit</small><span>The Plasma Turret only hits the Upper Air and space. The Gauss Turret, Laser Turret, Implosion Cannon and SR Plasma Turret only hit the ground and Low Air</span></span></span></li><li><span class="tp-ln"><span>Relay Station</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">When it cannot hit</small><span>While it flies high, only the Missile Turret and Plasma Turret can hit it. This is off by default, so turn on “Upper Air”</span></span></span></li><li><span class="tp-ln"><span>Too close</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">When it cannot hit</small><span>The Implosion Cannon cannot hit within 12 m, and the SR Plasma Turret within 8 m</span></span></span></li><li><span class="tp-ln"><span>Target switches</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">When it cannot hit</small><span>One of “Ground”, “Low Air” or “Space” is turned off in the panel</span></span></span></li><li><span class="tp-ln"><span>Power</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">When it cannot hit</small><span>Sufficiency is below 10% and the panel says “Insufficient power”</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="shield-weak">
+<header class="tp-head"><h2 class="tp-q">Why won’t my planetary shield charge or cover the whole planet?</h2></header>
+<div class="tp-text"><p>The shield recharges only from spare power on the grid. If your grid makes enough power but has none left over, the shield will not rise at all. Build more power generators.</p><p>Click “Fill Ratio” on the panel to switch to “Defense Coverage”. It shows how much of the planet’s surface is covered.</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">Find what you see and check:</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>Shield does not rise</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>The grid the generator is on has no spare power. Spare power on other grids does not help</span></span></span></li><li><span class="tp-ln"><span>No response right after building</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>The generator has to charge itself first. “Support” on the panel takes a while to reach 100%</span></span></span></li><li><span class="tp-ln"><span>Only covers one patch</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>One generator covers only one area. Spread more of them out, at least 36 m apart, up to 80 per planet</span></span></span></li><li><span class="tp-ln"><span>Slows down near full</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>Normal. Past two thirds it charges slower and slower</span></span></span></li><li><span class="tp-ln"><span>Just got broken through</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">Cause and fix</small><span>It waits 6 seconds before it starts recovering</span></span></span></li></ul></figure></div>
+</article></div><section class="tp-ask" id="ask" aria-labelledby="ask-h"><h2 class="tp-ask-h" id="ask-h">Didn’t find your question?</h2><p>Send it to us. We’ll look into it and add it to this page.</p>
+<details><summary>Ask a question</summary><form class="tp-ask-f" data-l="{&quot;empty&quot;:&quot;Write your question first&quot;,&quot;sending&quot;:&quot;Sending…&quot;,&quot;sent&quot;:&quot;Got it, thank you!&quot;,&quot;failed&quot;:&quot;Couldn’t send it, please try again later&quot;,&quot;lang&quot;:&quot;en&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="For example: what’s the most compact way to lay out fractionators?" aria-label="Ask a question"></textarea>
+<div class="tp-ask-row"><button type="submit">Send</button><span class="tp-ask-st" role="status"></span></div><p class="tp-ask-n">Only the text you write is sent, nothing else.</p></form></details></section><footer class="tp-foot"><span>Other languages: </span><a href="/tips/why-stopped/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="/zh-hant/tips/why-stopped/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></footer></div></main>
 </div>
-</div>
-<div class="shell body">
-<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="../../../icons/monitor.png" alt="" width="20" height="20">Why isn’t it working?<small>8</small></h2>
-<ul><li><a href="#factory-status">Why did my factory stop</a></li><li><a href="#lab-idle">Why is my lab idle</a></li><li><a href="#bp-grey">Why is my blueprint greyed out</a></li><li><a href="#drone-delivery">Why won’t my drones deliver</a></li><li><a href="#ship-not-leaving">Why won’t my Logistics Vessels leave</a></li><li><a href="#construction-drones">Why are my Construction Drones slow</a></li><li><a href="#launch-not-firing">Why won’t my ejectors and silos fire</a></li><li><a href="#input-buffer">How much input a factory holds</a></li></ul>
-</nav>
-<main>
-<section id="why-stopped">
-<article><div class="q"><h3 id="factory-status">Why did my factory stop?</h3><span class="dim">100 / 10 / 20</span></div><p>“Lack of material”: one of the inputs is not enough for one cycle.</p><p>“Product overflow”: nobody takes the finished items away. A Smelter stops at 100 stored, an Assembler at 10 cycles of output, and a Chemical Plant, Oil Refinery or Particle Collider at 20 cycles.</p><p>For a recipe with several products, any one product that is full stops the whole machine. For example, if nobody takes the Hydrogen from Plasma Refining, the refinery stops.</p><p>“Insufficient power” slows it in proportion, and below 10% power it stops completely.</p></article>
-<article><div class="q"><h3 id="lab-idle">Why is my lab idle?</h3></div><p>The Matrix Lab must be set to research mode. All labs work on the first item in the queue together; you cannot pick one each.</p><p>“Waiting for technology” means the queue is empty, paused, or the first tech still needs another tech researched.</p><p>“Lack of matrix” means the tech needs a matrix that is missing. A lab holds at most 10 of each matrix.</p><p>Below 10% power it stops.</p></article>
-<article><div class="q"><h3 id="bp-grey">Why is my blueprint greyed out?</h3></div><p>The blueprint button in the build bar is grey: you have not researched Mass Construction yet.</p><p>The blueprint has more buildings or foundations than Mass Construction allows, so the whole paste turns red. Upgrading Mass Construction raises the limit, and the last two levels remove it.</p><p>Blueprints do not work on gas giants.</p><p>One building in red: it hits something else; Matrix Labs or Storage are stacked too high (upgrade Vertical Construction); a belt is too steep without Super Magnetic Field Generator; a miner covers no veins or more than one ore type; an Orbital Collector is not on the equator.</p><p>The game does not check whether the buildings in a blueprint are unlocked. <a href="../blueprint-code/#bp-without-items">Missing buildings appear as ghosts</a>.</p></article>
-<article><div class="q"><h3 id="drone-delivery">Why won’t my Logistics Drones deliver?</h3></div><p>Both stations must be on the same planet. For the same item, one is set to “Local Provider” and the other to “Local Receiver”. “Depot” does not pair.</p><p>The sending station needs a free drone and power: 0.8 MJ per trip, plus 40 kJ per meter.</p><p>The provider’s stock must be above (drone capacity − 1) times “Min. Load of Drones”, which is 10% by default. The receiver must still have room in that slot.</p><p>The distance must be within “Drone transport range”, which is the whole planet by default.</p></article>
-<article><div class="q"><h3 id="ship-not-leaving">Why won’t my Logistics Vessels leave?</h3></div><p>Both must be Interstellar Logistics Stations on different planets. For the same item, one is set to “Remote Provider” and the other to “Remote Receiver”.</p><p>The supplying station needs enough available stock to meet the minimum load. The default is 100%, usually a full vessel. If the slot has a lower storage limit, reaching that limit is enough.</p><p>The station needs a free vessel and enough power, and the distance must be within “Vessel transport range”.</p><p>With the default settings, trips of 12 AU or more require vessel warp to be unlocked and at least 2 Space Warpers at the dispatching station.</p><p>With Self-check Pairing or Designated Pairing, tasks with no pairing set get no vessels.</p></article>
-<article><div class="q"><h3 id="construction-drones">Why are my Construction Drones slow?</h3></div><p>How many fly at once depends on the Communication Control tech. How fast they fly depends on the Drone Engine tech.</p><p>Flying drones use energy from the Mecha Core. If it runs low they slow down, and if it runs out they stop.</p><p>No new drones are sent while the mecha is flying faster than 20 m/s. If you leave the planet, drones that have not finished are recalled.</p></article>
-<article><div class="q"><h3 id="launch-not-firing">Why won’t my ejectors and silos fire?</h3><span class="dim">5° ~ 60°</span></div><p>EM-Rail Ejector: no orbit chosen, no Solar Sails, not enough power, the star is not 5° to 60° above the horizon, or another planet blocks the path.</p><p>Vertical Launching Silo: when the Dyson sphere has no node or frame that still needs structure, it shows “Idle, No demand”. It also holds fire when only shell surface is left, since shells need Solar Sails.</p></article>
-<article><div class="q"><h3 id="input-buffer">How much input does a factory stock up?</h3><span class="dim">3 s</span></div><p>It stocks each input for about 3 seconds: as many cycles as it can do in 3 seconds, plus 1, and at least 2.</p><p>Examples: for Iron Ingot, an Arc Smelter stocks 4 Iron Ore, a Negentropy Smelter 10.</p><p>With Proliferator on speedup it uses the faster speed and stocks a bit more; on extra products it does not change.</p><p>A Sorter drops its whole stack in at once, so the real amount can be a bit more.</p><p>A Matrix Lab doing research stocks 10 of each matrix. A lab making matrices mostly stocks 6 of each input.</p></article>
-</section>
-<nav class="pager" aria-label="Topics"><a class="prev" rel="prev" href="../basics/"><small>Previous topic</small><span>Beginner questions</span></a><a class="top" href="#top">Back to top</a><a class="next" rel="next" href="../upgrades/"><small>Next topic</small><span>Tech and upgrades</span></a></nav>
-<section id="ask" class="ask"><h2>Didn’t find your question?</h2><p>Send it to us. We’ll look into it and add it to this page.</p><details><summary>Ask a question</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;Write your question first&quot;,&quot;sending&quot;:&quot;Sending…&quot;,&quot;sent&quot;:&quot;Got it, thank you!&quot;,&quot;failed&quot;:&quot;Couldn’t send it, please try again later&quot;,&quot;lang&quot;:&quot;en&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="For example: what’s the most compact way to lay out fractionators?" aria-label="Ask a question"></textarea><div class="ask-row"><button type="submit">Send</button><span class="ask-status" role="status"></span></div><p class="ask-note">Only the text you write is sent, nothing else.</p></form></details></section>
-</main>
-</div>
-<footer class="shell"><nav class="links"><a href="../../calc/">Production Calculator</a><a href="../../">Blueprint Generator</a><a href="../../viewer/">Blueprint Viewer</a><a href="../../seed/">Seed Finder</a><a href="../../recipes/">Recipe speeds</a><a href="../../../tips/why-stopped/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../zh-hant/tips/why-stopped/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav></footer>
-<script id="tip-index" type="application/json">{"groups":[["new-game","New game",[["seed-resource-multiplier","What does the resource multiplier change?"],["df-beginner","How should a new player set Dark Fog?"],["seed-home","What is in the birth system?"],["df-settings","What do the Dark Fog settings mean?"],["df-quiet-start","How do I keep the Dark Fog but start with no hives in my home system?"],["df-home-odds","At 50% Initial Occupation, what are the odds of a hive in my home system?"],["df-spread","Why are some systems empty at 100% Initial Occupation? How fast does the Dark Fog spread?"],["env-hazards","What happens with Environmental Hazards on?"],["vege-destruction","What does Vegetation Destruction do?"],["df-hardest","Which Dark Fog setting is hardest?"],["solid-vs-orbital-ice","Why does the star map show Fire Ice when I can’t find a vein?"],["seed-monopole","Where are Unipolar Magnets?"],["seed-special-stars","How far are O-type stars and Black Holes?"],["seed-rare-stars","Which stars have more rare resources?"],["home-only-finish","How do I finish in my home system with no rare resources?"],["beginner-seed","What does each rare resource save on the way to white science?"]],"../../../icons/mono-mag-ore.png"],["basics","Beginner questions",[["early-power","What should I use for early power?"],["build-red","Why is the building red and cannot be placed?"],["sorter-stuck","Why does my Sorter not pick anything up?"],["inventory-full","What if my Inventory is full?"],["dismantle-items","Where do dismantled items go?"],["upgrade-in-place","Can I upgrade buildings in place?"],["foundation","What is Foundation for?"],["mecha-fuel","What is the best fuel for the mecha?"],["darkfog-defense","How do I defend against Dark Fog first?"],["mecha-destroyed","What if my mecha is destroyed?"],["station-slot-modes","What do Provider, Receiver and Depot mean?"],["fly-to-planet","How do I fly to another planet?"],["interstellar-flight","How do I fly to another star system?"],["mecha-warp-energy","Why can’t I warp after upgrading the Drive Engine?"],["sorter-disconnect-on-load","After loading a save, how do I tell which end of a Sorter has lost its connection?"],["delivery-package-stack","How many items fit in one Logistics List slot?"],["mecha-upgrades","How fast can the mecha go, and how much energy can it store?"],["mecha-replace-fuel","What happens to the energy left in a fuel rod if I switch fuels early?"],["foundation-sand","How much Soil Pile do Foundation and filling a Dark Fog base pit cost?"]],"../../../icons/wind-turbine.png"],["why-stopped","Why isn’t it working?",[["factory-status","Why did my factory stop?"],["lab-idle","Why is my lab idle?"],["bp-grey","Why is my blueprint greyed out?"],["drone-delivery","Why won’t my Logistics Drones deliver?"],["ship-not-leaving","Why won’t my Logistics Vessels leave?"],["construction-drones","Why are my Construction Drones slow?"],["launch-not-firing","Why won’t my ejectors and silos fire?"],["input-buffer","How much input does a factory stock up?"]],"../../../icons/monitor.png"],["upgrades","Tech and upgrades",[["upgrades-first","What should I upgrade first?"],["upgrades-mecha","What do the mecha and building upgrades do?"],["upgrades-factory","What do the production and logistics upgrades do?"],["tech-implicit-prereq","Why can’t I queue the next upgrade level?"],["mecha-research","When the mecha researches by itself, where do the materials come from, how fast is it, and how much energy does it use?"],["cosmic-exploration","What does each Cosmic Exploration level show?"],["yellow-before-stations","How do I get titanium for yellow science before I unlock interstellar shipping?"],["early-rare-warp","How do I import Sulfuric Acid and Organic Crystals before green science?"],["swarm-finish","How do I finish the game with Solar Sails and no rockets?"],["mecha-shield-full-energy","How much energy does it take to fully charge the mecha's shield?"],["infinite-tech-matrix-cost","How many Universe Matrices do the endless upgrades take?"],["tech-buyout-cost","How much Metadata does buying a tech cost? Is it cheaper when it is half researched?"]],"../../../icons/lab.png"],["power","Power",[["power-range","How far do power towers reach?"],["wireless-power-use","How do I use a Wireless Power Tower? Can it power factories?"],["generator-output","How much power does each generator make?"],["geothermal-placement","Where should I build a Geothermal Power Station?"],["building-power","How much power does each building use?"],["thermal-power","Does better fuel give more power?"],["thermal-fuel-chain","Why can a chained Thermal Power Plant have coal but pass none to the next plant?"],["fuel-burns-with-surplus","Does a Thermal Power Plant burn fuel when wind and solar are enough?"],["fuel-values","How much energy does each fuel give?"],["wind-spacing","How close can wind turbines be?"],["wind-turbine-on-water","What do I research to build Wind Turbines on water?"],["generators-as-poles","Can power buildings work as poles?"],["luminosity","Luminosity or Solar Energy Ratio: what is the difference?"],["energy-exchanger","How much power does one Energy Exchanger put out?"],["artificial-star-fuel","Does an Artificial Star save fuel at low demand?"],["fractionator-power","Why can a Fractionator use more than its listed 0.72 MW?"]],"../../../icons/tesla-coil.png"],["belts","Belts, sorters and pilers",[["belt-pickup","How do I pick up items from a Conveyor Belt and keep collecting them?"],["belt-throughput","How much can one belt carry?"],["sorter-length","Are longer sorters slower?"],["belt-over-buildings","Can a belt pass over buildings?"],["belt-same-direction","Do belts joined end to end connect?"],["splitter-even","Does each output of a Splitter get the same amount?"],["splitter-filter","How does the Splitter filter work?"],["traffic-monitor","How do I measure items per minute with a Traffic Monitor?"],["sorter-power","Why does a long sorter sometimes have no power?"],["belt-port-height","How high can the belt at a logistics station port be?"],["piler","Can a piler stack to 4?"],["piler-split","How do I unstack cargo back to single items?"],["pile-sorter-stack","How high does a Pile Sorter stack items on a belt?"],["pile-sorter-speed","How much does a pile sorter move per minute?"],["pile-sorter-as-piler","Can one Pile Sorter work as a piler?"],["belt-max-height","How high can a conveyor belt be raised?"],["belt-max-slope","How steep can a conveyor belt be, and how do I make it go straight up?"]],"../../../icons/belt-1.png"],["recipes","Recipes and output",[["recipe-rate","How do I work out what one machine makes per minute?"],["how-many-machines","How many machines do I need for a given rate per minute?"],["miner-rate","How much does a miner mine per minute?"],["research-faster","How do I research faster?"],["matrix-labs","How many matrices does one lab make per minute?"],["machine-tiers","How fast is each machine?"],["ore-depleted","What if the ore runs out?"],["reform-refining-hydrogen","How do I use Reformed Refinement when Hydrogen backs up and I still need Refined Oil?"],["graphene-hydrogen-sink","Where can I use the Hydrogen that backs up when I make Graphene from Fire Ice?"],["purple-no-rare","What do Stalagmite Crystal and Fractal Silicon save on purple science?"],["fractionator","How much Deuterium does one Fractionator make?"],["deuterium-cost","Which uses less Hydrogen and electricity for Deuterium, a Fractionator or a Miniature Particle Collider?"],["deuterium-orbit","Are Fractionators still worth running once I have Orbital Collectors?"],["oil-rate-over-time","How long does it take for oil output to halve? Does a well recover when pumping stops?"],["vein-utilization-scope","Which collectors does “Vein Utilization” speed up?"],["matrix-total-to-finish","How many matrices does it take to finish the game?"],["vein-utilization-zero","What level of Vein Utilization stops ore depletion completely?"]],"../../../icons/assembler-1.png"],["scale-up","Balancing and scaling up",[["scale-steps","How do I go from hand-built to mass production?"],["balance","What is balancing and how do I calculate it?"],["stats-panel","How do I use the Statistics Panel to see what is short?"],["build-faster","How do I build faster?"],["drone-upgrades","How many Construction Drones can I have, and how fast are they?"]],"../../../icons/gear-wheel.png"],["buildings","Buildings, collisions and latitude",[["lab-stack","How many Matrix Labs can I stack?"],["storage-stack","How many Depots or Storage Tanks can I stack?"],["upgraded-same-size","Are upgraded buildings bigger?"],["latitude","Why does it collide at another latitude?"],["building-spacing","How tightly can buildings be packed?"],["beltless-repaste","Beltless blueprint not connected?"],["paste-collision","How does the game decide whether a pasted blueprint collides?"],["collider-sizes","How big are the buildings' collision boxes?"]],"../../../icons/terrain-tool.png"],["spray","Proliferator",[["proliferator","How do I apply Proliferator?"],["spray-choose","Speed or extra products: which one?"],["spray-usage","How much Proliferator does a line need per minute?"],["spray-effects","What do speedup and extra products add?"],["spray-speed-only","Which recipes only take speedup?"],["sprayer-low-power","Why does a Spray Coater miss items even with Proliferator in stock?"],["spray-recoat","Does a coater spray an item twice?"],["spray-mixed-input","What happens when sprayed and unsprayed items of the same ingredient mix in a factory?"],["spray-coater-stack","Can spray coaters be stacked?"],["spray-fuel","Does spraying fuel help?"],["research-spray","Does spraying matrices help research?"],["warper-spray","Should Space Warpers be sprayed?"],["handcraft-proliferator","Do sprayed ingredients give bonuses when hand-crafting?"],["exchanger-proliferator","How much does Proliferator speed up Energy Exchanger charging and discharging?"]],"../../../icons/accelerator-3.png"],["stations","Logistics stations and storage",[["station-no-sorters","Why is my station’s output belt empty?"],["station-supply","Why won’t Drones fill a Provider slot?"],["interstellar-transport","How do I ship between planets?"],["ship-min-load","Can ships leave partly full?"],["station-storage","How much does a station slot hold?"],["station-power","Why do logistics stations use so much power?"],["station-fleet","How many Drones and Vessels can a station hold?"],["transport-speed","How much do Drones and Vessels carry, and how fast do they fly?"],["control-panel","How do I open the Logistics Control Panel?"],["tank-and-distributor","How do Storage Tanks and Logistics Distributors connect?"],["stack-sizes","How many items fit in one slot?"],["dispenser-range","How far does a Logistics Distributor deliver?"],["storage-limit-delivery","Why can a Logistics Distributor return items past a Depot storage limit?"],["tank-output","How fast does a Storage Tank put fluid on a belt?"],["interstellar-warp","What else do I need to go to another star system?"],["ship-warpers","How many warpers does a ship use per trip?"],["warp-distance","How far before ships warp?"],["station-warper-refill","Why do Space Warpers decrease in an Interstellar Logistics Station slot set to Depot?"],["holo-beacon","How do I mark a factory with a Holo Beacon?"],["beacon-monitor","How can a Holo Beacon warn me when a belt stops moving?"],["station-output-stack","How high does a logistics station stack items it puts on a belt?"],["station-same-item","Can one station import and collect a byproduct?"],["dedicated-route","How do I keep two stations trading only with each other? Which pairing mode should I use?"],["station-distance","How close can two logistics stations be?"],["carrier-engine-drones","How much faster does each level of Logistics Carrier Engine make Logistics Drones?"],["ship-dispatch","How often are ships sent?"],["drone-supplier-order","Several stations supply the same item. Which one do drones take from first?"],["drone-backhaul","Do drones carry cargo on the way back?"]],"../../../icons/interstellar-logistic-station.png"],["stars-planets","Stars and planets",[["where-silicon-titanium-oil","Short on silicon, titanium or crude oil: which planets should I look on?"],["distance-units","How far is 1 AU or 1 ly?"],["wind-by-planet","Which planets are windy?"],["solar-by-planet","How high can the Solar Energy Ratio go?"],["planet-rotation","What are “Tidal Locking” and “Horizontal Rotation”?"],["day-length","How long is a day on a planet?"],["planet-zones","What does distance from the star decide?"],["planet-count","How many planets does a system have?"],["star-types","What kinds of stars are there?"],["deuterium-gas-giant","Which Gas Giant has more deuterium?"],["gas-giant-collectors","How many collectors fit on a gas giant?"],["star-luminosity","Which stars have the highest luminosity?"],["dyson-orbit","How big can a Dyson sphere be?"]],"../../../icons/orbital-collector.png"],["dark-fog","Dark Fog and combat",[["defense-plan","How do I set up a defense?"],["turrets","What does each turret hit?"],["turret-ammo","How do I load ammo into turrets?"],["df-threat","How does threat build up?"],["defense-support","What do Jammer Towers, Signal Towers and shields do?"],["auto-reconstruct","What does it take for buildings destroyed by the Dark Fog to rebuild themselves?"],["destroyed-items","When Dark Fog destroys a building, how much of what is inside is left?"],["df-base-regrow","What stops a destroyed Dark Fog ground base from growing back?"],["df-truce","How do I make Dark Fog stop attacking?"],["df-communicator","Where is the Dark Fog Communicator?"],["df-communicator-use","What can the Dark Fog Communicator do?"],["df-level","How does Dark Fog level up?"],["mecha-fleets","How many fighter squadrons can the mecha carry, and how many slots each?"],["turret-supernova","How long does turret Supernova last, and what happens afterward?"],["ammo-damage","How much damage does each ammo do?"],["df-drops","When do Dark Fog materials start dropping?"],["df-drop-lifetime","How long until Dark Fog drops disappear?"],["df-more-drops","How do I get more Dark Fog drops?"],["df-core-element","Why won’t Core Elements drop?"],["df-hidden-tech","How do Dark Fog techs appear?"],["df-unlocks","What do Dark Fog techs unlock?"],["df-manual-research","How many Dark Fog Matrices do the Dark Fog techs take, and how do I research them?"],["df-recipes","What do Dark Fog buildings cost?"],["df-materials-use","What are Dark Fog materials used for?"],["dark-fog-lens","What does the Dark Fog Lens do?"],["df-tinder","Does a Seed have an attack?"]],"../../../icons/turret-gauss.png"],["dyson","Dyson sphere",[["sail-life","Why do Solar Sails disappear?"],["launch-rate","How many does an ejector or silo launch per minute?"],["sail-absorb-rate","Why do Solar Sails take so long to attach to the shell?"],["dyson-power-per-part","How much power do sails, rockets and shell cells add?"],["node-latitude","Why can’t I place a node at a high latitude?"],["ray-receiver","How many photons does a Ray Receiver make?"],["photon-slow","Why are Critical Photons so slow?"],["ray-receiver-eta","What is a Ray Receiver’s efficiency? What level of Ray Transmission Efficiency do I need?"],["home-star-white","What slows down white science without a nearby O-type star?"],["receiver-full-lens","Why does a Ray Receiver keep using Graviton Lenses when its Critical Photon output is full?"],["shell-remove-sails","How many Solar Sails do I get back when I remove a completed Dyson Shell panel?"],["dyson-lag","Why does the game lag after I build a Dyson sphere?"]],"../../../icons/dyson-sphere-component.png"],["achievements","Metadata and achievements",[["ach-lost","What disables achievements?"],["ach-metadata","Does using Metadata block achievements?"],["metadata","How is Metadata earned?"],["df-achievements","Does changing Aggressiveness affect achievements?"],["metadata-multiplier","How is the Metadata multiplier set?"],["ach-same-save","Why does achievement progress vanish when I load a save?"],["ach-dozen-veins","Where can I find a dense patch for “Minerals by the dozen”, and how do I cover 12 veins with one miner?"],["ach-wind","How many Wind Turbines do I need for “No coal? No problem!”?"],["ach-solar","How do I place Solar Panels to reach 180 MW for “Sunbather”?"],["ach-exchanger","How do I reach 300 MW of discharge for “All systems are go!”?"],["ach-difficulty","Which achievements need difficulty 1.0?"],["ach-at-finish","Which achievements are only checked at the moment of finishing the game?"],["ach-rare-after-finish","How do I earn “Alien Mineral Protection Act” and “Magpie” in one save?"],["ach-reform-sequence","How do I earn “Environmentalist”, “Determination” and “I saw this in a movie once” without laying Foundations twice?"],["ach-timed","How are the timed achievements timed?"],["ach-tricks","How do I get a few of the obscure achievements?"]],"../../../icons/u-matrix.png"],["blueprint-code","Using blueprints",[["bp-library-import","How do I import a blueprint code from a website? Why does Ctrl+V bring up an old blueprint?"],["bp-without-items","Can I paste a blueprint with buildings I don’t have?"],["blueprint-mirror","Can a blueprint be mirrored?"],["dyson-blueprint","Where do Dyson sphere blueprints go?"],["bp-parts","What parts make up a blueprint code?"],["bp-checksum","How is the checksum computed?"],["bp-binary","How is the binary data laid out?"],["bp-building","What is stored in one building record?"]],"../../../icons/processor.png"]],"labels":{"count":"Results · {n}","empty":"No matches. Try a shorter keyword."}}</script>
-<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="Search game guides" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
-<dialog id="tip-find" aria-label="Search game guides">
-  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-    <input type="search" id="tip-search" role="combobox" aria-label="Search game guides" placeholder="Search game guides" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
-    <button id="tip-clear" type="button" aria-label="Clear search" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-    <button id="tip-close" type="button" aria-label="Cancel"><span>esc</span><span>Cancel</span></button>
-  </div>
-  <div id="tip-list" role="listbox" aria-label="Search game guides" hidden></div>
-  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;Select　 ↵ &nbsp;Open</span></div>
+<dialog class="tp-find" aria-label="Search game doc">
+<div class="tp-fbox"><div class="tp-frow"><svg class="nx-g tp-fglass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M17 8.5a8.5 8.5 0 1 1 -17 0a8.5 8.5 0 1 1 17 0M14.5 14.5l6 6"/></svg>
+<input class="tp-fin" type="search" role="combobox" aria-label="Search game doc" aria-autocomplete="list" aria-controls="tp-hits" aria-expanded="false" placeholder="Enter a keyword, e.g. layers" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120">
+<button class="tp-fclr" type="button" data-act="clear"><span class="bl">Clear</span></button><button class="tp-fesc" type="button" data-act="close" aria-label="Close search"><span class="tp-esc">esc</span><span class="tp-cancel bl">Cancel</span></button></div>
+<div class="tp-hits" id="tp-hits" role="listbox" aria-label="Matching questions"></div>
+<div class="tp-ffoot" hidden><span class="tp-fcount bl" role="status"></span><button class="tp-fretry bl" type="button" hidden>Retry</button><span class="tp-fhint bl">Up and down to select, Enter to open</span></div></div>
+<div class="tp-fveil" data-act="close"></div>
 </dialog>
-<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
-  const get = (id) => document.getElementById(id);
-  const box = get('tip-find');
-  if (!box.showModal) return;
-  const trigger = get('tip-open');
-  const field = get('tip-search');
-  const clear = get('tip-clear');
-  const list = get('tip-list');
-  const count = get('tip-count');
-  const { groups, labels } = JSON.parse(get('tip-index').textContent);
-  const categories = document.querySelectorAll('.chips a');
-  const entries = groups.flatMap(([, group, questions, icon], i) => {
-    const url = categories[i + 1].href;
-    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
-  });
-  let terms = [], current = null;
-
-  function highlight(text, matches = terms) {
-    const span = document.createElement('span');
-    const value = text.toLowerCase();
-    let start = 0;
-    for (let i = 0; i < text.length;) {
-      const term = matches.find((s) => value.startsWith(s, i));
-      if (!term) { i++; continue; }
-      const mark = document.createElement('mark');
-      mark.textContent = text.slice(i, i + term.length);
-      span.append(text.slice(start, i), mark);
-      i += term.length;
-      start = i;
-    }
-    span.append(text.slice(start));
-    return span;
-  }
-
-  function select(link) {
-    if (link === current) return;
-    current?.setAttribute('aria-selected', 'false');
-    current = link;
-    if (current) {
-      current.setAttribute('aria-selected', 'true');
-      field.setAttribute('aria-activedescendant', current.id);
-    } else field.removeAttribute('aria-activedescendant');
-  }
-
-  function render() {
-    const found = find(entries, field.value);
-    terms = found.terms;
-    clear.hidden = !field.value;
-    const links = found.items.map(({ title, group, icon, href }, i) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.id = 'tip-hit-' + i;
-      link.tabIndex = -1;
-      link.setAttribute('role', 'option');
-      link.setAttribute('aria-selected', 'false');
-      const img = document.createElement('img');
-      img.src = icon;
-      img.alt = '';
-      img.width = img.height = 26;
-      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
-      link.append(img, highlight(title), highlight(group, categoryTerms));
-      return link;
-    });
-    list.replaceChildren(...links);
-    list.hidden = !links.length;
-    field.setAttribute('aria-expanded', String(!list.hidden));
-    list.scrollTop = 0;
-    select(list.firstElementChild);
-    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
-  }
-
-  function fit() {
-    const viewport = window.visualViewport;
-    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
-  }
-  function open() {
-    if (box.open) return;
-    field.value = '';
-    render();
-    fit();
-    box.showModal();
-    field.focus({ preventScroll: true });
-    window.visualViewport?.addEventListener('resize', fit);
-  }
-  box.addEventListener('close', () => {
-    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
-  });
-  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
-  get('tip-close').addEventListener('click', () => box.close());
-  clear.addEventListener('click', () => {
-    field.value = '';
-    render();
-    field.focus({ preventScroll: true });
-  });
-  list.addEventListener('pointermove', (e) => {
-    const link = e.target.closest('a');
-    if (link && e.pointerType === 'mouse') select(link);
-  });
-  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
-  list.addEventListener('click', (e) => {
-    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
-  });
-  field.addEventListener('input', render);
-  field.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      box.close();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      current?.click();
-    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
-      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
-    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
-    e.preventDefault();
-    open();
-  });
-  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
-  trigger.addEventListener('click', open);
-  trigger.hidden = false;
-})(function findTips(entries, query) {
-  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
-  const matches = [];
-  if (terms.length) {
-    for (const item of entries) {
-      const title = item.title.toLowerCase();
-      const group = item.group.toLowerCase();
-      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
-      const score = terms.filter((term) => title.includes(term)).length;
-      matches.push({ item, score });
-    }
-    matches.sort((a, b) => b.score - a.score);
-  }
-  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
-});</script>
+<nav class="nx-phbar" aria-label="Pages"><button class="nx-phtab" type="button" data-act="ph" data-v="cat" aria-current="false"><b class="bl">Contents</b><small class="bl">16 chapters</small></button><button class="nx-phtab on" type="button" data-act="ph" data-v="toc" aria-current="true"><b class="bl">Why isn’t it working?</b><small class="bl">17 questions</small></button><button class="nx-phhot" type="button" data-act="find"><b class="bl">Search</b><small class="bl">384 questions</small></button></nav>
+<link rel="modulepreload" href="/a/c-OXFXJSX5.js">
+<link rel="modulepreload" href="/a/c-IFBL5JIE.js">
+<link rel="modulepreload" href="/a/c-A4KHO6FH.js">
+<link rel="modulepreload" href="/a/c-LMSC4CDS.js">
+<link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
+<link rel="modulepreload" href="/a/c-A2QFMEWI.js">
+<link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
+<link rel="modulepreload" href="/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/a/c-UXYOOXS5.js">
+<script type="module" src="/a/tips-6ORAQK5C.js"></script>
 </body>
 </html>

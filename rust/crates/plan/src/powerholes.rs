@@ -74,6 +74,11 @@ fn geo(g: &Group) -> GroupGeo {
     }
 }
 
+/// 同 jsmath::pow(v, 2.0)
+fn sq(v: f64) -> f64 {
+    v * v
+}
+
 /// 行里的一台工厂：中心列、半宽，左右各要多隔几格（配电站对这种工厂的留格）
 #[derive(Clone, Copy)]
 struct Fac {
@@ -204,9 +209,7 @@ impl Digger {
 
     /// 中心在 (sx, sy) 的空位盖不盖得住目标 i（目标往右挪 dx 以后）：覆盖按椭圆
     fn covers(&self, sx: f64, sy: f64, i: usize, dx: f64) -> bool {
-        jsmath::pow(self.kx * (self.tx[i] + dx - sx), 2.0)
-            + jsmath::pow(self.ky * (self.ty[i] - sy), 2.0)
-            <= self.r2
+        sq(self.kx * (self.tx[i] + dx - sx)) + sq(self.ky * (self.ty[i] - sy)) <= self.r2
     }
 
     fn in_grid(&self, i: usize) -> bool {
@@ -413,7 +416,7 @@ impl Digger {
         }
         let mut n = 0;
         for h2 in 0..self.r {
-            if jsmath::pow(self.ky * (self.ty[i] - self.cy[h2]), 2.0) <= self.r2 {
+            if sq(self.ky * (self.ty[i] - self.cy[h2])) <= self.r2 {
                 for &si in &self.row_p[h2] {
                     if self.covers(self.plan[si].x, self.cy[h2], i, 0.0) {
                         n += d;
@@ -526,12 +529,18 @@ pub fn power_holes(
         s_min: f64::INFINITY,
         s_max: f64::NEG_INFINITY,
     };
+    // 同一块的各台、各根常常连着，块号和上一个一样的不用再查
+    let mut last: Option<(&str, i64)> = None;
     for (i, t) in lonely.iter().enumerate() {
-        let row = t
-            .bid
-            .as_deref()
-            .and_then(|b| l.pos.get(b))
-            .map_or(-1, |p| p.row as i64);
+        let row = match (t.bid.as_deref(), last) {
+            (Some(b), Some((k, row))) if k == b => row,
+            (Some(b), _) => {
+                let row = l.pos.get(b).map_or(-1, |p| p.row as i64);
+                last = Some((b, row));
+                row
+            }
+            (None, _) => -1,
+        };
         d.trow[i] = row;
         if row >= 0 && (row as usize) < r {
             d.row_t[row as usize].push(i);

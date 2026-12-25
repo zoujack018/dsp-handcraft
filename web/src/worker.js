@@ -1,10 +1,12 @@
 // 网页后台线程：计算 → 规划 → 出蓝图 → 独立检查。和命令行用的是同一套代码。
 import { blueprintText, blueprintSize, spaceStats } from '../../src/metrics/space.js';
+import { blueprintStats } from '../../src/metrics/blueprint.js';
+import { isLanky } from '../../src/metrics/shape.js';
 import { calculate } from '../../src/calc/calculator.js';
 import { sprayPicks } from '../../src/calc/spray-ways.js';
 import { calculateLine, spreadSorterLoad } from '../../src/plan/calculate.js';
 import { fasterSorter, worthSpreading } from '../../src/plan/sorter-advice.js';
-import { planLine, planLineAsync, planSteps, AGAIN_SEED, planMoreAsync, canPlanMore, keepResume } from '../../src/plan/index.js';
+import { planLine, planLineAsync, planSteps, AGAIN_SEED, planMoreAsync, canPlanMore, keepResume, planSpares, planRough, planReadyAsync } from '../../src/plan/index.js';
 import { SORTER_SPEED } from '../../src/rules/sorter.js';
 import { pileCapOf } from '../../src/plan/piling.js';
 import { DEFAULTS as ROUTE_DEFAULTS } from '../../src/plan/route.js';
@@ -13,7 +15,7 @@ import { preferCross } from '../../src/plan/height-search.js';
 import { fitSplits } from '../../src/plan/splitfit.js';
 import { MONITOR_W, beaconWatts, powerDemand, powerText, fmtWatts, generatorsFor, IDLE_W, SORTER_W, SORTER_IDLE_W, PILER_W, PILER_IDLE_W, COATER_W, COATER_IDLE_W, STATION_IDLE_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, stationChargeW, SPRAY_POWER } from '../../src/metrics/energy.js';
 import { runTask } from '../../src/plan/tasks.js';
-import { flowTasks, flowVerdict, shortGoals } from '../../src/plan/flow-check.js';
+import { flowTasks, flowVerdict, shortGoals, shareOk, firstOnly, FLOW_RUNS } from '../../src/plan/flow-check.js';
 import { engineMode, setEngine, compileEngine, engineStats, countFallback, engineCounts } from '../../src/plan/rust-engine.js';
 import { validate } from '../../src/plan/validate.js';
 import { needsGroundLoop } from '../../src/fractionate/tech.js';
@@ -24,10 +26,12 @@ import { takeCarveCheck } from '../../src/plan/carve.js';
 import { stationSettings } from '../../src/rules/station.js';
 import { RESTACK_FULL_TECH } from '../../src/rules/restack.js';
 import { chainTiles } from '../../src/model/layout.js';
-import { beltStats } from '../../src/plan/reroute.js';
+import { beltStats, runStats } from '../../src/plan/reroute.js';
 import { checkBlueprint, checkAreas, crossPower, crossSeam } from '../../src/emit/check.js';
 import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, crossBands, defaultRecipe, recipesProducing, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
 import { renderModel, groupLabels } from './model.js';
+import { foldedLook } from './folded.js';
+import { foldMany } from '../../src/plan/fold/many.js';
 import { previewBetter, previewShapeOk } from './autowatch.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
 import { fromStr, toStr } from '../../src/vendor/codec/parser.js';
@@ -41,6 +45,8 @@ import { RARE_ORES, mainOutput, withRare, minimalExternal } from './defaults.js'
 import { WIND_MW, EJECTOR_WORK_MW as EJ_WORK_MW, EJECTOR_IDLE_MW as EJ_IDLE_MW, SILO_WORK_MW, SILO_IDLE_MW, RECEIVER_WORK_MW, RECEIVER_IDLE_MW, EXCHANGER_MW_PER as EXCHANGER_MW, EXCHANGER_PER_MIN, POLE_WORK_MW, POLE_IDLE_MW, SPRAY as LAUNCH_SPRAY, TURRETS as TURRET_DATA, GENS as FUEL_GENS, FUELS } from '../../src/launch/specs.js';
 import { arrayZone, reachDeg } from '../../src/launch/latitude.js';
 import { part, setPartsBase, prefetchParts } from './parts.js';
+import { BELT_TIME_FACTOR, BELT_TIME_REF_BENCH_MS, ROUTE_MACHINES } from './limits.js';
+import { beltsOf, bigWorth, CUT_SECONDS_FROM, HOPE_MS, RESCUE_FROM } from '../../src/plan/big/worth.js';
 // 消耗页阵列、分馏塔阵列、一塔一物、无带这四块代码（parts.js）：下面这些同名函数第一次调用时才取那一块（网站上第一次取要下载）
 const lazy = (name) => new Proxy({}, { get: (_, k) => (...a) => part(name)[k](...a) });
 const { ejectorArray, ejectorModel, siloArray, siloModel, checkLaunchArray, receiverArray, receiverModel, checkReceiverArray, checkExchangerArray, solarRing, solarModel, checkSolarRing, windArray, windModel, checkWindArray, fuelArray, fuelModel, checkFuelArray, gridArray, gridModel, checkGridArray, turretArray, turretModel, checkTurretArray, collectorRing, collectorModel, checkCollectorRing, exchangerArray, exchangerModel } = lazy('launch');
@@ -234,9 +240,11 @@ const FEASIBLE_FIRST = { warmAll: true, sideFallback: false, lankyHard: true };
 // 4.2.0 起：接站寻路换启发值（attachHeur，三档）；大搜按骨架上还剩几条硬罚交给小搜（handoffLeft）、交 3 张骨架（skeletons），
 // 标准档、快档大搜每轮 2000 步，美观档 3000 步（bigIters）；快档也先大搜再小搜（core 'auto'）。见 src/plan/index.js 的 planFrame、planCore
 // 接力（relay，各项见 src/plan/index.js 的 planCore）：大搜搜一段就交（不能用的 give、能用但没达标的 after），小搜每段从最好那张接着退火，段段都短
-const RELAY = { push: 2, after: 1, give: 1, first: 0.5, hard: 0.5, long: 4, steps: 0.25, wait: 8, lanes: 2 };
+// 100 台以上的线搜了这么久还剩 20 处以上毛病、又没降下来，就不搜了（quit）；有精炼厂、只差自动集装机没地方放的，每个内核头 5 段不拆带、接着搜（pile）。
+// 2026/12/25 量的：大型采矿机 30/分 不开珍奇，606、806 台各 4 个种子全成，19～49 秒；一放不下就拆的，9 个种子成 6 个，不成的搜满 40 秒
+const RELAY = { push: 2, after: 1, give: 1, first: 0.5, hard: 0.5, long: 4, steps: 0.25, wait: 8, lanes: 2, quit: 20, pile: 5 };
 // 跨线的块要排得下另一块留的宽度，小搜一上来就缩步数会把两块都排大：第一段照整段搜，后面的段搜一半（单区只搜四分之一）
-const CROSS_RELAY = { push: 2, after: 1, give: 1, hard: 0.5, long: 4, steps: 0.5, lanes: 2 };
+const CROSS_RELAY = { push: 2, after: 1, give: 1, hard: 0.5, long: 4, steps: 0.5, lanes: 2, quit: 20 };
 const HANDOFF = { handoffLeft: true, skeletons: 3, relay: RELAY };
 // 步数逐段翻倍（iterRamp，src/plan/index.js 的 searchOpts）：三档都不开；开关在规划器里、默认关。哪一档在这里写上 iterRamp，预计用时跟着乘 RAMP_TIME（estimateSeconds）
 const EFFORT = {
@@ -525,6 +533,7 @@ const toBlueprint = (L, x, y) => (L.rotated ? { x: y, y: L.width - 1 - x } : { x
 // 这个线程是总调度；页面把打包好的脚本源码发过来（init），这里再开 threads 个帮手线程（同一份脚本），
 // 搜索的各轮退火、各个候选的后处理分给它们并行。浏览器不让后台线程再开线程时，退回单线程。
 let helperUrl = null;
+let partsBase = null; // 网站根目录（init 给）：开帮手线程时交过去，按需下载的那几块从这里取
 let threads = 1;
 let beaconPack = null; // 全息信标上外语的字和物品名：页面 init 时给（那种语言的语言包的 beacon），中文是 null
 let pool = null; // null 未建，false 不可用
@@ -642,12 +651,17 @@ function makePool() {
         const w = idle.pop();
         const job = queue.shift() ?? spares.shift();
         waiting.set(job.id, job);
+        if (job.limit) {
+          job.w = w;
+          job.timer = setTimeout(() => redo(job), job.limit);
+        }
         w.postMessage({ type: 'task', id: job.id, task: job.task });
       }
     };
     let workers = [];
     const spawn = () => {
       const w = new Worker(helperUrl);
+      if (partsBase) w.postMessage({ type: 'partsBase', base: partsBase }); // 大图的活要用按需下载的那一块，帮手自己不知道网站在哪
       if (defs) w.postMessage({ type: 'defs', defs });
       if (engineMsg) w.postMessage(engineMsg);
       w.onmessage = (ev) => {
@@ -658,22 +672,45 @@ function makePool() {
         if (eng) job.acc?.add(eng); // 这份活前后的引擎账（帮手线程算好的差）
         if (progress) {
           // 搜索中途的快照（实时预览），不是任务完成：交给上层转发，活接着等
-          pool.onProgress?.(job.task, progress);
+          if (!job.gone) pool.onProgress?.(job.task, progress);
           return;
         }
         waiting.delete(id);
+        if (job.limit) clearTimeout(job.timer);
         idle.push(w);
         pump();
-        if (error) job.reject(new Error(error));
+        if (error) job.reject(Object.assign(new Error(error), ev.data.partsFailed ? { partsFailed: true } : null));
         else job.resolve(result);
       };
       w.onerror = (e) => {
         e.preventDefault?.();
         if (!workers.includes(w)) return;
+        for (const job of waiting.values()) if (job.limit && job.w === w) return redo(job); // 大图的活：别的帮手手上的不停
         close(new Error(e.message || '帮手线程出错'), mine.ok); // 这一次由 once 单线程重来；试都没试通的（poolReady）不再新开
       };
       idle.push(w);
       return w;
+    };
+    /**
+     * 大图的活（带时限的）到点没做完、或者做它的帮手崩了：只换掉那一个帮手，这件活排到最前面重做一次；第二次还不成就回 null（没排成）。
+     * 一件活几秒到几十秒，关掉整个池子等于全部重来
+     */
+    const redo = (job) => {
+      clearTimeout(job.timer);
+      waiting.delete(job.id);
+      job.w.terminate();
+      workers = workers.filter((x) => x !== job.w);
+      if (job.again) job.resolve(null);
+      else {
+        job.again = true;
+        queue.unshift(job);
+      }
+      try {
+        workers.push(spawn());
+      } catch (e) {
+        return close(e, true); // 新的开不出来
+      }
+      pump();
     };
     /** 关掉这个池子：停掉帮手线程，在跑的、排着的、之后再派的活都按 why 退回 */
     const close = (why, renew) => {
@@ -682,6 +719,7 @@ function makePool() {
       for (const w of workers) w.terminate();
       workers = [];
       idle.length = 0;
+      for (const job of waiting.values()) if (job.limit) clearTimeout(job.timer);
       for (const job of [...waiting.values(), ...queue.splice(0), ...spares.splice(0)]) job.reject(why);
       waiting.clear();
       if (pool === mine && renew) pool = null; // 下次生成再新开
@@ -690,9 +728,10 @@ function makePool() {
     workers = Array.from({ length: size }, spawn);
     const mine = pool = {
       size,
-      run: (task) => new Promise((resolve, reject) => {
+      // limit：这件活最多做多少毫秒，只有大图的活给（见 redo）
+      run: (task, limit = 0) => new Promise((resolve, reject) => {
         if (closed) return reject(closed);
-        (task.spare ? spares : queue).push({ id: ++seq, task, resolve, reject, acc: planAcc });
+        (task.spare ? spares : queue).push({ id: ++seq, task, resolve, reject, acc: planAcc, limit });
         pump();
       }),
       // 提前开的那段用上了：没派出去的转成正经的活
@@ -705,6 +744,11 @@ function makePool() {
         const got = spares.filter((job) => job.task.spare === id);
         spares = spares.filter((job) => job.task.spare !== id);
         for (const job of got) job.reject(new Error('不要了'));
+      },
+      // 热身让路：没派出去的收回，在跑的不等了（那几个线程做完手上这一份就接新活，不用重开）
+      clear: (why) => {
+        for (const job of waiting.values()) job.gone = true; // 它们迟到的快照别画到玩家那张上；不从 waiting 里删，不然线程回话时认不出、收不回来
+        for (const job of [...waiting.values(), ...queue.splice(0), ...spares.splice(0)]) job.reject(why);
       },
       // 发给每个开着的帮手线程（换引擎，engineApply）：排在它们后面的活之前处理
       post: (m) => {
@@ -720,6 +764,7 @@ function makePool() {
         for (const w of workers) w.terminate();
         workers = [];
         idle.length = 0;
+        for (const job of waiting.values()) if (job.limit) clearTimeout(job.timer);
         queue.unshift(...[...waiting.values()].sort((a, b) => a.id - b.id));
         waiting.clear();
       },
@@ -736,13 +781,16 @@ function makePool() {
   }
   return pool;
 }
-/** 帮手线程能不能用：发一个空活，3 秒内没回音就当不能用 */
+/** 帮手线程能不能用：发一个空活等回音。3 秒没等到，这一张先单线程排；机器忙、回得晚的，回来了下一张就用得上 */
 async function poolReady() {
   const p = makePool();
   if (!p) return null;
-  if (p.checked) return p.ok ? p : null;
-  p.checked = true;
-  p.ok = await Promise.race([p.run({ kind: 'ping' }).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 3000))]);
+  if (!p.ok) {
+    p.ping ??= p.run({ kind: 'ping' }).then(() => (p.ok = true), () => {});
+    p.wait ??= Promise.race([p.ping, new Promise((r) => setTimeout(r, 3000))]);
+    await p.wait;
+    p.tried = true;
+  }
   return p.ok ? p : null;
 }
 
@@ -820,6 +868,34 @@ async function runBench() {
   } finally {
     benchRunning = false;
   }
+}
+
+// ---------- 热身 ----------
+// 浏览器先用编得快、跑得慢的代码，跑热了才换成快的：开页后第一次点「生成蓝图」因此比后面几次慢约 0.1 秒，小图慢一倍（12/24 在 Chrome 里量的）。
+// 测完速、Rust 引擎也编好以后，后台自己排一张小图，结果扔掉。这时玩家点了生成就让路（warmStop），只剩帮手线程手上那一份。只为跑热，不碰任何规划结果
+const WARM_ID = -1; // 页面的编号从 1 数起：它的进度、预览页面都不认
+const WARM = { raw: [], recipes: {}, rare: true, rareOff: [], layout: 'line', assembler: '2305', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', station: 'ils', pile: '4', pilertech: '0', power: 'substation', spray: 0, sprayMode: 'extra', warper: '0', full: '0', aspect: '', effort: 'normal', fracengine: 'template', beacon: '0', carve: true, lat: 'high', stationPrefs: null, orient: 'h', autoSorter: false, lumino: 1, wind: 100, again: 0, rust: '1', targets: [{ target: 6003, rate: 60 }] };
+let warming = null; // 正在热身：做完（或停下）的 Promise
+let warmed = false; // 每次打开页面只做一次；init 带 warm: false 的不做（tools/time-survey 量的是没热过身的用时）
+let benchAsked = false; // 测速做过了（测没测成都算）：热身排在它后面，不然占着线程、测出来偏慢
+function warmUp() {
+  if (warmed || !benchAsked || planning || lastLine || engineWant !== 'rust' || !engineGot?.module) return;
+  if (!pool?.ok) return; // 帮手线程开不了、没回音：会占住后台线程自己，玩家这时点生成要等它
+  warmed = true;
+  const done = () => {
+    if (activeId === WARM_ID) activeId = null;
+    if (lastLine?.id === WARM_ID) lastLine = null;
+    cancelled.delete(WARM_ID);
+    warming = null;
+  };
+  warming = run(WARM, WARM_ID).then(done, done);
+}
+/** 玩家点了生成：热身马上停 */
+async function warmStop() {
+  if (!warming) return;
+  cancelled.add(WARM_ID);
+  pool?.clear?.(new Error(CANCELLED));
+  await warming;
 }
 
 // 开搜前估整次（搜索和后处理）的 log 秒数。tools/time-survey 在 M6 上分引擎拟合，
@@ -930,7 +1006,7 @@ function bottleneck(graph, p) {
 
 // 开排时 engineApply 已定下这一份的模式。编译失败时开关仍是 rust，搜索会退回 JS。
 // 预告则看下一份现在开排能用的引擎，不能沿用上一份的开关。
-function estimateSeconds(calc, effort, p, threads, engine = engineMode() === 'rust' && !engineMsg?.error ? 'rust' : 'js') {
+function estimateSeconds(calc, effort, p, threads, engine = engineMode() === 'rust' && !engineMsg?.error ? 'rust' : 'js', devFactor = bench ? bench.ms / TIME_MODEL.ref.benchMs : 1) {
   const name = Object.keys(EFFORT).find((k) => EFFORT[k] === effort) ?? 'normal';
   let graph = null;
   try {
@@ -943,7 +1019,6 @@ function estimateSeconds(calc, effort, p, threads, engine = engineMode() === 'ru
   const weights = TIME_MODEL[engine];
   let logSec = weights.intercept;
   for (const key in weights) if (key !== 'intercept') logSec += weights[key] * terms[key];
-  const devFactor = bench ? bench.ms / TIME_MODEL.ref.benchMs : 1;
   const waves = Math.ceil(effort.restarts / Math.max(1, threads)); // 单线程时各轮一轮接一轮跑
   const unscaled = Math.exp(logSec) * devFactor * waves;
   const maxSec = effort.untilTarget?.maxMs ? effort.untilTarget.maxMs / 1000 : Infinity;
@@ -954,6 +1029,8 @@ function estimateSeconds(calc, effort, p, threads, engine = engineMode() === 'ru
   // 预告还要一份不乘 RAMP_TIME 的总数，复用同一份图和特征。
   return { search, finish, segs, skipSeconds: effort.iterRamp > 1 ? Math.min(maxSec, unscaled) : (search + finish) * segs };
 }
+/** 这一次生成前面换过排法（run 的 instead）：已经用掉几秒，报给页面的预计都加上它 */
+let carried = 0;
 /**
  * 给帮手线程池包一层，数搜索的轮数和后处理的候选数，报给页面（type: 'progress'）。
  * 利用率不到目标、加重面积再搜时搜索的总轮数会变多，估算跟着加一段
@@ -968,13 +1045,14 @@ function tracked(helpers, id, est, restarts, preview = null) {
     const phases = Math.max(1, gen || Math.ceil(n.search[1] / Math.max(1, restarts)));
     // 实测估时（previewer 跑约一秒后算出）比开搜前的公式准，有就用它；公式按期望段数估，实际搜的段数多了就按实际的
     const live = preview?.liveEst;
-    self.postMessage({ type: 'progress', id, est: live ?? (est.search + est.finish) * Math.max(est.segs ?? 1, phases), live: live != null, maxMs: preview?.maxMs ?? null, search: n.search, finish: n.finish });
+    self.postMessage({ type: 'progress', id, est: carried + (live ?? (est.search + est.finish) * Math.max(est.segs ?? 1, phases)), live: live != null, maxMs: preview?.maxMs ?? null, search: n.search, finish: n.finish });
   };
   post();
   if (!helpers) return null;
   return {
     size: helpers.size,
     run: (task) => {
+      if (cancelled.has(id)) return Promise.reject(new Error(CANCELLED)); // 热身让路以后线程还开着，别再往里派
       const k = n[task.kind];
       // 接站拆成两份时不预留的那份（planLineAsync 的 finishSplit）不另算一个候选；别的活（初始解分片、提前重走）不进进度
       if (!k || task.twin) return helpers.run(task);
@@ -1125,7 +1203,7 @@ const earlyGame = (p) => String(p.belt) === '1' && starterMachines(p);
  */
 const capOptions = (p) => ({
   belt: Number(p.belt),
-  ...(earlyGame(p) ? { pilers: false } : {}), // 全部选最低配置：当作没解锁自动集装机
+  ...(earlyGame(p) || p.noPilers ? { pilers: false } : {}), // 全部选最低配置：当作没解锁自动集装机。noPilers：大图的块不放它（叠带不认），超了运力就拆带
   ...(sorterStackOf(p) > 1 ? { sorterStack: sorterStackOf(p) } : {}), // 集装分拣器往带上叠几层（route.js 的 sorterStack），1 层时不写
 });
 /** 普通物流（不接物流站）：独立检查查出入口通到图外、多出一格（emit/check.js 的 edgePorts） */
@@ -1216,16 +1294,99 @@ async function run(p, id = 0) {
     if (targets.length > 1) return { error: launchOnly(frac.ej.goal) };
     return launchRun(frac.ej.goal, targets[0].rate, p);
   }
-  return yieldGuard(await lineRun(p, id, targets, frac), p, id, targets, frac);
+  const whole = async (hopeMs = null) => yieldGuard(await lineRun(p, id, targets, frac, null, hopeMs), p, id, targets, frac);
+  const slow = bench ? Math.min(BELT_TIME_FACTOR[1], Math.max(BELT_TIME_FACTOR[0], bench.ms / BELT_TIME_REF_BENCH_MS)) : 1; // 和页面的 machineFactor 一样
+  const t0 = performance.now();
+  /** 换一种排法：前面用掉的时间算进预计和用时 */
+  const instead = async (job) => {
+    const used = performance.now() - t0;
+    carried = used / 1000;
+    try {
+      const d = await job();
+      return d?.ms > 0 ? { ...d, ms: d.ms + used } : d;
+    } finally {
+      carried = 0;
+    }
+  };
+  // 一个星球放不下的不排，预告里已经标红了
+  const full = tooWide(p, targets, frac);
+  if (full) return { error: full };
+  if (wantsBig(p, targets, frac)) {
+    const d = await bigRun(p, id).catch((e) => {
+      if (e.partsFailed) throw e; // 那块代码没下下来：照样报「请重试」
+      return { error: e.message };
+    });
+    // 切块没排成、整条线又不算太大的，照原来那样整条排。页面这时没在计时，让它从现在起计（clock），到点照样弹窗问
+    if (p.big === '1' || !d.error || d.full || cancelled.has(id) || lineMachines(p, targets, frac) >= WHOLE_MACHINES) return d;
+    console.info(`[dsp-handcraft] 切块没排成（${d.error}），整条线排一张`);
+    stageMsg(id, '', null, false, true); // 状态栏别停在「拼图」那几个字，预计也换成整条排的
+    return instead(() => whole());
+  }
+  if (p.big === '1') return { error: bigReason(p) || '请重试' }; // 到时限改来切块的，切不了：别不计时地从头整条排，让页面弹窗问（beltTimeout）
+  // 切得成块的大线，整条排到点还没有一张能用的就不搜了，马上改切块。高纬度的要排好几张，照旧
+  const rescue = canRescue(p, targets, frac);
+  const machines = rescue && zoneOf(p) !== 'high' ? lineMachines(p, targets, frac) : 0;
+  const hope = machines >= CUT_SECONDS_FROM && !ownShape(p, machines) ? HOPE_MS * (p.effort === 'fine' ? 2 : 1) * slow : null;
+  const d = await whole(hope);
+  const late = hope != null && performance.now() - t0 > hope; // 过了点才交的：多半没搜完
+  // 整条排没排成的，切成块再试（十几种成品塞一张图的，整条多半接不上，切开就成）；也不成的照旧报整条排的毛病
+  // 高纬度整条排出来高过 50 行、又没跨成线的，那里贴不下，也算没排成
+  // 过了点、站又没接上只好退回站列的，也先切开试
+  if ((drawnOk(d) && !d.tall && !(late && d.metrics?.stationFallback)) || cancelled.has(id) || !rescue) return cutHint(d, p, targets, frac);
+  console.info('[dsp-handcraft] 整条线没排成，切成块排');
+  stageMsg(id, '', null, true); // drawn：页面别再计时
+  const cut = await instead(() => bigRun(p, id).catch(() => null));
+  if (cut && (drawnOk(cut) || cancelled.has(id))) return cut;
+  if (cut?.full && !drawnOk(d)) return cut; // 切开拼起来才知道一个星球放不下的，说这句，别报整条排的毛病。整条排成了、只是太高的，照旧给那张
+  if (late && !drawnOk(d)) { // 切块也没排成：整条排刚才没搜完，重排，页面从现在起计时
+    stageMsg(id, '', null, false, true);
+    return instead(() => whole());
+  }
+  return d.ms > 0 ? { ...d, ms: performance.now() - t0 } : d;
+}
+/** 同 planetFull，台数自己算；算不出台数的照旧排，出错照原来那样报 */
+function tooWide(p, targets, frac) {
+  let machines;
+  try {
+    machines = targets.every((t) => t.rate > 0) ? lineMachines(p, targets, frac) : 0;
+  } catch {
+    return '';
+  }
+  return planetFull(p, machines);
+}
+/** 切块没排成时，多大的线还退回去整条排：再大的整条多半也排不出来，白等到时限 */
+const WHOLE_MACHINES = 1500;
+/** 排出来的这张能用 */
+const drawnOk = (d) => !d.error && d.feasible !== false && d.check?.ok !== false;
+/** 整条排不出来（或者太慢）时，切得成块吗：台数再少的切开也没用 */
+function canRescue(p, targets, frac) {
+  if (p.big === '0' || !targets.every((t) => t.rate > 0) || bigReason(p)) return false;
+  try {
+    return lineMachines(p, targets, frac) >= RESCUE_FROM;
+  } catch {
+    return false;
+  }
 }
 
-/** 有带产线排一张（goalsOf 的 targets、frac）。maxMs：最多排多久，不给照档位的 */
-async function lineRun(p, id, targets, frac, maxMs = null) {
+/** 整条排不成、又因为设置切不了块的：写上差哪样设置（cutWhy），页面照它说怎么改 */
+function cutHint(d, p, targets, frac) {
+  if (drawnOk(d) || d.error || p.big === '0') return d;
+  const why = bigReason(p);
+  try {
+    return why && lineMachines(p, targets, frac) >= RESCUE_FROM ? { ...d, cutWhy: why } : d;
+  } catch {
+    return d;
+  }
+}
+
+/** 有带产线排一张（goalsOf 的 targets、frac）。maxMs：最多排多久，不给照档位的；hopeMs：排这么久还没有一张能用的就不搜了（切得成块的大线，run 接着改切块） */
+async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null) {
   const input = lineInput(p, targets, frac);
   engineApply(); // 左栏「Rust 加速」改过：这一份起照新的（要 Rust 时 wasm 还没编好的不等，这一份照 JS）
   const pool = await poolReady();
   if (cancelled.has(id)) return { error: '已取消本轮生成。' }; // 等帮手线程回话的工夫页面已经取消了：不开搜（不然白占着帮手线程，下一次生成要排在它后面）
-  const effort = maxMs == null ? effortOf(p) : { ...effortOf(p), timeLimit: Math.min(effortOf(p).timeLimit ?? Infinity, maxMs), untilTarget: { maxMs } };
+  const tier = maxMs == null ? effortOf(p) : { ...effortOf(p), timeLimit: Math.min(effortOf(p).timeLimit ?? Infinity, maxMs), untilTarget: { maxMs } };
+  const effort = hopeMs == null ? tier : { ...tier, hopeBy: Date.now() + hopeMs };
   // 各轮退火分给各线程：轮数补成线程数的整数倍，搜得更广（4 线程时细档 6 轮补成 8 轮）。
   // 线程多过 ROUND_LANES 时只按 ROUND_LANES 补，多的线程留给初始解和后处理：多出来的轮落在能效核上慢好几倍，整段要等最慢的那轮
   const lanes = pool ? Math.min(pool.size, ROUND_LANES) : 1;
@@ -1233,7 +1394,7 @@ async function lineRun(p, id, targets, frac, maxMs = null) {
   // 网页不切块：大产线切块只在命令行和 tools/exam 里（src/plan/modules.js）
   // 要拆带的中间产物整台凑不齐时给它的生产组多放一两台（src/plan/splitfit.js），估时和规划用同一份
   const calc = plannedCalc(input, p);
-  const est = estimateSeconds(calc, effort, p, pool ? pool.size : 1);
+  const est = estimateSeconds(calc, tier, p, pool ? pool.size : 1); // 认档位看是不是同一个对象，要给原来那份
   activeId = id;
   const preview = previewer(id, est, restarts, pool ? pool.size : 1, effort.untilTarget?.maxMs ?? null);
   if (pool && preview) pool.onProgress = (task, snap) => preview.take(task, snap);
@@ -1253,7 +1414,7 @@ async function lineRun(p, id, targets, frac, maxMs = null) {
   }
   let d = await planOne(calc, p, helpers, ctx.effort, restarts, onRound, preview);
   // 实际轨距下仍不够快时（四档都算），只在剩余时限内试一次局部分摊。保留原图直到新图通过全部检查。
-  if (d.feasible === false && d.sorterAdvice && worthSpreading(d.sorterAdvice, calc.units.length, d.penalties?.map((x) => x.kind)) && !cancelled.has(id)) {
+  if (d.feasible === false && d.sorterAdvice && worthSpreading(d.sorterAdvice, calc.units.length, d.penalties?.map((x) => x.kind)) && !cancelled.has(id) && !(effort.hopeBy < Date.now())) {
     const left = effort.untilTarget.maxMs - (performance.now() - t0);
     const retry = left > 5000 && spreadSorterLoad(calc, d.sorterAdvice.units, d.sorterAdvice.current);
     if (retry) {
@@ -1275,18 +1436,17 @@ async function lineRun(p, id, targets, frac, maxMs = null) {
   return tallHigh(d, ctx);
 }
 
-// ---------- 出图后试跑：产不够就再排（src/plan/flow-check.js） ----------
-// 用户 12/23：「两招都用」。先换个种子，还不够就按多 5% 的量再排（图上写的还是要的数）；哪张都不够就出产得最多的那张，页面写实际能产多少。
-// 283 道没碰过的真实题里 38 道不够，两招合起来救了 36 道（docs/decisions.md）
-/** 每次重排搜多久：第一张用时的一倍半，最少 3 秒、最多 10 秒。收尾、分块另有零头，连它们一共最多 RETRY_HARD 倍，到点就停、用手上最好的那张；排好了的不停，试跑完再说 */
+// ---------- 出图后试跑：产不够就换一张、再排（src/plan/flow-check.js） ----------
+// 用户 12/23：「两招都用」。先换一张，还不够就按多 5% 的量再排（图上写的还是要的数）；都不够就在第一张和再排的那张里出产得多的，页面写实际能产多少。
+// 换的那张从同一次搜索里没挑中的候选里找（runnerUp），不从头重排：49 条产不够的线，从头换种子重排救回 14 条，这样救回 21 条，用时四分之一（docs/decisions.md）
+/** 最多看几张没挑中的，换上的那张占地加带子最多是原来的几倍 */
+const RUNNERS = 4;
+const RUNNER_MAX = 1.1;
+const OTHER_STAGE = '产量不够，换一张再排';
+const RETRY_STAGE = '产量不够，多留点余量再排';
+/** 再排搜多久：第一张用时的一倍半，最少 3 秒、最多 10 秒。收尾、分块另有零头，连它们一共最多 RETRY_HARD 倍，到点就停、用手上最好的那张；排好了的不停，试跑完再说 */
 const retryMs = (first) => Math.min(10000, Math.max(3000, first * 1.5));
 const RETRY_HARD = 1.5;
-/** 换种子用的号，离玩家「再点一次」数上去的远一点，免得他再点一次出来的还是这张 */
-const RETRY_AGAIN = 1000;
-const RETRIES = [
-  { stage: '产量不够，换一张再排', of: (p) => ({ ...p, again: (p.again || 0) + RETRY_AGAIN }), cross: false }, // 跨线图一张要排十来秒，换种子又少有救得回的，直接多留余量
-  { stage: '产量不够，多留点余量再排', of: (p) => ({ ...p, spare: 1.05 }) },
-];
 let retry = null; // 正在再排的那一次 { id 页面的编号, rid 它自己的编号 }：它的进度、预览页面不认，免得盖掉「产量不够…」那句
 
 const flowGoals = (p) => goalsOf(p).targets.map((t) => ({ item: Number(t.target), rate: Number(t.rate) }));
@@ -1301,7 +1461,9 @@ function flowJobs(d, p) {
 /** 几次试跑合起来 { ok, share 出到几成, goals: [{ name, rate 要多少, got 实际出多少, short 没产够 }]（每分钟）} */
 function flowResult(runs, p) {
   if (!runs?.every(Boolean)) return null;
-  const { ok, share, rates } = flowVerdict(runs);
+  const verdict = flowVerdict(runs);
+  if (!verdict) return null;
+  const { ok, share, rates } = verdict;
   const goals = flowGoals(p);
   const short = shortGoals(goals, rates);
   return { ok, share, goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.rate, got: rates[i], short: !ok && short[i] })) };
@@ -1316,32 +1478,55 @@ async function engineForFlow() {
   }
   if (engineGot?.module) engineApply();
 }
-/** 试跑的结果（flowResult）；量不了、没有 Rust、半路取消都返回 null */
-async function flowOf(d, p) {
+/**
+ * 图一出好就先派试跑（planOne，跨线图是 crossRun），出蓝图码、独立检查、整理结果和它叠着做。只是猜：flowOf 照交出去的那张重新列一遍活，一样才用这里的结果。
+ * 只留最近的一份 { key 活的内容, runs: [Promise], dead 有没有出错的 }
+ */
+let flowAhead = null;
+const flowKey = (jobs) => JSON.stringify(jobs[0]); // 几份只有 seed 不同，seed 是定的
+function startFlow(blueprint, p, helpers) {
+  if (!helpers || engineMode() !== 'rust') return;
   try {
-    const jobs = flowJobs(d, p);
-    if (!jobs) return null;
+    const { tasks } = flowTasks(blueprint.buildings, { goals: flowGoals(p), stack: Number(p.pile || 1), tech: pilerTechOf(p) });
+    if (!tasks || (flowAhead && !flowAhead.dead && flowAhead.key === flowKey(tasks))) return; // 量不了，或者这张刚派过
+    const ahead = flowAhead = { key: '', runs: tasks.map((t) => helpers.run(t)), dead: false };
+    for (const r of ahead.runs) r.catch(() => (ahead.dead = true)); // 没用上的、取消生成时停掉的没人等；帮手线程出过错的到 flowOf 重派
+    ahead.key = flowKey(tasks);
+  } catch {
+    /* 量不了的到 flowOf 再说原因 */
+  }
+}
+/** 试跑的结果（flowResult）；量不了、没有 Rust、半路取消都返回 null。cut：活要不要少量几段（firstOnly）；run：怎么派给帮手线程，不给就直接派 */
+async function flowOf(d, p, cut = (x) => x, run = null) {
+  const ahead = flowAhead;
+  flowAhead = null;
+  try {
+    const all = flowJobs(d, p);
+    if (!all) return null;
+    const jobs = cut(all);
     await engineForFlow();
     if (engineMode() !== 'rust') return null;
     const helpers = await poolReady();
     if (!helpers) return flowResult(runUntilEnough(jobs), p);
-    // 三次够了就定，不等最慢的那次；不够的等齐，写出来的数才不看谁先回来
-    const runs = [];
-    await new Promise((ok, bad) => {
-      for (const t of jobs) {
-        helpers.run(t).then((r) => {
-          runs.push(r);
-          if (runs.length === jobs.length || enoughRuns(runs)) ok();
-        }, bad);
-      }
-    });
-    return flowResult(runs, p);
+    return flowResult(await firstEnough(ahead && !ahead.dead && ahead.key === flowKey(jobs) ? ahead.runs : jobs.map(run ?? ((t) => helpers.run(t)))), p);
   } catch (e) {
     console.info(`[dsp-handcraft] 没试跑产量：${e.message}`);
     return null;
   }
 }
 const enoughRuns = (runs) => runs.every(Boolean) && flowVerdict(runs)?.ok === true;
+/** 帮手线程同时跑着的几次：三次够了就定，不等最慢的那次；不够的等齐，写出来的数才不看谁先回来 */
+function firstEnough(going) {
+  const runs = [];
+  return new Promise((ok, bad) => {
+    for (const job of going) {
+      job.then((r) => {
+        runs.push(r);
+        if (runs.length === going.length || enoughRuns(runs)) ok(runs);
+      }, bad);
+    }
+  });
+}
 /** 在这个线程里一次接一次跑，够了就停 */
 function runUntilEnough(jobs) {
   const runs = [];
@@ -1351,50 +1536,263 @@ function runUntilEnough(jobs) {
   }
   return runs;
 }
-/** 同 flowOf，就在这个线程里跑（继续优化换图时要当场定） */
-function flowHere(d, p) {
+/** 继续优化换图时试跑一张。helpers 是这一次用的线程池：点了「停下」它就关了，不能像 flowOf 那样再新开一个 */
+async function flowMore(d, p, helpers) {
   const jobs = flowJobs(d, p);
-  return jobs && flowResult(runUntilEnough(jobs), p);
+  return jobs && flowResult(helpers ? await firstEnough(jobs.map((t) => helpers.run(t))) : runUntilEnough(jobs), p);
 }
 
-/** 出好的一张（d，lineRun 的结果）试跑，产不够就再排（RETRIES）。结果多一个 flow */
+/** 换上的那张（x）照第一张（d）的规矩：高纬度不能更贴不下，压到 50 行的不能太长。不合的返回 null */
+function likeFirst(x, d, p) {
+  const { width, height } = x.metrics;
+  const high = beltZoneOf(p) === 'high' && height > CROSS_ROWS;
+  if (high && !d.tall) return null;
+  if (d.squash && Math.max(width / height, height / width) > (aspectCap(p) ?? SQUASH_KEEP)) return null;
+  return { ...x, ms: d.ms, ...(d.squash ? { squash: d.squash } : null), ...(high ? { tall: { ...d.tall, rows: height } } : null) };
+}
+
+/** 没裁的候选先跑一次头一段：不够的多半裁好了也不够，不值得再裁、再查（367 张里 246 张头一次不够，裁好了够的只有 15 张） */
+async function roughOk(prev, cand, p, helpers) {
+  const plan = planRough(prev, cand);
+  const { str, issues } = emitBlueprint(plan.graph, plan.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts: lineParts(plan.layout, p) });
+  const { tasks } = issues.length ? {} : flowTasks(str, { goals: flowGoals(p), stack: Number(p.pile || 1), tech: pilerTechOf(p) });
+  if (!tasks) return false;
+  const [t] = firstOnly(tasks);
+  const r = await (helpers ? helpers.run(t) : runTask(t));
+  return !!r && shareOk(r);
+}
+
+/**
+ * 产量不够的一张（d，line 是它的 lastLine），从没挑中的候选（spares，planSpares 给的）里找一张够的。
+ * 各张先拿没裁的跑一次，够的才裁剪、出图、检查、跑满四次；小的在前，头一张成的就用，返回 { d, flow, line }；找不到返回 null。
+ * 挑的时候只看得到没收尾的大小，收尾、伸出口会变大：做好了按交出去的样子再比一次上限，超了看下一张。做的时候出错的也看下一张
+ */
+async function runnerUp(d, p, id, line, spares, onStart) {
+  if (!line) return null;
+  const { plan, calc, effort } = line;
+  const size = (L) => L.area + L.belts;
+  const most = size(plan.layout) * RUNNER_MAX;
+  const high = beltZoneOf(p) === 'high' && !d.tall; // 高纬度不能换成更贴不下的
+  const cands = spares(RUNNERS, (L) => size(L) <= most && !(high && (plan.layout.rotated ? L.width : L.height) > CROSS_ROWS));
+  if (!cands.length) return null;
+  onStart?.();
+  const helpers = await poolReady();
+  const halted = async () => {
+    await new Promise((go) => setTimeout(go)); // 没有帮手线程时让取消的消息进得来
+    return cancelled.has(id) || engineWant !== 'rust';
+  };
+  const rough = (c) => roughOk(plan, c, line.p, helpers).catch(() => false);
+  const sent = helpers && cands.map(rough); // 没有帮手线程的轮到哪张才跑哪张：头一张就成的，后面几张不用跑
+  for (const [i, c] of cands.entries()) {
+    if (!sent && (await halted())) return null;
+    if (!(await (sent ? sent[i] : rough(c)))) continue;
+    if (await halted()) return null;
+    try {
+      const next = await planReadyAsync(plan, c, helpers);
+      if (size(next.layout) > most) continue;
+      const x = likeFirst(describePlan(next, calc, line.p, effort, d.threads), d, p);
+      const flow = x && (await flowOf(x, p, firstOnly)); // 没过检查的不试跑（flowJobs）
+      if (flow?.ok) return { d: x, flow, line: { ...line, plan: next, d: x } };
+    } catch (e) {
+      if (await halted()) return null;
+      console.warn('[dsp-handcraft] 换的这张没做成，看下一张：', e);
+    }
+  }
+  return null;
+}
+
+// ---------- 叠带：排好的图再压一压（src/plan/fold） ----------
+// 一格地面走两层带，通道窄下来，图就小了（game-rules 第 97 条）。挑中的那张和没挑中的几张（spares）各派一份给帮手线程，
+// 每份从叠到检查、试跑一次做完（fold/line.js 的 foldLine），留最小的。一张都没叠成就照旧交平铺的。
+// 平铺的那张先不试跑：叠好的产量够就用不着它，空出帮手线程来叠；多半叠不成了才派。
+/** 没挑中的再叠几张：平铺时最小的，叠完不一定最小 */
+const FOLD_OTHERS = 5;
+/** 叠带最多用排图的几成时间，最少、最多几毫秒：到点交手上最好的。「生成蓝图」人在等，够用的头半秒就有了，再等多半白等（2026/12/25 量的）；「继续优化」查图照旧给足。不按测速放宽：慢电脑排图也久，几成时间本来就跟着长，再放宽只多省 1% 的地，慢的题多一倍 */
+const foldSoon = (first) => Math.min(1500, Math.max(300, first * 0.3));
+const foldMs = (first) => Math.min(6000, Math.max(2500, first * 0.6));
+/** 到点了还在试跑的再等几毫秒 */
+const FOLD_GRACE = 300;
+/** 叠完的空间利用率最多比平铺的低多少：再低，图小了、空地反而多了，不要。两边都照蓝图数：页面上平铺的那个数是照排法数的，化工厂多的偏高 */
+const FOLD_LOOSER = 0.01;
+const usedShare = (str) => {
+  const { usedCells, area } = blueprintStats(fromStr(str.trim()));
+  return usedCells / area;
+};
+/** describePlan 的结果上记着它从哪张排法来。用 Symbol：展开（{ ...d }）跟着走，发给页面时不带 */
+const FROM = Symbol('from');
+/** 要 Rust 才能试跑，没有就不叠。最低配置（没解锁超级磁场）的不给 */
+const foldable = (p) => p.fold !== '0' && engineMode() === 'rust' && !earlyGame(p) && (p.orient || 'h') === 'h';
+
+/** 「共享翘曲器」时有几座站接不上翘曲器带、也没有空格自己存（stations.js 记的） */
+const dryStations = (plan) => plan.layout.missingWarpers?.length ?? 0;
+/** 叠平铺的一张 d 要派的活；不能叠的返回 null。x 是没挑中的一张（蓝图、排法）时叠它，规矩照 d 的 */
+function foldTask(d, p, x = d[FROM]) {
+  const { calc } = d[FROM] ?? {};
+  if (!calc || !foldable(p) || d.error || !d.feasible || !d.check.ok || !d.validate.ok || (calc.zone && calc.zone !== 'high')) return null;
+  const { width, height } = d.metrics;
+  const cap = aspectCap(p) ?? (d.squash ? SQUASH_KEEP : null);
+  return {
+    kind: 'fold', str: x.str, high: calc.zone === 'high',
+    // 上限按 d 算，不按 x 自己的：没挑中的可能更高、更长，叠完不能比本来要交的更出格
+    maxAspect: cap && Math.max(cap, width / height, height / width), maxRows: beltZoneOf(p) === 'high' ? Math.max(CROSS_ROWS, height) : Infinity, lanky: isLanky(width, height),
+    watch: calc.targets.length === 1 ? calc.targets[0].itemId : null,
+    check: { edgePorts: edgePortsOf(p), ...(shareWarpers(p) && { requireWarpers: true, missingWarpers: x.plan.layout.missingWarpers }) },
+    goals: flowGoals(p), stack: Number(p.pile || 1), tech: pilerTechOf(p),
+    dense: (d[FROM].used ??= usedShare(d[FROM].str)) - FOLD_LOOSER,
+  };
+}
+/**
+ * 叠 d 和没挑中的几张（spares，planSpares 给的），留最小的。返回 { best, near }，都是 { from 底下那张排法, plan「继续优化」接着的那张, r foldLine 给的 }：
+ * best 产量够的，near 都不够时出得最多的；叠不了、没叠成是空的。idle 见 foldMany
+ */
+async function foldRun(d, p, id, spares, idle) {
+  const task = foldTask(d, p);
+  if (!task) return {};
+  const t = performance.now();
+  const from = d[FROM];
+  const helpers = await poolReady();
+  const { width, height } = d.metrics;
+  const rest = helpers && spares ? spares(FOLD_OTHERS) : []; // 没有帮手线程的只叠挑中的
+  /** 没挑中的下一张做成能叠的；出不了图的不要。带子反正重新走，没重走、没裁的样子就够叠；ready 是做完的那张，挑中了「继续优化」要接着它 */
+  let making = 0; // 几张备选还没做好
+  const make = async () => {
+    while (rest.length) {
+      try {
+        const cand = rest.shift();
+        const plan = planRough(from.plan, cand);
+        if (dryStations(plan) > dryStations(from.plan)) continue; // 图小一点，换来一座站没有翘曲器，不划算
+        const { str, issues } = emitBlueprint(plan.graph, plan.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts: lineParts(plan.layout, p), stationPrefs: p.stationPrefs, targetId: from.calc.targetId, icons: from.calc.targets.map((x) => x.itemId) });
+        if (issues.length) continue;
+        let whole = null;
+        const ready = () => (whole ??= planReadyAsync(from.plan, cand, helpers).catch(() => null));
+        const one = { ...from, plan, str, ready };
+        return { from: one, task: foldTask(d, p, one), ready };
+      } catch {
+        /* 看下一张 */
+      }
+    }
+    return null;
+  };
+  // 做备选大半在这个线程上：一起做要全做完才有头一张，排着队做，做好一张派一张
+  let queue = Promise.resolve();
+  const next = () => {
+    making++;
+    return (queue = queue.then(make).finally(() => making--));
+  };
+  const pool = {
+    size: helpers ? helpers.size : 1, now: () => performance.now(), sleep: (ms) => new Promise((go) => setTimeout(go, ms)),
+    run: async (job) => (helpers ? helpers.run(job) : runTask(job)),
+  };
+  try {
+    const { best, near, said } = await foldMany({ from, task }, next, pool, { cap: width * height, ms: foldSoon(d.ms), grace: FOLD_GRACE, settle: 0, others: rest.length, halted: () => cancelled.has(id), idle: (run) => rest.length || making || idle(run), rival: idle });
+    console.info(`[dsp-handcraft] 叠带：${width}×${height} → ${said.join('；')}，${((performance.now() - t) / 1000).toFixed(1)} 秒`);
+    for (const one of [best, near]) if (one) one.plan = (await one.from.ready?.()) ?? one.from.plan;
+    return { best, near };
+  } catch (e) {
+    console.info(`[dsp-handcraft] 没叠带：${e.message}`);
+    return {};
+  }
+}
+/** 叠好的一份（foldRun 给的）→ 页面要的结果，像 describePlan 的。d 是页面本来要交的那张。对不上的返回 null，照旧交平铺的 */
+function foldedResult(d, p, one) {
+  if (!one) return null;
+  try {
+    const { from, r } = one;
+    const { plan, calc, str: plain } = from;
+    const base = from === d[FROM] ? d : { ...d, ...describePlan(plan, calc, p, from.effort, d.threads), ms: d.ms };
+    if (!base.feasible || !base.check.ok || !base.validate.ok) return null;
+    const look = foldedLook(base, plain, r.str);
+    const M = base.metrics;
+    const { area, usedCells, exBelt } = r.stats;
+    const space = { ...M.space, space: usedCells / area, factory: M.space.factoryCells / area, usedCells, area, exBelt };
+    const cells = look.routes.map((x) => x.cells);
+    const bs = runStats(cells);
+    const words = blueprintText({ ...plan.layout, width: r.w, height: r.h, area, belts: look.belts, space, power: look.power ? { name: plan.layout.power?.name, nodes: { length: look.power } } : null }, calc.label);
+    const str = askedLabels(relabelBlueprint(r.str, { shortDesc: words.title, desc: words.desc }), calc, p);
+    const cfg = look.stations.length ? stationCfg(str) : [];
+    const line = lineOfCalc(calc, energyOf(calc, plan.layout, p, M.sorterCounts, cfg));
+    const { blueprint, energy, monitors } = look.stations.length ? withBeacon(str, line, p) : { blueprint: str, energy: line.energy };
+    const goals = flowGoals(p);
+    const short = r.share < 1 ? shortGoals(goals, r.rates) : [];
+    return {
+      ...base, blueprint, energy, stationCfg: cfg,
+      model: withMonitors(look.model, monitors), ports: look.ports, stations: look.stations,
+      goal: { ...base.goal, space: space.space },
+      metrics: {
+        ...M, width: r.w, height: r.h, area, belts: look.belts, airBelts: bs.air, lifted: bs.lifts, steep: 0, maxLevel: bs.top, reroute: null, space,
+        longestBelt: Math.max(0, ...cells.map((c) => c.length)), power: M.power && { ...M.power, count: look.power, ext: '' },
+      },
+      tall: d.tall && r.h > CROSS_ROWS ? { ...d.tall, rows: r.h } : undefined,
+      folded: { from: { width: d.metrics.width, height: d.metrics.height }, untried: r.untried },
+      flow: { ok: r.share === 1, share: r.share, goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.rate, got: r.rates[i], short: !!short[i] })) },
+    };
+  } catch (e) {
+    console.warn('[dsp-handcraft] 叠好的图没用上：', e);
+    return null;
+  }
+}
+
+/** 叠带，叠好的更小、产量也够就用叠好的；不然试跑平铺的，不够就从没挑中的里找一张够的，找不到还交这张。返回 { d, flow, line }，line 是「继续优化」接着的那张 */
+async function judged(d, p, id, onStart) {
+  const line = lastLine?.d.blueprint === d.blueprint ? lastLine : null; // 跨线图没有：后台记着的是另一张
+  const spares = planSpares(line?.plan); // 够了就用不着，在这里放掉
+  let going = null;
+  const flat = (run) => (going ??= flowOf(d, p, undefined, run));
+  const plies = await foldRun(d, p, id, line && spares, flat);
+  if (cancelled.has(id)) return { d, flow: null, line };
+  const swap = (one) => {
+    const x = foldedResult(d, p, one);
+    return x && { d: x, flow: x.flow, line: line && { ...line, plan: one.plan, d: x } };
+  };
+  const folded = swap(plies.best);
+  if (folded) return folded;
+  const flow = await (plies.best ? flowOf(d, p) : flat()); // 叠好的图用不上：先派的那几份已经扔了，重新试跑
+  const mine = { d, flow, line };
+  if (!flow || flow.ok || cancelled.has(id)) return mine;
+  let other = null;
+  try {
+    other = await runnerUp(d, p, id, line, spares, onStart);
+  } catch (e) {
+    if (!cancelled.has(id)) console.warn('[dsp-handcraft] 换一张出错：', e); // 手上这张还在，不能跟着丢
+  }
+  console.info(`[dsp-handcraft] 试跑只出到 ${Math.round(mine.flow.share * 1000) / 10}%，${OTHER_STAGE}：${other ? '够了' : '没有够的'}`);
+  // 怎么换都不够：叠好的不比平铺的少产，就交叠好的
+  return other ?? ((plies.near?.r.share >= flow.share && swap(plies.near)) || mine);
+}
+
+/** 出好的一张（d，lineRun 的结果）试跑，产不够就换一张、再不够就多留余量再排。结果多一个 flow */
 async function yieldGuard(d, p, id, targets, frac) {
   const t0 = performance.now() - (d.ms ?? 0);
   // 已经有一张能用的了：页面别再计时弹「还没排完」（app.js 见到 drawn 停表）
   if (!d.error && d.feasible && d.check?.ok && !cancelled.has(id)) self.postMessage({ type: 'progress', id, drawn: true });
-  const flow = cancelled.has(id) ? null : await flowOf(d, p);
+  const est = (ms) => (performance.now() - t0 + ms) / 1000;
+  let best = cancelled.has(id) ? { d, flow: null } : await judged(d, p, id, () => stageMsg(id, OTHER_STAGE, est(d.ms / 3), true));
   if (cancelled.has(id)) return { error: CANCELLED };
-  if (!flow) return d;
-  const ms = retryMs(d.ms);
-  let best = { d, flow, line: lastLine };
-  for (const r of RETRIES) {
-    if (best.flow.ok || engineWant !== 'rust') break; // 半路关了「Rust 加速」：再排也量不出好坏
-    if (d.cross && r.cross === false) continue;
+  if (!best.flow) return best.d === d ? d : { ...best.d, ms: performance.now() - t0 };
+  if (!best.flow.ok && engineWant === 'rust') { // 半路关了「Rust 加速」：再排也量不出好坏
     await new Promise((go) => setTimeout(go)); // 没有帮手线程时让取消的消息进得来
     if (cancelled.has(id)) return { error: CANCELLED };
-    const q = r.of(p);
-    const rid = `${id}：${r.stage}`;
+    const ms = retryMs(d.ms);
+    const q = { ...p, spare: 1.05 };
+    const rid = `${id}：${RETRY_STAGE}`;
     retry = { id, rid };
     const timer = setTimeout(() => cancelRun(rid), ms * RETRY_HARD);
-    stageMsg(id, r.stage, (performance.now() - t0 + Math.min(d.ms, ms * RETRY_HARD)) / 1000, true);
+    stageMsg(id, RETRY_STAGE, est(Math.min(d.ms, ms * RETRY_HARD)), true);
     let got = null;
-    let next = null;
     try {
-      next = await lineRun(q, rid, targets, frac, ms);
+      const next = await lineRun(q, rid, targets, frac, ms);
       clearTimeout(timer);
-      if (!cancelled.has(rid) && !(next.tall && !d.tall)) got = await flowOf(next, q);
+      if (!cancelled.has(rid) && !(next.tall && !d.tall)) got = await judged(next, q, rid);
     } catch (e) {
       if (!cancelled.has(rid)) console.warn('[dsp-handcraft] 再排出错：', e); // 第一张还在，不能跟着丢
     }
     clearTimeout(timer);
-    retry = null;
-    activeId = id;
+    // 取消以后页面可能已经开排下一张：只收自己的
+    if (retry?.rid === rid) retry = null;
+    if (activeId === rid) activeId = id;
     if (cancelled.has(id)) return { error: CANCELLED };
-    console.info(`[dsp-handcraft] 试跑只出到 ${Math.round(best.flow.share * 1000) / 10}%，${r.stage}：${got ? `${Math.round(got.share * 1000) / 10}%` : '不能用'}`);
-    if (got && got.share > best.flow.share) {
-      best = { d: next, flow: got, line: lastLine };
-    }
-    if (best.flow.ok) break;
+    console.info(`[dsp-handcraft] 试跑只出到 ${Math.round(best.flow.share * 1000) / 10}%，${RETRY_STAGE}：${got?.flow ? `${Math.round(got.flow.share * 1000) / 10}%` : '不能用'}`);
+    if (got?.flow && got.flow.share > best.flow.share) best = got;
   }
   lastLine = best.line; // 「继续优化」接着页面上这张
   if (lastLine) lastLine.d.flow = best.flow;
@@ -1406,6 +1804,8 @@ async function yieldGuard(d, p, id, targets, frac) {
  *   machines、byFactory：建筑几台、按工厂分（研究站按实际台数，叠起来的每层都是一台）；
  *   seconds：预计用时，同开搜前的 estimateSeconds（帮手线程还没开时照 makePool 的条件猜几个）；分馏塔阵列不用搜，为 0；
  *   power：工厂满负荷用电（还没排，分拣器、喷涂机、物流站不算）；
+ *   error、full：一个星球放不下（planetFull），页面标红、不让排；
+ *   big：该切块的线（wantsBig）和 ROUTE_MACHINES 台以上的才有，切不切得成（bigForecast 的 ok）；will 为真时点「生成蓝图」就是切块排，不然整条排、太慢再切；
  *   chainItems：不设外部供应时这条线用到的物品（目标、中间产物、原料），页面左栏只列当前产线用得上的外部供应、新配方；算不出来为 null
  *   supplied：按现在的外部供应，产线从外面要的物品名（设了外部供应、可现在没人用的不在里面，左栏不列）；算不出来为 null
  *   autoRecipes、autoExt：珍奇默认换了配方的物品 ID、改成外部供应的物品名（withRare），左栏和自己选的一起列
@@ -1484,8 +1884,13 @@ function forecast(p) {
     const engine = engineWant === 'rust' && (!engineWasm || engineGot?.module) ? 'rust' : 'js';
     const est = estimateSeconds(calc, effortOf(p), p, helperCount(), engine);
     const e = powerDemand(calc, { sorters: 0 }, { sorter: Number(p.sorter) });
+    const machines = [...by.values()].reduce((n, x) => n + x, 0);
+    const full = planetFull(p, machines);
+    if (full) return { error: full, full: true, chainItems, supplied, ...rare };
+    const will = wantsBig(p, targets, frac);
+    const big = p.layout !== 'flat' && (will || machines >= ROUTE_MACHINES) ? bigForecast(p) : null;
     return {
-      machines: [...by.values()].reduce((n, x) => n + x, 0),
+      machines,
       ...(calc.sorterHint ? { sorterHint: calc.sorterHint } : {}),
       ...(calc.sorterFit ? { sorterFit: calc.sorterFit } : {}),
       ...(p.layout === 'flat' ? null : extraOf(calc, p)),
@@ -1496,6 +1901,8 @@ function forecast(p) {
       chainItems,
       supplied,
       graph: forecastGraph(calc),
+      ...(big ? { big: { ...big, will: will && big.ok } } : null),
+      ...(p.layout !== 'flat' && machines >= RESCUE_FROM && !bigReason(p) ? { rescue: true } : null), // 整条排太慢时能改成切块排（app.js 的 beltTimeout）
       ...rare,
     };
   } catch (e) {
@@ -1521,7 +1928,7 @@ function forecastGraph(calc) {
 }
 const forecastPower = (idle, work, sprayExtra) => ({ idle, work, sprayExtra, idleText: fmtWatts(idle), workText: fmtWatts(work), maxText: fmtWatts(work + sprayExtra) });
 /** 生成时会有几个帮手线程（预告估时用）：线程池还没开时照 makePool 的条件猜，开不了、没回音就是单线程 */
-const helperCount = () => (pool ? (pool.checked && !pool.ok ? 1 : pool.size) : pool === false || !helperUrl || threads < 2 || typeof Worker === 'undefined' ? 1 : threads);
+const helperCount = () => (pool ? (pool.tried && !pool.ok ? 1 : pool.size) : pool === false || !helperUrl || threads < 2 || typeof Worker === 'undefined' ? 1 : threads);
 
 /**
  * 有带产线排一张（整张，或跨线图的线南、线北一块）的 routeOptions：照页面的设置。more：再加、改的几项
@@ -1556,7 +1963,7 @@ function stationOf(p) {
 }
 
 /** 预检通过且没有自定义站设置时，建筑数据原样保留，只补最终蓝图头和校验码。 */
-function planBlueprint(plan, calc, p, checked) {
+function planBlueprint(plan, calc, p, checked, onBlueprint) {
   const text = blueprintText(plan.layout, calc.label);
   const icons = calc.targets.map((t) => t.itemId);
   if (checked) {
@@ -1568,7 +1975,7 @@ function planBlueprint(plan, calc, p, checked) {
     return { ...checked, str };
   }
   const parts = lineParts(plan.layout, p);
-  const { str, issues } = emitBlueprint(plan.graph, plan.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts, ...text, targetId: calc.targetId, icons, stationPrefs: p.stationPrefs });
+  const { str, issues } = emitBlueprint(plan.graph, plan.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts, ...text, targetId: calc.targetId, icons, stationPrefs: p.stationPrefs, onBlueprint });
   return { str, issues, parts, check: checkPlanBlueprint(str, calc, p, plan.layout) };
 }
 
@@ -1579,12 +1986,12 @@ function lineParts(layout, p) {
   return economyParts(layout, Number(p.belt), Number(p.sorter), ROUTE_DEFAULTS.headroom, { economy, autoSorter: p.autoSorter });
 }
 
-function carvedCheck(plan, calc, p) {
+function carvedCheck(plan, calc, p, onBlueprint) {
   // 出图要逐根选档的（前期线、自动使用低一级分拣器），裁剪时验过的那份没选档，不能直接用
   if (p.carve !== true || p.autoSorter || economyOf(p)) return;
   return takeCarveCheck(plan.graph, plan.layout, {
     belt: Number(p.belt), sorter: Number(p.sorter), stationPrefs: p.stationPrefs,
-    noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p),
+    noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p), onBlueprint,
   });
 }
 
@@ -1597,11 +2004,21 @@ function checkPlanBlueprint(str, calc, p, L) {
   return checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p), ...shared });
 }
 
-/** 排一张：搜索、出蓝图、检查，整理成页面要的结果（more：routeOptions 再加、改的几项，同 routeOf） */
-async function planOne(calc, p, helpers, effort, restarts, onRound = null, preview = null, more = null) {
+/** 排一张：搜索、出蓝图、检查，整理成页面要的结果（more：routeOptions 再加、改的几项，同 routeOf；keep：记不记住这张给「继续优化」用） */
+async function planOne(calc, p, helpers, effort, restarts, onRound = null, preview = null, more = null, keep = true) {
   const myId = activeId; // 这一份的编号（排的时候 activeId 可能换成后来的一份：暂停着的被新的一份停掉时）
   let plan;
   let options;
+  // 高纬度太高的还要压一压或跨线（tallHigh），这张多半不是交出去的那张，不先试跑。要叠带的也不先：叠好的够了就用不着（judged）
+  const ahead = !foldable(p);
+  const drawn = (L) => (bp) => ahead && L.feasible && !(beltZoneOf(p) === 'high' && blueprintSize(L).height > CROSS_ROWS) && startFlow(bp, p, helpers);
+  const likely = (graph, L) => {
+    try {
+      emitBlueprint(graph, L, { belt: Number(p.belt), sorter: Number(p.sorter), parts: lineParts(L, p), stationPrefs: p.stationPrefs, code: false, onBlueprint: drawn(L) });
+    } catch {
+      /* 只是猜，出不了图的留给后面报 */
+    }
+  };
   let once;
   try {
     options = {
@@ -1614,8 +2031,12 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
       ...(p.carve === true ? { carve: true, carveStationPrefs: p.stationPrefs } : {}),
       station: stationOf(p),
       power: p.power || null,
+      ...(p.strip ? { powerOptions: { zone: part('big').HIGH } } : null), // 高纬度大图的块
       orient: p.orient || 'h',
       onRound,
+      spares: true, // 产量不够时先从没挑中的里换（runnerUp）
+      // 多半就交这张时先派试跑，和最后那一试叠着做。线程要够两边分，不然后面的活得等试跑跑完
+      ...(ahead && helpers && helpers.size >= 2 * FLOW_RUNS && (p.orient || 'h') === 'h' ? { onLikely: likely } : {}),
       // 同样的输入再点一次「生成蓝图」换一个种子（app.js 记这是第几次）；第一次用规划器默认的种子，和命令行一样
       ...(p.again > 0 ? { seed: 7 + AGAIN_SEED * p.again } : {}),
     };
@@ -1643,11 +2064,11 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
   let checked;
   if (effort.untilTarget) {
     const blueprintOk = (pl) => {
-      checked = carvedCheck(pl, calc, p);
+      checked = carvedCheck(pl, calc, p, drawn(pl.layout));
       if (checked) return true;
       // 换种子前只出原来的简头。提前算标题和说明可能耗掉重排所剩的时间。
       const parts = lineParts(pl.layout, p);
-      const { str, issues } = emitBlueprint(pl.graph, pl.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts });
+      const { str, issues } = emitBlueprint(pl.graph, pl.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts, onBlueprint: p.stationPrefs == null ? drawn(pl.layout) : null });
       if (issues.length) return false;
       const check = checkPlanBlueprint(str, calc, p, pl.layout);
       if (!check.ok) return false;
@@ -1658,16 +2079,16 @@ async function planOne(calc, p, helpers, effort, restarts, onRound = null, previ
     for (let k = 1; k <= 3 && plan.targetMet && !blueprintOk(plan) && stopAt - Date.now() > 5000; k++) {
       try {
         // 重排只能用总时限剩下的时间（不然每次重排又领一份完整的时限）
-        const again = await once({ ...options, seed: (options.seed ?? 7) + 4099 * k, untilTarget: { maxMs: Math.max(0, stopAt - Date.now()) } });
+        const again = await once({ ...options, seed: (options.seed ?? 7) + 4099 * k, untilTarget: { ...effort.untilTarget, maxMs: Math.max(0, stopAt - Date.now()) } });
         if (again.targetMet) plan = keepResume(again, { ...again, ms: (plan.ms ?? 0) + (again.ms ?? 0) });
       } catch {
         break;
       }
     }
   }
-  const d = describePlan(plan, calc, p, effort, helpers ? helpers.size : 1, checked);
+  const d = describePlan(plan, calc, p, effort, helpers ? helpers.size : 1, checked, drawn(plan.layout));
   // 记住这一张，页面点「继续优化」时接着它搜（improve）；被取消、后来又开了别的一份的不记
-  if (!cancelled.has(myId) && activeId === myId && canPlanMore(plan)) {
+  if (keep && !cancelled.has(myId) && activeId === myId && canPlanMore(plan)) {
     plan.resume.options = options; // 预检不通过换过种子，也从这次生成原定的种子和时限出发
     lastLine = { id: myId, plan, calc, p, effort, d, n: 0 };
   }
@@ -1696,7 +2117,7 @@ const CANCELLED = '已取消本轮生成。';
 /** 估几座物流站要看的选项（height-search.js 的 preferCross） */
 const crossStations = (p) => ({ ...routeOf(p), externalStack: Number(p.pile || 1), stationSlots: stationOf(p).slots });
 /** 换到下一步（压 50 行、跨线）：进度条照这一步重新估，状态栏写在做什么（页面 setBusy 的计时器） */
-const stageMsg = (id, stage, est, drawn = false) => self.postMessage({ type: 'progress', id, stage, est, reest: true, search: null, finish: null, round: 0, ...(drawn ? { drawn } : null) });
+const stageMsg = (id, stage, est, drawn = false, clock = false) => self.postMessage({ type: 'progress', id, stage, est: est == null ? null : est + carried, reest: true, search: null, finish: null, round: 0, ...(drawn ? { drawn } : null), ...(clock ? { clock } : null) });
 
 /** 高纬度排出来高于 50 行的（d：describePlan 的结果）：压到 50 行或跨线，都不成出 d、写上只能贴在赤道附近（tall） */
 async function tallHigh(d, ctx) {
@@ -1743,6 +2164,13 @@ async function tryCross(ctx) {
     if (!cancelled.has(id)) console.warn('[dsp-handcraft] 跨线图出错：', e);
     return null;
   }
+}
+
+/** 两区的图给页面画的建筑表：线北的列按实际宽度拉宽，两区才对得上 */
+function stretched(blueprint) {
+  const { south, north } = crossBands(['mid', 'high']);
+  const wide = south.cells / north.cells;
+  return inspectBlueprint(blueprint, false).buildings.map((b) => (b.area ? { ...b, at: b.at.map(([x, y, z]) => [x * wide, y, z]) } : b));
 }
 
 /**
@@ -1793,6 +2221,7 @@ async function crossRun(ctx) {
       self.postMessage({ type: 'progress', id, stage: `分成两块跨 46.8° 线：第 ${m[1]} 轮` });
     },
     name: calc.targets.map((t) => t.name).join('、'),
+    onBlueprint: (bp) => startFlow(bp, p, helpers),
     belt: Number(p.belt),
     sorter: Number(p.sorter),
     seed: p.again > 0 ? 1 + AGAIN_SEED * p.again : 1,
@@ -1820,11 +2249,9 @@ async function crossRun(ctx) {
   // 两块各做各的：两块各有成品出口，监测器各按那一块做的份额设，共用信标
   const shares = r.split.rates ? [r.split.rates.south, r.split.rates.north].map((x) => x / (r.split.rates.south + r.split.rates.north)) : null;
   const { blueprint, energy } = withBeacon(str, line, p, { zones: [band.south, band.north], shares });
-  const look = inspectBlueprint(blueprint, false);
   // 46.8° 线在图上的位置：线北那区摞在线南上面（inspectBlueprint 照区的锚点往上抬），线在两区交界那半格
-  const seam = fromStr(r.str).areas[1].anchorLocalOffset.y - 0.5;
-  const stretch = [1, band.south.cells / band.north.cells];
-  const buildings = look.buildings.map((b) => (b.area ? { ...b, at: b.at.map(([x, y, z]) => [x * stretch[b.area], y, z]) } : b));
+  const seam = r.cross.blueprint.areas[1].anchorLocalOffset.y - 0.5;
+  const buildings = stretched(blueprint);
   const res = r.best.result;
   return {
     target: calc.target,
@@ -1849,10 +2276,560 @@ async function crossRun(ctx) {
   };
 }
 
+// ---------- 大图：切成块，每块排几种形状、叠带，贴边拼成一张（web/src/parts/big.js） ----------
+// 大的线整条排得慢、排得大，再大就排不动。多大的切由 src/plan/big/worth.js 定。切成一份不超过 250 台的块（src/plan/big/cut.js），每块按菜单排三种形状（menu.js），各自叠带（src/plan/fold），
+// 再把所有份贴边装进 131 行（src/emit/pack）。这个线程只派活、收结果：一块从排到叠好是一件活，在一个帮手里从头做到尾（blockTask），
+// 拼图也是（bigTask）。
+// 几个线程、机器快慢都排出同一张：每块写死 6 轮、不看钟；结果按活的编号收，不按谁先回来；装箱按步数停。
+
+/** 每块几轮退火。单张那样按线程数凑整的话，图就和电脑有关了 */
+const BLOCK_ROUNDS = 6;
+/** 不看钟：时限放到碰不到（十来天），改成最多搜这么多段。2026/12/24 量过 1100 多张：排成的 99.5% 不超过 9 段，排不成的要搜到 18 段才认输，最长 126 秒 */
+const BLOCK_STOP = { maxMs: 1e9, maxSegments: 9 };
+/** 块的档位（menu.js 的 shapeOptions 给名字）：美观、省时的美观（步数少一半多）、标准 */
+const BLOCK_EFFORT = { fine: EFFORT.fine, E: { ...EFFORT.fine, iterations: 3000, bigIters: 1000 }, normal: NORMAL_EQUATOR };
+/** 同时最多几个帮手排块：每个帮手各带一份规划器和引擎，线程再多内存吃不消 */
+const BIG_LANES = 8;
+/** 拼图一回试几个种子，取最窄的；有报错、南北贴得下的位置太少就换一批种子，最多几回 */
+const BIG_PACKS = 4;
+const CROSS_PACKS = 8; // 跨线的：供电断成两张网的不能要，种子要多几个
+const BIG_TRIES = 3;
+const BIG_SPOTS = 3;
+/** 一块一张都排不出来时最多对半切小几回；这么多台以下的不再切 */
+const HALVES = 2;
+const HALVE_FROM = 40;
+/**
+ * 赤道一圈 1000 格（big.CIRCLE）。估出来宽过 FIT 的算一个星球放不下，页面标红、不排（用户 2026/12/24：「如果超过一个星球的话，就不让建了，直接显示红色」）。
+ * SURE 是写给玩家的「最多约多少」照多宽算：估宽会差几个百分点，照着填要排得成。拼出来宽过 HOPELESS 的换种子也救不回来
+ */
+const RING_FIT = 950;
+const RING_SURE = 920;
+const RING_HOPELESS = 1030;
+/** 高纬度线南一圈 800 格，同样留一点；估得没赤道准，SURE 多留些 */
+const HIGH_CELLS = 800;
+const HIGH_FIT = 784;
+const HIGH_SURE = 670;
+/** 赤道、高纬度各是这么多台以下的一定放得下，不估（最占地的是对撞机：赤道一千四百台、高纬度不到四百台就满一圈）；过了 PLANET_MOST 台的一定放不下，先按这么多台算（量大到离谱时，份数加一都加不动） */
+const PLANET_FROM = 1000;
+const PLANET_FROM_HIGH = 300;
+const PLANET_MOST = 1e6;
+
+/** 一块试跑不够时照这几个倍数多排一点。不换种子：13 张不够的，多排 5% 救回 12 张（中位 5 秒），换种子只救回 6 张（中位 11 秒） */
+const BLOCK_SPARES = [1.05, 1.1];
+
+/** 排一块的一张：照 lineRun，去掉跨线、预览、进度和看钟的那几样。q 是这一块的参数（再排时换过种子或多留了余量） */
+async function blockDraw(q, shape) {
+  const { targets, frac } = goalsOf(q);
+  const effort = { ...BLOCK_EFFORT[shape.effort], timeLimit: null, untilTarget: BLOCK_STOP };
+  const more = { maxHeight: shape.maxHeight, ...(shape.rowWidth > 0 ? { rowWidth: shape.rowWidth } : null) };
+  // 不经过帮手（自己就是帮手），也不记进「继续优化」
+  const draw = (calc, limit = null) => planOne(calc, q, null, effort, BLOCK_ROUNDS, null, null, { ...more, ...limit }, false);
+  // 排成了长条的，限住宽再排一次；限住了排不成就用长条（menu.js 的 maxWidth）
+  const one = async (calc) => {
+    const d = await draw(calc);
+    if (!(shape.maxWidth > 0) || !(d.metrics?.width > shape.maxWidth * part('big').STRIP) || blockFault(d)) return d;
+    const folded = await draw(calc, { maxWidth: shape.maxWidth });
+    return blockFault(folded) ? d : folded;
+  };
+  // 按赤道带边上的格宽排：这一份最后落在赤道两边哪几行，排的时候还不知道
+  const calc = plannedCalc(lineInput(q, targets, frac, q.strip ? 'high' : 'equator'), q);
+  const d = await one(calc);
+  if (d.feasible !== false || !d.sorterAdvice || !worthSpreading(d.sorterAdvice, calc.units.length, d.penalties?.map((x) => x.kind))) return d;
+  // 分拣器不够快：同 lineRun，多放几台工厂再排一张
+  const spread = spreadSorterLoad(calc, d.sorterAdvice.units, d.sorterAdvice.current);
+  const next = spread && (await one(fitLine(spread, q)));
+  return next && !blockFault(next) ? next : d;
+}
+/** 这张不能用的原因，能用是 null */
+function blockFault(d) {
+  if (d.error) return d.error;
+  if (!d.feasible) return d.penalties[0]?.msg ?? '没排出来';
+  if (!d.check.ok) return `检查 ${d.check.errors.length} 处：${d.check.errors[0]}`;
+  return d.validate.ok ? null : `自查：${d.validate.errors[0]}`;
+}
+/** 一份试跑：{ share 出到几成 }；量不了的 share 是 null，写原因 skip */
+function blockFlow(str, goals, p) {
+  const jobs = part('big').goalsFor(str, goals, { stack: Number(p.pile || 1), tech: pilerTechOf(p) });
+  if (!jobs.tasks) return { share: null, skip: jobs.skip };
+  const runs = runUntilEnough(jobs.tasks);
+  return runs.every(Boolean) ? { share: flowVerdict(runs).share } : { share: null, skip: '试跑没跑起来' };
+}
+const pct = (share) => `${Math.round(share * 1000) / 10}%`;
+
+/**
+ * 帮手线程里排好一块的一种形状，从头做到尾：排 → 检查 → 试跑（不够就多排一点）→ 叠带、过门、检查、核对是同一条线（src/plan/fold 的 foldChecked）→ 试跑。
+ * 不经过 run、lineRun：那两个会改引擎开关，还往页面发带编号的消息，编号撞上活的编号就被池子当成交卷。
+ *   task { kind: 'block', p 这一块的参数, shape { effort, maxHeight, rowWidth, seed }, goals [{ item, rate }] 一份要出多少, fold 要不要叠, foldSeed,
+ *     retry false 时试跑不够也不再排（头一批：别的形状多半够，不等它）, 'spare' 是知道这一种不够、直接从多排一点排起, flow false 时不试跑也不再排（量用时、对拍用） }
+ *   返回 { plain { str, w, h, share 产量出到几成, dry 哪几座站没有翘曲器 } | null, fold { str, w, h, untried 没在游戏里贴过却接了半层带的机型 } | null, why [哪一步没过], ms, machines, rounds 搜了几段, draws 排了几张 }
+ */
+async function blockTask({ p: base, shape, goals, fold = true, foldSeed = 1, retry = true, flow = true }) {
+  const t0 = performance.now();
+  const out = { plain: null, fold: null, why: [], ms: 0, machines: 0, rounds: 0, draws: 0 };
+  const end = () => ({ ...out, ms: Math.round(performance.now() - t0) });
+  if (engineMode() !== 'rust') return out.why.push('Rust 引擎没开'), end();
+  const p = { ...base, again: shape.seed };
+  try {
+    return await blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow }), end();
+  } catch (e) {
+    if (e.partsFailed) throw e; // 那块代码没下下来：不是排不出来，整份报「请重试」
+    return out.why.push(e.message), end(); // 这一种形状不成，别的照排
+  }
+}
+/** 「共享翘曲器」时排好的一张里，哪几座站接不上翘曲器带、也没有空格自己存（从 0 数） */
+const dryOf = (d, p) => (shareWarpers(p) && d[FROM]?.plan.layout.missingWarpers) || [];
+/** 这张贴不进它要去的那一带的原因，贴得进是 null */
+function misfit(str, p, missingWarpers) {
+  if (!p.strip) return part('big').landsSomewhere(str) ? null : '赤道附近哪里都贴不下';
+  const { errors } = checkBlueprint(str, { zone: part('big').HIGH, missingWarpers });
+  return errors.length ? `按高纬度检查 ${errors.length} 处：${errors[0]}` : null;
+}
+async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow }) {
+  const more = flow && retry ? BLOCK_SPARES.map((spare) => ({ ...p, spare })) : [];
+  const tries = retry === 'spare' && more.length ? more : [p, ...more];
+  for (const q of tries) {
+    const d = await blockDraw(q, shape);
+    out.draws++;
+    out.rounds += d.goal?.rounds ?? 0;
+    const fault = blockFault(d) ?? misfit(d.blueprint, p, dryOf(d, p));
+    if (fault) out.why.push(fault);
+    // 照原来的量就排不成：多排一点更不成，换别的形状是补排的事（bigRun）
+    if (fault && q === p) break;
+    if (fault) continue;
+    const str = d.blueprint.trim();
+    const { share, skip } = flow ? blockFlow(str, goals, p) : { share: null };
+    if (!out.plain || share > out.plain.share) {
+      out.plain = { str, w: d.metrics.width, h: d.metrics.height, share, dry: dryOf(d, p) };
+      out.machines = d.metrics.factories;
+    }
+    if (skip) out.why.push(`试跑没量：${skip}`);
+    if (share === 1 || share === null) break; // 够了，或者量不出来（再排也不知道好坏）
+    out.why.push(`试跑只有 ${pct(share)}`);
+  }
+  if (!fold || !out.plain || (flow && out.plain.share !== 1)) return;
+  const missing = out.plain.dry;
+  const f = part('big').foldChecked(out.plain.str, { seed: foldSeed, missing, ...(p.strip ? { key: 'high', band: part('big').HIGH } : null) });
+  if (!f.ok) return void out.why.push(`叠带：${f.why}`);
+  const off = misfit(f.str, p, missing);
+  if (off) return void out.why.push(`叠完${off}`);
+  const after = flow ? blockFlow(f.str, goals, p) : { share: 1 };
+  if (after.share === 1) out.fold = { str: f.str, w: f.w, h: f.h, untried: f.untried };
+  else out.why.push(after.share === null ? `叠完试跑没量：${after.skip}` : `叠完试跑只有 ${pct(after.share)}`);
+}
+/** 帮手线程里拼一回图（{ kind: 'big', blocks, steps, seed, local, caps, title, icons }）；带 check 的只把那张整个查一遍（missing：拼图回的那份），回 { errors, free, band } */
+function bigTask({ kind, check, missing, high, ...task }) {
+  if (check && high) return { errors: part('big').crossErrors(check, missing) };
+  if (check) return { errors: checkBlueprint(check, { zone: freeZone('equator'), missingWarpers: missing }).errors, ...part('big').placesOf(check) };
+  const { blocks, ...opts } = task;
+  return high ? part('big').packCross(blocks, opts) : part('big').packBlocks(blocks, opts);
+}
+
+let tablet = false; // iPad 的浏览器写自己是 Mac，页面照触屏认出来告诉这里（init）
+/** 不能切块排的原因（一句话），能切是空串 */
+function bigReason(p) {
+  const { targets, frac } = goalsOf(p);
+  if (p.layout === 'tower' || p.layout === 'flat' || frac.ej.goal) return '只有直接生成的产线能切。';
+  if (frac.on && frac.isGoal) return '重氢选了分馏塔阵列。';
+  if (!targets.every((t) => t.rate > 0)) return '每分钟产量需要是正数。';
+  if (!p.station) return '要接星际站。';
+  if (p.station !== 'ils') return '要用星际站。';
+  if (String(p.belt) !== '3') return '要用极速传送带。';
+  if (Number(p.sorter) !== 2014) return '要用集装分拣器。';
+  if (p.power !== 'substation') return '要用卫星配电站。';
+  if (engineWant !== 'rust') return '要打开「Rust 加速」。';
+  if (tablet || /Android|iPhone|iPad|Mobile/.test(self.navigator?.userAgent ?? '')) return '手机、平板上排不了。';
+  if (pool === false || (pool ? pool.tried && !pool.ok : threads < 2 || !helperUrl)) return '这个浏览器开不了后台线程。';
+  return '';
+}
+/** 整条线几台工厂，和预告写的是同一个数 */
+const machinesIn = (calc) => calc.units.reduce((n, u) => n + (u.labs ?? u.count), 0);
+const lineMachines = (p, targets, frac) => machinesIn(plannedCalc(lineInput(p, targets, frac), p));
+/** 玩家自己定了长宽比、要竖着排的，整条排得动就照他的：大图定死横着、131 行高 */
+const ownShape = (p, machines) => machines < ROUTE_MACHINES && Boolean(aspectCap(p) || (p.orient && p.orient !== 'h'));
+/** 这条线切成块排吗：程序自己定，标准在 src/plan/big/worth.js。p.big 是量数用的，'1' 一定切、'0' 一定不切，页面不给 */
+function wantsBig(p, targets, frac) {
+  if (p.big === '0' || !targets.every((t) => t.rate > 0) || bigReason(p)) return false;
+  if (p.big === '1') return true;
+  try {
+    const calc = plannedCalc(lineInput(p, targets, frac), p);
+    const machines = machinesIn(calc);
+    if (ownShape(p, machines)) return false;
+    return bigWorth(machines, () => {
+      const est = estimateSeconds(calc, effortOf(p), p, BIG_LANES, 'rust', 1); // 照参照机、线程够用估：切不切不能看这台电脑快慢
+      return (est.search + est.finish) * est.segs;
+    }, zoneOf(p) !== 'high' && pilerTechOf(p) === 0 ? beltsOf(calc.flows) : 0);
+  } catch {
+    return false; // 算不出来的照整条排，出错照原来那样报
+  }
+}
+/** 整条线怎么切：预告和生成要的是同一份，记着最近那次（百来种物品的线切一次要一两秒） */
+let bigCutMemo = null;
+function bigCut(p) {
+  const { targets, frac } = goalsOf(p);
+  const input = lineInput(p, targets, frac, null);
+  const high = zoneOf(p) === 'high';
+  const key = JSON.stringify([input, high]);
+  if (bigCutMemo?.key === key) return bigCutMemo;
+  const big = part('big');
+  const { blocks, between } = big.cutLine(input, high ? { max: big.HIGH_MAX } : {});
+  const spray = sprayOf(p).level;
+  for (const b of blocks) b.area = big.estimateArea(b.calc, b.n, spray);
+  return (bigCutMemo = { key, input, frac, blocks, between, copies: blocks.reduce((n, b) => n + b.n, 0), width: big.guessWidth(blocks, high), high });
+}
+/** 一个星球最多做这次的 k 成：写成一句话。只做一样的写每分钟多少，往小取两位数 */
+function fullText(p, k) {
+  const { targets } = goalsOf(p);
+  const most = targets.length === 1 ? `最多约 ${roundDown(targets[0].rate * k)}/分` : `最多约这次的 ${k < 0.1 ? roundDown(k * 100) : Math.floor(k * 100)}%`;
+  return zoneOf(p) === 'high' ? `高纬度放不下，${most}。选赤道能放更多。` : `一个星球放不下，${most}。`;
+}
+/** 往小取两位有效数字 */
+const roundDown = (x) => {
+  const unit = 10 ** (Math.floor(Math.log10(x)) - 1);
+  return Number((Math.floor(x / unit + 1e-9) * unit).toPrecision(2));
+};
+/**
+ * 这条线一个星球放不放得下：放得下是空串，放不下是给玩家看的一句话，预告标红、点了也不排。
+ * 按切成块、叠好、拼起来估的宽算；切不了块的（没用星际站、没开 Rust……）整条排只会更宽，也照这个算
+ */
+function planetFull(p, machines) {
+  if (p.layout === 'flat' || !(machines >= (zoneOf(p) === 'high' ? PLANET_FROM_HIGH : PLANET_FROM))) return '';
+  const { targets } = goalsOf(p);
+  const one = targets.length === 1;
+  /** 只做这次的 k 成有多宽。只做一样的照写出来的那个整数算 */
+  const cutAt = (k) => bigCut({ ...p, targets: targets.map((t) => ({ target: t.target, rate: one && k < 1 ? roundDown(t.rate * k) : t.rate * k })) });
+  let k = Math.min(1, PLANET_MOST / machines);
+  let cut;
+  try {
+    cut = cutAt(k);
+  } catch (e) {
+    if (e.partsFailed) throw e; // 那块代码没下下来：照「请重试」处理
+    return ''; // 切不出来就估不了，照旧排
+  }
+  const fit = cut.high ? HIGH_FIT : RING_FIT;
+  if (cut.width <= fit) return '';
+  // 少做一点能不能放下：每种块至少要一份，宽不照着产量降，算出来的再估一遍
+  const sure = cut.high ? HIGH_SURE : RING_SURE;
+  let { width } = cut;
+  for (let i = 0; i < 5; i++) {
+    k *= i ? Math.min(0.95, sure / width) : sure / width;
+    ({ width } = cutAt(k));
+    if (width <= sure) return fullText(p, k);
+  }
+  return `要做的东西太多，${cut.high ? '高纬度放不下。选赤道能放更多。' : '一个星球放不下。少做几样。'}`;
+}
+/** 预告里的大图那一项：{ ok, why 不能走的原因, blocks 几种块, copies 几份, width 大约多宽, seconds 大约几秒 } */
+function bigForecast(p) {
+  const why = bigReason(p);
+  if (why) return { ok: false, why };
+  try {
+    const cut = bigCut(p);
+    return { ok: true, why: '', blocks: cut.blocks.length, copies: cut.copies, width: Math.round(cut.width), seconds: bigSeconds(cut) };
+  } catch (e) {
+    if (e.partsFailed) throw e; // 那块代码没下下来：整份预告标成要重问（forecast）
+    return { ok: false, why: e.message };
+  }
+}
+function bigSeconds(cut) {
+  return part('big').guessSeconds(cut.blocks, Math.min(helperCount(), BIG_LANES), bench ? bench.ms / TIME_MODEL.ref.benchMs : 1, cut.high);
+}
+
+/** 每一块交给排图的参数：整条线的设置不变，目标和外来料换成这一块的，配方、珍奇、喷法都照整条线挑好的；信标等拼好了整张放一座 */
+function blockParams(p, block, frac) {
+  return {
+    ...p, layout: 'line', targets: block.targets, raw: block.raw.map((id) => ITEMS.get(id).name), recipes: frac.recipes, rare: false, rareOff: [],
+    spray: block.calc.units.some((u) => u.spray) ? p.spray : 0, // 一道都不喷的块别给增产剂留格子
+    ...(zoneOf(p) === 'high' ? { lat: 'high', strip: true } : { lat: 'equator' }), aspect: '', orient: 'h', beacon: '0', autoSorter: false, big: '0',
+  };
+}
+/** 同时最多 n 件；排在前面的先做 */
+function lanesOf(n) {
+  let free = n;
+  const waiting = [];
+  return async (job) => {
+    if (free > 0) free--;
+    else await new Promise((go) => waiting.push(go));
+    try {
+      return await job();
+    } finally {
+      if (waiting.length) waiting.shift()();
+      else free++;
+    }
+  };
+}
+/** 大图一定用 Rust：没下完、没编好就等它（单张不等，先照 JS 排；一块照 JS 排要几分钟）。页面等满 60 秒会改回 JS（useEngine），那时也不等了 */
+let engineQuit = null;
+async function bigEngine(id) {
+  const loading = engineLoad(); // Node 里没有地址，是 null
+  if (loading && !engineGot) self.postMessage({ type: 'progress', id, stage: '加载中', search: null, finish: null, round: 0 });
+  const got = await Promise.race([loading, new Promise((quit) => { engineQuit = quit; })]);
+  engineApply();
+  return !got?.error && engineMode() === 'rust';
+}
+
+/** 大图总调度，结果格式照 crossRun，多一项 mosaic */
+async function bigRun(p, id) {
+  const t0 = performance.now();
+  const ready = await bigEngine(id);
+  const helpers = ready && (await poolReady());
+  if (cancelled.has(id)) return { error: CANCELLED };
+  if (!helpers) return { error: ready ? bigReason(p) || '请重试' : '请重试' };
+  activeId = id;
+  try {
+    return await bigMake(p, id, helpers, t0);
+  } catch (e) {
+    if (cancelled.has(id)) return { error: CANCELLED };
+    throw e;
+  } finally {
+    helpers.stop(); // 每个帮手排过几块以后占几百 MB，页面画大图也要内存：关掉，下一张再开
+  }
+}
+async function bigMake(p, id, helpers, t0) {
+  helpers.onProgress = null; // 不出实时预览
+  const big = part('big');
+  const cut = bigCut(p);
+  const est = carried + bigSeconds(cut);
+  const slow = Math.max(1, bench ? bench.ms / TIME_MODEL.ref.benchMs : 1);
+  const S = p.again || 0; // 再点一次「生成蓝图」换的种子
+
+  // 进度：句首写在做什么，进度条照做完的件数走。补排、换种子重拼会让总件数变多，只许往前
+  const ahead = { search: 0, finish: 0 };
+  const say = (stage, share, step = 'search') => {
+    ahead[step] = Math.max(ahead[step], share);
+    self.postMessage({ type: 'progress', id, stage, est, search: null, finish: null, round: 0, [step]: [ahead[step], 1] });
+  };
+  const lane = lanesOf(Math.min(helpers.size, BIG_LANES));
+  const send = (task, limit) => lane(() => {
+    if (cancelled.has(id)) throw new Error(CANCELLED);
+    return helpers.run(task, limit * slow);
+  });
+
+  // 一、每块排几种形状
+  const cutBlocks = cut.blocks.slice(); // 排不出来的块会换成对半切小的，cut 是记着的那份，不改它
+  const high = zoneOf(p) === 'high';
+  const [MENU, EXTRA] = high ? [big.MENU_HIGH, big.EXTRA_HIGH] : [big.MENU, big.EXTRA];
+  let total = cutBlocks.length * MENU.length;
+  let done = 0;
+  const tell = () => say(`排第 ${Math.min(done + 1, total)}/${total} 张`, done / total);
+  tell();
+  const shapeOf = async (b, entry, retry = false) => {
+    const shape = big.shapeOptions(b, entry, sprayOf(p).level);
+    const q = blockParams(p, b, cut.frac);
+    const r = await send({ kind: 'block', p: q, shape: { ...shape, seed: shape.seed + S }, goals: flowGoals(q), foldSeed: 1 + S, retry }, big.blockLimit(b));
+    done++;
+    tell();
+    return { key: entry.key, plain: null, fold: null, ...(r ?? { why: ['超时或线程出错'] }) };
+  };
+  // 费时的先派：最后剩下的都是小活，几个帮手差不多一起做完
+  const first = cutBlocks.flatMap((b) => MENU.map((entry) => ({ b, entry, cost: big.blockSeconds(b) }))).sort((x, y) => y.cost - x.cost);
+  for (const j of first) j.got = shapeOf(j.b, j.entry);
+  const body = (str) => str.split('"')[1] ?? str; // 蓝图头里写着几点出的，一样的图整串也不一样：只比引号里的建筑
+  const enough = (got) => new Set(got.filter((g) => g.plain?.share === 1).map((g) => body(g.plain.str))).size;
+  const menuOf = (b) => Promise.all(MENU.map((entry) => shapeOf(b, entry)));
+  const shapes = await Promise.all(cutBlocks.map(async (b, k) => {
+    let got = await Promise.all(MENU.map((entry) => first.find((j) => j.b === b && j.entry === entry).got));
+    const add = async (list) => {
+      total += list.length;
+      tell();
+      got.push(...(await Promise.all(list.map(([entry, retry]) => shapeOf(b, entry, retry)))));
+    };
+    // 三种一种都没排出来：多半是料太密，换种子没用（全喷的电磁矩阵 250 台一块，连排 11 张都不成），对半切小再排。
+    // 不先试名单里不限行宽的：凑得出一种大块的，可拼起来比切小的宽一成（铁块那题 277 → 304 列）
+    for (let i = 0; i < HALVES && !got.some((g) => g.plain) && b.machines > HALVE_FROM; i++) {
+      b = cutBlocks[k] = big.halve(b);
+      total += MENU.length;
+      tell();
+      got = await menuOf(b);
+    }
+    // 能用的不到两种就补：先是排成了、只差一点产量的那几种多排一点，再照名单；补完还是一种就用一种
+    const near = MENU.filter((entry) => got.some((g) => g.key === entry.key && g.plain && g.plain.share !== null && g.plain.share < 1));
+    const rest = [...near.map((entry) => [entry, 'spare']), ...EXTRA.map((entry) => [entry, true])];
+    while (enough(got) < 2 && rest.length) await add(rest.splice(0, 2 - enough(got)));
+    return got;
+  }));
+  if (cancelled.has(id)) return { error: CANCELLED };
+  const tShapes = performance.now();
+
+  // 二、每块留下能用的：不叠的、叠好的都算一种，一样的只留一张。一种产量够的都没有，用出得最多的那张，写明
+  const short = [];
+  const bins = cutBlocks.map((b, k) => {
+    let list = shapes[k].filter((g) => g.plain?.share === 1);
+    if (!list.length) {
+      list = shapes[k].filter((g) => g.plain).sort((x, y) => (y.plain.share ?? 0) - (x.plain.share ?? 0)).slice(0, 1);
+      if (list.length) short.push({ name: b.name, share: list[0].plain.share });
+    }
+    // 站都有翘曲器的几种就够用了：不为了图小一点，换来一座站没有翘曲器
+    const wet = list.filter((g) => !g.plain.dry?.length);
+    if (wet.length) list = wet;
+    const forms = new Map();
+    for (const f of list.flatMap((g) => [{ str: g.plain.str, fold: null, dry: g.plain.dry }, ...(g.fold ? [{ str: g.fold.str, fold: g.fold, dry: g.plain.dry }] : [])])) if (!forms.has(body(f.str))) forms.set(body(f.str), f);
+    return { b, n: b.n, strs: [...forms.values()].map((f) => f.str), folds: [...forms.values()].map((f) => f.fold), dry: [...forms.values()].map((f) => f.dry) }; // folds：第几种是叠好的，不叠的是 null
+  });
+  const none = bins.findIndex((x) => !x.strs.length);
+  if (none >= 0) {
+    console.info(`[dsp-handcraft] 大图：「${cutBlocks[none].name}」没排出来：${shapes[none].map((g) => `${g.key} ${g.why.join('、')}`).join('；')}`);
+    return { error: `「${cutBlocks[none].name}」这一块排不出来。把产量调小一点，或者再点一次「生成蓝图」。` };
+  }
+
+  // 三、拼：几个种子各拼一回，取没报错、南北好贴的里最窄的，一样窄取种子小的
+  say('拼图', 1);
+  const { local, caps } = big.slotCaps(cutBlocks, cut.between, cut.input.targets);
+  const blocks = bins.map(({ n, strs, dry }) => ({ n, strs, dry }));
+  const copies = blocks.reduce((n, b) => n + b.n, 0);
+  const steps = high ? big.CROSS_STEPS : big.packSteps(copies);
+  const calc = calculateLine(cut.input);
+  const look = { title: calc.label, icons: calc.targets.map((t) => t.itemId) };
+  // ring：绕赤道一圈时首尾不碰要几列。比一圈宽的排在后面。高纬度的贴在哪一行是定的，看电网连不连得成一张
+  const fits = (q) => (high ? q.ring <= big.CROSS_CIRCLE : big.fitsCircle(q.ring));
+  const spotsOf = (q) => (high ? (q.nets === 1 ? BIG_SPOTS : 0) : Math.min(BIG_SPOTS, q.free));
+  const rank = (q) => [q.errors.length, q.hit ? 1 : 0, fits(q) ? 0 : 1, -spotsOf(q), high ? q.long : q.W, q.seed];
+  const before = (x, y) => {
+    const [a, b] = [rank(x), rank(y)];
+    const i = a.findIndex((v, k) => v !== b[k]);
+    return i >= 0 && a[i] < b[i];
+  };
+  let best = null;
+  let packs = 0;
+  const each = high ? CROSS_PACKS : BIG_PACKS;
+  for (let k = 0; k < BIG_TRIES; k++) {
+    const seeds = Array.from({ length: each }, (_, i) => 1 + S * 1000 + i * 10 + k);
+    const got = await Promise.all(seeds.map(async (seed) => {
+      const q = await send({ kind: 'big', high, blocks, steps, seed, local, caps, ...look }, big.PACK_LIMIT);
+      say('拼图', ++packs / (each * (k + 1)), 'finish');
+      return q && { ...q, seed };
+    }));
+    for (const q of got) if (q && (!best || before(q, best))) best = q;
+    if (best && ((!best.errors.length && !best.hit && spotsOf(best) >= BIG_SPOTS && fits(best)) || (high ? best.long / 3 > 1.07 * HIGH_CELLS : best.W > RING_HOPELESS))) break;
+  }
+  if (cancelled.has(id)) return { error: CANCELLED };
+  if (!best) return { error: '拼图出错了，请重试。' };
+  const tPack = performance.now();
+  const secs = [tShapes - t0, tPack - tShapes].map((x) => (x / 1000).toFixed(1));
+  console.info(`[dsp-handcraft] 大图：切成 ${blocks.length} 种块、${copies} 份，排了 ${done} 张 ${secs[0]} 秒，拼 ${packs} 回 ${secs[1]} 秒，${best.W}×${best.h}，${high ? `线北 ${best.Wn} 列，电网 ${best.nets} 张` : `南北 ${best.free} 个位置能贴`}${best.errors.length ? `，报错 ${best.errors.length}：${best.errors[0]}` : ''}`);
+  // 估着放得下、拼出来比一圈宽的。放在报错前面看：首尾碰上的，检查多半也报
+  if (!fits(best)) return { error: fullText(p, (0.97 * (high ? big.CROSS_CIRCLE : big.CIRCLE)) / best.ring), full: true };
+  if (best.errors.length || best.hit || !spotsOf(best)) return { error: '拼图没拼好，再点一次「生成蓝图」换一种拼法。' };
+
+  // 四、整张的说明、信标、用电
+  const cfg = stationCfg(best.str);
+  const placed = fromStr(best.str).buildings;
+  const shown = big.countedCalc(calc, placed);
+  const cross = high && best.Wn > 0; // 两区的图；东西少时线南一条带就够，还是单区
+  const str = big.described(best.str, { w: best.W, h: best.h, north: cross ? best.Wn : 0, high, kinds: blocks.length, copies, buildings: placed });
+  const line = lineOfCalc(shown, flatEnergy(shown, placed, cfg));
+  // within：图有 131 行高，信标放在外面会多占两行、南北能挪的余地变小，先找图里的空格。每种块好几份、好几个出口，流速监测器不放
+  let { blueprint, energy } = withBeacon(str, line, p, { within: true, zones: high ? big.CROSS_ZONES : [freeZone('equator')], target: null });
+  let { free, band } = best;
+  if (blueprint !== str) {
+    // 信标是拼好以后才放的，整张再查一遍；4 万多个建筑要一两秒，这个线程不能堵着
+    say('最后检查', 1, 'finish');
+    const again = await send({ kind: 'big', high, check: blueprint, missing: best.missing }, big.PACK_LIMIT);
+    if (cancelled.has(id)) return { error: CANCELLED };
+    if (again && !again.errors.length && (high || again.free >= Math.min(free, BIG_SPOTS))) ({ free, band } = again);
+    else [blueprint, energy] = [str, line.energy];
+  }
+  const name = (item) => ITEMS.get(item).name;
+  // 用上的叠带块里，哪些机器的分拣器接了半层带、游戏里又没贴过（game-rules 第 97 条）
+  const untried = [...new Set(best.at.flatMap(({ b, s }) => bins[b].folds[s]?.untried ?? []))].map(name);
+  // 没有翘曲器的站，数法和「接口」里的物流站编号一样（跨线图线南的在前）
+  const missing = best.missing ?? [];
+  const south = placed.filter((b) => isStation(b) && b.areaIndex !== 1).length;
+  const dry = (cross ? [...missing[0] ?? [], ...(missing[1] ?? []).map((k) => k + south)] : missing.flat()).map((k) => k + 1);
+  const spill = big.spillOf(cutBlocks, cut.input.targets).map((x) => ({ name: name(x.item), rate: x.rate })); // 没人要的副产物：氢，或者精炼油
+  return {
+    target: calc.target,
+    rate: calc.rate,
+    title: calc.targets.map((t) => `${t.name} ${t.rate}/分`).join(' + '),
+    ms: performance.now() - t0,
+    threads: helpers.size,
+    feasible: true,
+    buildings: cross ? stretched(blueprint) : inspectBlueprint(blueprint, false).buildings,
+    check: { ok: true, errors: [], warnings: [] },
+    text: blueprint,
+    blueprint,
+    stationCfg: cfg,
+    energy,
+    made: madeOf(shown),
+    zone: null,
+    lat: zoneInfo(high ? 'high' : 'equator'),
+    ...(cross ? { cross: { south: { x: best.W, y: big.SOUTH_ROWS }, north: { x: best.Wn, y: best.h - big.SOUTH_ROWS }, seam: big.SOUTH_ROWS - 0.5 } } : null),
+    mosaic: {
+      ...(high ? { high: true, ...(cross ? { south: big.SOUTH_ROWS, north: best.Wn } : null) } : null),
+      kinds: blocks.length,
+      copies,
+      parts: best.at.map(({ b, s, x, y, w, h, turned, north }) => ({ name: bins[b].b.name, x, y, w, h, turned, folded: !!bins[b].folds[s], ...(north ? { north } : null) })),
+      w: best.W,
+      h: best.h,
+      spots: free, // 南北 7 个位置里几个贴得下
+      band, // 正中对着赤道放，往南、往北各能挪几行 { south, north }；正中就撞的是 null
+      between: cut.between.map(({ item, need, supply }) => ({ name: name(item), need, supply })),
+      ...(spill.length ? { spill } : null),
+      ...(short.length ? { short } : null),
+      ...(untried.length ? { untried } : null),
+      ...(dry.length ? { dry } : null),
+      times: { shapes: Math.round(tShapes - t0), pack: Math.round(tPack - tShapes) },
+    },
+  };
+}
+
 // 首图用到 2 秒时，10 秒里从头至多排 5 遍，改从手里这张接着搜。留出最后一段收尾的余量。
 const IMPROVE_MS = 10000;
 const MORE_LONG_MS = 28000;
 let lastLine = null; // { id, plan, calc, p, effort, d 页面上那张的结果, n 继续优化过几次 }
+
+/**
+ * 继续优化搜出来的几张（list，规划器的结果）挑一张换上：出蓝图、独立检查、叠带、试跑都过了的里面，叠完占地最小的，
+ * 一样大看带子，再一样看次序，和谁先做完无关。返回 { next 挑中的那张, d 页面要的结果 }，都不行返回 null。
+ * 叠带、试跑派给帮手线程，几张同时做；这个线程只出蓝图、查，一张一让，点「停下」「取消」（halted）才进得来。停了的不等，交查完的里面最好的。
+ * now 是页面上那张；room(手上过了的那张)：再查一张最多给几毫秒，0 是不查了
+ */
+async function checkMore(list, { m, now, pool, halted, room }) {
+  const size = ({ layout: L }) => L.width * L.height + L.belts;
+  const rest = [...list].sort((a, b) => size(a) - size(b)).map((next, i) => ({ next, i })); // 小的先查
+  let best = null;
+  const before = (a, b) => (areaOf(a.d) - areaOf(b.d) || a.d.metrics.belts - b.d.metrics.belts || a.i - b.i) < 0;
+  // 一次只轮到一张：前一张的蓝图出完才定下一个零秒闹钟，排在中间到的消息后面
+  let turn = Promise.resolve();
+  const myTurn = () => (turn = turn.then(() => new Promise((go) => setTimeout(go))));
+  const lane = async () => {
+    while (rest.length) {
+      await myTurn();
+      const ms = Math.min(foldMs(m.d.ms), room(best?.next));
+      if (halted() || !ms || !rest.length) return;
+      const one = rest.shift();
+      try {
+        one.d = await checkOne(one.next, { m, now, pool, ms });
+      } catch (e) {
+        if (!halted()) console.warn('[dsp-handcraft] 这张没查成，看下一张：', e);
+      }
+      if (one.d && (!best || before(one, best))) best = one;
+    }
+  };
+  await Promise.all(Array.from({ length: pool ? Math.min(pool.size, rest.length) : 1 }, lane));
+  return best;
+}
+const areaOf = (d) => d.metrics.width * d.metrics.height;
+/** 查一张，能换上的返回页面要的结果。叠带最多 ms 毫秒 */
+async function checkOne(next, { m, now, pool, ms }) {
+  let d = describePlan(next, m.calc, m.p, m.effort, pool ? pool.size : 1);
+  if (!d.check.ok || !d.feasible || !d.validate.ok) return null;
+  const task = foldTask({ ...d, squash: m.d.squash }, m.p); // 压扁过的图，长宽比上限照旧守
+  if (task) {
+    const job = { ...task, cap: Math.min(areaOf(d), now.folded ? areaOf(now) : Infinity), ms };
+    const r = await (pool ? pool.run(job) : runTask(job));
+    d = (r.ok && foldedResult(d, m.p, { from: d[FROM], r })) || d;
+  }
+  if (now.folded && !d.folded) return null; // 页面上那张叠过带：新的叠完不比它小就不换
+  // 继续优化不会重走 tallHigh 的收高、跨线流程，不能把一张能贴的图换成超高的。
+  if (beltZoneOf(m.p) === 'high' && m.d.metrics.height <= CROSS_ROWS && d.metrics.height > CROSS_ROWS) return null;
+  // 试跑过的：换上的那张不能产得更少
+  if (m.d.flow && engineMode() === 'rust' && !d.folded) { // 关了「Rust 加速」就不试跑，和以前一样；叠带的已经试跑过
+    const flow = await flowMore(d, m.p, pool);
+    if (!flow || flow.share < m.d.flow.share) return null;
+    d.flow = flow;
+  }
+  return d;
+}
+
 async function improve(id, ms) {
   const m = lastLine;
   if (!m || !canPlanMore(m.plan)) return { none: true };
@@ -1867,33 +2844,24 @@ async function improve(id, ms) {
   activeId = id;
   if (pool) pool.onProgress = null; // 不出实时预览
   const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible, tried: r.tried, over: r.over });
-  let shown = null;
-  // 换之前出蓝图、做独立检查：没过就当没找到
-  const accept = (next) => {
-    const d = describePlan(next, m.calc, m.p, m.effort, pool ? pool.size : 1);
-    if (!d.check.ok || !d.feasible || !d.validate.ok) return false;
-    // 继续优化不会重走 tallHigh 的收高、跨线流程，不能把一张能贴的图换成超高的。
-    if (beltZoneOf(m.p) === 'high' && m.d.metrics.height <= CROSS_ROWS && d.metrics.height > CROSS_ROWS) return false;
-    // 试跑过的：换上的那张不能产得更少
-    if (m.d.flow && engineMode() === 'rust') { // 关了「Rust 加速」就不试跑，和以前一样
-      const flow = flowHere(d, m.p);
-      if (!flow || flow.share < m.d.flow.share) return false;
-      d.flow = flow;
-    }
-    shown = d;
-    return true;
+  const halted = () => cancelled.has(id) || stopped.has(id) || lastLine !== m;
+  // 排法 → 页面上那张的结果。页面要显示哪张只照规划器手上的排法从这里取，两边错不开
+  const pages = new WeakMap([[m.plan.layout, m.d]]);
+  const accept = async (list, best, room) => {
+    const got = await checkMore(list, { m, now: pages.get(best.layout), pool, halted, room: (x) => room(x ?? best) });
+    if (got) pages.set(got.next.layout, got.d);
+    return got?.next ?? null;
   };
   let next;
   const hold = {};
-  const halted = () => stopped.has(id);
   try {
-    next = await planMoreAsync(m.plan, { ms, restart, until, hold, onRound, accept, cancelled: () => cancelled.has(id) || halted() || lastLine !== m }, pool);
+    next = await planMoreAsync(m.plan, { ms, restart, until, hold, onRound, accept, cancelled: halted }, pool);
   } catch (e) {
     if (cancelled.has(id)) return { error: '已取消本轮生成。' };
-    if (!halted()) return { error: e.message };
+    if (!stopped.has(id)) return { error: e.message };
   }
   // 页面点了「停下」：手上这段不等，交到这时为止最好的
-  if (halted() && !cancelled.has(id) && lastLine === m) {
+  if (stopped.has(id) && !cancelled.has(id) && lastLine === m) {
     next = hold.finish();
     next.improve.stopped = true;
   }
@@ -1902,10 +2870,16 @@ async function improve(id, ms) {
   m.undo = { id, plan: m.plan, d: m.d, n: m.n };
   m.n++;
   const improve = { ...next.improve, n: m.n };
+  const to = pages.get(next.layout);
+  if (m.d.folded || to.folded) { // 规划器记的是没叠的那两张，换成页面上看到的
+    const pair = (f) => [m.d, to].map((x) => f(x.metrics));
+    const [from, now] = pair((x) => x.space.space);
+    Object.assign(improve, { from, to: now, area: pair((x) => x.area), belts: pair((x) => x.belts), size: pair((x) => [x.width, x.height]) });
+  }
   m.plan = next; // 没换时也要记：种子接着往后编（下一次不重复这一次搜过的）
   // 没换：只回 improve，页面只改状态栏（不再把整份结果克隆一遍）
   if (!improve.changed) return { improve };
-  m.d = { ...shown, ms: m.d.ms };
+  m.d = { ...to, ms: m.d.ms };
   return { ...m.d, improve };
 }
 
@@ -2059,11 +3033,11 @@ function madeOf(calc, spare = 1) {
 }
 
 /** 规划结果 → 页面要的结果：出蓝图、独立检查、各种数字和说明 */
-function describePlan(plan, calc, p, effort, threadCount, checked) {
+function describePlan(plan, calc, p, effort, threadCount, checked, onBlueprint) {
   const L = plan.layout;
-  checked ??= carvedCheck(plan, calc, p);
+  checked ??= carvedCheck(plan, calc, p, onBlueprint);
   const v = checked?.v ?? validate(plan.graph, L);
-  const { str: planned, issues, check, parts } = planBlueprint(plan, calc, p, checked);
+  const { str: planned, issues, check, parts } = planBlueprint(plan, calc, p, checked, onBlueprint);
   const str = askedLabels(planned, calc, p);
   const labels = groupLabels(plan.graph.groups); // 图例的字母和图上一样（熔炉用小写字母）
   const noStation = !L.stations?.length; // 没站就没有站配置、也不加信标，省两次解码
@@ -2073,6 +3047,7 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
   const { blueprint, energy, monitors } = noStation ? { blueprint: str, energy: line.energy } : withBeacon(str, line, p);
   const names = (map, fallback) => map?.size ? [...new Set(map.values())].sort().map((id) => ITEMS.get(id)?.name).join('、') : ITEMS.get(fallback)?.name;
   return {
+    [FROM]: { plan, calc, effort, str: planned }, // 叠带用
     target: calc.target,
     rate: calc.rate,
     title: calc.targets.map((t) => `${t.name} ${t.rate}/分`).join(' + '),
@@ -2131,7 +3106,7 @@ function describePlan(plan, calc, p, effort, threadCount, checked) {
         : (L.stations || []).some((st) => st.items.some((it) => it.role === 'warper'))
         ? { n: L.stations.filter((st) => st.items.some((it) => it.role === 'warper')).length, of: L.stations.length }
         : null,
-      lines: (L.proLines || []).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
+      lines: (L.proLines || []).filter((pl) => !pl.fan).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
     },
     model: withMonitors(renderModel(plan.graph, L, parts), monitors),
     ports: ports(plan.graph, L, calc, p.spare),
@@ -2160,7 +3135,7 @@ function withMonitors(model, monitors) {
   const devices = monitors.map((monitor) => {
     const { x, y, z } = monitor.localOffset[0];
     return {
-      kind: 'monitor', z: Math.round(z),
+      kind: 'monitor', z: Math.round(z * 2) / 2,
       x: (model.rotated ? model.width - 1 - y : x) - (model.origin?.x ?? 0),
       y: (model.rotated ? x : y) - (model.origin?.y ?? 0),
     };
@@ -2175,7 +3150,7 @@ function withMonitorIP(p) {
 }
 
 /** 左栏的全息信标同时管两件。接站才放，不能完整监测时仍保留信标。 */
-function withBeacon(str, line, p, { towerUnits, shares = null, near = 'open', zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
+function withBeacon(str, line, p, { towerUnits, shares = null, near = 'open', within = false, zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
   const plain = { blueprint: str, energy: line.energy };
   if (p.beacon === '0') return plain;
   try {
@@ -2186,7 +3161,7 @@ function withBeacon(str, line, p, { towerUnits, shares = null, near = 'open', zo
     let beacon;
     for (const area of bp.areas) {
       const scale = monitorScale(bp, area.index, zones[area.index]);
-      beacon = addBeaconTo(bp, {}, { near, areaIndex: area.index, ...scale, inside });
+      beacon = (within && addBeaconTo(bp, {}, { near, areaIndex: area.index, ...scale, inside: true })) || addBeaconTo(bp, {}, { near, areaIndex: area.index, ...scale, inside });
       if (beacon) break;
     }
     if (!beacon) return plain;
@@ -2830,6 +3805,10 @@ self.onmessage = async (ev) => {
     takeEngine(msg);
     return;
   }
+  if (msg.type === 'partsBase') {
+    setPartsBase(msg.base);
+    return;
+  }
   // 帮手线程：只管跑分来的活
   if (msg.type === 'task') {
     // 实时预览：搜索任务带了 snapshotMs 开关时在这里装快照钩子（回调传不过线程，只能本地装）。
@@ -2847,16 +3826,18 @@ self.onmessage = async (ev) => {
     try {
       // 测速（runBench）：在这个线程里计时，只回毫秒
       const e0 = engineCounts();
-      const result = msg.task.kind === 'ping' ? 'pong' : msg.task.kind === 'bench' ? timeBench(msg.task) : runTask(msg.task);
+      const result = msg.task.kind === 'ping' ? 'pong' : msg.task.kind === 'bench' ? timeBench(msg.task) : msg.task.kind === 'block' ? await blockTask(msg.task) : msg.task.kind === 'big' ? bigTask(msg.task) : runTask(msg.task);
       const eng = countsDelta(e0, engineCounts()); // 这份活在 Rust 里跑了没有、退回了没有（后台线程记到那一次排图上）
       self.postMessage({ id: msg.id, result, ...(eng ? { eng } : {}) });
     } catch (e) {
-      self.postMessage({ id: msg.id, error: e.message || String(e) });
+      self.postMessage({ id: msg.id, error: e.message || String(e), ...(e.partsFailed ? { partsFailed: true } : null) });
     }
     return;
   }
   if (msg.type === 'init') {
+    tablet = !!msg.tablet;
     beaconPack = msg.beacon ?? null;
+    partsBase = msg.parts || null;
     setPartsBase(msg.parts, (m) => self.postMessage(m)); // 网站根目录：按需下载的那几块代码在它下面的 engine/（parts-lazy.js），下载的进展报给页面
     try {
       helperUrl = URL.createObjectURL(new Blob([msg.src], { type: 'text/javascript' }));
@@ -2864,6 +3845,8 @@ self.onmessage = async (ev) => {
       helperUrl = null;
     }
     threads = Math.max(1, Math.min(16, Number(msg.threads) || 1));
+    if (msg.benchMs > 0) bench ??= { ms: msg.benchMs, threads }; // 页面换过后台线程：早测过了，不再测
+    if (msg.warm === false) warmed = true;
     engineInit(msg);
     return;
   }
@@ -2871,6 +3854,7 @@ self.onmessage = async (ev) => {
     // 页面左栏「Rust 加速」改了：下一份开排时换（engineApply）；打开的那一下就去取 wasm，取不到马上告诉页面。
     // 关了又开、早就编好了的：再告诉页面一次 ready（页面打开时先写「加载中…」，等这句收起）
     engineWant = msg.engine === 'rust' ? 'rust' : 'js';
+    if (engineWant === 'js') engineQuit?.();
     if (engineWant === 'rust' && engineLoad() && engineGot?.module) self.postMessage({ type: 'engineState', state: 'ready' });
     return;
   }
@@ -2883,7 +3867,7 @@ self.onmessage = async (ev) => {
   }
   if (msg.type === 'prefetch') {
     prefetchParts(); // 页面 load 完了：把按需下载的几块先下好
-    if (engineWant === 'rust') engineLoad(); // 开页时就开着「Rust 加速」：wasm 也先取好、编好
+    if (engineWant === 'rust') engineLoad()?.then(warmUp); // 开页时就开着「Rust 加速」：wasm 也先取好、编好
     return;
   }
   if (msg.type === 'cancel') {
@@ -2959,6 +3943,7 @@ self.onmessage = async (ev) => {
       if (data?.improve) data.improve.engineRun = ran;
       if (!cancelled.has(msg.id)) self.postMessage({ type: 'improved', id: msg.id, data });
     } else if (msg.type === 'plan') {
+      await warmStop();
       lastLine = null; // 开排新的一张：上一张不能再继续优化了，放掉它占的内存
       // 还有暂停着的一份（页面没点强制继续就排别的）：先停掉，不然新的活排在暂停的队列里派不出去
       if (pausedId != null && pausedId !== msg.id) {
@@ -2977,7 +3962,11 @@ self.onmessage = async (ev) => {
       }
       if (data && typeof data === 'object') data.engineRun = engineAccEnd(acc);
       if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data });
-    } else if (msg.type === 'bench') await runBench(); // 不抛错：测不成就算了
+    } else if (msg.type === 'bench') {
+      await runBench(); // 不抛错：测不成就算了
+      benchAsked = true;
+      warmUp();
+    }
   } catch (e) {
     // 阵列的外部供应也按实图算。排不下时回给这次调整，不让相同编号的生成任务误收。
     if (msg.type === 'chain' || msg.type === 'forecast' || msg.type === 'towercheck') self.postMessage({ type: msg.type, id: msg.id, data: { error: e.message } });

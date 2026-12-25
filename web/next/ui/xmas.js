@@ -323,6 +323,7 @@ export function snowfall(host) {
     return `<i class="l${i}"><svg style="--h:${h}px"><pattern id="xm-snow${i}" width="${w}" height="${h}" patternUnits="userSpaceOnUse">${s}</pattern><rect width="100%" height="100%" fill="url(#xm-snow${i})"/></svg></i>`;
   };
   host.insertAdjacentHTML('afterbegin', `<div class="xm xm-fall" aria-hidden="true">${FALL.map(layer).join('')}</div>`);
+  return host.firstElementChild;
 }
 
 /**

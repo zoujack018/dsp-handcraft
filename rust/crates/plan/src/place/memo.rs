@@ -9,22 +9,26 @@ use model::SearchState;
 pub struct MemoEntry {
     pub floors: Vec<f64>,
     pub cost: Option<f64>,
+    /// 记下时那张带块号的键：测试数命中里有几次换了块号
+    #[cfg(test)]
+    pub named: Option<Rc<[u16]>>,
 }
 
 /// 0..65535 的整数（−0 也算 0）：JS 的 `(v & 0xffff) === v`
-fn small(v: f64) -> bool {
+pub(crate) fn small(v: f64) -> bool {
     (0.0..=65535.0).contains(&v) && v.fract() == 0.0
 }
 
 /// stateMemo(limit)：同一轮退火里评估过的排法 → 记下的下限和代价。键和 sameState 一样严（块、空列连键的先后），
 /// 块 ID、组 ID 按第一次出现编成从 1 起的小整数，连同各段的个数和数值逐个编成一个 16 位的码（都要是 0..65535 的整数，否则不记）。
-/// 表满 limit 个就整张挪去旧表、开新表，最多记 2 × limit 个；旧表里查到的挪回新表（照 JS 的 Map 一样会触发换表）
+/// 表满 limit 个就整张挪去旧表、开新表，最多记 2 × limit 个；旧表里查到的挪回新表（照 JS 的 Map 一样会触发换表）。
+/// 查、存用哪把键由调用方定：带块号的（[`StateMemo::key`]，同 JS）或者不带的（[`StateMemo::shape`]，换了块号也查得到）
 pub struct StateMemo {
     limit: usize,
     ids: HashMap<String, u32>,
     buf: Vec<u16>,
-    now: HashMap<Box<[u16]>, Rc<MemoEntry>>,
-    old: HashMap<Box<[u16]>, Rc<MemoEntry>>,
+    now: HashMap<Rc<[u16]>, Rc<MemoEntry>>,
+    old: HashMap<Rc<[u16]>, Rc<MemoEntry>>,
 }
 
 impl StateMemo {
@@ -47,24 +51,44 @@ impl StateMemo {
         v as u16
     }
 
-    pub fn set(&mut self, k: Box<[u16]>, e: Rc<MemoEntry>) {
+    pub fn set(&mut self, k: Rc<[u16]>, e: Rc<MemoEntry>) {
         self.now.insert(k, e);
         if self.now.len() >= self.limit {
             self.old = std::mem::take(&mut self.now);
         }
     }
 
-    pub fn get(&mut self, k: &[u16]) -> Option<Rc<MemoEntry>> {
+    pub fn get(&mut self, k: &Rc<[u16]>) -> Option<Rc<MemoEntry>> {
         if let Some(e) = self.now.get(k) {
             return Some(e.clone());
         }
         let e = self.old.get(k)?.clone();
-        self.set(k.into(), e.clone());
+        self.set(k.clone(), e.clone());
         Some(e)
     }
 
     /// 排法的键；有别的值（不是 0..65535 的整数、blocks 是 null）时 None，不记
-    pub fn key(&mut self, x: &SearchState) -> Option<Box<[u16]>> {
+    pub fn key(&mut self, x: &SearchState) -> Option<Rc<[u16]>> {
+        self.pack(x, Self::encode)
+    }
+
+    /// 不带块号的键：每行依次写各块的组、台数、空列，再写辅路。route() 只看这些（块号只拿来认是不是同一块、写进结果的字），
+    /// 所以两张的这把键一样，route() 问的下限和代价就一样；布局里的块号不一样，不能拿来当同一张用
+    pub fn shape(&mut self, x: &SearchState) -> Option<Rc<[u16]>> {
+        self.pack(x, Self::encode_shape)
+    }
+
+    fn pack(
+        &mut self,
+        x: &SearchState,
+        encode: impl FnOnce(
+            &mut Self,
+            &SearchState,
+            &model::Dict<model::Block>,
+            &[f64],
+            &mut Vec<u16>,
+        ) -> Option<()>,
+    ) -> Option<Rc<[u16]>> {
         let blocks = x.blocks.as_ref()?;
         let streets = x.streets();
         if !small(x.rows.len() as f64) || !small(streets.len() as f64) {
@@ -72,7 +96,7 @@ impl StateMemo {
         }
         let mut buf = std::mem::take(&mut self.buf);
         buf.clear();
-        let out = self.encode(x, blocks, streets, &mut buf);
+        let out = encode(self, x, blocks, streets, &mut buf);
         let key = out.map(|()| buf.as_slice().into());
         self.buf = buf;
         if self.ids.len() > 0xffff {
@@ -135,6 +159,37 @@ impl StateMemo {
         }
         buf[at] = n as u16;
         buf.push(streets.len() as u16);
+        for &v in streets {
+            if !small(v) {
+                return None;
+            }
+            buf.push(v as u16);
+        }
+        Some(())
+    }
+
+    fn encode_shape(
+        &mut self,
+        x: &SearchState,
+        blocks: &model::Dict<model::Block>,
+        streets: &[f64],
+        buf: &mut Vec<u16>,
+    ) -> Option<()> {
+        buf.push(x.rows.len() as u16);
+        for row in &x.rows {
+            if !small(row.len() as f64) {
+                return None;
+            }
+            buf.push(row.len() as u16);
+            for bid in row {
+                let b = blocks.get(bid)?;
+                let pad = x.pads.get(bid).copied().unwrap_or(0.0);
+                if !small(b.n) || !small(pad) {
+                    return None;
+                }
+                buf.extend([self.id(&b.gid), b.n as u16, pad as u16]);
+            }
+        }
         for &v in streets {
             if !small(v) {
                 return None;

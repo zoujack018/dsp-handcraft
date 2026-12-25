@@ -7,7 +7,7 @@ import { lineBadge, beltVar } from '../../ui/lines.js';
 import { num } from '../../lib/format.js';
 import { detailHead, sec, kv } from '../../ui/station.js';
 // 物流站那块挪到 ui/station.js（预览器也用），这里接着导出给 main.js
-export { stationDetail, ROLE, STATION_SETS, STATION_FLAGS, capOptions } from '../../ui/station.js';
+export { stationDetail, stationSliders, ROLE, STATION_SETS, STATION_FLAGS, capOptions } from '../../ui/station.js';
 
 /**
  * 点工厂（样图 12 中）：info 是 detail.js 的 machineInfo；zoom 是放大那张图（工厂居中，分拣器落在带上的那头写线号）；

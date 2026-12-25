@@ -3,6 +3,7 @@
 //! 做法见 reroute.js 开头：每截在（格、高度档、朝向）上做 A*，长的先排，一截截拆了重走。这里逐项照它的先后算
 //! （代价的加法顺序、堆的取舍一样，出堆次数对得上）。守门（rerouteWorse、beltStats）在驱动里。
 use super::cells::{k2, k3, HashMap, HashSet};
+use super::coaters::FAN_REACH;
 use super::coords::crop_to_content;
 use super::heap::Heap;
 use super::power::place_power;
@@ -1454,6 +1455,14 @@ fn split_nets(l: &mut Layout, o: &RerouteOpts) -> Split {
     let n = l.chains.len();
     for (k, pl) in l.pro_lines.iter().flatten().enumerate() {
         fixed.push((n + k, pl.cells.iter().map(tile).collect()));
+        // 分出这条带的四向分流器：十字碰得着的格（第 0~1.5 层），别的带不许走（game-rules 第 66 条）
+        if let Some([x, y]) = pl.fan {
+            for [dx, dy] in FAN_REACH {
+                for z in [0.0, 0.5, 1.0, 1.5] {
+                    fixed.push((n + k, vec![tile(&[x + dx, y + dy, z])]));
+                }
+            }
+        }
     }
     Split {
         nets,

@@ -27,9 +27,10 @@ export const HELP = {
 
 /**
  * 这条线很大（网站的规矩：1000 台以上，web/src/limits.js）：machines 要几台；check 一塔一物排不排得了（引擎的预告：error 是排不了的原因）。
+ * cut：为什么不能切成块排（web/src/big-note.js 的 cutPlan，同旧版 askBig），写在最前面；没有「Rust 加速」或它灰掉了的不写。
  * onForce 照样排带子；onTower 改用一塔一物
  */
-export function bigDialog({ machines, check, many, onForce, onTower }) {
+export function bigDialog({ machines, check, many, cut = '', onForce, onTower }) {
   const can = !many && check && !check.error;
   const why = many ? '一塔一物一次只做一样：只留一个目标才能改。把每分钟改小也会快很多。'
     : !check ? '一塔一物排不排得了还没算出来。'
@@ -38,13 +39,40 @@ export function bigDialog({ machines, check, many, onForce, onTower }) {
   return openDialog({
     title: '这条线很大',
     width: 552,
-    body: html`<div class="nx-dlg-big"><span class="num">${num(machines)}</span><span class="u">台工厂</span></div><p>${why}</p>`,
+    body: html`<div class="nx-dlg-big"><span class="num">${num(machines)}</span><span class="u">台工厂</span></div>${cut ? html`<p>${cut}</p>` : ''}<p>${why}</p>`,
     actions: [{ label: '照样排带子', act: 'force' }, ...(can ? [{ label: '改用一塔一物', act: 'tower', hot: true }] : [])],
     onAct: (act, close) => {
       close();
       if (act === 'force') onForce();
       else if (act === 'tower') onTower();
     },
+  });
+}
+
+/**
+ * 排有带的到了时限还没排完（同旧版 app.js 的 timeoutAsk，字照旧版）：why「有带的排了 x 秒还没排完。」；check、many 同 bigDialog。
+ * 「强制继续」不管时限排到底（暂停着的那一份接着排），「改用一塔一物」排得了才有；关了不点就是都不要了（onDrop）
+ */
+export function timeoutDialog({ why, check, many, onForce, onTower, onDrop }) {
+  const can = !many && check && !check.error && !check.partsFailed;
+  const notes = many ? ['只留一个目标就能改用一塔一物。']
+    : !check ? []
+    : check.partsFailed ? ['请重试']
+    : check.error ? [`一塔一物也排不了：${check.error}。`, '把每分钟产量调小会快很多。']
+    : ['可以改用一塔一物（科技调到最高），一下就出图。'];
+  let acted = false;
+  return openDialog({
+    title: '还没排完',
+    width: 552,
+    body: html`<p>${why}</p>${notes.map((n) => html`<p>${n}</p>`)}`,
+    actions: [{ label: '强制继续', act: 'force' }, ...(can ? [{ label: '改用一塔一物', act: 'tower', hot: true }] : [])],
+    onAct: (act, close) => {
+      acted = true;
+      close();
+      if (act === 'force') onForce();
+      else if (act === 'tower') onTower();
+    },
+    onClose: () => { if (!acted) onDrop?.(); },
   });
 }
 

@@ -2,7 +2,9 @@
 //! 带上集装和给集装机让位在 pilers.rs，喷涂机和增产剂带在 coaters.rs。
 use super::cells::{k2, HashMap, HashSet};
 use super::coords::translate_layout;
-use super::lat::{solid_of, station_clash, LatProbe, Solid, StationClash};
+use super::lat::{
+    solid_of, solids_meet, station_clash, station_clash_of, LatProbe, Solid, StationClash,
+};
 use super::path::{abreast, dir_index, Mate, Tidy};
 use super::power::ROW_RAD;
 use super::{coaters, pilers};
@@ -15,6 +17,7 @@ use model::golden::Value;
 use model::graph::Graph;
 use model::ids::{ItemKey, RealItem};
 use model::layout::{Cell, Layout, LegKind, Part, Piler, Side, Station};
+use model::options::StationType;
 
 /// addAddons 的选项
 #[derive(Clone, Copy)]
@@ -44,6 +47,8 @@ pub struct AddonOpts<'a> {
     pub tidy: Tidy,
     /// 接站时并排留好的几台骑在哪格
     pub pins: &'a [Cell],
+    /// 不接站时用四向分流器分路，只开一个口（ctx.sprayFan）
+    pub fan: bool,
     /// 说明里物品的叫法
     pub names: &'a Names,
 }
@@ -124,8 +129,8 @@ pub(super) struct Env<'a> {
     pub gaps: HashSet<i64>,
     pub stations: Vec<[f64; 2]>,
     clash: Option<StationClash>,
-    /// 跨线图的一块：工厂和每一行东西向的格宽（赤道的几倍），集装机按它让开工厂（JS 没有这一项）
-    rows: Option<(LatProbe, Vec<f64>)>,
+    /// 要放集装机时：工厂、物流站的建造盒，和要按哪几种格宽查。集装机让开它们，也让开别的集装机（game-rules 第 98 条）
+    shops: Option<(LatProbe, Widths)>,
     /// 集装机的建造盒，朝东、西、北、南
     boxes: [Solid; 4],
     pub pilers: Vec<Piler>,
@@ -159,21 +164,31 @@ impl Env<'_> {
     pub fn free(&self, x: f64, y: f64) -> bool {
         self.bare(x, y) && !self.levels.contains_key(&k2(x, y))
     }
-    /// 集装机放得进第 k 格：直的，按纬度压窄以后也不撞站
+    /// 建造盒 b 放在 (x, y) 碰不碰已经放下的集装机
+    pub fn meets_piler(&self, b: &Solid, x: f64, y: f64) -> bool {
+        let Some((_, widths)) = &self.shops else {
+            return false;
+        };
+        self.pilers.iter().any(|p| {
+            let d = dir_index(p.dx, p.dy).expect("直带朝四个方向之一");
+            widths.any(y, |[ex, ey]| {
+                solids_meet(&self.boxes[d as usize], b, (x - p.x) * ex, (y - p.y) * ey)
+            })
+        })
+    }
+    /// 集装机放得进第 k 格：直的，建造盒不碰工厂、物流站和已经放下的集装机，按纬度压窄以后也不碰
     pub fn piler_fits(&self, m: &[Cell], k: usize) -> bool {
         if !straight(m, k) {
             return false;
         }
-        if self.clash.is_none() && self.rows.is_none() {
+        let Some((probe, widths)) = &self.shops else {
             return true;
-        }
+        };
         let [x, y, _] = m[k];
         let d = dir_index(m[k + 1][0] - x, m[k + 1][1] - y).expect("直带朝四个方向之一");
         let b = &self.boxes[d as usize];
-        if let Some((probe, ew)) = &self.rows {
-            if ew.get(y as usize).is_some_and(|&e| probe.meets(b, x, y, e)) {
-                return false;
-            }
+        if widths.any(y, |e| probe.meets_at(b, x, y, e)) || self.meets_piler(b, x, y) {
+            return false;
         }
         let Some(clash) = &self.clash else {
             return true;
@@ -211,22 +226,54 @@ pub(super) fn all_tiles(l: &Layout) -> Vec<ChainTiles> {
     l.chains.iter().map(|ch| l.chain_tiles(ch)).collect()
 }
 
-/// 跨线图的一块每一行在哪个纬度是定的（线南的顶行、线北的底行挨着分割线）：各行东西向的格宽和工厂的建造盒。
-/// 独立检查按各行真实的位置查（emit/check.js 的 placedClashes），这里往窄的那边多算一行
-fn row_probe(graph: &Graph, l: &Layout, o: &AddonOpts) -> Option<(LatProbe, Vec<f64>)> {
+/// 集装机按多宽的格查撞不撞
+enum Widths {
+    /// 跨线图的一块：第 y 行是从赤道数第几行（加上 y）、一圈几格
+    Rows { first: f64, cells: f64 },
+    /// 别的图：赤道的格，和压到要贴的那一片最窄的格（x、y 两个方向各几倍，不按纬度排时没有）
+    Both(Option<[f64; 2]>),
+}
+
+impl Widths {
+    /// 第 y 行用得上的格宽里有没有一种让 hit 成立（给它布局的 x、y 两个方向各压到几倍）
+    fn any(&self, y: f64, hit: impl Fn([f64; 2]) -> bool) -> bool {
+        match *self {
+            Widths::Rows { first, cells } => {
+                hit([jsmath::cos((first + y) * ROW_RAD) * 1000.0 / cells, 1.0])
+            }
+            Widths::Both(narrow) => hit([1.0, 1.0]) || narrow.is_some_and(hit),
+        }
+    }
+}
+
+/// 按哪几种格宽查，趁图还没替增产剂带加高时算（同 JS 的 stationSquash）：最窄的格按图高查表，加高了会查到别的档。
+/// 跨线图的一块每一行在哪个纬度是定的，独立检查按各行真实的位置查（emit/check.js 的 placedClashes），这里往窄的那边多算一行
+fn widths_of(graph: &Graph, l: &Layout, o: &AddonOpts) -> Option<Widths> {
     if !o.pile && o.stack_cap == 0.0 {
         return None;
     }
-    let Some(Ew::Cross { line, south, cells }) = o.power_options.ew else {
-        return None;
-    };
-    let first = if south { line - l.height } else { line };
-    let ew = (0..l.height.ceil() as usize)
-        .map(|y| jsmath::cos((first + y as f64 + 1.0) * ROW_RAD) * 1000.0 / cells)
-        .collect();
+    Some(match o.power_options.ew {
+        Some(Ew::Cross { line, south, cells }) => Widths::Rows {
+            first: if south { line - l.height } else { line } + 2.0,
+            cells,
+        },
+        _ => Widths::Both(station_clash_of(graph, l, o.power_options).map(|c| c.narrow())),
+    })
+}
+
+/// 工厂、物流站的建造盒
+fn shop_probe(graph: &Graph, l: &Layout) -> LatProbe {
     let mut p = LatProbe::new(1.0);
     p.add_factories(graph, l);
-    Some((p, ew))
+    let station = if l.station_type == Some(StationType::Pls) {
+        ItemId(2103)
+    } else {
+        ItemId(2104)
+    };
+    for s in &l.stations {
+        p.add(station, s.x, s.y, 0.0);
+    }
+    p
 }
 
 /// addAddons(L, opts)：直接改 l
@@ -245,6 +292,7 @@ pub fn add_addons(graph: &Graph, l: &mut Layout, o: &AddonOpts) {
     } else {
         None
     };
+    let mut widths = widths_of(graph, l, o);
     if eff.is_some() {
         // 四周各留两格给增产剂带绕路（不接站时左右三格，喷涂机骑在入口往外接的几节上），最后裁掉没用到的。
         // 伸到负坐标的直带空当一并挪回来
@@ -261,6 +309,12 @@ pub fn add_addons(graph: &Graph, l: &mut Layout, o: &AddonOpts) {
             (false, true) => (3.0, 2.0),
         };
         translate_layout(l, mx - nx, my - ny);
+        // 线南的顶行挨着分割线，下面加几行都不动它：行号照旧。线北的从底行数起，下面真加了就都往北挪，照加满算
+        if let (Some(Widths::Rows { first, .. }), Some(Ew::Cross { south: true, .. })) =
+            (&mut widths, &o.power_options.ew)
+        {
+            *first -= my - ny;
+        }
         l.width += 2.0 * mx - nx;
         l.height += 2.0 * my - ny;
     }
@@ -274,7 +328,7 @@ pub fn add_addons(graph: &Graph, l: &mut Layout, o: &AddonOpts) {
         gaps: HashSet::default(),
         stations: l.stations.iter().map(|s| [s.x, s.y]).collect(),
         clash,
-        rows: row_probe(graph, l, o),
+        shops: widths.map(|w| (shop_probe(graph, l), w)),
         boxes: [90.0, 270.0, 0.0, 180.0]
             .map(|yaw| solid_of(ItemId(2040), 0.0, yaw).expect("集装机有建造盒")),
         pilers: Vec::new(),

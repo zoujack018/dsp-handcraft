@@ -35,4 +35,4 @@ export async function startLang() {
 }
 
 /** 一段字翻成这一页的语言（搜物品时拿译名对；中文页原样） */
-export const tr = (s) => window.dsphcTr?.(s) ?? s;
+export const tr = (s) => globalThis.window?.dsphcTr?.(s) ?? s; // 测试里没有 window，照原样

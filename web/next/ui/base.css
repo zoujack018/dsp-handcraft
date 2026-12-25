@@ -30,10 +30,25 @@ img, svg { display: block; }
 /* 滚动条：细、不抢眼 */
 * { scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
 
-/* 换深浅色时整页淡入淡出（theme-boot.js 用 View Transitions），少动画的直接换 */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
+/* 动效照旧版（时长和缓动在 tokens.css）：悬停换色 0.15 秒，不闪切 */
+a, button, [role='button'], [role='tab'] { transition: color var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease); }
+
+/* 弹窗开关（同旧版）：打开 0.2 秒淡入、从 0.97 放大到原大（中心不动），遮罩一起淡入；关掉 0.15 秒淡出。
+   @starting-style 定打开那一下的起点，display、overlay 要 allow-discrete 才等得到关掉的过渡播完；不支持的浏览器照旧直接开关 */
+dialog { transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease), overlay var(--dur-3) allow-discrete, display var(--dur-3) allow-discrete; }
+dialog:not([open]) { opacity: 0; transform: scale(.97); transition-duration: var(--dur-2); }
+@starting-style { dialog[open] { opacity: 0; transform: scale(.97); } }
+dialog::backdrop { transition: opacity var(--dur-3) var(--ease), overlay var(--dur-3) allow-discrete, display var(--dur-3) allow-discrete; }
+dialog:not([open])::backdrop { opacity: 0; transition-duration: var(--dur-2); }
+@starting-style { dialog[open]::backdrop { opacity: 0; } }
+
+/* 换深浅色时整页淡入淡出（theme-boot.js 用 View Transitions）；换工具时整页 0.2 秒淡过去、下划线滑过去（topbar.js、top.css） */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-3); }
+
+/* 设了少动画的：什么都不动，直接换（同旧版） */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
 /* 外语入口：整页翻好之前先不显示（ui/lang-boot.js 加、ui/lang.js 翻完去掉，最多等 1.5 秒） */

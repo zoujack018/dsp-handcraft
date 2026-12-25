@@ -24,6 +24,8 @@ const ROOM = { south: 0.92, north: 1 };
 const HINT = [1.05, 3];
 /** 两块宽差到这么多倍就加价（用户 2026/12/10：两块一样长优先，「偏差小可以」）：每多一倍加几成 */
 const EVEN = 1.25;
+/** 排成的一轮够不够好：两区够齐、不是长条，不用再排别的宽度、分法 */
+export const goodRound = (r) => r.ratio <= EVEN && crossAspect(r) <= LANKY_RATIO;
 const UNEVEN_COST = 0.5;
 /** 试的宽度：最窄放得下的这么多倍 */
 const WIDER = [1, 1.08, 1.17, 1.27, 1.4, 1.6];
@@ -183,7 +185,7 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
   for (let i = 0; i < rounds; i++) {
     const next = pickNext();
     const b = bestRound();
-    if (b?.ok && b.ratio <= EVEN && crossAspect(b) <= LANKY_RATIO) why = `两区宽比 ${b.ratio.toFixed(2)}，不超过 ${EVEN}`;
+    if (b?.ok && goodRound(b)) why = `两区宽比 ${b.ratio.toFixed(2)}，不超过 ${EVEN}`;
     else if (!next) why = '没有别的宽度、分法可试';
     else if (b?.ok && next.score * bias() > WORTH * scoreOfRound(b)) why = '估的没有比手里那张好多少的';
     else if (starved()) why = '已有能用的，另外两轮都有带子供不够，不再换';

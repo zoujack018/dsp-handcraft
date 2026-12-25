@@ -441,7 +441,7 @@ route_options! {
 /// routeOptions 里 route() 和搜索（place.js、typeset.js）都不读、只有驱动和后处理读的键（plan/index.js、reroute.js 的 rerouteOptions、
 /// ground.js 的 groundOptions、addons……，网页的 pileTech 规划器还不读）：Rust 版的搜索不管它们，结果照样和 JS 一样。
 /// 另有一族 rr 加大写字母开头的（rrTau 这种，reroute.js 认）见 [`RouteOptions::unsupported`]
-pub const DRIVER_ONLY_KEYS: [&str; 22] = [
+pub const DRIVER_ONLY_KEYS: [&str; 23] = [
     "reroute",
     "groundTax",
     "taxGround",
@@ -463,6 +463,7 @@ pub const DRIVER_ONLY_KEYS: [&str; 22] = [
     "splitCands",
     "sprayPlan",
     "sprayTidy",
+    "sprayFan",
     "pileTech",
 ];
 

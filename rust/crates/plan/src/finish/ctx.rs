@@ -85,6 +85,8 @@ pub struct FinishCtx {
     pub spray_cap: f64,
     /// 喷涂机和增产剂带要不要走得整齐（path.rs 的 Tidy；JS 不认，照旧只比谁短）
     pub spray_tidy: Tidy,
+    /// 不接站时增产剂带只从一个口进来，别的从已铺的增产剂带上用四向分流器分出去（coaters.rs 的 from_edges；JS 不认，照旧另开口）
+    pub spray_fan: bool,
     pub hold_holes: Option<f64>,
     /// 2300 格以下的图，接站另换几种先后各做一遍、留最好的（JS 那份不做；0 只接一遍）
     pub attach_tries: u32,
@@ -221,6 +223,7 @@ impl FinishCtx {
                 true => Tidy::ON,
                 false => Tidy::OFF,
             },
+            spray_fan: r.flag("sprayFan")?,
             hold_holes: r.get("holdHoles")?,
             attach_tries: r.get("attachTries")?.unwrap_or(0.0) as u32,
             piler_room: r.get("pilerRoom")?.unwrap_or(true),

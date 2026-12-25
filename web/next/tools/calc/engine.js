@@ -717,6 +717,8 @@ export function createCalc({ data, gameIds, icons }) {
   ];
   const TUNE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h2.5M8.5 11.5H14"/><circle cx="10.5" cy="4.5" r="2"/><circle cx="6.5" cy="11.5" r="2"/></svg>';
   const tuneNow = () => TUNES.findIndex((t) => t.belt === state.belt && Object.entries(t.kind).every(([k, n]) => state.kind[k] === n));
+  /** 传送带和四类设备还是站点默认那套（极速带加 Mk.I 设备，四档都不是）：科技格写「默认」，不写「自定义」（12/25 用户交给主会话定：默认不改，名字改） */
+  const isDefaultTech = () => state.belt === BASE.belt && Object.entries(BASE.kind).every(([k, n]) => state.kind[k] === n);
   /** 换成一档科技：和在顶栏一个个选一样（同型号的单独设置不用再记） */
   function applyTune(t) {
     state.belt = t.belt;
@@ -995,7 +997,7 @@ export function createCalc({ data, gameIds, icons }) {
     get gameIds() { return GAME_IDS; },
     get recipes() { return RECIPES; },
     filled, techOf, putTech, sourceOf, isRawByNature, machineOf, sprayOf, solve, picksFor, pickAuto, totalsOf, trial,
-    unitOf, isLaunch, num, rareInUse, rareList, rareUsers, setRare, tuneNow, applyTune, pickOf, picked,
+    unitOf, isLaunch, num, rareInUse, rareList, rareUsers, setRare, tuneNow, isDefaultTech, applyTune, pickOf, picked,
     blueprintPlan, sharePlanOf, planExtras, bringBack, compute, commit, wayMode,
   };
 

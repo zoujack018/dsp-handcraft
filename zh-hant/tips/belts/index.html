@@ -1,10 +1,9 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-lang="zh-hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>戴森球計劃傳送帶和分揀器：運力、過建築、集裝分揀器疊幾層</title>
-<link rel="icon" href="../../../favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="一條傳送帶運多少，能不能從建築頭頂過，分揀器越長越慢嗎，集裝分揀器和集裝機怎麼疊、怎麼拆，四向分流器怎麼分、怎麼過濾。">
 <link rel="canonical" href="https://dspbp.com/zh-hant/tips/belts/">
@@ -26,562 +25,131 @@
 <meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<style>
-:root { color-scheme: light; --bg: #f6f8fb; --surface: #fff; --line: rgb(16 42 74 / 0.09); --line-2: rgb(16 42 74 / 0.16); --line-3: rgb(16 42 74 / 0.32);
-  --text: #0f1d2e; --text-2: #435468; --text-3: #617388; --accent: #1f5fae; --accent-ink: #1a5299; --on-accent: #fff; --bad: #b8432f;
-  --band: #112f52; --band-2: #163a63; --rule: #2f5578; --ink: #e6f0ff; --ink-2: #acc2da; --grid: rgb(230 240 255 / 0.05);
-  --ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1); }
-html[lang="zh-Hant"] { --ui: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
-html[lang="ja"] { --ui: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; }
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text-2); font: 15px/26px var(--ui); }
-a { color: inherit; text-decoration: none; }
-a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell { max-width: 1152px; margin: 0 auto; padding: 0 32px; }
-.band { background-color: var(--band); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; color: var(--ink); border-bottom: 1px solid var(--rule); }
-.top { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
-.top-r { display: flex; align-items: center; align-self: stretch; gap: 24px; min-width: 0; }
-.top .links { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
-.top .links::-webkit-scrollbar { display: none; }
-.top .links a { position: relative; display: flex; align-items: center; }
-.top .links a[aria-current] { color: var(--ink); font-weight: 500; }
-.top .links a[aria-current="page"] { cursor: default; }
-.top .links a[aria-current]::after, .tab-ink { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
-.tab-ink { view-transition-name: tool-ink; }
-html.vt-nav .top .links a::after { content: none; }
-::view-transition-group(tool-ink) { animation-duration: 0.3s; animation-timing-function: var(--ease-move); }
-html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) { animation-duration: 0.2s; animation-timing-function: ease; }
-.band .top .links a.is-going { color: var(--ink); }
-.top .links a.is-going::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.45; transform-origin: 0 0; animation: tab-going 6s var(--ease) 0.1s both; }
-@keyframes tab-going { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
-.links { display: flex; gap: 24px; font-size: 14px; }
-.lang { position: relative; flex: none; font-size: 14px; }
-.lang summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; list-style: none; cursor: pointer; color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; transition: border-color 0.15s; }
-.lang summary::-webkit-details-marker { display: none; }
-.lang summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.lang summary:hover, .lang[open] summary { border-color: var(--ink-2); }
-.lang-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 128px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
-.lang-menu a { display: block; padding: 6px 14px; color: var(--text); white-space: nowrap; }
-.lang-menu a:hover { background: var(--bg); }
-.links a { white-space: nowrap; transition: color 0.15s; }
-.band .links a { color: var(--ink-2); } .band .links a:hover { color: var(--ink); }
-.head { padding-top: 32px; padding-bottom: 32px; }
-h1 { margin: 0 0 8px; font-size: 32px; line-height: 40px; font-weight: 500; }
-.lead { margin: 0; max-width: 640px; color: var(--ink-2); }
-.lead a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
-.chips a { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--rule); background: var(--band-2); font-size: 13px; color: var(--ink); transition: border-color 0.15s; }
-.chips a:hover { border-color: var(--ink-2); }
-.chips small { font: 12px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.body { display: grid; grid-template-columns: 280px minmax(0, 720px); gap: 64px; }
-.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 40px 0 32px; font-size: 14px; line-height: 20px; scrollbar-width: thin; }
-.toc h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
-.toc h2 small { font: 12px/20px var(--mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.toc-g + .toc-g { margin-top: 24px; }
-.toc-h { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text); }
-.toc ul { list-style: none; margin: 0; padding: 0; box-shadow: inset 1px 0 var(--line-2); }
-.toc li + li { margin-top: 2px; }
-.toc li a { display: block; padding: 6px 0 6px 14px; border-left: 2px solid transparent; color: var(--text-2); transition: color 0.15s, border-color 0.15s; }
-.toc li a:hover { color: var(--text); }
-.toc li a[aria-current] { color: var(--text); border-left-color: var(--accent); }
-main { padding: 40px 0 64px; min-width: 0; }
-section { scroll-margin-top: 24px; }
-section + section { margin-top: 48px; }
-section > h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text); }
-article { padding: 24px 0; border-bottom: 1px solid var(--line); }
-article:last-child { border-bottom: 0; padding-bottom: 0; }
-.q { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 8px; }
-h3 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); scroll-margin-top: 24px; }
-p { margin: 0 0 8px; } article p:last-child { margin-bottom: 0; }
-article figure { margin: 0 0 14px; } article figure:last-child { margin-bottom: 0; }
-article figcaption { margin: 0; }
-.tfig figcaption { margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
-.tfig svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
-.tfig text { font: 13px var(--ui); fill: var(--text-2); }
-.tfig text.mono { font: 12px var(--mono); fill: var(--text); }
-.tfig text.ok { fill: var(--text-3); } .tfig text.bad { fill: var(--bad); font-weight: 500; }
-.tfig .bld { fill: var(--line); stroke: var(--text-3); stroke-width: 1; }
-.tfig .hit { fill: var(--bad); fill-opacity: 0.28; stroke: var(--bad); stroke-width: 1; }
-.tfig .dimln { fill: none; stroke: var(--text-2); stroke-width: 1; }
-.tfig .ctr { fill: none; stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
-.tfig .cells { fill: none; stroke: var(--line-3); stroke-width: 1; }
-article .scroll { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 6px 0 8px; overflow-x: auto; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-article .ic { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
-article table { min-width: 400px; border-collapse: collapse; font-size: 13px; line-height: 22px; }
-article th, article td { padding: 2px 0; text-align: left; white-space: nowrap; background: radial-gradient(circle, var(--line-3) 0.9px, transparent 1.4px) 0 calc(100% - 7px) / 6px 6px repeat-x; }
-article thead th { padding: 0 0 4px; color: var(--text-3); font-size: 12px; font-weight: 500; background: none; border-bottom: 1px solid var(--line-3); }
-article thead th + th, article td.n + td.n { padding-left: 24px; }
-article tbody tr:first-child > * { padding-top: 8px; }
-article tbody tr.g > * { padding-top: 12px; }
-article tbody tr.gh > th { padding: 12px 0 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
-article tbody tr.gh:first-child > th { padding-top: 6px; }
-article .dp { display: inline-block; width: calc(var(--dp) * 1ch); }
-article tbody th { color: var(--text); font-weight: 500; }
-article tbody th > span, article td > span { position: relative; background: var(--bg); }
-article tbody th > span { padding-right: 8px; }
-article td > span { padding: 0 8px; }
-article td:last-child > span { padding-right: 0; }
-article .n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article thead th.n { font-family: var(--ui); }
-article .cmp th, article .cmp td { background: none; }
-article .cmp tbody th > span { padding-right: 16px; }
-article .cmp td.n + td.n { padding-left: 32px; }
-article .bv { display: flex; align-items: center; gap: 12px; }
-article .bv > span:last-child { flex: none; }
-article .bar { position: relative; flex: 1 1 auto; width: 140px; min-width: 32px; height: 9px; }
-article .bar::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--line-2); }
-article .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--a) * 100%); width: max(2px, calc((var(--b) - var(--a)) * 100%)); box-sizing: border-box;
-  border-left: 1px solid var(--text-2); border-right: 1px solid var(--text-2); background: linear-gradient(var(--text-2), var(--text-2)) 0 4px / 100% 1px no-repeat; }
-article tbody th { white-space: normal; }
-article .bars { --bar: 240px; }
-article .bars th, article .bars td { background: none; }
-article .bars tbody th > span { padding-right: 16px; }
-article .bars thead th.n, article .bars thead th:nth-child(2) { text-align: left; }
-article td.bk .fill { display: inline-block; width: calc(var(--w) * var(--bar)); min-width: 2px; height: 10px; margin-right: 8px; vertical-align: -1px; background: var(--text-3); }
-article td.bk > span:last-child { position: static; background: none; padding: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-article p.gh { margin: 12px 0 0; color: var(--text-3); font-size: 12px; line-height: 20px; font-weight: 500; }
-article figcaption + p.gh { margin-top: 8px; }
-article ul.kvl { list-style: none; max-width: 640px; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 22px; }
-article p.gh + ul.kvl { margin-top: 2px; }
-.kvl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 5px 0; border-bottom: 1px solid var(--line); }
-.kvl .nm { color: var(--text); font-weight: 500; }
-.kvl .vs { display: flex; gap: 20px; }
-.kvl small { margin-right: 6px; color: var(--text-3); font-size: 12px; }
-.kvl b { display: inline-block; min-width: 7ch; text-align: right; font-weight: 400; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
-.kvl.tx { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; }
-.kvl.tx li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.kvl.tx .nm { grid-column: 1 / -1; margin-bottom: 2px; }
-.kvl.tx .vs, .kvl.tx .kv { display: contents; }
-.kvl.tx small { margin: 0 0 0 24px; }
-.kvl.tx b { display: inline; min-width: 0; text-align: left; font-family: var(--ui); }
-.kvl.one small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 480px) { article .bars { --bar: 28vw; } .kvl .vs { gap: 14px; } }
-@media (max-width: 480px) { article .scroll { width: 100%; } article table { min-width: 0; width: 100%; } article thead th { white-space: normal; } article .cmp td.n + td.n { padding-left: 16px; } article .bv { gap: 8px; } article .bar { width: 24px; min-width: 24px; } article .cmp tbody th > span { padding-right: 12px; } }
-article a { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
-.dim { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border-left: 1px solid var(--line-3); border-right: 1px solid var(--line-3); color: var(--text); font: 500 13px/20px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dim::before, .dim::after { content: ""; width: 12px; height: 1px; background: var(--line-3); }
-.ask { margin-top: 48px; padding: 24px; background: var(--surface); border: 1px solid var(--line-2); }
-.ask h2 { margin: 0 0 4px; padding: 0; border: 0; font-size: 17px; line-height: 26px; font-weight: 500; color: var(--text); }
-.ask > p { margin: 0 0 16px; }
-.ask summary { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; list-style: none; cursor: pointer; color: var(--text); font-size: 14px; font-weight: 500; border: 1px solid var(--line-3); border-radius: 4px; transition: border-color 0.15s; }
-.ask summary::-webkit-details-marker { display: none; }
-.ask summary:hover { border-color: var(--text-3); }
-.ask details[open] summary { display: none; }
-.ask textarea { display: block; width: 100%; min-height: 96px; padding: 8px 12px; resize: vertical; background: var(--bg); color: var(--text); font: 15px/24px var(--ui); border: 1px solid var(--line-2); border-radius: 4px; }
-.ask textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.ask-row { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
-.ask button { height: 36px; padding: 0 20px; background: var(--accent); color: var(--on-accent); font: 500 14px var(--ui); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.15s; }
-.ask button:hover { background: var(--accent-ink); }
-.ask button:disabled { opacity: 0.6; cursor: default; }
-.ask-status { font-size: 14px; color: var(--text); }
-.ask-status.err { color: #c43c2c; }
-.ask-note { margin: 8px 0 0; font-size: 13px; color: var(--text-3); }
-.ask summary:focus-visible, .ask button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-footer { padding-bottom: 40px; }
-footer .links { flex-wrap: wrap; padding-top: 24px; border-top: 1px solid var(--line); }
-footer .links a { color: var(--text-3); font-size: 13px; } footer .links a:hover { color: var(--text); }
-@media (max-width: 899px) {
-  .shell { padding: 0 16px; }
-  .body { display: block; }
-  .toc { display: none; }
-  .head { padding-top: 24px; }
-  h1 { font-size: 24px; line-height: 32px; }
-  .chips { margin-top: 24px; }
-  main { padding-top: 24px; }
-  .q { flex-direction: column; align-items: flex-start; gap: 4px; }
-}
-@media (max-width: 599px) { .brand span { display: none; } .links { gap: 16px; font-size: 13px; } .top-r { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html .top .links a.is-going::before { animation: none; } }
-
-footer .links { flex-wrap: wrap; }
-.lead a { display: inline-block; }
-@media (max-width: 599px) {
-  .chips { margin-top: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
-  .chips a { flex: none; }
-  .head.shell { padding-bottom: 20px; }
-}
-.chips a[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--band); }
-.chips a[aria-current] small { color: inherit; opacity: 0.7; }
-.toc { --up: 0px; --down: 0px; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
-.toc.up { --up: 48px; }
-.toc.down { --down: 48px; }
-.toc h2 { align-items: center; margin-bottom: 12px; font-size: 15px; }
-.toc h2 img { flex: none; }
-.toc ul { box-shadow: none; }
-.toc li + li { margin-top: 0; }
-.toc li.toc-h { margin: 16px 0 2px; font-size: 12px; line-height: 20px; font-weight: 400; color: var(--text-3); }
-.toc li.toc-h:first-child { margin-top: 0; }
-.toc li a { padding: 3px 0 3px 14px; border-left: 0; box-shadow: inset 1px 0 var(--line-2); text-spacing-trim: trim-start; transition: color 0.15s; }
-.toc li a[aria-current] { color: var(--accent-ink); box-shadow: inset 2px 0 var(--accent); }
-section > h2.subhead { margin-top: 32px; }
-.pager { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 48px; border-top: 1px solid var(--text-3); border-bottom: 1px solid var(--text-3); }
-.pager a { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 16px 16px 16px 0; color: var(--text); transition: color 0.15s; }
-.pager a.prev { grid-column: 1; }
-.pager a.top { grid-column: 2; flex-direction: row; align-items: center; gap: 6px; padding: 0 24px; border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); font-size: 13px; line-height: 20px; color: var(--text-2); }
-.pager a.top::before { content: "↑"; }
-.pager a.next { grid-column: 3; align-items: flex-end; text-align: right; padding: 16px 0 16px 16px; }
-.pager small { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.pager span { font-size: 15px; line-height: 24px; font-weight: 500; }
-.pager a:hover span, .pager a.top:hover { color: var(--accent-ink); }
-.pager .prev small::before { content: "← "; }
-.pager .next small::after { content: " →"; }
-@media (max-width: 599px) { .pager a.top { padding: 0 12px; } }
-main.cat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; padding-top: 40px; padding-bottom: 64px; }
-.cat section { display: flex; flex-direction: column; margin: 0; padding: 24px 20px 24px 0; border-top: 1px solid var(--line-2); }
-.cat section:nth-child(-n + 4) { border-top-color: var(--text-3); }
-.cat section:not(:nth-child(4n + 1)) { padding-left: 20px; border-left: 1px solid var(--line-2); }
-.cat h2 { margin: 0 0 12px; padding: 0; border: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
-.cat h2 a { display: flex; align-items: flex-start; gap: 10px; color: var(--text); transition: color 0.15s; }
-.cat h2 img { flex: none; }
-.cat ul { list-style: none; margin: 0 0 8px; padding: 0; }
-.cat li a { display: block; padding: 4px 0; font-size: 14px; line-height: 20px; color: var(--text-2); transition: color 0.15s; }
-.cat .all { display: inline-block; align-self: flex-start; margin-top: auto; font-size: 13px; line-height: 20px; color: var(--text); transition: color 0.15s; }
-.cat .all::after { content: " →"; }
-.cat h2 a:hover, .cat li a:hover, .cat .all:hover { color: var(--accent-ink); }
-@media (max-width: 899px) { main.cat { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cat section:nth-child(-n + 4) { border-top-color: var(--line-2); } .cat section:nth-child(-n + 2) { border-top-color: var(--text-3); } .cat section:not(:nth-child(4n + 1)) { padding-left: 0; border-left: 0; } .cat section:nth-child(2n) { padding-left: 20px; border-left: 1px solid var(--line-2); } }
-@media (max-width: 599px) { main.cat { grid-template-columns: 1fr; } .cat section:nth-child(2) { border-top-color: var(--line-2); } .cat section:nth-child(2n) { padding-left: 0; border-left: 0; } }
-
-#tip-find:not([open]) { display: none; }
-#tip-open, #tip-find {
-  color: var(--text); background: var(--surface);
-  background: light-dark(rgb(255 255 255 / .89), rgb(49 49 53 / .84));
-  -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid var(--line-2); padding: 0;
-}
-#tip-open {
-  position: fixed; z-index: 9; right: max(28px, env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom));
-  width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
-  box-shadow: inset 0 1px 1px #ffffff26, 0 2px 5px #0001, 0 6px 24px #0002;
-}
-#tip-open svg { display: block; margin: auto; }
-#tip-open:focus-visible, #tip-find button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-html:has(#tip-find[open]) { overflow: hidden; }
-#tip-open:has(+ dialog[open]) { visibility: hidden; }
-#tip-find {
-  --viewport: 100dvh; --offset: min(22vh, 225px, var(--viewport) * .22);
-  position: fixed; inset: var(--offset) 0 auto; width: min(660px, 100% - 32px);
-  max-width: none; max-height: none; margin: 0 auto; border-radius: 21px; overflow: hidden;
-  box-shadow: inset 0 1px 0 #ffffff1c, 0 8px 18px #0001, 0 22px 72px #0004;
-}
-#tip-find::backdrop { background: rgb(10 14 25 / .23); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
-.tip-input { display: flex; align-items: center; height: 68px; padding: 0 16px 0 21px; color: var(--text-2); }
-.tip-input > svg { flex: none; width: 27px; height: 27px; margin-right: 15px; }
-#tip-search {
-  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0;
-  appearance: none; color: var(--text); font: 24px/1.3 var(--ui); caret-color: #3989fa;
-}
-#tip-search::placeholder { color: var(--text-2); opacity: 1; }
-#tip-search::-webkit-search-cancel-button { display: none; }
-#tip-find button { font: 13px/1 var(--ui); flex: none; color: var(--text-2); background: none; border: 0; padding: 0; height: 42px; min-width: 42px; cursor: pointer; }
-#tip-clear svg { vertical-align: middle; }
-#tip-close span:first-child { display: inline-block; padding: 4px 7px 5px; border: 1px solid var(--line-2); border-radius: 6px; }
-#tip-close span:last-child { display: none; }
-#tip-list {
-  max-height: min(385px, var(--viewport) - var(--offset) - 124px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 8px; scroll-padding: 8px; border-top: 1px solid var(--line-2); scrollbar-width: thin;
-}
-#tip-list a {
-  display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
-  padding: 10px 14px; border-radius: 11px; font: 15px/1.45 var(--ui); overflow-wrap: anywhere;
-}
-#tip-list a span:last-child { font-size: 13px; color: var(--text-2); }
-#tip-list mark { background: transparent; color: light-dark(#1057a9, #a9d2ff); font-weight: 600; }
-#tip-list a[aria-selected="true"] { background: #1268d8; color: white; }
-#tip-list a[aria-selected="true"] mark { color: inherit; }
-#tip-list a[aria-selected="true"] span:last-child { color: rgb(255 255 255 / .92); }
-@media (pointer: coarse) {
-  #tip-list a[aria-selected="true"] { background: var(--line); color: var(--text); }
-  #tip-list a[aria-selected="true"] span:last-child { color: var(--text-2); }
-}
-.tip-meta { display: flex; justify-content: space-between; align-items: center; color: var(--text-2); font: 12px/1.5 var(--ui); }
-#tip-count:not(:empty) { padding: 9px 20px 11px; }
-#tip-count + span { padding-right: 20px; }
-#tip-list[hidden] + .tip-meta #tip-count + span { display: none; }
-#tip-list[hidden] + .tip-meta #tip-count:not(:empty) { width: 100%; border-top: 1px solid var(--line-2); text-align: center; font-size: 15px; padding: 26px 16px; }
-#tip-list:not([hidden]) + .tip-meta { border-top: 1px solid var(--line); }
-@media (hover: hover) {
-  #tip-open:hover { background: var(--surface); transform: scale(1.05); }
-  #tip-find button:hover { color: var(--text); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #tip-open { transition: transform .18s ease, background-color .18s ease; }
-  #tip-find[open] { animation: tip-show .16s ease-out; }
-  @keyframes tip-show { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
-}
-@media (max-width: 639px), (max-height: 500px) {
-  #tip-open { width: 48px; height: 48px; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
-  #tip-find { --offset: max(12px, env(safe-area-inset-top), min(9vh, var(--viewport) * .12)); width: min(600px, 100% - 24px); border-radius: 18px; }
-  .tip-input { height: 56px; padding: 0 10px 0 15px; }
-  .tip-input > svg { width: 22px; height: 22px; margin-right: 10px; }
-  #tip-search { font-size: 18px; }
-  #tip-close span:first-child, #tip-count + span { display: none; }
-  #tip-close span:last-child { display: block; font-size: 15px; padding-inline: 4px; }
-  #tip-list {
-    padding: 6px 6px 12px; max-height: min(454px, var(--viewport) - var(--offset) - 112px);
-    mask-image: linear-gradient(black calc(100% - 12px), transparent);
-  }
-  #tip-list a { grid-template-columns: 26px 1fr; gap: 2px 10px; padding: 9px 10px; }
-  #tip-list img { grid-row: span 2; }
-  #tip-list a span:last-child { font-size: 12px; }
-  #tip-count:not(:empty) { padding: 7px 16px 9px; }
-  #tip-list a span:nth-child(2) { text-wrap: pretty; }
-}
-
-article .guide-step { display: grid; grid-template-columns: minmax(0,1fr) 45%; gap: 20px; align-items: center; margin: 0; padding: 16px 0; }
-article .guide-wide { grid-template-columns: 100%; gap: 10px; }
-article div.guide-step { display: block; }
-.guide-step + .guide-step { border-top: 1px solid var(--line); }
-.guide-step h4 { margin: 0 0 6px; color: var(--text); font: 600 15px/1.5 var(--ui); }
-.guide-shot { display: block; justify-self: center; max-width: 100%; height: auto; border-radius: 5px; }
-.guide-single .guide-shot { margin: 12px auto 16px; }
-.guide-step + .t-table .scroll { width: 100%; }
-.guide-step + .t-table table { width: 100%; min-width: 0; }
-.guide-step + .t-table :is(th, td) { white-space: normal; background: none; vertical-align: top; }
-.guide-step + .t-table :is(td, th + th) { padding-left: 12px; }
-.guide-step + .t-table thead th { text-wrap: balance; }
-.guide-step + .t-table tbody:lang(zh) :is(th, td) { white-space: nowrap; }
-.guide-step + .t-table :is(th, td) > span { padding: 0; }
-@media (max-width: 680px) {
-  article .guide-step { grid-template-columns: 100%; gap: 10px; }
-}
-</style>
-<style class="dark-css" media="(prefers-color-scheme: dark)">:root { color-scheme: dark; --bg: #121212; --surface: #1c1c1f; --line: rgb(255 255 255 / 0.07); --line-2: rgb(255 255 255 / 0.13); --line-3: rgb(255 255 255 / 0.26);
-  --text: #ededef; --text-2: #a6a6ad; --text-3: #85858c; --accent: #f0913a; --accent-ink: #f5a052; --on-accent: #141415; --bad: #e5675a;
-  --band: #191919; --band-2: #202024; --rule: rgb(255 255 255 / 0.13); --ink: #ededef; --ink-2: #a6a6ad; --grid: rgb(255 255 255 / 0.03); }</style>
-<script>(function(){try{var o=JSON.parse(localStorage.getItem('dsphc-theme'));if(o&&(o.t==='dark'||o.t==='light')){var c=document.querySelector('style.dark-css');if(c)c.media=o.t==='dark'?'all':'not all';}}catch(e){}})();</script>
-<link rel="expect" href="#tool-nav" blocking="render">
-<script>(function () {
-  var root = document.documentElement, ink = null;
-  var clean = function () {
-    root.classList.remove('vt-nav');
-    if (ink) ink.remove();
-    ink = null;
-    var going = document.querySelectorAll('.tool-tab.is-going');
-    for (var i = 0; i < going.length; i++) going[i].classList.remove('is-going');
-  };
-  var swap = function (e) {
-    var vt = e.viewTransition;
-    if (!vt) return;
-    vt.ready.catch(function () {});
-    clean();
-    var cur = document.querySelector('#tool-nav [aria-current]');
-    if (!cur) return;
-    root.classList.add('vt-nav');
-    ink = document.createElement('i');
-    ink.className = 'tab-ink';
-    ink.setAttribute('aria-hidden', 'true');
-    cur.appendChild(ink);
-    vt.finished.then(clean, clean);
-  };
-  addEventListener('pageswap', swap);
-  addEventListener('pagereveal', swap);
-  addEventListener('pageshow', function (e) { if (e.persisted) clean(); });
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('#tool-nav .tool-tab[href]');
-    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return;
-    a.classList.add('is-going');
-    setTimeout(function () { a.classList.remove('is-going'); }, 15000);
-  });
-})();</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"怎麼把傳送帶上的東西拿進背包？能一直拿嗎？","acceptedAnswer":{"@type":"Answer","text":"先把手裡的東西放回背包。靠近傳送帶，鼠標指向有貨的那一節，按住 Ctrl 再按住鼠標左鍵。貨物經過這裡就會進背包，鬆開就停。也可以左鍵點擊傳送帶，打開面板。按住面板裡顯示貨物的格子，就能連續拿。手裡拿著東西時，同樣的操作會把東西放到帶上。用 Ctrl 快捷取貨時，一疊貨要能整個裝進背包才會拿走。比如帶上疊了 4 個，背包只裝得下 3 個，這一疊就會留在帶上。從面板拿貨時，背包和物流清單都裝不下的部分會掉在地上。"}},{"@type":"Question","name":"一條傳送帶最多能運多少？","acceptedAnswer":{"@type":"Answer","text":"滿帶時每分鐘運多少個：傳送帶：不疊 360 個/分，疊 4 層 1440 個/分；高速傳送帶：不疊 720 個/分，疊 4 層 2880 個/分；極速傳送帶：不疊 1800 個/分，疊 4 層 7200 個/分。貨物最多疊 4 層。疊層要靠集裝分揀器、自動集裝機或物流站出貨；分揀器、高速分揀器、極速分揀器放到帶上的都不疊。"}},{"@type":"Question","name":"分揀器越長越慢嗎？","acceptedAnswer":{"@type":"Answer","text":"是。分揀器能跨 1~3 格，越長來回一趟越久。每分鐘來回幾趟：分揀器：長 1 格 90，長 2 格 45，長 3 格 30；高速分揀器：長 1 格 180，長 2 格 90，長 3 格 60；極速分揀器：長 1 格 360，長 2 格 180，長 3 格 120。一趟送幾個，看從哪取：從工廠取，一趟 1 個；從傳送帶取，一趟拿走整個貨物，疊了 4 層就是 4 個。所以給工廠餵料的帶子先疊好層，同一根分揀器能多送幾倍。集裝分揀器一趟能拿好幾個，另算，見「集裝分揀器每分鐘送多少？」。"}},{"@type":"Question","name":"傳送帶能從建築頭頂過嗎？","acceptedAnswer":{"@type":"Answer","text":"能。藍圖裡抬高的傳送帶可以從這些建築頭頂過，帶子至少抬到第幾層：小型儲物倉：最低幾層 2；自動集裝機：最低幾層 2；電弧熔爐：最低幾層 3；單層矩陣研究站：最低幾層 3；製造台 Mk.III：最低幾層 約 3.6；電力感應塔：最低幾層 4.5；化工廠：最低幾層 5；衛星配電站：最低幾層 5.5。傳送帶也能從分揀器上方過。"}},{"@type":"Question","name":"首尾相接的帶子會自動連上嗎？","acceptedAnswer":{"@type":"Answer","text":"不會。首尾相接、方向相同的兩段帶，貼下去還是兩段，料不會從前一段流到後一段。要在藍圖裡把它們寫成連著的。"}},{"@type":"Question","name":"四向分流器每個口分到的一樣多嗎？","acceptedAnswer":{"@type":"Answer","text":"一樣多。分流器把進來的貨物一個一個輪流分給各個出口：一條滿的極速傳送帶分成兩條，每條每秒 15 個貨物；分成三條，每條 10 個。一個貨物疊了幾層都算一個。哪個出口堵了就跳過它，別的出口照樣輪流，它一有空先補給它。出口全堵了，進口那條帶跟著停。分流器不會比帶子慢，疊 4 層的滿帶也全過得去。"}},{"@type":"Question","name":"四向分流器的過濾怎麼用？","acceptedAnswer":{"@type":"Answer","text":"過濾要先設優先。打開分流器，左鍵點一個接口的圈，它就成了優先進口或優先出口，右鍵取消。最多一個優先進口、一個優先出口。優先出口：貨先給它，它收得下就全給它；它堵了，貨才分給別的出口。優先進口：它的貨先走，別的進口只能用剩下的空。過濾只能設在優先出口上：再點它的圈，選一種物品。設好以後，選中的那種只走過濾口；別的貨只走其它出口，在其它出口之間輪流。過濾口滿了不會溢出到別的口：選中的貨停在進口那條帶的末端，後面的貨不管是什麼都一起堵住。其它出口全滿時也一樣。所以混帶分貨時，每個出口的帶子都要能一直流走。分流器頂上可以疊儲物倉。出口都滿時貨進倉，出口有空再從倉裡拿出來，等於一個緩衝；設了過濾時只有選中的那種會進倉。只接進口就是把帶上的貨裝進倉，只接出口就是把倉裡的東西卸到帶上。從倉裡出來的貨都是一層的。"}},{"@type":"Question","name":"怎麼測一條產線每分鐘能送出多少成品？","acceptedAnswer":{"@type":"Answer","text":"本站藍圖的建築清單裡有流速監測器，就已經裝在成品帶上了。自己搭產線時，把監測器裝在成品帶上，接通電源。比如一排熔爐共用一條出料帶，就裝在最後一台熔爐出料口之後、傳送帶分流之前。裝在中間，會漏掉後面幾台送出的鐵塊。點開監測器，把「監測週期」設為 60 秒，等滿一分鐘再看右上角的「每分鐘流量」。假如下游每分鐘要用 30 個鐵塊，測到 28.0 就說明這一分鐘少送了 2 個。測流量不用設警報。「目標流量」填的是一個監測週期內要通過的數量。週期設為 60 秒時，可以直接填每分鐘需要的數量。比如每分鐘要 30 個，少送 1 個也能接受，就把目標設為 29 個。「監測條件」選「≥」，「滿足」選綠色，「不滿足」選紅色。剛才測到的 28 個低於設定的 29 個，讀數就會變紅。想聽到提示，再打開「聲音警報」。如果把週期縮短到 10 秒，目標也要跟著換算。例如每分鐘要 30 個，就填每 10 秒 5 個。右上角仍然顯示每分鐘的流量。一疊 4 個鐵塊經過，監測器會計入 4 個。帶上混有別的物品時，在「貨物過濾」裡選鐵塊，就只統計鐵塊。想測這排熔爐滿負荷能產多少，先保證鐵礦供得上、成品運得走。下游倉庫滿了，鐵塊堵在帶上，測到的流量也會變低。想在遠處也看出哪條線斷了貨，可以讓全息信標跟著監測器變色。"}},{"@type":"Question","name":"很長的分揀器為什麼有時沒電？","acceptedAnswer":{"@type":"Answer","text":"分揀器的電源插頭在它取料的那一頭。從帶子往工廠送料的分揀器，要帶子那頭落在電力感應塔或衛星配電站的範圍裡；從工廠往帶子出貨的，看工廠那頭。長 3 格的分揀器兩頭差得遠，供電要照取料那頭放。"}},{"@type":"Question","name":"接物流站的傳送帶能抬多高？","acceptedAnswer":{"@type":"Answer","text":"傳送帶接建築的那一節，離建築中心不能超過 4 米。物流站的站口那一節離站心約 2.24 格，所以它放在 0.5、1、2 層都能接，2.5 層就太遠了；站口往外 3 節以內的帶子可以在站身範圍裡抬高。"}},{"@type":"Question","name":"集裝機能疊到 4 層嗎？","acceptedAnswer":{"@type":"Answer","text":"集裝機有高、低兩頭。貨從低的那頭進、高的那頭出，它把後一個貨物疊到前一個上：兩個一層合成一個兩層，兩個兩層合成一個四層。最多 4 層，多的留在後一個上，比如 2 層加 3 層出來是 4 層加 1 層。後一個貨物要緊跟著前一個到（首尾相接），滿帶才合得上。一次只合兩個，所以一層的滿帶過一台只變成兩層，而且貨物之間空出一半；緊接著再放一台基本沒用。放的時候前後各留一格直帶，不能放在高架的帶子上。集裝機本身沒有等級，最多疊 4 層是寫死的，「運輸站集裝物流」科技管的只是物流站。沒通電時貨物原樣通過、不疊；電不夠時有一部分原樣通過。"}},{"@type":"Question","name":"疊好的貨怎麼拆回一層？","acceptedAnswer":{"@type":"Answer","text":"把自動集裝機反過來用：貨從高的那頭進、低的那頭出，它就從疊改成拆。兩頭都要接上帶子，一進一出才幹活。一台把一個貨物拆成兩個，層數對半分：4 層拆成 2 + 2，3 層拆成 2 + 1，2 層拆成 1 + 1，1 層的原樣過去。增產劑的點數跟著分，不會丟。一台最多砍一半，所以 4 層要拆成全是 1 層，得串兩台。和疊的時候一樣要電：沒電時貨物整個原樣過去、不拆；電不夠時有一部分原樣過去。滿電時跟得上滿帶。"}},{"@type":"Question","name":"集裝分揀器往帶上能疊幾層？","acceptedAnswer":{"@type":"Answer","text":"看「集裝分揀器改良」科技：沒研究：疊幾層 1，極速傳送帶每分鐘 1800；1 級：疊幾層 2，極速傳送帶每分鐘 3600；3 級：疊幾層 3，極速傳送帶每分鐘 5400；5 級：疊幾層 4，極速傳送帶每分鐘 7200。它往帶上放貨時，還會把插入點前後已有的同種貨物補到這麼多層。物流站往帶上出貨疊幾層是另一項科技「運輸站集裝物流」管的，和集裝分揀器無關。"}},{"@type":"Question","name":"集裝分揀器每分鐘送多少？","acceptedAnswer":{"@type":"Answer","text":"常見速度表上的 600、300、150 是按一趟一個算的，實際快得多，還看「集裝分揀器改良」研究到幾級。1~5 級還是一趟一趟來回跑，越長越慢。從工廠往極速傳送帶出貨，每分鐘約多少個：沒研究：長 1 格 800，長 2 格 480，長 3 格 343；1 級：長 1 格 1029，長 2 格 554，長 3 格 379；3 級：長 1 格 1350，長 2 格 771，長 3 格 540；5 級：長 1 格 1600，長 2 格 960，長 3 格 686。6 級（滿級）以後不再來回跑：這頭一拿起，那頭馬上放下，長短一樣快，最快每秒 120 個、每分鐘 7200 個，正好一條疊 4 層的滿極速傳送帶。遊戲裡說的是「同時取貨和卸貨」。從帶子上取料進工廠（帶上的貨物不疊時），長 1 格每分鐘約 900~1000 個，長 3 格約 360~550 個；帶上的貨物疊幾層，就再乘幾。帶上這種料稀稀拉拉時，取得慢得多。"}},{"@type":"Question","name":"一根集裝分揀器能當集裝機用嗎？","acceptedAnswer":{"@type":"Answer","text":"能，要「集裝分揀器改良」研究到 6 級。把集裝分揀器兩頭接在同一條帶子上，反著放：從下游取，往上游放。原理：它往帶上放貨時，會把落點旁邊的同種貨物補到 4 層。從下游拿走的貨被送回上游，補到路過的貨物上；手裡攢夠了它就不再拿，放過去的就都是 4 層了。6 級時不管哪種帶、長 1~3 格，出來的全是 4 層，進多少出多少、不卡帶；剛放好時會先吞掉十幾個，下游空一小段。5 級還在來回跑，藍帶上只有一部分疊到 4 層。正著放（上游取、下游放）基本不疊。和自動集裝機比：集裝機一台只翻一倍，還要滿帶才合得上。6 級以後一根反著放的集裝分揀器就能疊到 4 層，帶子稀也行。"}},{"@type":"Question","name":"傳送帶最高能抬到第幾層？","acceptedAnswer":{"@type":"Answer","text":"看「垂直建造」科技，和儲物倉、研究站疊幾層是同一項。科技說明裡只提了儲物倉、儲液罐和研究站，其實傳送帶能抬多高也歸它管。各級傳送帶最高能抬到第幾層（貼地那層算 0）：開局：最高第幾層 8；1 級：最高第幾層 14；2 級：最高第幾層 20；3 級：最高第幾層 26；4 級：最高第幾層 32；5 級：最高第幾層 38；6 級（滿）：最高第幾層 48。科技樹「垂直建造層數」裡傳送帶那行顯示 9~49，是把貼地那層也數上了。手拉帶子抬超了，提示「超過垂直建造最大高度」，沒升滿時後面跟「（可升級）」。貼藍圖時太高的帶子報的是「超出建造範圍」。"}},{"@type":"Question","name":"傳送帶最陡能多陡？怎樣才能豎直往上走？","acceptedAnswer":{"@type":"Answer","text":"研究「超級磁場發生器」前有坡度上限，研究後就沒有了，帶子能豎直往上走。它的前置是「磁懸浮」，用電磁矩陣和能量矩陣。沒研究時：手拉帶子最陡約 39°，水平走 1 米最多升 0.8 米；貼藍圖更嚴，約 37°。按藍圖的格子算，手拉大約每格升 0.75 層，貼藍圖約 0.7 層，一格升一層就太陡了。太陡時提示「坡度太陡」，手拉時後面還跟一句「（需解鎖超級磁場發生器）」。科技樹裡也寫著坡度限制「未解除」還是「已解除」。還有一條和科技無關：手拉時，拐彎的地方不能同時升降，拐得比約 37° 急就提示「轉彎不能升降」，研究了也一樣。先拐好彎，再直著抬。貼藍圖不查這一條。"}}]}</script>
-<style>#dsphc-new{white-space:nowrap}#dsphc-new .x,#dsphc-new i{display:none}html #dsphc-new .n{display:inline}#dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E");flex:none;width:16px;height:16px;background:currentColor;-webkit-mask:var(--g) center/contain no-repeat;mask:var(--g) center/contain no-repeat}html[data-xmas] #dsphc-new .n{display:none}html[data-xmas] #dsphc-new .x{display:inline}html[data-xmas] #dsphc-new i{--g:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16a1 1 0 0 1 1 1v3H3V9a1 1 0 0 1 1-1ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13M12 8c-.8-3-2.400-5-4.500-5A2.500 2.500 0 0 0 7.500 8ZM12 8c.8-3 2.400-5 4.500-5a2.500 2.500 0 0 1 0 5Z'/%3E%3C/svg%3E");display:block}html.nav-icons #dsphc-new:not(.t) .n,html.nav-icons #dsphc-new:not(.t) .x{display:none!important}html.nav-icons #dsphc-new:not(.t) i{display:block}html.nav-icons #dsphc-new:not(.t){padding:0 7px}html:is(.nav-icons,.dsphc-fold) :has(>#dsphc-new:not(.t)){gap:2px}html.dsphc-fold #dsphc-new:not(.t) .n,html.dsphc-fold #dsphc-new:not(.t) .x{display:none!important}html.dsphc-fold #dsphc-new:not(.t) i{display:block}html:is(.nav-slim,.dsphc-fold2) :has(>#dsphc-new:not(.t))>*{padding:0 4px}@media(max-width:640px){html #dsphc-new:not(.t) .n,html #dsphc-new:not(.t) .x{display:none!important}html #dsphc-new:not(.t) i{display:block}}.top-r>#dsphc-new{flex:none;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;font-size:13px}</style><script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"怎麼把傳送帶上的東西拿進背包？能一直拿嗎？","acceptedAnswer":{"@type":"Answer","text":"先把手裡的東西放回背包。靠近傳送帶，鼠標指向有貨的那一節，按住 Ctrl 再按住鼠標左鍵。貨物經過這裡就會進背包，鬆開就停。也可以左鍵點擊傳送帶，打開面板。按住面板裡顯示貨物的格子，就能連續拿。手裡拿著東西時，同樣的操作會把東西放到帶上。用 Ctrl 快捷取貨時，一疊貨要能整個裝進背包才會拿走。比如帶上疊了 4 個，背包只裝得下 3 個，這一疊就會留在帶上。從面板拿貨時，背包和物流清單都裝不下的部分會掉在地上。"}},{"@type":"Question","name":"鋪傳送帶的時候能按哪些鍵？","acceptedAnswer":{"@type":"Answer","text":"手裡拿著傳送帶時，這些鍵管用（默認按鍵）：↑、↓：正在鋪的這一頭升高一層、降低一層，按住不放連著變；小鍵盤 0：高度歸零，歪的帶面也擺平；R：換走向：兩種拐直角的鋪法和一條直線，輪著換；Tab：換升降方式：改成在起點附近直上直下，再按一次改回來。要先研究「超級磁場發生器」；←、→：帶面往左、往右歪，每按一下 15°。從物流站往外拉時不歪，這兩個鍵改成挑貨；按住 Shift：不吸附：正在鋪的這一頭不會自己粘到建築接口或別的帶子上；按住 Ctrl：帶子抬高以後用：鼠標指著地面哪裡，這一頭就在它正上方。R 和 Tab 要先點下起點、正在拉帶子時按才有用。最高能抬到第幾層，看垂直建造。"}},{"@type":"Question","name":"傳送帶能從建築頭頂過嗎？","acceptedAnswer":{"@type":"Answer","text":"能。藍圖裡抬高的傳送帶可以從這些建築頭頂過，帶子至少抬到第幾層：小型儲物倉：最低幾層 2；自動集裝機：最低幾層 2；電弧熔爐：最低幾層 3；單層矩陣研究站：最低幾層 3；製造台 Mk.III：最低幾層 約 3.6；電力感應塔：最低幾層 4.5；化工廠：最低幾層 5；衛星配電站：最低幾層 5.5。傳送帶也能從分揀器上方過。"}},{"@type":"Question","name":"首尾相接的帶子會自動連上嗎？","acceptedAnswer":{"@type":"Answer","text":"不會。首尾相接、方向相同的兩段帶，貼下去還是兩段，料不會從前一段流到後一段。要在藍圖裡把它們寫成連著的。"}},{"@type":"Question","name":"傳送帶方向鋪反了，要拆掉重鋪嗎？","acceptedAnswer":{"@type":"Answer","text":"要，但不用整條拆：接口不會自動接上，兩頭接著別的帶子的要拆掉重鋪，中間那段不用。點一下這條帶子打開面板，按「反轉整條線路」，貨就倒著走了。但原來併進別的帶子的那頭會斷開，原來沒接上的那頭也還是沒接上。把接口那一兩節拆掉，重新拉過去接好。原來就接在分流器、儲液罐、物流站這些建築上的口不會斷，方向跟著反過來。往物流站裡送貨的會變成出貨，先出最後送進去的那種；想換別的，或者從沒送進過貨，就點開接口選。集裝機兩側都反過來以後，疊貨會變成拆貨。帶上的貨還留著，個別放不回去的會進背包。接在帶子上的分揀器不用重裝。特別長的線（1024 節及以上）沒有這個按鈕。"}},{"@type":"Question","name":"傳送帶上的圖標和數字是怎麼標上去的？","acceptedAnswer":{"@type":"Answer","text":"點一下要標的那節傳送帶，面板裡有「圖標標籤」。左鍵點它選一個圖標，這節帶子上方就顯示這個圖標。選了圖標才會出現數字框，填進去的數顯示在圖標旁，比如標上這條帶子每分鐘該過多少。數字是你自己寫的，遊戲不會跟著實際流量改。想直接用某件物品的圖標，手裡拿著它去點那個位置，物品會放回背包。右鍵點圖標位就清掉。圖標和數字會跟著藍圖一起保存。要看實際流量，裝流速監測器。"}},{"@type":"Question","name":"傳送帶上混進了別的貨，怎麼清掉？","acceptedAnswer":{"@type":"Answer","text":"拆掉它停著的那幾節傳送帶，上面的貨會回到背包，再把帶子補上。只有幾個也可以不拆，從帶上拿進背包。它停在那裡，是因為工廠只拿自己要的料，別的貨走到帶尾就把後面全堵住了。一直有雜貨混進來：在靠近帶尾的地方，接一根分揀器把它送進儲物倉。點開分揀器，點「設置過濾器」選那種雜貨，它就只挑這一種拿走，別的貨照常過去。要取消，點過濾器旁邊的清除按鈕。"}},{"@type":"Question","name":"一條傳送帶最多能運多少？","acceptedAnswer":{"@type":"Answer","text":"滿帶時每分鐘運多少個：傳送帶：不疊 360 個/分，疊 4 層 1440 個/分；高速傳送帶：不疊 720 個/分，疊 4 層 2880 個/分；極速傳送帶：不疊 1800 個/分，疊 4 層 7200 個/分。貨物最多疊 4 層。想疊層，用自動集裝機、集裝分揀器（先研究「集裝分揀器改良」），或者讓物流站、大型採礦機疊好再出貨（先研究「運輸站集裝物流」）。分揀器、高速分揀器、極速分揀器不會把貨疊高，但本來就疊著的貨會整疊放過去。"}},{"@type":"Question","name":"高級和低級傳送帶能接在一起嗎？按哪級算？","acceptedAnswer":{"@type":"Answer","text":"能接。每一節按自己那一級的速度走，整條線能運多少，看最慢的那一段。比如極速傳送帶中間夾著一節普通傳送帶，貨到這裡就慢下來，整條每分鐘最多過 360 個（不疊時），和全鋪普通帶一樣。前面的貨會排隊。所以要提速就整條一起升。升級模式裡按住 Shift 點傳送帶，會把連著的同一級一起升，碰到別的級或者分流器就停，併進來的支線也不會跟著升。剩下的幾段再點一次，或者框選整片升。"}},{"@type":"Question","name":"分揀器越長越慢嗎？","acceptedAnswer":{"@type":"Answer","text":"是。分揀器能跨 1~3 格，越長來回一趟越久。每分鐘來回幾趟：分揀器：長 1 格 90，長 2 格 45，長 3 格 30；高速分揀器：長 1 格 180，長 2 格 90，長 3 格 60；極速分揀器：長 1 格 360，長 2 格 180，長 3 格 120。一趟送幾個，看從哪取：從工廠取，一趟 1 個；從傳送帶取，一趟拿走整個貨物，疊了 4 層就是 4 個。所以給工廠餵料的帶子先疊好層，同一根分揀器能多送幾倍。集裝分揀器一趟能拿好幾個，另算，見「集裝分揀器每分鐘送多少？」。"}},{"@type":"Question","name":"放分揀器時旁邊彈出的框是什麼意思？","acceptedAnswer":{"@type":"Answer","text":"點下起點、把鼠標挪向另一頭時，框裡有兩行字。上面一行是「輸出」「輸入」「橋接」「無連接」裡的一種，下面一行是每秒來回幾趟：輸出：從建築裡往外拿，放到傳送帶上；輸入：從傳送帶上拿，送進建築；橋接：兩頭都是建築，或兩頭都是傳送帶；無連接：另一頭還沒接上東西；往返/秒：這根分揀器每秒來回幾趟。跨的格數越多數越小，挪鼠標時能看著它變。框旁有時還有幾個圖標，用來順手設過濾：選哪個，這根分揀器就只拿哪個；停在最前面寫著「無」的那格是不過濾。按 Tab 或 → 選下一個，← 選上一個（默認按鍵）。起點是下面這幾種時會出圖標：配方出兩種以上產物的工廠，能做這類配方、還沒選配方的工廠，設了貨物的物流站，裝著東西的儲物倉，混著幾種貨的傳送帶。"}},{"@type":"Question","name":"很長的分揀器為什麼有時沒電？","acceptedAnswer":{"@type":"Answer","text":"分揀器的電源插頭在它取料的那一頭。從帶子往工廠送料的分揀器，要帶子那頭落在電力感應塔或衛星配電站的範圍裡；從工廠往帶子出貨的，看工廠那頭。長 3 格的分揀器兩頭差得遠，供電要照取料那頭放。"}},{"@type":"Question","name":"接物流站的傳送帶能抬多高？","acceptedAnswer":{"@type":"Answer","text":"貼藍圖時，接物流站的那一節傳送帶離站中心不能超過 4 米。物流站的站口那一節離站心約 2.24 格，所以它放在 0.5、1、2 層都能接，2.5 層就太遠了；站口往外 3 節以內的帶子可以在站身範圍裡抬高。自己手拉帶子時，站口那一節的高度是固定的，按鍵抬高也不會變。"}},{"@type":"Question","name":"從物流站往外拉傳送帶時，旁邊那幾個圖標是幹什麼的？","acceptedAnswer":{"@type":"Answer","text":"是挑這個接口出哪種貨。點了站口、往外拉的時候選好，就不用再點開物流站設置。最前面寫著「無」的那格是先不選，後面圖標右上角的 #1、#2 是物流站的第幾欄。換著選用這幾個鍵（默認按鍵）：→：選下一個；←：選上一個；小鍵盤數字：直接選第幾欄，0 是先不選。按 Tab 也能選下一個，不過會同時換掉帶子的升降方式；按小鍵盤 0 會同時把帶子的高度歸零。還沒放貨物的欄位也能先選上，以後那一欄放什麼，這條帶子就出什麼。運輸船能開曲速以後，星際物流運輸站的圖標裡還多一個翹曲器。"}},{"@type":"Question","name":"四向分流器每個口分到的一樣多嗎？","acceptedAnswer":{"@type":"Answer","text":"一樣多。分流器把進來的貨物一個一個輪流分給各個出口：一條滿的極速傳送帶分成兩條，每條每秒 15 個貨物；分成三條，每條 10 個。一個貨物疊了幾層都算一個。哪個出口堵了就跳過它，別的出口照樣輪流，它一有空先補給它。出口全堵了，進口那條帶跟著停。分流器不會比帶子慢，疊 4 層的滿帶也全過得去。"}},{"@type":"Question","name":"四向分流器的過濾怎麼用？","acceptedAnswer":{"@type":"Answer","text":"過濾要先設優先。打開分流器，左鍵點一個接口的圈，它就成了優先進口或優先出口，右鍵取消。最多一個優先進口、一個優先出口。優先出口：貨先給它，它收得下就全給它；它堵了，貨才分給別的出口。優先進口：它的貨先走，別的進口只能用剩下的空。過濾只能設在優先出口上：再點它的圈，選一種物品。設好以後，選中的那種只走過濾口；別的貨只走其它出口，在其它出口之間輪流。過濾口滿了不會溢出到別的口：選中的貨停在進口那條帶的末端，後面的貨不管是什麼都一起堵住。其它出口全滿時也一樣。所以混帶分貨時，每個出口的帶子都要能一直流走。分流器頂上可以疊儲物倉。出口都滿時貨進倉，出口有空再從倉裡拿出來，等於一個緩衝；設了過濾時只有選中的那種會進倉。只接進口就是把帶上的貨裝進倉，只接出口就是把倉裡的東西卸到帶上。從倉裡出來的貨都是一層的。"}},{"@type":"Question","name":"怎麼測一條產線每分鐘能送出多少成品？","acceptedAnswer":{"@type":"Answer","text":"本站藍圖的建築清單裡有流速監測器，就已經裝在成品帶上了。自己搭產線時，把監測器裝在成品帶上，接通電源。比如一排熔爐共用一條出料帶，就裝在最後一台熔爐出料口之後、傳送帶分流之前。裝在中間，會漏掉後面幾台送出的鐵塊。點開監測器，把「監測週期」設為 60 秒，等滿一分鐘再看右上角的「每分鐘流量」。假如下游每分鐘要用 30 個鐵塊，測到 28.0 就說明這一分鐘少送了 2 個。測流量不用設警報。「目標流量」填的是一個監測週期內要通過的數量。週期設為 60 秒時，可以直接填每分鐘需要的數量。比如每分鐘要 30 個，少送 1 個也能接受，就把目標設為 29 個。「監測條件」選「≥」，「滿足」選綠色，「不滿足」選紅色。剛才測到的 28 個低於設定的 29 個，讀數就會變紅。想聽到提示，再打開「聲音警報」。如果把週期縮短到 10 秒，目標也要跟著換算。例如每分鐘要 30 個，就填每 10 秒 5 個。右上角仍然顯示每分鐘的流量。一疊 4 個鐵塊經過，監測器會計入 4 個。帶上混有別的物品時，在「貨物過濾」裡選鐵塊，就只統計鐵塊。想測這排熔爐滿負荷能產多少，先保證鐵礦供得上、成品運得走。下游倉庫滿了，鐵塊堵在帶上，測到的流量也會變低。想在遠處也看出哪條線斷了貨，可以讓全息信標跟著監測器變色。"}},{"@type":"Question","name":"流速監測器怎麼分清是缺料還是堵住了？","acceptedAnswer":{"@type":"Answer","text":"先填好監測條件和目標流量（見測產線流量），再把警報選成「未滿足且無貨物」。它響，說明流量不夠、帶上還有空當，去查上游為什麼供不上。流量不夠但它不響，說明帶子是滿的，去查下游哪裡堵了或者收得慢。混著幾種貨的帶子要先清掉「貨物過濾」再這樣看：設了過濾，別的貨也算空當，堵住了照樣會響。清掉以後數的是帶上所有的貨，「目標流量」要改成幾種貨加起來的數。「未滿足且有貨物」只看監測器那裡有沒有貨，缺料時貨經過也會響，別單靠它認定是堵了。「聲音警報」和「系統警報」的下拉框有這幾種：未滿足條件：流量不符合監測條件；滿足條件：流量符合監測條件；有貨物響：監測器那裡有貨經過；無貨物響：監測器那裡沒貨，貨和貨之間有縫也算；未滿足且有貨物：流量不符合，監測器那裡有貨；未滿足且無貨物：流量不符合，監測器前後一小段有空當。表裡的「條件」，指你填的監測條件和目標流量。「聲音警報」在監測器那裡響，要通電。「系統警報」出現在屏幕的警報列表裡，人在別的星球也看得到；選了以後會多一個圖標位，點它挑個圖標，列表按圖標歸類。剛裝上要等滿一個監測週期，才開始判流量夠不夠。"}},{"@type":"Question","name":"傳送帶、分揀器和分流器要耗電嗎？","acceptedAnswer":{"@type":"Answer","text":"傳送帶和四向分流器不用電，停電了照樣走。分揀器要電。每一個耗電多少：傳送帶、四向分流器：幹活時 0 kW，閒著時 0 kW；分揀器：幹活時 18 kW，閒著時 9 kW；高速分揀器：幹活時 36 kW，閒著時 9 kW；極速分揀器：幹活時 72 kW，閒著時 9 kW；集裝分揀器：幹活時 144 kW，閒著時 9 kW；自動集裝機：幹活時 144 kW，閒著時 9 kW；流速監測器：幹活時 36 kW。分揀器只有在搬貨時算幹活，等貨、放不出去時算閒著。流速監測器裝在帶上就一直按 36 kW 算。一根分揀器耗電不多，工廠鋪開以後幾百根加起來就不少了。"}},{"@type":"Question","name":"集裝機能疊到 4 層嗎？","acceptedAnswer":{"@type":"Answer","text":"集裝機有高、低兩頭。貨從低的那頭進、高的那頭出，它把後一個貨物疊到前一個上：兩個一層合成一個兩層，兩個兩層合成一個四層。最多 4 層，多的留在後一個上，比如 2 層加 3 層出來是 4 層加 1 層。後一個貨物要緊跟著前一個到（首尾相接）才合得上：同一種貨的滿帶全都能合，帶子不滿時只有挨在一起的那些能合。一次只合兩個，所以一層的滿帶過一台只變成兩層，而且貨物之間空出一半；緊接著再放一台基本沒用。放的時候前後各留一格直帶，不能放在高架的帶子上。集裝機本身沒有等級，最多疊 4 層是寫死的，「運輸站集裝物流」科技管的是物流站和大型採礦機的出貨。沒通電時貨物原樣通過、不疊；電不夠時有一部分原樣通過。"}},{"@type":"Question","name":"疊好的貨怎麼拆回一層？","acceptedAnswer":{"@type":"Answer","text":"把自動集裝機反過來用：貨從高的那頭進、低的那頭出，它就從疊改成拆。兩頭都要接上帶子，一進一出才幹活。一台把一個貨物拆成兩個，層數對半分：4 層拆成 2 + 2，3 層拆成 2 + 1，2 層拆成 1 + 1，1 層的原樣過去。增產劑的點數跟著分，不會丟。一台最多砍一半，所以 4 層要拆成全是 1 層，得串兩台。和疊的時候一樣要電：沒電時貨物整個原樣過去、不拆；電不夠時有一部分原樣過去。拆完貨物多一倍，所以進出用同一種傳送帶時，疊著的滿帶只能過去一半，上游會堵。"}},{"@type":"Question","name":"集裝分揀器往帶上能疊幾層？","acceptedAnswer":{"@type":"Answer","text":"看「集裝分揀器改良」科技：沒研究：疊幾層 1，極速傳送帶每分鐘 1800；1 級：疊幾層 2，極速傳送帶每分鐘 3600；3 級：疊幾層 3，極速傳送帶每分鐘 5400；5 級：疊幾層 4，極速傳送帶每分鐘 7200。它往帶上放貨時，還會把插入點前後已有的同種貨物補到這麼多層。物流站往帶上出貨疊幾層是另一項科技「運輸站集裝物流」管的，和集裝分揀器無關。"}},{"@type":"Question","name":"集裝分揀器每分鐘送多少？","acceptedAnswer":{"@type":"Answer","text":"常見速度表上寫的是 600、300、150（長 1、2、3 格），實際快得多，還看「集裝分揀器改良」研究到幾級。1~5 級還是一趟一趟來回跑，越長越慢。從工廠往極速傳送帶出貨，每分鐘約多少個：沒研究：長 1 格 800，長 2 格 480，長 3 格 343；1 級：長 1 格 1029，長 2 格 554，長 3 格 379；3 級：長 1 格 1350，長 2 格 771，長 3 格 540；5 級：長 1 格 1600，長 2 格 960，長 3 格 686。6 級（滿級）以後不再來回跑：這頭一拿起，那頭馬上放下，長短一樣快，最快每秒 120 個、每分鐘 7200 個，正好一條疊 4 層的滿極速傳送帶。遊戲裡說的是「同時取貨和卸貨」。沒到 6 級時，從滿的極速傳送帶上取料進工廠（帶上的貨物不疊），長 1 格每分鐘約 900~1000 個，長 3 格約 360~550 個；6 級時長短一樣，帶子送來多少就能取多少。帶上的貨物疊幾層，就再乘幾。帶上這種料稀稀拉拉時，取得慢得多。"}},{"@type":"Question","name":"一根集裝分揀器能當集裝機用嗎？","acceptedAnswer":{"@type":"Answer","text":"能，最好「集裝分揀器改良」研究到 6 級。1~5 級也能疊，層數少一些，要用長 1 格的；沒研究時不疊。把集裝分揀器兩頭接在同一條帶子上，反著放：從下游取，往上游放。原理：它往帶上放貨時，會把落點旁邊的同種貨物補到 4 層。從下游拿走的貨被送回上游，補到路過的貨物上；手裡攢夠了它就不再拿，放過去的就都是 4 層了。6 級時不管哪種帶、長 1~3 格，出來的全是 4 層，進多少出多少、不卡帶；剛放好時會先吞掉十幾個，下游空一小段。5 級還在來回跑，藍帶上只有一部分疊到 4 層。正著放（上游取、下游放）基本不疊。和自動集裝機比：集裝機一台最多翻一倍，帶子不滿時還有一部分合不上。6 級以後一根反著放的集裝分揀器就能疊到 4 層，帶子稀也行。"}},{"@type":"Question","name":"傳送帶最高能抬到第幾層？","acceptedAnswer":{"@type":"Answer","text":"看「垂直建造」科技，和儲物倉、研究站疊幾層是同一項。科技說明裡只提了儲物倉、儲液罐和研究站，其實傳送帶能抬多高也歸它管。各級傳送帶最高能抬到第幾層（貼地那層算 0）：開局：最高第幾層 8；1 級：最高第幾層 14；2 級：最高第幾層 20；3 級：最高第幾層 26；4 級：最高第幾層 32；5 級：最高第幾層 38；6 級（滿）：最高第幾層 48。科技樹「垂直建造層數」裡傳送帶那行顯示 9~49，是把貼地那層也數上了。手拉帶子抬超了，提示「超過垂直建造最大高度」，沒升滿時後面跟「（可升級）」。貼藍圖時太高的帶子報的是「超出建造範圍」。"}},{"@type":"Question","name":"傳送帶最陡能多陡？怎樣才能豎直往上走？","acceptedAnswer":{"@type":"Answer","text":"研究「超級磁場發生器」前有坡度上限，研究後就沒有了，帶子能豎直往上走。它的前置是「磁懸浮」，用電磁矩陣和能量矩陣。沒研究時：手拉帶子最陡約 39°，水平走 1 米最多升 0.8 米；貼藍圖更嚴，約 37°。按藍圖的格子算，手拉大約每格升 0.75 層，貼藍圖約 0.7 層，一格升一層就太陡了。太陡時提示「坡度太陡」，手拉時後面還跟一句「（需解鎖超級磁場發生器）」。科技樹裡也寫著坡度限制「未解除」還是「已解除」。還有一條和科技無關：手拉時，拐彎的地方不能同時升降，拐得比約 37° 急就提示「轉彎不能升降」，研究了也一樣。先拐好彎，再直著抬。貼藍圖不查這一條。"}}]}</script>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date;(t.getMonth()===11||t.getMonth()===0&&t.getDate()===1||/[?&]xmas\b/.test(location.search))&&document.documentElement.setAttribute("data-xmas","on")})();</script>
+<script>(function(){var i="zh-hant",n={"zh":"/tips/belts/","zh-hant":"/zh-hant/tips/belts/","en":"/en/tips/belts/"},l={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=n,window.dsphcLang=i;for(var p=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],v=!1,r=null,c=0;c<p.length;c++){var w=String(p[c]).toLowerCase(),o=w.split("-")[0];o==="zh"&&(v=!0,/^zh-(hant|tw|hk|mo)\b/.test(w)&&(o="zh-hant")),!r&&l[o]&&(r=o)}var a=null;try{a=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(t){}var m=!!(a&&l.hasOwnProperty(a)),g=document.documentElement;if(m&&a!==i&&n[a]){var u=new URL(n[a],location.href),L=new URLSearchParams(location.search),d=null;try{d=localStorage.getItem("dsphc-lang")}catch(t){}(!d||d===a)&&L.delete("lang"),u.search=L.toString(),u.hash=location.hash,window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(t){try{localStorage.setItem("dsphc-lang",t)}catch(b){}if(!(!n[t]||t===i)){var e=new URL(n[t],location.href),f=new URLSearchParams(location.search);f.delete("lang"),e.search=f.toString(),e.hash=location.hash,location.href=e.href}},i!=="zh"&&(g.classList.add("i18n-wait"),addEventListener("load",function(){setTimeout(function(){g.classList.remove("i18n-wait")},1500)}));var h=r&&r!=="zh"?r:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!m&&i==="zh"&&(!v||r==="zh-hant")&&s&&n[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var t=document.createElement("div");t.className="nx-langhint",t.lang=l[h],t.setAttribute("data-i18n","off"),t.setAttribute("data-nosnippet",""),t.setAttribute("role","region"),t.setAttribute("aria-label","Language"),t.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var e=t.getElementsByTagName("button");t.firstChild.textContent=s[0],e[0].textContent=s[1],e[1].setAttribute("aria-label",s[2]),e[1].title=s[2],e[0].onclick=function(){window.dsphcSetLang(h)},e[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(f){}t.remove()},document.body.appendChild(t)})})();</script>
+<link rel="expect" href="#nx-tabs" blocking="render">
+<script>(function(){var i=document.documentElement,n=null,a=function(){i.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},r=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(i.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",r),addEventListener("pagereveal",r),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
+<link rel="stylesheet" href="/a/ui-R7TJMQRV.css">
+<link rel="stylesheet" href="/a/tips-page-IJ6OQSP4.css">
+<link rel="icon" href="/favicon.ico">
 </head>
-<body>
-<div class="band">
-<header class="top shell"><a class="brand" href="../../"><img src="../../../favicon.ico" alt="" width="20" height="20"><span>戴森球計劃工具箱</span></a><div class="top-r"><nav class="links" id="tool-nav"><a class="tool-tab" href="../../calc/">量產計算器</a><a class="tool-tab" href="../../">藍圖生成器</a><a class="tool-tab" href="../../viewer/">藍圖預覽器</a><a class="tool-tab" href="../../seed/">種子查找器</a><a class="tool-tab" aria-current="true" href="../../tips/">遊戲資料</a><a class="tool-tab" href="../../recipes/">配方速度表</a></nav><details class="lang"><summary aria-label="語言">繁體中文</summary><div class="lang-menu"><a href="../../../tips/belts/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/belts/" hreflang="en" lang="en">English</a></div></details><a class="t" id="dsphc-new" href="/new/" data-i18n="off" data-tip="打開聖誕新版"><i aria-hidden="true"></i><span class="n">新版</span><span class="x">聖誕</span></a><script>(function(){var e=document.getElementById("dsphc-new");if(location.protocol==="file:"){e.parentNode.removeChild(e);return}function i(){var t=location.pathname;t.slice(-10)==="index.html"&&(t=t.slice(0,-10)),e.href="/new"+t+location.search+location.hash}i(),document.documentElement.hasAttribute("data-xmas")?(e.setAttribute("role","switch"),e.setAttribute("aria-checked","false"),e.title=e.dataset.tip,e.setAttribute("aria-label",e.querySelector(".x").textContent)):(e.title=e.querySelector(".n").textContent,e.setAttribute("aria-label",e.title)),e.addEventListener("pointerdown",i),e.addEventListener("keydown",function(t){t.key===" "&&(t.preventDefault(),e.click())}),e.addEventListener("click",function(){i();try{window.dsphcGoals&&sessionStorage.setItem("dsphc-back",JSON.stringify(window.dsphcGoals()));var t=document.querySelector("textarea#paste");t&&t.value.trim()&&sessionStorage.setItem("dsphc-view-bp",t.value.trim())}catch(a){}})})();</script>
+<body class="nx tp nx-ph" data-tp="group">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/zh-hant/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><svg class="xm xm-logohat" width="22" height="18" viewBox="2 2 104 80" aria-hidden="true"><path class="r o" d="M13 60C13 35 29 10 54 8C75 6 90 21 95 43C88 34 80 31 72 32C77 41 79 50 79 60Z"/><path class="r2" d="M72 32C64 24 54 23 45 29C56 28 65 34 70 44C73 50 74 55 74 60H79C79 50 77 41 72 32Z"/><path class="r2" d="M13 60C13 47 17 34 25 24C22 36 21 48 23 60Z"/><path class="w o" d="M13 55C18 50 25 51 29 54C34 49 43 49 47 53C52 49 60 49 64 53C69 50 77 51 80 56C88 58 89 70 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C4 70 4 58 13 55Z"/><path class="s" d="M8 66C11 73 18 74 24 71C31 75 38 75 46 71C53 75 60 75 66 71C72 74 81 73 84 65C86 69 84 72 81 73C76 78 68 77 64 74C59 78 50 78 46 74C41 78 33 78 29 74C24 78 16 77 13 73C9 71.500 7.500 69 8 66Z"/><circle class="w o" cx="95" cy="48" r="9"/><path class="s" d="M87.500 52A9 9 0 0 0 103.500 51A10 10 0 0 1 87.500 52Z"/></svg>戴森球計劃工具箱</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">繁體中文</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" id="nx-tabs" aria-label="工具"><a class="nx-tab bl" href="/zh-hant/calc/">量產計算器</a><a class="nx-tab bl" href="/zh-hant/">藍圖生成器</a><a class="nx-tab bl" href="/zh-hant/viewer/">藍圖預覽器</a><a class="nx-tab bl" href="/zh-hant/seed/">種子查找器</a><a class="nx-tab on bl" href="/zh-hant/tips/" aria-current="page">遊戲資料</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/old/zh-hant/tips/" data-act="old"><span class="nx-old-t bl">舊版</span><span class="nx-old-x"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">聖誕</span></span></a><button type="button" data-act="theme"><span class="bl">深色模式</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">源代碼</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>
-<script>(function(){var n=document.getElementById('tool-nav'),c=n&&n.querySelector('[aria-current]');if(c&&n.scrollWidth>n.clientWidth){var d=c.getBoundingClientRect().right-n.getBoundingClientRect().right;if(d>0)n.scrollLeft+=d;}})();</script>
-<div class="head shell">
-<h1>戴森球計劃傳送帶和分揀器：運力、過建築、集裝分揀器疊幾層</h1>
-<p class="lead">一條傳送帶運多少，能不能從建築頭頂過，分揀器越長越慢嗎，集裝分揀器和集裝機怎麼疊、怎麼拆，四向分流器怎麼分、怎麼過濾。</p>
-<nav class="chips" aria-label="分組"><a href="../">問題目錄<small>235</small></a><a href="../new-game/">開新檔<small>16</small></a><a href="../basics/">新手常問<small>19</small></a><a href="../why-stopped/">為什麼不工作<small>8</small></a><a href="../upgrades/">科技和升級<small>12</small></a><a href="../power/">供電<small>16</small></a><a href="../belts/" aria-current="page">傳送帶、分揀器和集裝<small>17</small></a><a href="../recipes/">配方和產量<small>17</small></a><a href="../scale-up/">配平和量產<small>5</small></a><a href="../buildings/">建築、碰撞和緯度<small>8</small></a><a href="../spray/">增產劑<small>14</small></a><a href="../stations/">物流站和倉儲<small>28</small></a><a href="../stars-planets/">恆星和行星<small>13</small></a><a href="../dark-fog/">黑霧和戰鬥<small>26</small></a><a href="../dyson/">戴森球<small>12</small></a><a href="../achievements/">元數據和成就<small>16</small></a><a href="../blueprint-code/">藍圖導入和使用<small>8</small></a></nav>
+<div class="tp-shell" data-tp="group">
+<aside class="tp-side"><div class="tp-lead"><span class="tp-lead-k bl">第 6 章</span><div class="tp-big num bl">06</div><div class="nx-dim tp-dim"><i class="nx-arr l"></i><i class="nx-arr r"></i><div class="nx-dim-t tp-dimt"><h1 class="bl">傳送帶、分揀器和集裝</h1><span class="bl">，26 條</span></div></div></div><nav class="tp-toc" aria-label="傳送帶、分揀器和集裝：這一章的問題"><p class="tp-part"><span class="bl">鋪傳送帶</span></p><a class="tp-ti on" href="#belt-pickup" aria-current="true"><span class="bl">把帶上的東西拿進背包</span></a><a class="tp-ti" href="#belt-build-keys"><span class="bl">鋪傳送帶的時候能按哪些鍵</span></a><a class="tp-ti" href="#belt-over-buildings"><span class="bl">傳送帶能從建築頭頂過嗎</span></a><a class="tp-ti" href="#belt-same-direction"><span class="bl">首尾相接的帶子會自動連上嗎</span></a><a class="tp-ti" href="#belt-reverse"><span class="bl">傳送帶方向鋪反了，要拆掉重鋪嗎</span></a><a class="tp-ti" href="#belt-tag-icon"><span class="bl">給傳送帶標圖標和數字</span></a><p class="tp-part"><span class="bl">運力和混料</span></p><a class="tp-ti" href="#belt-mixed-junk"><span class="bl">傳送帶上混進了別的貨，怎麼清掉</span></a><a class="tp-ti" href="#belt-throughput"><span class="bl">一條傳送帶最多能運多少</span></a><a class="tp-ti" href="#belt-mixed-speed"><span class="bl">不同級傳送帶混接</span></a><p class="tp-part"><span class="bl">分揀器和接口</span></p><a class="tp-ti" href="#sorter-length"><span class="bl">分揀器越長越慢嗎</span></a><a class="tp-ti" href="#sorter-build-tip"><span class="bl">放分揀器時彈出的框</span></a><a class="tp-ti" href="#sorter-power"><span class="bl">很長的分揀器為什麼有時沒電</span></a><a class="tp-ti" href="#belt-port-height"><span class="bl">接物流站的傳送帶能抬多高</span></a><a class="tp-ti" href="#station-belt-pick"><span class="bl">拉帶子時旁邊的圖標</span></a><p class="tp-part"><span class="bl">分流和測速</span></p><a class="tp-ti" href="#splitter-even"><span class="bl">四向分流器每個口分到的一樣多嗎</span></a><a class="tp-ti" href="#splitter-filter"><span class="bl">四向分流器的過濾怎麼用</span></a><a class="tp-ti" href="#traffic-monitor"><span class="bl">怎麼測產線每分鐘產量</span></a><a class="tp-ti" href="#monitor-alarm"><span class="bl">監測器分清缺料和堵住</span></a><a class="tp-ti" href="#belt-power"><span class="bl">傳送帶這些耗電嗎</span></a><p class="tp-part"><span class="bl">集裝和疊貨</span></p><a class="tp-ti" href="#piler"><span class="bl">集裝機能疊到 4 層嗎</span></a><a class="tp-ti" href="#piler-split"><span class="bl">疊好的貨怎麼拆回一層</span></a><a class="tp-ti" href="#pile-sorter-stack"><span class="bl">集裝分揀器往帶上能疊幾層</span></a><a class="tp-ti" href="#pile-sorter-speed"><span class="bl">集裝分揀器每分鐘送多少</span></a><a class="tp-ti" href="#pile-sorter-as-piler"><span class="bl">一根集裝分揀器能當集裝機用嗎</span></a><p class="tp-part"><span class="bl">抬高的極限</span></p><a class="tp-ti" href="#belt-max-height"><span class="bl">傳送帶最高能抬到第幾層</span></a><a class="tp-ti" href="#belt-max-slope"><span class="bl">傳送帶最陡能多陡</span></a></nav><nav class="tp-near" aria-label="上一章、下一章"><a class="tp-near-a" rel="prev" href="/zh-hant/tips/power/"><span class="num bl">05</span><span class="bl">供電</span></a><a class="tp-near-a" rel="next" href="/zh-hant/tips/recipes/"><span class="num bl">07</span><span class="bl">配方和產量</span></a></nav></aside>
+<main class="tp-main"><nav class="tp-row" aria-label="遊戲資料"><a class="tp-cell" href="/zh-hant/tips/"><span class="tp-cell-k bl">回目錄</span><span class="tp-cell-t bl">遊戲資料</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M16 6H0M6 0L0 6L6 12"/></svg></a><a class="tp-cell" href="/zh-hant/recipes/"><span class="tp-cell-k bl">每台每分鐘出多少</span><span class="tp-cell-t bl">配方速度表</span><svg class="nx-g tp-arrow" width="18" height="14" viewBox="-1 -1 18 14" aria-hidden="true"><path d="M0 6H16M10 0L16 6L10 12"/></svg></a><button class="nx-hot" type="button" data-act="find"><span class="nx-hot-t bl">搜索</span><span class="nx-hot-s bl">384 條問題裡找答案</span><svg class="nx-g nx-go nx-glass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M15 7.5a7.5 7.5 0 1 1-15 0a7.5 7.5 0 1 1 15 0M13 13l7 7"/></svg></button></nav><div class="tp-body"><div class="tp-items"><article class="tp-item" id="belt-pickup">
+<header class="tp-head"><h2 class="tp-q">怎麼把傳送帶上的東西拿進背包？能一直拿嗎？</h2></header>
+<div class="tp-text"><p>先把手裡的東西放回背包。靠近傳送帶，鼠標指向有貨的那一節，按住 Ctrl 再按住鼠標左鍵。貨物經過這裡就會進背包，鬆開就停。</p><p>也可以左鍵點擊傳送帶，打開面板。按住面板裡顯示貨物的格子，就能連續拿。</p><p>手裡拿著東西時，同樣的操作會把東西放到帶上。</p><p>用 Ctrl 快捷取貨時，一疊貨要能整個裝進背包才會拿走。比如帶上疊了 4 個，背包只裝得下 3 個，這一疊就會留在帶上。</p><p>從面板拿貨時，背包和物流清單都裝不下的部分會掉在地上。</p></div>
+</article><article class="tp-item fig" id="belt-build-keys">
+<header class="tp-head"><h2 class="tp-q">鋪傳送帶的時候能按哪些鍵？</h2></header>
+<div class="tp-text"><p>R 和 Tab 要先點下起點、正在拉帶子時按才有用。</p><p>最高能抬到第幾層，看<a href="/zh-hant/tips/belts/#belt-max-height">垂直建造</a>。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">手裡拿著傳送帶時，這些鍵管用（默認按鍵）：</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>↑、↓</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>正在鋪的這一頭升高一層、降低一層，按住不放連著變</span></span></span></li><li><span class="tp-ln"><span>小鍵盤 0</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>高度歸零，歪的帶面也擺平</span></span></span></li><li><span class="tp-ln"><span>R</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>換走向：兩種拐直角的鋪法和一條直線，輪著換</span></span></span></li><li><span class="tp-ln"><span>Tab</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>換升降方式：改成在起點附近直上直下，再按一次改回來。要先研究「超級磁場發生器」</span></span></span></li><li><span class="tp-ln"><span>←、→</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>帶面往左、往右歪，每按一下 15°。從物流站往外拉時不歪，這兩個鍵改成<a href="/zh-hant/tips/belts/#station-belt-pick">挑貨</a></span></span></span></li><li><span class="tp-ln"><span>按住 Shift</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>不吸附：正在鋪的這一頭不會自己粘到建築接口或別的帶子上</span></span></span></li><li><span class="tp-ln"><span>按住 Ctrl</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>帶子抬高以後用：鼠標指著地面哪裡，這一頭就在它正上方</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig keyed" id="belt-over-buildings">
+<header class="tp-head"><h2 class="tp-q">傳送帶能從建築頭頂過嗎？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">2 ~ 5.5</span><span class="tp-ku bl">層</span></p></header>
+<div class="tp-text"><p>能。</p><p>傳送帶也能從分揀器上方過。</p></div><div class="tp-fig"><figure class="tp-t tp-bars" style="--nw:114px"><figcaption class="tp-cap"><span class="tp-cap-t">藍圖裡抬高的傳送帶可以從這些建築頭頂過，帶子至少抬到第幾層：</span><span class="tp-cap-u bl">最低幾層</span></figcaption>
+<table><thead class="tp-vh"><tr><th scope="col"><span class="bl">建築</span></th><th scope="col" class="n"><span class="bl">最低幾層</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">小型儲物倉</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.364" aria-hidden="true"><i></i></span><span class="tp-bv num bl">2</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">自動集裝機</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.364" aria-hidden="true"><i></i></span><span class="tp-bv num bl">2</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">電弧熔爐</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.545" aria-hidden="true"><i></i></span><span class="tp-bv num bl">3</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">單層矩陣研究站</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.545" aria-hidden="true"><i></i></span><span class="tp-bv num bl">3</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">製造台 Mk.III</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.655" aria-hidden="true"><i></i></span><span class="tp-bv num bl">約 3.6</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">電力感應塔</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.818" aria-hidden="true"><i></i></span><span class="tp-bv num bl">4.5</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">化工廠</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.909" aria-hidden="true"><i></i></span><span class="tp-bv num bl">5</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">衛星配電站</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:1" aria-hidden="true"><i></i></span><span class="tp-bv num bl">5.5</span></span></td></tr></tbody></table></figure></div>
+</article><article class="tp-item" id="belt-same-direction">
+<header class="tp-head"><h2 class="tp-q">首尾相接的帶子會自動連上嗎？</h2></header>
+<div class="tp-text"><p>不會。首尾相接、方向相同的兩段帶，貼下去還是兩段，料不會從前一段流到後一段。要在藍圖裡把它們寫成連著的。</p></div>
+</article><article class="tp-item" id="belt-reverse">
+<header class="tp-head"><h2 class="tp-q">傳送帶方向鋪反了，要拆掉重鋪嗎？</h2></header>
+<div class="tp-text"><p>要，但不用整條拆：接口不會自動接上，兩頭接著別的帶子的要拆掉重鋪，中間那段不用。</p><p>點一下這條帶子打開面板，按「反轉整條線路」，貨就倒著走了。但原來併進別的帶子的那頭會斷開，原來沒接上的那頭也還是沒接上。把接口那一兩節拆掉，重新拉過去接好。</p><p>原來就接在分流器、儲液罐、物流站這些建築上的口不會斷，方向跟著反過來。往物流站裡送貨的會變成出貨，先出最後送進去的那種；想換別的，或者從沒送進過貨，就點開接口選。集裝機兩側都反過來以後，<a href="/zh-hant/tips/belts/#piler-split">疊貨會變成拆貨</a>。</p><p>帶上的貨還留著，個別放不回去的會進背包。接在帶子上的分揀器不用重裝。</p><p>特別長的線（1024 節及以上）沒有這個按鈕。</p></div>
+</article><article class="tp-item" id="belt-tag-icon">
+<header class="tp-head"><h2 class="tp-q">傳送帶上的圖標和數字是怎麼標上去的？</h2></header>
+<div class="tp-text"><p>點一下要標的那節傳送帶，面板裡有「圖標標籤」。左鍵點它選一個圖標，這節帶子上方就顯示這個圖標。</p><p>選了圖標才會出現數字框，填進去的數顯示在圖標旁，比如標上這條帶子每分鐘該過多少。數字是你自己寫的，遊戲不會跟著實際流量改。</p><p>想直接用某件物品的圖標，手裡拿著它去點那個位置，物品會放回背包。右鍵點圖標位就清掉。</p><p>圖標和數字會跟著藍圖一起保存。要看實際流量，裝<a href="/zh-hant/tips/belts/#traffic-monitor">流速監測器</a>。</p></div>
+</article><article class="tp-item" id="belt-mixed-junk">
+<header class="tp-head"><h2 class="tp-q">傳送帶上混進了別的貨，怎麼清掉？</h2></header>
+<div class="tp-text"><p>拆掉它停著的那幾節傳送帶，上面的貨會回到背包，再把帶子補上。只有幾個也可以不拆，<a href="/zh-hant/tips/belts/#belt-pickup">從帶上拿進背包</a>。</p><p>它停在那裡，是因為工廠只拿自己要的料，別的貨走到帶尾就把後面全堵住了。</p><p>一直有雜貨混進來：在靠近帶尾的地方，接一根分揀器把它送進儲物倉。點開分揀器，點「設置過濾器」選那種雜貨，它就只挑這一種拿走，別的貨照常過去。要取消，點過濾器旁邊的清除按鈕。</p></div>
+</article><article class="tp-item fig keyed" id="belt-throughput">
+<header class="tp-head"><h2 class="tp-q">一條傳送帶最多能運多少？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">7200</span><span class="tp-ku bl">/分</span></p></header>
+<div class="tp-text"><p>貨物最多疊 4 層。想疊層，用自動集裝機、集裝分揀器（先研究「集裝分揀器改良」），或者讓物流站、大型採礦機疊好再出貨（先研究「運輸站集裝物流」）。分揀器、高速分揀器、極速分揀器不會把貨疊高，但本來就疊著的貨會整疊放過去。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2" style="--nw:94px"><figcaption class="tp-cap"><span class="tp-cap-t">滿帶時每分鐘運多少個：</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">傳送帶</span></th><th scope="col" class="n"><span class="bl">不疊（個/分）</span></th><th scope="col" class="n"><span class="bl">疊 4 層（個/分）</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">傳送帶</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">360</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">1440</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">高速傳送帶</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">720</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">2880</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">極速傳送帶</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1800</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">7200</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item" id="belt-mixed-speed">
+<header class="tp-head"><h2 class="tp-q">高級和低級傳送帶能接在一起嗎？按哪級算？</h2></header>
+<div class="tp-text"><p>能接。每一節按自己那一級的速度走，整條線能運多少，看最慢的那一段。</p><p>比如極速傳送帶中間夾著一節普通傳送帶，貨到這裡就慢下來，整條每分鐘最多過 360 個（不疊時），和全鋪普通帶一樣。前面的貨會排隊。</p><p>所以要提速就整條一起升。<a href="/zh-hant/tips/basics/#upgrade-in-place">升級模式</a>裡按住 Shift 點傳送帶，會把連著的同一級一起升，碰到別的級或者分流器就停，併進來的支線也不會跟著升。剩下的幾段再點一次，或者框選整片升。</p></div>
+</article><article class="tp-item fig keyed" id="sorter-length">
+<header class="tp-head"><h2 class="tp-q">分揀器越長越慢嗎？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">360 / 180 / 120</span></p></header>
+<div class="tp-text"><p>是。分揀器能跨 1~3 格，越長來回一趟越久。</p><p>一趟送幾個，看從哪取：從工廠取，一趟 1 個；從傳送帶取，一趟拿走整個貨物，疊了 4 層就是 4 個。所以給工廠餵料的帶子先疊好層，同一根分揀器能多送幾倍。</p><p>集裝分揀器一趟能拿好幾個，另算，見「集裝分揀器每分鐘送多少？」。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2" style="--nw:94px"><figcaption class="tp-cap"><span class="tp-cap-t">每分鐘來回幾趟：</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">分揀器</span></th><th scope="col" class="n"><span class="bl">長 1 格</span></th><th scope="col" class="n"><span class="bl">長 2 格</span></th><th scope="col" class="n"><span class="bl">長 3 格</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">分揀器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">90</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">45</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">30</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">高速分揀器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">180</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">90</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">60</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">極速分揀器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">360</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">180</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">120</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item fig" id="sorter-build-tip">
+<header class="tp-head"><h2 class="tp-q">放分揀器時旁邊彈出的框是什麼意思？</h2></header>
+<div class="tp-text"><p>點下起點、把鼠標挪向另一頭時，框裡有兩行字。</p><p>框旁有時還有幾個圖標，用來順手設過濾：選哪個，這根分揀器就只拿哪個；停在最前面寫著「無」的那格是不過濾。按 Tab 或 → 選下一個，← 選上一個（默認按鍵）。</p><p>起點是下面這幾種時會出圖標：配方出兩種以上產物的工廠，能做這類配方、還沒選配方的工廠，設了貨物的物流站，裝著東西的儲物倉，混著幾種貨的傳送帶。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">上面一行是「輸出」「輸入」「橋接」「無連接」裡的一種，下面一行是每秒來回幾趟：</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>輸出</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>從建築裡往外拿，放到傳送帶上</span></span></span></li><li><span class="tp-ln"><span>輸入</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>從傳送帶上拿，送進建築</span></span></span></li><li><span class="tp-ln"><span>橋接</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>兩頭都是建築，或兩頭都是傳送帶</span></span></span></li><li><span class="tp-ln"><span>無連接</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>另一頭還沒接上東西</span></span></span></li><li><span class="tp-ln"><span>往返/秒</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">意思</small><span>這根分揀器每秒來回幾趟。<a href="/zh-hant/tips/belts/#sorter-length">跨的格數越多數越小</a>，挪鼠標時能看著它變</span></span></span></li></ul></figure></div>
+</article><article class="tp-item" id="sorter-power">
+<header class="tp-head"><h2 class="tp-q">很長的分揀器為什麼有時沒電？</h2></header>
+<div class="tp-text"><p>分揀器的電源插頭在它取料的那一頭。從帶子往工廠送料的分揀器，要帶子那頭落在電力感應塔或衛星配電站的範圍裡；從工廠往帶子出貨的，看工廠那頭。長 3 格的分揀器兩頭差得遠，供電要照取料那頭放。</p></div>
+</article><article class="tp-item keyed" id="belt-port-height">
+<header class="tp-head"><h2 class="tp-q">接物流站的傳送帶能抬多高？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">≤ 4</span><span class="tp-ku bl">m</span></p></header>
+<div class="tp-text"><p>貼藍圖時，接物流站的那一節傳送帶離站中心不能超過 4 米。物流站的站口那一節離站心約 2.24 格，所以它放在 0.5、1、2 層都能接，2.5 層就太遠了；站口往外 3 節以內的帶子可以在站身範圍裡抬高。自己手拉帶子時，站口那一節的高度是固定的，按鍵抬高也不會變。</p></div>
+</article><article class="tp-item fig" id="station-belt-pick">
+<header class="tp-head"><h2 class="tp-q">從物流站往外拉傳送帶時，旁邊那幾個圖標是幹什麼的？</h2></header>
+<div class="tp-text"><p>是挑這個接口出哪種貨。點了站口、往外拉的時候選好，就不用再點開物流站設置。最前面寫著「無」的那格是先不選，後面圖標右上角的 #1、#2 是物流站的第幾欄。</p><p>按 Tab 也能選下一個，不過會同時換掉帶子的升降方式；按小鍵盤 0 會同時把帶子的高度歸零。</p><p>還沒放貨物的欄位也能先選上，以後那一欄放什麼，這條帶子就出什麼。運輸船能開曲速以後，星際物流運輸站的圖標裡還多一個翹曲器。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">換著選用這幾個鍵（默認按鍵）：</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>→</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>選下一個</span></span></span></li><li><span class="tp-ln"><span>←</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>選上一個</span></span></span></li><li><span class="tp-ln"><span>小鍵盤數字</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">作用</small><span>直接選第幾欄，0 是先不選</span></span></span></li></ul></figure></div>
+</article><article class="tp-item keyed" id="splitter-even">
+<header class="tp-head"><h2 class="tp-q">四向分流器每個口分到的一樣多嗎？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">輪流</span></p></header>
+<div class="tp-text"><p>一樣多。分流器把進來的貨物一個一個輪流分給各個出口：一條滿的極速傳送帶分成兩條，每條每秒 15 個貨物；分成三條，每條 10 個。一個貨物疊了幾層都算一個。</p><p>哪個出口堵了就跳過它，別的出口照樣輪流，它一有空先補給它。出口全堵了，進口那條帶跟著停。</p><p>分流器不會比帶子慢，疊 4 層的滿帶也全過得去。</p></div>
+</article><article class="tp-item" id="splitter-filter">
+<header class="tp-head"><h2 class="tp-q">四向分流器的過濾怎麼用？</h2></header>
+<div class="tp-text"><p>過濾要先設優先。打開分流器，左鍵點一個接口的圈，它就成了優先進口或優先出口，右鍵取消。最多一個優先進口、一個優先出口。</p><p>優先出口：貨先給它，它收得下就全給它；它堵了，貨才分給別的出口。優先進口：它的貨先走，別的進口只能用剩下的空。</p><p>過濾只能設在優先出口上：再點它的圈，選一種物品。設好以後，選中的那種只走過濾口；別的貨只走其它出口，在其它出口之間輪流。</p><p>過濾口滿了不會溢出到別的口：選中的貨停在進口那條帶的末端，後面的貨不管是什麼都一起堵住。其它出口全滿時也一樣。所以混帶分貨時，每個出口的帶子都要能一直流走。</p><p>分流器頂上可以疊儲物倉。出口都滿時貨進倉，出口有空再從倉裡拿出來，等於一個緩衝；設了過濾時只有選中的那種會進倉。只接進口就是把帶上的貨裝進倉，只接出口就是把倉裡的東西卸到帶上。從倉裡出來的貨都是一層的。</p></div>
+</article><article class="tp-item fig" id="traffic-monitor">
+<header class="tp-head"><h2 class="tp-q">怎麼測一條產線每分鐘能送出多少成品？</h2></header>
+<div class="tp-text"><p>本站藍圖的建築清單裡有流速監測器，就已經裝在成品帶上了。自己搭產線時，把監測器裝在成品帶上，接通電源。比如一排熔爐共用一條出料帶，就裝在最後一台熔爐出料口之後、傳送帶分流之前。裝在中間，會漏掉後面幾台送出的鐵塊。</p><p>如果把週期縮短到 10 秒，目標也要跟著換算。例如每分鐘要 30 個，就填每 10 秒 5 個。右上角仍然顯示每分鐘的流量。</p><p>一疊 4 個鐵塊經過，監測器會計入 4 個。帶上混有別的物品時，在「貨物過濾」裡選鐵塊，就只統計鐵塊。</p><p>想測這排熔爐滿負荷能產多少，先保證鐵礦供得上、成品運得走。下游倉庫滿了，鐵塊堵在帶上，測到的流量也會變低。</p><p>想在遠處也看出哪條線斷了貨，可以讓<a href="/zh-hant/tips/stations/#beacon-monitor">全息信標跟著監測器變色</a>。</p></div><div class="tp-fig"><div class="tp-guide"><figure class="guide-step"><figcaption><h4>先測一分鐘的出貨量</h4><p>點開監測器，把「監測週期」設為 60 秒，等滿一分鐘再看右上角的「每分鐘流量」。假如下游每分鐘要用 30 個鐵塊，測到 28.0 就說明這一分鐘少送了 2 個。測流量不用設警報。</p></figcaption><img class="guide-shot" src="/img/station-plain-monitor-rate.avif" alt="面板右上角的「每分鐘流量」為 28.0。" width="112" height="46" loading="lazy" decoding="async"></figure><figure class="guide-step"><figcaption><h4>需要提醒時，再設最低供貨量</h4><p>「目標流量」填的是一個監測週期內要通過的數量。週期設為 60 秒時，可以直接填每分鐘需要的數量。比如每分鐘要 30 個，少送 1 個也能接受，就把目標設為 29 個。</p></figcaption><img class="guide-shot" src="/img/station-plain-monitor-period.avif" alt="監測週期為 60.00 秒，目標流量為 29.0 個。" width="54" height="76" loading="lazy" decoding="async"></figure><figure class="guide-step"><figcaption><h4>在供貨不足時報警</h4><p>「監測條件」選「≥」，「滿足」選綠色，「不滿足」選紅色。剛才測到的 28 個低於設定的 29 個，讀數就會變紅。想聽到提示，再打開「聲音警報」。</p></figcaption><img class="guide-shot" src="/img/station-plain-monitor-logic.avif" alt="監測條件選了「≥」，滿足為綠色，不滿足為紅色。" width="110" height="44" loading="lazy" decoding="async"></figure></div></div>
+</article><article class="tp-item fig" id="monitor-alarm">
+<header class="tp-head"><h2 class="tp-q">流速監測器怎麼分清是缺料還是堵住了？</h2></header>
+<div class="tp-text"><p>先填好監測條件和目標流量（見<a href="/zh-hant/tips/belts/#traffic-monitor">測產線流量</a>），再把警報選成「未滿足且無貨物」。它響，說明流量不夠、帶上還有空當，去查上游為什麼供不上。</p><p>流量不夠但它不響，說明帶子是滿的，去查下游哪裡堵了或者收得慢。混著幾種貨的帶子要先清掉「貨物過濾」再這樣看：設了過濾，別的貨也算空當，堵住了照樣會響。清掉以後數的是帶上所有的貨，「目標流量」要改成幾種貨加起來的數。「未滿足且有貨物」只看監測器那裡有沒有貨，缺料時貨經過也會響，別單靠它認定是堵了。</p><p>表裡的「條件」，指你填的監測條件和目標流量。</p><p>「聲音警報」在監測器那裡響，要通電。「系統警報」出現在屏幕的警報列表裡，人在別的星球也看得到；選了以後會多一個圖標位，點它挑個圖標，列表按圖標歸類。</p><p>剛裝上要等滿一個監測週期，才開始判流量夠不夠。</p></div><div class="tp-fig"><figure class="tp-t tp-lst"><figcaption class="tp-cap"><span class="tp-cap-t">「聲音警報」和「系統警報」的下拉框有這幾種：</span></figcaption><ul class="tp-list tx one"><li><span class="tp-ln"><span>未滿足條件</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">什麼時候報</small><span>流量不符合監測條件</span></span></span></li><li><span class="tp-ln"><span>滿足條件</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">什麼時候報</small><span>流量符合監測條件</span></span></span></li><li><span class="tp-ln"><span>有貨物響</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">什麼時候報</small><span>監測器那裡有貨經過</span></span></span></li><li><span class="tp-ln"><span>無貨物響</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">什麼時候報</small><span>監測器那裡沒貨，貨和貨之間有縫也算</span></span></span></li><li><span class="tp-ln"><span>未滿足且有貨物</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">什麼時候報</small><span>流量不符合，監測器那裡有貨</span></span></span></li><li><span class="tp-ln"><span>未滿足且無貨物</span></span><span class="tp-lv"><span class="tp-lkv"><small class="tp-vh">什麼時候報</small><span>流量不符合，監測器前後一小段有空當</span></span></span></li></ul></figure></div>
+</article><article class="tp-item fig" id="belt-power">
+<header class="tp-head"><h2 class="tp-q">傳送帶、分揀器和分流器要耗電嗎？</h2></header>
+<div class="tp-text"><p>傳送帶和四向分流器不用電，停電了照樣走。分揀器要電。</p><p>分揀器只有在搬貨時算幹活，等貨、放不出去時算閒著。流速監測器裝在帶上就一直按 36 kW 算。一根分揀器耗電不多，工廠鋪開以後幾百根加起來就不少了。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2" style="--nw:150px"><figcaption class="tp-cap"><span class="tp-cap-t">每一個耗電多少：</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">東西</span></th><th scope="col" class="n"><span class="bl">幹活時（kW）</span></th><th scope="col" class="n"><span class="bl">閒著時（kW）</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">傳送帶、四向分流器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">0</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">0</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">分揀器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">18</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">9</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">高速分揀器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">36</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">9</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">極速分揀器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">72</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">9</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">集裝分揀器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">144</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">9</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">自動集裝機</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">144</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">9</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">流速監測器</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">36</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">—</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item keyed" id="piler">
+<header class="tp-head"><h2 class="tp-q">集裝機能疊到 4 層嗎？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">1 → 2 → 4</span></p></header>
+<div class="tp-text"><p>集裝機有高、低兩頭。貨從低的那頭進、高的那頭出，它把後一個貨物疊到前一個上：兩個一層合成一個兩層，兩個兩層合成一個四層。最多 4 層，多的留在後一個上，比如 2 層加 3 層出來是 4 層加 1 層。</p><p>後一個貨物要緊跟著前一個到（首尾相接）才合得上：同一種貨的滿帶全都能合，帶子不滿時只有挨在一起的那些能合。一次只合兩個，所以一層的滿帶過一台只變成兩層，而且貨物之間空出一半；緊接著再放一台基本沒用。放的時候前後各留一格直帶，不能放在高架的帶子上。</p><p>集裝機本身沒有等級，最多疊 4 層是寫死的，「運輸站集裝物流」科技管的是物流站和大型採礦機的出貨。沒通電時貨物原樣通過、不疊；電不夠時有一部分原樣通過。</p></div>
+</article><article class="tp-item keyed" id="piler-split">
+<header class="tp-head"><h2 class="tp-q">疊好的貨怎麼拆回一層？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">4 → 2 + 2</span></p></header>
+<div class="tp-text"><p>把自動集裝機反過來用：貨從高的那頭進、低的那頭出，它就從疊改成拆。兩頭都要接上帶子，一進一出才幹活。</p><p>一台把一個貨物拆成兩個，層數對半分：4 層拆成 2 + 2，3 層拆成 2 + 1，2 層拆成 1 + 1，1 層的原樣過去。增產劑的點數跟著分，不會丟。</p><p>一台最多砍一半，所以 4 層要拆成全是 1 層，得串兩台。</p><p>和疊的時候一樣要電：沒電時貨物整個原樣過去、不拆；電不夠時有一部分原樣過去。拆完貨物多一倍，所以進出用同一種傳送帶時，疊著的滿帶只能過去一半，上游會堵。</p></div>
+</article><article class="tp-item fig keyed" id="pile-sorter-stack">
+<header class="tp-head"><h2 class="tp-q">集裝分揀器往帶上能疊幾層？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">4</span><span class="tp-ku bl">層</span></p></header>
+<div class="tp-text"><p>它往帶上放貨時，還會把插入點前後已有的同種貨物補到這麼多層。</p><p>物流站往帶上出貨疊幾層是另一項科技「運輸站集裝物流」管的，和集裝分揀器無關。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2" style="--nw:66px"><figcaption class="tp-cap"><span class="tp-cap-t">看「集裝分揀器改良」科技：</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">科技</span></th><th scope="col" class="n"><span class="bl">疊幾層</span></th><th scope="col" class="n"><span class="bl">極速傳送帶每分鐘</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">沒研究</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">1800</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">1 級</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">2</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">3600</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">3 級</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">3</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">5400</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">5 級</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">4</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">7200</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item fig" id="pile-sorter-speed">
+<header class="tp-head"><h2 class="tp-q">集裝分揀器每分鐘送多少？</h2></header>
+<div class="tp-text"><p>常見速度表上寫的是 600、300、150（長 1、2、3 格），實際快得多，還看「集裝分揀器改良」研究到幾級。</p><p>1~5 級還是一趟一趟來回跑，越長越慢。</p><p>6 級（滿級）以後不再來回跑：這頭一拿起，那頭馬上放下，長短一樣快，最快每秒 120 個、每分鐘 7200 個，正好一條疊 4 層的滿極速傳送帶。遊戲裡說的是「同時取貨和卸貨」。</p><p>沒到 6 級時，從滿的極速傳送帶上取料進工廠（帶上的貨物不疊），長 1 格每分鐘約 900~1000 個，長 3 格約 360~550 個；6 級時長短一樣，帶子送來多少就能取多少。帶上的貨物疊幾層，就再乘幾。帶上這種料稀稀拉拉時，取得慢得多。</p></div><div class="tp-fig"><figure class="tp-t tp-grid2" style="--nw:66px"><figcaption class="tp-cap"><span class="tp-cap-t">從工廠往極速傳送帶出貨，每分鐘約多少個：</span></figcaption>
+<div class="tp-scroll"><table><thead><tr><th scope="col"><span class="bl">改良等級</span></th><th scope="col" class="n"><span class="bl">長 1 格</span></th><th scope="col" class="n"><span class="bl">長 2 格</span></th><th scope="col" class="n"><span class="bl">長 3 格</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">沒研究</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">800</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">480</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">343</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">1 級</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1029</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">554</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">379</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">3 級</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1350</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">771</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">540</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">5 級</span></span></th><td class="n"><span class="tp-c"><span class="tp-cv num bl">1600</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">960</span></span></td><td class="n"><span class="tp-c"><span class="tp-cv num bl">686</span></span></td></tr></tbody></table></div></figure></div>
+</article><article class="tp-item keyed" id="pile-sorter-as-piler">
+<header class="tp-head"><h2 class="tp-q">一根集裝分揀器能當集裝機用嗎？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">6</span><span class="tp-ku bl">級</span></p></header>
+<div class="tp-text"><p>能，最好「集裝分揀器改良」研究到 6 級。1~5 級也能疊，層數少一些，要用長 1 格的；沒研究時不疊。把集裝分揀器兩頭接在同一條帶子上，反著放：從下游取，往上游放。</p><p>原理：它往帶上放貨時，會把落點旁邊的同種貨物補到 4 層。從下游拿走的貨被送回上游，補到路過的貨物上；手裡攢夠了它就不再拿，放過去的就都是 4 層了。</p><p>6 級時不管哪種帶、長 1~3 格，出來的全是 4 層，進多少出多少、不卡帶；剛放好時會先吞掉十幾個，下游空一小段。5 級還在來回跑，藍帶上只有一部分疊到 4 層。正著放（上游取、下游放）基本不疊。</p><p>和自動集裝機比：集裝機一台最多翻一倍，帶子不滿時還有一部分合不上。6 級以後一根反著放的集裝分揀器就能疊到 4 層，帶子稀也行。</p></div>
+</article><article class="tp-item fig keyed" id="belt-max-height">
+<header class="tp-head"><h2 class="tp-q">傳送帶最高能抬到第幾層？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">8 ~ 48</span><span class="tp-ku bl">層</span></p></header>
+<div class="tp-text"><p>看「垂直建造」科技，和儲物倉、研究站疊幾層是同一項。科技說明裡只提了儲物倉、儲液罐和研究站，其實傳送帶能抬多高也歸它管。</p><p>科技樹「垂直建造層數」裡傳送帶那行顯示 9~49，是把貼地那層也數上了。</p><p>手拉帶子抬超了，提示「超過垂直建造最大高度」，沒升滿時後面跟「（可升級）」。貼藍圖時太高的帶子報的是「超出建造範圍」。</p></div><div class="tp-fig"><figure class="tp-t tp-bars" style="--nw:108px"><figcaption class="tp-cap"><span class="tp-cap-t">各級傳送帶最高能抬到第幾層（貼地那層算 0）：</span><span class="tp-cap-u bl">最高第幾層</span></figcaption>
+<table><thead class="tp-vh"><tr><th scope="col"><span class="bl">垂直建造</span></th><th scope="col" class="n"><span class="bl">最高第幾層</span></th></tr></thead><tbody><tr><th scope="row"><span class="tp-c"><span class="tp-rn">開局</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.167" aria-hidden="true"><i></i></span><span class="tp-bv num bl">8</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">1 級</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.292" aria-hidden="true"><i></i></span><span class="tp-bv num bl">14</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">2 級</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.417" aria-hidden="true"><i></i></span><span class="tp-bv num bl">20</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">3 級</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.542" aria-hidden="true"><i></i></span><span class="tp-bv num bl">26</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">4 級</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.667" aria-hidden="true"><i></i></span><span class="tp-bv num bl">32</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">5 級</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:0.792" aria-hidden="true"><i></i></span><span class="tp-bv num bl">38</span></span></td></tr><tr><th scope="row"><span class="tp-c"><span class="tp-rn">6 級（滿）</span></span></th><td><span class="tp-c"><span class="tp-bar long" style="--a:0;--b:1" aria-hidden="true"><i></i></span><span class="tp-bv num bl">48</span></span></td></tr></tbody></table></figure></div>
+</article><article class="tp-item keyed" id="belt-max-slope">
+<header class="tp-head"><h2 class="tp-q">傳送帶最陡能多陡？怎樣才能豎直往上走？</h2><p class="tp-key" style="--kz:30px"><span class="tp-kv num bl">39°</span></p></header>
+<div class="tp-text"><p>研究「超級磁場發生器」前有坡度上限，研究後就沒有了，帶子能豎直往上走。它的前置是「磁懸浮」，用電磁矩陣和能量矩陣。</p><p>沒研究時：手拉帶子最陡約 39°，水平走 1 米最多升 0.8 米；貼藍圖更嚴，約 37°。按藍圖的格子算，手拉大約每格升 0.75 層，貼藍圖約 0.7 層，一格升一層就太陡了。</p><p>太陡時提示「坡度太陡」，手拉時後面還跟一句「（需解鎖超級磁場發生器）」。科技樹裡也寫著坡度限制「未解除」還是「已解除」。</p><p>還有一條和科技無關：手拉時，拐彎的地方不能同時升降，拐得比約 37° 急就提示「轉彎不能升降」，研究了也一樣。先拐好彎，再直著抬。貼藍圖不查這一條。</p></div>
+</article></div><section class="tp-ask" id="ask" aria-labelledby="ask-h"><h2 class="tp-ask-h" id="ask-h">沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p>
+<details><summary>提個問題</summary><form class="tp-ask-f" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea>
+<div class="tp-ask-row"><button type="submit">提交</button><span class="tp-ask-st" role="status"></span></div><p class="tp-ask-n">只發你寫的這段字，不帶別的信息。</p></form></details></section><footer class="tp-foot"><span>其他語言：</span><a href="/tips/belts/" hreflang="zh-CN" lang="zh-CN">簡體中文</a><a href="/en/tips/belts/" hreflang="en" lang="en">English</a></footer></div></main>
 </div>
-</div>
-<div class="shell body">
-<nav class="toc" aria-labelledby="toc-title"><h2 id="toc-title"><img src="../../../icons/belt-1.png" alt="" width="20" height="20">傳送帶、分揀器和集裝<small>17</small></h2>
-<ul><li class="toc-h">傳送帶和分揀器</li><li><a href="#belt-pickup">把帶上的東西拿進背包</a></li><li><a href="#belt-throughput">一條傳送帶最多能運多少</a></li><li><a href="#sorter-length">分揀器越長越慢嗎</a></li><li><a href="#belt-over-buildings">傳送帶能從建築頭頂過嗎</a></li><li><a href="#belt-same-direction">首尾相接的帶子會自動連上嗎</a></li><li class="toc-h">分流、測速和連接</li><li><a href="#splitter-even">四向分流器每個口分到的一樣多嗎</a></li><li><a href="#splitter-filter">四向分流器的過濾怎麼用</a></li><li><a href="#traffic-monitor">怎麼測產線每分鐘產量</a></li><li><a href="#sorter-power">很長的分揀器為什麼有時沒電</a></li><li><a href="#belt-port-height">接物流站的傳送帶能抬多高</a></li><li class="toc-h">集裝和疊貨</li><li><a href="#piler">集裝機能疊到 4 層嗎</a></li><li><a href="#piler-split">疊好的貨怎麼拆回一層</a></li><li><a href="#pile-sorter-stack">集裝分揀器往帶上能疊幾層</a></li><li><a href="#pile-sorter-speed">集裝分揀器每分鐘送多少</a></li><li><a href="#pile-sorter-as-piler">一根集裝分揀器能當集裝機用嗎</a></li><li class="toc-h">抬高的極限</li><li><a href="#belt-max-height">傳送帶最高能抬到第幾層</a></li><li><a href="#belt-max-slope">傳送帶最陡能多陡</a></li></ul>
-</nav>
-<main>
-<section id="belts">
-<article><div class="q"><h3 id="belt-pickup">怎麼把傳送帶上的東西拿進背包？能一直拿嗎？</h3></div><p>先把手裡的東西放回背包。靠近傳送帶，鼠標指向有貨的那一節，按住 Ctrl 再按住鼠標左鍵。貨物經過這裡就會進背包，鬆開就停。</p><p>也可以左鍵點擊傳送帶，打開面板。按住面板裡顯示貨物的格子，就能連續拿。</p><p>手裡拿著東西時，同樣的操作會把東西放到帶上。</p><p>用 Ctrl 快捷取貨時，一疊貨要能整個裝進背包才會拿走。比如帶上疊了 4 個，背包只裝得下 3 個，這一疊就會留在帶上。</p><p>從面板拿貨時，背包和物流清單都裝不下的部分會掉在地上。</p></article>
-<article><div class="q"><h3 id="belt-throughput">一條傳送帶最多能運多少？</h3><span class="dim">7200/分</span></div><figure class="t-table"><figcaption>滿帶時每分鐘運多少個：</figcaption><div class="scroll"><table><thead><tr><th scope="col">傳送帶</th><th scope="col" class="n">不疊（個/分）</th><th scope="col" class="n">疊 4 層（個/分）</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../../icons/belt-1.png" alt="" width="18" height="18" loading="lazy">傳送帶</span></th><td class="n"><span>360</span></td><td class="n"><span>1440</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/belt-2.png" alt="" width="18" height="18" loading="lazy">高速傳送帶</span></th><td class="n"><span>720</span></td><td class="n"><span>2880</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/belt-3.png" alt="" width="18" height="18" loading="lazy">極速傳送帶</span></th><td class="n"><span>1800</span></td><td class="n"><span>7200</span></td></tr></tbody></table></div></figure><p>貨物最多疊 4 層。疊層要靠集裝分揀器、自動集裝機或物流站出貨；分揀器、高速分揀器、極速分揀器放到帶上的都不疊。</p></article>
-<article><div class="q"><h3 id="sorter-length">分揀器越長越慢嗎？</h3><span class="dim">360 / 180 / 120</span></div><figure class="t-table"><figcaption>是。分揀器能跨 1~3 格，越長來回一趟越久。每分鐘來回幾趟：</figcaption><div class="scroll"><table><thead><tr><th scope="col">分揀器</th><th scope="col" class="n">長 1 格</th><th scope="col" class="n">長 2 格</th><th scope="col" class="n">長 3 格</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../../icons/inserter-1.png" alt="" width="18" height="18" loading="lazy">分揀器</span></th><td class="n"><span>90</span></td><td class="n"><span>45</span></td><td class="n"><span>30</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/inserter-2.png" alt="" width="18" height="18" loading="lazy">高速分揀器</span></th><td class="n"><span>180</span></td><td class="n"><span>90</span></td><td class="n"><span>60</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/inserter-3.png" alt="" width="18" height="18" loading="lazy">極速分揀器</span></th><td class="n"><span>360</span></td><td class="n"><span>180</span></td><td class="n"><span>120</span></td></tr></tbody></table></div></figure><p>一趟送幾個，看從哪取：從工廠取，一趟 1 個；從傳送帶取，一趟拿走整個貨物，疊了 4 層就是 4 個。所以給工廠餵料的帶子先疊好層，同一根分揀器能多送幾倍。</p><p>集裝分揀器一趟能拿好幾個，另算，見「集裝分揀器每分鐘送多少？」。</p></article>
-<article><div class="q"><h3 id="belt-over-buildings">傳送帶能從建築頭頂過嗎？</h3><span class="dim">2 ~ 5.5 層</span></div><figure class="t-bars"><figcaption>能。藍圖裡抬高的傳送帶可以從這些建築頭頂過，帶子至少抬到第幾層：</figcaption><div class="scroll"><table class="bars"><thead><tr><th scope="col">建築</th><th scope="col">最低幾層</th></tr></thead><tbody><tr><th scope="row"><span><img class="ic" src="../../../icons/storage-1.png" alt="" width="18" height="18" loading="lazy">小型儲物倉</span></th><td class="bk"><span class="fill" style="--w:0.364" aria-hidden="true"></span><span>2</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/piler.png" alt="" width="18" height="18" loading="lazy">自動集裝機</span></th><td class="bk"><span class="fill" style="--w:0.364" aria-hidden="true"></span><span>2</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/smelter.png" alt="" width="18" height="18" loading="lazy">電弧熔爐</span></th><td class="bk"><span class="fill" style="--w:0.545" aria-hidden="true"></span><span>3</span></td></tr><tr><th scope="row"><span><i class="ic"></i>單層矩陣研究站</span></th><td class="bk"><span class="fill" style="--w:0.545" aria-hidden="true"></span><span>3</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/assembler-3.png" alt="" width="18" height="18" loading="lazy">製造台 Mk.III</span></th><td class="bk"><span class="fill" style="--w:0.655" aria-hidden="true"></span><span>約 3.6</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/tesla-coil.png" alt="" width="18" height="18" loading="lazy">電力感應塔</span></th><td class="bk"><span class="fill" style="--w:0.818" aria-hidden="true"></span><span>4.5</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/chemical-plant.png" alt="" width="18" height="18" loading="lazy">化工廠</span></th><td class="bk"><span class="fill" style="--w:0.909" aria-hidden="true"></span><span>5</span></td></tr><tr><th scope="row"><span><img class="ic" src="../../../icons/orbital-substation.png" alt="" width="18" height="18" loading="lazy">衛星配電站</span></th><td class="bk"><span class="fill" style="--w:1" aria-hidden="true"></span><span>5.5</span></td></tr></tbody></table></div></figure><p>傳送帶也能從分揀器上方過。</p></article>
-<article><div class="q"><h3 id="belt-same-direction">首尾相接的帶子會自動連上嗎？</h3></div><p>不會。首尾相接、方向相同的兩段帶，貼下去還是兩段，料不會從前一段流到後一段。要在藍圖裡把它們寫成連著的。</p></article>
-<article><div class="q"><h3 id="splitter-even">四向分流器每個口分到的一樣多嗎？</h3><span class="dim">輪流</span></div><p>一樣多。分流器把進來的貨物一個一個輪流分給各個出口：一條滿的極速傳送帶分成兩條，每條每秒 15 個貨物；分成三條，每條 10 個。一個貨物疊了幾層都算一個。</p><p>哪個出口堵了就跳過它，別的出口照樣輪流，它一有空先補給它。出口全堵了，進口那條帶跟著停。</p><p>分流器不會比帶子慢，疊 4 層的滿帶也全過得去。</p></article>
-<article><div class="q"><h3 id="splitter-filter">四向分流器的過濾怎麼用？</h3></div><p>過濾要先設優先。打開分流器，左鍵點一個接口的圈，它就成了優先進口或優先出口，右鍵取消。最多一個優先進口、一個優先出口。</p><p>優先出口：貨先給它，它收得下就全給它；它堵了，貨才分給別的出口。優先進口：它的貨先走，別的進口只能用剩下的空。</p><p>過濾只能設在優先出口上：再點它的圈，選一種物品。設好以後，選中的那種只走過濾口；別的貨只走其它出口，在其它出口之間輪流。</p><p>過濾口滿了不會溢出到別的口：選中的貨停在進口那條帶的末端，後面的貨不管是什麼都一起堵住。其它出口全滿時也一樣。所以混帶分貨時，每個出口的帶子都要能一直流走。</p><p>分流器頂上可以疊儲物倉。出口都滿時貨進倉，出口有空再從倉裡拿出來，等於一個緩衝；設了過濾時只有選中的那種會進倉。只接進口就是把帶上的貨裝進倉，只接出口就是把倉裡的東西卸到帶上。從倉裡出來的貨都是一層的。</p></article>
-<article><div class="q"><h3 id="traffic-monitor">怎麼測一條產線每分鐘能送出多少成品？</h3></div><p>本站藍圖的建築清單裡有流速監測器，就已經裝在成品帶上了。自己搭產線時，把監測器裝在成品帶上，接通電源。比如一排熔爐共用一條出料帶，就裝在最後一台熔爐出料口之後、傳送帶分流之前。裝在中間，會漏掉後面幾台送出的鐵塊。</p><figure class="guide-step"><figcaption><h4>先測一分鐘的出貨量</h4><p>點開監測器，把「監測週期」設為 60 秒，等滿一分鐘再看右上角的「每分鐘流量」。假如下游每分鐘要用 30 個鐵塊，測到 28.0 就說明這一分鐘少送了 2 個。測流量不用設警報。</p></figcaption><img class="guide-shot" src="../../../img/station-plain-monitor-rate.avif" alt="面板右上角的「每分鐘流量」為 28.0。" width="112" height="46" loading="lazy" decoding="async"></figure><figure class="guide-step"><figcaption><h4>需要提醒時，再設最低供貨量</h4><p>「目標流量」填的是一個監測週期內要通過的數量。週期設為 60 秒時，可以直接填每分鐘需要的數量。比如每分鐘要 30 個，少送 1 個也能接受，就把目標設為 29 個。</p></figcaption><img class="guide-shot" src="../../../img/station-plain-monitor-period.avif" alt="監測週期為 60.00 秒，目標流量為 29.0 個。" width="54" height="76" loading="lazy" decoding="async"></figure><figure class="guide-step"><figcaption><h4>在供貨不足時報警</h4><p>「監測條件」選「≥」，「滿足」選綠色，「不滿足」選紅色。剛才測到的 28 個低於設定的 29 個，讀數就會變紅。想聽到提示，再打開「聲音警報」。</p></figcaption><img class="guide-shot" src="../../../img/station-plain-monitor-logic.avif" alt="監測條件選了「≥」，滿足為綠色，不滿足為紅色。" width="110" height="44" loading="lazy" decoding="async"></figure><p>如果把週期縮短到 10 秒，目標也要跟著換算。例如每分鐘要 30 個，就填每 10 秒 5 個。右上角仍然顯示每分鐘的流量。</p><p>一疊 4 個鐵塊經過，監測器會計入 4 個。帶上混有別的物品時，在「貨物過濾」裡選鐵塊，就只統計鐵塊。</p><p>想測這排熔爐滿負荷能產多少，先保證鐵礦供得上、成品運得走。下游倉庫滿了，鐵塊堵在帶上，測到的流量也會變低。</p><p>想在遠處也看出哪條線斷了貨，可以讓<a href="../stations/#beacon-monitor">全息信標跟著監測器變色</a>。</p></article>
-<article><div class="q"><h3 id="sorter-power">很長的分揀器為什麼有時沒電？</h3></div><p>分揀器的電源插頭在它取料的那一頭。從帶子往工廠送料的分揀器，要帶子那頭落在電力感應塔或衛星配電站的範圍裡；從工廠往帶子出貨的，看工廠那頭。長 3 格的分揀器兩頭差得遠，供電要照取料那頭放。</p></article>
-<article><div class="q"><h3 id="belt-port-height">接物流站的傳送帶能抬多高？</h3><span class="dim">≤ 4 m</span></div><p>傳送帶接建築的那一節，離建築中心不能超過 4 米。物流站的站口那一節離站心約 2.24 格，所以它放在 0.5、1、2 層都能接，2.5 層就太遠了；站口往外 3 節以內的帶子可以在站身範圍裡抬高。</p></article>
-<article><div class="q"><h3 id="piler">集裝機能疊到 4 層嗎？</h3><span class="dim">1 → 2 → 4</span></div><p>集裝機有高、低兩頭。貨從低的那頭進、高的那頭出，它把後一個貨物疊到前一個上：兩個一層合成一個兩層，兩個兩層合成一個四層。最多 4 層，多的留在後一個上，比如 2 層加 3 層出來是 4 層加 1 層。</p><p>後一個貨物要緊跟著前一個到（首尾相接），滿帶才合得上。一次只合兩個，所以一層的滿帶過一台只變成兩層，而且貨物之間空出一半；緊接著再放一台基本沒用。放的時候前後各留一格直帶，不能放在高架的帶子上。</p><p>集裝機本身沒有等級，最多疊 4 層是寫死的，「運輸站集裝物流」科技管的只是物流站。沒通電時貨物原樣通過、不疊；電不夠時有一部分原樣通過。</p></article>
-<article><div class="q"><h3 id="piler-split">疊好的貨怎麼拆回一層？</h3><span class="dim">4 → 2 + 2</span></div><p>把自動集裝機反過來用：貨從高的那頭進、低的那頭出，它就從疊改成拆。兩頭都要接上帶子，一進一出才幹活。</p><p>一台把一個貨物拆成兩個，層數對半分：4 層拆成 2 + 2，3 層拆成 2 + 1，2 層拆成 1 + 1，1 層的原樣過去。增產劑的點數跟著分，不會丟。</p><p>一台最多砍一半，所以 4 層要拆成全是 1 層，得串兩台。</p><p>和疊的時候一樣要電：沒電時貨物整個原樣過去、不拆；電不夠時有一部分原樣過去。滿電時跟得上滿帶。</p></article>
-<article><div class="q"><h3 id="pile-sorter-stack">集裝分揀器往帶上能疊幾層？</h3><span class="dim">4 層</span></div><figure class="t-table"><figcaption>看「集裝分揀器改良」科技：</figcaption><div class="scroll"><table><thead><tr><th scope="col">科技</th><th scope="col" class="n">疊幾層</th><th scope="col" class="n">極速傳送帶每分鐘</th></tr></thead><tbody><tr><th scope="row"><span>沒研究</span></th><td class="n"><span>1</span></td><td class="n"><span>1800</span></td></tr><tr><th scope="row"><span>1 級</span></th><td class="n"><span>2</span></td><td class="n"><span>3600</span></td></tr><tr><th scope="row"><span>3 級</span></th><td class="n"><span>3</span></td><td class="n"><span>5400</span></td></tr><tr><th scope="row"><span>5 級</span></th><td class="n"><span>4</span></td><td class="n"><span>7200</span></td></tr></tbody></table></div></figure><p>它往帶上放貨時，還會把插入點前後已有的同種貨物補到這麼多層。</p><p>物流站往帶上出貨疊幾層是另一項科技「運輸站集裝物流」管的，和集裝分揀器無關。</p></article>
-<article><div class="q"><h3 id="pile-sorter-speed">集裝分揀器每分鐘送多少？</h3></div><p>常見速度表上的 600、300、150 是按一趟一個算的，實際快得多，還看「集裝分揀器改良」研究到幾級。</p><figure class="t-table"><figcaption>1~5 級還是一趟一趟來回跑，越長越慢。從工廠往極速傳送帶出貨，每分鐘約多少個：</figcaption><div class="scroll"><table><thead><tr><th scope="col">改良等級</th><th scope="col" class="n">長 1 格</th><th scope="col" class="n">長 2 格</th><th scope="col" class="n">長 3 格</th></tr></thead><tbody><tr><th scope="row"><span>沒研究</span></th><td class="n"><span>800</span></td><td class="n"><span>480</span></td><td class="n"><span>343</span></td></tr><tr><th scope="row"><span>1 級</span></th><td class="n"><span>1029</span></td><td class="n"><span>554</span></td><td class="n"><span>379</span></td></tr><tr><th scope="row"><span>3 級</span></th><td class="n"><span>1350</span></td><td class="n"><span>771</span></td><td class="n"><span>540</span></td></tr><tr><th scope="row"><span>5 級</span></th><td class="n"><span>1600</span></td><td class="n"><span>960</span></td><td class="n"><span>686</span></td></tr></tbody></table></div></figure><p>6 級（滿級）以後不再來回跑：這頭一拿起，那頭馬上放下，長短一樣快，最快每秒 120 個、每分鐘 7200 個，正好一條疊 4 層的滿極速傳送帶。遊戲裡說的是「同時取貨和卸貨」。</p><p>從帶子上取料進工廠（帶上的貨物不疊時），長 1 格每分鐘約 900~1000 個，長 3 格約 360~550 個；帶上的貨物疊幾層，就再乘幾。帶上這種料稀稀拉拉時，取得慢得多。</p></article>
-<article><div class="q"><h3 id="pile-sorter-as-piler">一根集裝分揀器能當集裝機用嗎？</h3><span class="dim">6 級</span></div><p>能，要「集裝分揀器改良」研究到 6 級。把集裝分揀器兩頭接在同一條帶子上，反著放：從下游取，往上游放。</p><p>原理：它往帶上放貨時，會把落點旁邊的同種貨物補到 4 層。從下游拿走的貨被送回上游，補到路過的貨物上；手裡攢夠了它就不再拿，放過去的就都是 4 層了。</p><p>6 級時不管哪種帶、長 1~3 格，出來的全是 4 層，進多少出多少、不卡帶；剛放好時會先吞掉十幾個，下游空一小段。5 級還在來回跑，藍帶上只有一部分疊到 4 層。正著放（上游取、下游放）基本不疊。</p><p>和自動集裝機比：集裝機一台只翻一倍，還要滿帶才合得上。6 級以後一根反著放的集裝分揀器就能疊到 4 層，帶子稀也行。</p></article>
-<article><div class="q"><h3 id="belt-max-height">傳送帶最高能抬到第幾層？</h3><span class="dim">8 ~ 48 層</span></div><p>看「垂直建造」科技，和儲物倉、研究站疊幾層是同一項。科技說明裡只提了儲物倉、儲液罐和研究站，其實傳送帶能抬多高也歸它管。</p><figure class="t-bars"><figcaption>各級傳送帶最高能抬到第幾層（貼地那層算 0）：</figcaption><div class="scroll"><table class="bars"><thead><tr><th scope="col">垂直建造</th><th scope="col">最高第幾層</th></tr></thead><tbody><tr><th scope="row"><span>開局</span></th><td class="bk"><span class="fill" style="--w:0.167" aria-hidden="true"></span><span>8</span></td></tr><tr><th scope="row"><span>1 級</span></th><td class="bk"><span class="fill" style="--w:0.292" aria-hidden="true"></span><span>14</span></td></tr><tr><th scope="row"><span>2 級</span></th><td class="bk"><span class="fill" style="--w:0.417" aria-hidden="true"></span><span>20</span></td></tr><tr><th scope="row"><span>3 級</span></th><td class="bk"><span class="fill" style="--w:0.542" aria-hidden="true"></span><span>26</span></td></tr><tr><th scope="row"><span>4 級</span></th><td class="bk"><span class="fill" style="--w:0.667" aria-hidden="true"></span><span>32</span></td></tr><tr><th scope="row"><span>5 級</span></th><td class="bk"><span class="fill" style="--w:0.792" aria-hidden="true"></span><span>38</span></td></tr><tr><th scope="row"><span>6 級（滿）</span></th><td class="bk"><span class="fill" style="--w:1" aria-hidden="true"></span><span>48</span></td></tr></tbody></table></div></figure><p>科技樹「垂直建造層數」裡傳送帶那行顯示 9~49，是把貼地那層也數上了。</p><p>手拉帶子抬超了，提示「超過垂直建造最大高度」，沒升滿時後面跟「（可升級）」。貼藍圖時太高的帶子報的是「超出建造範圍」。</p></article>
-<article><div class="q"><h3 id="belt-max-slope">傳送帶最陡能多陡？怎樣才能豎直往上走？</h3><span class="dim">39°</span></div><p>研究「超級磁場發生器」前有坡度上限，研究後就沒有了，帶子能豎直往上走。它的前置是「磁懸浮」，用電磁矩陣和能量矩陣。</p><p>沒研究時：手拉帶子最陡約 39°，水平走 1 米最多升 0.8 米；貼藍圖更嚴，約 37°。按藍圖的格子算，手拉大約每格升 0.75 層，貼藍圖約 0.7 層，一格升一層就太陡了。</p><p>太陡時提示「坡度太陡」，手拉時後面還跟一句「（需解鎖超級磁場發生器）」。科技樹裡也寫著坡度限制「未解除」還是「已解除」。</p><p>還有一條和科技無關：手拉時，拐彎的地方不能同時升降，拐得比約 37° 急就提示「轉彎不能升降」，研究了也一樣。先拐好彎，再直著抬。貼藍圖不查這一條。</p></article>
-</section>
-<nav class="pager" aria-label="分組"><a class="prev" rel="prev" href="../power/"><small>上一組</small><span>供電</span></a><a class="top" href="#top">回到頂部</a><a class="next" rel="next" href="../recipes/"><small>下一組</small><span>配方和產量</span></a></nav>
-<section id="ask" class="ask"><h2>沒找到你的問題？</h2><p>寫下來發給我們，查清楚後補進這一頁。</p><details><summary>提個問題</summary><form id="ask-form" data-l="{&quot;empty&quot;:&quot;先寫一下你的問題&quot;,&quot;sending&quot;:&quot;發送中…&quot;,&quot;sent&quot;:&quot;已收到，謝謝！&quot;,&quot;failed&quot;:&quot;沒發出去，請稍後再試&quot;,&quot;lang&quot;:&quot;zh-hant&quot;}"><textarea name="q" rows="4" maxlength="2000" placeholder="比如：分餾塔怎麼擺最省地方？" aria-label="提個問題"></textarea><div class="ask-row"><button type="submit">提交</button><span class="ask-status" role="status"></span></div><p class="ask-note">只發你寫的這段字，不帶別的信息。</p></form></details></section>
-</main>
-</div>
-<footer class="shell"><nav class="links"><a href="../../calc/">量產計算器</a><a href="../../">藍圖生成器</a><a href="../../viewer/">藍圖預覽器</a><a href="../../seed/">種子查找器</a><a href="../../recipes/">配方速度表</a><a href="../../../tips/belts/" hreflang="zh-CN" lang="zh-CN">简体中文</a><a href="../../../en/tips/belts/" hreflang="en" lang="en">English</a></nav></footer>
-<script id="tip-index" type="application/json">{"groups":[["new-game","開新檔",[["seed-resource-multiplier","資源倍率改了什麼？"],["df-beginner","新手黑霧怎麼設？"],["seed-home","出生星系裡有什麼？"],["df-settings","黑霧設置各項是什麼意思？"],["df-quiet-start","想保留黑霧，怎麼讓出生星系開局沒有巢穴？"],["df-home-odds","初始佔領調到 50%，出生星系有多大機會出現巢穴？"],["df-spread","初始佔領 100%，為什麼還有空星系？黑霧多久會傳過去？"],["env-hazards","「環境危害」開了會怎樣？"],["vege-destruction","「植被破壞」管什麼？"],["df-hardest","黑霧調哪項最難？"],["solid-vs-orbital-ice","星圖上有可燃冰，為什麼找不到礦脈？"],["seed-monopole","單極磁石在哪？"],["seed-special-stars","O 型星、黑洞一般多遠？"],["seed-rare-stars","哪類恆星珍奇多？"],["home-only-finish","不出母星系、不採珍奇，怎麼做白糖通關？"],["beginner-seed","和普通通關比，八種珍奇分別能省掉哪些步驟？"]],"../../../icons/mono-mag-ore.png"],["basics","新手常問",[["early-power","前期發電用什麼？"],["build-red","建築為什麼是紅的，放不下？"],["sorter-stuck","分揀器為什麼不拿東西？"],["inventory-full","背包滿了怎麼辦？"],["dismantle-items","拆掉的東西去哪了？"],["upgrade-in-place","建築能直接升級嗎？"],["foundation","地基有什麼用？"],["mecha-fuel","機甲燒什麼燃料最好？"],["darkfog-defense","黑霧打來了先怎麼防？"],["mecha-destroyed","機甲被打壞了怎麼辦？"],["station-slot-modes","供應、需求、倉儲是什麼意思？"],["fly-to-planet","怎麼飛到別的星球？"],["interstellar-flight","機甲怎麼去別的星系？"],["mecha-warp-energy","驅動引擎升級後，為什麼開不了曲速？"],["sorter-disconnect-on-load","讀檔後分揀器顯示紅色斷開，怎麼查是哪一頭斷了？"],["delivery-package-stack","物流清單一格能放多少個？"],["mecha-upgrades","機甲升級後能跑多快、存多少能量？"],["mecha-replace-fuel","機甲提前換燃料，沒燒完的能量去哪了？"],["foundation-sand","鋪地基、填黑霧基地的坑要多少沙土？"]],"../../../icons/wind-turbine.png"],["why-stopped","為什麼不工作",[["factory-status","工廠為什麼停了？"],["lab-idle","研究站為什麼不動？"],["bp-grey","藍圖為什麼是灰的？"],["drone-delivery","物流運輸機為什麼不送貨？"],["ship-not-leaving","運輸船為什麼不起飛？"],["construction-drones","建設無人機為什麼建得慢？"],["launch-not-firing","彈射器、發射井為什麼不發射？"],["input-buffer","工廠進料口會囤多少原料？"]],"../../../icons/monitor.png"],["upgrades","科技和升級",[["upgrades-first","新手先點哪幾個升級？"],["upgrades-mecha","機甲和建造的升級管什麼？"],["upgrades-factory","生產和物流的升級管什麼？"],["tech-implicit-prereq","升級科技上一級研究完了，下一級為什麼還是點不了？"],["mecha-research","機甲自己研究科技時，材料從哪扣、多快、耗多少能量？"],["cosmic-exploration","宇宙探索各級能看到什麼？"],["yellow-before-stations","還沒解鎖星際物流站，做黃糖的鈦怎麼運回來？"],["early-rare-warp","還沒做出綠糖，怎麼從別的星系運回硫酸和有機晶體？"],["swarm-finish","只發太陽帆，不造火箭，怎麼通關？"],["mecha-shield-full-energy","機甲護盾完全充滿需要多少能量？"],["infinite-tech-matrix-cost","無限級的升級科技，越往後要多少宇宙矩陣？"],["tech-buyout-cost","用元數據買一項科技要花多少？研究了一半再買會便宜嗎？"]],"../../../icons/lab.png"],["power","供電",[["power-range","電力感應塔、配電站供多遠？"],["wireless-power-use","無線輸電塔怎麼用？能給工廠供電嗎？"],["generator-output","各種發電建築發多少電？"],["geothermal-placement","地熱發電站能放哪？放哪發電最多？"],["building-power","各種工廠耗多少電？"],["thermal-power","好燃料能多發電嗎？"],["thermal-fuel-chain","火電廠串聯餵燃料，為什麼前面有煤，後面卻拿不到？"],["fuel-burns-with-surplus","風、光的電夠用時，火電還燒燃料嗎？"],["fuel-values","各種燃料一個能發多少電？"],["wind-spacing","風機最近能挨多近？"],["wind-turbine-on-water","風力渦輪機要研究什麼才能建在水上？"],["generators-as-poles","發電建築能當電線桿用嗎？"],["luminosity","光度和光能利用率有什麼區別？"],["energy-exchanger","能量樞紐一台能放多少電？"],["artificial-star-fuel","人造恆星用電少時省燃料嗎？"],["fractionator-power","分餾塔為什麼會比標的 0.72 MW 更耗電？"]],"../../../icons/tesla-coil.png"],["belts","傳送帶、分揀器和集裝",[["belt-pickup","怎麼把傳送帶上的東西拿進背包？能一直拿嗎？"],["belt-throughput","一條傳送帶最多能運多少？"],["sorter-length","分揀器越長越慢嗎？"],["belt-over-buildings","傳送帶能從建築頭頂過嗎？"],["belt-same-direction","首尾相接的帶子會自動連上嗎？"],["splitter-even","四向分流器每個口分到的一樣多嗎？"],["splitter-filter","四向分流器的過濾怎麼用？"],["traffic-monitor","怎麼測一條產線每分鐘能送出多少成品？"],["sorter-power","很長的分揀器為什麼有時沒電？"],["belt-port-height","接物流站的傳送帶能抬多高？"],["piler","集裝機能疊到 4 層嗎？"],["piler-split","疊好的貨怎麼拆回一層？"],["pile-sorter-stack","集裝分揀器往帶上能疊幾層？"],["pile-sorter-speed","集裝分揀器每分鐘送多少？"],["pile-sorter-as-piler","一根集裝分揀器能當集裝機用嗎？"],["belt-max-height","傳送帶最高能抬到第幾層？"],["belt-max-slope","傳送帶最陡能多陡？怎樣才能豎直往上走？"]],"../../../icons/belt-1.png"],["recipes","配方和產量",[["recipe-rate","怎麼算一台機器每分鐘出多少？"],["how-many-machines","知道每分鐘要生產多少，怎麼算需要幾台設備？"],["miner-rate","採礦機每分鐘採多少？"],["research-faster","怎麼讓研究快一點？"],["matrix-labs","一台研究站每分鐘出幾個矩陣？"],["machine-tiers","所有設備製造速度如何計算？"],["ore-depleted","礦挖光了怎麼辦？"],["reform-refining-hydrogen","精煉油不夠，氫卻堵滿了，怎麼用重整精煉處理餘氫？"],["graphene-hydrogen-sink","用可燃冰做石墨烯，副產氫總堵線，送到哪兒用得快？"],["purple-no-rare","做紫糖時，刺筍結晶和分形硅石各能省掉哪一步？"],["fractionator","一座分餾塔能出多少重氫？"],["deuterium-cost","做重氫，分餾塔和微型粒子對撞機哪個更省氫、更省電？"],["deuterium-orbit","有了軌道採集器，還值得自己分餾重氫嗎？"],["oil-rate-over-time","油井一直抽，多久產量減半？停抽會恢復嗎？"],["vein-utilization-scope","「礦物利用」讓哪些採集建築變快？"],["matrix-total-to-finish","通關一共要多少個矩陣？"],["vein-utilization-zero","「礦物利用」升到多少級，採礦才完全不扣儲量？"]],"../../../icons/assembler-1.png"],["scale-up","配平和量產",[["scale-steps","怎麼從手搓走到量產？"],["balance","配平是什麼，怎麼算？"],["stats-panel","分析面板怎麼看哪種料不夠？"],["build-faster","怎麼建得更快？"],["drone-upgrades","建設無人機升級後有多少、多快？"]],"../../../icons/gear-wheel.png"],["buildings","建築、碰撞和緯度",[["lab-stack","研究站能疊幾層？"],["storage-stack","儲物倉、儲液罐最多能疊幾層？"],["upgraded-same-size","高級設備比基礎款大嗎？"],["latitude","為什麼換個緯度就撞？"],["building-spacing","建築之間最緊能挨多近？"],["beltless-repaste","無帶流貼下去沒連上怎麼辦？"],["paste-collision","貼藍圖時遊戲怎麼判斷撞沒撞？"],["collider-sizes","各種建築的碰撞框到底多大？"]],"../../../icons/terrain-tool.png"],["spray","增產劑",[["proliferator","增產劑要怎麼噴才有效？"],["spray-choose","加速還是增產，怎麼選？"],["spray-usage","一個增產劑能噴幾個？整條產線每分鐘要用多少？"],["spray-effects","加速和增產各加多少？"],["spray-speed-only","哪些配方只能加速？"],["sprayer-low-power","噴塗機裡有增產劑，為什麼帶上的貨還是會漏噴？"],["spray-recoat","噴過的還會再噴嗎？"],["spray-mixed-input","噴過和沒噴的同種原料混進工廠，增產效果怎麼算？"],["spray-coater-stack","噴塗機能疊起來嗎？"],["spray-fuel","燃料噴增產劑有用嗎？"],["research-spray","研究時噴矩陣有用嗎？"],["warper-spray","翹曲器要噴增產劑嗎？"],["handcraft-proliferator","手搓時用了噴過的原料，增產劑效果怎麼算？"],["exchanger-proliferator","蓄電器噴增產劑後，能量樞紐充放電快多少？"]],"../../../icons/accelerator-3.png"],["stations","物流站和倉儲",[["station-no-sorters","物流站有貨，為什麼傳送帶不出貨？需要分揀器嗎？"],["station-supply","「供應」格為什麼沒人送貨？"],["interstellar-transport","怎麼把貨運到別的星球？"],["ship-min-load","沒裝滿一船能發嗎？"],["station-storage","物流站每格能存多少？"],["station-power","物流站為什麼這麼耗電？"],["station-fleet","物流站能放幾架運輸機、幾艘船？"],["transport-speed","運輸機、運輸船運多少、飛多快？"],["control-panel","物流控制面板怎麼開？"],["tank-and-distributor","儲液罐、物流配送器怎麼接？"],["stack-sizes","一格能放多少個？"],["dispenser-range","物流配送器能送多遠？"],["storage-limit-delivery","儲物倉設了儲存上限，為什麼配送器回收的貨還能放進去？"],["tank-output","儲液罐往帶上出貨多快？"],["interstellar-warp","去別的星系還要什麼？"],["ship-warpers","運輸船一趟用幾個翹曲器？"],["warp-distance","多遠才開曲速？"],["station-warper-refill","星際物流站設成「倉儲」的翹曲器，為什麼數量還會減少？"],["holo-beacon","全息信標怎麼用？怎麼給工廠做標記？"],["beacon-monitor","怎麼讓全息信標在產線斷貨時變色？"],["station-output-stack","物流站往帶上出貨能疊幾層？"],["station-same-item","進貨和副產能共用一座站嗎？"],["dedicated-route","怎麼讓兩座星際站只互相送貨？四種配對怎麼選？"],["station-distance","兩座物流站最近能挨多近？"],["carrier-engine-drones","「運輸船引擎」每升一級，物流運輸機快多少？"],["ship-dispatch","運輸船多久派一艘？"],["drone-supplier-order","好幾座站供應同一樣東西，運輸機先從哪座拿？"],["drone-backhaul","運輸機來回會順路帶貨嗎？"]],"../../../icons/interstellar-logistic-station.png"],["stars-planets","恆星和行星",[["where-silicon-titanium-oil","缺硅、缺鈦、缺原油，該去哪種星球找？"],["distance-units","1 AU、1 光年有多遠？"],["wind-by-planet","哪些星球風大？"],["solar-by-planet","光能利用率最高多少？"],["planet-rotation","「潮汐鎖定」「橫躺自轉」是什麼？"],["day-length","星球一天多長？"],["planet-zones","離恆星遠近決定什麼？"],["planet-count","一個星系有幾顆行星？"],["star-types","恆星有哪幾種？"],["deuterium-gas-giant","哪顆氣態巨星重氫多？"],["gas-giant-collectors","一顆氣態巨星放幾台採集器？"],["star-luminosity","哪種恆星光度最高？"],["dyson-orbit","戴森球能造多大？"]],"../../../icons/orbital-collector.png"],["dark-fog","黑霧和戰鬥",[["defense-plan","怎麼搭一套防禦？"],["turrets","各種炮塔打什麼？"],["turret-ammo","炮塔怎麼上彈藥？"],["df-threat","威脅度怎麼漲？"],["defense-support","干擾塔、信號塔、護盾有什麼用？"],["auto-reconstruct","被黑霧打掉的建築，怎樣才會自己重建？"],["destroyed-items","建築被黑霧打掉了，裡面的東西能剩多少？"],["df-base-regrow","打掉的黑霧地面基地，怎樣才不會長回來？"],["df-truce","怎麼讓黑霧休戰？"],["df-communicator","黑霧通訊器在哪？"],["df-communicator-use","黑霧通訊器能做什麼？"],["df-level","黑霧等級怎麼漲？"],["mecha-fleets","機甲能帶幾隊戰鬥機？每隊幾個位？"],["turret-supernova","炮塔的「超新星」模式能持續多久，結束後會怎樣？"],["ammo-damage","各種彈藥傷害多少？"],["df-drops","黑霧材料幾級開始掉？"],["df-drop-lifetime","黑霧掉的東西多久消失？"],["df-more-drops","怎麼讓黑霧多掉東西？"],["df-core-element","核心素為什麼一直不掉？"],["df-hidden-tech","黑霧科技怎麼才顯示？"],["df-unlocks","黑霧科技解鎖什麼？"],["df-manual-research","黑霧科技要多少黑霧矩陣，怎麼研究？"],["df-recipes","黑霧建築要什麼材料？"],["df-materials-use","黑霧材料有什麼用？"],["dark-fog-lens","黑霧引力透鏡有什麼用？"],["df-tinder","火種有攻擊力嗎？"]],"../../../icons/turret-gauss.png"],["dyson","戴森球",[["sail-life","太陽帆為什麼會消失？"],["launch-rate","彈射器、發射井每分鐘打多少？"],["sail-absorb-rate","太陽帆為什麼半天不往殼面上貼？"],["dyson-power-per-part","一張太陽帆、一枚火箭、一格殼面各發多少電？"],["node-latitude","節點為什麼放不到高緯度？"],["ray-receiver","射線接收站出多少光子？"],["photon-slow","臨界光子為什麼出得慢？"],["ray-receiver-eta","射線接收站效率多少？射線傳輸效率要升幾級？"],["home-star-white","附近沒有 O 型星，留在母星系做白糖，慢在哪一步？"],["receiver-full-lens","臨界光子堆滿了，引力透鏡為什麼還在消耗？"],["shell-remove-sails","拆掉一塊鋪滿的戴森球殼面，能收回多少太陽帆？"],["dyson-lag","造了戴森球為什麼卡？"]],"../../../icons/dyson-sphere-component.png"],["achievements","元數據和成就",[["ach-lost","什麼情況下整個存檔拿不到成就？"],["ach-metadata","用了元數據還能拿成就嗎？"],["metadata","元數據怎麼得？"],["df-achievements","調攻擊性會影響成就嗎？"],["metadata-multiplier","元數據倍率怎麼算？"],["ach-same-save","為什麼成就進度讀檔就沒了？"],["ach-dozen-veins","「一打礦物」去哪找密集的礦堆，怎麼用一台採礦機圈住 12 個礦點？"],["ach-wind","「沒有煤？放心，有風力渦輪機」要幾台？"],["ach-solar","「太陽能板，真香！」怎麼鋪能少用板子？"],["ach-exchanger","「南水北調，西電東輸」要幾台能量樞紐？"],["ach-difficulty","哪些成就要 1.0 難度？"],["ach-at-finish","哪些成就只在通關那一刻判？"],["ach-rare-after-finish","「外星礦物保護法」和「宇宙珍奇，收集完畢！」怎麼在同一局拿？"],["ach-reform-sequence","「環境保護大師」「精衛填海」「死星計劃」怎麼安排順序才不白鋪？"],["ach-timed","限時成就怎麼計時？"],["ach-tricks","幾個冷門成就怎麼拿？"]],"../../../icons/u-matrix.png"],["blueprint-code","藍圖導入和使用",[["bp-library-import","網頁上的藍圖代碼怎麼導入遊戲？為什麼按 Ctrl+V 會調出舊藍圖？"],["bp-without-items","身上沒有的建築，藍圖能先貼嗎？"],["blueprint-mirror","藍圖能鏡像嗎？"],["dyson-blueprint","戴森球藍圖在哪貼？"],["bp-parts","藍圖代碼由哪幾段組成？"],["bp-checksum","校驗碼怎麼算？"],["bp-binary","二進制數據怎麼排？"],["bp-building","一座建築的記錄裡存了什麼？"]],"../../../icons/processor.png"]],"labels":{"count":"{n} 條結果","empty":"沒有找到相關問題，試試更短的關鍵詞。"}}</script>
-<button type="button" id="tip-open" hidden aria-haspopup="dialog" aria-controls="tip-find" aria-label="搜索遊戲資料" aria-keyshortcuts="Meta+k Control+k"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg></button>
-<dialog id="tip-find" aria-label="搜索遊戲資料">
-  <div class="tip-input"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-    <input type="search" id="tip-search" role="combobox" aria-label="搜索遊戲資料" placeholder="搜索遊戲資料" aria-autocomplete="list" aria-controls="tip-list" aria-expanded="false" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120" autofocus>
-    <button id="tip-clear" type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m7 7 6 6m-6 0 6-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round"/></svg></button>
-    <button id="tip-close" type="button" aria-label="取消"><span>esc</span><span>取消</span></button>
-  </div>
-  <div id="tip-list" role="listbox" aria-label="搜索遊戲資料" hidden></div>
-  <div class="tip-meta"><span id="tip-count" role="status"></span><span aria-hidden="true">↑ ↓ &nbsp;選擇　 ↵ &nbsp;打開</span></div>
+<dialog class="tp-find" aria-label="搜索遊戲資料">
+<div class="tp-fbox"><div class="tp-frow"><svg class="nx-g tp-fglass" width="22" height="22" viewBox="-1 -1 22 22" aria-hidden="true"><path d="M17 8.5a8.5 8.5 0 1 1 -17 0a8.5 8.5 0 1 1 17 0M14.5 14.5l6 6"/></svg>
+<input class="tp-fin" type="search" role="combobox" aria-label="搜索遊戲資料" aria-autocomplete="list" aria-controls="tp-hits" aria-expanded="false" placeholder="輸入關鍵詞，比如幾層" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="120">
+<button class="tp-fclr" type="button" data-act="clear"><span class="bl">清空</span></button><button class="tp-fesc" type="button" data-act="close" aria-label="關上搜索"><span class="tp-esc">esc</span><span class="tp-cancel bl">取消</span></button></div>
+<div class="tp-hits" id="tp-hits" role="listbox" aria-label="搜到的問題"></div>
+<div class="tp-ffoot" hidden><span class="tp-fcount bl" role="status"></span><button class="tp-fretry bl" type="button" hidden>重試</button><span class="tp-fhint bl">上下鍵選，回車打開</span></div></div>
+<div class="tp-fveil" data-act="close"></div>
 </dialog>
-<script>(function(){var n=document.querySelector('.chips'),a=n.querySelector('[aria-current]');if(a&&n.scrollWidth>n.clientWidth)n.scrollLeft=a.getBoundingClientRect().left-n.getBoundingClientRect().left-(n.clientWidth-a.offsetWidth)/2;})();(function(){var hs=[].slice.call(document.querySelectorAll('article h3[id]'));var ls={};[].forEach.call(document.querySelectorAll('.toc li a'),function(a){ls[a.getAttribute('href').slice(1)]=a;});var T=document.querySelector('.toc');function edge(){T.classList.toggle('up',T.scrollTop>2);T.classList.toggle('down',T.scrollTop+T.clientHeight<T.scrollHeight-2);}T.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();var cur=null;function upd(){var id=null,y=innerHeight+scrollY>=document.documentElement.scrollHeight-2?innerHeight/2:60;for(var i=0;i<hs.length;i++){if(hs[i].getBoundingClientRect().top<y)id=hs[i].id;else break;}if(id===cur)return;if(cur&&ls[cur])ls[cur].removeAttribute('aria-current');cur=id;if(id&&ls[id]){ls[id].setAttribute('aria-current','true');var t=ls[id].closest('.toc'),r=ls[id].getBoundingClientRect(),b=t.getBoundingClientRect();if(r.top<b.top+40||r.bottom>b.bottom-40)t.scrollTop+=r.top-b.top-b.height/2;}}addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd();})();document.addEventListener('click',function(e){[].forEach.call(document.querySelectorAll('details.lang[open]'),function(d){if(!d.contains(e.target))d.removeAttribute('open');});});(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);var body=JSON.stringify({kind:'feedback',page:'tips',detail:'tips',lang:L.lang,host:location.hostname,session:sid,msg:m.slice(0,4000)});fetch(base+'/report',{method:'POST',body:body,referrerPolicy:'no-referrer'}).then(function(r){if(!r.ok)throw 0;t.value='';say(L.sent);}).catch(function(){say(L.failed,true);}).then(function(){b.disabled=false;});});})();;(function initSearch(find) {
-  const get = (id) => document.getElementById(id);
-  const box = get('tip-find');
-  if (!box.showModal) return;
-  const trigger = get('tip-open');
-  const field = get('tip-search');
-  const clear = get('tip-clear');
-  const list = get('tip-list');
-  const count = get('tip-count');
-  const { groups, labels } = JSON.parse(get('tip-index').textContent);
-  const categories = document.querySelectorAll('.chips a');
-  const entries = groups.flatMap(([, group, questions, icon], i) => {
-    const url = categories[i + 1].href;
-    return questions.map(([key, title]) => ({ title, group, icon, href: url + '#' + key }));
-  });
-  let terms = [], current = null;
-
-  function highlight(text, matches = terms) {
-    const span = document.createElement('span');
-    const value = text.toLowerCase();
-    let start = 0;
-    for (let i = 0; i < text.length;) {
-      const term = matches.find((s) => value.startsWith(s, i));
-      if (!term) { i++; continue; }
-      const mark = document.createElement('mark');
-      mark.textContent = text.slice(i, i + term.length);
-      span.append(text.slice(start, i), mark);
-      i += term.length;
-      start = i;
-    }
-    span.append(text.slice(start));
-    return span;
-  }
-
-  function select(link) {
-    if (link === current) return;
-    current?.setAttribute('aria-selected', 'false');
-    current = link;
-    if (current) {
-      current.setAttribute('aria-selected', 'true');
-      field.setAttribute('aria-activedescendant', current.id);
-    } else field.removeAttribute('aria-activedescendant');
-  }
-
-  function render() {
-    const found = find(entries, field.value);
-    terms = found.terms;
-    clear.hidden = !field.value;
-    const links = found.items.map(({ title, group, icon, href }, i) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.id = 'tip-hit-' + i;
-      link.tabIndex = -1;
-      link.setAttribute('role', 'option');
-      link.setAttribute('aria-selected', 'false');
-      const img = document.createElement('img');
-      img.src = icon;
-      img.alt = '';
-      img.width = img.height = 26;
-      const categoryTerms = terms.filter((s) => !title.toLowerCase().includes(s));
-      link.append(img, highlight(title), highlight(group, categoryTerms));
-      return link;
-    });
-    list.replaceChildren(...links);
-    list.hidden = !links.length;
-    field.setAttribute('aria-expanded', String(!list.hidden));
-    list.scrollTop = 0;
-    select(list.firstElementChild);
-    count.textContent = !terms.length ? '' : links.length ? labels.count.replace('{n}', links.length) : labels.empty;
-  }
-
-  function fit() {
-    const viewport = window.visualViewport;
-    if (viewport) box.style.setProperty('--viewport', viewport.height + 'px');
-  }
-  function open() {
-    if (box.open) return;
-    field.value = '';
-    render();
-    fit();
-    box.showModal();
-    field.focus({ preventScroll: true });
-    window.visualViewport?.addEventListener('resize', fit);
-  }
-  box.addEventListener('close', () => {
-    if (!box.open) window.visualViewport?.removeEventListener('resize', fit);
-  });
-  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
-  get('tip-close').addEventListener('click', () => box.close());
-  clear.addEventListener('click', () => {
-    field.value = '';
-    render();
-    field.focus({ preventScroll: true });
-  });
-  list.addEventListener('pointermove', (e) => {
-    const link = e.target.closest('a');
-    if (link && e.pointerType === 'mouse') select(link);
-  });
-  list.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
-  list.addEventListener('click', (e) => {
-    if (e.target.closest('a') && !e.metaKey && !e.ctrlKey && !e.shiftKey) box.close();
-  });
-  field.addEventListener('input', render);
-  field.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      box.close();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      current?.click();
-    } else if (current && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      select(e.key === 'ArrowDown' ? current.nextElementSibling || list.firstElementChild : current.previousElementSibling || list.lastElementChild);
-      current.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
-    if (!box.open && e.target.closest('textarea, input, [contenteditable]')) return;
-    e.preventDefault();
-    open();
-  });
-  trigger.title = trigger.getAttribute('aria-label') + (/Mac/.test(navigator.platform) ? ' (⌘K)' : ' (Ctrl+K)');
-  trigger.addEventListener('click', open);
-  trigger.hidden = false;
-})(function findTips(entries, query) {
-  const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
-  const matches = [];
-  if (terms.length) {
-    for (const item of entries) {
-      const title = item.title.toLowerCase();
-      const group = item.group.toLowerCase();
-      if (!terms.every((term) => title.includes(term) || group.includes(term))) continue;
-      const score = terms.filter((term) => title.includes(term)).length;
-      matches.push({ item, score });
-    }
-    matches.sort((a, b) => b.score - a.score);
-  }
-  return { terms: terms.sort((a, b) => b.length - a.length), items: matches.map((x) => x.item) };
-});</script>
+<nav class="nx-phbar" aria-label="頁面"><button class="nx-phtab" type="button" data-act="ph" data-v="cat" aria-current="false"><b class="bl">目錄</b><small class="bl">16 章</small></button><button class="nx-phtab on" type="button" data-act="ph" data-v="toc" aria-current="true"><b class="bl">傳送帶、分揀器和集裝</b><small class="bl">26 條問題</small></button><button class="nx-phhot" type="button" data-act="find"><b class="bl">搜索</b><small class="bl">384 條問題</small></button></nav>
+<link rel="modulepreload" href="/a/c-OXFXJSX5.js">
+<link rel="modulepreload" href="/a/c-IFBL5JIE.js">
+<link rel="modulepreload" href="/a/c-A4KHO6FH.js">
+<link rel="modulepreload" href="/a/c-LMSC4CDS.js">
+<link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
+<link rel="modulepreload" href="/a/c-A2QFMEWI.js">
+<link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
+<link rel="modulepreload" href="/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/a/c-UXYOOXS5.js">
+<script type="module" src="/a/tips-6ORAQK5C.js"></script>
 </body>
 </html>

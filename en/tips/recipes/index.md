@@ -16,7 +16,7 @@ Then multiply by the machine speed: Assembling Machine Mk.I 0.75, Mk.II 1, Mk.II
 
 Example: Circuit Board makes 2 in 1 second, so 120 per minute at 1x. An Assembling Machine Mk.III makes 180 per minute, a Re-composing Assembler 360.
 
-For what every recipe makes per minute on each machine, see the [Recipe speed table](https://dspbp.com/en/recipes/).
+For what recipes make per minute on each machine, see the [Recipe speed table](https://dspbp.com/en/recipes/).
 
 ### How many machines do I need for a given rate per minute?
 
@@ -27,6 +27,35 @@ Example: 360 Circuit Boards per minute, and one Assembling Machine Mk.III makes 
 Example: Steel takes 3 seconds per item, so one Arc Smelter makes 20 per minute and uses 60 Iron Ingots. One Arc Smelter making Iron Ingots feeds it exactly.
 
 To get every step of a whole line at once, use the [Production Calculator](https://dspbp.com/en/calc/).
+
+### How fast is each machine?
+
+Key number: 0.75 / 1 / 1.5 / 3
+
+Speed counts 1x as the base. Power is at full load:
+
+Smelters:
+- Arc Smelter: Speed 1x, Power 0.36 MW
+- Plane Smelter: Speed 2x, Power 1.44 MW
+- Negentropy Smelter: Speed 3x, Power 2.88 MW
+
+Assemblers:
+- Assembling Machine Mk.I: Speed 0.75x, Power 0.27 MW
+- Assembling Machine Mk.II: Speed 1x, Power 0.54 MW
+- Assembling Machine Mk.III: Speed 1.5x, Power 1.08 MW
+- Re-composing Assembler: Speed 3x, Power 2.7 MW
+
+Chemical plants:
+- Chemical Plant: Speed 1x, Power 0.72 MW
+- Quantum Chemical Plant: Speed 2x, Power 2.16 MW
+
+Labs:
+- Matrix Lab: Speed 1x, Power 0.48 MW
+- Self-evolution Lab: Speed 3x, Power 1.92 MW
+
+One Negentropy Smelter does the work of 3 Arc Smelters, but uses as much power as 8. The Self-evolution Lab is 3x only when making matrices. For research it is no faster than a Matrix Lab and uses 4 times the power.
+
+Proliferator adds power use, for speedup and extra products alike: 1.3 times for Mk.I, 1.7 for Mk.II, 2.5 for Mk.III. A Negentropy Smelter on Mk.III uses 7.2 MW.
 
 ### How much does a miner mine per minute?
 
@@ -43,6 +72,33 @@ The base oil flow rate is proportional to the remaining reserve, with a minimum 
 An Advanced Mining Machine lets you set its mining speed in its window, from 100% upward. Power use grows with the square of the speed: 2× speed uses about 4× the power.
 
 “Vein Utilization” adds 10% mining speed per level, and each item mined takes 0.94 times as much from the reserve. It has no level cap.
+
+### How much does a Water Pump pump?
+
+50 per minute. Water and Sulfuric Acid pump at the same rate.
+
+Each level of “Vein Utilization” adds 10%, which is 5 more per minute. Seawater and Sulfuric Acid never run out.
+
+One pump on Sulfuric Acid gives 50 per minute. That beats one basic Chemical Plant making Sulfuric Acid (40 per minute without proliferator), and it needs no materials.
+
+### How much does an Orbital Collector get?
+
+Without “Vein Utilization”, one collector on the birth system’s Gas Giant gets about 200 Hydrogen per minute. On an Ice Giant it gets about 80 Fire Ice.
+
+For other systems, look at the number after “Collectable” in the planet info, such as 0.9660/s. Output for common values without “Vein Utilization”:
+
+- 0.6: Hydrogen on a Gas Giant 96 /min, Fire Ice on an Ice Giant 80 /min
+- 0.8: Hydrogen on a Gas Giant 192 /min, Fire Ice on an Ice Giant 176 /min
+- 1.0: Hydrogen on a Gas Giant 288 /min, Fire Ice on an Ice Giant 272 /min
+- 1.2: Hydrogen on a Gas Giant 384 /min, Fire Ice on an Ice Giant 368 /min
+- 1.5: Hydrogen on a Gas Giant 528 /min, Fire Ice on an Ice Giant 512 /min
+- 2.0: Hydrogen on a Gas Giant 768 /min, Fire Ice on an Ice Giant 752 /min
+
+The collector burns part of the gas to power itself. The numbers above already subtract that. Deuterium is much scarcer than Hydrogen. On the birth system’s Gas Giant one collector gets only about 8 per minute.
+
+One kind of Gas Giant is very rich in Deuterium. Its planet info shows about one fifth as much Deuterium as Hydrogen. Collecting Hydrogen there gives about 24 more per minute than the table says.
+
+After building it, click the collector. Each slot shows the current rate per minute. Upgrading “Vein Utilization” raises it further.
 
 ### How do I research faster?
 
@@ -77,68 +133,15 @@ Per lab per minute:
 
 Spray the inputs with Proliferator Mk.III in speed mode to double it again.
 
-### How fast is each machine?
-
-Key number: 0.75 / 1 / 1.5 / 3
-
-Speed counts 1x as the base. Power is at full load:
-
-Smelters:
-- Arc Smelter: Speed 1x, Power 0.36 MW
-- Plane Smelter: Speed 2x, Power 1.44 MW
-- Negentropy Smelter: Speed 3x, Power 2.88 MW
-
-Assemblers:
-- Assembling Machine Mk.I: Speed 0.75x, Power 0.27 MW
-- Assembling Machine Mk.II: Speed 1x, Power 0.54 MW
-- Assembling Machine Mk.III: Speed 1.5x, Power 1.08 MW
-- Re-composing Assembler: Speed 3x, Power 2.7 MW
-
-Chemical plants:
-- Chemical Plant: Speed 1x, Power 0.72 MW
-- Quantum Chemical Plant: Speed 2x, Power 2.16 MW
-
-Labs:
-- Matrix Lab: Speed 1x, Power 0.48 MW
-- Self-evolution Lab: Speed 3x, Power 1.92 MW
-
-One Negentropy Smelter does the work of 3 Arc Smelters, but uses as much power as 8.
-
-Proliferator adds power use, for speedup and extra products alike: 1.3 times for Mk.I, 1.7 for Mk.II, 2.5 for Mk.III. A Negentropy Smelter on Mk.III uses 7.2 MW.
-
 ### What if the ore runs out?
 
-A vein that reaches 0 disappears. A miner keeps mining the other veins it covers, and stops only when all are gone. In settings you can choose when the vein depletion warning appears.
+A vein that reaches 0 disappears. A miner keeps mining the other veins it covers, and stops only when all are gone. Click a miner to open its window and choose when the ore exhaustion warning appears. The choice applies to all miners.
 
 Research Vein Utilization: each mining takes less from the reserve, and mining is faster. At a high enough level it takes nothing.
 
 The farther from the birth system, the more ore. You can also mine in other systems and bring it back with interstellar logistics.
 
 Pick Infinite for the resource multiplier when you start a new game, and ore never runs out. Water Pumps and Orbital Collectors never run out anyway, and Oil Extractors never pump dry.
-
-### How do I use Reformed Refinement when Hydrogen backs up and I still need Refined Oil?
-
-Set one Oil Refinery to Plasma Refining. Feed both its Refined Oil and its Hydrogen to a second refinery running Reformed Refinement. Supply the second refinery with Coal as well.
-
-At full speed without Proliferator, the pair uses 30 Crude Oil and 15 Coal per minute to make 45 Refined Oil. That uses up exactly the Hydrogen the first refinery produces.
-
-To drain stored Hydrogen, run a separate refinery on Reformed Refinement. Start it with 2 Refined Oil and keep feeding it Coal and stored Hydrogen. On a Splitter, set the outlet leading back to the refinery as the priority output. Leave the filter off so surplus oil can flow out the other way.
-
-Each cycle consumes 1 Hydrogen and 1 Coal for a net gain of 1 Refined Oil. Keep using the surplus or the refinery will stall.
-
-Avoid X-ray Cracking here. It takes 2 Hydrogen and returns 3.
-
-### Where can I use the Hydrogen that backs up when I make Graphene from Fire Ice?
-
-Feed it to a Casimir Crystal line first. Without Proliferator, both recipes use 2 Graphene and 12 Hydrogen per crystal.
-
-Making those 2 Graphene from Fire Ice gives you just 1 Hydrogen. Each crystal can therefore absorb another 11 Hydrogen from elsewhere.
-
-At full speed, one Assembling Machine Mk.III making crystals uses an average of 270 Hydrogen per minute. One Miniature Particle Collider making Deuterium uses 240.
-
-Run separate belts for by-product and imported Hydrogen into a Splitter. Set the by-product belt as the priority input so imports only make up the shortfall.
-
-If crystals back up, Hydrogen consumption stops. Cut imports first, then check how much surplus your Deuterium line can use.
 
 ### What do Stalagmite Crystal and Fractal Silicon save on purple science?
 
@@ -153,6 +156,84 @@ High-Strength Material unlocks both Carbon Nanotube recipes. To make Crystal Sil
 
 Feed both components and 1 Plastic into an Assembling Machine to make 1 Particle Broadband. Add 2 Processors to make 1 Information Matrix (purple). The Microcrystalline Components in the Processors still need High-purity Silicon.
 
+### Space Warper: Graviton Lens or Gravity Matrix?
+
+Gravity Matrix (the green matrix) is far better. If you use 1 Graviton Lens directly, you get only 1 Space Warper. If you make the lens into Gravity Matrix first, you get 16. This costs only 1 extra Quantum Chip.
+
+With no Proliferator, 16 Space Warpers need:
+
+- Directly from Graviton Lens: Graviton Lens ×16
+- Through Gravity Matrix: Graviton Lens ×1, Quantum Chip ×1
+
+It is faster too. One Assembling Machine Mk.II makes 6 per minute directly, and 48 with Gravity Matrix.
+
+The recipe that uses Gravity Matrix needs the Gravity Matrix research. Until you have that research, make a few Space Warpers from Graviton Lenses. Gravity Matrix is made in a Matrix Lab.
+
+### Which recipes make two products?
+
+There are four, and each one involves Hydrogen. If either product is full, the whole machine stops and the other product stops too.
+
+These are the four recipes:
+
+- Plasma Refining: The two products Refined Oil, Hydrogen
+- Graphene (advanced): The two products Graphene, Hydrogen
+- X-ray Cracking: The two products Hydrogen, Energetic Graphite
+- Mass-energy Storage: The two products Antimatter, Hydrogen
+
+Take both products away, and give both somewhere to be used. If you are only short of one, first check whether the other one is backed up.
+
+Hydrogen piles up most easily. You can [use it up with Reformed Refinement](https://dspbp.com/en/tips/recipes/#reform-refining-hydrogen) or [turn it into Casimir Crystal](https://dspbp.com/en/tips/recipes/#graphene-hydrogen-sink).
+
+### I’m short on Hydrogen. Where do I get it?
+
+Hydrogen has no veins. Early on you rely on the Oil Refinery. Once you research the Orbital Collector, hauling it from a Gas Giant is the easiest, since it needs no input.
+
+These are the ways buildings produce Hydrogen (no upgrades, no Proliferator):
+
+- Orbital Collector (on a Gas Giant): Hydrogen per minute each Depends on the planet, [commonly about 100 to 770](https://dspbp.com/en/tips/recipes/#collector-rate)
+- Oil Refinery: Plasma Refining: Hydrogen per minute each 15, plus 30 Refined Oil
+- Chemical Plant: Graphene (advanced): Hydrogen per minute each 30, plus 60 Graphene
+- Oil Refinery: X-ray Cracking: Hydrogen per minute each Net 15 more, plus 15 Energetic Graphite. Needs Refined Oil as input
+- Miniature Particle Collider: Mass-energy Storage: Hydrogen per minute each 60, plus 60 Antimatter
+
+Apart from the collector, the others make something else at the same time, and [if that backs up, Hydrogen stops too](https://dspbp.com/en/tips/recipes/#two-output-recipes). If you only want Hydrogen, build more collectors first. The Orbital Collector needs the Gas Giants Exploitation research.
+
+### How do I use Reformed Refinement when Hydrogen backs up and I still need Refined Oil?
+
+Set one Oil Refinery to Plasma Refining. Feed both its Refined Oil and its Hydrogen to a second refinery running Reformed Refinement. Supply the second refinery with Coal as well.
+
+At full speed without Proliferator, the pair uses 30 Crude Oil and 15 Coal per minute to make 45 Refined Oil. That uses up exactly the Hydrogen the first refinery produces.
+
+To drain stored Hydrogen, run a separate refinery on Reformed Refinement. Start it with 2 Refined Oil and keep feeding it Coal and stored Hydrogen. On a Splitter, set the outlet leading back to the refinery as the priority output. Leave the filter off so surplus oil can flow out the other way.
+
+Each cycle consumes 1 Hydrogen and 1 Coal for a net gain of 1 Refined Oil. Keep using the surplus or the refinery will stall.
+
+Avoid X-ray Cracking here. It takes 2 Hydrogen and returns 3.
+
+### What is X-ray Cracking for?
+
+It turns Refined Oil into Energetic Graphite and some extra Hydrogen. You must give it 2 Hydrogen before it starts. With only Refined Oil it does nothing.
+
+Each cycle uses 1 Refined Oil and 2 Hydrogen and makes 3 Hydrogen and 1 Energetic Graphite. Without proliferator, one Oil Refinery uses 15 Refined Oil per minute and nets 15 Hydrogen and 15 Energetic Graphite.
+
+Loop the Hydrogen output back into its own input and send the extra away. The first time, you need to feed in some Hydrogen from outside. If either Hydrogen or graphite is full, it stops.
+
+Usually not recommended. Save Refined Oil, because Structure Matrix and Information Matrix need it later.
+
+Only run it for a while when you badly need Hydrogen for Energy Matrix. Do not turn it on when Hydrogen is already backing up.
+
+### Where can I use the Hydrogen that backs up when I make Graphene from Fire Ice?
+
+Feed it to a Casimir Crystal line first. Without Proliferator, both recipes use 2 Graphene and 12 Hydrogen per crystal.
+
+Making those 2 Graphene from Fire Ice gives you just 1 Hydrogen. Each crystal can therefore absorb another 11 Hydrogen from elsewhere.
+
+At full speed, one Assembling Machine Mk.III making crystals uses an average of 270 Hydrogen per minute. One Miniature Particle Collider making Deuterium uses 240.
+
+Run separate belts for by-product and imported Hydrogen into a Splitter. Set the by-product belt as the priority input so imports only make up the shortfall.
+
+If crystals back up, Hydrogen consumption stops. Cut imports first, then check how much surplus your Deuterium line can use.
+
 ### How much Deuterium does one Fractionator make?
 
 Key number: 2%
@@ -166,7 +247,7 @@ The conversion chance depends on the proliferator:
 
 Hydrogen flows through one Fractionator at up to about a fully stacked Mk.III belt, roughly 7,200 per minute, so with Mk.III one Fractionator makes about 144 Deuterium per minute. A 60-tower array makes about 8,640 per minute, exactly 60 × 7,200 × 2%.
 
-For the proliferator that feeds the coaters in an array, set that station slot to Demand: Logistics Drones and Interstellar Logistics Vessels do not deliver into a Supply slot.
+For the proliferator that feeds the coaters in an array, set that station slot to “Receiver”: Logistics Drones and Interstellar Logistics Vessels do not deliver into a “Provider” slot.
 
 The bottom row of a Fractionator’s window is the running total of products over items processed since it was built, which is its actual conversion rate.
 

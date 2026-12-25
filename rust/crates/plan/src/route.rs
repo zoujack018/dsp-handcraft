@@ -29,7 +29,9 @@
 //!   JS 要等 scoreLayout 才问，这时高架已经白算了。只是拒得早，被拒时交回的下限跟着不一样。hooks 的 sooner 开着才问（搜索开着，对拍关着）。
 use crate::belts::{self, route_items_with};
 use crate::ctx::{RouteCtx, RouteError};
-use crate::elevation::{self, estimate_legs, leg_cost_floor, lift_legs, ramp_legs};
+use crate::elevation::{
+    self, estimate_legs, leg_cost_floor, lift_legs, lift_legs_ready, ramp_legs, ramp_legs_ready,
+};
 use crate::piling::product_cap;
 use crate::positions::{place_blocks, Columns};
 use crate::powerholes::{power_holes, PowerHolesInput};
@@ -39,7 +41,8 @@ use crate::score::{
 };
 pub use crate::score::{Routed, Scored};
 use crate::sorters;
-use crate::{ports::place_ports, tracks::place_tracks};
+use crate::ports::{self, place_ports_with};
+use crate::tracks::{self, place_tracks_with};
 use model::graph::RowSide;
 use model::layout::{HolePlan, RouteOutcome};
 use model::options::{EarlySorters, Opt, PowerKind, RouteHooks, RouteOptions};
@@ -73,13 +76,14 @@ pub enum RouteStage {
 /// 里面只有为了快复用的缓冲，每次用之前都重置，结果和它以前装过什么、给哪条线用过无关。
 /// 现在收的是 positions（addLoad、bestColumn 的位图和竖直段表，上一次的块位置表，route_lite 的块位置表要 give_back 才回来）、
 /// 布线（belts.rs 的竖直列结果表和 Router 的各种表，give_back 还回来的段、链、两侧表）、
-/// 分拣器（动态规划表、收集工厂的池子）、高架（归属表、平面表、约束表）、打分（估供电的位图和表）五份；
-/// 分轨（tracks.rs）、出入口（ports.rs 的 Grid）还是每次现建，要提速时再收进来
+/// 分轨（按通道收段）、出入口（地面占用表）、分拣器（动态规划表、收集工厂的池子）、高架（归属表、平面表、约束表）、打分（估供电的位图和表）七份
 #[derive(Default)]
 pub struct RouteScratch {
     cols: Columns,
     belts: belts::Scratch,
     sorters: sorters::Scratch,
+    tracks: tracks::Scratch,
+    ports: ports::Scratch,
     elevation: elevation::Scratch,
     score: ScoreScratch,
     /// JS 的 WORK.route：route() 调了几次（第二遍不另算）
@@ -311,13 +315,13 @@ fn steps(
     let first = c.hole_plan.is_none();
     place_blocks(c)?;
     route_items_with(c, &mut sc.belts)?;
-    place_tracks(c)?;
+    place_tracks_with(c, &mut sc.tracks)?;
     if c.graph.row_phases.is_some_and(|n| n > 0.0) {
         if let Some(more) = loose_rows(c) {
             return Ok(Stepped::Loose(more));
         }
     }
-    place_ports(c)?;
+    place_ports_with(c, &mut sc.ports)?;
     // 退火提前拒绝：高架之前按最终代价的下限问一次（preLegFloor，算不了时 None；JS 里高架约占 route 一半时间，Rust 里约两成）
     if first {
         sc.stage = RouteStage::Other;
@@ -381,7 +385,7 @@ fn steps(
                 cost = f + more;
                 ask(hooks, cost)
             };
-            ramp_legs(c, &mut sc.elevation, Some(&mut worse))
+            ramp_legs_ready(c, &mut sc.elevation, Some(&mut worse))
         } else {
             ramp_legs(c, &mut sc.elevation, None)
         };
@@ -399,7 +403,11 @@ fn steps(
             let f = pre_leg_elev_floor(cc, n_dead)?;
             ask(hooks, f).then_some(f)
         };
-        lift_legs(c, &mut sc.elevation, Some(&mut elev_ask))?;
+        if legs.is_some() {
+            lift_legs_ready(c, &mut sc.elevation, Some(&mut elev_ask))?;
+        } else {
+            lift_legs(c, &mut sc.elevation, Some(&mut elev_ask))?;
+        }
         if let Some(f) = c.elev_rejected {
             return Ok(Stepped::Out(Routed::Rejected { cost: f }));
         }

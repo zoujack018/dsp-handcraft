@@ -26,13 +26,30 @@ Communication Control: more Construction Drones, and at some levels each trip bu
 
 Mass Construction: level 1 unlocks blueprints, and later levels raise how many buildings one blueprint can hold. Vertical Construction: Matrix Labs, Storage and Storage Tanks stack higher.
 
+### How many slots does my Inventory have?
+
+You start with 40 slots. “Inventory Capacity” goes up to level 7, which gives 144 slots.
+
+Inventory slots at each level:
+
+- Not researched: Slots 40
+- Level 1: Slots 50
+- Level 2: Slots 60
+- Level 3: Slots 70
+- Level 4: Slots 80
+- Level 5: Slots 100
+- Level 6: Slots 120
+- Level 7: Slots 144
+
+A row has 10 slots. Levels 1 to 4 add one row each, levels 5 and 6 add two rows each, and level 7 adds two columns.
+
 ### What do the production and logistics upgrades do?
 
 Research Speed: labs research faster. Vein Utilization: mining takes less and goes faster, and more drops in combat mode.
 
 Logistics Carrier Engine: Drones, Distributor drones and Vessels all fly faster, and level 4 lets vessels warp. Logistics Carrier Capacity: one trip carries more, and from level 9 each station slot holds more.
 
-Station Integrated Logistics: how many layers a station stacks when it outputs. The Pile Sorter ones: how many items a Pile Sorter takes at once and how many layers it stacks.
+Station Integrated Logistics: how many layers logistics stations and Advanced Mining Machines stack when they output. The Pile Sorter ones: how many items a Pile Sorter takes at once and how many layers it stacks.
 
 Solar Sail Life, Ray Transmission Efficiency and Solar Sail Attaching Speed are for Dyson spheres. Cosmic Exploration sets how far you can see ore.
 
@@ -55,6 +72,47 @@ Mecha Core level each upgrade needs:
 
 Other upgrades have hidden prerequisites too. For example, “Research Speed” level 1 needs “Information Matrix” first, and “Logistics Carrier Engine” level 4 needs Drive Engine level 4. Missing matrices never block queuing; research just cannot progress.
 
+### How long can the research queue be?
+
+It holds up to 8 items. After you research “Mission Completed !”, it holds up to 32.
+
+You can queue an endless upgrade more than once. For example, click “Vein Utilization” past level 6 several times to research the next levels in order. Each level takes one spot.
+
+Right-click an item in the queue to cancel it. Items later in the queue that need it are canceled too.
+
+Drag to change the order. Linked items move together, and a prerequisite always stays ahead.
+
+### Does finishing a tech give me free items?
+
+Yes. When you finish the techs below, the items go straight into your inventory. You do not have to make them.
+
+The first few:
+- Electromagnetism: Wind Turbine ×1, Tesla Tower ×1, Mining Machine ×1
+- Electromagnetic Matrix: Matrix Lab ×1
+- Basic Assembling: Assembling Machine Mk.I ×1
+- Automatic Metallurgy: Arc Smelter ×3
+- Thermal Power: Thermal Power Plant ×1
+- Solar Collection: Solar Panel ×1
+- Basic Logistics System: Conveyor Belt Mk.I ×20, Sorter Mk.I ×5
+- Upgraded Logistics System: Splitter ×1, Sorter Mk.II ×5, Traffic Monitor ×5
+
+Later:
+- Fluid Storage Encapsulation: Storage Tank ×1
+- High-Efficiency Plasma Control: Plasma Exciter ×10
+- Weapon System: Magnum Ammo Box ×10
+
+Researching Holo Beacon also gives you 1 Holo Beacon.
+
+If your inventory is full, the item goes into your Logistics List. This only works if you have added that item to the list. If it still does not fit, it drops on the ground. Techs you buy with Metadata give the items too.
+
+### Do I lose progress if I switch tech?
+
+No. Each tech keeps its own progress. Switch away or remove it from the queue, and it picks up where it left off when you queue it again.
+
+Matrices already inside your labs stay there and are used by the next tech. Colors the new tech does not need just wait.
+
+So if you are stuck on one kind of matrix, move another tech to the front without worry.
+
 ### When the mecha researches by itself, where do the materials come from, how fast is it, and how much energy does it use?
 
 Key number: 300 kW
@@ -67,13 +125,13 @@ Speed: 60 hash per second at the start, the same as one fully powered Lab withou
 
 Energy: 300 kW of core energy while researching. If the core cannot pay, research stops completely, instead of slowing in proportion like a lab.
 
-Some techs only the mecha can research, not labs: the opening Electromagnetism, Electromagnetic Matrix, Basic Assembling, Automatic Metallurgy and Basic Logistics System; level 1 of Mecha Core, Mechanical Frame, Inventory Capacity, Energy Circuit, Mass Construction and Drive Engine; and the 5 Dark Fog techs. While one of these is first in the queue, all labs stop until the mecha finishes it.
+Some techs only the mecha can research, not labs: the opening Electromagnetism, Electromagnetic Matrix, Basic Assembling, Automatic Metallurgy and Basic Logistics System; level 1 of Mecha Core, Mechanical Frame, Inventory Capacity, Energy Circuit, Mass Construction and Drive Engine; and the 5 Dark Fog techs. While one of these is first in the queue, labs do no research until the mecha finishes it. Labs making matrices keep working.
 
 ### What does each Cosmic Exploration level show?
 
 Key number: 6 ly
 
-Level 1: the veins on your current planet, plus planets where you have built factories.
+Level 1: the veins on your current planet, plus any planet you have visited before, even if you built nothing there.
 
 Level 2: all reserves in your current system.
 
@@ -142,6 +200,35 @@ Energy needed to charge the shield from empty to full:
 
 Starting at level 6, each level adds 500 MJ to the energy needed for a full charge. This continues after level 26.
 
+### What do the endless upgrades give?
+
+These keep going with Universe Matrices. All of them go to level 10000, except Drive Engine, which stops at level 100.
+
+What each level gives once it costs Universe Matrices:
+
+Mecha:
+- Mecha Core: Each level +2400 MJ Core Energy, +200 durability, +2 laser damage, From level 6
+- Energy Circuit: Each level +1 MW energy generation, From level 6
+- Energy Shield: Each level +500 MJ shield capacity, and +1 m shield radius up to level 25, From level 6
+- Drive Engine (to level 100): Each level +3 AU per second warp speed, From level 6
+
+Production and logistics:
+- Research Speed: Each level +60 hashes per second for labs and the mecha, From level 4
+- Vein Utilization: Each level +10% mining speed, 6% less vein consumption, +4% Dark Fog Drop, From level 6
+- Logistics Carrier Engine: Each level +50% Drone and Vessel speed, +20% Logistics Bot speed, From level 7
+- Ray Transmission Efficiency: Each level 15% less ray loss, From level 8
+
+Combat:
+- Kinetic, Explosive and Energy Weapon Damage: Each level +20% damage, From level 6
+- Combat Drone Damage: Each level +20% Fighter and Warship damage, From level 5
+- Enhanced Structure: Each level +4% durability for the mecha, buildings, Fighters and Warships, From level 6
+
+All percentages are based on the starting value. Only vein consumption and ray loss shrink from the previous level’s value.
+
+You can also keep researching Communication Control (to level 88, +3 Construction Drones per level) and Drone Engine (to level 24, +3 m/s Construction Drone speed per level) with Universe Matrices.
+
+For the cost of each level, see [how many Universe Matrices later levels take](https://dspbp.com/en/tips/upgrades/#infinite-tech-matrix-cost).
+
 ### How many Universe Matrices do the endless upgrades take?
 
 Key number: +8,000/level
@@ -188,6 +275,6 @@ Upgrades, level 1:
 
 If one of these is partly researched, the price drops in proportion, but it is always at least 1.
 
-The tech being researched right now has no buy button: cancel it from the queue first (the progress made stays). The button also hides when the research queue is full. Prerequisites must be researched; being in the queue does not count. The 5 Dark Fog techs cannot be bought.
+The tech being researched right now has no buy button, and most techs waiting in the queue have none either: cancel the tech from the queue first (the progress made stays). The button also hides when the research queue is full. Prerequisites must be researched; being in the queue does not count. The 5 Dark Fog techs cannot be bought.
 
 Only Metadata from another cluster address can be spent, not what this cluster makes. After your first purchase, this save cannot earn 7 achievements (see the [Metadata and achievements group](https://dspbp.com/en/tips/achievements/)).

@@ -1,33 +1,22 @@
-// 计算器的圣诞装饰（用到才下）：原理图的方块积雪、连线挂灯；表下面空着的地方挂松枝、放圣诞树、姜饼屋和老人，下雪、隔一阵飘过一对驯鹿。
-// 表和原理图每次改设置都重画，画完调一次
-import { snowPath, hangLights, createScene, createGarland, corners, snowfall, startDeer, rectsIn, startLights } from '../../ui/xmas.js';
+// 计算器的圣诞装饰（用到才下，过了季节不下）：左栏底下「生成一塔一物蓝图」上面一小块地，一道积雪、一棵树、一座姜饼屋（同画稿 v4 的 scene）。
+// 左栏上面的东西多了，碰到这块地就不画（装饰不压东西）
+import { treeArt } from '../../ui/xmas.js';
+import { houseArt } from '../../ui/xmas-art.js';
 
-export function festive() {
-  let frame = 0, chain = null, scene, garland, sky = null;
-  corners(document.querySelector('.nx-shell'));
-  startLights();
-  startDeer(() => (chain?.isConnected ? sky : null));
-  const place = () => {
-    if (!chain?.isConnected) return;
-    const title = rectsIn(chain, chain.querySelectorAll('.cl-chain-h .bl')), rects = rectsIn(chain, chain.querySelectorAll('.sc-stack, .sc-ore, .sc-t, .sc-v, .sc-ln, foreignObject'));
-    garland(true, Math.max(0, ...title.map((r) => r[2])) + 20);
-    scene.place([...title, ...rects]);
-    sky = { host: chain, top: Math.max(28, ...title.map((r) => r[3] + 6)), bottom: Math.min(chain.offsetHeight / 2, ...rects.map((r) => r[1])) };
-  };
-  const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(place); };
-  addEventListener('resize', soon);
-  return () => {
-    chain = document.querySelector('.cl-chain');
-    if (!chain || chain.querySelector('.xm-scene')) return soon();
-    const svg = chain.querySelector('.nx-sc'), num = (r) => ['x', 'y', 'width', 'height'].map((k) => Number(r.getAttribute(k)));
-    const boxes = [...svg.querySelectorAll('.sc-stack rect, .sc-ore rect')].map(num);
-    // 叠着的几层只在最前面那层积雪（每组最后一个框）
-    const snow = [...svg.querySelectorAll('.sc-stack rect:last-child')].map(num).map(([x, y, w], i) => snowPath(x, x + w, { base: () => y, u: 13, seed: i + 5 })).join('');
-    svg.querySelector('.sc-ink').insertAdjacentHTML('beforeend', `<g class="xm px">${snow}</g>`);
-    hangLights(svg, '.sc-ln', boxes);
-    snowfall(chain);
-    garland = createGarland(chain);
-    scene = createScene(chain, chain, { lift: 18, house: true });
-    soon();
+const svg = (w, h, vb, art, x, bottom, z) => `<svg class="xm" style="position:absolute;left:${x}px;bottom:${bottom}px;z-index:${z}" width="${w}" height="${h}" viewBox="${vb}" aria-hidden="true">${art}</svg>`;
+
+/** host：左栏放这块地的那一格（贴着按钮上沿，288 宽） */
+export function festive(host) {
+  const w = 288, s = 0.8;
+  const tw = 120 * s, th = (tw * 240) / 244, hw = 92 * s, hh = (hw * 152) / 172;
+  const p = `M0 14V7C${w * 0.12} 1 ${w * 0.26} 10 ${w * 0.42} 6S${w * 0.7} 1 ${w * 0.84} 6S${w * 0.95} 9 ${w} 5V14Z`;
+  const drift = svg(w, 14, `0 0 ${w} 14`, `<path class="w" d="${p}"/><path class="lo" stroke-width="1.2" d="${p.replace(/^M0 \d+V/, 'M0 ').replace(/V\d+Z$/, '')}"/>`, 0, 0, 9);
+  host.innerHTML = drift + svg(tw, th, '0 0 244 240', treeArt(), 24, -6, 10) + svg(hw, hh, '0 0 172 152', houseArt(), 24 + tw + 18, -4, 10);
+  host.style.height = `${Math.ceil(th)}px`;
+  /** 上面的内容碰到这块地就藏起来 */
+  return (above) => {
+    if (!above) return;
+    const top = host.getBoundingClientRect().top, bottom = above.getBoundingClientRect().bottom;
+    host.style.visibility = bottom > top - 4 ? 'hidden' : '';
   };
 }

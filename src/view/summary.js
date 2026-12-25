@@ -4,7 +4,7 @@
 import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../gamedata.js';
 import { EJECTOR_WORK_MW, SILO_WORK_MW } from '../launch/specs.js';
 import { BEACON_ID } from '../codec/beacon.js';
-import { MONITOR_W, beaconWatts, SORTER_W, COATER_W, PILER_W, STATION_IDLE_W, stationChargeW, SPRAY_POWER } from '../metrics/energy.js';
+import { MONITOR_W, beaconWatts, SORTER_W, COATER_W, PILER_W, STATION_IDLE_W, stationChargeW, SPRAY_POWER, IDLE_W, SORTER_IDLE_W, COATER_IDLE_W, PILER_IDLE_W } from '../metrics/energy.js';
 
 const STATIONS = new Set([2103, 2104]);
 const isBelt = (id) => id >= 2001 && id <= 2003;
@@ -225,7 +225,7 @@ export function stationImports(buildings) {
 /**
  * 用电（瓦）：工厂、采矿机这些按游戏数据的工作功率（喷了增产剂的多耗 30% / 70% / 150%），分拣器、喷涂机、自动集装机、物流站待机按
  * src/metrics/energy.js（BWIKI），都按一直在干活算；物流站充电按蓝图里每座站的设置单列。
- * { work, byType: [{ id, name, n, watts }]（从多到少）, stations, stationCharge }
+ * { work, byType: [{ id, name, n, watts, idle（待机功耗，同引擎 powerDemand 的算法） }]（从多到少）, stations, stationCharge }
  */
 export function powerUse(buildings, spray = sprayInfo(buildings)) {
   const by = new Map();
@@ -233,21 +233,22 @@ export function powerUse(buildings, spray = sprayInfo(buildings)) {
   let stationCharge = 0;
   for (const b of buildings) {
     const id = b.itemId;
-    let w = 0;
+    let w = 0, idle = IDLE_W[id] ?? 0;
     if (STATIONS.has(id)) {
       stations++;
       stationCharge += stationChargeW(id, b.parameters);
-      w = STATION_IDLE_W;
-    } else if (id in SORTER_W) w = SORTER_W[id];
-    else if (id === COATER) w = COATER_W;
-    else if (id === PILER) w = PILER_W;
+      w = idle = STATION_IDLE_W;
+    } else if (id in SORTER_W) { w = SORTER_W[id]; idle = SORTER_IDLE_W[id]; }
+    else if (id === COATER) { w = COATER_W; idle = COATER_IDLE_W; }
+    else if (id === PILER) { w = PILER_W; idle = PILER_IDLE_W; }
     else if (id === 2030) w = MONITOR_W;
     else if (id === BEACON_ID) w = beaconWatts(b);
     else if (!NO_POWER.has(id)) w = (LAUNCH_W[id] ?? ITEMS.get(id)?.power ?? 0) * (spray?.sprayed.has(b.index) ? 1 + SPRAY_POWER[spray.level] : 1);
     if (!w) continue;
-    const e = by.get(id) ?? { id, name: ITEMS.get(id)?.name ?? (id === BEACON_ID ? '全息信标' : String(id)), n: 0, watts: 0 };
+    const e = by.get(id) ?? { id, name: ITEMS.get(id)?.name ?? (id === BEACON_ID ? '全息信标' : String(id)), n: 0, watts: 0, idle: 0 };
     e.n++;
     e.watts += w;
+    e.idle += idle;
     by.set(id, e);
   }
   const byType = [...by.values()].sort((a, b) => b.watts - a.watts || a.id - b.id);

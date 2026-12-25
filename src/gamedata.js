@@ -536,6 +536,23 @@ export function faceTooClose(cL, sL, cR, sR) {
  * 按测试 D11 在赤道能贴（要不超过约 0.797）取和小型储物仓一样的 0.795（推断）。规划器写在工厂边上（1 格），独立检查算斜度时换成这个
  */
 export const SLOT_DEPTH = { 2303: 0.8745, 2304: 0.8745, 2305: 0.8745, 2318: 0.8745, 2302: 0.795, 2315: 0.795, 2319: 0.795 };
+/** 化工厂上边三个槽真正离中心多远（格，赤道；从游戏资源的 insertPoses 取的 2.1 m），规划器写 2 格 */
+const CHEM_TOP_DEPTH = 1.671;
+/** 分拣器写在离工厂中心 d 格（顺着分拣器量）的，贴图时吸到的槽位真正离中心几格 */
+export const slotDepth = (id, d) => (SLOT_DEPTH[id] != null && Math.abs(d - 1) < 0.02 ? SLOT_DEPTH[id] : (id === 2309 || id === 2317) && Math.abs(d - 2) < 0.02 ? CHEM_TOP_DEPTH : d);
+/** 带子那头不跟着横移时，工厂那头槽位比工厂底座低这么多米（跟着挪的，带子那头一起低，抵掉） */
+const SLOT_DROP = 0.006;
+/**
+ * 分拣器连线和带子那头朝向的夹角（度；都按米：along 顺着分拣器、rise 两头高差、side 横里错开，带子那头跟着横移的写 null），超过 SORTER_MAX_TILT 游戏报「偏角太大」
+ * （game-rules 第 38 条）。球面上隔 along 远，看过去多斜 along² ÷ 2R 那么高。工厂那头的夹角不用另算：游戏资源里槽位自己往下歪 0.5°～1.2°，
+ * 和它离工厂中心那段弧度抵掉，量下来和带子那头差不到 0.1°。
+ */
+export const armSkew = (along, rise, side = null) => (along > 0.05 ? (Math.atan(Math.hypot(side ?? 0, rise + (side == null ? 0 : SLOT_DROP) + (along * along) / (2 * 200.2)) / along) * 180) / Math.PI : 90);
+/**
+ * 工厂那头贴图时吸到槽位上，带子那头跟不跟着横移，看「蓝图里带子写的朝向」：和分拣器大致垂直才跟。带子拐弯、到头的那一格朝向常和分拣器一顺，
+ * 不跟，分拣器就横着歪过去。写在离中心 off 格的槽位（三列工厂侧面写 1 格，真实 SIDE_SLOT），格宽是赤道 ew 倍时横里错开几米
+ */
+export const slotSlip = (off, ew = 1) => Math.abs(Math.abs(off) * ew - (Math.abs(Math.abs(off) - 1) < 0.02 ? SIDE_SLOT : Math.abs(off))) * CELL_M;
 /**
  * 两座星际物流站中心之间的最小直线距离（格）：29 m ÷ 1.2566 m/格 = 23.08 格（实测吻合，game-rules 第 10 条），斜着相对时拿不准，
  * 再加 1 格余量。只对南北向准：东西向的格数先按最窄的格宽折算再比（stationSpan，game-rules 第 41 条）。

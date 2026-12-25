@@ -91,6 +91,8 @@ pub struct Dp {
     pub cost: Vec<f64>,
     /// 同上，从哪一格来（-1 是没有）
     pub prev: Vec<i32>,
+    /// cost、prev 只有代价不超过它的格子算数（整张表都算时是 Infinity，见 breaks.rs 的 break_rows）
+    pub bound: f64,
     /// 一共几台
     pub n: usize,
     /// 行号状态几个（没有站位时 1）
@@ -131,6 +133,19 @@ pub struct TsState {
     pub cuts: Option<Vec<[u32; 2]>>,
     /// 断行的缓存（见 Dp）：初始解、keep() 过的、从边界读进来的没有；局部重排带的是祖先的
     pub dp: Option<Arc<Dp>>,
+}
+
+/// 排好了、块号还没拼的状态：退火的一步多半出完就扔（评估过的、一看就被拒的），认得出来就不用拼字符串。
+/// [`TsCtx::plan_of`] 拼成 rows、pads、blocks
+#[derive(Clone, Debug)]
+pub struct TsDraft {
+    pub seq: Vec<u32>,
+    pub w: f64,
+    pub bays: Option<Vec<Bay>>,
+    pub gaps: Option<Vec<String>>,
+    pub cuts: Vec<[u32; 2]>,
+    pub dp: Option<Arc<Dp>>,
+    pub(crate) grid: breaks::Grid,
 }
 
 /// 借来的状态（邻域、精修只读这几样）：同 TsState 的字段，plan 只读 rows、pads、blocks（extra 不看）
@@ -203,6 +218,8 @@ pub struct TsCtx<'g> {
     /// 各套几何（每套按组排）和断行的第几行用第几套（见 SeqInfo 的 geos、geo_at）
     geos: Vec<Vec<GroupGeo>>,
     geo_at: Vec<u32>,
+    /// geos 里的间距、组尾都是小分数（见 breaks.rs 的 Spans）
+    exact: bool,
     /// 每组：gapChunk（组自己的几何）、caps.get(g.id) ?? Infinity、这组的单元（下标，按序号）
     g_chunk: Vec<f64>,
     g_cap: Vec<f64>,
@@ -233,6 +250,12 @@ impl<'g> TsCtx<'g> {
         }
         let g_chunk: Vec<f64> = graph.groups.iter().map(gap_chunk).collect();
         let (geos, geo_at) = row_geos(graph, &g_chunk);
+        // 1/64 的倍数、不太大：一行最多加几百万次也不会舍入。跨线对列宽时混出来的间距（1/x）不是，那种图照旧逐台累加
+        let exact = geos.iter().flatten().all(|g| {
+            [g.pitch, g.trail]
+                .iter()
+                .all(|x| (0.0..=4096.0).contains(x) && (x * 64.0).fract() == 0.0)
+        });
         let g_cap = graph
             .groups
             .iter()
@@ -260,6 +283,7 @@ impl<'g> TsCtx<'g> {
             unit_n,
             geos,
             geo_at,
+            exact,
             g_chunk,
             g_cap,
             g_units,
@@ -352,15 +376,19 @@ impl<'g> TsCtx<'g> {
         gaps: Option<Vec<String>>,
         prev_dp: Option<&Dp>,
     ) -> TsState {
-        let out = self.typeset(&seq, w, bays.as_deref(), gaps.as_deref(), prev_dp);
+        self.built(self.draft(seq, w, bays, gaps, prev_dp))
+    }
+
+    /// 草稿拼成状态
+    fn built(&self, d: TsDraft) -> TsState {
         TsState {
-            seq,
-            w,
-            bays,
-            gaps,
-            plan: out.plan,
-            cuts: Some(out.cuts),
-            dp: Some(out.dp),
+            plan: self.plan_of(&d.grid),
+            seq: d.seq,
+            w: d.w,
+            bays: d.bays,
+            gaps: d.gaps,
+            cuts: Some(d.cuts),
+            dp: d.dp,
         }
     }
 }

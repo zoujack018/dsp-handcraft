@@ -27,7 +27,7 @@ Free and open source. It runs in your browser: no install, no account, no downlo
 
 ![Gravity Matrix 60/min with the page's default buildings, Polished: 99 buildings in 58×52 cells](img/readme/gravity-en.webp)
 
-**Beltless.** All belts are gathered in one block and sorters reach across to the machines, so even big lines are ready in a few seconds. After pasting, remove the belts and paste again in place. Lines over 333 buildings use this automatically, because a belted search would be too slow and not compact. The stations and the intermediate belt block can be dragged to another spot before you copy.
+**Beltless.** All belts are gathered in one block and sorters reach across to the machines, so even big lines are ready in a few seconds. After pasting, remove the belts and paste again in place. The stations and the intermediate belt block can be dragged to another spot before you copy.
 
 ![Beltless: Electromagnetic Turbine 300/min](img/readme/beltless-en.webp)
 
@@ -75,6 +75,7 @@ Layouts are computed in your browser. To learn what needs fixing, the page sends
 
 ## Recent changes
 
+- **5.0.0** The new interface is now the default: dspbp.com opens the new calculator, generator, viewer, seed finder and game notes, and the Old version button at the top right takes you back to the previous look (kept in full under /old/). Ordinary lines now stack belts by default, one on the ground and one half a level up in the same cell, so blueprints are smaller. Very large lines are split into blocks, laid out and joined into one blueprint; if a line cannot fit on one planet the page marks it red and says how much fits. Proliferated lines without a logistics station split the spray belt with four-way splitters. Layout and finishing are faster, and Stop in Keep improving now stops at once. The game notes grew to 384 entries, and all seven other languages are fully translated.
 - **4.6.3** Every blueprint is now test-run right after it is drawn. If it falls short of the rate you asked for, the page tries another layout, then one with a little more margin, and if it is still short it tells you what the line really makes. When the sorters cannot keep up, the generator adds a few factories instead of giving up. Fully proliferated lines look tidier: spray coaters sit side by side next to the logistics station, and proliferator belts turn and climb less. Small lines that connect to a logistics station are slightly more compact.
 - **4.6.2** Christmas version: click the gift button next to Dark mode to switch to a new look with snow, lights and Santa, on every tool except the seed finder, where the same button just says New version. Click it again to go back; your targets, settings and blueprints come along. After New Year the decorations go away and the button says New version everywhere. Many more interface texts are translated into French, German, Japanese, Korean, Spanish and Russian. The drawing shows the item icon at each product exit.
 - **4.6.1** Thermal power plants: columns of three, all facing one way, with as many fuel belts as needed, so 100 MW now fits in one blueprint instead of four. Artificial stars come out as one long row up to 64 cells wide. Arrays on the Consume tab at high latitude stay within 50 rows, and the page says how far north or south each one can be pasted; some fractionator arrays need a few more copies. Some lines where several groups of machines share one material, which used to fail, now work out.
@@ -146,7 +147,7 @@ Licensed under GPL-3.0, see `LICENSE`. One exception: the search engine written 
 
 ![引力矩阵 60/分，网页默认的建筑，搜索力度「美观」：99 台建筑，58×52 格](img/readme/gravity-zh.webp)
 
-**无带生成。** 传送带集中在一块，分拣器隔空接，建筑再多也几秒出图。贴进游戏建好后把传送带拆掉，在原地再贴一次。超过 333 台建筑的线会自动走这种排法（这么大的线搜带子布局太慢，也排不紧凑）。复制之前，物流站和中间产物带那一块都可以拖到别处。
+**无带生成。** 传送带集中在一块，分拣器隔空接，建筑再多也几秒出图。贴进游戏建好后把传送带拆掉，在原地再贴一次。复制之前，物流站和中间产物带那一块都可以拖到别处。
 
 ![无带生成：电磁涡轮 300/分](img/readme/beltless-zh.webp)
 
@@ -194,6 +195,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **5.0.0** 新版界面成了默认：打开网站就是新版的计算器、生成器、预览器、种子查找器和游戏资料，右上角「旧版」能切回原来的样子（旧版整套还在 /old/）。普通产线默认叠带，地面一条、半层高一条走同一格，图更小。特别大的线自动切成几块排好再拼成一张；一个星球放不下时标红，写最多能做多少。不接物流站又喷增产剂时，用四向分流器分路。排图和收尾都提速了，「继续优化」点停下马上停。游戏资料扩到 384 条，七种外语的界面文字都补齐了。
 - **4.6.3** 出图后自动试跑一遍。产量不够就换一张再排，还不够就多留点余量再排，都不够会写清实际能产多少。分拣器送得慢时自动多放几台工厂，不再只说排不出来。全喷增产剂的图更整齐：喷涂机靠着物流站并排放，增产剂带少拐弯、少抬高。接物流站的小图也紧凑一点。
 - **4.6.2** 圣诞新版：点「深色模式」旁边的礼物按钮，换成有雪、彩灯和圣诞老人的新界面，再点一下换回来，目标、设置和蓝图都带过去。种子查找器没有圣诞装饰，按钮写「新版」。过了元旦装饰收起来，按钮都写「新版」。法、德、日、韩、西、俄六种语言补了很多没翻的字。布线图的成品出口也画物品图标。
 - **4.6.1** 火力发电厂一列三台、都朝一个方向，燃料带不够就多拉几条，100 MW 从贴四张变成一张。人造恒星 64 格以内排成一长排。消耗页的阵列选高纬度时不超过 50 行，页面写清能贴到南北纬几度；有些分馏塔阵列要多贴几张。几组工厂共用一种料的产线，有些以前排不出来的现在能排出来。

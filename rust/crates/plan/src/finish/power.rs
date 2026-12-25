@@ -1,6 +1,7 @@
 //! 放供电（src/plan/power.js 的 placePower、placeNodes、fitPlacement、addPower，和它们用的 mark、markDisk、markStationSides、
 //! poleScale、bandCands、portBlocks）。覆盖半径、东西向的比例、占格的位图、往哪几条边加地（powerBands）用搜索那份（crate::power）。
 use super::cells::{k2, k3, HashSet};
+use super::coaters::FAN_REACH;
 use super::lat::{solid_of, station_clash_of};
 use crate::power::{
     bands_of, power_scale, slot_point, Ew, Grid, PowerOpts, PowerScratch, STUB_KEEP,
@@ -140,6 +141,10 @@ fn mark(
     }
     for pl in l.pro_lines.iter().flatten() {
         occ.cells(&pl.cells);
+        // 分出这条带的四向分流器：十字伸进四邻那几格，供电设施不放在那里（game-rules 第 66 条）
+        if let Some([x, y]) = pl.fan {
+            occ.cells(&FAN_REACH.map(|[dx, dy]| [x + dx, y + dy, 0.0]));
+        }
     }
     // 喷涂机、自动集装机都要通电
     t.extend(l.coaters.iter().flatten().map(|c| [c.x, c.y]));

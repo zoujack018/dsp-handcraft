@@ -11,5 +11,8 @@
   "gamedata.boxGap": "function",
   "gamedata.rowFits": "function",
   "gamedata.rowTight": "function",
-  "gamedata.lineZone": "function"
+  "gamedata.lineZone": "function",
+  "gamedata.armSkew": "function",
+  "gamedata.slotDepth": "function",
+  "gamedata.slotSlip": "function"
 }

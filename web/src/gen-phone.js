@@ -93,6 +93,7 @@ export function initGenPhone() {
     const go = $('ph-go');
     go.textContent = busy ? cancel.dataset.short || '取消' : $('go').textContent.trim() || '生成蓝图';
     go.classList.toggle('busy', busy);
+    go.classList.toggle('too-big', $('go').classList.contains('too-big')); // 太大、一个星球放不下的跟着变灰
     // 接口写几项，检查写第一句（生成前空着）
     for (const [list, sub, count] of [['ports', 'ports-sub', true], ['notes', 'notes-sub', false]]) {
       const items = [...$(list).querySelectorAll('li')];
@@ -106,7 +107,7 @@ export function initGenPhone() {
   watch('goals', { childList: true, subtree: true, characterData: true });
   watch('sheet-stats', { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
   watch('cancel', { attributes: true, attributeFilter: ['hidden'] });
-  watch('go', { childList: true, subtree: true, characterData: true });
+  watch('go', { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   watch('ports', { childList: true, subtree: true });
   watch('notes', { childList: true, subtree: true });
   document.addEventListener('input', (e) => e.target.closest?.('#goals') && later());

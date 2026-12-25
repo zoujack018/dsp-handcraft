@@ -12,10 +12,13 @@ catchErrors('gen', version);
 
 const reported = new Set(); // 同一种失败、同一份设置，打开页面期间只报一次（连点「生成蓝图」不刷）
 let lastFailed = null; // 上一次没排成的（失败以后接着生成的带上 prev：改了什么）
-/** 后台这一次实际是哪份引擎排的、退回 JS 几次（worker.js 的 engineRun；继续优化的在 improve 里） */
-const engineOf = (d) => {
+/**
+ * 后台这一次实际是哪份引擎排的、退回 JS 几次（worker.js 的 engineRun；继续优化的在 improve 里）。
+ * broken：「Rust 加速」开着、可 wasm 取不到（页面已经改回 JS）的记一次 broken，不然看着像自己关的（同旧版 engineOf）
+ */
+export const engineOf = (d, broken = false) => {
   const r = d?.engineRun ?? d?.improve?.engineRun;
-  return r ? { engine: r.engine, fallbacks: r.fallbacks } : {};
+  return r ? { engine: r.engine, fallbacks: broken ? { ...r.fallbacks, broken: 1 } : r.fallbacks } : {};
 };
 
 /** 第 seq 次生成没排成。kind：error 没排出来 / infeasible 不可行 / check 独立检查没过 / beltless 无带蓝图没出来 / crash 后台线程崩了 */
@@ -46,7 +49,7 @@ function reportOk(result, { seq, params, ms, machines }) {
 }
 /**
  * 排回来一张（同旧版 reportResult）：没排出来、不可行、独立检查没过的各报一次，排出来了报 ok。flat 是无带蓝图（stats：宽、高、带数）。
- * ctx：{ seq 第几次生成, params 上报带的设置（state.js 的 reportParams）, machines 预告的建筑数 }
+ * ctx：{ seq 第几次生成, params 上报带的设置（state.js 的 reportParams）, machines 预告的建筑数, broken「Rust 加速」开着却加载失败 }
  */
 export function reportResult(d, ctx, { flat = null } = {}) {
   const c = { ...ctx, ms: d?.ms };
@@ -57,12 +60,12 @@ export function reportResult(d, ctx, { flat = null } = {}) {
     return reportFail('infeasible', msgs[0] ?? '不可行', msgs.slice(1), c);
   }
   if (!d.check?.ok) return reportFail('check', d.check?.errors?.[0] ?? '检查没过', d.check?.errors?.slice(1), c);
-  reportOk({ ...planResult(d), ...engineOf(d) }, c);
+  reportOk({ ...planResult(d), ...engineOf(d, ctx?.broken) }, c);
 }
 /** 继续优化回来了（换没换都报，同旧版 onImproved） */
-export function reportImproved(d, { seq, params, machines }) {
+export function reportImproved(d, { seq, params, machines, broken = false }) {
   try {
-    events.send('ok', { seq, detail: 'improve', targets: params?.targets ?? null, machines: machines ?? null, ms: Math.round(d.improve?.ms ?? 0), params, result: { ...improveResult(d), ...engineOf(d) } });
+    events.send('ok', { seq, detail: 'improve', targets: params?.targets ?? null, machines: machines ?? null, ms: Math.round(d.improve?.ms ?? 0), params, result: { ...improveResult(d), ...engineOf(d, broken) } });
   } catch {
     /* 报不出去不影响页面 */
   }
