@@ -119,6 +119,10 @@ html:not(:lang(zh)) .nx-cru { margin-left: .25em; } /* 外语数和单位之间�
 .nx-sheet .d-text { fill: var(--d-text); font-family: var(--font-num); }
 .nx-sheet .d-text.f { fill: var(--d-fine); }
 .nx-sheet .d-box { fill: var(--d-body); stroke: var(--d-line); stroke-width: .07; }
+/* 大图（big.js）：缩得很小时工厂上的字看不清，不画；并成一笔以后点哪台、哪条带靠一层不上色的 */
+.bs-tiny .bs-labels { display: none; }
+.hit { fill: none; stroke: none; stroke-width: .5; pointer-events: all; }
+path.hit { pointer-events: stroke; }
 /* 带子：底下一道纸色垫着，上面是线；高架的虚线；白天粗、带箭头，夜里细线 */
 .nx-sheet .u { fill: none; stroke: var(--paper); stroke-width: .5; stroke-linejoin: miter; }
 .nx-sheet .l { fill: none; stroke: var(--c); stroke-width: .29; stroke-linejoin: miter; stroke-linecap: square; }

@@ -1,6 +1,7 @@
 // 栏里的块（样式 panel.css）：块标题、一项一行、名字和值一行、两列小块、左上角的目标（或产出）、尺寸线、
 // 橙色「下一步」、顶上一排读数、三选一、蓝图字符串框、放蓝图进来的那一块、检查。
 // 都是纯函数：给数据，出 HTML。点了做什么由页面用 data-act 接（一个块一个监听，不给每行挂）
+import { numEm } from './digit.js';
 import { html } from './html.js';
 import { chev, cross, plus, minus, go, copy, find, check } from './glyphs.js';
 import { icon, labelOf } from './icon.js';
@@ -22,7 +23,7 @@ export const rowList = (items, { pick = () => false, act = 'row' } = {}) => html
 })}</ul>`;
 
 /** 名字和值一行（没有图标）：[名字, 值]，值靠右、灰一点 */
-export const kvList = (items) => html`<ul class="nx-rows">${items.map(([k, v]) => html`<li class="nx-row nx-kv"><span class="bl">${k}</span><span class="nx-kv-v bl">${v}</span></li>`)}</ul>`;
+export const kvList = (items) => html`<ul class="nx-rows">${items.map(([k, v]) => html`<li class="nx-row nx-kv"><span class="bl">${k}</span><span class="nx-kv-v bl"${typeof v === 'string' && v.length > 14 ? html` title="${v}"` : ''}>${v}</span></li>`)}</ul>`;
 
 /** 两列的小块（外部供应）：每块一个 ×，点了去掉这一样 */
 export const chips = (names, { act = 'unchip' } = {}) => {
@@ -34,12 +35,8 @@ export const chips = (names, { act = 'unchip' } = {}) => {
 /** 尺寸线：两头短竖线和箭头，中间是字（单位） */
 export const dim = (label) => html`<div class="nx-dim"><i class="nx-arr l"></i><i class="nx-arr r"></i><span class="nx-dim-t bl">${label}</span></div>`;
 
-/** 大数字多大：两位 128，再长就缩，总宽不超过 188（右边是加减按钮）。DIN 的数字宽 0.48 个字高，逗号、小数点窄一些（同样图 kit.mjs 的 numSize） */
-export const bigSize = (text) => {
-  let w = 0;
-  for (const ch of String(text)) w += /\d/.test(ch) ? 0.48 : ch === ',' || ch === '.' ? 0.24 : 0.5;
-  return +Math.min(128, 188 / Math.max(0.1, w)).toFixed(2);
-};
+/** 大数字多大：两位 128，再长就缩，总宽不超过 172，和右边的加减按钮空开 8（原来 188，四位数时末位压在按钮底下，用户 12/25）。数字多宽见 digit.js */
+export const bigSize = (text) => +Math.min(128, 172 / Math.max(0.1, numEm(text))).toFixed(2);
 /** 加号的顶：和数字的顶齐，数字长了字变小、加号跟着往下，最低到 120（和减号空 8）；dy 是好几样目标时整体往下挪的 */
 export const plusTop = (z, dy = 0) => Math.min(204 - Math.round(z * 0.72), 120) + dy;
 

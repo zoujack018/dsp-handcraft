@@ -34,7 +34,6 @@
 .vw-cam [data-machine], .vw-cam [data-station] { cursor: pointer; }
 .vw-cam [data-machine]:hover, .vw-cam [data-station]:hover { filter: brightness(.97); }
 [data-theme='dark'] .vw-cam [data-machine]:hover, [data-theme='dark'] .vw-cam [data-station]:hover { filter: brightness(1.15); }
-.bs-tiny .bs-labels { display: none; } /* 大图缩得很小时工厂上的字看不清，不画（big.js） */
 .vw-over, .vw-lensbox { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .vw-canvas:not([data-state='pick']) .vw-lensbox { display: none; }
 /* 点了建筑的小卡片：铺满画布的一层，只有里面的东西能点；y 照画布高度算好（贴着底） */

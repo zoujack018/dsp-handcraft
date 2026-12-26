@@ -22,7 +22,7 @@
 import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION, CELL_M } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
-import { beltNotes, SUB, TESLA, BELTS, COATER, COATER_X, PRO_SLOT, PRO_PATH, PRO, SPRAY, SPRAYS, optionsOf, greedy, widestFor, within, fits, singleExtent, records, zoneOpt, zoneNote } from './common.js';
+import { beltNotes, SUB, TESLA, BELTS, COATER, COATER_X, PRO_SLOT, PRO_PATH, PRO, SPRAY, SPRAYS, optionsOf, greedy, widestFor, within, fits, singleExtent, records, zoneOpt, zoneNote, gridBlock } from './common.js';
 import { checkChains, checkCapacity, checkCoaters, powerDistance, BOXES, BELT_R, NODE_GAP, isBelt, isStation, beltZ } from './check.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { TURRETS } from './specs.js';
@@ -290,20 +290,10 @@ export function turretArray(opts = {}) {
   let need;
   let copies = 1;
   if (o.grid) {
-    let cols = Math.floor(Number(o.grid.cols));
-    let rows = Math.floor(Number(o.grid.rows));
-    if (!(cols >= 1 && rows >= 1)) throw new Error('炮阵：列数、排数要是正整数');
-    need = cols * rows;
-    // 固定行列也不能超带速。沿行列的约数切，重复粘贴正好还原玩家填的台数。
-    if (need > cap) {
-      const divisor = (n, limit) => {
-        for (let i = Math.min(n, Math.floor(limit)); i > 1; i--) if (n % i === 0) return i;
-        return 1;
-      };
-      cols = divisor(cols, cap);
-      rows = divisor(rows, cap / cols);
-      copies = need / (cols * rows);
-    }
+    // 固定行列也不能超带速：切成同样的几份，重复粘贴正好还原玩家填的台数
+    const block = gridBlock(o.grid, cap, () => true);
+    const { cols, rows } = block;
+    ({ need, copies } = block);
     let tooBig = null;
     for (const k of laneSteps(G, o)) {
       const L = layout(cols * rows, rows, cols, k, G, o, laser);

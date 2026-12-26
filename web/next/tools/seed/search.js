@@ -1,7 +1,8 @@
 // 往后找种子、算概率：照旧版 web/src/seed-app.js 原样搬来（那个文件冻结，新版不引它）。
 // 往后一段一段（200 个）交给几个后台线程（web/src/seed-worker.js，新旧两版同一份），找到 10 个、看完一圈、找满 5 分钟或点「停下」为止；
-// 条件没变、种子还在上次找过的那段里，就接着上次停的地方往后找，结果接在后面。概率是对一串固定的种子直接数（seed-probability.js），
-// 头一回碰到找种子那块才开始算，够 1000 个才写，找种子的时候让给找种子
+// 条件没变、种子还在上次找过的那段里，就接着上次停的地方往后找，结果接在后面。
+// 概率只粗略估一下（用户 12/25「选完一条需求之后会算卡很久……概率模糊一点就行」）：对一串固定的种子直接数（seed-probability.js），
+// 碰到 40 个符合的、或者算满 2 秒就停，最多用两个线程；原来一点就占 6 个线程算 20 秒、左栏一秒重画几百次。找种子的时候让给找种子
 import { scanRange } from '../../../src/seed-scan.js';
 import { probabilityKey, sampleMatches, probabilityStats, chanceWithin, addProbabilityBatch } from '../../../src/seed-probability.js';
 import { wishNow, wishActive, resultLine } from './conds.js';
@@ -11,12 +12,21 @@ export const CAP = 10; // 点一次最多找这么多个就先停（用户 12/10
 const TIME_CAP = 5 * 60 * 1000; // 点一次最多找 5 分钟
 const SPAN = 100000000;
 const PROB_N = 1000000;
-const PROB_MIN = 1000;
+const PROB_MIN = 300; // 看过这么多个才写
+const PROB_ENOUGH = 40; // 碰到这么多个符合的就够了（差两成左右）
 const PROB_BATCH = 100;
-const PROB_TIME = 20000;
+const PROB_TIME = 2000;
+const TELL = 250; // 找的时候、算概率的时候，页面最多这么多毫秒换一次字
 const THREADS = Math.max(1, Math.min(6, Math.floor((globalThis.navigator?.hardwareConcurrency || 4) / 2))); // 大约是性能核的个数
+const PROB_THREADS = Math.min(2, THREADS);
 
-/** 概率写成「概率约 24‱」；一个没碰到写「概率不到 4‱」；悬停看抽样多少、区间（同旧版 renderProb） */
+/** 粗略的数：1、1.5、2、3……9 再乘 10 的几次方 */
+const rough = (v) => {
+  const mag = 10 ** Math.floor(Math.log10(v)), m = v / mag;
+  return Number(((m < 1.25 ? 1 : m < 1.75 ? 1.5 : Math.round(m)) * mag).toPrecision(2));
+};
+
+/** 概率写成「概率约 20‱」；一个没碰到写「概率不到 4‱」；悬停看抽样多少、区间（同旧版 renderProb） */
 export function probText(stats) {
   if (!stats) return { text: '', tip: '随便一个种子满足这些条件的概率' };
   const permyriad = (p) => Number((10000 * p).toPrecision(2));
@@ -25,7 +35,7 @@ export function probText(stats) {
     const up = 10000 * stats.upper;
     const mag = 10 ** Math.floor(Math.log10(up));
     text = `概率不到 ${Number((Math.ceil(up / mag - 1e-9) * mag).toPrecision(1))}‱`;
-  } else text = `概率约 ${Number((10000 * stats.estimate).toPrecision(stats.hits < 10 ? 1 : 2))}‱`;
+  } else text = `概率约 ${rough(10000 * stats.estimate)}‱`;
   return { text, tip: `抽样 ${stats.tested} 个，符合 ${stats.hits} 个；约 95% 采样区间 ${permyriad(stats.lower)}–${permyriad(stats.upper)}‱` };
 }
 
@@ -39,11 +49,15 @@ export function createSearch({ ctx, worker, onChange }) {
   const probs = new Map();
   let probOn = false;
   let runs = 0;
+  let telling = 0;
+  /** 数字在变：隔一会儿告诉页面一次（结果、开始、收尾照样马上 onChange） */
+  const tell = () => { telling ||= setTimeout(() => { telling = 0; onChange(); }, TELL); };
 
-  function fillPool() {
-    if (pool.length || !worker || workersUnavailable || typeof Worker !== 'function') return pool;
+  /** 后台线程开到 n 个（算概率两个就够，找种子才全开） */
+  function fillPool(n = THREADS) {
+    if (!worker || workersUnavailable || typeof Worker !== 'function') return pool;
     try {
-      for (let t = 0; t < THREADS; t++) {
+      while (pool.length < n) {
         const wk = new Worker(worker);
         wk.onmessage = (e) => (e.data.kind === 'prob' ? probGot(wk, e.data) : wk.onScan?.(e));
         wk.onerror = (e) => {
@@ -101,6 +115,7 @@ export function createSearch({ ctx, worker, onChange }) {
     const got = (i, found) => {
       if (search.run !== run) return false;
       run.got.set(i, found);
+      const had = run.found;
       while (run.got.has(run.flushed) && run.found < CAP) {
         for (const r of run.got.get(run.flushed)) {
           if (run.found >= CAP) break;
@@ -112,7 +127,8 @@ export function createSearch({ ctx, worker, onChange }) {
         run.flushed++;
       }
       if (run.found >= CAP || run.flushed >= total || (run.flushed >= run.next && timeUp())) finish(run);
-      else onChange();
+      else if (run.found > had) onChange();
+      else tell();
       return search.run === run;
     };
     const workers = fillPool();
@@ -148,7 +164,7 @@ export function createSearch({ ctx, worker, onChange }) {
     search.done = true;
     search.end = run.found >= CAP ? (run.last + 1) % 100000000 : (run.from + run.flushed * CHUNK) % 100000000;
     onChange();
-    probFeed();
+    if (probOn) startProb(); // 找种子时概率停着，两秒早过了：重新给两秒，不然数一直空着
   }
   const stop = () => search.run && finish(search.run);
   /** 条件或恒星数换了，旧列表和续找位置一起作废。迟到的回信也过不了 got 的检查。 */
@@ -180,7 +196,7 @@ export function createSearch({ ctx, worker, onChange }) {
     return probs.get(key);
   }
   function probTake(p, count = PROB_BATCH) {
-    if (performance.now() > p.until) return null;
+    if (performance.now() > p.until || (p.hits >= PROB_ENOUGH && p.tested >= PROB_MIN)) return null;
     if (p.retry.length) {
       const job = p.retry.shift();
       if (job.count > count) {
@@ -198,9 +214,9 @@ export function createSearch({ ctx, worker, onChange }) {
   function probFeed() {
     if (!probOn || search.run || !wishActive(ctx().wish)) return;
     const p = probOf();
-    const workers = fillPool();
+    const workers = fillPool(PROB_THREADS);
     if (workers.length) {
-      for (const wk of workers) {
+      for (const wk of workers.slice(0, PROB_THREADS)) {
         if (wk.probBusy) continue;
         const job = probTake(p);
         if (!job) break;
@@ -219,7 +235,7 @@ export function createSearch({ ctx, worker, onChange }) {
       const hits = sampleMatches(job.from, job.count, job);
       addProbabilityBatch(p, { ...job, hits, ms: performance.now() - t0 });
       probFeed.busy = false;
-      onChange();
+      tell();
       probFeed();
     }, 0);
   }
@@ -227,10 +243,10 @@ export function createSearch({ ctx, worker, onChange }) {
     wk.probBusy = false;
     wk.probJob = null;
     const p = probs.get(data.key);
-    if (p && addProbabilityBatch(p, data)) onChange();
+    if (p && addProbabilityBatch(p, data)) tell();
     probFeed();
   }
-  /** 开始（接着）算现在这组条件的概率：每次碰一下给 20 秒 */
+  /** 开始（接着）算现在这组条件的概率：每次碰一下给 2 秒 */
   function startProb() {
     probOn = true;
     if (!wishActive(ctx().wish)) return;
@@ -245,7 +261,7 @@ export function createSearch({ ctx, worker, onChange }) {
     const stats = p && p.tested >= PROB_MIN ? probabilityStats(p.hits, p.tested) : null;
     let warn = '';
     if (stats && p.cpuMs > 0) {
-      const speed = (p.tested / (p.cpuMs / 1000)) * (pool.length || 1);
+      const speed = (p.tested / (p.cpuMs / 1000)) * (pool.length ? THREADS : 1);
       if (chanceWithin(stats.upper, speed * (TIME_CAP / 1000)) < 0.5) warn = '很难找：点一次「往后找」多半找不到，放宽一两样试试';
     }
     return { ...probText(stats), warn };

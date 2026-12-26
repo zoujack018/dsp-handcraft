@@ -31,7 +31,7 @@ import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION, CELL_M, latZone } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
 import { SORTER_SPEED } from '../rules/sorter.js';
-import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote } from './common.js';
+import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote, gridBlock, widestFor, COATER_X } from './common.js';
 import { checkChains, checkCapacity, checkCoaters, powerDistance, BOXES, boxesOf, beltZ, BELT_R, NODE_GAP, isBelt, isStation, SORTER_HW, SORTER_TRIM } from './check.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { LANKY_FREE_LONG, isLanky } from '../metrics/shape.js';
@@ -214,7 +214,40 @@ function nodeAt(o, lanes) {
 
 /** 送燃料的每条带：从哪个口出、经过哪些格 */
 const lanesOf = (g) => g.lanes ?? [{ slot: PORT.slot, path: beltPath(g) }];
-const nodeOf = (g, o) => (g.lanes ? g.node : NODE_AT[o.power]);
+const nodeOf = (g, o) => (g.moved ? g.node : g.lanes ? g.node : NODE_AT[o.power]);
+
+/**
+ * 给物流站、喷涂机供电的那座塔（配电站）放在 (x, y) 行不行：碰不碰带子、增产剂带、发电厂、分拣器，离发电厂够不够 3.5 m，
+ * 照这张图能贴到的最宽的格连不连得上发电厂、供不供得到物流站和喷涂机
+ */
+function nodeFits(g, o, { x, y }) {
+  const ew = o.zone.ew;
+  const sub = o.power === 'substation';
+  const [hx, hy] = sub ? [1.069, 1.194] : [0.239, 0.239];
+  const hits = (px, py, r) => Math.abs(px - x) * ew < hx + r && Math.abs(py - y) < hy + r;
+  if (lanesOf(g).some((l) => l.path.some(([a, b]) => hits(a, b, BELT_R)))) return false;
+  if (o.spray && PRO_PATH.some(([a, b]) => hits(a, b, BELT_R))) return false;
+  if (o.station && Math.abs(x) * ew < (sub ? 5.93 : 3.44) && Math.abs(y) < (sub ? 5.93 : 3.44)) return false; // 站身（配电站顶盘 5.49 格见方）
+  for (const u of g.units) {
+    const [a, b, c, d] = bodyRect(o.gen, u, ew);
+    if (x + hx / ew > a && x - hx / ew < b && y + hy > c && y - hy < d) return false;
+    if (Math.hypot((x - u.x) * ew, y - u.y) < NODE_GAP) return false;
+    if (u.feeds.some((f) => Math.abs(f.pick[0] - x) * ew < hx + SORTER_HW && y + hy > Math.min(f.pick[1], f.drop[1]) && y - hy < Math.max(f.pick[1], f.drop[1]))) return false;
+  }
+  const { cover, link } = powerReach(sub ? 'substation' : 'tesla');
+  const wide = widestFor(o.zone.key, g.units); // 图更高就贴不到更宽的格，拿发电厂那几行算，只会偏严
+  const far = (px, py) => Math.hypot((px - x) * wide, py - y);
+  return (!o.station || far(0, 0) <= cover) && (!o.spray || far(COATER_X, 0) <= cover) && g.units.some((u) => far(u.x, u.y) <= link);
+}
+/** 原来的位置放不下、连不上时（填了几排 × 几列，带子和发电厂的样子多），在站周围找离原位最近的一处；还是没有就照原来的 */
+function settleNode(g, o) {
+  const at = nodeOf(g, o);
+  if (!at || nodeFits(g, o, at)) return g;
+  const spots = [];
+  for (let x = -9; x <= 12; x++) for (let y = -9; y <= 9; y++) spots.push({ x, y, d: Math.hypot(x - at.x, y - at.y) });
+  const spot = spots.sort((a, b) => a.d - b.d).find((p) => nodeFits(g, o, p));
+  return spot ? { ...g, moved: true, node: { x: spot.x, y: spot.y } } : g;
+}
 
 /** 带子按流向的每一格：第 0 条带往东，到头往北拐上下一条，往西……（站口那节在最前）；最后一条带截到最远那台的取料处再往外 end 格 */
 function beltPath(g) {
@@ -261,6 +294,9 @@ function extent(g, o) {
 const free = (e, o) => o.maxAspect == null && Math.max(e.width, e.height) <= LANKY_FREE_LONG;
 const boxOf = (e) => Math.max(e.width / 16, e.height / 9);
 
+/** 火电上下两层的发电厂隔着上一层错开的那几条带，一层最多几条：再多就连不成一张电网 */
+const stackOf = (o, L) => Math.floor(GENS[o.gen].link / CELL_M) - (columnRow(L) - CHAIN.step * (L - 1)) + 1;
+
 /**
  * 火电一张放 n 台（一列 L 台）：perBelt 一条带喂得了几列。一条带够就只用一条、蛇形走几条；不够照 steps() 错开，
  * 带子用最少的条数，那样太细长或超出上限时才多用几条、多分几层。返回 { g, rows, m, L, mode }，放不下返回 null
@@ -272,8 +308,7 @@ function columnsFor(n, L, perBelt, o) {
   const need = Math.ceil(M / perBelt);
   const ports = o.station ? MAX_LANES : o.maxHeight; // 一条带至少占一行
   if (!one && need > ports) return null;
-  // 上下两层的发电厂隔着上一层错开的那几条带，再多就连不成一张电网
-  const stack = Math.floor(GENS[o.gen].link / CELL_M) - (columnRow(L) - CHAIN.step * (L - 1)) + 1;
+  const stack = stackOf(o, L);
   const count = (w) => Math.floor(M / w) * Math.ceil(w / perBelt) + Math.ceil((M % w) / perBelt); // 每层 w 列要几条带
   const shape = (most) => {
     let best = null;
@@ -338,9 +373,37 @@ function sizeFor(n, o, maxL) {
   return found.reduce((a, b) => (!a || b.box < a.box - 1e-9 ? b : a), null);
 }
 
+/** n 的约数里不超过 most 的，大的在前 */
+const divisors = (n, most) => Array.from({ length: Math.min(n, most) }, (_, i) => Math.min(n, most) - i).filter((d) => n % d === 0);
+/**
+ * 填了几排 × 几列。火电：一列接 2～3 台分成几层（排数只能整除成更长的一条就接成一条），都在带子一边，一条带不够就多拉几条；
+ * 聚变：双数排在带子两边各挂一半，单数排只挂一边，链尽量长；人造恒星：双数排带北带南各一排，单数排只排带北。
+ * 返回 { g, rows, m, L, mode }，放不下返回 null
+ */
+function gridSize({ cols, rows }, o, cap, maxL) {
+  const one = (L, lanes, mode) => ({ g: layout(cols * rows, L, lanes, cols, o, mode), rows: lanes, m: cols, L, mode });
+  const chain = GENS[o.gen].geo === 'chain';
+  if (!o.column) {
+    if (rows % 2) return chain ? one(divisors(rows, maxL)[0], rows / divisors(rows, maxL)[0], 'down') : one(1, rows, 'up');
+    const L = chain ? divisors(rows / 2, maxL)[0] : 1;
+    return one(L, rows / 2 / L, 'both');
+  }
+  const short = divisors(rows, Math.min(COLUMN, maxL)), long = divisors(rows, maxL).filter((L) => L > COLUMN).reverse();
+  for (const L of [...short.filter((d) => d > 1), ...long, 1]) {
+    const layers = rows / L, perBelt = Math.floor(cap / L);
+    if (!perBelt) continue;
+    if (layers * cols <= perBelt) return one(L, layers, 'down');
+    if (o.spray || layers * Math.ceil(cols / perBelt) > (o.station ? MAX_LANES : Infinity) || (layers > 1 && Math.ceil(cols / perBelt) > stackOf(o, L))) continue;
+    const g = steps(layers * cols, L, cols, perBelt, o);
+    if (g) return { g, rows: g.rows, m: cols, L, mode: g.mode };
+  }
+  return null;
+}
+
 /**
  * 燃料发电阵列。mw 要多少 MW（满负荷）；选项见 DEFAULTS（gen 建筑 2204 / 2211 / 2210、fuel 燃料物品 ID（不给用那种建筑的第一种）、
  * spray 燃料喷的增产剂 0~3、belt、sorter、station、pile、power 'tesla' | 'substation' | ''、warper、zone 建设纬度、maxWidth / maxHeight / maxAspect）。
+ * 给了 grid = { cols, rows } 就不看 mw：正好 rows 排、每排 cols 台。
  * 一张图（一条带）放不下就分几份粘贴：返回其中一份。
  */
 export function fuelArray(mw, opts = {}) {
@@ -357,13 +420,12 @@ export function fuelArray(mw, opts = {}) {
   const unit = perUnit(G.id, o.fuel, o.spray);
   // 火电一列 3 台；命令行的极地纬度带只有 15 行、放不下 3 台一列时少放（网页的两档不封顶）
   o.column = G.id === 2204 ? [COLUMN, 2, 1].find((L) => L === 1 || extent(layout(L, L, 1, 1, o, 'down'), o).height <= o.maxHeight) : 0;
-  if (o.column && !o.station && !Number.isFinite(o.maxHeight)) {
+  if (o.column && !o.station && !opts.grid && !Number.isFinite(o.maxHeight)) {
     // 赤道那档不封高、不接站又不限带子条数：封在那条带放得下的行数、16:9 的框里，再多就多贴几张
     o.maxHeight = latZone('equator').rows;
     o.maxWidth = Math.min(o.maxWidth, Math.floor((o.maxHeight * 16) / 9));
   }
   const lot = o.column || 1; // 台数凑成几的倍数
-  const need = Math.ceil(Math.max(1, Math.ceil(mw / unit.mw - 1e-9)) / lot) * lot;
   const belt = BELTS[o.belt];
   const beltMin = belt.perMin * o.pile;
   const cap = Math.max(1, Math.floor(beltMin / unit.fuelPerMin + 1e-9));
@@ -374,17 +436,21 @@ export function fuelArray(mw, opts = {}) {
   // 一张最多几台：火电可以多拉几条带，站口、喷涂机限着条数
   const most = !o.column ? cap : perBelt * lot * (o.spray ? 1 : o.station ? MAX_LANES : o.maxHeight);
   const sizeOf = (k) => (o.column ? columnsFor(k, o.column, perBelt, o) : sizeFor(k, o, maxL));
+  const sorterMax = Math.max(1, Math.floor((2 * sorterMin) / unit.fuelPerMin + 1e-9));
+  const fixed = opts.grid ? gridBlock(opts.grid, !o.column ? cap : cap * (o.spray ? 1 : o.station ? MAX_LANES : latZone('equator').rows), (b) => gridSize(b, o, cap, sorterMax)) : null;
+  if (opts.grid && !fixed) throw new Error(`${G.name}：这几排几列排不出来。`);
+  const need = fixed ? fixed.need : Math.ceil(Math.max(1, Math.ceil(mw / unit.mw - 1e-9)) / lot) * lot;
   const share = (k) => Math.ceil(need / lot / k) * lot;
-  let copies = Math.max(1, Math.ceil(need / most));
-  let n = share(copies);
-  let size = sizeOf(n);
+  let copies = fixed ? fixed.copies : Math.max(1, Math.ceil(need / most));
+  let n = fixed ? need / copies : share(copies);
+  let size = fixed ? fixed.got : sizeOf(n);
   while (!size && n > lot) {
     copies++;
     n = share(copies);
     size = sizeOf(n);
   }
   if (!size) throw new Error(`${G.name}阵列在「建设纬度」${o.zone.name}放不下：一台连着带子、物流站就超出那里的纬度带（${o.zone.rows} 行）。`);
-  const g = size.g ?? layout(n, size.L, size.rows, size.m, o, size.mode);
+  const g = settleNode(size.g ?? layout(n, size.L, size.rows, size.m, o, size.mode), o);
 
   // ---------- 记录 ----------
   const { B, add, base, station, spray, chain: chainFrom } = records(o);
@@ -461,7 +527,7 @@ export function fuelArray(mw, opts = {}) {
       : `${stName}需求${F.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}）。`,
     `${G.name}自己就是电线杆，彼此连成一张网、也给分拣器供电；${o.power ? `${g.lanes ? '站边' : '站北'}那座${o.power === 'substation' ? '卫星配电站' : '电力感应塔'}给物流站${o.spray ? '和喷涂机' : ''}供电，` : '没放供电设施，物流站要自己接电；'}挨着你的电网贴上，发的电就并进去。`,
   ].filter(Boolean);
-  if (st && size.mode === 'up') notes.splice(1, 0, `「建设纬度」${o.zone.name}的纬度带只有 ${o.zone.rows} 行，放不下带南那一排：每条带只在北边排一排。`);
+  if (st && size.mode === 'up' && !fixed) notes.splice(1, 0, `「建设纬度」${o.zone.name}的纬度带只有 ${o.zone.rows} 行，放不下带南那一排：每条带只在北边排一排。`);
   if (st && lanes.length > 1) notes.splice(1, 0, `一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，够 ${perBelt} 列。这张用 ${lanes.length} 条带，每换一条往右上错一格。`);
   if (!st && lanes.length > 1) notes.push(`${lanes.length} 条带都要接${F.name}。`);
   if (o.station && copies > 1) notes.unshift(o.column ? `要 ${need} 台，分 ${copies} 份粘贴，每份 ${n} 台。` : `要 ${need} 台；一条${belt.name}、物流站出货叠 ${o.pile} 层每分钟运 ${beltMin} 个，一张图最多 ${cap} 台，分 ${copies} 份粘贴，每份 ${n} 台。`);

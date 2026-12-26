@@ -124,8 +124,9 @@ function place(bp, end, goal, ip, zones, { prev, taps }) {
  * 只有所有路都能测才联动，否则不能用部分绿灯代表整图。普通线仍只量一条总带。
  * shares：跨线图两块各做各的（plan/crossline.js 的 splitHalves）时每一区做整图产量的几成（按区号），每区一个出货口，
  * 照那一区的份额设；哪一区的出货口不是正好一个就都不放
+ * mouths：两座站的一塔一物每个进站口各出多少（onetower.js 的 combFlow，一份的；几份叠一张时照着重复），各口的门槛照它分
  */
-export function addMonitorsTo(bp, target, ip, zones, towerUnits = 0, shares = null) {
+export function addMonitorsTo(bp, target, ip, zones, towerUnits = 0, shares = null, mouths = null) {
   const B = bp.buildings;
   if (!(target?.rate > 0) || B.some((b) => b.itemId === 2030)) return [];
   const ends = outputEnds(B, target.id);
@@ -135,8 +136,10 @@ export function addMonitorsTo(bp, target, ip, zones, towerUnits = 0, shares = nu
   if (counts && (counts.includes(0) || counts.reduce((a, b) => a + b, 0) !== towerUnits)) return [];
   const track = monitorTrack(B);
   const start = B.length;
+  const per = counts && mouths?.length && ends.length % mouths.length === 0 ? mouths : null;
+  const whole = per ? (per.reduce((a, b) => a + b, 0) * ends.length) / per.length : 0;
   for (const [i, end] of ends.entries()) {
-    const rate = shares ? target.rate * shares[end.areaIndex ?? 0] : counts ? target.rate * counts[i] / towerUnits : target.rate;
+    const rate = shares ? target.rate * shares[end.areaIndex ?? 0] : per ? (target.rate * per[i % per.length]) / whole : counts ? target.rate * counts[i] / towerUnits : target.rate;
     const goal = { ...target, rate };
     if (rate > 7200 + 1e-8 || !place(bp, end, goal, ip, zones, track)) {
       B.length = start;

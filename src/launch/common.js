@@ -158,6 +158,24 @@ export function singleExtent(e, o, n) {
 /** 一排排机器至少占这么高时，能贴到的最宽的格（赤道的几倍）：图越高能贴的纬度带越少，供电不用照贴不到的地方排 */
 export const widestFor = (zone, pts) => (zone ? widestEW(zone, Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y)) + 1) : 1);
 
+/**
+ * 填了几排 × 几列：build(块) 照 { cols, rows } 排，排不出返回假值。一条带供不上（超过 cap 台）时切成同样的几份，
+ * 份数最少的先试（一样多的留着列数），几份拼起来正好是填的那么多。返回 { got, cols, rows, copies, need }，一份都排不出返回 null
+ */
+export function gridBlock(grid, cap, build) {
+  const cols = Math.floor(Number(grid.cols)), rows = Math.floor(Number(grid.rows));
+  if (!(cols >= 1 && rows >= 1)) throw new Error('几排 × 几列都要是 1 以上的整数。');
+  const blocks = cols * rows <= cap ? [{ cols, rows }] : [];
+  const most = Math.min(cap, cols * rows - 1, 1e5);
+  for (let x = Math.min(cols, most); x >= 1; x--) if (cols % x === 0) for (let y = Math.min(rows, Math.floor(most / x)); y >= 1; y--) if (rows % y === 0) blocks.push({ cols: x, rows: y });
+  blocks.sort((a, b) => b.cols * b.rows - a.cols * a.rows || b.cols - a.cols);
+  for (const b of blocks) {
+    const got = build(b);
+    if (got) return { got, ...b, copies: (cols * rows) / (b.cols * b.rows), need: cols * rows };
+  }
+  return null;
+}
+
 /** 宽、长、长宽比上限 */
 export const fits = (e, o) =>
   (o.maxWidth == null || e.width <= o.maxWidth) && (o.maxHeight == null || e.height <= o.maxHeight) && (o.maxAspect == null || Math.max(e.width, e.height) / Math.min(e.width, e.height) <= o.maxAspect + 1e-9);

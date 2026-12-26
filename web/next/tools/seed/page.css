@@ -18,9 +18,10 @@ body.sd-page .nx-shell { flex: none; height: calc(100vh - var(--top-h, 48px)); }
 .sd-k { position: absolute; left: var(--pad); bottom: 128px; font-size: var(--fs-label); color: var(--ink2); }
 .sd-tr { position: absolute; right: var(--pad); bottom: 128px; display: flex; align-items: flex-end; font-size: var(--fs-body); color: var(--ink2); }
 .sd-tr:hover { color: var(--ink); }
-/* 种子号 56 号（八位数正好占满栏里那 216 像素），能直接改：下面一道点线，指上去是输入光标（评审 12/17） */
-.sd-num { position: absolute; left: 22px; bottom: 65px; font-size: 56px; color: var(--big); outline: none; cursor: text; caret-color: var(--ink2); }
-.sd-num::after { content: ''; position: absolute; left: 2px; right: 0; bottom: -8px; border-bottom: 1px dotted var(--ink3); pointer-events: none; }
+/* 种子号居中，最大 56 号、八位数的宽不过下面那条尺寸线（用户 12/25「数字居中不能超过」）：Windows 的数字字体比 Mac 宽，
+   一个数字多宽由 main.js 量好写在 --dg（没量到时按宽的那种）。能直接改：下面一道点线，指上去是输入光标（评审 12/17） */
+.sd-num { position: absolute; left: var(--pad); right: var(--pad); bottom: 65px; text-align: center; white-space: nowrap; overflow-x: clip; font-size: min(56px, calc((var(--side-w) - 2 * var(--pad)) / 8 / var(--dg, 0.53))); color: var(--big); outline: none; cursor: text; caret-color: var(--ink2); }
+.sd-num::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; border-bottom: 1px dotted var(--ink3); pointer-events: none; }
 .sd-num:hover::after, .sd-num:focus::after { border-bottom-style: solid; border-color: var(--ink2); }
 /* 尺寸线：两头短竖线和箭头，线在字两边断开（字后面不垫底色，特效开着时也对） */
 .sd-dimx { position: absolute; left: var(--pad); right: var(--pad); height: 16px; display: flex; align-items: flex-end; padding-bottom: 3.56px; color: var(--ink2); font-size: var(--fs-label); }

@@ -1,5 +1,6 @@
 /* 物品、建筑图标（icon.js）：全站一张图集，64 像素一格、一行 16 格，五个工具共用、只下一次。
    图集是计算器原有的那张（web/calc/make-icons.py 生成），打包时抄成带哈希的文件。夜里不加滤镜，照原图的颜色（用户 12/19：夜里图标发灰） */
+:root { --atlas-more: url('./icons-more.webp'); } /* 图集里没有的几样（icon.js 的 MORE），一行 6 格 */
 :root { --atlas: image-set(url('../../calc/calc-icons.avif') type('image/avif'), url('../../calc/calc-icons.webp') type('image/webp')); }
 .nx-ic {
   --s: var(--icon);
@@ -8,6 +9,7 @@
   background-size: calc(var(--s) * 16) auto;
   background-position: calc(var(--c) * var(--s) * -1) calc(var(--r) * var(--s) * -1);
 }
+.nx-ic.more { background-image: var(--atlas-more); background-size: calc(var(--s) * 6) auto; }
 .nx-ic.miss { background: none; }
 /* 「不喷增产剂」：增产剂的图标整个变灰（用户 12/25） */
 .nx-ic.off { filter: grayscale(1); opacity: .55; }

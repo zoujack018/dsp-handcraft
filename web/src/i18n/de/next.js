@@ -12,13 +12,6 @@ export default {
   '看清': 'Vergrößern',
   '滑动看图，点物品改外供': 'Wischen zum Verschieben. Antippen: Zufuhr ändern.',
   '点物品改外供': 'Antippen: Zufuhr ändern',
-  '中心第 {0} 列，第 {1} 行': 'Mitte: Spalte {0}, Zeile {1}',
-  '每种上限 {0}': 'Limit je Sorte: {0}',
-  '站口': 'Anschluss',
-  '{0} 号口': 'Anschluss {0}',
-  '库存': 'Lager',
-  '物流站 {0} 的接口': 'Anschlüsse der Station {0}',
-  '物流站 {0} 的库存': 'Lager der Station {0}',
   '物流站送来': 'Von der Station geliefert',
   '还在排': 'Plant noch',
   '还在优化': 'Optimiert noch',
@@ -167,6 +160,7 @@ export default {
   '炮阵，左栏选弹药': 'Geschütz-Array; Munition links wählen',
   '炮阵，只吃电': 'Geschütz-Array, braucht nur Strom',
   '图外面': 'Außerhalb des Plans',
+  '并进另一条带': 'Mündet in ein anderes Band',
 
   // dialogs.js
   '带子连好，贴一次就能用': 'Bänder verbunden: einmal einfügen, fertig',
@@ -223,6 +217,8 @@ export default {
   '{0} 样': '{0} Waren',
   '一塔一物满载：{0} 座物流站，每座塞满，{1} 台{2}，点「生成蓝图」出图': 'Station, ein Produkt, voll: {0} Stationen, jede voll, {1} × {2}. Klicke „Bauplan erstellen“',
   '一塔一物：一座物流站、{0} 台{1}，点「生成蓝图」出图': 'Eine Station, ein Produkt: eine Station, {0} × {1}. Klicke „Bauplan erstellen“',
+  '一塔一物：左右两座物流站、{0} 台{1}，点「生成蓝图」出图': 'Eine Station, ein Produkt: zwei Stationen, links und rechts, {0} × {1}. Klicke „Bauplan erstellen“',
+  '一塔一物：{0} 座物流站、{1} 台{2}，点「生成蓝图」出图': 'Eine Station, ein Produkt: {0} Stationen, {1} × {2}. Klicke „Bauplan erstellen“',
   '分馏塔阵列：{0} 座分馏塔，点「生成蓝图」出图': 'Fraktionierer-Array: {0} Fraktionierer. Klicke „Bauplan erstellen“',
   '{0}阵列：{1} {2}，点「生成蓝图」出图': '{0}-Array: {1} {2}. Klicke „Bauplan erstellen“',
   '算不出这条线': 'Diese Linie lässt sich nicht berechnen',
@@ -296,9 +292,14 @@ export default {
   '一路运多少': 'Unterwegs befördert',
   '图上只亮这一条，再点一下放开': 'Nur diese Linie ist hervorgehoben; erneut klicken zum Lösen',
   '座物流站': 'Stationen',
+  '对物流站': 'Stationspaare',
+  '对': 'Paare',
   '条带子': 'Bänder',
+  '= {0}/分': '= {0}/min',
   '去掉这样': 'Entfernen',
-  '填了就照这个排，目标框跟着变成这么多台': 'Ausfüllen: Der Plan folgt, das Ziel wird auf so viele Gebäude gesetzt',
+  '填了就照这个排，目标跟着变': 'Ausfüllen: Der Plan folgt genau, das Ziel passt sich an',
+  '几排 × 几列': 'Reihen × Spalten', '= 发射 {0} 枚/分': '= Start {0} Raketen/min', '= 弹射 {0} 帆/分': '= Start {0} Segel/min',
+  '弹射': 'Start', '发射': 'Start', '收光子': 'Photonen', '放电': 'Entladung', '一个星球放不下这么多，少填几排几列。': 'So viele passen nicht auf einen Planeten. Weniger Reihen oder Spalten.',
   '准备翘曲器': 'Eigene Raum-Warper',
   '每站': 'Je 1 Slot',
   '共享': 'Geteilt',
@@ -313,6 +314,9 @@ export default {
   '份': 'Kopien',
   '个': 'Stk.',
   '要几带': 'Bänder nötig',
+  '要几带 {0}{1}': 'Bänder nötig {0}{1}', // 底栏那格：数、单位各在一个小标签里，整格一起翻
+  '要几座 {0}{1}': 'Stationen nötig {0}{1}',
+  '物流站共 {0}{1}': 'Stationen {0}{1}',
   '已用': 'Vergangen',
   '预计': 'Geschätzt',
   '现在最好': 'Aktuell beste',
@@ -636,8 +640,9 @@ export default {
   '重组': 'Rekombination',
   '量子': 'Quanten',
   '用时': 'Dauer',
-  '待机时物流站电已存满，不算充电。': 'Im Leerlauf sind die Stationen voll, kein Laden eingerechnet.',
-  '物流站充电照站的「最大充能功率」算，点物流站能改。': 'Laden zählt mit der „Max. Ladeleistung“ der Station. Station anklicken zum Ändern.',
+  '{0} 座': '×{0}', // 右栏「物流站充电」那行
+  '物流站充电不算进额定功耗。点物流站能改充能功率。': 'Das Laden der Stationen zählt nicht zur Nennleistung. Station anklicken, um die Ladeleistung zu ändern.',
+  '要注意': 'Bitte beachten',
   '待机功耗': 'Leerlaufleistung',
   '额定功耗': 'Nennleistung',
   '换成算{0}': 'Auf {0} umstellen',
@@ -647,6 +652,7 @@ export default {
 
 // 只在新版页面某一块里才这么翻的：[选择器, { 中文: 译文 }]
 export const scoped = [
+  ['.nx-cru', { 座: '' }], // 底栏「物流站 4 座」：外语不用单位
   // 计算器目标四样以上是田字格，一行放不下十个字母：长词写短
   ['.cl-left .tgs.four .nm', { 电磁矩阵: 'Elektrom. Matrix', 能量矩阵: 'Energie-Matrix', 结构矩阵: 'Struktur-Matrix', 信息矩阵: 'Info-Matrix', 引力矩阵: 'Gravit.-Matrix', 宇宙矩阵: 'Univ.-Matrix', 超级磁场环: 'Superm. Ring' }],
   // 旧版顶栏上换新版的按钮：写全名时 1440 宽的计算器顶栏就缩成只剩图标（tools/old-switch.mjs）

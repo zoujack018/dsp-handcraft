@@ -9,6 +9,7 @@ import { blockHead } from '../../ui/panel.js';
 import { cross } from '../../ui/glyphs.js';
 import { num } from '../../lib/format.js';
 import { extGraph, layoutGraph, graphLinks, GRAPH } from '../../../src/ext-graph.js';
+import { ARRAY_RECIPES } from './consume.js';
 import { tr } from '../../ui/lang.js';
 /** 卡片 76 宽、名字一行放得下约 66：外语按译名量，放不下的折两行、字小一号（用户 12/25：英文名被截成「Unipolar ...」）。汉字一个字宽 12，别的算 6.6 */
 const longName = (name) => { let w = 0; for (const ch of tr(String(name))) w += ch.charCodeAt(0) > 0x2e80 ? 12 : 6.6; return w > 68; };
@@ -53,7 +54,7 @@ const MARK = {
 };
 /** 默认外部供应的那几样（有机晶体、氢、重氢）和硫酸：当原矿，开 / 关（同旧版 RAW_LIKE、AUTO_RAW） */
 export const RAW_LIKE = [1117, 1120, 1121, 1116];
-const AUTO_RAW = [1117, 1120, 1121];
+const AUTO_RAW = RAW_LIKE; // 都默认从外面送来（用户 12/25；硫酸是新版才算上的，defaults.js 的 WITH_ACID）
 const FRAC_RECIPE = 115;
 
 /** 新配方分组（同旧版 recipeGroups）：用同一种珍奇矿的合成一组，别的一道配方一组 */
@@ -63,6 +64,7 @@ function recipeGroups(d) {
     for (const a of x.alts) {
       if (a.id === FRAC_RECIPE && !goals.has(x.id)) continue;
       if (a.ore && !a.main) continue;
+      if (ARRAY_RECIPES.has(a.id)) continue;
       const key = a.ore ? `ore${a.ore.id}` : `r${a.id}`;
       if (!groups.has(key)) groups.set(key, { ore: a.ore, icon: a.key, name: a.ore ? a.ore.name : a.name, line: a.line, uses: [] });
       groups.get(key).uses.push({ item: x.id, name: x.name, recipe: a.id, on: x.chosen === a.id });
@@ -148,7 +150,7 @@ export function extCanvas(d, opt = {}) {
 }
 
 /** 生成前的右栏：珍奇、当原矿的几样、换配方，一样一行开 / 关 */
-export function extSide(d, st, nameOf, { tower = false, fc = null } = {}) {
+export function extSide(d, st, nameOf, { tower = false, fc = null, launch = false } = {}) {
   if (tower) {
     const items = !fc?.error && fc?.supplied?.filter(Boolean);
     return html`<div class="nx-scroll">${items?.length ? html`${blockHead({ title: '物流站送来' })}
@@ -156,5 +158,6 @@ export function extSide(d, st, nameOf, { tower = false, fc = null } = {}) {
       ${d?.goals?.length && !d.error ? sideHtml(d, st, nameOf, true) : ''}</div>`;
   }
   if (!d?.goals?.length || d.error) return html`<div class="nx-scroll"></div>`;
-  return html`<div class="nx-scroll">${sideHtml(d, st, nameOf, false)}</div>`; // 「石墨烯会多出氢…」那句删掉（样图 v4，用户 12/25）
+  // launch：消耗页的阵列，燃料、弹药在左栏挑，这里不再列一遍
+  return html`<div class="nx-scroll">${sideHtml(launch ? { ...d, recipes: [] } : d, st, nameOf, false)}</div>`; // 「石墨烯会多出氢…」那句删掉（样图 v4，用户 12/25）
 }

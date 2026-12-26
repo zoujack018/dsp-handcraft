@@ -6,22 +6,36 @@ import { readHandoff } from '../../../src/handoff.js';
 import { CHOICES, SPRAY_MODES, fixStation, paramsOf, sprayParts, sprayValue } from './state.js';
 import { consumeMode, luminoOf, windOf } from './consume.js';
 
+export const ACID = 1116; // 硫酸
 /** 一条带每分钟运几个（同旧版 BELT_PER_MIN）：一塔一物把每分钟折成几带时用 */
 export const BELT_PER_MIN = { 1: 360, 2: 720, 3: 1800 };
 /** 每分钟 → 几带（照传送带和物流站叠几层，同旧版 towerPerBelt；四位小数） */
 export const beltsOf = (rate, st) => Math.max(0.0001, Math.round((rate / (BELT_PER_MIN[st.belt] * (Number(st.pile) || 1))) * 1e4) / 1e4);
 
+/**
+ * 一塔一物：这一样目标每分钟出多少（左栏大数字下面写在「条带子」「座物流站」旁边，用户 12/25）；别的排法给 0。
+ * 几带：几带 × 一条带每分钟运的 × 站叠几层，不用等预告；满载几座：一座出多少照预告（fc，叠成几张时 rate 是一张的），还没有给 0
+ */
+export function towerRate(st, t, fc = null) {
+  if (st.layout !== 'tower' || consumeMode(st)) return 0;
+  if (st.full !== '1') return (t.belts ?? 1) * BELT_PER_MIN[st.belt] * (Number(st.pile) || 1);
+  const n = t.stations ?? 1, w = fc?.tower;
+  // stations 只有满载的预告才有：刚从几带切过来，手上还是上一份
+  return w?.stations > 0 && w.rate > 0 && (!fc.chainItems || fc.chainItems.includes(t.id)) ? (w.rate / (w.stack || n)) * n : 0;
+}
+
 /** 点顶栏「量产计算器」带过去的目标（同旧版 goalsOut，用户 12/06）：都是每分钟产量，自己选了配方的带上配方（消耗页的阵列靠它）。fc 是现在这份预告，满载几座的产量照它，没有就照几带折 */
 export function goalsOut(st, fc = null) {
-  const tower = st.layout === 'tower' && !consumeMode(st), full = tower && st.full === '1' && fc?.tower?.rate > 0 ? fc.tower.rate : 0;
+  const tower = st.layout === 'tower' && !consumeMode(st);
   return st.targets.map((t) => {
-    const rate = full || (tower ? (t.belts ?? 1) * BELT_PER_MIN[st.belt] * (Number(st.pile) || 1) : t.rate), recipe = Number(st.recipes[t.id]);
+    const rate = towerRate(st, t, fc) || (tower ? (t.belts ?? 1) * BELT_PER_MIN[st.belt] * (Number(st.pile) || 1) : t.rate), recipe = Number(st.recipes[t.id]);
     return { id: t.id, rate: Number(Number(rate).toFixed(3)), ...(recipe > 0 ? { recipe } : {}) };
   }).filter((g) => g.id > 0 && g.rate > 0);
 }
 
-/** 「分享」链接带的方案（同旧版 sharePlan）；一样目标都没有给 null。aspect：去旧版时带上旧版自己存着的长宽比（新版没有这一项），分享的不带 */
-export function sharePlan(st, idOfName, aspect = '') {
+/** 「分享」链接带的方案（同旧版 sharePlan）；一样目标都没有给 null。aspect：去旧版时带上旧版自己存着的长宽比（新版没有这一项），分享的不带。
+ *  acid：这条线的硫酸是默认从外面送来的，写进外部供应。旧版和 5.0.1 以前的链接硫酸默认在产线里做，链接里写着才算外部供应（applyLink） */
+export function sharePlan(st, idOfName, aspect = '', acid = false) {
   // 照交给后台的排法和数量。消耗页可能还记着上次的一塔一物，这次用不上。
   const p = paramsOf(st), tower = p.layout === 'tower', full = p.full === '1';
   const targets = st.targets.map((t, i) => ({ id: t.id, rate: t.rate, ...(tower ? { [full ? 'stations' : 'belts']: p.targets[i].rate } : {}) }));
@@ -29,16 +43,16 @@ export function sharePlan(st, idOfName, aspect = '') {
   // 增产剂：spray 照老写法（等级，全加速带 |speed；share-code.js 只认这两种），喷法写在 sprayMode
   const sp = sprayParts(st.spray);
   return {
-    targets, ext: st.ext.map((n) => idOfName.get(n)).filter(Boolean), recipes: { ...st.recipes },
+    targets, ext: [...new Set([...st.ext.map((n) => idOfName.get(n)).filter(Boolean), ...(acid ? [ACID] : [])])], recipes: { ...st.recipes },
     smelter: st.smelter, assembler: st.assembler, chemical: st.chemical, lab: st.lab, belt: st.belt, sorter: st.sorter, pile: st.pile, pilertech: st.pilertech,
     labstack: st.labstack, power: st.power, station: st.station, spray: sp.mode === 'speed' && sp.level ? `${sp.level}|speed` : String(sp.level), sprayMode: sp.mode,
     beltless: p.layout === 'flat', tower, full, effort: st.effort, lat: st.lat, grid: p.grid ?? null, aspect, warper: st.warper, beacon: st.beacon,
-    fracengine: st.fracengine, lumino: st.lumino, wind: st.wind, rare: st.rare, rareOff: [...st.rareOff], autoSorter: st.autoSorter,
+    fracengine: st.fracengine, lumino: st.lumino, wind: st.wind, rare: st.rare, rareOff: st.rareOff.filter((id) => id !== ACID), autoSorter: st.autoSorter,
   };
 }
 /** 短码（编不出、太长给 null，分享这一页的干净地址） */
-export function shareCode(st, idOfName, aspect) {
-  const p = sharePlan(st, idOfName, aspect);
+export function shareCode(st, idOfName, aspect, acid) {
+  const p = sharePlan(st, idOfName, aspect, acid);
   return p ? encodeShare(p) : null;
 }
 
@@ -86,7 +100,7 @@ export function applyLink(st, h, byId) {
   }
   if (h.rare != null) {
     st.rare = h.rare;
-    st.rareOff = [...(h.rareOff ?? [])];
+    st.rareOff = [...new Set([...(h.rareOff ?? []), ...(h.ext.includes(ACID) ? [] : [ACID])])];
   }
   if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'fracengine']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
   st.defs = h.defs ?? null; // 计算器带来的新物品、新配方（同旧版 applyHandoff：分享来的没有，清掉）

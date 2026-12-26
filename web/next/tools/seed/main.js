@@ -21,11 +21,13 @@ import { statsOf, nearRows, starName, SPECIAL } from './facts.js';
 import { seedBlock, foundBlock, condBlock, resultList, goBlock, statsRow, copyHot, starBlock, nearBlock, mapBar, phoneSeed, resText, sizeText } from './parts.js';
 import { createStarMap } from './map.js';
 import { createSearch, CAP } from './search.js';
+import { digitW } from '../../ui/digit.js';
 
 catchErrors('seed', version); // 页面脚本出错也报（jserror，同旧版）
 const events = tracker('seed', version);
 
 const $ = (s) => document.querySelector(s);
+document.documentElement.style?.setProperty('--dg', digitW().toFixed(4)); // 左上角的种子照数字宽多少定大小（page.css）
 const state = { seed: 0, starCount: DEFAULTS.starCount, resource: DEFAULTS.resource, g: null, sel: 0 };
 const wish = newWish();
 /** view：左栏是条件（conds）还是找到的种子（found）；fx 特效、rare 珍奇图标、focus 点了哪种珍奇、cons 连线、tab 看多远、inside 在星系里 */

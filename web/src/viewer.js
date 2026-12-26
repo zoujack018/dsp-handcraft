@@ -71,7 +71,9 @@ export function createViewer({ box, enabled, onSelect, onFactory, onStation = ()
         paint();
       }, SETTLE);
     }
-    svg.style.transform = `translate(${(laid.x - view.x) * scale}px, ${(laid.y - view.y) * scale}px) scale(${scale / laid.scale})`;
+    // 没在缩放时挪到整像素上：落在半个像素上整张会糊一点
+    const at = (v) => (scale === laid.scale ? Math.round(v) : v);
+    svg.style.transform = `translate(${at((laid.x - view.x) * scale)}px, ${at((laid.y - view.y) * scale)}px) scale(${scale / laid.scale})`;
   }
   function paint() {
     if (!enabled() || !svg || !camera || !box.clientWidth || !box.clientHeight) return;

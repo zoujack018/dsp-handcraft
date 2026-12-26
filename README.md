@@ -31,7 +31,7 @@ Free and open source. It runs in your browser: no install, no account, no downlo
 
 ![Beltless: Electromagnetic Turbine 300/min](img/readme/beltless-en.webp)
 
-**One station, one item.** A single logistics station feeds one recipe: every input comes from the station and the product goes back into it, and the factories stand in tidy rows. The amount is counted in belts (1 belt = what one belt carries per minute × the station stack). If one station is not enough you get several copies to stack one above another. Full load mode finds the most one station can run.
+**One station, one item.** A single logistics station feeds one recipe: every input comes from the station and the product goes back into it, and the factories stand in tidy rows. The amount is counted in belts (1 belt = what one belt carries per minute × the station stack). If one station is not enough you get several copies to stack one above another. Items with more kinds of input than one station holds, such as Universe Matrix, get a station on each side. Full load mode finds the most one station can run.
 
 ![One station, one item: Electromagnetic Turbine, 1 belt (7200/min)](img/readme/one-station-en.webp)
 
@@ -55,7 +55,7 @@ Click rows in the list and press Generate blueprint (or Generate beltless bluepr
 
 ## Checked before you copy
 
-Every blueprint is checked independently after it is generated: building collisions, belt connections, sorter reach and power coverage. The result is listed under Checks. If a layout fails, the page says so and you should not paste it.
+Every blueprint is checked independently after it is generated: building collisions, belt connections, sorter reach and power coverage. The bar under the drawing says whether the checks passed. If a layout fails, the page says so and you should not paste it.
 
 A few settings worth knowing:
 
@@ -75,6 +75,7 @@ Layouts are computed in your browser. To learn what needs fixing, the page sends
 
 ## Recent changes
 
+- **5.0.2** One station, one item: layouts take about a tenth less ground, because two parallel belts between the factory rows now share one row, one on the ground and one half a level up. Items that need more kinds than one station holds, such as Universe Matrix, now work, with a station on each side. The amount you type shows what it makes per minute right next to it. Very large drawings zoom and drag smoothly. On the Consume tab you can type rows × columns for power plants, artificial stars, ejectors, silos, ray receivers and energy exchangers too. Choosing a target turns on every rare resource, and you can switch off the ones you don't have. Side menus stay open when you move to them diagonally. The calculator updates as you type. The seed finder no longer freezes when you tick a condition. Station charging is listed on its own and no longer counted in the rated power. Below the drawing, each letter is explained: which item, which machine, how many. Chemical plants are drawn the way they used to be.
 - **5.0.1** The bar under the drawing now shows what a line needs before you build it: how many of each machine, the total and the estimated power. If a line cannot be laid out because belts or sorters are too slow, the page says which one and offers a one-click upgrade. Scrolling over a drawing zooms it; scrolling anywhere else moves the page. Item icons are back at the inputs and outputs of blueprints without logistics stations. The top row lists only the machines the line uses. The light theme gets a white drawing with a blue grid under a starry dark blue header. Drawings fill more of the canvas, and small ones no longer blow up. The calculator lists surplus byproducts such as hydrogen. Menus line up with the button you point at, and each rare ore on the right is one block you can click anywhere. The side columns are a little narrower and the blueprint aspect ratio option is gone. Recipe menus in the calculator show item icons with amounts instead of long names. Pages in other languages no longer have cut-off or overlapping text. The button at the top right shows the version you are on, 5.0.1 or 4.6.4; 4.6.4 is the original interface and now lives at /ov/, and old links go there on their own. A first visit now opens with Universe Matrix at 60 per minute and high-tech machines; settings you saved before stay as they are. New hand-drawn Christmas decorations.
 - **5.0.0** The new interface is now the default: dspbp.com opens the new calculator, generator, viewer, seed finder and game notes, and the Old version button at the top right takes you back to the previous look (kept in full under /old/). Ordinary lines now stack belts by default, one on the ground and one half a level up in the same cell, so blueprints are smaller. Very large lines are split into blocks, laid out and joined into one blueprint; if a line cannot fit on one planet the page marks it red and says how much fits. Proliferated lines without a logistics station split the spray belt with four-way splitters. Layout and finishing are faster, and Stop in Keep improving now stops at once. The game notes grew to 384 entries, and all seven other languages are fully translated.
 - **4.6.3** Every blueprint is now test-run right after it is drawn. If it falls short of the rate you asked for, the page tries another layout, then one with a little more margin, and if it is still short it tells you what the line really makes. When the sorters cannot keep up, the generator adds a few factories instead of giving up. Fully proliferated lines look tidier: spray coaters sit side by side next to the logistics station, and proliferator belts turn and climb less. Small lines that connect to a logistics station are slightly more compact.
@@ -152,7 +153,7 @@ Licensed under GPL-3.0, see `LICENSE`. One exception: the search engine written 
 
 ![无带生成：电磁涡轮 300/分](img/readme/beltless-zh.webp)
 
-**一塔一物。** 一座物流站只供这一道配方：原料全从站里来，产物回站，工厂整整齐齐排成几排。产量按「带」算（1 带 = 传送带每分钟运的 × 站出货叠几层），一座站接不下就分几份上下贴。「满载模式」自动找一座站最多能跑多少。
+**一塔一物。** 一座物流站只供这一道配方：原料全从站里来，产物回站，工厂整整齐齐排成几排。产量按「带」算（1 带 = 传送带每分钟运的 × 站出货叠几层），一座站接不下就分几份上下贴。要的物品一座站放不下时（比如宇宙矩阵），左右各放一座。「满载模式」自动找一座站最多能跑多少。
 
 ![一塔一物：电磁涡轮 1 带（7200/分）](img/readme/one-station-zh.webp)
 
@@ -176,7 +177,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 贴之前先检查
 
-每张蓝图出来以后都会另外检查一遍：建筑有没有相撞、传送带接没接上、分拣器够不够得着、电有没有供到，结果列在「检查」里。没通过的图页面会明说，不建议贴。
+每张蓝图出来以后都会另外检查一遍：建筑有没有相撞、传送带接没接上、分拣器够不够得着、电有没有供到，底栏写「检查通过」还是有几处要看。没通过的图页面会明说，不建议贴。
 
 几个值得知道的设置：
 
@@ -196,6 +197,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **5.0.2** 一塔一物省一成左右的地：工厂之间两条平行的带叠成一行，一条在地面，一条高半层。要的物品一座站放不下的（比如宇宙矩阵）现在能排了，左右各一座站。填几条带子，旁边就写每分钟多少个。特别大的图放大、拖动不卡了。消耗页的火电、聚变、人造恒星、弹射器、发射井、射线接收站、能量枢纽也能填几排 × 几列。选了目标，珍奇全部默认开，没有的在右栏关掉。二级菜单斜着移过去不会收。量产计算器边打数字边算。种子查找器勾条件不再卡住。物流站充电单独列一行，不算进额定功耗。图下面写每个字母是什么、用什么机器、几台。化工厂换回原来的画法。
 - **5.0.1** 底栏写要建多少：每种机器几台、一共几台、预计功耗，生成前就有。排不出来时，说清是传送带还是分拣器不够快，点一下就升级。鼠标在图上滚轮放大缩小，出了图滚的是页面。不接物流站的蓝图，进出口旁边的物品图标回来了。顶上那排只列这条线用得到的机器。白天的图纸换成白底蓝格，顶栏是深蓝星空。工序图和蓝图铺得更满，小图不会放得过大。量产计算器会写出多余的氢之类的副产物。下拉菜单和格子对齐、每项一样高；右栏的珍奇一样一块，点哪里都能开关。左右两栏收窄了一点，「蓝图长宽比」去掉了。计算器换配方的菜单改用图标加数量，不写一长串名字。外语页面不再截字、叠字。右上角的按钮写现在是哪一版：5.0.1 或 4.6.4；4.6.4 是原来那套界面，搬到 /ov/，老链接会自己跳过去。第一次打开就是白糖每分钟 60、高科技那一档，以前存过的设置不变。圣诞装饰重新画了一套。
 - **5.0.0** 新版界面成了默认：打开网站就是新版的计算器、生成器、预览器、种子查找器和游戏资料，右上角「旧版」能切回原来的样子（旧版整套还在 /old/）。普通产线默认叠带，地面一条、半层高一条走同一格，图更小。特别大的线自动切成几块排好再拼成一张；一个星球放不下时标红，写最多能做多少。不接物流站又喷增产剂时，用四向分流器分路。排图和收尾都提速了，「继续优化」点停下马上停。游戏资料扩到 384 条，七种外语的界面文字都补齐了。
 - **4.6.3** 出图后自动试跑一遍。产量不够就换一张再排，还不够就多留点余量再排，都不够会写清实际能产多少。分拣器送得慢时自动多放几台工厂，不再只说排不出来。全喷增产剂的图更整齐：喷涂机靠着物流站并排放，增产剂带少拐弯、少抬高。接物流站的小图也紧凑一点。

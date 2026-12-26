@@ -389,7 +389,7 @@ export default {
   // 一塔一物（左栏「排列方案」、src/tower/onetower.js）
   '排列方案': 'Distribución',
   // 一塔一物几份叠成一张（src/tower/onetower.js 的 stackCopies）
-  '一座站接不下 {0} 带（{1}/分）：{2} 份叠成这一张（{3}，每份一座站、{4}/分），增产剂带上下连成一条{5}。': 'Una sola estación no basta (cintas: {0}, {1}/min): se combinan {2} copias en este plano ({3}, una estación por copia, {4}/min cada una) y la cinta de Proliferador las recorre todas{5}.',
+  '一座站接不下 {0} 带（{1}/分）：{2} 份叠成这一张（{3}，每份一座站、{4}/分）。': 'Una sola estación no basta (cintas: {0}, {1}/min): se combinan {2} copias en este plano ({3}, una estación por copia, {4}/min cada una).',
   '往北一份份叠': 'una encima de otra hacia el norte',
   '或': 'o',
   '{0} {1} 的模型号是 0：游戏贴的时候会报错崩掉': '{0} {1}: tiene el índice de modelo 0; el juego se cuelga al pegar el plano',
@@ -439,6 +439,18 @@ export default {
   '{0} {1} 带（{2}/分）{3} · 一塔一物': '{0}, cintas: {1} ({2}/min){3} · una estación por producto',
   '× {0} 份': '× {0} copias',
   '一座站接不下 {0} 带（{1}/分）：分 {2} 份粘贴，每份一样（{3}/分）。': 'Una sola estación no basta (cintas: {0}, {1}/min): pega {2} copias iguales ({3}/min cada una).',
+  '一座{0}放不下 {1} 种物品，左右各放一座：左边放{2}，右边放{3}。': 'En una sola estación ({0}) no caben {1} objetos, así que hay una a cada lado: a la izquierda, {2}; a la derecha, {3}.',
+  '{0}从{1}侧面放到中间那条带上，走第 1 层回左边的站。': '{0}: sale por el lateral ({1}) a la cinta del medio y vuelve a la estación izquierda por el nivel 1.',
+  '{0} {1} 台，{2} 叠、每叠 {3} 层（「垂直建造」），{4}，每排 {5} 叠；左边的站用了 {6} 个口，右边 {7} 个。': '{0} ×{1}, pilas de {3} ("Construcción Vertical"): {2}, {4}, pilas por fila: {5}; puertos usados: {6} en la estación izquierda, {7} en la derecha.',
+  '{0} {1} 台，{2}，每排 {3} 台；左边的站用了 {4} 个口，右边 {5} 个。': '{0} ×{1}, {2}, por fila: {3}; puertos usados: {4} en la estación izquierda, {5} en la derecha.',
+  '两座站接不下 {0} 带（{1}/分）：{2} 份叠成这一张（{3}，每份两座站、{4}/分）。': 'Dos estaciones no bastan (cintas: {0}, {1}/min): se combinan {2} copias en este plano ({3}, dos estaciones por copia, {4}/min cada una).',
+  '增产剂带上下连成一条。': 'La cinta de Proliferador recorre todas las copias.',
+  '每列的增产剂带上下连成一条。': 'En cada columna, una cinta de Proliferador recorre todas las copias.',
+  '{0}的纬度带一张只叠得下 {1} 份，要贴 {2} 张。': 'En la banda "{0}" caben solo {1} copias por plano; pega {2} planos.',
+  '两座站接不下 {0} 带（{1}/分）：分 {2} 份粘贴，每份一样（{3}/分）。': 'Dos estaciones no bastan (cintas: {0}, {1}/min): pega {2} copias iguales ({3}/min cada una).',
+  '每条出站的原料带上一台喷涂机，喷{0}（{1}），增产剂每分钟约 {2} 个：增产剂带在第 1 层，从左上角接进来，绕过下沿再供右边。': 'Un Recubridor de Spray en cada cinta de materias primas que sale de una estación, rociando {0} ({1}), unos {2} de Proliferador por minuto: la cinta de Proliferador va por el nivel 1; aliméntala arriba a la izquierda, rodea el borde inferior y llega al lado derecho.',
+  '满载模式：两座站最多排到 {0} 带（{1}/分）。': 'Carga máxima: el máximo de cintas que admiten dos estaciones es {0} ({1}/min).',
+  '满载 {0} 组：每组两座站、{1} 带、{2}/分。': 'Carga máxima, conjuntos: {0}; dos estaciones cada uno, cintas: {1}, {2}/min.',
   // 顶上下拉每一项右边的小字（同量产计算器顶栏）和二级菜单
   '速度 ×0.75': 'velocidad ×0.75',
   '速度 ×1': 'velocidad ×1',
@@ -496,6 +508,7 @@ export default {
   '{0} {1} 台，{2}，每排 {3} 台；{4}用了 {5} 个口。': '{0} ×{1}, {2}, por fila: {3}; la {4} usa {5} puertos.',
   '原料：{0}；产物：{1}。': 'Materias primas: {0}; productos: {1}.',
   '每条出站的原料带上一台喷涂机，喷{0}（{1}），增产剂每分钟约 {2} 个：增产剂带在第 1 层从图的上沿通到下沿，上下贴几份就连成一条，从一头接进来。': 'Un Recubridor de Spray en cada cinta de materias primas que sale de la estación, rociando {0} ({1}), unos {2} de Proliferador por minuto: la cinta de Proliferador va por el nivel 1 del borde superior al inferior del plano, así que las copias pegadas una encima de otra forman una sola línea; aliméntala por un extremo.',
+  '有些带两条叠在一格里走，一条在地面，一条高半层（在 L1.5 查看）': 'algunas cintas comparten casilla, una en el suelo y otra medio nivel más arriba (se ve en L1.5)',
   // 外部供应弹窗：目标卡片小字前面的标签（web/src/ext-graph.js 的 data-tag）
   '目标': 'Objetivo',
   // 页头的工具菜单：蓝图预览器、种子查找器（web/viewer.template.html、web/seed.template.html 同）

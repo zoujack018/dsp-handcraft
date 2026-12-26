@@ -9,8 +9,8 @@
 <link rel="expect" href="#nx-tabs" blocking="render">
 <script>(function(){var r=document.documentElement,n=null,a=function(){r.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},i=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(r.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",i),addEventListener("pagereveal",i),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.target||t.defaultPrevented||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
 <script>/* 特效默认开（main.js）：先铺上夜空的底色，免得打开时先白一下；自己关过的不铺 */(function(){var v=null;try{v=localStorage.getItem('dsphc-fx')}catch(e){}if(v!=='off')document.documentElement.classList.add('sd-fx')})()</script>
-<link rel="stylesheet" href="/a/ui-62XE2CXC.css">
-<link rel="stylesheet" href="/a/seed-page-M23QJPXP.css">
+<link rel="stylesheet" href="/a/ui-R34HKMNX.css">
+<link rel="stylesheet" href="/a/seed-page-DTJ44PX3.css">
 <link rel="icon" href="/favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="Entrez une graine Dyson Sphere Program pour voir sa carte, son système natal, l'étoile O et le trou noir les plus proches, et où se trouvent les ressources rares. Cochez des critères pour chercher les graines qui correspondent. Gratuit, en ligne.">
@@ -50,7 +50,7 @@
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/fr/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>Boîte à outils DSP</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">Français</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="Outils"><a class="nx-tab bl" href="/fr/calc/">Calculateur de production</a><a class="nx-tab bl" href="/fr/">Générateur de plans</a><a class="nx-tab bl" href="/fr/viewer/">Visionneuse de plans</a><a class="nx-tab on bl" href="/fr/seed/" aria-current="page">Chercheur de graines</a><a class="nx-tab bl" href="/en/tips/">Mécanismes du jeu</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/fr/seed/" data-act="old" title="Cliquer pour passer à 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.1</span></a><button type="button" data-act="theme"><span class="bl">Mode sombre</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Code source</span></a><button type="button" data-act="share"><span class="bl">Partager</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Plus</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="/ov/fr/seed/" data-act="old" title="Cliquer pour passer à 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.2</span></a><button type="button" data-act="theme"><span class="bl">Mode sombre</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Code source</span></a><button type="button" data-act="share"><span class="bl">Partager</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Plus</span></button></div>
 </div></header>
 <main class="nx-shell sd" data-view="conds">
 <aside class="nx-side nx-left" aria-label="Graine et Chercher une graine">
@@ -115,19 +115,19 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"fr","mainEntity":[{"@type":"Question","name":"Comment utiliser une graine trouvée?","acceptedAnswer":{"@type":"Answer","text":"Pour une nouvelle partie, mettez ces 8 chiffres comme graine, avec le même nombre d'étoiles et le même multiplicateur de ressources qu'ici."}},{"@type":"Question","name":"Que peut-on voir?","acceptedAnswer":{"@type":"Answer","text":"Le type et la distance de chaque étoile, et pour chaque planète son type et si elle est en rotation synchrone. L'étoile de type O, la géante bleue, le trou noir, l'étoile à neutrons et la naine blanche les plus proches. Pour chacune des huit ressources rares, l'étoile la plus proche qui en a."}},{"@type":"Question","name":"Quelles sont les huit ressources rares?","acceptedAnswer":{"@type":"Answer","text":"Glace ardente, Kimberlite, Silicium fractal, Cristal organique, Cristal de diffraction, Cristal stalagmite, Aimant unipolaire et Acide sulfurique."}},{"@type":"Question","name":"Comment trouver la graine que je veux?","acceptedAnswer":{"@type":"Answer","text":"Cochez les critères dans « Chercher une graine » et cliquez sur « Chercher plus loin ». Il essaie les graines une par une à partir de la graine actuelle et liste les résultats en dessous. Cliquez sur l'un d'eux pour le voir. Chaque clic en liste 50 au plus. Cliquez encore pour continuer."}},{"@type":"Question","name":"Est-ce pareil que dans le jeu?","acceptedAnswer":{"@type":"Answer","text":"Les étoiles, les planètes et les ressources rares présentes sont les mêmes que celles que génère le jeu. La quantité des gisements et la Nuée des ombres ne sont pas calculées."}},{"@type":"Question","name":"Comment l'envoyer à quelqu'un?","acceptedAnswer":{"@type":"Answer","text":"Cliquez sur « Partager » pour copier un lien. Celui qui l'ouvre voit le même amas."}},{"@type":"Question","name":"Des données sont-elles envoyées quelque part?","acceptedAnswer":{"@type":"Answer","text":"Non, tout est calculé dans votre navigateur."}}]}</script></div>
 <div class="sd-slot" data-slot="phbar"><nav class="nx-phbar" aria-label="Pages"><button class="nx-phtab on" type="button" data-act="ph" data-v="find" aria-current="true"><b class="bl">Chercher une graine</b><small class="bl">Choisir un filtre</small></button><button class="nx-phtab" type="button" data-act="ph" data-v="map" aria-current="false"><b class="bl">Carte</b><small class="bl">Lesath</small></button><button class="nx-phhot" type="button" data-act="copy"><b class="bl">Copier la graine</b><small class="bl">87396868</small></button></nav></div>
 <link rel="modulepreload" href="/a/c-EUS4C7RU.js">
-<link rel="modulepreload" href="/a/c-SOQGBKIY.js">
+<link rel="modulepreload" href="/a/c-2TAIO24G.js">
 <link rel="modulepreload" href="/a/c-QIC2ZWBO.js">
-<link rel="modulepreload" href="/a/c-C2YJSMZZ.js">
-<link rel="modulepreload" href="/a/c-EMGZRAPO.js">
+<link rel="modulepreload" href="/a/c-KI53P4YZ.js">
+<link rel="modulepreload" href="/a/c-2KVXH3DM.js">
 <link rel="modulepreload" href="/a/c-FO6YHNHF.js">
-<link rel="modulepreload" href="/a/c-KHIMPZTV.js">
+<link rel="modulepreload" href="/a/c-DEBCWZ7Q.js">
 <link rel="modulepreload" href="/a/c-5O5GWWUN.js">
-<link rel="modulepreload" href="/a/c-OBUZJ5PX.js">
-<link rel="modulepreload" href="/a/c-EBGYAAQS.js">
+<link rel="modulepreload" href="/a/c-N5M4OBKR.js">
+<link rel="modulepreload" href="/a/c-FC7M466G.js">
 <link rel="modulepreload" href="/a/c-LMSC4CDS.js">
 <link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
 <link rel="modulepreload" href="/a/c-HAGGREZ7.js">
 <link rel="modulepreload" href="/a/c-UXYOOXS5.js">
-<script type="module" src="/a/seed-RQU66PRX.js"></script>
+<script type="module" src="/a/seed-K22T76SA.js"></script>
 </body>
 </html>

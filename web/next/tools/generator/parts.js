@@ -7,7 +7,7 @@ import { cross, chev } from '../../ui/glyphs.js';
 import { targetBlock, optRow, pickRow, stats, hotButton, rowList, doneBlock, pasteArea, progressBlock } from '../../ui/panel.js';
 import { canvasBar } from '../../ui/canvas.js';
 import { num } from '../../lib/format.js';
-import { consumeMode, launchMode, LAUNCH_UNIT, fuelOf, luminoOn, windOn, useTarget, GRID_OK } from './consume.js';
+import { consumeMode, launchMode, LAUNCH_UNIT, fuelOf, luminoOn, windOn, useTarget, gridTarget, GRID_OK } from './consume.js';
 import { DEFAULTS, TUNE_HIGH } from './state.js';
 import { GENERATORS } from '../../../../src/metrics/energy.js';
 
@@ -32,33 +32,34 @@ const SPRAY_ATLAS = ['', '增产剂Mk.Ⅰ', '增产剂Mk.Ⅱ', '增产剂Mk.Ⅲ'
 /** 科技选项增产剂那行写的喷法（全增产写「增产」） */
 const SPRAY_WAY = { last: '最后一道', speed: '加速', machines: '设备最少', power: '用电最少' };
 
-/** 底栏和大数字读同一个数。满载填错了也照写，别把 1.5 座改成 2 座。 */
-function goalAmount(st, t) {
+/** 底栏和大数字读同一个数。满载填错了也照写，别把 1.5 座改成 2 座。pair：一座站放不下，左右两座算一对（引擎预告的 tower.per） */
+function goalAmount(st, t, pair) {
   const consume = consumeMode(st), tower = st.layout === 'tower' && !consume, full = tower && st.full === '1';
   const key = full ? 'stations' : tower ? 'belts' : 'rate';
-  const unit = launchMode(st, t) ? LAUNCH_UNIT[t.id] : full ? '座物流站' : tower ? '条带子' : '个 / 分钟';
-  const short = full ? '座' : tower ? '带' : consume ? unit : '';
+  const unit = launchMode(st, t) ? LAUNCH_UNIT[t.id] : full ? (pair ? '对物流站' : '座物流站') : tower ? '条带子' : '个 / 分钟';
+  const short = full ? (pair ? '对' : '座') : tower ? '带' : consume ? unit : '';
   return { key, rate: Number(t[key] ?? 1), unit, short, consume };
 }
-export function phoneGoal(st, nameOf) {
+export function phoneGoal(st, nameOf, { pair = false } = {}) {
   const t = st.targets[st.sel] ?? st.targets[0];
   if (!t) return EMPTY;
-  const { rate, short } = goalAmount(st, t);
+  const { rate, short } = goalAmount(st, t, pair);
   return html`<span>${nameOf(t.id)}</span> ${num(rate, 4)}${short ? ' ' + short : ''}`;
 }
 
-/** 左上角：一样东西时是计算器那种目标块（大数字能直接改）；两样起换成格子（田字），大数字只有一个，改的是选中的那样 */
-export function goalBlock(st, nameOf) {
+/** 左上角（perMin：一塔一物每分钟出多少，写在「条带子」「座物流站」旁边，share.js 的 towerRate）：一样东西时是计算器那种目标块（大数字能直接改）；两样起换成格子（田字），大数字只有一个，改的是选中的那样 */
+export function goalBlock(st, nameOf, { pair = false, perMin = 0 } = {}) {
   const t = st.targets[st.sel] ?? st.targets[0];
   if (!t) return targetBlock({ name: null, empty: html`<button type="button" data-act="pick">${EMPTY}</button>` });
-  const { key, rate, unit, consume } = goalAmount(st, t), name = nameOf(t.id);
+  const { key, rate, unit: word, consume } = goalAmount(st, t, pair), name = nameOf(t.id);
+  const unit = perMin > 0 ? html`${word}<span class="nx-dim-r">= ${num(perMin, perMin < 100 ? 1 : 0)}/分</span>` : word;
   if (st.targets.length < 2) return targetBlock({ name, rate, unit, editable: true, add: consume ? '' : '＋ 添加目标' });
   // 几样一起做：每格右上角小字写这一样的产量（独立评审：不用一个个点开看）
   const amount = (g) => Number(Number(g[key] ?? 1).toFixed(3));
   return targetBlock({ name, rate, unit, editable: true, goals: st.targets.map((g, i) => ({ name: nameOf(g.id), on: i === st.sel, rate: amount(g) })), remove: '去掉这样', full: st.targets.length >= 8 }); // 最多 8 样（用户 12/25）
 }
 /** 左栏填数的一行（光能、风能利用率，几排 × 几列）：标签左边，框右边带单位，下面一行小字 */
-const numRow = ({ label, inputs, note = '' }) => html`<div class="nx-opt gn-numopt"><span class="nx-opt-k bl">${label}</span><span class="gn-nums">${inputs.map((x, i) => html`${i ? html`<span class="gn-nx">×</span>` : ''}<input class="gn-num" type="number" inputmode="numeric" min="${x.min ?? 1}" ${x.max ? html`max="${x.max}"` : ''} step="1" data-k="${x.k}" value="${x.value ?? ''}" placeholder="${x.ph ?? ''}" aria-label="${x.aria ?? label}">${x.unit ? html`<span class="gn-nu">${x.unit}</span>` : ''}`)}</span></div>${note ? html`<p class="nx-opt-n bl">${note}</p>` : ''}`;
+const numRow = ({ label, inputs, note = '' }) => html`<div class="nx-opt gn-numopt${note ? ' noted' : ''}"><span class="nx-opt-k bl">${label}</span><span class="gn-nums">${inputs.map((x, i) => html`${i ? html`<span class="gn-nx">×</span>` : ''}<input class="gn-num" type="number" inputmode="numeric" min="${x.min ?? 1}" ${x.max ? html`max="${x.max}"` : ''} step="1" data-k="${x.k}" value="${x.value ?? ''}" placeholder="${x.ph ?? ''}" aria-label="${x.aria ?? label}">${x.unit ? html`<span class="gn-nu">${x.unit}</span>` : ''}`)}</span></div>${note ? html`<p class="nx-opt-n bl">${note}</p>` : ''}`;
 /** 消耗页阵列才有的几行（同旧版）：燃料 / 弹药、光能利用率、风能利用率、几排 × 几列（下面写这张阵列有多大用） */
 function consumeRows(st, fc) {
   const out = [];
@@ -69,8 +70,9 @@ function consumeRows(st, fc) {
   if (windOn(st)) out.push(numRow({ label: '风能利用率', inputs: [{ k: 'wind', value: st.wind, min: 1, max: 1000, unit: '%' }], note: '风电阵列每台 300 kW 跟着乘，星图里行星信息上写的风能利用率' }));
   const t = useTarget(st);
   if (t && GRID_OK.has(t.id)) {
-    const u = fc?.use, use = fc?.error ? fc.error : u ? `= ${u.label} ${num(u.total, 1)} ${u.unit}` : '';
-    out.push(numRow({ label: '几排 × 几列', inputs: [{ k: 'grid-rows', value: t.rows ?? '', ph: '排', aria: '几排' }, { k: 'grid-cols', value: t.cols ?? '', ph: '列', aria: '几列' }], note: use || '填了就照这个排，目标框跟着变成这么多台' }));
+    // 没填排法、目标框本来就是这个数（MW、每分钟）的不重复写，留着「填了就照这个排」
+    const u = gridTarget(st) || /^[台座]$/.test(LAUNCH_UNIT[t.id]) ? fc?.use : null, use = fc?.error ? fc.error : u ? `= ${u.label} ${num(u.total, 1)} ${u.unit}` : '';
+    out.push(numRow({ label: '几排 × 几列', inputs: [{ k: 'grid-rows', value: t.rows ?? '', ph: '排', aria: '几排' }, { k: 'grid-cols', value: t.cols ?? '', ph: '列', aria: '几列' }], note: use || '填了就照这个排，目标跟着变' }));
   }
   return out;
 }
@@ -88,12 +90,14 @@ export const OPTIONS = [
 ];
 /** 左栏的设置；rust：{ note 这一项下面一行小字（加载中…、加载失败）, off 灰掉 } */
 /** frac：「分馏阵列排法」只在目标是重氢、选了分馏塔阵列、不用地面回路时有（同旧版 toggleFracEngine），下面写方案 2 还没进游戏验过 */
-/** 满载模式只在一塔一物时有；消耗页的阵列「排列方案」「搜索力度」灰掉（同旧版 applyLayout），上面加它自己那几行。fc 是预告（几排 × 几列下面写用途）。
+/** 满载模式只在一塔一物时有，这时「搜索力度」「Rust 加速」「准备翘曲器」灰掉（一塔一物不搜，也不放翘曲器；用户 12/25）；
+ *  消耗页的阵列「排列方案」「搜索力度」灰掉（同旧版 applyLayout），上面加它自己那几行。fc 是预告（几排 × 几列下面写用途）。
  *  外部供应那行用户 12/19 晚去掉了（生成前直接在工序图上点），科技选项是第一行 */
 export const optionRows = (st, { rust = {}, frac = false, fc = null, tech = '' } = {}) => {
-  const consume = consumeMode(st);
-  const shown = OPTIONS.filter((o) => !(o.name === 'rust' && rust.hide) && !(o.only === 'frac' && !frac) && !(o.only === 'tower' && (st.layout !== 'tower' || consume)));
-  return html`<div class="nx-opts">${tech}${consume ? consumeRows(st, fc) : ''}${shown.map((o) => optRow({ ...o, value: o.name === 'rust' && rust.off ? '0' : st[o.name], ...(o.name === 'rust' ? { note: rust.note ?? '', off: !!rust.off } : {}), ...(o.only === 'frac' ? { note: '方案 2 还没进游戏验过' } : {}), ...(consume && (o.name === 'layout' || o.name === 'effort') ? { off: true } : {}) }))}</div>`;
+  const consume = consumeMode(st), tower = st.layout === 'tower' && !consume;
+  const still = consume ? ['layout', 'effort'] : tower ? ['effort', 'rust', 'warper'] : [];
+  const shown = OPTIONS.filter((o) => !(o.name === 'rust' && rust.hide) && !(o.only === 'frac' && !frac) && !(o.only === 'tower' && !tower));
+  return html`<div class="nx-opts">${tech}${consume ? consumeRows(st, fc) : ''}${shown.map((o) => optRow({ ...o, value: (o.name === 'rust' && (rust.off || tower)) || (o.name === 'warper' && tower) ? '0' : st[o.name], ...(o.name === 'rust' ? { note: tower ? '' : rust.note ?? '', off: !!rust.off } : {}), ...(o.only === 'frac' ? { note: '方案 2 还没进游戏验过' } : {}), ...(still.includes(o.name) ? { off: true } : {}) }))}</div>`;
 };
 
 /** 读数（样图 v4 挪到底栏，见 readouts）：生成前是这条线有多大，生成中是用时和现在最好的，画好后是这张图的样子。
@@ -116,11 +120,11 @@ export const statsFrac = (fc) => [['分馏塔', say(fc.machines), '座'], ['每�
 export function statsTower(fc, st) {
   if (!fc || fc.error) return statsOpen(null, null);
   const t = st.targets[st.sel] ?? st.targets[0];
-  const last = st.full === '1' ? ['要几座', num(t?.stations ?? 1), '座'] : ['要几带', num(t?.belts ?? 1, 4), '条']; // 满载模式填的是几座，产量写在「每分钟」
+  const last = st.full === '1' ? (fc.tower?.per === 2 ? ['物流站共', num((t?.stations ?? 1) * 2), '座'] : ['要几座', num(t?.stations ?? 1), '座']) : ['要几带', num(t?.belts ?? 1, 4), '条']; // 满载模式填的是几座，产量写在「每分钟」
   return [['建筑', say(fc.machines), '台'], ['每分钟', say(fc.tower?.rate ?? 0), '个'], ['工厂满负荷', say(fullPower(fc.power) / 1e6), 'MW'], last];
 }
 export const statsRun = ({ used, eta, best, space }) => [['已用', used, '秒'], ['预计', eta, eta === '—' ? '' : '秒'], ['现在最好', best || '—', best ? '格' : ''], ['空间利用率', space ?? '—', space != null ? '%' : '']];
-/** 画好后：尺寸、利用率、工作用电（点了开用电那栏，「用电分布」按钮去掉了）、检查（点了跳到下面的检查；「看条件」样图 v4 去掉了）。
+/** 画好后：尺寸、利用率、工作用电（点了开用电那栏，「用电分布」按钮去掉了）、检查（要看的点了跳到图下面那几句；「看条件」样图 v4 去掉了）。
  *  跨线图（含高纬度的大图）没有利用率：头两格换成线南、线北各多大（同旧版标题栏）；切块拼的大图也没有，只写尺寸；大图产量不够的块也算要看的（同旧版「需注意 N 处」） */
 export function statsDone(res, size) {
   const short = res.mosaic?.short?.length ?? 0;
@@ -129,7 +133,7 @@ export function statsDone(res, size) {
   const ok = res.feasible !== false && res.check?.ok !== false && !short;
   const last = ok && res.flow?.ok === false ? ['检查', '产量不够', '', 'to-check'] // 出图后试跑产不够
     : flat ? ['建造步骤', '看图解', '', 'howto']
-    : ['检查', ok ? '通过' : `${issues || ''} 处要看`, '', 'to-check'];
+    : ok ? ['检查', '通过', ''] : ['检查', `${issues || ''} 处要看`, '', 'to-check'];
   const space = res.metrics?.space?.space, c = res.cross;
   const dims = c ? [['线南', `${c.south.x}×${c.south.y}`, '格'], ['线北', `${c.north.x}×${c.north.y}`, '格']]
     : [['尺寸', `${size[0]}×${size[1]}`, '格'], ...(res.mosaic ? [] : [['空间利用率', space != null ? Math.round(space * 100) : '—', space != null ? '%' : '']])];
@@ -306,7 +310,7 @@ export function techStrip(st, { canAuto = false, auto = false, uses = null } = {
 }
 
 /** 底栏读数（样图 v4：顶上那排读数挪到底栏，跟在标签后面，字号同底栏、淡一档）：cells [名字, 数, 单位, 点了做什么]。
- *  名字写短（预计功耗、用时、利用率），尺寸只写数；单位紧跟着数；「检查通过」连着写。点了做什么的是按钮（检查跳到下面的检查，工作用电开用电那栏） */
+ *  名字写短（预计功耗、用时、利用率），尺寸只写数；单位紧跟着数；「检查通过」连着写。点了做什么的是按钮（检查有要看的，跳到图下面那几句，工作用电开用电那栏） */
 const READ_KEY = { 工厂满负荷: '预计功耗', 预计用时: '用时', 空间利用率: '利用率', 布局检查: '检查', 尺寸: '', 共几台: '建筑', 每份几台: '每份' };
 export const readouts = (cells, lead = true) => cells.map(([k0, v, u = '', act = ''], i) => {
   const k = READ_KEY[k0] ?? k0;
@@ -322,7 +326,7 @@ const SHORT = [[/熔炉$/, '熔炉'], [/^(重组式)?制造台/, '制造台'], [
 const KIND_NAME = { 熔炉: 'smelter', 制造台: 'assembler', 化工厂: 'chemical', 研究站: 'lab' };
 export const usedKinds = (fc) => (fc?.byFactory?.length && !fc.error ? [...new Set(fc.byFactory.map(({ name }) => KIND_NAME[SHORT.find(([re]) => re.test(name))?.[1]]).filter(Boolean))] : null);
 const needCell = (list) => html`<span class="nx-cextra nx-cread gn-need" data-k="要建">${list.map(({ name, count }) => html`<span class="gn-nq" title="${name}">${icon(name, 18)}<span class="bl gn-nq-t">${SHORT.find(([re]) => re.test(name))?.[1] ?? name}</span><span class="bl">${num(count)}</span></span>`)}</span>`;
-/** 底栏写哪几种机器：生成前、生成中照引擎预告（报错、还没算好时不写；阵列只有一种，「分馏塔 9 座」那格已经写了），画好后照这张图的电账，要贴几份的写明是一份。
+/** 底栏写哪几种机器：生成前、生成中照引擎预告（报错、还没算好时不写；阵列只有一种，「分馏塔 9 座」那格已经写了），画好后照这张图的电账，要贴几份的写明是一份（一塔一物几座站叠成一张的写整张）。
  *  power 是要另写的那格功耗：生成中读数换成用时，没有功耗了；[名字, 瓦] */
 export function barNeed({ look, tower = false, fc = null, res = null, running = false }) {
   if (look === 'open' || look === 'run') {
@@ -330,16 +334,17 @@ export function barNeed({ look, tower = false, fc = null, res = null, running = 
     return { list: fc.byFactory ?? [], power: running ? ['工厂满负荷', fullPower(fc.power)] : null };
   }
   if (look !== 'done' || !res?.energy) return undefined;
-  return { list: res.energy.byFactory ?? [], each: res.array?.plan?.copies > 1, power: running ? ['工作用电', fullPower(res.energy)] : null };
+  const sheets = Math.ceil((res.array?.plan?.copies ?? 1) / (res.array?.plan?.stack ?? 1));
+  return { list: res.energy.byFactory ?? [], each: sheets > 1, sheets, power: running ? ['工作用电', fullPower(res.energy)] : null };
 }
 /** 读数加上要建的机器：接在「建筑」后面；没有「建筑」那格的（生成中、画好后）接在最后，先写一共几台。
  *  生成中每帧照顺序改前四个数（main.js 的 tick），所以后加的都排在它们后面 */
-function barReads(reads, { list = [], each = false, power = null } = {}) {
+function barReads(reads, { list = [], each = false, sheets = 1, power = null } = {}) {
   const machines = [...list].filter((f) => f.count > 0).sort((a, b) => b.count - a.count);
   if (!machines.length) return readouts(reads);
   const own = reads[0]?.[0] === '建筑', i = own ? 1 : reads.length;
   const more = power?.[1] > 0 && !reads.some(([k]) => k === power[0]) ? [[power[0], say(power[1] / 1e6), 'MW']] : [];
-  return html`${readouts([...reads.slice(0, i), ...(own ? [] : [[each ? '每份几台' : '共几台', machines.reduce((n, f) => n + f.count, 0), '台']])])}${needCell(machines)}${readouts([...reads.slice(i), ...more], false)}`;
+  return html`${readouts([...reads.slice(0, i), ...(own || !each ? [] : [['贴几份', sheets, '份']]), ...(own ? [] : [[each ? '每份几台' : '共几台', machines.reduce((n, f) => n + f.count, 0), '台']])])}${needCell(machines)}${readouts([...reads.slice(i), ...more], false)}`;
 }
 
 /** 画布底栏：生成前是工序图（生成中多一个布局图）、读数和一句说明；画好后看哪一层、读数、缩放；报错时那句话（红字）
@@ -372,26 +377,26 @@ export const noticeBar = ({ kind = 'info', text, guide = false, act = '', word =
 
 /**
  * 右栏「用电」（底栏点「用电分布」，样图 12 右下）：一直全开着用多少、待机多少；谁在用（多到少，下面一道尺寸线按用电长短）；
- * 发电需求（三种发电站各要几台，选一种）；额定时含物流站充电。energy 是引擎回的（work、sprayExtra、idle、stationCharge、stations），byType 是蓝图里数的
+ * 发电需求（三种发电站各要几台，选一种）；物流站充电打斜条纹列在最后，不算进合计。energy 是引擎回的（work、sprayExtra、idle、stationCharge、stations），byType 是蓝图里数的
  */
 export function powerPanel(energy, byType = [], { head = true, mode = 'work' } = {}) {
   // 额定功耗 / 待机功耗（用户 12/25：「变成可以切换的那种…待机功耗放在右边，点一下就切换成计算待机」）：大数字是现在算的那种，右边写另一种、点了换过来；
-  // 谁在用、发电需求都按现在这种算。额定时物流站充电也算进去，照每座站的「最大充能功率」（用户 12/25「就根据这个来算供电」）；待机时站里电存满了，不算
+  // 谁在用、发电需求都按现在这种算。物流站充电照每座站的「最大充能功率」列出来，不算进额定功耗和发电需求（用户 12/26；12/25 算过进去）；待机时不列
   const idle = mode === 'idle', key = idle ? 'idle' : 'watts';
   const charge = energy?.stationCharge > 0 ? energy.stationCharge : 0;
   const station = byType.find((e) => e.id === 2104 || e.id === 2103 || /物流运输站$/.test(e.name));
-  const work = fullPower(energy) + charge, stand = energy?.idle ?? 0, now = idle ? stand : work;
+  const work = fullPower(energy), stand = energy?.idle ?? 0, now = idle ? stand : work;
   const mw = (w) => num(w / 1e6, w >= 1e7 ? 1 : 2);
-  const list = [...byType.filter((e) => (e[key] ?? 0) > 0).map((e) => ({ name: e.name, n: e.n, w: e[key], unit: '台' })),
-    ...(!idle && charge ? [{ name: '物流站充电', pic: station?.name ?? '星际物流运输站', n: energy?.stations ?? station?.n ?? 0, w: charge, unit: '座' }] : [])];
-  const top = list.sort((x, y) => y.w - x.w).slice(0, 5), max = Math.max(1, ...top.map((e) => e.w));
+  const extra = !idle && charge ? [{ name: '物流站充电', pic: station?.name ?? '星际物流运输站', n: energy?.stations ?? station?.n ?? 0, w: charge, unit: '座', out: true }] : [];
+  const list = byType.filter((e) => (e[key] ?? 0) > 0).map((e) => ({ name: e.name, n: e.n, w: e[key], unit: '台' }));
+  const top = [...list.sort((x, y) => y.w - x.w).slice(0, 5 - extra.length), ...extra], max = Math.max(1, ...list.map((e) => e.w)); // 长短只和算进合计的比，充电常常大好几倍
   const gens = GENERATORS.map((g) => ({ name: g.name, n: now / g.watts }));
-  const foot = idle ? (charge ? '待机时物流站电已存满，不算充电。' : '') : charge ? '物流站充电照站的「最大充能功率」算，点物流站能改。' : '';
+  const foot = extra.length ? '物流站充电不算进额定功耗。点物流站能改充能功率。' : '';
   return html`<section class="gn-pw">
 ${head ? html`<header class="gn-pw-h"><h2 class="gn-pw-t bl">用电</h2><span class="gn-pw-s bl">全开着</span><button class="gn-pw-x" type="button" data-act="power" aria-label="收起">${cross()}</button></header>` : ''}
 <div class="gn-pw-big"><span class="gn-pw-main"><span class="gn-pw-k bl">${idle ? '待机功耗' : '额定功耗'}</span><span class="gn-pw-v num bl">${num(now / 1e6, 1)}<span class="nx-unit">MW</span></span></span><button class="gn-pw-idle" type="button" data-act="pw-mode" data-v="${idle ? 'work' : 'idle'}" aria-label="换成算${idle ? '额定功耗' : '待机功耗'}"><span class="gn-pw-k bl">${idle ? '额定功耗' : '待机功耗'}</span><span class="gn-pw-iv num bl">${num((idle ? work : stand) / 1e6, 1)}</span></button></div>
 <h3 class="gn-pw-sec bl">谁在用</h3>
-<ul class="gn-pw-rows">${top.map((e) => html`<li class="gn-pw-row">${icon({ name: e.pic ?? e.name })}<span class="gn-pw-n bl">${e.name}</span><span class="gn-pw-r num bl">${mw(e.w)}</span><span class="gn-pw-dim" style="--w:${+(e.w / max).toFixed(4)}"><i></i><span class="bl">${num(e.n)} ${e.unit}</span></span></li>`)}</ul>
+<ul class="gn-pw-rows">${top.map((e) => html`<li class="gn-pw-row${e.out ? ' out' : ''}">${icon({ name: e.pic ?? e.name })}<span class="gn-pw-n bl">${e.name}</span><span class="gn-pw-r num bl">${mw(e.w)}</span><span class="gn-pw-dim" style="--w:${+Math.min(1, e.w / max).toFixed(4)}"><i></i><span class="bl">${num(e.n)} ${e.unit}</span></span></li>`)}</ul>
 <h3 class="gn-pw-sec bl">发电需求</h3>
 <ul class="gn-pw-rows">${gens.map((g) => html`<li class="gn-pw-row gen">${icon({ name: g.name })}<span class="gn-pw-n bl">${g.name}</span><span class="gn-pw-r num bl"><span class="gn-pw-ap">≈</span>${num(g.n, 1)}</span></li>`)}</ul>
 ${foot ? html`<p class="gn-pw-f bl">${foot}</p>` : ''}
@@ -414,8 +419,9 @@ export function rail({ tab = 'power', cards = [], floor = 'all', energy = null, 
 
 
 /**
- * 往下翻的头三块：蓝图字符串（框里能全选，复制蓝图）、接口、检查。r 是 null 时是生成前（写「生成后…」）；
- * r = { str, canCopy, debug, unlock, ports: [一句] 或 [每座站的接口和库存], notes: [{ t, err, ok }] | null（无带蓝图不列检查） }
+ * 图的下面：图上的字母各是什么（用户 12/26：「每个字母代表哪个写在下方, 检查和接口去掉不用写了」），蓝图字符串（框里能全选，复制蓝图）；
+ * 检查过了什么都不写，有问题、贴的时候非知道不可的才列（「要注意」，底栏的「N 处要看」跳到这里）。r 是 null 时是生成前，只有字符串那块；
+ * r = { str, canCopy, debug, unlock, letters: letterRows 的结果, notes: [{ t, err }] }
  */
 const debugBlock = (str) => html`<details class="gn-debug"><summary><strong>这张图不能建</strong><span>查看排查用的字符串</span><span>收起字符串</span></summary>
 <textarea class="gn-res-bp" id="gn-bp" readonly spellcheck="false" aria-label="排查用的字符串">${str}</textarea>
@@ -425,19 +431,17 @@ const copyBlock = (r) => html`<div class="gn-res-p"><h2 class="gn-res-h"><label 
 <textarea class="gn-res-bp" id="gn-bp" readonly spellcheck="false" placeholder="生成后出现在这里">${r?.str ?? ''}</textarea>
 <div class="gn-res-row">${r?.unlock ? html`<strong>${r.unlock}</strong>` : ''}<button class="gn-res-copy" type="button" data-act="copy"${r && r.canCopy !== false ? '' : html` disabled`}>复制蓝图</button>${r && r.canCopy !== false ? html`<span class="gn-res-hint">复制不了时，点进框里全选</span>` : ''}</div></div>`;
 
-const itemCell = (name) => html`<span class="gn-item">${name ? icon({ name: name.replace(/（副产）$/, '') }) : ''}${name}</span>`;
-function stationTables({ station, x, y, common, stock, ports }) {
-  const caps = common == null && stock.some((s) => s.max != null);
-  return html`<section class="gn-station">
-<header><h3>物流站 ${station}</h3>${x != null && y != null ? html`<span>中心第 ${x} 列，第 ${y} 行</span>` : ''}
-${common != null ? html`<span class="gn-limit">每种上限 ${num(common)}</span>` : ''}</header>
-<div class="gn-tables">
-<table aria-label="物流站 ${station} 的接口"><thead><tr><th scope="col">站口</th><th scope="col">方向</th><th scope="col">物品</th></tr></thead>
-<tbody>${ports.map((p) => html`<tr><td>${p.slot != null ? `${p.slot} 号口` : ''}</td><td>${p.dir === 'out' ? '出' : p.dir === 'in' ? '进' : ''}</td><td>${itemCell(p.item)}</td></tr>`)}</tbody></table>
-<table aria-label="物流站 ${station} 的库存"><thead><tr><th scope="col">库存</th><th scope="col">设置</th>${caps ? html`<th scope="col">上限</th>` : ''}</tr></thead>
-<tbody>${stock.map((s) => html`<tr><td>${itemCell(s.item)}</td><td>${s.role}</td>${caps ? html`<td>${s.max != null ? num(s.max) : ''}</td>` : ''}</tr>`)}</tbody></table>
-</div></section>`;
+/** 图上的字母：groups 是图上的几组工厂 [{ letter, product, factoryId, count, levels }]。字母按产物定，同一样东西两种工厂做的并成一行；大写在前、小写（熔炉）在后 */
+export function letterRows(groups, nameOf) {
+  const by = new Map();
+  for (const g of groups ?? []) {
+    if (!g.product || g.letter === '?') continue;
+    const row = by.get(g.letter) ?? by.set(g.letter, { letter: g.letter, name: nameOf(g.product), makers: [] }).get(g.letter);
+    row.makers.push({ name: nameOf(g.factoryId), n: g.count, levels: g.levels ?? 1 });
+  }
+  const small = (r) => r.letter !== r.letter.toUpperCase();
+  return [...by.values()].sort((a, b) => small(a) - small(b) || (a.letter < b.letter ? -1 : 1));
 }
-export const resultBlocks = (r) => html`${r?.debug ? debugBlock(r.str) : copyBlock(r)}
-<div class="gn-res-p"><h2 class="gn-res-h">接口</h2>${r?.ports[0]?.station ? r.ports.map(stationTables) : html`<ul class="gn-res-l">${r ? r.ports.map((t) => html`<li>${t}</li>`) : html`<li class="wait">生成后列在这里</li>`}</ul>`}</div>
-${r && r.notes === null ? '' : html`<div class="gn-res-p" id="gn-check"><h2 class="gn-res-h">检查</h2><ul class="gn-res-l">${r ? r.notes.map((n) => html`<li class="${n.err ? 'err' : n.ok ? 'ok' : ''}">${n.t}</li>`) : html`<li class="wait">生成后列在这里</li>`}</ul></div>`}`;
+const lettersBlock = (rows) => html`<div class="gn-res-p"><h2 class="gn-res-h">图上的字母</h2><ul class="gn-abc">${rows.map((r) => html`<li><b class="bl">${r.letter}</b>${icon({ name: r.name })}<span class="gn-abc-n bl" title="${r.name}">${r.name}</span>${r.makers.map((m) => html`<span class="gn-abc-m"><span class="bl">${m.name}</span><span class="num bl">×${num(m.n)}</span>${m.levels > 1 ? html`<span class="bl">叠 ${m.levels} 层</span>` : ''}</span>`)}</li>`)}</ul></div>`;
+const notesBlock = (notes) => html`<div class="gn-res-p" id="gn-check"><h2 class="gn-res-h">要注意</h2><ul class="gn-res-l">${notes.map((n) => html`<li class="${n.err ? 'err' : ''}">${n.t}</li>`)}</ul></div>`;
+export const resultBlocks = (r) => html`${r?.notes?.length ? notesBlock(r.notes) : ''}${r?.letters?.length ? lettersBlock(r.letters) : ''}${r?.debug ? debugBlock(r.str) : copyBlock(r)}`;

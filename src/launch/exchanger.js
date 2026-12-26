@@ -16,7 +16,7 @@
 //   纬度同发射井、射线接收站阵列跟左栏「建设纬度」（图高、宽不超过那一片的纬度带）。
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
-import { beltNotes, SUB, TESLA, COATER, PRO, PRO_SLOT, SPRAY, SPRAYS, BELTS, SPLITTER, SLOT, NEAR_SPLIT, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote, network } from './common.js';
+import { beltNotes, SUB, TESLA, COATER, PRO, PRO_SLOT, SPRAY, SPRAYS, BELTS, SPLITTER, SLOT, NEAR_SPLIT, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote, network, gridBlock } from './common.js';
 import { powerReach } from '../rules/power.js';
 import { EXCHANGER_MW_PER, EXCHANGER_PER_MIN, EXCHANGER_WORK_MW, EXCHANGER_IDLE_MW } from './specs.js';
 
@@ -162,6 +162,7 @@ export function exchangerModel(r) {
 /**
  * 能量枢纽阵列（放电）。mw 要多少 MW；选项见 DEFAULTS（belt、station 'ils' | 'pls' | ''、pile 站出货叠几层、power 'substation' | 'tesla' | ''（只给物流站）、
  * zone 建设纬度（LAT_ZONES 的 key 或 latZone() 的结果）、warper、maxWidth / maxHeight / maxAspect）。一条空蓄电器带运不过来就分几份粘贴：返回其中一份。
+ * 给了 grid = { cols, rows } 就不看 mw：正好 rows 排、每排 cols 台。
  */
 export function exchangerArray(mw, opts = {}) {
   const o = optionsOf(DEFAULTS, opts);
@@ -172,12 +173,13 @@ export function exchangerArray(mw, opts = {}) {
   o.zone = zoneOpt(o.zone);
   o.maxHeight = Math.min(o.maxHeight ?? Infinity, o.zone.rows);
   o.maxWidth = Math.min(o.maxWidth ?? Infinity, o.zone.cells);
-  const need = Math.max(1, Math.ceil(mw / per - 1e-9));
   const belt = BELTS[o.belt];
   const cap = Math.max(1, Math.floor(belt.perMin / perMin + 1e-9));
-  let copies = Math.max(1, Math.ceil(need / cap));
+  const fixed = opts.grid ? gridBlock(opts.grid, cap, ({ cols }) => ({ m: cols, p: pitchAt(ratioOf(o)), ratio: ratioOf(o) })) : null;
+  const need = fixed ? fixed.need : Math.max(1, Math.ceil(mw / per - 1e-9));
+  let copies = fixed ? fixed.copies : Math.max(1, Math.ceil(need / cap));
   let n = Math.ceil(need / copies);
-  let size = sizeFor(n, o);
+  let size = fixed ? fixed.got : sizeFor(n, o);
   while (!size && n > 1) {
     copies++;
     n = Math.ceil(need / copies);

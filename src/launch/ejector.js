@@ -16,7 +16,7 @@
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
-import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, COATER_X, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, widestFor, fits, records } from './common.js';
+import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, COATER_X, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, widestFor, fits, records, gridBlock } from './common.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { EJECTOR_WORK_MW, EJECTOR_IDLE_MW } from './specs.js';
 
@@ -167,6 +167,32 @@ function sizeFor(n, o) {
 }
 
 /**
+ * 填了几排 × 几列：一条带两排，单数排时最后一条带只留带南那排（只有一排、供电不用卫星配电站时留带北的，塔才连得到站边那座）。
+ * 卫星配电站占掉弹射器的位，就多排几个位，
+ * 每排照样正好 cols 台。返回 { rows 带子条数, m, g, keep, pw }，供电放不下返回 null
+ */
+function gridSize({ cols, rows }, o) {
+  const lanes = Math.ceil(rows / 2);
+  const drop = rows === 1 && o.power !== 'substation' ? 'down' : 'up';
+  for (let m = cols; m <= 2 * cols + 4; m++) {
+    const g = grid(lanes, m, o);
+    const slots = g.slots.filter((s) => !(rows % 2 && s.r === lanes - 1 && s.side === drop));
+    const pw = placePower(slots, m, o, powerTargets(o));
+    if (!pw) continue;
+    const count = new Map(), keep = [], sub = new Set();
+    slots.forEach((s, i) => {
+      const k = `${s.r}${s.side}`, n = count.get(k) ?? 0;
+      if (pw.sub.has(i)) sub.add(keep.length);
+      else if (n < cols) count.set(k, n + 1);
+      else return;
+      keep.push(s);
+    });
+    if (count.size === rows && [...count.values()].every((n) => n === cols)) return { rows: lanes, m, g, keep, pw: { sub, towers: pw.towers } };
+  }
+  return null;
+}
+
+/**
  * 蓝图生成器画图用的模型（字段同 web/src/model.js 的 renderModel、分馏阵列的 arrayModel）：
  * 弹射器按排（同一个 y）一组、字母 A，分拣器从带子那节取料送进弹射器，供电设施、物流站、太阳帆带、增产剂带和喷涂机
  */
@@ -217,18 +243,21 @@ export function ejectorModel(r) {
 /**
  * 弹射器阵列。rate 每分钟要打出去的太阳帆；选项见 DEFAULTS（spray 喷的增产剂 0~3、orbit 发往几号轨道、belt 1~3、sorter 分拣器 ID、
  * station 'ils' | 'pls' | ''、pile 站出货叠几层 1~4、power 'substation' | 'tesla' | ''、warper 星际站放翘曲器格、maxWidth / maxHeight / maxAspect 上限）。
+ * 给了 grid = { cols, rows } 就不看 rate：正好 rows 排、每排 cols 台。
  * 一张图（一条带）放不下就分几份粘贴：返回其中一份。
  */
 export function ejectorArray(rate, opts = {}) {
   const o = optionsOf(DEFAULTS, opts);
   const per = perEjector(o.spray);
-  const need = Math.ceil(rate / per - 1e-9);
   const beltMin = BELTS[o.belt].perMin * o.pile;
   const cap = Math.max(1, Math.floor(beltMin / per));
+  const fixed = opts.grid ? gridBlock(opts.grid, cap, (b) => gridSize(b, o)) : null;
+  if (opts.grid && !fixed) throw new Error('弹射器阵列：这几排几列放不下供电设施。');
+  const need = fixed ? fixed.need : Math.ceil(rate / per - 1e-9);
   // 一份放不下（台数超过一条带的运力，或宽长上限太小）就多分几份
-  let copies = Math.max(1, Math.ceil(need / cap));
+  let copies = fixed ? fixed.copies : Math.max(1, Math.ceil(need / cap));
   let n = Math.ceil(need / copies);
-  let size = sizeFor(n, o);
+  let size = fixed ? fixed.got : sizeFor(n, o);
   while (!size && n > 1) {
     copies++;
     n = Math.ceil(need / copies);
@@ -236,7 +265,7 @@ export function ejectorArray(rate, opts = {}) {
   }
   if (!size) throw new Error('弹射器阵列：宽度、长度上限太小，一台都放不下');
   const { rows, m } = size;
-  const g = grid(rows, m, o);
+  const g = size.g ?? grid(rows, m, o);
   const extra = powerTargets(o);
   // 多出来的弹射器位：顺着带子从末端往回空出来（空出的位不再参与供电），供电重新放，空到刚好还够 n 台为止（二分找最多能空几个）。
   // 最后一条带上最先到的那个位留到最后才空（它撑着图的上沿，宽长、长宽比上限不变）；带子截到最后一条带上最后一台再往外 END 格
@@ -257,9 +286,9 @@ export function ejectorArray(rate, opts = {}) {
     const p = placePower(k, m, o, extra);
     return p && k.length - p.sub.size >= n && fits(extent(g, k, p, o, lastToOf(k)), o) ? { keep: k, pw: p } : null;
   };
-  let best = trial(0);
+  let best = size.keep ? size : trial(0);
   let lo = 0;
-  let hi = Math.max(0, g.slots.length - n);
+  let hi = size.keep ? 0 : Math.max(0, g.slots.length - n);
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     const t = trial(mid);

@@ -19,8 +19,8 @@ document.addEventListener('click', function (e) {
   if (s && n) s.textContent = n;
 }, true);
 </script>
-<link rel="stylesheet" href="/a/ui-62XE2CXC.css">
-<link rel="stylesheet" href="/a/generator-page-VGRYTEFZ.css">
+<link rel="stylesheet" href="/a/ui-R34HKMNX.css">
+<link rel="stylesheet" href="/a/generator-page-DDSDL5RC.css">
 <link rel="icon" href="/favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="다이슨 스피어 프로그램 (Dyson Sphere Program)의 생산 라인을 플레이어가 수작업으로 지은 듯한 청사진으로 자동 배치합니다. 목표 생산물과 분당 생산량을 고르고 청사진 코드를 복사하면 그대로 게임에 붙여넣을 수 있습니다. 무료이며 설치 없이 브라우저에서 실행됩니다.">
@@ -60,7 +60,7 @@ document.addEventListener('click', function (e) {
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/ko/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>DSP 툴킷</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">한국어</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="도구"><a class="nx-tab bl" href="/ko/calc/">생산 계산기</a><a class="nx-tab on bl" href="/ko/" aria-current="page">청사진 생성기</a><a class="nx-tab bl" href="/ko/viewer/">청사진 뷰어</a><a class="nx-tab bl" href="/ko/seed/">시드 찾기</a><a class="nx-tab bl" href="/en/tips/">게임 메커니즘</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/ko/" data-act="old" title="클릭하면 4.6.4(으)로 바뀝니다"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.1</span></a><button type="button" data-act="theme"><span class="bl">다크 모드</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">소스 코드</span></a><button type="button" data-act="share"><span class="bl">공유</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">더 보기</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="/ov/ko/" data-act="old" title="클릭하면 4.6.4(으)로 바뀝니다"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.2</span></a><button type="button" data-act="theme"><span class="bl">다크 모드</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">소스 코드</span></a><button type="button" data-act="share"><span class="bl">공유</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">더 보기</span></button></div>
 </div></header>
 <main class="nx-shell gn" data-look="open">
 <span class="gn-live" data-slot="live" role="status" aria-atomic="true"></span>
@@ -93,11 +93,9 @@ document.addEventListener('click', function (e) {
 </section>
 </main>
 <div class="nx-below gn-below">
-<section class="gn-res" data-slot="res" aria-label="청사진 코드, 입출력 및 검사"><div class="gn-res-p"><h2 class="gn-res-h"><label for="gn-bp">청사진 코드</label></h2>
+<section class="gn-res" data-slot="res" aria-label="도면의 글자 및 청사진 코드"><div class="gn-res-p"><h2 class="gn-res-h"><label for="gn-bp">청사진 코드</label></h2>
 <textarea class="gn-res-bp" id="gn-bp" readonly spellcheck="false" placeholder="生成后出现在这里"></textarea>
-<div class="gn-res-row"><button class="gn-res-copy" type="button" data-act="copy" disabled>청사진 복사</button></div></div>
-<div class="gn-res-p"><h2 class="gn-res-h">입출력</h2><ul class="gn-res-l"><li class="wait">생성하면 여기에 나열됩니다</li></ul></div>
-<div class="gn-res-p" id="gn-check"><h2 class="gn-res-h">검사</h2><ul class="gn-res-l"><li class="wait">생성하면 여기에 나열됩니다</li></ul></div></section>
+<div class="gn-res-row"><button class="gn-res-copy" type="button" data-act="copy" disabled>청사진 복사</button></div></div></section>
 <section class="about" lang="ko" data-i18n="off" aria-labelledby="about-title">
 <h1 id="about-title">다이슨 스피어 프로그램 생산 라인 청사진 생성기</h1>
 <p>목표 생산물을 하나 고르고 분당 생산량을 입력하면 생산 라인 전체를 청사진 1장으로 배치합니다. 광석부터 완제품까지 제련기와 조립기가 몇 대씩 필요한지 계산하고 벨트, 분류기, 전력 공급 시설도 함께 놓으므로, 청사진 코드를 복사해 게임에 붙여넣으면 바로 건설할 수 있습니다.</p>
@@ -131,26 +129,26 @@ document.addEventListener('click', function (e) {
 </section>
 </div>
 <div class="gn-slot" data-slot="phbar"></div>
-<link rel="modulepreload" href="/a/c-PIXQEUCT.js">
+<link rel="modulepreload" href="/a/c-BQ7XSDGH.js">
 <link rel="modulepreload" href="/a/c-JICMAWYF.js">
 <link rel="modulepreload" href="/a/c-6RDCIZGY.js">
 <link rel="modulepreload" href="/a/c-LLMA56AI.js">
 <link rel="modulepreload" href="/a/c-VG4YBLZC.js">
-<link rel="modulepreload" href="/a/c-VQCTPKZL.js">
-<link rel="modulepreload" href="/a/c-45N2RJTR.js">
+<link rel="modulepreload" href="/a/c-UDP2QU24.js">
+<link rel="modulepreload" href="/a/c-CEJSTTRQ.js">
 <link rel="modulepreload" href="/a/c-QBTCE66K.js">
 <link rel="modulepreload" href="/a/c-QIC2ZWBO.js">
-<link rel="modulepreload" href="/a/c-C2YJSMZZ.js">
-<link rel="modulepreload" href="/a/c-EMGZRAPO.js">
+<link rel="modulepreload" href="/a/c-KI53P4YZ.js">
+<link rel="modulepreload" href="/a/c-2KVXH3DM.js">
 <link rel="modulepreload" href="/a/c-FO6YHNHF.js">
-<link rel="modulepreload" href="/a/c-KHIMPZTV.js">
+<link rel="modulepreload" href="/a/c-DEBCWZ7Q.js">
 <link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
-<link rel="modulepreload" href="/a/c-OBUZJ5PX.js">
-<link rel="modulepreload" href="/a/c-EBGYAAQS.js">
+<link rel="modulepreload" href="/a/c-N5M4OBKR.js">
+<link rel="modulepreload" href="/a/c-FC7M466G.js">
 <link rel="modulepreload" href="/a/c-LMSC4CDS.js">
 <link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
 <link rel="modulepreload" href="/a/c-HAGGREZ7.js">
 <link rel="modulepreload" href="/a/c-UXYOOXS5.js">
-<script type="module" src="/a/generator-BKUKR65T.js"></script>
+<script type="module" src="/a/generator-EUVMGAGK.js"></script>
 </body>
 </html>

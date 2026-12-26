@@ -21,7 +21,7 @@
 //   供电只管物流站和喷涂机：电力感应塔在站东南 (3, −3)（增产剂带圈里），卫星配电站在站西 8 格。
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
-import { beltNotes, SUB, TESLA, COATER, PRO_SLOT, BELTS, PRO, SPRAYS, SPRAY, SPLITTER, SLOT, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote, network } from './common.js';
+import { beltNotes, SUB, TESLA, COATER, PRO_SLOT, BELTS, PRO, SPRAYS, SPRAY, SPLITTER, SLOT, optionsOf, fits, singleExtent, records, zoneOpt, zoneNote, network, gridBlock } from './common.js';
 import { powerReach } from '../rules/power.js';
 import { RECEIVER_WORK_MW, RECEIVER_IDLE_MW } from './specs.js';
 
@@ -180,6 +180,7 @@ export function receiverModel(r) {
 /**
  * 射线接收站阵列。rate 每分钟要的临界光子；选项见 DEFAULTS（spray 透镜喷的增产剂 0~3、belt 1~3、station 'ils' | 'pls' | ''、pile 站出货叠几层、
  * power 'substation' | 'tesla' | ''、zone 建设纬度（LAT_ZONES 的 key 或 latZone() 的结果）、warper、maxWidth / maxHeight / maxAspect）。sorter 不用（没有分拣器），留着和别的阵列同一套选项。
+ * 给了 grid = { cols, rows } 就不看 rate：正好 rows 排、每排 cols 台。
  * 一条光子带运不过来就分几份粘贴：返回其中一份。独立检查（receiver-check.js）按返回的 narrow 查窄格。
  */
 export function receiverArray(rate, opts = {}) {
@@ -189,12 +190,13 @@ export function receiverArray(rate, opts = {}) {
   o.maxHeight = Math.min(o.maxHeight ?? Infinity, o.zone.rows);
   o.maxWidth = Math.min(o.maxWidth ?? Infinity, o.zone.cells);
   const per = perReceiver(o.spray);
-  const need = Math.ceil(rate / per - 1e-9);
   const belt = BELTS[o.belt];
   const cap = Math.max(1, Math.floor(belt.perMin / per + 1e-9));
-  let copies = Math.max(1, Math.ceil(need / cap));
+  const fixed = opts.grid ? gridBlock(opts.grid, cap, ({ cols }) => ({ m: cols, p: pitchAt(ratioOf(o)), ratio: ratioOf(o) })) : null;
+  const need = fixed ? fixed.need : Math.ceil(rate / per - 1e-9);
+  let copies = fixed ? fixed.copies : Math.max(1, Math.ceil(need / cap));
   let n = Math.ceil(need / copies);
-  let size = sizeFor(n, o);
+  let size = fixed ? fixed.got : sizeFor(n, o);
   while (!size && n > 1) {
     copies++;
     n = Math.ceil(need / copies);

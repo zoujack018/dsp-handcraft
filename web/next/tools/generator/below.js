@@ -1,15 +1,11 @@
-// 图下的接口和检查沿用旧版 fillPorts、fillNotes、fillFlatPorts。站口和库存分开列，同一种料不一定只接一个口。
-// 规划器自己的过程和来由打到控制台（dev）。用到才下，和 draw.js 一起
+// 出图以后要跟玩家说的话，沿用旧版 fillNotes。页面上只写要改的（err）和贴的时候非知道不可的（must），别的和规划器自己的过程一起打到控制台（dev）。
+// 用到才下，和 draw.js 一起
 import { num } from '../../lib/format.js';
 import { extraNote, shortNotes } from '../../../src/extra-note.js';
 import { cutPlan } from '../../../src/big-note.js';
 import { SORTER } from './parts.js';
 
-const ROLE_NAMES = ['仓储', '供应', '需求'];
 const fmt = (v) => num(v, 1);
-/** 蓝图里实际的设置：本地、星际一样写一个，不一样分开写 */
-const cfgTxt = (x) => (x.localRole === x.remoteRole ? ROLE_NAMES[x.localRole] : `本地${ROLE_NAMES[x.localRole]}、星际${ROLE_NAMES[x.remoteRole]}`);
-const roleTxt = (r) => (r === 'supply' ? '供应' : r === 'warper' ? '星际需求' : '需求');
 
 /** 共享翘曲器这几句（同旧版 warperNote） */
 function warperNote(w) {
@@ -20,7 +16,7 @@ function warperNote(w) {
 }
 
 /**
- * 切块拼成的大图（worker.js 的 bigRun，结果里的 mosaic）「检查」里的几条 [{ t, err }]：产量不够的块（红）、几种块几份、怎么贴、
+ * 切块拼成的大图（worker.js 的 bigRun，结果里的 mosaic）的几条 [{ t, err, must }]：产量不够的块（红）、几种块几份、怎么贴、
  * 块之间运什么、还要从外面送多少、副产物要运走、哪几座站缺翘曲器、运输科技要高。原句同旧版 web/src/big-note.js 的 mosaicNotes（那边写成 <li>，这边一句一项）；
  * 块之间运的东西多于 5 样时只列 4 样，后面写还有几样（旧版收进「还有 N 样」的折叠里）
  */
@@ -30,10 +26,10 @@ export function mosaicLines(m) {
   const li = [
     ...(m.short ?? []).map((x) => ({ t: x.share > 0 ? `「${x.name}」这块只能产出要的 ${Math.floor(x.share * 100)}%。` : `「${x.name}」这块没试跑成，产量没核对。`, err: true })),
     { t: `${m.kinds} 种块，共 ${m.copies} 份。` },
-    ...(m.high ? high : [`整张 ${m.w} 列 × ${m.h} 行。`, '只能贴在赤道附近，别转方向。']).map((t) => ({ t })),
+    ...(m.high ? high : [`整张 ${m.w} 列 × ${m.h} 行。`, '只能贴在赤道附近，别转方向。']).map((t, i) => (i ? { t, must: true } : { t })),
   ];
   // spots：南北 7 个位置里几个贴得下
-  if (!m.high && m.spots < 7) li.push({ t: '贴不下就往南或往北挪 5 行。' });
+  if (!m.high && m.spots < 7) li.push({ t: '贴不下就往南或往北挪 5 行。', must: true });
   const between = m.between ?? [];
   if (between.length) {
     const row = (x) => `${x.name} ${fmt(Math.min(x.need, x.supply))}/分`; // 只写图里自己做、自己用的那部分
@@ -41,20 +37,11 @@ export function mosaicLines(m) {
     const more = between.length - shown;
     li.push({ t: `块之间靠物流站运：${between.slice(0, shown).map(row).join('、')}${more ? `，还有 ${more} 样` : ''}。` });
   }
-  for (const x of between) if (x.supply < 0.99 * x.need) li.push({ t: `${x.name}还要从外面送 ${fmt(x.need - x.supply)}/分。` });
-  for (const x of m.spill ?? []) li.push({ t: `多出${x.name} ${fmt(x.rate)}/分，要运走，不然会堵。` });
-  if (m.dry?.length) li.push({ t: `物流站 ${m.dry.join('、')} 接不上翘曲器带，也没有空格存翘曲器。` });
+  for (const x of between) if (x.supply < 0.99 * x.need) li.push({ t: `${x.name}还要从外面送 ${fmt(x.need - x.supply)}/分。`, must: true });
+  for (const x of m.spill ?? []) li.push({ t: `多出${x.name} ${fmt(x.rate)}/分，要运走，不然会堵。`, must: true });
+  if (m.dry?.length) li.push({ t: `物流站 ${m.dry.join('、')} 接不上翘曲器带，也没有空格存翘曲器。`, must: true });
   li.push({ t: '运输机、运输船的科技要高，不然料送不够。' });
   return li;
-}
-/** 大图的「接口」：一种块贴好几份，存的东西一样的站并成一行，写几座（同旧版 big-note.js 的 stationRows）。storageOf(站) 是这座站存什么的那几个字 */
-export function stationGroups(cfgs, storageOf) {
-  const same = new Map();
-  cfgs.forEach((cfg, k) => {
-    const s = storageOf(cfg);
-    (same.get(s) ?? same.set(s, []).get(s)).push(k + 1);
-  });
-  return [...same].map(([s, at]) => (at.length > 1 ? `${at.length} 座物流站：${s}` : `物流站 ${at[0]}：${s}`));
 }
 /** 跨线图（高纬度排太高时，worker.js 的 tallHigh → crossRun）出图后的几句：两块多大、怎么贴；两块各做各的写线北做几成；太长的写调低产量（同旧版状态栏，一句一项，外语页按句翻） */
 function crossLines(c) {
@@ -62,53 +49,15 @@ function crossLines(c) {
     `跨线图：线南 ${c.south.x}×${c.south.y}、线北 ${c.north.x}×${c.north.y}。贴的时候吸到 46.8° 线上。`,
     c.northShare ? `两块各做各的，互不相连，线北做 ${c.northShare}%。` : '',
     c.long ? '图太长，产量调低会方正些。' : '',
-  ].filter(Boolean).map((t) => ({ t }));
-}
-
-/** 「接口」：物流站居中的按站列出存什么、哪几个口；阵列列出入口出口；靠边的写从哪一边第几行送入、出来。flat 是无带蓝图 */
-export function portsOf(d, nameOf, { flat = false } = {}) {
-  const storageOf = (cfg) => cfg.storage.filter((x) => x.itemId).map((x) => `${nameOf(x.itemId)}（${cfgTxt(x)}）`).join('、');
-  // 大图：一样的站并成一行；跨线图：两块各有物流站，列每座存什么（位置在图上看），后面接共享翘曲器那几句（同旧版 fillFlatPorts）
-  if (d.mosaic) {
-    const rows = stationGroups(d.stationCfg ?? [], storageOf);
-    return rows.length ? rows : ['没有物流站'];
-  }
-  if (d.cross) {
-    const rows = (d.stationCfg ?? []).map((cfg, k) => `物流站 ${k + 1}：${storageOf(cfg)}`);
-    return [...(rows.length ? rows : ['没有物流站']), ...warperNote(d.cross.warper)];
-  }
-  if (flat) {
-    const rows = (d.stationCfg ?? []).map((cfg, k) => `物流站 ${k + 1}：${storageOf(cfg)}`);
-    return rows.length ? rows : ['没有物流站'];
-  }
-  if (d.stations?.length) {
-    return d.stations.map((st, k) => {
-      const cfg = d.stationCfg?.[k]?.storage?.filter((x) => x?.itemId);
-      const stock = cfg?.length
-        ? cfg.map((x) => ({ item: nameOf(x.itemId), role: x.localRole != null && x.remoteRole != null ? cfgTxt(x) : '', max: x.max }))
-        : (st.items ?? []).map((it) => ({ item: it.name, role: it.role ? roleTxt(it.role) : '' }));
-      // 库存照存储格的顺序。站口从 0 开始，同种物品能接好几个口。
-      const max = stock[0]?.max;
-      const common = max != null && stock.every((x) => x.max === max) ? max : null;
-      const ports = (st.ports ?? []).slice().sort((a, b) => a.slot - b.slot);
-      return { station: k + 1, x: st.x, y: st.y, common, stock, ports };
-    });
-  }
-  const ports = d.ports ?? [];
-  if (d.array && ports.length) return ports.map((p) => `${p.kind === 'in' ? '原料入口' : '成品出口'} · ${p.item} ${fmt(p.rate)}/分`);
-  const lines = ports
-    .slice()
-    .sort((a, b) => (a.kind === b.kind ? b.y - a.y : a.kind === 'in' ? -1 : 1))
-    .map((p) => (p.kind === 'in' ? `${p.item} ${fmt(p.rate)}/分，从${p.side}边第 ${p.y} ${p.unit ?? '行'}送入` : `成品 ${p.item} ${fmt(p.rate)}/分，从${p.side}边第 ${p.y} ${p.unit ?? '行'}出来`));
-  return lines.length ? lines : ['没有外部接口。'];
+  ].filter(Boolean).map((t, i) => (i ? { t } : { t, must: true }));
 }
 
 /** 按哪片纬度排的：贴的时候别转 90°（同旧版 zoneNote） */
 function zoneNote(d) {
   if (d.tall) return [{ t: `这张高 ${d.tall.rows} 行，高纬度贴不下，只能贴在赤道附近。`, err: true }];
-  if (d.reach) return [{ t: `能贴到南北纬 ${d.reach}°。粘贴时别转向。` }];
+  if (d.reach) return [{ must: true, t: `能贴到南北纬 ${d.reach}°。粘贴时别转向。` }];
   if (d.zone && d.array && d.ports?.length) return [{ t: '粘贴时别转向。' }];
-  if (d.zone) return [{ t: `按${d.zone.name}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。` }];
+  if (d.zone) return [{ must: d.zone.from > 0, t: `按${d.zone.name}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。` }];
   return [];
 }
 /** 排不出可行的图时按问题种类合并成几行（同旧版的 PEN） */
@@ -123,9 +72,10 @@ function flowNotes(d) {
 }
 
 /**
- * 「检查」：li [{ t 一句话, err 要改的（红）, ok 通过 }]，dev 是控制台里看的细节。flat：无带蓝图不报（DSQ 的槽位写法、隔空连带子是无带流本来的样子），
+ * li [{ t 一句话, err 要改的（红）, must 贴的时候非知道不可, ok 通过 }]，dev 是控制台里看的细节。flat：无带蓝图不报（DSQ 的槽位写法、隔空连带子是无带流本来的样子），
  * li 是 null，这一栏藏起来（同旧版）。cut：这个网站能切块排（有「Rust 加速」、没灰掉），排不成又差一样设置就能切的写差哪样（worker.js 的 cutHint）
  */
+const SHEETS = /份粘贴|粘贴 \d+ 份|要贴 \d+ 张/; // 一张放不下：不写玩家就只贴一份
 export function notesOf(d, { flat = false, cut = false } = {}) {
   const li = [], dev = [];
   const check = d.check ?? { ok: true, errors: [], warnings: [] }, validate = d.validate ?? { errors: [] }, m = d.metrics ?? {};
@@ -145,7 +95,7 @@ export function notesOf(d, { flat = false, cut = false } = {}) {
   if (d.array) {
     for (const e of check.errors ?? []) li.push({ t: e, err: true });
     dev.push(...(check.warnings ?? []));
-    for (const n of d.array.notes ?? []) li.push({ t: n });
+    for (const n of d.array.notes ?? []) li.push(SHEETS.test(n) ? { t: n, must: true } : { t: n });
     li.push(...zoneNote(d));
     if (d.array.legend != null) { if (d.array.legend) li.push({ t: d.array.legend }); }
     else if (d.array.plan?.engine === 'anneal') li.push({ t: '图中字母是各个氢循环（每个接物流站一个出站口、一个进站口）；三角指向分馏塔的产物口。半层的是重氢跨过回程带的那一节，1 层的是增产剂带，分在 L2、L3 查看。' });
@@ -191,6 +141,6 @@ export function notesOf(d, { flat = false, cut = false } = {}) {
   }
   if (ad?.warper) li.push(...warperNote(ad.warper).map((t) => ({ t })));
   dev.push(...(ad?.notes ?? []));
-  if (d.byproducts?.length) li.push({ t: `副产物 ${d.byproducts.map((b) => `${b.name} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : '，要接走，不然会堵'}。` });
+  if (d.byproducts?.length) li.push({ t: `副产物 ${d.byproducts.map((b) => `${b.name} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : '，要接走，不然会堵'}。`, ...(d.stations?.length ? {} : { must: true }) });
   return { li, dev, unlock };
 }

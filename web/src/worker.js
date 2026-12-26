@@ -29,7 +29,7 @@ import { RESTACK_FULL_TECH } from '../../src/rules/restack.js';
 import { chainTiles } from '../../src/model/layout.js';
 import { beltStats, runStats } from '../../src/plan/reroute.js';
 import { checkBlueprint, checkAreas, crossPower, crossSeam } from '../../src/emit/check.js';
-import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, crossBands, defaultRecipe, recipesProducing, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
+import { ITEMS, RAW_ITEM_IDS, BELT_IDS, PILE_SORTER_TECH, factory, recipeChoices, LAT_ZONE_KEYS, freeZone, LAT_BANDS, crossBands, defaultRecipe, recipesProducing, addGameData, plannable, recipe as recipeOf, baseItem } from '../../src/gamedata.js';
 import { renderModel, groupLabels } from './model.js';
 import { foldedLook } from './folded.js';
 import { foldMany } from '../../src/plan/fold/many.js';
@@ -139,25 +139,32 @@ const launchOn = (L, rid) => Number(rid) === L.recipe || (!!L.fuels && L.fuels[N
 const LAUNCH_BY_RECIPE = new Map(Object.values(LAUNCHERS).flatMap((L) => (L.fuels ? Object.keys(L.fuels).map((rid) => [Number(rid), L]) : [[L.recipe, L]])));
 /** 外部供应弹窗里的新配方卡：燃料发电阵列每种燃料一张 */
 const launchChoices = (L) => (L.fuels ? Object.entries(L.fuels).map(([rid, f]) => ({ id: Number(rid), name: `${L.array}（${FUELS[f]?.name ?? ITEMS.get(f).name}）`, line: L.line })) : [{ id: L.recipe, name: L.array, line: L.line }]);
+/** 几排 × 几列最多填这么多台：最小的机器铺满赤道那条带也就两万台上下 */
+const GRID_MOST = 50000;
 // 整套按实际落图台数算。带速低会拆成几份相同的图，向上取整后可能比目标多供几台。
 function makeArray(L, rate, p) {
   const o = { ...launchOptions(p), fuel: L.fuels ? fuelPick(L.id, p) : null };
   // 顶栏没有批量建造档位。普通带外接按最早能用的蓝图算，建筑数包括带子和分拣器（游戏规则 64）。
   o.early = !o.station && o.belt === 1;
-  if (!o.early) return L.make(rate, o);
+  if (!o.early && !o.grid) return L.make(rate, o);
   const limit = 150;
-  const fits = (r) => r.bp.buildings.length <= limit;
+  const band = LAT_BANDS[0], most = { rows: band.hi - band.lo, cells: band.cells }; // 自己填的排法只封这两样：一张图过不了赤道那条纬度带、绕不过一圈
+  const fits = (r) => (!o.early || r.bp.buildings.length <= limit) && (!o.grid || (r.height <= most.rows && r.width <= most.cells));
   const split = (r, k) => {
     r.copies *= k;
     r.notes.unshift(`要贴 ${r.copies} 张`);
     return r;
   };
-  if (o.grid && ['wind', 'solar', 'grid', 'turret'].includes(L.engine)) {
+  if (o.grid) {
     // 手填行列只取整除的子块，拼完仍是原来的总数。先试面积最大的，避免给大阵列先建一张用不了的图。
     const { cols, rows } = o.grid;
+    if (cols * rows > GRID_MOST) throw new Error('一个星球放不下这么多，少填几排几列。');
+    const whole = o.early ? null : L.make(rate, o);
+    if (whole && fits(whole)) return whole;
+    const cap = o.early ? limit : cols * rows;
     const blocks = [];
-    for (let x = 1; x <= Math.min(cols, limit); x++) if (cols % x === 0)
-      for (let y = 1; y <= Math.min(rows, limit / x); y++) if (rows % y === 0) blocks.push({ cols: x, rows: y });
+    for (let x = 1; x <= Math.min(cols, cap); x++) if (cols % x === 0)
+      for (let y = 1; y <= Math.min(rows, cap / x); y++) if (rows % y === 0) blocks.push({ cols: x, rows: y });
     blocks.sort((a, b) => b.cols * b.rows - a.cols * a.rows);
     for (const grid of blocks) {
       const r = L.make(rate, { ...o, grid });
@@ -212,8 +219,8 @@ function splitFraction(targets, raw0, recipes0, rare = null) {
   return { on, ej, ...(isGoal ? rareDefaults(targets, fracRaw, rest, null) : rareDefaults(targets, fracRaw, rest, rare)), isGoal };
 }
 
-/** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }；'gas'（量产计算器带过来的方案）只把氢、重氢改成外部供应；关着（以前存过设置的）为 null */
-const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : [], gasOnly: p.rare === 'gas' } : null);
+/** 页面参数里的珍奇默认：rare 开着时 { off: 玩家关掉的物品 ID }；'gas'（量产计算器带过来的方案）只把氢、重氢改成外部供应；关着（以前存过设置的）为 null。rareAcid：硫酸也默认外部供应（新版页面） */
+const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : [], gasOnly: p.rare === 'gas', acid: p.rareAcid === true } : null);
 /**
  * 页面参数（app.js 的 buildParams）→ 目标（编号、产量都转成数；老的单目标写法 target、rate 也认）和 splitFraction 的结果。
  * chain、forecast、run、fullRate、无带蓝图共用；targets 给了就用给的（fullRate 只按第一个目标、产量 1 算）
@@ -221,7 +228,7 @@ const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : []
 function goalsOf(p, targets = (p.targets || [{ target: p.target, rate: p.rate }]).map((t) => ({ target: Number(t.target), rate: Number(t.rate) }))) {
   return { targets, frac: splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p)) };
 }
-const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off, rare.gasOnly) : { raw, recipes, auto: [], autoExt: [] });
+const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off, rare.gasOnly, rare.acid) : { raw, recipes, auto: [], autoExt: [] });
 
 // 搜索力度分档（quick 快、normal 标准、fine 细，细档也叫美观档）：空间利用率达到 targetSpace 就停，没达到就把面积的权重加倍再搜，最多 retries 轮。
 // 没达标（不可行或利用率不到这一档）就换种子接着搜，直到达标或到 untilTarget.maxMs；这个上限只防极端的长尾，按大约 95% 的人碰不到来定，
@@ -1880,7 +1887,7 @@ function forecast(p) {
       const r = towerOf(targets[0].target, targets[0].rate, towerOptions(p, frac.recipes, targets[0].target));
       const k = r.sheets;
       const e = towerEnergy(r);
-      return { machines: r.machines * k, byFactory: [{ name: r.factoryName, count: r.machines * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [targets[0].target], supplied: r.inputs.map((x) => ITEMS.get(x.id)?.name), tower: { belts: r.belts, rate: r.outRate, stack: r.stack, sheets: k, full: r.full?.belts ?? null, stations: r.full ? r.copies : null }, ...rare };
+      return { machines: r.machines * k, byFactory: [{ name: r.factoryName, count: r.machines * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [targets[0].target], supplied: r.inputs.map((x) => ITEMS.get(x.id)?.name), tower: { belts: r.belts, rate: r.outRate, stack: r.stack, sheets: k, full: r.full?.belts ?? null, stations: r.full ? r.copies : null, per: r.span ? 2 : 1 }, ...rare };
     }
     if (!targets.every((t) => t.rate > 0)) return { error: '每分钟产量需要是正数。', chainItems, supplied, ...rare };
     if (frac.on && frac.isGoal) {
@@ -1901,7 +1908,7 @@ function forecast(p) {
       const n = LG.count(r);
       const e = launchEnergy(LG, r);
       const output = LG.unit ? null : { total: (r.avgMW ?? n * r.per) * k, unit: LG.mw ? 'MW' : '/分' };
-      const use = useOf(r);
+      const use = useOf(r, LG);
       if (use && LG.id !== 2202) use.total *= k; // 无线输电塔只算站在一处能充到的
 
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use, output, copies: k, ...rare };
@@ -3181,7 +3188,7 @@ function withMonitorIP(p) {
 }
 
 /** 左栏的全息信标同时管两件。接站才放，不能完整监测时仍保留信标。 */
-function withBeacon(str, line, p, { towerUnits, shares = null, near = 'open', within = false, zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
+function withBeacon(str, line, p, { towerUnits, mouths = null, shares = null, near = 'open', within = false, zones = [zoneFor(p)], target = line.targets.length === 1 ? line.targets[0] : null } = {}) {
   const plain = { blueprint: str, energy: line.energy };
   if (p.beacon === '0') return plain;
   try {
@@ -3198,7 +3205,7 @@ function withBeacon(str, line, p, { towerUnits, shares = null, near = 'open', wi
     if (!beacon) return plain;
     const ip = p.monitorIP;
     const goal = monitorGoal(line, target);
-    const monitors = addMonitorsTo(bp, goal, ip, zones, towerUnits, shares);
+    const monitors = addMonitorsTo(bp, goal, ip, zones, towerUnits, shares, mouths);
     if (monitors.length) beacon.parameters._defaultParams[6] = ip;
     const extra = beaconWatts(beacon) + monitors.length * MONITOR_W;
     const e = line.energy;
@@ -3506,22 +3513,21 @@ function towerRun(targets, frac, p) {
   // 有的配方把副产物排在前面（精炼油和氢），监测和标题都跟着玩家选的产物。
   const main = r.outputs.find((x) => x.id === target) ?? r.outputs[0];
   const by = r.outputs.filter((x) => x !== main);
-  const { blueprint, energy, monitors } = withBeacon(str, { targets: [main], byproducts: by, inputs: r.inputs, rows: [{ id: main.id, rate: main.rate, factory: r.factory, count: r.machines, spray: r.spray?.mode ?? null, recipeId: r.recipe }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray.level], rate: r.proPerMin } : null, energy: towerEnergy(r, cfg) }, p, { towerUnits: r.units });
+  const { blueprint, energy, monitors } = withBeacon(str, { targets: [main], byproducts: by, inputs: r.inputs, rows: [{ id: main.id, rate: main.rate, factory: r.factory, count: r.machines, spray: r.spray?.mode ?? null, recipeId: r.recipe }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray.level], rate: r.proPerMin } : null, energy: towerEnergy(r, cfg) }, p, { towerUnits: r.units, mouths: r.mouths });
   const zone = zoneOf(p);
   const check = checkBlueprint(blueprint, { zone: zoneFor(p) ?? undefined });
   const B = r.bp.buildings;
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
   const area = r.width * r.height;
   const g = factory(r.factory);
-  const st = B.find((b) => b.itemId === 2104 || b.itemId === 2103);
+  const sts = B.filter((b) => b.itemId === 2104 || b.itemId === 2103).slice(0, r.span ? 2 : 1); // 几份叠成一张时每份一样，只列第一份的
   const role = (n) => (n === 1 ? 'supply' : 'demand');
-  const storage = st.parameters.storage;
   const name = ITEMS.get(main.id)?.name ?? String(main.id);
   const belts1 = +r.belts.toFixed(3);
   return {
     target: name,
     rate: main.rate,
-    title: `${name} ${belts1} 带（${+r.outRate.toFixed(1)}/分）${r.stack > 1 ? (r.full ? `，满载 ${r.stack} 座叠成一张` : `，${r.stack} 份叠成一张`) : ''}${r.sheets > 1 ? ` × ${r.sheets} 张` : ''} · 一塔一物`,
+    title: `${name} ${belts1} 带（${+r.outRate.toFixed(1)}/分）${r.stack > 1 ? (r.full && !r.span ? `，满载 ${r.stack} 座叠成一张` : `，${r.stack} 份叠成一张`) : ''}${r.sheets > 1 ? ` × ${r.sheets} 张` : ''} · 一塔一物`,
     ms: Math.round(performance.now() - t0),
     threads: 1,
     metrics: {
@@ -3547,12 +3553,12 @@ function towerRun(targets, frac, p) {
     recipes: [{ item: name, recipe: recipeOf(r.recipe)?.name ?? '' }],
     model: withMonitors(r.model, monitors),
     ports: [],
-    stations: [{
+    stations: sts.map((st) => ({
       x: Math.round(st.localOffset[0].x),
       y: Math.round(st.localOffset[0].y),
-      items: storage.filter((s) => s.itemId).map((s) => ({ name: ITEMS.get(s.itemId)?.name ?? String(s.itemId), role: role(s.localRole) })),
-      ports: st.parameters.slots.map((sl, slot) => ({ slot, sl })).filter(({ sl }) => sl.dir).map(({ slot, sl }) => ({ slot, dir: sl.dir === 1 ? 'out' : 'in', item: ITEMS.get(storage[sl.storageIdx - 1]?.itemId)?.name ?? '' })),
-    }],
+      items: st.parameters.storage.filter((s) => s.itemId).map((s) => ({ name: ITEMS.get(s.itemId)?.name ?? String(s.itemId), role: role(s.localRole) })),
+      ports: st.parameters.slots.map((sl, slot) => ({ slot, sl })).filter(({ sl }) => sl.dir).map(({ slot, sl }) => ({ slot, dir: sl.dir === 1 ? 'out' : 'in', item: ITEMS.get(st.parameters.storage[sl.storageIdx - 1]?.itemId)?.name ?? '' })),
+    })),
     penalties: [],
     feasible: true,
     validate: { ok: true, errors: [] },
@@ -3560,7 +3566,7 @@ function towerRun(targets, frac, p) {
     check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: check.warnings },
     blueprint,
     stationCfg: cfg,
-    array: { notes: r.notes, legend: towerLegend(r), plan: { copies: r.copies, engine: 'tower' }, fracs: r.machines },
+    array: { notes: r.notes, legend: towerLegend(r), plan: { copies: r.copies, stack: r.stack, engine: 'tower' }, fracs: r.machines },
     energy,
     // 按哪片纬度排的（同直接生成：页面检查栏写一句，别转 90°）
     zone: zoneInfo(zone),
@@ -3572,10 +3578,12 @@ function towerLegend(r) {
     `图中 A 是${r.factoryName}，一排一组；彩色线是原料带（从物流站出来，到最后一台断头），产物带从东头往西回站`,
     r.face
       ? `两排面对面（${r.factory === 2310 ? '对撞机转了 90°，口在长的那头' : '下排转了 180°'}），中间通道里的带两排共用：原料往东，产物往西回站；三条带时上排错开一列`
-      : r.kind === 'pair' ? '两排一组时中间夹着两排共用的原料带，外侧的带在东头绕一圈供两排' : '',
+      : r.kind === 'pair' ? '两排一组时中间夹着两排共用的原料带，外侧的带在东头绕一圈供两排'
+        : r.kind === 'comb' ? '排和排之间的原料带上下两排共用，一条接左边的站、下一条接右边的站' : '',
     r.stubs ? '产物从东边的侧口放到两台之间那列的竖带上，竖带并进背后那条带，那条带在东头绕一圈回站' : '',
     r.pilers && r.restack ? '收产物的带上的短箭头是反着放的集装分拣器，从下游抓、退一格放回去，货就叠起来：一条带分两段收，东段叠一次后走第 1 层飞过西段，到工厂西头并起来再叠；双排上下两条再过桥并成一条进站'
       : r.pilers ? '收产物的带上的小方框是自动集装机：一条带分两段收，东段叠一次后走第 1 层飞过西段，到工厂西头并起来再叠；双排上下两条再过桥并成一条进站' : '',
+    r.folded ? '有些带两条叠在一格里走，一条在地面，一条高半层（在 L1.5 查看）' : '',
     r.coaters ? '站口出来那一竖列菱形是喷涂机，增产剂带在第 1 层从上到下（在 L2 查看）' : '',
     r.powerType === 'substation' ? '黄框是卫星配电站' : r.powerType === 'tesla' ? '黄圈是电力感应塔' : '',
   ].filter(Boolean).join('；') + '。';
@@ -3584,7 +3592,8 @@ function towerLegend(r) {
 function towerEnergy(r, cfg) {
   const n = r.machines;
   const w = ITEMS.get(r.factory)?.power ?? 0;
-  const stationIdle = STATION_IDLE_W * (r.stack ?? 1); // 几份叠成一张时每份一座站
+  const stations = (r.stack ?? 1) * (r.span ? 2 : 1); // 几份叠成一张时每份一座站（一座放不下那么多种物品的两座）
+  const stationIdle = STATION_IDLE_W * stations;
   const sorters = r.sorterCount * SORTER_W[r.sorter];
   const pilers = (r.pilers ?? 0) * PILER_W; // 合产物的自动集装机；换成反着放的集装分拣器时耗电一样
   const work = n * w + sorters + pilers + stationIdle;
@@ -3595,7 +3604,7 @@ function towerEnergy(r, cfg) {
     sorters,
     addons: r.coaters * COATER_W + pilers,
     stationIdle,
-    stations: r.stack ?? 1,
+    stations,
     stationCharge: r.station === 'pls' ? STATION_CHARGE_W_PLS : STATION_CHARGE_W,
     byFactory: [{ name: r.factoryName, count: n, watts: n * w }],
     idle: n * (IDLE_W[r.factory] ?? 0) + r.sorterCount * SORTER_IDLE_W[r.sorter] + r.coaters * COATER_IDLE_W + (r.pilers ?? 0) * PILER_IDLE_W + stationIdle,
@@ -3726,11 +3735,14 @@ function launchRun(L, rate, p) {
     zone: zoneInfo(zoneOf(p) ?? 'equator'),
     ...arrayReach(p, r),
     energy,
-    use: useOf(r),
+    use: useOf(r, L),
   };
 }
-/** 阵列有多大用（页面左栏右下角写 = 储电 54 GJ）：阵列给了 use 的才有；只传页面用得上的三样 */
-const useOf = (r) => (r?.use?.kind === 'ammo' ? { label: '弹药最多', unit: '个/分', total: r.use.perMin } : r?.use?.kind === 'power' ? { label: '开火用电', unit: 'MW', total: r.use.mw } : r?.use && typeof r.use.total === 'number' && r.use.label ? { label: r.use.label, unit: r.use.unit, total: r.use.total } : r?.wind && typeof r.mw === 'number' ? { label: '发电', unit: 'MW', total: r.mw } : null); // 风电阵列没带 use，照它的 MW
+/** 没带 use 的阵列照台数算：每台多少 × 几台 */
+const ARRAY_USE = { ejector: ['弹射', '帆/分'], silo: ['发射', '枚/分'], receiver: ['收光子', '个/分'], exchanger: ['放电', 'MW'], fuel: ['发电', 'MW'] };
+const plainUse = (r, L) => (ARRAY_USE[L.engine] ? { label: ARRAY_USE[L.engine][0], unit: ARRAY_USE[L.engine][1], total: L.count(r) * r.per } : null);
+/** 阵列有多大用（页面左栏右下角写 = 储电 54 GJ）；只传页面用得上的三样 */
+const useOf = (r, L) => (r?.use?.kind === 'ammo' ? { label: '弹药最多', unit: '个/分', total: r.use.perMin } : r?.use?.kind === 'power' ? { label: '开火用电', unit: 'MW', total: r.use.mw } : r?.use && typeof r.use.total === 'number' && r.use.label ? { label: r.use.label, unit: r.use.unit, total: r.use.total } : r?.wind && typeof r.mw === 'number' ? { label: '发电', unit: 'MW', total: r.mw } : plainUse(r, L)); // 风电阵列没带 use，照它的 MW
 /** 发射阵列的用电（字段同 powerDemand）：弹射器（发射井；射线接收站出光子不耗电）、分拣器算工作，喷过的料让它多耗的电算喷涂另加，物流站待机两边都算 */
 function launchEnergy(L, r, cfg) {
   const n = L.count(r);

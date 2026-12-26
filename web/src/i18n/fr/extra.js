@@ -390,7 +390,7 @@ export default {
   // 一塔一物（左栏「排列方案」、src/tower/onetower.js）
   '排列方案': 'Disposition',
   // 一塔一物几份叠成一张（src/tower/onetower.js 的 stackCopies）
-  '一座站接不下 {0} 带（{1}/分）：{2} 份叠成这一张（{3}，每份一座站、{4}/分），增产剂带上下连成一条{5}。': 'Une station ne peut pas prendre {0} convoyeur(s) ({1}/min): {2} copies sont empilées dans ce plan ({3}, une station chacune, {4}/min par copie), et le convoyeur de multiplicateur les traverse toutes{5}.',
+  '一座站接不下 {0} 带（{1}/分）：{2} 份叠成这一张（{3}，每份一座站、{4}/分）。': 'Une station ne peut pas prendre {0} convoyeur(s) ({1}/min): {2} copies sont empilées dans ce plan ({3}, une station chacune, {4}/min par copie).',
   '往北一份份叠': 'empilées vers le nord',
   '或': 'ou',
   '{0} {1} 的模型号是 0：游戏贴的时候会报错崩掉': '{0} {1}: index de modèle 0, le jeu plante au collage',
@@ -440,6 +440,19 @@ export default {
   '{0} {1} 带（{2}/分）{3} · 一塔一物': '{0} {1} convoyeur(s) ({2}/min){3} · une station, un produit',
   '× {0} 份': '× {0} copies',
   '一座站接不下 {0} 带（{1}/分）：分 {2} 份粘贴，每份一样（{3}/分）。': 'Une station ne peut pas prendre {0} convoyeur(s) ({1}/min): à coller en {2} copies identiques ({3}/min chacune).',
+  '一座{0}放不下 {1} 种物品，左右各放一座：左边放{2}，右边放{3}。': 'Une seule station ({0}) ne peut pas contenir {1} objets: il y en a une de chaque côté. À gauche: {2}; à droite: {3}.',
+  '{0}从{1}侧面放到中间那条带上，走第 1 层回左边的站。': '{0}: sort par le côté ({1}) sur le convoyeur du milieu et revient à la station de gauche par le niveau 1.',
+  '{0} {1} 台，{2} 叠、每叠 {3} 层（「垂直建造」），{4}，每排 {5} 叠；左边的站用了 {6} 个口，右边 {7} 个。': '{0} ×{1}: {2} piles de {3} étages («\u00a0Construction verticale\u00a0»), {4}, {5} piles par rangée; ports utilisés: {6} à la station de gauche, {7} à celle de droite.',
+  '{0} {1} 台，{2}，每排 {3} 台；左边的站用了 {4} 个口，右边 {5} 个。': '{0} ×{1}, {2}, {3} par rangée; ports utilisés: {4} à la station de gauche, {5} à celle de droite.',
+  '两座站接不下 {0} 带（{1}/分）：{2} 份叠成这一张（{3}，每份两座站、{4}/分）。': 'Deux stations ne peuvent pas prendre {0} convoyeur(s) ({1}/min): {2} copies sont empilées dans ce plan ({3}, deux stations chacune, {4}/min par copie).',
+  '增产剂带上下连成一条。': 'Le convoyeur de multiplicateur traverse toutes les copies.',
+  '每列的增产剂带上下连成一条。': 'Dans chaque colonne, un convoyeur de multiplicateur traverse toutes les copies.',
+  '{0}的纬度带一张只叠得下 {1} 份，要贴 {2} 张。': 'Un plan pour la bande «\u00a0{0}\u00a0» ne contient que {1} copies; collez {2} plans.',
+  '要贴 {0} 张。': 'Collez {0} plans.',
+  '两座站接不下 {0} 带（{1}/分）：分 {2} 份粘贴，每份一样（{3}/分）。': 'Deux stations ne peuvent pas prendre {0} convoyeur(s) ({1}/min): à coller en {2} copies identiques ({3}/min chacune).',
+  '每条出站的原料带上一台喷涂机，喷{0}（{1}），增产剂每分钟约 {2} 个：增产剂带在第 1 层，从左上角接进来，绕过下沿再供右边。': "Un pulvérisateur sur chaque convoyeur de matériaux sortant d'une station, qui pulvérise {0} ({1}), environ {2} multiplicateurs par minute: le convoyeur de multiplicateur court au niveau 1; alimentez-le en haut à gauche, il contourne le bord bas et dessert le côté droit.",
+  '满载模式：两座站最多排到 {0} 带（{1}/分）。': 'Station pleine: deux stations prennent au plus {0} convoyeur(s) ({1}/min).',
+  '满载 {0} 组：每组两座站、{1} 带、{2}/分。': 'Station pleine, {0} ensembles: deux stations chacun, {1} convoyeur(s), {2}/min.',
   // 顶上下拉每一项右边的小字（同量产计算器顶栏）和二级菜单
   '速度 ×0.75': 'vitesse ×0.75',
   '速度 ×1': 'vitesse ×1',
@@ -497,6 +510,7 @@ export default {
   '{0} {1} 台，{2}，每排 {3} 台；{4}用了 {5} 个口。': '{0} ×{1}, {2}, {3} par rangée; {4}: {5} ports utilisés.',
   '原料：{0}；产物：{1}。': 'Matériaux: {0}; produits: {1}.',
   '每条出站的原料带上一台喷涂机，喷{0}（{1}），增产剂每分钟约 {2} 个：增产剂带在第 1 层从图的上沿通到下沿，上下贴几份就连成一条，从一头接进来。': 'Un pulvérisateur sur chaque convoyeur de matériaux sortant de la station, qui pulvérise {0} ({1}), environ {2} multiplicateurs par minute: le convoyeur de multiplicateur court au niveau 1 du bord haut au bord bas, donc les copies collées les unes au-dessus des autres forment une seule ligne; alimentez-le par une extrémité.',
+  '有些带两条叠在一格里走，一条在地面，一条高半层（在 L1.5 查看）': 'certains convoyeurs partagent une case, l’un au sol et l’autre un demi-niveau plus haut (voir L1.5)',
   // 外部供应弹窗：目标卡片小字前面的标签（web/src/ext-graph.js 的 data-tag）
   '目标': 'Cible',
   // 预览器和种子查找器的入口（三个工具的名字）

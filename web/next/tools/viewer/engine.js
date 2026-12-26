@@ -12,7 +12,7 @@ import vanilla from '../../../../data/Vanilla.json' with { type: 'json' };
 import { lookOf, shortVersion } from '../../lib/blueprint.js';
 import { sheetModel, sheetSvg, floorSvg, sheetDefs, portGaps } from '../../ui/sheet.js';
 import { pic } from '../../ui/icon.js';
-import { BIG_SHEET, bigSheet, mountSheet } from './big.js';
+import { BIG_SHEET, bigSheet, mountSheet } from '../../ui/big.js';
 import { num } from '../../lib/format.js';
 
 export { floorSvg, mountSheet };

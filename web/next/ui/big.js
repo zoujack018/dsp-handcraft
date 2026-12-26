@@ -1,4 +1,5 @@
-// 上万个建筑的大图（玩家贴进来的拼图、游戏里的大蓝图）怎么画：同旧版 web/src/big-sheet.js 的两档，样子照白图纸 ui/sheet.js。
+// 上万个建筑的大图（预览器：玩家贴进来的拼图、游戏里的大蓝图）怎么画：同旧版 web/src/big-sheet.js 的两档，样子照白图纸 ui/sheet.js。
+// 一千到两万个建筑的（生成器：一塔一物满载那种）只用第一档、放多大都是它（mountWhole），见 MID_SHEET
 // 照平常那样每个建筑一段 SVG，两万五千个建筑的图有八万个元素、五六兆字，打开慢、拖不动。所以分两档：
 //   整张看：每样东西还是 sheet.js 画的那段，只是同一种笔画（属性一样、外面那层组的类和样式也一样）并成一笔；
 //   字单放一组，每格不到 LABEL 像素时藏起来。物流站、升降点、线号原样留着（站要能点，线号指上去说运什么）。
@@ -6,11 +7,16 @@
 // 每样东西怎么画不另写：把图纸模型切成只剩这一样，交给 sheet.js 的 sheetSvg（普通图的输出一字不动）。
 // 带子是例外：一条带要按小块切开，这里照 sheet.js 的样子另画（一层一样物品一组 .rn，里面 .u 衬线、.l 线、.ad/.an 箭头），
 // 类和变量同普通图，canvas.css 的白天夜里、dimFloors 的看单层照样管用
-import { sheetSvg, bulletSvg, lineVar } from '../../ui/sheet.js';
-import { runPoints } from '../../../src/drawing.js';
+import { sheetSvg, bulletSvg, lineVar } from './sheet.js';
+import { runPoints } from '../../src/drawing.js';
 
 /** 多少个建筑以上改用这里的画法（同旧版；平常的图最多一万出头，照旧） */
 export const BIG_SHEET = 20000;
+/**
+ * 生成器里多少个建筑以上改用「并成几笔、拖动缩放只挪画好的那张」（用户 12/25「满载模式……会卡顿在放大图的时候」）：
+ * 照平常那样，480 台的满载图有 2.3 万个元素，放大一帧要一百多毫秒
+ */
+export const MID_SHEET = 1000;
 /** 每格多少像素以上逐个画 */
 export const NEAR = 12;
 /** 每格不到多少像素就不画工厂上的字 */
@@ -220,6 +226,12 @@ function layersOf(m) {
   const used = new Set();
   const bullets = m.ends.filter((e) => !used.has(e.cell.join()) && used.add(e.cell.join())).map((e) => at(e.cell[0], e.cell[1], () => bulletSvg(m, e)));
   const ground = m.floors.find((f) => f.z === 0);
+  // 点得到的地方（生成器，m.pick）：工厂、带子并成一笔以后点不出是哪台、哪条，另放一层不上色的，属性同 sheet.js（web/src/viewer.js 认）
+  const hits = !m.pick ? [] : [
+    ...[...m.machines, ...m.others].map((o) => at(o.cx, o.cy, () => `<rect class="hit" data-machine="${o.index}" x="${F3(o.cx - o.w / 2)}" y="${F3(o.cy - o.h / 2)}" width="${F3(o.w)}" height="${F3(o.h)}"/>`)),
+    ...m.floors.flatMap((fl) => fl.runs.map((run) => [run, runPoints(run)]).filter(([run, pts]) => run.beltId != null && pts.length > 1)
+      .map(([run, pts]) => at(pts[0][0], pts[0][1], () => `<path class="hit" data-route-run="${run.beltId}:${fl.z}:${run.cells.length}" d="${lineOf(pts)}"/>`))),
+  ];
   return { one, layers: [
     { parts: [...parts('machines', 'cx', 'cy'), ...parts('others', 'cx', 'cy')], merge: true },
     { parts: parts('stations', 'x', 'y') },
@@ -229,6 +241,7 @@ function layersOf(m) {
     ...m.floors.filter((f) => f.z > 0).map((floor) => ({ floor })),
     { parts: parts('power', 'x', 'y'), merge: true },
     { parts: m.sorters.map((so) => at(so.ex, so.ey, () => half(so, true))), merge: true },
+    ...(hits.length ? [{ parts: hits }] : []),
     { parts: bullets },
   ] };
 }
@@ -345,6 +358,24 @@ export function mountSheet(svg, d) {
         near.style.display = was[1];
         far.classList.toggle('bs-tiny', !was[2]);
       };
+    },
+  };
+}
+
+/** 几千个建筑的图（MID_SHEET）放上页面以后：放多大都是整张那一档，一直当图片挪，停下来再照新的大小画清楚（viewer.js 的 glide） */
+export function mountWhole(svg) {
+  const far = svg.querySelector('.bs-far');
+  let labels = true;
+  return {
+    maxScale: MAX_CELL,
+    near: Infinity,
+    onView(_, scale) {
+      const legible = scale >= LABEL;
+      if (legible !== labels) far.classList.toggle('bs-tiny', !(labels = legible));
+    },
+    whole() {
+      far.classList.toggle('bs-tiny', false);
+      return () => far.classList.toggle('bs-tiny', !labels);
     },
   };
 }

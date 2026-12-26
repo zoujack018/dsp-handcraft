@@ -27,7 +27,7 @@
 import { toStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION } from '../gamedata.js';
 import { powerReach } from '../rules/power.js';
-import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, COATER_X, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, widestFor, fits, records, zoneOpt, zoneNote } from './common.js';
+import { feedSorter, beltNotes, SUB, TESLA, COATER, PRO_SLOT, COATER_X, PRO_PATH, BELTS, SORTER_MODEL, PRO, SPRAYS, SPRAY, optionsOf, greedy, widestFor, fits, records, zoneOpt, zoneNote, gridBlock } from './common.js';
 import { STATION_PORT_AT } from '../rules/station.js';
 import { SILO_WORK_MW, SILO_IDLE_MW } from './specs.js';
 
@@ -193,6 +193,17 @@ function sizeFor(n, o) {
   return best;
 }
 
+/** 填了几排 × 几列：一条带两排，单数排时最后一条带只留带南那排。返回 { rows 带子条数, m, p, ratio, g, keep, pw }，供电放不下返回 null */
+function gridSize({ cols, rows }, o) {
+  const lanes = Math.ceil(rows / 2);
+  const ratio = ratioOf(o);
+  const p = pitchAt(ratio, o.power);
+  const g = grid(lanes, cols, p);
+  const keep = g.slots.filter((s) => !(rows % 2 && s.r === lanes - 1 && s.side === 'up'));
+  const pw = placePower(keep, o, powerTargets(o), p);
+  return pw && { rows: lanes, m: cols, p, ratio, g, keep, pw };
+}
+
 /**
  * 蓝图生成器画图用的模型（字段同弹射器阵列的 ejectorModel）：井按排（同一个 y）一组、字母 A，
  * 分拣器从带子那格取料送进井，供电设施、物流站、火箭带、增产剂带和喷涂机
@@ -245,6 +256,7 @@ export function siloModel(r) {
  * 垂直发射井阵列。rate 每分钟要发射的小型运载火箭；选项见 DEFAULTS（spray 喷的增产剂 0~3、belt 1~3、sorter 分拣器 ID、
  * station 'ils' | 'pls' | ''、pile 站出货叠几层 1~4、power 'substation' | 'tesla' | ''、zone 建设纬度（gamedata 的 LAT_ZONES 的 key 或 latZone() 的结果）、
  * warper 星际站放翘曲器格、maxWidth / maxHeight / maxAspect 上限）。独立检查按返回的 narrow 查窄格。
+ * 给了 grid = { cols, rows } 就不看 rate：正好 rows 排、每排 cols 台。
  * 一张图（一条带）放不下就分几份粘贴：返回其中一份。
  */
 export function siloArray(rate, opts = {}) {
@@ -253,12 +265,14 @@ export function siloArray(rate, opts = {}) {
   o.maxHeight = Math.min(o.maxHeight ?? Infinity, o.zone.rows);
   o.maxWidth = Math.min(o.maxWidth ?? Infinity, o.zone.cells);
   const per = perSilo(o.spray);
-  const need = Math.ceil(rate / per - 1e-9);
   const beltMin = BELTS[o.belt].perMin * o.pile;
   const cap = Math.max(1, Math.floor(beltMin / per));
-  let copies = Math.max(1, Math.ceil(need / cap));
+  const fixed = opts.grid ? gridBlock(opts.grid, cap, (b) => gridSize(b, o)) : null;
+  if (opts.grid && !fixed) throw new Error('发射井阵列：这几排几列放不下供电设施。');
+  const need = fixed ? fixed.need : Math.ceil(rate / per - 1e-9);
+  let copies = fixed ? fixed.copies : Math.max(1, Math.ceil(need / cap));
   let n = Math.ceil(need / copies);
-  let size = sizeFor(n, o);
+  let size = fixed ? fixed.got : sizeFor(n, o);
   while (!size && n > 1) {
     copies++;
     n = Math.ceil(need / copies);
@@ -270,7 +284,7 @@ export function siloArray(rate, opts = {}) {
     throw new Error('发射井阵列：宽度、长度上限太小，一台都放不下');
   }
   const { rows, m, p, ratio } = size;
-  const g = grid(rows, m, p);
+  const g = size.g ?? grid(rows, m, p);
   const extra = powerTargets(o);
   // 多出来的井位：顺着带子从末端往回空出来，供电重新放，空到刚好还够 n 台为止（二分找最多能空几个）。
   // 最后一条带上最先到的那个位留到最后才空（它撑着图的上沿）；带子截到最后一条带上最后一个分拣器再往前 TAIL 格
@@ -291,9 +305,9 @@ export function siloArray(rate, opts = {}) {
     const pw = placePower(k, o, extra, p);
     return pw && k.length >= n && fits(extent(g, k, pw, o, lastToOf(k)), o) ? { keep: k, pw } : null;
   };
-  let best = trial(0);
+  let best = size.keep ? size : trial(0);
   let lo = 0;
-  let hi = Math.max(0, g.slots.length - n);
+  let hi = size.keep ? 0 : Math.max(0, g.slots.length - n);
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     const t = trial(mid);

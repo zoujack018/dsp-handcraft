@@ -26,11 +26,12 @@ import { drawMonitorIP } from '../../../src/monitor-ip.js';
 import { createEngine } from './engine.js';
 import { DSQ } from '../../lib/links.js';
 import { scheme } from '../../ui/scheme.js';
+import { aimMenus } from '../../ui/menu-aim.js';
 import * as X from './ext.js';
 import { graphCam } from './graph-cam.js';
-import { load, save as store, fixStation, paramsOf, reportParams, writeTech, watchTech, sprayParts, sprayValue, autoSorterOn, canAutoSort, lastUses, saveUses, oldAspect } from './state.js';
+import { load, save as store, fixStation, paramsOf, reportParams, writeTech, watchTech, sprayParts, sprayValue, autoSorterOn, canAutoSort, lastUses, saveUses, oldAspect, rareAllOn } from './state.js';
 import { forecastProblem } from '../../../src/forecast.js';
-import { goalsOut, takeLink, applyLink, shareCode, beltsOf, pruneRecipes } from './share.js';
+import { ACID, goalsOut, takeLink, applyLink, shareCode, beltsOf, towerRate, pruneRecipes } from './share.js';
 import { HELP, bigDialog, howtoDialog, timeoutDialog } from './dialogs.js';
 import { picsReady } from '../../ui/icon.js';
 import * as P from './parts.js';
@@ -75,12 +76,14 @@ if (link) {
   save();
   linkNote = missing ? `带过来的目标里有 ${missing} 样这里不认识，请在左上角重新选` : link.share ? '分享来的方案，点「生成蓝图」' : `已按带过来的方案填好目标、配方和设备，${autoRun ? '正在排布…' : '数量可以再改，好了点「生成蓝图」'}`;
 }
+/** 这条线的硫酸现在是不是默认从外面送来（分享、去旧版时写明） */
+const acidOn = () => (ui.chain?.autoExt ? ui.chain.autoExt.includes('硫酸') : !!st.rare && !st.rareOff.includes(ACID)); // 刚换目标、这条线还没算回来：没关过就照开的写
 wireBigNumber();
 wireTopbar(undefined, {
   tool: 'gen',
   onShare: () => rep().then((r) => r.events.send('share', { seq: null, detail: 'link' })),
-  shareUrl: () => { const c = shareCode(st, idOfName); return `${location.origin}${location.pathname}${c ? `?s=${c}` : ''}`; },
-  oldSearch: () => { const c = shareCode(st, idOfName, oldAspect()); return c ? `?s=${c}` : ''; },
+  shareUrl: () => { const c = shareCode(st, idOfName, '', acidOn()); return `${location.origin}${location.pathname}${c ? `?s=${c}` : ''}`; },
+  oldSearch: () => { const c = shareCode(st, idOfName, oldAspect(), acidOn()); return c ? `?s=${c}` : ''; },
 });
 // 同一个标签页里又带来一份方案（计算器再点了一次「生成蓝图」）：重新打开，照新方案来（同旧版）
 addEventListener('hashchange', () => { if (readHandoff(location.hash)) location.reload(); });
@@ -416,6 +419,8 @@ function look(name) {
 }
 /** 目标框改的是哪个数：一塔一物几带（满载几座），别的每分钟（消耗页阵列的 MW、台……也写在 rate） */
 const goalKey = () => (st.layout === 'tower' && !consumeMode(st) ? (st.full === '1' ? 'stations' : 'belts') : 'rate');
+/** 目标数自己改了：几排 × 几列清掉，不然后台又按排法把数写回来 */
+const dropGrid = (g) => { delete g.rows; delete g.cols; };
 // 左栏填数的几格（光能、风能利用率，几排 × 几列）：改完（回车、点别处）才算
 document.addEventListener('change', (e) => {
   const el = e.target.closest?.('.gn-num[data-k]');
@@ -456,7 +461,7 @@ function renderStrip() {
 function render() {
   const L = ui.look, tower = st.layout === 'tower' && !consumeMode(st);
   const fc = tower && fcWait ? null : ui.fc, sc = ui.sc;
-  put('goal', P.goalBlock(st, nameOf));
+  put('goal', P.goalBlock(st, nameOf, { pair: ui.fc?.tower?.per === 2, perMin: st.targets.length ? towerRate(st, st.targets[st.sel] ?? st.targets[0], ui.fc) : 0 }));
   const counts = L === 'done' || L === 'error' ? ui.drawn?.counts ?? null : null;
   const tech = P.techFold({ open: ui.techOpen, preset: presetName(), list: P.techList(st, fc, counts), note: L === 'open' || L === 'run' });
   put('opts', P.optionRows(st, { rust: { note: ui.rustNote, off: ui.rustOff, hide: !RUST_SITE }, frac: fracOn(), fc: ui.fc, tech }));
@@ -469,8 +474,9 @@ function render() {
       : L === 'open' && direct() && !pending() && !graphFailed() && P.upgradesOf(fc?.upgrade).length ? P.goAhead(fc.upgrade) : '';
     put('go', L === 'run' ? P.goRun(runPct()) : html`${back}${P.goOpen(fc, { direct: direct(), empty, failure: graphFailed(), queued, pending: pending() })}`);
     const kind = fc?.byFactory?.[0]?.name ?? '工厂';
+    const towers = (fc?.tower?.stack ?? 1) * (fc?.tower?.sheets ?? 1) * (fc?.tower?.per ?? 1); // 一塔一物一共几座物流站
     const msg = empty ? P.EMPTY : engine.failed ? P.graphRetry() : fc?.error ? fcError() : !fc ? P.PREPARE
-      : tower ? (st.full === '1' ? `一塔一物满载：${num(st.targets[st.sel]?.stations ?? 1)} 座物流站，每座塞满，${num(fc.machines)} 台${kind}，点「生成蓝图」出图` : `一塔一物：一座物流站、${num(fc.machines)} 台${kind}，点「生成蓝图」出图`)
+      : tower ? (st.full === '1' ? `一塔一物满载：${num((st.targets[st.sel]?.stations ?? 1) * (fc.tower?.per ?? 1))} 座物流站，每座塞满，${num(fc.machines)} 台${kind}，点「生成蓝图」出图` : fc.tower?.per === 2 && towers === 2 ? `一塔一物：左右两座物流站、${num(fc.machines)} 台${kind}，点「生成蓝图」出图` : towers > 1 ? `一塔一物：${num(towers)} 座物流站、${num(fc.machines)} 台${kind}，点「生成蓝图」出图` : `一塔一物：一座物流站、${num(fc.machines)} 台${kind}，点「生成蓝图」出图`)
       : fc?.frac ? (fracT ? `分馏塔阵列：${num(fc.machines)} 座分馏塔，点「生成蓝图」出图` : `${arrayName}阵列：${num(fc.machines)} ${unitOf}，点「生成蓝图」出图`) : '';
     const peek = L === 'run' && ui.peek === 'layout';
     const pmsg = peek && !ui.run?.model ? ui.run?.stage || '还在找第一张能看的图…' : ''; // 跨线那几轮没有实时预览：写在做哪一步
@@ -502,17 +508,17 @@ function render() {
     }
   }
   put('copy', copyCell());
-  put('xside', pre() ? X.extSide(ui.chain, st, nameOf, { tower, fc }) : '');
+  put('xside', pre() ? X.extSide(ui.chain, st, nameOf, { tower, fc, launch: consumeMode(st) }) : '');
   if (pre()) $('[data-slot="xside"]').setAttribute('aria-label', tower ? '物流站送来和换配方' : '珍奇和换配方');
   show('xside', pre());
   renderBar();
   renderRail();
   renderSide();
   renderPhone();
-  // 往下翻的头三块：画好了（或者出了一张不能用的）写蓝图字符串、接口、检查，不然写「生成后…」
+  // 图的下面：画好了（或者出了一张不能用的）写要注意的、图上的字母、蓝图字符串，不然只有空的字符串框
   const R = !pre() && ui.str && B && ui.res && !ui.res.error ? {
     str: ui.str, canCopy: canCopy(), debug: canDebug(), unlock: ui.unlock,
-    ports: B.portsOf(ui.res, nameOf, { flat: ui.flat }), notes: B.notesOf(ui.res, { flat: ui.flat, cut: cutOn() }).li,
+    letters: P.letterRows(ui.drawn?.groups, nameOf), notes: (B.notesOf(ui.res, { flat: ui.flat, cut: cutOn() }).li ?? []).filter((n) => n.err || n.must),
   } : null;
   put('res', P.resultBlocks(R));
   paintXmas();
@@ -1030,7 +1036,7 @@ async function onResult(d, { improved = false } = {}) {
     const order = ui.sc?.lines.map((l) => l.itemId) ?? [], seam = d.cross?.seam ?? null;
     // 切块拼成的大图、几万个建筑的：换大图的画法，用后台已经解好的建筑表（同旧版 showFlat）
     const huge = !!d.mosaic || (!!BIG_SHEET && d.buildings?.length >= BIG_SHEET);
-    const drawn = huge ? await drawBig(d.buildings, { order, seam, size, str }) : drawResult(str, { order, letters, bad, size, seam });
+    const drawn = huge ? await drawBig(d.buildings, { order, seam, size, str }) : drawResult(str, { order, letters, bad, size, seam, spray: sprayParts(st.spray).level ? 1140 + Number(sprayParts(st.spray).level) : 0 });
     if (id !== reqId || ui.look === 'open') return; // 下大图画法那块代码时可能已停下或改了设置
     named = outBlueprint(str);
     ui.drawn = drawn;
@@ -1047,9 +1053,10 @@ async function onResult(d, { improved = false } = {}) {
   const flat = d.text != null && d.blueprint == null;
   if (flat && d.check?.errors?.length) console.info('[dsp-handcraft] 无带蓝图检查：\n' + d.check.errors.map((x) => `- ${x}`).join('\n'));
   ui.flat = flat;
-  const { dev, unlock } = B.notesOf(d, { flat, cut: cutOn() }); // 规划器自己的过程和来由打到控制台（同旧版），页面上只写玩家要知道的
+  const { li, dev, unlock } = B.notesOf(d, { flat, cut: cutOn() }); // 规划器自己的过程和来由打到控制台（同旧版），页面上只写玩家要知道的
   ui.unlock = unlock;
-  if (dev.length) console.info('[dsp-handcraft] 规划细节：\n' + dev.map((x) => `- ${x}`).join('\n'));
+  const quiet = [...(li ?? []).filter((n) => !n.err && !n.must && !n.ok).map((n) => n.t), ...dev];
+  if (quiet.length) console.info('[dsp-handcraft] 规划细节：\n' + quiet.map((x) => `- ${x}`).join('\n'));
   if (!improved) {
     const c = reportCtx(), fl = flat ? { width: d.metrics?.width ?? ui.drawn.size[0], height: d.metrics?.height ?? ui.drawn.size[1], belts: ui.drawn.counts.belt } : null;
     rep().then((r) => r.reportResult(d, c, { flat: fl }));
@@ -1146,6 +1153,7 @@ function pickGoal(i) {
         const keep = FUEL_RECIPES[id]?.[Number(st.recipes[id])] != null;
         if (!keep) st.recipes[id] = id === 1121 ? 115 : LAUNCH_RECIPE[id];
         const prev = st.targets.find((t) => t.id === id);
+        if (cur !== id) rareAllOn(st);
         st.targets = [{ id, rate: prev?.rate ?? COUNT_DEFAULT[id] ?? 60 }];
         st.sel = 0;
         suggest = true;
@@ -1154,7 +1162,10 @@ function pickGoal(i) {
       if (LAUNCH_RECIPE[id] && launchMode(st, { id })) delete st.recipes[id]; // 建筑页选的是做这种建筑，不是它的阵列（同旧版）
       const at = st.targets.findIndex((t) => t.id === id);
       if (at >= 0 && at !== i) st.sel = at; // 已经有这一样：选中它
-      else if (i < st.targets.length) st.targets[i].id = id;
+      else if (i < st.targets.length) {
+        if (cur !== id) rareAllOn(st);
+        st.targets[i].id = id;
+      }
       else {
         st.targets.push({ id, rate: 60 });
         st.sel = st.targets.length - 1;
@@ -1294,6 +1305,7 @@ document.addEventListener('click', (e) => {
   if (act === 'more' || act === 'less') {
     const g = st.targets[st.sel], key = goalKey(), v = g[key] ?? 1, step = nice(v);
     g[key] = Math.max(step, Math.round((v + (act === 'more' ? step : -step)) / step) * step);
+    dropGrid(g);
     return changed();
   }
   if (P.OPTIONS.some((o) => o.name === act) && t.dataset.v != null) {
@@ -1406,6 +1418,7 @@ document.addEventListener('pointerover', (e) => {
   if (at) placeSubs(at);
   for (const c of document.querySelectorAll('.gn-rc.shut')) if (!c.contains(e.target)) c.classList.remove('shut');
 });
+aimMenus({ rows: '.gn-mi.has', any: '.gn-mi', sub: ':scope > .gn-mm' });
 document.addEventListener('focusout', (e) => {
   const c = e.target.closest?.('.gn-rc');
   if (c && e.relatedTarget && !c.contains(e.relatedTarget)) { c.classList.remove('open', 'shut'); stripAria(); } // 菜单收起时按钮藏起来也会失焦（relatedTarget 空），那不算走开
@@ -1611,6 +1624,7 @@ document.addEventListener('focusout', (e) => {
   if (!(v > 0) || !g) return render();
   if (Math.abs(v - (g[key] ?? 1)) < 1e-9) return;
   g[key] = v;
+  dropGrid(g);
   changed();
 });
 document.addEventListener('focusout', (e) => {
@@ -1694,7 +1708,7 @@ function renderPhone() {
   const updating = L === 'open' && pending();
   const reason = L === 'open' && fc?.error ? fcError() : ''; // 重算时说明照留，免得下面的东西跳一下
   $('[data-slot="reason"]').textContent = reason;
-  const goal = P.phoneGoal(st, nameOf);
+  const goal = P.phoneGoal(st, nameOf, { pair: ui.fc?.tower?.per === 2 });
   const p = runPct(), pct = Math.round(p * 100), words = ui.run && p == null ? P.runWords(ui.run.improve) : null;
   const sheet = ui.run ? words?.label ?? `生成中 ${pct}%`
     : L === 'done' ? (ui.res?.flow?.ok === false ? '产量不够' : ui.res?.mosaic?.short?.length ? `${ui.res.mosaic.short.length} 处要看` : ui.flat ? '看图解' : ui.unlock ? '看条件' : '检查通过')

@@ -12,13 +12,6 @@ export default {
   '看清': 'Agrandir',
   '滑动看图，点物品改外供': 'Glissez pour naviguer. Touchez un objet pour l’approvisionnement.',
   '点物品改外供': 'Touchez pour changer l’apport',
-  '中心第 {0} 列，第 {1} 行': 'Centre: colonne {0}, rangée {1}',
-  '每种上限 {0}': 'Limite par type: {0}',
-  '站口': 'Port',
-  '{0} 号口': 'Port {0}',
-  '库存': 'Stock',
-  '物流站 {0} 的接口': 'Ports de la station {0}',
-  '物流站 {0} 的库存': 'Stock de la station {0}',
   '物流站送来': 'Fourni par la station',
   '还在排': 'Calcul en cours',
   '还在优化': 'Optimisation en cours',
@@ -167,6 +160,7 @@ export default {
   '炮阵，左栏选弹药': 'Réseau de tourelles; munitions à gauche',
   '炮阵，只吃电': 'Réseau de tourelles, électricité seule',
   '图外面': 'Hors du plan',
+  '并进另一条带': 'Rejoint un autre convoyeur',
 
   // dialogs.js
   '带子连好，贴一次就能用': 'Convoyeurs reliés: un seul collage suffit',
@@ -223,6 +217,8 @@ export default {
   '{0} 样': '{0} objets',
   '一塔一物满载：{0} 座物流站，每座塞满，{1} 台{2}，点「生成蓝图」出图': 'Une station, un produit, pleine: {0} stations remplies, {1} × {2}. Cliquez sur «\u00a0Générer le plan\u00a0»',
   '一塔一物：一座物流站、{0} 台{1}，点「生成蓝图」出图': 'Une station, un produit: une station, {0} × {1}. Cliquez sur «\u00a0Générer le plan\u00a0»',
+  '一塔一物：左右两座物流站、{0} 台{1}，点「生成蓝图」出图': 'Une station, un produit: deux stations, à gauche et à droite, {0} × {1}. Cliquez sur «\u00a0Générer le plan\u00a0»',
+  '一塔一物：{0} 座物流站、{1} 台{2}，点「生成蓝图」出图': 'Une station, un produit: {0} stations, {1} × {2}. Cliquez sur «\u00a0Générer le plan\u00a0»',
   '分馏塔阵列：{0} 座分馏塔，点「生成蓝图」出图': 'Réseau de machines à fractionnement: {0} machines. Cliquez sur «\u00a0Générer le plan\u00a0»',
   '{0}阵列：{1} {2}，点「生成蓝图」出图': 'Réseau {0}: {1} {2}. Cliquez sur «\u00a0Générer le plan\u00a0»',
   '算不出这条线': 'Impossible de calculer cette ligne',
@@ -296,9 +292,14 @@ export default {
   '一路运多少': 'Débit en route',
   '图上只亮这一条，再点一下放开': 'Seule cette ligne est mise en avant; recliquez pour libérer',
   '座物流站': 'stations',
+  '对物流站': 'paires de stat.',
+  '对': 'paires',
   '条带子': 'convoyeurs',
+  '= {0}/分': '= {0}/min',
   '去掉这样': 'Retirer',
-  '填了就照这个排，目标框跟着变成这么多台': 'Rempli: la disposition suit, l’objectif passe à ce nombre de bâtiments',
+  '填了就照这个排，目标跟着变': 'Rempli: la disposition suit, l’objectif s’adapte',
+  '几排 × 几列': 'Rangées × colonnes', '= 发射 {0} 枚/分': '= lancement {0} fusées/min', '= 弹射 {0} 帆/分': '= lancement {0} voiles/min',
+  '弹射': 'lancement', '发射': 'lancement', '收光子': 'photons', '放电': 'décharge', '一个星球放不下这么多，少填几排几列。': 'Une planète ne peut pas en contenir autant. Moins de rangées ou de colonnes.',
   '准备翘曲器': 'Mes générateurs de distorsion',
   '每站': 'Par station',
   '共享': 'Partagé',
@@ -313,6 +314,9 @@ export default {
   '份': 'copies',
   '个': 'unités',
   '要几带': 'Convoyeurs requis',
+  '要几带 {0}{1}': 'Convoyeurs requis {0}{1}', // 底栏那格：数、单位各在一个小标签里，整格一起翻
+  '要几座 {0}{1}': 'Stations requises {0}{1}',
+  '物流站共 {0}{1}': 'Stations {0}{1}',
   '已用': 'Écoulé',
   '预计': 'Estimé',
   '现在最好': 'Meilleur',
@@ -636,8 +640,9 @@ export default {
   '重组': 'Recombinaison',
   '量子': 'Quantique',
   '用时': 'Durée',
-  '待机时物流站电已存满，不算充电。': 'Au repos, les stations sont déjà pleines: la recharge n\'est pas comptée.',
-  '物流站充电照站的「最大充能功率」算，点物流站能改。': 'La recharge utilise la «\u00a0Puissance de recharge max.\u00a0» de la station; cliquez la station pour la changer.',
+  '{0} 座': '×{0}', // 右栏「物流站充电」那行
+  '物流站充电不算进额定功耗。点物流站能改充能功率。': 'La recharge des stations n’est pas comptée dans la puissance nominale. Cliquez une station pour changer sa puissance de recharge.',
+  '要注意': 'À noter',
   '待机功耗': 'Puissance au repos',
   '额定功耗': 'Puissance nominale',
   '换成算{0}': 'Passer à {0}',
@@ -647,6 +652,7 @@ export default {
 
 // 只在新版页面某一块里才这么翻的：[选择器, { 中文: 译文 }]
 export const scoped = [
+  ['.nx-cru', { 座: '' }], // 底栏「物流站 4 座」：外语不用单位
   // 「不喷增产剂」（用户 12/25 起的名字）：顶上那格窄，外语写短；别处照上面写全的
   ['.gn-rv .bl', { 不喷增产剂: 'Aucun' }],
   ['.cl-page .sc > .hv-b .v', { 不喷增产剂: 'Aucun' }],

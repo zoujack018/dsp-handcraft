@@ -140,7 +140,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
         lay.innerHTML = '';
         cam.innerHTML = drawn.svg;
         sheet = cam.firstElementChild;
-        mount = drawn.big ? drawn.big.mount(sheet) : null;
+        mount = drawn.big ? drawn.big.mount(sheet) : drawn.whole?.(sheet) ?? null;
         stars();
         viewer.attach(sheet, true, false, mount); // 藏着时（画布还没换样子）放不准，看得见时 ResizeObserver 再放一次
       } else viewer.refresh();
@@ -158,7 +158,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
     /** 看哪层：'all' 总览（地面实线、高架叠在一起），别的是层高 + 1，看那一层（下面出楼层图） */
     floor(v) {
       if (!d) return;
-      if (mount) { // 大图：只换带子那层（看高架时机器变淡），不出楼层图
+      if (mount?.setLevel) { // 大图：只换带子那层（看高架时机器变淡），不出楼层图
         mount.setLevel(v === 'all' ? 'all' : Number(v) - 1);
         return viewer.refresh();
       }
@@ -188,6 +188,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
     sheet: () => sheet,
     /** 大图复制图片前：临时只显示整张看的那一档（带字），回一个还原的函数；平常的图什么都不做 */
     whole() {
+      if (mount?.whole) return mount.whole();
       const far = mount && sheet.querySelector('.bs-far'), near = far && sheet.querySelector('.bs-near');
       if (!near) return () => {};
       const was = [far.style.display, near.style.display, far.classList.contains('bs-tiny')];

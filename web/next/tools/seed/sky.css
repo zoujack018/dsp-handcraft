@@ -15,11 +15,11 @@
 /* 写实的星和行星（seed-real.js）：叠在 SVG 上面、名字下面；开着时 SVG 的星点、中间的恒星、行星藏起来（还在，悬停提示照旧） */
 .sd-map.orig > canvas.real { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .sd-map.orig.real-on .sd-svg .stars > g, .sd-map.orig.real-on .sd-svg > circle.glow, .sd-map.orig.real-on .sd-svg > g.sun, .sd-map.orig.real-on .sd-svg > g:not([class]) { opacity: 0 !important; }
-.sd-map.orig .dust { position: absolute; inset: 0; pointer-events: none; }
+.sd-map.orig .dust, .sd-map.orig .dl { position: absolute; inset: 0; pointer-events: none; }
 /* 背景星两组轮流亮：一组的亮度按余弦、另一组按正弦（相差半圈），一组暗下去的同时另一组亮起来，16 秒一圈；
    cubic-bezier(0.37, 0, 0.63, 1) 就是半段余弦的形状，来回走（alternate）连起来是一条平滑的余弦 */
-.sd-map.orig .dust > div { position: absolute; inset: 0; animation: dust-swap 8s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
-.sd-map.orig .dust > div + div { animation-delay: -8s; }
+.sd-map.orig .dl > div { position: absolute; inset: 0; animation: dust-swap 8s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
+.sd-map.orig .dl > div + div { animation-delay: -8s; }
 @keyframes dust-swap { from { opacity: 1; } to { opacity: 0; } }
 .sd-map.orig .dust i { position: absolute; width: calc(var(--h) * 2); height: calc(var(--h) * 2); margin: calc(var(--h) * -1) 0 0 calc(var(--h) * -1); background: radial-gradient(circle, #fff 0, #fff calc(var(--c) * 0.55), rgb(var(--t)) var(--c), transparent calc(var(--c) + 0.7px)), radial-gradient(closest-side, rgb(var(--t) / 0.5), rgb(var(--t) / 0.22) 10%, rgb(var(--t) / 0.09) 22%, rgb(var(--t) / 0.035) 40%, rgb(var(--t) / 0.01) 65%, rgb(var(--t) / 0)); opacity: calc((var(--lo) + var(--hi)) / 2); animation: var(--k) var(--d) cubic-bezier(0.37, 0, 0.63, 1) var(--dl) infinite; }
 .sd-map.orig .dust i.sp::before, .sd-map.orig .dust i.sp::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--h) * 2.3); height: 1px; margin: -0.5px 0 0 calc(var(--h) * -1.15); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.1) 32%, rgb(255 255 255 / 0.6) 50%, rgb(255 255 255 / 0.1) 68%, transparent); }
@@ -31,8 +31,8 @@
 @keyframes tw-c { 0%, 12% { opacity: var(--lo); } 28%, 70% { opacity: var(--hi); } 86%, 100% { opacity: var(--lo); } }
 @keyframes tw-d { 0%, 30% { opacity: var(--lo); } 37% { opacity: var(--hi); } 43% { opacity: calc((var(--lo) + var(--hi)) / 2); } 50% { opacity: var(--hi); } 58%, 100% { opacity: var(--lo); } }
 /* 特效关了（右上角的开关，或者这台电脑画得太慢自动关）：背景星不闪、只留一组，同减少动效；星云画布藏起来（seed-nebula.js） */
-.sd-map.orig.fx-off .dust i, .sd-map.orig.fx-off .dust > div { animation: none; }
-.sd-map.orig.fx-off .dust > div + div { display: none; }
+.sd-map.orig.fx-off .dust i, .sd-map.orig.fx-off .dl > div { animation: none; }
+.sd-map.orig.fx-off .dl > div + div { display: none; }
 /* 进出星系时旧画面的快照（放大或缩小着淡出），点不到 */
 .sd-map.orig > .ghost { position: absolute; inset: 0; pointer-events: none; }
 .sd-map.orig > .ghost > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
@@ -97,6 +97,6 @@
 .sd-map.orig .rt.lt::after { background: #1c2c40; opacity: 0.35; }
 .sd-map.orig .rt.dk { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.45); }
 @media (prefers-reduced-motion: reduce) {
-  .sd-map.orig .dust i, .sd-map.orig .dust > div { animation: none; }
-  .sd-map.orig .dust > div + div { display: none; }
+  .sd-map.orig .dust i, .sd-map.orig .dl > div { animation: none; }
+  .sd-map.orig .dl > div + div { display: none; }
 }

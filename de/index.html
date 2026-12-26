@@ -19,8 +19,8 @@ document.addEventListener('click', function (e) {
   if (s && n) s.textContent = n;
 }, true);
 </script>
-<link rel="stylesheet" href="/a/ui-62XE2CXC.css">
-<link rel="stylesheet" href="/a/generator-page-VGRYTEFZ.css">
+<link rel="stylesheet" href="/a/ui-R34HKMNX.css">
+<link rel="stylesheet" href="/a/generator-page-DDSDL5RC.css">
 <link rel="icon" href="/favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="Wähle ein Produkt und die Menge pro Minute und erhalte die ganze Produktionslinie als Bauplan für Dyson Sphere Program, wie von Hand gebaut. Kostenlos, im Browser.">
@@ -60,7 +60,7 @@ document.addEventListener('click', function (e) {
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/de/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>DSP-Toolbox</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">Deutsch</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="Werkzeuge"><a class="nx-tab bl" href="/de/calc/">Produktionsrechner</a><a class="nx-tab on bl" href="/de/" aria-current="page">Bauplan-Generator</a><a class="nx-tab bl" href="/de/viewer/">Bauplan-Vorschau</a><a class="nx-tab bl" href="/de/seed/">Seed-Finder</a><a class="nx-tab bl" href="/en/tips/">Spielmechanik</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/de/" data-act="old" title="Klicken: zu 4.6.4 wechseln"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.1</span></a><button type="button" data-act="theme"><span class="bl">Dunkler Modus</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Quellcode</span></a><button type="button" data-act="share"><span class="bl">Teilen</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Mehr</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="/ov/de/" data-act="old" title="Klicken: zu 4.6.4 wechseln"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.2</span></a><button type="button" data-act="theme"><span class="bl">Dunkler Modus</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Quellcode</span></a><button type="button" data-act="share"><span class="bl">Teilen</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Mehr</span></button></div>
 </div></header>
 <main class="nx-shell gn" data-look="open">
 <span class="gn-live" data-slot="live" role="status" aria-atomic="true"></span>
@@ -93,11 +93,9 @@ document.addEventListener('click', function (e) {
 </section>
 </main>
 <div class="nx-below gn-below">
-<section class="gn-res" data-slot="res" aria-label="Bauplan-Code, Anschlüsse und Prüfung"><div class="gn-res-p"><h2 class="gn-res-h"><label for="gn-bp">Bauplan-Code</label></h2>
+<section class="gn-res" data-slot="res" aria-label="Buchstaben im Plan und Bauplan-Code"><div class="gn-res-p"><h2 class="gn-res-h"><label for="gn-bp">Bauplan-Code</label></h2>
 <textarea class="gn-res-bp" id="gn-bp" readonly spellcheck="false" placeholder="生成后出现在这里"></textarea>
-<div class="gn-res-row"><button class="gn-res-copy" type="button" data-act="copy" disabled>Bauplan kopieren</button></div></div>
-<div class="gn-res-p"><h2 class="gn-res-h">Anschlüsse</h2><ul class="gn-res-l"><li class="wait">Wird nach dem Erstellen hier aufgelistet</li></ul></div>
-<div class="gn-res-p" id="gn-check"><h2 class="gn-res-h">Prüfung</h2><ul class="gn-res-l"><li class="wait">Wird nach dem Erstellen hier aufgelistet</li></ul></div></section>
+<div class="gn-res-row"><button class="gn-res-copy" type="button" data-act="copy" disabled>Bauplan kopieren</button></div></div></section>
 <section class="about" lang="de" data-i18n="off" aria-labelledby="about-title">
 <h1 id="about-title">Dyson Sphere Program: Bauplan-Generator für Produktionslinien</h1>
 <p>Wähle ein Zielprodukt, gib an, wie viel du pro Minute brauchst, und der Generator ordnet die ganze Produktionslinie in einem einzigen Bauplan an: Er rechnet aus, wie viele Schmelzöfen und Assemblierer vom Erz bis zum Endprodukt nötig sind, und plant Fließbänder, Sorter und Stromversorgung gleich mit ein. Kopiere den Bauplan-Code, füge ihn im Spiel ein und baue los.</p>
@@ -131,26 +129,26 @@ document.addEventListener('click', function (e) {
 </section>
 </div>
 <div class="gn-slot" data-slot="phbar"></div>
-<link rel="modulepreload" href="/a/c-PIXQEUCT.js">
+<link rel="modulepreload" href="/a/c-BQ7XSDGH.js">
 <link rel="modulepreload" href="/a/c-JICMAWYF.js">
 <link rel="modulepreload" href="/a/c-6RDCIZGY.js">
 <link rel="modulepreload" href="/a/c-LLMA56AI.js">
 <link rel="modulepreload" href="/a/c-VG4YBLZC.js">
-<link rel="modulepreload" href="/a/c-VQCTPKZL.js">
-<link rel="modulepreload" href="/a/c-45N2RJTR.js">
+<link rel="modulepreload" href="/a/c-UDP2QU24.js">
+<link rel="modulepreload" href="/a/c-CEJSTTRQ.js">
 <link rel="modulepreload" href="/a/c-QBTCE66K.js">
 <link rel="modulepreload" href="/a/c-QIC2ZWBO.js">
-<link rel="modulepreload" href="/a/c-C2YJSMZZ.js">
-<link rel="modulepreload" href="/a/c-EMGZRAPO.js">
+<link rel="modulepreload" href="/a/c-KI53P4YZ.js">
+<link rel="modulepreload" href="/a/c-2KVXH3DM.js">
 <link rel="modulepreload" href="/a/c-FO6YHNHF.js">
-<link rel="modulepreload" href="/a/c-KHIMPZTV.js">
+<link rel="modulepreload" href="/a/c-DEBCWZ7Q.js">
 <link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
-<link rel="modulepreload" href="/a/c-OBUZJ5PX.js">
-<link rel="modulepreload" href="/a/c-EBGYAAQS.js">
+<link rel="modulepreload" href="/a/c-N5M4OBKR.js">
+<link rel="modulepreload" href="/a/c-FC7M466G.js">
 <link rel="modulepreload" href="/a/c-LMSC4CDS.js">
 <link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
 <link rel="modulepreload" href="/a/c-HAGGREZ7.js">
 <link rel="modulepreload" href="/a/c-UXYOOXS5.js">
-<script type="module" src="/a/generator-BKUKR65T.js"></script>
+<script type="module" src="/a/generator-EUVMGAGK.js"></script>
 </body>
 </html>

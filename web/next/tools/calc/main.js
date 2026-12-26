@@ -124,11 +124,11 @@ function update() {
   draw();
 }
 /** 改设置：改完算不出来就撤回、说一句 */
-function commit(change, { tech = false } = {}) {
+function commit(change, { tech = false, quiet = false, draft = false } = {}) {
   const before = JSON.stringify(c.state);
   const ok = c.commit(change);
-  if (!ok) toast('配方互相依赖，已改回。换个配方再试');
-  else if (!hold || before !== JSON.stringify(c.state)) edited(tech);
+  if (!ok) { if (!quiet) toast('配方互相依赖，已改回。换个配方再试'); }
+  else if (draft && hold) { /* 看着别人的分享打字：先只算，离开这格再存，自己的方案别被冲掉 */ } else if (!hold || before !== JSON.stringify(c.state)) edited(tech);
   update();
   return ok;
 }
@@ -439,40 +439,56 @@ function openBlueprint({ tower = false } = {}) {
   window.open(`${toolHref('gen', LANG_DIR)}#plan=${encodeURIComponent(JSON.stringify(plan))}`, '_blank', 'noopener');
 }
 
-// ---------- 大数字：只收数字、逗号、小数点，边打边缩；回车或点别处才算，Esc 放回原来的 ----------
-let was = '';
+// ---------- 填数：大数字、表里的每分钟和台数（改表里的，所有目标按同一个比例跟着变，比如「我只有 8 台研究站，能做多少」） ----------
+// 打一个数全页马上跟着算（用户 12/25），正在打的那格自己不动（morph.js）；空着、0 先不算。回车或点别处算完，写成规整的数；Esc 全放回原来的
+const FIELD = '[data-rate], [data-act="row-rate"], [data-act="row-count"]';
+const isBig = (el) => el.matches('[data-rate]');
+const written = (el) => (isBig(el) ? el.value : el.textContent).trim();
+/** 正在改的那格：动手之前写的字、几样目标，那一行原来的数（台数是没往上取整的） */
+let typing = null;
+function begin(el, text = isBig(el) ? el.defaultValue ?? '' : el.dataset.v) {
+  if (typing?.el === el) return typing;
+  const row = isBig(el) ? null : last?.rows.find((r) => r.name === el.dataset.key);
+  typing = { el, text, goals: structuredClone(c.state.goals), old: el.dataset.act === 'row-rate' ? row?.need : row?.u?.count };
+  return typing;
+}
+/** 照这格现在写的，几样目标该是多少；不成数的给 null。没改的照原来的（台数写的是往上取整的，照原样离开不能当改成整数） */
+function goalsFor(el, t) {
+  const text = written(el), v = Number(text.replace(/[,\s]/g, ''));
+  if (text === t.text) return t.goals;
+  if (!(v > 0) || !Number.isFinite(v)) return null;
+  if (isBig(el)) return t.goals[Number(el.dataset.rate)] ? t.goals.map((g, i) => (i === Number(el.dataset.rate) ? { ...g, rate: v } : g)) : null;
+  return t.old > 0 ? t.goals.map((g) => ({ ...g, rate: Math.max(0.001, Number((g.rate * (v / t.old)).toFixed(3))) })) : null;
+}
+const setGoals = (goals, opt) => JSON.stringify(goals) === JSON.stringify(c.state.goals) || commit((s) => { s.goals = structuredClone(goals); }, opt);
 document.addEventListener('beforeinput', (e) => {
   if (!e.target.matches?.('[data-rate]') || !e.inputType.startsWith('insert')) return;
   const got = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
   if (!/^[\d.,\s]*$/.test(got)) e.preventDefault();
 });
+document.addEventListener('focusin', (e) => { if (e.target.matches?.(FIELD)) begin(e.target, written(e.target)); });
 document.addEventListener('input', (e) => {
-  if (e.target.matches?.('[data-rate]')) e.target.style.fontSize = `${bigFont(e.target.value)}px`;
+  const el = e.target;
+  if (!el.matches?.(FIELD)) return;
+  if (isBig(el)) el.style.fontSize = `${bigFont(el.value)}px`;
+  const goals = goalsFor(el, begin(el));
+  if (goals) setGoals(goals, { quiet: true, draft: true }); // 算不出来的先不说，离开时再说
 });
-document.addEventListener('focusin', (e) => { if (e.target.matches?.('[data-rate]')) was = e.target.value; });
+/** 离开这格：不成数的、算不出来的放回原来的 */
+function finish(el) {
+  const t = begin(el), was = last;
+  typing = null;
+  if (!setGoals(goalsFor(el, t) ?? t.goals, { draft: true })) setGoals(t.goals, { quiet: true, draft: true });
+  if (hold && JSON.stringify(t.goals) !== JSON.stringify(c.state.goals)) edited(); // 真改了才存
+  if (last === was && written(el) !== t.text) draw(); // 边打边算过了：只把这格写成规整的数
+}
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && e.target.matches?.('[data-rate]')) { e.target.value = was; e.target.style.fontSize = `${bigFont(was)}px`; e.target.blur(); }
+  if (e.key !== 'Escape' || !e.target.matches?.(FIELD)) return;
+  const el = e.target, t = begin(el);
+  if (isBig(el)) el.value = t.text; else el.textContent = t.text;
+  el.blur();
 });
-document.addEventListener('focusout', (e) => {
-  const el = e.target;
-  if (!el.matches?.('[data-rate]')) return;
-  const i = Number(el.dataset.rate), v = Number(String(el.value).replace(/[,\s]/g, ''));
-  if (!(v > 0) || !c.state.goals[i]) { el.value = was; el.style.fontSize = `${bigFont(was)}px`; return; }
-  if (Math.abs(v - c.state.goals[i].rate) < 1e-9) return;
-  commit((s) => { s.goals[i].rate = v; });
-});
-// ---------- 表里的每分钟、台数（同旧版：改了，所有目标按同一个比例跟着变，比如「我只有 8 台研究站，能做多少」） ----------
-document.addEventListener('focusout', (e) => {
-  const el = e.target;
-  if (!el.matches?.('[data-act="row-rate"], [data-act="row-count"]')) return;
-  if (el.textContent.trim() === el.dataset.v) return; // 没改（台数写的是往上取整的，照原样离开不能当改成整数）
-  const row = last?.rows.find((r) => r.name === el.dataset.key), v = Number(el.textContent.replace(/[,\s]/g, ''));
-  const old = el.dataset.act === 'row-rate' ? row?.need : row?.u?.count;
-  if (!(v > 0) || !(old > 0)) { el.textContent = el.dataset.v; return; }
-  const k = v / old;
-  if (Math.abs(k - 1) < 1e-9) return;
-  commit((s) => { for (const g of s.goals) g.rate = Number((g.rate * k).toFixed(3)); });
-});
+document.addEventListener('focusout', (e) => { if (e.target.matches?.(FIELD)) finish(e.target); });
 
 // ---------- 分享：这一页的地址加 ?s=<短码>（同旧版 copyShare 的写法）；换旧版也带这个短码，旧版照样读（目标、设备、配方、外部供应、喷涂） ----------
 const shareSearch = () => {
@@ -496,7 +512,7 @@ watch({
     if (c.putTech(c.state, diff)) save(c.state);
     if (p || Object.keys(diff).length) update();
   },
-  onState: () => { if (!hold) { load(); closeOpen(); update(); } },
+  onState: () => { if (!hold) { load(); typing = null; closeOpen(); update(); } }, // 别的标签页换了方案：正在打的这格照新的算起
 });
 // 圣诞装饰（ui/xmas.js，过了季节不下）：左栏底下「生成一塔一物蓝图」上面的空处站几样摆件，每次打开随机挑。
 // 飘雪（用户 12/25：四页都有）垫在右边整块（科技条、读数、表）最底下，表滚动时雪不跟着走

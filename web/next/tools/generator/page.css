@@ -69,7 +69,6 @@ html[data-theme='dark'] body.gn-page .nx-hot:not(:disabled):hover { background: 
 .gn-seam line { stroke: var(--d-fine); stroke-width: .12; stroke-dasharray: .6 .4; }
 .gn-seam text { fill: var(--d-fine); font: .9px var(--font-num); }
 /* 大图（draw.js 的 drawBig，big-sheet.js 画的）：缩得很小时工厂上的字看不清，不画；物流站点得开 */
-.gn-bigsheet .bs-tiny .bs-labels { display: none; }
 .gn-bigsheet [data-station] { cursor: pointer; }
 /* 两栏：左栏和中间。中间自己分格（用户 12/19 晚）：顶上四格读数加右上角「复制蓝图」（宽同左栏），下面画布、底栏；
    生成前画布右边一栏珍奇和换配方（从复制那格下面一直到底），画好以后这栏去掉，画布和底栏铺宽 */
@@ -326,6 +325,9 @@ html:not(:lang(zh)) .gn-pw-row.gen .gn-pw-n { white-space: normal; line-height: 
 .gn-pw-dim { position: absolute; left: var(--item-indent); right: 72px; bottom: 9px; height: 10px; display: flex; align-items: center; }
 .gn-pw-dim > i { position: relative; width: calc(var(--w) * 100%); min-width: 2px; height: 10px; border-left: 1.2px solid var(--ink); border-right: 1.2px solid var(--ink); }
 .gn-pw-dim > i::after { content: ''; position: absolute; left: 0; right: 0; top: 4.4px; height: 1.2px; background: var(--ink); }
+.gn-pw-row.out .gn-pw-r { color: var(--ink2); font-weight: 400; }
+.gn-pw-row.out .gn-pw-dim > i { background: repeating-linear-gradient(135deg, var(--ink2) 0 1px, transparent 1px 4px); }
+.gn-pw-row.out .gn-pw-dim > i::after { content: none; }
 .gn-pw-dim > span { margin-left: 8px; font-size: var(--fs-label); color: var(--ink2); }
 .gn-view { position: absolute; inset: 0; }
 .gn-view > svg { position: absolute; inset: 0; margin: auto; display: block; width: 100%; height: 100%; overflow: visible; }
@@ -515,7 +517,7 @@ html:lang(ru) .gn-xs-n { font-size: 12px; letter-spacing: -.01em; } /* 俄文词
 .gn-fl-t { font: 700 var(--fs-body) var(--font-num); fill: var(--ink2); text-anchor: middle; }
 .gn-fl-x { display: flex; justify-content: space-between; padding-top: 10px; font-size: var(--fs-label); color: var(--ink2); }
 
-/* 往下翻（保持旧版的样子）：工具那一屏照旧占满窗口，下面接着蓝图字符串、接口、检查、简介和常见问题、反馈；整页能往下滚。
+/* 往下翻（保持旧版的样子）：工具那一屏照旧占满窗口，下面接着图上的字母、蓝图字符串、简介和常见问题、反馈；整页能往下滚。
    字从中间那栏的左边起（同画布里字的起点），一栏最宽 760 */
 .gn-res { display: flex; flex-direction: column; gap: 28px; margin-bottom: 44px; }
 .gn-debug summary { cursor: pointer; padding: 12px 0; border-bottom: 1px solid var(--divider); }
@@ -530,32 +532,18 @@ html:lang(ru) .gn-xs-n { font-size: 12px; letter-spacing: -.01em; } /* 俄文词
 .gn-res-copy { height: 32px; padding: 0 16px; border: 1px solid var(--ink); color: var(--ink); font-weight: 600; }
 .gn-res-copy:disabled { border-color: var(--hair); color: var(--ink3); }
 .gn-res-hint { font-size: var(--fs-label); }
-.gn-station + .gn-station { margin-top: 24px; }
-.gn-station header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; color: var(--ink2); font-size: var(--fs-label); }
-.gn-station h3 { color: var(--ink); font-size: var(--fs-body); margin: 0; }
-.gn-limit { margin-left: auto; }
-.gn-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pad); align-items: start; }
-.gn-tables table { border-collapse: collapse; width: 100%; text-align: left; font-size: var(--fs-body); overflow-wrap: anywhere; }
-.gn-tables th, .gn-tables td { padding: 4px 8px 4px 0; height: var(--row-h); }
-.gn-tables th { border-bottom: 1px solid var(--head-rule); color: var(--ink2); font-size: var(--fs-label); font-weight: 400; }
-.gn-tables tr + tr { background: var(--row-dots); }
-.gn-tables table:first-child td:first-child { white-space: nowrap; }
-/* 几座站的表上下对齐：列宽写死，不按各站的字算（Claude 12/19 检查时补） */
-.gn-tables table { table-layout: fixed; }
-.gn-tables table:first-child th:nth-child(1) { width: 72px; }
-.gn-tables table:first-child th:nth-child(2) { width: 48px; }
-.gn-tables table:last-child th:nth-child(2) { width: 64px; }
-.gn-tables table:last-child th:nth-child(3) { width: 72px; }
-.gn-item { display: flex; align-items: center; gap: var(--icon-gap); }
-.gn-item .nx-ic { flex: none; }
-@media (max-width: 640px) {
-  .gn-tables { grid-template-columns: 1fr; gap: 12px; }
-}
+/* 图上的字母：一行几样看宽度，字母、图标、产物，后面灰字写用什么做、几台 */
+.gn-abc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); column-gap: var(--pad); }
+.gn-abc li { display: flex; align-items: center; gap: var(--icon-gap); min-width: 0; min-height: 40px; border-bottom: 1px dotted var(--dot); }
+.gn-abc b { flex: none; width: 20px; font-size: var(--fs-name); color: var(--ink); }
+.gn-abc .nx-ic { flex: none; }
+.gn-abc-n { min-width: 0; color: var(--ink); overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+html:not(:lang(zh)) .gn-abc-n { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 16px; white-space: normal; overflow-wrap: anywhere; }
+.gn-abc-m { flex: none; display: flex; align-items: baseline; gap: 6px; color: var(--ink2); font-size: var(--fs-label); }
+.gn-abc-n + .gn-abc-m { margin-left: auto; }
 .gn-res-l { margin: 0; padding-left: 18px; }
 .gn-res-l li { margin: 4px 0; }
-.gn-res-l li.ok { color: var(--ok-ink); font-weight: 600; }
 .gn-res-l li.err { color: var(--warn); }
-.gn-res-l li.wait { list-style: none; margin-left: -18px; color: var(--ink3); }
 #gn-check { scroll-margin-top: 80px; }
 .gn-fb textarea { display: block; box-sizing: border-box; width: 100%; min-height: 96px; padding: 8px 10px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; resize: vertical; }
 .gn-fb textarea:focus { outline: none; border-color: var(--ink); }
@@ -570,11 +558,20 @@ html:lang(ru) .gn-xs-n { font-size: 12px; letter-spacing: -.01em; } /* 俄文词
 .gn-below #fixes small { font-size: var(--fs-label); color: var(--ink3); }
 
 /* 左栏填数的一行（光能、风能利用率，几排 × 几列）：框没有边，下面一道虚线（能改），单位跟在后面 */
+/* 下面带一行小字的：横线画在小字下面，不压字 */
+.gn-numopt.noted::after { display: none; }
+.gn-numopt.noted + .nx-opt-n { margin: -5px var(--pad) 0; padding: 0 0 18px; border-bottom: 1px solid var(--hair); }
 .gn-nums { margin-left: auto; display: flex; align-items: flex-end; gap: 4px; }
 .gn-num { width: 52px; padding: 0 0 1px; border: 0; border-bottom: 1px dotted var(--ink2); background: none; color: var(--ink); font: 600 var(--fs-body) var(--font-num); text-align: right; -moz-appearance: textfield; }
 .gn-num::-webkit-inner-spin-button, .gn-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .gn-num:focus { outline: none; border-bottom: 1px solid var(--ink); }
 .gn-num::placeholder { color: var(--ink3); font-weight: 400; }
+/* 外语「几排 × 几列」长：框收窄一点，标签还放不下就折两行，右边不出左栏 */
+html:not(:lang(zh)) .gn-numopt .nx-opt-k { flex: 0 1 auto; min-width: 0; white-space: normal; line-height: 15px; text-box-trim: none; }
+html:not(:lang(zh)) .gn-numopt.noted { height: 54px; }
+html:not(:lang(zh)) .gn-numopt .gn-nums { flex: none; }
+html:not(:lang(zh)) .gn-num { width: 48px; }
+html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 .gn-nu, .gn-nx { font-size: var(--fs-label); color: var(--ink2); }
 .gn-nx { margin: 0 4px; }
 

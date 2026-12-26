@@ -13,13 +13,6 @@ export default {
   '看清': 'Enlarge',
   '滑动看图，点物品改外供': 'Swipe to pan. Tap to change supply.',
   '点物品改外供': 'Tap to change supply',
-  '中心第 {0} 列，第 {1} 行': 'Center at column {0}, row {1}',
-  '每种上限 {0}': 'Limit per item {0}',
-  '站口': 'Port',
-  '{0} 号口': 'Port {0}',
-  '库存': 'Storage',
-  '物流站 {0} 的接口': 'Station {0} ports',
-  '物流站 {0} 的库存': 'Station {0} storage',
   '物流站送来': 'Supplied by the station',
   '还在排': 'Still planning',
   '还在优化': 'Still optimizing',
@@ -165,6 +158,7 @@ export default {
   '炮阵，左栏选弹药': 'Turret array; pick the ammo on the left',
   '炮阵，只吃电': 'Turret array; power only',
   '图外面': 'Outside the layout',
+  '并进另一条带': 'Joins another belt',
 
   // dialogs.js
   '带子连好，贴一次就能用': 'Belts are connected; paste once and it works',
@@ -221,6 +215,8 @@ export default {
   '{0} 样': '{0} items',
   '一塔一物满载：{0} 座物流站，每座塞满，{1} 台{2}，点「生成蓝图」出图': 'One station, one item, full load: {0} Logistics Stations, each filled up, {1} × {2}. Click "Generate blueprint"',
   '一塔一物：一座物流站、{0} 台{1}，点「生成蓝图」出图': 'One station, one item: one Logistics Station, {0} × {1}. Click "Generate blueprint"',
+  '一塔一物：左右两座物流站、{0} 台{1}，点「生成蓝图」出图': 'One station, one item: two Logistics Stations, one on each side, {0} × {1}. Click "Generate blueprint"',
+  '一塔一物：{0} 座物流站、{1} 台{2}，点「生成蓝图」出图': 'One station, one item: {0} Logistics Stations, {1} × {2}. Click "Generate blueprint"',
   '分馏塔阵列：{0} 座分馏塔，点「生成蓝图」出图': 'Fractionator array: {0} Fractionators. Click "Generate blueprint"',
   '{0}阵列：{1} {2}，点「生成蓝图」出图': '{0} array: {1} {2}. Click "Generate blueprint"',
   '算不出这条线': 'Cannot work out this line',
@@ -294,9 +290,14 @@ export default {
   '一路运多少': 'Carried along the way',
   '图上只亮这一条，再点一下放开': 'Only this line is lit on the layout; click again to release',
   '座物流站': 'stations',
+  '对物流站': 'station pairs',
+  '对': 'pairs',
   '条带子': 'belts',
+  '= {0}/分': '= {0}/min',
   '去掉这样': 'Remove this item',
-  '填了就照这个排，目标框跟着变成这么多台': 'Fill it in to lay out with this; the target box follows to that many buildings',
+  '填了就照这个排，目标跟着变': 'Fill it in to lay out exactly this; the target follows',
+  '几排 × 几列': 'Rows × columns', '= 发射 {0} 枚/分': '= Launch {0} rockets/min', '= 弹射 {0} 帆/分': '= Launch {0} sails/min',
+  '弹射': 'Launch', '发射': 'Launch', '收光子': 'Photons', '放电': 'Discharge', '一个星球放不下这么多，少填几排几列。': "One planet can't hold that many. Fewer rows or columns.",
   '准备翘曲器': 'Own Space Warpers',
   '每站': '1 each',
   '共享': '1 shared',
@@ -311,6 +312,9 @@ export default {
   '份': 'copies',
   '个': 'items',
   '要几带': 'Belts needed',
+  '要几带 {0}{1}': 'Belts needed {0}{1}', // 底栏那格：数、单位各在一个小标签里，整格一起翻
+  '要几座 {0}{1}': 'Stations needed {0}{1}',
+  '物流站共 {0}{1}': 'Stations {0}{1}',
   '已用': 'Used',
   '预计': 'Estimated',
   '现在最好': 'Best now',
@@ -619,8 +623,9 @@ export default {
   '点「生成无带蓝图」出的是无带流蓝图。': 'Generate beltless blueprint makes a beltless layout instead.',
   '点「生成一塔一物蓝图」出的是一塔一物蓝图：一座物流站只管一种产物，贴一次就能用。': 'Generate one station, one item blueprint makes a layout where each Logistics Station handles one product; paste it once and it works.',
   '读数': 'Readouts',
-  '待机时物流站电已存满，不算充电。': 'When idle the stations are fully charged, so charging is not counted.',
-  '物流站充电照站的「最大充能功率」算，点物流站能改。': 'Station charging uses each station\'s "max charging power". Click a station to change it.',
+  '{0} 座': '×{0}', // 右栏「物流站充电」那行
+  '物流站充电不算进额定功耗。点物流站能改充能功率。': 'Station charging is not included in the working power. Click a station to change its charging power.',
+  '要注意': 'Heads up',
   '待机功耗': 'Idle power',
   '额定功耗': 'Working power',
   '换成算{0}': 'Calculate {0} instead',
@@ -628,6 +633,7 @@ export default {
 
 // 只在新版页面某一块里才这么翻的：[选择器, { 中文: 英文 }]
 export const scoped = [
+  ['.nx-cru', { 座: '' }], // 底栏「物流站 4 座」：外语不用单位
   // 旧版顶栏上换新版的按钮：写全名时 1440 宽的计算器顶栏就缩成只剩图标（tools/old-switch.mjs）
   // 「不喷增产剂」（用户 12/25 起的名字）：顶上那格窄，外语写短；别处照上面写全的
   ['.gn-rv .bl', { 不喷增产剂: 'None' }],

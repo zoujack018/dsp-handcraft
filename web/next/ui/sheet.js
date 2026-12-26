@@ -11,7 +11,7 @@ import { KIND, FOOT, EXTRA, POWER_SIZE, DEVICE, passSplitters } from '../../src/
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const STATIONS = new Set([2103, 2104]);
-const COATER = 2313;
+const COATER = 2313, PILER = 2040;
 const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const SMALL = 'abcdefghijkmnpqrstuvwxyz'; // 不用 l、o，和 1、0 分不清（同 beltless.js）
 const F3 = (v) => Math.round(v * 1000) / 1000;
@@ -43,7 +43,7 @@ export const cellMost = (high) => Math.max(20, high / 22);
  * machines、sorters、stations、power、devices、extras、bounds（外沿）、stats（几样数）、beltItem（每节带运什么）、
  * ports（从外面进来、送出去的口，旁边放物品图标；接物流站的不算）。icon(物品编号) 回 { name, href }，不给就不画图标
  */
-export function sheetModel(buildings, { order = [], letters = null, pick = false, icon = null } = {}) {
+export function sheetModel(buildings, { order = [], letters = null, pick = false, icon = null, spray = 0 } = {}) {
   const byIdx = new Map(buildings.map((b) => [b.index, b]));
   const isBelt = (b) => !!b && BELTS.has(b.itemId);
   const isMachine = (b) => !!b && !!KIND[b.itemId];
@@ -79,6 +79,22 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     chains.push({ nodes, item: nodes.map((n) => itemOf.get(n.index)).find(Boolean) || 0 });
   }
   passSplitters(chains, byIdx, itemOf);
+  // 自动集装机进出是同一样东西，标签只贴在一头：两边互相认，几台串着的一层层往下认
+  const behind = new Map(chains.filter((c) => byIdx.get(c.nodes[0].in)?.itemId === PILER).map((c) => [c.nodes[0].in, c]));
+  for (let more = behind.size > 0; more; ) {
+    more = false;
+    for (const c of chains) {
+      const next = behind.get(c.nodes[c.nodes.length - 1].out);
+      if (!next || !c.item === !next.item) continue;
+      c.item = next.item = c.item || next.item;
+      more = true;
+    }
+  }
+  // 高一层压着喷涂机走、没贴标签的（一塔一物从外面接进来的那条）是增产剂带
+  if (spray) {
+    const coats = buildings.filter((b) => b.itemId === COATER).map((b) => b.at[0]);
+    for (const c of chains) if (!c.item && coats.length && c.nodes.some(({ at: [[x, y, z]] }) => z > 0.7 && coats.some(([cx, cy]) => Math.abs(x - cx) + Math.abs(y - cy) < 1.3))) c.item = spray;
+  }
   const stands = new Set(buildings.filter((b) => b.itemId === 2020).map((b) => cellOf(b).join())); // 四向分流器占的格
   const clear = (n) => !stands.has(cellOf(n).join());
   const found = [...new Set(chains.map((c) => c.item).filter(Boolean))];

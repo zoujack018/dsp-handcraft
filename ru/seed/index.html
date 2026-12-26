@@ -9,8 +9,8 @@
 <link rel="expect" href="#nx-tabs" blocking="render">
 <script>(function(){var r=document.documentElement,n=null,a=function(){r.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},i=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(r.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",i),addEventListener("pagereveal",i),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.target||t.defaultPrevented||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
 <script>/* 特效默认开（main.js）：先铺上夜空的底色，免得打开时先白一下；自己关过的不铺 */(function(){var v=null;try{v=localStorage.getItem('dsphc-fx')}catch(e){}if(v!=='off')document.documentElement.classList.add('sd-fx')})()</script>
-<link rel="stylesheet" href="/a/ui-62XE2CXC.css">
-<link rel="stylesheet" href="/a/seed-page-M23QJPXP.css">
+<link rel="stylesheet" href="/a/ui-R34HKMNX.css">
+<link rel="stylesheet" href="/a/seed-page-DTJ44PX3.css">
 <link rel="icon" href="/favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
 <meta name="description" content="Введите семя Dyson Sphere Program — и увидите звёздную карту, стартовую систему, ближайшие звёзды O и чёрные дыры и где лежат редкие руды. Отметьте условия — и поиск найдёт подходящие семена. Бесплатно, в браузере.">
@@ -50,7 +50,7 @@
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/ru/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>Инструменты DSP</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">Русский</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="Утилиты"><a class="nx-tab bl" href="/ru/calc/">Калькулятор производства</a><a class="nx-tab bl" href="/ru/">Генератор чертежей</a><a class="nx-tab bl" href="/ru/viewer/">Просмотр чертежей</a><a class="nx-tab on bl" href="/ru/seed/" aria-current="page">Поиск семян</a><a class="nx-tab bl" href="/en/tips/">Игровая механика</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/ru/seed/" data-act="old" title="Нажмите, чтобы перейти на 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.1</span></a><button type="button" data-act="theme"><span class="bl">Тёмная тема</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Исходный код</span></a><button type="button" data-act="share"><span class="bl">Поделиться</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Ещё</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="/ov/ru/seed/" data-act="old" title="Нажмите, чтобы перейти на 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.0.2</span></a><button type="button" data-act="theme"><span class="bl">Тёмная тема</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Исходный код</span></a><button type="button" data-act="share"><span class="bl">Поделиться</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Ещё</span></button></div>
 </div></header>
 <main class="nx-shell sd" data-view="conds">
 <aside class="nx-side nx-left" aria-label="Семя и Искать семена">
@@ -115,19 +115,19 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ru","mainEntity":[{"@type":"Question","name":"Как использовать найденное семя?","acceptedAnswer":{"@type":"Answer","text":"При создании новой игры введите эти 8 цифр как семя, а «Количество звёзд» и «Множитель ресурсов» поставьте такие же, как здесь."}},{"@type":"Question","name":"Что здесь видно?","acceptedAnswer":{"@type":"Answer","text":"Тип и расстояние каждой звезды, а у каждой планеты — тип и есть ли приливный захват. Ближайшие звезда типа O, голубой гигант, чёрная дыра, нейтронная звезда и белый карлик. У какой звезды ближе всего находится каждый из восьми редких ресурсов."}},{"@type":"Question","name":"Какие восемь редких ресурсов?","acceptedAnswer":{"@type":"Answer","text":"Горючий лёд, кимберлитовая руда, фрактальный кремний, органический кристалл, решётчатый кристалл, сталагмитовый кристалл, униполярный магнит и серная кислота."}},{"@type":"Question","name":"Как найти нужное семя?","acceptedAnswer":{"@type":"Answer","text":"Отметьте условия в «Искать семена» и нажмите «Искать дальше». Поиск пробует семена по одному, начиная с текущего, и выводит найденные ниже. Нажмите на любое, чтобы посмотреть. За раз выводится до 50. Нажмите ещё раз, чтобы продолжить."}},{"@type":"Question","name":"Всё как в игре?","acceptedAnswer":{"@type":"Answer","text":"Звёзды, планеты и наличие редких ресурсов совпадают с тем, что считает игра. Запасы жил и Тёмный туман не считаются."}},{"@type":"Question","name":"Как отправить другому человеку?","acceptedAnswer":{"@type":"Answer","text":"Нажмите «Поделиться», чтобы скопировать ссылку. Кто её откроет, увидит тот же кластер."}},{"@type":"Question","name":"Что-нибудь загружается?","acceptedAnswer":{"@type":"Answer","text":"Нет. Всё считается в вашем браузере."}}]}</script></div>
 <div class="sd-slot" data-slot="phbar"><nav class="nx-phbar" aria-label="Страницы"><button class="nx-phtab on" type="button" data-act="ph" data-v="find" aria-current="true"><b class="bl">Искать семена</b><small class="bl">Выберите условие</small></button><button class="nx-phtab" type="button" data-act="ph" data-v="map" aria-current="false"><b class="bl">Карта звёзд</b><small class="bl">Lesath</small></button><button class="nx-phhot" type="button" data-act="copy"><b class="bl">Копировать семя</b><small class="bl">87396868</small></button></nav></div>
 <link rel="modulepreload" href="/a/c-EUS4C7RU.js">
-<link rel="modulepreload" href="/a/c-SOQGBKIY.js">
+<link rel="modulepreload" href="/a/c-2TAIO24G.js">
 <link rel="modulepreload" href="/a/c-QIC2ZWBO.js">
-<link rel="modulepreload" href="/a/c-C2YJSMZZ.js">
-<link rel="modulepreload" href="/a/c-EMGZRAPO.js">
+<link rel="modulepreload" href="/a/c-KI53P4YZ.js">
+<link rel="modulepreload" href="/a/c-2KVXH3DM.js">
 <link rel="modulepreload" href="/a/c-FO6YHNHF.js">
-<link rel="modulepreload" href="/a/c-KHIMPZTV.js">
+<link rel="modulepreload" href="/a/c-DEBCWZ7Q.js">
 <link rel="modulepreload" href="/a/c-5O5GWWUN.js">
-<link rel="modulepreload" href="/a/c-OBUZJ5PX.js">
-<link rel="modulepreload" href="/a/c-EBGYAAQS.js">
+<link rel="modulepreload" href="/a/c-N5M4OBKR.js">
+<link rel="modulepreload" href="/a/c-FC7M466G.js">
 <link rel="modulepreload" href="/a/c-LMSC4CDS.js">
 <link rel="modulepreload" href="/a/c-ZECQIKUZ.js">
 <link rel="modulepreload" href="/a/c-HAGGREZ7.js">
 <link rel="modulepreload" href="/a/c-UXYOOXS5.js">
-<script type="module" src="/a/seed-RQU66PRX.js"></script>
+<script type="module" src="/a/seed-K22T76SA.js"></script>
 </body>
 </html>

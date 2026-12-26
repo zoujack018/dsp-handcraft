@@ -13,7 +13,7 @@ import { DEFAULTS, FRESH } from './state.js';
 import { PREPARE, optionRows, statsOpen, statsRow, goOpen, barPlan, resultBlocks, techFold, copyOff, techStrip } from './parts.js';
 
 /**
- * 往下翻（保持旧版的样子，用户 12/17 定的）：蓝图字符串、接口、检查（画好后 main.js 填），简介和常见问题（同旧版，web/site.js 的 about），
+ * 往下翻（保持旧版的样子，用户 12/17 定的）：要注意的、图上的字母、蓝图字符串（画好后 main.js 填），简介和常见问题（同旧版，web/site.js 的 about），
  * 反馈问题和问题修复记录（字同旧版 web/index.template.html；修复记录直接从那里取，只写一份）
  */
 const FIXES = (() => {
@@ -29,7 +29,7 @@ const feedback = () => html`<section class="gn-fb" id="feedback" aria-labelledby
 ${raw(FIXES)}
 </section>`;
 const below = (lang) => html`<div class="nx-below gn-below">
-<section class="gn-res" data-slot="res" aria-label="蓝图字符串、接口和检查">${resultBlocks(null)}</section>
+<section class="gn-res" data-slot="res" aria-label="图上的字母和蓝图字符串">${resultBlocks(null)}</section>
 ${DSQ ? '' : html`${raw(about('gen', lang))}
 ${feedback()}`}
 </div>`;

@@ -4,6 +4,7 @@
 import { html, raw } from '../../ui/html.js';
 import { icon } from '../../ui/icon.js';
 import { goalFont } from '../../ui/panel.js';
+import { numEm } from '../../ui/digit.js';
 /** 目标最多几样（用户 12/25「目标产物最多可以增加到 8 个」，原来 4） */
 export const MAX_GOALS = 8;
 /** 目标产物到几样为止一行一个；再多就一排两个（田字格，用户 12/25） */
@@ -223,9 +224,5 @@ export function parts(c) {
   return { ref, shown, strip, stats, panel, table, goalBlock, extBlock, hot, towerLine };
 }
 
-/** 大数字的字号：框 180 宽，最大 120；数字 0.48 个字宽、逗号小数点 0.24（同 panel.js 的 bigSize） */
-export const bigFont = (text) => {
-  let w = 0;
-  for (const ch of String(text || '0')) w += /\d/.test(ch) ? 0.48 : ch === ',' || ch === '.' ? 0.24 : 0.5;
-  return +Math.min(120, 180 / Math.max(0.1, w)).toFixed(2);
-};
+/** 大数字的字号：框 180 宽，最大 120（数字多宽见 ui/digit.js） */
+export const bigFont = (text) => +Math.min(120, 176 / Math.max(0.1, numEm(text || '0'))).toFixed(2);

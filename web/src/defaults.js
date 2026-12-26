@@ -7,6 +7,7 @@ import { ITEMS, recipeChoices, plannable } from '../../src/gamedata.js';
 export const RARE_ORES = new Set([1011, 1012, 1013, 1014, 1015, 1016]);
 /** 默认外部供应的：有机晶体（有矿脉，当珍奇开采）、氢和重氢（气态巨星的轨道采集器）；也能在产线里做，玩家关掉的照常做 */
 const AUTO_RAW = new Set([1117, 1120, 1121]); // 有机晶体、氢、重氢
+const WITH_ACID = new Set([...AUTO_RAW, 1116]); // 加上硫酸（海里抽）：新版页面的默认（用户 12/25「珍奇包括氢重氢硫酸有机晶体可燃冰什么的都默认开」）
 const GAS_RAW = new Set([1120, 1121]); // 氢、重氢：量产计算器带过来的方案也默认外部供应（gasOnly）
 /** 配方出得最多的是不是这种物品（可燃冰做石墨烯：石墨烯是，顺带出的氢不是） */
 export const mainOutput = (r, id) => r.outputs.reduce((a, b) => (b.count > a.count ? b : a)).id === id;
@@ -21,11 +22,13 @@ function rareAlt(id) {
  * 氢不跟着可燃冰换：网页的计算不拿副产物抵需要，氢也用石墨烯（高效）做会多出几倍石墨烯（卡西米尔晶体要的氢是石墨烯的 6 倍）。
  * off 里的物品（玩家关掉的）照默认配方、照常在产线里做。换了配方线会变（卡西米尔晶体换了就不要钛块），反复推到不再变。
  * gasOnly：只把氢、重氢改成外部供应，配方一律不换（量产计算器带过来的方案：配方照那边选的）。
+ * acid：硫酸也默认外部供应（新版页面带 rareAcid；旧版、考卷不带，照旧在产线里做）。
  * 返回换好的 raw、recipes，auto 是换了配方的物品 ID，autoExt 是改成外部供应的物品名（页面左栏照样列出来、能关）
  */
-export function withRare(targets, raw0, recipes0, off, gasOnly = false) {
+export function withRare(targets, raw0, recipes0, off, gasOnly = false, acid = false) {
   let raw = [...raw0];
   const recipes = { ...recipes0 };
+  const autoRaw = gasOnly ? GAS_RAW : acid ? WITH_ACID : AUTO_RAW;
   let auto = [];
   let autoExt = [];
   const skip = new Set(off.map(Number));
@@ -41,7 +44,7 @@ export function withRare(targets, raw0, recipes0, off, gasOnly = false) {
     let changed = false;
     for (const id of new Set([...c.targets.map((t) => t.itemId), ...c.units.map((u) => u.itemId)])) {
       if (skip.has(id) || recipes[id] != null) continue;
-      if ((gasOnly ? GAS_RAW : AUTO_RAW).has(id) && !goals.has(id)) {
+      if (autoRaw.has(id) && !goals.has(id)) {
         const name = ITEMS.get(id).name;
         raw.push(name);
         autoExt.push(name);

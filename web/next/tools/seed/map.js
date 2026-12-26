@@ -42,7 +42,7 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
 
   let skin = 'paper'; // paper 特效关着；orig 特效开着（原来的星空）
   let O = null; // sky.js（特效那块，用到才下）
-  let nebula = null, real = null, dust = null, dustGroups = null, scaleBar = null;
+  let nebula = null, real = null, dust = null, scaleBar = null;
   let night = document.documentElement.getAttribute('data-theme') === 'dark';
   let g = null;
   let sel = 0;
@@ -190,15 +190,22 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
   // ---------- 特效那套的零件（第一次打开特效时建） ----------
   let dustKey = '';
   let dustMoves = false;
-  const sparks = [];
+  // 背景小星分三层，远的小、暗、挪得慢，近的大、亮、挪得快（用户 12/25「再加两层？每层运动速率不一样」）：move 是跟着星图挪多少（星图是 1），
+  // part 占几成，size、light 大小和明暗打几折。总数比原来只有一层时少四分之一（同日「星星够多了甚至有点多了」）
+  const DEPTHS = [{ move: 0.04, part: 0.5, size: 0.8, light: 0.75 }, { move: 0.12, part: 0.32, size: 1, light: 1 }, { move: 0.28, part: 0.18, size: 1.3, light: 1 }];
+  let layers = []; // 每层 { el, groups 轮流亮的两组, sparks 每颗在哪 }
   const DUST_SPAN = 1.34;
   const TINTS = ['188 212 255', '255 255 255', '255 226 168', '207 224 255', '255 208 176'];
   function initOrig() {
     dust = document.createElement('div');
     dust.className = 'dust';
     dust.setAttribute('aria-hidden', 'true');
-    dustGroups = [document.createElement('div'), document.createElement('div')];
-    dust.append(...dustGroups);
+    layers = DEPTHS.map((d) => {
+      const el = Object.assign(document.createElement('div'), { className: 'dl' }), groups = [document.createElement('div'), document.createElement('div')];
+      el.append(...groups);
+      dust.append(el);
+      return { ...d, el, groups, sparks: [] };
+    });
     box.prepend(dust);
     nebula = O.createNebula(box);
     real = O.createReal(box, svg);
@@ -214,51 +221,53 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
     real.onLost = () => redraw();
     if (g) nebula.setSeed(g.seed);
   }
-  /** 背景小星：两组按种子各撒各的，轮流亮；每颗自己的快慢、亮法、明暗（同旧版 sprinkle） */
+  /** 背景小星：每层两组按种子各撒各的，轮流亮；每颗自己的快慢、亮法、明暗（同旧版 sprinkle） */
   function sprinkle() {
     if (!dust || !g) return;
     const n = Math.min(95, Math.round((BW * BH) / 6500));
     const key = `${n}/${dustMoves ? g.seed : ''}`;
     if (key === dustKey) return;
     dustKey = key;
-    sparks.length = 0;
-    dust.style.transform = '';
-    [0x5eed, 0x51a7].forEach((seed, gi) => {
-      let s = dustMoves ? seed ^ Math.imul(g.seed + 1, 2654435761) : seed;
-      const rnd = () => {
-        s = (s + 0x6d2b79f5) | 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-      const position = () => (dustMoves ? 50 + (rnd() - 0.5) * DUST_SPAN * 100 : rnd() * 100);
-      let h = '';
-      for (let i = 0; i < n; i++) {
-        const [x, y, big, c, hh, tint, lo, d, t, sp, hr, kr] = [position(), position(), rnd() < 0.3, 0.75 + rnd() * 0.3, 4 + rnd() * 1.5, TINTS[Math.floor(rnd() * TINTS.length)], 0.12 + rnd() * 0.23, 6 + rnd() * 10, rnd(), rnd() < 0.5, rnd(), rnd()];
-        if (dustMoves) sparks.push({ x: x / 100 - 0.5, y: y / 100 - 0.5, dx: 0, dy: 0, el: null });
-        const hi = big ? 0.8 + hr * 0.2 : 0.5 + hr * 0.5;
-        const k = kr < 0.3 ? 'tw-a' : kr < 0.6 ? 'tw-b' : kr < 0.85 ? 'tw-c' : 'tw-d';
-        h += `<i${big && sp ? ' class="sp"' : ''} style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--c:${(big ? 1.3 : c).toFixed(2)}px;--h:${(big ? 9 : hh).toFixed(2)}px;--t:${tint};--lo:${lo.toFixed(2)};--hi:${hi.toFixed(2)};--k:${k};--d:${d.toFixed(1)}s;--dl:${(-t * d).toFixed(1)}s"></i>`;
-      }
-      dustGroups[gi].innerHTML = h;
-      if (dustMoves) for (let i = 0; i < n; i++) sparks[gi * n + i].el = dustGroups[gi].children[i];
-    });
+    for (const [li, L] of layers.entries()) {
+      L.sparks.length = 0;
+      L.el.style.transform = '';
+      [0x5eed, 0x51a7].forEach((seed0, gi) => {
+        const m = Math.round(n * 0.75 * L.part), seed = seed0 + li * 0x9e37;
+        let s = dustMoves ? seed ^ Math.imul(g.seed + 1, 2654435761) : seed;
+        const rnd = () => {
+          s = (s + 0x6d2b79f5) | 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const position = () => (dustMoves ? 50 + (rnd() - 0.5) * DUST_SPAN * 100 : rnd() * 100);
+        let h = '';
+        for (let i = 0; i < m; i++) {
+          const [x, y, big, c, hh, tint, lo, d, t, sp, hr, kr] = [position(), position(), rnd() < 0.3, 0.75 + rnd() * 0.3, 4 + rnd() * 1.5, TINTS[Math.floor(rnd() * TINTS.length)], 0.12 + rnd() * 0.23, 6 + rnd() * 10, rnd(), rnd() < 0.5, rnd(), rnd()];
+          if (dustMoves) L.sparks.push({ x: x / 100 - 0.5, y: y / 100 - 0.5, dx: 0, dy: 0, el: null });
+          const hi = big ? 0.8 + hr * 0.2 : 0.5 + hr * 0.5;
+          const k = kr < 0.3 ? 'tw-a' : kr < 0.6 ? 'tw-b' : kr < 0.85 ? 'tw-c' : 'tw-d';
+          h += `<i${big && sp ? ' class="sp"' : ''} style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--c:${((big ? 1.3 : c) * L.size).toFixed(2)}px;--h:${((big ? 9 : hh) * L.size).toFixed(2)}px;--t:${tint};--lo:${(lo * L.light).toFixed(2)};--hi:${(hi * L.light).toFixed(2)};--k:${k};--d:${d.toFixed(1)}s;--dl:${(-t * d).toFixed(1)}s"></i>`;
+        }
+        L.groups[gi].innerHTML = h;
+        if (dustMoves) for (let i = 0; i < m; i++) L.sparks[gi * m + i].el = L.groups[gi].children[i];
+      });
+    }
   }
   function moveDust(kRef) {
-    const z = Math.max(0.8, Math.pow(view.k / kRef, O.SKY.glint));
-    const x = -view.cx * view.k * O.SKY.glint;
-    const y = view.cy * view.k * O.SKY.glint;
-    dust.style.transform = `translate(${x}px,${y}px) scale(${z})`;
-    const u = x / (BW * z);
-    const v = y / (BH * z);
-    for (const s of sparks) {
-      const dx = Math.round((s.x + u) / DUST_SPAN);
-      const dy = Math.round((s.y + v) / DUST_SPAN);
-      if (dx === s.dx && dy === s.dy) continue;
-      s.el.style.left = `${(50 + 100 * (s.x - dx * DUST_SPAN)).toFixed(2)}%`;
-      s.el.style.top = `${(50 + 100 * (s.y - dy * DUST_SPAN)).toFixed(2)}%`;
-      s.dx = dx;
-      s.dy = dy;
+    for (const L of layers) {
+      const z = Math.max(0.8, Math.pow(view.k / kRef, L.move));
+      const x = -view.cx * view.k * L.move, y = view.cy * view.k * L.move;
+      L.el.style.transform = `translate(${x}px,${y}px) scale(${z})`;
+      const u = x / (BW * z), v = y / (BH * z);
+      for (const s of L.sparks) {
+        const dx = Math.round((s.x + u) / DUST_SPAN), dy = Math.round((s.y + v) / DUST_SPAN);
+        if (dx === s.dx && dy === s.dy) continue;
+        s.el.style.left = `${(50 + 100 * (s.x - dx * DUST_SPAN)).toFixed(2)}%`;
+        s.el.style.top = `${(50 + 100 * (s.y - dy * DUST_SPAN)).toFixed(2)}%`;
+        s.dx = dx;
+        s.dy = dy;
+      }
     }
   }
   // 比例尺（特效开着、星区里）：画布左下角一段横线 + 多少光年，长度取 0.5、1、2、3、5、10、20、50 光年里线长不短于 56 像素的最小一个

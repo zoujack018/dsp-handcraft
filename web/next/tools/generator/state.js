@@ -270,12 +270,12 @@ export function paramsOf(st) {
   return {
     // 一塔一物写几带，满载写几座（同旧版 goalAmount）；消耗页的阵列照目标框的数（MW、台……）
     targets: st.targets.map((t) => ({ target: t.id, rate: tower ? (full ? t.stations ?? 1 : t.belts ?? 1) : t.rate })),
-    raw: [...st.ext], recipes: { ...st.recipes }, rare: st.gas ? 'gas' : st.rare, rareOff: [...st.rareOff], // gas：计算器带来的这次打开（main.js，不存）
+    raw: [...st.ext], recipes: { ...st.recipes }, rare: st.gas ? 'gas' : st.rare, rareAcid: true, rareOff: [...st.rareOff], // gas：计算器带来的这次打开（main.js，不存）；rareAcid：硫酸也默认从外面送来
     layout: st.layout, assembler: st.assembler, smelter: st.smelter, chemical: st.chemical, lab: st.lab, belt: st.belt, sorter: st.sorter,
     station: st.station, pile: st.pile, pilertech: st.pilertech, power: st.power, spray: sp.level, sprayMode: sp.mode,
     ...(st.sprayOf && st.sprayOf.at === st.spray ? { sprayOf: { ...st.sprayOf.of } } : {}), // 计算器带来的逐行喷法（share.js），增产剂改过就不照它了
     ...(canAutoSort(st) ? { autoSorter: autoSorterOn(st) } : {}),
-    warper: st.warper, full: full ? '1' : '0', aspect: '', effort: st.effort, fracengine: st.fracengine, beacon: st.beacon,
+    warper: tower ? '0' : st.warper, full: full ? '1' : '0', aspect: '', effort: st.effort, fracengine: st.fracengine, beacon: st.beacon,
     ...(st.layout === 'line' || consume ? { carve: true } : {}), lat: st.lat, stationPrefs: st.stationPrefs ?? null, orient: 'h', labstack: st.labstack, lumino: st.lumino, wind: st.wind,
     // 不带 big：大的线切不切成块排由后台定（worker.js 的 wantsBig，标准在 src/plan/big/worth.js；用户 12/24「这个不用交给用户决定」），
     // 切成块拼的大图照 draw.js 的 drawBig 画、below.js 的 mosaicLines 写说明
@@ -287,6 +287,13 @@ export function paramsOf(st) {
 
 /** 上报带的设置：交给后台的那份，加两样只给统计看的，都写 '1' / '0'：这一次要没要 Rust（同旧版 withRust）、是不是用圣诞模式生成的（ui/season.js） */
 export const reportParams = (params, { rust, xmas }) => ({ ...params, rust: rust ? '1' : '0', xmas: xmas ? '1' : '0' });
+
+/** 选了新目标：珍奇和氢、重氢、硫酸、有机晶体又全部默认开，上一样东西里关过的不带过来（用户 12/25「都默认开，在选了目标之后」）。再加一样目标的不动 */
+export function rareAllOn(st) {
+  st.rare = true;
+  st.rareOff = [];
+  st.gas = false;
+}
 
 /** 别的页面改了全站科技选项：onTech()（设置已经换好）；同旧版只换别人改的那几项。held() 为真时不跟：看着的是别人分享的方案 */
 export function watchTech(st, onTech, held = () => false) {

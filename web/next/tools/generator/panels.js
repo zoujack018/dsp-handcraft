@@ -55,8 +55,8 @@ export function routeDetail(info) {
   const peak = `最多的一段 ${num(info.max, 1)}${info.cap ? `，这条带能运 ${num(info.cap)}` : ''}`;
   return html`<section class="gn-pw gn-dt">${detailHead(info.name, info.n ? `${info.n} 号线` : '')}
 <ul class="gn-dt-kvs">${kv('这一段', `L${info.z + 1}，${num(info.cells)} 格`)}${kv('从哪来', info.from)}${kv('到哪去', info.to)}${kv('方向', `${info.head} 到 ${info.tail}`)}</ul>
-${sec('一路运多少', '个 / 分钟')}<div class="gn-fl-box" style="--c:${info.n ? beltVar(info.n) : 'var(--ink)'}">${raw(flowChart(info.flow, info.length, info.max))}<div class="gn-fl-x"><span class="bl">起点</span><span class="bl">终点</span></div></div>
-<p class="gn-pw-f bl">${peak}<br>图上只亮这一条，再点一下放开</p></section>`;
+${info.max > 0 ? html`${sec('一路运多少', '个 / 分钟')}<div class="gn-fl-box" style="--c:${info.n ? beltVar(info.n) : 'var(--ink)'}">${raw(flowChart(info.flow, info.length, info.max))}<div class="gn-fl-x"><span class="bl">起点</span><span class="bl">终点</span></div></div>` : '' /* 没有工厂从这段取放：量算不出来，不写 0 */}
+<p class="gn-pw-f bl">${info.max > 0 ? html`${peak}<br>` : ''}图上只亮这一条，再点一下放开</p></section>`;
 }
 
 // 导入步骤摘自 web/faq.js 的 bp-library-import。保留目标两侧的按键，方便对照游戏找位置。

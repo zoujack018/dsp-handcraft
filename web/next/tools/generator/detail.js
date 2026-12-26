@@ -9,6 +9,7 @@ const SORTERS = new Set([2011, 2012, 2013, 2014]), STATIONS = new Set([2103, 210
 /** 一条带每分钟能运多少（一层，不叠）：普通、高速、极速传送带 */
 const BELT_PER_MIN = { 2001: 360, 2002: 720, 2003: 1800 };
 export const nameOf = (id) => ITEMS.get(Number(id))?.name ?? (Number(id) === BEACON_ID ? '全息信标' : `物品 ${id}`);
+const isPro = (id) => id >= 1141 && id <= 1143; // 增产剂 Mk.I～III
 const yUp = (p) => [p[0], -p[1]]; // 建筑表的 y 朝北，图纸朝下
 
 /** 这台工厂是哪组配方（同一种工厂做同一个配方、喷不喷一样的算一组，同预览器） */
@@ -106,9 +107,11 @@ export function routeInfo(d, run) {
     }
     return [...by].map(([g, n]) => (into ? nameOf(g.product) : `${g.letter} ${nameOf(g.factoryId)}，${n} 台`));
   };
-  const split = (i) => (byIdx.get(i)?.itemId === 2020 ? ['四向分流器'] : []); // 增产剂带分路用的
+  // 增产剂带分路用的四向分流器；把几层货叠起来的自动集装机
+  const split = (i) => ({ 2020: ['四向分流器'], 2040: ['自动集装机'] })[byIdx.get(i)?.itemId] ?? [];
   const from = [...(fromSt ? [`物流站 T${fromSt}`] : []), ...split(head?.in), ...groupsText(puts, false)];
-  const to = [...new Set([...groupsText(takes, true), ...(toSt ? [`物流站 T${toSt}`] : []), ...split(tail?.out)])];
+  const to = [...new Set([...groupsText(takes, true), ...(toSt ? [`物流站 T${toSt}`] : []), ...split(tail?.out), ...(BELT_PER_MIN[byIdx.get(tail?.out)?.itemId] ? ['并进另一条带'] : [])])];
+  if (!to.length && isPro(r.itemId)) to.push('喷涂机'); // 增产剂带的尽头是喷涂机（喷涂机自己取，没有分拣器）
   // 一路运多少：每节带上的量（经过放、取的那节之后）；从站里出来的开头是后面取走的减去放上来的
   const delta = new Array(r.belts.length).fill(0);
   for (const p of puts) delta[p.at] += rate(p.m, false);
@@ -135,5 +138,5 @@ export function routeInfo(d, run) {
 export function zoomSvg(d, info) {
   const F = (v) => +Number(v).toFixed(3), { x, y, w, h } = info.box;
   const marks = info.rows.filter((r) => r.n).map((r) => bulletSvg(d.model, { cell: r.at.map(F), item: r.item })).join('');
-  return `<svg class="gn-mz nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${F(x)} ${F(y)} ${F(w)} ${F(h)}" aria-label="${info.name} ${info.tag} 放大"><defs>${sheetDefs()}</defs><g>${d.body}</g>${marks}</svg>`;
+  return `<svg class="gn-mz nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${F(x)} ${F(y)} ${F(w)} ${F(h)}" aria-label="${info.name} ${info.tag} 放大"><defs>${sheetDefs()}</defs><g>${d.bodyIn?.(info.box) ?? d.body}</g>${marks}</svg>`;
 }
