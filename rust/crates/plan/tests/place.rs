@@ -17,7 +17,7 @@ use model::conv::{Cx, FromV, ToV};
 use model::{Graph, SearchState};
 use plan::caps::block_caps;
 use plan::place::{
-    adopt_cands, cached_rank, initial_states, merge_rounds, move_mix, neighbor, optimize,
+    adopt_cands, cached_rank, initial_states, merge_rounds, move_mix, neighbor, optimize, Spot,
     precompute, rank_cands, run_task, search_rounds, CandsOut, Ctl, Rank, RoundOut, SearchCache,
     SearchOptions, Trace,
 };
@@ -246,7 +246,7 @@ fn js_trace(v: &Value) -> Vec<RoundTrace> {
         .collect()
 }
 
-/// 工作量的账里 route 的次数：Rust 拒得早、记下的下限小，可能多问几遍（见 trace_diff），多出来的照 JS 的算
+/// 工作量的账里 route 的次数：Rust 问的下限和 JS 的不一样，再碰到同一个排法时要不要重排也不一样（见 trace_diff），照 JS 的算
 fn same_calls(want: &Value, got: &mut Value) {
     match (want, got) {
         (Value::Arr(w), Value::Arr(g)) => w.iter().zip(g).for_each(|(w, g)| same_calls(w, g)),
@@ -254,7 +254,7 @@ fn same_calls(want: &Value, got: &mut Value) {
             let calls = |v: &Value| v.get("routeCalls").and_then(Value::as_num);
             if let (Some(ws), Some(gs)) = (w.get("workStats"), g.get_mut("workStats")) {
                 if let (Some(a), Some(b), Value::Obj(m) | Value::Rec(m)) = (calls(ws), calls(gs), gs) {
-                    if b > a {
+                    if b != a {
                         m.insert("routeCalls".into(), Value::Num(a));
                     }
                 }
@@ -290,8 +290,8 @@ fn trace_diff(want: &[RoundTrace], got: &[RoundTrace]) -> Option<String> {
                 || (a.2 != 1 && !same_num(a.3, b.3))
                 || a.4 != b.4
                 || a.5 != b.5
-                || a.6 > b.6 // 拒得早、记下的下限小，再碰到同一个排法时可能要重问一遍
             {
+                // a.6、b.6（route 了几次）不比：记下的下限不一样，再碰到同一个排法时，一边从备忘就判得了，另一边要重排
                 return Some(format!(
                     "s{} 第 {k} 步分岔：JS [i {}, 摘要 {}, 收场 {}, 代价 {}, 接受 {}, 抽 {}, route {}]，Rust [i {}, 摘要 {}, 收场 {}, 代价 {}, 接受 {}, 抽 {}, route {}]",
                     w.s, a.0, a.1, a.2, a.3, a.4, a.5, a.6, b.0, b.1, b.2, b.3, b.4, b.5, b.6
@@ -390,7 +390,8 @@ fn worker_line(name: &str) -> (Count, Bad) {
             run_task(&mut cache, &graph, task, &mut ctl)
         };
         let mut out = match out {
-            Ok(v) => v,
+            Ok(Value::Json(text)) => golden::parse(&text).expect("写出来的是标准 JSON"),
+            Ok(v) => panic!("run_task 交回写好的 JSON，这里是{}", v.kind()),
             Err(err) => {
                 bad.push(|| format!("{}：Rust 出错 {err}", label()));
                 continue;
@@ -711,10 +712,11 @@ fn units_same_as_js() {
             let (out, mv) = neighbor(
                 &graph,
                 &st,
+                &Spot::new(hot.unwrap_or_default()),
+                SearchState::default(),
                 &mut rand,
                 usable,
                 streets,
-                hot.as_deref(),
                 with_caps.then_some(&caps),
                 cap_moves,
                 mix.as_ref(),

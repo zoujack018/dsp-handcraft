@@ -16,11 +16,12 @@ import { FAMILY, FAMILY_OF, TUNES, tunePick, tidy, sprayText, SPRAY_NOTE, sprayO
 import { buildingButtons, directions, nearest, corners } from './keyboard.js';
 import { placeOf } from './place.js';
 import { num } from '../../lib/format.js';
-import { tracker, catchErrors } from '../../../src/telemetry.js';
+import { tracker, catchErrors, trackOpen } from '../../../src/telemetry.js';
 import { version } from '../../../../package.json';
 
 catchErrors('view', version); // 页面脚本出错也报（jserror，同旧版）
 const events = tracker('view', version);
+trackOpen('view', version, { sheet: () => document.querySelector('.vw-canvas') }); // 打开了记一条
 const TOO_BIG = 'too-big'; // 带不过来的蓝图只留这个记号（旧版 app.js、viewer-app.js 同一个）
 
 wireTopbar(undefined, {

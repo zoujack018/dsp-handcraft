@@ -268,13 +268,21 @@ function seatBy(S, h, at, blocks, gap, { shift = null, limit = 3000, upstream = 
     return { ok: false, stuckCol: stuck, tied, core };
   };
 
-  const V = Array.from({ length: n }, (_, i) => i).sort((a, b) => {
-    const d = wantOf[a] - wantOf[b];
-    if (d || top[a] === top[b]) return d;
-    if (seg[a] !== seg[b] || out[a] === out[b] || !upstream) return top[a] ? 1 : -1;
-    tied = true;
-    return (out[a] ? -1 : 1) * segs[seg[a]].dir;
-  });
+  const V = Array.from({ length: n }, (_, i) => i).sort((a, b) => wantOf[a] - wantOf[b]);
+  // 想落同一列的：上面那行伸下来的（不是 top）在前；同一段上一放一取的看带子的流向（同 seat.rs 的 Line::set）
+  for (let i = 0, j; i < n; i = j) {
+    for (j = i + 1; j < n && wantOf[V[j]] === wantOf[V[i]]; ) j++;
+    if (j - i < 2) continue;
+    const l = V.slice(i, j);
+    let topFirst = 0;
+    for (const a of l) {
+      if (!upstream || !top[a] || !l.some((b) => !top[b] && seg[b] === seg[a] && out[b] !== out[a])) continue;
+      tied = true;
+      topFirst = (out[a] ? -1 : 1) * segs[seg[a]].dir < 0 ? 1 : 0;
+    }
+    const later = (a) => (top[a] === topFirst ? 0 : 1);
+    l.sort((a, b) => later(a) - later(b)).forEach((v, k) => (V[i + k] = v));
+  }
   const last = new Int32Array(segs.length).fill(-1);
   let slots = 0;
   for (let i = 0; i < n; i++) {

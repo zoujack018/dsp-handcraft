@@ -123,7 +123,7 @@ pub fn write_str(out: &mut String, s: &str) {
 }
 
 /// 对象的键：以 $ 开头的多加一个 $（和标签分开）
-fn write_key(out: &mut String, k: &str) {
+pub fn write_key(out: &mut String, k: &str) {
     if k.starts_with('$') {
         write_str(out, &format!("${k}"));
     } else {
@@ -218,6 +218,7 @@ pub fn write_value(out: &mut String, v: &Value) {
             write_str(out, name);
             out.push('}');
         }
+        Value::Json(text) => out.push_str(text),
     }
 }
 

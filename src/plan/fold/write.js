@@ -10,8 +10,8 @@ const ARM_SKEW = 23.5; // 最多歪几度（游戏的上限是 24）
 const yawOf = (dx, dy) => (dx > 0 ? 90 : dx < 0 ? 270 : dy > 0 ? 0 : 180);
 const at = (x, y, z) => [{ x, y, z }, { x, y, z }];
 
-/** site 是走通了的工地（build.js），cells、slots 见 chainCells，nodes 是配电站的中心。返回 { str, w, h } */
-export function write(P, site, { cells, slots }, nodes) {
+/** site 是走通了的工地（build.js），cells、slots 见 chainCells，nodes 是配电站的中心，x 图从哪列到哪列（收口以后左右可能多几列）。返回 { str, w, h } */
+export function write(P, site, { cells, slots }, nodes, x = [0, P.W - 1]) {
   const { B, bp } = P;
   const { V } = site;
   const out = [];
@@ -123,6 +123,9 @@ export function write(P, site, { cells, slots }, nodes) {
       const beltEnd = { x: fx + pt.dx, y, z: k ? armZ(belt, B[s.factory].itemId, pt, Math.abs(fy - y)) : 0 };
       const factoryEnd = { x: fx + pt.dx, y: fy + pt.dy, z: s.factoryEnd.z };
       b.localOffset = s.io === 'in' ? [beltEnd, factoryEnd] : [factoryEnd, beltEnd];
+      // 换过边的走向反了，朝向照两头重写。工厂那头贴图时吸到槽位上，带子那头照这里写的转：不改就两头差 180°，游戏报「偏角太大」（game-rules 第 64 条）
+      const dy = b.localOffset[1].y - b.localOffset[0].y;
+      b.yaw = dy > 0 ? [0, 0] : [180, 180];
       b[s.io === 'in' ? 'outputToSlot' : 'inputFromSlot'] = pt.slot;
       b.parameters = { ...b.parameters, length: Math.abs(fy - y) - (t.side === 'bottom' ? t.g.edgeBelow : t.g.edgeAbove) };
       connect(b, s, belt);
@@ -148,7 +151,8 @@ export function write(P, site, { cells, slots }, nodes) {
         for (const end of ['inputObjIdx', 'outputObjIdx']) if (b[end] >= 0) b[end] = newIndex.get(b[end]) ?? -1;
       }
 
-  const size = { x: P.W, y: site.H };
+  if (x[0]) for (const b of out) b.localOffset = b.localOffset.map((o) => ({ ...o, x: o.x - x[0] }));
+  const size = { x: x[1] - x[0] + 1, y: site.H };
   const made = structuredClone({ ...bp, buildings: [] });
   Object.assign(made, { buildings: out, dragBoxSize: { ...size }, cursorOffset: { x: size.x >> 1, y: size.y >> 1 } });
   made.areas[0].size = { ...size };

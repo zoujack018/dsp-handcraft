@@ -6,7 +6,7 @@ import { cross } from './glyphs.js';
 import { num } from '../lib/format.js';
 
 // ---------- 上面一行标题和 ×，下面一样一行 ----------
-export const detailHead = (title, sub = '') => html`<header class="gn-pw-h"><h2 class="gn-pw-t bl">${title}</h2>${sub ? html`<span class="gn-pw-s bl">${sub}</span>` : ''}<button class="gn-pw-x" type="button" data-act="side-close" aria-label="收起">${cross()}</button></header>`;
+export const detailHead = (title, sub = '', pic = '') => html`<header class="gn-pw-h">${pic}<h2 class="gn-pw-t bl">${title}</h2>${sub ? html`<span class="gn-pw-s bl">${sub}</span>` : ''}<button class="gn-pw-x" type="button" data-act="side-close" aria-label="收起">${cross()}</button></header>`;
 export const sec = (title, note = '') => html`<h3 class="gn-pw-sec gn-dt-sec bl"><span>${title}</span>${note ? html`<span class="gn-dt-note">${note}</span>` : ''}</h3>`;
 export const kv = (k, v, unit = '', attrs = '') => html`<li class="gn-dt-kv"><span class="gn-dt-k bl">${k}</span><span class="gn-dt-v bl"${raw(attrs)}>${v}${unit ? html`<span class="gn-dt-u">${unit}</span>` : ''}</span></li>`;
 export const CN = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十'];

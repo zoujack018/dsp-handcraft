@@ -64,7 +64,7 @@ export const ABOUT = {
         },
         {
           q: '会收集我的数据吗？',
-          a: ['不收个人信息，不记 IP。', '为了知道哪里要改，页面会发几样匿名记录：', '生成成功还是失败、用的设置、用了多久。', '复制、点赞、分享了哪张图。', '本地打开的不发。'],
+          a: ['不收集个人信息，不记 IP。', '我们会收集生成失败、复制、点赞、分享等匿名记录，用来改善体验。'],
         },
       ],
       tipsTitle: '已知游戏机制',
@@ -127,7 +127,7 @@ export const ABOUT = {
         },
         {
           q: 'Do you collect my data?',
-          a: ['No personal information, and no IP addresses.', 'To learn what needs fixing, the page sends a few anonymous records:', 'Whether a generation worked or failed, the settings used, and how long it took.', 'Copies, likes, and which picture was shared.', 'Nothing is sent from a copy opened on your own computer.'],
+          a: ['No personal information, and no IP addresses.', 'We collect anonymous records such as failed generations, copies, likes and shares to improve the experience.'],
         },
       ],
       tipsTitle: 'Known game mechanics',
@@ -160,7 +160,7 @@ export const ABOUT = {
         },
         {
           q: '会收集我的数据吗？',
-          a: ['不收个人信息，不记 IP。', '为了知道哪里要改，页面会发几样匿名记录：', '生成成功还是失败、用的设置、用了多久。', '复制、点赞、分享了哪张图。', '本地打开的不发。'],
+          a: ['不收集个人信息，不记 IP。', '我们会收集生成失败、复制、点赞、分享等匿名记录，用来改善体验。'],
         },
       ],
     },
@@ -187,7 +187,7 @@ export const ABOUT = {
         },
         {
           q: 'Do you collect my data?',
-          a: ['No personal information, and no IP addresses.', 'To learn what needs fixing, the page sends a few anonymous records:', 'Whether a generation worked or failed, the settings used, and how long it took.', 'Copies, likes, and which picture was shared.', 'Nothing is sent from a copy opened on your own computer.'],
+          a: ['No personal information, and no IP addresses.', 'We collect anonymous records such as failed generations, copies, likes and shares to improve the experience.'],
         },
       ],
     },

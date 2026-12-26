@@ -15,7 +15,9 @@
 //! 稳定排序、比较函数照抄（都是按数比，自洽）。新建的高架段 py、level 先填 UNSET、shadow 空；段的 track 填 -1、y 填 UNSET（ctx.rs）。
 // 照 JS 的 !(a < b)（NaN 时也成立）；下标循环照 JS 写，几个数组同一个下标
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
-use crate::ctx::{side_no, RouteCtx, RouteError, SideLists, Stage, TRACK_UNSET, UNSET};
+use crate::ctx::{
+    side_no, RouteCtx, RouteError, SegTaps, SideLists, Stage, TapAt, TRACK_UNSET, UNSET,
+};
 use crate::piling::{item_pile_cap, product_cap};
 use crate::positions::{Column, Columns};
 use crate::shared::{track_perms, west_edge_items, west_free_items, CH_PITCH, STATION_COLS, TOL};
@@ -24,7 +26,7 @@ use model::graph::{Graph, ItemFlow};
 use model::ids::{ItemKey, RealItem};
 use model::layout::{
     Chain, Cont, InLeg, Io, LabGap, LabTap, Leg, LegKind, LegSpray, LinkLeg, OutLeg, Part, Penalty,
-    PenaltyKind, Pos, Segment, Side, SprayGap, Tap,
+    PenaltyKind, Pos, Segment, Side, SprayGap,
 };
 use model::options::Opt;
 use std::cmp::Ordering;
@@ -33,6 +35,8 @@ use std::cmp::Ordering;
 const SPRAY_GAP: f64 = 4.0;
 /// 喷涂机骑在高架上时，那截高架的竖直列离段尾至少这么多格（窗口 5 格直带）
 const LEG_WINDOW: f64 = 5.0;
+/// 进口、出口各归一边时（opt.portSides），成品从右边出多算这么多格：绕得过去就绕，绕不过去（会缺料）的才留在右边
+const OUT_ASIDE: f64 = 200.0;
 /// 一条带的访问多于这么多个时，各段流向不再逐个枚举 2^k 种组合，改按段做动态规划（consider_chain）。
 /// 代价一样；几种流向打平时挑缺口小的，逐个枚举是挑先数到的
 const ENUM_K: usize = 10;
@@ -51,29 +55,6 @@ fn refill_parts(mut parts: Vec<Part>, n: usize) -> Vec<Part> {
     parts.clear();
     parts.reserve(n);
     parts
-}
-
-/// 取放表的第 i 项写成 (bid, io, rate)：还回来的表里原有这一项就改写（块号的字符串接着用），不然接上一项
-fn put_tap(taps: &mut Vec<Tap>, i: usize, bid: &str, io: Io, rate: f64) {
-    if let Some(Tap {
-        bid: b,
-        io: o,
-        rate: r,
-    }) = taps.get_mut(i)
-    {
-        if !same_str(b, bid) {
-            b.clear();
-            b.push_str(bid);
-        }
-        *o = io;
-        *r = rate;
-    } else {
-        taps.push(Tap {
-            bid: bid.to_string(),
-            io,
-            rate,
-        });
-    }
 }
 
 /// 两个短字符串一样（组号只有几个字节，逐字节比比调 memcmp 快）
@@ -125,9 +106,13 @@ struct Blk {
     top: u32,
     /// sides 的下标
     si: u32,
+    /// 块号在 pos 里查到的那一块（places 的下标）
+    at: u32,
     /// 取放料的各列是 tap_x[t0..t1]
     t0: u32,
     t1: u32,
+    /// 是最终那几组（opt.sprayTo，吃喷过的料）
+    last: bool,
     /// 占位的两端、取放料的列范围
     x0: f64,
     x1: f64,
@@ -452,9 +437,8 @@ struct Tried {
 #[derive(Clone, Copy)]
 struct Todo {
     /// 这条带的第几块（生产者在前）、ctx.places 的下标
-    i: usize,
-    p: usize,
-    b: Blk,
+    i: u32,
+    p: u32,
     /// 挂到下方、上方通道时的 colDemand
     low: i32,
     high: i32,
@@ -556,18 +540,23 @@ pub struct Scratch {
     /// 各行的块（rows 的先后，pos.get(块号)）挨着放：(x0, x1, sides 的下标)，第 r 行是 row_at[r]..row_at[r + 1]
     row_blks: Vec<(f64, f64, u32)>,
     row_at: Vec<u32>,
+    /// 这一行的 x0 从左到右只增不减
+    row_inc: Vec<bool>,
     /// faceOf 记下的（按 sides 的下标）：对面一行里横向重叠的块（sides 的下标）是 face_pool 的 [0]..[1]（下面一行的块，
     /// 看它们的上侧）和 [1]..[2]（上面一行的，看下侧）；[0] 是 NO 时还没算
     faces: Vec<[u32; 3]>,
     face_pool: Vec<u32>,
     /// 通道 → 已排下的地面段 (a, b)（估算轨道占用）
     ch_segs: Vec<Vec<(f64, f64)>>,
-    /// 两侧表：跑的时候记在这里，跑完整张挪给 c.sides；结果还回来时又放回这里，下一次覆盖着写
+    /// 两侧表、各段的取放口：跑的时候记在这里，跑完整张挪给 c；结果还回来时又放回这里，下一次覆盖着写
     sides: SideLists,
+    taps: SegTaps,
     /// 组号的小散列表（每次按 graph.by_id 的键建，开放寻址、至多半满）：格里是 by_id 的下标 + 1，0 是空格
     gid_slots: Vec<u32>,
     /// by_id 的下标 → blocksOf 的下标（NO：这组没有块）
     gid_bo: Vec<u32>,
+    /// blocksOf 每一组的块在哪几行：(最小, 最大)
+    bo_rows: Vec<(i64, i64)>,
     /// 每种物品的生产者、各消费者查好的组（graph.items 的先后）：(by_id 的下标, blocksOf 的下标)，查不到是 NO。
     /// 第 t 种物品的生产者是 refs[ref_at[t]]，后面依次是它的消费者（'RAW'、'OUT' 也占一格）
     refs: Vec<(u32, u32)>,
@@ -631,8 +620,7 @@ pub struct Scratch {
     b_cols: Vec<Pick>,
 
     // ---------- 还回来的布线结果（[`Scratch::give_back`]）：缓冲留给下一次覆盖着写 ----------
-    /// 段的取放表（里面的 Tap 连着块号字符串一起留着）
-    taps_pool: Vec<Vec<Tap>>,
+    segs: Vec<Segment>,
     /// 链的 parts
     parts_pool: Vec<Vec<Part>>,
 }
@@ -678,15 +666,18 @@ impl Scratch {
         self.sides.set(side_no(b.si as usize, side), item, io);
     }
 
-    /// 用完的布线结果还回来（route.rs 的 RouteScratch::give_back 调；可以不还，结果一样）：段的取放表、链的 parts、
+    /// 用完的布线结果还回来（route.rs 的 RouteScratch::give_back 调；可以不还，结果一样）：段、取放口、链的 parts、
     /// 两侧表的缓冲留给下一次覆盖着写，省得一次次分配、释放
-    pub fn give_back(&mut self, segments: Vec<Segment>, chains: Vec<Chain>, sides: SideLists) {
-        // 倒着放：下一次先拿到的是第一段的（同一位置的段多半还是同一种物品、同几块，块号不用重写）
-        for sg in segments.into_iter().rev() {
-            if self.taps_pool.len() < POOL_MAX {
-                self.taps_pool.push(sg.taps);
-            }
-        }
+    pub fn give_back(
+        &mut self,
+        mut segments: Vec<Segment>,
+        taps: SegTaps,
+        chains: Vec<Chain>,
+        sides: SideLists,
+    ) {
+        segments.clear();
+        self.segs = segments;
+        self.taps = taps;
         for ch in chains {
             if self.parts_pool.len() < POOL_MAX {
                 self.parts_pool.push(ch.parts);
@@ -696,16 +687,16 @@ impl Scratch {
     }
 }
 
-/// routeItems 的全部状态（缓冲在 w 里，跑之前从调用方的 Scratch 拿来、跑完还回去）
+/// routeItems 的全部状态（缓冲在调用方的 Scratch 里）
 struct Router<'r, 'a> {
     c: &'r RouteCtx<'a>,
     graph: &'a Graph,
     opt: &'a Opt,
     places: &'r [Pos],
     /// addLoad、bestColumn 的状态（从 ctx 借出来，跑完还回去）
-    cols: Columns,
+    cols: &'r mut Columns,
     s: Setup<'a>,
-    w: Scratch,
+    w: &'r mut Scratch,
 
     // ---------- 写进 c 的（两侧表在 w.sides） ----------
     segments: Vec<Segment>,
@@ -763,8 +754,6 @@ struct Router<'r, 'a> {
 
 /// 跑完交回 c 的
 struct Output {
-    cols: Columns,
-    w: Scratch,
     belt_cap: f64,
     pile_cap: f64,
     raw_cap: f64,
@@ -788,12 +777,11 @@ pub fn route_items(c: &mut RouteCtx) -> Result<(), RouteError> {
 
 /// 同 [`route_items`]，缓冲用调用方给的（route() 用 RouteScratch 里那份）
 pub fn route_items_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteError> {
-    let cols = std::mem::take(&mut c.cols);
-    let mut r = Router::new(c, cols, std::mem::take(sc));
+    let mut cols = std::mem::take(&mut c.cols);
+    let mut r = Router::new(c, &mut cols, sc);
     let res = r.run();
     let out = r.finish();
-    c.cols = out.cols;
-    *sc = out.w;
+    c.cols = cols;
     res?;
     c.penalties.0.extend(out.penalties);
     c.belt_cap = out.belt_cap;
@@ -802,6 +790,7 @@ pub fn route_items_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteE
     c.pile_cap = out.pile_cap;
     c.raw_cap = out.raw_cap;
     c.segments = out.segments;
+    c.taps = std::mem::take(&mut sc.taps);
     c.sides = std::mem::take(&mut sc.sides);
     // 没有夹带的线不写（c 里占着位）
     if !out.lab_gaps.is_empty() {
@@ -809,6 +798,14 @@ pub fn route_items_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteE
     }
     c.stage = Stage::Routed;
     Ok(())
+}
+
+/// 这几块在哪几行：(最小, 最大)。一块都没有时最小的比最大的大得多
+fn rows_of(blks: &[Blk], ps: &[usize]) -> (i64, i64) {
+    ps.iter().fold((1 << 40, -1), |(lo, hi), &p| {
+        let row = blks[p].row as i64;
+        (lo.min(row), hi.max(row))
+    })
 }
 
 /// 新建的高架段：cells、shadow 空，level 等 R5 再写
@@ -828,7 +825,7 @@ fn new_leg(item_id: ItemKey, kind: LegKind, rate: f64, id: usize) -> Leg {
 }
 
 impl<'r, 'a> Router<'r, 'a> {
-    fn new(c: &'r RouteCtx<'a>, cols: Columns, w: Scratch) -> Self {
+    fn new(c: &'r RouteCtx<'a>, cols: &'r mut Columns, w: &'r mut Scratch) -> Self {
         let opt = c.opt;
         let places: &'r [Pos] = &c.places;
         let spray_items: Option<Vec<u32>> = opt
@@ -893,17 +890,17 @@ impl<'r, 'a> Router<'r, 'a> {
             pile_all: pile_cap,
             slot: speed * 60.0,
         };
-        let mut w = w;
         // placeBlocks 按 rows 的先后放块、记 pos，第 k 块在 pos 的第 k 项：先比一下块号（不用散列），对不上再查
         w.blks.clear();
         w.tap_x.clear();
         for (k, p) in places.iter().enumerate() {
-            let si = if c.pos.get_index(k).is_some_and(|(b, _)| same_str(b, &p.bid)) {
-                k
-            } else {
-                c.pos
-                    .get_index_of(&p.bid)
-                    .expect("placeBlocks 把每一块都放进了 pos")
+            let (si, at) = match c.pos.get_index(k) {
+                Some((b, &at)) if same_str(b, &p.bid) => (k, at),
+                _ => {
+                    let full = c.pos.get_full(&p.bid);
+                    let (si, _, &at) = full.expect("placeBlocks 把每一块都放进了 pos");
+                    (si, at)
+                }
             };
             let g = c.graph.group(p.g);
             let t0 = w.tap_x.len() as u32;
@@ -912,8 +909,12 @@ impl<'r, 'a> Router<'r, 'a> {
                 row: p.row,
                 top: p.row + u32::from(g.no_top != Some(true)),
                 si: si as u32,
+                at: at as u32,
                 t0,
                 t1: w.tap_x.len() as u32,
+                last: s
+                    .spray_to
+                    .is_some_and(|to| to.iter().any(|g| same_str(g, &p.gid))),
                 x0: p.x0,
                 x1: p.x1,
                 tmin: p.tmin,
@@ -924,8 +925,10 @@ impl<'r, 'a> Router<'r, 'a> {
         w.row_blks.clear();
         w.row_at.clear();
         w.row_at.push(0);
+        w.row_inc.clear();
         let mut t = 0;
         for row in c.rows {
+            let (mut inc, mut left) = (true, -INF);
             for bid in row {
                 let k = match c.pos.get_index(t) {
                     Some((b, &k)) if same_str(b, bid) => k,
@@ -933,8 +936,11 @@ impl<'r, 'a> Router<'r, 'a> {
                 };
                 let b = &w.blks[k];
                 w.row_blks.push((b.x0, b.x1, b.si));
+                inc &= b.x0 >= left;
+                left = b.x0;
                 t += 1;
             }
+            w.row_inc.push(inc);
             w.row_at.push(w.row_blks.len() as u32);
         }
         let n_pos = c.pos.len();
@@ -942,6 +948,7 @@ impl<'r, 'a> Router<'r, 'a> {
         w.faces.resize(n_pos, [NO; 3]);
         w.face_pool.clear();
         w.sides.reset(n_pos);
+        w.taps.clear();
         w.ch_segs.resize_with(c.r + 1, Vec::new);
         for segs in &mut w.ch_segs {
             segs.clear();
@@ -960,6 +967,8 @@ impl<'r, 'a> Router<'r, 'a> {
         // 上一次记下的竖直列都作废
         w.col_gen += 1;
         let n_out = w.n_out;
+        let mut segments = std::mem::take(&mut w.segs);
+        segments.reserve(n_out[0]);
         Router {
             c,
             graph: c.graph,
@@ -968,7 +977,7 @@ impl<'r, 'a> Router<'r, 'a> {
             cols,
             s,
             w,
-            segments: Vec::with_capacity(n_out[0]),
+            segments,
             legs: Vec::with_capacity(n_out[1]),
             chains: Vec::with_capacity(n_out[2]),
             lab_gaps: Vec::new(),
@@ -1010,11 +1019,9 @@ impl<'r, 'a> Router<'r, 'a> {
         }
     }
 
-    fn finish(mut self) -> Output {
+    fn finish(self) -> Output {
         self.w.n_out = [self.segments.len(), self.legs.len(), self.chains.len()];
         Output {
-            cols: self.cols,
-            w: self.w,
             belt_cap: self.s.belt_cap,
             pile_cap: self.s.pile_all,
             raw_cap: self.s.raw_cap,
@@ -1050,6 +1057,9 @@ impl<'r, 'a> Router<'r, 'a> {
             }
         }
         self.w.gid_bo = bo;
+        let Scratch { bo_rows, blks, .. } = &mut *self.w;
+        bo_rows.clear();
+        bo_rows.extend(self.c.blocks_of.values().map(|ps| rows_of(blks, ps)));
     }
 
     /// 组号在 graph.by_id 里的下标（不在就是 None，同 by_id.get_index_of）
@@ -1160,26 +1170,21 @@ impl<'r, 'a> Router<'r, 'a> {
             return Ok(3);
         }
         // 生产者、消费者所在行的跨度：都在同一行时上下两个通道都行，跨两行时只有中间那个，更远一个也没有
-        let mut lo = INF;
-        let mut hi = -INF;
-        for &p in self.blocks_at(self.gref(t, 0), &f.producer)? {
-            let row = self.pos(p).row as f64;
-            lo = jsmath::min(lo, row);
-            hi = jsmath::max(hi, row);
-        }
+        let rows = |gr: (u32, u32), gid: &str| match gr.1 {
+            NO => Ok(rows_of(&self.w.blks, self.blocks_at(gr, gid)?)),
+            j => Ok(self.w.bo_rows[j as usize]),
+        };
+        let (mut lo, mut hi) = rows(self.gref(t, 0), &f.producer)?;
         for (j, cn) in f.consumers.iter().enumerate() {
             if cn.to == "OUT" {
                 continue;
             }
-            for &p in self.blocks_at(self.gref(t, 1 + j), &cn.to)? {
-                let row = self.pos(p).row as f64;
-                lo = jsmath::min(lo, row);
-                hi = jsmath::max(hi, row);
-            }
+            let (a, b) = rows(self.gref(t, 1 + j), &cn.to)?;
+            (lo, hi) = (lo.min(a), hi.max(b));
         }
         let both = if hi == lo {
             2
-        } else if hi - lo == 1.0 {
+        } else if hi - lo == 1 {
             1
         } else {
             0
@@ -1270,12 +1275,16 @@ impl<'r, 'a> Router<'r, 'a> {
         res
     }
 
+    /// 进口、出口各归一边（opt.portSides；ports.rs 的 gather_ports 接着排口）：原料都从右边进，成品尽量从左边出
+    fn sides_on(&self) -> bool {
+        self.opt.port_sides && !self.c.side && !self.s.free_ends
+    }
+
     // ---------------------------------------------------------------- 挂通道
 
     /// 这个消费者是最终那几组（吃喷过的料）
     fn to_final(&self, cc: &Cons) -> bool {
-        let gid = &self.places[cc.p].gid;
-        self.s.spray_to.is_some_and(|s| s.iter().any(|g| g == gid))
+        self.w.blks[cc.p].last
     }
 
     /// near：第 fr 行里和 [x0, x1] 横向重叠的块（sides 的下标），接在 face_pool 后面
@@ -1283,7 +1292,11 @@ impl<'r, 'a> Router<'r, 'a> {
         if fr >= 0 && (fr as usize) < self.c.r {
             let w = &mut self.w;
             let row = w.row_at[fr as usize] as usize..w.row_at[fr as usize + 1] as usize;
+            let inc = w.row_inc[fr as usize];
             for &(a, b, si) in &w.row_blks[row] {
+                if inc && a > x1 {
+                    break; // 后面的更靠右
+                }
                 if a <= x1 && b >= x0 {
                     w.face_pool.push(si);
                 }
@@ -1383,8 +1396,8 @@ impl<'r, 'a> Router<'r, 'a> {
             }
             self.w.visits[v].p.push(p);
             n += self.n_taps(p);
-            tmin = jsmath::min(tmin, self.places[p].tmin);
-            tmax = jsmath::max(tmax, self.places[p].tmax);
+            tmin = jsmath::min(tmin, self.w.blks[p].tmin);
+            tmax = jsmath::max(tmax, self.w.blks[p].tmax);
         }
         for t in 0..self.w.visits[src].c.len() {
             let cc = self.w.visits[src].c[t];
@@ -1393,8 +1406,8 @@ impl<'r, 'a> Router<'r, 'a> {
             }
             self.w.visits[v].c.push(cc);
             n += self.n_taps(cc.p);
-            tmin = jsmath::min(tmin, self.places[cc.p].tmin);
-            tmax = jsmath::max(tmax, self.places[cc.p].tmax);
+            tmin = jsmath::min(tmin, self.w.blks[cc.p].tmin);
+            tmax = jsmath::max(tmax, self.w.blks[cc.p].tmax);
         }
         let nv = &mut self.w.visits[v];
         nv.n = n;
@@ -1409,7 +1422,7 @@ impl<'r, 'a> Router<'r, 'a> {
         let (mut b_lo, mut b_hi, mut a_lo, mut a_hi) = (INF, -INF, INF, -INF);
         let all = v.p.iter().copied().chain(v.c.iter().map(|c| c.p));
         for p in all {
-            let p = self.pos(p);
+            let p = &self.w.blks[p];
             if p.row as usize != v.ch {
                 b_lo = jsmath::min(b_lo, p.tmin);
                 b_hi = jsmath::max(b_hi, p.tmax);
@@ -1431,8 +1444,8 @@ impl<'r, 'a> Router<'r, 'a> {
         self.make_visit(
             ch,
             vi,
-            |r, p| (r.places[p].row as usize != ch) == lower,
-            |r, c| (r.places[c.p].row as usize != ch) == lower,
+            |r, p| (r.w.blks[p].row as usize != ch) == lower,
+            |r, c| (r.w.blks[c.p].row as usize != ch) == lower,
         )
     }
 
@@ -1503,13 +1516,12 @@ impl<'r, 'a> Router<'r, 'a> {
         let all = prod_blocks.iter().copied().chain(cons.iter().map(|c| c.p));
         for (i, p) in all.enumerate() {
             self.face_of(p);
-            let b = self.w.blks[p];
+            let b = &self.w.blks[p];
             k_lo = k_lo.min(b.row as usize);
             k_hi = k_hi.max(b.top as usize);
             left.push(Todo {
-                i,
-                p,
-                b,
+                i: i as u32,
+                p: p as u32,
                 low: 0,
                 high: 0,
                 sel: 0,
@@ -1520,12 +1532,13 @@ impl<'r, 'a> Router<'r, 'a> {
             reach.clear();
             reach.resize(k_hi - k_lo + 1, NO_REACH);
             for t in &mut left {
-                let b = &t.b;
+                let b = &self.w.blks[t.p as usize];
                 (t.low, t.high) = self.col_demands(b.si as usize);
                 let r = b.row as usize - k_lo;
-                reach[r].add(b, t.low, t.i < n_p);
+                let prod = (t.i as usize) < n_p;
+                reach[r].add(b, t.low, prod);
                 if b.top > b.row {
-                    reach[r + 1].add(b, t.high, t.i < n_p);
+                    reach[r + 1].add(b, t.high, prod);
                 }
             }
             // 覆盖得多的通道优先；一样多时先挑分拣器列更宽裕的，再挑已有地面段更少的、有生产者的，最后挑通道号大的
@@ -1563,7 +1576,7 @@ impl<'r, 'a> Router<'r, 'a> {
             // 这个块挂过来会挤爆分拣器列、而另一侧还有余地时，先不挂，留给下一轮（一个都挂不上时就不挑了）
             let mut need = 1;
             for t in &mut left {
-                let b = &t.b;
+                let b = &self.w.blks[t.p as usize];
                 let (row, top) = (b.row as usize, b.top as usize);
                 if row != ch && top != ch {
                     t.sel = 0;
@@ -1587,21 +1600,22 @@ impl<'r, 'a> Router<'r, 'a> {
             let mut tmax = -INF;
             let mut kept = 0;
             for t in 0..left.len() {
-                let Todo { i, p, b, sel, .. } = left[t];
-                if sel < need {
-                    left[kept] = left[t];
+                let todo = left[t];
+                if todo.sel < need {
+                    left[kept] = todo;
                     kept += 1;
                     continue;
                 }
+                let (i, p) = (todo.i as usize, todo.p as usize);
                 let prod = i < n_p;
                 // 立刻记上，后面的块据此判断列是否够用
-                let io = if prod { Io::Out } else { Io::In };
-                self.w.side_set(self.item, &b, ch, io);
+                self.mark_side(p, ch, if prod { Io::Out } else { Io::In });
                 if prod {
                     self.w.visits[v].p.push(p);
                 } else {
                     self.w.visits[v].c.push(cons[i - n_p]);
                 }
+                let b = &self.w.blks[p];
                 n_ev += (b.t1 - b.t0) as usize;
                 tmin = lower(tmin, b.tmin);
                 tmax = upper(tmax, b.tmax);
@@ -1762,8 +1776,10 @@ impl<'r, 'a> Router<'r, 'a> {
                 std::mem::swap(&mut rb.groups, &mut rb.merged);
             }
         }
-        // 几条带时都从同一边进：左右各试算一遍取便宜的那边（接物流站时不限；开侧边总线时一律从右边进）
-        if (self.opt.same_side || self.opt.group_ports)
+        // 几条带时都从同一边进：左右各试算一遍取便宜的那边（接物流站时不限；开侧边总线、进出口各归一边时一律从右边进）
+        if self.sides_on() && !self.ends_left {
+            self.raw_side = 1;
+        } else if (self.opt.same_side || self.opt.group_ports)
             && rb.groups.len() > 1
             && !self.c.side
             && !self.s.free_ends
@@ -2650,6 +2666,11 @@ impl<'r, 'a> Router<'r, 'a> {
         } else {
             -1.0
         };
+        let len = if self.sides_on() && d != -1.0 {
+            jsmath::max(len, 0.0) + OUT_ASIDE
+        } else {
+            len
+        };
         // 接物流站：成品要朝左流回走廊
         (len, f64::from(self.ends_left && d != -1.0))
     }
@@ -3177,6 +3198,9 @@ impl<'r, 'a> Router<'r, 'a> {
                     if !self.free_here && !self.c.at_port(self.w.to[2 * i + b], c1) {
                         u += (c1 - self.w.to[2 * i + b]).abs() + 2.0;
                     }
+                    if self.sides_on() && d != -1.0 {
+                        u += OUT_ASIDE;
+                    }
                     if self.ends_left && d != -1.0 {
                         u += 5000.0;
                     }
@@ -3395,6 +3419,9 @@ impl<'r, 'a> Router<'r, 'a> {
                 if !self.free_here && !self.c.at_port(self.w.m_out[k - 1], c1) {
                     out_len = (c1 - self.w.m_out[k - 1]).abs() + 2.0;
                 }
+                if self.sides_on() && dl != -1.0 {
+                    out_len = jsmath::max(out_len, 0.0) + OUT_ASIDE;
+                }
                 if self.ends_left && dl != -1.0 {
                     out_bad += 1.0;
                 }
@@ -3478,30 +3505,6 @@ impl<'r, 'a> Router<'r, 'a> {
     fn mark_side(&mut self, p: usize, ch: usize, io: Io) {
         let b = self.w.blks[p];
         self.w.side_set(self.item, &b, ch, io);
-    }
-
-    /// 还回来的取放表改写成这一段的：生产者 ps 放料，再消费者 cs、c2 取料（块号的字符串接着用）。
-    /// 不还结果时走不到，放在外面不占 commit_chain 的地方
-    #[cold]
-    #[inline(never)]
-    fn refill_taps(&self, mut taps: Vec<Tap>, ps: &[usize], cs: &[Cons], c2: &[Cons]) -> Vec<Tap> {
-        let mut t = 0;
-        for &pp in ps {
-            put_tap(
-                &mut taps,
-                t,
-                &self.places[pp].bid,
-                Io::Out,
-                self.per_factory,
-            );
-            t += 1;
-        }
-        for cc in cs.iter().chain(c2) {
-            put_tap(&mut taps, t, &self.places[cc.p].bid, Io::In, cc.d);
-            t += 1;
-        }
-        taps.truncate(t);
-        taps
     }
 
     fn to_seam(&mut self, leg: usize, ch: f64, x: f64, d: f64) {
@@ -3621,27 +3624,21 @@ impl<'r, 'a> Router<'r, 'a> {
             // 取放表：生产者放料，再消费者取料（接成一条的再接下一个访问的消费者）
             let c2: &[Cons] = g2.map_or(&[], |g2| &self.w.visits[g2.v].c);
             let pf = self.per_factory;
-            let taps = match self.w.taps_pool.pop() {
-                Some(taps) => self.refill_taps(taps, &v.p, &v.c, c2),
-                None => {
-                    let mut taps = Vec::with_capacity(v.p.len() + v.c.len() + c2.len());
-                    for &pp in &v.p {
-                        taps.push(Tap {
-                            bid: self.places[pp].bid.clone(),
-                            io: Io::Out,
-                            rate: pf,
-                        });
-                    }
-                    for cc in v.c.iter().chain(c2) {
-                        taps.push(Tap {
-                            bid: self.places[cc.p].bid.clone(),
-                            io: Io::In,
-                            rate: cc.d,
-                        });
-                    }
-                    taps
-                }
-            };
+            for &pp in &v.p {
+                self.w.taps.push(TapAt {
+                    p: self.w.blks[pp].at,
+                    io: Io::Out,
+                    rate: pf,
+                });
+            }
+            for cc in v.c.iter().chain(c2) {
+                self.w.taps.push(TapAt {
+                    p: self.w.blks[cc.p].at,
+                    io: Io::In,
+                    rate: cc.d,
+                });
+            }
+            self.w.taps.end_seg();
             let a = match g2 {
                 Some(g2) => jsmath::min(g.a, g2.a),
                 None => g.a,
@@ -3682,7 +3679,7 @@ impl<'r, 'a> Router<'r, 'a> {
                 rate: flow,
                 spray_gap,
                 gap_x,
-                taps,
+                taps: Vec::new(),
                 id: seg_id as u32,
                 no_track_with: None,
                 track: TRACK_UNSET,
@@ -3857,7 +3854,8 @@ impl<'r, 'a> Router<'r, 'a> {
                         y: 0.0,
                     });
                 }
-                let dout = if self.ends_left || x - self.c.x_l <= self.c.x_r - x {
+                let dout = if self.ends_left || self.sides_on() || x - self.c.x_l <= self.c.x_r - x
+                {
                     -1.0
                 } else {
                     1.0

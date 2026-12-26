@@ -62,6 +62,7 @@ function holePrep(Q, V, limitOf) {
       const pt = slotPoint(t.g, t.side, t.col - t.cx);
       add(t.cx, t.io === 'in' ? V.base[s.channel] : V.cy[row] + pt.dy, index.get(t.machine), pt.dx);
     }
+  for (const g of Q.gaps) for (const t of g.taps) add(g.x, V.cy[g.row] + t.dy, rows[g.row].first, t.dx);
   Q.stations.forEach((s, k) => add(s.x, V.stationY[k]));
   for (const g of Q.groups)
     for (const c of g.members) add(g.x + c.x - g.members[0].x, g.station == null ? V.map(c.y) : V.stationY[g.station] + c.y - Q.stations0[g.station].y);
@@ -370,7 +371,7 @@ function coverAll(spots, old, miss, { near2, cover2, link2, apart }) {
 }
 
 /** 要接上电的点：工厂、站、喷涂机、集装机、分拣器（取料那头） */
-function siteTargets(P, { V, stations, coatAt, pileAt, segAt, plans }) {
+function siteTargets(P, { V, stations, coatAt, pileAt, segAt, gapAt, plans }) {
   const T = [];
   for (const r of P.rows) for (const m of r.machines) T.push([m.cx, V.cy[r.r]]);
   for (const s of stations) T.push([s.x, s.y]);
@@ -384,6 +385,7 @@ function siteTargets(P, { V, stations, coatAt, pileAt, segAt, plans }) {
       T.push([t.cx + pt.dx, t.io === 'in' ? y : V.cy[row] + pt.dy]);
     }
   }
+  for (const [i, g] of P.gaps.entries()) for (const t of g.taps) T.push([gapAt[i].x + t.dx, V.cy[g.row] + t.dy]);
   return T;
 }
 

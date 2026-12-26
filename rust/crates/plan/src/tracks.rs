@@ -8,11 +8,11 @@
 //!   （整数加法和先后无关）；有不是整数的就照 JS 逐个使用者加。
 //! - 类型数组照 JS 的存法：宽通道里多伸的格数存进 Int32Array（ToInt32，小数截掉、NaN 是 0）。
 //! - JS 读 undefined 抛错的地方（不认识的分拣器、通道号超出、轨数超过 TRACK_PERMS 的表）返回 RouteError；
-//!   块号不在 pos 里、noTrackWith 指的段不在 segments 里是前几步的毛病，直接 panic。
+//!   noTrackWith 指的段不在 segments 里是前几步的毛病，直接 panic。
 use crate::ctx::{RouteCtx, RouteError, Stage};
 use crate::shared::track_perms;
 use crate::sorters::{speed_at, speed_table};
-use model::layout::{Channel, PenaltyKind, Pos, Segment};
+use model::layout::{Channel, PenaltyKind, Segment};
 
 /// 宽通道最多几条轨（opt.wideTracks）：分拣器最长 3 格，下方一行够第 0~2 条、上方一行够第 n−3~n−1 条
 pub const WIDE_MAX: usize = 6;
@@ -39,12 +39,6 @@ fn partner_on(segs: &[Segment], s: usize, t: i32) -> bool {
                 == t
         })
     })
-}
-
-/// pos.get(bid)：分轨读到的块都是 placeBlocks 放过的
-fn pos_of<'c>(c: &'c RouteCtx, bid: &str) -> &'c Pos {
-    c.pos_of(bid)
-        .unwrap_or_else(|| panic!("段的取放口接的块 {bid} 不在 pos 里"))
 }
 
 /// placeTracks 按线程复用的缓冲（每次先写后读，结果和以前装过什么无关）
@@ -82,11 +76,11 @@ fn sum_users(
     let headroom = c.opt.headroom;
     let mut users = 0usize;
     for &si in segs {
-        let s = &c.segments[si];
-        users += s.taps.len();
-        let lump = &mut lump[s.track as usize];
-        for tp in &s.taps {
-            let p = pos_of(c, &tp.bid);
+        let taps = c.taps.of(si);
+        users += taps.len();
+        let lump = &mut lump[c.segments[si].track as usize];
+        for tp in taps {
+            let p = &c.places[tp.p as usize];
             let below = p.row != ch.c; // 从下面一行的工厂伸上来（否则是上面一行伸下来）
             let extra = if below {
                 c.extra_top(p)
@@ -154,6 +148,12 @@ pub fn place_tracks(c: &mut RouteCtx) -> Result<(), RouteError> {
 
 /// 同 [`place_tracks`]，缓冲用 sc 的（route() 每个线程留一份）
 pub fn place_tracks_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteError> {
+    stack_rows(c, sc);
+    settle_tracks(c, sc)
+}
+
+/// placeTracks 的前一半：各段先分到第几条轨道，由轨数定下各通道、各行工厂的高低。总高这时就定了，后一半不再动它
+pub fn stack_rows(c: &mut RouteCtx, sc: &mut Scratch) {
     let r = c.r;
     let opt = c.opt;
     let p_tracks = c.p().tracks;
@@ -169,9 +169,7 @@ pub fn place_tracks_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), Route
         ids,
         order,
         segs,
-        track,
-        at,
-        far,
+        ..
     } = sc;
     first.clear();
     first.resize(r + 2, 0);
@@ -268,6 +266,40 @@ pub fn place_tracks_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), Route
         channels.push(ch);
     }
 
+    // ---------- D. 纵向位置 ----------
+    let mut y = 0.0;
+    let mut row_cy: Vec<f64> = Vec::with_capacity(r);
+    // rowBelow[c]、rowAbove[c]：R1 每行一项；JS 读到 undefined 时算出 NaN，这里也是
+    let at_row = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(f64::NAN);
+    for (ci, ch) in channels.iter_mut().enumerate() {
+        ch.base = y;
+        y += ch.h;
+        if ci < r {
+            let (below, above) = (at_row(&c.row_below, ci), at_row(&c.row_above, ci));
+            row_cy.push(y + below);
+            y += below + above + 1.0;
+        }
+    }
+    c.channels = channels;
+    c.height = y;
+    c.row_cy = row_cy;
+}
+
+/// placeTracks 的后一半（[`stack_rows`] 用同一份 sc 走完才能调）：通道里的轨道重排，写段的 y、夹带的纵向格子
+pub fn settle_tracks(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), RouteError> {
+    let r = c.r;
+    let opt = c.opt;
+    let p_tracks = c.p().tracks;
+    let Scratch {
+        first,
+        ids,
+        track,
+        at,
+        far,
+        ..
+    } = sc;
+    let channels = std::mem::take(&mut c.channels);
+
     // ---------- C2. 轨道重排：常用的轨道挪到离使用它的工厂更近的一侧，分拣器就短 ----------
     // 4 条轨道（fourthTrack）时还要挑一种每根分拣器都够得着的排法：先比够不着的根数、再比代价；一根都躲不开就按超轨罚
     let speed = speed_table(opt.sorter);
@@ -298,8 +330,8 @@ pub fn place_tracks_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), Route
         far.clear();
         for &si in if whole { &[][..] } else { segs } {
             let s = &c.segments[si];
-            for tp in &s.taps {
-                let p = pos_of(c, &tp.bid);
+            for tp in c.taps.of(si) {
+                let p = &c.places[tp.p as usize];
                 let below = p.row != ch.c; // 从下面一行的工厂伸上来（否则是上面一行伸下来）
                 let extra = if below {
                     c.extra_top(p)
@@ -386,21 +418,6 @@ pub fn place_tracks_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), Route
         }
     }
 
-    // ---------- D. 纵向位置 ----------
-    let mut y = 0.0;
-    let mut row_cy: Vec<f64> = Vec::with_capacity(r);
-    // rowBelow[c]、rowAbove[c]：R1 每行一项；JS 读到 undefined 时算出 NaN，这里也是
-    let at_row = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(f64::NAN);
-    for (ci, ch) in channels.iter_mut().enumerate() {
-        ch.base = y;
-        y += ch.h;
-        if ci < r {
-            let (below, above) = (at_row(&c.row_below, ci), at_row(&c.row_above, ci));
-            row_cy.push(y + below);
-            y += below + above + 1.0;
-        }
-    }
-    let height = y;
     for (i, s) in c.segments.iter_mut().enumerate() {
         let ch = channels.get(s.ch as usize).ok_or_else(|| {
             RouteError::new(format!(
@@ -413,22 +430,20 @@ pub fn place_tracks_with(c: &mut RouteCtx, sc: &mut Scratch) -> Result<(), Route
     // 夹带的纵向位置：带头是最下面那根分拣器接的那格，带尾（原地升起那格）是研究站本体最上面一行，再往上一格就是上方通道的第一条轨
     if let Some(mut gaps) = c.lab_gaps.take() {
         for gp in &mut gaps {
-            let cy = row_cy.get(gp.row as usize).copied().unwrap_or(f64::NAN);
+            let cy = c.row_cy.get(gp.row as usize).copied().unwrap_or(f64::NAN);
             let mut lo = f64::INFINITY;
             for t in &mut gp.taps {
                 t.y = cy + t.dy;
                 lo = jsmath::min(lo, t.y);
             }
             gp.y0 = lo;
-            gp.y1 = cy + c.graph.group(pos_of(c, &gp.bid).g).body_above;
+            let p = c.pos_of(&gp.bid).expect("夹带在 placeBlocks 放过的块里");
+            gp.y1 = cy + c.graph.group(p.g).body_above;
         }
         c.lab_gaps = Some(gaps);
     }
 
-    // 逐个写回 c
     c.channels = channels;
-    c.height = height;
-    c.row_cy = row_cy;
     c.stage = Stage::Tracked;
     Ok(())
 }
@@ -445,10 +460,9 @@ fn wide_assign(c: &mut RouteCtx, ch: &mut Channel, segs: &[usize]) {
     let mut xb = vec![0i32; m];
     let mut keep = vec![0i32; m];
     for (i, &si) in segs.iter().enumerate() {
-        let s = &c.segments[si];
-        keep[i] = s.track;
-        for tp in &s.taps {
-            let p = pos_of(c, &tp.bid);
+        keep[i] = c.segments[si].track;
+        for tp in c.taps.of(si) {
+            let p = &c.places[tp.p as usize];
             if p.row != ch.c {
                 has_b[i] = true;
                 xb[i] = jsmath::to_int32(jsmath::max(xb[i] as f64, c.extra_top(p)));

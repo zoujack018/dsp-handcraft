@@ -516,13 +516,16 @@ fn find_wants(
                 ds.into_iter().filter(from).collect(),
             )
         };
+        // 入口那条带一进来就竖着走的：口往外接的那格是横着的，带头那格其实是个弯，当有来路算
+        let open = t.in_station.is_none()
+            && !(t.in_port && m.len() > 1 && m[1][1] != m[0][1]);
         if let Some(end) = first_in {
             let mut k = last_out.map_or(1, |k| (k + 2).max(1));
             while k + 1 < end && seats.len() < cap {
                 let at = k;
                 k += 1;
                 let (c, i) = (m[at], if at > 0 { m[at - 1] } else { continue });
-                if !coater_fits(m, at, t.in_station.is_none()) || c[2] > (MAX_Z - 1) as f64 {
+                if !coater_fits(m, at, open) || c[2] > (MAX_Z - 1) as f64 {
                     continue;
                 }
                 let bad = |q: &Cell| {
@@ -571,18 +574,31 @@ fn find_wants(
             if let (Some(leg), Some(port), false) = (leg, port, done) {
                 let [x0, y0, _] = m[0];
                 let dx = if x0 < l.width / 2.0 { -1.0 } else { 1.0 }; // 往外
-                for n in [2, 3] {
+                // 口收在一处时它外面可能还有别的带子从头顶过：再往外接，从底下穿出去，喷涂机骑在露天的地方
+                for n in 2..=7usize {
                     let pre: Vec<Cell> = (0..n)
                         .map(|i| [x0 + (n - i) as f64 * dx, y0, 0.0])
                         .collect();
-                    let clear = |c: &Cell| {
+                    // 压着的 3 格头顶两层要空；里面那几节只要头顶的带子不低于一层
+                    let low = |c: &Cell| {
+                        let at = env.levels.get(&k2(c[0], c[1]));
+                        at.is_some_and(|v| v.iter().any(|&z| z < 1.0))
+                    };
+                    let clear = |(i, c): (usize, &Cell)| {
                         air(obs, l, c[0], c[1], 0.0)
                             && !obs.ground.contains(&k2(c[0], c[1]))
-                            && air(obs, l, c[0], c[1], 1.0)
+                            && match i < 3 {
+                                true => air(obs, l, c[0], c[1], 1.0) && !head_blocked(&[c[0], c[1], 0.0]),
+                                false => !low(c),
+                            }
                     };
+                    let first = n > 2 || !head_blocked(&[m[0][0], m[0][1], 0.0]);
                     let mut run = pre.clone();
                     run.extend(m.iter().take(2));
-                    if !pre.iter().all(clear) || !coater_fits(&run, 1, true) || hits(pre[1], pre[0])
+                    if !first
+                        || !pre.iter().enumerate().all(clear)
+                        || !coater_fits(&run, 1, true)
+                        || hits(pre[1], pre[0])
                     {
                         continue;
                     }
@@ -947,46 +963,67 @@ impl Pave<'_> {
         cut: f64,
     ) -> Vec<(usize, u32)> {
         let g = &self.g;
-        // 每格到过没有、是不是 entries 里的
+        let (w, plane) = (g.w as usize, g.plane);
+        // 到过的、走不进去的，和是不是 entries 里的，各占一位。每行多一格、每层前面多一行、上下各多一层当围栏，往哪边走都不用看出没出界
         const SEEN: u8 = 1;
         const GOAL: u8 = 2;
-        let mut state = vec![0u8; g.belts.len()];
+        let (row, floor) = (w + 1, (w + 1) * (g.h as usize + 1));
+        let top = floor * (g.max as usize + 2);
+        let mut state = vec![0u8; top + floor];
+        state[..floor].fill(SEEN);
+        state[top..].fill(SEEN);
+        for f in state[floor..top].chunks_exact_mut(floor) {
+            f[..row].fill(SEEN);
+            f[row..].iter_mut().skip(w).step_by(row).for_each(|v| *v = SEEN);
+        }
+        let pad = |c: usize| {
+            let c2 = c % plane;
+            floor * (c / plane + 1) + row * (c2 / w + 1) + c2 % w
+        };
         for &c in at.keys() {
-            state[c] = GOAL;
+            state[pad(c)] = GOAL;
         }
         let [x, y, z] = from.map(|v| v as i32);
         let c = g.at(x, y, z);
-        let mut queue = vec![(x, y, z, c, 0u32, state[c] == GOAL)];
-        state[c] = SEEN;
+        // 排着的：在 state 里第几个、哪格、平面格
+        let mut queue = vec![[pad(c) as u32, c as u32, g.at(x, y, 0) as u32]];
+        state[pad(c)] |= SEEN;
+        // 往六面各走一步，这三样各加多少
+        let ahead = [[1, 1, 1], [row, w, w], [floor, plane, 0]];
+        let steps: [[u32; 3]; 6] = std::array::from_fn(|m| {
+            ahead[m / 2].map(|v| match m % 2 {
+                0 => v as u32,
+                _ => (v as u32).wrapping_neg(),
+            })
+        });
         let mut out = Vec::new();
-        let mut h = 0;
-        let w = g.w as usize;
+        let (mut h, mut d) = (0, 0u32);
+        // 走 d 步到的排到第几个为止
+        let mut ring = 1;
         while h < queue.len() && out.len() < limit {
-            let (x, y, z, c, d, goal) = queue[h];
+            if h == ring {
+                (d, ring) = (d + 1, queue.len());
+            }
             if d as f64 * HOP_SLACK >= cut {
                 break; // 再远的比不过已有的路
             }
+            let [p, c, c2] = queue[h];
             h += 1;
-            if goal {
-                out.extend(at[&c].iter().map(|&e| (e, d)));
+            if state[p as usize] & GOAL != 0 {
+                out.extend(at[&(c as usize)].iter().map(|&e| (e, d)));
             }
-            let c2 = c - z as usize * g.plane;
-            for (ok, n, i, i2) in [
-                (x + 1 < g.w, (x + 1, y, z), c + 1, c2 + 1),
-                (x > 0, (x - 1, y, z), c.wrapping_sub(1), c2.wrapping_sub(1)),
-                (y + 1 < g.h, (x, y + 1, z), c + w, c2 + w),
-                (y > 0, (x, y - 1, z), c.wrapping_sub(w), c2.wrapping_sub(w)),
-                (z < g.max, (x, y, z + 1), c + g.plane, c2),
-                (z > 0, (x, y, z - 1), c.wrapping_sub(g.plane), c2),
-            ] {
-                if !ok || state[i] == SEEN {
+            for [dp, dc, d2] in steps {
+                let p = p.wrapping_add(dp);
+                let s = &mut state[p as usize];
+                if *s & SEEN != 0 {
                     continue;
                 }
-                if g.solid[i2] || g.belts[i] || (n.2 == 0 && g.ground[i2]) {
-                    continue;
+                *s |= SEEN;
+                let (c, c2) = (c.wrapping_add(dc), c2.wrapping_add(d2));
+                let (i, i2) = (c as usize, c2 as usize);
+                if !(g.solid[i2] || g.belts[i] || (c == c2 && g.ground[i2])) {
+                    queue.push([p, c, c2]);
                 }
-                queue.push((n.0, n.1, n.2, i, d + 1, state[i] == GOAL));
-                state[i] = SEEN;
             }
         }
         out

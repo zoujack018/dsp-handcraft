@@ -1,7 +1,7 @@
 // 叠好的蓝图 → 页面要的图和数。叠带（src/plan/fold）只换位置和带子怎么走，工厂、站、每条带连着谁都不变，
 // 所以从平铺那张的结果（describePlan）出发，照叠好的蓝图把坐标、带子换掉，别的照旧。
 // 对得上靠两件事：工厂按从下到上、从左到右的先后没变；带子一条条的先后和平铺的蓝图一样（fold/write.js 照原图的次序写）。
-import { fromStr } from '../../src/vendor/codec/parser.js';
+import { fromStr, openBlueprint } from '../../src/vendor/codec/parser.js';
 
 const isBelt = (b) => b?.itemId >= 2001 && b.itemId <= 2003;
 const isSorter = (b) => b?.itemId >= 2011 && b.itemId <= 2014;
@@ -32,11 +32,11 @@ function beltLines(B) {
 }
 
 /**
- * d 平铺那张的结果（describePlan 给的），plain 它的蓝图，str 叠好的蓝图。返回 { model, ports, stations, lines, stats }，
+ * d 平铺那张的结果（describePlan 给的），plain 它的蓝图（蓝图码，或者 parser.js 的 pack 给的），str 叠好的蓝图。返回 { model, ports, stations, lines, stats }，
  * 给页面画图、列站口用；对不上时抛错，调用方照旧用平铺的
  */
 export function foldedLook(d, plain, str) {
-  const A = fromStr(plain);
+  const A = openBlueprint(plain);
   const F = fromStr(str);
   const B = F.buildings;
   const { x: width, y: height } = F.areas[0].size;

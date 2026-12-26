@@ -7,6 +7,7 @@
 //!   （NaN 排最后；-0 和 0 算相等，同 JS）。
 //! - JS 查不到块、组时抛 TypeError；这里假定排法已经查过（search.rs 的 check_state：行里的块都在 blocks 里、组都在图里、至少一块），
 //!   邻域的动作只会造出同样合规的排法。
+use std::cell::OnceCell;
 use std::cmp::Ordering;
 
 use model::golden::fast::IndexMap;
@@ -139,13 +140,97 @@ pub(crate) fn max_blocks(
     }
 }
 
-/// blocksOfGroup：组号 → 这组的块（照 blocks 的先后）
-fn blocks_of_group(st: &SearchState) -> IndexMap<&str, Vec<&str>> {
-    let mut m: IndexMap<&str, Vec<&str>> = IndexMap::default();
-    for (bid, b) in blocks_of(st).iter() {
-        m.entry(b.gid.as_str()).or_default().push(bid.as_str());
+/// 一张排法上挑块用的几样：退火里一张排法要试几十步，换了排法才重算
+pub struct Spot {
+    /// 和惩罚有关的块（布局的 hot），没有惩罚时是空的
+    pub hot: Vec<String>,
+    /// 它们在哪几格（第几行、第几个），从下到上、从左到右
+    hot_at: OnceCell<Vec<(usize, usize)>>,
+    /// 拆得开的块在哪几格
+    split: OnceCell<Vec<(usize, usize)>>,
+    /// blocksOfGroup 里有两块以上的组，各是 blocks 里第几个（都照 blocks 的先后）
+    multi: OnceCell<Vec<Vec<usize>>>,
+}
+
+impl Spot {
+    pub fn new(hot: Vec<String>) -> Self {
+        Spot {
+            hot,
+            hot_at: OnceCell::new(),
+            split: OnceCell::new(),
+            multi: OnceCell::new(),
+        }
     }
-    m
+
+    fn hot_at(&self, st: &SearchState) -> &[(usize, usize)] {
+        self.hot_at.get_or_init(|| match self.hot[..] {
+            [] => Vec::new(),
+            _ => cells(&st.rows)
+                .filter(|&(ri, gi)| self.hot.contains(&st.rows[ri][gi]))
+                .collect(),
+        })
+    }
+
+    fn split(
+        &self,
+        graph: &Graph,
+        st: &SearchState,
+        usable: Option<f64>,
+        caps: Option<&BlockCaps>,
+    ) -> &[(usize, usize)] {
+        self.split.get_or_init(|| {
+            let blocks = blocks_of(st);
+            // 组号 → 有几块、最多拆成几块
+            let mut by_g: IndexMap<&str, (f64, f64)> = IndexMap::default();
+            for b in blocks.values() {
+                let new = || (0.0, max_blocks(graph, &b.gid, usable, caps));
+                by_g.entry(b.gid.as_str()).or_insert_with(new).0 += 1.0;
+            }
+            cells(&st.rows)
+                .filter(|&(ri, gi)| {
+                    let b = blk(blocks, &st.rows[ri][gi]);
+                    let (n, most) = by_g[b.gid.as_str()];
+                    b.n >= 2.0 && n < most
+                })
+                .collect()
+        })
+    }
+
+    fn multi(&self, st: &SearchState) -> &[Vec<usize>] {
+        self.multi.get_or_init(|| {
+            let mut by_g: IndexMap<&str, Vec<usize>> = IndexMap::default();
+            for (i, b) in blocks_of(st).values().enumerate() {
+                by_g.entry(b.gid.as_str()).or_default().push(i);
+            }
+            by_g.into_values().filter(|l| l.len() >= 2).collect()
+        })
+    }
+}
+
+/// 各行的格子（第几行、第几个），从下到上、从左到右
+fn cells(rows: &[Vec<String>]) -> impl Iterator<Item = (usize, usize)> + '_ {
+    rows.iter()
+        .enumerate()
+        .flat_map(|(ri, r)| (0..r.len()).map(move |gi| (ri, gi)))
+}
+
+/// 随机一格。和惩罚有关的块有一半的时候只在它们里头挑（JS 的 pickFrom、pick）
+fn pick_cell(
+    rows: &[Vec<String>],
+    hot: &[(usize, usize)],
+    rand: &mut impl FnMut() -> f64,
+) -> (usize, usize) {
+    if !hot.is_empty() && rand() < 0.5 {
+        return hot[pick_index(rand, hot.len())];
+    }
+    let mut k = pick_index(rand, rows.iter().map(Vec::len).sum());
+    for (ri, r) in rows.iter().enumerate() {
+        if k < r.len() {
+            return (ri, k);
+        }
+        k -= r.len();
+    }
+    unreachable!("行里至少有一块（查过）")
 }
 
 /// 一行的列数：块的台数 × 间距 + 尾巴 + 空列，同 JS 从左往右加
@@ -164,15 +249,13 @@ pub(crate) fn rows_width(graph: &Graph, st: &SearchState) -> f64 {
         .fold(1.0, |a, r| jsmath::max(a, width_of(graph, st, r)))
 }
 
-/// 换掉行，别的照抄（JS 的 `{ ...st, rows }`）
-fn with_rows(st: &SearchState, rows: Vec<Vec<String>>) -> SearchState {
-    SearchState {
-        rows,
-        pads: st.pads.clone(),
-        blocks: st.blocks.clone(),
-        streets: st.streets.clone(),
-        extra: st.extra.clone(),
-    }
+/// 照 st 抄一份进 next（借它原来的内存：退火每步都要抄一份，多半抄完就扔）
+fn copy_into(next: &mut SearchState, st: &SearchState) {
+    next.rows.clone_from(&st.rows);
+    next.pads.clone_from(&st.pads);
+    next.blocks.clone_from(&st.blocks);
+    next.streets.clone_from(&st.streets);
+    next.extra.clone_from(&st.extra);
 }
 
 /// neighborStreets：辅路加一条、去一条或左右挪一挪（最多 4 条），去重、从小到大排
@@ -202,13 +285,15 @@ fn neighbor_streets(graph: &Graph, st: &SearchState, rand: &mut impl FnMut() -> 
     out
 }
 
-/// mergeRows：挑两排，合起来不超过最宽的一排（限宽时不超过可用宽度）就并成一排；优先挑窄的排。挑不出来时 None（随机数照样抽掉了）
+/// mergeRows：挑两排，合起来不超过最宽的一排（限宽时不超过可用宽度）就并成一排（改 next 的行，它和 st 一样）；优先挑窄的排。
+/// 挑不出来时 false（随机数照样抽掉了）
 fn merge_rows(
     graph: &Graph,
     st: &SearchState,
+    next: &mut SearchState,
     rand: &mut impl FnMut() -> f64,
     usable: Option<f64>,
-) -> Option<SearchState> {
+) -> bool {
     let ws: Vec<f64> = st.rows.iter().map(|r| width_of(graph, st, r)).collect();
     // usable ?? Math.max(...ws)
     let cap =
@@ -222,19 +307,19 @@ fn merge_rows(
         .filter(|o| o.1 != a.1 && o.0 + a.0 <= cap)
         .collect();
     if fits.is_empty() {
-        return None;
+        return false;
     }
     let b = fits[pick_index(rand, fits.len())];
-    let mut rows = st.rows.clone();
-    let into = rows[b.1].clone();
-    let moved = rows[a.1].clone();
-    rows[b.1] = if rand() < 0.5 {
-        [into, moved].concat()
+    let rows = &mut next.rows;
+    let mut moved = std::mem::take(&mut rows[a.1]);
+    if rand() < 0.5 {
+        rows[b.1].append(&mut moved);
     } else {
-        [moved, into].concat()
-    };
-    rows.remove(a.1);
-    Some(with_rows(st, compact(rows)))
+        moved.append(&mut rows[b.1]);
+        rows[b.1] = moved;
+    }
+    rows.retain(|r| !r.is_empty());
+    true
 }
 
 /// newId：组号~随机的 36 进制数（拆块时新块的 ID）
@@ -244,299 +329,225 @@ fn new_id(gid: &str, rand: &mut impl FnMut() -> f64) -> String {
 }
 
 /// removeBlock：行里、块表、空列表里都去掉这一块（空了的行去掉）
-fn remove_block(st: &SearchState, bid: &str) -> SearchState {
-    let rows = compact(
-        st.rows
-            .iter()
-            .map(|r| r.iter().filter(|x| *x != bid).cloned().collect())
-            .collect(),
-    );
-    let mut blocks = blocks_of(st).clone();
-    blocks.remove(bid);
-    let mut pads = st.pads.clone();
-    pads.remove(bid);
-    SearchState {
-        rows,
-        pads,
-        blocks: Some(blocks),
-        streets: st.streets.clone(),
-        extra: st.extra.clone(),
+fn remove_block(st: &mut SearchState, bid: &str) {
+    for r in &mut st.rows {
+        r.retain(|x| x != bid);
     }
+    st.rows.retain(|r| !r.is_empty());
+    st.blocks.as_mut().expect("查过").remove(bid);
+    st.pads.remove(bid);
 }
 
-/// hot 里有没有这一块（JS 的 hot.includes）
-fn is_hot(hot: &[String], b: &str) -> bool {
-    hot.iter().any(|h| h == b)
-}
-
-/// neighbor：主干内核的一步邻域。hot 是当前布局里和惩罚有关的块（有惩罚时一半的动作挑它们下手），caps 是每块最多几台
+/// neighbor：主干内核的一步邻域。spot 是 st 上挑块用的几样（有惩罚时一半的动作挑和惩罚有关的块下手），caps 是每块最多几台
 /// （拆块上限按它放开；cap_moves 时合并、挪台也不让超），mix 是改空列、拆块、合块、挪一台四种动作的累计占比（None 照默认）。
-/// 返回新的排法和这一步真正执行的动作。不改交来的排法
+/// next 是拿来装结果的（里头原来的东西不要了）。返回新的排法和这一步真正执行的动作。不改交来的排法
 #[allow(clippy::too_many_arguments)]
 pub fn neighbor(
     graph: &Graph,
     st: &SearchState,
+    spot: &Spot,
+    mut next: SearchState,
     rand: &mut impl FnMut() -> f64,
     usable: Option<f64>,
     streets: bool,
-    hot: Option<&[String]>,
     caps: Option<&BlockCaps>,
     cap_moves: bool,
     mix: Option<&[f64; 4]>,
 ) -> (SearchState, Move) {
+    copy_into(&mut next, st);
     let [m_pad, m_split, m_merge, m_shift] = *mix.unwrap_or(&MOVE_MIX_DEFAULT);
-    let hot = hot.filter(|h| !h.is_empty());
+    let hot = spot.hot_at(st);
     let mut u = rand();
-    let all: Vec<&String> = st.rows.iter().flatten().collect();
-    // pickFrom：hot 里有的一半挑 hot 的
-    let pick_from = |list: &[&String], rand: &mut dyn FnMut() -> f64| -> String {
-        let h: Vec<&String> = match hot {
-            Some(hot) => list.iter().copied().filter(|b| is_hot(hot, b)).collect(),
-            None => Vec::new(),
-        };
-        if !h.is_empty() && rand() < 0.5 {
-            return h[(rand() * h.len() as f64).floor() as usize].clone();
-        }
-        list[(rand() * list.len() as f64).floor() as usize].clone()
-    };
-    let rows_move = |rand: &mut dyn FnMut() -> f64| -> (SearchState, Move) {
-        let (rows, mv) = neighbor_rows(&st.rows, rand, hot);
-        (with_rows(st, rows), mv)
-    };
     if streets {
         // 辅路：加一条、去一条或左右挪一挪（最多 4 条）
         if u < 0.06 {
-            let s = neighbor_streets(graph, st, rand);
-            let mut next = with_rows(st, st.rows.clone());
-            next.streets = Some(s);
+            next.streets = Some(neighbor_streets(graph, st, rand));
             return (next, Move::Streets);
         }
         u = (u - 0.06) / 0.94; // 其余的动作按原来的比例分
     }
-    if u < 0.05 && st.rows.len() > 1 {
-        // 并行：把一排整排并进另一排（合起来放得下时）
-        if let Some(merged) = merge_rows(graph, st, rand, usable) {
-            return (merged, Move::MergeRows);
-        }
+    // 并行：把一排整排并进另一排（合起来放得下时）
+    if u < 0.05 && st.rows.len() > 1 && merge_rows(graph, st, &mut next, rand, usable) {
+        return (next, Move::MergeRows);
     }
     u = (u - 0.05) / 0.95;
     let blocks = blocks_of(st);
     if u < m_pad {
         // 改一个块左边的空列数
-        let bid = pick_from(&all, rand);
-        let mut pads = st.pads.clone();
-        let v = (rand() * (max_pad(graph, st, &bid) + 1.0)).floor();
+        let (ri, gi) = pick_cell(&st.rows, hot, rand);
+        let bid = &st.rows[ri][gi];
+        let v = (rand() * (max_pad(graph, st, bid) + 1.0)).floor();
         if v != 0.0 && !v.is_nan() {
-            pads.insert(bid, v);
+            next.pads.insert(bid.as_str(), v);
         } else {
-            pads.remove(&bid);
+            next.pads.remove(bid);
         }
-        let mut next = with_rows(st, st.rows.clone());
-        next.pads = pads;
         return (next, Move::Pad);
     }
-    if u < m_split {
-        // 拆块：切下一部分，优先放到相邻行
-        let by_g = blocks_of_group(st);
-        let cand: Vec<&String> = all
-            .iter()
-            .copied()
-            .filter(|bid| {
-                let b = blk(blocks, bid.as_str());
-                b.n >= 2.0
-                    && (by_g[b.gid.as_str()].len() as f64) < max_blocks(graph, &b.gid, usable, caps)
-            })
-            .collect();
-        if cand.is_empty() {
-            return rows_move(rand);
-        }
-        let bid = pick_from(&cand, rand);
-        let b = blk(blocks, bid.as_str()).clone();
-        let k = 1.0 + (rand() * (b.n - 1.0)).floor();
-        let mut nid = new_id(&b.gid, rand);
-        // 接着上一段的图退火、种子又一样时会抽到图里已有的号
-        while blocks.contains_key(nid.as_str()) {
-            nid = new_id(&b.gid, rand);
-        }
-        let mut nb = blocks.clone();
-        nb.insert(
-            bid.clone(),
-            Block {
-                gid: b.gid.clone(),
-                n: b.n - k,
-            },
-        );
-        nb.insert(
-            nid.clone(),
-            Block {
-                gid: b.gid.clone(),
-                n: k,
-            },
-        );
-        let mut rows = st.rows.clone();
-        let ri = rows
-            .iter()
-            .position(|r| r.contains(&bid))
-            .expect("挑的块在行里");
-        if rand() < 0.3 {
-            let at = rows[ri].iter().position(|x| *x == bid).expect("在这一行")
-                + if rand() < 0.5 { 0 } else { 1 };
-            rows[ri].insert(at, nid);
-        } else {
-            let r = ri as i64;
-            let last = (rand() * (rows.len() + 2) as f64).floor() as i64 - 1;
-            let near = [r - 1, r + 1, r - 1, r + 1, last];
-            let t = near[pick_index(rand, near.len())];
-            if t < 0 {
-                rows.insert(0, vec![nid]);
-            } else if t as usize >= rows.len() {
-                rows.push(vec![nid]);
+    // 下面几种动作里能动手的块：没有就改挪行
+    let moved = if u < m_split {
+        split_block(graph, st, spot, &mut next, rand, usable, caps).then_some(Move::Split)
+    } else if u < m_shift {
+        let multi = spot.multi(st);
+        let bid = |i: usize| blocks.as_map().get_index(i).expect("刚数的").0.as_str();
+        let n = |i: usize| blocks.as_map()[i].n;
+        let cap = |i: usize| caps.and_then(|c| c.get(&blocks.as_map()[i].gid));
+        if multi.is_empty() {
+            None
+        } else if u < m_merge {
+            // 合并同组的两块
+            let list = &multi[pick_index(rand, multi.len())];
+            let i = pick_index(rand, list.len());
+            let mut j = pick_index(rand, list.len() - 1);
+            if j >= i {
+                j += 1;
+            }
+            let (keep, gone) = (list[i], list[j]);
+            let sum = n(keep) + n(gone);
+            // 合起来超运力就不合，换成换行
+            if cap_moves && cap(keep).is_some_and(|cap| sum > cap) {
+                None
             } else {
-                let t = t as usize;
-                let at = pick_index(rand, rows[t].len() + 1);
-                rows[t].insert(at, nid);
+                remove_block(&mut next, bid(gone));
+                set_count(&mut next, bid(keep), sum);
+                Some(Move::Merge)
+            }
+        } else {
+            // 同组两块之间挪一台
+            let list = &multi[pick_index(rand, multi.len())];
+            let from: Vec<usize> = list.iter().copied().filter(|&b| n(b) >= 2.0).collect();
+            if from.is_empty() {
+                None
+            } else {
+                let a = from[pick_index(rand, from.len())];
+                let others: Vec<usize> = list.iter().copied().filter(|&x| x != a).collect();
+                let b = others[pick_index(rand, others.len())];
+                // 同上：挪过去就超运力的不挪
+                if cap_moves && cap(b).is_some_and(|cap| n(b) + 1.0 > cap) {
+                    None
+                } else {
+                    set_count(&mut next, bid(a), n(a) - 1.0);
+                    set_count(&mut next, bid(b), n(b) + 1.0);
+                    Some(Move::Shift)
+                }
             }
         }
-        let mut next = with_rows(st, compact(rows));
-        next.blocks = Some(nb);
-        return (next, Move::Split);
-    }
-    if u < m_merge {
-        // 合并同组的两块
-        let by_g = blocks_of_group(st);
-        let multi: Vec<&Vec<&str>> = by_g.values().filter(|l| l.len() >= 2).collect();
-        if multi.is_empty() {
-            return rows_move(rand);
-        }
-        let list = multi[pick_index(rand, multi.len())];
-        let i = pick_index(rand, list.len());
-        let mut j = pick_index(rand, list.len() - 1);
-        if j >= i {
-            j += 1;
-        }
-        let keep_id = list[i];
-        let gone = list[j];
-        let sum = blk(blocks, keep_id).n + blk(blocks, gone).n;
-        // 合起来超运力就不合，换成换行
-        if cap_moves
-            && caps
-                .and_then(|c| c.get(&blk(blocks, keep_id).gid))
-                .is_some_and(|cap| sum > cap)
-        {
-            return rows_move(rand);
-        }
-        let mut next = remove_block(st, gone);
-        let kb = Block {
-            gid: blk(blocks, keep_id).gid.clone(),
-            n: sum,
-        };
-        next.blocks.as_mut().expect("刚建的").insert(keep_id, kb);
-        return (next, Move::Merge);
-    }
-    if u < m_shift {
-        // 同组两块之间挪一台
-        let by_g = blocks_of_group(st);
-        let multi: Vec<&Vec<&str>> = by_g.values().filter(|l| l.len() >= 2).collect();
-        if multi.is_empty() {
-            return rows_move(rand);
-        }
-        let list = multi[pick_index(rand, multi.len())];
-        let from: Vec<&str> = list
-            .iter()
-            .copied()
-            .filter(|b| blk(blocks, b).n >= 2.0)
-            .collect();
-        if from.is_empty() {
-            return rows_move(rand);
-        }
-        let a = from[pick_index(rand, from.len())];
-        let others: Vec<&str> = list.iter().copied().filter(|x| *x != a).collect();
-        let b = others[pick_index(rand, others.len())];
-        if cap_moves
-            && caps
-                .and_then(|c| c.get(&blk(blocks, b).gid))
-                .is_some_and(|cap| blk(blocks, b).n + 1.0 > cap)
-        {
-            return rows_move(rand); // 同上：挪过去就超运力的不挪
-        }
-        let mut nb = blocks.clone();
-        let ba = Block {
-            gid: blk(blocks, a).gid.clone(),
-            n: blk(blocks, a).n - 1.0,
-        };
-        let bb = Block {
-            gid: blk(blocks, b).gid.clone(),
-            n: blk(blocks, b).n + 1.0,
-        };
-        nb.insert(a, ba);
-        nb.insert(b, bb);
-        let mut next = with_rows(st, st.rows.clone());
-        next.blocks = Some(nb);
-        return (next, Move::Shift);
-    }
-    rows_move(rand)
+    } else {
+        None
+    };
+    let mv = moved.unwrap_or_else(|| neighbor_rows(&mut next.rows, rand, hot));
+    (next, mv)
 }
 
-/// neighborRows：挪块到别行（可能新开一行）、交换两块、整行镜像、交换两行。hot 同 neighbor
-pub fn neighbor_rows(
-    rows: &[Vec<String>],
-    rand: &mut dyn FnMut() -> f64,
-    hot: Option<&[String]>,
-) -> (Vec<Vec<String>>, Move) {
-    let mut next = rows.to_vec();
-    let all: Vec<(usize, usize)> = next
+/// 改一块的台数
+fn set_count(st: &mut SearchState, bid: &str, n: f64) {
+    let blocks = st.blocks.as_mut().expect("查过");
+    blocks.get_mut(bid).expect("块在 blocks 里（查过）").n = n;
+}
+
+/// 拆块：切下一部分，优先放到相邻行。没有拆得开的块时 false
+fn split_block(
+    graph: &Graph,
+    st: &SearchState,
+    spot: &Spot,
+    next: &mut SearchState,
+    rand: &mut impl FnMut() -> f64,
+    usable: Option<f64>,
+    caps: Option<&BlockCaps>,
+) -> bool {
+    let cand = spot.split(graph, st, usable, caps);
+    if cand.is_empty() {
+        return false;
+    }
+    // 同 pick_cell，在拆得开的里头挑
+    let hot: Vec<(usize, usize)> = cand
         .iter()
-        .enumerate()
-        .flat_map(|(ri, r)| (0..r.len()).map(move |gi| (ri, gi)))
+        .copied()
+        .filter(|x| spot.hot_at(st).contains(x))
         .collect();
-    let hot_pos: Vec<(usize, usize)> = match hot.filter(|h| !h.is_empty()) {
-        Some(hot) => all
-            .iter()
-            .copied()
-            .filter(|&(ri, gi)| is_hot(hot, &next[ri][gi]))
-            .collect(),
-        None => Vec::new(),
+    let list = if !hot.is_empty() && rand() < 0.5 {
+        &hot
+    } else {
+        cand
     };
-    let pick = |rand: &mut dyn FnMut() -> f64| -> (usize, usize) {
-        if !hot_pos.is_empty() && rand() < 0.5 {
-            hot_pos[(rand() * hot_pos.len() as f64).floor() as usize]
+    let (ri, gi) = list[pick_index(rand, list.len())];
+    let bid = &st.rows[ri][gi];
+    let blocks = blocks_of(st);
+    let b = blk(blocks, bid);
+    let k = 1.0 + (rand() * (b.n - 1.0)).floor();
+    let mut nid = new_id(&b.gid, rand);
+    // 接着上一段的图退火、种子又一样时会抽到图里已有的号
+    while blocks.contains_key(nid.as_str()) {
+        nid = new_id(&b.gid, rand);
+    }
+    set_count(next, bid, b.n - k);
+    let nb = Block {
+        gid: b.gid.clone(),
+        n: k,
+    };
+    next.blocks.as_mut().expect("查过").insert(nid.clone(), nb);
+    let rows = &mut next.rows;
+    if rand() < 0.3 {
+        let at = gi + if rand() < 0.5 { 0 } else { 1 };
+        rows[ri].insert(at, nid);
+    } else {
+        let r = ri as i64;
+        let last = (rand() * (rows.len() + 2) as f64).floor() as i64 - 1;
+        let near = [r - 1, r + 1, r - 1, r + 1, last];
+        let t = near[pick_index(rand, near.len())];
+        if t < 0 {
+            rows.insert(0, vec![nid]);
+        } else if t as usize >= rows.len() {
+            rows.push(vec![nid]);
         } else {
-            all[(rand() * all.len() as f64).floor() as usize]
+            let t = t as usize;
+            let at = pick_index(rand, rows[t].len() + 1);
+            rows[t].insert(at, nid);
         }
-    };
+    }
+    true
+}
+
+/// neighborRows：挪块到别行（可能新开一行）、交换两块、整行镜像、交换两行。hot 是和惩罚有关的块在哪几格
+fn neighbor_rows(
+    rows: &mut Vec<Vec<String>>,
+    rand: &mut impl FnMut() -> f64,
+    hot: &[(usize, usize)],
+) -> Move {
     let u = rand();
-    let mv = if u < 0.45 {
+    if u < 0.45 {
         // 把一个块挪到另一行（可能新开一行）的任意位置
-        let (ri, gi) = pick(rand);
-        let gid = next[ri].remove(gi);
-        let k = (rand() * (next.len() + 1) as f64).floor() as usize;
-        if rand() < 0.2 || k == next.len() {
-            next.insert(k, vec![gid]);
+        let (ri, gi) = pick_cell(rows, hot, rand);
+        let gid = rows[ri].remove(gi);
+        let k = pick_index(rand, rows.len() + 1);
+        if rand() < 0.2 || k == rows.len() {
+            rows.insert(k, vec![gid]);
         } else {
-            let at = (rand() * (next[k].len() + 1) as f64).floor() as usize;
-            next[k].insert(at, gid);
+            let at = pick_index(rand, rows[k].len() + 1);
+            rows[k].insert(at, gid);
         }
+        rows.retain(|r| !r.is_empty());
         Move::RowMove
     } else if u < 0.85 {
         // 交换任意两个块
-        let (r1, g1) = pick(rand);
-        let (r2, g2) = pick(rand);
-        let x = next[r1][g1].clone();
-        let y = next[r2][g2].clone();
-        next[r1][g1] = y;
-        next[r2][g2] = x;
+        let a = pick_cell(rows, hot, rand);
+        let b = pick_cell(rows, hot, rand);
+        if a != b {
+            let x = std::mem::take(&mut rows[a.0][a.1]);
+            let y = std::mem::replace(&mut rows[b.0][b.1], x);
+            rows[a.0][a.1] = y;
+        }
         Move::Swap
     } else if u < 0.95 {
         // 整行镜像
-        let ri = (rand() * next.len() as f64).floor() as usize;
-        next[ri].reverse();
+        let ri = pick_index(rand, rows.len());
+        rows[ri].reverse();
         Move::Mirror
     } else {
         // 交换两行
-        let a = (rand() * next.len() as f64).floor() as usize;
-        let b = (rand() * next.len() as f64).floor() as usize;
-        next.swap(a, b);
+        let a = pick_index(rand, rows.len());
+        let b = pick_index(rand, rows.len());
+        rows.swap(a, b);
         Move::SwapRows
-    };
-    (compact(next), mv)
+    }
 }

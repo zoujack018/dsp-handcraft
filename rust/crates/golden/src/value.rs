@@ -40,6 +40,8 @@ pub enum Value {
     Tight(String),
     /// 函数（只有名字）
     Fn(String),
+    /// 已经写好的一段标准 JSON，写出去时原样抄（搜索的结果很大，直接写成字，不先拼一棵树）。读进来的没有这一种
+    Json(String),
 }
 
 /// `==` 是最严的相等：同一种（Obj 和 Rec 也算两种）、数逐位（NaN 等于 NaN）、键的先后也比。
@@ -54,7 +56,8 @@ impl PartialEq for Value {
             (Value::Str(a), Value::Str(b))
             | (Value::Group(a), Value::Group(b))
             | (Value::Tight(a), Value::Tight(b))
-            | (Value::Fn(a), Value::Fn(b)) => a == b,
+            | (Value::Fn(a), Value::Fn(b))
+            | (Value::Json(a), Value::Json(b)) => a == b,
             (Value::Arr(a), Value::Arr(b)) | (Value::Set(a), Value::Set(b)) => a == b,
             (Value::Obj(a), Value::Obj(b)) | (Value::Rec(a), Value::Rec(b)) => {
                 a.len() == b.len()
@@ -89,6 +92,7 @@ impl Value {
             Value::Group(_) => "组引用",
             Value::Tight(_) => "排紧的组引用",
             Value::Fn(_) => "函数",
+            Value::Json(_) => "写好的 JSON",
         }
     }
     /// 对象或记录的键值表

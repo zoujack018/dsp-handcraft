@@ -3,51 +3,66 @@
 // 试跑很费时，只试跑手上最小的那张（几次一起派），有空着的帮手就先试着；它不够才轮到下一张，都不够再叠一遍、每张当场试跑。
 import { flowVerdict } from '../flow-check.js';
 
-const SETTLE = Infinity; // 有一张查过够用了，再等别的几毫秒
+const SETTLE = Infinity; // 有一张查过够用了，再等别的几毫秒；也可以给个函数：开叠到现在几毫秒 → 再等几毫秒
 const GRACE = 600; // 到点了，最小的几张还在试跑，再等几毫秒
 const AFTER = 800; // 平铺的试跑够了，叠好的那张还没试完，再等几毫秒。12/25 量过 24 份这样的，叠好的后来全够：等 300 等得到 10 份，800 等得到 20 份，平均多等不到半秒
+const LATE = 100; // 过了 ms 有一张够用了，再等这么多毫秒：到点才停的那几份在写图
+const SPARE = 30; // 都叠完了，最小那张试跑这么多毫秒还没回来，就叫闲着的帮手试后面几张
 const LAST = {}; // 排在最后的活（idle、rival 派的）
 
 /**
- * first 挑中的那张，next() 一张张给备选（回 Promise，没了给 null）：都是 { task 给 foldLine 的, from 调用方自己认的, ready() 多半挑它了，要先备着什么就备着 }。
- * helpers { size 几个帮手, run(task) 派一份活、回 Promise, now() 现在几毫秒, sleep(ms) }；cap 面积比这小才要；ms 最多做多久；others 最多叠几张备选；
+ * first 挑中的那张，next() 一张张给备选（回 Promise，没了给 null）：都是 { task 给 foldLine 的, from 调用方自己认的 }。
+ * helpers { size 几个帮手, run(task) 派一份活、回 Promise, now() 现在几毫秒, sleep(ms) }；sizeOf(宽, 长) 一张算多大（不给就是占地），比 cap 小才要；ms 最多做多久；most 一张可指望的都没有时最多做多久（大图走得慢，多等一会儿多半就叠成了），不给就是 ms；others 最多叠几张备选；
  * halted() 不用做了（取消、热身让路）：没派的都不派，尽快收工。
  * idle(run)：叠带的都派完了、帮手还有空着的、手上又没有一张可指望的，就叫一声：多半叠不成，调用方可以先做叠不成时要的，用 run 派，排在最后；叠成了还没派的就不派了。
  * rival(run)：平铺的试跑（回 Promise：{ ok }，量不了是 null），和 idle 叫起来的是同一回。到点了最小的那张还在试跑，不扔它：反正要等平铺的，两边一起跑，平铺的够了再等它 after 毫秒。不给就只等 grace。
+ * prepare(from, x, live)：x 的试跑派出去了，多半挑它：调用方可以趁试跑的工夫先做挑中它时要的。live() 说它还有没有指望；又叫了一声就是换了一张。
  * 返回 { best, near, said }：best 产量够的里最小的，near 都不够时出得最多的，都是 { from, r foldLine 给的 }，没有是空的；said 每份的下场，给控制台看
  */
-export async function foldMany(first, next, helpers, { cap, ms, grace = GRACE, settle = SETTLE, others = Infinity, halted = () => false, idle = () => {}, rival = null, after = AFTER }) {
-  const pool = queued(helpers, halted, () => found.every(({ x }) => failed.has(x)) && idle((task) => pool.run(task, LAST)));
-  const until = pool.now() + ms;
-  const left = (more = 0) => (halted() || (done && !more) ? 0 : Math.max(0, until + more - pool.now()));
+export async function foldMany(first, next, helpers, { cap, ms, most = ms, grace = GRACE, settle = SETTLE, others = Infinity, halted = () => false, idle = () => {}, rival = null, after = AFTER, prepare = () => {}, sizeOf = (w, h) => w * h }) {
+  const pool = queued(helpers, halted, () => !hopeful() && idle((task) => pool.run(task, LAST)));
+  const from = pool.now();
+  const roof = cap; // 后面 cap 会跟着手上最小的那张收紧，一样大的还要留着比先后
+  let until = from + ms;
+  const last = from + Math.max(ms, most);
+  /** 手上有没有可指望的：叠成了、没试出不够 */
+  const hopeful = () => found.some(({ x }) => !failed.has(x));
+  const rest = (end) => Math.max(0, end - pool.now());
+  const left = (more = 0) => (halted() || (done && !more) ? 0 : rest((hopeful() ? until : last) + more));
   const said = [];
   const found = []; // 叠成的 { one 底下那张（at 第几张，挑中的是 0）, x { str, w, h, stats, untried, flow }, area }
   const ahead = (a, b) => a.area - b.area || a.one.at - b.one.at; // 一样大的要前面的那张：谁先叠完跟电脑快慢走，不能拿来定
   const trials = new Map(); // x → { runs 试跑回来的几次, end 定下来的结果（Promise） }
   const failed = new Set(); // 试跑不够、量不了的 x
   let folding = true; // 还有没叠完的
-  const trialOf = (x, one) => {
-    if (trials.has(x)) return trials.get(x).end;
-    const runs = [];
-    const end = trial(x.flow, { size: pool.size, run: (t) => pool.run(t, x) }, runs).catch(() => null).then((v) => {
-      if (!v?.ok) failed.add(x);
-      pool.drop(x);
-      if (v?.ok && folding) pool.drop(LAST); // 叠完以后别扔：可能已经到点、交不了这张，还得靠平铺的
-      return v;
-    });
-    trials.set(x, { runs, end });
-    one.ready?.(); // 试跑派出去了再备
-    return end;
+  const ready = new Set(); // 叫过 prepare 的 x
+  /** 试跑 x，试过的给上次那回。likely：多半挑它 */
+  const trialOf = (x, one, likely = true) => {
+    if (!trials.has(x)) {
+      const runs = [];
+      const end = trial(x.flow, { size: pool.size, run: (t) => pool.run(t, x) }, runs).catch(() => null).then((v) => {
+        if (!v?.ok) failed.add(x);
+        pool.drop(x);
+        if (v?.ok && folding) pool.drop(LAST); // 叠完以后别扔：可能已经到点、交不了这张，还得靠平铺的
+        return v;
+      });
+      trials.set(x, { runs, end });
+    }
+    if (likely && !ready.has(x)) {
+      ready.add(x);
+      prepare(one.from, x, () => !failed.has(x));
+    }
+    return trials.get(x).end;
   };
   let best = null;
   let near = null;
-  let lead = null; // 手上最小的那张
+  let lead = null; // 手上最小的那张，试出不够的不算
   const nearer = (from, r) => {
     if (!(near?.r.share >= r.share)) near = { from, r };
   };
 
   /** 叠一张；出错了只丢这一张 */
-  const fold = ({ task }, how) => pool.run(() => ({ ...task, cap, ms: left(), ...how })).catch((e) => ({ ok: false, why: `出错：${e.message}` }));
+  const fold = ({ task }, how) => pool.run(() => ({ ...task, cap, ms: rest(until), most: left(), ...how })).catch((e) => ({ ok: false, why: `出错：${e.message}` }));
   let asked = 0;
   const take = async () => {
     const at = ++asked;
@@ -60,29 +75,42 @@ export async function foldMany(first, next, helpers, { cap, ms, grace = GRACE, s
     done = true;
     go();
   }));
+  /** 试跑手上最小的那张：够了再等别的一会儿就收工，不够就换下一张 */
+  const look = () => {
+    const [top] = found.filter(({ x }) => !failed.has(x)).sort(ahead);
+    if (!top || top === lead) return;
+    lead = top;
+    pool.want(top.x);
+    trialOf(top.x, top.one).then((v) => {
+      if (!v?.ok) return void (folding && look());
+      cap = Math.min(cap, top.area); // 后派的照它要
+      const wait = typeof settle === 'function' ? settle(pool.now() - from) : settle;
+      const most = last > until ? rest(until + LATE) : Infinity; // 还没走通的拖到 last 才回，不等它们
+      if (Math.min(wait, most) < Infinity) pool.sleep(Math.min(wait, most)).then(enough);
+    });
+  };
   const lane = async (one) => {
     for (; one && left(); one = await take()) {
       const r = await fold(one, { trial: false });
       if (!folding) return; // 已经收工了
       said.push(r.ok ? `${r.all[0].w}×${r.all[0].h}` : r.why);
       if (!r.ok) continue;
-      const mine = r.all.map((x) => ({ one, x, area: x.stats.area }));
-      found.push(...mine);
-      if (lead && ahead(mine[0], lead) >= 0) continue;
-      lead = mine[0];
-      const { x } = lead;
-      pool.want(x);
-      trialOf(x, one).then((v) => {
-        if (!v?.ok) return;
-        cap = Math.min(cap, x.stats.area); // 后派的照它要
-        if (settle < Infinity) pool.sleep(settle).then(enough);
-      });
+      found.push(...r.all.map((x) => ({ one, x, area: sizeOf(x.w, x.h) })).filter(({ area }) => area < roof));
+      look();
     }
   };
   await Promise.race([settled, Promise.all([lane({ ...first, at: 0 }), ...Array.from({ length: Math.min(others, pool.size - 1) }, async () => lane(await take()))])]);
   folding = false;
-
+  if (last > until) until = Math.min(last, Math.max(until, pool.now())); // 拖过了点才叠完：后面的宽限从现在算
   found.sort(ahead);
+  // 叠完了，最小那张还在试跑：帮手有空的，后面几张也挨个先试着，它不够时马上有得换。大线试跑一张要半秒，等它不够了再试下一张就到点了。
+  // 小线几毫秒就试完，隔一会儿再说
+  const spare = async () => {
+    if (best || done) return;
+    pool.spare();
+    for (const { one, x } of found) if (x !== lead?.x && !best && !failed.has(x) && (await trialOf(x, one, false))?.ok) return;
+  };
+  if (!done && pool.size > 1 && found.length > 1) pool.sleep(SPARE).then(spare);
   const versus = rival && pool.size > 1 ? rival : null; // 只有一个线程的两边跑不到一起
   let flat = null;
   /** 等试跑等到头：有一张够了的（等着的时候才够也算）最多再等 grace；不然到点以后和平铺的比，平铺的不够就一直等下去（试跑自己会完） */
@@ -112,10 +140,10 @@ export async function foldMany(first, next, helpers, { cap, ms, grace = GRACE, s
   }
   if (!best)
     await Promise.all([...poor].map(async (one) => {
-      if (!left()) return;
+      if (!left() || !rest(until)) return; // 过了点的一上来就停，不用派
       const r = await fold(one, { again: true });
-      if (r.ok && r.stats.area < cap) {
-        cap = r.stats.area;
+      if (r.ok && sizeOf(r.w, r.h) < cap) {
+        cap = sizeOf(r.w, r.h);
         best = { from: one.from, r };
       } else if (r.near) nearer(one.from, r.near);
     }));
@@ -148,7 +176,7 @@ async function trial(tasks, pool, runs) {
 }
 
 /**
- * 帮手忙得过来才派：叠带的先，空出来的才给试跑，只派 want 说的那张的（被比下去、还没开始的就不派了），再空才轮到 LAST 的；什么都没得派了叫一声 idle。
+ * 帮手忙得过来才派：叠带的先，空出来的才给试跑，只派 want 说的那张的（被比下去、还没开始的先不派），再空才轮到 LAST 的，叠完了（spare）还空着才轮到别的几张；什么都没得派了叫一声 idle。
  * run(task, x)：叠带的给函数，派出去那一刻才算还剩多少时间；试跑的 x 是哪张。drop(x)：那张没派的不要了。close(x)：收工，往后只派 x 的。
  * 不要了的一律当场退回（回一个错），不能不出声：有人在等
  */
@@ -157,6 +185,7 @@ function queued(pool, halted, idle) {
   let busy = 0;
   let wanted = null;
   let only; // 收工以后还派谁的
+  let spare = false; // 叠完了：帮手空着时，不是 want 说的那张也派
   const cut = (no) => {
     const out = wait.filter(no);
     wait = wait.filter((w) => !out.includes(w));
@@ -166,7 +195,7 @@ function queued(pool, halted, idle) {
     if (halted()) cut(() => true);
     else if (only !== undefined) cut((w) => !w.x || w.x !== only);
     while (busy < pool.size) {
-      const w = wait.find((w) => !w.x) ?? wait.find((w) => w.x === wanted) ?? wait.find((w) => w.x === LAST);
+      const w = wait.find((w) => !w.x) ?? wait.find((w) => w.x === wanted) ?? wait.find((w) => w.x === LAST) ?? (spare ? wait[0] : null);
       if (!w) return void pool.sleep(0).then(() => busy < pool.size && !wait.length && only === undefined && !halted() && idle()); // 刚做完的那份还没人看过，等一下再说有没有指望
       wait = wait.filter((o) => o !== w);
       busy++;
@@ -188,6 +217,10 @@ function queued(pool, halted, idle) {
     },
     drop: (x) => {
       cut((w) => w.x === x);
+      go();
+    },
+    spare: () => {
+      spare = true;
       go();
     },
     close: (x) => {

@@ -461,39 +461,29 @@ impl Plug {
             None => lb,
         }
     }
-    /// 同 floor，但绕开这一组开始时就有的障碍，准得多。mine：这一组接的时候可能让出来的格。一个站口都接不出去是无穷大。
-    /// only：只用这几个口
-    fn reach(
-        &self,
-        g: &Grid,
-        heur: &mut Heur,
-        s: [i32; 2],
-        mine: &HashSet<usize>,
-        only: Option<&[u32]>,
-    ) -> f64 {
-        let mut slots = usable(g, s, &[true; PORTS], Some(mine));
-        slots.retain(|n| only.is_none_or(|q| q.contains(n)));
-        // 从哪个站口出来离 (x, y) 最近
-        let mut to = |x: i32, y: i32| {
+    /// 同 floor，但绕开这一组开始时就有的障碍，准得多。slots：能用哪几个站口。一个都接不出去是无穷大
+    fn reach(&self, g: &Grid, heur: &mut Heur, s: [i32; 2], slots: &[u32]) -> f64 {
+        // 从哪个站口出来离 (x, y) 最近；比 most 远的不用算准
+        let mut to = |x: i32, y: i32, most: f64| {
             let each = slots.iter().map(|&slot| {
                 let q = &STATION_PORTS[slot as usize];
                 let dir = dir_index(q.nx, q.ny).expect("站口朝四个方向之一");
-                heur.floor(g, out_cell(s, slot), dir, [x, y, 0])
+                (out_cell(s, slot), dir)
             });
-            each.fold(f64::INFINITY, f64::min)
+            heur.floor(g, each, [x, y, 0], most)
         };
         let mut lb = f64::INFINITY;
         if !self.spray {
-            lb = to(self.end[0], self.end[1]);
+            lb = to(self.end[0], self.end[1], lb);
             if let Some((t, _)) = self.tail.filter(|_| self.flips(s[0])) {
-                lb = lb.min(to(t, self.end[1]));
+                lb = lb.min(to(t, self.end[1], lb));
             }
         }
         // 直接接不上的会退回原来的出入口格。眼下接得上的也可能被先接的那几条挡住，这一支只按直线估，省得多算一张表
         if self.end != self.at {
             let [x, y] = self.at;
             let back = match lb == f64::INFINITY {
-                true => to(x, y),
+                true => to(x, y, lb),
                 false => (slots.iter())
                     .map(|&slot| {
                         let q = &STATION_PORTS[slot as usize];
@@ -506,6 +496,68 @@ impl Plug {
             lb = lb.min(back + self.own.len() as f64);
         }
         lb + 2.0
+    }
+}
+
+/// 要试的一个站位
+struct Try {
+    /// 第几个、站心
+    i: usize,
+    at: [i32; 2],
+    /// 外框撑大了算多少
+    grow: f64,
+    /// 每个口接线得分的下限：前 sure 个绕着障碍算准了，后面的先按直线估
+    floors: Vec<f64>,
+    sure: usize,
+    /// 合起来的下限
+    sum: f64,
+    /// 能用的站口（算准第一个口时才看）
+    slots: Vec<u32>,
+}
+
+/// 几个站位照下限从小到大来：排到前面了才一个口一个口算准，后面那些比不过的不用算
+struct Tries {
+    /// 这一组接的时候可能让出来的格
+    mine: HashSet<usize>,
+    wait: Vec<Try>,
+    /// 照先后排好的
+    done: Vec<Try>,
+}
+
+impl Tries {
+    /// 第 k 个。一个站口都接不出去的、下限到了 most 的不算
+    fn nth(
+        &mut self,
+        k: usize,
+        most: f64,
+        g: &Grid,
+        mut heur: Option<&mut Heur>,
+        asks: &[Plug],
+    ) -> Option<&Try> {
+        while self.done.len() <= k {
+            // 下限一样的，没算准的先算，都准了的照原来的先后
+            let key = |t: &Try| (t.sure == asks.len(), t.i);
+            let least = |a: &(usize, &Try), b: &(usize, &Try)| {
+                (a.1.sum.total_cmp(&b.1.sum)).then_with(|| key(a.1).cmp(&key(b.1)))
+            };
+            let (at, t) = self.wait.iter().enumerate().min_by(least)?;
+            if t.sum >= most {
+                return None;
+            }
+            if t.sure == asks.len() {
+                self.done.push(self.wait.swap_remove(at));
+                continue;
+            }
+            let t = &mut self.wait[at];
+            if t.sure == 0 {
+                t.slots = usable(g, t.at, &[true; PORTS], Some(&self.mine));
+            }
+            let heur = heur.as_deref_mut().expect("没有启发值的不用算准");
+            t.floors[t.sure] = asks[t.sure].reach(g, heur, t.at, &t.slots);
+            t.sure += 1;
+            t.sum = t.grow + t.floors.iter().sum::<f64>();
+        }
+        self.done.get(k).filter(|t| t.sum < most)
     }
 }
 
@@ -1053,32 +1105,33 @@ impl Attach<'_> {
             }
         }
         let asks: Vec<Plug> = ports.iter().map(|&p| self.ask(&g, p)).collect();
-        let mut heur = self.o.heur.then(|| {
-            let own: Vec<usize> = asks.iter().flat_map(|a| a.ignore.clone()).collect();
-            Heur::new(&g, &own, self.o.coat.map_or(CLIMB, |c| c.tidy.climb))
-        });
+        let own: Vec<usize> = asks.iter().flat_map(|a| a.ignore.clone()).collect();
+        let climb = self.o.coat.map_or(CLIMB, |c| c.tidy.climb);
+        let mut heur = self.o.heur.then(|| Heur::new(&g, &own, climb));
         // 先试下限最小的站位，早点有一个好的，别的多半不用接就知道比不过。没有启发值时照原来的先后、用直线距离的下限
         let grow = |s| (self.frame.with_station(s).area() - self.frame.area()) * 2.0;
-        let mut tries: Vec<(usize, [i32; 2], Vec<f64>, f64)> = match heur.as_mut() {
-            Some(heur) => {
-                let mine: HashSet<usize> = asks.iter().flat_map(|a| a.ignore.clone()).collect();
-                let all = sites.iter().enumerate().map(|(i, &s)| {
-                    let lb: Vec<f64> = asks
-                        .iter()
-                        .map(|a| a.reach(&g, heur, s, &mine, None))
-                        .collect();
-                    let sum = grow(s) + lb.iter().sum::<f64>();
-                    (i, s, lb, sum)
-                });
-                all.filter(|t| t.3 < f64::INFINITY).collect()
-            }
-            None => {
-                let all = sites.iter().enumerate();
-                all.map(|(i, &s)| (i, s, asks.iter().map(|a| a.floor(s)).collect(), 0.0))
-                    .collect()
-            }
+        let mut tries = Tries {
+            mine: own.into_iter().collect(),
+            wait: Vec::new(),
+            done: Vec::new(),
         };
-        tries.sort_by(|a, b| a.3.total_cmp(&b.3));
+        for (i, &s) in sites.iter().enumerate() {
+            let floors: Vec<f64> = asks.iter().map(|a| a.floor(s)).collect();
+            let grow = grow(s);
+            let mut t = Try {
+                i,
+                at: s,
+                grow,
+                sum: grow + floors.iter().sum::<f64>(),
+                floors,
+                sure: 0,
+                slots: Vec::new(),
+            };
+            if heur.is_none() {
+                (t.sum, t.sure) = (0.0, asks.len());
+            }
+            tries.wait.push(t);
+        }
         let mut best: Option<(usize, Best)> = None;
         // 要留口时每个站位先照留口的要求接一遍，都不行再照原来的接
         let modes: &[bool] = if want_pro { &[true, false] } else { &[false] };
@@ -1086,18 +1139,23 @@ impl Attach<'_> {
             if !pro && best.as_ref().is_some_and(|(_, b)| b.pro.is_some()) {
                 break;
             }
-            for (i, s, floors, sum) in &tries {
-                // 得分一样时算排在前面的那个站位
-                let limit = best.as_ref().map(|(j, b)| match i < j {
+            for k in 0.. {
+                // 得分一样时算排在前面的那个站位。连占先的都比不过的，后面的下限更大，都不用看了
+                let most = (best.as_ref()).map_or(f64::INFINITY, |(_, b)| b.score.next_up() + 1e-6);
+                let Some(t) = tries.nth(k, most, &g, heur.as_mut(), &asks) else {
+                    break;
+                };
+                let (i, s) = (t.i, t.at);
+                let limit = best.as_ref().map(|(j, b)| match i < *j {
                     true => b.score.next_up(),
                     false => b.score,
                 });
                 // 连下限都比不过的不用看能不能并排
-                if limit.is_some_and(|m| *sum >= m + 1e-6) {
+                if limit.is_some_and(|m| t.sum >= m + 1e-6) {
                     continue;
                 }
                 let mut limit = limit;
-                for (yard, floors) in self.yards(finder, &g, heur.as_mut(), &asks, *s, floors) {
+                for (yard, floors) in self.yards(finder, &g, heur.as_mut(), &asks, s, &t.floors) {
                     // 有能并排的了，别处不并排的不用再试
                     if yard.is_none() && best.as_ref().is_some_and(|(_, b)| b.row) {
                         break;
@@ -1109,7 +1167,7 @@ impl Attach<'_> {
                         heur.as_mut(),
                         &asks,
                         &floors,
-                        *s,
+                        s,
                         pro,
                         limit,
                         yard.as_ref(),
@@ -1117,7 +1175,7 @@ impl Attach<'_> {
                     if let Some(mut b) = got {
                         b.row = row;
                         limit = Some(b.score);
-                        best = Some((*i, b));
+                        best = Some((i, b));
                     }
                 }
             }
@@ -1164,10 +1222,13 @@ impl Attach<'_> {
             }
             if let Some(heur) = heur {
                 let mine: HashSet<usize> = mine.into_iter().collect();
+                let can = usable(g, s, &[true; PORTS], Some(&mine));
                 for (y, lb) in &mut out {
                     let y = y.as_ref().expect("都指定了哪一侧");
+                    let mut slots = can.clone();
+                    slots.retain(|n| y.slots.contains(n));
                     for &i in &near[..y.n] {
-                        lb[i] = lb[i].max(asks[i].reach(g, heur, s, &mine, Some(&y.slots)));
+                        lb[i] = lb[i].max(asks[i].reach(g, heur, s, &slots));
                     }
                 }
                 let sum = |lb: &[f64]| lb.iter().sum::<f64>();
@@ -2090,8 +2151,9 @@ mod tests {
             each(1200, plugs, |at, _, mut g, asks| {
                 let mut heur = heur_of(at, &g, &asks);
                 let mine: HashSet<usize> = asks.iter().flat_map(|a| a.ignore.clone()).collect();
+                let slots = usable(&g, S, &[true; PORTS], Some(&mine));
                 let floors: Vec<f64> = (asks.iter())
-                    .map(|a| a.reach(&g, &mut heur, S, &mine, None))
+                    .map(|a| a.reach(&g, &mut heur, S, &slots))
                     .collect();
                 let mut site = |limit: Option<f64>| {
                     let (finder, h) = (&mut Finder::default(), Some(&mut heur));

@@ -1837,9 +1837,10 @@ function picked(res, fn) {
 }
 const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ?? res.raw.find((x) => x.name === name)?.need ?? 0;
 
-// ---------- 发给我们服务器的事件：分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
-// 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，不存进浏览器 ----------
+// ---------- 发给我们服务器的事件：打开页面、分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
+// 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，换一页、刷新就是新的 ----------
 const SITE_VERSION = /*__VERSION__*/null; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const OLD_UI = '4.6.4'; // 玩家看到的版本，同 web/src/telemetry.js 的 OLD_UI
 const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
 function storedReport(key) {
   try {
@@ -1864,13 +1865,14 @@ const SESSION = (() => {
 function track(kind, fields = {}) {
   try {
     if (!reportOn()) return;
-    const body = JSON.stringify({ kind, page: 'calc', version: SITE_VERSION, lang: window.dsphcLang ?? null, host: location.hostname, session: SESSION, ...fields });
+    const body = JSON.stringify({ kind, page: 'calc', version: SITE_VERSION, ui: OLD_UI, lang: window.dsphcLang ?? null, host: location.hostname, session: SESSION, ...fields });
     const url = `${storedReport('dsp-handcraft:report-url') || REPORT_BASE}/report`;
     if (!navigator.sendBeacon?.(url, body)) fetch(url, { method: 'POST', body, mode: 'no-cors', keepalive: true }).catch(() => {});
   } catch {
     /* 报不出去不影响页面 */
   }
 }
+window.dsphcTrackOpen?.('calc', SITE_VERSION, { session: SESSION, send: track }); // 打开了记一条（calc-ext.js；直接开源文件时没有它，不记）
 
 // ---------- 生成蓝图：带到同目录的蓝图生成器 generator.html（#plan= 的写法见 web/src/handoff.js，同 DSQ 的 Scripts/handcraft-link.js） ----------
 
@@ -1968,7 +1970,8 @@ function genHref() {
  * noopener：新页面单独一个进程，排布的内存不和计算器挤，那边也不用回传什么
  */
 function openGenerator(plan) {
-  window.open(`${genHref()}#plan=${encodeURIComponent(JSON.stringify(plan))}`, '_blank', 'noopener');
+  const p = { ...plan, via: SESSION }; // via：那边的 open 带上它，两页接成一趟（新标签页读不到这边的 sessionStorage）
+  window.open(`${genHref()}#plan=${encodeURIComponent(JSON.stringify(p))}`, '_blank', 'noopener');
 }
 
 // ---------- 右上角「分享」：复制这一页的地址加 ?s=<短码>（web/src/share-code.js，写法见 web/src/handoff.js 开头「分享短码」；编解码在 calc-ext.js 里，

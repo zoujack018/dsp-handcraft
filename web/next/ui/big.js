@@ -232,6 +232,8 @@ function layersOf(m) {
     ...m.floors.flatMap((fl) => fl.runs.map((run) => [run, runPoints(run)]).filter(([run, pts]) => run.beltId != null && pts.length > 1)
       .map(([run, pts]) => at(pts[0][0], pts[0][1], () => `<path class="hit" data-route-run="${run.beltId}:${fl.z}:${run.cells.length}" d="${lineOf(pts)}"/>`))),
   ];
+  // 进出口旁边的物品图标：生成器的才画（同 sheet.js），两万个建筑以上的预览器不画
+  const ports = !m.pick ? [] : (m.ports ?? []).filter((p) => p.href).map((p) => at(p.at[0], p.at[1], () => one('ports', p)));
   return { one, layers: [
     { parts: [...parts('machines', 'cx', 'cy'), ...parts('others', 'cx', 'cy')], merge: true },
     { parts: parts('stations', 'x', 'y') },
@@ -243,6 +245,7 @@ function layersOf(m) {
     { parts: m.sorters.map((so) => at(so.ex, so.ey, () => half(so, true))), merge: true },
     ...(hits.length ? [{ parts: hits }] : []),
     { parts: bullets },
+    ...(ports.length ? [{ parts: ports }] : []),
   ] };
 }
 

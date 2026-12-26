@@ -64,12 +64,14 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
   for (const b of buildings) {
     if (!isBelt(b) || fed.has(b.index) || seen.has(b.index)) continue;
     const nodes = [];
+    let side = false; // 并进别的带的：最后那节是别人的
     for (let n = b; isBelt(n); n = byIdx.get(n.out)) {
       nodes.push(n);
-      if (seen.has(n.index)) break; // 并进别的带：画到汇合那节为止
+      side = seen.has(n.index);
+      if (side) break; // 画到汇合那节为止
       seen.add(n.index);
     }
-    chains.push({ nodes, item: nodes.map((n) => itemOf.get(n.index)).find(Boolean) || 0 });
+    chains.push({ nodes, item: nodes.map((n) => itemOf.get(n.index)).find(Boolean) || 0, side });
   }
   // 首尾相接成环的带（没有带头）：从没走过的一节起走一圈
   for (const b of buildings) {
@@ -90,6 +92,7 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
       more = true;
     }
   }
+  joinPilers(chains, byIdx);
   // 高一层压着喷涂机走、没贴标签的（一塔一物从外面接进来的那条）是增产剂带
   if (spray) {
     const coats = buildings.filter((b) => b.itemId === COATER).map((b) => b.at[0]);
@@ -103,7 +106,7 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
   for (const c of chains) {
     const cells = c.nodes.map((n) => [...cellOf(n), n.at[0][2]]);
     for (const [x, y] of cells) grow(x, y, 0.5);
-    routes.push({ itemId: c.item, cells, belts: c.nodes.map((n) => n.index), beltId: String(routes.length) });
+    routes.push({ itemId: c.item, cells, belts: c.nodes.map((n) => n.index), beltId: String(routes.length), ...(c.side && { side: true }) }); // side：并进别的带，最后那节是别人的
     for (const n of c.nodes) beltItem.set(n.index, c.item);
     // 线号：每条认得出运什么、不太短（3 节以上）的带，头尾各一个（同样图的地铁线）。不盖住分流器：落在它那格的不放，
     // 两头都落在分流器上的放中间；从图外进来没走几节就进分流器的，再短也写上从哪进
@@ -114,7 +117,7 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     const long = c.nodes.length >= 3, inlet = clear(head) && !byIdx.has(head.in) && !clear(tail);
     if (c.item && (long || inlet)) {
       const free = c.nodes.filter(clear), tips = [head, tail].filter(clear);
-      for (const n of tips.length ? tips : free.slice(free.length >> 1, (free.length >> 1) + 1)) ends.push({ cell: cellOf(n), item: c.item, input: n === head });
+      for (const n of tips.length ? tips : free.slice(free.length >> 1, (free.length >> 1) + 1)) ends.push({ cell: cellOf(n), item: c.item, input: n === head, route: routes.length - 1 });
     }
   }
   // 工厂：研究站叠几层只画一个框；每组一个字母，每台按看图的顺序（从上往下、每行从左往右）编号
@@ -169,7 +172,7 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
       const [bx, by] = at(b.at[1] ?? b.at[0]);
       const into = isMachine(byIdx.get(b.out)) && !isMachine(byIdx.get(b.in));
       const [fx, fy, ex, ey] = into ? [bx, by, ax, ay] : [ax, ay, bx, by];
-      sorters.push({ fx, fy, ex, ey, into, vertical: Math.abs(ey - fy) > Math.abs(ex - fx) });
+      sorters.push({ index: b.index, fx, fy, ex, ey, into, vertical: Math.abs(ey - fy) > Math.abs(ex - fx) });
       grow(ax, ay, 0.25); grow(bx, by, 0.25);
     } else if (b.itemId === COATER) {
       const yaw = yawOf(b);
@@ -216,6 +219,29 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     bounds,
     stats: { factories, sorters: sorters.length, belts: seen.size, power: power.length, stations: stations.length },
   };
+}
+
+/**
+ * 自动集装机把带子断成前后两节，运的还是同一样东西、同样多：接成一条（用户 12/26「不要让集装机导致分段，要显示成一整条线」）。
+ * 几台串着的一路接下去；并进别的带的那条（side）到汇合处为止，不跟着接；两头认出来不是一样东西的不接。直接改 chains
+ */
+function joinPilers(chains, byIdx) {
+  const next = new Map(chains.filter((c) => byIdx.get(c.nodes[0].in)?.itemId === PILER).map((c) => [c.nodes[0].in, c]));
+  if (!next.size) return;
+  const gone = new Set();
+  for (const c of chains) {
+    if (gone.has(c)) continue;
+    for (;;) {
+      const piler = c.nodes[c.nodes.length - 1].out, b = c.side ? null : next.get(piler);
+      if (!b || b === c || (c.item && b.item && c.item !== b.item)) break;
+      c.nodes.push(...b.nodes);
+      c.item ||= b.item;
+      c.side = b.side;
+      next.delete(piler);
+      gone.add(b);
+    }
+  }
+  chains.splice(0, chains.length, ...chains.filter((c) => !gone.has(c)));
 }
 
 /**
@@ -299,7 +325,7 @@ function floorRuns(m, fl) {
 }
 
 /** 分拣器：白天照线稿画（灰），夜里一根细线、转轴一个小圈、长的中间一个小箭头；落在带上的那头夜里是一颗星 */
-function sorterSvg(so) {
+export function sorterSvg(so) {
   const day = sorterShape(F3(so.fx), F3(so.fy), F3(so.ex), F3(so.ey), !so.into, 'var(--ink2)', so.vertical).replaceAll('#112f52', 'var(--paper)');
   const len = Math.hypot(so.ex - so.fx, so.ey - so.fy);
   let night = `<path class="sn" d="M${F3(so.fx)} ${F3(so.fy)}L${F3(so.ex)} ${F3(so.ey)}"/>`;
@@ -317,14 +343,17 @@ export function bulletSvg(m, e) {
   const n = m.items.indexOf(e.item) + 1;
   if (!n) return '';
   const [x, y] = e.cell;
-  return `<g class="bul" data-item="${e.item}" data-n="${n}" style="${badgeStyle(n)}"><circle class="bd" cx="${x}" cy="${y}" r="0.42"/><text class="bdt" x="${x}" y="${F3(y + 0.223)}">${n}</text>`
+  return `<g class="bul" data-item="${e.item}" data-n="${n}"${e.route == null ? '' : ` data-route="${e.route}"`} style="${badgeStyle(n)}"><circle class="bd" cx="${x}" cy="${y}" r="0.42"/><text class="bdt" x="${x}" y="${F3(y + 0.223)}">${n}</text>`
     + `<circle class="bn0" cx="${x}" cy="${y}" r="0.46"/><circle class="bn" cx="${x}" cy="${y}" r="0.35"/><text class="bnt" x="${x}" y="${F3(y + 0.19)}">${n}</text></g>`;
 }
+
+/** 一台工厂 */
+export const machineSvg = (mm) => `<g data-machine="${mm.index}">${recolor(factoryShape(mm.kind, F3(mm.cx), F3(mm.cy), F3(mm.w), F3(mm.h), { letter: mm.g.letter, num: mm.num, text, tag, hatch: 'nx-h', frame: true, levels: mm.levels, sub: mm.itemId === 2318 || mm.itemId === 2317 ? 'advanced' : undefined, round: mm.round }))}</g>`;
 
 /** 整张图（不带外面的 <svg>）：工厂、别的建筑、物流站，地面的带子，分拣器和喷涂机，高架的带子（虚线），供电，夜里的星，最上面线号和进出口的物品图标 */
 export function sheetSvg(m) {
   let s = '';
-  for (const mm of m.machines) s += `<g data-machine="${mm.index}">${recolor(factoryShape(mm.kind, F3(mm.cx), F3(mm.cy), F3(mm.w), F3(mm.h), { letter: mm.g.letter, num: mm.num, text, tag, hatch: 'nx-h', frame: true, levels: mm.levels, sub: mm.itemId === 2318 || mm.itemId === 2317 ? 'advanced' : undefined, round: mm.round }))}</g>`;
+  for (const mm of m.machines) s += machineSvg(mm);
   for (const o of m.others) {
     const { e } = o, mark = o.topped ? '' : e.mark;
     const shape = e.shape ? factoryShape(e.shape, F3(o.cx), F3(o.cy), F3(o.w), F3(o.h), { letter: mark, dist: o.topped, text, tag, hatch: 'nx-h', frame: true, sub: e.sub }) : plainBox(o.cx, o.cy, o.w, o.h, mark);

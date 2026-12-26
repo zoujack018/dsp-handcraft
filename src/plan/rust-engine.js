@@ -1,4 +1,4 @@
-// 搜索和后处理的 Rust 引擎（rust/crates/wasm 编的 wasm）在 JS 这边的桥：开关打开时，帮手线程的 search、cands、finish、reroute 活
+// 搜索和后处理的 Rust 引擎（rust/crates/wasm 编的 wasm）在 JS 这边的桥：开关打开时，帮手线程的 search、cands、neighbors、finish、reroute 活
 // （tasks.js 的 runTask）和就地执行的搜索、后处理（index.js 的 runRequest）交给 wasm 跑，结果解码成和 JS 的 searchRounds、evalCands、optimize
 // 一模一样的对象（Map、组对象的引用、-0 / NaN / Infinity、undefined、键的先后），后处理的同 finishOne、rerouteTail，只是布局里键的先后可能不同。
 // 驱动照旧是 JS、分不出是谁算的。
@@ -32,8 +32,14 @@ import { ENGINE_DEFAULT } from './engine.js';
  * 16：没加新的活和选项，后处理找路、试跑换了更快的算法：升一号，浏览器才不会接着用存着的旧 wasm
  * 18：也没加新的（17 是分支 climb-more 在用），放集装机时让开工厂、物流站和别的集装机（game-rules 第 98 条）：旧 wasm 出的图贴上会红
  * 20：多了叠带的小调用（dsp_fold_*，src/plan/fold/fast.js 直接叫）。19 是它没发过的上一版
+ * 21：叠带整件在 Rust 里做（dsp_fold_open、dsp_fold_next，src/plan/fold/whole.js），试跑换了更快的算法，
+ *   接站换先后的几遍能只做其中一遍（ctx.attachOnly），挑定以后的换先后、挪空列（neighbors），搜索结果能分开写（lazy，见 apart）
+ * 23：叠带的活多一个数（试不试换边），交回来的末尾多了换过边的段。22 是分支 ports-503 没发过的一版
+ * 27：routeOptions.portSides（进口都在右边、出口都在左边），要横着的图竖了加代价（aspectTarget），叠带的口多四个数（一边的几个一起搬，
+ *   src/plan/fold/parse.js 的 holdPorts）。24～26 是没发过的三版
+ * 28：叠带走线的认输规矩改了，只差几处的下一回接着走（dsp_fold_start 多一个数，多了 dsp_fold_almost）
  */
-const ABI = 20;
+const ABI = 28;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
@@ -68,6 +74,7 @@ const stats = {
   tasks: 0, // 在 Rust 里跑完的活
   search: 0,
   cands: 0,
+  neighbors: 0,
   optimize: 0,
   finish: 0,
   reroute: 0,
@@ -119,12 +126,14 @@ export function setEngine(m, src) {
 
 /**
  * 网页：取 wasm、编好（后台线程做一次，编好的模块交给帮手线程）。地址带接口号：文件名每版都一样，
- * 刚发版时浏览器还存着旧的（能用十分钟），新页面拿到旧 wasm 整页退回 JS
+ * 刚发版时浏览器还存着旧的（能用十分钟），新页面拿到旧 wasm 整页退回 JS。
+ * 边下边编的，浏览器会把跑热以后编得更快的那份存下来，下次打开网页直接用（头一张图快一成多）；服务器没写类型的编不了，照旧下完再编
  */
 export async function compileEngine(url) {
   const r = await fetch(`${url}?v=${ABI}`);
   if (!r.ok) throw new Error(`取不到 ${url}（HTTP ${r.status}）`);
-  return WebAssembly.compile(await r.arrayBuffer());
+  const streams = WebAssembly.compileStreaming && r.headers.get('content-type') === 'application/wasm';
+  return streams ? WebAssembly.compileStreaming(r) : WebAssembly.compile(await r.arrayBuffer());
 }
 
 /** Node：读 wasm 文件（DSP_ENGINE_WASM，默认 rust/pkg/dsp-engine.wasm）。网页里没有，返回 null */
@@ -274,8 +283,8 @@ function snapHook(graph, options) {
   };
 }
 
-/** 在 Rust 里跑一份活（kind 'search' | 'cands' | 'optimize'）。跑不了返回 undefined（已经记成退回） */
-function run(kind, graph, task) {
+/** 在 Rust 里跑一份活（kind 'search' | 'cands' | 'neighbors' | 'optimize'）。跑不了返回 undefined（已经记成退回） */
+function run(kind, graph, task, raw = false) {
   const I = instance();
   if (!I) return fallback('load', loadError?.message ?? '没有实例');
   let h;
@@ -288,14 +297,14 @@ function run(kind, graph, task) {
   const { onSnapshot, snapshotMs, ...options } = task.options ?? {};
   onSnap = snapHook(graph, task.options);
   try {
-    return call(I, kind, h, () => encode({ ...task, options: onSnap ? { ...options, snapshotMs } : options }, graph.groups), graphOn.groups);
+    return call(I, kind, h, () => encode({ ...task, options: onSnap ? { ...options, snapshotMs } : options }, graph.groups), graphOn.groups, raw);
   } finally {
     onSnap = null;
   }
 }
 
-/** 编码、调 dsp_run、解码。h：图的句柄（后处理的活不用，给 0）；groups：组号 → 结果里要换成的组对象 */
-function call(I, kind, h, write, groups) {
+/** 编码、调 dsp_run、解码。h：图的句柄（后处理的活不用，给 0）；groups：组号 → 结果里要换成的组对象；raw 不解码，交回原样的字 */
+function call(I, kind, h, write, groups, raw = false) {
   let text;
   const t0 = performance.now();
   try {
@@ -329,7 +338,7 @@ function call(I, kind, h, write, groups) {
   }
   let value;
   try {
-    value = decode(out, groups);
+    value = raw ? out : decode(out, groups);
   } catch (e) {
     return fallback('decode', e.message);
   }
@@ -375,7 +384,9 @@ function finishText(kind, layout, ctx, other, groups) {
 
 /**
  * 一份后处理的活（tasks.js 的 runTask、index.js 的 runRequest）：{ kind: 'finish', cand, ctx } → 同 finishOne，{ kind: 'reroute', layout, ctx, other } → 同 rerouteTail。
- * 交来的布局不改。开关关着、跑不了时返回 undefined，调用方照 JS 跑
+ * 交来的布局不改。开关关着、跑不了时返回 undefined，调用方照 JS 跑。
+ * 只做换先后的其中一遍时（ctx.attachOnly，index.js 的 finishOn）返回 { class, cost, area, retry, text }：结果还是字，挑中的那遍才解开（openFinish）。
+ * 别的带 lazy 时也交回字（{ text }），过了线程再由主线程解开（openFinish、openLayout）
  */
 export function rustFinish(task) {
   if (mode !== 'rust') return undefined;
@@ -383,9 +394,31 @@ export function rustFinish(task) {
   if (!I) return fallback('load', loadError?.message ?? '没有实例');
   const groups = new Map();
   const layout = task.kind === 'finish' ? task.cand.layout : task.layout;
-  const r = call(I, task.kind, 0, () => finishText(task.kind, layout, task.ctx, task.other, groups), groups);
+  const one = task.kind === 'finish' && task.ctx.attachOnly != null;
+  const r = call(I, task.kind, 0, () => finishText(task.kind, layout, task.ctx, task.other, groups), groups, one || task.lazy === true);
+  if (one && r !== undefined) {
+    const cut = r.indexOf('\n');
+    return { ...decode(r.slice(0, cut)), text: r.slice(cut + 1) };
+  }
+  if (task.lazy && r !== undefined) return r === 'null' || r.startsWith('{"attachRetry"') ? decode(r) : { text: r };
   if (task.kind !== 'finish' || !r || r.attachRetry) return r;
   return { ...task.cand, ...r };
+}
+/** 挑中的那一遍（rustFinish 的 text）解成结果。cand 是当初交出去的候选 */
+export function openFinish(text, cand) {
+  const r = openLayout(text, cand.layout);
+  return r && { ...cand, ...r };
+}
+/** 后处理交回来的字解开。from 是当初交出去的布局：组照它里面头一次碰到的先后编号，同 finishText */
+export function openLayout(text, from) {
+  const groups = new Map();
+  const seen = new Set();
+  for (const p of from.pos.values()) {
+    if (seen.has(p.g)) continue;
+    groups.set(`#${seen.size}`, p.g);
+    seen.add(p.g);
+  }
+  return decode(text, groups);
 }
 
 /** wasm 里出了事（trap、送图失败）：扔掉实例（下次重建），记成退回 */
@@ -412,16 +445,45 @@ export function rustFlow(task) {
 }
 
 /**
- * 帮手线程的一份活（tasks.js 的 runTask，kind 'search' | 'cands'）。开关关着、或者这份活 Rust 跑不了（出错）时
+ * 帮手线程的一份活（tasks.js 的 runTask，kind 'search' | 'cands' | 'neighbors'）。开关关着、或者这份活 Rust 跑不了（出错）时
  * 返回 undefined，调用方照 JS 跑。graph 是这个线程里这份活的图（tasks.js 的 graphOf）
  */
 export function rustTask(task, graph) {
   if (mode !== 'rust') return undefined;
   if (task.kind === 'search') {
-    return run('search', graph, { kind: 'search', options: task.options, rounds: task.rounds });
+    const { options, rounds, lazy } = task;
+    if (!lazy) return run('search', graph, { kind: 'search', options, rounds });
+    const out = run('search', graph, { kind: 'search', options, rounds, lazy }, true);
+    return out === undefined ? undefined : apart(out);
   }
   if (task.kind === 'cands') return run('cands', graph, { kind: 'cands', options: task.options, part: task.part, parts: task.parts });
+  if (task.kind === 'neighbors') {
+    const { kind, source, ro, swaps, slide, station } = task;
+    return run(kind, graph, { kind, source, ro, swaps, slide, station });
+  }
   return undefined;
+}
+
+/**
+ * 搜索结果分开写的那种（rust/crates/plan/src/place/io.rs 的 rounds_apart）：各轮只解开合并要看的几样，整张的原样带着字（text）过线程，
+ * 主线程用得上的才解开（place.js 的 openKept）
+ */
+function apart(out) {
+  const lines = out.split('\n');
+  let k = 0;
+  return decode(lines[0]).map(({ at, best, archive, ...round }) => {
+    for (const e of archive) e.text = lines[++k];
+    if (at === null) best.text = lines[++k];
+    else best.same = archive[at];
+    return { ...round, best, archive };
+  });
+}
+const groupsOf = new WeakMap();
+/** 一张的字 → 排法和布局，组换成这张图里的 */
+export function openText(text, graph) {
+  let groups = groupsOf.get(graph);
+  if (!groups) groupsOf.set(graph, (groups = new Map(graph.groups.map((g) => [g.id, g]))));
+  return decode(text, groups);
 }
 
 /** 单线程驱动的搜索（index.js 的 runRequest，place.js 的 optimize）；同 rustTask，跑不了返回 undefined */

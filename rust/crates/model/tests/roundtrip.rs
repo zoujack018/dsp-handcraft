@@ -13,7 +13,11 @@ fn roundtrip<T: FromV + ToV>(v: &Value, cx: &Cx, what: &str) -> bool {
     let m = T::from_v(v, cx).unwrap_or_else(|e| panic!("{what} 读不成 model：{e}"));
     let back = m.to_v(cx);
     golden::assert_same(v, &back, &Opts::default(), what);
-    golden::to_text(v) == golden::to_text(&back)
+    let text = golden::to_text(&back);
+    let mut direct = String::new();
+    m.push_text(cx, &mut direct);
+    assert!(direct == text, "{what}：直接写成的字和先拼 Value 再写的不一样");
+    golden::to_text(v) == text
 }
 
 /// 记录改成普通对象（严格比键的先后时用）

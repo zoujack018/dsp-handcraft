@@ -423,7 +423,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         if (y < mny) mny = y;
       }
     }
-    // 不接站时原料入口的喷涂机骑在入口往外接出的两三节上（layout/belts.js 的 edgeIn；入口原地升起时要三节），左右各留三格
+    // 不接站时原料入口的喷涂机骑在入口往外接出的两三节上（layout/belts.js 的 edgeIn；入口原地升起时要三节），左右各留三格；口不在最外一列的可以接得更长
     const mx = inside ? 0 : L.stations?.length ? 2 : 3;
     const my = inside ? 0 : 2;
     translateLayout(L, mx - mnx, my - mny);
@@ -618,7 +618,8 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         missed.push(name(L.chains[ci].itemId));
         return;
       }
-      const openStart = !t.inStation;
+      // 入口那条带一进来就竖着走的：口往外接的那格是横着的（index.js 的 extendPorts），带头那格其实是个弯，当有来路算
+      const openStart = !t.inStation && !(t.inPort && m[1] && m[1][1] !== m[0][1]);
       const options = [];
       if (firstIn < Infinity) for (let k = Math.max(1, lastOut + 2); k < firstIn - 1 && options.length < optionCap; k++) {
         if (!coaterFits(m, k, openStart)) continue;
@@ -643,10 +644,14 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         if (leg && port && !leg.pre) {
           const [x0, y0] = m[0];
           const dx = x0 < W / 2 ? -1 : 1; // 往外
-          for (const n of [2, 3]) {
+          // 口收在一处时它外面可能还有别的带子从头顶过：再往外接，从底下穿出去，喷涂机骑在露天的地方
+          for (const n of [2, 3, 4, 5, 6, 7]) {
             const pre = Array.from({ length: n }, (_, i) => [x0 + (n - i) * dx, y0, 0]);
             // 往外接的 n 节 + 原来的头两格：喷涂机骑在 pre[1]，压着的 3 格到带头，再往里一格也得顺着同一方向、在地面
-            const clear = pre.every(([x, y]) => inside(x, y) && !O0.belts.has(cell(x, y, 0)) && !O0.solid.has(key(x, y)) && !O0.ground.has(key(x, y)) && air(x, y)) && coaterFits([...pre, ...m.slice(0, 2)], 1, true);
+            const ground = pre.every(([x, y]) => inside(x, y) && !O0.belts.has(cell(x, y, 0)) && !O0.solid.has(key(x, y)) && !O0.ground.has(key(x, y)));
+            // 压着的 3 格头顶两层要空；里面那几节只要头顶的带子不低于一层
+            const open = [...pre, m[0]].every(([x, y], i) => (i < 3 ? (i === n || air(x, y)) && !headBlocked(x, y, 0) : i === n || !(levelsAt.get(key(x, y)) ?? []).some((v) => v < 1)));
+            const clear = ground && open && coaterFits([...pre, ...m.slice(0, 2)], 1, true);
             if (!clear || coaterHits(pre[1], pre[0])) continue;
             const perps = perpsOf(pre[0][0], y0, -dx, 0);
             const halfPerps = [[0, -dx], [0, dx]].filter(([px, py]) => air(pre[0][0] - px, y0 - py));
@@ -980,6 +985,8 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             reserved.delete(cell(...c));
             tput(c);
           };
+          // 增产剂带自己已经从这个位置头顶过了（占着没铺带的取料格不算）：不能再骑
+          const covered = (o) => [o.z + 1, o.z + 2].some((z) => hasB(o.x, o.y, z) && !reserved.has(cell(o.x, o.y, z)));
           let cur = src.start;
           let dir = src.dir;
           const todo = todoAll.slice();
@@ -997,7 +1004,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             let got = null;
             for (const o of w.options) {
               // 取料格一直当障碍（找的是到它前面那格 a 的路）：不然路会先穿过取料格走到 a、再掉头横穿回来，增产剂带压回自己
-              if (!reserved.has(cell(o.ix, o.iy, o.z + 1))) continue;
+              if (!reserved.has(cell(o.ix, o.iy, o.z + 1)) || covered(o)) continue;
               const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
               for (const c of head) tput(c);
               for (const [px, py] of o.perps) {
@@ -1022,7 +1029,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             // 退路：横穿不过去（比如另一侧贴着工厂）时，带子从空的那一侧进来、在取料格上终止。
             // 死胡同终点落在取料格上，这条增产剂带到此为止，剩下的喷涂机让下一条线管
             if (!got) for (const o of w.options) {
-              if (!reserved.has(cell(o.ix, o.iy, o.z + 1))) continue;
+              if (!reserved.has(cell(o.ix, o.iy, o.z + 1)) || covered(o)) continue;
               const head = [o.z + 1, o.z + 2].filter((z) => !hasB(o.x, o.y, z)).map((z) => [o.x, o.y, z]);
               for (const c of head) tput(c);
               for (const [px, py] of o.halfPerps) {
@@ -1046,11 +1053,11 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
             // 顺路：现在停在别的要喷的带的取料格上（方向横穿），再往前走一格就把那台也喂上
             for (;;) {
               const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][dir];
-              const hit = todo.findIndex((w2) => w2.options.some((o2) => o2.ix === cur[0] && o2.iy === cur[1] && o2.z + 1 === cur[2] && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy))));
+              const hit = todo.findIndex((w2) => w2.options.some((o2) => o2.ix === cur[0] && o2.iy === cur[1] && o2.z + 1 === cur[2] && !covered(o2) && o2.perps.some(([qx, qy]) => Math.abs(qx) === Math.abs(dx) && Math.abs(qy) === Math.abs(dy))));
               const nxt = [cur[0] + dx, cur[1] + dy, cur[2]];
               if (hit < 0) break;
               const w2 = todo.splice(hit, 1)[0];
-              const o2 = w2.options.find((q) => q.ix === cur[0] && q.iy === cur[1] && q.z + 1 === cur[2]);
+              const o2 = w2.options.find((q) => q.ix === cur[0] && q.iy === cur[1] && q.z + 1 === cur[2] && !covered(q));
               for (const z of [o2.z + 1, o2.z + 2]) occupy([o2.x, o2.y, z]);
               done.push({ w: w2, o: o2 });
               if (!inside(nxt[0], nxt[1]) || hasB(...nxt) || O.solid.has(key(nxt[0], nxt[1])) || solidAt(nxt)) {

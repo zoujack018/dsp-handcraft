@@ -7,6 +7,7 @@ export const SUBSTATION = 2212;
 export const COATER = 2313;
 export const SPLITTER = 2020; // 四向分流器
 export const PILER = 2040;
+export const NEARLY = 8; // 没走通时只剩这么几处撞着，没撞的线下一回照着走，不从头来
 const EQUATOR_EW = latZone('equator').ew;
 
 /**

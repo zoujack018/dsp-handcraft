@@ -245,6 +245,7 @@ fn route_items_shared_scratch_same_as_js() {
             let mut give = |c: &mut RouteCtx| {
                 sc.borrow_mut().give_back(
                     std::mem::take(&mut c.segments),
+                    std::mem::take(&mut c.taps),
                     std::mem::take(&mut c.chains),
                     std::mem::take(&mut c.sides),
                 )

@@ -12,7 +12,7 @@ import { toolHref } from '../../lib/links.js';
 import { pileOf, pileNow } from '../../lib/pile.js';
 import { genTech } from '../../lib/gen-tech.js';
 import { encodeShare, decodeShare } from '../../../src/share-code.js';
-import { tracker, catchErrors } from '../../../src/telemetry.js';
+import { tracker, catchErrors, trackOpen, SESSION } from '../../../src/telemetry.js';
 import { version } from '../../../../package.json';
 import { createCalc } from './engine.js';
 import { parts, bigFont, TABS } from './parts.js';
@@ -21,6 +21,7 @@ import { restore, save, readTech, writeTech, watch } from './store.js';
 
 catchErrors('calc', version); // 页面脚本出错也报（jserror，同旧版）
 const events = tracker('calc', version);
+trackOpen('calc', version); // 打开了记一条：要在下面存设置、拿掉地址里的方案之前
 const c = createCalc({ data: DATA, gameIds: GAME_IDS, icons: ICONS });
 const P = parts(c);
 const $ = (s) => document.querySelector(s);
@@ -436,6 +437,7 @@ function openBlueprint({ tower = false } = {}) {
     for (const t of plan.targets) t.rate = Number((Math.ceil(t.rate / perBelt * 100 - 1e-9) / 100 * perBelt).toFixed(3));
   }
   events.send('calc', { detail: plan.tower ? 'tower' : plan.beltless ? 'beltless' : 'belt', targets: plan.targets.map((t) => ({ target: t.id ?? t.target, rate: t.rate })) }); // 同旧版 track('calc')
+  if (SESSION) plan.via = SESSION; // 那边的 open 带上它，两页接成一趟（新标签页读不到这边的 sessionStorage）
   window.open(`${toolHref('gen', LANG_DIR)}#plan=${encodeURIComponent(JSON.stringify(plan))}`, '_blank', 'noopener');
 }
 

@@ -396,10 +396,9 @@ impl FromV for Leg {
     }
 }
 
-impl ToV for Leg {
-    fn to_v(&self, cx: &Cx) -> Value {
+impl Leg {
+    fn put(&self, w: &mut Wr) {
         // 照 JS 最常见的先后：belts.js 建的字面量，再接 R4、R5 加的
-        let mut w = Wr::new(cx);
         w.req("itemId", &self.item_id);
         match &self.kind {
             LegKind::In(l) => {
@@ -462,9 +461,9 @@ impl ToV for Leg {
         w.opt("broken", &self.broken);
         w.req("level", &self.level);
         w.opt("road", &self.road);
-        w.done()
     }
 }
+crate::to_v_by_put!(Leg);
 
 record! {
     /// 出入口（R4）
@@ -512,17 +511,16 @@ impl FromV for Part {
         Ok(p)
     }
 }
-impl ToV for Part {
-    fn to_v(&self, cx: &Cx) -> Value {
-        let mut w = Wr::new(cx);
+impl Part {
+    fn put(&self, w: &mut Wr) {
         match self {
             Part::Seg(i) => w.req("seg", i),
             Part::Leg(i) => w.req("leg", i),
             Part::Gap(i) => w.req("gap", i),
         }
-        w.done()
     }
 }
+crate::to_v_by_put!(Part);
 
 record! {
     /// 一种物品的一条带（R2）：按流向排的各部分
@@ -617,9 +615,8 @@ impl FromV for Penalty {
     }
 }
 
-impl ToV for Penalty {
-    fn to_v(&self, cx: &Cx) -> Value {
-        let mut w = Wr::new(cx);
+impl Penalty {
+    fn put(&self, w: &mut Wr) {
         w.req("kind", &self.kind);
         w.req("amount", &self.amount);
         w.req("msg", &self.msg);
@@ -629,9 +626,9 @@ impl ToV for Penalty {
             w.nul("leg", &self.leg);
             w.nul("ch", &self.ch);
         }
-        w.done()
     }
 }
+crate::to_v_by_put!(Penalty);
 
 record! {
     /// 四个方向外沿加的地

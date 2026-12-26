@@ -159,47 +159,78 @@ export function beltsNear(B, belts) {
  * 带子接着的建筑往前往后 3 节以内的带子不和它查（游戏代码，game-rules 第 42 条）；喷涂机骑在带子上，不和带子查（推断：游戏里能用）
  */
 export function latitudeClashes(B, ew) {
+  const out = [];
+  const what = (a, b) => [latName(a.itemId), latName(b.itemId)].sort().join('|');
+  eachNear(B, ew, (s, t, hit) => {
+    const b = t.b ?? t;
+    if (hit(s, t, ew) && !hit(s, t, 1)) out.push({ a: s.b, b, what: what(s.b, b) });
+  });
+  return out;
+}
+/** list（从小到大）里头一个压到那么窄也不撞的（latitudeClashes 一对都没有），都撞是 undefined。整张图只走一遍，不用每档从头查 */
+export function firstClear(B, list) {
+  const left = [...list]; // 到现在还没撞过的几档
+  eachNear(B, list[0], (s, t, hit) => {
+    for (let k = left.length; k--; ) if (hit(s, t, left[k]) && !hit(s, t, 1)) left.splice(k, 1);
+    return left.length > 0;
+  });
+  return left[0];
+}
+
+const ballHit = (s, t, e) => {
+  const p = t.localOffset[0];
+  const r = BELT_BALL.r;
+  const bz = p.z * LEVEL_M + BELT_BALL.lift;
+  for (const a of s.boxes) {
+    // 球心到框的最近距离（米）：东西向压窄后的格数、南北格数都乘赤道一格的米数
+    const dx = Math.max(s.x * e + a.x0 - p.x * e, 0, p.x * e - (s.x * e + a.x1)) * CELL_M;
+    const dy = Math.max(s.y + a.y0 - p.y, 0, p.y - (s.y + a.y1)) * CELL_M;
+    const dz = Math.max(s.z + a.z0 - bz, 0, bz - (s.z + a.z1));
+    if (dx * dx + dy * dy + dz * dz < (r - 0.01) ** 2) return true;
+  }
+  return false;
+};
+/**
+ * 东西向压到 ew 倍、或者没压那么窄时可能撞的每一对都叫一次 see(s, t, hit)：s 是建筑（solidsOf 给的），t 是另一座建筑或者一节带子（建筑记录），hit(s, t, e) 压到 e 倍撞不撞。
+ * see 返回 false 就停
+ */
+function eachNear(B, ew, see) {
   const solids = solidsOf(B);
   const belts = [];
   for (const b of B) if (isBelt(b.itemId)) belts.push(b);
   const near = beltsNear(B, belts);
   // 按 12 格分桶，只比相邻的桶（两个建造盒的半宽加起来不到 8 格，东西向压窄到 0.829 也在 10 格以内）
   const S = 12;
-  const bucket = (x, y) => `${Math.floor(x / S)},${Math.floor(y / S)}`;
   const grid = new Map();
-  const put = (k, v) => (grid.get(k) ?? grid.set(k, []).get(k)).push(v);
-  for (const s of solids) put(bucket(s.x, s.y), s);
-  for (const b of belts) put(bucket(b.localOffset[0].x, b.localOffset[0].y), b);
-  const around = function* (x, y) {
-    const [i, j] = [Math.floor(x / S), Math.floor(y / S)];
-    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) yield* grid.get(`${i + di},${j + dj}`) ?? [];
+  const put = (x, y, v) => {
+    const k = Math.floor(x / S) * 65536 + Math.floor(y / S);
+    const l = grid.get(k);
+    if (l) l.push(v);
+    else grid.set(k, [v]);
   };
-  const ballHit = (s, p, e) => {
-    const r = BELT_BALL.r;
-    const bz = p.z * LEVEL_M + BELT_BALL.lift;
-    for (const a of s.boxes) {
-      // 球心到框的最近距离（米）：东西向压窄后的格数、南北格数都乘赤道一格的米数
-      const dx = Math.max(s.x * e + a.x0 - p.x * e, 0, p.x * e - (s.x * e + a.x1)) * CELL_M;
-      const dy = Math.max(s.y + a.y0 - p.y, 0, p.y - (s.y + a.y1)) * CELL_M;
-      const dz = Math.max(s.z + a.z0 - bz, 0, bz - (s.z + a.z1));
-      if (dx * dx + dy * dy + dz * dz < (r - 0.01) ** 2) return true;
-    }
-    return false;
-  };
-  const out = [];
-  const what = (a, b) => [latName(a.itemId), latName(b.itemId)].sort().join('|');
-  for (const s of solids)
-    for (const t of around(s.x, s.y)) {
-      if (t.b) {
-        if (t.b.index <= s.b.index) continue;
-        if (boxHit(s, t, ew) && !boxHit(s, t, 1)) out.push({ a: s.b, b: t.b, what: what(s.b, t.b) });
-      } else {
-        if (s.b.itemId === COATER || near.get(s.b.index)?.has(t.index)) continue;
-        const p = t.localOffset[0];
-        if (ballHit(s, p, ew) && !ballHit(s, p, 1)) out.push({ a: s.b, b: t, what: what(s.b, t) });
-      }
-    }
-  return out;
+  for (const s of solids) put(s.x, s.y, s);
+  for (const b of belts) put(b.localOffset[0].x, b.localOffset[0].y, b);
+  const R = BELT_BALL.r / CELL_M;
+  for (const s of solids) {
+    const own = near.get(s.b.index);
+    // 带子的球离它这么远以外一定碰不着，先拿这个挡掉
+    const x0 = Math.min(...s.boxes.map((a) => a.x0)) - R, x1 = Math.max(...s.boxes.map((a) => a.x1)) + R;
+    const y0 = s.y + Math.min(...s.boxes.map((a) => a.y0)) - R, y1 = s.y + Math.max(...s.boxes.map((a) => a.y1)) + R;
+    const [i, j] = [Math.floor(s.x / S), Math.floor(s.y / S)];
+    for (let di = -1; di <= 1; di++)
+      for (let dj = -1; dj <= 1; dj++)
+        for (const t of grid.get((i + di) * 65536 + j + dj) ?? []) {
+          if (t.b) {
+            if (t.b.index > s.b.index && see(s, t, boxHit) === false) return;
+            continue;
+          }
+          const p = t.localOffset[0];
+          if (s.b.itemId === COATER || p.y < y0 || p.y > y1) continue;
+          const dx = p.x - s.x;
+          if (Math.min(dx, dx * ew) > x1 || Math.max(dx, dx * ew) < x0 || own?.has(t.index)) continue;
+          if (see(s, t, ballHit) === false) return;
+        }
+  }
 }
 
 // ---------- 知道每一行在哪个纬度时（跨线图贴下去吸在分割线上）：按球面上的真实位置查 ----------

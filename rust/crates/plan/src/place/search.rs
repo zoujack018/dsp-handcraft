@@ -34,7 +34,7 @@ use super::io::{
     truthy, CandsOut, Concluded, Kept, Rank, RoundOut, SearchOptions, Skeleton, SPRAY_RELAY,
 };
 use super::memo::{canon_of, exact_state_key, MemoEntry, StateMemo};
-use super::moves::{move_mix, neighbor, num_order, truthy as num_truthy};
+use super::moves::{move_mix, neighbor, num_order, truthy as num_truthy, Spot};
 use super::stats::{hard_sum, top_hard_kind, InitWork, MoveStats, RoundWork, SearchWork};
 use super::ts::{self, Live, TsSetup};
 use super::{Ctl, SearchError, Trace};
@@ -145,7 +145,7 @@ fn better(a: (bool, f64), b: (bool, f64)) -> bool {
 }
 
 /// 搜索交来的排法要合规（JS 碰到不合规的在 route() 或邻域里抛 TypeError）：blocks 不是 null、行里的块都在 blocks 里、
-/// 块的组都在图里、至少有一块
+/// 块的组都在图里、至少有一块。有空行的也退回 JS：JS 每走一步都去掉空行，这里只在会空出一行的那几种动作里去（moves.rs）
 fn check_state(graph: &Graph, st: &SearchState, what: &str) -> Result<(), SearchError> {
     let bad = |m: String| Err(SearchError::BadInput(format!("{what}：{m}")));
     let Some(blocks) = st.blocks.as_ref() else {
@@ -153,6 +153,9 @@ fn check_state(graph: &Graph, st: &SearchState, what: &str) -> Result<(), Search
     };
     if st.rows.iter().all(|r| r.is_empty()) {
         return bad("一块也没有".into());
+    }
+    if st.rows.iter().any(|r| r.is_empty()) {
+        return bad("有空行".into());
     }
     for bid in st.rows.iter().flatten() {
         let Some(b) = blocks.get(bid) else {
@@ -627,17 +630,20 @@ impl Prepared<'_> {
     fn eval(&self, sc: &mut RouteScratch, st: &SearchState) -> Result<Arc<Scored>, SearchError> {
         eval_state(self.graph, self.ro(), &self.opt, sc, st)
     }
-    /// 一步邻域（JS 的 P.step）：交回新的排法和动作的名字（动作的账用）。live 是 st 在排版内核里的样子（主干内核没有）
+    /// 一步邻域（JS 的 P.step）：交回新的排法和动作的名字（动作的账用）。live 是 st 在排版内核里的样子（主干内核没有），
+    /// spare 是用不着了的排法，拿来装新的
     fn step(
         &self,
         st: &SearchState,
         live: Option<&Live>,
+        spot: &Spot,
+        spare: Option<SearchState>,
         draw: &mut Draw,
-        hot: Option<&[String]>,
         progress: Option<f64>,
     ) -> Result<(Next, &'static str), SearchError> {
         if let Some(t) = &self.setup.ts {
             let mut rand = || draw.next();
+            let hot = &spot.hot;
             let draft = match live {
                 Some(l) => ts::neighbor(t, st, l, &mut rand, hot, progress),
                 None => ts::neighbor(t, st, &Live::read(t, st)?, &mut rand, hot, progress),
@@ -651,10 +657,11 @@ impl Prepared<'_> {
         let (n, mv) = neighbor(
             self.graph,
             st,
+            spot,
+            spare.unwrap_or_default(),
             &mut || draw.next(),
             self.setup.usable,
             self.use_streets,
-            hot,
             self.setup.master_caps.as_ref(),
             self.cap_moves,
             self.mix.as_ref(),
@@ -666,19 +673,26 @@ impl Prepared<'_> {
         Ok((next, mv.as_str()))
     }
 
-    /// 走到新的排法：换掉 st、live。same：和 st 一模一样（rows、blocks、pads 不用再拼，排版内核的 seq 这些可能不一样）
-    fn take(&self, next: Next, same: bool, st: &mut SearchState, live: &mut Option<Live>) {
+    /// 走到新的排法：换掉 st、live，交回换下来的 st。same：和 st 一模一样（rows、blocks、pads 不用再拼，排版内核的 seq 这些可能不一样）
+    fn take(
+        &self,
+        next: Next,
+        same: bool,
+        st: &mut SearchState,
+        live: &mut Option<Live>,
+    ) -> Option<SearchState> {
         let Next { st: built, draft } = next;
-        match (built, &draft, &self.setup.ts) {
-            (Some(n), ..) => *st = n,
-            (None, Some(d), Some(t)) if !same => *st = ts::plan_of(t, d),
-            _ => {}
-        }
+        let built = match (built, &draft, &self.setup.ts) {
+            (None, Some(d), Some(t)) if !same => Some(ts::plan_of(t, d)),
+            (built, ..) => built,
+        };
+        let old = built.map(|n| std::mem::replace(st, n));
         if let (Some(d), Some(t)) = (draft, &self.setup.ts) {
             let l = Live::from(d);
             st.extra = l.extra(t);
             *live = Some(l);
         }
+        old
     }
 
     /// 起点的键（以后每一步的键 [`Next::key`] 交回来）
@@ -715,11 +729,16 @@ impl Next {
     }
 
     /// 查备忘、存备忘用的键，不带块号：键一样 ⇒ route() 问的下限和代价一样（布局里的块号可能不一样）
-    fn shape(&self, p: &Prepared, memo: &mut StateMemo) -> Option<Rc<[u16]>> {
-        match (&self.draft, &p.setup.ts, &self.st) {
-            (Some(d), Some(t), _) => t.ctx.shape_key(&d.grid),
-            (None, _, Some(st)) => memo.shape(st),
-            _ => None,
+    /// key 是带块号的那把（[`Next::key`]）
+    fn shape(
+        &self,
+        p: &Prepared,
+        memo: &mut StateMemo,
+        key: &Option<Rc<[u16]>>,
+    ) -> Option<Rc<[u16]>> {
+        match (&self.draft, &p.setup.ts) {
+            (Some(d), Some(t)) => t.ctx.shape_key(&d.grid),
+            _ => key.as_deref().map(|k| memo.shape(k)),
         }
     }
 
@@ -1071,7 +1090,7 @@ fn eval_search(
     let known = if by_name {
         key.clone()
     } else {
-        x.shape(p, memo)
+        x.shape(p, memo, key)
     };
     if let Some(k) = &known {
         if let Some(seen) = memo.get(k) {
@@ -1163,7 +1182,8 @@ fn run_round(
     let mut live: Option<Live> = None;
     if !relay && s as usize >= cands.len() {
         for _ in 0..10 {
-            let (n, _) = p.step(&st, live.as_ref(), &mut draw, None, None)?;
+            let spot = Spot::new(Vec::new());
+            let (n, _) = p.step(&st, live.as_ref(), &spot, None, &mut draw, None)?;
             p.take(n, false, &mut st, &mut live);
         }
     }
@@ -1201,9 +1221,12 @@ fn run_round(
     let mut memo = StateMemo::new(MEMO_LIMIT);
     // 账里要记头一回见的排法在哪儿收场，得真排一遍
     let by_name = ctl.by_name || stats.is_some() || work.is_some();
+    sc.tally = work.is_some();
     let mut st_key = p.start_key(&mut memo, &st, &mut live);
     let mut recent = VecDeque::from([(st_key.clone(), cur.clone())]);
-    let mut hot = hot_of(&cur);
+    let mut spot = Spot::new(hot_of(&cur));
+    // 上一步没收下的排法：下一步拿它的内存装新的
+    let mut spare = None;
     let mut seen_keys: HashSet<Rc<[u16]>> = HashSet::default();
     // 实时预览的快照：借每 32 步那次时间检查，到点把这一轮目前最好那张交出去（只读，不影响结果）
     let every = p.o.snapshot_ms;
@@ -1249,8 +1272,9 @@ fn run_round(
         let (mut cand, mv) = p.step(
             &st,
             live.as_ref(),
+            &spot,
+            spare.take(),
             &mut draw,
-            Some(&hot),
             Some(i as f64 / iterations),
         )?;
         // 动作的账：这一步记在哪一格（动作名、当时最要紧的硬罚种类）
@@ -1326,6 +1350,7 @@ fn run_round(
                         routes: sc.calls - route0,
                     });
                 }
+                spare = cand.st;
                 i += 1;
                 continue;
             }
@@ -1368,12 +1393,12 @@ fn run_round(
                     }
                 }
             }
-            p.take(cand, same, &mut st, &mut live);
+            spare = p.take(cand, same, &mut st, &mut live);
             st_key = key;
             let old = std::mem::replace(&mut cur, l);
             recycle(sc, old);
             if changed {
-                hot = hot_of(&cur);
+                spot = Spot::new(hot_of(&cur));
             }
             archive.remember(sc, &st, &cur);
             if better((cur.feasible, cur.cost), best.lay.rank()) {
@@ -1412,6 +1437,7 @@ fn run_round(
                 });
             }
             recycle(sc, l);
+            spare = cand.st;
         }
         i += 1;
     }

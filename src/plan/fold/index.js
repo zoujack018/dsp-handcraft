@@ -7,7 +7,8 @@
 // 走通一份就拿它当新的上限，后面估得不够小的跳过。每份成品都过独立检查和 sameLine。
 import { checkBlueprint } from '../../emit/check.js';
 import { freeZone } from '../../gamedata.js';
-import { fromStr } from '../../vendor/codec/parser.js';
+import { fromStr, openBlueprint } from '../../vendor/codec/parser.js';
+import { gatherFolded } from '../gather.js';
 import { Meter, WORK_UNIT, random } from './common.js';
 import { endFold, startFold, wasmTrapped } from './fast.js';
 import { foldFaults, sameLine, untriedMachines } from './guard.js';
@@ -16,12 +17,14 @@ import { bare, openHoles } from './power.js';
 import { align, shifted } from './rows.js';
 import { SLIM, Trial, aside, leastHeight, unstick, widthOf } from './search.js';
 import { floatRange, floaters } from './vertical.js';
+import { foldWhole } from './whole.js';
 import { write } from './write.js';
 
 export { foldFaults, overArm, sameLine, untriedMachines, UNTRIED } from './guard.js';
 
 const REFUSALS = 4; // 调用方的关（试跑）一共退了这么多张就算了：多半怎么叠都一样，试跑又费时
 const GATHER_TIME = 0.4; // 有时间上限时，做底子最多用几成
+const GATHER_LEAST = 250; // 快到点、过了点才派的（大图能拖到 last，见 many.js）：当还有这么多毫秒来分，不然底子只剩原来那一份，多半白叠
 const AFTER = 0.03; // 走通一张以后，再花这么多成的活还没有更小的，就算了
 const SMALL = 6000; // 不到这么多格的，走线的上限放宽
 /** 下多大功夫。walk 走线最多用几成活；near 底子至少的面积不到手上的这么多成才值得走；tries 大图走几回按这个打底（Trial.times）；afresh 收窄走不通再从头走一回 */
@@ -32,13 +35,14 @@ const SPARE = [0, 1, 2, -1]; // 原来的配电站不动时，行最多往右多
 const HOLE_SPARE = [0, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 26, 32, 38, 44, 50, 56, 62]; // 重新开洞时往右多伸几格
 
 /**
- * str 一块的蓝图（没叠过的）。work 是走线用的活的上限（1 够大多数块用；做底子另算），seed 换一套随机。同样的输入，什么时候叠、在哪叠，结果都一样。
- * zone 按哪一档纬度排的；band：只贴在这一条带里（gamedata.js 的 crossBands）。maxAspect：长边最多是短边的几倍；until：到这时（performance.now）就停，交手上最好的；cap：面积比这小才要；check：独立检查另加的选项。
+ * str 一块的蓝图（没叠过的；蓝图码，或者 parser.js 的 pack 给的）。work 是走线用的活的上限（1 够大多数块用；做底子另算），seed 换一套随机。同样的输入，什么时候叠、在哪叠，结果都一样。
+ * zone 按哪一档纬度排的；band：只贴在这一条带里（gamedata.js 的 crossBands）。maxAspect：长边最多是短边的几倍；until：到这时（performance.now）就停，交手上最好的；last：一张都没走通的拖到这时才停（大图走得慢，多等一会儿多半就通了），不给就是 until；cap：面积比这小才要；check：独立检查另加的选项。
  * quick：几张备选一起叠时用，一张上少下点功夫（QUICK）。
+ * turns：再试试把带子段换到工厂的另一侧（只有 Rust 有，rust/crates/fold/src/flip.rs）：图能更小一点，多花三四成时间。
  * accept(蓝图串, 宽, 高, 解开的蓝图) 是调用方自己的关（试跑……）：不行就回一句原因，那张不要，接着走别的底子。
  * 回 { ok: true, str, w, h, work 用了几份活, all 一路走通的几张（越来越小，最后一张就是 str；bp 是解开的蓝图） } 或 { ok: false, why, work }
  */
-export function fold(str, { work = 1, seed = 1, zone = 'equator', band = undefined, rounds = 1, maxAspect = null, accept = null, until = Infinity, cap = Infinity, check = null, watch = null, quick = false } = {}) {
+export function fold(str, { work = 1, seed = 1, zone = 'equator', band = undefined, rounds = 1, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false } = {}) {
   const meter = new Meter();
   startFold(meter);
   let least; // 估得最小的底子有多大：叠带最多省到这
@@ -49,7 +53,7 @@ export function fold(str, { work = 1, seed = 1, zone = 'equator', band = undefin
   let before;
   let P;
   try {
-    before = fromStr(str.trim());
+    before = openBlueprint(str);
     P = parse(before, meter, zone, band);
   } catch (e) {
     return end({ ok: false, why: `读不懂这张蓝图（${e.message}）` });
@@ -59,12 +63,14 @@ export function fold(str, { work = 1, seed = 1, zone = 'equator', band = undefin
   const budget = WORK_UNIT * work * Math.min(1.6, Math.max(0.6, (P.W * P.H) / 4000));
   try {
     const now = performance.now();
-    if (until < Infinity) meter.due = now + (until - now) * GATHER_TIME;
-    const drafts = gather(P, seed, budget);
-    meter.due = until;
-    least = drafts[0]?.least;
-    const ratio = maxAspect ?? Infinity;
-    const { all, why } = routeDrafts(P, drafts, { before, seed, budget, rounds, ratio, accept, until, cap, check, pains: quick ? QUICK : FULL });
+    const due = Math.max(until, Math.min(last, now + GATHER_LEAST));
+    if (due < Infinity) meter.due = now + (due - now) * GATHER_TIME;
+    const how = { before, seed, budget, rounds, ratio: maxAspect ?? Infinity, accept, until, last, cap, top: Math.min(P.W * P.H, cap), check, pains: quick ? QUICK : FULL };
+    const rust = foldWhole(P, { ...how, gather: meter.due, walk: FULL.walk, turns, refusals: REFUSALS }, (r, last) => finish(r, how, last)); // 做不了是 null：下面的照旧做
+    const drafts = rust ? null : gather(P, seed, budget);
+    meter.due = last;
+    least = rust ? rust.least : drafts[0]?.least;
+    const { all, why } = rust ?? routeDrafts(P, drafts, how);
     return end(all.length ? { ok: true, ...all.at(-1), all } : { ok: false, why });
   } catch (e) {
     if (wasmTrapped()) return fold(...arguments); // wasm 里崩了：从头再叠一遍，那一遍照 JS 做
@@ -84,11 +90,11 @@ function chainInto(P, item) {
 
 /**
  * 叠一块，过全部的关：门（foldFaults）不过就换个种子再叠一次，再不过算没叠成；然后独立检查、核对是同一条线。只差试跑，那要引擎，归后台。
- * key 是按哪一档纬度排的，zone 是独立检查按哪个纬度区查，missing 是哪几座站本来就没有翘曲器（checkBlueprint 的 missingWarpers）；band 同 fold，给了就照它查。回 { ok, str, w, h, work, again 换过种子没有, untried 没贴过却接了半层带的机型 } 或 { ok: false, why, work, again }
+ * key 是按哪一档纬度排的，zone 是独立检查按哪个纬度区查，missing 是哪几座站本来就没有翘曲器（checkBlueprint 的 missingWarpers）；band、turns 同 fold，band 给了就照它查。回 { ok, str, w, h, work, again 换过种子没有, untried 没贴过却接了半层带的机型 } 或 { ok: false, why, work, again }
  */
-export function foldChecked(str, { seed = 1, work = 1, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {} } = {}) {
+export function foldChecked(str, { seed = 1, work = 1, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {}, turns = false } = {}) {
   const check = missing?.length ? { missingWarpers: missing } : {};
-  let r = fold(str, { work, seed, zone: key, band, check });
+  let r = fold(str, { work, seed, zone: key, band, check, turns });
   let used = r.work;
   let again = 0;
   const no = (why) => ({ ok: false, why, work: used, again });
@@ -96,7 +102,7 @@ export function foldChecked(str, { seed = 1, work = 1, key = 'equator', band = u
   const fault = foldFaults(fromStr(r.str), gate);
   if (fault) {
     again = 1;
-    r = fold(str, { work, seed: seed + AGAIN_SEED, zone: key, band, check });
+    r = fold(str, { work, seed: seed + AGAIN_SEED, zone: key, band, check, turns });
     used += r.work;
     const still = r.ok ? foldFaults(fromStr(r.str), gate) : fault;
     if (still) return no(`门：${still}`);
@@ -220,8 +226,9 @@ function blockedBy(P, keep) {
  * 走线：哪份底子现在至少的面积最小就先走哪份，走一回不通，把它加高一点、放回去排队。走通一份就拿它当新的上限。
  * 返回 { all: 走通的几张 { str, w, h }，越来越小, why 一张都没有时为什么 }
  */
-function routeDrafts(P0, every, { before, seed, budget, rounds, ratio, accept, until, cap, check, pains }) {
-  const { meter } = P0;
+function routeDrafts(P0, every, how) {
+  const { seed, budget, rounds, ratio, accept, until, top, pains } = how;
+  const { meter } = P0; // 几时停在 meter.due 上：走通一张以前是 last，以后是 until
   const coated = coatedOf(P0);
   const share = budget * (coated ? 0.22 : 0.12); // 一份底子最多用多少活
   const failed = new Map(); // 哪一类不成过几次
@@ -229,13 +236,13 @@ function routeDrafts(P0, every, { before, seed, budget, rounds, ratio, accept, u
   const rank = (d) => d.size * (1 + 0.03 * kinds(d).reduce((x, k) => x + (failed.get(k) ?? 0), 0));
   const queued = (list) => list.map((d) => ({ ...d, size: d.least }));
   const found = [];
-  let area = Math.min(P0.W * P0.H, cap); // 比这小才要
+  let area = top; // 比这小才要
   const worth = (d) => (d.trial ? d.size : d.least * (1 - SLIM / d.P.W)) < area * pains.near; // 没细看过的往窄了估
   const none = every.length ? '叠完不会更小' : '分拣器错不开';
   let why = '';
   let broken = null; // 走通了却没过检查的，头一个的毛病
   let drafts = queued(every);
-  const late = () => until < Infinity && performance.now() > until;
+  const late = () => meter.late;
   let round = 0;
   let n = 0; // 走过几份
   let turned = 0;
@@ -292,7 +299,7 @@ function routeDrafts(P0, every, { before, seed, budget, rounds, ratio, accept, u
     d.trial.stop = () => spent() > share * 1.6 || meter.used > most * 1.1 || late(); // 走通了，再多给一点收窄
     const r = d.trial.narrow(r0.best, area * 0.995);
     if (r.W * r.H >= area || Math.max(r.W / r.H, r.H / r.W) > ratio + 1e-9) continue;
-    const made = finish(r, before, check);
+    const made = finish(r, how, found.at(-1));
     const refused = made.fault ? null : accept?.(made.str, made.w, made.h, made.bp);
     if (made.fault || refused) {
       broken ??= made.fault ?? refused;
@@ -300,17 +307,24 @@ function routeDrafts(P0, every, { before, seed, budget, rounds, ratio, accept, u
       continue;
     }
     found.push(made);
+    meter.due = until;
     area = r.W * r.H;
     since = meter.used;
   }
   return { all: found, why: broken ?? (why || (drafts.length ? '活干够了，还没走通' : none)) };
 }
 
-/** 写成蓝图，过独立检查和「同一条线」。返回 { str, w, h, bp 从 str 解开的 } 或 { fault } */
-function finish(r, before, check) {
+/** 写成蓝图，过独立检查和「同一条线」。last 是上一张走通的，没有就和 top（原图、cap 里小的那个）比大小。返回 { str, w, h, bp 从 str 解开的 } 或 { fault } */
+function finish(r, { before, check, ratio, top }, last) {
   let made;
   try {
-    made = write(r.Q, r.site, r.chains, r.nodes);
+    const g = r.Q.neat ? gatherFolded(r) : null; // 原图的口一条挨一条，叠完也得是：走线时只要求大致在一处，这里收拢
+    if (g && !g.done) return { fault: '口收不到一处' };
+    const wide = g ? g.x[1] - g.x[0] + 1 : r.W;
+    if (wide > r.W) { // 收口往外加了列：还得比现有的小、别太长
+      if (wide * r.H >= (last ? last.w * last.h : top) || Math.max(wide / r.H, r.H / wide) > ratio + 1e-9) return { fault: '收口以后不更小' };
+    }
+    made = write(r.Q, r.site, g ? { ...r.chains, cells: g.cells } : r.chains, r.nodes, g?.x);
   } catch (e) {
     return { fault: `写图 ${e.message}` };
   }

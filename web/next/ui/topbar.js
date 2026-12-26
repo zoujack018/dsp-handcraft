@@ -19,9 +19,9 @@ export function topbarHtml({ tool, lang = '' } = {}) {
     : DSQ && /^https:/.test(toolHref(id)) ? html`<a class="nx-tab bl" href="${toolHref(id)}" target="_blank" rel="noopener" title="在 dspbp.com 打开">${name}</a>`
       : html`<a class="nx-tab bl" href="${toolHref(id, lang)}">${name}</a>`);
   if (DSQ) return html`<header class="nx-top"><div class="nx-top-in">
-<div class="nx-top-l"><a class="nx-brand bl" href="${toolHref('calc')}"><img class="nx-logo" src="../favicon.ico" width="22" height="22" alt="">戴森球计划量产量化计算器</a></div>
+<div class="nx-top-l"><a class="nx-brand bl" href="${toolHref('calc')}"><img class="nx-logo" src="../favicon.ico" width="22" height="22" alt="">${logoHat()}戴森球计划量产量化计算器</a></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="工具">${TOOLS.map(tab)}</nav>
-<div class="nx-top-r"><a class="nx-old" href="../" data-act="old"><span class="nx-old-t bl">切换原版</span></a><a href="${SOURCE}" target="_blank" rel="noopener"><span class="bl">源代码</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="../" data-act="old" title="切换原版">${giftIcon()}<span class="bl">切换原版</span></a><a href="${SOURCE}" target="_blank" rel="noopener"><span class="bl">源代码</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>`;
   return html`<header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="${toolHref('gen', lang)}"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt="">${logoHat()}戴森球计划工具箱</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">${LANG_NAMES[lang || 'zh']}</span>${chev()}</button></div>

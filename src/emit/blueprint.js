@@ -25,7 +25,15 @@ if (!TEMPLATE.has(2040)) {
 const fresh = (itemId) => {
   const t = TEMPLATE.get(itemId);
   if (!t) throw new Error(`缺少建筑模板 ${itemId}`);
-  return copyOf(t);
+  const [from, to] = t.localOffset;
+  // 同 copyOf(t)：模板的键都一样，写出来比逐个键抄快得多
+  return {
+    parameters: copyOf(t.parameters), index: t.index, itemId: t.itemId, modelIndex: t.modelIndex, areaIndex: t.areaIndex,
+    localOffset: [{ x: from.x, y: from.y, z: from.z }, { x: to.x, y: to.y, z: to.z }], yaw: [t.yaw[0], t.yaw[1]],
+    tilt: t.tilt, pitch: t.pitch, tilt2: t.tilt2, pitch2: t.pitch2, outputObjIdx: t.outputObjIdx, inputObjIdx: t.inputObjIdx,
+    outputToSlot: t.outputToSlot, inputFromSlot: t.inputFromSlot, outputFromSlot: t.outputFromSlot, inputToSlot: t.inputToSlot,
+    outputOffset: t.outputOffset, inputOffset: t.inputOffset, recipeId: t.recipeId, filterId: t.filterId,
+  };
 };
 /** 模板、出好的建筑照样抄一份（都是普通的对象、数组和数，模板的物品名、属性不要）；一张图几千座建筑，structuredClone 太慢 */
 export const copyOf = (v) => {
@@ -252,9 +260,10 @@ export function emitBlueprint(graph, layout, opt = {}) {
       last.outputToSlot = outStation.slot;
     }
     for (const t of extra) build(t, id);
-    const f = graph.items.get(chain.itemId);
-    if (inPort) label(bs[0], chain.itemId, f.rate); // 原料入口贴物品标签
-    if (outPort) label(bs[bs.length - 1], chain.itemId, f.consumers.filter((c) => c.to === 'OUT').reduce((a, c) => a + c.rate, 0)); // 成品出口
+    // 原料入口、成品出口贴物品标签，数写这条带自己每分钟走多少（同一种东西分几条带时加起来才是总量；用户 12/26：都写总量会看错）
+    const rate = (kind) => chain.parts.map((p) => layout.legs[p.leg]).find((l) => l?.kind === kind).rate;
+    if (inPort) label(bs[0], chain.itemId, rate('in'));
+    if (outPort) label(bs[bs.length - 1], chain.itemId, rate('out'));
   }
 
   if (stationB.length) emitWarperLinks(layout, stationB, build, opt.stationPrefs);

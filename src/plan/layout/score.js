@@ -8,7 +8,10 @@ import { STATION_COLS, TOL, gk, LANKY_RATIO, lankyHardOn, isLanky } from './shar
 import { sprayGapCells, roadStats } from './elevation.js';
 import { BELT_SPEED, realItem } from '../../gamedata.js';
 import { itemPileCap } from '../piling.js';
+import { tallness } from '../../metrics/shape.js';
 
+/** 成品带没从左边出、口没挨在一处（opt.portSides）：每条、每多一处计这么多。够让退火空出一列绕过去，不够让它把图排大一圈 */
+const OUT_STRAY = 120;
 /** 劈开的段按继续走的那一半算 */
 const segLen = (s) => (s.split == null ? s.b - s.a + 1 : s.cont === 'L' ? s.split - s.a : s.cont === 'R' ? s.b - s.split + 1 : Math.max(s.split - s.a, s.b - s.split + 1));
 /** 研究站夹带（layout/belts.js 的 labGaps）那一列的地面格数 */
@@ -485,6 +488,14 @@ export function scoreLayout(c) {
     }
     taste.cost = taste.pyramid * opt.pyramidWeight + taste.turns * opt.turnWeight + taste.lifts * opt.liftWeight;
   }
+  // 要横着的图（opt.aspectTarget ≥ 1）：排成了竖的、方的加代价
+  if (opt.aspectTarget >= 1) taste.cost += area * tallness(width, height);
+  // 进口、出口各归一边时（opt.portSides），还从右边出的成品带
+  if (opt.portSides === true && !side && !opt.freeEnds) {
+    for (const l of legs) if (l.kind === 'out' && l.seam == null && l.edge > 0) taste.cost += OUT_STRAY;
+    taste.cost += (apart(legs, 'in') + apart(legs, 'out')) * OUT_STRAY;
+    taste.cost += spareOuts(legs, capOf) * opt.entryWeight;
+  }
   // 退火提前拒绝（place.js 的 runRound 传 opt.rejectFloor，只在退火评估邻域时有）：到这里面积、带数、叠层、结构、口味代价
   // 和已经记下的惩罚都定了，还没算的（分拣器、喷涂空当、供电外沿、物流站空地的代价和惩罚，分拣器长度代价）都不是负的，
   // 所以按最终代价同样的次序、把没算的项当 0 加出来的 floor 不会比最终代价高（浮点加法对每一项都是单调的；惩罚按记下的先后加，
@@ -736,4 +747,29 @@ export function scoreLayout(c) {
   // 研究站夹带（宇宙矩阵那种组才有）：地面格、侧面分拣器，后处理、出蓝图、画图都从这里取。没有的线不加这个键
   if (labGaps) result.labGaps = labGaps;
   return result;
+}
+
+/** 进口（出口）没挨在一处：多分了几处。同一列、中间空不超过 3 行算挨着 */
+function apart(legs, kind) {
+  const ls = legs.filter((l) => l.kind === kind && l.seam == null).sort((a, b) => a.edge - b.edge || a.py - b.py);
+  let n = 0;
+  for (let i = 1; i < ls.length; i++) if (ls[i].edge !== ls[i - 1].edge || ls[i].py - ls[i - 1].py > 4) n++;
+  return n;
+}
+
+/** 各种成品的出口数超过运力所需的部分（入口的见 shape.entries）。capOf(物品)：一条带最多运多少 */
+function spareOuts(legs, capOf) {
+  const by = new Map();
+  for (const l of legs) {
+    if (l.kind !== 'out') continue;
+    const k = realItem(l.itemId);
+    const s = by.get(k);
+    if (s) {
+      s.n++;
+      s.rate += l.rate;
+    } else by.set(k, { n: 1, rate: l.rate });
+  }
+  let n = 0;
+  for (const [k, s] of by) n += Math.max(0, s.n - Math.ceil(s.rate / capOf(k) - TOL));
+  return n;
 }

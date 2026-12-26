@@ -6,6 +6,7 @@
 //   站的一个口，只许一条带（地面、半层两个高度共用）。
 // 资源编号：先是 N 个格，再是坡，最后 extra 个站口。
 // 一个状态 = 格 × 5 + 走进来的方向（0～3；4 是起点还没方向），所以能算拐弯的钱、不许原地掉头。
+import { NEARLY } from './common.js';
 import { cutFast, routeFast } from './fast.js';
 
 const DX = [1, -1, 0, 0];
@@ -22,7 +23,9 @@ const ROOM_PRESS = 2; // 贴地重走时，从别人占着的格上过要加几�
 const FEW = 24; // 线不多过这个数的小图：走一轮便宜，早认输又容易白白大一圈，多走几轮
 const STALL = 4; // 撞的处数几轮不降就认输
 const STALL_FEW = 8; // 小图的
-const HOPE = [24, 12, 7, 5.5, 4, 3.5, 3, 2.5, 2.5, 1.8]; // 第 3 轮起，撞的处数还多过这么多就认输（40 条线的图；线更多按比例放宽；小图不看）
+// 第 3 轮起，平均每条线还撞着这么多处就认输（小图不看）。只拦降得太慢的：线多的图头几轮撞上百处很平常，多半后来走得通；
+// 走不通的头几轮撞得反而少，死卡在最后一两处，那是 STALL 管的
+const HOPE = [1.8, 0.9, 0.5, 0.4, 0.3, 0.25, 0.22, 0.2, 0.2, 0.15];
 const GOAL = -1; // 价目表里终点的记号
 const DONE = -Infinity; // 走完的状态，花费记成这个
 
@@ -428,14 +431,14 @@ export class Router {
   }
 
   /**
-   * 一批线一起走；room 见 leaveRoom；start 每条线上一回走好、还能照走的（retrace），没有是 null；doubt 上一回没路的那条，先走它。成了返回 { ok, paths }；不成：有一条没路 { ok: false, dead 哪条 }，或者撞着分不开 { ok: false, clashes 几处, at }。
+   * 一批线一起走；room 见 leaveRoom；start 每条线上一回走好、还能照走的（retrace），没有是 null，rough 是说它们还没取直过；doubt 上一回没路的那条，先走它。成了返回 { ok, paths }；不成：有一条没路 { ok: false, dead 哪条 }，或者撞着分不开 { ok: false, clashes 几处, at, paths 只差几处（NEARLY）时给，撞着的那几条是 null }。
    * at 是出事的格 [x, y, 高度]
    */
   run(nets, how) {
     return routeFast(this, nets, how) ?? this.runJs(nets, how);
   }
 
-  runJs(nets, { rounds, stop, room = null, start = null, doubt = -1 }) {
+  runJs(nets, { rounds, stop, room = null, start = null, rough = false, doubt = -1 }) {
     this.prepare();
     const { use, history, N, A, firstPort } = this;
     use.fill(0, 0, this.count);
@@ -447,10 +450,12 @@ export class Router {
     const few = nets.length <= FEW;
     let least = Infinity;
     let stall = 0;
+    const hit = (p) => p.twice || p.res.some((r) => use[r] > 1);
+    const out = (p) => ({ from: p.from, to: p.to, cells: p.cells.map((n) => this.at(n)) });
     for (let round = 0; round < rounds; round++) {
       if (round) this.reprice(press, paths);
       else this.newPrices(press, paths);
-      const todo = !round ? order.filter((i) => !paths[i]) : order.filter((i) => paths[i].twice || paths[i].res.some((r) => use[r] > 1));
+      const todo = !round ? order.filter((i) => !paths[i]) : order.filter((i) => hit(paths[i]));
       for (const i of todo) {
         if (paths[i]) this.claim(paths[i], -1);
         const p = this.find(nets[i]);
@@ -470,24 +475,24 @@ export class Router {
         least = clashes;
         stall = 0;
       } else if (++stall > (few ? STALL_FEW : STALL)) break;
-      if (!few && round > 1 && least > HOPE[Math.min(round - 2, HOPE.length - 1)] * Math.max(1, nets.length / 40)) break;
+      if (!few && round > 1 && least > HOPE[Math.min(round - 2, HOPE.length - 1)] * nets.length) break;
       if (stop()) break;
     }
     if (bad.size) {
       const cells = [...bad].filter((r) => r >= 0 && r < firstPort);
-      return { ok: false, clashes: bad.size, at: cells.map((r) => this.at(r < N ? r : (r - N) % A)) };
+      return { ok: false, clashes: bad.size, at: cells.map((r) => this.at(r < N ? r : (r - N) % A)), paths: bad.size > NEARLY ? null : paths.map((p) => (hit(p) ? null : out(p))) };
     }
     // 都不撞了，一条条单独重走一遍取直
     this.newPrices(1e4, paths);
     for (const i of order) {
-      if (paths[i] === start?.[i]) continue; // 上一回已经直了
+      if (!rough && paths[i] === start?.[i]) continue; // 上一回已经直了
       this.claim(paths[i], -1);
       const p = this.find(nets[i], 1);
       if (p && !p.twice && !p.res.some((r) => use[r])) paths[i] = p;
       this.claim(paths[i], 1);
     }
     if (room) this.leaveRoom(nets, paths, room);
-    return { ok: true, paths: paths.map((p) => ({ from: p.from, to: p.to, cells: p.cells.map((n) => this.at(n)) })) };
+    return { ok: true, paths: paths.map(out) };
   }
 
   /**

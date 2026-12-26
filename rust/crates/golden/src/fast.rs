@@ -21,6 +21,20 @@ impl FastHasher {
     }
 }
 
+/// 1~7 个字节拼成一个数（低位在前，缺的补 0）：头尾各读一截、中间重叠着并起来。
+/// 块号、组号几乎都走这里，照长度现抄的话每次要调一回 memcpy
+#[inline]
+fn tail(r: &[u8]) -> u64 {
+    let n = r.len();
+    if n >= 4 {
+        let word = |at: usize| u32::from_le_bytes([r[at], r[at + 1], r[at + 2], r[at + 3]]) as u64;
+        word(0) | word(n - 4) << (8 * (n - 4))
+    } else {
+        let byte = |at: usize| (r[at] as u64) << (8 * at);
+        byte(0) | byte(n / 2) | byte(n - 1)
+    }
+}
+
 impl Hasher for FastHasher {
     #[inline]
     fn finish(&self) -> u64 {
@@ -36,10 +50,8 @@ impl Hasher for FastHasher {
         }
         let r = c.remainder();
         if !r.is_empty() {
-            let mut t = [0u8; 8];
-            t[..r.len()].copy_from_slice(r);
             // 尾巴带上长度：补的 0 和真的 0 分得开
-            self.add(u64::from_le_bytes(t) ^ ((r.len() as u64) << 56));
+            self.add(tail(r) ^ ((r.len() as u64) << 56));
         }
     }
     #[inline]
@@ -109,6 +121,16 @@ mod tests {
                 *t <= 70,
                 "{name}：最高 7 位最挤的一格有 {t} 个（平均 32 个）"
             );
+        }
+    }
+
+    #[test]
+    fn tail_reads_every_byte() {
+        let b = [0x81u8, 2, 0x93, 4, 0xa5, 6, 0xb7];
+        for n in 1..=7 {
+            let mut t = [0u8; 8];
+            t[..n].copy_from_slice(&b[..n]);
+            assert_eq!(tail(&b[..n]), u64::from_le_bytes(t), "{n} 个字节");
         }
     }
 

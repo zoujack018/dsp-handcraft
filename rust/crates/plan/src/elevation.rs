@@ -2022,8 +2022,8 @@ impl<'s> Ramp<'s> {
         let n = t.n;
         let keys = self.keys_of(t);
         let turn = &self.turn[t.k0..t.k0 + n];
-        // 上一格、这一格各半层的代价（两边各垫一格走不到的，省掉边上的判断）
-        let mut prev = [f64::INFINITY; W + 2];
+        // 走到这一格各半层的代价（两边各垫一格走不到的，省掉边上的判断），一格一格就地往下推
+        let mut cost = [f64::INFINITY; W + 2];
         let mut from = std::mem::take(self.from);
         if from.len() < n * W {
             from.resize(n * W * 2, 0);
@@ -2032,79 +2032,53 @@ impl<'s> Ramp<'s> {
             if can[0] & (1 << k) != 0
                 && (t.rise < 0 || self.edge_ok(t.rise as usize, keys[0] as usize, 0, k))
             {
-                prev[k + 1] = RAMP_CELL * k as f64 + if k != 0 { RAMP_CHANGE } else { 0.0 };
+                cost[k + 1] = RAMP_CELL * k as f64 + if k != 0 { RAMP_CHANGE } else { 0.0 };
             }
         }
         for i in 1..n {
-            let mut next = [f64::INFINITY; W + 2];
             let (at, dir, flip) = self.edge_of(keys[i - 1] as usize, keys[i] as usize);
-            let edges = &self.edges[..];
-            let step = if turn[i] || turn[i - 1] {
-                (RAMP_CHANGE, RAMP_TURN)
+            // 这条边上还在的段：上一格在 a、这一格在 b。这一格高过 b 的上一格也得高过 a，不高过的也不能高过。
+            // 三张位表按这一格的半层记：从低半层、同一层、高半层过来行不行
+            let (mut up, mut stay, mut down) = (u32::MAX, u32::MAX, u32::MAX);
+            let mut e = self.cells[at].head[dir] as usize;
+            while e != 0 {
+                let x = self.edges[e - 1];
+                if self.alive[x.leg as usize] {
+                    let (a, b) = if flip { (x.b, x.a) } else { (x.a, x.b) };
+                    let over = |k: u8| !(((2u64 << k) - 1) as u32); // 高过第 k 个的半层
+                    up &= !(over(a) << 1 ^ over(b));
+                    stay &= !(over(a) ^ over(b));
+                    down &= !(over(a) >> 1 ^ over(b));
+                }
+                e = x.next as usize;
+            }
+            let turned = if turn[i] || turn[i - 1] {
+                RAMP_TURN
             } else {
-                (RAMP_CHANGE, 0.0)
+                0.0
             };
             let row: &mut [u8; W] = (&mut from[i * W..(i + 1) * W]).try_into().expect("一行");
-            let mut left = can[i];
-            // 这条边上还在的段：上一格在 a、这一格在 b。这一格高过 b 的上一格也得高过 a，不高过的也不能高过
-            let mut e = self.cells[at].head[dir] as usize;
-            while e != 0 && !self.alive[edges[e - 1].leg as usize] {
-                e = edges[e - 1].next as usize;
+            // 上一格、这一格走得通的半层都在 lo..=hi 里，外面的本来就是走不到
+            let span = can[i - 1] | can[i];
+            let (lo, hi) = (span.trailing_zeros(), span.ilog2());
+            let mut below = f64::INFINITY;
+            for k in lo..=hi {
+                let on = |m: u32, v: f64| if m >> k & 1 != 0 { v } else { f64::INFINITY };
+                let k = k as usize & (W - 1);
+                let same = cost[k + 1];
+                let (mut best, mut arg) = (on(up, below + RAMP_CHANGE + turned), k.wrapping_sub(1));
+                let v = on(stay, same);
+                if v < best {
+                    (best, arg) = (v, k);
+                }
+                let v = on(down, cost[k + 2] + RAMP_CHANGE + turned);
+                if v < best {
+                    (best, arg) = (v, k + 1);
+                }
+                cost[k + 1] = on(can[i], best + RAMP_CELL * k as f64);
+                row[k] = arg as u8;
+                below = same;
             }
-            if e == 0 {
-                while left != 0 {
-                    let k = left.trailing_zeros() as usize & (W - 1);
-                    left &= left - 1;
-                    let up = prev[k] + step.0 + step.1;
-                    let stay = prev[k + 1];
-                    let down = prev[k + 2] + step.0 + step.1;
-                    let (mut best, mut arg) = (up, k.wrapping_sub(1));
-                    if stay < best {
-                        best = stay;
-                        arg = k;
-                    }
-                    if down < best {
-                        best = down;
-                        arg = k + 1;
-                    }
-                    next[k + 1] = best + RAMP_CELL * k as f64;
-                    row[k] = arg as u8;
-                }
-            } else {
-                // 每个半层 k 能从哪几层来（位表）
-                let mut ok = [u32::MAX; W];
-                while e != 0 {
-                    let x = edges[e - 1];
-                    if self.alive[x.leg as usize] {
-                        let (a, b) = if flip { (x.b, x.a) } else { (x.a, x.b) };
-                        let low = ((2u64 << a) - 1) as u32; // 第 0..=a 个半层
-                        for (k, m) in ok.iter_mut().enumerate() {
-                            *m &= if k > b as usize { !low } else { low };
-                        }
-                    }
-                    e = x.next as usize;
-                }
-                while left != 0 {
-                    let k = left.trailing_zeros() as usize & (W - 1);
-                    left &= left - 1;
-                    let mut best = f64::INFINITY;
-                    let mut arg = 0usize;
-                    for kp in k.saturating_sub(1)..=k + 1 {
-                        if kp < W && ok[k] & (1 << kp) == 0 {
-                            continue;
-                        }
-                        let v = prev[kp + 1];
-                        let wv = if kp != k { v + step.0 + step.1 } else { v };
-                        if wv < best {
-                            best = wv;
-                            arg = kp;
-                        }
-                    }
-                    next[k + 1] = best + RAMP_CELL * k as f64;
-                    row[k] = arg as u8;
-                }
-            }
-            prev = next;
         }
         let mut k_end: Option<usize> = None;
         let mut c_end = f64::INFINITY;
@@ -2112,7 +2086,7 @@ impl<'s> Ramp<'s> {
             if t.drop >= 0 && !self.edge_ok(keys[n - 1] as usize, t.drop as usize, k, 0) {
                 continue;
             }
-            let v = prev[k + 1] + if k != 0 { RAMP_CHANGE } else { 0.0 };
+            let v = cost[k + 1] + if k != 0 { RAMP_CHANGE } else { 0.0 };
             if v < c_end {
                 c_end = v;
                 k_end = Some(k);
@@ -2181,14 +2155,13 @@ pub fn leg_cost_floor(c: &RouteCtx, sc: &mut Scratch) -> f64 {
         if l.direct() {
             continue;
         }
-        sum += jsmath::min(leg_least(c.opt, sc.first(l).n_cells()), broken);
+        sum += jsmath::min(leg_least(c.opt, sc.first(l).n_cells() as f64), broken);
     }
     sum
 }
 
 /// 放得下的一段至少的代价（n 是第 1 层水平的格数）
-fn leg_least(opt: &Opt, n: usize) -> f64 {
-    let n = n as f64;
+pub(crate) fn leg_least(opt: &Opt, n: f64) -> f64 {
     n + opt.long_weight * jsmath::max(0.0, n - opt.long_from)
 }
 
@@ -2236,7 +2209,7 @@ fn ramp_legs_on(
         };
         let was = worse;
         for n in ns {
-            worse += jsmath::max(0.0, broken - leg_least(opt, n));
+            worse += jsmath::max(0.0, broken - leg_least(opt, n as f64));
         }
         worse > was && ask(worse)
     };

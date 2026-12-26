@@ -12,10 +12,11 @@ import { BIRTH_PLANETS } from './seed-birth.js';
 import { createNebula, SKY } from './seed-nebula.js';
 import { createReal, planetLook } from './seed-real.js';
 import { RARE_ICONS } from './seed-rare-icons.js';
-import { tracker, catchErrors } from './telemetry.js';
+import { tracker, catchErrors, trackOpen, OLD_UI } from './telemetry.js';
 import { version } from '../../package.json';
 
-catchErrors('seed', version); // 页面脚本出错也报（jserror）
+catchErrors('seed', version, OLD_UI); // 页面脚本出错也报（jserror）
+trackOpen('seed', version, { ui: OLD_UI }); // 打开了记一条（open）
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -1862,7 +1863,7 @@ $('res').addEventListener('change', () => {
 });
 // 分享：复制这一页的地址（种子、星数、资源、筛选都在 # 后面，formatHash）。左栏的「复制分享链接」和页头右上角的「分享」一样；
 // 点了记一条分享（telemetry.js，不带地址）
-const events = tracker('seed', version);
+const events = tracker('seed', version, OLD_UI);
 async function copyPageUrl(label, back, text = location.href) {
   events.send('share', { detail: text === location.href ? 'link' : 'seed' });
   try {

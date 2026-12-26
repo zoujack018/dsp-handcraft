@@ -4,11 +4,12 @@
 //   bp, B, W, H        蓝图、它的建筑、宽、高
 //   rows               工厂一行一行，从下往上：{ r 第几行, cy 中心行, below, above 中心往下往上各占几行, machines: [工厂] }
 //   segs               取放段：带子上连着几根竖着的分拣器的那一截。{ id, channel 在哪条通道, y, chain, sorters, dir 1 往右 -1 往左, a, b 最左最右的列 }
-//   gaps               夹带：带子从两台工厂中间竖着穿过，分拣器横着接。{ id, row, x, y0, y1, up 1 往上 -1 往下, chain, taps }
+//   gaps               夹带：带子从两台工厂中间竖着穿过，分拣器横着接。{ id, row, x, y0, y1, up 1 往上 -1 往下, chain, taps [{ s 分拣器, y 接在第几行, dx 取料那头在带子右边几格, dy 比这行工厂的中心高几格 }] }
 //   chains             一条带从头到尾经过的东西 parts：{ st, slot, dir } 站口、{ seg }、{ gap }、{ coat } 被哪台喷涂机喷、{ feeds, group } 给哪些喷涂机供增产剂
 //   coaters, groups    喷涂机；同一条增产剂带上挨着的几台是一组，一起动
 //   pilers             自动集装机：{ id, x, y, dir 流向 [dx, dy], b, chain }。parts 里是 { pile }
-//   edge               不接站的图：左边、右边开没开口 [左, 右]，口在最外面那一列（parts 里是 { port: 'in' | 'out', side 0 左 1 右 }）；接站的是 null
+//   edge               不接站的图：左边、右边开没开口 [左, 右]，口在最外面那一列（parts 里是 { port: 'in' | 'out', side 0 左 1 右, hold 和别的口一起搬, item 什么东西 }）；接站的是 null
+//   neat               不接站的图：口是不是一条挨一条、同种挨着。是的话叠完也得是
 //   stations, nodes    物流站、供电设施的中心。nodes 的 row：夹在哪行工厂里，null 是漂在通道里；dy 比那行中心高几格
 //   env                按什么条件叠（common.js 的 envOf）
 //   heights0           原图每条通道几行
@@ -19,6 +20,7 @@
 import { ITEMS, factory, latReach, substationPad } from '../../gamedata.js';
 import { COATER_BEHIND } from '../../rules/coater.js';
 import { STATION_PORTS } from '../../rules/station.js';
+import { inOrder } from '../gather.js';
 import { limitArms } from './arms.js';
 import { TOWER, SUBSTATION, COATER, PILER, SPLITTER, envOf, isBelt, isSorter, isStation, rightAngle } from './common.js';
 
@@ -87,11 +89,13 @@ function read(bp, meter, zoneKey, band) {
     }
   const at = () => stations.map(({ x, y }) => ({ x, y }));
   return {
-    bp, B, W, H, env, rows, segs, gaps, chains, coaters, groups, pilers, fans, edge, heights0, portCount, usesNorthSouth, meter,
+    bp, B, W, H, env, rows, segs, gaps, chains, coaters, groups, pilers, fans, edge, neat: !!edge && inOrder(portsOf(chains)), heights0, portCount, usesNorthSouth, meter,
     stations: at(), stations0: at(), stationB: stations.map((s) => s.b), pls: stations.map((s) => s.b.itemId === 2103),
     nodes: power.map((p) => nodeIn(rows, p, env.power.r)), powerB: power.map((p) => p.b),
   };
 }
+
+const portsOf = (chains) => chains.flatMap((c) => c.parts.filter((p) => p.port).map((p) => ({ side: p.side, io: p.port, item: p.item, y: p.y })));
 
 /** 不会叠的图，先退回，说清楚是因为什么 */
 function refuse(B) {
@@ -231,7 +235,35 @@ function readChains(B, { onBelt, stationOf, coaters, W }) {
   if (coaters.some((c) => c.chain == null || c.fedBy == null)) unfit('喷涂机没骑带子或没有增产剂');
   for (const s of ctx.segs) segDirection(B, s, prev, beltAfter);
   for (const g of ctx.gaps) gapDirection(B, g, beltAfter);
+  holdPorts(ctx);
   return ctx;
+}
+
+const APART = 2; // 一边的几个口，隔得比这远的收到隔这么多行。4、3、2、1 行都量过：2 行叠成的最多、占地最小（12/26）
+const REACH = 1; // 收拢以后每个口还能上下挪几行，最远隔 APART + 2 × REACH = 4 行，算挨着
+
+/**
+ * 不接站的图，一边的几个进口（或出口）叠完要在一处：当一组搬，照整组的中间换算到新的行，隔多远照原样（太散的收拢）。
+ * 各换算各的不行：中间挤掉的行不一样多，口就散开了。hold：{ y 整组的中间, off 离中间几行, lo、hi 整组最靠下、最靠上的离中间几行, reach }；
+ * 单独一个口没有 hold，哪一行都行
+ */
+function holdPorts({ edge, chains }) {
+  if (!edge) return;
+  const kinds = new Map();
+  for (const p of chains.flatMap((c) => c.parts)) {
+    if (!p.port) continue;
+    const key = `${p.port} ${p.side}`;
+    kinds.set(key, [...(kinds.get(key) ?? []), p]);
+  }
+  for (const ports of kinds.values()) {
+    if (ports.length < 2) continue;
+    ports.sort((a, b) => a.y - b.y);
+    const at = [0];
+    for (let i = 1; i < ports.length; i++) at.push(at[i - 1] + Math.min(APART, ports[i].y - ports[i - 1].y));
+    const mid = Math.floor(at.at(-1) / 2);
+    const y = Math.floor((ports[0].y + ports.at(-1).y) / 2);
+    for (const [i, p] of ports.entries()) p.hold = { y, off: at[i] - mid, lo: -mid, hi: at.at(-1) - mid, reach: REACH };
+  }
 }
 
 /** 一条带从头走到尾，把经过的东西按先后记进 parts */
@@ -247,7 +279,7 @@ function readChain(ctx, belts) {
     const side = [0, ctx.W - 1].indexOf(x);
     if (side < 0 || k) unfit('进出口不在左右两边的地面上');
     edge[side] = true;
-    return { port: way, side, y };
+    return { port: way, side, y, item: (way === 'in' ? head : tail).parameters?.iconId };
   };
   if (fanOf.has(head.inputObjIdx)) parts.push({ fan: fanOf.get(head.inputObjIdx), dir: 'out' });
   else if (head.inputObjIdx >= 0) {
@@ -317,7 +349,7 @@ function readChain(ctx, belts) {
         parts.push({ gap: gap.id });
         cur = { gap };
       }
-      for (const s of here) cur.gap.taps.push({ s, y });
+      for (const s of here) cur.gap.taps.push({ s, y, dx: s.b.localOffset[0].x - x, dy: s.b.localOffset[0].y - s.m.cy });
       cur.gap.ys.push(y);
     }
   });

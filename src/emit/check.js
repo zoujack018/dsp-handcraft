@@ -19,6 +19,8 @@ const MODELS = new Map(Object.values(buildingsData.buildings).map((b) => [b.item
 for (const [id, ms] of Object.entries(EXTRA_MODELS)) MODELS.set(Number(id), new Set([...(MODELS.get(Number(id)) ?? []), ...ms]));
 
 const isBelt = (id) => id >= 2001 && id <= 2003;
+/** 分拣器两头朝向最多差多少度，超过报「偏角太大」（游戏代码 BuildTool_BlueprintPaste 的 Quaternion.Angle(lrot, lrot2) > 30） */
+const SORTER_MAX_YAW = 30;
 const isSorter = (id) => id >= 2011 && id <= 2014;
 /** 几种检查都收蓝图码，也收已经解开的蓝图对象（一张图要过几种检查的，解一次几处共用；这里只读，不改它） */
 const opened = (str) => (typeof str === 'string' ? fromStr(str.trim()) : str);
@@ -171,13 +173,16 @@ function shortPorts(B, P) {
     }
     if (cur) list.push({ b, isIn, bx: Math.sign(P(cur).x - P(b).x), by: Math.sign(P(cur).y - P(b).y) });
   }
-  const far = new Map(); // "dx,dy" → 别的东西最远的 x·dx + y·dy
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const far = DIRS.map(() => -Infinity); // 四个方向上别的东西最远的 x·dx + y·dy
   markCells(B, P, (x, y, b) => {
     if (mine.has(b.index)) return;
-    for (const [dx, dy] of DIRS) far.set(`${dx},${dy}`, Math.max(far.get(`${dx},${dy}`) ?? -Infinity, x * dx + y * dy));
+    if (x > far[0]) far[0] = x;
+    if (-x > far[1]) far[1] = -x;
+    if (y > far[2]) far[2] = y;
+    if (-y > far[3]) far[3] = -y;
   }, true);
-  const out = ({ b, bx, by }) => DIRS.some(([dx, dy]) => !(dx === bx && dy === by) && P(b).x * dx + P(b).y * dy > (far.get(`${dx},${dy}`) ?? -Infinity));
+  const out = ({ b, bx, by }) => DIRS.some(([dx, dy], i) => !(dx === bx && dy === by) && P(b).x * dx + P(b).y * dy > far[i]);
   return list.filter((q) => !out(q)).map(({ b, isIn }) => ({ index: b.index, itemId: b.parameters.iconId, kind: isIn ? 'in' : 'out' }));
 }
 
@@ -586,7 +591,8 @@ function sprayAt(B, nodes) {
   };
 }
 
-// 凑整多放的机器不一定满转。只从最终交货带读目标（同一成品多口重复标总量），
+// 凑整多放的机器不一定满转。只从最终交货带读目标（同一成品分几条带出的，各口标自己的量，加起来），
+// 5.0.2 以前出的图各口都标总量，加起来会多算，只是往严里查（开工比例最多算到满速）。
 // 从配方反推各组的开工比例。没有交货标记的末道按满速算。绝不拿过线口标的数当作供需。
 function machineRates(bp, graph, rounding) {
   const B = bp.buildings;
@@ -597,7 +603,7 @@ function machineRates(bp, graph, rounding) {
     // 图标可不填。进站的成品带末节才是交货口，不能把接入另一区的带头标签当作成品。
     const outlet = isStation(B[b.outputObjIdx]?.itemId) || (b.outputObjIdx < 0 && bp.header.icons.includes(p?.iconId));
     if (!next.length && p?.count > 0 && outlet) {
-      goals.set(p.iconId, Math.max(goals.get(p.iconId) ?? 0, p.count - rounding));
+      goals.set(p.iconId, (goals.get(p.iconId) ?? 0) + Math.max(0, p.count - rounding));
     }
   }
   for (const b of B) {
@@ -1475,6 +1481,12 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
         if (!off) err(`分拣器 ${s.index} ${which}槽位 ${slot} 未知`);
         else if (Math.abs(P(o).x + off[0] - p.x) > 0.01 || Math.abs(P(o).y + off[1] - p.y) > 0.01) err(`分拣器 ${s.index} ${which}槽位 ${slot} 与位置不符`);
       } else err(`分拣器 ${s.index} ${which}连到了不支持的建筑`);
+    }
+    // 朝向：接带子的那头贴图时照蓝图写的朝向转，接工厂的那头吸到槽位上；两头差超过 30° 游戏报「偏角太大」，整张贴不下（game-rules 第 64 条）
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 0.5) {
+      const heads = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 90 : 270) : dy > 0 ? 0 : 180;
+      const off = ends.some(([idx], k) => isBelt(B[idx]?.itemId) && Math.abs((((((s.yaw?.[k] ?? s.yaw?.[0] ?? 0) - heads) % 360) + 540) % 360) - 180) > SORTER_MAX_YAW);
+      if (off) err(`分拣器 ${s.index} 朝向写反了或写歪了：往 ${heads}° 走，写的是 ${s.yaw?.join('、')}°（游戏报「偏角太大」）`);
     }
     // 斜度：连线和两头朝向的夹角不能超过 24°（游戏报「偏角太大」）。见 sorterTilt。按纬度区查时按那区的格宽（行的位置定了就按那一行），超了报错；不给区时赤道上超了报错，别处会超的提醒
     const wide = placed && (Math.cos(((placed.lo + (p0.y + p1.y) / 2) * 2 * Math.PI) / 1000) * 1000) / placed.cells;

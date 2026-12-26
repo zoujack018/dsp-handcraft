@@ -12,7 +12,7 @@ const ROUNDS = 60; // 一次走线最多重走几轮
 
 /**
  * plans：每条通道用哪种排法；V：上下位置。keep[i]：第 i 座配电站留不留；floatAt：漂着的配电站 → { c 哪条通道, y 第几行 }；
- * more：额外要先占住的配电站；levels：走线用几个高度；spots 见 coaters.js；probe 走线前先看供电补不补得齐，'only' 是看完就回 { gap }；like 上一回走通的（同一份底子，挪过一点），能照走的线照走；doubt 上一回没路的是哪条线。
+ * more：额外要先占住的配电站；levels：走线用几个高度；spots 见 coaters.js；probe 走线前先看供电补不补得齐，'only' 是看完就回 { gap }；like 上一回走的（同一份底子，挪过一点；没走通的 rough 是 true），能照走的线照走；doubt 上一回没路的是哪条线。
  * 成了返回 { ok: true, … 工地上的东西, nets, paths, gap 供电差哪些（powerGap） }；不成 { ok: false, why, at 出事的地方, dark 供电不管带子也补不齐, stuckGroup 哪组喷涂机放不下, deadGroups 没路的那条线连着哪几组（集装机是 `p${编号}`）}
  */
 export function build(P, plans, V, { keep, floatAt, levels, spots, more, stop, probe, like, doubt }) {
@@ -29,17 +29,19 @@ export function build(P, plans, V, { keep, floatAt, levels, spots, more, stop, p
   const unlit = ({ miss }) => ({ ok: false, why: '供电盖不全', at: miss, dark: true });
   let gap = probe ? powerGap(P, site) : null;
   if (gap && !gap.full && !gap.want) return unlit(gap); // 走通了也没电，不用走
-  const r = router.run(nets, { rounds: ROUNDS, stop, room: roomFor(site, nets), start: like && nets.map((n, i) => again(router, n, like.nets[i], like.paths[i], like.router)), doubt });
+  const r = router.run(nets, { rounds: ROUNDS, stop, room: roomFor(site, nets), start: like && nets.map((n, i) => again(router, n, like.nets[i], like.paths[i], like.router)), rough: like?.rough, doubt });
   if (r.ok) {
     gap ??= powerGap(P, site);
     return gap.full || gap.want ? { ok: true, ...site, nets, paths: r.paths, gap } : unlit(gap);
   }
   if (r.dead != null) return { ...dead(r.dead), probed: probe };
-  return { ok: false, why: `撞 ${r.clashes} 处`, at: r.at, probed: probe, groupAt: site.groupAt, pileAt: site.pileAt, fanAt: site.fanAt };
+  const walked = r.paths && { nets, paths: r.paths, router, rough: true }; // 只差几处：下一回接着走
+  return { ok: false, why: `撞 ${r.clashes} 处`, at: r.at, probed: probe, groupAt: site.groupAt, pileAt: site.pileAt, fanAt: site.fanAt, walked };
 }
 
-/** 一条线两头一起挪了几格、中间没有新挡着的，就整条跟着挪。old、p 是上一回的线和走法（was 上一回的 router） */
+/** 一条线两头一起挪了几格、中间没有新挡着的，就整条跟着挪。old、p 是上一回的线和走法（没有的要重走），was 上一回的 router */
 function again(router, net, old, p, was) {
+  if (!p) return null;
   const same = (list, before, s) => {
     if (s.slot == null && s.y == null) return list[before.indexOf(s)];
     const k = was.at(s.node)[2];
@@ -317,14 +319,15 @@ function fanPorts({ P, fanAt, stations, router, W, H }, p) {
   return out;
 }
 
-/** 不接站的图的口：开口的两边最外一列，哪一行都行，一格一条带。原来那行附近的排前面（估线长用第一个） */
+/** 不接站的图的口：开口的两边最外一列，一格一条带，哪一行都行；几个口要在一处的（parse.js 的 holdPorts）整组一起换算，只许离自己那行 reach 行。原来那行附近的排前面（估线长用第一个） */
 function edgePorts({ P, V, stations, router, W, H }, p) {
-  const y0 = Math.max(0, Math.min(H - 1, Math.round(V.map(p.y))));
+  const { y: from, off, lo, hi, reach } = p.hold ?? { y: p.y, off: 0, lo: 0, hi: 0, reach: H };
+  const y0 = off + Math.max(-lo, Math.min(H - 1 - hi, Math.round(V.map(from))));
   const out = [];
   for (const side of [p.side]) {
     const inward = side ? 1 : 0;
     const way = p.port === 'in' ? { leave: inward } : { enter: inward ^ 1 };
-    for (let y = 0; y < H; y++) out.push({ node: router.node(side ? W - 1 : 0, y, 0), ...way, flat: true, y, side, port: router.firstPort + stations.length * 12 + side * H + y });
+    for (let y = 0; y < H; y++) if (Math.abs(y - y0) <= reach) out.push({ node: router.node(side ? W - 1 : 0, y, 0), ...way, flat: true, y, side, port: router.firstPort + stations.length * 12 + side * H + y });
   }
   return out.sort((a, b) => (a.side !== p.side) - (b.side !== p.side) || Math.abs(a.y - y0) - Math.abs(b.y - y0));
 }

@@ -1,10 +1,10 @@
 // 普通产线叠带的一份活（tasks.js 的 kind 'fold'，在帮手线程里做）：叠一张，走通、过门、过检查，再试跑；产不够的换一张，都不够就边叠边试跑地再找一遍。
 //
 // 和切块拼大图的 foldChecked 不同：不一定在赤道，不一定接站，试跑也在这里做（哪张产不够就换一张，不用整条线重排）。
-import { latitudeClashes } from '../../emit/latitude.js';
+import { firstClear } from '../../emit/latitude.js';
 import { blueprintStats } from '../../metrics/blueprint.js';
 import { isLanky } from '../../metrics/shape.js';
-import { fromStr } from '../../vendor/codec/parser.js';
+import { fromStr, openBlueprint } from '../../vendor/codec/parser.js';
 import { FLOW_RUNS, flowTasks, flowVerdict } from '../flow-check.js';
 import { rustFlow } from '../rust-engine.js';
 import { foldFaults, untriedMachines } from './guard.js';
@@ -15,12 +15,13 @@ const NARROW = [0.918, 0.93, 0.945, 0.96, 0.975, 0.99];
 const GRACE = 300; // 到点了，手上这张的试跑再宽限几毫秒
 const BACK = 3; // 最小的那张试跑不够，最多再往回看几张
 const LOOSE = '叠完空地多了';
+/** 压到几成还不撞：NARROW 里最窄的，都撞是 1 */
+const clearOf = (bp) => firstClear(bp.buildings, NARROW) ?? 1;
 /** 压到 clear 那么窄、或者更窄的哪一档不撞 */
-const clearBy = (bp, clear) => clear >= 1 || NARROW.filter((ew) => ew <= clear).reverse().some((ew) => !latitudeClashes(bp.buildings, ew).length);
-const firstClear = (bp) => NARROW.find((ew) => !latitudeClashes(bp.buildings, ew).length) ?? 1;
+const clearAt = (bp, clear) => clear >= 1 || firstClear(bp.buildings, NARROW.filter((ew) => ew <= clear)) != null;
 
 /**
- * task { str 平铺的蓝图, high 按高纬度排的, seed, work, ms 最多做多久, maxAspect 长宽比上限, maxRows 最多几行, lanky 没设上限时许不许叠成太细长的, cap 面积比这小才要, dense 空间利用率（blueprintStats 量的）低于这个的不要：图小了、空地反而多了,
+ * task { str 平铺的蓝图（蓝图码，或者 parser.js 的 pack 给的）, high 按高纬度排的, seed, work, ms 最多做多久, most 一张都没走通的最多做多久（不给就是 ms）, maxAspect 长宽比上限, maxRows 最多几行, lanky 没设上限时许不许叠成太细长的, cap 面积比这小才要, dense、free 空间利用率（blueprintStats 量的）低于 dense、空地又比 free 格多的不要：图小了、空地反而多了,
  *   check 独立检查的选项 { edgePorts, requireWarpers, missingWarpers }, goals [{ item, rate }], stack, tech 试跑要的（同 flowTasks），
  *   watch 成品是哪样：它进站那条带上给流速监测器留一格，
  *   trial: false 只叠不试跑（many.js 自己挑哪张去试），again 直接从「边叠边试跑」那遍做起 }
@@ -28,19 +29,21 @@ const firstClear = (bp) => NARROW.find((ew) => !latitudeClashes(bp.buildings, ew
  * trial: false 时回 { ok: true, all: 最小的几张 { str, w, h, stats, untried, flow 试跑要派的几份活（量不了是 null） }，小的在前 }。
  * near：都产不够时出得最多的那张（同样的格式），平铺的也产不够时调用方再比
  */
-export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false }) {
-  const until = performance.now() + ms;
-  const before = fromStr(str.trim());
-  const clear = high ? 0 : firstClear(before);
+export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false }) {
+  const now = performance.now();
+  const until = now + ms;
+  const last = now + Math.max(ms, most);
+  const before = openBlueprint(str);
+  const clear = high ? 0 : clearOf(before);
   let near = null;
   const gate = (s, w, h, bp) => {
     if (h > maxRows) return '太高';
     if (!maxAspect && !lanky && isLanky(w, h)) return '太细长';
     const fault = foldFaults(bp);
     if (fault) return `门：${fault}`;
-    return !high && !clearBy(bp, clear) ? '纬度高一点就撞' : null;
+    return !high && !clearAt(bp, clear) ? '纬度高一点就撞' : null;
   };
-  const loose = ({ usedCells, area }) => usedCells / area < dense;
+  const loose = ({ usedCells, area }) => usedCells / area < dense && area - usedCells > free;
   const seen = new Map(); // 蓝图 → 试跑过的那份结果，空地多了不要的是 null
   const tried = ({ str: s, w, h }) => {
     if (seen.has(s)) return seen.get(s);
@@ -58,13 +61,17 @@ export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity,
   };
   /** 量不了的也不要：分拣器可能伸长了，够不够全看试跑 */
   const short = (one) => (!one ? LOOSE : one.share === 1 ? null : one.share == null ? '产量量不了' : `试跑 ${Math.round(one.share * 1000) / 10}%`);
-  const how = { seed, work, zone: high ? 'high' : null, maxAspect, until, cap, check, watch, quick: true };
+  const how = { seed, work, zone: high ? 'high' : null, maxAspect, until, last, cap, check, watch, quick: true, turns: true };
   if (!direct) {
     const r = fold(str, { ...how, accept: gate });
     if (!r.ok) return { ok: false, why: r.why, near };
-    const few = r.all.slice(-BACK).reverse();
+    const last3 = (l) => l.slice(-BACK).reverse();
+    const few = last3(r.all);
     if (!tries) {
-      const all = few.map((one) => untested(one, { goals, stack, tech })).filter((x) => !loose(x.stats));
+      const keep = (l) => l.map((one) => untested(one, { goals, stack, tech })).filter((x) => !loose(x.stats));
+      let all = keep(few);
+      // 换了边，带子短了、空格子却比平铺多出几格，关不让过：不换边的再叠一遍
+      if (!all.length && few.some((one) => one.turned) && performance.now() < until) all = keep(last3(fold(str, { ...how, turns: false, accept: gate }).all ?? []));
       return all.length ? { ok: true, all } : { ok: false, why: LOOSE };
     }
     // 多半最小的那张就够，只试跑它；不够才往回看大一点的

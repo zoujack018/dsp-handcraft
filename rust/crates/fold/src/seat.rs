@@ -3,7 +3,6 @@
 //!
 //! 落列是从左到右一根根试，走不通就退到真碍事的那根。JS 一个槽一个槽地试；这里进到一根时把它还能用的槽一次算成一串二进制位，
 //! 不能用的顺手记下被谁挡着，试几个、退几步照位数出来，活和 JS 记的一样。两根落在哪两个槽会撞，只和它们的位置有关，算一次留着（[`Line::clash`]），换排法不用重算。
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -11,10 +10,10 @@ use std::hash::{BuildHasherDefault, Hasher};
 const HALF_COST: f64 = 0.3;
 /// 分拣器最长几格
 const SORTER_MAX: f64 = 3.0;
-/// 一条通道最多几行、几段、几根分拣器，一根最多几个槽：多了交回去让 JS 做
+/// 一条通道最多几行（[`fits`]，JS 自己做时才管）、几段、几根分拣器，一根最多几个槽：多了交回去让 JS 做
 const MAX_ROWS: usize = 32;
-const MAX_SEGS: usize = 64;
-const MAX_SORTERS: usize = 4096;
+pub const MAX_SEGS: usize = 64;
+pub const MAX_SORTERS: usize = 4096;
 const MAX_SLOTS: usize = 31;
 /// [`Line::clash`] 里算过的记号
 const KNOWN: u32 = 1 << 31;
@@ -55,7 +54,7 @@ pub struct Kind {
     pub n: f64,
 }
 
-/// 一根分拣器：在哪段、从上面那行伸下来的（top）、往带上放的（out）、工厂中心和它自己在第几列、能用哪些槽（[`Seats::way`] 的编号）
+/// 一根分拣器：在哪段、接在工厂上侧（top：工厂在通道下面那行，往上伸；不是的在上面那行，往下伸）、往带上放的（out）、工厂中心和它自己在第几列、能用哪些槽（[`Seats::way`] 的编号）
 #[derive(Clone, Copy, Debug)]
 pub struct Sorter {
     pub seg: usize,
@@ -362,18 +361,19 @@ impl Line {
         };
         self.items.clear();
         self.items.extend((0..ch.sorters.len()).map(who));
-        self.items.sort_by(|a, b| {
-            let d = a.want.total_cmp(&b.want);
-            if d.is_ne() || a.top == b.top {
-                return d;
+        self.items.sort_by(|a, b| a.want.total_cmp(&b.want));
+        // 想落同一列的：上面那行伸下来的（不是 top）在前；同一段上一放一取的看带子的流向（同 channels.js 的 seatBy）
+        for l in self.items.chunk_by_mut(|a, b| a.want == b.want).filter(|l| l.len() > 1) {
+            let mut top_first = false;
+            for a in l.iter().filter(|a| a.top) {
+                let (out, dir) = (ch.sorters[a.who as usize].out, ch.segs[a.seg as usize].dir);
+                if upstream && l.iter().any(|b| !b.top && b.seg == a.seg && ch.sorters[b.who as usize].out != out) {
+                    self.tied = true;
+                    top_first = (if out { -dir } else { dir }) < 0.0;
+                }
             }
-            let out = ch.sorters[a.who as usize].out;
-            if a.seg != b.seg || out == ch.sorters[b.who as usize].out || !upstream {
-                return a.top.cmp(&b.top); // 下面那行伸上来的在前
-            }
-            let dir = ch.segs[a.seg as usize].dir;
-            (if out { -dir } else { dir }).partial_cmp(&0.0).unwrap_or(Ordering::Equal)
-        });
+            l.sort_by_key(|p| p.top != top_first);
+        }
         self.links.clear();
         self.clash.clear();
         let mut slots = 0;
@@ -403,10 +403,6 @@ impl Line {
                 }
             }
             self.items[i].links = (first, self.links.len() as u32);
-            if i > 0 && upstream {
-                let b = &self.items[i - 1];
-                self.tied |= b.want == it.want && b.top != it.top && b.seg == it.seg && ch.sorters[b.who as usize].out != ch.sorters[it.who as usize].out;
-            }
         }
         self.clash.resize(slots as usize, 0);
     }
@@ -795,7 +791,7 @@ struct Lanes {
     bans: Vec<(u64, Vec<u32>)>,
 }
 /// 哪几位是 1
-fn bits(mut m: u64) -> impl Iterator<Item = usize> {
+pub(crate) fn bits(mut m: u64) -> impl Iterator<Item = usize> {
     std::iter::from_fn(move || {
         let j = (m != 0).then(|| m.trailing_zeros() as usize)?;
         m &= m - 1;
@@ -861,7 +857,9 @@ impl Lanes {
                 self.at.extend(lane[..i].iter().map(|l| ((l >> 1) as f64, (l & 1) as f64)));
                 return Some(s.sum);
             }
-            let taken = self.near[i].iter().fold(0u64, |m, &j| m | 1 << lane[j]);
+            // 碰得上的那几段占了哪几处：一位一处，行太多放不下的一个个比
+            let few = self.h <= MAX_ROWS;
+            let taken = if few { self.near[i].iter().fold(0u64, |m, &j| m | 1 << lane[j]) } else { 0 };
             for y in 0..self.h {
                 let p = self.price[i * self.h + y];
                 if p.is_nan() {
@@ -869,7 +867,7 @@ impl Lanes {
                 }
                 for z in 0..2 {
                     let l = (y * 2 + z) as u32;
-                    if taken >> l & 1 == 1 {
+                    if if few { taken >> l & 1 == 1 } else { self.near[i].iter().any(|&j| lane[j] == l) } {
                         continue;
                     }
                     let sum = s.sum + p + if z == 1 { HALF_COST } else { 0.0 };

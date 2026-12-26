@@ -3,21 +3,22 @@
 import { html, raw } from '../../ui/html.js';
 import { icon } from '../../ui/icon.js';
 import { cross } from '../../ui/glyphs.js';
-import { lineBadge, beltVar } from '../../ui/lines.js';
+import { beltVar } from '../../ui/lines.js';
 import { num } from '../../lib/format.js';
 import { detailHead, sec, kv } from '../../ui/station.js';
 // 物流站那块挪到 ui/station.js（预览器也用），这里接着导出给 main.js
 export { stationDetail, stationSliders, ROLE, STATION_SETS, STATION_FLAGS, capOptions } from '../../ui/station.js';
 
 /**
- * 点工厂（样图 12 中）：info 是 detail.js 的 machineInfo；zoom 是放大那张图（工厂居中，分拣器落在带上的那头写线号）；
+ * 点工厂（样图 12 中）：info 是 detail.js 的 machineInfo；zoom 是放大那张图（工厂居中，分拣器落在带上的那头放货物图标）；
+ * 每样进出料一行，顺序和放大图里一样从上到下：图标的框是那条带的颜色，和放大图里的一样，两边对得上（用户 12/26「用图片的方式快速知道抓的都是什么货物」）；
  * need 这条线要多少（线路表里这样东西的每分钟）
  */
 export function machineDetail(info, { zoom = '', need = null } = {}) {
   const per = info.levels > 1 ? `这一叠（${info.levels} 层）每分钟` : '一台每分钟';
-  const row = (r) => html`<li class="gn-mc-row">${r.n ? lineBadge(r.n) : html`<span class="gn-mc-nob"></span>`}<span class="gn-mc-n bl">${r.name}</span><span class="gn-mc-d bl">${r.into ? `从${r.sides}取` : `放到${r.sides}`}，臂长 ${r.arm}</span><span class="gn-mc-io bl">${r.into ? '进' : '出'}</span><span class="gn-mc-v num bl">${num(r.rate, 2)}</span></li>`;
+  const row = (r) => html`<li class="gn-mc-row"><span class="gn-mc-ic" style="--c:${r.n ? beltVar(r.n) : 'var(--ink)'}">${icon(r.name, 32)}</span><span class="gn-mc-n bl">${r.name}</span><span class="gn-mc-d bl">${r.into ? `从${r.sides}取` : `放到${r.sides}`}，臂长 ${r.arm}</span><span class="gn-mc-io bl">${r.into ? '进' : '出'}</span><span class="gn-mc-v num bl">${num(r.rate, 2)}</span></li>`;
   const tools = [info.sorters.length ? `分拣器：${info.sorters.join('、')}` : '', info.belts.length ? `带子：${info.belts.join('、')}` : ''].filter(Boolean).join('，');
-  return html`<section class="gn-pw gn-dt">${detailHead(`${info.name} ${info.tag}`)}
+  return html`<section class="gn-pw gn-dt">${detailHead(`${info.name} ${info.tag}`, '', icon(info.name))}
 <div class="gn-mc-sub"><span class="bl">${info.factory}</span><span class="bl">这组 ${num(info.count)} 台</span></div>
 ${sec(per)}${zoom ? html`<div class="gn-mc-zoom">${raw(zoom)}</div>` : ''}
 <ul class="gn-mc-rows">${info.rows.map(row)}</ul>
@@ -27,9 +28,9 @@ ${tools ? html`<p class="gn-pw-f bl">${tools}</p>` : ''}</section>`;
 
 /**
  * 一路运多少：横着是起点到终点（第几节带），竖着是这一段运多少。每一段平的写上数：段太窄放不下的不写，最多的那段总写；
- * 挨着的两个数离得太近只留一个
+ * 挨着的两个数离得太近只留一个。路上有自动集装机的，在那一节画一道竖虚线、底下放它的图标
  */
-function flowChart(flow, len, max) {
+function flowChart(flow, len, max, pilers = []) {
   const W = 216, H = 132, top = 20, bot = 8, x = (at) => (len > 1 ? (at / (len - 1)) * W : 0), y = (v) => top + (H - top - bot) * (1 - v / Math.max(1, max));
   let d = '';
   const flats = [];
@@ -47,16 +48,17 @@ function flowChart(flow, len, max) {
     placed.push(f);
   }
   const labels = placed.map((f) => `<text class="gn-fl-t" x="${Math.min(W - 14, Math.max(14, f.cx)).toFixed(1)}" y="${(f.py - 7).toFixed(1)}">${num(f.v, 1)}</text>`).join('');
-  return `<svg class="gn-fl" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="gn-fl-b" d="M0 ${H - bot}H${W}"/><path class="gn-fl-l" d="${d}"/>${labels}</svg>`;
+  return `<svg class="gn-fl" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${pilers.map((p) => `<path class="gn-fl-p" d="M${x(p).toFixed(1)} ${top}V${H - bot}"/>`).join('')}<path class="gn-fl-b" d="M0 ${H - bot}H${W}"/><path class="gn-fl-l" d="${d}"/>${labels}</svg>`;
 }
 
 /** 点带子（样图 12 右）：info 是 detail.js 的 routeInfo */
-export function routeDetail(info) {
-  const peak = `最多的一段 ${num(info.max, 1)}${info.cap ? `，这条带能运 ${num(info.cap)}` : ''}`;
-  return html`<section class="gn-pw gn-dt">${detailHead(info.name, info.n ? `${info.n} 号线` : '')}
-<ul class="gn-dt-kvs">${kv('这一段', `L${info.z + 1}，${num(info.cells)} 格`)}${kv('从哪来', info.from)}${kv('到哪去', info.to)}${kv('方向', `${info.head} 到 ${info.tail}`)}</ul>
-${info.max > 0 ? html`${sec('一路运多少', '个 / 分钟')}<div class="gn-fl-box" style="--c:${info.n ? beltVar(info.n) : 'var(--ink)'}">${raw(flowChart(info.flow, info.length, info.max))}<div class="gn-fl-x"><span class="bl">起点</span><span class="bl">终点</span></div></div>` : '' /* 没有工厂从这段取放：量算不出来，不写 0 */}
-<p class="gn-pw-f bl">${info.max > 0 ? html`${peak}<br>` : ''}图上只亮这一条，再点一下放开</p></section>`;
+export function routeDetail(info, { all = false } = {}) {
+  const peak = `最多的一段 ${num(info.max, 1)}${info.cap >= info.max ? (info.pilers.length ? `，那一段能运 ${num(info.cap)}` : `，这条带能运 ${num(info.cap)}`) : ''}`;
+  const at = (p) => Math.min(100 * (1 - 8 / 216), Math.max(100 * 8 / 216, (100 * p) / Math.max(1, info.length - 1)));
+  return html`<section class="gn-pw gn-dt">${detailHead(info.name, info.n ? `${info.n} 号线` : '', info.item ? icon(info.name) : '')}
+<ul class="gn-dt-kvs">${kv('长度', `${info.floors.map((z) => `L${z + 1}`).join('、')}，${num(info.length)} 格`)}${kv('从哪来', info.from)}${kv('到哪去', info.to)}${kv('方向', `${info.head} 到 ${info.tail}`)}</ul>
+${info.max > 0 ? html`${sec('一路运多少', '个 / 分钟')}<div class="gn-fl-box" style="--c:${info.n ? beltVar(info.n) : 'var(--ink)'}">${raw(flowChart(info.flow, info.length, info.max, info.pilers))}${info.pilers.length ? html`<div class="gn-fl-pi">${info.pilers.map((p) => html`<span style="left:${at(p).toFixed(1)}%" title="自动集装机">${icon('自动集装机', 16)}</span>`)}</div>` : ''}<div class="gn-fl-x"><span class="bl">起点</span><span class="bl">终点</span></div></div>` : '' /* 没有工厂从这段取放：量算不出来，不写 0 */}
+<p class="gn-pw-f bl">${info.max > 0 ? html`${peak}<br>` : ''}${all ? '图上同样的货一起亮，再点一下放开' : '图上只亮这一条，再点一下放开'}</p></section>`;
 }
 
 // 导入步骤摘自 web/faq.js 的 bp-library-import。保留目标两侧的按键，方便对照游戏找位置。

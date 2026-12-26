@@ -26,7 +26,8 @@
 //! - 第二遍的 rejectFloor 包一层（下限 ≥ 第一遍的代价就拒，不然问原来的）：JS 不管原来有没有都包，这里照样，所以没给 rejectFloor 时
 //!   第二遍也会提前拒（preLegFloor 只看有没有）。
 //! - 高架之前多问一次（score.rs 的 pre_elev_floor：面积、带长、罚分、结构代价都算上），noLift 时坡道里断开一段再问一次：
-//!   JS 要等 scoreLayout 才问，这时高架已经白算了。只是拒得早，被拒时交回的下限跟着不一样。hooks 的 sooner 开着才问（搜索开着，对拍关着）。
+//!   JS 要等 scoreLayout 才问，这时高架已经白算了；轨道重排之前也多问两次（early_floor、early_full_floor），JS 要等 placePorts 完。
+//!   只是拒得早，被拒时交回的下限跟着不一样。hooks 的 sooner 开着才问（搜索开着，对拍关着）。
 use crate::belts::{self, route_items_with};
 use crate::ctx::{RouteCtx, RouteError};
 use crate::elevation::{
@@ -36,13 +37,13 @@ use crate::piling::product_cap;
 use crate::positions::{place_blocks, Columns};
 use crate::powerholes::{power_holes, PowerHolesInput};
 use crate::score::{
-    pre_elev_floor, pre_leg_elev_floor, pre_leg_floor, pre_leg_sorter_floor, pre_leg_want_floor, score_layout_take,
-    sorter_plan_of, ScoreScratch,
+    early_floor, early_full_floor, pre_elev_floor, pre_leg_elev_floor, pre_leg_floor,
+    pre_leg_sorter_floor, pre_leg_want_floor, score_layout_take, sorter_plan_of, ScoreScratch,
 };
 pub use crate::score::{Routed, Scored};
 use crate::sorters;
 use crate::ports::{self, place_ports_with};
-use crate::tracks::{self, place_tracks_with};
+use crate::tracks::{self, settle_tracks, stack_rows};
 use model::graph::RowSide;
 use model::layout::{HolePlan, RouteOutcome};
 use model::options::{EarlySorters, Opt, PowerKind, RouteHooks, RouteOptions};
@@ -90,6 +91,8 @@ pub struct RouteScratch {
     pub calls: u64,
     /// JS 的 routeStage：最近一次 route() 第一遍在哪一问被拒
     pub stage: RouteStage,
+    /// 要记工作量的账：stage 得和 JS 的对得上，分不清是哪一问拒的就不提前问
+    pub tally: bool,
 }
 
 impl RouteScratch {
@@ -97,7 +100,7 @@ impl RouteScratch {
         Self::default()
     }
 
-    /// 用完的 route_lite 结果还回来（可以不还，结果一样）：块的位置表（places、pos）、布线写的段的取放表、链、两侧表的缓冲
+    /// 用完的 route_lite 结果还回来（可以不还，结果一样）：块的位置表（places、pos）、布线写的段、取放口、链、两侧表的缓冲
     /// 留给下一次覆盖着写，省得一次次分配、释放。搜索里每个候选算完、不留的那份还回来就行（留着当当前解的不用还；
     /// 被 rejectFloor 拒了的不用还，layout() 自己收了）
     pub fn give_back(&mut self, r: Routed) {
@@ -105,7 +108,8 @@ impl RouteScratch {
             let mut s = *s;
             let (pos, places) = s.take_pos();
             self.cols.give_back_pos(pos, places);
-            self.belts.give_back(s.segments, s.chains, s.sides);
+            self.belts
+                .give_back(s.segments, s.taps, s.chains, s.sides);
         }
     }
 }
@@ -298,6 +302,7 @@ fn layout_once(
     if let Ok(Stepped::Out(Routed::Rejected { .. }) | Stepped::Loose(_)) = out {
         sc.belts.give_back(
             std::mem::take(&mut c.segments),
+            std::mem::take(&mut c.taps),
             std::mem::take(&mut c.chains),
             std::mem::take(&mut c.sides),
         );
@@ -315,17 +320,34 @@ fn steps(
     let first = c.hole_plan.is_none();
     place_blocks(c)?;
     route_items_with(c, &mut sc.belts)?;
-    place_tracks_with(c, &mut sc.tracks)?;
+    stack_rows(c, &mut sc.tracks);
     if c.graph.row_phases.is_some_and(|n| n > 0.0) {
         if let Some(more) = loose_rows(c) {
             return Ok(Stepped::Loose(more));
         }
     }
-    place_ports_with(c, &mut sc.ports)?;
-    // 退火提前拒绝：高架之前按最终代价的下限问一次（preLegFloor，算不了时 None；JS 里高架约占 route 一半时间，Rust 里约两成）
     if first {
         sc.stage = RouteStage::Other;
     }
+    // 总高、段长定了就先问一次，没拒再加上结构代价、高架至少几格问一次：六成的候选在这里被拒，轨道不用重排、出入口不用放。
+    // 第二遍不问：它被拒时交回哪一遍要看下限有没有到第一遍的代价，这里问的比后面那几问低
+    if hooks.sooner && first {
+        if let Some(e) = early_floor(c, hooks) {
+            if ask(hooks, e.floor) {
+                sc.stage = RouteStage::PreLeg;
+                return Ok(Stepped::Out(Routed::Rejected { cost: e.floor }));
+            }
+            if !opt.quick && !sc.tally {
+                let f = early_full_floor(c, &e);
+                if ask(hooks, f) {
+                    return Ok(Stepped::Out(Routed::Rejected { cost: f }));
+                }
+            }
+        }
+    }
+    settle_tracks(c, &mut sc.tracks)?;
+    place_ports_with(c, &mut sc.ports)?;
+    // 退火提前拒绝：高架之前按最终代价的下限问一次（preLegFloor，算不了时 None；JS 里高架约占 route 一半时间，Rust 里约两成）
     let floor_pre = pre_leg_floor(c, hooks);
     if let Some(f) = floor_pre {
         if ask(hooks, f) {

@@ -365,6 +365,8 @@ route_options! {
         entry_weight: f64 = req opt "entryWeight" => 40.0,
         same_side: bool = req opt "sameSide" => true,
         group_ports: bool = req opt "groupPorts" => true,
+        /// 进口都在右边、出口都在左边，各排在一处（plan::ports 的 gather_ports）
+        port_sides: bool = req opt "portSides" => false,
         no_lift: bool = req opt "noLift" => false,
         long_from: f64 = req opt "longFrom" => 24.0,
         long_weight: f64 = req opt "longWeight" => 1.0,
@@ -405,6 +407,8 @@ route_options! {
         west_free: Option<Value> = opt "westFree",
         /// 跨线块固定的行宽和内部空列
         row_width: Option<f64> = opt "rowWidth",
+        /// 目标长宽比：排版内核的行宽瞄着它；≥ 1 时竖的、方的图加代价（plan::shared 的 tallness）
+        aspect_target: Option<Option<f64>> = opt_nul "aspectTarget",
         mid_streets: Option<f64> = opt "midStreets",
         /// 靠接缝的一边、离接缝的软代价及通到接缝的高架
         seam_edge: Option<Option<String>> = opt_nul "seamEdge",
@@ -467,12 +471,9 @@ pub const DRIVER_ONLY_KEYS: [&str; 23] = [
     "pileTech",
 ];
 
-/// 搜索读、Rust 版也读的键里没写成字段、放在 extra 里的（排版内核的目标长宽比，place/ts.rs 读）
-pub const SEARCH_EXTRA_KEYS: [&str; 1] = ["aspectTarget"];
-
 impl RouteOptions {
     /// Rust 版的搜索跑不了这份选项的原因，没有时 None。extra 里（不是 DEFAULTS 和写成字段的那些）每个键都要认识：
-    /// 只给驱动、后处理读的（[`DRIVER_ONLY_KEYS`]、rr 加大写字母开头的重走参数）和 [`SEARCH_EXTRA_KEYS`] 照常跑；
+    /// 只给驱动、后处理读的（[`DRIVER_ONLY_KEYS`]、rr 加大写字母开头的重走参数）照常跑；
     /// 别的不认识的键都不跑。
     /// 不跑的交回去，JS 那头照 JS 跑、记一次「option」退回（src/plan/rust-engine.js）：悄悄不管一个选项会排出不一样的图
     pub fn unsupported(&self) -> Option<String> {
@@ -493,7 +494,7 @@ impl RouteOptions {
             let k = k.as_str();
             let reroute_param =
                 k.len() > 2 && k.starts_with("rr") && k.as_bytes()[2].is_ascii_uppercase();
-            if DRIVER_ONLY_KEYS.contains(&k) || SEARCH_EXTRA_KEYS.contains(&k) || reroute_param {
+            if DRIVER_ONLY_KEYS.contains(&k) || reroute_param {
                 continue;
             }
             return Some(format!("routeOptions.{k} 是 Rust 版不认识的键"));

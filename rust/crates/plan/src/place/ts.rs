@@ -6,7 +6,7 @@
 //! 起点（初始解、热启动、接力那张）不带：JS 的初始解也不带；热启动那张 JS 带着，这里第一步从头断行，结果一样。
 //!
 //! 1. [`setup`]：searchSetup 里排版内核那几项（JS 的 S）建 [`TsCtx`]：caps = blockCaps(graph, routeOptions)，stations（stationHoles 时
-//!    stationEstimate，否则 0），gapsOn（power 是 'tesla'），aspect（aspectTarget ?? null；model 的 RouteOptions 没有这个键，在 extra 里），
+//!    stationEstimate，否则 0），gapsOn（power 是 'tesla'），aspect（aspectTarget ?? null），
 //!    usable、lanky（search.rs 算好的）。主干内核的 masterCaps 这时是 None（JS 同）。
 //! 2. [`states`]：makeStates 的 typesetStates。
 //! 3. [`warm_state`]：prepare 的接力起点 `{ seq: warm.seq, W: warm.W, bays?, gaps?, ...typeset(graph, warm.seq, warm.W, caps, warm.bays, warm.gaps) }`。
@@ -37,18 +37,14 @@ fn bad(m: impl Into<String>) -> SearchError {
     SearchError::BadInput(m.into())
 }
 
-/// searchSetup 的排版内核那几项。aspectTarget 不是数（也不是 null、undefined）时报错（JS 会照 `aspect > 0` 比下去）
+/// searchSetup 的排版内核那几项
 pub fn setup<'g>(
     graph: &'g Graph,
     ro: &RouteOptions,
     usable: Option<f64>,
     lanky: bool,
 ) -> Result<TsSetup<'g>, SearchError> {
-    let aspect = match ro.extra.get("aspectTarget") {
-        None | Some(Value::Null | Value::Undef) => None,
-        Some(Value::Num(x)) => Some(*x),
-        Some(v) => return Err(bad(format!("aspectTarget 要是数，实际是{}", v.kind()))),
-    };
+    let aspect = ro.aspect_target.flatten();
     let caps = block_caps(graph, ro, false);
     let stations = if ro.station_holes == Some(true) {
         station_estimate(graph, ro)
@@ -254,19 +250,19 @@ pub fn warm_state(t: &TsSetup, warm: &Value) -> Result<SearchState, SearchError>
     Ok(to_search(&t.ctx, st))
 }
 
-/// runRound 的一步（typesetNeighbor）：st 是当前排法，live 是它在排版内核里的样子，hot 没有时是 None（起点扰动那几步），
+/// runRound 的一步（typesetNeighbor）：st 是当前排法，live 是它在排版内核里的样子，hot 是和惩罚有关的块（起点扰动那几步是空的），
 /// progress 是 i / iterations。交回草稿（要用时 [`plan_of`] 才拼 rows、blocks、pads）
 pub fn neighbor<R: FnMut() -> f64>(
     t: &TsSetup,
     st: &SearchState,
     live: &Live,
     rand: &mut R,
-    hot: Option<&[String]>,
+    hot: &[String],
     progress: Option<f64>,
 ) -> TsDraft {
     let view = live.x.view(st, live.dp.as_ref());
     t.ctx
-        .neighbor_draft(view, rand, hot.unwrap_or(&[]), progress)
+        .neighbor_draft(view, rand, hot, progress)
         .0
 }
 

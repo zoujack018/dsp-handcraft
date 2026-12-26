@@ -61,13 +61,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Sammelt ihr meine Daten?',
-        a: [
-          'Keine persönlichen Daten und keine IP-Adressen.',
-          'Um zu wissen, was verbessert werden muss, sendet die Seite einige anonyme Einträge:',
-          'Ob eine Erzeugung geklappt hat oder fehlgeschlagen ist, welche Einstellungen genutzt wurden und wie lange es gedauert hat.',
-          'Kopien, Likes und welches Bild geteilt wurde.',
-          'Von einer Kopie, die auf deinem eigenen Rechner geöffnet wird, wird nichts gesendet.',
-        ],
+        a: ['Keine persönlichen Daten und keine IP-Adressen.', 'Wir sammeln anonyme Einträge, etwa zu fehlgeschlagenen Erzeugungen, Kopien, Likes und geteilten Links, um die Seite zu verbessern.'],
       },
     ],
   },
@@ -95,13 +89,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Sammelt ihr meine Daten?',
-        a: [
-          'Keine persönlichen Daten und keine IP-Adressen.',
-          'Um zu wissen, was verbessert werden muss, sendet die Seite einige anonyme Einträge:',
-          'Ob eine Erzeugung geklappt hat oder fehlgeschlagen ist, welche Einstellungen genutzt wurden und wie lange es gedauert hat.',
-          'Kopien, Likes und welches Bild geteilt wurde.',
-          'Von einer Kopie, die auf deinem eigenen Rechner geöffnet wird, wird nichts gesendet.',
-        ],
+        a: ['Keine persönlichen Daten und keine IP-Adressen.', 'Wir sammeln anonyme Einträge, etwa zu fehlgeschlagenen Erzeugungen, Kopien, Likes und geteilten Links, um die Seite zu verbessern.'],
       },
     ],
   },

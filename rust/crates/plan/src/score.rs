@@ -25,11 +25,12 @@
 //! 6. score_layout(c, hooks, s)；opt.no_lift 又没被拒时给布局加 no_lift = Some(true)。
 // 照抄 JS 的写法：!(a >= b) 遇 NaN 和 a < b 不一样；区间判断照 JS 写两个比较
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::manual_range_contains)]
-use crate::ctx::{side_no, RouteCtx, RouteError, SideLists, SorterPlan};
+use crate::ctx::{side_no, RouteCtx, RouteError, SegTaps, SideLists, SorterPlan};
+use crate::elevation::leg_least;
 use crate::holes::{station_holes_in, HoleOpts, HoleScratch, HoleView};
 use crate::power::{power_bands_in, power_type, PowerOpts, PowerScratch, PowerView};
 use crate::roads::{road_stats_in, road_stats_legs, RoadScratch, RoadsAt};
-use crate::shared::{is_lanky, lanky_hard_on, LANKY_RATIO, STATION_COLS, TOL};
+use crate::shared::{is_lanky, lanky_hard_on, tallness, LANKY_RATIO, STATION_COLS, TOL};
 use crate::sorters::{
     side_cap, sorter_counts, sorter_plan, speed_at, speed_table, PosView, Scratch, Slow,
     SorterInput, SorterOpts,
@@ -39,7 +40,7 @@ use model::conv::Dict;
 use model::golden::fast::HashSet;
 use model::golden::fast::IndexMap;
 use model::graph::Group;
-use model::ids::ItemKey;
+use model::ids::{ItemKey, RealItem};
 use model::layout::{
     Chain, Channel, Cont, HolePlan, Holes, LabGap, Layout, Leg, LegKind, Part, Penalty,
     PenaltyKind, Port, Pos, PowerPlan, Roads, RouteOutcome, Segment, Shape, Side, SprayGap,
@@ -49,6 +50,48 @@ use model::options::{Opt, PenaltyTable, RouteHooks};
 use model::state::{Block, SearchState};
 
 // ---------- 小工具 ----------
+
+/// 成品带没从左边出、口没挨在一处（opt.portSides）：每条、每多一处计这么多。够让退火空出一列绕过去，不够让它把图排大一圈
+const OUT_STRAY: f64 = 120.0;
+
+/// 进口（出口）没挨在一处：多分了几处。同一列、中间空不超过 3 行算挨着
+fn apart(legs: &[Leg], inward: bool) -> f64 {
+    let mut ls: Vec<(f64, f64)> = legs
+        .iter()
+        .filter(|l| l.seam.is_none() && l.kind_str() == if inward { "in" } else { "out" })
+        .map(|l| (l.edge().expect("出入口"), l.py().expect("出入口")))
+        .collect();
+    ls.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    ls.windows(2)
+        .filter(|w| w[0].0 != w[1].0 || w[1].1 - w[0].1 > 4.0)
+        .count() as f64
+}
+
+/// 各种成品的出口数超过运力所需的部分（入口的见 shape.entries）。all：没单独定的一条带最多运多少
+fn spare_outs(legs: &[Leg], opt: &Opt, all: f64) -> f64 {
+    let mut by: Vec<(RealItem, f64, f64)> = Vec::new(); // 哪种、几条、一共出多少
+    for leg in legs {
+        if !matches!(leg.kind, LegKind::Out(_)) {
+            continue;
+        }
+        let k = leg.item_id.real();
+        match by.iter_mut().find(|q| q.0 == k) {
+            Some(q) => {
+                q.1 += 1.0;
+                q.2 += leg.rate;
+            }
+            None => by.push((k, 1.0, leg.rate)),
+        }
+    }
+    by.iter()
+        .map(|&(k, n, rate)| {
+            jsmath::max(
+                0.0,
+                n - (rate / cap_of(opt, all, ItemKey(k.0)) - TOL).ceil(),
+            )
+        })
+        .sum()
+}
 
 /// `${x}`：JS 的数转字符串
 fn js(x: f64) -> String {
@@ -223,9 +266,9 @@ fn penalty_table_nonneg(p: &PenaltyTable) -> bool {
 
 // ---------- 提前拒绝的下限 ----------
 
-/// preLegFloor(c)：高架之前按最终代价的下限问一次（route.js 的 layout() 在 placePorts 之后调）。
-/// 没有 rejectFloor、或者进最终代价的权重、惩罚有负的，返回 None（JS 的 null），调用方照常往下算
-pub fn pre_leg_floor(c: &RouteCtx, hooks: &RouteHooks) -> Option<f64> {
+/// 提前问的下限能不能算、已经记下的惩罚（最终 penalty 的前缀子集）是多少：没有 rejectFloor、或者进最终代价的权重、惩罚有负的，
+/// 返回 None（JS 的 null），调用方照常往下算
+fn floor_pen(c: &RouteCtx, hooks: &RouteHooks) -> Option<f64> {
     let opt = c.opt;
     hooks.reject_floor.as_ref()?;
     if !(opt.area_weight >= 0.0
@@ -248,11 +291,109 @@ pub fn pre_leg_floor(c: &RouteCtx, hooks: &RouteHooks) -> Option<f64> {
     if c.penalties.iter().any(|x| !(x.amount >= 0.0)) {
         return None;
     }
-    // 已经记下的惩罚（最终 penalty 的前缀子集）
     let mut pen = 0.0;
     for x in c.penalties.iter() {
         pen += x.amount;
     }
+    Some(pen)
+}
+
+/// 各行的高低定了（tracks.rs 的 stack_rows）、轨道还没重排、出入口还没放时的下限（[`early_floor`]），和算它用的几样
+pub struct EarlyFloor {
+    pub floor: f64,
+    width: f64,
+    cells: f64,
+    pen: f64,
+}
+
+/// 不超过后面 [`pre_leg_floor`] 的下限：面积按总高和段的右端算，地面带按段长算；要接到边缘的出入口，段的端头不在边缘列上的，
+/// 不管是沿地面接过去还是在边缘列另开一个口，至少多 1 格。物流站靠左侧时站还会加高，不算
+pub fn early_floor(c: &RouteCtx, hooks: &RouteHooks) -> Option<EarlyFloor> {
+    if c.side {
+        return None;
+    }
+    let pen = floor_pen(c, hooks)?;
+    let mut max_x = c.x_r - 1.0;
+    let mut cells = 0.0;
+    for s in &c.segments {
+        max_x = jsmath::max(max_x, s.b);
+        cells += s.b - s.a + 1.0;
+    }
+    if c.opt.free_ends != Some(true) {
+        for l in &c.legs {
+            if let Some((edge, end, _)) = edge_leg(c, l) {
+                max_x = jsmath::max(max_x, edge);
+                if !c.at_port(end, edge) {
+                    cells += 1.0;
+                }
+            }
+        }
+    }
+    let width = max_x + 1.0;
+    Some(EarlyFloor {
+        floor: width * c.height * c.opt.area_weight + cells + pen,
+        width,
+        cells,
+        pen,
+    })
+}
+
+/// 要接到边缘的出入口：边缘列、段的端头、从端头往边缘走的方向（出口按段的流向）。
+/// 夹带的可能换到另一边出，接缝口在哪列另定，都返回 None
+fn edge_leg(c: &RouteCtx, l: &Leg) -> Option<(f64, f64, f64)> {
+    if l.seam.is_some() {
+        return None;
+    }
+    match &l.kind {
+        LegKind::In(x) => {
+            let end = c.segments[x.to as usize].entry_x?;
+            Some((x.edge, end, jsmath::sign(x.edge - end)))
+        }
+        LegKind::Out(x) if x.gap.is_none() => {
+            let s = &c.segments[x.from as usize];
+            Some((x.edge, s.exit_x?, s.dout))
+        }
+        _ => None,
+    }
+}
+
+/// 接着 [`early_floor`] 再算紧一点，不超过后面的 [`pre_elev_floor`]（它总会问到，所以只是拒得早）：分拣器位的罚分、结构代价
+/// 这时都定了，高架至少有几格也数得出来（段在第几条轨还没定，竖直那截按离得最近的两条轨算）。留 1e-6 盖过舍入
+pub fn early_full_floor(c: &mut RouteCtx, e: &EarlyFloor) -> f64 {
+    count_shape(c);
+    let (opt, p) = (c.opt, c.p());
+    let broken = p.route * 4.0;
+    let mut legs = 0.0;
+    for l in &c.legs {
+        if let LegKind::Link(k) = &l.kind {
+            // 同 elevation.rs 的 cells_link：段尾到竖直列、竖直那截、竖直列到段首前一格
+            let (s0, s1) = (&c.segments[k.from as usize], &c.segments[k.to as usize]);
+            let (lo, hi) = (s0.ch.min(s1.ch) as usize, s0.ch.max(s1.ch) as usize);
+            let rise = if lo == hi {
+                0.0
+            } else {
+                c.channels[hi].base - (c.channels[lo].base + c.channels[lo].n - 1.0)
+            };
+            let out = (k.xv - s0.exit_x.unwrap_or(0.0)) * s0.dout;
+            let back = (s1.entry_x.unwrap_or(0.0) - k.xv) * s1.dir - 1.0;
+            let n = jsmath::max(0.0, out) + rise + jsmath::max(0.0, back);
+            legs += jsmath::min(leg_least(opt, n), broken);
+        } else if opt.free_ends != Some(true) {
+            // 沿地面接到边缘的也要这么多格，有一格算在 e 里了。流向背着边缘的出口最少只有两格，不算
+            if let Some((edge, end, d)) = edge_leg(c, l).filter(|x| !c.at_port(x.1, x.0)) {
+                legs += jsmath::min(jsmath::max(0.0, (edge - end) * d - 1.0), broken);
+            }
+        }
+    }
+    let mut pen = add_slots_pen(c, e.pen);
+    pen += fill_pen(c, e.width);
+    let shape = shape_cost(c, e.width);
+    e.width * c.height * opt.area_weight + e.cells + legs + pen + shape - 1e-6
+}
+
+/// preLegFloor(c)：高架之前按最终代价的下限问一次（route.js 的 layout() 在 placePorts 之后调）
+pub fn pre_leg_floor(c: &RouteCtx, hooks: &RouteHooks) -> Option<f64> {
+    let pen = floor_pen(c, hooks)?;
     Some(pre_leg_base(c) + pen)
 }
 
@@ -294,6 +435,8 @@ fn sorter_input<'a>(c: &'a RouteCtx) -> SorterInput<'a> {
         row_above: &c.row_above,
         channels: &c.channels,
         segments: &c.segments,
+        taps: Some(&c.taps),
+        counted: false,
     }
 }
 
@@ -312,7 +455,11 @@ pub fn sorter_plan_of(c: &RouteCtx, s: &mut Scratch) -> Result<SorterPlan, Route
         cache: opt.sorter_cache,
         count_only: false,
     };
-    sorter_plan(s, c.graph, &sorter_input(c), &c.sides, &o).map_err(sorter_err)
+    let l = SorterInput {
+        counted: c.want_no != 0 && c.want_no == s.counted(),
+        ..sorter_input(c)
+    };
+    sorter_plan(s, c.graph, &l, &c.sides, &o).map_err(sorter_err)
 }
 
 /// 分拣器的 clash → shortfall → tracks → slow 逐条加到 pen 上（和 scoreLayout 记的先后一样）
@@ -412,6 +559,7 @@ pub fn pre_leg_want_floor(c: &mut RouteCtx, s: &mut Scratch) -> Result<Option<f6
     .map_err(sorter_err)?;
     pen = add_count_pen(p, counts.n_too_long, counts.n_slow, pen);
     c.want_counts = Some(counts);
+    c.want_no = s.counted();
     Ok(Some(pre_leg_base(c) + pen))
 }
 
@@ -781,7 +929,9 @@ pub struct Scored {
     pub row_below: Vec<f64>,
     pub row_above: Vec<f64>,
     pub channels: Vec<Channel>,
+    /// 段的 taps 空着，在 taps 里（拼布局时写）
     pub segments: Vec<Segment>,
+    pub taps: SegTaps,
     pub legs: Vec<Leg>,
     pub ports: Vec<Port>,
     pub chains: Vec<Chain>,
@@ -934,6 +1084,8 @@ impl Scored {
         sorter_lengths.insert("2", n2);
         sorter_lengths.insert("3", n3);
         let places = self.places;
+        let mut segments = self.segments;
+        self.taps.fill(&places, &mut segments);
         let sides = self.sides.to_map(self.pos_keys.keys());
         let pos = self
             .pos_keys
@@ -949,7 +1101,7 @@ impl Scored {
             row_below: self.row_below,
             row_above: self.row_above,
             channels: self.channels,
-            segments: self.segments,
+            segments,
             legs,
             ports: self.ports,
             chains: self.chains,
@@ -1124,10 +1276,38 @@ fn fill_of(c: &RouteCtx, width: f64) -> f64 {
     }
 }
 
+/// 太空的罚分
+fn fill_pen(c: &RouteCtx, width: f64) -> f64 {
+    let fill = fill_of(c, width);
+    if fill < c.opt.min_fill {
+        jsmath::round(c.p().fill * (c.opt.min_fill - fill) * (width * c.height))
+    } else {
+        0.0
+    }
+}
+
+/// 结构代价的几个数（shape_counts）和轨道、高架怎么排无关：一张里数一次，留在 c.shape
+fn count_shape(c: &mut RouteCtx) {
+    if c.shape.is_none() {
+        c.shape = Some(shape_counts(c));
+    }
+}
+
+/// 结构代价里不看高架的几项
+fn shape_cost(c: &RouteCtx, width: f64) -> f64 {
+    let opt = c.opt;
+    let sh = c.shape.as_ref().expect("count_shape 数过");
+    sh.single * opt.single_weight * width
+        + sh.split * opt.split_weight
+        + sh.far * opt.far_weight
+        + sh.entries * opt.entry_weight
+}
+
 /// 高架定层之前的下限：面积、地面带、结构代价、太空的罚分这时都定了，高架至少有水平那几格（legs 由
 /// elevation.rs 的 [`crate::elevation::leg_cost_floor`] 算）。分拣器排好了（c.sorter_plan）就连它的惩罚和长度代价一起算。
 /// 只在 preLegFloor 算得了时用（权重、罚分都不是负的）
-pub fn pre_elev_floor(c: &RouteCtx, legs: f64) -> f64 {
+pub fn pre_elev_floor(c: &mut RouteCtx, legs: f64) -> f64 {
+    count_shape(c);
     let (opt, p) = (c.opt, c.p());
     let mut width = c.x_r;
     for s in &c.segments {
@@ -1144,15 +1324,8 @@ pub fn pre_elev_floor(c: &RouteCtx, legs: f64) -> f64 {
     } else if let Some(n) = &c.want_counts {
         pen = add_count_pen(p, n.n_too_long, n.n_slow, pen);
     }
-    let fill = fill_of(c, width);
-    if fill < opt.min_fill {
-        pen += jsmath::round(p.fill * (opt.min_fill - fill) * (width * c.height));
-    }
-    let sh = shape_counts(c);
-    let shape = sh.single * opt.single_weight * width
-        + sh.split * opt.split_weight
-        + sh.far * opt.far_weight
-        + sh.entries * opt.entry_weight;
+    pen += fill_pen(c, width);
+    let shape = shape_cost(c, width);
     pre_leg_base(c) + legs + pen + shape + len
 }
 
@@ -1459,7 +1632,7 @@ fn score_impl(
             what: PenWhat::Fill(fill, opt.min_fill),
         });
     }
-    let mut shape = shape_counts(c);
+    let mut shape = c.shape.take().unwrap_or_else(|| shape_counts(c));
     shape.long = long_cells;
     shape.cost = shape.single * opt.single_weight * width
         + shape.split * opt.split_weight
@@ -1492,6 +1665,23 @@ fn score_impl(
         taste.cost = taste.pyramid * opt.pyramid_weight
             + taste.turns * opt.turn_weight
             + taste.lifts * opt.lift_weight;
+    }
+    // 要横着的图（opt.aspectTarget ≥ 1）：排成了竖的、方的加代价
+    if opt.aspect_target.flatten().is_some_and(|a| a >= 1.0) {
+        taste.cost += area * tallness(width, height);
+    }
+    // 进口、出口各归一边时（opt.portSides），还从右边出的成品带
+    if opt.port_sides && !c.side && opt.free_ends != Some(true) {
+        for leg in &c.legs {
+            if matches!(leg.kind, LegKind::Out(_))
+                && leg.seam.is_none()
+                && leg.edge().is_some_and(|e| e > 0.0)
+            {
+                taste.cost += OUT_STRAY;
+            }
+        }
+        taste.cost += (apart(&c.legs, true) + apart(&c.legs, false)) * OUT_STRAY;
+        taste.cost += spare_outs(&c.legs, opt, c.pile_cap) * opt.entry_weight;
     }
     // 退火提前拒绝：到这里面积、带数、叠层、结构、口味代价和已经记下的惩罚都定了，没算的都不是负的，
     // 按最终代价同样的次序、把没算的项当 0 加出来的下限不会比最终代价高。分拣器排完再问一次
@@ -1858,6 +2048,7 @@ fn score_impl(
         row_above: grab(take, &mut c.row_above),
         channels: grab(take, &mut c.channels),
         segments: grab(take, &mut c.segments),
+        taps: grab(take, &mut c.taps),
         legs: grab(take, &mut c.legs),
         ports: grab(take, &mut c.ports),
         chains: grab(take, &mut c.chains),

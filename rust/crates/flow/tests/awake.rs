@@ -1,6 +1,7 @@
 //! 分拣器没事就睡，等人来叫；叫早了不要紧，叫晚了结果就变。随机搭的小网络各跑两遍：照常睡、每帧都看一眼，
-//! 每一叠是几时从哪条带送走的都要一样。
-use flow::{run_exits, Net, Order};
+//! 每一叠是几时从哪条带送走的都要一样。再各跑两遍：转圈了就停、一帧帧跑到底，量出来的也要一个不差。
+use flow::{run, run_exits, run_plain, Net, Order};
+use golden::Value;
 
 struct Rng(u64);
 impl Rng {
@@ -43,12 +44,18 @@ fn draw(r: &mut Rng) -> (String, String) {
     let mixed = r.below(2) == 0;
     let labs = r.below(3) == 0;
     let (one, two) = (2 + r.below(5), 1 + r.below(4));
+    // 四张里一张有慢的：做一次要上千帧
+    let crawl = r.below(4) == 0;
     let mut n = 0;
     for _ in 0..one {
         let side = if r.below(4) == 0 { ",[4,1]" } else { "" };
         facs.push(format!(
             r#"{{"lab":false,"kind":5,"spend":{},"speed":{},"extra":{},"up":-1,"takes":[[1,{}]],"gives":[[2,{}]{side}]}}"#,
-            r.one(&[600_000, 1_200_000, 3_600_000]),
+            if crawl && r.below(2) == 0 {
+                18_000_000
+            } else {
+                r.one(&[600_000, 1_200_000, 3_600_000])
+            },
             r.one(&[7_500, 10_000, 20_000]),
             r.below(2) == 0,
             1 + r.below(3),
@@ -63,11 +70,13 @@ fn draw(r: &mut Rng) -> (String, String) {
         }
         n += 1;
     }
+    // 慢的研究站少存料、少往上递
+    let slow = if crawl { 7_200_000 } else { 1_800_000 };
     for _ in 0..two {
         let up = if labs { n + 1 } else { -1 };
         let make = |up: i32| {
             format!(
-                r#"{{"lab":{labs},"kind":5,"spend":1800000,"speed":10000,"extra":false,"up":{up},"takes":[[2,2],[3,1]],"gives":[[5,1]]}}"#
+                r#"{{"lab":{labs},"kind":5,"spend":{slow},"speed":10000,"extra":false,"up":{up},"takes":[[2,2],[3,1]],"gives":[[5,1]]}}"#
             )
         };
         facs.push(make(up));
@@ -80,6 +89,11 @@ fn draw(r: &mut Rng) -> (String, String) {
                 let filter = r.one(&[0, if from == 1 { 2 } else { 3 }]);
                 arm(r, format!("{from},{at}"), format!("{n}"), filter);
             }
+        }
+        if r.below(4) == 0 {
+            // 不经过带子，从第一排直接递过来
+            let from = r.below(one);
+            arm(r, format!("{from}"), format!("{n}"), 0);
         }
         let at = spot(r, 2);
         arm(r, format!("{n}"), format!("2,{at}"), 0);
@@ -231,17 +245,94 @@ fn draw(r: &mut Rng) -> (String, String) {
     (net, order)
 }
 
+/// 再拼上几张不相干的（more 里抽一个）：各转各的圈，出的是同一种成品，按要的量拿走时几条带尾共用一份
+fn draws(r: &mut Rng, more: &[i32]) -> (Value, Value) {
+    let (net, order) = draw(r);
+    let mut all = golden::parse(&net).unwrap();
+    for _ in 0..r.one(more) {
+        let net = draw(r).0;
+        join(&mut all, golden::parse(&net).unwrap());
+    }
+    (all, golden::parse(&order).unwrap())
+}
+
+fn list<'a>(v: &'a mut Value, key: &str) -> &'a mut Vec<Value> {
+    match v {
+        Value::Obj(m) => match m.get_mut(key) {
+            Some(Value::Arr(a)) => a,
+            x => panic!("{key} 不是一排：{x:?}"),
+        },
+        _ => panic!("不是对象：{v:?}"),
+    }
+}
+
+/// 把 more 接在 all 后面，里头的编号都往后挪
+fn join(all: &mut Value, mut more: Value) {
+    let (belts, facs) = (list(all, "belts").len(), list(all, "facs").len());
+    let shift = |x: &mut Value, n: usize| match x {
+        Value::Num(x) if *x >= 0.0 => *x += n as f64,
+        _ => {}
+    };
+    let field = |v: &mut Value, key: &str, n: usize| match v {
+        Value::Obj(m) => shift(m.get_mut(key).expect(key), n),
+        _ => panic!("不是对象：{v:?}"),
+    };
+    for x in list(&mut more, "facs") {
+        field(x, "up", facs);
+    }
+    for x in list(&mut more, "arms") {
+        for end in ["from", "to"] {
+            let e = list(x, end);
+            let n = if e.len() == 2 { belts } else { facs };
+            shift(&mut e[0], n);
+        }
+    }
+    for x in list(&mut more, "coats") {
+        shift(&mut list(x, "on")[0], belts);
+        shift(&mut list(x, "feed")[0], belts);
+    }
+    for x in list(&mut more, "pilers") {
+        field(x, "from", belts);
+        field(x, "to", belts);
+    }
+    for x in list(&mut more, "fans") {
+        for end in ["from", "to"] {
+            list(x, end).iter_mut().for_each(|k| shift(k, belts));
+        }
+    }
+    for x in list(&mut more, "heads") {
+        field(x, "k", belts);
+    }
+    for x in list(&mut more, "tails") {
+        field(x, "k", belts);
+        if let Some(k) = list(x, "to").first_mut() {
+            shift(k, belts);
+        }
+    }
+    for key in [
+        "belts", "facs", "arms", "coats", "pilers", "fans", "heads", "tails",
+    ] {
+        let x = std::mem::take(list(&mut more, key));
+        list(all, key).extend(x);
+    }
+}
+
 #[test]
 fn sleeping_changes_nothing() {
     let (mut busy, mut idle) = (0, 0);
     for seed in 0..500u64 {
         let mut r = Rng(seed * 131 + 7);
-        let (net, order) = draw(&mut r);
-        let net = Net::from_v(&golden::parse(&net).unwrap()).unwrap();
+        let (net, order) = draws(&mut r, &[0, 0, 1, 2]);
+        let net = Net::from_v(&net).unwrap();
+        let mut order = Order::from_v(&order).unwrap();
         // 量的时候逐分钟各看一次：只留第 1～k 分钟，每个 k 的最后一分钟都比
         let last = 1 + r.below(8);
-        let mut order = Order::from_v(&golden::parse(&order).unwrap()).unwrap();
         order.from.truncate(last as usize);
+        // 有的只按要的量拿走
+        for g in &mut order.goals {
+            g.rate = r.one(&[45.5, 300.0, 1e6]);
+            g.cut = r.below(3) == 0;
+        }
         let ((a, x), (b, y)) = (
             run_exits(&net, &order, false),
             run_exits(&net, &order, true),
@@ -262,6 +353,43 @@ fn sleeping_changes_nothing() {
         }
     }
     assert!(busy > 250, "真出了成品的 {busy}，没出的 {idle}");
+}
+
+#[test]
+fn stopping_on_a_lap_changes_nothing() {
+    let (mut busy, mut early) = (0, 0);
+    for seed in 0..600u64 {
+        let mut r = Rng(seed * 977 + 3);
+        let (net, order) = draws(&mut r, &[0, 0, 0, 1]);
+        let net = Net::from_v(&net).unwrap();
+        let mut o = Order::from_v(&order).unwrap();
+        // 和网页上一样分几次量；要的量有高有低，有的只按要的拿走，有的一次就够
+        o.from = r
+            .one(&[
+                &[2.0, 5.0, 12.0][..],
+                &[1.0, 9.0],
+                &[4.0],
+                &[3.0, 3.5, 20.0],
+            ])
+            .to_vec();
+        o.minutes = r.one(&[1.0, 5.0, 8.0]);
+        o.enough = r.one(&[0.9, 2.0]);
+        for g in &mut o.goals {
+            g.rate = r.one(&[7.0, 45.5, 200.0, 1e6]);
+            g.cut = r.below(2) == 0;
+            g.slack = r.below(2) as f64;
+        }
+        let (a, b) = (run(&net, &o), run_plain(&net, &o));
+        assert_eq!(a.rates, b.rates, "种子 {seed}，停在第 {} 帧", a.ran);
+        assert_eq!(a.share.to_bits(), b.share.to_bits(), "种子 {seed}");
+        assert!(a.ran <= b.ran, "种子 {seed}");
+        busy += (a.rates[0] > 0.0) as i32;
+        early += (a.ran < b.ran) as i32;
+    }
+    assert!(
+        busy > 300 && early > 100,
+        "出了成品的 {busy}，提前停的 {early}"
+    );
 }
 
 /// 时间轮 64 个一组：63 号放下一件，同一帧轮到 64 号去拿，不能等到下一帧让 0 号先拿走

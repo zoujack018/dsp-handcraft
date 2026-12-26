@@ -17,6 +17,8 @@ export const SPRAY_FLIP = Symbol('原料入口换端');
  * 所以那截高架的竖直列离段尾至少 LEG_WINDOW 格。opt.sprayOnLegs 关掉时用地面空当
  */
 const LEG_WINDOW = 5;
+/** 进口、出口各归一边时（opt.portSides），成品从右边出多算这么多格：绕得过去就绕，绕不过去（会缺料）的才留在右边 */
+const OUT_ASIDE = 200;
 /** 喷涂时放料段和取料段在地面接成一条（见 consider 里的 joinCost）：cols 里这一截不是竖直列，用这个标记 */
 const JOIN = 'join';
 /** 跨线中间过线：块间物品的段头离靠线的那条通道每隔一条记多少（约两条通道间距的带子，routeOptions.seamEdge；routeOptions.seamCost 可以改） */
@@ -213,6 +215,8 @@ export function routeItems(c) {
     addLoadM(bc.x, ch, seamCh);
   };
   let endsLeft = leftEnds; // 当前这条带的原料段要朝右流、成品段要朝左流（下面按物品定）
+  // 进口、出口各归一边（opt.portSides；layout/ports.js 的 gatherPorts 接着排口）：原料都从右边进，成品尽量从左边出
+  const sidesOn = opt.portSides === true && !side && !opt.freeEnds;
   let freeHere = !!opt.freeEnds; // 当前这条带的口就是段的端头（边缘放站时；块间物品不是）
   const toFinal = (cc) => sprayTo.has(cc.p.gid); // 这个消费者是最终那几组（吃喷过的料）
   let sprayHere = false; // 当前这条带喷不喷（routeFlow 开头定）
@@ -970,7 +974,8 @@ export function routeItems(c) {
     // 几条带（几个入口）时都从同一边进（一种原料不要从几个方向进，要在一处）：左右各试算一遍取便宜的那边。
     // 接物流站（站列、边缘放站）时入口不在左右边缘，不限；
     // 开侧边总线（groupPorts，layout/ports.js）时一律从右边进：总线排在右边布局外，左边没有往外排的余地
-    if ((opt.sameSide || opt.groupPorts) && groups.length > 1 && !side && !opt.freeEnds) {
+    if (sidesOn && !endsLeft) rawSide = 1;
+    else if ((opt.sameSide || opt.groupPorts) && groups.length > 1 && !side && !opt.freeEnds) {
       if (opt.groupPorts) rawSide = 1;
       else {
         let best = null;
@@ -1250,6 +1255,7 @@ export function routeItems(c) {
         else {
           const c1 = exitCol(dl);
           if (!freeHere && !atPort(mOut[k - 1], c1)) outLen = Math.abs(c1 - mOut[k - 1]) + 2;
+          if (sidesOn && dl !== -1) outLen = Math.max(outLen, 0) + OUT_ASIDE;
           if (endsLeft && dl !== -1) outBad++;
         }
       }
@@ -1403,6 +1409,7 @@ export function routeItems(c) {
         if (i === k - 1 && outRate > 0) {
           const c1 = exitCol(d);
           if (!freeHere && !atPort(TO[2 * i + b], c1)) u += Math.abs(c1 - TO[2 * i + b]) + 2;
+          if (sidesOn && d !== -1) u += OUT_ASIDE;
           if (endsLeft && d !== -1) u += 5000;
         }
         UC[2 * i + b] = u;
@@ -1529,6 +1536,7 @@ export function routeItems(c) {
       else {
         const c1 = exitCol(dl);
         if (!freeHere && !atPort(mOut[k - 1], c1)) outLen = Math.abs(c1 - mOut[k - 1]) + 2;
+        if (sidesOn && dl !== -1) outLen = Math.max(outLen, 0) + OUT_ASIDE;
         if (endsLeft && dl !== -1) outBad++;
       }
     }
@@ -1890,7 +1898,7 @@ export function routeItems(c) {
         const x = cs[i] + off;
         const taps = [{ bid: p.bid, building: i, cx: cs[i], slot: LAB_GAP.left, dy: Math.round(g.slotPos[LAB_GAP.left][1]), y: 0 }];
         if (pair) taps.push({ bid: p.bid, building: i + 1, cx: cs[i + 1], slot: LAB_GAP.right, dy: Math.round(g.slotPos[LAB_GAP.right][1]), y: 0 });
-        const dout = endsLeft || x - xL <= xR - x ? -1 : 1;
+        const dout = endsLeft || sidesOn || x - xL <= xR - x ? -1 : 1;
         const rate = (out * taps.length) / count;
         const gi = labGaps.length;
         labGaps.push({ id: gi, itemId: f.itemId, bid: p.bid, row: p.row, x, y0: 0, y1: 0, dout, rate, taps });

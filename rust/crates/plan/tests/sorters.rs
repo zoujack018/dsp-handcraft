@@ -171,6 +171,8 @@ fn run_file(path: &Path, s: &mut Scratch) -> Tally {
             row_above: &l.row_above,
             channels: &l.channels,
             segments: &l.segments,
+            taps: None,
+            counted: false,
         };
         let got = assign_sorters(s, &graph, &input, &sides, &o);
         match (v.get("threw"), got) {
@@ -394,6 +396,8 @@ fn run_calls(
                 row_above: &c.l.row_above,
                 channels: &c.l.channels,
                 segments: &c.l.segments,
+                taps: None,
+                counted: false,
             };
             let o = SorterOpts {
                 cache,

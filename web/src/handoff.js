@@ -10,6 +10,7 @@
 //            等级照 spray，没列的配方照 spray 的模式。只管这次打开：不存；页面上的增产剂改了就不再照它（web/next/tools/generator/state.js 的 paramsOf）
 //   auto: 到了就自动生成一次（默认是；false 时只填好，等用户改好数量自己点）
 //   from: 来源网页的名字（页面上显示「从 xx 带过来的方案」）
+//   via: 来源那一页的 session（只有自家计算器带）：页面不用它，entry.js 的 entryOf 拿来把两页接成一趟；别的网页不用写
 //   beltless: true 时出无带蓝图（量产计算器「生成无带蓝图」）：这边照常填好目标等，先不出；点「生成蓝图」照这边的设置出无带蓝图
 //             （worker.js 照自己的产线计算出 DSQ 无带流生成器的输入，src/beltless 出整张、重新摆放），能看数、拖带子区和物流站、复制，
 //             复制了才发 dsphc-done（kind: 'beltless'）

@@ -2,15 +2,17 @@
 //!
 //! 每帧货物往前走 speed 小段，前面不够空就走到贴住为止。只有「前面一点空都没有」的才停着，
 //! 所以整条带分两截：靠出口堵死的一截（still 个，位置由第几个算出来），和其余的一截（每帧一起走，只记和总位移的差）。
-//! 走着的一截再按贴在一起的分成一串串，每串只记头一个在哪：一帧只看最前面那串贴没贴上去，
-//! 从堵着的长队里拿走一个，也只是把后面的切下来另成一串，不用逐个改。
-use std::collections::VecDeque;
+//! 走着的一截再按贴在一起的分成一串串，每串只记头一个在哪：从堵着的长队里拿走一个，也只是把后面的切下来另成一串，不用逐个改。
+//! 没人动它的时候一帧帧都不用管：走着的走了多远照帧号算，贴上去的等有人来看时再并（catch_up）。
+use crate::NEVER;
+use std::fmt;
+use std::ops::{Deref, DerefMut};
 
 /// 一个货物占几小段
 pub const SPAN: i32 = 10;
 /// 中心往后（来路）占几小段、往前占几小段
-const BACK: i32 = 4;
-const FORE: i32 = 5;
+pub const BACK: i32 = 4;
+pub const FORE: i32 = 5;
 /// 放货时最多往来路找这么远的空当
 const REACH: i32 = 2880;
 
@@ -33,16 +35,89 @@ struct Run {
     start: usize,
 }
 
+/// 从出口往来路排的一排。加减一个只挪短的那一边；一直连着放，找起来快
+#[derive(Clone)]
+struct Line<T> {
+    v: Vec<T>,
+    /// 前面空着几个位子
+    lo: usize,
+}
+
+impl<T: Copy> Line<T> {
+    fn insert(&mut self, i: usize, x: T) {
+        let at = self.lo + i;
+        if self.lo > 0 && i * 2 < self.len() {
+            self.v.copy_within(self.lo..at, self.lo - 1);
+            self.lo -= 1;
+            self.v[at - 1] = x;
+            return;
+        }
+        if self.v.len() == self.v.capacity() && self.lo * 2 > self.v.len() {
+            // 位子用完了，前面空着的比有货的多：挪回去，不另外要地方
+            self.v.drain(..self.lo);
+            self.lo = 0;
+        }
+        self.v.insert(self.lo + i, x);
+    }
+
+    fn remove(&mut self, i: usize) -> T {
+        let at = self.lo + i;
+        if i * 2 >= self.len() {
+            return self.v.remove(at);
+        }
+        let x = self.v[at];
+        self.v.copy_within(self.lo..at, self.lo + 1);
+        self.lo += 1;
+        x
+    }
+}
+
+/// 只写排着的，空位子不算
+impl<T: fmt::Debug> fmt::Debug for Line<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self[..].fmt(f)
+    }
+}
+
+impl<T> Deref for Line<T> {
+    type Target = [T];
+    #[inline]
+    fn deref(&self) -> &[T] {
+        &self.v[self.lo..]
+    }
+}
+impl<T> DerefMut for Line<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [T] {
+        &mut self.v[self.lo..]
+    }
+}
+
+/// 在哪：第几串（堵着的那截是 None；比谁都靠来路就是串数）、从出口数第几个、它的中心（没有就是 i32::MIN）
+type Spot = (Option<usize>, usize, i32);
+
+/// 摸得到的一个：在第几串、第几个，前后两个的中心（没有就是 i32::MAX、i32::MIN）
+#[derive(Clone, Copy, Debug)]
+pub struct Grip {
+    run: Option<usize>,
+    pub i: usize,
+    ahead: i32,
+    behind: i32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Belt {
     pub len: i32,
     pub speed: i32,
+    /// 算到第几帧开头了，那时一共走了多远
+    now: u32,
     moved: i32,
     /// 总位移到了多少，最前面那串就贴上去（没有走着的就是 i32::MAX）
     hit: i32,
     still: usize,
-    v: VecDeque<Cargo>,  // 从出口往来路排
-    runs: VecDeque<Run>, // 走着的，也从出口往来路排
+    v: Line<Cargo>,
+    /// 走着的
+    runs: Line<Run>,
     /// 有货在走、放上来、被拿走就加一：没变的话，上次放不下的这次照样放不下
     pub turn: u32,
     /// 放上来过几次
@@ -53,20 +128,24 @@ pub struct Belt {
     pub news: Vec<News>,
     /// 放这一个时把后面的往来路推过
     shoved: bool,
-    /// 最靠带头的那个被拿走过几次：一拿走，带头空出来的就比想的早
-    pub ends: u32,
+    /// 带头送货的、喷涂机在等堵着的这一队往前走：拿走一个就要叫
+    pub head_jam: bool,
+    pub coat_jam: bool,
 }
 
 /// 带上发生的一件事
 #[derive(Clone, Copy, Debug)]
 pub enum News {
-    /// 在 at 放上来一叠；shoved：后面的被往来路推过
+    /// 在 at 放上来一叠；shoved：后面的被往来路推过；first：成了最靠出口的
     Put {
         at: i32,
         item: u32,
         n: i32,
         shoved: bool,
+        first: bool,
     },
+    /// 往已有的一叠上补了几个
+    Fill,
     /// 拿走一个，空出一个口子：前面那个的中心（没有就是一直空到出口）、后面那个的中心（没有就是一直空到带头）
     Gone { ahead: i32, behind: i32 },
 }
@@ -79,18 +158,42 @@ impl Belt {
         Belt {
             len,
             speed,
+            now: 0,
             moved: 0,
             hit: i32::MAX,
             still: 0,
-            v: VecDeque::new(),
-            runs: VecDeque::new(),
+            v: Line {
+                v: Vec::new(),
+                lo: 0,
+            },
+            runs: Line {
+                v: Vec::new(),
+                lo: 0,
+            },
             turn: 0,
             puts: 0,
             only: 0,
             news: Vec::new(),
             shoved: false,
-            ends: 0,
+            head_jam: false,
+            coat_jam: false,
         }
+    }
+
+    /// 带上的货各在哪、是什么，一个数一个数地交给 f（见 cycle.rs）；f 回 false 就停，返回走没走完
+    pub fn walk(&self, f: &mut impl FnMut(i64) -> bool) -> bool {
+        f(self.still as i64)
+            && f(self.runs.len() as i64)
+            && f(self.v.len() as i64)
+            && f(self.only as i64)
+            && self
+                .runs
+                .iter()
+                .all(|r| f((r.q + self.moved) as i64) && f(r.n as i64))
+            && self
+                .v
+                .iter()
+                .all(|c| f((c.item as i64) << 32 | (c.n as i64) << 16 | c.inc as i64))
     }
 
     pub fn count(&self) -> usize {
@@ -121,37 +224,56 @@ impl Belt {
     }
 
     /// 走一帧
-    #[inline]
     pub fn advance(&mut self) {
-        self.moved += self.speed;
-        self.turn += (self.hit != i32::MAX) as u32;
-        if self.moved >= self.hit {
-            self.merge();
+        self.catch_up(self.now + 1);
+    }
+
+    /// 走到第 now 帧开头（中间没人动过它）。看它、动它之前都要先走到这一帧
+    #[inline]
+    pub fn catch_up(&mut self, now: u32) {
+        let n = now - self.now;
+        if n == 0 {
+            return;
+        }
+        self.now = now;
+        self.moved += self.speed * n as i32;
+        if self.hit != i32::MAX {
+            self.turn += n;
+            if self.moved >= self.hit {
+                self.merge(n);
+            }
         }
     }
 
-    /// 最前面那串贴上去了：并进堵着的一截
-    fn merge(&mut self) {
-        while let Some(x) = self.runs.front() {
-            if x.q + self.moved < self.slot(self.still) {
+    /// 这 n 帧里最前面几串贴上去了：并进堵着的一截
+    fn merge(&mut self, n: u32) {
+        let mut last = self.hit;
+        while let Some(x) = self.runs.first() {
+            let hit = self.slot(self.still) - x.q;
+            if self.moved < hit {
                 break;
             }
+            last = hit;
             self.still += x.n as usize;
-            self.runs.pop_front();
+            self.runs.lo += 1;
         }
         self.aim();
+        if self.hit == i32::MAX {
+            // 都贴上去以后就没有货在走了：turn 只加到那一帧
+            self.turn -= (((self.moved - last) / self.speed) as u32).min(n - 1);
+        }
     }
 
     /// 重算最前面那串几时贴上去：堵着的、最前面那串变了就要算
     fn aim(&mut self) {
-        self.hit = match self.runs.front() {
+        self.hit = match self.runs.first() {
             Some(x) => self.slot(self.still) - x.q,
             None => i32::MAX,
         };
     }
 
-    /// 从出口数，第一个中心 ≤ x 的：在哪一串（堵着的那截是 None；没有就是串数）、第几个、它的中心（没有就是 i32::MIN）
-    fn seek(&self, x: i32) -> (Option<usize>, usize, i32) {
+    /// 从出口数，第一个中心 ≤ x 的
+    fn seek(&self, x: i32) -> Spot {
         if self.still > 0 && x >= self.slot(self.still - 1) {
             let last = self.len - 1 - FORE;
             let i = if x >= last {
@@ -198,33 +320,32 @@ impl Belt {
         &mut self.v[i]
     }
 
-    /// 拿走第 i 个；它后面堵着的那几个从此又能走
+    /// 拿走第 i 个
     pub fn remove(&mut self, i: usize) -> Cargo {
-        self.turn += 1;
-        let n = self.v.len();
-        self.ends += (i + 1 == n) as u32;
-        self.news.push(News::Gone {
+        let run =
+            (i >= self.still).then(|| self.runs.partition_point(|x| x.start + x.n as usize <= i));
+        self.take(Grip {
+            run,
+            i,
             ahead: if i > 0 { self.pos(i - 1) } else { i32::MAX },
-            behind: if i + 1 < n { self.pos(i + 1) } else { i32::MIN },
+            behind: if i + 1 < self.v.len() {
+                self.pos(i + 1)
+            } else {
+                i32::MIN
+            },
+        })
+    }
+
+    /// 拿走这一个；它后面堵着的那几个从此又能走
+    pub fn take(&mut self, g: Grip) -> Cargo {
+        let i = g.i;
+        self.turn += 1;
+        self.news.push(News::Gone {
+            ahead: g.ahead,
+            behind: g.behind,
         });
         let from; // 从第几串起，前面少了一个
-        if i < self.still {
-            for x in &mut self.runs {
-                x.start -= 1;
-            }
-            let rest = self.still - i - 1;
-            if rest > 0 {
-                let q = self.slot(i + 1) - self.moved;
-                self.runs.push_front(Run {
-                    q,
-                    n: rest as i32,
-                    start: i,
-                });
-            }
-            self.still = i;
-            from = self.runs.len();
-        } else {
-            let r = self.runs.partition_point(|x| x.start + x.n as usize <= i);
+        if let Some(r) = g.run {
             let x = self.runs[r];
             let k = (i - x.start) as i32;
             let back = Run {
@@ -251,17 +372,34 @@ impl Belt {
                     from = r;
                 }
             }
+        } else {
+            let rest = self.still - i - 1;
+            self.still = i;
+            if rest > 0 {
+                let run = Run {
+                    q: self.slot(i + 1) - self.moved,
+                    n: rest as i32,
+                    start: i,
+                };
+                self.runs.insert(0, run);
+            }
+            from = (rest > 0) as usize;
         }
-        for x in self.runs.range_mut(from..) {
+        for x in &mut self.runs[from..] {
             x.start -= 1;
         }
         self.aim();
-        self.v.remove(i).expect("有这个货物")
+        self.v.remove(i)
     }
 
     /// 分拣器在 at 这一段取货：[from, from + 5) 里碰到的第一个货物。只有中心到来路那 5 小段、和最前面那一小段碰得到。
     /// 碰不到时给 Err：没有新放上来的货的话，至少这么多帧以后才可能碰到
     pub fn reach(&self, from: i32) -> Result<usize, i32> {
+        self.grip(from).map(|g| g.i)
+    }
+
+    /// 同上，摸得到的话把在哪一起给，接着拿就不用再找一遍
+    pub fn grip(&self, from: i32) -> Result<Grip, i32> {
         let a = from.max(0);
         let b = (a + 5).min(self.len);
         let (r, k, next) = self.seek(a - FORE - 1);
@@ -269,7 +407,21 @@ impl Belt {
             let c = self.ahead(r, k, next);
             let hit = if a <= c { a.max(c - BACK) } else { c + FORE };
             if hit < b {
-                return Ok(k - 1);
+                let run = match r {
+                    Some(r) if r == self.runs.len() || self.runs[r].start == k => r.checked_sub(1),
+                    r => r,
+                };
+                let i = k - 1;
+                return Ok(Grip {
+                    run,
+                    i,
+                    ahead: if i > 0 {
+                        self.ahead(run, i, c)
+                    } else {
+                        i32::MAX
+                    },
+                    behind: next,
+                });
             }
             // 它前面那个（在这一段里又碰不到的）下一帧就可能碰到
             if c - BACK < b {
@@ -280,22 +432,81 @@ impl Belt {
         if k == self.v.len() {
             return Err(i32::MAX);
         }
-        Err(((a - next - FORE) / self.speed).max(1))
+        Err(self.frames(a - next - FORE))
     }
 
     /// 出口处等着送走的货物
     pub fn front(&self) -> Option<&Cargo> {
-        let c = self.v.front()?;
+        let c = self.v.first()?;
         (self.still > 0 || self.lead(0) == self.len - 1 - FORE).then_some(c)
     }
 
     pub fn pop_front(&mut self) -> Cargo {
-        self.remove(0)
+        let run = (self.still == 0).then_some(0);
+        let behind = match (self.v.len(), run) {
+            (1, _) => i32::MIN,
+            (_, None) if self.still > 1 => self.slot(1),
+            (_, Some(_)) if self.runs[0].n > 1 => self.lead(0) - SPAN,
+            _ => self.lead(run.map_or(0, |_| 1)),
+        };
+        self.take(Grip {
+            run,
+            i: 0,
+            ahead: i32::MAX,
+            behind,
+        })
+    }
+
+    /// 出口几帧以后有货等着（没人再动它的话）；空带是 NEVER
+    pub fn front_in(&self) -> u32 {
+        if self.still > 0 {
+            return 0;
+        }
+        match self.runs.first() {
+            Some(x) => self.ceil(self.slot(0) - x.q - self.moved),
+            None => NEVER,
+        }
+    }
+
+    /// 带头几帧以后空得出一个货物的地方；前面堵着、走到头也不够的是 NEVER，等有货被拿走
+    pub fn head_in(&self) -> u32 {
+        let edge = self.head_edge();
+        if edge >= SPAN {
+            0
+        } else if self.slot(self.v.len() - 1) - BACK < SPAN {
+            NEVER
+        } else {
+            self.ceil(SPAN - edge)
+        }
+    }
+
+    /// 下一个（现在还没盖着这一小段的）货物几帧以后盖到它；没有、或者前面堵着走不到的是 NEVER
+    pub fn arrive(&self, cell: i32) -> u32 {
+        let (_, i, c) = self.seek(cell + BACK);
+        let j = if c >= cell - FORE { i + 1 } else { i };
+        if j >= self.v.len() || self.slot(j) < cell - FORE {
+            return NEVER;
+        }
+        self.ceil(cell - FORE - self.pos(j))
+    }
+
+    /// 走这么远要几帧
+    fn ceil(&self, dist: i32) -> u32 {
+        if dist <= 0 {
+            0
+        } else {
+            ((dist + self.speed - 1) / self.speed) as u32
+        }
     }
 
     /// 不查空当，直接放在 at
     pub fn put(&mut self, at: i32, item: u32, n: i32, inc: i32) {
-        let (r, i, _) = self.seek(at);
+        let (r, i) = if at + FORE < self.head_edge() {
+            (Some(self.runs.len()), self.v.len()) // 从带头进来的，比谁都靠来路
+        } else {
+            let (r, i, _) = self.seek(at);
+            (r, i)
+        };
         self.put_as(r, i, at, item, n, inc);
     }
 
@@ -308,7 +519,7 @@ impl Belt {
             self.only = if self.only == 0 { item } else { MIXED };
         }
         self.v.insert(i, Cargo { item, n, inc });
-        for x in self.runs.range_mut(r..) {
+        for x in &mut self.runs[r..] {
             x.start += 1;
         }
         // 贴着前面那串的并进去，不另起一串；后面被推得贴上来的也并进来
@@ -321,7 +532,7 @@ impl Belt {
             r
         };
         while k + 1 < self.runs.len() && self.lead(k + 1) + SPAN == self.tail(k) {
-            let x = self.runs.remove(k + 1).expect("有这一串");
+            let x = self.runs.remove(k + 1);
             self.runs[k].n += x.n;
         }
         self.aim();
@@ -330,18 +541,20 @@ impl Belt {
             item,
             n,
             shoved: std::mem::take(&mut self.shoved),
+            first: i == 0,
         });
     }
 
-    /// 想在 at 放一个：能放就返回真正放的位置、从出口数第几个、后面那个在第几串，要挤的话已经把后面的往来路推开了
-    fn make_room(&mut self, at: i32) -> Option<(i32, usize, Option<usize>)> {
+    /// 想在 at 放一个：能放就返回真正放的位置、从出口数第几个、后面那个在第几串，要挤的话已经把后面的往来路推开了。
+    /// near：第一个中心 ≤ at + 9 的在哪
+    fn make_room(&mut self, at: i32, near: Spot) -> Option<(i32, usize, Option<usize>)> {
         if at < BACK || at + FORE >= self.len {
             return None;
         }
         // 前沿被占着就往来路退，最多退 4 小段：第一个中心 ≤ at + 9 的在 at ～ at + 5 就放不下，
         // 在 at + 6 ～ at + 9 就贴在它后面，它后面还得有口子。i 是退完以后紧挨在后面的那个
         let n = self.v.len();
-        let (mut r, mut i, mut c) = self.seek(at + FORE + BACK);
+        let (mut r, mut i, mut c) = near;
         let mut x = at;
         let mut front = if i > 0 { self.ahead(r, i, c) } else { i32::MAX };
         if c >= at {
@@ -457,7 +670,7 @@ impl Belt {
 
     /// 放一叠，放不下返回 false
     pub fn insert(&mut self, at: i32, item: u32, n: i32, inc: i32) -> bool {
-        match self.make_room(at) {
+        match self.make_room(at, self.seek(at + FORE + BACK)) {
             Some((x, i, r)) => {
                 self.put_as(r, i, x, item, n, inc);
                 true
@@ -468,26 +681,53 @@ impl Belt {
 
     /// 会叠层的放法：先补前后挨着的同种货物，还有剩的再放一叠新的。n、inc 是手里剩的
     pub fn insert_piled(&mut self, at: i32, item: u32, max: i32, n: &mut i32, inc: &mut i32) {
-        for cell in [at + FORE, at - BACK] {
-            if cell >= 0 && cell < self.len {
-                if let Some(i) = self.covering(cell) {
-                    top_up(&mut self.v[i], item, max, n, inc);
-                }
-            }
-            if *n == 0 {
-                return;
-            }
+        // 盖着 at + 5 的（中心在 at ～ at + 9）、盖着 at − 4 的（中心在 at − 9 ～ at）
+        let near = self.seek(at + FORE + BACK);
+        let (_, i, c) = near;
+        if c >= at && at + FORE < self.len && self.fill(i, item, max, n, inc) {
+            return;
         }
-        if let Some((x, i, r)) = self.make_room(at) {
+        let (i, c) = if c <= at || i + 1 == self.v.len() {
+            (i, c)
+        } else {
+            (i + 1, self.next(near))
+        };
+        if (at - FORE - BACK..=at).contains(&c) && at >= BACK && self.fill(i, item, max, n, inc) {
+            return;
+        }
+        if let Some((x, i, r)) = self.make_room(at, near) {
             let k = (*n).min(max);
             *n -= k;
-            let part = if *n > 0 {
+            let part = if *n > 0 && *inc != 0 {
                 (*inc as f64 * k as f64 / (*n + k) as f64 + 0.5).floor() as i32
             } else {
                 *inc
             };
             *inc -= part;
             self.put_as(r, i, x, item, k, part);
+        }
+    }
+
+    /// 往第 i 个上补，手里补光了没有
+    fn fill(&mut self, i: usize, item: u32, max: i32, n: &mut i32, inc: &mut i32) -> bool {
+        let had = *n;
+        top_up(&mut self.v[i], item, max, n, inc);
+        if *n < had {
+            self.news.push(News::Fill);
+        }
+        *n == 0
+    }
+
+    /// 紧跟在这一个后面的中心（后面得有）
+    fn next(&self, (r, i, c): Spot) -> i32 {
+        let (last, r) = match r {
+            None => (self.still, 0),
+            Some(r) => (self.runs[r].start + self.runs[r].n as usize, r + 1),
+        };
+        if i + 1 < last {
+            c - SPAN
+        } else {
+            self.lead(r)
         }
     }
 
@@ -507,11 +747,6 @@ impl Belt {
             e if e < 20 && e < self.len => Some(e - SPAN),
             _ => Some(0),
         }
-    }
-
-    /// 带头送不进来时，最早几帧以后才可能送得进来（没人拿走最后那个的话）
-    pub fn feedable(&self) -> i32 {
-        self.frames(SPAN - self.head_edge())
     }
 
     /// 从带头送进来（物流站出货、外来的料）：头上空出一个货物的地方就放一个，尽量靠前

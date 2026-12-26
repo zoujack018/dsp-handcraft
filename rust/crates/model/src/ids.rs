@@ -1,5 +1,6 @@
 //! 编号：两套物品号分开（docs/rust-port.md「移植时最容易错的」第 9 条），组引用存下标
 use crate::conv::{Cx, Error, FromV, MapKey, Res, ToV};
+use golden::write::write_str;
 use golden::Value;
 
 /// 副产物在生产图里的号 = 真号 + BYPRODUCT（gamedata.js）
@@ -44,6 +45,9 @@ impl ToV for ItemKey {
     fn to_v(&self, cx: &Cx) -> Value {
         self.0.to_v(cx)
     }
+    fn push_text(&self, cx: &Cx, out: &mut String) {
+        self.0.push_text(cx, out);
+    }
 }
 impl MapKey for ItemKey {}
 
@@ -79,17 +83,27 @@ impl FromV for GroupIdx {
             .ok_or_else(|| Error::new(format!("graph 里没有组 {id}")))
     }
 }
-impl ToV for GroupIdx {
-    fn to_v(&self, cx: &Cx) -> Value {
+impl GroupIdx {
+    /// 组号、是不是排紧的那套几何
+    fn id_in<'g>(self, cx: &Cx<'g>) -> (&'g str, bool) {
         let table = cx.groups.expect("写组引用要 graph（Cx::with_groups）");
         let id = table
-            .id_of(*self)
-            .unwrap_or_else(|| panic!("graph 里没有第 {} 组", self.0))
-            .to_string();
-        if (self.0 as usize) < table.n_groups() {
-            Value::Group(id)
-        } else {
-            Value::Tight(id)
+            .id_of(self)
+            .unwrap_or_else(|| panic!("graph 里没有第 {} 组", self.0));
+        (id, self.0 as usize >= table.n_groups())
+    }
+}
+impl ToV for GroupIdx {
+    fn to_v(&self, cx: &Cx) -> Value {
+        match self.id_in(cx) {
+            (id, false) => Value::Group(id.to_string()),
+            (id, true) => Value::Tight(id.to_string()),
         }
+    }
+    fn push_text(&self, cx: &Cx, out: &mut String) {
+        let (id, tight) = self.id_in(cx);
+        out.push_str(if tight { r#"{"$tight":"# } else { r#"{"$group":"# });
+        write_str(out, id);
+        out.push('}');
     }
 }

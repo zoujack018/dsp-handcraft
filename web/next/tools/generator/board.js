@@ -168,7 +168,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
     },
     /** 供电范围开 / 关 */
     cover(on) { box.classList.toggle('cover', on); },
-    /** 只亮一种物品的带子和线号（点了带子；null 放开） */
+    /** 点了带子：只亮这一条和它的线号，别的淡下去；null 放开。大图里同一种物品的带子并成一笔画，分不出哪条，亮这种物品的 */
     focus(item, run, n) {
       const prev = selected;
       selected = run && n ? { run, n } : null;
@@ -176,8 +176,9 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
       let st = box.querySelector('style.gn-focus');
       if (item == null) return st?.remove();
       if (!st) box.append(st = Object.assign(document.createElement('style'), { className: 'gn-focus' }));
-      const id = Number(item);
-      st.textContent = `.gn-board .gn-body .rn:not([data-item='${id}']),.gn-board .gn-body .bul:not([data-item='${id}']),.gn-board .gn-body .port:not([data-item='${id}']),.gn-board .gn-body .via{opacity:.16}`;
+      const id = Number(item), k = Number(String(run).split(':')[0]);
+      const one = mount || !Number.isInteger(k) ? '' : `,.gn-board .gn-body .rn:not([data-route-run^='${k}:']),.gn-board .gn-body .bul:not([data-route='${k}'])`;
+      st.textContent = `.gn-board .gn-body .rn:not([data-item='${id}']),.gn-board .gn-body .bul:not([data-item='${id}']),.gn-board .gn-body .port:not([data-item='${id}']),.gn-board .gn-body .via${one}{opacity:.16}`;
     },
     /** 有带子的那几层的层高，低到高（底栏出哪几个按钮） */
     levels: () => (d ? d.model.floors.filter((f) => f.cells.size).map((f) => f.z) : []),

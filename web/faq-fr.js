@@ -61,13 +61,7 @@ export const ABOUT_FR = {
       },
       {
         q: 'Collectez-vous mes données?',
-        a: [
-          'Aucune information personnelle, et aucune adresse IP.',
-          'Pour savoir ce qu\'il faut corriger, la page envoie quelques données anonymes:',
-          'si une génération a réussi ou échoué, les réglages utilisés et la durée.',
-          'Les copies, les mentions « j\'aime » et l\'image partagée.',
-          'Rien n\'est envoyé depuis une copie ouverte sur votre ordinateur.',
-        ],
+        a: ['Aucune information personnelle, et aucune adresse IP.', 'Nous recueillons des données anonymes, comme les générations échouées, les copies, les mentions « j\'aime » et les partages, pour améliorer votre expérience.'],
       },
     ],
   },
@@ -95,13 +89,7 @@ export const ABOUT_FR = {
       },
       {
         q: 'Collectez-vous mes données?',
-        a: [
-          'Aucune information personnelle, et aucune adresse IP.',
-          'Pour savoir ce qu\'il faut corriger, la page envoie quelques données anonymes:',
-          'si une génération a réussi ou échoué, les réglages utilisés et la durée.',
-          'Les copies, les mentions « j\'aime » et l\'image partagée.',
-          'Rien n\'est envoyé depuis une copie ouverte sur votre ordinateur.',
-        ],
+        a: ['Aucune information personnelle, et aucune adresse IP.', 'Nous recueillons des données anonymes, comme les générations échouées, les copies, les mentions « j\'aime » et les partages, pour améliorer votre expérience.'],
       },
     ],
   },

@@ -36,7 +36,7 @@ use golden::Value;
 use model::conv::{Cx, FromV, ToV};
 use model::golden::fast::IndexMap;
 use model::Graph;
-use plan::finish::{finish_one, finish_tail, group_ids, FinishError, FinishOut, FinishTask};
+use plan::finish::{finish_one, finish_tail, group_ids, rank, FinishError, FinishOut, FinishTask};
 use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptions, Snapshot};
 
 /// 接口的版本：JS 那头对不上就不用（改了导出、导入或者 JSON 的约定时加一）。
@@ -54,7 +54,13 @@ use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptio
 /// 15：ctx.sprayFan（不接站时增产剂带用四向分流器分路，`plan::finish::coaters` 的 from_edges；布局的 proLines 多了 fan）
 /// 16：没加新的活和选项，后处理找路、试跑换了更快的算法：升一号，浏览器才不会接着用存着的旧 wasm
 /// 18：没加新的（17 是分支 climb-more 在用），放集装机的规则改了。20：多了叠带的小调用（dsp_fold_*，[`fold`]），19 是它没发过的上一版
-pub const ABI: u32 = 20;
+/// 21：叠带整件在这边做（dsp_fold_open、dsp_fold_next），试跑换了更快的算法，接站换先后的几遍能只做其中一遍（ctx.attachOnly），
+/// 搜索结果能分开写（活里的 lazy，`plan::place::io::rounds_apart`）
+/// 23：叠带的活多一个数（试不试换边），交回来的末尾多了换过边的段。22 是分支 ports-503 没发过的一版
+/// 27：routeOptions.portSides（进口都在右边、出口都在左边，`plan::ports`），要横着的图竖了加代价（aspectTarget），
+/// 叠带的口多四个数（一边的几个一起搬，[`fold`] 的 Part::Port）。24～26 是没发过的三版
+/// 28：叠带走线的认输规矩改了，只差几处的下一回接着走（dsp_fold_start 多一个数，多了 dsp_fold_almost）
+pub const ABI: u32 = 28;
 
 /// 一个实例的账（dsp_stats 报给 JS）
 #[derive(Clone, Debug, Default)]
@@ -190,7 +196,8 @@ fn flow_text(task: &Value) -> Result<String, RunError> {
     )))
 }
 
-/// 一份后处理的活（JS 的 finishOne、rerouteTail）：finish 交回 { layout, pre?: { layout, other } }、{ attachRetry: true } 或 null，reroute 交回布局
+/// 一份后处理的活（JS 的 finishOne、rerouteTail）：finish 交回 { layout, pre?: { layout, other } }、{ attachRetry: true } 或 null，reroute 交回布局。
+/// 只做换先后的其中一遍时（ctx.attachOnly）前面多一行 { class, cost, area?, retry? }：驱动先看这一行，挑中的那遍才解开后面的
 fn finish_text(task: &Value) -> Result<String, RunError> {
     let (graph, task) = FinishTask::from_value(task).map_err(|e| match e {
         FinishError::Unsupported(m) => RunError::Unsupported(m),
@@ -202,14 +209,36 @@ fn finish_text(task: &Value) -> Result<String, RunError> {
     // 布局的组照交来的写法写回去：「#第几个」
     let ids = group_ids(graph.groups.len());
     let cx = Cx::with_groups(&ids);
+    let text = |l: &model::layout::Layout| {
+        let mut out = String::new();
+        l.push_text(&cx, &mut out);
+        Value::Json(out)
+    };
+    let mut head = String::new();
     let out = match task {
-        FinishTask::Finish { layout, ctx } => match finish_one(&graph, &layout, &ctx) {
+        FinishTask::Finish { layout, ctx } => match {
+            let got = finish_one(&graph, &layout, &ctx);
+            if ctx.attach_only.is_some() {
+                let (class, cost) = rank(&got);
+                let mut v = vec![
+                    ("class", Value::Num(class as f64)),
+                    ("cost", Value::Num(cost)),
+                ];
+                match &got {
+                    FinishOut::Done(f) => v.push(("area", Value::Num(f.layout.area))),
+                    FinishOut::AttachRetry => v.push(("retry", Value::Bool(true))),
+                    FinishOut::None => {}
+                }
+                head = golden::to_text(&obj(v)) + "\n";
+            }
+            got
+        } {
             FinishOut::None => Value::Null,
             FinishOut::AttachRetry => obj(vec![("attachRetry", Value::Bool(true))]),
             FinishOut::Done(f) => {
-                let mut v = vec![("layout", f.layout.to_v(&cx))];
+                let mut v = vec![("layout", text(&f.layout))];
                 if let Some((l, other)) = &f.pre {
-                    let pre = vec![("layout", l.to_v(&cx)), ("other", Value::Num(*other))];
+                    let pre = vec![("layout", text(l)), ("other", Value::Num(*other))];
                     v.push(("pre", obj(pre)));
                 }
                 obj(v)
@@ -221,10 +250,10 @@ fn finish_text(task: &Value) -> Result<String, RunError> {
             other,
         } => {
             finish_tail(&graph, &mut layout, &ctx, other);
-            layout.to_v(&cx)
+            text(&layout)
         }
     };
-    Ok(golden::to_text(&out))
+    Ok(head + &golden::to_text(&out))
 }
 
 impl Engine {

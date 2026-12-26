@@ -116,6 +116,8 @@ export function placePorts(c) {
   if (labGaps) for (let i = 0; i < labGaps.length; i++) for (let y = labGaps[i].y0; y <= labGaps[i].y1; y++) putGround(labGaps[i].x, y);
   /** 夹带那段高架水平走的那一行（当段尾所在的行用） */
   const gapRow = (leg) => labGaps[leg.gap].y1 + 1;
+  /** 这条带在哪一行（夹带的是它走的那一行） */
+  const rowOf = (leg) => (leg.gap != null ? gapRow(leg) : segments[leg.kind === 'in' ? leg.to : leg.from].y);
   const ports = [];
   // 出入口这一格和它竖直方向上斜坡顶那一格的地面都要空着
   const portOk = (xe, y0, yy) => {
@@ -166,10 +168,14 @@ export function placePorts(c) {
     // 沿这一列竖着走到自己那段的行，再往里走到段首落下（layout/elevation.js）。往上走的、往下走的各排一边，离得近的走里面那列、
     // 口挨着中间：同一种原料的几条带互不交叉，第 1 层就够。几种原料的总线往外一组接一组，口都在最外那一列、各占不相交的几行。
     // 别的从右边进出的口不放总线口那几行（往外接的那一行要穿过总线的口）
-    if (opt.groupPorts && !opt.freeEnds) groupPorts();
+    // 进口、出口各归一边（opt.portSides）时换一种排法：见 gatherPorts
+    if (opt.portSides && !opt.freeEnds) {
+      gatherPorts('in', xR);
+      gatherPorts('out', xL);
+    } else if (opt.groupPorts && !opt.freeEnds) groupPorts();
     for (let i = 0; i < legs.length; i++) {
       const leg = legs[i];
-      if (leg.kind === 'link' || leg.bus != null || leg.gap != null) continue; // 夹带的在下面最后排
+      if (leg.kind === 'link' || leg.bus != null || leg.gap != null || leg.py != null) continue; // 夹带的在下面最后排；gatherPorts 排好的不再排
       const s = segments[leg.kind === 'in' ? leg.to : leg.from];
       if (leg.seam != null) {
         // 通到线边的高架（layout/belts.js 的 toSeam）：口在竖直列 leg.seam 上、块靠线的那一行（线南那块最北一行、线北那块第 0 行），
@@ -208,7 +214,7 @@ export function placePorts(c) {
     if (labGaps) {
       for (let i = 0; i < legs.length; i++) {
         const leg = legs[i];
-        if (leg.gap == null) continue;
+        if (leg.gap == null || leg.py != null) continue;
         const gp = labGaps[leg.gap];
         if (freeEnd(leg)) {
           leg.direct = true;
@@ -412,6 +418,81 @@ export function placePorts(c) {
       ports.push({ kind: 'in', itemId: leg.itemId, x: off + 1, y: bPy[i], rate: leg.rate, leg: leg.id, direct: false, bus: true });
     }
     for (let i = 0; i < nUsed; i++) putGround(xe, usedRows[i]); // 别的口不放这几行，也不直接接到这几行的边缘
+  }
+
+  /**
+   * 进口都在右边、出口都在左边，各在一处（opt.portSides；layout/belts.js 让原料都从右边进、成品尽量从左边出）。这里排一边：
+   * 各条带的口往中间那条挪，都在边缘那一列里竖着走、互不重叠，不用往外加列（nearRows）；同一种东西的口挨着。
+   * 右边排不成这样的往外加几列（outerRows）；左边没有往外加的余地，不管种类、能靠多近算多近
+   */
+  function gatherPorts(kind, xe) {
+    const ls = legs.filter((l) => l.kind === kind && l.edge === xe && l.seam == null && !(westItems !== null && westItems.has(realItem(l.itemId))));
+    if (ls.length < 2) return;
+    ls.sort((a, b) => rowOf(a) - rowOf(b));
+    const kinds = new Map();
+    for (const l of ls) {
+      const k = realItem(l.itemId);
+      if (kinds.has(k)) kinds.get(k).push(l);
+      else kinds.set(k, [l]);
+    }
+    const mean = (g) => g.reduce((a, l) => a + rowOf(l), 0) / g.length;
+    const groups = [...kinds.values()].sort((a, b) => mean(a) - mean(b));
+    const end = (l) => (l.gap != null ? null : segments[kind === 'in' ? l.to : l.from]);
+    /** 这条带的口能不能放在第 y 行（段头本来就在边缘列的，自己那一行也行） */
+    const fits = (l, y) => {
+      const s = end(l);
+      return portOk(xe, rowOf(l), y) || (y === rowOf(l) && s !== null && atPort(kind === 'in' ? s.entryX : s.exitX, xe));
+    };
+    const place = (order, rows) =>
+      order.forEach((leg, i) => {
+        const y = rows[i];
+        if (y === null) return; // 放不下：在下面照平常找口
+        const y0 = rowOf(leg);
+        const s = end(leg);
+        if (y === y0 && s !== null && groundTo(leg, s, xe)) {
+          leg.direct = true;
+          leg.edge = kind === 'in' ? s.entryX : s.exitX;
+        } else {
+          putGround(xe, y);
+          if (y !== y0) putGround(xe, y + Math.sign(y0 - y));
+        }
+        leg.py = y;
+        ports.push({ kind, itemId: leg.itemId, x: leg.edge, y, rate: leg.rate, leg: leg.id, direct: !!leg.direct });
+      });
+    const order = groups.flat();
+    const rows = nearRows(order.map(rowOf), (i, y) => fits(order[i], y), true);
+    if (rows) return place(order, rows);
+    if (xe !== xR) return place(ls, nearRows(ls.map(rowOf), (i, y) => fits(ls[i], y), false));
+    outerRows(groups, xe, (y) => !onGround(xe, y) || ls.some((l) => rowOf(l) === y && fits(l, y)));
+  }
+
+  /** 口排在右边布局外：一条带占一列竖着走，口都在最外面那一列、挨着的几行。几种东西一种接一种，竖直段碰上了的再往外一列 */
+  function outerRows(groups, xe, open) {
+    const order = groups.flat();
+    const free = [];
+    for (let y = 0; y < Math.trunc(height); y++) if (open(y)) free.push(y);
+    const at = outRows(order.map(rowOf), free);
+    if (!at) return; // 空行不够：各走各的
+    const runs = []; // 已排好的竖直段 [列, 上下两头的行]
+    // 第一列就用边缘那一列；有段头顶到那一列的让出来，从外面一列排起
+    const first = order.some((l) => segments[l.to].entryX === xe) ? xe : xe - 1;
+    for (const g of groups) {
+      const from = g.map(rowOf);
+      const to = at.slice(runs.length, runs.length + g.length);
+      const col = outCols(from, to);
+      const span = from.map((y, i) => [Math.min(y, to[i]), Math.max(y, to[i])]);
+      let base = first;
+      while (span.some(([lo, hi], i) => runs.some((r) => r[0] === base + col[i] && r[1] <= hi && lo <= r[2]))) base++;
+      g.forEach((_, i) => runs.push([base + col[i], ...span[i]]));
+    }
+    const x = Math.max(...runs.map((r) => r[0])) + 1;
+    order.forEach((leg, i) => {
+      leg.edge = x;
+      leg.py = at[i];
+      leg.bus = runs[i][0];
+      ports.push({ kind: leg.kind, itemId: leg.itemId, x, y: at[i], rate: leg.rate, leg: leg.id, direct: false, bus: true });
+      putGround(xe, at[i]);
+    });
   }
 
   /** E1. 物流站靠左侧（见下面的注释） */
@@ -857,4 +938,70 @@ export function placePorts(c) {
       ports.push({ kind: leg.kind, itemId: leg.itemId, x: col, y: leg.py, rate: leg.rate, leg: leg.id, direct: false });
     }
   }
+}
+
+const APART = 4; // 挨着的两个口最多隔几行（中间空 3 行）
+
+/**
+ * 几条带的口往中间那条挪：from 是各条带自己的行，竖着走的那截（自己那行到口那行）互不重叠，挨着的两个口隔不超过 APART 行。
+ * 返回各在哪一行。from 不是从小到大、挨不到这么近的，tight 时返回 null，不然能靠多近算多近、放不下的写 null
+ */
+function nearRows(from, fits, tight) {
+  const n = from.length;
+  const at = new Array(n).fill(null);
+  const mid = (n - 1) >> 1;
+  if (fits(mid, from[mid])) at[mid] = from[mid];
+  else if (tight) return null;
+  for (const d of [1, -1]) {
+    let last = from[mid]; // 上一条的口、竖着走的那截最远到哪一行
+    let edge = from[mid];
+    for (let i = mid + d; i >= 0 && i < n; i += d) {
+      const lo = edge + d;
+      const want = (lo - (last + APART * d)) * d > 0 ? lo : last + APART * d;
+      const top = (want - from[i]) * d > 0 ? from[i] : want;
+      let y = null;
+      // 先往里找，再往外找；离自己那行只隔 1 行的（斜坡顶就是拐角）留到最后
+      for (let pass = 0; pass < 2 && y === null; pass++) {
+        const ok = (q) => (pass === 1 || Math.abs(q - from[i]) !== 1) && fits(i, q);
+        for (let q = top; y === null && (q - lo) * d >= 0; q -= d) if (ok(q)) y = q;
+        for (let q = top + d; y === null && (from[i] - q) * d >= 0; q += d) if (ok(q)) y = q;
+      }
+      if (tight && (y === null || Math.abs(y - last) > APART)) return null;
+      at[i] = y;
+      if (y !== null) last = y;
+      if ((from[i] - edge) * d > 0) edge = from[i];
+    }
+  }
+  return at;
+}
+
+/**
+ * 几条带的口放哪几行：from 是各条带自己的行，free 是能放口的行（从小到大）。口的先后和 from 的先后一样，
+ * 相邻两个口中间空不超过 3 行，挑离各自那一行合起来最近的；没有挨得这么近的就放宽，空的行越少越好。行不够返回 null
+ */
+function outRows(from, free) {
+  const n = from.length;
+  let best = null;
+  for (let at = 0; at + n <= free.length; at++) {
+    let wide = 0;
+    let far = 0;
+    for (let i = 0; i < n; i++) {
+      if (i) wide += Math.max(0, free[at + i] - free[at + i - 1] - APART);
+      far += Math.abs(free[at + i] - from[i]);
+    }
+    if (!best || wide < best.wide || (wide === best.wide && far < best.far)) best = { wide, far, at };
+  }
+  return best && free.slice(best.at, best.at + n);
+}
+
+/**
+ * 几条带各走第几列（1 起，越大越靠外）：第 i 条从第 from[i] 行竖着走到第 to[i] 行，两样都从小到大。
+ * 往上走的，走过后面那条的行，后面那条就要拐得更早（更靠里）；往下走的反过来。这样排互不交叉，列数最少
+ */
+function outCols(from, to) {
+  const n = from.length;
+  const col = new Array(n).fill(1);
+  for (let i = n - 1; i >= 0; i--) for (let j = i + 1; j < n; j++) if (to[i] >= from[j]) col[i] = Math.max(col[i], col[j] + 1);
+  for (let j = 0; j < n; j++) for (let i = 0; i < j; i++) if (to[j] <= from[i]) col[j] = Math.max(col[j], col[i] + 1);
+  return col;
 }

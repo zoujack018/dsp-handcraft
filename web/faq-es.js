@@ -61,13 +61,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Recopilan mis datos?',
-        a: [
-          'No recopilamos datos personales ni direcciones IP.',
-          'Para saber qué hay que arreglar, la página envía unos pocos registros anónimos:',
-          'si una generación funcionó o falló, los ajustes usados y cuánto tardó.',
-          'Las copias, los «me gusta» y qué imagen se compartió.',
-          'No se envía nada desde una copia abierta en tu propio ordenador.',
-        ],
+        a: ['No recopilamos datos personales ni direcciones IP.', 'Recopilamos registros anónimos, como generaciones fallidas, copias, «me gusta» y enlaces compartidos, para mejorar la experiencia.'],
       },
     ],
   },
@@ -95,13 +89,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Recopilan mis datos?',
-        a: [
-          'No recopilamos datos personales ni direcciones IP.',
-          'Para saber qué hay que arreglar, la página envía unos pocos registros anónimos:',
-          'si una generación funcionó o falló, los ajustes usados y cuánto tardó.',
-          'Las copias, los «me gusta» y qué imagen se compartió.',
-          'No se envía nada desde una copia abierta en tu propio ordenador.',
-        ],
+        a: ['No recopilamos datos personales ni direcciones IP.', 'Recopilamos registros anónimos, como generaciones fallidas, copias, «me gusta» y enlaces compartidos, para mejorar la experiencia.'],
       },
     ],
   },

@@ -270,7 +270,7 @@ fn steps(cases: &[Case], reps: usize, give: bool) {
                 let out = score::score_layout_take(&mut ctx, &mut hooks, &mut ss, &mut bs).unwrap();
                 let out = std::hint::black_box(out);
                 if let (true, Routed::Done(sd)) = (give, out) {
-                    bts.give_back(sd.segments, sd.chains, sd.sides);
+                    bts.give_back(sd.segments, sd.taps, sd.chains, sd.sides);
                 }
                 tick(6, &mut tp);
                 // 同 route.rs 的 layout()：块的位置那几张表留给下一次
@@ -319,6 +319,7 @@ fn front(cases: &[Case], reps: usize, give: bool) {
                 if give {
                     bs.give_back(
                         std::mem::take(&mut ctx.segments),
+                        std::mem::take(&mut ctx.taps),
                         std::mem::take(&mut ctx.chains),
                         std::mem::take(&mut ctx.sides),
                     );

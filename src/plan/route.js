@@ -75,6 +75,8 @@ export const DEFAULTS = {
   // 同一种原料的几个入口挨在一起：侧边总线，口都在右边布局外最外那一列、相邻几行，每条带在外面各占一列竖着走到自己那段的行
   // （layout/ports.js、layout/elevation.js；都挤在边缘一列的话高架层不够用）
   groupPorts: true,
+  // 进口都在右边、出口都在左边，各排在一处（layout/belts.js、layout/ports.js 的 gatherPorts）。网页不接物流站时打开
+  portSides: false,
   // 不用原地升降（没解锁「超级磁场发生器」）：高架的升降都换成每格升降半层的坡（layout/elevation.js 的 rampLegs，game-rules 第 38 条）；
   // 不做高架落地（plan/ground.js），接物流站、翘曲器的线只走地面，还剩原地升降的（喷涂）按不可行
   noLift: false,

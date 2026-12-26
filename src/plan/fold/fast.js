@@ -1,9 +1,11 @@
-// 叠带里最费的几个紧凑循环交给 Rust（rust/crates/fold），图和活逐字一样。用不了时每个函数返回 undefined，调用方照原来的 JS 做。
+// 叠带交给 Rust（rust/crates/fold）的几个入口，图和活逐字一样（换边除外：turns，JS 没有）：整件事（openTask、nextTask，whole.js 用），做不了整件的还有里头最费的几个紧凑循环。
+// 用不了时每个函数返回 undefined（openTask 是 null），调用方照原来的 JS 做。
 //
 // 数直接放进 wasm 的内存：进来的写在 dsp_fold_buf 给的那块，交回来的在各函数返回的地址。wasm 的内存变大（grow）时旧视图全作废，
 // 所以视图每次现取（views），不跨调用留着；site.block 这些 JS 自己用的数组也不放在 wasm 里，要走线了整块抄过去。
 import { FACE_EW, SORTER_FACE_GAP } from '../../gamedata.js';
 import { foldEngine, foldFailed, foldGrew } from '../rust-engine.js';
+import { NEARLY } from './common.js';
 
 let ex = null; // 这次叠带用的导出；null 是照 JS 做
 let owner = null; // 哪次叠带（Meter）的，别的都照 JS 做
@@ -73,6 +75,35 @@ const MAX_LEVELS = 6; // 走线最多几个高度
 /** 要一块放得下 n 个数的，返回从 f64 的第几个起 */
 const room = (n) => call('dsp_fold_buf', n) / 8;
 
+/** 账和后面的数从第几个起：[取了几次堆, 走了几条线, 落列几步, 排了几次通道, …] */
+function readTally(meter, at) {
+  const v = views();
+  let p = at / 8;
+  for (const k of ['pops', 'finds', 'seats', 'plans']) meter[k] = v[p++];
+  return p;
+}
+/** 整件事交给 Rust（whole.js）：data 是摊好的图。做好底子了返回 { least 估得最小的底子有多大 }；没有引擎、旧的 wasm、那边做不了返回 null，照旧做 */
+export function openTask(meter, data) {
+  if (!ex?.dsp_fold_open || meter !== owner) return null;
+  const o = room(data.length);
+  views().set(data, o);
+  let at;
+  try {
+    at = ex.dsp_fold_open(data.length);
+    if (!at) ex.dsp_fold_reset(FACE_EW[0], FACE_EW[1], SORTER_FACE_GAP); // 读了一半的不留
+  } catch (e) {
+    broken(e);
+  }
+  if (!at) return null;
+  const p = readTally(meter, at);
+  return { least: f64[p] ? f64[p + 1] : undefined };
+}
+/** 接着走，直到下一张走通的，交给 read(数, 从第几个起)；没有了返回 { why }。ok：上一张要了没有 */
+export function nextTask(meter, ok, read) {
+  const p = readTally(meter, call('dsp_fold_next', ok ? 1 : 0));
+  return f64[p] ? read(f64, p + 1) : { why: String.fromCharCode(...f64.subarray(p + 2, p + 2 + f64[p + 1])) };
+}
+
 let sent = null; // 哪一批线已经送进去了（cutFast 送的，接着 routeFast 就不用再送）
 /** 图和线送进引擎，做不了返回 false。R 是 Router，只用它的尺寸、block、meter */
 function send(R, nets) {
@@ -117,8 +148,8 @@ export function cutFast(R, nets) {
   return call('dsp_fold_cut') - 2;
 }
 
-/** 照走上一回的那几条线送进去，起头 */
-function begin(nets, start, doubt) {
+/** 照走上一回的那几条线送进去，起头。rough：它们还没取直过 */
+function begin(nets, start, rough, doubt) {
   const kept = start?.flatMap((p, i) => (p ? [[i, nets[i].src.indexOf(p.from), nets[i].dst.indexOf(p.to), p.cells.length, ...p.cells]] : [])) ?? [];
   let o = room(kept.reduce((n, l) => n + l.length, 0));
   const m = views();
@@ -126,14 +157,14 @@ function begin(nets, start, doubt) {
     m.set(l, o);
     o += l.length;
   }
-  call('dsp_fold_start', doubt, kept.length);
+  call('dsp_fold_start', doubt, kept.length, rough ? 0 : 1);
 }
 
 /** Router.run 整个在 Rust 里做；stop() 每轮出来问一次。返回值同 run，用不了返回 undefined */
-export function routeFast(R, nets, { rounds, stop, room: watch, start = null, doubt = -1 }) {
+export function routeFast(R, nets, { rounds, stop, room: watch, start = null, rough = false, doubt = -1 }) {
   if (sent !== nets && !send(R, nets)) return undefined;
   sent = null;
-  begin(nets, start, doubt);
+  begin(nets, start, rough, doubt);
   const { W, H, A, meter } = R;
   const { finds, pops } = meter;
   /** 交回来的从第几个数起；账先记上 */
@@ -142,6 +173,20 @@ export function routeFast(R, nets, { rounds, stop, room: watch, start = null, do
     meter.finds = finds + v[at / 8];
     meter.pops = pops + v[at / 8 + 1];
     return at / 8 + 2;
+  };
+  /** 从第 p 个数起，每条线怎么走的；0 格的是 null */
+  const pathsAt = (p) => {
+    const v = views();
+    return nets.map(({ src, dst }) => {
+      const from = src[v[p]];
+      const to = dst[v[p + 1]];
+      const n = v[p + 2];
+      p += 3;
+      const cells = new Array(n);
+      for (let i = 0; i < n; i++) cells[i] = R.at(v[p + i]);
+      p += n;
+      return n ? { from, to, cells } : null;
+    });
   };
   let how = -1;
   for (let left = rounds; left; left--) {
@@ -154,26 +199,16 @@ export function routeFast(R, nets, { rounds, stop, room: watch, start = null, do
     const p = read(call('dsp_fold_clashes'));
     const v = views();
     // 没撞的是有线自己绕回来了，也算一处
-    return { ok: false, clashes: v[p] || 1, at: Array.from({ length: v[p + 1] }, (_, i) => R.at(v[p + 2 + i])) };
+    const clashes = v[p] || 1;
+    const at = Array.from({ length: v[p + 1] }, (_, i) => R.at(v[p + 2 + i]));
+    return { ok: false, clashes, at, paths: clashes > NEARLY ? null : pathsAt(read(call('dsp_fold_almost'))) };
   }
   if (watch) {
     const at = room(Math.ceil(A / 8)) * 8;
     views();
     for (let y = 0, r = 0; y < H; y++) for (let x = 0; x < W; x++, r++) u8[at + r] = watch.fits(x, y) ? 1 : 0;
   }
-  let p = read(call('dsp_fold_paths', watch ? watch.net : -1));
-  const v = views();
-  const paths = nets.map(({ src, dst }) => {
-    const from = src[v[p]];
-    const to = dst[v[p + 1]];
-    const n = v[p + 2];
-    p += 3;
-    const cells = new Array(n);
-    for (let i = 0; i < n; i++) cells[i] = R.at(v[p + i]);
-    p += n;
-    return { from, to, cells };
-  });
-  return { ok: true, paths };
+  return { ok: true, paths: pathsAt(read(call('dsp_fold_paths', watch ? watch.net : -1))) };
 }
 
 // 通道：段、分拣器摊平了放在 wasm 的一个位子里，同一批段（segs 数组）只送一次；位子轮着用，被别的占了就重送

@@ -32,6 +32,7 @@
     if (!saved || saved === l) q.delete('lang');
     to.search = q.toString();
     to.hash = location.hash;
+    try { sessionStorage.setItem('dsphc-ref', document.referrer); } catch (e) {} // 真正的来源：换过去以后看到的来源是这一页（web/src/entry.js 取走就删）
     window.dsphcLeaving = true;
     h.classList.add('i18n-wait');
     location.replace(to.href);

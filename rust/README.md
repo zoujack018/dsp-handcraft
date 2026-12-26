@@ -43,8 +43,8 @@ cargo clippy --release --workspace --all-targets
 - `crates/flow`：出图后试跑产量：一帧一帧跑一张蓝图的带子、分拣器、工厂、喷涂机、集装机，量成品一分钟出多少。只有 Rust 这一份，没有 JS 退路；
   网络由 `src/emit/flow-net.js` 从蓝图读，怎么跑、够不够由 `src/plan/flow-check.js` 定。`tests/belt.rs` 拿逐个往前挪的朴素写法对，
   整张图拿用户进游戏看过监测器的七张对（`test/flow-check.test.js`）。规则照游戏的行为自己写，不抄反编译代码（规矩 8）。
-- `crates/fold`：叠带里最费的几个循环：走线、一条通道怎么排、给配电站开洞。JS 那份（`src/plan/fold/`）是退路和参照，改一边另一边要跟着改；
-  对拍是 `test/fold-rust.test.js` 和 `tools/fold/`。
+- `crates/fold`：叠带：读好的图进来（`src/plan/fold/whole.js` 摊成数交过来），攒底子、走线、压矮、收窄，一张张交回走通了的；读蓝图、写蓝图、独立检查在 JS 里。
+  JS 那份（`src/plan/fold/`）是退路和参照，改一边另一边要跟着改（换边 `flip.rs` 除外，JS 没有）；对拍是 `test/fold-rust.test.js` 和 `tools/fold/`。
 - `crates/wasm`：给网页和 Node 的 wasm 入口（下面「wasm 入口」）。
 - JS 那头的导出脚本在 `tools/rust/`：`cjson.mjs` 标准 JSON（格式见 `crates/golden/FORMAT.md`），`dump-route.mjs` 导 route() 的整份结果，`dump-data.mjs` 导游戏数据，`capture-lib.mjs` 按函数边界抓真实调用（拷一份 src、在副本里给函数包一层，记调用前后的参数、返回值和回调的先后；`loadRouteCases()` 读 route() 那份的排法，抓到的调用和 route() 标准答案同一批输入）。
 

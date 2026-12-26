@@ -22,7 +22,7 @@ import { initBarScroll, TUNE_ICON } from './bar-scroll.js';
 import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, ROUTE_MACHINES, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
-import { tracker, reportBase, SESSION, catchErrors } from './telemetry.js';
+import { tracker, reportBase, SESSION, catchErrors, trackOpen, OLD_UI } from './telemetry.js';
 import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
 import { forecastProblem } from './forecast.js';
 import { extraNote, extraAhead, shortNotes } from './extra-note.js';
@@ -58,8 +58,9 @@ let lastParams = null; // 最近一次排有带的用的设置（失败报告带
 // 计算器每行选的喷法（handoff.js 的 sprayOf）：{ spray 带来时的增产剂, of }，只管这次打开、不存；页面上的增产剂改了就不再照它（buildParams）
 let handoffSpray = null;
 // 发给我们服务器的事件（telemetry.js，格式见 server/report/README.md）。seq：这次打开里第几次生成（点「生成蓝图」「强制继续」各算一次，超时转无带还是那一次）
-const events = tracker('gen', APP_VERSION);
-catchErrors('gen', APP_VERSION); // 页面脚本出错也报（jserror）
+const events = tracker('gen', APP_VERSION, OLD_UI);
+catchErrors('gen', APP_VERSION, OLD_UI); // 页面脚本出错也报（jserror）
+trackOpen('gen', APP_VERSION, { ui: OLD_UI, sheet: () => $('drawing') }); // 打开了记一条（open）：要在下面拿掉地址里的 ?s=、#plan=、存设置之前
 let seq = 0;
 let planSeq = 0; // 后台正在排的那一份有带的是第几次
 let flatSeq = 0; // 最近一次让后台出的无带蓝图是第几次
@@ -3670,6 +3671,7 @@ function reportOk(s, params, ms, result) {
       kind: 'feedback',
       page: 'gen',
       version: APP_VERSION,
+      ui: OLD_UI,
       lang: window.dsphcLang,
       host: location.hostname,
       session: SESSION,

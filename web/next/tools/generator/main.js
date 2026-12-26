@@ -19,6 +19,7 @@ import { phoneBar, blueprintScreen, phone } from '../../ui/phone.js';
 import { revealDetail } from '../../ui/canvas.js';
 import { xmasOn } from '../../ui/season.js';
 import { readHandoff } from '../../../src/handoff.js';
+import { entryNow } from '../../../src/entry.js';
 import { engineSiteAllowed } from '../../../../src/plan/engine.js';
 import { needsGroundLoop } from '../../../../src/fractionate/tech.js';
 import { consumeMode, launchMode, fracMode, CONSUME, CONSUME_TIP, CONSUME_NO, FRAC_TILE, LAUNCH_RECIPE, FUEL_RECIPES, COUNT_DEFAULT, luminoOf, windOf, useTarget, fuelOf, gridTarget } from './consume.js';
@@ -52,6 +53,7 @@ const addDefs = (defs) => {
   }
 };
 const nameOf = (id) => byId.get(id)?.name ?? `物品 ${id}`;
+const came = entryNow(); // 怎么进来的：地址里的方案拿掉之前读，上报那块下来了再发（begin）
 const link = takeLink(); // 地址里带来的方案（先拿出来，读完设置再放进去）
 if (link?.defs) addDefs(link.defs);
 const st = load((id) => byId.has(id) && byId.get(id).status !== 'raw', !!link);
@@ -616,7 +618,7 @@ function renderSide() {
     if (info) h = PN.machineDetail(info, { zoom: D.zoomSvg(ui.drawn, info), need: ui.sc?.lines.find((l) => l.itemId === info.mainId)?.rate ?? null });
   } else if (s?.kind === 'route' && D && PN && ui.drawn) {
     const info = D.routeInfo(ui.drawn, s.run);
-    if (info) { h = PN.routeDetail(info); focus = info; }
+    if (info) { h = PN.routeDetail(info, { all: !!ui.drawn.whole }); focus = info; }
   }
   show('panel', !!h);
   put('panel', h);
@@ -1039,6 +1041,7 @@ async function onResult(d, { improved = false } = {}) {
     const drawn = huge ? await drawBig(d.buildings, { order, seam, size, str }) : drawResult(str, { order, letters, bad, size, seam, spray: sprayParts(st.spray).level ? 1140 + Number(sprayParts(st.spray).level) : 0 });
     if (id !== reqId || ui.look === 'open') return; // 下大图画法那块代码时可能已停下或改了设置
     named = outBlueprint(str);
+    drawn.lift = 1 + Math.ceil((Number(st.pilertech) || 0) / 2); // 集装分拣器往带上叠几层（1、3、5 级各加一层）：点带子写那一段能运多少
     ui.drawn = drawn;
     ui.floor = 'all'; // 放进画布在 render 里（换成画好的样子以后画布才有大小）
   } catch (e) {
@@ -1925,7 +1928,7 @@ function whenNetIdle(fn) {
 }
 async function begin() {
   const start = engine.start();
-  rep(); // 上报那块（连同「页面脚本出错也报」）这时取
+  rep().then((r) => r.reportOpen(came, canvas)); // 上报那块（连同「页面脚本出错也报」）这时取；打开了记一条
   if (!await start) return;
   // 第一次开、重试都先交给后台计算器带来的新物品、新配方，再问预告。
   if (st.defs) {

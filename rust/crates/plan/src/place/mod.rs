@@ -18,6 +18,7 @@ pub mod init;
 pub mod io;
 pub mod memo;
 pub mod moves;
+pub mod near;
 pub mod search;
 pub mod stats;
 pub mod ts;
@@ -32,7 +33,7 @@ use crate::ctx::RouteError;
 
 pub use init::{initial_states, layered_rows, split_over, whole_blocks, wrap_rows};
 pub use io::{CandsOut, Concluded, Kept, Rank, RoundOut, SearchOptions, Skeleton};
-pub use moves::{move_mix, neighbor, neighbor_rows, Move, MOVE_MIX_DEFAULT};
+pub use moves::{move_mix, neighbor, Move, Spot, MOVE_MIX_DEFAULT};
 pub use search::{
     adopt_cands, cached_rank, eval_cands, merge_rounds, optimize, precompute, rank_cands,
     search_rounds, SearchCache, Snapshot,
@@ -117,8 +118,8 @@ pub struct Ctl<'a> {
     pub by_name: bool,
 }
 
-/// 线程池里的一份搜索活（JS 的 tasks.js 的 runTask，kind 'search'、'cands'）：task 是 JS 的样子
-/// （{ kind, options, rounds } 或 { kind, options, part, parts }，calc、seg 不看；图由调用方给），返回 JS 那样的结果。
+/// 线程池里的一份搜索活（JS 的 tasks.js 的 runTask，kind 'search'、'cands'、'neighbors'）：task 是 JS 的样子
+/// （{ kind, options, rounds }、{ kind, options, part, parts }，neighbors 的见 [`near`]；calc、seg 不看，图由调用方给），返回 JS 那样的结果（写好的标准 JSON）。
 /// work: true（记工作量的账，JS 回 { r, w }）不支持
 pub fn run_task(
     cache: &mut SearchCache,
@@ -138,7 +139,10 @@ pub fn run_task(
         Some("search") => {
             let rounds: Vec<u32> = FromV::from_v(get("rounds"), &cx)?;
             let out = search_rounds(cache, graph, &options, &rounds, ctl)?;
-            Ok(Value::Arr(out.iter().map(|r| r.to_v(&cx)).collect()))
+            if matches!(get("lazy"), Value::Bool(true)) {
+                return Ok(Value::Json(io::rounds_apart(&out, &cx)));
+            }
+            text_of(&out, &cx)
         }
         Some("cands") => {
             let num = |k: &str| -> Result<u32, SearchError> {
@@ -147,9 +151,15 @@ pub fn run_task(
                     v => Ok(u32::from_v(v, &Cx::default())?),
                 }
             };
-            let out = eval_cands(cache, graph, &options, num("part")?, num("parts")?)?;
-            Ok(out.to_v(&cx))
+            text_of(&eval_cands(cache, graph, &options, num("part")?, num("parts")?)?, &cx)
         }
+        Some("neighbors") => text_of(&near::near(cache, graph, task)?, &cx),
         k => Err(SearchError::BadInput(format!("不认识的活 {k:?}"))),
     }
+}
+
+fn text_of(x: &impl ToV, cx: &Cx) -> Result<Value, SearchError> {
+    let mut out = String::new();
+    x.push_text(cx, &mut out);
+    Ok(Value::Json(out))
 }

@@ -17,7 +17,7 @@
 //!   分拣器另记块的组和行（[`PlanSorter`] 的 g、row，估供电、估站位不用再按块号查 pos）。读写 JS 那份、比相等时按字的内容。
 // 照抄 JS 的写法：!(a < b) 遇 NaN 和 a >= b 不一样；整数的 c - 1 >= t 留着和 JS 对得上
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::int_plus_one)]
-use crate::ctx::{side_no, SideLists};
+use crate::ctx::{side_no, SegTaps, SideLists};
 use data::rules::sorter::{SORTER_HEADROOM, SORTER_SPEED};
 use data::{face_ew, face_too_close_in, SIDE_SLOT};
 use model::conv::{Cx, Dict, FromV, Rd, Res, ToV, Wr};
@@ -108,9 +108,24 @@ pub struct SorterInput<'a> {
     pub row_above: &'a [f64],
     pub channels: &'a [Channel],
     pub segments: &'a [Segment],
+    /// route() 里各段的取放口另放一张表（段自己的 taps 空着），块是 pos 的 places 的下标；布局里的没有
+    pub taps: Option<&'a SegTaps>,
+    /// 这份缓冲上一次就是给这一份输入数的（sorter_counts，见 [`Scratch::counted`]）：每侧要几根不用再算
+    pub counted: bool,
 }
 
 impl<'a> SorterInput<'a> {
+    /// 第 si 段的取放口接着这一块
+    fn seg_has(&self, si: usize, bid: &str) -> bool {
+        match (self.taps, self.pos) {
+            (Some(taps), PosView::Ctx { places, .. }) => taps
+                .of(si)
+                .iter()
+                .any(|t| same(&places[t.p as usize].bid, bid)),
+            _ => self.segments[si].taps.iter().any(|t| same(&t.bid, bid)),
+        }
+    }
+
     /// 从排完的布局取（route() 的结果里这几样就是排分拣器时的输入）
     pub fn from_layout(l: &'a Layout) -> Self {
         SorterInput {
@@ -120,6 +135,8 @@ impl<'a> SorterInput<'a> {
             row_above: &l.row_above,
             channels: &l.channels,
             segments: &l.segments,
+            taps: None,
+            counted: false,
         }
     }
 }
@@ -1077,6 +1094,10 @@ pub struct Scratch {
     order: Vec<usize>,
     wants: Vec<Want>,
     need_idx: Vec<usize>,
+    /// 只数的时候 wants 里各通道的接着放，这是各侧止于第几个；给同一份输入排落位时直接取，不再收集
+    want_end: Vec<usize>,
+    /// 只数过几次（见 [`Scratch::counted`]）
+    count_no: u64,
     seg_start: Vec<usize>,
     seg_at: Vec<SegAt>,
     info: Vec<[Option<SideInfo>; 2]>,
@@ -1155,6 +1176,15 @@ const NONE: usize = usize::MAX;
 impl Scratch {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// wants 里还留着只数那一遍（sorter_counts）的结果时是它的号，不是就是 0。同一份输入接着排落位时靠它认（SorterInput.counted）
+    pub fn counted(&self) -> u64 {
+        if self.want_end.is_empty() {
+            0
+        } else {
+            self.count_no
+        }
     }
 
     /// 缓存最多 cap 条、arena 最多 arena 项（默认 4096、1 << 20）。只给测试改小了走挤掉、绕回的路（同 JS 的 setSorterCacheLimits）
@@ -1545,7 +1575,9 @@ impl ChanCache {
             return None;
         }
         let o = self.off[slot];
-        (self.arena[o..o + n] == self.key[..n]).then_some(slot)
+        // 逐个比：切片的 == 在 wasm 里是一个字节一个字节比
+        let mut kv = self.arena[o..o + n].iter().zip(&self.key[..n]);
+        kv.all(|(a, b)| a == b).then_some(slot)
     }
 
     /// 一条在 arena 里占几项
@@ -1738,6 +1770,12 @@ pub fn assign_sorters(
         s.seg_head.resize(graph.items.len(), (0, 0));
     }
 
+    if !l.counted {
+        s.wants.clear();
+        s.want_end.clear();
+        s.count_no += u64::from(count_only);
+    }
+    let (mut w_from, mut n_side) = (0, 0);
     // 段按通道分桶：通道 ch 的段是 seg_at[seg_start[ch] .. seg_start[ch + 1])，按 segments 的先后
     let segs = l.segments;
     let mut n_seg = 0usize;
@@ -1746,27 +1784,29 @@ pub fn assign_sorters(
         max_ch = max_ch.max(sg.ch as i64);
         n_seg = n_seg.max(sg.id as usize + 1);
     }
-    let nch = (max_ch + 3) as usize;
-    s.seg_start.clear();
-    s.seg_start.resize(nch, 0);
-    s.seg_at.clear();
-    s.seg_at.resize(segs.len(), SegAt::default());
-    for sg in segs {
-        s.seg_start[sg.ch as usize + 2] += 1;
-    }
-    for ch in 2..nch {
-        s.seg_start[ch] += s.seg_start[ch - 1];
-    }
-    for (i, sg) in segs.iter().enumerate() {
-        let at = &mut s.seg_start[sg.ch as usize + 1];
-        s.seg_at[*at] = SegAt {
-            si: i,
-            item: sg.item_id.0,
-            a: sg.a,
-            b: sg.b,
-            next: 0,
-        };
-        *at += 1;
+    if !l.counted {
+        let nch = (max_ch + 3) as usize;
+        s.seg_start.clear();
+        s.seg_start.resize(nch, 0);
+        s.seg_at.clear();
+        s.seg_at.resize(segs.len(), SegAt::default());
+        for sg in segs {
+            s.seg_start[sg.ch as usize + 2] += 1;
+        }
+        for ch in 2..nch {
+            s.seg_start[ch] += s.seg_start[ch - 1];
+        }
+        for (i, sg) in segs.iter().enumerate() {
+            let at = &mut s.seg_start[sg.ch as usize + 1];
+            s.seg_at[*at] = SegAt {
+                si: i,
+                item: sg.item_id.0,
+                a: sg.a,
+                b: sg.b,
+                next: 0,
+            };
+            *at += 1;
+        }
     }
     if s.up_col.len() < 3 * n_seg {
         grow(&mut s.up_col, 3 * n_seg);
@@ -1780,21 +1820,23 @@ pub fn assign_sorters(
         return unsupported("两侧表和 pos 的块对不上".to_string());
     }
     // L.pos 的先后一般和 rows 摊平以后一样（route() 排出来的都是这样）：先猜上一块的下一个，键对得上就是它，对不上再按键查
-    s.row_start.clear();
-    s.row_ent.clear();
-    let mut gp = 0usize;
-    for row in l.rows {
-        s.row_start.push(s.row_ent.len());
-        for bid in row {
-            let pi = match l.pos.get_index(gp) {
-                Some((k, _)) if same(k, bid) => gp,
-                _ => l.pos.get_index_of(bid).unwrap_or(NONE),
-            };
-            gp = pi.wrapping_add(1);
-            s.row_ent.push(pi);
+    if !l.counted {
+        s.row_start.clear();
+        s.row_ent.clear();
+        let mut gp = 0usize;
+        for row in l.rows {
+            s.row_start.push(s.row_ent.len());
+            for bid in row {
+                let pi = match l.pos.get_index(gp) {
+                    Some((k, _)) if same(k, bid) => gp,
+                    _ => l.pos.get_index_of(bid).unwrap_or(NONE),
+                };
+                gp = pi.wrapping_add(1);
+                s.row_ent.push(pi);
+            }
         }
+        s.row_start.push(s.row_ent.len());
     }
-    s.row_start.push(s.row_ent.len());
 
     for chan in l.channels {
         let c = chan.c as i64;
@@ -1825,7 +1867,9 @@ pub fn assign_sorters(
         };
         // 收集与该通道相邻的工厂侧：下方行 c-1 的上侧，上方行 c 的下侧；前 n_below 台来自下方行
         s.units.clear();
-        s.wants.clear();
+        if !(count_only || l.counted) {
+            s.wants.clear();
+        }
         s.need_idx.clear();
         let mut n_below = 0;
         let mut any_frac = false;
@@ -1837,7 +1881,7 @@ pub fn assign_sorters(
         }
         s.seg_epoch += 1;
         let ep = s.seg_epoch;
-        if (0..=max_ch).contains(&c) {
+        if !l.counted && (0..=max_ch).contains(&c) {
             for j in (s.seg_start[c as usize]..s.seg_start[c as usize + 1]).rev() {
                 if let Some(i) = s.item_index(graph, ItemKey(s.seg_at[j].item)) {
                     let head = &mut s.seg_head[i];
@@ -1872,90 +1916,104 @@ pub fn assign_sorters(
                     continue;
                 }
                 let tap = g.tap;
-                let cx0 = p.centers.first().copied().unwrap_or(f64::NAN) + tap;
-                // 工厂落点到所接轨道的格数：同一行里化工厂比制造台高一行时，制造台上侧要多伸 1 格
-                let fextra = if below {
-                    l.row_above
-                        .get((c - 1) as usize)
-                        .copied()
-                        .unwrap_or(f64::NAN)
-                        - g.edge_above
-                } else {
-                    l.row_below.get(c as usize).copied().unwrap_or(f64::NAN) - g.edge_below
-                };
-                let w0 = s.wants.len();
-                for (item, dir) in side_io.items_of(io) {
-                    // wantOf
-                    let Some(item_i) = s.item_index(graph, item) else {
-                        return unsupported(format!("graph.items 里没有 {}", item.0));
+                // 这一侧的 wants 是 [w0, w1)。刚数过（sorter_counts）的都还在，按同样的先后取
+                let w0 = if l.counted { w_from } else { s.wants.len() };
+                if !l.counted {
+                    let cx0 = p.centers.first().copied().unwrap_or(f64::NAN) + tap;
+                    // 工厂落点到所接轨道的格数：同一行里化工厂比制造台高一行时，制造台上侧要多伸 1 格
+                    let fextra = if below {
+                        l.row_above
+                            .get((c - 1) as usize)
+                            .copied()
+                            .unwrap_or(f64::NAN)
+                            - g.edge_above
+                    } else {
+                        l.row_below.get(c as usize).copied().unwrap_or(f64::NAN) - g.edge_below
                     };
-                    let seg = seg_for(s, segs, ep, item_i, cx0, bid);
-                    let track = seg.map_or(0, |i| segs[i].track);
-                    let length = (if below {
-                        track as f64 + 1.0
-                    } else {
-                        chan.n - track as f64
-                    }) + fextra;
-                    let it = &graph.items[item_i];
-                    // 取料按这一组的消费量（consumers 里第一个是这一组的，没有记 0）
-                    let mut total = 0.0;
-                    if dir == Io::Out {
-                        total = it.rate;
-                    } else {
-                        for cons in &it.consumers {
-                            if same(&cons.to, &p.gid) {
-                                total = cons.rate;
-                                break;
+                    for (item, dir) in side_io.items_of(io) {
+                        // wantOf
+                        let Some(item_i) = s.item_index(graph, item) else {
+                            return unsupported(format!("graph.items 里没有 {}", item.0));
+                        };
+                        let seg = seg_for(s, l, ep, item_i, cx0, bid);
+                        let track = seg.map_or(0, |i| segs[i].track);
+                        let length = (if below {
+                            track as f64 + 1.0
+                        } else {
+                            chan.n - track as f64
+                        }) + fextra;
+                        let it = &graph.items[item_i];
+                        // 取料按这一组的消费量（consumers 里第一个是这一组的，没有记 0）
+                        let mut total = 0.0;
+                        if dir == Io::Out {
+                            total = it.rate;
+                        } else {
+                            for cons in &it.consumers {
+                                if same(&cons.to, &p.gid) {
+                                    total = cons.rate;
+                                    break;
+                                }
                             }
                         }
-                    }
-                    let rate = total / g.count;
-                    let k = jsmath::max(
-                        1.0,
-                        ((rate * headroom) / speed_at(&speed, length).unwrap_or(f64::INFINITY)
-                            - 1e-9)
-                            .ceil(),
-                    );
-                    if k > 1e6 {
-                        return unsupported(format!(
-                            "{} 的物品 {} 要 {} 根分拣器",
-                            g.item, item.0, k
-                        ));
-                    }
-                    s.wants.push(Want {
-                        item,
-                        item_i,
-                        dir,
-                        seg,
-                        track,
-                        length,
-                        rate,
-                        k,
-                        slow: false,
-                    });
-                }
-                let w1 = s.wants.len();
-                let mut total = 0.0;
-                for w in &s.wants[w0..w1] {
-                    total += w.k;
-                }
-                let cap = side_cap(g, side);
-                while total > cap {
-                    // k 最大（> 1）的里面排在最前的那个减一根
-                    let mut best: Option<usize> = None;
-                    for j in w0..w1 {
-                        if s.wants[j].k > 1.0 && best.is_none_or(|b| s.wants[j].k > s.wants[b].k) {
-                            best = Some(j);
+                        let rate = total / g.count;
+                        let k = jsmath::max(
+                            1.0,
+                            ((rate * headroom) / speed_at(&speed, length).unwrap_or(f64::INFINITY)
+                                - 1e-9)
+                                .ceil(),
+                        );
+                        if k > 1e6 {
+                            return unsupported(format!(
+                                "{} 的物品 {} 要 {} 根分拣器",
+                                g.item, item.0, k
+                            ));
                         }
+                        s.wants.push(Want {
+                            item,
+                            item_i,
+                            dir,
+                            seg,
+                            track,
+                            length,
+                            rate,
+                            k,
+                            slow: false,
+                        });
                     }
-                    let Some(b) = best else { break };
-                    s.wants[b].k -= 1.0;
-                    total -= 1.0;
+                    let w1 = s.wants.len();
+                    let mut total = 0.0;
+                    for w in &s.wants[w0..w1] {
+                        total += w.k;
+                    }
+                    let cap = side_cap(g, side);
+                    while total > cap {
+                        // k 最大（> 1）的里面排在最前的那个减一根
+                        let mut best: Option<usize> = None;
+                        for j in w0..w1 {
+                            if s.wants[j].k > 1.0
+                                && best.is_none_or(|b| s.wants[j].k > s.wants[b].k)
+                            {
+                                best = Some(j);
+                            }
+                        }
+                        let Some(b) = best else { break };
+                        s.wants[b].k -= 1.0;
+                        total -= 1.0;
+                    }
+                    for w in &mut s.wants[w0..w1] {
+                        w.slow = w.rate * headroom
+                            > w.k * speed_at(&speed, w.length).unwrap_or(0.0) + 1e-9;
+                    }
+                    if count_only {
+                        s.want_end.push(w1);
+                    }
                 }
-                for w in &mut s.wants[w0..w1] {
-                    w.slow =
-                        w.rate * headroom > w.k * speed_at(&speed, w.length).unwrap_or(0.0) + 1e-9;
-                }
+                let w1 = if l.counted {
+                    s.want_end[n_side]
+                } else {
+                    s.wants.len()
+                };
+                (w_from, n_side) = (w1, n_side + 1);
                 if count_only {
                     for w in &s.wants[w0..w1] {
                         if w.length > 3.0 {
@@ -2201,7 +2259,7 @@ pub fn assign_sorters(
 /// segFor：同一通道里同一物品可能有几段，优先用把这个块列为接口的那一段；范围按块的第一台工厂 ±1 列
 fn seg_for(
     s: &Scratch,
-    segs: &[Segment],
+    l: &SorterInput,
     ep: u32,
     item_i: usize,
     cx: f64,
@@ -2229,7 +2287,7 @@ fn seg_for(
     [first, second]
         .into_iter()
         .chain(hits)
-        .find(|&si| segs[si].taps.iter().any(|t| same(&t.bid, bid)))
+        .find(|&si| l.seg_has(si, bid))
         .or(Some(first))
 }
 

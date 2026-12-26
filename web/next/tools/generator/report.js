@@ -1,7 +1,7 @@
-// 上报（同旧版 web/src/app.js：web/src/telemetry.js 的 tracker，格式见 server/report/README.md）：生成成功 ok、没排成 error / infeasible / check /
+// 上报（同旧版 web/src/app.js：web/src/telemetry.js 的 tracker，格式见 server/report/README.md）：打开页面 open、生成成功 ok、没排成 error / infeasible / check /
 // beltless / crash、继续优化 ok（detail 'improve'）、复制 copy、点赞 like、分享 share、页面脚本出错 jserror；页面底下的反馈 feedback。
 // 不带个人信息（服务器不存 IP、浏览器标识）；本地文件、localhost 打开的不发（telemetry.js 的 reportOn），反馈除外（用户自己点的，同旧版）
-import { tracker, reportBase, SESSION, catchErrors } from '../../../src/telemetry.js';
+import { tracker, reportBase, SESSION, catchErrors, trackOpen } from '../../../src/telemetry.js';
 import { planResult, flatResult, prevOf, improveResult } from '../../../src/gen-events.js';
 import { classify } from '../../../../src/report-codes.js';
 import { version } from '../../../../package.json';
@@ -9,6 +9,14 @@ import { version } from '../../../../package.json';
 export const VERSION = version;
 export const events = tracker('gen', version);
 catchErrors('gen', version);
+
+let opened = false;
+/** 打开了记一条 open：came 是页面刚打开时读的（entry.js 的 entryNow），canvas 是画布。引擎重试会再来一次，只记第一次 */
+export function reportOpen(came, canvas) {
+  if (opened) return;
+  opened = true;
+  trackOpen('gen', version, { came, sheet: () => canvas });
+}
 
 const reported = new Set(); // 同一种失败、同一份设置，打开页面期间只报一次（连点「生成蓝图」不刷）
 let lastFailed = null; // 上一次没排成的（失败以后接着生成的带上 prev：改了什么）
@@ -82,7 +90,7 @@ export async function sendFeedback({ msg, device, params, machines }) {
         `page: ${location.protocol === 'file:' ? `file ${location.pathname.split('/').pop()}` : location.pathname}`, // 本地文件只写文件名（路径里有电脑上的用户名）
       ].map((s) => s.slice(0, 300))
     : null;
-  const body = JSON.stringify({ kind: 'feedback', page: 'gen', version, lang: globalThis.dsphcLang ?? null, host: location.hostname, session: SESSION, msg: msg.slice(0, 4000), details, targets: params?.targets ?? null, machines: machines ?? null, params });
+  const body = JSON.stringify({ kind: 'feedback', page: 'gen', version, ui: version, lang: globalThis.dsphcLang ?? null, host: location.hostname, session: SESSION, msg: msg.slice(0, 4000), details, targets: params?.targets ?? null, machines: machines ?? null, params });
   try {
     const r = await fetch(`${reportBase()}/report`, { method: 'POST', body });
     return r.ok;

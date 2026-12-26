@@ -30,8 +30,9 @@ const FEW: usize = 24;
 /// 撞的处数几轮不降就认输；小图的
 const STALL: usize = 4;
 const STALL_FEW: usize = 8;
-/// 第 3 轮起，撞的处数还多过这么多就认输（40 条线的图；线更多按比例放宽；小图不看）
-const HOPE: [f64; 10] = [24.0, 12.0, 7.0, 5.5, 4.0, 3.5, 3.0, 2.5, 2.5, 1.8];
+/// 第 3 轮起，平均每条线还撞着这么多处就认输（小图不看）。只拦降得太慢的：线多的图头几轮撞上百处很平常，多半后来走得通；
+/// 走不通的头几轮撞得反而少，死卡在最后一两处，那是 [`STALL`] 管的
+const HOPE: [f64; 10] = [1.8, 0.9, 0.5, 0.4, 0.3, 0.25, 0.22, 0.2, 0.2, 0.15];
 /// 取直时的 press
 const STRAIGHT: f64 = 1e4;
 const WALL: f64 = f64::INFINITY;
@@ -316,33 +317,41 @@ impl Router {
 
     /// 空着的格连成几片，每格记着是第几片（挡着的是 0）
     fn flood(&mut self) {
-        let (z, w2) = (self.z, self.w2 as isize);
-        let mut region = std::mem::take(&mut self.region);
+        let w2 = self.w2 as isize;
+        let region = &mut self.region;
         region.clear();
         region.resize(self.base.len(), 0);
-        let mut todo: Vec<u32> = Vec::new();
+        // 每格还有哪几个高度没走到，一位一个；同一格的几个高度一起往外走
+        let mut left: Vec<u8> = self.base.as_chunks::<L>().0.iter().map(|b| (0..L).fold(0, |m, k| m | ((b[k] != WALL) as u8) << k)).collect();
+        let mut todo: Vec<(u32, u8)> = Vec::new();
         let mut no = 0;
-        for s in 0..region.len() {
-            if region[s] != 0 || self.base[s] == WALL {
-                continue;
+        let mut reach = |r: usize, mut m: u8, no: u32| {
+            while m != 0 {
+                region[r * L + m.trailing_zeros() as usize] = no;
+                m &= m - 1;
             }
-            no += 1;
-            region[s] = no;
-            todo.push(s as u32);
-            while let Some(v) = todo.pop() {
-                let (r, k) = (v as usize / L, v as usize % L);
-                for step in [1, -1, w2, -w2] {
-                    let to = (r as isize + step) as usize * L; // 图外面包着墙，不会出界
-                    for q in (k - 1).max(1)..=(k + 1).min(z) {
-                        if region[to + q] == 0 && self.base[to + q] != WALL {
-                            region[to + q] = no;
-                            todo.push((to + q) as u32);
+        };
+        for s in 0..left.len() {
+            while left[s] != 0 {
+                let first = left[s] & left[s].wrapping_neg();
+                no += 1;
+                left[s] ^= first;
+                reach(s, first, no);
+                todo.push((s as u32, first));
+                while let Some((r, m)) = todo.pop() {
+                    let near = m | m << 1 | m >> 1; // 一步最多差一层
+                    for step in [1, -1, w2, -w2] {
+                        let to = (r as isize + step) as usize; // 图外面包着墙，不会出界
+                        let new = left[to] & near;
+                        if new != 0 {
+                            left[to] ^= new;
+                            reach(to, new, no);
+                            todo.push((to as u32, new));
                         }
                     }
                 }
             }
         }
-        self.region = region;
     }
 
     /// 走线前先挑出没路的线：两头不在同一片空地上。返回第几条
@@ -418,8 +427,8 @@ impl Router {
         self.pops = 0;
     }
 
-    /// 第 i 条线照上一回的走（start 之后、step 之前）：用第几个起点、第几个终点，经过的格（JS 的编号）。数不对返回 false
-    pub fn follow(&mut self, i: usize, from: usize, to: usize, cells: &[f64]) -> bool {
+    /// 第 i 条线照上一回的走（start 之后、step 之前）：用第几个起点、第几个终点，经过的格（JS 的编号）；straight 上一回取直过，不用再取。数不对返回 false
+    pub fn follow(&mut self, i: usize, from: usize, to: usize, cells: &[f64], straight: bool) -> bool {
         let Some(net) = self.nets.get(i) else {
             return false;
         };
@@ -428,7 +437,7 @@ impl Router {
             return false;
         }
         let ports = [self.ends[src.start + from].port, self.ends[dst.start + to].port];
-        let mut p = Path { from: from as u32, to: to as u32, found: true, kept: true, ..Path::default() };
+        let mut p = Path { from: from as u32, to: to as u32, found: true, kept: straight, ..Path::default() };
         for (j, &v) in cells.iter().enumerate() {
             let Some(n) = self.own(v) else {
                 return false;
@@ -758,9 +767,8 @@ impl Router {
         self.reprice(self.press);
         let round = self.round;
         self.round += 1;
-        let hit = |p: &Path| p.twice || p.res.iter().any(|&r| self.used[r as usize] > 1);
-        let again = |p: &Path| if round == 0 { !p.found } else { hit(p) };
-        let todo: Vec<u32> = self.order.iter().copied().filter(|&i| again(&self.paths[i as usize])).collect();
+        let again = |i: usize| if round == 0 { !self.paths[i].found } else { self.hit(i) };
+        let todo: Vec<u32> = self.order.iter().copied().filter(|&i| again(i as usize)).collect();
         for &i in &todo {
             let i = i as usize;
             if round > 0 {
@@ -801,10 +809,16 @@ impl Router {
                 return Step::Stuck;
             }
         }
-        if !few && round > 1 && self.least as f64 > HOPE[(round - 2).min(HOPE.len() - 1)] * (n as f64 / 40.0).max(1.0) {
+        if !few && round > 1 && self.least as f64 > HOPE[(round - 2).min(HOPE.len() - 1)] * n as f64 {
             return Step::Stuck;
         }
         Step::More
+    }
+
+    /// 第 i 条还撞着，或者自己绕回来了
+    pub fn hit(&self, i: usize) -> bool {
+        let p = &self.paths[i];
+        p.twice || p.res.iter().any(|&r| self.used[r as usize] > 1)
     }
 
     /// 还撞着几处、在哪几格（JS 的编号，坡是它所在那格的地面，站口不算）

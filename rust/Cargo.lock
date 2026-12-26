@@ -28,6 +28,10 @@ dependencies = [
 [[package]]
 name = "fold"
 version = "0.1.0"
+dependencies = [
+ "data",
+ "jsmath",
+]
 
 [[package]]
 name = "foldhash"
@@ -40,6 +44,7 @@ name = "golden"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "serde",
  "serde_json",
 ]
 

@@ -318,9 +318,27 @@ fn over_coater(l: &Layout) -> bool {
         })
 }
 
+/// 换先后的几遍里比谁好：能用的 0，带子贴着喷涂机头顶过的 1，不能用的 2，没做成的 3；同一档比最终代价
+pub fn rank(f: &FinishOut) -> (u8, f64) {
+    match f {
+        FinishOut::Done(f) => {
+            let class = match f.layout.feasible {
+                true => over_coater(&f.layout) as u8,
+                false => 2,
+            };
+            (class, f.layout.final_cost.unwrap_or(f64::INFINITY))
+        }
+        _ => (3, f64::INFINITY),
+    }
+}
+
 /// finishOne：一个搜索候选走完全部后处理。ctx.attach_tries 不是 0 时，2300 格以下的图接站另换这么多种先后各做一遍，
-/// 留最终代价最小的能用的；带子贴着喷涂机头顶过的排在后面。要整齐时隔一遍不管整齐地接（finish_once）
+/// 留最终代价最小的能用的；带子贴着喷涂机头顶过的排在后面。要整齐时隔一遍不管整齐地接（finish_once）。
+/// 几遍互不相干：ctx.attach_only 只做其中一遍，多线程的驱动自己合（index.js 的 finishOn，挑法要和这里一样）
 pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
+    if let Some(i) = ctx.attach_only {
+        return finish_once(graph, cand, ctx, i as u64);
+    }
     let mut best = finish_once(graph, cand, ctx, 0);
     if ctx.attach_tries == 0 || !ctx.station.as_ref().is_some_and(|s| s.edge) {
         return best;
@@ -334,16 +352,6 @@ pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
     if area >= TRY_AREA {
         return best;
     }
-    let rank = |f: &FinishOut| match f {
-        FinishOut::Done(f) => {
-            let class = match f.layout.feasible {
-                true => over_coater(&f.layout) as u8,
-                false => 2,
-            };
-            (class, f.layout.final_cost.unwrap_or(f64::INFINITY))
-        }
-        _ => (3, f64::INFINITY),
-    };
     let mut have = rank(&best);
     for i in 1..=ctx.attach_tries as u64 {
         let got = finish_once(graph, cand, ctx, i);

@@ -103,8 +103,8 @@ fn random_routes_hold() {
             assert!(r.net(*l as f64, &[*a], &[*b]));
         }
         r.start(Some(0));
-        assert!(!r.follow(nets.len(), 0, 0, &ways[0]) && !r.follow(0, 1, 0, &ways[0]) && !r.follow(0, 0, 0, &[]) && !r.follow(0, 0, 0, &[f64::NAN]), "数不对的不要");
-        assert!(ways.iter().enumerate().all(|(i, p)| r.follow(i, 0, 0, p)));
+        assert!(!r.follow(nets.len(), 0, 0, &ways[0], true) && !r.follow(0, 1, 0, &ways[0], true) && !r.follow(0, 0, 0, &[], true) && !r.follow(0, 0, 0, &[f64::NAN], true), "数不对的不要");
+        assert!(ways.iter().enumerate().all(|(i, p)| r.follow(i, 0, 0, p, true)));
         assert_eq!(steps(r, 30), Step::Clear);
         r.straighten();
         assert_eq!((paths(r), r.finds), (out[0].3.clone(), 0));
@@ -126,6 +126,30 @@ fn random_routes_hold() {
     assert!(clear > 100, "走通的太少，白测了：{clear}");
 }
 
+/// 随便造一条通道：几段，每段的分拣器都从同一边伸出来
+fn channel(rnd: &mut Random, s: &mut Seats) -> (Channel, Vec<Sorter>) {
+    s.reset([0.83, 1.0], 0.43);
+    let way = [s.way(&[-1.0, 0.0, 1.0], &[-0.795, 0.0, 0.795]).unwrap(), s.way(&[0.0, -1.0, 1.0], &[0.0, -0.795, 0.795]).unwrap()];
+    let n = 1 + rnd.next(4);
+    let mut segs = Vec::new();
+    let mut sorters = Vec::new();
+    let mut kinds = Vec::new();
+    for seg in 0..n {
+        let top = rnd.next(2) == 0;
+        let x = rnd.next(6) as f64;
+        let count = 1 + rnd.next(5);
+        for i in 0..count {
+            let cx = x + 1.0 + 4.0 * i as f64;
+            let w = rnd.next(2);
+            sorters.push(Sorter { seg, top, out: rnd.next(2) == 0, cx, col: cx - 1.0 + w as f64, way: way[w] });
+        }
+        let cols: Vec<f64> = sorters.iter().filter(|t| t.seg == seg).map(|t| t.col).collect();
+        segs.push(Seg { a: cols[0], b: cols[count - 1], dir: if rnd.next(2) == 0 { 1.0 } else { -1.0 }, row: seg as f64 });
+        kinds.push(Kind { seg, top, edge: 1.0, length: 2.0, most: 3.0, n: count as f64 });
+    }
+    (Channel::new(segs, sorters.clone(), kinds, 1.0, 1.0), sorters)
+}
+
 #[test]
 fn random_channels_hold() {
     let mut rnd = Random(77);
@@ -133,27 +157,8 @@ fn random_channels_hold() {
     let mut found = 0;
     for _ in 0..400 {
         let mut s = Seats::default();
-        s.reset([0.83, 1.0], 0.43);
-        let way = [s.way(&[-1.0, 0.0, 1.0], &[-0.795, 0.0, 0.795]).unwrap(), s.way(&[0.0, -1.0, 1.0], &[0.0, -0.795, 0.795]).unwrap()];
-        let n = 1 + rnd.next(4);
-        let mut segs = Vec::new();
-        let mut sorters = Vec::new();
-        let mut kinds = Vec::new();
-        for seg in 0..n {
-            let top = rnd.next(2) == 0;
-            let x = rnd.next(6) as f64;
-            let count = 1 + rnd.next(5);
-            for i in 0..count {
-                let cx = x + 1.0 + 4.0 * i as f64;
-                let w = rnd.next(2);
-                sorters.push(Sorter { seg, top, out: rnd.next(2) == 0, cx, col: cx - 1.0 + w as f64, way: way[w] });
-            }
-            let cols: Vec<f64> = sorters.iter().filter(|t| t.seg == seg).map(|t| t.col).collect();
-            segs.push(Seg { a: cols[0], b: cols[count - 1], dir: if rnd.next(2) == 0 { 1.0 } else { -1.0 }, row: seg as f64 });
-            kinds.push(Kind { seg, top, edge: 1.0, length: 2.0, most: 3.0, n: count as f64 });
-        }
+        let (mut ch, sorters) = channel(&mut rnd, &mut s);
         let h = 1 + rnd.next(5);
-        let mut ch = Channel::new(segs, sorters.clone(), kinds, 1.0, 1.0);
         let how = How { gap: 2.0, longer: 1.0, slow: false };
         let want = Want { most: 6, tries: 100, as_is: false };
         let plans = s.plans(&mut ch, h, &[], how, want, clock);
@@ -170,4 +175,57 @@ fn random_channels_hold() {
         assert_eq!(format!("{plans:?}"), format!("{again:?}"));
     }
     assert!(found > 300, "排成的太少，白测了：{found}");
+}
+
+/// 高过 32 行的（JS 自己做时不交过来，整件事在这边做时才有）：上下两边隔得远，和 20 行的一个样，只是从上面伸下来的那几段跟着往上
+#[test]
+fn tall_channels_hold() {
+    let mut rnd = Random(5);
+    let clock = Clock { due: f64::INFINITY, now: || 0.0 };
+    let (how, want) = (How { gap: 2.0, longer: 1.0, slow: false }, Want { most: 6, tries: 100, as_is: false });
+    let mut found = 0;
+    for _ in 0..200 {
+        let mut s = Seats::default();
+        let (mut ch, sorters) = channel(&mut rnd, &mut s);
+        let low = s.plans(&mut ch, 20, &[], how, want, clock);
+        let used = std::mem::take(&mut s.seats);
+        let tall = s.plans(&mut ch, 50, &[], how, want, clock);
+        assert_eq!((low.len(), used), (tall.len(), s.seats));
+        for (a, b) in low.iter().zip(&tall) {
+            found += 1;
+            assert_eq!((a.cost, &a.ext, &a.cols), (b.cost, &b.ext, &b.cols));
+            for t in &sorters {
+                let ((y, k), up) = (a.at[t.seg], if t.top { 0.0 } else { 30.0 });
+                assert_eq!((y + up, k), b.at[t.seg]);
+            }
+        }
+    }
+    assert!(found > 300, "排成的太少，白测了：{found}");
+}
+
+/// 两根想落同一列、在同一段上一放一取：放的在上游。同一列再来一根别的段的，还是这个先后（以前绕成了圈，交回 JS 从头做）
+#[test]
+fn third_sorter_in_a_column_keeps_the_order() {
+    let clock = Clock { due: f64::INFINITY, now: || 0.0 };
+    for (dir, third, top) in [(1.0, false, false), (1.0, true, false), (1.0, true, true), (-1.0, false, false), (-1.0, true, false), (-1.0, true, true)] {
+        let mut s = Seats::default();
+        s.reset([0.83, 1.0], 0.43);
+        let way = s.way(&[-1.0, 0.0, 1.0], &[-0.795, 0.0, 0.795]).unwrap();
+        let one = |seg, top, out| Sorter { seg, top, out, cx: 5.0, col: 5.0, way };
+        let kind = |seg, top| Kind { seg, top, edge: 1.0, length: 2.0, most: 3.0, n: 1.0 };
+        let mut sorters = vec![one(0, true, true), one(0, false, false)];
+        let mut kinds = vec![kind(0, true), kind(0, false)];
+        let mut segs = vec![Seg { a: 5.0, b: 5.0, dir, row: 0.0 }];
+        if third {
+            sorters.push(one(1, top, true));
+            kinds.push(kind(1, top));
+            segs.push(Seg { a: 5.0, b: 5.0, dir: 1.0, row: 1.0 });
+        }
+        let mut ch = Channel::new(segs, sorters, kinds, 1.0, 1.0);
+        let plans = s.plans(&mut ch, 3, &[], How { gap: 2.0, longer: 1.0, slow: false }, Want { most: 6, tries: 100, as_is: false }, clock);
+        assert!(!plans.is_empty());
+        for p in &plans {
+            assert!((p.cols[1] - p.cols[0]) * dir > 0.0, "流向 {dir}：{:?}", p.cols);
+        }
+    }
 }

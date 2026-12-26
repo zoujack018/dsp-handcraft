@@ -356,6 +356,23 @@ export function holds(str, bp) {
   return true;
 }
 
+/**
+ * 交给帮手线程的样子：{ header, bytes 没压缩的建筑数据 }，省掉压缩、校验码这一来一回。openBlueprint 解开来同 fromStr(toStr(bp))，头也一样：
+ * 时间写成 Ticks 再读回来会差 1 毫秒（数太大，double 放不下），照走一趟
+ */
+export function pack(bp) {
+  const { layout, icons, time, gameVersion, shortDesc, desc } = bp.header;
+  return {
+    header: { layout, icons: [...icons], time: fromLocalTicks(parseInt(localTicks(new Date(time)))), gameVersion, shortDesc, desc },
+    bytes: dataOf(bp, (b) => contentSize(b), writeBuilding, getParamParser),
+  };
+}
+/** 蓝图码、pack 给的都能解，每次解出来的都是新的对象 */
+export function openBlueprint(x) {
+  if (typeof x === 'string') return fromStr(x.trim());
+  return readData({ ...x.header, icons: [...x.header.icons], time: new Date(x.header.time) }, x.bytes, false);
+}
+
 export const toStr = (bp) => encode(bp, (b) => contentSize(b), writeBuilding, getParamParser);
 /** 老格式的蓝图码（DSQ 的写法，每座 61 字节、没有文字）：无带蓝图用，换成新格式蓝图码会变 */
 export const toOldStr = (bp) => encode(bp, () => 61 - 81, writeOldBuilding, getOldParamParser);

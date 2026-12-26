@@ -21,6 +21,8 @@ export const SLIM = 6; // 工厂和站照原来的摆法，最多还能收窄几
 const MOVES = [{ all: 0, left: 0, right: -1 }, { all: -1, left: 0, right: -1 }, { all: -1, left: -1, right: -1 }, { all: 0, left: 0, right: 0 }];
 
 const keyOf = (c, h, seats) => `${c},${h},${seats.map((b) => `${b.x0},${b.y0},${b.y1}`)}`;
+/** 通道从 was 改成 h 行：没改的照用原来的排法，改了的从头一种起 */
+const samePicks = (h, was, picks) => picks.map((p, c) => (h[c] === was[c] ? p : 0));
 const sameShift = (plan, dx) => ({ ...plan, ext: new Map([...plan.ext].map(([k, [a, b]]) => [k, [a + dx, b + dx]])), cols: new Map([...plan.cols].map(([k, x]) => [k, x + dx])) });
 
 export class Trial {
@@ -35,6 +37,7 @@ export class Trial {
     this.held = new Map(); // 只问过排不排得下的（holds）
     this.settled = new Map(); // 没横着挪过的 settle 算过的
     this.heat = new Float64Array(this.channels); // 每条通道出过几次事
+    this.nearly = null; // 这样的通道高下走不通、但只差几处的那回 { h, spots, picks, walked }：加高以后从它接着走。先占住的配电站不留：加高的那行以下都挪了，原来的格子对不上
     this.lastWhy = ''; // 最近一次没走通是为什么；一回都没走成是空的
     this.segCount = Array.from({ length: this.channels }, (_, c) => P.segs.filter((s) => s.channel === c).length);
   }
@@ -185,6 +188,7 @@ export class Trial {
     const { h, V, seats } = settled;
     const pick = h.map((_, c) => picks?.[c] ?? 0); // 每条通道用第几种排法
     this.heat.fill(0);
+    this.nearly = null;
     let dark = 0;
     let probe = true;
     let doubt = -1;
@@ -224,6 +228,10 @@ export class Trial {
         more = [];
       } else {
         this.lastWhy = r.why;
+        if (r.walked) {
+          like = r.walked;
+          this.nearly = { h, spots, picks: pick.slice(), walked: like };
+        }
         // 喷涂机没地方、有线没路，多半是喷涂机摆得不好，换个摆法就行，这种回合便宜，只算 0.2 回
         if (this.movable && (r.noRoute || r.stuckGroup != null)) step = 0.2;
       }
@@ -367,7 +375,8 @@ export class Trial {
   step(cap) {
     const { rnd } = this;
     if (this.H * this.w >= cap) return this.give(this.notSmaller());
-    const best = this.attempt(this.h, this.times(TRIES));
+    const n = this.nearly;
+    const best = this.attempt(this.h, this.times(TRIES), n ? { spots: n.spots, picks: samePicks(this.h, n.h, n.picks), like: n.walked } : {});
     if (best) return { best: this.lower(best, this.hmin) };
     const stuck = () => this.give(`走不通：${this.lastWhy || '活干够了'}`);
     if (this.stop() || ++this.rounds >= 10 || (this.lastWhy === '供电盖不全' && ++this.dark > 3)) return stuck();
@@ -395,7 +404,7 @@ export class Trial {
   /** 从走通了的 best 改一点再走：先照它补供电的地方占住；补过供电的不行再不占、让它重新挑 */
   again(best, h, tries, how = {}) {
     const { spots, more } = best;
-    const picks = best.picks.map((p, c) => (h[c] === best.h[c] ? p : 0));
+    const picks = samePicks(h, best.h, best.picks);
     return this.attempt(h, tries, { ...how, spots, more, picks, like: best.site }) ?? (more.length ? this.attempt(h, tries, { ...how, spots, picks, like: best.site }) : null);
   }
 

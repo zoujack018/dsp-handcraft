@@ -289,7 +289,7 @@ impl Kept {
             extra: self.extra.clone(),
         }
     }
-    fn write(&self, w: &mut Wr) {
+    fn put(&self, w: &mut Wr) {
         w.req("layout", &self.layout);
         w.req("rows", &self.rows);
         w.req("pads", &self.pads);
@@ -314,13 +314,7 @@ impl FromV for Kept {
         Ok(out)
     }
 }
-impl ToV for Kept {
-    fn to_v(&self, cx: &Cx) -> Value {
-        let mut w = Wr::new(cx);
-        self.write(&mut w);
-        w.done()
-    }
-}
+model::to_v_by_put!(Kept);
 
 /// searchRounds 的一轮：s 轮号，best 这一轮自己最好的，archive 这一轮的存档（Map 的先后）
 #[derive(Clone, Debug, PartialEq)]
@@ -346,15 +340,87 @@ impl FromV for RoundOut {
         Ok(out)
     }
 }
-impl ToV for RoundOut {
-    fn to_v(&self, cx: &Cx) -> Value {
-        let mut w = Wr::new(cx);
+impl RoundOut {
+    fn put(&self, w: &mut Wr) {
         w.req("s", &self.s);
         w.req("best", &self.best);
         w.req("archive", &self.archive);
         w.opt("moveStats", &self.move_stats);
         w.opt("workStats", &self.work_stats);
+    }
+}
+model::to_v_by_put!(RoundOut);
+
+/// 搜索结果分开写（活里带 lazy）：头一行是各轮合并、排名次要看的那几样（最好那张的行、块、空列、宽高代价和罚分，存档每张的宽高代价），
+/// 后面一行一张，整张的标准 JSON，照存档的先后；最好那张多半就是存档里的一张，at 记是第几个，不是时补在这一轮最后。
+/// 主线程挑中了哪张才解开哪张（plan/place.js 的 openKept）：一段搜索几十张里用得上的只有几张
+pub fn rounds_apart(rounds: &[RoundOut], cx: &Cx) -> String {
+    let mut out = String::from("[");
+    let mut full = String::new();
+    for (i, r) in rounds.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let at = r.archive.iter().position(|k| *k == r.best);
+        Wr::text(cx, &mut out, |w| {
+            w.req("s", &r.s);
+            w.nul("at", &at.map(|x| x as u32));
+            w.req("best", &Head(&r.best, true));
+            w.req("archive", &r.archive.iter().map(|k| Head(k, false)).collect::<Vec<_>>());
+            w.opt("moveStats", &r.move_stats);
+            w.opt("workStats", &r.work_stats);
+        });
+        for k in r.archive.iter().chain(at.is_none().then_some(&r.best)) {
+            full.push('\n');
+            k.push_text(cx, &mut full);
+        }
+    }
+    out.push(']');
+    out + &full
+}
+
+/// 没解开的一张：{ layout: { width, height, cost, feasible } }；第二项为真时多带罚分和行、块、空列（挑骨架要看，place.js 的 skeletonsOf）
+struct Head<'a>(&'a Kept, bool);
+struct HeadLayout<'a>(&'a Layout, bool);
+impl HeadLayout<'_> {
+    fn put(&self, w: &mut Wr) {
+        w.req("width", &self.0.width);
+        w.req("height", &self.0.height);
+        w.req("cost", &self.0.cost);
+        w.req("feasible", &self.0.feasible);
+        if self.1 {
+            w.req("penalties", &self.0.penalties);
+        }
+    }
+}
+impl Head<'_> {
+    fn put(&self, w: &mut Wr) {
+        w.req("layout", &HeadLayout(&self.0.layout, self.1));
+        if self.1 {
+            w.req("rows", &self.0.rows);
+            w.req("blocks", &self.0.blocks);
+            w.req("pads", &self.0.pads);
+        }
+    }
+}
+impl ToV for HeadLayout<'_> {
+    fn to_v(&self, cx: &Cx) -> Value {
+        let mut w = Wr::new(cx);
+        self.put(&mut w);
         w.done()
+    }
+    fn push_text(&self, cx: &Cx, out: &mut String) {
+        Wr::text(cx, out, |w| self.put(w));
+    }
+}
+impl ToV for Head<'_> {
+    fn to_v(&self, cx: &Cx) -> Value {
+        let mut w = Wr::new(cx);
+        self.put(&mut w);
+        w.done()
+    }
+    fn push_text(&self, cx: &Cx, out: &mut String) {
+        Wr::text(cx, out, |w| self.put(w));
     }
 }
 
@@ -386,7 +452,7 @@ pub struct Concluded {
 impl ToV for Concluded {
     fn to_v(&self, cx: &Cx) -> Value {
         let mut w = Wr::new(cx);
-        self.best.write(&mut w);
+        self.best.put(&mut w);
         w.req("history", &self.history);
         w.req("candidates", &self.candidates);
         w.opt("skeletons", &self.skeletons);

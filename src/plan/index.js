@@ -11,8 +11,9 @@ import { explainSorters } from './sorter-advice.js';
 import { buildGraph } from './graph.js';
 import { sprayTarget } from './spray-target.js';
 import { refineLanes, verifiedLanes } from './lane-cuts.js';
+import { LOOSE, gatherLayout } from './gather.js';
 import { carvedDelivery, carveCandidates, carvePick, carveWinner, carveGroup, verifyOriginal } from './carve.js';
-import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands, relayStarts } from './place.js';
+import { optimize, mergeRounds, precompute, cachedRank, rankCands, adoptCands, relayStarts, openKept } from './place.js';
 import { SPRAY_RELAY, spraysUpstream } from './spray-tune.js';
 import { addPower, placePower, fitPlacement, STUB_KEEP } from './power.js';
 import { spaceStats } from '../metrics/space.js';
@@ -30,7 +31,7 @@ import { BELT_SPEED, powerCells, item, realItem, latZone, lineZone, freeZone, FR
 import { chainTiles } from '../model/layout.js';
 import { slopesCross } from '../rules/belts.js';
 import { zeroWork, snapWork, workSince, addCounts } from './work.js';
-import { rustOptimize, rustFinish } from './rust-engine.js';
+import { rustOptimize, rustFinish, rustTask, openFinish, openLayout, engineMode } from './rust-engine.js';
 
 export const TARGET_SPACE = 0.8;
 /** 为了利用率达标，传送带最多比代价最小的候选多这么多 */
@@ -753,15 +754,20 @@ export function* planSteps(calc, options = {}) {
   // 各种驱动（planLine、planLineAsync、测试）都经过这里。布局的 legs、ports 和别的候选共用，extendPorts 换成新数组，这里先浅复制一层
   if (!r?.layout) return r;
   const ro = options.routeOptions ?? {};
-  const delivered = stationOption(options) ? r.layout : deliveryLayout(r.layout, options.carve);
+  const delivered = stationOption(options) ? r.layout : deliveryLayout(r.layout, options.carve, options.gather);
   const layout = explainSorters(r.graph, delivered, ro.sorter ?? ROUTE_DEFAULTS.sorter, ro.headroom ?? ROUTE_DEFAULTS.headroom);
   return layout === r.layout ? r : keepResume(r, { ...r, layout });
 }
-function deliveryLayout(raw, carve) {
-  const full = carve && carvedDelivery(raw);
-  if (full) return full;
-  const layout = { ...raw };
-  return extendPorts(layout).added ? layout : raw;
+/** 交出去的样子：出入口伸到图外；gather 时口再收到一处（gather.js），收过的利用率照新图重算 */
+function deliveryLayout(raw, carve, gather = false) {
+  const full = (carve && carvedDelivery(raw)) || null;
+  const layout = { ...(full ?? raw) };
+  const more = !full && extendPorts(layout).added > 0;
+  const loose = more ? { ...layout } : (full ?? raw);
+  if (!gather || !gatherLayout(layout)) return loose;
+  if (layout.space) layout.space = layout.space.exBelt != null ? deliveredStats(layout) : spaceStats(layout);
+  layout[LOOSE] = loose;
+  return layout;
 }
 function* planOriented(calc, options) {
   const ro = options.routeOptions || {};
@@ -835,7 +841,7 @@ export function keepResume(from, to) {
 /** 结果换成同一次规划里的另一张（pick：planFrame 里做成交出去的样子的候选）：骨架、布局、继续优化接着的那张一起换 */
 function withPick(cur, pick, targetMet) {
   const { resume } = cur;
-  let layout = resume.ext ? deliveryLayout(pick.layout, true) : pick.layout;
+  let layout = resume.ext ? deliveryLayout(pick.layout, true, resume.gather) : pick.layout;
   if (resume.rotated) layout = { ...layout, rotated: true };
   const next = { ...cur, rows: pick.rows, pads: pick.pads, blocks: pick.blocks, streets: pick.streets, layout, pileRelaxed: pick.pileModel ?? null, targetMet };
   return withResume(next, { ...resume, pick });
@@ -1260,7 +1266,8 @@ function* planFrame(calc, options) {
   if (tsRules && routeOptions.wideTracks == null) routeOptions.wideTracks = true;
   if (tsRules && routeOptions.sideSplit == null) routeOptions.sideSplit = true;
   // 热启动那次不限主干内核的合并、挪台超运力（place.js 的 capMoves）：从头排时限了可行的多，接着排版内核那张修时限了可行的反而少
-  if (options.masterWarm && routeOptions.capMoves == null) routeOptions.capMoves = false;
+  // 进出口各归一边时照限：两边分着走的时候，超运力的一块还能一头往左一头往右；都往一边走就拆不开了（铁块 5,400、最低配，12 个种子排成 6 → 12）
+  if (options.masterWarm && routeOptions.capMoves == null && !routeOptions.portSides) routeOptions.capMoves = false;
   if (tsRules && routeOptions.exactSplit == null) routeOptions.exactSplit = true;
   // 排版内核：够不着电每个目标按 2000 罚（主干内核 300）。行都铺满，大线最后常剩十来个够不着电的目标，300 一个时搜索宁可留着它们换面积；
   // 后处理放不下塔照样不可行，和供给顺序、超轨一样当硬约束
@@ -1334,7 +1341,7 @@ function* planFrame(calc, options) {
       return true;
     });
     // 排版内核的候选带着队、行宽、站位、供电缝（seq…），下一段接力用（见下面 warmOf）
-    const cands = list.slice(0, options.finishCount ?? 6).map(({ layout, rows, pads, blocks, streets, seq, W, bays, gaps, sprayRelay }) => ({ layout, rows, pads, blocks, streets, ...(seq ? { seq, W, bays, gaps } : {}), ...(sprayRelay ? { sprayRelay } : {}) }));
+    const cands = list.slice(0, options.finishCount ?? 6).map((c) => openKept(c, graph)).map(({ layout, rows, pads, blocks, streets, seq, W, bays, gaps, sprayRelay }) => ({ layout, rows, pads, blocks, streets, ...(seq ? { seq, W, bays, gaps } : {}), ...(sprayRelay ? { sprayRelay } : {}) }));
     // 退火产生的排法照常收尾。只把核过供需的备选一并交给同一套接站和末检。
     return refine ? cands.concat(refineLanes(graph, cands, ro, allocations)) : cands;
   };
@@ -2172,7 +2179,7 @@ function* planFrame(calc, options) {
   const ready = function* (c) {
     return deliver(carving() ? (yield* crop(c)).best : yield* polish(copyOf(c)));
   };
-  return withResume(out, { more, rough, ready, met, spares, lanky, k: 0, pick, rotated: false, ext: !station, calc });
+  return withResume(out, { more, rough, ready, met, spares, lanky, k: 0, pick, rotated: false, ext: !station, gather: options.gather === true, calc });
 }
 
 /** 贴图边的站常只剩朝外的口。原框接不全才试多一行或一列（面积至多多 5%），守住宽长和高纬度 50 行分界。 */
@@ -2274,7 +2281,7 @@ export function runRequest(req, counted = false) {
   if (req.kind === 'search') return rustOptimize(req.graph, req.options) ?? optimize(req.graph, req.options);
   if (req.kind === 'early') return null; // 提前开下一段（startNext）只对多线程驱动有用
   if (req.kind === 'check') return req.run();
-  if (req.kind === 'neighbors') return carveGroup(req.graph, req);
+  if (req.kind === 'neighbors') return (counted ? undefined : rustTask(req, req.graph)) ?? carveGroup(req.graph, req);
   const inRust = (task) => (counted ? undefined : rustFinish(task));
   if (req.kind === 'reroute') return inRust(req) ?? rerouteTail(req);
   const own = (c) => (req.ctx.station?.place === 'edge' ? { ...c, layout: structuredClone(c.layout) } : c);
@@ -2489,7 +2496,7 @@ async function finishBatch(req, pool, ahead, seen = null, begun = null) {
   let left = req.cands.length - (req.cached?.size ?? 0);
   const launch = (w) => {
     if (!w || left <= 0 || ahead.has(w.id)) return;
-    const p = pool.run({ kind: 'reroute', layout: w.layout, ctx: w.ctx, other: w.other });
+    const p = pool.run({ kind: 'reroute', layout: w.layout, ctx: w.ctx, other: w.other, lazy: true });
     const q = p.catch(() => null);
     pool.alias?.(q, p); // 工作量的账（countedPool）：用上时认得出是哪份活
     ahead.set(w.id, q);
@@ -2505,7 +2512,7 @@ async function finishBatch(req, pool, ahead, seen = null, begun = null) {
   });
   begun?.end();
   const todo = req.cands.map((_, i) => !req.cached?.has(i) && !early[i]);
-  const rest = seen ? finishSplit(req, pool, seen, todo) : req.cands.map((cand, i) => (todo[i] ? pool.run({ kind: 'finish', cand, ctx: req.ctx }) : null));
+  const rest = seen ? finishSplit(req, pool, seen, todo) : req.cands.map((cand, i) => (todo[i] ? finishOn(pool, { kind: 'finish', cand, ctx: req.ctx }) : null));
   const results = req.cands.map((_, i) => early[i] ?? rest[i]);
   // 开批时先问一次（排在这批后处理的活后面派）
   if (want) {
@@ -2585,7 +2592,7 @@ async function driveAsync(gen, options, pool0, calc) {
       begun?.end();
       res = await req.run();
     } else if (req.kind === 'neighbors') {
-      // 搜索线程刚跑过 route，主线程不必再预热。只发骨架和后处理前的费用。
+      // 只发骨架和后处理前的费用
       const { graph, ...task } = req;
       res = req.swaps && req.slide
         ? (await Promise.all([pool.run({ ...task, calc, slide: false }), pool.run({ ...task, calc, swaps: false })])).flat()
@@ -2597,7 +2604,7 @@ async function driveAsync(gen, options, pool0, calc) {
       else ahead.clear();
       const got = pre && (await pre);
       if (got) pool.use?.(pre);
-      res = got || runRequest(req, !!book);
+      res = got ? (got.text == null ? got : openLayout(got.text, req.layout)) : runRequest(req, !!book);
     } else {
       const batch = finishBatch(req, pool, ahead, twin(req.ctx) ? seen : null, begun);
       // 这批后处理的活派出去了，线程还有空：下一段搜什么算得出来就先开（planFrame 的 peekNext），排在正经的活后面
@@ -2682,9 +2689,20 @@ function adoptTop(graph, options, rank, top) {
   return adopted;
 }
 const layoutOf = (graph, { routeOptions = {} }, st) => route(graph, st.rows, routeOptions, st.pads, st.blocks, st.streets || []);
-/** 没算的可行初始解都补上，和 adoptCands 一样 */
+/**
+ * 没算的可行初始解都补上，和 adoptCands 一样。和前面某个一模一样的（canonOf）用那个的布局：route() 只看行、块、空列、辅路，再算一遍也是同一张，
+ * 布局只读，几个排法指着同一份没事；排法（st）照旧各用各的，队、行宽可能不一样
+ */
 function adoptRest(got, options) {
-  for (const c of got.cands) if (c.feasible) c.L ??= layoutOf(got.graph, options, c.st);
+  const { cands, rank } = got;
+  const canon = canonOf.get(rank);
+  const done = new Map(); // 单子里头一个一模一样的是第几个 → 布局
+  for (const [j, c] of cands.entries()) {
+    if (!c.feasible) continue;
+    const i = canon ? canon[rank.order[j]] : j;
+    c.L ??= done.get(i) ?? layoutOf(got.graph, options, c.st);
+    if (!done.has(i)) done.set(i, c.L);
+  }
   got.skipped = false;
 }
 /** 合并各轮（mergeRounds），初始解用 adoptTop 备好的 */
@@ -2720,7 +2738,10 @@ async function runSearch(graph, options, calc, pool, watch = {}) {
       rank = rankCands(graph, options, parts);
       canonOf.set(rank, parts[0].canon);
     }
-    opts = { ...opts, candRank: rank };
+    // 名次只发前 n 名：第 s 轮只看第 0 名和第 s 名（place.js 的 runRound，s < n），几百名整份发过去，每份活都要照着抄一遍初始解。
+    // 不到 n 名的原样发，轮数多过初始解时照旧认得出「用完了」。工作量的账（work.js）照旧发整份
+    const lean = rank.order.length > n && n > 0 && !workOn(options);
+    opts = { ...opts, candRank: lean ? { order: rank.order.slice(0, n), cost: rank.cost.slice(0, n), ok: rank.ok.slice(0, n) } : rank };
   }
   // pool.run 是同步往线程 postMessage 的，先把各轮的 Promise 建出来（工作线程随即开跑）、不 await，
   // 主线程趁各轮在跑把初始解算好（place.js 的 precompute；分开评估时按名次补上主线程要的布局，adoptTop；工作量的账要照整份记，adoptCands）
@@ -2730,7 +2751,7 @@ async function runSearch(graph, options, calc, pool, watch = {}) {
   watch.look = () => {
     if (watch.onPart && back.length && back.length < n) watch.onPart(mergeAdopted(graph, options, back, got));
   };
-  const pending = Promise.all(Array.from({ length: n }, (_, s) => pool.run({ kind: 'search', calc, options: opts, rounds: [s], seg }).then((part) => {
+  const pending = Promise.all(Array.from({ length: n }, (_, s) => pool.run({ kind: 'search', calc, options: opts, rounds: [s], seg, lazy: true }).then((part) => {
     back.push(...part);
     watch.look();
     return part;
@@ -2742,6 +2763,47 @@ async function runSearch(graph, options, calc, pool, watch = {}) {
   watch.sent?.();
   const parts = (await pending).flat();
   return mergeAdopted(graph, options, parts, got);
+}
+
+/** 2300 格以上的图接站不换先后（rust/crates/plan/src/finish/mod.rs 的 TRY_AREA） */
+const TRY_AREA = 2300;
+/** 候选这么大就不拆：接上站多半超过 TRY_AREA（量过的八成五），后面几遍派出去是白做 */
+const SPLIT_AREA = 2000;
+/**
+ * 派一个候选的后处理（task：{ kind: 'finish', cand, ctx, twin? }）。接站要换几种先后各做一遍的（ctx.attachTries），几遍互不相干，拆开派：
+ * 头一遍照旧，后面几遍排在别的活后面、线程闲着才做。合起来和一个线程挨个做一字不差（finish_one）：头一遍要重接的、做出来太大的只要头一遍，
+ * 别的照先后留最好的。候选比线程少，不拆时大家等最长的那个。
+ * 返回结果的 Promise，drop() 是不要了、没派出去的收回
+ */
+function finishOn(pool, task) {
+  const { cand, ctx } = task;
+  if (!pool.drop || pool.size < 4 || !(ctx.attachTries > 0) || ctx.station?.place !== 'edge' || cand.layout.area >= SPLIT_AREA || engineMode() !== 'rust') {
+    const p = pool.run({ ...task, lazy: true });
+    const q = p.then((r) => (r?.text == null ? r : openFinish(r.text, cand)));
+    pool.alias?.(q, p); // 工作量的账（countedPool）：用上时认得出是哪份活
+    return Object.assign(q, { drop() {} });
+  }
+  const { attachTries, ...rest } = ctx;
+  const spare = ++earlySerial;
+  const drop = () => pool.drop(spare);
+  const first = pool.run({ ...task, ctx: { ...rest, attachOnly: 0 } });
+  const more = Array.from({ length: attachTries }, (_, i) => pool.run({ ...task, ctx: { ...rest, attachOnly: i + 1 }, twin: true, spare }));
+  for (const p of more) p.catch(() => {}); // 收回的没人等
+  const all = async () => {
+    let best = await first;
+    if (best?.text == null) return drop(), best; // 退回 JS 做的：只有这一遍
+    if (best.retry) return drop(), { attachRetry: true };
+    if ((best.area ?? cand.layout.area) >= TRY_AREA) drop();
+    else {
+      pool.promote(spare);
+      for (const p of more) {
+        const r = await p;
+        if (r && (r.class < best.class || (r.class === best.class && r.cost < best.cost))) best = r;
+      }
+    }
+    return openFinish(best.text, cand);
+  };
+  return Object.assign(all(), { drop });
 }
 
 /** 要重接的占做完的带预留那份的这么多以上才两份同时派（finishSplit）：重接少时同时派的不预留那份多半白算，还占着线程 */
@@ -2759,8 +2821,8 @@ function finishSplit(req, pool, seen, todo) {
   const n = todo.filter(Boolean).length;
   const reserveCtx = { ...req.ctx, attachTry: 'reserve' };
   const bareCtx = { ...req.ctx, attachTry: 'bare' };
-  const bare = (cand) => pool.run({ kind: 'finish', cand, ctx: bareCtx, twin: true });
-  const first = req.cands.map((cand, i) => (todo[i] ? pool.run({ kind: 'finish', cand, ctx: reserveCtx }) : null));
+  const bare = (cand) => finishOn(pool, { kind: 'finish', cand, ctx: bareCtx, twin: true });
+  const first = req.cands.map((cand, i) => (todo[i] ? finishOn(pool, { kind: 'finish', cand, ctx: reserveCtx }) : null));
   const both = twinNow(seen, pool, n) ? req.cands.map((cand, i) => (todo[i] ? bare(cand) : null)) : null;
   // 用不上的那份没人等：先挂个 catch，免得线程池停掉（取消生成）时变成 unhandledRejection
   if (both) for (const p of both) p?.catch(() => {});
@@ -2768,7 +2830,10 @@ function finishSplit(req, pool, seen, todo) {
     if (!p) return null;
     const r = await p;
     seen.done++;
-    if (!r?.attachRetry) return r;
+    if (!r?.attachRetry) {
+      both?.[i].drop();
+      return r;
+    }
     seen.retried++;
     const q = both ? both[i] : bare(req.cands[i]);
     pool.use?.(q); // 工作量的账（countedPool）：这份不预留的用上了

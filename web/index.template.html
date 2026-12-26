@@ -1266,6 +1266,7 @@ html[lang="ru"], html[lang="ru"] .stage, html[lang="ru"] .lang-menu, html[lang="
     to.search = location.search;
     to.hash = location.hash;
     if (to.protocol !== 'file:') to.pathname = to.pathname.replace(/\/index\.html$/, '/');
+    try { sessionStorage.setItem('dsphc-ref', document.referrer); } catch (e) {} // 真正的来源（web/src/entry.js 取走就删）
     window.dsphcLeaving = true;
     h.classList.add('i18n-wait');
     location.replace(to.href);

@@ -8,6 +8,7 @@ import { WORK } from './work.js';
 import { lankyHardOn, lankyWidth } from './layout/shared.js';
 import { softKind } from './layout/score.js';
 import { SPRAY_RELAY } from './spray-tune.js';
+import { openText } from './rust-engine.js';
 import { layers } from './graph.js';
 import { typeset, typesetStates, typesetNeighbor, blockCaps, stationEstimate, polishCandidates } from './typeset.js';
 
@@ -521,7 +522,7 @@ export function cachedRank(graph, options) {
 function rankedCands(graph, routeOptions, initial, S, key, rank, evalState, full) {
   const states = cachedStates(graph, routeOptions, initial, S, key);
   const cands = rank.order.map((i, j) => ({ st: states[i], cost: rank.cost[j], feasible: rank.ok[j], L: null }));
-  for (let j = 0; j < cands.length; j++) if (j === 0 || (full && cands[j].feasible)) cands[j].L = evalState(cands[j].st);
+  for (let j = 0; j < cands.length; j++) if (j === 0 || (full && cands[j].feasible)) cands[j].L ??= evalState(cands[j].st); // 合并各轮时单子是现成的（plan/index.js 的 mergeAdopted），布局算好了
   return cands;
 }
 
@@ -1014,10 +1015,21 @@ function polish(P, best, archive, roundEnd, work = null) {
   return cur;
 }
 
+/**
+ * 帮手线程交来的一张没解开时（只有宽高、代价、能不能用这几样，整张还是字；rust-engine.js 的 apart），解成 keep 的样子。
+ * 合并、排名次都不用解开，一段搜索几十张里真用得上的只有收尾那几张。解开的记在它自己身上
+ */
+export function openKept(e, graph) {
+  if (e.same) return openKept(e.same, graph);
+  if (e.text === undefined) return e;
+  return (e.full ??= openText(e.text, graph));
+}
+
 /** 收尾：同一行里紧挨着的同组两块（中间没空列）合成一块，几何完全不变，只是让结果更干净；再挑出存档里的候选 */
 function conclude(P, best, history, archive, owns = null, moveStats = null, workStats = null) {
   const { evalState, cands } = P;
   for (const c of cands) if (better({ feasible: c.feasible, cost: c.cost }, best.layout)) best = keep(c.st, c.L ?? evalState(c.st));
+  best = openKept(best, P.graph);
   const st = { rows: clone(best.rows), pads: { ...best.pads }, blocks: { ...best.blocks }, streets: [...(best.streets || [])] };
   let changed = false;
   // 排版内核排出来的同组相邻块是按运力、供电缝切的，合回去会超运力（不可行时只要代价没升就会收下），不合

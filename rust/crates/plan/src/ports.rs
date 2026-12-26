@@ -273,6 +273,9 @@ fn end_x(s: &Segment, inward: bool, leg_id: u32) -> Result<f64, RouteError> {
     })
 }
 
+/// 挨着的两个口最多隔几行（中间空 3 行）
+const APART: f64 = 4.0;
+
 /// 入口、出口那几个要改的字段
 struct EndMut<'x> {
     edge: &'x mut f64,
@@ -598,10 +601,17 @@ impl<'c, 'a> Ports<'c, 'a> {
         // 沿这一列竖着走到自己那段的行，再往里走到段首落下（layout/elevation.js）。往上走的、往下走的各排一边，离得近的走里面那列、
         // 口挨着中间：同一种原料的几条带互不交叉，第 1 层就够。几种原料的总线往外一组接一组，口都在最外那一列、各占不相交的几行。
         // 别的从右边进出的口不放总线口那几行（往外接的那一行要穿过总线的口）
-        if self.opt.group_ports && !self.free_ends {
+        // 进口、出口各归一边（opt.portSides）时换一种排法：见 gather_ports
+        if self.opt.port_sides && !self.free_ends {
+            self.gather_ports(true, self.c.x_r)?;
+            self.gather_ports(false, self.c.x_l)?;
+        } else if self.opt.group_ports && !self.free_ends {
             self.group_ports();
         }
         for l in 0..self.c.legs.len() {
+            if self.c.legs[l].py().is_some_and(|y| !y.is_nan()) {
+                continue; // gather_ports 排好的
+            }
             match &self.c.legs[l].kind {
                 LegKind::Link(_) => continue,
                 LegKind::In(x) if x.bus.is_some() => continue,
@@ -663,6 +673,9 @@ impl<'c, 'a> Ports<'c, 'a> {
                 let Some(g) = gap_of(&self.c.legs[l]) else {
                     continue;
                 };
+                if self.c.legs[l].py().is_some_and(|y| !y.is_nan()) {
+                    continue; // 同上
+                }
                 if self.free_end(l) {
                     let gp = &self.c.lab_gaps.as_ref().expect("有夹带")[g];
                     let (py, x) = (gp.y1, gp.x);
@@ -911,6 +924,236 @@ impl<'c, 'a> Ports<'c, 'a> {
         for y in used {
             self.ground.put(xe, y);
         }
+    }
+
+    /// 这条带的口能不能放在第 y 行（段头本来就在边缘列的，自己那一行也行）
+    fn port_fits(&self, l: usize, xe: f64, y: f64) -> Result<bool, RouteError> {
+        let y0 = self.leg_y[l];
+        if self.port_ok(xe, y0, y) {
+            return Ok(true);
+        }
+        if y != y0 || gap_of(&self.c.legs[l]).is_some() {
+            return Ok(false);
+        }
+        let (_, _, end) = self.seg_end(l)?;
+        Ok(self.c.at_port(end, xe))
+    }
+
+    /// 进口都在右边、出口都在左边，各在一处（opt.portSides；layout/belts.js 让原料都从右边进、成品尽量从左边出）。这里排一边：
+    /// 各条带的口往中间那条挪，都在边缘那一列里竖着走、互不重叠，不用往外加列（near_rows）；同一种东西的口挨着。
+    /// 右边排不成这样的往外加几列（outer_rows）；左边没有往外加的余地，不管种类、能靠多近算多近
+    fn gather_ports(&mut self, inward: bool, xe: f64) -> Result<(), RouteError> {
+        let mut ls: Vec<usize> = (0..self.c.legs.len())
+            .filter(|&l| {
+                let leg = &self.c.legs[l];
+                !matches!(leg.kind, LegKind::Link(_))
+                    && is_in(leg) == inward
+                    && leg.edge() == Some(xe)
+                    && leg.seam.is_none()
+                    && !self.west_has(leg.item_id)
+            })
+            .collect();
+        if ls.len() < 2 {
+            return Ok(());
+        }
+        ls.sort_by(|&a, &b| self.leg_y[a].total_cmp(&self.leg_y[b]));
+        let mut kinds: Vec<(RealItem, Vec<usize>)> = Vec::new();
+        for &l in &ls {
+            let k = self.c.legs[l].item_id.real();
+            match kinds.iter_mut().find(|g| g.0 == k) {
+                Some(g) => g.1.push(l),
+                None => kinds.push((k, vec![l])),
+            }
+        }
+        let mut groups: Vec<(f64, Vec<usize>)> = kinds
+            .into_iter()
+            .map(|(_, g)| {
+                let sum: f64 = g.iter().fold(0.0, |a, &l| a + self.leg_y[l]);
+                (sum / g.len() as f64, g)
+            })
+            .collect();
+        groups.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let order: Vec<usize> = groups.iter().flat_map(|g| g.1.iter().copied()).collect();
+        if let Some(rows) = self.near_rows(&order, xe, true)? {
+            return self.place_rows(&order, &rows, xe);
+        }
+        if xe != self.c.x_r {
+            let rows = self.near_rows(&ls, xe, false)?.expect("松着排总有结果");
+            return self.place_rows(&ls, &rows, xe);
+        }
+        self.outer_rows(&groups, &ls, xe)
+    }
+
+    /// 几条带的口定在边缘那一列的这几行（NaN：放不下，在下面照平常找口）
+    fn place_rows(&mut self, order: &[usize], rows: &[f64], xe: f64) -> Result<(), RouteError> {
+        for (&l, &y) in order.iter().zip(rows) {
+            if y.is_nan() {
+                continue;
+            }
+            let y0 = self.leg_y[l];
+            if y == y0 && self.ground_to(l, xe)? {
+                let (_, _, end) = self.seg_end(l)?;
+                let e = end_mut(&mut self.c.legs[l]);
+                *e.direct = Some(true);
+                *e.edge = end;
+            } else {
+                self.ground.put(xe, y);
+                if y != y0 {
+                    self.ground.put(xe, y + jsmath::sign(y0 - y));
+                }
+            }
+            *end_mut(&mut self.c.legs[l]).py = y;
+            let direct = self.c.legs[l].direct();
+            self.push_port(l, direct, None, None);
+        }
+        Ok(())
+    }
+
+    /// 几条带的口往中间那条挪：竖着走的那截（自己那行到口那行）互不重叠，挨着的两个口隔不超过 APART 行。返回各在哪一行。
+    /// 各条带自己的行不是从小到大、挨不到这么近的，tight 时返回 None，不然能靠多近算多近、放不下的写 NaN
+    fn near_rows(
+        &self,
+        ls: &[usize],
+        xe: f64,
+        tight: bool,
+    ) -> Result<Option<Vec<f64>>, RouteError> {
+        let from: Vec<f64> = ls.iter().map(|&l| self.leg_y[l]).collect();
+        let n = from.len();
+        let mut at = vec![f64::NAN; n];
+        let mid = (n - 1) >> 1;
+        if self.port_fits(ls[mid], xe, from[mid])? {
+            at[mid] = from[mid];
+        } else if tight {
+            return Ok(None);
+        }
+        for d in [1.0f64, -1.0] {
+            let mut last = from[mid]; // 上一条的口、竖着走的那截最远到哪一行
+            let mut edge = from[mid];
+            let mut i = mid as isize + d as isize;
+            while i >= 0 && (i as usize) < n {
+                let k = i as usize;
+                let lo = edge + d;
+                let want = if (lo - (last + APART * d)) * d > 0.0 {
+                    lo
+                } else {
+                    last + APART * d
+                };
+                let top = if (want - from[k]) * d > 0.0 {
+                    from[k]
+                } else {
+                    want
+                };
+                let mut y = f64::NAN;
+                // 先往里找，再往外找；离自己那行只隔 1 行的（斜坡顶就是拐角）留到最后
+                for pass in 0..2 {
+                    if !y.is_nan() {
+                        break;
+                    }
+                    let mut q = top;
+                    while y.is_nan() && (q - lo) * d >= 0.0 {
+                        if (pass == 1 || (q - from[k]).abs() != 1.0)
+                            && self.port_fits(ls[k], xe, q)?
+                        {
+                            y = q;
+                        }
+                        q -= d;
+                    }
+                    let mut q = top + d;
+                    while y.is_nan() && (from[k] - q) * d >= 0.0 {
+                        if (pass == 1 || (q - from[k]).abs() != 1.0)
+                            && self.port_fits(ls[k], xe, q)?
+                        {
+                            y = q;
+                        }
+                        q += d;
+                    }
+                }
+                if tight && (y.is_nan() || (y - last).abs() > APART) {
+                    return Ok(None);
+                }
+                at[k] = y;
+                if !y.is_nan() {
+                    last = y;
+                }
+                if (from[k] - edge) * d > 0.0 {
+                    edge = from[k];
+                }
+                i += d as isize;
+            }
+        }
+        Ok(Some(at))
+    }
+
+    /// 口排在右边布局外：一条带占一列竖着走，口都在最外面那一列、挨着的几行。几种东西一种接一种，竖直段碰上了的再往外一列
+    fn outer_rows(
+        &mut self,
+        groups: &[(f64, Vec<usize>)],
+        ls: &[usize],
+        xe: f64,
+    ) -> Result<(), RouteError> {
+        let order: Vec<usize> = groups.iter().flat_map(|g| g.1.iter().copied()).collect();
+        let mut free: Vec<f64> = Vec::new();
+        let mut y = 0.0;
+        while y < self.height.trunc() {
+            let mut open = !self.ground.has(xe, y);
+            for &l in ls {
+                if open {
+                    break;
+                }
+                open = self.leg_y[l] == y && self.port_fits(l, xe, y)?;
+            }
+            if open {
+                free.push(y);
+            }
+            y += 1.0;
+        }
+        let from: Vec<f64> = order.iter().map(|&l| self.leg_y[l]).collect();
+        let Some(at) = out_rows(&from, &free) else {
+            return Ok(()); // 空行不够：各走各的
+        };
+        let mut runs: Vec<(f64, f64, f64)> = Vec::new(); // 已排好的竖直段（列，上下两头的行）
+                                                         // 第一列就用边缘那一列；有段头顶到那一列的让出来，从外面一列排起
+        let mut first = xe - 1.0;
+        for &l in &order {
+            if self.c.segments[seg_index(self.c, &self.c.legs[l])].entry_x == Some(xe) {
+                first = xe;
+            }
+        }
+        for (_, g) in groups {
+            let from: Vec<f64> = g.iter().map(|&l| self.leg_y[l]).collect();
+            let to = &at[runs.len()..runs.len() + g.len()];
+            let col = out_cols(&from, to);
+            let span: Vec<(f64, f64)> = from
+                .iter()
+                .zip(to)
+                .map(|(&a, &b)| (jsmath::min(a, b), jsmath::max(a, b)))
+                .collect();
+            let mut base = first;
+            while span.iter().zip(&col).any(|(s, c)| {
+                runs.iter()
+                    .any(|r| r.0 == base + c && r.1 <= s.1 && s.0 <= r.2)
+            }) {
+                base += 1.0;
+            }
+            for (s, c) in span.iter().zip(&col) {
+                runs.push((base + c, s.0, s.1));
+            }
+        }
+        let x = runs
+            .iter()
+            .fold(f64::NEG_INFINITY, |a, r| jsmath::max(a, r.0))
+            + 1.0;
+        for (i, &l) in order.iter().enumerate() {
+            let LegKind::In(k) = &mut self.c.legs[l].kind else {
+                unreachable!("往外排的都是入口");
+            };
+            k.edge = x;
+            k.py = at[i];
+            k.bus = Some(runs[i].0);
+            self.push_port(l, false, Some(true), None);
+            self.ground.put(xe, at[i]);
+        }
+        Ok(())
     }
 
     /// cellFree：方案里这一格能走（在布局的高度里，地面空着，这个方案也还没占）
@@ -1614,4 +1857,46 @@ fn gap_row(c: &RouteCtx, leg: &Leg) -> f64 {
         .unwrap_or_else(|| panic!("高架段 {} 接的夹带 {g} 不在 labGaps 里", leg.id))
         .y1
         + 1.0
+}
+
+/// 几条带的口放哪几行：from 是各条带自己的行，free 是能放口的行（从小到大）。口的先后和 from 的先后一样，
+/// 挨着的两个口隔不超过 APART 行，挑离各自那一行合起来最近的；没有挨得这么近的就放宽，空的行越少越好。空行不够返回 None
+fn out_rows(from: &[f64], free: &[f64]) -> Option<Vec<f64>> {
+    let mut best: Option<(f64, f64, &[f64])> = None;
+    for w in free.windows(from.len()) {
+        let mut wide = 0.0;
+        for p in w.windows(2) {
+            wide += jsmath::max(0.0, p[1] - p[0] - APART);
+        }
+        let mut far = 0.0;
+        for (p, y) in w.iter().zip(from) {
+            far += (p - y).abs();
+        }
+        if best.is_none_or(|b| (wide, far) < (b.0, b.1)) {
+            best = Some((wide, far, w));
+        }
+    }
+    best.map(|b| b.2.to_vec())
+}
+
+/// 几条带各走第几列（1 起，越大越靠外）：第 i 条从第 from[i] 行竖着走到第 to[i] 行，两样都从小到大。
+/// 往上走的，走过后面那条的行，后面那条就要拐得更早（更靠里）；往下走的反过来。这样排互不交叉，列数最少
+fn out_cols(from: &[f64], to: &[f64]) -> Vec<f64> {
+    let n = from.len();
+    let mut col = vec![1.0f64; n];
+    for i in (0..n).rev() {
+        for j in i + 1..n {
+            if to[i] >= from[j] {
+                col[i] = jsmath::max(col[i], col[j] + 1.0);
+            }
+        }
+    }
+    for j in 0..n {
+        for i in 0..j {
+            if to[j] <= from[i] {
+                col[j] = jsmath::max(col[j], col[i] + 1.0);
+            }
+        }
+    }
+    col
 }

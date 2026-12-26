@@ -20,9 +20,9 @@ import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../../src/gamedata.js';
 import { fmtWatts } from '../../src/metrics/energy.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
 import { version } from '../../package.json';
-import { tracker, catchErrors } from './telemetry.js';
+import { tracker, catchErrors, trackOpen, OLD_UI } from './telemetry.js';
 
-catchErrors('view', version); // 页面脚本出错也报（jserror）
+catchErrors('view', version, OLD_UI); // 页面脚本出错也报（jserror）
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -858,7 +858,8 @@ function shareImageArgs() {
   const main = state.sum?.flow.outputs[0]?.name;
   return { svg: state.sheet?.still() ?? svg, box, title: `${$('sheet-name').textContent} · ${tr(`${w} × ${h} 格`)}`, name: own && own !== '新蓝图' ? own : main ? tr(main) : $('sheet-name').textContent };
 }
-const events = tracker('view', version);
+const events = tracker('view', version, OLD_UI);
+trackOpen('view', version, { ui: OLD_UI, sheet: () => $('drawing') }); // 打开了记一条（open）
 const onShare = (detail) => events.send('share', { detail });
 wireLinkShare($('share-btn'), onShare);
 if (imageOk()) {

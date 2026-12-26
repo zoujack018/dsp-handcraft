@@ -28,7 +28,7 @@ use model::golden::{self, Value};
 use model::ids::ItemKey;
 use model::layout::{
     Chain, Channel, HolePlan, Io, LabGap, Leg, Penalty, PenaltyKind, Port, Pos, Roads, Segment,
-    Side, Sides, StationItem, StationPort,
+    Shape, Side, Sides, StationItem, StationPort, Tap,
 };
 use model::options::{Opt, PenaltyTable, RouteOptions};
 use model::state::{Block, SearchState};
@@ -192,6 +192,57 @@ impl SideLists {
     }
 }
 
+/// 一个取放口（model 的 Tap）：接的块记 places 的下标
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TapAt {
+    pub p: u32,
+    pub io: Io,
+    pub rate: f64,
+}
+
+/// 各段的取放口（JS 的 segments[].taps），一段接一段放在一张表里。搜索一张图几十上百个口，带着块号的字逐个抄很费时间，
+/// 所以 segments 里的 taps 先空着，写快照、拼布局时才写（[`SegTaps::fill`]）
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SegTaps {
+    list: Vec<TapAt>,
+    /// 各段止于 list 的第几项（不含）
+    ends: Vec<u32>,
+}
+
+impl SegTaps {
+    pub fn clear(&mut self) {
+        self.list.clear();
+        self.ends.clear();
+    }
+    /// 接在正在写的那一段后面
+    pub fn push(&mut self, t: TapAt) {
+        self.list.push(t);
+    }
+    /// 这一段写完了
+    pub fn end_seg(&mut self) {
+        self.ends.push(self.list.len() as u32);
+    }
+    /// 第 si 段的（后面几步自己加的段没有）
+    pub fn of(&self, si: usize) -> &[TapAt] {
+        let Some(&to) = self.ends.get(si) else {
+            return &[];
+        };
+        let from = if si == 0 { 0 } else { self.ends[si - 1] };
+        &self.list[from as usize..to as usize]
+    }
+    /// 写成各段的 taps
+    pub fn fill(&self, places: &[Pos], segments: &mut [Segment]) {
+        for (si, s) in segments.iter_mut().enumerate().take(self.ends.len()) {
+            let tap = |t: &TapAt| Tap {
+                bid: places[t.p as usize].bid.clone(),
+                io: t.io,
+                rate: t.rate,
+            };
+            s.taps = self.of(si).iter().map(tap).collect();
+        }
+    }
+}
+
 /// route() 里 JS 会抛错的地方（块的台数对不上、未知的组……）：消息照 JS 的意思写
 #[derive(Clone, Debug, PartialEq)]
 pub struct RouteError(pub String);
@@ -316,6 +367,8 @@ pub struct RouteCtx<'a> {
     pub pile_cap: f64,
     pub raw_cap: f64,
     pub segments: Vec<Segment>,
+    /// 各段的取放口（segments 里的 taps 空着）
+    pub taps: SegTaps,
     /// 每块上下两侧各接哪些物品（按 pos 的下标，不拼成 JS 那张 Map）
     pub sides: SideLists,
     /// 研究站夹带：有才写（JS 没有夹带的线不写，c 里是 undefined）
@@ -335,11 +388,15 @@ pub struct RouteCtx<'a> {
     pub sorter_plan: Option<SorterPlan>,
     /// preLegWantFloor 数的够不着、太慢的条数
     pub want_counts: Option<WantCounts>,
+    /// want_counts 是分拣器那份缓冲第几次数的（sorters::Scratch::counted，只在同一份缓冲里认；0 是没数过）
+    pub want_no: u64,
     /// layout() 把 elevAsk 挂到了 c 上（liftLegs 分层的局部搜索之前要问一次）
     pub elev_ask: bool,
     /// elevAsk 拒了时的下限
     pub elev_rejected: Option<f64>,
-    // ---------- Rust 才有的（快照里没有这两项）----------
+    // ---------- Rust 才有的（快照里没有这几项）----------
+    /// 结构代价的几个数（score.rs 的 count_shape），布完线就定了
+    pub shape: Option<Shape>,
     /// scoreLayout 记的惩罚（JS 的 c.penalties 里接在前几步记的后面）：只记数，字到写快照、拼布局时再拼
     pub score_pens: Vec<ScorePen>,
     /// scoreLayout 自己排的分拣器（没有提前排的时候；score_pens 拼字从它取）
@@ -387,6 +444,7 @@ impl<'a> RouteCtx<'a> {
             pile_cap: UNSET,
             raw_cap: UNSET,
             segments: Vec::new(),
+            taps: SegTaps::default(),
             sides: SideLists::default(),
             lab_gaps: None,
             channels: Vec::new(),
@@ -397,8 +455,10 @@ impl<'a> RouteCtx<'a> {
             roads: None,
             sorter_plan: None,
             want_counts: None,
+            want_no: 0,
             elev_ask: false,
             elev_rejected: None,
+            shape: None,
             score_pens: Vec::new(),
             score_plan: None,
         }
@@ -442,7 +502,9 @@ impl<'a> RouteCtx<'a> {
                 .collect(),
         );
         let legs = Value::Arr(self.legs.iter().map(|l| self.leg_v(l, cx)).collect());
-        let segments = Value::Arr(self.segments.iter().map(|s| self.seg_v(s, cx)).collect());
+        let mut segs = self.segments.clone();
+        self.taps.fill(&self.places, &mut segs);
+        let segments = Value::Arr(segs.iter().map(|s| self.seg_v(s, cx)).collect());
         // (键, 哪一步之后才有, 值)：建 c 时就有的是 New；labGaps 往下是有才写的，也记成 New
         let fields: Vec<(&str, Stage, Value)> = vec![
             ("graph", Stage::New, fun("skipped")),
@@ -706,6 +768,19 @@ impl<'a> RouteCtx<'a> {
                 .enumerate()
                 .map(|(i, s)| read_seg(s, cx).map_err(|e| e.at(&format!(".segments[{i}]"))))
                 .collect::<Res<_>>()?;
+            for s in &ctx.segments {
+                for t in &s.taps {
+                    let &p = ctx.pos.get(&t.bid).ok_or_else(|| {
+                        Error::new(format!("段的取放口接的块 {} 不在 pos 里", t.bid))
+                    })?;
+                    ctx.taps.push(TapAt {
+                        p: p as u32,
+                        io: t.io,
+                        rate: t.rate,
+                    });
+                }
+                ctx.taps.end_seg();
+            }
             let legs = need("legs")?
                 .as_arr()
                 .ok_or_else(|| Error::new("legs 要是数组"))?;

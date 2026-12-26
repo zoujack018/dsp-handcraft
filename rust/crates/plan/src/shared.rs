@@ -59,6 +59,16 @@ pub fn is_lanky(w: f64, h: f64) -> bool {
     jsmath::max(w, h) > jsmath::max(LANKY_RATIO * jsmath::min(w, h), LANKY_FREE_LONG)
 }
 
+/// 宽到长的这么多倍才算横着
+const WIDE: f64 = 1.5;
+/// 竖的（长超过宽）再多算这么多倍
+const TALL: f64 = 2.0;
+/// tallness：要横着的图，这么宽、这么长的不够横，差多少（0 够横，越竖越大；和 src/metrics/shape.js 一样）
+pub fn tallness(width: f64, height: f64) -> f64 {
+    jsmath::max(0.0, 1.0 - width / (WIDE * height))
+        + TALL * jsmath::max(0.0, 1.0 - width / height)
+}
+
 /// lankyHardOn(opt)：细长硬罚分开没开（lankyHard 是 true，又没设宽、长、长宽比上限；JS 的 !o.maxWidth：null、0、NaN 都算没设）
 pub fn lanky_hard_on(o: &Opt) -> bool {
     o.lanky_hard && !truthy(o.max_width) && !truthy(o.max_height) && !truthy(o.max_aspect)

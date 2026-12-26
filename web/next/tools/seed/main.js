@@ -11,7 +11,7 @@ import { inner } from '../../ui/html.js';
 import { openMenu } from '../../ui/menu.js';
 import { phoneBar, phone } from '../../ui/phone.js';
 import { num } from '../../lib/format.js';
-import { tracker, catchErrors } from '../../../src/telemetry.js';
+import { tracker, catchErrors, trackOpen } from '../../../src/telemetry.js';
 import { createGalaxy, nearestStar } from '../../../../src/seed/index.js';
 import { raresOf, wishActive } from '../../../src/seed-scan.js';
 import { parseSeedInput, parseHash, formatHash, pad8, RESOURCE_OPTIONS, STAR_MIN, STAR_MAX, DEFAULTS } from '../../../src/seed-input.js';
@@ -25,6 +25,7 @@ import { digitW } from '../../ui/digit.js';
 
 catchErrors('seed', version); // 页面脚本出错也报（jserror，同旧版）
 const events = tracker('seed', version);
+trackOpen('seed', version); // 打开了记一条
 
 const $ = (s) => document.querySelector(s);
 document.documentElement.style?.setProperty('--dg', digitW().toFixed(4)); // 左上角的种子照数字宽多少定大小（page.css）

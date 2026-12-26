@@ -11,3 +11,8 @@ export const LANKY_RATIO = 4;
 export const LANKY_FREE_LONG = 64;
 /** 细长：长边超过短边 LANKY_RATIO 倍，又长过 LANKY_FREE_LONG（有没有设宽、长、长宽比上限由调用方看） */
 export const isLanky = (w, h) => Math.max(w, h) > Math.max(LANKY_RATIO * Math.min(w, h), LANKY_FREE_LONG);
+
+const WIDE = 1.5; // 宽到长的这么多倍才算横着
+const TALL = 2; // 竖的（长超过宽）再多算这么多倍：只算前一项时，竖着能省两个口的图（喷增产剂的铁块 2,700）有一半排成竖的
+/** 要横着的图：这么宽、这么长的图不够横，差多少（0 够横，越竖越大）。搜索的代价、叠带挑哪张都按「占地 ×（1 + 这个数）」比大小 */
+export const tallness = (width, height) => Math.max(0, 1 - width / (WIDE * height)) + TALL * Math.max(0, 1 - width / height);

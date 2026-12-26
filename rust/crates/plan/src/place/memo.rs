@@ -2,7 +2,7 @@
 use model::golden::fast::HashMap;
 use std::rc::Rc;
 
-use model::SearchState;
+use model::{Block, Dict, SearchState};
 
 /// stateMemo 记的一条：route() 问过的代价下限（按先后），算完时的代价（被拒的没有）
 #[derive(Clone, Debug, Default)]
@@ -27,8 +27,23 @@ pub struct StateMemo {
     limit: usize,
     ids: HashMap<String, u32>,
     buf: Vec<u16>,
+    /// 最近两份空列、块表编好的码：多数动作不改它们，和当前排法共用一份，照抄就行。新编的排第二，又碰到才挪到最前
+    tails: Vec<Tail>,
+    /// 编号 → 这一块的组、台数、空列（shape 用）
+    blocks: Vec<[u16; 3]>,
     now: HashMap<Rc<[u16]>, Rc<MemoEntry>>,
     old: HashMap<Rc<[u16]>, Rc<MemoEntry>>,
+}
+
+struct Tail {
+    pads: Dict<f64>,
+    blocks: Dict<Block>,
+    code: Vec<u16>,
+}
+
+/// 0..65535 的整数编成一个码，别的 None
+fn code(v: f64) -> Option<u16> {
+    small(v).then_some(v as u16)
 }
 
 impl StateMemo {
@@ -37,6 +52,8 @@ impl StateMemo {
             limit,
             ids: HashMap::default(),
             buf: Vec::new(),
+            tails: Vec::new(),
+            blocks: Vec::new(),
             now: HashMap::default(),
             old: HashMap::default(),
         }
@@ -69,134 +86,89 @@ impl StateMemo {
 
     /// 排法的键；有别的值（不是 0..65535 的整数、blocks 是 null）时 None，不记
     pub fn key(&mut self, x: &SearchState) -> Option<Rc<[u16]>> {
-        self.pack(x, Self::encode)
-    }
-
-    /// 不带块号的键：每行依次写各块的组、台数、空列，再写辅路。route() 只看这些（块号只拿来认是不是同一块、写进结果的字），
-    /// 所以两张的这把键一样，route() 问的下限和代价就一样；布局里的块号不一样，不能拿来当同一张用
-    pub fn shape(&mut self, x: &SearchState) -> Option<Rc<[u16]>> {
-        self.pack(x, Self::encode_shape)
-    }
-
-    fn pack(
-        &mut self,
-        x: &SearchState,
-        encode: impl FnOnce(
-            &mut Self,
-            &SearchState,
-            &model::Dict<model::Block>,
-            &[f64],
-            &mut Vec<u16>,
-        ) -> Option<()>,
-    ) -> Option<Rc<[u16]>> {
-        let blocks = x.blocks.as_ref()?;
-        let streets = x.streets();
-        if !small(x.rows.len() as f64) || !small(streets.len() as f64) {
-            return None;
-        }
         let mut buf = std::mem::take(&mut self.buf);
         buf.clear();
-        let out = encode(self, x, blocks, streets, &mut buf);
-        let key = out.map(|()| buf.as_slice().into());
+        let ok = self.encode(x, &mut buf).is_some() && self.ids.len() <= 0xffff;
+        let key = ok.then(|| buf.as_slice().into());
         self.buf = buf;
-        if self.ids.len() > 0xffff {
-            return None;
-        }
         key
     }
 
-    fn encode(
-        &mut self,
-        x: &SearchState,
-        blocks: &model::Dict<model::Block>,
-        streets: &[f64],
-        buf: &mut Vec<u16>,
-    ) -> Option<()> {
-        buf.push(x.rows.len() as u16);
+    /// 依次：行数；每行几块、各块的编号；空列个数，各个的块、几列；块数，各块的编号、组、台数；辅路条数、各条的列号
+    fn encode(&mut self, x: &SearchState, buf: &mut Vec<u16>) -> Option<()> {
+        buf.push(code(x.rows.len() as f64)?);
         for row in &x.rows {
-            if !small(row.len() as f64) {
-                return None;
-            }
-            buf.push(row.len() as u16);
+            buf.push(code(row.len() as f64)?);
             for bid in row {
-                let v = self.id(bid);
-                buf.push(v);
+                buf.push(self.id(bid));
             }
         }
-        // 空列、块按对象里的先后逐个编，个数先占一格、编完再填
-        let at = buf.len();
-        let mut n = 0usize;
-        buf.push(0);
-        for (bid, &v) in x.pads.iter() {
-            if !small(v) {
-                return None;
-            }
-            let id = self.id(bid);
-            buf.push(id);
-            buf.push(v as u16);
-            n += 1;
-        }
-        if !small(n as f64) {
-            return None;
-        }
-        buf[at] = n as u16;
-        let at = buf.len();
-        n = 0;
-        buf.push(0);
-        for (bid, b) in blocks.iter() {
-            if !small(b.n) {
-                return None;
-            }
-            let id = self.id(bid);
-            let gid = self.id(&b.gid);
-            buf.push(id);
-            buf.push(gid);
-            buf.push(b.n as u16);
-            n += 1;
-        }
-        if !small(n as f64) {
-            return None;
-        }
-        buf[at] = n as u16;
-        buf.push(streets.len() as u16);
+        self.tail(&x.pads, x.blocks.as_ref()?, buf)?;
+        let streets = x.streets();
+        buf.push(code(streets.len() as f64)?);
         for &v in streets {
-            if !small(v) {
-                return None;
-            }
-            buf.push(v as u16);
+            buf.push(code(v)?);
         }
         Some(())
     }
 
-    fn encode_shape(
-        &mut self,
-        x: &SearchState,
-        blocks: &model::Dict<model::Block>,
-        streets: &[f64],
-        buf: &mut Vec<u16>,
-    ) -> Option<()> {
-        buf.push(x.rows.len() as u16);
-        for row in &x.rows {
-            if !small(row.len() as f64) {
-                return None;
-            }
-            buf.push(row.len() as u16);
-            for bid in row {
-                let b = blocks.get(bid)?;
-                let pad = x.pads.get(bid).copied().unwrap_or(0.0);
-                if !small(b.n) || !small(pad) {
-                    return None;
-                }
-                buf.extend([self.id(&b.gid), b.n as u16, pad as u16]);
-            }
+    fn tail(&mut self, pads: &Dict<f64>, blocks: &Dict<Block>, buf: &mut Vec<u16>) -> Option<()> {
+        let known = |t: &Tail| t.pads.shares(pads) && t.blocks.shares(blocks);
+        if let Some(i) = self.tails.iter().position(known) {
+            self.tails.swap(0, i);
+            buf.extend_from_slice(&self.tails[0].code);
+            return Some(());
         }
-        for &v in streets {
-            if !small(v) {
-                return None;
-            }
-            buf.push(v as u16);
+        let from = buf.len();
+        buf.push(code(pads.len() as f64)?);
+        for (bid, &v) in pads.iter() {
+            buf.extend([self.id(bid), code(v)?]);
         }
+        buf.push(code(blocks.len() as f64)?);
+        for (bid, b) in blocks.iter() {
+            buf.extend([self.id(bid), self.id(&b.gid), code(b.n)?]);
+        }
+        self.tails.truncate(1);
+        self.tails.push(Tail {
+            pads: pads.clone(),
+            blocks: blocks.clone(),
+            code: buf[from..].to_vec(),
+        });
         Some(())
+    }
+
+    /// 不带块号的键，从带块号的那把（[`StateMemo::key`]）换出来：行数，每行几块、各块的组、台数、空列，再是辅路。route() 只看这些
+    /// （块号只拿来认是不是同一块、写进结果的字），所以两张的这把键一样，route() 问的下限和代价就一样；布局里的块号不一样，不能拿来当同一张用
+    pub fn shape(&mut self, key: &[u16]) -> Rc<[u16]> {
+        let mut end = 1;
+        for _ in 0..key[0] {
+            end += 1 + key[end] as usize;
+        }
+        let (rows, rest) = key.split_at(end);
+        let (pads, rest) = rest[1..].split_at(2 * rest[0] as usize);
+        let (blocks, streets) = rest[1..].split_at(3 * rest[0] as usize);
+        // 行里的块都在块表里（查过）：上一张留下的不用清
+        self.blocks.resize(self.ids.len() + 1, [0; 3]);
+        for b in blocks.chunks_exact(3) {
+            self.blocks[b[0] as usize] = [b[1], b[2], 0];
+        }
+        for p in pads.chunks_exact(2) {
+            self.blocks[p[0] as usize][2] = p[1];
+        }
+        let buf = &mut self.buf;
+        buf.clear();
+        buf.push(rows[0]);
+        let mut left = &rows[1..];
+        while let [n, more @ ..] = left {
+            let (row, more) = more.split_at(*n as usize);
+            buf.push(*n);
+            for &id in row {
+                buf.extend(self.blocks[id as usize]);
+            }
+            left = more;
+        }
+        buf.extend_from_slice(streets);
+        buf.as_slice().into()
     }
 }
 

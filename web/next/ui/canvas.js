@@ -68,12 +68,14 @@ const hid = (list, v, r = 0) => !!list?.some((p) => Math.abs(p - v) < 0.5 + r);
 const oldFrame = (W, H, U, [lw, lh], gaps) => {
   const k = (v) => F(v * U); // 格 → 像素
   const ds = oldDimSize(W, H), half = (ds * 2.6 + 1.2) / 2; // 旧版是字底下一块纸色把线断开，宽 ds × 2.6 + 1.2
-  const lines = `M0 ${k(-0.4)}V${k(-1.35)}M${k(W)} ${k(-0.4)}V${k(-1.35)}`
-    + `M0 ${k(-1.35)}H${k(W / 2 - half)}M${k(W / 2 + half)} ${k(-1.35)}H${k(W)}`
-    + `M${k(-0.2)} ${k(-1.1)}L${k(0.2)} ${k(-1.6)}M${k(W - 0.2)} ${k(-1.1)}L${k(W + 0.2)} ${k(-1.6)}`
-    + `M${k(W + 0.4)} 0H${k(W + 1.35)}M${k(W + 0.4)} ${k(H)}H${k(W + 1.35)}`
-    + `M${k(W + 1.35)} 0V${k(H / 2 - half)}M${k(W + 1.35)} ${k(H / 2 + half)}V${k(H)}`
-    + `M${k(W + 1.1)} ${k(-0.2)}L${k(W + 1.6)} ${k(0.2)}M${k(W + 1.1)} ${k(H - 0.2)}L${k(W + 1.6)} ${k(H + 0.2)}`;
+  // 右边、上边放了进出口图标的（占 1 格），那道尺寸线往外挪一点，字不压着图标
+  const R = W + 1.35 + (gaps?.right ? 0.35 : 0), T = -1.35 - (gaps?.top ? 0.35 : 0);
+  const lines = `M0 ${k(-0.4)}V${k(T)}M${k(W)} ${k(-0.4)}V${k(T)}`
+    + `M0 ${k(T)}H${k(W / 2 - half)}M${k(W / 2 + half)} ${k(T)}H${k(W)}`
+    + `M${k(-0.2)} ${k(T + 0.25)}L${k(0.2)} ${k(T - 0.25)}M${k(W - 0.2)} ${k(T + 0.25)}L${k(W + 0.2)} ${k(T - 0.25)}`
+    + `M${k(W + 0.4)} 0H${k(R)}M${k(W + 0.4)} ${k(H)}H${k(R)}`
+    + `M${k(R)} 0V${k(H / 2 - half)}M${k(R)} ${k(H / 2 + half)}V${k(H)}`
+    + `M${k(R - 0.25)} ${k(-0.2)}L${k(R + 0.25)} ${k(0.2)}M${k(R - 0.25)} ${k(H - 0.2)}L${k(R + 0.25)} ${k(H + 0.2)}`;
   const text = (x, y, v, size, cls) => `<text class="${cls}" x="${x}" y="${y}" font-size="${F(size * U)}" text-anchor="middle" dominant-baseline="central">${v}</text>`;
   let ticks = '', coords = '';
   for (let x = 0; x < W; x++) if (!hid(gaps?.bottom, x + 0.5)) ticks += `M${k(x + 0.5)} ${k(H)}v${k(x % 5 ? 0.1 : 0.24)}`;
@@ -83,8 +85,8 @@ const oldFrame = (W, H, U, [lw, lh], gaps) => {
   return raw(`<g class="nx-frame old">`
     + `<rect class="o-frame" width="${k(W)}" height="${k(H)}" stroke-width="${F(0.07 * U)}"/>`
     + `<path class="o-line" d="${lines}" stroke-width="${F(0.05 * U)}"/>`
-    + text(k(W / 2), k(-1.35), `${lw}x`, ds, 'o-dim')
-    + `<g transform="translate(${k(W + 1.35)} ${k(H / 2)}) rotate(-90)">${text(0, 0, `${lh}x`, ds, 'o-dim')}</g>`
+    + text(k(W / 2), k(T), `${lw}x`, ds, 'o-dim')
+    + `<g transform="translate(${k(R)} ${k(H / 2)}) rotate(-90)">${text(0, 0, `${lh}x`, ds, 'o-dim')}</g>`
     + `<path class="o-line" d="${ticks}" stroke-width="${F(0.04 * U)}"/>${coords}</g>`);
 };
 

@@ -90,6 +90,8 @@ pub struct FinishCtx {
     pub hold_holes: Option<f64>,
     /// 2300 格以下的图，接站另换几种先后各做一遍、留最好的（JS 那份不做；0 只接一遍）
     pub attach_tries: u32,
+    /// 只做换先后的第几遍（0 是不换的那遍），别的遍在别的线程上做（index.js 的 finishOn）；没有就从头到尾自己做
+    pub attach_only: Option<u32>,
     pub piler_room: bool,
     pub avoid_stations: Vec<AvoidStation>,
     pub west_items: Vec<RealItem>,
@@ -226,6 +228,7 @@ impl FinishCtx {
             spray_fan: r.flag("sprayFan")?,
             hold_holes: r.get("holdHoles")?,
             attach_tries: r.get("attachTries")?.unwrap_or(0.0) as u32,
+            attach_only: r.get("attachOnly")?,
             piler_room: r.get("pilerRoom")?.unwrap_or(true),
             avoid_stations: r.get("avoidStations")?.unwrap_or_default(),
             west_items: r.get("westItems")?.unwrap_or_default(),
