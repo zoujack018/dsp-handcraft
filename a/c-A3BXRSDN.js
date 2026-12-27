@@ -1,0 +1,1 @@
+function o(t,s){let c=new Set([...t.dicts.flatMap(e=>Object.keys(e)),...Object.keys(t.names??{})]),n=(s.scoped??[]).map(([e,r])=>[e,Object.fromEntries(Object.entries(r).filter(([a])=>!c.has(a)))]).filter(([,e])=>Object.keys(e).length);return{...s,scoped:n}}export{o as a};

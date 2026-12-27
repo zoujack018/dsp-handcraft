@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>蓝图生成器（新版） · 戴森球计划工具箱</title>
+<!--@theme-->
+<script>
+// 网慢时按钮比页面脚本先出来（页面还没下完就画出来了，所以这段放头上）：这时点「生成蓝图」先记下（main.js 起来接着排），副行换成按钮上 data-note 那句
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-act="generate"]');
+  if (!b || window.dsphcGenLive) return;
+  window.dsphcGenEarly = 1;
+  var s = b.querySelector('.nx-hot-s'), n = b.getAttribute('data-note');
+  if (s && n) s.textContent = n;
+}, true);
+</script>
+<!--@css-->
+<link rel="icon" href="/favicon.ico">
+</head>
+<body class="nx nx-long nx-blueprint gn-page nx-ph" data-ph="set">
+<!--@topbar-->
+<!--@main-->
+<!--@js-->
+</body>
+</html>

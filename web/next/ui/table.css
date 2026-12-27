@@ -1,0 +1,34 @@
+/* 表格（table.js）：表头 48 高、字的基线 28.5（和侧栏块标题同一条），下面一道深色 1；
+   每行 44 高、字的基线 28、图标上下居中，行与行之间细点线（从左 24 到右 24）。
+   选中的行：浅底，左边一道深色条；一起要建的行：左边一道斜线条。没有勾选框，点整行就选。
+   各栏多宽由页面给 --cols（同一个值也给顶上那排读数，竖线才对得齐） */
+.nx-table { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.nx-thead { position: sticky; top: 0; z-index: 1; height: 48px; display: grid; grid-template-columns: var(--cols); background: var(--paper); border-bottom: 1px solid var(--head-rule); }
+.nx-th { display: flex; align-items: flex-end; padding: 0 var(--pad) 18.5px; font-size: var(--fs-label); color: var(--ink2); }
+.nx-tr { position: relative; height: var(--row-table); display: grid; grid-template-columns: var(--cols); grid-template-rows: var(--row-table); cursor: pointer; }
+.nx-td { display: flex; align-items: flex-end; min-width: 0; min-height: 0; padding: 0 var(--pad) calc(var(--row-table) / 2 - 6px); font-size: var(--fs-body); }
+.nx-r { margin-left: auto; padding-left: 4px; display: flex; align-items: flex-end; }
+.nx-td > .nx-ic { align-self: flex-start; margin: calc((var(--row-table) - var(--icon)) / 2) var(--icon-gap) 0 0; }
+.nx-td .nx-chev { margin: 0 0 2px 5px; }
+.nx-tr + .nx-tr::before { content: ''; position: absolute; left: var(--pad); right: var(--pad); top: 0; height: 1px; background: var(--row-dots); }
+.nx-tr.on { background: var(--tint); }
+.nx-tr.on::after, .nx-tr.along::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; }
+.nx-tr.on::after { background: var(--mark); }
+/* 斜线条：用遮罩画，颜色跟着深浅色走 */
+.nx-tr.along::after { width: 8px; background: var(--along-ink); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='44'%3E%3Cdefs%3E%3Cpattern id='h' width='4' height='4' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'%3E%3Cpath d='M2 0V4' stroke='%23000' stroke-width='1.6'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='8' height='44' fill='url(%23h)'/%3E%3C/svg%3E") 0 0 / 8px 44px repeat-y; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='44'%3E%3Cdefs%3E%3Cpattern id='h' width='4' height='4' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'%3E%3Cpath d='M2 0V4' stroke='%23000' stroke-width='1.6'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='8' height='44' fill='url(%23h)'/%3E%3C/svg%3E") 0 0 / 8px 44px repeat-y; }
+.nx-th-n { margin-left: 8px; font-size: var(--fs-label); color: var(--ink3); }
+
+.nx-strong { font-weight: 600; }
+.nx-td .num { font-size: var(--fs-name); }
+.nx-td .nx-sub { font-size: var(--fs-label); color: var(--ink2); }
+/* 原料：图标一个挨一个（隔 2），要几个写在图标后面（14 号数、灰），再隔 9；只要一个的多空 4（超过 4 种原料时不空） */
+.nx-td > .nx-ing { align-self: flex-start; margin: calc((var(--row-table) - var(--icon)) / 2) 2px 0 0; }
+.nx-td > .nx-ing.one { margin-right: 6px; }
+.nx-q { margin-right: 9px; font-family: var(--font-num); font-weight: 400; font-size: var(--fs-body); color: var(--ink2); }
+
+/* 表里的名字放不下出省略号（外语页的物品名长）：数、小箭头不让 */
+.nx-td > .bl, .nx-td button > .bl:not(.num) { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+.nx-td > button { min-width: 0; }
+.nx-td .nx-r { flex: none; }
+.nx-td .nx-chev { flex: none; }
+.nx-th-n { min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,0 +1,37 @@
+dsp-handcraft 搜索引擎许可（rust/ 目录和编出来的 dsp-engine.wasm）
+dsp-handcraft Search Engine License (the rust/ directory and the compiled dsp-engine.wasm)
+
+版权所有 © 2026 dspbp.com（dsp-handcraft 的作者）
+Copyright © 2026 dspbp.com / the dsp-handcraft author
+
+
+中文
+
+1. 适用范围。本许可适用于本仓库 rust/ 目录里的全部源代码、数据和文档（下称「本软件」），以及由本软件编出来的任何形式，
+   包括网站上的 dsp-engine.wasm。本仓库的其余部分照旧按 GPL-3.0 发布（见仓库根目录的 LICENSE），不受本许可影响。
+2. 允许。可以阅读、研究本软件；可以用本软件给本项目提出修改（包括为了做出、试验要提的修改，在自己的电脑上编译和运行它）。
+3. 不允许。除了第 2 条说的，以及在 https://dspbp.com 上（和作者书面授权的网站上），不许在任何地方运行、托管、部署、分发
+   或以别的方式使用本软件或它编出来的任何形式。
+4. 贡献。向 rust/ 提交的贡献，按本许可同样的条款接受。
+5. 除上面明确允许的以外，保留所有权利。
+6. 本软件按「现状」提供，不作任何担保；对因使用本软件引起的任何损失，作者不负责任。
+7. 第三方部分。crates/jsmath 里照 V8、fdlibm 移写的几处仍按它们原来的许可（见 rust/NOTICE），本许可不改变那几处的条款。
+
+
+English
+
+1. Scope. This license covers all source code, data and documentation in the rust/ directory of this repository
+   (the "Software") and any compiled form of it, including the dsp-engine.wasm file served by the website.
+   The rest of this repository remains under GPL-3.0 (see LICENSE in the repository root) and is not affected
+   by this license.
+2. Permitted. You may read and study the Software, and use it to propose changes to this project (including
+   building and running it on your own computer to develop and test the changes you propose).
+3. Not permitted. Except as allowed in item 2, you may not run, host, deploy, distribute or otherwise use the
+   Software or any compiled form of it anywhere other than https://dspbp.com (or other sites the author
+   authorises in writing).
+4. Contributions. Contributions to the rust/ directory are accepted under the same terms as this license.
+5. All other rights are reserved.
+6. The Software is provided "as is", without warranty of any kind. The author is not liable for any damages
+   arising from its use.
+7. Third-party parts. The parts of crates/jsmath adapted from V8 and fdlibm remain under their original
+   licenses (see rust/NOTICE); this license does not change the terms that apply to them.

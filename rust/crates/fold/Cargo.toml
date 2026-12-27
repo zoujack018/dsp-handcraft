@@ -1,0 +1,11 @@
+# 叠带：读好的图进来，一张张走通了的出去（task）。读蓝图、写蓝图、独立检查在 src/plan/fold/ 的 JS 里
+[package]
+name = "fold"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+data = { path = "../data" }
+jsmath = { path = "../jsmath" }

@@ -1,0 +1,232 @@
+// 公开网站西班牙文入口的简介和常见问题（ABOUT_ES）、网站标题和简介（SITE_ES）：结构同 web/faq-ja.js，但没有游戏机制页（没有 TIPS_ES，生成器那份也不带 tipsTitle、tipsLead、tipsAll），
+// 内容以中文为准，用词照 web/src/i18n/es/glossary.md 和游戏西班牙文版（西班牙的西班牙文，对玩家用 tú）。
+
+const DSQ = 'https://github.com/122474363/DSQ';
+
+export const ABOUT_ES = {
+  // 蓝图生成器
+  gen: {
+    title: 'Generador de planos de líneas de producción para Dyson Sphere Program',
+    lead: [
+      'Elige un producto objetivo e indica cuántos quieres por minuto, y el generador distribuye toda la línea de producción en un solo plano: calcula cuántos hornos y ensambladores hacen falta desde el mineral hasta el producto final, coloca las cintas, los clasificadores y la red eléctrica, y te da un código de plano que solo tienes que copiar y pegar en el juego para construirla.',
+      'La distribución sigue la forma en que los jugadores construyen a mano: cada artículo va por su propia cinta, las fábricas se colocan en filas con pasillos de cintas entre una fila y otra, y cada clasificador queda justo al lado de su fábrica. Es gratis y funciona en el navegador, sin instalar nada ni registrarse.',
+    ],
+    faqTitle: 'Preguntas frecuentes',
+    faq: [
+      {
+        q: '¿Cómo pego el plano generado en el juego?',
+        a: [
+          'Cuando la distribución esté lista, haz clic en "Copiar plano" y el código del plano quedará en el portapapeles. En el juego, pulsa Ctrl+V para entrar en el modo pegado de planos, haz clic en "Pegar Código de plano" en el panel del plano y elige dónde construirlo.',
+          'También puedes crear un plano nuevo en la Biblioteca de planos, pegar ahí el código y guardarlo para usarlo cuando quieras. Para poder usar planos en el juego, antes tienes que investigar la tecnología "Construcción en Masa".',
+        ],
+      },
+      {
+        q: '¿Qué líneas de producción puede distribuir?',
+        a: [
+          'Casi todo lo que se produce en las fábricas del juego puede ser un objetivo: desde el Lingote de Hierro, la Placa de Circuito o el Procesador hasta las seis matrices (Matriz Electromagnética, Matriz de Energía, Matriz Estructural, Matriz de Información, Matriz Gravitacional y Matriz Universal; por colores, de la azul a la blanca). Puedes añadir varios objetivos a la vez y se distribuyen todos en el mismo plano.',
+          'También distribuye conjuntos de Fraccionadores para producir Deuterio.',
+        ],
+      },
+      {
+        q: 'Aún no he desbloqueado algunos edificios del plano. ¿Puedo cambiarlos?',
+        a: ['Sí. Con la fila de botones que hay encima del dibujo del plano puedes cambiar el modelo de cinta, clasificador, horno, ensamblador, planta química y laboratorio, elegir si rociar o no con Proliferador, si la energía se reparte con Torres Tesla o con Subestaciones Satélite, y si las materias primas y los productos finales entran y salen por cinta, por depósito o por estación logística. Elige lo que ya tengas desbloqueado en tu partida.'],
+      },
+      {
+        q: '¿Se puede rociar con Proliferador?',
+        a: ['Sí. Con el último de los botones que hay encima del dibujo del plano eliges el Proliferador (Mk.I, Mk.II o Mk.III), y el plano incluye los Recubridores de Spray y las cintas que les llevan el Proliferador.'],
+      },
+      {
+        q: '¿En qué parte del planeta puedo pegar el plano?',
+        a: ['La opción "Latitud de construcción" del panel izquierdo viene en "Ecuador" por defecto, y con la separación entre edificios que usa, el plano solo se puede pegar cerca del ecuador. Para pegarlo en otras latitudes, elige "Latitud alta" antes de generarlo: así cabe en cualquier punto a menos de 64.8° del ecuador, pero no en los polos. Un plano que mida de norte a sur más que una franja de latitud no puede cruzar las líneas divisorias donde cambia el número de casillas.'],
+      },
+      {
+        q: 'Al pegar el plano, el juego dice "La cantidad de instalaciones supera el límite tecnológico". ¿Qué hago?',
+        a: ['Cuántas instalaciones puede construir un plano de una vez depende del nivel de la tecnología "Construcción en Masa", así que con niveles bajos un plano grande no se puede pegar. Investiga más niveles de esa tecnología, o reduce la producción por minuto y reparte la línea en varios planos.'],
+      },
+      {
+        q: '¿Cuánto tarda en generar un plano?',
+        a: ['Una línea pequeña, de unas decenas de edificios, tarda desde unos segundos hasta algunas decenas de segundos; una grande, de varios cientos, tarda varios minutos. Antes de hacer clic en "Generar plano", verás el tiempo estimado debajo del botón. Si en "Intensidad de búsqueda" eliges "Pulido", tardará algo más e intentará que el plano quede apaisado, con una forma parecida a la de la pantalla.'],
+      },
+      {
+        q: '¿Me puedo fiar de los planos generados?',
+        a: ['Cada plano, una vez generado, se comprueba de forma independiente: choques entre edificios, conexiones de las cintas, alcance de los clasificadores y cobertura eléctrica. El resultado aparece en "Comprobaciones". Si un plano no las supera, la página lo dice claramente y no conviene pegarlo.'],
+      },
+      {
+        q: '¿En qué se diferencia de descargar un plano ya hecho de una web de planos?',
+        a: ['En un plano ya hecho, la producción y los edificios los ha decidido otra persona. Aquí se distribuye uno al momento con la producción por minuto que tú quieras y los edificios que ya tengas desbloqueados, ni más ni menos.'],
+      },
+      {
+        q: 'Solo quiero calcular las proporciones, sin plano',
+        a: ['Usa la [calculadora de producción](calc/): elige los objetivos y la producción por minuto, y verás cuántos edificios de cada tipo hacen falta, cuántas materias primas y el consumo eléctrico aproximado. Cuando tengas la línea calculada, "Generar plano" la trae de vuelta aquí para distribuirla.'],
+      },
+      {
+        q: '¿Recopilan mis datos?',
+        a: ['No recopilamos datos personales ni direcciones IP.', 'Recopilamos registros anónimos, como generaciones fallidas, copias, «me gusta» y enlaces compartidos, para mejorar la experiencia.'],
+      },
+    ],
+  },
+  // 量产计算器
+  calc: {
+    title: 'Calculadora de producción para Dyson Sphere Program',
+    lead: ['Elige qué artículos quieres producir y cuántos por minuto, y verás cuántos edificios de cada tipo necesita toda la línea, cuánta materia prima de cada tipo hace falta por minuto y el consumo eléctrico aproximado. La línea calculada se puede pasar directamente al generador de planos, que la distribuye en un plano listo para pegar en el juego. Es gratis y funciona en el navegador, sin instalar nada ni registrarse.'],
+    faqTitle: 'Preguntas frecuentes',
+    faq: [
+      {
+        q: '¿Cómo se usa?',
+        a: ['Añade a la izquierda los artículos objetivo e indica la producción por minuto; a la derecha aparece la lista de producción, con cuánto hace falta por minuto de cada producto intermedio y cuántos edificios lo fabrican. Con los botones que hay encima de la lista cambias el modelo de cinta, horno, ensamblador y demás edificios, y el Proliferador; los números se recalculan al momento.'],
+      },
+      {
+        q: '¿Qué significa "Suministro externo"?',
+        a: ['Si hay algo en la lista que no quieres fabricar tú, abre el desplegable de receta de esa fila y elige "Suministro externo": pasará a traerse de fuera y ya no se contarán los edificios ni las materias primas de los pasos anteriores. El Proliferador que se usa para rociar también se trata como suministro externo y no se fabrica en esta línea.'],
+      },
+      {
+        q: '¿Cómo convierto la línea calculada en un plano?',
+        a: ['En la lista, haz clic en los artículos que quieres fabricar (puedes elegir varios; también se fabrica lo que necesitan) y luego en "Generar plano": el [generador de planos](../) se abre en una pestaña nueva con la línea ya cargada. Con "Generar plano sin cintas" obtienes en cambio un plano sin cintas.'],
+      },
+      {
+        q: '¿De dónde salen los datos de las recetas?',
+        a: [`Los datos de las recetas y la interfaz vienen de [DSQ](${DSQ}), una calculadora de código abierto (GPL-3.0) para Dyson Sphere Program.`],
+      },
+      {
+        q: '¿Recopilan mis datos?',
+        a: ['No recopilamos datos personales ni direcciones IP.', 'Recopilamos registros anónimos, como generaciones fallidas, copias, «me gusta» y enlaces compartidos, para mejorar la experiencia.'],
+      },
+    ],
+  },
+  // 蓝图预览器
+  view: {
+    title: 'Visor de planos para Dyson Sphere Program',
+    lead: [
+      'Pega el código de plano que copiaste en el juego y verás su planta al instante.',
+      'Verás qué produce el plano por minuto, qué materias primas necesita, qué edificios hay que preparar y cuánta electricidad consume.',
+      'Puedes cambiar de nivel hornos, ensambladores y cintas de todo el plano a la vez, y luego copiarlo de vuelta al juego.',
+      'Es gratis y funciona en el navegador, sin instalar nada ni registrarse.',
+    ],
+    faqTitle: 'Preguntas frecuentes',
+    faq: [
+      {
+        q: '¿De dónde saco el código del plano?',
+        a: ['En el juego, abre el plano y haz clic en "Copiar Código de plano". También puedes pegar directamente un código que te haya pasado otra persona.'],
+      },
+      {
+        q: '¿Qué puedo ver?',
+        a: [
+          'La producción, las materias primas, la lista de edificios y la electricidad.',
+          'Haz clic en una fábrica para ver su receta y su producción por minuto; haz clic en una estación logística para ver qué hay en cada ranura.',
+        ],
+      },
+      {
+        q: '¿Qué puedo cambiar?',
+        a: [
+          'Estaciones logísticas, cintas, clasificadores, hornos, ensambladores, plantas químicas, laboratorios y Proliferador: se cambia el nivel de todo el plano a la vez.',
+          '"Ajuste rápido" tiene tres niveles: Máximo (Niebla Oscura), Máximo y Mínimo. Cuando termines, haz clic en "Copiar plano".',
+        ],
+      },
+      {
+        q: '¿Cómo se calcula la producción?',
+        a: [
+          'Se calcula con cada fábrica a pleno rendimiento, sin tener en cuenta si las cintas llegan a abastecerla.',
+          'Si falta algún artículo, se indica dónde se queda limitado.',
+        ],
+      },
+      {
+        q: '¿Qué comprueba "Comprobaciones"?',
+        a: [
+          'Solo lo que daría error al pegar en el juego: edificios que chocan, estaciones logísticas demasiado juntas, instalaciones eléctricas demasiado juntas, cintas sin conectar y clasificadores demasiado torcidos.',
+          'Los planos grandes que cruzan latitudes no se comprueban.',
+        ],
+      },
+      {
+        q: '¿Se sube mi plano a algún sitio?',
+        a: ['No, todo se calcula en tu propio navegador.'],
+      },
+      {
+        q: '¿Cómo se lo enseño a otra persona?',
+        a: ['Haz clic en el botón redondo de arriba a la derecha del dibujo para copiar una imagen de la planta.'],
+      },
+      {
+        q: 'Quiero un plano nuevo',
+        a: ['Usa el [Generador de planos](../): elige el objetivo y la producción, y te distribuye uno al momento.'],
+      },
+    ],
+  },
+  // 种子查找器
+  seed: {
+    title: 'Buscador de semillas para Dyson Sphere Program',
+    lead: [
+      'Escribe una semilla de cúmulo y verás todo el cúmulo sin entrar en el juego.',
+      'Mapa Estelar, planetas del sistema inicial, y dónde están la estrella de tipo O y el agujero negro más cercanos, de un vistazo.',
+      'También te dice a qué distancia del sistema inicial están los ocho recursos raros.',
+      'Y al revés: marca las condiciones que quieres y busca hacia delante las semillas que las cumplen.',
+      'Es gratis y funciona en el navegador, sin instalar nada ni registrarse.',
+    ],
+    faqTitle: 'Preguntas frecuentes',
+    faq: [
+      {
+        q: '¿Cómo uso la semilla que he encontrado?',
+        a: ['Al empezar una partida nueva, pon estas 8 cifras como semilla y rellena el número de estrellas y el multiplicador de recursos igual que aquí.'],
+      },
+      {
+        q: '¿Qué puedo ver?',
+        a: [
+          'El tipo y la distancia de cada estrella, y el tipo de cada planeta y si tiene bloqueo tidal.',
+          'La estrella de tipo O, la gigante azul, el agujero negro, la estrella de neutrones y la enana blanca más cercanos.',
+          'En qué estrella está más cerca cada uno de los ocho recursos raros.',
+        ],
+      },
+      {
+        q: '¿Cuáles son los ocho recursos raros?',
+        a: ['Hielo de Fuego, Mineral de Kimberlita, Silicio Fractal, Cristal Orgánico, Cristal de Rejilla, Cristal Estalagmita, Imán Unipolar y Ácido Sulfúrico.'],
+      },
+      {
+        q: '¿Cómo busco la semilla que quiero?',
+        a: [
+          'En "Buscar semillas", marca las condiciones y haz clic en "Buscar más".',
+          'Prueba una a una las semillas siguientes a la actual; las que cumplen salen en la lista de abajo, y con un clic las ves.',
+          'Muestra hasta 50 de una vez; haz clic otra vez para seguir.',
+        ],
+      },
+      {
+        q: '¿Coincide con el juego?',
+        a: [
+          'Estrellas, planetas y recursos raros salen igual que en el juego.',
+          'No se calcula la cantidad de mineral ni la Niebla Oscura.',
+        ],
+      },
+      {
+        q: '¿Cómo se lo paso a otra persona?',
+        a: ['Haz clic en "Compartir" para copiar el enlace; quien lo abra verá el mismo cúmulo.'],
+      },
+      {
+        q: '¿Se suben mis datos a algún sitio?',
+        a: ['No, todo se calcula en tu propio navegador.'],
+      },
+    ],
+  },
+};
+
+// 网站标题、简介、分享卡片的图说：同 web/site.js 的 GEN.en、CALC.en
+export const SITE_ES = {
+  gen: {
+    name: 'Generador de planos DSP',
+    title: 'Generador de planos DSP · Dyson Sphere Program',
+    description: 'Elige un producto y cuántos por minuto, y obtén un plano de Dyson Sphere Program con la línea de producción distribuida como a mano. Gratis, en tu navegador.',
+    imageAlt: 'El generador de planos con una línea de Matriz Gravitacional de 60/min',
+  },
+  calc: {
+    name: 'Calculadora de producción DSP',
+    title: 'Calculadora de producción DSP · Dyson Sphere Program',
+    description: 'Calculadora de producción de Dyson Sphere Program: elige artículos y cuántos por minuto, calcula edificios y materias primas, y convierte la línea en un plano.',
+    imageAlt: 'La calculadora con una lista de producción de Matriz Gravitacional de 60/min',
+  },
+  view: {
+    name: 'Visor de planos DSP',
+    title: 'Visor de planos DSP · Dyson Sphere Program',
+    description: 'Pega un código de plano de Dyson Sphere Program y míralo dibujado en planta, con su producción, las materias primas que necesita, los edificios y el consumo. Cambia el nivel de hornos, ensambladores y cintas de todo el plano y cópialo de vuelta al juego. Gratis, en tu navegador.',
+  },
+  seed: {
+    name: 'Buscador de semillas DSP',
+    title: 'Buscador de semillas DSP · Dyson Sphere Program',
+    description: 'Escribe una semilla de Dyson Sphere Program y mira su Mapa Estelar, el sistema inicial, la estrella O y el agujero negro más cercanos y dónde están los minerales raros. Marca unas condiciones y busca las semillas que las cumplan. Gratis, en tu navegador.',
+  },
+};

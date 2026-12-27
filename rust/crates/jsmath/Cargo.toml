@@ -1,0 +1,13 @@
+# 和 V8 逐位一样的 Math 函数和 JS 数值规矩。说明见 README.md。
+[package]
+name = "jsmath"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[features]
+# 顶层的 exp、log、三角函数换成不收缩的 fdlibm 原样版（jsmath::plain），默认是收缩版（jsmath::fused，这台 Mac 的 Node）
+plain = []
