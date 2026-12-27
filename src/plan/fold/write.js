@@ -1,5 +1,6 @@
 // 写回蓝图：别的建筑照抄原图、换位置，带子按新走的格子重写
 import { armSkew, CELL_M, LEVEL_M, slotDepth, slotPoint, slotSlip, widestEW } from '../../gamedata.js';
+import { coaterYaw } from '../../rules/coater.js';
 import { toStr } from '../../vendor/codec/parser.js';
 
 const PILE_SHIFT = 0.199;
@@ -94,7 +95,9 @@ export function write(P, site, { cells, slots }, nodes, x = [0, P.W - 1]) {
 
   for (const c of P.coaters) {
     const q = site.coatAt.get(c.id);
-    add(copy(c.b, q.x, q.y, q.k / 2));
+    const b = add(copy(c.b, q.x, q.y, q.k / 2));
+    const yaw = coaterYaw(...q.back);
+    if (yaw !== coaterYaw(...c.back)) b.yaw = [yaw, yaw]; // 放回去时换过朝向（rust/crates/fold/src/mend.rs）
   }
   /** 分拣器两头接上：io 'in' 是从带子到工厂 */
   const connect = (b, s, belt) => {

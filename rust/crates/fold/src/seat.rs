@@ -431,6 +431,18 @@ impl Seats {
         self.off.extend(off);
         Some(self.ways.len() - 1)
     }
+    /// 第 way 种槽：离工厂中心几列、槽口的真实位置
+    pub fn slots(&self, way: usize) -> impl Iterator<Item = (f64, f64)> + '_ {
+        let Way { first, n, .. } = self.ways[way];
+        let l = first as usize..(first + n) as usize;
+        self.k[l.clone()].iter().copied().zip(self.off[l].iter().copied())
+    }
+    /// 上下两边隔一列的两根（工厂中心、槽口的真实位置）碰不碰
+    pub fn close(&self, a: (f64, f64), b: (f64, f64)) -> bool {
+        let ((x1, o1), (x2, o2)) = if a.0 <= b.0 { (a, b) } else { (b, a) };
+        let d = self.ew.map(|ew| (x2 - x1) * ew + o2 - o1);
+        (d[0] < 0.0) != (d[1] < 0.0) || d[0].abs().min(d[1].abs()) < self.face_gap
+    }
     pub fn ways(&self) -> usize {
         self.ways.len()
     }

@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::flip::rebalance;
 use crate::model::{read, Fx, Model, Odd, Reader, Res, Table};
+use crate::order::shorten;
 use crate::power::{bare, fix, open_holes, Random};
 use crate::rows::{align, floaters, shifted, Taken};
 use crate::trial::{aside, unstick, width_of, Best, Pains, Stepped, Trial, SLIM};
@@ -79,8 +80,13 @@ struct Order {
     pains: Pains,
     /// 走线最多用几成活
     walk: f64,
-    /// 要不要试换边（flip.rs）
+    /// 要不要试换边（flip.rs）；走通了要不要把带子打磨短（Trial::trim）
     turns: bool,
+    trim: bool,
+    /// 不叠小，占地照原图、只打磨带子（same）
+    still: bool,
+    /// 带子只走地面（没解锁抬升的存档，配 still 用）
+    ground: bool,
 }
 
 pub struct Task {
@@ -89,6 +95,8 @@ pub struct Task {
     pub least: Option<f64>,
     o: Order,
     p: Rc<Model>,
+    /// 理过先后以后，大约少走几节带（order.rs）
+    less: i32,
     /// 带子要穿过机器的（喷涂机、集装机、分流器）：难走，多给点活
     coated: bool,
     every: Vec<Rc<Draft>>,
@@ -104,6 +112,7 @@ pub struct Task {
     since: f64,
     found: bool,
     cleared: bool,
+
     round: f64,
     /// 走过几份
     n: f64,
@@ -117,13 +126,13 @@ impl Task {
     /// 读进来（先后同 whole.js 的 pack），做好底子
     pub fn open(mut kit: Kit, data: &[f64]) -> Result<Task, (Kit, Odd)> {
         match Task::first(&mut kit, data) {
-            Ok((o, p)) => {
+            Ok((o, p, less)) => {
                 let coated = p.base.groups.len() + p.base.pilers.len() + p.base.fans.len() > 0;
                 let area = p.w as f64 * p.base.h as f64;
                 let mut t = Task {
                     share: o.budget * if coated { 0.22 } else { 0.12 },
                     area: area.min(o.cap),
-                    kit, least: None, o, p, coated,
+                    kit, least: None, o, p, less, coated,
                     every: Vec::new(),
                     queue: Vec::new(),
                     seen: HashSet::default(),
@@ -139,7 +148,7 @@ impl Task {
                     asked: None,
                 };
                 t.kit.due = t.o.gather;
-                match t.gather() {
+                match if t.o.still { Ok(Vec::new()) } else { t.gather() } {
                     Ok(l) => t.every = l,
                     Err(e) => return Err((t.kit, e)),
                 }
@@ -154,7 +163,7 @@ impl Task {
             Err(e) => Err((kit, e)),
         }
     }
-    fn first(kit: &mut Kit, data: &[f64]) -> Res<(Order, Rc<Model>)> {
+    fn first(kit: &mut Kit, data: &[f64]) -> Res<(Order, Rc<Model>, i32)> {
         let mut r = Reader(data);
         let o = Order {
             seed: r.num()?,
@@ -168,14 +177,25 @@ impl Task {
             pains: Pains { walk: r.num()?, near: r.num()?, tries: r.num()?, afresh: r.flag()? },
             walk: r.num()?,
             turns: r.flag()?,
+            trim: r.flag()?,
+            still: r.flag()?,
+            ground: r.flag()?,
         };
-        let p = read(&mut r, &mut kit.seats)?;
-        if r.0.is_empty() { Ok((o, Rc::new(p))) } else { Err(Odd) }
+        kit.sharp = o.trim;
+        let mut p = read(&mut r, &mut kit.seats)?;
+        let mut less = 0;
+        if let Some(q) = o.trim.then(|| shorten(&p)).flatten() {
+            (p, less) = q;
+        }
+        if r.0.is_empty() { Ok((o, Rc::new(p), less)) } else { Err(Odd) }
     }
 
     /// 走线：哪份底子现在至少的面积最小就先走哪份，走一回不通，把它加高一点、放回去排队。
     /// 返回下一张走通的；没有了是 None，原因在 why。ok：上一张 JS 收下没有
     pub fn next(&mut self, ok: bool) -> Res<Option<Best>> {
+        if self.o.still {
+            return self.same();
+        }
         if let Some(area) = self.asked.take().filter(|_| ok) {
             self.found = true;
             self.kit.due = self.o.until;
@@ -235,6 +255,33 @@ impl Task {
         }
         Ok(None)
     }
+    /// 占地照原图，只把带子打磨短。只有一张
+    fn same(&mut self) -> Res<Option<Best>> {
+        if std::mem::replace(&mut self.cleared, true) {
+            return Ok(None);
+        }
+        let p = self.p.clone();
+        let full = (p.w * p.base.h) as f64;
+        let (w, h) = (p.w as f64, p.base.h as f64);
+        if full > self.o.cap || (w / h).max(h / w) > self.o.ratio + 1e-9 {
+            return Ok(None);
+        }
+        self.kit.stop = Stop { used: 0.0, start: self.kit.used(), share: self.share, most: f64::INFINITY };
+        let keep = p.nodes.iter().map(|_| true).collect();
+        let mut trial = Trial::new(p, keep, self.levels(), self.o.ratio, Random::new(self.o.seed * 7.0 + self.n), self.o.pains);
+        let Some(best) = trial.still(&mut self.kit)?.filter(|r| (r.w * r.h) as f64 <= full) else {
+            self.why = trial.why;
+            return Ok(None);
+        };
+        self.kit.stop = Stop { share: f64::INFINITY, most: f64::INFINITY, ..self.kit.stop };
+        let mut r = trial.trim(&mut self.kit, best)?;
+        r.saved += r.covered(self.less);
+        Ok(Some(r))
+    }
+    /// 走线用几个高度
+    fn levels(&self) -> i32 {
+        if self.o.ground { 1 } else if self.coated { 6 } else { 5 }
+    }
     pub fn why(&self) -> &str {
         match &*self.why {
             "" if self.queue.is_empty() => self.none,
@@ -260,7 +307,7 @@ impl Task {
         let mut trial = q.trial.take().unwrap_or_else(|| {
             let rnd = Random::new(self.o.seed * 7.0 + self.n);
             self.n += 1.0;
-            Box::new(Trial::new(q.d.p.clone(), q.d.keep.clone(), if self.coated { 6 } else { 5 }, self.o.ratio, rnd, self.o.pains))
+            Box::new(Trial::new(q.d.p.clone(), q.d.keep.clone(), self.levels(), self.o.ratio, rnd, self.o.pains))
         });
         let mut step = None;
         if fresh {
@@ -279,7 +326,18 @@ impl Task {
                     self.kit.stop = Stop { share: self.share * 1.6, most: self.most * 1.1, ..self.kit.stop }; // 走通了，再多给一点收窄
                     let r = trial.narrow(&mut self.kit, best, self.area * 0.995)?;
                     let (w, h) = (r.w as f64, r.h as f64);
-                    return Ok((w * h < self.area && (w / h).max(h / w) <= self.o.ratio + 1e-9).then_some(r));
+                    if w * h >= self.area || (w / h).max(h / w) > self.o.ratio + 1e-9 {
+                        return Ok(None);
+                    }
+                    if !self.o.trim {
+                        return Ok(Some(r));
+                    }
+                    let was = self.kit.used();
+                    self.kit.stop = Stop { share: f64::INFINITY, most: f64::INFINITY, ..self.kit.stop };
+                    let mut r = trial.trim(&mut self.kit, r)?;
+                    r.saved += r.covered(self.less);
+                    self.most += self.kit.used() - was;
+                    return Ok(Some(r));
                 }
                 Some(Stepped::Size(size)) => step = Some(size),
                 None => {
@@ -411,7 +469,7 @@ impl Task {
 
 impl Best {
     /// 交给 JS 的一串数（whole.js 的 unpack 照这个先后读）：[宽, 高, 每台工厂在第几列…, 每行工厂的中心在第几行…, 站 (x, y)…, 段 (行, 层)…, 分拣器的列…, 夹带的列…,
-    /// 喷涂机 (x, y, 骑在第几个半层)…, 集装机 (x, y, 流向 dx, dy)…, 分流器 (x, y)…, 几座供电、供电 (x, y)…, 每条带 [从几号口出来, 从几号口进（没有是 -1）, 几格, 格 (x, y, 第几个半层)…]…, 几段换了边、哪几段]
+    /// 喷涂机 (x, y, 骑在第几个半层, 背后那格在哪边 dx, dy)…, 集装机 (x, y, 流向 dx, dy)…, 分流器 (x, y)…, 几座供电、供电 (x, y)…, 每条带 [从几号口出来, 从几号口进（没有是 -1）, 几格, 格 (x, y, 第几个半层)…]…, 几段换了边、哪几段, 打磨让带子、分拣器少盖了几格地面, 占地是不是照原图的]
     pub fn put(&self, out: &mut Vec<f64>) -> Res<()> {
         let (s, cy) = (&self.routed.site, &self.vert().ok_or(Odd)?.cy);
         let mut put = |l: &[i32]| out.extend(l.iter().map(|&v| v as f64));
@@ -422,7 +480,7 @@ impl Best {
         s.runs.iter().for_each(|r| put(&[r.y, r.k]));
         put(&s.cols);
         s.gaps.iter().for_each(|g| put(&[g.x]));
-        s.coats.iter().for_each(|c| put(&[c.x, c.y, c.k]));
+        s.coats.iter().for_each(|c| put(&[c.x, c.y, c.k, c.back.0, c.back.1]));
         s.piles.iter().for_each(|q| put(&[q.x, q.y, q.d.0, q.d.1]));
         s.fans.iter().for_each(|f| put(&[f.0, f.1]));
         put(&[self.nodes.len() as i32]);
@@ -434,6 +492,7 @@ impl Best {
         let turned = &self.q.base.turned;
         put(&[turned.len() as i32]);
         turned.iter().for_each(|&id| put(&[id as i32]));
+        put(&[self.saved, self.same as i32]);
         Ok(())
     }
 }

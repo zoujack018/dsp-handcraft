@@ -49,6 +49,8 @@ pub struct Look<'a> {
     pub hits: &'a mut Hits,
     pub around: &'a [(i32, i32)],
     pub spots: &'a Spots,
+    /// 离站多远也查（打磨时；不打磨要和 JS 一样，不查）
+    pub strict: bool,
 }
 
 impl Look<'_> {
@@ -75,9 +77,9 @@ impl Look<'_> {
             };
             site.group_at[i] = (x, y, k, flip);
             for c in &g.members {
-                let at = Coat { x: x + c.x - m0.x, y: y + c.y - m0.y, k, back: c.back };
-                site.coats[c.id] = at;
-                claim(site, at);
+                let (x, y) = (x + c.x - m0.x, y + c.y - m0.y);
+                site.coats[c.id] = Coat { x, y, k, back: c.back, under: site.arm(x, y) };
+                claim(site, site.coats[c.id]);
             }
         }
         Ok(())
@@ -94,7 +96,7 @@ impl Look<'_> {
         let mut last = None; // 能放的没那么多，就放最后一处
         for k in levels {
             for &(dx, dy) in self.around {
-                if !self.sits(site, g, x0 + dx, y0 + dy, k, flip) {
+                if !self.sits(site, g, x0 + dx, y0 + dy, k, flip, 0, g.ends_chain) {
                     continue;
                 }
                 last = Some((x0 + dx, y0 + dy, k));
@@ -107,23 +109,27 @@ impl Look<'_> {
         last
     }
 
-    /// 一组的第一台放在 (x, y)、骑在高度 k 上行不行
-    fn sits(&mut self, site: &Site, g: &Group, x: i32, y: i32, k: i32, flip: bool) -> bool {
+    /// 一组的第一台放在 (x, y)、骑在高度 k 上、整组转 turn 个 90° 行不行。last：增产剂带到这组就完了
+    pub fn sits(&mut self, site: &Site, g: &Group, x: i32, y: i32, k: i32, flip: bool, turn: usize, last: bool) -> bool {
         let m0 = &g.members[0];
-        if !g.members.iter().all(|c| self.coater_sits(site, g, c, x + c.x - m0.x, y + c.y - m0.y, k)) {
+        let off = |c: &Coater| turned((c.x - m0.x, c.y - m0.y), turn);
+        if !g.members.iter().all(|c| {
+            let (dx, dy) = off(c);
+            self.coater_sits(site, g, c, x + dx, y + dy, k, turn)
+        }) {
             return false;
         }
         // 增产剂带两头：进来的那格要空，后面还要接着走的话出去的那格也要空
-        let ((bx, by), (dx, dy)) = (m0.back, g.dir);
-        let z = &g.members[g.members.len() - 1];
+        let ((bx, by), (dx, dy)) = (turned(m0.back, turn), turned(g.dir, turn));
+        let z = off(&g.members[g.members.len() - 1]);
         let near = (x + bx - dx, y + by - dy);
-        let far = (x + z.x - m0.x + bx + dx, y + z.y - m0.y + by + dy);
+        let far = (x + z.0 + bx + dx, y + z.1 + by + dy);
         let (enter, leave) = if flip { (far, near) } else { (near, far) };
-        site.free(enter.0, enter.1, k + 2, 1) && (g.ends_chain || site.free(leave.0, leave.1, k + 2, 1))
+        site.free(enter.0, enter.1, k + 2, 1) && (last || site.free(leave.0, leave.1, k + 2, 1))
     }
 
-    fn coater_sits(&mut self, site: &Site, g: &Group, c: &Coater, x: i32, y: i32, k: i32) -> bool {
-        let (bx, by) = c.back;
+    fn coater_sits(&mut self, site: &Site, g: &Group, c: &Coater, x: i32, y: i32, k: i32, turn: usize) -> bool {
+        let (bx, by) = turned(c.back, turn);
         // 高处的喷涂机只怕接半层带的手臂（抬得高），地面的什么手臂都怕
         let under_arm = |x: i32, y: i32| if k >= 2 { site.arm(x, y) == 2 } else { site.arm(x, y) > 0 };
         // 自己那格往上 4 个半层、背后 3 个、前面 2 个都要空
@@ -144,11 +150,12 @@ impl Look<'_> {
                 return false;
             }
         }
-        !self.hits.any(self.p, self.v, COATER + g.turn, x, y)
+        self.clear(site, COATER + (g.turn + turn) % 4, x, y)
     }
 
     /// 给每台自动集装机找地方：骑在地面带上，带子直着穿过它，前后各一格是它自己的。先试原来那格、原来的流向，再一圈圈往外找
-    pub fn pilers(&mut self, site: &mut Site) -> Placed {
+    /// drawn：工厂、站都没动过，原来那格空着就行
+    pub fn pilers(&mut self, site: &mut Site, drawn: bool) -> Placed {
         let b = &*self.p.base;
         for (i, p) in b.pilers.iter().enumerate() {
             let (x0, y0) = (self.p.piler_x[i], self.row(p.y));
@@ -156,10 +163,11 @@ impl Look<'_> {
             let mut spot = None;
             'found: for &(dx, dy) in self.around {
                 for d in std::iter::once(p.dir).chain(TURNS.into_iter().filter(|&d| d != p.dir)) {
-                    if !self.piler_sits(site, x0 + dx, y0 + dy, d) {
+                    let same = drawn && (dx, dy) == (0, 0) && d == p.dir && (-1..=1).zip(b.over).all(|(j, tall)| site.free(x0 + j * d.0, y0 + j * d.1, 0, tall));
+                    if !same && !self.piler_sits(site, x0 + dx, y0 + dy, d) {
                         continue;
                     }
-                    spot = Some(Pile { x: x0 + dx, y: y0 + dy, d }); // 能放的没那么多，就放最后一处
+                    spot = Some(Pile { x: x0 + dx, y: y0 + dy, d, under: site.arm(x0 + dx, y0 + dy) }); // 能放的没那么多，就放最后一处
                     left -= 1;
                     if left < 0 {
                         break 'found;
@@ -170,17 +178,13 @@ impl Look<'_> {
                 return Err(Fail::new("自动集装机放不下", vec![(x0 as f64, y0 as f64)]));
             };
             site.piles[i] = at;
-            for (j, tall) in (-1..=1).zip(b.over) {
-                for k in 0..tall {
-                    site.fill(at.x + j * at.d.0, at.y + j * at.d.1, k);
-                }
-            }
+            piled(b.over, at).for_each(|(x, y, k)| site.fill(x, y, k));
             site.set_arm(at.x, at.y, 1);
         }
         Ok(())
     }
 
-    fn piler_sits(&mut self, site: &Site, x: i32, y: i32, (dx, dy): (i32, i32)) -> bool {
+    pub fn piler_sits(&mut self, site: &Site, x: i32, y: i32, (dx, dy): (i32, i32)) -> bool {
         for (j, tall) in (-1..=1).zip(self.p.base.over) {
             let (x, y) = (x + j * dx, y + j * dy);
             if !site.free(x, y, 0, tall) || site.arm(x, y) > 0 {
@@ -191,13 +195,12 @@ impl Look<'_> {
         if !site.free(x - 2 * dx, y - 2 * dy, 0, 1) || !site.free(x + 2 * dx, y + 2 * dy, 0, 1) {
             return false;
         }
-        let turn = match (dx, dy) {
-            (0, 1) => 0,
-            (1, 0) => 1,
-            (0, -1) => 2,
-            _ => 3,
-        };
-        !self.hits.any(self.p, self.v, PILER + turn, x, y)
+        self.clear(site, PILER + facing((dx, dy)), x, y)
+    }
+
+    /// 不碰工厂，也不碰站
+    fn clear(&mut self, site: &Site, item: usize, x: i32, y: i32) -> bool {
+        !self.hits.any(self.p, self.v, item, x, y) && !(self.strict && self.hits.station(&self.p.base, &site.stations, item, x, y))
     }
 
     /// 给每台四向分流器找地方：自己那格、上下左右四格都不许有别的带，四面都是口，接哪面走线时再定
@@ -249,17 +252,31 @@ impl Look<'_> {
     }
 }
 
+/// 转 n 个 90°（喷涂机朝向 0、90、180、270 的背后是南、西、北、东）
+pub fn turned((x, y): (i32, i32), n: usize) -> (i32, i32) {
+    match n % 4 {
+        0 => (x, y),
+        1 => (y, -x),
+        2 => (-x, -y),
+        _ => (-y, x),
+    }
+}
+
 /// 放下以后这几格别的带子不许进：自己那格 4 个半层、背后 3 个、前面 2 个；骑在高处时脚下的半层也不许
-fn claim(site: &mut Site, Coat { x, y, k, back: (bx, by) }: Coat) {
-    for (x, y, tall) in [(x, y, 4), (x + bx, y + by, 3), (x - bx, y - by, 2)] {
-        for q in 0..tall {
-            site.fill(x, y, k + q);
-        }
-    }
-    if k > 0 {
-        for j in -1..=1 {
-            site.fill(x + j * bx, y + j * by, 1);
-        }
-    }
-    site.set_arm(x, y, 1);
+pub fn claimed(Coat { x, y, k, back: (bx, by), .. }: Coat) -> impl Iterator<Item = (i32, i32, i32)> {
+    let up = [(x, y, 4), (x + bx, y + by, 3), (x - bx, y - by, 2)].into_iter().flat_map(move |(x, y, tall)| (0..tall).map(move |q| (x, y, k + q)));
+    up.chain((-1..=1).filter(move |_| k > 0).map(move |j| (x + j * bx, y + j * by, 1)))
+}
+/// 集装机流向的几种，照朝向的编号排
+pub const FLOWS: [(i32, i32); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+pub fn facing(d: (i32, i32)) -> usize {
+    FLOWS.iter().position(|&q| q == d).unwrap_or(3)
+}
+/// 集装机放下以后别的带子不许进的格：前后各一格、自己那格，over 是各占几个半层
+pub fn piled(over: [i32; 3], Pile { x, y, d, .. }: Pile) -> impl Iterator<Item = (i32, i32, i32)> {
+    (-1..=1).zip(over).flat_map(move |(j, tall)| (0..tall).map(move |k| (x + j * d.0, y + j * d.1, k)))
+}
+fn claim(site: &mut Site, c: Coat) {
+    claimed(c).for_each(|(x, y, k)| site.fill(x, y, k));
+    site.set_arm(c.x, c.y, 1);
 }

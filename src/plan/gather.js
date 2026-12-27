@@ -2,9 +2,9 @@
 // （用户 2026/12/26：「所有的产物都没有汇在一起，而且出现了混在一起的情况」「出口的也没有全部落在一起」）。
 //
 // 图排定以后做，平铺的（plan/deliver.js 的 deliveryLayout）和叠好的（fold/index.js 的 finish）各做一次：每个口那条带从图边退回到第一个动不了的地方
-// （取放段、集装机、喷涂机……），再重新接到挨着的几行上。先用图里空着的格，不够才往外加列，加得最少的那种算数。
+// （取放段、集装机、喷涂机……），再重新接到挨着的几行上。先用图里空着的格，不够才往外加列；绕远了就换几行试试，绕得多再加一列也算（COLUMN_PRICE），留带子最短的。
 // 走线用叠带的走线器（fold/router.js）：一格最多升降半层，两条带可以叠着走，要换先后就从别的带上面跨过去。
-import { GATHER_MORE as MORE, GATHER_DEEP as DEEP, GATHER_SHIFTS as SHIFTS, GATHER_ROUNDS as ROUNDS, GATHER_CLASHES as CLASHES, GATHER_WORK as WORK } from './tuning.js';
+import { GATHER_MORE as MORE, GATHER_DEEP as DEEP, GATHER_COLUMN as COLUMN_PRICE, GATHER_SHIFTS as SHIFTS, GATHER_ROUNDS as ROUNDS, GATHER_CLASHES as CLASHES, GATHER_WORK as WORK } from './tuning.js';
 import { powerCells, realItem } from '../gamedata.js';
 import { chainTiles } from '../model/layout.js';
 import { colliderBox, inBox } from '../rules/geometry.js';
@@ -19,7 +19,7 @@ const TOP = LEVELS - 1;
  * ports [{ line 第几条带, io 'in' 从头进 | 'out' 从尾出, item, side 0 左 1 右, keep 从口往里第几格起不动, add 见 keepOf }] }。
  * 成了返回 { x 口在哪一列, ways: 每个口从口到不动的那格怎么走 }，不成是 null
  */
-function gatherSide({ y0, H, solids, lines, ports }, side) {
+function gatherSide({ y0, H, solids, lines, ports, levels = LEVELS }, side) {
   const mine = ports.filter((p) => p.side === side);
   const stay = lines.map((cells, i) => rest(cells, mine.filter((p) => p.line === i))); // 不用重走的
   const blocks = solids.concat(stay.flatMap(beltBlocks));
@@ -34,19 +34,22 @@ function gatherSide({ y0, H, solids, lines, ports }, side) {
   const deep = Math.min(inner, Math.max(back, inner - DEEP)) * out;
   const mid = list.map((p, i) => held.get(p)[0][1] - y0 - i).sort((a, b) => a - b)[list.length >> 1];
   const starts = [...new Set(SHIFTS.map((d) => Math.max(0, Math.min(H - list.length, mid + d))))];
+  const was = mine.reduce((n, p) => n + p.keep + 1, 0); // 要重走的那几截现在多长
   const meter = new Meter();
   const late = () => meter.used > WORK;
+  let best = null;
   for (let more = 1; more <= 1 + MORE; more++) {
     const x = edge + out * more;
     const x0 = Math.min(x, deep);
     const W = Math.abs(x - deep) + 1;
+    if (best && best.cost <= was + list.length + more * COLUMN_PRICE * H) break; // 再宽一列也省不回来
     let clashed = 0;
     for (const start of starts) {
-      if (late()) return null;
-      const router = new Lanes(W, H, LEVELS, list.length, meter);
+      if (late()) break;
+      const router = new Lanes(W, H, levels, list.length, meter);
       const fill = (b) => {
         if (b.x < x0 || b.x >= x0 + W || b.y < y0 || b.y >= y0 + H) return;
-        for (let k = Math.max(0, b.lo); k <= Math.min(TOP, b.hi); k++) router.block[router.node(b.x - x0, b.y - y0, k)] = 1;
+        for (let k = Math.max(0, b.lo); k <= Math.min(levels - 1, b.hi); k++) router.block[router.node(b.x - x0, b.y - y0, k)] = 1;
       };
       blocks.forEach(fill);
       for (const [a, b] of slopes) router.shutSlope([a[0] - x0, a[1] - y0, a[2]], [b[0] - x0, b[1] - y0, b[2]]);
@@ -60,10 +63,14 @@ function gatherSide({ y0, H, solids, lines, ports }, side) {
         const cells = r.paths[i].cells.map(([a, b, z]) => [a + x0, b + y0, z]);
         return [p, p.io === 'in' ? cells : cells.reverse()];
       });
-      return { x, ways: new Map(ways) };
+      const long = r.paths.reduce((n, p) => n + p.cells.length, 0);
+      const cost = long + more * COLUMN_PRICE * H;
+      if (!(best?.cost <= cost)) best = { x, ways: new Map(ways), cost };
+      if (long <= was + list.length) break; // 没绕远，不用再试别的行
     }
+    if (late()) break;
   }
-  return null;
+  return best;
 }
 
 /** 口在 x 那一列、从第 start 行起一行一个；同一种的几条，谁到哪一行都行 */
@@ -124,7 +131,7 @@ class Lanes extends Router {
   shut = new Set();
   shutSlope([x, y, z], [x1, y1, z1]) {
     if (x === x1 && y === y1) return;
-    if (Math.min(x, x1, y, y1) < 0 || Math.max(x, x1) >= this.W || Math.max(y, y1) >= this.H || Math.max(z, z1) * 2 > TOP) return;
+    if (Math.min(x, x1, y, y1) < 0 || Math.max(x, x1) >= this.W || Math.max(y, y1) >= this.H || Math.max(z, z1) * 2 >= this.Z) return;
     this.shut.add(this.slope(x, y, dirOf(x1 - x, y1 - y), Math.min(z, z1) * 2));
   }
   priceOf(r) {
@@ -315,9 +322,9 @@ function machineCells(g, cx, cy, put) {
 
 /**
  * 叠好的一张（fold/whole.js 的 unpack、search.js 走通的）收口。Q 模型、site 摆放、cells 每条带的格、nodes 供电设施的中心。
- * 返回 { done, cells, x: [最左, 最右那一列] }，write 照它平移、改宽
+ * ground：带子只许走地面。返回 { done, cells, x: [最左, 最右那一列] }，write 照它平移、改宽
  */
-export function gatherFolded({ Q, site, chains: { cells }, nodes }) {
+export function gatherFolded({ Q, site, chains: { cells }, nodes }, ground = false) {
   const stops = new Map();
   const solids = [];
   const put = (x, y, how = COLUMN) => solids.push({ x, y, ...how });
@@ -340,8 +347,7 @@ export function gatherFolded({ Q, site, chains: { cells }, nodes }) {
     }
   }
   for (const c of Q.coaters) {
-    const { x, y, k } = site.coatAt.get(c.id);
-    const [bx, by] = c.back;
+    const { x, y, k, back: [bx, by] } = site.coatAt.get(c.id); // 打磨时会转向，别用原图的
     for (const j of [-1, 0, 1]) put(x + j * bx, y + j * by);
     stops.set(id(x, y, k / 2), COATER_ROOM);
     stops.set(id(x + bx, y + by, k / 2 + 1), 1);
@@ -364,6 +370,6 @@ export function gatherFolded({ Q, site, chains: { cells }, nodes }) {
       return [{ line, io: q.port, item: q.item, side: q.side, ...keepOf(own, own.length - 1, ([x, y, z]) => stops.get(id(x, y, z))) }];
     }),
   );
-  const { done, x } = gather({ y0: 0, H: site.H, solids, lines, ports });
+  const { done, x } = gather({ y0: 0, H: site.H, solids, lines, ports, levels: ground ? 1 : LEVELS });
   return { done, cells: lines, x: [x[0] ?? 0, x[1] ?? Q.W - 1] };
 }

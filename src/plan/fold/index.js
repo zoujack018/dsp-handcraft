@@ -16,7 +16,7 @@ import { freeZone } from '../../gamedata.js';
 import { fromStr, openBlueprint } from '../../vendor/codec/parser.js';
 import { gatherFolded } from '../gather.js';
 import { engineMode } from '../rust-engine.js';
-import { Meter, WORK_UNIT, random } from './common.js';
+import { Meter, WORK_UNIT, isBelt, random } from './common.js';
 import { endFold, startFold, wasmTrapped } from './fast.js';
 import { foldFaults, sameLine, untriedMachines } from './guard.js';
 import { parse } from './parse.js';
@@ -34,10 +34,15 @@ export { foldFaults, overArm, sameLine, untriedMachines, UNTRIED } from './guard
  * zone 按哪一档纬度排的；band：只贴在这一条带里（gamedata.js 的 crossBands）。maxAspect：长边最多是短边的几倍；until：到这时（performance.now）就停，交手上最好的；last：一张都没走通的拖到这时才停（大图走得慢，多等一会儿多半就通了），不给就是 until；cap：面积比这小才要；check：独立检查另加的选项。
  * quick：几张备选一起叠时用，一张上少下点功夫（QUICK）。
  * turns：再试试把带子段换到工厂的另一侧（只有 Rust 有，rust/crates/fold/src/flip.rs）：图能更小一点，多花三四成时间。
- * accept(蓝图串, 宽, 高, 解开的蓝图) 是调用方自己的关（试跑……）：不行就回一句原因，那张不要，接着走别的底子。
+ * trim：走通了再把带子打磨短（只有 Rust 有，trial.rs 的 trim），摆法不动。
+ * still：不叠小，占地照原图、只把带子打磨短，最多一张（自动开 trim）。
+ * ground：带子只走地面，配 still 用（没解锁抬升的存档）。
+ * accept(蓝图串, 宽, 高, 解开的蓝图, { saved 打磨让带子、分拣器少盖了几格地面, same 占地照原图的 }) 是调用方自己的关（试跑……）：不行就回一句原因，那张不要，接着走别的底子。
  * 回 { ok: true, str, w, h, work 用了几份活, all 一路走通的几张（越来越小，最后一张就是 str；bp 是解开的蓝图） } 或 { ok: false, why, work }
  */
-export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator', band = undefined, rounds = FOLD_ROUNDS, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false, workOnly = false } = {}) {
+export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator', band = undefined, rounds = FOLD_ROUNDS, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false, trim = false, still = false, ground = false, workOnly = false } = {}) {
+  still ||= ground; // 只走地面的只做照原大小打磨那种，只有 Rust 有
+  trim ||= still;
   const meter = new Meter();
   // Rust 整件叠带能换边，JS 后备不能。指定 Rust 的对照不能把两种工作混在同一批里。
   const strict = workOnly && engineMode() === 'rust';
@@ -56,6 +61,7 @@ export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator'
     return end({ ok: false, why: `读不懂这张蓝图（${e.message}）` });
   }
   if (P.bad) return end({ ok: false, why: P.bad });
+  if (ground && before.buildings.some((b) => isBelt(b.itemId) && b.localOffset[0].z > 0)) return end({ ok: false, why: '只走地面，图里却有架着的带子' });
   if (watch) P.watch = chainInto(P, watch);
   const budget = WORK_UNIT * work * Math.min(FOLD_WORK_MAX, Math.max(FOLD_WORK_MIN, (P.W * P.H) / FOLD_WORK_AREA));
   try {
@@ -63,9 +69,10 @@ export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator'
     const due = Math.max(until, Math.min(last, now + GATHER_LEAST));
     // 固定工作量实验里 until 只作保险，不能再切出一段时间限制做底子。
     if (due < Infinity) meter.due = workOnly ? due : now + (due - now) * GATHER_TIME;
-    const how = { before, seed, budget, rounds, ratio: maxAspect ?? Infinity, accept, until, last, cap, top: Math.min(P.W * P.H, cap), check, pains: quick ? QUICK : FULL };
-    const rust = foldWhole(P, { ...how, gather: meter.due, walk: FULL.walk, turns, refusals: REFUSALS }, (r, last) => finish(r, how, last)); // 做不了是 null：下面的照旧做
+    const how = { before, seed, budget, rounds, ratio: maxAspect ?? Infinity, accept, until, last, cap, top: Math.min(P.W * P.H, cap), check, ground, pains: quick ? QUICK : FULL };
+    const rust = foldWhole(P, { ...how, gather: meter.due, walk: FULL.walk, turns, trim, still, refusals: REFUSALS }, (r, last) => finish(r, how, last)); // 做不了是 null：下面的照旧做
     if (!rust && strict) throw Error('Rust 拒接整件叠带，工作量实验中止');
+    if (!rust && still) return end({ ok: false, why: '只有 Rust 能打磨' });
     const drafts = rust ? null : gather(P, seed, budget);
     meter.due = last;
     least = rust ? rust.least : drafts[0]?.least;
@@ -92,9 +99,9 @@ function chainInto(P, item) {
  * 叠一块，过全部的关：门（foldFaults）不过就换个种子再叠一次，再不过算没叠成；然后独立检查、核对是同一条线。只差试跑，那要引擎，归后台。
  * key 是按哪一档纬度排的，zone 是独立检查按哪个纬度区查，missing 是哪几座站本来就没有翘曲器（checkBlueprint 的 missingWarpers）；band、turns 同 fold，band 给了就照它查。回 { ok, str, w, h, work, again 换过种子没有, untried 没贴过却接了半层带的机型 } 或 { ok: false, why, work, again }
  */
-export function foldChecked(str, { seed = FOLD_SEED, work = FOLD_WORK, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {}, turns = false } = {}) {
+export function foldChecked(str, { seed = FOLD_SEED, work = FOLD_WORK, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {}, turns = false, trim = false } = {}) {
   const check = missing?.length ? { missingWarpers: missing } : {};
-  let r = fold(str, { work, seed, zone: key, band, check, turns });
+  let r = fold(str, { work, seed, zone: key, band, check, turns, trim });
   let used = r.work;
   let again = 0;
   const no = (why) => ({ ok: false, why, work: used, again });
@@ -102,7 +109,7 @@ export function foldChecked(str, { seed = FOLD_SEED, work = FOLD_WORK, key = 'eq
   const fault = foldFaults(fromStr(r.str), gate);
   if (fault) {
     again = 1;
-    r = fold(str, { work, seed: seed + AGAIN_SEED, zone: key, band, check, turns });
+    r = fold(str, { work, seed: seed + AGAIN_SEED, zone: key, band, check, turns, trim });
     used += r.work;
     const still = r.ok ? foldFaults(fromStr(r.str), gate) : fault;
     if (still) return no(`门：${still}`);
@@ -300,7 +307,7 @@ function routeDrafts(P0, every, how) {
     const r = d.trial.narrow(r0.best, area * 0.995);
     if (r.W * r.H >= area || Math.max(r.W / r.H, r.H / r.W) > ratio + 1e-9) continue;
     const made = finish(r, how, found.at(-1));
-    const refused = made.fault ? null : accept?.(made.str, made.w, made.h, made.bp);
+    const refused = made.fault ? null : accept?.(made.str, made.w, made.h, made.bp, made);
     if (made.fault || refused) {
       broken ??= made.fault ?? refused;
       if (refused && ++turned >= REFUSALS) break;
@@ -314,16 +321,18 @@ function routeDrafts(P0, every, how) {
   return { all: found, why: broken ?? (why || (drafts.length ? '活干够了，还没走通' : none)) };
 }
 
+/** 收口往外加了列、出了格的，毛病都这么开头（line.js 照它认） */
+export const WIDER = '收口以后';
 /** 写成蓝图，过独立检查和「同一条线」。last 是上一张走通的，没有就和 top（原图、cap 里小的那个）比大小。返回 { str, w, h, bp 从 str 解开的 } 或 { fault } */
-function finish(r, { before, check, ratio, top }, last) {
+function finish(r, { before, check, ratio, top, ground }, last) {
   let made;
   try {
-    const g = r.Q.neat ? gatherFolded(r) : null; // 原图的口一条挨一条，叠完也得是：走线时只要求大致在一处，这里收拢
+    const g = r.Q.neat ? gatherFolded(r, ground) : null; // 原图的口一条挨一条，叠完也得是：走线时只要求大致在一处，这里收拢
     if (g && !g.done) return { fault: '口收不到一处' };
     const wide = g ? g.x[1] - g.x[0] + 1 : r.W;
-    if (wide > r.W) { // 收口往外加了列：还得比现有的小、别太长
-      if (wide * r.H >= (last ? last.w * last.h : top) || Math.max(wide / r.H, r.H / wide) > ratio + 1e-9) return { fault: '收口以后不更小' };
-    }
+    // 收口往外加了列：还得比现有的小；宽变了，长宽比也重看
+    if (wide > r.W && (r.same || wide * r.H >= (last ? last.w * last.h : top))) return { fault: `${WIDER}不更小` };
+    if (wide !== r.W && Math.max(wide / r.H, r.H / wide) > ratio + 1e-9) return { fault: `${WIDER}太长` };
     made = write(r.Q, r.site, g ? { ...r.chains, cells: g.cells } : r.chains, r.nodes, g?.x);
   } catch (e) {
     return { fault: `写图 ${e.message}` };

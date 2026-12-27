@@ -22,7 +22,7 @@ export const SESSION = (() => {
   }
 })();
 
-/** 一页一个：page 是 gen / calc / view / seed，version 是发布的版本（package.json，两版界面一样，库按它清理），ui 是玩家看到的版本：旧版界面传 OLD_UI，新版不传、和 version 一样 */
+/** 一页一个：page 是 gen / calc / view / seed，version 是发布的版本（package.json，两版界面一样），ui 是玩家看到的版本：旧版界面传 OLD_UI，新版不传、和 version 一样 */
 export function tracker(page, version, ui = version) {
   const base = (kind, fields) => ({ kind, page, version, ui, lang: globalThis.dsphcLang ?? null, host: location.hostname, session: SESSION, ...fields });
   return {

@@ -14,6 +14,9 @@ mod boxes;
 mod build;
 mod coaters;
 mod flip;
+mod mend;
+mod tips;
+mod order;
 mod power;
 mod rows;
 mod vertical;
@@ -43,6 +46,8 @@ pub struct Kit {
     around: Vec<(i32, i32)>,
     grids: build::Grids,
     tight: Vec<u8>,
+    /// 找路照绕开建筑的步数估（route.rs 的 sharp）
+    sharp: bool,
 }
 /// 一份底子的活干够了没有：以前用过 used，这回从 start 起，一共最多 share；账上总共不过 most
 #[derive(Clone, Copy)]
@@ -68,6 +73,7 @@ impl Kit {
             around: coaters::around(),
             grids: build::Grids::default(),
             tight: Vec::new(),
+            sharp: false,
         }
     }
     /// 账：取了几次堆、走了几条线、落列几步、排了几次通道

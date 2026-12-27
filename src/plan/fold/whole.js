@@ -8,7 +8,7 @@ import { COATER, PILER, SPLITTER, halfWidth, machineStationX } from './common.js
 import { nextTask, openTask } from './fast.js';
 
 /**
- * P 是 parse 读好的。opts：{ seed, budget, rounds, ratio, cap, until, last, gather 做底子用到什么时候, pains, walk 走线最多用几成活, turns 试不试换边（flip.rs，只有 Rust 有）, refusals 调用方退几张就算了, accept }，
+ * P 是 parse 读好的。opts：{ seed, budget, rounds, ratio, cap, until, last, gather 做底子用到什么时候, pains, walk 走线最多用几成活, turns 试不试换边（flip.rs，只有 Rust 有）, trim 走通了要不要把带子打磨短（trial.rs 的 trim，只有 Rust 有）, still 占地照原图、只打磨（同上）, ground 带子只走地面（同上，配 still 用）, refusals 调用方退几张就算了, accept }，
  * finish(r, 上一张走通的) 写成蓝图、过检查，返回 { str, w, h, bp } 或 { fault }。返回 { least, all, why }（同 routeDrafts），这边做不了返回 null
  */
 export function foldWhole(P, opts, finish) {
@@ -25,7 +25,9 @@ export function foldWhole(P, opts, finish) {
     if (r.why != null) return { least: open.least, all, why: broken ?? r.why };
     const made = finish(r, all.at(-1));
     if (r.turned) made.turned = true; // 这张换过边（JS 自己叠的没有这一项）
-    const refused = made.fault ? null : accept?.(made.str, made.w, made.h, made.bp);
+    if (r.saved) made.saved = r.saved; // 打磨让带子、分拣器少盖了几格地面（同上）
+    if (r.same) made.same = true; // 叠不小，占地照原图、只打磨了带子（同上）
+    const refused = made.fault ? null : accept?.(made.str, made.w, made.h, made.bp, made);
     ok = !made.fault && !refused;
     if (ok) all.push(made);
     else broken ??= made.fault ?? refused;
@@ -44,9 +46,9 @@ function widest(zone) {
 }
 
 /** 摊成一串数，先后同 model.rs 的 read。一批东西先写有几个；没有的编号是 -1 */
-function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains, walk, turns }) {
+function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains, walk, turns, trim, still, ground }) {
   const { env, rows, segs, gaps, chains, coaters, groups, pilers, fans, edge } = P;
-  const out = [seed, budget, rounds, ratio, cap, until, last, gather, pains.walk, pains.near, pains.tries, +pains.afresh, walk, +!!turns];
+  const out = [seed, budget, rounds, ratio, cap, until, last, gather, pains.walk, pains.near, pains.tries, +pains.afresh, walk, +!!turns, +trim, +still, +ground];
   const list = (l, one) => {
     out.push(l.length);
     for (const v of l) one(v);
@@ -140,7 +142,7 @@ function unpack(P, v, p) {
   const segAt = new Map(P.segs.map((s) => [s.id, { y: v[p++], k: v[p++] }]));
   const cols = new Map(P.segs.flatMap((s) => s.sorters.map((t) => [t.raw, v[p++]])));
   const gapAt = P.gaps.map(() => ({ x: v[p++] }));
-  const coatAt = new Map(P.coaters.map((c) => [c.id, { ...xy(), k: v[p++] }]));
+  const coatAt = new Map(P.coaters.map((c) => [c.id, { ...xy(), k: v[p++], back: [v[p++], v[p++]] }]));
   const pileAt = P.pilers.map(() => ({ ...xy(), d: [v[p++], v[p++]] }));
   const fanAt = P.fans.map(xy);
   const nodes = Array.from({ length: v[p++] }, xy);
@@ -153,7 +155,9 @@ function unpack(P, v, p) {
   const plans = P.heights0.map(() => ({ cols })); // 分拣器各不相同，几条通道共用一份
   const turned = new Set(Array.from({ length: v[p++] }, () => v[p++]));
   const segs = turned.size ? P.segs.map((s, i) => (turned.has(i) ? turn(P, s) : s)) : P.segs;
-  return { turned: turned.size > 0, Q: { ...P, W, rows, segs }, site: { V, H, stations, segAt, plans, gapAt, coatAt, pileAt, fanAt }, chains: { cells, slots }, nodes };
+  const saved = v[p++];
+  const same = !!v[p++];
+  return { W, H, turned: turned.size > 0, saved, same, Q: { ...P, W, rows, segs }, site: { V, H, stations, segAt, plans, gapAt, coatAt, pileAt, fanAt }, chains: { cells, slots }, nodes };
 }
 
 /** 换了边的段：上面那侧的挪到那行工厂下面，下面那侧的挪到上面（同 model.rs 的 turn） */

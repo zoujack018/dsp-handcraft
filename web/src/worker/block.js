@@ -111,7 +111,7 @@ async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow })
   }
   if (!fold || !out.plain || (flow && out.plain.share !== 1)) return;
   const missing = out.plain.dry;
-  const f = foldChecked(out.plain.str, { seed: foldSeed, missing, turns: true, ...(p.strip ? { key: 'high', band: part('big').HIGH } : null) });
+  const f = foldChecked(out.plain.str, { seed: foldSeed, missing, turns: true, trim: true, ...(p.strip ? { key: 'high', band: part('big').HIGH } : null) });
   if (!f.ok) return void out.why.push(`叠带：${f.why}`);
   const off = misfit(f.str, p, missing);
   if (off) return void out.why.push(`叠完${off}`);

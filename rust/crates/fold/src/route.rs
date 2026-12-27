@@ -1,4 +1,5 @@
-//! 三维走线：src/plan/fold/router.js 的 Router.cutOff、Router.run，图和活（走了几条线、取了几次堆）和 JS 逐字一样。
+//! 三维走线：src/plan/fold/router.js 的 Router.cutOff、Router.run，图和活（走了几条线、取了几次堆）和 JS 逐字一样；
+//! sharp 打开时（要打磨带子的）改用绕开建筑的步数估还有多远，找得快得多，图和 JS 的不一样。打磨（polish、better、shove）JS 没有。
 //! 叫的先后：open、每条线 net、（cut_off）、start、照走上一回的 follow、一轮轮 step，成了 straighten、leave_room，path 取走。
 //!
 //! 一样的前提：价钱的加法先后、堆里同价的先后都照 JS。改了的只是摆法：
@@ -10,17 +11,22 @@
 //!
 //! 不越界：格的编号只从 [`Router::own`] 进来，那里查过；墙的价总是无穷大，走不到墙里，墙外那一圈也就碰不到；
 //! 堆每取一次最多放 12 个进去，取之前先看位子够不够。
+use crate::Clock;
 
 /// 一格留几个高度的位子（1～Z 是真的，别的是墙）
 const L: usize = 8;
 /// 最多几个高度
 pub const MAX_LEVELS: usize = L - 2;
 const LEVEL_COST: [f64; MAX_LEVELS] = [1.0, 1.05, 1.5, 1.6, 2.2, 2.4];
-const SLOPE_COST: f64 = 1.2;
+pub const SLOPE_COST: f64 = 1.2;
 const SLOPE_FREE: f64 = SLOPE_COST + 0.01; // 没人用、没撞过的坡
 const TURN_COST: f64 = 0.6;
 /// 往终点拉的劲：抢位子时 3，取直用 1
 const PULL: f64 = 3.0;
+/// 每条线记一份「每格离终点几步」，一共最多记这么多（一个 2 字节）。再多就不开 sharp
+const STEPS: usize = 1 << 25;
+/// 往终点拉的劲，照绕开建筑的步数估时（sharp）
+const PULL_SHARP: f64 = 5.0;
 /// 给监测器留位时，最多试几格；为留这一格最多让几条线重走；贴地重走时别人占着的格加几倍的价
 const ROOM_TRIES: usize = 6;
 const ROOM_MOVES: usize = 4;
@@ -35,6 +41,14 @@ const STALL_FEW: usize = 8;
 const HOPE: [f64; 10] = [1.8, 0.9, 0.5, 0.4, 0.3, 0.25, 0.22, 0.2, 0.2, 0.15];
 /// 取直时的 press
 const STRAIGHT: f64 = 1e4;
+/// 打磨（trim）时：别人占着的格加几倍的价，一条线最多挤开几条，省不到这么多不算省
+const TRIM_PRESS: f64 = 1.0;
+const TRIM_MOVES: usize = 4;
+const LESS: f64 = 1e-6;
+/// 打磨、放喷涂机时往终点拉的劲：比 1 多一点点，差不多贵的先走快到的，少看很多格
+const NUDGE: f64 = 1.01;
+/// 找路时的零头（坡、站口、终点各加的 0.01）最多算这么多
+const SLACK: f64 = 0.5;
 const WALL: f64 = f64::INFINITY;
 /// 走完的状态，花费记成这个
 const DONE: f64 = f64::NEG_INFINITY;
@@ -106,7 +120,7 @@ struct Net {
 
 /// 走好的一条：经过的格、占的资源、用了哪个起点和终点（自己那几个里的第几个）、同一格走没走两次
 #[derive(Clone, Debug, Default)]
-struct Path {
+pub struct Path {
     cells: Vec<u32>,
     res: Vec<u32>,
     from: u32,
@@ -178,6 +192,12 @@ pub struct Router {
     /// 每列、每行离终点还有多远（乘过劲）
     far_x: Vec<f64>,
     far_y: Vec<f64>,
+    /// 照绕开建筑实际要走几格估（只有 Rust 有，开叠带打磨时用；不开就和 JS 一样照直线估）
+    pub sharp: bool,
+    /// 每条线的终点离每格几步，量过没有；量的时候排着队的格
+    steps: Vec<u16>,
+    known: Vec<bool>,
+    todo: Vec<u32>,
     ends: Vec<End>,
     nets: Vec<Net>,
     order: Vec<u32>,
@@ -191,6 +211,12 @@ pub struct Router {
     round: usize,
     least: usize,
     stall: usize,
+    /// 找路时估的总价过了这个数就不找了（打磨、放喷涂机用；平时是无穷大）
+    limit: f64,
+    /// 打磨用：换过几回、每回空出来的格在哪列哪行；每条线两种找法各在第几回以后看过（0 是没看过）
+    clock: u32,
+    freed: Vec<(u32, u32, u32)>,
+    seen: [Vec<u32>; 2],
     /// 每格在第几片空地（cut_off），编号同 base
     region: Vec<u32>,
     /// 撞着的资源，按先碰到的先后
@@ -206,7 +232,7 @@ impl Router {
         fn bytes<T>(v: &Vec<T>) -> usize {
             v.capacity() * std::mem::size_of::<T>()
         }
-        let all = bytes(&self.cells) + bytes(&self.base) + bytes(&self.used) + bytes(&self.history) + bytes(&self.is_touched) + bytes(&self.mark) + bytes(&self.region) + bytes(&self.heap);
+        let all = bytes(&self.cells) + bytes(&self.base) + bytes(&self.used) + bytes(&self.history) + bytes(&self.is_touched) + bytes(&self.mark) + bytes(&self.region) + bytes(&self.heap) + bytes(&self.steps);
         if all > most {
             *self = Router::default();
         }
@@ -217,6 +243,7 @@ impl Router {
         if w == 0 || h == 0 || z == 0 || z > MAX_LEVELS || block.len() != w * h * z {
             return false;
         }
+        self.sharp = false; // 上一张图开着的别留给这一张
         // 上一张图动过的先还原
         for &r in &self.touched {
             let r = r as usize;
@@ -425,6 +452,61 @@ impl Router {
         self.bad.clear();
         self.finds = 0;
         self.pops = 0;
+        self.limit = f64::INFINITY;
+        self.clock = 1;
+        self.freed.clear();
+        for l in &mut self.seen {
+            l.clear();
+            l.resize(n, 0);
+        }
+        self.known.clear();
+        self.known.resize(n, false);
+        let steps = n * self.cells.len();
+        self.sharp &= steps <= STEPS;
+        if self.sharp && self.steps.len() < steps {
+            self.steps.resize(steps, 0);
+        }
+    }
+
+    /// 第 i 条线的终点离每格至少几步：只有每一层都走不了的格才算挡着
+    #[inline(never)]
+    fn measure(&mut self, i: usize) {
+        self.known[i] = true;
+        let size = self.cells.len();
+        let far = &mut self.steps[i * size..][..size];
+        far.fill(u16::MAX);
+        let todo = &mut self.todo;
+        todo.clear();
+        let side = [1, -1, self.w2 as isize, -(self.w2 as isize)];
+        let base = self.base.as_chunks::<L>().0;
+        let open = |c: usize| base[c].iter().any(|&v| v != WALL);
+        let net = &self.nets[i];
+        let dst = &self.ends[net.dst.0 as usize..net.dst.1 as usize];
+        for t in dst {
+            far[at(t.node as usize).0] = 0;
+        }
+        for t in dst {
+            let c = at(t.node as usize).0;
+            for (d, step) in side.into_iter().enumerate() {
+                let from = (c as isize - step) as usize;
+                if (t.dir < 0 || t.dir == d as i32) && t.not != d as i32 && far[from] == u16::MAX && open(from) {
+                    far[from] = 1;
+                    todo.push(from as u32);
+                }
+            }
+        }
+        let mut next = 0;
+        while let Some(&c) = todo.get(next) {
+            next += 1;
+            let n = far[c as usize] + 1;
+            for step in side {
+                let to = (c as isize + step) as usize;
+                if far[to] == u16::MAX && open(to) {
+                    far[to] = n;
+                    todo.push(to as u32);
+                }
+            }
+        }
     }
 
     /// 第 i 条线照上一回的走（start 之后、step 之前）：用第几个起点、第几个终点，经过的格（JS 的编号）；straight 上一回取直过，不用再取。数不对返回 false
@@ -546,13 +628,28 @@ impl Router {
             let (x, y) = (c % self.w2, c / self.w2);
             (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
         }
-        // 两边分开乘再加，和先加再乘一样：都是不大的整数
-        let far = |n: usize, a: usize, b: usize| (0..n).map(move |v| (a.saturating_sub(v) + v.saturating_sub(b)) as f64 * pull);
-        self.far_x.clear();
-        self.far_x.extend(far(self.w2, x0, x1));
-        self.far_y.clear();
-        self.far_y.extend(far(self.h + 2, y0, y1));
-        let end = self.walk(&net);
+        let end = if self.sharp {
+            if !self.known[i] {
+                self.measure(i);
+            }
+            // 起点那格多半挡着：照旁边的算
+            let far = &mut self.steps[i * self.cells.len()..][..self.cells.len()];
+            for s in &self.ends[net.src.0 as usize..net.src.1 as usize] {
+                let c = at(s.node as usize).0;
+                if far[c] == u16::MAX {
+                    far[c] = [c - 1, c + 1, c - self.w2, c + self.w2].map(|q| far[q]).into_iter().min().unwrap_or(0).saturating_add(1);
+                }
+            }
+            self.walk::<true>(&net, i, pull)
+        } else {
+            // 两边分开乘再加，和先加再乘一样：都是不大的整数
+            let far = |n: usize, a: usize, b: usize| (0..n).map(move |v| (a.saturating_sub(v) + v.saturating_sub(b)) as f64 * pull);
+            self.far_x.clear();
+            self.far_x.extend(far(self.w2, x0, x1));
+            self.far_y.clear();
+            self.far_y.extend(far(self.h + 2, y0, y1));
+            self.walk::<false>(&net, i, pull)
+        };
         if let Some(s) = end {
             self.trace(&net, s);
         }
@@ -576,9 +673,12 @@ impl Router {
         end.is_some()
     }
 
-    /// 从几个起点往终点找，返回走到终点的那个状态。终点的价已经标成 GOAL
-    fn walk(&mut self, net: &Net) -> Option<u32> {
+    /// 从几个起点往终点找，返回走到终点的那个状态。终点的价已经标成 GOAL。SHARP：离终点多远照 steps，不然照 far_x、far_y
+    #[inline(never)]
+    fn walk<const SHARP: bool>(&mut self, net: &Net, i: usize, pull: f64) -> Option<u32> {
         let mut n = 0usize; // 堆里几个
+        let size = self.cells.len();
+        let steps = if SHARP { self.steps[i * size..][..size].as_ptr() } else { std::ptr::null() };
         for j in net.src.0..net.src.1 {
             let s = self.ends[j as usize];
             let (c, _, k) = at(s.node as usize);
@@ -592,7 +692,8 @@ impl Router {
             }
             cell.from[d][k] = if s.flat || (old < WALL && cell.from[d][k] == FLAT) { FLAT } else { START };
             cell.cost[d][k] = cost;
-            let f = cost + (self.far_x[cell.x as usize] + self.far_y[cell.y as usize]);
+            // 安全：c 在图里
+            let f = cost + if SHARP { unsafe { *steps.add(c) as f64 * pull } } else { self.far_x[cell.x as usize] + self.far_y[cell.y as usize] };
             let s = id(c, d, k) as u32;
             self.wrote.push(s);
             // 安全：位子刚看过够
@@ -610,6 +711,9 @@ impl Router {
             // 安全：heap 够放 n + 12 个；状态都是下面推进去的，在图里面（1～w 列、1～h 行、1～Z 层）；墙的价是无穷大，不会推进去，
             // 图里的格往外一步、往上下一层都还在 cells 里
             unsafe {
+                if f64::from_bits((*heap.add(1)).f) > self.limit {
+                    break;
+                }
                 let state = pop(heap, &mut n) as usize;
                 let (r, came, k) = at(state);
                 debug_assert!(r > self.w2 && r + self.w2 < self.cells.len() && (1..=self.z).contains(&k) && n + 12 < self.heap.len() * 4);
@@ -626,14 +730,14 @@ impl Router {
                     break;
                 }
                 let turn = TURN.get_unchecked(came);
-                let (hx, hy) = (far_x.add((*cell).x as usize), far_y.add((*cell).y as usize));
+                let (hx, hy) = if SHARP { (far_x, far_y) } else { (far_x.add((*cell).x as usize), far_y.add((*cell).y as usize)) };
                 let mut m = 0;
                 // 往 d 走一格，h 是那格离终点多远，slope 是坡在哪格的第几段
                 macro_rules! go {
                     ($d:literal, $step:expr, $h:expr, $slope:expr, $part:literal) => {{
                         let to = cells.offset(r as isize + $step);
                         let c1 = c0 + turn[$d];
-                        let h = $h;
+                        let h = if SHARP { *steps.offset(r as isize + $step) as f64 * pull } else { $h };
                         let price = (*to).price[0].as_ptr().add(k);
                         let slope = (*$slope(to)).price[$part].as_ptr().add(k);
                         let cost = (*to).cost[$d].as_ptr().add(k);
@@ -669,7 +773,7 @@ impl Router {
                             q => (*if d & 1 == 1 { to } else { cell }).price[1 + (d >> 1)][k.wrapping_add_signed(q.min(0))],
                         };
                         c = self.enter(net, id(r2, 0, k2) as u32, c0 + turn[d], d as i32, k2 != k) + slope;
-                        f = c + (*far_x.add((*to).x as usize) + *far_y.add((*to).y as usize));
+                        f = c + if SHARP { *steps.add(r2) as f64 * pull } else { *far_x.add((*to).x as usize) + *far_y.add((*to).y as usize) };
                         if (*to).cost[d][k2] <= c {
                             continue;
                         }
@@ -710,6 +814,7 @@ impl Router {
     }
 
     /// 从终点倒着找回整条线，放在 fresh
+    #[inline(never)]
     fn trace(&mut self, net: &Net, end: u32) {
         let mut p = std::mem::take(&mut self.fresh);
         p.cells.clear();
@@ -774,7 +879,7 @@ impl Router {
             if round > 0 {
                 self.take(i, u8::MAX);
             }
-            if !self.find(i, PULL) {
+            if !self.find(i, if self.sharp { PULL_SHARP } else { PULL }) {
                 return Step::Dead(i);
             }
             self.keep(i);
@@ -842,6 +947,307 @@ impl Router {
         }
     }
 
+    /// 只看自己、当没人挡着，走好的第 i 条线多少钱：格、坡、拐弯
+    fn worth(&self, i: usize, p: &Path) -> f64 {
+        let net = &self.nets[i];
+        let (src, dst) = (&self.ends[net.src.0 as usize + p.from as usize], &self.ends[net.dst.0 as usize + p.to as usize]);
+        let mut sum = src.cost + dst.cost;
+        let mut came = src.dir as usize;
+        for (j, w) in p.cells.windows(2).enumerate() {
+            let ((a, _, ka), (b, _, kb)) = (at(w[0] as usize), at(w[1] as usize));
+            let d = match b as isize - a as isize {
+                1 => 0,
+                -1 => 1,
+                v if v > 0 => 2,
+                _ => 3,
+            };
+            sum += if d == came { 0.0 } else { TURN_COST } + if ka == kb { 0.0 } else { SLOPE_COST };
+            if j + 2 < p.cells.len() {
+                sum += self.base[b * L + kb];
+            }
+            came = d;
+        }
+        sum
+    }
+
+    /// 第 i 条线从 old 换走了：空出来的格记下来，挨得着的线再看一眼。它自己刚看过
+    fn moved(&mut self, i: usize, old: &Path, both: bool) {
+        self.clock += 1;
+        self.freed.extend(old.cells.iter().map(|&n| {
+            let c = &self.cells[at(n as usize).0];
+            (self.clock, c.x, c.y)
+        }));
+        self.seen[0][i] = self.clock;
+        self.seen[1][i] = if both { self.clock } else { 0 };
+    }
+    /// 第 i 条线照第 way 种找法再找一遍，有没有可能更便宜：没看过的看它是不是已经最短；看过的看后来空出来的格，从那儿绕过去会不会更短
+    fn may(&self, way: usize, i: usize) -> bool {
+        let net = &self.nets[i];
+        let now = self.worth(i, &self.paths[i]) - LESS;
+        let spot = |e: &End| {
+            let (c, _, k) = at(e.node as usize);
+            (self.cells[c].x, self.cells[c].y, k)
+        };
+        let src = &self.ends[net.src.0 as usize..net.src.1 as usize];
+        let dst = &self.ends[net.dst.0 as usize..net.dst.1 as usize];
+        let since = self.seen[way][i];
+        if since == 0 {
+            return src.iter().map(spot).any(|a| {
+                dst.iter().map(spot).any(|b| {
+                    let (x, y) = (a.0.abs_diff(b.0), a.1.abs_diff(b.1));
+                    let turn = if x > 0 && y > 0 { TURN_COST } else { 0.0 };
+                    (x + y) as f64 - 1.0 + turn + a.2.abs_diff(b.2) as f64 * SLOPE_COST < now
+                })
+            });
+        }
+        self.freed.iter().rev().take_while(|f| f.0 > since).any(|&(_, x, y)| {
+            let near = |l: &[End]| l.iter().map(spot).map(|a| a.0.abs_diff(x) + a.1.abs_diff(y)).min().unwrap_or(0);
+            (near(src) + near(dst)) as f64 - 1.0 < now
+        })
+    }
+    /// 第 i 条线（让开着的）找一条不比现在贵的
+    fn better(&mut self, i: usize) -> bool {
+        self.limit = self.worth(i, &self.paths[i]) * NUDGE + SLACK;
+        let ok = self.find(i, NUDGE) && !self.fresh.twice;
+        self.limit = f64::INFINITY;
+        ok
+    }
+
+    /// 都不撞了，再打磨：一条条重走，能便宜就换；还绕路的，让挡着它的几条（最多 [`TRIM_MOVES`] 条）让开重走，加起来便宜才换。
+    /// 只来一遍，多来几遍省不下来；clock 到点了就停。看过、旁边又没空出格来的不再看
+    pub fn polish(&mut self, clock: Clock) {
+        self.polish_once(clock);
+        self.new_prices(STRAIGHT); // 绕回自己身上的线给那几格加过价，清掉
+    }
+    fn polish_once(&mut self, clock: Clock) {
+        let n = self.nets.len();
+        self.new_prices(STRAIGHT);
+        for j in 0..n {
+            let i = self.order[j] as usize;
+            if clock.late() {
+                return;
+            }
+            if !self.may(0, i) {
+                continue;
+            }
+            self.take(i, u8::MAX);
+            self.seen[0][i] = self.clock;
+            if self.better(i) && self.free(&self.fresh) && self.worth(i, &self.fresh) < self.worth(i, &self.paths[i]) - LESS {
+                self.keep(i);
+                let old = std::mem::take(&mut self.fresh);
+                self.moved(i, &old, false);
+                self.fresh = old;
+            }
+            self.take(i, 1);
+        }
+        // 别人占着的格只贵一点时，自己想走哪
+        self.new_prices(TRIM_PRESS);
+        let mut wish: Vec<(f64, usize, Path)> = Vec::new();
+        for i in 0..n {
+            if clock.late() {
+                return;
+            }
+            if !self.may(1, i) {
+                continue;
+            }
+            self.take(i, u8::MAX);
+            self.seen[1][i] = self.clock;
+            if self.better(i) {
+                let less = self.worth(i, &self.paths[i]) - self.worth(i, &self.fresh);
+                if less > LESS {
+                    wish.push((less, i, self.fresh.clone()));
+                }
+            }
+            self.take(i, 1);
+        }
+        wish.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        self.new_prices(STRAIGHT);
+        for (less, i, p) in wish {
+            if clock.late() {
+                return;
+            }
+            self.shove(i, &p, less);
+        }
+    }
+
+    /// 第 i 条线换成 p（省 less），挡着的几条重走。加起来没省就还原
+    fn shove(&mut self, i: usize, p: &Path, less: f64) {
+        let mark = self.next_mark();
+        for &r in &p.res {
+            self.mark[r as usize] = mark;
+        }
+        let mut others: Vec<usize> = (0..self.nets.len()).filter(|&j| j != i && self.paths[j].res.iter().any(|&r| self.mark[r as usize] == mark)).collect();
+        if others.len() > TRIM_MOVES {
+            return;
+        }
+        let was = |me: &Router, j: usize| me.worth(j, &me.paths[j]);
+        others.sort_by(|&a, &b| self.nets[b].length.total_cmp(&self.nets[a].length)); // 长的先走
+        let mut left = less - LESS + others.iter().map(|&j| was(self, j)).sum::<f64>();
+        if was(self, i) - self.worth(i, p) < less - 1e-9 {
+            left -= less - (was(self, i) - self.worth(i, p)); // 中间换过了，省得没那么多
+        }
+        let all: Vec<usize> = std::iter::once(i).chain(others).collect();
+        let old: Vec<Path> = all.iter().map(|&j| self.paths[j].clone()).collect();
+        for q in &old {
+            self.claim(q, u8::MAX);
+        }
+        self.paths[i] = p.clone();
+        self.take(i, 1);
+        let mut done = 1;
+        for &j in &all[1..] {
+            self.limit = left * NUDGE + SLACK;
+            let ok = self.find(j, NUDGE) && !self.fresh.twice && self.free(&self.fresh);
+            self.limit = f64::INFINITY;
+            if !ok {
+                break;
+            }
+            left -= self.worth(j, &self.fresh);
+            if left <= 0.0 {
+                break;
+            }
+            self.keep(j);
+            self.take(j, 1);
+            done += 1;
+        }
+        if done == all.len() && left > 0.0 {
+            for (&j, q) in all.iter().zip(&old) {
+                self.moved(j, q, j == i);
+            }
+            return;
+        }
+        for &j in &all[..done] {
+            self.take(j, u8::MAX);
+        }
+        for (&j, q) in all.iter().zip(old) {
+            self.claim(&q, 1);
+            self.paths[j] = q;
+        }
+    }
+
+    /// 每格（带墙的编号）哪几个高度现在空着，一位一个
+    pub fn opens(&self) -> Vec<u8> {
+        let l = self.base.as_chunks::<L>().0.iter().zip(self.used.as_chunks::<{ 4 * L }>().0);
+        l.map(|(b, u)| (0..L).fold(0, |m, k| m | ((b[k] != WALL && u[k] == 0) as u8) << k)).collect()
+    }
+    /// 从这几处（列、行、第几个半层）走到每格每层至少几步，只走 open 里空着的，过了 most 步不走了。结果用 [`Router::far`] 查
+    pub fn reach(&self, open: &[u8], from: impl Iterator<Item = (i32, i32, i32)>, most: f64) -> Vec<[u16; L]> {
+        let mut far = vec![[u16::MAX; L]; open.len()];
+        let mut left = open.to_vec();
+        let mut now: Vec<(u32, u8)> = Vec::new();
+        for (x, y, k) in from {
+            let c = (y as usize + 1) * self.w2 + x as usize + 1;
+            far[c][k as usize + 1] = 0;
+            left[c] &= !(1 << (k + 1));
+            now.push((c as u32, 1 << (k + 1)));
+        }
+        let mut next = Vec::new();
+        let mut d = 0;
+        while !now.is_empty() && (d as f64) < most {
+            d += 1;
+            for (c, m) in now.drain(..) {
+                let near = m | m << 1 | m >> 1;
+                for step in [1, -1, self.w2 as isize, -(self.w2 as isize)] {
+                    // 起点可能就在边上，往外一步是墙；墙里不会再往外走
+                    let to = (c as isize + step) as usize;
+                    let mut new = left[to] & near;
+                    if new != 0 {
+                        left[to] ^= new;
+                        next.push((to as u32, new));
+                        while new != 0 {
+                            far[to][new.trailing_zeros() as usize] = d;
+                            new &= new - 1;
+                        }
+                    }
+                }
+            }
+            std::mem::swap(&mut now, &mut next);
+        }
+        far
+    }
+    /// reach 的结果里，图里 (x, y) 第 k 个半层
+    pub fn far(&self, far: &[[u16; L]], x: i32, y: i32, k: i32) -> u16 {
+        far[(y as usize + 1) * self.w2 + x as usize + 1][k as usize + 1]
+    }
+
+    /// 走过这几格（JS 的编号）的是哪几条线，多过 most 条就不数了
+    pub fn over(&mut self, nodes: impl Iterator<Item = usize>, most: usize) -> Option<Vec<usize>> {
+        let mark = self.next_mark();
+        let mut any = false;
+        for n in nodes {
+            if let Some(r) = self.own(n as f64).filter(|&r| self.used[r as usize] > 0) {
+                self.mark[r as usize] = mark;
+                any = true;
+            }
+        }
+        let mut out = Vec::new();
+        if any {
+            for (j, p) in self.paths[..self.nets.len()].iter().enumerate() {
+                if p.res.iter().any(|&r| self.mark[r as usize] == mark) {
+                    if out.len() == most {
+                        return None;
+                    }
+                    out.push(j);
+                }
+            }
+        }
+        Some(out)
+    }
+    /// 这格（JS 的编号）没有带子走
+    pub fn idle(&self, node: usize) -> bool {
+        self.own(node as f64).is_none_or(|r| self.used[r as usize] == 0)
+    }
+    /// 格（JS 的编号）挡上、放开
+    pub fn wall(&mut self, node: usize, on: bool) {
+        if let Some(r) = self.own(node as f64) {
+            let (c, _, k) = at(r as usize);
+            self.base[c * L + k] = if on { WALL } else { LEVEL_COST[k - 1] };
+            self.set_price(r as usize);
+        }
+    }
+    /// 第 i 条线的起点（out）、终点换成一处，只有一处可选的才换
+    pub fn move_end(&mut self, i: usize, out: bool, v: [f64; 6]) -> Option<()> {
+        let net = &self.nets[i];
+        let (a, z) = if out { net.src } else { net.dst };
+        let node = self.own(v[0]).filter(|_| z == a + 1 && (0.0..4.0).contains(&v[1]))?;
+        self.ends[a as usize] = End { node, dir: v[1] as i32, not: v[2] as i32, flat: v[3] != 0.0, cost: v[4], port: NONE };
+        self.known[i] &= out;
+        Some(())
+    }
+    /// 第 i 条线让开，连走法一起拿走；还回去
+    pub fn lift(&mut self, i: usize) -> (Path, f64) {
+        self.take(i, u8::MAX);
+        let p = std::mem::take(&mut self.paths[i]);
+        let c = self.worth(i, &p);
+        (p, c)
+    }
+    pub fn lay(&mut self, i: usize, p: Path) {
+        self.paths[i] = p;
+        self.take(i, 1);
+    }
+    /// 第 i 条线（让开着的）绕开别人重走，占上，返回多少钱。走不通、贵过 most 是 None，不占
+    pub fn seek(&mut self, i: usize, most: f64) -> Option<f64> {
+        self.limit = most * NUDGE + SLACK;
+        let ok = self.find(i, NUDGE) && !self.fresh.twice && self.free(&self.fresh);
+        self.limit = f64::INFINITY;
+        if !ok {
+            return None;
+        }
+        self.keep(i);
+        self.take(i, 1);
+        Some(self.worth(i, &self.paths[i]))
+    }
+
+    /// 第 i 条线从 old 换走了，两头也换过（mend）
+    pub fn left(&mut self, i: usize, old: &Path) {
+        self.moved(i, old, false);
+    }
+    /// 这几格（列、行）空出来了（mend）
+    pub fn cleared(&mut self, cells: impl Iterator<Item = (i32, i32)>) {
+        self.clock += 1;
+        let no = self.clock;
+        self.freed.extend(cells.map(|(x, y)| (no, x as u32 + 1, y as u32 + 1)));
+    }
+
     /// 这条线要的都没人用
     fn free(&self, p: &Path) -> bool {
         p.res.iter().all(|&r| self.used[r as usize] == 0)
@@ -864,21 +1270,30 @@ impl Router {
         if now.iter().any(|&n| self.used[n as usize] == 0) || now.iter().take(ROOM_TRIES).any(|&n| self.swap(net, &mine, n)) {
             return;
         }
-        self.claim(&mine, u8::MAX);
+        if !self.whole(net, &mine, fits, false) && self.sharp {
+            self.whole(net, &mine, fits, true); // 贪地面便宜绕了圈的，再试只走上面一层
+        }
+    }
+    /// 第 net 条线全走整层（up：也不走地面），挡着它的让开。成了没有
+    fn whole(&mut self, net: usize, mine: &Path, fits: &[u8], up: bool) -> bool {
+        self.claim(mine, u8::MAX);
         self.new_prices(ROOM_PRESS);
         for c in &mut self.cells {
             for p in c.price[0].iter_mut().step_by(2) {
                 *p = WALL; // 半层的（自己的编号里高度加过 1）
             }
+            if up {
+                c.price[0][1] = WALL;
+            }
         }
         let low = self.find(net, 1.0).then(|| self.fresh.clone());
         self.price_ground();
         self.new_prices(STRAIGHT);
-        self.claim(&mine, 1);
-        if let Some(low) = low.filter(|p| !p.twice) {
+        self.claim(mine, 1);
+        low.filter(|p| !p.twice).is_some_and(|low| {
             let over = self.above(&low, fits);
-            over.iter().take(ROOM_TRIES).any(|&n| self.swap(net, &low, n));
-        }
+            over.iter().take(ROOM_TRIES).any(|&n| self.swap(net, &low, n))
+        })
     }
 
     /// 这条线上能放监测器的几格的头顶，离终点近的在前

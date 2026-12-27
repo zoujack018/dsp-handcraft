@@ -6,13 +6,13 @@ use std::rc::Rc;
 
 use jsmath::round;
 
-use crate::build::{build, chain_cells, look, Chain, Fail, Layout, Routed, Run, Thing, Try, Walked};
+use crate::build::{build, chain_cells, ends_at, look, Chain, Fail, Layout, Routed, Run, Site, Thing, Try, Walked};
 use crate::coaters::{Spot, Spots};
-use crate::model::{Lane, Model, Odd, Res, Table};
+use crate::model::{Base, Lane, Model, Odd, Res, Table};
 use crate::power::{fill, Gap, Random};
 use crate::rows::{block, floaters, shifted, Taken, RELAX};
 use crate::seat::{Block, Plan, Want};
-use crate::vertical::{float_range, least_height, vertical, Vert};
+use crate::vertical::{drawn, float_range, least_height, vertical, Vert};
 use crate::Kit;
 
 const TALLEST: i32 = 12; // 一条通道最多几行
@@ -61,6 +61,12 @@ pub struct Best {
     spots: Spots,
     more: Vec<(i32, i32)>,
     picks: Vec<usize>,
+    /// q 比底子整片往右挪了几格
+    dx: i32,
+    /// 打磨（trim）让带子、分拣器少盖了几格地面
+    pub saved: i32,
+    /// 占地照原图的那张（still）
+    pub same: bool,
 }
 impl Best {
     pub fn vert(&self) -> Option<&Vert> {
@@ -69,7 +75,30 @@ impl Best {
     fn area(&self) -> f64 {
         self.w as f64 * self.h as f64
     }
+    /// 这张图里 n 节带大约盖住几格地：照现在一节带平均占几格地面算
+    pub fn covered(&self, n: i32) -> i32 {
+        let cells = || self.chains.iter().flat_map(|c| &c.cells);
+        let all = cells().count().max(1);
+        let mut on: Vec<(i32, i32)> = cells().filter(|c| c.2 == 0).map(|c| (c.0, c.1)).collect();
+        on.sort_unstable();
+        on.dedup();
+        (n as usize * on.len() / all) as i32
+    }
 }
+/// 地面上的带子、分拣器的手臂一共盖住几格
+fn trod(p: &Model, v: &Vert, site: &Site, chains: &[Chain]) -> i32 {
+    let mut on = vec![false; (site.w * site.h) as usize];
+    let mut put = |x: i32, y: i32| on.get_mut((y * site.w + x) as usize).into_iter().for_each(|c| *c = true);
+    chains.iter().flat_map(|c| &c.cells).filter(|c| c.2 == 0).for_each(|c| put(c.0, c.1));
+    for (s, run) in p.base.segs.iter().zip(&site.runs) {
+        for t in s.sorters() {
+            put(site.cols[t], run.y);
+            ends_at(p, v, run.y, s.channel, t).for_each(|y| put(site.cols[t], y));
+        }
+    }
+    on.into_iter().filter(|&c| c).count() as i32
+}
+
 /// 从哪起头再走：横着挪过的底子（比 P 整片往右挪了几格），喷涂机的放法，先占住的供电，排法，照着走的上一回
 struct Go<'a> {
     q: Option<(&'a Rc<Model>, i32)>,
@@ -127,6 +156,8 @@ pub struct Trial {
     /// 只问过排不排得下的；问到通道外面去的（站整条让开时）
     held: Table<bool>,
     outside: [bool; 2],
+    /// 照原图摆（as_drawn）
+    drawn: bool,
     /// 没横着挪过的 settle 算过的
     settled: Table<Option<Rc<Settled>>>,
     /// 每条通道出过几次事
@@ -156,6 +187,7 @@ impl Trial {
             plans: Table::default(),
             held: Table::default(),
             outside: [false; 2],
+            drawn: false,
             settled: Table::default(),
             why: "".into(),
             hmin: Vec::new(),
@@ -356,12 +388,12 @@ impl Trial {
             };
             let layout = self.layout(q, v, dx, &chosen, &spots, &more);
             let mut step = 1.0;
-            let fail = match build(kit, layout, Try { probe, like: like.as_deref(), doubt })? {
+            let fail = match build(kit, layout, Try { trim: false, probe, like: like.as_deref(), doubt, lamps: &[] })? {
                 Ok(r) => {
                     doubt = None;
                     let chains = chain_cells(&q.base, &r)?;
                     if let Some(nodes) = fill(q, v, &r.site, chains.iter().flat_map(|c| &c.cells).map(|c| (c.0, c.1)), &r.gap) {
-                        return Ok(Some(Best { q: q.clone(), w: q.w, h: v.h, s: s.clone(), routed: Rc::new(r), chains: chains.into(), nodes: nodes.into(), spots, more, picks: pick }));
+                        return Ok(Some(Best { q: q.clone(), w: q.w, h: v.h, s: s.clone(), routed: Rc::new(r), chains: chains.into(), nodes: nodes.into(), spots, more, picks: pick, dx, saved: 0, same: false }));
                     }
                     self.why = UNLIT.into();
                     let Gap::Short(g) = r.gap else { return Err(Odd) };
@@ -429,7 +461,7 @@ impl Trial {
             }
             nodes.iter().for_each(|&(i, y)| floats[i] = Some(v.base[c] + y));
         }
-        Layout { p, v, runs, cols, keep: &self.keep, floats, more, levels: self.levels, spots }
+        Layout { p, v, runs, cols, keep: &self.keep, floats, more, levels: self.levels, spots, drawn: self.drawn }
     }
 
     /// 通道这样高（不走线，段照头一种排法），还有几处供电盖不到；摆不下、说不准的是无穷大
@@ -595,6 +627,58 @@ impl Trial {
         Ok(Some(self.height as f64 * self.w as f64))
     }
 
+    /// 占地照原图的走一回
+    pub fn still(&mut self, kit: &mut Kit) -> Res<Option<Best>> {
+        let h = self.p.base.heights0.clone();
+        self.as_drawn(&h);
+        let mut r = None;
+        for drawn in [true, false] {
+            if drawn && !self.drawn {
+                continue;
+            }
+            if !drawn && self.levels == 1 {
+                break; // 只走地面的不重排：排法会用到半层
+            }
+            if !drawn {
+                // 照原位走不通：通道里的段、站、配电站重新找地方再走
+                self.drawn = false;
+                self.plans.clear();
+                self.settled.clear();
+            }
+            let go = Go { q: None, picks: None, spots: Spots::new(&self.p.base), more: Vec::new(), like: None };
+            r = self.attempt(kit, &h, self.times(TRIES), go)?;
+            if r.is_some() {
+                break;
+            }
+        }
+        Ok(r.map(|r| Best { same: true, ..r }))
+    }
+
+    /// 段、站、配电站都照原图摆。对不上的（多半是图比算出来的高）照旧重摆
+    fn as_drawn(&mut self, h: &[i32]) {
+        let p = self.p.clone();
+        let b = &*p.base;
+        let Some(v) = drawn(b) else { return };
+        self.drawn = true;
+        let mut all = Vec::new();
+        for c in 0..self.channels {
+            let seats: Vec<Taken> = (0..p.station_x.len()).filter_map(|k| self.station_seat(&p, k, v.station_y[k], c, &v.base, h, 0)).collect();
+            let mut key = vec![c as i32, h[c]];
+            key.extend(seats.iter().flat_map(|s| [s[0], s[2], s[3]]));
+            let lane = &self.lanes[c];
+            let plan = Plan {
+                cost: 0.0,
+                at: lane.segs.iter().map(|&id| ((b.segs[id].y - v.base[c]) as f64, 0.0)).collect(),
+                ext: lane.segs.iter().map(|&id| (p.ab[id].0 as f64, p.ab[id].1 as f64)).collect(),
+                cols: lane.segs.iter().flat_map(|&id| b.segs[id].sorters()).map(|t| p.col(t) as f64).collect(),
+            };
+            let nodes = self.floating[c].iter().map(|&i| (i, p.nodes[i].y - v.base[c])).collect();
+            self.plans.insert(key.into(), [Laid { plan, nodes }].into());
+            all.push(seats);
+        }
+        self.settled.insert(h.into(), Some(Rc::new(Settled { h: h.to_vec(), height: v.h, full: Some((v, all)) })));
+    }
+
     /// 现在的通道高下整张至少多大
     fn size(&mut self, kit: &mut Kit, cap: f64) -> Res<Option<f64>> {
         let h = std::mem::take(&mut self.h);
@@ -699,6 +783,42 @@ impl Trial {
             break;
         }
         Ok(best)
+    }
+
+    /// 走通了、也收好了，把带子打磨短：占地、摆法不动，照原来的线重走一遍（build.rs 的 route）。供电补不齐就把原来补的钉在原处再来，还不行就还是原来那张
+    pub fn trim(&mut self, kit: &mut Kit, best: Best) -> Res<Best> {
+        for pin in [false, true] {
+            if let Some(r) = self.rebuild(kit, &best, pin)? {
+                return Ok(r);
+            }
+        }
+        Ok(best)
+    }
+
+    /// 照 old 再摆一回、照着它的线走，走通了打磨。pin：供电就钉在 old 补好的那几处
+    fn rebuild(&mut self, kit: &mut Kit, old: &Best, pin: bool) -> Res<Option<Best>> {
+        let s = old.s.clone();
+        let (v, seats) = s.full.as_ref().ok_or(Odd)?;
+        let Some(chosen) = self.choose(kit, &s.h, seats, &old.picks) else { return Err(Odd) };
+        let q = old.q.clone();
+        let mut more = old.more.clone();
+        if pin {
+            more.extend(old.nodes.iter().skip(old.routed.site.nodes.len()));
+        }
+        let layout = self.layout(&q, v, old.dx, &chosen, &old.spots, &more);
+        let Ok(mut r) = build(kit, layout, Try { trim: true, probe: false, like: Some(&old.routed.walked), doubt: None, lamps: &old.nodes })? else { return Ok(None) };
+        let q = match r.chains.take() {
+            Some(chains) => {
+                let mut b: Base = (*q.base).clone();
+                b.chains = chains;
+                Rc::new(Model { base: Rc::new(b), ..(*q).clone() })
+            }
+            None => q,
+        };
+        let chains = chain_cells(&q.base, &r)?;
+        let Some(nodes) = fill(&q, v, &r.site, chains.iter().flat_map(|c| &c.cells).map(|c| (c.0, c.1)), &r.gap) else { return Ok(None) };
+        let saved = trod(&old.q, v, &old.routed.site, &old.chains) - trod(&q, v, &r.site, &chains);
+        Ok(Some(Best { q, w: old.w, h: old.h, s: s.clone(), routed: Rc::new(r), chains: chains.into(), nodes: nodes.into(), spots: old.spots.clone(), more, picks: old.picks.clone(), dx: old.dx, saved, same: old.same }))
     }
 
     /// 从 at 起，不用 dead 里的挪法，一列列能收到哪：只看摆不摆得下、高不高过 height，不走线

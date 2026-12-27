@@ -48,12 +48,8 @@ struct Window {
     want: f64,
 }
 
-/// station_x：每座站在第几列（多半是 p.station_x）。fits 不给就只看至少留得出一行（估高度用）；rough：只问放不放得下，站随便放哪（station_y 不能用）
-pub fn vertical(p: &Model, station_x: &[i32], heights: &[i32], mut fits: Option<Ask>, rough: bool) -> Res<Result<Vert, Lack>> {
-    let b = &*p.base;
-    if heights.len() != b.channels() {
-        return Err(Odd);
-    }
+/// 每条通道的底、每行工厂的中心、一共几行；没有站也算进来的最矮几行
+fn stack(b: &Base, heights: &[i32], stations: bool) -> (Vec<i32>, Vec<i32>, i32) {
     let mut base = Vec::with_capacity(heights.len());
     let mut cy = Vec::with_capacity(b.rows.len());
     let mut y = 0;
@@ -65,11 +61,31 @@ pub fn vertical(p: &Model, station_x: &[i32], heights: &[i32], mut fits: Option<
             y += r.below + r.above + 1;
         }
     }
-    let h = if station_x.is_empty() { y } else { y.max(MIN_HEIGHT) };
+    (base, cy, if stations { y.max(MIN_HEIGHT) } else { y })
+}
+fn edges_of(b: &Base, cy: &[i32], h: i32) -> Vec<f64> {
     let mut edges = Vec::with_capacity(b.edges.len());
     edges.push(-0.5);
-    edges.extend(b.rows.iter().zip(&cy).flat_map(|(r, &y)| [(y - r.below) as f64 - 0.5, (y + r.above) as f64 + 0.5]));
+    edges.extend(b.rows.iter().zip(cy).flat_map(|(r, &y)| [(y - r.below) as f64 - 0.5, (y + r.above) as f64 + 0.5]));
     edges.push(h as f64 - 0.5);
+    edges
+}
+/// 照原图：每条通道、每座站都在原来的位置。对不上是 None
+pub fn drawn(b: &Base) -> Option<Vert> {
+    let (base, cy, h) = stack(b, &b.heights0, !b.stations.is_empty());
+    let same = h == b.h && b.rows.iter().zip(&cy).all(|(r, &y)| r.cy == y);
+    let edges = edges_of(b, &cy, h);
+    same.then(|| Vert { h, base, cy, station_y: b.stations.iter().map(|s| s.y).collect(), edges })
+}
+
+/// station_x：每座站在第几列（多半是 p.station_x）。fits 不给就只看至少留得出一行（估高度用）；rough：只问放不放得下，站随便放哪（station_y 不能用）
+pub fn vertical(p: &Model, station_x: &[i32], heights: &[i32], mut fits: Option<Ask>, rough: bool) -> Res<Result<Vert, Lack>> {
+    let b = &*p.base;
+    if heights.len() != b.channels() {
+        return Err(Odd);
+    }
+    let (base, cy, h) = stack(b, heights, !station_x.is_empty());
+    let edges = edges_of(b, &cy, h);
 
     let all = b.rows.len() as i32;
     let mut windows: Vec<Window> = Vec::with_capacity(station_x.len());

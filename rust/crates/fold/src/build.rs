@@ -5,10 +5,12 @@ use std::rc::Rc;
 use jsmath::round;
 
 use crate::boxes::power_too_tight;
-use crate::coaters::{Look, Spots, TURNS};
+use crate::coaters::{turned, Look, Spots, TURNS};
+use crate::mend::mend;
 use crate::model::{Base, Model, Odd, Part, Res};
 use crate::power::{self, Gap};
 use crate::route::{Router, Step};
+use crate::tips::tips;
 use crate::vertical::Vert;
 use crate::Kit;
 
@@ -39,6 +41,8 @@ pub struct Coat {
     pub y: i32,
     pub k: i32,
     pub back: (i32, i32),
+    /// 放下以前这格有没有分拣器的手臂（Site::arm）
+    pub under: u8,
 }
 /// 一台集装机放在哪、流向
 #[derive(Clone, Copy, Default)]
@@ -46,6 +50,8 @@ pub struct Pile {
     pub x: i32,
     pub y: i32,
     pub d: (i32, i32),
+    /// 占上以前，自己那格有没有手臂
+    pub under: u8,
 }
 
 /// 哪些格占着。走线时整块交给 route；用完还给 Kit，下一回再用
@@ -65,11 +71,13 @@ pub struct Grids {
 pub struct Site {
     pub w: i32,
     pub h: i32,
-    levels: i32,
+    pub levels: i32,
     block: Vec<u8>,
     pub body: Vec<u8>,
     arm: Vec<u8>,
     half: Vec<u8>,
+    /// 放喷涂机以前，半层哪格走不了（mend 把喷涂机收回来时照它还原）
+    low: Vec<u8>,
     pub stations: Vec<(i32, i32)>,
     /// 供电设施
     pub nodes: Vec<(i32, i32)>,
@@ -105,10 +113,19 @@ impl Site {
         self.inside(x, y) && (k..(k + n).min(self.levels)).all(|k| !self.blocked(x, y, k))
     }
     pub fn fill(&mut self, x: i32, y: i32, k: i32) {
+        self.put(x, y, k, 1);
+    }
+    /// 图里的 (x, y) 在高度 k 占上（1）、空出来（0）
+    pub fn put(&mut self, x: i32, y: i32, k: i32, v: u8) {
         if self.inside(x, y) && k < self.levels {
             let n = self.node(x, y, k);
-            self.block[n] = 1;
+            self.block[n] = v;
         }
+    }
+    /// 一格一格看，几个高度全走不了的
+    pub fn walls(&self) -> Vec<bool> {
+        let area = (self.w * self.h) as usize;
+        (0..area).map(|i| (0..self.levels as usize).all(|k| self.block[k * area + i] != 0)).collect()
     }
     pub fn solid(&mut self, x: i32, y: i32) {
         if self.inside(x, y) {
@@ -124,6 +141,24 @@ impl Site {
     pub fn set_arm(&mut self, x: i32, y: i32, v: u8) {
         let n = self.at(x, y);
         self.arm[n] = v;
+    }
+    /// 不算喷涂机，这格半层走不走得了
+    pub fn low(&self, x: i32, y: i32) -> bool {
+        self.low.get(self.at(x, y)).is_some_and(|&b| b != 0)
+    }
+    pub fn set_low(&mut self, x: i32, y: i32, on: bool) {
+        let n = self.at(x, y);
+        if let Some(b) = self.low.get_mut(n) {
+            *b = on as u8;
+        }
+    }
+    pub fn set_half(&mut self, x: i32, y: i32, on: bool) {
+        let n = self.at(x, y);
+        self.half[n] = on as u8;
+    }
+    /// 这格这个高度的编号（JS 的，Router 收的就是它）
+    pub fn slot(&self, x: i32, y: i32, k: i32) -> usize {
+        self.node(x, y, k)
     }
     pub fn half(&self, x: i32, y: i32) -> bool {
         self.half[self.at(x, y)] != 0
@@ -173,10 +208,10 @@ pub type Placed = Result<(), Fail>;
 /// 一条线的一头可以在哪：格和高度；起点往哪边出发、终点只能从哪边进来（-1 都行）；终点不能从哪边进来（-1 没有）；头一步要平着；加价；
 /// 占的站口（-1 没有）；站、分流器的口号，不接站的图的口在第几行（-1 都没有）；接到建筑里的那格
 #[derive(Clone, Copy)]
-struct End {
-    x: i32,
-    y: i32,
-    k: i32,
+pub struct End {
+    pub x: i32,
+    pub y: i32,
+    pub k: i32,
     dir: i32,
     not: i32,
     flat: bool,
@@ -190,11 +225,15 @@ impl End {
     fn new(x: i32, y: i32, k: i32, dir: i32, flat: bool) -> End {
         End { x, y, k, dir, not: -1, flat, cost: 0.0, port: -1, slot: -1, row: -1, wall: (0, 0, 0) }
     }
+    /// 交给 Router 的样子
+    pub fn row(&self, site: &Site) -> [f64; 6] {
+        [site.node(self.x, self.y, self.k) as f64, self.dir as f64, self.not as f64, self.flat as u32 as f64, self.cost, self.port as f64]
+    }
 }
 /// 每条带上挨着的两样东西之间要走的一条线：两头可以在哪，估多长，连着哪几样会挪的
-struct Net {
-    src: Vec<End>,
-    dst: Vec<End>,
+pub struct Net {
+    pub src: Vec<End>,
+    pub dst: Vec<End>,
     length: i32,
     things: Vec<Thing>,
 }
@@ -227,6 +266,8 @@ pub struct Routed {
     pub site: Site,
     pub gap: Gap,
     pub walked: Rc<Walked>,
+    /// 改过喂喷涂机的先后的话，每条带现在经过的（mend）
+    pub chains: Option<Vec<Vec<Part>>>,
 }
 
 /// 怎么摆：段、分拣器放在哪，留着的供电设施各在第几行（夹在行里的不看），额外要先占住的，走线用几个高度，喷涂机这些怎么放
@@ -240,12 +281,16 @@ pub struct Layout<'a> {
     pub more: &'a [(i32, i32)],
     pub levels: i32,
     pub spots: &'a Spots,
+    /// 工厂、站、供电都在原图的位置：它们之间不用再查
+    pub drawn: bool,
 }
-/// probe 走线前先看供电补不补得齐；like 上一回走的（同一份底子，挪过一点），能照走的线照走；doubt 上一回没路的是哪条线，先走它
+/// probe 走线前先看供电补不补得齐；like 上一回走的（同一份底子，挪过一点），能照走的线照走；doubt 上一回没路的是哪条线，先走它；trim 走通了把带子打磨短；lamps 上一回补好的供电在哪，多半还补在那儿
 pub struct Try<'a> {
+    pub trim: bool,
     pub probe: bool,
     pub like: Option<&'a Walked>,
     pub doubt: Option<usize>,
+    pub lamps: &'a [(i32, i32)],
 }
 
 /// 只摆不走，看看供电差哪些；摆不下是 None
@@ -265,9 +310,9 @@ pub fn build(kit: &mut Kit, l: Layout, t: Try) -> Res<Result<Routed, Fail>> {
         Ok(site) => site,
         Err(f) => return Ok(Err(f)),
     };
-    let r = route(kit, p, v, &site, t)?;
+    let r = route(kit, p, v, &mut site, t)?;
     kit.take_back(&mut site);
-    Ok(r.map(|(gap, walked)| Routed { site, gap, walked }))
+    Ok(r.map(|(gap, walked, chains)| Routed { site, gap, walked, chains }))
 }
 
 impl Kit {
@@ -278,19 +323,21 @@ impl Kit {
 
 fn place(kit: &mut Kit, l: Layout) -> Res<Result<Site, Fail>> {
     let (p, v, spots) = (l.p, l.v, l.spots);
-    let (keep, floats, more) = (l.keep, l.floats, l.more);
+    let (keep, floats, more, drawn) = (l.keep, l.floats, l.more, l.drawn);
     let mut site = new_site(kit, p, v, l.levels, l.runs, l.cols);
     let mut steps = || -> Res<Placed> {
-        if let Err(f) = place_power(p, v, &mut site, keep, &floats, more)? {
+        if let Err(f) = place_power(p, v, &mut site, keep, &floats, more, drawn)? {
             return Ok(Err(f));
         }
         let mut go = || -> Placed {
             lay_runs(&mut site)?;
             raise_arms(p, v, &mut site)?;
             block_gaps(p, v, &mut site);
-            let mut look = Look { p, v, hits: &mut kit.hits, around: &kit.around, spots };
+            let area = (site.w * site.h) as usize;
+            site.low.extend_from_slice(site.block.get(area..2 * area).unwrap_or(&[]));
+            let mut look = Look { p, v, hits: &mut kit.hits, around: &kit.around, spots, strict: kit.sharp };
             look.coaters(&mut site)?;
-            look.pilers(&mut site)?;
+            look.pilers(&mut site, drawn)?;
             look.fans(&mut site)
         };
         Ok(go())
@@ -302,9 +349,11 @@ fn place(kit: &mut Kit, l: Layout) -> Res<Result<Site, Fail>> {
     Ok(r?.map(|()| site))
 }
 
-fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &Site, t: Try) -> Res<Result<(Gap, Rc<Walked>), Fail>> {
+fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, t: Try) -> Res<Result<(Gap, Rc<Walked>, Option<Vec<Vec<Part>>>), Fail>> {
     let b = &*p.base;
-    let nets = nets_of(p, v, site)?;
+    let mut nets = nets_of(p, v, site)?;
+    // 站口、夹带的出口有好几个高度可选：只走地面的，架着的不算
+    nets.iter_mut().flat_map(|n| [&mut n.src, &mut n.dst]).for_each(|l| l.retain(|e| e.k < site.levels));
     if nets.iter().any(|n| n.src.is_empty() || n.dst.is_empty()) {
         return Ok(Err(Fail::new("口全被挡住", Vec::new())));
     }
@@ -317,8 +366,7 @@ fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &Site, t: Try) -> Res<Result<
     let ports = b.stations.len() * 12 + if b.edge.is_some() { 2 * site.h as usize } else { 0 } + b.fans.len() * 4;
     kit.router.open(site.w as usize, site.h as usize, site.levels as usize, ports, &site.block).then_some(()).ok_or(Odd)?;
     for n in &nets {
-        let row = |e: &End| [site.node(e.x, e.y, e.k) as f64, e.dir as f64, e.not as f64, e.flat as u32 as f64, e.cost, e.port as f64];
-        let [src, dst] = [&n.src, &n.dst].map(|l| l.iter().map(row).collect::<Vec<_>>());
+        let [src, dst] = [&n.src, &n.dst].map(|l| l.iter().map(|e| e.row(site)).collect::<Vec<_>>());
         kit.router.net(n.length as f64, &src, &dst).then_some(()).ok_or(Odd)?;
     }
     if let Some(i) = kit.router.cut_off() {
@@ -330,6 +378,7 @@ fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &Site, t: Try) -> Res<Result<
         _ => (),
     }
 
+    kit.router.sharp = kit.sharp;
     kit.router.start(t.doubt);
     if let Some(old) = t.like {
         for (i, n) in nets.iter().enumerate() {
@@ -362,8 +411,21 @@ fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &Site, t: Try) -> Res<Result<
         }
         Step::Clear => (),
     }
-    kit.router.straighten();
-    if let Some((net, fits)) = room_for(p, site) {
+    let mut chains = None;
+    if t.trim {
+        // 死头往里收，一条条线重走，喷涂机放回最省处
+        tips(kit, p, v, site);
+        let clock = kit.clock();
+        kit.router.polish(clock);
+        let m = mend(kit, p, v, site, &mut nets)?;
+        if m.any {
+            kit.router.polish(clock);
+        }
+        chains = m.chains;
+    } else {
+        kit.router.straighten();
+    }
+    if let Some((net, fits)) = room_for(p, site, t.lamps) {
         kit.router.leave_room(net, &fits);
     }
     tally(kit);
@@ -372,7 +434,7 @@ fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &Site, t: Try) -> Res<Result<
         Gap::Short(g) if g.want.is_none() => return unlit(g),
         _ => (),
     }
-    Ok(Ok((gap, Walked::take(&kit.router, site, nets, true))))
+    Ok(Ok((gap, Walked::take(&kit.router, site, nets, true), chains)))
 }
 
 /// 一条线两头一起挪了几格、中间没有新挡着的，就整条跟着挪。old、was 是上一回的线和走法（空的要重走）。返回用第几个起点、终点，经过的格
@@ -404,7 +466,7 @@ fn again(site: &Site, net: &Net, old: &Net, was: &Path) -> Option<(usize, usize,
 }
 
 /// 流速监测器放在成品进站那条线上：要在供电范围里，离站身够远。返回是第几条线、每格放不放得下；没有这条线就不留
-fn room_for(p: &Model, site: &Site) -> Option<(usize, Vec<u8>)> {
+fn room_for(p: &Model, site: &Site, lamps: &[(i32, i32)]) -> Option<(usize, Vec<u8>)> {
     let b = &*p.base;
     let (watch, power) = (b.watch?, b.power.as_ref()?);
     // 每条带的线挨着编号：前面几条带一共几截，再到这条带的最后一截
@@ -412,7 +474,7 @@ fn room_for(p: &Model, site: &Site) -> Option<(usize, Vec<u8>)> {
     let net = legs(b.chains.get(watch)?).checked_sub(1)? + b.chains[..watch].iter().map(legs).sum::<usize>();
     let cover2 = power.cover * power.cover;
     let lit = |x: i32, y: i32| {
-        site.nodes.iter().any(|n| {
+        site.nodes.iter().chain(lamps).any(|n| {
             let (dx, dy) = ((n.0 - x) as f64 * b.ew, (n.1 - y) as f64);
             dx * dx + dy * dy <= cover2
         })
@@ -454,6 +516,7 @@ fn new_site(kit: &mut Kit, p: &Model, v: &Vert, levels: i32, runs: Vec<Run>, col
     (0..levels).for_each(|_| block.extend_from_slice(&body));
     Site {
         w, h, levels, block, body, arm, half, stations, runs, cols,
+        low: Vec::new(),
         nodes: Vec::new(),
         gaps: Vec::with_capacity(b.gaps.len()),
         group_at: vec![(0, 0, 0, false); b.groups.len()],
@@ -471,7 +534,7 @@ fn square(x: i32, y: i32, reach: i32, mut put: impl FnMut(i32, i32)) {
     }
 }
 
-fn place_power(p: &Model, v: &Vert, site: &mut Site, keep: &[bool], floats: &[Option<i32>], more: &[(i32, i32)]) -> Res<Placed> {
+fn place_power(p: &Model, v: &Vert, site: &mut Site, keep: &[bool], floats: &[Option<i32>], more: &[(i32, i32)], drawn: bool) -> Res<Placed> {
     let b = &*p.base;
     let Some(power) = &b.power else { return Ok(Ok(())) };
     let r = power.r;
@@ -487,7 +550,7 @@ fn place_power(p: &Model, v: &Vert, site: &mut Site, keep: &[bool], floats: &[Op
             None => floats.get(i).copied().flatten().ok_or(Odd)?,
             Some(row) => v.cy[row] + n.dy,
         };
-        if power_too_tight(p, v, n.x, y) {
+        if !drawn && power_too_tight(p, v, n.x, y) {
             // 夹在行里的往上或往下错 1 格试试，不能伸出这行工厂
             let step = n.row.and_then(|row| {
                 let (cy, row) = (v.cy[row], &b.rows[row]);
@@ -507,12 +570,13 @@ fn place_power(p: &Model, v: &Vert, site: &mut Site, keep: &[bool], floats: &[Op
             put(site, x, y);
         }
     }
-    for (i, a) in site.nodes.iter().enumerate() {
+    let first = if drawn { p.nodes.len() } else { 0 }; // 原图就有的都没动，不用再查
+    for (i, a) in site.nodes.iter().enumerate().skip(first) {
         if let Some(b) = site.nodes[..i].iter().find(|b| !power.apart(a.0 - b.0, a.1 - b.1)) {
             return Ok(Err(Fail::new("两座供电挨着", vec![(a.0 as f64, (a.1 + b.1) as f64 / 2.0)])));
         }
     }
-    if site.nodes.iter().any(|n| site.stations.iter().any(|s| (n.0 - s.0).abs() <= power.station_x && (n.1 - s.1).abs() <= power.station_y)) {
+    if site.nodes.iter().skip(first).any(|n| site.stations.iter().any(|s| (n.0 - s.0).abs() <= power.station_x && (n.1 - s.1).abs() <= power.station_y)) {
         return Ok(Err(Fail::new("供电贴着站", Vec::new())));
     }
     Ok(Ok(()))
@@ -523,7 +587,7 @@ fn lay_runs(site: &mut Site) -> Placed {
     for i in 0..site.runs.len() {
         let Run { y, k, a, b, .. } = site.runs[i];
         for x in a..=b {
-            if x < 0 || x >= site.w || site.blocked(x, y, k) {
+            if !site.inside(x, y) || k >= site.levels || site.blocked(x, y, k) {
                 return Err(Fail::new("段压在建筑上", vec![(x as f64, y as f64)]));
             }
             site.fill(x, y, k);
@@ -536,6 +600,14 @@ fn lay_runs(site: &mut Site) -> Placed {
     Ok(())
 }
 
+/// 第 t 根分拣器接第 channel 条通道里第 y 行的带，手臂从工厂边到带子路过哪几行
+pub fn ends_at(p: &Model, v: &Vert, y: i32, channel: usize, t: usize) -> std::ops::RangeInclusive<i32> {
+    let b = &*p.base;
+    let t = &b.sorters[t];
+    let edge = b.kind(t.machine).edge[t.top as usize];
+    if t.top { v.cy[channel - 1] + edge + 1..=y - 1 } else { y + 1..=v.cy[channel] - edge - 1 }
+}
+
 /// 分拣器从工厂边伸到带子：路过的格不许有半层带（从头顶过的要第 1 层以上）
 fn raise_arms(p: &Model, v: &Vert, site: &mut Site) -> Placed {
     let b = &*p.base;
@@ -543,11 +615,9 @@ fn raise_arms(p: &Model, v: &Vert, site: &mut Site) -> Placed {
         let Run { y, k, .. } = site.runs[i];
         let mark = if k > 0 { 2 } else { 1 };
         for t in s.sorters() {
-            let (col, t) = (site.cols[t], &b.sorters[t]);
+            let (col, path) = (site.cols[t], ends_at(p, v, y, s.channel, t));
             site.set_arm(col, y, mark);
-            let edge = b.kind(t.machine).edge[t.top as usize];
-            let (from, to) = if t.top { (v.cy[s.channel - 1] + edge + 1, y - 1) } else { (y + 1, v.cy[s.channel] - edge - 1) };
-            for y in from..=to {
+            for y in path {
                 site.set_arm(col, y, mark);
                 if site.half(col, y) {
                     return Err(Fail::new("手臂碰半层带", vec![(col as f64, y as f64)]));
@@ -584,12 +654,14 @@ fn dir_of((dx, dy): (i32, i32)) -> i32 {
 /// 增产剂带从一组喷涂机背后穿过的那几格，按走的先后；还有往哪走
 fn feed_run(b: &Base, site: &Site, group: usize) -> (Vec<(i32, i32, i32)>, i32) {
     let (g, (.., k, flip)) = (&b.groups[group], site.group_at[group]);
-    let (bx, by) = g.members[0].back;
+    let (bx, by) = site.coats[g.members[0].id].back;
     let mut cells: Vec<_> = g.members.iter().map(|c| (site.coats[c.id].x + bx, site.coats[c.id].y + by, k + 2)).collect();
     if flip {
         cells.reverse();
     }
-    (cells, dir_of(if flip { (-g.dir.0, -g.dir.1) } else { g.dir }))
+    let turn = (0..4).find(|&n| turned(g.members[0].back, n) == (bx, by)).unwrap_or(0); // mend 放回去时可能转过
+    let (dx, dy) = turned(g.dir, turn);
+    (cells, dir_of(if flip { (-dx, -dy) } else { (dx, dy) }))
 }
 
 fn nets_of(p: &Model, v: &Vert, site: &Site) -> Res<Vec<Net>> {
@@ -617,7 +689,7 @@ const UP: i32 = 2;
 const DOWN: i32 = 3;
 const FAN_SLOT: [i32; 4] = [1, 3, 0, 2]; // 分流器朝向 0 时，东、西、北、南四面的口号（game-rules 第 48 条）
 /// 从这样东西出来（out），线能从哪开始；进这样东西，线要到哪
-fn ends(p: &Model, v: &Vert, site: &Site, part: Part, out: bool) -> Res<Vec<End>> {
+pub fn ends(p: &Model, v: &Vert, site: &Site, part: Part, out: bool) -> Res<Vec<End>> {
     let b = &*p.base;
     // 出来的在前面那格、进去的在后面那格
     let side = |v: i32| if out { v } else { -v };
@@ -656,7 +728,7 @@ fn ends(p: &Model, v: &Vert, site: &Site, part: Part, out: bool) -> Res<Vec<End>
             sides.map(|((dx, dy), d)| End { port: first + d, slot: FAN_SLOT[d as usize], wall: (x, y, 0), ..End::new(x + dx, y + dy, 0, if way { d } else { d ^ 1 }, true) }).collect()
         }
         Part::Pile(i) => {
-            let Pile { x, y, d } = site.piles[i];
+            let Pile { x, y, d, .. } = site.piles[i];
             vec![End::new(x + side(d.0), y + side(d.1), 0, dir_of(d), true)]
         }
         Part::Gap(i) => {
@@ -667,7 +739,7 @@ fn ends(p: &Model, v: &Vert, site: &Site, part: Part, out: bool) -> Res<Vec<End>
             (0..if out { 4 } else { 1 }).map(|k| End { cost: if k > 0 { 2 + k } else { 0 } as f64, ..End::new(g.x, y, k, dir, false) }).collect()
         }
         Part::Coat(i) => {
-            let Coat { x, y, k, back: (bx, by) } = site.coats[i];
+            let Coat { x, y, k, back: (bx, by), .. } = site.coats[i];
             vec![End::new(x - side(bx), y - side(by), k, dir_of((-bx, -by)), true)]
         }
         Part::Feeds(g) => {
@@ -741,11 +813,11 @@ fn inner_cells(b: &Base, site: &Site, part: Part, c: &mut Chain) {
             (0..=g.y1 - g.y0).for_each(|j| c.put((g.x, if g.up { g.y0 + j } else { g.y1 - j }, 0)));
         }
         Part::Coat(i) => {
-            let Coat { x, y, k, back: (bx, by) } = site.coats[i];
+            let Coat { x, y, k, back: (bx, by), .. } = site.coats[i];
             [1, 0, -1].into_iter().for_each(|j| c.put((x + j * bx, y + j * by, k)));
         }
         Part::Pile(i) => {
-            let Pile { x, y, d } = site.piles[i];
+            let Pile { x, y, d, .. } = site.piles[i];
             (-1..=1).for_each(|j| c.put((x + j * d.0, y + j * d.1, 0)));
         }
         Part::Feeds(g) => feed_run(b, site, g).0.into_iter().for_each(|q| c.put(q)),

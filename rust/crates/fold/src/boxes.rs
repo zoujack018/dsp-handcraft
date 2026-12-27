@@ -96,13 +96,18 @@ pub const FAN: usize = 8;
 const RX: i32 = 7;
 const RY: i32 = 6;
 const RW: i32 = 2 * RX + 1;
-/// 这几样东西放在一种工厂的 (dx, dy) 处碰不碰（boxes.js 的 hitsMachine，不管高度，偏严）。只和差几格有关，用到的算一次
+/// 物流站的建造盒（gamedata.js 的 GAME_BOXES，两种一样），比什么都高
+const STATION: [GameBox; 2] = [
+    GameBox { x0: -3.183, x1: 3.183, y0: -2.188, y1: 2.188, z0: 0.0, z1: 26.0 },
+    GameBox { x0: -2.188, x1: 2.188, y0: -3.183, y1: 3.183, z0: 0.0, z1: 26.0 },
+];
+/// 这几样东西放在一种工厂（最后一种是物流站）的 (dx, dy) 处碰不碰（boxes.js 的 hitsMachine，不管高度，偏严）。只和差几格有关，用到的算一次
 #[derive(Default)]
 pub struct Hits(Vec<Option<Box<[bool]>>>);
 impl Hits {
     fn table(b: &Base, kind: usize, item: usize) -> Box<[bool]> {
         const GAP: f64 = 0.02;
-        let g = &b.kinds[kind];
+        let (boxes, ew) = b.kinds.get(kind).map_or((&STATION[..], b.ew), |g| (&g.boxes[..], g.ew));
         let turn = |q: &GameBox| match item % 4 {
             0 => (q.x0, q.x1, q.y0, q.y1),
             1 => (q.y0, q.y1, -q.x1, -q.x0),
@@ -110,10 +115,10 @@ impl Hits {
             _ => (-q.y1, -q.y0, q.x0, q.x1),
         };
         let hit = |dx: i32, dy: i32| {
-            let (dx, dy) = (dx as f64 * (g.ew - SLACK), dy as f64);
+            let (dx, dy) = (dx as f64 * (ew - SLACK), dy as f64);
             b.items[item / 4].iter().any(|q| {
                 let (x0, x1, y0, y1) = turn(q);
-                g.boxes.iter().any(|a| dx + x0 < a.x1 + GAP && dx + x1 > a.x0 - GAP && dy + y0 < a.y1 + GAP && dy + y1 > a.y0 - GAP)
+                boxes.iter().any(|a| dx + x0 < a.x1 + GAP && dx + x1 > a.x0 - GAP && dy + y0 < a.y1 + GAP && dy + y1 > a.y0 - GAP)
             })
         };
         (0..RW * (2 * RY + 1)).map(|i| hit(i % RW - RX, i / RW - RY)).collect()
@@ -121,13 +126,21 @@ impl Hits {
     /// 中心放在 (x, y) 碰不碰哪台工厂
     pub fn any(&mut self, p: &Model, v: &Vert, item: usize, x: i32, y: i32) -> bool {
         let b = &*p.base;
-        self.0.resize(b.kinds.len() * 9, None);
+        self.0.resize((b.kinds.len() + 1) * 9, None);
         b.rows.iter().zip(&v.cy).any(|(r, &cy)| {
             (cy - y).abs() <= RY
                 && r.machines().any(|m| {
                     let (kind, dx) = (b.kind_of[m], x - p.cx[m]);
                     dx.abs() <= RX && self.0[kind * 9 + item].get_or_insert_with(|| Hits::table(b, kind, item))[((y - cy + RY) * RW + dx + RX) as usize]
                 })
+        })
+    }
+    /// 碰不碰哪座站：纬度高了格子变窄，紧挨着站左右两边的会撞。JS 不看这条，等独立检查退回来
+    pub fn station(&mut self, b: &Base, stations: &[(i32, i32)], item: usize, x: i32, y: i32) -> bool {
+        let kind = b.kinds.len();
+        self.0.resize((kind + 1) * 9, None);
+        stations.iter().map(|s| (x - s.0, y - s.1)).any(|(dx, dy)| {
+            dx.abs() <= RX && dy.abs() <= RY && self.0[kind * 9 + item].get_or_insert_with(|| Hits::table(b, kind, item))[((dy + RY) * RW + dx + RX) as usize]
         })
     }
 }

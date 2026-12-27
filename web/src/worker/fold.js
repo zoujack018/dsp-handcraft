@@ -36,7 +36,7 @@ const usedShare = (str) => {
 export const foldable = (p) => p.fold !== '0' && engineMode() === 'rust' && (p.orient || 'h') === 'h';
 /**
  * 平铺的 L 叠不叠。最低配置（没解锁超级磁场）的，平铺图里本来就有半层坡才叠：叠带的坡和它是同一种，不多担风险。
- * 半层坡在没解锁的存档里没验过（docs/game-rules.md 第 38 条），验过能贴就去掉这一条
+ * 半层坡在没解锁的存档里没验过（docs/game-rules.md 第 38 条），验过能贴就去掉这一条。不叠的照样把带子打磨短，只走地面（foldTask 的 ground）
  */
 export const folds = (p, L) => foldable(p) && (!earlyGame(p) || beltStats(L).top > 0); // 当场数：重走把带子放回地面时，L.airBelts 还是重走前的
 
@@ -47,11 +47,11 @@ const readyOf = (plan, cand) => (helpers) => planReadyAsync(plan, cand, helpers)
 /** 叠平铺的一张 d 要派的活；不能叠的返回 null。x 是没挑中的一张（蓝图、排法）时叠它，规矩照 d 的 */
 export function foldTask(d, p, x = d[FROM]) {
   const { calc } = d[FROM] ?? {};
-  if (!calc || !folds(p, d[FROM].plan.layout) || d.error || !d.feasible || !d.check.ok || !d.validate.ok || (calc.zone && calc.zone !== 'high')) return null;
+  if (!calc || !foldable(p) || d.error || !d.feasible || !d.check.ok || !d.validate.ok || (calc.zone && calc.zone !== 'high')) return null;
   const { width, height } = d.metrics;
   const cap = aspectCap(p) ?? (d.squash ? SQUASH_KEEP : null);
   return {
-    kind: 'fold', str: x.str, high: calc.zone === 'high',
+    kind: 'fold', str: x.str, high: calc.zone === 'high', ground: !folds(p, d[FROM].plan.layout), // 照要交的那张定：它全在地面，备选也只走地面
     // 上限按 d 算，不按 x 自己的：没挑中的可能更高、更长，叠完不能比本来要交的更出格
     maxAspect: cap && Math.max(cap, width / height, height / width), maxRows: beltZoneOf(p) === 'high' ? Math.max(CROSS_ROWS, height) : Infinity, lanky: isLanky(width, height),
     watch: calc.targets.length === 1 ? calc.targets[0].itemId : null,
@@ -75,7 +75,7 @@ export async function foldRun(d, p, id, spares, idle) {
   // 挑图时带子也算进去：省下的地抵不过多铺的带就不叠（12/27 用户：「尽量能少用就少用」）
   const costOf = (x) => withBelts(areaOf(x.w, x.h), x.stats.belts);
   const roof = withBelts(areaOf(width, height), d.metrics.belts);
-  const rest = (helpers || p.foldBudget) && spares ? spares(FOLD_OTHERS) : []; // 正常模式单线程只叠挑中的。实验按固定候选集做
+  const rest = (helpers || p.foldBudget) && spares && !task.ground ? spares(FOLD_OTHERS) : []; // 正常模式单线程只叠挑中的。实验按固定候选集做
   const count = rest.length; // 用原始位置记名次，跳过无效图时不重新编号
   /** 没挑中的下一张做成能叠的；出不了图的不要。带子反正重新走，没重走、没裁的样子就够叠；ready 做完它，挑中了「继续优化」要接着做完的那张（improve） */
   let making = 0; // 几张备选还没做好
@@ -92,7 +92,7 @@ export async function foldRun(d, p, id, spares, idle) {
         const ready = readyOf(from.plan, cand);
         const one = { ...from, plan, str, parts, ready };
         if (trackFoldRanks) one.foldRank = count - rest.length;
-        return { from: one, task: foldTask(d, p, one) };
+        return { from: one, task: { ...foldTask(d, p, one), still: false } }; // 照原大小打磨的只做要交的那张：备选自己就大、就松
       } catch (e) {
         if (p.foldBudget) throw e; // 意外漏掉一张不能记作完整实验
         /* 看下一张 */
@@ -125,7 +125,9 @@ export async function foldRun(d, p, id, spares, idle) {
     go();
   };
   try {
-    const { best, near, said } = await foldMany({ from, task }, next, pool, { prepare, sizeOf: areaOf, costOf, cap: areaOf(width, height), roof, ms: foldSoon(d.ms), most: foldLate(width * height), grace: FOLD_GRACE, settle: foldAgain, others: rest.length, halted: () => cancelled.has(id), idle: (run) => rest.length || making || idle(run), rival: idle });
+    // 有帮手的：照原大小打磨单独派，和叠带一起做
+    const apart = helpers && !task.ground;
+    const { best, near, said } = await foldMany({ from, task: apart ? { ...task, still: false } : task }, next, pool, { plain: apart ? { from, task: { ...task, still: true } } : null, prepare, sizeOf: areaOf, costOf, cap: areaOf(width, height), roof, ms: foldSoon(d.ms), most: foldLate(width * height), grace: FOLD_GRACE, settle: foldAgain, others: rest.length, halted: () => cancelled.has(id), idle: (run) => rest.length || making || idle(run), rival: idle });
     console.info(`[dsp-handcraft] 叠带：${width}×${height} → ${said.join('；')}，${((performance.now() - t) / 1000).toFixed(1)} 秒`);
     for (const one of [best, near]) if (one) one.work = made.find((m) => m.from === one.from && m.str === one.r.str)?.work;
     return { best, near };

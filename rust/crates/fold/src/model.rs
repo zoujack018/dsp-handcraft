@@ -258,6 +258,12 @@ impl Seg {
         self.first = first;
     }
 }
+impl Sorter {
+    /// 能用哪些槽（Seats::way 的编号）
+    pub fn way(&self) -> usize {
+        self.way
+    }
+}
 /// 一根分拣器：哪台工厂、接的那格带在它中心右边几列、接不接在工厂上侧（工厂在通道下面那行）、是不是往带上放、能用哪些槽
 #[derive(Clone, Copy)]
 pub struct Sorter {

@@ -8,8 +8,8 @@ import { economyOf } from '../line-tech.js';
 import { part } from '../parts.js';
 import { carvedCheck, checkPlanBlueprint, describePlan, lineParts } from './describe.js';
 import { startFlow } from './flow.js';
-import { foldable, folds } from './fold.js';
-import { beltZoneOf, earlyGame, routeOf, stationOf, wantsWide } from './params.js';
+import { foldable } from './fold.js';
+import { beltZoneOf, routeOf, stationOf, wantsWide } from './params.js';
 import { cancelled, snapshotPayload } from './progress.js';
 import { hub } from './state.js';
 
@@ -19,8 +19,8 @@ export async function planOne(calc, p, helpers, effort, restarts, onRound = null
   let plan;
   let options;
   // 高纬度太高的还要压一压或跨线（tallHigh），这张多半不是交出去的那张，不先试跑。要叠带的也不先：叠好的够了就用不着（judged）
-  const ahead = !foldable(p) || earlyGame(p);
-  const drawn = (L) => (bp) => ahead && !folds(p, L) && L.feasible && !(beltZoneOf(p) === 'high' && blueprintSize(L).height > CROSS_ROWS) && startFlow(bp, p, helpers);
+  const ahead = !foldable(p);
+  const drawn = (L) => (bp) => ahead && L.feasible && !(beltZoneOf(p) === 'high' && blueprintSize(L).height > CROSS_ROWS) && startFlow(bp, p, helpers);
   const likely = (graph, L) => {
     try {
       emitBlueprint(graph, L, { belt: Number(p.belt), sorter: Number(p.sorter), parts: lineParts(L, p), stationPrefs: p.stationPrefs, code: false, onBlueprint: drawn(L) });

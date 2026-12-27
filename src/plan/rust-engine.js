@@ -20,7 +20,7 @@ import { ITEMS, realItem } from '../gamedata.js';
 import { ENGINE_DEFAULT } from './engine.js';
 
 // npm run build:wasm / build:pgo 按源码生成。Cargo 和发布检查也从这一行读，见 rust/engine-id.mjs。
-const ABI = 29;
+const ABI = 366262396;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
