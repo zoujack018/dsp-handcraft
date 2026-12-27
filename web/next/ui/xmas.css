@@ -138,7 +138,7 @@ html:not([data-xmas='on']) .xm { display: none; }
 
 /* 下雪：三层，远的小、淡、慢，近的大、快，还带几片雪花；左右轻轻晃。只动 transform，一块砖（--h）那么高接上开头 */
 .xm-fall { position: absolute; inset: 0; overflow: hidden; }
-/* 计算器、游戏资料的飘雪（用户 12/25）：垫在中间那块最底下，表和字都在上面；有底色的格子（读数、科技条）把雪盖住 */
+/* 游戏资料的飘雪（用户 12/25）：垫在中间那块最底下（计算器也垫，做法见 calc/page.css 的 .cl-wide），表和字都在上面；有底色的格子（读数、科技条）把雪盖住 */
 .xm-host { position: relative; isolation: isolate; }
 .xm-host > .xm-fall { z-index: -1; }
 .xm-fall i { position: absolute; inset: 0 -14px; animation: xm-sway 7s ease-in-out infinite alternate; }

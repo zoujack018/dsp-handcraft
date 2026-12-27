@@ -24,8 +24,8 @@ ${pasteArea({ title: '贴一张新的', sub: raw('点这里，再<span class="vw
 <section class="nx-mid">
 <div class="vw-slot" data-slot="stats">${statsOf(null)}</div>
 <div class="nx-canvas vw-canvas" data-state="empty">
-<div class="vw-starbox" aria-hidden="true"></div>
-<div class="vw-cam" tabindex="0" aria-label="蓝图平面图：拖动平移，滚轮缩放"></div>
+<div class="vw-starbox nx-grid" aria-hidden="true"></div>
+<div class="vw-cam" tabindex="0" aria-label="蓝图平面图：拖动平移，点一下后滚轮缩放"><div class="nx-pan"></div></div>
 <svg class="vw-over" aria-hidden="true"></svg>
 <svg class="vw-lensbox nx-sheet" aria-hidden="true"></svg>
 <div class="vw-lay" aria-live="polite"></div>

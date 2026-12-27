@@ -1,9 +1,9 @@
-// 切块拼成的大图（后台 worker.js 的 bigRun，结果里带 mosaic）在页面上写的几句：太大的弹窗里、图下面「检查」里。新旧两版页面以后共用；画法在 big-sheet.js
+// 切块拼成的大图（后台 worker/big.js 的 bigRun，结果里带 mosaic）在页面上写的几句：太大的弹窗里、图下面「检查」里。新旧两版页面以后共用；画法在 big-sheet.js
 
 /** 东西多的先列这么几样，剩下的收起来 */
 const LISTED = 4;
 
-/** 太大的弹窗里写一句为什么不能切块排；big 是预告里的那一项（worker.js 的 bigForecast），切得成、没有这一项的不写 */
+/** 太大的弹窗里写一句为什么不能切块排；big 是预告里的那一项（worker/big.js 的 bigForecast），切得成、没有这一项的不写 */
 export const cutPlan = (big) => (big?.why ? `不能切成块排：${big.why.replace(/。$/, '')}。` : '');
 
 /** 高纬度的：跨线的写贴在哪条线上，一条带就够的写贴在哪两条线之间 */

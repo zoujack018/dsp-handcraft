@@ -13,7 +13,7 @@ use crate::shared::{port_rays, zone_ew};
 use data::rules::coater::coater_yaw;
 use data::rules::piler::PILER_OVER;
 use data::rules::station::STATION_PORTS;
-use data::{ItemId, SprayLevel};
+use data::{ItemId, SprayLevel, SUBSTATION};
 use model::graph::Graph;
 use model::ids::ItemKey;
 use model::layout::{
@@ -470,6 +470,20 @@ fn find_wants(
             || !env.pilers.is_empty()
                 && solid_of(ItemId(2313), c[2], yaw).is_some_and(|b| env.meets_piler(&b, c[0], c[1]))
     };
+    let masts: Vec<_> = l
+        .power_reserve
+        .iter()
+        .filter(|r| r.item_id == Some(SUBSTATION.0))
+        .flat_map(|r| &r.nodes)
+        .collect();
+    let mast = solid_of(SUBSTATION, 0.0, 0.0).expect("配电站有建造盒");
+    let wide = zone_ew(graph, &l.pos).unwrap_or(1.0);
+    let under_disk = |s: &Seat| {
+        let body = coater_solid(s.x, s.y, s.z, s.ix, s.iy);
+        masts
+            .iter()
+            .any(|n| solids_meet(&body, &mast, (n.x - s.x) * wide, n.y - s.y))
+    };
     let head_blocked = |c: &Cell| {
         let at = env.levels.get(&k2(c[0], c[1]));
         at.is_some_and(|v| v.iter().any(|&z| z > c[2] && z <= c[2] + 2.0))
@@ -627,6 +641,10 @@ fn find_wants(
         if seats.is_empty() {
             missed.push(env.names.of(item));
             continue;
+        }
+        // 骑在高处的机身会顶到预留的配电站顶盘：有别的位置就不骑那里（game-rules 第 104 条）
+        if seats.iter().any(|s| !under_disk(s)) {
+            seats.retain(|s| !under_disk(s));
         }
         // 接站时和旁边的并排留好的，就骑在那里
         if let Some(s) = seats.iter().find(|s| o.pins.contains(&[s.x, s.y, s.z])) {
@@ -2013,7 +2031,7 @@ impl FanGeo {
 }
 
 /// 喷涂机骑在 (x, y) 第 z 层、取料格在 (ix, iy) 时的建造盒
-fn coater_solid(x: f64, y: f64, z: f64, ix: f64, iy: f64) -> Solid {
+pub(super) fn coater_solid(x: f64, y: f64, z: f64, ix: f64, iy: f64) -> Solid {
     solid_of(COATER, z, coater_yaw(ix - x, iy - y)).expect("喷涂机有建造盒")
 }
 

@@ -653,6 +653,24 @@ export default {
   '换成算{0}': 'Auf {0} umstellen',
   '蓝图太大，带不过来': 'Bauplan zu groß zum Übertragen',
   '回生成器复制，再贴到这里': 'Im Generator kopieren und hier einfügen',
+  // 一塔一物接传送带：切掉站、留口
+  '传送带送来': 'Per Band geliefert',
+  '在 dspbp.com 打开': 'Auf dspbp.com öffnen',
+  '接进来的原料': 'Anzuschließende Materialien',
+  '一塔一物：{0} 台{1}，左边接传送带，点「生成蓝图」出图': 'Eine Station, ein Produkt: {0} × {1}, links Bänder anschließen. Klicke „Bauplan erstellen“',
+  '一塔一物：{0} 台{1}，左右两边接传送带，点「生成蓝图」出图': 'Eine Station, ein Produkt: {0} × {1}, links und rechts Bänder anschließen. Klicke „Bauplan erstellen“',
+  '一塔一物满载：{0} 台{1}，左边接传送带，点「生成蓝图」出图': 'Eine Station, ein Produkt, volle Auslastung: {0} × {1}, links Bänder anschließen. Klicke „Bauplan erstellen“',
+  '一塔一物满载：{0} 台{1}，左右两边接传送带，点「生成蓝图」出图': 'Eine Station, ein Produkt, volle Auslastung: {0} × {1}, links und rechts Bänder anschließen. Klicke „Bauplan erstellen“',
+  // 左栏选项、画布提示、多选
+  '禁用自动集装机': 'Ohne Auto-Stapler',
+  '禁用叠带': 'Ohne Band-Überlappung',
+  '要几份 {0}{1}': 'Kopien nötig {0}{1}',
+  '布局图：拖动平移，点一下后滚轮缩放': 'Plan: ziehen zum Verschieben, nach Klick Mausrad zum Zoomen',
+  '星图：拖动移动，点一下后滚轮缩放，点星星看详情，双击星进它的星系': 'Sternenkarte: Ziehen zum Verschieben, nach Klick Mausrad zum Zoomen, Stern anklicken für Details, Doppelklick auf einen Stern öffnet sein System',
+  '蓝图平面图：拖动平移，点一下后滚轮缩放': 'Grundriss: ziehen zum Verschieben, nach Klick Mausrad zum Zoomen',
+  '（按住 Shift 可以连续选择）': '(Umschalt halten für Mehrfachauswahl)',
+  '（已选 {0} 样）': '({0} gewählt)',
+  '（最多 {0} 样）': '(max. {0})',
 };
 
 // 只在新版页面某一块里才这么翻的：[选择器, { 中文: 译文 }]

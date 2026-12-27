@@ -1,5 +1,6 @@
 // 大图（1000 台以上的线切成块，拼成一张）里网页后台用到的函数：见 web/src/parts.js。
-// 切块、菜单、站格在 src/plan/big，叠带和它的核对在 src/plan/fold，装箱在 src/emit/pack；怎么串起来在 worker.js 的 blockTask、bigRun。
+// 切块、菜单、站格在 src/plan/big，叠带和它的核对在 src/plan/fold，装箱在 src/emit/pack；怎么串起来在 worker/block.js 的 blockTask、worker/big.js 的 bigRun。
+import { BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR, PACK_LIMIT } from '../../../src/plan/tuning.js';
 import { relabelBlueprint } from '../../../src/codec/relabel.js';
 import { H, MENU, MENU_HIGH } from '../../../src/plan/big/menu.js';
 import { NORTH, SOUTH } from '../../../src/emit/pack/bands.js';
@@ -9,7 +10,6 @@ export { cutLine, halve, spillOf } from '../../../src/plan/big/cut.js';
 export { estimateArea } from '../../../src/plan/big/estimate.js';
 export { MENU, EXTRA, MENU_HIGH, EXTRA_HIGH, HIGH_MAX, STRIP, shapeOptions } from '../../../src/plan/big/menu.js';
 export { slotCaps } from '../../../src/plan/big/station-slots.js';
-export { foldChecked } from '../../../src/plan/fold/index.js';
 export { HIGH } from '../../../src/emit/pack/bands.js';
 export { packCross, crossErrors, CROSS_STEPS, CROSS_CIRCLE, CROSS_ZONES, SOUTH_ROWS } from '../../../src/emit/pack/cross.js';
 export { packBlocks, placesOf, landsSomewhere, fitsCircle, CIRCLE, packSteps } from '../../../src/emit/pack/index.js';
@@ -22,6 +22,8 @@ export { goalsFor } from '../../../src/plan/flow-check.js';
  */
 const FOLDED = 0.87;
 const FOLDED_SPRAY = 0.12;
+/** 勾了「禁用叠带」的宽多少：26 张大图（赤道 14、高纬度 12）开、关各排一遍，宽度的几何平均是 1.16 倍、1.19 倍（2026/12/27） */
+const FLAT = 1.16;
 /** 高纬度跨线的：线南 50 行，线北 25 行、一圈少四分之一的格，折成线南的格一共多少行 */
 const HIGH_ROWS = SOUTH.H + (NORTH.H * NORTH.cells) / SOUTH.cells;
 const sprayedShare = ({ units }) => units.reduce((n, u) => n + (u.spray ? u.count : 0), 0) / units.reduce((n, u) => n + u.count, 0);
@@ -31,18 +33,18 @@ const sprayedShare = ({ units }) => units.reduce((n, u) => n + (u.spray ? u.coun
  */
 const FIX = { base: -0.122, smelter: 0.23, size: 0.041, most: 4.7 };
 const FIX_HIGH = { base: -0.279, smelter: 0.285, size: 0.321, most: 2.7 };
-/** 整张大约多宽（格；高纬度是线南几格）。blocks：cutLine 的，带着 area（一份估几格） */
-export function guessWidth(blocks, high = false) {
+/** 整张大约多宽（格；高纬度是线南几格）。blocks：cutLine 的，带着 area（一份估几格）；fold 叠不叠带 */
+export function guessWidth(blocks, high = false, fold = true) {
   const total = (f) => blocks.reduce((sum, b) => sum + b.n * f(b), 0);
   const area = total((b) => b.area);
   const fix = high ? FIX_HIGH : FIX;
   const size = Math.min(fix.most, area / total(() => 1) / 3000);
   const folded = total((b) => b.area * (FOLDED - FOLDED_SPRAY * sprayedShare(b.calc)));
-  return (folded / (high ? HIGH_ROWS : H)) * Math.exp(fix.base + (fix.smelter * total((b) => smelterArea(b.calc, b.n))) / area + fix.size * size);
+  return (fold ? 1 : FLAT) * (folded / (high ? HIGH_ROWS : H)) * Math.exp(fix.base + (fix.smelter * total((b) => smelterArea(b.calc, b.n))) / area + fix.size * size);
 }
 
 /**
- * 一块一种形状从头做到尾大约几秒，照参照机（worker.js 的 TIME_MODEL.ref）单线程算。
+ * 一块一种形状从头做到尾大约几秒，照参照机（worker/estimate.js 的 TIME_MODEL.ref）单线程算。
  * 2026/12/24 拿考试 28 题的用时（Windows，8 个帮手一起做，测速比参照机慢 15%）凑的，整张估的是实际的 0.75～1.5 倍，中位 1.02。改了 menu.js 的档位或叠带要重新凑
  */
 const SPRAYED = 1.6; // 喷增产剂的多几条带子、好多喷涂机，叠起来费时
@@ -53,8 +55,8 @@ const PACK_SECONDS = 8;
 const CROSS_PACK_SECONDS = 3;
 const CROSS_SHARE = 0.4;
 /** 活的时限（毫秒，慢机器再乘倍数）：只防卡死和帮手悄悄没了，正常的碰不到 */
-export const blockLimit = (b) => Math.max(120, 12 * blockSeconds(b)) * 1000;
-export const PACK_LIMIT = 120000;
+export const blockLimit = (b) => Math.max(BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR * blockSeconds(b)) * 1000;
+export { PACK_LIMIT };
 /** 整张大约几秒。lanes 几个帮手一起做，slow 这台机器比参照机慢几倍 */
 export function guessSeconds(blocks, lanes, slow = 1, high = false) {
   const each = blocks.flatMap((b) => (high ? MENU_HIGH : MENU).map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));

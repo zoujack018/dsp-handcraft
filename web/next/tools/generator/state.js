@@ -1,6 +1,7 @@
 // 生成器的设置：几样目标（物品编号、每分钟）、左栏那几项、外部供应、配方、珍奇、科技选项。
 // 新版自己存一份（dsphc-gen-next）；第一次打开照旧版存的（dsp-handcraft:settings）读一遍，旧版那份不写（格式不一样，免得写坏旧版，
 // docs/frontend.md 第四节）。科技选项照全站那份（dsphc-tech，计算器、旧版也读写；写法同旧版 web/src/app.js 的 techValue）
+import { PAGE_DEFAULTS as DEFAULTS, TUNE_HIGH, FRESH } from '../../../../src/plan/tuning.js';
 import { pileNow } from '../../lib/pile.js';
 import { readDefs } from '../../../src/handoff.js';
 import { economyOf } from '../../../src/line-tech.js';
@@ -16,7 +17,7 @@ export const CHOICES = {
   assembler: ['2303', '2304', '2305', '2318'], smelter: ['2302', '2315', '2319'], chemical: ['2309', '2317'], lab: ['2901', '2902'],
   belt: ['1', '2', '3'], sorter: ['2011', '2012', '2013', '2014'], station: ['ils', 'pls', ''], power: ['substation', 'tesla', ''],
   pile: ['1', '2', '3', '4'], pilertech: ['0', '1', '2', '3', '4', '5', '6'], spray: ['0', ...[1, 2, 3].flatMap((l) => [String(l), `${l}|speed`, `${l}|machines`, `${l}|power`, `${l}|last`])],
-  fracengine: ['template', 'anneal'], full: ['0', '1'],
+  fracengine: ['template', 'anneal'], full: ['0', '1'], piler: ['1', '0'], fold: ['1', '0'],
 };
 /** 全站同步的那几项（同旧版 TECH_NAMES；物流站不同步：跟着排列方案变）。
  *  物流站叠几层（pile，运输站集装物流）也同步：计算器的一塔一物按它算一条带运多少，两边「约 x 带」才对得上（12/25） */
@@ -27,24 +28,9 @@ const CALC_NAMES = ['belt', 'smelter', 'assembler', 'chemical', 'lab', 'spray'];
 export const SPRAY_MODES = ['extra', 'speed', 'machines', 'power', 'last'];
 const CALC_SPRAY_MODES = SPRAY_MODES.slice(0, 4);
 
-export const DEFAULTS = {
-  targets: [{ id: 6005, rate: 60 }], sel: 0, layout: 'line', effort: 'normal', lat: 'equator', warper: '0', beacon: '1', rust: '1', fracengine: 'template', full: '0', lumino: 1, wind: 100, defs: null,
-  ext: [], recipes: {}, rare: true, rareOff: [], stationPrefs: null,
-  assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', station: 'ils', stationPick: 'ils', pile: '4', pilertech: '0', power: 'substation', spray: '0', sprayWay: 'last', autoSorter: null,
-};
-
-/** 「高科技」那一套（parts.js 的 TUNES 也用） */
-export const TUNE_HIGH = { power: 'substation', station: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', spray: '0', pilertech: '6', pile: '4', labstack: 9 };
-/** 第一次来的人看到的：白糖每分钟 60、高科技那一套（用户 12/25「把白糖 60 作为新用户一进来看的第一页」「第一个默认设置全部都调为高科技」）。
- *  只在新旧两版都没存过设置时用（load）；DEFAULTS 不动，存着的旧设置缺哪项还照它补，以前用过的人看到的不变 */
-export const FRESH = { ...DEFAULTS, targets: [{ id: 6006, rate: 60 }], ...TUNE_HIGH };
+export { DEFAULTS, TUNE_HIGH, FRESH };
 
 const pick = (v, key) => (CHOICES[key].includes(String(v)) ? String(v) : DEFAULTS[key]);
-/** 一塔一物得有物流站：不接站（传送带）时换成上次选的那种（同旧版 applyLayout 的 stationPick） */
-export function fixStation(st) {
-  if (st.station) st.stationPick = st.station;
-  else if (st.layout === 'tower' && !consumeMode(st)) st.station = st.stationPick;
-}
 /** 读进来的设置理一遍：认不出的照默认 */
 function clean(s, known) {
   const st = structuredClone(DEFAULTS);
@@ -57,7 +43,6 @@ function clean(s, known) {
   if (targets.length) st.targets = targets;
   st.sel = Math.min(Math.max(0, Number(s?.sel) || 0), st.targets.length - 1);
   for (const key of Object.keys(CHOICES)) if (s && key in s) st[key] = pick(s[key], key);
-  st.stationPick = s?.stationPick === 'pls' ? 'pls' : 'ils';
   // Rust 加速默认开（同旧版）：存着的只认自己点过的（rustPicked）
   st.rustPicked = s?.rustPicked === true;
   if (!st.rustPicked) st.rust = DEFAULTS.rust;
@@ -178,6 +163,7 @@ function readBack() {
  * 新版没有的长宽比、全站同步的科技（别的页面改了它跟着换；叠几层另外比，lib/pile.js）、物品面板翻到第几页这种只管界面的、以前没有这一项它补上的默认
  */
 const NOT_OWN = new Set([...TECH_NAMES, 'page', 'barOff', 'orient', 'orientPicked', 'targetId', 'rate', 'legacyTarget', 'sprayway', 'aspect']);
+const NEW_ONLY = ['piler', 'fold']; // 旧版没有的两项：照旧版那份读的时候，新版自己存的留着
 function editedInOld(then, now) {
   const a = fromOld(parse(then)), b = fromOld(parse(now));
   if (!b) return false;
@@ -198,7 +184,10 @@ export function load(known, linked = false) {
   const old = read(OLD), { pile, late } = pileNow();
   let s = parse(read(STORE));
   if (typeof s !== 'object') s = null; // 坏数据当没有
-  if (old && editedInOld(s?.old, old)) s = fromOld(parse(old)) ?? s;
+  if (old && editedInOld(s?.old, old)) {
+    const o = fromOld(parse(old));
+    if (o) s = { ...o, ...Object.fromEntries(NEW_ONLY.filter((k) => s?.[k] !== undefined).map((k) => [k, s[k]])) };
+  }
   const tech = readTech(), none = !s && !Object.keys(tech).length, calcUsed = !!(read('dsq-calc-tabs') ?? read('dsq-calc-next'));
   let st = clean(s ?? FRESH, known);
   // 没存过设置、可在计算器或旧版里用过、全站科技里有不是高科技的：科技照原来的默认，不拼成半套高科技（增产剂不算哪一档的，不比）。
@@ -213,7 +202,6 @@ export function load(known, linked = false) {
     const had = readTech(), miss = TECH_NAMES.filter((n) => !(n in had) && !(calcUsed && CALC_NAMES.includes(n)));
     if (miss.length) writeTech(st, miss);
   }
-  fixStation(st);
   const goals = readBack().filter((g) => known(g.id)), key = (list) => list.map((t) => `${t.id}:${t.rate}`).join();
   if (goals.length && st.layout !== 'tower' && key(goals) !== key(st.targets)) {
     st.targets = goals.map(({ id, rate }) => ({ id, rate }));
@@ -243,8 +231,8 @@ export function saveUses(st, uses) {
 /** old 是存的时候旧版那份的原文，下次打开比一比就知道在旧版里改过没有（load） */
 export function save(st) {
   try {
-    const { targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter, stationPick } = st;
-    localStorage.setItem(STORE, JSON.stringify({ old: read(OLD), targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter, stationPick, ...Object.fromEntries(Object.keys(CHOICES).map((k) => [k, st[k]])), labstack: st.labstack, lumino: st.lumino, wind: st.wind }));
+    const { targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter } = st;
+    localStorage.setItem(STORE, JSON.stringify({ old: read(OLD), targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter, ...Object.fromEntries(Object.keys(CHOICES).map((k) => [k, st[k]])), labstack: st.labstack, lumino: st.lumino, wind: st.wind }));
   } catch {
     /* 存不了就算了 */
   }
@@ -276,8 +264,10 @@ export function paramsOf(st) {
     ...(st.sprayOf && st.sprayOf.at === st.spray ? { sprayOf: { ...st.sprayOf.of } } : {}), // 计算器带来的逐行喷法（share.js），增产剂改过就不照它了
     ...(canAutoSort(st) ? { autoSorter: autoSorterOn(st) } : {}),
     warper: tower ? '0' : st.warper, full: full ? '1' : '0', aspect: '', effort: st.effort, fracengine: st.fracengine, beacon: st.beacon,
+    ...(st.piler === '0' ? { piler: '0' } : {}), // 勾了「禁用自动集装机」才带，不勾的和以前一样
+    ...(st.fold === '0' ? { fold: '0' } : {}), // 勾了「禁用叠带」才带
     ...(st.layout === 'line' || consume ? { carve: true } : {}), lat: st.lat, stationPrefs: st.stationPrefs ?? null, orient: 'h', labstack: st.labstack, lumino: st.lumino, wind: st.wind,
-    // 不带 big：大的线切不切成块排由后台定（worker.js 的 wantsBig，标准在 src/plan/big/worth.js；用户 12/24「这个不用交给用户决定」），
+    // 不带 big：大的线切不切成块排由后台定（worker/big.js 的 wantsBig，标准在 src/plan/big/worth.js；用户 12/24「这个不用交给用户决定」），
     // 切成块拼的大图照 draw.js 的 drawBig 画、below.js 的 mosaicLines 写说明
     // 消耗页的阵列：「排列方案」「搜索力度」灰掉不管，按直接生成、标准档出；填了每排几台 × 几排的照这个排（同旧版 buildParams）
     ...(consume ? { layout: 'line', effort: 'normal' } : {}),

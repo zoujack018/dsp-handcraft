@@ -1,4 +1,4 @@
-// 生成中「布局图」：后台一边搜一边交来目前最好的那张（worker.js 的 preview，规划器的模型，web/src/model.js 的 renderModel），
+// 生成中「布局图」：后台一边搜一边交来目前最好的那张（worker/line.js 的 preview，规划器的模型，web/src/model.js 的 renderModel），
 // 转成新图纸的模型（ui/sheet.js 的 sheetModel 那样的）再画（sheetSvg），样子和排好的那张一样。用到才下。
 // 规划器的坐标 y 朝上、原点在 origin，竖排的（rotated）出蓝图时整张顺时针转 90°：这里照转好的位置摆（字照旧正着写）
 import { sliceRoutes, footprint } from '../../../src/drawing.js';

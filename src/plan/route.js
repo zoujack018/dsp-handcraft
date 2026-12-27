@@ -22,6 +22,7 @@ import { BELT_SPEED } from '../gamedata.js';
 import { productCap } from './piling.js';
 import { SORTER_HEADROOM } from '../rules/sorter.js';
 import { WORK } from './work.js';
+import { EARLY_WARMUP, EARLY_EXPLORE, EARLY_SPAN } from './tuning.js';
 
 export { STATION_SIZE, TRUNK, STATION_COLS, STATION_SLOTS } from './layout/shared.js';
 
@@ -38,8 +39,8 @@ export const DEFAULTS = {
   sorterStack: 1,
   // 估的站位让供电（边缘放站又要供电时）：搜索估站要放的空地（plan/holes.js 的 sites）和估供电各算各的，常常看中同一块空地，
   // 后处理先替供电选位置时就把这块占了，站只好贴到外面把外框撑大。0 不让；1 后处理先替供电选位置时把估的站位当成已有的站让开
-  // （plan/index.js 的 finishOne）；2 搜索估供电时也让开（layout/score.js），两边对得上。
-  // 美观档开 2（web/src/worker.js、tools/exam/cells.js 的 EFFORT.fine，plan/index.js 的 planFrame 转进来）；标准档开了考卷里有几条线大 16%~22%，不开
+  // （plan/finish-one.js 的 finishOne）；2 搜索估供电时也让开（layout/score.js），两边对得上。
+  // 美观档开 2（web/src/worker.js、tools/exam/cells.js 的 EFFORT.fine，plan/frame.js 的 planFrame 转进来）；标准档开了考卷里有几条线大 16%~22%，不开
   holdHoles: 0,
   maxTracks: 3, // 分拣器最长 3 格 => 每个通道最多 3 条地面轨道
   // 第 4 条轨：每根分拣器都够得着时（下方那行接第 0~2 条、上方那行接第 1~3 条）一个通道排 4 条地面轨道（layout/tracks.js）。
@@ -119,7 +120,7 @@ export function stackCapOf(ro = {}) {
 export function productCapOf(ro = {}) {
   return productCap(BELT_SPEED[ro.belt ?? DEFAULTS.belt] * 60, ro.stack ?? DEFAULTS.stack, ro.sorterStack ?? DEFAULTS.sorterStack, ro.pilers ?? DEFAULTS.pilers, ro.pileModel ?? DEFAULTS.pileModel);
 }
-/** 集装分拣器往带上叠几层（route 选项 sorterStack，见 DEFAULTS）：不小于 1 的整数，后处理放集装机用（plan/index.js 的 finishOne） */
+/** 集装分拣器往带上叠几层（route 选项 sorterStack，见 DEFAULTS）：不小于 1 的整数，后处理放集装机用（plan/finish-one.js 的 finishOne） */
 export function sorterStackOf(ro = {}) {
   return Math.max(1, Math.floor(ro.sorterStack ?? DEFAULTS.sorterStack) || 1);
 }
@@ -282,9 +283,6 @@ function layout(graph, rows, options, opt, pads, blocks, streets, holePlan, loos
 // 开不开都不改结果：提前问的下限不超过最终代价，也不超过供电之前那一问的下限（score.js 的 preLegSorterFloor），rejectFloor 对下限单调，
 // 所以只是拒得早；没有供电那一问时，拒掉的本来也会被 runRound 的接受判断拒掉，随机数序列一样。
 // 定点精修（place.js 的 polish）被拒的候选不进存档，多拦会改存档，所以那里传 earlySorters: false
-const EARLY_WARMUP = 64; // 每条线前这么多次两臂交替（各 32 次）
-const EARLY_EXPLORE = 16; // 之后每这么多次强制走一次平均用时大的那臂
-const EARLY_SPAN = 32; // 滑动平均：每臂前 EARLY_SPAN 个样本按算术平均起步，之后每个新样本占 1/EARLY_SPAN
 const earlyStats = new WeakMap(); // graph → 统计；线程各自一份
 function earlyStatsOf(graph) {
   let s = earlyStats.get(graph);

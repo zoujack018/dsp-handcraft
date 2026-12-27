@@ -9,7 +9,7 @@ import { starKind, starKindName, themeName } from '../../../../src/seed/index.js
 import { RARE_ITEM, RARES, hasRare } from '../../../src/seed-scan.js';
 import { icon } from '../../ui/icon.js';
 import { esc } from '../../ui/html.js';
-import { wheelArea, REACH } from '../../ui/wheel.js';
+import { wheelArea } from '../../ui/wheel.js';
 import { planeXY, constellations, SUN_R, systemOf, layoutSystem, twinkleOf, twinkle } from './orbit.js';
 import { starSvg as paperStar, bodySvg, sunSvg, dotR as paperDotR } from './look.js';
 import { starName, tagsOf, itemsOf, SPECIAL } from './facts.js';
@@ -33,7 +33,7 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
   const box = document.createElement('div');
   box.className = 'sd-map paper';
   box.tabIndex = 0;
-  box.setAttribute('aria-label', '星图：拖动移动，滚轮缩放，点星星看详情，双击星进它的星系');
+  box.setAttribute('aria-label', '星图：拖动移动，点一下后滚轮缩放，点星星看详情，双击星进它的星系');
   box.innerHTML = '<svg class="pp-dust" aria-hidden="true"></svg><svg class="sd-svg" aria-hidden="true"></svg><div class="sd-labs"></div>';
   host.append(box);
   const dustSvg = box.firstElementChild;
@@ -1090,23 +1090,10 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
     e.preventDefault();
     enterSystem(i);
   });
-  // 鼠标在中间那个圆里时滚轮缩放，出了圆滚页面（用户 12/25）。圆最大到画布的高；星区、星系缩得比它小时跟着缩
-  const zooming = wheelArea(box, (e) => {
-    if (!g) return false;
-    const [x, y] = local(e);
-    if (Math.hypot(x - W / 2, y - H / 2) > half()) return false;
-    let cx = 0, cy = 0, R = 0;
-    if (sysOn) R = Math.max(60, ...(sys?.roots ?? []).map((b) => b.orbit + b.r));
-    else {
-      const xs = nodes.map((n) => n.wx), ys = nodes.map((n) => n.wy);
-      cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-      cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      R = Math.max(...nodes.map((n) => Math.hypot(n.wx - cx, n.wy - cy)));
-    }
-    return Math.hypot(x - W / 2 - (cx - view.cx) * view.k, y - H / 2 + (cy - view.cy) * view.k) <= R * view.k + REACH;
-  });
+  // 滚轮平常滚页面，点过星图才缩放
+  const zooming = wheelArea(box);
   box.addEventListener('wheel', (e) => {
-    if (!zooming(e)) return;
+    if (!g || !zooming(e)) return;
     e.preventDefault();
     const [x, y] = local(e);
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * H : e.deltaY;

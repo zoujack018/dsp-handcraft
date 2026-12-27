@@ -1,4 +1,4 @@
-// 布局数据模型：route()（plan/route.js）排出来、后处理（plan/index.js 的 finishOne / finishTail）接着改、出蓝图（emit/blueprint.js）
+// 布局数据模型：route()（plan/route.js）排出来、后处理（plan/finish-one.js 的 finishOne / finishTail）接着改、出蓝图（emit/blueprint.js）
 // 和度量（metrics/）读的那个布局对象 L。这里只放对它的只读查询，规划器、出蓝图、度量都从这里拿，互相不依赖。
 // 字段：rows、segments（取放段）、legs（高架和出入口）、chains（每种物品一条带：parts 依次是段、高架、研究站夹带）、
 // sorterList、ports、stations、power …… 各字段谁写谁读见 docs/rust-port.md「布局对象」。
@@ -44,7 +44,7 @@ export function chainTiles(layout, chain) {
         outPort = true;
         main.push(...l.cells);
         if (!l.direct && l.seam == null) main.push([l.edge, l.py, 0]);
-        if (l.post) main.push(...l.post); // 出口往外多接的一节（边上被别的带压着时，plan/index.js 的 extendCrossedPorts）
+        if (l.post) main.push(...l.post); // 出口往外多接的一节（边上被别的带压着时，plan/deliver.js 的 extendPorts）
         if (l.stub) {
           main.push(...l.stub.slice().reverse());
           outStation = l.station;

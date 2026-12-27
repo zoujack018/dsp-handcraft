@@ -1,4 +1,5 @@
 // 工厂横着挪：整行挪、从某一台起往右挪。上下两行对着伸的分拣器在一条矮通道里错不开时，靠它让开
+import { FOLD_SLIDE_STARTS as STARTS, FOLD_SLIDE_LANES, FOLD_SLIDE_STEPS, FOLD_SLIDE_LIMIT } from '../tuning.js';
 import { leftOf, rightOf, machineStationX } from './common.js';
 import { slideFast } from './fast.js';
 import { channelPlans, laneSearch, leftFirst, seat, seatPrep } from './channels.js';
@@ -60,7 +61,6 @@ function besideStation(P, r) {
   return out;
 }
 
-const STARTS = [0, -1, -2, -3]; // 整行先挪这么多格起头，近的先试；往右起头的卡住了自己会让，不用另试
 /** 一条通道从严到松几种排法：同一行同一层的两段隔 2 格、分拣器不加长；隔 1 格；隔 2 格但分拣器可以加长 1 格，先只加长还够快的（arms.js），再不行都可以（够不够让试跑说） */
 export const RELAX = [{ gap: 2, longer: 0 }, { gap: 1, longer: 0 }, { gap: 2, longer: 1 }, { gap: 2, longer: 1, slow: true }];
 
@@ -150,19 +150,19 @@ function slider(P, c, segs, left, limit, memo) {
     let cut = false; // 有没有挪到右边不让再挪的
     const { next } = laneSearch(P, c, h, segs, { blocks, gap, longer, slow });
     let lanes = [];
-    for (let m; lanes.length < 10 && (m = next()); ) lanes.push(m);
+    for (let m; lanes.length < FOLD_SLIDE_LANES && (m = next()); ) lanes.push(m);
     let best = null;
     for (const start of STARTS) {
       if (P.meter.late) break;
       if (leftOf(machines[0]) + start < left) continue;
       for (const { at } of lanes) {
         const row = machines.map(() => start);
-        for (let step = 0; step < 60; step++) {
+        for (let step = 0; step < FOLD_SLIDE_STEPS; step++) {
           const end = rightOf(machines.at(-1)) + row.at(-1);
           cut ||= end > limit;
           if (end > limit || (best && end >= best.end) || hitsStation(row)) break;
           for (let i = 0; i < S.n; i++) dx[i] = mine[i] < 0 ? 0 : row[mine[i]];
-          const r = seat(S, h, at, blocks, gap, { shift: dx, limit: 600 });
+          const r = seat(S, h, at, blocks, gap, { shift: dx, limit: FOLD_SLIDE_LIMIT });
           if (r.ok) {
             best = { end, row: row.slice() };
             break;

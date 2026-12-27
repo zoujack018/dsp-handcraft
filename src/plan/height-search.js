@@ -1,5 +1,6 @@
 // 高纬度先试单区还是两区。只搜生产区的断行和通道，不做实际布线。
 // 这是选搜索顺序的估算。没枚举所有组序，没看供电、高架和槽位，不能据此宣告无解。
+import { STRIP_SLACK, STRIP_SURE as SURE } from './tuning.js';
 import { buildGraph } from './graph.js';
 import { spectralOrder, stationEstimate } from './typeset.js';
 
@@ -91,14 +92,12 @@ export function stripHeight(groups, width) {
  * 排出来的高大约是 stripHeight 的几倍（连一座物流站）；第一座以外的物流站每座多占多少格，摊到块宽上加高。
  * 42 块排成了的跨线块拟合：不算站时平均差 25%，站多的估小 2~3 倍；算上以后差 13%
  */
-export const STRIP_SLACK = 1.3;
+export { STRIP_SLACK };
 const STATION_AREA = 400;
 /** stations 座物流站在 width 格宽的块里多占几行 */
 export const stationRows = (stations, width) => (STATION_AREA * Math.max(0, stations - 1)) / width;
 /** 块比工厂行宽出来的列（左右边缘、出入口） */
 export const EDGE = 3;
-/** 估的高超过上限的几成就算放不下：再矮的偶尔能横着排进去 */
-const SURE = 0.96;
 
 /**
  * 最宽 rows × aspect 格时估的高超过 rows 行：整张放不下，优先排两区。按配方序和谱序里矮的那种算。

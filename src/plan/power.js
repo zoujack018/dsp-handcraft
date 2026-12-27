@@ -18,7 +18,8 @@ import { portRays, zoneEw } from './layout/shared.js';
 import { chainTiles } from '../model/layout.js';
 import { inDiskBand, POWER, powerReach } from '../rules/power.js';
 import { STATION_PORTS } from '../rules/station.js';
-import { solidOf } from '../emit/latitude.js';
+import { coaterYaw } from '../rules/coater.js';
+import { solidOf, solidsMeet } from '../emit/latitude.js';
 import { stationClash } from './stations.js';
 import { WORK } from './work.js';
 
@@ -104,7 +105,7 @@ const target = (T, i) => (T.bid[i] === NOBID ? { x: T.x[i], y: T.y[i], what: T.w
  * 被占的格子（不分高度）与需要供电的目标点。power 是供电设施的物品编号（决定能不能贴着工厂本体放）。
  * 工厂本体左右各多算 1 格（同一行两台之间那 1 格缝也算占用），除非实测过这种设施可以贴着这种工厂放
  * （gamedata.js 的 powerHugs：电力感应塔贴所有工厂；卫星配电站按 substationPad，第六张体积测试）。rowGaps=true 时一律不多算。
- * skipStubs=true 时站的接线（leg.stub）除了站口那 STUB_KEEP 格都当空地：看把接线挪开以后能放在哪（plan/index.js 的 powerRoom）；
+ * skipStubs=true 时站的接线（leg.stub）除了站口那 STUB_KEEP 格都当空地：看把接线挪开以后能放在哪（plan/finish-one.js 的 powerRoom）；
  * keepStubs 里的那几条（L.legs 的下标）挪不了，照样算占着。
  */
 export function occupancy(L, { rowGaps = false, power = null, skipStubs = false, keepStubs = null } = {}) {
@@ -263,7 +264,16 @@ function markDisk(L, occ, skipStubs = false, keepStubs = null) {
   }
   for (const w of L.warperLinks || []) scan(w.cells);
   for (const p of L.proLines || []) scan(p.cells);
+  // 骑在第 3~5 层的喷涂机，机身也会顶到顶盘（实测，game-rules 第 104 条）
+  const ew = zoneEw(L) ?? 1;
+  for (const c of L.coaters || []) {
+    const body = solidOf({ itemId: 2313, localOffset: [{ z: c.z ?? 0 }], yaw: [coaterYaw(c.ix - c.x, c.iy - c.y)] });
+    const reach = (sx, sy) => { let n = 0; while (solidsMeet(body, MAST, sx * n * ew, sy * n)) n++; return n - 2; }; // 往这边最远撞到第几格，减去底座半宽 1
+    const [w, e, s, n] = [reach(-1, 0), reach(1, 0), reach(0, -1), reach(0, 1)];
+    for (let dx = -w; dx <= e; dx++) for (let dy = -s; dy <= n; dy++) occ.add(c.x + dx, c.y + dy);
+  }
 }
+const MAST = solidOf({ itemId: 2212, localOffset: [{ z: 0 }] });
 
 // 实际选塔和复用塔位时，站身 7×7 以外紧邻的两列也可能撞站。
 const POLE_BOX = solidOf({ itemId: 2201, localOffset: [{ z: 0 }] });

@@ -74,6 +74,7 @@ export default {
   '物流站 {0} 与 {1} 碰撞': 'Logistics station {0} collides with {1}',
   '物流站 {0} 与 {1} 相距 {2} 格，游戏里两站中心至少要隔 {3} 格（约 {4} m）': 'Logistics stations {0} and {1} are {2} cells apart; in game their centers must be at least {3} cells (about {4} m) apart',
   '图高 {0} 行，{1}（{2}°~{3}°）最矮的纬度带只有 {4} 行，贴的时候会跨过分割线（游戏报「非法跨越回归线」）': 'The blueprint is {0} rows tall but the shortest latitude band in {1} ({2}°–{3}°) has only {4} rows, so pasting it crosses a band line (the game reports an illegal tropic crossing)',
+  '图高 {0} 行，哪里都贴不下。一张最高 {1} 行': 'The blueprint is {0} rows tall and does not fit anywhere. One blueprint can be at most {1} rows tall',
   '东西向按{0}最窄的格（赤道的 {1}%）算，{2} {3} 和{4} {5} 会撞': 'With the narrowest east-west cells in {0} ({1}% of the equator), {2} {3} and {4} {5} collide',
   '物流站 {0} 和 {1} 东西向离得近：贴到{2}的 {3}° 附近时两站只隔 {4} m，游戏要 {5} m': 'Logistics stations {0} and {1} are too close east-west: pasted in {2} near {3}° they are only {4} m apart, the game needs {5} m',
   '图宽 {0} 格，{1}的纬度带一圈只有 {2} 格，贴不下': 'The blueprint is {0} cells wide but one full ring of the {1} latitude band has only {2} cells, so it does not fit',
@@ -130,7 +131,7 @@ export default {
   '分拣器 {0} {1}槽位 {2} 未知': 'Sorter {0}: {1} end slot {2} is unknown',
   '分拣器 {0} {1}槽位 {2} 与位置不符': 'Sorter {0}: {1} end slot {2} does not match the position',
   '分拣器 {0} {1}连到了不支持的建筑': 'Sorter {0}: {1} end connects to an unsupported building',
-  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「偏角太大」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': 'Sorter {0} is too steep: ends differ by {1} levels, {2}° > {3}° (the game reports "Too steep"; tested: a length-1 sorter from a belt at 0.5 levels to an assembler turns red)',
+  '分拣器 {0} 太斜：两头高差 {1} 层、{2}° > {3}°（游戏报「偏角太大」；实测 0.5 层的带子接长 1 的分拣器到制造台变红）': 'Sorter {0} is too steep: ends differ by {1} levels, {2}° > {3}° (the game reports "Deflection too much"; tested: a length-1 sorter from a belt at 0.5 levels to an assembler turns red)',
   '有 {0} 根分拣器接在高处的带子上，赤道上不超过 {1}°，离赤道远、东西向的格子变窄（或整张转 90° 贴）时可能太斜贴不上（如分拣器 {2}；实测低纬度 D1 D4 D6 D11 D13 变红）': '{0} sorters connect to raised belts: at most {1}° on the equator, but away from the equator, where east-west cells get narrower (or if the whole blueprint is pasted turned 90°), they may be too steep to paste (e.g. sorter {2}; tested at low latitude: D1 D4 D6 D11 D13 turned red)',
   '分拣器 {0} 与 {1} 在 {2} 接到同一格或交叉，会碰撞': 'Sorters {0} and {1} connect to the same cell or cross at {2}, they will collide',
   // 分拣器两头跨的格数按当地格宽算，东西向的离赤道越远越短（check.js 的 sorterSpan，game-rules 第 64 条）

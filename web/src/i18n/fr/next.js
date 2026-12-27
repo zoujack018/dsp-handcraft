@@ -653,6 +653,24 @@ export default {
   '换成算{0}': 'Passer à {0}',
   '蓝图太大，带不过来': 'Plan trop grand pour être transféré',
   '回生成器复制，再贴到这里': 'Copiez-le dans le générateur et collez-le ici',
+  // 一塔一物接传送带：切掉站、留口
+  '传送带送来': 'Livré par convoyeur',
+  '在 dspbp.com 打开': 'Ouvrir sur dspbp.com',
+  '接进来的原料': 'Matériaux à raccorder',
+  '一塔一物：{0} 台{1}，左边接传送带，点「生成蓝图」出图': 'Une station, un produit: {0} × {1}, convoyeurs à raccorder à gauche. Cliquez sur « Générer le plan »',
+  '一塔一物：{0} 台{1}，左右两边接传送带，点「生成蓝图」出图': 'Une station, un produit: {0} × {1}, convoyeurs à raccorder des deux côtés. Cliquez sur « Générer le plan »',
+  '一塔一物满载：{0} 台{1}，左边接传送带，点「生成蓝图」出图': 'Une station, un produit, station pleine: {0} × {1}, convoyeurs à raccorder à gauche. Cliquez sur « Générer le plan »',
+  '一塔一物满载：{0} 台{1}，左右两边接传送带，点「生成蓝图」出图': 'Une station, un produit, station pleine: {0} × {1}, convoyeurs à raccorder des deux côtés. Cliquez sur « Générer le plan »',
+  // 左栏选项、画布提示、多选
+  '禁用自动集装机': 'Sans groupeur auto.',
+  '禁用叠带': 'Sans convoyeurs superposés',
+  '要几份 {0}{1}': 'Copies requises {0}{1}',
+  '布局图：拖动平移，点一下后滚轮缩放': 'Plan: glissez pour déplacer, cliquez puis molette pour zoomer',
+  '星图：拖动移动，点一下后滚轮缩放，点星星看详情，双击星进它的星系': 'Carte: faites glisser pour déplacer, cliquez puis molette pour zoomer, cliquez sur une étoile pour les détails, double-clic sur une étoile pour entrer dans son système',
+  '蓝图平面图：拖动平移，点一下后滚轮缩放': 'Vue en plan: glissez pour déplacer, cliquez puis molette pour zoomer',
+  '（按住 Shift 可以连续选择）': '(maintenez Maj pour en choisir plusieurs)',
+  '（已选 {0} 样）': '({0} choisis)',
+  '（最多 {0} 样）': '({0} au plus)',
 };
 
 // 只在新版页面某一块里才这么翻的：[选择器, { 中文: 译文 }]

@@ -3,7 +3,7 @@
 // 写法照旧版 web/src/app.js 的 sharePlan、shareHandoff、applyHandoff
 import { encodeShare, decodeShare } from '../../../src/share-code.js';
 import { readHandoff } from '../../../src/handoff.js';
-import { CHOICES, SPRAY_MODES, fixStation, paramsOf, sprayParts, sprayValue } from './state.js';
+import { CHOICES, SPRAY_MODES, paramsOf, sprayParts, sprayValue } from './state.js';
 import { consumeMode, luminoOf, windOf } from './consume.js';
 
 export const ACID = 1116; // 硫酸
@@ -47,7 +47,7 @@ export function sharePlan(st, idOfName, aspect = '', acid = false) {
     smelter: st.smelter, assembler: st.assembler, chemical: st.chemical, lab: st.lab, belt: st.belt, sorter: st.sorter, pile: st.pile, pilertech: st.pilertech,
     labstack: st.labstack, power: st.power, station: st.station, spray: sp.mode === 'speed' && sp.level ? `${sp.level}|speed` : String(sp.level), sprayMode: sp.mode,
     beltless: p.layout === 'flat', tower, full, effort: st.effort, lat: st.lat, grid: p.grid ?? null, aspect, warper: st.warper, beacon: st.beacon,
-    fracengine: st.fracengine, lumino: st.lumino, wind: st.wind, rare: st.rare, rareOff: st.rareOff.filter((id) => id !== ACID), autoSorter: st.autoSorter,
+    fracengine: st.fracengine, piler: st.piler, fold: st.fold, lumino: st.lumino, wind: st.wind, rare: st.rare, rareOff: st.rareOff.filter((id) => id !== ACID), autoSorter: st.autoSorter,
   };
 }
 /** 短码（编不出、太长给 null，分享这一页的干净地址） */
@@ -63,7 +63,7 @@ export function takeLink(loc = location) {
   if (params.has('s')) {
     const p = decodeShare(params.get('s'));
     h = p ? readHandoff(`#plan=${encodeURIComponent(JSON.stringify(p))}`) : null;
-    if (h) h.more = { pilertech: p.pilertech, warper: p.warper, beacon: p.beacon, fracengine: p.fracengine, grid: p.grid, lumino: p.lumino, wind: p.wind };
+    if (h) h.more = { pilertech: p.pilertech, warper: p.warper, beacon: p.beacon, fracengine: p.fracengine, piler: p.piler, fold: p.fold, grid: p.grid, lumino: p.lumino, wind: p.wind };
     params.delete('s');
   }
   const plan = readHandoff(loc.hash);
@@ -102,10 +102,9 @@ export function applyLink(st, h, byId) {
     st.rare = h.rare;
     st.rareOff = [...new Set([...(h.rareOff ?? []), ...(h.ext.includes(ACID) ? [] : [ACID])])];
   }
-  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'fracengine']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
+  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'fracengine', 'piler', 'fold']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
   st.defs = h.defs ?? null; // 计算器带来的新物品、新配方（同旧版 applyHandoff：分享来的没有，清掉）
   st.layout = h.beltless ? 'flat' : h.tower ? 'tower' : 'line';
-  fixStation(st);
   // 计算器带过来的一塔一物是每分钟：折成几带（分享链接带了几带的照它）
   if (h.tower && st.full === '0') for (const t of st.targets) if (!(t.belts > 0)) t.belts = beltsOf(t.rate, st);
   return h.targets.length - known.length;

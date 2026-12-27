@@ -36,7 +36,9 @@
 .cl-lscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding-bottom: 8px; }
 .cl-hot { position: relative; flex: none; height: 144px; z-index: 2; }
 .cl-mid { overflow-x: auto; overflow-y: hidden; }
-.cl-wide { min-width: 1000px; height: 100%; display: flex; flex-direction: column; }
+/* 飘雪（ui/xmas.js）是这里头一个、不设 z-index，后面三块都是 position: relative，自然盖在它上面。
+   别给这层加 isolation 或 z-index：表里弹出的菜单会被关在里面，压不过左下的按钮、手机的底栏（用户 12/26「不要下拉菜单层级出现错误」） */
+.cl-wide { min-width: 1000px; position: relative; height: 100%; display: flex; flex-direction: column; }
 .cl-scr { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .cl-page [data-anim] { position: relative; }
 .cl-page :is(.hv-b, .mi, .mw, .stat, .hot, .pk, .chip .x, .act, .seg button, .goal .grid button, .goal .pm button) { cursor: pointer; }
@@ -57,7 +59,8 @@
 .cl-page .way .mi > small .nx-ic { margin-right: 6px; }
 .cl-page .way .mi > small > span { min-width: 34px; }
 html:not(:lang(zh)) .cl-page .td .mi { font-size: 13px; }
-.cl-page .hv:hover:not(.shut) > .mm, .cl-page .hv.open > .mm { display: block; }
+.cl-page .hv.open > .mm { display: block; }
+@media (hover: hover) { .cl-page .hv:hover:not(.shut) > .mm { display: block; } } /* 触屏点过的那格一直算指着，不收 */
 .cl-page .shut > .mm { display: none !important; }
 /* 弹开：淡入、从上面落下 4（同旧版 .pill-menu）；收起不动画 */
 @starting-style { .cl-page .mm { opacity: 0; translate: 0 -4px; } }
@@ -108,7 +111,7 @@ html:not(:lang(zh)) .cl-page .td .mi { font-size: 13px; }
 .cl-page .st .hv > .mm { display: block; visibility: hidden; opacity: 0; translate: 0 -4px; transition: none; }
 /* 藏着的菜单（visibility: hidden）照样算页面宽：手机上整页比屏幕宽、能左右拖（发版前审查 12/25 量的 360 宽屏 431～526）。窄屏把科技条横着收住，竖着照样往下开 */
 @media (width < 768px) { .cl-page .st { overflow-x: clip; } }
-.cl-page .st .hv:hover:not(.shut) > .mm { visibility: visible; opacity: 1; translate: 0 0; transition: visibility 0s var(--cl-d2), opacity var(--cl-d1) var(--cl-ease) var(--cl-d2), translate var(--cl-d1) var(--cl-ease) var(--cl-d2); }
+@media (hover: hover) { .cl-page .st .hv:hover:not(.shut) > .mm { visibility: visible; opacity: 1; translate: 0 0; transition: visibility 0s var(--cl-d2), opacity var(--cl-d1) var(--cl-ease) var(--cl-d2), translate var(--cl-d1) var(--cl-ease) var(--cl-d2); } }
 .cl-page .st .hv.open > .mm { visibility: visible; opacity: 1; translate: 0 0; transition: opacity var(--cl-d1) var(--cl-ease), translate var(--cl-d1) var(--cl-ease); }
 
 /* ---------- 读数四格：点一格，下面列明细；下面一道粗线滑到点的那格 ---------- */
@@ -343,11 +346,23 @@ html:not(:lang(zh)) .cl-left .chips:has(> .chip:nth-child(4)) .chip { height: 26
 
 /* ---------- 平板、分屏：两栏照旧，中间横着滚 ---------- */
 @media (640px < width < 1152px) {
-  .cl-page .nx-shell { grid-template-columns: var(--side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  .cl-page .nx-shell > .nx-mid { grid-area: auto; }
+  /* body.cl-page：压过 ui/shell.css 给三栏页的「左右两栏叠成一列」，不然左栏只占上半截 */
+  body.cl-page .nx-shell { grid-template-columns: var(--side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  body.cl-page .nx-shell > .nx-mid { grid-area: auto; }
 }
 /* ---------- 手机：叠起来，整页一起滚（手机版还没设计，这里只保证不坏） ---------- */
 @media (max-width: 640px) {
+  /* 两个生成按钮就是底栏（用户 12/26「底栏应该放生成蓝图的那2个键」）：钉在屏幕底、一左一右，高 72、上面一道粗线，同别的页的底栏（ui/shell.css 的 .nx-phbar） */
+  body.cl-page { padding-bottom: 72px; }
+  .cl-hot { position: fixed; inset: auto 0 0; z-index: 25; height: 72px; display: grid; grid-template-columns: 8fr 7fr; background: var(--cl-bg); border-top: var(--frame-w) solid var(--frame); }
+  .cl-page .hot, .cl-page .hot.tw { position: static; height: auto; min-width: 0; padding: 0 clamp(12px, 4vw, 16px); display: flex; flex-direction: column; justify-content: center; }
+  .cl-page .hot b { padding-right: 0; }
+  .cl-page .hot small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cl-page .hot .cl-arrow { display: none; }
+  html:not(:lang(zh)) .cl-page .hot b { font-size: 14px; line-height: 17px; white-space: normal; }
+  html:not(:lang(zh)) .cl-page .hot small { margin-top: 4px; }
+  /* 科技条自己不占层：弹出的菜单直接压在底栏上面，科技条照样从底栏下面滑过去 */
+  .cl-page .st, .cl-page .st:is(:hover, :has(.open)) { z-index: auto; }
   .cl-left { overflow: visible; }
   .cl-lscroll { overflow: visible; }
   .cl-mid { overflow: visible; }
@@ -360,6 +375,7 @@ html:not(:lang(zh)) .cl-left .chips:has(> .chip:nth-child(4)) .chip { height: 26
   .cl-page .sc > .mm .mi { height: auto; min-height: 36px; }
   .cl-page .mw-m { min-width: 0; }
   .cl-page .mw { height: auto; min-height: 44px; grid-template-columns: 1fr minmax(44px, max-content) minmax(52px, max-content) minmax(52px, max-content); column-gap: 8px; padding: 4px 12px; }
+  .cl-page .mw.h { min-height: 0; }
   .cl-page .sc > .mm .mi > .t { flex: 0 1 auto; }
   .cl-page .sc > .mm .mi > small { flex: 1 1 0; min-width: min-content; } /* 至少放得下最长的一个词，名字太长的自己折行 */
   .cl-page .stats { height: auto; grid-template-columns: 1fr 1fr; }

@@ -9,6 +9,7 @@
 // 风机自己是电线杆（连接 16.5 m、覆盖 7.7 m），隔 10.5 m 连成一张网，挨着你的电网贴上就接上。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { GAME_VERSION, CELL_M } from '../gamedata.js';
+import { MOST_ROWS } from '../emit/tall.js';
 import { fits, zoneOpt, zoneNote } from './common.js';
 import { WIND_MW } from './specs.js';
 
@@ -20,15 +21,15 @@ export const WIND_GAP = 10.5 / CELL_M;
 const LINK = 16.5 / CELL_M;
 const BODY = { x: -0.2387, hx: 1.1738, hy: 1.2932 }; // 建造盒（朝向 0，格）
 
-/** 这片纬度（最窄格宽 ew）下的间距：{ dx, dy, sx 错开几格 }，挑 dx × dy 最小的 */
-export function windPitch(ew) {
+/** 这片纬度（最窄格宽 ew）下的间距：{ dx, dy, sx 错开几格 }，挑 dx × dy 最小的；most 南北最多隔几格（没有这样的回 null） */
+export function windPitch(ew, most = Infinity) {
   let best = null;
   const min = WIND_GAP + 0.01;
   for (let dx = Math.ceil(min / ew); dx <= Math.ceil(min / ew) + 4; dx++) {
     const sx = Math.floor(dx / 2);
     const lat = Math.min(sx, dx - sx) * ew;
     const dy = Math.max(Math.ceil(min / 2), Math.ceil(Math.sqrt(Math.max(0, min * min - lat * lat)) - 1e-9));
-    if (!best || dx * dy < best.dx * best.dy) best = { dx, dy, sx };
+    if (dy <= most && (!best || dx * dy < best.dx * best.dy)) best = { dx, dy, sx };
   }
   return best;
 }
@@ -66,7 +67,13 @@ export function windArray(mw, { wind = 1, early = false, zone = 'equator', maxWi
   const W = Number(wind) > 0 ? Number(wind) : 1;
   const z = zoneOpt(zone);
   const o = { maxWidth: Math.min(maxWidth ?? Infinity, z.cells), maxHeight: Math.min(maxHeight ?? Infinity, z.rows), maxAspect };
-  const p = windPitch(z.ew);
+  let p = windPitch(z.ew);
+  // 自己填的排数多、照最省地的间距高过 161 行：南北收一格、东西放宽，还能一张贴下
+  const tall = (q) => grid(shape.rows, shape.rows, 1, q, z.ew).height > MOST_ROWS;
+  if (shape?.rows >= 1 && tall(p)) {
+    const q = windPitch(z.ew, p.dy - 1);
+    if (q && !tall(q)) p = q;
+  }
   const per = WIND_MW * W;
   const fixed = shape ? windShape(shape, p, z, o) : null;
   const need = fixed ? fixed.rows * fixed.m : Math.max(1, Math.ceil(mw / per - 1e-9));

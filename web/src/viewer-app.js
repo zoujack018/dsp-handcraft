@@ -87,7 +87,7 @@ const state = {
 
 const isStation = (b) => b.itemId === 2103 || b.itemId === 2104;
 
-/** 解开的蓝图 → 画图要的建筑表（同 worker.js 的 inspectBlueprint；跨纬度的蓝图各区照 areaShifts 摆） */
+/** 解开的蓝图 → 画图要的建筑表（同 worker/describe.js 的 inspectBlueprint；跨纬度的蓝图各区照 areaShifts 摆） */
 function lookOf(bp) {
   const shift = areaShifts(bp.areas); // 跨纬度的蓝图：各区挪到一张图上（全球蓝图居中摞，src/view/areas.js）
   const productOf = (id) => {

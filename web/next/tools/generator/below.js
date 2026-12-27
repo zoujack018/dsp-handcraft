@@ -16,7 +16,7 @@ function warperNote(w) {
 }
 
 /**
- * 切块拼成的大图（worker.js 的 bigRun，结果里的 mosaic）的几条 [{ t, err, must }]：产量不够的块（红）、几种块几份、怎么贴、
+ * 切块拼成的大图（worker/big.js 的 bigRun，结果里的 mosaic）的几条 [{ t, err, must }]：产量不够的块（红）、几种块几份、怎么贴、
  * 块之间运什么、还要从外面送多少、副产物要运走、哪几座站缺翘曲器、运输科技要高。原句同旧版 web/src/big-note.js 的 mosaicNotes（那边写成 <li>，这边一句一项）；
  * 块之间运的东西多于 5 样时只列 4 样，后面写还有几样（旧版收进「还有 N 样」的折叠里）
  */
@@ -43,7 +43,7 @@ export function mosaicLines(m) {
   li.push({ t: '运输机、运输船的科技要高，不然料送不够。' });
   return li;
 }
-/** 跨线图（高纬度排太高时，worker.js 的 tallHigh → crossRun）出图后的几句：两块多大、怎么贴；两块各做各的写线北做几成；太长的写调低产量（同旧版状态栏，一句一项，外语页按句翻） */
+/** 跨线图（高纬度排太高时，worker/line.js 的 tallHigh → crossRun）出图后的几句：两块多大、怎么贴；两块各做各的写线北做几成；太长的写调低产量（同旧版状态栏，一句一项，外语页按句翻） */
 function crossLines(c) {
   return [
     `跨线图：线南 ${c.south.x}×${c.south.y}、线北 ${c.north.x}×${c.north.y}。贴的时候吸到 46.8° 线上。`,
@@ -63,7 +63,7 @@ function zoneNote(d) {
 /** 排不出可行的图时按问题种类合并成几行（同旧版的 PEN） */
 const PEN = { tracks: '通道里带子太多，分拣器够不着', slots: '工厂一侧要接的物品超过分拣器位', shortfall: '有工厂取不到料', clash: '上下两行的分拣器撞在同一列', slow: '分拣器不够快', belt: '带子流量超过单条带运力', level: '高架叠不下', route: '有带子接不上', spray: '有带子留不出喷涂机的位置', power: '有工厂不在供电范围内', width: '超过宽度上限', height: '超过长度上限' };
 
-/** 出图后试跑的话（web/src/worker.js 的 yieldGuard，同旧版 flowNotes）：产不够写实际能产多少；多放了工厂的写几台、为什么 */
+/** 出图后试跑的话（web/src/worker/judge.js 的 yieldGuard，同旧版 flowNotes）：产不够写实际能产多少；多放了工厂的写几台、为什么 */
 function flowNotes(d) {
   const li = shortNotes(d.flow, fmt).map((x) => ({ t: `${x.name}实际约产 ${x.got}/分，要的是 ${x.rate}。`, err: true }));
   const extra = d.feasible ? extraNote(d.extra, (id) => SORTER[id]) : '';
@@ -73,9 +73,9 @@ function flowNotes(d) {
 
 /**
  * li [{ t 一句话, err 要改的（红）, must 贴的时候非知道不可, ok 通过 }]，dev 是控制台里看的细节。flat：无带蓝图不报（DSQ 的槽位写法、隔空连带子是无带流本来的样子），
- * li 是 null，这一栏藏起来（同旧版）。cut：这个网站能切块排（有「Rust 加速」、没灰掉），排不成又差一样设置就能切的写差哪样（worker.js 的 cutHint）
+ * li 是 null，这一栏藏起来（同旧版）。cut：这个网站能切块排（有「Rust 加速」、没灰掉），排不成又差一样设置就能切的写差哪样（worker/big.js 的 cutHint）
  */
-const SHEETS = /份粘贴|粘贴 \d+ 份|要贴 \d+ 张/; // 一张放不下：不写玩家就只贴一份
+const SHEETS = /份粘贴|粘贴 \d+ 份|要贴 \d+ 张|^接进来的原料要叠/; // 一张放不下：不写玩家就只贴一份；一塔一物接传送带：单层的带子不够运
 export function notesOf(d, { flat = false, cut = false } = {}) {
   const li = [], dev = [];
   const check = d.check ?? { ok: true, errors: [], warnings: [] }, validate = d.validate ?? { errors: [] }, m = d.metrics ?? {};

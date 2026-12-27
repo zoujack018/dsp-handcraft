@@ -9,6 +9,7 @@
 //   夹角 86.7° 以内满功率、110° 以外没有。绕一整圈平均 0.546（恒星偏离赤道面 0~30° 都在 0.546~0.553），所以一圈的出力不随星球自转变，
 //   每块平均约 0.197 MW × 光能利用率，一排 333 块约 65.5 MW。
 import { toStr, fromStr } from '../vendor/codec/parser.js';
+import { BEACON_ID } from '../codec/beacon.js';
 import { GAME_VERSION } from '../gamedata.js';
 
 const PANEL = 2205;
@@ -93,7 +94,7 @@ export function checkSolarRing(str, { section = false, totalRows = 1 } = {}) {
   const bp = fromStr(str.trim());
   const errors = [];
   const err = (m) => errors.length < 100 && errors.push(m);
-  const B = bp.buildings;
+  const B = bp.buildings.filter((b) => b.itemId !== BEACON_ID); // 信标放在圈外一点，不算板
   let H = bp.dragBoxSize.y;
   if (bp.dragBoxSize.x >= RING_CELLS) err(`图宽 ${bp.dragBoxSize.x} 格，赤道一圈只有 ${RING_CELLS} 格`);
   if (H > 161) err(`图高 ${H} 格，放不进赤道那条带（161 行）`);

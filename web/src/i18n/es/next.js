@@ -653,6 +653,24 @@ export default {
   '换成算{0}': 'Cambiar a {0}',
   '蓝图太大，带不过来': 'El plano es demasiado grande para pasarlo',
   '回生成器复制，再贴到这里': 'Cópialo en el generador y pégalo aquí',
+  // 一塔一物接传送带：切掉站、留口
+  '传送带送来': 'Llega por cinta',
+  '在 dspbp.com 打开': 'Abrir en dspbp.com',
+  '接进来的原料': 'Materias primas a conectar',
+  '一塔一物：{0} 台{1}，左边接传送带，点「生成蓝图」出图': 'Una estación por producto: {0} × {1}, con cintas que conectar a la izquierda. Pulsa "Generar plano"',
+  '一塔一物：{0} 台{1}，左右两边接传送带，点「生成蓝图」出图': 'Una estación por producto: {0} × {1}, con cintas que conectar a ambos lados. Pulsa "Generar plano"',
+  '一塔一物满载：{0} 台{1}，左边接传送带，点「生成蓝图」出图': 'Una estación por producto, carga máxima: {0} × {1}, con cintas que conectar a la izquierda. Pulsa "Generar plano"',
+  '一塔一物满载：{0} 台{1}，左右两边接传送带，点「生成蓝图」出图': 'Una estación por producto, carga máxima: {0} × {1}, con cintas que conectar a ambos lados. Pulsa "Generar plano"',
+  // 左栏选项、画布提示、多选
+  '禁用自动集装机': 'Sin Apilador Automático',
+  '禁用叠带': 'Sin cintas superpuestas',
+  '要几份 {0}{1}': 'Copias necesarias {0}{1}',
+  '布局图：拖动平移，点一下后滚轮缩放': 'Plano: arrastra para mover, haz clic y usa la rueda para hacer zoom',
+  '星图：拖动移动，点一下后滚轮缩放，点星星看详情，双击星进它的星系': 'Mapa Estelar: arrastra para mover, haz clic y usa la rueda para hacer zoom, haz clic en una estrella para ver detalles, doble clic para entrar en su sistema',
+  '蓝图平面图：拖动平移，点一下后滚轮缩放': 'Planta: arrastra para mover, haz clic y usa la rueda para hacer zoom',
+  '（按住 Shift 可以连续选择）': '(mantén Mayús para elegir varios)',
+  '（已选 {0} 样）': '({0} elegidos)',
+  '（最多 {0} 样）': '(máx. {0})',
 };
 
 // 只在新版页面某一块里才这么翻的：[选择器, { 中文: 译文 }]

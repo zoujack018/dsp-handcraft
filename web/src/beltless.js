@@ -102,11 +102,11 @@ export function passSplitters(chains, byIdx, itemOf) {
 }
 
 /**
- * buildings：worker.js 的 inspectBlueprint 给的；icon(物品 ID)：以 (0, 0) 为中心、0.8 格见方的图标（app.js 的 drawIcon），没有给 null；
+ * buildings：worker/describe.js 的 inspectBlueprint 给的；icon(物品 ID)：以 (0, 0) 为中心、0.8 格见方的图标（app.js 的 drawIcon），没有给 null；
  * parts：接了物流站时各块 [{ kind: 'station' | 'mid', members 建筑编号 }]（repack.js 的 zone.parts），没有就是一整块带子区。
  * 返回 svg（带 viewBox，看图工具按它适配）、items（带子运的物品和颜色，按第一次出现）、ends（带头有标签的是原料、带尾的是产物）、
  * groups（工厂图例：标号、产物、设备、几叠、叠几层）、几样数。
- * opt.seam：跨线图（worker.js 的 crossRun）两区之间那条 46.8° 线在哪（游戏的 y），另给楼层、缩略图和单层的带子。
+ * opt.seam：跨线图（worker/cross.js 的 crossRun）两区之间那条 46.8° 线在哪（游戏的 y），另给楼层、缩略图和单层的带子。
  * opt.pieces（同 opt.viewer 一起给，大图 big-sheet.js 用）：不给 svg，给 pieces：每样建筑一列 { x, y 图上的中心, draw() 画出这一个 }，
  * 按画的先后分成 boxes 机器、extra 别的建筑、arms 分拣器和供电、base 物流站、zoneArms 两头都不接机器的分拣器、tops 压在带子上的小设备和进出口；
  * colorOf 物品 → 颜色，sheet 图框，viewBox 整张的取景。opt.stationTip：物流站照生成器那样带悬停提示

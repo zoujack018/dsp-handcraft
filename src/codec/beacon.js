@@ -121,9 +121,10 @@ function blockedBy(tall, x, y, height) {
 /**
  * 挑信标的格子：空格，先看供电够不够得着；near 'open'（有带的）再看周围 3×3 空不空（外框左下角外面两格也算），
  * 'belt'（无带）再看离传送带多近；然后看高建筑挡不挡投影；最后挑离左下角近的。一格空的都没有就放在左下角外面一格。
+ * ports：不接站的图从哪几节带子接到图外（[{ x, y, dx, dy }]，朝外是哪一边），信标不能挡着玩家接带子。
  * 返回 { x, y, height }：挡着的把投影抬到挡不住（最高 37.5，星际站 34 m 也盖得过）
  */
-function spotFor(buildings, near, ew, powerEw, inside) {
+function spotFor(buildings, near, ew, powerEw, inside, ports) {
   const xs = buildings.map((b) => b.localOffset[0].x);
   const ys = buildings.map((b) => b.localOffset[0].y);
   const x0 = Math.floor(Math.min(...xs));
@@ -143,19 +144,32 @@ function spotFor(buildings, near, ew, powerEw, inside) {
   const belts = near === 'belt' ? buildings.filter((b) => isBelt(b.itemId)).map((b) => b.localOffset[0]) : [];
   const beltDist = (x, y) => Math.min(...belts.map((o) => Math.hypot(o.x - x, o.y - y)));
   // 有带的四周常是一圈传送带：左下角外面两格也算（蓝图外框往外长一点；游戏不管建筑在不在蓝图区域里，无带蓝图的区域只写 1×1）
-  const out = near === 'open' && !inside ? 2 : 0;
+  // 炮、太阳能板这些排得密、自己又宽的，两格还在别人身上，再往外找
+  const reach = near === 'open' && !inside ? [2, 4, 6] : [0];
   let best = null;
-  for (let y = y0 - out; y <= y1; y++)
-    for (let x = x0 - out; x <= x1; x++) {
-      if (!free(x, y) || (inside && !powered(x, y))) continue;
-      // 四周 8 格空几格：全空的最先；不全空的每少一格算离左下角远 3 格
-      const around = near === 'belt' && belts.length ? Math.round(beltDist(x, y) * 10) * 1e3 : near === 'open' ? (open(x, y) ? 0 : 1e5 + 3 * (8 - freeAround(x, y))) : 0;
-      // 挡着的：有带的排在四周全空的后面，无带的约等于离传送带远 5 格；差得越多越往后
-      const lack = blockedBy(tall, x, y, base);
-      const key = (powers.length && !powered(x, y) ? 1e7 : 0) + around + (lack > 0 ? 5e4 + Math.ceil(lack) * 100 : 0) + Math.abs(x - x0) + Math.abs(y - y0);
-      if (!best || key < best.key) best = { x, y, key, lack };
-    }
-  if (!best && inside) return null;
+  // 口在最外沿的（离图外最近的就是它），信标不能和它一样靠外；不在最外沿的，只让开正前方三格宽
+  const outer = ports.map((p) => buildings.every((b) => (b.localOffset[0].x - p.x) * p.dx + (b.localOffset[0].y - p.y) * p.dy < 0.5));
+  const inWay = (x, y) => (p, i) => {
+    const ahead = (x - p.x) * p.dx + (y - p.y) * p.dy;
+    return ahead >= 0 && (outer[i] || Math.abs((x - p.x) * p.dy) + Math.abs((y - p.y) * p.dx) <= 1);
+  };
+  const look = (out, over = 0) => {
+    for (let y = y0 - out; y <= y1 + over; y++)
+      for (let x = x0 - out; x <= x1 + over; x++) {
+        if (!free(x, y) || (inside && powers.length && !powered(x, y)) || ports.some(inWay(x, y))) continue;
+        // 四周 8 格空几格：全空的最先；不全空的每少一格算离左下角远 3 格
+        const around = near === 'belt' && belts.length ? Math.round(beltDist(x, y) * 10) * 1e3 : near === 'open' ? (open(x, y) ? 0 : 1e5 + 3 * (8 - freeAround(x, y))) : 0;
+        // 挡着的：有带的排在四周全空的后面，无带的约等于离传送带远 5 格；差得越多越往后
+        const lack = blockedBy(tall, x, y, base);
+        const key = (powers.length && !powered(x, y) ? 1e7 : 0) + around + (lack > 0 ? 5e4 + Math.ceil(lack) * 100 : 0) + Math.abs(x - x0) + Math.abs(y - y0);
+        if (!best || key < best.key) best = { x, y, key, lack };
+      }
+    return best;
+  };
+  reach.some((out) => look(out));
+  // 口占着左边和下边，或者那边够不着电：再看上边、右边外面
+  if (ports.length && !(best?.key < 1e7)) [2, 4].some((out) => look(out, out)?.key < 1e7);
+  if (!best && (inside || ports.length)) return null;
   const at = best ?? { x: x0 - 1, y: y0, lack: blockedBy(tall, x0 - 1, y0, base) };
   return { x: at.x, y: at.y, height: Math.min(37.5, Math.ceil((base + Math.max(0, at.lack)) * 2) / 2) };
 }
@@ -164,12 +178,12 @@ function spotFor(buildings, near, ew, powerEw, inside) {
  * 往蓝图对象里加一座全息信标（原地改 bp，返回加的那座）；名称一行，说明多行，icon 是标识图标的物品编号（0 不设）。蓝图里已经有信标的不再加。
  * near：'open' 找四周空的格子（有带的），'belt' 找传送带附近（无带的）
  */
-export function addBeaconTo(bp, words, { near = 'open', digitalSignalId = 0, areaIndex = 0, ew = 1, powerEw = 1, inside = false } = {}) {
+export function addBeaconTo(bp, words, { near = 'open', digitalSignalId = 0, areaIndex = 0, ew = 1, powerEw = 1, inside = false, ports = [] } = {}) {
   if (!bp.buildings.length || bp.buildings.some((b) => b.itemId === BEACON_ID)) return null;
   // 跨线时两个区域的坐标各自从零起算，只用本区的空位和供电。
   const buildings = bp.areas?.length > 1 ? bp.buildings.filter((b) => b.areaIndex === areaIndex) : bp.buildings;
   if (!buildings.length) return null;
-  const at = spotFor(buildings, near, ew, powerEw, inside);
+  const at = spotFor(buildings, near, ew, powerEw, inside, ports);
   if (!at) return null;
   const parameters = new Int32Array(2048);
   parameters[0] = LOOK.color;

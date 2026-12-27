@@ -34,7 +34,7 @@ const REACH = new Map(Object.values(POWER).map((p) => [p.itemId, p.cover / CELL_
 
 /**
  * str 蓝图字符串；order 线号顺序（物品编号）；letters 产物编号 → 字母；bad 报错时出了问题的物品（那几条带子画成红虚线）；
- * size 引擎报的宽、高（尺寸线上写这个）；seam 跨线图 46.8° 线在哪（worker.js 的 cross.seam，游戏的 y：线北那区照锚点摞在线南上面，线在两区交界那半格）。
+ * size 引擎报的宽、高（尺寸线上写这个）；seam 跨线图 46.8° 线在哪（worker/cross.js 的 cross.seam，游戏的 y：线北那区照锚点摞在线南上面，线在两区交界那半格）。
  * spray 喷的是哪种增产剂（物品编号，不喷是 0）：没贴标签的增产剂带照它认。
  * 返回 { svg（viewBox 是图的外沿）, model（ui/sheet.js 的，看楼层要）, size: [宽, 高], counts: { station, power, sorter, belt },
  *        stations: 物流站几座, power: 用电（summary.js 的 power）}；
@@ -70,8 +70,8 @@ export function drawResult(str, { order = [], letters = null, bad = [], size: gi
 /** 跨线图的 46.8° 线（同旧版 web/src/beltless.js 的 seamOf）：横穿图的虚线，左端上方写纬度；y 是图上的（游戏的 y 朝北，图上朝下）。颜色、粗细在 page.css */
 const seamSvg = (seam, x0, w) => (seam == null ? '' : `<g class="gn-seam" aria-hidden="true"><line x1="${F(x0)}" x2="${F(x0 + w)}" y1="${F(-seam)}" y2="${F(-seam)}"/><text x="${F(x0 + 0.3)}" y="${F(-seam - 0.3)}">46.8°</text></g>`);
 
-// ---------- 几万个建筑的大图（worker.js 的 bigRun 切块拼成的，结果带 mosaic）：照平常那样每个建筑一段 SVG 打开要好几秒、拖不动，
-// 换旧版 web/src/big-sheet.js 的画法（整张看时同色笔画并成一笔，拖动只挪画好的那张，放大到一定倍数才逐个画）。
+// ---------- 几万个建筑的大图（worker/big.js 的 bigRun 切块拼成的，结果带 mosaic）：照平常那样每个建筑一段 SVG 打开要好几秒、拖不动，
+// 复用 web/src/big-sheet.js 合并笔画的矢量图。大图只需点站，站一直画着，不用随倍率重建每台机器。
 // 那边是旧版的蓝底配色，这里把线稿的颜色换成新图纸的变量（同 ui/sheet.js 的 PALETTE），底色、格子、图框去掉（画布自己有格子，尺寸线归 board.js）；
 // 带子照线号上色（order 同原理图）。不写块名、不画块框（用户 12/24：「按原来的办法显示就可以了」） ----------
 const PAINT = [
@@ -80,12 +80,12 @@ const PAINT = [
   [/#7394b8|#6f90b3|#7f9fc2/gi, 'var(--d-faint)'], [/#ffd666/gi, 'var(--d-pw)'], [/rgba\(255, ?214, ?102, ?[\d.]+\)/g, 'var(--d-pbg)'],
 ];
 /**
- * buildings：后台给的建筑表（worker.js 的 inspectBlueprint，跨线的线北已经拉宽）；order 线号顺序；seam 同 drawResult；size 引擎报的宽、高。
+ * buildings：后台给的建筑表（worker/describe.js 的 inspectBlueprint，跨线的线北已经拉宽）；order 线号顺序；seam 同 drawResult；size 引擎报的宽、高。
  * 返回同 drawResult 的几样（model 只有 bounds 和各层 floors：点工厂、点带子不开详情），另有 big：{ svg 放上画布的那张, data 交给 mount 的 }；
  * mount(放上页面的 svg) 接管它，交给看图工具（web/src/viewer.js 的 attach）。画法那块代码用到才下，所以回的是 Promise
  */
 export async function drawBig(buildings, { order = [], seam = null, size: given = null, str = null } = {}) {
-  const { bigSheet, mountSheet } = await import('../../../src/big-sheet.js');
+  const { bigSheet } = await import('../../../src/big-sheet.js');
   const raw = bigSheet(buildings, () => null, { stationTip: true, seam, frame: true });
   // 线号：order 里有的照它，没有的接在后面；同一种颜色只认第一个（旧版 12 种颜色轮着用）
   const nums = new Map();
@@ -111,6 +111,14 @@ export async function drawBig(buildings, { order = [], seam = null, size: given 
     else if (BELTS.has(bb.itemId)) counts.belt++;
   }
   const size = given ?? [Math.round(b.w), Math.round(b.h)];
-  return { svg, big: { data, mount: (el) => mountSheet(el, data) }, body: '', model: { bounds: b, floors: raw.floors, routes: [], ends: [] }, groups: raw.groups, look: null, sum: null, size, counts, stations: counts.station, power: str ? powerUse(fromStr(str).buildings) : { byType: [] } };
-// 谁在用：照蓝图原样解开再数（buildings 是 worker.js inspectBlueprint 精简过的，没有 localOffset、parameters，喷没喷、站充电算不出；原来写死空的，右栏只剩物流站充电；发版会话 12/25 看出、核过）
+  const mount = (el) => ({
+    ...mountWhole(el, true),
+    vector: true,
+    setLevel(z) {
+      el.querySelector('.bs-belts').innerHTML = data.belts(z);
+      el.querySelector('.bs-body').setAttribute('opacity', data.fade(z));
+    },
+  });
+  return { svg, big: { data, mount }, body: '', model: { bounds: b, floors: raw.floors, routes: [], ends: [] }, groups: raw.groups, look: null, sum: null, size, counts, stations: counts.station, power: str ? powerUse(fromStr(str).buildings) : { byType: [] } };
+// 谁在用：照蓝图原样解开再数（buildings 是 worker/describe.js 的 inspectBlueprint 精简过的，没有 localOffset、parameters，喷没喷、站充电算不出；原来写死空的，右栏只剩物流站充电；发版会话 12/25 看出、核过）
 }

@@ -8,6 +8,7 @@ import { html, inner } from '../../ui/html.js';
 import { xmasOn } from '../../ui/season.js';
 import { tr, LANG, LANG_DIR, startLang } from '../../ui/lang.js';
 import { openPicker } from '../../ui/picker.js';
+import { gridOf } from '../../ui/picker-grid.js';
 import { toolHref } from '../../lib/links.js';
 import { pileOf, pileNow } from '../../lib/pile.js';
 import { genTech } from '../../lib/gen-tech.js';
@@ -15,7 +16,7 @@ import { encodeShare, decodeShare } from '../../../src/share-code.js';
 import { tracker, catchErrors, trackOpen, SESSION } from '../../../src/telemetry.js';
 import { version } from '../../../../package.json';
 import { createCalc } from './engine.js';
-import { parts, bigFont, TABS } from './parts.js';
+import { parts, bigFont, TABS, MAX_GOALS } from './parts.js';
 import { morph, frame } from './morph.js';
 import { restore, save, readTech, writeTech, watch } from './store.js';
 
@@ -155,10 +156,13 @@ function switchTab(k) {
 }
 
 // ---------- 菜单：移上去弹（科技条停一下才弹）、点一下开关；表里和左栏的菜单钉在框外（滚动框会裁掉） ----------
-const pinnable = (h) => !!h.closest('.tbl, .cl-left');
+// 窗口窄（中间那块要横着滚，或者手机整页滚）时科技条的菜单也钉：靠右、靠底的不会弹到屏幕外面
+const tight = matchMedia('(width < 1264px)'); // 左栏 264 + 中间至少 1000（page.css 的 .cl-wide）
+const pinnable = (h) => tight.matches || !!h.closest('.tbl, .cl-left');
 function pin(h) {
   const m = h.querySelector(':scope > .mm');
-  if (!m || !pinnable(h)) return;
+  if (!m) return;
+  if (!pinnable(h)) return m.removeAttribute('style'); // 窗口拉宽了：回到格子下面
   const r0 = h.getBoundingClientRect(), row = (h.closest('.tr') || h).getBoundingClientRect();
   Object.assign(m.style, { position: 'fixed', right: 'auto', minWidth: `${Math.round(r0.width)}px`, display: 'block', visibility: 'hidden' });
   const w = m.offsetWidth, hh = m.offsetHeight;
@@ -189,27 +193,59 @@ function shut(h) {
 }
 document.addEventListener('mouseover', (e) => {
   const h = e.target.closest?.('.hv');
-  if (h && !h.contains(e.relatedTarget) && pinnable(h)) pin(h);
+  if (h && !h.contains(e.relatedTarget)) pin(h);
   for (const x of document.querySelectorAll('.hv.shut')) if (!x.contains(e.target)) x.classList.remove('shut');
 });
 document.addEventListener('focusout', (e) => {
   const h = e.target.closest?.('.hv.open');
   if (h && !h.contains(e.relatedTarget)) setOpen(h, false);
 });
-// 滚表时：开着的菜单收起，悬停着的跟着格子挪
-$('.cl-scr')?.addEventListener('scroll', () => {
-  for (const h of document.querySelectorAll('.cl-scr .hv.open')) setOpen(h, false);
-  const h = [...document.querySelectorAll('.cl-scr .hv:hover')].pop();
-  if (h) pin(h);
-}, { passive: true });
+// 点到别处就收。不等 click：手机浏览器点空白处不一定有 click
+document.addEventListener('pointerdown', (e) => closeOpen(e.target?.closest?.('.hv.open')));
+// 滚起来（表、横着滚的中间、手机的整页）：里面开着的菜单收起，不留在原地；悬停着的跟着格子挪
+document.addEventListener('scroll', (e) => {
+  for (const h of document.querySelectorAll('.hv.open')) if (e.target.contains(h)) setOpen(h, false);
+  const h = [...document.querySelectorAll('.hv:hover')].pop();
+  if (h && e.target.contains(h)) pin(h);
+}, { capture: true, passive: true });
 
 // ---------- 挑目标（全部物品的面板） ----------
 const isRaw = (name) => !(c.PRODUCERS.get(name) || []).some((r) => !r.source);
 // 外语页也认译名（同旧版：搜「iron」找得到铁矿）
 const findIn = (name, q) => [name, P.shown(name), tr(P.shown(name))].some((n) => n.toLowerCase().includes(q));
+/** 弹窗里按住 Shift 连着选（ui/picker.js 的 multi，同生成器）：从那一格点进来的，第一下换掉那一样，后面的接着加；从「添加目标」进来的都是加。
+ *  再点一下选上的去掉它。关掉以后停在这次选的头一样，一样一样改数量 */
+function manyGoals(i) {
+  let swap = i < c.state.goals.length;
+  const picked = [];
+  return {
+    max: MAX_GOALS,
+    pick(v) {
+      const launch = v.startsWith('L:'), name = launch ? v.slice(2) : v;
+      const at = c.state.goals.findIndex((g) => g.name === name), same = at >= 0 && !!c.isLaunch(c.state.goals[at]) === launch;
+      if (same && !(swap && at === i)) {
+        const n = c.state.goals.length;
+        removeGoal(at);
+        if (at < i && c.state.goals.length < n) i--;
+      } else if (!swap && at < 0 && c.state.goals.length >= MAX_GOALS) return 'full';
+      else {
+        setGoal(at >= 0 ? at : swap ? i : c.state.goals.length, name, { launch });
+        if (at < 0 || at === i) swap = false;
+        picked.push(name);
+      }
+      return c.state.goals.length;
+    },
+    done() {
+      const first = c.state.goals.findIndex((g) => picked.includes(g.name));
+      if (first >= 0) ui.gi = first;
+      draw();
+    },
+  };
+}
 function pickGoal(i) {
   const cur = c.state.goals[i]?.name;
   const launch = cur && c.isLaunch(c.state.goals[i]);
+  const has = (name, array) => c.state.goals.some((g) => g.name === name && !!c.isLaunch(g) === array);
   openPicker({
     title: i < c.state.goals.length ? '更换目标产物' : '添加目标产物',
     // 几样目标时，大弹窗头上给「去掉这一样」（原来在小弹窗里）
@@ -225,16 +261,17 @@ function pickGoal(i) {
         // 消耗：照建筑页摆，只有弹射器、发射井、射线接收站、太阳能板、能量枢纽、分馏塔、发电的能点（目标是它的阵列）
         const cell = ([name]) => {
           const L = c.TILE_LAUNCH.get(name);
-          return L ? { value: `L:${L.item}`, name: P.ref(name), on: L.item === cur && launch } : { value: '', name: P.ref(name), off: true };
+          return L ? { value: `L:${L.item}`, name: P.ref(name), on: has(L.item, true) } : { value: '', name: P.ref(name), off: true };
         };
         if (q) return hits(builds.filter(([n]) => findIn(n, q))).map(cell);
         return grid(builds, cell);
       }
       const list = c.ICONS.filter((x) => x[1] === page && x[2] > 0);
-      const cell = ([name]) => ({ value: name, name: P.ref(name), on: name === cur && !launch, faint: isRaw(name) });
+      const cell = ([name]) => ({ value: name, name: P.ref(name), on: has(name, false), faint: isRaw(name) });
       if (q) return hits(c.ICONS.filter(([n]) => c.PRODUCERS.has(n) && findIn(n, q))).map(cell);
       return grid(list, cell);
     },
+    multi: manyGoals(i),
     onPick: (v) => {
       const launchPick = v.startsWith('L:');
       setGoal(i, launchPick ? v.slice(2) : v, { launch: launchPick });
@@ -283,14 +320,7 @@ function setGoal(i, name, { launch = false } = {}) {
   });
   if (ok) { ui.gi = Math.min(i, c.state.goals.length - 1); draw(); }
 }
-/** 照游戏物品面板的格子摆：一行 14 格，没东西的格子空着 */
-function grid(list, cell) {
-  const at = new Map(list.map((x) => [`${x[2]}-${x[3]}`, x]));
-  const rows = Math.max(0, ...list.map((x) => x[2]));
-  const out = [];
-  for (let r = 1; r <= rows; r++) for (let col = 1; col <= 14; col++) out.push(at.has(`${r}-${col}`) ? cell(at.get(`${r}-${col}`)) : null);
-  return out;
-}
+const grid = (list, cell) => gridOf(list, { at: (x) => [x[2], x[3]], made: (x) => !isRaw(x[0]), cell });
 
 // ---------- 点 ----------
 const ACTS = {
@@ -519,9 +549,7 @@ watch({
 // 圣诞装饰（ui/xmas.js，过了季节不下）：左栏底下「生成一塔一物蓝图」上面的空处站几样摆件，每次打开随机挑。
 // 飘雪（用户 12/25：四页都有）垫在右边整块（科技条、读数、表）最底下，表滚动时雪不跟着走
 if (xmasOn()) import('../../ui/xmas.js').then(({ columnSet, buttonSnow, snowfall }) => {
-  const w = $('.cl-wide');
-  w.classList.add('xm-host');
-  snowfall(w);
+  snowfall($('.cl-wide')); // 不加 xm-host：那一层会把表里的菜单关住（page.css 的 .cl-wide）
   columnSet($('.cl-left'), 0, () => $('.cl-lscroll'), () => $('.cl-hot'));
   buttonSnow($('.cl-left'), 144, '.cl-hot .hot');
 });

@@ -11,14 +11,41 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
+import { checkEngineId } from '../rust/engine-id.mjs';
 
 const GROUPS = ['launch', 'fractionate', 'tower', 'beltless', 'cross', 'big'];
 
+// 新版把排图也拆成一块。只把预告和排图都要用的模块放进登记表。
+// 例如预告只读 route 的 DEFAULTS，登记整个 route 会把走带、升降和打分也塞回首页。
+// 物品表、可变状态、帮手线程池和 Rust 实例必须是同一份，哪一块都不能自己建。
+const previewModules = new Set([
+  'src/gamedata.js', 'src/launch/specs.js', 'src/metrics/energy.js',
+  ...['check', 'latitude', 'monitor', 'tall'].map((m) => `src/emit/${m}.js`),
+  ...['calculate', 'engine', 'graph', 'layout/shared', 'piling', 'rust-engine', 'tuning', 'tuning-live', 'work'].map((m) => `src/plan/${m}.js`),
+  'web/src/line-tech.js', 'web/src/parts-lazy.js',
+  ...['estimate', 'goals', 'launchers', 'lazy', 'params', 'planet', 'state', 'threads', 'tower', 'upgrade'].map((m) => `web/src/worker/${m}.js`),
+]);
+const inPreview = (id) => previewModules.has(id) || /^(data|src\/(calc|rules|vendor))\//.test(id);
+
 /**
  * esbuild：调用方传进来（开发仓库和发布副本各自 node_modules 里的）；opts：同 bundle() 的打包选项（iife、压缩……）。
+ * preview：新版网站单独取排图代码。旧版和单文件包仍然直接带上排图。
  * 返回 { workerSrc, files: [{ path: 'engine/launch-1a2b3c4d.js', text }] }（split: false 时 files 为空）。plugins：每一遍都带上的 esbuild 插件（tools/build-dsq.mjs 用它拿掉 Rust 那套）
  */
-export async function buildEngine({ esbuild, root, opts, split, plugins = [] }) {
+export async function buildEngine({ esbuild, root, opts, split, preview = false, plugins = [] }) {
+  // 开发仓库从 rust/pkg 复制，发布副本直接用根目录成品。换编译方式也要换下载地址。
+  const wasm = ['rust/pkg/dsp-engine.wasm', 'dsp-engine.wasm'].map(f => path.join(root, f)).find(f => fs.existsSync(f));
+  if (wasm) {
+    const abi = checkEngineId(root);
+    const bytes = fs.readFileSync(wasm);
+    const mod = new WebAssembly.Module(bytes);
+    const imports = {};
+    for (const i of WebAssembly.Module.imports(mod)) (imports[i.module] ??= {})[i.name] = () => 0;
+    const ex = new WebAssembly.Instance(mod, imports).exports;
+    if (ex.dsp_abi?.() !== abi || ex.race_set || ex.race_id || ex.dsp_prof) throw Error('网页需要同版正式引擎，请重编 ' + wasm);
+    const version = abi + '-' + crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+    opts = { ...opts, define: { ...opts.define, DSP_WASM_VERSION: JSON.stringify(version) } };
+  }
   const entry = path.join(root, 'web/src/worker.js');
   const build = async (extra) => (await esbuild.build({ ...opts, absWorkingDir: root, bundle: true, write: false, ...extra, plugins: [...plugins, ...(extra.plugins ?? [])] })).outputFiles[0].text;
   if (!split) return { workerSrc: await build({ entryPoints: [entry] }), files: [] };
@@ -29,6 +56,7 @@ export async function buildEngine({ esbuild, root, opts, split, plugins = [] }) 
   const corePlugin = (registry, files) => ({
     name: 'dsphc-core',
     setup(b) {
+      if (preview) b.onResolve({ filter: /^\.\/worker\/dispatch\.js$/ }, () => ({ path: path.join(root, 'web/src/worker/dispatch-lazy.js') }));
       b.onResolve({ filter: /^dsphc:/ }, (a) => ({ path: a.path, namespace: 'dsphc' }));
       b.onResolve({ filter: /\/parts\.js$/ }, (a) => (path.resolve(a.resolveDir, a.path) === partsJs ? { path: path.join(root, 'web/src/parts-lazy.js') } : undefined));
       b.onLoad({ filter: /.*/, namespace: 'dsphc' }, (a) => (a.path === 'dsphc:shared' ? { contents: registry, loader: 'js', resolveDir: root } : { contents: JSON.stringify(files), loader: 'json' }));
@@ -44,7 +72,7 @@ export async function buildEngine({ esbuild, root, opts, split, plugins = [] }) 
   const namesCache = new Map();
   const exportsOf = async (abs) => {
     if (!namesCache.has(abs)) {
-      const r = await esbuild.build({ absWorkingDir: root, entryPoints: [abs], bundle: true, format: 'esm', write: false, metafile: true, logLevel: 'error' });
+      const r = await esbuild.build({ absWorkingDir: root, entryPoints: [abs], plugins: [corePlugin('', {})], bundle: true, format: 'esm', write: false, metafile: true, logLevel: 'error' });
       namesCache.set(abs, Object.values(r.metafile.outputs)[0].exports);
     }
     return namesCache.get(abs);
@@ -52,8 +80,8 @@ export async function buildEngine({ esbuild, root, opts, split, plugins = [] }) 
   const shared = new Map(); // 相对路径 → 绝对路径：这几块真用到的公共模块
   const files = {};
   const texts = [];
-  for (const g of GROUPS) {
-    const groupEntry = path.join(root, `web/src/parts/${g}.js`);
+  for (const g of preview ? [...GROUPS, 'plan'] : GROUPS) {
+    const groupEntry = path.join(root, g === 'plan' ? 'web/src/worker/dispatch.js' : `web/src/parts/${g}.js`);
     const plugin = {
       name: 'dsphc-part',
       setup(b) {
@@ -61,9 +89,11 @@ export async function buildEngine({ esbuild, root, opts, split, plugins = [] }) 
           if (a.pluginData?.inner || a.kind === 'entry-point' || a.namespace === 'dsphc-shared') return undefined;
           const r = await b.resolve(a.path, { kind: a.kind, resolveDir: a.resolveDir, importer: a.importer, with: a.with, pluginData: { inner: true } });
           if (r.errors.length || !r.path) return undefined;
-          const id = rel(r.path);
-          if (!first.inputs.has(id)) return undefined; // 后台线程没有的：带进这一块
-          shared.set(id, r.path);
+          // 排图里的 part() 也必须取首页那一份，才能沿用 init 给的根目录和下载进度通知。
+          const abs = preview && r.path === partsJs ? path.join(root, 'web/src/parts-lazy.js') : r.path;
+          const id = rel(abs);
+          if (!first.inputs.has(id) || (preview && !inPreview(id))) return undefined;
+          shared.set(id, abs);
           return { path: id, namespace: 'dsphc-shared' };
         });
         b.onLoad({ filter: /.*/, namespace: 'dsphc-shared' }, async (a) => {

@@ -1,9 +1,6 @@
-// 上万个建筑的大图（预览器：玩家贴进来的拼图、游戏里的大蓝图）怎么画：同旧版 web/src/big-sheet.js 的两档，样子照白图纸 ui/sheet.js。
-// 一千到两万个建筑的（生成器：一塔一物满载那种）只用第一档、放多大都是它（mountWhole），见 MID_SHEET
-// 照平常那样每个建筑一段 SVG，两万五千个建筑的图有八万个元素、五六兆字，打开慢、拖不动。所以分两档：
-//   整张看：每样东西还是 sheet.js 画的那段，只是同一种笔画（属性一样、外面那层组的类和样式也一样）并成一笔；
-//   字单放一组，每格不到 LABEL 像素时藏起来。物流站、升降点、线号原样留着（站要能点，线号指上去说运什么）。
-//   放大到每格 NEAR 像素以上：sheet.js 的原样，只画取景框附近的小块，拖到哪儿补哪儿，拖出去的拿掉。
+// 大图复用同一份矢量线稿。物流站、升降点、线号原样保留，字单放一组，每格不到 LABEL 像素时藏起来。
+// 预览器从每格 NEAR 像素起，在工厂和物流站之间逐块补工厂的点击区域。平移时只换进出画面的块。
+// 生成器的中图（MID_SHEET）保留整图的点击区域，详情卡片仍取局部的逐件画法（details.layers）。
 // 每样东西怎么画不另写：把图纸模型切成只剩这一样，交给 sheet.js 的 sheetSvg（普通图的输出一字不动）。
 // 带子是例外：一条带要按小块切开，这里照 sheet.js 的样子另画（一层一样物品一组 .rn，里面 .u 衬线、.l 线、.ad/.an 箭头），
 // 类和变量同普通图，canvas.css 的白天夜里、dimFloors 的看单层照样管用
@@ -17,7 +14,7 @@ export const BIG_SHEET = 20000;
  * 照平常那样，480 台的满载图有 2.3 万个元素，放大一帧要一百多毫秒
  */
 export const MID_SHEET = 1000;
-/** 每格多少像素以上逐个画 */
+/** 每格多少像素以上能点工厂 */
 export const NEAR = 12;
 /** 每格不到多少像素就不画工厂上的字 */
 export const LABEL = 3;
@@ -227,14 +224,15 @@ function layersOf(m) {
   const bullets = m.ends.filter((e) => !used.has(e.cell.join()) && used.add(e.cell.join())).map((e) => at(e.cell[0], e.cell[1], () => bulletSvg(m, e)));
   const ground = m.floors.find((f) => f.z === 0);
   // 点得到的地方（生成器，m.pick）：工厂、带子并成一笔以后点不出是哪台、哪条，另放一层不上色的，属性同 sheet.js（web/src/viewer.js 认）
+  const machines = [...m.machines, ...m.others].map((o) => at(o.cx, o.cy, () => `<rect class="hit" data-machine="${o.index}" x="${F3(o.cx - o.w / 2)}" y="${F3(o.cy - o.h / 2)}" width="${F3(o.w)}" height="${F3(o.h)}"/>`));
   const hits = !m.pick ? [] : [
-    ...[...m.machines, ...m.others].map((o) => at(o.cx, o.cy, () => `<rect class="hit" data-machine="${o.index}" x="${F3(o.cx - o.w / 2)}" y="${F3(o.cy - o.h / 2)}" width="${F3(o.w)}" height="${F3(o.h)}"/>`)),
+    ...machines,
     ...m.floors.flatMap((fl) => fl.runs.map((run) => [run, runPoints(run)]).filter(([run, pts]) => run.beltId != null && pts.length > 1)
       .map(([run, pts]) => at(pts[0][0], pts[0][1], () => `<path class="hit" data-route-run="${run.beltId}:${fl.z}:${run.cells.length}" d="${lineOf(pts)}"/>`))),
   ];
   // 进出口旁边的物品图标：生成器的才画（同 sheet.js），两万个建筑以上的预览器不画
   const ports = !m.pick ? [] : (m.ports ?? []).filter((p) => p.href).map((p) => at(p.at[0], p.at[1], () => one('ports', p)));
-  return { one, layers: [
+  return { one, machines, layers: [
     { parts: [...parts('machines', 'cx', 'cy'), ...parts('others', 'cx', 'cy')], merge: true },
     { parts: parts('stations', 'x', 'y') },
     ...(ground ? [{ floor: ground }] : []),
@@ -250,11 +248,11 @@ function layersOf(m) {
 }
 
 /**
- * 图纸模型 → 大图：svg（放进 <svg class="nx-sheet"> 的，只有整张看那一档，细节那一档的架子空着，放上页面以后交给 mountSheet）、
+ * 图纸模型 → 大图：svg（放进 <svg class="nx-sheet"> 的，点击区域空着，放上页面以后交给 mountSheet）、
  * far（整张看那一档，放大镜用）、details（细节按小块现拼）
  */
 export function bigSheet(m) {
-  const { one, layers } = layersOf(m);
+  const { one, machines, layers } = layersOf(m);
   const { x0, y0, w, h } = m.bounds;
   const nx = Math.ceil(w / TILE) + 1, ny = Math.ceil(h / TILE) + 1;
   const col = (x) => Math.floor((x - x0) / TILE), row = (y) => Math.floor((y - y0) / TILE);
@@ -268,16 +266,19 @@ export function bigSheet(m) {
     }
     return (k) => tiles.get(k)?.map((p) => p.draw()).join('') ?? '';
   };
-  const far = layers.map((l) => {
+  const chunks = layers.map((l) => {
     if (l.floor) return floorOf(m, l.floor, () => 0, one)(0);
     const drawn = l.parts.map((p) => p.draw());
     if (!l.merge) return drawn.join('');
     const { shapes, raw, labels } = merge(drawn);
     return shapes + raw + (labels ? `<g class="bs-labels">${labels}</g>` : '');
-  }).join('');
+  });
+  const far = chunks.join('');
   let near = null;
   const details = {
-    /** 细节各层：(第几块) => 那块在这一层的 SVG（第一次放大才拼） */
+    // 生成器的整图已经有点击区域。预览器只给能看到的工厂补区域，不构造整张图的细节索引。
+    hits: m.pick ? null : spread(machines),
+    /** 局部详情图各层：(第几块) => 那块在这一层的 SVG（第一次查看时才拼） */
     layers: () => (near ??= layers.map((l) => (l.floor ? floorOf(m, l.floor, keyOf, one) : spread(l.parts)))),
     /** 取景框（图上的坐标）里有哪些小块 */
     tilesIn: ({ x, y, width, height }) => {
@@ -288,97 +289,124 @@ export function bigSheet(m) {
     },
     count: nx * ny,
   };
-  const svg = `<g class="bs-far">${far}</g><g class="bs-near" style="display:none"><g class="bs-layers"></g></g>`;
+  // 第一层是机器。站、带子和线号在点击区域上方，维持原来的遮挡顺序。
+  const slots = '<g class="bs-near" style="display:none"></g>';
+  const svg = `<g class="bs-far">${m.pick ? far : chunks[0] + slots + chunks.slice(1).join('')}</g>`;
   return { svg, far, details };
 }
 
-/**
- * 接管放上页面的那张 svg（d 是 bigSheet 的返回）。交给 web/src/viewer.js 的 attach：
- *   onView(取景框, 每格几像素)：每次挪动、缩放后调，换档、补小块、拿掉看不见的；
- *   maxScale：放到最大时每格几像素；near：每格不到这么多像素时，看图工具把整张当一张图片挪（viewer.js 的 glide）。
- * whole()：复制图片用，页面上那张临时只显示整张那一档（带字），回一个还原的函数
- */
+/** 预览器。只增删透明的点击区域，避免在第一次放大或导出时切换整套图形。 */
 export function mountSheet(svg, d) {
-  const far = svg.querySelector('.bs-far');
+  const ink = mountWhole(svg, true);
   const near = svg.querySelector('.bs-near');
-  const holder = svg.querySelector('.bs-layers');
-  let layers = null; // 细节各层：{ draw, node }
-  let close = false;
-  let labels = true;
-  const on = new Map(); // 已经画着的小块 → 它在各层里的那几组
-  const clear = () => {
-    holder.replaceChildren();
-    layers = null;
-    on.clear();
-  };
-  const fill = (view) => {
-    layers ??= d.details.layers().map((draw) => {
-      const node = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      holder.append(node);
-      return { draw, node };
-    });
-    const want = new Set(d.details.tilesIn(view));
-    for (const [k, nodes] of on) {
-      if (want.has(k)) continue;
-      for (const n of nodes) n.remove();
-      on.delete(k);
-    }
-    for (const k of want) {
-      if (on.has(k)) continue;
-      const nodes = [];
-      for (const { draw, node } of layers) {
-        const html = draw(k);
-        if (!html) continue;
-        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        g.innerHTML = html;
-        node.append(g);
-        nodes.push(g);
-      }
-      on.set(k, nodes);
-    }
-  };
+  const tiles = new Map();
   return {
-    maxScale: MAX_CELL,
+    ...ink,
+    vector: true,
     near: NEAR,
     onView(view, scale) {
-      const legible = scale >= LABEL;
-      if (legible !== labels) far.classList.toggle('bs-tiny', !(labels = legible));
-      const now = scale >= NEAR;
-      if (now) fill(view);
-      if (now === close) return;
-      close = now;
-      far.style.display = now ? 'none' : '';
-      near.style.display = now ? '' : 'none';
-      if (!now) clear();
+      ink.onView(view, scale);
+      if (scale < NEAR) {
+        if (tiles.size) {
+          near.style.display = 'none';
+          near.replaceChildren();
+          tiles.clear();
+        }
+        return;
+      }
+      const want = new Set(d.details.tilesIn(view));
+      for (const [k, node] of tiles) {
+        if (want.has(k)) continue;
+        node.remove();
+        tiles.delete(k);
+      }
+      for (const k of want) {
+        if (tiles.has(k)) continue;
+        const html = d.details.hits(k);
+        if (!html) continue;
+        const node = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        node.innerHTML = html;
+        near.append(node);
+        tiles.set(k, node);
+      }
+      const display = tiles.size ? '' : 'none';
+      if (near.style.display !== display) near.style.display = display;
     },
     whole() {
-      const was = [far.style.display, near.style.display, labels];
-      far.style.display = '';
+      const restore = ink.whole(), display = near.style.display;
       near.style.display = 'none';
-      far.classList.toggle('bs-tiny', false);
       return () => {
-        far.style.display = was[0];
-        near.style.display = was[1];
-        far.classList.toggle('bs-tiny', !was[2]);
+        restore();
+        near.style.display = display;
       };
     },
   };
 }
 
-/** 几千个建筑的图（MID_SHEET）放上页面以后：放多大都是整张那一档，一直当图片挪，停下来再照新的大小画清楚（viewer.js 的 glide） */
-export function mountWhole(svg) {
+/**
+ * 大图上的工厂编号和线号。只把画面附近的块挂在 SVG 里。只隐藏整个组，在滚轮缩放时浏览器仍会为
+ * 鼠标下的 SVG 重排组内的字。块移走后留着，挪回来直接接上。站保持原位，键盘随时能跳转。
+ */
+function labelTiles(svg) {
+  const tiles = [];
+  function group(parent, items, lineNumbers) {
+    const groups = new Map();
+    for (const item of items) {
+      const word = lineNumbers ? item.querySelector('text') : item;
+      if (!word) continue;
+      const x = Math.floor(Number(word.getAttribute('x')) / TILE) * TILE;
+      const y = Math.floor(Number(word.getAttribute('y')) / TILE) * TILE;
+      if (!Number.isFinite(x + y)) continue;
+      const key = `${x},${y}`;
+      if (!groups.has(key)) {
+        const node = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        groups.set(key, node);
+        tiles.push({ x, y, node, parent, lineNumbers });
+      }
+      groups.get(key).append(item);
+    }
+  }
+  // 工厂编号在各自的原图层内，线号是预览器的最上层。原有颜色、悬停提示和昼夜切换都跟着走。
+  for (const labels of svg.querySelectorAll('.bs-labels')) group(labels, labels.querySelectorAll(':scope > text[x][y]'), false);
+  group(svg.querySelector('.bs-far'), svg.querySelectorAll('.bs-far > .bul'), true);
+  return (view, scale) => {
+    // 低于识字倍率时，预留以当前中心放到 LABEL 后会看到的区域，避免在门槛处一次排几千个字。
+    const trim = view ? Math.max(0, 1 - scale / LABEL) / 2 : 0;
+    for (const { x, y, node, parent, lineNumbers } of tiles) {
+      const w = (lineNumbers ? 0 : trim) * (view?.width ?? 0) - REACH;
+      const h = (lineNumbers ? 0 : trim) * (view?.height ?? 0) - REACH;
+      const inside = !view || (x + TILE >= view.x + w && y + TILE >= view.y + h
+        && x <= view.x + view.width - w && y <= view.y + view.height - h);
+      if (inside && !node.parentNode) parent.append(node);
+      if (!inside && node.parentNode) node.remove();
+    }
+  };
+}
+
+/** 合并笔画的图共用文字开关，复制整图时临时显示所有编号 */
+export function mountWhole(svg, tiledLabels = false) {
+  const update = tiledLabels ? labelTiles(svg) : null;
+  let last = null;
   const far = svg.querySelector('.bs-far');
   let labels = true;
   return {
     maxScale: MAX_CELL,
     near: Infinity,
-    onView(_, scale) {
+    onView(view, scale) {
+      if (update) {
+        last = { view, scale };
+        update(view, scale);
+      }
       const legible = scale >= LABEL;
       if (legible !== labels) far.classList.toggle('bs-tiny', !(labels = legible));
     },
     whole() {
       far.classList.toggle('bs-tiny', false);
-      return () => far.classList.toggle('bs-tiny', !labels);
+      update?.();
+      return () => {
+        if (last) update(last.view, last.scale);
+        far.classList.toggle('bs-tiny', !labels);
+      };
     },
   };
 }

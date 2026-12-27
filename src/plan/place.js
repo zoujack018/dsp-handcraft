@@ -5,6 +5,7 @@
 //   让搜索从各种行数/宽度出发，自己权衡「多一行、少很多列」。
 import { route, routeStage, STATION_COLS } from './route.js';
 import { WORK } from './work.js';
+import { SEARCH_ITERATIONS, SEARCH_RESTARTS, SEARCH_SEED, ARCHIVE, POLISH_BUDGET, POLISH_PASSES } from './tuning.js';
 import { lankyHardOn, lankyWidth } from './layout/shared.js';
 import { softKind } from './layout/score.js';
 import { SPRAY_RELAY } from './spray-tune.js';
@@ -542,7 +543,7 @@ export function adoptCands(graph, options, rank) {
  * candRank：初始解已经分片评估过（rankCands 的名次，planLineAsync 带来），按它建 cands，不再逐个评估
  * evalWarm：写 false 时热启动那几张不评估（只数张数）：合并各轮、提前算初始解都不从它们出发，布局没人读（同 Rust 版的 eval_warm）
  */
-function prepare(graph, { iterations = 5000, restarts = 4, seed = 7, routeOptions = {}, initial, candidateLimit = 12, snapshotMs = 0, onSnapshot = null, warm = null, masterWarm = null, masterWarms = null, candRank = null } = {}, evalWarm = true) {
+function prepare(graph, { iterations = SEARCH_ITERATIONS, restarts = SEARCH_RESTARTS, seed = SEARCH_SEED, routeOptions = {}, initial, candidateLimit = ARCHIVE, snapshotMs = 0, onSnapshot = null, warm = null, masterWarm = null, masterWarms = null, candRank = null } = {}, evalWarm = true) {
   const evalState = (st) => route(graph, st.rows, routeOptions, st.pads, st.blocks, st.streets || []);
   // 辅路（预留整列空地）默认不开：大产线上多出来的邻域动作把搜索搅散了。需要时 routeOptions.streets = true。
   const useStreets = routeOptions.streets === true;
@@ -677,7 +678,7 @@ const hardSum = (L) => {
 // 主干接力只换起点。按下一段的选项重排，避免把放宽层数、改集装上限带来的降罚算成骨架改善。
 // 上次试过的水平没再改善就用回原起点；真实漏喷、同一处重复报的硬伤只在硬罚相等时分先后。
 export function relayStarts(graph, options, pick, tried, gain) {
-  const { masterWarm, masterWarms: starts, routeOptions: ro, restarts = 4 } = options;
+  const { masterWarm, masterWarms: starts, routeOptions: ro, restarts = SEARCH_RESTARTS } = options;
   if (!SPRAY_RELAY || ro.core === 'typeset' || !masterWarm || !Array.isArray(starts) || starts.length < 2 || restarts < 3 ||
       pick.layout.feasible || !pick.rows?.length || pick.layout.laneRepair) return tried;
   const { rows, blocks, pads, streets, layout } = pick;
@@ -977,9 +978,6 @@ function runRound(P, s, roundEnd, archive, carried = null, stats = null, work = 
   return best;
 }
 
-/** 定点精修每一遍最多试几个候选（typeset.js 的 polishCandidates），最多几遍 */
-const POLISH_BUDGET = 300;
-const POLISH_PASSES = 3;
 /**
  * 定点精修：best 的单步邻域（围绕惩罚记下的单元）挨个评估，取最好的一步（可行优先、再比代价），有更好的就从它再来一遍。
  * 不抽随机数，只看排法本身；到时间上限就停。目前最好的那张可行时，route() 算到代价下限已经不比它低就提前收手

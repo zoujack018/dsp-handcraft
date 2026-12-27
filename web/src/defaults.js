@@ -85,7 +85,7 @@ export function minimalExternal(targets, base, recipes = {}) {
 
 /**
  * 新来的玩家选了目标、别的都不改就点「生成蓝图」时的原料和配方：选目标时页面按依赖图的建议补上外部供应
- * （app.js 的 autoSuggest；珍奇默认改成外部供应的那几种不算建议），生成时再照珍奇默认换配方、设外部供应（worker.js 的 run）。
+ * （app.js 的 autoSuggest；珍奇默认改成外部供应的那几种不算建议），生成时再照珍奇默认换配方、设外部供应（worker/run.js 的 run）。
  * targets 同 calculate（{ target: 物品 ID, rate }）
  */
 export function pageDefaults(targets) {

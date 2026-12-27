@@ -6,7 +6,7 @@ import { createViewer } from '../../../src/viewer.js';
 import { frameSvg, oldFrameReach, framePad, PHONE_VIEW_PAD, starfield, dimFloors, gridVars } from '../../ui/canvas.js';
 import { cellMost } from '../../ui/sheet.js';
 import { badgeStyle } from '../../ui/lines.js';
-import { wheelArea, inRect } from '../../ui/wheel.js';
+import { wheelArea } from '../../ui/wheel.js';
 import { blueprintScreen, phone } from '../../ui/phone.js';
 
 const F = (n) => +Number(n).toFixed(2);
@@ -65,14 +65,10 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
   let selected = null;
   let d = null, sheet = null, mount = null, mode = 'view', floor = 0, lastW = 0;
   let mobile = phone(), zoom = 100;
-  // 鼠标在图上（外框往外多留一点）时滚轮缩放，出了图滚页面（用户 12/25）；大图铺满时没有页面可滚，哪里都缩放。
+  // 滚轮平常滚页面，点过画布才缩放；大图铺满时没有页面可滚，直接缩放。
   // 触屏：全图单指滚页面，放大后单指拖图。点选和双指缩放一直能用
-  const zooming = wheelArea(cam, (e) => {
-    if (!sheet || !d) return false;
-    if (document.body.classList.contains('gn-big')) return true;
-    const r = cam.getBoundingClientRect(), { s, x, y } = where(), b = d.model.bounds;
-    return inRect(e.clientX - r.left, e.clientY - r.top, [x, y, x + b.w * s, y + b.h * s]);
-  });
+  const surface = cam.querySelector?.('.nx-pan'), paper = surface ?? cam;
+  const zooming = wheelArea(cam, () => document.body.classList.contains('gn-big'));
   const viewer = createViewer({
     box: cam,
     enabled: () => !!d,
@@ -80,8 +76,10 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
     onStation: (k) => onPick({ station: k }),
     onMachine: (i) => onPick({ machine: Number(i) }),
     onClear: () => onClear(),
-    onZoom: (n) => overlay(n),
+    onZoom: overlay,
     scrollAtFit: true,
+    externalGrid: true,
+    surface,
     zoomable: zooming,
     pad: () => phone() ? PAD_PHONE[mode] : mode === 'view' && !narrow.matches ? padWide(cam, d.model.bounds) : framePad(cam, d.model.bounds, mode, narrow.matches),
   });
@@ -98,23 +96,14 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
 
   /** 夜里的星点：比画布大一圈（48），跟着图挪的时候只平移不重画（同预览器） */
   const stars = () => { sky.innerHTML = String(starfield(cam.clientWidth + 48, cam.clientHeight + 48, 0, 0)); };
-  /** 图在画布上的位置：一格多少像素、外沿左上角在哪。大图拖动时 viewBox 是铺好的那一片、整张靠 transform 挪（viewer.js 的 glide），照它在屏幕上的位置量 */
-  function where() {
-    const vb = sheet.viewBox.baseVal, b = d.model.bounds;
-    if (mount) {
-      const r = sheet.getBoundingClientRect(), c = cam.getBoundingClientRect(), s = r.width / vb.width;
-      return { s, x: r.left - c.left + (b.x0 - vb.x) * s, y: r.top - c.top + (b.y0 - vb.y) * s };
-    }
-    const s = cam.clientWidth / vb.width;
-    return { s, x: (b.x0 - vb.x) * s, y: (b.y0 - vb.y) * s };
-  }
   /** 每次挪、缩放以后：缩放比例、四边尺寸线和坐标、底下格子和星点的位置 */
-  function overlay(n) {
+  function overlay(n, view) {
     zoom = n;
     const z = canvas.closest('.nx-mid')?.querySelector('.nx-zoom-v');
-    if (z) z.textContent = `${n}%`;
+    if (z && z.textContent !== `${n}%`) z.textContent = `${n}%`;
     if (!sheet || !d) return;
-    const { s, x, y } = where(), b = d.model.bounds;
+    const { s } = view, b = d.model.bounds;
+    const x = (b.x0 - view.x) * s, y = (b.y0 - view.y) * s;
     let step = 1;
     while (step * s < 6) step *= 5;
     let marks = '';
@@ -124,7 +113,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
       marks = routeMarks(d.model, selected, { s, x, y, width: cam.clientWidth - covered, height: cam.clientHeight });
     }
     over.innerHTML = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(b.w, b.h, s, { label: d.size, step, old: true, gaps: d.gaps })}</g>${marks}`;
-    gridVars(canvas, { x, y, U: s, H: b.h });
+    gridVars(sky, { x, y, U: s, H: b.h });
     sky.style.setProperty('--sx', `${F(mod(x) - 24)}px`);
     sky.style.setProperty('--sy', `${F(mod(y) - 24)}px`);
   }
@@ -138,8 +127,8 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
         selected = null;
         mode = 'view';
         lay.innerHTML = '';
-        cam.innerHTML = drawn.svg;
-        sheet = cam.firstElementChild;
+        paper.innerHTML = drawn.svg;
+        sheet = paper.firstElementChild;
         mount = drawn.big ? drawn.big.mount(sheet) : drawn.whole?.(sheet) ?? null;
         stars();
         viewer.attach(sheet, true, false, mount); // 藏着时（画布还没换样子）放不准，看得见时 ResizeObserver 再放一次
@@ -150,7 +139,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
       d = null;
       sheet = null;
       mount = null;
-      cam.innerHTML = '';
+      paper.innerHTML = '';
       over.innerHTML = '';
       lay.innerHTML = '';
       viewer.reset();

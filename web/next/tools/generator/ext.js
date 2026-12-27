@@ -153,7 +153,7 @@ export function extCanvas(d, opt = {}) {
 export function extSide(d, st, nameOf, { tower = false, fc = null, launch = false } = {}) {
   if (tower) {
     const items = !fc?.error && fc?.supplied?.filter(Boolean);
-    return html`<div class="nx-scroll">${items?.length ? html`${blockHead({ title: '物流站送来' })}
+    return html`<div class="nx-scroll">${items?.length ? html`${blockHead({ title: st.station ? '物流站送来' : '传送带送来' })}
       ${items.map((name) => html`<div class="gn-supplied">${icon({ name })}<span>${name}</span></div>`)}` : ''}
       ${d?.goals?.length && !d.error ? sideHtml(d, st, nameOf, true) : ''}</div>`;
   }

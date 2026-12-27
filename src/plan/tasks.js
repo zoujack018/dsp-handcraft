@@ -38,7 +38,7 @@ export function runTask(task) {
     const r = jsTask({ ...task, work: false });
     return { r, w: workSince(a) };
   }
-  // task.engine === 'js'：这份活钉住用 JS（网页的测速，worker.js 的 timeBench）
+  // task.engine === 'js'：这份活钉住用 JS（网页的测速，worker/bench.js 的 timeBench）
   if ((task.kind === 'search' || task.kind === 'cands' || task.kind === 'neighbors') && engineMode() === 'rust' && task.engine !== 'js') {
     const graph = graphOf(task.calc);
     const r = rustTask(task, graph); // Rust 跑不了时是 undefined（已经记成退回），照 JS 跑

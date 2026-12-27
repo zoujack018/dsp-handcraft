@@ -1,5 +1,5 @@
 // 小菜单（点小箭头、「调整」出来的几项，样式 panel.css）：C1 墨线框（12/24 画稿）。一项一行，名字一列对齐，右边小字紧跟着；现在选的那项粗一点、下面一道粗线（选中统一是下面一道粗线）。
-// 开的时候从按钮那边淡入、挪 4 像素（panel.css 的 @starting-style，同旧版）；点外面、按 Esc 关，关了焦点回到点开它的那个按钮
+// 开的时候从按钮那边淡入、挪 4 像素（panel.css 的 @starting-style，同旧版）；点外面、按 Esc、点开它的那行滚走了就关，按 Esc 关的焦点回到那个按钮
 import { html } from './html.js';
 import { icon } from './icon.js';
 
@@ -58,6 +58,12 @@ export function openMenu(anchor, spec, onPick) {
     closeMenu();
     anchor.focus?.();
   };
+  // 点开它的那行挪走了（手机滑页面、转屏）：收起，不留在原地挡着别的
+  const onMove = (e) => {
+    if (e.type === 'scroll' && host.contains(e.target)) return;
+    const q = anchor.getBoundingClientRect();
+    if (Math.hypot(q.left - r.left, q.top - r.top) > 4) closeMenu();
+  };
   host.addEventListener('click', (e) => {
     const b = e.target.closest('[data-v]');
     if (!b || b.disabled) return;
@@ -66,7 +72,9 @@ export function openMenu(anchor, spec, onPick) {
   });
   setTimeout(() => document.addEventListener('pointerdown', onDoc), 0);
   document.addEventListener('keydown', onKey, true);
-  open = { host, off: () => { document.removeEventListener('pointerdown', onDoc); document.removeEventListener('keydown', onKey, true); } };
+  document.addEventListener('scroll', onMove, { capture: true, passive: true });
+  addEventListener('resize', onMove);
+  open = { host, off: () => { document.removeEventListener('pointerdown', onDoc); document.removeEventListener('keydown', onKey, true); document.removeEventListener('scroll', onMove, true); removeEventListener('resize', onMove); } };
   const current = spec.focusFirst ? null : menu.querySelector('.on');
   (current ?? menu.querySelector('[data-v]:not([disabled])'))?.focus();
 }

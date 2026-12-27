@@ -6,17 +6,17 @@ const positive = (x) => Number.isFinite(x) && x > 0;
 const key = (x, y) => x + ',' + y;
 
 /**
- * cap 是一条带每分钟允许的物品数。默认只查有内部消费者的产物，itemIds 可以点名检查成品或只检查正在重排的物品。
+ * cap 是一条带每分钟允许的物品数，caps 可按物品号单独指定。默认只查有内部消费者的产物，itemIds 可以点名检查成品或只检查正在重排的物品。
  * ok 仅在所选物品全部核清、每段名义流量在 [0, cap] 内、出口够用时为 true。缺信息或不支持的结构记 skipped，
  * 不将它们解释成缺料。这里核算物品数，自动集装机格位、喷涂、碰撞等仍由原检查负责。
  */
-export function auditFlow(graph, L, { cap, itemIds } = {}) {
+export function auditFlow(graph, L, { cap, itemIds, caps } = {}) {
   const lanes = [], issues = [], skipped = [];
   const ids = itemIds == null
     ? [...graph.items.values()].filter(f => f.producer !== 'RAW' && f.consumers.some(c => c.to !== 'OUT')).map(f => f.itemId)
     : new Set(itemIds);
   for (const itemId of ids) {
-    const result = auditItem(graph, L, graph.items.get(itemId), cap);
+    const result = auditItem(graph, L, graph.items.get(itemId), caps?.get(itemId) ?? cap);
     if (typeof result === 'string') skipped.push({ itemId, reason: result });
     else {
       lanes.push(...result.lanes);

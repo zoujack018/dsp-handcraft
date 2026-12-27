@@ -103,8 +103,10 @@ export function beaconWords(line, pack = null, now = new Date()) {
   if (line.beltless) out.push(w.usage, ...w.beltless.map((s, i) => `${i + 1}. ${s}`));
   out.push(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`);
   out.push('', w.by, w.site, 'https://github.com/zoujack018/dsp-handcraft');
-  const title = line.launch ? `${icon(line.launch.by)}${w.launch[line.launch.by]} · ${line.launch.mw ? `${num(line.launch.rate)} MW` : rate(line.launch)}` : line.targets.map(rate).join(' + ');
-  const mark = line.launch ? (line.launch.mw ? line.launch.by : line.launch.id) : line.targets[0]?.id ?? 0;
+  // 阵列：按台数要的写几台（没有专门叫法的用建筑名），发电的写 MW，别的写每分钟多少
+  const array = ({ by, count, mw, plain, ...x }) => `${icon(by)}${(!plain && w.launch[by]) || name(by)}${count ? ` ×${count}` : ` · ${mw ? `${num(x.rate)} MW` : rate(x)}`}`;
+  const title = line.launch ? array(line.launch) : line.targets.map(rate).join(' + ');
+  const mark = line.launch ? (line.launch.mw || !line.launch.id ? line.launch.by : line.launch.id) : line.targets[0]?.id ?? 0;
   return { name: title, comment: out.join('\n'), icon: mark };
 }
 

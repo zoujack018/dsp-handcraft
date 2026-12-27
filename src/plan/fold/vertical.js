@@ -1,4 +1,5 @@
 // 上下定位：给定每条通道几行，算出每行工厂、每座站的 y；漂在通道里的配电站能放在哪
+import { FOLD_VERTICAL_STEPS } from '../tuning.js';
 import { stationEwRatio, stationSpan, STATION_GAP, STATION_GAP_PLS } from '../../gamedata.js';
 import { halfWidth, machineStationX } from './common.js';
 
@@ -115,7 +116,7 @@ function placeStations(P, windows, can, rough = false) {
   let steps = 0;
   const cur = [];
   const go = (i, sum) => {
-    if ((best && (rough || sum >= best.sum)) || ++steps > 20000) return;
+    if ((best && (rough || sum >= best.sum)) || ++steps > FOLD_VERTICAL_STEPS) return;
     if (i === windows.length) {
       best = { sum, ys: cur.slice() };
       return;

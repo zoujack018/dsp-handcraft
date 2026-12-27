@@ -1,6 +1,8 @@
 // 两个引擎交回的排法都在这里复用。只重走候选，不把按台分配的枚举放进每一步退火。
 import { splitPlan } from './split-plan.js';
-import { route, productCapOf } from './route.js';
+import { DEFAULTS, route, productCapOf } from './route.js';
+import { BELT_SPEED, realItem } from '../gamedata.js';
+import { itemPileCap, canShareBelt } from './piling.js';
 import { TOL } from './layout/shared.js';
 import { auditFlow } from './flow-audit.js';
 import { validate } from './validate.js';
@@ -150,21 +152,31 @@ export function refineLanes(graph, candidates, ro, cache = new Map()) {
   if (!candidates.length || ro.exactSplit === false) return [];
   const cap = productCapOf(ro);
   const alternatives = [];
-  const flows = [...graph.items.values()].filter(f => supported(f, cap));
+  // 放不下集装机时只会给个别物品降档。按走线实际采用的运力分带，并带到接站后的复核。
+  const caps = new Map();
+  if (ro.pileItems?.length) {
+    const opt = { ...DEFAULTS, ...ro };
+    for (const id of graph.items.keys()) {
+      const own = itemPileCap(opt, BELT_SPEED[opt.belt] * 60, realItem(id), cap);
+      // 只收紧上限。即使外部传入与总开关冲突的集装机台数，也不能多算运力。
+      if (own < cap) caps.set(id, own);
+    }
+  }
+  const capOf = id => caps.get(id) ?? cap;
+  const flows = [...graph.items.values()].filter(f => supported(f, capOf(f.itemId)));
   if (!flows.length) return alternatives;
   const placed = candidates.some(c => c.layout.feasible);
-  const shared = !ro.sprayItems && (ro.sorterStack > 1 || ro.pilers === false);
   for (const cand of candidates) {
     const L = cand.layout;
     if (placed && !L.feasible) continue;
-    const ids = [...new Set(L.penalties.filter(x => x.kind === 'shortfall' && supported(graph.items.get(x.item), cap)).map(x => x.item))];
+    const ids = [...new Set(L.penalties.filter(x => x.kind === 'shortfall' && supported(graph.items.get(x.item), capOf(x.item))).map(x => x.item))];
     const tryRoute = (rows, blocks, lanes, through) => {
       const options = { ...ro, laneCuts: lanes, throughItem: through };
       const layout = route(graph, rows, options, cand.pads, blocks, cand.streets);
       if (!layout.feasible || (L.feasible && (layout.cost >= L.cost || layout.belts >= L.belts))) return false;
       const itemIds = through != null ? [through] : [...lanes.keys()];
       // 切点并集会影响同一台机器的其它输入，不能只核算原先缺料的那一项。
-      layout.laneRepair = { items: itemIds, through: through ?? null, cap };
+      layout.laneRepair = { items: itemIds, through: through ?? null, cap, ...(caps.size ? { caps: [...caps] } : {}) };
       if (!verifiedLanes(graph, layout)) return false;
       alternatives.push({ ...cand, layout, rows, blocks });
       return true;
@@ -172,17 +184,26 @@ export function refineLanes(graph, candidates, ro, cache = new Map()) {
     if (ids.length) {
       // 同时有几路缺料时，按各自物料的分配切同一排工厂，避免修好一路又弄坏另一路。
       for (const mode of [0, 1, 2]) {
-        const items = ids.map(id => forItem(graph, L, id, cap, cache, mode === 0));
+        const items = ids.map(id => forItem(graph, L, id, capOf(id), cache, mode === 0));
         if (items.some(x => !x)) break;
         const cut = cutLanes(cand, items, mode === 2);
         if (cut && tryRoute(cut.rows, cut.blocks, cut.lanes)) break;
       }
     }
     // 中途取走的物品能给下游留出运力。只在能直接按格位核算的内部带上试，自动集装机需另算。
-    if (shared && (L.feasible || ids.length === 1)) {
-      // 有缺口时只试对应物料。原图已经可行时，最多试三种，避免第一种物料挡住后面的机会。
-      const eligible = ids.length ? [graph.items.get(ids[0])] : flows;
-      for (const f of eligible.filter(f => f.rate <= 2 * cap + TOL).slice(0, 3)) {
+    // 整块恰好挂在一条带上时，名义总产量超限只报 belt，不报 shortfall。
+    // 仅为降档后失败的带补试这一种情形，不改变原本已可用的图。
+    if (!ro.sprayItems && ids.length <= 1) {
+      const worth = ({ itemId, rate }) => {
+        if (!canShareBelt(ro, realItem(itemId)) || rate > 2 * capOf(itemId) + TOL) return false;
+        if (ids.length) return itemId === ids[0];
+        if (L.feasible) return !caps.has(itemId);
+        if (!caps.has(itemId) || !L.penalties.some(x => x.kind === 'belt')) return false;
+        // belt 罚分不带物品号，沿实物链找到超限段，避免拿别的物品试凑。
+        return L.chains.some(ch => ch.itemId === itemId && ch.parts.some(p =>
+          p.seg != null && L.segments[p.seg].rate > capOf(itemId) + TOL));
+      };
+      for (const f of flows.filter(worth).slice(0, 3)) {
         if (tryRoute(cand.rows, cand.blocks, null, f.itemId)) break;
       }
     }
@@ -196,5 +217,6 @@ export function verifiedLanes(graph, L) {
   if (!L.laneRepair) return true;
   if (!L.feasible || !validate(graph, L).ok) return false;
   const itemIds = [...graph.items.values()].filter(f => supported(f, 0)).map(f => f.itemId);
-  return auditFlow(graph, L, { cap: L.laneRepair.cap, itemIds }).ok === true;
+  const { cap, caps } = L.laneRepair;
+  return auditFlow(graph, L, { cap, itemIds, caps: caps && new Map(caps) }).ok === true;
 }

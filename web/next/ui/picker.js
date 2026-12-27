@@ -1,6 +1,7 @@
 // 挑物品的弹窗（计算器、生成器换目标）：照线上 4.6 的样子（用户 12/25「大弹窗的内部设计除了圆角参考老的」）——
-// 头上一行：标题、几个页签（分段按钮）、带放大镜的搜索框、×；下面照游戏物品面板一行 14 格，每格有底色，现在选的橙框，原料淡一点，空格也画底色。全部直角。
-// 格子由页面给：cells(页签, 搜的字, 是手机) → [{ value, name（物品，同 ui/icon.js 认的写法）, label（写在格子下面的名字）, on 现在选的, off 点不了, faint 淡一点 } | null 空格]
+// 头上一行：标题、几个页签（分段按钮）、带放大镜的搜索框、×；下面照游戏物品面板的格子（picker-grid.js），每格有底色，现在选的橙框，原料淡一点，空格也画底色。全部直角。
+// 宽屏上弹窗大小固定：换页签、搜索都不变，格子照窗口的高缩到放得下，不滚（用户 12/26「放整齐，不要上下移动了」）。
+// 格子由页面给：cells(页签, 搜的字, 是手机) → [{ value, name（物品，同 ui/icon.js 认的写法）, label（写在格子下面的名字）, on 现在选的, off 点不了, faint 淡一点 } | null 空格]，数组上的 cols 是一行几格
 import { html, raw } from './html.js';
 import { icon, labelOf } from './icon.js';
 import { phone } from './phone.js';
@@ -50,29 +51,49 @@ function fitNames(box) {
     const name = tr(el.textContent), { size, lines, cut } = fitName(name, room, em);
     if (cut) el.textContent = softHyphens(name);
     el.style.fontSize = `${size}px`;
+    el.style.wordBreak = /^\p{Script=Han}{1,4} \S+$/u.test(name) ? 'keep-all' : ''; // 「增产剂 Mk.III」从空格断，不断成「增产 / 剂 Mk.III」
     el.classList.toggle('two', lines === 2);
     el.classList.toggle('three', lines > 2);
     el.classList.toggle('cut', cut);
   }
 }
 
-/** remove：{ label, run } 时标题旁边多一个字按钮（几样目标时「去掉这一样」），点了关弹窗再 run */
-export function openPicker({ title, tabs, tab, cells, onPick, remove = null }) {
+const ROWS = 8, COLS = 13; // 物品页的行数、列数：弹窗照它定大小
+
+/** remove：{ label, run } 时标题旁边多一个字按钮（几样目标时「去掉这一样」），点了关弹窗再 run。
+ *  multi：按住 Shift 连着选（用户 12/26）。{ max, pick(值, 页签), done() }：pick 选上或去掉一样，回现在一共几样；满了没加上回 'full'，这一格不能连着选回 null（照平常那样选）。
+ *  弹窗一直开着，关的时候 done()。连着选过以后不按 Shift 再点一样：加上它，关掉 */
+export function openPicker({ title, tabs, tab, cells, onPick, remove = null, multi = null }) {
   dlg?.close();
   dlg = document.createElement('dialog');
   dlg.className = 'nx-picker';
-  let cur = tab;
+  let cur = tab, many = false;
+  const found = () => cells(cur, dlg.querySelector('.nx-find')?.value.trim().toLowerCase() ?? '', phone());
   const draw = () => {
-    const q = dlg.querySelector('.nx-find')?.value.trim().toLowerCase() ?? '';
-    const list = cells(cur, q, phone());
+    const list = found(), box = dlg.querySelector('.nx-pgrid'), cols = list.cols ?? COLS;
+    box.style.setProperty('--cols', cols);
+    box.style.setProperty('--rows', Math.max(ROWS, Math.ceil(list.length / cols)));
     dlg.querySelector('.nx-ptabs').innerHTML = String(html`${tabs.map(([k, t]) => html`<button type="button" class="${k === cur ? 'on' : ''}" data-tab="${k}" aria-pressed="${k === cur}">${t}</button>`)}`);
-    dlg.querySelector('.nx-pgrid').innerHTML = list.length ? String(html`${list.map((c) => (c
+    box.innerHTML = list.length ? String(html`${list.map((c) => (c
       ? html`<button type="button" class="nx-tile${c.on ? ' on' : ''}${c.faint ? ' faint' : ''}" data-v="${c.value}"${c.off ? html` disabled` : ''} title="${c.tip ?? c.label ?? labelOf(c.name)}">${icon(c.name, 36)}<span class="nx-tile-n">${c.label ?? labelOf(c.name)}</span></button>`
       : html`<span class="nx-tile empty" aria-hidden="true"></span>`))}`) : '<p class="nx-pnone">没找到</p>';
     if (dlg.open) fitNames(dlg);
   };
+  /** 连着选一样：选上、去掉回 true，满了回 'full'，这一格不能连着选回 false */
+  const pickMany = (v) => {
+    const n = multi.pick(v, cur);
+    if (n == null) return false;
+    many = true;
+    const on = new Set(found().filter((c) => c?.on).map((c) => String(c.value)));
+    for (const b of dlg.querySelectorAll('.nx-tile[data-v]')) b.classList.toggle('on', on.has(b.dataset.v)); // 只换橙框，不重画
+    dlg.querySelector('.nx-pdel')?.remove(); // 已经换过、加过，「去掉这一样」指的是哪样说不清了
+    const hint = dlg.querySelector('.nx-phint');
+    hint.textContent = n === 'full' ? `（最多 ${multi.max} 样）` : `（已选 ${n} 样）`;
+    hint.classList.toggle('full', n === 'full');
+    return n === 'full' ? n : true;
+  };
   dlg.setAttribute('aria-label', title);
-  dlg.innerHTML = String(html`<div class="nx-phead"><div class="nx-ptitle"><h2>${title}</h2>${remove ? html`<button type="button" class="nx-pdel">${remove.label}</button>` : ''}</div>
+  dlg.innerHTML = String(html`<div class="nx-phead"><div class="nx-ptitle"><h2>${title}</h2>${multi ? html`<span class="nx-phint" role="status">（按住 Shift 可以连续选择）</span>` : ''}${remove ? html`<button type="button" class="nx-pdel">${remove.label}</button>` : ''}</div>
 <div class="nx-ptabs" role="group" aria-label="分类"></div>
 <label class="nx-pfind">${GLASS}<input class="nx-find" type="search" placeholder="搜索物品" aria-label="搜索物品" autocomplete="off"></label>
 <button type="button" class="nx-pclose" aria-label="关闭">${X}</button></div>
@@ -86,12 +107,30 @@ export function openPicker({ title, tabs, tab, cells, onPick, remove = null }) {
     const t = e.target.closest('[data-tab]');
     if (t) { cur = t.dataset.tab; draw(); return; }
     const b = e.target.closest('.nx-tile[data-v]');
-    if (b && !b.disabled) { dlg.close(); onPick(b.dataset.v, cur); return; }
+    if (b && !b.disabled) {
+      const v = b.dataset.v;
+      if (e.shiftKey && multi && pickMany(v)) return;
+      if (many) {
+        const got = b.classList.contains('on') || pickMany(v);
+        if (got === 'full') return;
+        if (got) { dlg.close(); return; }
+        many = false; // 换成不能连着选的（消耗页的阵列）
+      }
+      dlg.close();
+      onPick(v, cur);
+      return;
+    }
     if (e.target === dlg) dlg.close(); // 点弹窗外面关
   });
+  dlg.addEventListener('mousedown', (e) => { if (e.shiftKey && e.target.closest('.nx-tile')) e.preventDefault(); }); // 按着 Shift 点，浏览器会拉选一片字
+  // 弹窗开着时滚轮什么都不动，后面的页面也不动；搜到的多得一屏放不下才滚那一格一格的
+  dlg.addEventListener('wheel', (e) => {
+    const g = e.target.closest('.nx-pgrid');
+    if (!e.ctrlKey && !(g && g.scrollHeight > g.clientHeight + 1)) e.preventDefault();
+  }, { passive: false });
   // 关的时候先等淡出放完（base.css 的 dialog 过渡，关 150ms）再拿掉
   const me = dlg;
-  me.addEventListener('close', () => { if (dlg === me) dlg = null; setTimeout(() => me.remove(), 220); });
+  me.addEventListener('close', () => { if (dlg === me) dlg = null; if (many) multi.done(); setTimeout(() => me.remove(), 220); });
   dlg.showModal();
   fitNames(dlg);
   dlg.querySelector('.nx-find').focus();

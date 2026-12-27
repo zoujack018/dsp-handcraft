@@ -1,5 +1,5 @@
 // 只在同一张跨线图里用。排块的宿主、游戏资料、线程池固定，参数以实际交给 planBlock 的两项为准。
-const MAX_BLOCKS = 24;
+import { CROSS_MAX_BLOCKS as MAX_BLOCKS, CROSS_MAX_JOINS } from './tuning.js';
 
 // 所有容器都带类型，引用按第一次遇到的顺序编号。保留键序、数组空位、Map/Set 顺序。
 // 只认纯数据，函数（如带状态的回调）、访问器、特殊原型等不记。不能直接 stringify 原对象：
@@ -81,7 +81,7 @@ function joinInput({ graph, layout }) {
   return { graph, layout: L };
 }
 
-/** 最近两次拼接（不留高架、留高架）。原结果到 planCross 返回前只读，命中时给新一轮独立副本。 */
+/** 缓存最近的拼接（不留高架、留高架）。原结果到 planCross 返回前只读，命中时给新一轮独立副本。 */
 export function memoJoins(log) {
   const cache = new Map();
   return (opts, parts, finish, inputs) => {
@@ -95,7 +95,7 @@ export function memoJoins(log) {
       return structuredClone(hit);
     }
     const result = finish();
-    if (cache.size >= 2) cache.delete(cache.keys().next().value);
+    if (cache.size >= CROSS_MAX_JOINS) cache.delete(cache.keys().next().value);
     cache.set(key, result);
     return result;
   };

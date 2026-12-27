@@ -1,4 +1,5 @@
 // 叠带各步共用的小东西
+import { FOLD_WORK_UNIT as WORK_UNIT } from '../tuning-live.js';
 import { freeZone, latZone, powerApart, STATION_CLEAR, stationEwX } from '../../gamedata.js';
 import { POWER, powerReach } from '../../rules/power.js';
 
@@ -7,7 +8,7 @@ export const SUBSTATION = 2212;
 export const COATER = 2313;
 export const SPLITTER = 2020; // 四向分流器
 export const PILER = 2040;
-export const NEARLY = 8; // 没走通时只剩这么几处撞着，没撞的线下一回照着走，不从头来
+export { FOLD_NEARLY as NEARLY } from '../tuning-live.js';
 const EQUATOR_EW = latZone('equator').ew;
 
 /**
@@ -59,6 +60,7 @@ export const random = (s) => () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x
  * 工作量账本，叠一次一本。什么时候停按做了多少活算，不看钟：同一张图、同一个种子，机器快慢、前面叠过什么都不影响结果。
  * 一次「活」折成多少，是在一台空着的 M 系列 Mac 上单线程量的，单位百万分之一毫秒。全是整数，先加后加一个样
  */
+// Rust 的 Kit.used 在 rust/crates/fold/src/lib.rs 按相同权重计费，改一边会改变停止时机。
 const COST = { pop: 100, find: 80000, seat: 16, plan: 80000 };
 export class Meter {
   pops = 0; // 走线从堆里取了几次
@@ -73,5 +75,5 @@ export class Meter {
     return this.pops * COST.pop + this.finds * COST.find + this.seats * COST.seat + this.plans * COST.plan;
   }
 }
-/** 折成毫秒：work 1 的上限 = 4000 × 块的大小系数（0.6～1.6），大多数块用不完 */
-export const WORK_UNIT = 4000 * 1e6;
+/** 保留旧入口。单张工作量上限还要乘 work 和面积系数，见 index.js 的 fold。 */
+export { WORK_UNIT };

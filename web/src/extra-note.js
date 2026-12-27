@@ -1,4 +1,4 @@
-// 出图后「检查」里的两种话，新旧两版页面共用：产不够的写实际能产多少（worker.js 的 yieldGuard），多放了几台工厂（worker.js 的 extraOf）
+// 出图后「检查」里的两种话，新旧两版页面共用：产不够的写实际能产多少（worker/judge.js 的 yieldGuard），多放了几台工厂（worker/goals.js 的 extraOf）
 
 /** 产不够的那几种成品 [{ name, got, rate }]，got、rate 是写好的字。fmt：那一版页面写数的办法；写出来和要的一样时多写一位小数 */
 export function shortNotes(flow, fmt) {

@@ -1,4 +1,5 @@
 // 摆放和走线：上下位置、每段放哪都定了以后，把建筑和段占的格子标上，给喷涂机找地方，剩下的连接交给 router 走。
+import { FOLD_ROUTE_ROUNDS as ROUNDS } from '../tuning.js';
 import { colliderBox, inBox } from '../../rules/geometry.js';
 import { STATION_PORTS } from '../../rules/station.js';
 import { powerTooTight } from './boxes.js';
@@ -8,7 +9,6 @@ import { powerGap } from './power.js';
 import { dirOf, Router } from './router.js';
 
 const MONITOR_STATION = 3.6; // 流速监测器离站中心至少这么远（碰撞体）
-const ROUNDS = 60; // 一次走线最多重走几轮
 
 /**
  * plans：每条通道用哪种排法；V：上下位置。keep[i]：第 i 座配电站留不留；floatAt：漂着的配电站 → { c 哪条通道, y 第几行 }；

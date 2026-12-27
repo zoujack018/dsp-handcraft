@@ -12,7 +12,7 @@ let owner = null; // 哪次叠带（Meter）的，别的都照 JS 做
 let trapped = false;
 
 /** 开始一次叠带（index.js 的 fold）：拿引擎，上一次记着的全清掉。刚崩过的这次照 JS 做 */
-export function startFold(meter) {
+export function startFold(meter, strict = false) {
   owner = meter;
   ex = trapped ? null : foldEngine();
   trapped = false;
@@ -20,23 +20,30 @@ export function startFold(meter) {
   held = [];
   known = new WeakMap();
   ways.clear();
-  if (!ex) return;
+  if (!ex) {
+    if (strict) { owner = null; throw Error('工作量实验无法启动 Rust 叠带'); }
+    return;
+  }
   try {
     ex.dsp_fold_reset(FACE_EW[0], FACE_EW[1], SORTER_FACE_GAP);
     size = ex.memory.buffer.byteLength;
   } catch (e) {
     foldFailed(e);
     ex = null;
+    if (strict) { owner = null; throw e; }
   }
 }
 /** 这次叠完了：大图用的几块大数组还给引擎（约每格 1 KB，留着的话这个线程下次搜索不够用） */
-export function endFold() {
+export function endFold(strict = false) {
   try {
     ex?.dsp_fold_reset(FACE_EW[0], FACE_EW[1], SORTER_FACE_GAP);
   } catch (e) {
     foldFailed(e); // 图已经叠好了，只是下次换个实例
+    if (strict) throw e;
+  } finally {
+    ex = owner = null;
+    trapped = false; // 实验模式出错时直接收工，没有紧接着的 JS 重试去清标志
   }
-  ex = owner = null;
 }
 /** 这次叠带里 wasm 崩过：图不能要，index.js 从头再叠一遍（那一遍照 JS 做） */
 export const wasmTrapped = () => trapped;

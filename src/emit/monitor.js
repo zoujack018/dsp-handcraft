@@ -1,5 +1,6 @@
 // 流速监测器不占用带子的输入输出口，按同一位置找它骑的那节带（game-rules 第 44 条）。
-import { narrowestEW, widestEW } from '../gamedata.js';
+import { widestEW } from '../gamedata.js';
+import { zoneEW } from './tall.js';
 import { isBelt, isInserter } from '../vendor/codec/items.js';
 import { yawOf } from '../rules/geometry.js';
 import { POWER, powerReach } from '../rules/power.js';
@@ -36,7 +37,7 @@ export function straightBelt(b, before, after, yaw) {
 export function monitorScale(bp, area, zone) {
   if (!zone) return { ew: 1, powerEw: 1 };
   const rows = bp.areas[area].size.y;
-  return { ew: zone.free ? Math.max(zone.ew, narrowestEW(rows)) : zone.ew, powerEw: widestEW(zone, rows) };
+  return { ew: zoneEW(zone, rows), powerEw: widestEW(zone, rows) };
 }
 
 // 站口前三节带对站身的碰撞豁免不适用于监测器。跨线图两区各自从零起算。

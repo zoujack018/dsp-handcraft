@@ -12,11 +12,12 @@
 
 ```bash
 cd rust
-cargo build --release --target wasm32-unknown-unknown -p wasm
+node engine-id.mjs --write
+cargo build --locked --release --target wasm32-unknown-unknown -p wasm
 cp target/wasm32-unknown-unknown/release/dsp_engine.wasm dsp-engine.wasm
 ```
 
-出来约 2.7 MB。初始内存 128 MB、栈 4 MB 由 `crates/wasm/build.rs` 写进链接参数。`Cargo.lock` 跟着仓库走，同样的工具链编出来同样的依赖。
+改过源码要先用 Node 生成接口号，开发仓库的两个 npm 构建命令会自动完成。直接用 Cargo 只读取已有编号。初始内存 128 MB、栈 4 MB 由 `crates/wasm/build.rs` 写进链接参数。`Cargo.lock` 跟着仓库走，同样的工具链编出来同样的依赖。
 放到网站根目录（和生成器页面同一层），旁边放 [`dsp-engine.LICENSE.txt`](dsp-engine.LICENSE.txt)；生成器左栏「Rust 加速」开着（默认）就取它。
 开发仓库里 `npm run build:wasm` 编完再改一遍二进制（`tools/rust/wasm-post.mjs`：短的抄内存、填内存不跳出 wasm，快一点，结果一样）、抄到 `rust/pkg/`，`npm run build:web` 再连许可说明一起抄进 `web/dist/`。
 
@@ -156,7 +157,7 @@ earlySorters 'auto' 在 Rust 里定成不提前（`route.rs` 的 `AUTO_EARLY` �
 
 - 编：`npm run build:wasm` 出 `rust/pkg/dsp-engine.wasm`（约 2.7 MB、压缩后 0.9 MB，不进仓库）；`npm run build:web` 有它就抄进 `web/dist/`（不内联进页面，开关开着才取）。
 - 开关：Node 里默认 JS（`src/plan/engine.js` 的 `ENGINE_DEFAULT`）。网页：生成器左栏「Rust 加速」（默认开，用户 12/21；存在设置里；关着时不下载 wasm；地址加 `?engine=rust` / `?engine=js` 定开页时开不开；要走 http，`tools/serve.js` 认 .wasm），
-  改了下一次生成、继续优化起换（`web/src/worker.js` 的 engineApply：开着的帮手线程也换；wasm 还在下载、编译时那一次照 JS 排、记成退回「loading」，不等它，左栏写「加载中…」）；不在 `site.rs` 名单里的网址不显示这一项（`engine.js` 的 `engineSiteAllowed`，
+  改了下一次生成、继续优化起换（`web/src/worker/threads.js` 的 engineApply：开着的帮手线程也换；wasm 还在下载、编译时那一次照 JS 排、记成退回「loading」，不等它，左栏写「加载中…」）；不在 `site.rs` 名单里的网址不显示这一项（`engine.js` 的 `engineSiteAllowed`，
   `test/rust-engine.test.js` 拿 `site.rs` 对），wasm 取不到或 60 秒没编好时这一项关掉、灰掉、写一行原因；Node：`DSP_ENGINE=rust`
   （`DSP_ENGINE_WASM` 换文件）；考卷比两份代码时另做一份把默认值改成 'rust' 的代码树，别设 `DSP_ENGINE`（两份都会被它改）。
 - 交给 wasm 的：出图后试跑（flow，关着 Rust 就不试跑），搜索和后处理，帮手线程的 search、cands、finish、reroute 活，就地执行的 optimize 和后处理（`src/plan/tasks.js` 的 runTask、`index.js` 的 runRequest）；
@@ -169,7 +170,7 @@ earlySorters 'auto' 在 Rust 里定成不提前（`route.rs` 的 `AUTO_EARLY` �
   能跑的只有 dspbp.com、www.dspbp.com、本机（localhost、127.0.0.1、[::1]、*.localhost）、file: 页面、Cloudflare Pages 预览（dspbp.pages.dev、
   *.dspbp.pages.dev）和 Node（没有 location）；别处每份活交回 3，桥按「host」退回 JS（DSQ 嵌的页面也是，照旧 JS）。判在 wasm 里（`crates/wasm/src/site.rs`）；
   网页照同一份名单定显不显示左栏那一项（`src/plan/engine.js` 的 `ENGINE_SITES`），改名单两边一起改（`npm test` 拿 site.rs 对）。
-- 接口版本 `dsp_abi()` 见 `ABI`（每版改了什么写在 `crates/wasm/src/lib.rs` 的 `ABI` 上面）。
+- 接口版本 `dsp_abi()` 由 [engine-id.mjs](engine-id.mjs) 生成，JS 和 Rust 共同读取 `src/plan/rust-engine.js` 的 `ABI`。
   桥只认同一个版本：没重编的旧 wasm 排出的图和新的 JS 不一样，对不上就整个退回 JS（load）。
 - 裸 C ABI，不加依赖：`dsp_alloc`/`dsp_free`、`dsp_graph_load`/`dsp_graph_drop`、`dsp_run`、`dsp_out_ptr`/`dsp_out_len`、`dsp_stats`；
   从 JS 引入 `env.now_ms`（Date.now，时间上限用）、`env.perf_ms`、`env.report_panic`、`env.where_am_i`、`env.snapshot`（实时预览），wasm32 上 jsmath 的 exp、log、cos、pow 用宿主的 Math，
@@ -177,7 +178,7 @@ earlySorters 'auto' 在 Rust 里定成不提前（`route.rs` 的 `AUTO_EARLY` �
 - 内存：V8 的线程里任何 ArrayBuffer 分离（包括 `WebAssembly.Memory.grow`）都会让这个线程所有类型数组慢 3%~30%，退回 JS 的活还在这个线程里跑，
   所以初始内存一次给 128 MB（`crates/wasm/build.rs`），自带 TLSF 分配器整块用、不 grow（不够才应急扩，记账、警告一次）。
   282 份标准答案在一个实例里跑完最高用到 68.5 MB；默认线每个帮手线程 12~19 MB。
-- 测速（网页开页测的那段）开着 Rust 也照 JS 跑（`worker.js` 的 timeBench 给 `engine: 'js'`）：预计用时（TIME_MODEL）和排有带的超时都按 JS 定的；
+- 测速（网页开页测的那段）开着 Rust 也照 JS 跑（`worker/bench.js` 的 timeBench 给 `engine: 'js'`）：预计用时（TIME_MODEL）和排有带的超时都按 JS 定的；
   用 Rust 测会快 2.5~4.7 倍，两样都跟着缩、和 JS 对不齐。Rust 版要不要按它自己的快慢估时，等定怎么上线时再定。
 - wasm 取不到时页面改回 JS，上报里「Rust 加速」就成了关着的；这时 ok 事件的 fallbacks 带 `broken: 1`（`web/src/app.js` 的 engineOf），量加载失败有多少看它。
 

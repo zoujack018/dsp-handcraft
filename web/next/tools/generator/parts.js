@@ -7,15 +7,14 @@ import { cross, chev } from '../../ui/glyphs.js';
 import { targetBlock, optRow, pickRow, stats, hotButton, rowList, doneBlock, pasteArea, progressBlock } from '../../ui/panel.js';
 import { canvasBar } from '../../ui/canvas.js';
 import { num } from '../../lib/format.js';
-import { consumeMode, launchMode, LAUNCH_UNIT, fuelOf, luminoOn, windOn, useTarget, gridTarget, GRID_OK } from './consume.js';
+import { consumeMode, launchMode, pilesOf, foldsOf, LAUNCH_UNIT, fuelOf, luminoOn, windOn, useTarget, gridTarget, GRID_OK } from './consume.js';
 import { DEFAULTS, TUNE_HIGH } from './state.js';
 import { GENERATORS } from '../../../../src/metrics/energy.js';
 
-/** 网站现在的规矩：1000 台以上的线，点「生成蓝图」先问要不要改用一塔一物（web/src/limits.js 的 ROUTE_MACHINES） */
-export const BIG = 1000;
-/** 排有带的最多排多久（同 web/src/limits.js 的 BELT_TIME_LIMIT_MS、BELT_TIME_REF_BENCH_MS、BELT_TIME_FACTOR；那份是旧页面专用的，新版不直接引，测试对着它查）：
- *  用户的电脑上标准档 50 秒、美观档 100 秒，别的电脑按开页测速和用户那台（254 毫秒）的比等比例换算，倍数夹在 0.5–4 */
-export const BELT_LIMIT = { ms: { normal: 50000, fine: 100000 }, refBench: 254, factor: [0.5, 4] };
+import { ROUTE_MACHINES, BELT_TIME_LIMIT_MS, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from '../../../../src/plan/tuning.js';
+
+export const BIG = ROUTE_MACHINES;
+export const BELT_LIMIT = { ms: BELT_TIME_LIMIT_MS, refBench: BELT_TIME_REF_BENCH_MS, factor: BELT_TIME_FACTOR };
 const say = (n) => num(n >= 100 ? Math.round(n) : n, 1);
 /** 一直全开着用多少电（瓦）：引擎把增产剂多耗的和喷涂机单放在 sprayExtra，work 里没有（旧版分两行写「工作」「喷涂另加」），配电要两样加起来 */
 export const fullPower = (e) => (e?.work ?? 0) + (e?.sprayExtra ?? 0);
@@ -36,8 +35,8 @@ const SPRAY_WAY = { last: '最后一道', speed: '加速', machines: '设备最�
 function goalAmount(st, t, pair) {
   const consume = consumeMode(st), tower = st.layout === 'tower' && !consume, full = tower && st.full === '1';
   const key = full ? 'stations' : tower ? 'belts' : 'rate';
-  const unit = launchMode(st, t) ? LAUNCH_UNIT[t.id] : full ? (pair ? '对物流站' : '座物流站') : tower ? '条带子' : '个 / 分钟';
-  const short = full ? (pair ? '对' : '座') : tower ? '带' : consume ? unit : '';
+  const unit = launchMode(st, t) ? LAUNCH_UNIT[t.id] : full ? (!st.station ? '份' : pair ? '对物流站' : '座物流站') : tower ? '条带子' : '个 / 分钟';
+  const short = full ? (!st.station ? '份' : pair ? '对' : '座') : tower ? '带' : consume ? unit : '';
   return { key, rate: Number(t[key] ?? 1), unit, short, consume };
 }
 export function phoneGoal(st, nameOf, { pair = false } = {}) {
@@ -48,6 +47,8 @@ export function phoneGoal(st, nameOf, { pair = false } = {}) {
 }
 
 /** 左上角（perMin：一塔一物每分钟出多少，写在「条带子」「座物流站」旁边，share.js 的 towerRate）：一样东西时是计算器那种目标块（大数字能直接改）；两样起换成格子（田字），大数字只有一个，改的是选中的那样 */
+/** 目标最多几样（用户 12/25） */
+export const MAX_GOALS = 8;
 export function goalBlock(st, nameOf, { pair = false, perMin = 0 } = {}) {
   const t = st.targets[st.sel] ?? st.targets[0];
   if (!t) return targetBlock({ name: null, empty: html`<button type="button" data-act="pick">${EMPTY}</button>` });
@@ -56,7 +57,7 @@ export function goalBlock(st, nameOf, { pair = false, perMin = 0 } = {}) {
   if (st.targets.length < 2) return targetBlock({ name, rate, unit, editable: true, add: consume ? '' : '＋ 添加目标' });
   // 几样一起做：每格右上角小字写这一样的产量（独立评审：不用一个个点开看）
   const amount = (g) => Number(Number(g[key] ?? 1).toFixed(3));
-  return targetBlock({ name, rate, unit, editable: true, goals: st.targets.map((g, i) => ({ name: nameOf(g.id), on: i === st.sel, rate: amount(g) })), remove: '去掉这样', full: st.targets.length >= 8 }); // 最多 8 样（用户 12/25）
+  return targetBlock({ name, rate, unit, editable: true, goals: st.targets.map((g, i) => ({ name: nameOf(g.id), on: i === st.sel, rate: amount(g) })), remove: '去掉这样', full: st.targets.length >= MAX_GOALS });
 }
 /** 左栏填数的一行（光能、风能利用率，几排 × 几列）：标签左边，框右边带单位，下面一行小字 */
 const numRow = ({ label, inputs, note = '' }) => html`<div class="nx-opt gn-numopt${note ? ' noted' : ''}"><span class="nx-opt-k bl">${label}</span><span class="gn-nums">${inputs.map((x, i) => html`${i ? html`<span class="gn-nx">×</span>` : ''}<input class="gn-num" type="number" inputmode="numeric" min="${x.min ?? 1}" ${x.max ? html`max="${x.max}"` : ''} step="1" data-k="${x.k}" value="${x.value ?? ''}" placeholder="${x.ph ?? ''}" aria-label="${x.aria ?? label}">${x.unit ? html`<span class="gn-nu">${x.unit}</span>` : ''}`)}</span></div>${note ? html`<p class="nx-opt-n bl">${note}</p>` : ''}`;
@@ -120,7 +121,7 @@ export const statsFrac = (fc) => [['分馏塔', say(fc.machines), '座'], ['每�
 export function statsTower(fc, st) {
   if (!fc || fc.error) return statsOpen(null, null);
   const t = st.targets[st.sel] ?? st.targets[0];
-  const last = st.full === '1' ? (fc.tower?.per === 2 ? ['物流站共', num((t?.stations ?? 1) * 2), '座'] : ['要几座', num(t?.stations ?? 1), '座']) : ['要几带', num(t?.belts ?? 1, 4), '条']; // 满载模式填的是几座，产量写在「每分钟」
+  const last = st.full === '1' ? (!st.station ? ['要几份', num(t?.stations ?? 1), '份'] : fc.tower?.per === 2 ? ['物流站共', num((t?.stations ?? 1) * 2), '座'] : ['要几座', num(t?.stations ?? 1), '座']) : ['要几带', num(t?.belts ?? 1, 4), '条']; // 满载模式填的是几座，产量写在「每分钟」
   return [['建筑', say(fc.machines), '台'], ['每分钟', say(fc.tower?.rate ?? 0), '个'], ['工厂满负荷', say(fullPower(fc.power) / 1e6), 'MW'], last];
 }
 export const statsRun = ({ used, eta, best, space }) => [['已用', used, '秒'], ['预计', eta, eta === '—' ? '' : '秒'], ['现在最好', best || '—', best ? '格' : ''], ['空间利用率', space ?? '—', space != null ? '%' : '']];
@@ -146,7 +147,7 @@ export const errorHead = (title, text) => html`<div class="gn-err" role="alert">
 
 /** 左下角：生成前「生成蓝图」（太大时灰掉，点了先问）；生成中进度；画好后和报错后「重新生成」 */
 /** 这份预告算不算太大（同旧版 tooBig）：只管直接生成（无带、一塔一物、消耗页的阵列不用搜），分馏塔阵列不算；
- *  后台会自己切成块排的（预告的 big.ok，worker.js 的 bigForecast）不算，照常点 */
+ *  后台会自己切成块排的（预告的 big.ok，worker/big.js 的 bigForecast）不算，照常点 */
 export const tooBig = (fc, direct = true) => direct && !!fc && !fc.error && !fc.frac && fc.machines >= BIG && !fc.big?.ok;
 /** 预计几秒：会切成块排的线照切块估（同旧版 forecastText） */
 export const runSeconds = (fc) => (fc?.big?.will ? fc.big.seconds : fc?.seconds); // 真会切的才按切块估（同旧版 app.js）
@@ -227,10 +228,10 @@ export const techNote = () => html`<p class="gn-note bl">— 排好后才知道�
 export const techFold = ({ open = false, preset = '', list = '', note = false }) => html`<div class="gn-fold${open ? ' open' : ''}"><button class="nx-opt nx-optpick" type="button" data-act="techfold" aria-expanded="${open ? 'true' : 'false'}"><span class="nx-opt-k bl">科技选项</span><span class="nx-opt-v bl">${open ? '收起' : preset}</span>${chev()}</button>${open ? html`<div class="gn-foldbox">${pickRow({ label: '一键换整套', value: preset || '选一套', act: 'tune' })}${list}${note ? techNote() : ''}</div>` : ''}</div>`;
 
 /** 一键换整套（同旧版 TUNES，物流方式照旧版的 logistics）；最高那档叫「黑雾科技」（用户 12/25） */
-const TUNE_LOW = { power: 'tesla', station: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', spray: '0', pilertech: '0', labstack: 3 };
+const TUNE_LOW = { power: 'tesla', station: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', spray: '0', pilertech: '0', pile: '1', labstack: 3 }; // pile：一塔一物接传送带时，带上叠几层也照它算
 export const TUNES = [
   ['低科技', '普通传送带、Mk.I 制造台', TUNE_LOW],
-  ['中科技', '高速传送带、Mk.II 制造台', { ...TUNE_LOW, station: 'pls', belt: '2', sorter: '2013', assembler: '2304', pile: '1', labstack: 5 }],
+  ['中科技', '高速传送带、Mk.II 制造台', { ...TUNE_LOW, station: 'pls', belt: '2', sorter: '2013', assembler: '2304', labstack: 5 }],
   ['高科技', '极速传送带、Mk.III 制造台', TUNE_HIGH],
   ['黑雾科技', '负熵熔炉、重组式制造台', { ...TUNE_HIGH, smelter: '2319', assembler: '2318', lab: '2902', labstack: 15 }],
 ];
@@ -286,24 +287,28 @@ function stripMenu(rows, { head = '', left = false, cls = '' } = {}) {
 /** 一格：小字、图标 + 短名字、菜单。宽屏（page.css，1900 像素起）放得下：短名字换成全名 full，小字右边写几个关键的数 info（带速、倍率、叠几层） */
 const stripCell = (k, label, value, menu, { ico = '', tech = false, full = '', info = [], off = false } = {}) => html`<div class="gn-rc${tech ? ' t' : ''}" data-k="${k}"${off ? html` hidden` : ''}><button class="gn-rch" type="button" data-act="tk-open" aria-haspopup="menu" aria-expanded="false"><small class="bl"><span class="gn-rk">${label}</span>${info.map((t) => html`<span class="gn-ri">${t}</span>`)}</small><span class="gn-rv">${ico ? icon(ico, 20) : ''}<span class="bl${full && full !== value ? ' sh' : ''}">${value}</span>${full && full !== value ? html`<span class="bl fu">${full}</span>` : ''}${chev()}</span></button>${menu}</div>`;
 /** 十格：科技、供电、物流站、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂（顺序同旧版那排）。
- *  科技那格写哪一套（tuneName）；canAuto 能不能自动用低一级分拣器（早期科技才有），auto 开着没有；
+ *  科技那格写哪一套（tuneName）；canAuto 能不能自动用低一级分拣器（早期科技才有），auto 开着没有；传送带菜单最下面「禁用自动集装机」「禁用叠带」打勾就是 piler '0'、fold '0'，本来就不放、不叠的排法灰掉（pilesOf、foldsOf）；
  *  uses 这条线要哪几种机器（usedKinds）：用不到的那格收起来，别的变宽（用户 12/25），null 是还不知道，全列 */
 export function techStrip(st, { canAuto = false, auto = false, uses = null } = {}) {
   const tune = tuneOf(st);
   const cells = [stripCell('tune', '科技', tuneName(st), stripMenu(TUNES.map(([t, note], i) => ({ k: 'tune', v: String(i), t, note, on: tune === i }))), { tech: true })];
   const spray = String(st.spray || '0').split('|'), level = spray[0] || '0', way = WAYS.some(([w]) => w === spray[1]) ? spray[1] : 'extra'; // 全增产不写喷法
   const pileM = () => stripMenu(PILE.map(([v, t, note]) => ({ k: 'pile', v, t, note, on: String(st.pile) === v })), { head: '运输站集装物流' });
+  // 一塔一物接传送带：接进来的料叠几层，决定一条带子运多少
+  const loadM = () => stripMenu(PILE.map(([v, , note]) => ({ k: 'pile', v, t: note, on: String(st.pile) === v })), { head: '接进来的原料' });
+  const towerBelts = st.layout === 'tower' && !consumeMode(st);
   const pilerM = () => stripMenu(PILER.map(([v, t, note]) => ({ k: 'pilertech', v, t, note, on: String(st.pilertech) === v })), { head: '集装分拣器改良科技水平' });
   const labsM = () => stripMenu(LABS.map(([v, t, note]) => ({ k: 'labstack', v, t, note, on: String(st.labstack) === v })), { head: '垂直建造（研究站最多叠几层）' });
   const wayM = (l) => stripMenu(WAYS.map(([w, t, note]) => ({ k: 'spray', v: l, w, t, note, on: level === l && way === w })), { head: '怎么喷', left: true });
-  const subOf = { station: (v) => (v ? pileM() : ''), sorter: (v) => (v === '2014' ? pilerM() : ''), lab: () => labsM(), spray: (v) => (v !== '0' ? wayM(v) : '') };
+  const subOf = { station: (v) => (v ? pileM() : towerBelts ? loadM() : ''), sorter: (v) => (v === '2014' ? pilerM() : ''), lab: () => labsM(), spray: (v) => (v !== '0' ? wayM(v) : '') };
   for (const g of STRIP) {
     const cur = g.k === 'spray' ? level : String(st[g.k] ?? '');
     const now = g.items.find(([v]) => v === cur) ?? g.items[0];
-    const hide = g.k === 'station' && st.layout === 'tower' && !consumeMode(st) ? [''] : g.hide ?? []; // 一塔一物得有站：只列两种（同旧版）
+    const hide = g.hide ?? [];
     const rows = g.items.filter(([v]) => !hide.includes(v)).map(([v, t, note, , ic]) => ({ k: g.k, v, t, note, icon: ic ?? t, on: v === cur, sub: subOf[g.k]?.(v) ?? '' }));
     if (g.k === 'sorter') rows.push({ sep: true }, { k: 'auto', box: true, t: '自动使用低一级分拣器', on: canAuto && auto, off: !canAuto });
-    const more = { station: () => cur && PILE.find(([v]) => v === String(st.pile))?.[2], lab: () => LABS.find(([v]) => v === String(st.labstack))?.[2], spray: () => level !== '0' && WAYS.find(([w]) => w === way)?.[1] }[g.k]?.();
+    if (g.k === 'belt') rows.push({ sep: true }, { k: 'piler', box: true, t: '禁用自动集装机', on: pilesOf(st) && st.piler === '0', off: !pilesOf(st) }, { k: 'fold', box: true, t: '禁用叠带', on: foldsOf(st) && st.fold === '0', off: !foldsOf(st) });
+    const more = { station: () => (cur || towerBelts) && PILE.find(([v]) => v === String(st.pile))?.[2], lab: () => LABS.find(([v]) => v === String(st.labstack))?.[2], spray: () => level !== '0' && WAYS.find(([w]) => w === way)?.[1] }[g.k]?.();
     cells.push(stripCell(g.k, g.label, now[3], stripMenu(rows), { ico: now[4] ?? now[1], full: now[1] === g.label ? '' : now[1], info: [now[2], more].filter(Boolean), off: !!uses && !!KIND_KEY[g.k] && !uses.includes(g.k) }));
   }
   return html`<div class="gn-strip" role="group" aria-label="科技和设备">${cells}</div>`;

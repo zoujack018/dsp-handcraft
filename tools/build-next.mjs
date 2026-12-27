@@ -77,14 +77,29 @@ if (given < 0) {
 fs.mkdirSync(path.join(NEW, 'a'), { recursive: true });
 const common = { absWorkingDir: root, bundle: true, minify: !dev, metafile: true, logLevel: 'error', outdir: path.join(NEW, 'a'), entryNames: '[name]-[hash]', assetNames: '[name]-[hash]' };
 
-// 生成器的后台线程（web/src/worker.js，新旧两版同一份代码，打法同旧版 web/engine-build.js）：整份一个带哈希的文件 a/gen-worker-<哈希>.js，
-// 页面画出来以后才下（tools/generator/engine.js）；一塔一物、无带这几块按需下载的在网站根的 engine/ 下面，和旧版是同一批文件。物品表（选物品用）打包时先算好，
-// 和配方、图集一样做成模块 nx:gen，页面不等后台线程
-const engine = await buildEngine({ esbuild, root, opts: { format: 'iife', platform: 'browser', target: ['es2020'], minify: !dev, legalComments: 'none', logLevel: 'error' }, split: true });
+// 工序图和预告在 a/gen-worker-<哈希>.js，排图在 engine/plan-<哈希>.js，后者由前者接着取。
+// 物品表（选物品用）打包时先算好，和配方、图集一样做成模块 nx:gen，页面不等后台线程。
+const engine = await buildEngine({ esbuild, root, opts: { format: 'iife', platform: 'browser', target: ['es2020'], minify: !dev, legalComments: 'none', logLevel: 'error' }, split: true, preview: true });
 writeEngineFiles(OUT, engine.files, { prune: false });
 const workerName = `gen-worker-${crypto.createHash('sha256').update(engine.workerSrc).digest('hex').slice(0, 8)}.js`;
 fs.writeFileSync(path.join(NEW, 'a', workerName), engine.workerSrc);
 const genCatalog = catalogOf(engine.workerSrc);
+// 正式站点只取本版本的生成器脚本包。构建和打标签分开，见 tools/package-script-backup.mjs。
+function backupScripts(source) {
+  if (!source || source === 'off') return null;
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('需要正式版本号');
+  const origin = source === 'jsdelivr' ? `https://gcore.jsdelivr.net/gh/zoujack018/dsp-handcraft@engine-v${version}/` : source;
+  if (source !== 'jsdelivr' && !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(origin)) throw Error('备用地址只能选择 jsdelivr 或本机测试服务');
+  const entry = (file, text) => ({ url: new URL(file, origin).href, size: Buffer.byteLength(text), digest: crypto.createHash('sha256').update(text).digest('base64') });
+  const plan = engine.files.find((file) => file.path.startsWith('engine/plan-'));
+  return { worker: entry('a/' + workerName, engine.workerSrc), plan: entry(plan.path, plan.text) };
+}
+const backupSource = process.env.DSP_SCRIPT_BACKUP ?? (site ? 'jsdelivr' : 'off');
+const backup = backupScripts(backupSource);
+// 下载的离线站、本机预览、其他人部署的副本不会访问本站的备用地址。
+const backupHost = backupSource === 'jsdelivr' ? 'dspbp.com' : '127.0.0.1';
+const backupCode = backup ? `location.hostname === "${backupHost}" ? ${JSON.stringify(backup)} : null` : 'null';
 // Rust 引擎（npm run build:wasm 出的 rust/pkg/dsp-engine.wasm）：有就抄到网站根，旁边带许可说明（同旧版 tools/build-web.js）；
 // 左栏「Rust 加速」开着时后台线程取它。没编过就不抄，打开了也照 JS 排（后台取不到，左栏写「加载失败」）。
 // 发布副本里没有 rust/pkg/，用的就是根目录同步过去的那份
@@ -114,7 +129,7 @@ const dsqPlugin = { name: 'nx-dsq', setup(b) {
   b.onLoad({ filter: /^lang\//, namespace: 'nx' }, (a) => ({ contents: langModule(a.path.slice(5)), loader: 'js', resolveDir: path.join(root, 'web/src/i18n') }));
   b.onResolve({ filter: /^nx:seed$/ }, () => ({ path: 'seed', namespace: 'nx' }));
   b.onLoad({ filter: /^seed$/, namespace: 'nx' }, () => ({ contents: `export const WORKER = ${JSON.stringify(newUrl(`/a/${seedWorkerName}`))};`, loader: 'js' }));
-  b.onLoad({ filter: /^gen$/, namespace: 'nx' }, () => ({ contents: `export const CATALOG = ${JSON.stringify(genCatalog)};\nexport const WORKER = ${JSON.stringify(newUrl(`/a/${workerName}`))};`, loader: 'js' }));
+  b.onLoad({ filter: /^gen$/, namespace: 'nx' }, () => ({ contents: `export const CATALOG = ${JSON.stringify(genCatalog)};\nexport const WORKER = ${JSON.stringify(newUrl(`/a/${workerName}`))}; export const BACKUP = ${backupCode};`, loader: 'js' }));
   b.onLoad({ filter: /^dsq$/, namespace: 'nx' }, () => ({ contents: `export const DATA = ${JSON.stringify(dsq.data)};\nexport const GAME_IDS = ${JSON.stringify(dsq.gameIds)};\nexport const ICONS = ${JSON.stringify(atlas.list)};`, loader: 'js' }));
 } };
 const js = await esbuild.build({
@@ -134,7 +149,8 @@ const css = await esbuild.build({
 const outputs = { ...js.metafile.outputs, ...css.metafile.outputs };
 const url = (file) => `/${path.relative(OUT, path.join(root, file)).split(path.sep).join('/')}`;
 const entryOut = (entry) => {
-  const hit = Object.entries(outputs).find(([f, o]) => o.entryPoint === entry && path.extname(f) === path.extname(entry));
+  const ext = path.extname(entry) || '.js'; // nx:lang/en 等虚拟模块没有扩展名
+  const hit = Object.entries(outputs).find(([f, o]) => o.entryPoint === entry && path.extname(f) === ext);
   if (!hit) throw new Error(`没打出 ${entry}`);
   return { file: hit[0], url: url(hit[0]), imports: (hit[1].imports ?? []).filter((i) => i.kind === 'import-statement').map((i) => url(i.path)) };
 };
@@ -166,11 +182,22 @@ for (const p of PAGES) {
     const l = one.lang, dir = LANGS[l].dir.replace(/\/$/, ''); // 语言入口的目录名（中文空着）
     const head = p.kind ? nextHead(p.kind, l) : null;
     const alt = head ? Object.fromEntries(Object.entries(head.alt).map(([k2, u]) => [k2, newUrl(u)])) : one.alt; // 各语言同一页的地址（定语言那段脚本用；游戏资料的由 view.js 给）
+    // 外语页等词典和翻译脚本才显示。两者和各自的静态依赖一起取，避免等入口跑完再逐层下载。
+    const preload = new Set(main.imports);
+    if (l !== 'zh') {
+      for (const entry of ['nx:lang/' + l, 'web/src/i18n/page.js']) {
+        const mod = entryOut(entry);
+        preload.add(mod.url);
+        for (const u of mod.imports) preload.add(u);
+      }
+    }
+    const scripts = Array.from(preload, (u) => `<link rel="modulepreload" href="${u}">`);
+    scripts.push(`<script type="module" src="${main.url}"></script>`);
     const fill = {
       theme: `<script>${safe(theme)}</script>${p.tool === 'seed' ? '' : `\n<script>${safe(xmas)}</script>`}${alt ? `\n<script>${safe(boot(l, alt))}</script>` : ''}\n<link rel="expect" href="#nx-tabs" blocking="render">\n<script>${safe(nav)}</script>`,
       css: styles.map((s) => `<link rel="stylesheet" href="${s.url}">`).join('\n'),
       topbar: String(topbarHtml({ tool: p.tool, lang: dir })),
-      js: [...main.imports.map((u) => `<link rel="modulepreload" href="${u}">`), `<script type="module" src="${main.url}"></script>`].join('\n'),
+      js: scripts.join('\n'),
       ...Object.fromEntries(Object.entries(one.fill).map(([key, v]) => [key, String(v)])),
     };
     // 只换模板里的空（填进去的内容不再扫一遍）

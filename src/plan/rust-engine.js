@@ -19,27 +19,8 @@
 import { ITEMS, realItem } from '../gamedata.js';
 import { ENGINE_DEFAULT } from './engine.js';
 
-/**
- * wasm 的接口版本（rust/crates/wasm 的 ABI），对不上不用。2：dsp_run 多了返回 2（不跑的选项），规划器跟上了 master 的分拣器两条规则；
- * 3：多了导入 env.where_am_i、返回 3（这个网址不能用）；4：支持跨线块的行宽、空列与接缝高架
- * 5：StationSlots 增加 sharedWarper（共享一格）；6：跨线图的一块各行间距不一样（graph.rowSide、{"$tight": 组号}），
- * 全喷主干接力的标记（sprayRelay），多了导入 env.snapshot（实时预览）；7：估站位按站型隔开、不压喷涂机空当旁边（holes.js），旧的 wasm 估得不一样；
- * 8：多了后处理的活（finish、reroute）；9：后处理认 ctx.attachCoat（接站时替喷涂机留位置）；
- * 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺）；11：ctx.sprayCap（一条增产剂带最多运几个）；
- * 12：多了出图后试跑的活（flow）；13：后处理认 ctx.attachTries（小图接站多换几种先后）；
- * 14：后处理认 ctx.sprayTidy（喷涂机靠着站并排放、增产剂带少拐弯少抬高）；
- * 15：ctx.sprayFan（不接站时增产剂带用四向分流器分路，布局的 proLines 多了 fan）；
- * 16：没加新的活和选项，后处理找路、试跑换了更快的算法：升一号，浏览器才不会接着用存着的旧 wasm
- * 18：也没加新的（17 是分支 climb-more 在用），放集装机时让开工厂、物流站和别的集装机（game-rules 第 98 条）：旧 wasm 出的图贴上会红
- * 20：多了叠带的小调用（dsp_fold_*，src/plan/fold/fast.js 直接叫）。19 是它没发过的上一版
- * 21：叠带整件在 Rust 里做（dsp_fold_open、dsp_fold_next，src/plan/fold/whole.js），试跑换了更快的算法，
- *   接站换先后的几遍能只做其中一遍（ctx.attachOnly），挑定以后的换先后、挪空列（neighbors），搜索结果能分开写（lazy，见 apart）
- * 23：叠带的活多一个数（试不试换边），交回来的末尾多了换过边的段。22 是分支 ports-503 没发过的一版
- * 27：routeOptions.portSides（进口都在右边、出口都在左边），要横着的图竖了加代价（aspectTarget），叠带的口多四个数（一边的几个一起搬，
- *   src/plan/fold/parse.js 的 holdPorts）。24～26 是没发过的三版
- * 28：叠带走线的认输规矩改了，只差几处的下一回接着走（dsp_fold_start 多一个数，多了 dsp_fold_almost）
- */
-const ABI = 28;
+// npm run build:wasm / build:pgo 按源码生成。Cargo 和发布检查也从这一行读，见 rust/engine-id.mjs。
+const ABI = 29;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
@@ -63,6 +44,13 @@ let mode = initialMode();
 let source = null; // WebAssembly.Module | ArrayBuffer | 字节数组 | null（Node 里自己读文件）
 let compiled = null; // 编好的模块
 let loadError = null; // 读不成、编不成、实例化不成的原因：有了就一直退回 JS
+// 工具在本线程初始化时注册一次。引擎重建时也要恢复本题的实验值。
+let instanceObserver = null;
+export function onEngineInstance(fn) {
+  instanceObserver = fn;
+  if (fn && inst) fn(inst.ex);
+}
+
 let inst = null; // { ex 导出, inPtr, inCap 输入缓冲 }
 let graphOn = null; // { graph, handle, groups: Map<组号, 组对象> }
 let onSnap = null; // 正在跑的这份活的实时预览钩子（options.onSnapshot）
@@ -130,7 +118,8 @@ export function setEngine(m, src) {
  * 边下边编的，浏览器会把跑热以后编得更快的那份存下来，下次打开网页直接用（头一张图快一成多）；服务器没写类型的编不了，照旧下完再编
  */
 export async function compileEngine(url) {
-  const r = await fetch(`${url}?v=${ABI}`);
+  const version = typeof DSP_WASM_VERSION === 'string' ? DSP_WASM_VERSION : ABI;
+  const r = await fetch(`${url}?v=${version}`);
   if (!r.ok) throw new Error(`取不到 ${url}（HTTP ${r.status}）`);
   const streams = WebAssembly.compileStreaming && r.headers.get('content-type') === 'application/wasm';
   return streams ? WebAssembly.compileStreaming(r) : WebAssembly.compile(await r.arrayBuffer());
@@ -190,6 +179,7 @@ function instance() {
     };
     ex = new WebAssembly.Instance(compiled, imports).exports;
     if (ex.dsp_abi?.() !== ABI) throw new Error(`wasm 的接口版本 ${ex.dsp_abi?.()}，这边要 ${ABI}（重新 npm run build:wasm）`);
+    instanceObserver?.(ex);
     inst = { ex, inPtr: 0, inCap: 0 };
     stats.instances++;
     return inst;

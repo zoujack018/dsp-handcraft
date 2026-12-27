@@ -12,10 +12,10 @@ import vanilla from '../../../../data/Vanilla.json' with { type: 'json' };
 import { lookOf, shortVersion } from '../../lib/blueprint.js';
 import { sheetModel, sheetSvg, floorSvg, sheetDefs, portGaps } from '../../ui/sheet.js';
 import { pic } from '../../ui/icon.js';
-import { BIG_SHEET, bigSheet, mountSheet } from '../../ui/big.js';
+import { BIG_SHEET, MID_SHEET, bigSheet, mountSheet } from '../../ui/big.js';
 import { num } from '../../lib/format.js';
 
-export { floorSvg, mountSheet };
+export { floorSvg, mountSheet, MID_SHEET };
 
 const GRID = new Map(vanilla.items.map((x) => [x.ID, x.GridIndex]));
 export const nameOf = (id) => ITEMS.get(Number(id))?.name ?? (Number(id) === BEACON_ID ? '全息信标' : `未知 ${id}`);
@@ -45,7 +45,7 @@ export function analyze(text, pick = {}) {
   const look = lookOf(bp);
   const sum = summarize(bp.buildings);
   const model = sheetModel(look, { icon: (id) => ({ name: nameOf(id), href: pic(ref(id)) }) }); // icon：进出口旁边的物品图标（两万个建筑以上的大图不画）
-  // 两万个建筑以上的大图（拼图、游戏里的大蓝图）：整张看时笔画并在一起，放大才逐块画（big.js）
+  // 两万个建筑以上的大图（拼图、游戏里的大蓝图）：整张看时笔画并在一起，放大才逐块补点击区域（big.js）
   const tiled = look.length >= BIG_SHEET ? bigSheet(model) : null;
   const { w, h } = model.bounds;
   const main = sum.flow.outputs[0] ?? null;

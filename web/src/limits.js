@@ -1,14 +1,2 @@
-// 页面和后台都要认的上限（两边各自打包，放在这个不引别的东西的小文件里）
-
-/**
- * 排有带的蓝图最多排多久，按档位（用户 2026/12/06：不再按建筑超过 333 台转无带，改成计算时间超过时限就停掉、上报；「美观改到 100 秒」。12/10 起超时不转无带，弹窗问改用一塔一物还是强制继续）：
- * 用户的电脑上标准档 50 秒、美观档 100 秒，别的电脑按开页测速（worker.js 的 runBench）和用户那台的比等比例换算（app.js 的 machineFactor）。
- * 只管直接生成（一塔一物、消耗页的阵列不用搜）
- */
-export const BELT_TIME_LIMIT_MS = { normal: 50000, fine: 100000 };
-/** 按当前科技预估的工厂台数。达到门槛时仍能点击「生成蓝图」，弹窗可选一塔一物或继续直接生成。 */
-export const ROUTE_MACHINES = 1000;
-/** 用户的电脑开页测速的中位毫秒（MacBook，12 个线程；2026/12/06 页面在前台时量两次 260、248） */
-export const BELT_TIME_REF_BENCH_MS = 254;
-/** 换算的倍数夹在这个范围里：页面在后台打开时测速会慢十几倍（2026/12/06 量到 3548 毫秒），不夹的话时限会被放到十分钟 */
-export const BELT_TIME_FACTOR = [0.5, 4];
+// 旧版页面和工具沿用原有导出，新版与后台共享同一份计时和提示阈值。
+export { BELT_TIME_LIMIT_MS, ROUTE_MACHINES, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from '../../src/plan/tuning.js';

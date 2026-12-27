@@ -7,11 +7,11 @@ const num = (v) => (Number.isFinite(v) ? v : null);
 
 /** 后台排出来的一张（有带、一塔一物、各种阵列、跨线图、切块拼成的大图）→ result；数照标题栏、图纸参数（fillSheetStats、fillTitleBlock） */
 export function planResult(d) {
-  // 跨线图（worker.js 的 crossRun）：宽记线南那块的，长记两块加起来的
+  // 跨线图（worker/cross.js 的 crossRun）：宽记线南那块的，长记两块加起来的
   const flow = d.flow ? { flow: Math.round(d.flow.share * 1000) / 1000 } : null;
   const short = d.flow?.ok === false ? 1 : 0;
   if (d.cross && !d.mosaic) return { ...flow, w: num(d.cross.south.x), h: num(d.cross.south.y + d.cross.north.y), util: null, belts: null, stations: Array.isArray(d.stationCfg) ? d.stationCfg.length : null, warn: short, threads: num(d.threads), layout: 'cross' };
-  // 大图（worker.js 的 bigRun）：kinds 种块共 copies 份，folded 份是叠带的；warn 照标题栏：检查报的加上产量不够的块
+  // 大图（worker/big.js 的 bigRun）：kinds 种块共 copies 份，folded 份是叠带的；warn 照标题栏：检查报的加上产量不够的块
   if (d.mosaic) {
     const g = d.mosaic;
     return {
@@ -49,7 +49,7 @@ export function planResult(d) {
   };
 }
 
-/** 继续优化回来的一张（worker.js 的 improve）→ ok 事件（detail 'improve'）的 result：照 planResult，再加这是第几次、换没换、利用率、面积、带数、最终代价的前后 */
+/** 继续优化回来的一张（worker/improve.js 的 improve）→ ok 事件（detail 'improve'）的 result：照 planResult，再加这是第几次、换没换、利用率、面积、带数、最终代价的前后 */
 export function improveResult(d) {
   const im = d.improve ?? {};
   const r3 = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);

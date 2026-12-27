@@ -39,7 +39,7 @@ const EPS = 1e-9;
  * @param {'south'|'north'} [o.rowSide] 跨 46.8° 线的图里这一块在线的哪一侧：每一行的纬度是定的，格子够宽的行把工厂排紧（gamedata.js 的 rowTight）。原样放进返回值
  * @param {boolean} [o.rowTower] 同时用电力感应塔：排紧的行给塔留缝（plan/typeset.js 的 gapOn）。有 rowSide 时原样放进返回值（帮手线程照返回值重建生产图）
  * @param {number} [o.spare=1] 整条线按要的产量的多少倍排（1.05 是多排 5%）：台数、流量、用料都按多的算，target、rate、targets、label 还是要的数。
- *   试跑产不够时用（网页 worker.js 的 yieldGuard）
+ *   试跑产不够时用（网页 worker/judge.js 的 yieldGuard）
  */
 export function calculate({ target, rate, targets, smelter = 2302, assembler = 2303, chemical = 2309, lab = 2901, labStack = 15, labSorter = null, recipes = {}, raw = [], spray = 0, sprayMode = 'extra', sprayOf = null, latitude = 'high', zone = null, zoneCap = true, rowSide = null, rowTower = false, spare = 1 }) {
   const goals = (targets?.length ? targets : [{ target, rate }]).map((t) => ({ item: item(t.target), rate: Number(t.rate) }));

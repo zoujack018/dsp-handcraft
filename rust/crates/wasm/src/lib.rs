@@ -39,28 +39,8 @@ use model::Graph;
 use plan::finish::{finish_one, finish_tail, group_ids, rank, FinishError, FinishOut, FinishTask};
 use plan::place::{optimize, run_task, Ctl, SearchCache, SearchError, SearchOptions, Snapshot};
 
-/// 接口的版本：JS 那头对不上就不用（改了导出、导入或者 JSON 的约定时加一）。
-/// 2：dsp_run 多了返回 2（不跑的选项）；同时规划器跟上了 master 的分拣器两条规则，旧的 wasm 排出的图和新的 JS 不一样，不能再用。
-/// 3：多了导入 env.where_am_i 和返回 3（这个网址不能用，[`site`]）
-/// 4：跨线块选项。5：StationSlots 增加 sharedWarper（共享一格）
-/// 6：跨线图的一块各行间距不一样（graph.rowSide、组的 tight，pos 的 g 多了 {"$tight": 组号}）；全喷主干接力的标记（sprayRelay）；
-/// 多了导入 env.snapshot（实时预览）
-/// 7：估站位按站型隔开、不压喷涂机空当旁边（`plan::holes`），旧的 wasm 估得不一样，不能再用
-/// 8：多了后处理的活（finish、reroute，`plan::finish`）。9：后处理认 ctx.attachCoat（接站时替喷涂机留位置，`plan::finish::seats`）
-/// 10：后处理认 ctx.sprayPlan（增产剂带先定串法再铺，`plan::finish::coaters::plan`）；11：ctx.sprayCap（一条增产剂带最多运几个）
-/// 12：多了出图后试跑产量的活（flow，`flow::run`），不用送图
-/// 13：后处理认 ctx.attachTries（小图接站多换几种先后，`plan::finish::finish_one`）
-/// 14：后处理认 ctx.sprayTidy（喷涂机靠着站并排放、增产剂带少拐弯少抬高，`plan::finish::path::Tidy`）
-/// 15：ctx.sprayFan（不接站时增产剂带用四向分流器分路，`plan::finish::coaters` 的 from_edges；布局的 proLines 多了 fan）
-/// 16：没加新的活和选项，后处理找路、试跑换了更快的算法：升一号，浏览器才不会接着用存着的旧 wasm
-/// 18：没加新的（17 是分支 climb-more 在用），放集装机的规则改了。20：多了叠带的小调用（dsp_fold_*，[`fold`]），19 是它没发过的上一版
-/// 21：叠带整件在这边做（dsp_fold_open、dsp_fold_next），试跑换了更快的算法，接站换先后的几遍能只做其中一遍（ctx.attachOnly），
-/// 搜索结果能分开写（活里的 lazy，`plan::place::io::rounds_apart`）
-/// 23：叠带的活多一个数（试不试换边），交回来的末尾多了换过边的段。22 是分支 ports-503 没发过的一版
-/// 27：routeOptions.portSides（进口都在右边、出口都在左边，`plan::ports`），要横着的图竖了加代价（aspectTarget），
-/// 叠带的口多四个数（一边的几个一起搬，[`fold`] 的 Part::Port）。24～26 是没发过的三版
-/// 28：叠带走线的认输规矩改了，只差几处的下一回接着走（dsp_fold_start 多一个数，多了 dsp_fold_almost）
-pub const ABI: u32 = 28;
+/// 从 JS 桥的同一个生成值读取，见 build.rs 和 rust/engine-id.mjs。
+pub const ABI: u32 = include!(concat!(env!("OUT_DIR"), "/abi.rs"));
 
 /// 一个实例的账（dsp_stats 报给 JS）
 #[derive(Clone, Debug, Default)]

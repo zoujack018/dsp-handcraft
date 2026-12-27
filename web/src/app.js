@@ -94,7 +94,7 @@ let planIP; // 只随新图换号，超时重试、继续优化沿用。编号�
 let forced = false; // 现在这一份是点了「强制继续」的：排到底，到点不再问
 let planAt = 0; // 这一份几点开始排的
 let forcedParams = null; // 暂停不了、整个换掉后台线程的那一份的设置（带种子）：「强制继续」只能同一个种子从头排到底
-let benchMs = null; // 开页测速的中位毫秒（worker.js 的 runBench），没测成为 null
+let benchMs = null; // 开页测速的中位毫秒（worker/bench.js 的 runBench），没测成为 null
 let beltTimer = null; // 排有带的计时（beltTimeout），出结果、取消、出错（setBusy(false)）时清掉
 const BELT_LIMIT_TEST = 'dsp-handcraft:belt-limit'; // 试超时用：localStorage 里写秒数就按它（两个档位都是），不换算
 let forecastTimer = null;
@@ -141,7 +141,7 @@ const pending = [];
 // wasm 只在 rust/LICENSE 许的几个网址跑（engine.js 的 engineSiteAllowed，同 wasm 里判的）：别处不显示这一项、照 JS。
 // 地址带 ?engine=rust / ?engine=js（量 Rust 版用）时开页按它；名单外的网址也照它发（wasm 拒了按「host」记退回，dspEngineStats 看得到）。
 // 关着时谁都不下载 wasm；开着的（存的或地址带的）页面空下来时先下，刚打开的那一下就下。下载、编译时这一项下面写「加载中…」
-// （后台回 engineState loading / ready），生成、继续优化不等它：编好以前照 JS 排，编好以后的下一次交给 Rust（worker.js 的 engineApply）。
+// （后台回 engineState loading / ready），生成、继续优化不等它：编好以前照 JS 排，编好以后的下一次交给 Rust（worker/threads.js 的 engineApply）。
 // wasm 取不到、编不成（后台回 engineFail，比如本地文件打开的页面）或 60 秒还没编好：这一项关掉、灰掉，下面写一行原因；这次打开不再试，存的选择不改
 const ENGINE_PARAM = new URLSearchParams(location.search).get('engine');
 const RUST_SITE = engineSiteAllowed(location.href);
@@ -260,7 +260,7 @@ function showParts(text, isErr = false) {
   if (busy) setStatus(text, isErr);
   else $('forecast').textContent = text;
 }
-// 测速（worker.js 的 runBench）：页面好了、闲下来时让后台测一次这台机器多快，开搜前的预计按它折算；每次打开页面只测一次，页面上不显示。
+// 测速（worker/bench.js 的 runBench）：页面好了、闲下来时让后台测一次这台机器多快，开搜前的预计按它折算；每次打开页面只测一次，页面上不显示。
 // 后台线程打不开、整个跑在主线程上时不测（会让页面卡一下），预计按参照机算
 let benchAsked = false;
 function scheduleBench() {
@@ -295,9 +295,9 @@ function handle(m) {
     console.info(`[dsp-handcraft] 测速 ${Math.round(m.ms)} 毫秒（${m.threads} 个线程），排有带的时限标准档 ${Math.round(beltTimeLimit('normal') / 1000)} 秒、美观档 ${Math.round(beltTimeLimit('fine') / 1000)} 秒；工厂 ${ROUTE_MACHINES} 台以上的按钮变灰、点了建议一塔一物`);
     requestForecast(); // 测完速，预告的用时按这台机器重算一次
   } else if (m.type === 'progress' && m.id === reqId) {
-    // est0 是开搜前报的第一个预计，之后不改；换到下一步时（reest：高纬度太高，压到 50 行或跨线，worker.js 的 tallHigh）照那一步的预计重算
-    if (m.drawn) clearTimeout(beltTimer); // 已经有一张能用的了，只是产量差一点、在再排（worker.js 的 yieldGuard，自己有时限）
-    if (m.clock && !forced) startClock(reqId, { ...lastParams, big: '0' }, false, performance.now() - planAt); // 切块没排成、回头整条排（worker.js 的 run）：从这里计时，「强制继续」也别再切
+    // est0 是开搜前报的第一个预计，之后不改；换到下一步时（reest：高纬度太高，压到 50 行或跨线，worker/line.js 的 tallHigh）照那一步的预计重算
+    if (m.drawn) clearTimeout(beltTimer); // 已经有一张能用的了，只是产量差一点、在再排（worker/judge.js 的 yieldGuard，自己有时限）
+    if (m.clock && !forced) startClock(reqId, { ...lastParams, big: '0' }, false, performance.now() - planAt); // 切块没排成、回头整条排（worker/run.js 的 run）：从这里计时，「强制继续」也别再切
     progress = { ...progress, ...m, est0: m.reest ? m.est : progress?.est0 ?? m.est ?? null };
   } else if (m.type === 'preview' && m.id === reqId) {
     onPreview(m); // 搜索中目前最好的那张
@@ -392,7 +392,7 @@ function loadSettings() {
   // 旧版本存的是物品名和逗号分隔的外部供应
   // 新配方：{ 物品 ID: 配方 ID }，只记开了新配方的物品
   state.recipes = s.recipes && typeof s.recipes === 'object' ? Object.fromEntries(Object.entries(s.recipes).filter(([, v]) => Number(v) > 0)) : {};
-  // 珍奇默认用上（rare，worker.js 的 withRare）：新来的默认开；以前存过设置的没这一项，照旧不用（排惯了的线不变），弹窗里自己开。
+  // 珍奇默认用上（rare，defaults.js 的 withRare）：新来的默认开；以前存过设置的没这一项，照旧不用（排惯了的线不变），弹窗里自己开。
   // rareOff 是关掉的物品（照默认配方；有机晶体、氢、重氢照常在产线里做），换目标也记着
   state.rare = Object.keys(s).length ? s.rare === true : true;
   state.rareOff = Array.isArray(s.rareOff) ? [...new Set(s.rareOff.map(Number).filter((n) => n > 0))] : [];
@@ -1383,11 +1383,11 @@ function renderExt() {
 // 后面是不用珍奇的新配方（空间翘曲器（高级），重氢是目标时的重氢分馏），写配方名，图标是它特有的原料，下面一行配方
 const RAW_LIKE = [1117, 1120, 1121, 1116]; // 有机晶体、氢、重氢、硫酸
 const FRAC_RECIPE = 115; // 重氢分馏（分馏塔阵列），worker.js
-// 发射阵列（消耗页），worker.js 的 LAUNCHERS：目标电磁轨道弹射器（垂直发射井）的每分钟产量当每分钟弹射的太阳帆（发射的火箭）
+// 发射阵列（消耗页），worker/launchers.js 的 LAUNCHERS：目标电磁轨道弹射器（垂直发射井）的每分钟产量当每分钟弹射的太阳帆（发射的火箭）
 const LAUNCH_RECIPE = { 2311: 9311, 2312: 9312, 2208: 9313, 2205: 9314, 2209: 9315, 2204: 9316, 2211: 9321, 2210: 9322, 2203: 9324, 2206: 9325, 2202: 9326, 2105: 9327, 2901: 9328, 3002: 9329, 3001: 9330, 3003: 9333, 3004: 9336, 3005: 9338 };
-/** 燃料发电阵列每种燃料一个配方（第一个是默认，同 worker.js 的 FUEL_RECIPES）：配方 ID → 燃料名，左栏「燃料」列这些 */
+/** 燃料发电阵列每种燃料一个配方（第一个是默认，同 worker/launchers.js 的 FUEL_RECIPES）：配方 ID → 燃料名，左栏「燃料」列这些 */
 const FUEL_RECIPES = { 2204: { 9316: '煤矿', 9317: '高能石墨', 9318: '精炼油', 9319: '氢', 9320: '液氢燃料棒' }, 2211: { 9321: '氘核燃料棒' }, 2210: { 9322: '反物质燃料棒', 9323: '奇异湮灭燃料棒' },
-  // 炮阵的弹药（左栏同一格，标题写「弹药」；同 worker.js 的 AMMO_RECIPES）
+  // 炮阵的弹药（左栏同一格，标题写「弹药」；同 worker/launchers.js 的 AMMO_RECIPES）
   3001: { 9330: '机枪弹箱', 9331: '钛化弹箱', 9332: '超合金弹箱' }, 3003: { 9333: '炮弹组', 9334: '高爆炮弹组', 9335: '晶石炮弹组' }, 3004: { 9336: '等离子胶囊', 9337: '反物质胶囊' }, 3005: { 9338: '导弹组', 9339: '超音速导弹组', 9340: '引力导弹组' } };
 const TURRETS = new Set([3001, 3002, 3003, 3004, 3005]);
 const launchMode = (t) => !!LAUNCH_RECIPE[t.id] && (Number(state.recipes?.[t.id]) === LAUNCH_RECIPE[t.id] || FUEL_RECIPES[t.id]?.[Number(state.recipes?.[t.id])] != null);
@@ -1455,7 +1455,7 @@ function onGridInput() {
   }
   saveSettings();
 }
-// 珍奇默认用上（worker.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体、氢、重氢设成外部供应，页面不记这些；
+// 珍奇默认用上（defaults.js 的 withRare）：后台给没自己选过的物品换上用珍奇的配方、把有机晶体、氢、重氢设成外部供应，页面不记这些；
 // 玩家关掉的物品记进 state.rareOff，后台就照默认的来。量产计算器带过来的方案照那边选的配方，不再换，只把氢、重氢默认改成外部供应（'gas'）
 const AUTO_RAW = [1117, 1120, 1121]; // 有机晶体、氢、重氢：默认外部供应，关掉是在产线里做
 const ORGANIC = 1117; // 有机晶体：左栏和珍奇矿一起列
@@ -1655,7 +1655,7 @@ function renderExtChips() {
   $('ext-list').innerHTML = chips.length ? chips.join('') : '<li class="none">无</li>';
 }
 // 宽度、长度上限：第一格是能填的数（0 是不限，别的数自己填），后面是 25、50、100。
-// 填的数存在那一格单选的 value 里（0 存成空，即不限），存设置、带去后台都走单选，后台按数用（worker.js 的 maxWidth、maxHeight）
+// 填的数存在那一格单选的 value 里（0 存成空，即不限），存设置、带去后台都走单选，后台按数用（worker/params.js 的 maxWidth、maxHeight）
 const LIMITS = ['aspect'];
 const limitOwn = (name) => document.querySelector(`input[name="${name}"][data-own]`);
 const limitNum = (name) => limitOwn(name).parentElement.querySelector('.limit-num');
@@ -1870,7 +1870,7 @@ $('cancel').addEventListener('click', () => {
 
 // ---------- 实时预览 ----------
 // 搜索时图纸区只画目前最好的那一张（搜索阶段只有生产区，物流站、供电在后处理才放）：
-// 后台在所有轮里挑，比上一张好才发，最快 12 秒换一张（worker.js 的 previewer）。
+// 后台在所有轮里挑，比上一张好才发，最快 12 秒换一张（worker/progress.js 的 previewer）。
 // 步数、温度、代价这些数字不显示（玩家用不上）
 let preview = null;
 function resetPreview(restore = false) {
@@ -1926,8 +1926,8 @@ function buildParams() {
   if (consumeMode()) Object.assign(params, { layout: 'line', effort: 'normal' }); // 消耗页的阵列：两项灰掉，不按选着的出
   if (params.layout === 'line') params.carve = true; // 有带产线默认在重走后压紧。工作线程仍认显式关和旧请求。
   if (gridTarget()) params.grid = gridOf(gridTarget()); // 消耗页填了每排几台 × 几排：照这个排
-  params.lat = state.lat.join(','); // 「建设纬度」选的那一档（worker.js 的 zoneOf）
-  // 喷增产剂：等级、喷法分开给后台（设备最少、用电最少由后台线程逐道挑，worker.js 的 withSprayWays）
+  params.lat = state.lat.join(','); // 「建设纬度」选的那一档（worker/params.js 的 zoneOf）
+  // 喷增产剂：等级、喷法分开给后台（设备最少、用电最少由后台线程逐道挑，worker/goals.js 的 withSprayWays）
   params.spray = Number(state.spray) || 0;
   params.sprayMode = SPRAY_MODES.includes(state.sprayway) ? state.sprayway : DEFAULTS.sprayway;
   delete params.sprayway;
@@ -1995,7 +1995,7 @@ function renderForecast() {
   const array = d.frac && !d.tower;
   const secs = d.big?.will ? d.big.seconds : d.seconds; // 会切成块排的线，时间也照那样估
   const rest = array ? (d.power.work + d.power.sprayExtra > 0 ? [`用电 ${d.power.maxText}`] : []) : [secs > 0 && !flatMode() ? `预计约 ${Math.ceil(secs)} 秒` : '', `工厂满负荷约 ${d.power.maxText}`].filter(Boolean); // 无带蓝图不退火，不写用时
-  if (d.big?.will) rest.unshift(`切成 ${d.big.copies} 块排`); // 大的线后台自己切成块排，拼成一张（worker.js 的 wantsBig）
+  if (d.big?.will) rest.unshift(`切成 ${d.big.copies} 块排`); // 大的线后台自己切成块排，拼成一张（worker/big.js 的 wantsBig）
   // 一塔一物：几带折成每分钟多少（工厂按整台凑，比要的多一点）；满载几座的写几座、每座几带（叠成一张不另写）
   if (d.output) rest.unshift(d.output.unit === 'MW' ? `发电 ${arrayRate(d.output.total)} MW` : `产量 ${arrayRate(d.output.total)}/分`);
   if (d.copies > 1) rest.unshift(`要贴 ${d.copies} 张`);
@@ -2077,7 +2077,7 @@ $('spec').addEventListener('submit', (e) => {
 const directMode = () => !flatMode() && !towerMode() && !consumeMode();
 /**
  * 直接生成的这份预告太大（工厂 ROUTE_MACHINES 台以上）：「生成蓝图」变灰，点了先弹窗建议一塔一物（分馏塔阵列不算）。
- * 切得成块的（worker.js 的 bigForecast，预告的 big.ok）不算太大：不问，点了直接排，整条太慢时后台自己改切块
+ * 切得成块的（worker/big.js 的 bigForecast，预告的 big.ok）不算太大：不问，点了直接排，整条太慢时后台自己改切块
  */
 const tooBig = (d) => directMode() && !!d && !d.error && !d.frac && d.machines >= ROUTE_MACHINES && !d.big?.ok;
 /** 这台电脑比用户那台慢几倍：开页测速和用户那台的比，夹在 BELT_TIME_FACTOR 里；没测成按 1 */
@@ -2190,7 +2190,7 @@ function beltTimeLimit(effort) {
 /**
  * 排有带的到了时限还没排完：上报（记成没排出来，消息里写超时），请后台暂停这一份（帮手线程停下、排图流程原地等，「强制继续」接着排），
  * 回话了就弹窗问改用一塔一物还是强制继续（timeoutAsk）；3 秒没回话（没有帮手线程、卡在一大段同步计算里）就整个换掉后台线程，「强制继续」只能同一个种子从头排。
- * rescue：这条线切得成块。暂停好了不弹窗，停掉这一份，同一个种子切成块排（worker.js 的 bigRun）；块也没排成（finish），或者后台没回话，再弹窗
+ * rescue：这条线切得成块。暂停好了不弹窗，停掉这一份，同一个种子切成块排（worker/big.js 的 bigRun）；块也没排成（finish），或者后台没回话，再弹窗
  */
 function beltTimeout(id, params, t0, rescue = false) {
   if (!busy || id !== reqId) return;
@@ -2366,7 +2366,7 @@ function finish(d) {
   }
   resetLike(); // 一次生成点一次赞
   shownSeq = planSeq;
-  if (d.cross || d.mosaic) showFlat(d); // 跨线图（高纬度太高时，worker.js 的 tallHigh）、切块拼成的大图（bigRun）：照无带蓝图的画法画
+  if (d.cross || d.mosaic) showFlat(d); // 跨线图（高纬度太高时，worker/line.js 的 tallHigh）、切块拼成的大图（bigRun）：照无带蓝图的画法画
   else show(d);
   syncImprove(); // show 才记下图上这张（last）
   goalNote(d.goal);
@@ -2374,7 +2374,7 @@ function finish(d) {
   window.dispatchEvent(new CustomEvent('dsphc-done', { detail: { targets: state.targets.map((t) => ({ id: t.id, rate: t.rate })), ok: !!(d.feasible && d.check?.ok), made: d.made ?? null } }));
 }
 
-// ---------- 继续优化：接着图上这张再搜一小会儿（后台 worker.js 的 improve），规划器的合计更小才换，没找到就留着 ----------
+// ---------- 继续优化：接着图上这张再搜一小会儿（后台 worker/improve.js 的 improve），规划器的合计更小才换，没找到就留着 ----------
 /** 设置比较用的键：不带 again（再点一次生成换种子用的）、big（整条排太慢，改成切块排时带的） */
 const paramsKey = (params) => {
   const { again, big, ...same } = params ?? {};
@@ -2471,7 +2471,7 @@ function show(d) {
   renderFloorNav(d);
   const secs = (d.ms / 1000).toFixed(1);
   if (d.threads > 1) console.info(`[dsp-handcraft] 用时 ${secs} 秒，${d.threads} 个线程`);
-  // 高纬度太高、压不下也跨不了线（worker.js 的 tallHigh）：贴不进 46.8° 线以南那条带
+  // 高纬度太高、压不下也跨不了线（worker/line.js 的 tallHigh）：贴不进 46.8° 线以南那条带
   const tall = d.tall ? `这张高 ${d.tall.rows} 行，高纬度贴不下，只能贴在赤道附近。` : '';
   setStatus(d.feasible && d.check.ok ? `完成，用时 ${secs} 秒。${tall}` : `${d.feasible ? '已生成，有要注意的地方（见下面「检查」）' : '这张图不能用，错误和改法写在图的上方'}，用时 ${secs} 秒。${tall}`, !(d.feasible && d.check.ok));
   $('sheet-name').textContent = d.title ?? `${d.target} ${fmt(d.rate)}/分`;
@@ -2817,7 +2817,7 @@ function explainPenalty(msg, kind, advice) {
   if (kind === 'spray') return { why: '喷涂机放不下。', fix: RETRY };
   return { why: msg.endsWith('。') ? msg : `${msg}。`, fix: RETRY };
 }
-/** 排不成、换个设置就能切成块排的（worker.js 的 cutHint）：写差哪样。没有「Rust 加速」这个开关、或者它灰掉了，换什么都切不了，不写 */
+/** 排不成、换个设置就能切成块排的（worker/big.js 的 cutHint）：写差哪样。没有「Rust 加速」这个开关、或者它灰掉了，换什么都切不了，不写 */
 const cutFix = (d) => (d.cutWhy && RUST_SITE && !rustBroken ? cutPlan({ why: d.cutWhy }) : '');
 function fillAlert(d) {
   const box = $('sheet-alert');
@@ -2898,7 +2898,7 @@ const fmt = (n) => (Math.abs(n - Math.round(n)) < 1e-6 ? String(Math.round(n)) :
 const arrayRate = (n) => n > 0 && n < 1 ? +n.toPrecision(3) : fmt(n);
 const colorOf = (d, itemId) => routeColor(d.model, itemId);
 
-/** 出图后试跑产不够写实际能产多少（worker.js 的 yieldGuard）；多放了工厂的写几台、为什么 */
+/** 出图后试跑产不够写实际能产多少（worker/judge.js 的 yieldGuard）；多放了工厂的写几台、为什么 */
 function flowNotes(d) {
   const li = shortNotes(d.flow, fmt).map((x) => `<li class="err">${esc(x.name)}实际约产 ${x.got}/分，要的是 ${x.rate}。</li>`);
   const extra = d.feasible ? extraNote(d.extra, sorterName) : '';
@@ -2909,7 +2909,7 @@ function flowNotes(d) {
 /** 画布标题栏：尺寸、利用率、带数、检查结果，生成完一眼看到 */
 function fillSheetStats(d) {
   const m = d.metrics;
-  const short = d.flow?.ok === false; // 试跑产不够（worker.js 的 yieldGuard）
+  const short = d.flow?.ok === false; // 试跑产不够（worker/judge.js 的 yieldGuard）
   const ok = d.feasible && d.check.ok && !short;
   const copies = d.array?.plan.engine === 'tower' ? 1 : d.array?.plan.copies;
   const issues = d.check.errors.length + (d.penalties?.length || 0) + d.validate.errors.length + (short ? 1 : 0);
@@ -3080,7 +3080,7 @@ function clearRoute() {
 }
 // ---------- 物流站简介（照游戏里星际物流站的面板）：单击图上的站，图纸右上角上面是站口示意，下面存储的 5 格一格一行——
 // 物品、上限滑条、右边「本地 / 星际」两个按钮（点一下按 供应 → 需求 → 仓储 轮换），左边一道色条是星际那头的供需；再下面「物流站设置」
-// （充能功率、路程、起送量、轨道采集器、翘曲器必备）。改了就让后台改这张蓝图（worker.js 的 patchStation），蓝图字符串跟着换。
+// （充能功率、路程、起送量、轨道采集器、翘曲器必备）。改了就让后台改这张蓝图（worker/station.js 的 patchStation），蓝图字符串跟着换。
 // 翘曲器格、增产剂格、整站设置改过的记进设置（state.stationPrefs），以后出蓝图都照这个设（blueprint.js 的 opt.stationPrefs）；整站设置整张图的站一起改。
 const stationData = () => last ?? flat;
 let patchId = 0;
@@ -3438,7 +3438,7 @@ function fillNotes(d) {
   for (const s of d.metrics.splitFit ?? []) dev.push(`拆带凑整：${s.item} 多放 ${s.to - s.from} 台${s.factory}（${s.from} → ${s.to}），分 ${s.belts} 条带才凑得齐`);
   if (!d.feasible && cutFix(d)) li.push(`<li class="err">产线太大，一张图排不下。</li><li class="err">${esc(cutFix(d))}</li>`);
   else if (!d.feasible && d.metrics.factories > 120) li.push(`<li class="err">产线太大，排不下。可以在「外部供应」里把电路板、处理器这类中间产物设为外部供应，分开生成。</li>`);
-  // 要超级磁场的：原地竖直升降（垂直传送带）、一格升一层的陡坡（worker.js 的 steep）
+  // 要超级磁场的：原地竖直升降（垂直传送带）、一格升一层的陡坡（worker/describe.js 的 steep）
   const tech = [d.metrics.lifted && '直上直下的垂直传送带', d.metrics.steep && '一格升一层的陡坡'].filter(Boolean);
   if (tech.length && !d.metrics.noLift) li.push(`<li>用到${tech.join('和')}，前期没解锁「超级磁场发生器」时建不了。</li>`);
   if (d.metrics.noLift) dev.push('按没解锁「超级磁场发生器」出图（全部选了最低配置）：不用垂直传送带，高架升降走每格半层的坡；带上不放自动集装机');
@@ -3597,7 +3597,7 @@ const reported = new Set(); // 同一种失败、同一份设置，打开页面�
  */
 const withRust = (params) => (params ? { ...params, rust: engineWanted() === 'rust' ? '1' : '0' } : null);
 /**
- * ok 事件的 result 加上这一次实际是哪份引擎排的、退回 JS 的原因和次数（后台的 engineRun：worker.js 的 engineAccEnd）。
+ * ok 事件的 result 加上这一次实际是哪份引擎排的、退回 JS 的原因和次数（后台的 engineRun：worker/threads.js 的 engineAccEnd）。
  * 存的是开着、可 wasm 取不到（rustBroken，页面已经改回 JS）的记一次 broken：不记的话看着像自己关的
  */
 const engineOf = (d) => {

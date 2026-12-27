@@ -264,9 +264,6 @@ html.sd-fx :is(.nx-menu, .nx-picker, .nx-dlg, .nx-tipbox) { background: var(--fx
 .sd-below .faq summary { cursor: pointer; color: var(--ink); font-weight: 500; }
 .sd-below .faq details p { margin: 8px 0 0; }
 
-/* 菜单放不下（恒星数 33 档）时自己滚 */
-body.sd-page .nx-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
-
 /* ---------- 手机（样图 8）：两页。「找种子」是左栏（种子、条件或找到的种子、往后找）和往下翻；
    「星图」是顶上种子号一行（右边随机、往后找）、星图、底栏，下面是选中那颗星和珍奇离母星多远。复制种子在底栏最右 ---------- */
 @media (max-width: 640px) {

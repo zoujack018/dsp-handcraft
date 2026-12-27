@@ -1,6 +1,10 @@
 // 一份底子怎么走通：从最矮的通道高起，走不通就换花样、再不行加高最挤的通道；走通了再试着压矮、收窄。
 //
 // 底子（P）定了工厂和配电站横着在哪。这里决定的是：每条通道几行、段放哪行哪层、喷涂机放哪、站放哪一行。
+import {
+  FOLD_TALLEST as TALLEST, FOLD_USUAL as USUAL, FOLD_TRIES as TRIES, FOLD_LOWER_TRIES as LOWER_TRIES,
+  FOLD_NARROW_TRIES as NARROW_TRIES, FOLD_DARK as DARK, FOLD_SLIM as SLIM,
+} from '../tuning-live.js';
 import { build, chainCells } from './build.js';
 import { channelPlans, segsIn } from './channels.js';
 import { leftOf, rightOf } from './common.js';
@@ -8,15 +12,9 @@ import { fillPower } from './power.js';
 import { RELAX, noShift, shifted } from './rows.js';
 import { floatRange, floaters, vertical } from './vertical.js';
 
-const TALLEST = 12; // 一条通道最多几行
-const USUAL = 1500; // 这么多格的图，下面三样的回数照写的来，越小的图越多试（times）
-const TRIES = 4; // 一份底子在一样的通道高下走几回，不成就加高一行、放回去排队
-const LOWER_TRIES = 2; // 压矮走几回
-const NARROW_TRIES = 3; // 收窄走几回
-const DARK = 3; // 供电补不全时，先占住想放的地方再走，最多几回
 const NO_ROOM = 1e9;
 
-export const SLIM = 6; // 工厂和站照原来的摆法，最多还能收窄几列（站往工厂里靠）：没细看的底子先按这么多算
+export { SLIM };
 /** 收窄一列的几种挪法 */
 const MOVES = [{ all: 0, left: 0, right: -1 }, { all: -1, left: 0, right: -1 }, { all: -1, left: -1, right: -1 }, { all: 0, left: 0, right: 0 }];
 
@@ -26,7 +24,7 @@ const samePicks = (h, was, picks) => picks.map((p, c) => (h[c] === was[c] ? p : 
 const sameShift = (plan, dx) => ({ ...plan, ext: new Map([...plan.ext].map(([k, [a, b]]) => [k, [a + dx, b + dx]])), cols: new Map([...plan.cols].map(([k, x]) => [k, x + dx])) });
 
 export class Trial {
-  /** keep[i]：第 i 座供电设施留不留；levels：走线用几个高度；ratio：长边最多是短边的几倍；rnd：带种子的随机数；pains：下多大功夫（index.js 的 FULL、QUICK）；stop()：这份底子的活干够了没有 */
+  /** keep[i]：第 i 座供电设施留不留；levels：走线用几个高度；ratio：长边最多是短边的几倍；rnd：带种子的随机数；pains：下多大功夫（tuning.js 的 FOLD_FULL、FOLD_QUICK）；stop()：这份底子的活干够了没有 */
   constructor(P, { keep, levels, ratio = Infinity, rnd, pains, stop }) {
     Object.assign(this, { P, keep, levels, ratio, rnd, pains, stop });
     this.channels = P.rows.length + 1;

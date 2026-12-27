@@ -320,7 +320,7 @@ Set Visibility to Local Planet so you can see the marker from the far side of th
 
 A new beacon starts with an empty memo and does not read nearby recipes. A blueprint can carry over the name and notes its author entered. For example, this site’s blueprint generator writes “Gravity Matrix 60/min” for a target of 60 per minute. The title stays the same when the actual output changes.
 
-To include a beacon, choose a Planetary or Interstellar Logistics Station in this site’s generator and enable Holo Beacon. The generator will try to place one and fill in the recipe and materials. If all the output runs along one belt and there’s room, the generator also installs and links a Traffic Monitor.
+To include a beacon, keep Holo Beacon on in this site’s generator. The generator places one and fills in the recipe and materials. If all the output runs along one belt and there’s room, the generator also installs and links a Traffic Monitor.
 
 To find the factory from another planet, choose Local Planetary System or Entire Cluster. The icon appears next to the planet name within that range.
 

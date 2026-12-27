@@ -2,7 +2,7 @@
 // 射线接收站、太阳能环、能量枢纽、发电站、蓄电器、无线输电塔、研究站、炮阵（各自的阵列配方 LAUNCH_RECIPE）和分馏塔（目标是重氢）。
 // 消耗页一次只出一张阵列：不搜索，「排列方案」「搜索力度」灰掉、照直接生成标准档出；目标框的单位跟着换（MW、帆/分、台……）
 
-/** 阵列配方（同 worker.js 的 LAUNCHERS） */
+/** 阵列配方（同 worker/launchers.js 的 LAUNCHERS） */
 export const LAUNCH_RECIPE = { 2311: 9311, 2312: 9312, 2208: 9313, 2205: 9314, 2209: 9315, 2204: 9316, 2211: 9321, 2210: 9322, 2203: 9324, 2206: 9325, 2202: 9326, 2105: 9327, 2901: 9328, 3002: 9329, 3001: 9330, 3003: 9333, 3004: 9336, 3005: 9338 };
 /** 燃料发电阵列每种燃料一个配方、炮阵每种弹药一个配方（第一个是默认）：配方 ID → 名字 */
 export const FUEL_RECIPES = {
@@ -40,6 +40,10 @@ export const launchMode = (st, t) => !!LAUNCH_RECIPE[t.id] && (Number(st.recipes
 export const fracMode = (st, t) => t.id === 1121 && Number(st.recipes?.[1121]) === FRAC_RECIPE;
 /** 目标里有消耗页的阵列（发射、发电、分馏塔阵列）：不搜索、只有一种排法 */
 export const consumeMode = (st) => !!st.targets?.some((t) => launchMode(st, t) || fracMode(st, t));
+/** 会放自动集装机的（传送带菜单里「禁用自动集装机」能勾）：带子连好的产线、一塔一物、分馏塔阵列；无带生成和别的阵列本来就没有集装机 */
+export const pilesOf = (st) => (consumeMode(st) ? st.targets.some((t) => fracMode(st, t)) : st.layout !== 'flat');
+/** 会叠带的（同一个菜单里「禁用叠带」能勾）：带子连好的产线（要开着 Rust 加速，后台 fold.js 的 foldable）、一塔一物；无带生成和消耗页的阵列本来就不叠 */
+export const foldsOf = (st) => !consumeMode(st) && (st.layout === 'tower' || (st.layout === 'line' && st.rust !== '0'));
 /** 消耗页选着、能写用途的那一个目标（没有为 null） */
 export const useTarget = (st) => (consumeMode(st) && st.targets.length === 1 && launchMode(st, st.targets[0]) && USE_IDS.has(st.targets[0].id) ? st.targets[0] : null);
 /** 「每排几台 × 几排」：都是 1 以上的整数才算 */

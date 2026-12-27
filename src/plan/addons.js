@@ -572,6 +572,10 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
     // 集装机先放：喷涂机也让开它
     const coaterHits = ([x, y, z], [ix, iy]) => (hit && hit(2313, x, y, z, coaterYaw(ix - x, iy - y)))
       || (L.pilers.length > 0 && meetsPiler(solidOf({ itemId: 2313, localOffset: [{ z }], yaw: [coaterYaw(ix - x, iy - y)] }), x, y));
+    const masts = L.powerReserve?.itemId === 2212 ? L.powerReserve.nodes : [];
+    const mast = solidOf({ itemId: 2212, localOffset: [{ z: 0 }] });
+    const wide = zoneEw(L) ?? 1;
+    const underDisk = ({ x, y, z, ix, iy }) => masts.length > 0 && masts.some((n) => solidsMeet(solidOf({ itemId: 2313, localOffset: [{ z }], yaw: [coaterYaw(ix - x, iy - y)] }), mast, (n.x - x) * wide, n.y - y));
     const isFinal = (bid) => finalGroups.has(L.pos.get(bid)?.gid);
     const tapsByChain = new Map(); // ci -> [{x, y, io, fin}]
     for (const s of L.sorterList) {
@@ -618,7 +622,7 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
         missed.push(name(L.chains[ci].itemId));
         return;
       }
-      // 入口那条带一进来就竖着走的：口往外接的那格是横着的（index.js 的 extendPorts），带头那格其实是个弯，当有来路算
+      // 入口那条带一进来就竖着走的：口往外接的那格是横着的（deliver.js 的 extendPorts），带头那格其实是个弯，当有来路算
       const openStart = !t.inStation && !(t.inPort && m[1] && m[1][1] !== m[0][1]);
       const options = [];
       if (firstIn < Infinity) for (let k = Math.max(1, lastOut + 2); k < firstIn - 1 && options.length < optionCap; k++) {
@@ -662,6 +666,8 @@ export function addAddons(L, { keepWarper = false, spray = 0, sprayItems = null,
           }
         }
       }
+      // 骑在高处的机身会顶到预留的配电站顶盘：有别的位置就不骑那里（game-rules 第 104 条）
+      if (options.some((o) => !underDisk(o))) for (let i = options.length - 1; i >= 0; i--) if (underDisk(options[i])) options.splice(i, 1);
       if (options.length) wants.push({ chain: ci, itemId: L.chains[ci].itemId, rate: sprayedRate(L.chains[ci]) / eff.sprays, options });
       else missed.push(name(L.chains[ci].itemId));
     });

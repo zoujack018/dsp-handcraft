@@ -17,6 +17,7 @@
 // }
 // 通道：两行工厂之间（和最上、最下外面）的空地，从下往上编 0～行数，第 c 条在第 c-1 行和第 c 行之间。
 // 高度一律按半层数：k = 1 是 0.5 层。
+import { FOLD_PORT_APART as APART, FOLD_PORT_REACH as REACH } from '../tuning.js';
 import { ITEMS, factory, latReach, substationPad } from '../../gamedata.js';
 import { COATER_BEHIND } from '../../rules/coater.js';
 import { STATION_PORTS } from '../../rules/station.js';
@@ -239,8 +240,6 @@ function readChains(B, { onBelt, stationOf, coaters, W }) {
   return ctx;
 }
 
-const APART = 2; // 一边的几个口，隔得比这远的收到隔这么多行。4、3、2、1 行都量过：2 行叠成的最多、占地最小（12/26）
-const REACH = 1; // 收拢以后每个口还能上下挪几行，最远隔 APART + 2 × REACH = 4 行，算挨着
 
 /**
  * 不接站的图，一边的几个进口（或出口）叠完要在一处：当一组搬，照整组的中间换算到新的行，隔多远照原样（太散的收拢）。

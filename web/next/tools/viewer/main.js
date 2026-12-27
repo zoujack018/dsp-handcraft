@@ -10,7 +10,7 @@ import { blueprintScreen, phone } from '../../ui/phone.js';
 import { createViewer } from '../../../src/viewer.js';
 import { starfield, frameSvg, framePad, PHONE_VIEW_PAD, revealDetail, detailCard, cardHeight, dimFloors, gridVars } from '../../ui/canvas.js';
 import { openMenu, closeMenu } from '../../ui/menu.js';
-import { wheelArea, inRect } from '../../ui/wheel.js';
+import { wheelArea } from '../../ui/wheel.js';
 import { outBlock, infoList, statsOf, barOf, hotOf, rawList, techList, techHead, checkHead, checksOf, msg, EMPTY, linesList } from './parts.js';
 import { FAMILY, FAMILY_OF, TUNES, tunePick, tidy, sprayText, SPRAY_NOTE, sprayOf, pileOf } from './tiers.js';
 import { buildingButtons, directions, nearest, corners } from './keyboard.js';
@@ -51,15 +51,11 @@ const state = { text: '', pick: {}, tune: null, orig: null, data: null, mode: 'e
 // ---------- 看图：拖动平移、滚轮缩放（web/src/viewer.js），四边留出尺寸线和坐标的地方；点开细节时下面再留给放大镜和小卡片 ----------
 const PH = blueprintScreen();
 const PAD_PHONE = { view: PHONE_VIEW_PAD, open: { ...PHONE_VIEW_PAD, b: 250 } };
-let sheet = null, mounted = null, mobile = phone(); // mounted：大图才有，big.js 的 mountSheet（整张看、放大逐块画）
+let sheet = null, mounted = null, mobile = phone(); // 中图复用整张，大图放大后逐块补
 let buttons = new Map(), cursor = null, returnView = null, zoom = 100;
-// 鼠标在图上（外框往外多留一点）时滚轮缩放，出了图滚页面（用户 12/25，同生成器的 board.js）；大图铺满时哪里都缩放
-const zooming = wheelArea(cam, (e) => {
-  if (!sheet || !state.data) return false;
-  if (state.big) return true;
-  const r = cam.getBoundingClientRect(), { s, x, y } = where(), b = state.data.model.bounds;
-  return inRect(e.clientX - r.left, e.clientY - r.top, [x, y, x + b.w * s, y + b.h * s]);
-});
+// 滚轮平常滚页面，点过画布才缩放（同生成器的 board.js）；大图铺满时直接缩放
+const surface = cam.querySelector?.('.nx-pan'), paper = surface ?? cam;
+const zooming = wheelArea(cam, () => state.big);
 const viewer = createViewer({
   box: cam,
   enabled: () => !!state.data,
@@ -67,9 +63,11 @@ const viewer = createViewer({
   onStation: (k) => pick({ station: k }),
   onMachine: (i) => pick({ machine: Number(i) }),
   onClear: () => { if (state.mode === 'pick') show('view'); },
-  onZoom: (n) => overlay(n),
+  onZoom: overlay,
   zoomable: zooming,
   scrollAtFit: true,
+  externalGrid: true,
+  surface,
   pad: () => phone() ? PAD_PHONE[state.mode === 'view' ? 'view' : 'open'] : framePad(cam, state.data.model.bounds, state.mode, PH.matches),
 });
 new ResizeObserver(() => {
@@ -98,23 +96,23 @@ function stars() {
   $('.vw-starbox').innerHTML = state.data ? String(starfield(cam.clientWidth + 48, cam.clientHeight + 48, 0, 0)) : '';
 }
 
-/** 蓝图在画布上的位置：一格多少像素（s），外沿左上角在哪（x、y）。大图整张看时图是当图片挪的，照 place.js 算回来 */
-function where() {
-  const v = placeOf(sheet, cam.clientWidth), s = v.s, b = state.data.model.bounds;
+/** 蓝图在画布上的位置：一格多少像素（s），外沿左上角在哪（x、y）。视口给出画面位置，键盘选中建筑时才按当前变换算回来 */
+function where(v = placeOf(sheet, cam.clientWidth, surface ?? sheet)) {
+  const s = v.s, b = state.data.model.bounds;
   return { s, x: (b.x0 - v.x) * s, y: (b.y0 - v.y) * s, at: ([cx, cy]) => [(cx - v.x) * s, (cy - v.y) * s] };
 }
 
 /** 每次挪、缩放以后：缩放比例、外面一圈尺寸线和坐标、底下格子和星点的位置、放大镜 */
-function overlay(n) {
+function overlay(n, view) {
   zoom = n;
   const z = $('.nx-zoom-v');
-  if (z) z.textContent = `${n}%`;
+  if (z && z.textContent !== `${n}%`) z.textContent = `${n}%`;
   if (!sheet || !state.data) return;
-  const { s, x, y, at } = where(), m = state.data.model;
+  const { s, x, y, at } = where(view), m = state.data.model;
   let step = 1;
   while (step * s < 6) step *= 5;
   let out = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(m.bounds.w, m.bounds.h, s, { label: state.data.size, step, gaps: state.data.gaps })}</g>`;
-  gridVars(canvas, { x, y, U: s, H: m.bounds.h });
+  gridVars($('.vw-starbox'), { x, y, U: s, H: m.bounds.h });
   $('.vw-starbox').style.setProperty('--sx', `${F(mod(x) - 24)}px`);
   $('.vw-starbox').style.setProperty('--sy', `${F(mod(y) - 24)}px`);
   if (cursor && cursor.node === document.activeElement) out += corners(cursor, at([cursor.x, cursor.y]), s);
@@ -283,7 +281,7 @@ function empty(m = EMPTY, retry = '') {
   canvas.toggleAttribute('data-keys', false);
   sheet = mounted = lensOf = null;
   viewer.reset();
-  cam.innerHTML = '';
+  paper.innerHTML = '';
   over.innerHTML = '';
   canvas.dataset.state = state.mode = 'empty';
   renderLayer();
@@ -345,9 +343,11 @@ function draw(keep) {
   const d = state.data, index = keep ? cursor?.index : null;
   const refocus = keep && cursor && (cursor.node === document.activeElement || returnView);
   if (!keep) returnView = null;
-  cam.innerHTML = `<svg class="nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${fullBox()}"><defs>${d.defs}</defs><g id="vw-body">${d.svg}</g></svg>`;
-  sheet = cam.firstElementChild;
-  mounted = d.tiled ? E.mountSheet(sheet, d.tiled) : null;
+  paper.innerHTML = `<svg class="nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${fullBox()}"><defs>${d.defs}</defs><g id="vw-body">${d.svg}</g></svg>`;
+  sheet = paper.firstElementChild;
+  // 中等蓝图保留全部可点的 SVG 元素和原来的缩放上限。拖动时仅移动外层。
+  mounted = d.tiled ? E.mountSheet(sheet, d.tiled)
+    : d.look?.length >= E.MID_SHEET ? { near: Infinity, maxScale: 0, onView() {} } : null;
   // 大图整张看时工厂并成了几笔，键盘只走得到物流站（放大逐块画出来的工厂照样点得开）
   buttons = buildingButtons(cam, d.model, E.nameOf);
   cursor = [...buttons.values()].find((b) => b.index === index) ?? buttons.values().next().value;
@@ -525,7 +525,7 @@ function big(on) {
 async function copyImage(btn) {
   if (!sheet || !state.data) return;
   const { svgPng, copyPng } = await import('../../ui/snapshot.js');
-  const back = mounted?.whole();
+  const back = mounted?.whole?.();
   let png;
   try { png = svgPng(sheet, { box: viewer.fullBox() }); } finally { back?.(); }
   const r = await copyPng(png, `${(state.data.info[0]?.[1] ?? 'blueprint').replace(/[\\/:*?"<>|]/g, '')}.png`);

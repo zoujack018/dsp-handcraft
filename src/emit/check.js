@@ -1,7 +1,8 @@
 // 出蓝图后的独立检查：只看解码后的蓝图记录本身，不看规划器的任何中间数据。
 // 这是在进游戏之前能做到的最接近实测的检查。
 import { fromStr, reread } from '../vendor/codec/parser.js';
-import { BELT_SPEED, SPRAY_LEVELS, crossBands, LAT_ZONE_KEYS, RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, slotDepth, armSkew, slotSlip, latZone, narrowestEW, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg, ROW_PAD_M } from '../gamedata.js';
+import { BELT_SPEED, SPRAY_LEVELS, crossBands, LAT_ZONE_KEYS, RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, slotDepth, armSkew, slotSlip, latZone, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg, ROW_PAD_M } from '../gamedata.js';
+import { MOST_ROWS, tooTall, zoneEW } from './tall.js';
 import { checkMonitors } from './monitor.js';
 import { latitudeClashes, placedClashes, buildBoxClashes, solidOf, solidsMeet, ballMeets, beltsNear } from './latitude.js';
 import { yawOf, turnYaw, colliderBox, boxesOverlap, inBox, BOX_EPS as EPS } from '../rules/geometry.js';
@@ -118,7 +119,7 @@ function markCells(B, P, mark, allBelts) {
  * 往外送的出口（后面不接东西，也没有分拣器从这条带往仓里收）。返回 [{ b, isIn, own 自己那条带上和它挨着的那一节 }]，
  * 带 into（带子 → 接进它的上一节）
  */
-function externalPorts(B) {
+export function externalPorts(B) {
   const belts = B.filter((b) => isBelt(b.itemId));
   const into = new Map(); // 带子 → 接进它的上一节
   for (const b of belts) if (b.outputObjIdx >= 0 && isBelt(B[b.outputObjIdx]?.itemId)) into.set(b.outputObjIdx, b);
@@ -151,7 +152,7 @@ function externalPorts(B) {
 }
 
 /**
- * 出入口通到图外、多出一格（用户 2026/12/09：「必须这个可以延伸到外面,额外出来一格」；规划器那边是 plan/index.js 的 extendPorts）。
+ * 出入口通到图外、多出一格（用户 2026/12/09：「必须这个可以延伸到外面,额外出来一格」；规划器那边是 plan/deliver.js 的 extendPorts）。
  * 口同 externalPorts。图上别的建筑和带子（不管多高；只不算各个口自己那条带在口那一格的几节）在某个方向上最远到第 O 格，
  * 口在第 O + 1 格或更外，就是在这个方向上伸到了图外：口和图外之间什么都没有，并且比别的东西多出一格。
  * 四个方向里除了自己那条带离开口的那一边（口那一格里原地升降的几节跳过），有一个做到就行（四条边一样看；左右边上的口在那一列拐弯的，
@@ -1047,7 +1048,9 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
     if (bp.areas.length === 1 && cols > zone.cells) err(`图宽 ${cols} 格，${zone.name}的纬度带一圈只有 ${zone.cells} 格，贴不下`);
     // 不封顶的那两档（网页左栏，gamedata.js 的 freeZone）：单区蓝图比纬度带高就贴不进那条带，按这么高的图在那一片能贴到的最窄的格查
     // （无带蓝图照 DSQ 写 1×1，照那档最窄的查）
-    const ew = zone.free && bp.areas.length === 1 ? Math.max(zone.ew, narrowestEW(rows)) : zone.ew;
+    // 赤道那档高过 131 行的伸出了 23.4°，照正中对准赤道时最上最下那行查；高过 161 行哪里都贴不下
+    if (zone.free && bp.areas.length === 1 && rows > MOST_ROWS) err(tooTall(rows));
+    const ew = bp.areas.length === 1 ? zoneEW(zone, rows) : zone.ew;
     zoneEw = ew;
     if (bp.areas.length === 1) powerEw = widestEW(zone, rows);
     if (zone.exact && bp.areas.length === 1) placed = { lo: zone.exact === 'south' ? zone.bands[0].hi - rows + 1 : zone.bands[0].lo, cells: zone.cells };
@@ -1136,9 +1139,11 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
     if (isLab(a.itemId) && isLab(c.itemId) && Math.abs(P(a).z - P(c).z) >= LAB_H) continue;
     if (!boxesOverlap(boxByFactory.get(a), boxByFactory.get(c))) err(`工厂 ${a.index} 与 ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
   }
-  //     自动集装机碰工厂、物流站、另一台集装机的（用户 2026/12/24 实测，game-rules 第 98 条），喷涂机、供电设施也照建造盒算；碰分流器的在 3a' 报
-  for (const { a, b: c } of placed || !pilers.length ? [] : buildBoxClashes(B)) {
-    if ((a.itemId === PILER || c.itemId === PILER) && a.itemId !== SPLITTER && c.itemId !== SPLITTER) err(`${name(a.itemId)} ${a.index} 与${name(c.itemId)} ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
+  //     自动集装机碰工厂、物流站、另一台集装机的（用户 2026/12/24 实测，game-rules 第 98 条），喷涂机顶到卫星配电站顶盘的（用户 2026/12/26
+  //     实测，第 104 条），别的带子上的设备和供电设施也照建造盒算；碰分流器的在 3a' 报
+  const boxOnly = (b) => b.itemId === PILER || b.itemId === COATER;
+  for (const { a, b: c } of placed ? [] : buildBoxClashes(B)) {
+    if ((boxOnly(a) || boxOnly(c)) && a.itemId !== SPLITTER && c.itemId !== SPLITTER) err(`${name(a.itemId)} ${a.index} 与${name(c.itemId)} ${c.index} 按游戏的建造盒会撞（赤道上就撞）`);
   }
   // 2a. 研究站的叠法：上面一台正好在下面一台头顶（同一格、高 3），配方相同；悬空的研究站游戏里放不上去
   for (const f of factories) {

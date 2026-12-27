@@ -13,11 +13,7 @@
 .vw-full .num { font-size: var(--fs-name); color: var(--ink); }
 
 /* 画布：底下白天是大格套小格的细线（ui/canvas.css；对着尺寸线上的刻度、跟着缩放，main.js 调 ui/canvas.js 的 gridVars）、夜里星点；看图的那层铺满，上面一层尺寸线、放大镜，再上面小卡片 */
-.vw-canvas {
-  --bx: var(--gx, 0px); --by: var(--gy, 0px); --b5: var(--g5, 120px); --b1: var(--g1, 24px); --k5: var(--gk5, 1); --k1: var(--gk1, 1);
-  background: var(--marks);
-}
-.vw-starbox { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.vw-starbox { background: var(--marks); position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .vw-starbox > svg { transform: translate(var(--sx, -24px), var(--sy, -24px)); }
 .vw-cam { position: absolute; inset: 0; overflow: hidden; outline: none; cursor: grab; touch-action: none; }
 .vw-cam.is-panning { cursor: grabbing; }
@@ -30,7 +26,8 @@
 .vw-key-name { color: var(--ink); }
 .vw-back { display: none; position: absolute; bottom: 20px; right: var(--pad); font-size: var(--fs-label); color: var(--ink2); pointer-events: none; }
 .vw-canvas[data-keys][data-state="pick"] .vw-back { display: block; }
-.vw-cam > svg { display: block; overflow: visible; }
+.vw-cam .bs-near .hit { pointer-events: fill; }
+.vw-cam .bs-near .hit:hover { fill: var(--ink); fill-opacity: .06; }
 .vw-cam [data-machine], .vw-cam [data-station] { cursor: pointer; }
 .vw-cam [data-machine]:hover, .vw-cam [data-station]:hover { filter: brightness(.97); }
 [data-theme='dark'] .vw-cam [data-machine]:hover, [data-theme='dark'] .vw-cam [data-station]:hover { filter: brightness(1.15); }

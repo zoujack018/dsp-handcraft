@@ -3,6 +3,7 @@
 // 叠带的本钱就在这里：同一行可以放两条带，一条在地面、一条在半层。分拣器从工厂边伸到带子，半层带不能盖在别的手臂中段头顶
 // （手臂那几格离地不到一层，会碰）。先按「分拣器加起来多长」从便宜到贵一种种给出每段的 [行, 层]（laneSearch），
 // 再对每种回溯着落列（seat）：同一台同一侧各用各的槽，上下两边伸到同一行的要错开。
+import { FOLD_SEAT_LIMIT } from '../tuning.js';
 import { FACE_EW, SIDE_SLOT, SORTER_FACE_GAP } from '../../gamedata.js';
 import { plansFast } from './fast.js';
 
@@ -211,7 +212,7 @@ export function seat(S, h, at, blocks, gap, how) {
 }
 
 /** upstream：挪过以后想落同一列的两根，同一条带的，放的排在上游、取的排在下游（反过来取的可能够不着）；排不下再不管这条，够不够由检查和试跑定 */
-function seatBy(S, h, at, blocks, gap, { shift = null, limit = 3000, upstream = true } = {}) {
+function seatBy(S, h, at, blocks, gap, { shift = null, limit = FOLD_SEAT_LIMIT, upstream = true } = {}) {
   const { segs, left, right, n, top, out, seg, kind, meter } = S;
   if (n > MOST) return { ok: false, stuckCol: null, tied: false, core: null };
   left.fill(1e9);

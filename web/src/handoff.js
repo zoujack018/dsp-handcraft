@@ -88,7 +88,7 @@
 //   默认值表在 share-code.js 的 SHARE_TABLES，按版本冻结：页面默认变了，老链接照老表读。读出来是同 #plan= 的方案（from: 'share'），
 //   解不出来、字段不合法、版本不认识的当没有
 // 每排好一张，页面发 dsphc-done 事件（detail: { targets: [{ id, rate }] 这一张的目标, ok: 检查都过了没有, kind: 无带蓝图是 'beltless',
-//   made: { parts: [{ id, rate, factory, count, recipe, spray, group }] 每组工厂做了什么, supplied: [{ id, rate }] 从外面接的 }（worker.js 的 madeOf，无带蓝图没有） }），
+//   made: { parts: [{ id, rate, factory, count, recipe, spray, group }] 每组工厂做了什么, supplied: [{ id, rate }] 从外面接的 }（worker/describe.js 的 madeOf，无带蓝图没有） }），
 // 嵌在别的网页里时 bridge.js 转给那边
 import { cleanSprayOf } from './line-tech.js';
 

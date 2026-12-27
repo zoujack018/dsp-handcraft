@@ -51,7 +51,8 @@
   };
   if (LANG !== 'zh') {
     h.classList.add('i18n-wait');
-    addEventListener('load', function () { setTimeout(function () { h.classList.remove('i18n-wait'); }, 1500); });
+    // 从隐藏时就计时，图片或统计脚本没下完也能看到页面。翻译到了仍会换成所选语言。
+    setTimeout(function () { h.classList.remove('i18n-wait'); }, 1500);
   }
   var hint = pref && pref !== 'zh' ? pref : 'en';
   var HINT = { 'zh-hant': ['此頁是簡體中文。', '切換到繁體中文', '關閉'], en: ['This page is in Chinese.', 'Switch to English', 'Dismiss'], fr: ['Cette page est en chinois.', 'Passer en français', 'Fermer'], de: ['Diese Seite ist auf Chinesisch.', 'Auf Deutsch umschalten', 'Schließen'], ja: ['このページは中国語です。', '日本語に切り替える', '閉じる'], ko: ['이 페이지는 중국어입니다.', '한국어로 전환', '닫기'], es: ['Esta página está en chino.', 'Cambiar a español', 'Cerrar'], ru: ['Эта страница на китайском.', 'Переключить на русский', 'Закрыть'] }[hint];

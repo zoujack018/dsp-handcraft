@@ -117,20 +117,28 @@ function spanOf(s, B) {
   const free = [[p0, B[s.inputObjIdx]], [p1, B[s.outputObjIdx]]].filter(([, o]) => !(o && MACHINES.has(o.itemId))).map(([q]) => ({ x: q.x, y: q.y }));
   return v ? { v, across: p0.x, lo: Math.min(p0.y, p1.y), hi: Math.max(p0.y, p1.y), free } : { v, across: p0.y, lo: Math.min(p0.x, p1.x), hi: Math.max(p0.x, p1.x), free };
 }
-/** 一段挪了 (tx, ty) 以后占的条（横向各 0.25 格，两头都算）和接带子那几头 */
+/** 一段挪了 (tx, ty) 以后占的条和桶。保留原始自由端，只在一横一竖的精查里平移端点。 */
 function spanRect(s, tx, ty) {
   const W = 0.25 - 1e-6;
   const [a, lo, hi] = [s.across + (s.v ? tx : ty), s.lo + (s.v ? ty : tx), s.hi + (s.v ? ty : tx)];
-  const r = s.v ? { x0: a - W, x1: a + W, y0: lo, y1: hi } : { x0: lo, x1: hi, y0: a - W, y1: a + W };
-  return { ...r, v: s.v, free: s.free.map((q) => ({ x: q.x + tx, y: q.y + ty })) };
+  const x0 = s.v ? a - W : lo, x1 = s.v ? a + W : hi;
+  const y0 = s.v ? lo : a - W, y1 = s.v ? hi : a + W;
+  // 同一根分拣器的桶边界也只在平移时计算一次。
+  return {
+    x0, x1, y0, y1, v: s.v,
+    left: Math.floor(x0 - 0.5), right: Math.floor(x1 + 0.5),
+    bottom: Math.floor(y0 - 0.5), top: Math.floor(y1 + 0.5),
+    free: s.free, tx, ty,
+  };
 }
 /** 点到一根分拣器中线（一段）的距离不到 0.5 格 */
-const nearSpan = (q, r) => {
-  const cx = r.v ? (r.x0 + r.x1) / 2 : Math.min(Math.max(q.x, r.x0), r.x1);
-  const cy = r.v ? Math.min(Math.max(q.y, r.y0), r.y1) : (r.y0 + r.y1) / 2;
-  return Math.hypot(q.x - cx, q.y - cy) < 0.5;
+const nearSpan = (q, from, r) => {
+  const x = q.x + from.tx, y = q.y + from.ty;
+  const cx = r.v ? (r.x0 + r.x1) / 2 : Math.min(Math.max(x, r.x0), r.x1);
+  const cy = r.v ? Math.min(Math.max(y, r.y0), r.y1) : (r.y0 + r.y1) / 2;
+  return Math.hypot(x - cx, y - cy) < 0.5;
 };
-const spansClash = (a, b) => (a.v === b.v ? a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 : a.free.some((q) => nearSpan(q, b)) || b.free.some((q) => nearSpan(q, a)));
+const spansClash = (a, b) => (a.v === b.v ? a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 : a.free.some((q) => nearSpan(q, a, b)) || b.free.some((q) => nearSpan(q, b, a)));
 
 /** 一块（机器、叠在上面的研究站、贴着它的分拣器）的外框，相对蓝图原点 */
 function frameOf(u) {
@@ -141,61 +149,167 @@ function frameOf(u) {
     y0 = Math.min(y0, b.y - b.h / 2);
     y1 = Math.max(y1, b.y + b.h / 2);
   }
+  let arm0 = Infinity, arm1 = -Infinity;
   for (const s of u.spans) {
     const [ax0, ax1, ay0, ay1] = s.v ? [s.across - 0.25, s.across + 0.25, s.lo - 0.5, s.hi + 0.5] : [s.lo - 0.5, s.hi + 0.5, s.across - 0.25, s.across + 0.25];
+    arm0 = Math.min(arm0, ax0);
+    arm1 = Math.max(arm1, ax1);
     x0 = Math.min(x0, ax0);
     x1 = Math.max(x1, ax1);
     y0 = Math.min(y0, ay0);
     y1 = Math.max(y1, ay1);
   }
-  return { x0, x1, y0, y1 };
+  // 外框仍用来排版。斜臂按横向段处理时，自由端可能伸出外框，筛邻居还得包括实际端点。
+  let low = y0, high = y1;
+  for (const s of u.spans) for (const q of s.free) {
+    low = Math.min(low, q.y);
+    high = Math.max(high, q.y);
+  }
+  return { x0, x1, y0, y1, low, high, arm0, arm1 };
 }
 
-/** 已放好的块：工厂框（按 4 格见方的桶找邻居）、分拣器占的段；overBody 为假时分拣器当一条细框，不许压别的机器。配电站的空位（solid）分拣器一直不许压 */
-function occupancy(overBody) {
-  const S = 4;
-  const buckets = new Map();
-  const spans = new Map(); // 1 格见方的桶 → 放好的分拣器条（spanRect）
-  const spanCells = (r) => {
-    const out = [];
-    for (let i = Math.floor(r.x0 - 0.5); i <= Math.floor(r.x1 + 0.5); i++) for (let j = Math.floor(r.y0 - 0.5); j <= Math.floor(r.y1 + 0.5); j++) out.push(`${i},${j}`); // 一横一竖的按 0.5 格的距离比，桶往外多占半格
-    return out;
-  };
-  const stubs = [];
-  let solid = false;
-  const bucketKeys = (r) => {
-    const out = [];
-    for (let i = Math.floor((r.x - r.w / 2) / S); i <= Math.floor((r.x + r.w / 2) / S); i++) for (let j = Math.floor((r.y - r.h / 2) / S); j <= Math.floor((r.y + r.h / 2) / S); j++) out.push(`${i},${j}`);
-    return out;
-  };
-  const stubOf = (s, tx, ty) => (s.v ? { x: s.across + tx, y: (s.lo + s.hi) / 2 + ty, w: 0.42, h: s.hi - s.lo } : { x: (s.lo + s.hi) / 2 + tx, y: s.across + ty, w: s.hi - s.lo, h: 0.42 });
-  const fits = (u, tx, ty) => {
-    for (const b of u.bodies) {
-      const r = { x: b.x + tx, y: b.y + ty, w: b.w, h: b.h };
-      for (const k of bucketKeys(r)) for (const o of buckets.get(k) ?? []) if (overlap(r, o)) return false;
-      if (!overBody || b.solid) for (const o of stubs) if (overlap(r, o)) return false;
+// 试排反复查同一格。常见桶坐标用整数作键，越界照旧用字符串，避免大图或负坐标串桶。
+const bucketKey = (x, y) => (x >= -16384 && x < 16384 && y >= -16384 && y < 16384 ? x * 32768 + y : `${x},${y}`);
+
+const stubOf = (s, tx, ty) => (s.v ? { x: s.across + tx, y: (s.lo + s.hi) / 2 + ty, w: 0.42, h: s.hi - s.lo } : { x: (s.lo + s.hi) / 2 + tx, y: s.across + ty, w: s.hi - s.lo, h: 0.42 });
+
+// 一块只生成一份碰撞形状，和不同邻居比时共用。常见的机身相撞不必算分拣器。
+function placed(u, tx, ty, spans = null, block = null) {
+  const bodies = u.bodies.map((b) => ({ x: b.x + tx, y: b.y + ty, w: b.w, h: b.h, solid: b.solid }));
+  const left = block?.left ?? lowEdge(u.frame.x0, tx);
+  const end = block?.end ?? highEdge(u.frame.x1, tx);
+  // left、end 是它自己的横向范围。right 是行内到这里为止所有块的最右格。
+  return { u, tx, ty, bodies, solid: bodies.some((b) => b.solid), spans, left, end, right: 0, top: 0, seen: 0 };
+}
+// 和原来逐个登记分拣器的桶相同，横、纵各扩半格，两轴都有共同的整数格才比较端点。
+const shareBuckets = (a, b) => a.left <= b.right && b.left <= a.right && a.bottom <= b.top && b.bottom <= a.top;
+// 当前高度两机身已经相撞。用原坐标、原运算顺序复核最后一个准备略过的高度。
+// 同一机身的中心随整行升高只会上移，两头都撞就能确定中间也撞。分拣器仍逐格检查。
+function bodyStep(u, b, r, o, p, trial) {
+  const n = Math.ceil(o.y - r.y + (o.h + r.h) / 2) - 1;
+  if (n < 1 || !Number.isSafeInteger(trial.by + n + 1)) return;
+  const ty = trial.rowY + (trial.by + n);
+  // 未留余量的外框下沿单调上升，且不低于粗筛用的下沿。
+  if (u.frame.y0 + ty > p.top) return;
+  if (overlap({ x: r.x, y: b.y + ty, w: b.w, h: b.h }, o)) trial.step = n + 1;
+}
+function blocksClash(u, tx, ty, p, overBody, trial) {
+  for (const b of u.bodies) {
+    const r = { x: b.x + tx, y: b.y + ty, w: b.w, h: b.h };
+    for (const o of p.bodies) if (overlap(r, o)) {
+      if (trial.step === 1) bodyStep(u, b, r, o, p, trial);
+      return true;
     }
-    if (!overBody || solid)
-      for (const s of u.spans) {
-        const r = stubOf(s, tx, ty);
-        for (const k of bucketKeys(r)) for (const o of buckets.get(k) ?? []) if ((!overBody || o.solid) && overlap(r, o)) return false;
-      }
+    if (!overBody || b.solid) for (const s of p.u.spans) if (overlap(r, stubOf(s, p.tx, p.ty))) return true;
+  }
+  if (!overBody || p.solid)
     for (const s of u.spans) {
-      const r = spanRect(s, tx, ty);
-      for (const k of spanCells(r)) for (const o of spans.get(k) ?? []) if (spansClash(r, o)) return false;
+      const r = stubOf(s, tx, ty);
+      for (const o of p.bodies) if ((!overBody || o.solid) && overlap(r, o)) return true;
+    }
+  if (u.spans.length && p.u.spans.length) {
+    p.spans ??= p.u.spans.map((s) => spanRect(s, p.tx, p.ty));
+    const spans = (trial.spans ??= []);
+    for (let i = 0; i < u.spans.length; i++) {
+      const r = (spans[i] ??= spanRect(u.spans[i], tx, ty));
+      for (const o of p.spans) if (shareBuckets(r, o) && spansClash(r, o)) return true;
+    }
+  }
+  return false;
+}
+
+// 行内仍按原来的整数格找邻居。整行试高度时用连续边界：frame 沿分拣器方向已各伸出半格，
+// 足以覆盖横竖相交时对方端点的判距。平移大坐标多留舍入余量，临界处交给原来的精查。
+const edgePad = (x, d) => EPS + (Math.abs(x) + Math.abs(d)) * (8 * Number.EPSILON);
+const margin = (x, d) => 0.5 + EPS + (Math.abs(x) + Math.abs(d)) * (4 * Number.EPSILON);
+const lowEdge = (lo, d) => lo + d - edgePad(lo, d);
+const highEdge = (hi, d) => hi + d + edgePad(hi, d);
+const lowCell = (lo, d) => Math.floor(lo + d - margin(lo, d));
+const highCell = (hi, d) => Math.floor(hi + d + margin(hi, d));
+
+// 只把之前的间距当候选。在本次绝对坐标下确认机身从起点一直挡到前一格，
+// 落点处机身已经错开、两组分拣器的横向范围也分开，才可省掉逐格试探。
+function shiftedStop(u, tx, ty, last, stop) {
+  if (stop <= tx || !Number.isSafeInteger(tx) || !Number.isSafeInteger(stop)) return false;
+  if (u.bodies.length !== 1 || last.bodies.length !== 1 || last.solid) return false;
+  const b = u.bodies[0], o = last.bodies[0];
+  if (b.solid) return false;
+  if (u.spans.length && last.u.spans.length &&
+      !(lowEdge(u.frame.arm0, stop) > highEdge(last.u.frame.arm1, last.tx))) return false;
+  const r = { x: b.x + tx, y: b.y + ty, w: b.w, h: b.h };
+  if (!overlap(r, o)) return false;
+  r.x = b.x + (stop - 1);
+  if (!overlap(r, o)) return false;
+  r.x = b.x + stop;
+  return !overlap(r, o);
+}
+
+// 行内从右向左查。right 包括此前所有块的最右格，不会漏掉隔着一台伸来的分拣器。
+function rowPosition(row, u, tx, ty, overBody, trial = { spans: null }) {
+  const last = row[row.length - 1];
+  tx = Math.max(tx, last.tx + Math.floor(last.u.frame.x0 - u.frame.x0));
+  // 只复用紧邻普通块单独挡到哪里。空位有指定起点，不参与。更早的块仍从右向左逐一查。
+  const pair = !last.u.hole && u.pair;
+  const same = pair && pair.left === last.u;
+  const stop = same ? last.tx + (pair.stop - pair.x) : tx;
+  if (same && pair.x === last.tx) tx = pair.stop;
+  else if (same && overBody && shiftedStop(u, tx, ty, last, stop)) tx = stop;
+  else {
+    while (blocksClash(u, tx, ty, last, overBody, trial)) {
+      tx++;
+      trial.spans = null;
+    }
+    if (pair) {
+      pair.left = last.u;
+      pair.x = last.tx;
+      pair.stop = tx;
+    }
+  }
+  let from = row.length - 2;
+  retry: for (;; tx++, from = row.length - 1, trial.spans = null) {
+    const left = lowCell(u.frame.x0, tx);
+    for (let i = from; i >= 0 && row[i].right >= left; i--)
+      if (blocksClash(u, tx, ty, row[i], overBody, trial)) continue retry;
+    return tx;
+  }
+}
+
+// 整图按列登记整块。每列倒着查，保留截至该块的最高点，低于新块就不再往前找。
+// 同一块可能在多列登记，一次试放里只比一次。分拣器精查仍按原来的桶边界和端点距离判定。
+function occupancy(overBody, W = 0) {
+  // 通常四格一列。很宽的稀疏图改用宽列，避免按空白跨度分配。列宽只影响粗筛。
+  const stride = Math.max(4, Math.ceil(W / 256));
+  // 负坐标放在第 0 列，最右列至多为 257。
+  const column = (x) => 1 + Math.min(256, Math.max(-1, Math.floor(x / stride)));
+  const columns = [];
+  let seq = 0;
+  // 换高度时复用横向范围和已登记块的上沿。首行可能来自别的宽度，列号仍按当前列宽取。
+  const fits = (u, tx, ty, trial = { spans: null }, block = null) => {
+    const left = block?.left ?? lowEdge(u.frame.x0, tx);
+    const end = block?.end ?? highEdge(u.frame.x1, tx);
+    const x0 = column(left), x1 = column(end);
+    const bottom = lowEdge(u.frame.low ?? frameOf(u).low, ty);
+    seq++;
+    for (let x = x0; x <= x1; x++) {
+      const col = columns[x];
+      if (!col) continue;
+      for (let j = col.length - 1; j >= 0 && col[j].top >= bottom; j--) {
+        const p = col[j].p;
+        if (p.seen === seq) continue;
+        p.seen = seq;
+        if (p.top >= bottom && p.left <= end && p.end >= left && blocksClash(u, tx, ty, p, overBody, trial)) return false;
+      }
     }
     return true;
   };
-  const put = (u, tx, ty) => {
-    for (const s of u.spans) stubs.push(stubOf(s, tx, ty));
-    for (const b of u.bodies) {
-      const r = { x: b.x + tx, y: b.y + ty, w: b.w, h: b.h, solid: b.solid };
-      solid ||= !!b.solid;
-      for (const k of bucketKeys(r)) (buckets.get(k) ?? buckets.set(k, []).get(k)).push(r);
-    }
-    for (const s of u.spans) {
-      const r = spanRect(s, tx, ty);
-      for (const k of spanCells(r)) (spans.get(k) ?? spans.set(k, []).get(k)).push(r);
+  const put = (u, tx, ty, spans = null, block = null) => {
+    const p = placed(u, tx, ty, spans, block);
+    const x0 = column(p.left), x1 = column(p.end);
+    p.top = highEdge(u.frame.high ?? frameOf(u).high, ty);
+    for (let x = x0; x <= x1; x++) {
+      const col = (columns[x] ??= []);
+      const top = Math.max(p.top, col.length ? col[col.length - 1].top : -Infinity);
+      col.push({ p, top });
     }
   };
   return { fits, put };
@@ -212,8 +326,15 @@ function occupancy(overBody) {
  * 行里隔 every 格放一个，一排一排错开半个 every；holes.before（块的编号）时不按网格，排到这几块时在它前面放一个，
  * 再有 holes.swap 时空位顶掉那一块的位置、那一块挪到最后排
  */
-function packShelves(units, W, overBody, street = null, holes = null, band = null) {
-  const all = occupancy(overBody);
+function packShelves(units, W, overBody, street = null, holes = null, band = null, prefix = null) {
+  // 只往更宽处复用。记住这次没放下的最小右沿；还够不着它时，原先的换行和跳过空位都不会改变。
+  let nextEdge = Infinity, bandStop = Infinity;
+  const tooWide = (x) => {
+    if (!(x > W + EPS)) return false;
+    nextEdge = Math.min(nextEdge, x);
+    return true;
+  };
+  const all = occupancy(overBody, W);
   const at = new Map();
   const holesAt = []; // 放了的空位：{ x, cy 这一行身子的中心, tall, row 供电行的第几行（不是供电行的空位为 0） }
   let top = 0;
@@ -221,22 +342,46 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
   let floor = -Infinity; // 最近一条供电道的上沿：之后的行整行在它上面
   let power = 0; // 最近一条供电线
   // 一行整行往下贴到哪（在上一行之上、整行都不撞的最低处）
-  const dropOf = (row) => {
+  const dropOf = (row, keep = null) => {
     const lo = Math.min(...row.map(({ u, ty }) => u.frame.y0 + ty));
     let by = Math.max(line + 1, 0, Math.ceil(floor - lo - EPS));
-    while (!row.every(({ u, tx, ty }) => all.fits(u, tx, ty + by))) by++;
-    return by;
+    // 首行没有下方邻居。
+    if (line === -Infinity) {
+      if (keep) for (let i = 0; i < row.length; i++) keep[i] = row[i].spans;
+      return by;
+    }
+    const trial = { spans: null, step: 1, rowY: 0, by: 0 };
+    // 每次换高度都从原始段重算。整行通过时，keep 中只会留下这一轮的结果。
+    retry: for (;;) {
+      trial.by = by;
+      trial.step = 1;
+      for (let i = 0; i < row.length; i++) {
+        const { u, tx, ty, spans } = row[i];
+        trial.rowY = ty;
+        trial.spans = by === 0 ? spans : null;
+        if (!all.fits(u, tx, ty + by, trial, row[i])) {
+          by += trial.step;
+          continue retry;
+        }
+        if (keep) keep[i] = trial.spans;
+      }
+      return by;
+    }
   };
   const close = (row) => {
     const lo = Math.min(...row.map(({ u, ty }) => u.frame.y0 + ty));
-    let by = dropOf(row);
+    const keep = [];
+    const dropped = dropOf(row, keep);
+    let by = dropped;
     if (street && at.size && Math.max(...row.map(({ u, ty }) => u.frame.y1 + ty)) + by > power + street.every + EPS) {
       floor = top + street.gap;
       power = top + street.gap / 2;
       by = Math.max(by, Math.ceil(floor - lo - EPS));
     }
-    for (const { u, tx, ty } of row) {
-      all.put(u, tx, ty + by);
+    // 供电道可能把整行抬高。只移交位置没变的形状，整图的登记记录始终新建，首行可以继续复用。
+    for (let i = 0; i < row.length; i++) {
+      const { u, tx, ty } = row[i];
+      all.put(u, tx, ty + by, by === dropped ? keep[i] : null, row[i]);
       at.set(u, [tx, ty + by]);
       top = Math.max(top, u.frame.y1 + ty + by);
       right = Math.max(right, u.frame.x1 + tx);
@@ -245,13 +390,12 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
     line = by;
   };
   let row = [];
-  let here = occupancy(overBody); // 这一行自己（底边放在 y = 0）
   const place = (u, minTx = -Infinity) => {
     const ty = Math.round(-u.base);
-    let tx = Math.max(Math.ceil(-u.frame.x0 - EPS), minTx);
-    if (row.length) tx = Math.max(tx, row[row.length - 1].tx + Math.floor(row[row.length - 1].u.frame.x0 - u.frame.x0));
-    while (!here.fits(u, tx, ty)) tx++;
-    return { tx, ty };
+    const tx = Math.max(Math.ceil(-u.frame.x0 - EPS), minTx);
+    const trial = { tx, ty, spans: null };
+    if (row.length) trial.tx = rowPosition(row, u, tx, ty, overBody, trial);
+    return trial;
   };
   // 空位默认底边对齐（low）：3×3 的空位在熔炉行（身子 2.4 高、行距 3）里往上多出 1 格、把上一行顶高 1 格，配电站半截挂在机器堆底下，
   // 最底下一行（上面一行多半要让）只有这样放得进；按网格留的、原来定点的两路都照旧这样。holes.align（整体规划的那一路）和供电行的空位
@@ -259,7 +403,7 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
   // tall：往上多占 1 格（供电行的第一行：把第二行顶高 1 格，配电站骑在两行之间时离上下两边要让的机器才够 1.5 格）
   const hole = (h, ref, tall = false, low = false, kind = 'before') => {
     const cy = ref ? ref.bodies[0].y + Math.round(-ref.base) : h;
-    const u = { members: [], bodies: [{ x: 0, y: tall ? 0.5 : 0, w: 2 * h, h: 2 * h + (tall ? 1 : 0), solid: true }], spans: [], frame: { x0: -h, x1: h, y0: -h, y1: h + (tall ? 1 : 0) }, base: low ? -h : -cy, hole: { cy, tall, kind } };
+    const u = { members: [], bodies: [{ x: 0, y: tall ? 0.5 : 0, w: 2 * h, h: 2 * h + (tall ? 1 : 0), solid: true }], spans: [], frame: { x0: -h, x1: h, y0: -h, y1: h + (tall ? 1 : 0), low: -h, high: h + (tall ? 1 : 0) }, base: low ? -h : -cy, hole: { cy, tall, kind } };
     return u;
   };
   let line2 = holes?.every ? holes.every / 2 : Infinity; // 下一条空位线
@@ -289,6 +433,8 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
     if (bands.length > 1) {
       let used = bands[0].holesX.length * 3;
       for (take = 0; take < bandLeft.length && used < 2 * W - EPS; take++) used += Math.ceil(bandLeft[take].frame.x1 - bandLeft[take].frame.x0 - EPS);
+      // 供电行按两倍宽度取块。还有块没取完时，更宽的图可能多取一块。
+      if (take < bandLeft.length) bandStop = Math.min(bandStop, used);
     }
     queue.splice(i, 0, ...bandLeft.splice(0, take));
     bandRow = 1;
@@ -297,8 +443,9 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
     return true;
   };
   const add = (u, p) => {
-    here.put(u, p.tx, p.ty);
-    row.push({ u, ...p });
+    const block = placed(u, p.tx, p.ty, p.spans);
+    block.right = Math.max(row.length ? row[row.length - 1].right : -Infinity, highCell(u.frame.x1, p.tx));
+    row.push(block);
     if (u.hole) holesAt.push({ x: p.tx, cy: p.ty, tall: u.hole.tall, kind: u.hole.kind, row: bandRow, u }); // cy 先记行内的，整行贴下去（close）时再加上
   };
   // 供电行（band：{ units 不用让的块, at 每条供电行从哪个高度起, holesX 每条供电行里空位的横坐标, tall 第一行的空位往上多占 1 格 }）：
@@ -317,7 +464,12 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
     const edge = Math.min(W, Math.max(right, ...row.map(({ u, tx }) => u.frame.x1 + tx)));
     for (let k = 0; k < spare.length; k++) {
       const p = place(spare[k]);
-      if (spare[k].frame.x1 + p.tx > edge + EPS || (row.length && dropOf([...row, { u: spare[k], ...p }]) > dropOf(row))) continue;
+      const end = spare[k].frame.x1 + p.tx;
+      if (end > edge + EPS) {
+        if (edge === W) nextEdge = Math.min(nextEdge, end); // 只在宽度限制了填空时记右沿
+        continue;
+      }
+      if (row.length && dropOf([...row, { u: spare[k], ...p }]) > dropOf(row)) continue;
       add(spare[k], p);
       spare.splice(k--, 1);
     }
@@ -326,7 +478,6 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
     if (holes?.fill) fillSpare();
     close(row);
     row = [];
-    here = occupancy(overBody);
     startRow(u);
     if (queue && startBand(queue, i)) return queue[i];
     return u;
@@ -334,8 +485,15 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
   const queue = units.slice();
   if (band && !startBand(queue, 0) && !units.length) queue.push(...bandLeft), (bandLeft = []);
   if (queue.length) startRow(queue[0]);
+  // 首行没有空位，队列也没插过块时，宽度只影响在哪换行。新行另建 row，留下来的首行能从上次没放下的那块接着排。
+  // 整张的占位、行高和下一次要换行的右沿仍从头算。宽度倒退就另起一份首行。
+  if (prefix && !band && !holes?.before && holeX === Infinity && Number.isFinite(W)) {
+    if (W >= prefix.width) row = prefix.row;
+    prefix.width = W;
+    prefix.row = row;
+  }
   const holed = new Set();
-  for (let i = 0; i < queue.length || spare.length || bandLeft.length; i++) {
+  for (let i = row.length; i < queue.length || spare.length || bandLeft.length; i++) {
     if (i === queue.length) queue.push(spare.length ? spare.shift() : bandLeft.shift()); // 供电行还没插进去（没排到那个高度）就接在最后
     const u = queue[i];
     let p = place(u);
@@ -344,7 +502,7 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
       const X = rowHoles.shift();
       const h = hole(1.5, row[row.length - 1]?.u ?? u, bandTall, false, 'band');
       const q = place(h, X);
-      if (h.frame.x1 + q.tx > W + EPS) continue;
+      if (tooWide(h.frame.x1 + q.tx)) continue;
       add(h, q);
       p = place(u);
     }
@@ -354,11 +512,11 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
       holed.add(u.key);
       const h = hole(holes.half + (holes.pads ? Math.max(u.pad, row[row.length - 1]?.u.pad ?? 0) : 0), row[row.length - 1]?.u ?? u, false, line === -Infinity || !holes.align);
       let q = place(h);
-      if (h.frame.x1 + q.tx > W + EPS && row.length) {
+      if (tooWide(h.frame.x1 + q.tx) && row.length) {
         newRow(u);
         q = place(h);
       }
-      if (h.frame.x1 + q.tx > W + EPS) return null;
+      if (tooWide(h.frame.x1 + q.tx)) return null;
       add(h, q);
       if (holes.swap) {
         spare.push(u);
@@ -370,7 +528,7 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
     while (holes?.every && p.tx + u.frame.x0 >= holeX - holes.half - EPS) {
       const h = hole(holes.half + (holes.pads ? Math.max(u.pad, row[row.length - 1]?.u.pad ?? 0) : 0), row[row.length - 1]?.u ?? u, false, true, 'grid');
       const q = place(h);
-      if (h.frame.x1 + q.tx > W + EPS) {
+      if (tooWide(h.frame.x1 + q.tx)) {
         holeX = Infinity;
         break;
       }
@@ -378,19 +536,19 @@ function packShelves(units, W, overBody, street = null, holes = null, band = nul
       holeX += holes.every;
       p = place(u);
     }
-    if (u.frame.x1 + p.tx > W + EPS) {
+    if (tooWide(u.frame.x1 + p.tx)) {
       if (!row.length) return null; // 这个宽度连这一块都放不下
       if (newRow(u, queue, i) !== u) {
         i--; // 这一行起开供电行：插进来的块排在前头，这一块等会儿再排
         continue;
       }
       p = place(u);
-      if (u.frame.x1 + p.tx > W + EPS) return null;
+      if (tooWide(u.frame.x1 + p.tx)) return null;
     }
     add(u, p);
   }
   if (row.length) close(row);
-  return { at, top, holesAt };
+  return { at, top, holesAt, width: W, nextEdge, bandStop };
 }
 
 /**
@@ -417,7 +575,8 @@ export function repack(buildings, opt = {}) {
   const tries = [...HOLES[type].map((holes) => ({ kind: 'grid', holes })), ...STREETS[type].map((street) => ({ kind: 'street', street }))];
   // 留不留、怎么留只看默认位置（带子区、各块都没拖）：拖过以后复制时机器不跟着变
   const plain = !opt.zoneAt && !opt.partShift;
-  const probe = (t) => repackOnce(buildings, { ...opt, zoneAt: undefined, partShift: undefined, street: null, holes: null, ...t, kind: undefined });
+  let copy = cloneBuilding;
+  const probe = (t) => repackOnce(buildings, { ...opt, zoneAt: undefined, partShift: undefined, street: null, holes: null, ...t, kind: undefined }, null, copy);
   let out = probe({});
   const plainOut = out;
 
@@ -425,6 +584,8 @@ export function repack(buildings, opt = {}) {
   // 机器不多的每种都试（默认位置全够得着也试：放在外面的供电会撑大外框），挑都够得着里分（同挑宽度：外框按占地的面积，偏离长宽比加罚；
   // 有宽长上限时先挑守得住的）最小的；多的（每试一种都得整张重排）挑头一个都够得着的
   const all = buildings.filter((b) => MACHINES.has(b.itemId)).length <= 600;
+  // 要试完全部供电方案的图才值得逐座核对一次格式。后面的试排和重试始终从没挪过的 buildings 开始。
+  if (all) copy = buildingCopier(buildings);
   const aspect = opt.aspect ?? 16 / 9;
   const latBand = opt.lat ? (typeof opt.lat === 'object' ? opt.lat : latZone(opt.lat)) : null;
   const cost = (r) => {
@@ -523,7 +684,7 @@ export function repack(buildings, opt = {}) {
       if (!fewest && !all) break;
       consider(t, probe(t));
     }
-  const final = plain ? out : repackOnce(buildings, { ...opt, street: null, holes: null, ...pick, kind: undefined });
+  const final = plain ? out : repackOnce(buildings, { ...opt, street: null, holes: null, ...pick, kind: undefined }, null, copy);
   if (final) final.picked = pick.kind ?? 'plain'; // 挑中了哪一路（只给量的脚本看）
   return final;
 }
@@ -760,8 +921,43 @@ const STREETS = {
   tesla: [{ every: 12, gap: 2 }, { every: 12, gap: 3 }, { every: 8, gap: 2 }, { every: 8, gap: 3 }, { every: 5, gap: 2 }],
 };
 
-function repackOnce(buildings, opt) {
-  const B = buildings.map((b) => structuredClone(b));
+const cloneBuilding = (b) => structuredClone(b);
+
+// DSQ 的建筑只有坐标、朝向和参数这三项可能是对象。只给本次 repack 的原始建筑表选一次拷贝方法。
+// 表里有嵌套参数、额外的对象引用或访问器时，整批沿用逐座深拷贝，保留每座建筑内部的引用关系。
+function buildingCopier(buildings) {
+  const enumerable = (o, k) => Object.prototype.propertyIsEnumerable.call(o, k);
+  const value = (o, k) => Object.getOwnPropertyDescriptor(o, k)?.value;
+  const flat = (o, root = false) => {
+    if (!o || Object.getPrototypeOf(o) !== Object.prototype || Object.getOwnPropertySymbols(o).length) return false;
+    for (const k of Object.keys(o)) {
+      if (root && (k === 'localOffset' || k === 'yaw' || k === 'parameters')) continue;
+      const v = value(o, k);
+      if (typeof v !== 'number' && typeof v !== 'string') return false;
+    }
+    return true;
+  };
+  const pair = (a) => Array.isArray(a) && a.length === 2 && Object.keys(a).length === 2 && enumerable(a, 0) && enumerable(a, 1);
+  for (const b of buildings) {
+    if (!flat(b, true) || !enumerable(b, 'localOffset') || !enumerable(b, 'yaw') || !enumerable(b, 'parameters')) return cloneBuilding;
+    const xy = value(b, 'localOffset'), yaw = value(b, 'yaw'), params = value(b, 'parameters');
+    if (!pair(xy) || !pair(yaw) || typeof value(yaw, 0) !== 'number' || typeof value(yaw, 1) !== 'number') return cloneBuilding;
+    const p = value(xy, 0), q = value(xy, 1);
+    if (!flat(p) || (p !== q && !flat(q)) || (params !== null && (params === p || params === q || !flat(params)))) return cloneBuilding;
+  }
+  return (b) => {
+    // 带子两端可能共用一个点，平移只挪一次。叠层研究站共用的朝向仍按建筑各拷一份。
+    const p = b.localOffset[0], q = b.localOffset[1], first = { ...p };
+    const copy = { ...b };
+    copy.localOffset = [first, p === q ? first : { ...q }];
+    copy.yaw = [b.yaw[0], b.yaw[1]];
+    copy.parameters = b.parameters === null ? null : { ...b.parameters };
+    return copy;
+  };
+}
+
+function repackOnce(buildings, opt, retryHeights = null, copy = cloneBuilding) {
+  const B = buildings.map(copy);
   const isMachine = (b) => !!b && MACHINES.has(b.itemId);
   // 叠着的研究站跟最下面那台；分拣器两头都接工厂的（无带流里没有，保险起见）两块并成一块
   const root = new Map();
@@ -786,6 +982,7 @@ function repackOnce(buildings, opt) {
   }
   const list = [...units.values()];
   for (const u of list) {
+    u.pair = { left: null, x: 0, stop: 0 }; // 本轮每块只留上一次紧邻试放，不跨重排
     u.frame = frameOf(u);
     u.base = Math.min(...u.bodies.map((b) => b.y - b.h / 2));
   }
@@ -868,20 +1065,35 @@ function repackOnce(buildings, opt) {
   const bandSet = opt.band ? new Set(list.filter((u) => !u.pad)) : null;
   const sides = opt.sides ?? (opt.lat && hasZone ? ['top', 'beside'] : ['top']);
   const sideBest = new Map(); // 每种放法守得住的里分最好的宽度
+  // 增产剂带接不上时只改拖动、折带或接站，机器块和留空方案不变。同一次试排的重试只复用各顺序、宽度的机器高度（null 放不下）。
+  const heights = retryHeights ?? (attached?.spray ? orders.map(() => new Map()) : null);
+  const pack = (order, W, prefix) => {
+    const seq = bandSet ? order.filter((u) => !bandSet.has(u)) : order;
+    const band = bandSet ? { ...opt.band, units: order.filter((u) => bandSet.has(u)) } : null;
+    return packShelves(seq, W, opt.sorterOverBody ?? true, opt.street ?? null, opt.holes ?? null, band, prefix);
+  };
   const tryWidths = (list) => orders.forEach((order, oi) => {
     if (opt.fixed && oi !== opt.fixed.order) return;
+    let previous; // 只在这轮的同一机器顺序内保留上一份排法，不跨重试共享建筑
+    const prefix = {}; // 同一顺序内最多留一行，整张不能复用时才用
     for (const W of opt.fixed ? opt.fixed.W : list) {
-      const seq = bandSet ? order.filter((u) => !bandSet.has(u)) : order;
-      const band = bandSet ? { ...opt.band, units: order.filter((u) => bandSet.has(u)) } : null;
-      const r = packShelves(seq, W, opt.sorterOverBody ?? true, opt.street ?? null, opt.holes ?? null, band);
-      if (!r) continue;
+      let top = heights?.[oi].get(W);
+      let r;
+      if (top === undefined) {
+        // 全部宽度判断都和上次一样才复用，仍按当前 W 给每种带子区方案重新打分。
+        if (previous && W >= previous.width && W + EPS < previous.nextEdge && 2 * W - EPS <= previous.bandStop) r = previous;
+        else r = previous = pack(order, W, prefix);
+        top = r?.top ?? null;
+        heights?.[oi].set(W, top);
+      }
+      if (top === null) continue;
       // 带子区默认放上面，底边贴着机器、隔一格（别的边是画布上拖过去的）；折不折按分数挑，一样好时不折
       // 按「建设纬度」排的也试带子区（连站）和机器并排（beside，不转、放西边）：窄的纬度带里摞在上头太高、旁边一大片空着
       for (const side of sides)
         for (const [H, dw, dh] of options ?? [[null, zw, zh]]) {
           const w = side === 'right' ? W + (hasZone ? 1 + dh : 0) : side === 'beside' ? W + 1 + dw : Math.max(W, dw);
           // beside 出好以后常比估的高一行（供电），估的时候先加上，守得住上头那种时照旧放上头
-          const h = side === 'right' ? Math.max(r.top, dw) : side === 'beside' ? Math.max(r.top, dh) + 1 : r.top + (hasZone ? 1 + dh : 0);
+          const h = side === 'right' ? Math.max(top, dw) : side === 'beside' ? Math.max(top, dh) + 1 : top + (hasZone ? 1 + dh : 0);
           const score = w * h * (1 + 0.4 * Math.abs(Math.log(w / h / aspect)));
           const fit = fits(w, h);
           // 按「建设纬度」排、哪种宽度都守不住时，挑超得最少的（高、宽超出上限的倍数小的），给外面照它估要少放多少
@@ -900,7 +1112,9 @@ function repackOnce(buildings, opt) {
   if (!opt.fixed && ends.size && sides.some((side) => !sideBest.has(side) || edge(sideBest.get(side).W))) tryWidths(ends);
   if (!opt.fixed && wider.size && !best?.fit) tryWidths(wider);
   if (!best) return null;
-  const { r, side, W } = best;
+  const { side, W } = best;
+  // 每轮都重建机器块，at 又以块对象为键。命中高度时只给胜出的宽度重排一次，拿到本轮的位置和空位。
+  const r = best.r ?? pack(orders[best.oi], W);
   if (attached) Object.assign(block, attached.lay(best.H));
   if (folds && best.H < folds.top) {
     layFold(folds, best.H);
@@ -970,8 +1184,10 @@ function repackOnce(buildings, opt) {
       });
       attached.shiftRejected = (moved0 && !ok) || !!opt.rejected;
       // 位置都定下来了：拉增产剂带。走不到每台喷涂机：拖过的照默认位置出，折过带子的照不折的出，都不行就不接站
-      if (attached.spray && !linkSpray(B, attached.spray, { belt: opt.station.belt }))
-        return ds.some(([dx, dy]) => dx || dy) ? repackOnce(buildings, { ...opt, partShift: undefined, rejected: true }) : best.H ? repackOnce(buildings, { ...opt, fold: false }) : repackOnce(buildings, { ...opt, station: null, skipped: 'spray' });
+      if (attached.spray && !linkSpray(B, attached.spray, { belt: opt.station.belt })) {
+        const retry = ds.some(([dx, dy]) => dx || dy) ? { partShift: undefined, rejected: true } : best.H ? { fold: false } : { station: null, skipped: 'spray' };
+        return repackOnce(buildings, { ...opt, ...retry }, heights, copy);
+      }
     } else
       keepOut = (x, y) => {
         const [lx, ly] = quarter(-p.k, [x - p.tx, y - p.ty]);
@@ -1065,10 +1281,10 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
     }
   const taken = new Set();
   for (const b of B) {
-    if (BELTS.has(b.itemId) || b.itemId === COATER) taken.add(`${Math.round(b.localOffset[0].x)},${Math.round(b.localOffset[0].y)}`);
+    if (BELTS.has(b.itemId) || b.itemId === COATER) taken.add(bucketKey(Math.round(b.localOffset[0].x), Math.round(b.localOffset[0].y)));
     if (SORTERS.has(b.itemId)) {
       const [p0, p1] = b.localOffset;
-      for (let y = Math.round(Math.min(p0.y, p1.y)); y <= Math.round(Math.max(p0.y, p1.y)); y++) for (let x = Math.round(Math.min(p0.x, p1.x)); x <= Math.round(Math.max(p0.x, p1.x)); x++) taken.add(`${x},${y}`);
+      for (let y = Math.round(Math.min(p0.y, p1.y)); y <= Math.round(Math.max(p0.y, p1.y)); y++) for (let x = Math.round(Math.min(p0.x, p1.x)); x <= Math.round(Math.max(p0.x, p1.x)); x++) taken.add(bucketKey(x, y));
     }
   }
   const targets = [];
@@ -1095,13 +1311,34 @@ function siteChecker(B, keepOut, type, wide, keyOf = new Map()) {
   }
   // 按「建设纬度」排时（wide 是 { ew }）：东西向压到那档最窄的格，供电设施的建造盒不碰工厂、站的（emit/latitude.js）
   const hit = wide?.ew ? latProbe(B, wide.ew) : null;
+  // 候选遍历整张图。按列只查可能挡住这一列的机器，仍按原框和方向逐个判；便宜的检查先做。
+  const columns = new Map();
+  const sub = id === 2212;
+  for (const b of sub ? padded : bodies) {
+    const lo = sub ? b.x0 - 1.5 : b.x - b.w / 2 - 0.25;
+    const hi = sub ? b.x1 + 1.5 : b.x + b.w / 2 + 0.25;
+    for (let x = Math.floor(lo); x <= Math.ceil(hi); x++)
+      (columns.get(x) ?? columns.set(x, []).get(x)).push(b);
+  }
+  const cells = powerCells(id, 0, 0);
   const free = (x, y) => {
-    if (keepOut(x, y) || powerCells(id, x, y).some(([cx, cy]) => taken.has(`${cx},${cy}`))) return false;
-    if (hit?.(id, x, y)) return false;
-    if (id !== 2212) return !bodies.some((b) => Math.abs(b.x - x) < b.w / 2 + 0.25 - EPS && Math.abs(b.y - y) < b.h / 2 + 0.25 - EPS);
-    const near = (dx, dy) => (dx <= STATION_CLEAR + 1 && dy <= STATION_CLEAR + 1) || (dx <= STATION_EW.x + 1 && dy <= STATION_EW.y + 1);
-    if (stations.some((c) => near(Math.abs(c.x - x), Math.abs(c.y - y)))) return false;
-    return !padded.some((r) => x - 1.5 < r.x1 - EPS && r.x0 < x + 1.5 - EPS && y - 1.5 < r.y1 - EPS && r.y0 < y + 1.5 - EPS);
+    if (keepOut(x, y)) return false;
+    // taken 里的坐标都是整数。带小数的种子位置不能直接用整数键。
+    for (const d of cells) {
+      const cx = x + d[0], cy = y + d[1];
+      if (Number.isInteger(cx) && Number.isInteger(cy) && taken.has(bucketKey(cx, cy))) return false;
+    }
+    const column = columns.get(Math.floor(x));
+    if (sub) {
+      for (const c of stations) {
+        const dx = Math.abs(c.x - x), dy = Math.abs(c.y - y);
+        if ((dx <= STATION_CLEAR + 1 && dy <= STATION_CLEAR + 1) || (dx <= STATION_EW.x + 1 && dy <= STATION_EW.y + 1)) return false;
+      }
+      if (column) for (const r of column) if (x - 1.5 < r.x1 - EPS && r.x0 < x + 1.5 - EPS && y - 1.5 < r.y1 - EPS && r.y0 < y + 1.5 - EPS) return false;
+    } else if (column) {
+      for (const b of column) if (Math.abs(b.x - x) < b.w / 2 + 0.25 - EPS && Math.abs(b.y - y) < b.h / 2 + 0.25 - EPS) return false;
+    }
+    return !hit?.(id, x, y);
   };
   const half = id === 2212 ? 1.5 : 0.5;
   const box = footprint(B, wide);
@@ -1132,17 +1369,16 @@ function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map()
   const S = Math.ceil(cover);
   const buckets = new Map();
   targets.forEach((p, i) => {
-    const k = `${Math.floor(p.x / S)},${Math.floor(p.y / S)}`;
+    const k = bucketKey(Math.floor(p.x / S), Math.floor(p.y / S));
     (buckets.get(k) ?? buckets.set(k, []).get(k)).push(i);
   });
   const alive = new Uint8Array(targets.length).fill(1);
   let left = targets.length;
-  const withinOf = (al, [x, y], fn) => {
+  const within = ([x, y], fn) => {
     for (let i = Math.floor((x - cover) / S); i <= Math.floor((x + cover) / S); i++)
       for (let j = Math.floor((y - cover) / S); j <= Math.floor((y + cover) / S); j++)
-        for (const t of buckets.get(`${i},${j}`) ?? []) if (al[t] && (ex * (targets[t].x - x)) ** 2 + (targets[t].y - y) ** 2 <= cover * cover) fn(t);
+        for (const t of buckets.get(bucketKey(i, j)) ?? []) if (alive[t] && (ex * (targets[t].x - x)) ** 2 + (targets[t].y - y) ** 2 <= cover * cover) fn(t);
   };
-  const within = (c, fn) => withinOf(alive, c, fn);
   const gain = (c) => {
     let n = 0;
     within(c, () => n++);
@@ -1185,41 +1421,52 @@ function placeTowers(B, keepOut, type = 'tesla', wide = false, keyOf = new Map()
   // 框里的都够不着了：往外放，几种放法挑外框最小的（都够不着全部时挑剩得少的）：只往一边撑（下、上、左、右），撑得最浅的那一档；
   // 或者一座一座挑「撑大的面积 ÷ 新覆盖的」最少的（撑大以后进了框的不算撑大）
   if (left) {
+    // 框内选完以后，所有框外方案从同一批缺电目标出发。每个候选只查一次覆盖范围。
+    // 固定塔的间距检查也只做一次；保留原候选顺序和全部深度档位，避免改变同分选择。
+    const reach = new Uint8Array(targets.length);
+    const covered = new Map(), byTarget = new Map();
+    const gains = new Int32Array(cands.length);
+    for (const i of later) {
+      const ts = [];
+      within(cands[i], (t) => {
+        reach[t] = 1;
+        ts.push(t);
+      });
+      if (!ts.length || !ok(cands[i])) continue;
+      covered.set(i, ts);
+      gains[i] = ts.length;
+      for (const t of ts) (byTarget.get(t) ?? byTarget.set(t, []).get(t)).push(i);
+    }
     const sim = (pool, ratio) => {
       const al = alive.slice();
       const bx = { ...box };
       const picks = [];
       let lf = left;
-      const count = (c) => {
-        let n = 0;
-        withinOf(al, c, () => n++);
-        return n;
-      };
+      const counts = gains.slice();
       while (lf) {
         let best = null;
         for (const i of pool) {
-          const c = cands[i];
-          if (!ok(c) || !picks.every(([a, b]) => powerApart(id, id, a - c[0], b - c[1], pk))) continue;
-          const n = count(c);
+          const n = counts[i];
           if (!n) continue;
+          const c = cands[i];
+          if (!picks.every(([a, b]) => powerApart(id, id, a - c[0], b - c[1], pk))) continue;
           const key = ratio ? growOf(bx, c) / n : -n;
           if (!best || key < best.key - EPS || (key <= best.key + EPS && (n > best.n || (n === best.n && i < best.i)))) best = { key, n, i };
         }
         if (!best) break;
         const c = cands[best.i];
         picks.push(c);
-        withinOf(al, c, (t) => {
+        for (const t of covered.get(best.i)) if (al[t]) {
           al[t] = 0;
           lf--;
-        });
+          for (const i of byTarget.get(t)) counts[i]--;
+        }
         expand(bx, c);
       }
       return { picks, left: lf, area: (bx.x1 - bx.x0) * (bx.y1 - bx.y0) };
     };
     const options = [sim(later, true)];
     // 只往一边撑：每个够不着的都有框外的候选够得着才试
-    const reach = new Uint8Array(targets.length);
-    for (const i of later) withinOf(alive, cands[i], (t) => (reach[t] = 1));
     if (targets.every((_, t) => !alive[t] || reach[t]))
       for (const side of ['bottom', 'top', 'left', 'right']) {
         const depth = (c) => ({ bottom: box.y0 - (c[1] - half), top: c[1] + half - box.y1, left: box.x0 - (c[0] - half), right: c[0] + half - box.x1 })[side];

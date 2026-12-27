@@ -1,6 +1,6 @@
-// 生成前画布里的工序图：鼠标在图上时滚轮放大缩小、按住拖动（用户 12/25）。只管宽屏；窄屏照旧自己滚、双指缩放（main.js 的 fitExt）。
+// 生成前画布里的工序图：点一下画布以后滚轮放大缩小、按住拖动。只管宽屏；窄屏照旧自己滚、双指缩放（main.js 的 fitExt）。
 // 图先照整张放得下摆好（fitExt 的 zoom），这里只在外面那层 .gn-xw 上挪、放大，不重排
-import { wheelArea, wheelFactor, tierArea, REACH } from '../../ui/wheel.js';
+import { wheelArea, wheelFactor } from '../../ui/wheel.js';
 
 const SMALL = 0.5, KEEP = 80; // 最小缩到整张的一半；拖到边上至少留 80 像素在画布里
 /** 卡片最多放到原来的几倍；整张摆好时已经很大的，也还能再放大一倍 */
@@ -30,15 +30,7 @@ export function graphCam(canvas, { on, onMove = () => {}, $ = (s) => document.qu
     apply();
     if (was !== !!cam) onMove();
   }
-  function inside(e) {
-    const g = $('.gn-xg'), w = wrap();
-    if (!on() || !g || !w) return false;
-    const side = g.dataset?.flow === 'x', turn = ([x, y, a, b]) => (side ? [y, x, b, a] : [x, y, a, b]); // 横着排的一列算一层：横竖对调了量
-    const hit = tierArea([...g.querySelectorAll('.gn-xc')].map(({ style: s }) => turn([s.left, s.top, s.width, s.height].map(parseFloat))));
-    const r = w.getBoundingClientRect(), s = r.width / parseFloat(g.style.width), x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s;
-    return hit(side ? y : x, side ? x : y, REACH / s);
-  }
-  const zooming = wheelArea(canvas, inside);
+  const zooming = wheelArea(canvas);
   canvas.addEventListener('wheel', (e) => {
     const v = view(), w = wrap();
     if (!on() || !w || !zooming(e)) return;

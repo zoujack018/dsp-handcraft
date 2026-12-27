@@ -117,6 +117,14 @@ export function itemPileCap(o, slot, id, all) {
   return own ? productCap(slot, o.stack, o.sorterStack, own[1] > 0, own[1] || null) : all;
 }
 
+// 沿途取放按物品数核算。只要这条带仍依赖自动集装机，就不能用物品数代替格位。
+// 与 itemPileCap 一样，单项设置优先于总开关（没传 pilers 时默认开启）。
+export function canShareBelt(o, id) {
+  if (o.sorterStack > 1) return true;
+  const own = o.pileItems?.find(x => x[0] === id);
+  return own ? own[1] === 0 : o.pilers === false;
+}
+
 /**
  * 取料 e 个（每分钟）：保守，只减物品、格位不多于物品数（取料的分拣器拿的是整个货物，这里当它不减格位）。
  * 减哪些：先把 2 层的减成单个、再减 3 层的、最后减 4 层的（4 层的过集装机不再变少，留着它对后面的集装机更保守）；

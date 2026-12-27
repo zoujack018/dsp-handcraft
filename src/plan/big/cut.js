@@ -6,15 +6,10 @@
 import { calculateLine } from '../calculate.js';
 import { splitLine } from '../modules.js';
 import { factory, item } from '../../gamedata.js';
-
-/** 每块经物流站进出最多几种物品（一座站 5 种，14 种以内 3 座） */
-const MAX_EXT = 14;
-/** 自带熔炉以后会多出几种矿，物品上限放宽这么多才算超 */
-const ITEMS_SLACK = 2;
-/** 试哪几档：物品上限减几种、台数上限打几折 */
-const ITEMS_STEPS = [0, 3, 6];
-const MACHINE_STEPS = [1, 0.75, 0.5];
-const MIN_ITEMS = 4;
+import {
+  CUT_MAX, CUT_ITEMS, CUT_INFLOW, CUT_MAX_EXT as MAX_EXT, CUT_ITEMS_SLACK as ITEMS_SLACK,
+  CUT_ITEMS_STEPS as ITEMS_STEPS, CUT_MACHINE_STEPS as MACHINE_STEPS, CUT_MIN_ITEMS as MIN_ITEMS,
+} from '../tuning.js';
 
 /** 一共几台（研究站按叠数算，一叠算一台） */
 const machinesOf = (calc) => calc.units.reduce((n, u) => n + u.count, 0);
@@ -91,7 +86,7 @@ function tradeOf(modules) {
  *
  * 多留的余量（input.spare）不进 targets：每块的计算结果照多的算，targets 写要的数，排每块时照样带上 spare，不会乘两遍。
  */
-export function cutLine(input, { max = 250, items = 10, inflow = 10000 } = {}) {
+export function cutLine(input, { max = CUT_MAX, items = CUT_ITEMS, inflow = CUT_INFLOW } = {}) {
   const { target, rate, targets: asked, raw: outside = [], ...settings } = input;
   const targets = (asked?.length ? asked : [{ target, rate }]).map((t) => ({ target: item(t.target).id, rate: Number(t.rate) }));
   const raw = [...new Set(outside.map((x) => item(x).id))];

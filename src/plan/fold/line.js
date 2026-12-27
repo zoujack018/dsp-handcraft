@@ -1,6 +1,7 @@
 // 普通产线叠带的一份活（tasks.js 的 kind 'fold'，在帮手线程里做）：叠一张，走通、过门、过检查，再试跑；产不够的换一张，都不够就边叠边试跑地再找一遍。
 //
 // 和切块拼大图的 foldChecked 不同：不一定在赤道，不一定接站，试跑也在这里做（哪张产不够就换一张，不用整条线重排）。
+import { FOLD_LINE_GRACE as GRACE, FOLD_LINE_BACK as BACK, FOLD_SEED, FOLD_WORK, FOLD_LINE_RETRY_SEED } from '../tuning.js';
 import { firstClear } from '../../emit/latitude.js';
 import { blueprintStats } from '../../metrics/blueprint.js';
 import { isLanky } from '../../metrics/shape.js';
@@ -12,8 +13,6 @@ import { fold } from './index.js';
 
 /** 没按纬度区排的图：东西向压窄到几成还不撞。叠完的不能比原图早撞，免得原来贴得下的地方贴不下 */
 const NARROW = [0.918, 0.93, 0.945, 0.96, 0.975, 0.99];
-const GRACE = 300; // 到点了，手上这张的试跑再宽限几毫秒
-const BACK = 3; // 最小的那张试跑不够，最多再往回看几张
 const LOOSE = '叠完空地多了';
 /** 压到几成还不撞：NARROW 里最窄的，都撞是 1 */
 const clearOf = (bp) => firstClear(bp.buildings, NARROW) ?? 1;
@@ -29,7 +28,19 @@ const clearAt = (bp, clear) => clear >= 1 || firstClear(bp.buildings, NARROW.fil
  * trial: false 时回 { ok: true, all: 最小的几张 { str, w, h, stats, untried, flow 试跑要派的几份活（量不了是 null） }，小的在前 }。
  * near：都产不够时出得最多的那张（同样的格式），平铺的也产不够时调用方再比
  */
-export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false }) {
+export function foldLine(task) {
+  if (!task.workOnly) return runLine(task);
+  // 一张底图可能因为换边而叠两遍。计入实际走线工作量和重试时在本线程做的试跑。
+  const counts = { routeWork: 0, innerFlows: 0 };
+  const counted = (str, opts) => {
+    const r = fold(str, opts);
+    counts.routeWork += r.work;
+    return r;
+  };
+  return { ...runLine(task, counted, counts), ...counts };
+}
+
+function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false, workOnly = false }, route = fold, counts = null) {
   const now = performance.now();
   const until = now + ms;
   const last = now + Math.max(ms, most);
@@ -53,7 +64,7 @@ export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity,
       seen.set(s, null);
       return null;
     }
-    const got = trial(bp.buildings, { goals, stack, tech }, until + GRACE);
+    const got = trial(bp.buildings, { goals, stack, tech }, workOnly ? until : until + GRACE, counts);
     const one = { str: s, w, h, stats, share: got && (got.ok ? 1 : got.share), rates: got?.rates ?? null, untried: untriedMachines(bp) };
     seen.set(s, one);
     if (got && !got.ok && !got.late && (!near || one.share > near.share)) near = one;
@@ -61,17 +72,17 @@ export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity,
   };
   /** 量不了的也不要：分拣器可能伸长了，够不够全看试跑 */
   const short = (one) => (!one ? LOOSE : one.share === 1 ? null : one.share == null ? '产量量不了' : `试跑 ${Math.round(one.share * 1000) / 10}%`);
-  const how = { seed, work, zone: high ? 'high' : null, maxAspect, until, last, cap, check, watch, quick: true, turns: true };
+  const how = { seed, work, workOnly, zone: high ? 'high' : null, maxAspect, until, last, cap, check, watch, quick: true, turns: true };
   if (!direct) {
-    const r = fold(str, { ...how, accept: gate });
+    const r = route(str, { ...how, accept: gate });
     if (!r.ok) return { ok: false, why: r.why, near };
-    const last3 = (l) => l.slice(-BACK).reverse();
-    const few = last3(r.all);
+    const recent = (l) => l.slice(-BACK).reverse();
+    const few = recent(r.all);
     if (!tries) {
       const keep = (l) => l.map((one) => untested(one, { goals, stack, tech })).filter((x) => !loose(x.stats));
       let all = keep(few);
       // 换了边，带子短了、空格子却比平铺多出几格，关不让过：不换边的再叠一遍
-      if (!all.length && few.some((one) => one.turned) && performance.now() < until) all = keep(last3(fold(str, { ...how, turns: false, accept: gate }).all ?? []));
+      if (!all.length && few.some((one) => one.turned) && performance.now() < until) all = keep(recent(route(str, { ...how, turns: false, accept: gate }).all ?? []));
       return all.length ? { ok: true, all } : { ok: false, why: LOOSE };
     }
     // 多半最小的那张就够，只试跑它；不够才往回看大一点的
@@ -83,7 +94,7 @@ export function foldLine({ str, high = false, seed = 1, work = 1, ms = Infinity,
   }
   // 几张都不够：再叠一遍，每张当场试跑，不够就换别的底子
   if (performance.now() < until) {
-    const again = fold(str, { ...how, seed: seed + 1, accept: (s, w, h, bp) => gate(s, w, h, bp) ?? short(tried({ str: s, w, h })) });
+    const again = route(str, { ...how, seed: seed + FOLD_LINE_RETRY_SEED, accept: (s, w, h, bp) => gate(s, w, h, bp) ?? short(tried({ str: s, w, h })) });
     if (again.ok) return { ok: true, ...tried(again) };
   }
   return { ok: false, why: near ? short(near) : '没试跑完', near };
@@ -95,12 +106,14 @@ function untested({ str, w, h, bp }, how) {
 }
 
 /** 试跑一张：够不够定下来就停。量不了（有不认得的建筑、没有 Rust）返回 null；过了 until 还没定下来的当不够（late） */
-function trial(buildings, how, until) {
+function trial(buildings, how, until, counts) {
   const { tasks } = flowTasks(buildings, how);
   if (!tasks) return null;
   const runs = [];
   for (const t of tasks) {
+    if (counts) counts.innerFlows++;
     const r = rustFlow(t);
+    if (!r && counts) throw Error('叠带补试已派发但试跑没有返回结果');
     if (!r) return null;
     runs.push(r);
     const v = flowVerdict(runs);

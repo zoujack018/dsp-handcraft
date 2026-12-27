@@ -7,6 +7,10 @@
 // 资源编号：先是 N 个格，再是坡，最后 extra 个站口。
 // 一个状态 = 格 × 5 + 走进来的方向（0～3；4 是起点还没方向），所以能算拐弯的钱、不许原地掉头。
 import { NEARLY } from './common.js';
+import {
+  FOLD_ROOM_TRIES as ROOM_TRIES, FOLD_ROOM_MOVES as ROOM_MOVES, FOLD_ROUTE_FEW as FEW, FOLD_STALL as STALL,
+  FOLD_STALL_FEW as STALL_FEW, FOLD_HOPE as HOPE,
+} from '../tuning.js';
 import { cutFast, routeFast } from './fast.js';
 
 const DX = [1, -1, 0, 0];
@@ -17,15 +21,7 @@ const LEVEL_COST = [1, 1.05, 1.5, 1.6, 2.2, 2.4, 3, 3.2, 3.6]; // 越高越贵
 const SLOPE_COST = 1.2;
 const TURN_COST = 0.6;
 const PULL = 3; // 往终点拉的劲：大于 1 找得快，不保证最短。抢位子时用它，最后取直用 1
-const ROOM_TRIES = 6; // 给监测器留位时，最多试几格
-const ROOM_MOVES = 4; // 为留这一格，最多让几条线重走
 const ROOM_PRESS = 2; // 贴地重走时，从别人占着的格上过要加几倍的价
-const FEW = 24; // 线不多过这个数的小图：走一轮便宜，早认输又容易白白大一圈，多走几轮
-const STALL = 4; // 撞的处数几轮不降就认输
-const STALL_FEW = 8; // 小图的
-// 第 3 轮起，平均每条线还撞着这么多处就认输（小图不看）。只拦降得太慢的：线多的图头几轮撞上百处很平常，多半后来走得通；
-// 走不通的头几轮撞得反而少，死卡在最后一两处，那是 STALL 管的
-const HOPE = [1.8, 0.9, 0.5, 0.4, 0.3, 0.25, 0.22, 0.2, 0.2, 0.15];
 const GOAL = -1; // 价目表里终点的记号
 const DONE = -Infinity; // 走完的状态，花费记成这个
 

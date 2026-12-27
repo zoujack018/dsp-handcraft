@@ -416,7 +416,7 @@ function addCss() {
  *   settle() 画完、量卡片之前调一下（计算器英文模式马上翻完；可以不给）。
  * 返回 { reset(html) 刚打开、数据还没来时先显示的, render(d) 画 / 重画, focus(id) 高亮一种物品（null 恢复）, graph() 现在画着的图 }
  */
-// wheelIn(e)：滚轮不按 Ctrl 时要不要缩放、缩放几倍（新版计算器：鼠标在图上才缩放，出了图照常滚）；不给就都照常滚
+// wheelIn(e)：滚轮不按 Ctrl 时要不要缩放、缩放几倍（新版计算器：点过画布才缩放）；不给就都照常滚
 export function createExtGraph({ box, foot, title, fmt, icon, onPick, settle, wheelIn = () => 0 }) {
   addCss();
   let G = null; // 现在画着的依赖图（extGraph）

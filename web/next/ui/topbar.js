@@ -35,12 +35,12 @@ export function wireTopbar(root = document.querySelector('.nx-top'), { tool, lan
   startLang(); // 外语入口：整页翻过去（中文入口什么都不做）
   if (!root) return;
   const $ = (act) => root.querySelector(`[data-act="${act}"]`);
-  // 语言：一种一行（各语言自己的叫法），点了记下、去那种语言的同一页（页面开头那段 lang-boot.js 的 dsphcSetLang）
+  // 语言：一种一行（各语言自己的叫法），点了记下、去那种语言的同一页（页面开头那段 lang-boot.js 的 dsphcSetLang）；手机上这个按钮藏着，从「更多」那里往下弹
   const langBtn = $('lang');
   langBtn?.addEventListener('click', async () => {
     const { openMenu } = await import('./menu.js');
     const now = lang || 'zh';
-    openMenu(langBtn, { title: 'Language', items: Object.entries(LANG_NAMES).map(([v, label]) => ({ value: v, label, on: v === now })) }, (v) => window.dsphcSetLang?.(v));
+    openMenu(langBtn.getClientRects?.().length === 0 ? $('top-more') : langBtn, { title: 'Language', items: Object.entries(LANG_NAMES).map(([v, label]) => ({ value: v, label, on: v === now })) }, (v) => window.dsphcSetLang?.(v));
     document.querySelector('.nx-menu')?.setAttribute('data-i18n', 'off');
   });
   // 深浅色：换色和记住都在页面开头那段（theme-boot.js 的 window.dsphcTheme），这里只换按钮上的字

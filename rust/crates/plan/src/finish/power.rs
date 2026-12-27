@@ -1,8 +1,8 @@
 //! 放供电（src/plan/power.js 的 placePower、placeNodes、fitPlacement、addPower，和它们用的 mark、markDisk、markStationSides、
 //! poleScale、bandCands、portBlocks）。覆盖半径、东西向的比例、占格的位图、往哪几条边加地（powerBands）用搜索那份（crate::power）。
 use super::cells::{k2, k3, HashSet};
-use super::coaters::FAN_REACH;
-use super::lat::{solid_of, station_clash_of};
+use super::coaters::{coater_solid, FAN_REACH};
+use super::lat::{solid_of, solids_meet, station_clash_of};
 use crate::power::{
     bands_of, power_scale, slot_point, Ew, Grid, PowerOpts, PowerScratch, STUB_KEEP,
 };
@@ -260,6 +260,26 @@ fn mark_disk(graph: &Graph, l: &Layout, occ: &mut Grid, skip: Option<&PowerOpts>
     }
     for p in l.pro_lines.iter().flatten() {
         scan(&p.cells);
+    }
+    // 骑在第 3~5 层的喷涂机，机身也会顶到顶盘（实测，game-rules 第 104 条）
+    let ew = zone_ew(graph, &l.pos).unwrap_or(1.0);
+    let mast = solid_of(SUBSTATION, 0.0, 0.0).expect("配电站有建造盒");
+    for c in l.coaters.iter().flatten() {
+        let body = coater_solid(c.x, c.y, c.z, c.ix, c.iy);
+        // 往这边最远撞到第几格，减去底座半宽 1
+        let reach = |sx: f64, sy: f64| {
+            let mut n = 0.0;
+            while solids_meet(&body, &mast, sx * n * ew, sy * n) {
+                n += 1.0;
+            }
+            n - 2.0
+        };
+        let (w, e) = (reach(-1.0, 0.0), reach(1.0, 0.0));
+        let (mut dy, n) = (-reach(0.0, -1.0), reach(0.0, 1.0));
+        while dy <= n {
+            occ.line(c.x - w, c.x + e, c.y + dy);
+            dy += 1.0;
+        }
     }
 }
 

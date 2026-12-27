@@ -18,6 +18,11 @@ import { fixedObstacles, linkWarpers, obstacleGrid, pathfind, ranOutOfSteps, wit
 import { chainTiles } from '../model/layout.js';
 import { copyOf, emitWarperLinks } from '../emit/blueprint.js';
 import { ballMeets, solidOf } from '../emit/latitude.js';
+import {
+  CROSS_BAND, CROSS_BALANCE_ROUNDS, CROSS_TOL, CROSS_ITEM_SLACK, CROSS_MIN_GAIN, CROSS_STARVED_ROUNDS,
+  CROSS_WEST_BUDGET as WEST_BUDGET, CROSS_WEST_PROBE as WEST_PROBE, CROSS_WEST_STATES as WEST_STATES,
+  CROSS_WEST_TRIES, CROSS_WEST_FOUND, CROSS_MID_TRIES, CROSS_TRUNK_EXTRA, CROSS_SEAM_SHIFT,
+} from './tuning.js';
 
 const BANDS_468 = crossBands(['mid', 'high']);
 /** 46.8° 那条线（用户 2026/12/08：跨线一律跨这条）：线南 800 格那条带 50 行，线北 600 格那条带 25 行；ew 是那条带最窄（靠北的边）的格宽，赤道的几分之几 */
@@ -71,7 +76,7 @@ export const splitCandidates = (input) => candidatesOf(splitBase(input));
  * 只有一组、分不开时返回 null。按纬度区排的（input.zone）：哪一块那条带最窄的格（line 的 ew）也不比赤道那区窄，那块按赤道那区排
  * （东西向排得紧；那条带的格只会更宽，建筑只会离得更远）：46.8° 那条线北边 600 格那条带最窄 0.937，赤道那区按 0.918 排
  */
-export function splitByHeight(input, line = LINE_468, { band = 0.08 } = {}) {
+export function splitByHeight(input, line = LINE_468, { band = CROSS_BAND } = {}) {
   const base = splitBase(input);
   const k = defaultK(candidatesOf(base), line, band);
   return k == null ? null : splitFrom(input, base, k, line);
@@ -198,16 +203,7 @@ const stepDir = (a, b) => {
   return d >= 0 && Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) === 1 ? d : 4;
 };
 
-/** 西边接线的寻路预算（同接站，plan/stations.js 的 ATTACH_BUDGET） */
-const WEST_BUDGET = 240000;
-/** westPorts 先看一个口单独接不接得到时，试离它最近的几行 */
-const WEST_PROBE = 3;
-/**
- * westPorts 倒着漫（reachStates）最多走几步。终点关在一小块里才筛得掉行，几百步就漫完了；漫过几千步的都是走得到的，漫完整块要十几毫秒，白花
- * （2026/12/24 在十几道高纬线上看过：筛掉了行的最多 211 步，一行也没筛掉的都在 1 万步以上）
- */
-const WEST_STATES = 2000;
-
+// WEST_STATES 限制反向搜索。12/24 高纬样本中筛掉行的最多 211 步，一个都没筛掉的都在 1 万步以上。
 /**
  * 改接到西边时挡路的东西：obstacles（工厂、分拣器、各条带、喷涂保护区）之外，还有物流站的站身、增产剂带、喷涂机和集装机那几格
  * （同 plan/reroute.js 的挡法）、供电设施（所有高度都不走，卫星配电站顶盘那一圈那几层也不走）。
@@ -289,7 +285,7 @@ function flooded(grid, c, m, doors = null) {
  * 返回 { layout（改好的一份，source 不动；坐标原点归到 0）, exits: [{ itemId, kind, y, z, leg, rate, kept（多留了几节原来的站线）}]（出口在新布局第 0 列第 y 行第 z 层）,
  *        failed: [{ itemId, kind, leg, why }]（有接不上的时 layout 是 null）, margin, removed（去掉了几座站） }
  */
-export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, tries = 12, keep = Infinity } = {}) {
+export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, tries = CROSS_WEST_TRIES, keep = Infinity } = {}) {
   const want = new Set(itemIds.map(realItem));
   const base = structuredClone(source);
   if (base.rotated) throw new Error('westPorts：竖排（整张转 90°）的布局还不支持');
@@ -428,7 +424,7 @@ export function westPorts(source, itemIds, { maxLevel = null, maxMargin = null, 
           if (!path && doors[y]) cut ||= ranOutOfSteps();
           if (!path || path === CUT) continue;
           if (!best || path.cost < best.path.cost) best = { y, path, c };
-          if (++found >= 4) break;
+          if (++found >= CROSS_WEST_FOUND) break;
         }
         if (best) {
           for (const q of keys) taken.add(q);
@@ -719,7 +715,7 @@ export function westRows(G, end, endDir) {
  * （估的距离已经不比挑中的小就停，最多试 tries 个）。一列只过一根（地面、高架一层不叠着过）。一对一对接，接上的占住；接不上的那对挪到最前再接，轮过一遍还不行的算接不上。
  * 返回 { routes: [{ i, a, b, z, south: [[x, y, z]…], north: […]（各块自己的坐标，按流向，不含两头的出口）, cost }], failed: [下标] }
  */
-export function routeMids(mp, { S, N, line = LINE_468, top = 6, T = 0, Tn = 0, tries = 40, east = MID_EAST, crossTop = MID_LEVEL } = {}) {
+export function routeMids(mp, { S, N, line = LINE_468, top = 6, T = 0, Tn = 0, tries = CROSS_MID_TRIES, east = MID_EAST, crossTop = MID_LEVEL } = {}) {
   const Hs = S.L.height;
   const Hn = N.L.height;
   // 两块各往东多带几列：至少 east，窄的那块到宽的那块东头（区里的列按格数比折）
@@ -1015,7 +1011,7 @@ export function fanRow(rows, side, seamY = null) {
  * 这一区要 T ≥ 3。这一对在这一区的 tiles 是 { J, main（主干那条：分流时到西面那格为止、合流时从它起）, branches: [{ y（口在第几行）, arm, tiles }] }。
  * 返回 { T, Tn, routes: [{ c, cn, south: [[x, y, z]…], north: […] }]（格子按流向，各区自己的坐标，不含出口那节）}，排不开返回 null
  */
-export function routeTrunk(pairs, { Hs, Hn, line = LINE_468, maxLevel = 6, extra = 12, south = {}, north = {}, minT = [0, 0] } = {}) {
+export function routeTrunk(pairs, { Hs, Hn, line = LINE_468, maxLevel = 6, extra = CROSS_TRUNK_EXTRA, south = {}, north = {}, minT = [0, 0] } = {}) {
   const n = pairs.length;
   if (!n) return { T: 0, Tn: 0, routes: [] };
   if (Hs < 2 || Hn < 2) return null;
@@ -1566,7 +1562,7 @@ export function assembleCross(south, north, { belt = 3, stationPrefs, line = LIN
  * 实际挪得不一样时在这里补；线北没让开（让了排不成、不让再排的）时站离得太近要挪十来列。
  * probe（emit/check.js 的 seamProbe）：挪完两块原有的建筑自己就撞的不拼，只省时间，挑中的一样。opts 同 assembleCross。返回 assembleCross 的返回加上 seam（返回那张的接缝）、shift: [线南多挪几列, 线北多挪几列]
  */
-export function assembleSeam(south, north, seamOf, { maxShift = 12, repower = null, powerOf = null, probe = null, ...opts } = {}) {
+export function assembleSeam(south, north, seamOf, { maxShift = CROSS_SEAM_SHIFT, repower = null, powerOf = null, probe = null, ...opts } = {}) {
   const base = assembleCross(south, north, opts);
   // 中间过线有接不上的：交回去（assembleMid 把它们改走西边主干再拼），不挪块
   if (!base.blueprint || base.midFailed?.length) return { ...base, seam: null, shift: [0, 0] };
@@ -1791,7 +1787,7 @@ const fitRows = (part, area, width, line) => Math.min(line[part].rows, Math.ceil
  * 中间过线不预留主干。另一块的占地先按第一块实际排出的疏密估，排过就用实数。
  * place(part, shape?) 返回排出的布局。定宽放不下就去掉限制量一次，确实是它更长时交换角色，最多反向一次。
  */
-export async function fitPair(split, mid, place, { line = LINE_468, tol = 1.1 } = {}) {
+export async function fitPair(split, mid, place, { line = LINE_468, tol = CROSS_TOL } = {}) {
   const west = mid === true ? 0 : split.crossing.length - (mid ? mid.length : 0);
   const extra = (p) => trunkCols(west, p, line);
   const span = (p, width) => (width + extra(p)) / line[p].cells;
@@ -1893,7 +1889,7 @@ function bracketOf(rounds, line) {
  * 停下来返回 { stop: 为什么 }：最后一轮拼成了、两区宽比不超过 tol；没有别的分法；估的宽比不比拼成了的那几轮最齐的小 minGain 以上。
  * 不停返回 { k, predicted }
  */
-export function nextSplit(cands, rounds, { line = LINE_468, tol = 1.1, crossSlack = 1, minGain = 0.05 } = {}) {
+export function nextSplit(cands, rounds, { line = LINE_468, tol = CROSS_TOL, crossSlack = CROSS_ITEM_SLACK, minGain = CROSS_MIN_GAIN } = {}) {
   const last = rounds.at(-1);
   if (last.ok && last.ratio <= tol) return { stop: `两区宽比 ${last.ratio.toFixed(2)}，不超过 ${tol}` };
   const seen = { south: [], north: [] };
@@ -1953,7 +1949,7 @@ export function crossAspect(r) {
  * 挑哪一轮：拼成了的（ok）先，再是拼出来了但有毛病的（有 areas）；再按两区齐不齐（宽比，tol 以内的算一样齐；用户要两块一样宽），
  * 再按外框、两区面积之和（crossFrame 的，按线南的格）、先排的；一轮都没拼出来返回 -1
  */
-export function pickRound(rounds, { tol = 1.1 } = {}) {
+export function pickRound(rounds, { tol = CROSS_TOL } = {}) {
   const rank = (r) => (r.ok ? 0 : r.areas ? 1 : 2);
   const even = (r) => Math.max(r.ratio ?? tol, tol);
   let best = -1;
@@ -1978,7 +1974,7 @@ export function pickRound(rounds, { tol = 1.1 } = {}) {
  *   best（挑中的那轮，没有时 null）, why（为什么停） }；
  * 只有一组、分不开时返回 null
  */
-export async function balanceCross(input, planOne, { line = LINE_468, band = 0.08, rounds = 2, tol = 1.1, crossSlack = 1, minGain = 0.05, k = null, shape = 0, fitFirst = false, onRepeat } = {}) {
+export async function balanceCross(input, planOne, { line = LINE_468, band = CROSS_BAND, rounds = CROSS_BALANCE_ROUNDS, tol = CROSS_TOL, crossSlack = CROSS_ITEM_SLACK, minGain = CROSS_MIN_GAIN, k = null, shape = 0, fitFirst = false, onRepeat } = {}) {
   const { units, choices, cands, splitOf } = crossChoices(input, line);
   if (k != null && choices.some(c => c.k === k) && !cands.some(c => c.k === k)) return null;
   // 剔除丢进出口的切法后，合法切法可能全在估算面积的下限以下。
@@ -1990,9 +1986,9 @@ export async function balanceCross(input, planOne, { line = LINE_468, band = 0.0
   let split = splitOf(k0);
   let predicted = null;
   let why = null;
-  // 手里有能用的了，又有两轮各根带分得供不够（assembleCross 的 starved）：每根带分到多少看机器怎么分组，再换分法、宽度多半还是不够，不白排
-  const starvedOut = () => done.some((r) => r.ok) && done.filter((r) => r.result?.cross?.starved).length >= 2;
-  const STARVED = '已有能用的，另外两轮都有带子供不够，不再换';
+  // 手里有能用的了，又反复出现各根带分得供不够（assembleCross 的 starved）：每根带分到多少看机器怎么分组，再换分法、宽度多半还是不够，不白排
+  const starvedOut = () => done.some((r) => r.ok) && done.filter((r) => r.result?.cross?.starved).length >= CROSS_STARVED_ROUNDS;
+  const STARVED = `已有能用的，另外${CROSS_STARVED_ROUNDS === 2 ? '两' : CROSS_STARVED_ROUNDS}轮都有带子供不够，不再换`;
   for (let i = 0; ; i++) {
     const result = await planOne(split, i);
     const areas = result?.areas?.south && result?.areas?.north ? result.areas : null;

@@ -1,9 +1,10 @@
 // 收口（不接物流站、routeOptions.portSides 的图）：成品的出口一条挨一条，原料的进口一条挨一条、同一种原料挨在一起
 // （用户 2026/12/26：「所有的产物都没有汇在一起，而且出现了混在一起的情况」「出口的也没有全部落在一起」）。
 //
-// 图排定以后做，平铺的（plan/index.js 的 deliveryLayout）和叠好的（fold/index.js 的 finish）各做一次：每个口那条带从图边退回到第一个动不了的地方
+// 图排定以后做，平铺的（plan/deliver.js 的 deliveryLayout）和叠好的（fold/index.js 的 finish）各做一次：每个口那条带从图边退回到第一个动不了的地方
 // （取放段、集装机、喷涂机……），再重新接到挨着的几行上。先用图里空着的格，不够才往外加列，加得最少的那种算数。
 // 走线用叠带的走线器（fold/router.js）：一格最多升降半层，两条带可以叠着走，要换先后就从别的带上面跨过去。
+import { GATHER_MORE as MORE, GATHER_DEEP as DEEP, GATHER_SHIFTS as SHIFTS, GATHER_ROUNDS as ROUNDS, GATHER_CLASHES as CLASHES, GATHER_WORK as WORK } from './tuning.js';
 import { powerCells, realItem } from '../gamedata.js';
 import { chainTiles } from '../model/layout.js';
 import { colliderBox, inBox } from '../rules/geometry.js';
@@ -12,12 +13,6 @@ import { dirOf, Router } from './fold/router.js';
 
 const LEVELS = 5; // 走线用几个高度，半层一个：地面到第 2 层
 const TOP = LEVELS - 1;
-const MORE = 8; // 一边最多加几列
-const DEEP = 14; // 从要接的那格再往图里看几列
-const SHIFTS = [0, 1, -1, 2, -2, 3, -3, 4, -4]; // 挨着的那几行摆哪：先摆在要接的几格正中，再上下挪
-const ROUNDS = 14;
-const CLASHES = 2; // 加几列时，走线撞了这么多回就再多加一列
-const WORK = 100e6; // 一边最多花多少（fold/common.js 的 Meter，约 100 毫秒）
 
 /**
  * 一边的口收一次。model：{ y0, H 最下面一行、几行, solids 带子以外的东西 [{ x, y, lo, hi 从第几个半层占到第几个 }], lines 每条带的格 [x, y, 高度],
@@ -209,7 +204,7 @@ const COATER_ROOM = 2;
 const PILER_ROOM = 1;
 const FAN_ROOM = 1; // 四向分流器前后各一格
 
-/** 收口以前的那张记在排法的这一项上：收出来的过不了检查，就交它（web/src/worker.js 的 describePlan） */
+/** 收口以前的那张记在排法的这一项上：收出来的过不了检查，就交它（web/src/worker/describe.js 的 describePlan） */
 export const LOOSE = Symbol('loose');
 const HOME = { in: 1, out: 0 }; // 进口在右、出口在左
 /** 平铺的排法 L（浅复制过的，出入口已经接到图外）收口，原地改（legs、ports、proLines 换成新数组）。返回改没改 */

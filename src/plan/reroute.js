@@ -1,6 +1,6 @@
-// 后处理重走（routeOptions.reroute，默认关）：落地、喷涂机、增产剂带、集装机都放完以后、放供电之前（plan/index.js 的 finishTail），
+// 后处理重走（routeOptions.reroute，默认关）：落地、喷涂机、增产剂带、集装机都放完以后、放供电之前（plan/finish-one.js 的 finishTail），
 // 别的都不动，把每条带上两个固定格之间的那几截（段间高架、站的接线、出入口的接线）拆了重走。
-// 默认只重走最后挑中的那张，哪一项都不比原来差才换上（plan/index.js 的 planFrame，守门是 rerouteWorse）。
+// 默认只重走最后挑中的那张，哪一项都不比原来差才换上（plan/frame.js 的 planFrame，守门是 rerouteWorse）。
 //
 // 每截在（格、高度档 h、朝向）上做 A*：h = 0 地面、1 半层、2 第 1 层……（z = h / 2，game-rules 第 38 条）。代价：
 //   水平走一格 1 + a[h′]；高度变一档 tau，一格变两档（陡坡，要超级磁场）另加 steep；拐弯 turn，变高同时拐弯另加 slopeTurn；
@@ -176,7 +176,7 @@ export function rerouteBelts(L, { opts = REROUTE, power = null, powerOptions = n
     try {
       prePower = placePower(L, power, { ...powerOptions, maxWidth, maxHeight });
       const e = prePower.extend;
-      // 没往外加地、全覆盖到的那一组记下来（跟着布局平移，plan/index.js 的 finishTail 用）
+      // 没往外加地、全覆盖到的那一组记下来（跟着布局平移，plan/finish-one.js 的 finishTail 用）
       if (!prePower.uncovered && !e.left && !e.right && !e.bottom && !e.top) L.powerReserve = { type: power, nodes: prePower.nodes.map(({ x, y }) => ({ x, y })) };
     } catch {
       prePower = null; // 预选失败（不会）：不预留

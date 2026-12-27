@@ -1,4 +1,5 @@
 // 出入口：紧凑布局接到左右边缘；物流站靠左侧时排站、分站口和车道
+import { PORT_APART as APART } from '../tuning.js';
 import { STATION_SIZE, gk, keepFreeSlot, permutations, stationItemCap, westEdgeItems, zoneEw } from './shared.js';
 import { STATION_GAP, realItem, stationEwRatio } from '../../gamedata.js';
 import { avoidClash } from '../avoid.js';
@@ -940,7 +941,6 @@ export function placePorts(c) {
   }
 }
 
-const APART = 4; // 挨着的两个口最多隔几行（中间空 3 行）
 
 /**
  * 几条带的口往中间那条挪：from 是各条带自己的行，竖着走的那截（自己那行到口那行）互不重叠，挨着的两个口隔不超过 APART 行。

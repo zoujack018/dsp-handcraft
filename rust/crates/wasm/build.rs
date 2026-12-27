@@ -11,6 +11,16 @@ const INITIAL_MB: u64 = 128;
 const STACK_MB: u64 = 4;
 
 fn main() {
+    let bridge = "../../../src/plan/rust-engine.js";
+    println!("cargo:rerun-if-changed={bridge}");
+    let js = std::fs::read_to_string(bridge).expect("读取 JS 桥的 ABI");
+    let mut versions = js.lines().filter_map(|line| {
+        line.strip_prefix("const ABI = ")?.strip_suffix(';')
+    });
+    let abi: u32 = versions.next().expect("缺少 ABI").parse().expect("ABI 应为整数");
+    assert!(versions.next().is_none() && (1..=i32::MAX as u32).contains(&abi));
+    let dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(dir.join("abi.rs"), abi.to_string()).unwrap();
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=DSP_WASM_INITIAL_MB");
     if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("wasm32") {

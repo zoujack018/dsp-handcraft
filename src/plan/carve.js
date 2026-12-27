@@ -598,7 +598,7 @@ function* proposals(L, opt) {
       const full = opt.station ? N : { ...N };
       if (!opt.station && opt.extendPorts(full).failed) continue;
       N.space = deliveredStats(full, N);
-      if (L.delivery) full.delivery = N.delivery = { area: full.width * full.height, belts: full.belts }; // 前期线比省带看交付的量（index.js 的 savesBelts）
+      if (L.delivery) full.delivery = N.delivery = { area: full.width * full.height, belts: full.belts }; // 前期线比省带看交付的量（frame-last.js 的 savesBelts）
       opt.full.set(N, full);
       yield N;
     }

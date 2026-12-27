@@ -9,33 +9,21 @@ import { spectralOrder } from './typeset.js';
 import { stripHeight, stationRows, STRIP_SLACK, EDGE } from './height-search.js';
 import { LANKY_RATIO } from './layout/shared.js';
 import { crossAspect, crossFrame, pickRound } from './crossline.js';
+import {
+  CROSS_AIM_ROUNDS, CROSS_REFINE as REFINE, CROSS_WIDER as WIDER, CROSS_ROOM as ROOM,
+  CROSS_SLACK_MAX as SLACK_MAX, CROSS_SLACK_MIN as SLACK_MIN, CROSS_HINT as HINT,
+  CROSS_FREE_STATIONS as FREE_STATIONS, CROSS_EVEN as EVEN, CROSS_WORTH as WORTH,
+  CROSS_HALVES_AT as HALVES_AT, CROSS_HALVES as HALVES, CROSS_HALVES_GROUPS as HALVES_GROUPS, CROSS_STARVED_ROUNDS,
+} from './tuning-live.js';
 
 /**
  * 还没排过的块：实际高当成 stripHeight 的几倍。27 条高纬线排出来中位是 1.4（四分之一不到 1.25），行数封着时能压得更矮，取低一点；
  * 取 1.4 比过，用时反而多一成半、面积不变。排过以后照那一块实际的倍数改，最多算到 SLACK_MAX（排得特别松的多半是没排好，不是这条线本来就高）
  */
 const SLACK = STRIP_SLACK;
-const SLACK_MAX = 1.55;
-/** 按 SLACK 哪种分法占满一圈都放不下时，再按这个倍数看一遍（排得最紧的一成才到）：还放不下就是真放不进这两条带，不排了 */
-const SLACK_MIN = 1.1;
-/** 估的行数不超过那条带的几成才排：估矮了要整块重排，比估高了贵得多。线北只有 25 行，三行工厂刚好，不留 */
-const ROOM = { south: 0.92, north: 1 };
-/** 两块照多宽排：比估的最窄宽放一点余量（倍数、格数），正好给最窄的，断行常排不出来 */
-const HINT = [1.05, 3];
-/** 两块宽差到这么多倍就加价（用户 2026/12/10：两块一样长优先，「偏差小可以」）：每多一倍加几成 */
-const EVEN = 1.25;
 /** 排成的一轮够不够好：两区够齐、不是长条，不用再排别的宽度、分法 */
 export const goodRound = (r) => r.ratio <= EVEN && crossAspect(r) <= LANKY_RATIO;
 const UNEVEN_COST = 0.5;
-/** 试的宽度：最窄放得下的这么多倍 */
-const WIDER = [1, 1.08, 1.17, 1.27, 1.4, 1.6];
-/** 先按最窄的宽粗算每种分法，最好的这几种再细估（二十几种分法全细估要半秒） */
-const REFINE = 6;
-/** 按组分估出来最好的也比这还扁（或者放不下）时，加上两块各做一部分的分法（crossline.js 的 splitHalves）：线北做几成 */
-const HALVES_AT = 3.6;
-const HALVES = [0.2, 0.23, 0.26, 0.29, 0.32, 0.35, 0.38];
-/** 组数多过这么多的不这样分：线北 25 行只排得下三行工厂，二十来组挤进去通道不够（五个目标 19 组的那条四轮全排不成） */
-const HALVES_GROUPS = 12;
 /** 各做各的排不成一次，这类分法都加几成价，让按组分的有机会 */
 const HALVES_BAD = 1.25;
 /** 排不成一次加一成价（多半是宽度没给对，换个宽度）；同一种分法第二次起每次加这么多：毛病多半和宽度无关（比如一直喷涂机放不下），换分法 */
@@ -44,8 +32,6 @@ const FAIL_AGAIN = 1.5;
 const CROSS_COST = 0.02;
 /** 估的长宽比超过它就开始罚（排出来常比估的扁一点，LANKY_RATIO 以内才算数） */
 const ASPECT_SOFT = 3;
-/** 手里有能用的以后，估的要比它好这么多才再排一轮 */
-const WORTH = 0.93;
 
 /** 一块大约排几行工厂（线南 50 行、线北 25 行放得下的）：估高不分行，格子够宽的行排紧的（graph.js 的 tight）按这几行摊成平均间距 */
 const TYPICAL_ROWS = { south: 7, north: 3 };
@@ -86,9 +72,6 @@ export function heights(input) {
   };
 }
 
-/** 一块里这么多座物流站以内估高不另外算 */
-const FREE_STATIONS = 3;
-
 /** 竖长的也加一点价（用户要横的，16:9）：宽高比到这么多就不加 */
 const ASPECT_WIDE = 1.2;
 
@@ -107,7 +90,7 @@ const scoreOfRound = (r) => (r.ok ? scoreOf(r.width, r.areas.south.y + r.areas.n
  * planOne(split, i) 排一轮，同 balanceCross；split.aim 是两块工厂行各排多宽 { south, north }（各自的格），i 大于 0 时带 split.again。
  * 最多排 rounds 轮；怎么分都放不进两条带时一轮都不排（rounds 是空的）。返回同 balanceCross：{ rounds, best, why, starved }，rounds 的 shape 是 null、aim 是那轮的宽、predicted 是排之前估的
  */
-export async function aimCross(choices, splitOf, planOne, { line, inputOf = (split, part) => split[part].input, stationsOf = () => 1, halves = null, rounds = 4, log = () => {} }) {
+export async function aimCross(choices, splitOf, planOne, { line, inputOf = (split, part) => split[part].input, stationsOf = () => 1, halves = null, rounds = CROSS_AIM_ROUNDS, log = () => {} }) {
   const r = line.south.cells / line.north.cells;
   const caps = { south: line.south.rows * ROOM.south, north: line.north.rows * ROOM.north };
   const armOf = (split) => {
@@ -181,14 +164,14 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
     const rs = done.filter((x) => x.ok);
     return rs.length ? Math.max(1, Math.exp(rs.reduce((a, x) => a + Math.log(scoreOfRound(x) / x.predicted.score), 0) / rs.length)) : 1;
   };
-  const starved = () => done.filter((x) => x.result?.cross?.starved).length >= 2 && done.some((x) => x.ok);
+  const starved = () => done.filter((x) => x.result?.cross?.starved).length >= CROSS_STARVED_ROUNDS && done.some((x) => x.ok);
   for (let i = 0; i < rounds; i++) {
     const next = pickNext();
     const b = bestRound();
     if (b?.ok && goodRound(b)) why = `两区宽比 ${b.ratio.toFixed(2)}，不超过 ${EVEN}`;
     else if (!next) why = '没有别的宽度、分法可试';
     else if (b?.ok && next.score * bias() > WORTH * scoreOfRound(b)) why = '估的没有比手里那张好多少的';
-    else if (starved()) why = '已有能用的，另外两轮都有带子供不够，不再换';
+    else if (starved()) why = `已有能用的，另外${CROSS_STARVED_ROUNDS === 2 ? '两' : CROSS_STARVED_ROUNDS}轮都有带子供不够，不再换`;
     if (why) break;
     const { arm, W } = next;
     const wide = W * HINT[0] + HINT[1];

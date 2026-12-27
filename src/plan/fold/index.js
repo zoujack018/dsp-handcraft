@@ -5,10 +5,17 @@
 //
 // 两步：先攒几十份「底子」（配电站和工厂横着怎么放），按估出来的最小面积排队；再从最有希望的开始一份份走线（search.js），
 // 走通一份就拿它当新的上限，后面估得不够小的跳过。每份成品都过独立检查和 sameLine。
+import {
+  FOLD_REFUSALS as REFUSALS, FOLD_GATHER_TIME as GATHER_TIME, FOLD_GATHER_LEAST as GATHER_LEAST,
+  FOLD_AFTER as AFTER, FOLD_SMALL as SMALL, FOLD_FULL as FULL, FOLD_QUICK as QUICK, FOLD_AGAIN_SEED as AGAIN_SEED,
+  FOLD_SPARE as SPARE, FOLD_HOLE_SPARE as HOLE_SPARE, FOLD_SEED, FOLD_WORK, FOLD_ROUNDS, FOLD_WORK_MIN,
+  FOLD_WORK_MAX, FOLD_WORK_AREA,
+} from '../tuning-live.js';
 import { checkBlueprint } from '../../emit/check.js';
 import { freeZone } from '../../gamedata.js';
 import { fromStr, openBlueprint } from '../../vendor/codec/parser.js';
 import { gatherFolded } from '../gather.js';
+import { engineMode } from '../rust-engine.js';
 import { Meter, WORK_UNIT, random } from './common.js';
 import { endFold, startFold, wasmTrapped } from './fast.js';
 import { foldFaults, sameLine, untriedMachines } from './guard.js';
@@ -22,18 +29,6 @@ import { write } from './write.js';
 
 export { foldFaults, overArm, sameLine, untriedMachines, UNTRIED } from './guard.js';
 
-const REFUSALS = 4; // 调用方的关（试跑）一共退了这么多张就算了：多半怎么叠都一样，试跑又费时
-const GATHER_TIME = 0.4; // 有时间上限时，做底子最多用几成
-const GATHER_LEAST = 250; // 快到点、过了点才派的（大图能拖到 last，见 many.js）：当还有这么多毫秒来分，不然底子只剩原来那一份，多半白叠
-const AFTER = 0.03; // 走通一张以后，再花这么多成的活还没有更小的，就算了
-const SMALL = 6000; // 不到这么多格的，走线的上限放宽
-/** 下多大功夫。walk 走线最多用几成活；near 底子至少的面积不到手上的这么多成才值得走；tries 大图走几回按这个打底（Trial.times）；afresh 收窄走不通再从头走一回 */
-const FULL = { walk: 0.9, near: 0.995, tries: 1.5, afresh: true };
-const QUICK = { walk: 0.12, near: 0.99, tries: 1, afresh: false }; // 几张备选一起叠，一张上磨得再久也小不了多少
-const AGAIN_SEED = 50; // 过不了门时换的种子差多少
-const SPARE = [0, 1, 2, -1]; // 原来的配电站不动时，行最多往右多伸几格；-1 是工厂一格不挪
-const HOLE_SPARE = [0, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 26, 32, 38, 44, 50, 56, 62]; // 重新开洞时往右多伸几格
-
 /**
  * str 一块的蓝图（没叠过的；蓝图码，或者 parser.js 的 pack 给的）。work 是走线用的活的上限（1 够大多数块用；做底子另算），seed 换一套随机。同样的输入，什么时候叠、在哪叠，结果都一样。
  * zone 按哪一档纬度排的；band：只贴在这一条带里（gamedata.js 的 crossBands）。maxAspect：长边最多是短边的几倍；until：到这时（performance.now）就停，交手上最好的；last：一张都没走通的拖到这时才停（大图走得慢，多等一会儿多半就通了），不给就是 until；cap：面积比这小才要；check：独立检查另加的选项。
@@ -42,12 +37,14 @@ const HOLE_SPARE = [0, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 26, 32, 38, 44, 50, 56,
  * accept(蓝图串, 宽, 高, 解开的蓝图) 是调用方自己的关（试跑……）：不行就回一句原因，那张不要，接着走别的底子。
  * 回 { ok: true, str, w, h, work 用了几份活, all 一路走通的几张（越来越小，最后一张就是 str；bp 是解开的蓝图） } 或 { ok: false, why, work }
  */
-export function fold(str, { work = 1, seed = 1, zone = 'equator', band = undefined, rounds = 1, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false } = {}) {
+export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator', band = undefined, rounds = FOLD_ROUNDS, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false, workOnly = false } = {}) {
   const meter = new Meter();
-  startFold(meter);
+  // Rust 整件叠带能换边，JS 后备不能。指定 Rust 的对照不能把两种工作混在同一批里。
+  const strict = workOnly && engineMode() === 'rust';
+  startFold(meter, strict);
   let least; // 估得最小的底子有多大：叠带最多省到这
   const end = (r) => {
-    endFold();
+    endFold(strict);
     return { ...r, work: +(meter.used / WORK_UNIT).toFixed(3), least };
   };
   let before;
@@ -60,19 +57,22 @@ export function fold(str, { work = 1, seed = 1, zone = 'equator', band = undefin
   }
   if (P.bad) return end({ ok: false, why: P.bad });
   if (watch) P.watch = chainInto(P, watch);
-  const budget = WORK_UNIT * work * Math.min(1.6, Math.max(0.6, (P.W * P.H) / 4000));
+  const budget = WORK_UNIT * work * Math.min(FOLD_WORK_MAX, Math.max(FOLD_WORK_MIN, (P.W * P.H) / FOLD_WORK_AREA));
   try {
     const now = performance.now();
     const due = Math.max(until, Math.min(last, now + GATHER_LEAST));
-    if (due < Infinity) meter.due = now + (due - now) * GATHER_TIME;
+    // 固定工作量实验里 until 只作保险，不能再切出一段时间限制做底子。
+    if (due < Infinity) meter.due = workOnly ? due : now + (due - now) * GATHER_TIME;
     const how = { before, seed, budget, rounds, ratio: maxAspect ?? Infinity, accept, until, last, cap, top: Math.min(P.W * P.H, cap), check, pains: quick ? QUICK : FULL };
     const rust = foldWhole(P, { ...how, gather: meter.due, walk: FULL.walk, turns, refusals: REFUSALS }, (r, last) => finish(r, how, last)); // 做不了是 null：下面的照旧做
+    if (!rust && strict) throw Error('Rust 拒接整件叠带，工作量实验中止');
     const drafts = rust ? null : gather(P, seed, budget);
     meter.due = last;
     least = rust ? rust.least : drafts[0]?.least;
     const { all, why } = rust ?? routeDrafts(P, drafts, how);
     return end(all.length ? { ok: true, ...all.at(-1), all } : { ok: false, why });
   } catch (e) {
+    if (workOnly) { endFold(); throw e; } // 固定工作量实验不允许暗中换引擎。清掉异常标志，避免影响下一题
     if (wasmTrapped()) return fold(...arguments); // wasm 里崩了：从头再叠一遍，那一遍照 JS 做
     return end({ ok: false, why: `叠带出错：${e.message}` }); // 叠不成照旧用原图，别让整张大图跟着停
   }
@@ -92,7 +92,7 @@ function chainInto(P, item) {
  * 叠一块，过全部的关：门（foldFaults）不过就换个种子再叠一次，再不过算没叠成；然后独立检查、核对是同一条线。只差试跑，那要引擎，归后台。
  * key 是按哪一档纬度排的，zone 是独立检查按哪个纬度区查，missing 是哪几座站本来就没有翘曲器（checkBlueprint 的 missingWarpers）；band、turns 同 fold，band 给了就照它查。回 { ok, str, w, h, work, again 换过种子没有, untried 没贴过却接了半层带的机型 } 或 { ok: false, why, work, again }
  */
-export function foldChecked(str, { seed = 1, work = 1, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {}, turns = false } = {}) {
+export function foldChecked(str, { seed = FOLD_SEED, work = FOLD_WORK, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {}, turns = false } = {}) {
   const check = missing?.length ? { missingWarpers: missing } : {};
   let r = fold(str, { work, seed, zone: key, band, check, turns });
   let used = r.work;

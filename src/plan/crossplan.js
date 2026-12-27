@@ -20,9 +20,8 @@ import { aimCross, goodRound } from './crossaim.js';
 import { connectedAfterRetry } from './connected.js';
 import { stationEstimate } from './typeset.js';
 import { lineZone, item, realItem } from '../gamedata.js';
+import { CROSS_AIM_ROOM as AIM_ROOM, CROSS_BALANCE_ROUNDS, CROSS_TOL, CROSS_SHAPE_ROUNDS, CROSS_MID_RETRIES } from './tuning.js';
 
-/** 先估后排时块最宽到估的宽的几倍（再加 4 列）：只给工厂行宽时，大线换成主干内核排会排到一倍半以上 */
-const AIM_ROOM = 1.25;
 /** 46.8° 那条线两边的两条纬度带（线南 800 格、线北 600 格） */
 const BANDS = { south: lineZone('south'), north: lineZone('north') };
 const names = (ids) => ids.map((i) => item(i).name).join('、');
@@ -146,7 +145,7 @@ export function reportCross(cross, checks, log) {
  *   pileRaw（默认 true）：另一块送来的物品按产物带的运力排；seamEdge（默认 true）：中间过线的口引着排在靠线的通道；seamCost：引着排的那份代价（null 照排版内核的默认）。
  * - seamLegs：中间过线还有走西边的那轮留通到线边的高架再排一遍、两遍挑好的；seamStreets：留高架那遍开辅路；
  *   midStreets（默认 1，0 不留）：留高架那遍在块宽的 1/(N+1)… 处固定留 N 列空地；crossTop（默认 6）：中间过线最高过在第几层。
- * - rounds（默认 2）、tol（默认 1.1）、k（第一轮线北取前几组，null 照 splitByHeight）、shape（默认 6）：同 balanceCross。
+ * - rounds、tol、k（第一轮线北取前几组，null 照 splitByHeight）、shape：同 balanceCross。
  * - fitFirst（默认关）：每种分法第一次排就按先排的块给另一块定宽。没有能用的图时从头照原法排。
  * - aim（默认关，网页开）：先估每种分法、每个宽度排出来多大，从最好的排起（plan/crossaim.js），rounds、shape、fitFirst 不用；没有能用的图时从头照原法排。
  * - stopConnected（默认开）：开着 aim 和 seamLegs 时，调整过段头以后已全从中间过线、检查都过、两块宽比在 tol 以内且不太细长，就不再留高架补排（connected.js）；false 照旧补排。
@@ -178,7 +177,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     belt = 3, sorter = 2013, seed = 1, iterations = 0,
     mid: midMode = true, westItems: westOn = true, pileRaw: pileOn = true, seamEdge: edgeOn = true, seamCost = null,
     seamLegs = false, seamStreets = false, midStreets = 1, crossTop = 6,
-    rounds = 2, tol = 1.1, k = null, shape = 6, fitFirst = false, aim = false, stopConnected = true, rowTight = false, loadBlock = null, saveBlock = null, onBlueprint = null,
+    rounds = CROSS_BALANCE_ROUNDS, tol = CROSS_TOL, k = null, shape = CROSS_SHAPE_ROUNDS, fitFirst = false, aim = false, stopConnected = true, rowTight = false, loadBlock = null, saveBlock = null, onBlueprint = null,
   } = opts;
   let handed = null;
   /** 先交出去一张（onBlueprint），刚交过的不再交 */
@@ -192,7 +191,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
   const modeOf = new Map();
   /** 线北取几组 → 那种分法没给宽度那轮留没留通到线边的高架（seamLegs 挑出来的），给宽度再排时照它 */
   const legsOf = new Map();
-  /** 哪种分法的哪一块 → 集装机放不下时产物带退到了第几档（plan/index.js 的 PILE_LADDER）：同一块后面几轮从那一档起，不再从头撞一遍 */
+  /** 哪种分法的哪一块 → 集装机放不下时产物带退到了第几档（plan/tuning.js 的 PILE_LADDER）：同一块后面几轮从那一档起，不再从头撞一遍 */
   const pileOf = new Map();
   /** 中间过线排不齐时整条线改回都走西边再排一遍（两块一样长是第一优先），这时为 true */
   let forceWest = false;
@@ -249,7 +248,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     return fa.bbox <= fb.bbox;
   }
 
-  /** 中间过线排一轮（mode 同 planBlocks 的 mid，legs：留通到线边的高架）：中间接不上的几种攒起来改回口放西沿（最多再排三次），还不行都走西边 */
+  /** 中间过线排一轮（mode 同 planBlocks 的 mid，legs：留通到线边的高架）：中间接不上的几种攒起来改回口放西沿（最多再排 CROSS_MID_RETRIES 次），还不行都走西边 */
   async function tryMid(split, mode, legs, inputs) {
     const hard = new Set();
     for (let tries = 0; ; tries++) {
@@ -257,7 +256,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       if (r.code !== 2 || mode === false) return { ...r, mode, legs };
       for (const it of r.west ?? []) hard.add(it);
       const free = split.crossing.filter((it) => !hard.has(it));
-      if (tries < 3 && free.length && free.length < split.crossing.length && (mode === true || free.length < mode.length)) {
+      if (tries < CROSS_MID_RETRIES && free.length && free.length < split.crossing.length && (mode === true || free.length < mode.length)) {
         log(`  中间过线有口哪边都接不上：${names([...hard])}改回口放西沿，别的照旧，重排两块`);
         mode = free;
         continue;

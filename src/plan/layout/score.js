@@ -7,7 +7,7 @@ import { stationHoles } from '../holes.js';
 import { STATION_COLS, TOL, gk, LANKY_RATIO, lankyHardOn, isLanky } from './shared.js';
 import { sprayGapCells, roadStats } from './elevation.js';
 import { BELT_SPEED, realItem } from '../../gamedata.js';
-import { itemPileCap } from '../piling.js';
+import { itemPileCap, canShareBelt } from '../piling.js';
 import { tallness } from '../../metrics/shape.js';
 
 /** 成品带没从左边出、口没挨在一处（opt.portSides）：每条、每多一处计这么多。够让退火空出一列绕过去，不够让它把图排大一圈 */
@@ -617,9 +617,9 @@ export function scoreLayout(c) {
   }
   // 中间品先取后放时，累计产量会比任何一格的实际峰值大。只有全线取放点都能核对、
   // 每一格都没有欠料或超载，才用实际峰值代替名义产量。不能核算的保持原超运力惩罚。
-  if (throughPenalty >= 0 && !opt.sprayItems && (opt.sorterStack > 1 || !opt.pilers)) {
+  if (throughPenalty >= 0 && !opt.sprayItems && canShareBelt(opt, realItem(opt.throughItem))) {
     const itemId = opt.throughItem;
-    const check = auditFlow(graph, { pos, chains, segments, legs, sorterList: sorters }, { itemIds: [itemId], cap: pileCap });
+    const check = auditFlow(graph, { pos, chains, segments, legs, sorterList: sorters }, { itemIds: [itemId], cap: capOf(itemId) });
     if (check.ok === true && check.lanes.length === 1 && !check.lanes[0].out) {
       const peak = check.lanes[0].peak;
       for (const seg of segments) if (seg.itemId === itemId) seg.rate = peak;

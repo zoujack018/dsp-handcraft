@@ -14,6 +14,7 @@ export function blueprintStats(bp) {
   const area = w * h;
   const seen = new Set();
   let beltCells = 0;
+  let belts = 0; // 带子一共几节，离地的也算
   const mark = (x, y) => {
     const k = `${x},${y}`;
     if (seen.has(k)) return false;
@@ -22,6 +23,7 @@ export function blueprintStats(bp) {
   };
   for (const b of bp.buildings) {
     const { x, y, z } = b.localOffset[0];
+    if (isBelt(b.itemId)) belts++;
     if (isBelt(b.itemId) && z < 0.4 && mark(Math.round(x), Math.round(y))) beltCells++;
   }
   for (const b of bp.buildings) {
@@ -40,5 +42,5 @@ export function blueprintStats(bp) {
         for (let i = Math.floor(box.x - box.w / 2); i <= box.x + box.w / 2; i++) if (inBox(box, i, j)) mark(i, j);
     }
   }
-  return { area, usedCells: seen.size, beltCells, exBelt: +((seen.size - beltCells) / area).toFixed(4) };
+  return { area, usedCells: seen.size, beltCells, belts, exBelt: +((seen.size - beltCells) / area).toFixed(4) };
 }

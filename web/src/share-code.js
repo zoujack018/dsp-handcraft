@@ -235,14 +235,14 @@ const TIER_FIELDS = [
   ['labstack', [3, 5, 7, 9, 11, 13, 15], (v) => `labstack${v}`], // 两位数也不怕截断：截掉个位剩下的 1 不是认的值
 ];
 /** 不带值的设置词 */
-const BARE = ['fine', 'highlat', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'norare', 'rust', 'autosorter', 'fixedsorter'];
+const BARE = ['fine', 'highlat', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'norare', 'rust', 'autosorter', 'fixedsorter'];
 /**
  * 目标以后的各段，按要紧程度排（链接从尾巴断，先丢不要紧的），每段最多一次。
  * 读的时候不认识的段跳过、接着读后面的（以后加了新设置，老页面读新链接只是少这一项）；先后不对、重复的也跳过
  */
 export const SHARE_KEYS = [
   'grid', 'tech', ...T2.machineWords, 'belt', ...TIER_FIELDS.map(([k]) => k),
-  'spray', 'fine', 'highlat', 'aspect', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
+  'spray', 'fine', 'highlat', 'aspect', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
   'supply', 'alt',
 ];
 const RANK = new Map(SHARE_KEYS.map((k, i) => [k, i]));
@@ -289,6 +289,8 @@ function cleanGen(plan) {
   if (['0', '1', 'shared'].includes(String(plan.warper))) g.warper = String(plan.warper);
   if (['0', '1'].includes(String(plan.beacon))) g.beacon = String(plan.beacon);
   if (['template', 'anneal'].includes(plan.fracengine)) g.fracengine = plan.fracengine;
+  if (['0', '1'].includes(String(plan.piler))) g.piler = String(plan.piler);
+  if (['0', '1'].includes(String(plan.fold))) g.fold = String(plan.fold);
   if (plan.aspect != null) {
     const a = Math.round(Math.min(9999, Math.max(0, Number(plan.aspect) || 0)) * 10) / 10;
     g.aspect = a > 0 ? String(a) : '';
@@ -349,6 +351,8 @@ function encodeV2(c, g) {
   if (g.warper === 'shared') segs.push('sharedwarper');
   if (g.beacon === '0') segs.push('nobeacon');
   if (g.fracengine === 'anneal') segs.push('anneal');
+  if (g.piler === '0') segs.push('nopiler'); // 勾了「禁用自动集装机」
+  if (g.fold === '0') segs.push('nofold'); // 勾了「禁用叠带」
   if (g.lumino != null && g.lumino !== G.lumino) segs.push(`${Math.round(g.lumino * 100)}pctsun`);
   if (g.wind != null && g.wind !== G.wind) segs.push(`${g.wind}pctwind`);
   if (g.rare === false) segs.push('norare');
@@ -507,6 +511,8 @@ function decodeV2(code) {
   plan.warper = got.withwarper ? '1' : got.sharedwarper ? 'shared' : G.warper;
   plan.beacon = got.nobeacon ? '0' : G.beacon;
   plan.fracengine = got.anneal ? 'anneal' : G.fracengine;
+  plan.piler = got.nopiler ? '0' : '1'; // 禁用自动集装机：后加的，默认值不进冻结表；没写就是没禁用，和发的人那张一样
+  plan.fold = got.nofold ? '0' : '1'; // 禁用叠带：同上
   plan.lumino = got.lumino ?? G.lumino;
   plan.wind = got.wind ?? G.wind;
   plan.grid = got.grid ?? null;
@@ -521,7 +527,7 @@ function decodeV2(code) {
 
 /**
  * 计算器、生成器的方案（同 #plan= 的写法：targets [{ id, rate, belts?, stations? }]、ext、recipes、smelter / assembler / chemical / lab、belt、spray、sprayMode，
- * 生成器再加 beltless / tower / full、sorter、pile、pilertech、labstack、power、station、effort、lat、aspect、warper、beacon、fracengine、lumino、wind、
+ * 生成器再加 beltless / tower / full、sorter、pile、pilertech、labstack、power、station、effort、lat、aspect、warper、beacon、fracengine、piler、fold、lumino、wind、
  * grid { cols, rows }、rare、rareOff、rust（「Rust 加速」，'1' 才写））→ 短码。
  * 只写和默认不一样的；方案里没有的设置不写也不比（计算器的方案只有设备、带、增产剂）。没有合法目标返回 null，编出来超过 MAX_LEN、
  * 一塔一物的几带 / 满载的几座超过 SHARE_LIMITS 也返回 null（页面分享不带方案的地址）。
