@@ -47,6 +47,8 @@ struct Draft {
     apart: Apart,
     least: i32,
     real: Option<i32>,
+    /// 从哪份改来的（mark）：对齐了的、站让开了的。别的是 0
+    root: f64,
 }
 impl Draft {
     /// 是哪几类（记着不成过几次用）；换过边没有也算一类
@@ -87,6 +89,13 @@ struct Order {
     still: bool,
     /// 带子只走地面（没解锁抬升的存档，配 still 用）
     ground: bool,
+    /// 走通的那张要不要带上起点（trial.rs 的 Start），别的帮手拿去换着走法再走；一个弯抵几格
+    roll: bool,
+    bend: f64,
+    /// 只做这个：照这个起点（again）换着走法再走，花这么多活，用这个种子
+    again: Vec<f64>,
+    work: f64,
+    dice: f64,
 }
 
 pub struct Task {
@@ -180,6 +189,11 @@ impl Task {
             trim: r.flag()?,
             still: r.flag()?,
             ground: r.flag()?,
+            roll: r.flag()?,
+            bend: r.num()?,
+            again: r.list(|r| r.num())?,
+            work: r.num()?,
+            dice: r.num()?,
         };
         kit.sharp = o.trim;
         let mut p = read(&mut r, &mut kit.seats)?;
@@ -196,6 +210,9 @@ impl Task {
         if self.o.still {
             return self.same();
         }
+        if !self.o.again.is_empty() {
+            return self.roll();
+        }
         if let Some(area) = self.asked.take().filter(|_| ok) {
             self.found = true;
             self.kit.due = self.o.until;
@@ -211,7 +228,9 @@ impl Task {
                 self.cleared = true;
                 let mut l = Vec::new();
                 for d in self.every.iter().filter(|d| d.real.is_none()) {
+                    let n = l.len();
                     give_way(&mut self.kit, d, &mut l)?;
+                    rooted(&mut l[n..], d);
                 }
                 l.retain(|d| self.maybe(d));
                 by_least(&mut l);
@@ -243,6 +262,7 @@ impl Task {
                 if let Some(p) = fix(&mut self.kit, &q.d.p, limit) {
                     let mut l = Vec::new();
                     self.add(p, q.d.from, &q.d.keep, None, &mut l)?;
+                    rooted(&mut l, &q.d);
                     self.queue.extend(l.iter().map(queued));
                     self.every.extend(l);
                 }
@@ -277,6 +297,47 @@ impl Task {
         let mut r = trial.trim(&mut self.kit, best)?;
         r.saved += r.covered(self.less);
         Ok(Some(r))
+    }
+    /// 照 again 那个起点换着走法再走，只有一张。做底子没做出同一份的不做
+    fn roll(&mut self) -> Res<Option<Best>> {
+        let again = std::mem::take(&mut self.o.again);
+        let (start, &[own, root]) = again.split_last_chunk::<2>().ok_or(Odd)?;
+        self.o.still = true; // 下一回就没有了
+        self.cleared = true;
+        let mut found = self.every.iter().find(|d| mark(d) == own).cloned();
+        if let Some(from) = self.every.iter().find(|d| found.is_none() && mark(d) == root).cloned() {
+            let mut l = Vec::new();
+            match from.real {
+                Some(limit) => {
+                    if let Some(p) = fix(&mut self.kit, &from.p, limit) {
+                        self.add(p, from.from, &from.keep, None, &mut l)?;
+                    }
+                }
+                None => give_way(&mut self.kit, &from, &mut l)?,
+            }
+            found = l.into_iter().find(|d| mark(d) == own);
+        }
+        let Some(d) = found else {
+            self.why = "认不出是哪份底子".into();
+            return Ok(None);
+        };
+        let rnd = Random::new(self.o.dice);
+        let mut trial = Trial::new(d.p.clone(), d.keep.clone(), self.levels(), self.o.ratio, rnd, self.o.pains);
+        let Ok(start) = trial.resume(&mut Reader(start)) else {
+            self.why = "起点的数不对".into();
+            return Ok(None);
+        };
+        self.kit.stop = Stop { used: 0.0, start: self.kit.used(), share: f64::INFINITY, most: f64::INFINITY };
+        let r = trial.roll(&mut self.kit, start, self.o.work, self.o.bend)?;
+        self.why = "换着走法没有更省的".into();
+        Ok(r.map(|(mut r, start)| {
+            r.saved += r.covered(self.less);
+            let mut out = Vec::new();
+            start.put(&mut out);
+            out.extend([own, root]);
+            r.again = Some(out);
+            r
+        }))
     }
     /// 走线用几个高度
     fn levels(&self) -> i32 {
@@ -334,7 +395,15 @@ impl Task {
                     }
                     let was = self.kit.used();
                     self.kit.stop = Stop { share: f64::INFINITY, most: f64::INFINITY, ..self.kit.stop };
+                    let raw = (self.o.roll && self.coated).then(|| r.start(r.price(self.o.bend)));
                     let mut r = trial.trim(&mut self.kit, r)?;
+                    r.again = raw.map(|mut raw| {
+                        raw.least = r.price(self.o.bend);
+                        let mut out = Vec::new();
+                        raw.put(&mut out);
+                        out.extend([mark(&q.d), q.d.root]);
+                        out
+                    });
                     r.saved += r.covered(self.less);
                     self.most += self.kit.used() - was;
                     return Ok(Some(r));
@@ -449,7 +518,7 @@ impl Task {
         // 站往外让开的
         let away = if stuck && !p.station_x.is_empty() { unstick(&mut self.kit, &p)? } else { None };
         let away = away.map(|q| Ok((width_of(&q, &q.station_x) * least_height(&q, &q.station_x)?.0, q))).transpose()?.filter(|a| a.0 < least);
-        let mut put = |p: Model, apart: Apart, least: i32, real: Option<i32>| out.push(Rc::new(Draft { p: Rc::new(p), keep: keep.clone(), from, apart, least, real }));
+        let mut put = |p: Model, apart: Apart, least: i32, real: Option<i32>| out.push(Rc::new(Draft { p: Rc::new(p), keep: keep.clone(), from, apart, least, real, root: 0.0 }));
         if limit.is_some() {
             put(p, Apart::No, away.map_or(least, |a| a.0), limit);
             return Ok(());
@@ -469,7 +538,7 @@ impl Task {
 
 impl Best {
     /// 交给 JS 的一串数（whole.js 的 unpack 照这个先后读）：[宽, 高, 每台工厂在第几列…, 每行工厂的中心在第几行…, 站 (x, y)…, 段 (行, 层)…, 分拣器的列…, 夹带的列…,
-    /// 喷涂机 (x, y, 骑在第几个半层, 背后那格在哪边 dx, dy)…, 集装机 (x, y, 流向 dx, dy)…, 分流器 (x, y)…, 几座供电、供电 (x, y)…, 每条带 [从几号口出来, 从几号口进（没有是 -1）, 几格, 格 (x, y, 第几个半层)…]…, 几段换了边、哪几段, 打磨让带子、分拣器少盖了几格地面, 占地是不是照原图的]
+    /// 喷涂机 (x, y, 骑在第几个半层, 背后那格在哪边 dx, dy)…, 集装机 (x, y, 流向 dx, dy)…, 分流器 (x, y)…, 几座供电、供电 (x, y)…, 每条带 [从几号口出来, 从几号口进（没有是 -1）, 几格, 格 (x, y, 第几个半层)…]…, 几段换了边、哪几段, 打磨让带子、分拣器少盖了几格地面, 占地是不是照原图的, 换着走法的起点几个数、哪几个]
     pub fn put(&self, out: &mut Vec<f64>) -> Res<()> {
         let (s, cy) = (&self.routed.site, &self.vert().ok_or(Odd)?.cy);
         let mut put = |l: &[i32]| out.extend(l.iter().map(|&v| v as f64));
@@ -485,7 +554,7 @@ impl Best {
         s.fans.iter().for_each(|f| put(&[f.0, f.1]));
         put(&[self.nodes.len() as i32]);
         self.nodes.iter().for_each(|n| put(&[n.0, n.1]));
-        for c in &*self.chains {
+        for c in self.chains.iter() {
             put(&[c.out, c.into, c.cells.len() as i32]);
             c.cells.iter().for_each(|c| put(&[c.0, c.1, c.2]));
         }
@@ -493,6 +562,9 @@ impl Best {
         put(&[turned.len() as i32]);
         turned.iter().for_each(|&id| put(&[id as i32]));
         put(&[self.saved, self.same as i32]);
+        let again = self.again.as_deref().unwrap_or_default();
+        out.push(again.len() as f64);
+        out.extend(again);
         Ok(())
     }
 }
@@ -520,6 +592,22 @@ fn key_of(p: &Model, keep: &[bool]) -> String {
     s
 }
 
+fn rooted(l: &mut [Rc<Draft>], from: &Draft) {
+    let root = mark(from);
+    l.iter_mut().filter_map(Rc::get_mut).for_each(|d| d.root = root);
+}
+/// 认底子用的一个数：工厂、站、留着的供电都在一样的地方才一样
+fn mark(d: &Draft) -> f64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut eat = |x: u64| h = (h ^ x).wrapping_mul(0x100_0000_01b3);
+    key_of(&d.p, &d.keep).bytes().for_each(|b| eat(b as u64));
+    d.p.station_x.iter().chain(&d.p.group_x).for_each(|&x| eat(x as u32 as u64));
+    d.p.base.turned.iter().for_each(|&id| eat(id as u64));
+    eat(d.p.clear as u64);
+    eat(d.real.is_some() as u64);
+    (h >> 12) as f64
+}
+
 /// 同一份底子，站整条让开有段的通道；让不开、把高度撑住了的，再来一份站往外挪几列的
 fn give_way(kit: &mut Kit, d: &Draft, out: &mut Vec<Rc<Draft>>) -> Res<()> {
     let p = Model { clear: true, ..(*d.p).clone() };
@@ -527,7 +615,7 @@ fn give_way(kit: &mut Kit, d: &Draft, out: &mut Vec<Rc<Draft>>) -> Res<()> {
     let away = if stuck && d.apart == Apart::No { unstick(kit, &p)? } else { None };
     let mut put = |p: Model, apart: Apart, height: i32| {
         let least = width_of(&p, &p.station_x) * height;
-        out.push(Rc::new(Draft { p: Rc::new(p), keep: d.keep.clone(), from: d.from, apart, least, real: None }));
+        out.push(Rc::new(Draft { p: Rc::new(p), keep: d.keep.clone(), from: d.from, apart, least, real: None, root: 0.0 }));
     };
     put(p, d.apart, height);
     if let Some(q) = away {

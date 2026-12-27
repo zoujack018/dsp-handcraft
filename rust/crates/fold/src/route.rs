@@ -118,6 +118,14 @@ struct Net {
     length: f64,
 }
 
+/// 一条线两头的样子（[`Router::tips`]）
+pub struct Tips {
+    src: (u32, u32),
+    dst: (u32, u32),
+    a: End,
+    z: End,
+}
+
 /// 走好的一条：经过的格、占的资源、用了哪个起点和终点（自己那几个里的第几个）、同一格走没走两次
 #[derive(Clone, Debug, Default)]
 pub struct Path {
@@ -1204,14 +1212,27 @@ impl Router {
             self.set_price(r as usize);
         }
     }
-    /// 第 i 条线的起点（out）、终点换成一处，只有一处可选的才换
+    /// 第 i 条线的起点（out）、终点换成一处。原来有好几处可选的，也就剩这一处
     pub fn move_end(&mut self, i: usize, out: bool, v: [f64; 6]) -> Option<()> {
-        let net = &self.nets[i];
-        let (a, z) = if out { net.src } else { net.dst };
-        let node = self.own(v[0]).filter(|_| z == a + 1 && (0.0..4.0).contains(&v[1]))?;
+        let node = self.own(v[0]).filter(|_| (0.0..4.0).contains(&v[1]))?;
+        let net = &mut self.nets[i];
+        let side = if out { &mut net.src } else { &mut net.dst };
+        let a = side.0;
+        side.1 = a + 1;
         self.ends[a as usize] = End { node, dir: v[1] as i32, not: v[2] as i32, flat: v[3] != 0.0, cost: v[4], port: NONE };
         self.known[i] &= out;
         Some(())
+    }
+    /// 第 i 条线两头现在的样子；换过以后照它还原
+    pub fn tips(&self, i: usize) -> Tips {
+        let net = &self.nets[i];
+        Tips { src: net.src, dst: net.dst, a: self.ends[net.src.0 as usize], z: self.ends[net.dst.0 as usize] }
+    }
+    pub fn retip(&mut self, i: usize, t: Tips) {
+        (self.nets[i].src, self.nets[i].dst) = (t.src, t.dst);
+        self.ends[t.src.0 as usize] = t.a;
+        self.ends[t.dst.0 as usize] = t.z;
+        self.known[i] = false;
     }
     /// 第 i 条线让开，连走法一起拿走；还回去
     pub fn lift(&mut self, i: usize) -> (Path, f64) {

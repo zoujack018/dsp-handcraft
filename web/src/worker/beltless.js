@@ -1,5 +1,6 @@
 // 网页后台（web/src/worker.js）的一段：无带蓝图。
 import { calculate } from '../../../src/calc/calculator.js';
+import { placedCells } from '../../../src/metrics/blueprint.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
 import { inspectBlueprint } from './describe.js';
@@ -41,5 +42,5 @@ export function beltlessRun(msg, p, targets, frac) {
     const belt = look.buildings.find((b) => b.itemId >= 2001 && b.itemId <= 2003 && b.at[0][0] === at.x && b.at[0][1] === at.y && b.at[0][2] === at.z);
     out.zone.parts.find((part) => part.members.includes(belt?.index))?.members.push(monitor.index);
   }
-  return { ...look, text: blueprint, zone: out.zone, lat: zoneInfo(lat), copies: 1, stationCfg: cfg, energy };
+  return { ...look, cells: placedCells(look.buildings), text: blueprint, zone: out.zone, lat: zoneInfo(lat), copies: 1, stationCfg: cfg, energy };
 }

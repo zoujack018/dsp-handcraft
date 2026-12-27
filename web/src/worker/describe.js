@@ -93,10 +93,14 @@ export function checkPlanBlueprint(str, calc, p, L) {
   return checkBlueprint(str, { noTech: earlyGame(p), zone: calc.zone ? freeZone(calc.zone) : null, edgePorts: edgePortsOf(p), ...shared });
 }
 
+/** 跨 46.8° 线的图，线北的一格在图上比线南的宽几倍 */
+export const crossWide = () => {
+  const { south, north } = crossBands(['mid', 'high']);
+  return south.cells / north.cells;
+};
 /** 两区的图给页面画的建筑表：线北的列按实际宽度拉宽，两区才对得上 */
 export function stretched(blueprint) {
-  const { south, north } = crossBands(['mid', 'high']);
-  const wide = south.cells / north.cells;
+  const wide = crossWide();
   return inspectBlueprint(blueprint, false).buildings.map((b) => (b.area ? { ...b, at: b.at.map(([x, y, z]) => [x * wide, y, z]) } : b));
 }
 /**

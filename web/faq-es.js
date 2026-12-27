@@ -61,7 +61,12 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Recopilan mis datos?',
-        a: ['No recopilamos datos personales ni direcciones IP.', 'Recopilamos registros anónimos, como generaciones fallidas, copias, «me gusta» y enlaces compartidos, para mejorar la experiencia.'],
+        a: [
+          'Para mejorar el sitio, registramos los intentos de generar planos, incluidos los fallidos, las copias, los «me gusta» y los enlaces compartidos. Estos registros no incluyen direcciones IP.',
+          'Al abrir una página, también registramos desde qué sitio llegas, cuántos días la has visitado, el tamaño de la pantalla y de la ventana, y un intervalo aproximado del número de hilos del procesador. Los registros de generación incluyen los objetivos y los ajustes elegidos.',
+          'Cuando se puede calcular, el registro de generación incluye el porcentaje de la superficie del plano que ocupan los edificios, sin contar las cintas.',
+          'El generador mide el rendimiento en tu dispositivo para estimar el tiempo de generación. Solo envía un intervalo aproximado del multiplicador de tiempo. La duración exacta de la prueba en milisegundos se queda en tu dispositivo. Solo usamos el intervalo para mejorar las estimaciones y analizar el rendimiento. No lo usamos para identificar a los jugadores.',
+        ],
       },
     ],
   },
@@ -89,7 +94,12 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Recopilan mis datos?',
-        a: ['No recopilamos datos personales ni direcciones IP.', 'Recopilamos registros anónimos, como generaciones fallidas, copias, «me gusta» y enlaces compartidos, para mejorar la experiencia.'],
+        a: [
+          'Para mejorar el sitio, registramos los intentos de generar planos, incluidos los fallidos, las copias, los «me gusta» y los enlaces compartidos. Estos registros no incluyen direcciones IP.',
+          'Al abrir una página, también registramos desde qué sitio llegas, cuántos días la has visitado, el tamaño de la pantalla y de la ventana, y un intervalo aproximado del número de hilos del procesador. Los registros de generación incluyen los objetivos y los ajustes elegidos.',
+          'Cuando se puede calcular, el registro de generación incluye el porcentaje de la superficie del plano que ocupan los edificios, sin contar las cintas.',
+          'El generador mide el rendimiento en tu dispositivo para estimar el tiempo de generación. Solo envía un intervalo aproximado del multiplicador de tiempo. La duración exacta de la prueba en milisegundos se queda en tu dispositivo. Solo usamos el intervalo para mejorar las estimaciones y analizar el rendimiento. No lo usamos para identificar a los jugadores.',
+        ],
       },
     ],
   },

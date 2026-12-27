@@ -1,6 +1,9 @@
 // 实验用。正常收工由固定的候选集、单张走线预算和试跑结果决定。保险触发时整批作废，不能拿先回来的部分作比较。
-import { FOLD_WORK } from '../tuning.js';
+import { FOLD_ROLL_TOPS, FOLD_WORK } from '../tuning.js';
 import { flowVerdict } from '../flow-check.js';
+import { bendsOf, better, rollable, rollRuns } from './roll.js';
+
+const ROUND = 8; // 换着走法再走，一轮几份
 
 /** guardMs 必填，没有量过慢机前不设生产默认值。每次生成（含欠产重排）共用一份记录。 */
 export function foldBudget({ guardMs, work = FOLD_WORK }) {
@@ -12,9 +15,10 @@ export function foldBudget({ guardMs, work = FOLD_WORK }) {
 /**
  * 和 foldMany 共用候选和派活接口。按输入序号收齐一批，再按面积、底图顺序、同底图的原始顺序逐张判断。
  * 主图及每张备选最多各叠一次，只有试跑明确不够时才补一次。重叠和收窄等单张任务内部规则由 foldLine 决定。
+ * rolls：喷涂的图叠好以后再换着走法走几份（roll.js），一轮几份固定，和几个帮手无关。
  * 回 {best, near}。超时、取消或派活失败都不保留局部赢家，后续交由调用方试跑平铺图。
  */
-export async function foldByWork(first, next, pool, { cap, roof = cap, others, sizeOf, costOf = (x) => sizeOf(x.w, x.h), budget, halted, abort, onPause }) {
+export async function foldByWork(first, next, pool, { cap, roof = cap, others, sizeOf, costOf = (x) => sizeOf(x.w, x.h), budget, rolls = 0, halted, abort, onPause }) {
   if (!['skipped', 'complete'].includes(budget.status)) return {};
   budget.batches++;
   let end = pool.now() + budget.guardMs;
@@ -67,15 +71,25 @@ export async function foldByWork(first, next, pool, { cap, roof = cap, others, s
     }
     budget.candidates += ones.length;
     const folds = await fold(ones, false);
-    const candidates = folds.flatMap((r, at) => r.ok ? r.all.map((x) => ({ at, x, cost: costOf(x) })) : [])
-      .filter(({ cost }) => cost < roof).sort((a, b) => a.cost - b.cost || a.at - b.at);
+    const listed = (rs, atOf) => rs.flatMap((r, i) => r.ok ? r.all.map((x) => ({ at: atOf(i), x, cost: costOf(x) })) : [])
+      .filter(({ cost }) => cost < roof);
+    const ranked = (l) => l.sort((a, b) => a.cost + bendsOf(a.x) - b.cost - bendsOf(b.x) || a.at - b.at);
+    let candidates = ranked(listed(folds, (i) => i));
+    // 喷涂的：照前几名换着走法再走，一轮几份，下一轮接着省下来的走
+    for (let done = 0; done < rolls; done += ROUND) {
+      const tops = candidates.filter((a, i) => rollable(a.x) && candidates.findIndex((b) => b.at === a.at) === i).slice(0, FOLD_ROLL_TOPS);
+      if (!tops.length) break;
+      const runs = rollRuns(tops.map(({ at, x }) => ({ at, x, task: ones[at].task })), Math.min(ROUND, rolls - done), done);
+      const made = (await fold(runs, false)).map((r, i) => (r.ok ? { ...r, all: r.all.filter((x) => better(x, runs[i].x)) } : r));
+      candidates = ranked([...candidates, ...listed(made, (i) => runs[i].at)]);
+    }
     const poor = new Set();
     let near = null;
     const nearer = (from, r) => {
       if (r && (!near || r.share > near.r.share)) near = { from, r };
     };
     for (const { at, x } of candidates) {
-      const { flow, ...result } = x;
+      const { flow, again: _, bends, ...result } = x;
       if (!flow?.length) continue;
       // flowVerdict 取第一个合格种子的数，按完成顺序交给它会留下另一处随机性。
       const runs = await batch(flow, (job) => {

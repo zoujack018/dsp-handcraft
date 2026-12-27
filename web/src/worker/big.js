@@ -1,5 +1,6 @@
 // 网页后台（web/src/worker.js）的一段：大图：该不该切块、切块排、拼成一张。
 import { ITEMS, freeZone } from '../../../src/gamedata.js';
+import { placedCells } from '../../../src/metrics/blueprint.js';
 import { RESCUE_FROM, beltsOf, bigWorth } from '../../../src/plan/big/worth.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
@@ -9,7 +10,7 @@ import { lineOfCalc } from '../beacon.js';
 import { ROUTE_MACHINES } from '../limits.js';
 import { sprayOf } from '../line-tech.js';
 import { part } from '../parts.js';
-import { inspectBlueprint, madeOf, stretched } from './describe.js';
+import { crossWide, inspectBlueprint, madeOf, stretched } from './describe.js';
 import { TIME_MODEL, estimateSeconds, flatTime } from './estimate.js';
 import { flowGoals } from './goals.js';
 import { aspectCap, effortOf, lineInput, pilerTechOf, plannedCalc, zoneInfo, zoneOf } from './params.js';
@@ -273,6 +274,7 @@ async function bigMake(p, id, helpers, t0) {
   const missing = best.missing ?? [];
   const south = placed.filter((b) => isStation(b) && b.areaIndex !== 1).length;
   const dry = (cross ? [...missing[0] ?? [], ...(missing[1] ?? []).map((k) => k + south)] : missing.flat()).map((k) => k + 1);
+  const buildings = cross ? stretched(blueprint) : inspectBlueprint(blueprint, false).buildings;
   const spill = big.spillOf(cutBlocks, cut.input.targets).map((x) => ({ name: name(x.item), rate: x.rate })); // 没人要的副产物：氢，或者精炼油
   return {
     target: calc.target,
@@ -281,7 +283,8 @@ async function bigMake(p, id, helpers, t0) {
     ms: performance.now() - t0,
     threads: helpers.size,
     feasible: true,
-    buildings: cross ? stretched(blueprint) : inspectBlueprint(blueprint, false).buildings,
+    buildings,
+    cells: placedCells(buildings, cross ? crossWide() : 1),
     check: { ok: true, errors: [], warnings: [] },
     text: blueprint,
     blueprint,

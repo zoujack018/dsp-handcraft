@@ -8,7 +8,7 @@ use jsmath::round;
 
 use crate::build::{build, chain_cells, ends_at, look, Chain, Fail, Layout, Routed, Run, Site, Thing, Try, Walked};
 use crate::coaters::{Spot, Spots};
-use crate::model::{Base, Lane, Model, Odd, Res, Table};
+use crate::model::{Base, Lane, Model, Odd, Reader, Res, Table};
 use crate::power::{fill, Gap, Random};
 use crate::rows::{block, floaters, shifted, Taken, RELAX};
 use crate::seat::{Block, Plan, Want};
@@ -20,6 +20,13 @@ const USUAL: f64 = 1500.0; // 这么多格的图，下面三样的回数照写�
 const TRIES: f64 = 4.0; // 一份底子在一样的通道高下走几回，不成就加高一行、放回去排队
 const LOWER_TRIES: f64 = 2.0; // 压矮走几回
 const NARROW_TRIES: f64 = 3.0; // 收窄走几回
+/// 换着走法再走一遍（roll）：每条通道几成机会换排法、每组喷涂机几成机会换地方起头（离段头最多几格）；打磨前比起点大过几倍的不打磨
+const ROLL_LANES: f64 = 0.7;
+const ROLL_COATS: f64 = 0.6;
+const ROLL_REACH: f64 = 10.0;
+const ROLL_SLACK: f64 = 1.05;
+const START_MOST: i32 = 1000; // 起点里挪几格、多高、多几个，都到不了这么大
+const ROLL_MOST: usize = 400; // 最多几遍：摆不下的一遍不花活
 const DARK: u32 = 3; // 供电补不全时，先占住想放的地方再走，最多几回
 const NO_ROOM: i32 = 1_000_000_000;
 /// 工厂和站照原来的摆法，最多还能收窄几列（站往工厂里靠）：没细看的底子先按这么多算
@@ -61,14 +68,56 @@ pub struct Best {
     spots: Spots,
     more: Vec<(i32, i32)>,
     picks: Vec<usize>,
-    /// q 比底子整片往右挪了几格
-    dx: i32,
+    /// q 比底子挪了几格
+    at: At,
     /// 打磨（trim）让带子、分拣器少盖了几格地面
     pub saved: i32,
     /// 占地照原图的那张（still）
     pub same: bool,
+    /// 换着走法的起点（task.rs 的 roll）
+    pub again: Option<Vec<f64>>,
+}
+/// 从哪儿起换着走法（roll）：横着挪到哪，怎么走通的；rough、least 是它打磨前后的 price
+pub struct Start {
+    q: Rc<Model>,
+    at: At,
+    h: Vec<i32>,
+    picks: Vec<usize>,
+    spots: Spots,
+    more: Vec<(i32, i32)>,
+    pub rough: f64,
+    pub least: f64,
+}
+impl Start {
+    /// 交给 JS 的一串数，别的帮手拿它接着走（Trial::resume）
+    pub fn put(&self, out: &mut Vec<f64>) {
+        let At { all, left, right, w } = self.at;
+        out.push(self.least); // 头一个数：JS 拿它比哪张好
+        out.extend([all, left, right, w].map(f64::from));
+        out.push(self.rough);
+        out.extend(self.h.iter().map(|&h| h as f64));
+        out.extend(self.picks.iter().map(|&p| p as f64));
+        for s in self.spots.groups.iter().chain(&self.spots.pilers).chain(&self.spots.fans) {
+            out.extend([s.skip as f64, s.flip as u8 as f64, s.lift as u8 as f64]);
+        }
+        out.push(self.more.len() as f64);
+        out.extend(self.more.iter().flat_map(|m| [m.0 as f64, m.1 as f64]));
+    }
 }
 impl Best {
+    /// 占地加带子，一个弯再抵 bend 格
+    pub fn price(&self, bend: f64) -> f64 {
+        let (mut belts, mut bends) = (0, 0);
+        for c in self.chains.iter() {
+            belts += c.cells.len();
+            bends += c.cells.windows(3).filter(|w| (w[1].0 - w[0].0, w[1].1 - w[0].1) != (w[2].0 - w[1].0, w[2].1 - w[1].1)).count();
+        }
+        self.area() + belts as f64 + bend * bends as f64
+    }
+    /// 从这张（还没打磨的）起换着走法。rough 是它的 price，least 由调用方填打磨后的
+    pub fn start(&self, rough: f64) -> Start {
+        Start { q: self.q.clone(), at: self.at, h: self.s.h.clone(), picks: self.picks.clone(), spots: self.spots.clone(), more: self.more.clone(), rough, least: rough }
+    }
     pub fn vert(&self) -> Option<&Vert> {
         self.s.full.as_ref().map(|f| &f.0)
     }
@@ -99,9 +148,9 @@ fn trod(p: &Model, v: &Vert, site: &Site, chains: &[Chain]) -> i32 {
     on.into_iter().filter(|&c| c).count() as i32
 }
 
-/// 从哪起头再走：横着挪过的底子（比 P 整片往右挪了几格），喷涂机的放法，先占住的供电，排法，照着走的上一回
+/// 从哪起头再走：横着挪过的底子（和 P 差多少），喷涂机的放法，先占住的供电，排法，照着走的上一回
 struct Go<'a> {
-    q: Option<(&'a Rc<Model>, i32)>,
+    q: Option<(&'a Rc<Model>, At)>,
     spots: Spots,
     more: Vec<(i32, i32)>,
     picks: Option<Vec<usize>>,
@@ -367,8 +416,9 @@ impl Trial {
     /// 在这样的通道高下走最多 tries 回，每回不成就在出事的地方换排法、挪喷涂机
     fn attempt(&mut self, kit: &mut Kit, heights: &[i32], tries: f64, go: Go) -> Res<Option<Best>> {
         let own = self.p.clone();
-        let (q, dx) = go.q.unwrap_or((&own, 0));
-        let Some(s) = self.settle(kit, go.q.map(|(q, dx)| (&**q, dx)), heights, f64::INFINITY)? else {
+        let (q, at) = go.q.unwrap_or((&own, At::default()));
+        let dx = at.all;
+        let Some(s) = self.settle(kit, go.q.map(|(q, at)| (&**q, at.all)), heights, f64::INFINITY)? else {
             return Ok(self.give("站放不下"));
         };
         let h = &s.h;
@@ -388,12 +438,12 @@ impl Trial {
             };
             let layout = self.layout(q, v, dx, &chosen, &spots, &more);
             let mut step = 1.0;
-            let fail = match build(kit, layout, Try { trim: false, probe, like: like.as_deref(), doubt, lamps: &[] })? {
+            let fail = match build(kit, layout, Try { trim: false, probe, like: like.as_deref(), doubt, lamps: &[], swap: false })? {
                 Ok(r) => {
                     doubt = None;
                     let chains = chain_cells(&q.base, &r)?;
                     if let Some(nodes) = fill(q, v, &r.site, chains.iter().flat_map(|c| &c.cells).map(|c| (c.0, c.1)), &r.gap) {
-                        return Ok(Some(Best { q: q.clone(), w: q.w, h: v.h, s: s.clone(), routed: Rc::new(r), chains: chains.into(), nodes: nodes.into(), spots, more, picks: pick, dx, saved: 0, same: false }));
+                        return Ok(Some(Best { q: q.clone(), w: q.w, h: v.h, s: s.clone(), routed: Rc::new(r), chains: chains.into(), nodes: nodes.into(), spots, more, picks: pick, at, saved: 0, same: false, again: None }));
                     }
                     self.why = UNLIT.into();
                     let Gap::Short(g) = r.gap else { return Err(Odd) };
@@ -753,7 +803,7 @@ impl Trial {
     }
 
     /// 从走通了的 best 改一点再走：先照它补供电的地方占住；补过供电的不行再不占、让它重新挑。like：照着上一回的线走不走
-    fn again(&mut self, kit: &mut Kit, best: &Best, h: &[i32], tries: f64, q: Option<(&Rc<Model>, i32)>, like: bool) -> Res<Option<Best>> {
+    fn again(&mut self, kit: &mut Kit, best: &Best, h: &[i32], tries: f64, q: Option<(&Rc<Model>, At)>, like: bool) -> Res<Option<Best>> {
         let go = |more: Vec<(i32, i32)>| Go { q, spots: best.spots.clone(), more, picks: same_picks(h, &best.s.h, &best.picks), like: like.then(|| best.routed.walked.clone()) };
         let r = self.attempt(kit, h, tries, go(best.more.clone()))?;
         if r.is_some() || best.more.is_empty() {
@@ -785,10 +835,74 @@ impl Trial {
         Ok(best)
     }
 
+    /// 照 start 换着走法再走几遍：通道多高不动，段换一种排法、喷涂机换个地方起头，占地加带子加弯最少的留下，连同它自己的起点；没有更少的是 None。
+    /// 花到 work 这么多活为止
+    pub fn roll(&mut self, kit: &mut Kit, mut start: Start, work: f64, bend: f64) -> Res<Option<(Best, Start)>> {
+        let from = kit.used();
+        let mut out = None;
+        for _ in 0..ROLL_MOST {
+            if kit.used() - from >= work || kit.late() {
+                break;
+            }
+            let mut picks = start.picks.clone();
+            for (c, pick) in picks.iter_mut().enumerate() {
+                if self.rnd.next() < ROLL_LANES {
+                    let all = self.plans_of(kit, c, start.h[c], &[]).len();
+                    *pick = (self.rnd.next() * all as f64) as usize;
+                }
+            }
+            let mut spots = start.spots.clone();
+            for g in &mut spots.groups {
+                if self.rnd.next() < ROLL_COATS {
+                    let skip = (self.rnd.next() * self.rnd.next() * ROLL_REACH) as i32;
+                    *g = Spot { skip, flip: self.rnd.next() < 0.3, lift: self.rnd.next() < 0.25 };
+                }
+            }
+            let q = start.q.clone();
+            let go = Go { q: Some((&q, start.at)), spots, more: start.more.clone(), picks: Some(picks), like: None };
+            let Some(r) = self.attempt(kit, &start.h, 1.0, go)? else { continue };
+            let rough = r.price(bend);
+            if rough > start.rough * ROLL_SLACK {
+                continue;
+            }
+            let t = self.trim(kit, r.clone())?;
+            let least = t.price(bend);
+            if least < start.least {
+                start = Start { least, ..r.start(rough) };
+                out = Some(t);
+            }
+        }
+        Ok(out.map(|b| (b, start)))
+    }
+    /// 交出去的起点（Start::put）读回来，照这份底子接着走
+    pub fn resume(&self, r: &mut Reader) -> Res<Start> {
+        // 坏的起点别拿来开大数组：换着走法的图都不大，哪个数也到不了这么多
+        let some = |v: i32| if v.abs() <= START_MOST { Ok(v) } else { Err(Odd) };
+        let least = r.num()?;
+        let at = At { all: some(r.int()?)?, left: some(r.int()?)?, right: some(r.int()?)?, w: some(r.int()?)? };
+        let rough = r.num()?;
+        let h = (0..self.channels).map(|_| some(r.int()?).and_then(|h| if h >= 0 { Ok(h) } else { Err(Odd) })).collect::<Res<Vec<_>>>()?;
+        let picks = (0..self.channels).map(|_| r.many()).collect::<Res<Vec<_>>>()?;
+        let mut spots = Spots::new(&self.p.base);
+        for s in spots.groups.iter_mut().chain(&mut spots.pilers).chain(&mut spots.fans) {
+            *s = Spot { skip: some(r.int()?)?, flip: r.flag()?, lift: r.flag()? };
+        }
+        let more = (0..some(r.int()?)?).map(|_| Ok((some(r.int()?)?, some(r.int()?)?))).collect::<Res<Vec<_>>>()?;
+        if !r.0.is_empty() || self.p.w + at.w <= 0 {
+            return Err(Odd);
+        }
+        Ok(Start { q: Rc::new(moved(&self.p, at)), at, h, picks, spots, more, rough, least })
+    }
+
     /// 走通了、也收好了，把带子打磨短：占地、摆法不动，照原来的线重走一遍（build.rs 的 route）。供电补不齐就把原来补的钉在原处再来，还不行就还是原来那张
     pub fn trim(&mut self, kit: &mut Kit, best: Best) -> Res<Best> {
-        for pin in [false, true] {
-            if let Some(r) = self.rebuild(kit, &best, pin)? {
+        // 几条增产剂带换着喂以后补不上电的，不换再来
+        for (pin, swap) in [(false, true), (true, true), (false, false), (true, false)] {
+            if !swap && best.q.base.mix.iter().all(Option::is_none) {
+                break;
+            }
+            let r = self.rebuild(kit, &best, pin, swap)?;
+            if let Some(r) = r {
                 return Ok(r);
             }
         }
@@ -796,7 +910,7 @@ impl Trial {
     }
 
     /// 照 old 再摆一回、照着它的线走，走通了打磨。pin：供电就钉在 old 补好的那几处
-    fn rebuild(&mut self, kit: &mut Kit, old: &Best, pin: bool) -> Res<Option<Best>> {
+    fn rebuild(&mut self, kit: &mut Kit, old: &Best, pin: bool, swap: bool) -> Res<Option<Best>> {
         let s = old.s.clone();
         let (v, seats) = s.full.as_ref().ok_or(Odd)?;
         let Some(chosen) = self.choose(kit, &s.h, seats, &old.picks) else { return Err(Odd) };
@@ -805,11 +919,12 @@ impl Trial {
         if pin {
             more.extend(old.nodes.iter().skip(old.routed.site.nodes.len()));
         }
-        let layout = self.layout(&q, v, old.dx, &chosen, &old.spots, &more);
-        let Ok(mut r) = build(kit, layout, Try { trim: true, probe: false, like: Some(&old.routed.walked), doubt: None, lamps: &old.nodes })? else { return Ok(None) };
+        let layout = self.layout(&q, v, old.at.all, &chosen, &old.spots, &more);
+        let Ok(mut r) = build(kit, layout, Try { trim: true, probe: false, like: Some(&old.routed.walked), doubt: None, lamps: &old.nodes, swap })? else { return Ok(None) };
         let q = match r.chains.take() {
             Some(chains) => {
                 let mut b: Base = (*q.base).clone();
+                b.mix.resize(chains.len(), None);
                 b.chains = chains;
                 Rc::new(Model { base: Rc::new(b), ..(*q).clone() })
             }
@@ -818,13 +933,12 @@ impl Trial {
         let chains = chain_cells(&q.base, &r)?;
         let Some(nodes) = fill(&q, v, &r.site, chains.iter().flat_map(|c| &c.cells).map(|c| (c.0, c.1)), &r.gap) else { return Ok(None) };
         let saved = trod(&old.q, v, &old.routed.site, &old.chains) - trod(&q, v, &r.site, &chains);
-        Ok(Some(Best { q, w: old.w, h: old.h, s: s.clone(), routed: Rc::new(r), chains: chains.into(), nodes: nodes.into(), spots: old.spots.clone(), more, picks: old.picks.clone(), dx: old.dx, saved, same: old.same }))
+        Ok(Some(Best { q, w: old.w, h: old.h, s: s.clone(), routed: Rc::new(r), chains: chains.into(), nodes: nodes.into(), spots: old.spots.clone(), more, picks: old.picks.clone(), at: old.at, saved, same: old.same, again: None }))
     }
 
     /// 从 at 起，不用 dead 里的挪法，一列列能收到哪：只看摆不摆得下、高不高过 height，不走线
     fn slide(&mut self, kit: &mut Kit, mut at: At, dead: &[usize], h: &[i32], height: i32) -> Res<Vec<Moved>> {
         let p = self.p.clone();
-        let none = vec![0; p.cx.len()];
         let is_left = left_stations(&p);
         let (west, east) = p.rims();
         let r = p.base.power.as_ref().map_or(0, |w| w.r);
@@ -843,8 +957,7 @@ impl Trial {
             let [all, left, right] = MOVES[i];
             let next = At { all: at.all + all, left: at.left + left, right: at.right + right, w: at.w - 1 };
             if !off[i] {
-                let dx: Vec<i32> = is_left.iter().map(|&l| if l { next.left } else { next.right }).collect();
-                let q = shifted(&p, &none, next.all, Some(&dx), p.w + next.w);
+                let q = shift(&p, &is_left, next);
                 if inside(&q) && height as f64 <= q.w as f64 * self.ratio + 1e-9 && self.settle(kit, Some((&q, next.all)), h, f64::INFINITY)?.is_some_and(|s| s.height <= height) {
                     out.push(Moved { at: next, q: Rc::new(q), i });
                     at = next;
@@ -870,7 +983,7 @@ impl Trial {
             while lo < hi && hi > far && !kit.stop() {
                 let mid = if hi == way.len() && lo == 0 { hi } else { (far + 1).max((lo + hi + 1) >> 1) };
                 let to = &way[mid - 1];
-                let q = Some((&to.q, to.at.all));
+                let q = Some((&to.q, to.at));
                 let h = best.s.h.clone();
                 let tries = self.times(NARROW_TRIES);
                 let mut r = self.again(kit, &best, &h, tries, q, true)?.filter(|r| r.h <= best.h);
@@ -895,6 +1008,15 @@ impl Trial {
         }
         Ok(best)
     }
+}
+
+/// p 照 at 挪
+fn shift(p: &Model, is_left: &[bool], at: At) -> Model {
+    let dx: Vec<i32> = is_left.iter().map(|&l| if l { at.left } else { at.right }).collect();
+    shifted(p, &vec![0; p.cx.len()], at.all, Some(&dx), p.w + at.w)
+}
+fn moved(p: &Model, at: At) -> Model {
+    shift(p, &left_stations(p), at)
 }
 
 /// 哪些站在工厂左边（按各行头尾的平均算中线）

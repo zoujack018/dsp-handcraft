@@ -175,7 +175,7 @@ export function scanRange(from, count, opts) {
   return found;
 }
 
-// ---------- 概率缓存按每个条件记一位，另记母星系两行；完整特征用于对拍 ----------
+// ---------- 预计算概率表：每个条件记一位，另记母星系两行 ----------
 const BIT = {
   deut: 1 << 0, ice: 1 << 1, spike: 1 << 2, siti: 1 << 11,
   o6: 1 << 3, o6lock: 1 << 4, blue6: 1 << 5, blue6lock: 1 << 6, five6: 1 << 20, five6lock: 1 << 21,
@@ -184,6 +184,7 @@ const BIT = {
   // 两个不同的恒星系：two 有两个，twolock 两个都有潮汐锁定
   o12two: 1 << 26, o12twolock: 1 << 27, blue12two: 1 << 28, blue12twolock: 1 << 29, five12two: 1 << 30, five12twolock: 1 << 31,
 };
+export const HOME_BITS = Object.keys(HOME).reduce((m, k) => m | BIT[k], 0);
 const RARE6 = (v) => 1 << (12 + RARES.indexOf(v));
 
 /** 一个种子的条件：[位, 母星系行星（巨星、母星以外）主题 × 2 + 潮汐锁定 …]；判断同 scanSeed，有测试对着它查 */
@@ -214,7 +215,11 @@ export function seedFeatures(seed, starCount = 64) {
       if (near) bits |= BIT[`${k}6`] | (lock ? BIT[`${k}6lock`] : 0);
     }
   }
-  const home = g.stars[0];
+  return homeFeatures(g.stars[0], bits);
+}
+
+/** 只勾母星系时，离线可用 createBirthSystem 多数一些种子。 */
+export function homeFeatures(home, bits = 0) {
   for (const k of Object.keys(HOME)) if (home.planets.some(HOME[k])) bits |= BIT[k];
   const rec = [bits];
   for (const p of home.planets) if (p.type !== 5 && !p.birth) rec.push(p.theme * 2 + (p.tidalLock === '1:1' ? 1 : 0));
@@ -244,6 +249,11 @@ export function wishBits(w) {
   return m;
 }
 
+/** 两行即使选了同一主题，也要有两颗不同行星。沿用逐个搜索的配对规则。 */
+export function featureRowsOk(rec, rows) {
+  return !rows.length || rowsOk(rec.slice(1).map((c) => ({ theme: c >> 1, tidalLock: c & 1 ? '1:1' : null })), rows);
+}
+
 /** 一批 seedFeatures 里满足条件的有几个 */
 export function countMatches(recs, w) {
   const m = wishBits(w);
@@ -251,8 +261,7 @@ export function countMatches(recs, w) {
   let n = 0;
   for (const r of recs) {
     if ((r[0] & m) !== m) continue;
-    if (rows.length && !rowsOk(r.slice(1).map((c) => ({ theme: c >> 1, tidalLock: c & 1 ? '1:1' : null })), rows)) continue;
-    n++;
+    if (featureRowsOk(r, rows)) n++;
   }
   return n;
 }

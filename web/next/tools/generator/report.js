@@ -2,6 +2,7 @@
 // beltless / crash、继续优化 ok（detail 'improve'）、复制 copy、点赞 like、分享 share、页面脚本出错 jserror；页面底下的反馈 feedback。
 // 不带个人信息（服务器不存 IP、浏览器标识）；本地文件、localhost 打开的不发（telemetry.js 的 reportOn），反馈除外（用户自己点的，同旧版）
 import { tracker, reportBase, SESSION, catchErrors, trackOpen } from '../../../src/telemetry.js';
+import { sentMs, withSpeedBand } from '../../../src/estimate-speed.js';
 import { planResult, flatResult, prevOf, improveResult } from '../../../src/gen-events.js';
 import { classify } from '../../../../src/report-codes.js';
 import { version } from '../../../../package.json';
@@ -30,7 +31,7 @@ export const engineOf = (d, broken = false) => {
 };
 
 /** 第 seq 次生成没排成。kind：error 没排出来 / infeasible 不可行 / check 独立检查没过 / beltless 无带蓝图没出来 / crash 后台线程崩了 */
-export function reportFail(kind, msg, details, { seq, params, ms, machines }) {
+export function reportFail(kind, msg, details, { seq, params, ms, machines, benchMs }) {
   try {
     msg = String(msg ?? '').slice(0, 600);
     const code = classify({ kind, msg, params }).code;
@@ -40,29 +41,29 @@ export function reportFail(kind, msg, details, { seq, params, ms, machines }) {
     const key = `${kind}|${JSON.stringify(same)}`;
     if (reported.has(key)) return;
     reported.add(key);
-    events.send(kind, { seq, msg, details: details?.length ? details.slice(0, 8) : null, code, targets: params?.targets ?? null, machines: machines ?? null, ms: Number.isFinite(ms) ? Math.round(ms) : null, params, prev });
+    events.send(kind, { seq, msg, details: details?.length ? details.slice(0, 8) : null, code, targets: params?.targets ?? null, machines: machines ?? null, ms: Number.isFinite(ms) ? Math.round(ms) : null, params, result: withSpeedBand(benchMs), prev });
   } catch {
     /* 报不出去不影响页面 */
   }
 }
 /** 第 seq 次生成排出来了：result 是 gen-events.js 的 planResult / flatResult */
-function reportOk(result, { seq, params, ms, machines }) {
+function reportOk(result, { seq, params, ms, machines, benchMs }) {
   try {
     const prev = prevOf(lastFailed, seq, params);
     lastFailed = null;
-    events.send('ok', { seq, targets: params?.targets ?? null, machines: machines ?? null, ms: Number.isFinite(ms) ? Math.round(ms) : null, params, result, prev });
+    events.send('ok', { seq, targets: params?.targets ?? null, machines: machines ?? null, ms: Number.isFinite(ms) ? Math.round(ms) : null, params, result: withSpeedBand(benchMs, result), prev });
   } catch {
     /* 报不出去不影响页面 */
   }
 }
 /**
  * 排回来一张（同旧版 reportResult）：没排出来、不可行、独立检查没过的各报一次，排出来了报 ok。flat 是无带蓝图（stats：宽、高、带数）。
- * ctx：{ seq 第几次生成, params 上报带的设置（state.js 的 reportParams）, machines 预告的建筑数, broken「Rust 加速」开着却加载失败 }
+ * ctx：{ seq 第几次生成, params 上报带的设置（state.js 的 reportParams）, machines 预告的建筑数, benchMs 开排时已有的测速（只发档位）, broken「Rust 加速」开着却加载失败 }
  */
 export function reportResult(d, ctx, { flat = null } = {}) {
-  const c = { ...ctx, ms: d?.ms };
+  const c = { ...ctx, ms: sentMs(d) };
   if (!d || d.error) return reportFail(flat ? 'beltless' : 'error', d?.error ?? '后台没回结果', d?.suggestRaw ? [`建议外部供应：${d.suggestRaw}`] : null, c);
-  if (flat) return reportOk(flatResult({ stats: flat, zone: d.zone, issues: d.check?.errors ?? [] }), c);
+  if (flat) return reportOk(flatResult({ stats: flat, cells: d.cells, zone: d.zone, issues: d.check?.errors ?? [] }), c);
   if (!d.feasible) {
     const msgs = [...(d.penalties ?? []).map((p) => p.msg), ...(d.validate?.errors ?? [])];
     return reportFail('infeasible', msgs[0] ?? '不可行', msgs.slice(1), c);
@@ -71,9 +72,9 @@ export function reportResult(d, ctx, { flat = null } = {}) {
   reportOk({ ...planResult(d), ...engineOf(d, ctx?.broken) }, c);
 }
 /** 继续优化回来了（换没换都报，同旧版 onImproved） */
-export function reportImproved(d, { seq, params, machines, broken = false }) {
+export function reportImproved(d, { seq, params, machines, benchMs, broken = false }) {
   try {
-    events.send('ok', { seq, detail: 'improve', targets: params?.targets ?? null, machines: machines ?? null, ms: Math.round(d.improve?.ms ?? 0), params, result: { ...improveResult(d), ...engineOf(d, broken) } });
+    events.send('ok', { seq, detail: 'improve', targets: params?.targets ?? null, machines: machines ?? null, ms: Math.round(d.improve?.ms ?? 0), params, result: withSpeedBand(benchMs, { ...improveResult(d), ...engineOf(d, broken) }) });
   } catch {
     /* 报不出去不影响页面 */
   }

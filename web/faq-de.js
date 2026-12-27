@@ -61,7 +61,12 @@ export const ABOUT_DE = {
       },
       {
         q: 'Sammelt ihr meine Daten?',
-        a: ['Keine persönlichen Daten und keine IP-Adressen.', 'Wir sammeln anonyme Einträge, etwa zu fehlgeschlagenen Erzeugungen, Kopien, Likes und geteilten Links, um die Seite zu verbessern.'],
+        a: [
+          'Um die Seite zu verbessern, erfassen wir, ob die Erstellung eines Bauplans gelingt. Wir erfassen auch Kopien, Likes und geteilte Links. Diese Einträge enthalten keine IP-Adressen.',
+          'Beim Öffnen einer Seite erfassen wir außerdem, von welcher Website du kommst, an wie vielen Tagen du schon hier warst, die Größe von Bildschirm und Fenster und ungefähr, wie viele Threads dein Prozessor hat. Einträge zur Erstellung enthalten die gewählten Ziele und Einstellungen.',
+          'Wenn möglich, erfassen wir dabei auch, wie viel Prozent der Bauplanfläche die Gebäude ohne Fließbänder belegen.',
+          'Der Generator misst die Leistung auf deinem Gerät, um die Dauer der Erstellung zu schätzen. Er sendet nur den ungefähren Bereich des Zeitfaktors. Die genaue Messdauer in Millisekunden bleibt auf deinem Gerät. Wir verwenden den Bereich nur für bessere Zeitschätzungen und Leistungsanalysen. Wir identifizieren damit keine Spieler.',
+        ],
       },
     ],
   },
@@ -89,7 +94,12 @@ export const ABOUT_DE = {
       },
       {
         q: 'Sammelt ihr meine Daten?',
-        a: ['Keine persönlichen Daten und keine IP-Adressen.', 'Wir sammeln anonyme Einträge, etwa zu fehlgeschlagenen Erzeugungen, Kopien, Likes und geteilten Links, um die Seite zu verbessern.'],
+        a: [
+          'Um die Seite zu verbessern, erfassen wir, ob die Erstellung eines Bauplans gelingt. Wir erfassen auch Kopien, Likes und geteilte Links. Diese Einträge enthalten keine IP-Adressen.',
+          'Beim Öffnen einer Seite erfassen wir außerdem, von welcher Website du kommst, an wie vielen Tagen du schon hier warst, die Größe von Bildschirm und Fenster und ungefähr, wie viele Threads dein Prozessor hat. Einträge zur Erstellung enthalten die gewählten Ziele und Einstellungen.',
+          'Wenn möglich, erfassen wir dabei auch, wie viel Prozent der Bauplanfläche die Gebäude ohne Fließbänder belegen.',
+          'Der Generator misst die Leistung auf deinem Gerät, um die Dauer der Erstellung zu schätzen. Er sendet nur den ungefähren Bereich des Zeitfaktors. Die genaue Messdauer in Millisekunden bleibt auf deinem Gerät. Wir verwenden den Bereich nur für bessere Zeitschätzungen und Leistungsanalysen. Wir identifizieren damit keine Spieler.',
+        ],
       },
     ],
   },

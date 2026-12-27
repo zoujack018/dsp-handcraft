@@ -3,6 +3,8 @@
 //! 走线以前它们照原来的位置放，货带和增产剂带再绕着去凑它，绕的比走的还多。这里反过来：别的都不动，拆下一组，
 //! 它要接的几头在哪都知道，放哪儿、朝哪边总路程最短就放哪儿。远近先数步数估（绕开建筑和现在的带子），从估得最近的试起，真走一遍算准；
 //! 剩下的估出来都不比手上的省就停。
+mod share;
+
 use std::collections::VecDeque;
 
 use crate::build::{ends, Coat, End, Net, Pile, Site};
@@ -68,19 +70,20 @@ struct Job<'a> {
     spots: Spots,
     /// 每格每层被几台喷涂机、集装机占着
     held: Vec<u8>,
-    /// 每条带经过的，先后可能改过
+    /// 每条带经过的，先后可能改过；挨着的两样之间是第几条线
     chains: Vec<Vec<Part>>,
+    ids: Vec<Vec<usize>>,
     /// 改过先后没有
     moved: bool,
 }
-/// 换过地方没有；改过先后的话，每条带现在的先后
+/// 换过地方没有；改过先后的话，每条带现在经过的，还有它们之间从头数下来各是第几条线
 pub struct Mended {
     pub any: bool,
-    pub chains: Option<Vec<Vec<Part>>>,
+    pub chains: Option<(Vec<Vec<Part>>, Vec<usize>)>,
 }
 
-/// 给每组喷涂机、每台集装机重找地方，增产剂带重排先喂哪组后喂哪组；nets、site、路线跟着改
-pub fn mend(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, nets: &mut [Net]) -> Res<Mended> {
+/// 给每组喷涂机、每台集装机重找地方，增产剂带重排先喂哪组后喂哪组；nets、site、路线跟着改。swap：几条增产剂带的换不换着喂
+pub fn mend(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, nets: &mut [Net], swap: bool) -> Res<Mended> {
     let b = &*p.base;
     if b.groups.is_empty() && b.pilers.is_empty() {
         return Ok(Mended { any: false, chains: None });
@@ -88,10 +91,23 @@ pub fn mend(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, nets: &mut [Net
     let mut held = vec![0; (site.w * site.h * 8) as usize];
     let taken = site.coats.iter().flat_map(|&c| claimed(c)).chain(site.piles.iter().flat_map(|&q| piled(b.over, q)));
     taken.filter(|c| site.inside(c.0, c.1)).for_each(|c| held[slot(site, c)] += 1);
-    let mut j = Job { kit, p, v, site, nets, spots: Spots::new(b), held, chains: b.chains.clone(), moved: false };
+    let mut nos = 0..;
+    let ids = b.chains.iter().map(|c| nos.by_ref().take(c.len().saturating_sub(1)).collect()).collect();
+    let mut j = Job { kit, p, v, site, nets, spots: Spots::new(b), held, chains: b.chains.clone(), ids, moved: false };
     let mut any = false;
     let mut todo = vec![true; b.groups.len() + b.pilers.len()]; // 先排各组喷涂机，再排各台集装机。自己没动过、接着的几组也没动过的，不用再看
-    'all: for _ in 0..SWEEPS {
+    let classes = b.mix.iter().flatten().max().map_or(0, |m| m + 1);
+    'all: for turn in 0..SWEEPS {
+        // 头一遍把喷涂机各放好了再换着喂
+        for m in (0..classes).filter(|_| swap && turn > 0) {
+            if j.kit.late() {
+                break 'all;
+            }
+            for g in j.share(m)? {
+                any = true;
+                todo[g] = true;
+            }
+        }
         for c in 0..j.chains.len() {
             if j.kit.late() {
                 break 'all;
@@ -112,7 +128,8 @@ pub fn mend(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, nets: &mut [Net
             }
         }
     }
-    Ok(Mended { any, chains: j.moved.then_some(j.chains) })
+    let Job { chains, ids, moved, .. } = j;
+    Ok(Mended { any, chains: moved.then(|| (chains, ids.concat())) })
 }
 
 fn slot(s: &Site, (x, y, k): (i32, i32, i32)) -> usize {
@@ -210,7 +227,6 @@ impl Job<'_> {
 
     /// 第 c 条带上连着喂的几组，换个先后、换个方向走更短就换。换过的是哪几组
     fn reorder(&mut self, c: usize) -> Res<Vec<usize>> {
-        let first = self.chains[..c].iter().map(|c| c.len().saturating_sub(1)).sum::<usize>();
         let feeds = |p: &Part| matches!(p, Part::Feeds(_));
         let chain = &self.chains[c];
         let Some(a) = chain.iter().position(feeds) else { return Ok(Vec::new()) };
@@ -233,8 +249,8 @@ impl Job<'_> {
         let (w, h) = (self.site.w, self.site.h);
         let far: Vec<[Vec<u16>; 2]> = two.iter().map(|t| t.0.map(|(x, y)| if self.site.inside(x, y) { flood(w, h, &walls, [(x, y)].into_iter()) } else { vec![FAR; (w * h) as usize] })).collect();
         let ends_of = |ends: &[End]| (flood(w, h, &walls, ends.iter().map(|e| (e.x, e.y))), ends.iter().map(|e| e.k).collect::<Vec<_>>());
-        let head = (a > 0).then(|| ends_of(&self.nets[first + a - 1].src));
-        let tail = (z < chain.len()).then(|| ends_of(&self.nets[first + z - 1].dst));
+        let head = (a > 0).then(|| ends_of(&self.nets[self.ids[c][a - 1]].src));
+        let tail = (z < chain.len()).then(|| ends_of(&self.nets[self.ids[c][z - 1]].dst));
         let cell = |(x, y): (i32, i32)| if x >= 0 && y >= 0 && x < w && y < h { (y * w + x) as usize } else { 0 };
         let steps = |far: &[u16], to: (i32, i32), up: i32| far[cell(to)] as f64 + up as f64 * SLOPE_COST;
         // 从第 s 组（反不反着）出来，走进第 t 组
@@ -281,7 +297,7 @@ impl Job<'_> {
             return Ok(Vec::new());
         }
         // 真走一遍
-        let all: Vec<usize> = (a.max(1)..(z + 1).min(self.chains[c].len())).map(|j| first + j - 1).collect();
+        let all: Vec<usize> = (a.max(1)..(z + 1).min(self.chains[c].len())).map(|j| self.ids[c][j - 1]).collect();
         let mut most = -WORTH;
         let mut old = Vec::with_capacity(all.len());
         for &i in &all {
@@ -377,9 +393,8 @@ impl Job<'_> {
             _ => false,
         };
         let mut out = Vec::new();
-        let mut net = 0;
-        for chain in &self.chains {
-            for w in chain.windows(2) {
+        for (chain, ids) in self.chains.iter().zip(&self.ids) {
+            for (w, &net) in chain.windows(2).zip(ids) {
                 let leg = |part, out| Leg { net, far: Vec::new(), ks: Vec::new(), part, out };
                 match (mine(w[0]), mine(w[1])) {
                     (true, true) => return None,
@@ -387,7 +402,6 @@ impl Job<'_> {
                     (false, true) => out.push(leg(w[1], false)),
                     _ => (),
                 }
-                net += 1;
             }
         }
         out.sort_by_key(|l| matches!(l.part, Part::Feeds(_))); // 货带先走

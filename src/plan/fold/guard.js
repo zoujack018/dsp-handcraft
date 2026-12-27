@@ -68,11 +68,18 @@ function readLine(bp) {
     const head = list[0];
     const tail = list.at(-1);
     const tiers = [...new Set(list.map(kindOf))].sort(); // 哪怕只有一节换成慢的，整条都慢
-    return { ends: `${port(head.inputObjIdx, head.inputFromSlot)}>${port(tail.outputObjIdx, tail.outputToSlot)}|${icon(head)}|${icon(tail)}|${tiers}`, sorters: [], coats: [], piles: list.piles, feeds: 0 };
+    const from = at.get(head.inputObjIdx);
+    const item = station(from) ? from.parameters?.storage?.[(from.parameters?.slots?.[head.inputFromSlot]?.storageIdx ?? 0) - 1]?.itemId : head.parameters?.iconId;
+    return { item: item ?? 0, fan: at.get(tail.outputObjIdx)?.itemId === SPLITTER, ends: `${port(head.inputObjIdx, head.inputFromSlot)}>${port(tail.outputObjIdx, tail.outputToSlot)}|${icon(head)}|${icon(tail)}|${tiers}`, sorters: [], coats: [], piles: list.piles, feeds: 0, by: [] };
   });
 
   // 喷涂机：骑在哪条带上、哪条带喂它
   let loose = 0;
+  const into = new Map(chains.flatMap((list, i) => (at.get(list.at(-1).outputObjIdx)?.itemId === SPLITTER ? [[list.at(-1).outputObjIdx, i]] : [])));
+  const itemOf = (i, depth = 0) => {
+    const up = into.get(chains[i][0].inputObjIdx);
+    return up == null || depth > 50 ? lines[i].item : itemOf(up, depth + 1);
+  };
   const coaters = B.filter((b) => b.itemId === COATER);
   for (const c of coaters) {
     const { x, y, z } = pos(c);
@@ -82,6 +89,7 @@ function readLine(bp) {
     if (!on || !feed) loose++;
     if (on) lines[on[0]].coats.push(on[1]);
     if (feed) lines[feed[0]].feeds++;
+    if (on && feed) lines[on[0]].by.push(itemOf(feed[0]));
   }
   // 分拣器：接哪台、放还是取、哪一档、过滤什么，它上游有几台喷涂机
   const sorters = B.filter((b) => isSorter(b.itemId));
@@ -95,20 +103,23 @@ function readLine(bp) {
     lines[chain].sorters.push({ i, text: `${put ? '+' : '-'}${name.get(other.index)}:${kindOf(s)}:${s.filterId}` });
   }
   // 分流器分出来的带，按它上游那条是什么认（一路认到进口）
-  const into = new Map(chains.flatMap((list, i) => (at.get(list.at(-1).outputObjIdx)?.itemId === SPLITTER ? [[list.at(-1).outputObjIdx, i]] : [])));
   const from = (i, depth = 0) => {
     const up = into.get(chains[i][0].inputObjIdx);
     return up == null || depth > 50 ? '' : `分自（${text(lines[up], up, depth + 1)}）`;
   };
-  const text = (l, i, depth = 0) => `${from(i, depth)}${l.ends}|喷${l.coats.length}|供${l.feeds}|集${l.piles.length}|${l.sorters.map((s) => `${s.text}:${l.coats.filter((k) => k < s.i).length}:${l.piles.filter((k) => k < s.i).length}`).sort().join()}`;
+  // 只喂喷涂机的增产剂带另算：哪条喂哪几台可以换，喂空了的可以不要（rust/crates/fold/src/mend/share.rs）
+  const spray = (l) => l.feeds > 0 && !l.sorters.length && !l.coats.length && !l.piles.length && !l.fan;
+  const text = (l, i, depth = 0) => `${from(i, depth)}${l.ends}|喷${l.by.sort().join()}|供${spray(l) ? '' : l.feeds}|集${l.piles.length}|${l.sorters.map((s) => `${s.text}:${l.coats.filter((k) => k < s.i).length}:${l.piles.filter((k) => k < s.i).length}`).sort().join()}`;
   return {
     machines: machines.map((b) => `${kindOf(b)}:${b.recipeId}:${JSON.stringify(b.parameters)}`),
-    stations: stations.map((b) => `${kindOf(b)}:${JSON.stringify({ ...b.parameters, slots: (b.parameters?.slots ?? []).map((s) => JSON.stringify(s)).sort() })}`),
+    stations: stations.map((b) => `${kindOf(b)}:${JSON.stringify({ ...b.parameters, slots: null })}`),
+    ports: stations.flatMap((b, i) => (b.parameters?.slots ?? []).filter((s) => s.dir).map((s) => `${i}:${JSON.stringify(s)}`)).sort(byText),
     coaters: coaters.map((b) => `${kindOf(b)}:${JSON.stringify(b.parameters)}`).sort(byText),
     sorters: sorters.length,
     pilers: B.filter((b) => b.itemId === PILER).length,
     fans: B.filter((b) => b.itemId === SPLITTER).length,
-    lines: lines.map(text).sort(byText),
+    lines: lines.flatMap((l, i) => (spray(l) ? [] : [text(l, i)])).sort(byText),
+    sprays: lines.flatMap((l, i) => (spray(l) ? [text(l, i)] : [])).sort(byText),
     loose,
     portTwice: new Set(usedPorts).size !== usedPorts.length,
   };
@@ -129,7 +140,8 @@ export function sameLine(before, after) {
   }
   const differ = (x, y) => x.length !== y.length || x.some((v, i) => v !== y[i]);
   if (differ(a.machines, b.machines)) return '工厂或配方不一样';
-  if (differ(a.stations, b.stations)) return '站不一样';
+  // 站口只许少在不要了的那几条增产剂带上
+  if (differ(a.stations, b.stations) || !within(b.ports, a.ports) || a.ports.length - b.ports.length > a.sprays.length - b.sprays.length) return '站不一样';
   if (b.portTwice) return '一个站口接两条带';
   if (a.sorters !== b.sorters) return `分拣器 ${a.sorters} → ${b.sorters} 根`;
   if (a.pilers !== b.pilers) return `自动集装机 ${a.pilers} → ${b.pilers} 台`;
@@ -137,10 +149,20 @@ export function sameLine(before, after) {
   if (differ(a.coaters, b.coaters)) return '喷涂机不一样';
   if (b.loose) return `${b.loose} 台喷涂机没压在带上`;
   if (a.lines.length !== b.lines.length) return `带子 ${a.lines.length} → ${b.lines.length} 条`;
+  if (!within(b.sprays, a.sprays)) return '增产剂带的来路不一样';
   const changed = a.lines.filter((v, i) => v !== b.lines[i]).length;
   if (changed) return `${changed} 条带连的不一样`;
   const over = overArm(after);
   return over > overArm(before) ? `手臂头顶有 ${over} 处半层带` : null;
+}
+
+/** few 里的每一样 all 里都有，不多出来（两个都排好序了） */
+function within(few, all) {
+  let i = 0;
+  return few.every((v) => {
+    while (i < all.length && all[i] !== v) i++;
+    return i++ < all.length;
+  });
 }
 
 /** 接在带子上的分拣器：{ s, belt 接的那节带, machine 另一头, put 往带上放 } */

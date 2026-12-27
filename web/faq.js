@@ -64,7 +64,12 @@ export const ABOUT = {
         },
         {
           q: '会收集我的数据吗？',
-          a: ['不收集个人信息，不记 IP。', '我们会收集生成失败、复制、点赞、分享等匿名记录，用来改善体验。'],
+          a: [
+            '为改善体验，我们会记录生成蓝图是否成功，以及复制、点赞、分享等操作。这些记录不含 IP 地址。',
+            '打开页面时，会记从哪个网站来、来过几天、屏幕和窗口大小、处理器线程数的大致范围。生成记录带着选的目标和设置。',
+            '生成记录还会包含能算出的除带利用率，也就是扣除传送带后，设施占蓝图面积的比例。',
+            '生成器会在本机测速来估算用时。测速结果只上报估时乘数的大致范围，不发送精确的测速毫秒数。这个范围只用于改进估时和分析性能，不用于识别玩家。',
+          ],
         },
       ],
       tipsTitle: '已知游戏机制',
@@ -127,7 +132,12 @@ export const ABOUT = {
         },
         {
           q: 'Do you collect my data?',
-          a: ['No personal information, and no IP addresses.', 'We collect anonymous records such as failed generations, copies, likes and shares to improve the experience.'],
+          a: [
+            'We log successful and failed blueprint generations, copies, likes and shares to improve the site. These records exclude IP addresses.',
+            "When you open a page, we also log the site you came from, how many days you have visited, your screen and window size, and a rough range for your processor's thread count. Generation records include the targets and settings you chose.",
+            'When available, generation records include the percentage of blueprint area occupied by buildings, excluding belts.',
+            'The generator runs a local benchmark to estimate generation time. When the benchmark is available, the generator reports only a rough range for the time multiplier. The exact benchmark time in milliseconds stays on your device. We use the range only to improve estimates and analyze performance. We do not use it to identify players.',
+          ],
         },
       ],
       tipsTitle: 'Known game mechanics',
@@ -160,7 +170,12 @@ export const ABOUT = {
         },
         {
           q: '会收集我的数据吗？',
-          a: ['不收集个人信息，不记 IP。', '我们会收集生成失败、复制、点赞、分享等匿名记录，用来改善体验。'],
+          a: [
+            '为改善体验，我们会记录生成蓝图是否成功，以及复制、点赞、分享等操作。这些记录不含 IP 地址。',
+            '打开页面时，会记从哪个网站来、来过几天、屏幕和窗口大小、处理器线程数的大致范围。生成记录带着选的目标和设置。',
+            '生成记录还会包含能算出的除带利用率，也就是扣除传送带后，设施占蓝图面积的比例。',
+            '生成器会在本机测速来估算用时。测速结果只上报估时乘数的大致范围，不发送精确的测速毫秒数。这个范围只用于改进估时和分析性能，不用于识别玩家。',
+          ],
         },
       ],
     },
@@ -187,7 +202,12 @@ export const ABOUT = {
         },
         {
           q: 'Do you collect my data?',
-          a: ['No personal information, and no IP addresses.', 'We collect anonymous records such as failed generations, copies, likes and shares to improve the experience.'],
+          a: [
+            'We log successful and failed blueprint generations, copies, likes and shares to improve the site. These records exclude IP addresses.',
+            "When you open a page, we also log the site you came from, how many days you have visited, your screen and window size, and a rough range for your processor's thread count. Generation records include the targets and settings you chose.",
+            'When available, generation records include the percentage of blueprint area occupied by buildings, excluding belts.',
+            'The generator runs a local benchmark to estimate generation time. When the benchmark is available, the generator reports only a rough range for the time multiplier. The exact benchmark time in milliseconds stays on your device. We use the range only to improve estimates and analyze performance. We do not use it to identify players.',
+          ],
         },
       ],
     },

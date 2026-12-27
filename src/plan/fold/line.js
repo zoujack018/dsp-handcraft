@@ -1,7 +1,8 @@
 // 普通产线叠带的一份活（tasks.js 的 kind 'fold'，在帮手线程里做）：叠一张，走通、过门、过检查，再试跑；产不够的换一张，都不够就边叠边试跑地再找一遍。
 //
 // 和切块拼大图的 foldChecked 不同：不一定在赤道，不一定接站，试跑也在这里做（哪张产不够就换一张，不用整条线重排）。
-import { FOLD_LINE_GRACE as GRACE, FOLD_LINE_BACK as BACK, FOLD_SEED, FOLD_WORK, FOLD_LINE_RETRY_SEED } from '../tuning.js';
+import { better, countBends, rollable } from './roll.js';
+import { FOLD_LINE_GRACE as GRACE, FOLD_LINE_BACK as BACK, FOLD_SEED, FOLD_WORK, FOLD_LINE_RETRY_SEED, FOLD_ROLL, FOLD_BEND } from '../tuning.js';
 import { firstClear } from '../../emit/latitude.js';
 import { blueprintStats } from '../../metrics/blueprint.js';
 import { isLanky } from '../../metrics/shape.js';
@@ -24,6 +25,7 @@ const clearAt = (bp, clear) => clear >= 1 || firstClear(bp.buildings, NARROW.fil
  *   check 独立检查的选项 { edgePorts, requireWarpers, missingWarpers }, goals [{ item, rate }], stack, tech 试跑要的（同 flowTasks），
  *   still 占地照原图、只把带子打磨短的那种：true 只做它，false 不做，不给就是叠不成才做；ground 只做它、带子只走地面（没解锁抬升的存档），
  *   watch 成品是哪样：它进站那条带上给流速监测器留一格，
+ *   roll 只做它：{ from 起点, seed }，照叠好的一张换着走法再走一份（roll.js）；rolls 叠完自己再换着走法走几份，
  *   trial: false 只叠不试跑（many.js 自己挑哪张去试），again 直接从「边叠边试跑」那遍做起 }
  * 回 { ok: true, str, w, h, stats { area, usedCells, exBelt, beltCells }, share 试跑出到几成（够是 1）, rates, untried } 或 { ok: false, why, near }；
  * trial: false 时回 { ok: true, all: 最小的几张 { str, w, h, stats, untried, flow 试跑要派的几份活（量不了是 null） }，小的在前 }。
@@ -41,7 +43,7 @@ export function foldLine(task) {
   return { ...runLine(task, counted, counts), ...counts };
 }
 
-function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, ground = false, still: alone = null, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false, workOnly = false }, route = fold, counts = null) {
+function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, ground = false, still: alone = null, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false, roll = null, rolls = 0, workOnly = false }, route = fold, counts = null) {
   const now = performance.now();
   const until = now + ms;
   const last = now + Math.max(ms, most);
@@ -74,9 +76,15 @@ function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = I
   };
   /** 量不了的也不要：分拣器可能伸长了，够不够全看试跑 */
   const short = (one) => (!one ? LOOSE : one.share === 1 ? null : one.share == null ? '产量量不了' : `试跑 ${Math.round(one.share * 1000) / 10}%`);
-  const how = { seed, work, workOnly, zone: high ? 'high' : null, maxAspect, until, last, cap, check, watch, quick: true, turns: true, trim: true };
+  const how = { seed, work, workOnly, zone: high ? 'high' : null, maxAspect, until, last, cap, check, watch, quick: true, turns: true, trim: true, roll: FOLD_ROLL > 0, bend: FOLD_BEND };
   // 没解锁抬升的存档，平铺图又全在地面：不叠，只把带子打磨短。变不短的不要
   if ((ground || alone) && direct) return { ok: false, why: '占地照原图的没有第二张' };
+  const recent = (l = []) => l.slice(-BACK).reverse();
+  if (roll) {
+    const [one] = recent(route(str, { ...how, roll: { ...roll, work: FOLD_ROLL }, accept: gate }).all);
+    const x = one && untested(one, { goals, stack, tech });
+    return x && !loose(x.stats, one) ? { ok: true, all: [x] } : { ok: false, why: x ? LOOSE : '换着走法没有更省的' };
+  }
   if (!direct) {
     /** 叠一遍。打磨过的带子挡了口，收口往外加列，出了格：不打磨的再叠一遍 */
     const lay = (more) => {
@@ -84,8 +92,14 @@ function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = I
       return !made.ok && made.why?.startsWith(WIDER) && performance.now() < until ? route(str, { ...how, ...more, trim: false, accept: gate }) : made;
     };
     const r = ground || alone ? { ok: false, why: ground ? '只走地面' : '占地照原图' } : lay();
-    const recent = (l = []) => l.slice(-BACK).reverse();
     const few = recent(r.all);
+    // 换着走法最多用掉剩下时间的一半，留着试跑、补叠
+    let top = rolls && few.length ? sized(few[0]) : null;
+    for (let i = 1, t = performance.now(), end = t + (until - t) / 2; i <= rolls && rollable(top) && performance.now() < end; i++) {
+      const [one] = recent(route(str, { ...how, roll: { from: top.again, seed: i, work: FOLD_ROLL }, accept: gate }).all);
+      const x = one && sized(one);
+      if (x && better(x, top)) few.unshift(top = x);
+    }
     // 叠不小、小了却松：占地照原图的也行，带子打磨短就好
     const { x: W, y: H } = before.areas[0].size;
     const still = () => (alone === false || W * H > cap || performance.now() > until ? [] : recent(route(str, { ...how, still: true, ground, accept: gate }).all));
@@ -122,9 +136,11 @@ function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = I
   return { ok: false, why: near ? short(near) : '没试跑完', near };
 }
 
+/** 给叠好的一张数上带子和弯，好比哪张省 */
+const sized = (one) => ({ ...one, stats: blueprintStats(one.bp), bends: countBends(one.bp) });
 /** 叠好还没试跑的一张 */
-function untested({ str, w, h, bp, saved }, how) {
-  return { str, w, h, stats: blueprintStats(bp), saved, untried: untriedMachines(bp), flow: flowTasks(bp.buildings, how).tasks ?? null };
+function untested({ str, w, h, bp, saved, again }, how) {
+  return { ...(again && { again, bends: countBends(bp) }), str, w, h, stats: blueprintStats(bp), saved, untried: untriedMachines(bp), flow: flowTasks(bp.buildings, how).tasks ?? null };
 }
 
 /** 试跑一张：够不够定下来就停。量不了（有不认得的建筑、没有 Rust）返回 null；过了 until 还没定下来的当不够（late） */

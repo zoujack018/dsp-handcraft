@@ -109,8 +109,8 @@ if (fs.existsSync(wasmSrc)) {
   fs.copyFileSync(path.join(root, 'rust/dsp-engine.LICENSE.txt'), path.join(OUT, 'dsp-engine.LICENSE.txt'));
 }
 
-// 种子查找器找种子、算概率的后台线程（web/src/seed-worker.js，新旧两版同一份；旧版内联成 Blob，新版单独一个带哈希的文件 a/seed-worker-<哈希>.js），
-// 点「往后找」或碰到找种子那块才开（tools/seed/search.js）。地址做成模块 nx:seed
+// 种子查找器往后找的后台线程（web/src/seed-worker.js，新旧两版同一份；旧版内联成 Blob，新版单独一个带哈希的文件 a/seed-worker-<哈希>.js），
+// 点「往后找」才开（tools/seed/search.js）。地址做成模块 nx:seed
 const seedWorker = await esbuild.build({ absWorkingDir: root, entryPoints: ['web/src/seed-worker.js'], bundle: true, write: false, format: 'iife', platform: 'browser', target: ['es2020'], minify: !dev, legalComments: 'none', logLevel: 'error' });
 const seedWorkerSrc = seedWorker.outputFiles[0].text;
 const seedWorkerName = `seed-worker-${crypto.createHash('sha256').update(seedWorkerSrc).digest('hex').slice(0, 8)}.js`;

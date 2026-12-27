@@ -6,7 +6,7 @@ import { initHead } from './head.js';
 import { makeConverter } from './i18n/convert.js';
 import { createGalaxy, starKind, starKindName, nearestStar, themeName, itemName } from '../../src/seed/index.js';
 import { parseSeedInput, parseHash, formatHash, pad8, RESOURCE_OPTIONS, STAR_MIN, STAR_MAX, DEFAULTS } from './seed-input.js';
-import { probabilityKey, sampleMatches, probabilityStats, chanceWithin, addProbabilityBatch } from './seed-probability.js';
+import { createProbabilities } from './seed-probability.js';
 import { scanRange, emptyWish, activeRows, starRows, wishActive, hasRare, raresOf, isO, isBlueGiant, RARES, RARE_ITEM } from './seed-scan.js';
 import { BIRTH_PLANETS } from './seed-birth.js';
 import { createNebula, SKY } from './seed-nebula.js';
@@ -330,7 +330,7 @@ function syncControls() {
   $('stars').value = String(state.starCount);
   $('res').value = String(state.resource);
   syncMore();
-  renderProb(probOn); // 恒星数可能换了（链接、星区地址、点了别的恒星数找到的种子）
+  renderProb(); // 恒星数可能换了（链接、星区地址、点了别的恒星数找到的种子）
 }
 // 「种子」后面的齿轮：展开、收起恒星数和资源倍率；收着时不是默认的那样写在齿轮后面（分享来的链接常带别的恒星数）
 function syncMore() {
@@ -1855,7 +1855,7 @@ $('random').addEventListener('click', () => goSeed(Math.floor(Math.random() * 10
 $('stars').addEventListener('change', () => {
   state.starCount = Number($('stars').value);
   compute();
-  renderProb(probOn);
+  renderProb();
 });
 $('res').addEventListener('change', () => {
   state.resource = Number($('res').value);
@@ -2084,22 +2084,15 @@ function fillPool() {
     url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
     for (let t = 0; t < THREADS; t++) {
       const wk = new Worker(url);
-      // 一个线程两样活：找种子（onScan，每次点「往后找」换一个）和算概率（kind: 'prob'）
-      wk.onmessage = (e) => (e.data.kind === 'prob' ? probGot(wk, e.data) : wk.onScan?.(e));
       wk.onerror = (e) => {
         e.preventDefault?.();
-        // 失败的在途采样放回队列；改用页面计算，不能留下永远等不到的统计空洞。
         workersUnavailable = true;
         for (const worker of pool) {
-          const job = worker.probJob;
-          const p = job && probs.get(job.key);
-          if (p) p.retry.push(job);
           worker.onmessage = worker.onerror = null;
           worker.terminate();
         }
         pool.length = 0;
         wk.onErr?.(e);
-        probFeed();
       };
       pool.push(wk);
     }
@@ -2170,7 +2163,7 @@ function startSearch() {
       const i = take();
       if (i >= 0) wk.postMessage(job(i));
     };
-    wk.onScan = (e) => {
+    wk.onmessage = (e) => {
       if (e.data.run !== run.id) return; // 停下以前发出去的，不要了
       if (got(e.data.id, e.data.found)) feed();
     };
@@ -2199,120 +2192,20 @@ function finish(run) {
   search.end = run.found >= CAP ? (run.last + 1) % 100000000 : (run.from + run.flushed * CHUNK) % 100000000;
   renderFoot();
   renderResults();
-  probFeed(); // 找的时候让出来的线程接着算概率
+  probs.searched(run, CHUNK, TIME_CAP);
+  renderProb();
 }
 
 // ---------- 找种子：概率（「找种子」后面那个数） ----------
-// 对当前整组条件直接采样。预算仍为每次操作 20 秒；快速条件可查更多种子。
-// 按有效条件和恒星数缓存，换回来接着算；搜索优先，旧条件的回复只进入旧缓存。
-const PROB_N = 1000000;
-const PROB_MIN = 1000;
-const PROB_BATCH = 100;
-const PROB_TIME = 20000;
-const probs = new Map();
-let probOn = false;
-function probOf() {
-  const w = wishNow();
-  const key = probabilityKey(state.starCount, w);
-  if (!probs.has(key)) {
-    // 每项仅存计数和在途批次；限制反复改条件留下的缓存。
-    if (probs.size >= 24) probs.delete(probs.keys().next().value);
-    probs.set(key, { key, starCount: state.starCount, wish: w, tested: 0, hits: 0, next: 0, until: 0, cpuMs: 0, pending: new Map(), retry: [] });
-  }
-  return probs.get(key);
+const probs = createProbabilities({ legacy: true });
+window.dsphcProb = probs.history;
+function renderProb() {
+  const { text, tip, warn } = probs.read(state.starCount, wish);
+  $('find-p').textContent = text;
+  $('find-p').title = tip;
+  $('find-warn').textContent = warn;
+  $('find-warn').hidden = !warn;
 }
-function probTake(p, count = PROB_BATCH) {
-  if (performance.now() > p.until) return null;
-  if (p.retry.length) {
-    const job = p.retry.shift();
-    if (job.count > count) {
-      p.retry.unshift({ ...job, from: job.from + count, count: job.count - count });
-      return { ...job, count };
-    }
-    return job;
-  }
-  if (p.next >= PROB_N) return null;
-  const from = p.next;
-  count = Math.min(count, PROB_N - from);
-  p.next += count;
-  return { kind: 'prob', key: p.key, from, count, starCount: p.starCount, wish: p.wish };
-}
-function probFeed() {
-  if (!probOn || search.run || !wishActive(wish)) return;
-  const p = probOf();
-  const workers = fillPool();
-  if (workers.length) {
-    for (const wk of workers) {
-      if (wk.probBusy) continue;
-      const job = probTake(p);
-      if (!job) break;
-      wk.probBusy = true;
-      wk.probJob = job;
-      wk.postMessage(job);
-    }
-    return;
-  }
-  // 无 Worker：一次最多 10 个，下一段前重新检查当前条件和搜索状态。
-  if (probFeed.busy) return;
-  const job = probTake(p, 10);
-  if (!job) return;
-  probFeed.busy = true;
-  setTimeout(() => {
-    const t0 = performance.now();
-    const hits = sampleMatches(job.from, job.count, job);
-    addProbabilityBatch(p, { ...job, hits, ms: performance.now() - t0 });
-    probFeed.busy = false;
-    renderProb(false);
-    probFeed();
-  }, 0);
-}
-function probGot(wk, data) {
-  wk.probBusy = false;
-  wk.probJob = null;
-  const p = probs.get(data.key);
-  if (p && addProbabilityBatch(p, data)) renderProb(false);
-  probFeed();
-}
-const permyriad = (p) => Number((10000 * p).toPrecision(2));
-/** 概率值保留万分比；悬停可看命中数和采样区间。零命中只报上限。 */
-function renderProb(touch = true) {
-  const el = $('find-p');
-  const on = wishActive(wish);
-  const p = on ? probs.get(probabilityKey(state.starCount, wishNow())) : null;
-  const stats = p && p.tested >= PROB_MIN ? probabilityStats(p.hits, p.tested) : null;
-  el.title = '随便一个种子满足这些条件的概率';
-  if (!stats) el.textContent = '';
-  else {
-    if (!stats.hits) {
-      const up = 10000 * stats.upper;
-      const mag = 10 ** Math.floor(Math.log10(up));
-      el.textContent = `概率不到 ${Number((Math.ceil(up / mag - 1e-9) * mag).toPrecision(1))}‱`;
-    } else el.textContent = `概率约 ${Number((10000 * stats.estimate).toPrecision(stats.hits < 10 ? 1 : 2))}‱`;
-    el.title = `抽样 ${stats.tested} 个，符合 ${stats.hits} 个；约 95% 采样区间 ${permyriad(stats.lower)}–${permyriad(stats.upper)}‱`;
-  }
-  renderWarn(p, stats);
-  if (touch && on) startProb();
-}
-function renderWarn(p, stats) {
-  const el = $('find-warn');
-  let text = '';
-  if (stats && p.cpuMs > 0) {
-    // 用同一组条件的实际计算速度；暂停、切条件和排队时间不算计算时间。
-    const speed = p.tested / (p.cpuMs / 1000) * (pool.length || 1);
-    // 连概率上界也难以在一轮搜到才提示，不从零命中猜「一亿种子里没有」。
-    if (chanceWithin(stats.upper, speed * (TIME_CAP / 1000)) < 0.5) text = '很难找：点一次「往后找」多半找不到，放宽一两样试试';
-  }
-  el.textContent = text;
-  el.hidden = !text;
-}
-function startProb() {
-  probOn = true;
-  if (!wishActive(wish)) return;
-  probOf().until = performance.now() + PROB_TIME;
-  probFeed();
-}
-for (const ev of ['pointerenter', 'focusin', 'touchstart']) $('finder').addEventListener(ev, startProb, { once: true, passive: true });
-window.dsphcProb = () => [...probs.values()].map((p) => ({ key: p.key, starCount: p.starCount, seeds: p.tested, hits: p.hits, cpuMs: p.cpuMs, ...probabilityStats(p.hits, p.tested) }));
 $('find').addEventListener('click', startSearch);
 $('find-stop').addEventListener('click', () => search.run && finish(search.run));
 

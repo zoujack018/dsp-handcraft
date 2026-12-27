@@ -34,13 +34,14 @@ export function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal =
   const B = r.buildings;
   const isBelt = (b) => b.itemId >= 2001 && b.itemId <= 2003;
   const belts = B.filter(isBelt);
-  const ground = new Set();
+  const ground = new Set(), belted = new Set(); // 地面上占了的格、里面是带的格
   const K = (x, y) => `${Math.round(x)},${Math.round(y)}`;
   for (const b of B) {
     const o = b.localOffset[0];
     const h = isStation(b) ? 3 : b.itemId === 2314 || b.itemId === 2212 ? 1 : 0;
     if (isBelt(b) && o.z > 0.25) continue;
     for (let dx = -h; dx <= h; dx++) for (let dy = -h; dy <= h; dy++) ground.add(K(o.x + dx, o.y + dy));
+    if (isBelt(b)) belted.add(K(o.x, o.y));
   }
   const area = r.width * r.height;
   const st = B.find(isStation);
@@ -72,7 +73,7 @@ export function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal =
       maxLevel: Math.max(0, ...belts.map((b) => Math.round(b.localOffset[0].z * 2))),
       roads: null,
       fill: 1,
-      space: { space: ground.size / area, factory: (r.fracs * 9) / area, rows: 1 },
+      space: { space: ground.size / area, exBelt: (ground.size - belted.size) / area, factory: (r.fracs * 9) / area, rows: 1 },
       longestBelt: 0,
       sorterLengths: {},
       power: model.power ? { name: model.power.name, count: model.power.nodes.length, ext: '' } : null,

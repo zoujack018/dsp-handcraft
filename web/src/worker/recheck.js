@@ -2,7 +2,7 @@
 import { foldMs } from '../../../src/plan/fold/clock.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { runTask } from '../../../src/plan/tasks.js';
-import { CROSS_ROWS } from '../../../src/plan/tuning-live.js';
+import { CROSS_ROWS, FOLD_ROLL_MORE } from '../../../src/plan/tuning-live.js';
 import { FROM, describePlan } from './describe.js';
 import { flowMore } from './flow.js';
 import { foldTask, foldedResult } from './fold.js';
@@ -47,7 +47,7 @@ async function checkOne(next, { m, now, pool, ms }) {
   if (!d.check.ok || !d.feasible || !d.validate.ok) return null;
   const task = foldTask({ ...d, squash: m.d.squash }, m.p); // 压扁过的图，长宽比上限照旧守
   if (task) {
-    const job = { ...task, cap: Math.min(areaOf(d), now.folded ? areaOf(now) : Infinity), ms };
+    const job = { ...task, cap: Math.min(areaOf(d), now.folded ? areaOf(now) : Infinity), ms, rolls: FOLD_ROLL_MORE };
     const r = await (pool ? pool.run(job) : runTask(job));
     const x = r.ok && foldedResult(d, m.p, { from: d[FROM], r });
     if (x && costOf(x) < costOf(d)) d = x;

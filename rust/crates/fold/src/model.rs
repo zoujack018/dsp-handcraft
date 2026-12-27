@@ -27,6 +27,9 @@ impl Reader<'_> {
         let v = self.num()?;
         if v.fract() == 0.0 && v.abs() <= 1e6 { Ok(v as i32) } else { Err(Odd) }
     }
+    pub fn many(&mut self) -> Res<usize> {
+        usize::try_from(self.int()?).map_err(|_| Odd)
+    }
     pub fn flag(&mut self) -> Res<bool> {
         Ok(self.num()? != 0.0)
     }
@@ -307,6 +310,8 @@ pub struct Group {
     pub station: Option<usize>,
     pub ends_chain: bool,
     pub members: Vec<Coater>,
+    /// 一分钟最多吃几个增产剂
+    pub load: f64,
 }
 #[derive(Clone)]
 pub struct Piler {
@@ -371,6 +376,10 @@ pub struct Base {
     /// 每台分流器原来第几行
     pub fans: Vec<i32>,
     pub chains: Vec<Vec<Part>>,
+    /// 每条带是第几类增产剂带：同一类的，喂的喷涂机可以换来换去（src/plan/fold/feeds.js）
+    pub mix: Vec<Option<usize>>,
+    /// 一条增产剂带一分钟送得了几个
+    pub feed_most: f64,
     pub heights0: Vec<i32>,
     /// 换到工厂另一侧的是哪几段（flip.rs），原图是空的
     pub turned: Vec<usize>,
@@ -668,7 +677,7 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
     let coaters = r.int()?.max(0) as usize;
     let mut group_of = vec![usize::MAX; coaters];
     let mut group_x = Vec::new();
-    let groups = r.list(|r| {
+    let mut groups = r.list(|r| {
         let (k, turn) = (r.int()?, r.nth(4)?);
         group_x.push(r.int()?);
         let dir = (r.int()?, r.int()?);
@@ -678,7 +687,7 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
             group_of[id] = group_x.len() - 1;
             Ok(Coater { id, x: r.int()?, y: r.int()?, back: (r.int()?, r.int()?), around: [r.maybe(stations.len())?, r.maybe(stations.len())?] })
         })?;
-        if members.is_empty() { Err(Odd) } else { Ok(Group { k, turn, dir, station, ends_chain, members }) }
+        if members.is_empty() { Err(Odd) } else { Ok(Group { k, turn, dir, station, ends_chain, members, load: 0.0 }) }
     })?;
     if group_of.contains(&usize::MAX) {
         return Err(Odd);
@@ -713,12 +722,16 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
         return Err(Odd);
     }
 
+    let feed_most = r.num()?;
+    let mix = chains.iter().map(|_| r.maybe(chains.len())).collect::<Res<Vec<_>>>()?;
+    groups.iter_mut().try_for_each(|g| r.num().map(|v| g.load = v))?;
+
     let mut edges = vec![-0.5];
     edges.extend(rows.iter().flat_map(|r| [(r.cy - r.below) as f64 - 0.5, (r.cy + r.above) as f64 + 0.5]));
     edges.push(h as f64 - 0.5);
     let station_dy = if stations.len() > 1 { [station_dy(station_ew, gap)?, station_dy(station_ew, gap_pls)?] } else { Default::default() };
     let base = Base {
-        h, north_south, edge, watch, ew, given, wide, power, ports, over, items, kinds, rows, kind_of, segs, sorters, lanes, gaps, stations, groups, group_of, pilers, fans, chains, station_dy, edges,
+        h, north_south, edge, watch, ew, given, wide, power, ports, over, items, kinds, rows, kind_of, segs, sorters, lanes, gaps, stations, groups, group_of, pilers, fans, chains, mix, feed_most, station_dy, edges,
         heights0: heights0.clone(),
         turned: Vec::new(),
     };

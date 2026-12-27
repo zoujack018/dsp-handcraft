@@ -33,6 +33,7 @@ import * as X from './ext.js';
 import { graphCam } from './graph-cam.js';
 import { load, save as store, paramsOf, reportParams, writeTech, watchTech, sprayParts, sprayValue, autoSorterOn, canAutoSort, lastUses, saveUses, oldAspect, rareAllOn } from './state.js';
 import { forecastProblem } from '../../../src/forecast.js';
+import { coarseMs } from '../../../src/estimate-speed.js';
 import { ACID, goalsOut, takeLink, applyLink, shareCode, beltsOf, towerRate, pruneRecipes } from './share.js';
 import { HELP, bigDialog, howtoDialog, timeoutDialog } from './dialogs.js';
 import { picsReady } from '../../ui/icon.js';
@@ -177,7 +178,7 @@ if (xmasOn()) import('./festive.js').then((m) => { paintXmas = m.festive({ root,
 /** 第几次生成（上报串起来用，同旧版）：planSeq 正在排的、shownSeq 图上这张、copiedSeq 复制过的、likedSeq 点过赞的；sent 上报带的设置（state.js 的 reportParams） */
 let planSeq = 0, shownSeq = 0, copiedSeq = 0, likedSeq = 0, sent = null;
 /** broken：「Rust 加速」开着、可 wasm 取不到（页面已经改回 JS），上报时记一次，免得看着像自己关的（同旧版 engineOf） */
-const reportCtx = () => ({ seq: planSeq, params: sent, machines: ui.fc?.machines ?? null, broken: st.rust === '1' && ui.rustOff });
+const reportCtx = (seq = planSeq) => ({ seq, benchMs: runBenchMs, params: sent, machines: ui.fc?.machines ?? null, broken: st.rust === '1' && ui.rustOff });
 /** 上报那块（report.js）：与后台代码一起取（不挡首屏），之后上报都等它；取的时候顺便接上「页面脚本出错也报」 */
 let RP = null;
 const rep = () => (RP ??= import('./report.js'));
@@ -816,6 +817,7 @@ function runPlan(params, { force = false, timed = true, rescue = false, elapsed 
   forced = force;
   lastParams = params;
   improveKey = null; // 排新的一张：上一张不能再继续优化（后台也放掉了）
+  if (!elapsed) runBenchMs = benchMs; // 测速有时比开排晚，只记开排那一刻已有的值。超时改切块沿用原来那份
   sent = reportParams(params, { rust: st.rust === '1' && !ui.rustOff && RUST_SITE, xmas: xmasOn() });
   planKey = params.layout === 'line' ? keyOf(params) : null; // 只有有带的直接生成能继续优化（同旧版）
   if (!force) planIP = params.beacon !== '0' ? drawMonitorIP() : undefined; // 联动 IP 只在生成新图时抽（同旧版）
@@ -834,7 +836,7 @@ function runPlan(params, { force = false, timed = true, rescue = false, elapsed 
 }
 
 // ---------- 排有带的时限（同旧版 app.js 的 beltTimeout，decisions「引擎和默认值」那条 50 / 100 秒的规矩） ----------
-let beltTimer = 0, benchMs = null;
+let beltTimer = 0, benchMs = null, runBenchMs = null;
 let pauseWait = null; // 发了暂停、等后台回话（paused）：{ id, params, why, timer, elapsed, rescue, was }
 let pausedPlan = null; // 暂停着、等「强制继续」接着排的那一份：{ id, params, elapsed, was }；was 是停下时的进度（keepRun）
 let forced = false; // 正在排的这一份是「强制继续」的：排到底，不再计时（同旧版）
@@ -871,8 +873,8 @@ function beltTimeout(id, params, t0, rescue = false) {
   const ms = Math.round(performance.now() - t0), sec = Math.round(ms / 1000);
   const why = `有带的排了 ${num(sec)} 秒还没排完。`;
   const giveUp = () => {
-    const c = { ...reportCtx(), ms };
-    rep().then((r) => r.reportFail('error', `排有带的超时：${sec} 秒没排完（${params.effort} 时限 ${Math.round(beltTimeLimit(params.effort) / 1000)} 秒），问改用一塔一物`, [`测速 ${benchMs == null ? '-' : Math.round(benchMs)} 毫秒，${navigator.hardwareConcurrency || '?'} 个线程`], c));
+    const about = coarseMs(ms), c = { ...reportCtx(), ms: about };
+    rep().then((r) => r.reportFail('error', `排有带的超时：${about / 1000} 秒左右没排完（${params.effort}），问改用一塔一物`, [`${navigator.hardwareConcurrency || '?'} 个线程`], c));
     finishRun();
     look('open');
   };
@@ -1001,7 +1003,7 @@ async function onResult(d, { improved = false } = {}) {
   if (pauseWait?.id === reqId) dropPaused();
   const cutRun = cutFor;
   cutFor = null;
-  if (cutRun && d?.ms > 0) d.ms += cutRun.elapsed; // 整条排到时限改来切块的：整条排用掉的算进用时
+  if (cutRun && d?.ms > 0) Object.assign(d, { ms: d.ms + cutRun.elapsed, late: cutRun.elapsed }); // 整条排到时限改来切块的：整条排用掉的算进用时
   else if (d && !(d.ms > 0) && ui.run) d.ms = performance.now() - ui.run.t0 + ui.run.base; // 无带、阵列的回信不带用时（或写 0）：照页面自己记的
   finishRun();
   ui.res = d;
@@ -1855,6 +1857,7 @@ function improve() {
   if (!canImprove()) return generate();
   clearCopy();
   reqId++;
+  runBenchMs = benchMs;
   startRun(true); // 优化时长由后台按这张图的用时决定
   engine.send({ type: 'improve', id: reqId });
   render();
@@ -1873,7 +1876,7 @@ async function onImproved(d) {
     return toast(d.error, { kind: 'warn' });
   }
   const im = d.improve ?? {}, secs = ((im.ms ?? took) / 1000).toFixed((im.ms ?? took) < 1e5 ? 1 : 0);
-  { const c = { seq: shownSeq, params: sent, machines: ui.fc?.machines ?? null, broken: st.rust === '1' && ui.rustOff }; rep().then((r) => r.reportImproved(d, c)); }
+  { const c = reportCtx(shownSeq); rep().then((r) => r.reportImproved(d, c)); }
   if (im.changed) {
     const [w0, h0] = ui.drawn?.size ?? [0, 0];
     const key = improveKey;

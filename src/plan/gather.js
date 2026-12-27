@@ -365,7 +365,7 @@ export function gatherFolded({ Q, site, chains: { cells }, nodes }, ground = fal
   const lines = cells.map((c) => c.slice());
   const ports = Q.chains.flatMap(({ parts }, line) =>
     [parts[0], parts.at(-1)].flatMap((q, last) => {
-      if (!q.port) return [];
+      if (!q.port || !cells[line].length) return []; // 空的是并到别的增产剂带上去了
       const own = last ? cells[line].slice().reverse() : cells[line];
       return [{ line, io: q.port, item: q.item, side: q.side, ...keepOf(own, own.length - 1, ([x, y, z]) => stops.get(id(x, y, z))) }];
     }),

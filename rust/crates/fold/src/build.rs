@@ -225,6 +225,11 @@ impl End {
     fn new(x: i32, y: i32, k: i32, dir: i32, flat: bool) -> End {
         End { x, y, k, dir, not: -1, flat, cost: 0.0, port: -1, slot: -1, row: -1, wall: (0, 0, 0) }
     }
+    /// 顺着走的方向往前（n = 1）、往后（-1）那一格。只问方向定死的
+    pub fn beyond(&self, n: i32) -> (i32, i32, i32) {
+        let (dx, dy) = TURNS.get(self.dir as usize).copied().unwrap_or((0, 0));
+        (self.x + n * dx, self.y + n * dy, self.k)
+    }
     /// 交给 Router 的样子
     pub fn row(&self, site: &Site) -> [f64; 6] {
         [site.node(self.x, self.y, self.k) as f64, self.dir as f64, self.not as f64, self.flat as u32 as f64, self.cost, self.port as f64]
@@ -250,15 +255,21 @@ pub struct Walked {
     straight: bool,
 }
 impl Walked {
-    fn take(router: &Router, site: &Site, nets: Vec<Net>, straight: bool) -> Rc<Walked> {
+    /// order：几条带之间换过喂法的，从头数下来各是第几条线
+    fn take(router: &Router, site: &Site, nets: Vec<Net>, straight: bool, order: Option<Vec<usize>>) -> Rc<Walked> {
         let (w, area) = (site.w as usize, (site.w * site.h) as usize);
         let path = |i: usize| {
             let (from, to, cells) = router.path(i);
             let cells = if straight || !router.hit(i) { cells.map(|n| ((n % area % w) as i32, (n % area / w) as i32, (n / area) as i32)).collect() } else { Vec::new() };
             Path { from: from as usize, to: to as usize, cells }
         };
-        let paths = (0..nets.len()).map(path).collect();
-        Rc::new(Walked { nets, paths, straight })
+        let Some(order) = order else {
+            let paths = (0..nets.len()).map(path).collect();
+            return Rc::new(Walked { nets, paths, straight });
+        };
+        let mut nets: Vec<Option<Net>> = nets.into_iter().map(Some).collect();
+        let paths = order.iter().map(|&i| path(i)).collect();
+        Rc::new(Walked { nets: order.iter().filter_map(|&i| nets[i].take()).collect(), paths, straight })
     }
 }
 /// 走通了的工地
@@ -291,6 +302,8 @@ pub struct Try<'a> {
     pub like: Option<&'a Walked>,
     pub doubt: Option<usize>,
     pub lamps: &'a [(i32, i32)],
+    /// 打磨时几条增产剂带换不换着喂
+    pub swap: bool,
 }
 
 /// 只摆不走，看看供电差哪些；摆不下是 None
@@ -349,7 +362,10 @@ fn place(kit: &mut Kit, l: Layout) -> Res<Result<Site, Fail>> {
     Ok(r?.map(|()| site))
 }
 
-fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, t: Try) -> Res<Result<(Gap, Rc<Walked>, Option<Vec<Vec<Part>>>), Fail>> {
+/// 走通了：供电还缺什么，走好的线，改过的话每条带现在经过的
+type Done = (Gap, Rc<Walked>, Option<Vec<Vec<Part>>>);
+
+fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, t: Try) -> Res<Result<Done, Fail>> {
     let b = &*p.base;
     let mut nets = nets_of(p, v, site)?;
     // 站口、夹带的出口有好几个高度可选：只走地面的，架着的不算
@@ -406,22 +422,22 @@ fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, t: Try) -> Res<Res
             let (n, cells) = kit.router.clashes();
             let at = cells.map(|c| c % (site.w * site.h) as usize).map(|c| ((c % site.w as usize) as f64, (c / site.w as usize) as f64)).collect();
             let n = n.max(1); // 没撞的是有线自己绕回来了，也算一处
-            let walked = (n <= NEARLY).then(|| Walked::take(&kit.router, site, nets, false));
+            let walked = (n <= NEARLY).then(|| Walked::take(&kit.router, site, nets, false, None));
             return Ok(Err(Fail { probed: t.probe, things: site.things(), walked, ..Fail::new(format!("撞 {n} 处"), at) }));
         }
         Step::Clear => (),
     }
-    let mut chains = None;
+    let (mut chains, mut order) = (None, None);
     if t.trim {
         // 死头往里收，一条条线重走，喷涂机放回最省处
         tips(kit, p, v, site);
         let clock = kit.clock();
         kit.router.polish(clock);
-        let m = mend(kit, p, v, site, &mut nets)?;
+        let m = mend(kit, p, v, site, &mut nets, t.swap)?;
         if m.any {
             kit.router.polish(clock);
         }
-        chains = m.chains;
+        (chains, order) = m.chains.unzip();
     } else {
         kit.router.straighten();
     }
@@ -434,7 +450,7 @@ fn route(kit: &mut Kit, p: &Model, v: &Vert, site: &mut Site, t: Try) -> Res<Res
         Gap::Short(g) if g.want.is_none() => return unlit(g),
         _ => (),
     }
-    Ok(Ok((gap, Walked::take(&kit.router, site, nets, true), chains)))
+    Ok(Ok((gap, Walked::take(&kit.router, site, nets, true, order), chains)))
 }
 
 /// 一条线两头一起挪了几格、中间没有新挡着的，就整条跟着挪。old、was 是上一回的线和走法（空的要重走）。返回用第几个起点、终点，经过的格
@@ -766,8 +782,11 @@ pub struct Chain {
 /// 走完线，把每条带从头到尾的格子串起来
 pub fn chain_cells(b: &Base, r: &Routed) -> Res<Vec<Chain>> {
     let mut net = 0; // 每条带的线挨着编号
-    let chains = b.chains.iter().map(|parts| {
+    let chains = b.chains.iter().zip(&b.mix).map(|(parts, mix)| {
         let mut c = Chain { cells: Vec::new(), out: -1, into: -1 };
+        if parts.len() == 1 && mix.is_some() {
+            return Ok(c); // 喂的全并到别的带上去了，这条不要了
+        }
         let port = |part: &Part| matches!(part, Part::Station { .. } | Part::Fan { .. });
         for (i, part) in parts.iter().enumerate() {
             if i > 0 {

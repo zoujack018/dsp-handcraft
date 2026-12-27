@@ -48,6 +48,11 @@ export function write(P, site, { cells, slots }, nodes, x = [0, P.W - 1]) {
     const head = B[ch.head];
     const tail = B[ch.tail];
     const path = cells[chain];
+    if (!path.length) {
+      // 喂的喷涂机全并到别的增产剂带上去了，这条不要了，站上那个口也关掉
+      if (ch.parts[0].st != null) movedPorts[ch.parts[0].st].set(ch.parts[0].slot, null);
+      return;
+    }
     const belts = path.map(([x, y, z]) => add(Object.assign(copy(head, x, y, z), { parameters: null, outputObjIdx: -1, inputObjIdx: -1, outputToSlot: 1, inputFromSlot: 0 })));
     belts.forEach((b, i) => {
       const [from, to] = i + 1 < path.length ? [path[i], path[i + 1]] : [path[i - 1], path[i]];
@@ -76,6 +81,7 @@ export function write(P, site, { cells, slots }, nodes, x = [0, P.W - 1]) {
   const fans = P.fans.map((f) => add(Object.assign(copy(f.b, site.fanAt[f.id].x, site.fanAt[f.id].y, 0), { inputObjIdx: -1, outputObjIdx: -1 })));
   P.chains.forEach(({ parts }, chain) => {
     const path = cells[chain];
+    if (!path.length) return;
     const snap = (cell, [x, y]) => Object.assign(beltAt.get(`${chain}:${cell}`), { localOffset: at(cell[0] + FAN_SNAP * Math.sign(x - cell[0]), cell[1] + FAN_SNAP * Math.sign(y - cell[1]), 0) });
     if (parts[0].fan != null) Object.assign(snap(path[0], path[1]), { inputObjIdx: fans[parts[0].fan].index, inputFromSlot: slots[chain].out, inputToSlot: 1 });
     if (parts.at(-1).fan != null) Object.assign(snap(path.at(-1), path.at(-2)), { outputObjIdx: fans[parts.at(-1).fan].index, outputToSlot: slots[chain].in });
@@ -162,11 +168,11 @@ export function write(P, site, { cells, slots }, nodes, x = [0, P.W - 1]) {
   return { str: toStr(made), w: size.x, h: size.y };
 }
 
-/** 站口设置跟着带子换口；没接带子的口照旧，除非被占了 */
+/** 站口设置跟着带子换口，换到 null 是不要了；没接带子的口照旧，除非被占了 */
 function movePorts(old, moved) {
   const now = old.map(() => ({ dir: 0, storageIdx: 0 }));
   const taken = new Set(moved.values());
-  for (const [from, to] of moved) now[to] = structuredClone(old[from]);
+  for (const [from, to] of moved) if (to != null) now[to] = structuredClone(old[from]);
   old.forEach((s, i) => {
     if (s.dir && !moved.has(i) && !taken.has(i)) now[i] = structuredClone(s);
   });

@@ -5,6 +5,7 @@ import { DEFAULTS as ROUTE_DEFAULTS } from '../../../src/plan/route.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { EFFORT } from '../../../src/plan/tuning-live.js';
 import { SORTER_SPEED } from '../../../src/rules/sorter.js';
+import { ESTIMATE_BENCH_MS } from '../estimate-speed.js';
 import { sprayOf } from '../line-tech.js';
 import { beltZoneOf, noPile, sorterStackOf } from './params.js';
 import { hub } from './state.js';
@@ -12,7 +13,7 @@ import { hub } from './state.js';
 // 开搜前估整次（搜索和后处理）的 log 秒数。tools/time-survey 在 M6 上分引擎拟合，
 // 只用开搜前能算的量。纬度与档位一起计，赤道标准档的减步数也在系数里。
 export const TIME_MODEL = {
-  ref: { benchMs: 335.291052, threads: 8 }, // 两套都用网页的 JS 测速换算
+  ref: { benchMs: ESTIMATE_BENCH_MS, threads: 8 }, // 两套都用网页的 JS 测速换算
   js: {
     intercept: -4.783407307412269,
     logMachines: 0.24185087595940993,

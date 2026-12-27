@@ -158,7 +158,11 @@ impl Job<'_> {
     }
     fn reach(&mut self, t: usize, mark: u8) {
         let (x, y) = (self.site.cols[t], self.site.runs[self.seg[t]].y);
-        self.site.set_arm(x, y, mark);
+        // 架高的喷涂机底下那格：记在它名下，打磨时把它拆走才还得回来
+        match self.site.coats.iter_mut().find(|q| (q.x, q.y) == (x, y)) {
+            Some(q) => q.under = mark,
+            None => self.site.set_arm(x, y, mark),
+        }
         for y in self.arm(t) {
             self.site.set_arm(x, y, mark);
             self.low(x, y, mark > 0);

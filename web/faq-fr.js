@@ -61,7 +61,12 @@ export const ABOUT_FR = {
       },
       {
         q: 'Collectez-vous mes données?',
-        a: ['Aucune information personnelle, et aucune adresse IP.', 'Nous recueillons des données anonymes, comme les générations échouées, les copies, les mentions « j\'aime » et les partages, pour améliorer votre expérience.'],
+        a: [
+          'Pour améliorer le site, nous enregistrons les tentatives de génération de plans, y compris les échecs, les copies, les mentions « j’aime » et les partages. Ces relevés ne contiennent pas d’adresse IP.',
+          'À l’ouverture d’une page, nous enregistrons aussi le site d’où vous venez, le nombre de jours où vous êtes venu, la taille de l’écran et de la fenêtre, et une fourchette approximative du nombre de threads du processeur. Les relevés de génération contiennent les objectifs et les réglages choisis.',
+          'Quand le calcul est possible, le relevé de génération indique aussi le pourcentage de la surface du plan occupé par les bâtiments, hors convoyeurs.',
+          'Le générateur teste les performances de votre appareil pour estimer le temps de génération. Il transmet uniquement une fourchette approximative du coefficient utilisé pour cette estimation. La durée exacte du test en millisecondes reste sur votre appareil. Cette fourchette sert uniquement à affiner les estimations et à analyser les performances. Elle ne sert pas à identifier les joueurs.',
+        ],
       },
     ],
   },
@@ -89,7 +94,12 @@ export const ABOUT_FR = {
       },
       {
         q: 'Collectez-vous mes données?',
-        a: ['Aucune information personnelle, et aucune adresse IP.', 'Nous recueillons des données anonymes, comme les générations échouées, les copies, les mentions « j\'aime » et les partages, pour améliorer votre expérience.'],
+        a: [
+          'Pour améliorer le site, nous enregistrons les tentatives de génération de plans, y compris les échecs, les copies, les mentions « j’aime » et les partages. Ces relevés ne contiennent pas d’adresse IP.',
+          'À l’ouverture d’une page, nous enregistrons aussi le site d’où vous venez, le nombre de jours où vous êtes venu, la taille de l’écran et de la fenêtre, et une fourchette approximative du nombre de threads du processeur. Les relevés de génération contiennent les objectifs et les réglages choisis.',
+          'Quand le calcul est possible, le relevé de génération indique aussi le pourcentage de la surface du plan occupé par les bâtiments, hors convoyeurs.',
+          'Le générateur teste les performances de votre appareil pour estimer le temps de génération. Il transmet uniquement une fourchette approximative du coefficient utilisé pour cette estimation. La durée exacte du test en millisecondes reste sur votre appareil. Cette fourchette sert uniquement à affiner les estimations et à analyser les performances. Elle ne sert pas à identifier les joueurs.',
+        ],
       },
     ],
   },

@@ -4,6 +4,7 @@ import { checkBlueprint } from '../../../src/emit/check.js';
 import { MOST_ROWS } from '../../../src/emit/tall.js';
 import { ITEMS, factory, freeZone, recipe as recipeOf, recipesProducing } from '../../../src/gamedata.js';
 import { arrayZone } from '../../../src/launch/latitude.js';
+import { placed, placedCells } from '../../../src/metrics/blueprint.js';
 import { COATER_IDLE_W, COATER_W, IDLE_W, PILER_IDLE_W, PILER_W, SORTER_IDLE_W, SORTER_W, SPRAY_POWER, STATION_CHARGE_W, STATION_CHARGE_W_PLS, STATION_IDLE_W } from '../../../src/metrics/energy.js';
 import { recipeSprays, sprayOf } from '../line-tech.js';
 import { goalsOf } from './goals.js';
@@ -134,6 +135,7 @@ export function towerRun(targets, frac, p) {
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
   const area = r.width * r.height;
   const g = factory(r.factory);
+  const cells = placedCells(placed(B)); // 机器、带、分拣器、站、供电都数上；下面 space 那个数只算机器
   const sts = B.filter((b) => b.itemId === 2104 || b.itemId === 2103).slice(0, r.span ? 2 : 1); // 几份叠成一张时每份一样，只列第一份的
   const role = (n) => (n === 1 ? 'supply' : 'demand');
   const name = ITEMS.get(main.id)?.name ?? String(main.id);
@@ -144,6 +146,7 @@ export function towerRun(targets, frac, p) {
     title: `${name} ${belts1} 带（${+r.outRate.toFixed(1)}/分）${r.stack > 1 ? (r.full && !r.span && !r.noStation ? `，满载 ${r.stack} 座叠成一张` : `，${r.stack} 份叠成一张`) : ''}${r.sheets > 1 ? ` × ${r.sheets} 张` : ''} · 一塔一物`,
     ms: Math.round(performance.now() - t0),
     threads: 1,
+    cells,
     metrics: {
       width: r.width,
       height: r.height,

@@ -1,12 +1,13 @@
 // 网页后台（web/src/worker.js）的一段：跨线图。
 import { crossBands } from '../../../src/gamedata.js';
+import { placedCells } from '../../../src/metrics/blueprint.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { AGAIN_SEED, planLine, planLineAsync } from '../../../src/plan/index.js';
 import { CROSS_RELAY } from '../../../src/plan/tuning-live.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
 import { part } from '../parts.js';
-import { askedLabels, lineParts, madeOf, stretched } from './describe.js';
+import { askedLabels, crossWide, lineParts, madeOf, stretched } from './describe.js';
 import { startFlow } from './flow.js';
 import { extraOf } from './goals.js';
 import { lineInput, routeOf, shareWarpers, stationOf, zoneInfo } from './params.js';
@@ -100,6 +101,7 @@ export async function crossRun(ctx) {
     threads: helpers ? helpers.size : 1,
     feasible: true,
     buildings,
+    cells: placedCells(buildings, crossWide()),
     check: { ok: true, errors: [], warnings: r.checks.areas.warnings },
     text: blueprint,
     blueprint,

@@ -23,6 +23,7 @@ import { blueprintLabel, relabelBlueprint } from '../../src/codec/relabel.js';
 import { version as APP_VERSION } from '../../package.json';
 import { BELT_TIME_LIMIT_MS, ROUTE_MACHINES, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from './limits.js';
 import { tracker, reportBase, SESSION, catchErrors, trackOpen, OLD_UI } from './telemetry.js';
+import { coarseMs, sentMs, withSpeedBand } from './estimate-speed.js';
 import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
 import { forecastProblem } from './forecast.js';
 import { extraNote, extraAhead, shortNotes } from './extra-note.js';
@@ -94,6 +95,7 @@ let planIP; // 只随新图换号，超时重试、继续优化沿用。编号�
 let forced = false; // 现在这一份是点了「强制继续」的：排到底，到点不再问
 let planAt = 0; // 这一份几点开始排的
 let forcedParams = null; // 暂停不了、整个换掉后台线程的那一份的设置（带种子）：「强制继续」只能同一个种子从头排到底
+let planBenchMs = null, flatBenchMs = null; // 只记开排时已有的测速，不能用排到一半才回来的值
 let benchMs = null; // 开页测速的中位毫秒（worker/bench.js 的 runBench），没测成为 null
 let beltTimer = null; // 排有带的计时（beltTimeout），出结果、取消、出错（setBusy(false)）时清掉
 const BELT_LIMIT_TEST = 'dsp-handcraft:belt-limit'; // 试超时用：localStorage 里写秒数就按它（两个档位都是），不换算
@@ -2198,7 +2200,8 @@ function beltTimeout(id, params, t0, rescue = false) {
   const sec = Math.round(ms / 1000);
   const why = `有带的排了 ${fmt(sec)} 秒还没排完。`;
   const giveUp = () => {
-    reportFail('error', `排有带的超时：${sec} 秒没排完（${params.effort} 时限 ${Math.round(beltTimeLimit(params.effort) / 1000)} 秒），问改用一塔一物`, [`测速 ${benchMs == null ? '-' : Math.round(benchMs)} 毫秒，${navigator.hardwareConcurrency || '?'} 个线程`], params, ms, planSeq);
+    const about = coarseMs(ms);
+    reportFail('error', `排有带的超时：${about / 1000} 秒左右没排完（${params.effort}），问改用一塔一物`, [`${navigator.hardwareConcurrency || '?'} 个线程`], params, about, planSeq);
     setBusy(false);
     setStatus(why);
   };
@@ -2310,6 +2313,7 @@ function plan(params, { force = false, timed = true, rescue = false } = {}) {
   if (!force) planIP = startGeneration(params);
   lastParams = params;
   planSeq = seq;
+  if (!force || params.big !== '1') planBenchMs = benchMs; // 超时改切块沿用原来那份
   improveKey = null; // 排新的一张：上一张不能再继续优化（后台也放掉了）
   setBusy(true);
   reqId++;
@@ -2341,7 +2345,7 @@ function finish(d) {
   if (pauseWait?.id === reqId) dropPaused();
   const cut = cutFor;
   cutFor = null;
-  if (cut && d.ms > 0) d.ms += cut.elapsed;
+  if (cut && d.ms > 0) Object.assign(d, { ms: d.ms + cut.elapsed, late: cut.elapsed });
   // 有带产线（直接生成）出了图才能继续优化，记下是用哪份设置排的
   improveKey = !d.error && !d.array && directMode() && d.metrics?.space ? paramsKey(lastParams) : null;
   setBusy(false, d.error ? 'error' : 'done');
@@ -2402,6 +2406,7 @@ function syncImprove() {
 }
 function improve() {
   phonePage?.('bp');
+  planBenchMs = benchMs;
   setBusy(true, 'improve');
   reqId++;
   send({ type: 'improve', id: reqId });
@@ -2439,7 +2444,7 @@ function onImproved(d) {
   syncImprove();
   try {
     // 没换时后台只回 improve，别的数照图上这张
-    events.send('ok', { seq: shownSeq, detail: 'improve', targets: lastParams?.targets ?? null, machines: forecastMachines(lastParams), ms: Math.round(im.ms), params: withRust(lastParams), result: { ...improveResult(im.changed ? d : { ...last, improve: im }), ...engineOf(d) } });
+    events.send('ok', { seq: shownSeq, detail: 'improve', targets: lastParams?.targets ?? null, machines: forecastMachines(lastParams), ms: Math.round(im.ms), params: withRust(lastParams), result: withSpeedBand(planBenchMs, { ...improveResult(im.changed ? d : { ...last, improve: im }), ...engineOf(d) }) });
   } catch {
     /* 报不出去不影响页面 */
   }
@@ -2520,6 +2525,7 @@ const arrangement = () => (!flat?.zone ? {} : flat.zone.parts ? { partShift: fla
 /** 点「生成蓝图」：照现在的设置出（第 s 次生成）；接不接站没变的话，图上拖过的位置留着（放不下了后台照默认的放） */
 function genFlat(s = seq) {
   flatSeq = s;
+  flatBenchMs = benchMs;
   flatT0 = performance.now();
   const params = buildParams();
   const ip = startGeneration(params);
@@ -2557,7 +2563,7 @@ function showFlat(data, keepView = false) {
   if (data.check.warnings.length) console.info('[dsp-handcraft] 无带蓝图检查提醒：\n' + data.check.warnings.map((x) => `- ${x}`).join('\n'));
   // 不接站时回信回来之前又拖过的，图上照拖到的画
   const place = keepView && flat?.place && !parts ? flat.place : data.zone && { side: data.zone.side, offset: data.zone.offset };
-  flat = { text: data.text, blueprint: data.text, energy: data.energy, stationCfg: data.stationCfg ?? [], zone: data.zone, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (data.mosaic || data.cross) && lastParams ? lastParams.targets.map((t) => ({ id: t.target, rate: t.rate })) : (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
+  flat = { text: data.text, blueprint: data.text, energy: data.energy, stationCfg: data.stationCfg ?? [], zone: data.zone, cells: data.cells, place, moves: parts?.map(() => [0, 0]) ?? null, targets: (data.mosaic || data.cross) && lastParams ? lastParams.targets.map((t) => ({ id: t.target, rate: t.rate })) : (handoff?.beltless ? handoff.targets : state.targets).map((t) => ({ id: t.id, rate: t.rate })), ...drawn, far: far.size, issues };
   flat.mosaic = mosaic;
   if (mosaic) Object.assign(flat.stats, { width: mosaic.w, height: mosaic.h }); // 全息信标放在图外面，不算进大小（同别的图）
   flat.turns = data.buildings.filter((b) => b.itemId === 2103 || b.itemId === 2104).map((b) => ((Math.round(b.yaw / 90) % 4) + 4) % 4); // 每座站转了几个 90°：站口示意照它转，拼图里有的块整块转 180°
@@ -3629,6 +3635,7 @@ function reportFail(kind, msg, details, params, ms, s) {
       machines: forecastMachines(params),
       ms: Number.isFinite(ms) ? Math.round(ms) : null,
       params: withRust(params),
+      result: withSpeedBand(kind === 'beltless' ? flatBenchMs : planBenchMs),
       prev,
     });
   } catch {
@@ -3640,7 +3647,7 @@ function reportOk(s, params, ms, result) {
   try {
     const prev = prevOf(lastFailed, s, params);
     lastFailed = null;
-    events.send('ok', { seq: s, targets: params?.targets ?? null, machines: forecastMachines(params), ms: Number.isFinite(ms) ? Math.round(ms) : null, params: withRust(params), result, prev });
+    events.send('ok', { seq: s, targets: params?.targets ?? null, machines: forecastMachines(params), ms: Number.isFinite(ms) ? Math.round(ms) : null, params: withRust(params), result: withSpeedBand(result.layout === 'flat' ? flatBenchMs : planBenchMs, result), prev });
   } catch {
     /* 报不出去不影响页面 */
   }
@@ -3698,13 +3705,13 @@ function reportOk(s, params, ms, result) {
 /** 排有带的回来了（第 planSeq 次）：没排出来、不可行、独立检查没过的各报一次，排出来了报 ok */
 function reportResult(d) {
   const s = planSeq;
-  if (d.error) return reportFail('error', d.error, d.suggestRaw ? [`建议外部供应：${d.suggestRaw}`] : null, lastParams, d.ms, s);
+  if (d.error) return reportFail('error', d.error, d.suggestRaw ? [`建议外部供应：${d.suggestRaw}`] : null, lastParams, sentMs(d), s);
   if (!d.feasible) {
     const msgs = [...(d.penalties ?? []).map((p) => p.msg), ...(d.validate?.errors ?? [])];
-    return reportFail('infeasible', msgs[0] ?? '不可行', msgs.slice(1), lastParams, d.ms, s);
+    return reportFail('infeasible', msgs[0] ?? '不可行', msgs.slice(1), lastParams, sentMs(d), s);
   }
-  if (!d.check?.ok) return reportFail('check', d.check.errors[0] ?? '检查没过', d.check.errors.slice(1), lastParams, d.ms, s);
-  reportOk(s, lastParams, d.ms, { ...planResult(d), ...engineOf(d) });
+  if (!d.check?.ok) return reportFail('check', d.check.errors[0] ?? '检查没过', d.check.errors.slice(1), lastParams, sentMs(d), s);
+  reportOk(s, lastParams, sentMs(d), { ...planResult(d), ...engineOf(d) });
 }
 
 // ---------- 点赞：点过了括号里才写全站的总数（我们自己的服务器记，telemetry.js 的 likes / like）；一次生成点一次 ----------

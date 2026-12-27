@@ -355,8 +355,8 @@ document.addEventListener('click', (e) => {
   const act = b.dataset.act;
   if (act === 'random') goSeed(Math.floor(Math.random() * 100000000));
   else if (act === 'size') sizeMenu(b);
-  else if (act === 'csel') openMenu(b, menuOf(wish, b.dataset.k), (v) => { pick(wish, b.dataset.k, v); onWish(); });
-  else if (act === 'ctog') { if (toggle(wish, b.dataset.k)) onWish(); }
+  else if (act === 'csel') openMenu(b, menuOf(wish, b.dataset.k), (v) => { pick(wish, b.dataset.k, v); S.changed(); });
+  else if (act === 'ctog') { if (toggle(wish, b.dataset.k)) S.changed(); }
   else if (act === 'find') startFind();
   else if (act === 'stop') S.stop();
   else if (act === 'results') { ui.view = 'found'; renderLeft(); }
@@ -397,14 +397,6 @@ document.addEventListener('click', (e) => {
     if (wishActive(wish)) startFind();
   }
 });
-/** 条件改了：正在找的停下，重写格子、概率 */
-function onWish() {
-  S.changed();
-  renderLeft();
-  renderPhone();
-}
-// 头一回碰找种子那块才开始算概率（同旧版）
-for (const ev of ['pointerenter', 'focusin', 'touchstart']) $('[data-slot="body"]').addEventListener(ev, () => S.startProb(), { once: true, passive: true });
 // 鼠标停在底栏「6 ly」「12 ly」上：特效开着时那两个圈一直显示（同旧版）
 document.addEventListener('pointerover', (e) => {
   const b = e.target.closest?.('.sd-tabs [data-v="6"], .sd-tabs [data-v="12"]');

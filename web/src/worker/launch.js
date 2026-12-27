@@ -36,7 +36,7 @@ export function launchRun(L, rate, p) {
   const model = withMonitors(L.model(r), monitors);
   const B = r.bp.buildings;
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
-  const ground = new Set();
+  const ground = new Set(), belted = new Set(); // 地面上占了的格、里面是带的格
   const K = (x, y) => `${Math.round(x)},${Math.round(y)}`;
   for (const b of B) {
     const o = b.localOffset[0];
@@ -45,7 +45,9 @@ export function launchRun(L, rate, p) {
     // 单排太阳能板的图框只有一格高。框外伸出的机身不计入框内利用率。
     for (let dx = -h; dx <= h; dx++) for (let dy = -h; dy <= h; dy++) {
       const x = Math.round(o.x + dx), y = Math.round(o.y + dy);
-      if (x >= 0 && x < r.width && y >= 0 && y < r.height) ground.add(K(x, y));
+      if (!(x >= 0 && x < r.width && y >= 0 && y < r.height)) continue;
+      ground.add(K(x, y));
+      if (b.itemId >= 2001 && b.itemId <= 2003) belted.add(K(x, y));
     }
   }
   const area = r.width * r.height;
@@ -73,7 +75,7 @@ export function launchRun(L, rate, p) {
       maxLevel: r.spray ? 2 : 0,
       roads: null,
       fill: 1,
-      space: { space: ground.size / area, factory: (n * L.foot) / area, rows: 1 },
+      space: { space: ground.size / area, exBelt: (ground.size - belted.size) / area, factory: (n * L.foot) / area, rows: 1 },
       longestBelt: belts.length,
       sorterLengths: {},
       power: r.power ? { name: r.power === 'substation' ? '卫星配电站' : '电力感应塔', count: r.power === 'substation' ? r.subs : r.towers, ext: '' } : null,

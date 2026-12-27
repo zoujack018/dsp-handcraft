@@ -6,6 +6,7 @@ import { PILER_OVER } from '../../rules/piler.js';
 import { STATION_PORTS } from '../../rules/station.js';
 import { COATER, PILER, SPLITTER, halfWidth, machineStationX } from './common.js';
 import { nextTask, openTask } from './fast.js';
+import { feedsOf } from './feeds.js';
 
 /**
  * P 是 parse 读好的。opts：{ seed, budget, rounds, ratio, cap, until, last, gather 做底子用到什么时候, pains, walk 走线最多用几成活, turns 试不试换边（flip.rs，只有 Rust 有）, trim 走通了要不要把带子打磨短（trial.rs 的 trim，只有 Rust 有）, still 占地照原图、只打磨（同上）, ground 带子只走地面（同上，配 still 用）, refusals 调用方退几张就算了, accept }，
@@ -26,6 +27,7 @@ export function foldWhole(P, opts, finish) {
     const made = finish(r, all.at(-1));
     if (r.turned) made.turned = true; // 这张换过边（JS 自己叠的没有这一项）
     if (r.saved) made.saved = r.saved; // 打磨让带子、分拣器少盖了几格地面（同上）
+    if (r.again) made.again = r.again; // 换着走法再走的起点
     if (r.same) made.same = true; // 叠不小，占地照原图、只打磨了带子（同上）
     const refused = made.fault ? null : accept?.(made.str, made.w, made.h, made.bp, made);
     ok = !made.fault && !refused;
@@ -46,9 +48,9 @@ function widest(zone) {
 }
 
 /** 摊成一串数，先后同 model.rs 的 read。一批东西先写有几个；没有的编号是 -1 */
-function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains, walk, turns, trim, still, ground }) {
+function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains, walk, turns, trim, still, ground, roll, bend }) {
   const { env, rows, segs, gaps, chains, coaters, groups, pilers, fans, edge } = P;
-  const out = [seed, budget, rounds, ratio, cap, until, last, gather, pains.walk, pains.near, pains.tries, +pains.afresh, walk, +!!turns, +trim, +still, +ground];
+  const out = [seed, budget, rounds, ratio, cap, until, last, gather, pains.walk, pains.near, pains.tries, +pains.afresh, walk, +!!turns, +trim, +still, +ground, +!!roll, bend, ...(roll.from ? [roll.from.length, ...roll.from, roll.work, roll.seed] : [0, 0, 0])];
   const list = (l, one) => {
     out.push(l.length);
     for (const v of l) one(v);
@@ -128,6 +130,8 @@ function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains,
     }),
   );
   list(P.heights0, (h) => out.push(h));
+  const { mix, load, most } = feedsOf(P);
+  out.push(most, ...mix, ...load);
   return out;
 }
 
@@ -157,7 +161,9 @@ function unpack(P, v, p) {
   const segs = turned.size ? P.segs.map((s, i) => (turned.has(i) ? turn(P, s) : s)) : P.segs;
   const saved = v[p++];
   const same = !!v[p++];
-  return { W, H, turned: turned.size > 0, saved, same, Q: { ...P, W, rows, segs }, site: { V, H, stations, segAt, plans, gapAt, coatAt, pileAt, fanAt }, chains: { cells, slots }, nodes };
+  const n = v[p++];
+  const again = n ? Array.from(v.subarray(p, p + n)) : null;
+  return { W, H, turned: turned.size > 0, saved, same, again, Q: { ...P, W, rows, segs }, site: { V, H, stations, segAt, plans, gapAt, coatAt, pileAt, fanAt }, chains: { cells, slots }, nodes };
 }
 
 /** 换了边的段：上面那侧的挪到那行工厂下面，下面那侧的挪到上面（同 model.rs 的 turn） */
