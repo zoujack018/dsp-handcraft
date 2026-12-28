@@ -41,7 +41,7 @@ const PER_DODGE = 5;
 const PER_TURN = 300;
 
 /** 一个固定的随机数序列（xorshift32），种子一样就一样 */
-function randomFrom(seed) {
+export function randomFrom(seed) {
   let s = (seed * 2654435761) >>> 0 || 1;
   return () => {
     s ^= s << 13;
@@ -54,8 +54,10 @@ function randomFrom(seed) {
 
 class Packer {
   /** slots[i]：第 i 份能挑的轮廓（outline.js 的 pickOutlines）；同一个轮廓对象只算一次 */
-  constructor(slots, { steps, seed, enough = 0, walls = null }) {
+  constructor(slots, { steps, seed, enough = 0, walls = null, circle = 0 }) {
     this.enough = enough; // 窄到这么多就不用再压
+    this.circle = circle; // 一圈几格：给了就按「首尾也不碰」挑（fit），没给只看总宽
+    this.fit = null;
     this.walls = walls;
     this.work = 0;
     this.limit = steps * STEP_WORK;
@@ -72,6 +74,9 @@ class Packer {
     this.w = Int32Array.from(this.shapes, (s) => s.w);
     this.narrowest = Math.max(...this.options.map((o) => Math.min(...Array.from(o, (v) => this.w[v])))); // 总宽不可能比这个还窄，到了就不用再试
     this.h = Int32Array.from(this.shapes, (s) => s.h);
+    // 每种形状的最下面一行能放在哪几行：平常整条带都行；轮廓带着 rows 的（whole.js）照它
+    this.low = Int32Array.from(this.shapes, (s) => s.rows?.[0] ?? 0);
+    this.high = Int32Array.from(this.shapes, (s) => s.rows?.[1] ?? H - s.h);
     const n = slots.length;
     this.n = n;
     this.all = Array.from({ length: n }, (_, i) => i);
@@ -124,7 +129,23 @@ class Packer {
   note(W) {
     if (this.best && W >= this.best.W) return;
     this.best = this.keep(W);
+    if (this.circle) {
+      const ring = this.ring(W);
+      if (!this.fit || ring < this.fit.ring) this.fit = { ...this.best, ring };
+    }
     this.log.push([Math.round((this.work + this.gaps.work) / STEP_WORK), W]);
+  }
+
+  /** 绕一圈时首尾不碰，最少要几列（同 ringOf） */
+  ring(W) {
+    const { shape, x, y, n, H } = this;
+    let ring = W;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const gap = this.table(shape[i], shape[j])[y[j] - y[i] + H];
+        if (gap !== FREE && x[i] + gap - x[j] > ring) ring = x[i] + gap - x[j];
+      }
+    return ring;
   }
 
   /** 第 i、j 两份撞得多深，不撞是 0。东西向从左边让、从右边让、南北错开，取最省的那样 */
@@ -173,13 +194,13 @@ class Packer {
 
   /** 照 order 一份一份摆到最靠左的地方，每份试面积最小的 kinds 种形状；返回总宽，有一份放不下返回 null */
   greedy(order, kinds) {
-    const { h, w, H } = this;
+    const { h, w, low, high } = this;
     const done = [];
     let W = 0;
     for (const i of order) {
       let b = null;
       for (const v of this.byArea[i].slice(0, kinds))
-        for (let y = 0; y + h[v] <= H; y++) {
+        for (let y = low[v]; y <= high[v]; y++) {
           const x = this.leftmost(v, y, done, b ? b.end - w[v] : 1e6);
           if (x < 0) continue;
           const end = x + w[v];
@@ -238,7 +259,7 @@ class Packer {
     s.shape = -1;
     s.x = 0;
     s.y = 0;
-    for (const v of list) if (this.scan(i, v, W, this.pick(ROW_STEP), this.H, ROW_STEP)) return s;
+    for (const v of list) if (this.scan(i, v, W, this.firstRow(v), this.H, ROW_STEP)) return s;
     if (s.shape >= 0) {
       const { shape: v, y } = s;
       this.scan(i, v, W, y - ROW_STEP + 1, y - 1, 1) || this.scan(i, v, W, y + 1, y + ROW_STEP - 1, 1);
@@ -246,15 +267,22 @@ class Packer {
     return s;
   }
 
+  /** 隔几行看一处，从哪行看起。只有一两行能放的（轮廓带着 rows）也要看得到 */
+  firstRow(v) {
+    const y = this.low[v] + this.pick(ROW_STEP);
+    return this.shapes[v].rows ? Math.min(y, this.high[v]) : y;
+  }
+
   /** 第 i 份用轮廓 v 摆在 y0、y0 + step……y1 这些行，更轻的记进 spot；找到一处完全不撞的就停，返回 true */
   scan(i, v, W, y0, y1, step) {
     const { shape, y: ys, x: xs, h, weight, others, blocked, from, to, heavy, deep, n, H, room: wide } = this;
     const hv = h[v];
-    const room = H - hv;
+    const low = this.low[v];
+    const top1 = this.high[v];
     const wmax = W - this.w[v];
-    if (room < 0 || wmax < 0) return false;
-    if (y0 < 0) y0 = 0;
-    if (y1 > room) y1 = room;
+    if (top1 < low || wmax < 0) return false;
+    if (y0 < low) y0 = low;
+    if (y1 > top1) y1 = top1;
     for (let y = y0; y <= y1; y += step) blocked[y] = 0;
     const list = others[i];
     this.work += list.length * Math.max(0, Math.floor((y1 - y0) / step) + 1) * PER_CELL;
@@ -476,7 +504,7 @@ class Packer {
       const v = o[Math.floor(this.rnd() ** 1.5 * o.length)]; // 偏向面积小的
       this.shape[i] = v;
       this.x[i] = this.pick(Math.max(1, goal - this.w[v]));
-      this.y[i] = this.pick(this.H - this.h[v] + 1);
+      this.y[i] = this.low[v] + this.pick(this.high[v] - this.low[v] + 1);
     }
   }
 
@@ -491,10 +519,10 @@ class Packer {
   }
 
   swapPairs(times) {
-    const { x, y, w, h, shape, best, H } = this;
+    const { x, y, w, low, high, shape, best } = this;
     const move = (i, toX, toY) => {
       x[i] = Math.min(toX, Math.max(0, best.W - w[shape[i]]));
-      y[i] = Math.min(toY, H - h[shape[i]]);
+      y[i] = Math.max(low[shape[i]], Math.min(toY, high[shape[i]]));
     };
     for (let k = 0; k < times; k++) {
       const i = this.pick(this.n);
@@ -506,10 +534,16 @@ class Packer {
     }
   }
 
+  /** 不用再压了 */
+  done() {
+    if (this.circle && this.enough) return this.fit.ring <= this.circle; // 只问一圈放不放得下
+    return this.best.W <= Math.max(this.narrowest, this.enough);
+  }
+
   run() {
     this.start();
     let fails = 0;
-    while (!this.spent() && this.best.W > Math.max(this.narrowest, this.enough)) {
+    while (!this.spent() && !this.done()) {
       const step = Math.max(1, Math.round(this.best.W * SQUEEZE * (fails ? 0.5 ** Math.min(3, fails >> 1) : 1))); // 解不开就少压一点
       const goal = this.best.W - step;
       if (fails) this.shake(fails, goal);
@@ -531,13 +565,14 @@ class Packer {
 }
 
 /**
- * slots[i] = 第 i 份能挑的轮廓。enough：窄到这么多就停；walls：线那边已经摆好的（cross.js 的 Walls）。返回 { W 总宽, at: [{ i 第几份, v 轮廓, x, y 左下角 }], steps 用了几步, sweeps 解了几轮, log: [[第几步, 宽]], gaps }
+ * slots[i] = 第 i 份能挑的轮廓。enough：窄到这么多就停；walls：线那边已经摆好的（seam.js 的 Walls）；circle：一圈几格，给了就按绕一圈首尾也不碰挑，
+ * 返回里多一个 ring（最少要几列），这时 enough 只要不是 0，就是一圈放得下就停。返回 { W 总宽, at: [{ i 第几份, v 轮廓, x, y 左下角 }], steps 用了几步, sweeps 解了几轮, log: [[第几步, 宽]], gaps }
  */
-export function packSlots(slots, { steps, seed = 1, enough = 0, walls = null }) {
-  const p = new Packer(slots, { steps, seed, enough, walls });
+export function packSlots(slots, { steps, seed = 1, enough = 0, walls = null, circle = 0 }) {
+  const p = new Packer(slots, { steps, seed, enough, walls, circle });
   p.run();
-  const { W, shape, x, y } = p.best;
-  return { W, at: p.all.map((i) => ({ i, v: p.shapes[shape[i]], x: x[i], y: y[i] })), steps: Math.round((p.work + p.gaps.work) / STEP_WORK), sweeps: p.sweeps, log: p.log, gaps: p.gaps };
+  const { W, shape, x, y, ring } = p.fit ?? p.best;
+  return { W, ...(circle ? { ring } : null), at: p.all.map((i) => ({ i, v: p.shapes[shape[i]], x: x[i], y: y[i] })), steps: Math.round((p.work + p.gaps.work) / STEP_WORK), sweeps: p.sweeps, log: p.log, gaps: p.gaps };
 }
 
 /** 复核一种摆法：出框的份数加上两两撞的对数，应该是 0 */

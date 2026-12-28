@@ -74,6 +74,10 @@ export function write(P, site, { cells, slots }, nodes, x = [0, P.W - 1]) {
       last.outputToSlot = slots[chain].in;
       last.outputObjIdx = useStation(end, last.outputToSlot);
     }
+    // 过线的断口：到头那节朝着线，只有一节的照来的方向
+    const north = !!P.doors?.top;
+    if (end.door) last.yaw = north ? [0, 0] : [180, 180];
+    else if (start.door && belts.length === 1) first.yaw = north ? [180, 180] : [0, 0];
     if (head.parameters) first.parameters = structuredClone(head.parameters);
     if (tail.parameters && tail !== head) last.parameters = structuredClone(tail.parameters);
   });

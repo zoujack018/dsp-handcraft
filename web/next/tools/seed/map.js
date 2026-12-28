@@ -33,7 +33,7 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
   const box = document.createElement('div');
   box.className = 'sd-map paper';
   box.tabIndex = 0;
-  box.setAttribute('aria-label', '星图：拖动移动，点一下后滚轮缩放，点星星看详情，双击星进它的星系');
+  box.setAttribute('aria-label', '星图：拖动移动，滚轮缩放，点星星看详情，双击星进它的星系');
   box.innerHTML = '<svg class="pp-dust" aria-hidden="true"></svg><svg class="sd-svg" aria-hidden="true"></svg><div class="sd-labs"></div>';
   host.append(box);
   const dustSvg = box.firstElementChild;
@@ -1090,8 +1090,8 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
     e.preventDefault();
     enterSystem(i);
   });
-  // 滚轮平常滚页面，点过星图才缩放
-  const zooming = wheelArea(box);
+  // 滚轮直接缩放，不用先点（用户 12/27「直接就可以放大呀」）；别的工具的画布还是点过才缩放
+  const zooming = wheelArea(box, () => true);
   box.addEventListener('wheel', (e) => {
     if (!g || !zooming(e)) return;
     e.preventDefault();

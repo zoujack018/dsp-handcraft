@@ -320,7 +320,7 @@ impl Trial {
     fn lowest(&mut self, kit: &mut Kit) -> Option<Vec<i32>> {
         let mut out = Vec::with_capacity(self.channels);
         for c in 0..self.channels {
-            let mut h = self.p.hmin[c];
+            let mut h = self.p.hmin[c].max(self.p.base.least(c));
             while h <= TALLEST && !self.holds(kit, c, h, None) {
                 h += 1;
             }
@@ -1054,7 +1054,12 @@ pub fn aside(p: &Model, n: i32) -> Model {
 pub fn unstick(kit: &mut Kit, p: &Model) -> Res<Option<Model>> {
     let is_left = left_stations(p);
     let has = |b: bool| is_left.contains(&b);
-    let height = vertical(p, &p.station_x, &p.hmin, None, true)?.map_or_else(|l| l.h, |v| v.h); // 站都让开了最矮也有这么高
+    // 站都让开了最矮也有这么高
+    let height = match vertical(p, &p.station_x, &p.hmin, None, true)? {
+        Ok(v) => v.h,
+        Err(l) if l.hopeless() => return Ok(None),
+        Err(l) => l.h,
+    };
     let mut best: Option<(i32, i32, i32)> = None;
     for l in 0..=6 {
         for r in 0..=6 {

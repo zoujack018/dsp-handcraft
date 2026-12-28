@@ -20,6 +20,7 @@ import { hub } from './state.js';
 import { flatEnergy, isStation, stationCfg, withBeacon } from './station.js';
 import { engineApply, engineLoad, helperCount, poolReady } from './threads.js';
 import { drawnOk } from './upgrade.js';
+import { wholeMake } from './whole.js';
 
 /** 整条排不出来（或者太慢）时，切得成块吗：台数再少的切开也没用 */
 export function canRescue(p, targets, frac) {
@@ -46,7 +47,11 @@ export const ownShape = (p, machines) => machines < ROUTE_MACHINES && Boolean(as
 /** 这条线切成块排吗：程序自己定，标准在 src/plan/big/worth.js。p.big 是量数用的，'1' 一定切、'0' 一定不切，页面不给 */
 export function wantsBig(p, targets, frac) {
   if (p.big === '0' || !targets.every((t) => t.rate > 0) || bigReason(p)) return false;
-  if (p.big === '1') return true;
+  if (p.big === '1' || p.whole) return true; // whole：全球里一块地方整条带的。太小的在 worker/globe.js 就拒了
+  return cutWorth(p, targets, frac);
+}
+/** 这么大的线值不值得切块。全球里的一块地方也照它：不到的不接，那是平常一张图的事 */
+export function cutWorth(p, targets, frac) {
   try {
     const calc = plannedCalc(lineInput(p, targets, frac), p);
     const machines = machinesIn(calc);
@@ -65,15 +70,17 @@ export function bigForecast(p) {
   if (why) return { ok: false, why };
   try {
     const cut = bigCut(p);
-    return { ok: true, why: '', blocks: cut.blocks.length, copies: cut.copies, width: Math.round(cut.width), seconds: bigSeconds(cut, p) };
+    return { ok: true, why: '', blocks: cut.blocks.length, copies: cut.copies, width: Math.round(cut.width), seconds: p.whole ? wholeSeconds(cut, p) : bigSeconds(cut, p) };
   } catch (e) {
     if (e.partsFailed) throw e; // 那块代码没下下来：整份预告标成要重问（forecast）
     return { ok: false, why: e.message };
   }
 }
+const slowness = () => (hub.bench ? hub.bench.ms / TIME_MODEL.ref.benchMs : 1);
 function bigSeconds(cut, p) {
-  return flatTime(p) * part('big').guessSeconds(cut.blocks, Math.min(helperCount(), BIG_LANES), hub.bench ? hub.bench.ms / TIME_MODEL.ref.benchMs : 1, cut.high);
+  return flatTime(p) * part('big').guessSeconds(cut.blocks, Math.min(helperCount(), BIG_LANES), slowness(), cut.high);
 }
+const wholeSeconds = (cut, p) => flatTime(p) * part('big').guessWholeSeconds(cut.blocks, Math.min(helperCount(), BIG_LANES), slowness(), cut.high, p.grow === '1');
 
 /** 每一块交给排图的参数：整条线的设置不变，目标和外来料换成这一块的，配方、珍奇、喷法都照整条线挑好的；信标等拼好了整张放一座 */
 function blockParams(p, block, frac) {
@@ -106,54 +113,20 @@ async function bigEngine(id) {
   return !got?.error && engineMode() === 'rust';
 }
 
-/** 大图总调度，结果格式照 crossRun，多一项 mosaic */
-export async function bigRun(p, id) {
-  const t0 = performance.now();
-  const ready = await bigEngine(id);
-  const helpers = ready && (await poolReady());
-  if (cancelled.has(id)) return { error: CANCELLED };
-  if (!helpers) return { error: ready ? bigReason(p) || '请重试' : '请重试' };
-  hub.activeId = id;
-  try {
-    return await bigMake(p, id, helpers, t0);
-  } catch (e) {
-    if (cancelled.has(id)) return { error: CANCELLED };
-    throw e;
-  } finally {
-    helpers.stop(); // 每个帮手排过几块以后占几百 MB，页面画大图也要内存：关掉，下一张再开
-  }
-}
-async function bigMake(p, id, helpers, t0) {
-  helpers.onProgress = null; // 不出实时预览
+/**
+ * 每块排几种形状，留下能用的。menus [每种都排的, 不够时补的]，tell(做完几张, 一共几张)。
+ * 返回 { cutBlocks 排不出来的换成了对半切小的, bins [{ b, n, forms [{ str, fold 叠好的那份或 null, dry, limits, area 外框几格 }], share 产量出到几成 }], short 产量不够的块, done 排了几张 }，有一块怎么都排不出来是 { error }
+ */
+async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell: told }) {
   const big = part('big');
-  const cut = bigCut(p);
-  const est = hub.carried + bigSeconds(cut, p);
-  const slow = Math.max(1, hub.bench ? hub.bench.ms / TIME_MODEL.ref.benchMs : 1);
-  const S = p.again || 0; // 再点一次「生成蓝图」换的种子
-
-  // 进度：句首写在做什么，进度条照做完的件数走。补排、换种子重拼会让总件数变多，只许往前
-  const ahead = { search: 0, finish: 0 };
-  const say = (stage, share, step = 'search') => {
-    ahead[step] = Math.max(ahead[step], share);
-    self.postMessage({ type: 'progress', id, stage, est, search: null, finish: null, round: 0, [step]: [ahead[step], 1] });
-  };
-  const lane = lanesOf(Math.min(helpers.size, BIG_LANES));
-  const send = (task, limit) => lane(() => {
-    if (cancelled.has(id)) throw new Error(CANCELLED);
-    return helpers.run(task, limit * slow);
-  });
-
-  // 一、每块排几种形状
-  const cutBlocks = cut.blocks.slice(); // 排不出来的块会换成对半切小的，cut 是记着的那份，不改它
-  const high = zoneOf(p) === 'high';
-  const [MENU, EXTRA] = high ? [big.MENU_HIGH, big.EXTRA_HIGH] : [big.MENU, big.EXTRA];
+  const cutBlocks = blocks.slice(); // 排不出来的块会换成对半切小的，cut 是记着的那份，不改它
   let total = cutBlocks.length * MENU.length;
   let done = 0;
-  const tell = () => say(`排第 ${Math.min(done + 1, total)}/${total} 张`, done / total);
+  const tell = () => told(done, total);
   tell();
   const shapeOf = async (b, entry, retry = false) => {
     const shape = big.shapeOptions(b, entry, sprayOf(p).level);
-    const q = blockParams(p, b, cut.frac);
+    const q = blockParams(p, b, frac);
     const r = await send({ kind: 'block', p: q, shape: { ...shape, seed: shape.seed + S }, goals: flowGoals(q), fold: p.fold !== '0', foldSeed: 1 + S, retry }, big.blockLimit(b));
     done++;
     tell();
@@ -186,10 +159,8 @@ async function bigMake(p, id, helpers, t0) {
     while (enough(got) < BLOCK_SHAPES_MIN && rest.length) await add(rest.splice(0, BLOCK_SHAPES_MIN - enough(got)));
     return got;
   }));
-  if (cancelled.has(id)) return { error: CANCELLED };
-  const tShapes = performance.now();
 
-  // 二、每块留下能用的：不叠的、叠好的都算一种，一样的只留一张。一种产量够的都没有，用出得最多的那张，写明
+  // 每块留下能用的：不叠的、叠好的都算一种，一样的只留一张。一种产量够的都没有，用出得最多的那张，写明
   const short = [];
   const bins = cutBlocks.map((b, k) => {
     let list = shapes[k].filter((g) => g.plain?.share === 1);
@@ -201,19 +172,67 @@ async function bigMake(p, id, helpers, t0) {
     const wet = list.filter((g) => !g.plain.dry?.length);
     if (wet.length) list = wet;
     const forms = new Map();
-    for (const f of list.flatMap((g) => [{ str: g.plain.str, fold: null, dry: g.plain.dry }, ...(g.fold ? [{ str: g.fold.str, fold: g.fold, dry: g.plain.dry }] : [])])) if (!forms.has(body(f.str))) forms.set(body(f.str), f);
-    return { b, n: b.n, strs: [...forms.values()].map((f) => f.str), folds: [...forms.values()].map((f) => f.fold), dry: [...forms.values()].map((f) => f.dry) }; // folds：第几种是叠好的，不叠的是 null
+    for (const f of list.flatMap((g) => [{ str: g.plain.str, fold: null, dry: g.plain.dry, limits: g.plain.limits, area: g.plain.w * g.plain.h }, ...(g.fold ? [{ str: g.fold.str, fold: g.fold, dry: g.plain.dry, limits: g.fold.limits, area: g.fold.w * g.fold.h }] : [])])) if (!forms.has(body(f.str))) forms.set(body(f.str), f);
+    return { b, n: b.n, forms: [...forms.values()], share: short.find((x) => x.name === b.name)?.share || 1 };
   });
-  const none = bins.findIndex((x) => !x.strs.length);
+  const none = bins.findIndex((x) => !x.forms.length);
   if (none >= 0) {
     console.info(`[dsp-handcraft] 大图：「${cutBlocks[none].name}」没排出来：${shapes[none].map((g) => `${g.key} ${g.why.join('、')}`).join('；')}`);
     return { error: `「${cutBlocks[none].name}」这一块排不出来。把产量调小一点，或者再点一次「生成蓝图」。` };
   }
+  return { cutBlocks, bins, short, done };
+}
+
+/** 大图总调度，结果格式照 crossRun，多一项 mosaic */
+export async function bigRun(p, id) {
+  const t0 = performance.now();
+  const ready = await bigEngine(id);
+  const helpers = ready && (await poolReady());
+  if (cancelled.has(id)) return { error: CANCELLED };
+  if (!helpers) return { error: ready ? bigReason(p) || '请重试' : '请重试' };
+  hub.activeId = id;
+  try {
+    return await bigMake(p, id, helpers, t0);
+  } catch (e) {
+    if (cancelled.has(id)) return { error: CANCELLED };
+    throw e;
+  } finally {
+    helpers.stop(); // 每个帮手排过几块以后占几百 MB，页面画大图也要内存：关掉，下一张再开
+  }
+}
+async function bigMake(p, id, helpers, t0) {
+  helpers.onProgress = null; // 不出实时预览
+  const big = part('big');
+  const cut = bigCut(p);
+  const est = hub.carried + (p.whole ? wholeSeconds(cut, p) : bigSeconds(cut, p));
+  const slow = Math.max(1, slowness());
+  const S = p.again || 0; // 再点一次「生成蓝图」换的种子
+
+  // 进度：句首写在做什么，进度条照做完的件数走。补排、换种子重拼会让总件数变多，只许往前
+  const ahead = { search: 0, finish: 0 };
+  const say = (stage, share, step = 'search') => {
+    ahead[step] = Math.max(ahead[step], share);
+    self.postMessage({ type: 'progress', id, stage, est, search: null, finish: null, round: 0, [step]: [ahead[step], 1] });
+  };
+  const lane = lanesOf(Math.min(helpers.size, BIG_LANES));
+  const send = (task, limit) => lane(() => {
+    if (cancelled.has(id)) throw new Error(CANCELLED);
+    return helpers.run(task, limit * slow);
+  });
+  const high = zoneOf(p) === 'high';
+  if (p.whole) return wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks, threads: helpers.size });
+
+  // 一、每块排几种形状
+  const drawn = await drawBlocks(cut.blocks, { p, frac: cut.frac, S, send, menus: high ? [big.MENU_HIGH, big.EXTRA_HIGH] : [big.MENU, big.EXTRA], tell: (done, total) => say(`排第 ${Math.min(done + 1, total)}/${total} 张`, done / total) });
+  if (cancelled.has(id)) return { error: CANCELLED };
+  if (drawn.error) return { error: drawn.error };
+  const { cutBlocks, bins, short, done } = drawn;
+  const tShapes = performance.now();
 
   // 三、拼：几个种子各拼一回，取没报错、南北好贴的里最窄的，一样窄取种子小的
   say('拼图', 1);
   const { local, caps } = big.slotCaps(cutBlocks, cut.between, cut.input.targets);
-  const blocks = bins.map(({ n, strs, dry }) => ({ n, strs, dry }));
+  const blocks = bins.map(({ n, forms }) => ({ n, strs: forms.map((f) => f.str), dry: forms.map((f) => f.dry) }));
   const copies = blocks.reduce((n, b) => n + b.n, 0);
   const steps = high ? big.CROSS_STEPS : big.packSteps(copies);
   const calc = calculateLine(cut.input);
@@ -269,7 +288,7 @@ async function bigMake(p, id, helpers, t0) {
   }
   const name = (item) => ITEMS.get(item).name;
   // 用上的叠带块里，哪些机器的分拣器接了半层带、游戏里又没贴过（game-rules 第 97 条）
-  const untried = [...new Set(best.at.flatMap(({ b, s }) => bins[b].folds[s]?.untried ?? []))].map(name);
+  const untried = [...new Set(best.at.flatMap(({ b, s }) => bins[b].forms[s].fold?.untried ?? []))].map(name);
   // 没有翘曲器的站，数法和「接口」里的物流站编号一样（跨线图线南的在前）
   const missing = best.missing ?? [];
   const south = placed.filter((b) => isStation(b) && b.areaIndex !== 1).length;
@@ -298,7 +317,7 @@ async function bigMake(p, id, helpers, t0) {
       ...(high ? { high: true, ...(cross ? { south: big.SOUTH_ROWS, north: best.Wn } : null) } : null),
       kinds: blocks.length,
       copies,
-      parts: best.at.map(({ b, s, x, y, w, h, turned, north }) => ({ name: bins[b].b.name, x, y, w, h, turned, folded: !!bins[b].folds[s], ...(north ? { north } : null) })),
+      parts: best.at.map(({ b, s, x, y, w, h, turned, north }) => ({ name: bins[b].b.name, x, y, w, h, turned, folded: !!bins[b].forms[s].fold, ...(north ? { north } : null) })),
       w: best.W,
       h: best.h,
       spots: free, // 南北 7 个位置里几个贴得下

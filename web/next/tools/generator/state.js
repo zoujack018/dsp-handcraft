@@ -6,6 +6,7 @@ import { pileNow } from '../../lib/pile.js';
 import { readDefs } from '../../../src/handoff.js';
 import { economyOf } from '../../../src/line-tech.js';
 import { consumeMode, launchMode, gridTarget, gridOf, luminoOf, windOf } from './consume.js';
+import { globeIn, globeOn, globeOut, leave, plotState } from './globe.js';
 
 const STORE = 'dsphc-gen-next';
 const OLD = 'dsp-handcraft:settings';
@@ -13,7 +14,7 @@ const TECH = 'dsphc-tech';
 
 /** 每项能取的值（同旧版页面上的单选） */
 export const CHOICES = {
-  layout: ['line', 'flat', 'tower'], effort: ['normal', 'fine'], lat: ['equator', 'high'], warper: ['1', 'shared', '0'], beacon: ['1', '0'], rust: ['1', '0'],
+  layout: ['line', 'flat', 'tower'], effort: ['normal', 'fine'], lat: ['equator', 'high', 'globe'], warper: ['1', 'shared', '0'], beacon: ['1', '0'], rust: ['1', '0'],
   assembler: ['2303', '2304', '2305', '2318'], smelter: ['2302', '2315', '2319'], chemical: ['2309', '2317'], lab: ['2901', '2902'],
   belt: ['1', '2', '3'], sorter: ['2011', '2012', '2013', '2014'], station: ['ils', 'pls', ''], power: ['substation', 'tesla', ''],
   pile: ['1', '2', '3', '4'], pilertech: ['0', '1', '2', '3', '4', '5', '6'], spray: ['0', ...[1, 2, 3].flatMap((l) => [String(l), `${l}|speed`, `${l}|machines`, `${l}|power`, `${l}|last`])],
@@ -39,10 +40,14 @@ function clean(s, known) {
   const newIds = new Set((st.defs?.items ?? []).map((x) => x.ID));
   // 一塔一物的几带（belts）、满载的几座（stations）、消耗页阵列的几排 × 几列（rows、cols）跟着目标存
   const int = (v) => (Math.round(Number(v)) >= 1 ? Math.round(Number(v)) : null);
-  const targets = Array.isArray(s?.targets) ? s.targets.map((t) => ({ id: Number(t.id), rate: Number(t.rate) > 0 ? Number(t.rate) : 60, ...(Number(t.belts) > 0 ? { belts: Number(t.belts) } : {}), ...(int(t.stations) ? { stations: int(t.stations) } : {}), ...(int(t.rows) ? { rows: int(t.rows) } : {}), ...(int(t.cols) ? { cols: int(t.cols) } : {}) })).filter((t) => newIds.has(t.id) || known(t.id)) : [];
+  const goals = (list) => (Array.isArray(list) ? list.filter(Boolean).map((t) => ({ id: Number(t.id), rate: Number(t.rate) > 0 ? Number(t.rate) : 60, ...(Number(t.belts) > 0 ? { belts: Number(t.belts) } : {}), ...(int(t.stations) ? { stations: int(t.stations) } : {}), ...(int(t.n) ? { n: int(t.n) } : {}), ...(int(t.rows) ? { rows: int(t.rows) } : {}), ...(int(t.cols) ? { cols: int(t.cols) } : {}) })).filter((t) => newIds.has(t.id) || known(t.id)) : []);
+  const targets = goals(s?.targets);
   if (targets.length) st.targets = targets;
   st.sel = Math.min(Math.max(0, Number(s?.sel) || 0), st.targets.length - 1);
   for (const key of Object.keys(CHOICES)) if (s && key in s) st[key] = pick(s[key], key);
+  st.globe = globeIn(s?.globe, goals); // 全球的几块（globe.js），没用过是 null
+  if (st.lat === 'globe') st.layout = 'line';
+  if (st.lat === 'globe' && !st.globe) st.lat = DEFAULTS.lat;
   // Rust 加速默认开（同旧版）：存着的只认自己点过的（rustPicked）
   st.rustPicked = s?.rustPicked === true;
   if (!st.rustPicked) st.rust = DEFAULTS.rust;
@@ -163,7 +168,7 @@ function readBack() {
  * 新版没有的长宽比、全站同步的科技（别的页面改了它跟着换；叠几层另外比，lib/pile.js）、物品面板翻到第几页这种只管界面的、以前没有这一项它补上的默认
  */
 const NOT_OWN = new Set([...TECH_NAMES, 'page', 'barOff', 'orient', 'orientPicked', 'targetId', 'rate', 'legacyTarget', 'sprayway', 'aspect']);
-const NEW_ONLY = ['piler', 'fold']; // 旧版没有的两项：照旧版那份读的时候，新版自己存的留着
+const NEW_ONLY = ['piler', 'fold', 'globe']; // 旧版没有的几项：照旧版那份读的时候，新版自己存的留着
 function editedInOld(then, now) {
   const a = fromOld(parse(then)), b = fromOld(parse(now));
   if (!b) return false;
@@ -204,6 +209,7 @@ export function load(known, linked = false) {
   }
   const goals = readBack().filter((g) => known(g.id)), key = (list) => list.map((t) => `${t.id}:${t.rate}`).join();
   if (goals.length && st.layout !== 'tower' && key(goals) !== key(st.targets)) {
+    if (globeOn(st)) { leave(st); Object.assign(st, { lat: 'equator', layout: 'line' }); } // 带来的是一份普通的目标，不顶掉全球里选着的那块
     st.targets = goals.map(({ id, rate }) => ({ id, rate }));
     st.sel = 0;
     for (const g of goals) if (g.recipe > 0) st.recipes[g.id] = g.recipe;
@@ -232,7 +238,7 @@ export function saveUses(st, uses) {
 export function save(st) {
   try {
     const { targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter } = st;
-    localStorage.setItem(STORE, JSON.stringify({ old: read(OLD), targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter, ...Object.fromEntries(Object.keys(CHOICES).map((k) => [k, st[k]])), labstack: st.labstack, lumino: st.lumino, wind: st.wind }));
+    localStorage.setItem(STORE, JSON.stringify({ old: read(OLD), globe: globeOut(st), targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter, ...Object.fromEntries(Object.keys(CHOICES).map((k) => [k, st[k]])), labstack: st.labstack, lumino: st.lumino, wind: st.wind }));
   } catch {
     /* 存不了就算了 */
   }
@@ -252,6 +258,7 @@ export function canAutoSort(st) {
 
 /** 设置 → 后台线程的参数（同旧版 buildParams 的直接生成、一塔一物、无带那几种；消耗页的阵列、分馏塔、一塔一物的满载先不接） */
 export function paramsOf(st) {
+  if (globeOn(st)) return paramsOf(plotState(st, st.globe.at)); // 全球：选中的那块当一份普通的
   const sp = sprayParts(st.spray);
   const consume = consumeMode(st), tower = st.layout === 'tower' && !consume, full = tower && st.full === '1';
   const grid = gridTarget(st);

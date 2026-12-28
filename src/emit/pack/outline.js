@@ -67,8 +67,8 @@ export const hasAny = (l) => l.lo.some((v) => v < EMPTY);
 export const halves = (e) => Math.floor(2 * e + 0.4);
 
 /**
- * 蓝图（fromStr 解出来的）→ 轮廓 { w, h 外框, dx, dy 外框左下角在蓝图里的位置, bp, turned, stations、power 位置, 五层, area 轮廓面积, band 贴在哪条带 }。
- * 层里的坐标从外框左下角算起
+ * 蓝图（fromStr 解出来的）→ 轮廓 { w, h 外框, dx, dy 外框左下角在蓝图里的位置, bp, turned, stations、power 位置, 五层, area 轮廓面积, band 贴在哪条带,
+ * reach 盒子最南、最北到哪 }。层里的坐标从外框左下角算起
  */
 export function outlineOf(bp, band = EQUATOR) {
   const seen = scan(bp, band.ew);
@@ -84,6 +84,7 @@ export function outlineOf(bp, band = EQUATOR) {
   };
   for (const [x, y] of seen.points) put(s.belt, y - y0, x - x0, x - x0);
   for (const b of seen.boxes) putBox(s, b);
+  s.reach = [Math.min(...seen.boxes.map((b) => b.y0)) - y0, Math.max(...seen.boxes.map((b) => b.y1)) - y0];
   s.area = areaOf(s);
   return s;
 }
@@ -242,7 +243,7 @@ export function turnOutline(s) {
   };
   const spin = (p) => ({ ...p, x: s.w - 1 - p.x, y: s.h - 1 - p.y });
   return {
-    ...s, turned: !s.turned, stations: s.stations.map(spin), power: s.power.map(spin),
+    ...s, turned: !s.turned, stations: s.stations.map(spin), power: s.power.map(spin), reach: [s.h - 1 - s.reach[1], s.h - 1 - s.reach[0]],
     belt: flip(s.belt, 0), near: flip(s.near, 0), body: flip(s.body, 1), tall: flip(s.tall, 1), disc: flip(s.disc, 1),
   };
 }

@@ -1,5 +1,6 @@
 // 消耗页阵列按「建设纬度」封多高多宽、一张图能贴到几度。网页后台一开就要，所以不和排阵列的代码放一起（src/launch/specs.js 同理）
 import { LAT_BANDS, freeZone, latZone } from '../gamedata.js';
+import { HALVES } from '../emit/lat-bands.js';
 import { MOST_ROWS, equatorEW } from '../emit/tall.js';
 
 /**
@@ -10,6 +11,16 @@ export function arrayZone(key) {
   const z = freeZone(key);
   const { rows, cells } = latZone(z.key === 'high' ? 'mid' : 'equator');
   return { ...z, rows, cells };
+}
+/**
+ * 全球：阵列照第 i 条纬度带（LAT_BANDS）排，高多少、一圈几格都是那条带自己的。赤道只有一侧的 80 行，46.8° 线以南那条就是 arrayZone 的高纬度那档；
+ * 再往北的带窄，格宽按那条带最北一行算。north：图的下沿总朝着赤道（拼的时候南边整张转 180°），第 y 行不会贴到更宽的那头去
+ */
+export function bandZone(i) {
+  if (i === 1) return arrayZone('high');
+  const b = HALVES[i], deg = (row) => +(row * 0.36).toFixed(1);
+  const z = latZone(i === 0 ? 'equator' : i < 4 ? 'high' : 'polar');
+  return { ...z, bands: [b], north: true, rows: b.hi - b.lo + 1, cells: b.cells, ew: (Math.cos((b.hi * 2 * Math.PI) / 1000) * 1000) / b.cells, from: deg(b.lo - 1), to: deg(b.hi) };
 }
 /**
  * 自己填几排 × 几列的，赤道那档高过 131 行时照真伸到的纬度重排：make(zone) 出一张，东西向的格宽跟着图高收。

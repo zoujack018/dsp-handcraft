@@ -41,7 +41,7 @@ export { foldFaults, overArm, sameLine, untriedMachines, UNTRIED } from './guard
  * accept(蓝图串, 宽, 高, 解开的蓝图, { saved 打磨让带子、分拣器少盖了几格地面, same 占地照原图的 }) 是调用方自己的关（试跑……）：不行就回一句原因，那张不要，接着走别的底子。
  * 回 { ok: true, str, w, h, work 用了几份活, all 一路走通的几张（越来越小，最后一张就是 str；bp 是解开的蓝图） } 或 { ok: false, why, work }
  */
-export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator', band = undefined, rounds = FOLD_ROUNDS, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false, trim = false, still = false, ground = false, workOnly = false, roll = false, bend = 0 } = {}) {
+export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator', band = undefined, rounds = FOLD_ROUNDS, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false, trim = false, still = false, ground = false, workOnly = false, roll = false, bend = 0, doors = null } = {}) {
   still ||= ground; // 只走地面的只做照原大小打磨那种，只有 Rust 有
   trim ||= still;
   const meter = new Meter();
@@ -57,7 +57,7 @@ export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator'
   let P;
   try {
     before = openBlueprint(str);
-    P = parse(before, meter, zone, band);
+    P = parse(before, meter, zone, band, doors);
   } catch (e) {
     return end({ ok: false, why: `读不懂这张蓝图（${e.message}）` });
   }
@@ -72,6 +72,7 @@ export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator'
     if (due < Infinity) meter.due = workOnly ? due : now + (due - now) * GATHER_TIME;
     const how = { before, seed, budget, rounds, ratio: maxAspect ?? Infinity, accept, until, last, cap, top: Math.min(P.W * P.H, cap), check, ground, pains: quick ? QUICK : FULL };
     const rust = foldWhole(P, { ...how, gather: meter.due, walk: FULL.walk, turns, trim, still, roll: roll.from ? { ...roll, work: roll.work * WORK_UNIT } : roll, bend, refusals: REFUSALS }, (r, last) => finish(r, how, last)); // 做不了是 null：下面的照旧做
+    if (!rust && doors) return end({ ok: false, why: '只有 Rust 能叠跨线的图' });
     if (!rust && strict) throw Error('Rust 拒接整件叠带，工作量实验中止');
     if (!rust && still) return end({ ok: false, why: '只有 Rust 能打磨' });
     if (!rust && roll.from) return end({ ok: false, why: '只有 Rust 能换着走法' });

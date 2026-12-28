@@ -287,11 +287,15 @@ export function placedClashes(B, { lo, cells }, pad = 0) {
 /** 赤道那条带：南北各 80 行，一圈 1000 格；最窄的格 0.876，挑对子时再放宽一点 */
 const EQUATOR = { lo: -80, hi: 80, cells: 1000, ew: 0.87 };
 /**
- * 同一张图要在赤道那条带里换好几个南北位置查时用（整张几万座，placedClashes 一遍要半秒多）：先把整条带里可能碰到的对子挑出来，
- * 之后每个位置只查这些。返回 (lo) → 第 0 行放在第 lo 行撞不撞，和 placedClashes(B, { lo, cells: 1000 }) 有没有结果一样（test/pack.test.js 比）
+ * 同一张图要在一条带里换好几个南北位置查时用（整张几万座，placedClashes 一遍要半秒多）：先把整条带里可能碰到的对子挑出来，
+ * 之后每个位置只查这些。band { cells 一圈几格, ew 这条带最窄的格（放宽一点）}；pad 两台工厂之间至少隔几米。
+ * 返回 (lo) → 第 0 行放在第 lo 行撞不撞，和 placedClashes(B, { lo, cells }, pad) 有没有结果一样（test/pack.test.js 比）。
+ * 赤道南北对称，所以整块转 180° 放在第 lo 行，就是没转的放在第 −(lo + 行数 − 1) 行。
+ * padPower：工厂和供电设施之间也隔出 pad 米（全球用；用户 12/27 贴第 73 行的化工厂和配电站正好贴着，红了，game-rules 第 111 条）
  */
-export function equatorProbe(B) {
+export function bandProbe(B, { cells, ew }, pad = 0, padPower = false) {
   const solids = solidsOf(B);
+  const roomy = (s) => FACTORY.has(s.b.itemId) || (padPower && POWER_IDS.has(s.b.itemId));
   const belts = B.filter((b) => isBelt(b.itemId));
   const near = beltsNear(B, belts);
   const S = 12;
@@ -307,7 +311,7 @@ export function equatorProbe(B) {
   const M = 0.2;
   const spans = solids.map(span);
   const meets = (a, c, dx, dy) =>
-    a.y1 + M > dy + c.y0 && dy + c.y1 + M > a.y0 && a.x1 + M > Math.min(dx, dx * EQUATOR.ew) + c.x0 && Math.max(dx, dx * EQUATOR.ew) + c.x1 + M > a.x0;
+    a.y1 + M > dy + c.y0 && dy + c.y1 + M > a.y0 && a.x1 + M > Math.min(dx, dx * ew) + c.x0 && Math.max(dx, dx * ew) + c.x1 + M > a.x0;
   const R = BELT_BALL.r / CELL_M;
   const BALL = { x0: -R, x1: R, y0: -R, y1: R };
   const pairs = []; // 建筑对建筑
@@ -330,13 +334,14 @@ export function equatorProbe(B) {
   return (lo) => {
     const latOf = (y) => (lo + y) * ROW_RAD;
     const placed = new Map();
-    const at = (s) => placed.get(s) ?? placed.set(s, boxesAt(s.boxes, latOf(s.y), (s.x * 2 * Math.PI) / EQUATOR.cells, s.z)).get(s);
+    const at = (s) => placed.get(s) ?? placed.set(s, boxesAt(s.boxes, latOf(s.y), (s.x * 2 * Math.PI) / cells, s.z)).get(s);
     return pairs.some(([s, t]) => {
-      const need = FACTORY.has(s.b.itemId) && FACTORY.has(t.b.itemId) && !(s.x === t.x && s.y === t.y) ? 0 : -EPS;
+      const need = roomy(s) && roomy(t) && !(s.x === t.x && s.y === t.y) ? pad : -EPS;
       return at(s).some((a) => at(t).some((c) => boxGap(a, c) < need));
-    }) || balls.some(([s, p]) => ballMeets(s, (p.x - s.x) * ((Math.cos(latOf(p.y)) * 1000) / EQUATOR.cells), p.y - s.y, p.z));
+    }) || balls.some(([s, p]) => ballMeets(s, (p.x - s.x) * ((Math.cos(latOf(p.y)) * 1000) / cells), p.y - s.y, p.z));
   };
 }
+export const equatorProbe = (B) => bandProbe(B, EQUATOR);
 /**
  * 一张 rows 行高的图贴在赤道那条带里能放在哪几处：正中对着赤道放，往南、往北各能连着挪几行都不撞。
  * 返回 { south, north }（行）；正中对着赤道就撞的、比这条带还高的返回 null。hits：equatorProbe(B)，已经有了就传进来

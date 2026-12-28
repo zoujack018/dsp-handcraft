@@ -163,6 +163,12 @@ export const FOLD_MS_MIN = 2500; // 毫秒 | 继续优化时单张候选叠带�
 export const FOLD_MS_MAX = 6000; // 毫秒 | 继续优化时单张叠带的预算上限 | 调高可能让前几张占用更多总预算
 export const FOLD_MS_FACTOR = 0.6; // 倍 | 继续优化时由首图用时折算单张叠带预算的倍率 | 只影响上下限之间的部分，不改变普通生成
 
+// @group 跨线 · 叠带
+// @source src/plan/fold/cross.js 的 foldCross、web/src/worker/cross-fold.js 的 tighten。两半各叠各的，时限同 FOLD_SOON、FOLD_LATE 那几项。
+export const FOLD_CROSS_SEEDS = 4; // 份 | 每半最多换几个种子一起叠，再按帮手线程数的一半封顶 | 增大能挑到更小的，占用更多帮手
+export const FOLD_CROSS_SEEN = 60; // 对 | 隔着线的建筑碰上的跳过去，连它们最多看几对 | 每对几毫秒，都碰上的线照旧交平铺的
+export const FOLD_CROSS_PAIRS = 3; // 对 | 两半配成一张后最多查、试跑几对 | 增大更可能找到能用的，每对要查一百多毫秒再试跑
+
 // @group 高纬 · 整张压矮还是跨线
 // @source web/src/worker/line.js 的 tallHigh、tryCross 和 src/plan/height-search.js 的 preferCross。阈值改变会更换规划路径。
 export const CROSS_ROWS = 50; // 行 | 高纬分界线以南单条可用高度 | 与几何边界相关，不可只为提速放宽。会同时影响压矮、叠带和跨线选择
@@ -484,6 +490,23 @@ export const CUT_EXTRA_HIGH = [{ key: 'n50', effort: '', high: null, seed: 0, ca
 export const CUT_SLACK = 1.06; // 倍率 | 将块面积估计换成建议行宽前乘的余量系数，仅对有 high 的候选生效 | 调大可提高建议行宽和重排时的最大宽度，更易限高但可能变宽。
 export const CUT_STRIP = 1.25; // 倍率 | 首次排出的块宽超过建议最大宽度乘此数时，改用硬限宽重排 | 调小会更常重排过长的块，可能得到较窄的外框。
 
+// @group 全球 · 产线铺满一块地方
+// @source web/src/worker/whole.js 的 wholeMake，web/src/worker/planet.js 的 bigCut、planetFull，web/src/worker/globe.js 的 linePlot，src/plan/big/cut.js 的 scaleBlocks。只在带 whole 的大图里用，平常的大图不看这一组。
+// 名单的写法同 CUT_MENU。
+export const WHOLE_MENU = [{ key: 'f43', effort: 'f', high: 43, seed: 0 }, { key: 'E53', effort: 'E', high: 53, seed: 0 }, { key: 'E50', effort: 'E', high: 50, seed: 0 }]; // 方案列表 | 赤道一侧 80 行时每种块都排的几种形状 | 80 行比过 6 组（宇宙矩阵、小型运载火箭、处理器，2026/12/27）：这组平均最窄，换成 50、40、33 这类矮一点的宇宙矩阵窄 4%、另两样宽 2% 至 5%。多一种就多花一份排块的时间。名称要唯一。
+export const WHOLE_MENU_HIGH = [{ key: 'E50', effort: 'E', high: 50, seed: 1 }, { key: 'E33', effort: 'E', high: 33, seed: 0 }, { key: 'E25', effort: 'E', high: 25, seed: 1 }]; // 方案列表 | 高纬度三条带（50、25、25 行）时每种块都排的几种形状 | 25 行以内的才进得了北边两条带。
+export const WHOLE_AREA = 7000; // 格 | 一份估出来最多占几格，大了多分几份 | 研究站、对撞机、精炼厂台数不多、占地大，光看台数切出来一张要排十几到七十几秒。7000 比不限快四分之一、拼出来一样宽，3500 宽 2%（2026/12/27）。
+export const WHOLE_ROUNDS = 3; // 轮 | 拉满时最多按几种产量各排一遍块、各拼一回 | 第一轮照估的量排，后面照拼出来的宽改。多一轮更满，多花一遍排块的时间。
+export const WHOLE_AIM = 0.985; // 比例 | 拉满时下一轮瞄准一圈的几成 | 调高更满，拼不下、多跑一轮的机会也大。
+export const WHOLE_ENOUGH = 0.97; // 比例 | 一圈用到几成就不再加一轮 | 调高更满、更慢。
+export const WHOLE_CLOSE = 1.012; // 比例 | 占一圈超出不到这么多的，先换一批种子、步数翻倍再拼一回，不急着整轮重排 | 赤道重排一轮十几秒，多拼一回几秒。
+export const WHOLE_PACKS = 8; // 种子 | 每回拼图并试几个种子 | 增加更可能拼得窄，超过帮手数就要排队。
+export const WHOLE_STEPS = 40000; // 步 | 每个种子拼赤道那条带的步数 | 比 20000 步窄 1.2%、比 80000 步宽 0.7%，一个种子在 Mac mini 上约 4 秒（三题各 8 个种子，2026/12/27）。
+export const WHOLE_STEPS_HIGH = 3000; // 步 | 每个种子每回拼高纬度一条带的步数，三条带、最多 6 种分法 | 调到 6000 窄 2%，用时翻倍。
+export const WHOLE_SURE = 0.95; // 比例 | 估的「最多」按占一圈的几成算，赤道一侧 | 只影响拉杆上的数和第一轮从哪里排起，真做到多少看拼出来的。按 1 估的，宇宙矩阵、小型运载火箭、太阳帆比真做到的高 4% 至 7%，处理器低 8%（2026/12/27）。
+export const WHOLE_SURE_HIGH = 1; // 比例 | 估的「最多」按占一圈的几成算，高纬度 | 同 WHOLE_SURE。按 0.95 估的低 3% 至 5%（两题）。
+export const WHOLE_FIT = 1.15; // 比例 | 照写的产量排时，估出来超过一圈的几成就不排 | 调高会让多半放不下的也先排一遍。
+
 // @group 新版生成器 · 首访、存档和高科技预设
 // @source web/next/tools/generator/state.js 的 load、clean、putTech、paramsOf，parts.js 的 useTune。首访目标与高科技预设按 12/25 决定。
 // 新版存档优先。旧版后来改过时读取旧版。新旧都没有先取 FRESH，符合条件的全站科技再覆盖对应字段。
@@ -537,5 +560,5 @@ export const TUNE_HIGH = { power: 'substation', station: 'ils', belt: '3', sorte
 // @field TUNE_HIGH.pilertech 等级码 | 高科技预设使用六级集装分拣器改良 | 相较于旧存档补缺使用的零级，改变集装能力。
 // @field TUNE_HIGH.pile 层数码 | 高科技预设使物流站四层出货 | 影响单条带可以承担的产量，加载时叠层记录可覆盖。
 // @field TUNE_HIGH.labstack 层 | 高科技预设每叠至多九层研究站 | 比旧设置补缺的十五层更早分叠，黑雾预设另行覆盖。
-export const FRESH = { ...PAGE_DEFAULTS, targets: [{ id: 6006, rate: 60 }], ...TUNE_HIGH }; // 设置对象 | 首次打开时从 PAGE_DEFAULTS 继承，替换目标，再用 TUNE_HIGH 覆盖同名科技字段 | 已保存的新旧设置优先。若已有其他装备或特定链接、计算器记录，load 会先恢复基础科技再应用全站设置。
-// @field FRESH.targets 目标列表 | 无生成器存档时的初始目标为宇宙矩阵 60 件/分钟，物品编号 6006 | 影响第一屏的生产链和试生成负载，链接或旧版切换带来的目标可能覆盖。
+export const FRESH = { ...PAGE_DEFAULTS, targets: [{ id: 6005, rate: 60 }], ...TUNE_HIGH }; // 设置对象 | 首次打开时从 PAGE_DEFAULTS 继承，替换目标，再用 TUNE_HIGH 覆盖同名科技字段 | 已保存的新旧设置优先。若已有其他装备或特定链接、计算器记录，load 会先恢复基础科技再应用全站设置。
+// @field FRESH.targets 目标列表 | 无生成器存档时的初始目标为引力矩阵 60 件/分钟，物品编号 6005 | 影响第一屏的生产链和试生成负载，链接或旧版切换带来的目标可能覆盖。

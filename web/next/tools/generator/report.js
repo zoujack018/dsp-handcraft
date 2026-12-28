@@ -46,8 +46,9 @@ export function reportFail(kind, msg, details, { seq, params, ms, machines, benc
     /* 报不出去不影响页面 */
   }
 }
-/** 第 seq 次生成排出来了：result 是 gen-events.js 的 planResult / flatResult */
+/** 第 seq 次生成排出来了：result 是 gen-events.js 的 planResult / flatResult。全球里的一张图（params.plots）不单报，整颗星排完报一条（reportGlobe） */
 function reportOk(result, { seq, params, ms, machines, benchMs }) {
+  if (Array.isArray(params?.plots)) return;
   try {
     const prev = prevOf(lastFailed, seq, params);
     lastFailed = null;
@@ -70,6 +71,21 @@ export function reportResult(d, ctx, { flat = null } = {}) {
   }
   if (!d.check?.ok) return reportFail('check', d.check?.errors?.[0] ?? '检查没过', d.check?.errors?.slice(1), c);
   reportOk({ ...planResult(d), ...engineOf(d, ctx?.broken) }, c);
+}
+/**
+ * 全球：按一次「生成蓝图」报一条，不管几块、几张图（哪张没排成的已经各报过一条失败）。params 是几块共用的设置，plots 写每块做什么；里面没有 targets，拿不去重跑。
+ * missing 没排成的几块；error 是拼的时候查出来的问题，有就报 check
+ */
+export function reportGlobe({ seq, params, targets, machines, secs, buildings, parts, stations, missing, error, benchMs }) {
+  try {
+    lastFailed = null;
+    const ms = Math.round(secs * 1000), same = { seq, targets, machines, ms, params };
+    const msg = `全球拼成一张：${error}`.slice(0, 600);
+    if (error) return events.send('check', { ...same, msg, details: null, code: classify({ kind: 'check', msg, params }).code });
+    events.send('ok', { ...same, result: withSpeedBand(benchMs, { layout: 'globe', buildings, stations, parts, ...(missing.length ? { missing } : {}) }) });
+  } catch {
+    /* 报不出去不影响页面 */
+  }
 }
 /** 继续优化回来了（换没换都报，同旧版 onImproved） */
 export function reportImproved(d, { seq, params, machines, benchMs, broken = false }) {

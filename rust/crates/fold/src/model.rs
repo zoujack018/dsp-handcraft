@@ -234,6 +234,9 @@ pub struct Row {
     pub above: i32,
     pub first: usize,
     pub n: usize,
+    /// 跨线图剪开的一半：中心离线边最少、最多几行。东西向一格越往北越窄，挨得紧的工厂往北挪了会撞
+    pub near: i32,
+    pub far: i32,
 }
 impl Row {
     pub fn machines(&self) -> std::ops::Range<usize> {
@@ -291,6 +294,8 @@ pub struct Station {
     pub y: i32,
     pub pls: bool,
     pub ports: i32,
+    /// 跨线图剪开的一半：中心在第 x 列时离线边至少几行（对面那半有站）。空的是不管
+    pub clear: Vec<i32>,
 }
 /// 一台喷涂机：原来的位置、背后那格在哪边、货带前后接着哪座站（没接站是 None）
 #[derive(Clone)]
@@ -326,6 +331,8 @@ pub enum Part {
     /// 整组从 lo 行到 hi 行；最多挪 reach 行（-1 不限）
     Port { side: usize, y: i32, into: bool, off: i32, lo: i32, hi: i32, reach: i32 },
     Fan { fan: usize, out: bool },
+    /// 跨线图剪开的一头：第 x 列、高度 k，在最上一行（top）还是最下一行，是不是从那边进来的。列和高度定死，行跟着图高走
+    Door { x: i32, k: i32, top: bool, into: bool },
     Pile(usize),
     Gap(usize),
     Coat(usize),
@@ -347,6 +354,8 @@ pub struct Base {
     pub h: i32,
     pub north_south: bool,
     pub edge: Option<[bool; 2]>,
+    /// 跨线图剪开的一半：线在图的上边（true）还是下边
+    pub line: Option<bool>,
     /// 流速监测器放在哪条带上
     pub watch: Option<usize>,
     pub ew: f64,
@@ -376,6 +385,8 @@ pub struct Base {
     /// 每台分流器原来第几行
     pub fans: Vec<i32>,
     pub chains: Vec<Vec<Part>>,
+    /// 有没有过线的带子
+    pub doors: bool,
     /// 每条带是第几类增产剂带：同一类的，喂的喷涂机可以换来换去（src/plan/fold/feeds.js）
     pub mix: Vec<Option<usize>>,
     /// 一条增产剂带一分钟送得了几个
@@ -394,6 +405,10 @@ impl Base {
     }
     pub fn channels(&self) -> usize {
         self.rows.len() + 1
+    }
+    /// 第 c 条通道至少几行：有带子过线的，挨着线的那条要留一行
+    pub fn least(&self, c: usize) -> i32 {
+        (self.doors && self.line.is_some_and(|top| c == if top { self.rows.len() } else { 0 })) as i32
     }
     /// 第 c 条通道在两行工厂中间
     pub fn inner(&self, c: usize) -> bool {
@@ -592,6 +607,10 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
     }
     let north_south = r.flag()?;
     let edge = if r.flag()? { Some([r.flag()?, r.flag()?]) } else { None };
+    let line = match r.int()? {
+        0 => None,
+        v => Some(v == 1),
+    };
     let watch = r.maybe(1 << 16)?;
     let [ew, given, station_ew, gap, gap_pls] = r.array()?;
     let wide = r.list(Reader::num)?;
@@ -604,14 +623,14 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
     let mut cx = Vec::new();
     let mut kind_of = Vec::new();
     let rows = r.list(|r| {
-        let [cy, below, above] = r.ints()?;
+        let [cy, below, above, near, far] = r.ints()?;
         let first = cx.len();
         r.list(|r| {
             cx.push(r.int()?);
             kind_of.push(r.nth(kinds.len())?);
             Ok(())
         })?;
-        if cx.len() == first { Err(Odd) } else { Ok(Row { cy, below, above, first, n: cx.len() - first }) }
+        if cx.len() == first { Err(Odd) } else { Ok(Row { cy, below, above, near, far, first, n: cx.len() - first }) }
     })?;
     if rows.is_empty() || wide.is_empty() {
         return Err(Odd);
@@ -668,7 +687,7 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
     let mut station_x = Vec::new();
     let stations = r.list(|r| {
         station_x.push(r.int()?);
-        Ok(Station { y: r.int()?, pls: r.flag()?, ports: r.int()? })
+        Ok(Station { y: r.int()?, pls: r.flag()?, ports: r.int()?, clear: r.list(Reader::int)? })
     })?;
     let nodes = r.list(|r| Ok(Node { x: r.int()?, y: r.int()?, row: r.maybe(rows.len())?, dy: r.int()? }))?;
     if power.is_none() && !nodes.is_empty() {
@@ -713,6 +732,7 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
                 5 => Part::Coat(r.nth(coaters)?),
                 6 => Part::Feeds(r.nth(groups.len())?),
                 7 => Part::Seg(r.nth(segs.len())?),
+                8 => Part::Door { x: r.int()?, k: r.int()?, top: r.flag()?, into: r.flag()? },
                 _ => return Err(Odd),
             })
         })
@@ -730,8 +750,9 @@ pub fn read(r: &mut Reader, seats: &mut Seats) -> Res<Model> {
     edges.extend(rows.iter().flat_map(|r| [(r.cy - r.below) as f64 - 0.5, (r.cy + r.above) as f64 + 0.5]));
     edges.push(h as f64 - 0.5);
     let station_dy = if stations.len() > 1 { [station_dy(station_ew, gap)?, station_dy(station_ew, gap_pls)?] } else { Default::default() };
+    let doors = chains.iter().flatten().any(|q| matches!(q, Part::Door { .. }));
     let base = Base {
-        h, north_south, edge, watch, ew, given, wide, power, ports, over, items, kinds, rows, kind_of, segs, sorters, lanes, gaps, stations, groups, group_of, pilers, fans, chains, mix, feed_most, station_dy, edges,
+        doors, h, north_south, edge, line, watch, ew, given, wide, power, ports, over, items, kinds, rows, kind_of, segs, sorters, lanes, gaps, stations, groups, group_of, pilers, fans, chains, mix, feed_most, station_dy, edges,
         heights0: heights0.clone(),
         turned: Vec::new(),
     };

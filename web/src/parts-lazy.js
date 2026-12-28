@@ -18,8 +18,8 @@ export const setPartsBase = (url, post) => {
 };
 const have = (name) => globalThis.__dsphcParts?.[name];
 const urlOf = (name) => new URL(FILES[name], base).href;
-// 预先下载的先后：用的人从多到少（一塔一物、无带、跨线图、消耗页阵列、分馏、大图）
-const ORDER = ['tower', 'beltless', 'cross', 'launch', 'fractionate', 'big'];
+// 预先下载的先后：用的人从多到少（一塔一物、无带、跨线图、消耗页阵列、分馏、大图、全球）
+const ORDER = ['tower', 'beltless', 'cross', 'launch', 'fractionate', 'big', 'globe'];
 let prefetching = false;
 /** 一块一块下完、执行，不和页面抢网；哪块没下下来就算了，用到时再同步下 */
 export async function prefetchParts() {

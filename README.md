@@ -59,7 +59,7 @@ Every blueprint is checked independently after it is generated: building collisi
 
 A few settings worth knowing:
 
-- **Build latitude.** Equator (the default) fits within 23.4° N/S. High latitude leaves more east-west room and fits anywhere within 64.8° N/S, but not the polar caps.
+- **Build latitude.** Equator (the default) fits within 23.4° N/S. High latitude leaves more east-west room and fits anywhere within 64.8° N/S, but not the polar caps. Planet fills the parts of the planet you tick, poles included, and joins them into one blueprint.
 - **Holo Beacon.** Blueprints with logistics stations include a Holo Beacon that lists the output, recipes, inputs, buildings and power of the line. You can switch it off.
 - **Warper slot.** Each Interstellar Logistics Station can keep one slot for space warpers.
 - **Aspect ratio.** Cap how elongated the blueprint may get (4:1, 3:1, 2:1 or your own number), or leave it free.
@@ -75,6 +75,7 @@ Layouts are computed in your browser. To learn what needs fixing, the page sends
 
 ## Recent changes
 
+- **5.0.7** New: Planet. Under Build Latitude, pick Planet, tick the parts of the planet you want to fill (north or south side of the equator, high latitudes, poles), and choose what each part makes: a production line, or an array such as artificial stars, silos, ejectors or ray receivers. Drag a part sideways to set its rate. When it is done, copy everything as one blueprint, or click a part to copy just that one. Stand on the equator and point at your feet, and separate pastes line up. Very large blueprints can also be pasted in pieces. High-latitude lines that cross the 46.8° line now stack belts too, and on the lines we tested they take about a fifth less ground. The target picker keeps the game's 14 columns, shows items you can't make in grey, and has the same size on every tab and in every language. A first visit starts with 60 Gravity Matrix a minute. In the seed finder, the wheel zooms the star map right away.
 - **5.0.6** Lines that use proliferator need slightly fewer belts and turn less often: the proliferator belts now share out the Spray Coaters again after the layout is stacked, and spare threads try other ways to run the belts and keep the shortest. The ground a line takes stays about the same. In the seed finder, ticking a condition shows the odds right away. The anonymous usage records now also say how much of the ground a blueprint uses and roughly how fast the browser runs the search; the FAQ lists what is collected.
 - **5.0.5** Even fewer belts. Once a layout is done, every belt is walked again and shortened, loose ends are cut off, and Spray Coaters and Automatic Pilers move to where they need the least belt. On lines players really asked for, belts drop by about 7%, and by about 10% when the line uses proliferator. Belts turn less often too. The ground a line takes and the time it takes to generate stay about the same. A line that can't be stacked keeps its size and only gets shorter belts.
 - **5.0.4** Blueprints use fewer belts: belts are stacked only when the ground saved is worth the extra belts, so lines no longer loop around to save a few tiles. The Belt menu at the top has two new options: No Overlapping Belts and No Automatic Pilers. When the Holographic Beacon is on, every blueprint gets one, including lines without a logistics station and arrays on the Consume tab. Large arrays on the Consume tab and One station, one item layouts grow east to west instead of too tall to paste, and anything still too tall is marked in red. One station, one item can now take materials straight from belts: choose Belts in the Station menu, and every input and output lines up on the left. Spray Coaters no longer touch the top of a nearby Satellite Substation. Beltless layouts come out faster. The page opens faster, no longer waits for slow icons or the visitor counter, and fetches its scripts from a backup copy when the connection stalls. Very large blueprints zoom and drag smoothly in the previewer. German, French, Spanish, Japanese, Korean and Russian pages are fully translated again. The mouse wheel scrolls the page; click a drawing first to zoom it. Hold Shift to pick up to 8 targets at once.
@@ -185,7 +186,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 几个值得知道的设置：
 
-- **建设纬度。** 默认「赤道」，适合贴在南北纬 23.4° 以内；「高纬度」东西向多留间距，南北纬 64.8° 以内都能贴，极地不行。
+- **建设纬度。** 默认「赤道」，适合贴在南北纬 23.4° 以内；「高纬度」东西向多留间距，南北纬 64.8° 以内都能贴，极地不行。「全球」勾哪里就铺哪里，两极也行，拼成一张蓝图。
 - **全息信标。** 接物流站的蓝图里会放一座全息信标，写着这条线的产出、配方、原料、建筑和用电，不想要可以关。
 - **翘曲器格。** 每座星际物流站可以留一格放空间翘曲器。
 - **蓝图长宽比。** 可以限制蓝图最长能细长到几比一（4:1、3:1、2:1 或自己填），也可以不限。
@@ -201,6 +202,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **5.0.7** 新增「全球」。「建设纬度」选「全球」，勾上要铺的地方（赤道南北两侧、南北高纬度、两极），每块各选各的产物：产线，或者人造恒星、发射井、弹射器、射线接收站这类阵列。横着拖一块就能调产量。排完可以一起复制，也可以点哪块复制哪块；站在赤道上指自己脚下，分几次贴也对得齐。特别大的图可以分开粘贴。高纬度跨 46.8° 线的图也叠带了，试过的线占地平均少两成左右。选目标的弹窗照游戏里排 14 列，做不出的物品灰着，换哪一页、哪种语言都一样大。第一次打开默认每分钟 60 个引力矩阵。种子查找器的星图直接滚轮缩放。
 - **5.0.6** 喷增产剂的图，传送带和拐弯再少一点：叠好以后，几条增产剂带重新分喂喷涂机，空闲的线程再换几种走法，留下最短的。占地差不多。种子查找器勾上条件，当场就写概率。匿名记录里多了蓝图的利用率，和这台电脑排图快慢的大致范围，收集什么写在常见问题里。
 - **5.0.5** 传送带更少。图排好以后，每条带再重走一遍，能短就短，两头多出来的那截收掉，喷涂机和自动集装机挪到最省带的地方。玩家真的排过的线，带子平均少 7% 左右，喷增产剂的少 10% 左右，拐弯也少了。占地和生成用时差不多。叠不了带的图大小不变，只把带子走短。
 - **5.0.4** 少铺传送带：省下的地抵不过多铺的带就不叠，不再为省几格地绕圈。顶上「传送带」菜单多了两个选项：禁用叠带、禁用自动集装机。全息信标打开就一定放，不接物流站的图、消耗页的阵列也有。一塔一物、消耗页的大阵列不再排得太高，改成往东西排，整张能贴；还是太高的直接标红。一塔一物能直接接传送带：物流方式选「传送带」，原料从左边进，成品也从左边出。喷涂机不再顶到旁边卫星配电站的顶盘。无带流排得更快。网页打开更快，图标、统计脚本下载慢时不用跟着等；下载卡住时会从备用地址取。预览器里几万个建筑的大图，放大、拖动都不卡。德、法、西、日、韩、俄六种语言的译文补齐。滚轮平常滚页面，在图上点一下才缩放。选目标时按住 Shift 能连选，最多 8 样。

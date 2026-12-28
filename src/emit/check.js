@@ -3,6 +3,7 @@
 import { fromStr, reread } from '../vendor/codec/parser.js';
 import { BELT_SPEED, SPRAY_LEVELS, crossBands, LAT_ZONE_KEYS, RECIPES, ITEMS, WARPER, EXTRA_MODELS, factory, diskReach, OVERPASS_ZMAX, STATION_GAP, STATION_GAP_PLS, STATION_M, STATION_PLS_M, stationWorstM, STATION_CLEAR, STATION_EW, STATION_HALF, powerCells, powerGap, SUBSTATION_GAP, SUBSTATION_EW, slotPoint, substationPad, BOX_SLOT, TANK_PORT, STORE_BODY, DISTRIBUTOR_LIFT, RAMP_STEP, STEEP_DZ, CELL_M, LEVEL_M, BELT_LINK_M, NARROW_EW, NO_TECH_MAX_DZ, OVER_MIN_Z, CHEM_TOWER, SUBSTATION_DISK, STORE_OVER_Z, STATION_PORT_M, SORTER_MAX_TILT, SORTER_REACH_M, SORTER_FACE_GAP, faceTooClose, SIDE_SLOT, FACE_EW, SLOT_DEPTH, slotDepth, armSkew, slotSlip, latZone, widestEW, LAT_BANDS, POLE_M, poleApart, poleFailDeg, ROW_PAD_M } from '../gamedata.js';
 import { MOST_ROWS, tooTall, zoneEW } from './tall.js';
+import { PLOT_LINES, STATION_BACK } from './lat-bands.js';
 import { checkMonitors } from './monitor.js';
 import { latitudeClashes, placedClashes, buildBoxClashes, solidOf, solidsMeet, ballMeets, beltsNear } from './latitude.js';
 import { yawOf, turnYaw, colliderBox, boxesOverlap, inBox, BOX_EPS as EPS } from '../rules/geometry.js';
@@ -517,6 +518,77 @@ export function checkTwoAreas(str, opt = {}) {
   return { ok: !errors.length, errors, warnings, stats, chains, flow, seam, power, areaChecks: c };
 }
 
+/**
+ * 全球里一块地方的大图（emit/pack/whole.js）整张查：一条纬度带一个区，每个区写满整条带的行数，占满一圈，所以每座建筑在哪儿是定的。
+ * zones 从南到北每个区的那条带（同 checkBlueprint 的 zone，bands[0] 是 LAT_BANDS 里的一条）。查这几样：
+ *   每个区按区查（checkAreas），碰撞按各行真实的位置；几个区的，供电改按整张图的球面距离算；
+ *   挨着的两个区之间，同 crossSeam；
+ *   一圈首尾碰头的地方：转半圈，接头到了中间，两边各 WRAP_NEAR 格以内的再查一遍撞不撞；站和供电设施离得够不够是整张按球面查的，接头也在里面；
+ *   和别的块的分界（PLOT_LINES）：站的中心离分界至少 STATION_BACK 那么多行，别的建筑不伸过去。
+ * 返回 { ok, errors, warnings, power（同 crossPower）}
+ */
+export function checkWhole(str, zones, opt = {}) {
+  const bp = opened(str), A = bp.areas, errors = [];
+  const lanes = zones.map((z) => z.bands[0]), los = lanes.map((b) => b.lo);
+  A.forEach((a, k) => {
+    const b = lanes[k], up = k ? A[k - 1].size.y : 0;
+    if (!b || a.areaSegments * 5 !== b.cells || a.size.y !== b.hi - b.lo + 1 || a.size.x > b.cells || a.parentIndex !== k - 1 || a.tropicAnchor || a.anchorLocalOffset.x || a.anchorLocalOffset.y !== up) errors.push(`第 ${k + 1} 区的格数、行数或位置不对`);
+  });
+  if (A.length !== zones.length || errors.length) return { ok: false, errors: errors.length ? errors : [`要 ${zones.length} 个区，图里 ${A.length} 个`], warnings: [], power: { uncovered: [], nets: 0 } };
+
+  const many = A.length > 1;
+  const c = many ? checkAreas(bp, zones, opt) : checkBlueprint(bp, { ...opt, zone: zones[0], missingWarpers: opt.missingWarpers?.[0] });
+  const flat = new Set(c.recheck?.power);
+  errors.push(...c.errors.filter((_, i) => !flat.has(i)));
+  const power = crossPower(bp, { los });
+  if (many) for (const u of power.uncovered) errors.push(`第 ${u.area + 1} 区${name(u.itemId)} ${u.index} 不在供电范围内${u.m == null ? '' : `（距设施 ${u.node} 有 ${u.m.toFixed(2)} m，覆盖半径 ${u.cover} m）`}`);
+
+  /** 转半圈：首尾到了中间。只留接头两边的 */
+  const mid = (b) => lanes[b.areaIndex].cells / 2;
+  const turned = bp.buildings.map((b) => ({ ...b, localOffset: b.localOffset.map((o) => ({ ...o, x: (o.x + mid(b)) % (2 * mid(b)) })) })).filter((b) => Math.abs(b.localOffset[0].x - mid(b)) < WRAP_NEAR);
+  const half = areasOf({ ...bp, buildings: turned }, 0, A.length - 1);
+  for (const [turn, one] of [bp, half].entries()) {
+    const where = turn ? '首尾碰头：' : '';
+    for (let k = 1; k < A.length; k++) for (const p of seamCheck(areasOf(one, k - 1, k), lanes[k].lo - 1).problems) errors.push(where + p.why);
+    if (!turn) continue;
+    A.forEach((_, k) => {
+      const c = lanes[k].cells, left = (b) => b.localOffset[0].x < c / 2;
+      for (const { a, b } of placedClashes(areasOf(one, k, k).buildings, { lo: los[k], cells: c }, ROW_PAD_M)) if (left(a) !== left(b)) errors.push(`${where}第 ${k + 1} 区${name(a.itemId)}（${a.localOffset[0].x - c / 2},${a.localOffset[0].y}）和${name(b.itemId)}（${b.localOffset[0].x - c / 2},${b.localOffset[0].y}）会撞`);
+    });
+  }
+  // 站、供电设施离得够不够：整张按球面上的直线距离，首尾自然连着
+  const { at } = crossGeo(bp, { los }, 'checkWhole');
+  const apart = (ids, needOf) => {
+    const list = bp.buildings.filter((b) => ids(b.itemId)).map((b) => ({ b, p: at(b) }));
+    list.forEach((s, i) => {
+      for (let j = i + 1; j < list.length; j++) {
+        const t = list[j], need = needOf(s.b, t.b), d = dist3(s.p, t.p);
+        if (d < need) errors.push(`${name(s.b.itemId)} ${s.b.index} 和${name(t.b.itemId)} ${t.b.index} 只隔 ${d.toFixed(2)} m（要 ≥ ${need} m）`);
+      }
+    });
+  };
+  apart(isStation, (s, t) => (s.itemId === 2103 && t.itemId === 2103 ? STATION_PLS_M : STATION_M));
+  apart((id) => POWER_IDS.has(id), () => POWER_NODE_M);
+
+  const [first, last] = [lanes[0], lanes.at(-1)], back = first.lo <= PLOT_LINES[1] ? STATION_BACK.equator : STATION_BACK.high;
+  for (const b of bp.buildings) {
+    const { y } = b.localOffset[0];
+    const boxes = solidOf(b)?.boxes ?? [{ y0: 0, y1: 0 }];
+    const south = b.areaIndex === 0 && PLOT_LINES.includes(first.lo - 1), north = b.areaIndex === A.length - 1 && PLOT_LINES.includes(last.hi);
+    const near = Math.min(south ? y + 1 : Infinity, north ? last.hi - last.lo + 1 - y : Infinity);
+    if (isStation(b.itemId) && near < back - 1e-6) errors.push(`${name(b.itemId)} ${b.index} 离分界只有 ${near} 行（要 ${back} 行）`);
+    if ((south && y + Math.min(...boxes.map((x) => x.y0)) < -0.5 - 1e-3) || (north && y + Math.max(...boxes.map((x) => x.y1)) > last.hi - last.lo + 0.5 + 1e-3)) errors.push(`${name(b.itemId)} ${b.index} 伸过了分界`);
+  }
+  return { ok: !errors.length, errors, warnings: c.warnings, power };
+}
+const WRAP_NEAR = 40;
+/** 几个区的图里拿出第 from～to 区，编号从头排（查的几样都拿编号当下标用）。两个区的就是一张跨线图 */
+function areasOf(bp, from, to) {
+  const mine = bp.buildings.filter((b) => b.areaIndex >= from && b.areaIndex <= to), at = new Map(mine.map((b, i) => [b.index, i]));
+  const buildings = mine.map((b, index) => ({ ...b, index, areaIndex: b.areaIndex - from, inputObjIdx: at.get(b.inputObjIdx) ?? -1, outputObjIdx: at.get(b.outputObjIdx) ?? -1 }));
+  return { areas: bp.areas.slice(from, to + 1).map((a, i) => ({ ...a, index: i, parentIndex: i - 1 })), buildings };
+}
+
 // 按游戏的连接记录建有向图。集装机、分流器的出口写在下一节带子的 inputObjIdx 上。
 // 用建筑编号，不用坐标拼带子（两区各有自己的坐标原点）。
 function beltGraph(B) {
@@ -767,15 +839,17 @@ const dist3 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
  * 两区的跨线蓝图（plan/crossline.js 的 assembleCross：第 0 区顶在分割线上、第 1 区底在线上，两区西边对齐）贴在线上时每座建筑在哪：
  * 区里 (x, y) 在纬度第 (线 − 第 0 区行数 + 1 + y) 行 / 第 (线 + 1 + y) 行（一行 0.36°；游戏把建筑落在 0.36° 的整数倍上，PlanetGrid.SnapTo，
  * 线南挨线那行正好在线上，同 gamedata.js 的 rowLat）、经度第 x 格（每个区一圈几格按区里记的 areaSegments × 5）。
- * line 同 crossPower。返回 { cells, row, Hs, ll(b) → { a 区, lat, lon（弧度）}, at(b) → 半径 SPHERE_R 的球面上的点 }
+ * line 同 crossPower；带 los 的（checkWhole）是每个区的第 0 行在从赤道数第几行，几个区都行。
+ * 返回 { cells, row, Hs, ll(b) → { a 区, lat, lon（弧度）}, at(b) → 半径 SPHERE_R 的球面上的点 }
  */
 function crossGeo(bp, line, who) {
   const A = bp.areas;
-  if (A.length !== 2) throw new Error(`${who} 只查两区的跨线蓝图（这张 ${A.length} 区）`);
+  if (!line?.los && A.length !== 2) throw new Error(`${who} 只查两区的跨线蓝图（这张 ${A.length} 区）`);
   const cells = A.map((a) => a.areaSegments * 5);
-  const row = line == null ? LAT_BANDS.find((b) => b.cells === cells[0])?.hi : typeof line === 'object' ? Math.round(line.lat / 0.36) : line;
+  const row = line?.los ? line.los[0] + A[0].size.y - 1 : line == null ? LAT_BANDS.find((b) => b.cells === cells[0])?.hi : typeof line === 'object' ? Math.round(line.lat / 0.36) : line;
   if (!(row > 0)) throw new Error(`${who}：不知道分割线在哪一行`);
   const Hs = A[0].size.y;
+  const los = line?.los ?? [row - Hs + 1, row + 1];
   const R = SPHERE_R;
   // 每个区的起点在哪条经线上（一圈的几分之几）：子区 = 父区起点 + tropicAnchor 个父区格 − anchorLocalOffset.x 个子区格（game-rules 第 52 条；
   // 我们出的图两个都是 0，别人的图、另存过的图不一定）
@@ -786,7 +860,7 @@ function crossGeo(bp, line, who) {
     // 经度：第 x 列就是这个区的起点往东 x 格（游戏 BlueprintUtils 贴图时也不加半格，game-rules 第 66 条；
     // 各区加半格的话两区的格宽不一样，线北整体会往东偏半格之差，46.8° 那条线约 0.18 m）。
     // 纬度：12/15 以前两区一起往南挪了半行（相对位置不变，但格子按半行南边的算宽了一点，挨着下限的两座站会多算出约 5 厘米）
-    return { a, lat: (a === 0 ? row - Hs + 1 + o.y : row + 1 + o.y) * ROW_RAD, lon: west[a] * 2 * Math.PI + (o.x * 2 * Math.PI) / cells[a] };
+    return { a, lat: (los[a] + o.y) * ROW_RAD, lon: west[a] * 2 * Math.PI + (o.x * 2 * Math.PI) / cells[a] };
   };
   const at = (b) => {
     const { lat, lon } = ll(b);
@@ -928,7 +1002,7 @@ function seamCheck(bp, line, first = false) {
  * （PowerSystem：设施和用电建筑的插头都投到半径 200.2 m 的球面上比直线距离，game-rules 第 9 条）。每个区一圈几格按区里记的 areaSegments × 5；
  * 区里 (x, y) 在纬度第 (线 − 第 0 区行数 + y + 0.5) 行 / 第 (线 + y + 0.5) 行（一行 0.36°）、经度第 x + 0.5 格。插头：分拣器是取料那头，别的是建筑位置。
  * 用电的：传送带、供电设施、分流器、储物仓、储液罐以外的都算。连通：两座离得不超过两者里长的那个连接距离。
- * line：分割线是第几行的北沿（46.8° 是 130），或者带 lat（度）的对象；不给按第 0 区那一圈的格数找那条纬度带的北沿。
+ * line：分割线是第几行的北沿（46.8° 是 130），或者带 lat（度）的对象；不给按第 0 区那一圈的格数找那条纬度带的北沿；带 los 的见 crossGeo。
  * 返回 { uncovered: [{ index, itemId, area, x, y, m 离最近那座几米, cover 那座的覆盖半径（m）, node 那座的编号 }], nets 设施连成几张网, nodes 几座, consumers 几台 }
  */
 export function crossPower(str, line = null) {

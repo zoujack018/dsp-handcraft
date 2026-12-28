@@ -1,111 +1,20 @@
 // 高纬度的大图：各块分到 46.8° 线南、线北两条带里，各装各的，再对着线拼成一张两区的蓝图。
 //
 // 线南 50 行、一圈 800 格，线北 25 行、一圈 600 格；两条带一格的宽不一样，东西向用经度说话：一圈 2400 份，线南一格 3 份、线北一格 4 份。
-// 先装线南，再装线北：线南摆好的块对线北来说是挡路的墙（Walls）。块和块之间没有带子，货由站来送，所以线两边各摆各的。
-import { fromStr, reread, toStr } from '../../vendor/codec/parser.js';
-import { crossBands, powerApart, STATION_CLEAR, STATION_EW, STATION_M } from '../../gamedata.js';
+// 先装线南，再装线北：线南摆好的块对线北来说是挡路的墙（seam.js 的 Walls）。块和块之间没有带子，货由站来送，所以线两边各摆各的。
+import { fromStr, toStr } from '../../vendor/codec/parser.js';
+import { crossBands } from '../../gamedata.js';
 import { checkBlueprint, checkTwoAreas, crossPower } from '../check.js';
 import { NORTH, SOUTH } from './bands.js';
-import { HALF_PAD, NEAR_PAD, outlineOf, pickOutlines } from './outline.js';
+import { outlineOf, pickOutlines } from './outline.js';
 import { countClashes, packSlots, ringOf } from './pack.js';
 import { dryStations, joinBlocks } from './join.js';
+import { seamOf } from './seam.js';
 
 const LINE = crossBands(['mid', 'high']);
-/** 线南一格、线北一格各几份经度 */
-const US = 3;
-const UN = 4;
-const SUBSTATION = 2212;
-const R = 200.2;
-const ROW_RAD = (2 * Math.PI) / 1000;
-const UNIT_RAD = (2 * Math.PI) / 2400;
-const EMPTY = 9e5;
-
-/** 两座站：线南离线 s 行（挨线那行是 0）、线北第 n 行，经度最少差几份才有 29 m */
-const stationStep = Array.from({ length: SOUTH.H }, (_, s) => Array.from({ length: NORTH.H }, (_, n) => {
-  const [a, b] = [(130 - s) * ROW_RAD, (131 + n) * ROW_RAD];
-  // 弦长² = R²·(2 − 2(sin a sin b + cos a cos b cos Δ))
-  const cos = (1 - (STATION_M + 0.02) ** 2 / (2 * R * R) - Math.sin(a) * Math.sin(b)) / (Math.cos(a) * Math.cos(b));
-  return cos >= 1 ? 0 : Math.ceil(Math.acos(cos) / UNIT_RAD);
-}));
-/** 别的两座（供电设施之间、配电站和站）南北隔 d 行时东西最少几格，折成经度份数：按两条带里窄的那种格，往多里取 */
-const inUnits = (cells) => Math.ceil((cells * US * SOUTH.ew) / Math.min(SOUTH.ew, NORTH.ew));
-const stepOf = (ok) => Array.from({ length: 12 }, (_, d) => {
-  let x = 0;
-  while (!ok(x, d)) x++;
-  return x ? inUnits(x) + 1 : 0;
-});
-const powerStep = new Map();
-for (const a of [2201, SUBSTATION]) for (const b of [2201, SUBSTATION]) powerStep.set(`${a},${b}`, stepOf((x, d) => powerApart(a, b, x, d, [SOUTH.ew, 1])));
-const ringStep = stepOf((x, d) => !((x <= STATION_CLEAR + 1 && d <= STATION_CLEAR + 1) || (x <= STATION_EW.x + 1 && d <= STATION_EW.y + 1)));
-
-/** 线南摆好的块挡住线北的哪几段。at(线北的轮廓, 第几行) → { from, to }：左边放在 (from, to) 里的都撞 */
-class Walls {
-  constructor(placed) {
-    this.placed = placed;
-    this.most = placed.length;
-    this.memo = new Map();
-  }
-
-  at(v, y) {
-    if (!this.memo.has(v)) this.memo.set(v, []);
-    const rows = this.memo.get(v);
-    return rows[y] ?? (rows[y] = this.make(v, y));
-  }
-
-  make(v, y) {
-    const from = [];
-    const to = [];
-    for (const a of this.placed) {
-      const [right, left] = apart(a.v, a.y, v, y);
-      if (right === -Infinity || left === -Infinity) continue;
-      // 线北那块在右边：4x ≥ 3·a.x + right；在左边：3·a.x ≥ 4x + left
-      const lo = Math.floor((US * a.x - left) / UN);
-      const hi = Math.ceil((US * a.x + right) / UN);
-      if (hi > lo) {
-        from.push(lo);
-        to.push(hi);
-      }
-    }
-    return { from, to };
-  }
-}
-
-/** 线南的 a（第 ya 行）和线北的 b（第 yb 行）：[b 在右边时、b 在左边时] 左下角的经度最少差几份，没有牵连是 −Infinity */
-export function apart(a, ya, b, yb) {
-  let right = -Infinity;
-  let left = -Infinity;
-  const d = SOUTH.H - ya + yb; // b 的第 0 行比 a 的第 0 行高几行
-  const layers = (A, B, shift, add) => {
-    for (let r = Math.max(0, shift); r < Math.min(A.lo.length, B.lo.length + shift); r++) {
-      const q = r - shift;
-      if (A.lo[r] > EMPTY || B.lo[q] > EMPTY) continue;
-      right = Math.max(right, US * A.hi[r] - UN * B.lo[q] + add);
-      left = Math.max(left, UN * B.hi[q] - US * A.lo[r] + add);
-    }
-  };
-  layers(a.belt, b.belt, d, UN);
-  layers(a.belt, b.near, d - NEAR_PAD, 0);
-  layers(a.near, b.belt, d + NEAR_PAD, 0);
-  layers(a.body, b.body, 2 * d, 0);
-  layers(a.disc, b.tall, 2 * d, 0);
-  layers(a.tall, b.disc, 2 * d, 0);
-  layers(a.disc, b.disc, 2 * d, 0);
-  const pair = (p, q, gap) => {
-    if (!gap) return;
-    right = Math.max(right, US * p.x - UN * q.x + gap);
-    left = Math.max(left, UN * q.x - US * p.x + gap);
-  };
-  const rowsUnder = (p) => SOUTH.H - 1 - ya - p.y;
-  for (const s of a.stations) {
-    for (const z of b.stations) pair(s, z, stationStep[rowsUnder(s)][yb + z.y]);
-    for (const q of b.power) if (q.id === SUBSTATION) pair(s, q, ringStep[rowsUnder(s) + 1 + yb + q.y]);
-  }
-  for (const p of a.power) {
-    for (const q of b.power) pair(p, q, powerStep.get(`${p.id},${q.id}`)[rowsUnder(p) + 1 + yb + q.y]);
-    if (p.id === SUBSTATION) for (const z of b.stations) pair(p, z, ringStep[rowsUnder(p) + 1 + yb + z.y]);
-  }
-  return [right, left];
-}
+/** 线南一格、线北一格各几份经度（3、4）；线两边各一份最少错开几份；线南摆好的挡住线北哪几段 */
+const { US, UN, apart, Walls } = seamOf(SOUTH, NORTH);
+export { apart };
 
 /** 绕一圈时首尾在星球背面碰头：一圈最少几份经度才不碰（≥ 整张的长）。线南、线北各自的照赤道那样算，再加上隔着线的 */
 export function crossRing(qs, qn) {

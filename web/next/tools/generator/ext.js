@@ -116,7 +116,8 @@ function graphHtml(d, { ink = false, room = null, was = '' } = {}) {
     const kind = goal ? 'goal' : u.state === 'raw' ? 'raw' : u.state === 'external' ? 'ext' : u.state === 'by' ? 'by' : 'line';
     const pick = kind === 'line' || kind === 'ext';
     const count = u.count && kind !== 'ext' && kind !== 'raw' ? html`<span class="gn-xn">${num(u.count)} 台</span>` : '';
-    const inner = html`${icon({ name: u.name }, 24)}<span class="gn-xt${longName(u.name) ? ' two' : ''}"${wordSize(u.name) ? html` style="font-size:${wordSize(u.name)}px"` : ''}>${u.name}</span><span class="gn-xr"><span class="num">${num(u.rate ?? 0)}</span>${count}</span>`;
+    const long = count && num(u.rate ?? 0).length + num(u.count).length > 8; // 「28,000 234 台」一行放不下
+    const inner = html`${icon({ name: u.name }, 24)}<span class="gn-xt${longName(u.name) ? ' two' : ''}"${wordSize(u.name) ? html` style="font-size:${wordSize(u.name)}px"` : ''}>${u.name}</span><span class="gn-xr${long ? ' long' : ''}"><span class="num">${num(u.rate ?? 0)}</span>${count}</span>`;
     const style = `left:${side ? a : b}px;top:${side ? b : a}px;width:${O.w}px;height:${O.h}px`;
     return pick ? html`<button class="gn-xc ${kind}" type="button" data-act="ext-pick" data-name="${u.name}" style="${style}" title="${kind === 'ext' ? '点了改回在这条线里做' : '点了改成从外面送来'}">${inner}${MARK[kind]}</button>`
       : html`<div class="gn-xc ${kind}" style="${style}">${inner}</div>`;
@@ -149,8 +150,8 @@ export function extCanvas(d, opt = {}) {
   return html`<div class="gn-xcv">${msg ? body : html`<div class="gn-xw">${body}</div>`}</div>`;
 }
 
-/** 生成前的右栏：珍奇、当原矿的几样、换配方，一样一行开 / 关 */
-export function extSide(d, st, nameOf, { tower = false, fc = null, launch = false } = {}) {
+/** 生成前的右栏：珍奇、当原矿的几样、换配方，一样一行开 / 关。lock 全球正在排，先不给改 */
+export function extSide(d, st, nameOf, { tower = false, fc = null, launch = false, lock = false } = {}) {
   if (tower) {
     const items = !fc?.error && fc?.supplied?.filter(Boolean);
     return html`<div class="nx-scroll">${items?.length ? html`${blockHead({ title: st.station ? '物流站送来' : '传送带送来' })}
@@ -159,5 +160,5 @@ export function extSide(d, st, nameOf, { tower = false, fc = null, launch = fals
   }
   if (!d?.goals?.length || d.error) return html`<div class="nx-scroll"></div>`;
   // launch：消耗页的阵列，燃料、弹药在左栏挑，这里不再列一遍
-  return html`<div class="nx-scroll">${sideHtml(launch ? { ...d, recipes: [] } : d, st, nameOf, false)}</div>`; // 「石墨烯会多出氢…」那句删掉（样图 v4，用户 12/25）
+  return html`<div class="nx-scroll"${lock ? html` inert` : ''}>${sideHtml(launch ? { ...d, recipes: [] } : d, st, nameOf, false)}</div>`; // 「石墨烯会多出氢…」那句删掉（样图 v4，用户 12/25）
 }

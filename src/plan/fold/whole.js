@@ -7,6 +7,7 @@ import { STATION_PORTS } from '../../rules/station.js';
 import { COATER, PILER, SPLITTER, halfWidth, machineStationX } from './common.js';
 import { nextTask, openTask } from './fast.js';
 import { feedsOf } from './feeds.js';
+import { clearRows } from './side.js';
 
 /**
  * P 是 parse 读好的。opts：{ seed, budget, rounds, ratio, cap, until, last, gather 做底子用到什么时候, pains, walk 走线最多用几成活, turns 试不试换边（flip.rs，只有 Rust 有）, trim 走通了要不要把带子打磨短（trial.rs 的 trim，只有 Rust 有）, still 占地照原图、只打磨（同上）, ground 带子只走地面（同上，配 still 用）, refusals 调用方退几张就算了, accept }，
@@ -59,7 +60,7 @@ function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains,
   const sides = (m) => out.push(m.left, m.right, m.below, m.above);
   const maybe = (v) => out.push(v ?? -1);
 
-  out.push(P.W, P.H, +P.usesNorthSouth, +!!edge, ...(edge ?? []).map(Number));
+  out.push(P.W, P.H, +P.usesNorthSouth, +!!edge, ...(edge ?? []).map(Number), P.doors ? (P.doors.top ? 1 : 2) : 0);
   maybe(P.watch);
   out.push(env.ew, env.given, stationEwRatio(env.ew), STATION_GAP, STATION_GAP_PLS);
   list(widest(env.zone), (v) => out.push(v));
@@ -94,7 +95,7 @@ function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains,
   });
   const machineAt = new Map(); // 工厂 → 照行、照从左到右数第几台
   list(rows, (r) => {
-    out.push(r.cy, r.below, r.above);
+    out.push(r.cy, r.below, r.above, r.near ?? 0, Math.min(r.far ?? P.H, P.H)); // 只有一台的行离线多远都行，far 是无穷大，引擎只收整数
     list(r.machines, (m) => {
       machineAt.set(m.id, machineAt.size);
       out.push(m.cx, kinds.get(m.g).i);
@@ -108,7 +109,7 @@ function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains,
     out.push(g.row, g.x, g.y0, g.y1, +(g.up > 0));
     list(g.taps, (t) => out.push(t.dx, t.dy));
   });
-  list([...P.stations.entries()], ([k, s]) => out.push(s.x, s.y, +P.pls[k], P.portCount[k]));
+  list([...P.stations.entries()], ([k, s]) => out.push(s.x, s.y, +P.pls[k], P.portCount[k], ...((c) => [c.length, ...c])(P.doors ? clearRows(P.doors, P.stationB[k].index, P.W) : [])));
   list(P.nodes, (n) => out.push(n.x, n.y, n.row ?? -1, n.dy ?? 0));
   out.push(coaters.length);
   list(groups, (g) => {
@@ -121,6 +122,7 @@ function pack(P, { seed, budget, rounds, ratio, cap, until, last, gather, pains,
     list(parts, (p) => {
       if (p.st != null) out.push(0, p.st, +(p.dir === 'out'));
       else if (p.port) out.push(1, p.side, p.hold?.y ?? p.y, +(p.port === 'in'), p.hold?.off ?? 0, p.hold?.lo ?? 0, p.hold?.hi ?? 0, p.hold?.reach ?? -1);
+      else if (p.door) out.push(8, p.x, p.k, +p.top, +(p.door === 'in'));
       else if (p.fan != null) out.push(2, p.fan, +(p.dir === 'out'));
       else if (p.pile != null) out.push(3, p.pile);
       else if (p.gap != null) out.push(4, p.gap);

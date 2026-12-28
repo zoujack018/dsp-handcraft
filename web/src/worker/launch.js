@@ -4,7 +4,8 @@ import { SPRAY as LAUNCH_SPRAY } from '../../../src/launch/specs.js';
 import { COATER_IDLE_W, COATER_W, SORTER_IDLE_W, SORTER_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, STATION_IDLE_W } from '../../../src/metrics/energy.js';
 import { arrayPorts, checkedArray } from './describe.js';
 import { PHOTON, launchFeed, makeArray } from './launchers.js';
-import { arrayReach, zoneFor, zoneInfo, zoneOf } from './params.js';
+import { checkDishArray, checkRingArray, ringFlat } from './lazy.js';
+import { arrayReach, bandOf, zoneFor, zoneInfo, zoneOf } from './params.js';
 import { energyTexts, isStation, stationCfg, withBeacon, withMonitors, withPrefs } from './station.js';
 
 export const launchOnly = (L) => `${L.name}选了${L.array}时，目标只能是它一种（${L.array}单独一张蓝图）。可以把别的目标另外生成。`;
@@ -31,9 +32,10 @@ export function launchRun(L, rate, p) {
   const target = L.id === 2208 ? { id: PHOTON, rate: peak, any: true } : null;
   // 太阳能环分段贴好几排的，排和排只隔一条缝，信标会挡着下一排，不放
   const ringRows = r.section && r.totalRows > 1;
-  const { blueprint, energy, monitors } = withBeacon(str, { targets: [], launch: beaconTitle(L, r, n), inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy: launchEnergy(L, r, cfg) }, ringRows ? { ...p, beacon: '0' } : p, { target });
-  const check = checkedArray(L.check, blueprint, str, { narrow: r.narrow, zone: zoneFor(p), r });
-  const model = withMonitors(L.model(r), monitors);
+  const { blueprint, energy, monitors } = withBeacon(str, { targets: [], launch: beaconTitle(L, r, n), inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy: launchEnergy(L, r, cfg) }, ringRows || r.ring ? { ...p, beacon: '0' } : p, { target });
+  // 绕着纬线排的（r.ring）跨好几条纬度带，单区的检查、画示意图的都不认：检查有自己的一份，示意图给它摊平的
+  const check = r.ring ? checkedArray(L.id === 2208 ? checkDishArray : checkRingArray, blueprint, str, {}) : checkedArray(L.check, blueprint, str, { narrow: r.narrow, zone: zoneFor(p), r });
+  const model = withMonitors(L.model(r.ring ? ringFlat(r) : r), monitors);
   const B = r.bp.buildings;
   const belts = B.filter((b) => b.itemId >= 2001 && b.itemId <= 2003);
   const ground = new Set(), belted = new Set(); // 地面上占了的格、里面是带的格
@@ -45,12 +47,14 @@ export function launchRun(L, rate, p) {
     // 单排太阳能板的图框只有一格高。框外伸出的机身不计入框内利用率。
     for (let dx = -h; dx <= h; dx++) for (let dy = -h; dy <= h; dy++) {
       const x = Math.round(o.x + dx), y = Math.round(o.y + dy);
-      if (!(x >= 0 && x < r.width && y >= 0 && y < r.height)) continue;
-      ground.add(K(x, y));
-      if (b.itemId >= 2001 && b.itemId <= 2003) belted.add(K(x, y));
+      const size = r.ring ? r.bp.areas[b.areaIndex].size : { x: r.width, y: r.height };
+      if (!(x >= 0 && x < size.x && y >= 0 && y < size.y)) continue;
+      const cell = b.areaIndex ? `${b.areaIndex}:${K(x, y)}` : K(x, y);
+      ground.add(cell);
+      if (b.itemId >= 2001 && b.itemId <= 2003) belted.add(cell);
     }
   }
-  const area = r.width * r.height;
+  const area = r.ring ? r.bp.areas.reduce((v, a) => v + a.size.x * a.size.y, 0) : r.width * r.height;
   const st = B.find((b) => b.itemId === 2104 || b.itemId === 2103);
   const role = (k) => (k === 1 ? 'supply' : 'demand');
   const storage = st?.parameters.storage ?? [];
@@ -99,12 +103,14 @@ export function launchRun(L, rate, p) {
     stationCfg: cfg,
     array: { notes: r.notes, legend: r.legend, plan: { copies: r.copies, engine: L.engine }, fracs: n },
     // 「建设纬度」：检查栏写一句按哪片排（高纬度写能贴到几度）、贴的时候别转 90°（app.js 的 zoneNote）
-    zone: zoneInfo(zoneOf(p) ?? 'equator'),
+    zone: r.ring ? { ...r.ring.zone, ring: true } : bandInfo(p) ?? zoneInfo(zoneOf(p) ?? 'equator'),
     ...arrayReach(p, r),
     energy,
     use: useOf(r, L),
   };
 }
+/** 全球的一条纬度带：写从几度到几度 */
+const bandInfo = (p) => (bandOf(p) ? (({ name, from, to }) => ({ name, from, to }))(bandOf(p)) : null);
 /** 没带 use 的阵列照台数算：每台多少 × 几台 */
 const ARRAY_USE = { ejector: ['弹射', '帆/分'], silo: ['发射', '枚/分'], receiver: ['收光子', '个/分'], exchanger: ['放电', 'MW'], fuel: ['发电', 'MW'] };
 const plainUse = (r, L) => (ARRAY_USE[L.engine] ? { label: ARRAY_USE[L.engine][0], unit: ARRAY_USE[L.engine][1], total: L.count(r) * r.per } : null);

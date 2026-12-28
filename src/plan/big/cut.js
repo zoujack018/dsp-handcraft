@@ -6,11 +6,14 @@
 import { calculateLine } from '../calculate.js';
 import { splitLine } from '../modules.js';
 import { factory, item } from '../../gamedata.js';
+import { estimateArea } from './estimate.js';
 import {
   CUT_MAX, CUT_ITEMS, CUT_INFLOW, CUT_MAX_EXT as MAX_EXT, CUT_ITEMS_SLACK as ITEMS_SLACK,
   CUT_ITEMS_STEPS as ITEMS_STEPS, CUT_MACHINE_STEPS as MACHINE_STEPS, CUT_MIN_ITEMS as MIN_ITEMS,
 } from '../tuning.js';
 
+/** 按占地分份最多分几份：每道配方只剩一台了还嫌大的，再分也小不了 */
+const MOST_COPIES = 200;
 /** 一共几台（研究站按叠数算，一叠算一台） */
 const machinesOf = (calc) => calc.units.reduce((n, u) => n + u.count, 0);
 
@@ -55,8 +58,8 @@ function shareOf(rate, n) {
 }
 
 /** 这一块分几份。n0 按台数和外来料算；分开以后每道配方各自凑整，一份可能又多出几台，超了就再多分一份 */
-function copiesOf(m, settings, { max, inflow }) {
-  const n0 = Math.max(1, Math.ceil(m.machines / max), Math.ceil(topInflow(m.calc) / inflow));
+function copiesOf(m, settings, { max, inflow, least = 1 }) {
+  const n0 = Math.max(least, Math.ceil(m.machines / max), Math.ceil(topInflow(m.calc) / inflow));
   for (let n = n0; ; n++) {
     const targets = m.targets.map((t) => ({ target: t.target, rate: shareOf(t.rate, n) }));
     const machines = machinesOf(calculateLine({ ...settings, targets, raw: m.raw }));
@@ -109,6 +112,22 @@ export function cutLine(input, { max = CUT_MAX, items = CUT_ITEMS, inflow = CUT_
     return { id, name: m.name, n, n0, targets: one, raw: m.raw, machines, calc: m.calc };
   });
   return { blocks, between: tradeOf(best.modules), over: best.over };
+}
+
+/**
+ * 切好的块整体做原来的 k 倍（全球里铺满一块地方时反复调）：怎么分块不变，份数和一份的量重算。k 是 1、又不给 area 时和 cutLine 回的一样。
+ * area：一份估出来最多占几格（estimateArea，spray 增产剂等级）。研究站、对撞机、精炼厂台数不多、占地大，光看台数切出来的又慢又费地
+ */
+export function scaleBlocks(input, blocks, k, { max = CUT_MAX, inflow = CUT_INFLOW, area = Infinity, spray = 0 } = {}) {
+  const { target, rate, targets, raw, ...settings } = input;
+  return blocks.map((b) => {
+    const all = b.targets.map((t) => ({ target: t.target, rate: t.rate * b.n * k }));
+    const calc = calculateLine({ ...settings, targets: all, raw: b.raw });
+    let least = 1;
+    while (least < MOST_COPIES && estimateArea(calc, least, spray) > area) least++;
+    const { n, n0, targets: one, machines } = copiesOf({ targets: all, raw: b.raw, calc, machines: machinesOf(calc) }, settings, { max, inflow, least });
+    return { ...b, n, n0, targets: one, machines, calc };
+  });
 }
 
 /** 一块怎么排都排不出来时，对半切小：份数翻倍，一份的量和台数减半（台数是折的，每道配方各自凑整会多出一点） */

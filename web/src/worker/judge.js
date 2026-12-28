@@ -1,6 +1,7 @@
 // 网页后台（web/src/worker.js）的一段：出好的一张够不够：叠带、试跑，不够换一张、再排。
 import { planSpares } from '../../../src/plan/index.js';
 import { RETRY_HARD, RETRY_SPARE } from '../../../src/plan/tuning-live.js';
+import { tighten } from './cross-fold.js';
 import { flowOf, retryMs } from './flow.js';
 import { foldRun, foldedResult } from './fold.js';
 import { lineRun } from './line.js';
@@ -17,6 +18,9 @@ const RETRY_STAGE = '产量不够，多留点余量再排';
 /** 叠带，叠好的更小、产量也够就用叠好的；不然试跑平铺的，不够就从没挑中的里找一张够的，找不到还交这张。返回 { d, flow, line }，line 是「继续优化」接着的那张 */
 async function judged(d, p, id, onStart) {
   const line = hub.lastLine?.d.blueprint === d.blueprint ? hub.lastLine : null; // 跨线图没有：后台记着的是另一张
+  const cross = await tighten(d, p, id); // 跨线图的叠带另有一套
+  if (cancelled.has(id)) return { d, flow: null, line };
+  if (cross) return { d: cross, flow: cross.flow, line };
   const spares = planSpares(line?.plan); // 够了就用不着，在这里放掉
   let going = null;
   const flat = (run) => (going ??= flowOf(d, p, undefined, run));

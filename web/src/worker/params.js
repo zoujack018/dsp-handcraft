@@ -1,6 +1,6 @@
 // 网页后台（web/src/worker.js）的一段：页面的设置翻成计算器、规划器要的写法。
 import { LAT_ZONE_KEYS, PILE_SORTER_TECH, freeZone } from '../../../src/gamedata.js';
-import { arrayZone, reachDeg } from '../../../src/launch/latitude.js';
+import { arrayZone, bandZone, reachDeg } from '../../../src/launch/latitude.js';
 import { tallness } from '../../../src/metrics/shape.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { fitSplits } from '../../../src/plan/splitfit.js';
@@ -41,12 +41,14 @@ export const edgePortsOf = (p) => !p.station;
  * 照改纬度区以前的赤道紧凑间距排（测速和 TIME_MODEL 拟合时一样）
  */
 export const zoneOf = (p) => (p.lat === 'none' ? null : String(p.lat ?? '').split(',').some((k) => k !== 'equator' && LAT_ZONE_KEYS.includes(k)) ? 'high' : 'equator');
+/** 全球给阵列指定的纬度带（LAT_BANDS 的第几条，src/planet/plots.js），没指定是 null */
+export const bandOf = (p) => (Number.isInteger(p.band) ? bandZone(p.band) : null);
 /** 那一档不封顶的样子（gamedata.js 的 freeZone：间距照最窄的格，rows、cells 是 Infinity），没选（测速那条线）为 null */
-export const zoneFor = (p) => (zoneOf(p) ? freeZone(zoneOf(p)) : null);
+export const zoneFor = (p) => bandOf(p) ?? (zoneOf(p) ? freeZone(zoneOf(p)) : null);
 /** 消耗页阵列封在哪（arrayZone：赤道 131 行、1000 格，高纬度 50 行、800 格） */
-export const arrayZoneFor = (p) => (zoneOf(p) ? arrayZone(zoneOf(p)) : null);
+export const arrayZoneFor = (p) => bandOf(p) ?? (zoneOf(p) ? arrayZone(zoneOf(p)) : null);
 /** 高纬度的阵列能贴到几度；自己填的排法高过 50 行时同产线，写高纬度贴不下（tall） */
-export const arrayReach = (p, { width, height }) => (zoneOf(p) !== 'high' ? {} : { reach: reachDeg(width, height, freeZone('high')), ...(height > CROSS_ROWS ? { tall: { rows: height } } : {}) });
+export const arrayReach = (p, { width, height }) => (zoneOf(p) !== 'high' || bandOf(p) ? {} : { reach: reachDeg(width, height, freeZone('high')), ...(height > CROSS_ROWS ? { tall: { rows: height } } : {}) });
 /** 结果里给页面写「按哪档排」的那几项 */
 export const zoneInfo = (z) => (z ? (({ name, from, to }) => ({ name, from, to }))(freeZone(typeof z === 'object' ? z.key : z)) : null);
 /** 有带产线按哪档排：只有高纬度按区排；选赤道时不按区（同 lat 'none'：化工厂、精炼厂照赤道压缩间距） */

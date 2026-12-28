@@ -46,7 +46,7 @@ export function sharePlan(st, idOfName, aspect = '', acid = false) {
     targets, ext: [...new Set([...st.ext.map((n) => idOfName.get(n)).filter(Boolean), ...(acid ? [ACID] : [])])], recipes: { ...st.recipes },
     smelter: st.smelter, assembler: st.assembler, chemical: st.chemical, lab: st.lab, belt: st.belt, sorter: st.sorter, pile: st.pile, pilertech: st.pilertech,
     labstack: st.labstack, power: st.power, station: st.station, spray: sp.mode === 'speed' && sp.level ? `${sp.level}|speed` : String(sp.level), sprayMode: sp.mode,
-    beltless: p.layout === 'flat', tower, full, effort: st.effort, lat: st.lat, grid: p.grid ?? null, aspect, warper: st.warper, beacon: st.beacon,
+    beltless: p.layout === 'flat', tower, full, effort: st.effort, lat: p.lat, grid: p.grid ?? null, aspect, warper: st.warper, beacon: st.beacon,
     fracengine: st.fracengine, piler: st.piler, fold: st.fold, lumino: st.lumino, wind: st.wind, rare: st.rare, rareOff: st.rareOff.filter((id) => id !== ACID), autoSorter: st.autoSorter,
   };
 }

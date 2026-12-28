@@ -272,6 +272,9 @@ pub fn open_holes(kit: &mut Kit, p0: &Model, spare: i32, station_shift: i32, see
     let mut v = vertical(&q, &q.station_x, &h, None, false)?;
     for _ in 0..30 {
         let Err(l) = &v else { break };
+        if l.hopeless() {
+            break;
+        }
         h[((l.from + l.to) >> 1) as usize] += 1;
         v = vertical(&q, &q.station_x, &h, None, false)?;
     }

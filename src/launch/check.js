@@ -105,9 +105,10 @@ export function powerDistance(bp, zone) {
   const fit = bands.filter((b) => b.hi - b.lo + 1 >= h && b.lo > 0);
   // 贴在纬度带南沿或北沿时，两个供电点的中点最接近赤道。用中点格宽作上界，
   // 避免把图内每一行都当成分界线旁最宽的那一行。赤道上的检查照常保留。
+  // 全球里照一条带排的（bandZone 的 north）下沿总朝着赤道，第 y 行最南也就贴在这条带的第 y 行。
   return (a, b) => {
     const y = (a.y + b.y) / 2;
-    const inset = Math.min(y, h - 1 - y);
+    const inset = z?.north ? y : Math.min(y, h - 1 - y);
     let ew = 1;
     for (const band of fit) ew = Math.max(ew, Math.cos((band.lo - 1 + inset) * 2 * Math.PI / 1000) * 1000 / band.cells);
     return Math.hypot((a.x - b.x) * ew, a.y - b.y);

@@ -47,7 +47,7 @@ export function blueprintText(L, name) {
   const lat = tight.length ? `；${tight.join('、')}赤道压缩间距，只在赤道附近能放` : '';
   return {
     title: `${name} 利用率${pct(s.space)}`,
-    desc: `${blueprintSize(L).width}×${blueprintSize(L).height}=${L.area} 格${L.rotated ? '（竖排）' : ''}；${spaceLine(L)}；传送带 ${L.belts}，分拣器 ${L.sorters}，工厂 ${L.factories}${power}${lat}。dsp-handcraft 生成`,
+    desc: `${blueprintSize(L).width}×${blueprintSize(L).height}=${L.area} 格${L.rotated ? '（竖排）' : ''}；${spaceLine(L)}；传送带 ${L.belts}，分拣器 ${L.sorters}，工厂 ${L.factories}${power}${lat}。dspbp.com 生成`,
   };
 }
 

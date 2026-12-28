@@ -2385,7 +2385,7 @@ function emit(best, ctx) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: `${nameOf(itemId)} ${fmt(outRate / perBelt)} 带`,
-      desc: `一塔一物：${nameOf(itemId)} ${fmt(outRate)}/分（${fmt(outRate / perBelt)} 带）；${g.name} ${machines} 台；${width}×${height} 格。dsp-handcraft 生成`,
+      desc: `一塔一物：${nameOf(itemId)} ${fmt(outRate)}/分（${fmt(outRate / perBelt)} 带）；${g.name} ${machines} 台；${width}×${height} 格。dspbp.com 生成`,
     },
     version: 1,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },
@@ -2615,7 +2615,7 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts, full = false
   const sheets = Math.ceil(copies / count);
   const bp = {
     ...res.bp,
-    header: { ...res.bp.header, shortDesc: `${nameOf(itemId)} ${fmt(outRate / perBelt)} 带`, desc: full ? `一塔一物：${nameOf(itemId)} ${fmt(outRate)}/分（${fmt(outRate / perBelt)} 带，${count} ${unit}叠成一张）；${res.factoryName} ${res.machines * count} 台；${width}×${height} 格。dsp-handcraft 生成` : `一塔一物：${nameOf(itemId)} ${fmt(outRate)}/分（${fmt(outRate / perBelt)} 带，${count} 份叠成一张）；${res.factoryName} ${res.machines * count} 台；${width}×${height} 格。dsp-handcraft 生成` },
+    header: { ...res.bp.header, shortDesc: `${nameOf(itemId)} ${fmt(outRate / perBelt)} 带`, desc: full ? `一塔一物：${nameOf(itemId)} ${fmt(outRate)}/分（${fmt(outRate / perBelt)} 带，${count} ${unit}叠成一张）；${res.factoryName} ${res.machines * count} 台；${width}×${height} 格。dspbp.com 生成` : `一塔一物：${nameOf(itemId)} ${fmt(outRate)}/分（${fmt(outRate / perBelt)} 带，${count} 份叠成一张）；${res.factoryName} ${res.machines * count} 台；${width}×${height} 格。dspbp.com 生成` },
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },
     dragBoxSize: { x: width, y: height },
     areas: [{ ...res.bp.areas[0], size: { x: width, y: height } }],

@@ -59,6 +59,13 @@ export function startFlow(blueprint, p, helpers) {
     /* 量不了的到 flowOf 再说原因 */
   }
 }
+/** 先派的那份拿走 / 放回：跨线图叠带时别的图要用这个位子，叠不成再接着等平铺那张的 */
+export const takeFlow = () => {
+  const ahead = flowAhead;
+  flowAhead = null;
+  return ahead;
+};
+export const putFlow = (ahead) => (flowAhead = ahead);
 /** 试跑的结果（flowResult）；量不了、没有 Rust、半路取消都返回 null。cut：活要不要少量几段（firstOnly）；run：怎么派给帮手线程，不给就直接派 */
 export async function flowOf(d, p, cut = (x) => x, run = null) {
   const ahead = flowAhead;

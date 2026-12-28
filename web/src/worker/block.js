@@ -57,6 +57,9 @@ function blockFlow(str, goals, p) {
   const runs = runUntilEnough(jobs.tasks);
   return runs.every(Boolean) ? { share: flowVerdict(runs).share } : { share: null, skip: '试跑没跑起来' };
 }
+const highZone = (p) => (p.whole ? part('big').HIGH3 : part('big').HIGH);
+/** 全球里的：这张图能放在哪几行（哪条带都放不下是 null）；别的不写 */
+const rowsFor = (str, p) => (p.whole ? { limits: part('big').limitsOf(str, p.strip ? [1, 2, 3] : [0]) } : null);
 const pct = (share) => `${Math.round(share * 1000) / 10}%`;
 
 /**
@@ -81,10 +84,11 @@ export async function blockTask({ p: base, shape, goals, fold = true, foldSeed =
 }
 /** 「共享翘曲器」时排好的一张里，哪几座站接不上翘曲器带、也没有空格自己存（从 0 数） */
 const dryOf = (d, p) => (shareWarpers(p) && d[FROM]?.plan.layout.missingWarpers) || [];
-/** 这张贴不进它要去的那一带的原因，贴得进是 null */
+/** 这张贴不进它要去的那一带的原因，贴得进是 null。全球里整条带铺满的（p.whole）三条高纬带都要放得下，赤道的按能放哪几行挑（limitsOf） */
 function misfit(str, p, missingWarpers) {
+  if (p.whole && !p.strip) return null;
   if (!p.strip) return part('big').landsSomewhere(str) ? null : '赤道附近哪里都贴不下';
-  const { errors } = checkBlueprint(str, { zone: part('big').HIGH, missingWarpers });
+  const { errors } = checkBlueprint(str, { zone: highZone(p), missingWarpers });
   return errors.length ? `按高纬度检查 ${errors.length} 处：${errors[0]}` : null;
 }
 async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow }) {
@@ -102,7 +106,7 @@ async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow })
     const str = d.blueprint.trim();
     const { share, skip } = flow ? blockFlow(str, goals, p) : { share: null };
     if (!out.plain || share > out.plain.share) {
-      out.plain = { str, w: d.metrics.width, h: d.metrics.height, share, dry: dryOf(d, p) };
+      out.plain = { str, w: d.metrics.width, h: d.metrics.height, share, dry: dryOf(d, p), ...rowsFor(str, p) };
       out.machines = d.metrics.factories;
     }
     if (skip) out.why.push(`试跑没量：${skip}`);
@@ -111,16 +115,23 @@ async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow })
   }
   if (!fold || !out.plain || (flow && out.plain.share !== 1)) return;
   const missing = out.plain.dry;
-  const f = foldChecked(out.plain.str, { seed: foldSeed, missing, turns: true, trim: true, ...(p.strip ? { key: 'high', band: part('big').HIGH } : null) });
+  const f = foldChecked(out.plain.str, { seed: foldSeed, missing, turns: true, trim: true, ...(p.strip ? { key: 'high', band: highZone(p) } : null) });
   if (!f.ok) return void out.why.push(`叠带：${f.why}`);
   const off = misfit(f.str, p, missing);
   if (off) return void out.why.push(`叠完${off}`);
   const after = flow ? blockFlow(f.str, goals, p) : { share: 1 };
-  if (after.share === 1) out.fold = { str: f.str, w: f.w, h: f.h, untried: f.untried };
+  if (after.share === 1) out.fold = { str: f.str, w: f.w, h: f.h, untried: f.untried, ...rowsFor(f.str, p) };
   else out.why.push(after.share === null ? `叠完试跑没量：${after.skip}` : `叠完试跑只有 ${pct(after.share)}`);
 }
-/** 帮手线程里拼一回图（{ kind: 'big', blocks, steps, seed, local, caps, title, icons }）；带 check 的只把那张整个查一遍（missing：拼图回的那份），回 { errors, free, band } */
-export function bigTask({ kind, check, missing, high, ...task }) {
+/**
+ * 帮手线程里拼一回图（{ kind: 'big', blocks, steps, seed, local, caps, title, icons }）；带 check 的只把那张整个查一遍（missing：拼图回的那份），回 { errors, free, band }。
+ * 带 whole 的是全球里整条带铺满的（emit/pack/whole.js）：给 place 的把摆好的拼成一张，不给的装一回
+ */
+export function bigTask({ kind, check, missing, high, whole, ...task }) {
+  if (whole) {
+    const { wholeErrors, buildWhole, packWhole } = part('big');
+    return check ? { errors: wholeErrors(check, whole, missing) } : task.place ? buildWhole(task.forms, task.place, { bands: whole, ...task.look }) : packWhole(task.kinds, { bands: whole, ...task });
+  }
   if (check && high) return { errors: part('big').crossErrors(check, missing) };
   if (check) return { errors: checkBlueprint(check, { zone: freeZone('equator'), missingWarpers: missing }).errors, ...part('big').placesOf(check) };
   const { blocks, ...opts } = task;

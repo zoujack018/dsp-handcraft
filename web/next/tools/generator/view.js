@@ -54,6 +54,7 @@ export const generatorMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shel
 <div class="nx-canvas gn-canvas" data-look="open" style="--px:12px;--py:12px">
 <div class="gn-stars" aria-hidden="true">${DSQ ? starTile() : starfield(1152, 732, 12, 12)}</div>
 <div class="gn-view" data-slot="view"></div>
+<div class="gn-nearbar" data-slot="near" hidden></div>
 <div class="gn-board"><div class="gn-bstars nx-grid" aria-hidden="true"></div><div class="gn-cam" tabindex="0" aria-label="布局图：拖动平移，点一下后滚轮缩放"><div class="nx-pan"></div></div><svg class="gn-over" aria-hidden="true"></svg><div class="gn-lay"></div></div>
 <p class="gn-msg bl" data-slot="msg">${PREPARE}</p>
 </div>

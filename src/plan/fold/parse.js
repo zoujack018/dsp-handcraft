@@ -23,6 +23,7 @@ import { COATER_BEHIND } from '../../rules/coater.js';
 import { STATION_PORTS } from '../../rules/station.js';
 import { inOrder } from '../gather.js';
 import { limitArms } from './arms.js';
+import { rowRange } from './side.js';
 import { TOWER, SUBSTATION, COATER, PILER, SPLITTER, envOf, isBelt, isSorter, isStation, rightAngle } from './common.js';
 
 /** 图不合叠带的样子：在哪一步看出来都抛这个，parse 接住 */
@@ -50,16 +51,16 @@ const geometryOf = (id, zoneKey = null) => {
 const HEADING = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
 
 /** zoneKey：按哪一档纬度排的（equator / high / null 不按区）；band：只贴在这一条带里（gamedata.js 的 crossBands），供电和检查照它 */
-export function parse(bp, meter, zoneKey = 'equator', band = undefined) {
+export function parse(bp, meter, zoneKey = 'equator', band = undefined, doors = null) {
   try {
-    return read(bp, meter, zoneKey, band);
+    return read(bp, meter, zoneKey, band, doors);
   } catch (e) {
     if (e instanceof Unfit) return { bad: e.message };
     throw e;
   }
 }
 
-function read(bp, meter, zoneKey, band) {
+function read(bp, meter, zoneKey, band, doors) {
   const B = bp.buildings;
   const W = bp.areas[0].size.x;
   const H = bp.areas[0].size.y;
@@ -70,9 +71,9 @@ function read(bp, meter, zoneKey, band) {
   const { machines, machineOf, stations, stationOf, power, coaters } = readBuildings(B, zoneKey);
   const env = envOf(zoneKey, power[0]?.b.itemId ?? null, band);
   if (power.some((p) => p.b.itemId !== env.power.id)) unfit('供电混着两种');
-  const rows = readRows(machines);
+  const rows = readRows(machines, doors);
   const onBelt = readSorters(B, machineOf); // 带子编号 → 接在它上面的分拣器
-  const { chains, segs, gaps, pilers, fans, edge } = readChains(B, { onBelt, stationOf, coaters, W });
+  const { chains, segs, gaps, pilers, fans, edge } = readChains(B, { onBelt, stationOf, coaters, W, doors });
   const groups = readGroups(B, chains, coaters, stations);
   limitArms({ B, segs, gaps, coaters });
 
@@ -90,7 +91,7 @@ function read(bp, meter, zoneKey, band) {
     }
   const at = () => stations.map(({ x, y }) => ({ x, y }));
   return {
-    bp, B, W, H, env, rows, segs, gaps, chains, coaters, groups, pilers, fans, edge, neat: !!edge && inOrder(portsOf(chains)), heights0, portCount, usesNorthSouth, meter,
+    bp, B, W, H, env, rows, segs, gaps, chains, coaters, groups, pilers, fans, edge, neat: !!edge && inOrder(portsOf(chains)), heights0, portCount, usesNorthSouth, meter, doors,
     stations: at(), stations0: at(), stationB: stations.map((s) => s.b), pls: stations.map((s) => s.b.itemId === 2103),
     nodes: power.map((p) => nodeIn(rows, p, env.power.r)), powerB: power.map((p) => p.b),
   };
@@ -163,7 +164,7 @@ function readBuildings(B, zoneKey) {
   return { machines, machineOf, stations, stationOf, power, coaters };
 }
 
-function readRows(machines) {
+function readRows(machines, doors) {
   const ys = [...new Set(machines.map((m) => m.cy))].sort((a, b) => a - b);
   const rows = ys.map((cy, r) => {
     const inRow = machines.filter((m) => m.cy === cy).sort((a, b) => a.cx - b.cx);
@@ -171,6 +172,10 @@ function readRows(machines) {
     return { r, cy, below: Math.max(...inRow.map((m) => m.g.bodyBelow)), above: Math.max(...inRow.map((m) => m.g.bodyAbove)), machines: inRow };
   });
   for (let r = 1; r < rows.length; r++) if (rows[r - 1].cy + rows[r - 1].above >= rows[r].cy - rows[r].below) unfit('两行工厂上下交错');
+  if (doors) {
+    for (const r of rows) Object.assign(r, rowRange(doors.top ? 'south' : 'north', r.machines.map((m) => [m.cx, m.g.factoryId])));
+    return rows; // 别的行挨得多近不作准：离线远近不一样
+  }
   // 同种工厂挨着放最近隔几格：撤掉配电站以后照它合拢
   for (const { machines: L } of rows)
     for (let j = 1; j < L.length; j++) if (L[j].g === L[j - 1].g) L[j].g.pitch = Math.min(L[j].g.pitch ?? Infinity, L[j].cx - L[j - 1].cx);
@@ -197,7 +202,7 @@ function readSorters(B, machineOf) {
   return onBelt;
 }
 
-function readChains(B, { onBelt, stationOf, coaters, W }) {
+function readChains(B, { onBelt, stationOf, coaters, W, doors }) {
   const outOf = new Map(); // 集装机 → 从它出来的那节带
   for (const b of B) if (isBelt(b.itemId) && B[b.inputObjIdx]?.itemId === PILER) outOf.set(b.inputObjIdx, b);
   const beltAfter = (b) => {
@@ -223,7 +228,7 @@ function readChains(B, { onBelt, stationOf, coaters, W }) {
   }
   const fans = B.filter((b) => b.itemId === SPLITTER).map((b, id) => ({ id, x: cellOf(b)[0], y: cellOf(b)[1], b }));
   const fanOf = new Map(fans.map((f) => [f.b.index, f.id]));
-  const ctx = { B, onBelt, stationOf, fanOf, coaters, coatAt, feedAt, W, edge: stationOf.size ? null : [false, false], chains: [], segs: [], gaps: [], pilers: [], fans };
+  const ctx = { B, onBelt, stationOf, fanOf, coaters, coatAt, feedAt, W, doors, edge: stationOf.size ? null : [false, false], chains: [], segs: [], gaps: [], pilers: [], fans };
   let seen = 0;
   for (const head of B) {
     if (!isBelt(head.itemId) || prev.has(head.index)) continue;
@@ -267,7 +272,7 @@ function holdPorts({ edge, chains }) {
 
 /** 一条带从头走到尾，把经过的东西按先后记进 parts */
 function readChain(ctx, belts) {
-  const { B, onBelt, stationOf, fanOf, coatAt, feedAt, chains, segs, gaps, pilers, edge } = ctx;
+  const { B, onBelt, stationOf, fanOf, coatAt, feedAt, chains, segs, gaps, pilers, edge, doors } = ctx;
   const head = belts[0];
   const tail = belts.at(-1);
   if (belts.some((b) => b.itemId !== head.itemId)) unfit('一条带上有两种传送带');
@@ -280,7 +285,9 @@ function readChain(ctx, belts) {
     edge[side] = true;
     return { port: way, side, y, item: (way === 'in' ? head : tail).parameters?.iconId };
   };
-  if (fanOf.has(head.inputObjIdx)) parts.push({ fan: fanOf.get(head.inputObjIdx), dir: 'out' });
+  const doorAt = (b, [x], way) => ({ door: way, x, k: doors.belts.get(b.index), top: doors.top });
+  if (doors?.belts.has(head.index)) parts.push(doorAt(head, cells[0], 'in'));
+  else if (fanOf.has(head.inputObjIdx)) parts.push({ fan: fanOf.get(head.inputObjIdx), dir: 'out' });
   else if (head.inputObjIdx >= 0) {
     if (!stationOf.has(head.inputObjIdx)) unfit('带子接着不认识的建筑');
     parts.push({ st: stationOf.get(head.inputObjIdx), slot: head.inputFromSlot, dir: 'out' });
@@ -353,7 +360,8 @@ function readChain(ctx, belts) {
     }
   });
 
-  if (fanOf.has(tail.outputObjIdx)) parts.push({ fan: fanOf.get(tail.outputObjIdx), dir: 'in' });
+  if (doors?.belts.has(tail.index)) parts.push(doorAt(tail, cells.at(-1), 'out'));
+  else if (fanOf.has(tail.outputObjIdx)) parts.push({ fan: fanOf.get(tail.outputObjIdx), dir: 'in' });
   else if (tail.outputObjIdx >= 0) {
     if (!stationOf.has(tail.outputObjIdx)) unfit('带子送进不认识的建筑');
     parts.push({ st: stationOf.get(tail.outputObjIdx), slot: tail.outputToSlot, dir: 'in' });

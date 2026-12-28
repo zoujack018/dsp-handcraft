@@ -501,7 +501,7 @@ export function fuelArray(mw, opts = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: opts.title ?? `${G.name}阵列 ${Math.round(peak)} MW`,
-      desc: `${width}×${height} 格；${G.name} ${n} 台，烧${F.name}${o.spray ? `（喷${s.name}）` : ''}，满负荷 ${Math.round(peak)} MW，每分钟烧 ${+fuelPerMin.toFixed(2)} 个。dsp-handcraft 生成`,
+      desc: `${width}×${height} 格；${G.name} ${n} 台，烧${F.name}${o.spray ? `（喷${s.name}）` : ''}，满负荷 ${Math.round(peak)} MW，每分钟烧 ${+fuelPerMin.toFixed(2)} 个。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

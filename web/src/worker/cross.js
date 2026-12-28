@@ -4,10 +4,11 @@ import { placedCells } from '../../../src/metrics/blueprint.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { AGAIN_SEED, planLine, planLineAsync } from '../../../src/plan/index.js';
 import { CROSS_RELAY } from '../../../src/plan/tuning-live.js';
-import { fromStr } from '../../../src/vendor/codec/parser.js';
+import { fromStr, toStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
 import { part } from '../parts.js';
 import { askedLabels, crossWide, lineParts, madeOf, stretched } from './describe.js';
+import { flatToo, keepForFold } from './cross-fold.js';
 import { startFlow } from './flow.js';
 import { extraOf } from './goals.js';
 import { lineInput, routeOf, shareWarpers, stationOf, zoneInfo } from './params.js';
@@ -18,6 +19,7 @@ import { flatEnergy, sharedWarperInfo, stationCfg, withBeacon } from './station.
  * 跨线图（src/plan/crossplan.js 的 planCross，同命令行 tools/cross-line.mjs --seam-legs）：每块交给帮手线程排（planLineAsync，没有帮手线程时单线程），
  * 每块的选项照页面的设置（routeOf、stationOf，长宽比不封：两块一样长由 planCross 管）。planCross 的 ok 才用：挑中那轮自己成了（两块都可行、两区不超过带的行数）、最后那串检查都过。
  * 结果同无带蓝图那样带建筑表（页面照无带的画法画，线北的列按实际宽度拉宽 800 / 600 倍），多一个 cross：{ south、north 两区的宽高, mid、west 中间过线、走西边的物品种数, rounds 排的各轮 }。
+ * 叠带要用的一起带着（cross-fold.js 的 keepForFold），judge.js 试跑之前叠。
  * 没出图时返回 { failed（为什么）, rounds }。rounds：[{ pass（mid 中间过线 / west 都走西边 / null 只排了一遍）, k, shape 给没给宽度, ok, ratio 两区宽比, bbox、sum 外框、两区面积（线南的格）, chosen, ms 这轮用时, blocks 含重试的实际排块次数, reused 复用次数 }]
  */
 export async function crossRun(ctx) {
@@ -62,7 +64,7 @@ export async function crossRun(ctx) {
       self.postMessage({ type: 'progress', id, stage: `分成两块跨 46.8° 线：第 ${m[1]} 轮` });
     },
     name: calc.targets.map((t) => t.name).join('、'),
-    onBlueprint: (bp) => startFlow(bp, p, helpers),
+    onBlueprint: (bp) => flatToo(p, helpers, bp) && startFlow(bp, p, helpers),
     belt: Number(p.belt),
     sorter: Number(p.sorter),
     seed: p.again > 0 ? 1 + AGAIN_SEED * p.again : 1,
@@ -82,8 +84,15 @@ export async function crossRun(ctx) {
   const pick = rounds.findIndex((q) => q.chosen);
   console.info(`[dsp-handcraft] 跨线图：排了 ${rounds.length} 轮 ${(end / 1000).toFixed(1)} 秒（${rounds.map((q) => `${(q.ms / 1000).toFixed(1)}${q.ok ? '' : '✗'}`).join(' ')}），${pick >= 0 ? `用第 ${pick + 1} 轮` : '没有能用的'}${r.ok ? '' : `，不出（${r.why ?? '检查没过'}）`}`);
   if (!r.ok) return { failed: r.why ?? '检查没过', rounds };
+  const dress = (tight) => crossResult(r, ctx, calc, rounds, tight);
+  return keepForFold(dress(null), { r, calc, spent: end, dress });
+}
+
+/** 拼好的跨线图 r 出成页面要的结果。tight 是叠好的那张 { bp, checks }，没有就照平铺的 */
+function crossResult(r, { p, pool: helpers }, calc, rounds, tight) {
   const band = crossBands(['mid', 'high']);
-  const str = askedLabels(r.str, calc, p);
+  const areas = (tight?.bp ?? r.cross.blueprint).areas;
+  const str = askedLabels(tight ? toStr(tight.bp) : r.str, calc, p);
   const cfg = stationCfg(str);
   const shown = r.split.rates ? halvesCalc(calc, r.split) : calc;
   const line = lineOfCalc(shown, flatEnergy(shown, fromStr(str).buildings, cfg));
@@ -91,7 +100,7 @@ export async function crossRun(ctx) {
   const shares = r.split.rates ? [r.split.rates.south, r.split.rates.north].map((x) => x / (r.split.rates.south + r.split.rates.north)) : null;
   const { blueprint, energy } = withBeacon(str, line, p, { zones: [band.south, band.north], shares });
   // 46.8° 线在图上的位置：线北那区摞在线南上面（inspectBlueprint 照区的锚点往上抬），线在两区交界那半格
-  const seam = r.cross.blueprint.areas[1].anchorLocalOffset.y - 0.5;
+  const seam = areas[1].anchorLocalOffset.y - 0.5;
   const buildings = stretched(blueprint);
   const res = r.best.result;
   return {
@@ -102,7 +111,7 @@ export async function crossRun(ctx) {
     feasible: true,
     buildings,
     cells: placedCells(buildings, crossWide()),
-    check: { ok: true, errors: [], warnings: r.checks.areas.warnings },
+    check: { ok: true, errors: [], warnings: (tight?.checks ?? r.checks).areas.warnings },
     text: blueprint,
     blueprint,
     stationCfg: cfg,
@@ -112,7 +121,7 @@ export async function crossRun(ctx) {
     zone: null,
     lat: zoneInfo('high'),
     cross: {
-      south: r.areas.south, north: r.areas.north, seam, ...(r.long ? { long: true } : null), ...(r.split.rates ? { northShare: Math.round((100 * r.split.rates.north) / (r.split.rates.north + r.split.rates.south)) } : null), mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds,
+      south: { ...areas[0].size }, north: { ...areas[1].size }, seam, ...(r.long ? { long: true } : null), ...(r.split.rates ? { northShare: Math.round((100 * r.split.rates.north) / (r.split.rates.north + r.split.rates.south)) } : null), mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds,
       ...(shareWarpers(p) && { warper: sharedWarperInfo(cfg, res.warperNotes) }),
     },
   };

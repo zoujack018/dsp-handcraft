@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { checkEngineId } from '../rust/engine-id.mjs';
 
-const GROUPS = ['launch', 'fractionate', 'tower', 'beltless', 'cross', 'big'];
+const GROUPS = ['launch', 'fractionate', 'tower', 'beltless', 'cross', 'big', 'globe'];
 
 // 新版把排图也拆成一块。只把预告和排图都要用的模块放进登记表。
 // 例如预告只读 route 的 DEFAULTS，登记整个 route 会把走带、升降和打分也塞回首页。

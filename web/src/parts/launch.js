@@ -11,4 +11,8 @@ export { fuelArray, fuelModel, checkFuelArray, perUnit as fuelPerUnit } from '..
 export { gridArray, gridModel, checkGridArray } from '../../../src/launch/grid.js';
 export { turretArray, turretModel, checkTurretArray, ammoPerMin } from '../../../src/launch/turret.js';
 export { collectorRing, collectorModel, checkCollectorRing } from '../../../src/launch/collector.js';
+export { dishArray, dishBest } from '../../../src/launch/dish.js';
+export { ringArray, ringBest, ringFlat, ringFrom, ringKey } from '../../../src/launch/ring.js';
+export { checkRingArray } from '../../../src/launch/ring-check.js';
+export { checkDishArray } from '../../../src/launch/dish-check.js';
 export { exchangerArray, exchangerModel } from '../../../src/launch/exchanger.js';

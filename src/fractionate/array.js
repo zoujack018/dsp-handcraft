@@ -399,7 +399,7 @@ function buildArray(plan, { spray, perTower, title, orient }) {
     icons: [D, FRAC, 0, 0, 0],
     time: new Date(),
     shortDesc: title ?? `重氢分馏 ${fracs} 塔`,
-    desc: `${width}×${height} 格；分馏塔 ${fracs} 座，${plan.loops.length} 个氢循环；按每座 ${+perTower.toFixed(1)}/分（集装 4 层，${SPRAY[spray].name}）约 ${Math.round(fracs * perTower)}/分。dsp-handcraft 生成`,
+    desc: `${width}×${height} 格；分馏塔 ${fracs} 座，${plan.loops.length} 个氢循环；按每座 ${+perTower.toFixed(1)}/分（集装 4 层，${SPRAY[spray].name}）约 ${Math.round(fracs * perTower)}/分。dspbp.com 生成`,
   };
   const pct = `${+(SPRAY[spray].p * 100).toFixed(2)}%`;
   const notes = [

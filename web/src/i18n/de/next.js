@@ -666,7 +666,7 @@ export default {
   '禁用叠带': 'Ohne Band-Überlappung',
   '要几份 {0}{1}': 'Kopien nötig {0}{1}',
   '布局图：拖动平移，点一下后滚轮缩放': 'Plan: ziehen zum Verschieben, nach Klick Mausrad zum Zoomen',
-  '星图：拖动移动，点一下后滚轮缩放，点星星看详情，双击星进它的星系': 'Sternenkarte: Ziehen zum Verschieben, nach Klick Mausrad zum Zoomen, Stern anklicken für Details, Doppelklick auf einen Stern öffnet sein System',
+  '星图：拖动移动，滚轮缩放，点星星看详情，双击星进它的星系': 'Sternenkarte: Ziehen zum Verschieben, Mausrad zum Zoomen, Stern anklicken für Details, Doppelklick auf einen Stern öffnet sein System',
   '蓝图平面图：拖动平移，点一下后滚轮缩放': 'Grundriss: ziehen zum Verschieben, nach Klick Mausrad zum Zoomen',
   '（按住 Shift 可以连续选择）': '(Umschalt halten für Mehrfachauswahl)',
   '（已选 {0} 样）': '({0} gewählt)',

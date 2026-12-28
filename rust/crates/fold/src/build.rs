@@ -346,6 +346,7 @@ fn place(kit: &mut Kit, l: Layout) -> Res<Result<Site, Fail>> {
             lay_runs(&mut site)?;
             raise_arms(p, v, &mut site)?;
             block_gaps(p, v, &mut site);
+            hold_doors(&p.base, &mut site)?;
             let area = (site.w * site.h) as usize;
             site.low.extend_from_slice(site.block.get(area..2 * area).unwrap_or(&[]));
             let mut look = Look { p, v, hits: &mut kit.hits, around: &kit.around, spots, strict: kit.sharp };
@@ -645,6 +646,22 @@ fn raise_arms(p: &Model, v: &Vert, site: &mut Site) -> Placed {
     Ok(())
 }
 
+/// 过线的断口：那一格只给它自己那条带
+fn hold_doors(b: &Base, site: &mut Site) -> Placed {
+    if b.line.is_none() {
+        return Ok(());
+    }
+    for part in b.chains.iter().flat_map(|c| [c.first(), c.last()]).flatten() {
+        let Part::Door { x, k, top, .. } = *part else { continue };
+        let y = if top { site.h - 1 } else { 0 };
+        if !site.free(x, y, k, 1) {
+            return Err(Fail::new("过线的口被挡住", vec![(x as f64, y as f64)]));
+        }
+        site.fill(x, y, k);
+    }
+    Ok(())
+}
+
 /// 夹带那几格跟着行走，头顶也不许过带
 fn block_gaps(p: &Model, v: &Vert, site: &mut Site) {
     for (g, &x) in p.base.gaps.iter().zip(&p.gap_x) {
@@ -735,6 +752,11 @@ pub fn ends(p: &Model, v: &Vert, site: &Site, part: Part, out: bool) -> Res<Vec<
             let far = if reach < 0 { site.h } else { (reach + 1).min(site.h) };
             let near = (0..far).flat_map(|d| [y0 - d, y0 + d].into_iter().take(if d > 0 { 2 } else { 1 }));
             near.filter(|&y| y >= 0 && y < site.h).map(row).collect()
+        }
+        Part::Door { x, k, top, .. } => {
+            // 进图的顺着过线的方向走进来，往哪边拐都行；出图的从哪边来都行
+            let dir = if !out { -1 } else if top { DOWN } else { UP };
+            vec![End::new(x, if top { site.h - 1 } else { 0 }, k, dir, false)]
         }
         // 四向分流器哪一面都行，一面一条带
         Part::Fan { fan, out: way } => {

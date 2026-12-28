@@ -66,7 +66,8 @@
 .nx-ctabs > button { position: relative; color: var(--ink3); }
 .nx-ctabs > button.on { color: var(--ink); font-weight: 600; }
 .nx-ctabs > button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 26px; height: 3px; background: var(--ink); }
-.nx-ctabs > button:not(.on):hover { color: var(--ink); }
+.nx-ctabs > button:not(.on):enabled:hover { color: var(--ink); }
+.nx-ctabs > button:disabled { color: var(--ink3); opacity: .55; cursor: default; }
 .nx-cextra { --gap: 36px; position: relative; margin-left: var(--gap); color: var(--ink2); white-space: nowrap; }
 /* 只标楼层后的电力开关。手机工序图的「全图 / 看清」另有自己的选中线。 */
 .nx-cbar:not(.off) .nx-ctabs:has([data-act="floor"]) + .nx-cextra[aria-pressed]::before {

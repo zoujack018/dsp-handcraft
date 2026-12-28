@@ -83,7 +83,7 @@ pub fn align(kit: &mut Kit, p: &Model, spare: i32, blocked: impl Fn(usize, i32) 
         if let Some(row) = row {
             sh[b.rows[c].machines()].copy_from_slice(&row);
         }
-        hmin.push(h);
+        hmin.push(h.max(b.least(c)));
     }
     Some(Fit { sh, hmin })
 }

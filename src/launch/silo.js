@@ -364,7 +364,7 @@ export function siloArray(rate, opts = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: opts.title ?? `发射井阵列 ${silos} 台`,
-      desc: `${width}×${height} 格；垂直发射井 ${silos} 台，小型运载火箭${o.spray ? `喷${s.name}` : '不喷'}，全开每分钟 ${Math.round(peak)} 枚；全开用电约 ${Math.round(workMW)} MW。dsp-handcraft 生成`,
+      desc: `${width}×${height} 格；垂直发射井 ${silos} 台，小型运载火箭${o.spray ? `喷${s.name}` : '不喷'}，全开每分钟 ${Math.round(peak)} 枚；全开用电约 ${Math.round(workMW)} MW。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

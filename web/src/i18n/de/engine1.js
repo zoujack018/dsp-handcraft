@@ -180,7 +180,7 @@ export default {
   '；{0}赤道压缩间距，只在赤道附近能放': '; {0} mit engem Äquator-Abstand, passt nur in Äquatornähe',
   '{0} 利用率{1}': '{0} · Flächennutzung {1}',
   '（竖排）': ' (hochkant)',
-  '{0}×{1}={2} 格{3}；{4}；传送带 {5}，分拣器 {6}，工厂 {7}{8}{9}。dsp-handcraft 生成': '{0}×{1}={2} Felder{3}; {4}; Bänder {5}, Sorter {6}, Anlagen {7}{8}{9}. Erstellt mit dsp-handcraft (dspbp.com)',
+  '{0}×{1}={2} 格{3}；{4}；传送带 {5}，分拣器 {6}，工厂 {7}{8}{9}。dspbp.com 生成': '{0}×{1}={2} Felder{3}; {4}; Bänder {5}, Sorter {6}, Anlagen {7}{8}{9}. Erstellt mit dspbp.com',
   '空间利用率 {0}（工厂占地 {1}，行利用率 {2}）': 'Flächennutzung {0} (Anlagenfläche {1}, Reihenauslastung {2})',
 
   // src/plan/validate.js

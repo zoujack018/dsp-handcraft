@@ -8,6 +8,7 @@ import { targetBlock, optRow, pickRow, stats, hotButton, rowList, doneBlock, pas
 import { canvasBar } from '../../ui/canvas.js';
 import { num } from '../../lib/format.js';
 import { consumeMode, launchMode, pilesOf, foldsOf, LAUNCH_UNIT, fuelOf, luminoOn, windOn, useTarget, gridTarget, GRID_OK } from './consume.js';
+import { starCount, starMW } from './globe.js';
 import { DEFAULTS, TUNE_HIGH } from './state.js';
 import { GENERATORS } from '../../../../src/metrics/energy.js';
 
@@ -32,43 +33,52 @@ const SPRAY_ATLAS = ['', '增产剂Mk.Ⅰ', '增产剂Mk.Ⅱ', '增产剂Mk.Ⅲ'
 const SPRAY_WAY = { last: '最后一道', speed: '加速', machines: '设备最少', power: '用电最少' };
 
 /** 底栏和大数字读同一个数。满载填错了也照写，别把 1.5 座改成 2 座。pair：一座站放不下，左右两座算一对（引擎预告的 tower.per） */
-function goalAmount(st, t, pair) {
+function goalAmount(st, t, pair, stars) {
+  if (stars && starMW(st, st, t)) return { key: 'rate', rate: starCount(st, st, t), unit: '座', short: '座', consume: true }; // 全球里人造恒星写几座
   const consume = consumeMode(st), tower = st.layout === 'tower' && !consume, full = tower && st.full === '1';
   const key = full ? 'stations' : tower ? 'belts' : 'rate';
   const unit = launchMode(st, t) ? LAUNCH_UNIT[t.id] : full ? (!st.station ? '份' : pair ? '对物流站' : '座物流站') : tower ? '条带子' : '个 / 分钟';
   const short = full ? (!st.station ? '份' : pair ? '对' : '座') : tower ? '带' : consume ? unit : '';
   return { key, rate: Number(t[key] ?? 1), unit, short, consume };
 }
-export function phoneGoal(st, nameOf, { pair = false } = {}) {
+export function phoneGoal(st, nameOf, { pair = false, stars = false } = {}) {
   const t = st.targets[st.sel] ?? st.targets[0];
   if (!t) return EMPTY;
-  const { rate, short } = goalAmount(st, t, pair);
+  const { rate, short } = goalAmount(st, t, pair, stars);
   return html`<span>${nameOf(t.id)}</span> ${num(rate, 4)}${short ? ' ' + short : ''}`;
 }
 
 /** 左上角（perMin：一塔一物每分钟出多少，写在「条带子」「座物流站」旁边，share.js 的 towerRate）：一样东西时是计算器那种目标块（大数字能直接改）；两样起换成格子（田字），大数字只有一个，改的是选中的那样 */
 /** 目标最多几样（用户 12/25） */
 export const MAX_GOALS = 8;
-export function goalBlock(st, nameOf, { pair = false, perMin = 0 } = {}) {
+/** 全球（globe-run.js 的 goal）：label 勾了好几块时写现在改的是哪块；lock 正在排，先不给改；stars 人造恒星写几座 */
+export function goalBlock(st, nameOf, { pair = false, perMin = 0, label, lock = false, stars = false } = {}) {
   const t = st.targets[st.sel] ?? st.targets[0];
   if (!t) return targetBlock({ name: null, empty: html`<button type="button" data-act="pick">${EMPTY}</button>` });
-  const { key, rate, unit: word, consume } = goalAmount(st, t, pair), name = nameOf(t.id);
+  const { key, rate, unit: word, consume } = goalAmount(st, t, pair, stars), name = nameOf(t.id);
   const unit = perMin > 0 ? html`${word}<span class="nx-dim-r">= ${num(perMin, perMin < 100 ? 1 : 0)}/分</span>` : word;
-  if (st.targets.length < 2) return targetBlock({ name, rate, unit, editable: true, add: consume ? '' : '＋ 添加目标' });
+  if (st.targets.length < 2) return targetBlock({ label, name, rate, unit, editable: !lock, pick: !lock, pm: !lock, add: consume ? '' : '＋ 添加目标', full: lock });
   // 几样一起做：每格右上角小字写这一样的产量（独立评审：不用一个个点开看）
   const amount = (g) => Number(Number(g[key] ?? 1).toFixed(3));
-  return targetBlock({ name, rate, unit, editable: true, goals: st.targets.map((g, i) => ({ name: nameOf(g.id), on: i === st.sel, rate: amount(g) })), remove: '去掉这样', full: st.targets.length >= MAX_GOALS });
+  return targetBlock({ label, name, rate, unit, editable: !lock, pm: !lock, goals: st.targets.map((g, i) => ({ name: nameOf(g.id), on: i === st.sel, rate: amount(g) })), remove: lock ? '' : '去掉这样', full: lock || st.targets.length >= MAX_GOALS });
 }
 /** 左栏填数的一行（光能、风能利用率，几排 × 几列）：标签左边，框右边带单位，下面一行小字 */
 const numRow = ({ label, inputs, note = '' }) => html`<div class="nx-opt gn-numopt${note ? ' noted' : ''}"><span class="nx-opt-k bl">${label}</span><span class="gn-nums">${inputs.map((x, i) => html`${i ? html`<span class="gn-nx">×</span>` : ''}<input class="gn-num" type="number" inputmode="numeric" min="${x.min ?? 1}" ${x.max ? html`max="${x.max}"` : ''} step="1" data-k="${x.k}" value="${x.value ?? ''}" placeholder="${x.ph ?? ''}" aria-label="${x.aria ?? label}">${x.unit ? html`<span class="gn-nu">${x.unit}</span>` : ''}`)}</span></div>${note ? html`<p class="nx-opt-n bl">${note}</p>` : ''}`;
+/** 光能、风能利用率：list 里有太阳能环、风电的才有 */
+function lightRows(list, st) {
+  const out = [];
+  if (list.some(luminoOn)) out.push(numRow({ label: '光能利用率', inputs: [{ k: 'lumino', value: Math.round(st.lumino * 100), min: 10, max: 500, unit: '%' }], note: '太阳能环一排的出力跟着乘，星图里行星信息上写的光能利用率' }));
+  if (list.some(windOn)) out.push(numRow({ label: '风能利用率', inputs: [{ k: 'wind', value: st.wind, min: 1, max: 1000, unit: '%' }], note: '风电阵列每台 300 kW 跟着乘，星图里行星信息上写的风能利用率' }));
+  return out;
+}
+/** 烧什么、用哪种弹药。名字长、种数多（火电五种），一行放不下：写现在选的，点了出菜单（同「外部供应」那行）。不烧东西的没有 */
+function fuelRow(st) {
+  const fuel = st && fuelOf(st);
+  return fuel ? pickRow({ label: fuel.label, value: fuel.options.find(([r]) => Number(r) === Number(st.recipes[fuel.t.id]))?.[1] ?? fuel.options[0][1], act: 'fuel' }) : '';
+}
 /** 消耗页阵列才有的几行（同旧版）：燃料 / 弹药、光能利用率、风能利用率、几排 × 几列（下面写这张阵列有多大用） */
 function consumeRows(st, fc) {
-  const out = [];
-  const fuel = fuelOf(st);
-  // 燃料、弹药名字长、种数多（火电五种），一行放不下：写现在选的，点了出菜单（同「外部供应」那行）
-  if (fuel) out.push(pickRow({ label: fuel.label, value: fuel.options.find(([r]) => Number(r) === Number(st.recipes[fuel.t.id]))?.[1] ?? fuel.options[0][1], act: 'fuel' }));
-  if (luminoOn(st)) out.push(numRow({ label: '光能利用率', inputs: [{ k: 'lumino', value: Math.round(st.lumino * 100), min: 10, max: 500, unit: '%' }], note: '太阳能环一排的出力跟着乘，星图里行星信息上写的光能利用率' }));
-  if (windOn(st)) out.push(numRow({ label: '风能利用率', inputs: [{ k: 'wind', value: st.wind, min: 1, max: 1000, unit: '%' }], note: '风电阵列每台 300 kW 跟着乘，星图里行星信息上写的风能利用率' }));
+  const out = [fuelRow(st), ...lightRows([st], st)];
   const t = useTarget(st);
   if (t && GRID_OK.has(t.id)) {
     // 没填排法、目标框本来就是这个数（MW、每分钟）的不重复写，留着「填了就照这个排」
@@ -82,8 +92,8 @@ function consumeRows(st, fc) {
 export const OPTIONS = [
   { label: '排列方案', name: 'layout', help: 'layout', options: [['line', '直接生成'], ['flat', '无带生成'], ['tower', '一塔一物']] },
   { label: '满载模式', name: 'full', help: 'full', options: [['1', '开'], ['0', '关']], only: 'tower' },
+  { label: '建设纬度', name: 'lat', help: 'lat', options: [['equator', '赤道'], ['high', '高纬度'], ['globe', '全球']] }, // 在搜索力度上面（用户 12/27）
   { label: '搜索力度', name: 'effort', options: [['normal', '标准'], ['fine', '美观']] },
-  { label: '建设纬度', name: 'lat', help: 'lat', options: [['equator', '赤道'], ['high', '高纬度']] },
   { label: '分馏阵列排法', name: 'fracengine', options: [['template', '方案 1'], ['anneal', '方案 2']], only: 'frac' },
   { label: '全息信标', name: 'beacon', help: 'beacon', options: [['1', '开'], ['0', '关']] },
   { label: 'Rust 加速', name: 'rust', help: 'rust', options: [['1', '开'], ['0', '关']] },
@@ -93,12 +103,13 @@ export const OPTIONS = [
 /** frac：「分馏阵列排法」只在目标是重氢、选了分馏塔阵列、不用地面回路时有（同旧版 toggleFracEngine），下面写方案 2 还没进游戏验过 */
 /** 满载模式只在一塔一物时有，这时「搜索力度」「Rust 加速」「准备翘曲器」灰掉（一塔一物不搜，也不放翘曲器；用户 12/25）；
  *  消耗页的阵列「排列方案」「搜索力度」灰掉（同旧版 applyLayout），上面加它自己那几行。fc 是预告（几排 × 几列下面写用途）。
+ *  全球（plots 是勾上的几块）：和直接生成一个摆法，用不上的排列方案、全息信标灰掉；燃料是左上角那块的，光能、风能利用率整颗星一样。own 是左上角写的那块，一块都没勾是 null。
  *  外部供应那行用户 12/19 晚去掉了（生成前直接在工序图上点），科技选项是第一行 */
-export const optionRows = (st, { rust = {}, frac = false, fc = null, tech = '' } = {}) => {
-  const consume = consumeMode(st), tower = st.layout === 'tower' && !consume;
-  const still = consume ? ['layout', 'effort'] : tower ? ['effort', 'rust', 'warper'] : [];
+export const optionRows = (st, { rust = {}, frac = false, fc = null, tech = '', plots = null, own = st } = {}) => {
+  const consume = consumeMode(st) && !plots, tower = st.layout === 'tower' && !consume;
+  const still = plots ? ['layout', 'beacon'] : consume ? ['layout', 'effort'] : tower ? ['effort', 'rust', 'warper'] : [];
   const shown = OPTIONS.filter((o) => !(o.name === 'rust' && rust.hide) && !(o.only === 'frac' && !frac) && !(o.only === 'tower' && !tower));
-  return html`<div class="nx-opts">${tech}${consume ? consumeRows(st, fc) : ''}${shown.map((o) => optRow({ ...o, value: (o.name === 'rust' && (rust.off || tower)) || (o.name === 'warper' && tower) ? '0' : st[o.name], ...(o.name === 'rust' ? { note: tower ? '' : rust.note ?? '', off: !!rust.off } : {}), ...(o.only === 'frac' ? { note: '方案 2 还没进游戏验过' } : {}), ...(still.includes(o.name) ? { off: true } : {}) }))}</div>`;
+  return html`<div class="nx-opts">${tech}${consume ? consumeRows(st, fc) : plots ? html`${fuelRow(own)}${lightRows(plots, st)}` : ''}${shown.map((o) => optRow({ ...o, value: (o.name === 'rust' && (rust.off || tower)) || (o.name === 'warper' && tower) || (o.name === 'beacon' && plots) ? '0' : st[o.name], ...(o.name === 'rust' ? { note: tower ? '' : rust.note ?? '', off: !!rust.off } : {}), ...(o.only === 'frac' ? { note: '方案 2 还没进游戏验过' } : {}), ...(still.includes(o.name) ? { off: true } : {}) }))}</div>`;
 };
 
 /** 读数（样图 v4 挪到底栏，见 readouts）：生成前是这条线有多大，生成中是用时和现在最好的，画好后是这张图的样子。
@@ -158,12 +169,13 @@ export const graphRetry = () => html`${LOAD_ERROR} → <button class="gn-retry" 
 export const WAIT = '下载完自动开始';
 export const RECALC = '正在重算…';
 /** 点过才写正在重算；下载时另有提示。 */
-export function goOpen(fc, { direct = true, empty = false, failure = false, queued = false, pending = false } = {}) {
+export function goOpen(fc, { sub: more = '', direct = true, empty = false, failure = false, queued = false, pending = false } = {}) {
   if (empty) return hotButton({ title: EMPTY, act: 'pick', low: true });
   if (failure) return hotButton({ title: '重试', sub: LOAD_ERROR, act: 'retry-engine', low: true });
   if (pending) return hotButton({ title: '生成蓝图', sub: queued ? RECALC : '', act: 'generate', low: true });
   // 下载时点了就记住。页面脚本还没到时，index.html 那段把副行换成 note。
   if (!fc) return hotButton({ title: '生成蓝图', sub: queued ? WAIT : PREPARE, note: WAIT, act: 'generate', low: true });
+  if (more) return hotButton({ title: '生成蓝图', sub: more, act: 'generate', low: true }); // 全球：几张图、约几秒
   if (fc.error) return hotButton({ title: '生成蓝图', sub: '先改好设置', act: 'generate', low: true, big: true });
   // 几台、约几秒都在顶上一排了（用户 12/19），副行只留太大时那句；后台会切成块排的写切成几块（同旧版预告那行）
   const big = tooBig(fc, direct);
@@ -202,7 +214,23 @@ export function goFail(up) {
 /** 顶上一排最右那格（用户 12/19 晚：复制蓝图放回右上角，顶上凑五格）：画好后橙色「复制蓝图」；
  *  别的时候灰着，副行写什么时候能复制（橙色每页只给下一步那一个） */
 export const copyOff = (sub) => hotButton({ title: '复制蓝图', sub, act: 'copy', glyph: 'copy', disabled: true });
-export const hotCopy = (chars, copied = false, unlock = '') => hotButton({ title: copied ? '已复制' : '复制蓝图', sub: copied ? '进游戏按 O，贴进蓝图库' : unlock || `${num(chars)} 字符`, act: 'copy', glyph: 'copy' });
+export const hotCopy = (chars, copied = false, unlock = '', { title = '复制蓝图', sub = unlock || `${num(chars)} 字符` } = {}) => hotButton({ title: copied ? '已复制' : title, sub: copied ? '进游戏按 O，贴进蓝图库' : sub, act: 'copy', glyph: 'copy' });
+/** 全球：复制按钮上写什么（globe-run.js 的 stage）：拼好了复制拼成的那一张（勾了好几块的写「一起复制」），没拼成就一块一块复制；另外几种还不能复制，只有副行 */
+export const GLOBE_COPY = {
+  whole: { title: '一起复制', sub: '都在一张图里' }, one: { title: '复制蓝图', sub: '贴一次就行' }, slow: { sub: '图很大，贴下去要等很久' }, apart: { title: '复制这一块', sub: '没拼成一张，一块一块贴' },
+  join: { sub: '正在拼成一张' }, run: { sub: '生成后能复制' }, wait: { sub: '生成后能复制' },
+};
+/** 全球：画着一张、可拼成的那张还没好时的左下角：正在拼、接着排下一张；有的还没排、只差拼的给「生成蓝图」 */
+export const goGlobe = (stage, sub) => (stage === 'join' ? progressBlock({ pct: null, label: '拼成一张', hint: '几张图拼到一起', stop: '' })
+  : stage === 'run' ? progressBlock({ pct: null, label: '生成蓝图', hint: '接着排下一张' }) : hotButton({ title: '生成蓝图', sub, act: 'generate', low: true }));
+/** 全球：拼好了，左下角；放大一块时画布左上角那个钮 */
+export const goPlanet = (secs) => doneBlock({ title: '重新生成', sub: `已完成，用时 ${secs} 秒`, act: 'regen' });
+export const nearHead = (name, sheets = '') => html`<button type="button" class="gn-near" data-act="g-whole"><span class="bl">← 整颗星</span></button><b class="bl">${name}</b>${sheets}`;
+/** 全球：看整颗星时的底栏。graph 是「工序图」那一格（globe-run.js 的 graph，null 不出） */
+export const barPlanet = ({ reads = [], hint = '', graph = null } = {}) => canvasBar({ tabs: [['planet', '整颗星'], ...(graph ? [['plan', '工序图', { act: 'g-graph', off: graph.off }]] : [])], active: 'planet', tabAct: 'g-whole', bare: true, reads: readouts(reads), note: hint, label: '看哪张图' });
+/** goGlobe 那几样，窄屏底栏最右那格 */
+export const phoneGlobe = (stage, sub) => (stage === 'join' ? { title: '复制蓝图', act: 'copy', off: true, sub: GLOBE_COPY.join.sub }
+  : stage === 'run' ? { title: '停下', act: 'stop', sub: '接着排下一张' } : { title: '生成蓝图', act: 'generate', sub });
 
 /** 科技选项：这条线要建的每种设备几台（能换型号的带小箭头）；物流站、供电、分拣器、传送带排好后才知道几个；最后是增产剂 */
 export function techList(st, fc, counts = null) {
@@ -355,13 +383,14 @@ function barReads(reads, { list = [], each = false, sheets = 1, power = null } =
 /** 画布底栏：生成前是工序图（生成中多一个布局图）、读数和一句说明；画好后看哪一层、读数、缩放；报错时那句话（红字）
  *  （样图 v4：读数从顶上一排挪下来，「用电分布」「供电范围」两个开关去掉，用户 12/24） */
 // 生成前画布里是工序图（用户 12/19 晚：外部供应直接摆在这里），右边写怎么改；生成中照旧能看目前最好的一张。
+// graph：全球里单看一块（同 barPlanet 的），前面多一个「整颗星」回去，右边那句就写短的。
 // moved：宽屏上放大、挪过工序图（graph-cam.js），出一个「全图」回到整张。hint：右边那句换成它：生成中后台在做哪一步（progress 的 stage，同旧版状态栏句首）、生成前预告里分拣器那句（同旧版预告下面那行小字）
-export const barPlan = (active = 'plan', { layout = true, canPick = true, zoom = '', moved = false, reads = [], need, hint = '' } = {}) => canvasBar({
-  tabs: layout ? [['plan', '工序图'], ['layout', '布局图']] : [['plan', '工序图']], active, tabAct: 'view', bare: true,
+export const barPlan = (active = 'plan', { layout = true, canPick = true, zoom = '', moved = false, reads = [], need, hint = '', graph = null } = {}) => canvasBar({
+  tabs: graph ? [['planet', '整颗星', { act: 'g-whole' }], ['plan', '工序图', { off: graph.off }]] : layout ? [['plan', '工序图'], ['layout', '布局图']] : [['plan', '工序图']], active, tabAct: 'view', bare: true,
   extra: zoom && active === 'plan' ? [['ext-fit', '全图', zoom === 'fit'], ['ext-read', '看清', zoom === 'read']] : moved && active === 'plan' ? [['ext-fit', '全图']] : '',
   reads: barReads(reads, need),
   note: hint || (active === 'layout' ? '还在搜，这是目前最好的一张'
-    : !canPick ? '' : zoom === 'read' ? '滑动看图，点物品改外供' : zoom ? '点物品改外供' : '点击卡片改为外部供应'), noteKeep: !!hint, label: '看哪张图',
+    : !canPick ? '' : zoom === 'read' && !graph ? '滑动看图，点物品改外供' : zoom ? '点物品改外供' : '点击卡片改为外部供应'), noteKeep: !!hint, label: '看哪张图',
 });
 /** 画好后的底栏：总览、图上有的那几层（同预览器）、读数 */
 // levels 是有带子的那几层的层高：叠带的图有半层（0、0.5、1），按钮的值是层高 + 1，写法同楼层图右边的 L1.5

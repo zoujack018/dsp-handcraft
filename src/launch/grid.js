@@ -282,7 +282,7 @@ export function gridArray(kind, { count = null, grid = null, zone = 'equator', m
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: title ?? `${K.name}阵列 ${n} 台`,
-      desc: `${width}×${height} 格；${K.name} ${n} 台，${K.label}约 ${fmt(use.total)} ${use.unit}。dsp-handcraft 生成`,
+      desc: `${width}×${height} 格；${K.name} ${n} 台，${K.label}约 ${fmt(use.total)} ${use.unit}。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

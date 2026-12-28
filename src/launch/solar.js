@@ -64,7 +64,7 @@ export function solarRing(mw, { lumino = 1, title, section = false } = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: title ?? (section ? `太阳能板 ${panels} 块` : `太阳能环 ${rows} 排`),
-      desc: section ? '沿赤道首尾相接，每排贴三张。' : `${width}×${height} 格；太阳能板 ${panels} 块，绕赤道一整圈，光能利用率 ${Math.round(L * 100)}% 时平均约 ${Math.round(avgMW)} MW。dsp-handcraft 生成`,
+      desc: section ? '沿赤道首尾相接，每排贴三张。' : `${width}×${height} 格；太阳能板 ${panels} 块，绕赤道一整圈，光能利用率 ${Math.round(L * 100)}% 时平均约 ${Math.round(avgMW)} MW。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

@@ -57,6 +57,7 @@ function zoneNote(d) {
   if (d.tall) return [{ t: `这张高 ${d.tall.rows} 行，高纬度贴不下，只能贴在赤道附近。`, err: true }];
   if (d.reach) return [{ must: true, t: `能贴到南北纬 ${d.reach}°。粘贴时别转向。` }];
   if (d.zone && d.array && d.ports?.length) return [{ t: '粘贴时别转向。' }];
+  if (d.zone?.ring) return [{ t: '粘贴时别转向。' }]; // 全球里绕着纬线一圈圈排的：每圈照自己那一行的格宽放，没有最窄的一说
   if (d.zone) return [{ must: d.zone.from > 0, t: `按${d.zone.name}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。` }];
   return [];
 }

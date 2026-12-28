@@ -1,5 +1,5 @@
 // 网页后台（web/src/worker.js）的一段：切不切得成块、几台、一个星球放不放得下。
-import { HIGH_FIT, HIGH_SURE, PLANET_FROM, PLANET_FROM_HIGH, PLANET_MOST, RING_FIT, RING_SURE } from '../../../src/plan/tuning-live.js';
+import { HIGH_FIT, HIGH_SURE, PLANET_FROM, PLANET_FROM_HIGH, PLANET_MOST, RING_FIT, RING_SURE, WHOLE_AREA, WHOLE_FIT } from '../../../src/plan/tuning-live.js';
 import { sprayOf } from '../line-tech.js';
 import { part } from '../parts.js';
 import { goalsOf } from './goals.js';
@@ -27,25 +27,30 @@ export function bigReason(p) {
 /** 整条线几台工厂，和预告写的是同一个数 */
 export const machinesIn = (calc) => calc.units.reduce((n, u) => n + (u.labs ?? u.count), 0);
 export const lineMachines = (p, targets, frac) => machinesIn(plannedCalc(lineInput(p, targets, frac), p));
-/** 整条线怎么切：预告和生成要的是同一份，记着最近那次（百来种物品的线切一次要一两秒） */
+/** 整条线怎么切：预告和生成要的是同一份，记着最近那次（百来种物品的线切一次要一两秒）。全球里整条带的（p.whole）多一项 full：大约占一圈的几成 */
 let bigCutMemo = null;
 export function bigCut(p) {
   const { targets, frac } = goalsOf(p);
   const input = lineInput(p, targets, frac, null);
   const high = zoneOf(p) === 'high';
   const fold = p.fold !== '0'; // 勾了「禁用叠带」的更宽
-  const key = JSON.stringify([input, high, fold]);
+  const whole = !!p.whole;
+  const key = JSON.stringify([input, high, fold, whole]);
   if (bigCutMemo?.key === key) return bigCutMemo;
   const big = part('big');
-  const { blocks, between } = big.cutLine(input, high ? { max: big.HIGH_MAX } : {});
+  const cut = big.cutLine(input, high ? { max: big.HIGH_MAX } : {}), { between } = cut;
+  const blocks = whole ? big.scaleBlocks(input, cut.blocks, 1, wholeLimits(p, high)) : cut.blocks;
   const spray = sprayOf(p).level;
   for (const b of blocks) b.area = big.estimateArea(b.calc, b.n, spray);
-  return (bigCutMemo = { key, input, frac, blocks, between, copies: blocks.reduce((n, b) => n + b.n, 0), width: big.guessWidth(blocks, high, fold), high });
+  return (bigCutMemo = { key, input, frac, blocks, between, copies: blocks.reduce((n, b) => n + b.n, 0), width: big.guessWidth(blocks, high, fold), high, ...(whole ? { full: big.guessFull(blocks, high, fold) } : null) });
 }
+/** 整条带的一份多大：同平常的大图，估出来占地太大的再多分几份 */
+export const wholeLimits = (p, high) => ({ ...(high ? { max: part('big').HIGH_MAX } : null), area: WHOLE_AREA, spray: sprayOf(p).level });
 /** 一个星球最多做这次的 k 成：写成一句话。只做一样的写每分钟多少，往小取两位数 */
 export function fullText(p, k) {
   const { targets } = goalsOf(p);
   const most = targets.length === 1 ? `最多约 ${roundDown(targets[0].rate * k)}/分` : `最多约这次的 ${k < 0.1 ? roundDown(k * 100) : Math.floor(k * 100)}%`;
+  if (p.whole) return `这里放不下，${most}。`; // 全球里的一块地方
   return zoneOf(p) === 'high' ? `高纬度放不下，${most}。选赤道能放更多。` : `一个星球放不下，${most}。`;
 }
 /** 往小取两位有效数字 */
@@ -58,6 +63,10 @@ const roundDown = (x) => {
  * 按切成块、叠好、拼起来估的宽算；切不了块的（没用星际站、没开 Rust……）整条排只会更宽，也照这个算
  */
 export function planetFull(p, machines) {
+  if (p.whole) { // 拉满的排到装得下为止，不拦；照写的产量排的，差得远才拦
+    const { full } = p.grow === '1' ? { full: 0 } : bigCut(p);
+    return full > WHOLE_FIT ? fullText(p, 0.97 / full) : '';
+  }
   if (p.layout === 'flat' || !(machines >= (zoneOf(p) === 'high' ? PLANET_FROM_HIGH : PLANET_FROM))) return '';
   const { targets } = goalsOf(p);
   const one = targets.length === 1;

@@ -460,7 +460,7 @@ function finish(bp, name) {
   out.cursorOffset = { x: Math.floor(W / 2), y: Math.floor(Hh / 2) };
   out.areas = [{ ...T0.areas[0], size: { x: W, y: Hh } }];
   const fr = B.filter((b) => b.itemId === FRAC).length;
-  out.header = { ...T0.header, icons: [D, FRAC, 0, 0, 0], time: new Date(), shortDesc: name ?? `重氢分馏 ${fr} 塔`, desc: `${W}×${Hh} 格；分馏塔 ${fr} 座。dsp-handcraft 退火排法生成` };
+  out.header = { ...T0.header, icons: [D, FRAC, 0, 0, 0], time: new Date(), shortDesc: name ?? `重氢分馏 ${fr} 塔`, desc: `${W}×${Hh} 格；分馏塔 ${fr} 座。dspbp.com 退火排法生成` };
   const ground = new Set();
   for (const b of B) {
     const o = b.localOffset[0], h = b.itemId === ST ? 3 : b.itemId === FRAC ? 1 : 0;

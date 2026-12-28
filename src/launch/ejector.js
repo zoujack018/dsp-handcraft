@@ -28,7 +28,8 @@ const ROW = 14; // 带和带南北隔几格
 const UP = 3; // 北排在带北几格
 const DOWN = 4; // 南排在带南几格
 // 同图弹射器中心至少相距 10.6 m。普通档南北两排错 6 格，留出纬度带边缘收窄的量；星际站配卫星保留原图。
-const stagger = (o) => o.station === 'ils' && o.power === 'substation' ? 5 : 6;
+// 全球里（onBand）贴在带的边上，5 格就不到 10.6 m 了（第 80、130 行只有 10.4 m），一律 6 格。
+const stagger = (o) => o.station === 'ils' && o.power === 'substation' && !o.onBand ? 5 : 6;
 const END = 3; // 弹射器、配电站离带子拐弯那一竖至少几格
 const PORT = { slot: 10, dx: STATION_PORT_AT[10][0] }; // 站东面中间的口：口上那节带子在站中心东边 2 格
 /** 每条带上北排第一台离带子西头几格（南排再错开 5 格）；放喷涂机时往东挪 2 格 */
@@ -351,7 +352,7 @@ export function ejectorArray(rate, opts = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: opts.title ?? `弹射器阵列 ${ejectors} 台`,
-      desc: `${width}×${height} 格；电磁轨道弹射器 ${ejectors} 台（${o.orbit} 号轨道），太阳帆${o.spray ? `喷${s.name}` : '不喷'}，全开每分钟 ${Math.round(peak)} 个；全开用电约 ${Math.round(workMW)} MW。dsp-handcraft 生成`,
+      desc: `${width}×${height} 格；电磁轨道弹射器 ${ejectors} 台（${o.orbit} 号轨道），太阳帆${o.spray ? `喷${s.name}` : '不喷'}，全开每分钟 ${Math.round(peak)} 个；全开用电约 ${Math.round(workMW)} MW。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

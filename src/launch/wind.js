@@ -118,7 +118,7 @@ export function windArray(mw, { wind = 1, early = false, zone = 'equator', maxWi
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: title ?? `风电阵列 ${shown} MW`,
-      desc: `${width}×${height} 格；风力涡轮机 ${n} 台，风能 ${Math.round(W * 100)}% 时 ${shown} MW。dsp-handcraft 生成`,
+      desc: `${width}×${height} 格；风力涡轮机 ${n} 台，风能 ${Math.round(W * 100)}% 时 ${shown} MW。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

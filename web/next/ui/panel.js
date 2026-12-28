@@ -79,11 +79,11 @@ export const optRow = ({ label, options, value, name, help = '', note = '', off 
 /** 左栏一行：标签和现在选的，点了出菜单或弹窗（外部供应：无 ⌄） */
 export const pickRow = ({ label, value, act }) => html`<button class="nx-opt nx-optpick" type="button" data-act="${act}"><span class="nx-opt-k bl">${label}</span><span class="nx-opt-v bl">${value}</span>${chev()}</button>`;
 
-/** 生成中的左下角：从左往右填满，压在填了的那截上的字反过来；右边「停下」。pct 0–1 */
+/** 生成中的左下角：从左往右填满，压在填了的那截上的字反过来；右边「停下」（stop 给空的不要）。pct 0–1，不给的只写字 */
 export const progressBlock = ({ pct, stop = '停下', label = '生成蓝图', hint = '' }) => {
   const word = html`<i class="nx-prog-sq"></i><span class="bl">${stop}</span>`; // 两层各写一份：底下是按钮，上面是涨过来那层反色的字
   const button = html`<button class="nx-stop" type="button" data-act="stop">${word}</button>`;
-  if (pct == null) return html`<div class="nx-prog over"><b>${label}</b><small>${hint}</small>${button}</div>`;
+  if (pct == null) return html`<div class="nx-prog over"><b>${label}</b><small>${hint}</small>${stop ? button : ''}</div>`;
   const v = html`<span class="nx-prog-v num bl">${Math.round(pct * 100)}<span class="nx-unit">%</span></span>`;
   return html`<div class="nx-prog" style="--p:${+pct.toFixed(4)}"><div class="nx-prog-a" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}">${v}</div><div class="nx-prog-b" aria-hidden="true">${v}<span class="nx-stop">${word}</span></div>${button}</div>`;
 };

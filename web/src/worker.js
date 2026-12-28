@@ -5,6 +5,8 @@ import { setPartsBase } from './parts.js';
 import { catalog, takeDefs } from './worker/catalog.js';
 import { chain } from './worker/chain.js';
 import { forecast } from './worker/forecast.js';
+import { globe } from './worker/globe.js';
+import { globeJoin } from './worker/globe-join.js';
 import { withSprayWays } from './worker/goals.js';
 import { hub } from './worker/state.js';
 import { currentPool, engineInit, engineLoad, takeEngine, wasmState } from './worker/threads.js';
@@ -57,6 +59,24 @@ self.onmessage = async (ev) => {
     const p = currentPool() || null;
     const helpers = p ? await Promise.all(Array.from({ length: p.size }, () => p.run({ kind: 'engineStats' }).catch((e) => ({ error: e.message })))) : [];
     self.postMessage({ type: 'engineStats', id: msg.id, data: { wasm: wasmState(), main: engineStats(), helpers } });
+    return;
+  }
+  // 全球：勾上的几块各做多少、贴哪几张、总账（新版页面才问）
+  if (msg.type === 'globe') {
+    try {
+      self.postMessage({ type: 'globe', id: msg.id, data: globe(msg.params.plots) });
+    } catch (e) {
+      self.postMessage({ type: 'globe', id: msg.id, data: { error: e.message, partsFailed: !!e.partsFailed } });
+    }
+    return;
+  }
+  // 全球：排好的几张图拼成一整颗星
+  if (msg.type === 'globeJoin') {
+    try {
+      self.postMessage({ type: 'globeJoin', id: msg.id, data: globeJoin(msg.params) });
+    } catch (e) {
+      self.postMessage({ type: 'globeJoin', id: msg.id, data: { error: e.message, partsFailed: !!e.partsFailed } });
+    }
     return;
   }
   if (!['catalog', 'chain', 'forecast', 'towercheck', 'fullrate'].includes(msg.type)) return dispatch(msg);

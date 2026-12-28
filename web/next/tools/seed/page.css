@@ -303,6 +303,8 @@ html.sd-fx :is(.nx-menu, .nx-picker, .nx-dlg, .nx-tipbox) { background: var(--fx
 @container (width < 862px) { html:not([lang^="zh"]) .sd-lg { display: none; } }
 @container (width < 600px) { .sd-tg { position: static; margin-left: 20px; flex: none; } }
 @media (640px < width < 1180px) { .sd-bar { overflow-x: auto; } }
+/* 星图上滚轮是放大缩小：鼠标在左右两栏时滚到头就接着滚整页，够得着下面的常见问题（同生成器） */
+:is(.sd-lscroll, .sd-rscroll) { overscroll-behavior: auto; }
 /* 平板、分屏：四格读数一样宽，长的收尾用省略号，光谱型先让掉 */
 @media (640px < width < 1152px) {
   .sd-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }

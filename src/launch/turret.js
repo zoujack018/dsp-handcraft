@@ -375,7 +375,7 @@ export function turretArray(opts = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: opts.title ?? `${T.name} ${n} 台`,
-      desc: `${width}×${height} 格；${T.name} ${n} 台${laser ? '' : `，吃${A.name}，全开火每分钟最多 ${r1(peak)} 个`}；开火时用电约 ${MW(workMW)}。dsp-handcraft 生成`,
+      desc: `${width}×${height} 格；${T.name} ${n} 台${laser ? '' : `，吃${A.name}，全开火每分钟最多 ${r1(peak)} 个`}；开火时用电约 ${MW(workMW)}。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

@@ -11,6 +11,7 @@ import { FLOW_RUNS, flowTasks, flowVerdict } from '../flow-check.js';
 import { rustFlow } from '../rust-engine.js';
 import { foldFaults, untriedMachines } from './guard.js';
 import { fold, WIDER } from './index.js';
+import { sideZone } from './seam.js';
 
 /** 没按纬度区排的图：东西向压窄到几成还不撞。叠完的不能比原图早撞，免得原来贴得下的地方贴不下 */
 const NARROW = [0.918, 0.93, 0.945, 0.96, 0.975, 0.99];
@@ -21,7 +22,7 @@ const clearOf = (bp) => firstClear(bp.buildings, NARROW) ?? 1;
 const clearAt = (bp, clear) => clear >= 1 || firstClear(bp.buildings, NARROW.filter((ew) => ew <= clear)) != null;
 
 /**
- * task { str 平铺的蓝图（蓝图码，或者 parser.js 的 pack 给的）, high 按高纬度排的, seed, work, ms 最多做多久, most 一张都没走通的最多做多久（不给就是 ms）, maxAspect 长宽比上限, maxRows 最多几行, lanky 没设上限时许不许叠成太细长的, cap 面积比这小才要, dense、free 空间利用率（blueprintStats 量的）低于 dense、空地又比 free 格多的不要：图小了、空地反而多了,
+ * task { str 平铺的蓝图（蓝图码，或者 parser.js 的 pack 给的）, high 按高纬度排的, side 跨线图剪开的一半 { north 是不是线北, rows 几行, doors 断口（seam.js） }, seed, work, ms 最多做多久, most 一张都没走通的最多做多久（不给就是 ms）, maxAspect 长宽比上限, maxRows 最多几行, lanky 没设上限时许不许叠成太细长的, cap 面积比这小才要, dense、free 空间利用率（blueprintStats 量的）低于 dense、空地又比 free 格多的不要：图小了、空地反而多了,
  *   check 独立检查的选项 { edgePorts, requireWarpers, missingWarpers }, goals [{ item, rate }], stack, tech 试跑要的（同 flowTasks），
  *   still 占地照原图、只把带子打磨短的那种：true 只做它，false 不做，不给就是叠不成才做；ground 只做它、带子只走地面（没解锁抬升的存档），
  *   watch 成品是哪样：它进站那条带上给流速监测器留一格，
@@ -43,7 +44,7 @@ export function foldLine(task) {
   return { ...runLine(task, counted, counts), ...counts };
 }
 
-function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, ground = false, still: alone = null, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false, roll = null, rolls = 0, workOnly = false }, route = fold, counts = null) {
+function runLine({ str, high = false, side = null, seed = FOLD_SEED, work = FOLD_WORK, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, ground = false, still: alone = null, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false, roll = null, rolls = 0, workOnly = false }, route = fold, counts = null) {
   const now = performance.now();
   const until = now + ms;
   const last = now + Math.max(ms, most);
@@ -76,7 +77,7 @@ function runLine({ str, high = false, seed = FOLD_SEED, work = FOLD_WORK, ms = I
   };
   /** 量不了的也不要：分拣器可能伸长了，够不够全看试跑 */
   const short = (one) => (!one ? LOOSE : one.share === 1 ? null : one.share == null ? '产量量不了' : `试跑 ${Math.round(one.share * 1000) / 10}%`);
-  const how = { seed, work, workOnly, zone: high ? 'high' : null, maxAspect, until, last, cap, check, watch, quick: true, turns: true, trim: true, roll: FOLD_ROLL > 0, bend: FOLD_BEND };
+  const how = { seed, work, workOnly, zone: high ? 'high' : null, ...(side && { band: sideZone(side.north, side.rows), doors: side.doors }), maxAspect, until, last, cap, check, watch, quick: true, turns: true, trim: true, roll: FOLD_ROLL > 0, bend: FOLD_BEND };
   // 没解锁抬升的存档，平铺图又全在地面：不叠，只把带子打磨短。变不短的不要
   if ((ground || alone) && direct) return { ok: false, why: '占地照原图的没有第二张' };
   const recent = (l = []) => l.slice(-BACK).reverse();

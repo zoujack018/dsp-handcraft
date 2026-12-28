@@ -50,6 +50,7 @@ impl Map<'_> {
             }
             Part::Port { side, y, off, .. } => both(vec![(if side == 1 { p.w - 1 } else { 0 }, y + off)]),
             Part::Fan { fan, .. } => both(vec![(p.fan_x[fan], b.fans[fan])]),
+            Part::Door { x, top, .. } => both(vec![(x, if top { b.h - 1 } else { 0 })]),
             Part::Pile(i) => both(vec![(p.piler_x[i], b.pilers[i].y)]),
             Part::Gap(i) => {
                 let g = &b.gaps[i];

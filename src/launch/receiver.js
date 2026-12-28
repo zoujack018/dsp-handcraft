@@ -40,8 +40,8 @@ const pitchAt = (r) => Math.ceil(DISH / r - 1e-9);
 const ratioOf = (o) => o.zone.ew;
 
 // 原图里贴着建筑的带子：[离中心多远, 高度]
-const LENS_STUB = [[0.1987, 0.0001], [1.0732, 0.0034], [2.0047, 0.0118], [2.8791, 0.0037]]; // 从分流器往接收站（离分流器多远）
-const PHOTON_STUB = [[1.1209, 0.0037], [1.9953, 0.0118], [3, 0]]; // 从接收站往光子带（离接收站多远），下一格就是光子带
+export const LENS_STUB = [[0.1987, 0.0001], [1.0732, 0.0034], [2.0047, 0.0118], [2.8791, 0.0037]]; // 从分流器往接收站（离分流器多远）
+export const PHOTON_STUB = [[1.1209, 0.0037], [1.9953, 0.0118], [3, 0]]; // 从接收站往光子带（离接收站多远），下一格就是光子带
 const PORT_LENS = { slot: 10, x: 2, y: 0 };
 const PORT_PHOTON = { slot: 1, x: 0, y: 2 };
 const TOWER_AT = { x: 3, y: -3 };
@@ -322,8 +322,8 @@ export function receiverArray(rate, opts = {}) {
       gameVersion: GAME_VERSION,
       shortDesc: opts.title ?? `射线接收站阵列 ${receivers} 台`,
       desc: o.spray
-        ? `${width}×${height} 格；射线接收站 ${receivers} 台，带引力透镜（喷${s.name}），全开每分钟 ${Math.round(peak)} 个临界光子。dsp-handcraft 生成`
-        : `${width}×${height} 格；射线接收站 ${receivers} 台，带引力透镜，全开每分钟 ${Math.round(peak)} 个临界光子。dsp-handcraft 生成`,
+        ? `${width}×${height} 格；射线接收站 ${receivers} 台，带引力透镜（喷${s.name}），全开每分钟 ${Math.round(peak)} 个临界光子。dspbp.com 生成`
+        : `${width}×${height} 格；射线接收站 ${receivers} 台，带引力透镜，全开每分钟 ${Math.round(peak)} 个临界光子。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

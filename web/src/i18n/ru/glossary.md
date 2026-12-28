@@ -52,7 +52,7 @@
 | 源代码 | Source code | Исходный код |
 | 戴森球蓝图生成器（页头）/ 产线蓝图生成器 | DSP Blueprint Generator / Production line blueprint generator | Генератор чертежей DSP / Генератор чертежей производственных линий |
 | 戴森球计划（游戏名） | Dyson Sphere Program | Dyson Sphere Program（照拉丁字母写，俄文玩家也这么搜；游戏剧情里的「戴森球计划」叫 Программа Сферы Дайсона） |
-| dsp-handcraft 生成（蓝图说明末尾） | Made with dsp-handcraft | Создано в dsp-handcraft |
+| dspbp.com 生成（蓝图说明末尾） | Made with dspbp.com | Создано в dspbp.com |
 | 产线 | production line / line | производственная линия（游戏的叫法；短：линия） |
 | 手搓（玩家手工排线的那种排法） | handcrafted / by hand | ручная планировка（手搓产线：линия ручной планировки；别写 ручное производство，那是游戏的「手动制造」） |
 | 中间产物 | intermediate | промежуточный продукт |

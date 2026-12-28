@@ -89,7 +89,7 @@ export function collectorRing({ count = null, title } = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: title ?? `轨道采集器 ${n} 台`,
-      desc: `轨道采集器 ${n} 台，绕气态巨星赤道一整圈。dsp-handcraft 生成`,
+      desc: `轨道采集器 ${n} 台，绕气态巨星赤道一整圈。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: 0 },

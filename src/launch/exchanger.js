@@ -301,7 +301,7 @@ export function exchangerArray(mw, opts = {}) {
       time: new Date(),
       gameVersion: GAME_VERSION,
       shortDesc: opts.title ?? `能量枢纽阵列 ${units} 台`,
-      desc: `${width}×${height} 格；能量枢纽 ${units} 台放电，满负荷 ${totalMW} MW，每分钟用 ${fullPerMin} 个满的蓄电器。dsp-handcraft 生成`,
+      desc: `${width}×${height} 格；能量枢纽 ${units} 台放电，满负荷 ${totalMW} MW，每分钟用 ${fullPerMin} 个满的蓄电器。dspbp.com 生成`,
     },
     version: 2,
     cursorOffset: { x: Math.floor(width / 2), y: Math.floor(height / 2) },

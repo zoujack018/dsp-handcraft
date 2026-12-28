@@ -35,6 +35,12 @@ pub struct Lack {
     pub need: i32,
     pub h: i32,
 }
+impl Lack {
+    /// 加高哪条都没用
+    pub fn hopeless(&self) -> bool {
+        self.from > self.to
+    }
+}
 
 /// 站 k 的中心放第 y 行时，它压着的那几条通道还排不排得下
 pub type Ask<'a> = &'a mut dyn FnMut(usize, i32, &[i32]) -> Res<bool>;
@@ -88,6 +94,17 @@ pub fn vertical(p: &Model, station_x: &[i32], heights: &[i32], mut fits: Option<
     let edges = edges_of(b, &cy, h);
 
     let all = b.rows.len() as i32;
+    if let Some(top) = b.line {
+        for (i, (r, &y)) in (1..).zip(b.rows.iter().zip(&cy)) {
+            let far = if top { h - 1 - y } else { y };
+            if far < r.near {
+                return Ok(Err(Lack { from: if top { i } else { 0 }, to: if top { all } else { i - 1 }, need: r.near - far, h }));
+            }
+            if far > r.far {
+                return Ok(Err(Lack { from: 1, to: 0, need: far - r.far, h })); // 矮不下去了：没有该加高的
+            }
+        }
+    }
     let mut windows: Vec<Window> = Vec::with_capacity(station_x.len());
     for (k, &x) in station_x.iter().enumerate() {
         let mut w = window(p, k, x, heights, &base, &cy, h);
@@ -152,6 +169,9 @@ fn window(p: &Model, k: usize, x: i32, heights: &[i32], base: &[i32], cy: &[i32]
             (w.hi, w.to) = (v, c);
         }
     };
+    if let (Some(top), Some(&clear)) = (b.line, s.clear.get(x.max(0) as usize)) {
+        if top { below(&mut w, h - 1 - clear, b.rows.len() as i32) } else { above(&mut w, clear, 0) }
+    }
     for (i, r) in b.rows.iter().enumerate() {
         if !r.machines().any(|m| ((p.cx[m] - x).abs() as f64) < b.kind(m).station_x) {
             continue;

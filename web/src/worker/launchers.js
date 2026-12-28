@@ -5,9 +5,9 @@ import { EJECTOR_IDLE_MW as EJ_IDLE_MW, EJECTOR_WORK_MW as EJ_WORK_MW, EXCHANGER
   POLE_WORK_MW, RECEIVER_IDLE_MW, RECEIVER_WORK_MW, SILO_IDLE_MW, SILO_WORK_MW, SPRAY as LAUNCH_SPRAY, TURRETS as TURRET_DATA, WIND_MW } from '../../../src/launch/specs.js';
 import { sprayOf } from '../line-tech.js';
 import { checkCollectorRing, checkExchangerArray, checkFuelArray, checkGridArray, checkLaunchArray, checkReceiverArray, checkSolarRing, checkTurretArray, checkWindArray,
-  collectorModel, collectorRing, ejectorArray, ejectorModel, exchangerArray, exchangerModel, fuelArray, fuelModel, gridArray, gridModel, receiverArray, receiverModel,
-  siloArray, siloModel, solarModel, solarRing, turretArray, turretModel, windArray, windModel } from './lazy.js';
-import { arrayLimits, warpersOn, zoneOf } from './params.js';
+  collectorModel, collectorRing, dishArray, dishBest, ejectorArray, ejectorModel, exchangerArray, exchangerModel, fuelArray, fuelModel, gridArray, gridModel, receiverArray, receiverModel,
+  ringArray, ringBest, ringFrom, siloArray, siloModel, solarModel, solarRing, turretArray, turretModel, windArray, windModel } from './lazy.js';
+import { arrayLimits, bandOf, warpersOn, zoneOf } from './params.js';
 
 // 重氢的「分馏塔阵列」：不是普通配方（分馏塔不接分拣器、带子从塔里穿过），选了它就单独生成一张分馏阵列蓝图
 export const DEUTERIUM = 1121;
@@ -96,10 +96,14 @@ export const launchChoices = (L) => (L.fuels ? Object.entries(L.fuels).map(([rid
 /** 几排 × 几列最多填这么多台：最小的机器铺满赤道那条带也就两万台上下 */
 const GRID_MOST = 50000;
 // 整套按实际落图台数算。带速低会拆成几份相同的图，向上取整后可能比目标多供几台。
+// p.ring：全球里绕着纬线一圈圈排的那种（src/launch/ring.js），一张跨好几条带，写的是哪几条带、一圈贴几张（ringKey）。
 export function makeArray(L, rate, p) {
-  const o = { ...launchOptions(p), fuel: L.fuels ? fuelPick(L.id, p) : null };
-  // 顶栏没有批量建造档位。普通带外接按最早能用的蓝图算，建筑数包括带子和分拣器（游戏规则 64）。
-  o.early = !o.station && o.belt === 1;
+  const o = optionsFor(L, p);
+  if (p.ring) {
+    const at = ringFrom(p.ring), r = at && (L.id === 2208 ? dishArray : ringArray.bind(null, L.id))({ ...o, ...at, rate });
+    if (!r) throw new Error(`${L.array}这样排不下，换一种供电或物流站再试。`);
+    return r;
+  }
   if (!o.early && !o.grid) return L.make(rate, o);
   const limit = 150;
   const band = LAT_BANDS[0], most = { rows: band.hi - band.lo, cells: band.cells }; // 自己填的排法只封这两样：一张图过不了赤道那条纬度带、绕不过一圈
@@ -147,6 +151,17 @@ export function makeArray(L, rate, p) {
   }
   throw new Error('请升级批量建造。');
 }
+function optionsFor(L, p) {
+  const o = { ...launchOptions(p), fuel: L.fuels ? fuelPick(L.id, p) : null };
+  // 顶栏没有批量建造档位。普通带外接按最早能用的蓝图算，建筑数包括带子和分拣器（游戏规则 64）。
+  o.early = !o.station && o.belt === 1;
+  return o;
+}
+/** 全球：bands 这几条纬度带绕着纬线排，一圈切几份最多（ring.js 的 ringBest）；这种机器、这些选项排不了的是 null */
+export const makeRing = (L, p, bands) => {
+  const o = optionsFor(L, p);
+  return o.early || o.grid ? null : L.id === 2208 ? dishBest({ ...o, bands }) : ringBest(L.id, { ...o, bands });
+};
 export function launchFeed(L, r) {
   if (r.feedId) return { id: r.feedId, rate: r.feedPerMin };
   return L.feed ? { id: L.feed, rate: L.feedRate(L.count(r) * r.per, LAUNCH_SPRAY[r.spray].speed) } : null;
@@ -158,7 +173,7 @@ export function launchFeed(L, r) {
 export const launchOptions = (p) => {
   const grid = Number(p.grid?.cols) >= 1 && Number(p.grid?.rows) >= 1 ? { cols: Math.round(p.grid.cols), rows: Math.round(p.grid.rows) } : null;
   // 「建设纬度」选的那一档：间距按那里最窄的格，高纬度封在 50 行、800 格里。自己填了排法的照填的出，不封
-  const zone = (grid ? freeZone : arrayZone)(zoneOf(p) ?? 'equator');
+  const zone = bandOf(p) ?? (grid ? freeZone : arrayZone)(zoneOf(p) ?? 'equator');
   return {
     spray: sprayOf(p).level,
     belt: Number(p.belt) || 3,
@@ -172,8 +187,9 @@ export const launchOptions = (p) => {
     wind: Number(p.wind) > 0 ? Number(p.wind) / 100 : 1, // 风能利用率（左栏填的是 %，只管风电阵列）
     grid, // 消耗页填的每排几台 × 几排
     ...arrayLimits(p),
+    onBand: !!bandOf(p), // 全球里照一条纬度带排的
     zone,
     maxHeight: zone.rows,
-    maxWidth: zone.cells,
+    maxWidth: Math.min(zone.cells, Number(p.wide) || Infinity), // p.wide：全球里一条带并排贴几张，一张最宽几格
   };
 };

@@ -1,0 +1,1 @@
+import{M as t}from"./c-BWJUI4XR.js";var n=[...t,{lo:231,hi:235,cells:100},{lo:236,hi:240,cells:80},{lo:241,hi:245,cells:40},{lo:246,hi:250,cells:20}];var r=n.map((o,e)=>e?o:{...o,lo:1});var c=2*Math.PI/1e3;export{n as a};

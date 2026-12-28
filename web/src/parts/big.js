@@ -1,16 +1,18 @@
 // 大图（1000 台以上的线切成块，拼成一张）里网页后台用到的函数：见 web/src/parts.js。
 // 切块、菜单、站格在 src/plan/big，叠带和它的核对在 src/plan/fold，装箱在 src/emit/pack；怎么串起来在 worker/block.js 的 blockTask、worker/big.js 的 bigRun。
-import { BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR, PACK_LIMIT } from '../../../src/plan/tuning.js';
+import { BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR, PACK_LIMIT, WHOLE_MENU, WHOLE_MENU_HIGH } from '../../../src/plan/tuning.js';
 import { relabelBlueprint } from '../../../src/codec/relabel.js';
 import { H, MENU, MENU_HIGH } from '../../../src/plan/big/menu.js';
-import { NORTH, SOUTH } from '../../../src/emit/pack/bands.js';
+import { LANES, NORTH, SOUTH } from '../../../src/emit/pack/bands.js';
 import { smelterArea } from '../../../src/plan/big/estimate.js';
 
-export { cutLine, halve, spillOf } from '../../../src/plan/big/cut.js';
+export { cutLine, halve, scaleBlocks, spillOf } from '../../../src/plan/big/cut.js';
 export { estimateArea } from '../../../src/plan/big/estimate.js';
+export { WHOLE_MENU, WHOLE_MENU_HIGH } from '../../../src/plan/tuning-live.js';
 export { MENU, EXTRA, MENU_HIGH, EXTRA_HIGH, HIGH_MAX, STRIP, shapeOptions } from '../../../src/plan/big/menu.js';
 export { slotCaps } from '../../../src/plan/big/station-slots.js';
-export { HIGH } from '../../../src/emit/pack/bands.js';
+export { HIGH, HIGH3, LANES } from '../../../src/emit/pack/bands.js';
+export { limitsOf, packWhole, buildWhole, wholeErrors } from '../../../src/emit/pack/whole.js';
 export { packCross, crossErrors, CROSS_STEPS, CROSS_CIRCLE, CROSS_ZONES, SOUTH_ROWS } from '../../../src/emit/pack/cross.js';
 export { packBlocks, placesOf, landsSomewhere, fitsCircle, CIRCLE, packSteps } from '../../../src/emit/pack/index.js';
 export { goalsFor } from '../../../src/plan/flow-check.js';
@@ -42,6 +44,9 @@ export function guessWidth(blocks, high = false, fold = true) {
   const folded = total((b) => b.area * (FOLDED - FOLDED_SPRAY * sprayedShare(b.calc)));
   return (fold ? 1 : FLAT) * (folded / (high ? HIGH_ROWS : H)) * Math.exp(fix.base + (fix.smelter * total((b) => smelterArea(b.calc, b.n))) / area + fix.size * size);
 }
+/** 全球里整条带都用上的：这些块大约占一圈的几成。同 guessWidth 的估法，地换成赤道 161 行、高纬度三条带 */
+const WHOLE_CELLS = LANES.map((l) => l.H * l.cells);
+export const guessFull = (blocks, high, fold = true) => guessWidth(blocks, high, fold) * (high ? HIGH_ROWS / (WHOLE_CELLS[1] + WHOLE_CELLS[2] + WHOLE_CELLS[3]) : H / WHOLE_CELLS[0]);
 
 /**
  * 一块一种形状从头做到尾大约几秒，照参照机（worker/estimate.js 的 TIME_MODEL.ref）单线程算。
@@ -62,6 +67,13 @@ export function guessSeconds(blocks, lanes, slow = 1, high = false) {
   const each = blocks.flatMap((b) => (high ? MENU_HIGH : MENU).map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));
   const sum = each.reduce((a, x) => a + x, 0);
   return slow * (Math.max(sum / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS));
+}
+/** 全球里整条带的大约几秒。grow：拉满的要按拼出来的宽改产量，块多半排两遍（六题 14 张里 1 遍 5 张、2 遍 6 张、3 遍 3 张，2026/12/27） */
+const USUAL_ROUNDS = 2;
+export function guessWholeSeconds(blocks, lanes, slow = 1, high = false, grow = false) {
+  const each = blocks.flatMap((b) => (high ? WHOLE_MENU_HIGH : WHOLE_MENU).map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));
+  const once = Math.max(each.reduce((a, x) => a + x, 0) / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS);
+  return slow * once * (grow ? USUAL_ROUNDS : 1);
 }
 
 // ---------- 拼好以后 ----------
@@ -85,10 +97,10 @@ export function countedCalc(calc, buildings) {
 
 const isBelt = (id) => id >= 2001 && id <= 2003;
 const isSorter = (id) => id >= 2011 && id <= 2014;
-/** 蓝图的说明：尺寸、怎么拼的、有多少建筑（名字、图标 packBlocks 写好了） */
-export function described(str, { w, h, north = 0, high = false, kinds, copies, buildings }) {
+/** 蓝图的说明：尺寸、怎么拼的、有多少建筑（名字、图标 packBlocks 写好了）。size：尺寸那句自己写（全球里整条带的） */
+export function described(str, { w, h, north = 0, high = false, kinds, copies, buildings, size: own = null }) {
   const count = (keep) => buildings.filter(keep).length;
-  const size = !high ? `${w}×${h} 格，只能贴在赤道附近` : north ? `线南 ${w}×${SOUTH.H}、线北 ${north}×${h - SOUTH.H} 格，贴在 46.8° 线上` : `${w}×${h} 格，贴在 28.8°～46.8° 之间`;
-  const desc = `${size}；${kinds} 种块、${copies} 份拼成；传送带 ${count((b) => isBelt(b.itemId))}，分拣器 ${count((b) => isSorter(b.itemId))}，工厂 ${count((b) => b.recipeId > 0)}，物流站 ${count((b) => b.itemId === 2104)}。dsp-handcraft 生成`;
+  const size = own ?? (!high ? `${w}×${h} 格，只能贴在赤道附近` : north ? `线南 ${w}×${SOUTH.H}、线北 ${north}×${h - SOUTH.H} 格，贴在 46.8° 线上` : `${w}×${h} 格，贴在 28.8°～46.8° 之间`);
+  const desc = `${size}；${kinds} 种块、${copies} 份拼成；传送带 ${count((b) => isBelt(b.itemId))}，分拣器 ${count((b) => isSorter(b.itemId))}，工厂 ${count((b) => b.recipeId > 0)}，物流站 ${count((b) => b.itemId === 2104)}。dspbp.com 生成`;
   return relabelBlueprint(str, { desc });
 }

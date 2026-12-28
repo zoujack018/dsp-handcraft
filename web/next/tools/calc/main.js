@@ -38,9 +38,9 @@ const ui = { tab: 'raw', gi: 0, pile: 4 };
 function load() {
   const got = restore(c);
   c.state = got ? got.state : structuredClone(c.BASE);
-  // 第一次来的人：白糖每分钟 60、高科技那一档（用户 12/25，同生成器的 FRESH）；用过生成器的，设备照他那边的。全站科技那份存过的下面照它改
+  // 第一次来的人：绿糖每分钟 60（用户 12/27）、高科技那一档（用户 12/25），同生成器的 FRESH；用过生成器的，设备照他那边的。全站科技那份存过的下面照它改
   if (!got) {
-    c.state.goals = [{ name: '宇宙矩阵', rate: 60 }];
+    c.state.goals = [{ name: '绿矩阵', rate: 60 }];
     const gen = genTech();
     if (gen) c.putTech(c.state, gen);
     else c.applyTune(c.TUNES.find((t) => t.label === '高科技'));
@@ -320,7 +320,7 @@ function setGoal(i, name, { launch = false } = {}) {
   });
   if (ok) { ui.gi = Math.min(i, c.state.goals.length - 1); draw(); }
 }
-const grid = (list, cell) => gridOf(list, { at: (x) => [x[2], x[3]], made: (x) => !isRaw(x[0]), cell });
+const grid = (list, cell) => gridOf(list, { at: (x) => [x[2], x[3]], cell });
 
 // ---------- 点 ----------
 const ACTS = {
