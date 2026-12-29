@@ -179,6 +179,9 @@ html:not(:lang(zh)) .gn-strip { grid-template-columns: none; grid-auto-columns: 
 .gn-msep { grid-column: 1 / -1; height: 1px; margin: 4px 0; background: var(--hair); }
 .gn-mt2 { grid-column: 2 / 4; padding-right: 24px; }
 .gn-mi.bx .gn-mic { grid-column: 1; }
+.gn-mi.nm { height: 36px; align-items: center; padding: 0 12px 0 calc(var(--cx) - 1px); font-size: var(--rvf); cursor: text; } /* 自己填层数：框和字的样子同左栏的几排 × 几列 */
+.gn-mi.nm > .gn-nums { grid-column: 4; }
+.gn-mi.nm .gn-num { width: 36px; font-size: var(--rvf); }
 .gn-box { grid-column: 4; justify-self: end; width: 13px; height: 13px; border: 1px solid var(--ink2); display: grid; place-items: center; }
 .gn-box.on { background: var(--ink); border-color: var(--ink); }
 .gn-box.on::after { content: ''; width: 6px; height: 3px; border: solid var(--paper); border-width: 0 0 1.5px 1.5px; transform: translateY(-1px) rotate(-45deg); }
@@ -200,6 +203,7 @@ html:not(:lang(zh)) .gn-strip { grid-template-columns: none; grid-auto-columns: 
 /* 分两组：这张图怎么样、要建什么。组里只隔开不画线，中间一道竖线；数字粗一点 */
 .gn .nx-cbar .nx-cread + .nx-cread:is([data-k='建筑'], [data-k='共几台'], [data-k='每份几台']) { margin-left: calc(2 * var(--half, 20px) + 1px); }
 .gn .nx-cbar .nx-cread + :is([data-k='建筑'], [data-k='共几台'], [data-k='每份几台'])::before { content: ''; position: absolute; left: calc(-1px - var(--half, 20px)); bottom: -4px; width: 1px; height: 19px; background: var(--divider); }
+.gn .nx-crv > .gn-ab { font-weight: 400; }
 .gn .nx-cread :is(.nx-crv, .nx-cru) { color: var(--ink); font-weight: 600; }
 /* 放不下时一档一档收（main.js 的 barSizes 量着加 data-fit，收到第 3 档写「1 2 3」）：
    1 右边那句提示（通知、建议和「在做哪一步」不收），2 间距收紧，3 利用率，4 现在最好，5 满产，6 一共几台（全球单看一块时多一个页签，写作「建筑」的也收），
@@ -294,6 +298,35 @@ body.gn-big .nx-shell::before, body.gn-big .nx-shell::after { display: none; }
 .gn-notice-b { flex: none; height: 32px; margin-left: 8px; padding: 0 14px; background: var(--ink); color: var(--paper); font-size: var(--fs-body); font-weight: 600; transition: opacity var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
 .gn-notice-b:hover { opacity: .85; }
 .gn-na::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6.5px; height: 1.5px; background: var(--ink); }
+
+/* 右栏「产量」（yield.js）：第几分钟满产、从开工起的产量线。窄屏没有右栏，放在图的下面 */
+.gn-yl { display: block; width: 100%; height: auto; overflow: visible; }
+.gn-yl-l { fill: none; stroke-linejoin: round; }
+.gn-yl-l.on { stroke: var(--ink); stroke-width: 2.5; }
+.gn-yl-l.ot { stroke: var(--dot); stroke-width: 1.5; }
+.gn-yl-g { fill: none; stroke: var(--ink3); }
+.gn-yl-r { font: 700 var(--fs-label) var(--font-num); fill: var(--ink); }
+.gn-yl-v { fill: none; stroke: var(--ink2); }
+.gn-yl-d { fill: var(--ink); }
+.gn-yl-m { font: 700 var(--fs-body) var(--font-num); fill: var(--ink); stroke: var(--paper); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; } /* 描一圈底色：满产早的，灰线从字后面过 */
+.gn-yl-t { font: 400 var(--fs-label) var(--font-num); fill: var(--ink2); }
+.gn-yl-box { padding: 4px 0 18px; }
+/* 第一行：左边写是什么，右边大字是数，「约」「分」照平常的字 */
+.gn-yl-big { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 24px 0 14px; font-size: var(--fs-body); }
+.gn-yl-n { display: flex; flex: none; align-items: flex-end; gap: 7px; }
+.gn-yl-big > .bl { min-width: 0; white-space: normal; }
+.gn-yl-n > b { font-size: var(--fs-stat); font-weight: 700; }
+/* 几种成品：点哪种，上面的图和大字就换成哪种 */
+.gn-yl-p { width: 100%; color: var(--ink3); text-align: left; transition: color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
+.gn-yl-p:hover, .gn-yl-p.on { color: var(--ink); }
+.gn-yl-p.on > .gn-pw-n { font-weight: 600; }
+.gn-ylp > .gn-yl-ps { margin-bottom: 20px; border-bottom: 1px dotted var(--dot); }
+/* 比原计划（量产计算器）多几台 */
+.gn-vs-h { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 20px 0 16px; border-top: 1px solid var(--hair); }
+.gn-vs-h > h3 { font-size: var(--fs-body); font-weight: 600; }
+.gn-vs-h > .gn-pw-r { margin-left: auto; }
+.gn-ylp .nx-unit { font-weight: 400; }
+.gn-res-yl { display: none; }
 
 /* 右栏「用电」（样图 12 右下）：标题、大数字和待机，谁在用（下面一道尺寸线按用电长短），三种发电站各要几台 */
 .gn-panel[hidden] { display: none; }
@@ -554,10 +587,6 @@ html:not(:lang(zh)) .gn-abc-n { overflow: hidden; display: -webkit-box; -webkit-
 .gn-fb-foot { display: flex; align-items: center; gap: 14px; }
 .gn-fb-st { font-size: var(--fs-label); }
 .gn-fb-st.err { color: var(--warn); }
-.gn-below #fixes { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--hair); }
-.gn-below #fixes p { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; margin: 10px 0 0; }
-.gn-below #fixes span { color: var(--ink); font-weight: 500; }
-.gn-below #fixes small { font-size: var(--fs-label); color: var(--ink3); }
 
 /* 左栏填数的一行（光能、风能利用率，几排 × 几列）：框没有边，下面一道虚线（能改），单位跟在后面 */
 /* 下面带一行小字的：横线画在小字下面，不压字 */
@@ -582,6 +611,14 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
    左下角「生成蓝图」「复制蓝图」收起来，下一步在底栏最右那格；点了图上东西的细节接在画布下面 */
 @media (width < 1152px) {
   .gn-strip, .gn .nx-cread { display: none; }
+  .gn-res-yl { display: block; max-width: 360px; margin-bottom: 32px; }
+  /* 图比右栏里宽一倍半，字和线照原来的粗细 */
+  .gn-res-yl .gn-yl > * { vector-effect: non-scaling-stroke; }
+  .gn-res-yl .gn-yl-m { font-size: 9px; }
+  .gn-res-yl :is(.gn-yl-t, .gn-yl-r) { font-size: 7.5px; }
+  .gn-res-yl .gn-yl-d { r: 2px; }
+  .gn-res-yl > .gn-pw { padding: 0; color: var(--ink); }
+  .gn-res-yl .gn-yl-big { padding-top: 8px; }
   .gn-notice-s { max-height: 126px; } /* 牌子窄，外语行数多：多露两行再滚 */
   body.nx-blueprint[data-ph='set'] .nx-mid, body.nx-blueprint[data-ph='set'] .gn-below { display: none; }
   body.nx-blueprint[data-ph='bp'] .nx-left { display: none; }
@@ -684,15 +721,7 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 .gn-gm-l { height: 20px; margin: -3px 0; color: var(--ink2); text-decoration: underline solid var(--ink3) 1px; text-underline-offset: 4px; }
 .gn-gm-l.none { visibility: hidden; } /* 和北边一样时也占着位置：一拖就和北边不一样了，条不能跟着往右跳 */
 .gn-gm-l:enabled:hover { color: var(--ink); text-decoration-color: var(--ink); }
-/* 第四排：复制、放大，只有字，点字就行（用户 12/27）；字小，能点的往外多伸一圈。复制过的勾画在两个字中间，字不挪 */
-.gn-gm-a { display: flex; align-items: center; gap: 24px; }
-.gn-gm-z { position: relative; height: 20px; color: var(--ink); }
-.gn-gm-z::before { content: ''; position: absolute; inset: -4px -11px; }
-.gn-gm-z:enabled:hover { text-decoration: underline; text-underline-offset: 4px; }
-.gn-gm-z:disabled { color: var(--ink3); }
-.gn-gm-z > .nx-ok { position: absolute; left: calc(100% + 6px); top: 3px; width: 11px; height: 13px; }
-.gn-gm-z + .gn-gm-l { margin: 0; }
-.gn-gm-b { position: relative; justify-self: center; display: flex; align-items: center; justify-content: center; gap: 8px; width: 80%; height: 100%; min-height: 0; background: var(--paper); overflow: hidden; }
+.gn-gm-b { --ic: 30px; --gap: 4px; --n: 20px; position: relative; justify-self: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--gap); width: 80%; height: 100%; min-height: 0; background: var(--paper); overflow: hidden; }
 .gn-gm-b::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--ink3); border-radius: inherit; pointer-events: none; }
 .wide > .gn-gm-b { width: 100%; }
 .pole > .gn-gm-b { width: auto; aspect-ratio: 1; border-radius: 50%; }
@@ -702,7 +731,10 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 /* 排不了的那块：同图下面那条牌子，白底黑字、上边一道红线（两极是圆的，描一圈）。
    没排成就没有「用了几成」，灰底不涂；还能拖着调产量的留着，看得出拖到哪 */
 .gn-gm-r.bad > .gn-gm-b:not(.can) > .gn-gm-f { display: none; }
-.gn-gm-b > .nx-ic { position: relative; }
+.gn-gm-i { position: relative; display: flex; gap: 8px; }
+/* 写在图标下面的一行：两极填了几圈，另外四条多大。排好的也写在同一个高度 */
+.gn-gm-b > img + .gn-gm-n { margin-top: calc(var(--ic) + var(--gap)); text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper), 0 0 4px var(--paper); } /* 字压在图上：描一圈底色才看得清，不垫底框 */
+.gn-gm-n { position: relative; z-index: 1; font-size: var(--fs-label); line-height: var(--n); color: var(--ink); white-space: nowrap; }
 /* 排不了的原因：写在那一块正中间 */
 .gn-gm-e { position: relative; z-index: 1; max-width: 100%; padding: 4px 10px; font-size: var(--fs-body); line-height: 1.5; color: var(--ink); white-space: normal; }
 .gn-gm-e > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 放不下的收住，整句写在底栏 */
@@ -716,29 +748,26 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 .gn-gm-r.pole:is(.bad, .over) > .gn-gm-b::after { border: 2px solid var(--warn); }
 .gn-gm-b.can { cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .gn-gm-b.take { cursor: pointer; }
-/* 把手：涂色的边上一道粗线 */
-.can > .gn-gm-f::after { content: ''; position: absolute; z-index: 1; right: 0; top: 0; bottom: 0; width: 3px; background: var(--ink); }
+/* 把手：涂色的边上一道线，从图标和字的后面穿过去，不断开、不压着（用户 12/29） */
+.can > .gn-gm-f::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 1.5px; background: var(--ink); }
 .over > .can > .gn-gm-f::after { background: var(--warn); }
-/* 放大看着一块：画布左上角回去的钮和这一块的名字 */
-.gn-nearbar { position: absolute; z-index: 5; left: 16px; right: 16px; top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--fs-body); pointer-events: none; }
-.gn-nearbar > * { pointer-events: auto; }
-.gn-nearbar > b { padding: 9px 4px; margin: 0 -4px; background: var(--paper); }
+/* 放大看着一块：画布左上角回去的钮。工序图往下让一行，不压着它 */
+.gn-in .gn-view { top: 44px; }
+.gn-nearbar { position: absolute; z-index: 5; left: 16px; top: 12px; font-size: var(--fs-body); }
 .gn-nearbar[hidden] { display: none; }
 .gn-near { height: 32px; padding: 0 12px; background: var(--paper); border: 1px solid var(--hair); }
-.gn-near:enabled:hover, .gn-near.on { border-color: var(--ink); }
-.gn-near:disabled { cursor: default; color: var(--ink3); }
-/* 这一块有好几张图：一张一格 */
-.gn-gs { display: flex; }
-.gn-gs > .gn-near { position: relative; display: flex; align-items: center; gap: 10px; }
-.gn-gs > .gn-near + .gn-near { margin-left: -1px; }
-.gn-gs > .on { z-index: 1; }
-.gn-gs-n { font-size: var(--fs-label); color: var(--ink2); }
-/* 一条不够高，放不下四排：放什么写到名字后面，剩三排 */
+.gn-near:hover { border-color: var(--ink); }
+/* 一条不够高：放什么写到名字后面，少一排 */
 @media (height < 880px), (max-width: 1000px) {
   .gn-gm-k { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 4px 0; }
   .gn-gm-w { display: contents; }
   .gn-gm-w > * { grid-column: 1 / -1; padding-left: 26px; }
   .gn-gm-w > :first-child { grid-area: 1 / 2; max-width: 96px; margin: 0; padding: 0; overflow-x: clip; text-overflow: ellipsis; }
+}
+/* 一条只有五十来高：图标和字小一号，行不用跟着加高 */
+@media (height < 700px), (max-width: 1000px) {
+  .gn-gm-r:not(.pole) > .gn-gm-b { --ic: 24px; --gap: 2px; --n: 16px; }
+  .gn-gm-r:not(.pole) .gn-gm-i > .nx-ic { --s: var(--ic) !important; }
 }
 @media (height < 560px) {
   .gn-planet .gn-view { padding: 12px 24px; }
@@ -746,9 +775,12 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
   .gn-gm-k { grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 0 12px; } /* 一条只有四十来高：全写一行，放什么看条里 */
   .gn-gm-w > * { grid-area: 1 / 2; padding: 0; }
   .gn-gm-w > :first-child { display: none; }
-  .gn-gm-w > .gn-gm-a { grid-area: 1 / 3; }
+  .gn-gm-w > .gn-gm-l { grid-area: 1 / 3; }
   .gn-gm-l.none { display: none; } /* 全写在一行里，留着位置条就太短 */
   .gn-gm-e { padding-block: 0; }
+  .gn-gm-r:not(.pole) > .gn-gm-b, .pole > .gn-gm-b { --ic: 20px; --gap: 0px; --n: 14px; } /* 圆只有五十来高 */
+  .gn-gm-i > .nx-ic { --s: var(--ic) !important; }
+  .gn-gm-n { font-size: 11px; }
   .gn-gm-e > span { -webkit-line-clamp: 1; }
 }
 @media (max-width: 640px) {

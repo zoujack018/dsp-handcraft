@@ -8,16 +8,34 @@ import { runBench, timeBench } from './bench.js';
 import { bigTask, blockTask } from './block.js';
 import { goalsOf, withSprayWays } from './goals.js';
 import { improve } from './improve.js';
+import { altGo, altRun, altStop, altTake, altWaits, moreOn } from './more.js';
 import { cancelRun, cancelled, snapshotPayload, stopped } from './progress.js';
 import { run } from './run.js';
 import { hub } from './state.js';
-import { patchStation, withMonitorIP } from './station.js';
+import { patchStation, stationCfg, withEdits, withMonitorIP } from './station.js';
 import { countsDelta, currentPool, engineAccEnd, engineAccStart, engineLoad } from './threads.js';
 import { upgradeFor } from './upgrade.js';
 import { warmStop, warmUp } from './warm.js';
 
 // 整包的入口已经带齐排图代码。新版网站打包时换成 dispatch-lazy.js。
 export function prepare() {}
+
+/** 交图。页面要和计算器比台数的（msg.compare，新版才要）带上多放了哪几台（more.js）；edits：玩家在这张上改过的物流站格子（station.js 的 withEdits），只改交出去的这份 */
+function deliver(type, msg, data, p) {
+  if (cancelled.has(msg.id)) return null;
+  let more = null;
+  try {
+    if (msg.compare && data && p?.layout === 'line') more = moreOn(data, p);
+  } catch (e) {
+    console.info(`[dsp-handcraft] 没和计算器比台数：${e.message}`);
+  }
+  if (msg.edits && data?.blueprint) {
+    const blueprint = withEdits(data.blueprint, msg.edits);
+    data = { ...data, blueprint, stationCfg: stationCfg(blueprint) };
+  }
+  self.postMessage({ type, id: msg.id, data: more ? { ...data, more } : data });
+  return more;
+}
 
 export async function dispatch(msg) {
   // 帮手线程：只管跑分来的活
@@ -55,22 +73,24 @@ export async function dispatch(msg) {
     // 单线程回退（没有帮手线程）时正在跑的 planLine 停不下来，这条消息等它跑完才轮到，结果照常发出去，页面那边编号已经加了一、不认
     if (hub.retry?.id === msg.id) cancelRun(hub.retry.rid);
     cancelRun(msg.id);
+    altStop(msg.id);
     // 继续优化已经交了结果、页面却取消了（结果它不认）：退回上一份，两边还是同一张
     if (hub.lastLine?.undo?.id === msg.id) {
-      Object.assign(hub.lastLine, { plan: hub.lastLine.undo.plan, d: hub.lastLine.undo.d, n: hub.lastLine.undo.n });
-      hub.lastLine.undo = null;
+      const { id, ...was } = hub.lastLine.undo;
+      Object.assign(hub.lastLine, was, { undo: null });
     }
     return;
   }
   if (msg.type === 'stop') {
     stopped.add(msg.id);
+    if (hub.retry?.id === msg.id) cancelRun(hub.retry.rid); // 跨线图正在重排的那一次（redraw.js）
     if (hub.activeId === msg.id) currentPool()?.stop?.();
     return;
   }
   if (msg.type === 'pause') {
     // 排有带的超时（页面的 beltTimeout）：暂停正在排的这一份（makePool 的 pause），回 paused 让页面接着出无带蓝图。
     // 没有帮手线程（单线程回退）的停不了，不回话，页面等不到就整个换掉后台线程
-    if (hub.activeId === msg.id && currentPool()?.pause) {
+    if ((hub.activeId === msg.id || altWaits(msg.id)) && currentPool()?.pause) {
       currentPool().pause();
       hub.pausedId = msg.id;
       const upgrade = hub.running?.id === msg.id ? upgradeFor(hub.running.params) : null; // 超时：说得清是带子慢的，弹窗里一起说
@@ -106,6 +126,7 @@ export async function dispatch(msg) {
       self.postMessage({ type: 'inspected', id: msg.id, data });
     }
     else if (msg.type === 'improve') {
+      await altStop();
       hub.planning++;
       let data;
       const acc = engineAccStart();
@@ -117,9 +138,16 @@ export async function dispatch(msg) {
       // 引擎账放进 improve 里：没换时回的只有 improve 这一项（页面照它判，test/worker-improve.test.js）
       const ran = engineAccEnd(acc);
       if (data?.improve) data.improve.engineRun = ran;
-      if (!cancelled.has(msg.id)) self.postMessage({ type: 'improved', id: msg.id, data });
+      deliver('improved', msg, data, hub.lastLine?.p);
+      altGo(msg.id);
     } else if (msg.type === 'plan') {
       await warmStop();
+      const params = withMonitorIP(msg.params);
+      hub.running = { id: msg.id, params };
+      const had = await altTake(msg.id, params, msg.swap);
+      if (msg.swap && cancelled.has(msg.id)) return; // 等的时候点了停下
+      if (had) return altRun(msg.id, had, params, deliver('result', msg, had, params));
+      await altStop();
       hub.lastLine = null; // 开排新的一张：上一张不能再继续优化了，放掉它占的内存
       // 还有暂停着的一份（页面没点强制继续就排别的）：先停掉，不然新的活排在暂停的队列里派不出去
       if (hub.pausedId != null && hub.pausedId !== msg.id) {
@@ -130,8 +158,6 @@ export async function dispatch(msg) {
       hub.planning++;
       let data;
       const acc = engineAccStart();
-      const params = withMonitorIP(msg.params);
-      hub.running = { id: msg.id, params };
       try {
         const budget = params.foldBudget == null ? null : foldBudget(params.foldBudget);
         data = await run(budget ? { ...params, foldBudget: budget } : params, msg.id);
@@ -143,11 +169,13 @@ export async function dispatch(msg) {
       if (data && typeof data === 'object') data.engineRun = engineAccEnd(acc);
       const upgrade = data && !cancelled.has(msg.id) ? upgradeFor(params, data) : null;
       if (upgrade) data.upgrade = upgrade;
-      if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data });
+      altRun(msg.id, data, params, deliver('result', msg, data, params));
     } else if (msg.type === 'bench') {
+      await altStop(); // 开页马上点了生成的：测速等不到下一次，不加建筑的那张先让路
       await runBench(); // 不抛错：测不成就算了
       hub.benchAsked = true;
       warmUp();
+      altGo();
     }
   } catch (e) {
     if (!cancelled.has(msg.id)) self.postMessage({ type: 'result', id: msg.id, data: { error: e.message } });

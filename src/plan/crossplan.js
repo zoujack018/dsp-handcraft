@@ -107,7 +107,7 @@ export function checkCross(cross, crossing, seam, onLikely = null) {
 function laneShort(bp) {
   const part = (l) => 1 - l.delivered / l.need;
   const lack = crossFlow(bp).lanes.filter((l) => l.why && part(l) > SHORT_OK).sort((a, b) => part(b) - part(a));
-  return { short: lack.length ? part(lack[0]) : 0, lack: lack.map(({ itemId, need, limit, why }) => ({ itemId, need, cap: limit?.cap ?? null, why })) };
+  return { short: lack.length ? part(lack[0]) : 0, lack: lack.map(({ itemId, need, delivered, limit, why }) => ({ itemId, need, can: delivered, cap: limit?.cap ?? null, why })) };
 }
 
 /** 线北的宽折成线南的格（两区挨着线那里线北一格是线南的 南 ÷ 北 格宽，crossFrame 按这个比宽） */
@@ -167,6 +167,7 @@ export function reportCross(cross, checks, log) {
  * - planBlock(calc, options)：排一块，async，返回 planLine（plan/index.js）那样的结果，至少要 layout、graph、stationFallback。
  *   同一次调用中相同参数只排一次（宿主、线程池固定）。checkCancelled()：每次取块前检查取消，取消时抛错。
  *   onBlock(reused)：每次取块后报告实际排块（false）或命中缓存（true），包括重试。
+ *   onRoundStart(n)：开始排第几轮（从 1 数，改回都走西边再排的那一遍重新数）。日志只给人看，别从字里认轮次。
  *   onRepeat()：定宽补排遇到重复的失败轮，最后一次取块的工作量仍要算，但不另列一轮。
  * - blockOptions(routeOptions, { part, split })：这块的 planLine 选项（routeOptions 是这里要加的那几项：maxHeight、rowWidth / maxWidth、pileRaw、westItems、
  *   westFree、seamEdge、seamCost、seamLegs、midStreets、streets，调用方并进自己的 routeOptions）；这里再加 seed、iterations（给了 iterations 时）、
@@ -190,7 +191,7 @@ export function reportCross(cross, checks, log) {
  * 返回 { next（给了 altsOf 的大图才有：产量不够时调一次，换下一对拼得成的备选，返回同样的一份，没有了给 null）, long（挑中那轮太细长，同单区的 LANKY_RATIO）, ok（拼出来了、挑中那轮自己成了（两块都可行、两区不超过带的行数……，balanceCross 那轮的 ok）、最后那串检查都过）, code（命令行的退出码：0 都过、4 挑中那轮没成或有检查没过；没拼出来时第一轮的 code，2 有口接不到西边、3 西边主干排不开；只有一组分不开时 0）,
  *   why（没出图、挑中那轮没成时为什么，planOne 给的；只是最后那串检查没过时 null）, str（两区蓝图，没出图时 null；挑中那轮没成、检查没过时照样给，ok 是 false）, areas: { south, north: { x, y } }（两区的大小）, content（两块连主干的宽，assemble 的 content）,
  *   split（挑中的那种分法）, best（挑中的那轮，balanceCross 的 rounds 里那项）, cross（拼出来的那张）, checks（checkCross 的结果）,
- *   passes: [{ name（null / '中间过线' / '都走西边'）, balance（balanceCross 的结果）}] }
+ *   passes: [{ name（日志里的叫法）, way（'mid' 中间过线 / 'west' 都走西边，只排了一遍时 null）, balance（balanceCross 的结果）}] }
  */
 export async function planCross(whole, opts) {
   // 回退时只共用排块、拼接的结果。分法、过线方式和挑轮各从头来。
@@ -215,7 +216,7 @@ export async function planCross(whole, opts) {
 
 async function planPasses(whole, opts, { log, getBlock, join }) {
   const {
-    blockOptions, checkCancelled, onBlock, name = '', tag = name, icons = (whole.targets?.length ? whole.targets : [{ target: whole.target }]).map((t) => item(t.target).id),
+    blockOptions, checkCancelled, onRoundStart, onBlock, name = '', tag = name, icons = (whole.targets?.length ? whole.targets : [{ target: whole.target }]).map((t) => item(t.target).id),
     belt = 3, sorter = 2013, seed = 1, iterations = 0,
     mid: midMode = true, westItems: westOn = true, pileRaw: pileOn = true, seamEdge: edgeOn = true, seamCost = null,
     seamLegs = false, seamStreets = false, midStreets = 1, crossTop = 6,
@@ -244,6 +245,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
    * 都走西边（mid false）：先排线南那块、块间物品改接到西边，线北那块让开线南留下的站（seamAvoid）再排、改接，拼两区，查接缝
    */
   async function planOne(split, round, inputs) {
+    onRoundStart?.(round + 1);
     log(`第 ${round + 1} 轮 ${tag}（${name}）：${split.rates ? '两块各做各的，线北' : `线北取前 ${split.k} 组，`}占面积 ${split.share}，块间物品 ${split.crossing.length} 种：${names(split.crossing)}`);
     // 两块各做各的（splitHalves）：没有过线的物品，不用挑怎么过线
     if (!split.crossing.length) return { ...(await planBlocks(split, true, false, inputs)), mode: true, legs: false };
@@ -690,7 +692,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       bal = balWest;
     } else if (balWest.best) balWest.best.chosen = false;
   }
-  const passes = balWest ? [{ name: '中间过线', balance: balMid }, { name: '都走西边', balance: balWest }] : [{ name: null, balance: bal }];
+  const passes = balWest ? [{ name: '中间过线', way: 'mid', balance: balMid }, { name: '都走西边', way: 'west', balance: balWest }] : [{ name: null, way: null, balance: bal }];
   for (const x of passes) reportRounds(tag, x.name, x.balance, log);
   if (!bal.best) {
     log('没有一轮拼出来，停');

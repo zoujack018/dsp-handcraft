@@ -1,5 +1,5 @@
 // 网页后台（web/src/worker.js）的一段：跨线图。
-import { crossBands, recipe } from '../../../src/gamedata.js';
+import { crossBands, item, recipe } from '../../../src/gamedata.js';
 import { SORTER_HEADROOM, SORTER_SPEED } from '../../../src/rules/sorter.js';
 import { productCapOf } from '../../../src/plan/route.js';
 import { CROSS_DENSE } from '../../../src/plan/tuning.js';
@@ -14,14 +14,14 @@ import { askedLabels, crossWide, lineParts, madeOf, stretched, surplusOf } from 
 import { flatToo, flowDense, keepForFold } from './cross-fold.js';
 import { startFlow } from './flow.js';
 import { extraOf } from './goals.js';
-import { fitLine, lineInput, routeOf, shareWarpers, stationOf, zoneInfo } from './params.js';
+import { fitLine, lineInput, routeOf, shareWarpers, stationOf, withExtras, zoneInfo } from './params.js';
 import { CANCELLED, cancelled } from './progress.js';
-import { flatEnergy, sharedWarperInfo, stationCfg, withBeacon } from './station.js';
+import { flatEnergy, sharedWarperInfo, stationCfg, watchOf, withBeacon } from './station.js';
 
 /**
  * 跨线图（src/plan/crossplan.js 的 planCross，同命令行 tools/cross-line.mjs --seam-legs）：每块交给帮手线程排（planLineAsync，没有帮手线程时单线程），
  * 每块的选项照页面的设置（routeOf、stationOf，长宽比不封：两块一样长由 planCross 管）。planCross 的 ok 才用：挑中那轮自己成了（两块都可行、两区不超过带的行数）、最后那串检查都过。
- * 结果同无带蓝图那样带建筑表（页面照无带的画法画，线北的列按实际宽度拉宽 800 / 600 倍），多一个 cross：{ south、north 两区的宽高, mid、west 中间过线、走西边的物品种数, rounds 排的各轮 }。
+ * 结果同无带蓝图那样带建筑表（页面照无带的画法画，线北的列按实际宽度拉宽 800 / 600 倍），多一个 cross：{ south、north 两区的宽高, mid、west 中间过线、走西边的物品种数, rounds 排的各轮, lack 过线带送得不够的几样（没有就不带） }。
  * 叠带要用的一起带着（cross-fold.js 的 keepForFold），judge.js 试跑之前叠。
  * 没出图时返回 { failed（为什么）, rounds }。rounds：[{ pass（mid 中间过线 / west 都走西边 / null 只排了一遍）, k, shape 给没给宽度, ok, ratio 两区宽比, bbox、sum 外框、两区面积（线南的格）, chosen, ms 这轮用时, blocks 含重试的实际排块次数, reused 复用次数 }]
  */
@@ -50,7 +50,7 @@ const laidCalc = (calc, p) => fitLine(nearFit(calc, p), p);
 export async function crossRun(ctx) {
   const { targets, frac, pool: helpers, effort, restarts, id } = ctx;
   const { crowded, planCross } = part('cross');
-  let { p } = ctx;
+  let p = withExtras(ctx.p);
   if (p.even) p = { ...p, loose: true }; // 见 goals.js 的 flowGoals
   let whole = lineInput(p, targets, frac);
   let calc = calculateLine(whole);
@@ -72,6 +72,10 @@ export async function crossRun(ctx) {
     rowTight: p.rowTight !== false, // 格子够宽的行把工厂排紧（gamedata.js 的 rowTight）
     partsOf: (layout, graph) => lineParts(layout, p, graph),
     stationPrefs: p.stationPrefs,
+    onRoundStart: (n) => {
+      starts.push({ start: performance.now() - c0, blocks: 0, reused: 0 });
+      self.postMessage({ type: 'progress', id, stage: `图太高，分成南北两块：试第 ${n} 次` });
+    },
     onBlock: (reused) => {
       const work = starts.at(-1);
       if (reused) work.reused++;
@@ -103,12 +107,6 @@ export async function crossRun(ctx) {
       // 两区已有可拼的方案时，只对指定宽度的补排块提前结束重试（frameStop: false 关掉）。没定宽的块仍可按原参数命中缓存
       ...(p.frameStop !== false && !split.dense && (split.shape || split.again) && more.rowWidth ? { frameStop: true } : null),
     }),
-    log: (line) => {
-      const m = /^第 (\d+) 轮/.exec(line);
-      if (!m) return;
-      starts.push({ start: performance.now() - c0, blocks: 0, reused: 0 });
-      self.postMessage({ type: 'progress', id, stage: `图太高，分成南北两块：试第 ${m[1]} 次` });
-    },
     name: calc.targets.map((t) => t.name).join('、'),
     onBlueprint: (bp, big) => (big ? flowDense(bp, p, helpers) : flatToo(p, helpers, bp) && startFlow(bp, p, helpers)),
     belt: Number(p.belt),
@@ -120,7 +118,7 @@ export async function crossRun(ctx) {
   });
   // 排了哪几轮、各用多久、挑了哪轮（控制台一行，结果里也带着；排查慢和挑法用）
   const end = performance.now() - c0;
-  const rounds = r.passes.flatMap((x) => x.balance.rounds.map((q) => ({ pass: x.name === '都走西边' ? 'west' : x.name ? 'mid' : null, k: q.k, shape: !!q.shape, ok: q.ok, ratio: Number.isFinite(q.ratio) ? Math.round(q.ratio * 100) / 100 : null, bbox: Number.isFinite(q.bbox) ? q.bbox : null, sum: Number.isFinite(q.sum) ? q.sum : null, chosen: q.chosen })));
+  const rounds = r.passes.flatMap((x) => x.balance.rounds.map((q) => ({ pass: x.way, k: q.k, shape: !!q.shape, ok: q.ok, ratio: Number.isFinite(q.ratio) ? Math.round(q.ratio * 100) / 100 : null, bbox: Number.isFinite(q.bbox) ? q.bbox : null, sum: Number.isFinite(q.sum) ? q.sum : null, chosen: q.chosen })));
   rounds.forEach((q, i) => {
     const { start, blocks, reused } = starts[i];
     q.ms = Math.round((starts[i + 1]?.start ?? end) - start);
@@ -137,6 +135,9 @@ export async function crossRun(ctx) {
   return make(r);
 }
 
+/** 过线带送得不够的几样：一样一条，写差得最多的那条带（laneShort 按差多少排过） */
+const lackOf = (lack = []) => lack.filter((x, i) => lack.findIndex((y) => y.itemId === x.itemId) === i).map((x) => ({ name: item(x.itemId).name, need: x.need, can: x.can }));
+
 /** 拼好的跨线图 r 出成页面要的结果。tight 是叠好的那张 { bp, checks }，没有就照平铺的 */
 function crossResult(r, { p, pool: helpers }, calc, rounds, tight) {
   const band = crossBands(['mid', 'high']);
@@ -148,11 +149,11 @@ function crossResult(r, { p, pool: helpers }, calc, rounds, tight) {
   const line = lineOfCalc(shown, flatEnergy(shown, placed, cfg), { buildings: placed, cross: true, sprayed: r.best.result.sprayed });
   // 两块各做各的：两块各有成品出口，监测器各按那一块做的份额设，共用信标
   const shares = r.split.rates ? [r.split.rates.south, r.split.rates.north].map((x) => x / (r.split.rates.south + r.split.rates.north)) : null;
-  const { blueprint, energy } = withBeacon(str, line, p, { zones: [band.south, band.north], shares });
+  const { blueprint, energy, monitors } = withBeacon(str, line, p, { zones: [band.south, band.north], shares });
   // 46.8° 线在图上的位置：线北那区摞在线南上面（inspectBlueprint 照区的锚点往上抬），线在两区交界那半格
   const seam = areas[1].anchorLocalOffset.y - 0.5;
   const buildings = stretched(blueprint);
-  const res = r.best.result;
+  const res = r.best.result, lack = lackOf(res.lack);
   return {
     target: calc.target,
     rate: calc.rate,
@@ -166,13 +167,14 @@ function crossResult(r, { p, pool: helpers }, calc, rounds, tight) {
     blueprint,
     stationCfg: cfg,
     energy,
+    watch: watchOf(monitors),
     made: madeOf(shown, p),
     byproducts: surplusOf(line),
     ...extraOf(shown, p),
     zone: null,
     lat: zoneInfo('high'),
     cross: {
-      south: { ...areas[0].size }, north: { ...areas[1].size }, seam, ...(r.long ? { long: true } : null), ...(p.even && p.spare > 1 ? { spare: p.spare } : null), ...(r.split.rates ? { northShare: Math.round((100 * r.split.rates.north) / (r.split.rates.north + r.split.rates.south)) } : null), mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds,
+      south: { ...areas[0].size }, north: { ...areas[1].size }, seam, ...(r.long ? { long: true } : null), ...(p.even && p.spare > 1 ? { spare: p.spare } : null), ...(r.split.rates ? { northShare: Math.round((100 * r.split.rates.north) / (r.split.rates.north + r.split.rates.south)) } : null), mid: res.mid?.length ?? 0, west: res.mid ? res.west.length : r.split.crossing.length, rounds, ...(lack.length ? { lack } : null),
       ...(shareWarpers(p) && { warper: sharedWarperInfo(cfg, res.warperNotes) }),
     },
   };

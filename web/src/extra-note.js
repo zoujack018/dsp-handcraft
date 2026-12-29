@@ -13,6 +13,9 @@ export function shortNotes(flow, fmt) {
   });
 }
 
+/** 没试跑（引擎没载上）的：跨线图算出过线带送得不够的，一样一句（worker/cross.js 的 lack）；关了「冗余设计」的一句（worker/judge.js 的 unrun）。试跑过的照试跑说 */
+export const lackNotes = (d, fmt) => (d.flow ? [] : d.unrun ? ['可能不够，贴好后看一眼。'] : (d.cross?.lack ?? []).map((x) => `可能不够：有条送${x.name}的带子每分钟只够 ${fmt(x.can)} 个，要 ${fmt(x.need)} 个。`));
+
 // sorterName：分拣器编号 → 名字
 
 /** 图下面「检查」里的一句；没多放返回空 */

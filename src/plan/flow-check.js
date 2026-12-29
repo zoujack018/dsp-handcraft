@@ -120,18 +120,20 @@ export function shortGoals(goals, rates) {
 const FULL_SURE = 34;
 export const fullSure = (goals) => goals.every((g) => g.rate >= FULL_SURE);
 
+const curveOf = (r) => (r.curve ? { curve: r.curve } : null);
 /**
- * 各次试跑的结果 → { ok, share 出到几成, rates 每种成品每分钟出多少, full 够产的要几分钟满产 }；还差几次才定得下来时返回 null。
+ * 各次试跑的结果 → { ok, share 出到几成, rates 每种成品每分钟出多少, full 够产的要几分钟满产, curve 那一次从开工起每 15 秒出几个 }；还差几次才定得下来时返回 null。
  * 不够的取不够的那几次里最好的一次，不把数说得太低
  */
 export function flowVerdict(runs) {
   const good = runs.filter(shareOk);
   const poor = runs.filter((r) => r.share < ENOUGH);
   if (good.length >= NEED_OK) {
-    const full = good.map((r) => r.full).filter((m) => m != null).sort((a, b) => a - b); // 开工先后不同会差一两分钟，取中间那次
-    return { ok: true, share: 1, rates: good[0].rates, ...(full.length ? { full: full[full.length >> 1] } : null) };
+    const full = good.filter((r) => r.full != null).sort((a, b) => a.full - b.full); // 开工先后不同会差一两分钟，取中间那次
+    const mid = full[full.length >> 1];
+    return { ok: true, share: 1, rates: good[0].rates, ...(mid ? { full: mid.full } : null), ...curveOf(mid ?? good[0]) };
   }
   if (poor.length <= SEEDS.length - NEED_OK) return null;
   const best = poor.reduce((a, b) => (b.share > a.share ? b : a));
-  return { ok: false, share: best.share, rates: best.rates };
+  return { ok: false, share: best.share, rates: best.rates, ...curveOf(best) };
 }

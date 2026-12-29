@@ -56,4 +56,23 @@ export function spreadArray(want, caps) {
   }
   return { sheets: out, left };
 }
+/**
+ * 极地从最外圈往里填：要几台时填了几圈，每圈填了几成加起来，留一位小数（没填满的圈不进位）。caps 同上，另有 rows：一张图里每台在哪一圈，照带子走过的先后。
+ * 返回 [[到几台为止, 几圈], …]，页面照它写，拖着时不用问后台
+ */
+export function ringSteps(caps) {
+  const filled = caps.map(({ rows, times }) => { // 一张里的前几台，占整颗星的几圈
+    const full = new Map();
+    for (const r of rows) full.set(r, (full.get(r) ?? 0) + times);
+    let k = 0;
+    return [0, ...rows.map((r) => (k += 1 / full.get(r)))];
+  });
+  const out = [];
+  for (let n = 1, most = capOf(caps); n <= most; n++) {
+    const sum = spreadArray(n, caps).sheets.reduce((x, s) => x + s.times * filled[caps.findIndex((c) => c.band === s.band)][s.n], 0), k = Math.max(1, Math.floor(sum * 10 + 1e-6)) / 10;
+    if (out.at(-1)?.[1] === k) out.at(-1)[0] = n;
+    else out.push([n, k]);
+  }
+  return out;
+}
 export const capOf = (caps) => caps.reduce((sum, c) => sum + c.n * c.times, 0);

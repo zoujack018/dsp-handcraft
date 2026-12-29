@@ -51,6 +51,8 @@ export function wantsBig(p, targets, frac) {
   if (p.big === '1' || p.whole) return true; // whole：全球里一块地方整条带的。太小的在 worker/globe.js 就拒了
   return cutWorth(p, targets, frac);
 }
+/** 关了「冗余设计」（calcCount）的线要是该切块，照开着的算：切开各块自己凑整，台数减不掉。页面这时也不带 calcCount（main.js 的 keptExtra） */
+export const asCut = (p, targets, frac) => (p.calcCount && wantsBig({ ...p, calcCount: false }, targets, frac) ? { ...p, calcCount: false } : p);
 /** 这么大的线值不值得切块。全球里的一块地方也照它：不到的不接，那是平常一张图的事 */
 export function cutWorth(p, targets, frac) {
   try {
@@ -261,7 +263,7 @@ async function bigMake(p, id, helpers, t0) {
   const { cutBlocks, bins, short, done } = drawn;
   const tShapes = performance.now();
 
-  // 三、拼：几个种子各拼一回，取没报错、南北好贴的里最窄的，一样窄取种子小的
+  // 三、拼：几个种子各摆一回，取没报错、南北好贴的里最窄的，一样窄取种子小的
   say('拼成一整张', 1);
   const { local, caps } = big.slotCaps(cutBlocks, cut.between, cut.input.targets);
   const blocks = bins.map(({ n, forms }) => ({ n, strs: forms.map((f) => f.str), dry: forms.map((f) => f.dry) }));
@@ -278,18 +280,29 @@ async function bigMake(p, id, helpers, t0) {
     const i = a.findIndex((v, k) => v !== b[k]);
     return i >= 0 && a[i] < b[i];
   };
+  const good = (q) => !q.errors.length && !q.hit && spotsOf(q) >= BIG_SPOTS && fits(q);
+  // 有没有报错、南北好不好贴、电网连没连上，要整张拼出来查才知道，图大时一张要几秒：先只拼最窄的，它有毛病再把别的一起拼。挑中的和全拼一样
+  const layRank = (q) => [q.errors ? 1 : 0, q.hit ? 1 : 0, fits(q) ? 0 : 1, high ? q.long : q.W, q.seed];
+  const build = async (lay) => {
+    if (lay.errors || !fits(lay)) return { errors: ['比一圈宽'], free: 0, nets: 0, ...lay }; // 摆不了、放不下的不用拼
+    const q = await send({ kind: 'big', high, blocks, place: lay, local, caps, ...look }, big.PACK_LIMIT);
+    return q && { ...q, seed: lay.seed };
+  };
   let best = null;
   let packs = 0;
   const each = high ? CROSS_PACKS : BIG_PACKS;
   for (let k = 0; k < BIG_TRIES; k++) {
     const seeds = Array.from({ length: each }, (_, i) => 1 + S * 1000 + i * 10 + k);
     const got = await Promise.all(seeds.map(async (seed) => {
-      const q = await send({ kind: 'big', high, blocks, steps, seed, local, caps, ...look }, big.PACK_LIMIT);
+      const q = await send({ kind: 'big', high, blocks, steps, seed }, big.PACK_LIMIT);
       say('拼成一整张', ++packs / (each * (k + 1)), 'finish');
       return q && { ...q, seed };
     }));
-    for (const q of got) if (q && (!best || before(q, best))) best = q;
-    if (best && ((!best.errors.length && !best.hit && spotsOf(best) >= BIG_SPOTS && fits(best)) || (high ? best.long / 3 > HIGH_HOPELESS * HIGH_CELLS : best.W > RING_HOPELESS))) break;
+    const [first, ...rest] = got.filter(Boolean).sort((x, y) => { const [a, b] = [layRank(x), layRank(y)]; const i = a.findIndex((v, k) => v !== b[k]); return a[i] - b[i]; });
+    const built = first ? [await build(first)] : [];
+    if (!built[0] || !good(built[0])) built.push(...(await Promise.all(rest.map(build))));
+    for (const q of built) if (q && (!best || before(q, best))) best = q;
+    if (best && (good(best) || (high ? best.long / 3 > HIGH_HOPELESS * HIGH_CELLS : best.W > RING_HOPELESS))) break;
   }
   if (cancelled.has(id)) return { error: CANCELLED };
   if (!best) return { error: '拼成一整张时出错了，请重试。' };

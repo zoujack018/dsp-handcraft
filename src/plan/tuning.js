@@ -111,6 +111,27 @@ export const EVEN_MOST = 0.2; // 比例 | 要多少出多少时，几种成品�
 export const EVEN_SWAP_BELOW = 0.9; // 比例 | 要多少出多少、几种一起出的，有多少拿多少时最差的一种低于这么多，就从没挑中的里换一张 | 调高会为了几个百分点多等、换上大一点的图，八分钟的窗口也量不准这几个点
 export const EVEN_SWAP_GAIN = 0.1; // 比例 | 换上的那张，最差的一种至少要多出这么多（全够了的不用） | 调低会为了一两个点换上大一点的图
 export const EVEN_SWAP_UPTO = 100; // 台 | 工厂多过这么多就不量这一次 | 量一次小线几十毫秒，两百多台的要一两秒
+export const CALM_MINUTES = 40; // 游戏分钟 | 看一张图稳不稳时从开工起连着跑多久 | 调短看不出慢慢摆的，调长更费时。要是 5 的倍数
+export const CALM_FROM = 10; // 游戏分钟 | 从第几分钟起算产量、看灯 | 调早会把开工那一段也算成不稳。要是 5 的倍数
+export const CALM_SOON = 8; // 游戏分钟 | 这么快满产的不算慢 | 调低会有更多图多排一次
+export const CALM_ACT = 0.05; // 分 | 不稳降到这么多就算稳了，不再往下追（src/plan/calm.js 的 unrest，0 是稳） | 调低会多放机器、多等
+export const CALM_START = 0.15; // 分 | 不稳到这么多才去追谁拖着、再排一张；轻的只调检测线。头一张排得久的照比例提高（CALM_WORTH_MS） | 调低会有更多图多等一次，产量多半没变
+export const CALM_WORTH_MS = 1500; // 毫秒 | 头一张排这么久以内的照 CALM_START，排两倍久的要不稳两倍 | 调高会让慢题更慢
+export const CALM_GAIN = 0.04; // 分 | 至少要稳这么多才再排、才换上 | 调低会为一点点好处多排一次
+export const CALM_PER_MACHINE = 0.004; // 分 | 多放一台顶多少不稳 | 调低会多放机器
+export const CALM_ROUNDS = 7; // 回 | 最多追几回谁拖着，一回四次模拟 | 调低深的线追不到头，调高更慢
+export const CALM_ONCE = 3; // 道 | 一回最多给几道各加一台 | 调低要多试几回，调高会多放
+export const CALM_SHARE = 0.4; // 比例 | 拖得有最厉害那道的几成就一起加 | 同上
+export const CALM_TIGHT = 0.9; // 比例 | 开到这么满的工序才多放 | 调低会给本来就有富余的加
+export const CALM_PICK_MS = 1500; // 毫秒 | 追谁拖着最多用这么久 | 调高大线能追到底，也多等
+export const LAMP_ROOM = 0.03; // 比例 | 流速监测器的检测线比这张图自己最少的那一阵再低这么多（至少 1 个） | 调低更灵，也更容易误红
+export const LAMP_DIP = 0.5; // 比例 | 最少的那一阵比要的少多少，再低这么多成 | 调低起伏大的图更容易误红
+export const LAMP_LEAST = 0.7; // 比例 | 检测线不低于最少那一阵的这么多 | 调低起伏大的图少出一半多还亮绿灯，调高换个开工先后会误红
+export const CALM_UPTO = 700; // 台 | 工厂多过这么多就不看稳不稳 | 看一次、再排一次都太久
+export const CALM_DRAWS = 2; // 回 | 为了稳最多再排几回：头一回换上了还不稳的，照新图再追一次 | 调高更稳也更慢
+export const CALM_DRAW_MS = 6000; // 毫秒 | 头一张排了这么久以上的不再排第二次 | 调高会让慢题更慢
+export const CALM_LASTING = 0.99; // 比例 | 换上的那张，最差的开工先后末尾一刻钟至少出到这么多（原来就更少的照原来） | 调低会换上偶尔卡住的
+export const CALM_BIGGER = 1.2; // 倍 | 再排的那张占地最多是原来的几倍 | 调高会为了稳换上大一截的图
 export const FLOW_TOLERANCE_BELOW = 1000; // 件 | 目标在窗口内少于多少件时允许相差一件 | 调高会放宽更多目标，必须保持下单和判断欠产的一致性
 // @rust FLOW_CYCLE_FIRST rust/crates/flow/src/cycle.rs FIRST 帧 | 第一次记录完整周期状态的时点 | 提前可能在未稳定时花费更多内存和比较
 // @rust FLOW_CYCLE_STEP rust/crates/flow/src/cycle.rs STEP 倍 | 两次开始存状态的间距增长系数 | 调高会降低后期采样频率，可能更晚识别重复
@@ -217,7 +238,7 @@ export const BLOCK_TIMEOUT_S = 120; // 秒 | 发送单块任务的超时下限 |
 export const BLOCK_TIMEOUT_FACTOR = 12; // 倍 | 单块超时相对预估耗时的倍数 | 越大越晚重做，实际还受秒数下限约束
 export const PACK_LIMIT = 120000; // 毫秒 | 单次拼接或整张复查任务的超时 | 调小会更早中断或重做，和块内搜索上限独立
 export const BIG_LANES = 8; // 路 | 同时排块的帮手数上限 | 增加会占用更多内存，实际不超过可用帮手数
-export const BIG_PACKS = 4; // 种子/批 | 赤道每次拼接并试几种种子 | 提高可能拼得更窄，花更多 CPU
+export const BIG_PACKS = 8; // 种子/批 | 赤道每次拼接并试几种种子 | 提高可能拼得更窄，花更多 CPU。和 BIG_LANES 一样多，一轮做完
 export const CROSS_PACKS = 8; // 种子/批 | 高纬拼接每批种子数 | 提高有更多机会找到接通电网的拼法
 export const BIG_TRIES = 3; // 批 | 拼接未合格时最多换几批种子 | 提高会多试，达到可用位置要求或明显放不下会提前停
 export const BIG_SPOTS = 3; // 位置 | 普通拼图希望保留多少个可贴位置，高纬另要求电网相连 | 提高普通图更容易触发重拼，设零会破坏判定
@@ -595,7 +616,7 @@ export const WHOLE_FIT = 1.15; // 比例 | 照写的产量排时，估出来超�
 // 新版存档优先。旧版后来改过时读取旧版。新旧都没有先取 FRESH，符合条件的全站科技再覆盖对应字段。
 // 若已有不同的全站装备，或全站无科技记录但从链接进入或计算器用过，则保留首访目标，其他项从 PAGE_DEFAULTS 起步。
 // @inherit FRESH PAGE_DEFAULTS TUNE_HIGH
-export const PAGE_DEFAULTS = { targets: [{ id: 6005, rate: 60 }], sel: 0, layout: 'line', effort: 'normal', lat: 'equator', warper: '0', beacon: '1', rust: '1', fracengine: 'template', full: '0', piler: '1', fold: '1', lumino: 1, wind: 100, defs: null, ext: [], recipes: {}, rare: true, rareOff: [], stationPrefs: null, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', station: 'ils', pile: '4', pilertech: '0', power: 'substation', spray: '0', sprayWay: 'last', autoSorter: null, }; // 设置对象 | 新版生成器补存档缺项、校验无效选项和识别默认科技的基础设置 | 影响旧设置的补缺结果。clean 会单独清洗部分字段，完整首访设置看 FRESH。
+export const PAGE_DEFAULTS = { targets: [{ id: 6005, rate: 60 }], sel: 0, layout: 'line', effort: 'normal', lat: 'equator', warper: '0', beacon: '1', rust: '1', fracengine: 'template', full: '0', piler: '1', fold: '1', extra: '1', lumino: 1, wind: 100, defs: null, ext: [], recipes: {}, rare: true, rareOff: [], stationPrefs: null, assembler: '2303', smelter: '2302', chemical: '2309', lab: '2901', labstack: 15, belt: '3', sorter: '2014', station: 'ils', pile: '4', pilertech: '0', power: 'substation', spray: '0', sprayWay: 'last', autoSorter: null, }; // 设置对象 | 新版生成器补存档缺项、校验无效选项和识别默认科技的基础设置 | 影响旧设置的补缺结果。clean 会单独清洗部分字段，完整首访设置看 FRESH。
 // @field PAGE_DEFAULTS.targets 目标列表 | 每项 id 为物品编号、rate 为目标速率。无有效存档目标时回填引力矩阵，常规产线按件/分钟 | 增加目标或速率会改变整条生产链。全新首访用 FRESH.targets，消耗页与一塔一物另有单位。
 // @field PAGE_DEFAULTS.sel 从零起的序号 | 多目标时当前编辑的是哪一项，读档会限制到有效下标 | 只切换编辑对象，后台仍接收全部目标。
 // @field PAGE_DEFAULTS.layout 方案名 | line 直接生成，flat 无带，tower 一塔一物 | 决定规划路径、可设置项和目标单位。消耗阵列固定按直接生成处理。
@@ -608,6 +629,7 @@ export const PAGE_DEFAULTS = { targets: [{ id: 6005, rate: 60 }], sel: 0, layout
 // @field PAGE_DEFAULTS.full 开关码 | 一塔一物中 0 按带数，1 按满载站数 | 改变目标数值的含义和设备规模，其他方案忽略。
 // @field PAGE_DEFAULTS.piler 开关码 | 1 按需放自动集装机或反着放的集装分拣器，0 都不放（传送带菜单里的「禁用自动集装机」） | 关掉后产物带只按单层或集装分拣器自己叠的层数算，带子变多，分馏塔阵列改用单层回路。
 // @field PAGE_DEFAULTS.fold 开关码 | 1 排好以后把两条带叠进一格（地面一条、高半层一条），0 不叠（传送带菜单里的「禁用叠带」） | 关掉后图更大、排得更快。直接生成、切块拼的大图、一塔一物都认，无带和消耗页阵列本来就不叠。
+// @field PAGE_DEFAULTS.extra 开关码 | 左栏「冗余设计」：1 有的工序比量产计算器多放几台，0 台数和量产计算器一样 | 关掉后台数少、产量可能不够或起伏大。只管整条产线，切块拼的大图、跨线图一直照 1 排。
 // @field PAGE_DEFAULTS.lumino 倍率 | 太阳能环使用的光能利用率，存 1 表示页面显示 100% | 改变每排发电量。读档由 luminoOf 限在 0.1 到 5 倍，缺失回到 1。
 // @field PAGE_DEFAULTS.wind 百分数 | 风电阵列使用的风能利用率，存 100 表示 100% | 改变单台出力和满足目标所需台数。windOf 将数值限在 1 到 1000，缺失回到 100。
 // @field PAGE_DEFAULTS.defs 定义对象或空值 | 从计算器带来的自定义物品和配方，读档由 readDefs 校验 | 影响刷新后能否识别自定义目标和配方，空值表示没有附加定义。

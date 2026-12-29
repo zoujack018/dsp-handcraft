@@ -75,6 +75,10 @@ body.vw-big .nx-shell::before, body.vw-big .nx-shell::after { display: none; }
 /* 桌面和手机各说各的（「贴到左下角 / 下面」「按 Ctrl+V / 粘贴」） */
 .vw-pk { display: none; }
 
+/* 宽屏：点过画布后滚轮只缩放图，鼠标在左右两栏时滚到头就接着滚整页（同生成器） */
+@media (width >= 1152px) {
+  .nx-side .nx-scroll { overscroll-behavior: auto; }
+}
 /* 窄屏：一栏往下翻。先是读数、画布、底栏；再是右栏（复制蓝图、线路、原料、科技选项、检查）；最后左栏（产出、这张蓝图、蓝图字符串）。
    没贴蓝图时右栏全是空的，不放 */
 @media (width < 1152px) {

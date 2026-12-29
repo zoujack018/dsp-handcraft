@@ -32,12 +32,12 @@ const DIM_Y = -1.75 * 24, DIM_BASE = DIM_Y + 11, TICK_BASE = 32;
 const roundUp4 = (v) => Math.ceil(v / 4) * 4;
 export const FRAME_MIN_PAD = { t: roundUp4(-DIM_BASE + 27.6 + 8), b: roundUp4(TICK_BASE + 3 + 5) };
 
-// 两页共用一套全图留白。分屏详情在工具栏下，只有楼层图要多留位置。手机沿用原取景。
+// 两页共用一套全图留白，看哪层都一样。分屏详情在工具栏下，不用多留。手机沿用原取景。
 const WIDE = { l: 59, r: 79, ...FRAME_MIN_PAD };
 const NARROW = { l: 36, r: 60, ...FRAME_MIN_PAD };
 export const PHONE_VIEW_PAD = { l: 36, r: 60, t: 44, b: 30 };
 export function framePad(box, { w, h }, mode, single) {
-  if (single) return mode === 'floors' ? { ...NARROW, b: 250 } : NARROW;
+  if (single) return NARROW;
   if (mode !== 'view') return { ...WIDE, t: 84, b: 308 };
   // 取景中心由 (t - b) / 2 决定。按宽放得下时保留原来的 +10，余高不够才让出下方的空白。
   const room = box.clientHeight - (box.clientWidth - WIDE.l - WIDE.r) * h / w - WIDE.t;

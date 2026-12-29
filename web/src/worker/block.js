@@ -137,7 +137,7 @@ async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, only, f
   else out.why.push(after.share === null ? `叠完试跑没量：${after.skip}` : `叠完试跑只有 ${pct(after.share)}`);
 }
 /**
- * 帮手线程里拼一回图（{ kind: 'big', blocks, steps, seed, local, caps, title, icons }）；带 check 的只把那张整个查一遍（missing：拼图回的那份），回 { errors, free, band }。
+ * 帮手线程里拼图的一件活：摆一回（{ kind: 'big', blocks, steps, seed }），给 place 的把摆好的那种拼成一张、查一遍（{ blocks, place, local, caps, title, icons }）；带 check 的只把那张整个查一遍（missing：拼图回的那份），回 { errors, free, band }。
  * 带 whole 的是全球里整条带铺满的（emit/pack/whole.js）：给 place 的把摆好的拼成一张，不给的装一回
  */
 export function bigTask({ kind, check, missing, high, whole, ...task }) {
@@ -147,6 +147,8 @@ export function bigTask({ kind, check, missing, high, whole, ...task }) {
   }
   if (check && high) return { errors: part('big').crossErrors(check, missing) };
   if (check) return { errors: checkBlueprint(check, { zone: freeZone('equator'), missingWarpers: missing }).errors, ...part('big').placesOf(check) };
-  const { blocks, ...opts } = task;
-  return high ? part('big').packCross(blocks, opts) : part('big').packBlocks(blocks, opts);
+  const { blocks, place, ...opts } = task;
+  const { layBlocks, buildBlocks, layCross, buildCross } = part('big');
+  if (place) return (high ? buildCross : buildBlocks)(blocks, place, opts);
+  return (high ? layCross : layBlocks)(blocks, opts);
 }

@@ -231,17 +231,17 @@ const TIER_FIELDS = [
   ['sorter', ['2011', '2012', '2013', '2014'], (v, i) => `sorter${i + 1}`],
   ['pile', ['1', '2', '3', '4'], (v) => `pile${v}`],
   ['pilertech', ['0', '1', '2', '3', '4', '5', '6'], (v) => `pilertech${v}`],
-  ['labstack', [3, 5, 7, 9, 11, 13, 15], (v) => `labstack${v}`], // 两位数也不怕截断：截掉个位剩下的 1 不是认的值
+  ['labstack', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], (v) => `labstack${v === 1 ? '01' : v}`], // 1 层写 01：两位数截掉个位剩下的 1 不能当成 1 层
 ];
 /** 不带值的设置词 */
-const BARE = ['cellspray', 'fine', 'highlat', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'norare', 'rust', 'autosorter', 'fixedsorter'];
+const BARE = ['cellspray', 'fine', 'highlat', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'noextra', 'norare', 'rust', 'autosorter', 'fixedsorter'];
 /**
  * 目标以后的各段，按要紧程度排（链接从尾巴断，先丢不要紧的），每段最多一次。
  * 读的时候不认识的段跳过、接着读后面的（以后加了新设置，老页面读新链接只是少这一项）；先后不对、重复的也跳过
  */
 export const SHARE_KEYS = [
   'grid', 'tech', ...T2.machineWords, 'belt', ...TIER_FIELDS.map(([k]) => k),
-  'spray', 'cellspray', 'fine', 'highlat', 'aspect', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
+  'spray', 'cellspray', 'fine', 'highlat', 'aspect', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'noextra', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
   'supply', 'alt',
 ];
 const RANK = new Map(SHARE_KEYS.map((k, i) => [k, i]));
@@ -290,6 +290,7 @@ function cleanGen(plan) {
   if (['template', 'anneal'].includes(plan.fracengine)) g.fracengine = plan.fracengine;
   if (['0', '1'].includes(String(plan.piler))) g.piler = String(plan.piler);
   if (['0', '1'].includes(String(plan.fold))) g.fold = String(plan.fold);
+  if (['0', '1'].includes(String(plan.extra))) g.extra = String(plan.extra);
   if (plan.aspect != null) {
     const a = Math.round(Math.min(9999, Math.max(0, Number(plan.aspect) || 0)) * 10) / 10;
     g.aspect = a > 0 ? String(a) : '';
@@ -354,6 +355,7 @@ function encodeV2(c, g) {
   if (g.fracengine === 'anneal') segs.push('anneal');
   if (g.piler === '0') segs.push('nopiler'); // 勾了「禁用自动集装机」
   if (g.fold === '0') segs.push('nofold'); // 勾了「禁用叠带」
+  if (g.extra === '0') segs.push('noextra'); // 关了「冗余设计」
   if (g.lumino != null && g.lumino !== G.lumino) segs.push(`${Math.round(g.lumino * 100)}pctsun`);
   if (g.wind != null && g.wind !== G.wind) segs.push(`${g.wind}pctwind`);
   if (g.rare === false) segs.push('norare');
@@ -448,7 +450,7 @@ function decodeV2(code) {
       let v = null;
       if (key === 'power' || key === 'station') v = body === '-none' ? '' : /^-[a-z]+$/.test(body) ? body.slice(1) : null;
       else if (key === 'sorter') v = /^[1-4]$/.test(body) ? vals[Number(body) - 1] : null;
-      else if (key === 'labstack') v = /^[1-9]\d?$/.test(body) ? Number(body) : null;
+      else if (key === 'labstack') v = /^(01|[2-9]|1\d)$/.test(body) ? Number(body) : null;
       else v = /^\d$/.test(body) ? body : null;
       if ((ok = v != null && vals.includes(v))) over[key] = v;
     } else if (key === 'spray') {
@@ -515,6 +517,7 @@ function decodeV2(code) {
   plan.fracengine = got.anneal ? 'anneal' : G.fracengine;
   plan.piler = got.nopiler ? '0' : '1'; // 禁用自动集装机：后加的，默认值不进冻结表；没写就是没禁用，和发的人那张一样
   plan.fold = got.nofold ? '0' : '1'; // 禁用叠带：同上
+  plan.extra = got.noextra ? '0' : '1'; // 冗余设计：同上
   plan.lumino = got.lumino ?? G.lumino;
   plan.wind = got.wind ?? G.wind;
   plan.grid = got.grid ?? null;
@@ -530,7 +533,7 @@ function decodeV2(code) {
 
 /**
  * 计算器、生成器的方案（同 #plan= 的写法：targets [{ id, rate, belts?, stations? }]、ext、recipes、smelter / assembler / chemical / lab、belt、spray、sprayMode，
- * 生成器再加 beltless / tower / full、sorter、pile、pilertech、labstack、power、station、effort、lat、aspect、warper、beacon、fracengine、piler、fold、lumino、wind、
+ * 生成器再加 beltless / tower / full、sorter、pile、pilertech、labstack、power、station、effort、lat、aspect、warper、beacon、fracengine、piler、fold、extra、lumino、wind、
  * grid { cols, rows }、rare、rareOff、rust（「Rust 加速」，'1' 才写））→ 短码。
  * 只写和默认不一样的；方案里没有的设置不写也不比（计算器的方案只有设备、带、增产剂）。没有合法目标返回 null，编出来超过 MAX_LEN、
  * 一塔一物的几带 / 满载的几座超过 SHARE_LIMITS 也返回 null（页面分享不带方案的地址）。

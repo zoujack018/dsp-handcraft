@@ -2,7 +2,7 @@
 // 上页面的分两截：h 哪里、出了什么事（牌子的标题，一眼看得懂），t 为什么、怎么办。切块、跨线、站列、试跑这些是我们自己的说法，不上页面。
 // 用到才下，和 draw.js 一起
 import { num } from '../../lib/format.js';
-import { extraNote, shortNotes, smallRate, sprayText } from '../../../src/extra-note.js';
+import { extraNote, lackNotes, shortNotes, smallRate, sprayText } from '../../../src/extra-note.js';
 import { cutPlan } from '../../../src/big-note.js';
 import { SORTER, upgradeSay } from './parts.js';
 
@@ -118,6 +118,7 @@ export function warnOf(d, { flat = false } = {}) {
 /** 出图后试跑的话（web/src/worker/judge.js 的 yieldGuard，同旧版 flowNotes）：产不够写实际能产多少；多放了工厂的写几台、为什么 */
 function flowNotes(d) {
   const li = shortNotes(d.flow, fmt).map((x) => ({ h: '产量不够', t: `${x.name}实际约产 ${x.got}/分，要的是 ${x.rate}。`, err: true }));
+  li.push(...lackNotes(d, fmt).map((t) => ({ h: '产量没核对', t, err: true })));
   const extra = d.feasible ? extraNote(d.extra, (id) => SORTER[id]) : '';
   if (extra) li.push({ t: extra });
   return li;
@@ -162,7 +163,7 @@ export function notesOf(d, { flat = false } = {}) {
     else li.push({ t: '图中 A~D 是四个氢循环（各接物流站一个出站口）；三角指向分馏塔的产物口。原图的高架有两种高度（0.5 和 1 层），分在 L2、L3 查看。' });
     return { li, dev };
   }
-  if (check.ok && d.feasible && d.flow?.ok !== false) li.push({ t: '检查通过。', ok: true });
+  if (check.ok && d.feasible && d.flow?.ok !== false && !lackNotes(d, fmt).length) li.push({ t: '检查通过。', ok: true });
   li.push(...flowNotes(d));
   dev.push(...(check.warnings ?? []));
   for (const k of ['aspect', 'long']) { const p = d.penalties?.find((x) => x.kind === k); if (p) li.push({ t: p.msg }); }

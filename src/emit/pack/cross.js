@@ -6,7 +6,7 @@ import { fromStr, toStr } from '../../vendor/codec/parser.js';
 import { crossBands } from '../../gamedata.js';
 import { checkBlueprint, checkTwoAreas, crossPower } from '../check.js';
 import { NORTH, SOUTH } from './bands.js';
-import { outlineOf, pickOutlines } from './outline.js';
+import { outlineOf, pickOutlines, placedOutlines } from './outline.js';
 import { countClashes, packSlots, ringOf } from './pack.js';
 import { dryStations, joinBlocks } from './join.js';
 import { seamOf } from './seam.js';
@@ -71,14 +71,15 @@ export function crossErrors(str, missing) {
 }
 
 /**
- * 拼一张。blocks：[{ n 几份, strs: [这块的几种形状，蓝图串] }]，别的同 packBlocks。高过 25 行的形状只进得了线南。
- * 返回 { str, W 线南几格宽, Wn 线北几格宽, h: 75, long 一共占几份经度, ring 绕一圈时首尾不碰最少要几份（一圈 2400）, at [{ b, s 第几个串, north 在不在线北, x, y, w, h, turned }], errors, hit, nets 供电连成几张网, steps }
+ * 拼一张，和 index.js 的 packBlocks 一样分两步：layCross 摆，buildCross 拼成图、整张查一遍。高过 25 行的形状只进得了线南。
+ * 返回 { W 线南几格宽, Wn 线北几格宽, long 一共占几份经度, ring 绕一圈时首尾不碰最少要几份（一圈 2400）, at [{ b, s 第几个串, north 在不在线北, x, y, w, h, turned }]，线南的在前, hit, steps, log }，
+ * 摆不了的多一项 errors
  */
-export function packCross(blocks, { steps = CROSS_STEPS, seed = 1, slot = 20000, local = [], caps = [], title, icons, desc, rounds = ROUNDS } = {}) {
+export function layCross(blocks, { steps = CROSS_STEPS, seed = 1, rounds = ROUNDS } = {}) {
   const read = (strs, band, b) => pickOutlines(strs.map((str, s) => Object.assign(outlineOf(fromStr(str.trim()), band), { b, s })));
   const lists = blocks.map((k, b) => ({ n: k.n, south: read(k.strs, SOUTH, b), north: read(k.strs, NORTH, b) }));
   const none = lists.findIndex((l) => l.n > 0 && !l.south.length && !l.north.length);
-  if (none >= 0) return { str: null, W: 0, Wn: 0, h: 0, long: 0, ring: 0, at: [], errors: [`第 ${none + 1} 块线南线北都放不下`], hit: 0, nets: 0, steps: 0 };
+  if (none >= 0) return { W: 0, Wn: 0, long: 0, ring: 0, at: [], errors: [`第 ${none + 1} 块线南线北都放不下`], hit: 0, steps: 0 };
   const { north, cost } = split(lists);
   const seen = new Set();
   let best = null;
@@ -104,8 +105,19 @@ export function packCross(blocks, { steps = CROSS_STEPS, seed = 1, slot = 20000,
     if (!move || move.long >= long) break;
     north[move.c.i] += toNorth ? 1 : -1;
   }
-  if (!best) return { str: null, W: 0, Wn: 0, h: 0, long: 0, ring: 0, at: [], errors: ['都只能放线北'], hit: 0, nets: 0, steps: used };
+  if (!best) return { W: 0, Wn: 0, long: 0, ring: 0, at: [], errors: ['都只能放线北'], hit: 0, steps: used };
   const { qs, qn } = best;
+  return {
+    W: qs.W, Wn: qn.W, long: best.long, ring: crossRing(qs, qn),
+    at: [...qs.at.map((a) => [a, false]), ...qn.at.map((a) => [a, true])].map(([{ v, x, y }, up]) => ({ b: v.b, s: v.s, north: up, x, y, w: v.w, h: v.h, turned: v.turned })),
+    hit: (qs.gaps ? countClashes(qs) : 0) + (qn.gaps ? countClashes(qn) : 0), steps: used, log,
+  };
+}
+
+/** 照 layCross 摆好的拼成一张，在摆法上再加 { str, h: 75, missing, errors, seam, nets 供电连成几张网 }。slot 起的几项同 buildBlocks */
+export function buildCross(blocks, lay, { slot = 20000, local = [], caps = [], title, icons, desc } = {}) {
+  const side = (north, W, band) => ({ W, at: placedOutlines(blocks, lay.at.filter((a) => a.north === north), band) });
+  const [qs, qn] = [side(false, lay.W, SOUTH), side(true, lay.Wn, NORTH)];
   const two = qn.at.length > 0;
   const bp = (two ? joinCross : joinSouth)(qs, qn, { title, icons, desc, slot, local: new Set(local), caps: new Map(caps) });
   const str = toStr(bp);
@@ -113,11 +125,15 @@ export function packCross(blocks, { steps = CROSS_STEPS, seed = 1, slot = 20000,
   const missing = [dryStations(qs.at, dry), dryStations(qn.at, dry)]; // 线南、线北各数各的
   const check = two ? checkTwoAreas(str, { missingWarpers: missing }) : checkBlueprint(str, { zone: SOUTH.zone, missingWarpers: missing[0] });
   return {
-    str, W: qs.W, Wn: qn.W, h: bp.dragBoxSize.y, long: best.long, ring: crossRing(qs, qn),
-    at: [...qs.at.map((a) => [a, false]), ...qn.at.map((a) => [a, true])].map(([{ v, x, y }, up]) => ({ b: v.b, s: v.s, north: up, x, y, w: v.w, h: v.h, turned: v.turned })),
-    missing, errors: check.errors, seam: check.seam?.counts, hit: (qs.gaps ? countClashes(qs) : 0) + (qn.gaps ? countClashes(qn) : 0),
-    nets: two ? crossPower(str).nets : check.warnings.some((w) => /没有连成一张网/.test(w)) ? 2 : 1, steps: used, log,
+    ...lay, str, h: bp.dragBoxSize.y, missing, errors: check.errors, seam: check.seam?.counts,
+    nets: two ? crossPower(str).nets : check.warnings.some((w) => /没有连成一张网/.test(w)) ? 2 : 1,
   };
+}
+
+/** 摆好就拼。摆不了的 str 是 null，errors 写原因 */
+export function packCross(blocks, { steps, seed, rounds, ...look } = {}) {
+  const lay = layCross(blocks, { steps, seed, rounds });
+  return lay.errors ? { ...lay, str: null, h: 0, nets: 0 } : buildCross(blocks, lay, look);
 }
 
 /** 东西少，一条带就够：单区的图 */

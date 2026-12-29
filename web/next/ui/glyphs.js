@@ -8,6 +8,8 @@ export const cross = () => svg('nx-x', 7, 7, 'M0 0l7 7m0-7l-7 7');
 export const plus = (n = 12) => svg('nx-pmg', n, n, `M0 ${n / 2}h${n}M${n / 2} 0v${n}`);
 export const minus = (n = 12) => svg('nx-pmg', n, n, `M0 ${n / 2}h${n}`);
 export const go = () => svg('nx-go', 21, 14, 'M0 7h21m-7-7l7 7l-7 7');
+/** 重新生成：转一圈的箭头 */
+export const redo = () => raw('<svg class="nx-redo" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11.5 7A4.5 4.5 0 1 1 9.8 3.5M10 1v3h-3"/></svg>');
 /** 复制：两个叠着的方框（样图 kit.mjs 的 hot 里的 copy） */
 export const copy = () => raw('<svg class="nx-g nx-go nx-copy" width="24" height="24" viewBox="-1 -1 24 24" aria-hidden="true"><path d="M6 6h16v16h-16z"/><path d="M1 17h-1v-17h17v1"/></svg>');
 /** 放大镜：搜索（样图 kit.mjs 的 hot 里的 find：圈半径 7.5，柄从圈边往右下 7） */

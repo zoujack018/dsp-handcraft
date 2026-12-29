@@ -7,7 +7,8 @@ import { blueprintStats } from '../../../src/metrics/blueprint.js';
 import { isLanky } from '../../../src/metrics/shape.js';
 import { blueprintText } from '../../../src/metrics/space.js';
 import { sprayedItems } from '../../../src/model/layout.js';
-import { fullSure, shortGoals } from '../../../src/plan/flow-check.js';
+import { shortGoals } from '../../../src/plan/flow-check.js';
+import { rampOf } from './flow.js';
 import { foldByWork } from '../../../src/plan/fold/budget.js';
 import { foldAgain, foldLate, foldSoon } from '../../../src/plan/fold/clock.js';
 import { foldMany } from '../../../src/plan/fold/many.js';
@@ -23,7 +24,7 @@ import { flowGoals } from './goals.js';
 import { aspectCap, beltZoneOf, earlyGame, edgePortsOf, pilerTechOf, shareWarpers, sizeOf, withBelts } from './params.js';
 import { cancelled } from './progress.js';
 import { hub } from './state.js';
-import { stationCfg, withBeacon, withMonitors } from './station.js';
+import { stationCfg, unlit, watchOf, withBeacon, withMonitors } from './station.js';
 import { poolReady } from './threads.js';
 
 // 一格地面走两层带，通道窄下来，图就小了（game-rules 第 97 条）。挑中的那张和没挑中的几张（spares）各派一份给帮手线程，
@@ -179,7 +180,7 @@ function* dressing(d, p, from, x) {
   const { blueprint, energy, monitors } = withBeacon(str, line, p);
   return {
     ...base, blueprint, energy, stationCfg: cfg, byproducts: surplusOf(line, calc),
-    model: withMonitors(look.model, monitors), ports: look.ports, stations: look.stations,
+    model: withMonitors(look.model, monitors), watch: watchOf(monitors), ...unlit(str, line, p, monitors), ports: look.ports, stations: look.stations,
     goal: { ...base.goal, space: space.space },
     metrics: {
       ...M, width: x.w, height: x.h, area, belts: look.belts, airBelts: bs.air, lifted: bs.lifts, steep: 0, maxLevel: bs.top, reroute: null, space,
@@ -221,7 +222,7 @@ export function foldedResult(d, p, one) {
     if (!x) return null;
     const goals = flowGoals(p);
     const short = r.share < 1 ? shortGoals(goals, r.rates) : [];
-    return { ...x, flow: { ok: r.share === 1, share: r.share, ...(r.full != null && fullSure(goals) ? { full: r.full } : null), goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate, got: r.rates[i], short: !!short[i] })) } };
+    return { ...x, flow: { ok: r.share === 1, share: r.share, ...rampOf({ ...r, ok: r.share === 1 }, goals), goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate, got: r.rates[i], short: !!short[i] })) } };
   } catch (e) {
     console.warn('[dsp-handcraft] 叠好的图没用上：', e);
     return null;

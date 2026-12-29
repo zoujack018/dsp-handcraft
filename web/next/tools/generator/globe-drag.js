@@ -1,5 +1,5 @@
 // 全球：在画布的整颗星上横着拖，调那一块的产量（用户 12/27）。每块一个长条按钮（data-track），
-// 右头是拉满。点一下是选中它、看工序图，排好了就复制；竖着划的照常滚动（page.css 给了 touch-action: pan-y，浏览器一开始滚就发 pointercancel）。
+// 右头是拉满。点一下是放大看它；竖着划的照常滚动（page.css 给了 touch-action: pan-y，浏览器一开始滚就发 pointercancel）。
 
 const SLOP = 4; // 挪动不到这么多像素的算点一下
 

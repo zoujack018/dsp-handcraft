@@ -122,6 +122,7 @@ html:not(:lang(zh)) .nx-kv-v { flex: none; max-width: 62%; }
 
 /* 顶上一排：格子之间一小段竖线（从 62 到 106）；不是数的值用 18 号粗字 */
 .nx-stats.short { grid-template-columns: repeat(4, 1fr); }
+.nx-stats.short:has(> :nth-child(5)) { grid-template-columns: repeat(5, 1fr); } /* 南北两块的图多一格 */
 .nx-stats.short .nx-stat + .nx-stat::before { content: ''; position: absolute; left: -.5px; top: 14px; width: 1px; height: 44px; background: var(--hair); }
 .nx-stat-t { position: absolute; left: var(--pad); bottom: 16px; font-size: var(--fs-name); font-weight: 600; }
 
@@ -360,6 +361,7 @@ html:not([lang^="zh"]) .nx-opt:has(.nx-seg) { flex-wrap: wrap; row-gap: 14px; he
 /* 分屏保留 72 高和每格左右 24，长读数留在自己的格里。 */
 @media (640px < width < 1152px) {
   .nx-blueprint .nx-stats.short { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .nx-blueprint .nx-stats.short:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .nx-blueprint .nx-stat { overflow: hidden; }
   .nx-blueprint .nx-stats.short .nx-stat + .nx-stat::before { left: 0; }
 }
@@ -380,6 +382,11 @@ html:not([lang^="zh"]) .nx-opt:has(.nx-seg) { flex-wrap: wrap; row-gap: 14px; he
   .nx-stats { height: 64px; }
   .nx-stats.short { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .nx-stat { min-width: 0; overflow: hidden; }
+  /* 五格一排放不下：上面三格，下面两格 */
+  .nx-stats.short:has(> :nth-child(5)) { height: 128px; grid-template: 64px 64px / repeat(6, minmax(0, 1fr)); }
+  .nx-stats.short:has(> :nth-child(5)) > .nx-stat { grid-column: span 2; }
+  .nx-stats.short:has(> :nth-child(5)) > .nx-stat:nth-child(n + 4) { grid-column: span 3; border-top: 1px solid var(--hair); }
+  .nx-stats.short:has(> :nth-child(5)) > .nx-stat:nth-child(4)::before { content: none; }
   .nx-stat-k { left: 12px; bottom: 40px; }
   .nx-stat-v { left: 11px; bottom: 14px; font-size: var(--fs-name); }
   .nx-stat-t, .nx-stat-sel { left: 12px; bottom: 14px; }

@@ -88,7 +88,14 @@ function tame(calc, goal, sorter, log) {
     top = cur.units.find((u) => u.itemId === goal.itemId && u.copy);
   }
   let { own, list } = ownOf(top, net);
-  if (pace(list) <= HIGH) return done(cur);
+  if (pace(list) <= HIGH) {
+    // 别的工序已经正好，成品那道凑整叠多出来的研究站也不放：它一放开就把带上存的吃光，再等料，产量一阵多一阵少（12/29 引力矩阵 150）
+    // 少放以后最高那几叠得开满，分拣器喂不过来的不减（审查 12/29：能量矩阵 300 配低速分拣器，减了只出 98.1%）
+    const v = !several(cur) && top.stacks != null && trimTops(top);
+    if (!v || !sorterFed(cur, v, sorter, v.levels / v.exact)) return done(cur);
+    did.push({ trim: top.id });
+    return done(swap(cur, v));
+  }
   for (const u of list) {
     const v = u.stacks != null && trimTops(u);
     if (!v) continue;
@@ -160,6 +167,9 @@ const line = (input, targets, back, log = []) => {
   return [...calc.targets].sort((a, b) => (back ? b.itemId - a.itemId : a.itemId - b.itemId)).reduce((c, t) => tame(c, t, input.labSorter, log), calc);
 };
 
+/** 研究站已经叠到顶、或者再高就喂不过来的：多开一叠 */
+const wider = (calc, u, labs) => (calc.sideLabSplit ? null : { ...u, count: u.count + 1, stacks: u.stacks + 1, labs, levels: Math.ceil(labs / (u.stacks + 1)) });
+
 /** 压回要的数：calc 是压过的台数，scales 是各种成品按几成算（按 input.targets 的先后），多半都是 1 */
 function tamed(input, back = false) {
   const scales = ((calc) => calc.targets.map((t) => lighter(calc, t)))(line(input, null, back));
@@ -171,6 +181,14 @@ function tamed(input, back = false) {
  * 只出一种的：压回要的 100% 上下。出好几种的：压过的、没压的都把抢的料补一补（supply.js），用估算里最不容易缺、多出来最少的那种，一样时不压（少拆一组料，少一条带）
  */
 function choose(input) {
+  // 产量一阵多一阵少、再排时多放的几台（calm.js）：别的台数都不动，只在这几道上加
+  if (input.calm) {
+    const { calm, ...asked } = input, first = choose(asked);
+    return { ...first, calc: calm.reduce((c, [recipeId, more]) => {
+      const u = c.units.find((x) => x.recipeId === recipeId && !x.copy), v = u && (raised(c, u, asked, num(u) + more) ?? wider(c, u, num(u) + more));
+      return v ? swap(c, v) : c;
+    }, first.calc) };
+  }
   // 试跑不够、多留余量再排的（spare，worker/judge.js）：只出一种的不压，刚才就是压到正好、排出来差一点，再压又回到一样的台数。
   // 出好几种的沿用头一张挑中的做法，只加量：头一张多半靠拆出一组料才够分，不拆反而更缺（审查 12/28）；重新挑一遍又会改拆法，缺的更缺（Astra 20）
   // only 是没产够的几种，别的还照要的数；别的里头一张差一点凑整、少放了一台的，照旧少放

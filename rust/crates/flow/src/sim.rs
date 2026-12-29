@@ -14,11 +14,18 @@ const ONE: i64 = 3_600_000;
 /// 从第几帧起才算出够了：往后这么久（每种成品至少两分钟、够送走一百个）一直有要的 99%
 const FULL: f64 = 0.99;
 const FULL_LEAST: usize = 100;
+/// 产量曲线几秒一格；转圈了提前停的，也照那一圈接着数到这么久
+const BIN: usize = 15;
+const CURVE_LEAST: usize = 30 * 60;
 
 /// 从开工起每秒送走几个，看几时满产
 struct Ramp {
     made: Vec<Vec<u32>>,
+    /// 每一叠第几帧送走、几个；没要 lamps 的不记
+    hits: Option<Vec<Vec<(u32, u32)>>>,
 }
+/// lows 几分钟一段
+const PART: usize = 5;
 
 impl Ramp {
     fn add(&mut self, goal: usize, frame: u64, n: i32) {
@@ -27,6 +34,48 @@ impl Ramp {
             made.resize(s + 1, 0);
         }
         made[s] += n as u32;
+        if let Some(h) = &mut self.hits {
+            h[goal].push((frame as u32, n as u32));
+        }
+    }
+
+    /// 流速监测器每一帧看最近这么多帧里过了几个（o.lamps）。每 PART 分钟一段，窗口结尾落在这一段里的，最少是几个：
+    /// 一种成品一行，里面一种统计时长一行。前 secs 秒的数是齐的，不满一段的尾巴不要
+    fn lows(&mut self, o: &Order, secs: usize) -> Vec<Vec<Vec<u32>>> {
+        let part = (PART * 3600) as u32;
+        let parts = secs as u32 * 60 / part;
+        let Some(hits) = &mut self.hits else {
+            return Vec::new();
+        };
+        let row = |h: &Vec<(u32, u32)>, span: u32| {
+            // 只有一叠离开窗口的那一刻才会变少，看那几刻和每段的开头就够
+            let (mut out, mut sum, mut tail, mut head) = (vec![u32::MAX; parts as usize], 0, 0, 0);
+            let mut look = |end: u32| {
+                // 窗口是 (end - span, end]
+                while head < h.len() && h[head].0 <= end {
+                    sum += h[head].1;
+                    head += 1;
+                }
+                while tail < head && h[tail].0 + span <= end {
+                    sum -= h[tail].1;
+                    tail += 1;
+                }
+                let k = (end / part) as usize;
+                if k < out.len() {
+                    out[k] = out[k].min(sum);
+                }
+            };
+            let mut ends: Vec<u32> = h.iter().map(|x| x.0 + span).chain((0..parts).map(|k| k * part)).collect();
+            ends.sort_unstable();
+            ends.into_iter().for_each(&mut look);
+            out
+        };
+        hits.iter_mut()
+            .map(|h| {
+                h.sort_unstable();
+                o.lamps.iter().map(|&span| row(h, span)).collect()
+            })
+            .collect()
     }
 
     /// 往后看几秒
@@ -54,6 +103,13 @@ impl Ramp {
             last = last.max(s);
         }
         Some(last as f64 / 60.0)
+    }
+
+    /// 前 secs 秒每 BIN 秒送走几个，不满一格的尾巴不要
+    fn curve(&self, secs: usize) -> Vec<Vec<u32>> {
+        let bin = |made: &Vec<u32>, i: usize| made.iter().skip(i * BIN).take(BIN).sum();
+        let row = |made| (0..secs / BIN).map(|i| bin(made, i)).collect();
+        self.made.iter().map(row).collect()
     }
 }
 
@@ -94,6 +150,9 @@ impl Window {
             share,
             ran,
             full: None,
+            curve: Vec::new(),
+            lows: Vec::new(),
+            idle: Vec::new(),
         }
     }
 }
@@ -397,6 +456,7 @@ impl<'a> Sim<'a> {
                 .collect(),
             ramp: Ramp {
                 made: vec![Vec::new(); o.goals.len()],
+                hits: (!o.lamps.is_empty()).then(|| vec![Vec::new(); o.goals.len()]),
             },
             sent: Vec::new(),
             log: false,
@@ -625,15 +685,30 @@ impl<'a> Sim<'a> {
     }
 }
 
+/// 从第几帧起、隔几帧看一眼每台工厂在干什么（o.lamps 要的）。间隔取个质数，免得和工厂的节拍对上，总看到同一刻
+const EYE: (u64, u64) = (5 * 3600, 607);
+
 fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut(Exit)) -> Answer {
     let mut s = Sim::new(net, o, awake);
+    let mut idle = Vec::new();
+    let mut eye = NEVER as u64;
+    if !o.lamps.is_empty() {
+        idle = net.facs.iter().map(|f| vec![0; 2 + f.takes.len()]).collect::<Vec<Vec<u32>>>();
+        eye = EYE.0;
+    }
     let mut seen = 0;
     let mut t = 0u64;
     loop {
         // 下一个有事的帧：有人登记、量完一次、该记一笔或者可能转圈了
-        let stop = s.windows[seen].to.min(watch.next);
+        let stop = s.windows[seen].to.min(watch.next).min(eye);
         t = stop.min(s.wheel.first(t as u32) as u64).max(t);
         let now = t as u32;
+        if t >= eye {
+            eye += EYE.1;
+            for (n, p) in idle.iter_mut().zip(&s.plants) {
+                n[p.doing()] += 1;
+            }
+        }
         if t >= watch.next {
             for b in &mut s.belts {
                 b.catch_up(now);
@@ -648,9 +723,10 @@ fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut
                 // 几时满产还要往后看一段：也照这一圈接着数
                 let more = o.goals.iter().map(|g| Ramp::span(g.rate)).max();
                 let secs = (t / 60) as usize + more.unwrap_or(0);
+                let drawn = secs.max(CURVE_LEAST);
                 for &(e, g, n) in s.sent.iter().filter(|x| x.0 as u64 >= from) {
                     let mut e = e as u64 + (t - from);
-                    while e < secs as u64 * 60 {
+                    while e < drawn as u64 * 60 {
                         s.ramp.add(g as usize, e, n);
                         e += t - from;
                     }
@@ -660,7 +736,9 @@ fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut
                     let a = w.answer(o, t);
                     if a.share >= o.enough || i == last {
                         let full = s.ramp.full(o, secs);
-                        return Answer { full, ..a };
+                        let curve = s.ramp.curve(drawn);
+                        let lows = s.ramp.lows(o, drawn);
+                        return Answer { full, curve, lows, idle, ..a };
                     }
                 }
             }
@@ -669,8 +747,11 @@ fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut
             let a = s.windows[seen].answer(o, t);
             // 不够就一路量到最后一次：前两次一样多、甚至更少，也可能是半路的料还没存满
             if a.share >= o.enough || seen + 1 == s.windows.len() {
-                let full = s.ramp.full(o, (t / 60) as usize);
-                return Answer { full, ..a };
+                let secs = (t / 60) as usize;
+                let full = s.ramp.full(o, secs);
+                let curve = s.ramp.curve(secs);
+                let lows = s.ramp.lows(o, secs);
+                return Answer { full, curve, lows, idle, ..a };
             }
             seen += 1;
         }

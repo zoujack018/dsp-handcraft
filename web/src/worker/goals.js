@@ -63,10 +63,11 @@ export function withSprayWays(p) {
   if (!waysCache.has(key)) {
     let picks = null;
     try {
-      // 产线照预告比，算上拆带、分拣器补的台数。阵列和一塔一物不按整条线计数。
+      // 产线照预告比，算上拆带、分拣器补的台数。阵列和一塔一物不按整条线计数。关了「冗余设计」的也照开着的挑：两头喷法一样才好比，先点哪头也不影响
+      const on = { ...p, calcCount: false };
       picks = sprayPicks(input, p.sprayMode, !line ? null : (o) => {
         if (input.sprayOf) o.sprayOf = { ...o.sprayOf, ...input.sprayOf };
-        return p.layout === 'flat' ? calculate({ ...o, zone: zoneOf(p), labSorter: null }) : plannedCalc(o, p);
+        return p.layout === 'flat' ? calculate({ ...o, zone: zoneOf(p), labSorter: null }) : plannedCalc(o, on);
       });
     } catch {
       /* 算不出来：照原样 */
@@ -107,9 +108,9 @@ export function extraOf(calc, p) {
 }
 
 /** 试跑照什么量：要的数；按差一点凑整台排的（exact.js），照实际排的那个数，want 是玩家填的（页面写它）。
- *  loose：跨线图不压台数，照要的数试 */
+ *  loose：跨线图不压台数，照要的数试；low：关了「冗余设计」、本来就不够的，挑图时照它出得到的几成量（judge.js） */
 export function flowGoals(p) {
   const { targets, frac } = goalsOf(p);
   const scales = p.even && !p.loose ? exactScales(lineInput(p, targets, frac)) : null;
-  return targets.map((t, i) => ({ item: Number(t.target), rate: Number(t.rate) * (scales?.[i] ?? 1) * (p.strict || 1), ...(scales?.[i] < 1 || p.strict < 1 ? { want: Number(t.rate) } : null), ...(p.strict ? { strict: true } : null) }));
+  return targets.map((t, i) => ({ item: Number(t.target), rate: Number(t.rate) * (scales?.[i] ?? 1) * (p.strict || 1) * (p.low || 1), ...(scales?.[i] < 1 || p.strict < 1 || p.low < 1 ? { want: Number(t.rate) } : null), ...(p.strict ? { strict: true } : null) }));
 }

@@ -26,7 +26,7 @@ import { tracker, reportBase, SESSION, catchErrors, trackOpen, OLD_UI } from './
 import { coarseMs, sentMs, withSpeedBand } from './estimate-speed.js';
 import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
 import { forecastProblem } from './forecast.js';
-import { extraNote, extraAhead, shortNotes, smallRate } from './extra-note.js';
+import { extraNote, extraAhead, lackNotes, shortNotes, smallRate } from './extra-note.js';
 import { classify } from '../../src/report-codes.js';
 import { engineSiteAllowed } from '../../src/plan/engine.js';
 
@@ -2601,7 +2601,7 @@ function showFlat(data, keepView = false) {
   $('sheet-stats').innerHTML =
     (cross ? `<span>线南<b>${size(cross.south)}</b></span><span>线北<b>${size(cross.north)}</b></span>` : `<span><b>${st.width}×${st.height}</b>格</span>`) +
     `<span>工厂<b>${st.factories}</b></span><span>分拣器<b>${st.sorters}</b></span><span>传送带<b>${st.belts}</b></span>` +
-    (cross && data.flow?.ok === false ? '<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 1 处</span>' : '') +
+    (cross && (data.flow?.ok === false || lackNotes(data, fmt).length) ? '<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 1 处</span>' : '') +
     (!mosaic ? '' : warn ? `<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 ${warn} 处</span>` : '<span class="ok">检查通过</span>');
   $('rail-tabs').hidden = false;
   if (cross || mosaic) {
@@ -2908,6 +2908,7 @@ const colorOf = (d, itemId) => routeColor(d.model, itemId);
 /** 出图后试跑产不够写实际能产多少（worker/judge.js 的 yieldGuard）；多放了工厂的写几台、为什么 */
 function flowNotes(d) {
   const li = shortNotes(d.flow, fmt).map((x) => `<li class="err">${esc(x.name)}实际约产 ${x.got}/分，要的是 ${x.rate}。</li>`);
+  li.push(...lackNotes(d, fmt).map((t) => `<li class="err">${esc(t)}</li>`));
   const extra = d.feasible ? extraNote(d.extra, sorterName) : '';
   if (extra) li.push(`<li>${extra}</li>`);
   return li;
@@ -3418,7 +3419,7 @@ function fillNotes(d) {
   }
   // 只写玩家要知道、要动手的；规划器自己的过程和来由打到控制台（开发者工具里看），不占页面
   const dev = [];
-  if (d.check.ok && d.feasible && d.flow?.ok !== false) li.push('<li class="ok">检查通过。</li>');
+  if (d.check.ok && d.feasible && d.flow?.ok !== false && !lackNotes(d, fmt).length) li.push('<li class="ok">检查通过。</li>');
   li.push(...flowNotes(d));
   dev.push(...d.check.warnings);
   // 排不出可行的图时：图纸上方的红条已经说了怎么办，这里按问题种类合并成几行（几处、举一个例子），明细进控制台。

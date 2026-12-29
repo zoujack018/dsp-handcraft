@@ -38,5 +38,5 @@ export const hub = {
   tablet: false, // iPad 的浏览器写自己是 Mac，页面照触屏认出来告诉这里（init）
   /** 大图一定用 Rust：没下完、没编好就等它（单张不等，先照 JS 排；一块照 JS 排要几分钟）。页面等满 60 秒会改回 JS（useEngine），那时也不等了 */
   engineQuit: null,
-  lastLine: null, // { id, plan, calc, p, effort, d 页面上那张的结果, n 继续优化过几次, ready(helpers) 有的话 plan 还没重走、没裁，接着搜之前先做完 }
+  lastLine: null, // 跨线图的是 { id, p, d, n, redraw 换种子重排要的（redraw.js） }；别的 { id, plan, calc, p, effort, d 页面上那张的结果, n 继续优化过几次, ready(helpers) 有的话 plan 还没重走、没裁，接着搜之前先做完 }
 };

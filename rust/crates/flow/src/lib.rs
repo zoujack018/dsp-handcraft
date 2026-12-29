@@ -215,6 +215,18 @@ impl Plant {
         }
     }
 
+    /// 这一刻在干什么：0 干活，1 做完了堵着，2 + i 缺第 i 种料
+    fn doing(&self) -> usize {
+        if self.on {
+            0
+        } else if self.time >= self.spend {
+            1
+        } else {
+            let mut takes = self.takes.iter().zip(&self.got);
+            takes.position(|(x, &got)| got < x.1.max(1)).map_or(0, |i| 2 + i)
+        }
+    }
+
     fn clogged(&self, i: usize) -> bool {
         let (n, have) = (self.gives[i].1, self.out[i]);
         if self.lab {

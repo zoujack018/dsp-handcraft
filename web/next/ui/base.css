@@ -29,6 +29,7 @@ img, svg { display: block; }
 .nx-pmg { stroke-width: 1.5; color: var(--glyph); }
 .nx-go { stroke-width: 1.8; }
 .nx-ok { stroke-width: 1.8; color: var(--ink); }
+.nx-redo { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; }
 
 /* 滚动条：细、不抢眼 */
 * { scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }

@@ -78,6 +78,12 @@ export function patchStation({ str, k, storage = [], set = null }) {
   return { blueprint: out, stationCfg: cfg, ...(set?.workEnergyPerTick != null ? { charge: stationCharge(cfg) } : null) };
 }
 
+/** 结果里带着的「不放流速监测器的那份」：照这张图自己的试跑，怎么设灯都会闪的才用（flow.js 的 lampOf） */
+export const UNLIT = Symbol('unlit');
+/** 结果的 ms 里，有多少是看稳不稳、为了稳再排的（judge.js）。只给后台自己看，不发给页面 */
+export const CALM_TIME = Symbol('calmTime');
+export const unlit = (str, line, p, monitors) => (monitors?.length === 1 ? { [UNLIT]: () => withBeacon(str, line, p, { target: null }) } : null);
+
 // 模型画的是平移、旋转前的坐标。一塔一物可能复用上次的模型，不能改它的设备数组。
 export function withMonitors(model, monitors) {
   if (!monitors?.length) return model;
@@ -92,10 +98,30 @@ export function withMonitors(model, monitors) {
   return { ...model, devices: [...(model.devices ?? []), ...devices] };
 }
 
+/** 流速监测器的检测线：成品每分钟到几个亮绿灯。跨线图两块各一台，加起来。没放的是 null。结果里带着，页面不画 */
+export const watchOf = (monitors) => (monitors?.length ? Math.round(monitors.reduce((n, { parameters: q }) => n + (q.targetCargoAmount * 360) / q.periodTicksCount, 0) * 10) / 10 : null);
+
 // 页面已抽好号。直接调用后台的旧入口也只在开新图时抽一次，继续优化沿用这个 p。
 export function withMonitorIP(p) {
   if (p.beacon === '0' || validIP(p.monitorIP)) return p;
   return { ...p, monitorIP: drawMonitorIP() };
+}
+/** 排好的图换一个联动编号：信标和流速监测器一起换。没放监测器的信标不联动（0），不动 */
+export function withIP(str, ip) {
+  if (!str || !validIP(ip)) return str;
+  const bp = fromStr(str);
+  for (const { itemId, parameters: q } of bp.buildings) {
+    if (itemId === 2030) q.digitalSignalId = ip;
+    else if (itemId === 2401 && q._defaultParams[6] > 0) q._defaultParams[6] = ip;
+  }
+  return toStr(bp);
+}
+
+/** 流速监测器换统计时长（span，帧）和检测线（line，每分钟几个），图里只有一台的才用。返回 { blueprint, watch } */
+export function withLamp(str, { span, line }) {
+  const bp = fromStr(str), lamps = bp.buildings.filter((b) => b.itemId === 2030);
+  for (const { parameters: q } of lamps) Object.assign(q, { periodTicksCount: span, targetCargoAmount: Math.round((line * span) / 360) });
+  return { blueprint: toStr(bp), watch: watchOf(lamps) };
 }
 
 /**

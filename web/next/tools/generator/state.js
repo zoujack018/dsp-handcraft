@@ -16,7 +16,7 @@ const TECH = 'dsphc-tech';
 
 /** 每项能取的值（同旧版页面上的单选） */
 export const CHOICES = {
-  layout: ['line', 'flat', 'tower'], effort: ['normal', 'fine'], lat: ['equator', 'high', 'globe'], warper: ['1', 'shared', '0'], beacon: ['1', '0'], rust: ['1', '0'],
+  layout: ['line', 'flat', 'tower'], effort: ['normal', 'fine'], lat: ['equator', 'high', 'globe'], warper: ['1', 'shared', '0'], beacon: ['1', '0'], extra: ['1', '0'], rust: ['1', '0'],
   assembler: ['2303', '2304', '2305', '2318'], smelter: ['2302', '2315', '2319'], chemical: ['2309', '2317'], lab: ['2901', '2902'],
   belt: ['1', '2', '3'], sorter: ['2011', '2012', '2013', '2014'], station: ['ils', 'pls', ''], power: ['substation', 'tesla', ''],
   pile: ['1', '2', '3', '4'], pilertech: ['0', '1', '2', '3', '4', '5', '6'], spray: ['0', ...[1, 2, 3].flatMap((l) => [String(l), `${l}|speed`, `${l}|machines`, `${l}|power`, `${l}|last`])],
@@ -177,7 +177,7 @@ function readBack() {
  * 新版没有的长宽比、全站同步的科技（别的页面改了它跟着换；叠几层另外比，lib/pile.js）、物品面板翻到第几页这种只管界面的、以前没有这一项它补上的默认
  */
 const NOT_OWN = new Set([...TECH_NAMES, 'page', 'barOff', 'orient', 'orientPicked', 'targetId', 'rate', 'legacyTarget', 'sprayway', 'aspect']);
-const NEW_ONLY = ['piler', 'fold', 'globe']; // 旧版没有的几项：照旧版那份读的时候，新版自己存的留着
+const NEW_ONLY = ['piler', 'fold', 'extra', 'globe']; // 旧版没有的几项：照旧版那份读的时候，新版自己存的留着
 function editedInOld(then, now) {
   const a = fromOld(parse(then)), b = fromOld(parse(now));
   if (!b) return false;
@@ -314,6 +314,7 @@ export function paramsOf(st) {
     ...(st.piler === '0' ? { piler: '0' } : {}), // 勾了「不用自动集装机」才带，不勾的和以前一样
     ...(st.fold === '0' ? { fold: '0' } : {}), // 勾了「带子不上下叠」才带
     ...(st.layout === 'line' && !consume && !st.onGlobe && !DSQ ? { even: true } : {}), // 要多少出多少（src/plan/exact.js）：全球的一块地方、DSQ 没量过，先不开
+    ...(st.extra === '0' && st.layout === 'line' && !consume && !st.onGlobe && !DSQ ? { calcCount: true } : {}), // 关了「冗余设计」（DSQ 没有这一行）：台数照量产计算器的（worker/params.js 的 asCounted）
     ...(st.layout === 'line' || consume ? { carve: true } : {}), lat: st.lat, stationPrefs: st.stationPrefs ?? null, orient: 'h', labstack: st.labstack, lumino: 1, wind: 100,
     // 不带 big：大的线切不切成块排由后台定（worker/big.js 的 wantsBig，标准在 src/plan/big/worth.js；用户 12/24「这个不用交给用户决定」），
     // 切成块拼的大图照 draw.js 的 drawBig 画、below.js 的 mosaicLines 写说明

@@ -78,7 +78,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
   let selected = null;
   let d = null, sheet = null, mount = null, mode = 'view', floor = 0, lastW = 0;
   let mobile = phone(), zoom = 100;
-  // 滚轮平常滚页面，点过画布才缩放；大图铺满时没有页面可滚，直接缩放。
+  // 滚轮平常滚页面，点过一次画布才缩放；大图铺满时没有页面可滚，直接缩放。
   // 触屏：全图单指滚页面，放大后单指拖图。点选和双指缩放一直能用
   const surface = cam.querySelector?.('.nx-pan'), paper = surface ?? cam;
   const zooming = wheelArea(cam, () => document.body.classList.contains('gn-big'));
@@ -157,8 +157,8 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
       lay.innerHTML = '';
       viewer.reset();
     },
-    /** 看哪层：'all' 总览（地面实线、高架叠在一起），别的是层高 + 1，看那一层（下面出楼层图） */
-    floor(v, fit = true) {
+    /** 看哪层：'all' 总览（地面实线、高架叠在一起），别的是层高 + 1，看那一层。放大到哪、挪到哪都不动（用户 12/29） */
+    floor(v) {
       if (!d) return;
       if (mount?.setLevel) { // 大图：只换带子那层（看高架时机器变淡），不出楼层图
         mount.setLevel(v === 'all' ? 'all' : Number(v) - 1);
@@ -166,7 +166,6 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
       }
       floor = v === 'all' ? 0 : Number(v) - 1;
       dimFloors(cam, v === 'all' ? null : floor); // 看某一层：主图上别的层淡下去（楼层小图在右栏，画布底下不再出楼层图，用户 12/25）
-      if (fit) viewer.fit();
     },
     /** 供电范围开 / 关 */
     cover(on) { box.classList.toggle('cover', on); },

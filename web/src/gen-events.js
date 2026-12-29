@@ -1,5 +1,6 @@
 // 生成器发的事件里由结果算出来的几项（格式见 server/report/README.md）：ok 的 result、失败以后接着生成的 prev。
 // 只用生成结果已有的数；没有除带利用率时不发这一项。
+import { crossArea } from './sheet-area.js';
 import { changedKeys } from './telemetry.js';
 
 const ARRAYS = new Set(['ejector', 'silo', 'receiver', 'solar', 'exchanger', 'fuel', 'wind', 'grid', 'turret', 'collector']);
@@ -11,8 +12,6 @@ const quality = (cells, area) => {
   if (!(area > 0 && used >= belt && belt >= 0 && used <= area)) return null;
   return { util: r3(used / area), exBelt: r3((used - belt) / area), belts: num(belts) };
 };
-/** 跨 46.8° 线的图：两块不一样宽，面积是两块各自的宽 × 长相加 */
-const crossArea = ({ south, north }) => south.x * south.y + north.x * north.y;
 
 /** 后台排出来的一张（有带、一塔一物、各种阵列、跨线图、切块拼成的大图）→ result；数照标题栏、图纸参数（fillSheetStats、fillTitleBlock） */
 export function planResult(d) {

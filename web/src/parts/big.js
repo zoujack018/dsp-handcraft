@@ -13,8 +13,8 @@ export { MENU, EXTRA, MENU_HIGH, EXTRA_HIGH, HIGH_MAX, STRIP, shapeOptions } fro
 export { slotCaps } from '../../../src/plan/big/station-slots.js';
 export { HIGH, HIGH3, LANES } from '../../../src/emit/pack/bands.js';
 export { limitsOf, packWhole, buildWhole, wholeErrors } from '../../../src/emit/pack/whole.js';
-export { packCross, crossErrors, CROSS_STEPS, CROSS_CIRCLE, CROSS_ZONES, SOUTH_ROWS } from '../../../src/emit/pack/cross.js';
-export { packBlocks, placesOf, landsSomewhere, fitsCircle, CIRCLE, packSteps } from '../../../src/emit/pack/index.js';
+export { layCross, buildCross, crossErrors, CROSS_STEPS, CROSS_CIRCLE, CROSS_ZONES, SOUTH_ROWS } from '../../../src/emit/pack/cross.js';
+export { layBlocks, buildBlocks, placesOf, landsSomewhere, fitsCircle, CIRCLE, packSteps } from '../../../src/emit/pack/index.js';
 export { goalsFor } from '../../../src/plan/flow-check.js';
 
 // ---------- 估多宽、要多久 ----------
@@ -65,8 +65,9 @@ export function guessFull(blocks, high, fold = true) {
  */
 const SPRAYED = 1.6; // 喷增产剂的多几条带子、好多喷涂机，叠起来费时
 export const blockSeconds = (b) => (0.9 + 1.15 * (b.area / 1000) ** 0.7) * (b.calc.units.some((u) => u.spray) ? SPRAYED : 1);
-/** 几个种子一起装一回大约几秒 */
-const PACK_SECONDS = 8;
+/** 几个种子一起装一回大约几秒：一张大图的、全球里整条带的（步数另算，见 whole.js） */
+const PACK_SECONDS = 5;
+const WHOLE_PACK_SECONDS = 8;
 /** 高纬度的：拼图步数少，一两回就成；块小、三种都是省时那档，排一块只要赤道的四成（考试 31 张，实际是估的 0.74～2.43 倍，中位 1.02） */
 const CROSS_PACK_SECONDS = 3;
 const CROSS_SHARE = 0.4;
@@ -83,7 +84,7 @@ export function guessSeconds(blocks, lanes, slow = 1, high = false) {
 export function guessWholeSeconds(blocks, lanes, slow = 1, high = false, grow = false) {
   const once = (menu) => {
     const each = blocks.flatMap((b) => menu.map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));
-    return Math.max(each.reduce((a, x) => a + x, 0) / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS);
+    return Math.max(each.reduce((a, x) => a + x, 0) / lanes, ...each) + (high ? CROSS_PACK_SECONDS : WHOLE_PACK_SECONDS);
   };
   const first = high ? WHOLE_MENU_HIGH : WHOLE_MENU;
   return slow * (once(first) + (grow ? once(high ? first : [...first, ...WHOLE_MORE]) : 0));
@@ -110,7 +111,7 @@ export function countedCalc(calc, buildings) {
 
 const isBelt = (id) => id >= 2001 && id <= 2003;
 const isSorter = (id) => id >= 2011 && id <= 2014;
-/** 蓝图的说明：尺寸、怎么拼的、有多少建筑（名字、图标 packBlocks 写好了）。size：尺寸那句自己写（全球里整条带的） */
+/** 蓝图的说明：尺寸、怎么拼的、有多少建筑（名字、图标 buildBlocks 写好了）。size：尺寸那句自己写（全球里整条带的） */
 export function described(str, { w, h, north = 0, high = false, kinds, copies, buildings, size: own = null }) {
   const count = (keep) => buildings.filter(keep).length;
   const size = own ?? (!high ? `${w}×${h} 格，只能贴在赤道附近` : north ? `线南 ${w}×${SOUTH.H}、线北 ${north}×${h - SOUTH.H} 格，贴在 46.8° 线上` : `${w}×${h} 格，贴在 28.8°～46.8° 之间`);

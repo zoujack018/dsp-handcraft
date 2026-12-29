@@ -3,6 +3,7 @@ export default {
   '「{0}」的分拣器运力不足。': 'The sorters for {0} cannot keep up.',
   '「{0}」的分拣器运力不足，建议试用{1}。': 'The sorters for {0} cannot keep up. Try {1}.',
   // 多放了几台工厂（extra-note.js）
+  '可能不够：有条送{0}的带子每分钟只够 {1} 个，要 {2} 个。': 'It may fall short: a belt carrying {0} can only move {1}/min of the {2} needed.',
   '分拣器送得慢，会多放 1 台工厂。换{0}可以少放。': 'These sorters are slow, so the plan adds 1 extra factory. With {0} it needs fewer.',
   '分拣器送得慢，会多放 1 台工厂。': 'These sorters are slow, so the plan adds 1 extra factory.',
   '分拣器送得慢，多放了 1 台工厂。换{0}可以少放。': 'These sorters are slow, so 1 extra factory was added. With {0} it needs fewer.',
@@ -17,6 +18,7 @@ export default {
   '产量不够': 'Below target',
   '产量不够，换一张再排': 'Falls short of the rate, trying another layout',
   '产量不够，多留点余量再排': 'Falls short of the rate, laying out again with more margin',
+  '产量不稳，加几台再排': 'Output swings, laying out again with a few more machines',
   '留 {0}% 余量要 {1} 个，现在只能送 {2} 个。': 'With {0}% headroom that is {1}, but they can only move {2}.',
   '已用最高档。请降低产量，或把这道工序拆到另一张蓝图。': 'Already using the fastest sorters. Lower the rate or move this step to another blueprint.',
   '{0} 的「{1}」每台需 {2}/分，预留 {3}% 后需 {4}/分。{5} 根 {6} 格长的分拣器合计 {7}/分。': 'Each factory making {0} needs {2} {1}/min, or {4}/min with {3}% headroom. {5} sorters spanning {6} cells can move {7}/min in total.',
@@ -666,6 +668,8 @@ export default {
   '60 格': '60 slots',
   '垂直建造（研究站、仓最多叠几层）': 'Vertical Construction (max lab / depot stack)',
   '垂直建造（研究站最多叠几层）': 'Vertical Construction (max lab stack)',
+  '最多叠': 'Stack up to',
+  '研究站最多叠几层': 'Max lab stack',
   '一塔一物': 'One station, one item',
   '{0} 要几带': '{0}: how many belts',
   '1 带 = 传送带每分钟运的 × 站出货叠几层': '1 belt = belt items per minute × station stack',
@@ -709,8 +713,6 @@ export default {
   '目标': 'Target',
   // 页面最下面的反馈
   '反馈问题': 'Report a problem',
-  '问题修复记录': 'Recent fixes',
-  '读档后分拣器断开': 'Sorter links lost on load',
   '排不出来、贴进游戏不对、页面出错，或者有想要的功能，写在这里发给作者。': "Line won't lay out, blueprint wrong in the game, something broken on the page, or a feature you'd like? Write it here and it goes to the author.",
   '遇到了什么问题？怎么操作时出现的？': 'What went wrong, and what were you doing when it happened?',
   '附带设备信息（浏览器、系统、处理器核数、内存、屏幕大小）': 'Include device info (browser, OS, CPU cores, memory, screen size)',

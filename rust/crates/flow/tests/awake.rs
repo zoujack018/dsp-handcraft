@@ -425,3 +425,43 @@ fn wakes_across_groups_in_the_same_frame() {
     assert!(x.len() > 100, "只送走 {} 叠", x.len());
     assert_eq!(x, y);
 }
+
+/// 流速监测器：每 5 分钟里最少过几个，和一帧一帧数的一样；要不要它，别的结果都不变
+#[test]
+fn lamps_match_counting_every_frame() {
+    let (mut busy, mut parts) = (0, 0);
+    for seed in 0..60u64 {
+        let mut r = Rng(seed * 53 + 11);
+        let (net, order) = draws(&mut r, &[0, 0, 1]);
+        let net = Net::from_v(&net).unwrap();
+        let mut o = Order::from_v(&order).unwrap();
+        (o.from, o.minutes, o.enough) = (vec![0.0], 15.0, 9.0);
+        let bare = run_plain(&net, &o);
+        o.lamps = vec![3600, 61, 2880];
+        let (a, exits) = run_exits(&net, &o, false);
+        assert_eq!(a.rates, bare.rates, "种子 {seed}");
+        assert_eq!((a.full, &a.curve), (bare.full, &bare.curve), "种子 {seed}");
+        assert!(bare.lows.is_empty() && bare.idle.is_empty() && !a.idle.is_empty());
+        let ran = a.ran as usize; // 转圈了提前停的，后面没有真的一叠一叠，只比停之前的几段
+        for (goal, spans) in o.goals.iter().zip(&a.lows) {
+            let mut sum = vec![0; ran + 1]; // 开工到这一帧之前一共送走几个
+            for e in exits.iter().filter(|e| e.2 == goal.item && (e.0 as usize) < ran) {
+                sum[e.0 as usize + 1] += e.3 as u32;
+            }
+            for t in 0..ran {
+                sum[t + 1] += sum[t];
+            }
+            for (lows, &span) in spans.iter().zip(&o.lamps) {
+                for (k, &low) in lows.iter().enumerate().take(ran / 18000) {
+                    let least = (k * 18000 + 1..=(k + 1) * 18000)
+                        .map(|t| sum[t] - sum[t.saturating_sub(span as usize)])
+                        .min();
+                    assert_eq!(Some(low), least, "种子 {seed}，第 {k} 段，{span} 帧");
+                    parts += (low > 0) as i32;
+                }
+            }
+        }
+        busy += (a.rates[0] > 0.0) as i32;
+    }
+    assert!(busy > 20 && parts > 60, "出了成品的 {busy} 张，监测器一直有数的 {parts} 段");
+}

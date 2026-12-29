@@ -1,15 +1,21 @@
 // 网页后台（web/src/worker.js）的一段：出图后试跑产量。
+import { monitorSlack } from '../../../src/codec/monitor.js';
 import { emitBlueprint } from '../../../src/emit/blueprint.js';
 import { ITEMS } from '../../../src/gamedata.js';
+import { lookTasks } from '../../../src/plan/calm.js';
+import { lampFor } from '../../../src/plan/lamp.js';
 import { firstOnly, flowTasks, flowVerdict, fullSure, shareOk, shortGoals, steadyRun } from '../../../src/plan/flow-check.js';
 import { planRough } from '../../../src/plan/index.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { runTask } from '../../../src/plan/tasks.js';
 import { FLOW_ENGINE_WAIT_MS, RETRY_FACTOR, RETRY_MAX_MS, RETRY_MIN_MS } from '../../../src/plan/tuning-live.js';
+import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineParts } from './describe.js';
 import { flowGoals } from './goals.js';
 import { pilerTechOf } from './params.js';
+import { UNLIT, withLamp } from './station.js';
 import { hub } from './state.js';
+import { yieldCurve } from '../yield-curve.js';
 import { engineApply, poolReady } from './threads.js';
 
 export const retryMs = (first) => Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, first * RETRY_FACTOR));
@@ -21,15 +27,21 @@ function flowJobs(d, p) {
   if (x.skip) console.info(`[dsp-handcraft] 没试跑产量：${x.skip}`);
   return x.tasks ?? null;
 }
-/** 几次试跑合起来 { ok, share 出到几成, full 从空图开工到满产要几分钟（够产、量得准的才有）, goals: [{ name, rate 要多少, got 实际出多少, short 没产够 }]（每分钟）} */
+/** 从开工到满产那一段：{ full 几分钟满产, curve 产量曲线（yield-curve.js）}。没有曲线的（旧引擎）只写引擎给的 full，慢的成品那个数不准，不写 */
+export function rampOf({ ok, full, curve }, goals) {
+  const c = yieldCurve(goals.map((g) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate })), curve, ok);
+  if (!c) return full != null && fullSure(goals) ? { full } : null;
+  return { ...(ok ? { full: c.full } : null), curve: c };
+}
+/** 几次试跑合起来 { ok, share 出到几成, full 从空图开工到满产要几分钟（够产的才有）, curve 产量曲线, goals: [{ name, rate 要多少, got 实际出多少, short 没产够 }]（每分钟）} */
 function flowResult(runs, p) {
   if (!runs?.every(Boolean)) return null;
   const verdict = flowVerdict(runs);
   if (!verdict) return null;
-  const { ok, share, rates, full } = verdict;
+  const { ok, share, rates } = verdict;
   const goals = flowGoals(p);
   const short = shortGoals(goals, rates);
-  return { ok, share, ...(full != null && fullSure(goals) ? { full } : null), goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate, got: rates[i], short: !ok && short[i] })) };
+  return { ok, share, ...rampOf(verdict, goals), goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate, got: rates[i], short: !ok && short[i] })) };
 }
 /** 打开页面后的第一张常常赶在 wasm 编好之前就排完（照 JS 排的）：编好了就换上来试跑，还没编好等 1 秒，只等这一回（网慢的不能每张都等） */
 let flowWaited = false;
@@ -137,13 +149,61 @@ export async function flowSteady(list, p, { helpers, off = () => false } = {}) {
       const r = await steadyRun(tasks, goals, run);
       if (!r) return null;
       if (shareOk(r)) return { ...(flowResult(await Promise.all(tasks.map(run)), p) ?? list[i].flow), steady: r.share };
-      return { ok: false, share: r.share, steady: r.share, goals: goals.map((g, k) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate, got: r.rates[k], short: !shareOk({ share: r.rates[k] / g.rate }) })) };
+      const curve = list[i].flow?.curve; // 曲线还是平时那次的：从开工画起
+      return { ok: false, share: r.share, steady: r.share, ...(curve ? { curve } : null), goals: goals.map((g, k) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate, got: r.rates[k], short: !shareOk({ share: r.rates[k] / g.rate }) })) };
     }));
     return got.every(Boolean) ? got : null;
   } catch (e) {
     console.info(`[dsp-handcraft] 没量长时间的产量：${e.message}`);
     return null;
   }
+}
+
+const MINUTE = 3600; // 帧
+/**
+ * 从开工起连着看久一点（src/plan/calm.js），只出一种成品的才看；工厂多过 upto 台的不看。返回 { looks 派的活, runs 结果, rate 每分钟要几个,
+ * need 流速监测器一个统计时长里到几个亮绿灯, spans 看了哪几种统计时长（帧，头一种是图上现在的）, run 怎么派, lamps 图上有几台监测器 }；看不了的返回 null
+ */
+export async function flowLook(d, p, upto, helpers) {
+  try {
+    const goals = flowGoals(p), jobs = goals.length === 1 && flowJobs(d, p);
+    if (!jobs || jobs[0].net.facs.length > upto || engineMode() !== 'rust') return null;
+    const { rate } = goals[0], marks = fromStr(d.blueprint).buildings.filter((b) => b.itemId === 2030).map((b) => b.parameters);
+    const span = marks[0]?.periodTicksCount ?? MINUTE, need = marks.length ? marks.reduce((n, q) => n + q.targetCargoAmount, 0) / 10 : ((rate - monitorSlack({ rate })) * span) / MINUTE;
+    const spans = [...new Set([span, MINUTE])], looks = lookTasks(jobs, spans);
+    helpers ??= await poolReady();
+    // 没有帮手线程的，跑一次让一下，取消的消息才进得来
+    const run = helpers ? (t) => helpers.run(t) : async (t) => { await new Promise((go) => setTimeout(go)); return runTask(t); };
+    const runs = await Promise.all(looks.map(run));
+    return runs.every((r) => r?.lows) ? { looks, runs, rate, need, spans, run, lamps: marks.length } : null;
+  } catch (e) {
+    console.info(`[dsp-handcraft] 没看产量稳不稳：${e.message}`);
+    return null;
+  }
+}
+
+/** 平时那趟够产就停，曲线只到那里；看稳不稳的那几趟（flowLook 的 runs）跑得久，把后面接上，页面和另一头那张比时横轴要长些。开工先后一样的那趟，前面一个数不差，认它 */
+export function longer(flow, runs) {
+  const [g] = flow?.curve?.goals ?? [];
+  if (!g || flow.curve.goals.length > 1) return flow;
+  for (const r of runs ?? []) {
+    const pts = yieldCurve([g], r.curve, false)?.goals[0].pts;
+    if (pts?.length > g.pts.length && g.pts.every((v, i) => v === pts[i])) return { ...flow, curve: { ...flow.curve, goals: [{ ...g, pts }] } };
+  }
+  return flow;
+}
+
+/** 只有一台流速监测器的图，检测线照它自己的试跑定（src/plan/lamp.js），怎么设都会闪的拿掉。seen 是 flowLook 看过的；返回要改的几项，不用改的是 null */
+export function lampOf(d, seen) {
+  if (seen?.lamps !== 1 || d.flow?.ok === false) return null;
+  const lamp = lampFor(seen.runs, seen.rate, seen.spans);
+  if (lamp === undefined) return null; // 还没满产，说不准：照原来的
+  if (lamp) {
+    const got = withLamp(d.blueprint, lamp);
+    return d.text === d.blueprint ? { ...got, text: got.blueprint } : got; // 跨线图带着两份一样的，旧版页面复制的是 text
+  }
+  const bare = d[UNLIT]?.();
+  return bare ? { blueprint: bare.blueprint, energy: bare.energy, watch: null, model: { ...d.model, devices: d.model.devices.filter((x) => x.kind !== 'monitor') } } : null;
 }
 
 /** 没裁的候选先跑一次头一段：不够的多半裁好了也不够，不值得再裁、再查（367 张里 246 张头一次不够，裁好了够的只有 15 张）。返回出到几成，够了是 1，量不了是 0 */

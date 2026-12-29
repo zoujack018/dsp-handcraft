@@ -185,7 +185,7 @@ const CHARGE = 300;
 const prefsOf = ({ stationPrefs: p }) => ({ ...p, station: { workEnergyPerTick: CHARGE, ...p?.station } });
 /** 一块地方当一份普通的设置（paramsOf 用）。极地没有产线，照高纬度给，阵列另带纬度带。搜索力度、全息信标、准备翘曲器左栏不给选，存着的不动，离开全球照旧 */
 export function plotState(st, key) {
-  return { ...st, ...own(plotData(st, key)), lat: plotOf(key).lat ?? 'high', layout: 'line', effort: 'normal', beacon: '0', warper: '1', stationPrefs: prefsOf(st), globe: null, onGlobe: true };
+  return { ...st, ...own(plotData(st, key)), lat: plotOf(key).lat ?? 'high', layout: 'line', effort: 'normal', extra: '1', beacon: '0', warper: '1', stationPrefs: prefsOf(st), globe: null, onGlobe: true };
 }
 
 /** 存的时候：选中的那块也收一份。返回能存的样子 */

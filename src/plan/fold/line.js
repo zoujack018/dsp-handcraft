@@ -28,7 +28,7 @@ const clearAt = (bp, clear) => clear >= 1 || firstClear(bp.buildings, NARROW.fil
  *   watch 成品是哪样：它进站那条带上给流速监测器留一格，
  *   roll 只做它：{ from 起点, seed }，照叠好的一张换着走法再走一份（roll.js）；rolls 叠完自己再换着走法走几份，
  *   trial: false 只叠不试跑（many.js 自己挑哪张去试），again 直接从「边叠边试跑」那遍做起 }
- * 回 { ok: true, str, w, h, stats { area, usedCells, exBelt, beltCells }, share 试跑出到几成（够是 1）, rates, full 几分钟满产, untried } 或 { ok: false, why, near }；
+ * 回 { ok: true, str, w, h, stats { area, usedCells, exBelt, beltCells }, share 试跑出到几成（够是 1）, rates, full 几分钟满产, curve 产量曲线（flowVerdict）, untried } 或 { ok: false, why, near }；
  * trial: false 时回 { ok: true, all: 最小的几张 { str, w, h, stats, untried, flow 试跑要派的几份活（量不了是 null） }，小的在前 }。
  * near：都产不够时出得最多的那张（同样的格式），平铺的也产不够时调用方再比
  */
@@ -70,7 +70,7 @@ function runLine({ str, sprayed, high = false, side = null, seed = FOLD_SEED, wo
       return null;
     }
     const got = trial(bp.buildings, { goals, stack, tech }, workOnly ? until : until + GRACE, counts);
-    const one = { str: s, w, h, stats, saved: made.saved, share: got && (got.ok ? 1 : got.share), rates: got?.rates ?? null, full: got?.full, untried: untriedMachines(bp) };
+    const one = { str: s, w, h, stats, saved: made.saved, share: got && (got.ok ? 1 : got.share), rates: got?.rates ?? null, full: got?.full, curve: got?.curve, untried: untriedMachines(bp) };
     seen.set(s, one);
     if (got && !got.ok && !got.late && (!near || one.share > near.share)) near = one;
     return one;

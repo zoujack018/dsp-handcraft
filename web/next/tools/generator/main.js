@@ -111,13 +111,15 @@ const put = (k, h) => {
   const el = $(`[data-slot="${k}"]`), v = inner(h), a = document.activeElement;
   if (!el || drawn.get(k) === v) return;
   // 整颗星可能正拖着；行列提交时要更新说明，也要留着两个输入框让 Tab 接着走。
-  if ((k === 'view' && v.includes('class="gn-gm"') && el.querySelector('.gn-gm')) ||
+  // 图下面那格：后台补来对比线时，蓝图字符串框里选中的字、焦点都留着。
+  if ((k === 'res' && el.firstElementChild) || (k === 'view' && v.includes('class="gn-gm"') && el.querySelector('.gn-gm')) ||
       (k === 'opts' && v.includes('class="gn-num"') && el.firstElementChild)) {
     into(el, h);
     drawn.set(k, v);
     return;
   }
-  if (a && el.contains(a) && (a.isContentEditable || a.matches('input, textarea:not([readonly]), select'))) return;
+  const typing = a && el.contains(a) && (a.isContentEditable || a.matches('input, textarea:not([readonly]), select'));
+  if (typing && !(k === 'strip' && el.firstElementChild)) return; // 那排十格一处一处改，正在填的数不动
   if ((k === 'strip' || k === 'xside') && el.firstElementChild) { // 那排十格、右栏只改变了的几处：开着的菜单淡出去、开关换颜色有过渡，不是整块一下子换掉
     const t = document.createElement('template'), was = [...el.querySelectorAll('.gn-rv')].map((e) => e.textContent);
     t.innerHTML = v;
@@ -172,7 +174,7 @@ function morph(a, b) {
   if (a.nodeType === 3) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
   if (a.nodeType !== 1) return;
   const keep = ['open', 'shut'].filter((c) => a.classList.contains(c));
-  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'style' && a.nodeName === 'TEXTAREA')) a.removeAttribute(name); // 玩家拉高的框照留
   for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
   if (a.nodeName === 'INPUT' && a !== document.activeElement && a.value !== b.value) a.value = b.value; // 编辑过以后只改属性清不掉行列
   for (const c of keep) a.classList.add(c);
@@ -193,7 +195,7 @@ const root = $('.gn'), canvas = $('.gn-canvas');
 const narrow = blueprintScreen();
 /** 页面现在的样子和数：fc 预告、sc 原理图怎么摆、res 排好的结果、drawn 画好的图、run 生成中 */
 const ui = { look: 'open', peek: 'plan', fc: null, sc: null, res: null, drawn: null, str: '', run: null, copied: false, err: null, chain: null,
-  floor: 'all', rail: 'power', pwMode: 'work', cover: false, side: null, note: null, rustOff: false, uses: lastUses(st) };
+  floor: 'all', rail: 'yield', pwMode: 'work', cover: false, side: null, note: null, rustOff: false, uses: lastUses(st) };
 /** 画好的图放在画布里看（board.js，和解码那块 draw.js、右栏详情 detail.js 一起用到才下） */
 let board = null, D = null, PN = null, B = null, FL = null;
 /** 圣诞装饰（festive.js）：过了季节不下。每次重画以后补一遍灯 */
@@ -211,7 +213,7 @@ let RP = null;
 const rep = () => (RP ??= import('./report.js'));
 /** 这张图能继续优化时，是用哪份设置排的（同旧版 improveKey；设置改了就对不上）；planKey 是正在排的那份 */
 let improveKey = null, planKey = null;
-const keyOf = (p) => { const { again, monitorIP, big, ...same } = p; return JSON.stringify(same); }; // big：整条排太慢改切块排时带的（同旧版 paramsKey）
+const keyOf = (p) => { const { again, monitorIP, big, calcCount, ...same } = p; return JSON.stringify(same); }; // big：整条排太慢改切块排时带的（同旧版 paramsKey）；calcCount：关了「冗余设计」的
 const nameToId = (name) => idOfName.get(name);
 /** 控制台里 await dspEngineStats() 看后台线程和各帮手线程用的哪份搜索引擎、退回 JS 几次和原因（同旧版） */
 const statsWaits = new Map();
@@ -325,6 +327,12 @@ function onMessage(m) {
     onResult(m.data).then(() => globe.took());
   } else if (m.type === 'improved' && m.id === reqId) {
     onImproved(m.data);
+  } else if (m.type === 'bare') {
+    // 后台照计算器的台数另排了一张，给产量那页比；这张图已经不在的不要（继续优化没换时还是原来那张）
+    if ((m.id !== reqId && m.id !== ui.res?.at) || !ui.res?.more) return;
+    if (!m.data) return; // 照计算器的台数排不成
+    ui.res.other = shown.other = m.data;
+    if (ui.look === 'done' && ui.drawn) { renderRail(); renderRes(); } // 图还没画完就到了的：画完一起画，先画会把右栏收掉一下
   } else if (m.type === 'engineState') {
     rustState(m.state);
   } else if (m.type === 'engineFail') {
@@ -477,10 +485,17 @@ function setAmount(v) {
 }
 /** 目标数自己改了：几排 × 几列清掉，不然后台又按排法把数写回来 */
 const dropGrid = (g) => { delete g.rows; delete g.cols; };
-// 左栏的几排 × 几列：改完（回车、点别处）才算
+// 左栏的几排 × 几列、「研究站」菜单里的层数：改完（回车、点别处）才算
 document.addEventListener('change', (e) => {
   const el = e.target.closest?.('.gn-num[data-k]');
   if (!el) return;
+  if (el.dataset.k === 'labstack') {
+    const v = Math.min(P.LAB_MOST, Math.max(1, Math.round(Number(el.value)))), same = !el.value || v === Number(st.labstack);
+    el.value = same ? st.labstack : v; // 清空了、填过头的也写回来
+    if (same) return;
+    st.labstack = v;
+    return changed({ tech: ['labstack'] });
+  }
   const t = useTarget(st);
   if (!t) return;
   const key = el.dataset.k === 'grid-rows' ? 'rows' : 'cols';
@@ -556,10 +571,12 @@ function render() {
   renderGoal();
   const counts = L === 'done' || L === 'error' ? ui.drawn?.counts ?? null : null;
   const tech = P.techFold({ open: ui.techOpen, preset: presetName(), list: P.techList(st, fc, counts), note: L === 'open' || L === 'run' });
-  put('opts', P.optionRows(st, { frac: fracOn(), fc: ui.fc, tech, plots: globe.on() ? G.picked(st).map((p) => p.data) : null, own: !globe.on() ? st : globe.goal.none ? null : globe.goal.st }));
+  put('opts', P.optionRows(st, { frac: fracOn(), fc: ui.fc, tech, plots: globe.on() ? G.picked(st).map((p) => p.data) : null, own: !globe.on() ? st : globe.goal.none ? null : globe.goal.st, kept: extraOff() }));
   renderStrip();
-  put('near', globe.on() && !whole ? P.nearHead(plotOf(st.globe.at).name, globe.sheets()) : '');
-  show('near', globe.on() && !whole && !(L === 'open' && globe.graph)); // 看工序图时不出：底栏有「整颗星」，放在图上会压住卡片
+  const near = globe.on() && !whole;
+  root.classList.toggle('gn-in', near && pre()); // 工序图往下让一行，不压住「返回」
+  put('near', near ? P.nearHead() : '');
+  show('near', near);
   if (whole) renderPlanet();
   else if (L === 'open' || L === 'run') {
     const fracT = st.targets.some((t) => fracMode(st, t)), arrayName = fc?.byFactory?.[0]?.name ?? '阵列', unitOf = arrayUnit();
@@ -616,13 +633,25 @@ function render() {
   renderRail();
   renderSide();
   renderPhone();
-  // 图的下面：画好了（或者出了一张不能用的）写要注意的、图上的字母、蓝图字符串，不然只有空的字符串框
+  renderRes();
+  paintXmas();
+}
+/** 产量那页列的建筑、和另一头比的（yield.js 的 vs）。跨 46.8° 线的、全球里一张张排的没有另一头可比 */
+function vsNow() {
+  const d = ui.look === 'done' ? ui.res : null;
+  if (!d?.more) return null;
+  return { more: d.more, other: globe.on() || d.kept ? null : d.other ?? null, lean: !!d.lean };
+}
+/** 产量那页点了看哪种成品 */
+const yieldLook = () => ({ pick: ui.pick ?? null });
+/** 图的下面：画好了（或者出了一张不能用的）写要注意的、图上的字母、蓝图字符串，不然只有空的字符串框 */
+function renderRes() {
+  const whole = planet();
   const R = whole ? globe.whole && { str: globe.whole.str, canCopy: true, unlock: '', letters: [] } : !pre() && ui.str && B && ui.res && !ui.res.error ? {
-    str: globe.whole?.str ?? ui.str, canCopy: canCopy() && !globeWait(), debug: canDebug(), unlock: ui.unlock,
-    letters: P.letterRows(ui.drawn?.groups, nameOf),
+    str: soloNow()?.str ?? ui.str, canCopy: globe.on() ? globeCan() : canCopy(), debug: canDebug(), unlock: ui.unlock,
+    letters: P.letterRows(ui.drawn?.groups, nameOf), flow: ui.look === 'done' ? ui.res.flow : null, vs: vsNow(), look: yieldLook(),
   } : null;
   put('res', P.resultBlocks(R));
-  paintXmas();
 }
 /** 画好、报错后的左下角：继续优化 / 换个排法（复制蓝图回到右上角，用户 12/19 晚）；报错时升级带子、分拣器，或者再排一次 */
 function goAfter() {
@@ -641,12 +670,23 @@ const canDebug = () => ui.look === 'error' && hasResult() && !ui.flat && (ui.res
 const globeWait = () => globe.on() && !['whole', 'apart'].includes(globe.stage);
 /** 这时「下一步」写它走到哪了；报错的那张只在还要接着排时才算 */
 const globeHold = () => globeWait() && (ui.look === 'done' || (ui.look === 'error' && globe.stage === 'run'));
+/** 全球放大看着一块时，它单独的那张：右上角复制的就是它（用户 12/29）。看整颗星、这块还没拼好的是 null */
+const soloNow = () => (globe.on() && !planet() ? globe.solo(st.globe.at) : null);
+/** 全球里右上角那个大按钮能不能点。没拼成、连单独的也没有时，复制画布上这一张；这块有好几张的，复制完自己换到下一张（globe-run.js 的 copied） */
+const globeCan = () => (planet() ? !!globe.whole : !!soloNow() || (!globeWait() && canCopy()));
 /** 全球的复制按钮上写什么（平常是 undefined）；要解锁什么才建得了的照旧写在副行 */
-const globeCopy = () => { const g = globe.on() ? P.GLOBE_COPY[globe.stage === 'whole' && st.globe.on.length < 2 ? 'one' : globe.stage] : undefined; return g && { ...g, ...(slowPaste(globe.whole?.buildings) ? P.GLOBE_COPY.slow : {}), ...(ui.unlock ? { sub: ui.unlock } : {}) }; };
+function globeCopy() {
+  if (!globe.on()) return undefined;
+  const one = soloNow(), few = st.globe.on.length < 2, { stage } = globe;
+  const g = stage !== 'apart' && few ? P.GLOBE_COPY.one : planet() || stage === 'apart' ? P.GLOBE_COPY[stage] : { title: P.GLOBE_COPY.apart.title, sub: plotOf(st.globe.at).name };
+  const s = !one && !planet() && canCopy() ? globe.sheet : null, paste = s?.times > 1 ? `这张图要贴 ${s.times} 次` : '';
+  return { ...g, ...(s?.all > 1 ? { sub: `第 ${s.i}/${s.all} 张${paste && `，${paste}`}` } : paste ? { sub: paste } : {}), ...(slowPaste((one ?? globe.whole)?.buildings) ? P.GLOBE_COPY.slow : {}), ...(ui.unlock ? { sub: ui.unlock } : {}) };
+}
 /** 顶上一排最右那格：画好后橙色「复制蓝图」，别的时候灰着写什么时候能复制 */
 function copyCell() {
-  if (planet() && !globe.whole) return P.copyOff(globe.stage === 'apart' ? (globe.any ? '没拼成一张，点一块单独复制' : '没拼成一张') : P.GLOBE_COPY[globe.stage].sub);
-  if (canCopy() || globe.whole) return globeWait() ? P.copyOff(P.GLOBE_COPY[globe.stage].sub) : P.hotCopy(ui.str.length, ui.copied, ui.unlock, globeCopy()); // 整个星球拼好了的，看着空着的那块也能复制
+  if (globe.on() && globeCan()) return P.hotCopy(ui.str.length, ui.copied, ui.unlock, globeCopy());
+  if (planet() || (globe.on() && ui.look !== 'error')) return P.copyOff(globeWait() ? P.GLOBE_COPY[globe.stage].sub : planet() && globe.any ? '没拼成一张，点一块进去复制' : '没拼成一张');
+  if (canCopy()) return P.hotCopy(ui.str.length, ui.copied, ui.unlock);
   return P.copyOff(ui.look === 'error' ? '这张图不能用' : ui.run?.improve ? '优化完能复制' : '生成后能复制');
 }
 /** 生成前预告里分拣器那句（同旧版预告下面那行小字，用户 12/23「预告和出图各写一句」）：会多放几台工厂、换哪档可以少放，或者建议换哪档。
@@ -661,10 +701,12 @@ function aheadNote() {
 function noteNow() {
   if (planet() || ui.run) return null;
   if (ui.look === 'error') {
-    const up = P.upgradesOf(ui.err?.up).length, wait = globeHold(); // 全球还要接着排的，左下角给的是下一张，这里不给按钮
-    return { bad: true, live: true, title: ui.err?.title ?? '这张图不能用', text: ui.err?.text ?? '', ...(wait ? {} : up ? { act: 'upgrade', word: P.upgradeWord(ui.err.up) } : { act: 'regen', word: '再排一次' }) };
+    // extra 关了「冗余设计」排不成的：换设备也治得了、又没见过开着的排成，就给换设备。wait 全球还要接着排的，左下角给的是下一张，这里不给按钮
+    const up = P.upgradesOf(ui.err?.up).length, extra = !globe.on() && !!lastParams?.calcCount && !ui.err?.retry && (!up || !!versus), wait = globeHold();
+    return { bad: true, live: true, title: ui.err?.title ?? '这张图不能用', text: (extra ? ui.err?.why : null) ?? ui.err?.text ?? '', ...(wait ? {} : extra ? { act: 'extra-on', word: '打开冗余设计' } : up ? { act: 'upgrade', word: P.upgradeWord(ui.err.up) } : { act: 'regen', word: '再排一次' }) };
   }
-  return ui.look === 'done' && B && ui.res ? B.warnOf(ui.res, { flat: ui.flat }) : null;
+  const n = ui.look === 'done' && B && ui.res ? B.warnOf(ui.res, { flat: ui.flat }) : null;
+  return n?.act === 'regen' && ui.res.lean ? { ...n, act: 'extra-on', word: '打开冗余设计' } : n; // 关了「冗余设计」才不够的
 }
 function renderNote() {
   const n = noteNow(), was = !!$('.gn-notice');
@@ -689,7 +731,7 @@ function renderBar() {
   const canPick = !(st.layout === 'tower' && !consumeMode(st)) && ui.fc && !ui.fc.error && !ui.fc.frac && ui.chain?.units?.some((u) => u.state === 'line' || u.state === 'external');
   const tower = st.layout === 'tower' && !consumeMode(st);
   const need = P.barNeed({ look: L, tower, fc: tower && fcWait ? null : ui.fc, res: ui.res, running: !!ui.run });
-  const reads = P.barCells(readCells(), { full: L === 'done' ? ui.res?.flow?.full : null }), note = ui.note;
+  const reads = P.barCells(readCells(), { full: L === 'done' ? ui.res?.flow?.full : null, curve: !!ui.res?.flow?.curve }), note = ui.note;
   put('bar', note && (narrow.matches || (note.guide && need?.cell)) ? P.noticeBar(note)
     : pre() ? P.barPlan(ui.peek, { layout: L === 'run', canPick: !!canPick, zoom: graph.zoom, moved: gcam.moved(), reads, need, hint: L === 'run' ? ui.run?.stage ?? '' : '', tip: L === 'open' ? aheadNote() : null, graph: globe.on() ? globe.graph : null, note })
       : L === 'error' ? P.barError({ levels, floor: ui.floor, reads: ui.drawn ? [['尺寸', `${ui.drawn.size[0]}×${ui.drawn.size[1]}`, '格']] : [], need, note })
@@ -780,7 +822,7 @@ function renderRail() {
   $('.gn')?.classList.toggle('gn-railed', on);
   const y = $('.gn-rail [role=tabpanel]')?.scrollTop ?? 0, tab = $('.gn-rtab.on')?.dataset.v; // 点下面的楼层卡片不跳回顶上
   const byproducts = ui.look === 'done' ? ui.res?.mosaic?.spill ?? ui.res?.byproducts : null;
-  put('rail', on ? P.rail({ byproducts, tab: ui.rail, cards: railCards(ui.drawn), floor: ui.floor, energy: ui.look === 'done' ? ui.res?.energy ?? null : null, byType: ui.drawn?.power?.byType ?? [], mode: ui.pwMode }) : '');
+  put('rail', on ? P.rail({ byproducts, tab: ui.rail, cards: railCards(ui.drawn), floor: ui.floor, energy: ui.look === 'done' ? ui.res?.energy ?? null : null, byType: ui.drawn?.power?.byType ?? [], mode: ui.pwMode, flow: ui.look === 'done' ? ui.res?.flow : null, vs: vsNow(), look: yieldLook() }) : '');
   const body = $('.gn-rail [role=tabpanel]');
   if (body && tab === $('.gn-rtab.on')?.dataset.v) body.scrollTop = y;
 }
@@ -831,6 +873,7 @@ function patchStation(k, storage, set, warper = false) {
     if (ui.res) {
       ui.res.blueprint = r.blueprint;
       ui.res.stationCfg = r.stationCfg;
+      storage.forEach((x, i) => { if (x) ((cells[ui.res.lean ? 'lean' : 'plain'] ??= {})[k] ??= {})[r.stationCfg[k].storage[i].itemId] = x; });
       if (r.charge && ui.res.energy) Object.assign(ui.res.energy, r.charge);
     }
     globe.edited(warper ? k : null);
@@ -953,18 +996,34 @@ function generate({ checkSize = false } = {}) {
   hold = false; // 分享来的方案点了「生成蓝图」才存
   ui.back = null;
   save();
-  const params = paramsOf(st), key = JSON.stringify(params);
-  params.again = presses.get(key) ?? 0; // 同样的设置再点一次换一个种子（同旧版）
-  presses.set(key, params.again + 1);
+  const params = paramsOf(st);
+  if (keptExtra()) delete params.calcCount;
+  const lean = !!params.calcCount, same = (p) => !!p && anyPrefs(p) === anyPrefs(params), was = same(shown?.params) ? shown.params : null; // was 上一张排完的，同一题才算
+  const flip = !!was && !!was.calcCount !== lean, back = !!was && !flip && lastParams !== was && same(lastParams) && !!lastParams.calcCount !== lean; // flip 换到另一头；back 换过去没排完（点了停下）又换回来
+  const swap = flip || back, key = keyOf(params);
+  params.again = swap ? was.again : presses.get(key) ?? 0; // 同样的设置再点一次换一个种子（同旧版）；只动了「冗余设计」的不换，两张好比，后台多半也留着
+  if (!swap) presses.set(key, params.again + 1);
+  versus = (flip ? shown.flow : back || (was && lean) ? shown.other : null) ?? null;
+  ui.pick = null;
   nextSeq();
-  runPlan(params, { timed: !ui.fc?.big?.will, rescue: !!ui.fc?.rescue });
+  runPlan(params, { timed: !ui.fc?.big?.will, rescue: !!ui.fc?.rescue, swap });
 }
+/** 关了「冗余设计」也照开着的排：会切成块排的大图各块自己凑整，减不掉；分馏塔阵列没有多放的；没有 Rust 引擎就不试跑，产量差多少说不出来 */
+const keptExtra = () => !!(ui.fc?.big?.will || ui.fc?.frac) || !cutOn() || st.rust !== '1';
+/** 左栏那行灰不灰：图上这张（正在排的也算）真是照关着的排的就不灰；关着排、回来说照开着排的（kept），切成块拼的，灰掉。开着排成跨线图的不灰：关了少几台，有的就不用分两块了 */
+const extraOff = () => (ui.look !== 'open' && lastParams?.calcCount && !ui.res?.kept ? false : keptExtra() || (ui.look === 'done' && !!(ui.res?.kept || ui.res?.mosaic)));
+const anyPrefs = (p) => keyOf({ ...p, stationPrefs: null }); // 画好以后改过物流站设置的也算同一题
+let versus = null; // 新的一张排好以后拿来比的：「冗余设计」另一头那张的试跑结果
+let cells = {}; // 开着（plain）、关了（lean）「冗余设计」的那张各改过哪几格物流站：{ 第几座站: { 物品: { localRole, remoteRole, max } } }。来回换时交给后台改好再交图
 /** 排这一份（种子 again 已经带好；同旧版 app.js 的 plan）。只有直接生成计时（一塔一物、消耗页的阵列不用搜，无带也不用）：
  *  force 强制继续（种子不换，不计时）；timed 为假：这次真会切成块排的大线（预告的 big.will；ok 只是切得成，切块新标准以后 1000～1499 台多半 ok 而不 will，照整条排、要计时），不计时；rescue：到时限还没排完就改成切块排，不问；
- *  elapsed：整条排到时限改来切块排的，前面用掉的毫秒接着算进用时 */
-let planIP, lastParams = null;
-function runPlan(params, { force = false, timed = true, rescue = false, elapsed = 0 } = {}) {
+ *  elapsed：整条排到时限改来切块排的，前面用掉的毫秒接着算进用时；swap：只动了「冗余设计」，后台多半留着那张、马上就回 */
+let planIP, lastParams = null; // 交给后台的上一份
+let shown = null; // 上一张排完的（排不成的也算，点了停下的不算）{ params, flow, other }：不留整张图，占内存
+function runPlan(params, { force = false, timed = true, rescue = false, elapsed = 0, swap = false } = {}) {
   dropPaused(); // 暂停着的那一份不接着排了
+  const lean = !!params.calcCount;
+  if (!swap && !force) cells = {};
   cutFor = null;
   forced = force;
   lastParams = params;
@@ -980,11 +1039,11 @@ function runPlan(params, { force = false, timed = true, rescue = false, elapsed 
   ui.str = '';
   ui.err = null;
   ui.copied = false;
-  engine.send({ type: params.layout === 'flat' ? 'beltless' : 'plan', id: reqId, params: { ...params, monitorIP: planIP } });
+  engine.send({ type: params.layout === 'flat' ? 'beltless' : 'plan', id: reqId, compare: true, swap, edits: cells[lean ? 'lean' : 'plain'], params: { ...params, monitorIP: planIP } });
   if (narrow.matches) phPage('bp');
   look('run');
   tick();
-  if (!force && timed && params.layout === 'line' && direct()) startClock(reqId, params, rescue);
+  if (!force && timed && params.layout === 'line' && direct()) startClock(reqId, params, rescue && !lean); // 关了「冗余设计」的后台不切块（worker/run.js）
 }
 
 // ---------- 排有带的时限（同旧版 app.js 的 beltTimeout，decisions「引擎和默认值」那条 50 / 100 秒的规矩） ----------
@@ -1159,11 +1218,15 @@ async function onResult(d, { improved = false } = {}) {
   if (cutRun && d?.ms > 0) Object.assign(d, { ms: d.ms + cutRun.elapsed, late: cutRun.elapsed }); // 整条排到时限改来切块的：整条排用掉的算进用时
   else if (d && !(d.ms > 0) && ui.run) d.ms = performance.now() - ui.run.t0 + ui.run.base; // 无带、阵列的回信不带用时（或写 0）：照页面自己记的
   finishRun();
+  const lean = !!lastParams?.calcCount, kept = !!(d?.kept || (lean && d?.cross) || (improved && ui.res?.kept)); // kept 关着点的、后台照开着的排的（worker/judge.js）
+  if (improved) cells[lean ? 'lean' : 'plain'] = null; // 换过图了，改过的格子不跟着
+  if (d && !d.error) Object.assign(d, { at: id, kept, lean: lean && !kept, other: (improved ? ui.res?.other : null) ?? versus }); // 产量那页比的；继续优化换了图，比的还是原来那张。跨线图开关一样
   ui.res = d;
+  shown = { params: lastParams, flow: d?.flow, other: d?.other ?? versus };
   ui.str = '';
   if (!d || d.error) {
     if (!improved) { const c = reportCtx(), fl = sent?.layout === 'flat' ? {} : null; rep().then((r) => r.reportResult(d, c, { flat: fl })); }
-    ui.err = d?.upgrade ? { ...P.upgradeSay(d.upgrade), up: d.upgrade } : { title: '排不了', text: d?.error ?? '后台没回结果，再点一次「生成蓝图」' }; // 改来切块排的也照后台的原句（同旧版 setStatus(d.error)）
+    ui.err = d?.upgrade ? { ...P.upgradeSay(d.upgrade), up: d.upgrade } : { title: '排不了', text: d?.error ?? '后台没回结果，再点一次「生成蓝图」', retry: !d?.error || d.error === '请重试' }; // retry：和设置没关系，再排一次就行。改来切块排的也照后台的原句（同旧版 setStatus(d.error)）
     look('error');
     if (cutRun && d && !d.full) { // 块也没排成（一个星球放不下的除外）：照超时弹窗问，「强制继续」同一个种子整条排到底（同旧版 finish）
       forcedParams = { ...cutRun.params, big: '0' }; // 刚切过没成：直接整条排到底，别又停下来切（同旧版）
@@ -1188,8 +1251,7 @@ async function onResult(d, { improved = false } = {}) {
     B = below;
     board ??= createBoard(canvas, { onPick: pickDetail, onClear: () => {
       if (ui.side?.kind === 'guide') return;
-      if (ui.side && ui.side.kind !== 'power') closeSide();
-      else if (ui.floor !== 'all') floorTo('all');
+      if (ui.side && ui.side.kind !== 'power') closeSide(); // 选好的楼层留着：点一下画布是为了用滚轮（用户 12/29）
     } });
     if (ui.side && ui.side.kind !== 'power') ui.side = null; // 新的一张：上一张点开的建筑、带子不认了
     if (!flat && (d.feasible === false || d.check?.ok === false)) fail = B.failOf(d, { cut: cutOn() });
@@ -1209,7 +1271,7 @@ async function onResult(d, { improved = false } = {}) {
     ui.drawn = null;
     // 画图的代码是用到才下的：页面开了几天、网站换过版的下不到（Chrome、Firefox、Safari 报的字各不一样）
     const gone = /dynamically imported module|module script/i.test(e?.message);
-    ui.err = { title: '画不出这张图', text: gone ? '刷新页面再试一次' : e?.message || '蓝图解不开' };
+    ui.err = { title: '画不出这张图', retry: true, text: gone ? '刷新页面再试一次' : e?.message || '蓝图解不开' };
     return look('error');
   }
   ui.str = named;
@@ -1230,8 +1292,8 @@ async function onResult(d, { improved = false } = {}) {
     ui.err = { ...fail, text: [fail.why, ui.drawn?.marked ? '图上已标红。' : '', fail.fix].join('') };
     return look('error');
   }
-  // 只有有带的直接生成能继续优化（阵列、一塔一物、跨线图、切块拼成的大图不行，同旧版）：大图的后台记着的是没排成的那张整条图
-  if (!flat && !d.array && !d.cross && !d.mosaic && planKey) improveKey = planKey;
+  // 只有有带的直接生成能继续优化（阵列、一塔一物、切块拼成的大图不行）：大图的后台记着的是没排成的那张整条图。DSQ 没有 Rust，南北两块的图重排太慢
+  if (!flat && !d.array && !d.mosaic && !(DSQ && d.cross) && planKey) improveKey = planKey;
   look('done');
   // 这次打开页面第一次出无带蓝图：弹一次怎么用（同旧版 flatHowto）
   if (flat && !howtoShown) {
@@ -1272,6 +1334,7 @@ const globe = createGlobe({
     ui.chain = chain;
     ui.sc = fc.graph ? scheme(fc.graph) : null;
     nextSeq();
+    versus = ui.pick = null;
     runPlan(params, { timed: !fc.big?.will, rescue: !!fc.rescue });
     planKey = null; // 后面还有几张要排：这一张不能再继续优化
   },
@@ -1396,16 +1459,14 @@ function setArray(id, cur) {
 }
 /** 目标现在在哪一页：物品、建筑、消耗 */
 const pageOf = (t) => (t && (launchMode(st, t) || fracMode(st, t)) ? '3' : String(byId.get(t?.id)?.page ?? 1));
-/** 点了画布上的一块：排好的直接复制它的蓝图（用户 12/27）；还没排的选中它，左上角就改它，画布换到它的工序图（用户 12/27；阵列没有工序图，只选中）。
- *  zoom 是点了「放大」、底栏的「工序图」：有排好的图就看图，没有的问这一块的预告、画工序图 */
-function plotTo(key, zoom = false) {
+/** 点了画布上的一块（底栏的「工序图」也是）：放大进去，左上角就改它（用户 12/29）。有排好的图就看图，没有的问这一块的预告、画工序图；还没排的阵列没有工序图，只选中 */
+function plotTo(key) {
   const had = document.activeElement !== document.body;
   if (globe.running) return; // 正在排：看着整颗星一块一块画出来
-  if (!zoom && globe.stage === 'join') return toast('正在拼，等几秒再点', { kind: 'go' });
-  if (!zoom && globe.solo(key)) return copy('plot', key);
   const known = chainReady && !fcWait && planetSide.at === key && planetSide.chain === ui.chain; // 这一块的预告和工序图都在手上：不用再问，马上换
-  globe.look(zoom || globe.opens(key));
+  globe.look(globe.opens(key));
   flipped = !planet();
+  if (ui.copied) markCopied(false); // 「已复制」说的是换画面以前的那张
   if (globe.pick(key)) return refocus(had, '[data-act="g-whole"]');
   if (!known) ui.fc = ui.chain = null; // 后台回话前先换过去，别留着上一块的工序图
   render();
@@ -1422,6 +1483,7 @@ function planetBack() {
   const had = document.activeElement !== document.body;
   globe.look(false);
   flipped = true;
+  if (ui.copied) markCopied(false);
   ui.back = null;
   ui.side = null;
   big(false);
@@ -1514,6 +1576,7 @@ document.addEventListener('click', (e) => {
     return generate({ checkSize: true });
   }
   if (act === 'regen') return generate();
+  if (act === 'extra-on') { st.extra = '1'; changed(); return generate(); }
   // 换配方（样图 v4）：画好的图先留着，回到工序图换珍奇、换配方；什么都没改的话「回到刚才的蓝图」还能回去
   if (act === 'fix' && ui.look === 'done' && hasResult()) {
     ui.back = { size: ui.drawn.size };
@@ -1565,11 +1628,23 @@ document.addEventListener('click', (e) => {
     render();
     return fx($('.gn-rail [role=tabpanel]'), SOFT, 200);
   }
+  if (act === 'yield') { // 宽屏底栏「满产」：右栏换到产量那页
+    ui.side = null;
+    ui.rail = 'yield';
+    render();
+    return fx($('.gn-rail [role=tabpanel]'), SOFT, 200);
+  }
   if (act === 'pw-mode') { // 用电：额定功耗 ↔ 待机功耗（用户 12/25）
     ui.pwMode = t.dataset.v === 'idle' ? 'idle' : 'work';
     renderRail();
     renderSide();
     return fx($('.gn-rail .gn-pw') ?? $('.gn-panel .gn-pw'), SOFT, 200);
+  }
+  if (act === 'yield-pick') { // 点哪种成品就看哪种
+    ui.pick = t.dataset.v;
+    renderRail();
+    renderRes();
+    return document.querySelectorAll('.gn-yl-big, .gn-yl').forEach((e) => fx(e, SOFT, 200));
   }
   if (act === 'rail') {
     if (ui.rail === t.dataset.v) return;
@@ -1591,7 +1666,6 @@ document.addEventListener('click', (e) => {
   // 继续优化时「停下」是交回到这时最好的那张（后台 stop）；普通生成时是不要这一轮了（后台 cancel，同旧版）
   if (act === 'stop') return ui.run?.improve ? engine.send({ type: 'stop', id: reqId }) : cancelRun();
   if (act === 'copy') return copy();
-  if (act === 'copy-one') return copy('one');
   if (act === 'copy-part') return copy('part', Number(t.dataset.v));
   if (act === 'copy-debug') return copy('debug');
   if (act === 'pick') return pickGoal(st.sel);
@@ -1615,9 +1689,8 @@ document.addEventListener('click', (e) => {
     st[act] = t.dataset.v;
     return changed();
   }
-  if (act === 'g-copy') return copy('plot', t.dataset.v);
-  if (act === 'g-plot' || act === 'g-zoom') return plotTo(t.dataset.v, act === 'g-zoom');
-  if (act === 'g-graph') return plotTo(st.globe.at, true);
+  if (act === 'g-plot') return plotTo(t.dataset.v);
+  if (act === 'g-graph') return plotTo(st.globe.at);
   if (act === 'g-whole') return planetBack();
   if (act === 'g-tick') {
     globe.tick(t.dataset.v);
@@ -1629,7 +1702,6 @@ document.addEventListener('click', (e) => {
     globe.twin();
     return changed();
   }
-  if (act === 'g-sheet') return globe.sheet(Number(t.dataset.v));
   if (act === 'g-more') return globe.more();
   if (act === 'tech') return techMenu(t);
   if (act === 'techfold') { ui.techOpen = !ui.techOpen; return render(); }
@@ -1689,6 +1761,7 @@ function placeSubs(cell) {
 }
 /** 键盘在那排的菜单里：上下在一列里挪，右边进二级菜单，左边退回来（同计算器） */
 function stripArrow(e) {
+  if (e.target.matches?.('.gn-num')) return false; // 填数时上下键是加减一
   const b = e.target.closest?.('.gn-rc .gn-mb'), step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (!b) {
     const cell = step && e.target.closest?.('.gn-rc.open');
@@ -1921,7 +1994,7 @@ document.addEventListener('click', (e) => {
   } catch {
     return; // 浏览器不让存：不带
   }
-  const str = globe.whole?.str ?? ui.str; // 全球拼好了：看整张
+  const str = (planet() ? globe.whole : soloNow())?.str ?? ui.str; // 全球：看整颗星时是拼好的整张，放大看一块时是它单独的那张
   if (!(canCopy() || globe.whole) || !str.startsWith('BLUEPRINT:')) return;
   try {
     sessionStorage.setItem(VIEW_BP, str);
@@ -2003,25 +2076,25 @@ function markCopied(on) {
   renderPhone();
 }
 const AIM = '已复制，对着信标贴'; // 后贴的说这句，别的词都不带：底栏只放得下这么长（aim）
-/** 全球里复制的是哪一张：空的是右上角，拼好的一起复制，没拼成的复制正看着的那块；part 分开贴的第 i 份；plot 画布上 i 这一块；one 正看着的那块，有好几张图的只复制看着的那张（回空的，照平常的复制） */
+/** 全球里复制的是哪一张：part 分开贴的第 i 份；空的是右上角那个大按钮：看整颗星时一起复制，放大看着一块时只复制它（它单独的那张没有，回空的，照平常的复制画布上这张） */
 function globePiece(how, i) {
   const once = (n) => (slowPaste(n) ? '已复制，贴下去要等很久' : '已复制，贴一次就行');
-  const whole = globe.whole, at = how === 'plot' ? i : st.globe.at;
+  const whole = globe.whole, { at } = st.globe;
   if (how === 'part') {
     const p = whole?.parts[i];
     return p && { str: p.str, run: whole.run, what: 'part', same: () => globe.whole === whole, done: () => globe.partCopied(i), aim: i > 0, say: i ? AIM : '已复制，先贴这份' };
   }
-  if (!how && whole) return { str: whole.str, run: whole.run, what: 'whole', same: () => globe.whole === whole, done: () => {}, say: once(whole.buildings) };
-  const one = globe.solo(at);
-  if (!one || (how === 'one' && globe.many)) return null;
+  if (planet()) return whole && { str: whole.str, run: whole.run, what: 'whole', same: () => globe.whole === whole, done: () => {}, say: once(whole.buildings) };
+  const one = soloNow();
+  if (!one) return null;
   const near = (one.near ?? []).filter((k) => st.globe.on.includes(k)); // 弹射器旁边不能后贴高的建筑
   const aim = st.globe.on.length > 1 && !near.length && globe.begun(at);
   return { str: one.str, run: one.run, what: at, same: () => globe.solo(at) === one, done: () => globe.soloCopied(at), aim, say: st.globe.on.length < 2 ? once(one.buildings) : near.length ? `${plotOf(at).name}已复制。要和${near.map((k) => plotOf(k).name).join('、')}一起贴，分两次会变红` : aim ? AIM : `${plotOf(at).name}已复制${slowPaste(one.buildings) ? '，要等很久' : ''}` };
 }
-/** how：空的是那个大按钮，part、plot、one 见 globePiece，debug 不能用的图复制去排查 */
+/** how：空的是那个大按钮，part 见 globePiece，debug 不能用的图复制去排查 */
 async function copy(how = '', i = 0) {
   const debug = how === 'debug', piece = globe.on() && !debug ? globePiece(how, i) : null;
-  if ((!how && globeWait()) || (!piece && ['part', 'plot'].includes(how))) return;
+  if ((!how && globe.on() && !globeCan()) || (!piece && how === 'part')) return;
   const str = piece?.str ?? ui.str, seq = piece?.run.seq ?? shownSeq, res = ui.res, id = reqId;
   const current = () => (piece ? piece.same() : res === ui.res && seq === shownSeq && str === ui.str && id === reqId && (debug ? canDebug() && $('.gn-debug')?.open : canCopy()));
   if (!current()) return;
@@ -2040,7 +2113,7 @@ async function copy(how = '', i = 0) {
     $('#gn-debug-msg').textContent = '已复制，仅供排查';
     return;
   }
-  if (!how) markCopied(true);
+  if (!how) markCopied(!piece || piece.what === (planet() ? 'whole' : st.globe.at)); // 剪贴板还没写完就换了画面：不写在新画面上
   else if (piece && ui.copied) markCopied(false); // 剪贴板里换成这一份了
   if (piece) piece.done();
   else globe.copied();
@@ -2051,7 +2124,7 @@ async function copy(how = '', i = 0) {
   }
   // 样图 16：复制了说一句，这一张还没点过赞的右边多一个「觉得好用，点个赞」（点之前不露总数，用户 12/10 定的）
   const split = res?.array?.plan?.engine === 'tower' && P.towerSplit(res.array.plan);
-  toast(piece?.say ?? (split ? `已复制，${split.text}` : ui.flat ? '已复制，进游戏按 O，贴进蓝图库' : how ? `${plotOf(st.globe.at).name}已复制` : '已复制'), {
+  toast(piece?.say ?? (split ? `已复制，${split.text}` : ui.flat ? '已复制，进游戏按 O，贴进蓝图库' : '已复制'), {
     kind: 'ok', guide: !ui.flat && !piece?.aim, ms: 8000, act: DSQ || piece?.aim || likedSeq === seq ? '' : 'like', word: '觉得好用，点个赞',
   });
   if (narrow.matches && !ui.flat && ui.ph !== 'bp') phPage('bp');
@@ -2106,8 +2179,8 @@ function renderPhone() {
     : !fc ? { title: '生成蓝图', act: 'generate', sub: queued ? P.WAIT : P.PREPARE }
     : reason && !editing() ? { title: '先改设置', act: 'generate', off: true }
     : L === 'run' || ui.run?.improve ? { title: '停下', act: 'stop', sub: words?.hint ?? `${pct}%` }
-    : globeHold() || (planet() && globe.stage === 'apart') ? P.phoneGlobe(globe.stage, globe.sub)
-    : L === 'done' || globe.whole ? { title: ui.copied ? '再复制' : globeCopy()?.title ?? '复制蓝图', act: 'copy', off: !canCopy() && !globe.whole, sub: ui.copied ? '进游戏按 O 贴进去' : globeCopy()?.sub ?? (ui.unlock || `${num(ui.str.length)} 字符`) }
+    : !soloNow() && (globeHold() || (planet() && globe.stage === 'apart')) ? P.phoneGlobe(globe.stage, globe.sub)
+    : L === 'done' || globe.whole ? { title: ui.copied ? '再复制' : globeCopy()?.title ?? '复制蓝图', act: 'copy', off: globe.on() ? !globeCan() : !canCopy(), sub: ui.copied ? '进游戏按 O 贴进去' : globeCopy()?.sub ?? (ui.unlock || `${num(ui.str.length)} 字符`) }
     : L === 'error' ? (P.upgradesOf(ui.err?.up).length ? { title: P.upgradeTitle(ui.err.up), act: 'upgrade' } : { title: '再排一次', act: 'regen' }) : { title: '生成蓝图', act: big ? 'too-big' : 'generate', sub: globe.on() ? globe.sub : fc && !fc.error ? `${num(fc.machines)} 台建筑` : '' };
   put('phbar', phoneBar({ pages: [['set', '设置', goal], ['bp', '图纸', sheet]], on: ui.ph, hot }));
 }
@@ -2188,7 +2261,7 @@ document.addEventListener('focusout', (e) => {
 
 // ---------- 画好的图：看哪层、继续优化 ----------
 function resetFloor() {
-  if (ui.floor !== 'all') board.floor('all', false); // 淡化样式在画布上，换图也会留下；不改取景
+  if (ui.floor !== 'all') board.floor('all'); // 淡化样式在画布上，换图也会留下
   ui.floor = 'all';
 }
 /** 看哪层：'all' 总览，别的看那一层（层高 + 1，半层是 '1.5'；下面出楼层图，同预览器） */
@@ -2208,7 +2281,7 @@ function improve() {
   reqId++;
   runBenchMs = benchMs;
   startRun(true); // 优化时长由后台按这张图的用时决定
-  engine.send({ type: 'improve', id: reqId });
+  engine.send({ type: 'improve', id: reqId, compare: true });
   render();
   tick();
 }
@@ -2232,8 +2305,8 @@ async function onImproved(d) {
     planKey = key;
     await onResult(d, { improved: true }); // 照新出一张那样画（improveKey 跟着这张）
     if (ui.look !== 'done' || ui.res !== d) return;
-    const [w1, h1] = [d.metrics?.width ?? w0, d.metrics?.height ?? h0];
-    toast(w1 * h1 < w0 * h0 ? `排得更紧了：${w0}×${h0} 变成 ${w1}×${h1}，用时 ${secs} 秒` : `带子更少了，用时 ${secs} 秒`, { kind: 'ok' });
+    const [w1, h1] = [d.metrics?.width ?? w0, d.metrics?.height ?? h0], [a0, a1] = d.cross ? im.area : [w0 * h0, w1 * h1]; // 跨线图两块不一样宽，写一共少了几格
+    toast(!(a1 < a0) ? `带子更少了，用时 ${secs} 秒` : d.cross ? `占地少了 ${a0 - a1} 格，用时 ${secs} 秒` : `排得更紧了：${w0}×${h0} 变成 ${w1}×${h1}，用时 ${secs} 秒`, { kind: 'ok' });
   } else {
     render();
     toast(im.dry ? `再也排不出新样子，这张应该到头了，用时 ${secs} 秒` : `没找到更紧的，用时 ${secs} 秒`, { kind: 'info' });

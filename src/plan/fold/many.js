@@ -210,7 +210,7 @@ export async function foldMany(first, next, helpers, { cap, roof = cap, ms, most
     const v = (await Promise.race([trialOf(x, one), patience(time).then(() => null)])) ?? verdictOf(trials.get(x).runs);
     if (!v) continue; // 量不了，或者回来的几次还定不下来
     const { flow, again, bends, ...rest } = x;
-    const r = { ...rest, share: v.ok ? 1 : v.share, rates: v.rates, full: v.full };
+    const r = { ...rest, share: v.ok ? 1 : v.share, rates: v.rates, full: v.full, curve: v.curve };
     if (v.ok) {
       best = { from: one.from, r: { ok: true, ...r } };
       break;
@@ -242,7 +242,7 @@ export async function foldMany(first, next, helpers, { cap, roof = cap, ms, most
     const v = k && (await Promise.race([keep(), tired.then(() => null)]));
     if (v && !halted()) {
       const { flow, again, bends, ...rest } = k.x;
-      const r = { ...rest, share: v.ok ? 1 : v.share, rates: v.rates, full: v.full };
+      const r = { ...rest, share: v.ok ? 1 : v.share, rates: v.rates, full: v.full, curve: v.curve };
       if (v.ok) best = { from: k.one.from, r: { ok: true, ...r } };
       else if (v.share != null) nearer(k.one.from, r); // 不够的也比比谁出得多
     }

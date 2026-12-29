@@ -1,16 +1,27 @@
 // 网页后台（web/src/worker.js）的一段：页面的设置翻成计算器、规划器要的写法。
 import { BELT_SPEED, LAT_ZONE_KEYS, PILE_SORTER_TECH, freeZone } from '../../../src/gamedata.js';
+import { calculate } from '../../../src/calc/calculator.js';
 import { arrayZone, bandZone, reachDeg } from '../../../src/launch/latitude.js';
 import { tallness } from '../../../src/metrics/shape.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { exactLine, refit } from '../../../src/plan/exact.js';
 import { productCapOf } from '../../../src/plan/route.js';
+import { feedShare } from '../../../src/plan/sorter-fed.js';
 import { fitSplits } from '../../../src/plan/splitfit.js';
-import { CROSS_ROWS, EFFORT, FOLD_BELT, NORMAL_EQUATOR } from '../../../src/plan/tuning-live.js';
+import { trimTops } from '../../../src/plan/supply.js';
+import { CROSS_ROWS, EFFORT, FOLD_BELT, NORMAL_EQUATOR, ROUND_LANES } from '../../../src/plan/tuning-live.js';
 import { recipeSprays, sprayOf, starterMachines } from '../line-tech.js';
+import { crossArea } from '../sheet-area.js';
 
 // 三档和接力参数见 src/plan/tuning.js。高纬保留标准档完整步数，其他地区用缩短版。
 export const effortOf = (p) => (EFFORT[p.effort || 'normal'] === EFFORT.normal && beltZoneOf(p) !== 'high' ? NORMAL_EQUATOR : EFFORT[p.effort || 'normal']);
+
+/** 各轮退火分给各线程：轮数补成线程数的整数倍，搜得更广（4 线程时细档 6 轮补成 8 轮）。
+ *  线程多过 ROUND_LANES 时只按 ROUND_LANES 补，多的线程留给初始解和后处理：多出来的轮落在能效核上慢好几倍，整段要等最慢的那轮 */
+export function roundsOf(effort, pool) {
+  const lanes = pool ? Math.min(pool.size, ROUND_LANES) : 1;
+  return Math.ceil(effort.restarts / lanes) * lanes;
+}
 
 /** 4.2.0 起档位上加的搜索开关：测速那份活不带（同 FEASIBLE_FIRST） */
 export const SEARCH_420 = ['handoffLeft', 'skeletons', 'bigIters', 'attachHeur', 'relay'];
@@ -60,18 +71,48 @@ const capsOf = (p) => ({ made: productCapOf(capOptions(p)), raw: BELT_SPEED[Numb
 /** 产线的输入：zone 是按哪档纬度排，有带默认 beltZoneOf；无带蓝图传 zoneOf(p)，赤道、高纬度都按区。逐道的喷法（计算器带来的 sprayOf）照给 */
 export function lineInput(p, targets, frac, zone = beltZoneOf(p)) {
   const sp = sprayOf(p);
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, ...(recipeSprays(p) ? { sprayOf: recipeSprays(p) } : null), ...(p.spare > 1 ? { spare: p.spare, ...(p.only ? { only: p.only } : null) } : null), ...(p.even ? { even: true, caps: capsOf(p) } : null), latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, ...(recipeSprays(p) ? { sprayOf: recipeSprays(p) } : null), ...(p.spare > 1 ? { spare: p.spare, ...(p.only ? { only: p.only } : null) } : null), ...(p.even ? { even: true, caps: capsOf(p), ...(p.calm ? { calm: p.calm } : null) } : null), latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
 }
 
+/** 关了「冗余设计」（calcCount）、图又太高要分成南北两块的：两块各自凑整，台数减不掉，照开着的排 */
+export const withExtras = ({ calcCount, kept, ...p }) => (calcCount ? { ...p, ...kept } : p);
+
 export function plannedCalc(input, p) {
-  if (!input.even) return fitLine(calculateLine(input), p);
+  const plain = p.calcCount ? asCounted(input) : input.even ? null : calculateLine(input);
+  if (plain) return fitLine(plain, p, p.calcCount ? { maxExtra: 0 } : null);
   const line = exactLine(input);
   return refit(input, line, fitLine(line, p), (c) => fitLine(c, p));
 }
 
-export function fitLine(line, p) {
+/**
+ * 关了「冗余设计」：每道工序照量产计算器的台数，往上取整，别的都不加。研究站凑整叠多出来的几座也不放。
+ * 哪一道的分拣器这么多台送不过来：靠它的成品照送得动的量走带子、摆分拣器，台数不减，产量少多少由试跑量
+ */
+function asCounted(input) {
+  const calc = calculate(input), units = calc.units.map((u) => trimTops(u) ?? u);
+  const scale = new Map();
+  for (const u of calc.units) {
+    const k = feedShare(calc, u, input.labSorter, u.count);
+    if (k >= 1) continue;
+    const seen = new Set([u.id]);
+    for (const id of seen) for (const f of calc.flows) {
+      if (f.from !== id) continue;
+      if (f.to === 'OUT') scale.set(f.itemId, Math.min(k, scale.get(f.itemId) ?? 1));
+      else seen.add(f.to);
+    }
+  }
+  if (!scale.size) return { ...calc, units };
+  const had = new Map(units.map((u) => [u.id, u]));
+  const less = calculate({ ...input, targets: input.targets.map((t) => (scale.has(Number(t.target)) ? { ...t, scale: scale.get(Number(t.target)) } : t)) });
+  return { ...less, units: less.units.map((u) => {
+    const { count, stacks, levels, labs } = had.get(u.id);
+    return { ...u, count, ...(stacks == null ? null : { stacks, levels, labs }) };
+  }) };
+}
+
+export function fitLine(line, p, more = null) {
   let lanePlans;
-  const calc = fitSplits(line, capOptions(p), { adaptive: true, onPlans: plans => { lanePlans = plans; } });
+  const calc = fitSplits(line, capOptions(p), { adaptive: true, ...more, onPlans: plans => { lanePlans = plans; } });
   return lanePlans?.length ? { ...calc, lanePlans } : calc;
 }
 
@@ -81,7 +122,7 @@ export const sizeOf = (effort, p) => (w, h) => w * h * (wantsWide(effort, p) ? 1
 export const withBelts = (area, belts) => area + FOLD_BELT * belts;
 /** 产得一样多时比布局：占地加带子，竖的照搜索那样当它更大；跨线图两区各算各的。高纬度贴不下的（tall）排在贴得下的后面 */
 export function layoutCost({ cross, cells, metrics, tall }, p) {
-  if (cross) return withBelts(cross.south.x * cross.south.y + cross.north.x * cross.north.y, cells.belts);
+  if (cross) return withBelts(crossArea(cross), cells.belts);
   return withBelts(sizeOf(effortOf(p), p)(metrics.width, metrics.height), metrics.belts) + (tall ? 1e9 : 0);
 }
 export const wantsWide = (effort, p) => effort?.aspectTarget >= 1 && (p.orient || 'h') === 'h' && !(p.aspect > 0 && p.aspect < 1); // 自己选了要竖的不算

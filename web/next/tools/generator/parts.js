@@ -3,14 +3,18 @@
 //（左右 264（用户 12/25「现在的 90% 左右」）、列表图标 24、一行 36，用户 12/17 定的，见 docs/decisions.md）
 import { html, raw } from '../../ui/html.js';
 import { icon } from '../../ui/icon.js';
-import { cross, chev } from '../../ui/glyphs.js';
+import { cross, chev, redo } from '../../ui/glyphs.js';
 import { targetBlock, optRow, pickRow, stats, hotButton, rowList, doneBlock, pasteArea, progressBlock } from '../../ui/panel.js';
 import { canvasBar } from '../../ui/canvas.js';
-import { smallRate } from '../../../src/extra-note.js';
+import { lackNotes, smallRate } from '../../../src/extra-note.js';
 import { num, rateText } from '../../lib/format.js';
+import { DSQ } from '../../lib/links.js';
 import { consumeMode, launchMode, pilesOf, foldsOf, LAUNCH_UNIT, fuelOf, useTarget, gridTarget, GRID_OK, MAX_RING_PANELS, energyPer, energyCount } from './consume.js';
 import { DEFAULTS, TUNE_HIGH } from './state.js';
 import { GENERATORS } from '../../../../src/metrics/energy.js';
+import { yieldPanel } from './yield.js';
+import { minuteOf } from '../../../src/yield-curve.js';
+import { spaceOf } from '../../../src/sheet-area.js';
 
 import { ROUTE_MACHINES, BELT_TIME_LIMIT_MS, BELT_TIME_REF_BENCH_MS, BELT_TIME_FACTOR } from '../../../../src/plan/tuning.js';
 
@@ -101,6 +105,7 @@ export const OPTIONS = [
   { label: '满载模式', name: 'full', help: 'full', options: [['1', '开'], ['0', '关']], only: 'tower' },
   { label: '建设纬度', name: 'lat', help: 'lat', options: [['equator', '赤道'], ['high', '高纬度'], ['globe', '全球']] }, // 在搜索力度上面（用户 12/27）
   { label: '搜索力度', name: 'effort', options: [['normal', '标准'], ['fine', '美观']] },
+  { label: '冗余设计', name: 'extra', help: 'extra', options: [['1', '开'], ['0', '关']] }, // 有的工序比量产计算器多放几台（用户 12/29：做成左栏的开关）
   { label: '分馏阵列排法', name: 'fracengine', options: [['template', '方案 1'], ['anneal', '方案 2']], only: 'frac' },
   { label: '全息信标', name: 'beacon', help: 'beacon', options: [['1', '开'], ['0', '关']] },
   { label: '准备翘曲器', name: 'warper', help: 'warper', options: [['1', '每站'], ['shared', '共享'], ['0', '不放']] }, // 往后挪两格（用户 12/19）；字改短（用户 12/25）
@@ -108,17 +113,19 @@ export const OPTIONS = [
 /** frac：「分馏阵列排法」只在目标是重氢、选了分馏塔阵列、不用地面回路时有（同旧版 toggleFracEngine），下面写方案 2 还没进游戏验过 */
 /** 满载模式只在一塔一物时有，这时「搜索力度」「准备翘曲器」灰掉（一塔一物不搜，也不放翘曲器；用户 12/25）；
  *  消耗页的阵列「排列方案」「搜索力度」灰掉（同旧版 applyLayout），上面加它自己那几行。fc 是预告（几排 × 几列下面写用途）。
- *  全球（plots 是勾上的几块）：没有「搜索力度」「全息信标」「准备翘曲器」三行，固定标准、不放、每站（globe.js 的 plotState；用户 12/28）；用不上的排列方案灰掉；燃料是左上角那块的。own 是左上角写的那块，一块都没勾是 null。
+ *  全球（plots 是勾上的几块）：没有「搜索力度」「冗余设计」「全息信标」「准备翘曲器」四行，固定标准、开、不放、每站（globe.js 的 plotState；用户 12/28）；用不上的排列方案灰掉；燃料是左上角那块的。own 是左上角写的那块，一块都没勾是 null。
+ *  「冗余设计」：无带、一塔一物、阵列用不上，灰掉；kept：这张图要分成几块（切块、跨线），各块自己凑整，减不掉，关了也照开着的排，灰掉写「开」。
  *  外部供应那行用户 12/19 晚去掉了（生成前直接在工序图上点），科技选项是第一行 */
-export const optionRows = (st, { frac = false, fc = null, tech = '', plots = null, own = st } = {}) => {
+export const optionRows = (st, { frac = false, fc = null, tech = '', plots = null, own = st, kept = false } = {}) => {
   const consume = consumeMode(st) && !plots, tower = st.layout === 'tower' && !consume;
   const still = plots ? ['layout'] : consume ? ['layout', 'effort'] : tower ? ['effort'] : [];
   if (tower || st.station !== 'ils') still.push('warper');
+  if (kept || frac || consume || st.layout !== 'line') still.push('extra');
   // 无带和阵列把共享按每站处理，切回整条产线仍用原选择。
   const perStation = consume || st.layout === 'flat';
   const warper = still.includes('warper') ? '0' : perStation && st.warper === 'shared' ? '1' : st.warper;
-  const shown = OPTIONS.filter((o) => !(o.only === 'frac' && !frac) && !(o.only === 'tower' && !tower) && !(plots && ['effort', 'beacon', 'warper'].includes(o.name)));
-  return html`<div class="nx-opts">${tech}${consume ? consumeRows(st, fc) : plots ? fuelRow(own) : ''}${shown.map((o) => optRow({ ...o, value: o.name === 'warper' ? warper : st[o.name], disabled: o.name === 'warper' && perStation ? ['shared'] : [], ...(o.only === 'frac' ? { note: '方案 2 还没进游戏验过' } : {}), ...(still.includes(o.name) ? { off: true } : {}) }))}</div>`;
+  const shown = OPTIONS.filter((o) => !(o.only === 'frac' && !frac) && !(o.only === 'tower' && !tower) && !(plots && ['effort', 'extra', 'beacon', 'warper'].includes(o.name)) && !(o.name === 'extra' && DSQ)); // DSQ 用不了 Rust 引擎，不试跑，关了说不出产量差多少
+  return html`<div class="nx-opts">${tech}${consume ? consumeRows(st, fc) : plots ? fuelRow(own) : ''}${shown.map((o) => optRow({ ...o, value: o.name === 'warper' ? warper : o.name === 'extra' && still.includes('extra') ? '1' : st[o.name], disabled: o.name === 'warper' && perStation ? ['shared'] : [], ...(o.only === 'frac' ? { note: '方案 2 还没进游戏验过' } : {}), ...(still.includes(o.name) ? { off: true } : {}) }))}</div>`;
 };
 
 /** 读数（样图 v4 挪到底栏，见 readouts）：生成前是这条线有多大，生成中是用时和现在最好的，画好后是这张图的样子。
@@ -158,9 +165,9 @@ export function statsTower(fc, st) {
 }
 export const statsRun = ({ used, eta, best, space }) => [['已用', used, '秒'], ['预计', eta, eta === '—' ? '' : '秒'], ['现在最好', best || '—', best ? '格' : ''], ['空间利用率', space ?? '—', space != null ? '%' : '']];
 /** 出图后试跑产量够不够：不够、没试跑成的写几个字（大图是里面哪一样不够），够的是空串 */
-export const yieldWord = (res) => (res?.flow?.ok === false || res?.mosaic?.short?.some((x) => x.share > 0) ? '产量不够' : res?.mosaic?.short?.length ? '产量没核对' : '');
+export const yieldWord = (res) => (res?.flow?.ok === false || res?.mosaic?.short?.some((x) => x.share > 0) ? '产量不够' : res?.mosaic?.short?.length || (res && lackNotes(res, num).length) ? '产量没核对' : '');
 /** 画好后：尺寸、利用率、工作用电（点了开用电那栏，「用电分布」按钮去掉了）、检查（有事的点了滚到图下面那条牌子；「看条件」样图 v4 去掉了）。
- *  跨线图（含高纬度的大图）没有利用率：头两格换成南块、北块各多大（同旧版标题栏）；切块拼的大图也没有，只写尺寸；大图有一样产不够的也写产量不够 */
+ *  跨线图头两格换成南块、北块各多大（同旧版标题栏）；大图有一样产不够的也写产量不够 */
 export function statsDone(res, size) {
   const short = res.mosaic?.short?.length ?? 0;
   const flat = res.text != null && res.blueprint == null;
@@ -168,9 +175,9 @@ export function statsDone(res, size) {
   const less = yieldWord(res), last = less ? ['检查', less, '', 'to-check']
     : flat ? ['建造步骤', '看图解', '', 'howto']
     : ok ? ['检查', '通过', ''] : ['检查', '有问题', '', 'to-check'];
-  const space = res.metrics?.space?.space, c = res.cross;
-  const dims = c ? [['南块', `${c.south.x}×${c.south.y}`, '格'], ['北块', `${c.north.x}×${c.north.y}`, '格']]
-    : [['尺寸', `${size[0]}×${size[1]}`, '格'], ...(res.mosaic ? [] : [['空间利用率', space != null ? Math.round(space * 100) : '—', space != null ? '%' : '']])];
+  const space = spaceOf(res), c = res.cross, full = ['空间利用率', space != null ? Math.round(space * 100) : '—', space != null ? '%' : ''];
+  const dims = [...(c ? [['南块', `${c.south.x}×${c.south.y}`, '格'], ['北块', `${c.north.x}×${c.north.y}`, '格']] : [['尺寸', `${size[0]}×${size[1]}`, '格']]),
+    ...((c || res.mosaic) && space == null ? [] : [full])];
   if (res.array?.byCount) {
     const copies = res.array.plan.copies;
     return [dims[0], ['建筑', say(res.metrics.factories * copies), '座'], ['贴几份', say(copies), '份'], last];
@@ -214,9 +221,8 @@ export const runWords = (improve) => improve
 export const goRun = (pct, improve = false, eta = 0) => progressBlock({ pct, ...(pct == null ? runWords(improve) : { label: improve ? '继续优化' : '生成蓝图', eta: eta > 0 ? `约 ${say(eta)} 秒` : '' }) });
 /** 画好后：有带的直接生成、设置没改过时大字是「继续优化」（接着这张搜）；别的大字「换个排法」。
  *  按钮上面一行两个词（样图 v4 的 G6，用户 12/25 定）：换个排法、换配方（回到工序图换珍奇、换配方）；大字已经是换个排法时只有换配方 */
-const IC_REDO = raw('<svg class="gn-tbi" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11.5 7A4.5 4.5 0 1 1 9.8 3.5M10 1v3h-3"/></svg>');
 const IC_EDIT = raw('<svg class="gn-tbi" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 12h2.5l7-7L9 2.5l-7 7Z M8 3.5l2.5 2.5"/></svg>');
-export const goDone = (secs, { improve = false } = {}) => html`<div class="gn-tb">${improve ? html`<button type="button" data-act="regen">${IC_REDO}<span class="bl">换个排法</span></button><i></i>` : ''}<button type="button" data-act="fix">${IC_EDIT}<span class="bl">换配方</span></button></div>${improve
+export const goDone = (secs, { improve = false } = {}) => html`<div class="gn-tb">${improve ? html`<button type="button" data-act="regen">${redo()}<span class="bl">换个排法</span></button><i></i>` : ''}<button type="button" data-act="fix">${IC_EDIT}<span class="bl">换配方</span></button></div>${improve
   ? doneBlock({ title: '继续优化', sub: '接着找更好的，这张不会丢', act: 'improve' })
   : doneBlock({ title: '换个排法', sub: `已完成，用时 ${secs} 秒`, act: 'regen' })}`;
 /** 从画好的蓝图点「换配方」回到工序图时，「生成蓝图」上面一行：回到刚才那张（右边小字写它多大） */
@@ -251,7 +257,7 @@ export function goFail(up) {
  *  别的时候灰着，副行写什么时候能复制（橙色每页只给下一步那一个） */
 export const copyOff = (sub) => hotButton({ title: '复制蓝图', sub, act: 'copy', glyph: 'copy', disabled: true });
 export const hotCopy = (chars, copied = false, unlock = '', { title = '复制蓝图', sub = unlock || `${num(chars)} 字符` } = {}) => hotButton({ title: copied ? '已复制' : title, sub: copied ? '进游戏按 O，贴进蓝图库' : sub, act: 'copy', glyph: 'copy' });
-/** 全球：复制按钮上写什么（globe-run.js 的 stage）：拼好了复制拼成的那一张（勾了好几块的写「一起复制」），没拼成就一块一块复制；另外几种还不能复制，只有副行 */
+/** 全球：复制按钮上写什么（globe-run.js 的 stage）：拼好了复制拼成的那一张（勾了好几块的写「一起复制」）；放大看着一块时只复制这一块；另外几种还不能复制，只有副行 */
 export const GLOBE_COPY = {
   whole: { title: '一起复制', sub: '都在一张图里' }, one: { title: '复制蓝图', sub: '贴一次就行' }, slow: { sub: '图很大，贴下去要等很久' }, apart: { title: '复制这一块', sub: '没拼成一张，一块一块贴' },
   join: { sub: '正在拼成一张' }, run: { sub: '生成后能复制' }, wait: { sub: '生成后能复制' },
@@ -259,9 +265,10 @@ export const GLOBE_COPY = {
 /** 全球：画着一张、可拼成的那张还没好时的左下角：正在拼、接着排下一张；有的还没排、只差拼的给「生成蓝图」 */
 export const goGlobe = (stage, sub) => (stage === 'join' ? progressBlock({ pct: null, label: '拼成一张', hint: '几张图拼到一起', stop: '' })
   : stage === 'run' ? progressBlock({ pct: null, label: '生成蓝图', hint: '接着排下一张' }) : hotButton({ title: '生成蓝图', sub, act: 'generate', low: true }));
-/** 全球：拼好了，左下角；放大一块时画布左上角那个钮 */
+/** 全球：拼好了，左下角 */
 export const goPlanet = (secs) => doneBlock({ title: '换个排法', sub: `已完成，用时 ${secs} 秒`, act: 'regen' });
-export const nearHead = (name, sheets = '') => html`<button type="button" class="gn-near" data-act="g-whole"><span class="bl">← 整颗星</span></button><b class="bl">${name}</b>${sheets}`;
+/** 全球：放大看一块时，画布左上角只有这一个钮（用户 12/29） */
+export const nearHead = () => html`<button type="button" class="gn-near" data-act="g-whole"><span class="bl">← 返回</span></button>`;
 /** 全球：看整颗星时的底栏。graph 是「工序图」那一格（globe-run.js 的 graph，null 不出） */
 export const barPlanet = ({ reads = [], hint = '', graph = null, note = null } = {}) => canvasBar({ say: sayBar(note), tabs: [['planet', '整颗星'], ...(graph ? [['plan', '工序图', { act: 'g-graph', off: graph.off }]] : [])], active: 'planet', tabAct: 'g-whole', bare: true, reads: readouts(reads), note: hint, label: '看哪张图' });
 /** goGlobe 那几样，窄屏底栏最右那格 */
@@ -321,6 +328,8 @@ export function tuneName(st) {
 const PILE = ['未研究', '1 级', '2 级', '3 级'].map((t, i) => [String(i + 1), t, `叠 ${i + 1} 层`]);
 const PILER = [['未研究', '带上叠 1 层，每趟 2 个'], ['1 级', '带上叠 2 层，每趟 2 个'], ['2 级', '带上叠 2 层，每趟 3 个'], ['3 级', '带上叠 3 层，每趟 3 个'], ['4 级', '带上叠 3 层，每趟 4 个'], ['5 级', '带上叠 4 层，每趟 4 个'], ['6 级', '带上叠 4 层，每趟 4 个，双向']].map(([t, n], i) => [String(i), t, n]);
 const LABS = [3, 5, 7, 9, 11, 13, 15].map((n, i) => [String(n), i ? `${i} 级` : '未研究', `${n} 层`]);
+/** 游戏里研究站最高叠几层（垂直建造 6 级） */
+export const LAB_MOST = 15;
 /** 怎么喷（用户 12/25：太长了，字少一点） */
 export const WAYS = [['last', '最后一道', '只喷最后一步'], ['machines', '设备最少', '靠前的加速，靠后的增产'], ['power', '用电最少', '每一步挑最省电的'], ['extra', '全增产', '省原料'], ['speed', '全加速', '省机器，不省原料']];
 /** 不喷增产剂：图标变灰 */
@@ -338,12 +347,13 @@ const STRIP = [
   { k: 'spray', label: '增产剂', items: [['0', '不喷增产剂', '', '不喷增产剂', NO_SPRAY], ['1', '增产剂 Mk.I', '', 'Mk.I', SPRAY_ATLAS[1]], ['2', '增产剂 Mk.II', '', 'Mk.II', SPRAY_ATLAS[2]], ['3', '增产剂 Mk.III', '', 'Mk.III', SPRAY_ATLAS[3]]] },
 ];
 const arrowR = raw('<svg class="nx-g gn-mar" width="7" height="10" viewBox="-1 -1 7 10" aria-hidden="true"><path d="M.5.5L4 4L.5 7.5"/></svg>');
-/** 菜单：rows [{ k, v, t, note, icon, on, off, sub }]、{ sep }、{ box, t, on, off }；head 顶上一行小字（二级菜单写是什么）；left 往左开 */
+/** 菜单：rows [{ k, v, t, note, icon, on, off, sub }]、{ sep }、{ box, t, on, off }、{ num, k, t, v, max, unit, say }（自己填数）；head 顶上一行小字（二级菜单写是什么）；left 往左开 */
 function stripMenu(rows, { head = '', left = false, cls = '' } = {}) {
   const icons = rows.some((r) => r.icon);
   const mark = (r) => (icons ? html`<span class="gn-mic">${r.icon ? icon(r.icon, 20) : ''}</span>` : '');
   return html`<div class="gn-mm${left ? ' lf' : ''}${cls ? ` ${cls}` : ''}" role="menu">${head ? html`<div class="gn-mh bl" role="presentation">${head}</div>` : ''}${rows.map((r) => {
     if (r.sep) return html`<div class="gn-msep" role="separator"></div>`;
+    if (r.num) return html`<label class="gn-mi nm" role="none"><span class="gn-mt2 bl">${r.t}</span><span class="gn-nums"><input class="gn-num" type="number" inputmode="numeric" min="1" max="${r.max}" step="1" data-k="${r.k}" value="${r.v}" aria-label="${r.say}"><span class="bl">${r.unit}</span></span></label>`;
     if (r.box != null) return html`<div class="gn-mi bx${r.off ? ' off' : ''}" role="none"><button class="gn-mb" type="button" role="menuitemcheckbox" aria-checked="${r.on ? 'true' : 'false'}" data-act="tk" data-k="${r.k}"${r.off ? html` disabled` : ''}>${mark(r)}<span class="gn-mt2 bl">${r.t}</span><span class="gn-box${r.on ? ' on' : ''}"></span></button></div>`;
     return html`<div class="gn-mi${r.on ? ' on' : ''}${r.sub ? ' has' : ''}" role="none"><button class="gn-mb" type="button" role="menuitemradio" aria-checked="${r.on ? 'true' : 'false'}" data-act="tk" data-k="${r.k}" data-v="${r.v}"${r.w ? html` data-w="${r.w}"` : ''}${r.sub ? html` aria-haspopup="menu"` : ''}>${mark(r)}<span class="gn-mt bl"><span>${r.t}</span></span><small class="gn-mn bl">${r.note || ''}</small><span class="gn-mars">${r.sub ? arrowR : ''}</span></button>${r.sub || ''}</div>`;
   })}</div>`;
@@ -373,7 +383,8 @@ export function techStrip(st, { canAuto = false, auto = false, uses = null, frac
     const rows = g.items.filter(([v]) => !hide.includes(v)).map(([v, t, note, , ic]) => ({ k: g.k, v, t, note, icon: ic ?? t, on: v === cur, sub: subOf[g.k]?.(v) ?? '' }));
     if (g.k === 'sorter') rows.push({ sep: true }, { k: 'auto', box: true, t: '够用时换低一级分拣器', on: canAuto && auto, off: !canAuto });
     if (g.k === 'belt') rows.push({ sep: true }, { k: 'piler', box: true, t: '不用自动集装机', on: pilesOf(st) && st.piler === '0', off: !pilesOf(st) }, { k: 'fold', box: true, t: '带子不上下叠', on: foldsOf(st) && st.fold === '0', off: !foldsOf(st) });
-    const more = { station: () => (cur || towerBelts) && PILE.find(([v]) => v === String(st.pile))?.[2], lab: () => LABS.find(([v]) => v === String(st.labstack))?.[2], spray: () => level !== '0' && WAYS.find(([w]) => w === way)?.[1] }[g.k]?.();
+    if (g.k === 'lab') rows.push({ sep: true }, { num: true, k: 'labstack', t: '最多叠', v: st.labstack, max: LAB_MOST, unit: '层', say: '研究站最多叠几层' }); // 不用照科技的档填（用户 12/29）
+    const more = { station: () => (cur || towerBelts) && PILE.find(([v]) => v === String(st.pile))?.[2], lab: () => `${st.labstack} 层`, spray: () => level !== '0' && WAYS.find(([w]) => w === way)?.[1] }[g.k]?.();
     cells.push(stripCell(g.k, g.label, now[3], stripMenu(rows), { ico: now[4] ?? now[1], full: now[1] === g.label ? '' : now[1], info: [now[2], more].filter(Boolean), off: !!uses && !!KIND_KEY[g.k] && !uses.includes(g.k) }));
   }
   return html`<div class="gn-strip" role="group" aria-label="科技和设备">${cells}</div>`;
@@ -386,7 +397,7 @@ export const readouts = (cells, lead = true) => cells.map(([k0, v, u = '', act =
   const k = READ_KEY[k0] ?? k0;
   const body = html`<span class="bl">${k}${k && k !== '检查' ? ' ' : ''}<span class="nx-crv">${typeof v === 'number' ? num(v) : v}</span>${u ? html`<span class="nx-cru">${u}</span>` : ''}</span>`;
   const cls = `nx-cextra nx-cread${i || !lead ? '' : ' first'}`;
-  return act ? html`<button class="${cls}" type="button" data-act="${act}" data-k="${k0}">${body}</button>` : html`<span class="${cls}" data-k="${k0}"${tip ? html` title="${tip}"` : ''}>${body}</span>`;
+  return act ? html`<button class="${cls}" type="button" data-act="${act}" data-k="${k0}"${tip ? html` title="${tip}"` : ''}>${body}</button>` : html`<span class="${cls}" data-k="${k0}"${tip ? html` title="${tip}"` : ''}>${body}</span>`;
 });
 
 /** 几种设备的短名 */
@@ -450,13 +461,13 @@ const sayBar = (n) => (n ? html`<div class="nx-cnote gn-say ${n.kind ?? 'info'}"
 /** 生成前的一句建议，后面跟一个点了就换好的词：{ text, act, v, word } */
 const tipBar = ({ text, act = '', v = '', word = '' }) => html`<div class="nx-cnote gn-say tip"><p class="gn-nt bl">${text}</p>${act ? html`<button class="gn-na" type="button" data-act="${act}" data-v="${v}"><span class="bl">${word}</span></button>` : ''}</div>`;
 /** 宽屏底栏不写的几格：几条线路；用时在左下角；画好后的用电右栏写着；检查过了不说，有事的出牌子。
- *  full：试跑出来几分钟满产（引擎的 flow.full），量不了的没有 */
+ *  full：试跑出来几分钟满产（引擎的 flow.full），量不了的没有；curve：有产量曲线，点了右栏换到「产量」 */
 const BAR_OFF = new Set(['线路', '预计用时', '已用', '预计', '工作用电', '检查']);
-export function barCells(cells, { full = null } = {}) {
+export function barCells(cells, { full = null, curve = false } = {}) {
   const li = cells.filter(([k]) => !BAR_OFF.has(k));
   if (full == null) return li;
   const at = li.findIndex(([k]) => k === '建造步骤');
-  li.splice(at < 0 ? li.length : at, 0, ['满产', `约 ${Math.max(1, Math.round(full))}`, '分', '', '全部建好、通了电、原料不断，要这么久产量才到顶']);
+  li.splice(at < 0 ? li.length : at, 0, ['满产', html`<span class="gn-ab">约</span> ${minuteOf(full)}`, '分', curve ? 'yield' : '', '全部建好、通了电、原料不断，要这么久产量才到顶']);
   return li;
 }
 
@@ -495,16 +506,22 @@ ${foot ? html`<p class="gn-pw-f bl">${foot}</p>` : ''}
 </section>`;
 }
 
+/** 有没有「产量」可看：画得出曲线的，或者有建筑可列的 */
+const hasYield = (flow, vs) => !!flow && (!!flow.curve || !!vs);
+
 /**
- * 画好后的右栏（同旧版 4.6 的「楼层与用电」，用户 12/25「右栏还是放楼层和用电，跟老版一样」）：上面两个页签，用电在前、默认打开；
+ * 画好后的右栏（同旧版 4.6 的「楼层与用电」，用户 12/25「右栏还是放楼层和用电，跟老版一样」）：上面三个页签：产量（yield.js，有才给，默认打开）、用电、楼层；
  * 楼层：总览和有带子的每一层一张卡片（名字、几格、小图），点了看那层；用电：新版原来那块（powerPanel，用户 12/25「用电就用原来的」），不要标题那行。
  * cards [{ v（同底栏楼层按钮的值）, name, count, thumb（小图的 SVG，大图没有）}]；energy 是引擎回的，byType 是蓝图里数的各种设备用电
  */
-export function rail({ tab = 'power', byproducts, cards = [], floor = 'all', energy = null, byType = [], mode = 'work' } = {}) {
-  const tabs = [...(energy ? [['power', '用电']] : []), ['floors', '楼层']]; // 用电在前、默认打开（用户 12/25）
+export function rail({ tab = 'power', byproducts, cards = [], floor = 'all', energy = null, byType = [], mode = 'work', flow = null, vs = null, look = {} } = {}) {
+  const made = hasYield(flow, vs);
+  const tabs = [...(made ? [['yield', '产量']] : []), ...(energy ? [['power', '用电']] : []), ['floors', '楼层']]; // 产量在前（用户 12/29 要看这张图自己的产量线），用电在楼层前（用户 12/25）
+  if (tab === 'yield' && !made) tab = 'power';
   if (tab === 'power' && !energy) tab = 'floors';
   const extra = byproducts?.filter((b) => b.extra).map((b) => html`<p class="gn-note">${b.name}要运走 ${smallRate(b.rate, num)}/分</p>`);
   const head = html`<div class="gn-rtabs" role="tablist">${tabs.map(([k, t]) => html`<button class="gn-rtab${k === tab ? ' on' : ''}" type="button" role="tab" aria-selected="${String(k === tab)}" data-act="rail" data-v="${k}"><span class="bl">${t}</span></button>`)}</div>${extra}`;
+  if (tab === 'yield') return html`${head}<div class="nx-scroll gn-rpw" role="tabpanel" aria-label="产量">${yieldPanel(flow, vs, look)}</div>`;
   if (tab === 'power') return html`${head}<div class="nx-scroll gn-rpw" role="tabpanel" aria-label="用电">${powerPanel(energy, byType, { head: false, mode })}</div>`;
   return html`${head}<div class="nx-scroll gn-rbody" role="tabpanel" aria-label="选择预览楼层">${cards.map((c) => html`<button class="gn-rcard${c.v === floor ? ' on' : ''}" type="button" data-act="floor" data-v="${c.v}" aria-pressed="${String(c.v === floor)}" aria-label="${c.name}，${c.count} 个带格">
 <span class="gn-rinfo"><b class="bl">${c.name}</b><span class="bl">${c.count ? `${num(c.count)} 格` : '空'}</span></span>${c.thumb ? html`<span class="gn-rthumb">${raw(c.thumb)}</span>` : ''}</button>`)}</div>`;
@@ -542,4 +559,4 @@ export function letterRows(groups, nameOf) {
   return rows.sort((a, b) => small(a) - small(b) || a.letter.length - b.letter.length || a.letter.localeCompare(b.letter));
 }
 const lettersBlock = (rows) => html`<div class="gn-res-p"><h2 class="gn-res-h">图上的字母</h2><ul class="gn-abc">${rows.map((r) => html`<li><b class="bl">${r.letter}</b>${icon({ name: r.name })}<span class="gn-abc-n bl" title="${r.name}">${r.name}</span>${r.makers.map((m) => html`<span class="gn-abc-m"><span class="bl">${m.name}</span><span class="num bl">×${num(m.n)}</span>${m.levels > 1 ? html`<span class="bl">叠 ${m.least < m.levels ? `${m.least}~${m.levels}` : m.levels} 层</span>` : ''}</span>`)}</li>`)}</ul></div>`;
-export const resultBlocks = (r) => html`${r?.letters?.length ? lettersBlock(r.letters) : ''}${r?.debug ? debugBlock(r.str) : copyBlock(r)}`;
+export const resultBlocks = (r) => html`${hasYield(r?.flow, r?.vs) ? html`<section class="gn-res-yl"><h2>产量</h2>${yieldPanel(r.flow, r.vs, r.look)}</section>` : ''}${r?.letters?.length ? lettersBlock(r.letters) : ''}${r?.debug ? debugBlock(r.str) : copyBlock(r)}`;

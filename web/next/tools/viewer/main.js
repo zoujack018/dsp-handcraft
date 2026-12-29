@@ -46,14 +46,14 @@ const canvas = $('.vw-canvas'), cam = $('.vw-cam'), over = $('.vw-over'), lensbo
 const side = $('.vw-side'), rmain = $('.vw-rmain');
 
 let E = null; // engine.js，第一次要用时下
-const state = { text: '', pick: {}, tune: null, orig: null, data: null, mode: 'empty', card: null, floor: 0, checked: undefined, big: false };
+const state = { text: '', pick: {}, tune: null, orig: null, data: null, mode: 'empty', card: null, floor: null, checked: undefined, big: false };
 
 // ---------- 看图：拖动平移、滚轮缩放（web/src/viewer.js），四边留出尺寸线和坐标的地方；点开细节时下面再留给放大镜和小卡片 ----------
 const PH = blueprintScreen();
 const PAD_PHONE = { view: PHONE_VIEW_PAD, open: { ...PHONE_VIEW_PAD, b: 250 } };
 let sheet = null, mounted = null, mobile = phone(); // 中图复用整张，大图放大后逐块补
 let buttons = new Map(), cursor = null, returnView = null, zoom = 100;
-// 滚轮平常滚页面，点过画布才缩放（同生成器的 board.js）；大图铺满时直接缩放
+// 滚轮平常滚页面，点过一次画布才缩放（同生成器的 board.js）；大图铺满时直接缩放
 const surface = cam.querySelector?.('.nx-pan'), paper = surface ?? cam;
 const zooming = wheelArea(cam, () => state.big);
 const viewer = createViewer({
@@ -62,13 +62,13 @@ const viewer = createViewer({
   onSelect: () => {}, onFactory: () => {},
   onStation: (k) => pick({ station: k }),
   onMachine: (i) => pick({ machine: Number(i) }),
-  onClear: () => { if (state.mode === 'pick') show('view'); },
+  onClear: () => { if (state.mode === 'pick') show(rest()); },
   onZoom: overlay,
   zoomable: zooming,
   scrollAtFit: true,
   externalGrid: true,
   surface,
-  pad: () => phone() ? PAD_PHONE[state.mode === 'view' ? 'view' : 'open'] : framePad(cam, state.data.model.bounds, state.mode, PH.matches),
+  pad: () => phone() ? PAD_PHONE[state.mode === 'pick' ? 'open' : 'view'] : framePad(cam, state.data.model.bounds, state.mode === 'pick' ? 'pick' : 'view', PH.matches),
 });
 new ResizeObserver(() => {
   if (!state.data) return;
@@ -152,18 +152,23 @@ if (xmasOn()) import('../../ui/xmas.js').then(({ columnSet, buttonSnow, snowfall
   buttonSnow($('.nx-left'), 72, '.nx-hot, .nx-paste, [data-act="paste"]');
 });
 
-// ---------- 三种看法：平时、点了建筑（pick）、看楼层（floors） ----------
+// ---------- 三种看法：平时、点了建筑（pick）、看楼层（floors，取景和平时一样） ----------
+/** 关了卡片回到哪：看着某一层的还看那一层 */
+const rest = () => (state.floor == null ? 'view' : 'floors');
+/** 放大过的图不自己动（用户 12/29「切换楼层时，图就会被缩回去」）。只有点开建筑先退到全图，给卡片腾地方；关掉、换楼层时回到点开前放大的地方，
+ *  开着卡片又放大过的就留在现在看的地方 */
 function show(mode) {
-  const back = mode === 'view' && returnView;
+  const near = zoom !== 100, back = mode !== 'pick' && !near && returnView;
+  if (mode === 'pick' && near) returnView ??= { sheet, restore: viewer.save() };
   if (mode !== 'pick') returnView = null;
   state.mode = mode;
   canvas.dataset.state = mode;
   if (mode !== 'pick') state.card = null;
   renderLayer();
-  dimFloors(cam, mode === 'floors' ? state.floor : null); // 看某一层：主图上别的层淡下去（独立评审）
-  put('bar', barOf(state.data, mode === 'floors' ? String(state.floor + 1) : 'all'));
+  dimFloors(cam, state.floor); // 看某一层：主图上别的层淡下去（独立评审）
+  put('bar', barOf(state.data, state.floor == null ? 'all' : String(state.floor + 1)));
   sideFill();
-  viewer.fit();
+  if (near && mode !== 'pick') viewer.refresh(); else viewer.fit();
   if (back) {
     back.restore();
     // 换型号重画后，save 恢复的是旧 SVG。接回新图时保留原来的取景和比例。
@@ -171,7 +176,7 @@ function show(mode) {
       sheet.setAttribute('viewBox', fullBox());
       viewer.attach(sheet, false, true, mounted);
     }
-    cursor?.node.focus({ preventScroll: true });
+    if (back.keys) cursor?.node.focus({ preventScroll: true });
   }
 }
 
@@ -310,7 +315,8 @@ async function load(raw, id = nextInput()) {
     if (!E) return empty(['预览代码下载失败', ''], 'retry');
     return empty(E.errorOf(e));
   }
-  Object.assign(state, { text, pick: {}, tune: null, orig, data, floor: 0, card: null });
+  Object.assign(state, { text, pick: {}, tune: null, orig, data, floor: null, card: null });
+  zoom = 100; // 新的一张：从全图看起
   document.body.classList.remove('vw-empty');
   put('msg', '');
   draw(false);
@@ -341,7 +347,7 @@ function fullBox() {
 }
 function draw(keep) {
   const d = state.data, index = keep ? cursor?.index : null;
-  const refocus = keep && cursor && (cursor.node === document.activeElement || returnView);
+  const refocus = keep && cursor && (cursor.node === document.activeElement || returnView?.keys);
   if (!keep) returnView = null;
   paper.innerHTML = `<svg class="nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${fullBox()}"><defs>${d.defs}</defs><g id="vw-body">${d.svg}</g></svg>`;
   sheet = paper.firstElementChild;
@@ -377,7 +383,7 @@ cam.addEventListener('focusin', (e) => {
   cursor.node.setAttribute('tabindex', '0');
   $('.vw-key-name').textContent = b.label;
   canvas.toggleAttribute('data-keys', true);
-  if (state.mode === 'view') reveal(b);
+  if (state.mode !== 'pick') reveal(b);
   viewer.refresh();
 });
 cam.addEventListener('focusout', () => canvas.toggleAttribute('data-keys', false));
@@ -391,14 +397,13 @@ cam.addEventListener('keydown', (e) => {
   if (!dir && !open && !close) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  if (close) return show('view');
+  if (close) return show(rest());
   if (dir) {
-    if (state.mode !== 'view') show('view');
+    if (state.mode === 'pick') show(rest());
     const next = nearest(buttons, cursor, dir);
     (next ?? cursor).node.focus({ preventScroll: true });
   } else if (!e.repeat) {
-    if (state.mode !== 'view' && state.mode !== 'pick') show('view');
-    if (state.mode === 'view') returnView = { sheet, restore: viewer.save() };
+    if (state.mode !== 'pick') returnView = { sheet, restore: viewer.save(), keys: true };
     pick(cursor.sel);
   }
 }, true);
@@ -487,8 +492,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'paste') { ta.focus(); ta.select(); } // 「贴一张新的」（独立评审）：框里的字全选上，按 Ctrl+V 就换成新的；文件照样能拖进来
   else if (act === 'example') example();
   else if (act === 'retry') load(ta.value);
-  else if (act === 'close') show('view');
-  else if (act === 'floor') { if (a.dataset.v === 'all') show('view'); else { state.floor = Number(a.dataset.v) - 1; show('floors'); } }
+  else if (act === 'close') show(rest());
+  else if (act === 'floor') {
+    state.floor = a.dataset.v === 'all' ? null : Number(a.dataset.v) - 1;
+    show(rest());
+  }
   else if (act === 'fit') viewer.fit();
   else if (act === 'zoom-in') viewer.zoomBy(1.25);
   else if (act === 'zoom-out') viewer.zoomBy(0.8);
@@ -496,7 +504,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'copy') copy(a);
   else if (act === 'copy-image') copyImage(a);
   else if (act === 'tier') (a.dataset.name === 'spray' ? sprayMenu(a) : tierMenu(a));
-  else if (act === 'side-close') show('view');
+  else if (act === 'side-close') show(rest());
   else if (act.startsWith('st-')) stationEdit(a);
   else if (act === 'tune') tuneMenu(a);
 });
@@ -509,7 +517,8 @@ addEventListener('keydown', (e) => {
   }
   if (e.key !== 'Escape') return;
   if (state.big) big(false);
-  else if (state.mode === 'pick' || state.mode === 'floors') show('view');
+  else if (state.mode === 'pick') show(rest());
+  else if (state.mode === 'floors') { state.floor = null; show('view'); }
 });
 
 /** 大图：两栏收起来，画布铺满 */

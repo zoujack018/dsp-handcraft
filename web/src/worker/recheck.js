@@ -4,9 +4,9 @@ import { asMuch, fairPick } from '../../../src/plan/flow-check.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { planSpares } from '../../../src/plan/index.js';
 import { runTask } from '../../../src/plan/tasks.js';
-import { CROSS_ROWS, FOLD_ROLL_MORE } from '../../../src/plan/tuning-live.js';
+import { CALM_UPTO, CROSS_ROWS, FOLD_ROLL_MORE } from '../../../src/plan/tuning-live.js';
 import { FROM, describePlan } from './describe.js';
-import { flowMore, flowSteady } from './flow.js';
+import { flowLook, flowMore, flowSteady, lampOf, longer } from './flow.js';
 import { foldRun, foldTask, foldedResult } from './fold.js';
 import { beltZoneOf, layoutCost, withBelts } from './params.js';
 
@@ -94,6 +94,13 @@ async function checkOne(next, { m, now, pool, ms, halted, found, strict }) {
   if (strict && areaOf(d) > areaOf(now)) return null;
   return fits(d, { m, now, pool, halted, found, strict });
 }
+/** 都判不够的：这张（d，试跑 flow）也量长时间的产量，不比手上的（held）少就返回量过的 flow，少了返回 null */
+export async function steadyAs(d, flow, held, p, how) {
+  const top = held.top ?? held.steady ?? held.share, [got] = (await flowSteady([{ d, flow }], p, how)) ?? [];
+  if (!got || !asMuch(got.steady, top)) return null;
+  got.top = Math.max(got.steady, top); // 记最高的那次：每回让一点，换上几回就少多了
+  return got;
+}
 /**
  * 高度和产量过不过得去。strict：高度按手上这张（now）比，点按钮前那张可能更高；手上没有产量记录的（出图时引擎还没到），
  * 换上的也得试跑够了才行，没法试跑的线除外；照旧太高的，「高纬度贴不下」那句跟着走
@@ -108,10 +115,8 @@ async function fits(d, { m, now, pool, halted, found, strict }) {
     let flow = await flowMore(d, m.p, pool);
     if (!flow || (!flow.ok && (held.ok || found()))) return null;
     if (!flow.ok) { // 都不够，比的是长时间的产量（judge.js 的 fairest）：这张照样量过再比
-      const top = held.top ?? held.steady ?? held.share;
-      [flow] = (await flowSteady([{ d, flow }], m.p, { helpers: pool, off: halted })) ?? [];
-      if (!flow || !asMuch(flow.steady, top)) return null;
-      flow.top = Math.max(flow.steady, top); // 记最高的那次：每回让一点，换上几回就少多了
+      flow = await steadyAs(d, flow, held, m.p, { helpers: pool, off: halted });
+      if (!flow) return null;
     }
     d.flow = flow;
   } else if (strict && !held && engineMode() === 'rust' && !d.folded) {
@@ -124,5 +129,10 @@ async function fits(d, { m, now, pool, halted, found, strict }) {
     const even = await flowMore(d, { ...m.p, strict: 1 }, pool);
     if (!even || !asMuch(even.share, m.least)) return null;
   }
+  const seen = d.flow && !halted() ? await flowLook(d, m.p, CALM_UPTO, pool) : null;
+  if (halted()) return null; // 检测线还没定就停了：留手上那张
+  if (seen) d.flow = longer(d.flow, seen.runs);
+  const lamp = lampOf(d, seen);
+  if (lamp) Object.assign(d, lamp);
   return d;
 }

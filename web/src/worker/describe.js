@@ -22,7 +22,7 @@ import { economyOf } from '../line-tech.js';
 import { groupItem, groupLabels, renderModel } from '../model.js';
 import { askedCalc, extraOf } from './goals.js';
 import { earlyGame, edgePortsOf, shareWarpers, zoneInfo } from './params.js';
-import { energyOf, sharedWarperInfo, stationCfg, withBeacon, withMonitors } from './station.js';
+import { energyOf, sharedWarperInfo, stationCfg, unlit, watchOf, withBeacon, withMonitors } from './station.js';
 
 /** 这种成品多排了几倍：p.spare（见 judge.js 的 moreFor），p.only 只有那几种多排 */
 export const spareOf = (p, itemId) => (p.spare > 1 && (!p.only || p.only.includes(itemId)) ? p.spare : 1);
@@ -313,6 +313,8 @@ export function describePlan(plan, calc, p, effort, threadCount, checked, onBlue
       lines: (L.proLines || []).filter((pl) => !pl.fan).map((pl) => (pl.station ? `物流站 ${pl.station.k + 1} 的 ${pl.station.slot} 号口` : `边缘第 ${pl.edge[1] + (L.origin?.y ?? 0)} ${L.rotated ? '列' : '行'}的入口`)),
     },
     model: withMonitors(renderModel(plan.graph, L, parts), monitors),
+    watch: watchOf(monitors),
+    ...unlit(str, line, p, monitors),
     ports: portsOf(plan.graph, L, calc, p),
     stations: (L.stations || []).map((st) => ({
       ...toBlueprint(L, st.x + (L.origin?.x ?? 0), st.y + (L.origin?.y ?? 0)),

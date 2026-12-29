@@ -512,6 +512,7 @@ export default {
   '章节': 'Chapitres',
   '{0} 个配方': '{0} recettes',
   '第 {0} 章': 'Chapitre {0}',
+  '第 {0}/{1} 张': '{0} sur {1}',
   '，{0} 条': ', {0} questions', // 一章左上角大章号下面：章名后面几条
   '个配方，{0} 类': 'recettes, {0} types',
   '{0}，{1} 个配方': '{0}, {1} recettes',

@@ -155,7 +155,7 @@ fn snapshot_text(graph: &Graph, x: &Snapshot, last: &mut Option<(u32, (usize, u6
     golden::to_text(&Value::Obj(m))
 }
 
-/// 一次试跑：{ net, order } → { rates, share, full }（crates/flow；full 是几分钟满产，没到过的是 null）
+/// 一次试跑：{ net, order } → { rates, share, full, curve }（crates/flow；full 是几分钟满产，没到过的是 null；curve 是每 15 秒送走几个，一种成品一行）
 fn flow_text(task: &Value) -> Result<String, RunError> {
     let part = |k: &str| {
         task.get(k)
@@ -164,14 +164,21 @@ fn flow_text(task: &Value) -> Result<String, RunError> {
     let net = flow::Net::from_v(part("net")?).map_err(RunError::Failed)?;
     let order = flow::Order::from_v(part("order")?).map_err(RunError::Failed)?;
     let a = flow::run(&net, &order);
-    let out = [
+    let row = |v: Vec<u32>| Value::Arr(v.into_iter().map(|n| Value::Num(n as f64)).collect());
+    let mut out = vec![
         (
             "rates",
             Value::Arr(a.rates.into_iter().map(Value::Num).collect()),
         ),
         ("share", Value::Num(a.share)),
         ("full", a.full.map_or(Value::Null, Value::Num)),
+        ("curve", Value::Arr(a.curve.into_iter().map(row).collect())),
     ];
+    if !a.lows.is_empty() {
+        let goal = |g: Vec<Vec<u32>>| Value::Arr(g.into_iter().map(row).collect());
+        out.push(("lows", Value::Arr(a.lows.into_iter().map(goal).collect())));
+        out.push(("idle", Value::Arr(a.idle.into_iter().map(row).collect())));
+    }
     Ok(golden::to_text(&Value::Obj(
         out.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
     )))

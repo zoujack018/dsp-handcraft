@@ -4,7 +4,6 @@
 // 窄屏没有那排十格：顶上照旧四格读数，科技选项收在左栏。
 // 生成前画布里是工序图，右边一栏珍奇和换配方（data-slot=xside，用户 12/19 晚：外部供应不再单开一块）；画好以后这栏去掉，画布铺宽。
 // 点了图上的东西、看用电分布时，细节从画布右边盖出来（data-slot=panel）
-import fs from 'node:fs';
 import { html, raw } from '../../ui/html.js';
 import { about } from '../../../site.js';
 import { starfield } from '../../ui/canvas.js';
@@ -14,19 +13,14 @@ import { PREPARE, optionRows, statsOpen, statsRow, goOpen, barPlan, resultBlocks
 
 /**
  * 往下翻（保持旧版的样子，用户 12/17 定的）：要注意的、图上的字母、蓝图字符串（画好后 main.js 填），简介和常见问题（同旧版，web/site.js 的 about），
- * 反馈问题和问题修复记录（字同旧版 web/index.template.html；修复记录直接从那里取，只写一份）
+ * 反馈问题（字同旧版 web/index.template.html）。问题修复记录用户 12/29 让删了
  */
-const FIXES = (() => {
-  const t = fs.readFileSync(new URL('../../../index.template.html', import.meta.url), 'utf8');
-  return t.match(/<section id="fixes"[\s\S]*?<\/section>/)?.[0] ?? '';
-})();
 const feedback = () => html`<section class="gn-fb" id="feedback" aria-labelledby="fb-title">
 <h2 id="fb-title">反馈问题</h2>
 <p>排不出来、贴进游戏不对、页面出错，或者有想要的功能，写在这里发给作者。</p>
 <textarea id="fb-text" rows="4" maxlength="4000" placeholder="遇到了什么问题？怎么操作时出现的？"></textarea>
 <div class="gn-fb-opts"><label><input type="checkbox" id="fb-device" checked> 附带设备信息（浏览器、系统、处理器核数、内存、屏幕大小）</label><label><input type="checkbox" id="fb-goal" checked> 附带任务目标（目标产物、产量和左栏的设置）</label></div>
 <div class="gn-fb-foot"><button type="button" class="gn-fb-send" data-act="fb-send">发送反馈</button><span class="gn-fb-st" id="fb-status" role="status" aria-live="polite"></span></div>
-${raw(FIXES)}
 </section>`;
 const below = (lang) => html`<div class="nx-below gn-below">
 <section class="gn-res" data-slot="res" aria-label="图上的字母和蓝图字符串">${resultBlocks(null)}</section>
@@ -62,7 +56,7 @@ export const generatorMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shel
 <div class="nx-scroll gn-panel" data-slot="panel" hidden></div>
 <div class="gn-slot" data-slot="bar">${barPlan('plan', { layout: false, canPick: false, reads: statsOpen(null) })}</div>
 <aside class="gn-xside" data-slot="xside" aria-label="珍奇和换配方"><div class="nx-scroll"></div></aside>
-<aside class="gn-rail" data-slot="rail" aria-label="楼层与用电" hidden></aside>
+<aside class="gn-rail" data-slot="rail" aria-label="产量、用电和楼层" hidden></aside>
 </section>
 </main>
 ${below(lang)}

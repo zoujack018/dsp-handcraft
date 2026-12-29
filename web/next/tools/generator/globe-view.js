@@ -1,6 +1,6 @@
-// 全球：六块各是什么样子（画布上的整颗星 globe-map.js 照它画）；放大看一块时的「只复制这一块」、右栏的分开粘贴和总账；还有问后台、排图时每一块交什么参数。
+// 全球：六块各是什么样子（画布上的整颗星 globe-map.js 照它画）；右栏的分开粘贴和总账；还有问后台、排图时每一块交什么参数。
 // 左上角就是直接生成那一块（parts.js 的 goalBlock），改的是画布上选中的那块地方。设计见 docs/globe.md
-import { bandText, plotOf } from '../../../../src/planet/plots.js';
+import { plotOf } from '../../../../src/planet/plots.js';
 import { html } from '../../ui/html.js';
 import { rowList } from '../../ui/panel.js';
 import { num, rateText } from '../../lib/format.js';
@@ -82,18 +82,20 @@ export function errorOf(st, key, r) {
   return r.error.replace(/\d{4,}/g, (n) => num(Number(n), 0));
 }
 
+/** 两极填了几圈，照后台给的 rings 数；别的地方、放不下的是 0 */
+const ringOf = (d, r) => (r?.rings ? (r.rings.find(([to]) => d.targets[0].rate / r.per - 1e-6 <= to) ?? r.rings.at(-1))[1] : 0);
+
 /** 六块，从北到南：plotList 的那些，加上用了几成 used、最多多少 most、什么颜色 tone、排到哪了 state、bad 有没有出错、can 能不能在图示上拖（知道最多是多少、没在排）、why 排不了的原因，写在条里（太小的只写头一句，怎么办写在左栏），brief 两极的圆里只放得下的三个字，say 底栏写的整句、
- * ready 能不能点一下就复制（solo(哪一块) 有它单独的那张），copied 复制过没有 */
-export function plotRows(st, { plan, jobs, shots, running, copies, busy = false, solo = () => null, display = (key, d) => d }) {
+ * ready 有没有图可看（seen(哪一块)），copied 单独复制过没有，ring 两极填了几圈 */
+export function plotRows(st, { plan, jobs, shots, running, copies, busy = false, seen = () => false, display = (key, d) => d }) {
   return plotList(st).map((p) => {
     const { key, data, same, on } = p, r = plan?.plots?.[key], mine = jobsAt(jobs, key), used = usedOf(data, r);
-    if (!on) return { ...p, used: 0, most: 0, tone: '', bad: false, state: '', why: '', brief: '', say: '', can: false, ready: false, copied: false };
+    if (!on) return { ...p, used: 0, most: 0, tone: '', bad: false, state: '', why: '', brief: '', say: '', can: false, ready: false, copied: false, ring: 0 };
     const failed = mine.map((j) => shots.get(j.id)).find((s) => s?.look === 'error'), bad = !!r?.error || !!failed, tone = toneOf(used);
-    const ready = !busy && !!solo(key);
     const state = running?.keys.includes(key) ? '在排' : bad && !r?.small && !tone ? '不行' : busy && mine.length && mine.every((j) => shots.get(j.id)?.look === 'done') ? '好了' : same ? '同北边' : '';
     const most = r?.most?.[0] ?? 0, over = tone && most ? `放不下，最多 ${mostOf(st, data, most)}` : '';
     const say = over || errorOf(st, key, r) || (failed?.err?.text ?? ''), why = r?.small ? say.split('。')[0] : say; // 条里、底栏写的
-    return { ...p, data: display(key, data), used, most, tone, bad, state, why, say, brief: over || (say && (r?.error ? '放不下' : '没排成')), can: !busy && r?.most?.[0] > 0, ready, copied: ready && mine.length > 0 && mine.every((j) => copies.has(copyKey(key, j.id))) };
+    return { ...p, data: display(key, data), used, most, tone, bad, state, why, say, brief: over || (say && (r?.error ? '放不下' : '没排成')), can: !busy && r?.most?.[0] > 0, ready: !busy && seen(key), copied: mine.length > 0 && mine.every((j) => copies.has(copyKey(key, j.id))), ring: ringOf(data, r) };
   });
 }
 /** 贴下去要卡很久的：游戏确认粘贴时每座都和图里的每一座比一遍，时间跟着座数的平方长（docs/globe.md「分开粘贴」）。用户贴 3.3 万座的一份就嫌久，取 2 万座 */
@@ -105,16 +107,6 @@ export const pct = (used) => `${(Math.min(used, 1) * 100).toFixed(1)}%`;
 
 /** 产量后面写什么：排的时候写走到哪，平常写用了几成。铺满的不写；太小的原因写在条里（用户 12/27） */
 export const stateOf = ({ used, tone, state }) => state || (tone ? '放不下' : used > 0.9995 ? '' : `${Math.max(1, Math.round(used * 100))}%`);
-/**
- * 放大看着一块时，画布左上角名字后面：「只复制这一块」，和在整颗星上点它一样（main 为真时右上角那个大按钮就是复制这一块，这里不重复）。
- * 有好几张的（极地两条纬度带）、一张要贴几次的，一张一格：点哪张看哪张，复制的是正看着的那张
- */
-export function sheetRows(st, { jobs, shots, shown, copies, main = false }) {
-  const { at } = st.globe, mine = jobsAt(jobs, at), many = mine.length > 1, list = many || mine[0]?.times > 1;
-  if (!mine.some((j) => j.id === shown) || (main && !list)) return '';
-  return html`${list ? html`<div class="gn-gs" role="group" aria-label="看哪张图">${mine.map((j) => html`<button type="button" class="gn-near${j.id === shown ? ' on' : ''}" data-act="g-sheet" data-v="${String(jobs.findIndex((x) => x.id === j.id))}"${shots.has(j.id) ? '' : html` disabled`}>${j.band != null ? html`<span class="bl">${bandText(j.band)}</span>` : ''}<span class="gn-gs-n num bl">${num(j.n, 0)} ${j.params?.energyByCount ? '座' : '台'} · ${copies.has(copyKey(at, j.id)) ? '已复制' : j.rows > 1 ? `贴 ${j.times} 次，${j.rows} 排` : `贴 ${j.times} 次`}</span></button>`)}</div>` : ''}${main ? '' : html`<button type="button" class="gn-near" data-act="copy-one"><span class="bl">${many ? '只复制这一张' : '只复制这一块'}</span></button>`}`;
-}
-
 /**
  * 右栏最上面「分开粘贴」：整张太大，贴的时候游戏会卡住，切成几份从上往下一份一份贴。点一行复制那一份，复制过的写上。
  * parts 是 src/planet/split.js 切的几份，照贴的先后

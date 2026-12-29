@@ -4,6 +4,7 @@ import { ITEMS, RAW_ITEM_IDS, factory, plannable, recipeChoices } from '../../..
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { joined } from '../../../src/plan/exact.js';
 import { RARE_ORES, mainOutput, minimalExternal } from '../defaults.js';
+import { asCut } from './big.js';
 import { fractionEstimate } from './fraction.js';
 import { goalsOf } from './goals.js';
 import { DEUTERIUM, FRAC_CHOICE, FRAC_RECIPE, LAUNCHERS, LAUNCH_BY_RECIPE, launchChoices, launchFeed, makeArray } from './launchers.js';
@@ -54,7 +55,7 @@ export function chain(p) {
   const line = p.layout === 'line';
   const input = line ? lineInput(p, targets, frac) : { targets, raw, recipes, lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15) };
   const full = calculateLine({ ...input, raw: [] });
-  const cur = line ? joined(plannedCalc(input, p)) : calculate(input);
+  const cur = line ? joined(plannedCalc(input, asCut(p, targets, frac))) : calculate(input);
   // 只取实际设备和台数，依赖图的用量照旧。分不了带时预告报错，仍能点卡片改外供。
   let placed;
   if (p.layout === 'flat' && !frac.isGoal && !frac.ej.goal) {

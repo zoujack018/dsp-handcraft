@@ -37,7 +37,7 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
   /** 正在排（或者正要排下一张）：先不给换。排到一半没有结果的（超时弹窗关掉了）不算 */
   const busy = () => !!now && (asking || !!ui.run);
 
-  const rows = () => V.plotRows(st, { plan, jobs, shots, running: busy() ? now : null, copies, busy: busy(), solo: soloOf, display });
+  const rows = () => V.plotRows(st, { plan, jobs, shots, running: busy() ? now : null, copies, busy: busy(), seen: opens, display });
   /** 选中那块排不了的整句原因：条里只放得下两行 */
   const whyNow = () => rows().find((r) => r.key === st.globe.at)?.say ?? '';
   const keepShot = (id, keepWarpers) => shots.set(id, { ...snap(), no: ++count, keepWarpers });
@@ -53,6 +53,9 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
   const sign = (only) => PLOT_KEYS.map((key) => (!only || key === only || plan?.plots?.[key]?.kind === 'array' ? signOf(key) : '')).join();
   /** 这块地方单独的那张。改过这一块、后台还没回话的不给 */
   const soloOf = (key) => { const p = solos.get(key); return fresh && !now && key !== moving && p?.sign === sign(key) ? p : null; };
+
+  /** 点画布上这块，有没有东西可放大看：排好的看图，还没排的产线看工序图；阵列没有工序图 */
+  const opens = (key) => isLine(key) || (fresh && key !== moving && drawn(key));
 
   const topOf = (key) => tops.get(V.lineSign(st, key)) ?? null;
   /** 估的最多换成真排出来的 */
@@ -148,8 +151,8 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
   /** 选中那块的第一张图（阵列一条带一张）交什么参数：预告、工序图照它；没有就照整块的 */
   const viewParams = () => V.jobsAt(jobs, st.globe.at)[0]?.params ?? (G.lineOk(st) && !consumeMode(st) ? { ...paramsOf(st), whole: '1', big: '1' } : null); // 还没有要排的图：照整条带的算
 
-  /** 选中的那块有排好的图就放上来，没有就回到工序图。返回放没放 */
-  function reveal(job = V.jobsAt(jobs, st.globe.at).find((j) => shots.has(j.id))) {
+  /** 选中的那块有排好的图就放上来（有好几张的放头一张能用的），没有就回到工序图。返回放没放 */
+  function reveal(job = V.jobsAt(jobs, st.globe.at).find(done) ?? V.jobsAt(jobs, st.globe.at).find((j) => shots.has(j.id))) {
     shown = job && shots.has(job.id) ? job.id : null;
     if (shown) back(shots.get(shown));
     else clear();
@@ -302,36 +305,34 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
       show();
       return true;
     },
-    sheet(i) {
-      if (busy() || !jobs[i]) return;
-      reveal(jobs[i]);
-      show();
-    },
     more() { open = !open; show(); },
     /** 画布上这张复制过了：写上，贴到哪一张不会记混 */
     copied() {
       if (!on() || !shown) return;
       copies.add(V.copyKey(st.globe.at, shown));
+      const list = V.jobsAt(jobs, st.globe.at), i = list.findIndex((j) => j.id === shown), more = [...list.slice(i + 1), ...list.slice(0, i)].find(done);
+      if (more) reveal(more);
       show();
     },
-    /** 画布上点一下就复制的那张（没有是 null） */
+    /** 这块地方单独的那张：放大看着它时，右上角复制的就是这张（没有是 null） */
     solo: soloOf,
-    /** 点画布上这块，是不是换过去看它。排之前：产线点一下就看工序图（用户 12/27），阵列没有工序图，只选中；排完没拼成的：选中了再点才看图 */
-    opens: (key) => (me.stage === 'wait' ? isLine(key) : key === st.globe.at),
+    opens,
     /** 底栏的「工序图」，看选中的那块：off 是现在不能看的原因。正在排的时候没有这一格（null），看整颗星时正在拼、那块排好了的也没有 */
     get graph() {
       if (now || (!near && (me.stage !== 'wait' || drawn(st.globe.at)))) return null;
       return { off: !st.globe.on.length ? '先勾一个位置' : isLine(st.globe.at) ? '' : '阵列没有工序图' };
     },
-    /** 这块复制过了：写上，左上角跟着换到它 */
+    /** 这块单独复制过了：以后贴别的块，要对着它的信标 */
     soloCopied(key) {
       for (const j of V.jobsAt(jobs, key)) copies.add(V.copyKey(key, j.id));
-      if (key === st.globe.at) return show();
-      near = false;
-      me.pick(key);
+      show();
     },
     /** 选中的那块有好几张图 */
-    get many() { return V.jobsAt(jobs, st.globe.at).length > 1; },
+    /** 没拼成、一张一张复制时：正看着的是这块的第几张、一共几张、要贴几次 */
+    get sheet() {
+      const list = V.jobsAt(jobs, st.globe.at), i = list.findIndex((j) => j.id === shown);
+      return { i: i + 1, all: list.length, times: list[i]?.times ?? 1 };
+    },
     /** 正在排的这张贴在哪几块（上报带着） */
     get plots() { return now?.keys ?? null; },
     /** 反馈带的：勾了哪几块、各做什么 */
@@ -370,7 +371,7 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     tick(key) { me.stop(); G.tick(st, key); },
     get secs() { return secs.toFixed(0); },
     /** 看整颗星时底栏右边那句：排的时候写在排哪块、做到哪一步 */
-    hint: (stage) => (now ? `正在排${now.keys.map((k) => plotOf(k).name).join('、')}${stage ? `：${stage}` : ''}` : !st.globe.on.length ? '点一块地方勾上它' : whyNow() || (me.stage === 'wait' && st.globe.on.some((key) => isLine(key) && !drawn(key)) ? '点一块看工序图，横着拖调产量' : st.globe.on.some(soloOf) ? '点哪块就复制哪块，横着拖调产量' : st.globe.on.length > 1 ? '点一块改它，横着拖调产量' : '横着拖调产量')),
+    hint: (stage) => (now ? `正在排${now.keys.map((k) => plotOf(k).name).join('、')}${stage ? `：${stage}` : ''}` : !st.globe.on.length ? '点一块地方勾上它' : whyNow() || (me.stage === 'wait' && st.globe.on.some((key) => isLine(key) && !drawn(key)) ? '点一块看工序图，横着拖调产量' : st.globe.on.some(soloOf) ? '点一块放大，横着拖调产量' : st.globe.on.length > 1 ? '点一块改它，横着拖调产量' : '横着拖调产量')),
     /** 要在图示上拖这一块：先选中它。排着图的、不知道最多是多少的不给拖 */
     grab: (key) => !!rows().find((r) => r.key === key)?.can && me.take(key),
     /** 接下来改的是这一块：选中它。正在排的时候不行 */
@@ -380,8 +381,6 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
       G.select(st, key);
       return true;
     },
-    /** 放大看着一块、图也好了：画布左上角的「只复制这一块」 */
-    sheets: () => (near && ui.look === 'done' && !now && (me.whole || me.stage === 'apart' || soloOf(st.globe.at)) ? V.sheetRows(st, { jobs, shots, shown, copies, main: me.stage === 'apart' }) : ''),
     /** 画布上的整颗星 */
     map: () => planetMap(st, rows(), nameOf, { at: me.goal.key, pics: picsNow(), busy: busy() }),
     /** 别的已经复制过：地上多半有对齐用的信标了 */

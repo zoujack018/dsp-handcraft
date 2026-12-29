@@ -8,7 +8,7 @@ import { RESCUE_FROM } from '../../../src/plan/big/worth.js';
 import { buildGraph } from '../../../src/plan/graph.js';
 import { ROUTE_MACHINES } from '../limits.js';
 import { groupItem, groupLabels } from '../model.js';
-import { bigForecast, wantsBig } from './big.js';
+import { asCut, bigForecast, wantsBig } from './big.js';
 import { altRecipes, flatCalc, withShared } from './chain.js';
 import { estimateSeconds, flatTime } from './estimate.js';
 import { fracEnergy, fractionEstimate } from './fraction.js';
@@ -101,6 +101,7 @@ export function forecast(p) {
 
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use, output, copies: k, ...rare };
     }
+    p = asCut(p, targets, frac);
     // 无带图按自己的槽位分机器和研究站，台数、用电和出图一致。
     const calc = p.layout === 'flat' ? flatCalc(p, targets, frac) : plannedCalc(lineInput(p, targets, frac), p);
     const by = new Map();

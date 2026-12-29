@@ -2,10 +2,10 @@
 import { spreadSorterLoad } from '../../../src/plan/calculate.js';
 import { preferCross } from '../../../src/plan/height-search.js';
 import { worthSpreading } from '../../../src/plan/sorter-advice.js';
-import { CROSS_ROWS, CROSS_TIME, ROUND_LANES, SORTER_REMAIN_MS, SQUASH_ASPECT, SQUASH_KEEP, SQUASH_SPREAD } from '../../../src/plan/tuning-live.js';
+import { CROSS_ROWS, CROSS_TIME, SORTER_REMAIN_MS, SQUASH_ASPECT, SQUASH_KEEP, SQUASH_SPREAD } from '../../../src/plan/tuning-live.js';
 import { crossRun } from './cross.js';
 import { estimateSeconds } from './estimate.js';
-import { aspectCap, beltZoneOf, crossStations, effortOf, fitLine, lineInput, plannedCalc } from './params.js';
+import { aspectCap, beltZoneOf, crossStations, effortOf, fitLine, lineInput, plannedCalc, roundsOf } from './params.js';
 import { planOne } from './plan-one.js';
 import { CANCELLED, cancelled, previewer, stageMsg, tracked } from './progress.js';
 import { hub } from './state.js';
@@ -19,10 +19,7 @@ export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null,
   if (cancelled.has(id)) return { error: '已取消本轮生成。' }; // 等帮手线程回话的工夫页面已经取消了：不开搜（不然白占着帮手线程，下一次生成要排在它后面）
   const tier = maxMs == null ? effortOf(p) : { ...effortOf(p), timeLimit: Math.min(effortOf(p).timeLimit ?? Infinity, maxMs), untilTarget: { maxMs } };
   const effort = hopeMs == null ? tier : { ...tier, hopeBy: Date.now() + hopeMs };
-  // 各轮退火分给各线程：轮数补成线程数的整数倍，搜得更广（4 线程时细档 6 轮补成 8 轮）。
-  // 线程多过 ROUND_LANES 时只按 ROUND_LANES 补，多的线程留给初始解和后处理：多出来的轮落在能效核上慢好几倍，整段要等最慢的那轮
-  const lanes = pool ? Math.min(pool.size, ROUND_LANES) : 1;
-  const restarts = Math.ceil(effort.restarts / lanes) * lanes;
+  const restarts = roundsOf(effort, pool);
   // 网页不切块：大产线切块只在命令行和 tools/exam 里（src/plan/modules.js）
   // 要拆带的中间产物整台凑不齐时给它的生产组多放一两台（src/plan/splitfit.js），估时和规划用同一份
   const calc = plannedCalc(input, p);
@@ -45,8 +42,10 @@ export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null,
     stageMsg(id, '', (performance.now() - t0) / 1000 + (est.search + est.finish) * est.segs);
   }
   let d = await planOne(calc, p, helpers, ctx.effort, restarts, onRound, preview, more);
+  // 关了「冗余设计」，实际轨距下分拣器还是送不过来的：照快的分拣器摆，出图还是玩家选的那档，产量少多少由试跑量
+  if (p.calcCount && d.feasible === false && d.sorterAdvice && !cancelled.has(id)) d = await planOne(calc, p, helpers, ctx.effort, restarts, null, null, { ...more, sorter: 2014 });
   // 实际轨距下仍不够快时（四档都算），只在剩余时限内试一次局部分摊。保留原图直到新图通过全部检查。
-  if (d.feasible === false && d.sorterAdvice && worthSpreading(d.sorterAdvice, calc.units.length, d.penalties?.map((x) => x.kind)) && !cancelled.has(id) && !(effort.hopeBy < Date.now())) {
+  if (!p.calcCount && d.feasible === false && d.sorterAdvice && worthSpreading(d.sorterAdvice, calc.units.length, d.penalties?.map((x) => x.kind)) && !cancelled.has(id) && !(effort.hopeBy < Date.now())) {
     const left = effort.untilTarget.maxMs - (performance.now() - t0);
     const retry = left > SORTER_REMAIN_MS && spreadSorterLoad(calc, d.sorterAdvice.units, d.sorterAdvice.current);
     if (retry) {
@@ -99,7 +98,7 @@ async function tallHigh(d, ctx) {
     c = 'prior' in ctx ? ctx.prior : await tryCross(ctx);
     if (cancelled.has(id)) return { error: CANCELLED };
     if (c && !c.failed) {
-      // 出了跨线图：「继续优化」接不上（它接着整张那份搜），后台记着的那张清掉
+      // 出了跨线图：「继续优化」不接着整张那份搜，后台记着的那张清掉（交图时另记，judge.js 的 handed）
       if (hub.lastLine?.id === id) hub.lastLine = null;
       return { ...c, ms: ms(), cross: { ...c.cross, from: tall } };
     }

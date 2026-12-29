@@ -79,6 +79,8 @@ pub struct Order {
     pub goals: Vec<Goal>,
     /// 出到几成算够
     pub enough: f64,
+    /// 流速监测器的几种统计时长（帧）：要的话报每种时长里最少过几个（Answer 的 lows）
+    pub lamps: Vec<u32>,
 }
 
 /// 一种成品
@@ -100,6 +102,12 @@ pub struct Answer {
     pub ran: u64,
     /// 从空图开工到每种成品都出够，要几分钟；没到过的是 None
     pub full: Option<f64>,
+    /// 从空图开工起每 BIN 秒送走几个，一种成品一行：页面照它画产量曲线
+    pub curve: Vec<Vec<u32>>,
+    /// 每 5 分钟一段，Order 的 lamps 那几种时长里最少过了几个：[成品][时长][段]。没要的是空的
+    pub lows: Vec<Vec<Vec<u32>>>,
+    /// 每台工厂（照 Net 的 facs）从第 5 分钟起隔一会儿看一眼，几回在干活、几回做完了堵着、几回缺第一种料、缺第二种……。没要 lamps 的是空的
+    pub idle: Vec<Vec<u32>>,
 }
 
 fn num(v: &Value, key: &str) -> Result<f64, String> {
@@ -292,6 +300,10 @@ impl Order {
                 })
                 .collect(),
             enough: num(v, "enough")?,
+            lamps: nums(v.get("lamps").unwrap_or(&Value::Null))
+                .into_iter()
+                .map(|x| x as u32)
+                .collect(),
         })
     }
 }

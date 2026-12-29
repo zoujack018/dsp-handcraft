@@ -22,6 +22,7 @@ import { drawnOk } from './upgrade.js';
 const PLAIN_STAGE = '没排成，换个台数再排一张';
 
 export async function run(p, id = 0) {
+  if (p.calcCount) p = { ...p, even: false, big: '0', kept: { even: p.even, big: p.big } }; // 关了「冗余设计」：台数照量产计算器的（params.js 的 plannedCalc），别的加台、减台都不做；也不切块，切开每块各凑整台，台数反而更多
   const { targets, frac } = goalsOf(p);
   if (p.layout === 'tower') return towerRun(targets, frac, p);
   if (frac.on && frac.isGoal) {

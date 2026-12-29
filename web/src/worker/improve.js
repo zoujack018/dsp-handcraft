@@ -4,11 +4,13 @@ import { IMPROVE_MS, IMPROVE_RESTARTS, MORE_FOLDED, MORE_LONG_MS, MORE_RELAY } f
 import { foldable } from './fold.js';
 import { cancelled, stopped } from './progress.js';
 import { checkMore, checkWhole, lookOf } from './recheck.js';
+import { redraw } from './redraw.js';
 import { hub } from './state.js';
 import { engineApply, poolReady } from './threads.js';
 
 export async function improve(id, ms) {
   const m = hub.lastLine;
+  if (m?.redraw) return redraw(id, ms, m);
   if (!m || !canPlanMore(m.plan)) return { none: true };
   m.undo = null; // 页面能再点，说明上一次的结果它收下了（取消了的话 cancel 先到、已经退回去了）
   const restart = m.d.ms < IMPROVE_MS / IMPROVE_RESTARTS;

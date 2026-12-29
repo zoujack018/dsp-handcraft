@@ -1,6 +1,7 @@
 // 全球：把一个星球分成六块，勾哪块排哪块，每块自己选做什么。一块地方就是一份普通的活（目标、外部供应、配方），交给现有的引擎排，这里只管分块。
 // 页面（web/next/tools/generator/globe.js）和网页后台（web/src/worker/globe.js）都用；不碰页面，也不用规划器。设计和没做的见 docs/globe.md
-import { LAT_BANDS } from '../gamedata.js';
+
+import { BANDS } from '../emit/lat-bands.js';
 
 /**
  * 六块地方，从北到南。赤道分成南北两侧（用户 12/27：整条赤道一次太多）：
@@ -21,6 +22,11 @@ export const PLOTS = [
 export const PLOT_KEYS = PLOTS.map((p) => p.key);
 const BY_KEY = new Map(PLOTS.map((p) => [p.key, p]));
 export const plotOf = (key) => BY_KEY.get(key);
+/** 一块地方多大：长条是最宽那条带一圈的格数 cells × 行数，圆是两倍行数见方 */
+export function plotSize(key) {
+  const { lat, bands, rows: [lo, hi] } = plotOf(key);
+  return lat ? { round: false, lo, hi, cells: BANDS[bands[0]].cells } : { round: true, lo, hi };
+}
 
 /**
  * 全球里能选的阵列：发射、收光子、发电、能量枢纽，和要几台的蓄电器、炮塔。太阳能环要骑着赤道绕一圈，赤道分了两侧就放不下；
@@ -29,10 +35,3 @@ export const plotOf = (key) => BY_KEY.get(key);
 export const PLOT_ARRAYS = [2311, 2312, 2208, 2204, 2211, 2210, 2203, 2209, 2206, 3001, 3002, 3003, 3004, 3005];
 /** 磁化电浆炮一排比极地的带（15 行）还高 */
 export const arrayFits = (key, id) => PLOT_ARRAYS.includes(id) && (id !== 3004 || !!plotOf(key).lat);
-
-/** 第 i 条纬度带从几度到几度，写给玩家看的 */
-export function bandText(i) {
-  const b = LAT_BANDS[i];
-  const deg = (row) => (row * 0.36).toFixed(1);
-  return i === 0 ? `南北纬 ${deg(b.hi)}° 以内` : `${deg(b.lo - 1)}°~${deg(b.hi)}°`;
-}

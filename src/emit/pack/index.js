@@ -5,7 +5,7 @@ import { freeZone, LAT_BANDS } from '../../gamedata.js';
 import { checkBlueprint } from '../check.js';
 import { equatorProbe, placeBand } from '../latitude.js';
 import { EQUATOR } from './bands.js';
-import { outlineOf, pickOutlines } from './outline.js';
+import { outlineOf, pickOutlines, placedOutlines } from './outline.js';
 import { packSlots, countClashes, ringOf } from './pack.js';
 import { dryStations, joinBlocks } from './join.js';
 
@@ -18,15 +18,14 @@ export const CIRCLE = LAT_BANDS[0].cells;
 export const fitsCircle = (W) => W <= CIRCLE;
 
 /**
- * 装一回做几步。50000 步和原型照钟装 5 秒一样窄：10 题各 3 个种子，2 万步平均宽 0.3%，5 万步一样，7.5 万步窄 0.2%，15 万步窄 0.6%；
- * 5 万步在 Mac mini 上 3.3～5.5 秒（2026/12/24）。多装几个种子取最窄比一个种子多装划算：3 个种子各 2 万步比原型 5 秒窄 0.35%
+ * 装一回做几步。8 个种子各走 2.5 万步，和 4 个各走 5 万步一样窄（10 题各 24 个种子轮换着取，平均差 0.01%，最多宽 0.1%），总活一样多，
+ * 线程够 8 个时等待少一半；8 个各走 1.25 万步平均宽 0.5%，最多宽 2.2%（2026/12/29）。种子数在 tuning.js 的 BIG_PACKS，两个一起改
  */
-export const PACK_STEPS = 50000;
+export const PACK_STEPS = 25000;
 /**
- * 这么多份的图走几步就够。24 题各 4 个种子比过 0.5 万～5 万步（2026/12/24）：7 份以内 0.5 万步就和 5 万步一样宽（18 题一格不差），
- * 8～11 份 2 万步平均宽 0.2%、3.5 万步一样；再多的没比过，照 5 万步
+ * 这么多份的图走几步就够：7 份以内 0.5 万步就到头（24 题各 4 个种子，18 题一格不差，2026/12/24），8～11 份 1.75 万步，再多照 2.5 万步
  */
-export const packSteps = (copies) => (copies <= 7 ? 10000 : copies <= 11 ? 35000 : PACK_STEPS);
+export const packSteps = (copies) => (copies <= 7 ? 5000 : copies <= 11 ? 17500 : PACK_STEPS);
 
 /** 查哪 7 个南北位置：图的第 0 行落在哪一行（赤道是 0）。131 行高的图在赤道那条带里从 -80 到 -50 都放得下，-65 是正中对着赤道 */
 export const PACK_SPOTS = [-80, -75, -70, -65, -60, -55, -50];
@@ -48,37 +47,38 @@ export function landsSomewhere(str) {
 }
 
 /**
- * 拼一张。blocks：[{ n 几份, strs: [这块的几种形状，蓝图串], dry 每种形状里哪几座站没有翘曲器（见 join.js 的 dryStations），没有可以不给 }]；steps 做多少活（同样的步数、种子、候选，哪台机器装出来都一样）；
- * slot、local、caps 见 join.js（站里每格存多少），title、icons、desc 写进蓝图头。
+ * 拼一张分两步：layBlocks 找怎么摆，buildBlocks 照着拼成图、整张查一遍。图大时第二步比第一步还久（5344 台要 4 秒多），
+ * 几个种子各摆各的，只有最窄的那种要拼（worker/big.js 的 bigMake）。
+ * blocks：[{ n 几份, strs: [这块的几种形状，蓝图串], dry 每种形状里哪几座站没有翘曲器（见 join.js 的 dryStations），没有可以不给 }]；steps 做多少活（同样的步数、种子，结果一样）。
  * 返回（都能 postMessage）：
- *   str 蓝图串，W、h 宽高；ring 绕赤道一圈时首尾不碰最少要几列（≥ W，拿它问 fitsCircle）
+ *   W 宽；ring 绕赤道一圈时首尾不碰最少要几列（≥ W，拿它问 fitsCircle）；hit 间距表复核撞了几对（应该是 0）；steps 实际做了几步
  *   at [{ b 第几块, s 用的第几个串, x, y 左下角, w, h, turned }]，按块、按份的先后
- *   missing 没有翘曲器的是整张里的第几座站（从 0 起），检查只算提醒
- *   errors 独立检查的报错，hit 间距表复核撞了几对（都应该是空的、0）
- *   free 7 个南北位置里几个贴得下；band 正中对着赤道放，往南、往北各能挪几行 { south, north }，正中就撞的是 null
- *   steps 实际做了几步
- * 拼不了的（一份都没有、有的块没有不高过 131 行的形状）str 是 null，errors 写原因
+ *   errors 摆不了的原因（一份都没有、有的块没有不高过 131 行的形状），摆好了没有这一项
  */
-export function packBlocks(blocks, { steps = PACK_STEPS, seed = 1, slot = 20000, local = [], caps = [], title, icons, desc } = {}) {
+export function layBlocks(blocks, { steps = PACK_STEPS, seed = 1 } = {}) {
   const lists = blocks.map((block, b) => pickOutlines(block.strs.map((str, s) => Object.assign(outlineOf(fromStr(str.trim())), { b, s }))));
   const none = lists.findIndex((l, b) => blocks[b].n > 0 && !l.length);
   const slots = blocks.flatMap((block, b) => Array.from({ length: block.n }, () => lists[b]));
-  if (none >= 0 || !slots.length) return { str: null, W: 0, h: 0, ring: 0, at: [], errors: [none < 0 ? '一份都没有' : `第 ${none + 1} 块没有高 ${H} 行以内的形状`], hit: 0, free: 0, band: null, steps: 0 };
-
+  if (none >= 0 || !slots.length) return { W: 0, ring: 0, at: [], errors: [none < 0 ? '一份都没有' : `第 ${none + 1} 块没有高 ${H} 行以内的形状`], hit: 0, steps: 0 };
   const q = packSlots(slots, { steps, seed });
-  const bp = joinBlocks(q, { title, icons, desc, slot, local: new Set(local), caps: new Map(caps) });
+  return { W: q.W, ring: ringOf(q), at: q.at.map(({ v, x, y }) => ({ b: v.b, s: v.s, x, y, w: v.w, h: v.h, turned: v.turned })), hit: countClashes(q), steps: q.steps };
+}
+
+/**
+ * 照 layBlocks 摆好的拼成一张。slot、local、caps 见 join.js（站里每格存多少），title、icons、desc 写进蓝图头。在摆法上再加：
+ *   str 蓝图串；h 高；missing 没有翘曲器的是整张里的第几座站（从 0 起），检查只算提醒；errors 独立检查的报错（应该是空的）
+ *   free 7 个南北位置里几个贴得下；band 正中对着赤道放，往南、往北各能挪几行 { south, north }，正中就撞的是 null
+ */
+export function buildBlocks(blocks, lay, { slot = 20000, local = [], caps = [], title, icons, desc } = {}) {
+  const at = placedOutlines(blocks, lay.at);
+  const bp = joinBlocks({ W: lay.W, at }, { title, icons, desc, slot, local: new Set(local), caps: new Map(caps) });
   const real = reread(bp); // 坐标按蓝图码里存的单精度查，和解开成品串一样
-  const missing = dryStations(q.at, blocks.map((k) => k.dry));
-  return {
-    str: toStr(bp),
-    W: q.W,
-    h: bp.dragBoxSize.y,
-    ring: ringOf(q),
-    at: q.at.map(({ v, x, y }) => ({ b: v.b, s: v.s, x, y, w: v.w, h: v.h, turned: v.turned })),
-    missing,
-    errors: checkBlueprint(real, { zone: freeZone('equator'), missingWarpers: missing }).errors,
-    hit: countClashes(q),
-    ...placesIn(real.buildings),
-    steps: q.steps,
-  };
+  const missing = dryStations(at, blocks.map((k) => k.dry));
+  return { ...lay, str: toStr(bp), h: bp.dragBoxSize.y, missing, errors: checkBlueprint(real, { zone: freeZone('equator'), missingWarpers: missing }).errors, ...placesIn(real.buildings) };
+}
+
+/** 摆好就拼。摆不了的 str 是 null，errors 写原因 */
+export function packBlocks(blocks, { steps, seed, ...look } = {}) {
+  const lay = layBlocks(blocks, { steps, seed });
+  return lay.errors ? { ...lay, str: null, h: 0, free: 0, band: null } : buildBlocks(blocks, lay, look);
 }

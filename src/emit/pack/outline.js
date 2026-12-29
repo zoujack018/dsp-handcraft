@@ -11,6 +11,7 @@
 import { factory, GAME_BOXES, BELT_BALL, CELL_M, LEVEL_M, STATION_HALF, SUBSTATION_DISK, substationPad } from '../../gamedata.js';
 import { colliderBox, inBox, yawOf, turnYaw } from '../../rules/geometry.js';
 import { padByYaw } from '../../rules/power.js';
+import { fromStr } from '../../vendor/codec/parser.js';
 import { EQUATOR } from './bands.js';
 
 /** 层里没有东西的行写 ±FAR；比 EMPTY 大就当没有 */
@@ -256,4 +257,15 @@ export function pickOutlines(list, { tol = 1.06, least = 3, spare = 1.15 } = {})
   const fit = list.filter((s) => s.h <= s.band.H).sort((a, b) => a.area - b.area);
   const best = fit[0]?.area;
   return fit.filter((s, k) => s.area <= best * tol || (k < least && s.area <= best * spare)).flatMap((s) => [s, turnOutline(s)]);
+}
+
+/** 摆法里的一份份（{ b 第几块, s 第几种形状, turned, x, y }）→ join.js 要的 { v 轮廓, x, y }，只解开用上的形状 */
+export function placedOutlines(blocks, at, band) {
+  const read = new Map();
+  const outline = ({ b, s, turned }) => {
+    const k = `${b} ${s} ${turned}`;
+    if (!read.has(k)) read.set(k, turned ? turnOutline(outline({ b, s, turned: false })) : Object.assign(outlineOf(fromStr(blocks[b].strs[s].trim()), band), { b, s }));
+    return read.get(k);
+  };
+  return at.map((a) => ({ v: outline(a), x: a.x, y: a.y }));
 }

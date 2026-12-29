@@ -11,9 +11,9 @@ export function sorterFed(calc, u, sorter, times = 1 / u.count) {
   return canFeed([...loads.values()], speed);
 }
 
-/** 一台全速开，分拣器最好的摆法也只带得动几成（0～1） */
-export function feedShare(calc, u, sorter) {
-  const ok = (k) => u.stacks != null || sorterFed(calc, u, sorter, k / u.exact);
+/** 一台全速开，分拣器最好的摆法也只带得动几成（0～1）。machines：给台数就照这么多台平摊着算 */
+export function feedShare(calc, u, sorter, machines = u.exact) {
+  const ok = (k) => u.stacks != null || sorterFed(calc, u, sorter, k / machines);
   if (!sorter || ok(1)) return 1;
   let lo = 0, hi = 1;
   for (let i = 0; i < 10; i++) {

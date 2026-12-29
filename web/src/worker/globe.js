@@ -2,7 +2,7 @@
 // 只算不排：排的时候页面把每张图当一份普通的活（plan）交过来。分块、铺满、总账的算法在 src/planet/，这里把它们接到切块估宽和阵列上
 import { powerDemand } from '../../../src/metrics/energy.js';
 import { WHOLE_SURE, WHOLE_SURE_HIGH } from '../../../src/plan/tuning-live.js';
-import { capOf, evenRates, fillFactor, rateAt, roundDown, spreadArray } from '../../../src/planet/fill.js';
+import { capOf, evenRates, fillFactor, rateAt, ringSteps, roundDown, spreadArray } from '../../../src/planet/fill.js';
 import { ledgerOf, makesOf } from '../../../src/planet/ledger.js';
 import { BANDS, PLOT_LINES, startIn } from '../../../src/emit/lat-bands.js';
 import { arrayFits, plotOf } from '../../../src/planet/plots.js';
@@ -93,7 +93,7 @@ function docksClear(a, b) {
  *
  * 一块地方：rates 各样每分钟多少（阵列照它的单位），most 各样最多多少（几样一起时照现在的比例放大），least 产线最少拉到几成（再少就用不着切块，不接），per 阵列一台多少，
  * sheets 要贴的图 [{ targets 这张的目标, band 贴在哪条纬度带（阵列才有）, n 几台, times 贴几次, place 摆在哪, more 另外交给引擎的参数（docs/globe.md「拼成一张」）}]，
- * makes、needs、use、gen 见 src/planet/ledger.js；seconds 大约排几秒
+ * makes、needs、use、gen 见 src/planet/ledger.js；seconds 大约排几秒；rings 极地才有：几台填几圈（src/planet/fill.js 的 ringSteps）
  */
 function plotPlan(key, p, fill, mix, known) {
   const { targets, frac } = goalsOf(p);
@@ -257,6 +257,9 @@ function capsOf(key, p, L) {
   });
 }
 
+/** 一张阵列里每台机器在哪一圈，照带子走过的先后 */
+const rowsIn = (L, r) => r.bp.buildings.filter((b) => b.itemId === L.id).map((b) => `${b.areaIndex} ${Math.round(b.localOffset[0].y * 10)}`);
+
 function arrayPlot(key, p, L, targets, fill, cut = null) {
   if (targets.length > 1) return { error: `${L.array}单独铺一块地方，这里只能选它一样。` };
   if (!arrayFits(key, L.id)) return { error: `${L.name}这里放不下。` };
@@ -275,12 +278,13 @@ function arrayPlot(key, p, L, targets, fill, cut = null) {
   const s0 = made[0], st = caps[0].band === 0 && s0.r.bp.buildings.find((b) => b.itemId === 2103 || b.itemId === 2104);
   const dock = st ? { row: 1 + (s0.place ? 0 : Math.floor((80 - s0.r.height) / 2)) + st.localOffset[0].y, n: s0.times, around: caps[0].around, w: s0.r.width } : null;
   const feed = launchFeed(L, made[0].r);
+  const rings = plotOf(key).lat ? null : ringSteps(caps.map((c) => ({ ...c, rows: rowsIn(L, c.best) })));
   return {
     kind: 'array', rates: [fill ? want * per : targets[0].rate], most: [all * per], per, ids: [L.id],
     sheets: made.map(({ r, band, times, rows, place = null, more = {} }) => ({ targets: [{ target: L.id, rate: totalOf(L, r) * (L.unit ? 1 : LESS) }], band, times, rows, n: L.count(r), place, more })),
     makes: L.id === 2208 ? [{ item: PHOTON, rate: total }] : L.id === 2209 ? [{ item: 2206, rate: sum((r) => launchFeed(L, r).rate) }] : [], // 能量枢纽放完电出空的蓄电器
     needs: [...(feed ? [{ item: feed.id, rate: sum((r) => launchFeed(L, r).rate) }] : []), ...(sprayOf(p).level && made[0].r.proPerMin > 0 ? [{ item: PRO[made[0].r.spray], rate: sum((r) => r.proPerMin) }] : [])],
     use: sum((r) => { const e = launchEnergy(L, r); return e.work + e.sprayExtra; }), gen: L.mw ? total * 1e6 : 0,
-    seconds: made.length, dock, others: caps[0].others ?? [],
+    seconds: made.length, dock, others: caps[0].others ?? [], ...(rings && { rings }),
   };
 }

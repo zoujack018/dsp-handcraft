@@ -65,7 +65,7 @@ export function sharePlan(st, idOfName, aspect = '', acid = false) {
     smelter: st.smelter, assembler: st.assembler, chemical: st.chemical, lab: st.lab, belt: st.belt, sorter: st.sorter, pile: st.pile, pilertech: st.pilertech,
     labstack: st.labstack, power: st.power, station: st.station, spray: sp.mode === 'speed' && sp.level ? `${sp.level}|speed` : String(sp.level), sprayMode: sp.mode,
     beltless: p.layout === 'flat', tower, full, effort: st.effort, lat: p.lat, grid: p.grid ?? null, aspect, warper: st.warper, beacon: st.beacon,
-    fracengine: st.fracengine, piler: st.piler, fold: st.fold, rare: st.rare, rareOff: st.rareOff.filter((id) => id !== ACID), autoSorter: st.autoSorter,
+    fracengine: st.fracengine, piler: st.piler, fold: st.fold, extra: st.extra, rare: st.rare, rareOff: st.rareOff.filter((id) => id !== ACID), autoSorter: st.autoSorter,
   };
 }
 /** 短码（编不出、太长给 null，分享这一页的干净地址） */
@@ -81,7 +81,7 @@ export function takeLink(loc = location) {
   if (params.has('s')) {
     const p = decodeShare(params.get('s'));
     h = p ? readHandoff(`#plan=${encodeURIComponent(JSON.stringify(p))}`) : null;
-    if (h) h.more = { pilertech: p.pilertech, warper: p.warper, beacon: p.beacon, fracengine: p.fracengine, piler: p.piler, fold: p.fold, grid: p.grid, lumino: p.lumino, wind: p.wind };
+    if (h) h.more = { pilertech: p.pilertech, warper: p.warper, beacon: p.beacon, fracengine: p.fracengine, piler: p.piler, fold: p.fold, extra: p.extra, grid: p.grid, lumino: p.lumino, wind: p.wind };
     params.delete('s');
   }
   const plan = readHandoff(loc.hash);
@@ -121,7 +121,7 @@ export function applyLink(st, h, byId) {
     st.rare = h.rare;
     st.rareOff = [...new Set([...(h.rareOff ?? []), ...(h.ext.includes(ACID) ? [] : [ACID])])];
   }
-  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'fracengine', 'piler', 'fold']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
+  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'fracengine', 'piler', 'fold', 'extra']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
   st.defs = h.defs ?? null; // 计算器带来的新物品、新配方（同旧版 applyHandoff：分享来的没有，清掉）
   st.layout = h.beltless ? 'flat' : h.tower ? 'tower' : 'line';
   mergeLine(st);

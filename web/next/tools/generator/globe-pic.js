@@ -4,18 +4,12 @@ import { fromStr } from '../../../../src/vendor/codec/parser.js';
 import { BUILDING_BODY } from '../../../../src/gamedata.js';
 import { BANDS } from '../../../../src/emit/lat-bands.js';
 import { sheetOf } from '../../../../src/planet/place.js';
-import { plotOf } from '../../../../src/planet/plots.js';
+import { plotOf, plotSize } from '../../../../src/planet/plots.js';
 
 const BELTS = new Set([2001, 2002, 2003]), SORTERS = new Set([2011, 2012, 2013, 2014]), STATIONS = new Set([2103, 2104]), POWERS = new Set([2201, 2202, 2212]);
 /** 一层一种颜色，后画的盖住先画的；夜里整张反色（page.css），色相不变 */
 const PAINT = { belt: '#7d9cc0', machine: '#c9d4e2', edge: '#4d6687', power: '#e3a008', station: '#12263f' };
 const kindOf = (id) => (BELTS.has(id) ? 'belt' : STATIONS.has(id) ? 'station' : POWERS.has(id) ? 'power' : 'machine');
-
-/** 一块地方多大：长条是最宽那条带一圈的格数 × 行数，圆是两倍行数见方 */
-export function plotSize(key) {
-  const { lat, bands, rows: [lo, hi] } = plotOf(key);
-  return lat ? { round: false, lo, hi, cells: BANDS[bands[0]].cells } : { round: true, lo, hi };
-}
 
 /**
  * key 哪一块；sheets [{ str, place, times }] 这一块排好的几张。回每座建筑画在哪：

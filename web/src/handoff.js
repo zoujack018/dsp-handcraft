@@ -50,7 +50,7 @@
 //     smelt asm chem lab  设备：冶炼、制作台、化工、研究站各是第几档（从 1 数）                            smelt2_asm3
 //     belt         传送带 1 普通、2 高速、3 极速                                                                belt2
 //     power-none / power-tesla / power-substation、station-none / station-pls / station-ils   供电、物流
-//     sorter1~4（4 是集装分拣器）、pile1~4（集装几层）、pilertech0~6（集装科技）、labstack3~15（研究站叠几层，只有单数）
+//     sorter1~4（4 是集装分拣器）、pile1~4（集装几层）、pilertech0~6（集装科技）、labstack2~15（研究站叠几层，1 层写 labstack01；5.1.1 以前只有 3 起的单数，老页面碰到别的跳过）
 //     spray        增产剂：spray + 喷法的词 + 等级 0~3（全增产不写词：spray3；speed 全加速、fewer 设备最少、lowpower 用电最少：spray-speed3；12/21 加 last 只喷最后一道，只在喷时写）
 //     fine、highlat、2.5aspect、withwarper / sharedwarper、nobeacon、anneal、80pctsun、150pctwind、norare
 //                  美观、高纬度、长宽比、翘曲器每站一格 / 共享一格、不放信标、分馏塔退火排、光能利用率 80%、风能利用率 150%、不用珍奇矿
