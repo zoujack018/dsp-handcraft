@@ -13,7 +13,7 @@ import { cutSeam, facing, joinSeam, stationsFit } from './seam.js';
  *   accept(接好的蓝图, { area, usedCells, belts, saved }) 查、试跑，不行就回一句原因，接着看下一对
  * 返回 { bp, stats, halves: [[宽, 高], [宽, 高]] }；不成的返回 { why }
  */
-export async function foldCross(str, { run, size = 1, ms = Infinity, most = ms, check = [], watch = null, costOf, clear = () => true, accept }) {
+export async function foldCross(str, { run, sprayed, size = 1, ms = Infinity, most = ms, check = [], watch = null, costOf, clear = () => true, accept }) {
   const cut = cutSeam(str);
   if (cut.why) return cut;
   // 第一回叠和头一对不看，后面的重叠、再查一对都要还有时间（没有帮手时两半是一张接一张叠的）
@@ -22,7 +22,7 @@ export async function foldCross(str, { run, size = 1, ms = Infinity, most = ms, 
   const packed = plain.map(pack);
   const lay = async (a, doors, seeds) => {
     const jobs = seeds.map((seed) => run({
-      kind: 'fold', str: packed[a], high: true, side: { north: !!a, rows: plain[a].areas[0].size.y, doors }, seed, ms, most,
+      kind: 'fold', str: packed[a], sprayed: sprayed?.[a], high: true, side: { north: !!a, rows: plain[a].areas[0].size.y, doors }, seed, ms, most,
       lanky: true, maxRows: plain[a].areas[0].size.y, check: check[a], watch, trial: false, goals: [],
     }));
     const got = await Promise.all(jobs);

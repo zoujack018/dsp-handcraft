@@ -388,6 +388,8 @@ pub struct RouteCtx<'a> {
     pub sorter_plan: Option<SorterPlan>,
     /// preLegWantFloor 数的够不着、太慢的条数
     pub want_counts: Option<WantCounts>,
+    /// 一段一段定轨（tracks.rs 的 step_assign）时已经知道有几根分拣器够不着：下限先算上
+    pub step_far: f64,
     /// want_counts 是分拣器那份缓冲第几次数的（sorters::Scratch::counted，只在同一份缓冲里认；0 是没数过）
     pub want_no: u64,
     /// layout() 把 elevAsk 挂到了 c 上（liftLegs 分层的局部搜索之前要问一次）
@@ -455,6 +457,7 @@ impl<'a> RouteCtx<'a> {
             roads: None,
             sorter_plan: None,
             want_counts: None,
+            step_far: 0.0,
             want_no: 0,
             elev_ask: false,
             elev_rejected: None,

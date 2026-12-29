@@ -7,12 +7,13 @@
 //   - 高架：同一格里 z 差 1 的两节带子直接相连就是垂直升降。错开的写法照游戏里手动拉的官方垂直传送带（game-rules 第 6 条）：
 //     一叠里按流向，进入的那一节往来路方向错开最多（还剩几节到出口就错几个 0.0016），逐节往前挪，出口那一节正好在格子中心。
 //     抬升、落下都这样，带子在游戏里看起来是一根往前走的直的垂直带（往去路方向错开的话，画出来是折返的）。
+import { beltCount } from './belt-label.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 import { toStr } from '../vendor/codec/parser.js';
-import { BELT_IDS, realItem, slotPoint, LEVEL_M, BELT_LINK_M, GAME_VERSION } from '../gamedata.js';
-import { coaterYaw } from '../rules/coater.js';
+import { BELT_IDS, realItem, slotPoint, LEVEL_M, BELT_LINK_M, GAME_VERSION, SPRAY_LEVELS } from '../gamedata.js';
+import { COATER_BEHIND, coaterYaw } from '../rules/coater.js';
 import { stationSettings } from '../rules/station.js';
-import { chainTiles } from '../model/layout.js';
+import { TRIM, askedRate, chainTiles, labRates, sprayedItems } from '../model/layout.js';
 import { rotateBlueprint } from './rotate.js';
 
 export { GAME_VERSION, stationSettings, chainTiles }; // 旧路径：现在在 gamedata.js、rules/station.js、model/layout.js
@@ -45,6 +46,70 @@ export const copyOf = (v) => {
 };
 const HEADING = { E: 90, W: 270, N: 0, S: 180 };
 const LIFT_SHIFT = 0.0016;
+
+const isBeltId = (id) => id >= 2001 && id <= 2003;
+const cell = (b, dx = 0, dy = 0, dz = 0) => {
+  const { x, y, z } = b.localOffset[0];
+  return `${b.areaIndex}:${Math.round(x) + dx},${Math.round(y) + dy},${z + dz}`;
+};
+
+/** 过线前已喷过的料，过线后穿同级喷涂机不再扣剂。剪开重叠之前先改两边的用量。 */
+export function labelCrossSpray(B, sprayed) {
+  if (!sprayed?.every((s) => s?.length)) return;
+  const at = new Map(), prev = new Map();
+  for (const b of B) if (isBeltId(b.itemId)) {
+    at.set(cell(b), b);
+    if (b.outputObjIdx >= 0) prev.set(b.outputObjIdx, b);
+    if (B[b.inputObjIdx]?.itemId === 2040) prev.set(b.index, B[b.inputObjIdx]);
+  }
+  const coat = B.filter((b) => b.itemId === 2313);
+  const coated = new Set(coat.map((c) => at.get(cell(c))));
+  const index = [0, 0];
+  for (const c of coat) {
+    const i = index[c.areaIndex]++;
+    for (let b = prev.get(at.get(cell(c))?.index); b; b = prev.get(b.index)) {
+      if (b.areaIndex !== c.areaIndex && coated.has(b)) {
+        sprayed[c.areaIndex][i] = 0;
+        break;
+      }
+    }
+  }
+  labelSpray(B, sprayed.flat());
+}
+
+/** 沿最后接好的增产剂带走，分流器各支路算在同一个入口，合计后再进位。 */
+export function labelSpray(B, sprayed) {
+  if (!sprayed?.length) return;
+  const feed = new Map(), branches = new Map();
+  let i = 0;
+  for (const b of B) {
+    if (b.itemId === 2313) {
+      const [dx, dy] = COATER_BEHIND[b.yaw[0]];
+      feed.set(cell(b, dx, dy, 1), sprayed[i++]);
+    }
+    if (B[b.inputObjIdx]?.itemId === 2020) {
+      if (!branches.has(b.inputObjIdx)) branches.set(b.inputObjIdx, []);
+      branches.get(b.inputObjIdx).push(b);
+    }
+  }
+  for (const head of B) {
+    if (!isBeltId(head.itemId) || !head.parameters?.iconId) continue;
+    const level = SPRAY_LEVELS.find((l) => l?.item === head.parameters.iconId);
+    if (!level) continue;
+    let rate = null;
+    const todo = new Set([head]);
+    for (const start of todo) {
+      let b = start;
+      for (; isBeltId(b?.itemId); b = B[b.outputObjIdx]) {
+        const items = feed.get(cell(b));
+        if (items != null) rate = (rate ?? 0) + items;
+      }
+      for (const next of branches.get(b?.index) ?? []) todo.add(next);
+    }
+    // 增产剂也可能是配方的原料或成品，只改实际供剂的入口。
+    if (rate != null) head.parameters.count = rate ? Math.max(1, Math.ceil(rate / level.sprays - 1e-9)) : 0;
+  }
+}
 
 function storagePref(x) {
   const role = (r) => ([0, 1, 2].includes(r) ? r : null);
@@ -95,6 +160,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
 
   // ---------- 工厂 ----------
   const factoryOf = new Map(); // "块ID#i" -> 建筑
+  const trimmed = new Map(); // 组 → 已经有几叠少放了顶上那座
   layout.rows.forEach((row, r) => {
     const cy = layout.rowCy[r];
     for (const bid of row) {
@@ -110,7 +176,13 @@ export function emitBlueprint(graph, layout, opt = {}) {
         factoryOf.set(`${bid}#${i}`, add(f));
         // 研究站往上叠：每层 z 加 levelZ，上面一台的 inputObjIdx 指向下面一台（antian 的写法）；分拣器只接最底下那台
         let below = f;
-        for (let lv = 1; lv < (p.g.levels ?? 1); lv++) {
+        let levels = p.g.levels ?? 1;
+        const cut = trimmed.get(p.g.id) ?? 0;
+        if (levels > 1 && cut < (graph.byId?.get(p.g.id)?.[TRIM] ?? 0)) { // 凑整叠多出来的几座不放（plan/exact.js），一叠最多少一座
+          trimmed.set(p.g.id, cut + 1);
+          levels--;
+        }
+        for (let lv = 1; lv < levels; lv++) {
           const u = fresh(p.g.factoryId);
           u.localOffset = at(cx, cy, p.g.levelZ * lv);
           u.yaw = [0, 0];
@@ -245,7 +317,8 @@ export function emitBlueprint(graph, layout, opt = {}) {
     }
     return bs;
   };
-  const label = (b, itemId, rate) => (b.parameters = { iconId: realItem(itemId), count: Math.round(rate) });
+  const label = (b, itemId, rate) => (b.parameters = { iconId: realItem(itemId), count: beltCount(rate) });
+  const rates = labRates(layout, graph);
   for (const chain of layout.chains) {
     const { main, extra, inPort, outPort, inStation, outStation } = chainTiles(layout, chain);
     const id = opt.parts?.belts.get(chain);
@@ -261,9 +334,9 @@ export function emitBlueprint(graph, layout, opt = {}) {
     }
     for (const t of extra) build(t, id);
     // 原料入口、成品出口贴物品标签，数写这条带自己每分钟走多少（同一种东西分几条带时加起来才是总量；用户 12/26：都写总量会看错）
-    const rate = (kind) => chain.parts.map((p) => layout.legs[p.leg]).find((l) => l?.kind === kind).rate;
-    if (inPort) label(bs[0], chain.itemId, rate('in'));
-    if (outPort) label(bs[bs.length - 1], chain.itemId, rate('out'));
+    const leg = (kind) => chain.parts.find((p) => layout.legs[p.leg]?.kind === kind).leg;
+    if (inPort) label(bs[0], chain.itemId, askedRate(layout, graph, leg('in'), rates));
+    if (outPort) label(bs[bs.length - 1], chain.itemId, askedRate(layout, graph, leg('out'), rates));
   }
 
   if (stationB.length) emitWarperLinks(layout, stationB, build, opt.stationPrefs);
@@ -286,7 +359,6 @@ export function emitBlueprint(graph, layout, opt = {}) {
   const FAN_SLOT = { N: 0, E: 1, S: 2, W: 3 }; // 朝向 0 时各面的口号（game-rules 第 48 条）
   const STEP = { E: [1, 0], W: [-1, 0], N: [0, 1], S: [0, -1] };
   const BACK = { E: 'W', W: 'E', N: 'S', S: 'N' };
-  const isBeltId = (id) => id >= 2001 && id <= 2003;
   for (const [pl, head] of branches) {
     const [fx, fy] = pl.fan;
     const mid = beltAt.get(key(fx, fy, 0));
@@ -329,6 +401,7 @@ export function emitBlueprint(graph, layout, opt = {}) {
     b.parameters = null;
     add(b);
   }
+  labelSpray(buildings, sprayedItems({ graph, layout }));
   // 集装机那一格拆成两节带子：进的一节往来路偏 0.2 格接 1 号口，出的一节往去路偏 0.2 格从 0 号口出
   const PILE_SHIFT = 0.199;
   for (const p of layout.pilers || []) {

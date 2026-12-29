@@ -37,7 +37,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿En qué parte del planeta puedo pegar el plano?',
-        a: ['La opción "Latitud de construcción" del panel izquierdo viene en "Ecuador" por defecto, y con la separación entre edificios que usa, el plano solo se puede pegar cerca del ecuador. Para pegarlo en otras latitudes, elige "Latitud alta" antes de generarlo: así cabe en cualquier punto a menos de 64.8° del ecuador, pero no en los polos. Un plano que mida de norte a sur más que una franja de latitud no puede cruzar las líneas divisorias donde cambia el número de casillas.'],
+        a: ['Usa "Ecuador" cerca del ecuador. Con "Latitud alta", el ancho y el alto del plano determinan el límite, hasta 64,8° al norte o al sur. Una línea alta con estaciones puede cruzar el paralelo de 46,8°. Sigue las indicaciones bajo el plano.'],
       },
       {
         q: 'Al pegar el plano, el juego dice "La cantidad de instalaciones supera el límite tecnológico". ¿Qué hago?',
@@ -45,11 +45,11 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Cuánto tarda en generar un plano?',
-        a: ['Una línea pequeña, de unas decenas de edificios, tarda desde unos segundos hasta algunas decenas de segundos; una grande, de varios cientos, tarda varios minutos. Antes de hacer clic en "Generar plano", verás el tiempo estimado debajo del botón. Si en "Intensidad de búsqueda" eliges "Pulido", tardará algo más e intentará que el plano quede apaisado, con una forma parecida a la de la pantalla.'],
+        a: ['Una línea pequeña, de unas decenas de edificios, tarda desde unos segundos hasta algunas decenas de segundos; una grande, de varios cientos, tarda varios minutos. En "Línea completa", el botón de generación muestra el tiempo estimado cuando está disponible. Si en "Intensidad de búsqueda" eliges "Pulido", tardará algo más e intentará que el plano quede apaisado, con una forma parecida a la de la pantalla.'],
       },
       {
         q: '¿Me puedo fiar de los planos generados?',
-        a: ['Cada plano, una vez generado, se comprueba de forma independiente: choques entre edificios, conexiones de las cintas, alcance de los clasificadores y cobertura eléctrica. El resultado aparece en "Comprobaciones". Si un plano no las supera, la página lo dice claramente y no conviene pegarlo.'],
+        a: ['Cada plano, una vez generado, se comprueba de forma independiente: choques entre edificios, conexiones de las cintas, alcance de los clasificadores y cobertura eléctrica. Mira los avisos bajo el plano. En "Sin cintas", abre "Pasos de construcción". Se omiten los avisos de clasificadores que se resuelven al pegar de nuevo.'],
       },
       {
         q: '¿En qué se diferencia de descargar un plano ya hecho de una web de planos?',
@@ -58,6 +58,14 @@ export const ABOUT_ES = {
       {
         q: 'Solo quiero calcular las proporciones, sin plano',
         a: ['Usa la [calculadora de producción](calc/): elige los objetivos y la producción por minuto, y verás cuántos edificios de cada tipo hacen falta, cuántas materias primas y el consumo eléctrico aproximado. Cuando tengas la línea calculada, "Generar plano" la trae de vuelta aquí para distribuirla.'],
+      },
+      {
+        q: '¿Por qué el número de edificios no coincide con la calculadora de producción?',
+        a: ['La calculadora de producción sigue las recetas, así que el número es el justo.', 'Cuando varios productos compiten por el mismo material, el plano añade unas cuantas máquinas para que ninguno se quede sin él.', 'Con un solo producto a veces usa una máquina menos. La producción baja menos de un 1 %.'],
+      },
+      {
+        q: '¿Las máquinas adicionales gastan más mineral?',
+        a: ['Depende de cuánto retires.', 'Cuando los productos se acumulan, las máquinas se detienen y no gastan nada más.', 'Si lo retiras todo sin parar, lo que se produce de más también gasta mineral.'],
       },
       {
         q: '¿Recopilan mis datos?',
@@ -82,7 +90,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Qué significa "Suministro externo"?',
-        a: ['Si hay algo en la lista que no quieres fabricar tú, abre el desplegable de receta de esa fila y elige "Suministro externo": pasará a traerse de fuera y ya no se contarán los edificios ni las materias primas de los pasos anteriores. El Proliferador que se usa para rociar también se trata como suministro externo y no se fabrica en esta línea.'],
+        a: ['Si hay algo en la lista que no quieres fabricar tú, abre el desplegable de receta de esa fila y elige "Suministro externo": pasará a traerse de fuera y ya no se contarán los edificios ni las materias primas de los pasos anteriores. El Proliferador viene de fuera por defecto. Añade el mismo nivel como objetivo para fabricarlo en esta línea.'],
       },
       {
         q: '¿Cómo convierto la línea calculada en un plano?',
@@ -191,9 +199,9 @@ export const ABOUT_ES = {
       {
         q: '¿Cómo busco la semilla que quiero?',
         a: [
-          'En "Buscar semillas", marca las condiciones y haz clic en "Buscar más".',
+          'En "Buscar semillas", marca las condiciones y haz clic en "Buscar".',
           'Prueba una a una las semillas siguientes a la actual; las que cumplen salen en la lista de abajo, y con un clic las ves.',
-          'Muestra hasta 50 de una vez; haz clic otra vez para seguir.',
+          'Muestra hasta 10 de una vez; haz clic otra vez para seguir.',
         ],
       },
       {
@@ -209,7 +217,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Se suben mis datos a algún sitio?',
-        a: ['No, todo se calcula en tu propio navegador.'],
+        a: ['Tu ordenador calcula el cúmulo. No se suben las semillas ni los filtros. Contamos las aperturas de la página y las copias. Registramos desde qué sitio llegas, cuántos días nos has visitado, el tamaño de la pantalla y de la ventana, un intervalo aproximado del número de hilos del procesador y los errores de la página. Estos registros no incluyen direcciones IP.'],
       },
     ],
   },

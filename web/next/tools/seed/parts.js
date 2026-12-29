@@ -44,8 +44,8 @@ const cell = (c) => html`<button class="sd-cell${c.on ? ' on' : ''}${c.sel ? ' s
  */
 export const condBlock = (w, { found = 0, prob = '', probTip = '', warn = '', go } = {}) => {
   const n = countOn(w);
-  const note = found ? `找到 ${found} 个` : n ? `选了 ${n} 条` : '先勾一条条件';
-  const { act, title, off } = go ?? { act: 'find', title: '往后找', off: !n };
+  const note = found ? `找到 ${found} 个` : n ? `选了 ${n} 条` : '先选条件';
+  const { act, title, off } = go ?? { act: 'find', title: '开始找', off: !n };
   return html`<header class="nx-head sd-condhead"><h2 class="bl">找种子</h2>
 ${found ? html`<button class="nx-note" type="button" data-act="results"><span class="bl">${note}</span></button>` : html`<span class="nx-note bl">${note}</span>`}
 <button class="sd-find" type="button" data-act="${act}"${off ? html` disabled` : ''}><span class="bl">${title}</span>${act === 'find' ? arrow() : ''}</button></header>
@@ -59,7 +59,7 @@ const arrow = () => raw('<svg class="nx-g sd-arr" width="15" height="12" viewBox
 export const resultList = (list, { current, foot }) => html`<ul class="sd-res">${list.map((r) => html`<li><button class="sd-ri${r.seed === current.seed && r.starCount === current.starCount ? ' on' : ''}" type="button" data-act="result" data-seed="${r.seed}" data-stars="${r.starCount}" title="${r.line}"${r.seed === current.seed && r.starCount === current.starCount ? html` aria-current="true"` : ''}><span class="sd-rn num bl">${pad8(r.seed)}</span>${arrow()}</button></li>`)}</ul>
 <div class="sd-line"><span class="sd-rf bl">${foot}</span></div>`;
 
-/** 左下角那块：往后找 / 再找 10 个 / 停下（同生成器左下角，72 高、上面一道外框线） */
+/** 左下角那块：开始找 / 再找 10 个 / 停下（同生成器左下角，72 高、上面一道外框线） */
 export const goBlock = ({ title, sub, act, off = false }) => html`<div class="sd-go${off ? ' off' : ''}">${pasteArea({ title, sub, act })}</div>`;
 
 /** 顶上一排四格（同全站读数：小字 72、数 104；格子之间一小段竖线）。值不是数的用粗字，后面跟一个灰的单位 */
@@ -110,20 +110,20 @@ export function nearBlock({ rares, stars }, { focus = null, night = false } = {}
     const v = !r.star ? html`<span class="sd-none bl">没有</span>` : html`<span class="nx-val num bl">${r.star.index ? num(r.d, 1).replace(/^(\d+)$/, '$1.0') : '0'}</span>`;
     return html`<li><button class="nx-row sd-near${on ? ' on' : ''}" type="button" data-act="near" data-kind="${r.kind}" data-key="${r.key}"${r.star ? html` data-star="${r.star.index}"` : html` disabled`}${r.kind === 'rare' ? html` aria-pressed="${on ? 'true' : 'false'}"` : ''}>${r.icon ? icon(r.icon) : raw(markSvg(r.key, night))}<span class="sd-nn bl">${r.label}</span><span class="sd-nw bl">${who}</span>${v}</button></li>`;
   };
-  return html`${blockHead({ title: '珍奇离母星多远', note: 'ly' })}<ul class="sd-nears">${rares.map(row)}</ul><ul class="sd-nears sd-nears2">${stars.map(row)}</ul>`;
+  return html`${blockHead({ title: '珍奇离母星多远', note: '光年' })}<ul class="sd-nears">${rares.map(row)}</ul><ul class="sd-nears sd-nears2">${stars.map(row)}</ul>`;
 }
 
 /** 底栏（样图 5，样子不变）：看多远四档、图例、特效珍奇连线三个勾 */
-export const RANGES = [['1', '星系'], ['6', '6 ly'], ['12', '12 ly'], ['all', '全部']];
+export const RANGES = [['1', '星系'], ['6', '6 光年'], ['12', '12 光年'], ['all', '全部']];
 const LEGEND = [['O、B', 'B'], ['A、F', 'F'], ['G', 'G'], ['K', 'K'], ['M', 'M']];
 export const mapBar = ({ tab = '12', fx = false, rare = true, con = true, conOff = false, fxOff = false, fxTip = '' } = {}) => html`<div class="nx-cbar sd-bar">
 <span class="sd-bk bl">看多远</span>
 <div class="sd-tabs" role="group" aria-label="看多远">${RANGES.map(([v, t]) => html`<button type="button" class="${v === tab ? 'on' : ''}" aria-pressed="${v === tab ? 'true' : 'false'}" data-act="range" data-v="${v}"><span class="bl">${t}</span></button>`)}</div>
-<div class="sd-lg" aria-label="图例">${LEGEND.map(([t, k]) => html`<span class="sd-lgi"><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><circle class="sk-${k} pp-lg" r="5"/></svg><span class="bl">${t}</span></span>`)}</div>
+<div class="sd-lg" aria-label="图例"><span class="sd-lgk"><span class="bl">恒星类型</span></span>${LEGEND.map(([t, k]) => html`<span class="sd-lgi"><svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden="true"><circle class="sk-${k} pp-lg" r="5"/></svg><span class="bl">${t}</span></span>`)}</div>
 <div class="sd-tg">${[['fx', '特效', fx, fxOff], ['rare', '珍奇', rare, false], ['con', '连线', con, conOff]].map(([k, t, on, off]) => html`<button type="button" class="sd-tgb${on ? ' on' : ''}" data-act="tog" data-v="${k}" aria-pressed="${on ? 'true' : 'false'}"${off ? html` disabled` : ''}${k === 'fx' && fxTip ? html` title="${fxTip}"` : ''}${k === 'fx' ? html` title="${fxOff ? '这个浏览器画不了星云' : '原来网站的星空：星云、写实的星球、星星闪烁'}"` : ''}><i class="sd-box" aria-hidden="true"></i><span class="bl">${t}</span></button>`)}</div>
 </div>`;
 
-/** 手机上星图那页顶上（样图 8）：种子号 48 号，右边「随机」「往后找」 */
-export const phoneSeed = (st) => html`<div class="sd-phs"><span class="sd-phn num bl">${pad8(st.seed)}</span><button class="sd-pha" type="button" data-act="random"><span class="bl">随机</span></button><button class="sd-phb" type="button" data-act="ph-find"><span class="bl">往后找</span></button></div>`;
+/** 手机上星图那页顶上（样图 8）：种子号 48 号，右边「随机」「开始找」 */
+export const phoneSeed = (st) => html`<div class="sd-phs"><span class="sd-phn num bl">${pad8(st.seed)}</span><button class="sd-pha" type="button" data-act="random"><span class="bl">随机</span></button><button class="sd-phb" type="button" data-act="ph-find"><span class="bl">开始找</span></button></div>`;
 
 export { DEFAULTS };

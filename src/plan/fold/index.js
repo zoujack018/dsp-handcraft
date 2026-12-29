@@ -38,10 +38,11 @@ export { foldFaults, overArm, sameLine, untriedMachines, UNTRIED } from './guard
  * still：不叠小，占地照原图、只把带子打磨短，最多一张（自动开 trim）。
  * ground：带子只走地面，配 still 用（没解锁抬升的存档）。
  * roll：true 时穿过喷涂机这些的图多给一个 again（换着走法的起点，roll.js）；{ from 那个 again, seed, work 几份活 } 就是不重新叠，从它起换着走法再走，最多一张，没更省的算没成。bend：挑哪张省时一个弯抵几格（都只有 Rust 有，trial.rs 的 roll）。
+ * sprayed：照原图里的顺序，每台喷涂机一分钟喷几件（sprayedItems）。
  * accept(蓝图串, 宽, 高, 解开的蓝图, { saved 打磨让带子、分拣器少盖了几格地面, same 占地照原图的 }) 是调用方自己的关（试跑……）：不行就回一句原因，那张不要，接着走别的底子。
  * 回 { ok: true, str, w, h, work 用了几份活, all 一路走通的几张（越来越小，最后一张就是 str；bp 是解开的蓝图） } 或 { ok: false, why, work }
  */
-export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator', band = undefined, rounds = FOLD_ROUNDS, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false, trim = false, still = false, ground = false, workOnly = false, roll = false, bend = 0, doors = null } = {}) {
+export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator', band = undefined, rounds = FOLD_ROUNDS, maxAspect = null, accept = null, until = Infinity, last = until, cap = Infinity, check = null, watch = null, quick = false, turns = false, trim = false, still = false, ground = false, workOnly = false, roll = false, bend = 0, doors = null, sprayed } = {}) {
   still ||= ground; // 只走地面的只做照原大小打磨那种，只有 Rust 有
   trim ||= still;
   const meter = new Meter();
@@ -58,6 +59,7 @@ export function fold(str, { work = FOLD_WORK, seed = FOLD_SEED, zone = 'equator'
   try {
     before = openBlueprint(str);
     P = parse(before, meter, zone, band, doors);
+    P.sprayed = sprayed;
   } catch (e) {
     return end({ ok: false, why: `读不懂这张蓝图（${e.message}）` });
   }
@@ -102,9 +104,9 @@ function chainInto(P, item) {
  * 叠一块，过全部的关：门（foldFaults）不过就换个种子再叠一次，再不过算没叠成；然后独立检查、核对是同一条线。只差试跑，那要引擎，归后台。
  * key 是按哪一档纬度排的，zone 是独立检查按哪个纬度区查，missing 是哪几座站本来就没有翘曲器（checkBlueprint 的 missingWarpers）；band、turns 同 fold，band 给了就照它查。回 { ok, str, w, h, work, again 换过种子没有, untried 没贴过却接了半层带的机型 } 或 { ok: false, why, work, again }
  */
-export function foldChecked(str, { seed = FOLD_SEED, work = FOLD_WORK, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {}, turns = false, trim = false } = {}) {
+export function foldChecked(str, { seed = FOLD_SEED, work = FOLD_WORK, key = 'equator', band = undefined, zone = band ?? freeZone(key), missing = undefined, gate = {}, turns = false, trim = false, sprayed } = {}) {
   const check = missing?.length ? { missingWarpers: missing } : {};
-  let r = fold(str, { work, seed, zone: key, band, check, turns, trim });
+  let r = fold(str, { work, seed, zone: key, band, check, turns, trim, sprayed });
   let used = r.work;
   let again = 0;
   const no = (why) => ({ ok: false, why, work: used, again });
@@ -112,7 +114,7 @@ export function foldChecked(str, { seed = FOLD_SEED, work = FOLD_WORK, key = 'eq
   const fault = foldFaults(fromStr(r.str), gate);
   if (fault) {
     again = 1;
-    r = fold(str, { work, seed: seed + AGAIN_SEED, zone: key, band, check, turns, trim });
+    r = fold(str, { work, seed: seed + AGAIN_SEED, zone: key, band, check, turns, trim, sprayed });
     used += r.work;
     const still = r.ok ? foldFaults(fromStr(r.str), gate) : fault;
     if (still) return no(`门：${still}`);

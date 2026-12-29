@@ -47,14 +47,3 @@ export function fit({ at, big, few, spare, side }, W, H) {
   }
   return null;
 }
-
-/** 松枝（xmas/garland.webp）一段平常多宽；CUT 是一段里能裁边的地方（占一段的几分之几）：两头裁在这儿都不切到圆球，离蝴蝶结也远 */
-const SEG = 320, CUT = [0.178, 0.248, 0.389, 0.466, 0.534, 0.611, 0.752, 0.822];
-/** 画布 W 宽时松枝怎么挂：一段多宽、蝴蝶结各在哪（最中间那个大一点）。松枝钉在蝴蝶结上，两个之间垂下去。正中一个，往两边一段一个；整条放大缩小一点点，让两头裁在 CUT 上，不出现半个蝴蝶结（用户 12/25） */
-export function hang(W) {
-  let seg = 0, side = 0;
-  for (let k = 0; k <= W / 2 / SEG + 1; k++) for (const c of CUT) { const p = W / 2 / (k + c); if (Math.abs(p - SEG) < Math.abs(seg - SEG)) [seg, side] = [p, k]; }
-  return { seg, bows: Array.from({ length: side * 2 + 1 }, (_, i) => W / 2 + (i - side) * seg) };
-}
-/** 松枝最低的枝叶离画布顶多远：原画高 232、枝叶到 127/144 为止，整条往上提了 4（xmas.css 的 .xm-garland），再空 3 */
-export const garlandLow = (u) => Math.ceil((232 * 127 / 144) * u - 4) + 3;

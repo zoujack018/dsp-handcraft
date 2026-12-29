@@ -336,11 +336,11 @@ For a manual setup, give both devices the same number, for example IP 199. Choos
 
 **Green on target, red below target**
 
-Wait 60 seconds. The ring turns green if deliveries over the last minute meet the threshold, red if they fall short. The threshold sits a little below the target, so items arriving in batches won’t trigger a false red. You may briefly see red at startup.
+After power comes on, wait one full Cycle as set on the monitor. The ring turns green if deliveries over the last cycle meet the threshold and red if they fall short. The threshold sits a little below the target, so items arriving in batches won’t trigger a false red. You may briefly see red at startup.
 
 If the beacon turns red, check whether the storage box or station at the end of the belt is full. A backed-up belt can stop moving too. If the output is clear, check the machines for missing inputs or power.
 
-To watch for a complete stop, set Target flow to 0 and Condition to “greater than”. One item in the last minute is enough to turn the ring green.
+To watch for a complete stop, set Target flow to 0 and Condition to “greater than”. One item in the last cycle is enough to turn the ring green.
 
 ### How high does a logistics station stack items it puts on a belt?
 

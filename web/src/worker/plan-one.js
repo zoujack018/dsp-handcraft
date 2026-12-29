@@ -1,5 +1,6 @@
 // 网页后台（web/src/worker.js）的一段：搜索、出蓝图、检查，排出一张。
 import { emitBlueprint } from '../../../src/emit/blueprint.js';
+import { MOST_ROWS } from '../../../src/emit/tall.js';
 import { blueprintSize } from '../../../src/metrics/space.js';
 import { FLOW_RUNS } from '../../../src/plan/flow-check.js';
 import { AGAIN_SEED, canPlanMore, keepResume, planLine, planLineAsync } from '../../../src/plan/index.js';
@@ -18,12 +19,13 @@ export async function planOne(calc, p, helpers, effort, restarts, onRound = null
   const myId = hub.activeId; // 这一份的编号（排的时候 activeId 可能换成后来的一份：暂停着的被新的一份停掉时）
   let plan;
   let options;
-  // 高纬度太高的还要压一压或跨线（tallHigh），这张多半不是交出去的那张，不先试跑。要叠带的也不先：叠好的够了就用不着（judged）
+  // 太高的还要压一压、跨线或切块，不先试跑。要叠带的也不先：叠好的够了就用不着（judged）
   const ahead = !foldable(p);
-  const drawn = (L) => (bp) => ahead && L.feasible && !(beltZoneOf(p) === 'high' && blueprintSize(L).height > CROSS_ROWS) && startFlow(bp, p, helpers);
+  const rows = beltZoneOf(p) === 'high' ? CROSS_ROWS : MOST_ROWS;
+  const drawn = (L) => (bp) => ahead && L.feasible && blueprintSize(L).height <= rows && startFlow(bp, p, helpers);
   const likely = (graph, L) => {
     try {
-      emitBlueprint(graph, L, { belt: Number(p.belt), sorter: Number(p.sorter), parts: lineParts(L, p), stationPrefs: p.stationPrefs, code: false, onBlueprint: drawn(L) });
+      emitBlueprint(graph, L, { belt: Number(p.belt), sorter: Number(p.sorter), parts: lineParts(L, p, graph), stationPrefs: p.stationPrefs, code: false, onBlueprint: drawn(L) });
     } catch {
       /* 只是猜，出不了图的留给后面报 */
     }
@@ -88,7 +90,7 @@ export async function planOne(calc, p, helpers, effort, restarts, onRound = null
       checked = carvedCheck(pl, calc, p, drawn(pl.layout));
       if (checked) return true;
       // 换种子前只出原来的简头。提前算标题和说明可能耗掉重排所剩的时间。
-      const parts = lineParts(pl.layout, p);
+      const parts = lineParts(pl.layout, p, pl.graph);
       const { str, issues } = emitBlueprint(pl.graph, pl.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts, onBlueprint: p.stationPrefs == null ? drawn(pl.layout) : null });
       if (issues.length) return false;
       const check = checkPlanBlueprint(str, calc, p, pl.layout);
@@ -97,7 +99,8 @@ export async function planOne(calc, p, helpers, effort, restarts, onRound = null
       return true;
     };
     const stopAt = Date.now() + effort.untilTarget.maxMs - (plan.ms ?? 0);
-    for (let k = 1; k <= CHECK_RETRIES && plan.targetMet && !blueprintOk(plan) && stopAt - Date.now() > CHECK_REMAIN_MS; k++) {
+    // 太高的留给叠带、同一轮的备选或限高重排，别先换种子丢了备选。
+    for (let k = 1; k <= CHECK_RETRIES && plan.targetMet && !(blueprintSize(plan.layout).height > MOST_ROWS) && !blueprintOk(plan) && stopAt - Date.now() > CHECK_REMAIN_MS; k++) {
       try {
         // 重排只能用总时限剩下的时间（不然每次重排又领一份完整的时限）
         const again = await once({ ...options, seed: (options.seed ?? SEARCH_SEED) + CHECK_SEED_STEP * k, untilTarget: { ...options.untilTarget, maxMs: Math.max(0, stopAt - Date.now()) } });

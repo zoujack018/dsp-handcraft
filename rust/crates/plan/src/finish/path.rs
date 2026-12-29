@@ -190,6 +190,8 @@ pub fn obstacles(graph: &Graph, l: &Layout) -> Obstacles {
         .map(|c| k2(c[0], c[1]))
         .chain(g.guard_z.iter().map(|c| k2(c[0], c[1])))
         .collect();
+    o.belts.extend(super::ways::cells(l));
+    o.projection.extend(super::ways::spots(l));
     for st in &l.stations {
         let Some(slot) = st.pro_slot else { continue };
         for c in port_stub(st.x, st.y, slot) {
@@ -206,11 +208,59 @@ pub fn obstacles(graph: &Graph, l: &Layout) -> Obstacles {
 pub struct Grid {
     pub w: i32,
     pub h: i32,
+    /// 带子只许走第 low 行到第 top - 1 行（跨线的块：整张不许高过上限）
+    pub low: i32,
+    pub top: i32,
     pub max: i32,
     pub plane: usize,
     pub solid: Vec<bool>,
     pub ground: Vec<bool>,
     pub belts: Vec<bool>,
+}
+
+/// 跨线的块占着的第 low ~ high 行，整张最多 cap 行：站和接线都不许伸出去
+#[derive(Clone, Copy)]
+pub struct Rows {
+    low: i32,
+    high: i32,
+    cap: i32,
+}
+
+impl Rows {
+    /// 骨架从第 low 行起、高 height 行；自己就超过 cap 行的不管（None）
+    pub fn new(low: f64, height: f64, cap: f64) -> Option<Rows> {
+        let r = Rows {
+            low: low as i32,
+            high: (low + height) as i32 - 1,
+            cap: cap as i32,
+        };
+        (cap > 0.0 && r.fits()).then_some(r)
+    }
+    /// 占着的头一行、末一行
+    pub fn span(&self) -> (f64, f64) {
+        (self.low as f64, self.high as f64)
+    }
+    /// 又占了这几格
+    pub fn cover(&mut self, cells: &[[i32; 3]]) {
+        for c in cells {
+            *self = self.with(c[1], c[1]);
+        }
+    }
+    pub fn with(self, low: i32, high: i32) -> Rows {
+        Rows {
+            low: self.low.min(low),
+            high: self.high.max(high),
+            ..self
+        }
+    }
+    pub fn fits(&self) -> bool {
+        self.high - self.low < self.cap
+    }
+    /// 带子还能走哪几行
+    pub fn fence(&self, g: &mut Grid) {
+        g.low = (self.high + 1 - self.cap).max(0);
+        g.top = (self.low + self.cap).min(g.h);
+    }
 }
 
 impl Grid {
@@ -219,6 +269,8 @@ impl Grid {
         let mut g = Grid {
             w,
             h,
+            low: 0,
+            top: h,
             max,
             plane,
             solid: vec![false; plane],
@@ -244,7 +296,7 @@ impl Grid {
     }
     #[inline]
     pub fn inside(&self, x: i32, y: i32, z: i32) -> bool {
-        x >= 0 && y >= 0 && x < self.w && y < self.h && z >= 0 && z <= self.max
+        x >= 0 && y >= self.low && x < self.w && y < self.top && z >= 0 && z <= self.max
     }
     #[inline]
     pub fn at(&self, x: i32, y: i32, z: i32) -> usize {
@@ -597,8 +649,8 @@ fn step(g: &Grid, m: u8, x: i32, y: i32, c2: usize, z: i32) -> Option<(i32, i32,
     match m {
         0 => (x + 1 < g.w).then(|| (x + 1, y, c2 + 1, z)),
         1 => (x > 0).then(|| (x - 1, y, c2 - 1, z)),
-        2 => (y + 1 < g.h).then(|| (x, y + 1, c2 + w, z)),
-        3 => (y > 0).then(|| (x, y - 1, c2 - w, z)),
+        2 => (y + 1 < g.top).then(|| (x, y + 1, c2 + w, z)),
+        3 => (y > g.low).then(|| (x, y - 1, c2 - w, z)),
         4 => (z < g.max).then_some((x, y, c2, z + 1)),
         _ => (z > 0).then_some((x, y, c2, z - 1)),
     }
@@ -1009,7 +1061,9 @@ fn astar(
         touched.push(slot(v) as u32);
         queue.push(f(k, h0), k, v);
     }
+    let mut tick = Tick(0);
     for n in 0..budget {
+        tick.0 += 1;
         if n == PEEP && !check() {
             return (Route::None, false);
         }
@@ -1106,6 +1160,21 @@ pub fn berth_cells([x, y, z]: [i32; 3], d: u8) -> [[i32; 3]; 8] {
     ]
 }
 
+thread_local! {
+    static POPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+/// 这个线程一共出堆几次（接站找路花了多少力气，attach.rs 按它收手）
+pub fn pops() -> u64 {
+    POPS.with(|p| p.get())
+}
+/// 记出堆的次数，用完自己加进总数
+struct Tick(u64);
+impl Drop for Tick {
+    fn drop(&mut self) {
+        POPS.with(|p| p.set(p.get() + self.0));
+    }
+}
+
 type BerthWork<'a> = (
     &'a mut Vec<Node>,
     &'a mut Vec<u32>,
@@ -1158,7 +1227,9 @@ fn astar_berth(
     let mut cut = false;
     queue.reset(h0);
     queue.push(f(0, h0), 0, from);
+    let mut tick = Tick(0);
     for _ in 0..budget {
+        tick.0 += 1;
         let Some((qg, q)) = queue.pop() else {
             return if cut { (Route::Cut, [0; 3], 0) } else { none };
         };

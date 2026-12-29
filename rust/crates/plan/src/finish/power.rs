@@ -351,6 +351,7 @@ fn port_blocks(l: &Layout) -> HashSet<i64> {
         }
     }
     b.extend(port_rays(&l.ports, l.width).iter().map(|c| k2(c[0], c[1])));
+    b.extend(super::ways::spots(l));
     b
 }
 
@@ -479,6 +480,15 @@ struct Need {
     n: usize,
 }
 
+/// 照什么先后挑
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    /// 一次盖得最多的先放
+    Most,
+    /// 最难盖的先放
+    Hardest,
+}
+
 /// 选址的现场：所有位置（布局里的在前，外沿的接在后面），用下标认
 struct Pick<'a> {
     f: &'a Field,
@@ -583,6 +593,53 @@ impl Pick<'_> {
             }
         }
         picked
+    }
+    /// 先难后易：每轮先找剩下能盖住它的位置最少的那个目标，在能盖它的位置里挑一个（越难盖的目标越值钱），和 have、已选的都要隔够。
+    /// 照「一次盖得最多」挑，长长一条图里总有几处被挤得一个位置都不剩
+    fn hardest(&mut self, cands: std::ops::Range<usize>, need: &mut Need, have: &[usize]) -> Vec<usize> {
+        let base = cands.start;
+        let mut ok: Vec<bool> = (cands.clone())
+            .map(|c| have.iter().all(|&p| self.apart(p, c)))
+            .collect();
+        // 每个目标还有几个位置盖得住
+        let mut left = vec![0u32; self.f.targets.len()];
+        for (k, _) in ok.iter().enumerate().filter(|(_, &on)| on) {
+            for i in ones(self.cov(base + k)) {
+                left[i] += 1;
+            }
+        }
+        let mut picked = Vec::new();
+        while need.n > 0 {
+            let Some(t) = ones(&need.on).filter(|&t| left[t] > 0).min_by_key(|&t| left[t]) else { break };
+            let mut best: Option<(usize, f64)> = None;
+            for k in (0..ok.len()).filter(|&k| ok[k] && self.covers(base + k, t)) {
+                let mut w = 0.0;
+                for (word, (a, b)) in self.cov(base + k).iter().zip(&need.on).enumerate() {
+                    w += ones(&[a & b]).map(|i| 1.0 / left[word * 64 + i] as f64).sum::<f64>();
+                }
+                if best.is_none_or(|(_, v)| w > v) {
+                    best = Some((k, w));
+                }
+            }
+            let (best, _) = best.expect("还有位置盖得住");
+            picked.push(base + best);
+            self.take(need, base + best);
+            for k in 0..ok.len() {
+                if ok[k] && !self.f.apart(&self.spots[base + best], &self.spots[base + k]) {
+                    ok[k] = false;
+                    for i in ones(self.cov(base + k)) {
+                        left[i] -= 1;
+                    }
+                }
+            }
+        }
+        picked
+    }
+    fn pick(&mut self, how: How, cands: std::ops::Range<usize>, need: &mut Need, have: &[usize]) -> Vec<usize> {
+        match how {
+            How::Most => self.greedy(cands, need, have),
+            How::Hardest => self.hardest(cands, need, have),
+        }
     }
     /// 每个目标现在被几座覆盖
     fn count(&self, nodes: &[usize]) -> Vec<i32> {
@@ -815,13 +872,54 @@ pub fn place_power_with(
                     y >= SEAM_CLEAR[1]
                 }
             };
-            let p = place_nodes(graph, l, &st, ty, opt, Some(&ok));
+            let p = place_best(graph, l, &st, ty, opt, Some(&ok));
             if whole(&p) {
                 return p;
             }
         }
     }
-    place_nodes(graph, l, &st, ty, opt, None)
+    place_best(graph, l, &st, ty, opt, None)
+}
+
+/// 放一遍；跨线图的一块（又长又满）没放齐时，换「最难盖的先放」再放一遍，拣缺得少的
+fn place_best(
+    graph: &Graph,
+    l: &Layout,
+    st: &Stations,
+    ty: PowerType,
+    opt: &PowerOpts,
+    allow: Option<&dyn Fn(f64, f64) -> bool>,
+) -> Power {
+    let p = place_nodes(graph, l, st, ty, opt, allow, How::Most, &[]);
+    if p.uncovered == 0.0 || !matches!(opt.ew, Some(Ew::Cross { .. })) {
+        return p;
+    }
+    let q = place_nodes(graph, l, st, ty, opt, allow, How::Hardest, &[]);
+    if q.uncovered < p.uncovered { q } else { p }
+}
+
+/// 先选好的那一组有几座放不下了：还放得下的照放，缺的再补（跨线图的一块）
+pub fn mend_placement(graph: &Graph, l: &Layout, ty: PowerType, nodes: &[Site], opt: &PowerOpts) -> Option<Power> {
+    if !matches!(opt.ew, Some(Ew::Cross { .. })) {
+        return None;
+    }
+    let st = stations_of(l, None);
+    [How::Most, How::Hardest]
+        .into_iter()
+        .map(|how| place_nodes(graph, l, &st, ty, opt, None, how, nodes))
+        .min_by(|a, b| a.uncovered.total_cmp(&b.uncovered))
+}
+
+/// 接站中途重新选塔位：设施中心只能放在 allow 说行的格，都够得着才给
+pub fn place_power_in(
+    graph: &Graph,
+    l: &Layout,
+    ty: PowerType,
+    opt: &PowerOpts,
+    allow: &dyn Fn(f64, f64) -> bool,
+) -> Option<Power> {
+    let p = place_best(graph, l, &stations_of(l, None), ty, opt, Some(allow));
+    whole(&p).then_some(p)
 }
 
 /// 都够得着、没有要手动补的、不用往外加地
@@ -843,6 +941,8 @@ fn place_nodes(
     ty: PowerType,
     opt: &PowerOpts,
     allow: Option<&dyn Fn(f64, f64) -> bool>,
+    how: How,
+    seed: &[Site],
 ) -> Power {
     let f = Field::new(graph, l, stations, ty, opt, true);
     let (w, h) = (l.width, l.height);
@@ -904,7 +1004,15 @@ fn place_nodes(
         nodes.push(c);
     }
     let fixed = nodes.clone();
-    let got = p.greedy(0..inner, &mut need, &nodes);
+    // 先选好的那一组里还放得下的照放，只补缺的
+    for s in seed {
+        let Some(c) = (0..inner).find(|&c| p.spots[c].x == s.x && p.spots[c].y == s.y) else { continue };
+        if nodes.iter().all(|&n| p.apart(n, c)) {
+            p.take(&mut need, c);
+            nodes.push(c);
+        }
+    }
+    let got = p.pick(how, 0..inner, &mut need, &nodes);
     nodes.extend(got);
     if need.n > 0 {
         // 布局里够不着的，用估算挑出的那几条边的外沿
@@ -937,7 +1045,7 @@ fn place_nodes(
                 ys.dedup();
                 p.add(spots, &xs, &ys);
             }
-            let got = p.greedy(at..p.spots.len(), need, nodes);
+            let got = p.pick(how, at..p.spots.len(), need, nodes);
             nodes.extend(got);
         };
         add(&mut p, &mut need, &mut nodes, on);
@@ -1120,6 +1228,31 @@ pub fn fit_placement(
     on.iter()
         .all(|&x| x)
         .then(|| result(&f, ty, opt, nodes.to_vec()))
+}
+
+/// 先替供电选好的那一组够不够得着 (x, y)；没选好的都算够得着
+pub fn held_near<'a>(l: &'a Layout, opt: &PowerOpts) -> impl Fn(f64, f64) -> bool + 'a {
+    let held = l.power_reserve.as_ref().map(|r| {
+        let ty = if r.item_id == Some(SUBSTATION.0) { PowerType::Substation } else { PowerType::Tesla };
+        (r, power_reach(ty, &opt.reach).cover, power_scale(ty, l.width, l.height, opt, true))
+    });
+    move |x, y| {
+        held.as_ref().is_none_or(|(r, cover, [kx, ky])| {
+            r.nodes.iter().any(|n| {
+                let (dx, dy) = (kx * (n.x - x), ky * (n.y - y));
+                dx * dx + dy * dy <= cover * cover
+            })
+        })
+    }
+}
+
+/// 放好的供电够不着哪几处（布局坐标）
+pub fn far_from(graph: &Graph, l: &Layout, ty: PowerType, opt: &PowerOpts) -> Vec<[f64; 2]> {
+    let Some(p) = &l.power else { return Vec::new() };
+    let f = Field::new(graph, l, &stations_of(l, None), ty, opt, false);
+    let r2 = f.cover * f.cover;
+    let near = |t: [f64; 2]| p.nodes.iter().any(|n| f.d2([n.x, n.y], t) <= r2);
+    f.targets.iter().copied().filter(|&t| !near(t)).collect()
 }
 
 /// addPower(L, type, opt, P)：放好供电，外沿加的地计进布局尺寸。p 是已经选好的

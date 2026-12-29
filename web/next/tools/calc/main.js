@@ -9,6 +9,7 @@ import { xmasOn } from '../../ui/season.js';
 import { tr, LANG, LANG_DIR, startLang } from '../../ui/lang.js';
 import { openPicker } from '../../ui/picker.js';
 import { gridOf } from '../../ui/picker-grid.js';
+import { rate3, readAmount } from '../../lib/format.js';
 import { toolHref } from '../../lib/links.js';
 import { pileOf, pileNow } from '../../lib/pile.js';
 import { genTech } from '../../lib/gen-tech.js';
@@ -50,23 +51,31 @@ function load() {
   for (const [k, v] of Object.entries(s.recipe)) if (!c.PRODUCERS.has(k) || (v !== 'raw' && v !== 'ext' && !c.BY_KEY.has(v))) delete s.recipe[k];
   s.pick = s.pick.filter((n) => c.PRODUCERS.has(n));
   const t = readTech();
-  c.putTech(s, t);
+  c.syncEnergy(s);
+  if (!s.gear) c.putTech(s, t); // gear：设备、增产剂是打开分享带来的，跟着这份方案走，不照全站那份
+  c.syncEnergy(s);
+  const tiny = s.goals.some((g) => g.n == null && !rate3(g.rate));
+  for (const g of s.goals) if (g.n == null) g.rate = rate3(g.rate) || 0.001;
   ui.pile = Number(pileNow().pile ?? ui.pile);
-  return got?.merged ?? 0;
+  return { merged: got?.merged ?? 0, tiny };
 }
-const merged = load();
+const { merged, tiny } = load();
+const localTech = c.techOf(c.state);
 // 只看分享时不写存档，也不跟着其他标签页换方案。第一次真改了，连同这份方案的科技一起存。
 let hold = false;
 function edited(tech = false) {
-  if (hold || tech) shareTech();
+  if (hold || tech) shareTech(hold || tech !== 'equipment');
   else save(c.state);
   hold = false;
 }
 /** 科技选项改了：写进全站那份（别的页面、蓝图生成器跟着换）；物流站叠几层也记在那份里 */
-function shareTech() {
+let drawn = null; // 上次画出来时的科技选项
+function shareTech(withSpray) {
   const t = c.techOf(c.state);
   c.putTech(c.state, t);
   save(c.state);
+  if (!withSpray) delete t.spray; // 只改设备时，来件的喷涂仍只管这一份。
+  if (c.state.gear && drawn) for (const k of Object.keys(t)) if (JSON.stringify(t[k]) === JSON.stringify(drawn[k])) delete t[k]; // 分享带来的设备：只把自己动过的那项记成默认
   writeTech({ ...t, pile: String(ui.pile) });
 }
 
@@ -75,9 +84,9 @@ function shareTech() {
 const waysCache = new Map();
 function waysOf(level) {
   const s = c.state;
-  const sig = JSON.stringify([level, s.goals, s.recipe, s.kind, s.machineOf, s.sprayOf, s.rare, s.belt]);
+  const sig = JSON.stringify([level, s.spray.mode === 'last', s.goals, s.recipe, s.kind, s.machineOf, s.sprayOf, s.rare, s.belt]);
   if (!waysCache.has(sig)) {
-    waysCache.set(sig, Object.fromEntries(c.WAYS.map((w) => [w, c.totalsOf(c.trial({ ...structuredClone(s), spray: { level, mode: w } }))])));
+    waysCache.set(sig, Object.fromEntries(c.WAYS.map((w) => [w, c.totalsOf(c.trial(c.setWay({ ...structuredClone(s), spray: { level, mode: s.spray.mode } }, w)))])));
     if (waysCache.size > 12) waysCache.delete(waysCache.keys().next().value);
   }
   return waysCache.get(sig);
@@ -123,6 +132,7 @@ function draw({ tab = null } = {}) {
 }
 function update() {
   last = c.compute();
+  drawn = c.techOf(c.state);
   draw();
 }
 /** 改设置：改完算不出来就撤回、说一句 */
@@ -309,14 +319,15 @@ function setGoal(i, name, { launch = false } = {}) {
   }
   const adding = i >= c.state.goals.length;
   const ok = commit((s) => {
-    if (adding) s.goals.push({ name, rate: 60 });
-    else { s.goals[i] = { name, rate: s.goals[i].rate || 60 }; s.pick = []; }
+    const value = adding ? 60 : c.amount(s, s.goals[i]);
+    if (!adding) s.pick = [];
     // 消耗页选的走阵列配方，原料默认外部供应；别处选的改回做这样东西（同旧版 pickGoal）
     if (launch) {
       if (!c.isLaunch({ name })) s.recipe[name] = c.LAUNCH_OF.get(name).key;
       const L = c.LAUNCH_BY_KEY.get(s.recipe[name]);
       if (L.feed && !s.recipe[L.feed]) s.recipe[L.feed] = 'ext';
     } else if (c.isLaunch({ name })) delete s.recipe[name];
+    s.goals[i] = c.goalAt(s, name, value);
   });
   if (ok) { ui.gi = Math.min(i, c.state.goals.length - 1); draw(); }
 }
@@ -331,19 +342,19 @@ const ACTS = {
     if (i === 1) ui.pile = 1;
     else if (i >= 2) ui.pile = 4;
   }, { tech: true }),
-  belt: (t) => commit((s) => { s.belt = Number(t.dataset.v); }, { tech: true }),
+  belt: (t) => commit((s) => { s.belt = Number(t.dataset.v); }, { tech: 'equipment' }),
   kind: (t) => commit((s) => {
     const k = t.dataset.kind, v = t.dataset.v;
     s.kind[k] = v;
     for (const key of Object.keys(s.machineOf)) if (s.machineOf[key] === v && c.BY_KEY.get(key)?.kind === k) delete s.machineOf[key];
-  }, { tech: true }),
+  }, { tech: 'equipment' }),
   spray: (t) => commit((s) => { s.spray = { level: Number(t.dataset.v), mode: s.spray.mode || 'extra' }; }, { tech: true }),
-  way: (t) => commit((s) => { s.spray = { ...s.spray, mode: t.dataset.v }; }, { tech: true }),
+  way: (t) => commit((s) => { c.setWay(s, t.dataset.v); }, { tech: true }),
   gdel: (t) => commit((s) => { s.goals.splice(Number(t.dataset.i), 1); }),
   add: () => pickGoal(c.state.goals.length),
   step: (t) => {
     const g = c.state.goals[ui.gi];
-    if (g) commit((s) => { s.goals[ui.gi].rate = Math.max(1, Number((g.rate + Number(t.dataset.v)).toFixed(4))); });
+    if (g) commit((s) => { s.goals[ui.gi] = c.goalAt(s, g.name, Math.max(1, c.amount(s, g) + Number(t.dataset.v))); });
   },
   extopen: () => {
     if (!ext) import('./ext.js').then((m) => { ext ??= m.extView(c, { commit, ref: P.ref, toast }); ext.open(last); });
@@ -356,7 +367,12 @@ const ACTS = {
     if (v === s.kind[r.kind]) delete s.machineOf[key];
     else s.machineOf[key] = v;
   }),
-  recipe: (t) => commit((s) => { s.recipe[t.dataset.item] = t.dataset.v; }),
+  recipe: (t) => commit((s) => {
+    const name = t.dataset.item, i = s.goals.findIndex((g) => g.name === name);
+    const value = i >= 0 && c.amount(s, s.goals[i]);
+    s.recipe[name] = t.dataset.v;
+    if (i >= 0) s.goals[i] = c.goalAt(s, name, value);
+  }),
   rowspray: (t) => rowSpray(t),
   row: (t) => togglePick(t.dataset.key),
   blueprint: () => openBlueprint(),
@@ -454,17 +470,18 @@ function togglePick(name) {
  * tower：「生成一塔一物蓝图」，按一塔一物排；物流站叠几层照科技选项，产量往上取到 0.01 带（同旧版 makeBeltless）
  */
 function openBlueprint({ tower = false } = {}) {
-  const pk = c.pickOf(last);
-  const plan = pk.rows.some((r) => pk.tops.has(r.u)) ? c.picked(last, c.blueprintPlan) : c.blueprintPlan(last);
+  const plan = c.picked(last, c.blueprintPlan);
   if (!plan) return toast('选的这几样，别的配方顺带产出的就够用了，蓝图里没有要做的东西');
+  if (plan.targets.some((t) => !t.rate)) return toast('产量太小，至少填 0.001');
   plan.auto = false;
   // 研究站叠几层照生成器自己的，物流站叠几层照科技选项：写死 15 层、叠 4 层会让那边从高科技、中科技变成「自定义」
   delete plan.labstack;
   plan.pile = String(ui.pile);
   if (tower) {
+    const amount = c.towerAmount(plan.targets, ui.pile);
+    if (!amount) return;
     plan.tower = true;
-    const perBelt = c.BELTS[c.state.belt][1] * ui.pile;
-    for (const t of plan.targets) t.rate = Number((Math.ceil(t.rate / perBelt * 100 - 1e-9) / 100 * perBelt).toFixed(3));
+    plan.targets[0].rate = amount.rate;
   }
   events.send('calc', { detail: plan.tower ? 'tower' : plan.beltless ? 'beltless' : 'belt', targets: plan.targets.map((t) => ({ target: t.id ?? t.target, rate: t.rate })) }); // 同旧版 track('calc')
   if (SESSION) plan.via = SESSION; // 那边的 open 带上它，两页接成一趟（新标签页读不到这边的 sessionStorage）
@@ -481,16 +498,22 @@ let typing = null;
 function begin(el, text = isBig(el) ? el.defaultValue ?? '' : el.dataset.v) {
   if (typing?.el === el) return typing;
   const row = isBig(el) ? null : last?.rows.find((r) => r.name === el.dataset.key);
-  typing = { el, text, goals: structuredClone(c.state.goals), old: el.dataset.act === 'row-rate' ? row?.need : row?.u?.count };
+  typing = { el, text, goals: structuredClone(c.state.goals), old: el.dataset.act === 'row-rate' && !c.energyPer(c.state, row?.name) ? row?.need : row?.u?.count };
   return typing;
 }
 /** 照这格现在写的，几样目标该是多少；不成数的给 null。没改的照原来的（台数写的是往上取整的，照原样离开不能当改成整数） */
-function goalsFor(el, t) {
-  const text = written(el), v = Number(text.replace(/[,\s]/g, ''));
+function goalsFor(el, t, done = false) {
+  const text = written(el), v = readAmount(text, LANG);
   if (text === t.text) return t.goals;
   if (!(v > 0) || !Number.isFinite(v)) return null;
-  if (isBig(el)) return t.goals[Number(el.dataset.rate)] ? t.goals.map((g, i) => (i === Number(el.dataset.rate) ? { ...g, rate: v } : g)) : null;
-  return t.old > 0 ? t.goals.map((g) => ({ ...g, rate: Math.max(0.001, Number((g.rate * (v / t.old)).toFixed(3))) })) : null;
+  const index = Number(el.dataset.rate);
+  if (isBig(el) ? !t.goals[index] : !(t.old > 0)) return null;
+  const goals = isBig(el)
+    ? t.goals.map((g, i) => i === index ? c.goalAt(c.state, g.name, v) : g)
+    : t.goals.map((g) => c.goalAt(c.state, g.name, c.amount(c.state, g) * (v / t.old)));
+  if (goals.every((g) => g.rate > 0)) return goals;
+  if (done) toast('产量太小，至少填 0.001');
+  return null;
 }
 const setGoals = (goals, opt) => JSON.stringify(goals) === JSON.stringify(c.state.goals) || commit((s) => { s.goals = structuredClone(goals); }, opt);
 document.addEventListener('beforeinput', (e) => {
@@ -510,7 +533,7 @@ document.addEventListener('input', (e) => {
 function finish(el) {
   const t = begin(el), was = last;
   typing = null;
-  if (!setGoals(goalsFor(el, t) ?? t.goals, { draft: true })) setGoals(t.goals, { quiet: true, draft: true });
+  if (!setGoals(goalsFor(el, t, true) ?? t.goals, { draft: true })) setGoals(t.goals, { quiet: true, draft: true });
   if (hold && JSON.stringify(t.goals) !== JSON.stringify(c.state.goals)) edited(); // 真改了才存
   if (last === was && written(el) !== t.text) draw(); // 边打边算过了：只把这格写成规整的数
 }
@@ -532,7 +555,11 @@ wireTopbar(undefined, {
   tool: 'calc',
   shareUrl: () => `${location.origin}${location.pathname}${shareSearch()}`,
   oldSearch: shareSearch,
-  onShare: (r) => { if (r === 'copied' || r === 'shared') events.send('share', { detail: 'link' }); },
+  onShare: (r) => {
+    if (r !== 'copied' && r !== 'shared') return;
+    if (c.manualSpray(last)) toast('链接不含单行喷法');
+    events.send('share', { detail: 'link' });
+  },
 });
 
 // ---------- 别的页面改了科技选项、别的标签页存了设置 ----------
@@ -541,8 +568,10 @@ watch({
     if (hold) return;
     const p = pileOf(diff);
     if (p) ui.pile = Number(p);
-    if (c.putTech(c.state, diff)) save(c.state);
+    const changed = !c.state.gear && c.putTech(c.state, diff);
+    if (changed) c.syncEnergy(c.state);
     if (p || Object.keys(diff).length) update();
+    if (changed) save(c.state);
   },
   onState: () => { if (!hold) { load(); typing = null; closeOpen(); update(); } }, // 别的标签页换了方案：正在打的这格照新的算起
 });
@@ -556,10 +585,12 @@ if (xmasOn()) import('../../ui/xmas.js').then(({ columnSet, buttonSnow, snowfall
 
 // ---------- 地址里带来的：分享短码 ?s=、蓝图生成器带回来的 #plan=（读完去掉，刷新不再开） ----------
 function bringBack(targets, p) {
-  const r = c.bringBack(targets, p);
+  const tech = readTech();
+  const r = c.bringBack(targets, p, tech);
   if (!r) return;
+  if (r.unsupportedArray) return toast(`计算器还算不了${P.shown(r.unsupportedArray)}阵列`);
   if (r.none) { if (!r.share) toast('蓝图生成器的目标计算器里没有，没带回来'); return; }
-  const before = c.state, tech = readTech();
+  const before = c.state;
   c.state = r.state;
   hold = r.share;
   toast(r.share ? '换成了分享链接里的目标' : '换成了蓝图生成器的目标', () => {
@@ -594,13 +625,14 @@ function bringBack(targets, p) {
     } catch { /* 坏的方案当没有 */ }
   }
 }
+update();
 if (!hold) {
   // 全站那份里还没有的几项（第一次打开）：照现在的记上
   const had = readTech();
-  const miss = Object.entries(c.techOf(c.state)).filter(([k]) => !(k in had));
+  const miss = Object.entries(localTech).filter(([k]) => !(k in had));
   if (miss.length) writeTech(Object.fromEntries(miss));
   save(c.state);
-  if (merged && !undoGoals) toast('以前的几个页面并成了一页'); // 刚换了目标的留着「撤销」那句
+  if (tiny && toastTimer === 0) toast('原产量太小，已调至 0.001');
+  else if (merged && toastTimer === 0) toast('以前的几个页面并成了一页'); // 别盖住带入方案的提示
 }
-update();
 if (!/^zh/.test(LANG)) startLang().then(fitGoals);

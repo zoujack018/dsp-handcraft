@@ -1,4 +1,5 @@
 // 网页后台（web/src/worker.js）的一段：消耗页的阵列出图。
+import { relabelBlueprint } from '../../../src/codec/relabel.js';
 import { ITEMS } from '../../../src/gamedata.js';
 import { SPRAY as LAUNCH_SPRAY } from '../../../src/launch/specs.js';
 import { COATER_IDLE_W, COATER_W, SORTER_IDLE_W, SORTER_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, STATION_IDLE_W } from '../../../src/metrics/energy.js';
@@ -24,7 +25,13 @@ export function launchRun(L, rate, p) {
   const n = L.count(r);
   const itemName = ITEMS.get(L.item).name;
   // 全息信标同分馏塔阵列（左栏开关，默认有物流站就放）：名称写弹射器阵列（发射井阵列）和太阳帆（火箭），说明写原料、台数、增产剂、用电；独立检查查加了信标的那张
-  const str = withPrefs(r.str, prefs);
+  // 新版按建筑数量命名。拆成多张时，图名和信标写这一张的实际数量。
+  const byCount = p.energyByCount && (L.mw || L.id === 2208);
+  const array = r.use && L.mw ? L.name + '阵列' : L.array;
+  const countTitle = byCount ? `${array} ${n} 座` : null;
+  // 略去旧的行星倍率，保留其余蓝图的燃料、分段粘贴等说明。
+  const desc = L.id === 2203 || (L.id === 2205 && !r.section) ? `${countTitle} · ${r.width}×${r.height} 格。dspbp.com 生成` : undefined;
+  const str = withPrefs(byCount ? relabelBlueprint(r.str, { shortDesc: countTitle, desc }) : r.str, prefs);
   const cfg = r.bp.buildings.some(isStation) ? stationCfg(str) : null;
   const peak = n * r.per;
   const feed = launchFeed(L, r);
@@ -32,7 +39,7 @@ export function launchRun(L, rate, p) {
   const target = L.id === 2208 ? { id: PHOTON, rate: peak, any: true } : null;
   // 太阳能环分段贴好几排的，排和排只隔一条缝，信标会挡着下一排，不放
   const ringRows = r.section && r.totalRows > 1;
-  const { blueprint, energy, monitors } = withBeacon(str, { targets: [], launch: beaconTitle(L, r, n), inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy: launchEnergy(L, r, cfg) }, ringRows || r.ring ? { ...p, beacon: '0' } : p, { target });
+  const { blueprint, energy, monitors } = withBeacon(str, { targets: [], launch: byCount ? { by: L.id, count: n, plain: L.id === 2205 && !!r.use } : beaconTitle(L, r, n), inputs: feed ? [feed] : [], rows: [{ id: L.item, rate: peak, factory: L.id, count: n, spray: r.spray ? r.sprayMode ?? 'speed' : null }], spray: r.spray ? { id: [0, 1141, 1142, 1143][r.spray], rate: r.proPerMin } : null, energy: launchEnergy(L, r, cfg) }, ringRows || r.ring ? { ...p, beacon: '0' } : p, { target });
   // 绕着纬线排的（r.ring）跨好几条纬度带，单区的检查、画示意图的都不认：检查有自己的一份，示意图给它摊平的
   const check = r.ring ? checkedArray(L.id === 2208 ? checkDishArray : checkRingArray, blueprint, str, {}) : checkedArray(L.check, blueprint, str, { narrow: r.narrow, zone: zoneFor(p), r });
   const model = withMonitors(L.model(r.ring ? ringFlat(r) : r), monitors);
@@ -63,7 +70,7 @@ export function launchRun(L, rate, p) {
   return {
     target: L.name,
     rate: r.avgMW ?? peak,
-    title: L.unit ? `${L.array} ${n} ${L.unit}` : L.mw ? `${r.use ? L.name + '阵列' : L.array} ${mwTitle} MW` : `${itemName} ${+peak.toFixed(2)}/分 · ${L.array}`,
+    title: countTitle ?? (L.unit ? `${L.array} ${n} ${L.unit}` : L.mw ? `${array} ${mwTitle} MW` : `${itemName} ${+peak.toFixed(2)}/分 · ${L.array}`),
     ms: Math.round(performance.now() - t0),
     threads: 1,
     metrics: {
@@ -101,7 +108,7 @@ export function launchRun(L, rate, p) {
     check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: [], advice: check.advice },
     blueprint,
     stationCfg: cfg,
-    array: { notes: r.notes, legend: r.legend, plan: { copies: r.copies, engine: L.engine }, fracs: n },
+    array: { ...(byCount ? { byCount: true } : {}), notes: r.notes, legend: r.legend, plan: { copies: r.copies, engine: L.engine }, fracs: n },
     // 「建设纬度」：检查栏写一句按哪片排（高纬度写能贴到几度）、贴的时候别转 90°（app.js 的 zoneNote）
     zone: r.ring ? { ...r.ring.zone, ring: true } : bandInfo(p) ?? zoneInfo(zoneOf(p) ?? 'equator'),
     ...arrayReach(p, r),

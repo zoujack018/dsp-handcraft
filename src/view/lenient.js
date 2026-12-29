@@ -14,8 +14,8 @@ export const RULES = [
   { key: 'station', name: '物流站间距够', bad: '物流站太近', test: (m) => /^物流站 \d+ 与 \d+ 相距/.test(m) },
   { key: 'power', name: '供电设施间距够', bad: '供电设施太近', test: (m) => /离得太近（中心至少隔|顶盘相碰|离工厂 \d+ 太近/.test(m) },
   { key: 'belt', name: '传送带接得上', bad: '传送带接不上', test: (m) => /^传送带 \d+→\d+ (不相邻|两节相距超过|斜着升降)|^传送带 \d+ 在地面以下/.test(m) },
-  { key: 'sorter', name: '分拣器不太斜', bad: '分拣器太斜', test: (m) => /^分拣器 \d+ 太斜/.test(m) },
-  { key: 'model', name: '模型号没问题', bad: '模型号不对', test: (m) => /模型号/.test(m) },
+  { key: 'sorter', name: '分拣器没摆歪', bad: '分拣器太斜', test: (m) => /^分拣器 \d+ 太斜/.test(m) },
+  { key: 'model', name: '建筑都认得', bad: '模型号不对', test: (m) => /模型号/.test(m) },
 ];
 
 /** 查一张蓝图：[{ key, name, bad, count, samples: 前几条原话 }]，count 为 0 是这一类没问题；跨好几条纬度带的不查，返回 null */

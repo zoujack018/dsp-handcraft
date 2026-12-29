@@ -16,7 +16,8 @@ import { lenientCheck } from '../../src/view/lenient.js';
 import { BEACON_ID } from '../../src/codec/beacon.js';
 import { stationPanel, fillSliders, wireStationPanel } from './station-panel.js';
 import { stationSettings } from '../../src/rules/station.js';
-import { ITEMS, SPRAY_LEVELS, recipe as recipeOf } from '../../src/gamedata.js';
+import { ITEMS, SPRAY_LEVELS } from '../../src/gamedata.js';
+import { productOf } from './product.js';
 import { fmtWatts } from '../../src/metrics/energy.js';
 import vanilla from '../../data/Vanilla.json' with { type: 'json' };
 import { version } from '../../package.json';
@@ -90,15 +91,6 @@ const isStation = (b) => b.itemId === 2103 || b.itemId === 2104;
 /** 解开的蓝图 → 画图要的建筑表（同 worker/describe.js 的 inspectBlueprint；跨纬度的蓝图各区照 areaShifts 摆） */
 function lookOf(bp) {
   const shift = areaShifts(bp.areas); // 跨纬度的蓝图：各区挪到一张图上（全球蓝图居中摞，src/view/areas.js）
-  const productOf = (id) => {
-    if (!(id > 0)) return 0;
-    try {
-      const outs = recipeOf(id).outputs;
-      return outs.reduce((a, x) => (x.count > a.count ? x : a), outs[0]).id;
-    } catch {
-      return 0;
-    }
-  };
   return bp.buildings.map((b) => ({
     index: b.index,
     itemId: b.itemId,
@@ -368,7 +360,7 @@ function fillSide(bp) {
   $('out-field').hidden = !outputs.length;
   $('out-list').innerHTML = outputs.map((x) => row(x.id, x.name, fmt(x.rate))).join('');
   $('in-field').hidden = !inputs.length;
-  $('in-list').innerHTML = inputs.map((x) => row(x.id, x.name, fmt(x.rate))).join('');
+  $('in-list').innerHTML = inputs.map((x) => row(x.id, x.name, x.rate == null ? '—' : fmt(x.rate))).join('');
   const t = s.flow.tight;
   const main = t && t.outputs.reduce((a, x) => (x.count > a.count ? x : a), t.outputs[0]);
   // 一项一行（规矩 8：短句、一秒能懂）

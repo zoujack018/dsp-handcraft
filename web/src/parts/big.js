@@ -1,14 +1,14 @@
 // 大图（1000 台以上的线切成块，拼成一张）里网页后台用到的函数：见 web/src/parts.js。
 // 切块、菜单、站格在 src/plan/big，叠带和它的核对在 src/plan/fold，装箱在 src/emit/pack；怎么串起来在 worker/block.js 的 blockTask、worker/big.js 的 bigRun。
-import { BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR, PACK_LIMIT, WHOLE_MENU, WHOLE_MENU_HIGH } from '../../../src/plan/tuning.js';
+import { BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR, PACK_LIMIT, WHOLE_MENU, WHOLE_MENU_HIGH, WHOLE_MORE } from '../../../src/plan/tuning.js';
 import { relabelBlueprint } from '../../../src/codec/relabel.js';
 import { H, MENU, MENU_HIGH } from '../../../src/plan/big/menu.js';
 import { LANES, NORTH, SOUTH } from '../../../src/emit/pack/bands.js';
-import { smelterArea } from '../../../src/plan/big/estimate.js';
+import { extOf, flowOf, smelterArea } from '../../../src/plan/big/estimate.js';
 
 export { cutLine, halve, scaleBlocks, spillOf } from '../../../src/plan/big/cut.js';
 export { estimateArea } from '../../../src/plan/big/estimate.js';
-export { WHOLE_MENU, WHOLE_MENU_HIGH } from '../../../src/plan/tuning-live.js';
+export { WHOLE_MENU, WHOLE_MENU_HIGH, WHOLE_MORE } from '../../../src/plan/tuning-live.js';
 export { MENU, EXTRA, MENU_HIGH, EXTRA_HIGH, HIGH_MAX, STRIP, shapeOptions } from '../../../src/plan/big/menu.js';
 export { slotCaps } from '../../../src/plan/big/station-slots.js';
 export { HIGH, HIGH3, LANES } from '../../../src/emit/pack/bands.js';
@@ -46,7 +46,18 @@ export function guessWidth(blocks, high = false, fold = true) {
 }
 /** 全球里整条带都用上的：这些块大约占一圈的几成。同 guessWidth 的估法，地换成赤道 161 行、高纬度三条带 */
 const WHOLE_CELLS = LANES.map((l) => l.H * l.cells);
-export const guessFull = (blocks, high, fold = true) => guessWidth(blocks, high, fold) * (high ? HIGH_ROWS / (WHOLE_CELLS[1] + WHOLE_CELLS[2] + WHOLE_CELLS[3]) : H / WHOLE_CELLS[0]);
+/**
+ * 整条带要上下凑满、一圈拼满，和平常一张图差的不一样：喷增产剂的块，进出站的东西越多越费地（每样都要接站、过喷涂机），地上走的货多的反而省一点。
+ * 再乘 e 的（底 + 喷的那几份平均几样进出 × 喷 + 每格地每分钟走几件 × 流量）次方。12/28 真排的 49 题（赤道一侧 33、高纬度一侧 16）各拟合一套，差多少见 docs/globe.md
+ */
+const WHOLE_FIX = { base: 0.133, spray: 0.0401, flow: -0.0231 };
+const WHOLE_FIX_HIGH = { base: 0.194, spray: 0.0729, flow: -0.0351 };
+export function guessFull(blocks, high, fold = true) {
+  const full = guessWidth(blocks, high, fold) * (high ? HIGH_ROWS / (WHOLE_CELLS[1] + WHOLE_CELLS[2] + WHOLE_CELLS[3]) : H / WHOLE_CELLS[0]);
+  const fix = high ? WHOLE_FIX_HIGH : WHOLE_FIX, total = (f) => blocks.reduce((sum, b) => sum + b.n * f(b), 0);
+  const spray = total((b) => sprayedShare(b.calc) * extOf(b.calc)) / total(() => 1), flow = total((b) => flowOf(b.calc, b.n)) / total((b) => b.area);
+  return full * Math.exp(fix.base + fix.spray * spray + fix.flow * flow);
+}
 
 /**
  * 一块一种形状从头做到尾大约几秒，照参照机（worker/estimate.js 的 TIME_MODEL.ref）单线程算。
@@ -68,12 +79,14 @@ export function guessSeconds(blocks, lanes, slow = 1, high = false) {
   const sum = each.reduce((a, x) => a + x, 0);
   return slow * (Math.max(sum / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS));
 }
-/** 全球里整条带的大约几秒。grow：拉满的要按拼出来的宽改产量，块多半排两遍（六题 14 张里 1 遍 5 张、2 遍 6 张、3 遍 3 张，2026/12/27） */
-const USUAL_ROUNDS = 2;
+/** 全球里整条带的大约几秒。grow：拉满的要按拼出来的宽改产量，块多半排两遍（六题 14 张里 1 遍 5 张、2 遍 6 张、3 遍 3 张，2026/12/27），赤道一侧第二遍每种多排几张 */
 export function guessWholeSeconds(blocks, lanes, slow = 1, high = false, grow = false) {
-  const each = blocks.flatMap((b) => (high ? WHOLE_MENU_HIGH : WHOLE_MENU).map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));
-  const once = Math.max(each.reduce((a, x) => a + x, 0) / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS);
-  return slow * once * (grow ? USUAL_ROUNDS : 1);
+  const once = (menu) => {
+    const each = blocks.flatMap((b) => menu.map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));
+    return Math.max(each.reduce((a, x) => a + x, 0) / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS);
+  };
+  const first = high ? WHOLE_MENU_HIGH : WHOLE_MENU;
+  return slow * (once(first) + (grow ? once(high ? first : [...first, ...WHOLE_MORE]) : 0));
 }
 
 // ---------- 拼好以后 ----------

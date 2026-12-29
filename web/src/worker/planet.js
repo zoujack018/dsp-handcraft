@@ -7,11 +7,13 @@ import { lineInput, plannedCalc, zoneOf } from './params.js';
 import { hub } from './state.js';
 import { currentPool } from './threads.js';
 
-/** 不能切块排的原因（一句话），能切是空串 */
+/** 全球里的产线全靠 Rust 引擎排，没下下来、编不成时写这句（新版没有「Rust 加速」开关了，别叫人去开） */
+export const NO_ENGINE = '排图程序没下载下来，刷新页面再试。';
+/** 不能切块排的原因（一句话，玩家看得懂的），能切是空串。前面接上「这么大的产线」「全球的产线」再写（big-note.js 的 needSay） */
 export function bigReason(p) {
   const { targets, frac } = goalsOf(p);
-  if (p.layout === 'tower' || p.layout === 'flat' || frac.ej.goal) return '只有直接生成的产线能切。';
-  if (frac.on && frac.isGoal) return '重氢选了分馏塔阵列。';
+  if (p.layout === 'tower' || p.layout === 'flat' || frac.ej.goal) return '要用「整条产线」。';
+  if (frac.on && frac.isGoal) return '重氢别选分馏塔阵列。';
   if (!targets.every((t) => t.rate > 0)) return '每分钟产量需要是正数。';
   if (!p.station) return '要接星际站。';
   if (p.station !== 'ils') return '要用星际站。';
@@ -21,12 +23,24 @@ export function bigReason(p) {
   if (hub.engineWant !== 'rust') return '要打开「Rust 加速」。';
   if (hub.tablet || /Android|iPhone|iPad|Mobile/.test(self.navigator?.userAgent ?? '')) return '手机、平板上排不了。';
   const pool = currentPool();
-  if (pool === false || (pool ? pool.tried && !pool.ok : hub.threads < 2 || !hub.helperUrl)) return '这个浏览器开不了后台线程。';
+  if (pool === false || (pool ? pool.tried && !pool.ok : hub.threads < 2 || !hub.helperUrl)) return '这个浏览器排不了。';
   return '';
 }
 /** 整条线几台工厂，和预告写的是同一个数 */
 export const machinesIn = (calc) => calc.units.reduce((n, u) => n + (u.labs ?? u.count), 0);
 export const lineMachines = (p, targets, frac) => machinesIn(plannedCalc(lineInput(p, targets, frac), p));
+/** 要多少出多少改过台数、分带的，给关着的那份参数；没改过的（关着排也一样）、没开的返回 null */
+export function plainOf(p, targets, frac) {
+  if (!p.even) return null;
+  const { even, ...q } = p;
+  // 研究站顶上少放几座（labs）不影响排法
+  const of = (x) => { const c = plannedCalc(lineInput(x, targets, frac), x); return JSON.stringify([c.units.map(({ labs, ...u }) => u), c.flows]); };
+  try {
+    return of(p) === of(q) ? null : q;
+  } catch {
+    return null; // 算不出产线的，照原来那句报
+  }
+}
 /** 整条线怎么切：预告和生成要的是同一份，记着最近那次（百来种物品的线切一次要一两秒）。全球里整条带的（p.whole）多一项 full：大约占一圈的几成 */
 let bigCutMemo = null;
 export function bigCut(p) {

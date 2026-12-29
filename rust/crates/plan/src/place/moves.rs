@@ -150,6 +150,8 @@ pub struct Spot {
     split: OnceCell<Vec<(usize, usize)>>,
     /// blocksOfGroup 里有两块以上的组，各是 blocks 里第几个（都照 blocks 的先后）
     multi: OnceCell<Vec<Vec<usize>>>,
+    /// 各行各块的起点（列），每行末尾多一个行尾
+    starts: OnceCell<Vec<Vec<f64>>>,
 }
 
 impl Spot {
@@ -159,7 +161,12 @@ impl Spot {
             hot_at: OnceCell::new(),
             split: OnceCell::new(),
             multi: OnceCell::new(),
+            starts: OnceCell::new(),
         }
+    }
+
+    fn starts(&self, graph: &Graph, st: &SearchState) -> &[Vec<f64>] {
+        self.starts.get_or_init(|| (0..st.rows.len()).map(|r| starts(graph, st, r)).collect())
     }
 
     fn hot_at(&self, st: &SearchState) -> &[(usize, usize)] {
@@ -550,4 +557,230 @@ fn neighbor_rows(
         rows.swap(a, b);
         Move::SwapRows
     }
+}
+
+/// 一行从左往右各块的起点（列，不算辅路）：同 positions.rs 的 place，量过排不紧的行（loose）照排紧的算，差几列不要紧
+fn starts(graph: &Graph, st: &SearchState, r: usize) -> Vec<f64> {
+    let blocks = blocks_of(st);
+    let (mut x, mut prev) = (0.0, None::<&Group>);
+    let mut out = Vec::with_capacity(st.rows[r].len() + 1);
+    for bid in &st.rows[r] {
+        let b = blk(blocks, bid);
+        let mut g = graph.group_by_id(&b.gid).expect("块的组在图里（查过）");
+        if graph.row_side.is_some() {
+            g = graph.group(graph.row_geo(graph.by_id[b.gid.as_str()], graph.row_from_line(r, st.rows.len())));
+        }
+        let least = match (prev.and_then(|p| p.lat_r.map(|l| (p, l))), g.lat_l) {
+            (Some((p, r)), Some(l)) => (r + l - (p.pitch + p.trailing - p.center + g.center) - 1e-6).ceil(),
+            _ => 0.0,
+        };
+        x += jsmath::max(least, pad_of(st, bid));
+        out.push(x);
+        x += b.n * g.pitch + g.trailing;
+        prev = Some(g);
+    }
+    out.push(x);
+    out
+}
+
+/// 一步动作以后让右边没动过的块留在原地。一行里插一块、抽一块、换两块，照排法的写法右边整段都跟着平移，上下两行原来对好的全错开；
+/// 行有几百格宽时几乎没有动作能接受。这里把每行里动过的地方右边第一块的空列改成「补到原来的位置」：腾出来的先空着，挤进来的先吃掉空着的，不够才往右推。
+/// stay 为假时照旧平移，只把挪走的块原来带着的大空列去掉
+pub fn hold_right(graph: &Graph, old: &SearchState, next: &mut SearchState, stay: bool) {
+    fn set(next: &mut SearchState, bid: &str, pad: f64) {
+        if pad > 0.0 {
+            next.pads.insert(bid, jsmath::min(pad, 9999.0));
+        } else {
+            next.pads.remove(bid);
+        }
+    }
+    let same = |next: &SearchState, bid: &str| match (blocks_of(old).get(bid), blocks_of(next).get(bid)) {
+        (Some(a), Some(b)) => a.n == b.n && a.gid == b.gid,
+        _ => false,
+    };
+    for r in 0..next.rows.len() {
+        let b = next.rows[r].clone();
+        let Some(o) = old.rows.iter().position(|row| row.last() == b.last() || row.first() == b.first()) else { continue };
+        let a = &old.rows[o];
+        // 从右往左数、从左往右数，两行一样的各有几块；中间是动过的
+        let tail = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y && same(next, x)).count();
+        let short = a.len().min(b.len()) - tail;
+        let head = a.iter().zip(&b).take(short).take_while(|(x, y)| x == y && same(next, x)).count();
+        let (ma, mb) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+        let keep = if ma.is_empty() && mb.is_empty() {
+            // 只改了空列：从改过的那块右边起算没动过
+            match (1..=tail).find(|&i| pad_of(old, &a[a.len() - i]) != pad_of(next, &b[b.len() - i])) {
+                Some(i) => i - 1,
+                None => continue,
+            }
+        } else {
+            for (i, bid) in mb.iter().enumerate() {
+                if ma.len() == mb.len() {
+                    if stay {
+                        set(next, bid, pad_of(old, &ma[i])); // 一个换一个：放在原来那块的位置上
+                    }
+                } else if pad_of(next, bid) > 3.0 && !ma.contains(bid) {
+                    set(next, bid, 0.0);
+                }
+            }
+            tail
+        };
+        if !stay || keep == 0 {
+            continue;
+        }
+        let (at0, at1) = (a.len() - keep, b.len() - keep);
+        let (x0, x1) = (starts(graph, old, o)[at0], starts(graph, next, r)[at1]);
+        let pad = pad_of(next, &b[at1]) + (x0 - x1).round();
+        set(next, &b[at1], pad);
+    }
+}
+
+/// 长行的一步邻域（routeOptions.near，跨线图的块用）：动作和 [`neighbor`] 一样，只是都在一处附近做——先挑一块（有毛病时多半挑毛病那几块），
+/// 再在它左右 reach 列以内的几行里挑对象。一行几百格宽时，随便挑两块换个位置，十有八九风马牛不相及。
+/// 动完右边没动过的块多半留在原地（[`hold_right`]）
+#[allow(clippy::too_many_arguments)]
+pub fn neighbor_near(
+    graph: &Graph,
+    st: &SearchState,
+    spot: &Spot,
+    mut next: SearchState,
+    rand: &mut impl FnMut() -> f64,
+    usable: Option<f64>,
+    caps: Option<&BlockCaps>,
+    cap_moves: bool,
+) -> (SearchState, Move) {
+    copy_into(&mut next, st);
+    let xs = spot.starts(graph, st);
+    let mid = |ri: usize, gi: usize| (xs[ri][gi] + xs[ri][gi + 1]) / 2.0;
+    let blocks = blocks_of(st);
+    // 从哪一块下手
+    let pick = |list: &mut dyn Iterator<Item = (usize, usize)>, rand: &mut dyn FnMut() -> f64| {
+        let list: Vec<(usize, usize)> = list.collect();
+        (!list.is_empty()).then(|| list[((rand() * list.len() as f64).floor()) as usize])
+    };
+    let hot = spot.hot_at(st);
+    let from_hot = if !hot.is_empty() && rand() < 0.7 { pick(&mut hot.iter().copied(), rand) } else { None };
+    let Some((ri, gi)) = from_hot.or_else(|| pick(&mut cells(&st.rows), rand)) else {
+        return (next, Move::Pad);
+    };
+    let bid = st.rows[ri][gi].clone();
+    let b = blk(blocks, &bid).clone();
+    let x = mid(ri, gi);
+    // 左右看多远：30 到 480 列，对数均匀
+    let reach = 30.0 * jsmath::pow(2.0, rand() * 4.0);
+    let close: Vec<(usize, usize)> = cells(&st.rows)
+        .filter(|&(r, g)| (r, g) != (ri, gi) && {
+            let (a, b) = (xs[r][g], xs[r][g + 1]);
+            jsmath::max(a - x, x - b) <= reach
+        })
+        .collect();
+    // 第 r 行里离 x 最近的插入位置，偏一点也行
+    let slot = |r: usize, rand: &mut dyn FnMut() -> f64| {
+        let want = x + (rand() * 2.0 - 1.0) * reach * 0.5;
+        let n = st.rows[r].len();
+        (0..=n).min_by(|&g, &h| (xs[r][g] - want).abs().total_cmp(&(xs[r][h] - want).abs()))
+    };
+    let kin: Vec<(usize, usize)> = close.iter().copied().filter(|&(r, g)| blk(blocks, &st.rows[r][g]).gid == b.gid).collect();
+    let cap = caps.and_then(|c| c.get(&b.gid));
+    let u = rand();
+    if u < 0.16 {
+        // 改左边的空列：零到三列，或者在左右两边的空地里挪到哪算哪
+        let right = st.rows[ri].get(gi + 1).map_or(0.0, |q| pad_of(st, q));
+        let room = pad_of(st, &bid) + right;
+        let most = max_pad(graph, st, &bid);
+        let v = if room > most && rand() < 0.5 { (rand() * (room + 1.0)).floor() } else { (rand() * (most + 1.0)).floor() };
+        if v > 0.0 {
+            next.pads.insert(bid.as_str(), v);
+        } else {
+            next.pads.remove(&bid);
+        }
+        return (next, Move::Pad);
+    }
+    if u < 0.28 && b.n >= 2.0 {
+        // 拆块：切下来的放到上一行、下一行或附近哪一行，对着它
+        let same = blocks.values().filter(|q| q.gid == b.gid).count() as f64;
+        if same < max_blocks(graph, &b.gid, usable, caps) {
+            let k = 1.0 + (rand() * (b.n - 1.0)).floor();
+            let mut nid = new_id(&b.gid, rand);
+            while blocks.contains_key(nid.as_str()) {
+                nid = new_id(&b.gid, rand);
+            }
+            let r = match (rand() * 5.0).floor() as usize {
+                0 | 1 if ri > 0 => ri - 1,
+                2 | 3 if ri + 1 < st.rows.len() => ri + 1,
+                _ => pick_index(rand, st.rows.len()),
+            };
+            if let Some(at) = slot(r, rand) {
+                set_count(&mut next, &bid, b.n - k);
+                next.blocks.as_mut().expect("查过").insert(nid.clone(), Block { gid: b.gid.clone(), n: k });
+                next.rows[r].insert(at, nid);
+                return (next, Move::Split);
+            }
+        }
+    }
+    if u < 0.46 && !kin.is_empty() {
+        let (r, g) = kin[pick_index(rand, kin.len())];
+        let other = &st.rows[r][g];
+        let n = blk(blocks, other).n;
+        if u < 0.36 {
+            // 合并同组的两块
+            if !(cap_moves && cap.is_some_and(|c| b.n + n > c)) {
+                next.rows[r].remove(g);
+                next.rows.retain(|q| !q.is_empty());
+                next.blocks.as_mut().expect("查过").remove(other);
+                next.pads.remove(other);
+                set_count(&mut next, &bid, b.n + n);
+                return (next, Move::Merge);
+            }
+        } else if b.n >= 2.0 {
+            // 挪几台过去：多半一台，偶尔几台
+            let k = if rand() < 0.6 { 1.0 } else { 1.0 + (rand() * (b.n - 1.0)).floor() };
+            if !(cap_moves && cap.is_some_and(|c| n + k > c)) {
+                set_count(&mut next, &bid, b.n - k);
+                set_count(&mut next, other, n + k);
+                return (next, Move::Shift);
+            }
+        }
+    }
+    let v = rand();
+    if v < 0.42 {
+        // 挪到别行，对着原来的位置
+        let r = pick_index(rand, st.rows.len());
+        if let Some(mut at) = slot(r, rand) {
+            if r == ri && at > gi {
+                at -= 1;
+            }
+            next.rows[ri].remove(gi);
+            next.rows[r].insert(at, bid);
+            next.rows.retain(|q| !q.is_empty());
+            return (next, Move::RowMove);
+        }
+    }
+    if v < 0.85 && !close.is_empty() {
+        let (r, g) = close[pick_index(rand, close.len())];
+        next.rows[ri][gi] = st.rows[r][g].clone();
+        next.rows[r][g] = bid;
+        return (next, Move::Swap);
+    }
+    if v < 0.93 || st.rows.len() < 2 {
+        // 这一行里挨着的几块倒过来
+        let near: Vec<usize> = close.iter().filter(|c| c.0 == ri).map(|c| c.1).chain([gi]).collect();
+        let (a, z) = (*near.iter().min().expect("有自己"), *near.iter().max().expect("有自己"));
+        next.rows[ri][a..=z].reverse();
+        return (next, Move::Mirror);
+    }
+    // 两行的这一截对换
+    let r = (ri + 1 + pick_index(rand, st.rows.len() - 1)) % st.rows.len();
+    let span = |q: usize| {
+        let l: Vec<usize> = close.iter().filter(|c| c.0 == q).map(|c| c.1).chain((q == ri).then_some(gi)).collect();
+        l.iter().min().copied().zip(l.iter().max().copied())
+    };
+    if let (Some((a, z)), Some((c, d))) = (span(ri), span(r)) {
+        let one: Vec<String> = st.rows[ri][a..=z].to_vec();
+        let two: Vec<String> = st.rows[r][c..=d].to_vec();
+        next.rows[ri].splice(a..=z, two);
+        next.rows[r].splice(c..=d, one);
+        return (next, Move::SwapRows);
+    }
+    (next, Move::Pad)
 }

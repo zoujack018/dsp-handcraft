@@ -2,11 +2,13 @@
 import { calculate } from '../../../src/calc/calculator.js';
 import { sprayPicks } from '../../../src/calc/spray-ways.js';
 import { ITEMS } from '../../../src/gamedata.js';
+import { exactScales } from '../../../src/plan/exact.js';
 import { fasterSorter } from '../../../src/plan/sorter-advice.js';
 import { withRare } from '../defaults.js';
+import { mergeRates } from '../handoff.js';
 import { recipeSprays, sprayOf } from '../line-tech.js';
 import { DEUTERIUM, FRAC_RECIPE, LAUNCHERS, launchOn } from './launchers.js';
-import { lineInput } from './params.js';
+import { lineInput, plannedCalc, zoneOf } from './params.js';
 
 /**
  * 选了分馏：从配方里拿掉（计算器不认分馏塔），重氢不是目标时当外部供应。
@@ -36,7 +38,9 @@ const rareOf = (p) => (p.rare ? { off: Array.isArray(p.rareOff) ? p.rareOff : []
  * chain、forecast、run、fullRate、无带蓝图共用；targets 给了就用给的（fullRate 只按第一个目标、产量 1 算）
  */
 export function goalsOf(p, targets = (p.targets || [{ target: p.target, rate: p.rate }]).map((t) => ({ target: Number(t.target), rate: Number(t.rate) }))) {
-  return { targets, frac: splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p)) };
+  const frac = splitFraction(targets, (p.raw || []).filter(Boolean), p.recipes || {}, rareOf(p));
+  if (p.layout !== 'tower' && !frac.isGoal && !frac.ej.goal) targets = mergeRates(targets, 'target');
+  return { targets, frac };
 }
 const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, raw, recipes, rare.off, rare.gasOnly, rare.acid) : { raw, recipes, auto: [], autoExt: [] });
 
@@ -47,18 +51,23 @@ const rareDefaults = (targets, raw, recipes, rare) => (rare ? withRare(targets, 
 const waysCache = new Map();
 export function withSprayWays(p) {
   if (!(sprayOf(p).level > 0) || !['machines', 'power', 'last'].includes(p.sprayMode)) return p;
-  let input;
+  let input, line;
   try {
     const { targets, frac } = goalsOf(p);
     input = lineInput(p, targets, frac);
+    line = p.layout !== 'tower' && !frac.isGoal && !frac.ej.goal;
   } catch {
     return p;
   }
-  const key = JSON.stringify([p.sprayMode, input]);
+  const key = JSON.stringify([p.sprayMode, input, line, p.layout, p.belt, p.piler, p.pilertech, p.lat]);
   if (!waysCache.has(key)) {
     let picks = null;
     try {
-      picks = sprayPicks(input, p.sprayMode);
+      // 产线照预告比，算上拆带、分拣器补的台数。阵列和一塔一物不按整条线计数。
+      picks = sprayPicks(input, p.sprayMode, !line ? null : (o) => {
+        if (input.sprayOf) o.sprayOf = { ...o.sprayOf, ...input.sprayOf };
+        return p.layout === 'flat' ? calculate({ ...o, zone: zoneOf(p), labSorter: null }) : plannedCalc(o, p);
+      });
     } catch {
       /* 算不出来：照原样 */
     }
@@ -67,6 +76,13 @@ export function withSprayWays(p) {
   }
   const picks = waysCache.get(key);
   return picks ? { ...p, sprayMode: 'extra', sprayOf: { ...picks, ...recipeSprays(p) } } : p;
+}
+
+/** 不算多留的余量，照要的数按配方算。差一点凑整、按少一点排的（exact.js），照排的那个数 */
+export function askedCalc(p) {
+  const { spare, only, ...asked } = p;
+  const { targets, frac } = goalsOf(asked), input = lineInput(asked, targets, frac), goals = flowGoals(p);
+  return calculate({ ...input, targets: input.targets.map((t, i) => (goals[i].want ? { ...t, scale: goals[i].rate / goals[i].want } : t)) });
 }
 
 /**
@@ -79,8 +95,21 @@ export function extraOf(calc, p) {
   const { spare, ...asked } = p; // 多留的 5% 不算进该有的台数
   const { targets, frac } = goalsOf(asked);
   const count = (c) => c.units.reduce((n, u) => n + (u.labs ?? u.count), 0);
-  const n = count(calc) - count(calculate(lineInput(asked, targets, frac)));
-  return n > 0 ? { extra: { n, ...(sorter ? { sorter, tier: fasterSorter(p.sorter, calc.sorterHint?.tier) } : null) } } : {};
+  const all = count(calc) - count(calculate(lineInput(asked, targets, frac)));
+  // 要多少出多少还会给几家抢的料多放几台（plan/supply.js），那不怪分拣器，只数分拣器要的；换了快的也许反而要多补，真能少放才写换哪档
+  const n = p.even && sorter ? Math.min(all, calc.sorterFit.reduce((k, f) => k + f.to - f.from, 0)) : all;
+  if (!sorter) return n > 0 ? { extra: { n } } : {};
+  const up = { ...asked, sorter: fasterSorter(p.sorter, calc.sorterHint?.tier) };
+  const tier = up.sorter && count(plannedCalc(lineInput(up, targets, frac), up)) < count(calc) ? up.sorter : null;
+  // 没多放时底栏照 sorterHint 提示运力，换档也要比拆带补齐后的总台数。
+  if (!(n > 0)) return calc.sorterHint ? { sorterHint: { ...calc.sorterHint, tier } } : {};
+  return { extra: { n, sorter, tier } };
 }
 
-export const flowGoals = (p) => goalsOf(p).targets.map((t) => ({ item: Number(t.target), rate: Number(t.rate) }));
+/** 试跑照什么量：要的数；按差一点凑整台排的（exact.js），照实际排的那个数，want 是玩家填的（页面写它）。
+ *  loose：跨线图不压台数，照要的数试 */
+export function flowGoals(p) {
+  const { targets, frac } = goalsOf(p);
+  const scales = p.even && !p.loose ? exactScales(lineInput(p, targets, frac)) : null;
+  return targets.map((t, i) => ({ item: Number(t.target), rate: Number(t.rate) * (scales?.[i] ?? 1) * (p.strict || 1), ...(scales?.[i] < 1 || p.strict < 1 ? { want: Number(t.rate) } : null), ...(p.strict ? { strict: true } : null) }));
+}

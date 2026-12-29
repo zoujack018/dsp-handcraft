@@ -98,7 +98,7 @@ export async function foldByWork(first, next, pool, { cap, roof = cap, others, s
       });
       const v = flowVerdict(runs);
       if (!v) throw Error('试跑种子不足以判断产量');
-      const r = { ...result, share: v.share, rates: v.rates };
+      const r = { ...result, share: v.share, rates: v.rates, full: v.full };
       const { from } = ones[at];
       if (v.ok) return { best: { from, r: { ...r, ok: true } }, near };
       poor.add(at);

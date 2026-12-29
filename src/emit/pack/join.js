@@ -58,7 +58,7 @@ function isPlainCell(params, i) {
 
 /**
  * 站里每格存多少、要不要跨星球运，改成大图用的：货格写 slot 件（喷涂用的增产剂格还是 1000）；local 里的货不跨星球；
- * caps 里的（图里自己做、自己用）存少一点，存满得快，多出来的产能不去抢料；需求格不许跨星球运进来（带 far 的可以）
+ * caps 里的（图里自己做、自己用）存少一点，存满得快，多出来的产能不去抢料；需求格不许跨星球运进来（带 far 的可以；带 home 的只管这一条，照样存满格）
  */
 function tuneStation(params, { slot, local, caps }) {
   if (params.deliveryAmountOfDrones === PLAIN_START) params.deliveryAmountOfDrones = 100; // 装满再飞，运力才够；玩家改过的照玩家的
@@ -68,8 +68,8 @@ function tuneStation(params, { slot, local, caps }) {
     if (local.has(s.itemId)) s.remoteRole = 0;
     const c = caps.get(s.itemId);
     if (c?.s && s.localRole === 1) s.max = c.s;
-    if (c?.d && s.localRole === 2) {
-      s.max = c.d;
+    if ((c?.d || c?.home) && s.localRole === 2) {
+      if (c.d) s.max = c.d;
       if (!c.far) s.remoteRole = 0;
     }
   });

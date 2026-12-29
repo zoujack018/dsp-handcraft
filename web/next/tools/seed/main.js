@@ -1,5 +1,5 @@
 // 种子查找器（新版）：填种子（或贴游戏里的星区地址）看整个星区，勾想要的条件往后找。功能同旧版 web/src/seed-app.js（冻结，不引它），样子照样图 5、20、8：
-// - 左栏：种子（大数字直接改、随机、几颗星几倍资源），找种子三组条件（选了几条、概率、太难找的提醒），左下角「往后找」；
+// - 左栏：种子（大数字直接改、随机、几颗星几倍资源），找种子三组条件（选了几条、概率、太难找的提醒），左下角「开始找」；
 //   找的时候左栏换成找到的种子（样图 20），点一个星图换成它，「改条件」回去；
 // - 中间：顶上一排母星、光度、12 ly 内几颗星、珍奇最远多远；星图（map.js）；底栏看多远、图例、特效、珍奇、连线（样子不变）；
 // - 右栏：复制种子（只复制 8 位号码，开新游戏时填）、选中那颗星的行星（进去看）、珍奇离母星多远（只写数）；
@@ -169,9 +169,9 @@ function nextFrom() {
 }
 function goSpec() {
   if (S.search.run) return { title: '停下', sub: `正在找种子…已看 ${num(S.checked())} 个`, act: 'stop' };
-  if (!wishActive(wish)) return { title: '往后找', sub: '先勾一条条件', act: 'find', off: true };
+  if (!wishActive(wish)) return { title: '开始找', sub: '先在上面选条件', act: 'find', off: true };
   const again = ui.view === 'found' && found().length && S.search.done;
-  return { title: again ? `再找 ${CAP} 个` : '往后找', sub: `从 ${pad8(nextFrom())} 接着找`, act: 'find' };
+  return { title: again ? `再找 ${CAP} 个` : '开始找', sub: `从 ${pad8(nextFrom())} 接着找`, act: 'find' };
 }
 function renderStar() {
   if (!state.g) return;
@@ -425,7 +425,7 @@ function phPage(p) {
 function renderPhone() {
   if (!state.g) return;
   const n = found().length, run = !!S.search.run, c = countOn(wish);
-  const sub1 = run ? (n ? `找到 ${n} 个 · 还在找` : '正在找种子…') : n ? `找到 ${n} 个` : c ? `选了 ${c} 条` : '先勾一条条件';
+  const sub1 = run ? (n ? `找到 ${n} 个 · 还在找` : '正在找种子…') : n ? `找到 ${n} 个` : c ? `选了 ${c} 条` : '先选条件';
   const sub2 = starName(state.g.stars[state.sel]);
   put('phbar', phoneBar({ pages: [['find', '找种子', sub1], ['map', '星图', sub2]], on: ui.ph, hot: { title: ui.copied ? '已复制' : '复制种子', act: 'copy', sub: pad8(state.seed) } }));
 }

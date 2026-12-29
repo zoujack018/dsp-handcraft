@@ -16,5 +16,7 @@ export default {
   beltless: ['Einfügen und warten, bis alles gebaut ist', 'Alle Bänder zerlegen und an derselben Stelle neu einfügen, dann sind alle Sorter verbunden', 'Lücken zwischen Stationen und Bändern von Hand schließen'],
   by: 'Powered by DSP-Bauplan-Generator',
   launch: { 2311: 'EM-Werfer-Array', 2312: 'Abschusssilo-Array', 2208: 'Strahlen-Receiver-Array', 2205: 'Solarring', 2209: 'Energietauscher-Array', 2204: 'Wärmekraftwerk-Array', 2211: 'Fusionskraftwerk-Array', 2210: 'Künstlicher-Stern-Array', 2203: 'Windkraftwerk-Array', 3001: 'Geschütz-Array', 3003: 'Geschütz-Array', 3004: 'Geschütz-Array', 3005: 'Geschütz-Array' },
+  align: 'Hier einfügen',
+  plots: { npole: 'Nordpol', north: 'Hohe Breiten N', nequator: 'Äquator N', sequator: 'Äquator S', south: 'Hohe Breiten S', spole: 'Südpol' },
   site: 'https://dspbp.com/de/',
 };

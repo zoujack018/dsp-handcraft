@@ -130,6 +130,13 @@ function carried(d, k, done = new Set()) {
     const c = carried(d, j, done);
     joins.push({ at: pos.get(o.belts.at(-1)), v: c.end.v, stack: c.end.stack, puts: c.puts });
   });
+  // 研究站没有跑满时，把这一路的标数按各叠取放的份额分回去。
+  if (r.rate != null && !joins.length) {
+    const list = puts.length ? puts : takes;
+    const total = list.reduce((n, e) => n + e.v, 0);
+    const want = puts.length ? r.rate - takes.reduce((n, e) => n + e.v, 0) : -r.rate;
+    if (total) for (const e of list) e.v = e.v / total * want;
+  }
   const events = new Map();
   for (const e of [...puts, ...takes, ...joins]) (events.get(e.at) ?? events.set(e.at, []).get(e.at)).push(e);
   // 从站里出来的、图外面进来（路上没人放）的，开头是后面取走的减去放上来的
@@ -176,10 +183,11 @@ export function routeInfo(d, run) {
   const fromSt = stationNo.get(head?.in) ?? null, toSt = stationNo.get(tail?.out) ?? null;
   // 从哪来、到哪去：几组工厂（字母、工厂名、几台）或者物流站
   const groupsText = (list, into) => {
-    const by = new Map();
+    const by = new Map(), seen = new Set();
     for (const { m } of list) {
-      const key = m.g;
-      by.set(key, (by.get(key) ?? 0) + 1);
+      if (seen.has(m.index)) continue;
+      seen.add(m.index);
+      by.set(m.g, (by.get(m.g) ?? 0) + m.levels);
     }
     return [...by].map(([g, n]) => (into ? nameOf(g.product) : `${g.letter} ${nameOf(g.factoryId)}，${n} 台`));
   };

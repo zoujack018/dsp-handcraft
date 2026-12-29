@@ -20,7 +20,7 @@ export const COL = 150, ROW = 84;
 const O = { w: NODE, h: NODE, gap: ROW - NODE, link: COL - NODE, pad: 0, bar: 16, lane: 5, sweeps: 4, relax: 4, swaps: 2 };
 
 /**
- * graph：{ groups: [{ id, letter, itemId, item, kind, count }], items: [{ itemId, real, name, byproduct, from, to: [{ to, rate }], rate }] }。
+ * graph：{ groups: [{ id, letter, itemId, item, kind, count, n 一共几台：研究站 count 是几叠 }], items: [{ itemId, real, name, byproduct, from, to: [{ to, rate }], rate }] }。
  * 返回 { lines, nodes, ores, outs, edges, box }：lines 是线路表（n 线号、item、from、to、rate、last），其余是画图用的；
  * edges 每条 { d 路径, cls }：cls 是 ln（线）或 ar（进卡片的小箭头）
  */
@@ -45,7 +45,9 @@ export function scheme(graph) {
   // 线号：原料（第 0 道）、各道的产物，同一道里按物品编号
   const lineDepth = (f) => (f.from === 'RAW' ? 0 : depth.get(f.from) ?? 0);
   const order = [...items].sort((a, b) => lineDepth(a) - lineDepth(b) || a.real - b.real || a.itemId - b.itemId);
-  const lineNo = new Map(order.map((f, i) => [f, i + 1]));
+  // 图纸按货物认线号。同种货物的各路保留各自的流量，工厂详情还要区分副产物。
+  const ids = [...new Set(order.map((f) => f.real))];
+  const lineNo = new Map(order.map((f) => [f, ids.indexOf(f.real) + 1]));
   // 成品：只画目标（顺带出的副产物不画，线路表里照样有）
   const outsOf = items.filter((f) => f.to.some((c) => c.to === 'OUT') && !f.byproduct && byId.has(f.from));
 
@@ -76,7 +78,7 @@ export function scheme(graph) {
   const X = (ly) => H - ly, mid = (k) => ({ x: X(L.pos[k].y + NODE / 2), y: L.pos[k].x });
   const nodes = groups.map((g) => {
     const k = at.get(`g${g.id}`), kind = SIZE[g.kind] ? g.kind : 'assembler';
-    return { id: g.id, kind, letter: g.letter, name: g.item, count: g.count, ...mid(k), w: NODE, sz: SIZE[kind], u: NODE / SIZE[kind] };
+    return { id: g.id, kind, letter: g.letter, name: g.item, count: g.n ?? g.count, ...mid(k), w: NODE, sz: SIZE[kind], u: NODE / SIZE[kind] };
   });
   const pick = (kind) => cards.map((c, k) => [c, k]).filter(([c]) => c.kind === kind).map(([c, k]) => ({ line: c.line, ...mid(k), name: c.f.name, rate: c.rate, itemId: c.f.real, ...(c.to != null ? { to: c.to } : {}) }));
   const ores = pick('ore'), outs = pick('out');
@@ -93,7 +95,7 @@ export function scheme(graph) {
   // 线路表
   const letterOf = (id) => byId.get(id)?.letter ?? '';
   const lines = order.map((f) => ({
-    n: lineNo.get(f), itemId: f.real, item: f.name, rate: f.rate,
+    n: lineNo.get(f), itemId: f.real, item: f.name, rate: f.rate, by: !!f.byproduct,
     from: f.from === 'RAW' ? '矿石' : letterOf(f.from),
     to: f.to.map((c) => (c.to === 'OUT' ? '成品' : letterOf(c.to))).filter((v, i, a) => a.indexOf(v) === i).join(' '),
     last: f.to.some((c) => c.to === 'OUT') && !f.byproduct,
@@ -105,5 +107,5 @@ export function scheme(graph) {
   for (const n of nodes) { const w = Math.max(NODE + 12, textW(n.name) + 40); grow(n.x - w / 2, n.y - NODE / 2 - 12, n.x + w / 2, n.y + NODE / 2 + 24); }
   for (const o of ores) { const w = Math.max(NODE + 12, textW(o.name) + 12); grow(o.x - w / 2, o.y - NODE / 2 - 4, o.x + w / 2, o.y + NODE / 2 + 24); }
   for (const o of outs) grow(o.x - 24, o.y - 22, o.x + 40, o.y + 54);
-  return { lines, nodes, ores, outs, edges, box: { x0, y0, x1, y1 } };
+  return { lines, order: ids, nodes, ores, outs, edges, box: { x0, y0, x1, y1 } };
 }

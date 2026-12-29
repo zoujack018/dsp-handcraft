@@ -22,12 +22,14 @@ const RUST_KINDS = ['search', 'cands', 'neighbors', 'finish', 'reroute'];
 
 // 同一条产线的几份搜索活（同一段里分到这个线程的几轮、没达标接着搜的下一段）共用一张生产图（只读）：
 // place.js 记下的初始解评估（candsMemo）按图认，同一张图才能接着用
-let graphMemo = null;
+// 留最近两张：跨线图的两块一起排，活是换着来的
+let graphMemo = [];
 function graphOf(calc) {
   const key = exactKey(calc);
   if (key === null) return buildGraph(calc);
-  if (graphMemo?.key !== key) graphMemo = { key, graph: buildGraph(calc) };
-  return graphMemo.graph;
+  const hit = graphMemo.find((x) => x.key === key) ?? { key, graph: buildGraph(calc) };
+  if (graphMemo[0] !== hit) graphMemo = [hit, ...graphMemo.filter((x) => x !== hit)].slice(0, 2);
+  return hit.graph;
 }
 
 export function runTask(task) {

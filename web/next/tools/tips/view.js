@@ -41,7 +41,7 @@ const RECIPE_PEEK = ['铁块', '铜块', '磁铁', '高纯硅块', '钛块', '�
 const absolute = (href) => {
   if (/^[a-z]+:/i.test(href)) return href;
   const u = new URL(href, `https://dspbp.com/${DIR}tips/`);
-  return newUrl(u.pathname) + u.hash;
+  return newUrl(u.pathname) + u.search + u.hash;
 };
 const rich = (s) => raw(site.rich(String(s).replace(site.LINK, (_, text, href) => `[${text}](${absolute(href)})`)));
 const plainLen = (s) => widthEm(site.unlink(s));
@@ -86,21 +86,18 @@ const near = (i) => {
 };
 
 // ---------- 目录页的格子 ----------
-/** 格子里的四条：有关键数的先挑（目录里直接看得到答案，样图 6），不够四条用前面没关键数的补，照原来的顺序排 */
+/** 格子里的四条：有关键数的先挑（样图 6），不够四条用前面没关键数的补，照原来的顺序排 */
 export const peekItems = (g) => {
   const keyed = g.items.filter((x) => x.key).slice(0, 4);
   const rest = g.items.filter((x) => !x.key).slice(0, 4 - keyed.length);
   return g.items.filter((x) => keyed.includes(x) || rest.includes(x));
 };
-/** 格子里一条问题写什么：整句放得下就整句，放不下用目录里的短名加问号（格子 384 宽，字 14 号，右边留给关键数） */
-const peekText = (x) => {
-  const room = 336 - (x.key ? widthEm(x.key) * 14 + 28 : 0);
-  return widthEm(x.q) * 14 <= room ? x.q : `${tocName(x)}？`;
-};
+/** 格子里一条问题写什么：整句放得下就整句，放不下用目录里的短名加问号（格子 384 宽，字 14 号）；右边不写答案（用户 12/28） */
+const peekText = (x) => (widthEm(x.q) * 14 <= 336 ? x.q : `${tocName(x)}？`);
 const cell = (g, i) => html`<section class="tp-cc" aria-labelledby="cc-${g.id}">
 <a class="tp-cc-h" href="${groupHref(g)}" id="cc-${g.id}"><span class="tp-cc-n num bl">${two(i + 1)}</span><span class="tp-cc-t bl" title="${g.title}">${g.title}</span>${arrow()}</a>
 <span class="tp-cc-ic">${icon(CHAPTER_ICONS[g.id])}</span>
-<ul class="tp-qs">${peekItems(g).map((x) => html`<li><a class="tp-qa" href="${itemHref(g, x)}"><span class="tp-qt bl">${peekText(x)}</span>${x.key ? html`<span class="tp-qk num bl">${x.key}</span>` : ''}</a></li>`)}</ul>
+<ul class="tp-qs">${peekItems(g).map((x) => html`<li><a class="tp-qa" href="${itemHref(g, x)}"><span class="tp-qt bl">${peekText(x)}</span></a></li>`)}</ul>
 </section>`;
 
 /** 「配方速度表」那格（两格宽）：12 种常用的，图标、名字、第一种机器每台每分钟 */

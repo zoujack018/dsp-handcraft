@@ -11,21 +11,19 @@
 import { toStr, fromStr } from '../vendor/codec/parser.js';
 import { BEACON_ID } from '../codec/beacon.js';
 import { GAME_VERSION } from '../gamedata.js';
+import { PANELS_PER_RING as PER_ROW, MAX_SOLAR_ROWS as MAX_ROWS, PANEL_MW, RING_AVG } from './specs.js';
+
+export { MAX_ROWS, PANEL_MW, RING_AVG };
 
 const PANEL = 2205;
 const PANEL_MODEL = 55;
 export const PANEL_BOX = 2 * 1.3926; // 建造盒边长（格）
 export const RING_CELLS = 1000; // 赤道那条带一圈几格
 const PITCH = 3;
-const PER_ROW = Math.floor(RING_CELLS / PITCH); // 333
 const THIRD = PER_ROW / 3; // 批量建造一级能贴 111 块，沿赤道接三次只在合口处多一格
 const WIDTH = 998; // 原图的宽
 const SKIP = 167; // 每排第几块起往东多挪 1 格（原图 498 → 502 那处隔 4 格）
 const xOf = (k) => PITCH * k + (k >= SKIP ? 1 : 0);
-export const MAX_ROWS = 39;
-export const PANEL_MW = 0.36;
-export const RING_AVG = 0.546;
-
 /** 一排一圈平均多少 MW（光能利用率 lumino，倍数） */
 export const rowMW = (lumino = 1) => PER_ROW * PANEL_MW * RING_AVG * lumino;
 

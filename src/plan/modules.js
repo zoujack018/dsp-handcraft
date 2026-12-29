@@ -27,8 +27,7 @@ export const MODULE_EXT = 14;
  *   groups 这一块的配方组（整条线的 unit id），items 涉及几种物品，machines 几台，ext 要经物流站进出几种物品，
  *   targets / inputs 这一块的产出 / 外部供应（物品编号），input 这一块自己的 calculate() 参数。
  */
-export function splitLine(input, { splitItems = SPLIT_ITEMS, maxItems = MODULE_ITEMS, maxMachines = MODULE_MACHINES, maxExt = MODULE_EXT, force = false } = {}) {
-  const calc = calculateLine(input);
+export function splitLine(input, { splitItems = SPLIT_ITEMS, maxItems = MODULE_ITEMS, maxMachines = MODULE_MACHINES, maxExt = MODULE_EXT, force = false } = {}, calc = calculateLine(input)) {
   const units = calc.units;
   const byId = new Map(units.map((u) => [u.id, u]));
   const real = calc.flows.filter((f) => !f.byproduct);

@@ -14,7 +14,8 @@ import { launchEnergy } from './launch.js';
 import { ringKey } from './lazy.js';
 import { PHOTON, fuelPick, launchFeed, launchOptions, makeArray, makeRing } from './launchers.js';
 import { lineInput, plannedCalc, zoneOf } from './params.js';
-import { bigCut, bigReason, machinesIn } from './planet.js';
+import { needSay } from '../big-note.js';
+import { NO_ENGINE, bigCut, bigReason, machinesIn } from './planet.js';
 import { hub } from './state.js';
 
 const PRO = [0, 1141, 1142, 1143];
@@ -39,7 +40,7 @@ export function globe(plots) {
   const out = {}, asks = {};
   for (const { key, params, fill, mix = false, most = null } of plots) {
     const { lat, bands } = plotOf(key);
-    asks[key] = JSON.stringify([lat, bands, fill, mix, most, params, hub.bench?.ms ?? 0]); // 测完这台电脑多快，预计几秒要重算
+    asks[key] = JSON.stringify([lat, bands, fill, mix, most, params, hub.bench?.ms ?? 0, hub.engineWant]); // 测完这台电脑多快，预计几秒要重算；引擎没下下来，产线就排不了
     out[key] = once(asks[key], () => {
       try {
         return plotPlan(key, withSprayWays(params), fill, mix, most);
@@ -129,8 +130,9 @@ const placeOf = (bands, around = 1) => ({ bands, rows: [startIn(bands[0])], arou
 /** 照玩家写的数排：超出最多几倍就不用试了 */
 const LOTS = 2;
 function linePlot(q, targets, frac, fill, mix, known) {
+  if (hub.engineWant !== 'rust') return { error: NO_ENGINE };
   const why = bigReason(q), p = { ...q, whole: '1' }, high = zoneOf(p) === 'high';
-  if (why) return { error: `全球的产线要切块排：${why}` };
+  if (why) return { error: needSay('全球的产线', why) };
   const sure = high ? WHOLE_SURE_HIGH : WHOLE_SURE;
   const withRates = (rates) => ({ ...p, targets: targets.map((t, i) => ({ target: t.target, rate: rates[i] })) });
   /** 这组产量乘几倍正好铺满。先照原样切一次：排不了的（要原油精炼厂这类）在这里报原因 */

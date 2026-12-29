@@ -96,7 +96,7 @@ export function createProbabilities({ legacy = false } = {}) {
     if (!entry || !run.flushed || elapsed <= 0) return;
     const capacity = run.flushed * chunk * budget / elapsed;
     entry.label.warn = !run.found && chanceWithin(entry.stats.upper, capacity) < 0.5
-      ? '很难找：点一次「往后找」多半找不到，放宽一两样试试' : '';
+      ? '一次多半找不到，放宽一两样条件试试' : '';
   }
   const history = () => [...cache].map(([key, { starCount, stats }]) => ({ key, starCount, seeds: stats.tested, ...stats }));
   return { read, searched, history };

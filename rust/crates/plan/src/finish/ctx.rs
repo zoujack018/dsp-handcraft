@@ -95,6 +95,10 @@ pub struct FinishCtx {
     pub piler_room: bool,
     pub avoid_stations: Vec<AvoidStation>,
     pub west_items: Vec<RealItem>,
+    /// 跨线的块：每个过线的段头替它占住往外的几格（ways.rs），0 不占
+    pub way_out: u32,
+    /// 跨线图的一块：又长又满，接站就近分组、站位散开挑，差在哪几处记下来好就地补（=== true）
+    pub strip: bool,
     pub keep_pre: bool,
     pub attach_try: Option<AttachTry>,
     /// 说明里物品的叫法（不在 JS 的 ctx 里，活上另带）
@@ -232,6 +236,8 @@ impl FinishCtx {
             piler_room: r.get("pilerRoom")?.unwrap_or(true),
             avoid_stations: r.get("avoidStations")?.unwrap_or_default(),
             west_items: r.get("westItems")?.unwrap_or_default(),
+            way_out: r.get("wayOut")?.unwrap_or(0.0) as u32,
+            strip: r.flag("strip")?,
             keep_pre: r.flag("keepPre")?,
             attach_try: match r.raw("attachTry").map(|v| v.as_str()) {
                 None => None,

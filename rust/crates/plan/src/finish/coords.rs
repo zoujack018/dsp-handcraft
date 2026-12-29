@@ -101,6 +101,9 @@ pub fn translate_layout(l: &mut Layout, dx: f64, dy: f64) {
     for w in l.warper_links.iter_mut().flatten() {
         shift(&mut w.cells, dx, dy);
     }
+    if let Some(v) = &mut l.way_out {
+        shift(v, dx, dy);
+    }
     for p in l.pilers.iter_mut().flatten() {
         p.x += dx;
         p.y += dy;

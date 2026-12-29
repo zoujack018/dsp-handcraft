@@ -3,17 +3,18 @@ import { ITEMS, freeZone } from '../../../src/gamedata.js';
 import { placedCells } from '../../../src/metrics/blueprint.js';
 import { RESCUE_FROM, beltsOf, bigWorth } from '../../../src/plan/big/worth.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
+import { fairPick, finalists, shareOk, steadyRun } from '../../../src/plan/flow-check.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { BIG_LANES, BIG_PACKS, BIG_SPOTS, BIG_TRIES, BLOCK_SHAPES_MIN, CROSS_PACKS, HALVES, HALVE_FROM, HIGH_CELLS, HIGH_HOPELESS, RING_HOPELESS } from '../../../src/plan/tuning-live.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
-import { lineOfCalc } from '../beacon.js';
+import { lineOfCalc, netOf } from '../beacon.js';
 import { ROUTE_MACHINES } from '../limits.js';
 import { sprayOf } from '../line-tech.js';
 import { part } from '../parts.js';
-import { crossWide, inspectBlueprint, madeOf, stretched } from './describe.js';
+import { crossWide, inspectBlueprint, madeOf, stretched, surplusOf } from './describe.js';
 import { TIME_MODEL, estimateSeconds, flatTime } from './estimate.js';
 import { flowGoals } from './goals.js';
-import { aspectCap, effortOf, lineInput, pilerTechOf, plannedCalc, zoneInfo, zoneOf } from './params.js';
+import { aspectCap, effortOf, lineInput, pilerTechOf, plannedCalc, withBelts, zoneInfo, zoneOf } from './params.js';
 import { bigCut, bigReason, fullText, lineMachines, machinesIn } from './planet.js';
 import { CANCELLED, cancelled } from './progress.js';
 import { hub } from './state.js';
@@ -88,6 +89,7 @@ function blockParams(p, block, frac) {
     ...p, layout: 'line', targets: block.targets, raw: block.raw.map((id) => ITEMS.get(id).name), recipes: frac.recipes, rare: false, rareOff: [],
     spray: block.calc.units.some((u) => u.spray) ? p.spray : 0, // 一道都不喷的块别给增产剂留格子
     ...(zoneOf(p) === 'high' ? { lat: 'high', strip: true } : { lat: 'equator' }), aspect: '', orient: 'h', beacon: '0', autoSorter: false, big: '0',
+    ...(p.even && block.shared ? { even: false } : null), // 见 cut.js 的 shared
   };
 }
 /** 同时最多 n 件；排在前面的先做 */
@@ -113,6 +115,30 @@ async function bigEngine(id) {
   return !got?.error && engineMode() === 'rust';
 }
 
+/** 蓝图头里写着几点出的，一样的图整串也不一样：只比引号里的建筑 */
+const body = (str) => str.split('"')[1] ?? str;
+
+/**
+ * 一块的几种形状都不够（got 是 blockTask 给的几份）：挑几张公平地量，交出得多的，差得很少的交占地加带子小的（同 judge.js 的 fairest）。
+ * 返回挑中的那张，share 换成长时间的产量；量不了的交平时出得最多的，一张都没有是 null。run 派一份活
+ */
+export async function fairBlock(got, goals, p, run) {
+  // 一样的图只算一张；有站没有翘曲器的排在都有的后面
+  const all = got.flatMap((g) => (g.poor?.length ? g.poor : g.plain ? [g.plain] : [])).filter((x, i, a) => a.findIndex((y) => body(y.str) === body(x.str)) === i)
+    .map((x) => ({ ...x, cost: withBelts(x.w * x.h, x.belts ?? 0) + (x.dry?.length ? 1e9 : 0) }));
+  if (!all.length) return null;
+  const top = all.reduce((a, b) => ((b.share ?? 0) > (a.share ?? 0) ? b : a));
+  const list = finalists(all.filter((x) => x.share > 0));
+  const long = await Promise.all(list.map(async (x) => {
+    const { tasks, goals: asked } = part('big').goalsFor(x.str, goals, { stack: Number(p.pile || 1), tech: pilerTechOf(p) });
+    const r = tasks && (await steadyRun(tasks, asked, run));
+    return r && { ...x, steady: r.share };
+  }));
+  if (!list.length || !long.every(Boolean)) return top;
+  const best = fairPick(long);
+  return { ...best, share: shareOk({ share: best.steady }) || !best.steady ? best.share : best.steady }; // 够不够还是平时那几段说了算；页面把 0 当成没量
+}
+
 /**
  * 每块排几种形状，留下能用的。menus [每种都排的, 不够时补的]，tell(做完几张, 一共几张)。
  * 返回 { cutBlocks 排不出来的换成了对半切小的, bins [{ b, n, forms [{ str, fold 叠好的那份或 null, dry, limits, area 外框几格 }], share 产量出到几成 }], short 产量不够的块, done 排了几张 }，有一块怎么都排不出来是 { error }
@@ -124,10 +150,10 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
   let done = 0;
   const tell = () => told(done, total);
   tell();
-  const shapeOf = async (b, entry, retry = false) => {
+  const shapeOf = async (b, entry, retry = false, only = null) => {
     const shape = big.shapeOptions(b, entry, sprayOf(p).level);
     const q = blockParams(p, b, frac);
-    const r = await send({ kind: 'block', p: q, shape: { ...shape, seed: shape.seed + S }, goals: flowGoals(q), fold: p.fold !== '0', foldSeed: 1 + S, retry }, big.blockLimit(b));
+    const r = await send({ kind: 'block', p: q, shape: { ...shape, seed: shape.seed + S }, goals: flowGoals(q), fold: p.fold !== '0', foldSeed: 1 + S, retry, ...(only ? { only } : null) }, big.blockLimit(b));
     done++;
     tell();
     return { key: entry.key, plain: null, fold: null, ...(r ?? { why: ['超时或线程出错'] }) };
@@ -135,7 +161,6 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
   // 费时的先派：最后剩下的都是小活，几个帮手差不多一起做完
   const first = cutBlocks.flatMap((b) => MENU.map((entry) => ({ b, entry, cost: big.blockSeconds(b) }))).sort((x, y) => y.cost - x.cost);
   for (const j of first) j.got = shapeOf(j.b, j.entry);
-  const body = (str) => str.split('"')[1] ?? str; // 蓝图头里写着几点出的，一样的图整串也不一样：只比引号里的建筑
   const enough = (got) => new Set(got.filter((g) => g.plain?.share === 1).map((g) => body(g.plain.str))).size;
   const menuOf = (b) => Promise.all(MENU.map((entry) => shapeOf(b, entry)));
   const shapes = await Promise.all(cutBlocks.map(async (b, k) => {
@@ -143,7 +168,7 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
     const add = async (list) => {
       total += list.length;
       tell();
-      got.push(...(await Promise.all(list.map(([entry, retry]) => shapeOf(b, entry, retry)))));
+      got.push(...(await Promise.all(list.map(([entry, retry, only]) => shapeOf(b, entry, retry, only)))));
     };
     // 三种一种都没排出来：多半是料太密，换种子没用（全喷的电磁矩阵 250 台一块，连排 11 张都不成），对半切小再排。
     // 不先试名单里不限行宽的：凑得出一种大块的，可拼起来比切小的宽一成（铁块那题 277 → 304 列）
@@ -155,30 +180,37 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
     }
     // 能用的不到两种就补：先是排成了、只差一点产量的那几种多排一点，再照名单；补完还是一种就用一种
     const near = MENU.filter((entry) => got.some((g) => g.key === entry.key && g.plain && g.plain.share !== null && g.plain.share < 1));
-    const rest = [...near.map((entry) => [entry, 'spare']), ...EXTRA.map((entry) => [entry, true])];
+    const rest = [...near.map((entry) => [entry, 'spare', got.find((g) => g.key === entry.key).plain?.short]), ...EXTRA.map((entry) => [entry, true])];
     while (enough(got) < BLOCK_SHAPES_MIN && rest.length) await add(rest.splice(0, BLOCK_SHAPES_MIN - enough(got)));
     return got;
   }));
 
   // 每块留下能用的：不叠的、叠好的都算一种，一样的只留一张。一种产量够的都没有，用出得最多的那张，写明
+  const fair = await Promise.all(cutBlocks.map((b, k) => {
+    if (shapes[k].some((g) => g.plain?.share === 1)) return null;
+    const q = blockParams(p, b, frac);
+    return fairBlock(shapes[k], flowGoals(q), q, (t) => send(t, big.blockLimit(b)));
+  }));
   const short = [];
   const bins = cutBlocks.map((b, k) => {
     let list = shapes[k].filter((g) => g.plain?.share === 1);
     if (!list.length) {
-      list = shapes[k].filter((g) => g.plain).sort((x, y) => (y.plain.share ?? 0) - (x.plain.share ?? 0)).slice(0, 1);
+      list = fair[k] ? [{ plain: fair[k], fold: null }] : [];
       if (list.length) short.push({ name: b.name, share: list[0].plain.share });
     }
     // 站都有翘曲器的几种就够用了：不为了图小一点，换来一座站没有翘曲器
     const wet = list.filter((g) => !g.plain.dry?.length);
     if (wet.length) list = wet;
     const forms = new Map();
-    for (const f of list.flatMap((g) => [{ str: g.plain.str, fold: null, dry: g.plain.dry, limits: g.plain.limits, area: g.plain.w * g.plain.h }, ...(g.fold ? [{ str: g.fold.str, fold: g.fold, dry: g.plain.dry, limits: g.fold.limits, area: g.fold.w * g.fold.h }] : [])])) if (!forms.has(body(f.str))) forms.set(body(f.str), f);
+    for (const { plain, fold } of list) for (const f of [plain, fold]) if (f && !forms.has(body(f.str))) {
+      forms.set(body(f.str), { str: f.str, fold: f === plain ? null : fold, supply: plain.supply, dry: plain.dry, limits: f.limits, area: f.w * f.h });
+    }
     return { b, n: b.n, forms: [...forms.values()], share: short.find((x) => x.name === b.name)?.share || 1 };
   });
   const none = bins.findIndex((x) => !x.forms.length);
   if (none >= 0) {
     console.info(`[dsp-handcraft] 大图：「${cutBlocks[none].name}」没排出来：${shapes[none].map((g) => `${g.key} ${g.why.join('、')}`).join('；')}`);
-    return { error: `「${cutBlocks[none].name}」这一块排不出来。把产量调小一点，或者再点一次「生成蓝图」。` };
+    return { error: `「${cutBlocks[none].name}」排不出来。把产量调小一点，或者再点一次「生成蓝图」。` };
   }
   return { cutBlocks, bins, short, done };
 }
@@ -230,7 +262,7 @@ async function bigMake(p, id, helpers, t0) {
   const tShapes = performance.now();
 
   // 三、拼：几个种子各拼一回，取没报错、南北好贴的里最窄的，一样窄取种子小的
-  say('拼图', 1);
+  say('拼成一整张', 1);
   const { local, caps } = big.slotCaps(cutBlocks, cut.between, cut.input.targets);
   const blocks = bins.map(({ n, forms }) => ({ n, strs: forms.map((f) => f.str), dry: forms.map((f) => f.dry) }));
   const copies = blocks.reduce((n, b) => n + b.n, 0);
@@ -253,20 +285,20 @@ async function bigMake(p, id, helpers, t0) {
     const seeds = Array.from({ length: each }, (_, i) => 1 + S * 1000 + i * 10 + k);
     const got = await Promise.all(seeds.map(async (seed) => {
       const q = await send({ kind: 'big', high, blocks, steps, seed, local, caps, ...look }, big.PACK_LIMIT);
-      say('拼图', ++packs / (each * (k + 1)), 'finish');
+      say('拼成一整张', ++packs / (each * (k + 1)), 'finish');
       return q && { ...q, seed };
     }));
     for (const q of got) if (q && (!best || before(q, best))) best = q;
     if (best && ((!best.errors.length && !best.hit && spotsOf(best) >= BIG_SPOTS && fits(best)) || (high ? best.long / 3 > HIGH_HOPELESS * HIGH_CELLS : best.W > RING_HOPELESS))) break;
   }
   if (cancelled.has(id)) return { error: CANCELLED };
-  if (!best) return { error: '拼图出错了，请重试。' };
+  if (!best) return { error: '拼成一整张时出错了，请重试。' };
   const tPack = performance.now();
   const secs = [tShapes - t0, tPack - tShapes].map((x) => (x / 1000).toFixed(1));
   console.info(`[dsp-handcraft] 大图：切成 ${blocks.length} 种块、${copies} 份，排了 ${done} 张 ${secs[0]} 秒，拼 ${packs} 回 ${secs[1]} 秒，${best.W}×${best.h}，${high ? `线北 ${best.Wn} 列，电网 ${best.nets} 张` : `南北 ${best.free} 个位置能贴`}${best.errors.length ? `，报错 ${best.errors.length}：${best.errors[0]}` : ''}`);
   // 估着放得下、拼出来比一圈宽的。放在报错前面看：首尾碰上的，检查多半也报
   if (!fits(best)) return { error: fullText(p, (0.97 * (high ? big.CROSS_CIRCLE : big.CIRCLE)) / best.ring), full: true };
-  if (best.errors.length || best.hit || !spotsOf(best)) return { error: '拼图没拼好，再点一次「生成蓝图」换一种拼法。' };
+  if (best.errors.length || best.hit || !spotsOf(best)) return { error: '没拼成一整张，再点一次「生成蓝图」换一种拼法。' };
 
   // 四、整张的说明、信标、用电
   const cfg = stationCfg(best.str);
@@ -274,7 +306,11 @@ async function bigMake(p, id, helpers, t0) {
   const shown = big.countedCalc(calc, placed);
   const cross = high && best.Wn > 0; // 两区的图；东西少时线南一条带就够，还是单区
   const str = big.described(best.str, { w: best.W, h: best.h, north: cross ? best.Wn : 0, high, kinds: blocks.length, copies, buildings: placed });
-  const line = lineOfCalc(shown, flatEnergy(shown, placed, cfg));
+  const supplies = best.at.map(({ b, s }) => bins[b].forms[s].supply);
+  const gross = lineOfCalc(shown, flatEnergy(shown, placed, cfg), { buildings: placed, blocks: supplies.some((x) => x?.changed) ? supplies : null });
+  const shared = new Set(calc.flows.filter((f) => f.extra).map((f) => f.itemId)); // 和目标共用出口的，照出口带标算（beacon.js 的 byproductsOf）
+  const loose = big.spillOf(cutBlocks, cut.input.targets).filter((x) => !shared.has(x.item));
+  const line = netOf(gross, loose, cut.between);
   // within：图有 131 行高，信标放在外面会多占两行、南北能挪的余地变小，先找图里的空格。每种块好几份、好几个出口，流速监测器不放
   let { blueprint, energy } = withBeacon(str, line, p, { within: true, zones: high ? big.CROSS_ZONES : [freeZone('equator')], target: null });
   let { free, band } = best;
@@ -294,7 +330,7 @@ async function bigMake(p, id, helpers, t0) {
   const south = placed.filter((b) => isStation(b) && b.areaIndex !== 1).length;
   const dry = (cross ? [...missing[0] ?? [], ...(missing[1] ?? []).map((k) => k + south)] : missing.flat()).map((k) => k + 1);
   const buildings = cross ? stretched(blueprint) : inspectBlueprint(blueprint, false).buildings;
-  const spill = big.spillOf(cutBlocks, cut.input.targets).map((x) => ({ name: name(x.item), rate: x.rate })); // 没人要的副产物：氢，或者精炼油
+  const spill = loose.map((x) => ({ name: name(x.item), rate: x.rate })).concat(surplusOf(line));
   return {
     target: calc.target,
     rate: calc.rate,

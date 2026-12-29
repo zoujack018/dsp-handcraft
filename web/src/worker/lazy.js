@@ -6,4 +6,4 @@ const lazy = (name) => new Proxy({}, { get: (_, k) => (...a) => part(name)[k](..
 export const { dishArray, dishBest, checkDishArray, ejectorArray, ejectorModel, siloArray, siloModel, checkLaunchArray, receiverArray, receiverModel, checkReceiverArray, checkExchangerArray, solarRing, solarModel, checkSolarRing, windArray, windModel, checkWindArray, fuelArray, fuelModel, checkFuelArray, gridArray, gridModel, checkGridArray, turretArray, turretModel, checkTurretArray, collectorRing, collectorModel, checkCollectorRing, exchangerArray, exchangerModel, ringArray, ringBest, ringFlat, ringFrom, ringKey, checkRingArray } = lazy('launch');
 export const { fractionatorArray, checkArray, arrayModel, annealedFit, annealedEstimate, coverFar, dropPower, restackArray } = lazy('fractionate');
 export const { oneTower, fullStations } = lazy('tower');
-export const { beltlessBlueprint, dsqInput } = lazy('beltless');
+export const { beltlessBlueprint, dsqInput, beltlessPlan } = lazy('beltless');

@@ -1,8 +1,8 @@
 // 圣诞装饰（样式 xmas.css）：左栏、右栏的空处各搭一个小布景（xmas-scene.js，每次打开随机挑几样）；中间的画布不放摆件（用户 12/25），
-// 只有天上的雪，生成器画布上沿一条松枝；工序图和画好的图纸上都不挂灯。
+// 只有天上的雪；工序图和画好的图纸上都不挂灯。
 // 只在 12 月到元旦有（ui/xmas-boot.js 定 <html data-xmas>），顶栏的「圣诞」按钮关掉就是旧版界面；这块用到才下。
 // 都是盖在上面的一层：图纸本身、复制的蓝图一个字不变，画布上的不接点击。布景只搭在空处，不压图、字和数；里面的东西能点。
-import { draw, garlandLow, hang } from './xmas-set.js';
+import { draw } from './xmas-set.js';
 import { stage } from './xmas-scene.js';
 
 export { buttonSnow, cardSnow } from './xmas-cap.js';
@@ -53,19 +53,6 @@ export function columnSet(col, side, scroll, foot = () => null) {
   new MutationObserver((list) => { if (list.some((m) => !el.contains(m.target))) later(); }).observe(col, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'open'] });
   new ResizeObserver(later).observe(col);
   later();
-}
-/** 松枝：贴着画布上沿挂一条，钉在一个个蝴蝶结上，中间垂下去；正中那个蝴蝶结大一点。--u 是原画缩到几分之几；画布上的 --xm-band 是要给它让出多高 */
-export function garland(host) {
-  const el = box(host, 'xm-garland');
-  new ResizeObserver(() => {
-    const W = host.clientWidth;
-    if (!W) return;
-    const { seg, bows } = hang(W);
-    el.style.setProperty('--u', seg / 1184);
-    host.style.setProperty('--xm-band', `${garlandLow(seg / 1184)}px`);
-    el.style.backgroundPositionX = `${F(W / 2 - (Math.ceil(W / 2 / seg) + 22 / 1184) * seg)}px`;
-    el.innerHTML = bows.map((x, i) => `<i class="xm-bow${i * 2 === bows.length - 1 ? ' mid' : ''}" style="left:${F(x)}px"></i>`).join('');
-  }).observe(host);
 }
 
 /** 一片六角雪花，中心 (x, y)，半径 r */

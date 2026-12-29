@@ -398,6 +398,9 @@ struct FlowPart {
     rate: f64,
 }
 
+/// 跨线两块接起来时，一种料一边最多几个口（crossline.js 的西边主干）
+const OUT_LANES: usize = 3;
+
 #[derive(Clone, Debug, Default)]
 struct Bin {
     p: Vec<usize>,
@@ -1942,6 +1945,15 @@ impl<'r, 'a> Router<'r, 'a> {
                 }
             }
         }
+        if out != 0.0
+            && self
+                .opt
+                .west_items
+                .as_ref()
+                .is_some_and(|w| w.contains(&self.item.real()))
+        {
+            self.gather_out(&mut bins, out);
+        }
         if out != 0.0 {
             let mut left = out;
             let mut order: Vec<usize> = (0..bins.len()).collect();
@@ -1964,6 +1976,70 @@ impl<'r, 'a> Router<'r, 'a> {
                 rate: b.prod,
             })
             .collect()
+    }
+
+    /// gatherOut：跨线的块往对面送的料，一边最多收 OUT_LANES 个口，余量摊在更多条带上的攒到富余最多的那几条上。从这几条带上把消费者
+    /// 挪给别的放得下的带（先挪要得多的），挪不动就拿要得多的换别的带上要得少的，到富余够送为止。只在放得下时挪、换，不添缺口
+    fn gather_out(&self, bins: &mut [Bin], out: f64) {
+        if bins.len() <= OUT_LANES {
+            return;
+        }
+        let pl = self.places;
+        let need = |c: &Cons| c.d * pl[c.p].n;
+        let room = |b: &Bin| b.prod - b.need;
+        let mut order: Vec<usize> = (0..bins.len()).collect();
+        order.sort_by(|&x, &y| by_num(room(&bins[y]) - room(&bins[x])));
+        let (mut n, mut sum) = (0, 0.0); // 要得多、OUT_LANES 条装不下的，装得下几条就几条
+        while n < bins.len() && (n < OUT_LANES || sum < out - TOL) {
+            sum += bins[order[n]].prod;
+            n += 1;
+        }
+        if n == bins.len() {
+            return;
+        }
+        let (hubs, rest) = order.split_at(n);
+        let mut left = 40;
+        while left > 0 && hubs.iter().fold(0.0, |a, &b| a + room(&bins[b])) < out - TOL {
+            left -= 1;
+            let mut gain = TOL;
+            let mut best: Option<(usize, usize, usize, Option<usize>)> = None;
+            for &hub in hubs {
+                for (i, c) in bins[hub].c.iter().enumerate() {
+                    let dem = need(c);
+                    if dem <= gain {
+                        continue;
+                    }
+                    for &b in rest {
+                        let spare = room(&bins[b]);
+                        if dem <= spare + TOL {
+                            if dem > gain {
+                                gain = dem;
+                                best = Some((hub, i, b, None));
+                            }
+                            continue;
+                        }
+                        for (j, other) in bins[b].c.iter().enumerate() {
+                            let d = dem - need(other);
+                            if d > gain && d <= spare + TOL {
+                                gain = d;
+                                best = Some((hub, i, b, Some(j)));
+                            }
+                        }
+                    }
+                }
+            }
+            let Some((hub, from, to, back)) = best else {
+                break;
+            };
+            let c = bins[hub].c.remove(from);
+            if let Some(j) = back {
+                let other = bins[to].c.remove(j);
+                bins[hub].c.push(other);
+            }
+            bins[to].c.push(c);
+            bins[hub].need -= gain;
+            bins[to].need += gain;
+        }
     }
 
     /// exactBins：生产者按位置排好切成连续的 k 段，切点在等分点附近各试前后两块；每种切法把消费者分进各条带再挪一个、换两个压缺口，

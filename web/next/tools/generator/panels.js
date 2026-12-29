@@ -4,7 +4,7 @@ import { html, raw } from '../../ui/html.js';
 import { icon } from '../../ui/icon.js';
 import { cross } from '../../ui/glyphs.js';
 import { beltVar } from '../../ui/lines.js';
-import { num } from '../../lib/format.js';
+import { num, rateText } from '../../lib/format.js';
 import { detailHead, sec, kv } from '../../ui/station.js';
 // 物流站那块挪到 ui/station.js（预览器也用），这里接着导出给 main.js
 export { stationDetail, stationSliders, ROLE, STATION_SETS, STATION_FLAGS, capOptions } from '../../ui/station.js';
@@ -22,7 +22,7 @@ export function machineDetail(info, { zoom = '', need = null } = {}) {
 <div class="gn-mc-sub"><span class="bl">${info.factory}</span><span class="bl">这组 ${num(info.count)} 台</span></div>
 ${sec(per)}${zoom ? html`<div class="gn-mc-zoom">${raw(zoom)}</div>` : ''}
 <ul class="gn-mc-rows">${info.rows.map(row)}</ul>
-<ul class="gn-dt-kvs">${kv('做一次', num(info.time, 2), '秒')}${kv('这组一共出', num(info.total, 1), '/ 分')}${need != null ? kv('这条线要', num(need, 1), '/ 分') : ''}</ul>
+<ul class="gn-dt-kvs">${kv('做一次', num(info.time, 2), '秒')}${kv('这组一共出', num(info.total, 1), '/ 分')}${need != null ? kv('这条线要', rateText(need), '/ 分') : ''}</ul>
 ${tools ? html`<p class="gn-pw-f bl">${tools}</p>` : ''}</section>`;
 }
 

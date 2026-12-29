@@ -36,7 +36,11 @@ const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': 
 export const routeColor = (model, id) => COLORS[Object.keys(model.items).indexOf(String(id)) % COLORS.length] || INK;
 
 /** 楼层按 z 分（取到 1e-3）：半层的带（z = 0.5、1.5…，docs/game-rules.md 第 38 条）单独一层 */
-const zKey = (z) => Math.round((z ?? 0) * 1000) / 1000;
+const zKey = (z = 0) => {
+  const level = Math.round(z * 2) / 2;
+  // 分流器和分馏塔接口有不到 0.025 格的偏移，只归并显示层。
+  return Math.abs(z - level) < 0.025 ? level : Math.round(z * 1000) / 1000;
+};
 
 /**
  * 按 z 从小到大排的楼层：整数层 0..max(2, 最高层) 都有（空的也给），半层只在有格子时才有。
@@ -79,7 +83,9 @@ export function sliceRoutes(routes) {
       }
     }
   }
-  const top = Math.max(2, ...[...levels.keys()].map(Math.floor));
+  // 游戏最高 48 层（第 78 条）。越界的带仍画，坏坐标不补一长串空层。
+  let top = 2;
+  for (const z of levels.keys()) if (z <= 48 && z > top) top = Math.floor(z);
   for (let z = 0; z <= top; z++) ensure(z);
   return [...levels.values()].filter((f) => Number.isInteger(f.z) || f.cells.size).sort((a, b) => a.z - b.z);
 }

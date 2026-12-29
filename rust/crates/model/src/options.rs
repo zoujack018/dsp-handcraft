@@ -344,6 +344,10 @@ route_options! {
         max_tracks: f64 = req opt "maxTracks" => 3.0,
         fourth_track: bool = req opt "fourthTrack" => false,
         wide_tracks: bool = req opt "wideTracks" => false,
+        /// 一段一段定轨（tracks.rs 的 step_assign）
+        track_steps: bool = req opt "trackSteps" => false,
+        /// 一段一段定轨时一条带还能半路换轨道（折线）
+        track_cuts: bool = req opt "trackCuts" => false,
         side_split: bool = req opt "sideSplit" => false,
         exact_split: bool = req opt "exactSplit" => false,
         left_margin: f64 = req opt "leftMargin" => 1.0,
@@ -428,6 +432,10 @@ route_options! {
         streets: Option<bool> = opt "streets",
         /// 合并、挪台不让超运力（!== false 就限）
         cap_moves: Option<bool> = opt "capMoves",
+        /// 主干内核一步动作以后，几成机会让右边没动过的块留在原地（空隙先留着），不写就照旧整行跟着平移
+        hold: Option<f64> = opt "hold",
+        /// 几成的动作在挑中那块附近做（0 到 1）
+        near: Option<f64> = opt "nearMoves",
         /// 保留搜索调用的字段，旧键在 unsupported 里拒绝
         move_mix: Option<String> = opt "moveMix",
         /// 主干内核热启动时每轮都从热启动那张出发（=== true）

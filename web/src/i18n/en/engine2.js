@@ -1,5 +1,12 @@
 // 英文词典（engine2）：键是页面上出现的中文原文（{0}、{1} 是代进去的值），值是英文。
 export default {
+  '传送带不够快，换高速传送带': 'Belts too slow. Use Belt Mk.II.',
+  '传送带不够快，换极速传送带': 'Belts too slow. Use Belt Mk.III.',
+  '增产剂超过一条极速传送带的运量，降低产量或提高出站叠层': 'Proliferator exceeds one Belt Mk.III. Lower production or increase station stacking.',
+  '分拣器不够快，换高速分拣器': 'Sorters too slow. Use Sorter Mk.II.',
+  '分拣器不够快，换极速分拣器': 'Sorters too slow. Use Sorter Mk.III.',
+  '分拣器不够快，换集装分拣器': 'Sorters too slow. Use Pile Sorter.',
+
   // web/src/beltless.js
   '带子区 · 拖动换位置': 'Belt area · drag to move',
   '物流站 {0}': 'Station {0}',

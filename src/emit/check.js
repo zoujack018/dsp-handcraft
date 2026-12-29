@@ -12,7 +12,7 @@ import { POWER, powerReach, beltHitsPower, inDiskBand, padByYaw } from '../rules
 import { slopesCross } from '../rules/belts.js';
 import { PILER_OVER, beltHitsPiler } from '../rules/piler.js';
 import { isRestack } from '../rules/restack.js';
-import { checkSorterPorts } from '../rules/sorter.js';
+import { checkSorterPorts, SORTER_SPEED } from '../rules/sorter.js';
 import { COATER_BEHIND, COATER_HEADROOM, beltHitsCoater } from '../rules/coater.js';
 import buildingsData from '../../data/Buildings.json' with { type: 'json' };
 
@@ -302,7 +302,7 @@ function sorterSpan(s, B, ew = NARROW_EW, slotAt = () => null) {
  * 多区域蓝图（跨线蓝图）按区查：每个区拆成一张单区蓝图（区里的坐标本来就从区的左下角算），各按那个区的纬度带查（zones[i]，同 checkBlueprint 的 opt.zone，
  * 可以是 latZone 的 key 或 crossBands 给的一条带），错和提醒前面写是哪个区。连到别的区的建筑记一条错（跨线的无带蓝图两边各是一条完整的线，不该有）。
  * opt.missingWarpers 多区时按区各给一个数组。recheck 记录由整图复核的跨区引用、供电范围错误的下标，原错误完整保留。
- * 规划器按这里的错误选轮，网页也用这个结果。跨线供需只在命令行的 checkTwoAreas 里查。
+ * 规划器按这里的错误选轮，网页也用这个结果。过线带供不供得上不在这里查：规划器拼好以后另查一次 crossFlow（plan/crossplan.js 的 assess），命令行在 checkTwoAreas 里查。
  */
 export function checkAreas(str, zones, opt = {}) {
   const bp = opened(str);
@@ -608,17 +608,22 @@ function beltGraph(B) {
     link(n, nodes.get(n.b.outputObjIdx));
     const from = nodes.get(n.b.inputObjIdx);
     if (from && !isBelt(from.b.itemId)) link(from, n);
+    if (!from && n.b.inputObjIdx >= 0) n.external = true;
   }
   for (const s of B) {
     if (!isSorter(s.itemId)) continue;
-    if (BODY[B[s.inputObjIdx]?.itemId]) nodes.get(s.outputObjIdx)?.put.push(s);
     const n = nodes.get(s.inputObjIdx);
+    const dst = nodes.get(s.outputObjIdx);
+    if (dst) {
+      if (BODY[B[s.inputObjIdx]?.itemId]) dst.put.push(s);
+      else if (isRestack(s, B)) n.restack ||= s.itemId === 2014;
+      else dst.external = true;
+    }
     if (n && BODY[B[s.outputObjIdx]?.itemId]) {
       n.take.push(s);
       if (!inputs.has(s.outputObjIdx)) inputs.set(s.outputObjIdx, []);
       inputs.get(s.outputObjIdx).push(n);
     }
-    if (isRestack(s, B)) n.restack = true;
   }
   return { nodes, inputs };
 }
@@ -728,7 +733,7 @@ function machineRates(bp, graph, rounding) {
  * 叠层科技没写进蓝图，按能达到的上限查（game-rules 第 2、36、45 条），上限仍不够才报运力不足。
  */
 export function crossFlow(str) {
-  return flowOf(fromStr(str.trim()));
+  return flowOf(opened(str));
 }
 
 function flowOf(bp) {
@@ -744,9 +749,16 @@ function flowOf(bp) {
     if (lower.get(index)?.ok) {
       lane.ok = null;
       warnings.push(`${msg}（按成品标签取整下界则够，请核实目标产量）`);
-    } else errors.push(msg);
+    } else errors.push(lane.why = msg);
   }
   return { ok: !errors.length, lanes, errors, warnings };
+}
+
+// 从工厂一次拿一个，从带上拿一叠。集装改良等级未知，按满级双向、任意长度算（第 3、45 条）。
+function armRate(s, stack) {
+  if (s.itemId === 2014) return 7200;
+  const speed = SORTER_SPEED[s.itemId];
+  return (speed[s.parameters?.length] ?? speed[1]) * stack;
 }
 
 function traceFlow(bp, rounding) {
@@ -773,30 +785,48 @@ function traceFlow(bp, rounding) {
       warnings.push(`${who} 物品不唯一，无法核算供需`);
       continue;
     }
-    // 同台并联的分拣器只计一份，不能凭空多出一台机器。
-    const given = new Set(), taken = new Set();
+    // 同台并联的分拣器运力相加，机器的产能和需求只算一次。
+    const given = new Map(), taken = new Map();
     const order = [];
-    let known = true;
+    let known = true, external = false;
     for (const n of comp) {
-      n.give = n.need = 0;
+      // 还有站口、仓或别的带补货，单凭出厂臂算不出上限，取料也按可能叠满算。
+      if (n.external) external = true;
+      n.give = n.need = n.pickup = 0;
       n.pending = n.prev.length;
       if (!n.pending) order.push(n);
+    }
+    for (const n of order) {
+      n.stack = n.restack || n.put.some((s) => s.itemId === 2014) ? 4 : 1;
+      for (const p of n.prev) n.stack = Math.max(n.stack, p.stack);
+      if (n.b.itemId === PILER) n.stack = Math.min(4, 2 * n.stack);
+      for (const s of n.put) given.set(s.inputObjIdx, (given.get(s.inputObjIdx) ?? 0) + armRate(s, 1));
+      for (const s of n.take) {
+        const rate = s.filterId && s.filterId !== id ? 0 : armRate(s, external ? 4 : n.stack);
+        taken.set(s.outputObjIdx, (taken.get(s.outputObjIdx) ?? 0) + rate);
+      }
+      for (const v of n.next) if (!--v.pending) order.push(v);
+    }
+    for (const n of comp) {
       for (const s of n.put) {
         const m = machines.get(s.inputObjIdx);
         const x = m?.g.r.outputs.find((o) => o.id === id);
         if (!x) known = false;
-        else if (!given.has(m)) n.give += x.count * m.produced;
-        given.add(m);
+        else if (given.has(s.inputObjIdx)) n.give += Math.min(x.count * m.produced, external ? Infinity : given.get(s.inputObjIdx));
+        given.delete(s.inputObjIdx);
       }
       for (const s of n.take) {
         const m = machines.get(s.outputObjIdx);
         const x = m?.g.r.inputs.find((o) => o.id === id);
         if (!x) known = false;
-        else if (!taken.has(m)) n.need += x.count * m.cycles * m.g.load;
-        taken.add(m);
+        else if (taken.has(s.outputObjIdx)) {
+          const need = x.count * m.cycles * m.g.load;
+          n.need += need;
+          n.pickup += Math.min(need, taken.get(s.outputObjIdx));
+          taken.delete(s.outputObjIdx);
+        }
       }
     }
-    for (const n of order) for (const v of n.next) if (!--v.pending) order.push(v);
     if (!known || order.length !== comp.size) {
       warnings.push(`${who}（${name(id)}）配方不符或有环，无法核算供需`);
       continue;
@@ -809,12 +839,9 @@ function traceFlow(bp, rounding) {
     let need = 0, delivered = 0, limit = null;
     for (const n of order) {
       let flow = n.give;
-      n.stack = n.restack || n.put.some((s) => s.itemId === 2014) ? 4 : 1;
       for (const p of n.prev) {
-        n.stack = Math.max(n.stack, p.stack);
         flow += p.next.length === 1 ? p.out : Math.max(0, n.want - n.give) * Math.min(1, p.out / (p.want || 1));
       }
-      if (n.b.itemId === PILER) n.stack = Math.min(4, 2 * n.stack);
       if (isBelt(n.b.itemId)) {
         const cap = BELT_SPEED[n.b.itemId - 2000] * 60 * n.stack;
         if (cap < Math.min(flow, n.want) - 1e-6) limit = { index: n.b.index, cap };
@@ -823,7 +850,7 @@ function traceFlow(bp, rounding) {
       n.out = Math.max(0, flow - n.need);
       if (n.b.areaIndex === t.areaIndex) {
         need += n.need;
-        delivered += Math.min(n.need, flow);
+        delivered += Math.min(n.pickup, flow);
       }
     }
     const ok = delivered + 1e-6 >= need;
@@ -1113,6 +1140,8 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
   let zoneEw = 1; // 按纬度区查时东西向最窄的格宽（顶盘的范围跟着放宽）
   let powerEw = 1; // 按纬度区查时供电东西向按这么宽的格（单区蓝图能贴到的最宽的）
   let placed = null; // 每一行在哪个纬度知道时（跨线图的一区，zone.exact，gamedata.js 的 lineZone）：第 0 行是从赤道数第几行、一圈几格
+  // 赤道的普通产线不传 zone，单区也不能比赤道带高。
+  if (bp.areas.length === 1 && bp.areas[0].size.y > MOST_ROWS) err(tooTall(bp.areas[0].size.y));
   if (zone) {
     // 单张蓝图要整张落在一条纬度带里（游戏按区域的行数判，BlueprintUtils.GetAreaCount），不然报「非法跨越回归线」
     const rows = bp.areas.length === 1 ? bp.areas[0].size.y : bp.dragBoxSize.y;
@@ -1122,8 +1151,7 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
     if (bp.areas.length === 1 && cols > zone.cells) err(`图宽 ${cols} 格，${zone.name}的纬度带一圈只有 ${zone.cells} 格，贴不下`);
     // 不封顶的那两档（网页左栏，gamedata.js 的 freeZone）：单区蓝图比纬度带高就贴不进那条带，按这么高的图在那一片能贴到的最窄的格查
     // （无带蓝图照 DSQ 写 1×1，照那档最窄的查）
-    // 赤道那档高过 131 行的伸出了 23.4°，照正中对准赤道时最上最下那行查；高过 161 行哪里都贴不下
-    if (zone.free && bp.areas.length === 1 && rows > MOST_ROWS) err(tooTall(rows));
+    // 赤道那档高过 131 行的伸出了 23.4°，照正中对准赤道时最上最下那行查
     const ew = bp.areas.length === 1 ? zoneEW(zone, rows) : zone.ew;
     zoneEw = ew;
     if (bp.areas.length === 1) powerEw = widestEW(zone, rows);
@@ -1222,6 +1250,7 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
   // 2a. 研究站的叠法：上面一台正好在下面一台头顶（同一格、高 3），配方相同；悬空的研究站游戏里放不上去
   for (const f of factories) {
     if (!isLab(f.itemId)) continue;
+    if (P(f).z >= 15 * LAB_H) err(`研究站 ${f.index} 超过 15 层`);
     if (stacked(f)) {
       const d = B[f.inputObjIdx];
       if (P(d).x !== P(f).x || P(d).y !== P(f).y || P(f).z - P(d).z !== LAB_H) err(`研究站 ${f.index} 没有正好叠在研究站 ${d.index} 头顶`);
@@ -1359,6 +1388,7 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
   }
 
   const warpers = warperFlow(B, stations, belts, opt, err, warnings);
+  const inlets = new Map(); // 站口设置已通过的进站带，再查站里能否收下实物
   // 3a. 四向分流器（plan/crossline.js 的分流、合流）：至少一根进、一根出，接它的那几节都在它那一格，各用一个口（0~3 号，不重复）
   for (const sp of B.filter((b) => b.itemId === SPLITTER)) {
     const ins = belts.filter((b) => b.outputObjIdx === sp.index);
@@ -1448,11 +1478,18 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
         if (!off) err(`传送带 ${b.index} 接在物流站 ${st.index} 的 ${slot} 号口（位置未知）`);
         else if (P(b).x !== c.x + off[0] || P(b).y !== c.y + off[1]) err(`传送带 ${b.index} 接在物流站 ${st.index} 的 ${slot} 号口，但位置不在口上`);
         const sl = prm.slots?.[slot];
-        if (!sl || sl.dir !== dir) err(`物流站 ${st.index} 的 ${slot} 号口方向设置应为 ${dir === 1 ? '出站' : '进站'}`);
-        else if (!prm.storage?.[sl.storageIdx - 1]?.itemId) {
+        if (!sl || sl.dir !== dir) {
+          err(`物流站 ${st.index} 的 ${slot} 号口方向设置应为 ${dir === 1 ? '出站' : '进站'}`);
+          continue;
+        }
+        if (!prm.storage?.[sl.storageIdx - 1]?.itemId) {
           const warper = dir === 2 ? warpers.feeds.has(b) : sl.storageIdx === 6 && warpers.supplied.has(st);
-          if (!warper) err(`物流站 ${st.index} 的 ${slot} 号口没有对应的存储物品`);
+          if (!warper) {
+            err(`物流站 ${st.index} 的 ${slot} 号口没有对应的存储物品`);
+            continue;
+          }
         } else (dirsOf.get(sl.storageIdx) || dirsOf.set(sl.storageIdx, new Set()).get(sl.storageIdx)).add(dir);
+        if (dir === 2) inlets.set(b, st);
       }
     }
     // 同一格既有带子出站又有带子进站（副产物和产线要用的同种物品放在一起）：需求从别处运来把格子装满后副产物送不进去，那组工厂会停（game-rules 第 37 条）
@@ -1506,7 +1543,8 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
 
   // 3d. 出入口接得出去：每个对外的入口、出口至少一个方向能在地面沿直线走出整张图（见 unreachablePorts）
   const ports = unreachablePorts(B, P);
-  for (const q of ports) err(`${q.kind === 'in' ? '入口' : '出口'}传送带 ${q.index}（${name(q.itemId)}）往外接不出去：四个方向沿地面走出图外都被挡住`);
+  // 跨线图的一块单独查时不报 opt.joined 里的物品：这些带子拼起来以后接到另一块，不往图外走，拼好的整张另查
+  for (const q of ports) if (!opt.joined?.includes(q.itemId)) err(`${q.kind === 'in' ? '入口' : '出口'}传送带 ${q.index}（${name(q.itemId)}）往外接不出去：四个方向沿地面走出图外都被挡住`);
   // 3d'. 普通物流（opt.edgePorts）：出入口通到图外、比别的东西多出一格（见 shortPorts）
   if (opt.edgePorts) for (const q of shortPorts(B, P)) err(`${q.kind === 'in' ? '入口' : '出口'}传送带 ${q.index}（${name(q.itemId)}）没有伸到图外：要比图上别的东西往外多出一格`);
   // 3e. 同一种原料的几个入口在一处（同一边，相邻两个口中间空不超过 3 行），不在一处的记提醒
@@ -1676,11 +1714,12 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
   }
   const fromFan = new Map(); // 四向分流器 → 从它出来的那几节带子
   for (const b of belts) if (b.inputObjIdx >= 0 && B[b.inputObjIdx]?.itemId === SPLITTER) (fromFan.get(b.inputObjIdx) ?? fromFan.set(b.inputObjIdx, []).get(b.inputObjIdx)).push(b);
-  const seed = (b, item) => {
+  const rejected = new Set();
+  const seed = (b, item, certain = false) => {
     const seen = new Set();
     const heads = [b];
     while (heads.length) {
-      let cur = heads.pop();
+      let cur = heads.pop(), tail;
       while (cur && !seen.has(cur.index)) {
         seen.add(cur.index);
         if (cur.itemId === PILER) {
@@ -1688,13 +1727,22 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
           continue;
         }
         if (cur.itemId === SPLITTER) {
-          heads.push(...(fromFan.get(cur.index) ?? [])); // 分流器：出来的每一根都是这种物品
+          const outs = fromFan.get(cur.index) ?? [];
+          if (outs.length !== 1 || cur.filterId) certain = false;
+          heads.push(...outs);
           break;
         }
         if (!isBelt(cur.itemId)) break;
         carried.get(cur.index).add(item);
+        tail = cur;
         cur = cur.outputObjIdx >= 0 ? B[cur.outputObjIdx] : null;
       }
+      // 进站可收进任一格（第 37 条）。图标、分流去向和中途可能被取走的货都不作堵带证据。
+      const st = certain && inlets.get(tail);
+      if (!st || (st.itemId === 2104 && item === WARPER)) continue;
+      if (st.parameters.storage?.some((x) => x?.itemId === item && x.max !== 0)) continue;
+      if (sorters.some((s) => seen.has(s.inputObjIdx) && (!s.filterId || s.filterId === item) && !isRestack(s, B))) continue;
+      rejected.add(`物流站 ${st.index} 没有收${name(item)}的货格`);
     }
   };
   // 物流站出站口：带上是那个口对应存储格里的物品
@@ -1703,7 +1751,7 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
     if (!st || !isStation(st.itemId)) continue;
     const sl = st.parameters?.slots?.[b.inputFromSlot];
     const item = sl?.storageIdx === 6 && warpers.supplied.has(st) ? WARPER : sl && st.parameters.storage?.[sl.storageIdx - 1]?.itemId;
-    if (item) seed(b, item);
+    if (item) seed(b, item, true);
   }
   for (const b of belts) if (b.parameters?.iconId && b.inputObjIdx === -1) {
     const isHead = !belts.some((x) => x.outputObjIdx === b.index);
@@ -1730,16 +1778,17 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
     const dst = B[s.outputObjIdx];
     if (src && isBox(src.itemId) && dst && isBelt(dst.itemId)) {
       const it = s.filterId || boxItem(src);
-      if (it) seed(dst, it);
+      if (it) seed(dst, it, !!s.filterId);
       else if (!warnings.includes('有储物仓往带上放料，但没设过滤或配送器，不知道放的是什么')) warnings.push('有储物仓往带上放料，但没设过滤或配送器，不知道放的是什么');
     }
     if (src && BODY[src.itemId] && dst && isBelt(dst.itemId)) {
       const r = RECIPES.get(src.recipeId);
       // 带过滤的出料分拣器只拿那一种（有副产物的工厂两根出料各拿各的）
-      if (s.filterId) seed(dst, s.filterId);
-      else for (const o of r?.outputs ?? []) seed(dst, o.id); // 没配方的工厂后面会单独报
+      if (s.filterId) seed(dst, s.filterId, r?.outputs.some((o) => o.id === s.filterId));
+      else for (const o of r?.outputs ?? []) seed(dst, o.id, r.outputs.length === 1); // 没配方的工厂后面会单独报
     }
   }
+  for (const message of rejected) err(message);
   for (const set of carried.values()) if (set.size > 1) {
     warnings.push(`有传送带同时承载 ${[...set].map(name).join('、')}（应为单品带）`);
     break;
@@ -1755,7 +1804,9 @@ export function checkBlueprint(str, opt = {}, powerErrors) {
     let outputs = 0;
     const taken = new Set(); // 出料分拣器拿走的物品（0 = 不过滤，什么都拿）
     for (const s of sorters) {
-      if (s.outputObjIdx === f.index && isBelt(B[s.inputObjIdx]?.itemId)) for (const it of carried.get(s.inputObjIdx)) fed.add(it);
+      if (s.outputObjIdx === f.index && isBelt(B[s.inputObjIdx]?.itemId)) {
+        for (const it of carried.get(s.inputObjIdx)) if (!s.filterId || s.filterId === it) fed.add(it);
+      }
       if (s.inputObjIdx === f.index) {
         outputs++;
         taken.add(s.filterId || 0);

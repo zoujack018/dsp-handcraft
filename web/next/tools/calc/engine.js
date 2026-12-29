@@ -3,11 +3,16 @@
 // 旧版是 DSQ（github.com/122474363/DSQ，GPL-3.0）重做的，配方数据是同一份 dsq-data.js（打包时读成 nx:dsq，见 tools/build-next.mjs）。
 // 算的结果要和旧版一字不差（test/next-calc.test.js 照线上那页抄的数对）。存设置、读全站科技选项这些碰浏览器的事在页面里（store.js）
 
+import { rate3 } from '../../lib/format.js';
+import { countForRate, ratePerBuilding } from '../../lib/energy.js';
+import { consumeMode, launchMode } from '../../lib/consume.js';
+import { handoffGrid, mergeRates } from '../../../src/handoff.js';
+import { cleanSprayOf } from '../../../src/line-tech.js';
+
 /** 旧档里同一样可能有好几行。照计算时的量相加，免得短码只留下第一行。 */
 export function mergeGoals(goals) {
-  const rates = new Map();
-  for (const { name, rate } of goals) if (name && rate > 0) rates.set(name, (rates.get(name) ?? 0) + Number(rate));
-  return Array.from(rates, ([name, rate]) => ({ name, rate }));
+  if (goals.length === 1 && handoffGrid(goals[0].grid, goals)) return [{ ...goals[0] }];
+  return mergeRates(goals.filter((g) => g.name && g.rate > 0).map(({ name, rate }) => ({ name, rate: Number(rate) })), 'name');
 }
 
 /**
@@ -76,31 +81,30 @@ export function createCalc({ data, gameIds, icons }) {
    * 「消耗」页的发射阵列：电磁轨道弹射器、垂直发射井各加一道「发射」配方（老页面数据里没有）：弹射器吃 1 个太阳帆、每台每分钟 20 个（3 秒一个），
    * 发射井吃 1 枚小型运载火箭、每台每分钟 5 枚（12 秒一枚）；只能加速（喷过的快一倍，同游戏）。选上它的目标每分钟产量就是每分钟发射多少；
    * 射线接收站加一道「收光子」配方：每台每分钟 12 个临界光子（带引力透镜，5 秒一个），120 个光子用 1 个透镜（feedN），机器类型同老页面的
-   * 射线接收塔（透镜喷了增产剂光子更多、透镜不多用，见 fixGzSpeed 那段）；选上它的目标每分钟产量就是每分钟收多少光子。
+   * 射线接收塔（透镜喷了增产剂光子更多、透镜不多用，见 fixGzSpeed 那段）；界面按座数输入。
    * 太阳能板加一道「太阳能环」配方（每块一圈平均 0.36 MW × 0.546，没有原料），能量枢纽加一道「放电」配方（每台 54 MW，每分钟吃 6 个蓄电器（满）），
-   * 这两样每分钟产量当要多少 MW（unit 'MW'），不能喷增产剂。
+   * 界面按座数输入，求解器和旧存档仍按 MW 计算。
    * 配方的游戏 ID 9311~9315 是本仓库自己定的，生成蓝图时带过去，蓝图生成器按弹射器阵列、发射井阵列、射线接收站阵列出图（worker/launchers.js 的 LAUNCHERS）。
    * 分馏塔（tile：消耗页那格是分馏塔，目标是重氢）加一道「分馏塔阵列」配方：氢集装 4 层流过每座塔 7200/分、分出 1%，每座每分钟 72 个重氢，
    * 只能加速（Mk.I~Mk.III 概率 1.25%、1.5%、2%，同游戏），吃掉的氢等于出的重氢；游戏 ID 115 是游戏里重氢分馏的配方，蓝图生成器按分馏塔阵列出图
    * （worker/launchers.js 的 FRAC_RECIPE）。老页面那道分馏塔配方（每座 18 个/分）照旧留着。
    * 火力发电机（火力发电厂）、微型聚变发电站、人造恒星每种燃料一道「发电」配方（9316~9323，第一道是默认；蓝图生成器按燃料发电阵列出图，
-   * worker/launchers.js 的 FUEL_RECIPES、src/launch/fuel.js），每分钟产量当要多少 MW（满负荷）：火电每台 2.16 MW、烧 2.7 MW 的燃料，聚变 15 MW，
+   * worker/launchers.js 的 FUEL_RECIPES、src/launch/fuel.js），每座满负荷的发电量：火电每台 2.16 MW、烧 2.7 MW 的燃料，聚变 15 MW，
    * 人造恒星 72 MW（奇异湮灭燃料棒 144 MW）；喷增产剂照游戏：能增产的燃料只能「增产」（多发 12.5%~25%、烧得一样快，onlyExtra），
-   * 反物质、奇异湮灭燃料棒只能「加速」（功率、烧燃料一起翻）。风力涡轮机加一道「风电」配方（9324，每台 0.3 MW，按风能 100% 算，没有原料；
-   * 生成器左栏填星球的风能利用率，src/launch/wind.js）
+   * 反物质、奇异湮灭燃料棒只能「加速」（功率、烧燃料一起翻）。风力涡轮机加一道「风电」配方（9324，每台 0.3 MW，按风能 100% 算，没有原料）。
    */
   const LAUNCHES = [
     { key: 'g9311', item: '电磁轨道弹射器', feed: '太阳帆', gameId: 9311, kind: '弹射器', t: 3, unit: '帆/分', aria: '每分钟弹射的太阳帆' },
     { key: 'g9312', item: '垂直发射井', feed: '小型运载火箭', gameId: 9312, kind: '发射井', t: 12, unit: '枚/分', aria: '每分钟发射的火箭' },
-    { key: 'g9313', item: '射线接收站', feed: '引力透镜', feedN: 1 / 120, gameId: 9313, kind: '射线接收塔', t: 5, unit: '光子/分', aria: '每分钟收的临界光子' },
-    { key: 'g9314', item: '太阳能板', feed: null, gameId: 9314, kind: '太阳能板', t: 60 / (0.36 * 0.546), unit: 'MW', aria: '要多少 MW（一圈平均）', noSpray: true },
-    { key: 'g9315', item: '能量枢纽', feed: '蓄电器（满）', feedN: 6 / 54, gameId: 9315, kind: '能量枢纽', t: 60 / 54, unit: 'MW', aria: '要多少 MW（放电）', noSpray: true },
+    { key: 'g9313', item: '射线接收站', feed: '引力透镜', feedN: 1 / 120, gameId: 9313, kind: '射线接收塔', t: 5, unit: '座', aria: '建筑数量' },
+    { key: 'g9314', item: '太阳能板', feed: null, gameId: 9314, kind: '太阳能板', t: 60 / (0.36 * 0.546), unit: '座', aria: '建筑数量', noSpray: true },
+    { key: 'g9315', item: '能量枢纽', feed: '蓄电器（满）', feedN: 6 / 54, gameId: 9315, kind: '能量枢纽', t: 60 / 54, unit: '座', aria: '建筑数量' },
     { key: 'g115', item: '重氢', tile: '分馏塔', feed: '氢', gameId: 115, kind: '分馏塔阵列', t: 60 / 72, unit: '/分', aria: '每分钟产量' },
-    ...[['煤矿', 2.7], ['高级石墨', 6.75], ['精炼油', 4.5], ['氢', 9], ['液氢燃料棒', 54]].map(([feed, mj], i) => ({ key: `g${9316 + i}`, item: '火力发电机', feed, feedN: 75 / mj, gameId: 9316 + i, kind: '火力发电厂', t: 60 / 2.16, unit: 'MW', aria: '要多少 MW（满负荷）', onlyExtra: true })),
-    { key: 'g9321', item: '微型聚变发电站', feed: '氘核燃料棒', feedN: 0.1, gameId: 9321, kind: '微型聚变发电站', t: 60 / 15, unit: 'MW', aria: '要多少 MW（满负荷）', onlyExtra: true },
-    { key: 'g9322', item: '人造恒星', feed: '反物质燃烧棒', feedN: 1 / 120, gameId: 9322, kind: '人造恒星', t: 60 / 72, unit: 'MW', aria: '要多少 MW（满负荷）' },
-    { key: 'g9323', item: '人造恒星', feed: '奇异湮灭燃料棒', feedN: 1 / 1200, gameId: 9323, kind: '人造恒星', t: 60 / 144, unit: 'MW', aria: '要多少 MW（满负荷）' },
-    { key: 'g9324', item: '风力涡轮机', feed: null, gameId: 9324, kind: '风力涡轮机', t: 60 / 0.3, unit: 'MW', aria: '要多少 MW（风能 100%）', noSpray: true },
+    ...[['煤矿', 2.7], ['高级石墨', 6.75], ['精炼油', 4.5], ['氢', 9], ['液氢燃料棒', 54]].map(([feed, mj], i) => ({ key: `g${9316 + i}`, item: '火力发电机', feed, feedN: 75 / mj, gameId: 9316 + i, kind: '火力发电厂', t: 60 / 2.16, unit: '座', aria: '建筑数量', onlyExtra: true })),
+    { key: 'g9321', item: '微型聚变发电站', feed: '氘核燃料棒', feedN: 0.1, gameId: 9321, kind: '微型聚变发电站', t: 60 / 15, unit: '座', aria: '建筑数量', onlyExtra: true },
+    { key: 'g9322', item: '人造恒星', feed: '反物质燃烧棒', feedN: 1 / 120, gameId: 9322, kind: '人造恒星', t: 60 / 72, unit: '座', aria: '建筑数量' },
+    { key: 'g9323', item: '人造恒星', feed: '奇异湮灭燃料棒', feedN: 1 / 1200, gameId: 9323, kind: '人造恒星', t: 60 / 144, unit: '座', aria: '建筑数量' },
+    { key: 'g9324', item: '风力涡轮机', feed: null, gameId: 9324, kind: '风力涡轮机', t: 60 / 0.3, unit: '座', aria: '建筑数量', noSpray: true },
   ];
   /** 物品 → 它的第一道（默认）阵列配方；燃料发电阵列一种建筑几道，LAUNCH_KEYS 是每种物品的全部 */
   const LAUNCH_OF = new Map();
@@ -111,6 +115,35 @@ export function createCalc({ data, gameIds, icons }) {
     LAUNCH_KEYS.get(L.item).add(L.key);
   }
   const LAUNCH_BY_KEY = new Map(LAUNCHES.map((L) => [L.key, L]));
+  // 能源阵列的 rate 是供求解和旧版读取的功率或光子产量，n 是玩家选定的座数。改变燃料和喷涂只重算 rate。
+  function energyPer(s, name) {
+    const L = LAUNCH_BY_KEY.get(s.recipe[name]);
+    if (L?.unit !== '座') return 0;
+    const level = L.noSpray || s.sprayOf?.[L.key] === 'none' ? 0 : s.spray.level;
+    return ratePerBuilding(L.gameId, level);
+  }
+  function amount(s, g) {
+    const per = energyPer(s, g.name);
+    return per ? g.n ?? countForRate(g.rate, per) : g.rate;
+  }
+  function goalAt(s, name, value) {
+    const per = energyPer(s, name);
+    if (!per) return { name, rate: rate3(value) };
+    const n = Math.max(1, Math.round(value));
+    return { name, rate: n * per, n };
+  }
+  function syncEnergy(s) {
+    for (const g of s.goals) {
+      const per = energyPer(s, g.name);
+      if (per) {
+        g.n = g.n ?? countForRate(g.rate, per);
+        g.rate = g.n * per;
+      } else if (g.n != null) {
+        g.rate = g.n;
+        delete g.n;
+      }
+    }
+  }
   /** 消耗页能选的：电磁轨道弹射器（弹射器阵列）、垂直发射井（发射井阵列）、射线接收站（射线接收站阵列）、太阳能板（太阳能环）、能量枢纽（能量枢纽阵列）、分馏塔（分馏塔阵列，目标是重氢） */
   const TILE_LAUNCH = new Map();
   for (const L of LAUNCHES) if (!TILE_LAUNCH.has(L.tile ?? L.item)) TILE_LAUNCH.set(L.tile ?? L.item, L);
@@ -209,6 +242,11 @@ export function createCalc({ data, gameIds, icons }) {
   const MACHINE_ID = { 电弧熔炉: 2302, 位面熔炉: 2315, 负熵熔炉: 2319, '制作台Mk.Ⅰ': 2303, '制作台Mk.Ⅱ': 2304, '制作台Mk.Ⅲ': 2305, 重组式制造台: 2318, 化工厂: 2309, 量子化工厂: 2317, 矩阵研究站: 2901, 自演化研究站: 2902 };
   const SPRAY_MODES = ['extra', 'speed', 'machines', 'power'];
 
+  // 旧计算器放电固定不喷。存档在合并同名目标前还能认出有没有座数，短码只有功率。
+  function keepDischarge(s) {
+    if (s.recipe.能量枢纽 === 'g9315' && s.goals.some((g) => g.name === '能量枢纽' && g.n == null)) s.sprayOf.g9315 = 'none';
+  }
+
   /** 存着的一份设置补齐成现在的样子（以后加了字段，旧设置照样能用） */
   function filled(s) {
     const base = structuredClone(BASE);
@@ -216,8 +254,9 @@ export function createCalc({ data, gameIds, icons }) {
     const pick = Array.isArray(s.pick) ? s.pick.filter((n) => typeof n === 'string') : [];
     const spray = { ...base.spray, ...s.spray };
     if (spray.mode === 'auto') spray.mode = 'machines';
-    if (!['extra', 'speed', 'machines', 'power'].includes(spray.mode)) spray.mode = 'extra'; // 以前的「原料最少」（raw）删了，回全增产（Mk.Ⅲ 下两种一样）
+    if (spray.mode !== 'last' && !SPRAY_MODES.includes(spray.mode)) spray.mode = 'extra'; // 以前的「原料最少」（raw）删了，回全增产（Mk.Ⅲ 下两种一样）
     const out = { ...base, ...s, kind: { ...base.kind, ...s.kind }, spray, rare, pick };
+    keepDischarge(out);
     delete out.built; // 旧存档里记的生成过的蓝图（以前的供给模式），不再用
     return out;
   }
@@ -225,6 +264,7 @@ export function createCalc({ data, gameIds, icons }) {
   /** 一档的顶栏 → 全站那份的写法 */
   function techOf(s) {
     const t = { belt: String(s.belt + 1), spray: { level: s.spray.level, mode: s.spray.mode } };
+    if (s.spray.mode === 'last') delete t.spray; // 只喷最后一道只跟方案走，不写到全站。
     for (const [kind, key] of Object.entries(TECH_KIND)) if (MACHINE_ID[s.kind[kind]]) t[key] = String(MACHINE_ID[s.kind[kind]]);
     return t;
   }
@@ -239,22 +279,22 @@ export function createCalc({ data, gameIds, icons }) {
       for (const k of Object.keys(s.machineOf)) if (s.machineOf[k] === name && BY_KEY.get(k)?.kind === kind) delete s.machineOf[k];
     }
     const sp = t.spray;
-    if (sp && [0, 1, 2, 3].includes(sp.level)) s.spray = { level: sp.level, mode: SPRAY_MODES.includes(sp.mode) ? sp.mode : s.spray.mode };
+    if (s.spray.mode !== 'last' && sp && [0, 1, 2, 3].includes(sp.level)) s.spray = { level: sp.level, mode: SPRAY_MODES.includes(sp.mode) ? sp.mode : s.spray.mode };
     return JSON.stringify([s.belt, s.kind, s.spray, s.machineOf]) !== before;
   }
 
   // ---------- 计算 ----------
 
   /** 这个物品用哪个配方做；null 是原料或外部供应 */
-  function sourceOf(name) {
-    const pick = state.recipe[name];
+  function sourceOf(name, s = state) {
+    const pick = s.recipe[name];
     if (pick === 'raw' || pick === 'ext') return null;
     const list = PRODUCERS.get(name) || [];
     const chosen = list.find((x) => x.key === pick && !x.source);
     if (chosen) return chosen;
     // 左栏的珍奇矿（这一行没单独选配方时才管）：有的，珍奇自己能开采的直接开采、能用它做的物品换成那个配方；
     // 没有的，默认配方要用它的（如石墨烯默认用可燃冰）换成不用它的第一个配方
-    const has = state.rare;
+    const has = s.rare;
     if (has[name] === true && list.some((x) => x.source)) return null;
     const alt = (RARE_ALT.get(name) || []).find(([rare]) => has[rare] === true);
     if (alt) return alt[1];
@@ -276,7 +316,7 @@ export function createCalc({ data, gameIds, icons }) {
   /** 'speed' | 'extra' | null */
   function sprayOf(r) {
     if (!state.spray.level || r.noExtra === null || !r.q.length) return null;
-    let m = state.sprayOf[r.key] || (PICKING.has(state.spray.mode) ? autoMode.get(r.key) || 'extra' : state.spray.mode);
+    let m = state.sprayOf[r.key] || wayMode(r);
     if (m === 'extra' && r.noExtra) m = 'speed'; // 只能加速的配方按加速：游戏里这种工厂「额外产出」那档点不了
     if (m === 'speed' && r.onlyExtra) m = 'extra'; // 只能增产的（发电阵列烧能增产的燃料）按增产
     return m === 'none' ? null : m;
@@ -305,8 +345,10 @@ export function createCalc({ data, gameIds, icons }) {
       if (!r) continue;
       let u = runs.get(r);
       if (!u) {
-        const mode = sp ? sprayOf(r) : null;
-        u = { r, by: [], mode, v: mode === 'extra' ? 1 + sp.extra : 1, a: mode === 'speed' ? 1 + sp.speed : 1, x: 0 };
+        // 运输机和运输船在 Vanilla 里能增产，旧计算器只给加速。仅来件明确增产时让这行和回传的配方一起照做。
+        const row = (r.gameId === 94 || r.gameId === 96) && state.sprayOf[r.key] === 'extra' ? { ...r, noExtra: false } : r;
+        const mode = sp ? sprayOf(row) : null;
+        u = { r: row, by: [], mode, v: mode === 'extra' ? 1 + sp.extra : 1, a: mode === 'speed' ? 1 + sp.speed : 1, x: 0 };
         runs.set(r, u);
         for (let i = r.in.length - 1; i >= 0; i--) todo.push(r.in[i].name);
         if (mode) todo.unshift(sp.name); // 喷涂用的增产剂放到最后展开
@@ -578,7 +620,7 @@ export function createCalc({ data, gameIds, icons }) {
   /**
    * 顶栏增产剂的几种喷法：extra 全增产、speed 全加速（同以前），machines 设备最少、power 用电最少（这两种每组工厂自己挑）。
    * 自己挑的：从全增产出发，一组一组换到别的档，合计少了就留下，直到换哪组都不再少（比台数、用电，都不取整）。
-   * 照整条线挑，不看哪几行自己选过（那几行盖在挑好的上面），所以改一行不会让别的行跟着变；同一份设置挑过就不再挑。
+   * 最后照整台和满负荷用电比菜单里的四种，算上自己改过的行，打平不换。
    * 规律（Mk.Ⅲ 设备最少）：上游所有工厂加起来超过这一级不喷时台数的 1.5 倍就增产（Mk.Ⅱ 1 倍、Mk.Ⅰ 0.8 倍），所以靠近原矿的多是加速。
    * 不算采矿机，原矿当白给
    */
@@ -591,7 +633,19 @@ export function createCalc({ data, gameIds, icons }) {
     const way = s.spray.mode;
     const goals = s.goals.filter((g) => g.name && g.rate > 0);
     if (!s.spray.level || !PICKING.has(way) || !goals.length) return new Map();
-    // 只看几个目标之间的比例：台数、用电都和产量成正比，只改产量挑出来的一样，打字时不用重挑
+    // 只缓存按比例挑的方案。各组取整后，改产量或单行喷法都可能换赢家。
+    const machines = byRatio(s, goals, 'machines'), power = byRatio(s, goals, 'power');
+    const speed = new Map([...machines.keys()].map((k) => [k, 'speed']));
+    let best = way === 'machines' ? machines : power, min = Infinity;
+    for (const picks of [best, way === 'machines' ? power : machines, new Map(), speed]) {
+      const res = solveWith(s, picks);
+      if (res.bad) continue;
+      const n = way === 'machines' ? totalsOf(res).units : res.power;
+      if (n < min * (1 - 1e-9)) { best = picks; min = n; }
+    }
+    return best;
+  }
+  function byRatio(s, goals, way) {
     const sig = JSON.stringify([way, s.spray.level, goals.map((g) => [g.name, g.rate / goals[0].rate]), s.recipe, s.kind, s.machineOf, s.rare]);
     let picks = picksCache.get(sig);
     if (picks) return picks;
@@ -653,12 +707,21 @@ export function createCalc({ data, gameIds, icons }) {
     for (const n of res.fleet.values()) units += n;
     return { units, power: res.power, raw: res.raw.reduce((a, x) => a + x.bring, 0), spray: res.sprayUse };
   }
+  /** 整条线换一种喷法。「只喷最后一道」时单独拿中间品出图，那几行记着不喷：换成别的就照新的来 */
+  function setWay(s, mode) {
+    if (s.spray.mode === 'last' && mode !== 'last') for (const g of s.goals) { const key = sourceOf(g.name, s)?.key; if (s.sprayOf[key] === 'none') delete s.sprayOf[key]; }
+    s.spray = { ...s.spray, mode };
+    return s;
+  }
   /** 换一份设置算整条线（算完换回来）；keepPicks：自己挑的那几行沿用这一页现在挑的 */
   function trial(s, keepPicks = false) {
+    return solveWith(s, keepPicks ? autoMode : picksFor(s));
+  }
+  function solveWith(s, picks) {
     const keepState = state;
     const keepMode = autoMode;
     try {
-      if (!keepPicks) autoMode = picksFor(s);
+      autoMode = picks;
       state = s;
       return solve();
     } finally {
@@ -769,10 +832,9 @@ export function createCalc({ data, gameIds, icons }) {
     return { rows, tops, inside };
   }
 
-  function picked(res, fn) {
-    const { rows, tops, inside } = pickOf(res);
+  function pickedGoals(res, { rows, tops, inside }) {
     const goalRows = rows.filter((row) => row.goal);
-    if (goalRows.length && goalRows.every((row) => tops.has(row.u))) return fn(res);
+    if (!tops.size || (goalRows.length && goalRows.every((row) => tops.has(row.u)))) return res.goals;
     const own = new Set(rows.filter((row) => tops.has(row.u) || inside.has(row.u)).map((row) => row.name));
     // 还要这组工厂做多少：减去没选进来的配方顺带产出的
     const left = (name) => {
@@ -790,12 +852,18 @@ export function createCalc({ data, gameIds, icons }) {
       const rate = left(name);
       if (rate > 1e-6) goals.push({ name, rate });
     }
-    if (!goals.length) {
-      return null; // 选的这几样，别的配方顺带产出的就够用了：页面说一句
-    }
+    return goals;
+  }
+
+  function picked(res, fn) {
+    const goals = pickedGoals(res, pickOf(res));
+    if (goals === res.goals) return fn(res);
+    if (!goals.length) return null; // 选的这几样，别的配方顺带产出的就够用了
     const keep = state;
     try {
       state = { ...keep, goals };
+      // 「只喷最后一道」照整条线认哪几道喷：单独选中间品出图，不能把它当成最后一道，台数和用料要和清单一样
+      if (keep.spray.mode === 'last') state.sprayOf = { ...Object.fromEntries([...res.runs.values()].map((u) => [u.r.key, u.mode ?? 'none'])), ...keep.sprayOf };
       return fn(solve());
     } finally {
       state = keep;
@@ -812,10 +880,39 @@ export function createCalc({ data, gameIds, icons }) {
   };
   const BP_KIND = { 制作台: 'assembler', 冶炼设备: 'smelter', 化工设备: 'chemical', 研究站: 'lab' };
 
+  // sprayOf 也会列出自动挑的喷法，只有玩家单独改过的行才需要提醒。
+  const manualSpray = (res) => state.spray.level && [...res.runs.values()].some(({ r, mode }) => state.sprayOf[r.key] && (mode ?? 'none') !== wayMode(r));
+
+  function blueprintTargets(goals) {
+    const targets = [];
+    for (const g of mergeGoals(goals)) if (GAME_IDS[g.name]) {
+      const count = energyPer(state, g.name) ? { n: amount(state, g) } : {};
+      targets.push({ id: GAME_IDS[g.name], rate: rate3(g.rate), ...count });
+    }
+    return targets;
+  }
+
+  /** 一塔一物的按钮和跳转都按 0.01 带向上取整。 */
+  function towerAmount(targets, pile) {
+    if (targets.length !== 1 || targets[0].n) return null;
+    const id = targets[0].id, name = Object.keys(state.recipe).find((k) => GAME_IDS[k] === id);
+    if (name && consumeMode({ targets, recipes: { [id]: sourceOf(name)?.gameId } })) return null;
+    const per = BELTS[state.belt][1] * pile;
+    // 极小的正产量在写目标时可能舍入成 0，生成器会丢掉这样的目标。
+    const belts = Math.max(1, Math.ceil(targets[0].rate / per * 100 - 1e-9)) / 100;
+    return { belts, rate: Number((belts * per).toFixed(3)) };
+  }
+
   function blueprintPlan(res) {
     const ids = GAME_IDS;
-    const plan = { from: '量产量化计算器', targets: [], ext: [], recipes: {} };
-    for (const g of mergeGoals(res.goals)) if (ids[g.name]) plan.targets.push({ id: ids[g.name], rate: Number(g.rate.toFixed(3)) });
+    const plan = { from: '量产量化计算器', targets: blueprintTargets(res.goals), ext: [], recipes: {} };
+    const grid = handoffGrid(res.goals[0]?.grid, plan.targets);
+    if (grid && isLaunch(res.goals[0])) plan.grid = grid;
+    if (state.gear) plan.shared = 1; // 设备是分享带来的：生成器再送回来时也带着
+    // 计算器按矿开关，生成器按用这种矿的产物开关。
+    plan.rare = true;
+    plan.rareOff = [...RARE_ALT].filter(([, alts]) => alts.some(([ore]) => state.rare[ore] === false)).map(([name]) => ids[name]);
+    if (state.rare.有机晶体 === false) plan.rareOff.push(ids.有机晶体);
     // 外部供应：自己改成外部供应、原料的（同老页面的「排除」）；默认就当原料的（如轨道采集的氢）照旧由蓝图页自己定。
     // 左栏珍奇矿点成「有」、直接开采的（有机晶体这种本来能做的），蓝图页那边也得当原矿
     const minedByChoice = (name) => state.rare[name] === true && (PRODUCERS.get(name) || []).some((r) => !r.source);
@@ -852,11 +949,12 @@ export function createCalc({ data, gameIds, icons }) {
     }
     plan.belt = String(state.belt + 1);
     // 增产剂（同旧版）：等级全线一个；每行实际的喷法逐道带过去（sprayOf：游戏配方 ID → 'extra' / 'speed' / 'none'），蓝图生成器照着喷。
-    // spray 给没列的配方用，照老写法（等级，全加速带 |speed）；一行都不喷的写 '0'
+    // 普通产线即使逐行都关了也保留等级，单独的阵列照阵列那一行。
     const level = state.spray.level, runs = [...res.runs.values()];
-    if (level && runs.some((u) => u.mode)) {
+    if (level && runs.length && (runs.some((u) => u.mode) || !res.goals.some(isLaunch))) {
       plan.spray = state.spray.mode === 'speed' ? `${level}|speed` : String(level);
       plan.sprayMode = state.spray.mode;
+      if (manualSpray(res)) plan.manualSpray = true;
       plan.sprayOf = Object.fromEntries(runs.filter((u) => u.r.gameId).map((u) => [u.r.gameId, u.mode ?? 'none']));
     } else plan.spray = '0';
     // 研究站叠层、物流站出货叠几层：新页面不再单独设，照生成器的默认带过去（运输站集装物流 3 级，叠 4 层）
@@ -870,7 +968,19 @@ export function createCalc({ data, gameIds, icons }) {
     const plan = blueprintPlan(res);
     if (!plan.targets.length) return null;
     delete plan.defs;
+    delete plan.rare;
+    delete plan.rareOff;
+    delete plan.manualSpray;
     delete plan.sprayOf; // 分享短码不带逐行的喷法（同旧版）
+    // 逐行关了喷涂时也按收件人读到的全局设置编码，保证分享前后座数一样。
+    for (const t of plan.targets) if (t.n) {
+      const recipe = plan.recipes[t.id];
+      if (recipe === 9315) {
+        plan.cellSpray = state.sprayOf.g9315 !== 'none';
+        continue;
+      }
+      t.rate = t.n * ratePerBuilding(recipe, LAUNCH_BY_KEY.get(`g${recipe}`).noSpray ? 0 : state.spray.level);
+    }
     for (const [kind, bk] of Object.entries(BP_KIND)) if (MACHINE_ID[state.kind[kind]]) plan[bk] = String(MACHINE_ID[state.kind[kind]]);
     const level = state.spray.level;
     plan.spray = !level ? '0' : state.spray.mode === 'speed' ? `${level}|speed` : String(level);
@@ -889,7 +999,7 @@ export function createCalc({ data, gameIds, icons }) {
   }
 
   /**
-   * 带回来的方案里目标以外的几样（分享链接带的；蓝图生成器带回来的只有目标，这里都是空的），只收认得出的。
+   * 分享链接和生成器带回来的配方、外供和科技，只收认得出的。
    * look.name(物品 ID) → 物品名（不认识为空），look.recipe(物品名, 配方 key) → 这个物品有没有这个配方，look.mined(物品名) → 能不能直接开采。
    * 返回 recipe：{ 物品名: 配方 key | 'ext' 外部供应 | 'raw' 当原料 }（外部供应盖过配方），tech：全站科技选项的写法（putTech 收，认不出的它不管）
    */
@@ -921,47 +1031,87 @@ export function createCalc({ data, gameIds, icons }) {
    * 「蓝图生成器带回来的目标」「分享链接」：换成一份新设置（同旧版 bringBack，只是不弹提示、不改页面，交回给页面）。
    * 返回 { state: 新设置, share }；目标计算器里一样都没有返回 { none: true }；和现在的目标一模一样（生成器带回来的）返回 null
    */
-  function bringBack(targets, p = {}) {
+  function bringBack(targets, p = {}, site = {}) {
     const share = p.from === 'share';
     const names = new Map(Object.entries(GAME_IDS).map(([name, id]) => [Number(id), name]));
-    const goals = [];
+    const rows = [];
     const recipe = {};
     for (const t of targets) {
       const name = names.get(Number(t?.id));
-      const rate = Number(t?.rate);
-      if (!name || !(rate > 0) || !(PRODUCERS.has(name) || ICON_AT.has(name)) || goals.some((g) => g.name === name)) continue;
-      goals.push({ name, rate: Number(rate.toFixed(3)) });
+      const rate = rate3(Number(t?.rate));
+      if (!name || !(rate > 0) || !(PRODUCERS.has(name) || ICON_AT.has(name))) continue;
+      // 阵列的座数不能当成制造同名建筑的产量。旧链接把配方写在目标里，短码写在配方表里。
+      const rid = Number(t.recipe ?? p.recipes?.[t.id]);
+      if (launchMode({ recipes: { [t.id]: rid } }, t) && !LAUNCH_KEYS.get(name)?.has(`g${rid}`)) return { unsupportedArray: name };
       const key = `g${Number(t.recipe)}`;
-      if ((PRODUCERS.get(name) || []).some((r) => r.key === key)) recipe[name] = key;
+      const same = rows.find((g) => g.name === name);
+      if (same && (same.n || t.n || LAUNCH_KEYS.get(name)?.has(recipe[name] ?? key))) continue;
+      rows.push({ name, rate, ...(Number.isSafeInteger(t.n) && t.n > 0 ? { n: t.n } : {}) });
+      if (!same && (PRODUCERS.get(name) || []).some((r) => r.key === key)) recipe[name] = key;
     }
+    const goals = mergeRates(rows, 'name');
     if (!goals.length) return { none: true, share };
     const extra = planExtras(p, { name: (id) => names.get(id), recipe: (name, key) => (PRODUCERS.get(name) || []).some((r) => r.key === key && !r.source), mined: isRawByNature });
-    const keep = state;
-    state = { ...structuredClone(BASE), recipe: { ...recipe } };
-    try {
-      for (const [name, v] of Object.entries(extra.recipe)) {
-        if (recipe[name] || (goals.some((g) => g.name === name) && (v === 'ext' || v === 'raw'))) continue;
-        const now = sourceOf(name);
-        if (v === 'ext' || v === 'raw' ? now !== null : now?.key !== v) recipe[name] = v;
-      }
-    } finally {
-      state = keep;
-    }
-    const key = (gs, rs) => JSON.stringify(gs.filter((g) => g.name).map((g) => [g.name, Number(Number(g.rate).toFixed(3)), rs[g.name] || '']).sort());
-    if (!share && key(state.goals, state.recipe) === key(goals, recipe)) return null;
-    const s = structuredClone(BASE);
+    // 别人分享的方案（在生成器里打开、直接带过来）：自己旧清单里的勾选、单独换过的型号都不沿用。同一份来回跳的不算，按产量没变认
+    const back = Array.isArray(p.back) && !!state.gear; // 这份分享方案去了趟生成器又回来：back 是在那边动过的几项设备
+    if (back) for (const k of ['belt', ...Object.values(TECH_KIND)]) if (!p.back.includes(k)) delete extra.tech[k]; // 生成器每类设备只选一种，没动过的照这边原来的，单独换过型号的行才留得住
+    const foreign = share || (!!p.shared && !back && !(state.gear && goals.every((g) => state.goals.some((x) => x.name === g.name && x.rate === g.rate))));
+    const same = !foreign && goals.length === state.goals.length && goals.every((g) => state.goals.some((x) => x.name === g.name));
+    const s = structuredClone(same ? state : BASE);
     s.goals = goals;
     s.recipe = recipe;
     s.kind = { ...state.kind };
+    s.machineOf = foreign ? {} : { ...state.machineOf };
     s.spray = { ...state.spray };
     s.belt = state.belt;
+    if (!share && typeof p.rare === 'boolean') {
+      const off = new Set(Array.isArray(p.rareOff) ? p.rareOff.map(Number) : []);
+      s.rare = Object.fromEntries(RARE.map((ore) => [ore, p.rare && !off.has(GAME_IDS[ore])]));
+      for (const [name, alts] of RARE_ALT) if (off.has(GAME_IDS[name])) for (const [ore] of alts) s.rare[ore] = false;
+    }
+    // 同量旧链接没写的中间配方、外供仍可沿用。写了空列表就是全部撤回。
+    if (same && goals.every((g) => state.goals.some((x) => x.name === g.name && x.rate === g.rate))) {
+      for (const [name, v] of Object.entries(state.recipe)) {
+        if (extra.recipe[name] || goals.some((g) => g.name === name)) continue;
+        if (v === 'ext' || v === 'raw' ? !Array.isArray(p.ext) : !p.recipes) recipe[name] = v;
+      }
+    }
+    for (const [name, v] of Object.entries(extra.recipe)) {
+      const raw = v === 'ext' || v === 'raw';
+      if (recipe[name] || (goals.some((g) => g.name === name) && raw)) continue;
+      const now = sourceOf(name, s);
+      if (raw ? now !== null : now?.key !== v) recipe[name] = v;
+    }
+    // 旧链接可能没写喷法，不能沿用上一份方案的「最后一道」。
+    if (s.spray.mode === 'last') {
+      s.spray = { ...BASE.spray };
+      putTech(s, { spray: site.spray });
+    }
+    // 上一份方案的设备是分享带来的：这份没带设备就换回自己的
+    if (state.gear && !back) putTech(s, { ...site, spray: null });
+    delete s.gear;
+    if (p.shared) s.gear = 1;
     if (Object.keys(extra.tech).length) putTech(s, extra.tech);
+    if (extra.tech.spray?.level && p.sprayMode === 'last') s.spray.mode = 'last';
+    if (!share && p.sprayOf && typeof p.sprayOf === 'object' && !Array.isArray(p.sprayOf)) {
+      s.sprayOf = {};
+      for (const [id, mode] of Object.entries(cleanSprayOf(p.sprayOf) ?? {})) {
+        const r = BY_KEY.get(`g${id}`);
+        if (r && (PICKING.has(s.spray.mode) || mode !== wayMode(r, s))) s.sprayOf[r.key] = mode;
+      }
+    }
+    if (share && !p.cellSpray) keepDischarge(s);
+    syncEnergy(s);
+    const grid = handoffGrid(p.grid, goals);
+    if (grid && LAUNCH_BY_KEY.has(recipe[goals[0].name])) goals[0].grid = grid;
+    if (!share && JSON.stringify(s) === JSON.stringify(state)) return null;
     return { state: s, share };
   }
 
   /** 顶栏的喷法给这一行的档：'extra' | 'speed' | 'none'（同 sprayOf，只是不看这一行单独选的；旧版 wayMode） */
-  function wayMode(r) {
-    let m = PICKING.has(state.spray.mode) ? autoMode.get(r.key) || 'extra' : state.spray.mode;
+  function wayMode(r, s = state) {
+    let m = PICKING.has(s.spray.mode) ? autoMode.get(r.key) || 'extra' : s.spray.mode;
+    if (m === 'last') m = s.goals.some((g) => sourceOf(g.name, s)?.key === r.key) ? 'extra' : 'none';
     if (m === 'extra' && r.noExtra) m = 'speed';
     if (m === 'speed' && r.onlyExtra) m = 'extra';
     return m;
@@ -970,7 +1120,14 @@ export function createCalc({ data, gameIds, icons }) {
   /** 照现在的设置挑喷法、算整条线（同旧版 update 里那两步） */
   function compute() {
     pickAuto();
-    return solve();
+    const res = solve();
+    // 发射井和弹射器按速率填，生成器照行列的满速反过来改速率：要的量正好是这几排几列的满速才留着行列。
+    // 台数用没取整的比：喷了增产剂只要半台的，取整还是 1 台，带着 1×1 回去速率就翻倍。
+    for (const g of res.goals) if (g.grid && ['g9311', 'g9312'].includes(state.recipe[g.name])) {
+      const need = (res.rows ?? []).reduce((n, row) => n + (row.u?.machine?.[0] === g.name ? row.u.count : 0), 0);
+      if (Math.abs(g.grid.rows * g.grid.cols - need) > 1e-3) delete g.grid;
+    }
+    return res;
   }
   /** 改设置：在副本上改，改完算不出来（两个配方互相当原料、越算越大）就撤回、返回 false（同旧版 commit） */
   function commit(change) {
@@ -978,8 +1135,8 @@ export function createCalc({ data, gameIds, icons }) {
     const keepMode = autoMode;
     state = JSON.parse(JSON.stringify(keep));
     change(state);
-    pickAuto();
-    if (solve().bad) {
+    syncEnergy(state);
+    if (compute().bad) {
       state = keep;
       autoMode = keepMode;
       return false;
@@ -996,9 +1153,9 @@ export function createCalc({ data, gameIds, icons }) {
     set state(s) { state = s; },
     get gameIds() { return GAME_IDS; },
     get recipes() { return RECIPES; },
-    filled, techOf, putTech, sourceOf, isRawByNature, machineOf, sprayOf, solve, picksFor, pickAuto, totalsOf, trial,
-    unitOf, isLaunch, num, rareInUse, rareList, rareUsers, setRare, tuneNow, isDefaultTech, applyTune, pickOf, picked,
-    blueprintPlan, sharePlanOf, planExtras, bringBack, compute, commit, wayMode,
+    filled, techOf, putTech, sourceOf, isRawByNature, machineOf, sprayOf, solve, picksFor, pickAuto, totalsOf, setWay, trial,
+    unitOf, isLaunch, energyPer, amount, goalAt, syncEnergy, num, rareInUse, rareList, rareUsers, setRare, tuneNow, isDefaultTech, applyTune, pickOf, picked,
+    pickedGoals, blueprintTargets, towerAmount, blueprintPlan, sharePlanOf, manualSpray, planExtras, bringBack, compute, commit, wayMode,
   };
 
 }

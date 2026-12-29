@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 把旧版（4.6.4 那套界面）整套放进网站的 ov/，给每页加上换新版的按钮（docs/frontend.md 第四节；用户 12/25：新版是网站默认打开的界面，旧版放在一个单独的文件夹，在右上角切换）。
-//   node tools/old-switch.mjs --in <网站根目录>               发布副本里：旧版刚出在根目录（node web/build.js），抄进 ov/ 再加按钮，old/ 的页面换成跳转页；之后 build-next.mjs --site --out . 用新版盖掉根目录的页面
+//   node tools/old-switch.mjs --in <网站根目录>               发布副本里：旧版刚出在根目录（node web/build.js），抄进 ov/ 再加按钮；之后 build-next.mjs --site --out . 用新版盖掉根目录的页面
 //   node tools/old-switch.mjs --from out/release --to out/next 本地看：把旧版抄进 build-next.mjs 刚出的 out/next/ov/（from 只读；from 里已经有 ov/ 的就抄那份）
-// 旧版的页面都用相对地址，整套抄进 ov/ 照样能用，里面的路径和新版一样（/ov/en/calc/）。5.0.0 时旧版在 old/ 下面：那里的页面都换成跳到 ov/ 同一页的跳转页，别的文件不动（发版前开着的页面还要下）。旧页面只多头上一段样式和 noindex（圣诞季另有一段脚本）、
+// 旧版的页面都用相对地址，整套抄进 ov/ 照样能用，里面的路径和新版一样（/ov/en/calc/）。5.0.0 时旧版在 old/ 下面，那些地址由 404.html 跳到 ov/ 同一页（notFoundPage）。旧页面只多头上一段样式和 noindex（圣诞季另有一段脚本）、
 // 「深色模式」左边一个按钮，去掉 canonical 和 hreflang（搜索引擎只收根目录的新版），别的一个字不动。
 // 按钮写这一版的版本号 4.6.4（新版页面上同一个写 5.0.1，用户 12/25），圣诞季前面多个线框礼物。点一下到新版同一页（地址去掉 /ov）：?s= 和 #（种子号）原样带过去；
 // 生成器框里的目标、预览器框里的蓝图放在 sessionStorage 带过去。
@@ -20,21 +20,25 @@ const arg = (k, dflt) => { const i = process.argv.indexOf(k); return i > 0 ? pro
 
 /** 根目录下不抄进 ov/ 的：开发用的、网站自己的（sitemap、robots 这些只在根目录）、新版的脚本、ov/ 自己和以前的 new/、old/ */
 const SKIP = new Set([OLD_ROOT.slice(1), LEGACY_NEW_ROOT.slice(1), LEGACY_OLD_ROOT.slice(1), 'a', '.git', '.gitignore', '.nojekyll', '.DS_Store', 'src', 'data', 'rust', 'web', 'design', 'tools', 'test', 'node_modules',
-  'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'CNAME', 'BingSiteAuth.xml', 'sitemap.xml', 'robots.txt', 'llms.txt']);
+  'package.json', 'package-lock.json', 'README.md', 'LICENSE', '404.html', 'CNAME', 'BingSiteAuth.xml', 'sitemap.xml', 'robots.txt', 'llms.txt']);
 const skipTop = (name) => SKIP.has(name) || /^[0-9a-f]{32}\.txt$/.test(name); // 末一条：IndexNow 密钥文件
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-/** 以前地址上的跳转页：马上去 to（地址里的 ?s=、# 一起带过去），不跑脚本的照 meta refresh 走。to 是搜索引擎收的页就给 canonical（当永久跳转），不收的写 noindex */
-export const redirectPage = (to, htmlLang, canonical = '') => `<!DOCTYPE html>
-<html lang="${htmlLang}">
+/** 网站的 404.html（GitHub Pages 找不到文件时给这一页）：以前的地址 /old/…（5.0.0 时的旧版）、/new/…（12/25 以前的新版）跳到现在的同一页，? 和 # 后面的照带；别的写没有这一页 */
+export const notFoundPage = () => `<!DOCTYPE html>
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>dspbp.com</title>
-${canonical ? `<link rel="canonical" href="${canonical}">` : '<meta name="robots" content="noindex">'}
-<meta http-equiv="refresh" content="0; url=${to}">
-<script>location.replace(${JSON.stringify(to)} + location.search + location.hash);</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>没有这一页 · Page not found</title>
+<script>(function () {
+  var p = location.pathname, m = /^\\/(old|new)(?=\\/|$)/.exec(p);
+  // 开头的几个 / 并成一个：//别的网站 会跳出去
+  if (m) location.replace((m[1] === 'old' ? '${OLD_ROOT}' : '') + ('/' + p.slice(4)).replace(/^\\/+/, '/') + location.search + location.hash);
+})();</script>
+<style>html{background:#fff;color:#1a1a1a}body{margin:20vh 24px;text-align:center;font:16px/1.8 system-ui,sans-serif}a{color:inherit}@media(prefers-color-scheme:dark){html{background:#121212;color:#ededed}}</style>
 </head>
-<body><a href="${to}">${to}</a></body>
+<body><p>没有这一页<br>Page not found</p><p><a href="/">dspbp.com</a></p></body>
 </html>
 `;
 const mini = (code) => esbuild.transformSync(code, { minify: true, target: 'es2015' }).code.trim();
@@ -171,14 +175,11 @@ if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? '')) {
       if (!isOld(a)) continue; // 根目录上回发版留下的新版页（旧版不出的，如样张 gallery/）不抄进 ov/
       const html = patched(fs.readFileSync(a, 'utf8'), f);
       fs.writeFileSync(b, html);
-      const hop = path.join(site, LEGACY_OLD_ROOT.slice(1), f);
-      fs.mkdirSync(path.dirname(hop), { recursive: true });
-      fs.writeFileSync(hop, redirectPage(`${OLD_ROOT}/${f.split(path.sep).join('/').replace(/index\.html$/, '')}`, /<html[^>]*\slang="([^"]+)"/.exec(html)?.[1] ?? 'zh-CN'));
       pages++;
     } else {
       fs.copyFileSync(a, b);
       n++;
     }
   }
-  console.log(`旧版 ${pages} 个页面抄进 ${path.relative(process.cwd(), to) || '.'}、加了换新版的按钮，另抄了 ${n} 个文件；${LEGACY_OLD_ROOT.slice(1)}/ 的页面换成跳转页`);
+  console.log(`旧版 ${pages} 个页面抄进 ${path.relative(process.cwd(), to) || '.'}、加了换新版的按钮，另抄了 ${n} 个文件`);
 }

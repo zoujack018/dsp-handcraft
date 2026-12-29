@@ -296,7 +296,7 @@ html:not(:lang(zh)) .cl-left .chips:has(> .chip:nth-child(4)) .chip { height: 26
 .cl-page .hot.tw small { color: var(--ink2); }
 .cl-page .hot.tw:not(:disabled):hover { background: color-mix(in srgb, var(--tint), var(--ink) 6%); }
 .cl-page .hot.tw:disabled { color: var(--ink3); background: var(--tint); }
-[data-theme='dark'] .cl-page .hot.tw { background: #232325; color: #ededed; }
+[data-theme='dark'] .cl-page .hot.tw:not(:disabled) { background: #232325; color: #ededed; }
 [data-theme='dark'] .cl-page .hot.tw:not(:disabled):hover { background: #2a2a2d; }
 [data-theme='dark'] .cl-page .hot.tw small { color: #a1a1a6; }
 
@@ -360,7 +360,7 @@ html:not(:lang(zh)) .cl-left .chips:has(> .chip:nth-child(4)) .chip { height: 26
   .cl-page .hot small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cl-page .hot .cl-arrow { display: none; }
   html:not(:lang(zh)) .cl-page .hot b { font-size: 14px; line-height: 17px; white-space: normal; }
-  html:not(:lang(zh)) .cl-page .hot small { margin-top: 4px; }
+  html:not(:lang(zh)) .cl-page .hot small { margin-top: 4px; font-size: 11px; line-height: 12px; white-space: normal; }
   /* 科技条自己不占层：弹出的菜单直接压在底栏上面，科技条照样从底栏下面滑过去 */
   .cl-page .st, .cl-page .st:is(:hover, :has(.open)) { z-index: auto; }
   .cl-left { overflow: visible; }

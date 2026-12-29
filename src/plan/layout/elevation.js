@@ -210,6 +210,7 @@ export function sprayGuards(segments, legs = null, placing = false) {
  */
 function makeCellsFor(c) {
   const { labGaps, legs, segments, side } = c;
+  const cuts = !!c.opt?.trackCuts;
   // 研究站夹带（layout/belts.js 的 labGaps）的高架当成段尾在夹带那一列、上方通道第一条轨那一行（layout/ports.js 的 gapRow）
   const gapEnd = (l) => ({ exitX: labGaps[l.gap].x, y: labGaps[l.gap].y1 + 1 });
   // 靠左侧站列时，站的车道从左边水平进到走廊口；口上直接升起去走廊，就是一边转弯一边升降（游戏里会拧成麻花）。
@@ -367,8 +368,11 @@ function makeCellsFor(c) {
       const s0 = segments[leg.from];
       const s1 = segments[leg.to];
       runX(cells, s0.exitX + s0.dout, leg.xv, s0.dout, s0.y, L);
-      pastY(cells, s0.y, s1.y, leg.xv, L);
+      // 折线（tracks.js 的 trackCuts，只有跨线的块开）段首就在竖直那一列、同一列原地换轨道：走到它前一格为止，段首那格自己落地；上下挨着的地面直接接上
+      const below = cuts && leg.xv === s1.entryX;
+      pastY(cells, s0.y, below ? s1.y - Math.sign(s1.y - s0.y) : s1.y, leg.xv, L);
       runX(cells, leg.xv + s1.dir, s1.entryX - s1.dir, s1.dir, s1.y, L);
+      if (!cells.length && below && leg.xv === s0.exitX) return r;
       if (!cells.length) cells.push([leg.xv, s0.y, L]);
       ramp(r, L, s0.exitX, s0.y, cells[0][0], cells[0][1]);
       const last = cells[cells.length - 1];

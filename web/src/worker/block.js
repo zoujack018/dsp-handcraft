@@ -1,8 +1,9 @@
 // 网页后台（web/src/worker.js）的一段：大图的一块（在帮手线程里跑）和拼图。
 import { checkBlueprint } from '../../../src/emit/check.js';
 import { freeZone } from '../../../src/gamedata.js';
+import { sprayedItems } from '../../../src/model/layout.js';
 import { spreadSorterLoad } from '../../../src/plan/calculate.js';
-import { flowVerdict } from '../../../src/plan/flow-check.js';
+import { flowVerdict, shortGoals } from '../../../src/plan/flow-check.js';
 import { foldChecked } from '../../../src/plan/fold/index.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { worthSpreading } from '../../../src/plan/sorter-advice.js';
@@ -50,12 +51,15 @@ function blockFault(d) {
   if (!d.check.ok) return `检查 ${d.check.errors.length} 处：${d.check.errors[0]}`;
   return d.validate.ok ? null : `自查：${d.validate.errors[0]}`;
 }
-/** 一份试跑：{ share 出到几成 }；量不了的 share 是 null，写原因 skip */
+/** 一份试跑：{ share 出到几成, short 没产够的几种 }；量不了的 share 是 null，写原因 skip */
 function blockFlow(str, goals, p) {
   const jobs = part('big').goalsFor(str, goals, { stack: Number(p.pile || 1), tech: pilerTechOf(p) });
   if (!jobs.tasks) return { share: null, skip: jobs.skip };
   const runs = runUntilEnough(jobs.tasks);
-  return runs.every(Boolean) ? { share: flowVerdict(runs).share } : { share: null, skip: '试跑没跑起来' };
+  const r = runs.every(Boolean) && flowVerdict(runs);
+  if (!r) return { share: null, skip: '试跑没跑起来' };
+  const lack = r.ok ? [] : shortGoals(jobs.goals, r.rates);
+  return { share: r.share, short: jobs.goals.filter((g, i) => lack[i]).map((g) => g.item) };
 }
 const highZone = (p) => (p.whole ? part('big').HIGH3 : part('big').HIGH);
 /** 全球里的：这张图能放在哪几行（哪条带都放不下是 null）；别的不写 */
@@ -66,17 +70,17 @@ const pct = (share) => `${Math.round(share * 1000) / 10}%`;
  * 帮手线程里排好一块的一种形状，从头做到尾：排 → 检查 → 试跑（不够就多排一点）→ 叠带、过门、检查、核对是同一条线（src/plan/fold 的 foldChecked）→ 试跑。
  * 不经过 run、lineRun：那两个会改引擎开关，还往页面发带编号的消息，编号撞上活的编号就被池子当成交卷。
  *   task { kind: 'block', p 这一块的参数, shape { effort, maxHeight, rowWidth, seed }, goals [{ item, rate }] 一份要出多少, fold 要不要叠, foldSeed,
- *     retry false 时试跑不够也不再排（头一批：别的形状多半够，不等它）, 'spare' 是知道这一种不够、直接从多排一点排起, flow false 时不试跑也不再排（量用时、对拍用） }
- *   返回 { plain { str, w, h, share 产量出到几成, dry 哪几座站没有翘曲器 } | null, fold { str, w, h, untried 没在游戏里贴过却接了半层带的机型 } | null, why [哪一步没过], ms, machines, rounds 搜了几段, draws 排了几张 }
+ *     retry false 时试跑不够也不再排（头一批：别的形状多半够，不等它）, 'spare' 是知道这一种不够、直接从多排一点排起, only 那次没产够的几种（要多少出多少的只多放它们）, flow false 时不试跑也不再排（量用时、对拍用） }
+ *   返回 { plain { str, w, h, belts, share 产量出到几成, dry 哪几座站没有翘曲器 } | null, poor 不够的几张（同 plain，一种够的形状都没有时在 big.js 里公平地量）, fold { str, w, h, untried 没在游戏里贴过却接了半层带的机型 } | null, why [哪一步没过], ms, machines, rounds 搜了几段, draws 排了几张 }
  */
-export async function blockTask({ p: base, shape, goals, fold = true, foldSeed = 1, retry = true, flow = true }) {
+export async function blockTask({ p: base, shape, goals, fold = true, foldSeed = 1, retry = true, only = null, flow = true }) {
   const t0 = performance.now();
-  const out = { plain: null, fold: null, why: [], ms: 0, machines: 0, rounds: 0, draws: 0 };
+  const out = { plain: null, poor: [], fold: null, why: [], ms: 0, machines: 0, rounds: 0, draws: 0 };
   const end = () => ({ ...out, ms: Math.round(performance.now() - t0) });
   if (engineMode() !== 'rust') return out.why.push('Rust 引擎没开'), end();
   const p = { ...base, again: shape.seed };
   try {
-    return await blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow }), end();
+    return await blockSteps(out, p, { shape, goals, fold, foldSeed, retry, only, flow }), end();
   } catch (e) {
     if (e.partsFailed) throw e; // 那块代码没下下来：不是排不出来，整份报「请重试」
     return out.why.push(e.message), end(); // 这一种形状不成，别的照排
@@ -91,10 +95,13 @@ function misfit(str, p, missingWarpers) {
   const { errors } = checkBlueprint(str, { zone: highZone(p), missingWarpers });
   return errors.length ? `按高纬度检查 ${errors.length} 处：${errors[0]}` : null;
 }
-async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow }) {
+async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, only, flow }) {
   const more = flow && retry ? BLOCK_SPARES.map((spare) => ({ ...p, spare })) : [];
   const tries = retry === 'spare' && more.length ? more : [p, ...more];
-  for (const q of tries) {
+  let sprayed;
+  const lack = new Set(only); // 没产够的几种
+  for (const t of tries) {
+    const q = p.even && lack.size && t !== p ? { ...t, only: [...lack] } : t;
     const d = await blockDraw(q, shape);
     out.draws++;
     out.rounds += d.goal?.rounds ?? 0;
@@ -104,9 +111,15 @@ async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow })
     if (fault && q === p) break;
     if (fault) continue;
     const str = d.blueprint.trim();
-    const { share, skip } = flow ? blockFlow(str, goals, p) : { share: null };
+    const { share, skip, short = [] } = flow ? blockFlow(str, goals, p) : { share: null };
+    for (const id of short) lack.add(id);
+    const calc = d[FROM]?.calc;
+    const supply = calc && { raw: calc.raw, spray: d.addons.spray, changed: q.spare > 1 || d.addons.spray?.rate > calc.spray?.rate };
+    const pic = { str, supply, w: d.metrics.width, h: d.metrics.height, belts: d.metrics.belts, share, dry: dryOf(d, p), ...(p.even && short.length ? { short } : null), ...rowsFor(str, p) };
+    if (share !== 1) out.poor.push(pic);
     if (!out.plain || share > out.plain.share) {
-      out.plain = { str, w: d.metrics.width, h: d.metrics.height, share, dry: dryOf(d, p), ...rowsFor(str, p) };
+      out.plain = pic;
+      sprayed = d[FROM] && sprayedItems(d[FROM].plan);
       out.machines = d.metrics.factories;
     }
     if (skip) out.why.push(`试跑没量：${skip}`);
@@ -115,7 +128,7 @@ async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, flow })
   }
   if (!fold || !out.plain || (flow && out.plain.share !== 1)) return;
   const missing = out.plain.dry;
-  const f = foldChecked(out.plain.str, { seed: foldSeed, missing, turns: true, trim: true, ...(p.strip ? { key: 'high', band: highZone(p) } : null) });
+  const f = foldChecked(out.plain.str, { seed: foldSeed, missing, sprayed, turns: true, trim: true, ...(p.strip ? { key: 'high', band: highZone(p) } : null) });
   if (!f.ok) return void out.why.push(`叠带：${f.why}`);
   const off = misfit(f.str, p, missing);
   if (off) return void out.why.push(`叠完${off}`);

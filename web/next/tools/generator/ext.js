@@ -7,7 +7,7 @@ import { EMPTY, PREPARE, graphRetry } from './parts.js';
 import { icon } from '../../ui/icon.js';
 import { blockHead } from '../../ui/panel.js';
 import { cross } from '../../ui/glyphs.js';
-import { num } from '../../lib/format.js';
+import { num, rateText } from '../../lib/format.js';
 import { extGraph, layoutGraph, graphLinks, GRAPH } from '../../../src/ext-graph.js';
 import { ARRAY_RECIPES } from './consume.js';
 import { tr } from '../../ui/lang.js';
@@ -115,9 +115,12 @@ function graphHtml(d, { ink = false, room = null, was = '' } = {}) {
     const p = L.pos[k], a = H - p.y - o.h, b = p.x - o.w / 2, goal = goals.has(u.id);
     const kind = goal ? 'goal' : u.state === 'raw' ? 'raw' : u.state === 'external' ? 'ext' : u.state === 'by' ? 'by' : 'line';
     const pick = kind === 'line' || kind === 'ext';
-    const count = u.count && kind !== 'ext' && kind !== 'raw' ? html`<span class="gn-xn">${num(u.count)} 台</span>` : '';
-    const long = count && num(u.rate ?? 0).length + num(u.count).length > 8; // 「28,000 234 台」一行放不下
-    const inner = html`${icon({ name: u.name }, 24)}<span class="gn-xt${longName(u.name) ? ' two' : ''}"${wordSize(u.name) ? html` style="font-size:${wordSize(u.name)}px"` : ''}>${u.name}</span><span class="gn-xr${long ? ' long' : ''}"><span class="num">${num(u.rate ?? 0)}</span>${count}</span>`;
+    // 每分钟几个后面跟着写：几台；从外面来的写「送来」，顺带出的写「副产」（用户 12/28，不然两种虚线框看不出差别）
+    const from = { ext: '送来', by: '副产' }[kind], tag = from ?? (u.count && kind !== 'raw' ? `${num(u.labs ?? u.count)} 台` : '');
+    const count = tag ? html`<span class="gn-xn">${tag}</span>` : '';
+    const rate = rateText(u.rate ?? 0);
+    const long = count && rate.length + tag.length > 10; // 「28,000 234 台」一行放不下
+    const inner = html`${icon({ name: u.name }, 24)}<span class="gn-xt${longName(u.name) ? ' two' : ''}"${wordSize(u.name) ? html` style="font-size:${wordSize(u.name)}px"` : ''}>${u.name}</span><span class="gn-xr${long ? ' long' : from ? ' tag' : ''}"><span class="num">${rate}</span>${count}</span>`;
     const style = `left:${side ? a : b}px;top:${side ? b : a}px;width:${O.w}px;height:${O.h}px`;
     return pick ? html`<button class="gn-xc ${kind}" type="button" data-act="ext-pick" data-name="${u.name}" style="${style}" title="${kind === 'ext' ? '点了改回在这条线里做' : '点了改成从外面送来'}">${inner}${MARK[kind]}</button>`
       : html`<div class="gn-xc ${kind}" style="${style}">${inner}</div>`;
@@ -136,10 +139,10 @@ function sideHtml(d, st, nameOf, tower) {
   const uses = (g) => g.uses.map((u) => `${u.item}:${u.recipe}`).join(',');
   const rare = groups.filter((g) => g.ore).map((g) => row(g.name, g.name, `做${[...new Set(g.uses.map((u) => u.name))].join('、')}`, g.uses.every((u) => u.on), html`data-uses="${uses(g)}" data-rare="1"`));
   const raws = tower ? [] : RAW_LIKE.map((id) => d.units.find((u) => u.id === id && u.state !== 'dropped')).filter(Boolean)
-    .map((u) => row(u.name, u.name, u.state === 'external' ? '当原矿，从外面送来' : `在线上做${live(u.id).length ? `，给${live(u.id).join('、')}` : ''}`, u.state === 'external', html`data-ext="${u.name}"`));
+    .map((u) => row(u.name, u.name, u.state === 'external' ? '从外面送来' : `在线上做${live(u.id).length ? `，给${live(u.id).join('、')}` : ''}`, u.state === 'external', html`data-ext="${u.name}"`));
   const alts = groups.filter((g) => !g.ore).map((g) => row(g.icon?.name ?? (g.icon?.id ? nameOf(g.icon.id) : g.name), g.name, g.line ?? '', g.uses.every((u) => u.on), html`data-uses="${uses(g)}"`));
   if (tower) return groups.length ? html`${blockHead({ title: '换配方' })}${rare}${alts}` : '';
-  return html`${blockHead({ title: '珍奇', note: '有就打开，线短很多' })}${rare.length || raws.length ? html`${rare}${raws}` : html`<p class="gn-xs-none bl">这条线用不上珍奇</p>`}
+  return html`${blockHead({ title: '珍奇', note: '有的开，没有的关' })}${rare.length || raws.length ? html`${rare}${raws}` : html`<p class="gn-xs-none bl">这条线用不上珍奇</p>`}
 ${alts.length ? html`${blockHead({ title: '换配方' })}${alts}` : ''}`;
 }
 

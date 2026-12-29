@@ -41,7 +41,7 @@ html:not(:lang(zh)) .nx-ln-t { grid-column: 4; }
 .nx-legend-t { font-size: var(--fs-label); color: var(--ink2); }
 .nx-legend dl { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), 24px); grid-template-columns: 1fr 1fr; column-gap: 12px; margin: 6px 0 0; }
 .nx-lg { display: flex; align-items: flex-end; gap: 8px; min-width: 0; padding-bottom: 5px; }
-.nx-lg dt { flex: none; width: 12px; font-size: var(--fs-label); font-weight: 600; color: var(--ink); }
+.nx-lg dt { flex: none; min-width: 12px; font-size: var(--fs-label); font-weight: 600; color: var(--ink); }
 .nx-lg dd { margin: 0; min-width: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-label); color: var(--ink2); }
 /* 外语：一行一个 */
 html:not(:lang(zh)) .nx-legend dl { grid-auto-flow: row; grid-template-rows: none; grid-auto-rows: 24px; grid-template-columns: minmax(0, 1fr); }

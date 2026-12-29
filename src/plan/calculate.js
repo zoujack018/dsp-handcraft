@@ -4,6 +4,8 @@ import { factory, recipe, labSide } from '../gamedata.js';
 import { canFeed, SORTER_SPEED } from '../rules/sorter.js';
 import { sideItemOf } from './graph.js';
 import { DEFAULTS } from './route.js';
+import { num } from './steady.js';
+import { evenSupply, raised, trimTops, widened } from './supply.js';
 
 const EPS = 1e-9;
 
@@ -35,7 +37,23 @@ function fitSorters(calc, u, f, r, speed) {
   u.count = hi;
 }
 
+/** 再排只给没产够的几种多留（only，worker/judge.js 的 moreFor）：别的抵掉 spare，照要的数 */
+const onlyShort = (input) => (input.only && input.spare > 1 && input.targets ? { ...input, targets: input.targets.map((t) => (input.only.includes(Number(t.target)) ? t : { ...t, scale: (t.scale ?? 1) / input.spare })) } : input);
+
+/**
+ * input.even：研究站凑整叠多出来的几座不放，几道工序抢的料补够（supply.js）。跨线图走这里，别的走 exact.js。
+ * 跨线图的两块带着 counts（整条线定好的台数，物品编号 → 几台）：抢料的几家常常分在线的两边，一块自己看不出来要补，照整条线的放（Astra 08），
+ * 放多了的一块里带子运不下就多分几条
+ */
 export function calculateLine(input) {
+  const line = sorterLine(onlyShort(input));
+  if (!input.even) return line;
+  const calc = { ...line, units: line.units.map((u) => trimTops(u) ?? u) };
+  if (!input.counts) return evenSupply(calc, input);
+  return widened({ ...calc, units: calc.units.map((u) => raised(calc, u, input, Math.max(num(u), input.counts[u.itemId] ?? 0)) ?? u) }, input.caps, input.crossing);
+}
+
+function sorterLine(input) {
   const calc = calculate(input);
   const speed = SORTER_SPEED[input.labSorter];
   if (!speed) return calc;

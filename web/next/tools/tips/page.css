@@ -103,10 +103,8 @@ html:not(:lang(zh)) .tp-cc-t { font-size: 15px; }
    引导点铺在整行底下、字用纸色盖住，点就落在 6 的整数倍上（同样图） */
 .tp-qs { position: absolute; left: var(--pad); right: var(--pad); top: 54px; }
 .tp-qa { display: flex; align-items: flex-end; height: 25px; padding-bottom: 7px; font-size: var(--fs-body); }
-.tp-qa:has(.tp-qk) { background: linear-gradient(to right, var(--ink3) 1.4px, transparent 1.4px) 0 calc(100% - 9.8px) / 6px 1.4px repeat-x; }
 .tp-qt { min-width: 0; padding-right: 8px; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; background: var(--paper); }
 @media (width < 1560px) { html:not(:lang(zh), :lang(ja), :lang(ko)) .tp-qa { font-size: 13px; } html:not(:lang(zh)) .tp-qt { padding-right: 4px; } }
-.tp-qk { flex: none; margin: 0 0 -1px auto; padding-left: 8px; font-size: var(--fs-body); background: var(--paper); }
 .tp-qa:hover .tp-qt { text-decoration: underline; text-underline-offset: 4px; }
 
 /* 「配方速度表」那格：两格宽，标题 18 号粗、右边小字（基线 35）；12 种四列（一列 182），图标 24、名字 14 号（基线 21）、数 18 号靠右到 150（基线 22） */
@@ -404,7 +402,6 @@ dialog.tp-find, dialog.tp-find:not([open]) { transform: none; }
   .tp-cc-n { left: 16px; }
   .tp-cc-ic { right: 16px; }
   .tp-qs { left: 16px; right: 16px; }
-  .tp-qa:has(.tp-qk) { background-position-x: 0; }
   .tp-rc { height: auto; padding-bottom: 12px; }
   .tp-rc-t, .tp-rc-k { position: static; display: inline-block; margin: 24px 0 0 16px; }
   .tp-rc-k { float: right; margin-right: 16px; }

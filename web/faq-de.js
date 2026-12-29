@@ -37,7 +37,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wo auf dem Planeten kann ich den Bauplan einfügen?',
-        a: ['In der linken Leiste steht „Breitenzone“ anfangs auf „Äquator“; die Abstände passen dann nur in der Nähe des Äquators. Für andere Breiten wähle vor dem Erstellen „Hohe Breiten“: Dann passt der Bauplan überall bis 64.8° nördlicher oder südlicher Breite, nur nicht in die Polargebiete. Ein Bauplan, der in Nord-Süd-Richtung länger ist als ein Breitenstreifen, kann keine Trennlinie überqueren, an der sich die Zahl der Felder ändert.'],
+        a: ['„Äquator“ passt nur in Äquatornähe. Bei „Hohe Breiten“ bestimmen Breite und Höhe des Bauplans die Grenze, höchstens 64,8° Nord oder Süd. Hohe Linien mit Stationen können über die 46,8°-Grenze reichen. Beachte die Hinweise unter dem Bauplan.'],
       },
       {
         q: 'Beim Einfügen meldet das Spiel „Anzahl der Anlagen übersteigt die technologische Grenze“. Was tun?',
@@ -45,11 +45,11 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wie lange dauert das Erstellen?',
-        a: ['Eine kleine Linie mit ein paar Dutzend Anlagen ist in wenigen Sekunden bis einigen Dutzend Sekunden fertig, eine große mit einigen Hundert Anlagen braucht mehrere Minuten. Bevor du auf „Bauplan erstellen“ klickst, steht die voraussichtliche Dauer unter der Schaltfläche. Stellst du „Suchaufwand“ auf „Feinschliff“, dauert es etwas länger; dafür ordnet der Generator den Bauplan möglichst im Querformat an, ähnlich der Form deines Bildschirms.'],
+        a: ['Eine kleine Linie mit ein paar Dutzend Anlagen ist in wenigen Sekunden bis einigen Dutzend Sekunden fertig, eine große mit einigen Hundert Anlagen braucht mehrere Minuten. Bei „Ganze Linie“ zeigt die Schaltfläche zum Erstellen die Dauer an, wenn sie sich schätzen lässt. Stellst du „Suchaufwand“ auf „Feinschliff“, dauert es etwas länger; dafür ordnet der Generator den Bauplan möglichst im Querformat an, ähnlich der Form deines Bildschirms.'],
       },
       {
         q: 'Kann ich mich auf den Bauplan verlassen?',
-        a: ['Jeder Bauplan wird nach dem Erstellen noch einmal unabhängig geprüft: ob Gebäude kollidieren, ob die Fließbänder angeschlossen sind, ob die Sorter weit genug reichen und ob überall Strom ankommt. Das Ergebnis steht unter „Prüfung“. Besteht ein Bauplan die Prüfung nicht, weist die Seite deutlich darauf hin; einfügen solltest du ihn dann nicht.'],
+        a: ['Jeder Bauplan wird nach dem Erstellen noch einmal unabhängig geprüft: ob Gebäude kollidieren, ob die Fließbänder angeschlossen sind, ob die Sorter weit genug reichen und ob überall Strom ankommt. Warnungen stehen unter dem Bauplan. Öffne bei „Bandlos“ die „Bauschritte“. Sorterwarnungen, die sich durch erneutes Einfügen erledigen, werden ausgeblendet.'],
       },
       {
         q: 'Was ist der Unterschied zu fertigen Bauplänen von Bauplan-Websites?',
@@ -58,6 +58,14 @@ export const ABOUT_DE = {
       {
         q: 'Ich brauche nur die Mengenverhältnisse, keinen Bauplan',
         a: ['Nimm den [Produktionsrechner](calc/): Wähle Ziele und Mengen pro Minute, und er listet auf, wie viele Anlagen jeder Art, welche Mengen an Rohstoffen und ungefähr wie viel Strom du brauchst. Mit „Bauplan erstellen“ kommt die berechnete Linie zum Anordnen hierher zurück.'],
+      },
+      {
+        q: 'Warum weicht die Anzahl der Anlagen vom Produktionsrechner ab?',
+        a: ['Der Produktionsrechner rechnet nach Rezept, die Anzahl reicht also genau aus.', 'Brauchen mehrere Produkte dasselbe Material, stellt der Bauplan ein paar Anlagen mehr auf, damit keinem das Material ausgeht.', 'Bei nur einem Produkt ist es manchmal eine Anlage weniger. Die Produktion sinkt dann um weniger als 1 %.'],
+      },
+      {
+        q: 'Verbrauchen die zusätzlichen Anlagen mehr Erz?',
+        a: ['Das hängt davon ab, wie viel du abnimmst.', 'Stauen sich die Produkte, halten die Anlagen an und verbrauchen nichts zusätzlich.', 'Nimmst du ständig alles ab, braucht auch die Mehrproduktion Erz.'],
       },
       {
         q: 'Sammelt ihr meine Daten?',
@@ -82,7 +90,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Was bedeutet „Externe Zufuhr“?',
-        a: ['Wenn du etwas aus der Liste nicht selbst herstellen willst, öffne in seiner Zeile das Dropdown-Menü für den Entwurf und wähle „Externe Zufuhr“. Dann wird es von woanders angeliefert, und die vorgelagerten Anlagen und Rohstoffe werden nicht mehr mitgerechnet. Auch der Proliferator zum Besprühen gilt als extern zugeführt und wird nicht in dieser Linie hergestellt.'],
+        a: ['Wenn du etwas aus der Liste nicht selbst herstellen willst, öffne in seiner Zeile das Dropdown-Menü für den Entwurf und wähle „Externe Zufuhr“. Dann wird es von woanders angeliefert, und die vorgelagerten Anlagen und Rohstoffe werden nicht mehr mitgerechnet. Der Proliferator kommt normalerweise von außen. Wähle dieselbe Stufe als Zielprodukt, um ihn vor Ort herzustellen.'],
       },
       {
         q: 'Wie mache ich aus dem Ergebnis einen Bauplan?',
@@ -174,7 +182,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wie finde ich den gewünschten Seed?',
-        a: ['Setze unter „Seeds suchen“ Haken bei den Bedingungen und klicke auf „Weitersuchen“.', 'Ab dem aktuellen Seed wird einer nach dem anderen geprüft; die Treffer stehen unten, ein Klick zeigt sie an.', 'Pro Klick werden bis zu 50 aufgelistet. Klicke noch einmal, um weiterzusuchen.'],
+        a: ['Setze unter „Seeds suchen“ Haken bei den Bedingungen und klicke auf „Suche starten“.', 'Die Suche beginnt beim nächsten Seed. Klicke auf einen Treffer, um ihn anzusehen.', 'Pro Klick werden bis zu 10 aufgelistet. Klicke noch einmal, um weiterzusuchen.'],
       },
       {
         q: 'Ist es dasselbe wie im Spiel?',
@@ -186,7 +194,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wird etwas hochgeladen?',
-        a: ['Nein. Alles wird in deinem eigenen Browser berechnet.'],
+        a: ['Dein Rechner berechnet den Sektor. Seeds und Suchbedingungen werden nicht hochgeladen. Wir zählen Seitenaufrufe und Kopiervorgänge. Wir erfassen die Herkunftsseite, die Zahl der Besuchstage, Bildschirm- und Fenstergröße, den ungefähren Bereich der Prozessor-Threadzahl und Fehler auf der Seite. Diese Einträge enthalten keine IP-Adressen.'],
       },
     ],
   },

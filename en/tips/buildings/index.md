@@ -50,13 +50,14 @@ Cells on a planet are equally tall north to south, but not equally wide east to 
 
 Figure: Two Chemical Plants 7 cells apart east to west in the same blueprint: near the equator they fit; at some latitudes the cells are narrower east to west, so 7 cells is a shorter distance, the buildings keep their size, and they collide.
 
-A blueprint must also lie entirely within one latitude band, so the taller it is north to south, the fewer latitudes it can go to. One copied across two bands is the exception: paste it across a line between bands, where the two cell counts have the same ratio as where you copied it. For a blueprint within one band, how far from the equator each height can go:
+A blueprint must also lie entirely within one latitude band, so the taller it is north to south, the fewer latitudes it can go to. One copied across two bands is the exception: paste it across a line between bands, where the two cell counts have the same ratio as where you copied it. The table shows the limit for each height within one band. Wide layouts or closely spaced buildings may need to stay nearer the equator.
 
 - 10 rows or fewer: Farthest latitude 82.8°
 - 11 to 15 rows: Farthest latitude 75.6°
 - 16 to 25 rows: Farthest latitude 64.8°
 - 26 to 50 rows: Farthest latitude 46.8°
-- More than 50 rows: Farthest latitude 28.8°
+- 51 to 161 rows: Farthest latitude 28.8°
+- 162 rows or more: Farthest latitude Too tall for one band°
 
 ### How many meters is one grid cell?
 

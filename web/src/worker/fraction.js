@@ -1,9 +1,10 @@
 // 网页后台（web/src/worker.js）的一段：重氢的分馏塔阵列。
 import { needsGroundLoop } from '../../../src/fractionate/tech.js';
-import { ITEMS } from '../../../src/gamedata.js';
+import { ITEMS, SPRAY_LEVELS } from '../../../src/gamedata.js';
 import { SPRAY as LAUNCH_SPRAY } from '../../../src/launch/specs.js';
-import { COATER_IDLE_W, COATER_W, IDLE_W, PILER_IDLE_W, PILER_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, STATION_IDLE_W } from '../../../src/metrics/energy.js';
+import { fracWatts, COATER_IDLE_W, COATER_W, IDLE_W, PILER_IDLE_W, PILER_W, STATION_CHARGE_W, STATION_CHARGE_W_PLS, STATION_IDLE_W } from '../../../src/metrics/energy.js';
 import { RESTACK_FULL_TECH } from '../../../src/rules/restack.js';
+import { toStr } from '../../../src/vendor/codec/parser.js';
 import { sprayOf } from '../line-tech.js';
 import { arrayPorts, checkedArray } from './describe.js';
 import { DEUTERIUM, launchOptions } from './launchers.js';
@@ -46,9 +47,17 @@ export function fractionRun(rate, spray = 0, limits = {}, prefs = null, anneal =
   const area = r.width * r.height;
   const st = B.find(isStation);
   const per = r.fracs * r.plan.perTower;
+  // 两套参考图都自带翘曲器货格，先清空再套站设置。
+  const warper = p?.warper === '0' && st?.parameters.storage.find((x) => x.itemId === 1210);
+  if (warper) {
+    Object.assign(warper, { itemId: 0, localRole: 0, remoteRole: 0, max: 0, lockAmount: 0 });
+    r.str = toStr(r.bp);
+  }
   const bare = withPrefs(r.str, prefs);
   const cfg = st ? stationCfg(bare) : null;
   const line = { targets: [{ id: DEUTERIUM, rate: r.plan.engine === 'loop' ? per : rate / (r.plan.copies || 1) }], inputs: [{ id: 1120, rate: per }], rows: [{ id: DEUTERIUM, rate: per, factory: 2314, count: r.fracs }], energy: fracEnergy(r, cfg) };
+  const id = SPRAY_LEVELS[r.spray]?.item;
+  if (id && model.items[id].rate) line.spray = { id, rate: model.items[id].rate };
   const { blueprint, energy, monitors } = withBeacon(bare, line, p);
   const check = checkedArray(checkArray, blueprint, bare, { zone: limits.zone, power: p?.power });
   const role = (n) => (n === 1 ? 'supply' : 'demand');
@@ -111,12 +120,14 @@ export function fracEnergy(r, cfg) {
   const stations = n(2104) + n(2103);
   // 满进料缓冲时的上限（game-rules 第 81 条），叠层增加的功率也受喷涂影响。
   const pile = r.plan.pile ?? 4;
-  const fw = (ITEMS.get(2314)?.power ?? 0) * (1 + (pile - 1) * 1.5);
+  const fw = fracWatts(pile);
   const stationIdle = stations * STATION_IDLE_W;
   const work = fracs * fw + pilers * PILER_W + stationIdle;
-  const sprayExtra = coaters * COATER_W + Math.round(fracs * fw * (LAUNCH_SPRAY[r.spray].power - 1));
+  const extra = Math.round(fracs * fw * (LAUNCH_SPRAY[r.spray].power - 1));
+  const sprayExtra = coaters * COATER_W + extra;
   return energyTexts({
     total: work + sprayExtra,
+    ...(pile > 1 || extra ? { fracWatts: fracs * fw + extra } : null),
     factories: fracs * fw,
     sorters: 0,
     addons: pilers * PILER_W + coaters * COATER_W,

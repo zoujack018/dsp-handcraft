@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { html, raw } from '../../ui/html.js';
 import { about } from '../../../site.js';
 import { starfield } from '../../ui/canvas.js';
-import { DSQ } from '../../lib/links.js';
+import { DSQ, DSQ_NOTE } from '../../lib/links.js';
 import { DEFAULTS, FRESH } from './state.js';
 import { PREPARE, optionRows, statsOpen, statsRow, goOpen, barPlan, resultBlocks, techFold, copyOff, techStrip } from './parts.js';
 
@@ -30,7 +30,7 @@ ${raw(FIXES)}
 </section>`;
 const below = (lang) => html`<div class="nx-below gn-below">
 <section class="gn-res" data-slot="res" aria-label="图上的字母和蓝图字符串">${resultBlocks(null)}</section>
-${DSQ ? '' : html`${raw(about('gen', lang))}
+${DSQ ? html`<p>${DSQ_NOTE}</p>` : html`${raw(about('gen', lang))}
 ${feedback()}`}
 </div>`;
 
@@ -43,7 +43,7 @@ export const generatorMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shel
 <div class="nx-scroll">
 <div class="gn-slot" data-slot="goal"><section class="nx-target"></section></div>
 <p class="gn-reason" data-slot="reason" role="alert"></p>
-<div class="gn-slot" data-slot="opts">${optionRows(DEFAULTS, { rust: { hide: DSQ }, tech: techFold({}) })}</div>
+<div class="gn-slot" data-slot="opts">${optionRows(DEFAULTS, { tech: techFold({}) })}</div>
 </div>
 <div class="gn-slot" data-slot="go">${goOpen(null)}</div>
 </aside>
@@ -57,6 +57,7 @@ export const generatorMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shel
 <div class="gn-nearbar" data-slot="near" hidden></div>
 <div class="gn-board"><div class="gn-bstars nx-grid" aria-hidden="true"></div><div class="gn-cam" tabindex="0" aria-label="布局图：拖动平移，点一下后滚轮缩放"><div class="nx-pan"></div></div><svg class="gn-over" aria-hidden="true"></svg><div class="gn-lay"></div></div>
 <p class="gn-msg bl" data-slot="msg">${PREPARE}</p>
+<div class="gn-slot" data-slot="note"></div>
 </div>
 <div class="nx-scroll gn-panel" data-slot="panel" hidden></div>
 <div class="gn-slot" data-slot="bar">${barPlan('plan', { layout: false, canPick: false, reads: statsOpen(null) })}</div>

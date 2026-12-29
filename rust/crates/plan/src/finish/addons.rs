@@ -39,6 +39,10 @@ pub struct AddonOpts<'a> {
     pub room_reserve: Option<&'a dyn Fn(&mut Layout)>,
     /// 增产剂带不许绕到图外面（四周不留空）
     pub inside: bool,
+    /// 跨线的块：下面、上面最多各绕出去几行（离上限还差的那几行）。None 照旧各留两行
+    pub rows: Option<[f64; 2]>,
+    /// 跨线的块：过线的那几种，段头拼的时候才接出去，不知道从哪边来
+    pub joined: &'a [RealItem],
     /// 接站的增产剂带先定串法再铺（coaters/plan.rs），最多铺几回；0 是照旧就近接
     pub plan: u32,
     /// 一条增产剂带每分钟最多运几个（没有上限是 ∞）
@@ -308,15 +312,20 @@ pub fn add_addons(graph: &Graph, l: &mut Layout, o: &AddonOpts) {
             (false, false) => (2.0, 2.0),
             (false, true) => (3.0, 2.0),
         };
-        translate_layout(l, mx - nx, my - ny);
+        // 跨线的块离上限还差几行就最多留几行，不许绕到上限外面
+        let [low, top] = match (o.inside, o.rows) {
+            (false, Some(rows)) => rows,
+            _ => [my, my],
+        };
+        translate_layout(l, mx - nx, low - ny);
         // 线南的顶行挨着分割线，下面加几行都不动它：行号照旧。线北的从底行数起，下面真加了就都往北挪，照加满算
         if let (Some(Widths::Rows { first, .. }), Some(Ew::Cross { south: true, .. })) =
             (&mut widths, &o.power_options.ew)
         {
-            *first -= my - ny;
+            *first -= low - ny;
         }
         l.width += 2.0 * mx - nx;
-        l.height += 2.0 * my - ny;
+        l.height += low + top - ny;
     }
     let mut env = Env {
         names: o.names,
@@ -360,6 +369,7 @@ pub fn add_addons(graph: &Graph, l: &mut Layout, o: &AddonOpts) {
         }
     }
     let mut notes: Vec<String> = Vec::new();
+    super::hurt::forget(&["belt"]);
     // 运的超过一条带的产物带上集装：先放，出线前的集装机、喷涂机都让开这几格
     if needs_stacking(l, o.stack_cap, o.sorter_stack) {
         let short = pilers::stack(graph, l, &mut env, o, &mut notes);

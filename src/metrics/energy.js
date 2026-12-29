@@ -28,6 +28,8 @@ export function stationChargeW(type, settings) {
   const mw = settings?.workEnergyPerTick;
   return Number.isFinite(mw) && mw > 0 ? Math.round(mw * 1e6) : type === 2103 ? STATION_CHARGE_W_PLS : STATION_CHARGE_W;
 }
+// 分馏塔进料缓冲叠满时的额定功耗（game-rules 第 81 条）。
+export const fracWatts = (pile) => (ITEMS.get(2314)?.power ?? 0) * (1 + (pile - 1) * 1.5);
 /** 喷了 Mk.I~Mk.III 增产剂时工厂多耗的电 */
 export const SPRAY_POWER = [0, 0.3, 0.7, 1.5];
 // 待机功率（瓦）：游戏数据 idleEnergyPerTick × 60（从游戏资源解析的数据核对过）

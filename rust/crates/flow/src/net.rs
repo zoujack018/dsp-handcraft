@@ -98,6 +98,8 @@ pub struct Answer {
     pub share: f64,
     /// 真跑了几帧（转圈了就提前停）
     pub ran: u64,
+    /// 从空图开工到每种成品都出够，要几分钟；没到过的是 None
+    pub full: Option<f64>,
 }
 
 fn num(v: &Value, key: &str) -> Result<f64, String> {

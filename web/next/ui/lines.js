@@ -28,7 +28,7 @@ export function letterLegend(pairs) {
   const seen = new Map();
   for (const [l, name] of pairs) if (l && !seen.has(l)) seen.set(l, name);
   if (!seen.size) return '';
-  const cmp = (a, b) => (a[0] === a[0].toLowerCase()) - (b[0] === b[0].toLowerCase()) || a[0].localeCompare(b[0]);
+  const cmp = (a, b) => (a[0] === a[0].toLowerCase()) - (b[0] === b[0].toLowerCase()) || a[0].length - b[0].length || a[0].localeCompare(b[0]);
   const all = [...seen].sort(cmp);
   return html`<div class="nx-legend"><p class="nx-legend-t bl">图上的字母</p><dl style="--rows:${Math.ceil(all.length / 2)}">${all.map(([l, name]) => html`<div class="nx-lg"><dt class="bl">${l}</dt><dd class="bl" title="${name}">${name}</dd></div>`)}</dl></div>`;
 }

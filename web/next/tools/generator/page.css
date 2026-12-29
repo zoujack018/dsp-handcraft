@@ -36,9 +36,6 @@ html[data-theme='dark'] body.gn-page .nx-hot:not(:disabled):hover { background: 
 
 /* 画好以后（board.js）：看图的那层铺满能拖、能缩放（同预览器），上面一层尺寸线，再上面楼层图；星点跟着图挪 */
 .gn-board { position: absolute; inset: 0; }
-/* 圣诞：松枝单独占画布顶上一条，高 --xm-band（xmas.js 的 garland 照松枝实际多高写，约 55；用户 12/25：一放大松枝就没了、松枝挡住图）。图、工序图、中间那句话都从它下面开始，放大了也不进这一条 */
-.gn-canvas.xm-band > .gn-view, .gn-canvas.xm-band > .gn-board { top: var(--xm-band, 55px); overflow: clip; }
-.gn-canvas.xm-band > .gn-msg { top: calc(50% + var(--xm-band, 55px) / 2); }
 .gn-canvas:not([data-look='done']):not([data-look='error']) .gn-board { display: none; }
 .gn-bstars { background: var(--marks); position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .gn-bstars > svg { transform: translate(var(--sx, -24px), var(--sy, -24px)); }
@@ -63,7 +60,10 @@ html[data-theme='dark'] body.gn-page .nx-hot:not(:disabled):hover { background: 
 .gn-cover-top circle { fill: none; stroke: var(--power-line); stroke-width: .12; stroke-dasharray: .5 .35; }
 .gn { --power-fill: color-mix(in srgb, var(--belt-3) 9%, transparent); --power-line: var(--belt-3); }
 /* 跨线图的 46.8° 线（draw.js 的 seamSvg）：横穿图的细虚线，左端上方写纬度；颜色同图纸的细线，夜里跟着变 */
-.gn-seam { pointer-events: none; }
+.gn-seam, .gn-fault-belt, .gn-fault-box { pointer-events: none; }
+/* 不能用的那张：毛病在哪（faults.js） */
+.gn-fault-belt polyline { fill: none; stroke: var(--warn); stroke-width: .86; stroke-linecap: square; stroke-linejoin: miter; }
+.gn-fault-box > rect { fill: none; stroke: var(--warn); stroke-width: .2; }
 .gn-seam line { stroke: var(--d-fine); stroke-width: .12; stroke-dasharray: .6 .4; }
 .gn-seam text { fill: var(--d-fine); font: .9px var(--font-num); }
 /* 大图（draw.js 的 drawBig，big-sheet.js 画的）：缩得很小时工厂上的字看不清，不画；物流站点得开 */
@@ -73,7 +73,7 @@ html[data-theme='dark'] body.gn-page .nx-hot:not(:disabled):hover { background: 
 .nx-shell.gn { grid-template-columns: var(--side-w) minmax(0, 1fr); }
 .nx-shell.gn::after { display: none; }
 .gn .nx-mid { display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-rows: 64px minmax(0, 1fr) 48px; } /* 顶上那排和右上角「复制蓝图」同高，用户 12/25「稍微缩小一点点」：72 收到 64 */
-.gn .nx-mid > .gn-slot > .nx-stats, .gn .nx-mid > .gn-slot > .gn-err { grid-column: 1; grid-row: 1; }
+.gn .nx-mid > .gn-slot > .nx-stats { grid-column: 1; grid-row: 1; }
 .gn-conditions { margin-left: 12px; color: var(--ink2); font-size: var(--fs-label); font-weight: 400; }
 .gn-copy { position: relative; grid-column: 2; grid-row: 1; }
 .gn-canvas { grid-column: 1 / -1; grid-row: 2; }
@@ -194,48 +194,28 @@ html:not(:lang(zh)) .gn-strip { grid-template-columns: none; grid-auto-columns: 
 .gn .nx-cread { display: flex; align-items: flex-end; color: var(--ink2); font-weight: 400; cursor: default; } /* 不能点的读数（尺寸、利用率）也照按钮那样把字压到底，基线才和楼层、用电对齐（用户 12/25「对齐」） */
 .gn button.nx-cread { cursor: pointer; transition: color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
 .gn button.nx-cread:hover { color: var(--ink); }
-.gn .nx-cbar .nx-cread.first, .gn .nx-cbar .gn-cerr { margin-left: 36px; }
-.gn .nx-cbar .nx-cread.first::before, .gn .nx-cbar .gn-cerr::before { content: ''; position: absolute; left: -18px; bottom: -4px; width: 1px; height: 19px; background: var(--divider); }
-.gn .nx-cbar .nx-cread + .nx-cread { margin-left: 21px; }
-.gn .nx-cbar .nx-cread + .nx-cread::before { content: ''; position: absolute; left: -11px; bottom: -1px; width: 1px; height: 13px; background: var(--hair); }
-/* 要建的机器（parts.js 的 needCell）：默认图标加数，中文宽屏写名字（用户 12/25「直接加在底栏就可以了」）。
-   放不下时一档一档收（main.js 的 barSizes 量着加 data-fit，收到第 3 档写「1 2 3」）：
-   1 右边那句提示，2 名字换回图标，3 间距收紧，4 线路、利用率，5 现在最好、预计用时，6 预计（左下角有进度），7 一共几台（全球单看一块时多一个页签，写作「建筑」的也收），
-   8 右边「在做哪一步」，9 已用、尺寸（图上标着），10 缩放几成，还不够就裁机器那格，右边的按钮不挤出去 */
-.gn .gn-need { gap: 12px; }
-.gn-nq { position: relative; display: flex; align-items: flex-end; gap: 4px; }
-.gn-nq > .nx-ic { margin: 0 0 -4px; }
-.gn-nq-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* 只剩图标时名字留给读屏 */
-@media (width >= 1880px) {
-  :lang(zh) .gn-nq > .nx-ic { display: none; }
-  :lang(zh) .gn-nq-t { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
-  :lang(zh) .gn-need { gap: 14px; }
-}
-.gn .nx-cbar[data-fit~='1'] .nx-cnote:not(.keep) { display: none; }
-.gn .nx-cbar[data-fit~='2'] .gn-nq > .gn-nq-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.gn .nx-cbar[data-fit~='2'] .gn-nq > .nx-ic { display: block; }
-.gn .nx-cbar[data-fit~='3'] .nx-cread + .nx-cread { margin-left: 15px; }
-.gn .nx-cbar[data-fit~='3'] .nx-cread + .nx-cread::before { left: -8px; }
-.gn .nx-cbar[data-fit~='3'] .gn-need { gap: 8px; }
-.gn .nx-cbar[data-fit~='4'] :is([data-k='线路'], [data-k='空间利用率']),
-.gn .nx-cbar[data-fit~='5'] :is([data-k='现在最好'], [data-k='预计用时']),
-.gn .nx-cbar[data-fit~='6'] [data-k='预计'],
-.gn .nx-cbar[data-fit~='7'] :is([data-k='共几台'], [data-k='每份几台']),
-.gn .nx-cbar[data-fit~='7']:has([data-act='g-whole'] + [data-act='view']) [data-k='建筑'],
-.gn .nx-cbar[data-fit~='8'] .nx-cnote,
-.gn .nx-cbar[data-fit~='9'] :is([data-k='已用'], [data-k='尺寸'], [data-k='线南'], [data-k='线北']),
-.gn .nx-cbar[data-fit~='10'] .nx-zoom-v { display: none; }
-.gn .nx-cbar[data-fit~='10'] .gn-need { min-width: 0; margin-right: 8px; gap: 5px; overflow-x: clip; }
-.gn .nx-cbar[data-fit~='10'] .gn-nq { gap: 2px; }
-/* 打头那格收掉以后，下一格照打头的样子 */
-.gn[data-look='run'] .nx-cbar[data-fit~='9'] .gn-need, .gn .nx-cbar[data-fit~='7']:has([data-act='g-whole'] + [data-act='view']) .gn-need { margin-left: 36px; }
-.gn[data-look='run'] .nx-cbar[data-fit~='9'] .gn-need::before, .gn .nx-cbar[data-fit~='7']:has([data-act='g-whole'] + [data-act='view']) .gn-need::before { left: -18px; bottom: -4px; height: 19px; background: var(--divider); }
-.gn[data-look='done'] .nx-cbar[data-fit~='9'] .nx-cread[data-k='工作用电'] { margin-left: 0; }
-.gn[data-look='done'] .nx-cbar[data-fit~='9'] .nx-cread[data-k='工作用电']::before { display: none; }
-/* 报错那句（原来在顶上一排）：红字，标题粗一点，放不下省略 */
-.gn .gn-cerr { min-width: 0; overflow-x: clip; text-overflow: ellipsis; color: var(--warn); } /* 只裁左右：上下也裁会切掉字的下沿 */
-.gn .gn-cerr > b { font-weight: 600; }
-.gn .gn-cerr > span { margin-left: 12px; }
+.gn .nx-cbar .nx-cread.first { margin-left: 36px; }
+.gn .nx-cbar .nx-cread.first::before { content: ''; position: absolute; left: -18px; bottom: -4px; width: 1px; height: 19px; background: var(--divider); }
+.gn .nx-cbar .nx-cread + .nx-cread { margin-left: 20px; }
+/* 分两组：这张图怎么样、要建什么。组里只隔开不画线，中间一道竖线；数字粗一点 */
+.gn .nx-cbar .nx-cread + .nx-cread:is([data-k='建筑'], [data-k='共几台'], [data-k='每份几台']) { margin-left: calc(2 * var(--half, 20px) + 1px); }
+.gn .nx-cbar .nx-cread + :is([data-k='建筑'], [data-k='共几台'], [data-k='每份几台'])::before { content: ''; position: absolute; left: calc(-1px - var(--half, 20px)); bottom: -4px; width: 1px; height: 19px; background: var(--divider); }
+.gn .nx-cread :is(.nx-crv, .nx-cru) { color: var(--ink); font-weight: 600; }
+/* 放不下时一档一档收（main.js 的 barSizes 量着加 data-fit，收到第 3 档写「1 2 3」）：
+   1 右边那句提示（通知、建议和「在做哪一步」不收），2 间距收紧，3 利用率，4 现在最好，5 满产，6 一共几台（全球单看一块时多一个页签，写作「建筑」的也收），
+   7 右边「在做哪一步」，8 尺寸（图上标着），9 缩放几成 */
+.gn .nx-cbar[data-fit~='1'] .nx-cnote:not(.keep, .gn-say) { display: none; }
+.gn .nx-cbar[data-fit~='2'] { --half: 13px; }
+.gn .nx-cbar[data-fit~='2'] .nx-cread + .nx-cread:not([data-k='建筑'], [data-k='共几台'], [data-k='每份几台']) { margin-left: 14px; }
+.gn .nx-cbar > .nx-zoom { padding-left: 20px; }
+.gn .nx-cbar[data-fit~='3'] [data-k='空间利用率'],
+.gn .nx-cbar[data-fit~='4'] [data-k='现在最好'],
+.gn .nx-cbar[data-fit~='5'] [data-k='满产'],
+.gn .nx-cbar[data-fit~='6'] :is([data-k='共几台'], [data-k='每份几台']),
+.gn .nx-cbar[data-fit~='6']:has([data-act='g-whole'] + [data-act='view']) [data-k='建筑'],
+.gn .nx-cbar[data-fit~='7'] .nx-cnote,
+.gn .nx-cbar[data-fit~='8'] :is([data-k='尺寸'], [data-k='南块'], [data-k='北块']),
+.gn .nx-cbar[data-fit~='9'] .nx-zoom-v { display: none; }
 /* 左下角（样图 v4 的 G6）：按钮上面一行两个词带小图标，不加框；上面一道分隔线，中间一道细竖线 */
 .gn-tb { position: relative; flex: none; height: 40px; display: flex; align-items: center; padding: 0 var(--pad); border-top: 1px solid var(--divider); background: var(--paper); font-size: var(--fs-body); }
 .gn-tb > button { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink2); transition: color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)), background-color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
@@ -244,7 +224,7 @@ html:not(:lang(zh)) .gn-strip { grid-template-columns: none; grid-auto-columns: 
 html:not(:lang(zh)) .gn-tb { padding: 0 12px; font-size: 12px; }
 html:not(:lang(zh)) .gn-tb > button { flex: 1 1 auto; white-space: nowrap; }
 .gn-tbi { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; }
-/* 改配方回到工序图后：「生成蓝图」上面一行回到刚才那张 */
+/* 换配方回到工序图后：「生成蓝图」上面一行回到刚才那张 */
 .gn-back { position: relative; flex: none; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--pad); border-top: 1px solid var(--divider); background: var(--paper); font-size: var(--fs-body); color: var(--ink); text-align: left; transition: background-color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
 .gn-back:hover { background: var(--tint); }
 .gn-back > small { font-size: var(--fs-label); color: var(--ink2); }
@@ -294,6 +274,25 @@ body.gn-big .nx-shell::before, body.gn-big .nx-shell::after { display: none; }
 .gn-nbar.warn .gn-nt { color: var(--warn); }
 .gn-nt { margin-left: 28px; overflow-x: clip; text-overflow: ellipsis; }
 .gn-na { position: relative; margin-left: auto; }
+/* 宽屏：通知和建议只占底栏右边，左边读数照常 */
+.gn .nx-cbar .gn-say { position: relative; min-width: 0; display: flex; align-items: flex-end; margin-left: auto; padding-left: 24px; font-size: var(--fs-body); color: var(--ink); }
+.gn-say .gn-ni { left: 24px; bottom: -2px; }
+.gn-say.ok .gn-ni { stroke: var(--ok-ink); stroke-width: 2; }
+.gn-say.info .gn-ni { stroke: none; fill: var(--ink2); }
+.gn-say.warn .gn-ni { stroke: var(--warn); }
+.gn-say .gn-nt { min-width: 0; margin-left: 24px; }
+.gn-say.tip .gn-nt { margin-left: 0; }
+.gn-say .gn-na { flex: none; margin-left: 16px; font-weight: 600; }
+
+/* 要玩家知道的事（parts.js 的 noteCard）：图下面一条，有毛病的上边一道红线。没事不出现，重排、改了设置才走；手机上在最下面，见文件后面 */
+.gn-notice { position: absolute; z-index: 5; left: 50%; bottom: 14px; translate: -50% 0; width: max-content; max-width: calc(100% - 28px); min-height: 50px; display: flex; align-items: center; gap: 16px; padding: 9px 18px 8px; background: var(--paper); border: 1px solid var(--frame); border-top: 3px solid var(--ink); color: var(--ink); }
+.gn-notice.bad { border-top-color: var(--warn); }
+.gn-notice:has(> .gn-notice-b) { padding-right: 10px; }
+.gn-why { margin-right: .5em; }
+.gn-notice-t { flex: none; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.gn-notice-s { min-width: 0; max-height: 84px; overflow-y: auto; font-size: var(--fs-body); line-height: 1.5; text-wrap: pretty; }
+.gn-notice-b { flex: none; height: 32px; margin-left: 8px; padding: 0 14px; background: var(--ink); color: var(--paper); font-size: var(--fs-body); font-weight: 600; transition: opacity var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
+.gn-notice-b:hover { opacity: .85; }
 .gn-na::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6.5px; height: 1.5px; background: var(--ink); }
 
 /* 右栏「用电」（样图 12 右下）：标题、大数字和待机，谁在用（下面一道尺寸线按用电长短），三种发电站各要几台 */
@@ -337,13 +336,6 @@ html:not(:lang(zh)) .gn-pw-row.gen .gn-pw-n { white-space: normal; line-height: 
 /* 科技选项下面一行小字 */
 .gn-note { padding: 19px var(--pad) 0; font-size: var(--fs-label); color: var(--ink2); }
 
-/* 报错：顶上一排换成一句话（三角在「栏左 + 24」，标题 18 号、说明 14 号）；图上那条线红虚线，圈出来 */
-.gn-err { position: relative; height: 72px; flex: none; }
-.gn-err::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--frame-w) / -2); height: var(--frame-w); background: var(--frame); z-index: 2; }
-.gn-err-i { position: absolute; left: 23px; top: 23px; fill: none; stroke: var(--warn); stroke-width: 1.8; stroke-linejoin: miter; }
-.gn-err-t { position: absolute; left: 68px; bottom: 40px; font-size: var(--fs-name); font-weight: 600; color: var(--warn); }
-.gn-err-s { position: absolute; left: 68px; bottom: 17px; font-size: var(--fs-body); }
-.gn[data-look='error'] .nx-cnote { color: var(--warn); }
 /* 工序图页底栏那句（点击卡片改为外部供应、生成中在做哪一步）：靠右、贴着右栏那道线；字深一档、正文字号（用户 12/25「让字更明显」） */
 .gn:is([data-look='open'], [data-look='run']) .nx-cbar .nx-cnote { min-width: 0; margin-left: auto; padding-left: 24px; overflow-x: clip; text-overflow: ellipsis; font-size: var(--fs-body); color: var(--ink); }
 /* 工序图页（右栏开着）：右栏一直伸到页底，底栏只在画布底下、到右栏那道线为止，那句靠右贴着这道线（用户 12/25 标注图） */
@@ -425,8 +417,9 @@ html:not(:lang(zh)) .gn-xt.two { -webkit-line-clamp: 3; line-height: 10px; paddi
 .gn-xc:has(> .gn-xt.two) > .nx-ic { --s: 20px !important; } /* 名字两行时图标小一号，卡片高 72 放得下 */
 .gn-xr { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .gn-xr.long { flex-direction: column; align-items: center; gap: 0; line-height: 12px; } /* 数长了，几台另起一行 */
-.gn-xc:has(> .gn-xr.long) { gap: 1px; padding-block: 2px; }
-.gn-xc:has(> .gn-xr.long) > .nx-ic { --s: 20px !important; }
+html:not(:lang(zh), :lang(ja), :lang(ko)) .gn-xr.tag { flex-direction: column; align-items: center; gap: 0; line-height: 12px; } /* 「送来」「副产」外语长，另起一行 */
+.gn-xc:has(> .gn-xr.long), html:not(:lang(zh), :lang(ja), :lang(ko)) .gn-xc:has(> .gn-xr.tag) { gap: 1px; padding-block: 2px; }
+.gn-xc:has(> .gn-xr.long) > .nx-ic, html:not(:lang(zh), :lang(ja), :lang(ko)) .gn-xc:has(> .gn-xr.tag) > .nx-ic { --s: 20px !important; }
 .gn-xr .num { font-size: var(--fs-body); }
 .gn-xn { font-size: var(--fs-label); color: var(--ink2); }
 .gn-retry { color: var(--ink); border-bottom: 1px solid currentColor; }
@@ -438,10 +431,11 @@ html:not(:lang(zh)) .gn-xt.two { -webkit-line-clamp: 3; line-height: 10px; paddi
 .gn-xside > .nx-scroll > header.nx-head:nth-of-type(2) { margin-top: auto; }
 .gn-xside[hidden] { display: none; }
 .gn-xside::before { content: ''; position: absolute; left: calc(var(--frame-w) / -2); top: 0; bottom: 0; width: var(--frame-w); background: var(--frame); z-index: 3; }
-/* 画好后的右栏（同旧版 4.6 的「楼层与用电」，用户 12/25）：从复制那格下面一直到底栏，宽同左栏；上面两个页签，下面楼层卡片（名字、几格、小图）或用电。
+/* 画好后的右栏（同旧版 4.6 的「楼层与用电」，用户 12/25）：从复制那格下面一直到页底（底栏只在画布底下，同生成前），宽同左栏；上面两个页签，下面楼层卡片（名字、几格、小图）或用电。
    画布让出这一栏；宽屏时底栏的楼层按钮藏起来（窄屏没有右栏，还用底栏的） */
-.gn.gn-railed .gn-canvas { grid-column: 1; }
-.gn-rail { position: relative; grid-column: 2; grid-row: 2; min-height: 0; display: flex; flex-direction: column; background: var(--paper); }
+.gn.gn-railed .gn-canvas, .gn.gn-railed .nx-mid > .gn-slot > .nx-cbar { grid-column: 1; }
+.gn.gn-railed .gn-panel { bottom: 0; }
+.gn-rail { position: relative; grid-column: 2; grid-row: 2 / 4; min-height: 0; display: flex; flex-direction: column; background: var(--paper); }
 .gn-rail[hidden] { display: none; }
 .gn-rail::before { content: ''; position: absolute; left: calc(var(--frame-w) / -2); top: 0; bottom: 0; width: var(--frame-w); background: var(--frame); z-index: 3; }
 .gn-rtabs { position: relative; flex: none; height: var(--head-h); display: flex; gap: 22px; padding: 0 var(--pad); }
@@ -465,8 +459,8 @@ html:not(:lang(zh)) .gn-xt.two { -webkit-line-clamp: 3; line-height: 10px; paddi
 .gn-rpw > .gn-pw { padding-top: 4px; }
 @media (width >= 1152px) {
   .gn.gn-railed .nx-cbar .nx-ctabs { display: none; }
-  .gn.gn-railed .nx-cbar .nx-cread.first, .gn.gn-railed .nx-cbar .gn-cerr { margin-left: 0; }
-  .gn.gn-railed .nx-cbar .nx-cread.first::before, .gn.gn-railed .nx-cbar .gn-cerr::before { display: none; }
+  .gn.gn-railed .nx-cbar .nx-cread.first { margin-left: 0; }
+  .gn.gn-railed .nx-cbar .nx-cread.first::before { display: none; }
 }
 .gn-supplied { margin: 0 var(--pad); min-height: var(--row-h); display: flex; align-items: center; gap: var(--icon-gap); font-size: var(--fs-body); }
 .gn-supplied + .gn-supplied { border-top: 1px dotted var(--dot); }
@@ -547,16 +541,12 @@ html:not(:lang(zh)) .gn-mc-d { align-self: start; white-space: normal; line-heig
 /* 图上的字母：一行几样看宽度，字母、图标、产物，后面灰字写用什么做、几台 */
 .gn-abc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); column-gap: var(--pad); }
 .gn-abc li { display: flex; align-items: center; gap: var(--icon-gap); min-width: 0; min-height: 40px; border-bottom: 1px dotted var(--dot); }
-.gn-abc b { flex: none; width: 20px; font-size: var(--fs-name); color: var(--ink); }
+.gn-abc b { flex: none; min-width: 20px; font-size: var(--fs-name); color: var(--ink); }
 .gn-abc .nx-ic { flex: none; }
 .gn-abc-n { min-width: 0; color: var(--ink); overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 html:not(:lang(zh)) .gn-abc-n { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 16px; white-space: normal; overflow-wrap: anywhere; }
 .gn-abc-m { flex: none; display: flex; align-items: baseline; gap: 6px; color: var(--ink2); font-size: var(--fs-label); }
 .gn-abc-n + .gn-abc-m { margin-left: auto; }
-.gn-res-l { margin: 0; padding-left: 18px; }
-.gn-res-l li { margin: 4px 0; }
-.gn-res-l li.err { color: var(--warn); }
-#gn-check { scroll-margin-top: 80px; }
 .gn-fb textarea { display: block; box-sizing: border-box; width: 100%; min-height: 96px; padding: 8px 10px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink); font: inherit; resize: vertical; }
 .gn-fb textarea:focus { outline: none; border-color: var(--ink); }
 .gn-fb-opts { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-size: var(--fs-label); }
@@ -572,7 +562,7 @@ html:not(:lang(zh)) .gn-abc-n { overflow: hidden; display: -webkit-box; -webkit-
 /* 左栏填数的一行（光能、风能利用率，几排 × 几列）：框没有边，下面一道虚线（能改），单位跟在后面 */
 /* 下面带一行小字的：横线画在小字下面，不压字 */
 .gn-numopt.noted::after { display: none; }
-.gn-numopt.noted + .nx-opt-n { margin: -5px var(--pad) 0; padding: 0 0 18px; border-bottom: 1px solid var(--hair); }
+.gn-numopt.noted + .nx-opt-n { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; text-box-trim: none; margin: -5px var(--pad) 0; padding: 0 0 18px; border-bottom: 1px solid var(--hair); }
 .gn-nums { margin-left: auto; display: flex; align-items: flex-end; gap: 4px; }
 .gn-num { width: 52px; padding: 0 0 1px; border: 0; border-bottom: 1px dotted var(--ink2); background: none; color: var(--ink); font: 600 var(--fs-body) var(--font-num); text-align: right; -moz-appearance: textfield; }
 .gn-num::-webkit-inner-spin-button, .gn-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -591,7 +581,8 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 /* 窄屏（样图 8）：两页。设置页是目标、设置和科技选项；图纸页是顶上读数、画布，往下翻那几段也在这页。
    左下角「生成蓝图」「复制蓝图」收起来，下一步在底栏最右那格；点了图上东西的细节接在画布下面 */
 @media (width < 1152px) {
-  .gn-strip, .gn .nx-cread, .gn .gn-cerr { display: none; }
+  .gn-strip, .gn .nx-cread { display: none; }
+  .gn-notice-s { max-height: 126px; } /* 牌子窄，外语行数多：多露两行再滚 */
   body.nx-blueprint[data-ph='set'] .nx-mid, body.nx-blueprint[data-ph='set'] .gn-below { display: none; }
   body.nx-blueprint[data-ph='bp'] .nx-left { display: none; }
   body.gn-page .nx-left > [data-slot='go'] > * { display: none; }
@@ -625,6 +616,11 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 }
 @media (max-width: 640px) {
   .gn-canvas { flex: none; height: 62vh; min-height: 360px; }
+  /* 牌子占满一行：标题一行，原因在下面；报错时右下角的大按钮就是重排、升级，不再写一个 */
+  .gn-notice { width: calc(100% - 20px); max-width: none; bottom: 10px; flex-wrap: wrap; gap: 2px 12px; padding: 7px 12px; }
+  .gn-notice-t { flex: 1; }
+  .gn-notice-s { order: 1; flex: 1 0 100%; }
+  .gn[data-look='error'] .gn-notice-b { display: none; }
   .gn-page .nx-phhot { min-width: 0; padding: 0 10px; }
 }
 
@@ -664,7 +660,6 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 
 /* 画布上的整颗星（globe-map.js）：六块从北到南叠着，两极是从正上方看的圆，不照真比例，都够大好点。没排的涂上用了几成，排好的是真的图（globe-pic.js）；左上角正在改的那块粗框 */
 .gn-planet .gn-view { display: grid; grid-template-rows: minmax(0, 1fr); padding: 24px 32px; overflow: hidden auto; }
-.gn-planet .gn-canvas.xm-band > .gn-view { overflow: hidden auto; }
 /* 每行至少放得下左边那几排字：窗口太矮就整个往下滚，不互相压 */
 .gn-gm { display: grid; grid-template: minmax(min-content, 13fr) minmax(min-content, 11fr) minmax(min-content, 10fr) minmax(min-content, 10fr) minmax(min-content, 11fr) minmax(min-content, 13fr) / max-content minmax(0, 1fr); gap: 12px 24px; }
 .gn-gm-r { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 0; color: var(--ink2); }
@@ -704,17 +699,21 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 .gn-gm-b > img { position: absolute; inset: 0; width: 100%; height: 100%; }
 [data-theme='dark'] .gn-gm-b > img { filter: invert(1) hue-rotate(180deg); }
 .gn-gm-f { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 16%, var(--paper)); }
-.over .gn-gm-f { background: color-mix(in srgb, var(--warn) 40%, var(--paper)); }
+/* 排不了的那块：同图下面那条牌子，白底黑字、上边一道红线（两极是圆的，描一圈）。
+   没排成就没有「用了几成」，灰底不涂；还能拖着调产量的留着，看得出拖到哪 */
+.gn-gm-r.bad > .gn-gm-b:not(.can) > .gn-gm-f { display: none; }
 .gn-gm-b > .nx-ic { position: relative; }
 /* 排不了的原因：写在那一块正中间 */
-.gn-gm-e { position: relative; max-width: 100%; padding: 4px 10px; font-size: var(--fs-label); line-height: 1.5; color: var(--warn); background: var(--paper); white-space: normal; }
+.gn-gm-e { position: relative; z-index: 1; max-width: 100%; padding: 4px 10px; font-size: var(--fs-body); line-height: 1.5; color: var(--ink); white-space: normal; }
 .gn-gm-e > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 放不下的收住，整句写在底栏 */
-.pole .gn-gm-e { padding: 2px 6px; }
+.pole .gn-gm-e { padding: 2px 6px; font-size: var(--fs-label); }
 .gn-gm-r.off > .gn-gm-b { background: none; color: var(--ink3); }
 .gn-gm-r.off > .gn-gm-b::after { border-style: dashed; }
 .gn-gm-r.off > .gn-gm-b:enabled:hover { color: var(--ink); }
 .gn-gm-b:enabled:hover::after { border-color: var(--ink); }
 .gn-gm-r.at > .gn-gm-b::after { border: 2px solid var(--ink); }
+.gn-gm-r:is(.bad, .over) > .gn-gm-b::after { z-index: 1; border-top: 3px solid var(--warn); }
+.gn-gm-r.pole:is(.bad, .over) > .gn-gm-b::after { border: 2px solid var(--warn); }
 .gn-gm-b.can { cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .gn-gm-b.take { cursor: pointer; }
 /* 把手：涂色的边上一道粗线 */
@@ -725,7 +724,6 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 .gn-nearbar > * { pointer-events: auto; }
 .gn-nearbar > b { padding: 9px 4px; margin: 0 -4px; background: var(--paper); }
 .gn-nearbar[hidden] { display: none; }
-.gn-canvas.xm-band > .gn-nearbar { top: calc(var(--xm-band, 55px) + 10px); }
 .gn-near { height: 32px; padding: 0 12px; background: var(--paper); border: 1px solid var(--hair); }
 .gn-near:enabled:hover, .gn-near.on { border-color: var(--ink); }
 .gn-near:disabled { cursor: default; color: var(--ink3); }
@@ -777,6 +775,7 @@ html:not(:lang(zh)) .gn-num::placeholder { font-size: 12px; }
 .gn-gl-c .gn-gl-n { font-size: var(--fs-label); color: var(--ink2); }
 .gn-gl-c .gn-gl-b:hover .gn-gl-n { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .gn-gl-c .did, .gn-gl-c .did .gn-gl-n { color: var(--ink3); }
+.gn-gl-c > a.gn-gl-b { padding: 0 var(--pad); }
 .gn-gl-t { position: relative; padding: 20px 0 12px; }
 .gn-gl-t > .nx-label { padding: 0 var(--pad); }
 .gn-gl-p { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 16px var(--pad) 14px; }

@@ -1,6 +1,7 @@
 // 一次 planFrame 第一段以后接着搜：没达标的加重面积再搜，网页的一直搜到达标、没进展或到时间。
 import { item, realItem } from '../gamedata.js';
 import { hardOf } from './frame-control.js';
+import { OUT_LANES } from './layout/belts.js';
 import { softKind } from './layout/score.js';
 import { productCapOf } from './route.js';
 import { PILE_LADDER, PLAN_HEADROOM_MS, PLAN_PENALTY_REMAIN, PLAN_SPACE_GAIN, PLAN_WAIT_HARD, PLAN_WAIT_OK, PLAN_WAIT_SPRAY } from './tuning-live.js';
@@ -20,7 +21,7 @@ function shortItems(L) {
 
 /** 接着搜的两段循环。frame：planFrame 共用的东西 */
 export function frameRounds(frame) {
-  const { calc, options, graph, routeOptions, big, pileAuto, effectiveTargetSpace, lanky, carving, choose, originalSpace, needsRetry, deadline,
+  const { calc, options, graph, strip, routeOptions, big, pileAuto, effectiveTargetSpace, lanky, carving, choose, originalSpace, needsRetry, deadline,
     retrySearch, beginOf, ctx, markPile, finishSearch, dropPre, startNext, settle, pushUp, hopeLost, handNow, handBack, hopeless, repriced, met,
     stopAt, segCap, untilSearch } = frame;
 
@@ -31,19 +32,47 @@ export function frameRounds(frame) {
   // 有精炼厂的大线，每个内核头几段（relay.pile）先不拆，照原样接着搜：集装机贴着精炼厂会红（game-rules 第 98 条），放不下多半只是这张恰好没留出地方，拆了更挤、更排不成。
   // 别的线马上拆：带子上全是出料的，再搜也没地方（108 台的铁块、120 台的磁线圈等着只会慢一倍）
   let pileHold = big && graph.groups.some((g) => g.factoryId === REFINERY) ? options.relay?.pile ?? 0 : 0;
+  /**
+   * 大跨线图往对面那块送的料（westItems）：退到 PILE_LADDER[k] 这一档，这种料一共要拆成几条带。每条带都剩一点零头要送，
+   * 超过 OUT_LANES 条就收不拢、两块接不起来，不许退到那一档。别的料、别的图返回 0（不管）
+   */
+  const sentBy = (id, k) => {
+    if (!options.dense || !routeOptions.westItems?.some((it) => realItem(it) === id)) return 0;
+    const cap = productCapOf({ ...routeOptions, pileModel: PILE_LADDER[k], ...(PILE_LADDER[k] ? null : { pilers: false }) });
+    let most = 0;
+    for (const f of graph.items.values()) if (realItem(f.itemId) === id && f.consumers.some((c) => c.to === 'OUT')) most = Math.max(most, Math.ceil(f.rate / cap - 1e-6));
+    return most;
+  };
+  /** 这几种产物（编号 → 一条带的量）一条带少叠一档 */
+  const pileDown = (want) => {
+    const now = new Map(routeOptions.pileItems);
+    for (const [id, rate] of want) {
+      let k = PILE_LADDER.indexOf(now.get(id)) + 1;
+      while (k < PILE_LADDER.length - 1 && productCapOf({ ...routeOptions, pileModel: PILE_LADDER[k] }) >= rate) k++;
+      if (k < PILE_LADDER.length && sentBy(id, k) <= OUT_LANES) now.set(id, PILE_LADDER[k]);
+    }
+    if (now.size) routeOptions.pileItems = [...now];
+  };
+  const told = new WeakSet(); // 跨线的块：已经照它退过一档的图
   const relaxPile = () => {
     const L = frame.pick.layout;
+    if (strip) {
+      // 跨线图的一块总是几样一起差着，等不到「只差集装机」：这几段里有放不下集装机的就退一档
+      if (!pileAuto || frame.finished.some((x) => x.layout.feasible)) return;
+      const want = new Map();
+      for (const { layout } of frame.finished) {
+        if (!layout.stackShort || told.has(layout)) continue;
+        told.add(layout);
+        for (const [id, rate] of shortItems(layout)) want.set(id, Math.max(rate, want.get(id) ?? 0));
+      }
+      pileDown(want);
+      return;
+    }
     if (!pileAuto || L.feasible || !L.stackShort || L.sprayMissed) return;
     if (pileHold-- > 0) return;
     // 细长（lanky）和长宽比一样不挡：它不是集装机的事，也不因它放宽（上面先看 stackShort）。差几台供电也不挡：换个排法多半就有了
     if (!L.penalties.every((x) => (x.kind === 'belt' && x.msg === L.stackShort) || softKind(x.kind) || x.kind === 'lanky' || x.kind === 'power')) return;
-    const now = new Map(routeOptions.pileItems);
-    for (const [id, rate] of shortItems(L)) {
-      let k = PILE_LADDER.indexOf(now.get(id)) + 1;
-      while (k < PILE_LADDER.length - 1 && productCapOf({ ...routeOptions, pileModel: PILE_LADDER[k] }) >= rate) k++;
-      if (k < PILE_LADDER.length) now.set(id, PILE_LADDER[k]);
-    }
-    if (now.size) routeOptions.pileItems = [...now];
+    pileDown(shortItems(L));
   };
   // 每段搜完报给 onRound（网页的进度条、考卷的逐段记录）：罚分合计、还剩几处毛病、是否太细长只给考卷分析「什么时候该认输」用
   const roundInfo = () => ({ round: frame.rounds, space: frame.pick.layout.space.space, feasible: !!frame.pick.layout.feasible, target: effectiveTargetSpace, pen: frame.pick.layout.penalties.reduce((a, x) => a + (x.amount ?? 0), 0), faults: hardOf(frame.pick.layout).length, lanky: lanky(frame.pick.layout) });

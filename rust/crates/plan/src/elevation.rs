@@ -255,6 +255,8 @@ pub struct CellsFor {
     gaps: Vec<[f64; 2]>,
     /// 段 ID → 走廊里多走的那一格地面 [x, y]（只有靠左侧站列时有）
     corridor_step: HashMap<u32, [f64; 2]>,
+    /// opt.trackCuts：带子能半路换轨道（折线），只有跨线的块开
+    cuts: bool,
 }
 
 impl CellsFor {
@@ -274,6 +276,7 @@ impl CellsFor {
 
     /// 同 [`CellsFor::of`]，重填这一份
     fn fill_from(&mut self, c: &RouteCtx) {
+        self.cuts = c.opt.track_cuts;
         self.fill(
             &c.segments,
             c.lab_gaps.as_deref().unwrap_or(&[]),
@@ -595,7 +598,10 @@ impl CellsFor {
         let s0 = self.segs[from as usize];
         let s1 = self.segs[to as usize];
         run_x(&mut r.cells, nz(s0.exit_x) + s0.dout, xv, s0.dout, s0.y, l);
-        past_y(&mut r.cells, s0.y, s1.y, xv, l);
+        // 折线（tracks.rs 的 trackCuts，只有跨线的块开）段首就在竖直那一列、同一列原地换轨道：走到它前一格为止，段首那格自己落地；上下挨着的地面直接接上
+        let below = self.cuts && s1.entry_x == Some(xv);
+        let end = if below { s1.y - jsmath::sign(s1.y - s0.y) } else { s1.y };
+        past_y(&mut r.cells, s0.y, end, xv, l);
         run_x(
             &mut r.cells,
             xv + s1.dir,
@@ -604,6 +610,9 @@ impl CellsFor {
             s1.y,
             l,
         );
+        if r.cells.is_empty() && below && s0.exit_x == Some(xv) {
+            return;
+        }
         if r.cells.is_empty() {
             r.cells.push([xv, s0.y, l]);
         }

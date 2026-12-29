@@ -1,8 +1,9 @@
 // 网页后台（web/src/worker.js）的一段：继续优化。
-import { canPlanMore, planMoreAsync } from '../../../src/plan/index.js';
-import { IMPROVE_MS, IMPROVE_RESTARTS, MORE_LONG_MS } from '../../../src/plan/tuning-live.js';
+import { canPlanMore, planLineAsync, planMoreAsync } from '../../../src/plan/index.js';
+import { IMPROVE_MS, IMPROVE_RESTARTS, MORE_FOLDED, MORE_LONG_MS, MORE_RELAY } from '../../../src/plan/tuning-live.js';
+import { foldable } from './fold.js';
 import { cancelled, stopped } from './progress.js';
-import { checkMore } from './recheck.js';
+import { checkMore, checkWhole, lookOf } from './recheck.js';
 import { hub } from './state.js';
 import { engineApply, poolReady } from './threads.js';
 
@@ -31,14 +32,30 @@ export async function improve(id, ms) {
   // 排法 → 页面上那张的结果。页面要显示哪张只照规划器手上的排法从这里取，两边错不开
   const pages = new WeakMap([[m.plan.layout, m.d]]);
   const accept = async (list, best, room) => {
-    const got = await checkMore(list, { m, now: pages.get(best.layout), pool, halted, room: (x) => room(x ?? best) });
+    const got = await checkMore(list, { m, now: pages.get(best.layout), pool, halted, room: (x) => room(x ?? best), strict: !!whole });
     if (got) pages.set(got.next.layout, got.d);
     return got?.next ?? null;
   };
+  // 重排的一整回照首次出图那样叠完再比（MORE_FOLDED）。不叠带的照旧先看平铺的大小
+  const whole = MORE_FOLDED && pool && foldable(m.p) ? {
+    relay: MORE_RELAY,
+    start: (calc, o) => planLineAsync(calc, o, pool),
+    whole: async (plan, best, room) => {
+      let got = null;
+      try {
+        got = await checkWhole(plan, { m, id, now: pages.get(best.layout), pool, halted, room: () => room(best) });
+      } catch (e) {
+        if (!halted()) console.warn('[dsp-handcraft] 这一回没查成，接着搜：', e);
+      }
+      if (got) pages.set(got.next.layout, got.d);
+      return got?.next ?? null;
+    },
+    look: (x) => pages.has(x.layout) ? lookOf(pages.get(x.layout)) : null,
+  } : null;
   let next;
   const hold = {};
   try {
-    next = await planMoreAsync(m.plan, { ms, restart, until, hold, onRound, accept, cancelled: halted }, pool);
+    next = await planMoreAsync(m.plan, { ms, restart, until, hold, onRound, accept, ...whole, cancelled: halted }, pool);
   } catch (e) {
     if (cancelled.has(id)) return { error: '已取消本轮生成。' };
     if (!stopped.has(id)) return { error: e.message };

@@ -17,6 +17,7 @@
 // 坐标：站中心 (0, 0)，x 向东、y 向北；出图时整体平移到从 0 开始。
 // 站口位置（checker 的 STATION_SLOT，口那节带子在站中心 ±2 格）：北 0/1/2 在 x = +1/0/−1，西 3/4/5 在 y = +1/0/−1，
 // 南 6/7/8 在 x = −1/0/+1，东 9/10/11 在 y = −1/0/+1。用户的两张原图都用了南北两侧的口，位置和这张表一样。
+import { beltCount } from '../emit/belt-label.js';
 import { toStr } from '../vendor/codec/parser.js';
 import { recipe as recipeOf, recipesProducing, item, factory, SPRAY_LEVELS, PILE_SORTER_TECH, slotPoint, powerApart, powerCells, substationPad, powerHugs, STATION_CLEAR, STATION_EW, SUBSTATION_GAP, SUBSTATION_EW, latZone, freeZone, widestEW, LAT_ZONE_KEYS, GAME_BOXES, LEVEL_M, BELT_BALL, CELL_M, STATION_GAP, STATION_GAP_PLS, labSide, SIDE_SLOT, faceTooClose, EXTRA_MODELS, GAME_VERSION } from '../gamedata.js';
 import { SORTER_PORTS, SORTER_SPEED } from '../rules/sorter.js';
@@ -916,15 +917,34 @@ const pasteZone = (o) => (o.geoZone === 'equator' || o.geoZone === 'high' ? free
 /** 一份 W × H（nodes 是里头的供电设施）几份照 grid 叠起来，电连不连得成一张网：和独立检查一样，照叠好的行数算能贴到的最宽的格 */
 const joinsUp = (nodes, grid, W, H, Dx, Dy, o) => !o.power || !!linkPoles(nodes, grid, W, H, Dx, Dy, { ...o, powerEw: o.geoZone ? widestEW(pasteZone(o), grid.height) : o.powerEw });
 
+/** 满载只贴同一张，选装得下且能整除总数的最大份数。 */
+export function fullStack(copies, capacity) {
+  let n = Math.min(copies, capacity);
+  while (copies % n) n--;
+  return n;
+}
+
 /** 叠好的一份（emit 的返回）几份叠成一张排几行几列（stackCopies）、隔多远。叠带的先挑电连得上的 */
-function sheetOf(one, { copies, o, lim }) {
+function sheetOf(one, { copies, o, lim, stackZone, full = false }) {
   const { width, height, trim = 0 } = one;
   const { Dx, Dy, subs } = pitchOf(one, o);
   const nodes = subs.map((b) => b.localOffset[0]);
   const linked = (grid) => joinsUp(nodes, grid, width, height, Dx, Dy, o);
   // 几行几列照站前收紧之前的宽度挑：单份窄了几列就改成左右排，整张反而更大
-  const grid = o.noStation ? columnOf(copies, width, height, Dy, lim) : gridOf(copies, width + trim, height, Dx + trim, Dy, lim, one.folded ? linked : null);
-  return { Dx, Dy, subs, grid, linked: copies < 2 || linked(grid) };
+  const fit = (n) => {
+    const grid = o.noStation ? columnOf(n, width, height, Dy, lim) : gridOf(n, width + trim, height, Dx + trim, Dy, lim, one.folded ? linked : null);
+    // 高纬度叠得太高，试着往东排。不能少放一份，也不能把后一列的带口堵住。
+    if (stackZone && !o.noStation && grid.height > stackZone.rows && height <= stackZone.rows) {
+      const wide = gridOf(n, width, height, Dx, Dy, stackZone, linked);
+      if (wide.width <= stackZone.cells && wide.rowsPer * wide.cols >= n && linked(wide)) return wide;
+    }
+    return grid;
+  };
+  let grid = fit(copies);
+  const capacity = Math.min(copies, grid.rowsPer * grid.cols);
+  const count = full ? fullStack(copies, capacity) : capacity;
+  if (count < capacity) grid = fit(count);
+  return { Dx, Dy, subs, grid, count, linked: copies < 2 || linked(grid) };
 }
 
 /** 收主产物的带分两段时西段收几台（从西数第 k 台起是东段）：一条带运不过来才分，两段各不超过带速、尽量一样长；分不了返回 null */
@@ -1723,7 +1743,7 @@ export function oneTower(itemId, belts = 1, opts = {}) {
   const o = optionsOf(opts);
   if (o.full) return fullStations(itemId, fullTower(itemId, opts), o.stations, opts);
   const r = towerOne(itemId, belts, opts, o);
-  return o.noStation ? r.bare() : r;
+  return o.noStation ? r.bare() : r.wide ? r.wide() : r;
 }
 /** 平铺和叠带各排一次，挑小的 */
 function towerOne(itemId, belts, opts, o) {
@@ -2160,7 +2180,11 @@ function layTower(itemId, belts, opts, o, fold) {
   const made = (b, o, trim) => {
     const one = { ...emit(b, { r, g, o, mr, main, want, need, n, copies, perBelt, capIn, capOut, beltMin, itemId, belts }), trim };
     one.linked = sheetOf(one, { copies, o, lim }).linked;
-    return stackCopies(one, { copies, o, lim, itemId, perBelt, belts });
+    // 先按原来的长宽挑平铺或叠带，选定了再横排，免得变长了反而选不上。
+    const args = { copies, o, lim, itemId, perBelt, belts };
+    const result = stackCopies(one, args);
+    if (o.stackZone && !o.noStation && result.height > o.stackZone.rows && one.height <= o.stackZone.rows) result.wide = () => stackCopies(one, { ...args, stackZone: o.stackZone });
+    return result;
   };
   if (!o.noStation) return made(best, o, trim);
   // 不接站：先给有站的，几份、叠不叠带都拿它比；选定的那张再切（bare）
@@ -2235,11 +2259,13 @@ function emit(best, ctx) {
   const HEAD = (dx, dy) => (dx > 0 ? 90 : dx < 0 ? 270 : dy > 0 ? 0 : 180);
   const beltId = BELT_ID[o.belt];
   const beltAt = new Map();
-  const chain = (cells) => {
+  const labels = [], labelAt = new Map();
+  const chain = (cells, label) => {
     const list = cells.map(([x, y, z]) => {
       const b = add(fresh(beltId, x, y, z));
       Object.assign(b, { outputToSlot: 1, inputToSlot: 1, inputFromSlot: 0, outputFromSlot: 0 });
       beltAt.set(`${x},${y},${z}`, b);
+      if (label) labelAt.set(b, label);
       return b;
     });
     list.forEach((b, i) => {
@@ -2253,14 +2279,14 @@ function emit(best, ctx) {
     return list;
   };
   for (const b of d.belts) {
-    const list = chain(b.cells);
+    const label = { iconId: b.item, count: 0 };
+    labels.push(label);
+    const list = chain(b.cells, label);
     const st = sts[b.st ?? 0]; // 不接站的没有：口空着，自己接
     if (st && b.role === 'in') Object.assign(list[0], { inputObjIdx: st.index, inputFromSlot: b.slot });
     else if (st) Object.assign(list[list.length - 1], { outputObjIdx: st.index, outputToSlot: b.slot });
     // 接站（不接站就是开口）那头贴物品标签（同排产线）
-    const it = items.find((x) => x.id === b.item);
-    const users = d.sorters.filter((s) => s.item === b.item && pw.lost && !pw.lost.has(s.key)).length;
-    (b.role === 'in' ? list[0] : list[list.length - 1]).parameters = { iconId: it.id, count: Math.round(users * it.rate / Math.max(1, d.belts.filter((x) => x.item === b.item).length)) };
+    (b.role === 'in' ? list[0] : list[list.length - 1]).parameters = label;
   }
   // 一条带从侧面并进另一条（侧口竖带、集装机那几条合产物的）：最后一节从流向右边（2 号）或左边（3 号）并进去
   const mergeInto = (list, trunk) => {
@@ -2274,7 +2300,7 @@ function emit(best, ctx) {
     const at = `${merge[0]},${merge[1]},${merge[2] ?? 0}`;
     const trunk = beltAt.get(at);
     if (!trunk) return null;
-    const list = chain([...cells, merge]).slice(0, -1); // 最后那格（被并进的带）只用来定朝向
+    const list = chain([...cells, merge], labelAt.get(trunk)).slice(0, -1); // 最后那格（被并进的带）只用来定朝向
     B.splice(B.length - 1, 1);
     beltAt.set(at, trunk);
     mergeInto(list, trunk);
@@ -2286,15 +2312,22 @@ function emit(best, ctx) {
   const proUp = d.pro?.up ? chain(d.pro.up) : []; // 两座站：右边那条从下往上流，和左边的在最后连起来
   // 喷涂机
   for (const c of d.coaters) add(Object.assign(fresh(COATER, c.x, c.y, 0, c.yaw ?? 90), { outputToSlot: 14, inputFromSlot: 15, outputFromSlot: 15, inputToSlot: 14 }));
-  // 分拣器
-  const addSorter = () => add(Object.assign(fresh(o.sorter, 0, 0), SORTER_PORTS));
+  // 并进来的短带也算到同一个口。一台工厂同一种物品有几根分拣器，各分一份。
+  const taps = new Map();
+  const addSorter = (key, bt) => {
+    const label = labelAt.get(bt);
+    const id = `${key}|${label.iconId}`;
+    if (!taps.has(id)) taps.set(id, { key, ports: [] });
+    taps.get(id).ports.push(label);
+    return add(Object.assign(fresh(o.sorter, 0, 0), SORTER_PORTS));
+  };
   for (const s of d.sorters) {
     const f = factoryAt.get(`${s.cx},${s.cy}`);
     if (!f) continue; // 被配电站顶掉的那台
     const bt = beltAt.get(`${s.cx + s.off},${s.beltY},${s.z ?? 0}`);
     if (!bt) throw new Error(`一塔一物：(${s.cx + s.off},${s.beltY}) 没有带子`);
     const pt = slotAt(g, s.side, s.off);
-    const so = addSorter();
+    const so = addSorter(s.key, bt);
     const beltPt = { x: s.cx + pt.dx, y: s.beltY, z: s.z ? ARM_AT_HALF : 0 };
     const edgePt = { x: s.cx + pt.dx, y: s.cy + pt.dy, z: 0 };
     if (s.role === 'in') {
@@ -2315,8 +2348,8 @@ function emit(best, ctx) {
     if (!f) continue;
     const list = chainInto(t.cells, t.merge);
     if (!list) throw new Error(`一塔一物：(${t.merge[0]},${t.merge[1]}) 没有带子`);
-    const so = addSorter();
     const bt = list.find((b) => b.localOffset[0].y === Math.round(t.put[1])) ?? list[0];
+    const so = addSorter(t.key, bt);
     so.localOffset = [{ x: t.pick[0], y: t.pick[1], z: 0 }, { x: t.put[0], y: t.put[1], z: 0 }];
     Object.assign(so, { inputObjIdx: f.index, inputFromSlot: t.slot, outputObjIdx: bt.index, outputToSlot: -1, filterId: t.item, yaw: [90, 90], parameters: { length: t.len } });
   }
@@ -2327,9 +2360,9 @@ function emit(best, ctx) {
     const list = chainInto(q.cells, q.merge);
     if (!list) throw new Error(`一塔一物：(${q.merge[0]},${q.merge[1]}) 没有带子`);
     for (const p of taps) {
-      const so = addSorter();
-      so.localOffset = [{ x: p.pick[0], y: p.pick[1], z: 0 }, { x: p.put[0], y: p.put[1], z: 0 }];
       const bt = list.find((b) => b.localOffset[0].y === Math.round(p.put[1]));
+      const so = addSorter(p.key, bt);
+      so.localOffset = [{ x: p.pick[0], y: p.pick[1], z: 0 }, { x: p.put[0], y: p.put[1], z: 0 }];
       const yaw = p.put[0] > p.pick[0] ? 90 : 270;
       Object.assign(so, { inputObjIdx: factoryAt.get(`${p.cx},${p.cy}`).index, inputFromSlot: p.slot, outputObjIdx: bt.index, outputToSlot: -1, filterId: q.item, yaw: [yaw, yaw], parameters: { length: p.len } });
     }
@@ -2373,6 +2406,14 @@ function emit(best, ctx) {
   const flow = d.plan.kind === 'comb' ? combFlow(d, pw, items, main, capOf) : null; // 两座站共用通道的：最外侧的通道只供一排，上面那样算会多报
   const outRate = flow ? Math.min(most, flow.total) : most;
   const k = outRate / (units * main.rate); // 0~1
+  for (const { key, ports } of taps.values()) {
+    const share = (flow ? flow.work.get(key) : 1) / ports.length;
+    for (const label of ports) label.count += share;
+  }
+  for (const label of labels) {
+    const it = items.find((x) => x.id === label.iconId);
+    label.count = beltCount(label.count * it.rate * (flow ? outRate / flow.total : k));
+  }
   const sprayedPerMin = mr.inputs.reduce((a, it) => a + it.rate * units * k, 0);
   const proPerMin = sp ? sprayedPerMin / sp.sprays : 0;
   const workMW = (machines * (item(g.id).power ?? 0) * (mr.mode === 'speed' ? 1 + [0, 0.3, 0.7, 1.5][o.spray] : mr.mode === 'extra' ? 1 + [0, 0.3, 0.7, 1.5][o.spray] : 1)) / 1e6;
@@ -2486,7 +2527,7 @@ function combFlow(d, pw, items, main, capOf) {
     if (far < 1e-9) break;
   }
   const mouths = lines.filter((l) => l.it === main).map((l) => l.on.reduce((a, t) => a + t.v * x.get(t.key), 0));
-  return { total: mouths.reduce((a, b) => a + b, 0), mouths };
+  return { total: mouths.reduce((a, b) => a + b, 0), mouths, work: x };
 }
 
 /** 把带子 a 接到 b（a 的朝向改成 yaw） */
@@ -2532,7 +2573,7 @@ function pitchOf({ bp, width, height, span = 0 }, o) {
  * 还叠不下的就要贴几张。返回的产量、台数、原料都是整张的；copies 一共几份，stack 这张叠了几份，sheets 要贴几张。
  * full：满载几座（fullStations），说明按「座」写
  */
-function stackCopies(res, { copies, o, lim, itemId, perBelt, belts, full = false }) {
+function stackCopies(res, { copies, o, lim, itemId, perBelt, belts, full = false, stackZone = full && o.stackZone }) {
   const one = { ...res, copies, stack: 1, sheets: copies, perCopy: res.outRate };
   if (copies <= 1) return one;
   const fmt2 = (v) => String(+v.toFixed(2));
@@ -2541,9 +2582,8 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts, full = false
   const B0 = res.bp.buildings;
   const len = B0.length;
   const P = (b) => b.localOffset[0];
-  const { Dx, Dy, subs, grid: { rowsPer, cols } } = sheetOf(res, { copies, o, lim });
-  const count = Math.min(copies, rowsPer * cols);
-  if (count <= 1) return full ? { ...one, notes: [`满载 ${copies} ${unit}：${lim ? `${lim.name}的纬度带` : ''}一张只放得下一${unit}，要贴 ${copies} 张，每张一样（${each}）。`, ...res.notes] } : one;
+  const { Dx, Dy, subs, count, grid: { rowsPer, cols } } = sheetOf(res, { copies, o, lim, stackZone, full });
+  if (count <= 1) return full ? { ...one, notes: [`要贴 ${copies} 张。`, ...res.notes] } : one;
   const at = (j) => ({ col: Math.floor(j / rowsPer), row: j % rowsPer });
   const B = [];
   // 两座站：两边的增产剂带在下沿连起来的那一截（每份的最后几个建筑）只有每列最下面那份留着，别的份不要
@@ -2623,8 +2663,8 @@ function stackCopies(res, { copies, o, lim, itemId, perBelt, belts, full = false
   };
   // 台数、原料产物、喷涂那几句说的是一份的，前面写明
   const notes = res.notes.filter((t) => !/^([一两]座站接不下|一份排不下)/.test(t)).map((t) => (t.startsWith(`${res.factoryName} `) || /^(原料：|每条(出站的)?原料带)/.test(t) ? (full && !res.span ? `每${unit}：${t}` : `每份：${t}`) : t));
-  if (full && res.span && !o.noStation) notes.unshift(`满载 ${copies} 组：每组两座站、${fmt2(res.belts)} 带、${fmt2(res.outRate)}/分。`, ...(sheets > 1 ? [`${lim ? `${lim.name}的纬度带一张只叠得下 ${count} 份，` : ''}要贴 ${sheets} 张。`] : []));
-  else if (full) notes.unshift(`满载 ${copies} ${unit}${sheets > 1 ? `，一张叠 ${count} ${unit}` : '叠成这一张'}（${cols === 1 ? `往北一${unit}${unit}叠` : rowsPer === 1 ? '往东一座座并排' : `${cols} 列、每列最多 ${rowsPer} 座`}，${each}）${res.pro && rowsPer > 1 ? `，${cols > 1 ? '每列的' : ''}增产剂带上下连成一条` : ''}${sheets > 1 ? `；${lim ? `${lim.name}的纬度带一张只叠得下 ${count} ${unit}，` : ''}要贴 ${sheets} 张` : ''}。`);
+  if (full && res.span && !o.noStation) notes.unshift(`满载 ${copies} 组：每组两座站、${fmt2(res.belts)} 带、${fmt2(res.outRate)}/分。`, ...(sheets > 1 ? [`要贴 ${sheets} 张。`] : []));
+  else if (full) notes.unshift(`满载 ${copies} ${unit}${sheets > 1 ? `，一张叠 ${count} ${unit}` : '叠成这一张'}（${cols === 1 ? `往北一${unit}${unit}叠` : rowsPer === 1 ? '往东一座座并排' : `${cols} 列、每列最多 ${rowsPer} 座`}，${each}）${res.pro && rowsPer > 1 ? `，${cols > 1 ? '每列的' : ''}增产剂带上下连成一条` : ''}${sheets > 1 ? `；要贴 ${sheets} 张` : ''}。`);
   else {
     notes.unshift(
       o.noStation ? `一份排不下 ${fmt(belts)} 带（${fmt(belts * perBelt)}/分）：${count} 份叠成这一张（往北一份份叠，每份 ${fmt(res.outRate)}/分）。` : `${res.span ? '两' : '一'}座站接不下 ${fmt(belts)} 带（${fmt(belts * perBelt)}/分）：${count} 份叠成这一张（${cols === 1 ? '往北一份份叠' : rowsPer === 1 ? '往东一份份并排' : `${cols} 列、每列最多 ${rowsPer} 份`}，每份${res.span ? '两' : '一'}座站、${fmt(res.outRate)}/分）。`,

@@ -5,7 +5,7 @@ import { numEm } from './digit.js';
 import { html } from './html.js';
 import { chev, cross, plus, minus, go, copy, find, check } from './glyphs.js';
 import { icon, labelOf } from './icon.js';
-import { num } from '../lib/format.js';
+import { num, rateText } from '../lib/format.js';
 
 /** 块标题：12 号灰字；note 是右边的小字（act 给了就是按钮），chev 带小箭头，cls 加在 header 上（open：小箭头朝上） */
 export const blockHead = ({ title, note = '', act = '', chev: arrow = false, cls = '' }) => html`<header class="nx-head${cls ? ` ${cls}` : ''}"><h2 class="bl">${title}</h2>${note
@@ -45,8 +45,8 @@ export const plusTop = (z, dy = 0) => Math.min(204 - Math.round(z * 0.72), 120) 
 export const targetBlock = ({ label = '目标产物', name, rate, unit = '个 / 分钟', pick = true, pm = true, add = '＋ 添加目标', empty = '', editable = false, rateLabel = '每分钟要多少', goals = null, remove = '', full = false }) => {
   // 还没有东西（预览器没贴蓝图、这张图不出东西）：只写标签和一行淡字
   if (name == null) return html`<section class="nx-target${add ? '' : ' short'}"><div class="nx-tin"><h2 class="nx-label bl">${label}</h2><p class="nx-tempty bl">${empty}</p></div></section>`;
-  // 能改的那个写到 4 位小数（Astra 12/19：1.25 写成 1.3、0.0083 带写成 0，点进去再出来就按写的存了）；只看的照全站一位
-  const text = typeof rate === 'number' ? num(rate, editable ? 4 : 1) : String(rate), z = bigSize(text);
+  // 能改的那个一般写到 4 位小数，舍到零的再多写几位；只看的照全站一位
+  const text = typeof rate === 'number' ? (editable ? rateText(rate, 4) : num(rate)) : String(rate), z = bigSize(text);
   // 两样起：名字那行换成一排两个的格子（田字格的顺序），每多一排，下面整体往下 52（格子 44 高、中间空 8）；大数字只有一个，改的是选中的那样。
   // 加号和数字的顶齐；数字长了字变小，加号最高到 120（和减号空 8，同样图 core.mjs 的 146、192），不压到减号
   const rows = goals && goals.length > 1 ? Math.ceil(goals.length / 2) : 0, dy = rows ? (rows - 1) * 52 : 0;
@@ -70,25 +70,25 @@ export const goalFont = (text) => {
   return +Math.min(14, 60 / Math.max(0.1, w)).toFixed(2);
 };
 /** 几样目标的格子：一个 104×44，一排两个，格子之间空 8、不画线（用户 12/19 晚）；选中的浅底、下面一道粗线，点别的换成改它，右键去掉 */
-const goalGrid = (goals) => html`<div class="nx-goals" role="tablist" aria-label="几样目标">${goals.map((g, i) => html`<button class="nx-goal${g.on ? ' on' : ''}" type="button" role="tab" aria-selected="${g.on ? 'true' : 'false'}" data-act="goal" data-i="${i}" title="右键去掉" style="--fz:${goalFont(labelOf(g.name))}px">${icon(g.name, 28)}<span class="bl">${labelOf(g.name)}</span>${g.rate != null ? html`<span class="nx-goal-r num">${num(g.rate)}</span>` : ''}</button>`)}</div>`;
+const goalGrid = (goals) => html`<div class="nx-goals" role="tablist" aria-label="几样目标">${goals.map((g, i) => html`<button class="nx-goal${g.on ? ' on' : ''}" type="button" role="tab" aria-selected="${g.on ? 'true' : 'false'}" data-act="goal" data-i="${i}" title="右键去掉" style="--fz:${goalFont(labelOf(g.name))}px">${icon(g.name, 28)}<span class="bl">${labelOf(g.name)}</span>${g.rate != null ? html`<span class="nx-goal-r num">${rateText(g.rate)}</span>` : ''}</button>`)}</div>`;
 
 /** 左栏的一项设置（一行 48）：左边小字标签，右边几个选项，选中的粗、下面一道线。
  *  help 给了的标签下面一道点线、能点（指上去出说明）：三个选项那行放不下小问号，所以不另加图标 */
-export const optRow = ({ label, options, value, name, help = '', note = '', off = false }) => html`<div class="nx-opt${off ? ' off' : ''}">${help ? html`<button class="nx-opt-k nx-hk" type="button" data-act="help" data-v="${help}" aria-label="${label}：看说明"><span class="bl">${label}</span></button>` : html`<span class="nx-opt-k bl">${label}</span>`}${seg(options, value, { name, disabled: off ? options.map(([v]) => v) : [] })}</div>${note ? html`<p class="nx-opt-n bl">${note}</p>` : ''}`;
+export const optRow = ({ label, options, value, name, help = '', note = '', off = false, disabled = [] }) => html`<div class="nx-opt${off ? ' off' : ''}">${help ? html`<button class="nx-opt-k nx-hk" type="button" data-act="help" data-v="${help}" aria-label="${label}：看说明"><span class="bl">${label}</span></button>` : html`<span class="nx-opt-k bl">${label}</span>`}${seg(options, value, { name, disabled: off ? options.map(([v]) => v) : disabled })}</div>${note ? html`<p class="nx-opt-n bl">${note}</p>` : ''}`;
 
 /** 左栏一行：标签和现在选的，点了出菜单或弹窗（外部供应：无 ⌄） */
 export const pickRow = ({ label, value, act }) => html`<button class="nx-opt nx-optpick" type="button" data-act="${act}"><span class="nx-opt-k bl">${label}</span><span class="nx-opt-v bl">${value}</span>${chev()}</button>`;
 
 /** 生成中的左下角：从左往右填满，压在填了的那截上的字反过来；右边「停下」（stop 给空的不要）。pct 0–1，不给的只写字 */
-export const progressBlock = ({ pct, stop = '停下', label = '生成蓝图', hint = '' }) => {
+export const progressBlock = ({ pct, stop = '停下', label = '生成蓝图', hint = '', eta = '' }) => {
   const word = html`<i class="nx-prog-sq"></i><span class="bl">${stop}</span>`; // 两层各写一份：底下是按钮，上面是涨过来那层反色的字
   const button = html`<button class="nx-stop" type="button" data-act="stop">${word}</button>`;
   if (pct == null) return html`<div class="nx-prog over"><b>${label}</b><small>${hint}</small>${stop ? button : ''}</div>`;
-  const v = html`<span class="nx-prog-v num bl">${Math.round(pct * 100)}<span class="nx-unit">%</span></span>`;
+  const v = html`<span class="nx-prog-v num bl">${Math.round(pct * 100)}<span class="nx-unit">%</span></span>${eta ? html`<span class="nx-prog-e bl">${eta}</span>` : ''}`;
   return html`<div class="nx-prog" style="--p:${+pct.toFixed(4)}"><div class="nx-prog-a" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}">${v}</div><div class="nx-prog-b" aria-hidden="true">${v}<span class="nx-stop">${word}</span></div>${button}</div>`;
 };
 
-/** 画好后的左下角：大字一行、小字一行（点了接着排），右边一个小字按钮（重新生成） */
+/** 画好后的左下角：大字一行、小字一行（点了接着排），右边一个小字按钮（换个排法） */
 export const doneBlock = ({ title, sub = '', act = 'more-search', side = '', sideAct = 'regen' }) => html`<div class="nx-done">${pasteArea({ title, sub, act })}${side ? html`<button class="nx-done-r" type="button" data-act="${sideAct}"><span class="bl">${side}</span></button>` : ''}</div>`;
 
 /** 还没东西可复制时右上角那块：一行小字，右边一截斜线 */
@@ -100,9 +100,9 @@ export const hotButton = ({ title, sub = '', act = 'go', glyph = 'go', disabled 
 /** 顶上一排读数：[[小字, 值, 单位, act]]。值是数就用大号数字；不是数的（通过）用粗字；给了 act 的带小箭头、能点开换。
  *  short：格子之间画一小段竖线（预览器）；不给就由页面画整条竖线（计算器的表） */
 export const stats = (cells, { short = false } = {}) => html`<div class="nx-stats${short ? ' short' : ''}">${cells.map(([k, v, u, act]) => html`<div class="nx-stat"><span class="nx-stat-k bl">${k}</span>${act
-  ? html`<button class="nx-stat-sel" type="button" data-act="${act}"><span class="bl">${v}</span>${chev()}</button>`
+  ? html`<button class="nx-stat-sel" type="button" data-act="${act}"><span class="bl">${v}${u ? html`<span class="nx-unit">${u}</span>` : ''}</span>${chev()}</button>`
   : typeof v === 'number' || /^[\d.,×]+$/.test(v)
-    ? html`<div class="nx-stat-v num bl">${typeof v === 'number' ? num(v) : v}${u ? html`<span class="nx-unit">${u}</span>` : ''}</div>`
+    ? html`<div class="nx-stat-v num bl">${typeof v === 'number' ? num(v) : v}${u ? html`<span class="nx-unit"${String(v) === '1' ? html` data-one` : ''}>${u}</span>` : ''}</div>`
     : html`<div class="nx-stat-t bl">${v}</div>`}</div>`)}</div>`;
 
 /** 三选一：options [[值, 字]]，value 选中的值；disabled 里的值灰掉、点不了 */

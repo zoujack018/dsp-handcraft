@@ -3,7 +3,7 @@
 import { fromStr } from '../../../../src/vendor/codec/parser.js';
 import { retierBlueprint, tierCounts, pileCounts, sprayCounts, stationBlocks } from '../../../../src/codec/retier.js';
 import { stationSettings } from '../../../../src/rules/station.js';
-import { summarize } from '../../../../src/view/summary.js';
+import { stationFeed, summarize } from '../../../../src/view/summary.js';
 import { lenientCheck } from '../../../../src/view/lenient.js';
 import { fmtWatts } from '../../../../src/metrics/energy.js';
 import { ITEMS } from '../../../../src/gamedata.js';
@@ -43,31 +43,56 @@ export function analyze(text, pick = {}) {
   const cur = Object.keys(pick).length ? retierBlueprint(text, pick) : text;
   const bp = fromStr(cur);
   const look = lookOf(bp);
-  const sum = summarize(bp.buildings);
-  const model = sheetModel(look, { icon: (id) => ({ name: nameOf(id), href: pic(ref(id)) }) }); // icon：进出口旁边的物品图标（两万个建筑以上的大图不画）
+  // 阵列的带头常没图标，按物流站出货口绑定的货格认。
+  if (!look.some((b) => b.product)) look.forEach((b, i) => {
+    if (b.in >= 0 && b.itemId >= 2001 && b.itemId <= 2003) b.label = stationFeed(bp.buildings, bp.buildings[i]) || b.label;
+  });
+  const model = sheetModel(look, { icon: look.length >= BIG_SHEET ? null : (id) => ({ name: nameOf(id), href: pic(ref(id)) }) }); // icon：进出口旁边的物品图标（两万个建筑以上的大图不画）
+  const sum = summarize(bp.buildings, model);
   // 两万个建筑以上的大图（拼图、游戏里的大蓝图）：整张看时笔画并在一起，放大才逐块补点击区域（big.js）
   const tiled = look.length >= BIG_SHEET ? bigSheet(model) : null;
   const { w, h } = model.bounds;
+  const size = bp.areas.length === 1 ? bp.areas[0].size : bp.dragBoxSize;
   const main = sum.flow.outputs[0] ?? null;
   const [pv, pu] = sum.power.work ? fmtWatts(sum.power.work).split(' ') : ['0', 'kW'];
   // 线路表（同生成器右栏）：第几号线运什么、哪几组工厂做（字母）、哪几组用、每分钟多少（工厂满速）；从物流站来、回物流站的写 T 几
-  const inputsOf = new Map(sum.groups.map((g) => [`${g.recipeId}:${g.factoryId}`, g.inputs.map((x) => x.id)]));
+  const recipes = new Map(sum.groups.map((g) => [`${g.recipeId}:${g.factoryId}`, g]));
+  const sources = new Map(), uses = new Map();
+  for (const m of model.machines) {
+    const g = recipes.get(`${m.b.recipeId}:${m.itemId}`);
+    if (!g) continue;
+    for (const x of g.outputs) (sources.get(x.id) ?? sources.set(x.id, new Set()).get(x.id)).add(m.g.letter);
+    for (const x of g.inputs) (uses.get(x.id) ?? uses.set(x.id, new Set()).get(x.id)).add(m.g.letter);
+  }
   const made = new Map(), counts = new Map();
   for (const g of sum.groups) for (const o of g.outputs) {
     made.set(o.id, (made.get(o.id) ?? 0) + o.rate);
     counts.set(o.id, (counts.get(o.id) ?? 0) + g.n);
   }
-  const inRate = new Map(sum.flow.inputs.map((x) => [x.id, x.rate])), outs = new Set(sum.flow.outputs.map((x) => x.id));
-  const byIdx = new Map(look.map((b) => [b.index, b])), demand = new Map(), supply = new Map();
+  const inputs = new Map(sum.flow.inputs.map((x) => [x.id, x])), outs = new Set(sum.flow.outputs.map((x) => x.id));
+  const byIdx = new Map(look.filter((b) => b.itemId === 2103 || b.itemId === 2104).map((b) => [b.index, b])), demand = new Map(), supply = new Map();
   for (const st of model.stations) for (const x of byIdx.get(st.index)?.parameters?.storage ?? []) {
     if (!(x.itemId > 0)) continue;
     const role = x.localRole === 1 || x.remoteRole === 1 ? supply : x.localRole === 2 || x.remoteRole === 2 ? demand : null;
     if (role && !role.has(x.itemId)) role.set(x.itemId, `T${st.no}`);
   }
-  const letters = (pick) => [...new Set(model.machines.filter(pick).map((m) => m.g.letter))].sort().join(' ');
+  const letters = (set) => set ? [...set].sort().join(' ') : '';
+  const amount = (x, format = false) => {
+    if (x?.rate == null) return format ? '' : '—';
+    if (x.rate < 0.05 && sum.spray?.kinds.has(x.id)) return num(x.rate, 3);
+    return format ? num(x.rate) : x.rate;
+  };
+  const fraction = !sum.groups.length && sum.list.some((x) => x.id === 2314);
   const lines = model.items.map((item, i) => {
-    const from = letters((m) => m.g.product === item), to = letters((m) => (inputsOf.get(`${m.b.recipeId}:${m.itemId}`) ?? []).includes(item));
-    return { n: i + 1, item: nameOf(item), from: from || demand.get(item) || '外面', to: to || supply.get(item) || (outs.has(item) ? '成品' : '外面'), source: made.has(item) ? 'made' : inRate.has(item) ? 'input' : 'unknown', rate: made.get(item) ?? inRate.get(item) ?? '—', last: outs.has(item) && !to };
+    const from = fraction && item === 1121 && !demand.has(item) ? nameOf(2314) : letters(sources.get(item));
+    const to = [letters(uses.get(item)), outs.has(item) && supply.get(item), sum.spray?.kinds.has(item) && '喷涂机'].filter(Boolean).join(' ');
+    const input = inputs.get(item);
+    return {
+      n: i + 1, item: nameOf(item), from: from || demand.get(item) || '外面',
+      to: to || input?.to || supply.get(item) || (outs.has(item) || (fraction && item === 1121 && from) ? '成品' : sum.groups.length ? '外面' : '算不出'),
+      source: made.has(item) ? 'made' : input ? 'input' : 'unknown',
+      rate: made.get(item) ?? amount(input), last: outs.has(item) && !uses.has(item),
+    };
   });
   return {
     cur, bp, look, sum, model, lines, gaps: look.length >= BIG_SHEET ? null : portGaps(model),
@@ -76,12 +101,13 @@ export function analyze(text, pick = {}) {
     total: sum.list.reduce((n, x) => n + x.n, 0),
     svg: tiled ? tiled.svg : sheetSvg(model), defs: sheetDefs(),
     tiled, lens: tiled?.far, // 放大镜里拷的那份：大图只拷整张看那一档
-    size: [Math.round(w), Math.round(h)],
+    size: size?.x > 0 && size.y > 0 && (size.x > 1 || size.y > 1) ? [size.x, size.y] : [Math.round(w), Math.round(h)],
+    unknown: !sum.groups.length && (model.stats.belts > 0 || sum.flow.inputs.length > 0 || look.some((b) => b.recipeId > 0 || (!GRID.has(b.itemId) && b.itemId !== BEACON_ID))),
     main: main && { ...ref(main.id), id: main.id, rate: main.rate, full: made.get(main.id), count: counts.get(main.id) },
     others: sum.flow.outputs.slice(1).map((x) => `${x.name} ${num(x.rate)}`),
     info: [['名字', bp.header.shortDesc?.trim() || '没起名'], ['游戏版本', shortVersion(bp.header.gameVersion) || '看不出'], ['长度', `${num(cur.length)} 字符`]],
     power: { value: pv, unit: pu, rows: sum.power.byType.map((e) => [e.n, ref(e.id), fmtWatts(e.watts)]), charge: sum.power.stations ? fmtWatts(sum.power.stationCharge) : '' },
-    inputs: sum.flow.inputs.map((x) => [ref(x.id), num(x.rate)]),
+    inputs: sum.flow.inputs.map((x) => [x.id ? ref(x.id) : x.name, amount(x, true)]),
     list: sum.list.map((x) => ({ id: x.id, item: ref(x.id), n: x.n })),
     // 各座物流站的设置（点站在右栏看、改；同生成器的 stationCfg），顺序同图上 T1、T2…，也同 retier 的 pick.stations
     stationCfg: model.stations.map((s) => {

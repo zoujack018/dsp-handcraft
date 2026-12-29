@@ -314,6 +314,7 @@ fn spray_once(
     }
     reserve_power(graph, l, &mut obs);
     let mut missed: Vec<String> = Vec::new();
+    super::hurt::forget(&["spray", "line"]); // 同一张图会铺好几回，只记最后一回
     let mut wants = find_wants(graph, l, env, o, eff, &obs, &mut missed);
     let stationed = !l.stations.is_empty();
     if !stationed {
@@ -389,7 +390,14 @@ fn spray_once(
         .filter(|w| !served.contains(w))
         .map(|w| env.names.of(p.wants[w].item))
         .collect();
+    let dry: Vec<[f64; 2]> = (0..p.wants.len())
+        .filter(|w| !served.contains(w))
+        .filter_map(|w| p.wants[w].seats.first().map(|s| [s.x, s.y]))
+        .collect();
     let Pave { coaters, lines, .. } = p;
+    for q in dry {
+        super::hurt::note(l, "line", &[q]);
+    }
     l.coaters = Some(coaters);
     l.pro_lines = Some(lines);
     l.spray_missed = Some((missed.len() + unserved.len()) as f64);
@@ -484,6 +492,7 @@ fn find_wants(
             .iter()
             .any(|n| solids_meet(&body, &mast, (n.x - s.x) * wide, n.y - s.y))
     };
+    let powered = super::power::held_near(l, o.power_options);
     let head_blocked = |c: &Cell| {
         let at = env.levels.get(&k2(c[0], c[1]));
         at.is_some_and(|v| v.iter().any(|&z| z > c[2] && z <= c[2] + 2.0))
@@ -518,6 +527,7 @@ fn find_wants(
         }
         if off_main || last_out.is_some_and(|k| first_in.is_some_and(|f| k >= f)) {
             missed.push(env.names.of(item));
+            super::hurt::note(l, "spray", &[[m[0][0], m[0][1]]]);
             continue;
         }
         let mut seats: Vec<Seat> = Vec::new();
@@ -531,7 +541,10 @@ fn find_wants(
             )
         };
         // 入口那条带一进来就竖着走的：口往外接的那格是横着的，带头那格其实是个弯，当有来路算
+        // 过线的段头拼的时候才接出去，从哪边来说不准：喷涂机往里让一格，头上留一格直的
+        let joined = t.in_port && o.joined.contains(&item.real());
         let open = t.in_station.is_none()
+            && !joined
             && !(t.in_port && m.len() > 1 && m[1][1] != m[0][1]);
         if let Some(end) = first_in {
             let mut k = last_out.map_or(1, |k| (k + 2).max(1));
@@ -589,7 +602,8 @@ fn find_wants(
                 let [x0, y0, _] = m[0];
                 let dx = if x0 < l.width / 2.0 { -1.0 } else { 1.0 }; // 往外
                 // 口收在一处时它外面可能还有别的带子从头顶过：再往外接，从底下穿出去，喷涂机骑在露天的地方
-                for n in 2..=7usize {
+                let s = joined as usize;
+                for n in 2 + s..=7 {
                     let pre: Vec<Cell> = (0..n)
                         .map(|i| [x0 + (n - i) as f64 * dx, y0, 0.0])
                         .collect();
@@ -601,30 +615,30 @@ fn find_wants(
                     let clear = |(i, c): (usize, &Cell)| {
                         air(obs, l, c[0], c[1], 0.0)
                             && !obs.ground.contains(&k2(c[0], c[1]))
-                            && match i < 3 {
+                            && match i < 3 + s {
                                 true => air(obs, l, c[0], c[1], 1.0) && !head_blocked(&[c[0], c[1], 0.0]),
                                 false => !low(c),
                             }
                     };
-                    let first = n > 2 || !head_blocked(&[m[0][0], m[0][1], 0.0]);
+                    let first = n > 2 + s || !head_blocked(&[m[0][0], m[0][1], 0.0]);
                     let mut run = pre.clone();
                     run.extend(m.iter().take(2));
                     if !first
                         || !pre.iter().enumerate().all(clear)
-                        || !coater_fits(&run, 1, true)
-                        || hits(pre[1], pre[0])
+                        || !coater_fits(&run, 1 + s, !joined)
+                        || hits(pre[1 + s], pre[s])
                     {
                         continue;
                     }
-                    let (perps, half) = sides(pre[0], -dx, 0.0, 1.0);
+                    let (perps, half) = sides(pre[s], -dx, 0.0, 1.0);
                     if half.is_empty() {
                         continue;
                     }
                     seats.push(Seat {
-                        x: pre[1][0],
+                        x: pre[1 + s][0],
                         y: y0,
                         z: 0.0,
-                        ix: pre[0][0],
+                        ix: pre[s][0],
                         iy: y0,
                         perps,
                         half,
@@ -640,7 +654,12 @@ fn find_wants(
         }
         if seats.is_empty() {
             missed.push(env.names.of(item));
+            super::hurt::note(l, "spray", &[[m[0][0], m[0][1]]]);
             continue;
+        }
+        // 跨线的块：先选好的塔够不着的位置，有别的就不骑那里
+        if !o.joined.is_empty() && seats.iter().any(|s| powered(s.x, s.y)) {
+            seats.retain(|s| powered(s.x, s.y));
         }
         // 骑在高处的机身会顶到预留的配电站顶盘：有别的位置就不骑那里（game-rules 第 104 条）
         if seats.iter().any(|s| !under_disk(s)) {

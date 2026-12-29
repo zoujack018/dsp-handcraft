@@ -3,21 +3,22 @@
 use super::cells::{k2, k3, xy_of, HashMap, HashSet};
 use super::coords::{crop_to_content, translate_layout};
 use super::path::{
-    dir_index, obstacles, port_dir, port_stub, straight_floor, with_finder, Ask, Finder, Grid,
-    Heur, Mate, Obstacles, Route, Tidy, ATTACH_BUDGET, CLIMB, DIRS, POCKET, TURN,
+    dir_index, obstacles, pops, port_dir, port_stub, straight_floor, with_finder, Ask, Finder, Grid,
+    Heur, Mate, Obstacles, Route, Rows, Tidy, ATTACH_BUDGET, CLIMB, DIRS, POCKET, TURN,
 };
+use super::power::{fit_placement, place_power_in};
 use super::seats::{first_tap, Clash, Ride, Rider, Seat};
 use super::stations::{station_slots, AttachOpts, Stuck};
 use crate::avoid::avoid_clash;
 use crate::shared::{gap_end, keep_free_slot, station_item_cap, zone_ew};
 use data::rules::station::{is_guessed_port, STATION_PORTS};
 use data::{
-    game_boxes, station_ew_ratio, station_ew_x, station_span, ItemId, STATION_CLEAR, STATION_EW,
+    game_boxes, power_cells, station_ew_ratio, station_ew_x, station_span, ItemId, STATION_CLEAR, STATION_EW,
     STATION_GAP, STATION_GAP_PLS, STATION_HALF,
 };
 use model::ids::{ItemKey, RealItem};
 use model::layout::{
-    Cell, Io, Layout, LegKind, LegStation, Part, Site, Station, StationItem, StationPort,
+    Cell, Io, Layout, LegKind, LegStation, Part, PowerReserve, Site, Station, StationItem, StationPort,
     StationRole,
 };
 use model::options::{AvoidStation, StationSlots, StationType};
@@ -25,6 +26,8 @@ use model::Graph;
 
 /// 留给增产剂带的站口：从口外走得到这么多格才算走得出去
 const PRO_OPEN: usize = 200;
+/// 跨线的块接一遍站最多出堆几次：接得成的用不了这么多，接不成的会一个站位一个站位地试下去，一张十几秒
+const ATTACH_POPS: u64 = 8_000_000;
 /// 一座站最多接几个口
 const PORTS: usize = 12;
 
@@ -89,6 +92,66 @@ fn station_groups(
             Some(g) => g.push(it),
             None => groups.push(vec![it]),
         }
+    }
+    keep_free_slot(&mut groups, Some(slots));
+    groups.sort_by_key(|g| std::cmp::Reverse(count(g)));
+    groups
+}
+
+/// 一座站另算多少格（7×7 的身子、塔位、站间距），分组时和接线长短一起比
+const NEAR_STATION: f64 = 160.0;
+/// 两个口差这么多格以内算在一处，一处里同一种物品的排在一起
+const NEAR_COL: f64 = 32.0;
+
+/// 就近分组（AttachOpts.near，跨线图的块用）：图有几百格长时，照物品分组会让一座站去接从头到尾的带子。
+/// 这里把口从左到右排好，切成一段一段，每段一座站：种数、条数不超，各段的接线（到这一段中间那个口的左右距离）加上站的开销最省
+fn near_groups(l: &Layout, slots: &StationSlots, west: &[RealItem]) -> Vec<Vec<Item>> {
+    let mut all: Vec<(i64, RealItem, Io, f64, usize)> = (l.ports.iter().enumerate())
+        .filter(|(_, p)| !west.contains(&p.item_id.real()))
+        .map(|(i, p)| ((p.x / NEAR_COL).floor() as i64, p.item_id.real(), p.kind, p.x, i))
+        .collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1 .0.cmp(&b.1 .0)).then((a.2 == Io::In).cmp(&(b.2 == Io::In))).then(a.3.total_cmp(&b.3)).then(a.4.cmp(&b.4)));
+    let cap = station_item_cap(Some(slots)) as usize;
+    let n = all.len();
+    // best[k]：前 k 个口最省多少、最后一段从哪个口起
+    let mut best = vec![(f64::INFINITY, 0usize); n + 1];
+    best[0].0 = 0.0;
+    for k in 1..=n {
+        let mut kinds: Vec<(RealItem, Io)> = Vec::new();
+        for j in (0..k).rev() {
+            let q = &all[j];
+            if k - j > PORTS {
+                break;
+            }
+            if !kinds.contains(&(q.1, q.2)) {
+                // 一座站里同一种物品只能有一格：又进又出的分到两座
+                if kinds.len() == cap || kinds.iter().any(|x| x.0 == q.1) {
+                    break;
+                }
+                kinds.push((q.1, q.2));
+            }
+            let mut xs: Vec<f64> = all[j..k].iter().map(|q| q.3).collect();
+            xs.sort_by(f64::total_cmp);
+            let mid = xs[xs.len() / 2];
+            let cost = best[j].0 + NEAR_STATION + xs.iter().map(|x| (x - mid).abs()).sum::<f64>();
+            if cost < best[k].0 {
+                best[k] = (cost, j);
+            }
+        }
+    }
+    let mut groups: Vec<Vec<Item>> = Vec::new();
+    let mut k = n;
+    while k > 0 {
+        let j = best[k].1;
+        let mut g: Vec<Item> = Vec::new();
+        for q in &all[j..k] {
+            match g.iter_mut().find(|it| it.id == q.1) {
+                Some(it) => it.ports.push(q.4),
+                None => g.push(Item { id: q.1, role: if q.2 == Io::In { StationRole::Demand } else { StationRole::Supply }, ports: vec![q.4] }),
+            }
+        }
+        groups.push(g);
+        k = j;
     }
     keep_free_slot(&mut groups, Some(slots));
     groups.sort_by_key(|g| std::cmp::Reverse(count(g)));
@@ -406,6 +469,10 @@ struct Attach<'a> {
     clash: Option<Clash>,
     /// 留好的那些骑在哪格、朝哪边：后接的能和它们并排
     mates: Vec<Mate>,
+    /// 跨线的块不许高过上限（骨架自己就超的不管）
+    rows: Option<Rows>,
+    /// 出堆到这么多次就不接了（ATTACH_POPS）
+    stop: u64,
 }
 
 /// 一个口：自己那截高架（接上以后让出来）、能接的地方
@@ -579,7 +646,7 @@ pub fn attach_seats(
     fail: Option<&mut Stuck>,
 ) -> Option<(Layout, Vec<Seat>)> {
     let sites = source.holes.as_ref().map_or(&[][..], |h| &h.sites);
-    if !sites.is_empty() && opts.west.is_empty() {
+    if !sites.is_empty() && opts.west.is_empty() && !opts.near {
         let o = AttachOpts {
             split: false,
             ..opts.clone()
@@ -603,6 +670,32 @@ fn run(
     mut fail: Option<&mut Stuck>,
     est: Option<&[Site]>,
     no_pro: bool,
+) -> (Option<(Layout, Vec<Seat>)>, bool) {
+    // 就近分组的：有一组被先接的几座堵住时，把这一组排到最前面从头再接（AttachOpts.near），最多 NEAR_TRIES 回
+    let mut first: Vec<usize> = Vec::new();
+    for left in (0..if o.near { NEAR_TRIES } else { 0 }).rev() {
+        let had = first.clone();
+        let got = run_once(graph, source, o, fail.as_deref_mut(), est, no_pro, &mut first);
+        if got.0.is_some() || first == had || left == 0 {
+            return got;
+        }
+    }
+    run_once(graph, source, o, fail, est, no_pro, &mut first)
+}
+
+/// 接不上时最多把卡住的那一组提前几回
+const NEAR_TRIES: usize = 4;
+
+/// first：先接带着这几个口的组；这一次卡在哪一组，把那一组的口加进去
+#[allow(clippy::too_many_arguments)]
+fn run_once(
+    graph: &Graph,
+    source: &Layout,
+    o: &AttachOpts,
+    mut fail: Option<&mut Stuck>,
+    est: Option<&[Site]>,
+    no_pro: bool,
+    first: &mut Vec<usize>,
 ) -> (Option<(Layout, Vec<Seat>)>, bool) {
     let mut l = source.clone();
     // 四周各留 1 格；左边伸出去的段头、出入口也要在网格里
@@ -630,8 +723,13 @@ fn run(
         low: pad_y,
     };
     let mut obs = obstacles(graph, &l);
-    let reserve: Vec<[f64; 2]> = o.reserve.iter().map(|p| [p[0] + dx, p[1] + dy]).collect();
-    obs.solid.extend(reserve.iter().map(|p| k2(p[0], p[1])));
+    let mut reserve: Vec<[f64; 2]> = o.reserve.iter().map(|p| [p[0] + dx, p[1] + dy]).collect();
+    // 塔位新占的格：挪塔位时只放掉这些
+    let hold = |solid: &mut HashSet<i64>, reserve: &[[f64; 2]]| -> Vec<i64> {
+        let keys = reserve.iter().map(|p| k2(p[0], p[1]));
+        keys.filter(|&k| solid.insert(k)).collect()
+    };
+    let mut held = hold(&mut obs.solid, &reserve);
     let ew = station_ew_ratio(zone_ew(graph, &l.pos));
     let outside: Vec<AvoidStation> = o
         .avoid
@@ -672,7 +770,10 @@ fn run(
     } else {
         l.width >= l.height
     };
-    let mut groups = station_groups(&l, &slots, o.west, long);
+    let mut groups = match o.near {
+        true => near_groups(&l, &slots, o.west),
+        false => station_groups(&l, &slots, o.west, long),
+    };
     let item_cap = station_item_cap(Some(&slots));
     // 同级成品进站的格不能再出料：增产剂从别的站取，都没有空格时另开一座
     let pro_item = o.slots.pro_item.map(RealItem);
@@ -716,6 +817,14 @@ fn run(
         seats: Vec::new(),
         clash,
         mates: Vec::new(),
+        rows: o
+            .max_height
+            .filter(|_| o.near || !o.west.is_empty())
+            .and_then(|m| Rows::new(dy, source.height, m)),
+        stop: match o.west.is_empty() && !o.near {
+            true => u64::MAX,
+            false => pops() + ATTACH_POPS,
+        },
     };
     a.keep_heads(&groups);
     let mut wired: Option<HashSet<i64>> = fail.is_some().then(HashSet::default);
@@ -737,6 +846,18 @@ fn run(
         }
         mix(&mut groups, shuffle);
     }
+    if !first.is_empty() {
+        // 后加进来的更难接，排得更前
+        let rank = |g: &[Item]| g.iter().flat_map(|it| &it.ports).filter_map(|p| first.iter().rposition(|q| q == p)).max().map_or(0, |i| i + 1);
+        groups.sort_by_key(|g| std::cmp::Reverse(rank(g)));
+    }
+    // 这时留着的那组塔
+    let shift = |n: &Site| Site {
+        x: n.x + dx,
+        y: n.y + dy,
+    };
+    let towers = o.towers.iter().flat_map(|t| t.nodes);
+    let mut nodes: Vec<Site> = towers.map(shift).collect();
     let mut gi = 0;
     while gi < groups.len() {
         let group = groups[gi].clone();
@@ -756,18 +877,38 @@ fn run(
             extra,
             gap,
             ew,
+            ring: o.ring,
             reserve: &reserve,
             outside: &outside,
             mine,
             later,
         };
-        let best = with_finder(|f| a.best_site(f, &ports, &place, need_pro && feeds(&group)));
+        let mut best = with_finder(|f| a.best_site(f, &ports, &place, need_pro && feeds(&group)));
+        let mut moved = false;
+        if best.is_none() && !held.is_empty() && o.towers.is_some() {
+            for k in &held {
+                a.obs.solid.remove(k);
+            }
+            let place = Place {
+                reserve: &[],
+                ..place
+            };
+            best = with_finder(|f| a.best_site(f, &ports, &place, need_pro && feeds(&group)));
+            moved = best.is_some();
+            if !moved {
+                a.obs.solid.extend(held.iter().copied());
+            }
+        }
         let Some(best) = best else {
             if let Some(parts) = o.split.then(|| split_group(&a.l, &group)).flatten() {
                 groups.splice(gi + 1..gi + 1, parts);
                 gi += 1;
                 continue;
             }
+            for &p in &ports {
+                first.retain(|&q| q != p);
+            }
+            first.extend(&ports);
             if let (Some(f), Some(w)) = (fail.as_deref_mut(), &wired) {
                 f.wired = ports
                     .iter()
@@ -780,10 +921,34 @@ fn run(
             pro_kept = true;
         }
         a.settle(&group, best, wired.as_mut());
+        if let Some(t) = o.towers.filter(|_| moved) {
+            // 塔位挪开接的：照现在的样子重新选一组，选不出来这一次就不成
+            let (low, high) = match a.rows {
+                Some(r) => r.span(),
+                None => (dy, dy + source.height - 1.0),
+            };
+            let half = 2.0;
+            let inside = |_: f64, y: f64| y - half >= low && y + half <= high;
+            let Some(p) = place_power_in(graph, &a.l, t.kind, t.opts, &inside) else {
+                return (None, pro_kept);
+            };
+            let item = ItemId(p.item_id);
+            let cells = p.nodes.iter().flat_map(|n| power_cells(item, n.x, n.y).to_vec());
+            reserve = cells.collect();
+            nodes = p.nodes;
+            held = hold(&mut a.obs.solid, &reserve);
+        }
         gi += 1;
     }
     let mut l = a.l;
     l.station_mode = Some("edge".to_string());
+    if let Some(t) = o.towers.filter(|t| fit_placement(graph, &l, t.kind, &nodes, t.opts).is_some()) {
+        l.power_reserve = Some(PowerReserve {
+            kind: t.power.as_str().to_string(),
+            item_id: o.reserve_item.map(|i| i.0),
+            nodes,
+        });
+    }
     crop_to_content(graph, &mut l);
     (Some((l, a.seats)), pro_kept)
 }
@@ -805,6 +970,7 @@ struct Place<'a> {
     extra: f64,
     gap: f64,
     ew: f64,
+    ring: Option<f64>,
     reserve: &'a [[f64; 2]],
     outside: &'a crate::avoid::Clash,
     mine: Option<&'a Site>,
@@ -990,7 +1156,11 @@ impl Attach<'_> {
                     (ax <= STATION_CLEAR && ay <= STATION_CLEAR)
                         || (ax <= ew_x && ay <= STATION_EW.y)
                 };
-                let close = |qx: f64, qy: f64| station_span(qx - xf, qy - yf, p.ew) < p.gap;
+                let close = |qx: f64, qy: f64| {
+                    let dx = (qx - xf).abs();
+                    let dx = p.ring.map_or(dx, |n| dx.min(n - dx));
+                    station_span(dx, qy - yf, p.ew) < p.gap
+                };
                 if (sub && p.reserve.iter().any(near))
                     || self.l.stations.iter().any(|s| close(s.x, s.y))
                     || p.outside.hits(xf, yf)
@@ -1007,11 +1177,12 @@ impl Attach<'_> {
             }
         }
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let apart = if self.o.near { 9 } else { 3 };
         let mut picks: Vec<[i32; 2]> = Vec::new();
         for (_, s) in &out {
             if picks
                 .iter()
-                .all(|q| (q[0] - s[0]).abs() + (q[1] - s[1]).abs() >= 3)
+                .all(|q| (q[0] - s[0]).abs() + (q[1] - s[1]).abs() >= apart)
             {
                 picks.push(*s);
             }
@@ -1140,6 +1311,9 @@ impl Attach<'_> {
                 break;
             }
             for k in 0.. {
+                if pops() > self.stop {
+                    break;
+                }
                 // 得分一样时算排在前面的那个站位。连占先的都比不过的，后面的下限更大，都不用看了
                 let most = (best.as_ref()).map_or(f64::INFINITY, |(_, b)| b.score.next_up() + 1e-6);
                 let Some(t) = tries.nth(k, most, &g, heur.as_mut(), &asks) else {
@@ -1288,6 +1462,13 @@ impl Attach<'_> {
             }
         }
         let order: Vec<&Plug> = order.into_iter().map(|(a, _)| a).collect();
+        let rows = self.rows.map(|r| r.with(s[1] - 3, s[1] + 3));
+        if let Some(r) = &rows {
+            if !r.fits() {
+                return None;
+            }
+            r.fence(g);
+        }
         let mut undo = Undo::default();
         for x in s[0] - 3..=s[0] + 3 {
             for y in s[1] - 3..=s[1] + 3 {
@@ -1296,8 +1477,9 @@ impl Attach<'_> {
             }
         }
         let got = self.wire_all(
-            finder, g, heur, &mut undo, &order, s, pro, floor, &rest, limit, yard,
+            finder, g, heur, &mut undo, &order, s, pro, floor, &rest, limit, yard, rows,
         );
+        (g.low, g.top) = (0, g.h);
         let pro_slot = got.as_ref().filter(|_| pro).and_then(|t| {
             let mut v = usable(g, s, &t.free, None);
             v.retain(|&n| opens(g, s, n));
@@ -1355,6 +1537,7 @@ impl Attach<'_> {
         rest: &[f64],
         limit: Option<f64>,
         yard: Option<&Yard>,
+        mut rows: Option<Rows>,
     ) -> Option<Trial> {
         let mut t = Trial {
             wires: Vec::new(),
@@ -1435,6 +1618,10 @@ impl Attach<'_> {
                     let i = g.at(c[0], c[1], c[2]);
                     undo.belt(g, i, true);
                 }
+            }
+            if let Some(r) = &mut rows {
+                r.cover(&w.cells);
+                r.fence(g);
             }
             t.cost += w.cost;
             t.wires.push(w);
@@ -1843,6 +2030,10 @@ impl Attach<'_> {
                 }
             }
         }
+        if let Some(r) = &mut self.rows {
+            *r = r.with(best.at[1] - 3, best.at[1] + 3);
+            best.wires.iter().for_each(|w| r.cover(&w.cells));
+        }
         self.frame = best.frame;
         self.l.width = best.frame.w;
         self.l.height = best.frame.h;
@@ -1985,8 +2176,11 @@ mod tests {
                 site_limit: 6,
                 reserve: &[],
                 reserve_item: None,
+                towers: None,
                 slots: Default::default(),
                 split: false,
+                near: false,
+                ring: None,
                 keep: 0,
                 heur: true,
                 avoid: &[],
@@ -2011,6 +2205,8 @@ mod tests {
                 seats: Vec::new(),
                 mates: Vec::new(),
                 clash: None,
+                rows: None,
+                stop: u64::MAX,
             };
             let mut g = field(&mut roll);
             let asks = (0..plugs).map(|k| plug(&mut g, &mut roll, k)).collect();

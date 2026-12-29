@@ -1,5 +1,7 @@
 // 网页后台（web/src/worker.js）的一段：点「生成蓝图」：认出是哪一种，交给那一段。
+import { MOST_ROWS, tooTall } from '../../../src/emit/tall.js';
 import { needsGroundLoop } from '../../../src/fractionate/tech.js';
+import { LAT_BANDS } from '../../../src/gamedata.js';
 import { CUT_SECONDS_FROM, HOPE_MS } from '../../../src/plan/big/worth.js';
 import { EFFORT_ARRAY, WHOLE_MACHINES } from '../../../src/plan/tuning-live.js';
 import { BELT_TIME_FACTOR, BELT_TIME_REF_BENCH_MS } from '../limits.js';
@@ -11,11 +13,13 @@ import { yieldGuard } from './judge.js';
 import { launchOnly, launchRun } from './launch.js';
 import { lineRun } from './line.js';
 import { zoneOf } from './params.js';
-import { bigReason, lineMachines, planetFull } from './planet.js';
+import { NO_ENGINE, bigReason, lineMachines, plainOf, planetFull } from './planet.js';
 import { cancelled, stageMsg } from './progress.js';
 import { hub } from './state.js';
 import { towerRun } from './tower.js';
 import { drawnOk } from './upgrade.js';
+
+const PLAIN_STAGE = '没排成，换个台数再排一张';
 
 export async function run(p, id = 0) {
   const { targets, frac } = goalsOf(p);
@@ -28,7 +32,20 @@ export async function run(p, id = 0) {
     if (targets.length > 1) return { error: launchOnly(frac.ej.goal) };
     return launchRun(frac.ej.goal, targets[0].rate, p);
   }
-  const whole = async (hopeMs = null) => yieldGuard(await lineRun(p, id, targets, frac, null, hopeMs), p, id, targets, frac);
+  const whole = async (hopeMs = null, q = p) => {
+    const draw = async (cap = null) => yieldGuard(await lineRun(q, id, targets, frac, null, hopeMs, cap), q, id, targets, frac);
+    const d = await draw();
+    if (d.cross || !(d.metrics?.height > MOST_ROWS) || cancelled.has(id)) return d;
+    // 叠带和备选都没压下来。能到点切块的交给下面切，其他的限高再排一次。
+    if (hopeMs == null) {
+      stageMsg(id, '图太高，排矮一点再试');
+      const maxWidth = LAT_BANDS[0].cells;
+      const s = await draw({ maxHeight: MOST_ROWS, maxWidth });
+      if (cancelled.has(id)) return s;
+      if (drawnOk(s) && (s.cross || (s.metrics.height <= MOST_ROWS && s.metrics.width <= maxWidth))) return { ...s, ms: (d.ms ?? 0) + (s.ms ?? 0) };
+    }
+    return { error: tooTall(d.metrics.height) };
+  };
   const slow = hub.bench ? Math.min(BELT_TIME_FACTOR[1], Math.max(BELT_TIME_FACTOR[0], hub.bench.ms / BELT_TIME_REF_BENCH_MS)) : 1; // 和页面的 machineFactor 一样
   const t0 = performance.now();
   /** 换一种排法：前面用掉的时间算进预计和用时 */
@@ -42,6 +59,13 @@ export async function run(p, id = 0) {
       hub.carried = 0;
     }
   };
+  /** 要多少出多少改过台数、分带的，排不下时换成原来的台数；没改过的给 null */
+  const plain = (d) => (drawnOk(d) || cancelled.has(id) ? null : plainOf(p, targets, frac));
+  /** 整条线再排一张，页面从现在起计时 */
+  const again = (q = p) => {
+    stageMsg(id, q === p ? '' : PLAIN_STAGE, null, false, true);
+    return instead(() => whole(null, q));
+  };
   // 一个星球放不下的不排，预告里已经标红了
   const full = tooWide(p, targets, frac);
   if (full) return { error: full };
@@ -53,15 +77,18 @@ export async function run(p, id = 0) {
     // 切块没排成、整条线又不算太大的，照原来那样整条排。页面这时没在计时，让它从现在起计（clock），到点照样弹窗问
     if (p.big === '1' || !d.error || d.full || cancelled.has(id) || lineMachines(p, targets, frac) >= WHOLE_MACHINES) return d;
     console.info(`[dsp-handcraft] 切块没排成（${d.error}），整条线排一张`);
-    stageMsg(id, '', null, false, true); // 状态栏别停在「拼图」那几个字，预计也换成整条排的
-    return instead(() => whole());
+    const line = await again(), q = plain(line); // 状态栏别停在「拼图」那几个字，预计也换成整条排的
+    return q ? again(q) : line;
   }
+  if (p.whole && hub.engineWant !== 'rust') return { error: NO_ENGINE };
   if (p.big === '1') return { error: bigReason(p) || '请重试' }; // 到时限改来切块的，切不了：别不计时地从头整条排，让页面弹窗问（beltTimeout）
   // 切得成块的大线，整条排到点还没有一张能用的就不搜了，马上改切块。高纬度的要排好几张，照旧
   const rescue = canRescue(p, targets, frac);
   const machines = rescue && zoneOf(p) !== 'high' ? lineMachines(p, targets, frac) : 0;
   const hope = machines >= CUT_SECONDS_FROM && !ownShape(p, machines) ? HOPE_MS * (p.effort === 'fine' ? 2 : 1) * slow : null;
-  const d = await whole(hope);
+  let d = await whole(hope);
+  const small = rescue ? null : plain(d); // 切得成块的先切开试
+  if (small) d = await again(small);
   const late = hope != null && performance.now() - t0 > hope; // 过了点才交的：多半没搜完
   // 整条排没排成的，切成块再试（十几种成品塞一张图的，整条多半接不上，切开就成）；也不成的照旧报整条排的毛病
   // 高纬度整条排出来高过 50 行、又没跨成线的，那里贴不下，也算没排成
@@ -72,10 +99,8 @@ export async function run(p, id = 0) {
   const cut = await instead(() => bigRun(p, id).catch(() => null));
   if (cut && (drawnOk(cut) || cancelled.has(id))) return cut;
   if (cut?.full && !drawnOk(d)) return cut; // 切开拼起来才知道一个星球放不下的，说这句，别报整条排的毛病。整条排成了、只是太高的，照旧给那张
-  if (late && !drawnOk(d)) { // 切块也没排成：整条排刚才没搜完，重排，页面从现在起计时
-    stageMsg(id, '', null, false, true);
-    return instead(() => whole());
-  }
+  const q = plain(d) ?? (late && !drawnOk(d) ? p : null); // 切块也没排成：换原来的台数；没改过台数的，整条排刚才没搜完就重排
+  if (q) return again(q);
   return d.ms > 0 ? { ...d, ms: performance.now() - t0 } : d;
 }
 /** 同 planetFull，台数自己算；算不出台数的照旧排，出错照原来那样报 */

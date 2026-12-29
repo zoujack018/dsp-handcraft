@@ -185,17 +185,24 @@ export function addBeaconTo(bp, words, { near = 'open', digitalSignalId = 0, are
   if (!buildings.length) return null;
   const at = spotFor(buildings, near, ew, powerEw, inside, ports);
   if (!at) return null;
+  const b = beaconAt(at, words, { index: bp.buildings.length, areaIndex, digitalSignalId });
+  bp.buildings.push(b);
+  return b;
+}
+
+/** 摆在 (x, y) 的一座信标（蓝图里一座建筑的写法）；height 投影多高、radius 多大（米） */
+export function beaconAt({ x, y, height, radius = LOOK.radius }, words, { index = 0, areaIndex = 0, digitalSignalId = 0 } = {}) {
   const parameters = new Int32Array(2048);
   parameters[0] = LOOK.color;
-  parameters[1] = Math.round(at.height * 100);
-  parameters[2] = Math.round(LOOK.radius * 100);
+  parameters[1] = Math.round(height * 100);
+  parameters[2] = Math.round(radius * 100);
   parameters[3] = LOOK.visibility;
   parameters[4] = LOOK.detail;
   parameters[6] = digitalSignalId;
   const b = {
-    index: bp.buildings.length,
+    index,
     areaIndex,
-    localOffset: [{ x: at.x, y: at.y, z: 0 }, { x: at.x, y: at.y, z: 0 }],
+    localOffset: [{ x, y, z: 0 }, { x, y, z: 0 }],
     yaw: [0, 0],
     tilt: 0,
     tilt2: 0,
@@ -216,7 +223,6 @@ export function addBeaconTo(bp, words, { near = 'open', digitalSignalId = 0, are
     parameters: { _defaultParams: parameters },
   };
   writeBeacon(b, words);
-  bp.buildings.push(b);
   return b;
 }
 

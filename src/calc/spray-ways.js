@@ -3,11 +3,11 @@
 //   power 用电最少：每道配方在增产、加速、不喷里挑（只能加速的在加速、不喷里挑，只能增产的在增产、不喷里挑），整条线工厂用电最少。
 //   last 只喷最后一道（2026/12/20 以前生成器的做法，用户 12/21「把原来的方案…作为一个新的选项」）：做目标的那几道增产（只能加速的照样加速），
 //   别的都不喷。计算器没有这一种。
-// 挑法同计算器：先都用第一种，一道一道换别的，合计少了就留下，直到换哪道都不再少（最多 20 遍）。台数、用电都不取整，不算采矿机。
+// 先按不取整的台数逐道挑，再按整台和满负荷用电比菜单里的四种，打平不换。
 // 挑出来的写成 calculate 认的 sprayOf { 游戏配方 ID: 'extra' | 'speed' | 'none' }，喷法照 extra 算（没列的配方照默认）
 import { calculate } from './calculator.js';
 import { ITEMS, recipe as recipeOf } from '../gamedata.js';
-import { SPRAY_POWER } from '../metrics/energy.js';
+import { powerDemand, SPRAY_POWER } from '../metrics/energy.js';
 
 const WAYS = ['machines', 'power', 'last'];
 
@@ -22,9 +22,23 @@ function optionsOf(r, way) {
  * input：calculate 的输入（要喷增产剂，input.spray 1~3）；way：'machines' | 'power' | 'last'。
  * 返回 { 游戏配方 ID: 'extra' | 'speed' | 'none' }，别的喷法、不喷时给 null。input 里原有的 sprayOf 不看（调用的一方盖在上面）
  */
-export function sprayPicks(input, way) {
+export function sprayPicks(input, way, count = calculate) {
   if (!WAYS.includes(way) || !(Number(input?.spray) > 0)) return null;
   if (way === 'last') return lastPicks(input);
+  const first = byRatio(input, way);
+  if (!count) return first;
+  const other = byRatio(input, way === 'machines' ? 'power' : 'machines');
+  const speed = Object.fromEntries(Object.keys(way === 'machines' ? first : other).map((id) => [id, 'speed']));
+  let best = first, min = Infinity;
+  for (const picks of [first, other, {}, speed]) {
+    const calc = count({ ...input, sprayMode: 'extra', sprayOf: picks });
+    const n = way === 'machines' ? calc.units.reduce((t, u) => t + (u.labs ?? u.count), 0) : powerDemand(calc, {}).factories;
+    if (n < min * (1 - 1e-9)) { best = picks; min = n; }
+  }
+  return best;
+}
+
+function byRatio(input, way) {
   const mul = 1 + (SPRAY_POWER[input.spray] ?? 0);
   const total = (picks) => {
     let n = 0;

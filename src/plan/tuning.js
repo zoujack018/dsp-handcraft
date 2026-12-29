@@ -37,7 +37,7 @@ export const FEASIBLE_FIRST = { warmAll: true, sideFallback: false, lankyHard: t
 // @field FEASIBLE_FIRST.warmAll 开关 | 切换内核后每轮是否从已有排法继续 | 关闭可增加独立起点，也可能丢掉已经接近可行的结构
 // @field FEASIBLE_FIRST.sideFallback 开关 | 接不上站时是否立即回退到站列 | 开启会换接站路径，可能改变占地和可用性
 // @field FEASIBLE_FIRST.lankyHard 开关 | 无显式上限时是否拒绝过于细长的大图 | 关闭会放宽形状限制，影响成图比例和成功率
-export const RELAY = { push: 2, after: 1, give: 1, first: 0.5, hard: 0.5, long: 4, steps: 0.25, wait: 8, lanes: 2, quit: 20, pile: 5 }; // 接力策略 | 普通线的大搜转小搜和后续搜索 | 跨线的块改用 CROSS_RELAY
+export const RELAY = { push: 2, after: 1, give: 1, first: 0.5, hard: 0.5, long: 4, steps: 0.25, wait: 8, lanes: 2, quit: 20, pile: 5, least: 0, raw: 0, tail: null, together: 1, again: null }; // 接力策略 | 普通线的大搜转小搜和后续搜索 | 跨线的块改用 CROSS_RELAY
 // @field RELAY.push 倍 | 小搜卡在不可行状态时逐段加重剩余硬罚 | 增大更快迫使搜索修复问题，受 PUSH_MAX 限制
 // @field RELAY.after 段 | 大搜已可用但没达标，搜满几段后交给小搜 | 增大会推迟交接
 // @field RELAY.give 段 | 大搜仍不可行时，跑到第几段主动交给小搜 | 增大给大搜更多机会，其他交接条件仍可先触发
@@ -48,6 +48,11 @@ export const RELAY = { push: 2, after: 1, give: 1, first: 0.5, hard: 0.5, long: 
 // @field RELAY.wait 段 | 不可行且没有进步时的默认耐心 | 增大延后放弃，patienceInfeasible 可覆盖
 // @field RELAY.lanes 份 | 不可行时额外取几份不同尺寸的骨架接着搜 | 增大可保留更多起点，取决于已有候选
 // @field RELAY.quit 处 | 大线剩余硬问题太多且无改善时触发放弃的门槛 | 降低更容易放弃，还受 QUIT_FROM 和观察段数限制
+// @field RELAY.least 段 | 大搜达标以后小搜先再走几段，达标也不收（没长进照样停） | 要 after 是 1 才作数。零是达标就收手，头一段最值，后面几段省得很少
+// @field RELAY.raw 开关 | 大搜排出能用的以后不收尾，骨架直接交给小搜 | 开启省一次收尾，小搜没排出来时手上就没有保底的图
+// @field RELAY.tail 段 | 小搜排出能用的以后最多再接几段 | null 是搜到达标或没长进为止，给数会早收手、图大一点，配合 together 用
+// @field RELAY.together 个 | 几个起点同时搜，后加的只用闲着的线程，候选合在一起挑 | 增大图更小，帮手线程更忙；线程不到 STARTS_THREADS 个时不开
+// @field RELAY.again 设置 | 后加的几个起点怎么省：steps 步数打几折、finish 收尾几张、segments 大搜最多几段、小搜照样至少有两三段 | null 是步数和段数照头一个，小搜还是一能用就停
 // @field RELAY.pile 段 | 大线有精炼厂、只差集装机未安置时延后拆带的段数 | 增大会先尝试多修几段，失败时可能白等
 export const CROSS_RELAY = { push: 2, after: 1, give: 1, hard: 0.5, long: 4, steps: 0.5, lanes: 2, quit: 20 }; // 接力策略 | 跨线分区独立使用，不继承 RELAY 的缺省字段 | 第一段小搜不按 first 缩短，后续要兼顾两区宽度
 // @field CROSS_RELAY.push 倍 | 分区小搜对剩余硬问题的逐段惩罚倍率 | 越高越早优先修复硬问题
@@ -98,6 +103,14 @@ export const FLOW_FEW = 10; // 件 | 整个窗口预计产量太少时跳过，�
 export const FLOW_MINUTES_MIN = 8; // 游戏分钟 | 单次观察窗口下限 | 越大越不受短时起伏影响，高速线试跑也更久
 export const FLOW_MINUTES_MAX = 40; // 游戏分钟 | 单次观察窗口上限，同时决定慢线分支 | 改它也会改变哪些目标进入 FLOW_FROM_SLOW
 export const FLOW_SAMPLE = 200; // 件 | 用这个件数除以最低目标速率后向上取整并限制在窗口内 | 提高会拉长部分观察窗口，达到上限后改用慢线时点
+export const FLOW_WARM = 180; // 游戏分钟 | 都判不够的图要比、要报产量时，先跑这么久让料存满，几张一样久。观察窗口是 8 分钟的线（最慢的成品每分钟 25 个以上）用这个数，窗口长几倍就预热几倍，最多到 FLOW_FROM_SLOW 最后一项 | 和下面一项合起来，376 张图和一直量到八小时差不到 1 个点。普通大线也有到第 150 分钟才存满的，预热 90 分钟会把它少算 17 个点；调长大图多等几秒
+export const FLOW_LONG = 70; // 游戏分钟 | 料存满以后至少连着量这么久，慢线量观察窗口的 5 倍，拿累计产量来比、来报 | 产量会一圈圈摆，见过 35 分钟一圈、四成多到一倍出头。这是两圈；只量一圈多一点会撞上高峰低谷，差五个点
+export const FLOW_TIE = 0.01; // 比例 | 累计产量差这么多以内算产得一样多，留占地加带子小的那张 | 和量法自己的误差一样大。调低会为了误差换上布局更差的图，调高会真少产
+export const FLOW_FINALISTS = 2; // 张 | 都不够的几张里最多带几张去公平地量：平时那次出得最多的，加上占地加带子最小的 | 千台图一张要四颗种子各跑十来秒，8 个线程两张正好一轮（6～7 秒），全带上要 11～18 秒，挑中的一样
+export const EVEN_MOST = 0.2; // 比例 | 要多少出多少时，几种成品抢料，最多给全线补几成机器，要更多就一台都不补；出图选带档、分拣器档也按多这么多算 | 调高会去补一分钟只要一两个的成品，整条线能翻倍；调低会放着能救的不救。放到六成时，超过两成的那些机器多出三成到三倍，大多还是救不回（12/28，71 道多种成品真实题）
+export const EVEN_SWAP_BELOW = 0.9; // 比例 | 要多少出多少、几种一起出的，有多少拿多少时最差的一种低于这么多，就从没挑中的里换一张 | 调高会为了几个百分点多等、换上大一点的图，八分钟的窗口也量不准这几个点
+export const EVEN_SWAP_GAIN = 0.1; // 比例 | 换上的那张，最差的一种至少要多出这么多（全够了的不用） | 调低会为了一两个点换上大一点的图
+export const EVEN_SWAP_UPTO = 100; // 台 | 工厂多过这么多就不量这一次 | 量一次小线几十毫秒，两百多台的要一两秒
 export const FLOW_TOLERANCE_BELOW = 1000; // 件 | 目标在窗口内少于多少件时允许相差一件 | 调高会放宽更多目标，必须保持下单和判断欠产的一致性
 // @rust FLOW_CYCLE_FIRST rust/crates/flow/src/cycle.rs FIRST 帧 | 第一次记录完整周期状态的时点 | 提前可能在未稳定时花费更多内存和比较
 // @rust FLOW_CYCLE_STEP rust/crates/flow/src/cycle.rs STEP 倍 | 两次开始存状态的间距增长系数 | 调高会降低后期采样频率，可能更晚识别重复
@@ -107,6 +120,7 @@ export const FLOW_TOLERANCE_BELOW = 1000; // 件 | 目标在窗口内少于多�
 // @group 试跑 · 不够产后换图和再排
 // @source web/src/worker/runner.js 的 runnerUp、web/src/worker/judge.js 的 yieldGuard、web/src/worker/plan-one.js 的 planOne。触发顺序见 docs/decisions.md 关于产量不够的处理。
 export const RUNNERS = 4; // 张 | 从平铺搜索没选中的候选中最多再看几张 | 提高可多找替代图，也会增加后处理和试跑
+export const RUNNERS_EVEN = 8; // 张 | 要多少出多少、有一种饿着时最多看几张（EVEN_SWAP_BELOW） | 候选多半一起饿或者只有一两张不饿，看少了找不着；几张一起派
 export const RUNNER_MAX = 1.1; // 倍 | 换上的图相对原图允许的面积加带子上限 | 提高允许更大的图换取足够产量
 export const RETRY_SPARE = 1.05; // 倍 | 换图仍欠产时，按目标产能的几倍重新计算 | 提高会预留更多设备，可能扩大面积，显示目标保持原值
 export const RETRY_MIN_MS = 3000; // 毫秒 | 再排搜索至少分配多久 | 提高会给原本很快的小线更多时间
@@ -157,6 +171,10 @@ export const FOLD_ROLL_MORE = 16; // 份 | 继续优化时一张图换着走法�
 export const FOLD_ROLL_AGAIN = 0.45; // 倍 | 喷涂的图用它顶替 FOLD_AGAIN_FACTOR | 省下的时间给换着走法用。调低更快，等到更小图的机会少
 export const FOLD_ROLL_CELLS = 1500; // 格 | 占地加带子超过这么多的大图不换着走法 | 增大管到更大的图。大图走一遍要几十毫秒，只多省不到 1%
 export const FOLD_ROLL_TOPS = 3; // 张 | 换着走法的几份活轮流分给前几名 | 增大多试几张底图，每张走得少
+// @rust FOLD_ROLL_LANES rust/crates/fold/src/trial.rs ROLL_LANES 比例 | 换着走法时，每条通道有几成机会换一种排法 | 调高每遍和原图差得更远，可能找到更省的，也更常走不通
+// @rust FOLD_ROLL_COATS rust/crates/fold/src/trial.rs ROLL_COATS 比例 | 换着走法时，每组喷涂机有几成机会换个地方起头 | 调高多试喷涂机的位置，每遍和原图差得更远
+// @rust FOLD_ROLL_REACH rust/crates/fold/src/trial.rs ROLL_REACH 格 | 换着走法时，喷涂机最远离一段带的头几格起头 | 调高位置更多，近处的好位置分到的次数变少
+// @rust FOLD_ROLL_SLACK rust/crates/fold/src/trial.rs ROLL_SLACK 倍 | 换着走法走出来的图，打磨前比起点大过几倍就不再打磨 | 调高多磨几张，花掉的工作量也多
 export const FOLD_BEND = 1; // 格/弯 | 再走几遍时，传送带一个弯折成几格 | 提高图更直，占地和带子可能多一点
 export const FOLD_LOOSER = 0.01; // 比例差 | 叠后空地还增加时允许利用率下降的幅度，0.01 即 1 个百分点 | 提高会放宽选图条件，影响空间和除带利用率，空地没增加时另判
 export const FOLD_MS_MIN = 2500; // 毫秒 | 继续优化时单张候选叠带的预算下限 | 调高会给小图更多时间，还要服从剩余总预算
@@ -233,6 +251,8 @@ export const SEARCH_SEED = 7; // 种子 | 没给 seed 时的起始随机序列�
 // @mirror ARCHIVE rust/crates/plan/src/place/io.rs candidate_limit
 export const ARCHIVE = 12; // 种外形 | candidateLimit 未指定时，按宽高去重后存档的候选上限 | 增大可保留更多外形，增加内存与合并工作。真正进入后处理的数量还受 FINISH_COUNT 限制
 export const FINISH_COUNT = 6; // 张/段 | 每段合并后取前几名做后处理，finishCount 优先。补救方案可额外加入 | 至少 1。增大能比较更多候选，也会增加接站、供电和重走工作
+// @rust PLACE_NEAR_TRIES rust/crates/plan/src/place/near.rs TRIES 回 | 图挑定以后，在它旁边两种小改法各最多重走几回带 | 调高可能再省一点，收尾更慢
+// @rust PLACE_NEAR_KEEP rust/crates/plan/src/place/near.rs KEEP 张 | 图挑定以后，换先后的那种小改法最多交几张 | 调高后面多几张可挑，每张都要收尾
 export const TARGET_SPACE = 0.8; // 比例 | 未给 targetSpace 时的含地面带利用率目标。即使给了目标，裁剪后是否再试横移或别的候选也用这条界线 | 调高目标通常更难达标，喷涂的停止目标还会折算。与最终报告里的除带利用率分开
 export const BELT_SLACK = 0.1; // 比例 | 挑图时允许比最低代价候选多用多少传送带，beltSlack 可覆盖 | 增大会让更多密实但带子较长的候选参与比较。0 表示不能多用
 export const PLAN_RETRIES = 1; // 段 | 未指定 retries 时，初次搜索后按利用率或形状追加的重试上限 | 增大会多试种子或面积权重。adaptive 为 false 时禁用这轮重试，untilTarget 循环另算
@@ -267,6 +287,8 @@ export const PILE_LADDER = [3, 1, 0]; // 台/带 | 仅因集装机放不下而�
 // @source src/plan/index.js planFresh、planMoreSteps，src/plan/frame-search.js retrySearch、untilSearch
 export const RETRY_SEED = 7919; // 种子偏移 | 自适应重试从最佳布局接力或仍不可行时，每段更换种子的间距 | 换值会换退火路径，0 可能反复走同一条路
 export const UNTIL_SEED = 1009; // 种子偏移 | untilTarget 追加各段时的种子间距 | 换值会影响追目标时试过的排法。比较预算时保持不变
+export const STARTS_SEED = 300007; // 种子偏移 | 几个起点一起搜（relay.together）时，每个起点之间隔多少种子 | 换值会改变第二个起点起的初始排法，不能和别处的种子撞上
+export const STARTS_THREADS = 8; // 个 | 至少有几个帮手线程才几个起点一起搜（relay.together） | 降低后线程少的电脑也开，等得更久
 export const FRESH_SEED = 100003; // 种子偏移 | 开启 fresh 且连续无改善时，从头重排一次跳过多少种子 | 换值会改变初始排法，应与其他阶段的间隔错开
 export const AGAIN_SEED = 1000003; // 种子偏移 | 网页再次生成时的种子间隔，同时界定继续优化可用的种子范围 | 必须大于 1，改变会影响复现，还需核对 MORE_SEED
 export const MORE_SEED = 300007; // 种子偏移 | 继续优化在两次生成之间选种子的步长 | 应与 AGAIN_SEED 减 1 互质，否则较早重复已试过的种子
@@ -288,6 +310,9 @@ export const ATTACH_KEEP = 3; // 层 | 站线堵住接口上方而接不上时�
 // @mirror ROOM_TRIES rust/crates/plan/src/finish/mod.rs ROOM_TRIES
 export const ROOM_TRIES = 8; // 次 | 供电不全且接线挡了设施位时，最多换几组设施位并挪动接线 | 调高可能补足供电，也会多跑寻路
 export const SPRAY_PLAN = 12; // 次 | Rust 接站且喷涂时最多试几种增产剂带串接方案，routeOptions.sprayPlan 优先，跨线接口除外 | 调大有机会缩短带子，也会增加铺带次数。0 按原先的就近接法
+// @rust SPRAY_HOP_TRIES rust/crates/plan/src/finish/coaters.rs HOP_TRIES 个 | 接一台喷涂机时，最多比最近的几个线头 | 调高增产剂带可能短一点，喷涂的图收尾更慢
+// @rust SPRAY_EDGE_OPTIONS rust/crates/plan/src/finish/coaters.rs EDGE_OPTIONS 个 | 不接物流站时，一条带最多看几个能放喷涂机的位置 | 调高挑的余地大，喷涂的图收尾更慢
+// @rust SPRAY_EDGE_KEEP rust/crates/plan/src/finish/coaters.rs EDGE_KEEP 个 | 一条带最后留几个喷涂机位置去试 | 调高多试几个，喷涂的图收尾更慢
 export const ATTACH_TRIES = 4; // 次 | Rust 接边缘站时额外尝试的接站顺序数，routeOptions.attachTries 优先，跨线接口除外 | 调高可选到更省的排法，增加后处理。0 仅用原顺序，还受 TRY_AREA 限制
 // @mirror TRY_AREA rust/crates/plan/src/finish/mod.rs TRY_AREA
 export const TRY_AREA = 2300; // 格 | 第一次接站后达到该面积就不再比较其他接站顺序 | 调高使更多大图也会换顺序重试。JS 并行派活和 Rust 内部收手必须一致
@@ -298,6 +323,13 @@ export const TWIN_SHARE = 1 / 3; // 比例 | 接站时预留供电位置的方�
 // @group 继续优化的每一段
 // @source src/plan/index.js planMoreSteps、planMoreAsync，src/plan/frame-last.js more。docs/decisions.md 的「继续优化」
 export const MORE_AW = 16; // 权重 | 继续优化从现有布局热启动时给面积的权重。可行优先且图仍不可行时用原权重 | 调高会偏向压小外框，可能多用带子。交付仍要通过原有检查
+export const MORE_FOLDED = 1; // 开关 | 继续优化时重排的每一回都照首次出图那样整套叠完再和页面上那张比，不先按平铺的大小筛 | 开了每回多花叠带的时间，换来平铺稍大、叠完更小的图
+export const MORE_RELAY = { least: 1, raw: 1, tail: 0, together: 1, again: null }; // 接力策略 | MORE_FOLDED 开了以后，重排的每一回改用的几项，没写的照出图时的 | 一回越省，同样的时间能多换几个起点
+// @field MORE_RELAY.least 段 | 重排时大搜达标以后小搜至少再走几段 | 同 RELAY.least
+// @field MORE_RELAY.raw 开关 | 重排时大搜能用的不收尾，直接交给小搜 | 同 RELAY.raw
+// @field MORE_RELAY.tail 段 | 重排时小搜排出能用的以后最多再接几段 | 同 RELAY.tail
+// @field MORE_RELAY.together 个 | 重排的一回里几个起点同时搜 | 同 RELAY.together
+// @field MORE_RELAY.again 设置 | 重排时后加的起点怎么省 | 同 RELAY.again
 export const MORE_REPEATS = 16; // 遍 | 按时间优化时，连续多少遍没有新排法就换搜法或结束当前阶段 | 调小能少算重复方案，也可能过早结束重排
 export const MORE_TAIL_MS = 2000; // 毫秒 | 按时间先重排时，为接着当前最佳图继续搜索预留的时间，也影响极短预算下首遍能否跑完 | 增大会更早转向热启动，减少从头重排
 export const MORE_MIN_MS = 2000; // 毫秒 | 按时长热启动时分给每一段搜索的最低时间预算，仍受 timeLimit 限制 | 调高可让尾段多走几步，也可能在预期停机点之后才返回
@@ -414,6 +446,17 @@ export const FOLD_STALL_FEW = 8; // 轮 | 小图连续没有刷新最少冲突�
 export const FOLD_HOPE = [1.8, 0.9, 0.5, 0.4, 0.3, 0.25, 0.22, 0.2, 0.2, 0.15]; // 每条线的冲突数 | 非小图从第 3 轮起逐轮检查最少冲突数，超过相应值乘以线数就停，末值沿用 | 调高会多试一部分冲突较多的图，调低可能错过可解的布线
 // @mirror FOLD_NEARLY rust/crates/fold/src/build.rs NEARLY
 export const FOLD_NEARLY = 8; // 处 | 叠带未走通且剩余冲突不超过此数时，下轮保留无冲突的线 | 提高可减少从头重走的次数，也可能使布局更难调整
+// @rust FOLD_PULL_SHARP rust/crates/fold/src/route.rs PULL_SHARP 倍 | 要打磨的图走线时，往终点拉的劲，照绕开建筑还差几步来估 | 调高走得快、看的格少，可能不走最省的那条。不打磨的图用同文件的 PULL
+// @rust FOLD_TRIM_PRESS rust/crates/fold/src/route.rs TRIM_PRESS 倍 | 打磨带子时，别的带子占着的格加几倍的价 | 调高少去挤别的带子，调低多挤几次、每次多花一点时间
+// @rust FOLD_TRIM_MOVES rust/crates/fold/src/route.rs TRIM_MOVES 条 | 打磨一条带时，最多挤开几条挡路的让它们重走 | 调高可换到更短的走法，一次牵动的带子更多
+// @rust FOLD_ORDER_MOST rust/crates/fold/src/order.rs MOST 段 | 走线前，挨着的同类取放段在几段以内才把先后全试一遍，再多只挑方向 | 加大可能省带子，要试的次数翻倍地涨
+// @rust FOLD_MEND_TRIES rust/crates/fold/src/mend.rs TRIES 处 | 给一组喷涂机或一台集装机换地方时，最多真走几处 | 调高更可能找到省带子的地方，每组多走几遍
+// @rust FOLD_MEND_SWEEPS rust/crates/fold/src/mend.rs SWEEPS 遍 | 全部喷涂机和集装机最多轮着换几遍地方 | 调高后面几遍能接着前面的省，没动静会提前停
+// @rust FOLD_MEND_SPAN rust/crates/fold/src/mend.rs SPAN 组 | 一条带连着喂的喷涂机，一次最多倒着走或挪几组 | 只管很长的一串，调高多算几种挪法
+// @rust FOLD_MEND_KICK rust/crates/fold/src/mend.rs KICK 条 | 喷涂机看中的地方被带子占着时，最多让几条让开重走 | 调高能去更挤的地方，牵动的带子更多
+// @rust FOLD_SHARE_PIECE rust/crates/fold/src/mend/share.rs PIECE 组 | 几条增产剂带重新分着喂时，一截最多连着挪几组喷涂机 | 调高多算几种分法，喷涂机多的图才用得上
+// @rust FOLD_SHARE_PASSES rust/crates/fold/src/mend/share.rs PASSES 遍 | 增产剂带重新分着喂，真走以前最多换几遍 | 换不出更短的会提前停，调高只影响还在变短的图
+// @rust FOLD_SHARE_AGAIN rust/crates/fold/src/mend/share.rs AGAIN 回 | 重新分好以后真走，有几条走不通时最多重来几回 | 调高更可能走通，走不通的图多花时间
 
 // @group 跨线 · 先估宽再排
 // @source src/plan/crossaim.js aimCross、src/plan/crossplan.js planPasses。网页默认走这里，失败时可能回到按高度重分的路径。
@@ -427,6 +470,44 @@ export const CROSS_SLACK_MAX = 1.55; // 倍率 | 用排出高度校正估高时�
 export const CROSS_SLACK_MIN = 1.1; // 倍率 | 没有可试宽度时，改用更紧的估高倍率重新筛选 | 调小让更多临界大图进入真排，也可能增加失败轮。
 export const CROSS_HINT = [1.05, 3]; // 倍率、格 | 从选中宽度换算建议宽度，先乘第一项再加第二项 | 调大提供断行余量，代价是两区都可能变宽。
 export const CROSS_AIM_ROOM = 1.25; // 倍率 | 先估后排时按建议行宽乘此数向上取整，再加四列作为块宽上限 | 调小约束长条图，过紧时可能无解。定宽补排另有上限。
+export const CROSS_AFTER = 1; // 段 | 跨线的一块头一次排出能用的以后，再多搜几段挑更好的 | 0 是一有能用的就停。加大图会小一点，每段多等一秒左右
+export const CROSS_STRIP = { hold: 0.8, near: 0.5, first: 5000, next: 3000, south: 4, north: 1, wider: 8, scout: 12 }; // 长条块 | 跨线的一块有六百到八百格长，搜索和收尾只给它用的几样 | 普通图不受影响
+// @field CROSS_STRIP.hold 比例 | 小搜插一块、抽一块以后，几成机会让右边没动过的块留在原地 | 0 是整行跟着平移，上下两行原来对好的全错开
+// @field CROSS_STRIP.near 比例 | 小搜几成的动作在挑中那块附近做 | 0 是整张随便挑两块换，十有八九不相干
+// @field CROSS_STRIP.first 步 | 小搜头一段每轮走几步 | 调高头一段更稳，也更慢
+// @field CROSS_STRIP.next 步 | 小搜后面各段每轮走几步 | 短一点能多换几次起点
+// @field CROSS_STRIP.south 行 | 线南的骨架少占几行，留给物流站、增产剂带 | 调小图矮一点，接站、喷涂更容易放不下
+// @field CROSS_STRIP.north 行 | 线北的骨架少占几行 | 同 CROSS_STRIP.south
+// @field CROSS_STRIP.wider 格 | 收尾时块宽上限放宽几格，给物流站、就地拉开留地方 | 整张图最多宽这么多
+// @field CROSS_STRIP.scout 处 | 大搜头一段还剩这么多处以上毛病的，不接着排，换一种分法 | 调低换得勤，调高更多时间花在排不成的分法上
+export const CROSS_DENSE = { from: 100, most: 1.3, foot: 80, south: 15000, north: 8200, cross: 0.04, waste: 2, splits: 12, grow: 1.25, rounds: 6, scouts: 6, near: 16, probe: 4, segs: 7, spare: 1.02, steps: 6, alts: 2, swaps: 2, thin: 2.2, wide: 1.6, small: 430, tight: 1.15 }; // 大图 | 跨线图照机器和带子估出来有多挤，挤的换一套做法：随便挑几组放线北、先探一段再定、有能用的就停 | 小图照原来的走
+// @field CROSS_DENSE.from 格 | 整条线正好对半分时，照机器和带子估每块要排这么宽（线南的格）才算大图 | 100 时小高纬图也快六七成、图不变差；调高这些图走老办法，有口接不上就两块整个重排
+// @field CROSS_DENSE.most 倍 | 照身子高估着放不下时，挤到一圈的几倍以内还去试 | 调高更多排不下的线白排一阵才说放不下
+// @field CROSS_DENSE.foot 格 | 一条带沿一组工厂铺一段，折成多少格地 | 调高更看重少铺带子的分法
+// @field CROSS_DENSE.south 格 | 线南（50 行 × 800 格）身子加带子到这么多就排不下了 | 过夜量的：12 道千台题
+// @field CROSS_DENSE.north 格 | 线北（25 行 × 600 格）身子加带子到这么多就排不下了 | 同 CROSS_DENSE.south
+// @field CROSS_DENSE.cross 比例 | 多过线一种物品，估的宽度加几成价 | 过线多接不上的机会也多
+// @field CROSS_DENSE.waste 倍 | 一种料过线前先喷了、对面却不用喷，估的宽度加几倍价 | 喷过的接着送过去，对面白用增产剂；别的分法都不行才用它
+// @field CROSS_DENSE.splits 种 | 随便挑几组放线北的分法留几种 | 都要估一遍宽，十几毫秒一种
+// @field CROSS_DENSE.grow 倍 | 一块自己放不下时，只把这一块加宽几倍再排一次 | 另一块留着不重排
+// @field CROSS_DENSE.rounds 轮 | 最多排几轮，先探一段就换掉的不算 | 排不成的图多花时间
+// @field CROSS_DENSE.scouts 种 | 先探一段就不行的攒到几种，就挑剩得最少的那种认真排 | 每种一两秒
+// @field CROSS_DENSE.spare 倍 | 大图一开始就多排这点产量 | 不留的话试跑常常只出到 98%，要整条重排
+// @field CROSS_DENSE.steps 倍 | 比 CROSS_DENSE.from 宽的块，过线带子的寻路步数（CROSS_WEST_BUDGET）放宽几倍 | 不放宽时 750 格宽的块 10 秒找不到路，放宽后 0.6 秒找到
+// @field CROSS_DENSE.alts 张 | 拼不上、产量不够时，每块最多拿几张没挑中的来换 | 换一张一秒左右，整块重排要十几秒
+// @field CROSS_DENSE.swaps 张 | 产量不够时最多换几张 | 都不够才照老办法多留余量再排
+// @field CROSS_DENSE.near 处 | 认真排过还不成的分法，剩几处乘上排过几回的平方，在这以内的换个种子再排 | 剩得多的、排过好几回的再排也多半不成
+// @field CROSS_DENSE.probe 倍 | 只探了一段的，剩几处除以它再和认真排过的比 | 一段以后剩二三十处，接着排完多半只剩几处
+// @field CROSS_DENSE.thin 倍 | 带子算进去的宽超过身子要的宽几倍，就算料多机器少（每组才几台，一段带子铺不到 foot 那么长，估高了） | 千台的线都在 2 倍以下，调低会把它们也压窄、排不下
+// @field CROSS_DENSE.wide 倍 | 料多机器少的线，宽只给到身子要的几倍 | 给宽了排成又扁又长的几行，过道反而不够；给窄了挤
+// @field CROSS_DENSE.small 格 | 照带子估的宽不到这么多的，先窄着排（CROSS_DENSE.tight） | 加宽重来只要一两秒；再宽的一回十几秒，要一次排成
+// @field CROSS_DENSE.tight 倍 | 先窄着排时，宽给到身子要的几倍 | 1.6 时占地多 4%、除带少 0.7 点；放不下的照 CROSS_DENSE.grow 加宽再来
+// @field CROSS_DENSE.segs 段 | 一块最多搜几段 | 调高慢，排得成的多半在头三段
+export const CROSS_WAY_OUT = 8; // 格 | 跨线的块收尾之前，替每个过线的段头占住往外的头几格，接站、增产剂带、供电都让开 | 太小段头会被围死、两块都要重排，太大挡住别的带子
+export const CROSS_MEND = { rounds: 3, many: 6, faults: 24 }; // 就地补 | 跨线的块收尾只差零星几处时，在那几处拉开几列再收尾一次 | 一次几毫秒加一批收尾，比再搜一段便宜
+// @field CROSS_MEND.rounds 轮 | 一批图最多补几轮，后一轮照前一轮剩下的毛病补 | 调高多救几张，也多花几次收尾
+// @field CROSS_MEND.many 张 | 每轮最多交回去收尾几张 | 不超过帮手线程数时一起做完
+// @field CROSS_MEND.faults 处 | 差的地方超过这么多就不补 | 调高会去补本来就没指望的图
 export const CROSS_FREE_STATIONS = 3; // 座 | 单块估高时，物流站数不超过此值就不为站额外加高 | 调大可降低估高，也增加实际超高的风险。
 export const CROSS_EVEN = 1.25; // 宽度比 | 以同一纬度的格宽比较两区，超过此比开始加价。宽比达标且外框不过长可早停 | 调大更早接受宽度不齐的图。回退路径使用 CROSS_TOL。
 export const CROSS_WORTH = 0.93; // 比例 | 已有可用图时，下一轮校正后的估分不能超过当前分数乘此值，分越低越好 | 调小要求预期改进更多才继续，通常少排几轮。
@@ -493,7 +574,9 @@ export const CUT_STRIP = 1.25; // 倍率 | 首次排出的块宽超过建议最�
 // @group 全球 · 产线铺满一块地方
 // @source web/src/worker/whole.js 的 wholeMake，web/src/worker/planet.js 的 bigCut、planetFull，web/src/worker/globe.js 的 linePlot，src/plan/big/cut.js 的 scaleBlocks。只在带 whole 的大图里用，平常的大图不看这一组。
 // 名单的写法同 CUT_MENU。
-export const WHOLE_MENU = [{ key: 'f43', effort: 'f', high: 43, seed: 0 }, { key: 'E53', effort: 'E', high: 53, seed: 0 }, { key: 'E50', effort: 'E', high: 50, seed: 0 }]; // 方案列表 | 赤道一侧 80 行时每种块都排的几种形状 | 80 行比过 6 组（宇宙矩阵、小型运载火箭、处理器，2026/12/27）：这组平均最窄，换成 50、40、33 这类矮一点的宇宙矩阵窄 4%、另两样宽 2% 至 5%。多一种就多花一份排块的时间。名称要唯一。
+export const WHOLE_MENU = [{ key: 'f43', effort: 'f', high: 43, seed: 0 }, { key: 'E53', effort: 'E', high: 53, seed: 0 }, { key: 'E50', effort: 'E', high: 50, seed: 0 }]; // 方案列表 | 赤道一侧 80 行时第一轮每种块都排的几种形状，拉满的只用来探底 | 80 行比过 6 组（宇宙矩阵、小型运载火箭、处理器，2026/12/27）：这组平均最窄，换成 50、40、33 这类矮一点的宇宙矩阵窄 4%、另两样宽 2% 至 5%。多一种就多花一份排块的时间。名称要唯一。
+export const WHOLE_MORE = [{ key: 'E46', effort: 'E', high: 46, seed: 1 }, { key: 'E48', effort: 'E', high: 48, seed: 1 }, { key: 'E56', effort: 'E', high: 56, seed: 1 }, { key: 'E44', effort: 'E', high: 44, seed: 1 }, { key: 'E52', effort: 'E', high: 52, seed: 1 }, { key: 'E60', effort: 'E', high: 60, seed: 1 }]; // 方案列表 | 赤道一侧从第二轮起，每种块在 WHOLE_MENU 以外再排的几种 | 上下两份要凑满 80 行，多几种才挑得出合适的一对。叠带还要矮 5 至 7 行，所以限高写 44 至 60。一共排 9 种比 3 种窄 1.7%，18 种 2.1%，27 种 2.6%（宇宙矩阵、小型运载火箭、处理器、太阳帆，2026/12/28）。多一种就多花一份排块的时间。名称不能和 WHOLE_MENU 的重复。
+export const WHOLE_MORE_GAIN = 1.03; // 倍率 | 拉满时，第二轮的产量照第一轮占的几成改，再乘这么多：多排了几种，会窄一点 | 实测窄 0 至 3%。写小了块多的题拼不满，写大了块少的题要多排一轮。
 export const WHOLE_MENU_HIGH = [{ key: 'E50', effort: 'E', high: 50, seed: 1 }, { key: 'E33', effort: 'E', high: 33, seed: 0 }, { key: 'E25', effort: 'E', high: 25, seed: 1 }]; // 方案列表 | 高纬度三条带（50、25、25 行）时每种块都排的几种形状 | 25 行以内的才进得了北边两条带。
 export const WHOLE_AREA = 7000; // 格 | 一份估出来最多占几格，大了多分几份 | 研究站、对撞机、精炼厂台数不多、占地大，光看台数切出来一张要排十几到七十几秒。7000 比不限快四分之一、拼出来一样宽，3500 宽 2%（2026/12/27）。
 export const WHOLE_ROUNDS = 3; // 轮 | 拉满时最多按几种产量各排一遍块、各拼一回 | 第一轮照估的量排，后面照拼出来的宽改。多一轮更满，多花一遍排块的时间。
@@ -503,8 +586,8 @@ export const WHOLE_CLOSE = 1.012; // 比例 | 占一圈超出不到这么多的�
 export const WHOLE_PACKS = 8; // 种子 | 每回拼图并试几个种子 | 增加更可能拼得窄，超过帮手数就要排队。
 export const WHOLE_STEPS = 40000; // 步 | 每个种子拼赤道那条带的步数 | 比 20000 步窄 1.2%、比 80000 步宽 0.7%，一个种子在 Mac mini 上约 4 秒（三题各 8 个种子，2026/12/27）。
 export const WHOLE_STEPS_HIGH = 3000; // 步 | 每个种子每回拼高纬度一条带的步数，三条带、最多 6 种分法 | 调到 6000 窄 2%，用时翻倍。
-export const WHOLE_SURE = 0.95; // 比例 | 估的「最多」按占一圈的几成算，赤道一侧 | 只影响拉杆上的数和第一轮从哪里排起，真做到多少看拼出来的。按 1 估的，宇宙矩阵、小型运载火箭、太阳帆比真做到的高 4% 至 7%，处理器低 8%（2026/12/27）。
-export const WHOLE_SURE_HIGH = 1; // 比例 | 估的「最多」按占一圈的几成算，高纬度 | 同 WHOLE_SURE。按 0.95 估的低 3% 至 5%（两题）。
+export const WHOLE_SURE = 0.97; // 比例 | 估的「最多」按占一圈的几成算，赤道一侧 | 只影响拉杆上的数和第一轮从哪里排起，真做到多少看拼出来的。估法（parts/big.js 的 WHOLE_FIX）对准真做到的，这里再让 2%：写高了玩家照着填会放不下。
+export const WHOLE_SURE_HIGH = 0.97; // 比例 | 估的「最多」按占一圈的几成算，高纬度 | 同 WHOLE_SURE。
 export const WHOLE_FIT = 1.15; // 比例 | 照写的产量排时，估出来超过一圈的几成就不排 | 调高会让多半放不下的也先排一遍。
 
 // @group 新版生成器 · 首访、存档和高科技预设

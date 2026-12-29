@@ -28,7 +28,7 @@ const clearAt = (bp, clear) => clear >= 1 || firstClear(bp.buildings, NARROW.fil
  *   watch 成品是哪样：它进站那条带上给流速监测器留一格，
  *   roll 只做它：{ from 起点, seed }，照叠好的一张换着走法再走一份（roll.js）；rolls 叠完自己再换着走法走几份，
  *   trial: false 只叠不试跑（many.js 自己挑哪张去试），again 直接从「边叠边试跑」那遍做起 }
- * 回 { ok: true, str, w, h, stats { area, usedCells, exBelt, beltCells }, share 试跑出到几成（够是 1）, rates, untried } 或 { ok: false, why, near }；
+ * 回 { ok: true, str, w, h, stats { area, usedCells, exBelt, beltCells }, share 试跑出到几成（够是 1）, rates, full 几分钟满产, untried } 或 { ok: false, why, near }；
  * trial: false 时回 { ok: true, all: 最小的几张 { str, w, h, stats, untried, flow 试跑要派的几份活（量不了是 null） }，小的在前 }。
  * near：都产不够时出得最多的那张（同样的格式），平铺的也产不够时调用方再比
  */
@@ -44,7 +44,7 @@ export function foldLine(task) {
   return { ...runLine(task, counted, counts), ...counts };
 }
 
-function runLine({ str, high = false, side = null, seed = FOLD_SEED, work = FOLD_WORK, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, ground = false, still: alone = null, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false, roll = null, rolls = 0, workOnly = false }, route = fold, counts = null) {
+function runLine({ str, sprayed, high = false, side = null, seed = FOLD_SEED, work = FOLD_WORK, ms = Infinity, most = ms, maxAspect = null, maxRows = Infinity, cap = Infinity, dense = 0, free = 0, ground = false, still: alone = null, check = null, lanky = false, goals, stack = 1, tech = 0, watch = null, trial: tries = true, again: direct = false, roll = null, rolls = 0, workOnly = false }, route = fold, counts = null) {
   const now = performance.now();
   const until = now + ms;
   const last = now + Math.max(ms, most);
@@ -70,14 +70,14 @@ function runLine({ str, high = false, side = null, seed = FOLD_SEED, work = FOLD
       return null;
     }
     const got = trial(bp.buildings, { goals, stack, tech }, workOnly ? until : until + GRACE, counts);
-    const one = { str: s, w, h, stats, saved: made.saved, share: got && (got.ok ? 1 : got.share), rates: got?.rates ?? null, untried: untriedMachines(bp) };
+    const one = { str: s, w, h, stats, saved: made.saved, share: got && (got.ok ? 1 : got.share), rates: got?.rates ?? null, full: got?.full, untried: untriedMachines(bp) };
     seen.set(s, one);
     if (got && !got.ok && !got.late && (!near || one.share > near.share)) near = one;
     return one;
   };
   /** 量不了的也不要：分拣器可能伸长了，够不够全看试跑 */
   const short = (one) => (!one ? LOOSE : one.share === 1 ? null : one.share == null ? '产量量不了' : `试跑 ${Math.round(one.share * 1000) / 10}%`);
-  const how = { seed, work, workOnly, zone: high ? 'high' : null, ...(side && { band: sideZone(side.north, side.rows), doors: side.doors }), maxAspect, until, last, cap, check, watch, quick: true, turns: true, trim: true, roll: FOLD_ROLL > 0, bend: FOLD_BEND };
+  const how = { seed, work, workOnly, sprayed, zone: high ? 'high' : null, ...(side && { band: sideZone(side.north, side.rows), doors: side.doors }), maxAspect, until, last, cap, check, watch, quick: true, turns: true, trim: true, roll: FOLD_ROLL > 0, bend: FOLD_BEND };
   // 没解锁抬升的存档，平铺图又全在地面：不叠，只把带子打磨短。变不短的不要
   if ((ground || alone) && direct) return { ok: false, why: '占地照原图的没有第二张' };
   const recent = (l = []) => l.slice(-BACK).reverse();

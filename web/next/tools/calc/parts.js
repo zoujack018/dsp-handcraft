@@ -17,8 +17,8 @@ const ARROW = raw('<svg class="cl-arrow" width="24" height="16" viewBox="0 0 24 
 export const TABS = [['units', '设备'], ['power', '用电约'], ['raw', '原料 · 每分钟运进来'], ['spray', '增产剂 · 每分钟用']];
 /** 参考发电设施的额定功率，MW（同旧版：火力发电厂烧什么燃料都是 2.16） */
 const GENERATORS = [['火力发电厂', 2.16], ['微型聚变发电站', 15], ['人造恒星', 72]];
-const WAYN = { extra: '全增产', speed: '全加速', machines: '设备最少', power: '用电最少' };
-const WAYNOTE = { extra: '能增产就增产', speed: '原料不省', machines: '先加速，后增产', power: '每行挑最省电的' };
+const WAYN = { extra: '全增产', speed: '全加速', machines: '设备最少', power: '用电最少', last: '最后一道' };
+const WAYNOTE = { extra: '省原料', speed: '省机器，不省原料', machines: '靠前的加速，靠后的增产', power: '每一步挑最省电的' };
 /** 换目标那格：六种矩阵后面再给这几样（同画稿） */
 const SEG = [['none', '不喷'], ['extra', '增产'], ['speed', '加速']];
 /** 线短（十行以内）时每行写两行字：名字下面写给谁用，设备下面写每台多少 */
@@ -131,9 +131,11 @@ export function parts(c) {
   };
   function row(res, s, r, index, pk, tall, units) {
     const unit = rateUnit(r.r?.key);
+    const energy = unit === '座';
+    const quantity = energy ? Math.ceil(r.u.count - 1e-6) : r.need;
     const after = units ? html`<u class="ru">${unit}</u>` : '';
     const label = `${shown(r.name)}${unit === '/分' ? '每分钟' : ` ${unit}`}`;
-    const need = html`<span class="n18 cl-edit" contenteditable="plaintext-only" inputmode="decimal" spellcheck="false" role="textbox" aria-label="${label}" data-n data-act="row-rate" data-key="${r.name}" data-v="${num(r.need)}" title="改这个数，所有目标按比例跟着变">${num(r.need)}</span>`;
+    const need = html`<span class="n18 cl-edit" contenteditable="plaintext-only" inputmode="decimal" spellcheck="false" role="textbox" aria-label="${label}" data-n data-act="row-rate" data-key="${r.name}" data-v="${num(quantity)}" title="改这个数，所有目标按比例跟着变">${num(quantity)}</span>`;
     const name = tall ? html`<span class="nmc"><span class="nm${r.goal ? ' b' : ''}">${shown(r.name)}</span><small>${subLine(res, r)}</small></span>` : html`<span class="nm${r.goal ? ' b' : ''}">${shown(r.name)}</span>`;
     const first = (on) => html`<div class="td">${on == null ? html`${icon(ref(r.name))}${name}` : html`<button type="button" class="pk" data-act="row" data-key="${r.name}" aria-pressed="${on ? 'true' : 'false'}" title="${on ? '已选进蓝图，再点取消' : '选进蓝图'}">${icon(ref(r.name))}${name}</button>`}${r.other > c.EPS ? html`<span class="cnt"><span>${need}${after}</span><span class="need" title="别的配方顺带产出的，先用上">其中副产 ${num(Math.min(r.other, r.need))}</span></span>` : html`<span class="r">${need}${after}</span>`}</div>`;
     if (r.ext) return html`<div class="tr${tall ? ' tall' : ''}" data-key="${r.name}">${first(null)}<div class="td"><span class="sub">从别处运来</span></div><div class="td"></div><div class="td"></div></div>`;
@@ -141,14 +143,14 @@ export function parts(c) {
     const many = (c.MACHINES[u.r.kind]?.length ?? 0) > 1;
     const n = u.count < 1e-6 ? 0 : Math.ceil(u.count - 1e-6);
     const exact = n && Math.abs(u.count - n) > 0.005 ? num(u.count) : null;
-    const measure = c.unitOf(u.r.kind);
+    const measure = energy ? '座' : c.unitOf(u.r.kind);
     const cnt = html`<span class="cnt"><span class="n20 cl-edit" contenteditable="plaintext-only" inputmode="decimal" spellcheck="false" role="textbox" aria-label="${shown(r.name)}，建造${measure}数${exact ? `（需 ${exact}）` : ''}" data-n data-act="row-count" data-key="${r.name}" data-v="${n}" title="改台数，所有目标按比例跟着变">${n}</span>${exact ? html`<span class="need" aria-hidden="true">需 ${exact}</span>` : ''}</span>`;
     const mm = many ? menu({ head: '这一行用哪种', items: c.MACHINES[u.r.kind].map(([mm2, sp]) => ({ ic: ref(mm2), t: shown(mm2), note: `速度 ×${sp}`, on: mm2 === m, a: { act: 'machine', key: u.r.key, v: mm2 } })) }) : '';
     let mach;
     if (!r.first) mach = html`<span class="sub">和${shown(u.leader)}同一组</span>`;
     else if (tall) {
       // 设备那格：图标、名字和「每台多少」两行（用户 12/25）
-      const per = u.count > 1e-6 ? html`<small>每${measure} ${+(r.need / u.count).toFixed(2)}${unit === '/分' ? '/分' : ` ${unit}`}</small>` : ''; // 发电的写 MW
+      const per = !energy && u.count > 1e-6 ? html`<small>每${measure} ${+(r.need / u.count).toFixed(2)}${unit === '/分' ? '/分' : ` ${unit}`}</small>` : '';
       const inner = html`${icon(ref(m))}<span class="nmc"><span class="ml"><span class="nm">${shown(m)}</span>${many ? CHEV : ''}</span>${per}</span>`;
       mach = html`${many ? hv('mc', `${shown(r.name)}的设备：${shown(m)}，换一种`, inner, mm) : html`<span class="mc">${inner}</span>`}${cnt}`;
     } else {
@@ -156,22 +158,23 @@ export function parts(c) {
       mach = html`${many ? hv('mh', `${shown(r.name)}的设备：${shown(m)}，换一种`, inner, mm) : html`<span class="mh">${inner}</span>`}${cnt}`;
     }
     // 原料那格：图标一个挨一个，要几个写在后面；图标和它右边的箭头点开换配方、改成原料或外部供应，菜单从这一列左边开（用户 12/25「不放在 per craft 那边」），最右边「出 N · 几秒」只是字
-    const pics = (q) => q.map((x) => html`<span class="ing">${icon(ref(x.name))}${x.n !== 1 ? html`<i class="q">${num(x.n)}</i>` : ''}</span>`);
-    const ing = pics(u.r.q);
+    // 能源配方的用料和秒数是按单位出力折算的，只显示原料种类。
+    const pics = (q, count = false) => q.map((x) => html`<span class="ing">${icon(ref(x.name))}${!count && x.n !== 1 ? html`<i class="q">${num(x.n)}</i>` : ''}</span>`);
+    const ing = pics(u.r.q, energy);
     const outN = u.r.out.find((o) => o.name === r.name)?.n ?? 1;
     const by = u.r.out.filter((o) => o.name !== r.name);
     const list = c.PRODUCERS.get(r.name) || [], cur = c.sourceOf(r.name);
     // 菜单里每个配方画图标加数量（同那格，上下对齐），右边是用的设备和几秒；当原料、外部供应画这样东西自己，写几个字（用户 12/25「尽量用图表示 input 的改变，不要用文字了」）
-    const text = (x) => x.q.map((q) => `${shown(q.name)}${q.n !== 1 ? ` ×${num(q.n)}` : ''}`).join(' + ') || '无需原料';
+    const text = (x) => x.q.map((q) => `${shown(q.name)}${rateUnit(x.key) !== '座' && q.n !== 1 ? ` ×${num(q.n)}` : ''}`).join(' + ') || '无需原料';
     const self = html`<span class="ing">${icon(ref(r.name))}</span>`;
     const maker = (k) => s.kind[k] ?? c.MACHINES[k]?.[0][0];
-    const items = list.filter((x) => !x.source).map((x) => ({ pic: x.q.length ? pics(x.q) : null, t: x.q.length ? '' : '无需原料', label: text(x), note: html`${maker(x.kind) ? icon(ref(maker(x.kind)), 20) : ''}<span>${num(x.t)} 秒</span>`, on: cur === x, a: { act: 'recipe', item: r.name, v: x.key } }));
+    const items = list.filter((x) => !x.source).map((x) => ({ pic: x.q.length ? pics(x.q, rateUnit(x.key) === '座') : null, t: x.q.length ? '' : '无需原料', label: text(x), note: html`${maker(x.kind) ? icon(ref(maker(x.kind)), 20) : ''}<span>${rateUnit(x.key) === '座' ? '阵列' : `${num(x.t)} 秒`}</span>`, on: cur === x, a: { act: 'recipe', item: r.name, v: x.key } }));
     const mined = list.find((x) => x.source);
     if (mined) items.push({ pic: self, t: '原料', on: false, a: { act: 'recipe', item: r.name, v: 'raw' } });
     if (!r.goal && !s.goals.some((g) => g.name === r.name)) items.push({ pic: self, t: '外部供应', on: false, a: { act: 'recipe', item: r.name, v: 'ext' } });
     const materials = u.r.q.map((x) => `${shown(x.name)} ${num(x.n)} 个`).join('，') || '无需原料';
-    const secsText = `${outN !== 1 ? `出 ${num(outN)} · ` : ''}${num(u.r.t)} 秒`;
-    const way = hv('way', `${shown(r.name)}：${materials}；${num(u.r.t)} 秒出 ${num(outN)} 个${by.length ? `，顺带出 ${by.map((o) => `${shown(o.name)} ×${num(o.n)}`).join('、')}` : ''}。换配方`, html`${ing.length ? ing : html`<span class="sub">无需原料</span>`}${CHEV}`, menu({ label: `${shown(r.name)}从哪来`, items }));
+    const secsText = energy ? '—' : outN !== 1 ? `${num(u.r.t)} 秒出 ${num(outN)} 个` : `${num(u.r.t)} 秒`;
+    const way = hv('way', energy ? `${shown(r.name)}：${text(u.r)}。换配方` : `${shown(r.name)}：${materials}；${num(u.r.t)} 秒出 ${num(outN)} 个${by.length ? `，顺带出 ${by.map((o) => `${shown(o.name)} ×${num(o.n)}`).join('、')}` : ''}。换配方`, html`${ing.length ? ing : html`<span class="sub">无需原料</span>`}${CHEV}`, menu({ label: `${shown(r.name)}从哪来`, items }));
     // 增产剂：不喷、增产、加速；这个配方不能增产（或只能增产）的那项淡着、点不了
     const canSpray = u.r.noExtra !== null && u.r.q.length;
     const off = (k) => !canSpray ? k !== 'none' : (k === 'extra' && u.r.noExtra) || (k === 'speed' && u.r.onlyExtra);
@@ -189,11 +192,15 @@ export function parts(c) {
     // 点没选中的那样先选中（大数字改它），点选中的那样直接开挑物品的大弹窗（用户 12/25：删掉「换一样」小弹窗，直接弹大弹窗）；几样目标时右键去掉（同生成器，main.js）
     const tile = (g, i) => html`<div class="tg${many && i === cur ? ' on' : ''}" data-key="g${i}"${many ? html` title="右键去掉"` : ''}><button type="button" class="tg-b" data-act="gsel" data-i="${i}" aria-label="目标产物：${shown(g.name)}，${many && i !== cur ? '点了改它的数量' : '点了换一样'}">${icon(ref(g.name), 36)}<span class="nm${four && goalFont(shown(g.name)) < 12 ? ' two' : ''}"${four ? html` style="--fz:${goalFont(shown(g.name))}px"` : ''}>${shown(g.name)}</span>${four ? '' : CHEV}</button></div>`;
     const g = gs[cur], unit = rateUnit(s.recipe[g.name]);
-    const v = String(Number(Number(g.rate).toFixed(4)));
+    const value = c.amount(s, g);
+    const v = String(Number(Number(value).toFixed(4)));
+    const output = unit === '座' ? value * c.energyPer(s, g.name) : 0;
+    const label = output ? html`${fmt(value)} 座 ${s.recipe[g.name] === 'g9313' ? `· 全开 ${fmt(output)} 光子/分` : `= ${fmt(output)} MW`}`
+      : html`${many ? `${shown(g.name)} · ` : ''}${unit === '/分' ? '个 / 分钟' : unit}`;
     const add = gs.length < MAX_GOALS ? html`<button type="button" class="act" data-act="add">＋ 添加目标</button>` : '';
     return html`<div class="head"><span>目标产物</span>${add}</div><div class="goal"><div class="tgs${four ? ' four' : many ? ' rows' : ''}">${gs.map(tile)}</div>
 <div class="big"><input class="n" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="${shown(g.name)}${unit === '/分' ? '每分钟要多少' : ` ${unit}`}" data-rate="${cur}" value="${v}" style="font-size:${bigFont(v)}px"><span class="pm"><button type="button" data-act="step" data-v="10" aria-label="多 10">+</button><button type="button" data-act="step" data-v="-10" aria-label="少 10">−</button></span></div>
-<div class="dim2"><i class="l"></i><i class="r"></i><span>${many ? `${shown(g.name)} · ` : ''}${unit === '/分' ? '个 / 分钟' : unit}</span></div></div>`;
+<div class="dim2"><i class="l"></i><i class="r"></i><span>${g.grid ? `${g.grid.rows} × ${g.grid.cols} · ` : ''}${label}</span></div></div>`;
   }
   /** 外部供应：这条线用着的珍奇矿、改成外部供应（或原料）的；只有标题那一行点开弹窗，小叉去掉那一样 */
   function extBlock(res, s) {
@@ -205,23 +212,18 @@ export function parts(c) {
   }
 
   // ---------- 左下两个按钮：一塔一物（白）在上，生成蓝图（橙）在下 ----------
-  /** 一塔一物那行小字：照选的传送带和物流站叠几层（pile，1–4）算一条带能运多少（用户 12/25：物流站选了几层就几层） */
-  const towerLine = (s, targets, pile) => {
-    const per = c.BELTS[s.belt][1] * pile;
-    const rate = targets.reduce((t, g) => t + (+g.rate || 0), 0);
-    const n = Math.max(1, Math.ceil(rate / per - 1e-9));
-    return `约 ${n} 带 = ${fmt(n * per)} 个/分`;
-  };
   function hot(res, s, pile) {
     const pk = res ? c.pickOf(res) : null;
     const ok = !!pk?.rows.length;
     const picked = ok ? pk.rows.filter((r) => r.first && pk.tops.has(r.u)) : [];
     const sub = !ok ? (res?.raw.length ? '没有生产步骤' : '先选目标产物') : picked.length ? `选了 ${picked.length} 样 · ${picked.reduce((t, r) => t + Math.ceil(r.u.count - 1e-6), 0)} 台` : `整条线 · ${c.totalsOf(res).units} 台`;
-    const targets = !ok ? [] : picked.length ? picked.map((r) => ({ rate: r.need })) : s.goals;
-    return html`<button type="button" class="hot tw" data-act="tower"${ok ? '' : html` disabled`}><b>生成一塔一物蓝图</b><small>${ok ? towerLine(s, targets, pile) : '一座物流站只管一种产物'}</small>${ARROW}</button><button type="button" class="hot" data-act="blueprint"${ok ? '' : html` disabled`}><b>生成蓝图</b><small>${sub}</small>${ARROW}</button>`;
+    const targets = ok ? c.blueprintTargets(c.pickedGoals(res, pk)) : [];
+    const tower = c.towerAmount(targets, pile);
+    const note = tower ? `约 ${tower.belts} 带 = ${fmt(tower.rate)} 个/分` : targets.length > 1 ? '只能选一种产物' : '一座物流站只管一种产物';
+    return html`<button type="button" class="hot tw" data-act="tower"${tower ? '' : html` disabled`}><b>生成一塔一物蓝图</b><small>${note}</small>${ARROW}</button><button type="button" class="hot" data-act="blueprint"${ok ? '' : html` disabled`}><b>生成蓝图</b><small>${sub}</small>${ARROW}</button>`;
   }
 
-  return { ref, shown, strip, stats, panel, table, goalBlock, extBlock, hot, towerLine };
+  return { ref, shown, strip, stats, panel, table, goalBlock, extBlock, hot };
 }
 
 /** 大数字的字号：框 180 宽，最大 120（数字多宽见 ui/digit.js） */

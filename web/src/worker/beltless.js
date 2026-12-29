@@ -3,8 +3,8 @@ import { calculate } from '../../../src/calc/calculator.js';
 import { placedCells } from '../../../src/metrics/blueprint.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
-import { inspectBlueprint } from './describe.js';
-import { beltlessBlueprint, dsqInput } from './lazy.js';
+import { inspectBlueprint, surplusOf } from './describe.js';
+import { beltlessBlueprint, beltlessPlan } from './lazy.js';
 import { aspectCap, lineInput, warpersOn, zoneFor, zoneInfo, zoneOf } from './params.js';
 import { flatEnergy, stationCfg, withBeacon, withEdits, withPrefs } from './station.js';
 
@@ -28,12 +28,13 @@ export function beltlessRun(msg, p, targets, frac) {
   };
   // 无带蓝图自己按 maxLabLayers 叠研究站（dsqInput 读的是总台数），不按有带的分拣器封顶
   const calc = calculate({ ...lineInput(p, targets, frac, zoneOf(p)), labSorter: null });
-  const plan = dsqInput(calc, { belt: p.belt, sorter: p.sorter, labStack: p.labstack });
-  const out = beltlessBlueprint(plan, opts);
+  const { plan, fit } = beltlessPlan(calc, p);
+  const out = beltlessBlueprint(plan, { ...opts, fit });
   // 记住的站设置照有带的一样套上；复制时照拖到的位置重出的，面板里改过的格子再改一遍
   const text = withEdits(withPrefs(out.text, p.stationPrefs), msg.stationEdits);
   const cfg = stationCfg(text);
-  const line = lineOfCalc(calc, flatEnergy(calc, fromStr(text).buildings, cfg));
+  const buildings = fromStr(text).buildings;
+  const line = lineOfCalc(calc, flatEnergy(calc, buildings, cfg), { buildings, sprayedOut: out.sprayedOut });
   const { blueprint, energy, monitors } = withBeacon(text, line, p, { near: 'belt' });
   const look = inspectBlueprint(blueprint, lat ? { text: blueprint, zone: lat } : null);
   // 拖动整座站时，监测器跟着它骑的那条带走。
@@ -42,5 +43,5 @@ export function beltlessRun(msg, p, targets, frac) {
     const belt = look.buildings.find((b) => b.itemId >= 2001 && b.itemId <= 2003 && b.at[0][0] === at.x && b.at[0][1] === at.y && b.at[0][2] === at.z);
     out.zone.parts.find((part) => part.members.includes(belt?.index))?.members.push(monitor.index);
   }
-  return { ...look, cells: placedCells(look.buildings), text: blueprint, zone: out.zone, lat: zoneInfo(lat), copies: 1, stationCfg: cfg, energy };
+  return { ...look, byproducts: surplusOf(line), cells: placedCells(look.buildings), text: blueprint, zone: out.zone, lat: zoneInfo(lat), copies: 1, stationCfg: cfg, energy };
 }

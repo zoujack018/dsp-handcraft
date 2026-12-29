@@ -1005,6 +1005,10 @@ record! {
         stack_short: Option<String> = opt "stackShort",
         /// 喷涂机和增产剂带不整齐，最终代价多算多少（ctx.sprayTidy）
         spray_mess: Option<f64> = opt "sprayMess",
+        /// 跨线的块：过线的段头往外的头几格，收尾时别的东西不许占（finish/ways.rs）
+        way_out: Option<Vec<Cell>> = opt "wayOut",
+        /// 跨线的块：收尾差在哪几处（finish/hurt.rs），从哪几台中间拉开能补上
+        hurt: Option<Vec<String>> = opt "hurt",
         reroute: Option<RerouteStats> = opt "reroute",
         power: Option<Power> = opt "power",
         /// 布局坐标加上它是出蓝图的坐标（往左、往下加了地）

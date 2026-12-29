@@ -85,7 +85,7 @@ html:not(:lang(zh)) .sd-cell > .bl { white-space: normal; line-height: 12px; ove
 .sd-ri.on::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--mark); }
 .sd-rf { font-size: var(--fs-label); color: var(--ink3); }
 
-/* 左下角那块：往后找（没勾条件时淡下去，点了没用） */
+/* 左下角那块：开始找（没勾条件时淡下去，点了没用） */
 .sd-go.off .nx-paste { cursor: default; }
 .sd-go.off .nx-paste .nx-paste-t { color: var(--ink3); text-decoration: none; }
 
@@ -104,6 +104,7 @@ html:not(:lang(zh)) .sd-cell > .bl { white-space: normal; line-height: 12px; ove
 .sd-tabs > button:not(.on):hover { color: var(--ink); }
 /* 图例一项：圆心在项的左边（半径 5），字从圆心 + 10 起；下一项的圆心在这项字的后面 + 20（同样图 lx += 22 + 字宽 + 8） */
 .sd-lg { position: absolute; left: 352px; top: 0; height: 48px; display: flex; font-size: var(--fs-label); color: var(--ink2); pointer-events: none; }
+.sd-lgk { display: flex; align-items: flex-end; padding-bottom: 19.5px; margin-right: 16px; white-space: nowrap; }
 .sd-lgi { position: relative; display: flex; align-items: flex-end; padding: 0 0 19.5px 10px; margin-right: 20px; }
 .sd-lgi svg { position: absolute; left: -6px; top: 18px; overflow: visible; }
 .pp-lg { stroke: var(--ink); stroke-width: 1.3; }
@@ -264,11 +265,12 @@ html.sd-fx :is(.nx-menu, .nx-picker, .nx-dlg, .nx-tipbox) { background: var(--fx
 .sd-below .faq summary { cursor: pointer; color: var(--ink); font-weight: 500; }
 .sd-below .faq details p { margin: 8px 0 0; }
 
-/* ---------- 手机（样图 8）：两页。「找种子」是左栏（种子、条件或找到的种子、往后找）和往下翻；
-   「星图」是顶上种子号一行（右边随机、往后找）、星图、底栏，下面是选中那颗星和珍奇离母星多远。复制种子在底栏最右 ---------- */
+/* ---------- 手机（样图 8）：两页。「找种子」是左栏（种子、条件或找到的种子、开始找）和往下翻；
+   「星图」是顶上种子号一行（右边随机、开始找）、星图、底栏，下面是选中那颗星和珍奇离母星多远。复制种子在底栏最右 ---------- */
 @media (max-width: 640px) {
   body.sd-page .nx-shell { height: auto; }
   .sd-condhead .nx-note { margin-left: 16px; }
+  html:not(:lang(zh)) .sd-condhead span.nx-note { display: none; } /* 外语放不下，底栏的小字里有 */
   .sd-find { margin: 0 0 -19.5px auto; height: var(--head-h); display: flex; align-items: flex-end; padding: 0 0 19.5px 12px; gap: 8px; font-size: var(--fs-body); font-weight: 600; color: var(--big); }
   .sd-find:disabled { color: var(--ink3); cursor: default; }
   .sd-find .sd-arr { position: static; margin-bottom: 1px; color: inherit; }
@@ -286,7 +288,7 @@ html.sd-fx :is(.nx-menu, .nx-picker, .nx-dlg, .nx-tipbox) { background: var(--fx
   .sd-canvas { flex: none; height: 371px; }
   .sd-bar { overflow-x: auto; }
   .sd-lg { position: static; margin-left: 26px; height: auto; flex: none; }
-  .sd-lgi { padding-bottom: 0; }
+  .sd-lgk, .sd-lgi { padding-bottom: 0; }
   .sd-lgi svg { top: auto; bottom: -1px; }
   .sd-tg { position: static; margin-left: 20px; flex: none; }
   .sd-below { padding: 24px 16px 40px; }
@@ -299,6 +301,9 @@ html.sd-fx :is(.nx-menu, .nx-picker, .nx-dlg, .nx-tipbox) { background: var(--fx
 }
 
 /* 底栏放不下时先收起颜色图例，再窄就整条左右滚（外语的字长，早一点收） */
+@container (width < 800px) { .sd-lgk { display: none; } }
+@container (width < 850px) { html:not([lang^="zh"]) .sd-lgk { display: none; } }
+html:lang(ru) .sd-lgk { display: none; } /* 俄语右边三个勾的字长，放不下 */
 @container (width < 788px) { .sd-lg { display: none; } }
 @container (width < 862px) { html:not([lang^="zh"]) .sd-lg { display: none; } }
 @container (width < 600px) { .sd-tg { position: static; margin-left: 20px; flex: none; } }

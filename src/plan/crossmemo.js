@@ -1,4 +1,5 @@
 // 只在同一张跨线图里用。排块的宿主、游戏资料、线程池固定，参数以实际交给 planBlock 的两项为准。
+import { ASKED, TRIM } from '../model/layout.js';
 import { CROSS_MAX_BLOCKS as MAX_BLOCKS, CROSS_MAX_JOINS } from './tuning.js';
 
 // 所有容器都带类型，引用按第一次遇到的顺序编号。保留键序、数组空位、Map/Set 顺序。
@@ -23,6 +24,7 @@ function dataKey(...values) {
     for (const k of keys) {
       if (array && k === 'length') continue;
       const d = Object.getOwnPropertyDescriptor(x, k);
+      if (k === TRIM || k === ASKED) { out.push([k.description, d.value]); continue; } // 别的键都是字符串，撞不上
       if (typeof k !== 'string' || !d.enumerable || !('value' in d)) throw new TypeError();
       out.push(k, pack(d.value));
     }
@@ -40,28 +42,56 @@ function dataKey(...values) {
   }
 }
 
+/** 一份独立的副本。顶上少放几座（TRIM）、照配方要几成（ASKED）的标记是 Symbol，structuredClone 会丢，照原件补上 */
+function copyOf(x) {
+  const y = structuredClone(x);
+  x.graph?.groups?.forEach((g, i) => { if (g[TRIM]) y.graph.groups[i][TRIM] = g[TRIM]; });
+  x.graph?.items?.forEach((f, k) => { if (f[ASKED]) y.graph.items.get(k)[ASKED] = f[ASKED]; });
+  return y;
+}
+
+/** 一张张往前拿的（more）改成按第几张取，拿过的留着 */
+function nth(more) {
+  const list = [];
+  let ended = false;
+  return async (i) => {
+    while (list.length <= i && !ended) {
+      const x = await more();
+      if (x) list.push(x);
+      else ended = true;
+    }
+    return list[i] ?? null;
+  };
+}
+
 /**
- * 只存跨线要的三项（不留继续优化的闭包、候选等）。第一次交原件，命中交副本，缓存本身不交出去。
+ * 只存跨线要的几项（不留继续优化的闭包、候选等）。第一次交原件，命中交副本，缓存本身不交出去。
  * 撞了每段时限的块也记：那种图本来就跟机器快慢走、重排一遍也不保证一样，用先排好的那张；慢的机器最需要少排。
+ * altsOf（大图）：这块手里还有几张能用的。只能往前拿、拿过就没了，所以拿到的跟着块一起留着：返回的 alt(i) 是第 i 张，没有了给 null
  */
-export function memoBlocks(planBlock) {
+export function memoBlocks(planBlock, altsOf = null) {
   const cache = new Map();
   return async (calc, options) => {
-    const key = dataKey([calc, options]);
+    // 先探一段（scout）的没被打回来，就是照常排完的：探不探都是那张
+    const { scout, halted, ...rest } = options; // halted：半路叫停，停了的（null）不记
+    const key = dataKey([calc, rest]);
     const hit = cache.get(key);
-    if (hit) {
+    if (hit && !(hit.scouted && scout == null)) {
       cache.delete(key);
       cache.set(key, hit);
-      return { plan: structuredClone(hit), reused: true, cacheable: true };
+      const { alt, ...kept } = hit;
+      return { plan: copyOf(kept), alt, reused: true, cacheable: true };
     }
     const plan = await planBlock(calc, options);
+    if (!plan) return { plan, reused: false, cacheable: false };
     const cacheable = key !== null;
+    const alt = altsOf && plan.layout.feasible ? nth(altsOf(plan)) : null;
     if (cacheable) {
-      const { layout, graph, stationFallback } = plan;
+      const { layout, graph, stationFallback, scouted, pileFrom } = plan;
       if (cache.size >= MAX_BLOCKS) cache.delete(cache.keys().next().value);
-      cache.set(key, structuredClone({ layout, graph, stationFallback }));
+      cache.set(key, { ...copyOf({ layout, graph, stationFallback, ...(scouted ? { scouted } : null), ...(pileFrom ? { pileFrom } : null) }), ...(alt ? { alt } : null) });
     }
-    return { plan, reused: false, cacheable };
+    return { plan, alt, reused: false, cacheable };
   };
 }
 

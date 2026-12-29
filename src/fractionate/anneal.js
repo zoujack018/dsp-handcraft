@@ -751,12 +751,16 @@ export function annealedEstimate(rate, { spray = 3, sprayD = spray > 0, zone = n
     copies++;
     best = pick();
   }
+  // 单塔够产时实际排成左右各一座，两个回路各有自己的集装机和喷涂机。
+  const twin = best?.length === 1 && best[0] === 1;
+  if (twin) best = [1, 1];
   const towers = best ? best.reduce((a, n) => a + n, 0) : 0;
   const groups = best ? best.length : 0;
   const list = (id, n) => Array.from({ length: n }, () => ({ itemId: id }));
   const buildings = [...list(FRAC, towers), ...list(PILER, 2 * groups), ...list(COATER, spray ? (sprayD ? 2 : 1) * groups : 0), ...list(ST, 1)];
   const total = (best ?? []).reduce((sum, n) => sum + loopYield(n, p), 0);
-  return { fracs: towers, buildings, spray, plan: { copies, towers: towers * copies, rate: total * copies, engine: 'anneal' } };
+  // 这两种小图的信标投影高度固定，照成图估用电。
+  return { fracs: towers, buildings, spray, ...(twin ? { beaconHeight: spray ? 20 : 23.5 } : null), plan: { copies, towers: towers * copies, rate: total * copies, engine: 'anneal' } };
 }
 
 export const __test = { buildLayout, materialize, evaluate, placeTeslas, finish, holesFor, groupFor, towersFor, initial, astar, Grid, costOf, countsOf, maxPerStation };

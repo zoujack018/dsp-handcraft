@@ -11,6 +11,12 @@ export const SILO_IDLE_MW = 0.06;
 // 射线接收站（receiver.js）
 export const RECEIVER_WORK_MW = 0; // 接收站出光子时不发电也不耗电
 export const RECEIVER_IDLE_MW = 0;
+// 太阳能环（solar.js）：每圈 333 块，按整圈平均出力折算目标
+export const PANELS_PER_RING = Math.floor(1000 / 3);
+export const MAX_SOLAR_ROWS = 39;
+export const PANEL_MW = 0.36;
+export const RING_AVG = 0.546;
+
 // 风力涡轮机（wind.js）
 export const WIND_MW = 0.3;
 // 能量枢纽（exchanger.js）
@@ -101,3 +107,16 @@ export const GENS = {
   2211: { id: 2211, model: 118, name: '微型聚变发电站', mw: 15, burn: 15, fuels: [1802], link: 11.75, cover: 4.5, geo: 'chain', width: 6.604 },
   2210: { id: 2210, model: 56, name: '人造恒星', mw: 72, burn: 72, fuels: [1803, 1804], link: 15, cover: 5, geo: 'star', width: 6.844 },
 };
+
+/** 增产剂让能增产的燃料多发多少（incTableMilli，Mk.I~III） */
+export const EXTRA = [0, 0.125, 0.2, 0.25];
+
+/** 一台每分钟、满负荷：发多少 MW、烧几个燃料 */
+export function perUnit(genId, fuelId, spray = 0) {
+  const G = GENS[genId];
+  const F = FUELS[fuelId];
+  const boost = F.double ? 2 : 1;
+  const mw = G.mw * boost * (F.productive ? 1 + EXTRA[spray] : SPRAY[spray].speed);
+  const fuelPerMin = ((G.burn * boost * (F.productive ? 1 : SPRAY[spray].speed)) * 60) / F.mj;
+  return { mw, fuelPerMin };
+}

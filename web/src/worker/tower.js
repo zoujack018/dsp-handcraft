@@ -27,15 +27,16 @@ function towerSpray(p, rid, target) {
 export function towerOptions(p, recipes, target) {
   const rid = Number(recipes?.[target]);
   const sp = towerSpray(p, rid > 0 ? rid : null, target);
+  const zone = zoneOf(p);
   return {
     assembler: Number(p.assembler),
     smelter: Number(p.smelter),
     chemical: Number(p.chemical || 2309),
     lab: Number(p.lab) || 2901,
     labstack: Number(p.labstack) || 15, // 顶上「研究站」二级菜单的「垂直建造」层数：研究站每个位置叠这么高
-    // 左栏「建设纬度」按哪一档排：工厂间距、供电设施照那档最窄的格。图高封在 161 行（再高哪里都贴不下，用户 2026/12/26 实测）、
-    // 宽封在一圈，量大就往东并排。高纬度也只封到这么高：那边一条带才 25 行，好些一座站都放不下
-    zone: zoneOf(p),
+    // 单份照旧排，几份拼成一张时才试高纬度的 50 行，免得满载一座能出的量跟着变。
+    zone,
+    stackZone: zone === 'high' ? arrayZone(zone) : null,
     zoneCap: MOST_ROWS,
     belt: Number(p.belt) || 3,
     sorter: Number(p.sorter) || 2014,
@@ -183,10 +184,11 @@ export function towerRun(targets, frac, p) {
     check: { ok: check.ok, errors: check.errors.slice(0, 12), warnings: check.warnings },
     blueprint,
     stationCfg: cfg,
-    array: { notes: r.notes, legend: towerLegend(r), plan: { copies: r.copies, stack: r.stack, engine: 'tower' }, fracs: r.machines },
+    array: { notes: r.notes, legend: towerLegend(r), plan: { copies: r.copies, stack: r.stack, engine: 'tower', ...(r.full && r.sheets > 1 ? { sheets: r.sheets, per: r.noStation ? 0 : r.span ? 2 : 1 } : {}) }, fracs: r.machines },
     energy,
     // 按哪片纬度排的（同直接生成：页面检查栏写一句，别转 90°）
     zone: zoneInfo(zone),
+    ...(zone === 'high' && r.height > arrayZone(zone).rows ? { tall: { rows: r.height } } : null),
   };
 }
 /** 图例（说明最后一条） */

@@ -11,6 +11,52 @@ use crate::{see, Arm, Belt, Coater, Dice, Fan, Nap, Piler, Plant, Stage, Wheel, 
 /// 按整数记送走几个（ONE 份是一个），加多少遍尾数都不会飘
 const ONE: i64 = 3_600_000;
 
+/// 从第几帧起才算出够了：往后这么久（每种成品至少两分钟、够送走一百个）一直有要的 99%
+const FULL: f64 = 0.99;
+const FULL_LEAST: usize = 100;
+
+/// 从开工起每秒送走几个，看几时满产
+struct Ramp {
+    made: Vec<Vec<u32>>,
+}
+
+impl Ramp {
+    fn add(&mut self, goal: usize, frame: u64, n: i32) {
+        let (made, s) = (&mut self.made[goal], (frame / 60) as usize);
+        if made.len() <= s {
+            made.resize(s + 1, 0);
+        }
+        made[s] += n as u32;
+    }
+
+    /// 往后看几秒
+    fn span(rate: f64) -> usize {
+        ((FULL_LEAST as f64 / rate).ceil() as usize).max(2) * 60
+    }
+
+    /// 前 secs 秒的数是齐的；每种成品都出够是第几分钟
+    fn full(&self, o: &Order, secs: usize) -> Option<f64> {
+        let mut last = 0;
+        for (g, made) in o.goals.iter().zip(&self.made) {
+            let span = Self::span(g.rate);
+            // 窗口卡得不巧会差一个
+            let want = (g.rate * span as f64 / 60.0 * FULL - 1.0).max(1.0);
+            let at = |s: usize| made.get(s).map_or(0, |&n| n as u64);
+            let mut sum: u64 = (0..span).map(at).sum();
+            let mut s = 0;
+            while (sum as f64) < want {
+                if s + span >= secs {
+                    return None;
+                }
+                sum = sum + at(s + span) - at(s);
+                s += 1;
+            }
+            last = last.max(s);
+        }
+        Some(last as f64 / 60.0)
+    }
+}
+
 /// 一段时间里送走了多少
 pub(crate) struct Window {
     from: u64,
@@ -43,7 +89,12 @@ impl Window {
                 }
             })
             .fold(f64::INFINITY, f64::min);
-        Answer { rates, share, ran }
+        Answer {
+            rates,
+            share,
+            ran,
+            full: None,
+        }
     }
 }
 
@@ -154,6 +205,7 @@ pub(crate) struct Sim<'a> {
     /// 送走的成品，从最早记着的那帧起：第几帧、哪一种、几个（log：在记，也还没记满，见 cycle.rs）
     pub sent: Vec<(u32, u32, i32)>,
     pub log: bool,
+    ramp: Ramp,
     /// 干完一轮要告诉 cycle.rs 的工厂；有没有这样的刚干完
     pub probe: Vec<bool>,
     pub rung: bool,
@@ -343,6 +395,9 @@ impl<'a> Sim<'a> {
                 .iter()
                 .map(|&m| Window::new(m, o.minutes, o.goals.len()))
                 .collect(),
+            ramp: Ramp {
+                made: vec![Vec::new(); o.goals.len()],
+            },
             sent: Vec::new(),
             log: false,
             rung: false,
@@ -556,6 +611,7 @@ impl<'a> Sim<'a> {
                         w.out[g] += c.n as i64;
                     }
                 }
+                self.ramp.add(g, now as u64, c.n);
                 self.log &= self.sent.len() < SENT;
                 if self.log {
                     self.sent.push((now, g as u32, c.n));
@@ -589,11 +645,22 @@ fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut
                         w.out[g as usize] += n as i64 * again(e as u64, t - from, w.from, w.to);
                     }
                 }
+                // 几时满产还要往后看一段：也照这一圈接着数
+                let more = o.goals.iter().map(|g| Ramp::span(g.rate)).max();
+                let secs = (t / 60) as usize + more.unwrap_or(0);
+                for &(e, g, n) in s.sent.iter().filter(|x| x.0 as u64 >= from) {
+                    let mut e = e as u64 + (t - from);
+                    while e < secs as u64 * 60 {
+                        s.ramp.add(g as usize, e, n);
+                        e += t - from;
+                    }
+                }
                 let last = s.windows.len() - 1;
                 for (i, w) in s.windows.iter().enumerate().skip(seen) {
                     let a = w.answer(o, t);
                     if a.share >= o.enough || i == last {
-                        return a;
+                        let full = s.ramp.full(o, secs);
+                        return Answer { full, ..a };
                     }
                 }
             }
@@ -602,7 +669,8 @@ fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut
             let a = s.windows[seen].answer(o, t);
             // 不够就一路量到最后一次：前两次一样多、甚至更少，也可能是半路的料还没存满
             if a.share >= o.enough || seen + 1 == s.windows.len() {
-                return a;
+                let full = s.ramp.full(o, (t / 60) as usize);
+                return Answer { full, ..a };
             }
             seen += 1;
         }

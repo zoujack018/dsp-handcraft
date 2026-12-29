@@ -1,4 +1,5 @@
 // 写回蓝图：别的建筑照抄原图、换位置，带子按新走的格子重写
+import { labelSpray } from '../../emit/blueprint.js';
 import { armSkew, CELL_M, LEVEL_M, slotDepth, slotPoint, slotSlip, widestEW } from '../../gamedata.js';
 import { coaterYaw } from '../../rules/coater.js';
 import { toStr } from '../../vendor/codec/parser.js';
@@ -109,6 +110,7 @@ export function write(P, site, { cells, slots }, nodes, x = [0, P.W - 1]) {
     const yaw = coaterYaw(...q.back);
     if (yaw !== coaterYaw(...c.back)) b.yaw = [yaw, yaw]; // 放回去时换过朝向（rust/crates/fold/src/mend.rs）
   }
+  labelSpray(out, P.sprayed);
   /** 分拣器两头接上：io 'in' 是从带子到工厂 */
   const connect = (b, s, belt) => {
     const factory = newIndex.get(s.factory);

@@ -979,6 +979,9 @@ fn attach_opts<'a>(
         site_limit: num("siteLimit").unwrap_or(10.0) as usize,
         reserve,
         reserve_item: num("reserveItem").map(|n| data::ItemId(n as u32)),
+        towers: None,
+        near: false,
+        ring: None,
         slots: stations::Slots {
             base: slots
                 .filter(|v| v.get("warper").is_some())
@@ -1045,6 +1048,7 @@ fn cleared() {
         let nodes = Vec::<Site>::from_v(c.arg(1).expect("设施位"), &cx).expect("设施位");
         let num = |k| c.opt(2, k).and_then(Value::as_num);
         let o = stations::ClearOpts {
+            fence: false,
             kind: FromV::from_v(c.opt(2, "type").expect("哪种供电"), &cx).expect("哪种供电"),
             item_id: data::ItemId(num("itemId").expect("设施") as u32),
             keep: num("keep").unwrap_or(3.0) as usize,
@@ -1115,6 +1119,8 @@ fn added() {
             room: yes("room").unwrap_or(true),
             room_reserve: c.opt(1, "roomReserve").is_some().then_some(&later),
             inside: yes("inside").unwrap_or(false),
+            rows: None,
+            joined: &[],
             plan: 0,
             line_cap: f64::INFINITY,
             tidy: plan::finish::path::Tidy::OFF,

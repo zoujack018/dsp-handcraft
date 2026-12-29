@@ -143,12 +143,12 @@ export const hint = (text) => html`<p class="nx-hint bl">${text}</p>`;
  *  一个页签是 [值, 字, { act 点了走别的动作, off 现在点不了的原因，灰掉、指着写它 }]，第三项平常没有；
  *  右边缩放，或者一行说明（note），bare 时右边空着。extra 是一个字（act 为 extra）或者 [[act, 字, 开着没有], …]（第三项给了就是开关，开着的加粗）；
  *  reads 是接在后面的几个读数（生成器的，已经拼好的 HTML） */
-export const canvasBar = ({ tabs, active, extra = '', reads = '', zoom = '100%', disabled = false, tabAct = 'floor', note = '', noteKeep = false, label = '看哪一层', copyImage = false, bare = false }) => {
+export const canvasBar = ({ tabs, active, extra = '', reads = '', zoom = '100%', disabled = false, tabAct = 'floor', note = '', noteKeep = false, say = '', label = '看哪一层', copyImage = false, bare = false }) => {
   const extras = Array.isArray(extra) ? extra : extra ? [['extra', extra]] : [];
   return html`<div class="nx-cbar${disabled ? ' off' : ''}"${disabled ? html` inert` : ''}>
 <div class="nx-ctabs" role="tablist" aria-label="${label}">${tabs.map(([v, t, { act = tabAct, off = '' } = {}]) => html`<button type="button" role="tab" class="${v === active ? 'on' : ''}" aria-selected="${v === active ? 'true' : 'false'}" data-act="${act}" data-v="${v}"${off ? html` disabled title="${off}"` : ''}><span class="bl">${t}</span></button>`)}</div>
 ${extras.map(([act, t, on]) => html`<button class="nx-cextra${on ? ' on' : ''}" type="button" data-act="${act}"${on == null ? '' : html` aria-pressed="${on ? 'true' : 'false'}"`}><span class="bl">${t}</span></button>`)}${reads}
-${note ? html`<p class="nx-cnote bl${noteKeep ? ' keep' : ''}">${note}</p>` : bare ? '' : html`<div class="nx-zoom"><button type="button" data-act="fit"><span class="bl">全图</span></button><button class="nx-zg" type="button" data-act="zoom-out" aria-label="缩小">${minus(11)}</button><span class="nx-zoom-v num bl">${zoom}</span><button class="nx-zg" type="button" data-act="zoom-in" aria-label="放大">${plus(11)}</button>${copyImage ? html`<button class="nx-cimg" type="button" data-act="copy-image"><span class="bl">复制图片</span></button>` : ''}<button type="button" data-act="big"><span class="bl">大图</span></button></div>`}
+${say || (note ? html`<p class="nx-cnote bl${noteKeep ? ' keep' : ''}">${note}</p>` : bare ? '' : html`<div class="nx-zoom"><button type="button" data-act="fit"><span class="bl">全图</span></button><button class="nx-zg" type="button" data-act="zoom-out" aria-label="缩小">${minus(11)}</button><span class="nx-zoom-v num bl">${zoom}</span><button class="nx-zg" type="button" data-act="zoom-in" aria-label="放大">${plus(11)}</button>${copyImage ? html`<button class="nx-cimg" type="button" data-act="copy-image"><span class="bl">复制图片</span></button>` : ''}<button type="button" data-act="big"><span class="bl">大图</span></button></div>`)}
 </div>`;
 };
 

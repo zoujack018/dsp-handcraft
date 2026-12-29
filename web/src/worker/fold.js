@@ -1,11 +1,13 @@
 // 网页后台（web/src/worker.js）的一段：叠带。
 import { relabelBlueprint } from '../../../src/codec/relabel.js';
 import { emitBlueprint } from '../../../src/emit/blueprint.js';
+import { MOST_ROWS, tooTall } from '../../../src/emit/tall.js';
 import { ITEMS } from '../../../src/gamedata.js';
 import { blueprintStats } from '../../../src/metrics/blueprint.js';
 import { isLanky } from '../../../src/metrics/shape.js';
 import { blueprintText } from '../../../src/metrics/space.js';
-import { shortGoals } from '../../../src/plan/flow-check.js';
+import { sprayedItems } from '../../../src/model/layout.js';
+import { fullSure, shortGoals } from '../../../src/plan/flow-check.js';
 import { foldByWork } from '../../../src/plan/fold/budget.js';
 import { foldAgain, foldLate, foldSoon } from '../../../src/plan/fold/clock.js';
 import { foldMany } from '../../../src/plan/fold/many.js';
@@ -15,14 +17,13 @@ import { engineMode } from '../../../src/plan/rust-engine.js';
 import { runTask } from '../../../src/plan/tasks.js';
 import { CROSS_ROWS, FOLD_GRACE, FOLD_LOOSER, FOLD_OTHERS, FOLD_ROLL_RUNS, SQUASH_KEEP, trackFoldRanks } from '../../../src/plan/tuning-live.js';
 import { openBlueprint, pack, toStr } from '../../../src/vendor/codec/parser.js';
-import { lineOfCalc } from '../beacon.js';
 import { foldedLook } from '../folded.js';
-import { FROM, askedLabels, checkPlanBlueprint, describePlan, lineParts } from './describe.js';
+import { FROM, askedLabels, checkPlanBlueprint, describePlan, factoriesIn, lineParts, planBeacon, surplusOf } from './describe.js';
 import { flowGoals } from './goals.js';
 import { aspectCap, beltZoneOf, earlyGame, edgePortsOf, pilerTechOf, shareWarpers, sizeOf, withBelts } from './params.js';
 import { cancelled } from './progress.js';
 import { hub } from './state.js';
-import { energyOf, stationCfg, withBeacon, withMonitors } from './station.js';
+import { stationCfg, withBeacon, withMonitors } from './station.js';
 import { poolReady } from './threads.js';
 
 // 一格地面走两层带，通道窄下来，图就小了（game-rules 第 97 条）。挑中的那张和没挑中的几张（spares）各派一份给帮手线程，
@@ -44,16 +45,18 @@ export const folds = (p, L) => foldable(p) && (!earlyGame(p) || beltStats(L).top
 const dryStations = (plan) => plan.layout.missingWarpers?.length ?? 0;
 /** 备选重走、裁剪完的样子，点「继续优化」才做（improve）。在 foldRun 外面造：只抓这两样，交了图以后不连带留住 foldRun 手上的备选单子和先做的结果 */
 const readyOf = (plan, cand) => (helpers) => planReadyAsync(plan, cand, helpers);
+// 平铺只差高度的也能试叠，交出去的是叠完重新过了独立检查的那张。
+const onlyTall = (d) => d.metrics.height > MOST_ROWS && d.check.errors.length === 1 && d.check.errors[0] === tooTall(d.metrics.height);
 /** 叠平铺的一张 d 要派的活；不能叠的返回 null。x 是没挑中的一张（蓝图、排法）时叠它，规矩照 d 的 */
 export function foldTask(d, p, x = d[FROM]) {
   const { calc } = d[FROM] ?? {};
-  if (!calc || !foldable(p) || d.error || !d.feasible || !d.check.ok || !d.validate.ok || (calc.zone && calc.zone !== 'high')) return null;
+  if (!calc || !foldable(p) || d.error || !d.feasible || (!d.check.ok && !onlyTall(d)) || !d.validate.ok || (calc.zone && calc.zone !== 'high')) return null;
   const { width, height } = d.metrics;
   const cap = aspectCap(p) ?? (d.squash ? SQUASH_KEEP : null);
   return {
-    kind: 'fold', str: x.str, high: calc.zone === 'high', ground: !folds(p, d[FROM].plan.layout), // 照要交的那张定：它全在地面，备选也只走地面
+    kind: 'fold', str: x.str, sprayed: sprayedItems(x.plan), high: calc.zone === 'high', ground: !folds(p, d[FROM].plan.layout), // 照要交的那张定：它全在地面，备选也只走地面
     // 上限按 d 算，不按 x 自己的：没挑中的可能更高、更长，叠完不能比本来要交的更出格
-    maxAspect: cap && Math.max(cap, width / height, height / width), maxRows: beltZoneOf(p) === 'high' ? Math.max(CROSS_ROWS, height) : Infinity, lanky: isLanky(width, height),
+    maxAspect: cap && Math.max(cap, width / height, height / width), maxRows: beltZoneOf(p) === 'high' ? Math.min(MOST_ROWS, Math.max(CROSS_ROWS, height)) : MOST_ROWS, lanky: isLanky(width, height),
     watch: calc.targets.length === 1 ? calc.targets[0].itemId : null,
     check: { edgePorts: edgePortsOf(p), ...(earlyGame(p) && { noTech: true }), ...(shareWarpers(p) && { requireWarpers: true, missingWarpers: x.plan.layout.missingWarpers }) },
     goals: flowGoals(p), stack: Number(p.pile || 1), tech: pilerTechOf(p),
@@ -85,7 +88,7 @@ export async function foldRun(d, p, id, spares, idle) {
         const cand = rest.shift();
         const plan = planRough(from.plan, cand);
         if (dryStations(plan) > dryStations(from.plan)) continue; // 图小一点，换来一座站没有翘曲器，不划算
-        const parts = lineParts(plan.layout, p);
+        const parts = lineParts(plan.layout, p, plan.graph);
         const { blueprint, issues } = emitBlueprint(plan.graph, plan.layout, { belt: Number(p.belt), sorter: Number(p.sorter), parts, stationPrefs: p.stationPrefs, targetId: from.calc.targetId, icons: from.calc.targets.map((x) => x.itemId), code: false });
         if (issues.length) continue;
         const str = pack(blueprint); // 只有帮手线程要看：不压成蓝图码，这里省下压、那边省下解。挑中了才压（dressing）
@@ -127,10 +130,10 @@ export async function foldRun(d, p, id, spares, idle) {
   try {
     // 有帮手的：照原大小打磨单独派，和叠带一起做
     const apart = helpers && !task.ground;
-    const { best, near, said } = await foldMany({ from, task: apart ? { ...task, still: false } : task }, next, pool, { plain: apart ? { from, task: { ...task, still: true } } : null, prepare, sizeOf: areaOf, costOf, rolls: helpers ? FOLD_ROLL_RUNS : 0, cap: areaOf(width, height), roof, ms: foldSoon(d.ms), most: foldLate(width * height), grace: FOLD_GRACE, settle: foldAgain, others: rest.length, halted: () => cancelled.has(id), idle: (run) => rest.length || making || idle(run), rival: idle });
+    const { best, near, poors, said } = await foldMany({ from, task: apart ? { ...task, still: false } : task }, next, pool, { plain: apart ? { from, task: { ...task, still: true } } : null, prepare, sizeOf: areaOf, costOf, rolls: helpers ? FOLD_ROLL_RUNS : 0, cap: areaOf(width, height), roof, ms: foldSoon(d.ms), most: foldLate(width * height), grace: FOLD_GRACE, settle: foldAgain, others: rest.length, halted: () => cancelled.has(id), idle: (run) => rest.length || making || idle(run), rival: idle });
     console.info(`[dsp-handcraft] 叠带：${width}×${height} → ${said.join('；')}，${((performance.now() - t) / 1000).toFixed(1)} 秒`);
-    for (const one of [best, near]) if (one) one.work = made.find((m) => m.from === one.from && m.str === one.r.str)?.work;
-    return { best, near };
+    for (const one of [best, ...poors]) if (one) one.work = made.find((m) => m.from === one.from && m.str === one.r.str)?.work;
+    return { best, near, poors };
   } catch (e) {
     console.info(`[dsp-handcraft] 没叠带：${e.message}`);
     return {};
@@ -157,6 +160,10 @@ function* dressing(d, p, from, x) {
     base = { ...d, ...describePlan(plan, calc, p, from.effort, d.threads, { str: plain, issues: [], parts: from.parts, check }, null, true), ms: d.ms };
     yield;
   }
+  if (!base.check.ok && onlyTall(base)) {
+    const check = checkPlanBlueprint(x.str, calc, p, plan.layout);
+    base = { ...base, check, goal: { ...base.goal, met: plan.targetMet !== false && check.ok } };
+  }
   if (!base.feasible || !base.check.ok || !base.validate.ok) return null;
   const look = foldedLook(base, plain, x.str);
   const M = base.metrics;
@@ -164,14 +171,14 @@ function* dressing(d, p, from, x) {
   const space = { ...M.space, space: usedCells / area, factory: M.space.factoryCells / area, usedCells, area, exBelt };
   const cells = look.routes.map((r) => r.cells);
   const bs = runStats(cells);
-  const words = blueprintText({ ...plan.layout, width: x.w, height: x.h, area, belts: look.belts, space, power: look.power ? { name: plan.layout.power?.name, nodes: { length: look.power } } : null }, calc.label);
+  const words = blueprintText({ ...plan.layout, factories: factoriesIn(plan), width: x.w, height: x.h, area, belts: look.belts, space, power: look.power ? { name: plan.layout.power?.name, nodes: { length: look.power } } : null }, calc.label);
   const str = askedLabels(relabelBlueprint(x.str, { shortDesc: words.title, desc: words.desc }), calc, p);
   yield;
   const cfg = look.stations.length ? stationCfg(str) : [];
-  const line = lineOfCalc(calc, energyOf(calc, plan.layout, p, M.sorterCounts, cfg));
+  const line = planBeacon(calc, plan.layout, p, M.sorterCounts, cfg, str);
   const { blueprint, energy, monitors } = withBeacon(str, line, p);
   return {
-    ...base, blueprint, energy, stationCfg: cfg,
+    ...base, blueprint, energy, stationCfg: cfg, byproducts: surplusOf(line, calc),
     model: withMonitors(look.model, monitors), ports: look.ports, stations: look.stations,
     goal: { ...base.goal, space: space.space },
     metrics: {
@@ -214,7 +221,7 @@ export function foldedResult(d, p, one) {
     if (!x) return null;
     const goals = flowGoals(p);
     const short = r.share < 1 ? shortGoals(goals, r.rates) : [];
-    return { ...x, flow: { ok: r.share === 1, share: r.share, goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.rate, got: r.rates[i], short: !!short[i] })) } };
+    return { ...x, flow: { ok: r.share === 1, share: r.share, ...(r.full != null && fullSure(goals) ? { full: r.full } : null), goals: goals.map((g, i) => ({ name: ITEMS.get(g.item).name, rate: g.want ?? g.rate, got: r.rates[i], short: !!short[i] })) } };
   } catch (e) {
     console.warn('[dsp-handcraft] 叠好的图没用上：', e);
     return null;

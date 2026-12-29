@@ -2,11 +2,13 @@
 // 新版自己存一份（dsphc-gen-next）；第一次打开照旧版存的（dsp-handcraft:settings）读一遍，旧版那份不写（格式不一样，免得写坏旧版，
 // docs/frontend.md 第四节）。科技选项照全站那份（dsphc-tech，计算器、旧版也读写；写法同旧版 web/src/app.js 的 techValue）
 import { PAGE_DEFAULTS as DEFAULTS, TUNE_HIGH, FRESH } from '../../../../src/plan/tuning.js';
+import { DSQ } from '../../lib/links.js';
 import { pileNow } from '../../lib/pile.js';
-import { readDefs } from '../../../src/handoff.js';
+import { rate3 } from '../../lib/format.js';
+import { mergeRates, readDefs } from '../../../src/handoff.js';
 import { economyOf } from '../../../src/line-tech.js';
-import { consumeMode, launchMode, gridTarget, gridOf, luminoOf, windOf } from './consume.js';
-import { globeIn, globeOn, globeOut, leave, plotState } from './globe.js';
+import { consumeMode, launchMode, gridTarget, gridOf, energyPer, energyCount, COUNT_DEFAULT } from './consume.js';
+import { globeIn, globeOn, globeOut, leave, plotState, keepEnergy } from './globe.js';
 
 const STORE = 'dsphc-gen-next';
 const OLD = 'dsp-handcraft:settings';
@@ -31,7 +33,18 @@ const CALC_SPRAY_MODES = SPRAY_MODES.slice(0, 4);
 
 export { DEFAULTS, TUNE_HIGH, FRESH };
 
+const validStations = (n) => Number.isInteger(n) && n >= 1;
 const pick = (v, key) => (CHOICES[key].includes(String(v)) ? String(v) : DEFAULTS[key]);
+/** 一塔一物和阵列按带、座或行列填。全球每块单独合计，滑杆记的比例也按原来的行序合计。 */
+export function mergeLine(d, layout = d.layout, plot) {
+  if (layout === 'tower' || consumeMode(d)) return;
+  const targets = mergeRates(d.targets);
+  if (targets === d.targets) return;
+  if (plot?.mix) plot.mix = mergeRates(d.targets.map((t, i) => ({ id: t.id, rate: plot.mix[i] }))).map((t) => t.rate);
+  d.sel = Math.max(0, targets.findIndex((t) => t.id === d.targets[d.sel]?.id));
+  d.targets = targets;
+}
+
 /** 读进来的设置理一遍：认不出的照默认 */
 function clean(s, known) {
   const st = structuredClone(DEFAULTS);
@@ -40,7 +53,7 @@ function clean(s, known) {
   const newIds = new Set((st.defs?.items ?? []).map((x) => x.ID));
   // 一塔一物的几带（belts）、满载的几座（stations）、消耗页阵列的几排 × 几列（rows、cols）跟着目标存
   const int = (v) => (Math.round(Number(v)) >= 1 ? Math.round(Number(v)) : null);
-  const goals = (list) => (Array.isArray(list) ? list.filter(Boolean).map((t) => ({ id: Number(t.id), rate: Number(t.rate) > 0 ? Number(t.rate) : 60, ...(Number(t.belts) > 0 ? { belts: Number(t.belts) } : {}), ...(int(t.stations) ? { stations: int(t.stations) } : {}), ...(int(t.n) ? { n: int(t.n) } : {}), ...(int(t.rows) ? { rows: int(t.rows) } : {}), ...(int(t.cols) ? { cols: int(t.cols) } : {}) })).filter((t) => newIds.has(t.id) || known(t.id)) : []);
+  const goals = (list) => (Array.isArray(list) ? list.filter(Boolean).map((t) => ({ id: Number(t.id), rate: Number(t.rate) > 0 ? Number(t.rate) : 60, ...(Number(t.belts) > 0 ? { belts: Number(t.belts) } : {}), ...(validStations(Number(t.stations)) ? { stations: Number(t.stations) } : {}), ...(int(t.n) ? { n: int(t.n) } : {}), ...(int(t.rows) ? { rows: int(t.rows) } : {}), ...(int(t.cols) ? { cols: int(t.cols) } : {}) })).filter((t) => newIds.has(t.id) || known(t.id)) : []);
   const targets = goals(s?.targets);
   if (targets.length) st.targets = targets;
   st.sel = Math.min(Math.max(0, Number(s?.sel) || 0), st.targets.length - 1);
@@ -48,18 +61,14 @@ function clean(s, known) {
   st.globe = globeIn(s?.globe, goals); // 全球的几块（globe.js），没用过是 null
   if (st.lat === 'globe') st.layout = 'line';
   if (st.lat === 'globe' && !st.globe) st.lat = DEFAULTS.lat;
-  // Rust 加速默认开（同旧版）：存着的只认自己点过的（rustPicked）
-  st.rustPicked = s?.rustPicked === true;
-  if (!st.rustPicked) st.rust = DEFAULTS.rust;
+  st.rust = DEFAULTS.rust; // Rust 引擎一直开着，没有开关（用户 12/28）：以前自己关过的也照开
   // 喷法默认只喷最后一道（同旧版）：存着的只认自己在「怎么喷」里点过的（wayPicked）；不喷时记着，选了等级接着用
   st.wayPicked = s?.wayPicked === true;
   st.sprayWay = st.wayPicked && SPRAY_MODES.includes(s.sprayWay) ? s.sprayWay : DEFAULTS.sprayWay;
   st.spray = sprayValue(sprayParts(st.spray).level, st.sprayWay);
-  // 自动使用低一级分拣器：没点过是 null，早期科技默认开（autoSorterOn）
+  // 够用时换低一级分拣器：没点过是 null，早期科技默认开（autoSorterOn）
   st.autoSorter = typeof s?.autoSorter === 'boolean' ? s.autoSorter : null;
   st.labstack = Math.min(15, Math.max(1, Math.round(Number(s?.labstack) || DEFAULTS.labstack)));
-  st.lumino = luminoOf(s?.lumino);
-  st.wind = windOf(s?.wind);
   st.ext = Array.isArray(s?.ext) ? s.ext.filter((x) => typeof x === 'string') : [];
   st.recipes = s?.recipes && typeof s.recipes === 'object' ? Object.fromEntries(Object.entries(s.recipes).filter(([, v]) => Number(v) > 0)) : {};
   st.rare = s ? s.rare !== false : true;
@@ -199,6 +208,7 @@ export function load(known, linked = false) {
   // 全站科技是空的、计算器却存过（12/05 以前用的人），什么都没存过、点着别人的链接来的（链接里没写的几项，发的人看到的是原来的默认）：也是
   const { spray: _, ...gear } = tech;
   if (!s && (putTech(st, gear) || (none && (linked || calcUsed)))) st = clean({ ...DEFAULTS, targets: FRESH.targets }, known);
+  keepEnergy(st, { saved: true, wind: s?.wind, lumino: s?.lumino }); // 旧存档按原来的增产剂和行星倍率折成座数
   putTech(st, { ...tech, ...(pile && { pile }) });
   if (late && readTech().pile !== pile) writeTech(st, ['pile']); // 旧版改它不写全站那份：替它记上，不然存过再开又变回去
   // 全站那份里还没有的几项：照这边的记上（同旧版、计算器），去旧版、计算器看到的一样，旧版也不会拿它的默认填上。
@@ -213,6 +223,25 @@ export function load(known, linked = false) {
     st.targets = goals.map(({ id, rate }) => ({ id, rate }));
     st.sel = 0;
     for (const g of goals) if (g.recipe > 0) st.recipes[g.id] = g.recipe;
+  }
+  keepEnergy(st);
+  // 旧版切回来的目标也按每分钟三位小数读。自动铺满的量和按座数换算的出力保留原值。
+  const roundRates = (d, layout, plot) => {
+    if (!d || (layout === 'tower' && !consumeMode(d))) return;
+    mergeLine(d, layout, plot);
+    if (plot && plot.fill !== 0) return;
+    for (const t of d.targets) {
+      if (energyPer(st, d, t)) continue;
+      if (launchMode(d, t) && COUNT_DEFAULT[t.id]) { t.rate = Math.max(1, Math.round(Number(t.rate) || 1)); continue; }
+      const rate = rate3(Number(t.rate));
+      if (!rate) st.tiny = true;
+      t.rate = rate || 0.001;
+    }
+  };
+  roundRates(st, st.layout, globeOn(st) ? st.globe : null);
+  if (st.globe) {
+    roundRates(st.globe.home, st.globe.from.layout);
+    for (const d of Object.values(st.globe.plots)) roundRates(d, 'line', d);
   }
   return st;
 }
@@ -237,8 +266,14 @@ export function saveUses(st, uses) {
 /** old 是存的时候旧版那份的原文，下次打开比一比就知道在旧版里改过没有（load） */
 export function save(st) {
   try {
-    const { targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter } = st;
-    localStorage.setItem(STORE, JSON.stringify({ old: read(OLD), globe: globeOut(st), targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, rustPicked, sprayWay, wayPicked, autoSorter, ...Object.fromEntries(Object.keys(CHOICES).map((k) => [k, st[k]])), labstack: st.labstack, lumino: st.lumino, wind: st.wind }));
+    const { sel, ext, recipes, rare, rareOff, stationPrefs, defs, sprayWay, wayPicked, autoSorter } = st;
+    // 小数座数留在页面上报错，存档沿用该目标上次有效的座数。
+    const targets = st.targets.map((t) => {
+      if (t.stations == null || validStations(t.stations)) return t;
+      const last = parse(read(STORE))?.targets?.find((g) => g.id === t.id);
+      return { ...t, stations: last?.stations };
+    });
+    localStorage.setItem(STORE, JSON.stringify({ old: read(OLD), globe: globeOut(st), targets, sel, ext, recipes, rare, rareOff, stationPrefs, defs, sprayWay, wayPicked, autoSorter, ...Object.fromEntries(Object.keys(CHOICES).map((k) => [k, st[k]])), labstack: st.labstack }));
   } catch {
     /* 存不了就算了 */
   }
@@ -249,7 +284,7 @@ export function save(st) {
   }
 }
 
-/** 「自动使用低一级分拣器」现在开没开（没点过的照早期科技默认开）、这样设置用不用得上（同旧版 autoSorterOn、canAutoSort） */
+/** 「够用时换低一级分拣器」现在开没开（没点过的照早期科技默认开）、这样设置用不用得上（同旧版 autoSorterOn、canAutoSort） */
 export const autoSorterOn = (st) => st.autoSorter ?? economyOf(st);
 export function canAutoSort(st) {
   if (st.sorter === '2011') return false;
@@ -262,23 +297,30 @@ export function paramsOf(st) {
   const sp = sprayParts(st.spray);
   const consume = consumeMode(st), tower = st.layout === 'tower' && !consume, full = tower && st.full === '1';
   const grid = gridTarget(st);
+  const targetRate = (t) => {
+    if (tower) return full ? t.stations ?? 1 : t.belts ?? 1;
+    const per = energyPer(st, st, t);
+    return per ? energyCount(st, st, t) * per : t.rate;
+  };
   return {
-    // 一塔一物写几带，满载写几座（同旧版 goalAmount）；消耗页的阵列照目标框的数（MW、台……）
-    targets: st.targets.map((t) => ({ target: t.id, rate: tower ? (full ? t.stations ?? 1 : t.belts ?? 1) : t.rate })),
+    // 一塔一物写几带，满载写几座（同旧版 goalAmount）；能源阵列按座数换算后交给后台
+    targets: st.targets.map((t) => ({ target: t.id, rate: targetRate(t) })),
     raw: [...st.ext], recipes: { ...st.recipes }, rare: st.gas ? 'gas' : st.rare, rareAcid: true, rareOff: [...st.rareOff], // gas：计算器带来的这次打开（main.js，不存）；rareAcid：硫酸也默认从外面送来
     layout: st.layout, assembler: st.assembler, smelter: st.smelter, chemical: st.chemical, lab: st.lab, belt: st.belt, sorter: st.sorter,
     station: st.station, pile: st.pile, pilertech: st.pilertech, power: st.power, spray: sp.level, sprayMode: sp.mode,
     ...(st.sprayOf && st.sprayOf.at === st.spray ? { sprayOf: { ...st.sprayOf.of } } : {}), // 计算器带来的逐行喷法（share.js），增产剂改过就不照它了
     ...(canAutoSort(st) ? { autoSorter: autoSorterOn(st) } : {}),
     warper: tower ? '0' : st.warper, full: full ? '1' : '0', aspect: '', effort: st.effort, fracengine: st.fracengine, beacon: st.beacon,
-    ...(st.piler === '0' ? { piler: '0' } : {}), // 勾了「禁用自动集装机」才带，不勾的和以前一样
-    ...(st.fold === '0' ? { fold: '0' } : {}), // 勾了「禁用叠带」才带
-    ...(st.layout === 'line' || consume ? { carve: true } : {}), lat: st.lat, stationPrefs: st.stationPrefs ?? null, orient: 'h', labstack: st.labstack, lumino: st.lumino, wind: st.wind,
+    ...(st.piler === '0' ? { piler: '0' } : {}), // 勾了「不用自动集装机」才带，不勾的和以前一样
+    ...(st.fold === '0' ? { fold: '0' } : {}), // 勾了「带子不上下叠」才带
+    ...(st.layout === 'line' && !consume && !st.onGlobe && !DSQ ? { even: true } : {}), // 要多少出多少（src/plan/exact.js）：全球的一块地方、DSQ 没量过，先不开
+    ...(st.layout === 'line' || consume ? { carve: true } : {}), lat: st.lat, stationPrefs: st.stationPrefs ?? null, orient: 'h', labstack: st.labstack, lumino: 1, wind: 100,
     // 不带 big：大的线切不切成块排由后台定（worker/big.js 的 wantsBig，标准在 src/plan/big/worth.js；用户 12/24「这个不用交给用户决定」），
     // 切成块拼的大图照 draw.js 的 drawBig 画、below.js 的 mosaicLines 写说明
     // 消耗页的阵列：「排列方案」「搜索力度」灰掉不管，按直接生成、标准档出；填了每排几台 × 几排的照这个排（同旧版 buildParams）
     ...(consume ? { layout: 'line', effort: 'normal' } : {}),
     ...(grid ? { grid: gridOf(grid) } : {}),
+    ...(st.targets.some((t) => energyPer(st, st, t)) ? { energyByCount: true } : {}),
   };
 }
 

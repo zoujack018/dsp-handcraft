@@ -1,19 +1,18 @@
 // 图纸：玩家贴进来的任意蓝图画成新样子（白图纸、月岩）。生成器以后画无带蓝图也用它。
-// 几何照旧版 web/src/beltless.js 的预览器画法：带子顺着下游连成一条条、按运的物品分线；工厂同一种设备做同一样的一组一个字母
+// 几何照旧版 web/src/beltless.js 的预览器画法：带子顺着下游连成一条条、按运的物品分线；工厂同一种设备用同一配方的一组一个字母
 // （熔炉小写），每台按看图的顺序编号；分拣器、物流站（T1…）、供电、喷涂机、别的建筑照碰撞体画。
 // 样子照样图 out/redesign-1217/plan.mjs：建筑用原来的线稿（web/src/drawing.js），三级线换成新配色；白天带子是带线号的粗线，
 // 夜里是细线，分拣器的落点是星。颜色都写成 CSS 变量（var(--d-…)、var(--belt-n)），粗细差别靠样式里的类（canvas.css），
 // 换深浅色只换变量，不用重画。
+import { factoryLetters } from '../../../src/model/layout.js';
 import { factoryShape, stationShape, powerShape, deviceShape, sorterShape, sliceRoutes, runPoints, hatchDefs } from '../../src/drawing.js';
 import { badgeStyle, beltVar } from './lines.js';
-import { KIND, FOOT, EXTRA, POWER_SIZE, DEVICE, passSplitters } from '../../src/beltless.js';
+import { groupKey, KIND, factoryFoot, EXTRA, POWER_SIZE, DEVICE, passSplitters } from '../../src/beltless.js';
 
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const STATIONS = new Set([2103, 2104]);
 const COATER = 2313, PILER = 2040;
-const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const SMALL = 'abcdefghijkmnpqrstuvwxyz'; // 不用 l、o，和 1、0 分不清（同 beltless.js）
 const F3 = (v) => Math.round(v * 1000) / 1000;
 const yawOf = (b) => ((Math.round(b.yaw) % 360) + 360) % 360;
 
@@ -111,9 +110,6 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     // 线号：每条认得出运什么、不太短（3 节以上）的带，头尾各一个（同样图的地铁线）。不盖住分流器：落在它那格的不放，
     // 两头都落在分流器上的放中间；从图外进来没走几节就进分流器的，再短也写上从哪进
     const head = c.nodes[0], tail = c.nodes[c.nodes.length - 1];
-    // 进出口（同旧版预览器）：带头、带尾贴着物品标签、又不接物流站的
-    if (head.label && !isStation(byIdx.get(head.in))) ports.push({ cell: cellOf(head), from: c.nodes[1] ? cellOf(c.nodes[1]) : null, item: head.label, input: true });
-    if (tail !== head && tail.label && !isStation(byIdx.get(tail.out))) ports.push({ cell: cellOf(tail), from: cellOf(c.nodes[c.nodes.length - 2]), item: tail.label, input: false });
     const long = c.nodes.length >= 3, inlet = clear(head) && !byIdx.has(head.in) && !clear(tail);
     if (c.item && (long || inlet)) {
       const free = c.nodes.filter(clear), tips = [head, tail].filter(clear);
@@ -125,25 +121,22 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
   for (const b of buildings) {
     const kind = KIND[b.itemId];
     if (!kind) continue;
-    const key = `${b.at[0][0]},${b.at[0][1]}`;
+    const key = `${b.at[0][0]},${b.at[0][1]}:${groupKey(b)}`;
     if (stacks.has(key)) stacks.get(key).levels++;
     else stacks.set(key, { b, kind, levels: 1 });
   }
   const groups = new Map();
-  let latin = 0, small = 0;
+  const next = factoryLetters(letters);
   const machines = [];
   for (const m of stacks.values()) {
     const { b, kind } = m;
-    const k = `${b.product}:${b.itemId}`;
-    if (!groups.has(k)) groups.set(k, { letter: letters?.get(b.product) ?? (kind === 'smelter' ? SMALL[small++] ?? '?' : LATIN[latin++] ?? '?'), product: b.product, factoryId: b.itemId, count: 0, levels: 1 });
+    const k = groupKey(b);
+    if (!groups.has(k)) groups.set(k, { letter: next(kind, b.product), product: b.product, factoryId: b.itemId, count: 0, levels: 1, least: Infinity });
     const g = groups.get(k);
     g.count++;
     g.levels = Math.max(g.levels, m.levels);
-    let [w, h, sx = 0, sy = 0] = b.itemId === 2317 ? [8, 4, 0, 0.5] : FOOT[kind];
-    const yaw = yawOf(b);
-    if (yaw === 90) [w, h, sx, sy] = [h, w, sy, -sx];
-    else if (yaw === 180) [sx, sy] = [-sx, -sy];
-    else if (yaw === 270) [w, h, sx, sy] = [h, w, -sy, sx];
+    g.least = Math.min(g.least, m.levels); // 要多少出多少时，同一组里有的叠顶上少一座
+    const [w, h, sx, sy] = factoryFoot(b.itemId, yawOf(b));
     const [cx, cy] = at([b.at[0][0] + sx, b.at[0][1] + sy]);
     grow(cx, cy, w / 2, h / 2);
     machines.push({ index: b.index, itemId: b.itemId, kind, g, levels: m.levels, cx, cy, w, h, b });
@@ -165,12 +158,14 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
   }
   // 分拣器、喷涂机、物流站、供电、别的
   const sorters = [], devices = [], stations = [], power = [], extras = [];
+  const uneven = new Set(machines.filter((m) => m.kind === 'lab' && m.g.least < m.g.levels).map((m) => m.index)), labBelts = new Set();
   for (const b of buildings) {
     const [ax, ay] = at(b.at[0]);
     if (SORTERS.has(b.itemId)) {
       // 转轴圈画在接机器的那头（往机器里送的在终点，从机器取的、两头都不接机器的在起点），另一头是落在带上的点
       const [bx, by] = at(b.at[1] ?? b.at[0]);
       const into = isMachine(byIdx.get(b.out)) && !isMachine(byIdx.get(b.in));
+      if (uneven.has(into ? b.out : b.in)) labBelts.add(into ? b.in : b.out);
       const [fx, fy, ex, ey] = into ? [bx, by, ax, ay] : [ax, ay, bx, by];
       sorters.push({ index: b.index, fx, fy, ex, ey, into, vertical: Math.abs(ey - fy) > Math.abs(ex - fx) });
       grow(ax, ay, 0.25); grow(bx, by, 0.25);
@@ -192,6 +187,16 @@ export function sheetModel(buildings, { order = [], letters = null, pick = false
     } else if (!BELTS.has(b.itemId) && !KIND[b.itemId]) {
       extras.push(b);
     }
+  }
+  // 接不等高研究站的带：图标和带详情都用蓝图里的分口量。
+  for (const [i, { nodes }] of chains.entries()) {
+    const head = nodes[0], tail = nodes.at(-1);
+    if (!head.label && !tail.label) continue;
+    const rate = labBelts.size && routes[i].belts.some((k) => labBelts.has(k)) ? (head.label ? head : tail).parameters?.count : null;
+    if (rate != null) routes[i].rate = rate;
+    // 接物流站的口不画图标。
+    if (head.label && !isStation(byIdx.get(head.in))) ports.push({ cell: cellOf(head), from: nodes[1] ? cellOf(nodes[1]) : null, item: head.label, input: true, ...(rate != null && { rate }) });
+    if (tail !== head && tail.label && !isStation(byIdx.get(tail.out))) ports.push({ cell: cellOf(tail), from: cellOf(nodes.at(-2)), item: tail.label, input: false, ...(rate != null && { rate }) });
   }
   // 别的建筑：储物仓顶上放了物流配送器的，仓上画配送器、配送器自己不另画
   const others = [];
@@ -290,7 +295,7 @@ export const portGaps = (m) => {
 };
 const TEXT = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 /** 进出口旁边的物品图标：指着写是原料入口还是成品出口 */
-const portSvg = (p) => (p.href ? `<g class="port" data-item="${p.item}"><title>${p.input ? '原料入口' : '成品出口'} · ${String(p.name).replace(/[&<>]/g, (c) => TEXT[c])}</title>`
+const portSvg = (p) => (p.href ? `<g class="port" data-item="${p.item}"><title>${p.input ? '原料入口' : '成品出口'} · ${String(p.name).replace(/[&<>]/g, (c) => TEXT[c])}${p.rate == null ? '' : ` ${p.rate}/分`}</title>`
   + `<rect x="${F3(p.at[0] - 0.5)}" y="${F3(p.at[1] - 0.5)}" width="1" height="1"/><image href="${p.href}" x="${F3(p.at[0] - 0.42)}" y="${F3(p.at[1] - 0.42)}" width="0.84" height="0.84"/></g>` : '');
 
 /** 第几号线的颜色变量（8 种轮着用）；看不出运什么的是墨色 */

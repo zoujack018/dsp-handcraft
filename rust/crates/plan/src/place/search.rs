@@ -34,7 +34,7 @@ use super::io::{
     truthy, CandsOut, Concluded, Kept, Rank, RoundOut, SearchOptions, Skeleton, SPRAY_RELAY,
 };
 use super::memo::{canon_of, exact_state_key, MemoEntry, StateMemo};
-use super::moves::{move_mix, neighbor, num_order, truthy as num_truthy, Spot};
+use super::moves::{hold_right, move_mix, neighbor, neighbor_near, num_order, truthy as num_truthy, Spot};
 use super::stats::{hard_sum, top_hard_kind, InitWork, MoveStats, RoundWork, SearchWork};
 use super::ts::{self, Live, TsSetup};
 use super::{Ctl, SearchError, Trace};
@@ -654,18 +654,36 @@ impl Prepared<'_> {
             };
             return Ok((next, "typeset"));
         }
-        let (n, mv) = neighbor(
-            self.graph,
-            st,
-            spot,
-            spare.unwrap_or_default(),
-            &mut || draw.next(),
-            self.setup.usable,
-            self.use_streets,
-            self.setup.master_caps.as_ref(),
-            self.cap_moves,
-            self.mix.as_ref(),
-        );
+        let (n, mv) = if self.ro().near.is_some_and(|q| q >= 1.0 || draw.next() < q) {
+            neighbor_near(
+                self.graph,
+                st,
+                spot,
+                spare.unwrap_or_default(),
+                &mut || draw.next(),
+                self.setup.usable,
+                self.setup.master_caps.as_ref(),
+                self.cap_moves,
+            )
+        } else {
+            neighbor(
+                self.graph,
+                st,
+                spot,
+                spare.unwrap_or_default(),
+                &mut || draw.next(),
+                self.setup.usable,
+                self.use_streets,
+                self.setup.master_caps.as_ref(),
+                self.cap_moves,
+                self.mix.as_ref(),
+            )
+        };
+        let mut n = n;
+        if let Some(q) = self.ro().hold {
+            let stay = draw.next() < q;
+            hold_right(self.graph, st, &mut n, stay);
+        }
         let next = Next {
             st: Some(n),
             draft: None,

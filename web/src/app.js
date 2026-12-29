@@ -3,7 +3,7 @@
 import { SPRITE, glyphSvg, glyphOf } from './glyphs.js';
 import { sliceRoutes, drawingSvg, routeColor, linkedRuns, footprint, LINE, FINE } from './drawing.js';
 import { createViewer } from './viewer.js';
-import { readHandoff, readDefs, OPTION_KEYS, shareAllowed } from './handoff.js';
+import { readHandoff, readDefs, mergeRates, OPTION_KEYS, shareAllowed } from './handoff.js';
 import { fileNameOf, imageAllowed, wireLinkShare, wireImageMenu, pageLink } from './share-image.js';
 import { needsGroundLoop } from '../../src/fractionate/tech.js';
 import { drawMonitorIP } from './monitor-ip.js';
@@ -26,7 +26,7 @@ import { tracker, reportBase, SESSION, catchErrors, trackOpen, OLD_UI } from './
 import { coarseMs, sentMs, withSpeedBand } from './estimate-speed.js';
 import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
 import { forecastProblem } from './forecast.js';
-import { extraNote, extraAhead, shortNotes } from './extra-note.js';
+import { extraNote, extraAhead, shortNotes, smallRate } from './extra-note.js';
 import { classify } from '../../src/report-codes.js';
 import { engineSiteAllowed } from '../../src/plan/engine.js';
 
@@ -568,7 +568,7 @@ function applyLayout() {
   for (const name of ['layout', 'effort']) document.querySelector(`.seg[data-name="${name}"]`).disabled = consume; // 选着的那档留着，换回别的目标时照旧
   document.body.classList.toggle('tower-mode', towerMode());
   document.body.classList.toggle('flat-mode', flatMode());
-  document.querySelector('input[name="warper"][value="shared"]').disabled = flatMode(); // 记着原来的选择，无带生成时按每站一格出
+  document.querySelector('input[name="warper"][value="shared"]').disabled = flatMode() || consume; // 记着原来的选择，无带和阵列按每站一格出
   const station = document.querySelector('input[name="station"]:checked')?.value;
   if (towerMode() && !station) {
     setRadio('station', state.stationPick || 'ils');
@@ -1988,7 +1988,7 @@ function showSpecSnap() {
 function renderForecast() {
   const d = forecastData;
   if (!d && snapOk()) return; // 第一份预告还没回来：照上次存的画着
-  const problem = d?.key === JSON.stringify(buildParams()) && forecastProblem(d, state);
+  const problem = d?.key === JSON.stringify(buildParams()) && forecastProblem(d, state, '直接生成');
   $('forecast').classList.toggle('err', !!problem);
   if (partsRetry || d?.partsFailed) return ($('forecast').textContent = '请重试'); // 按需下载的代码没下下来（onParts）
   syncBig();
@@ -2060,7 +2060,7 @@ $('spec').addEventListener('submit', (e) => {
       if (changed) setStatus('设置改了，再点一次「生成蓝图」。'); // 说一声，不然像点了没反应。按需下载没成的，按钮下面已经写着「请重试」
       return;
     }
-    if (d.error && forecastProblem(d, params)) {
+    if (d.error && forecastProblem(d, params, '直接生成')) {
       setStatus('');
       phonePage?.('set');
       renderForecast();
@@ -2636,6 +2636,7 @@ function showFlat(data, keepView = false) {
   zoneStale();
   // 无带蓝图不报规则警告（DSQ 的槽位写法、隔空连带子是无带流本来的样子），逐条的进控制台。跨线图只写产量够不够；大图写怎么贴、要运什么
   const said = mosaic ? [...issues.map((x) => `<li class="err">${esc(x)}</li>`), ...flowNotes(data), ...mosaicNotes(mosaic, { fmt, esc })] : cross ? flowNotes(data) : [];
+  said.push(...surplusNotes(data));
   $('notes').closest('.panel').hidden = !said.length;
   $('notes').innerHTML = said.join('');
   fillFlatPorts();
@@ -3395,6 +3396,10 @@ function zoneNote(d) {
   if (d.zone) return `<li>按${esc(d.zone.name)}（${d.zone.from}°~${d.zone.to}°）最窄的格子排的：贴的时候别转 90°，东西向的间距是照这个方向留的。</li>`;
   return '';
 }
+function surplusNotes(d) {
+  return (d.byproducts ?? []).filter((b) => b.extra).map((b) => `<li>多出${esc(b.name)} ${smallRate(b.rate, fmt)}/分，要运走，不然会堵。</li>`);
+}
+
 function fillNotes(d) {
   const li = [];
   if (d.array) {
@@ -3467,8 +3472,10 @@ function fillNotes(d) {
   }
   if (ad?.warper) li.push(warperNote(ad.warper));
   dev.push(...(ad?.notes ?? []));
-  if (d.byproducts?.length)
-    li.push(`<li>副产物 ${d.byproducts.map((b) => `${esc(b.name)} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : '，要接走，不然会堵'}。</li>`);
+  li.push(...surplusNotes(d));
+  const by = (d.byproducts ?? []).filter((b) => !b.extra);
+  if (by.length)
+    li.push(`<li>副产物 ${by.map((b) => `${esc(b.name)} ${fmt(b.rate)}/分`).join('、')} 单独一条带送出${d.stations?.length ? '进物流站' : '，要接走，不然会堵'}。</li>`);
   if (dev.length) console.info('[dsp-handcraft] 规划细节：\n' + dev.map((x) => `- ${x}`).join('\n'));
   $('notes').innerHTML = li.join('');
 }
@@ -3880,6 +3887,7 @@ function applyHandoff() {
     if (level != null) state.spray = level;
     if (way && Number(state.spray) > 0) state.sprayway = way;
   }
+  if (state.targets.length === 1 && consumeMode() && handoff.sprayOf?.[state.recipes[state.targets[0].id]] === 'none') state.spray = '0';
   if (handoff.labstack) state.labstack = labStackOf(handoff.labstack);
   handoffSpray = handoff.sprayOf ? { spray: state.spray, way: state.sprayway, of: { ...handoff.sprayOf } } : null;
   // 分享链接带的页面设置（handoff.js 认过值）：供电、物流站、搜索力度、满载模式、建设纬度、珍奇矿（老链接里的箱子不认，见 handoff.js）
@@ -3971,6 +3979,7 @@ if (handoff) {
   setRadio('layout', state.layout);
   if (handoff.tower) for (const t of state.targets) if (!(t.belts > 0)) t.belts = Math.round((t.rate / towerPerBelt()) * 1e4) / 1e4; // 分享链接带了几带的照它
 }
+if (!towerMode() && !consumeMode()) state.targets = mergeRates(state.targets);
 applyLayout();
 initView();
 tunePicked = tuneNow()?.key ?? null; // 「科技」：打开页面时设置正好是哪一档就勾它

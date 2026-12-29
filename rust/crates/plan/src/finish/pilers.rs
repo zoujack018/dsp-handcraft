@@ -97,6 +97,37 @@ struct Back {
     clear: bool,
 }
 
+/// 除了放下的那几台（set：第几格），还缺在哪几处：沿流向走，哪一格一放料就超，就当它上游紧挨着有一台，接着走。
+/// 返回的点在那一格上游一格半
+fn lacking(m: &[Cell], ev: &HashMap<i64, Vec<f64>>, set: &[usize], cap: f64, layers: f64) -> Vec<[f64; 2]> {
+    let mut out = Vec::new();
+    let (mut c, mut fresh): (Cargo, f64) = ([0.0; 5], f64::INFINITY);
+    for (k, &[x, y, z]) in m.iter().enumerate() {
+        if set.contains(&k) {
+            (c, fresh) = (pile_once(&c, cap, fresh), 0.0);
+        }
+        let Some(es) = ev.get(&k2(x, y)).filter(|_| z == 0.0) else { continue };
+        let put = |c: &mut Cargo, fresh: &mut f64| {
+            for &e in es.iter().filter(|&&e| e > 0.0) {
+                c[layers as usize] += e / layers;
+                *fresh += e / layers;
+            }
+            for &e in es.iter().filter(|&&e| e < 0.0) {
+                take_items(c, -e);
+            }
+        };
+        let was = (c, fresh);
+        put(&mut c, &mut fresh);
+        if slots_of(&c) > cap + 1e-6 && k > 0 {
+            let (dx, dy) = (x - m[k - 1][0], y - m[k - 1][1]);
+            out.push([x - 1.5 * dx, y - 1.5 * dy]);
+            (c, fresh) = (pile_once(&was.0, cap, was.1), 0.0);
+            put(&mut c, &mut fresh);
+        }
+    }
+    out
+}
+
 fn pass(l: &mut Layout, env: &mut Env, o: &AddonOpts, mut room: Option<&mut Room>) -> Pass {
     let (cap, layers) = (o.stack_cap, o.sorter_stack);
     let mut seg_chain: HashMap<u32, usize> = HashMap::default();
@@ -146,6 +177,7 @@ fn pass(l: &mut Layout, env: &mut Env, o: &AddonOpts, mut room: Option<&mut Room
         let Some(ev) = events.get(&ci) else { continue };
         let item = l.chains[ci].item_id;
         let mut peak = 0.0;
+        let mut bust: Vec<[f64; 2]> = Vec::new(); // 哪几处没地方放集装机（给局部修补：往上游挪一格半，正好是该拉开的那一侧）
         // 主链和劈开的死胡同那一半各走一遍（让位不动自己这条链）
         let t = &env.tiles[ci];
         let paths: Vec<Vec<Cell>> = std::iter::once(&t.main).chain(&t.extra).cloned().collect();
@@ -154,6 +186,8 @@ fn pass(l: &mut Layout, env: &mut Env, o: &AddonOpts, mut room: Option<&mut Room
             let mut fresh = f64::INFINITY; // 上一台之后新放上来的单个物品
             let mut want = false;
             let mut backs: Vec<Back> = Vec::new();
+            let mut set: Vec<usize> = Vec::new(); // 放下的那几台在第几格
+            let mut over = false;
             let mut k = 0;
             while k < m.len() {
                 let [x, y, z] = m[k];
@@ -192,6 +226,7 @@ fn pass(l: &mut Layout, env: &mut Env, o: &AddonOpts, mut room: Option<&mut Room
                                 .is_some_and(|r| r.clear(l, env, ci, m, k)));
                     if placed {
                         put(k, env, l, &mut room);
+                        set.push(k);
                         (c, fresh, want) = (next.expect("有用才放"), 0.0, false);
                         backs.clear();
                     } else if open || !helps {
@@ -230,11 +265,13 @@ fn pass(l: &mut Layout, env: &mut Env, o: &AddonOpts, mut room: Option<&mut Room
                     backs.clear();
                     if let Some((b, next)) = at {
                         put(b, env, l, &mut room);
+                        set.push(b);
                         (c, fresh, want) = (next, 0.0, false);
                         k = b + 1;
                         continue;
                     }
                 }
+                over |= slots > cap + 1e-6;
                 if slots > peak {
                     peak = slots;
                 }
@@ -243,8 +280,12 @@ fn pass(l: &mut Layout, env: &mut Env, o: &AddonOpts, mut room: Option<&mut Room
                 }
                 k += 1;
             }
+            if over {
+                bust.extend(lacking(m, ev, &set, cap, layers));
+            }
         }
         if peak > cap + 1e-6 {
+            super::hurt::note(l, "belt", &bust);
             short.push(format!(
                 "{}（有一段单个物品 {}/分）",
                 env.names.of(item),

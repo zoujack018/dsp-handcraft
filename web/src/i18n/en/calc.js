@@ -217,6 +217,7 @@ export default {
   '换成了蓝图生成器的目标': "Switched to the generator's targets",
   '换成了分享链接里的目标': "Switched to the shared link's targets",
   '以前的几个页面并成了一页': 'Your saved pages were merged into one',
+  '计算器还算不了{0}阵列': "The calculator doesn't support {0} arrays yet.",
   '蓝图生成器的目标计算器里没有，没带回来': "The calculator doesn't have the generator's targets, so nothing was brought back",
   '配方没载入成功（{0}），刷新一下试试。': 'Recipes failed to load ({0}); try refreshing.',
   'dsq-data.js 没载入': 'dsq-data.js did not load',

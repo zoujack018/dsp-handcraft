@@ -91,7 +91,9 @@ export const SHARE_TABLES = {
     },
   },
 };
-export const SHARE_VERSION = 2;
+// 第 3 版只给三位小数写不下的带数用：tower3_ 后最多六位小数，其余沿用第 2 版。旧页面不认这个开头，整份不读。
+SHARE_TABLES[3] = SHARE_TABLES[2];
+export const SHARE_VERSION = 3;
 /**
  * 第 2 版上线以后加的喷法（2026/12/21，生成器的「只喷最后一道」）。冻结的表一个字不动，新喷法接在表的后面另列：
  * 只加以前读不出来的新词，发出去的老链接一个都不变意思。只在喷的时候写（不喷时照默认，不多一段）。
@@ -107,17 +109,14 @@ const MAX_LEN_V1 = 8000;
 const LIMIT = { t: 50, e: 300, r: 300 };
 
 const isId = (x) => Number.isInteger(x) && x > 0 && x < 1e6;
-/** 产量：最多三位小数，去掉尾巴上的 0（不出科学计数法） */
-const rateText = (r) => String(Number(r.toFixed(3)));
 
-/** 方案里合法的几样（两版共用）：目标去掉不合法、重复的，外部供应去重，配方只留 ID 合法的；设备、传送带、增产剂按表认，不认识的当默认 */
-function cleanPlan(plan, T) {
+/** 方案里合法的几样：目标按写出去的精度取整、去掉不合法和重复的，外部供应去重，配方只留 ID 合法的；设备、传送带、增产剂按表认，不认识的当默认 */
+function cleanPlan(plan, T, digits) {
   const targets = [];
   for (const t of Array.isArray(plan?.targets) ? plan.targets : []) {
     const id = Number(t?.id);
-    const rate = Number(t?.rate);
+    const rate = Number(Number(t?.rate).toFixed(digits));
     if (!isId(id) || !(rate > 0 && rate < 1e9) || targets.some((x) => x.id === id)) continue;
-    if (!(Number(rate.toFixed(3)) > 0 && Number(rate.toFixed(3)) < 1e9)) continue;
     targets.push({ id, rate });
   }
   if (!targets.length) return null;
@@ -147,7 +146,7 @@ function putTech(plan, T, ms, belt, level, mode) {
 // ---------- 第 1 版：1t6001-60e1114r1112-61m0200b2p31（只读；encodeShare(plan, 1) 还能写，给测试用） ----------
 function encodeV1(c) {
   const T = SHARE_TABLES[1];
-  let s = `1t${c.targets.map((t) => `${t.id}-${rateText(t.rate)}`).join('~')}`;
+  let s = `1t${c.targets.map((t) => `${t.id}-${t.rate}`).join('~')}`;
   if (c.ext.length) s += `e${c.ext.join('~')}`;
   if (c.recipes.length) s += `r${c.recipes.map(([k, v]) => `${k}-${v}`).join('~')}`;
   if (c.ms.some((x) => x)) s += `m${c.ms.join('')}`;
@@ -224,7 +223,7 @@ const G = T2.gen;
  */
 export const SHARE_LIMITS = { towerBelts: 20, fullStations: 10, gridSide: 999 };
 /** 排列方案写在最前面（和目标在同一个开头里：截掉它就读不出来，不会把几带读成每分钟）；直接生成不写，以产量的数字打头 */
-const LAYOUTS = ['beltless', 'tower', 'fulltower'];
+const LAYOUTS = ['beltless', 'tower', 'fulltower', 'tower3'];
 /** 科技档管的生成器设置：[键, 认的值, 写成哪一段] */
 const TIER_FIELDS = [
   ['power', ['', 'tesla', 'substation'], (v) => `power-${v || 'none'}`],
@@ -235,22 +234,22 @@ const TIER_FIELDS = [
   ['labstack', [3, 5, 7, 9, 11, 13, 15], (v) => `labstack${v}`], // 两位数也不怕截断：截掉个位剩下的 1 不是认的值
 ];
 /** 不带值的设置词 */
-const BARE = ['fine', 'highlat', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'norare', 'rust', 'autosorter', 'fixedsorter'];
+const BARE = ['cellspray', 'fine', 'highlat', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'norare', 'rust', 'autosorter', 'fixedsorter'];
 /**
  * 目标以后的各段，按要紧程度排（链接从尾巴断，先丢不要紧的），每段最多一次。
  * 读的时候不认识的段跳过、接着读后面的（以后加了新设置，老页面读新链接只是少这一项）；先后不对、重复的也跳过
  */
 export const SHARE_KEYS = [
   'grid', 'tech', ...T2.machineWords, 'belt', ...TIER_FIELDS.map(([k]) => k),
-  'spray', 'fine', 'highlat', 'aspect', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
+  'spray', 'cellspray', 'fine', 'highlat', 'aspect', 'withwarper', 'sharedwarper', 'nobeacon', 'anneal', 'nopiler', 'nofold', 'pctsun', 'pctwind', 'norare', 'rust', 'autosorter', 'fixedsorter', 'rareoff',
   'supply', 'alt',
 ];
 const RANK = new Map(SHARE_KEYS.map((k, i) => [k, i]));
-const RATE = '(0|[1-9]\\d{0,8})(?:\\.(\\d{0,2}[1-9]))?';
 const ID = '([1-9]\\d{0,5})';
 const ITEM = `(?:item${ID}x|([a-z][a-z0-9]*))`; // 短名（字母打头，可以带数字），或者表里没有的 item + 游戏 ID + x
 // 目标：数 + 目标自己的配方（r + 第几个；表里没有的 r + 游戏配方 ID + x）+ 名字。名字在最后：截在哪里这一截都不合法
-const RE_TARGET = new RegExp(`^${RATE}(?:r([1-9])(?![0-9x])|r${ID}x)?${ITEM}$`);
+const targetPattern = (digits) => new RegExp(`^(0|[1-9]\\d{0,8})(?:\\.(\\d{0,${digits - 1}}[1-9]))?(?:r([1-9])(?![0-9x])|r${ID}x)?${ITEM}$`);
+const RE_TARGET = targetPattern(3), RE_BELTS = targetPattern(6);
 const RE_ITEM = new RegExp(`^${ITEM}$`);
 const RE_ALT_AT = /^([a-z][a-z0-9]*)([1-9])$/; // 短名 + 第几个配方（最后一个数字是序号，前面都是名字）
 const RE_ALT_ID = new RegExp(`^${ID}${ITEM}$`); // 表里没有的配方：游戏配方 ID + 物品
@@ -307,6 +306,7 @@ function cleanGen(plan) {
   // 「Rust 加速」（4.4.0 起，不在冻结的默认值表里）：只写开着的；关着、没写的读出来都不带这一项，打开的人照自己的设置
   if (String(plan.rust) === '1') g.rust = '1';
   if (typeof plan.autoSorter === 'boolean') g.autoSorter = plan.autoSorter;
+  if (plan.cellSpray === true) g.cellSpray = true;
   return g;
 }
 
@@ -335,7 +335,7 @@ function encodeV2(c, g) {
     recipes.delete(t.id);
     const at = rid == null ? -1 : recipeAt(t.id, rid);
     const r = rid == null ? '' : at >= 0 ? `r${at + 1}` : `r${rid}x`;
-    return rateText(t.rate) + r + itemWord(t.id);
+    return t.rate + r + itemWord(t.id);
   };
   const segs = [...(g.layout ? [g.layout] : []), c.targets.map(targetWord).join('-')];
   if (g.grid) segs.push(`${g.grid.cols}x${g.grid.rows}grid`);
@@ -344,6 +344,7 @@ function encodeV2(c, g) {
     const word = sprayWordsOf(T)[sprayModesOf(T).indexOf(c.mode)];
     segs.push(`spray${word ? `-${word}` : ''}${c.level}`); // 等级放最后：spray-speed 截掉等级就不合法
   }
+  if (g.cellSpray) segs.push('cellspray'); // 计算器放电跟顶栏喷，旧码的满蓄电器不喷
   if (g.effort === 'fine') segs.push('fine');
   if (g.lat === 'high') segs.push('highlat');
   if (g.aspect) segs.push(`${g.aspect}aspect`);
@@ -383,7 +384,8 @@ function decodeV2(code) {
   const T = T2;
   if (code.length > MAX_LEN) return null;
   const pieces = code.split('_');
-  const layout = LAYOUTS.includes(pieces[0]) ? pieces.shift() : null;
+  const prefix = LAYOUTS.includes(pieces[0]) ? pieces.shift() : null;
+  const layout = prefix === 'tower3' ? 'tower' : prefix;
   if (!pieces.length) return null;
   const [head, ...rest] = pieces;
   const plan = { from: 'share', auto: false, targets: [], ext: [], recipes: {} };
@@ -391,7 +393,7 @@ function decodeV2(code) {
   const toks = head.split('-');
   const amounts = [];
   for (const tok of toks.slice(0, LIMIT.t)) {
-    const m = RE_TARGET.exec(tok);
+    const m = (prefix === 'tower3' ? RE_BELTS : RE_TARGET).exec(tok);
     const id = m && item(m[5], m[6]);
     const n = m && Number(m[2] ? `${m[1]}.${m[2]}` : m[1]);
     if (!id || !(n > 0) || amounts.some(([x]) => x === id)) break;
@@ -519,6 +521,7 @@ function decodeV2(code) {
   plan.rare = !got.norare;
   plan.rareOff = got.rareOff ?? [];
   if (got.autosorter || got.fixedsorter) plan.autoSorter = !!got.autosorter;
+  if (got.cellspray) plan.cellSpray = true;
   if (got.rust) plan.rust = '1'; // 没写的不带：打开的人照自己的设置（老链接都没有这一项）
   // 一塔一物写的是几带（满载模式是几座）
   plan.targets = amounts.map(([id, n]) => (plan.tower ? (plan.full ? { id, rate: n, stations: n } : { id, rate: n, belts: n }) : { id, rate: n }));
@@ -541,10 +544,11 @@ export function encodeShare(plan, version = SHARE_VERSION) {
   const tower = g.layout === 'tower' || g.layout === 'fulltower';
   // 一塔一物：数量换成几带（满载几座）再挑合法的
   const p = tower ? { ...plan, targets: (Array.isArray(plan.targets) ? plan.targets : []).map((t) => ({ ...t, rate: g.layout === 'fulltower' ? t?.stations : t?.belts })) } : plan;
-  const c = cleanPlan(p, T);
+  const c = cleanPlan(p, T, version === 3 && g.layout === 'tower' ? 6 : 3);
   if (!c) return null;
   if (version === 1) return encodeV1(c);
-  if (c.targets.some((t) => !towerOk(g.layout, Number(rateText(t.rate))))) return null;
+  if (c.targets.some((t) => !towerOk(g.layout, t.rate))) return null;
+  if (g.layout === 'tower' && c.targets.some((t) => t.rate !== Number(t.rate.toFixed(3)))) g.layout = 'tower3';
   const s = encodeV2(c, g);
   return s.length <= MAX_LEN ? s : null;
 }

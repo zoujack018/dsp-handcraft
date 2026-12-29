@@ -268,6 +268,7 @@ export function checkRingArray(str) {
   const next = new Map();
   for (const [m, list] of fedBy) {
     if (!list.length) { err(`机器 ${m} 没有分拣器喂`); continue; }
+    if (feed.item && list.every(({ s }) => s.filterId && s.filterId !== feed.item)) err(`机器 ${m} 的分拣器过滤掉了原料`);
     const src = new Set(list.map((x) => (isBelt(x.src) ? 'belt' : x.src?.index)));
     if (src.size !== 1) err(`机器 ${m} 的几个分拣器不是从同一处取料`);
     const [from] = src;

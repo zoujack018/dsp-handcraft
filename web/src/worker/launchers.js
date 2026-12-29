@@ -99,20 +99,38 @@ const GRID_MOST = 50000;
 // p.ring：全球里绕着纬线一圈圈排的那种（src/launch/ring.js），一张跨好几条带，写的是哪几条带、一圈贴几张（ringKey）。
 export function makeArray(L, rate, p) {
   const o = optionsFor(L, p);
+  const r = layoutArray(L, rate, p, o);
+  // 新版填的是确定的建筑数。要贴相同的几份时，尽量让每份整除总数，但最多为此多贴一份：
+  // 质数一路除下去只剩每份 1 座（射线接收站 211 座曾要贴 211 份）。除不尽就每份一样大，总数多出几座。
+  // 手填行列、整圈、全球各有自己的拆法，沿用原结果。
+  if (!o.energyByCount || o.grid || o.onBand || p.ring || L.id === 2205 || r.copies === 1) return r;
+  const total = Math.round(rate / r.per);
+  if (L.count(r) * r.copies === total) return r;
+  for (let n = L.count(r) - 1; n * (r.copies + 1) >= total; n--) {
+    if (total % n) continue;
+    const part = L.make(n * r.per, o);
+    if (part.copies === 1 && L.count(part) === n && (!o.early || part.bp.buildings.length <= EARLY_LIMIT)) return split(part, total / n);
+  }
+  return r;
+}
+
+const EARLY_LIMIT = 150;
+function split(r, k) {
+  r.copies *= k;
+  r.notes.unshift(`要贴 ${r.copies} 张`);
+  return r;
+}
+
+function layoutArray(L, rate, p, o) {
   if (p.ring) {
     const at = ringFrom(p.ring), r = at && (L.id === 2208 ? dishArray : ringArray.bind(null, L.id))({ ...o, ...at, rate });
     if (!r) throw new Error(`${L.array}这样排不下，换一种供电或物流站再试。`);
     return r;
   }
   if (!o.early && !o.grid) return L.make(rate, o);
-  const limit = 150;
+  const limit = EARLY_LIMIT;
   const band = LAT_BANDS[0], most = { rows: band.hi - band.lo, cells: band.cells }; // 自己填的排法只封这两样：一张图过不了赤道那条纬度带、绕不过一圈
   const fits = (r) => (!o.early || r.bp.buildings.length <= limit) && (!o.grid || (r.height <= most.rows && r.width <= most.cells));
-  const split = (r, k) => {
-    r.copies *= k;
-    r.notes.unshift(`要贴 ${r.copies} 张`);
-    return r;
-  };
   if (o.grid) {
     // 手填行列只取整除的子块，拼完仍是原来的总数。先试面积最大的，避免给大阵列先建一张用不了的图。
     const { cols, rows } = o.grid;
@@ -186,6 +204,7 @@ export const launchOptions = (p) => {
     lumino: Number(p.lumino) > 0 ? Number(p.lumino) : 1, // 光能利用率（行星信息里的百分比 ÷ 100，只管太阳能环）
     wind: Number(p.wind) > 0 ? Number(p.wind) / 100 : 1, // 风能利用率（左栏填的是 %，只管风电阵列）
     grid, // 消耗页填的每排几台 × 几排
+    energyByCount: !!p.energyByCount, // 火电按座数填时，最后一列可以不满
     ...arrayLimits(p),
     onBand: !!bandOf(p), // 全球里照一条纬度带排的
     zone,

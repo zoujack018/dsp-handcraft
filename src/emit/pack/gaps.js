@@ -57,6 +57,7 @@ export class Gaps {
     this.n = outlines.length;
     this.tables = new Array(this.n * this.n);
     this.work = 0; // 算表做了多少活（pack.js 按活停）
+    this.most = 0; // 算过的表里最大的一格：隔得比它远的两份不会碰（pack.js 查接缝时跳过用）
     this.layers = outlines.map((s) => ({
       h: s.h, belt: quantize(s.belt), near: quantize(s.near), body: quantize(s.body), tall: quantize(s.tall), disc: quantize(s.disc),
       hasTall: hasAny(s.tall), hasDisc: hasAny(s.disc),
@@ -72,6 +73,7 @@ export class Gaps {
     const t = new Int16Array(2 * this.H + 1).fill(FREE);
     this.byLayers(t, this.layers[a], this.layers[b]);
     this.bySpacing(t, this.outlines[a], this.outlines[b]);
+    for (const v of t) if (v > this.most) this.most = v;
     return t;
   }
 

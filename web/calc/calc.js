@@ -274,14 +274,15 @@ function restore() {
   } catch {
     /* 隐私窗口、存储被禁用：照默认 */
   }
-  state = pages[0] || structuredClone(BASE);
+  state = pages.length ? { ...pages[0], goals: [] } : structuredClone(BASE);
   // 以前开过好几页的：别的页的目标并进第一页「总页面」，同种物品量加起来（同以前的「归档」）；设备、配方这些照第一页的
   merged = Math.max(0, pages.length - 1);
-  for (const page of pages.slice(1)) {
+  for (const page of pages) {
     for (const g of page.goals) {
-      if (!g.name || !(g.rate > 0)) continue;
+      if (page !== pages[0] && (!g.name || !(g.rate > 0))) continue;
       const same = state.goals.find((x) => x.name === g.name);
-      if (same) same.rate += g.rate;
+      if (page === pages[0] && (!same || LAUNCH_KEYS.get(g.name)?.has(state.recipe[g.name]))) state.goals.push(g);
+      else if (same) same.rate = Number((Number(same.rate) + Number(g.rate)).toFixed(3));
       else state.goals.push({ name: g.name, rate: g.rate });
     }
   }
@@ -704,7 +705,7 @@ function fixedPoint(order, goals, sp, charges, flows) {
 /**
  * 顶栏增产剂的几种喷法：extra 全增产、speed 全加速（同以前），machines 设备最少、power 用电最少（这两种每组工厂自己挑）。
  * 自己挑的：从全增产出发，一组一组换到别的档，合计少了就留下，直到换哪组都不再少（比台数、用电，都不取整）。
- * 照整条线挑，不看哪几行自己选过（那几行盖在挑好的上面），所以改一行不会让别的行跟着变；同一份设置挑过就不再挑。
+ * 最后照整台和满负荷用电比菜单里的四种，算上自己改过的行，打平不换。
  * 规律（Mk.Ⅲ 设备最少）：上游所有工厂加起来超过这一级不喷时台数的 1.5 倍就增产（Mk.Ⅱ 1 倍、Mk.Ⅰ 0.8 倍），所以靠近原矿的多是加速。
  * 不算采矿机，原矿当白给
  */
@@ -717,7 +718,19 @@ function picksFor(s) {
   const way = s.spray.mode;
   const goals = s.goals.filter((g) => g.name && g.rate > 0);
   if (!s.spray.level || !PICKING.has(way) || !goals.length) return new Map();
-  // 只看几个目标之间的比例：台数、用电都和产量成正比，只改产量挑出来的一样，打字时不用重挑
+  // 只缓存按比例挑的方案。各组取整后，改产量或单行喷法都可能换赢家。
+  const machines = byRatio(s, goals, 'machines'), power = byRatio(s, goals, 'power');
+  const speed = new Map([...machines.keys()].map((k) => [k, 'speed']));
+  let best = way === 'machines' ? machines : power, min = Infinity;
+  for (const picks of [best, way === 'machines' ? power : machines, new Map(), speed]) {
+    const res = solveWith(s, picks);
+    if (res.bad) continue;
+    const n = way === 'machines' ? totalsOf(res).units : res.power;
+    if (n < min * (1 - 1e-9)) { best = picks; min = n; }
+  }
+  return best;
+}
+function byRatio(s, goals, way) {
   const sig = JSON.stringify([way, s.spray.level, goals.map((g) => [g.name, g.rate / goals[0].rate]), s.recipe, s.kind, s.machineOf, s.rare]);
   let picks = picksCache.get(sig);
   if (picks) return picks;
@@ -781,10 +794,13 @@ function totalsOf(res) {
 }
 /** 换一份设置算整条线（算完换回来）；keepPicks：自己挑的那几行沿用这一页现在挑的 */
 function trial(s, keepPicks = false) {
+  return solveWith(s, keepPicks ? autoMode : picksFor(s));
+}
+function solveWith(s, picks) {
   const keepState = state;
   const keepMode = autoMode;
   try {
-    if (!keepPicks) autoMode = picksFor(s);
+    autoMode = picks;
     state = s;
     return solve();
   } finally {
@@ -2076,13 +2092,21 @@ function planExtras(p, look) {
 // 和现在的目标一模一样就不动；计算器里没有的物品不带。分享链接（?s=）也走这里 ----------
 function bringBack(targets, p = {}) {
   const share = p.from === 'share'; // 分享链接：这几句说的是蓝图生成器，不说
+  // 消耗页按台、座填的阵列（同 app.js），不能按每分钟制造几台算。
+  const countArrays = { 2206: [9325], 2202: [9326], 2105: [9327], 2901: [9328], 3002: [9329], 3001: [9330, 9331, 9332], 3003: [9333, 9334, 9335], 3004: [9336, 9337], 3005: [9338, 9339, 9340] };
   const names = new Map(Object.entries(GAME_IDS).map(([name, id]) => [Number(id), name]));
   const goals = [];
   const recipe = {};
   for (const t of targets) {
     const name = names.get(Number(t?.id));
     const rate = Number(t?.rate);
-    if (!name || !(rate > 0) || !(PRODUCERS.has(name) || ICON_AT.has(name)) || goals.some((g) => g.name === name)) continue;
+    if (!name || !(rate > 0) || !(PRODUCERS.has(name) || ICON_AT.has(name))) continue;
+    if (countArrays[t.id]?.includes(Number(t.recipe ?? p.recipes?.[t.id]))) return toast(`计算器还算不了${shown(name)}阵列`);
+    const same = goals.find((g) => g.name === name);
+    if (same) {
+      if (!LAUNCH_KEYS.get(name)?.has(recipe[name])) same.rate = Number((same.rate + rate).toFixed(3));
+      continue;
+    }
     goals.push({ name, rate: Number(rate.toFixed(3)) });
     const key = `g${Number(t.recipe)}`;
     if ((PRODUCERS.get(name) || []).some((r) => r.key === key)) recipe[name] = key;

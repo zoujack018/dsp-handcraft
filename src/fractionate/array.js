@@ -22,7 +22,7 @@ import { needsGroundLoop } from './tech.js';
 import { groundLoop } from './loop.js';
 import { checkGroundLoop } from './loop-check.js';
 import { powerDistance } from '../launch/check.js';
-import { narrowestEW, latZone, widestEW } from '../gamedata.js';
+import { narrowestEW, latZone, widestEW, SPRAY_LEVELS } from '../gamedata.js';
 import { TEMPLATE } from './template.js';
 import { compact, collisions } from './compact.js';
 import { isRestack } from '../rules/restack.js';
@@ -326,6 +326,7 @@ function buildArray(plan, { spray, perTower, title, orient }) {
   {
     const pro = [];
     let b = spray ? all.find((x) => isBelt(x) && x.inputObjIdx === station.index && x.inputFromSlot === SLOT_PRO) : null;
+    if (b) b.parameters.iconId = SPRAY[spray].item;
     while (b && isBelt(b) && !pro.includes(b)) {
       pro.push(b);
       b = b.outputObjIdx >= 0 ? all[b.outputObjIdx] : null;
@@ -614,13 +615,18 @@ export function arrayModel(result) {
   const node = POWER[power];
   const st = B.find((b) => b.itemId === ST || b.itemId === 2103);
   const n = result.fracs * result.plan.perTower;
+  // 新氢、重氢各有多少就喷多少。同侧几条回路合计一张图的量，回氢保留喷涂。
+  const coated = new Set(B.filter((b) => b.itemId === COATER).map((b) => cellOf(b).join()));
+  const sides = new Set();
+  if (coated.size) for (const b of B) if (isBelt(b) && coated.has(cellOf(b).join())) sides.add(item.get(b.index));
+  const pro = result.spray && { name: SPRAY[result.spray].name, letter: 'p', rate: result.proPerMin ?? n * sides.size / SPRAY_LEVELS[result.spray].sprays };
   return {
     width: turned ? result.height : result.width,
     height: turned ? result.width : result.height,
     rotated: turned,
     origin: { x: 0, y: 0 },
     rows,
-    items: { [H]: { name: '氢', letter: 'h', rate: n }, [D]: { name: '重氢', letter: 'd', rate: n }, ...(result.spray ? { [proId]: { name: SPRAY[result.spray].name, letter: 'p', rate: result.proPerMin ?? 0 } } : {}) },
+    items: { [H]: { name: '氢', letter: 'h', rate: n }, [D]: { name: '重氢', letter: 'd', rate: n }, ...(pro ? { [proId]: pro } : {}) },
     segments: [],
     legs: [],
     sorters: [],

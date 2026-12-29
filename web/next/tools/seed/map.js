@@ -15,9 +15,11 @@ import { starSvg as paperStar, bodySvg, sunSvg, dotR as paperDotR } from './look
 import { starName, tagsOf, itemsOf, SPECIAL } from './facts.js';
 import { rareItem } from './conds.js';
 import { tn } from './names.js';
+import { LANG } from '../../ui/lang.js';
 
-const ly = (d) => `${d.toFixed(1)} ly`;
+const ly = (d) => `${d.toFixed(1)} 光年`;
 const f1 = (x) => x.toFixed(1);
+const RING_W = /^zh/.test(LANG) ? 24 : 18; // 圈上「12 光年」半边多宽；外语写 ly，窄一点
 const MAX_NAMES = 18; // 星区里一屏最多写几个名字（用户 12/10）
 const R_MIN = 2.2; // 放大到看得见的半径只剩这么多光年为止，再往里推 PUSH 倍进星系
 const R_OUT = 3; // 星系里缩小推过头，退回星区落在这么远
@@ -287,7 +289,7 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
     scaleBar.style.left = `${FX + 24}px`;
     scaleBar.style.top = `${FY + H - 34}px`;
     scaleBar.firstChild.style.width = `${(L * k).toFixed(0)}px`;
-    scaleBar.lastChild.textContent = `${L} ly`;
+    scaleBar.lastChild.textContent = `${L} 光年`;
   }
 
   // 白纸那套夜里（月岩）：远处疏密不同的小星点代替星云，12 ly 圈里留静；钉在画布上不跟着挪（同样图 seed.mjs 夜里那段，随机数也一样）
@@ -655,8 +657,8 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
     for (const r of tiny ? [6, 12, 20, 30] : [6, 12]) {
       const y = oy - r * k;
       if (r * k < H / 2 - 10 && r * k > 24) {
-        rl += `<rect class="pp-rlb" x="${f1(ox - 18)}" y="${f1(y - 9)}" width="36" height="18"/><text class="pp-rl" x="${f1(ox)}" y="${f1(y + 5.5)}" text-anchor="middle">${r}<tspan dx="2">ly</tspan></text>`;
-        ringBoxes.push([ox - 18, y - 9, ox + 18, y + 9]);
+        rl += `<rect class="pp-rlb" x="${f1(ox - RING_W)}" y="${f1(y - 9)}" width="${RING_W * 2}" height="18"/><text class="pp-rl" x="${f1(ox)}" y="${f1(y + 5.5)}" text-anchor="middle">${r}<tspan dx="2">光年</tspan></text>`;
+        ringBoxes.push([ox - RING_W, y - 9, ox + RING_W, y + 9]);
       }
     }
     el.rls.innerHTML = rl;
@@ -677,8 +679,8 @@ export function createStarMap({ host, onSelect, onRange, onTab, onSys, onFx }) {
     const rot = ((Math.atan2(uy, ux) * 180 / Math.PI + 270) % 180) - 90;
     txt.setAttribute('transform', `translate(${f1(mx)} ${f1(my)}) rotate(${f1(rot)})`);
     txt.setAttribute('y', '6');
-    txt.innerHTML = `${sn.s.distance.toFixed(1)}<tspan dx="3">ly</tspan>`;
-    obstacles.push([mx - 30, my - 14, mx + 30, my + 14]);
+    txt.innerHTML = `${sn.s.distance.toFixed(1)}<tspan dx="3">光年</tspan>`;
+    obstacles.push([mx - 34, my - 14, mx + 34, my + 14]);
   }
 
   // ---------- 星系里面 ----------

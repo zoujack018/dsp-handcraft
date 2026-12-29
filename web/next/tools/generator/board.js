@@ -12,15 +12,26 @@ import { blueprintScreen, phone } from '../../ui/phone.js';
 const F = (n) => +Number(n).toFixed(2);
 const mod = (v) => ((v % 24) + 24) % 24;
 const PAD_PHONE = { view: PHONE_VIEW_PAD, floors: { ...PHONE_VIEW_PAD, t: 50, b: 250 } };
-/** 宽屏整张看时的留白（样图 v4 的 centerSheet）：图连外圈尺寸线四边再空 14，尽量占满（用户 12/25「尽量非常非常满」；以前 60），上下放在正中。挂着松枝时画布顶上一条归松枝，这一层本身就从它下面开始（page.css 的 xm-band）。
+/** 宽屏整张看时的留白（样图 v4 的 centerSheet）：图连外圈尺寸线四边再空 14，尽量占满（用户 12/25「尽量非常非常满」；以前 60），上下放在正中。
  *  尺寸线照旧版按格画、跟着缩放（canvas.js 的 oldFrame），伸出多远也按格：先估出全图时一格多大，再折成像素。
+ *  foot：底下牌子占多高，平常的空处放得下就不动图，放不下图才往上让、缩一点。
  *  小图不撑满（同日「小的线……搞一个上限」）：一格最多是画布高的 1/22，多出来的地方四边匀开 */
 const M = 14;
-export const padWide = ({ clientWidth: W, clientHeight: H }, { w, h }) => {
+export const padWide = ({ clientWidth: W, clientHeight: H }, { w, h }, foot = 0) => {
   const e = oldFrameReach(w, h), nw = w + e.l + e.r, nh = h + e.t + e.b;
-  const U = Math.max(0, Math.min((W - 2 * M) / nw, (H - 2 * M) / nh, cellMost(H)));
-  const x = Math.max(M, (W - nw * U) / 2), y = Math.max(M, (H - nh * U) / 2);
-  return { l: x + e.l * U, r: x + e.r * U, t: y + e.t * U, b: y + e.b * U };
+  const most = cellMost(H), size = (tall) => Math.max(0, Math.min((W - 2 * M) / nw, (tall - 2 * M) / nh, most));
+  const free = (H - nh * size(H)) / 2 < foot; // 下面的空处不够放牌子
+  const tall = free ? H - foot + M : H, U = size(tall);
+  const x = Math.max(M, (W - nw * U) / 2), y = Math.max(M, (tall - nh * U) / 2);
+  return { l: x + e.l * U, r: x + e.r * U, t: y + e.t * U, b: H - y - nh * U + e.b * U };
+};
+
+/** 窄屏、手机的留白 p 照旧；底下有牌子、空处又放不下时，图往上让、缩一点（图下面那排刻度数也不压） */
+export const padFoot = (p, { clientWidth: W, clientHeight: H }, { w, h }, foot = 0) => {
+  const across = (W - p.l - p.r) / w, tick = oldFrameReach(w, h).b;
+  const U = Math.min(across, (H - p.t - p.b) / h), free = p.b + (H - p.t - p.b - h * U) / 2;
+  if (!foot || free >= foot + tick * U) return p;
+  return { ...p, b: foot + tick * Math.min(across, (H - p.t - foot) / (h + tick)) };
 };
 
 // 线号画在尺寸线那层，用屏幕像素量间距。只挪号码，屏外或被详情遮住的端点不画。
@@ -62,6 +73,8 @@ export function routeMarks(model, { run, n }, { s, x, y, width, height }) {
 export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = {}) {
   const narrow = blueprintScreen();
   const box = canvas.querySelector('.gn-board'), cam = box.querySelector('.gn-cam'), over = box.querySelector('.gn-over'), lay = box.querySelector('.gn-lay'), sky = box.querySelector('.gn-bstars');
+  /** 底下那条牌子（parts.js 的 noteCard）从画布底往上占多高；没有是 0 */
+  const foot = () => { const n = canvas.querySelector('.gn-notice'); return n?.offsetHeight ? n.offsetHeight + 28 : 0; };
   let selected = null;
   let d = null, sheet = null, mount = null, mode = 'view', floor = 0, lastW = 0;
   let mobile = phone(), zoom = 100;
@@ -81,7 +94,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
     externalGrid: true,
     surface,
     zoomable: zooming,
-    pad: () => phone() ? PAD_PHONE[mode] : mode === 'view' && !narrow.matches ? padWide(cam, d.model.bounds) : framePad(cam, d.model.bounds, mode, narrow.matches),
+    pad: () => mode === 'view' && !narrow.matches ? padWide(cam, d.model.bounds, foot()) : padFoot(phone() ? PAD_PHONE[mode] : framePad(cam, d.model.bounds, mode, narrow.matches), cam, d.model.bounds, foot()),
   });
   new ResizeObserver(() => {
     const w = cam.clientWidth, was = lastW;
@@ -145,7 +158,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
       viewer.reset();
     },
     /** 看哪层：'all' 总览（地面实线、高架叠在一起），别的是层高 + 1，看那一层（下面出楼层图） */
-    floor(v) {
+    floor(v, fit = true) {
       if (!d) return;
       if (mount?.setLevel) { // 大图：只换带子那层（看高架时机器变淡），不出楼层图
         mount.setLevel(v === 'all' ? 'all' : Number(v) - 1);
@@ -153,7 +166,7 @@ export function createBoard(canvas, { onPick = () => {}, onClear = () => {} } = 
       }
       floor = v === 'all' ? 0 : Number(v) - 1;
       dimFloors(cam, v === 'all' ? null : floor); // 看某一层：主图上别的层淡下去（楼层小图在右栏，画布底下不再出楼层图，用户 12/25）
-      viewer.fit();
+      if (fit) viewer.fit();
     },
     /** 供电范围开 / 关 */
     cover(on) { box.classList.toggle('cover', on); },

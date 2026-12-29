@@ -159,7 +159,7 @@ Key number: 60 MW
 
 Build 200 Wind Turbines on your starting planet. Its Wind Energy Ratio is 100%, so each turbine supplies up to 300 kW. That gives you exactly 60 MW, even if your factory uses less.
 
-Open the [60 MW wind array in the blueprint generator](https://dspbp.com/en/?s=60r2wind). Wind Turbine is already selected from the Consume tab. Set Wind power ratio to the value on your planet and click Generate blueprint.
+Open the [60 MW wind array in the blueprint generator](https://dspbp.com/en/?s=60r2wind). Enter the turbine count from the table and click Generate blueprint. The power estimate assumes 100% wind.
 
 Use the Wind Energy Ratio in the planet info to find the minimum count.
 
@@ -202,7 +202,7 @@ Minimum panel counts for 180 MW in full sun.
 
 Between two rows, use the lower ratio to be safe. At 105%, for example, the 500 panels listed for 100% will do.
 
-Still short? Click a few panels around the edges and check Intensity. If the planet has a 100% ratio but a panel reads 80%, wait for the whole block to get full sun. If the planet itself has an 80% ratio, each panel tops out at 288 kW. Set the Solar Energy Ratio to 80% in the generator and use 25 rows of 25 for 625 panels.
+Still short? Click a few panels around the edges and check Intensity. If the planet has a 100% ratio but a panel reads 80%, wait for the whole block to get full sun. If the planet itself has an 80% ratio, each panel tops out at 288 kW. Enter 25 rows and 25 columns for 625 panels. The power estimate assumes a 100% Solar Energy Ratio.
 
 ### How do I reach 300 MW of discharge for “All systems are go!”?
 

@@ -10,6 +10,7 @@ import { itemById, picHtml, itemsHtml, collectorHtml, wireCollector, EXTRA_CSS }
 import { ABOUT, TIPS, SITE_TEXT } from './faq.js';
 import VANILLA from '../data/Vanilla.json' with { type: 'json' };
 import EN_NAMES from './src/i18n/en/names.js';
+import { createTranslator } from './src/i18n/core.js';
 import { prerender, packFor } from './src/i18n/prerender.js';
 import { toHant } from './src/i18n/zh-hant/index.js';
 import { SEARCH_CSS, SEARCH_SCRIPT } from './src/tip-search.js';
@@ -80,6 +81,14 @@ const CALC = toolPages({
     imageAlt: 'The calculator with a Gravity Matrix 60/min production list',
   },
 }, 'calc/', 'calc');
+// 兼容计算器仍能生成无带蓝图。新版页面和根目录的 llms.txt 用一塔一物。
+const NEXT_CALC = {
+  ...CALC,
+  zh: { ...CALC.zh, description: CALC.zh.description.replace('无带流蓝图', '一塔一物蓝图') },
+  ja: { ...CALC.ja, description: CALC.ja.description.replace('「設計図を生成」で設計図やベルトレス設計図', '通常の設計図やステーション設計図') },
+  ko: { ...CALC.ko, description: CALC.ko.description.replace('무벨트 청사진', '정거장 청사진') },
+};
+NEXT_CALC['zh-hant'] = { ...CALC['zh-hant'], description: toHant(NEXT_CALC.zh.description) };
 // 蓝图预览器（web/viewer.template.html）、种子查找器（web/seed.template.html）：还没有自己的截图，分享卡片先用生成器的
 const VIEW = toolPages({
   zh: {
@@ -465,9 +474,10 @@ const ldScript = (ld) => `<script type="application/ld+json">${JSON.stringify(ld
  * 简介的标题是这一页唯一的 h1（四个工具的页头都不用 h1：宽屏左上角写的是站名「戴森球计划工具箱」）。
  * 这一页这种语言没写简介时（预览器、种子查找器的有些语言）不放，返回空串。hrefs 同 rich。
  */
-export const about = (kind, lang, hrefs, { schema = true } = {}) => { // 新版页面（web/next）打包时也用：页面底下的简介和常见问题
+export const about = (kind, lang, hrefs, { schema = true, swap } = {}) => { // 新版页面（web/next）打包时也用：页面底下的简介和常见问题
   const a = ABOUT[kind][lang];
   if (!a) return '';
+  const faq = swap ? a.faq.map((x) => ({ ...x, a: x.a.map((p) => p.replace(...swap)) })) : a.faq;
   const h = 1;
   return [
     `<section class="about" lang="${LANGS[lang].html}" data-i18n="off" aria-labelledby="about-title">`,
@@ -475,10 +485,10 @@ export const about = (kind, lang, hrefs, { schema = true } = {}) => { // 新版�
     ...a.lead.map((p) => `<p>${rich(p, hrefs)}</p>`),
     `<h${h + 1}>${esc(a.faqTitle)}</h${h + 1}>`,
     '<div class="faq">',
-    ...a.faq.map((x) => `<details><summary>${esc(x.q)}</summary>${x.a.map((p) => `<p>${rich(p, hrefs)}</p>`).join('')}</details>`),
+    ...faq.map((x) => `<details><summary>${esc(x.q)}</summary>${x.a.map((p) => `<p>${rich(p, hrefs)}</p>`).join('')}</details>`),
     '</div>',
     '</section>',
-    ...(schema ? [ldScript(faqLd(a.faq, lang))] : []),
+    ...(schema ? [ldScript(faqLd(faq, lang))] : []),
   ].join('\n');
 };
 /**
@@ -517,7 +527,7 @@ const headTags = (pages, lang) => {
  * 各语言同一页的地址（从网站根目录起，语言菜单和页面开头那段脚本用）。kind：'gen' | 'calc' | 'view' | 'seed'
  */
 export function nextHead(kind, lang) {
-  const pages = { gen: GEN, calc: CALC, view: VIEW, seed: SEED }[kind];
+  const pages = { gen: GEN, calc: NEXT_CALC, view: VIEW, seed: SEED }[kind];
   return { html: htmlTag(pages, lang, ` data-lang="${lang}"`), title: pages[lang].title, tags: headTags(pages, lang), alt: Object.fromEntries(Object.keys(pages).map((l) => [l, `/${pages[l].path}`])) };
 }
 
@@ -578,6 +588,29 @@ export function calcPage(html, lang) {
   if (!desc) throw new Error('没找到计算器原来的 description');
   s = s.replace(desc[0], ''); // 换成下面网站的那句
   return finish(s, CALC, lang, up, '');
+}
+
+// 新版计算器只换问答中介绍无带按钮的那一句。先换再出正文和 FAQPage，兼容界面仍用原文。
+const BELTLESS = {
+  zh: '点「生成无带蓝图」出的是无带流蓝图。',
+  en: 'Generate beltless blueprint makes a beltless layout instead.',
+  fr: '«\u00a0Générer le plan sans convoyeur\u00a0» donne à la place un plan sans convoyeur.',
+  de: '„Bandlosen Bauplan erstellen“ liefert stattdessen einen bandlosen Bauplan.',
+  ja: '「ベルトレス設計図を生成」を押すと、ベルトレスの設計図ができます。',
+  ko: '"무벨트 청사진 생성"을 누르면 무벨트 청사진이 나옵니다.',
+  es: 'Con "Generar plano sin cintas" obtienes en cambio un plano sin cintas.',
+  ru: 'А кнопка «Создать чертёж без конвейеров» расставит ту же линию в бесконвейерный чертёж.',
+};
+BELTLESS['zh-hant'] = toHant(BELTLESS.zh);
+export function nextCalcAbout(lang) {
+  const tower = '点「生成一塔一物蓝图」出的是一塔一物蓝图：一座物流站只管一种产物，贴一次就能用。';
+  const pack = packFor(lang, 'next');
+  const t = pack && createTranslator(pack);
+  // 左下角按钮用短译名，整句译文有的用的是长名。
+  const button = pack?.scoped?.find(([s]) => s === '.cl-page .hot.tw')?.[1].生成一塔一物蓝图;
+  const text = t ? t.translate(tower) : tower;
+  const to = button ? text.replace(t.translate('生成一塔一物蓝图'), button) : text;
+  return about('calc', lang, undefined, { swap: [BELTLESS[lang], to] });
 }
 
 /** 本地计算器各语言共用一个 index.html，生成器在各自的语言目录里。结构化数据只用于网站。 */
@@ -1325,7 +1358,7 @@ export function llmsTxt() {
     '',
     '## Tools',
     '',
-    ...[GEN, CALC, VIEW, SEED].map((pages) => tool(pages, 'en')),
+    ...[GEN, NEXT_CALC, VIEW, SEED].map((pages) => tool(pages, 'en')),
     '',
     '## Game knowledge',
     '',
@@ -1335,7 +1368,7 @@ export function llmsTxt() {
     '',
     '## 中文',
     '',
-    ...[GEN, CALC, VIEW, SEED].map((pages) => tool(pages, 'zh')),
+    ...[GEN, NEXT_CALC, VIEW, SEED].map((pages) => tool(pages, 'zh')),
     `- [游戏机制，全部分组](${SITE}${TIPS_PAGES.zh.path}index.md)：${n('zh')} 个问答，分 ${TIPS_GROUPS.length} 组。${TIPS.zh.description}`,
     ...tipsGroupLines('zh'),
     `- [配方速度表](${SITE}${RECIPE_PAGES.zh.path}index.md)：${recipes} 个工厂配方。${RT.zh.description}`,

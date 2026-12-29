@@ -1,22 +1,20 @@
 // 给页面的精简绘图模型（不带 Map 和循环引用）。最终结果和实时预览的快照（搜索中的布局，还没接物流站、供电）
 // 都用它转成同一种模型，页面同一套 drawingSvg 来画。
 import { ITEMS, WARPER, slotPoint, baseItem, recipe as recipeOf } from '../../src/gamedata.js';
-import { chainTiles } from '../../src/model/layout.js';
+import { productOf } from './product.js';
+import { chainTiles, factoryLetters, plainRate } from '../../src/model/layout.js';
 
-const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const SMALL = 'abcdefghijkmnpqrstuvwxyz'; // 不用 l、o，和数字 1、0 分不清
-/**
- * 图上每组工厂的标号：熔炉按组的顺序用小写字母 a、b、c…，别的工厂用 A、B、C…（熔炉不占字母）。图例（worker.js）和图（drawing.js 再按看图的顺序给每台加下标）用同一份
- */
+export function groupItem(g) {
+  const id = productOf(g.recipeId);
+  if (!id || id === baseItem(g.itemId)) return { itemId: g.itemId, item: g.item };
+  // 拆开供料的组保留各自的编号前缀。
+  return { itemId: g.itemId - baseItem(g.itemId) + id, item: ITEMS.get(id).name };
+}
+
+/** 预告、图例和图用同一套工厂字母。 */
 export function groupLabels(groups) {
-  const out = new Map();
-  let latin = 0;
-  let small = 0;
-  for (const g of groups) {
-    if (g.kind === 'smelter') out.set(g.id, SMALL[small++] ?? g.letter);
-    else out.set(g.id, LATIN[latin++] ?? g.letter);
-  }
-  return out;
+  const next = factoryLetters();
+  return new Map(groups.map((g) => [g.id, next(g.kind)]));
 }
 /** route() 的布局 → 页面画图用的精简模型（rows、segments、legs、sorters…） */
 export function renderModel(graph, L, parts) {
@@ -29,15 +27,15 @@ export function renderModel(graph, L, parts) {
       // recipe：页面单击工厂开的小窗用（配方的原料、产物，每台每分钟跑几次）
       const r = g.recipeId == null ? null : recipeOf(g.recipeId);
       const recipe = r ? { name: r.name, time: r.time, crafts: g.crafts, inputs: r.inputs.map((x) => ({ id: x.id, count: x.count })), outputs: r.outputs.map((x) => ({ id: x.id, count: x.count, rate: g.outputs?.find((o) => baseItem(o.itemId) === x.id)?.perFactory ?? null })) } : null;
-      return { id: bid, letter: labels.get(g.id) ?? g.letter, item: g.item, factoryId: g.factoryId, recipe, groupCount: g.count, factory: g.factory, kind: g.kind, count: p.n, levels: g.levels ?? 1, centers: p.centers, w: g.collider?.[0], h: g.collider?.[1], below: g.bodyBelow, above: g.bodyAbove, ...(g.kind === 'refinery' ? { shift: g.colliderShift } : null) };
+      return { id: bid, letter: labels.get(g.id) ?? g.letter, item: groupItem(g).item, factoryId: g.factoryId, recipe, groupCount: g.count, factory: g.factory, kind: g.kind, count: p.n, levels: g.levels ?? 1, centers: p.centers, w: g.collider?.[0], h: g.collider?.[1], below: g.bodyBelow, above: g.bodyAbove, ...(g.kind === 'refinery' ? { shift: g.colliderShift } : null) };
     }),
   }));
   // 同一种副产物几组工厂在出时各走各的带（编号见 gamedata.js 的 STORE_COPY）：页面上当同一种物品画、同一个颜色
   const items = {};
   for (const f of graph.items.values()) {
     const k = baseItem(f.itemId);
-    if (items[k]) items[k].rate += f.rate;
-    else items[k] = { name: f.name, letter: f.letter, rate: f.rate };
+    if (items[k]) items[k].rate += plainRate(f);
+    else items[k] = { name: f.name, letter: f.letter, rate: plainRate(f) };
   }
   // 从四向分流器分出去的那几条，量已经算在进来那条里
   for (const pl of L.proLines || []) items[pl.itemId] = { name: ITEMS.get(pl.itemId).name, letter: 'p', rate: (items[pl.itemId]?.rate ?? 0) + (pl.fan ? 0 : pl.rate ?? 0) };

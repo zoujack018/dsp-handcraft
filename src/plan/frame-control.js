@@ -35,8 +35,8 @@ export function frameControl(graph, options, routeOptions, lankyOnly, met) {
     if (!handoffOn) return giveUp(L, n);
     const prev = lastHard;
     if (remember) lastHard = hardSum(L);
-    // 排版内核排出能用的了、还没达标：搜满 relay.after 段也交给主干内核，从这张接着挪块
-    if (L.feasible) return n >= (options.relay?.after ?? Infinity) && !met(L);
+    // 排版内核排出能用的了、还没达标：搜满 relay.after 段也交给主干内核，从这张接着挪块。relay.least 是达标了也交，小搜至少走这么多段
+    if (L.feasible) return n >= (options.relay?.after ?? Infinity) && (options.relay.least > 0 || !met(L));
     const G = options.giveUpAfter;
     if (L.penalties.some((x) => x.kind === 'lanky')) return n >= G;
     if (options.relay?.give && n >= options.relay.give) return true; // 小搜会接着各路自己的结果走时，排版内核多排几段不如早交

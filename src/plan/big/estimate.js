@@ -26,6 +26,10 @@ const kindOf = (id) => {
 /** 熔炉连带子大约占几格（估整张多宽时用：熔炉多的线叠完省得少） */
 export const smelterArea = (calc, n) => calc.units.reduce((sum, u) => sum + (kindOf(u.factoryId) === 'smelter' ? PER_MACHINE.smelter * Math.ceil(u.count / n - 1e-6) : 0), 0);
 
+/** 一份进出站的物品有几种、每分钟一共走多少件（calc 是没分份的，n 分几份） */
+export const extOf = (calc) => new Set(calc.flows.filter((f) => f.from === 'RAW' || f.to === 'OUT').map((f) => f.itemId)).size;
+export const flowOf = (calc, n) => calc.flows.reduce((sum, f) => sum + f.rate, 0) / n;
+
 /** 一份大约占几格。calc 是没分份的计算结果，n 分几份，spray 增产剂等级（0 不喷；只喷了一部分配方的，只有喷的那几道多占地） */
 export function estimateArea(calc, n, spray = 0) {
   let area = 0;
@@ -40,7 +44,5 @@ export function estimateArea(calc, n, spray = 0) {
     area += PER_MACHINE[kind] * count;
     if (u.spray) sprayed += (BODY[kind] ?? 0) * count;
   }
-  const ext = new Set(calc.flows.filter((f) => f.from === 'RAW' || f.to === 'OUT').map((f) => f.itemId)).size;
-  const flow = calc.flows.reduce((sum, f) => sum + f.rate, 0) / n;
-  return area + PER_RECIPE * calc.units.length + PER_EXT * ext + (PER_KILO_FLOW * flow) / 1000 + (spray ? SPRAY_SHARE * sprayed : 0);
+  return area + PER_RECIPE * calc.units.length + PER_EXT * extOf(calc) + (PER_KILO_FLOW * flowOf(calc, n)) / 1000 + (spray ? SPRAY_SHARE * sprayed : 0);
 }

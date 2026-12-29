@@ -1,6 +1,7 @@
 // 同一方向的一次搜索。只构造本次独有的走线配置，保留上层指定的覆盖值。
 import { FREE_ZONES, freeZone, latZone } from '../gamedata.js';
 import { stationSlots } from './stations.js';
+import { CROSS_STRIP } from './tuning.js';
 
 /**
  * 供电选项：按纬度区排（calc.zone）时记上那区（plan/power.js 的 powerScale 按它取东西向最宽的格；网页左栏的两档不封顶，按 freeZone），
@@ -66,8 +67,18 @@ export function frameOptions(calc, options, station) {
   if (tsRules && routeOptions.sideSplit == null) routeOptions.sideSplit = true;
   // 热启动那次不限主干内核的合并、挪台超运力（place.js 的 capMoves）：从头排时限了可行的多，接着排版内核那张修时限了可行的反而少
   // 进出口各归一边时照限：两边分着走的时候，超运力的一块还能一头往左一头往右；都往一边走就拆不开了（铁块 5,400、最低配，12 个种子排成 6 → 12）
-  if (options.masterWarm && routeOptions.capMoves == null && !routeOptions.portSides) routeOptions.capMoves = false;
+  // 跨线图的一块也照限：一行有六百到八百格，并出来的块一条带运不过来的话再也拆不开
+  if (options.masterWarm && routeOptions.capMoves == null && !routeOptions.portSides) routeOptions.capMoves = !!routeOptions.maxHeight && !!calc.rowSide;
   if (tsRules && routeOptions.exactSplit == null) routeOptions.exactSplit = true;
+  // 跨线图的一块：一条通道有几百格长，一段一段定轨；小搜的动作多半在一处附近做，右边没动过的留在原地
+  if (calc.rowSide && routeOptions.maxHeight) {
+    routeOptions.trackSteps ??= true;
+    routeOptions.trackCuts ??= true;
+    if (options.masterWarm) {
+      routeOptions.hold ??= CROSS_STRIP.hold;
+      routeOptions.nearMoves ??= CROSS_STRIP.near;
+    }
+  }
   // 排版内核：够不着电每个目标按 2000 罚（主干内核 300）。行都铺满，大线最后常剩十来个够不着电的目标，300 一个时搜索宁可留着它们换面积；
   // 后处理放不下塔照样不可行，和供给顺序、超轨一样当硬约束
   if (tsRules) routeOptions.penalty = { power: 2000, ...routeOptions.penalty };

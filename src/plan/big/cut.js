@@ -7,6 +7,7 @@ import { calculateLine } from '../calculate.js';
 import { splitLine } from '../modules.js';
 import { factory, item } from '../../gamedata.js';
 import { estimateArea } from './estimate.js';
+import { SPILL } from './station-slots.js';
 import {
   CUT_MAX, CUT_ITEMS, CUT_INFLOW, CUT_MAX_EXT as MAX_EXT, CUT_ITEMS_SLACK as ITEMS_SLACK,
   CUT_ITEMS_STEPS as ITEMS_STEPS, CUT_MACHINE_STEPS as MACHINE_STEPS, CUT_MIN_ITEMS as MIN_ITEMS,
@@ -35,9 +36,8 @@ function ownSmelts(calc) {
 }
 
 /** 按一档上限切一遍，回每块 { name, raw, targets, calc, machines, items, ext }，都是没分份之前的 */
-function splitOnce(settings, targets, raw, smelts, limits) {
-  // 切的时候不带余量，不然每块的目标先乘一遍、算这一块时又乘一遍
-  const modules = splitLine({ ...settings, spare: 1, targets, raw: [...raw, ...smelts] }, { force: true, maxExt: MAX_EXT, ...limits });
+function splitOnce(input, line, smelts, forBlock, limits) {
+  const modules = splitLine(input, { force: true, maxExt: MAX_EXT, ...limits }, line);
   return modules.map((m) => {
     // 锭从外来料里拿掉，这一块就会自己炼
     const own = {
@@ -45,7 +45,7 @@ function splitOnce(settings, targets, raw, smelts, limits) {
       raw: m.input.raw.filter((id) => !smelts.includes(id)),
       targets: m.targets.map((t) => ({ target: t.itemId, rate: t.rate })),
     };
-    const calc = calculateLine({ ...settings, targets: own.targets, raw: own.raw });
+    const calc = forBlock(own);
     const outside = calc.flows.filter((f) => f.from === 'RAW' || f.to === 'OUT');
     return { ...own, calc, machines: machinesOf(calc), items: sumByItem(calc.flows).size, ext: sumByItem(outside).size };
   });
@@ -90,16 +90,27 @@ function tradeOf(modules) {
  * 多留的余量（input.spare）不进 targets：每块的计算结果照多的算，targets 写要的数，排每块时照样带上 spare，不会乘两遍。
  */
 export function cutLine(input, { max = CUT_MAX, items = CUT_ITEMS, inflow = CUT_INFLOW } = {}) {
-  const { target, rate, targets: asked, raw: outside = [], ...settings } = input;
+  // 要多少出多少只管一块里怎么放（worker/block.js），怎么切照配方算，开不开一样
+  const { target, rate, targets: asked, raw: outside = [], even, ...settings } = input;
   const targets = (asked?.length ? asked : [{ target, rate }]).map((t) => ({ target: item(t.target).id, rate: Number(t.rate) }));
   const raw = [...new Set(outside.map((x) => item(x).id))];
   const smelts = ownSmelts(calculateLine({ ...settings, targets, raw }));
 
+  // 各档上限只改变怎么分，不改变用料。切的时候不带余量，算每块时再乘一次。
+  const splitInput = { ...settings, spare: 1, targets, raw: [...raw, ...smelts] };
+  const line = calculateLine(splitInput);
+  // 只在这一次切块内复用。各档重复出现的块，目标和外供顺序也一致才算同一块。
+  const memo = new Map();
+  const forBlock = ({ targets, raw }) => {
+    const key = JSON.stringify([targets, raw]);
+    if (!memo.has(key)) memo.set(key, calculateLine({ ...settings, targets, raw }));
+    return memo.get(key);
+  };
   let best = null;
   for (const less of ITEMS_STEPS) {
     if (less && items - less < MIN_ITEMS) continue;
     for (const part of MACHINE_STEPS) {
-      const modules = splitOnce(settings, targets, raw, smelts, { maxItems: items - less, maxMachines: max * part });
+      const modules = splitOnce(splitInput, line, smelts, forBlock, { maxItems: items - less, maxMachines: max * part });
       const over = modules.filter((m) => m.items > items + ITEMS_SLACK || m.ext > MAX_EXT).length;
       // 先看超没超限，再看份数。一样的留先试的（上限宽的）
       const score = over * 1e6 + modules.reduce((n, m) => n + Math.ceil(m.machines / max), 0);
@@ -111,7 +122,10 @@ export function cutLine(input, { max = CUT_MAX, items = CUT_ITEMS, inflow = CUT_
     const { n, n0, targets: one, machines } = copiesOf(m, settings, { max, inflow });
     return { id, name: m.name, n, n0, targets: one, raw: m.raw, machines, calc: m.calc };
   });
-  return { blocks, between: tradeOf(best.modules), over: best.over };
+  const between = tradeOf(best.modules);
+  // shared：做的东西别的块也要。这种块照配方放满：先进站存着，满了自己停，多做一点不浪费；压到正好的话，几块一凑连要交的货都不够
+  if (input.even) for (const b of blocks) if (b.targets.some((t) => between.some((x) => x.item === t.target))) b.shared = true;
+  return { blocks, between, over: best.over };
 }
 
 /**
@@ -119,7 +133,7 @@ export function cutLine(input, { max = CUT_MAX, items = CUT_ITEMS, inflow = CUT_
  * area：一份估出来最多占几格（estimateArea，spray 增产剂等级）。研究站、对撞机、精炼厂台数不多、占地大，光看台数切出来的又慢又费地
  */
 export function scaleBlocks(input, blocks, k, { max = CUT_MAX, inflow = CUT_INFLOW, area = Infinity, spray = 0 } = {}) {
-  const { target, rate, targets, raw, ...settings } = input;
+  const { target, rate, targets, raw, even, ...settings } = input;
   return blocks.map((b) => {
     const all = b.targets.map((t) => ({ target: t.target, rate: t.rate * b.n * k }));
     const calc = calculateLine({ ...settings, targets: all, raw: b.raw });
@@ -156,5 +170,5 @@ export function spillOf(blocks, targets = [], spare = 1) {
   }
   for (const t of targets) add(item(t.target).id, -Number(t.rate) * spare);
   // 不到千分之一的是取整的零头
-  return [...left].filter(([id, rate]) => rate > 1e-3 * (made.get(id) ?? Infinity)).map(([id, rate]) => ({ item: id, rate })).sort((a, b) => b.rate - a.rate);
+  return [...left].filter(([id, rate]) => rate > SPILL * (made.get(id) ?? Infinity)).map(([id, rate]) => ({ item: id, rate })).sort((a, b) => b.rate - a.rate);
 }

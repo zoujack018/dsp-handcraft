@@ -295,7 +295,8 @@ fn floor_pen(c: &RouteCtx, hooks: &RouteHooks) -> Option<f64> {
     for x in c.penalties.iter() {
         pen += x.amount;
     }
-    Some(pen)
+    // 一段一段定轨时已经知道有几根分拣器够不着（分拣器那一步照样数得出这么多，这里先算上）
+    Some(pen + c.p().tracks * c.step_far)
 }
 
 /// 各行的高低定了（tracks.rs 的 stack_rows）、轨道还没重排、出入口还没放时的下限（[`early_floor`]），和算它用的几样
@@ -1153,6 +1154,8 @@ impl Scored {
             spray_missed: None,
             stack_short: None,
             spray_mess: None,
+            way_out: None,
+            hurt: None,
             reroute: None,
             power: None,
             origin: None,

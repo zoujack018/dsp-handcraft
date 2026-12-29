@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 打包新版前端（web/next/，方案见 docs/frontend.md）。用网址打开（模块脚本在 file:// 下打不开）。
 // 新版是网站默认打开的界面（用户 12/25），页面在网站根目录，脚本和样式在 a/；旧版整套在 ov/（tools/old-switch.mjs 放）。引擎（engine/、dsp-engine.wasm）和截图（img/）
-// 放在根目录。12/25 以前新版在 new/ 下面：那里的页面换成跳到根目录同一页的跳转页，new/a/ 里以前的文件留着（发版前开着的页面还要下）。
+// 放在根目录。12/25 以前新版在 new/ 下面，那些地址由 404.html 跳到根目录同一页。
 // 默认输出 out/next/（不进 git，每次清空重出），之后用 tools/old-switch.mjs 把旧版放进 out/next/ov/。
 // - 所有页面的脚本一次打：ESM 拆分，几页共用的代码自动拆成公共文件（a/c-<哈希>.js），用 import() 的用到才下；
 // - 设计系统的样式一个文件（a/ui-<哈希>.css）五个工具共用，每页自己的样式另一个；图标图集跟着样式抄成带哈希的文件；
@@ -15,9 +15,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { loadDsq, loadIcons } from './dsq-data.mjs';
 import { buildEngine, catalogOf, writeEngineFiles } from '../web/engine-build.js';
-import { LANGS, SITE, nextHead } from '../web/site.js';
-import { NEW_ROOT, OLD_ROOT, LEGACY_NEW_ROOT, newUrl } from '../web/next/lib/links.js';
-import { redirectPage } from './old-switch.mjs';
+import { LANGS, nextHead } from '../web/site.js';
+import { NEW_ROOT, OLD_ROOT, newUrl } from '../web/next/lib/links.js';
+import { notFoundPage } from './old-switch.mjs';
 import { prerender, packFor } from '../web/src/i18n/prerender.js';
 import { MAINTAINED } from '../web/src/i18n/langs.js';
 
@@ -26,12 +26,11 @@ const dev = process.argv.includes('--dev');
 // --site：照网站的样子出（标题照网站的，搜索引擎收：没有 noindex，canonical、hreflang、Markdown 副本指着根目录这一页）；
 // 不给是本地看的（标题带「新版」、noindex）
 const site = process.argv.includes('--site');
-// --out：网站根目录（发布副本）。那里还有旧版（ov/）和别的文件：只覆盖新版的页面、往 a/ 里加文件，什么都不删（a/、new/a/ 里以前的文件发版前开着的页面还要下）；
+// --out：网站根目录（发布副本）。那里还有旧版（ov/）和别的文件：只覆盖新版的页面、往 a/ 里加文件，什么都不删（a/ 里以前的文件发版前开着的页面还要下，过期的由 tools/prune-site.mjs 清）；
 // 不给就是 out/next/，每次清空重出
 const given = process.argv.indexOf('--out');
 const OUT = given > 0 ? path.resolve(process.argv[given + 1]) : path.join(root, 'out/next');
 const NEW = path.join(OUT, NEW_ROOT.slice(1)); // 新版的页面和 a/（根目录）
-const LEGACY = path.join(OUT, LEGACY_NEW_ROOT.slice(1)); // 以前新版在的 new/：只放跳转页
 
 // 页面：dir 里有 index.html（模板）、view.js（导出画页面内容的函数，收 { lang }）、main.js（页面里的脚本）、page.css（可以没有）。
 // kind 是 web/site.js 里这一页的叫法（头上的标签、各语言的地址照它）；有 kind 的每种语言出一个入口（中文在根目录，外语在 en/ 这样的目录里），组件样张只出中文。
@@ -101,7 +100,7 @@ const backup = backupScripts(backupSource);
 const backupHost = backupSource === 'jsdelivr' ? 'dspbp.com' : '127.0.0.1';
 const backupCode = backup ? `location.hostname === "${backupHost}" ? ${JSON.stringify(backup)} : null` : 'null';
 // Rust 引擎（npm run build:wasm 出的 rust/pkg/dsp-engine.wasm）：有就抄到网站根，旁边带许可说明（同旧版 tools/build-web.js）；
-// 左栏「Rust 加速」开着时后台线程取它。没编过就不抄，打开了也照 JS 排（后台取不到，左栏写「加载失败」）。
+// 后台线程取它。没编过就不抄，照 JS 排（后台取不到）。
 // 发布副本里没有 rust/pkg/，用的就是根目录同步过去的那份
 const wasmSrc = path.join(root, 'rust/pkg/dsp-engine.wasm');
 if (fs.existsSync(wasmSrc)) {
@@ -110,7 +109,7 @@ if (fs.existsSync(wasmSrc)) {
 }
 
 // 种子查找器往后找的后台线程（web/src/seed-worker.js，新旧两版同一份；旧版内联成 Blob，新版单独一个带哈希的文件 a/seed-worker-<哈希>.js），
-// 点「往后找」才开（tools/seed/search.js）。地址做成模块 nx:seed
+// 点「开始找」才开（tools/seed/search.js）。地址做成模块 nx:seed
 const seedWorker = await esbuild.build({ absWorkingDir: root, entryPoints: ['web/src/seed-worker.js'], bundle: true, write: false, format: 'iife', platform: 'browser', target: ['es2020'], minify: !dev, legalComments: 'none', logLevel: 'error' });
 const seedWorkerSrc = seedWorker.outputFiles[0].text;
 const seedWorkerName = `seed-worker-${crypto.createHash('sha256').update(seedWorkerSrc).digest('hex').slice(0, 8)}.js`;
@@ -221,11 +220,6 @@ for (const p of PAGES) {
     const to = path.join(NEW, dir, one.out);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, html);
-    // 以前新版的地址（/new/en/calc/ 这样）：跳到根目录同一页，带上 ?s=、#种子号
-    const at = `/${[dir, one.out.replace(/index\.html$/, '')].filter(Boolean).join('/')}`;
-    const hop = path.join(LEGACY, dir, one.out);
-    fs.mkdirSync(path.dirname(hop), { recursive: true });
-    fs.writeFileSync(hop, redirectPage(newUrl(at), LANGS[l].html, SITE + newUrl(at).slice(1)));
     // 第一次打开要下的：页面 + 样式 + 脚本和它直接 import 的（图集另算，用 import() 的不算）。只报中文那页；一个文件夹出好几页的只报头一页和最大的一页
     if (l !== 'zh') return;
     const first = [html, ...[...styles.map((s) => s.file), main.file, ...main.imports.map((u) => path.join(OUT, u))].map((f) => fs.readFileSync(path.resolve(root, f)))];
@@ -238,6 +232,7 @@ for (const p of PAGES) {
     else if (!fs.existsSync(path.join(OUT, to))) throw new Error(`网站根目录没有 ${to}`);
   }
 }
+fs.writeFileSync(path.join(OUT, '404.html'), notFoundPage());
 if (given < 0) fs.copyFileSync(path.join(root, 'web/dist/favicon.ico'), path.join(OUT, 'favicon.ico'));
 
 const files = [...Object.keys(outputs).map((f) => path.basename(f)), workerName, seedWorkerName].map((f) => `${f} ${(fs.statSync(path.join(NEW, 'a', f)).size / 1024).toFixed(1)} KB`);

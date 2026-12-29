@@ -1,6 +1,7 @@
 // 排不出来（不能用、报错、超时）时，看是传送带慢还是分拣器慢，建议升哪样、升到哪一级。
 // 只读算好的产线和报出来的毛病，不搜索、不改排法；拿不准就不说。规则怎么来的、量出来多准在 docs/decisions.md「引擎和默认值」。
 import { BELT_SPEED } from '../gamedata.js';
+import { plainRate } from '../model/layout.js';
 import { SORTER_SPEED } from '../rules/sorter.js';
 import { fasterSorter } from './sorter-advice.js';
 
@@ -82,10 +83,12 @@ const SORTER_WHY = {
   2013: (maker, need, item, n, len, cap) => `分拣器不够快：做${maker}的工厂，每台每分钟要搬 ${need} 个${item}，${n} 根伸 ${len} 格的极速分拣器只搬 ${cap} 个。`,
 };
 const plainName = (name) => name.replace('（副产）', '');
+/** 最缺带子的那种物品 */
+const beltWorst = (side) => side.now.reduce((a, b) => (b.n > a.n || (b.n === a.n && b.it.rate > a.it.rate) ? b : a));
 function beltWhy(side, belt, stack) {
-  const { it, cap } = side.now.reduce((a, b) => (b.n > a.n || (b.n === a.n && b.it.rate > a.it.rate) ? b : a));
-  const item = plainName(it.name);
-  return it.producer === 'RAW' && stack > 1 ? PILED_WHY[belt](item, need(it.rate), stack, able(cap)) : BELT_WHY[belt](item, need(it.rate), able(cap));
+  const { it, cap } = beltWorst(side);
+  const item = plainName(it.name), rate = need(plainRate(it));
+  return it.producer === 'RAW' && stack > 1 ? PILED_WHY[belt](item, rate, stack, able(cap)) : BELT_WHY[belt](item, rate, able(cap));
 }
 const sorterWhy = ({ worst: w }, sorter) => SORTER_WHY[sorter](w.group, need(w.need), plainName(w.item), w.arms, w.length, able(w.capacity));
 
@@ -93,7 +96,7 @@ const sorterWhy = ({ worst: w }, sorter) => SORTER_WHY[sorter](w.group, need(w.n
  * 判断（返回 null 就是拿不准，或者两样都不是）：
  *   graph 生产图；belt、sorter 现在选的档；stack 物流站出的原料叠几层；hint 计算器建议的分拣器（calculate.js 的 sorterHint）
  *   penalties、advice 排出来那张的毛病和「分拣器不够快」的明细；超时、直接报错时没有，只看带子
- * @returns {{ main: 'belt' | 'sorter', belt?: string, sorter?: string, why: string } | null}
+ * @returns {{ main: 'belt' | 'sorter', belt?: string, sorter?: string, item?: number, why: string } | null} item：传送带不够快时，最缺带子的那种物品（页面在图上标它）
  */
 export function upgradeOf({ graph, belt, sorter, stack = 1, hint = 0, penalties = null, advice = null }) {
   const b = beltSide(graph, belt, stack);
@@ -104,6 +107,7 @@ export function upgradeOf({ graph, belt, sorter, stack = 1, hint = 0, penalties 
     main,
     ...(b ? { belt: b.to } : null),
     ...(main === 'sorter' || s?.share >= SORTER_ALSO ? { sorter: s.to } : null),
+    ...(main === 'belt' ? { item: beltWorst(b).it.itemId } : null),
     why: main === 'belt' ? beltWhy(b, belt, stack) : sorterWhy(s, sorter),
   };
 }

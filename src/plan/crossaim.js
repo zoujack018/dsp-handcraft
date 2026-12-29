@@ -8,7 +8,8 @@ import { buildGraph } from './graph.js';
 import { spectralOrder } from './typeset.js';
 import { stripHeight, stationRows, STRIP_SLACK, EDGE } from './height-search.js';
 import { LANKY_RATIO } from './layout/shared.js';
-import { crossAspect, crossFrame, pickRound } from './crossline.js';
+import { crossAspect, crossFrame, denseScore, lackOf, LINE_468, needOf, pickRound, widthOf } from './crossline.js';
+import { CROSS_DENSE as DENSE, CROSS_STRIP } from './tuning.js';
 import {
   CROSS_AIM_ROUNDS, CROSS_REFINE as REFINE, CROSS_WIDER as WIDER, CROSS_ROOM as ROOM,
   CROSS_SLACK_MAX as SLACK_MAX, CROSS_SLACK_MIN as SLACK_MIN, CROSS_HINT as HINT,
@@ -41,6 +42,16 @@ function evenPitch(g, side) {
   const f = Math.max(0, Math.min(1, (side === 'south' ? R - g.tightFrom : g.tightFrom) / R)); // 有几成的行排紧
   return { ...g, pitch: 1 / (f / g.tight.pitch + (1 - f) / g.pitch), trailing: f * g.tight.trailing + (1 - f) * g.trailing };
 }
+
+/** 一块（计算结果的 graph）有多难排，见 crossline.js 的 needOf */
+const needOfGraph = ({ groups, items }, cap) => needOf(
+  groups.reduce((a, g) => a + g.count * g.pitch * (g.bodyBelow + g.bodyAbove + 1), 0),
+  [...items.values()].map((it) => ({ rate: it.rate, users: it.consumers.length + (it.producer && it.producer !== 'RAW' ? 1 : 0) })), cap);
+
+/** 整条线挤不挤：正好按两块的地方分开，两块都要排多宽（线南的格）。真分起来宽 3% 以内。cap：一条产物带最多运多少 */
+export const crowdedWidth = (calc, cap, line = LINE_468) => (line.south.cells * needOfGraph(buildGraph(calc), cap)) / (DENSE.south + DENSE.north);
+/** 算不算大图（CROSS_DENSE）：大图换一套做法，见 aimCross 的 dense */
+export const crowded = (calc, cap) => crowdedWidth(calc, cap) >= DENSE.from;
 
 /** 一块的估高：at(w) 是工厂行排 w 列宽时的 { h: stripHeight, w: 一样矮的最窄宽度 } */
 export function heights(input) {
@@ -88,9 +99,11 @@ const scoreOfRound = (r) => (r.ok ? scoreOf(r.width, r.areas.south.y + r.areas.n
  * stationsOf(split, part, graph)：这块大概要几座物流站，不给按一座。
  * halves(f)：两块各做一部分、互不相连的分法（splitHalves），按组分排不方正时才用；不给就不用。
  * planOne(split, i) 排一轮，同 balanceCross；split.aim 是两块工厂行各排多宽 { south, north }（各自的格），i 大于 0 时带 split.again。
+ * dense（crowded 判的）：大图。给了 { cap 一条产物带最多运多少, across(split) 过线的料要几根带, more() 随便挑几组放线北的分法（crossline.js 的 splitAny） } 时宽度照机器和带子估，
+ * 一块先探一段（split.scout），毛病太多就换一种分法，有能用的就停。
  * 最多排 rounds 轮；怎么分都放不进两条带时一轮都不排（rounds 是空的）。返回同 balanceCross：{ rounds, best, why, starved }，rounds 的 shape 是 null、aim 是那轮的宽、predicted 是排之前估的
  */
-export async function aimCross(choices, splitOf, planOne, { line, inputOf = (split, part) => split[part].input, stationsOf = () => 1, halves = null, rounds = CROSS_AIM_ROUNDS, log = () => {} }) {
+export async function aimCross(choices, splitOf, planOne, { line, inputOf = (split, part) => split[part].input, stationsOf = () => 1, halves = null, dense = null, rounds = dense ? DENSE.rounds : CROSS_AIM_ROUNDS, log = () => {} }) {
   const r = line.south.cells / line.north.cells;
   const caps = { south: line.south.rows * ROOM.south, north: line.north.rows * ROOM.north };
   const armOf = (split) => {
@@ -118,33 +131,48 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
   };
   /** 这个宽度排过没有：估的行数一样的算排过，除非那次没排成、这次宽出一成以上 */
   const tried = (arm, g) => arm.tried.some((t) => (t.ok ? t.key === g.key : g.W < t.W * 1.1 && (t.key === g.key || g.W > t.W * 0.95)));
+  /** 照机器和带子估，两块都要排多宽（线南的格） */
+  const denseW = (arm) => arm.dense ??= Math.ceil(widthOf(...['south', 'north'].map((p) => needOfGraph(arm.est[p].graph, dense.cap)), line));
+  /** 过线的料一共要几根带（一根运不下的要两根，更难接上） */
+  const acrossOf = (arm) => arm.across ??= dense.across?.(arm.split) ?? arm.split.crossing.length;
+  if (dense) {
+    for (const split of dense.more?.() ?? []) arms.push(armOf(split));
+    log(`大图：最松的分法两块都要排 ${Math.min(...arms.map(denseW))} 格宽（一圈 ${line.south.cells}）`);
+  }
   /** 这种分法最窄要多宽，和照这个宽粗算的分（不找一样矮的最窄宽度，便宜）；多宽都放不下返回 null */
   const narrowest = (arm) => {
     let lo = 8;
     let hi = line.south.cells;
-    if (!roomy(arm, hi)) return null;
+    if (!roomy(arm, hi) && !(dense && denseW(arm) <= hi * DENSE.most)) return null;
     while (hi - lo > 1) {
       const m = (lo + hi) >> 1;
       if (roomy(arm, m)) hi = m;
       else lo = m;
     }
+    if (dense) {
+      const need = Math.max(hi, denseW(arm)); // 难不难照带子算进去的宽排
+      // 不宽的图加宽重来很便宜，先窄着排。宽的要一次给够；其中料多机器少的，照带子估高了，太宽了行就排少了，过道跟着少
+      const room = need < DENSE.small ? DENSE.tight : need > hi * DENSE.thin ? DENSE.wide : Infinity;
+      return { arm, W: Math.min(Math.ceil(hi * room), need, line.south.cells), score: denseScore(need, acrossOf(arm), line) * arm.bad };
+    }
     const rows = rowsAt(arm, 'south', hi) + rowsAt(arm, 'north', hi / r);
     return { arm, W: hi, score: scoreOf(hi, rows, 1, arm.split.crossing.length) * arm.bad };
   };
   /** 这种分法估得最好的、还没排过的宽度 */
-  const bestOf = ({ arm, W }) => {
+  const bestOf = ({ arm, W, score }) => {
     let best = null;
-    for (const f of WIDER) {
+    for (const f of dense ? [1, DENSE.grow] : WIDER) {
       const g = guess(arm, Math.min(line.south.cells, Math.round(W * f)));
+      if (dense) g.score = score * (g.W / W);
       if (tried(arm, g)) continue;
       if (!best || g.score < best.score) best = g;
     }
     return best && { arm, ...best };
   };
-  /** 粗算最好的几种分法里细估最好的 */
+  /** 粗算最好的几种分法里细估最好的（大图不成的多，前几种都试过了接着往后挑） */
   const pickNext = () => {
     const byScore = (a, b) => a.score - b.score;
-    return arms.map(narrowest).filter(Boolean).sort(byScore).slice(0, REFINE).map(bestOf).filter(Boolean).sort(byScore)[0];
+    return arms.map(narrowest).filter(Boolean).sort(byScore).slice(0, dense ? Infinity : REFINE).map(bestOf).filter(Boolean).sort(byScore)[0];
   };
   const flat = (g) => !g || g.width / (g.south.y + g.north.y) > HALVES_AT;
   if (halves && flat(pickNext())) for (const f of HALVES) {
@@ -153,9 +181,9 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
   }
   if (!pickNext()) for (const arm of arms) arm.slack = { south: SLACK_MIN, north: SLACK_MIN };
   const done = [];
-  /** 分最低的那轮；一轮都没拼成时照 pickRound 挑拼出来了的 */
+  /** 过线带够的先、缺得少的先（lackOf），再挑分最低的那轮；一轮都没拼成时照 pickRound 挑拼出来了的 */
   const bestRound = () => {
-    const ok = done.filter((x) => x.ok).sort((a, b) => scoreOfRound(a) - scoreOfRound(b))[0];
+    const ok = done.filter((x) => x.ok).sort((a, b) => lackOf(a.result) - lackOf(b.result) || scoreOfRound(a) - scoreOfRound(b))[0];
     return ok ?? done[pickRound(done)] ?? null;
   };
   let why = null;
@@ -165,10 +193,18 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
     return rs.length ? Math.max(1, Math.exp(rs.reduce((a, x) => a + Math.log(scoreOfRound(x) / x.predicted.score), 0) / rs.length)) : 1;
   };
   const starved = () => done.filter((x) => x.result?.cross?.starved).length >= CROSS_STARVED_ROUNDS && done.some((x) => x.ok);
-  for (let i = 0; i < rounds; i++) {
-    const next = pickNext();
+  // 大图：排过没成的分法记在 arm.fail = { part 哪块、left 还剩几处、scouted 只探了一段 }。线北排不成的只花几秒，不算一轮
+  let cheap = 0; // 没排到线南、或者只探了一段的几回
+  /** 大图接着排谁：先一种种探，探够了挑剩得最少的认真排，差一点的换种子再来，来过几回还不成就往后放 */
+  const hope = ({ scouted, left, tries }) => (scouted ? left / DENSE.probe : left * tries * tries <= DENSE.near ? left * tries * tries : Infinity);
+  const again = () => arms.filter((a) => a.fail && hope(a.fail) < Infinity).sort((a, b) => hope(a.fail) - hope(b.fail))[0];
+  for (let i = 0; i - Math.min(cheap, 3 * DENSE.scouts) < rounds; i++) {
+    const fresh = pickNext();
+    const back = dense && (cheap >= DENSE.scouts || !fresh) ? again() : null;
+    const next = back?.fail.next ?? fresh;
     const b = bestRound();
-    if (b?.ok && goodRound(b)) why = `两区宽比 ${b.ratio.toFixed(2)}，不超过 ${EVEN}`;
+    if (dense && b?.ok) why = '大图有能用的就停';
+    else if (b?.ok && goodRound(b)) why = `两区宽比 ${b.ratio.toFixed(2)}，不超过 ${EVEN}`;
     else if (!next) why = '没有别的宽度、分法可试';
     else if (b?.ok && next.score * bias() > WORTH * scoreOfRound(b)) why = '估的没有比手里那张好多少的';
     else if (starved()) why = `已有能用的，另外${CROSS_STARVED_ROUNDS === 2 ? '两' : CROSS_STARVED_ROUNDS}轮都有带子供不够，不再换`;
@@ -177,8 +213,15 @@ export async function aimCross(choices, splitOf, planOne, { line, inputOf = (spl
     const wide = W * HINT[0] + HINT[1];
     const aim = { south: Math.round(wide) - EDGE, north: Math.max(4, Math.round(wide / r) - EDGE) };
     log(`先估：${arm.split.rates ? `两块各做各的，线南 ${+arm.split.rates.south.toFixed(1)}/分、线北 ${+arm.split.rates.north.toFixed(1)}/分` : `线北取前 ${arm.split.k} 组`}，两块都排 ${W} 格宽（线南的格），估 ${next.south.x}×${next.south.y}、${next.north.x}×${next.north.y}，${(next.width / (next.south.y + next.north.y)).toFixed(1)}:1`);
-    const split = { ...arm.split, aim, ...(i ? { again: true } : null) };
+    const split = { ...arm.split, aim, ...(dense ? { dense: true } : null), ...(dense ? { scout: CROSS_STRIP.scout } : null), ...(back ? { deep: back.fail.part } : null), ...(arm.seeds ? { seeds: { ...arm.seeds } } : null), ...(i ? { again: true } : null) };
     const result = await planOne(split, i);
+    if (dense) {
+      const { failed: part, scouted, left } = result ?? {};
+      if (scouted || part === 'north') cheap++;
+      // 认真排过还不成的，那块换个种子
+      if (part && !scouted) (arm.seeds ??= { south: 0, north: 0 })[part]++;
+      arm.fail = part ? { part, scouted: !!scouted, left: scouted ?? left, next, tries: arm.seeds?.[part] ?? 0 } : null;
+    }
     const areas = result?.areas?.south && result?.areas?.north ? result.areas : null;
     const f = areas ? crossFrame(areas.south, areas.north, line) : { width: Infinity, bbox: Infinity, sum: Infinity, ratio: Infinity };
     const ok = !!(result?.ok && areas && result.seam?.ok !== false);

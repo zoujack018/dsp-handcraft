@@ -3,13 +3,14 @@
 //
 // 拉满的（p.grow）要正好铺满一圈，可是一块排出来占多大、几十块拼得多紧，不排不知道：先照估的量排一遍、拼一回，
 // 看占了一圈的几成，照着改产量，块重排（一份的量变了，形状也变），再拼。几回里挑装得下的产量最大的那回。
+// 赤道一侧第一轮每种块只排三种，探个底；后面几轮每种多排几张（WHOLE_MORE），上下两份才挑得出凑满 80 行的。写死产量的第一轮放得下就用它，放不下才多排。
 import { powerDemand } from '../../../src/metrics/energy.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { ITEMS } from '../../../src/gamedata.js';
 import { startIn } from '../../../src/emit/lat-bands.js';
 import { roundDown } from '../../../src/planet/fill.js';
 import { makesOf } from '../../../src/planet/ledger.js';
-import { WHOLE_AIM, WHOLE_CLOSE, WHOLE_ENOUGH, WHOLE_PACKS, WHOLE_ROUNDS, WHOLE_STEPS, WHOLE_STEPS_HIGH } from '../../../src/plan/tuning-live.js';
+import { WHOLE_AIM, WHOLE_CLOSE, WHOLE_ENOUGH, WHOLE_MORE_GAIN, WHOLE_PACKS, WHOLE_ROUNDS, WHOLE_STEPS, WHOLE_STEPS_HIGH } from '../../../src/plan/tuning-live.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
 import { part } from '../parts.js';
@@ -61,8 +62,8 @@ function blend(lo, hi, k, blocks) {
 /** kit：bigMake 备好的 { p, id, t0, cut, high, S 种子, say 报进度, send 派活, drawBlocks, threads } */
 export async function wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks, threads }) {
   const big = part('big'), grow = p.grow === '1', sets = bandSets(cut, grow), log = [];
-  const menus = high ? [big.WHOLE_MENU_HIGH, big.EXTRA_HIGH] : [big.WHOLE_MENU, big.EXTRA];
-  const rounds = grow ? WHOLE_ROUNDS : 1;
+  const menusOf = (r) => (high ? [big.WHOLE_MENU_HIGH, big.EXTRA_HIGH] : [r ? [...big.WHOLE_MENU, ...big.WHOLE_MORE] : big.WHOLE_MENU, big.EXTRA]);
+  const rounds = grow ? WHOLE_ROUNDS : high ? 1 : 2;
   const packOne = (kinds, whole, fill, i, more = 1) => send({ kind: 'big', whole, kinds, fill, steps: more * (high ? WHOLE_STEPS_HIGH : WHOLE_STEPS), seed: 1 + S * 1000 + i * 10 }, big.PACK_LIMIT);
   /** 几个种子各装一回，取占得最少的。fill：只问一圈放不放得下，放得下就停；from 从第几个种子起，more 步数加到几倍 */
   const pack = async (kinds, whole, fill, from = 0, more = 1) => {
@@ -73,36 +74,40 @@ export async function wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks
   let good = null, last = null, k = 1;
   const missed = [];
   for (let r = 0; r < rounds || (grow && !good && r < rounds + EXTRA_ROUNDS); r++) { // 拉满的不报放不下：几轮都差一点的，多让几成再来
-    const from = Math.min(1, r / rounds), t1 = performance.now();
-    const blocks = r ? big.scaleBlocks(cut.input, cut.blocks, k, wholeLimits(p, high)).map((b) => ({ ...b, area: b.area * k })) : cut.blocks;
-    const drawn = await drawBlocks(blocks, { p: { ...p, stationPrefs: null }, frac: cut.frac, S, send, menus, tell: (done, total) => say(`${rounds > 1 ? `第 ${r + 1} 轮，` : ''}排第 ${Math.min(done + 1, total)}/${total} 张`, from + done / total / rounds) });
+    const from = Math.min(1, r / rounds), t1 = performance.now(), probe = grow && !high && !r; // probe：探底的一轮
+    const blocks = k !== 1 ? big.scaleBlocks(cut.input, cut.blocks, k, wholeLimits(p, high)).map((b) => ({ ...b, area: b.area * k })) : cut.blocks;
+    const drawn = await drawBlocks(blocks, { p: { ...p, stationPrefs: null }, frac: cut.frac, S, send, menus: menusOf(r), tell: (done, total) => say(`${rounds > 1 ? `第 ${r + 1} 轮，` : ''}排第 ${Math.min(done + 1, total)}/${total} 张`, from + done / total / rounds) });
     if (cancelled.has(id)) return { error: CANCELLED };
     if (drawn.error) {
       if (good) break;
       return { error: drawn.error };
     }
     const t2 = performance.now();
-    say('拼图', from + 1 / rounds);
+    say('拼成一整张', from + 1 / rounds);
     const kinds = kindsOf(drawn.bins, k);
     let q = null, bands = null;
     for (bands of sets) {
       q = await pack(kinds, bands, r > 0); // 第一轮要知道还能多做几成，压到最窄
-      if (q?.full > 1 && q.full < WHOLE_CLOSE) { // 只差一点：多拼一回比整轮重排划算
+      if (!probe && q?.full > 1 && q.full < WHOLE_CLOSE) { // 只差一点：多拼一回比整轮重排划算
         const again = await pack(kinds, bands, true, WHOLE_PACKS, 2);
         if (again?.full < q.full) q = again;
       }
       if (cancelled.has(id)) return { error: CANCELLED };
       if (q?.full <= 1) break;
     }
-    if (!q) return { error: '拼图出错了，请重试。' };
+    if (!q) return { error: '拼成一整张时出错了，请重试。' };
     last = { k, q, bands, drawn };
     log.push({ k: +k.toFixed(4), full: +q.full.toFixed(4), copies: drawn.bins.reduce((n, b) => n + b.n, 0), draws: drawn.done, shapes: Math.round(t2 - t1), pack: Math.round(performance.now() - t2) });
     console.info(`[dsp-handcraft] 整条带：产量 ${k.toFixed(3)} 倍，占一圈 ${(100 * q.full).toFixed(1)}%，${JSON.stringify(log.at(-1))}`);
     if (q.full <= 1 && (!good || k > good.k)) good = last;
     if (q.full > 1) missed.push(last);
-    if (good === last && q.full >= WHOLE_ENOUGH) break;
-    if (!(q.full < 1e6)) return { error: `「${drawn.bins[q.lost]?.b.name ?? '有一块'}」这一块放不进去。把产量调小一点，或者再点一次「生成蓝图」。` };
-    k *= (r && !good ? CAREFUL : WHOLE_AIM) / q.full;
+    if (good === last && (!grow || (!probe && q.full >= WHOLE_ENOUGH))) break;
+    if (!(q.full < 1e6)) return { error: `「${drawn.bins[q.lost]?.b.name ?? '有一样'}」放不进去。把产量调小一点，或者再点一次「生成蓝图」。` };
+    if (!grow) { // 写死的产量不改；差得多的，多排几张也救不回来
+      if (q.full > WHOLE_MORE_GAIN) break;
+      continue;
+    }
+    k *= ((r && !good ? CAREFUL : WHOLE_AIM) * (probe ? WHOLE_MORE_GAIN : 1)) / q.full;
     if (good && k <= good.k * 1.01) break;
   }
   if (!good) return { error: fullText(p, 0.97 / last.q.full), full: true, most: cut.input.targets.map((t) => roundDown((t.rate * 0.97) / last.q.full)) }; // most：照排出来的占地反推，页面拿它换掉估的
@@ -134,10 +139,10 @@ async function finish({ k, q, bands, drawn }, { p, id, t0, cut, high, say, send,
   const forms = bins.map((b) => b.forms.map(({ str, dry }) => ({ str, dry })));
   const best = await send({ kind: 'big', whole: bands, forms, place: q, look: { title: calc.label, icons: calc.targets.map((t) => t.itemId), local, caps } }, big.PACK_LIMIT);
   if (cancelled.has(id)) return { error: CANCELLED };
-  if (!best) return { error: '拼图出错了，请重试。' };
+  if (!best) return { error: '拼成一整张时出错了，请重试。' };
   if (best.errors.length || q.hit) {
     console.info(`[dsp-handcraft] 整条带：报错 ${best.errors.length}，${best.errors.slice(0, 3).join('；')}`);
-    return { error: '拼图没拼好，再点一次「生成蓝图」换一种拼法。', errors: best.errors };
+    return { error: '没拼成一整张，再点一次「生成蓝图」换一种拼法。', errors: best.errors };
   }
   const str = withPrefs(best.str, p.stationPrefs); // 物流站的设置不影响怎么排，拼好了一起写
   const cfg = stationCfg(str), placed = fromStr(str).buildings, shown = big.countedCalc(calc, placed), copies = q.at.length;

@@ -286,16 +286,19 @@ export function placedClashes(B, { lo, cells }, pad = 0) {
 
 /** 赤道那条带：南北各 80 行，一圈 1000 格；最窄的格 0.876，挑对子时再放宽一点 */
 const EQUATOR = { lo: -80, hi: 80, cells: 1000, ew: 0.87 };
+/** 别的两座（喷涂机和制造台这种）隔不到这么多米就算撞：算出来隔 0 的用户贴了是红的，隔 1.8 厘米的没说红（12/27，game-rules 第 111 条）。整颗星的检查和全球拼整条带用同一个数 */
+export const TOUCH_M = 0.01;
 /**
  * 同一张图要在一条带里换好几个南北位置查时用（整张几万座，placedClashes 一遍要半秒多）：先把整条带里可能碰到的对子挑出来，
  * 之后每个位置只查这些。band { cells 一圈几格, ew 这条带最窄的格（放宽一点）}；pad 两台工厂之间至少隔几米。
  * 返回 (lo) → 第 0 行放在第 lo 行撞不撞，和 placedClashes(B, { lo, cells }, pad) 有没有结果一样（test/pack.test.js 比）。
  * 赤道南北对称，所以整块转 180° 放在第 lo 行，就是没转的放在第 −(lo + 行数 − 1) 行。
- * padPower：工厂和供电设施之间也隔出 pad 米（全球用；用户 12/27 贴第 73 行的化工厂和配电站正好贴着，红了，game-rules 第 111 条）
+ * strict（全球用，要和整颗星的检查 planet/check.js 一样严）：工厂和供电设施之间也隔出 pad 米（用户 12/27 贴第 73 行的化工厂和配电站正好贴着，红了，game-rules 第 111 条），
+ * 别的两座（喷涂机和制造台这种）隔出 TOUCH_M
  */
-export function bandProbe(B, { cells, ew }, pad = 0, padPower = false) {
+export function bandProbe(B, { cells, ew }, pad = 0, strict = false) {
   const solids = solidsOf(B);
-  const roomy = (s) => FACTORY.has(s.b.itemId) || (padPower && POWER_IDS.has(s.b.itemId));
+  const roomy = (s) => FACTORY.has(s.b.itemId) || (strict && POWER_IDS.has(s.b.itemId));
   const belts = B.filter((b) => isBelt(b.itemId));
   const near = beltsNear(B, belts);
   const S = 12;
@@ -336,7 +339,7 @@ export function bandProbe(B, { cells, ew }, pad = 0, padPower = false) {
     const placed = new Map();
     const at = (s) => placed.get(s) ?? placed.set(s, boxesAt(s.boxes, latOf(s.y), (s.x * 2 * Math.PI) / cells, s.z)).get(s);
     return pairs.some(([s, t]) => {
-      const need = roomy(s) && roomy(t) && !(s.x === t.x && s.y === t.y) ? pad : -EPS;
+      const need = s.x === t.x && s.y === t.y ? -EPS : roomy(s) && roomy(t) ? pad : strict ? TOUCH_M : -EPS;
       return at(s).some((a) => at(t).some((c) => boxGap(a, c) < need));
     }) || balls.some(([s, p]) => ballMeets(s, (p.x - s.x) * ((Math.cos(latOf(p.y)) * 1000) / cells), p.y - s.y, p.z));
   };

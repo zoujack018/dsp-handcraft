@@ -32,7 +32,9 @@ export function refineryParts(x0, y0, x1, y1, round, t) {
 export function factoryShape(kind0, cx, cy, w, h, o) {
   const { letter: mark, num, mini, text, tag, hidden, hatch, levels = 1 } = o;
   const kind = kind0 === 'generator' ? (o.sub ?? (w < 3 ? 'wind' : Math.abs(w - h) < 0.5 ? 'star' : 'thermal')) : kind0 === 'smelter' && mark === '罐' ? 'tank' : kind0;
-  const label = (x, y, size, room) => (mark ? tag(x, y, mark, num, F3(Math.min(size, room / 1.9))) : '');
+  // 双字母起给每个字母和序号留宽，单字母沿用原来的字号。
+  const em = mark?.length > 1 ? mark.length + String(num ?? '').length * 0.7 + 0.2 : 1.9;
+  const label = (x, y, size, room) => (mark ? tag(x, y, mark, num, F3(Math.min(size, room / em))) : '');
   const x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2;
   const d = rectD(x0, y0, x1, y1);
   if (mini) return `<path d="${d}" fill="${PAPER}" stroke="${FINE}" stroke-width="0.22"/>`;
@@ -45,8 +47,9 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
     // 熔炉：一只圆炉，里面一圈细线是炉口。不再画切角底座
     const r = w * 0.36;
     s += solid(circD(cx, cy, r)) + ring(cx, cy, r - 0.17, FAINT, THIN);
-    const small = /^[a-z]$/.test(mark ?? '');
-    return s + (mark ? (small ? tag(cx, cy - 0.09 * 0.92, mark, null, 0.92) : text(cx, cy, mark, 0.78, LINE, 500)) + corner(r) : '');
+    const small = /^[a-z]+$/.test(mark ?? '');
+    const size = small && mark.length > 1 ? F3(r * 1.6 / mark.length) : 0.92;
+    return s + (mark ? (small ? tag(cx, cy - 0.09 * size, mark, null, size) : text(cx, cy, mark, 0.78, LINE, 500)) + corner(r) : '');
   }
   if (kind === 'assembler') {
     // 制造台两种样式：Mk.I、Mk.II、Mk.III 是最初的画法（里面收一圈细线方框）；重组式制造台（o.sub === 'advanced'）是正八边形机壳双线
@@ -86,7 +89,7 @@ export function factoryShape(kind0, cx, cy, w, h, o) {
     s += line(rr(a0 + 0.38, b0 + 0.38, bx, b1 - 0.5), FINE, THIN) + filled(rr(bx, yc - r * 0.62, a1 - 0.42, yc + r * 0.62), '-l', FINE, THIN);
     s += solid(circD(px, py, r)) + (adv ? ring(px, py, r - 0.24, FINE, MED) + ring(px, py, r - 0.42, FAINT, THIN) : '') + glint(px, py, r - (adv ? 0.24 : 0));
     const room = bx - (a0 + 0.38), [lx, ly] = M(a0 + 0.38 + room / 2, yc);
-    return s + (mark ? tag(F3(lx), F3(ly), mark, num, F3(Math.min(1.0, room / 1.9, (T ? S - 0.9 : 9) / 1.2))) : '');
+    return s + (mark ? tag(F3(lx), F3(ly), mark, num, F3(Math.min(1.0, room / em, (T ? S - 0.9 : 9) / 1.2))) : '');
   }
   if (kind === 'refinery') {
     // 原油精炼厂：长方外框，一头整个是半圆；里面收一圈细线，右下两边夹出来的那条带子铺斜线。

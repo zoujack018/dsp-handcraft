@@ -12,7 +12,7 @@ import { hub } from './state.js';
 import { engineApply, poolReady } from './threads.js';
 
 /** 有带产线排一张（goalsOf 的 targets、frac）。maxMs：最多排多久，不给照档位的；hopeMs：排这么久还没有一张能用的就不搜了（切得成块的大线，run 接着改切块） */
-export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null) {
+export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null, more = null) {
   const input = lineInput(p, targets, frac);
   engineApply(); // 左栏「Rust 加速」改过：这一份起照新的（要 Rust 时 wasm 还没编好的不等，这一份照 JS）
   const pool = await poolReady();
@@ -44,7 +44,7 @@ export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null)
     if (ctx.prior && !ctx.prior.failed) return { ...ctx.prior, ms: performance.now() - t0 };
     stageMsg(id, '', (performance.now() - t0) / 1000 + (est.search + est.finish) * est.segs);
   }
-  let d = await planOne(calc, p, helpers, ctx.effort, restarts, onRound, preview);
+  let d = await planOne(calc, p, helpers, ctx.effort, restarts, onRound, preview, more);
   // 实际轨距下仍不够快时（四档都算），只在剩余时限内试一次局部分摊。保留原图直到新图通过全部检查。
   if (d.feasible === false && d.sorterAdvice && worthSpreading(d.sorterAdvice, calc.units.length, d.penalties?.map((x) => x.kind)) && !cancelled.has(id) && !(effort.hopeBy < Date.now())) {
     const left = effort.untilTarget.maxMs - (performance.now() - t0);
@@ -53,7 +53,7 @@ export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null)
       const next = fitLine(retry, p);
       const first = hub.lastLine;
       stageMsg(id, '分拣器不够快，多放几台工厂再排一张', (performance.now() - t0) / 1000 + (est.search + est.finish) * est.segs);
-      const trial = await planOne(next, p, helpers, { ...effort, untilTarget: { maxMs: left } }, restarts);
+      const trial = await planOne(next, p, helpers, { ...effort, untilTarget: { maxMs: left } }, restarts, null, null, more);
       if (cancelled.has(id)) return { error: CANCELLED };
       if (trial.feasible && trial.check.ok && trial.validate.ok) {
         d = trial;
@@ -84,7 +84,7 @@ async function tallHigh(d, ctx) {
   const used = () => ms() / 1000;
   const one = (est.search + est.finish) * est.segs;
   if (((tall.width * tall.height) / CROSS_ROWS ** 2) * SQUASH_SPREAD <= cap) {
-    stageMsg(id, '图太高，压到 50 行以内再排一张', used() + one);
+    stageMsg(id, '图太高，排矮一点再试', used() + one);
     const s = await planOne(calc, p, helpers, effort, restarts, null, null, { maxHeight: CROSS_ROWS, maxAspect: cap });
     if (cancelled.has(id)) return { error: CANCELLED };
     const m = s.metrics;
@@ -110,7 +110,7 @@ async function tallHigh(d, ctx) {
 async function tryCross(ctx) {
   const { id, t0, est } = ctx;
   const one = (est.search + est.finish) * est.segs;
-  stageMsg(id, '图太高，分成两块跨 46.8° 线', (performance.now() - t0) / 1000 + one * CROSS_TIME);
+  stageMsg(id, '图太高，分成南北两块', (performance.now() - t0) / 1000 + one * CROSS_TIME);
   try {
     return await crossRun(ctx);
   } catch (e) {

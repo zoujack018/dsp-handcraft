@@ -6,7 +6,7 @@ import { themeName, itemName } from '../../../../src/seed/index.js';
 import { tn } from './names.js';
 
 /** 珍奇的短名（玩家平时的叫法，同旧版 SHORT） */
-export const SHORT = { 8: '可燃冰', 9: '金伯利', 10: '分形', 11: '有机', 12: '光栅', 13: '刺笋', 14: '单极', 15: '硫酸' };
+export const SHORT = { 8: '可燃冰', 9: '金伯利', 10: '分形硅石', 11: '有机晶体', 12: '光栅石', 13: '刺笋', 14: '单极磁石', 15: '硫酸' };
 /** 物品在图集里的名字（图标用） */
 export const ITEM = (id) => itemName(id, 'zh');
 export const rareItem = (v) => ITEM(RARE_ITEM[v]);
@@ -27,7 +27,7 @@ export const HOME_OPTS = [
   ['deut', '重氢', '重氢'],
   ['ice', '可燃冰', '可燃冰'],
   ['spike', '刺笋', '刺笋结晶'],
-  ['siti', '硅钛同星', ''],
+  ['siti', '硅钛在同一颗星', ''],
 ];
 /** 恒星下拉里的三样：[键, 字, 带潮汐锁定时的字] */
 export const STAR_OPTS = [
@@ -47,20 +47,20 @@ export function groupsOf(w) {
   const tidal = (k, on, off) => ({ k, label: '潮汐锁定', on: !!on && !off, off: !!off });
   const home = [];
   w.planets.forEach((r, i) => {
-    home.push({ k: `p${i}`, sel: true, label: r.theme ? tn(r.theme) : `行星 ${i + 1}`, on: !!r.theme });
+    home.push({ k: `p${i}`, sel: true, label: r.theme ? tn(r.theme) : '选行星类型', on: !!r.theme });
     home.push(tidal(`p${i}t`, r.tidal, !canTidal(r.theme)));
   });
   for (const [k, t, icon] of HOME_OPTS) home.push({ k, label: t, icon, on: !!w.home[k] });
   const n6 = w.near6, s6 = starKey(n6);
-  const near6 = [{ k: 's6', sel: true, label: s6 ? nameOfStar(s6) : '恒星', on: !!s6 }, tidal('s6t', n6.lock, !s6)];
+  const near6 = [{ k: 's6', sel: true, label: s6 ? nameOfStar(s6) : '选恒星类型', on: !!s6 }, tidal('s6t', n6.lock, !s6)];
   for (const v of RARES) near6.push({ k: `r${v}`, label: SHORT[v], icon: rareItem(v), on: n6.rares.includes(v) });
   const near12 = [];
   w.near12.rows.forEach((r, i) => {
-    near12.push({ k: `s12${i}`, sel: true, label: r.kind ? nameOfStar(r.kind) : `恒星 ${i + 1}`, on: !!r.kind });
+    near12.push({ k: `s12${i}`, sel: true, label: r.kind ? nameOfStar(r.kind) : '选恒星类型', on: !!r.kind });
     near12.push(tidal(`s12${i}t`, r.lock, !r.kind));
   });
   near12.push({ k: 'bh', label: '黑洞', on: !!w.near12.bh }, { k: 'ns', label: '中子星', on: !!w.near12.ns });
-  return [{ title: '母星系', cells: home }, { title: '6 ly 内', cells: near6 }, { title: '12 ly 内', cells: near12 }];
+  return [{ title: '母星系', cells: home }, { title: '6 光年内', cells: near6 }, { title: '12 光年内', cells: near12 }];
 }
 
 /** 点一下开关格子（下拉格子不走这里）。点不了的不动，回 false */
@@ -94,7 +94,7 @@ export function menuOf(w, k) {
     return { title: `母星系的行星 ${Number(m[1]) + 1}`, items: [{ value: '0', label: '不限', on: !r.theme }, ...BIRTH_PLANETS.map((x) => ({ value: String(x.theme), label: tn(x.theme), on: r.theme === x.theme }))] };
   }
   const now = k === 's6' ? starKey(w.near6) : w.near12.rows[Number(k.slice(3))]?.kind ?? '';
-  return { title: k === 's6' ? '6 ly 内的恒星' : `12 ly 内的恒星 ${Number(k.slice(3)) + 1}`, items: [{ value: '', label: '不限', on: !now }, ...STAR_OPTS.map(([v, t]) => ({ value: v, label: t, on: now === v }))] };
+  return { title: k === 's6' ? '6 光年内的恒星' : `12 光年内的恒星 ${Number(k.slice(3)) + 1}`, items: [{ value: '', label: '不限', on: !now }, ...STAR_OPTS.map(([v, t]) => ({ value: v, label: t, on: now === v }))] };
 }
 
 /** 下拉选了一样（同旧版：换成不能潮汐锁定的主题、不选恒星时，潮汐锁定跟着取消） */
@@ -129,9 +129,9 @@ export function wishText(w) {
   const home = [...activeRows(w).map(rowText), ...HOME_OPTS.filter(([k]) => w.home[k]).map(([, t]) => t)].filter(Boolean);
   if (home.length) parts.push(`母星系有${home.join('、')}`);
   const n6 = [starText(w.near6), ...w.near6.rares.map((v) => SHORT[v])].filter(Boolean);
-  if (n6.length) parts.push(`6 ly 内有${n6.join('、')}`);
+  if (n6.length) parts.push(`6 光年内有${n6.join('、')}`);
   const n12 = [...starRows(w).map(starText), w.near12.bh && '黑洞', w.near12.ns && '中子星'].filter(Boolean);
-  if (n12.length) parts.push(`12 ly 内有${n12.join('、')}`);
+  if (n12.length) parts.push(`12 光年内有${n12.join('、')}`);
   return parts.join('；');
 }
 

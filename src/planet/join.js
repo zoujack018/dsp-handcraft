@@ -8,11 +8,13 @@
 //   所以每个区还是落在整格上，同一条经线也对得上，一点误差没有。
 // 坐标：row 从赤道数第几行（南半球为负），col 从 0 号经线往东数第几格（那条带自己的格）。
 import { GAME_VERSION } from '../gamedata.js';
+import { BEACON_ID, beaconAt } from '../codec/beacon.js';
 import { POWER } from '../rules/power.js';
 import { fromStr, toStr } from '../vendor/codec/parser.js';
-import { BANDS, ROW_RAD, bandIndex, rowsOf } from '../emit/lat-bands.js';
-import { Field, STRICT_FAR, TAG, checkPlanet, isBelt, isSorter, netsOf, pointAt } from './check.js';
+import { BANDS, PLOT_LINES, ROW_RAD, bandIndex, rowsOf } from '../emit/lat-bands.js';
+import { COVER, Field, STRICT_FAR, TAG, checkPlanet, isBelt, isSorter, netsOf, pointAt } from './check.js';
 import { sheetOf } from './place.js';
+import { spreadWarpers } from './warpers.js';
 
 const TURN = 2 * Math.PI;
 const BASE_R = 200.2;
@@ -55,6 +57,7 @@ function putIn(F, b, ref, tag, a, at, at2, yaw, B) {
   return F.put(b.itemId, ref, tag, lat, lng, z, yaw, ends);
 }
 const yawAt = (s, yaw) => (s.south ? mod(yaw + 180, 360) : yaw);
+const isStation = (b) => b.itemId === 2104 || b.itemId === 2103;
 
 const CLOSE = 10; // 两圈隔这么多行以内才可能碰着（最大的建造盒两座半径加起来 12 米多）
 const STATION_CLOSE = 24; // 物流站中心隔 29 米
@@ -65,7 +68,7 @@ const GAPS = 12; // 匀开摆不下的，最多换这么多种间隔
  * 各自居中只有 10.1 米，得一个往南一个往北。换间隔是给物流站的：北边 5 张、南边 6 张，各自匀开时怎么转都有两座站隔不到 29 米（12/28）。都不行就原样放着，如实报错
  */
 function turnRings(rings, notes) {
-  const F = new Field(), isStation = (b) => b.itemId === 2104 || b.itemId === 2103;
+  const F = new Field();
   const range = (r) => ({ lo: r.lo + (r.s.south ? -r.up : r.up), hi: r.hi + (r.s.south ? -r.up : r.up) });
   const rowIn = (ring, b) => landing(ring, 0, 0, ring.s.areas[b.areaIndex], 0, b.localOffset[0].y).row;
   const put = (G, ring, j, shift, b, tag) => {
@@ -84,11 +87,46 @@ function turnRings(rings, notes) {
     return seen.get(key);
   };
   const sheetsOf = new Map([...new Set(rings.map((r) => r.s))].map((s, i) => [s, i]));
+  /**
+   * 对齐用的信标固定在一处（MARK）：转 shift 步以后它那格空不空、先后贴会不会变红、有没有电。离赤道远的一圈碰不着，回 null。
+   * 回 (shift) => 0 不行 / 1 行，没电 / 2 行，有电
+   */
+  const besideMark = (ring) => {
+    const items = [];
+    for (const b of ring.s.bp.buildings) {
+      if (Math.abs(rowIn(ring, b)) * ROW_M > MARK_SEES) continue;
+      const a = ring.s.areas[b.areaIndex];
+      for (let j = 0; j < ring.n; j++) items.push({ b, j, at: landing(ring, j, 0, a, b.localOffset[0].x, 0).col / a.cells, lit: COVER.has(b.itemId) });
+    }
+    if (!items.length) return null;
+    const G = new Field(), mark = putMark(G, MARK), wide = MARK_SEES / (TURN * BASE_R), short = STRICT_FAR / (TURN * BASE_R);
+    const off = (x) => Math.abs(mod(x + 0.5, 1) - 0.5);
+    return (shift) => {
+      let lit = false, ok = true;
+      for (const { b, j, at, lit: gives } of items) {
+        const d = off(at + shift / ring.s.step);
+        if (d > (gives ? wide : short)) continue;
+        const i = put(G, ring, j, shift, b, 0);
+        if (gives && dist(G.foot[i], G.foot[mark]) <= COVER.get(b.itemId)) lit = true;
+        ok = !G.strict(mark, i);
+        if (!ok) break;
+      }
+      ok &&= G.hits(mark, { pad: 0.05 }).next().done;
+      while (G.id.length > 1) G.pop();
+      return ok ? (lit ? 2 : 1) : 0;
+    };
+  };
   /** 这一圈（行已经定了）转几步不撞，没有回 null */
   const turn = (ring, done, strict = true) => {
+    const mark = besideMark(ring);
+    if (!mark) return turnTo(ring, done, strict);
+    // 先要信标有电的，再要它不挡着的；都没有就不管它（信标自己另找地方，markSpot）
+    const got = new Map(), way = (k) => got.get(k) ?? got.set(k, mark(k)).get(k);
+    return turnTo(ring, done, strict, (k) => way(k) === 2) ?? turnTo(ring, done, strict, (k) => way(k) > 0) ?? turnTo(ring, done, strict);
+  };
+  const turnTo = (ring, done, strict, fits = () => true) => {
     const { s } = ring, me = range(ring), by = done.map(range).filter((d) => d.lo - STATION_CLOSE <= me.hi && me.lo <= d.hi + STATION_CLOSE);
     if (strict && s.up + s.down && !alone(ring)) return null;
-    if (!by.length) return 0;
     const edge = [];
     for (const b of s.bp.buildings) {
       const row = rowIn(ring, b), far = isStation(b) ? STATION_CLOSE : CLOSE;
@@ -99,7 +137,7 @@ function turnRings(rings, notes) {
     for (let k = 0; k < s.step; k++) tries.push(k);
     const spare = s.step - (ring.n - 1) * ring.gap - ring.span; // 转这么多以内不跨 0 号经线
     tries.sort((a, b) => (a > spare) - (b > spare) || a - b);
-    return tries.find((shift) => edge.every(([j, b]) => {
+    return tries.find((shift) => fits(shift) && edge.every(([j, b]) => {
       const i = put(F, ring, j, shift, b, ring.first + j), hit = !F.hits(i).next().done || (isStation(b) && stations.some((t) => F.meets(i, t)));
       F.pop();
       return !hit;
@@ -269,6 +307,29 @@ function connect(F, top, notes, only = undefined) {
   return { added, nets: nets.size };
 }
 
+// ---------- 对齐用的信标 ----------
+/**
+ * 分几次贴的时候照着对齐的全息信标：每一张都带，都在这一处（赤道正中、0 号经线，光标就吸到这条线），游戏当成同一座。不能换地方：
+ * 先贴的和后来加一块重新拼的，靠它对上；换了地方，旧的那座还会让旁边的弹射器变红（12/28）。各圈转几步时让开它（turnRings）
+ */
+const MARK = { row: 0, col: 0, cells: BANDS[0].cells };
+const ROW_M = ROW_RAD * BASE_R, MARK_SEES = 27; // 离它这么多米以内的配电站才可能给它电
+const putMark = (F, { row, col, cells }) => F.put(BEACON_ID, -1, -1 - F.id.length, row * ROW_RAD, (col / cells) * TURN);
+/** 让不开的才换：往两边找最近的空格，最多偏这么多格（光标离 0 号经线 24 格以内都吸到同一处，留 14 格给手抖） */
+const MARK_OFF = 10;
+/** 信标放哪：放进 F，后面补的电线杆会让开。返回 { row, col }，哪都放不下是 null */
+function markSpot(F) {
+  for (let k = 0; k <= 2 * PLOT_LINES.at(-1); k++) {
+    const row = MARK.row + (k % 2 ? (k + 1) / 2 : -k / 2 || 0), { cells } = BANDS[bandIndex(row)];
+    for (let n = 0; n <= 2 * Math.floor((MARK_OFF * cells) / 1000); n++) {
+      const spot = { row, col: mod(MARK.col + (n % 2 ? (n + 1) / 2 : -n / 2), cells), cells }, i = putMark(F, spot);
+      if (F.hits(i, { pad: 0.05 }).next().done && ![...F.around(i, STRICT_FAR)].some((j) => j !== i && F.strict(i, j))) return spot;
+      F.pop();
+    }
+  }
+  return null;
+}
+
 // ---------- 拼 ----------
 /** 南北对称地写到第 most 条带：赤道居中当主区 */
 function areasOf(most) {
@@ -288,26 +349,28 @@ const startRow = (row) => (row < BANDS[0].lo ? -BANDS[bandIndex(row)].hi : BANDS
 /**
  * 几块的图拼成一张。pieces：[{ key 哪一块, str 蓝图码, place { bands, rows, around }, times, band 旧图在第几条带 }]（docs/globe.md 的约定）。
  * title、desc、icons 写进蓝图头。返回 { str, bp, buildings 几座, areas 几个区, nets 连完几张电网, added 补了几座, errors, check, spots 每圈转了几步（step 步一整圈）、往极点挪了几行，
- *   plots 哪几块、solo(哪一块) 只要这一块：{ list 是整张里的哪几座, more 另补的电线杆, icons }、apart() 哪几块不能分两次贴 }；
+ *   mark 对齐用的信标（每一张都带；bp 里没有，str 里最后一座就是它），写的字是传进来的 mark { name, comment }；plots 哪几块、warpers 几座站当翘曲器的中转、几座跟它要，solo(哪一块) 只要这一块：{ list 是整张里的哪几座, more 另补的电线杆, icons }、apart() 哪几块不能分两次贴 }；
  * 图本身对不上说好的摆法（行数出了带、一圈放不下）直接报错
  */
-export function joinPlanet(pieces, { title = '全球', desc = null, icons = null, power = true } = {}) {
+export function joinPlanet(pieces, { title = '全球', desc = null, icons = null, power = true, mark: words = { name: '对着这里贴' } } = {}) {
   const list = pieces.filter((p) => p?.str && p.times !== 0);
   if (!list.length) throw new Error('还没有排好的图');
   const opened = new Map(), used = new Map(), errors = [];
   const open = (str) => opened.get(str) ?? opened.set(str, fromStr(str.trim())).get(str);
-  const sheets = list.map((p) => sheetOf(p, open(p.str), used));
+  const sheets = list.map((p) => ({ ...sheetOf(p, open(p.str), used), keepWarpers: p.keepWarpers && new Set(p.keepWarpers) }));
   opened.clear();
   const rings = ringsOf(sheets);
   turnRings(rings, errors);
 
   const most = BANDS.length - 1; // 23 个区写全：用户贴过的整颗星、分开的几份都是这样；两座站在星球对面时，电线杆要能从极点上接过去
-  const buildings = [], tags = [], owner = [], F = new Field(), copies = new Map(), names = [];
+  const buildings = [], tags = [], owner = [], keep = new Set(), F = new Field(), copies = new Map(), names = [];
   for (const ring of rings) for (let j = 0; j < ring.n; j++) {
     const { s } = ring, base = buildings.length, tag = ring.first + j;
     copies.set(s.name, (copies.get(s.name) ?? 0) + 1);
     names[tag] = [s.name, copies.get(s.name)];
+    let station = 0; // keepWarpers 按这一份里的物流站顺序数，拼好以后按建筑编号认
     for (const b of s.bp.buildings) {
+      if (s.keepWarpers && isStation(b) && s.keepWarpers.has(station++)) keep.add(buildings.length);
       const a = s.areas[b.areaIndex], [p, q] = b.localOffset, at = landing(ring, j, ring.shift, a, p.x, p.y), start = startRow(s.south ? -BANDS[a.band].lo : BANDS[a.band].lo);
       const back = Math.floor(near(at.col) / a.cells) * a.cells, xy = (c, z) => ({ x: near(c.col - back), y: near(c.row - start), z });
       const at2 = isSorter(b.itemId) ? landing(ring, j, ring.shift, a, q.x, q.y) : at;
@@ -325,6 +388,8 @@ export function joinPlanet(pieces, { title = '全球', desc = null, icons = null
     }
   }
 
+  const warpers = spreadWarpers(buildings, owner, F.lng, F.lat, keep);
+
   const poleAt = ({ row, col, spec }, index) => {
     const offset = { x: col, y: row - startRow(row), z: 0 }, band = bandIndex(row);
     return {
@@ -333,15 +398,20 @@ export function joinPlanet(pieces, { title = '全球', desc = null, icons = null
       recipeId: 0, filterId: 0, parameters: null,
     };
   };
+  const spot = markSpot(F); // 比补电线杆早：它们让开这一格
   const { added, nets } = power ? connect(F, BANDS[most].hi, errors) : { added: [], nets: netsOf(F).nets };
   for (const pole of added) {
     buildings.push(poleAt(pole, buildings.length));
     tags.push(-TAG * buildings.length);
   }
 
+  const band = spot && bandIndex(spot.row);
+  // 投影压低：镜头斜着看时，高的投影会把人引到底座后面去
+  const mark = spot && beaconAt({ x: spot.col, y: spot.row - startRow(spot.row), height: 6, radius: 3 }, { ...words, icon: BEACON_ID }, { areaIndex: most + (spot.row < 0 ? -band : band) });
+
   const areas = areasOf(most);
   const firstIcons = [...new Set(sheets.flatMap((s) => s.bp.header.icons.filter((i) => i > 0).slice(0, 1)))];
-  const what = `${sheets.reduce((n, s) => n + s.times, 0)} 张图拼成一张，${buildings.length} 座建筑。光标放在赤道附近，会自己吸到分割线上。dspbp.com 生成`;
+  const what = `${sheets.reduce((n, s) => n + s.times, 0)} 张图拼成一张，${buildings.length + (mark ? 1 : 0)} 座建筑。光标放在赤道附近，会自己吸到分割线上。dspbp.com 生成`;
   const bp = {
     // 版本统一写 1：版本 2 在末尾还要跟地基的数据，我们不写；每座建筑的写法两种都一样
     header: { layout: 10, icons: [...(icons ?? firstIcons).slice(0, 5), 0, 0, 0, 0, 0].slice(0, 5), time: new Date(), gameVersion: GAME_VERSION, shortDesc: title, desc: desc ?? what },
@@ -384,6 +454,7 @@ export function joinPlanet(pieces, { title = '全球', desc = null, icons = null
   const check = checkPlanet(bp, { tags, label });
   errors.push(...check.errors);
   if (power && check.nets !== nets && !check.errors.length) errors.push(`电网数对不上：拼的时候 ${nets} 张，照贴下去的位置数是 ${check.nets} 张`);
-  return { str: toStr(bp), bp, tags, buildings: buildings.length, areas: areas.length, nets: check.nets, added: added.length, errors, check, plots: [...new Set(sheets.map((s) => s.key))], solo, apart, spots: rings.map((r) => ({ name: r.s.name, shift: r.shift, step: r.s.step, up: r.up })) };
+  const all = mark ? { ...bp, buildings: [...buildings, { ...mark, index: buildings.length }] } : bp;
+  return { str: toStr(all), bp, tags, buildings: all.buildings.length, areas: areas.length, nets: check.nets, added: added.length, errors, check, warpers, mark, plots: [...new Set(sheets.map((s) => s.key))], solo, apart, spots: rings.map((r) => ({ name: r.s.name, shift: r.shift, step: r.s.step, up: r.up })) };
 }
 export { areasOf };

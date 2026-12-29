@@ -2,14 +2,23 @@
 import { calculate } from '../../../src/calc/calculator.js';
 import { ITEMS, RAW_ITEM_IDS, factory, plannable, recipeChoices } from '../../../src/gamedata.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
+import { joined } from '../../../src/plan/exact.js';
 import { RARE_ORES, mainOutput, minimalExternal } from '../defaults.js';
 import { fractionEstimate } from './fraction.js';
 import { goalsOf } from './goals.js';
 import { DEUTERIUM, FRAC_CHOICE, FRAC_RECIPE, LAUNCHERS, LAUNCH_BY_RECIPE, launchChoices, launchFeed, makeArray } from './launchers.js';
-import { lineInput, plannedCalc } from './params.js';
+import { beltlessPlan } from './lazy.js';
+import { lineInput, plannedCalc, zoneOf } from './params.js';
 
 // 原矿的默认「配方」是开采（从外面来）；有配方能做的（硅石用石矿炼）才在弹窗底部列出来开关
 const MINED = { id: null, name: '开采', line: '开采', inputs: [] };
+
+/** 无带的预告和工序卡照出图分带，研究站不按有带的分拣器封顶。 */
+export function flatCalc(p, targets, frac) {
+  const calc = calculate({ ...lineInput(p, targets, frac, zoneOf(p)), labSorter: null });
+  if (p.belt < 3 || p.sorter < 2013) beltlessPlan(calc, p);
+  return calc;
+}
 
 /** 配方写成一行：可燃冰×2 → 石墨烯×2 + 氢×1 */
 const recipeLine = (r) => `${r.inputs.map((x) => `${ITEMS.get(x.id).name}×${x.count}`).join(' + ')} → ${r.outputs.map((x) => `${ITEMS.get(x.id).name}×${x.count}`).join(' + ')}`;
@@ -45,7 +54,14 @@ export function chain(p) {
   const line = p.layout === 'line';
   const input = line ? lineInput(p, targets, frac) : { targets, raw, recipes, lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15) };
   const full = calculateLine({ ...input, raw: [] });
-  const cur = line ? plannedCalc(input, p) : calculate(input);
+  const cur = line ? joined(plannedCalc(input, p)) : calculate(input);
+  // 只取实际设备和台数，依赖图的用量照旧。分不了带时预告报错，仍能点卡片改外供。
+  let placed;
+  if (p.layout === 'flat' && !frac.isGoal && !frac.ej.goal) {
+    try {
+      placed = new Map(flatCalc(p, targets, frac).units.map(u => [u.recipeId, u]));
+    } catch { /* 保留原来的工序图 */ }
+  }
   const goalIds = new Set(full.targets.map((t) => t.itemId));
   const curUnits = new Map(withShared(cur).map((u) => [u.itemId, u]));
   const curRaw = new Map(cur.raw.map((r) => [r.itemId, r.rate]));
@@ -71,8 +87,10 @@ export function chain(p) {
     }
   }
   const describe = (u) => {
-    const f = factory(u.factoryId);
     const now = curUnits.get(u.itemId);
+    const actual = placed?.get(now?.recipeId);
+    const f = factory(actual?.factoryId ?? u.factoryId);
+    const machines = actual ?? now ?? u;
     const external = raw.includes(u.item) && curRaw.has(u.itemId); // 设成外部供应、现在还有人用
     return {
       id: u.itemId,
@@ -80,9 +98,10 @@ export function chain(p) {
       type: ITEMS.get(u.itemId).type,
       depth: goalIds.has(u.itemId) ? 0 : depth.get(u.itemId) ?? 1,
       factory: f.name,
-      supported: plannable(u.recipeId, u.factoryId),
-      count: now ? now.count : u.count,
-      levels: (now ?? u).levels ?? null, // 研究站：count 是叠数，每叠几层
+      supported: plannable(u.recipeId, f.id),
+      count: machines.count,
+      levels: machines.levels ?? null, // 研究站：count 是叠数，每叠几层
+      labs: machines.labs ?? null, // 研究站：一共几台
       rate: now ? now.outputRate : curRaw.get(u.itemId) ?? u.outputRate,
       state: external ? 'external' : now ? 'line' : 'dropped',
       co: (now ?? u).coOf ?? null, // 和哪种物品同一组工厂出（withShared）
@@ -145,8 +164,12 @@ export function chain(p) {
     edges,
     raws: raws.map((r) => ({ id: r.itemId, name: r.item, rate: r.rate, type: ITEMS.get(r.itemId).type })),
     blocking: special ? [] : cur.units.filter((u) => !goalIds.has(u.itemId) && !plannable(u.recipeId, u.factoryId)).map((u) => u.item),
-    suggested: minimalExternal(targets, raw, recipes).filter((n) => !frac.autoExt.includes(n)), // 珍奇默认改成外部供应的不算建议（页面不用再加）
+    // minimalExternal 也带回旧配方指定的原料，只建议当前工序用到、珍奇没有自动外供的中间产物。
+    suggested: special ? [] : minimalExternal(targets, raw, recipes).filter((n) => !frac.autoExt.includes(n) && units.some((u) => u.name === n && u.state !== 'dropped')),
     autoExt: frac.autoExt, // 珍奇默认改成外部供应的（有机晶体），弹窗里它的卡照样能点
+    // 交接照实际工序。能开采的目标也要传生产配方，不能按原矿读。
+    ...(!special ? { usedRecipes: Object.fromEntries([...curUnits].map(([id, u]) => [id, u.recipeId])) } : {}),
+    ...(!special && line && input.spray ? { sprayOf: Object.fromEntries(cur.units.map((u) => [u.recipeId, u.spray?.mode ?? 'none'])) } : {}),
     // 有新配方的物品（目标、还在产线里的中间产物和开采的原矿）：弹窗右边一列开关
     recipes: altRecipes({ full, cur, raw, recipes, frac, LG, special }),
     // 几种物品选了同一道配方、合成一组时，用不完的那部分（calculator.js 的 flow.extra，跟着那条带送出）

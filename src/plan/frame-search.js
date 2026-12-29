@@ -1,11 +1,12 @@
 // 一次 planFrame 的搜索参数：每一段搜什么、走几步、从哪张出发。
 import { relayStarts } from './place.js';
 import { SPRAY_RELAY } from './spray-tune.js';
-import { ITER_RAMP_BASE, ITER_RAMP_MIN, PLAN_HANDOFF as HANDOFF, RETRY_SEED, SEARCH_RESTARTS, SEARCH_SEED, UNTIL_SEED } from './tuning-live.js';
+import { CROSS_STRIP } from './tuning.js';
+import { ITER_RAMP_BASE, ITER_RAMP_MIN, PLAN_HANDOFF as HANDOFF, RETRY_SEED, SEARCH_ITERATIONS, SEARCH_RESTARTS, SEARCH_SEED, UNTIL_SEED } from './tuning-live.js';
 
 /** 每一段的搜索参数。frame：planFrame 共用的东西 */
 export function frameSearch(frame) {
-  const { calc, options, graph, station, routeOptions, maxRetries, carving, choose, upstream, flatFor, ff, deadline, stopAt } = frame;
+  const { calc, options, graph, strip, station, routeOptions, maxRetries, carving, choose, upstream, flatFor, ff, deadline, stopAt } = frame;
 
   frame.rampSeg = 0; // 这一次 planFrame 里已经搜了几段（iterRamp 用）：每次 planFrame 各数各的，内核交接、竖排横排各排一次、检查没过重排都从 0 数起
   // 接边缘站又喷增产剂的图，原料进来那头留不留喷涂机的直带，一段一换：不留时（layout/belts.js 的 sprayGapOff 'in'）喷涂机骑在站接过来的带子上
@@ -17,6 +18,8 @@ export function frameSearch(frame) {
   frame.gapTurns = !!calc.spray && options.sprayGapTurns !== false && routeOptions.sprayGapOff == null && !routeOptions.westItems?.length && (maxRetries > 0 || !!options.untilTarget);
   const searchOpts = (ro, timeLimit, ramp = true) => {
     if (ramp && frame.gapTurns && station?.place === 'edge' && frame.gapSeg++ % 2 === 0) ro = { ...ro, sprayGapOff: 'in' };
+    // 跨线图的一块：骨架少占几行，留给接站、增产剂带
+    if (strip) ro = { ...ro, maxHeight: ro.maxHeight - CROSS_STRIP[graph.rowSide] };
     const o = { ...options, routeOptions: ro, timeLimit };
     // 排版内核每轮走几步（routeOptions.bigIters，正整数；默认不写，照档位的步数；实验用）：排版内核降下来的硬罚大半在头一成步数里，
     // 后面磨不动，短一点省下的给接力、给主干内核。只改排版内核的搜索，主干内核照档位
@@ -27,6 +30,9 @@ export function frameSearch(frame) {
       o.iterations = Math.max(ITER_RAMP_MIN, Math.round((o.iterations ?? ITER_RAMP_BASE) * Math.min(1, Math.pow(2, frame.rampSeg) / options.iterRamp)));
       frame.rampSeg++;
     }
+    // 步数打折（options.stepScale）：换起点再搜的几回用。不写进 routeOptions，初始解的名次按 routeOptions 记，写了就认不出是同一份。继续优化照满步数走
+    if (ramp && options.stepScale) o.iterations = Math.max(1, Math.round((o.iterations ?? SEARCH_ITERATIONS) * options.stepScale));
+    delete o.stepScale;
     delete o.iterRamp; // 只在这里用
     delete o.frameStop; // 定宽补排只在这里用，两个引擎共用
     delete o.carve; // 只在后处理完、挑候选之前用
@@ -48,6 +54,7 @@ export function frameSearch(frame) {
     delete o.pileFrom;
     delete o.relay;
     delete o.spares;
+    delete o.dense;
     delete o.carry;
     delete o.graph;
     // 每段少开几轮（routeOptions.lanes，默认不限）：1 以上是最多几轮，0~1 是档位轮数的几成（往上取整）。轮少了同时跑的线程少，
@@ -98,6 +105,7 @@ export function frameSearch(frame) {
     const relay = relayMaster(o, p);
     const cut = options.relay && routeOptions.core !== 'typeset' && (p.layout.feasible ? relay && options.relay.steps : still < (options.relay.long ?? Infinity) && !flatFor() && options.relay.hard);
     if (cut) o.iterations = Math.round(o.iterations * cut);
+    if (strip && routeOptions.core !== 'typeset') o.iterations = CROSS_STRIP.next;
     if (SPRAY_RELAY && upstream && !frame.fallback && options.masterWarms?.length > 1 && p !== frame.lastPick) {
       frame.tried = relayStarts(graph, o, p, frame.tried, HANDOFF.gain);
       frame.lastPick = p;

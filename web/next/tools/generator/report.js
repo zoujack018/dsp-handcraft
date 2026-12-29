@@ -23,7 +23,7 @@ const reported = new Set(); // 同一种失败、同一份设置，打开页面�
 let lastFailed = null; // 上一次没排成的（失败以后接着生成的带上 prev：改了什么）
 /**
  * 后台这一次实际是哪份引擎排的、退回 JS 几次（worker.js 的 engineRun；继续优化的在 improve 里）。
- * broken：「Rust 加速」开着、可 wasm 取不到（页面已经改回 JS）的记一次 broken，不然看着像自己关的（同旧版 engineOf）
+ * broken：Rust 引擎的 wasm 取不到（页面已经改回 JS）的记一次 broken，不然看着像本来就照 JS 排的（同旧版 engineOf）
  */
 export const engineOf = (d, broken = false) => {
   const r = d?.engineRun ?? d?.improve?.engineRun;
@@ -59,7 +59,7 @@ function reportOk(result, { seq, params, ms, machines, benchMs }) {
 }
 /**
  * 排回来一张（同旧版 reportResult）：没排出来、不可行、独立检查没过的各报一次，排出来了报 ok。flat 是无带蓝图（stats：宽、高、带数）。
- * ctx：{ seq 第几次生成, params 上报带的设置（state.js 的 reportParams）, machines 预告的建筑数, benchMs 开排时已有的测速（只发档位）, broken「Rust 加速」开着却加载失败 }
+ * ctx：{ seq 第几次生成, params 上报带的设置（state.js 的 reportParams）, machines 预告的建筑数, benchMs 开排时已有的测速（只发档位）, broken Rust 引擎加载失败 }
  */
 export function reportResult(d, ctx, { flat = null } = {}) {
   const c = { ...ctx, ms: sentMs(d) };

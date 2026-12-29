@@ -1,7 +1,7 @@
 // 生产图：配方组（同一配方的一排工厂）+ 物品流。规划器只认这个结构。
 import { factory, recipe as recipeOf, item as itemOf, BYPRODUCT, STORE_COPY, realItem, plannable, latReach, latZone, labSide, rowTight } from '../gamedata.js';
+import { ASKED, TRIM, groupLetter } from '../model/layout.js';
 
-const GROUP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** 工厂上下两侧里有槽位的列数少的那一侧（一般 3，对撞机 2） */
 const slotCols = (f) => Math.min(Object.keys(f.slots?.bottom ?? {}).length, Object.keys(f.slots?.top ?? {}).length) || 3;
 /**
@@ -116,6 +116,10 @@ export function buildGraph(calc) {
     byKeys.set(`${fl.from}:${fl.itemId}`, STORE_COPY * k + BYPRODUCT + fl.itemId);
   }
   const byKey = (from, itemId) => byKeys.get(`${from}:${itemId}`) ?? BYPRODUCT + itemId;
+  // 一种料拆成两组各供各的（exact.js 的 u.copy）：拆出来的那组也换个编号，走自己的带
+  const copies = new Map(calc.units.filter((u) => u.copy).map((u) => [u.id, STORE_COPY * u.copy]));
+  const keyOf = (from, itemId) => (copies.get(from) ?? 0) + itemId;
+  const fedBy = new Map(copies.size ? calc.flows.map((fl) => [`${fl.to}:${fl.itemId}`, keyOf(fl.from, fl.itemId)]) : []);
   const groups = calc.units.map((u, i) => {
     const f = factory(u.factoryId, calc.latitude, calc.zone);
     if (!f.supported || !plannable(u.recipeId, u.factoryId)) {
@@ -134,18 +138,18 @@ export function buildGraph(calc) {
     const perFactory = rateOf(r.outputs.find((o) => o.id === u.itemId) ?? r.outputs[0]);
     // 产物：主产物 + 副产物（副产物在生产图里的编号是 BYPRODUCT + 真实编号，单独一条带；别的组也出这种副产物时见上面 byKey）
     // 和主产物一起供产线的（u.shared，同一道配方被几种物品同时选中，calculator.js）也是正经产物
-    const outputs = r.outputs.map((o) => ({ itemId: o.id === u.itemId || u.shared?.includes(o.id) ? o.id : byKey(u.id, o.id), perFactory: rateOf(o) }));
+    const outputs = r.outputs.map((o) => ({ itemId: o.id === u.itemId || u.shared?.includes(o.id) ? keyOf(u.id, o.id) : byKey(u.id, o.id), perFactory: rateOf(o) }));
     const sideItem = sideItemOf(f, r, u, calc.flows);
     // 夹带的组每台右边空一列（中心隔 6；按纬度区排时研究站本来就隔 6）；侧面分拣器在窄格的纬度区往外多伸一点，极地夹带挪到中心外 4 格、隔 8（gamedata.js 的 labSide）
     const gap = sideItem == null ? null : labSide(calc.zone);
     const pitch = sideItem == null ? f.pitch : Math.max(f.pitch, 2 * gap.off);
     return {
       id: u.id,
-      letter: GROUP_LETTERS[i] ?? `G${i}`,
-      itemId: u.itemId,
+      letter: groupLetter(i),
+      itemId: keyOf(u.id, u.itemId),
       item: u.item,
       recipeId: u.recipeId,
-      inputs: r.inputs.map((x) => x.id),
+      inputs: r.inputs.map((x) => fedBy.get(`${u.id}:${x.id}`) ?? x.id),
       factoryId: f.id,
       factory: f.name,
       kind: f.kind,
@@ -167,6 +171,7 @@ export function buildGraph(calc) {
       ...(f.latitude ? { latitude: f.latitude } : null), // 化工厂、量子化工厂、精炼厂按哪套间距排：high 加宽、equator 赤道压缩
       ...(calc.zone ? { ...latReach(f.id, calc.zone), latEw: latZone(calc.zone).ew } : null), // 按纬度区排：和左右相邻的块之间按游戏建造盒补空列（layout/positions.js），供电设施多让（gamedata.js 的 zonePowerPad）
       levels,
+      ...(levels > 1 && u.labs < u.count * levels ? { [TRIM]: u.count * levels - u.labs } : null),
       levelZ: f.levelZ ?? 0,
       // 一侧可用的分拣器列（中心 −1/0/+1）折算成和间距可比的数；对撞机每侧只有 2 列有槽位，就按 2 算；夹带的研究站多出来那列不放分拣器，按 3
       colCap: slotCols(f) < 3 || sideItem != null ? slotCols(f) : Math.min(f.pitch, 4),
@@ -197,7 +202,7 @@ export function buildGraph(calc) {
   const items = new Map();
   let li = 0;
   const flowOf = (itemId, by, from) => {
-    const key = by ? byKey(from, itemId) : itemId;
+    const key = by ? byKey(from, itemId) : keyOf(from, itemId);
     if (!items.has(key)) {
       items.set(key, { itemId: key, real: realItem(itemId), byproduct: !!by, name: itemOf(realItem(itemId)).name + (by ? '（副产）' : ''), letter: ITEM_LETTERS[li++] ?? '?', producer: null, consumers: [], rate: 0 });
     }
@@ -206,8 +211,10 @@ export function buildGraph(calc) {
   for (const fl of calc.flows) {
     const f = flowOf(fl.itemId, fl.byproduct, fl.from);
     f.producer = fl.from; // 组 ID 或 'RAW'
-    f.consumers.push({ to: fl.to, rate: fl.rate }); // 组 ID 或 'OUT'
-    f.rate += fl.rate;
+    const rate = fl.rate * (fl.boost ?? 1); // 几家抢着多拿的，按多拿的量分带（supply.js）
+    f.consumers.push({ to: fl.to, rate }); // 组 ID 或 'OUT'
+    f.rate += rate;
+    if (fl.boost > 1) (f[ASKED] ??= []).push([fl.to, 1 / fl.boost]);
   }
   for (const f of items.values()) {
     if (f.producer !== 'RAW' && !byId.has(f.producer)) throw new Error(`物品「${f.name}」的生产组缺失`);

@@ -22,6 +22,7 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
   let plan = null, jobs = [], queue = [], now = null, asking = false, home = null, shown = null, tries = 0, open = false;
   let count = 0; // 每张图存一次给一个新的号：重排过、改过物流站的，拼图就认得出不是原来那张
   let fresh = false; // plan 是照现在的设置问的（改了设置、后台还没回的时候不是）
+  let planned = null; // 拼好了、在等后台回话的那次拼图
   let whole = null, joining = null; // 拼好的那一张 { sign 哪几张拼的, str, error 拼不成的原因, parts 分开贴的几份（copied 复制过没有） }；正在拼的那几张
   let near = false; // 画布上放大看着选中的那块；平常看整颗星
   const solos = new Map(); // 哪一块 → 它单独的那张 { sign 哪几张拼的, str, buildings 几座, run 哪一次排的 }，点画布上那块就复制它
@@ -36,19 +37,22 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
   /** 正在排（或者正要排下一张）：先不给换。排到一半没有结果的（超时弹窗关掉了）不算 */
   const busy = () => !!now && (asking || !!ui.run);
 
-  const rows = () => V.plotRows(st, { plan, jobs, shots, running: busy() ? now : null, copies, busy: busy(), solo: soloOf });
+  const rows = () => V.plotRows(st, { plan, jobs, shots, running: busy() ? now : null, copies, busy: busy(), solo: soloOf, display });
   /** 选中那块排不了的整句原因：条里只放得下两行 */
   const whyNow = () => rows().find((r) => r.key === st.globe.at)?.say ?? '';
-  const keepShot = (id) => shots.set(id, { ...snap(), no: ++count });
+  const keepShot = (id, keepWarpers) => shots.set(id, { ...snap(), no: ++count, keepWarpers });
   const done = (j) => shots.get(j.id)?.look === 'done';
+  // 报错的块没有排图任务，光看任务会和没勾它时的旧图对上。
+  const unplanned = () => st.globe.on.find((key) => plan?.plots?.[key]?.error || !plan?.plots?.[key]?.sheets?.length);
   const allDone = () => jobs.length > 0 && jobs.every(done);
   /** 这块有没有排出来的图（排不成的也算）；放的是产线，不是阵列。没有图的产线才有工序图可看 */
   const drawn = (key) => V.jobsAt(jobs, key).some((j) => shots.has(j.id)), isLine = (key) => !consumeMode(G.plotData(st, key));
   /** 现在勾上的几块是哪几张图：和拼的时候一样，拼好的那张才算数 */
-  const signOf = (key) => JSON.stringify(V.jobsAt(jobs, key).map((j) => shots.get(j.id)?.no));
-  const sign = () => PLOT_KEYS.map(signOf).join();
+  const signOf = (key) => JSON.stringify(jobs.filter((j) => j.at[key]).map((j) => [shots.get(j.id)?.no, j.at[key]]));
+  // 单块也带着各处阵列的座数，别处改了份数也要等新信标。
+  const sign = (only) => PLOT_KEYS.map((key) => (!only || key === only || plan?.plots?.[key]?.kind === 'array' ? signOf(key) : '')).join();
   /** 这块地方单独的那张。改过这一块、后台还没回话的不给 */
-  const soloOf = (key) => { const p = solos.get(key); return fresh && !now && key !== moving && p?.sign === signOf(key) ? p : null; };
+  const soloOf = (key) => { const p = solos.get(key); return fresh && !now && key !== moving && p?.sign === sign(key) ? p : null; };
 
   const topOf = (key) => tops.get(V.lineSign(st, key)) ?? null;
   /** 估的最多换成真排出来的 */
@@ -79,7 +83,9 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     G.takeRates(st, plan);
     jobs = plan ? V.jobsOf(st, plan) : [];
     takeMade();
+    for (const key of PLOT_KEYS) draw(key);
     save();
+    planned?.();
   }
   /** 排好的几块写成真做到的产量：结果里的 filled 是一张图的，一块几张、贴几次的合起来 */
   function takeMade() {
@@ -90,10 +96,23 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
       G.takeMade(st, key, sum);
     }
   }
+  /** 阵列重复贴会凑整。画布和目标框照信标写实数，保留手填的数供下次排图。 */
+  function display(key, d) {
+    const r = plan?.plots?.[key];
+    if (moving || r?.kind !== 'array' || !r.per || (!me.whole && !soloOf(key))) return d;
+    const n = r.sheets.reduce((sum, s) => sum + s.n * s.times, 0);
+    return { ...d, targets: [{ ...d.targets[0], n, rate: n * r.per }] };
+  }
   /** 一张排好的图拼的时候要的：摆在哪以排完的结果为准（东西少的产线会少用几条带） */
-  const pieceOf = (j) => { const { str, res } = shots.get(j.id); return { str, place: res?.place ?? j.place, times: j.times }; };
+  const pieceOf = (j) => {
+    const { str, res, keepWarpers } = shots.get(j.id);
+    // 记住的翘曲器设置套在整张新图上，出图后手改的只管那一站。设回 1000 时从蓝图里看不出来。
+    const keep = j.params.stationPrefs?.warper ? res?.stationCfg?.map((_, k) => k) : keepWarpers;
+    return { str, place: res?.place ?? j.place, times: j.times, ...(keep?.length && { keepWarpers: keep }) };
+  };
+  const placed = () => PLOT_KEYS.flatMap((key) => V.jobsAt(jobs, key)).filter(done);
   /** 排好的几张图，物流站充电一共最多多少（瓦） */
-  const charge = () => jobs.filter(done).reduce((n, j) => n + (shots.get(j.id).res?.energy?.stationCharge ?? 0) * j.times * j.keys.length, 0);
+  const charge = () => placed().reduce((n, j) => n + (shots.get(j.id).res?.energy?.stationCharge ?? 0) * j.times, 0);
   /** 这几块一共几座物流站 */
   const stations = (keys) => keys.flatMap((key) => V.jobsAt(jobs, key)).reduce((n, j) => n + (shots.get(j.id).res?.stationCfg?.length ?? 0) * j.times, 0);
   /** 总账：没排的照估的，排好的产线照真做到的 */
@@ -114,6 +133,10 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     if (!picture || !mine.length || !mine.every(done) || pics.get(key)?.sign === now) return;
     let url = null;
     try { url = await picture(key, mine.map(pieceOf)); } catch (e) { console.warn('[dsp-handcraft] 小图没画成', key, e); } // 画不成就照旧涂色块，不耽误复制
+    if (now !== signOf(key)) {
+      if (url) URL.revokeObjectURL(url);
+      return;
+    }
     if (pics.has(key)) URL.revokeObjectURL(pics.get(key).url);
     pics.delete(key);
     if (url) pics.set(key, { sign: now, url });
@@ -164,21 +187,24 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
   }
   /** 拼成一张，每块地方也单独给一张：一块一条，从北到南；一张图贴在两块的写两条。有的图没排成就只给排好的那几块。等的时候改了哪块，回来的就不算数了 */
   async function join() {
-    const mark = joining = sign(), all = allDone();
+    const mark = sign(), request = joining = { sign: mark }, all = allDone();
     const ready = PLOT_KEYS.filter((key) => { const mine = V.jobsAt(jobs, key); return mine.length && mine.every(done); });
-    const r = ready.length ? await ask('globeJoin', { pieces: ready.flatMap((key) => V.jobsAt(jobs, key).map((j) => ({ key, ...pieceOf(j) }))) }) : null;
+    const r = ready.length ? await ask('globeJoin', { pieces: ready.flatMap((key) => V.jobsAt(jobs, key).map((j) => ({ key, ...pieceOf(j) }))), goals: V.goalsOf(st, jobs, ready) }) : null;
     const error = r?.error || r?.errors?.[0] || (r?.str ? '' : '后台没回话');
     const str = error || !all ? '' : await label(r.str);
     const parts = error || !all ? [] : await Promise.all((r.parts ?? []).map(async (p) => ({ ...p, str: await label(p.str), copied: false })));
     const single = await Promise.all(Object.entries(r?.plots ?? {}).map(async ([key, p]) => [key, { ...p, str: await label(p.str) }]));
-    if (joining === mark) joining = null;
+    // 拼着的时候动过设置：等后台回了话再看这张还算不算数，没真改到的照收，不用再点一次
+    if (on() && !fresh) await new Promise((ok) => { planned = ok; });
+    if (joining !== request) return;
+    joining = planned = null;
     if (!on() || mark !== sign()) return;
     if (!ready.length) return show();
     const missing = PLOT_KEYS.filter((key) => V.jobsAt(jobs, key).length && !ready.includes(key));
-    const run = { seq: joined({ ...V.record(st, ready), secs, machines: jobs.filter(done).reduce((n, j) => n + j.n * j.times * j.keys.length, 0), buildings: r?.buildings ?? 0, parts: r?.parts?.length ?? 0, stations: stations(ready), missing, error: String(error) }), sent: new Set() };
+    const run = { seq: joined({ ...V.record(st, ready), secs, machines: placed().reduce((n, j) => n + j.n * j.times, 0), buildings: r?.buildings ?? 0, parts: r?.parts?.length ?? 0, stations: stations(ready), missing, error: String(error) }), sent: new Set() };
     solos.clear();
-    for (const [key, one] of single) solos.set(key, { sign: signOf(key), ...one, run });
-    if (!all) return show();
+    for (const [key, one] of single) solos.set(key, { sign: sign(key), ...one, run });
+    if (!all || unplanned()) return show();
     whole = { sign: mark, str, error: String(error), buildings: r?.buildings ?? 0, parts, run, retry: !!r?.partsFailed };
     show();
     toast(error ? `没拼成一张：${error}` : parts.length ? `拼好了，建筑多，可以分 ${parts.length} 份贴` : '拼好了，复制后贴一次就行', { kind: error ? 'warn' : 'ok' });
@@ -195,13 +221,13 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     /** 点「生成蓝图」：排还没有的；都有了、只差拼的就拼，拼过了就全部重排 */
     go() {
       if (busy()) return; // 第一张还没开排时连点两下
-      const bad = Object.entries(plan?.plots ?? {}).find(([, r]) => r.error);
+      const bad = unplanned();
       if (bad) {
-        G.select(st, bad[0]);
+        G.select(st, bad);
         show();
-        return toast(V.errorOf(st, ...bad), { kind: 'warn' });
+        return toast(me.error || '后台没回话，再试一次', { kind: 'warn', settings: true });
       }
-      if (!jobs.length) return toast('先勾一个位置', { kind: 'warn' });
+      if (!jobs.length) return toast('先勾一个位置', { kind: 'warn', settings: true });
       const left = jobs.filter((j) => !done(j));
       copies.clear();
       home = st.globe.at;
@@ -257,7 +283,7 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     /** 左上角写哪块的目标：正排着图的时候一块一块换过去，左上角还是开排前选中的那块，先不给改 */
     get goal() {
       const lock = busy(), key = lock ? home : st.globe.at, on = st.globe.on;
-      return { key, st: lock ? G.plotState(st, key) : st, name: on.length > 1 ? plotOf(key).name : '', none: !on.length, lock };
+      return { key, st: display(key, lock ? G.plotState(st, key) : st), name: on.length > 1 ? plotOf(key).name : '', none: !on.length, lock };
     },
     /** 要排的几张一共走到几成。p 是正在排的那张走到几成（不知道给空的） */
     progress(p) {
@@ -311,21 +337,30 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     /** 反馈带的：勾了哪几块、各做什么 */
     record: () => V.record(st, st.globe.on),
     /** 改了画布上这张的物流站：存着的那份跟着换，拼好的那张不算数了 */
-    edited() {
+    edited(warper) {
       if (!on() || !shown) return;
-      keepShot(shown);
+      const keep = shots.get(shown).keepWarpers ?? [];
+      if (warper != null && !keep.includes(warper)) keep.push(warper);
+      keepShot(shown, keep);
       drawFor(jobs.find((j) => j.id === shown));
     },
     /** 拼成的那一张走到哪了：run 正在一张一张排，wait 有的还没排、或者还没拼，join 正在拼，whole 拼好了，apart 没拼成（或者有的图没排成），只能一块一块复制 */
     get stage() {
       if (now) return 'run';
-      if (!fresh || !jobs.length || jobs.some((j) => !shots.has(j.id))) return 'wait';
+      if (!fresh || moving || !jobs.length || unplanned() || jobs.some((j) => !shots.has(j.id))) return 'wait';
       if (!allDone()) return 'apart';
       const s = sign();
-      return joining === s ? 'join' : whole?.sign !== s ? 'wait' : whole.error ? 'apart' : 'whole';
+      return joining?.sign === s ? 'join' : whole?.sign !== s ? 'wait' : whole.error ? 'apart' : 'whole';
     },
     /** 拼好的那一张（没拼好是 null） */
     get whole() { return on() && me.stage === 'whole' ? whole : null; },
+    /** 手填的座数改了，即使凑整后还能用同一张底图，也要等重拼才显示实数。 */
+    ownRate() {
+      G.ownRate(st);
+      if (!on() || !consumeMode(st)) return;
+      whole = joining = null;
+      for (const p of G.picked(st)) if (p.key === st.globe.at || (p.same && p.twin === st.globe.at)) solos.delete(p.key);
+    },
     /** 拉到最多的几成：先照上次说的最多自己算，松手再问后台 */
     slide(fill) { moving = st.globe.at; G.slide(st, fill, plan); },
     /** 拉了又拉回原处，没改 */
@@ -346,9 +381,11 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
       return true;
     },
     /** 放大看着一块、图也好了：画布左上角的「只复制这一块」 */
-    sheets: () => (near && ui.look === 'done' && !now ? V.sheetRows(st, { jobs, shots, shown, copies, main: me.stage === 'apart' }) : ''),
+    sheets: () => (near && ui.look === 'done' && !now && (me.whole || me.stage === 'apart' || soloOf(st.globe.at)) ? V.sheetRows(st, { jobs, shots, shown, copies, main: me.stage === 'apart' }) : ''),
     /** 画布上的整颗星 */
     map: () => planetMap(st, rows(), nameOf, { at: me.goal.key, pics: picsNow(), busy: busy() }),
+    /** 别的已经复制过：地上多半有对齐用的信标了 */
+    begun: (key) => !!whole?.parts?.some((p) => p.copied) || rows().some((r) => r.key !== key && r.copied),
     /** 分开贴的第 i 份复制过了 */
     partCopied(i) {
       if (!whole?.parts?.[i]) return;
@@ -357,6 +394,8 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     },
     /** 右栏：分开粘贴（拼好了、建筑多的才有） */
     parts: () => V.partsBlock(me.whole?.parts),
+    /** 右栏：推荐贴图的 mod */
+    mod: V.modBlock,
     /** 右栏的总账 */
     ledger: () => V.ledgerBlock(ledger(), nameOf, { open, charge: charge() }),
     /** 看整颗星时底栏的读数：[名字, 数, 单位]。用电、发电排完才写，同右栏 */
@@ -367,6 +406,7 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     /** 「生成蓝图」下面那行小字 */
     get sub() {
       if (!st.globe?.on.length) return '先勾一个位置';
+      if (fresh && unplanned()) return '先改好设置';
       const left = jobs.filter((j) => !done(j));
       if (!left.length && jobs.length) return whole?.sign === sign() ? '全部重新排一遍' : '图都排好了，只差拼成一张';
       const secs = left.reduce((n, j) => n + secsOf(j), 0);

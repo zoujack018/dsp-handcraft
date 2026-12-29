@@ -40,7 +40,7 @@ export const ABOUT = {
         },
         {
           q: '蓝图能贴在星球的什么位置？',
-          a: ['左栏「建设纬度」默认「赤道」，间距只适合贴在赤道附近。要贴到别的纬度，选「高纬度」再生成：南北纬 64.8° 以内都能贴，极地不行。高纬度排出来太高（超过 50 行）的，会压扁一点；压不了就分成两块，跨 46.8° 线贴，贴的时候吸在线上。'],
+          a: ['默认选「赤道」，只能贴在赤道附近。选「高纬度」最远能贴到南北纬 64.8°，具体看图的宽和高。接了物流站的整条产线太高时，可能会跨 46.8° 线排。贴在哪儿看图下提示。'],
         },
         {
           q: '贴的时候游戏说设施数量超了怎么办？',
@@ -48,11 +48,11 @@ export const ABOUT = {
         },
         {
           q: '生成一张要等多久？',
-          a: ['几十台的小产线几秒到几十秒，几百台的大产线要几分钟。点「生成蓝图」之前，按钮下面会写预计用时。「搜索力度」选「美观」会多花些时间，尽量把图排成和屏幕差不多的横向形状。'],
+          a: ['几十台的小产线几秒到几十秒，几百台的大产线要几分钟。选「整条产线」时，有预估用时就显示在生成按钮上。图太大时可能只提醒排得慢。「搜索力度」选「美观」会多花些时间，尽量把图排成和屏幕差不多的横向形状。'],
         },
         {
           q: '生成的蓝图靠得住吗？',
-          a: ['每张蓝图出来以后都会另外检查一遍：建筑有没有相撞、传送带接没接上、分拣器够不够得着、电有没有供到，结果列在「检查」里。没通过的图页面会明说，不建议贴。'],
+          a: ['出图后会检查建筑碰撞、传送带连接、分拣器距离和供电。有问题先看图下提示。无带产线看「建造步骤」。重贴能解决的分拣器问题不提示。'],
         },
         {
           q: '和从蓝图网站下载现成的蓝图有什么不同？',
@@ -61,6 +61,14 @@ export const ABOUT = {
         {
           q: '我只想算配比，不要蓝图',
           a: ['用[量产计算器](calc/)：选目标和每分钟产量，列出每种设备要几台、要多少原料、大约用多少电。算好的产线点「生成蓝图」就带回这里排。'],
+        },
+        {
+          q: '为什么台数和量产计算器不一样？',
+          a: ['量产计算器按配方算，正好够用。', '几种成品抢同一种料时，蓝图会多放几台，免得有的断料。', '只做一种时，有时会少放一台，产量差不到 1%。'],
+        },
+        {
+          q: '多放的机器会多用矿吗？',
+          a: ['看你拿走多少。', '成品堆满了，机器就停，不会多用。', '一直拿走的话，多做出来的那点也要用矿。'],
         },
         {
           q: '会收集我的数据吗？',
@@ -108,7 +116,7 @@ export const ABOUT = {
         },
         {
           q: 'Where on the planet can I paste it?',
-          a: ['"Build latitude" in the left panel defaults to "Equator", whose spacing only fits near the equator. To paste elsewhere, pick "High latitude" before you generate: it fits anywhere within 64.8° N/S, but not the polar caps. At high latitude, a layout taller than 50 rows is squeezed a little; if that does not work, it is split into two parts pasted across the 46.8° line, snapping to the line.'],
+          a: ['The default “Equator” setting only fits near the equator. “High latitude” reaches up to 64.8° north or south, depending on the width and height. A tall full line with stations may span the 46.8° line. Check the placement tips below the blueprint.'],
         },
         {
           q: 'The game says the blueprint has too many facilities. What now?',
@@ -116,11 +124,11 @@ export const ABOUT = {
         },
         {
           q: 'How long does it take?',
-          a: ['A small line of a few dozen buildings takes seconds to tens of seconds; a few hundred buildings take minutes. The estimate is shown under the Generate blueprint button before you start. The Polished search effort takes longer and aims for a wide layout close to the shape of your screen.'],
+          a: ['A small line of a few dozen buildings takes seconds to tens of seconds; a few hundred buildings take minutes. For “Full line”, the Generate button shows an estimate when available. Large jobs may show a warning instead. The Polished search effort takes longer and aims for a wide layout close to the shape of your screen.'],
         },
         {
           q: 'Can I trust the result?',
-          a: ['Every blueprint is checked independently after it is generated: building collisions, belt connections, sorter reach and power coverage. The outcome is listed under Checks. If a layout fails, the page says so and you should not paste it.'],
+          a: ['We check for building collisions, belt connections, sorter reach and power coverage. Look below the blueprint for warnings. For “Beltless”, open “Build steps” for the guide. Sorter warnings that a second paste fixes are skipped.'],
         },
         {
           q: 'How is this different from downloading a ready-made blueprint?',
@@ -129,6 +137,14 @@ export const ABOUT = {
         {
           q: 'I only want the ratios, not a blueprint',
           a: ['Use the [production calculator](calc/): pick targets and rates per minute and it lists how many of each building, how much raw material and roughly how much power you need. From there, Generate blueprint brings the line back here.'],
+        },
+        {
+          q: 'Why are the building counts different from the production calculator?',
+          a: ['The production calculator works from the recipes, so the count is exactly enough.', 'When several products compete for the same material, the blueprint adds a few machines so none of them runs dry.', 'With a single product it sometimes uses one machine fewer. Output drops by less than 1%.'],
+        },
+        {
+          q: 'Do the extra machines use more ore?',
+          a: ['It depends on how much you take away.', 'Once the products back up, the machines stop and use nothing extra.', 'If you keep taking everything, the extra output uses ore too.'],
         },
         {
           q: 'Do you collect my data?',
@@ -158,7 +174,7 @@ export const ABOUT = {
         },
         {
           q: '「外部供应」是什么意思？',
-          a: ['清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂也当外部供应，不在这条线里做。'],
+          a: ['清单里不想自己造的东西，点那一行配方的下拉、选「外部供应」，它就改成从别处运来，不再算它上游的设备和原料。喷涂用的增产剂默认外供。把同级增产剂也选作目标，就在这条线里做。'],
         },
         {
           q: '算好了怎么变成蓝图？',
@@ -190,7 +206,7 @@ export const ABOUT = {
         },
         {
           q: 'What does External supply mean?',
-          a: ['If you would rather not make something in the list yourself, open the recipe dropdown on its row and pick External supply. It is then brought in from elsewhere, and the buildings and raw materials upstream of it are no longer counted. Proliferator for spraying is treated as external supply too and is not made in the line.'],
+          a: ['If you would rather not make something in the list yourself, open the recipe dropdown on its row and pick External supply. It is then brought in from elsewhere, and the buildings and raw materials upstream of it are no longer counted. Proliferator comes from outside by default. Add the same grade as a target to make it on this line.'],
         },
         {
           q: 'How do I turn the result into a blueprint?',
@@ -272,16 +288,16 @@ export const ABOUT = {
         { q: '能看到什么？', a: ['每颗恒星的类型和距离，每颗行星的类型、有没有潮汐锁定。', '最近的 O 型星、蓝巨星、黑洞、中子星、白矮星。', '八种珍奇各自最近在哪颗星。'] },
         { q: '八种珍奇是哪些？', a: ['可燃冰、金伯利矿石、分形硅石、有机晶体、光栅石、刺笋结晶、单极磁石、硫酸。'] },
         {
-          q: '为什么看 6 ly 和 12 ly？',
+          q: '为什么看 6 光年和 12 光年？',
           a: [
-            '6 ly：宇宙探索 3 级就能看到机甲 6 ly 内星系的储量和珍奇。离得近，运输船来回也快。',
-            '12 ly：单极磁石只在中子星、黑洞的星系里，64 颗恒星的星区里最近的一般在 20 ly 左右。玩家挑好种子，常要它在 12 ly 内。',
+            '6 光年：宇宙探索 3 级就能看到机甲 6 光年内星系的储量和珍奇。离得近，运输船来回也快。',
+            '12 光年：单极磁石只在中子星、黑洞的星系里，64 颗恒星的星区里最近的一般在 20 光年左右。玩家挑好种子，常要它在 12 光年内。',
           ],
         },
-        { q: '怎么找想要的种子？', a: ['在「找种子」里勾条件，点「往后找」。', '它从现在这个种子往后一个个试，找到的列在下面，点一下就能看。', '一次最多列 10 个，再点接着找。'] },
+        { q: '怎么找想要的种子？', a: ['在「找种子」里勾条件，点「开始找」。', '它从下一个种子开始试，找到的列在下面，点一下就能看。', '一次最多列 10 个，再点接着找。'] },
         { q: '和游戏里一样吗？', a: ['恒星、行星、有没有珍奇，和游戏算出来的一样。', '矿有多少没算，黑雾没算。'] },
         { q: '怎么发给别人？', a: ['点「分享」复制链接，别人打开就是同一个星区。'] },
-        { q: '数据会上传吗？', a: ['不会，都在你自己的浏览器里算。'] },
+        { q: '数据会上传吗？', a: ['星区在你自己的电脑上算。种子和搜索条件不上传。会记下打开和复制的次数、从哪个网站来、来过几天、屏幕和窗口大小、处理器线程数的大致范围，页面出错时记下错误信息。这些记录不含 IP 地址。'] },
       ],
     },
     en: {
@@ -305,10 +321,10 @@ export const ABOUT = {
             '12 ly: Unipolar Magnet only appears in neutron star and black hole systems, and in a 64-star cluster the nearest one is usually about 20 ly away. Players picking a good seed often want it within 12 ly.',
           ],
         },
-        { q: 'How do I find the seed I want?', a: ['Tick conditions under "Find seeds" and click "Find more".', 'It tries seeds one by one from the current one and lists the matches below. Click one to view it.', 'Each click lists up to 10. Click again to keep going.'] },
+        { q: 'How do I find the seed I want?', a: ['Tick conditions under "Find seeds" and click "Start search".', 'It starts with the next seed and lists the matches below. Click one to view it.', 'Each click lists up to 10. Click again to keep going.'] },
         { q: 'Is it the same as in the game?', a: ['Stars, planets and which rare resources exist match what the game generates.', 'Vein amounts and the Dark Fog are not worked out.'] },
         { q: 'How do I send it to someone?', a: ['Click "Share" to copy a link. Whoever opens it sees the same cluster.'] },
-        { q: 'Is anything uploaded?', a: ['No. Everything is worked out in your own browser.'] },
+        { q: 'Is anything uploaded?', a: ['Your computer calculates the cluster. Seeds and search conditions stay on your device. We count page opens and copies. We log the referring site, days visited, screen and window sizes, a rough range for the processor thread count and any page errors. These records exclude IP addresses.'] },
       ],
     },
   },
@@ -333,7 +349,7 @@ export const TIPS = {
       open: '提个问题',
       placeholder: '比如：分馏塔怎么摆最省地方？',
       send: '提交',
-      note: '只发你写的这段字，不带别的信息。',
+      note: '会附上你在看哪一页、用哪种语言，不带个人信息。',
       empty: '先写一下你的问题',
       sending: '发送中…',
       sent: '已收到，谢谢！',
@@ -3283,7 +3299,7 @@ export const TIPS = {
             },
             a: [
               '星球上的格子南北方向一样宽，东西方向不一样：离赤道越远，格子越窄；到了分界线，一圈的格数变少，格子一下又变宽，再接着变窄。两条分界线之间叫一段。半径 200 的星球赤道一圈 1000 格，28.8° 起 800 格，46.8° 起 600 格……建筑大小不变，蓝图里东西方向隔几格，贴到格子窄的地方，挨得紧的建筑就撞上了。化工厂并排隔 7 格，只在每段靠赤道的那一头放得下；隔 8 格，南北纬 75° 以内都能放。',
-              '一张蓝图还得整张落在同一个纬度段里，所以南北越长的蓝图能贴的纬度越窄。跨着两段复制的例外：要骑着分界线贴，两边格数的比也要和复制时一样。不跨段的蓝图，南北有几行，最远能贴到南北纬几度：',
+              '一张蓝图还得整张落在同一个纬度段里，所以南北越长的蓝图能贴的纬度越窄。跨着两段复制的例外：要骑着分界线贴，两边格数的比也要和复制时一样。下表只按行数算单段蓝图的纬度上限。图太宽或建筑挨得太紧，还得往赤道挪。',
               {
                 head: ['蓝图南北', '最远纬度（°）'],
                 rows: [
@@ -3291,7 +3307,8 @@ export const TIPS = {
                   ['11~15 行', '75.6'],
                   ['16~25 行', '64.8'],
                   ['26~50 行', '46.8'],
-                  ['超过 50 行', '28.8'],
+                  ['51~161 行', '28.8'],
+                  ['162 行起', '单段放不下'],
                 ],
               },
             ],
@@ -4299,9 +4316,9 @@ export const TIPS = {
             a: [
               '本站蓝图里的[流速监测器](belts/#traffic-monitor)已经和全息信标配好。两边通电后，看工厂上方的光环。刚开机时是浅灰色。',
               '手动设置时，在监测器和信标上填相同的 IP，比如 199。可用编号是 1～999，填 0 就断开联动。同一颗星球上再贴一份，要给新的一对换个编号。',
-              '等满 60 秒。最近一分钟出货达标，光环就亮绿，少了就亮红。门槛比目标低一点，货一批一批到也不会误报。刚开工时可能先亮红。',
+              '通电后，等面板上的「监测周期」跑满一次。最近一个周期内出货达标就亮绿，少了就亮红。门槛比目标低一点，货一批一批到也不会误报。刚开工时可能先亮红。',
               '看到红灯，先看成品带末端的仓库或物流站是不是满了。成品堵住也会让带子停下来。如果出口畅通，再回头查机器是否缺料、缺电。',
-              '只想看有没有断货，就把「目标流量」改为 0 个，「监测条件」选「大于」。这样一分钟内有一个通过就会亮绿。',
+              '只想看有没有断货，就把「目标流量」改为 0 个，「监测条件」选「大于」。最近一个周期内有货通过就亮绿。',
             ],
           },
           {
@@ -6097,7 +6114,7 @@ export const TIPS = {
             nav: '风力涡轮机成就要几台',
             a: [
               '在母星建满 200 台风力涡轮机就够了。母星的风能利用率是 100%，每台 300 kW，合起来正好 60 MW。工厂用不完这些电也能拿成就。',
-              '想一次铺好，打开[蓝图生成器的 60 MW 风电阵列](../?s=60r2wind)。链接已选好「消耗」里的「风力涡轮机」，把「风能利用率」改成这颗星球的数值，再点「生成蓝图」。',
+              '想一次铺好，打开[蓝图生成器的 60 MW 风电阵列](../?s=60r2wind)。按下表填风机座数，再点「生成蓝图」。生成器按 100% 风能估算功率。',
               '按星球信息里的「风能利用率」查最少台数。',
               {
                 head: ['星球条件', '风机（台）', '每台功率（kW）'],
@@ -6142,7 +6159,7 @@ export const TIPS = {
                 ],
               },
               '光能利用率在两行之间，按较低的那行备料就够。比如 105% 可以照 100% 那行铺 500 块。',
-              '没跳成就，点开最外排几块板看「光照」。星球是 100%，板子却只有 80%，先等整片都晒到太阳。星球本身只有 80%，每块最多 288 kW。把生成器的「光能利用率」改成 80%，排数改成 25，列数仍填 25，一共 625 块。',
+              '没跳成就，点开最外排几块板看「光照」。星球是 100%，板子却只有 80%，先等整片都晒到太阳。星球本身只有 80%，每块最多 288 kW。在生成器里填 25 排、25 列，共 625 块。显示功率按 100% 光能估算。',
             ],
           },
           {
@@ -6499,7 +6516,7 @@ export const TIPS = {
       open: 'Ask a question',
       placeholder: 'For example: what’s the most compact way to lay out fractionators?',
       send: 'Send',
-      note: 'Only the text you write is sent, nothing else.',
+      note: 'We also send which page and language you are using. No personal info.',
       empty: 'Write your question first',
       sending: 'Sending…',
       sent: 'Got it, thank you!',
@@ -9512,7 +9529,7 @@ export const TIPS = {
             },
             a: [
               'Cells on a planet are equally tall north to south, but not equally wide east to west. The farther from the equator, the narrower they get. At certain latitudes the number of cells around the planet drops, so cells are suddenly wide again, and then start to narrow once more. The strip between two of these latitudes is called a band. On a radius-200 planet there are 1,000 cells around the equator, 800 from 28.8°, 600 from 46.8°, and so on. Buildings keep their size, so where cells are narrow, buildings packed a given number of cells apart east to west end up closer together and can collide. Chemical Plants side by side 7 cells apart only fit in the part of each band nearest the equator; 8 cells apart fit anywhere within 75° of the equator.',
-              'A blueprint must also lie entirely within one latitude band, so the taller it is north to south, the fewer latitudes it can go to. One copied across two bands is the exception: paste it across a line between bands, where the two cell counts have the same ratio as where you copied it. For a blueprint within one band, how far from the equator each height can go:',
+              'A blueprint must also lie entirely within one latitude band, so the taller it is north to south, the fewer latitudes it can go to. One copied across two bands is the exception: paste it across a line between bands, where the two cell counts have the same ratio as where you copied it. The table shows the limit for each height within one band. Wide layouts or closely spaced buildings may need to stay nearer the equator.',
               {
                 head: ['Blueprint height', 'Farthest latitude (°)'],
                 rows: [
@@ -9520,7 +9537,8 @@ export const TIPS = {
                   ['11 to 15 rows', '75.6'],
                   ['16 to 25 rows', '64.8'],
                   ['26 to 50 rows', '46.8'],
-                  ['More than 50 rows', '28.8'],
+                  ['51 to 161 rows', '28.8'],
+                  ['162 rows or more', 'Too tall for one band'],
                 ],
               },
             ],
@@ -10568,9 +10586,9 @@ export const TIPS = {
             a: [
               'The [Traffic Monitor](belts/#traffic-monitor) in a blueprint from this site is already linked to the Holo Beacon. Power both devices and look at the ring above the factory. It starts out light gray.',
               'For a manual setup, give both devices the same number, for example IP 199. Choose a number from 1 to 999. Set it to 0 to disconnect. If you paste another copy on the same planet, give the new pair a different IP.',
-              'Wait 60 seconds. The ring turns green if deliveries over the last minute meet the threshold, red if they fall short. The threshold sits a little below the target, so items arriving in batches won’t trigger a false red. You may briefly see red at startup.',
+              'After power comes on, wait one full Cycle as set on the monitor. The ring turns green if deliveries over the last cycle meet the threshold and red if they fall short. The threshold sits a little below the target, so items arriving in batches won’t trigger a false red. You may briefly see red at startup.',
               'If the beacon turns red, check whether the storage box or station at the end of the belt is full. A backed-up belt can stop moving too. If the output is clear, check the machines for missing inputs or power.',
-              'To watch for a complete stop, set Target flow to 0 and Condition to “greater than”. One item in the last minute is enough to turn the ring green.',
+              'To watch for a complete stop, set Target flow to 0 and Condition to “greater than”. One item in the last cycle is enough to turn the ring green.',
             ],
           },
           {
@@ -12404,7 +12422,7 @@ export const TIPS = {
             nav: '“No coal? No problem!”',
             a: [
               'Build 200 Wind Turbines on your starting planet. Its Wind Energy Ratio is 100%, so each turbine supplies up to 300 kW. That gives you exactly 60 MW, even if your factory uses less.',
-              'Open the [60 MW wind array in the blueprint generator](../?s=60r2wind). Wind Turbine is already selected from the Consume tab. Set Wind power ratio to the value on your planet and click Generate blueprint.',
+              'Open the [60 MW wind array in the blueprint generator](../?s=60r2wind). Enter the turbine count from the table and click Generate blueprint. The power estimate assumes 100% wind.',
               'Use the Wind Energy Ratio in the planet info to find the minimum count.',
               {
                 head: ['Planet ratio', 'Turbines', 'Per turbine (kW)'],
@@ -12449,7 +12467,7 @@ export const TIPS = {
                 ],
               },
               'Between two rows, use the lower ratio to be safe. At 105%, for example, the 500 panels listed for 100% will do.',
-              'Still short? Click a few panels around the edges and check Intensity. If the planet has a 100% ratio but a panel reads 80%, wait for the whole block to get full sun. If the planet itself has an 80% ratio, each panel tops out at 288 kW. Set the Solar Energy Ratio to 80% in the generator and use 25 rows of 25 for 625 panels.',
+              'Still short? Click a few panels around the edges and check Intensity. If the planet has a 100% ratio but a panel reads 80%, wait for the whole block to get full sun. If the planet itself has an 80% ratio, each panel tops out at 288 kW. Enter 25 rows and 25 columns for 625 panels. The power estimate assumes a 100% Solar Energy Ratio.',
             ],
           },
           {

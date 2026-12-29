@@ -20,7 +20,13 @@ export function restore(calc) {
   }
   if (!pages.length) return null;
   const state = pages[0];
-  state.goals = mergeGoals(pages.flatMap((p) => p.goals));
+  const goals = pages.flatMap((p) => p.goals);
+  state.goals = mergeGoals(goals);
+  // 旧档的功率、光子数没截成三位小数。同名目标合计后照旧清单取整。
+  for (const g of state.goals) {
+    const per = calc.energyPer(state, g.name);
+    if (per && !goals.some((t) => t.name === g.name && t.n)) g.n = Math.max(1, Math.ceil(g.rate / per - 1e-6));
+  }
   return { state, merged: Math.max(0, pages.length - 1) };
 }
 

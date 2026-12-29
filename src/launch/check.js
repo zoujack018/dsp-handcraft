@@ -280,6 +280,7 @@ export function checkLaunchArray(str, { narrow = null, zone = null } = {}) {
     const e = B[s.outputObjIdx];
     if (!isBelt(t) || !sailSet.has(t.index)) { err(`分拣器 ${s.index} 不是从${L.itemName}带上取料`); continue; }
     if (!e || e.itemId !== kind) { err(`分拣器 ${s.index} 没送进${L.name}`); continue; }
+    if (s.filterId && s.filterId !== L.item) err(`${L.name} ${e.index} 的分拣器过滤掉了原料`);
     if (Math.hypot(P(s).x - P(t).x, P(s).y - P(t).y) > 0.01) err(`分拣器 ${s.index} 取料那头不在带子 ${t.index} 上`);
     const reach = Math.hypot(P(s, 1).x - P(e).x, P(s, 1).y - P(e).y);
     if (Math.abs(reach - L.reach) > 0.01) err(`分拣器 ${s.index} 送料那头离${L.name}中心 ${reach.toFixed(4)} 格（原图 ${L.reach}）`);

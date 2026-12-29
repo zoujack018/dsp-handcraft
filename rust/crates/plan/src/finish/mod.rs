@@ -18,6 +18,7 @@ pub mod ctx;
 pub mod ends;
 pub mod ground;
 mod heap;
+mod hurt;
 pub mod lat;
 pub mod path;
 mod pilers;
@@ -26,12 +27,13 @@ pub mod reroute;
 pub mod seats;
 pub mod space;
 pub mod stations;
+mod ways;
 
 use seats::{Coat, Seat};
 
 pub use ctx::{group_ids, groups_graph, AttachTry, FinishCtx, FinishError, FinishTask};
 
-use crate::power::{power_type, PowerOpts};
+use crate::power::{power_type, Ew, PowerOpts};
 use data::rules::coater::belt_hits_coater;
 use data::{power_cells, ItemId, SPRAY_LEVELS};
 use model::golden::Value;
@@ -98,6 +100,7 @@ pub fn power_opts(ctx: &FinishCtx) -> PowerOpts {
 struct PowerSites {
     reserve: Vec<[f64; 2]>,
     item: Option<ItemId>,
+    nodes: Vec<Site>,
 }
 
 /// 接好站的布局，和替喷涂机留的位置
@@ -129,14 +132,20 @@ fn attach(
         max_width: ctx.max_width,
         max_height: ctx.max_height,
         max_level: if from.no_lift == Some(true) { 0 } else { 6 },
-        site_limit: 6,
+        site_limit: if ctx.strip { 12 } else { 6 },
         heur: ctx.attach_heur,
         slots,
         avoid: &ctx.avoid_stations,
         west: &ctx.west_items,
         reserve: &[],
         reserve_item: None,
+        towers: None,
         split: false,
+        near: ctx.strip,
+        ring: match ctx.power_options.ew {
+            Some(Ew::Cross { cells, .. }) if ctx.strip => Some(cells),
+            _ => None,
+        },
         keep: 0,
         coat,
         shuffle,
@@ -160,6 +169,7 @@ fn attach(
                 .flat_map(|n| power_cells(item, n.x, n.y).to_vec())
                 .collect(),
             item: Some(item),
+            nodes: pre.nodes,
         }
     };
     let keep = ctx.attach_keep.unwrap_or(ATTACH_KEEP);
@@ -210,6 +220,16 @@ fn attach(
     let o = stations::AttachOpts {
         reserve: &s.reserve,
         reserve_item: s.item,
+        split: ctx.strip,
+        towers: ctx
+            .power
+            .filter(|_| ctx.strip)
+            .map(|p| stations::Towers {
+                nodes: &s.nodes,
+                power: p,
+                kind: power_type(p),
+                opts: &po,
+            }),
         ..opts.clone()
     };
     if let Some(x) = attach::attach_seats(graph, from, &o, None) {
@@ -237,6 +257,10 @@ fn power_room(
     if power::place_power(graph, &l, ty, &po).uncovered == 0.0 {
         return l;
     }
+    // 接站时留着的那一组还在，就不用挪
+    if l.power_reserve.is_some() {
+        return l;
+    }
     let mut keep: Vec<u32> = Vec::new();
     for _ in 0..ROOM_TRIES {
         let want = power::place_power(
@@ -253,6 +277,7 @@ fn power_room(
             return l;
         }
         let o = stations::ClearOpts {
+            fence: ctx.strip,
             kind: power,
             item_id: ItemId(want.item_id),
             keep: crate::power::STUB_KEEP,
@@ -287,7 +312,9 @@ pub fn hold_power(graph: &Graph, l: &mut Layout, power: PowerKind, po: &PowerOpt
     let pp = power::place_power(graph, l, power_type(power), po);
     let e = &pp.extend;
     let inside = e.left == 0.0 && e.right == 0.0 && e.bottom == 0.0 && e.top == 0.0;
-    if pp.uncovered == 0.0 && (inside || l.power_reserve.is_none()) {
+    // 跨线图的一块又长又满，常有几处还够不着：够得着的那些照样先占住，不然后面铺的带子把它们也挤没了
+    let part = l.power_reserve.is_none() && matches!(po.ew, Some(Ew::Cross { .. }));
+    if (pp.uncovered == 0.0 && (inside || l.power_reserve.is_none())) || part {
         l.power_reserve = Some(PowerReserve {
             kind: power.as_str().to_string(),
             item_id: Some(pp.item_id),
@@ -365,6 +392,7 @@ pub fn finish_one(graph: &Graph, cand: &Layout, ctx: &FinishCtx) -> FinishOut {
 
 fn finish_once(graph: &Graph, cand: &Layout, ctx: &FinishCtx, shuffle: u64) -> FinishOut {
     let mut l = cand.clone();
+    hurt::start(ctx.strip);
     let edge = ctx.station.as_ref().is_some_and(|s| s.edge);
     if let Some(s) = ctx.station.as_ref().filter(|s| !s.edge) {
         l.station_type = Some(s.kind);
@@ -372,6 +400,7 @@ fn finish_once(graph: &Graph, cand: &Layout, ctx: &FinishCtx, shuffle: u64) -> F
     let other = search_other(&l, ctx.aw);
     // 段两头没用上的那一格裁掉，裁在搜索之后，不进代价
     ends::trim_segment_ends(graph, &mut l);
+    ways::keep(graph, &mut l, ctx);
     let mut seats = Vec::new();
     if edge {
         // 换先后的几遍里隔一遍不管整齐：非要并排，小图有时得多占一两成的地，两样都接出来，最后连占地带整齐一起比
@@ -447,6 +476,8 @@ fn finish_once(graph: &Graph, cand: &Layout, ctx: &FinishCtx, shuffle: u64) -> F
             room: ctx.piler_room,
             room_reserve: (ctx.power.is_some() && ctx.spray == 0).then_some(&later),
             inside: false,
+            rows: spare_rows(&l, ctx),
+            joined: if ctx.way_out > 0 { &ctx.west_items } else { &[] },
             plan: ctx.spray_plan,
             line_cap: ctx.spray_cap,
             tidy: ctx.spray_tidy,
@@ -458,8 +489,10 @@ fn finish_once(graph: &Graph, cand: &Layout, ctx: &FinishCtx, shuffle: u64) -> F
             true => seats::rows(&l, &seats),
             false => Vec::new(),
         };
-        // 接了站的喷涂图：增产剂带先不许绕到图外面，全喷上了就用它；有喷不上的再放开从头放（跨线的块照旧）
-        let try_within = ctx.spray > 0 && !l.stations.is_empty() && ctx.west_items.is_empty();
+        // 接了站的喷涂图：增产剂带先不许绕到图外面，全喷上了就用它；有喷不上的再放开从头放（跨线的块放开时也不出上限）
+        let try_within = ctx.spray > 0
+            && !l.stations.is_empty()
+            && (!ctx.strip || o.rows.is_some());
         let within = |pins: &[Cell]| {
             let mut l = l.clone();
             let o = addons::AddonOpts {
@@ -507,6 +540,18 @@ fn finish_once(graph: &Graph, cand: &Layout, ctx: &FinishCtx, shuffle: u64) -> F
     FinishOut::Done(Box::new(Finished { layout: l, pre }))
 }
 
+/// 跨线的块离上限还差几行：下面、上面各能给增产剂带让几行（先给不挨接缝的那边，一边最多两行）。不跨线的、没有上限的不管
+fn spare_rows(l: &Layout, ctx: &FinishCtx) -> Option<[f64; 2]> {
+    let cap = ctx.max_height.filter(|&m| m > 0.0)?;
+    let Some(Ew::Cross { south, .. }) = ctx.power_options.ew else {
+        return None;
+    };
+    let left = (cap - l.height).max(0.0);
+    let outer = left.min(2.0);
+    let inner = (left - outer).min(2.0);
+    Some(if south { [outer, inner] } else { [inner, outer] })
+}
+
 /// 增产剂带超过运力的布局，代价多算面积的几成
 const OVERLOAD: f64 = 0.2;
 
@@ -530,7 +575,15 @@ pub fn finish_tail(graph: &Graph, l: &mut Layout, ctx: &FinishCtx, other: f64) {
             let e = &now.extend;
             let grows = e.left != 0.0 || e.right != 0.0 || e.bottom != 0.0 || e.top != 0.0;
             if now.uncovered != 0.0 || grows {
-                power::fit_placement(graph, l, ty, &r.nodes, &po).unwrap_or(now)
+                power::fit_placement(graph, l, ty, &r.nodes, &po).unwrap_or_else(|| {
+                    if now.uncovered == 0.0 {
+                        return now;
+                    }
+                    match power::mend_placement(graph, l, ty, &r.nodes, &po) {
+                        Some(p) if p.uncovered < now.uncovered => p,
+                        _ => now,
+                    }
+                })
             } else {
                 now
             }
@@ -539,6 +592,8 @@ pub fn finish_tail(graph: &Graph, l: &mut Layout, ctx: &FinishCtx, other: f64) {
         let pw = l.power.as_ref().expect("刚放好");
         if pw.uncovered != 0.0 {
             let msg = format!("{} 个工厂/分拣器不在{}范围内", num(pw.uncovered), pw.name);
+            let k = pw.ew_scale.unwrap_or([1.0, 1.0]);
+            hurt::note_power(l, &power::far_from(graph, l, ty, &po), pw.cover, k);
             reject(l, PenaltyKind::Power, msg);
         }
     }
@@ -605,6 +660,7 @@ pub fn finish_tail(graph: &Graph, l: &mut Layout, ctx: &FinishCtx, other: f64) {
         space::space_stats(graph, l)
     });
     l.final_cost = Some(l.area + l.belts + other + l.spray_mess.unwrap_or(0.0));
+    l.hurt = hurt::take();
 }
 
 /// looseRows({ ...L, graph: { rowSide } }, L.origin?.y ?? 0) 有没有（route.js）：排紧的行离分割线的距离还对不对

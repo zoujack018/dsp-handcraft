@@ -100,6 +100,24 @@ const SPRAY_MODES = ['extra', 'speed', 'machines', 'power', 'last'];
 
 const ids = (a) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
 
+/** 普通产线按物品合计每分钟产量，保留第一次出现的顺序。 */
+export function mergeRates(targets, key = 'id') {
+  if (targets.length < 2) return targets;
+  const byItem = new Map();
+  for (const t of targets) {
+    const first = byItem.get(t[key]);
+    byItem.set(t[key], first ? { ...first, rate: Number((first.rate + t.rate).toFixed(9)) } : t); // 0.1 + 0.2 不留一长串尾数
+  }
+  return byItem.size === targets.length ? targets : [...byItem.values()];
+}
+
+/** 方阵跟着唯一的阵列目标走。行列与座数不符时以座数为准。 */
+export function handoffGrid(grid, targets) {
+  const { rows, cols } = grid ?? {};
+  if (targets.length !== 1 || ![rows, cols].every((v) => Number.isInteger(v) && v > 0 && v <= 999)) return null;
+  return targets[0].n == null || targets[0].n === rows * cols ? { rows, cols } : null;
+}
+
 /** 解析地址里的 #plan=，没有或格式不对返回 null */
 export function readHandoff(hash) {
   const m = /(?:^#|&)plan=([^&]*)/.exec(hash || '');
@@ -114,6 +132,8 @@ export function readHandoff(hash) {
   const targets = (Array.isArray(p.targets) ? p.targets : [])
     .map((t) => {
       const out = { id: Number(t?.id), rate: Number(t?.rate) };
+      // 新版计算器带过来的能源阵列另传座数，逐行喷涂设置不同时也能保留原数量。
+      if (Number.isSafeInteger(t?.n) && t.n > 0) out.n = t.n;
       if (Number.isFinite(t?.belts) && t.belts > 0) out.belts = t.belts;
       if (Number.isInteger(t?.stations) && t.stations >= 1) out.stations = t.stations;
       return out;
@@ -135,7 +155,8 @@ export function readHandoff(hash) {
   const rare = typeof p.rare === 'boolean' ? p.rare : null;
   const share = p.from === SHARE;
   const sprayMode = SPRAY_MODES.includes(p.sprayMode) ? p.sprayMode : null;
-  return { targets, ext, recipes, options, labstack, sprayMode, sprayOf: cleanSprayOf(p.sprayOf), defs: readDefs(p.defs), auto: p.auto !== false && !beltless && !tower && !share, from: typeof p.from === 'string' ? p.from.slice(0, 40) : null, beltless, tower, settings, rare, rareOff: rare == null ? null : ids(p.rareOff), share };
+  const grid = handoffGrid(p.grid, targets);
+  return { targets, ext, recipes, ...(grid ? { grid } : {}), options, labstack, sprayMode, sprayOf: cleanSprayOf(p.sprayOf), ...(p.manualSpray === true ? { manualSpray: true } : {}), ...(p.shared ? { shared: true } : {}), defs: readDefs(p.defs), auto: p.auto !== false && !beltless && !tower && !share, from: typeof p.from === 'string' ? p.from.slice(0, 40) : null, beltless, tower, settings, rare, rareOff: rare == null ? null : ids(p.rareOff), share };
 }
 
 /**

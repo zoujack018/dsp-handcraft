@@ -2,7 +2,7 @@
 //
 // 为什么切：贴的时候游戏只用一个核，每座建筑（分拣器除外）都要和图里的每一座比一遍，时间跟着建筑数的平方长。切成五份，每份比的次数大约是整张的 1/25。
 // 怎么对得上：每一份都写全 12 条带的区（南北共 23 个），两极空着也写：只写到用着的带，对齐的位置就密（写到 57.6° 是隔 1.8°），差几格就错开。几条纬度带的格子要同时对齐，一圈只有 20 个位置（隔 18°，赤道上 50 格），光标差几格都会吸到同一个上，纬度不管。
-//   让玩家站着别动、指自己脚下（12/27 量过：指头一份的正中间不行，那里离对齐的线能差 41 格，会吸到隔壁去）。
+//   每一份都在 0 号经线边上同一处带一座全息信标，后贴的对着它贴（用户 12/28 出的主意；12/27 量过：指头一份的正中间不行，那里离对齐的线能差 41 格）。
 // 哪里能切：接着的不拆；分两次贴游戏管得更严的（Field.strict）也不拆。剩下的按经度分，赤道头一段在光标左右，贴下去就在人身边。
 import { areasOf } from './join.js';
 import { STRICT_FAR } from './check.js';
@@ -41,10 +41,11 @@ function nameOf(side, half, bands) {
 }
 
 const FULL = BANDS.length - 1;
-/** 只留 list 里的几座，编号重排；区写全，抓法和整张一样 */
-function cut(bp, list, shortDesc, desc) {
+/** 只留 list 里的几座，编号重排；区写全，抓法和整张一样。mark：每一份都在同一处带上的信标（join.js 的 markSpot），没有就不带 */
+function cut(bp, list, shortDesc, desc, mark) {
   const to = new Map(list.map((i, k) => [i, k])), of = (i) => (i < 0 ? -1 : to.get(i)), areas = areasOf(FULL), more = FULL - bp.primaryAreaIdx;
   const buildings = list.map((i, index) => ({ ...bp.buildings[i], index, areaIndex: bp.buildings[i].areaIndex + more, outputObjIdx: of(bp.buildings[i].outputObjIdx), inputObjIdx: of(bp.buildings[i].inputObjIdx) }));
+  if (mark) buildings.push({ ...mark, index: buildings.length });
   const dragBoxSize = { x: bp.dragBoxSize.x, y: areas.reduce((n, a) => n + a.size.y, 0) };
   return { ...bp, header: { ...bp.header, shortDesc, desc }, cursorTargetArea: FULL, primaryAreaIdx: FULL, dragBoxSize, areas, buildings };
 }
@@ -52,16 +53,17 @@ function cut(bp, list, shortDesc, desc) {
 /**
  * 每块地方单独一张：画布上点哪块就复制哪块。whole 是 joinPlanet 的结果，回 { [哪一块]: { str, buildings, near } }。
  * 位置和整张里一模一样，区也写全，所以几块先后单独贴也对得上；电网自己连成一张。只有一块的就是整张。
- * near 是挨得太近、不能和它分两次贴的几块（弹射器旁边），没有就不写
+ * near 是挨得太近、不能和它分两次贴的几块（弹射器旁边），没有就不写。
+ * 只有一块时也带着信标：以后再加一块，新的对着它贴
  */
 export function plotSheets(whole) {
-  const { bp, str, plots } = whole;
-  if (plots.length === 1) return { [plots[0]]: { str, buildings: bp.buildings.length } };
+  const { bp, str, plots, mark } = whole;
+  if (plots.length === 1) return { [plots[0]]: { str, buildings: whole.buildings } };
   const out = Object.fromEntries(plots.map((key) => {
-    const { list, more, icons } = whole.solo(key), name = plotOf(key)?.name ?? key, n = list.length + more.length;
+    const { list, more, icons } = whole.solo(key), name = plotOf(key)?.name ?? key, n = list.length + more.length + (mark ? 1 : 0);
     const all = { ...bp, header: { ...bp.header, icons: [...new Set(icons), 0, 0, 0, 0, 0].slice(0, 5) }, buildings: [...bp.buildings, ...more] };
-    const what = `${name}这一块，${n} 座建筑。站在赤道上别动，把光标指着自己脚下贴，会自动对齐。dspbp.com 生成`;
-    return [key, { str: toStr(cut(all, [...list, ...more.map((b) => b.index)], name, what)), buildings: n }];
+    const what = `${name}这一块，${n} 座建筑。先贴过别的块，光标就对着全息信标贴。dspbp.com 生成`;
+    return [key, { str: toStr(cut(all, [...list, ...more.map((b) => b.index)], name, what, mark)), buildings: n }];
   }));
   for (const [key, near] of Object.entries(whole.apart())) out[key].near = near;
   return out;
@@ -69,9 +71,9 @@ export function plotSheets(whole) {
 
 /**
  * whole 是 joinPlanet 的结果。回 [{ name 哪一片, i 第几段, of 一共几段, buildings 几座, str }]，照贴的先后；不用切的回空的。
- * 几份合起来就是整张：每座正好在一份里，写法不变，只有编号重排
+ * 几份合起来就是整张：每座正好在一份里，写法不变，只有编号重排；每份另带一座对齐用的信标，都在同一处，后贴的对着它贴
  */
-export function splitPlanet({ bp, check: { field: F, paste } }, { each = EACH, title = '全球' } = {}) {
+export function splitPlanet({ bp, mark, check: { field: F, paste } }, { each = EACH, title = '全球' } = {}) {
   const B = bp.buildings, mid = bp.primaryAreaIdx, turn = 2 * Math.PI;
   if (B.length <= each || !paste) return [];
   const sides = new Map([[0, []], [1, []], [-1, []]]);
@@ -105,7 +107,7 @@ export function splitPlanet({ bp, check: { field: F, paste } }, { each = EACH, t
   }
   if (parts.length < 2) return [];
   return parts.map(({ list, ...p }, k) => {
-    const what = `分 ${parts.length} 份贴，这是第 ${k + 1} 份。站在赤道上别动，每一份都把光标指着自己脚下贴，会自动对齐。dspbp.com 生成`;
-    return { ...p, buildings: list.length, str: toStr(cut(bp, list, `${title} ${k + 1}/${parts.length}`, what)) };
+    const what = `分 ${parts.length} 份贴，这是第 ${k + 1} 份。${k ? '光标对着第 1 份的全息信标贴。' : '先贴这份。'}dspbp.com 生成`;
+    return { ...p, buildings: list.length + (mark ? 1 : 0), str: toStr(cut(bp, list, `${title} ${k + 1}/${parts.length}`, what, mark)) };
   });
 }

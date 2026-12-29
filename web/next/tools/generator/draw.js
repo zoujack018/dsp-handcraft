@@ -11,6 +11,7 @@ import { lookOf } from '../../lib/blueprint.js';
 import { sheetModel, sheetSvg, sheetDefs, floorSvg, portGaps } from '../../ui/sheet.js';
 import { MID_SHEET, bigSheet as wholeSheet, mountWhole } from '../../ui/big.js';
 import { beltVar } from '../../ui/lines.js';
+import { faultSvg } from './faults.js';
 import { pic } from '../../ui/icon.js';
 
 export { floorSvg };
@@ -33,14 +34,14 @@ const STATIONS = new Set([2103, 2104]), POWERS = new Set([2201, 2212]), SORTERS 
 const REACH = new Map(Object.values(POWER).map((p) => [p.itemId, p.cover / CELL_M]));
 
 /**
- * str 蓝图字符串；order 线号顺序（物品编号）；letters 产物编号 → 字母；bad 报错时出了问题的物品（那几条带子画成红虚线）；
+ * str 蓝图字符串；order 线号顺序（物品编号）；letters 产物编号 → 字母；fault 不能用的那张 { d 后台的结果, mark 标哪几种毛病 }（faults.js），返回的 marked 是图上有没有标红；
  * size 引擎报的宽、高（尺寸线上写这个）；seam 跨线图 46.8° 线在哪（worker/cross.js 的 cross.seam，游戏的 y：线北那区照锚点摞在线南上面，线在两区交界那半格）。
  * spray 喷的是哪种增产剂（物品编号，不喷是 0）：没贴标签的增产剂带照它认。
  * 返回 { svg（viewBox 是图的外沿）, model（ui/sheet.js 的，看楼层要）, size: [宽, 高], counts: { station, power, sorter, belt },
  *        stations: 物流站几座, power: 用电（summary.js 的 power）}；
  * 一千个建筑以上（MID_SHEET）另有 whole：放上页面以后接管它（ui/big.js：同色笔画并成一笔，拖动缩放只挪画好的那张），bodyIn(框)：只要那一块的
  */
-export function drawResult(str, { order = [], letters = null, bad = [], size: given = null, seam = null, spray = 0 } = {}) {
+export function drawResult(str, { order = [], letters = null, fault = null, size: given = null, seam = null, spray = 0 } = {}) {
   const bp = fromStr(str);
   const look = lookOf(bp);
   const m = sheetModel(look, { order, letters, pick: true, icon: portIcon, spray }); // pick：每段带子点得到（右栏写这条带）；icon：进出口旁边的物品图标
@@ -53,18 +54,17 @@ export function drawResult(str, { order = [], letters = null, bad = [], size: gi
     else if (BELTS.has(bb.itemId)) counts.belt++;
   }
   const size = given ?? [Math.round(b.w), Math.round(b.h)]; // 尺寸照引擎报的（图的外沿多算了半格建筑边）
-  // 出了问题的线（报错时）：那几种物品的带子画成红虚线（样式里按 data-item 认）
-  const badCss = bad.length ? `<style>${bad.map((id) => `.gn[data-look='error'] .gn-sheet .rn[data-item='${id}'] .l`).join(',')}{stroke:var(--warn);stroke-width:.24;stroke-linecap:butt;stroke-dasharray:.43 .29}</style>` : '';
+  const faults = fault ? faultSvg(fault.d, m, fault.mark) : null;
   // 供电范围：每座电力感应塔、卫星配电站一个圈（平时藏着，底栏点了才显示）
   const cover = m.power.filter((o) => REACH.has(o.itemId)).map((o) => `<circle cx="${F(o.x)}" cy="${F(o.y)}" r="${F(REACH.get(o.itemId))}"/>`).join('');
   const mid = bp.buildings.length >= MID_SHEET ? wholeSheet(m) : null;
   const body = mid ? mid.far : sheetSvg(m);
-  const svg = `<svg class="gn-sheet nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${F(b.x0)} ${F(b.y0)} ${F(b.w)} ${F(b.h)}" aria-label="布局图"><defs>${sheetDefs()}</defs>${badCss}`
-    + `<g class="gn-cover">${cover}</g><g class="gn-body${mid ? ' bs-far' : ''}">${body}</g>${seamSvg(seam, b.x0, b.w)}<g class="gn-cover gn-cover-top">${cover}</g></svg>`;
+  const svg = `<svg class="gn-sheet nx-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="${F(b.x0)} ${F(b.y0)} ${F(b.w)} ${F(b.h)}" aria-label="布局图"><defs>${sheetDefs()}</defs>`
+    + `<g class="gn-cover">${cover}</g>${faults?.under ?? ''}<g class="gn-body${mid ? ' bs-far' : ''}">${body}</g>${seamSvg(seam, b.x0, b.w)}<g class="gn-cover gn-cover-top">${cover}</g>${faults?.over ?? ''}</svg>`;
   const sum = summarize(bp.buildings);
   // look、sum、body 留给右栏的详情（detail.js：点工厂、点带子；放大那张图照 body 再画一份）
   const bodyIn = mid && ((box) => mid.details.layers().map((l) => mid.details.tilesIn({ x: box.x, y: box.y, width: box.w, height: box.h }).map(l).join('')).join(''));
-  return { svg, body, ...(mid && { whole: mountWhole, bodyIn }), model: m, groups: m.groups, gaps: portGaps(m), look, sum, size, counts, stations: m.stations.length, power: sum.power };
+  return { svg, body, marked: !!faults, ...(mid && { whole: mountWhole, bodyIn }), model: m, groups: m.groups, gaps: portGaps(m), look, sum, size, counts, stations: m.stations.length, power: sum.power };
 }
 
 /** 跨线图的 46.8° 线（同旧版 web/src/beltless.js 的 seamOf）：横穿图的虚线，左端上方写纬度；y 是图上的（游戏的 y 朝北，图上朝下）。颜色、粗细在 page.css */

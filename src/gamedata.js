@@ -55,6 +55,8 @@ for (const r of vanilla.recipes) addRecipe(r);
 /** 游戏里的原矿（物品 Type 1），默认由物流站供应 */
 export const RAW_ITEM_IDS = new Set(vanilla.items.filter((i) => i.Type === 1).map((i) => i.ID));
 
+RECIPES.edits = 0; // 配方表改过几次：照配方算好又记着的，改了就得重算（plan/exact.js）
+
 /**
  * 补进别的网页带来的物品和配方（写法同 data/Vanilla.json，见 web/src/handoff.js 的 defs）：嵌在「量产量化计算器」里时配方以那边为准，
  * 这边没有的加进来（比如黑雾引力透镜），原料、产物、数量、时间、工厂、能不能增产有一样不同的换成那边的，全都一样的不动（原料顺序不算）。
@@ -83,6 +85,7 @@ export function addGameData({ items = [], recipes = [] } = {}) {
     addRecipe({ ...r, Name: r.Name || old?.name || ITEMS.get(r.Results[0]).name });
     (old ? added.replaced : added.recipes).push(r.ID);
   }
+  if (added.recipes.length + added.replaced.length) RECIPES.edits++;
   return added;
 }
 

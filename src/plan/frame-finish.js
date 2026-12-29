@@ -1,16 +1,20 @@
 // 一次 planFrame 的收尾：一批候选做后处理（一样的只做一次）、换端、重走，做成交出去的样子。
-import { FREE_ZONES, freeZone, latZone, lineZone } from '../gamedata.js';
+import { FREE_ZONES, freeZone, item, latZone, lineZone } from '../gamedata.js';
 import { deliveredStats } from '../metrics/delivered.js';
 import { spaceStats } from '../metrics/space.js';
 import { carvedDelivery, verifyOriginal } from './carve.js';
+import { boxedExits } from './crossline.js';
 import { deliveryLayout, extendPorts, finishWarpers } from './deliver.js';
 import { canonical, hash128 } from './digest.js';
 import { searchOther } from './finish-one.js';
 import { verifiedLanes } from './lane-cuts.js';
 import { SPRAY_FLIP } from './layout/belts.js';
-import { crossedSprayInputs } from './layout/score.js';
+import { crossedSprayInputs, softKind } from './layout/score.js';
+import { westFreeItems } from './layout/shared.js';
+import { mendBatch } from './mend.js';
 import { beltStats, rerouteOptions, rerouteWorse } from './reroute.js';
 import { DEFAULTS as ROUTE_DEFAULTS, route } from './route.js';
+import { CROSS_MEND } from './tuning.js';
 
 /**
  * 后处理记录命中：照 finishOne 的样子拼这个候选的结果。布局、供电之前那份都是记录里那份的浅拷贝
@@ -181,7 +185,7 @@ export function frameFinish(frame) {
   const polish = (p) => polishPick(p, { rrPick, tries, firstTry, station, lankyOnly });
   // 换端、主干接力的复核和裁剪共用出图检查。
   const opt = carving() || flipInputs || upstream ? {
-    graph, station, powerOptions, extendPorts, lanky,
+    graph, station, powerOptions, extendPorts, lanky, joined: routeOptions.westItems, rowSide: graph.rowSide,
     zone: calc.rowSide ? lineZone(calc.rowSide) : calc.zone ? (calc.zoneCap === false && FREE_ZONES[calc.zone] ? freeZone(calc.zone) : latZone(calc.zone)) : null,
     belt: routeOptions.belt, sorter: routeOptions.sorter, headroom: routeOptions.headroom, stationPrefs: options.carveStationPrefs,
     sorterLenWeight: routeOptions.sorterLenWeight ?? ROUTE_DEFAULTS.sorterLenWeight,
@@ -295,9 +299,42 @@ export function frameFinish(frame) {
   const verified = (L) => !L.sprayMissed && (carvedDelivery(L) || verifyOriginal(L, opt));
   // 接力时整批都救不回来（DEAD）的先不接站、不供电：反正要接着搜，只要行、块当起点。搜到最后还是它才补做（raw 是没动过的候选）
   const asIs = (c) => ({ ...c, raw: c, layout: { ...c.layout, space: spaceStats(c.layout), finalCost: c.layout.cost } });
+  // 跨线的块：过线的段头被围死的就算不可行，不等两块都排完、拼的时候才发现（assembleMid 照旧再查一次）
+  const seamItems = graph.rowSide ? [...(westFreeItems(routeOptions) ?? [])] : [];
+  const openEnds = (x) => {
+    const L = x.layout;
+    const boxed = L.feasible ? boxedExits(L, seamItems, { side: graph.rowSide, crossTop: 6 }) : [];
+    if (!boxed.length) return x;
+    const more = boxed.map((id) => ({ kind: 'route', amount: ROUTE_DEFAULTS.penalty.route, msg: `${item(id).name} 的段头被围死，接不到分割线`, item: id }));
+    const add = more.reduce((a, q) => a + q.amount, 0);
+    return { ...x, layout: { ...L, feasible: false, cost: L.cost + add, finalCost: L.finalCost + add, penalties: [...L.penalties, ...more] } };
+  };
+  if (seamItems.length) frame.openEnds = openEnds;
   // at：这是哪一段（peekNext 用）
   const finishSearch = function* (res, ro, c, prev = [], at = null) {
-    const cands = pool(res, ro);
+    let list = yield* finishAll(res, ro, c, prev, at);
+    if (!graph.rowSide || !routeOptions.maxHeight) return list;
+    if (seamItems.length) list = list.map(openEnds);
+    // 一张能用的都没有：只差零星几处的就地拉开几列再收尾，不行再照新的毛病拉
+    for (let i = 0, now = list; i < CROSS_MEND.rounds && ![...prev, ...list].some((x) => x.layout.feasible); i++) {
+      const next = mendBatch(graph, now, { ...ro, areaWeight: c.aw, maxWidth: c.maxWidth, maxHeight: c.maxHeight });
+      if (!next.length) break;
+      now = yield* finish(next, c, prev);
+      if (seamItems.length) now = now.map(openEnds);
+      list = [...list, ...now];
+    }
+    return list;
+  };
+  // 跨线的块搜的时候上限收得紧（CROSS_STRIP 的 south、north、wider），收尾的上限宽：只超出搜索那个上限的不算毛病，照常接站供电，收尾完再查
+  const roomy = (x, { maxWidth, maxHeight }) => {
+    const L = x.layout;
+    const over = L.penalties.filter((q) => (q.kind === 'height' && L.height <= maxHeight) || (q.kind === 'width' && L.width <= maxWidth));
+    if (!over.length) return x;
+    const penalties = L.penalties.filter((q) => !over.includes(q));
+    return { ...x, layout: { ...L, penalties, cost: L.cost - over.reduce((a, q) => a + q.amount, 0), feasible: !penalties.some((q) => !softKind(q.kind)) } };
+  };
+  const finishAll = function* (res, ro, c, prev, at) {
+    const cands = graph.rowSide && routeOptions.maxHeight ? pool(res, ro).map((x) => roomy(x, c)) : pool(res, ro);
     if (options.relay && cands.length && cands.every((x) => isDead(x.layout))) return cands.map(asIs);
     const list = yield* finish(cands, c, prev, finishMemo, at && (() => frame.peekNext(cands, at)));
     if (ro.sprayGapOff) for (const x of list) x.sprayGapOff = ro.sprayGapOff; // 从它换序、接着优化时照同样的走法

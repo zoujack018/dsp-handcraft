@@ -1,14 +1,16 @@
 // 无带流蓝图：照量产计算器带来的 DSQ 生成器输入（calc.js 的 beltlessPlan）出整张（src/vendor/dsq），再重新摆放（repack.js）
+import { beltCount } from '../emit/belt-label.js';
 import { Blueprint } from '../vendor/dsq/blueprint.js';
-import { itemMap } from '../vendor/dsq/data.js';
+import { buildingMap, itemMap } from '../vendor/dsq/data.js';
+import { beltError, fitBelts, sorterError } from './input.js';
 import { repack, outline, cellSize } from './repack.js';
 import { fromStr, toStr } from '../vendor/codec/parser.js';
-import { latZone, labSide } from '../gamedata.js';
+import { BELT_SPEED, latZone, labSide } from '../gamedata.js';
 
 const LABS = new Set([2901, 2902]);
 const LAB_SIDE_SLOTS = new Set([3, 4, 5, 9, 10, 11]); // 研究站左右两侧的口
 
-const MODEL = { 2002: 36, 2012: 42, 2014: 483 }; // 换型号时的模型编号（同 data/Buildings.json）
+const MODEL = { 2001: 35, 2002: 36, 2003: 37, 2011: 41, 2012: 42, 2013: 43, 2014: 483 }; // 换型号时的模型编号（同 data/Buildings.json）
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const SURPLUS = 0.01; // 每秒多出这么多才算（台数在 input.js 里写到小数点后 3 位，照常的中间产物两头差不到这么多）
@@ -21,7 +23,7 @@ const SURPLUS = 0.01; // 每秒多出这么多才算（台数在 input.js 里写
  * （DSQ 照铺的先后把用料分给各条，这里同样分）。精炼厂、化工厂这类出几种产物的，任何一种堆满整台就停（推断，看 AssemblerComponent），
  * 不留出口时精炼油堆满，氢也停了。made：出货分拣器编号 → 每秒放多少
  */
-function exitSurplus(b, made) {
+function exitSurplus(b, made, plan) {
   const by = new Map(b.buildings.map((x) => [x.index, x]));
   const isBelt = (x) => !!x && BELTS.has(x.itemId);
   const belts = b.buildings.filter(isBelt);
@@ -32,7 +34,13 @@ function exitSurplus(b, made) {
     if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > 1.001) Object.assign(n, { outputObjIdx: -1, outputToSlot: 0 });
   }
   const left = new Map(); // 多出来的那几种：物品 ID → 还没分到带上的用量（每秒）
-  for (const [name, s] of Object.entries(b.itemSummary)) if (s.fromBuildingNum && s.toBuildingNum && s.rate - s.inputRate > SURPLUS) left.set(itemMap[name].iconId, s.inputRate);
+  for (const [name, s] of Object.entries(b.itemSummary)) {
+    if (!s.fromBuildingNum || !s.toBuildingNum) continue;
+    const id = itemMap[name].iconId;
+    if (s.rate - s.inputRate > SURPLUS) left.set(id, s.inputRate);
+    // 台数取整可能吃掉小目标，照计划外送量给它留出口。
+    else if (plan.targets?.includes(id) && plan.outgoing[id] > 0) left.set(id, Math.max(0, s.rate - plan.outgoing[id] / 60));
+  }
   if (!left.size) return;
   const fed = new Set(belts.map((n) => n.outputObjIdx));
   const heads = belts.filter((n) => !fed.has(n.index)).sort((u, v) => u.localOffset[0].x - v.localOffset[0].x); // 一列一条，x 小的先铺
@@ -49,18 +57,69 @@ function exitSurplus(b, made) {
     const prod = give.reduce((a, s) => a + (made.get(s.index) ?? 0), 0);
     const use = Math.min(prod, left.get(item));
     left.set(item, left.get(item) - use);
-    if (prod - use > 1e-9) tail.parameters = { iconId: item, count: ((prod - use) * 60).toFixed(0) };
+    if (prod - use > 1e-9) tail.parameters = b.outputLabel(item, prod - use);
   }
 }
 
+// 沿用 DSQ 的槽位、机器和每列带子的摆法。分过的每项就是一根分拣器的实际秒流量，所在的带子也已经定好。
+class LimitedBlueprint extends Blueprint {
+  addSorters(sub, def, at, owner) {
+    const ids = super.addSorters(sub, { ...def, productionSpeed: 1 }, at, owner, 1, 1);
+    let i = 0;
+    for (const side of ['output', 'input']) for (const { lane } of sub[side]) lane[side].push(ids[i++]);
+    return ids;
+  }
+
+  layItem(name) {
+    const n = this.config.maxSorterNumOneBelt;
+    const group = (ids) => Array.from({ length: Math.ceil(ids.length / n) }, (_, i) => ids.slice(i * n, (i + 1) * n));
+    const belt = this.config.onlyConveyorBeltMk3 ? buildingMap.conveyorBeltMK3 : buildingMap.conveyorBeltMk1;
+    for (const { input, output, rate, raw, coat } of this.lanes.get(name) ?? []) {
+      const id = itemMap[name].iconId;
+      const label = raw ? { iconId: id, count: String(beltCount(rate * 60)) } : input.length ? null : this.outputLabel(id, rate);
+      this.layColumn(belt, raw ? -1 : 1, group(output), input.length ? group(input) : [[]], label, coat);
+    }
+  }
+}
+
+/** 重排前一列一条带，喷涂机在放料和取料之间。按各出口取整前的比例分计划外送量。 */
+export function sprayedOut(b, outgoing) {
+  if (!outgoing || !b.sprayCoaterOffsetList.length) return 0;
+  const columns = new Set(b.sprayCoaterOffsetList.map((p) => p.x));
+  const coated = new Set(b.buildings.filter((x) => x.parameters?.iconId && columns.has(x.localOffset[0].x)).map((x) => x.parameters));
+  let n = 0;
+  for (const [id, exits] of b.exits) {
+    const sprayed = exits.reduce((a, x) => a + (coated.has(x.label) ? x.rate : 0), 0);
+    if (sprayed) n += (outgoing[id] ?? 0) * (sprayed / exits.reduce((a, x) => a + x.rate, 0));
+  }
+  return n;
+}
+
 /** DSQ 的生成器出整张（建筑、带子、多出来的东西留出口、喷涂机的带子），还没重新摆放 */
-function dsqBuild(plan) {
-  const b = new Blueprint(plan.title, plan.icons, structuredClone(plan.recipe), structuredClone(plan.config));
+function dsqBuild(plan, fit) {
+  const Type = fit ? LimitedBlueprint : Blueprint;
+  const recipe = fit ? { ...plan.recipe, subRecipes: fit.subRecipes } : structuredClone(plan.recipe);
+  const b = new Type(plan.title, plan.icons, recipe, structuredClone(plan.config));
+  if (fit) b.lanes = fit.lanes;
   b.init();
   b.generateBuildings();
-  const made = new Map(Object.values(b.sorters).flatMap((s) => (s.output ?? []).map((o) => [o.index, o.rate]))); // 出货分拣器每秒放多少（铺带时会被取走，先抄下来）
+  const made = !fit && new Map(Object.values(b.sorters).flatMap((s) => (s.output ?? []).map((o) => [o.index, o.rate]))); // 出货分拣器每秒放多少（铺带时会被取走，先抄下来）
   b.generateConveyorBelts();
-  exitSurplus(b, made);
+  if (!fit) exitSurplus(b, made, plan);
+  // 研究站按整叠铺带，出口只标配料能做的量。按累计量取整，免得各带的零头加起来差几个。
+  if (plan.outgoing) for (const [id, exits] of b.exits) {
+    const target = beltCount(plan.outgoing[id] ?? 0);
+    if (exits.reduce((n, x) => n + Number(x.label.count), 0) === target) continue;
+    const total = exits.reduce((n, x) => n + x.rate, 0);
+    let sum = 0, done = 0;
+    for (const [i, { label, rate }] of exits.entries()) {
+      sum += rate;
+      // 有货的出口至少标 1，给后面各条也留一个。
+      const count = target ? Math.max(done + 1, Math.min(Math.round(target * sum / total), target - (exits.length - i - 1))) : 0;
+      label.count = String(count - done);
+      done = count;
+    }
+  }
   b.generateConveyorBeltsForSprayCoater();
   return b;
 }
@@ -73,15 +132,31 @@ function dsqBuild(plan) {
  * 返回 { text 蓝图码, zone 带子区放在哪（repack.js 的 zone） }
  */
 export function beltlessBlueprint(plan, opt = {}) {
-  const b = dsqBuild(plan);
-  const out = repack(b.buildings, { zoneAt: opt.zoneAt, station: opt.station, partShift: opt.partShift, power: opt.power, wide: opt.wide, lat: opt.lat, aspect: opt.aspect, limits: opt.limits, fold: opt.fold, sides: opt.sides });
+  const belt = Number(opt.belt ?? plan.config.belt) || 3;
+  const sorter = Number(opt.sorter ?? plan.config.sorter) || 2014;
+  const station = opt.station && { ...opt.station, belt: Number(opt.belt ?? plan.config.belt) || opt.station.belt };
+  const fit = opt.fit === undefined ? fitBelts(plan, { belt, sorter, station }) : opt.fit;
+  const b = dsqBuild(plan, fit);
+  const sprayed = sprayedOut(b, plan.outgoing);
+  const out = repack(b.buildings, { zoneAt: opt.zoneAt, station, partShift: opt.partShift, power: opt.power, wide: opt.wide, lat: opt.lat, aspect: opt.aspect, limits: opt.limits, fold: opt.fold, sides: opt.sides });
+  if (fit?.pro > BELT_SPEED[belt] + 1e-9 && !out.zone.stations?.length) beltError(fit.pro);
   b.blueprintTemplate.buildings = out.buildings;
   b.blueprintTemplate.header.desc = plan.desc ?? '';
   if (plan.layout) b.blueprintTemplate.header.layout = plan.layout;
   let text = b.toStr();
-  // 分拣器、带子照设置的型号：DSQ 只分一级、三级（onlySorterMk3 时全用三级），带子一级或三级；集装分拣器（DSQ 的编码不认）、
-  // 二级的出好以后用这边的编码换
-  const swap = (x) => ((opt.sorter === 2014 && x.itemId === 2013) || (opt.sorter === 2012 && x.itemId === 2011) ? opt.sorter : opt.belt === 2 && x.itemId === 2001 ? 2002 : 0);
+  // DSQ 只用一、三级。拆过的按分摊时的档位写，没拆过的保留旧图的换法。
+  const swap = (x) => {
+    if (SORTERS.has(x.itemId)) {
+      if (fit) return sorter === x.itemId ? 0 : sorter;
+      if (x.itemId > sorter) sorterError(sorter);
+      if ((opt.sorter === 2014 && x.itemId === 2013) || (opt.sorter === 2012 && x.itemId === 2011)) return sorter;
+    }
+    if (BELTS.has(x.itemId)) {
+      if (!fit && x.itemId > 2000 + belt) beltError(BELT_SPEED[belt + 1]);
+      if ((fit || opt.belt === 2) && x.itemId !== 2000 + belt) return 2000 + belt;
+    }
+    return 0;
+  };
   // 按纬度区排时研究站侧面口（左右两侧 3~5、9~11 号）的分拣器：悬空那头挪到离研究站中心 labSide 的 reach 格，
   // 在这区最窄的格上跨够 0.88 格（不然游戏报「太近」、整张贴不下，game-rules 第 64 条）
   const reach = opt.lat ? labSide(zoneOf(opt.lat)).reach : 3;
@@ -103,7 +178,7 @@ export function beltlessBlueprint(plan, opt = {}) {
     }
     text = toStr(bp);
   }
-  return { text, zone: out.zone, picked: out.picked };
+  return { text, zone: out.zone, picked: out.picked, sprayedOut: sprayed };
 }
 
 /**

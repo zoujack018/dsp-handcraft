@@ -3,7 +3,7 @@
 // 右栏复制蓝图、要送进来的原料、科技选项、检查
 import { html, raw } from '../../ui/html.js';
 import { about } from '../../../site.js';
-import { DSQ } from '../../lib/links.js';
+import { DSQ, DSQ_NOTE } from '../../lib/links.js';
 import { blockHead, gap, stringBox, pasteArea } from '../../ui/panel.js';
 import { hint } from '../../ui/canvas.js';
 import { outBlock, infoList, statsOf, barOf, hotOf, techHead, checkHead, msg, EMPTY } from './parts.js';
@@ -53,4 +53,4 @@ ${gap()}
 </div>
 </aside>
 </main>
-${DSQ ? '' : html`<div class="nx-below">${raw(about('view', lang))}</div>`}`;
+<div class="nx-below">${DSQ ? html`<p>${DSQ_NOTE}</p>` : raw(about('view', lang))}</div>`;

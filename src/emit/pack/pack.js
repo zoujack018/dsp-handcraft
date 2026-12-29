@@ -56,8 +56,8 @@ class Packer {
   /** slots[i]：第 i 份能挑的轮廓（outline.js 的 pickOutlines）；同一个轮廓对象只算一次 */
   constructor(slots, { steps, seed, enough = 0, walls = null, circle = 0 }) {
     this.enough = enough; // 窄到这么多就不用再压
-    this.circle = circle; // 一圈几格：给了就按「首尾也不碰」挑（fit），没给只看总宽
-    this.fit = null;
+    this.circle = circle; // 一圈几格。给了就按绕一圈压：最左和最右那几份在星球背面挨着，也不许碰，压的是一圈最少要几列；没给只看总宽
+    this.turn = 0; // 压到的那一圈有几列，查撞的时候隔着接缝的也算；0 是不管接缝
     this.walls = walls;
     this.work = 0;
     this.limit = steps * STEP_WORK;
@@ -92,7 +92,7 @@ class Packer {
     this.sweeps = 0;
     this.spot = { cost: Infinity, shape: -1, x: 0, y: 0 };
     // scan 的草稿：第 y 行（按 y·n 起的一段）里挡路的块，各挡住 (from, to) 这一段、多重、南北要挪几格
-    this.room = n + (walls?.most ?? 0); // 一行最多几段
+    this.room = (circle ? 3 : 1) * n + (walls?.most ?? 0); // 一行最多几段。绕一圈的，一份往东、往西各转一圈还算两段
     this.from = new Int32Array(H * this.room);
     this.to = new Int32Array(H * this.room);
     this.heavy = new Float32Array(H * this.room);
@@ -125,15 +125,13 @@ class Packer {
     this.y.set(s.y);
   }
 
-  /** 现在这种摆法宽 W、不撞：比手上最好的窄就记下 */
+  /** 现在这种摆法宽 W、不撞：比手上最好的窄就记下，返回记没记。size 是拿来比的数：总宽，绕一圈的是一圈最少要几列 */
   note(W) {
-    if (this.best && W >= this.best.W) return;
-    this.best = this.keep(W);
-    if (this.circle) {
-      const ring = this.ring(W);
-      if (!this.fit || ring < this.fit.ring) this.fit = { ...this.best, ring };
-    }
+    const size = this.circle ? this.ring(W) : W;
+    if (this.best && size >= this.best.size) return false;
+    this.best = { ...this.keep(W), size };
     this.log.push([Math.round((this.work + this.gaps.work) / STEP_WORK), W]);
+    return true;
   }
 
   /** 绕一圈时首尾不碰，最少要几列（同 ringOf） */
@@ -155,9 +153,15 @@ class Packer {
     const right = this.table(shape[i], shape[j])[dy + H]; // j 在右边时最少隔几列
     const left = this.table(shape[j], shape[i])[H - dy];
     if (right === FREE || left === FREE) return 0;
-    const p = x[i] + right - x[j];
-    const q = x[j] + left - x[i];
-    if (p <= 0 || q <= 0) return 0;
+    let p = x[i] + right - x[j];
+    let q = x[j] + left - x[i];
+    if (p <= 0 || q <= 0) {
+      if (!this.turn) return 0;
+      const turn = p <= 0 ? this.turn : -this.turn; // 隔着接缝再看：j 在右边够远的往西转一圈，在左边的往东转一圈
+      p += turn;
+      q -= turn;
+      if (p <= 0 || q <= 0) return 0;
+    }
     const rows = Math.min(y[i] + h[shape[i]], y[j] + h[shape[j]]) - Math.max(y[i], y[j]);
     return Math.min(p, q, rows > 0 ? rows * VERTICAL : NOT_STACKED) + 1;
   }
@@ -275,7 +279,7 @@ class Packer {
 
   /** 第 i 份用轮廓 v 摆在 y0、y0 + step……y1 这些行，更轻的记进 spot；找到一处完全不撞的就停，返回 true */
   scan(i, v, W, y0, y1, step) {
-    const { shape, y: ys, x: xs, h, weight, others, blocked, from, to, heavy, deep, n, H, room: wide } = this;
+    const { shape, y: ys, x: xs, h, weight, others, blocked, from, to, heavy, deep, n, H, turn, room: wide } = this;
     const hv = h[v];
     const low = this.low[v];
     const top1 = this.high[v];
@@ -295,20 +299,24 @@ class Packer {
       const yj = ys[j];
       const top = yj + h[vj];
       const wt = weight[i * n + j];
-      for (let y = y0; y <= y1; y += step) {
-        const a = right[yj - y + H];
-        if (a === FREE) continue;
-        const b = left[y - yj + H];
-        if (b === FREE) continue;
-        const lo = xj - a;
-        const hi = xj + b;
-        if (hi <= lo || hi <= 0 || lo >= wmax) continue; // 挡的那一段全在框外
-        const k = y * wide + blocked[y]++;
-        from[k] = lo;
-        to[k] = hi;
-        heavy[k] = wt;
-        const rows = (y + hv < top ? y + hv : top) - (y > yj ? y : yj);
-        deep[k] = rows > 0 ? rows * VERTICAL : NOT_STACKED;
+      const { most } = this.gaps;
+      for (let x = xj - turn; x <= xj + turn; x += turn || 1) { // 绕一圈的，往西、往东各转一圈的那两份也挡
+        if (x !== xj && (x + most <= 0 || x - most >= wmax)) continue; // 离接缝远，转过去够不着
+        for (let y = y0; y <= y1; y += step) {
+          const a = right[yj - y + H];
+          if (a === FREE) continue;
+          const b = left[y - yj + H];
+          if (b === FREE) continue;
+          const lo = x - a;
+          const hi = x + b;
+          if (hi <= lo || hi <= 0 || lo >= wmax) continue; // 挡的那一段全在框外
+          const k = y * wide + blocked[y]++;
+          from[k] = lo;
+          to[k] = hi;
+          heavy[k] = wt;
+          const rows = (y + hv < top ? y + hv : top) - (y > yj ? y : yj);
+          deep[k] = rows > 0 ? rows * VERTICAL : NOT_STACKED;
+        }
       }
     }
     if (this.walls) this.addWalls(v, y0, y1, step, wmax);
@@ -369,9 +377,10 @@ class Packer {
     return false;
   }
 
-  /** 宽度压到 W，把撞的解开；解开了返回 true */
+  /** 宽度压到 W（绕一圈的：一圈压到 W 列），把撞的解开；解开了返回 true */
   separate(W) {
     const { x, w, shape, n } = this;
+    if (this.circle) this.turn = W;
     this.weight.fill(1);
     let low = Infinity;
     let stale = 0;
@@ -460,7 +469,7 @@ class Packer {
     return total;
   }
 
-  /** 左右先后不变，全部往左推紧，返回推紧以后的宽 */
+  /** 左右先后不变，全部往左推紧，返回推紧以后的宽。绕一圈的连接缝一起推：一圈能短到几列就短到几列（不超过 this.turn），turn 跟着改 */
   pushLeft() {
     const { shape, x, y, w, n, H } = this;
     const pairs = []; // [左, 右, 最少隔几列]
@@ -472,19 +481,46 @@ class Packer {
         if (j < i && x[j] + this.table(shape[j], shape[i])[y[i] - y[j] + H] <= x[i]) continue; // 哪边在左都成立的只记一次
         pairs.push(i, j, gap);
       }
-    x.fill(0);
-    for (let k = 0, moved = true; moved && k < 4 * n; k++) {
-      moved = false;
-      for (let e = 0; e < pairs.length; e += 3) {
-        const v = x[pairs[e]] + pairs[e + 2];
-        if (v <= x[pairs[e + 1]]) continue;
-        x[pairs[e + 1]] = v;
+    const push = (list, turn) => { // list 里每三个数一条：右边那份至少在左边那份往东几列；turn 不是 0 的减掉一圈
+      let moved = false;
+      for (let e = 0; e < list.length; e += 3) {
+        const v = x[list[e]] + list[e + 2] - turn;
+        if (v <= x[list[e + 1]]) continue;
+        x[list[e + 1]] = v;
         moved = true;
       }
+      return moved;
+    };
+    const width = () => this.all.reduce((W, i) => Math.max(W, x[i] + w[shape[i]]), 0);
+    x.fill(0);
+    for (let k = 0; k < 4 * n && push(pairs, 0); k++);
+    const W = width();
+    if (!this.turn) return W;
+    const seam = []; // 隔着接缝挨着的
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const gap = this.table(shape[i], shape[j])[y[j] - y[i] + H];
+        if (gap !== FREE) seam.push(i, j, gap);
+      }
+    /** 一圈 C 列推不推得开，推得开时 x 就是推好的 */
+    const fits = (C) => {
+      x.fill(0);
+      for (let k = 0; k < 4 * n; k++) {
+        const moved = push(pairs, 0);
+        if (!push(seam, C) && !moved) return width() <= C;
+        if (width() > C) return false;
+      }
+      return false;
+    };
+    let [lo, hi] = [W, this.turn];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (fits(mid)) hi = mid;
+      else lo = mid + 1;
     }
-    let W = 0;
-    for (let i = 0; i < n; i++) W = Math.max(W, x[i] + w[shape[i]]);
-    return W;
+    if (!fits(hi)) return Infinity;
+    this.turn = hi;
+    return width();
   }
 
   // ---------- 解不开时打乱 ----------
@@ -511,17 +547,17 @@ class Packer {
   /** 从中间一刀切开，两半对调 */
   swapHalves(goal) {
     const { x, w, shape, best } = this;
-    const cut = this.pick(best.W);
+    const cut = this.pick(best.size);
     for (const i of this.all) {
       const mid = x[i] + w[shape[i]] / 2;
-      x[i] = Math.max(0, Math.min(goal - w[shape[i]], mid < cut ? x[i] + best.W - cut : x[i] - cut));
+      x[i] = Math.max(0, Math.min(goal - w[shape[i]], mid < cut ? x[i] + best.size - cut : x[i] - cut));
     }
   }
 
   swapPairs(times) {
     const { x, y, w, low, high, shape, best } = this;
     const move = (i, toX, toY) => {
-      x[i] = Math.min(toX, Math.max(0, best.W - w[shape[i]]));
+      x[i] = Math.min(toX, Math.max(0, best.size - w[shape[i]]));
       y[i] = Math.max(low[shape[i]], Math.min(toY, high[shape[i]]));
     };
     for (let k = 0; k < times; k++) {
@@ -536,16 +572,15 @@ class Packer {
 
   /** 不用再压了 */
   done() {
-    if (this.circle && this.enough) return this.fit.ring <= this.circle; // 只问一圈放不放得下
-    return this.best.W <= Math.max(this.narrowest, this.enough);
+    return this.best.size <= Math.max(this.narrowest, this.circle && this.enough ? this.circle : this.enough); // 绕一圈的只问放不放得下
   }
 
   run() {
     this.start();
     let fails = 0;
     while (!this.spent() && !this.done()) {
-      const step = Math.max(1, Math.round(this.best.W * SQUEEZE * (fails ? 0.5 ** Math.min(3, fails >> 1) : 1))); // 解不开就少压一点
-      const goal = this.best.W - step;
+      const step = Math.max(1, Math.round(this.best.size * SQUEEZE * (fails ? 0.5 ** Math.min(3, fails >> 1) : 1))); // 解不开就少压一点
+      const goal = this.best.size - step;
       if (fails) this.shake(fails, goal);
       if (!this.separate(goal)) {
         fails++;
@@ -553,10 +588,14 @@ class Packer {
       }
       const loose = this.keep(0);
       const W = this.pushLeft();
-      if (W <= goal && this.valid(W)) this.note(W);
-      else {
+      let better = W <= goal && this.valid(W) && this.note(W);
+      if (!better) {
         this.restore(loose);
-        this.note(goal);
+        better = this.note(goal);
+      }
+      if (!better) { // 只有一份、几乎占满一圈的：自己的头尾碰着，挪不开
+        fails++;
+        continue;
       }
       fails = 0;
       this.restore(this.best);
@@ -565,14 +604,14 @@ class Packer {
 }
 
 /**
- * slots[i] = 第 i 份能挑的轮廓。enough：窄到这么多就停；walls：线那边已经摆好的（seam.js 的 Walls）；circle：一圈几格，给了就按绕一圈首尾也不碰挑，
+ * slots[i] = 第 i 份能挑的轮廓。enough：窄到这么多就停；walls：线那边已经摆好的（seam.js 的 Walls）；circle：一圈几格，给了就按绕一圈压，首尾也不碰，
  * 返回里多一个 ring（最少要几列），这时 enough 只要不是 0，就是一圈放得下就停。返回 { W 总宽, at: [{ i 第几份, v 轮廓, x, y 左下角 }], steps 用了几步, sweeps 解了几轮, log: [[第几步, 宽]], gaps }
  */
 export function packSlots(slots, { steps, seed = 1, enough = 0, walls = null, circle = 0 }) {
   const p = new Packer(slots, { steps, seed, enough, walls, circle });
   p.run();
-  const { W, shape, x, y, ring } = p.fit ?? p.best;
-  return { W, ...(circle ? { ring } : null), at: p.all.map((i) => ({ i, v: p.shapes[shape[i]], x: x[i], y: y[i] })), steps: Math.round((p.work + p.gaps.work) / STEP_WORK), sweeps: p.sweeps, log: p.log, gaps: p.gaps };
+  const { W, shape, x, y, size } = p.best;
+  return { W, ...(circle ? { ring: size } : null), at: p.all.map((i) => ({ i, v: p.shapes[shape[i]], x: x[i], y: y[i] })), steps: Math.round((p.work + p.gaps.work) / STEP_WORK), sweeps: p.sweeps, log: p.log, gaps: p.gaps };
 }
 
 /** 复核一种摆法：出框的份数加上两两撞的对数，应该是 0 */

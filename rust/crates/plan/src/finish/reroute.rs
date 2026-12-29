@@ -1453,6 +1453,10 @@ fn split_nets(l: &mut Layout, o: &RerouteOpts) -> Split {
         chains.push((main, extra));
     }
     let n = l.chains.len();
+    // 替过线的段头占住的格（ways.rs）：算在头一条链名下，只为不让别的带走
+    for c in l.way_out.iter().flatten() {
+        fixed.push((0, vec![tile(c)]));
+    }
     for (k, pl) in l.pro_lines.iter().flatten().enumerate() {
         fixed.push((n + k, pl.cells.iter().map(tile).collect()));
         // 分出这条带的四向分流器：十字碰得着的格（第 0~1.5 层），别的带不许走（game-rules 第 66 条）

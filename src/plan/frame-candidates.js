@@ -13,7 +13,7 @@ export const finishCountOf = (options) => options.finishCount ?? FINISH_COUNT;
 
 export function frameCandidates(graph, options, routeOptions, target, pileAuto) {
   const allocations = new Map();
-  const pool = (res, ro = routeOptions, refine = true) => {
+  const pool = (res, ro = routeOptions, refine = true, count = finishCountOf(options)) => {
     // 最好的那个（收尾合并过块）和存档里同一形状的那个往往是同一个布局，按尺寸和代价去重
     const seen = new Set();
     const list = [res, ...(res.candidates || [])].filter((c) => {
@@ -23,7 +23,7 @@ export function frameCandidates(graph, options, routeOptions, target, pileAuto) 
       return true;
     });
     // 排版内核的候选带着队、行宽、站位、供电缝（seq…），下一段接力用（见 planFrame 的 warmOf）
-    const cands = list.slice(0, finishCountOf(options)).map((c) => openKept(c, graph)).map(({ layout, rows, pads, blocks, streets, seq, W, bays, gaps, sprayRelay }) => ({ layout, rows, pads, blocks, streets, ...(seq ? { seq, W, bays, gaps } : {}), ...(sprayRelay ? { sprayRelay } : {}) }));
+    const cands = list.slice(0, count).map((c) => openKept(c, graph)).map(({ layout, rows, pads, blocks, streets, seq, W, bays, gaps, sprayRelay }) => ({ layout, rows, pads, blocks, streets, ...(seq ? { seq, W, bays, gaps } : {}), ...(sprayRelay ? { sprayRelay } : {}) }));
     // 退火产生的排法照常收尾。只把核过供需的备选一并交给同一套接站和末检。
     return refine ? cands.concat(refineLanes(graph, cands, ro, allocations)) : cands;
   };

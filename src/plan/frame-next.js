@@ -24,6 +24,11 @@ export function frameNext(frame) {
     const warm = p.rows?.length ? { rows: p.rows, blocks: p.blocks, pads: p.pads } : null;
     return { gaveUp: true, ...(p.layout.feasible ? { graph, carry: frame.finished.filter((x) => x.layout.feasible) } : {}), ...(pileAuto && routeOptions.pileItems ? { pileFrom: routeOptions.pileItems } : {}), ...(frame.gapTurns ? {} : { sprayGapTurns: false }), searchRounds: n, ms: Date.now() - t, warm, ...(skK && warm && frame.lastSk ? { warms: warmsOf(warm, p) } : {}), ...(noSide ? { unattachedSegments: frame.unattached } : {}), ...(handoffOn ? { handoff: { after: n, left: leftOf(p.layout) } } : {}) };
   };
+  /** 没收尾就交（relay.raw）：只带骨架，图和候选都不带 */
+  const handRaw = (p) => {
+    const warm = { rows: p.rows, blocks: p.blocks, pads: p.pads };
+    return { gaveUp: true, warm, ...(pileAuto && routeOptions.pileItems ? { pileFrom: routeOptions.pileItems } : {}), ...(skK && frame.lastSk ? { warms: warmsOf(warm, p) } : {}), searchRounds: 1, ms: Date.now() - t };
+  };
   /**
    * 提前开下一段（多线程驱动用，driveAsync）：一批后处理多半只占一两个线程，搜出来的又常常是后处理救不回来的（DEAD：超轨、分拣器不够快……），
    * 这时下一段搜什么已经能算出来，不等后处理做完就开。只是猜：真要搜下一段时参数对得上才用，对不上照旧另搜，所以结果和不提前一样。
@@ -73,5 +78,5 @@ export function frameNext(frame) {
     if (next) yield { kind: 'early', graph: next.graph, options: next.options };
   };
 
-  return { handNow, handBack, peekNext, startNext };
+  return { handNow, handBack, handRaw, peekNext, startNext };
 }

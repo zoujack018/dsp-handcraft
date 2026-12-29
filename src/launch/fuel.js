@@ -36,12 +36,9 @@ import { checkChains, checkCapacity, checkCoaters, powerDistance, BOXES, boxesOf
 import { STATION_PORT_AT } from '../rules/station.js';
 import { LANKY_FREE_LONG, isLanky } from '../metrics/shape.js';
 import { MAX_LANES, stationLanes, lanePath } from './lanes.js';
-import { FUELS, GENS } from './specs.js';
+import { FUELS, GENS, EXTRA, perUnit } from './specs.js';
 
-/** 增产剂让能增产的燃料多发多少（incTableMilli，Mk.I~III） */
-export const EXTRA = [0, 0.125, 0.2, 0.25];
-
-export { FUELS, GENS }; // 两张表在 specs.js（网页后台一开就要）
+export { FUELS, GENS, EXTRA, perUnit };
 
 /** 各口在朝向 0 时离中心的位置 [东, 北]（格；东西那一维是米折成赤道的格） */
 const SLOT_POSE = {
@@ -88,16 +85,6 @@ const NODE_AT = { tesla: { x: 2, y: 5 }, substation: { x: 0, y: 6 } }; // 配电
 
 /** 命令行的默认：火力发电厂烧煤、极速带、极速分拣器、星际站出货叠 4 层、电力感应塔、不喷、赤道（网页照左栏和顶上的选项传） */
 const DEFAULTS = { gen: 2204, fuel: null, spray: 0, belt: 3, sorter: 2013, station: 'ils', pile: 4, power: 'tesla', warper: false, zone: 'equator', maxWidth: null, maxHeight: null, maxAspect: null };
-
-/** 一台每分钟、满负荷：发多少 MW、烧几个燃料 */
-export function perUnit(genId, fuelId, spray = 0) {
-  const G = GENS[genId];
-  const F = FUELS[fuelId];
-  const boost = F.double ? 2 : 1;
-  const mw = G.mw * boost * (F.productive ? 1 + EXTRA[spray] : SPRAY[spray].speed);
-  const fuelPerMin = ((G.burn * boost * (F.productive ? 1 : SPRAY[spray].speed)) * 60) / F.mj;
-  return { mw, fuelPerMin };
-}
 
 /** 链头 u 从带子（y 那一行）取料、后面的从上一台（units 里第 prev 个）取料：每台两个分拣器，进 1、0 号口 */
 function linkChain(u, prev, units, y, ew) {
@@ -170,7 +157,7 @@ function layout(n, L, rows, m, o, mode) {
  * 火电要几条带时的排法：M 列（每列 L 台）分成几层，每层 m 列（最后一层是剩下的），每条带喂 per 列，往东每换一条带往北错一格。
  * 返回的字段同 layout()，另有 lanes: [{ slot 站口（没接站为 null）, path 经过的格 }]；接站时坐标以站中心为原点
  */
-function steps(M, L, m, per, o) {
+function steps(M, L, m, per, o, n = M * L) {
   const ew = o.zone.ew;
   const P = o.pitch;
   const lanes = []; // 从南到北：{ y, cols 喂的几列在这一层排第几 }
@@ -188,7 +175,7 @@ function steps(M, L, m, per, o) {
   const units = [];
   const paths = lanes.map((lane, i) => {
     const y = lane.y - sy;
-    for (const c of lane.cols) for (let k = 0; k < L; k++) {
+    for (const c of lane.cols) for (let k = 0; k < L && units.length < n; k++) {
       const u = { x: x0 + P * c, y: y - CHAIN.head - CHAIN.step * k, yaw: 90, r: i, by: y, feeds: [] };
       linkChain(u, k ? units.length - 1 : 'belt', units, y, ew);
       units.push(u);
@@ -302,7 +289,7 @@ const stackOf = (o, L) => Math.floor(GENS[o.gen].link / CELL_M) - (columnRow(L) 
  * 带子用最少的条数，那样太细长或超出上限时才多用几条、多分几层。返回 { g, rows, m, L, mode }，放不下返回 null
  */
 function columnsFor(n, L, perBelt, o) {
-  const M = n / L;
+  const M = Math.ceil(n / L);
   const one = M <= perBelt;
   if (!one && o.spray) return null;
   const need = Math.ceil(M / perBelt);
@@ -318,7 +305,7 @@ function columnsFor(n, L, perBelt, o) {
       while (!one && m < M && count(m) > most) m++;
       if (m === last || (!one && (count(m) > most || (m < M && Math.ceil(m / perBelt) > stack)))) continue;
       last = m;
-      const g = one ? layout(n, L, rows, m, o, 'down') : steps(M, L, m, perBelt, o);
+      const g = one ? layout(n, L, rows, m, o, 'down') : steps(M, L, m, perBelt, o, n);
       if (!g || (one && !g.units.some((u) => u.r === rows - 1))) continue;
       const e = extent(g, o);
       if (o.maxHeight != null && e.height > o.maxHeight) break;
@@ -425,7 +412,8 @@ export function fuelArray(mw, opts = {}) {
     o.maxHeight = latZone('equator').rows;
     o.maxWidth = Math.min(o.maxWidth, Math.floor((o.maxHeight * 16) / 9));
   }
-  const lot = o.column || 1; // 台数凑成几的倍数
+  const lot = o.column || 1; // 每列最多几台，按整列预留带宽
+  const step = o.energyByCount ? 1 : lot; // 按座数排时最后一列可以不满，旧版按功率要的仍凑整列
   const belt = BELTS[o.belt];
   const beltMin = belt.perMin * o.pile;
   const cap = Math.max(1, Math.floor(beltMin / unit.fuelPerMin + 1e-9));
@@ -439,12 +427,12 @@ export function fuelArray(mw, opts = {}) {
   const sorterMax = Math.max(1, Math.floor((2 * sorterMin) / unit.fuelPerMin + 1e-9));
   const fixed = opts.grid ? gridBlock(opts.grid, !o.column ? cap : cap * (o.spray ? 1 : o.station ? MAX_LANES : latZone('equator').rows), (b) => gridSize(b, o, cap, sorterMax)) : null;
   if (opts.grid && !fixed) throw new Error(`${G.name}：这几排几列排不出来。`);
-  const need = fixed ? fixed.need : Math.ceil(Math.max(1, Math.ceil(mw / unit.mw - 1e-9)) / lot) * lot;
-  const share = (k) => Math.ceil(need / lot / k) * lot;
+  const need = fixed ? fixed.need : Math.ceil(Math.max(1, Math.ceil(mw / unit.mw - 1e-9)) / step) * step;
+  const share = (k) => Math.ceil(need / step / k) * step;
   let copies = fixed ? fixed.copies : Math.max(1, Math.ceil(need / most));
   let n = fixed ? need / copies : share(copies);
   let size = fixed ? fixed.got : sizeOf(n);
-  while (!size && n > lot) {
+  while (!size && n > step) {
     copies++;
     n = share(copies);
     size = sizeOf(n);
@@ -517,13 +505,13 @@ export function fuelArray(mw, opts = {}) {
   const notes = !st ? beltNotes(copies) : [
     `每台${G.name}烧${F.name}满负荷 ${r2(unit.mw)} MW、每分钟 ${r2(unit.fuelPerMin)} 个${F.double ? '（人造恒星烧奇异湮灭燃料棒功率翻倍）' : ''}${sprayText}；${n} 台满负荷 ${Math.round(peak)} MW，每分钟烧 ${r2(fuelPerMin)} 个。用电少的时候按用多少烧多少。`,
     o.column
-      ? `每列 ${size.L} 台首尾相接，都朝一边：第一台从带上取料，后面的从前一台取。`
+      ? `每列${n % size.L ? '最多' : ''} ${size.L} 台首尾相接，都朝一边：第一台从带上取料，后面的从前一台取。`
       : chains && !o.autoSorter
       ? `首尾相接：每条链只有链头从带上取料，后面每台用两个分拣器从上一台取燃料；这张一条链 ${size.L} 台（两个${SORTER_NAME[o.sorter]}每分钟运 ${2 * sorterMin} 个，最多接 ${maxL} 台）。`
       : '',
     zoneNote(G.name, o.pitch, height, o.zone),
     o.spray
-      ? `${stName}需求${F.name}和${s.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}），站口后面那台喷涂机给燃料喷上，增产剂每分钟约 ${r2(proPerMin)} 个。`
+      ? `${stName}需求${F.name}和${s.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}），站口后面那台喷涂机给燃料喷上，增产剂每分钟约 ${r2(proPerMin) || proPerMin} 个。`
       : `${stName}需求${F.name}（${o.station === 'pls' ? '本地' : '本地、星际都是'}）。`,
     `${G.name}自己就是电线杆，彼此连成一张网、也给分拣器供电；${o.power ? `${g.lanes ? '站边' : '站北'}那座${o.power === 'substation' ? '卫星配电站' : '电力感应塔'}给物流站${o.spray ? '和喷涂机' : ''}供电，` : '没放供电设施，物流站要自己接电；'}挨着你的电网贴上，发的电就并进去。`,
   ].filter(Boolean);
@@ -733,6 +721,7 @@ export function checkFuelArray(str, { narrow = null, zone = null } = {}) {
   for (const e of gens) {
     const list = feeds.get(e.index) ?? [];
     if (!list.length) { err(`${G.name} ${e.index} 没有分拣器喂`); continue; }
+    if (fuel && list.every((s) => s.filterId && s.filterId !== fuel)) err(`${G.name} ${e.index} 的分拣器过滤掉了原料`);
     const src = srcOf(e);
     if (src == null) { err(`${G.name} ${e.index} 的几个分拣器不是从同一处取料`); continue; }
     let cur = e;

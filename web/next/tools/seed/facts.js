@@ -37,9 +37,9 @@ export function statsOf(g) {
   else {
     const far = got.reduce((a, r) => (r.star.distance > a.star.distance ? r : a));
     const all = got.length === rares.length;
-    rare = !far.star.index ? [`${got.length} 种珍奇${all ? '都' : ''}在`, '母星系', ''] : [`${got.length} 种珍奇${all ? '都' : ''}在`, far.star.distance.toFixed(1), 'ly 内'];
+    rare = !far.star.index ? [`${got.length} 种珍奇${all ? '都' : ''}在`, '母星系', ''] : [`${got.length} 种珍奇${all ? '都' : ''}在`, far.star.distance.toFixed(1), '光年内'];
   }
-  return [['母星', starName(home), kindShort(home)], ['光度', String(Number(home.dysonLumino.toFixed(2))), ''], ['12 ly 内', String(starsWithin(g, 12).length), '颗星'], rare];
+  return [['母星', starName(home), kindShort(home)], ['光度', String(Number(home.dysonLumino.toFixed(2))), ''], ['12 光年内', String(starsWithin(g, 12).length), '颗星'], rare];
 }
 
 /**
@@ -92,7 +92,7 @@ export function captionOf(s) {
   if (birth) {
     const parent = birth.orbitAround > 0 ? s.planets.find((p) => p.id === birth.orbitAroundId) : null;
     lines.push(`出生在${tn(birth.theme)}${parent ? `，绕着${tn(parent.theme)}转` : ''}`);
-  } else lines.push(`${kindShort(s)} · ${s.distance.toFixed(1)} ly · 光度 ${Number(s.dysonLumino.toFixed(2))}`);
+  } else lines.push(`${kindShort(s)} · ${s.distance.toFixed(1)} 光年 · 光度 ${Number(s.dysonLumino.toFixed(2))}`);
   const tagged = new Map();
   for (const p of planetOrder(s)) for (const t of tagsOf(p)) tagged.set(t, [...(tagged.get(t) ?? []), tn(p.theme)]);
   if (tagged.size) lines.push([...tagged].map(([t, ns]) => `${t}：${[...new Set(ns)].join('、')}`).join('；'));

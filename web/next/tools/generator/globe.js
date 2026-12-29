@@ -1,31 +1,21 @@
 // 全球（左栏「建设纬度」第三项）：六块地方，勾哪块排哪块、各选各的，这里管存和换（不碰页面；画在 globe-view.js，排图的队伍在 globe-run.js）。
 // 做法：选中的那块就放在 st 里，页面别处照改一份普通目标那样改它；换一块时先收回 st.globe.plots，再把那一块放上来。
-// 每块自己的：目标、外部供应、配方、珍奇；科技、搜索力度这些几块共用。没勾的也留着自己那份，再勾上还是原来的样子（st.globe.on 是勾上的几块）。离开全球，进来之前的那份目标放回来。设计见 docs/globe.md
+// 每块自己的：目标、外部供应、配方、珍奇；科技这些几块共用；搜索力度固定标准、信标不放、每座站留一格翘曲器（plotState，左栏没有这三行）。没勾的也留着自己那份，再勾上还是原来的样子（st.globe.on 是勾上的几块）。离开全球，进来之前的那份目标放回来。设计见 docs/globe.md
 import { rateAt } from '../../../../src/planet/fill.js';
 import { PLOTS, PLOT_ARRAYS, PLOT_KEYS, arrayFits, plotOf } from '../../../../src/planet/plots.js';
-import { consumeMode, launchMode } from './consume.js';
+import { consumeMode, syncEnergy, energyPer } from './consume.js';
 
 const OWN = ['targets', 'sel', 'ext', 'recipes', 'rare', 'rareOff'];
 const own = (s) => structuredClone(Object.fromEntries(OWN.map((k) => [k, s[k]])));
 /** 极地默认放人造恒星（反物质燃料棒）：那里放不下产线 */
 const STAR = { id: 2210, recipe: 9322 };
 
-/**
- * 全球里人造恒星写几座，不写 MW（用户 12/27）。目标里存的还是 MW，和消耗页一样：starMW 是一座满负荷多少 MW（不是人造恒星阵列的回 0），
- * 奇异湮灭燃料棒、增产剂会让它变大（同 src/launch/fuel.js 的 perUnit，测试里对着算）。d 是那块地方自己的一份，燃料在它的 recipes 里
- */
-export const starMW = (st, d, t) => (t.id === STAR.id && launchMode({ recipes: d.recipes }, t)
-  ? 72 * (Number(d.recipes[t.id]) === 9323 ? 2 : 1) * [1, 1.25, 1.5, 2][Number(String(st.spray ?? 0).split('|')[0]) || 0] : 0);
-export const starCount = (st, d, t) => Math.max(1, Math.round(t.rate / starMW(st, d, t)));
-/** 自己填了几座：记在 n 里，换燃料、换增产剂时还是这么多座 */
-export function setStars(st, t, n) {
-  t.n = Math.max(1, Math.round(n));
-  t.rate = t.n * starMW(st, st, t);
-}
-/** 改了设置以后，填过几座的照新的一座多少 MW 重算 */
-export function keepStars(st) {
-  if (!globeOn(st)) return;
-  for (const d of [st, ...Object.values(st.globe.plots)]) for (const t of d?.targets ?? []) if (t.n && starMW(st, d, t)) t.rate = t.n * starMW(st, d, t);
+// 留在别的地块和进入全球前的目标也要跟着换出力。滑杆自动铺满的让后台按容量重算。
+export function keepEnergy(st, legacy) {
+  syncEnergy(st, st, globeOn(st) && st.globe.fill !== 0, legacy);
+  if (!st.globe) return;
+  syncEnergy(st, st.globe.home, false, legacy);
+  for (const d of Object.values(st.globe.plots)) if (d) syncEnergy(st, d, d.fill !== 0, legacy);
 }
 
 export const globeOn = (st) => st.lat === 'globe' && !!st.globe;
@@ -47,7 +37,10 @@ const gist = ({ sel, targets, ...d }) => JSON.stringify({ ...d, targets: targets
 /** 收回去。南边和北边选得一样的记成 null（跟北边，北边改了它跟着改） */
 function stash(st) {
   const g = st.globe, now = live(st), { twin } = plotOf(g.at);
-  g.plots[g.at] = twin && gist(now) === gist(g.plots[twin]) ? null : now;
+  const same = twin && gist(now) === gist(g.plots[twin]);
+  // 只勾南边时，自动算出的量只写进了当前目标。收回前留在跟随的那份里。
+  if (same && now.fill !== 0) g.plots[twin] = { ...g.plots[twin], targets: now.targets };
+  g.plots[g.at] = same ? null : now;
 }
 function put(st, d) {
   Object.assign(st, own(d));
@@ -134,7 +127,7 @@ export function slide(st, fill, plan) {
   for (const t of st.targets) delete t.n;
   const r = plan?.plots?.[g.at];
   g.fill = fill < 1 ? Math.max(r?.least ?? LEAST, fill) : null;
-  st.targets.forEach((t, i) => { if (r?.most?.[i] > 0 && r.ids[i] === t.id) t.rate = +rateAt(r.most[i], fillOf(g), r.per).toFixed(1); });
+  st.targets.forEach((t, i) => { if (r?.most?.[i] > 0 && r.ids[i] === t.id) t.rate = rateAt(r.most[i], fillOf(g), r.per); });
 }
 /** 在图示上拖之前记一份：拖回原处、手机上其实是要滚动的，照它放回去。undo() 放回去，same() 是不是没变 */
 export function holdRates(st) {
@@ -146,7 +139,7 @@ export function holdRates(st) {
       Object.assign(st.globe, f);
       st.targets.forEach((t, i) => {
         t.rate = rates[i][0];
-        if (rates[i][1]) t.n = rates[i][1]; // 填过几座人造恒星的，拖的时候去掉了
+        if (rates[i][1]) t.n = rates[i][1]; // 填过几座的，拖的时候去掉了
       });
     },
   };
@@ -161,13 +154,22 @@ export function usedOf(d, r) {
 export const toneOf = (used) => (used > 1.0005 ? 'over' : '');
 /** 一块的产量改写：rateOf(第几样, 那一样) 给新的数，不给的不动；自己填的数不改。跟北边的没有自己的一份，写进北边那份（只勾了南边时，北边没人写） */
 function writeRates(st, key, rateOf) {
-  const g = st.globe, mine = (k) => (k === g.at ? { targets: st.targets, fill: g.fill } : g.plots[k] ?? mine(plotOf(k).twin)), d = mine(key);
+  const g = st.globe, mine = (k) => (k === g.at ? { targets: st.targets, recipes: st.recipes, fill: g.fill } : g.plots[k] ?? mine(plotOf(k).twin)), d = mine(key);
   if (d.fill === 0) return;
-  d.targets.forEach((t, i) => { const v = rateOf(t, i); if (v > 0) t.rate = +v.toFixed(1); });
+  d.targets.forEach((t, i) => {
+    const v = rateOf(t, i);
+    if (v > 0) {
+      // 按单座出力反算数量时，提前四舍五入会改变台数。
+      t.rate = energyPer(st, d, t) ? v : +v.toFixed(1);
+      delete t.n;
+    }
+  });
 }
 /** 自己填的数就是最多：后台照拉满的排，这边也改记成拉满（几样之间的比例留着）。跟北边的写进北边那份 */
 function toFull(st, key) {
   const g = st.globe, k = key === g.at || g.plots[key] ? key : plotOf(key).twin, d = k === g.at ? g : g.plots[k], targets = k === g.at ? st.targets : d.targets;
+  const { twin } = plotOf(key);
+  if (key === g.at && twin && gist(live(st)) === gist(g.plots[twin])) toFull(st, twin);
   if (d.fill === 0) Object.assign(d, { fill: null, mix: targets.length > 1 ? targets.map((t) => t.rate) : null });
 }
 /** 把后台算好的产量写回各块 */
@@ -181,9 +183,9 @@ export const takeMade = (st, key, made) => writeRates(st, key, (t) => made.get(t
 /** 全球里物流站的最大充能功率默认调到最大（MW）：一块地方全靠运输船送料，平常的 60 充不过来（用户 12/27 进游戏看的）。玩家自己改过的照他的 */
 const CHARGE = 300;
 const prefsOf = ({ stationPrefs: p }) => ({ ...p, station: { workEnergyPerTick: CHARGE, ...p?.station } });
-/** 一块地方当一份普通的设置（paramsOf 用）。极地没有产线，照高纬度给，阵列另带纬度带 */
+/** 一块地方当一份普通的设置（paramsOf 用）。极地没有产线，照高纬度给，阵列另带纬度带。搜索力度、全息信标、准备翘曲器左栏不给选，存着的不动，离开全球照旧 */
 export function plotState(st, key) {
-  return { ...st, ...own(plotData(st, key)), lat: plotOf(key).lat ?? 'high', layout: 'line', stationPrefs: prefsOf(st), globe: null };
+  return { ...st, ...own(plotData(st, key)), lat: plotOf(key).lat ?? 'high', layout: 'line', effort: 'normal', beacon: '0', warper: '1', stationPrefs: prefsOf(st), globe: null, onGlobe: true };
 }
 
 /** 存的时候：选中的那块也收一份。返回能存的样子 */

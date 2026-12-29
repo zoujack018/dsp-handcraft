@@ -7,6 +7,7 @@ import { solidsMeet } from '../emit/latitude.js';
 import { fitPlacement, placePower, powerBands } from './power.js';
 import { stationGap } from './stations.js';
 import { route } from './route.js';
+import { sideZone } from './fold/seam.js';
 import { zoneEw } from './layout/shared.js';
 import { deliveredStats } from '../metrics/delivered.js';
 import { validate } from './validate.js';
@@ -573,12 +574,14 @@ function verify(N, full, opt) {
   const { blueprint, issues } = emitBlueprint(opt.graph, full, { belt: opt.belt, sorter: opt.sorter, stationPrefs: opt.stationPrefs, code: false });
   if (issues.length) return false;
   const noTech = !!N.noLift, edgePorts = !opt.station;
-  const check = checkBlueprint(reread(blueprint), { zone: opt.zone, noTech, edgePorts });
+  // 跨线的一块挨着线放：只看它占的那几行，不按整条纬度带里最宽的格算供电够不够得着
+  const zone = opt.rowSide ? sideZone(opt.rowSide === 'north' ? 1 : 0, height) : opt.zone;
+  const check = checkBlueprint(reread(blueprint), { zone, noTech, edgePorts, joined: opt.joined });
   if (!check.ok) return false;
   if (opt.stationPrefs == null) {
     full.space = N.space;
     const entry = { source: N, full, graph: opt.graph, belt: opt.belt, sorter: opt.sorter, noTech, edgePorts,
-      zone: JSON.stringify(opt.zone), blueprint, checked: { issues, check, v } };
+      zone: JSON.stringify(zone), blueprint, checked: { issues, check, v } };
     certified.set(N, entry);
     certified.set(full, entry);
   }

@@ -340,6 +340,7 @@ pub fn ground_routes(graph: &Graph, l: &mut Layout, tax: Option<&GroundTax>, hol
     taken.extend(g.guard1.iter().map(|c| k3(c[0], c[1], 1.0)));
     taken.extend(g.guard_z.iter().map(|c| k3(c[0], c[1], c[2])));
     taken.extend(hold.iter().map(|c| k3(c[0], c[1], c[2])));
+    taken.extend(super::ways::cells(l));
 
     let mut chain_of = vec![None; l.legs.len()];
     for (i, ch) in l.chains.iter().enumerate() {

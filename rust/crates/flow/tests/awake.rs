@@ -357,7 +357,7 @@ fn sleeping_changes_nothing() {
 
 #[test]
 fn stopping_on_a_lap_changes_nothing() {
-    let (mut busy, mut early) = (0, 0);
+    let (mut busy, mut early, mut full) = (0, 0, 0);
     for seed in 0..600u64 {
         let mut r = Rng(seed * 977 + 3);
         let (net, order) = draws(&mut r, &[0, 0, 0, 1]);
@@ -383,12 +383,23 @@ fn stopping_on_a_lap_changes_nothing() {
         assert_eq!(a.rates, b.rates, "种子 {seed}，停在第 {} 帧", a.ran);
         assert_eq!(a.share.to_bits(), b.share.to_bits(), "种子 {seed}");
         assert!(a.ran <= b.ran, "种子 {seed}");
+        // 几分钟满产：要的量调到出得来的九成，提前停的照圈子接着数，和一路跑到底的一样
+        if seed % 3 == 0 && b.rates.iter().all(|&r| r > 0.0) {
+            for (g, r) in o.goals.iter_mut().zip(&b.rates) {
+                (g.rate, g.cut) = (r * 0.9, false);
+            }
+            let (a, b) = (run(&net, &o), run_plain(&net, &o));
+            if b.full.is_some() {
+                assert_eq!(a.full, b.full, "种子 {seed}，停在第 {} 帧", a.ran);
+                full += (a.ran < b.ran) as i32;
+            }
+        }
         busy += (a.rates[0] > 0.0) as i32;
         early += (a.ran < b.ran) as i32;
     }
     assert!(
-        busy > 300 && early > 100,
-        "出了成品的 {busy}，提前停的 {early}"
+        busy > 300 && early > 100 && full > 4,
+        "出了成品的 {busy}，提前停的 {early}，提前停又满产的 {full}"
     );
 }
 

@@ -20,7 +20,7 @@ import { ITEMS, realItem } from '../gamedata.js';
 import { ENGINE_DEFAULT } from './engine.js';
 
 // npm run build:wasm / build:pgo 按源码生成。Cargo 和发布检查也从这一行读，见 rust/engine-id.mjs。
-const ABI = 1795468510;
+const ABI = 567376985;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
@@ -53,6 +53,7 @@ export function onEngineInstance(fn) {
 
 let inst = null; // { ex 导出, inPtr, inCap 输入缓冲 }
 let graphOn = null; // { graph, handle, groups: Map<组号, 组对象> }
+let graphWas = null; // 上一张：跨线图的两块一起排，活是换着来的
 let onSnap = null; // 正在跑的这份活的实时预览钩子（options.onSnapshot）
 let lastPanic = null; // wasm panic 时 env.report_panic 交来的消息
 
@@ -109,6 +110,7 @@ export function setEngine(m, src) {
   compiled = null;
   inst = null;
   graphOn = null;
+  graphWas = null;
   loadError = src instanceof Error ? src : null;
 }
 
@@ -222,11 +224,16 @@ function grew(before, after) {
   console.warn(`[dsp-handcraft] Rust 引擎的内存 grow 了（${before} → ${after} 字节）：初始内存不够（rust/crates/wasm/build.rs），这个线程的类型数组以后会慢`);
 }
 
-/** 图的句柄：同一个对象只送一次，换了图扔掉旧的 */
+/** 图的句柄：同一个对象只送一次，留最近两张 */
 function graphHandle(I, graph) {
   if (graphOn?.graph === graph) return graphOn.handle;
+  if (graphWas?.graph === graph) {
+    [graphOn, graphWas] = [graphWas, graphOn];
+    return graphOn.handle;
+  }
   const t0 = performance.now();
-  if (graphOn) I.ex.dsp_graph_drop(graphOn.handle);
+  if (graphWas) I.ex.dsp_graph_drop(graphWas.handle);
+  graphWas = graphOn;
   graphOn = null;
   const text = encode(graph, graph.groups);
   const n = writeInput(I, text);
@@ -417,6 +424,7 @@ function failed(e, reason) {
     stats.traps++;
     inst = null;
     graphOn = null;
+    graphWas = null;
   }
   const msg = `${e?.message ?? e}${lastPanic ? `（panic：${lastPanic}）` : ''}`;
   lastPanic = null;

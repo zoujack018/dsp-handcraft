@@ -1,6 +1,6 @@
 // 无带蓝图的平面图：量产计算器「生成无带蓝图」带过来的输入（handoff.js 的 beltless），src/beltless 出整张、重新摆放的那张。
 // 画法同布线图（drawing.js）：深蓝底白线，网格 1 格细线、5 格粗线；机器画碰撞体那么大（src/gamedata.js），样子、标号同布线图（factoryShape）：
-// 每组工厂（同一种设备做同一样）一个字母，熔炉小写 a、b、c…，别的大写 A、B、C…（同 model.js 的 groupLabels），每台再按看图的顺序编号；
+// 每组工厂（同一种设备用同一配方）一个字母，熔炉小写 a、b、c…，别的大写 A、B、C…（同 model.js 的 groupLabels），每台再按看图的顺序编号；
 // 传送带顺着下游连成一条条，按运的物品上色（颜色表同布线图），运什么看带头带尾的标签或接在上面的分拣器筛的物品。带子、分拣器、物流站（T1、T2…）、
 // 供电、喷涂机的样子同布线图（runShape、sorterShape、stationShape、powerShape、deviceShape），带子区叠着的几层画在一起，高架的画虚线（同布线图的总览）。
 // 带头、带尾有标签又不接物流站的是进出口：原料入口虚线圈、产物出口实线圈，顺着带往外一格框着放物品图标（同布线图的原料入口）。
@@ -10,6 +10,7 @@
 // 蓝图预览器（viewer-app.js）也用它画玩家贴进来的任意蓝图（opt.viewer）：不画带子区的框，另画储物仓、储液罐、集装机、分流器、发电、采矿、炮塔这些，
 // 可以只看一层（opt.level），每台机器带上建筑编号（data-machine，看图工具 viewer.js 点中时交给页面）好点开看。
 // 上万个建筑的大图（big-sheet.js）也从这里取料（opt.pieces）：同样的分组、编号、画法，只是不拼成一整张，每个建筑交一小块，看到哪儿画哪儿。
+import { factoryLetters } from '../../src/model/layout.js';
 import { COLORS, LINE, FINE, hatchDefs, factoryShape, stationShape, powerShape, deviceShape, sorterShape, runShape, viaShape, portShape, sliceRoutes, runPoints, linkedRuns } from './drawing.js';
 
 const PAPER = '#112f52';
@@ -20,13 +21,20 @@ const SANS = '"DIN Alternate", "Bahnschrift", "PingFang SC", "Microsoft YaHei", 
 export const KIND = { 2302: 'smelter', 2315: 'smelter', 2319: 'smelter', 2303: 'assembler', 2304: 'assembler', 2305: 'assembler', 2318: 'assembler', 2309: 'chemical', 2317: 'chemical', 2308: 'refinery', 2310: 'collider', 2901: 'lab', 2902: 'lab' };
 /** 机器的框（格，朝北时）：宽、高、中心偏移；量子化工厂 8 宽（同 src/gamedata.js），研究站同布线图收到 4.3 */
 export const FOOT = { smelter: [2.4, 2.4], assembler: [3.2, 3.2], lab: [4.3, 4.3], chemical: [6.8, 4, 0, 0.5], refinery: [2.8, 5.6, 0, -0.4], collider: [9, 5, -0.3, 0] };
+export function factoryFoot(id, yaw) {
+  const [w, h, sx = 0, sy = 0] = id === 2317 ? [8, 4, 0, 0.5] : FOOT[KIND[id]];
+  if (yaw === 90) return [h, w, sy, -sx];
+  if (yaw === 180) return [w, h, -sx, -sy];
+  if (yaw === 270) return [h, w, -sy, sx];
+  return [w, h, sx, sy];
+}
 const BELTS = new Set([2001, 2002, 2003]);
 const SORTERS = new Set([2011, 2012, 2013, 2014]);
 const STATIONS = new Set([2103, 2104]);
 const COATER = 2313;
 const F3 = (v) => Math.round(v * 1000) / 1000;
-const LATIN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const SMALL = 'abcdefghijkmnpqrstuvwxyz'; // 不用 l、o，和数字 1、0 分不清（同 model.js）
+/** 同种机器用同一配方才共用字母。旧建筑表没有配方号时按产物分。 */
+export const groupKey = (b) => `${b.itemId}:${b.recipeId || 'p' + b.product}`;
 // 标号和字（同 drawing.js 的 tag、text，不转方向）
 const tag = (x, y, letter, num, size) => `<text x="${x}" y="${F3(y + size * 0.35)}" fill="${LINE}" font-size="${size}" font-family='${SANS}' font-weight="500" text-anchor="middle">${letter}${num ? `<tspan dx="${F3(size * 0.12)}">${num}</tspan>` : ''}</text>`;
 const text = (x, y, value, size = 0.8, color = LINE, weight = 400, extra = '') => `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-family='${SANS}' font-weight="${weight}" text-anchor="middle" dominant-baseline="central"${extra}>${value}</text>`;
@@ -211,30 +219,26 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
       if (g && !isStation(byIdx.get(tail.out))) port(g, tail, c.nodes[c.nodes.length - 2], false, colorOf(c.item));
     }
   }
-  // 机器：研究站叠了几层只画一个框；每组（同一种设备做同一样，按出现的先后）一个标号，每台按看图的顺序（从上往下、每行从左往右）编号
+  // 机器：研究站叠了几层只画一个框；每组（同一种设备用同一配方，按出现的先后）一个标号，每台按看图的顺序（从上往下、每行从左往右）编号
   const machines = new Map();
   for (const b of buildings) {
     const kind = KIND[b.itemId];
     if (!kind) continue;
-    const key = `${b.at[0][0]},${b.at[0][1]}`;
+    const key = `${b.at[0][0]},${b.at[0][1]}:${groupKey(b)}`;
     if (machines.has(key)) machines.get(key).levels++;
     else machines.set(key, { b, kind, levels: 1 });
   }
   const groups0 = new Map();
-  let latin = 0, small = 0;
+  const next = factoryLetters();
   const placed = [];
   for (const m of machines.values()) {
     const { b, kind } = m;
-    const k = `${b.product}:${b.itemId}`;
-    if (!groups0.has(k)) groups0.set(k, { letter: kind === 'smelter' ? SMALL[small++] ?? '?' : LATIN[latin++] ?? '?', product: b.product, factoryId: b.itemId, count: 0, levels: 1 });
+    const k = groupKey(b);
+    if (!groups0.has(k)) groups0.set(k, { letter: next(kind), product: b.product, factoryId: b.itemId, count: 0, levels: 1 });
     const g = groups0.get(k);
     g.count++;
     g.levels = Math.max(g.levels, m.levels);
-    let [w, h, sx = 0, sy = 0] = b.itemId === 2317 ? [8, 4, 0, 0.5] : FOOT[kind];
-    const yaw = yawOf(b);
-    if (yaw === 90) [w, h, sx, sy] = [h, w, sy, -sx];
-    else if (yaw === 180) [sx, sy] = [-sx, -sy];
-    else if (yaw === 270) [w, h, sx, sy] = [h, w, -sy, sx];
+    const [w, h, sx, sy] = factoryFoot(b.itemId, yawOf(b));
     const [cx, cy] = at([b.at[0][0] + sx, b.at[0][1] + sy]);
     grow(cx - w / 2, cy - h / 2);
     grow(cx + w / 2, cy + h / 2);
@@ -345,6 +349,10 @@ export function beltlessSvg(buildings, icon = () => null, parts = null, opt = {}
   };
   // 每节带子运什么（点开机器时说分拣器从哪条带上取）
   const beltItems = () => new Map(chains.flatMap((c) => c.nodes.map((n) => [n.index, c.item])));
+  for (const m of machines.values()) { // 要多少出多少时，同一组里有的叠顶上少几座：最矮的几层（都一样高的不带）
+    const g = groups0.get(groupKey(m.b));
+    if (m.levels < g.levels) g.least = Math.min(g.least ?? m.levels, m.levels);
+  }
   const totals = () => ({ items: items.map((id) => ({ id, color: colorOf(id) })), ends, groups: [...groups0.values()], stats: { width: Math.round(x1 - x0), height: Math.round(y1 - y0), factories: [...machines.values()].reduce((a, m) => a + m.levels, 0), sorters, belts: seen.size, power } });
   /** 小图上的建筑：只画轮廓 */
   const outlines = () => [

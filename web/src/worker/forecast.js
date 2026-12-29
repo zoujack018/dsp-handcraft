@@ -1,19 +1,21 @@
 // 网页后台（web/src/worker.js）的一段：生成前的预告。
 import { calculate } from '../../../src/calc/calculator.js';
+import { beaconAt } from '../../../src/codec/beacon.js';
 import { ITEMS } from '../../../src/gamedata.js';
-import { fmtWatts, powerDemand } from '../../../src/metrics/energy.js';
+import { beaconWatts, fmtWatts, powerDemand } from '../../../src/metrics/energy.js';
+import { TRIM } from '../../../src/model/layout.js';
 import { RESCUE_FROM } from '../../../src/plan/big/worth.js';
 import { buildGraph } from '../../../src/plan/graph.js';
 import { ROUTE_MACHINES } from '../limits.js';
-import { groupLabels } from '../model.js';
+import { groupItem, groupLabels } from '../model.js';
 import { bigForecast, wantsBig } from './big.js';
-import { altRecipes, withShared } from './chain.js';
+import { altRecipes, flatCalc, withShared } from './chain.js';
 import { estimateSeconds, flatTime } from './estimate.js';
 import { fracEnergy, fractionEstimate } from './fraction.js';
 import { extraOf, goalsOf } from './goals.js';
 import { launchEnergy, launchOnly, useOf } from './launch.js';
 import { DEUTERIUM, ORGANIC, fuelPick, makeArray } from './launchers.js';
-import { effortOf, lineInput, plannedCalc, zoneOf } from './params.js';
+import { effortOf, lineInput, plannedCalc } from './params.js';
 import { bigReason, planetFull } from './planet.js';
 import { hub } from './state.js';
 import { helperCount } from './threads.js';
@@ -82,7 +84,8 @@ export function forecast(p) {
       const r = fractionEstimate(targets[0].rate, p);
       const k = r.plan.copies;
       const e = fracEnergy(r);
-      return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, copies: k, output: { total: r.plan.rate, unit: '/分' }, ...rare };
+      const beacon = r.beaconHeight && p.beacon !== '0' ? beaconWatts(beaconAt({ x: 0, y: 0, height: r.beaconHeight }, {})) : 0;
+      return { machines: r.fracs * k, byFactory: [{ name: '分馏塔', count: r.fracs * k }], frac: true, seconds: 0, power: forecastPower((e.idle + beacon) * k, (e.work + beacon) * k, e.sprayExtra * k), chainItems: [DEUTERIUM], supplied, copies: k, output: { total: r.plan.rate, unit: '/分' }, ...rare };
     }
     const LG = frac.ej.goal;
     if (LG) {
@@ -98,8 +101,8 @@ export function forecast(p) {
 
       return { machines: n * k, byFactory: [{ name: LG.name, count: n * k }], frac: true, seconds: 0, power: forecastPower(e.idle * k, e.work * k, e.sprayExtra * k), chainItems: [LG.id], supplied, use, output, copies: k, ...rare };
     }
-    // 无带蓝图不按分拣器给研究站多分叠（同 beltlessRun 的 labSorter: null），预告的研究站台数、用电照它算
-    const calc = p.layout === 'flat' ? calculate({ ...lineInput(p, targets, frac, zoneOf(p)), labSorter: null }) : plannedCalc(lineInput(p, targets, frac), p);
+    // 无带图按自己的槽位分机器和研究站，台数、用电和出图一致。
+    const calc = p.layout === 'flat' ? flatCalc(p, targets, frac) : plannedCalc(lineInput(p, targets, frac), p);
     const by = new Map();
     for (const u of calc.units) by.set(u.factory, (by.get(u.factory) ?? 0) + (u.labs ?? u.count));
     const engine = hub.engineWant === 'rust' && (!hub.engineWasm || hub.engineGot?.module) ? 'rust' : 'js';
@@ -139,10 +142,10 @@ export function forecast(p) {
  */
 function forecastGraph(calc) {
   try {
-    const g = buildGraph(calc);
+    const g = buildGraph({ ...calc, flows: calc.flows.map(({ boost, ...f }) => f) }); // 写照配方要多少，不算为抢料多分的带宽（plan/supply.js 的 widen）
     const labels = groupLabels(g.groups);
     return {
-      groups: g.groups.map((x) => ({ id: x.id, letter: labels.get(x.id) ?? x.letter, itemId: x.itemId, item: x.item, kind: x.kind, factory: x.factory, factoryId: x.factoryId, count: x.count, levels: x.levels ?? 1 })),
+      groups: g.groups.map((x) => ({ id: x.id, letter: labels.get(x.id) ?? x.letter, ...groupItem(x), kind: x.kind, factory: x.factory, factoryId: x.factoryId, count: x.count, levels: x.levels ?? 1, n: x.count * (x.levels ?? 1) - (x[TRIM] ?? 0) })),
       items: [...g.items.values()].map((f) => ({ itemId: f.itemId, real: f.real, name: f.name, byproduct: f.byproduct, from: f.producer, to: f.consumers.map((c) => ({ to: c.to, rate: c.rate })), rate: f.rate })),
     };
   } catch {

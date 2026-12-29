@@ -1,8 +1,10 @@
 // 网页后台（web/src/worker.js）的一段：页面的设置翻成计算器、规划器要的写法。
-import { LAT_ZONE_KEYS, PILE_SORTER_TECH, freeZone } from '../../../src/gamedata.js';
+import { BELT_SPEED, LAT_ZONE_KEYS, PILE_SORTER_TECH, freeZone } from '../../../src/gamedata.js';
 import { arrayZone, bandZone, reachDeg } from '../../../src/launch/latitude.js';
 import { tallness } from '../../../src/metrics/shape.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
+import { exactLine, refit } from '../../../src/plan/exact.js';
+import { productCapOf } from '../../../src/plan/route.js';
 import { fitSplits } from '../../../src/plan/splitfit.js';
 import { CROSS_ROWS, EFFORT, FOLD_BELT, NORMAL_EQUATOR } from '../../../src/plan/tuning-live.js';
 import { recipeSprays, sprayOf, starterMachines } from '../line-tech.js';
@@ -53,14 +55,18 @@ export const arrayReach = (p, { width, height }) => (zoneOf(p) !== 'high' || ban
 export const zoneInfo = (z) => (z ? (({ name, from, to }) => ({ name, from, to }))(freeZone(typeof z === 'object' ? z.key : z)) : null);
 /** 有带产线按哪档排：只有高纬度按区排；选赤道时不按区（同 lat 'none'：化工厂、精炼厂照赤道压缩间距） */
 export const beltZoneOf = (p) => (zoneOf(p) === 'high' ? 'high' : null);
+/** 一条带每分钟运几个：made 自己做的（出工厂、集装以后），raw 从外面送来的（站里出来叠好的） */
+const capsOf = (p) => ({ made: productCapOf(capOptions(p)), raw: BELT_SPEED[Number(p.belt)] * 60 * (p.station ? Number(p.pile || 1) : 1), sorter: Number(p.sorter) || null });
 /** 产线的输入：zone 是按哪档纬度排，有带默认 beltZoneOf；无带蓝图传 zoneOf(p)，赤道、高纬度都按区。逐道的喷法（计算器带来的 sprayOf）照给 */
 export function lineInput(p, targets, frac, zone = beltZoneOf(p)) {
   const sp = sprayOf(p);
-  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, ...(recipeSprays(p) ? { sprayOf: recipeSprays(p) } : null), ...(p.spare > 1 ? { spare: p.spare } : null), latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
+  return { targets, assembler: Number(p.assembler), smelter: Number(p.smelter), chemical: Number(p.chemical || 2309), lab: Number(p.lab || 2901), labStack: Number(p.labstack || 15), labSorter: Number(p.sorter) || null, raw: frac.raw, recipes: frac.recipes, spray: sp.level, sprayMode: sp.mode, ...(recipeSprays(p) ? { sprayOf: recipeSprays(p) } : null), ...(p.spare > 1 ? { spare: p.spare, ...(p.only ? { only: p.only } : null) } : null), ...(p.even ? { even: true, caps: capsOf(p) } : null), latitude: 'equator', ...(zone ? { zone, zoneCap: false } : null) };
 }
 
 export function plannedCalc(input, p) {
-  return fitLine(calculateLine(input), p);
+  if (!input.even) return fitLine(calculateLine(input), p);
+  const line = exactLine(input);
+  return refit(input, line, fitLine(line, p), (c) => fitLine(c, p));
 }
 
 export function fitLine(line, p) {
@@ -73,6 +79,11 @@ export function fitLine(line, p) {
 export const sizeOf = (effort, p) => (w, h) => w * h * (wantsWide(effort, p) ? 1 + tallness(w, h) : 1);
 /** 挑图时一张算多大：占地加上带子折的地 */
 export const withBelts = (area, belts) => area + FOLD_BELT * belts;
+/** 产得一样多时比布局：占地加带子，竖的照搜索那样当它更大；跨线图两区各算各的。高纬度贴不下的（tall）排在贴得下的后面 */
+export function layoutCost({ cross, cells, metrics, tall }, p) {
+  if (cross) return withBelts(cross.south.x * cross.south.y + cross.north.x * cross.north.y, cells.belts);
+  return withBelts(sizeOf(effortOf(p), p)(metrics.width, metrics.height), metrics.belts) + (tall ? 1e9 : 0);
+}
 export const wantsWide = (effort, p) => effort?.aspectTarget >= 1 && (p.orient || 'h') === 'h' && !(p.aspect > 0 && p.aspect < 1); // 自己选了要竖的不算
 
 /**

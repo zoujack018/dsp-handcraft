@@ -2,23 +2,12 @@
 // 摆法照 12/25 定稿的画稿 out/layout-1224/v4/（?p=calc）：左栏目标产物、外部供应、两个生成按钮；中间科技条、读数四格、明细、表格，表格完了是介绍和常见问题
 import { readFileSync } from 'node:fs';
 import { html, raw } from '../../ui/html.js';
-import { about } from '../../../site.js';
+import { nextCalcAbout } from '../../../site.js';
 import { DSQ } from '../../lib/links.js';
 import { TABS, CHEV } from './parts.js';
 
 /** DSQ 那份底下写站长原来左栏底部的几行（web/dsq/foot.html） */
 const DSQ_FOOT = DSQ ? readFileSync(new URL('../../../dsq/foot.html', import.meta.url), 'utf8') : '';
-
-// 介绍照 4.6 原样，只换一句：「生成无带蓝图」那句换成一塔一物（画稿 about()）
-const SWAP = {
-  zh: ['点「生成无带蓝图」出的是无带流蓝图。', '点「生成一塔一物蓝图」出的是一塔一物蓝图：一座物流站只管一种产物，贴一次就能用。'],
-  en: ['Generate beltless blueprint makes a beltless layout instead.', 'Generate one station, one item blueprint makes a layout where each Logistics Station handles one product; paste it once and it works.'],
-};
-const aboutCalc = (lang) => {
-  const text = about('calc', lang);
-  const [from, to] = SWAP[lang] ?? [];
-  return from && text.includes(from) ? text.replace(from, to) : text;
-};
 
 const X_ICON = raw('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>');
 /** 弹窗的架子（打包时写进页面） */
@@ -41,7 +30,7 @@ export const calcMain = ({ lang = 'zh' } = {}) => html`<main class="nx-shell cl-
 <div class="pan" id="cl-pan" role="tabpanel" data-slot="pan"></div>
 <div class="tbl" data-slot="table"><p class="one" role="status">正在准备计算器…</p></div>
 <div class="endline"></div>
-<div class="cl-about">${DSQ ? raw(DSQ_FOOT) : raw(aboutCalc(lang))}</div>
+<div class="cl-about">${DSQ ? raw(DSQ_FOOT) : raw(nextCalcAbout(lang))}</div>
 </div>
 </div></section>
 </main>

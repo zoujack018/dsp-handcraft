@@ -5,14 +5,14 @@
 // - 只收数字、逗号、小数点。按回车、点别处才算改好，各页自己听 focusout（同以前）；
 // - 改成空的、0、认不出的数（1.5.2）就放回原来的数；按 Esc 也是放回原来的、不改
 import { bigSize, plusTop } from './panel.js';
-import { num } from '../lib/format.js';
+import { LANG } from './lang.js';
+import { num, readAmount } from '../lib/format.js';
 
 const SEL = '.nx-big[contenteditable]';
 
-/** 页面开头调一次 */
+/** 页面开头调一次，返回填错时恢复原值的函数 */
 export function wireBigNumber() {
   let caret = null, was = '';
-  const valid = (t) => Number(t.replace(/[,\s]/g, '')) > 0;
   const restore = (el) => { el.textContent = was; fit(el); };
   const box = (el) => el.closest('.nx-tin');
   const place = () => {
@@ -38,7 +38,7 @@ export function wireBigNumber() {
   };
   // 字号照现在这串数重算，加号跟着挪。按回车以后会加上千位逗号（6100 → 6,100）：照加了逗号的那串定大小，改好时不再跳一下
   const fit = (el) => {
-    const t = el.textContent || '0', v = Number(t.replace(/,/g, '')), sec = el.closest('.nx-target');
+    const t = el.textContent || '0', v = readAmount(t, LANG), sec = el.closest('.nx-target');
     const z = Math.min(bigSize(t), v > 0 ? bigSize(num(v)) : Infinity);
     if (!sec) return;
     sec.style.setProperty('--z', `${z}px`);
@@ -68,6 +68,6 @@ export function wireBigNumber() {
     if (!e.target.matches?.(SEL)) return;
     caret?.remove();
     caret = null;
-    if (!valid(e.target.textContent)) restore(e.target);
   });
+  return restore;
 }

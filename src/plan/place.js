@@ -389,7 +389,27 @@ export function exactKey(value) {
 
 // 初始解的评估记最近一份（同一张图、一样的走线参数和初始排法，键见 exactKey）：没达标接着搜时换种子不换参数、多线程合并各轮时，
 // 不用再把十几个初始解各算一遍。route() 是确定的，记下的和重算的一样；初始解和结果都只读
-let candsMemo = null;
+// 几个起点一起搜时（plan/index.js 的 together）几份图轮着来，那段时间多记几份（keepMemos），搜完改回一份
+let memos = 1;
+const books = [];
+export function keepMemos(n) {
+  memos = n;
+  for (const b of books) b.trim();
+}
+const newMemo = () => {
+  let list = [];
+  const book = {
+    trim: () => (list = list.slice(0, memos)),
+    get: (graph, key) => (key === null ? null : list.find((x) => x.graph === graph && x.key === key) ?? null),
+    put: (graph, key, value) => {
+      list = memos > 1 ? list.filter((x) => x.graph !== graph) : [];
+      if (key !== null) list = [{ graph, key, ...value }, ...list].slice(0, memos);
+    },
+  };
+  books.push(book);
+  return book;
+};
+const candsMemo = newMemo();
 
 /** 搜索要的几样派生参数（只看图和走线参数）：prepare、evalCands 共用 */
 function searchSetup(graph, routeOptions) {
@@ -420,12 +440,13 @@ function makeStates(graph, routeOptions, initial, S) {
 
 // 分开评估初始解（routeOptions.splitCands，plan/index.js 的 planLineAsync）：同一个线程先评估自己那一片（evalCands）、再跑一轮，
 // 两次用同一张没评估的单子（键同 candsMemo）；主线程记排好的名次（rankMemo），同样的参数再搜一段时不用再分片评估
-let statesMemo = null;
-let rankMemo = null;
+const statesMemo = newMemo();
+const rankMemo = newMemo();
 function cachedStates(graph, routeOptions, initial, S, key) {
-  if (key !== null && statesMemo?.graph === graph && statesMemo.key === key) return statesMemo.states;
+  const known = statesMemo.get(graph, key);
+  if (known) return known.states;
   const states = makeStates(graph, routeOptions, initial, S);
-  statesMemo = key === null ? null : { graph, key, states };
+  statesMemo.put(graph, key, { states });
   return states;
 }
 
@@ -507,12 +528,12 @@ export function rankCands(graph, options, parts) {
   const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => cost[a] - cost[b]);
   const rank = { order, cost: order.map((i) => cost[i]), ok: order.map((i) => ok[i]) };
   const key = exactKey([options.routeOptions || {}, options.initial ?? null]);
-  rankMemo = key === null ? null : { graph, key, rank };
+  rankMemo.put(graph, key, { rank });
   return rank;
 }
 export function cachedRank(graph, options) {
   const key = exactKey([options.routeOptions || {}, options.initial ?? null]);
-  return key !== null && rankMemo?.graph === graph && rankMemo.key === key ? rankMemo.rank : null;
+  return rankMemo.get(graph, key)?.rank ?? null;
 }
 
 /**
@@ -531,9 +552,9 @@ function rankedCands(graph, routeOptions, initial, S, key, rank, evalState, full
 export function adoptCands(graph, options, rank) {
   const routeOptions = options.routeOptions || {};
   const key = exactKey([routeOptions, options.initial ?? null]);
-  if (key === null || (candsMemo?.graph === graph && candsMemo.key === key)) return;
+  if (key === null || candsMemo.get(graph, key)) return;
   const evalState = (st) => route(graph, st.rows, routeOptions, st.pads, st.blocks, st.streets || []);
-  candsMemo = { graph, key, cands: rankedCands(graph, routeOptions, options.initial, searchSetup(graph, routeOptions), key, rank, evalState, true) };
+  candsMemo.put(graph, key, { cands: rankedCands(graph, routeOptions, options.initial, searchSetup(graph, routeOptions), key, rank, evalState, true) });
 }
 
 /**
@@ -551,7 +572,8 @@ function prepare(graph, { iterations = SEARCH_ITERATIONS, restarts = SEARCH_REST
   const { usable, caps, masterCaps, stations, gapsOn, aspect } = S;
   const key = exactKey([routeOptions, initial ?? null]);
   let cands;
-  if (key !== null && candsMemo?.graph === graph && candsMemo.key === key) cands = candsMemo.cands;
+  const known = candsMemo.get(graph, key);
+  if (known) cands = known.cands;
   else if (candRank) cands = rankedCands(graph, routeOptions, initial, S, key, candRank, evalState, false);
   else {
     cands = makeStates(graph, routeOptions, initial, S)
@@ -562,7 +584,7 @@ function prepare(graph, { iterations = SEARCH_ITERATIONS, restarts = SEARCH_REST
       .sort((p, q) => p.cost - q.cost);
     // 评估完只留排序后第 0 个和可行解的完整布局，其余丢掉（candsMemo 在每个工作线程里常驻，不可行的布局没人读）
     for (let i = 1; i < cands.length; i++) if (!cands[i].feasible) cands[i].L = null;
-    candsMemo = key === null ? null : { graph, key, cands };
+    candsMemo.put(graph, key, { cands });
   }
   // 接力退火（排版内核）：上一段最好那张的队、行宽、站位、供电缝，重新排版、评估一遍，偶数轮从它出发（runRound）
   let warmCand = null;

@@ -1,6 +1,6 @@
 // 往后一段一段（200 个）交给几个后台线程（web/src/seed-worker.js，新旧两版同一份），找到 10 个、看完一圈、找满 5 分钟或点「停下」为止；
 // 条件没变、种子还在上次找过的那段里，就接着上次停的地方往后找，结果接在后面。
-// 改条件只查随页面打包的样本表，后台线程只在「往后找」时启动。
+// 改条件只查随页面打包的样本表，后台线程只在「开始找」时启动。
 import { scanRange } from '../../../src/seed-scan.js';
 import { createProbabilities } from '../../../src/seed-probability.js';
 import { wishNow, wishActive, resultLine } from './conds.js';

@@ -13,7 +13,6 @@ export function stored(key) {
 
 /** 这一页发不发：网站上发，本地文件、localhost 不发（开发时用 report-test 打开） */
 export function reportOn() {
-  if (typeof NX_DSQ !== 'undefined' && NX_DSQ) return false; // 别人的网站上不上报
   if (stored(TEST_KEY)) return true;
   return location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.hostname.endsWith('.localhost');
 }

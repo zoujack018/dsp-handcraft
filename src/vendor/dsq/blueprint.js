@@ -10,6 +10,7 @@
 // X 射线裂解、重整精炼（原料里有自己的产物）的弹窗提醒和「自产自用的几台排到最后接」删了（网页排不了这两张配方，只排等离子精炼；
 // 那段顺手把氢、精炼油的用料分拣器倒序，倒序留着）。
 // 别的照 DSQ 的算法，一个数都不改：搜索之后的步骤、独立检查都按这个结果调过。
+import { beltCount } from '../../emit/belt-label.js';
 import { itemMap, buildingMap, CATEGORY, footprint, sorterPlace, teslaPlace } from './data.js';
 import { toOldStr } from '../codec/parser.js';
 
@@ -62,6 +63,7 @@ export class Blueprint {
     this.sorters = {}; // 物品 → { output: [...], input: [...] }，每项 { index, rate 每秒, ownerObjIdx, ownerName, ownerOffset, recipeID }
     this.sprayCoaterOffsetList = []; // 喷涂机那一节带子的位置（串增产剂带用）
     this.itemSummary = {};
+    this.exits = new Map();
     this.conveyorStartOffsetX = 0;
     this.lastProductionBuildingType = -1;
     this.fastBeltSpeed = 30; // 三级带每秒几个（init 里照设置定）
@@ -419,7 +421,7 @@ export class Blueprint {
         if (summary[out.name]) {
           summary[out.name].fromBuildingNum += from;
           summary[out.name].rate += rate;
-        } else summary[out.name] = { rate, fromBuildingNum: from, toBuildingNum: 0 };
+        } else summary[out.name] = { rate, inputRate: 0, fromBuildingNum: from, toBuildingNum: 0 };
       }
       if (sub.input === null) continue;
       for (const inp of sub.input) {
@@ -428,7 +430,6 @@ export class Blueprint {
         if (s) {
           s.toBuildingNum += to;
           if (!s.needProliferator && sub.acceleratorMode !== -1) s.needProliferator = true;
-          // 先排到产出、再排到用料的东西，inputRate 原来没有，这里加出来是 NaN（同 DSQ）
           if (sub.acceleratorMode === 1) s.inputRate += inp.rate * def.productionSpeed * sub.building.num * extra;
           else s.inputRate += inp.rate * def.productionSpeed * sub.building.num;
         } else {
@@ -450,6 +451,14 @@ export class Blueprint {
     occ[occ.length - 1].x2++; // 横向空一格走喷涂带
     occ[occ.length - 2].y2++; // 竖向空一格，免得喷涂机撞到建筑
     for (const name in this.itemSummary) this.layItem(name, this.itemSummary[name]);
+  }
+
+  // 记下各出口取整前的秒流量，铺完再按比例分摊计划外送量。
+  outputLabel(iconId, rate) {
+    const label = { iconId, count: String(beltCount(rate * 60)) };
+    if (!this.exits.has(iconId)) this.exits.set(iconId, []);
+    this.exits.get(iconId).push({ label, rate });
+    return label;
   }
 
   /** 一种物品的带子：照运力一列列铺，直到出的（原料是要的）都接完 */
@@ -488,7 +497,7 @@ export class Blueprint {
       } else {
         // 原料：带头贴标签写每分钟多少
         inputs.push([]);
-        label = { iconId: itemMap[name].iconId, count: (room * 60).toFixed(0) };
+        label = { iconId: itemMap[name].iconId, count: String(beltCount(room * 60)) };
         done += room;
       }
       totalDone += done;
@@ -532,7 +541,7 @@ export class Blueprint {
       } else {
         // 终产物：带尾贴标签写每分钟多少，不喷
         outputs.push([]);
-        label = { iconId: itemMap[name].iconId, count: (left * 60).toFixed(0) };
+        label ??= this.outputLabel(itemMap[name].iconId, left); // 只供喷涂机的增产剂也走这里，已有入口标签
         coat = false;
       }
       this.layColumn(conveyor, item.fromBuildingNum === 0 ? -1 : 1, inputs, outputs, label, coat);

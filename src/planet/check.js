@@ -9,7 +9,7 @@
 // GenerateAreaGratBoxByBPData、RefreshBuildPreview。游戏全用单精度，这里也用（Math.fround），容差才是真的。
 // 碰撞是三维有向盒相交（gamedata.js 的 boxGap，game-rules 第 35 条）、带子的球对盒，都在球面上的真实位置查，没有「压窄几成」的近似。
 import { BELT_BALL, BELT_LINK_M, CELL_M, GAME_BOXES, LEVEL_M, POLE_M, STATION_M, STATION_PLS_M, boxGap } from '../gamedata.js';
-import { beltsNear, latName } from '../emit/latitude.js';
+import { TOUCH_M, beltsNear, latName } from '../emit/latitude.js';
 import { BOXES, SORTER_HW, SORTER_TRIM } from '../launch/check.js';
 import { GRID_KINDS } from '../launch/grid.js';
 import { GENS, TURRETS } from '../launch/specs.js';
@@ -218,7 +218,6 @@ const RIDES = new Set([2313, 2030]); // 骑在带子上的：喷涂机、流速�
 /** 弹射器离高建筑最远管到这么多米（7.2 米加最大那种的半条对角线：发射井 9.42），见 Field.strict */
 export const STRICT_FAR = 17;
 const EPS = 1e-3; // 上下叠着的正好贴着不算撞（同 emit/latitude.js）
-const TOUCH_M = 0.01; // 别的隔不到这么多米就算撞：算出来隔 0 的用户贴了是红的，隔 1.8 厘米的没说红（12/27，game-rules 第 111 条）
 const reachOf = new Map();
 /** 一种建筑离中心最远伸出几米（水平） */
 function reach(id) {
@@ -547,7 +546,7 @@ export function netsOf(F, only = () => true) {
   return { nodes, nets: ids.size };
 }
 /** 覆盖半径（米）：塔、配电站照游戏预制体的 10.5、26.5（界面上写的少 0.5，第 9 条），发电的第 51、56 条 */
-const COVER = new Map([[POWER.tesla.itemId, POWER.tesla.cover + 0.5], [POWER.substation.itemId, POWER.substation.cover + 0.5], ...Object.values(GENS).map((g) => [g.id, g.cover]), [2209, 7], [2203, 7.7]]);
+export const COVER = new Map([[POWER.tesla.itemId, POWER.tesla.cover + 0.5], [POWER.substation.itemId, POWER.substation.cover + 0.5], ...Object.values(GENS).map((g) => [g.id, g.cover]), [2209, 7], [2203, 7.7]]);
 const NO_POWER = new Set([2020, 2101, 2102, 2106, 2208]); // 分流器、储物仓、储液罐、射线接收站不用电
 /** 贴在真的那个纬度上，有没有够不着电的：东西向的格子在每条带的南沿最宽。只看自己带了电线杆的那几份。返回 [编号] */
 function darkOf(F) {

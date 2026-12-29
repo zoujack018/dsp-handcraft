@@ -37,7 +37,7 @@ export const ABOUT_FR = {
       },
       {
         q: 'Où peut-on coller le plan sur la planète?',
-        a: ["Dans le panneau de gauche, l'option «\u00a0Latitude de construction\u00a0» est réglée par défaut sur «\u00a0Équateur\u00a0», dont l'espacement ne convient que près de l'équateur. Pour coller le plan ailleurs, choisissez «\u00a0Haute latitude\u00a0» avant de générer: il se colle alors n'importe où jusqu'à 64.8° N ou S, mais pas dans les régions polaires. Un plan plus haut qu'une bande de latitude ne peut pas franchir un tropique, la ligne où le nombre de cases change."],
+        a: ["«\u00a0Équateur\u00a0» convient près de l’équateur. Avec «\u00a0Haute latitude\u00a0», la limite dépend de la largeur et de la hauteur du plan, jusqu’à 64,8° nord ou sud. Une ligne haute avec des stations peut chevaucher la limite de 46,8°. Suivez les indications sous le plan."],
       },
       {
         q: "Au collage, le jeu affiche «\u00a0Trop d'installations pour la limite technologique\u00a0». Que faire?",
@@ -45,11 +45,11 @@ export const ABOUT_FR = {
       },
       {
         q: 'Combien de temps faut-il pour générer un plan?',
-        a: ["Une petite ligne de quelques dizaines de machines prend de quelques secondes à quelques dizaines de secondes, une grande ligne de plusieurs centaines de machines quelques minutes. Avant de cliquer sur «\u00a0Générer le plan\u00a0», vous voyez la durée estimée sous le bouton. Choisir «\u00a0Soigné\u00a0» dans «\u00a0Effort de recherche\u00a0» prend un peu plus de temps, mais le plan est alors disposé autant que possible en largeur, dans une forme proche de celle de l'écran."],
+        a: ["Une petite ligne de quelques dizaines de machines prend de quelques secondes à quelques dizaines de secondes, une grande ligne de plusieurs centaines de machines quelques minutes. En mode «\u00a0Ligne complète\u00a0», le bouton de génération affiche la durée si elle peut être estimée. Choisir «\u00a0Soigné\u00a0» dans «\u00a0Effort de recherche\u00a0» prend un peu plus de temps, mais le plan est alors disposé autant que possible en largeur, dans une forme proche de celle de l'écran."],
       },
       {
         q: 'Peut-on se fier au plan généré?',
-        a: ['Chaque plan est vérifié une seconde fois, indépendamment, après sa génération: collisions entre bâtiments, raccordement des convoyeurs, portée des trieurs et alimentation électrique. Le résultat est listé dans «\u00a0Vérifications\u00a0». Si un plan ne passe pas ces vérifications, la page le dit clairement et il vaut mieux ne pas le coller.'],
+        a: ['Chaque plan est vérifié une seconde fois, indépendamment, après sa génération: collisions entre bâtiments, raccordement des convoyeurs, portée des trieurs et alimentation électrique. Consultez les alertes sous le plan. En mode «\u00a0Sans convoyeur\u00a0», ouvrez «\u00a0Étapes de construction\u00a0». Les alertes de trieurs que le second collage résout sont masquées.'],
       },
       {
         q: 'Quelle différence avec un plan tout fait téléchargé sur un site de plans?',
@@ -58,6 +58,14 @@ export const ABOUT_FR = {
       {
         q: 'Je veux seulement calculer les ratios, sans plan',
         a: ['Utilisez le [calculateur de production](calc/): choisissez les cibles et la production par minute, et il indique le nombre de machines de chaque type, la quantité de matières premières et la consommation électrique approximative. Une fois la ligne calculée, «\u00a0Générer le plan\u00a0» la ramène ici pour la disposer.'],
+      },
+      {
+        q: 'Pourquoi le nombre de machines diffère-t-il du calculateur de production?',
+        a: ['Le calculateur de production suit les recettes: le nombre est juste suffisant.', 'Quand plusieurs produits se disputent le même matériau, le plan ajoute quelques machines pour qu’aucun n’en manque.', 'Avec un seul produit, il en met parfois une de moins. La production baisse alors de moins de 1\u00a0%.'],
+      },
+      {
+        q: 'Les machines en plus consomment-elles plus de minerai?',
+        a: ['Cela dépend de ce que vous prélevez.', 'Quand les produits s’accumulent, les machines s’arrêtent et ne consomment rien de plus.', 'Si vous prélevez tout en continu, la production en plus consomme aussi du minerai.'],
       },
       {
         q: 'Collectez-vous mes données?',
@@ -82,7 +90,7 @@ export const ABOUT_FR = {
       },
       {
         q: 'Que signifie «\u00a0Approvisionnement externe\u00a0»?',
-        a: ["Si vous ne voulez pas fabriquer vous-même un objet de la liste, ouvrez le menu déroulant de sa recette et choisissez «\u00a0Approvisionnement externe\u00a0»: l'objet est alors fourni de l'extérieur, et les machines et matières premières en amont ne sont plus comptées. Le multiplicateur utilisé pour la pulvérisation est lui aussi traité comme un approvisionnement externe et n'est pas fabriqué dans la ligne."],
+        a: ["Si vous ne voulez pas fabriquer vous-même un objet de la liste, ouvrez le menu déroulant de sa recette et choisissez «\u00a0Approvisionnement externe\u00a0»: l'objet est alors fourni de l'extérieur, et les machines et matières premières en amont ne sont plus comptées. Par défaut, le multiplicateur vient de l’extérieur. Ajoutez le même niveau aux objectifs pour le fabriquer sur place."],
       },
       {
         q: 'Comment transformer le résultat en plan?',
@@ -139,10 +147,10 @@ export const ABOUT_FR = {
       { q: 'Comment utiliser une graine trouvée?', a: ['Pour une nouvelle partie, mettez ces 8 chiffres comme graine, avec le même nombre d\'étoiles et le même multiplicateur de ressources qu\'ici.'] },
       { q: 'Que peut-on voir?', a: ['Le type et la distance de chaque étoile, et pour chaque planète son type et si elle est en rotation synchrone.', 'L\'étoile de type O, la géante bleue, le trou noir, l\'étoile à neutrons et la naine blanche les plus proches.', 'Pour chacune des huit ressources rares, l\'étoile la plus proche qui en a.'] },
       { q: 'Quelles sont les huit ressources rares?', a: ['Glace ardente, Kimberlite, Silicium fractal, Cristal organique, Cristal de diffraction, Cristal stalagmite, Aimant unipolaire et Acide sulfurique.'] },
-      { q: 'Comment trouver la graine que je veux?', a: ['Cochez les critères dans « Chercher une graine » et cliquez sur « Chercher plus loin ».', 'Il essaie les graines une par une à partir de la graine actuelle et liste les résultats en dessous. Cliquez sur l\'un d\'eux pour le voir.', 'Chaque clic en liste 50 au plus. Cliquez encore pour continuer.'] },
+      { q: 'Comment trouver la graine que je veux?', a: ['Cochez les critères dans « Chercher une graine » et cliquez sur « Lancer la recherche ».', 'La recherche commence à la graine suivante. Cliquez sur un résultat pour le voir.', 'Chaque clic en liste 10 au plus. Cliquez encore pour continuer.'] },
       { q: 'Est-ce pareil que dans le jeu?', a: ['Les étoiles, les planètes et les ressources rares présentes sont les mêmes que celles que génère le jeu.', 'La quantité des gisements et la Nuée des ombres ne sont pas calculées.'] },
       { q: 'Comment l\'envoyer à quelqu\'un?', a: ['Cliquez sur « Partager » pour copier un lien. Celui qui l\'ouvre voit le même amas.'] },
-      { q: 'Des données sont-elles envoyées quelque part?', a: ['Non, tout est calculé dans votre navigateur.'] },
+      { q: 'Des données sont-elles envoyées quelque part?', a: ['Votre ordinateur calcule l’amas. Les graines et les critères de recherche ne sont pas envoyés. Nous comptons les ouvertures de la page et les copies. Nous enregistrons le site d’origine, le nombre de jours de visite, la taille de l’écran et de la fenêtre, une fourchette approximative du nombre de threads du processeur et les erreurs de la page. Ces relevés ne contiennent pas d’adresse IP.'] },
     ],
   },
 };

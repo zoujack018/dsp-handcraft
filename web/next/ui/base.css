@@ -60,3 +60,11 @@ html.i18n-wait body { visibility: hidden; }
 .nx-langhint { position: fixed; left: 16px; right: 16px; bottom: 24px; z-index: 3000; width: fit-content; margin: 0 auto; display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 16px; background: var(--ink); color: var(--paper); font: var(--fs-body)/18px var(--font); }
 .nx-langhint-go { padding: 6px 12px; background: var(--paper); color: var(--ink); font-weight: 600; }
 .nx-langhint-x { width: 28px; height: 28px; color: var(--paper); font-size: var(--fs-name); }
+/* 固定底栏高 72px，提示再让开 12px 和底部安全区 */
+@media (max-width: 640px) {
+  :is(.nx-ph, .cl-page) .nx-langhint { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  html.sd-fx .nx-langhint { --paper: var(--sky); }
+}
+@media (640px < width < 1152px) {
+  .nx-blueprint.nx-ph .nx-langhint { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}

@@ -23,6 +23,8 @@ const OUT_ASIDE = 200;
 const JOIN = 'join';
 /** 跨线中间过线：块间物品的段头离靠线的那条通道每隔一条记多少（约两条通道间距的带子，routeOptions.seamEdge；routeOptions.seamCost 可以改） */
 const SEAM_COST = 2 * CH_PITCH;
+/** 跨线两块接起来时，一种料一边最多几个口（crossline.js 的西边主干） */
+export const OUT_LANES = 3;
 /**
  * 一条带的访问多于这么多个时，各段流向不再逐个枚举 2^k 种组合（consider 的前缀表有 2^(k+1) 项，k 到二十几时一次 route() 要几秒到几分钟、
  * 几个 GB），改按段做动态规划（considerChain）：代价的式子一样、最小值一样，代价相等的几种里挑中的可能不同。不多于它的照旧逐个枚举
@@ -452,6 +454,7 @@ export function routeItems(c) {
         bins.push(...better);
       }
     }
+    if (out && opt.westItems?.includes(realItem(f.itemId))) gatherOut(bins, out);
     if (out) {
       let left = out;
       for (const b of bins.slice().sort((x, y) => y.prod - y.need - (x.prod - x.need))) {
@@ -461,6 +464,46 @@ export function routeItems(c) {
       if (left > TOL) bins[0].out += left;
     }
     return bins.map((b) => ({ P: b.P, C: b.C, out: b.out, rate: b.prod }));
+  };
+  /**
+   * 跨线的块往对面送的料：两块接起来时一边最多收 OUT_LANES 个口（crossline.js），余量摊在更多条带上的，攒到富余最多的那几条上。
+   * 从这几条带上把消费者挪给别的放得下的带（先挪要得多的），挪不动就拿要得多的换别的带上要得少的，到富余够送为止。只在放得下时挪、换，不添缺口
+   */
+  const gatherOut = (bins, out) => {
+    if (bins.length <= OUT_LANES) return;
+    const room = (b) => b.prod - b.need;
+    const order = bins.map((_, j) => j).sort((x, y) => room(bins[y]) - room(bins[x]));
+    let n = 0; // 要得多、OUT_LANES 条装不下的，装得下几条就几条
+    for (let sum = 0; n < bins.length && (n < OUT_LANES || sum < out - TOL); n++) sum += bins[order[n]].prod;
+    if (n === bins.length) return;
+    const hubs = order.slice(0, n).map((j) => bins[j]);
+    const rest = order.slice(n).map((j) => bins[j]);
+    for (let left = 40; left > 0 && hubs.reduce((a, b) => a + room(b), 0) < out - TOL; left--) {
+      let gain = TOL;
+      let best = null;
+      for (const hub of hubs) for (let i = 0; i < hub.C.length; i++) {
+        const dem = hub.C[i].d * hub.C[i].p.n;
+        if (dem <= gain) continue;
+        for (const b of rest) {
+          const spare = room(b);
+          if (dem <= spare + TOL) {
+            if (dem > gain) { gain = dem; best = [hub, i, b, -1]; }
+            continue;
+          }
+          for (let j = 0; j < b.C.length; j++) {
+            const d = dem - b.C[j].d * b.C[j].p.n;
+            if (d > gain && d <= spare + TOL) { gain = d; best = [hub, i, b, j]; }
+          }
+        }
+      }
+      if (!best) break;
+      const [hub, from, to, back] = best;
+      const c = hub.C.splice(from, 1)[0];
+      if (back >= 0) hub.C.push(to.C.splice(back, 1)[0]);
+      to.C.push(c);
+      hub.need -= gain;
+      to.need += gain;
+    }
   };
   /**
    * 精确分带：生产者按位置排好，切成连续的 k 段（每段不超过一条带），切点在等分点附近各试前后两块；每种切法把消费者按需求从大到小

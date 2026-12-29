@@ -1,16 +1,18 @@
 // 站里各页的地址，和新旧两版之间的链接（docs/frontend.md 第四节）。
 // 新版是网站默认打开的界面（用户 12/25：「这个上线之后就为默认的网页打开的界面了，然后老的界面就在右上角切换…老的就放在一个单独的文件夹」）：
-// 新版在网站根目录，旧版（4.6.4 那套界面）整套在 /ov/ 下面，里面的路径和新版一样（/ov/en/calc/）；5.0.0 时它在 /old/ 下面，那些地址跳到 /ov/ 同一页（tools/old-switch.mjs 出跳转页）。12/25 以前新版在 /new/ 下面，那些地址跳到根目录同一页（tools/build-next.mjs 出跳转页）。
+// 新版在网站根目录，旧版（4.6.4 那套界面）整套在 /ov/ 下面，里面的路径和新版一样（/ov/en/calc/）；5.0.0 时它在 /old/ 下面，那些地址跳到 /ov/ 同一页（网站的 404.html 跳，tools/old-switch.mjs 的 notFoundPage）。12/25 以前新版在 /new/ 下面，那些地址跳到根目录同一页（tools/build-next.mjs 出跳转页）。
 // 两版共用根目录的引擎（engine/、dsp-engine.wasm）、截图（img/）和网站图标；旧版页面用相对地址，/ov/ 里另有一份
 /* global NX_DSQ */
 /** 打给 DSQ 的那份（tools/build-dsq.mjs 填 NX_DSQ）：三个工具同在 dsqnew/ 下，种子查找器和游戏资料去 dspbp.com */
 export const DSQ = typeof NX_DSQ !== 'undefined' && NX_DSQ;
+/** DSQ 那份生成器、预览器底下写的一句（计算器的写在 web/dsq/foot.html） */
+export const DSQ_NOTE = '本页匿名记录打开、生成、复制、出错等使用情况，发给 dspbp.com 用来改进。不收集个人信息，不记 IP。';
 const DSQ_HREF = { calc: 'index.html', gen: 'generator.html', viewer: 'viewer.html', seed: 'https://dspbp.com/seed/', tips: 'https://dspbp.com/tips/' };
 export const NEW_ROOT = '';
 export const OLD_ROOT = '/ov';
-/** 5.0.0 时旧版的前缀（用户 12/25「不要写 /old，写 /ov」）：这下面的页面换成跳到 /ov/ 同一页的跳转页，别的文件留着给发版前开着的页面 */
+/** 5.0.0 时旧版的前缀（用户 12/25「不要写 /old，写 /ov」）：文件夹 5.1 起没有了，老地址跳到 /ov/ 同一页 */
 export const LEGACY_OLD_ROOT = '/old';
-/** 12/25 以前新版的前缀：这下面的页面换成跳到根目录同一页的跳转页，脚本和样式（/new/a/）留着给发版前开着的页面 */
+/** 12/25 以前新版的前缀：文件夹 5.1 起没有了，老地址跳到根目录同一页 */
 export const LEGACY_NEW_ROOT = '/new';
 
 /** 从网站根目录算起的一页（/en/calc/）在新版里的地址 */

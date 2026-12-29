@@ -155,7 +155,7 @@ fn snapshot_text(graph: &Graph, x: &Snapshot, last: &mut Option<(u32, (usize, u6
     golden::to_text(&Value::Obj(m))
 }
 
-/// 一次试跑：{ net, order } → { rates, share }（crates/flow）
+/// 一次试跑：{ net, order } → { rates, share, full }（crates/flow；full 是几分钟满产，没到过的是 null）
 fn flow_text(task: &Value) -> Result<String, RunError> {
     let part = |k: &str| {
         task.get(k)
@@ -170,6 +170,7 @@ fn flow_text(task: &Value) -> Result<String, RunError> {
             Value::Arr(a.rates.into_iter().map(Value::Num).collect()),
         ),
         ("share", Value::Num(a.share)),
+        ("full", a.full.map_or(Value::Null, Value::Num)),
     ];
     Ok(golden::to_text(&Value::Obj(
         out.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
