@@ -3,6 +3,7 @@ import { MOST_ROWS, tooTall } from '../../../src/emit/tall.js';
 import { needsGroundLoop } from '../../../src/fractionate/tech.js';
 import { LAT_BANDS } from '../../../src/gamedata.js';
 import { CUT_SECONDS_FROM, HOPE_MS } from '../../../src/plan/big/worth.js';
+import { ahead } from '../../../src/plan/calm.js';
 import { EFFORT_ARRAY, WHOLE_MACHINES } from '../../../src/plan/tuning-live.js';
 import { BELT_TIME_FACTOR, BELT_TIME_REF_BENCH_MS } from '../limits.js';
 import { sprayOf } from '../line-tech.js';
@@ -12,7 +13,7 @@ import { goalsOf } from './goals.js';
 import { yieldGuard } from './judge.js';
 import { launchOnly, launchRun } from './launch.js';
 import { lineRun } from './line.js';
-import { zoneOf } from './params.js';
+import { lineInput, plannedCalc, zoneOf } from './params.js';
 import { NO_ENGINE, bigReason, lineMachines, plainOf, planetFull } from './planet.js';
 import { cancelled, stageMsg } from './progress.js';
 import { hub } from './state.js';
@@ -34,6 +35,13 @@ export async function run(p, id = 0) {
     return launchRun(frac.ej.goal, targets[0].rate, p);
   }
   const whole = async (hopeMs = null, q = p) => {
+    const calm = q.calm ? null : calmAhead(q, targets, frac);
+    if (calm) {
+      const t = performance.now(), d = await whole(hopeMs, { ...q, calm });
+      if (drawnOk(d) || cancelled.has(id)) return d;
+      const used = performance.now() - t, s = await whole(hopeMs, { ...q, calm: [] }); // 多放了几台排不成的，照原来的台数再排
+      return s?.ms > 0 ? { ...s, ms: s.ms + used } : s;
+    }
     const draw = async (cap = null) => yieldGuard(await lineRun(q, id, targets, frac, null, hopeMs, cap), q, id, targets, frac);
     const d = await draw();
     if (d.cross || !(d.metrics?.height > MOST_ROWS) || cancelled.has(id)) return d;
@@ -103,6 +111,15 @@ export async function run(p, id = 0) {
   const q = plain(d) ?? (late && !drawnOk(d) ? p : null); // 切块也没排成：换原来的台数；没改过台数的，整条排刚才没搜完就重排
   if (q) return again(q);
   return d.ms > 0 ? { ...d, ms: performance.now() - t0 } : d;
+}
+/** 头一张就该多放的几台（src/plan/calm.js 的 ahead）：只看只做一种成品的普通产线，和再排的（judge.js 的 calmer）一样 */
+function calmAhead(p, targets, frac) {
+  if (!p.even || targets.length > 1 || zoneOf(p) === 'high' || hub.engineWant !== 'rust') return null;
+  try {
+    return ahead(plannedCalc(lineInput(p, targets, frac), p), Number(targets[0].target));
+  } catch {
+    return null; // 算不出台数的照原来那样报
+  }
 }
 /** 同 planetFull，台数自己算；算不出台数的照旧排，出错照原来那样报 */
 function tooWide(p, targets, frac) {

@@ -1,7 +1,7 @@
 // 网页后台（web/src/worker.js）的一段：出图后试跑产量。
-import { monitorSlack } from '../../../src/codec/monitor.js';
+import { monitorPeriod, monitorSlack } from '../../../src/codec/monitor.js';
 import { emitBlueprint } from '../../../src/emit/blueprint.js';
-import { ITEMS } from '../../../src/gamedata.js';
+import { ITEMS, SPRAY_LEVELS } from '../../../src/gamedata.js';
 import { lookTasks } from '../../../src/plan/calm.js';
 import { lampFor } from '../../../src/plan/lamp.js';
 import { firstOnly, flowTasks, flowVerdict, fullSure, shareOk, shortGoals, steadyRun } from '../../../src/plan/flow-check.js';
@@ -160,6 +160,11 @@ export async function flowSteady(list, p, { helpers, off = () => false } = {}) {
 }
 
 const MINUTE = 3600; // 帧
+/** 图上没有监测器时按多久数一次产量：出成品的那道一批一批出，不照整批数，稳的图也像少了一截（引力矩阵 60 秒不是整批）。照网络里的工厂算，和放监测器用同一条规矩（beacon.js 的 monitorGoal） */
+export function batchSpan({ facs }, item, p) {
+  const f = facs.find((x) => x.gives.some(([id]) => id === item)), spray = SPRAY_LEVELS[Number(p.spray || 0)];
+  return f ? monitorPeriod(f.spend / (MINUTE / 60) / 10000, f.speed / 10000, spray ? (f.extra ? 'extra' : 'speed') : null, spray) : MINUTE;
+}
 /**
  * 从开工起连着看久一点（src/plan/calm.js），只出一种成品的才看；工厂多过 upto 台的不看。返回 { looks 派的活, runs 结果, rate 每分钟要几个,
  * need 流速监测器一个统计时长里到几个亮绿灯, spans 看了哪几种统计时长（帧，头一种是图上现在的）, run 怎么派, lamps 图上有几台监测器 }；看不了的返回 null
@@ -169,7 +174,7 @@ export async function flowLook(d, p, upto, helpers) {
     const goals = flowGoals(p), jobs = goals.length === 1 && flowJobs(d, p);
     if (!jobs || jobs[0].net.facs.length > upto || engineMode() !== 'rust') return null;
     const { rate } = goals[0], marks = fromStr(d.blueprint).buildings.filter((b) => b.itemId === 2030).map((b) => b.parameters);
-    const span = marks[0]?.periodTicksCount ?? MINUTE, need = marks.length ? marks.reduce((n, q) => n + q.targetCargoAmount, 0) / 10 : ((rate - monitorSlack({ rate })) * span) / MINUTE;
+    const span = marks[0]?.periodTicksCount ?? batchSpan(jobs[0].net, goals[0].item, p), need = marks.length ? marks.reduce((n, q) => n + q.targetCargoAmount, 0) / 10 : Math.max(1, ((rate - monitorSlack({ rate })) * span) / MINUTE);
     const spans = [...new Set([span, MINUTE])], looks = lookTasks(jobs, spans);
     helpers ??= await poolReady();
     // 没有帮手线程的，跑一次让一下，取消的消息才进得来

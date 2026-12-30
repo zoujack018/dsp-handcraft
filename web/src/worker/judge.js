@@ -1,11 +1,11 @@
 // 网页后台（web/src/worker.js）的一段：出好的一张够不够：叠带、试跑，不够换一张、再排。
 import { MOST_ROWS } from '../../../src/emit/tall.js';
 import { RECIPES } from '../../../src/gamedata.js';
-import { calmPick, lasting, otherSeeds, plus, unrestOf } from '../../../src/plan/calm.js';
+import { calmPick, chosen, lasting, otherSeeds, plus, unrestOf, weigh } from '../../../src/plan/calm.js';
 import { fairPick, finalists } from '../../../src/plan/flow-check.js';
 import { planSpares } from '../../../src/plan/index.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
-import { CALM_BIGGER, CALM_DRAW_MS, CALM_DRAWS, CALM_GAIN, CALM_LASTING, CALM_PICK_MS, CALM_START, CALM_UPTO, CALM_WORTH_MS, CROSS_ROWS, EVEN_SWAP_BELOW, EVEN_SWAP_UPTO, FLOW_TIE, RETRY_HARD, RETRY_SPARE } from '../../../src/plan/tuning-live.js';
+import { CALM_AGAIN, CALM_BIGGER, CALM_DARK, CALM_DRAW_MS, CALM_DRAWS, CALM_PICK_MS, CALM_ROUGH, CALM_SEEDS, CALM_START, CALM_UPTO, CALM_WORTH_MS, CROSS_ROWS, EVEN_SWAP_BELOW, EVEN_SWAP_UPTO, FLOW_TIE, RETRY_HARD, RETRY_SPARE } from '../../../src/plan/tuning-live.js';
 import { judgeDense, tighten } from './cross-fold.js';
 import { feeds } from './describe.js';
 import { flowLook, flowOf, flowSteady, lampOf, longer, retryMs } from './flow.js';
@@ -23,7 +23,7 @@ import { CALM_TIME } from './station.js';
 // 换的那张从同一次搜索里没挑中的候选里找（runnerUp），不从头重排：49 条产不够的线，从头换种子重排救回 14 条，这样救回 21 条，用时四分之一（docs/decisions.md）
 const OTHER_STAGE = '产量不够，换一张再排';
 const RETRY_STAGE = '产量不够，多留点余量再排';
-const CALM_STAGE = '产量不稳，加几台再排';
+const CALM_STAGE = '产量不稳，加几台再排', DARK_STAGE = '流速监测器没放下，换个排法';
 
 /** 叠带，叠好的更小、产量也够就用叠好的；不然试跑平铺的，不够就从没挑中的里找一张够的，找不到还交这张。返回 { d, flow, line, rest }，line 是「继续优化」接着的那张，rest 是别的不够的几张 */
 export async function judged(d, p, id, onStart) {
@@ -133,38 +133,64 @@ export function moreFor(p, flow, had = 1) {
 
 /**
  * 只出一种成品、产量够的一张（best，seen 是 flowLook 看它的结果）：产量一阵多一阵少、半天才满产的，试出多放哪几台能稳（src/plan/calm.js），再排一张。
- * 真稳了、最差的那种开工先后也没少出、没大多少才换上，不然还是原来那张。再排的图走带不一样，又会轮到别的工序拖着：换上了还不稳的，照新图再来一回。
+ * 真稳了、最差的那种开工先后也没少出、没大多少才换上，不然还是手上那张。
+ * 再排的图走带不一样，又会轮到别的工序拖着：换上了还不稳的，照新图再追。没用上的，台数不动，换个种子排：
+ * 台数一样，种子不同大小、稳不稳差很多。引力矩阵 120 八个种子里只有头一个大了 28%；150 头两个一个放不下监测器、一个到点才七成，第三个一直稳。
  * 返回 [这张, 看它的结果]
  */
 async function calmer(best, seen, p, id, how) {
-  const first = best;
-  let adds = [];
-  for (let k = 0; k < CALM_DRAWS; k++) {
-    const next = await steadier({ best, seen, adds, first }, p, id, how).catch((e) => {
-      console.warn('[dsp-handcraft] 没压成产量的波动，用手上这张：', e); // 帮手线程中途坏了也不能把排好的丢了
-    });
-    if (!next) break;
-    ({ best, seen, adds } = next);
+  // 等得越久，要越不稳才值得再排一张，等了 CALM_DRAW_MS 就不再开排下一张。头一回只看手上这张自己排了多久；后面的、头一张就多放过的（剩的不稳已经不多，再排只早一两分钟满产），从点「生成」算起
+  const worth = (left, ms) => ms <= CALM_DRAW_MS && left >= CALM_START * Math.max(1, ms / CALM_WORTH_MS);
+  const { rate } = seen, few = (x) => x.runs.slice(0, x.looks.length); // few：头四种开工先后
+  const expect = seen.lamps > 0 || (p.calm?.length > 0 && p.beacon !== '0'); // 该有流速监测器：头一张就有；或者头一张就多放了几台（calm.js 的 ahead），带子挤，换个种子多半放得下
+  const dark = (s) => expect && !s.lamps; // 该有却放不下
+  let now = { best, seen, adds: p.calm ?? [], k: 0, left: unrestOf(few(seen), rate, seen.need), dark: dark(seen) }; // 手上这张：多放了哪几台，是第几个种子排的
+  let lit = now.dark ? null : now, bare = lit ? null : now; // 放得下、放不下监测器的，各留最稳的一张
+  const settled = () => now.dark && now.left < CALM_START; // 已经稳了，只差监测器
+  const rough = () => Math.max(now.left, now.dark ? CALM_DARK : 0);
+  let pick, adds, k, tried;
+  // 加哪道都没用的，多放过几台（ahead、再排过的）、又放不下监测器或者很不稳，才换下一个种子；一般的不稳换种子也救不回，白等
+  const hopeless = () => !pick && (!now.adds.length || (!now.dark && now.left < CALM_ROUGH));
+  /** 这张该多放哪几台。已经稳了、只是放不下监测器的，台数不动 */
+  const aim = async () => {
+    how.tell(settled());
+    const { looks, need, run } = now.seen, runs = few(now.seen), t = performance.now();
+    pick = now.left < CALM_START ? null : await calmPick(looks, how.calc(now.adds), { item: looks[0].order.goals[0][0], rate, need, runs, was: unrestOf(runs, rate, need), run, off: () => cancelled.has(id), late: (n) => (performance.now() - t) * (1 + 1 / n) > CALM_PICK_MS });
+    tried = Math.round(performance.now() - t);
+    [adds, k] = pick ? [plus(now.adds, pick.adds), 0] : [now.adds, now.k + 1];
+  };
+  const say = (got) => console.info(`[dsp-handcraft] ${settled() ? '放不下流速监测器' : '产量不稳'}（${now.left.toFixed(2)}），试了 ${tried} 毫秒：${pick ? `多放 ${pick.adds.map(([r, n]) => `${RECIPES.get(r).name} ${n}`).join('、')}` : settled() ? '台数不动' : '加哪道都没用'}${got ? `，再排的${got}` : ''}`);
+  try {
+    for (let n = 0, aimed = null; n < CALM_DRAWS && worth(rough(), n || p.calm?.length ? how.used() : best.d.ms ?? 0) && !cancelled.has(id); n++, k++) {
+      if (aimed !== now) (aimed = now, await aim());
+      if (cancelled.has(id)) break;
+      if (hopeless() || k >= CALM_SEEDS) {
+        if (!pick) say();
+        break;
+      }
+      const x = await redrawn(adds, k);
+      if (cancelled.has(id)) break;
+      const w = x && weigh({ now, lit, bare }, x);
+      say(w ? `${w.how}（${x.left.toFixed(2)}）` : '没用上（不能用）');
+      if (w) ({ now, lit, bare } = w);
+    }
+  } catch (e) {
+    console.warn('[dsp-handcraft] 没压成产量的波动，用手上这张：', e); // 帮手线程中途坏了也不能把排好的丢了
   }
-  return [best, seen];
-}
-/** calmer 的一回：没换上返回 null */
-async function steadier({ best, seen, adds, first }, p, id, { calc, again, tell }) {
-  const { looks, rate, need, run } = seen, runs = seen.runs.slice(0, looks.length), was = unrestOf(runs, rate, need);
-  if (was < CALM_START * Math.max(1, best.d.ms / CALM_WORTH_MS) || best.d.ms > CALM_DRAW_MS || cancelled.has(id)) return null;
-  tell();
-  const t = performance.now(), pick = await calmPick(looks, calc(adds), { item: looks[0].order.goals[0][0], rate, need, runs, was, run, off: () => cancelled.has(id), late: (k) => (performance.now() - t) * (1 + 1 / k) > CALM_PICK_MS });
-  const tried = Math.round(performance.now() - t), all = pick && plus(adds, pick.adds), got = pick && !cancelled.has(id) && await again(all);
-  if (cancelled.has(id)) return null;
-  const now = got?.flow?.ok && layoutCost(got.d, p) <= layoutCost(first.d, p) * CALM_BIGGER && await flowLook(got.d, p, CALM_UPTO);
-  // 两张都再看四种开工先后，免得碰巧
-  const both = async (x) => (x.runs.length > x.looks.length ? x.runs : [...x.runs, ...await Promise.all(otherSeeds(x.looks).map(now.run))]);
-  const [old, mine] = now ? await Promise.all([seen, now].map(both)) : [];
-  if (cancelled.has(id)) return null;
-  const left = mine?.every(Boolean) ? unrestOf(mine, rate, now.need) : null; // 各照各的监测器
-  const good = left != null && old.every(Boolean) && left <= unrestOf(old, rate, need) - CALM_GAIN && lasting(mine, rate) >= Math.min(CALM_LASTING, lasting(old, rate));
-  console.info(`[dsp-handcraft] 产量不稳（${was.toFixed(2)}），试了 ${tried} 毫秒：${pick ? `多放 ${pick.adds.map(([id, n]) => `${RECIPES.get(id).name} ${n}`).join('、')}，再排的${good ? '换上' : '没用上'}（${left?.toFixed(2) ?? '不能用'}）` : '加哪道都没用'}`);
-  return good ? { best: got, seen: { ...now, runs: mine }, adds: all } : null;
+  const end = chosen(lit, bare);
+  return [end.best, end.seen];
+  /** 照这么多台、第 k 个种子排一张。手上那张和它都再看四种开工先后，免得碰巧。不能用的返回 null */
+  async function redrawn(adds, k) {
+    const got = await how.again(adds, k, settled());
+    const look = !cancelled.has(id) && got?.flow?.ok && layoutCost(got.d, p) <= layoutCost(best.d, p) * CALM_BIGGER && await flowLook(got.d, p, CALM_UPTO);
+    if (!look) return null;
+    // 都派给看新图时的那批帮手：看手上这张时的那批，再排的半路可能坏过、换掉了。这回又坏了，只当这个种子没用上
+    const both = async (x) => (x.runs.length > x.looks.length ? x.runs : [...x.runs, ...await Promise.all(otherSeeds(x.looks).map(look.run))]);
+    const [old, mine] = await Promise.all([now.seen, look].map(both)).catch((e) => (console.warn('[dsp-handcraft] 再排的没看成：', e), []));
+    if (!old?.every(Boolean) || !mine.every(Boolean)) return null;
+    Object.assign(now, { seen: { ...now.seen, runs: old }, left: unrestOf(old, rate, now.seen.need), low: lasting(old, rate) }); // 多看了四种，都照八种的算
+    return { best: got, seen: { ...look, runs: mine }, adds, k, left: unrestOf(mine, rate, look.need), low: lasting(mine, rate), dark: dark(look) };
+  }
 }
 
 /** 出好的一张（d，lineRun 的结果）试跑，产不够就换一张、再不够就多留余量再排。结果多一个 flow */
@@ -195,9 +221,10 @@ export async function yieldGuard(d, p, id, targets, frac) {
     return handed(p.calcCount && !out.error && out.feasible && hub.engineWant === 'rust' && engineMode() !== 'rust' ? { ...out, unrun: true } : out);
   }
   if (p.low) best.flow = (await flowOf(best.d, asked)) ?? best.flow;
+  let draws = 0;
   /** 照 q 从头再排一张，judged 一遍；到点、出错、排不出都返回 null，手上那张还在 */
   const again = async (q, stage, ms) => {
-    const rid = `${id}：${stage}`;
+    const rid = `${id}：${stage}${++draws}`; // 每次不同：上一张到点收掉的，别把下一张也当成取消
     hub.retry = { id, rid };
     const timer = setTimeout(() => cancelRun(rid), ms * RETRY_HARD);
     stageMsg(id, stage, est(Math.min(d.ms, ms * RETRY_HARD)), true);
@@ -231,7 +258,7 @@ export async function yieldGuard(d, p, id, targets, frac) {
     let seen = await flowLook(best.d, p, CALM_UPTO);
     if (cancelled.has(id)) return { error: CANCELLED };
     if (seen && calm) {
-      const how = { calc: (calm) => plannedCalc(lineInput(calm.length ? { ...p, calm } : p, targets, frac), p), again: (calm) => again({ ...p, calm }, CALM_STAGE, retryMs(d.ms)), tell: () => stageMsg(id, CALM_STAGE, est(d.ms + CALM_PICK_MS / 2), true) };
+      const how = { calc: (calm) => plannedCalc(lineInput(calm.length ? { ...p, calm } : p, targets, frac), p), again: (calm, k, settled) => again({ ...p, calm, ...(k ? { again: (p.again || 0) + CALM_AGAIN * k } : null) }, settled ? DARK_STAGE : CALM_STAGE, retryMs(d.ms)), used: () => performance.now() - t0, tell: (settled) => stageMsg(id, settled ? DARK_STAGE : CALM_STAGE, est(d.ms + CALM_PICK_MS / 2), true) };
       [best, seen] = await calmer(best, seen, p, id, how);
     }
     if (cancelled.has(id)) return { error: CANCELLED };

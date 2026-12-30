@@ -19,6 +19,7 @@ export default {
   '产量不够，换一张再排': 'Falls short of the rate, trying another layout',
   '产量不够，多留点余量再排': 'Falls short of the rate, laying out again with more margin',
   '产量不稳，加几台再排': 'Output swings, laying out again with a few more machines',
+  '流速监测器没放下，换个排法': 'No room for the Traffic Monitor, trying another layout',
   '留 {0}% 余量要 {1} 个，现在只能送 {2} 个。': 'With {0}% headroom that is {1}, but they can only move {2}.',
   '已用最高档。请降低产量，或把这道工序拆到另一张蓝图。': 'Already using the fastest sorters. Lower the rate or move this step to another blueprint.',
   '{0} 的「{1}」每台需 {2}/分，预留 {3}% 后需 {4}/分。{5} 根 {6} 格长的分拣器合计 {7}/分。': 'Each factory making {0} needs {2} {1}/min, or {4}/min with {3}% headroom. {5} sorters spanning {6} cells can move {7}/min in total.',
