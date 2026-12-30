@@ -1,6 +1,6 @@
 // 页面发给我们自己服务器的事件（server/report：Cloudflare Worker + D1，格式见 server/report/README.md）：
 // 打开页面、生成失败、生成成功、复制蓝图、点赞、分享、计算器的两个生成按钮。
-// 不带个人信息：服务器不存 IP、不存浏览器标识。session 是这次打开页面时随手生成的随机串，
+// 不带个人信息：服务器不存 IP、不存浏览器标识（自动发的里只有整页崩溃的补报带浏览器的名字、版本和系统，alive.js；反馈里玩家自己勾的「附带设备信息」另算）。session 是这次打开页面时随手生成的随机串，
 // 只用来把同一次打开里的几次尝试串起来（失败以后改了什么、最后排出来没有）。换一页、刷新就是新的一串；上一页的那串记在 sessionStorage
 //（只在这个标签页里，关了就没了）或计算器带来的方案里，open 事件带着它，好把同一趟的几页接起来。过几天再来的认不出是同一个人。
 // 本地文件、localhost 打开的不发；开发时 localStorage 的 dsp-handcraft:report-test 打开，dsp-handcraft:report-url 换成别的服务器地址
@@ -9,7 +9,8 @@ import { stored, reportOn, entryNow, markOpen, sizesOf } from './entry.js';
 export { reportOn };
 /** 旧版界面（网站 /ov/ 下面那套）写给玩家看的版本号，同 web/next/lib/version.js 的 OLD_VERSION（旧版不引新版，测试查两边一样） */
 export const OLD_UI = '4.6.4';
-export const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
+// 挂在自己的域名上：以前用 workers.dev，国内打不开，国内玩家的记录丢了八成以上（12/30 和 Cloudflare 的访问统计对出来的）
+export const REPORT_BASE = 'https://report.dspbp.com';
 const URL_KEY = 'dsp-handcraft:report-url';
 export const reportBase = () => stored(URL_KEY) || REPORT_BASE;
 

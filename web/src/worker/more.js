@@ -113,8 +113,10 @@ export function altGo(id = owed?.id) {
     hub.lastLine = keep; // 「继续优化」接着的还是页面上那张
     cancelled.delete(ALT_ID);
     going = null;
+    self.postMessage({ type: 'doing', step: null });
   };
   hub.planning++;
+  self.postMessage({ type: 'doing', step: 'alt' }); // 页面记下后台在做什么（web/src/alive.js）
   going = plan().catch((e) => {
     if (cancelled.has(ALT_ID)) return;
     console.info(`[dsp-handcraft] 没排成不加建筑的那张：${e.message}`);

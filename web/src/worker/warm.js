@@ -17,7 +17,9 @@ export function warmUp() {
   if (hub.warmed || !hub.benchAsked || hub.planning || hub.lastLine || hub.engineWant !== 'rust' || !hub.engineGot?.module) return;
   if (!currentPool()?.ok) return; // 帮手线程开不了、没回音：会占住后台线程自己，玩家这时点生成要等它
   hub.warmed = true;
+  self.postMessage({ type: 'doing', step: 'warm' }); // 页面记下后台在做什么（web/src/alive.js）
   const done = () => {
+    self.postMessage({ type: 'doing', step: null });
     if (hub.activeId === WARM_ID) hub.activeId = null;
     if (hub.lastLine?.id === WARM_ID) hub.lastLine = null;
     cancelled.delete(WARM_ID);

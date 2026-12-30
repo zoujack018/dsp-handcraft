@@ -72,11 +72,13 @@ self.onmessage = async (ev) => {
   }
   // 全球：排好的几张图拼成一整颗星
   if (msg.type === 'globeJoin') {
+    self.postMessage({ type: 'doing', step: 'join' }); // 页面记下后台在做什么（alive.js）
     try {
       self.postMessage({ type: 'globeJoin', id: msg.id, data: globeJoin(msg.params) });
     } catch (e) {
       self.postMessage({ type: 'globeJoin', id: msg.id, data: { error: e.message, partsFailed: !!e.partsFailed } });
     }
+    self.postMessage({ type: 'doing', step: null });
     return;
   }
   if (!['catalog', 'chain', 'forecast', 'towercheck', 'fullrate'].includes(msg.type)) return dispatch(msg);

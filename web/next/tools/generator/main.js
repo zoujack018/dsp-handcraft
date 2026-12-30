@@ -211,6 +211,18 @@ const forReport = (params) => reportParams(params, { rust: st.rust === '1' && !u
 /** 上报那块（report.js）：与后台代码一起取（不挡首屏），之后上报都等它；取的时候顺便接上「页面脚本出错也报」 */
 let RP = null;
 const rep = () => (RP ??= import('./report.js'));
+/** 记下正在做哪一步：整页崩了下次打开补报（web/src/alive.js）。页面自己没在排、没在画的时候，写后台在做的（doing：测速、热身、再排一张、拼整颗星） */
+let atStep = 'open', doing = null;
+function mark(step = atStep) {
+  atStep = step;
+  const now = step === 'plan' || step === 'draw' ? step : doing ?? step, targets = now === 'plan' || now === 'draw' ? sent?.targets : null;
+  rep().then((r) => r.live(now, targets));
+}
+/** 后台说它开始做什么、做完了（null） */
+function setDoing(what) {
+  doing = what;
+  mark(!what && atStep === 'open' ? 'idle' : atStep);
+}
 /** 这张图能继续优化时，是用哪份设置排的（同旧版 improveKey；设置改了就对不上）；planKey 是正在排的那份 */
 let improveKey = null, planKey = null;
 const keyOf = (p) => { const { again, monitorIP, big, calcCount, ...same } = p; return JSON.stringify(same); }; // big：整条排太慢改切块排时带的（同旧版 paramsKey）；calcCount：关了「冗余设计」的
@@ -343,6 +355,8 @@ function onMessage(m) {
     render();
   } else if (m.type === 'paused') {
     onPaused(m.id, m.upgrade);
+  } else if (m.type === 'doing') {
+    setDoing(m.step);
   } else if (m.type === 'bench') {
     benchMs = m.ms;
     reforecast(); // 测完速（开页时发的 bench），预计用时按这台电脑的快慢重算（同旧版）
@@ -462,6 +476,7 @@ function look(name) {
     ui.side = null;
     big(false);
   }
+  mark(name === 'run' ? 'plan' : 'idle');
   ui.look = name;
   render();
   if (swap && !planet()) swapIn();
@@ -1210,6 +1225,7 @@ function tick() {
   raf = requestAnimationFrame(step);
 }
 async function onResult(d, { improved = false } = {}) {
+  mark('draw');
   const id = reqId;
   // 时限刚到，后台已交卷、页面先发了暂停：结果一到就撤掉等待，别再弹「强制继续」或换掉线程（同旧版 finish）
   if (pauseWait?.id === reqId) dropPaused();
@@ -2281,6 +2297,7 @@ function improve() {
   reqId++;
   runBenchMs = benchMs;
   startRun(true); // 优化时长由后台按这张图的用时决定
+  mark('plan');
   engine.send({ type: 'improve', id: reqId, compare: true });
   render();
   tick();
@@ -2289,6 +2306,7 @@ function improve() {
 async function onImproved(d) {
   const took = ui.run ? performance.now() - ui.run.t0 : 0;
   finishRun();
+  mark('idle');
   if (!d || d.none) {
     improveKey = null; // 后台没有可接着搜的（比如后台换过）
     return render();
@@ -2384,6 +2402,8 @@ function whenNetIdle(fn) {
 }
 async function begin() {
   const start = engine.start();
+  doing = null;
+  mark(engineGen ? 'idle' : 'open'); // 后台线程换过的不是刚打开
   rep().then((r) => r.reportOpen(came, canvas)); // 上报那块（连同「页面脚本出错也报」）这时取；打开了记一条
   if (!await start) return;
   // 第一次开、重试都先交给后台计算器带来的新物品、新配方，再问预告。

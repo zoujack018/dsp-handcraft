@@ -50,7 +50,7 @@
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/ja/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>DSPツールキット</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">日本語</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="ツール"><a class="nx-tab on bl" href="/ja/calc/" aria-current="page">量产计算器</a><a class="nx-tab bl" href="/ja/">蓝图生成器</a><a class="nx-tab bl" href="/ja/viewer/">蓝图预览器</a><a class="nx-tab bl" href="/ja/seed/">シードファインダー</a><a class="nx-tab bl" href="/en/tips/">游戏资料</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/ja/calc/" data-act="old" title="点了换到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.1.2</span></a><button type="button" data-act="theme"><span class="bl">ダークモード</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">ソースコード</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="/ov/ja/calc/" data-act="old" title="点了换到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.1.3</span></a><button type="button" data-act="theme"><span class="bl">ダークモード</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">ソースコード</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>
 <main class="nx-shell cl-shell">
 <aside class="nx-side nx-left cl-left">
@@ -73,10 +73,10 @@
 <details><summary>「外部供給」とはどういう意味ですか？</summary><p>リストの中で自分で作りたくないものは、その行のレシピのプルダウンから「外部供給」を選ぶと、よそから運び込む扱いになり、その上流の設備や原料は計算に入らなくなります。塗布用の増産剤は通常は外部供給です。同じ等級の増産剤を目標に加えると、このラインで作ります。</p></details>
 <details><summary>計算したラインを設計図にするには？</summary><p>リストで作りたいアイテムをクリックして選び（複数選べます。それに使うものも一緒に作ります）、「設計図を生成」をクリックすると、<a href="../">設計図ジェネレーター</a>が新しいタブで開き、このラインが入力された状態になります。「ステーション設計図」を押すと、物流ステーション1基につき1品目を生産する設計図ができます。1回貼れば使えます。</p></details>
 <details><summary>レシピのデータはどこから来ていますか？</summary><p>レシピのデータと画面は、オープンソース（GPL-3.0）のダイソンスフィアプログラム用計算機<a href="https://github.com/122474363/DSQ" target="_blank" rel="noopener">DSQ</a>を元にしています。</p></details>
-<details><summary>データを集めますか？</summary><p>使いやすさを改善するため、設計図の生成の成否、コピー、いいね、共有などを記録します。記録にIPアドレスは含まれません。</p><p>ページを開いたときは、どのサイトから来たか、訪れた日数、画面とウィンドウの大きさ、プロセッサーのスレッド数のおおよその範囲も記録します。生成記録には、選んだ目標と設定も含まれます。</p><p>計算できる場合は、設計図の面積のうちベルトを除いた施設が占める割合も生成記録に含めます。</p><p>生成時間を見積もるために端末上で処理速度を測ります。生成記録に含めるのは見積もりに使う倍率のおおよその範囲だけで、ミリ秒単位の正確な測定時間は送信しません。この範囲は見積もりの改善と性能の分析にのみ使い、プレイヤーの識別には使いません。</p></details>
+<details><summary>データを集めますか？</summary><p>使いやすさを改善するため、設計図の生成の成否、コピー、いいね、共有などを記録します。記録にIPアドレスは含まれません。</p><p>ページを開いたときは、どのサイトから来たか、訪れた日数、画面とウィンドウの大きさ、プロセッサーのスレッド数のおおよその範囲も記録します。生成記録には、選んだ目標と設定も含まれます。</p><p>計算できる場合は、設計図の面積のうちベルトを除いた施設が占める割合も生成記録に含めます。</p><p>生成時間を見積もるために端末上で処理速度を測ります。生成記録に含めるのは見積もりに使う倍率のおおよその範囲だけで、ミリ秒単位の正確な測定時間は送信しません。この範囲は見積もりの改善と性能の分析にのみ使い、プレイヤーの識別には使いません。</p><p>生成ツールのページ全体がクラッシュした場合は、次に開いたときに、どの段階でクラッシュしたかと、そのとき何を生成していたかを、ブラウザの名前とバージョン、OSの名前とともに送信します。</p></details>
 </div>
 </section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"どうやって使いますか？","acceptedAnswer":{"@type":"Answer","text":"左側で目標アイテムを追加して毎分の生産量を入力すると、右側に生産リストが出ます。中間製品ごとに毎分どれだけ必要か、設備が何台要るかがわかります。リストの上に並んだボタンでベルト、溶鉱炉、組立機などの種類や増産剤を切り替えると、数字もそれに合わせて変わります。"}},{"@type":"Question","name":"「外部供給」とはどういう意味ですか？","acceptedAnswer":{"@type":"Answer","text":"リストの中で自分で作りたくないものは、その行のレシピのプルダウンから「外部供給」を選ぶと、よそから運び込む扱いになり、その上流の設備や原料は計算に入らなくなります。塗布用の増産剤は通常は外部供給です。同じ等級の増産剤を目標に加えると、このラインで作ります。"}},{"@type":"Question","name":"計算したラインを設計図にするには？","acceptedAnswer":{"@type":"Answer","text":"リストで作りたいアイテムをクリックして選び（複数選べます。それに使うものも一緒に作ります）、「設計図を生成」をクリックすると、設計図ジェネレーターが新しいタブで開き、このラインが入力された状態になります。「ステーション設計図」を押すと、物流ステーション1基につき1品目を生産する設計図ができます。1回貼れば使えます。"}},{"@type":"Question","name":"レシピのデータはどこから来ていますか？","acceptedAnswer":{"@type":"Answer","text":"レシピのデータと画面は、オープンソース（GPL-3.0）のダイソンスフィアプログラム用計算機DSQを元にしています。"}},{"@type":"Question","name":"データを集めますか？","acceptedAnswer":{"@type":"Answer","text":"使いやすさを改善するため、設計図の生成の成否、コピー、いいね、共有などを記録します。記録にIPアドレスは含まれません。ページを開いたときは、どのサイトから来たか、訪れた日数、画面とウィンドウの大きさ、プロセッサーのスレッド数のおおよその範囲も記録します。生成記録には、選んだ目標と設定も含まれます。計算できる場合は、設計図の面積のうちベルトを除いた施設が占める割合も生成記録に含めます。生成時間を見積もるために端末上で処理速度を測ります。生成記録に含めるのは見積もりに使う倍率のおおよその範囲だけで、ミリ秒単位の正確な測定時間は送信しません。この範囲は見積もりの改善と性能の分析にのみ使い、プレイヤーの識別には使いません。"}}]}</script></div>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"どうやって使いますか？","acceptedAnswer":{"@type":"Answer","text":"左側で目標アイテムを追加して毎分の生産量を入力すると、右側に生産リストが出ます。中間製品ごとに毎分どれだけ必要か、設備が何台要るかがわかります。リストの上に並んだボタンでベルト、溶鉱炉、組立機などの種類や増産剤を切り替えると、数字もそれに合わせて変わります。"}},{"@type":"Question","name":"「外部供給」とはどういう意味ですか？","acceptedAnswer":{"@type":"Answer","text":"リストの中で自分で作りたくないものは、その行のレシピのプルダウンから「外部供給」を選ぶと、よそから運び込む扱いになり、その上流の設備や原料は計算に入らなくなります。塗布用の増産剤は通常は外部供給です。同じ等級の増産剤を目標に加えると、このラインで作ります。"}},{"@type":"Question","name":"計算したラインを設計図にするには？","acceptedAnswer":{"@type":"Answer","text":"リストで作りたいアイテムをクリックして選び（複数選べます。それに使うものも一緒に作ります）、「設計図を生成」をクリックすると、設計図ジェネレーターが新しいタブで開き、このラインが入力された状態になります。「ステーション設計図」を押すと、物流ステーション1基につき1品目を生産する設計図ができます。1回貼れば使えます。"}},{"@type":"Question","name":"レシピのデータはどこから来ていますか？","acceptedAnswer":{"@type":"Answer","text":"レシピのデータと画面は、オープンソース（GPL-3.0）のダイソンスフィアプログラム用計算機DSQを元にしています。"}},{"@type":"Question","name":"データを集めますか？","acceptedAnswer":{"@type":"Answer","text":"使いやすさを改善するため、設計図の生成の成否、コピー、いいね、共有などを記録します。記録にIPアドレスは含まれません。ページを開いたときは、どのサイトから来たか、訪れた日数、画面とウィンドウの大きさ、プロセッサーのスレッド数のおおよその範囲も記録します。生成記録には、選んだ目標と設定も含まれます。計算できる場合は、設計図の面積のうちベルトを除いた施設が占める割合も生成記録に含めます。生成時間を見積もるために端末上で処理速度を測ります。生成記録に含めるのは見積もりに使う倍率のおおよその範囲だけで、ミリ秒単位の正確な測定時間は送信しません。この範囲は見積もりの改善と性能の分析にのみ使い、プレイヤーの識別には使いません。生成ツールのページ全体がクラッシュした場合は、次に開いたときに、どの段階でクラッシュしたかと、そのとき何を生成していたかを、ブラウザの名前とバージョン、OSの名前とともに送信します。"}}]}</script></div>
 </div>
 </div></section>
 </main>
@@ -90,18 +90,18 @@
 <link rel="modulepreload" href="/a/c-YTQJS4IA.js">
 <link rel="modulepreload" href="/a/c-QMYP7RNS.js">
 <link rel="modulepreload" href="/a/c-EVRXOVVV.js">
-<link rel="modulepreload" href="/a/c-EZQBNBDE.js">
+<link rel="modulepreload" href="/a/c-SICSCYHL.js">
 <link rel="modulepreload" href="/a/c-XF4Y2BTQ.js">
 <link rel="modulepreload" href="/a/c-75II374R.js">
 <link rel="modulepreload" href="/a/c-DEBCWZ7Q.js">
 <link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
-<link rel="modulepreload" href="/a/c-F4SX57TG.js">
+<link rel="modulepreload" href="/a/c-NZ74FOS4.js">
 <link rel="modulepreload" href="/a/c-4YQD6MDS.js">
 <link rel="modulepreload" href="/a/c-ZDYGSZVT.js">
-<link rel="modulepreload" href="/a/c-RRXDNZR2.js">
 <link rel="modulepreload" href="/a/c-LMSC4CDS.js">
 <link rel="modulepreload" href="/a/c-FEY3JMAD.js">
 <link rel="modulepreload" href="/a/c-YM7UWW5F.js">
+<link rel="modulepreload" href="/a/c-RRXDNZR2.js">
 <link rel="modulepreload" href="/a/c-HAGGREZ7.js">
 <link rel="modulepreload" href="/a/c-UXYOOXS5.js">
 <link rel="modulepreload" href="/a/c-RY3DT4AT.js">
@@ -109,6 +109,6 @@
 <link rel="modulepreload" href="/a/c-WM7ZKYXL.js">
 <link rel="modulepreload" href="/a/c-7D5ONRZJ.js">
 <link rel="modulepreload" href="/a/c-WL5FLTDT.js">
-<script type="module" src="/a/calc-TFPLDVMO.js"></script>
+<script type="module" src="/a/calc-IXRY3ZXC.js"></script>
 </body>
 </html>

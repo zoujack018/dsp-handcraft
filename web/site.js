@@ -887,7 +887,7 @@ function askBlock(lang) {
 }
 const TIPS_ASK =
   "(function(){var f=document.getElementById('ask-form');if(!f)return;var t=f.querySelector('textarea'),b=f.querySelector('button'),s=f.querySelector('.ask-status'),L=JSON.parse(f.getAttribute('data-l'));" +
-  "var sid=Math.random().toString(36).slice(2,14),base='https://dspbp-report.zoujack018.workers.dev';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}" +
+  "var sid=Math.random().toString(36).slice(2,14),base='https://report.dspbp.com';try{base=localStorage.getItem('dsp-handcraft:report-url')||base;}catch(e){}" +
   "function say(m,err){s.textContent=m;s.className=err?'ask-status err':'ask-status';}" +
   "f.parentNode.addEventListener('toggle',function(){if(f.parentNode.open)t.focus();});" +
   "f.addEventListener('submit',function(e){e.preventDefault();var m=t.value.trim();if(!m){say(L.empty,true);t.focus();return;}b.disabled=true;say(L.sending);" +

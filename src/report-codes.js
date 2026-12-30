@@ -38,6 +38,7 @@ export const CODES = [
   { code: 'oversize', cat: 'limit', title: '接站、供电后超过大小上限', match: /超过上限 \d+ 格/, next: '重跑；还在就看大小上限和接站' },
   { code: 'belt_timeout', cat: 'design', title: '排有带超时', match: /排有带的超时/, next: '只看次数和台数分布；多了再看提速' },
   { code: 'cancelled', cat: 'design', title: '玩家取消', match: /已取消本轮生成/, next: '不用管' },
+  { code: 'page_gone', cat: 'other', title: '整页崩溃（浏览器的崩溃页）', match: /^整页崩溃：/, next: '看崩在哪一步、什么浏览器（web/src/alive.js）；断电、强行结束浏览器也算进来' },
   // 兜底：认不出原文时按报告种类
   { code: 'check_other', cat: 'bug', title: '独立检查没过（其他）', kind: 'check', next: '看原文，补编号' },
   { code: 'crash', cat: 'bug', title: '后台崩了', kind: 'crash', next: '看原文，查崩在哪' },

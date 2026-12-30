@@ -1857,7 +1857,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，换一页、刷新就是新的 ----------
 const SITE_VERSION = /*__VERSION__*/null; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const OLD_UI = '4.6.4'; // 玩家看到的版本，同 web/src/telemetry.js 的 OLD_UI
-const REPORT_BASE = 'https://dspbp-report.zoujack018.workers.dev';
+const REPORT_BASE = 'https://report.dspbp.com';
 function storedReport(key) {
   try {
     return localStorage.getItem(key);

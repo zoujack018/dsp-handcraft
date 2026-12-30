@@ -1,7 +1,9 @@
 // 上报（同旧版 web/src/app.js：web/src/telemetry.js 的 tracker，格式见 server/report/README.md）：打开页面 open、生成成功 ok、没排成 error / infeasible / check /
-// beltless / crash、继续优化 ok（detail 'improve'）、复制 copy、点赞 like、分享 share、页面脚本出错 jserror；页面底下的反馈 feedback。
+// beltless / crash、继续优化 ok（detail 'improve'）、复制 copy、点赞 like、分享 share、页面脚本出错、整页崩溃 jserror；页面底下的反馈 feedback。
 // 不带个人信息（服务器不存 IP、浏览器标识）；本地文件、localhost 打开的不发（telemetry.js 的 reportOn），反馈除外（用户自己点的，同旧版）
 import { tracker, reportBase, SESSION, catchErrors, trackOpen } from '../../../src/telemetry.js';
+import { watchAlive } from '../../../src/alive.js';
+import { DSQ } from '../../lib/links.js';
 import { sentMs, withSpeedBand } from '../../../src/estimate-speed.js';
 import { planResult, flatResult, prevOf, improveResult } from '../../../src/gen-events.js';
 import { classify } from '../../../../src/report-codes.js';
@@ -10,6 +12,8 @@ import { version } from '../../../../package.json';
 export const VERSION = version;
 export const events = tracker('gen', version);
 catchErrors('gen', version);
+/** live(哪一步, 正在排什么)：记下正在做什么，整页崩了下次打开补报（alive.js） */
+export const live = DSQ ? () => {} : watchAlive(SESSION, version, events.send); // DSQ 那份底下的说明没写这一条，先不记
 
 let opened = false;
 /** 打开了记一条 open：came 是页面刚打开时读的（entry.js 的 entryNow），canvas 是画布。引擎重试会再来一次，只记第一次 */

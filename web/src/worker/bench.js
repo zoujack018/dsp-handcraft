@@ -57,6 +57,7 @@ export const median = (xs) => {
 export async function runBench() {
   if (hub.bench || benchRunning || hub.planning) return; // 有规划在跑就不测
   benchRunning = true;
+  self.postMessage({ type: 'doing', step: 'bench' }); // 页面记下后台在做什么（web/src/alive.js）
   try {
     const task = makeBenchTask();
     const helpers = await poolReady();
@@ -77,5 +78,6 @@ export async function runBench() {
     hub.bench = null; // 测速出错：照旧按参照机估
   } finally {
     benchRunning = false;
+    self.postMessage({ type: 'doing', step: null });
   }
 }
