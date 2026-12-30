@@ -183,12 +183,20 @@ export async function foldMany(first, next, helpers, { cap, roof = cap, ms, most
   pool.drop(ROLLS);
   if (last > until) until = Math.min(last, Math.max(until, pool.now())); // 拖过了点才叠完：后面的宽限从现在算
   found.sort(ahead);
-  // 叠完了，最小那张还在试跑：帮手有空的，后面几张也挨个先试着，它不够时马上有得换。大线试跑一张要半秒，等它不够了再试下一张就到点了。
+  // 叠完了，最小那张还在试跑：帮手有空的，后面几张也先试着（照先后，一起试几张看还坐得下几张），它不够时马上有得换。大线试跑一张要半秒，等它不够了再试下一张就到点了。
   // 小线几毫秒就试完，隔一会儿再说
   const spare = async () => {
     if (best || done) return;
     pool.spare();
-    for (const { one, x } of found) if (x !== lead?.x && !best && !failed.has(x) && (await trialOf(x, one, false))?.ok) return;
+    const others = found.filter(({ x }) => x !== lead?.x);
+    const lane = async () => {
+      while (others.length && !best) {
+        const { one, x } = others.shift();
+        if (!failed.has(x) && (await trialOf(x, one, false))?.ok) others.length = 0; // 后面的比它大，用不着了
+      }
+    };
+    const seats = Math.floor(pool.size / (found[0].x.flow?.length || 1)) - 1;
+    await Promise.all(Array.from({ length: Math.max(1, seats) }, lane));
   };
   if (!done && pool.size > 1 && found.length > 1) pool.sleep(SPARE).then(spare);
   const versus = rival && pool.size > 1 ? rival : null; // 只有一个线程的两边跑不到一起

@@ -21,7 +21,7 @@ import { engineMode, openFinish, openLayout, rustFinish, rustOptimize, rustTask 
 import { explainSorters } from './sorter-advice.js';
 import { AGAIN_SEED, ARCHIVE, AUTO_SEGMENTS, BELT_SLACK, BREATHE_MS, FRESH_SEED, MASTER_RESERVE, MORE_BOOK, MORE_CHECK_MS, MORE_DRY_MS, MORE_GAIN,
     MORE_MIN_WIDTH, MORE_REPEATS, MORE_SEED, MORE_SHAPES, MORE_TAIL_MS, MORE_TRIAL_MS, ORIENT_MIN_MS, PILE_LADDER, PLAN_HANDOFF as HANDOFF,
-    PLAN_HEADROOM_MS, ROUND_MIN_MS, SEARCH_RESTARTS, SEARCH_SEED, SPLIT_AREA, SPLIT_THREADS, STARTS_SEED, STARTS_THREADS, TARGET_SPACE, TRY_AREA, TWIN_SHARE } from './tuning-live.js';
+    PLAN_HEADROOM_MS, ROUND_LANES, ROUND_MIN_MS, SEARCH_RESTARTS, SEARCH_SEED, SPLIT_AREA, SPLIT_THREADS, STARTS_SEED, STARTS_THREADS, TARGET_SPACE, TRY_AREA, TWIN_SHARE } from './tuning-live.js';
 import { addCounts, snapWork, workSince, zeroWork } from './work.js';
 
 export { stationOption } from './frame.js';
@@ -485,7 +485,7 @@ function* planCore(calc, options) {
 export function runRequest(req, counted = false) {
   // 引擎开成 Rust 时（engine.js）整段搜索、后处理交给 wasm（rust-engine.js），跑不了的照 JS。counted：在记工作量的账（计数器只有 JS 那份在数），后处理照 JS
   if (req.kind === 'search') return rustOptimize(req.graph, req.options) ?? optimize(req.graph, req.options);
-  if (req.kind === 'early') return null; // 提前开下一段（startNext）只对多线程驱动有用
+  if (req.kind === 'early' || req.kind === 'breathe') return null; // 提前开下一段（startNext）、让路（planInTurn）只对多线程驱动有用
   if (req.kind === 'check') return req.run();
   if (req.kind === 'neighbors') return (counted ? undefined : rustTask(req, req.graph)) ?? carveGroup(req.graph, req);
   const inRust = (task) => (counted ? undefined : rustFinish(task));
@@ -757,26 +757,7 @@ async function together(calc, rest, options, pool0, n) {
   const t0 = Date.now();
   const { onRound, onLikely, snapshotMs, onSnapshot, ...quiet } = rest;
   const relay = { ...rest.relay, together: 1 };
-  const serial = ++startSerial;
-  const behind = (k) => {
-    const tag = `start-${serial}-${k}`;
-    let front = false;
-    const wanted = new Set();
-    return {
-      size: pool0.size,
-      run: (task, ...more) => pool0.run(front || task.spare ? task : { ...task, spare: tag }, ...more),
-      // 它自己的提前活用上了（promote），头一个没搜完时也还得排在后面：记着，等头一个搜完再转
-      ...(pool0.drop ? { drop: (id) => (wanted.delete(id), pool0.drop(id)), promote: (id) => (front ? pool0.promote(id) : wanted.add(id)) } : {}),
-      hurry() { // 头一个搜完了：没派出去的转成正经的活
-        front = true;
-        for (const id of [tag, ...wanted]) pool0.promote?.(id);
-      },
-      quit() { // 出错了：没派出去的收回
-        for (const id of [tag, ...wanted]) pool0.drop?.(id);
-      },
-    };
-  };
-  const others = Array.from({ length: n - 1 }, (_, k) => behind(k + 1));
+  const others = Array.from({ length: n - 1 }, () => behind(pool0));
   let dead = false; // 有一回出错了：整次都不要了，别的几回不再派活
   const how = { ...options, halted: async () => dead || !!(await options.halted?.()) };
   const go = (o, p) => driveAsync(planSteps(calc, o), how, p, calc).catch((e) => {
@@ -810,6 +791,135 @@ async function together(calc, rest, options, pool0, n) {
   return keepResume(best, { ...best, ms: Date.now() - t0, searchRounds: made.reduce((a, r) => a + (r.searchRounds ?? 0), 0) });
 }
 let startSerial = 0;
+
+/** 排在别人后面的一份线程池：派的活都带 spare（同一个编号），只用闲着的线程 */
+function behind(pool0) {
+  const tag = `start-${++startSerial}`;
+  let front = false;
+  const wanted = new Set();
+  return {
+    size: pool0.size,
+    run: (task, ...more) => pool0.run(front || task.spare ? task : { ...task, spare: tag }, ...more),
+    // 它自己的提前活用上了（promote），前面的没搜完时也还得排在后面：记着，等前面的搜完再转
+    ...(pool0.drop ? { drop: (id) => (wanted.delete(id), pool0.drop(id)), promote: (id) => (front ? pool0.promote(id) : wanted.add(id)) } : {}),
+    hurry() { // 前面的搜完了：没派出去的转成正经的活
+      front = true;
+      for (const id of [tag, ...wanted]) pool0.promote?.(id);
+    },
+    quit() { // 不要了：没派出去的收回
+      for (const id of [tag, ...wanted]) pool0.drop?.(id);
+    },
+  };
+}
+
+/**
+ * 换个种子再排的几回叠着排（list：每回的 options），按先后一回回领，每回的结果和单独排一样。
+ * bad(每段搜完报的数，见 onRound；排完的给布局) 说这一回看着不成（true）、能成（false）还是看不出来（null）：
+ * 有一回看着能成，它后面的当场停下（主线程的活也停：裁空缝一口气上百毫秒，正在等的那回会被堵住），看着又不成了再接着排。
+ * 没轮到的只用闲着的线程，最多占 ROUND_LANES 以外的那几个；sure（bad 说不成的从来都不成）的，正在等的那回看着不成时随便用。
+ * 没轮到的活带 quiet（页面不算进进度，见 tracked），不报 onRound、onLikely。
+ * look(成不成) 告诉它外面正在排的那回（list 前面的）怎么样；next 领下一回（出错的、叫停的是 null）；end 剩下的不要了
+ */
+export function planInTurn(calc, list, pool0, bad, sure = false) {
+  let turn = -1; // 轮到第几回，-1 是外面那回
+  let outer = false; // 外面那回看着不成
+  let over = false;
+  let busy = 0;
+  let held = []; // 没轮到的、还没派出去的活：{ i 第几回, id 提前活的编号, go, stop }
+  let still = []; // 停着的几回：{ i, go, last 只等裁空缝 }
+  const runs = list.map(() => null); // { pool, res, bad: true / false，null 是还看不出来 }
+  const looks = (i) => (i < 0 ? outer : runs[i]?.bad ?? null);
+  const open = (i) => {
+    for (let k = turn; k < i; k++) if (looks(k) === false) return false;
+    return true;
+  };
+  const take = (mine) => {
+    const got = held.filter(mine);
+    held = held.filter((x) => !mine(x));
+    return got;
+  };
+  const stop = (mine) => take(mine).forEach((x) => x.stop(new Error('不要了')));
+  const wake = (mine) => {
+    const got = still.filter(mine);
+    still = still.filter((x) => !mine(x));
+    for (const x of got) x.go();
+  };
+  const pump = () => {
+    if (over) return;
+    wake((x) => !x.last && open(x.i));
+    for (let i = turn + 1; i < list.length && open(i); i++) runs[i] ??= start(i);
+    const room = sure && looks(turn) ? pool0.size : Math.max(1, pool0.size - ROUND_LANES);
+    while (busy < room) {
+      const x = held.filter((y) => open(y.i)).reduce((a, b) => (a && a.i <= b.i ? a : b), null); // 先轮到的先做
+      if (!x) return;
+      take((y) => y === x);
+      busy++;
+      x.go().finally(() => {
+        busy--;
+        pump();
+      });
+    }
+  };
+  const waiting = (i) => {
+    const pool = behind(pool0);
+    let front = false;
+    return {
+      ...pool,
+      run: (task, ...more) => (front ? pool.run(task, ...more) : new Promise((ok, no) => {
+        held.push({ i, id: task.spare, go: () => pool.run({ ...task, quiet: true }, ...more).then(ok, no), stop: no });
+        queueMicrotask(pump); // 一批活都排进来了再派
+      })),
+      drop: (id) => (id != null && stop((x) => x.i === i && x.id === id), pool.drop?.(id)),
+      hurry() {
+        front = true;
+        pool.hurry();
+        for (const x of take((y) => y.i === i)) x.go();
+        wake((x) => x.i === i);
+      },
+      breathe: () => (front ? null : new Promise((go) => setTimeout(go))), // 轮到了就一口气做完
+      // last：下面是裁空缝、换序，主线程上一口气几十到两百毫秒。不是 sure 的多半用不上，轮到了再做，不去堵正在等的那回
+      hold: (last) => (front || over || (open(i) && (sure || !last)) ? null : new Promise((go) => still.push({ i, go, last: open(i) }))),
+      quit: () => (stop((x) => x.i === i), pool.quit(), wake((x) => x.i === i)),
+    };
+  };
+  const start = (i) => {
+    keepMemos(2 * (list.length + 1)); // 一回两张图：大搜一张、小搜一张
+    const o = list[i];
+    const run = { pool: waiting(i), bad: null, res: null };
+    if (i <= turn) run.pool.hurry();
+    const see = (x) => {
+      run.bad = bad(x);
+      pump();
+    };
+    run.res = planLineAsync(calc, {
+      ...o,
+      aside: true,
+      onRound: (r) => (see(r), i <= turn && o.onRound?.(r)),
+      ...(o.onLikely ? { onLikely: (...a) => i <= turn && o.onLikely(...a) } : null),
+      halted: async () => over || !!(await o.halted?.()),
+    }, run.pool).then((r) => (r && see(r.layout), r)).catch(() => null);
+    return run;
+  };
+  return {
+    look(no) {
+      outer = no;
+      pump();
+    },
+    next() {
+      if (turn + 1 >= list.length) return null;
+      turn++;
+      if (runs[turn]) runs[turn].pool.hurry();
+      else runs[turn] = start(turn);
+      pump();
+      return runs[turn].res;
+    },
+    end() {
+      over = true;
+      for (const x of runs.slice(turn + 1)) x?.pool.quit();
+      keepMemos(1);
+    },
+  };
+}
 
 /** 多线程驱动（planLineAsync、planMoreAsync）：gen 交来的请求分给线程池，calc 给线程里的搜索活。options.halted：办每个请求之前问一次要不要停，停了返回 null */
 async function driveAsync(gen, options, pool0, calc) {
@@ -855,6 +965,9 @@ async function driveAsync(gen, options, pool0, calc) {
           await early.sent; // 等各轮都派出去再回去：挑图、裁空缝时主线程收不了消息
         }
         res = null;
+      } else if (req.kind === 'breathe') {
+        await pool.breathe?.();
+        res = null;
       } else if (req.kind === 'check') {
         // 一遍搜完了：提前开的都用不上，线程腾给查图
         early?.drop();
@@ -886,6 +999,13 @@ async function driveAsync(gen, options, pool0, calc) {
         res = await batch;
       }
       if (book) bookRes(book, req, res, workSince(a));
+      if (pool.hold) {
+        await pool.hold(req.kind === 'breathe' || req.kind === 'neighbors'); // 没轮到、又多半用不上的一回停在这里（planInTurn）
+        if (options.halted && (await options.halted())) {
+          r = { value: null };
+          break;
+        }
+      }
       r = gen.next(res);
     }
   } finally {
@@ -1039,13 +1159,13 @@ async function runSearch(graph, options, calc, pool, watch = {}) {
 
 /**
  * 派一个候选的后处理（task：{ kind: 'finish', cand, ctx, twin? }）。接站要换几种先后各做一遍的（ctx.attachTries），几遍互不相干，拆开派：
- * 头一遍照旧，后面几遍排在别的活后面、线程闲着才做。合起来和一个线程挨个做一字不差（finish_one）：头一遍要重接的、做出来太大的只要头一遍，
+ * 头一遍照旧，后面几遍排在别的活后面、线程闲着才做（SPLIT_AREA 以上的等头一遍回来再派）。合起来和一个线程挨个做一字不差（finish_one）：头一遍要重接的、做出来太大的只要头一遍，
  * 别的照先后留最好的。候选比线程少，不拆时大家等最长的那个。
  * 返回结果的 Promise，drop() 是不要了、没派出去的收回
  */
 function finishOn(pool, task) {
   const { cand, ctx } = task;
-  if (!pool.drop || pool.size < SPLIT_THREADS || !(ctx.attachTries > 0) || ctx.station?.place !== 'edge' || cand.layout.area >= SPLIT_AREA || engineMode() !== 'rust') {
+  if (!pool.drop || pool.size < SPLIT_THREADS || !(ctx.attachTries > 0) || ctx.station?.place !== 'edge' || engineMode() !== 'rust') {
     const p = pool.run({ ...task, lazy: true });
     const q = p.then((r) => (r?.text == null ? r : openFinish(r.text, cand)));
     pool.alias?.(q, p); // 工作量的账（countedPool）：用上时认得出是哪份活
@@ -1053,18 +1173,27 @@ function finishOn(pool, task) {
   }
   const { attachTries, ...rest } = ctx;
   const spare = ++earlySerial;
-  const drop = () => pool.drop(spare);
+  let gone = false;
+  const drop = () => {
+    gone = true;
+    pool.drop(spare);
+  };
   const first = pool.run({ ...task, ctx: { ...rest, attachOnly: 0 } });
-  const more = Array.from({ length: attachTries }, (_, i) => pool.run({ ...task, ctx: { ...rest, attachOnly: i + 1 }, twin: true, spare }));
-  for (const p of more) p.catch(() => {}); // 收回的没人等
+  const others = (extra) => Array.from({ length: attachTries }, (_, i) => {
+    const p = pool.run({ ...task, ctx: { ...rest, attachOnly: i + 1 }, twin: true, ...extra });
+    p.catch(() => {}); // 收回的没人等
+    return p;
+  });
+  // 大的多半接完站就到了 TRY_AREA、只要头一遍：等头一遍回来，还要比的才派后面几遍
+  const early = cand.layout.area < SPLIT_AREA ? others({ spare }) : null;
   const all = async () => {
     let best = await first;
     if (best?.text == null) return drop(), best; // 退回 JS 做的：只有这一遍
     if (best.retry) return drop(), { attachRetry: true };
     if ((best.area ?? cand.layout.area) >= TRY_AREA) drop();
-    else {
-      pool.promote(spare);
-      for (const p of more) {
+    else if (early || !gone) {
+      if (early) pool.promote(spare);
+      for (const p of early ?? others()) {
         const r = await p;
         if (r && (r.class < best.class || (r.class === best.class && r.cost < best.cost))) best = r;
       }

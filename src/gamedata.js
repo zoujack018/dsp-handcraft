@@ -407,12 +407,12 @@ export function boxesAt(boxes, lat, lon, z = 0) {
     };
   });
 }
-/** boxesAt 的两个盒隔开几米（分离轴：15 条轴里最大的间隔，负的是叠在一起）：游戏贴图按建造盒三维相交判（game-rules 第 35 条） */
-export function boxGap(A, B) {
+/** boxesAt 的两个盒隔开几米（分离轴：15 条轴里最大的间隔，负的是叠在一起）：游戏贴图按建造盒三维相交判（game-rules 第 35 条）。够 enough 米了就不再往下算 */
+export function boxGap(A, B, enough = Infinity) {
   const d = [B.o[0] - A.o[0], B.o[1] - A.o[1], B.o[2] - A.o[2]];
   const gapOn = (x) => Math.abs(dot3(d, x)) - A.half.reduce((m, h, i) => m + h * Math.abs(dot3(A.axes[i], x)), 0) - B.half.reduce((m, h, i) => m + h * Math.abs(dot3(B.axes[i], x)), 0);
   let best = -Infinity;
-  for (const x of [...A.axes, ...B.axes]) best = Math.max(best, gapOn(x));
+  for (const { axes } of [A, B]) for (const x of axes) if ((best = Math.max(best, gapOn(x))) >= enough) return best;
   for (const a of A.axes)
     for (const b of B.axes) {
       const c = cross3(a, b);

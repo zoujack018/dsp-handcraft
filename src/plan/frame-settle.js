@@ -1,5 +1,5 @@
 // 一次 planFrame 的定稿：挑一张，重走、裁空缝、试换序，和上一段的冠军比。
-import { carvedDelivery, carvePick, carveWinner, verifyOriginal } from './carve.js';
+import { carvedDelivery, carveSteps, carveWinner, verifyOriginal } from './carve.js';
 import { deliveryLayout } from './deliver.js';
 import { TARGET_SPACE } from './tuning-live.js';
 
@@ -24,7 +24,13 @@ export function frameSettle(frame) {
     const layout = { ...raw.layout };
     if (layout.addonNotes) layout.addonNotes = [...layout.addonNotes];
     const ready = yield* polish({ ...raw, layout });
-    let best = carvePick(ready, opt, (list) => carveWinner(ready, list, choose, lanky, target));
+    const steps = carveSteps(ready, opt, (list) => carveWinner(ready, list, choose, lanky, target));
+    let step = steps.next();
+    while (!step.done) {
+      if (options.aside) yield { kind: 'breathe' }; // 排在别人后面的一回（planInTurn）：剪一刀让一次路
+      step = steps.next();
+    }
+    let best = step.value;
     // 重走本身也会减少地面带。若原图已过线、重走再裁仍不达标，验证原图后才允许回退。
     // 重走有时修好了原本碰撞的几格，所以这里也要做独立检查。
     if (best.layout.space.space < target && ready.layout.rerouteGuard?.used && layout.space.space >= target &&

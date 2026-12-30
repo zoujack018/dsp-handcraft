@@ -1865,9 +1865,10 @@ function storedReport(key) {
     return null;
   }
 }
-/** 网站上发，本地文件、localhost 不发（开发时 localStorage 的 dsp-handcraft:report-test 打开） */
+/** 网站上发，本地文件、localhost、说过不发的（entry.js 的 askNotrack）不发（开发时 localStorage 的 dsp-handcraft:report-test 打开） */
 function reportOn() {
   if (storedReport('dsp-handcraft:report-test')) return true;
+  if (storedReport('dsphc-notrack')) return false;
   return location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.hostname.endsWith('.localhost');
 }
 const SESSION = (() => {

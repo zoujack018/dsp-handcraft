@@ -161,6 +161,12 @@ pub fn run(net: &Net, o: &Order) -> Answer {
     go(net, o, false, Watch::new(), &mut |_| ())
 }
 
+/// 一趟量两样：照 o 试跑够不够，照 look 从开工起看一段（只有一段，不提前停）。开工的先后要一样，两样各和单跑的一个不差。
+/// 先定下来够的，当场用 told 说一声再接着看；不够的就不看了（第二样是 None）
+pub fn run_both(net: &Net, o: &Order, look: &Order, told: &mut dyn FnMut(&Answer)) -> (Answer, Option<Answer>) {
+    both(net, o, Some(look), false, Watch::new(), &mut |_| (), told)
+}
+
 /// 不看转没转圈，一直跑到底（对拍用）
 #[doc(hidden)]
 pub fn run_plain(net: &Net, o: &Order) -> Answer {
@@ -688,19 +694,50 @@ impl<'a> Sim<'a> {
 /// 从第几帧起、隔几帧看一眼每台工厂在干什么（o.lamps 要的）。间隔取个质数，免得和工厂的节拍对上，总看到同一刻
 const EYE: (u64, u64) = (5 * 3600, 607);
 
-fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut(Exit)) -> Answer {
+fn go(net: &Net, o: &Order, awake: bool, watch: Watch, exit: &mut impl FnMut(Exit)) -> Answer {
+    both(net, o, None, awake, watch, exit, &mut |_| ()).0
+}
+
+fn both(
+    net: &Net,
+    o: &Order,
+    look: Option<&Order>,
+    awake: bool,
+    mut watch: Watch,
+    exit: &mut impl FnMut(Exit),
+    told: &mut dyn FnMut(&Answer),
+) -> (Answer, Option<Answer>) {
     let mut s = Sim::new(net, o, awake);
+    let count = s.windows.len();
+    if let Some(l) = look {
+        s.windows.push(Window::new(l.from[0], l.minutes, o.goals.len()));
+        s.ramp.hits = Some(vec![Vec::new(); o.goals.len()]);
+    }
     let mut idle = Vec::new();
     let mut eye = NEVER as u64;
-    if !o.lamps.is_empty() {
+    if look.is_some() || !o.lamps.is_empty() {
         idle = net.facs.iter().map(|f| vec![0; 2 + f.takes.len()]).collect::<Vec<Vec<u32>>>();
         eye = EYE.0;
     }
-    let mut seen = 0;
+    // 从第 0 秒起数齐了 secs 秒，曲线画到第 drawn 秒
+    let answer = |s: &mut Sim, idle: &[Vec<u32>], o: &Order, a: Answer, secs: usize, drawn: usize| {
+        let lamps = !o.lamps.is_empty();
+        Answer {
+            full: s.ramp.full(o, secs),
+            curve: s.ramp.curve(drawn),
+            lows: if lamps { s.ramp.lows(o, drawn) } else { Vec::new() },
+            idle: if lamps { idle.to_vec() } else { Vec::new() },
+            ..a
+        }
+    };
+    let (mut trial, mut seen) = (None, 0); // 够不够；量到第几次了
+    let mut looked = None;
     let mut t = 0u64;
     loop {
         // 下一个有事的帧：有人登记、量完一次、该记一笔或者可能转圈了
-        let stop = s.windows[seen].to.min(watch.next).min(eye);
+        let next = |open: bool, i: usize| if open { s.windows[i].to } else { u64::MAX };
+        let ends = next(trial.is_none(), seen).min(next(look.is_some() && looked.is_none(), count));
+        let stop = ends.min(watch.next).min(eye);
         t = stop.min(s.wheel.first(t as u32) as u64).max(t);
         let now = t as u32;
         if t >= eye {
@@ -715,7 +752,7 @@ fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut
             }
             if let Some(from) = watch.look(t, &mut s) {
                 // 转圈了：没量完的几次照这一圈数出来
-                for w in &mut s.windows[seen..] {
+                for w in s.windows.iter_mut().filter(|w| w.to > t) {
                     for &(e, g, n) in s.sent.iter().filter(|x| x.0 as u64 >= from) {
                         w.out[g as usize] += n as i64 * again(e as u64, t - from, w.from, w.to);
                     }
@@ -731,29 +768,48 @@ fn go(net: &Net, o: &Order, awake: bool, mut watch: Watch, exit: &mut impl FnMut
                         e += t - from;
                     }
                 }
-                let last = s.windows.len() - 1;
-                for (i, w) in s.windows.iter().enumerate().skip(seen) {
-                    let a = w.answer(o, t);
-                    if a.share >= o.enough || i == last {
-                        let full = s.ramp.full(o, secs);
-                        let curve = s.ramp.curve(drawn);
-                        let lows = s.ramp.lows(o, drawn);
-                        return Answer { full, curve, lows, idle, ..a };
+                let trial = trial.unwrap_or_else(|| {
+                    let mut each = s.windows[seen..count].iter().map(|w| w.answer(o, t));
+                    let mut a = each.next().unwrap();
+                    while a.share < o.enough {
+                        let Some(b) = each.next() else { break };
+                        a = b;
                     }
-                }
+                    answer(&mut s, &idle, o, a, secs, drawn)
+                });
+                let looked = looked.or_else(|| {
+                    let l = look?;
+                    let a = s.windows[count].answer(l, t);
+                    Some(answer(&mut s, &idle, l, a, secs, drawn))
+                });
+                return (trial, looked);
             }
         }
-        if t >= s.windows[seen].to {
+        let secs = (t / 60) as usize;
+        if trial.is_none() && t >= s.windows[seen].to {
             let a = s.windows[seen].answer(o, t);
             // 不够就一路量到最后一次：前两次一样多、甚至更少，也可能是半路的料还没存满
-            if a.share >= o.enough || seen + 1 == s.windows.len() {
-                let secs = (t / 60) as usize;
-                let full = s.ramp.full(o, secs);
-                let curve = s.ramp.curve(secs);
-                let lows = s.ramp.lows(o, secs);
-                return Answer { full, curve, lows, idle, ..a };
+            if a.share >= o.enough || seen + 1 == count {
+                let a = answer(&mut s, &idle, o, a, secs, secs);
+                if a.share < o.enough {
+                    return (a, looked);
+                }
+                if look.is_some() && looked.is_none() {
+                    told(&a);
+                }
+                trial = Some(a);
+            } else {
+                seen += 1;
             }
-            seen += 1;
+        }
+        if let Some(l) = look.filter(|_| looked.is_none() && t >= s.windows[count].to) {
+            let a = s.windows[count].answer(l, t);
+            looked = Some(answer(&mut s, &idle, l, a, secs, secs));
+        }
+        if look.is_none() || looked.is_some() {
+            if let Some(a) = trial {
+                return (a, looked);
+            }
         }
         while let Some(id) = s.wheel.pop(now) {
             if s.wheel.ready(id, now) {

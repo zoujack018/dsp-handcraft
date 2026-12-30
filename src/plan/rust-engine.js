@@ -20,7 +20,7 @@ import { ITEMS, realItem } from '../gamedata.js';
 import { ENGINE_DEFAULT } from './engine.js';
 
 // npm run build:wasm / build:pgo 按源码生成。Cargo 和发布检查也从这一行读，见 rust/engine-id.mjs。
-const ABI = 30540639;
+const ABI = 1661161822;
 /** 这个线程在哪个网址：location.href（帮手线程是 blob:https://…），Node 里没有 location 是空的 */
 function hereHref() {
   try {
@@ -68,6 +68,7 @@ const stats = {
   finish: 0,
   reroute: 0,
   flow: 0, // 出图后试跑的
+  pack: 0, // 几块拼成一张的
   fallbacks: 0, // 本该给 Rust、退回 JS 的
   reasons: {}, // 原因 → 次数
   traps: 0, // wasm trap（panic、越界、栈溢出……）
@@ -433,13 +434,28 @@ function failed(e, reason) {
 
 /**
  * 出图后跑一遍看产量（rust/crates/flow）：net 是 src/emit/flow-net.js 从蓝图读的网络，order 是怎么跑（flow-check.js）。
+ * 带 look（另一份 order）的接着看稳不稳，结果多一项 look；够不够先定下来的，当场叫一声 told。
  * 只有 Rust 这一份：开关没开、跑不了时返回 undefined，这张图就不量
  */
 export function rustFlow(task) {
   if (mode !== 'rust') return undefined;
   const I = instance();
   if (!I) return fallback('load', loadError?.message ?? '没有实例');
-  return call(I, 'flow', 0, () => JSON.stringify(task), null);
+  const { told, ...rest } = task;
+  onSnap = told ? (text) => told(JSON.parse(text)) : null;
+  try {
+    return call(I, 'flow', 0, () => JSON.stringify(rest), null);
+  } finally {
+    onSnap = null;
+  }
+}
+
+/** 几块贴边拼成一张（rust/crates/pack）：收 src/emit/pack/pack.js 的 packJob，交摆法。开关没开、跑不了时返回 undefined，调用方照 JS 装，一格不差 */
+export function rustPack(job) {
+  if (mode !== 'rust') return undefined;
+  const I = instance();
+  if (!I) return fallback('load', loadError?.message ?? '没有实例');
+  return call(I, 'pack', 0, () => JSON.stringify({ kind: 'pack', ...job }), null);
 }
 
 /**

@@ -32,6 +32,7 @@ export const hub = {
   /** 这一次生成前面换过排法（run 的 instead）：已经用掉几秒，报给页面的预计都加上它 */
   carried: 0,
   activeId: 0,
+  onFit: null, // 整条线排出头一张能用的时叫一声（beside.js：旁边的切块不用做了）
   running: null, // 最近开排的那一份 { id, params }：超时问瓶颈用（upgradeFor）
   pausedId: null, // 排有带的超时暂停着的那一份（页面的 beltTimeout）：页面「强制继续」时接着排，开别的排图、取消时停掉
   retry: null, // 正在再排的那一次 { id 页面的编号, rid 它自己的编号 }：它的进度、预览页面不认，免得盖掉「产量不够…」那句

@@ -21,6 +21,7 @@ use model::layout::{
     StationPort, StationRole,
 };
 use model::options::StationType;
+use std::collections::VecDeque;
 
 mod plan;
 use plan::{toll, Lay, Planner, Stop};
@@ -364,6 +365,7 @@ fn spray_once(
         obs,
         g,
         undo: Vec::new(),
+        flood: None,
         wants,
         item: eff.item,
         coaters: Vec::new(),
@@ -543,9 +545,8 @@ fn find_wants(
         // 入口那条带一进来就竖着走的：口往外接的那格是横着的，带头那格其实是个弯，当有来路算
         // 过线的段头拼的时候才接出去，从哪边来说不准：喷涂机往里让一格，头上留一格直的
         let joined = t.in_port && o.joined.contains(&item.real());
-        let open = t.in_station.is_none()
-            && !joined
-            && !(t.in_port && m.len() > 1 && m[1][1] != m[0][1]);
+        let open =
+            t.in_station.is_none() && !joined && !(t.in_port && m.len() > 1 && m[1][1] != m[0][1]);
         if let Some(end) = first_in {
             let mut k = last_out.map_or(1, |k| (k + 2).max(1));
             while k + 1 < end && seats.len() < cap {
@@ -601,7 +602,7 @@ fn find_wants(
             if let (Some(leg), Some(port), false) = (leg, port, done) {
                 let [x0, y0, _] = m[0];
                 let dx = if x0 < l.width / 2.0 { -1.0 } else { 1.0 }; // 往外
-                // 口收在一处时它外面可能还有别的带子从头顶过：再往外接，从底下穿出去，喷涂机骑在露天的地方
+                                                                      // 口收在一处时它外面可能还有别的带子从头顶过：再往外接，从底下穿出去，喷涂机骑在露天的地方
                 let s = joined as usize;
                 for n in 2 + s..=7 {
                     let pre: Vec<Cell> = (0..n)
@@ -616,7 +617,10 @@ fn find_wants(
                         air(obs, l, c[0], c[1], 0.0)
                             && !obs.ground.contains(&k2(c[0], c[1]))
                             && match i < 3 + s {
-                                true => air(obs, l, c[0], c[1], 1.0) && !head_blocked(&[c[0], c[1], 0.0]),
+                                true => {
+                                    air(obs, l, c[0], c[1], 1.0)
+                                        && !head_blocked(&[c[0], c[1], 0.0])
+                                }
                                 false => !low(c),
                             }
                     };
@@ -774,6 +778,8 @@ struct Pave<'a> {
     g: Grid,
     /// 试接时改过的格、改前的值
     undo: Vec<(usize, bool)>,
+    /// 从线头往外扫用的表（sweep），头一次扫时才建，之后跟着 g 改
+    flood: Option<Flood>,
     wants: Vec<Want>,
     item: ItemId,
     coaters: Vec<Coater>,
@@ -814,12 +820,12 @@ impl Pave<'_> {
     fn try_set(&mut self, c: Cell, on: bool) {
         if let Some(i) = self.at(c) {
             self.undo.push((i, self.g.belts[i]));
-            self.g.belts[i] = on;
+            self.mark(i, on);
         }
     }
     fn revert(&mut self) {
-        for (i, on) in self.undo.drain(..).rev() {
-            self.g.belts[i] = on;
+        while let Some((i, on)) = self.undo.pop() {
+            self.mark(i, on);
         }
     }
     /// 真铺
@@ -829,7 +835,14 @@ impl Pave<'_> {
             self.put_new.push(k);
         }
         if let Some(i) = self.at(c) {
-            self.g.belts[i] = true;
+            self.mark(i, true);
+        }
+    }
+    /// 这一格有没有带子
+    fn mark(&mut self, i: usize, on: bool) {
+        self.g.belts[i] = on;
+        if let Some(f) = &mut self.flood {
+            f.mark(i, on);
         }
     }
     fn laid(&self, c: Cell) -> bool {
@@ -993,77 +1006,16 @@ impl Pave<'_> {
     }
     /// 从线头一圈圈往外扫（只看挡不挡），依次碰到 entries 里的哪些格：头 limit 个（同一格的一起给）和带上走了几步
     fn sweep(
-        &self,
+        &mut self,
         from: Cell,
         at: &HashMap<usize, Vec<usize>>,
         limit: usize,
         cut: f64,
     ) -> Vec<(usize, u32)> {
-        let g = &self.g;
-        let (w, plane) = (g.w as usize, g.plane);
-        // 到过的、走不进去的，和是不是 entries 里的，各占一位。每行多一格、每层前面多一行、上下各多一层当围栏，往哪边走都不用看出没出界
-        const SEEN: u8 = 1;
-        const GOAL: u8 = 2;
-        let (row, floor) = (w + 1, (w + 1) * (g.h as usize + 1));
-        let top = floor * (g.max as usize + 2);
-        let mut state = vec![0u8; top + floor];
-        state[..floor].fill(SEEN);
-        state[top..].fill(SEEN);
-        for f in state[floor..top].chunks_exact_mut(floor) {
-            f[..row].fill(SEEN);
-            f[row..].iter_mut().skip(w).step_by(row).for_each(|v| *v = SEEN);
-        }
-        let pad = |c: usize| {
-            let c2 = c % plane;
-            floor * (c / plane + 1) + row * (c2 / w + 1) + c2 % w
-        };
-        for &c in at.keys() {
-            state[pad(c)] = GOAL;
-        }
         let [x, y, z] = from.map(|v| v as i32);
-        let c = g.at(x, y, z);
-        // 排着的：在 state 里第几个、哪格、平面格
-        let mut queue = vec![[pad(c) as u32, c as u32, g.at(x, y, 0) as u32]];
-        state[pad(c)] |= SEEN;
-        // 往六面各走一步，这三样各加多少
-        let ahead = [[1, 1, 1], [row, w, w], [floor, plane, 0]];
-        let steps: [[u32; 3]; 6] = std::array::from_fn(|m| {
-            ahead[m / 2].map(|v| match m % 2 {
-                0 => v as u32,
-                _ => (v as u32).wrapping_neg(),
-            })
-        });
-        let mut out = Vec::new();
-        let (mut h, mut d) = (0, 0u32);
-        // 走 d 步到的排到第几个为止
-        let mut ring = 1;
-        while h < queue.len() && out.len() < limit {
-            if h == ring {
-                (d, ring) = (d + 1, queue.len());
-            }
-            if d as f64 * HOP_SLACK >= cut {
-                break; // 再远的比不过已有的路
-            }
-            let [p, c, c2] = queue[h];
-            h += 1;
-            if state[p as usize] & GOAL != 0 {
-                out.extend(at[&(c as usize)].iter().map(|&e| (e, d)));
-            }
-            for [dp, dc, d2] in steps {
-                let p = p.wrapping_add(dp);
-                let s = &mut state[p as usize];
-                if *s & SEEN != 0 {
-                    continue;
-                }
-                *s |= SEEN;
-                let (c, c2) = (c.wrapping_add(dc), c2.wrapping_add(d2));
-                let (i, i2) = (c as usize, c2 as usize);
-                if !(g.solid[i2] || g.belts[i] || (c == c2 && g.ground[i2])) {
-                    queue.push([p, c, c2]);
-                }
-            }
-        }
-        out
+        let from = self.g.at(x, y, z);
+        let flood = self.flood.get_or_insert_with(|| Flood::new(&self.g));
+        flood.sweep(from, at, limit, cut)
     }
     /// 试接一台：从线头 a 找一条路横穿 w 的取料格（cross），或者从空的一侧迈进取料格就停。
     /// 能骑的位置都算，先试扫到的最近那个。只改网格，试完改回去
@@ -1390,6 +1342,7 @@ impl Pave<'_> {
         let lines = std::mem::take(lines);
         self.wants.clone_from(&start.wants);
         self.g.belts.clone_from(&start.belts);
+        self.flood = None;
         for k in self.put_new.drain(..) {
             self.obs.belts.remove(&k);
         }
@@ -1788,7 +1741,7 @@ impl Pave<'_> {
         for h in &hit {
             for z in [0.0, 1.0] {
                 if let Some(i) = self.at([s.c[0] + h[0], s.c[1] + h[1], z]) {
-                    self.g.belts[i] = true;
+                    self.mark(i, true);
                 }
             }
         }
@@ -2069,4 +2022,191 @@ fn root_of(parent: &[Option<usize>], mut i: usize) -> usize {
         i = p;
     }
     i
+}
+
+/// 从线头往外扫的表：每格占一个字节，每行多一格、每层前面多一行、上下各多一层当围栏，往哪边走都不用看出没出界
+struct Flood {
+    /// 挡不挡：建筑、分拣器和围栏占 1，带子占 2
+    walls: Vec<u8>,
+    w: usize,
+    plane: usize,
+    row: usize,
+    floor: usize,
+    /// 眼下铺着哪些带子的指纹
+    print: u64,
+    /// 扫过一次的：从哪格、当时的指纹。一台接不上换下一台时，图没变、线头也还是那几个，第二次碰到就把扫的留着
+    met: HashSet<(usize, u64)>,
+    kept: VecDeque<Scan>,
+    spare: Scan,
+}
+
+/// 从一格往外扫到哪了，还能接着扫
+#[derive(Default)]
+struct Scan {
+    of: (usize, u64),
+    /// 每格是第几个扫到的（从 1 数；0 是没扫到）
+    rank: Vec<u32>,
+    queue: Vec<u32>,
+    /// 走了几个
+    h: usize,
+    /// 走 d 步到的排到第几个为止
+    rings: Vec<usize>,
+}
+
+impl Flood {
+    /// 最多留几个线头的
+    const KEEP: usize = 16;
+
+    fn new(g: &Grid) -> Flood {
+        let (w, plane) = (g.w as usize, g.plane);
+        let (row, floor) = (w + 1, (w + 1) * (g.h as usize + 1));
+        let mut f = Flood {
+            walls: vec![1; floor * (g.max as usize + 3)],
+            w,
+            plane,
+            row,
+            floor,
+            print: 0,
+            met: HashSet::default(),
+            kept: VecDeque::new(),
+            spare: Scan::default(),
+        };
+        for i in (0..g.belts.len()).step_by(w) {
+            let (p, c2) = (f.pad(i), i % plane);
+            let line = f.walls[p..p + w].iter_mut().zip(&g.belts[i..i + w]);
+            for ((s, &belt), &wall) in line.zip(&g.solid[c2..c2 + w]) {
+                *s = u8::from(wall) | (u8::from(belt) << 1);
+            }
+            if i < plane {
+                for (s, &wall) in f.walls[p..p + w].iter_mut().zip(&g.ground[i..i + w]) {
+                    *s |= u8::from(wall);
+                }
+            }
+        }
+        f
+    }
+    /// 网格下标 → walls 里第几个
+    fn pad(&self, c: usize) -> usize {
+        let c2 = c % self.plane;
+        self.floor * (c / self.plane + 1) + self.row * (c2 / self.w + 1) + c2 % self.w
+    }
+    fn mark(&mut self, c: usize, on: bool) {
+        let p = self.pad(c);
+        let now = self.walls[p] & 1 | (u8::from(on) << 1);
+        if now != self.walls[p] {
+            self.walls[p] = now;
+            // splitmix64：每格一个定好的乱数，异或起来
+            let mut v = (p as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            v = (v ^ (v >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            v = (v ^ (v >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            self.print ^= v ^ (v >> 31);
+        }
+    }
+    /// 见 [`Pave::sweep`]
+    fn sweep(
+        &mut self,
+        from: usize,
+        at: &HashMap<usize, Vec<usize>>,
+        limit: usize,
+        cut: f64,
+    ) -> Vec<(usize, u32)> {
+        let of = (self.pad(from), self.print);
+        let goals: Vec<(usize, &Vec<usize>)> = at.iter().map(|(&c, e)| (self.pad(c), e)).collect();
+        if let Some(k) = self.kept.iter().position(|q| q.of == of) {
+            return self.kept[k].reach(&self.walls, [1, self.row, self.floor], &goals, limit, cut);
+        }
+        self.spare.begin(of, self.walls.len());
+        let out = self
+            .spare
+            .reach(&self.walls, [1, self.row, self.floor], &goals, limit, cut);
+        if !self.met.insert(of) {
+            // 满了就把最早的那份腾出来用
+            let full = self.kept.len() >= Self::KEEP;
+            let old = full.then(|| self.kept.pop_front()).flatten();
+            let scan = std::mem::replace(&mut self.spare, old.unwrap_or_default());
+            self.kept.push_back(scan);
+        }
+        out
+    }
+}
+
+impl Scan {
+    fn begin(&mut self, of: (usize, u64), n: usize) {
+        for p in self.queue.drain(..) {
+            self.rank[p as usize] = 0;
+        }
+        self.rank.resize(n, 0);
+        self.of = of;
+        self.rank[of.0] = 1;
+        self.queue.push(of.0 as u32);
+        self.h = 0;
+        self.rings.clear();
+        self.rings.push(1);
+    }
+    /// 依次碰到 goals 里的哪些，头 limit 个。扫过的不再扫，不够再接着往外扫
+    fn reach(
+        &mut self,
+        walls: &[u8],
+        ahead: [usize; 3],
+        goals: &[(usize, &Vec<usize>)],
+        limit: usize,
+        cut: f64,
+    ) -> Vec<(usize, u32)> {
+        let steps: [usize; 6] = std::array::from_fn(|m| match m % 2 {
+            0 => ahead[m / 2],
+            _ => ahead[m / 2].wrapping_neg(),
+        });
+        // 再远的比不过已有的路
+        let far = |d: usize| d as f64 * HOP_SLACK >= cut;
+        let (rank, queue) = (&mut self.rank, &mut self.queue);
+        let mut hit: Vec<usize> = Vec::new(); // 扫到了的
+        let mut left: Vec<usize> = Vec::new();
+        for (i, &(p, _)) in goals.iter().enumerate() {
+            if rank[p] > 0 {
+                hit.push(i);
+            } else if walls[p] == 0 {
+                left.push(i);
+            }
+        }
+        let count = |hit: &[usize]| hit.iter().map(|&i| goals[i].1.len()).sum::<usize>();
+        let mut have = count(&hit);
+        while have < limit && !left.is_empty() && self.h < queue.len() {
+            // 一圈一圈扫，扫完一圈看一次
+            let d = self.rings.len() - 1;
+            if far(d + 1) {
+                break;
+            }
+            while self.h < self.rings[d] {
+                let p = queue[self.h] as usize;
+                self.h += 1;
+                for dp in steps {
+                    let n = p.wrapping_add(dp);
+                    if walls[n] == 0 && rank[n] == 0 {
+                        queue.push(n as u32);
+                        rank[n] = queue.len() as u32;
+                    }
+                }
+            }
+            self.rings.push(queue.len());
+            left.retain(|&i| {
+                let seen = rank[goals[i].0] > 0;
+                if seen {
+                    hit.push(i);
+                }
+                !seen
+            });
+            have = count(&hit);
+        }
+        hit.sort_unstable_by_key(|&i| rank[goals[i].0]);
+        let mut out = Vec::new();
+        for i in hit {
+            let (p, e) = goals[i];
+            let d = self.rings.partition_point(|&r| r < rank[p] as usize);
+            if out.len() >= limit || far(d) {
+                break;
+            }
+            out.extend(e.iter().map(|&e| (e, d as u32)));
+        }
+        out
+    }
 }

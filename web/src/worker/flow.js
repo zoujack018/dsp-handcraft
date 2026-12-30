@@ -9,6 +9,7 @@ import { planRough } from '../../../src/plan/index.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { runTask } from '../../../src/plan/tasks.js';
 import { FLOW_ENGINE_WAIT_MS, RETRY_FACTOR, RETRY_MAX_MS, RETRY_MIN_MS } from '../../../src/plan/tuning-live.js';
+import { CALM_UPTO, FLOW_NEED_OK, LOOK_KEPT } from '../../../src/plan/tuning.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineParts } from './describe.js';
 import { flowGoals } from './goals.js';
@@ -54,20 +55,21 @@ async function engineForFlow() {
   if (hub.engineGot?.module) engineApply();
 }
 /**
- * 图一出好就先派试跑（planOne，跨线图是 crossRun），出蓝图码、独立检查、整理结果和它叠着做。只是猜：flowOf 照交出去的那张重新列一遍活，一样才用这里的结果。
+ * 图一出好就先派试跑（planOne，跨线图是 crossRun），出蓝图码、独立检查、整理结果和它叠着做。只是猜：flowOf 照交出去的那张重新列一遍活，一样才用这里的结果。返回派了哪些活。
  * 只留最近的一份 { key 活的内容, runs: [Promise], dead 有没有出错的 }
  */
 let flowAhead = null;
 const flowKey = (jobs) => JSON.stringify(jobs[0]); // 几份只有 seed 不同，seed 是定的
-export function startFlow(blueprint, p, helpers, cut = (x) => x) {
+export function startFlow(blueprint, p, helpers, cut = (x) => x, run = (t) => helpers.run(t)) {
   if (!helpers || engineMode() !== 'rust') return;
   try {
     const { tasks: all } = flowTasks(blueprint.buildings, { goals: flowGoals(p), stack: Number(p.pile || 1), tech: pilerTechOf(p) });
     const tasks = all && cut(all);
     if (!tasks || (flowAhead && !flowAhead.dead && flowAhead.key === flowKey(tasks))) return; // 量不了，或者这张刚派过
-    const ahead = flowAhead = { key: '', runs: tasks.map((t) => helpers.run(t)), dead: false };
+    const ahead = flowAhead = { key: '', runs: tasks.map(run), dead: false };
     for (const r of ahead.runs) r.catch(() => (ahead.dead = true)); // 没用上的、取消生成时停掉的没人等；帮手线程出过错的到 flowOf 重派
     ahead.key = flowKey(tasks);
+    return tasks;
   } catch {
     /* 量不了的到 flowOf 再说原因 */
   }
@@ -121,6 +123,22 @@ export function runUntilEnough(jobs) {
   }
   return runs;
 }
+/** 几份一起派，照编号收：前几份够了就定，后面没派出去的收回。用上的和 runUntilEnough 是同一批，不看谁先回来 */
+export async function enoughOf(jobs, pool) {
+  const tag = `flow-${++flowTag}`;
+  const going = jobs.map((t, i) => pool.run(i < FLOW_NEED_OK ? t : { ...t, spare: `${tag}-${i}` }));
+  for (const x of going) x.catch(() => {}); // 收回的没人等
+  const runs = [];
+  for (const [i, x] of going.entries()) {
+    if (i >= FLOW_NEED_OK) pool.promote(`${tag}-${i}`);
+    runs.push(await x);
+    if (!enoughRuns(runs)) continue;
+    for (let k = i + 1; k < jobs.length; k++) pool.drop(`${tag}-${k}`);
+    break;
+  }
+  return runs;
+}
+let flowTag = 0;
 /** 继续优化换图时试跑一张。helpers 是这一次用的线程池：点了「停下」它就关了，不能像 flowOf 那样再新开一个 */
 export async function flowMore(d, p, helpers) {
   const jobs = flowJobs(d, p);
@@ -165,6 +183,43 @@ export function batchSpan({ facs }, item, p) {
   const f = facs.find((x) => x.gives.some(([id]) => id === item)), spray = SPRAY_LEVELS[Number(p.spray || 0)];
   return f ? monitorPeriod(f.spend / (MINUTE / 60) / 10000, f.speed / 10000, spray ? (f.extra ? 'extra' : 'speed') : null, spray) : MINUTE;
 }
+/** 流速监测器数多久：头一种是图上现在的（没有监测器的照 batchSpan），再加一分钟的 */
+const spansOf = (net, item, p, mark) => [...new Set([mark ?? batchSpan(net, item, p), MINUTE])];
+/**
+ * 够产的图还要从开工起看它稳不稳（flowLook），同一种开工先后的前二十几分钟和试跑一帧不差：试跑的活带上 look，够不够一定下来就回话，
+ * 够的那个帮手不停手，接着跑到第 40 分钟；不够的就停。看的结果先记在这里 [{ net, order, end: Promise, sure 够不够定了没有 }]，flowLook 照交出去的那张重新列一遍活，一样才用
+ */
+let lookAhead = [];
+export function flowOn(t, p, helpers) {
+  const { net, order } = t;
+  if (order.goals.length !== 1 || net.facs.length > CALM_UPTO) return helpers.run(t);
+  const [look] = lookTasks([t], spansOf(net, order.goals[0][0], p));
+  return new Promise((ok, bad) => {
+    const x = { net, order: JSON.stringify(look.order), end: null, sure: false };
+    const told = (r) => (x.sure = true, ok(r));
+    x.end = helpers.run({ ...t, look: look.order }, 0, told).then((r) => (told(r), r?.look));
+    x.end.catch(bad);
+    lookAhead = [...lookAhead, x].slice(-LOOK_KEPT);
+  });
+}
+/**
+ * 试跑时顺带看过的拿来用，没看过的、出过错的现跑。那趟够不够还没定的（别的几种先后已经够了，它头一段没够，在量后面几段，要一两秒），
+ * 不干等：有闲着的帮手就另跑一份，谁先回来用谁，一个数不差。用不着的那份还没派出去就收回
+ */
+function lookRuns(looks, run, pool) {
+  const seen = lookAhead, text = JSON.stringify(looks[0].net), same = new Map();
+  lookAhead = [];
+  const size = looks[0].net.belts.length;
+  const isSame = (net) => same.get(net) ?? same.set(net, net.belts.length === size && JSON.stringify(net) === text).get(net);
+  return looks.map((t) => {
+    const order = JSON.stringify(t.order), x = seen.findLast((y) => y.order === order && isSame(y.net));
+    if (!x) return run(t);
+    if (x.sure) return x.end.catch(() => null).then((r) => r ?? run(t));
+    const tag = `look-${++flowTag}`, spare = run({ ...t, spare: tag });
+    const end = x.end.then((r) => (r ? pool?.drop?.(tag) : pool?.promote?.(tag), r ?? Promise.reject(new Error('那趟没接着看'))));
+    return Promise.any([end, spare]);
+  });
+}
 /**
  * 从开工起连着看久一点（src/plan/calm.js），只出一种成品的才看；工厂多过 upto 台的不看。返回 { looks 派的活, runs 结果, rate 每分钟要几个,
  * need 流速监测器一个统计时长里到几个亮绿灯, spans 看了哪几种统计时长（帧，头一种是图上现在的）, run 怎么派, lamps 图上有几台监测器 }；看不了的返回 null
@@ -174,12 +229,12 @@ export async function flowLook(d, p, upto, helpers) {
     const goals = flowGoals(p), jobs = goals.length === 1 && flowJobs(d, p);
     if (!jobs || jobs[0].net.facs.length > upto || engineMode() !== 'rust') return null;
     const { rate } = goals[0], marks = fromStr(d.blueprint).buildings.filter((b) => b.itemId === 2030).map((b) => b.parameters);
-    const span = marks[0]?.periodTicksCount ?? batchSpan(jobs[0].net, goals[0].item, p), need = marks.length ? marks.reduce((n, q) => n + q.targetCargoAmount, 0) / 10 : Math.max(1, ((rate - monitorSlack({ rate })) * span) / MINUTE);
-    const spans = [...new Set([span, MINUTE])], looks = lookTasks(jobs, spans);
+    const spans = spansOf(jobs[0].net, goals[0].item, p, marks[0]?.periodTicksCount), [span] = spans;
+    const need = marks.length ? marks.reduce((n, q) => n + q.targetCargoAmount, 0) / 10 : Math.max(1, ((rate - monitorSlack({ rate })) * span) / MINUTE), looks = lookTasks(jobs, spans);
     helpers ??= await poolReady();
     // 没有帮手线程的，跑一次让一下，取消的消息才进得来
     const run = helpers ? (t) => helpers.run(t) : async (t) => { await new Promise((go) => setTimeout(go)); return runTask(t); };
-    const runs = await Promise.all(looks.map(run));
+    const runs = await Promise.all(lookRuns(looks, run, helpers));
     return runs.every((r) => r?.lows) ? { looks, runs, rate, need, spans, run, lamps: marks.length } : null;
   } catch (e) {
     console.info(`[dsp-handcraft] 没看产量稳不稳：${e.message}`);

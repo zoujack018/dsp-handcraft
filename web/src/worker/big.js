@@ -5,12 +5,13 @@ import { RESCUE_FROM, beltsOf, bigWorth } from '../../../src/plan/big/worth.js';
 import { calculateLine } from '../../../src/plan/calculate.js';
 import { fairPick, finalists, shareOk, steadyRun } from '../../../src/plan/flow-check.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
-import { BIG_LANES, BIG_PACKS, BIG_SPOTS, BIG_TRIES, BLOCK_SHAPES_MIN, CROSS_PACKS, HALVES, HALVE_FROM, HIGH_CELLS, HIGH_HOPELESS, RING_HOPELESS } from '../../../src/plan/tuning-live.js';
+import { BESIDE_LANES, BIG_LANES, BIG_PACKS, BIG_SPOTS, BIG_TRIES, BLOCK_SHAPES_MIN, CROSS_PACKS, HALVES, HALVE_FROM, HIGH_CELLS, HIGH_HOPELESS, RING_HOPELESS, ROUND_LANES } from '../../../src/plan/tuning-live.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc, netOf } from '../beacon.js';
 import { ROUTE_MACHINES } from '../limits.js';
 import { sprayOf } from '../line-tech.js';
 import { part } from '../parts.js';
+import { provePicked } from './block.js';
 import { crossWide, inspectBlueprint, madeOf, stretched, surplusOf } from './describe.js';
 import { TIME_MODEL, estimateSeconds, flatTime } from './estimate.js';
 import { flowGoals } from './goals.js';
@@ -19,7 +20,7 @@ import { bigCut, bigReason, fullText, lineMachines, machinesIn } from './planet.
 import { CANCELLED, cancelled } from './progress.js';
 import { hub } from './state.js';
 import { flatEnergy, isStation, stationCfg, withBeacon } from './station.js';
-import { engineApply, engineLoad, helperCount, poolReady } from './threads.js';
+import { currentPool, engineApply, engineLoad, helperCount, poolReady } from './threads.js';
 import { drawnOk } from './upgrade.js';
 import { wholeMake } from './whole.js';
 
@@ -94,11 +95,11 @@ function blockParams(p, block, frac) {
     ...(p.even && block.shared ? { even: false } : null), // 见 cut.js 的 shared
   };
 }
-/** 同时最多 n 件；排在前面的先做 */
+/** 同时最多 n 件；排在前面的先做。more(n)：改成最多 n 件 */
 function lanesOf(n) {
   let free = n;
   const waiting = [];
-  return async (job) => {
+  const lane = async (job) => {
     if (free > 0) free--;
     else await new Promise((go) => waiting.push(go));
     try {
@@ -108,6 +109,10 @@ function lanesOf(n) {
       else free++;
     }
   };
+  lane.more = (to) => {
+    for (free += to - n, n = to; free > 0 && waiting.length; free--) waiting.shift()();
+  };
+  return lane;
 }
 async function bigEngine(id) {
   const loading = engineLoad(); // Node 里没有地址，是 null
@@ -155,7 +160,7 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
   const shapeOf = async (b, entry, retry = false, only = null) => {
     const shape = big.shapeOptions(b, entry, sprayOf(p).level);
     const q = blockParams(p, b, frac);
-    const r = await send({ kind: 'block', p: q, shape: { ...shape, seed: shape.seed + S }, goals: flowGoals(q), fold: p.fold !== '0', foldSeed: 1 + S, retry, ...(only ? { only } : null) }, big.blockLimit(b));
+    const r = await send({ kind: 'block', share: true, p: q, shape: { ...shape, seed: shape.seed + S }, goals: flowGoals(q), fold: p.fold !== '0', foldSeed: 1 + S, retry, ...(only ? { only } : null) }, big.blockLimit(b));
     done++;
     tell();
     return { key: entry.key, plain: null, fold: null, ...(r ?? { why: ['超时或线程出错'] }) };
@@ -187,7 +192,7 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
     return got;
   }));
 
-  // 每块留下能用的：不叠的、叠好的都算一种，一样的只留一张。一种产量够的都没有，用出得最多的那张，写明
+  // 每块留下能用的：不叠的、叠好的都算一种，一样的只留一张。没自己试跑过的那张带上 guess，拼图挑中了再试（provePicked）。一种产量够的都没有，用出得最多的那张，写明
   const fair = await Promise.all(cutBlocks.map((b, k) => {
     if (shapes[k].some((g) => g.plain?.share === 1)) return null;
     const q = blockParams(p, b, frac);
@@ -195,6 +200,7 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
   }));
   const short = [];
   const bins = cutBlocks.map((b, k) => {
+    const q = blockParams(p, b, frac);
     let list = shapes[k].filter((g) => g.plain?.share === 1);
     if (!list.length) {
       list = fair[k] ? [{ plain: fair[k], fold: null }] : [];
@@ -205,7 +211,7 @@ async function drawBlocks(blocks, { p, frac, S, send, menus: [MENU, EXTRA], tell
     if (wet.length) list = wet;
     const forms = new Map();
     for (const { plain, fold } of list) for (const f of [plain, fold]) if (f && !forms.has(body(f.str))) {
-      forms.set(body(f.str), { str: f.str, fold: f === plain ? null : fold, supply: plain.supply, dry: plain.dry, limits: f.limits, area: f.w * f.h });
+      forms.set(body(f.str), { str: f.str, fold: f === plain ? null : fold, supply: plain.supply, dry: plain.dry, limits: f.limits, area: f.w * f.h, guess: f.guess ? { p: q, goals: flowGoals(q) } : null });
     }
     return { b, n: b.n, forms: [...forms.values()], share: short.find((x) => x.name === b.name)?.share || 1 };
   });
@@ -234,11 +240,38 @@ export async function bigRun(p, id) {
     helpers.stop(); // 每个帮手排过几块以后占几百 MB，页面画大图也要内存：关掉，下一张再开
   }
 }
-async function bigMake(p, id, helpers, t0) {
-  helpers.onProgress = null; // 不出实时预览
+/**
+ * 整条线还在排，切块在旁边先开工（beside.js）：只用整条线搜索时闲着的那几个帮手，不报进度。线程不够分的给 null。
+ * 返回 { done 同 bigRun 的结果，中途出错、停掉的是 null, take() 整条线没排成，由它接手, quit() 不要了, end() 用完了 }
+ */
+export function bigBeside(p, id) {
+  const helpers = currentPool();
+  const free = (helpers?.size ?? 0) - ROUND_LANES;
+  if (free < BESIDE_LANES || !helpers.ok || engineMode() !== 'rust') return null;
+  const side = { tag: `切块 ${id}`, off: false, quiet: true, say: null, lane: lanesOf(Math.min(free, BIG_LANES)) };
+  return {
+    done: bigMake(p, id, helpers, performance.now(), side).catch(() => null),
+    take() {
+      side.quiet = false;
+      hub.activeId = id;
+      helpers.onProgress = null;
+      helpers.promote(side.tag);
+      side.lane.more(Math.min(helpers.size, BIG_LANES));
+      side.say?.();
+    },
+    quit() {
+      side.off = true;
+      helpers.quit(side.tag);
+    },
+    end: () => helpers.stop(), // 同 bigRun
+  };
+}
+async function bigMake(p, id, helpers, t0, side = null) {
+  if (!side) helpers.onProgress = null; // 不出实时预览
+  const off = () => side?.off || cancelled.has(id);
   const big = part('big');
   const cut = bigCut(p);
-  const est = hub.carried + (p.whole ? wholeSeconds(cut, p) : bigSeconds(cut, p));
+  const est = p.whole ? wholeSeconds(cut, p) : bigSeconds(cut, p);
   const slow = Math.max(1, slowness());
   const S = p.again || 0; // 再点一次「生成蓝图」换的种子
 
@@ -246,19 +279,20 @@ async function bigMake(p, id, helpers, t0) {
   const ahead = { search: 0, finish: 0 };
   const say = (stage, share, step = 'search') => {
     ahead[step] = Math.max(ahead[step], share);
-    self.postMessage({ type: 'progress', id, stage, est, search: null, finish: null, round: 0, [step]: [ahead[step], 1] });
+    if (side) side.say = () => say(stage, share, step);
+    if (!side?.quiet) self.postMessage({ type: 'progress', id, stage, est: hub.carried + est, search: null, finish: null, round: 0, [step]: [ahead[step], 1] });
   };
-  const lane = lanesOf(Math.min(helpers.size, BIG_LANES));
+  const lane = side?.lane ?? lanesOf(Math.min(helpers.size, BIG_LANES));
   const send = (task, limit) => lane(() => {
-    if (cancelled.has(id)) throw new Error(CANCELLED);
-    return helpers.run(task, limit * slow);
+    if (off()) throw new Error(CANCELLED);
+    return helpers.run(side?.quiet ? { ...task, spare: side.tag } : task, limit * slow);
   });
   const high = zoneOf(p) === 'high';
   if (p.whole) return wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks, threads: helpers.size });
 
   // 一、每块排几种形状
   const drawn = await drawBlocks(cut.blocks, { p, frac: cut.frac, S, send, menus: high ? [big.MENU_HIGH, big.EXTRA_HIGH] : [big.MENU, big.EXTRA], tell: (done, total) => say(`排第 ${Math.min(done + 1, total)}/${total} 张`, done / total) });
-  if (cancelled.has(id)) return { error: CANCELLED };
+  if (off()) return { error: CANCELLED };
   if (drawn.error) return { error: drawn.error };
   const { cutBlocks, bins, short, done } = drawn;
   const tShapes = performance.now();
@@ -266,7 +300,8 @@ async function bigMake(p, id, helpers, t0) {
   // 三、拼：几个种子各摆一回，取没报错、南北好贴的里最窄的，一样窄取种子小的
   say('拼成一整张', 1);
   const { local, caps } = big.slotCaps(cutBlocks, cut.between, cut.input.targets);
-  const blocks = bins.map(({ n, forms }) => ({ n, strs: forms.map((f) => f.str), dry: forms.map((f) => f.dry) }));
+  const stacks = () => bins.map(({ n, forms }) => ({ n, strs: forms.map((f) => f.str), dry: forms.map((f) => f.dry) }));
+  let blocks = stacks();
   const copies = blocks.reduce((n, b) => n + b.n, 0);
   const steps = high ? big.CROSS_STEPS : big.packSteps(copies);
   const calc = calculateLine(cut.input);
@@ -283,15 +318,37 @@ async function bigMake(p, id, helpers, t0) {
   const good = (q) => !q.errors.length && !q.hit && spotsOf(q) >= BIG_SPOTS && fits(q);
   // 有没有报错、南北好不好贴、电网连没连上，要整张拼出来查才知道，图大时一张要几秒：先只拼最窄的，它有毛病再把别的一起拼。挑中的和全拼一样
   const layRank = (q) => [q.errors ? 1 : 0, q.hit ? 1 : 0, fits(q) ? 0 : 1, high ? q.long : q.W, q.seed];
-  const build = async (lay) => {
+  const build = async (lay, sure = false) => {
     if (lay.errors || !fits(lay)) return { errors: ['比一圈宽'], free: 0, nets: 0, ...lay }; // 摆不了、放不下的不用拼
-    const q = await send({ kind: 'big', high, blocks, place: lay, local, caps, ...look }, big.PACK_LIMIT);
-    return q && { ...q, seed: lay.seed };
+    const q = await send({ kind: 'big', high, blocks, place: lay, local, caps, ...look, bare: !high }, big.PACK_LIMIT);
+    if (!q || high) return q && { ...q, seed: lay.seed };
+    // 查它的时候，信标先放上、放好的那张也查起来：多半就用这张。图大时两遍各要一秒
+    const seen = send({ kind: 'big', check: q.str, missing: q.missing }, big.PACK_LIMIT);
+    if (sure) dressed = dress(q);
+    const r = await seen;
+    return r && { ...q, ...r, seed: lay.seed };
+  };
+  /** 整张的说明、信标、用电。from 是哪张，again 是放好信标那张的检查（在帮手里查着），没放信标是 null */
+  const dress = (q) => {
+    const cfg = stationCfg(q.str), placed = fromStr(q.str).buildings, shown = big.countedCalc(calc, placed);
+    const str = big.described(q.str, { w: q.W, h: q.h, north: high && q.Wn > 0 ? q.Wn : 0, high, kinds: blocks.length, copies, buildings: placed });
+    const supplies = q.at.map(({ b, s }) => bins[b].forms[s].supply);
+    const gross = lineOfCalc(shown, flatEnergy(shown, placed, cfg), { buildings: placed, blocks: supplies.some((x) => x?.changed) ? supplies : null });
+    const shared = new Set(calc.flows.filter((f) => f.extra).map((f) => f.itemId)); // 和目标共用出口的，照出口带标算（beacon.js 的 byproductsOf）
+    const loose = big.spillOf(cutBlocks, cut.input.targets).filter((x) => !shared.has(x.item));
+    const line = netOf(gross, loose, cut.between);
+    // within：图有 131 行高，信标放在外面会多占两行、南北能挪的余地变小，先找图里的空格。每种块好几份、好几个出口，流速监测器不放
+    const { blueprint, energy } = withBeacon(str, line, p, { within: true, zones: high ? big.CROSS_ZONES : [freeZone('equator')], target: null });
+    if (blueprint !== str) say('最后检查', 1, 'finish');
+    // 信标是拼好以后才放的，整张再查一遍；4 万多个建筑要一两秒，这个线程不能堵着
+    const again = blueprint === str ? null : send({ kind: 'big', high, check: blueprint, missing: q.missing }, big.PACK_LIMIT).catch(() => null);
+    return { from: q.str, cfg, placed, shown, loose, line, str, blueprint, energy, again };
   };
   let best = null;
+  let dressed = null; // dress 给最窄那张备好的
   let packs = 0;
   const each = high ? CROSS_PACKS : BIG_PACKS;
-  for (let k = 0; k < BIG_TRIES; k++) {
+  for (let k = 0; k < BIG_TRIES; k++) { // 挑中的有一种试跑不够：去掉它从头拼
     const seeds = Array.from({ length: each }, (_, i) => 1 + S * 1000 + i * 10 + k);
     const got = await Promise.all(seeds.map(async (seed) => {
       const q = await send({ kind: 'big', high, blocks, steps, seed }, big.PACK_LIMIT);
@@ -299,12 +356,18 @@ async function bigMake(p, id, helpers, t0) {
       return q && { ...q, seed };
     }));
     const [first, ...rest] = got.filter(Boolean).sort((x, y) => { const [a, b] = [layRank(x), layRank(y)]; const i = a.findIndex((v, k) => v !== b[k]); return a[i] - b[i]; });
-    const built = first ? [await build(first)] : [];
-    if (!built[0] || !good(built[0])) built.push(...(await Promise.all(rest.map(build))));
+    dressed = null;
+    const built = first ? [await build(first, true)] : [];
+    if (!built[0] || !good(built[0])) built.push(...(await Promise.all(rest.map((lay) => build(lay)))));
     for (const q of built) if (q && (!best || before(q, best))) best = q;
-    if (best && (good(best) || (high ? best.long / 3 > HIGH_HOPELESS * HIGH_CELLS : best.W > RING_HOPELESS))) break;
+    const done = best && (good(best) || (high ? best.long / 3 > HIGH_HOPELESS * HIGH_CELLS : best.W > RING_HOPELESS));
+    const usable = best?.at && !best.errors.length && !best.hit && fits(best) && spotsOf(best) > 0; // 交不出去的不用试跑
+    if ((done || k === BIG_TRIES - 1) && usable && !(await provePicked(best.at, bins, send))) {
+      for (const x of bins) x.forms = x.forms.filter((f) => !f.bad);
+      [blocks, best, k] = [stacks(), null, -1];
+    } else if (done) break;
   }
-  if (cancelled.has(id)) return { error: CANCELLED };
+  if (off()) return { error: CANCELLED };
   if (!best) return { error: '拼成一整张时出错了，请重试。' };
   const tPack = performance.now();
   const secs = [tShapes - t0, tPack - tShapes].map((x) => (x / 1000).toFixed(1));
@@ -313,27 +376,16 @@ async function bigMake(p, id, helpers, t0) {
   if (!fits(best)) return { error: fullText(p, (0.97 * (high ? big.CROSS_CIRCLE : big.CIRCLE)) / best.ring), full: true };
   if (best.errors.length || best.hit || !spotsOf(best)) return { error: '没拼成一整张，再点一次「生成蓝图」换一种拼法。' };
 
-  // 四、整张的说明、信标、用电
-  const cfg = stationCfg(best.str);
-  const placed = fromStr(best.str).buildings;
-  const shown = big.countedCalc(calc, placed);
+  // 四、说明、信标、用电：多半在查最窄那张的时候就备好了
   const cross = high && best.Wn > 0; // 两区的图；东西少时线南一条带就够，还是单区
-  const str = big.described(best.str, { w: best.W, h: best.h, north: cross ? best.Wn : 0, high, kinds: blocks.length, copies, buildings: placed });
-  const supplies = best.at.map(({ b, s }) => bins[b].forms[s].supply);
-  const gross = lineOfCalc(shown, flatEnergy(shown, placed, cfg), { buildings: placed, blocks: supplies.some((x) => x?.changed) ? supplies : null });
-  const shared = new Set(calc.flows.filter((f) => f.extra).map((f) => f.itemId)); // 和目标共用出口的，照出口带标算（beacon.js 的 byproductsOf）
-  const loose = big.spillOf(cutBlocks, cut.input.targets).filter((x) => !shared.has(x.item));
-  const line = netOf(gross, loose, cut.between);
-  // within：图有 131 行高，信标放在外面会多占两行、南北能挪的余地变小，先找图里的空格。每种块好几份、好几个出口，流速监测器不放
-  let { blueprint, energy } = withBeacon(str, line, p, { within: true, zones: high ? big.CROSS_ZONES : [freeZone('equator')], target: null });
+  const { cfg, placed, shown, loose, line, again: check, ...made } = dressed?.from === best.str ? dressed : dress(best);
+  let { blueprint, energy } = made;
   let { free, band } = best;
-  if (blueprint !== str) {
-    // 信标是拼好以后才放的，整张再查一遍；4 万多个建筑要一两秒，这个线程不能堵着
-    say('最后检查', 1, 'finish');
-    const again = await send({ kind: 'big', high, check: blueprint, missing: best.missing }, big.PACK_LIMIT);
-    if (cancelled.has(id)) return { error: CANCELLED };
+  if (check) {
+    const again = await check;
+    if (off()) return { error: CANCELLED };
     if (again && !again.errors.length && (high || again.free >= Math.min(free, BIG_SPOTS))) ({ free, band } = again);
-    else [blueprint, energy] = [str, line.energy];
+    else [blueprint, energy] = [made.str, line.energy];
   }
   const name = (item) => ITEMS.get(item).name;
   // 用上的叠带块里，哪些机器的分拣器接了半层带、游戏里又没贴过（game-rules 第 97 条）

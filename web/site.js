@@ -493,11 +493,13 @@ export const about = (kind, lang, hrefs, { schema = true, swap } = {}) => { // �
 };
 /**
  * 访问统计：Cloudflare Web Analytics（不用 cookie），只在 dspbp.com 上加载——本地打开、离线下载的整份、DSQ 那份都不统计。
- * DNS 没开 Cloudflare 代理，它不能自动注入，所以写在页面里（token 是公开的，网页源代码里谁都看得见）
+ * DNS 没开 Cloudflare 代理，它不能自动注入，所以写在页面里（token 是公开的，网页源代码里谁都看得见）。
+ * 打开过 ?notrack 的浏览器不加载（web/src/entry.js 的 askNotrack；这一段跑得比它早，所以也看地址）
  */
 const ANALYTICS =
-  "<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; " +
-  's.defer = true; s.dataset.cfBeacon = \'{"token": "a0dba38430c44c619e12d3b3828e0cca"}\'; document.head.append(s); }</script>';
+  "<script>if (location.hostname === 'dspbp.com') { let off = null; try { off = new URLSearchParams(location.search).get('notrack') ?? localStorage.getItem('dsphc-notrack'); } catch {} " +
+  "if (off == null || off === '0') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; " +
+  's.defer = true; s.dataset.cfBeacon = \'{"token": "a0dba38430c44c619e12d3b3828e0cca"}\'; document.head.append(s); } }</script>';
 /** 头上加的标签（og:site_name 是整个网站的名字，用生成器的） */
 const headTags = (pages, lang) => {
   const p = pages[lang];

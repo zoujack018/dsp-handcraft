@@ -40,6 +40,7 @@ cargo clippy --release --workspace --all-targets
 - `crates/data`：游戏数据（`src/gamedata.js`）和游戏规则（`src/rules/`），数据表直接读仓库的 `data/*.json`。
 - `crates/model`：布局数据的结构（graph、搜索状态、route 选项、布局 L），和 JS 导出的标准答案互转。
 - `crates/golden`：读 JS 导出的标准答案、逐字比、报差在哪。
+- `crates/pack`：大图和全球图的拼图（`src/emit/pack/pack.js` 的 Packer）。改哪边都要两边一起改，`test/pack-rust.test.js` 逐格比。
 - `crates/plan`：规划器，一个 JS 文件对一个模块，进度见下表。
 - `crates/flow`：出图后试跑产量：一帧一帧跑一张蓝图的带子、分拣器、工厂、喷涂机、集装机，量成品一分钟出多少。只有 Rust 这一份，没有 JS 退路；
   网络由 `src/emit/flow-net.js` 从蓝图读，怎么跑、够不够由 `src/plan/flow-check.js` 定。`tests/belt.rs` 拿逐个往前挪的朴素写法对，

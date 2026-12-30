@@ -7,7 +7,7 @@ import { CROSS_DENSE } from '../../../src/plan/tuning.js';
 import { FOLD_LOOSER } from '../../../src/plan/tuning-live.js';
 import { part } from '../parts.js';
 import { crossWide } from './describe.js';
-import { flowOf, putFlow, startFlow, takeFlow } from './flow.js';
+import { flowOf, flowOn, putFlow, startFlow, takeFlow } from './flow.js';
 import { foldable } from './fold.js';
 import { earlyGame, withBelts } from './params.js';
 import { CANCELLED, cancelled } from './progress.js';
@@ -18,14 +18,46 @@ const FLOW_TOO = 8;
 /** 叠不叠。最低配置只在平铺图里本来就有架着的带时才叠，同 fold.js 的 folds */
 const folds = (p, bp) => foldable(p) && (!earlyGame(p) || bp.buildings.some((b) => b.itemId <= 2003 && b.itemId >= 2001 && b.localOffset[0].z > 0));
 /** 平铺的那张先试跑着：不叠带的，或者帮手多、两样都派得开。不然帮手留着叠 */
-export const flatToo = (p, helpers, bp) => !folds(p, bp) || helpers?.size >= FLOW_TOO;
+const flatToo = (p, helpers, bp) => !folds(p, bp) || helpers?.size >= FLOW_TOO;
 
 const LATER = Symbol('cross');
 /** 出好的跨线图 d 带上叠带要用的 { r planCross 给的, calc, spent 排这张花了多久, dress(叠好的) 照它再出一份结果, next 换下一对备选再拼一张（大图才有） }。记在符号上，不发给页面 */
 export const keepForFold = (d, x) => Object.assign(d, { [LATER]: x });
 
-/** 大图拼好就先试跑头一段（同 judgeDense 要的那份）：出码、检查和它叠着做 */
-export const flowDense = (bp, p, helpers) => startFlow(bp, p, helpers, firstOnly);
+const costOf = (x) => withBelts(x.area, x.belts);
+/** 两半都派出去叠着：返回 { was 平铺的占地这些, going 派好的（src/plan/fold/cross.js 的 layCross） }，剪不开的返回 null */
+function layBoth({ cross, sprayed }, { p, calc, helpers, spent }) {
+  const { crossStats, cutSeam, layCross } = part('cross');
+  const cut = cutSeam(cross.blueprint);
+  const was = crossStats(cross.blueprint, cut);
+  if (!was) return null;
+  const warper = cross.warperCheck;
+  const ms = foldSoon(spent);
+  return { was, going: layCross(cross.blueprint, {
+    cut, sprayed, run: async (job) => (helpers ? helpers.run(job) : runTask(job)), size: helpers ? helpers.size : 1,
+    ms, most: Math.max(ms, foldLate(was.area)), watch: calc.targets.length === 1 ? calc.targets[0].itemId : null, costOf,
+    check: [0, 1].map((a) => ({ ...(earlyGame(p) && { noTech: true }), ...(warper && { requireWarpers: true, missingWarpers: warper.missingWarpers[a] }) })),
+  }) };
+}
+
+/** 先叠着的那张 { bp, was, going }。只留最近的一张 */
+let foldAhead = null;
+/**
+ * 多半就交的那张刚拼好（planCross 的 onBlueprint）：平铺的先试跑、两半先叠着，按区检查、出码、整理结果和它们叠着做。
+ * 大图只试跑头一段（同 judgeDense 要的那份），换上来的备选（spare）不先叠：头一段够了才叠。只是猜，后来换了一张的 tighten 重新派
+ */
+export function workAhead(made, { p, calc, helpers, big, spare, spent }) {
+  const bp = made.cross.blueprint;
+  if (big) startFlow(bp, p, helpers, firstOnly);
+  else if (flatToo(p, helpers, bp)) startFlow(bp, p, helpers);
+  foldAhead = null;
+  if (!helpers || spare || !folds(p, bp)) return;
+  try {
+    foldAhead = { bp, ...layBoth(made, { p, calc, helpers, spent }) };
+  } catch {
+    /* 叠不了的到 tighten 再说原因 */
+  }
+}
 
 /**
  * 大图（手里有备选可换的）先叠带：带子短了，平铺差一点的叠完常常就够。叠不成的看平铺的头一段（拼好就派了，等于不花时间），
@@ -84,45 +116,46 @@ export async function tighten(d, p, id) {
   const { r, calc, spent, dress } = d[LATER];
   const before = r.cross.blueprint;
   if (d.error || !folds(p, before)) return null;
-  const { LINE_468, checkCross, crossSeam, crossStats, flatSeam, foldCross, seamProbe } = part('cross');
+  const { LINE_468, checkCross, crossSeam, flatSeam, foldCross, seamProbe } = part('cross');
   const t = performance.now();
   const size = ({ areas: [s, n] }) => `${s.size.x}×${s.size.y}、${n.size.x}×${n.size.y}`;
   const frame = ({ areas: [s, n] }) => Math.max(s.size.x, n.size.x * crossWide()) * (s.size.y + n.size.y);
   const helpers = await poolReady();
   const flat = takeFlow();
+  const ahead = foldAhead?.bp === before && foldAhead.going ? foldAhead : null;
+  foldAhead = null;
   let got = null;
   try {
-    const was = crossStats(before);
-    if (!was) return null;
-    const costOf = (x) => withBelts(x.area, x.belts);
-    const warper = r.cross.warperCheck;
+    const laying = ahead ?? layBoth({ cross: r.cross, sprayed: r.best.result.sprayed }, { p, calc, helpers, spent });
+    if (!laying) return null;
+    const { was, going } = laying;
     const plain = flatSeam(before);
     const accept = async (bp, now) => {
       if (cancelled.has(id)) return CANCELLED;
       if (costOf(now) >= costOf(was) || frame(bp) > frame(before)) return '没变小';
       const used = now.usedCells + now.saved; // 打磨省下的带子照占着算
       if (used / now.area < was.usedCells / was.area - FOLD_LOOSER && now.area - used > was.area - was.usedCells) return '叠完空地多了';
-      startFlow(bp, p, helpers); // 查的工夫先跑着
+      startFlow(bp, p, helpers, undefined, (t) => flowOn(t, p, helpers)); // 查的工夫先跑着，够产的接着看稳不稳
       const checks = checkCross({ ...r.cross, blueprint: bp, read: null }, r.split.crossing, crossSeam(bp, LINE_468));
       if (!checks.ok) return `检查：${checks.areas.errors[0] ?? checks.seam.problems[0]?.why ?? '过线带或供电不对'}`;
       if (checks.power.nets > r.checks.power.nets) return '电网断开了';
       const laid = flatSeam(bp);
       const fault = foldFaults(laid) ?? sameLine(plain, laid);
       if (fault) return fault;
-      const flow = await flowOf({ feasible: true, check: checks, blueprint: bp.buildings }, p);
+      const run = flowOf({ feasible: true, check: checks, blueprint: bp.buildings }, p);
+      let back = false;
+      run.then(() => (back = true));
+      await new Promise((go) => setTimeout(go));
+      const x = back ? null : dress({ bp, checks }); // 试跑还没回来：先把交图要的整理好
+      const flow = await run;
       if (!flow?.ok) return flow ? `试跑 ${Math.round(flow.share * 1000) / 10}%` : '产量量不了';
-      got = { bp, checks, flow };
+      got = { bp, checks, flow, x };
       return null;
     };
-    const made = await foldCross(before, {
-      sprayed: r.best.result.sprayed,
-      run: async (job) => (helpers ? helpers.run(job) : runTask(job)), size: helpers ? helpers.size : 1,
-      ms: foldSoon(spent), most: Math.max(foldSoon(spent), foldLate(was.area)), watch: calc.targets.length === 1 ? calc.targets[0].itemId : null, costOf, clear: ([s, n]) => seamProbe(s, n, LINE_468)(0, 0), accept,
-      check: [0, 1].map((a) => ({ ...(earlyGame(p) && { noTech: true }), ...(warper && { requireWarpers: true, missingWarpers: warper.missingWarpers[a] }) })),
-    });
+    const made = await foldCross(before, { going, costOf, clear: ([s, n]) => seamProbe(s, n, LINE_468)(0, 0), accept });
     console.info(`[dsp-handcraft] 跨线图叠带：${size(before)} → ${got ? size(got.bp) : made.why}，${((performance.now() - t) / 1000).toFixed(1)} 秒`);
     if (!got) return null;
-    const x = dress(got);
+    const x = got.x ?? dress(got);
     return { ...d, ...x, cross: { ...d.cross, ...x.cross }, flow: got.flow, folded: { from: { south: { ...r.areas.south }, north: { ...r.areas.north } }, untried: made.untried } };
   } catch (e) {
     got = null;

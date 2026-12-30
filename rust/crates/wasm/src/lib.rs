@@ -155,33 +155,42 @@ fn snapshot_text(graph: &Graph, x: &Snapshot, last: &mut Option<(u32, (usize, u6
     golden::to_text(&Value::Obj(m))
 }
 
-/// 一次试跑：{ net, order } → { rates, share, full, curve }（crates/flow；full 是几分钟满产，没到过的是 null；curve 是每 15 秒送走几个，一种成品一行）
+/// 一次试跑：{ net, order } → { rates, share, full, curve }（crates/flow；full 是几分钟满产，没到过的是 null；curve 是每 15 秒送走几个，一种成品一行）。
+/// 带 look（另一份 order，开工先后一样）的接着看稳不稳，结果多一项 look；先定下来够的，当场经 env.snapshot 交出去；不够的不看，没有 look
 fn flow_text(task: &Value) -> Result<String, RunError> {
     let part = |k: &str| {
         task.get(k)
             .ok_or_else(|| RunError::Failed(format!("缺 {k}")))
     };
     let net = flow::Net::from_v(part("net")?).map_err(RunError::Failed)?;
-    let order = flow::Order::from_v(part("order")?).map_err(RunError::Failed)?;
-    let a = flow::run(&net, &order);
-    let row = |v: Vec<u32>| Value::Arr(v.into_iter().map(|n| Value::Num(n as f64)).collect());
+    let order = |k: &str| flow::Order::from_v(part(k)?).map_err(RunError::Failed);
+    let o = order("order")?;
+    if task.get("look").is_none() {
+        return Ok(golden::to_text(&Value::Obj(answer_obj(&flow::run(&net, &o)))));
+    }
+    let mut told = |a: &flow::Answer| host::snapshot(&golden::to_text(&Value::Obj(answer_obj(a))));
+    let (a, b) = flow::run_both(&net, &o, &order("look")?, &mut told);
+    let mut out = answer_obj(&a);
+    if let Some(b) = b {
+        out.insert("look".to_string(), Value::Obj(answer_obj(&b)));
+    }
+    Ok(golden::to_text(&Value::Obj(out)))
+}
+
+fn answer_obj(a: &flow::Answer) -> IndexMap<String, Value> {
+    let row = |v: &Vec<u32>| Value::Arr(v.iter().map(|&n| Value::Num(n as f64)).collect());
+    let rows = |v: &Vec<Vec<u32>>| Value::Arr(v.iter().map(row).collect());
     let mut out = vec![
-        (
-            "rates",
-            Value::Arr(a.rates.into_iter().map(Value::Num).collect()),
-        ),
+        ("rates", Value::Arr(a.rates.iter().map(|&n| Value::Num(n)).collect())),
         ("share", Value::Num(a.share)),
         ("full", a.full.map_or(Value::Null, Value::Num)),
-        ("curve", Value::Arr(a.curve.into_iter().map(row).collect())),
+        ("curve", rows(&a.curve)),
     ];
     if !a.lows.is_empty() {
-        let goal = |g: Vec<Vec<u32>>| Value::Arr(g.into_iter().map(row).collect());
-        out.push(("lows", Value::Arr(a.lows.into_iter().map(goal).collect())));
-        out.push(("idle", Value::Arr(a.idle.into_iter().map(row).collect())));
+        out.push(("lows", Value::Arr(a.lows.iter().map(rows).collect())));
+        out.push(("idle", rows(&a.idle)));
     }
-    Ok(golden::to_text(&Value::Obj(
-        out.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
-    )))
+    out.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
 /// 一份后处理的活（JS 的 finishOne、rerouteTail）：finish 交回 { layout, pre?: { layout, other } }、{ attachRetry: true } 或 null，reroute 交回布局。
@@ -325,6 +334,16 @@ impl Engine {
             let out = flow_text(&task);
             self.stats.run_ms += host::perf_ms() - t1;
             return out;
+        }
+        // 几块贴边拼成一张（crates/pack）；一种先后都摆不下的是 null
+        if kind == Some("pack") {
+            let t1 = host::perf_ms();
+            self.stats.parse_ms += t1 - t0;
+            let out = pack::Job::from_v(&task).map(|job| {
+                pack::pack(&job).map_or_else(|| "null".into(), |p| golden::to_text(&p.to_v()))
+            });
+            self.stats.run_ms += host::perf_ms() - t1;
+            return out.map_err(RunError::Failed);
         }
         let graph = self
             .graphs

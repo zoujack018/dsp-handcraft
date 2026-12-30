@@ -45,6 +45,8 @@ const SWAPS = [[0, 1], [1, 0], [1, 1], [0, 2], [2, 0], [2, 2]];
 
 /** 46.8° 那条线两边的两条纬度带（线南 800 格、线北 600 格） */
 const BANDS = { south: lineZone('south'), north: lineZone('north') };
+/** 两块各台喷涂机喷多少（线南、线北） */
+const sprayOf = ({ south, north }) => [south, north].map(sprayedItems);
 const names = (ids) => ids.map((i) => item(i).name).join('、');
 const sideName = (part) => (part === 'south' ? '线南' : '线北');
 
@@ -76,6 +78,7 @@ function areaCheck(cross, bp) {
  *   chains: { items: [{ itemId, want（应有几根）, got（通到另一块的段的那几根，crossChains 的项）, ok }], broken（不通的过线带子）, bad（不通的处数） },
  *   power（crossPower 的结果）, seam, trunk（主干有口没接，cross.errors）, ok（都过） }
  * onLikely：连通、供电、接缝都过、只剩按区检查时叫一声。前几样几毫秒，按区检查上百毫秒，多半也过，等它的时候可以先做别的。
+ * 前几样已经有不过的，这张反正不用：areas 等有人看才查。
  */
 export function checkCross(cross, crossing, seam, onLikely = null) {
   const bp = cross.read ?? reread(cross.blueprint);
@@ -91,12 +94,20 @@ export function checkCross(cross, crossing, seam, onLikely = null) {
   // 线边由对面供电的（crossline.js 的 droppedPower）各区不单独查供电，整张图还要连成一张网
   const split = !!cross.sharedPower && power.nets > 1;
   const faulty = bad || power.uncovered.length || split || cross.errors.length || !seam.ok;
-  if (!faulty) onLikely?.();
-  const c = areaCheck(cross, bp);
-  const links = c.errors.filter((e) => /连到别的区/.test(e));
-  const errors = c.errors.filter((e) => !/连到别的区/.test(e));
-  const ok = !(errors.length || faulty);
-  return { areas: { errors, links, warnings: c.warnings }, chains: { items, broken, bad }, power, seam, trunk: cross.errors, ok };
+  const other = { chains: { items, broken, bad }, power, seam, trunk: cross.errors };
+  const look = (x, read) => {
+    const c = areaCheck(x, read);
+    const links = c.errors.filter((e) => /连到别的区/.test(e));
+    return { errors: c.errors.filter((e) => !/连到别的区/.test(e)), links, warnings: c.warnings };
+  };
+  if (faulty) {
+    const { read, ...x } = cross; // 解开的那份不留着，要看时再解
+    let areas = null;
+    return { get areas() { return (areas ??= look(x, reread(x.blueprint))); }, ...other, ok: false };
+  }
+  onLikely?.();
+  const areas = look(cross, bp);
+  return { areas, ...other, ok: !areas.errors.length };
 }
 
 /**
@@ -184,7 +195,7 @@ export function reportCross(cross, checks, log) {
  * - dense（默认不给）：大图（crossaim.js 的 crowded 判），值是一条产物带最多运多少。随便挑几组放线北、一块先探一段再定、有能用的就停；没排出来的，估着不宽（CROSS_DENSE.small）的不带 dense 再来一遍，宽的停。
  * - altsOf(plan)（默认不给）：大图两块都排成了却拼不上时，要这块的下一张备选（同一次排版里没挑中、也能用的）：返回 async () => layout，没有了给 null。
  * - stopConnected（默认开）：开着 aim 和 seamLegs 时，调整过段头以后已全从中间过线、检查都过、两块宽比在 tol 以内且不太细长，就不再留高架补排（connected.js）；false 照旧补排。
- * - onBlueprint(blueprint, big)：big 是照大图做法排的。多半就交这张时先把建筑数据交出去（网页拿它先派试跑），比按区检查、出码早；没赶上的挑定以后交。只是猜，后面可能换一张再交。
+ * - onBlueprint(blueprint, big, { cross 拼好的, sprayed 两块各台喷涂机喷多少 })：big 是照大图做法排的。多半就交这张时先把建筑数据交出去（网页拿它先派试跑、叠带），比按区检查、出码早；没赶上的挑定以后交。只是猜，后面可能换一张再交。
  * - rowTight（默认关，网页开）：每行的纬度是定的，格子够宽的行把工厂排紧（gamedata.js 的 rowTight）。
  * - loadBlock({ k, part, mid, legs })：有存好的块就返回 { block: { layout, graph, stationFallback, avoid }, from（日志里写的来处）}，这块不重排；
  *   saveBlock({ k, part, mid, legs }, block)：排好一块（westPorts 之前）交出去存。都可以是 async，不给就不读不存。
@@ -223,9 +234,10 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     rounds = CROSS_BALANCE_ROUNDS, tol = CROSS_TOL, k = null, shape = CROSS_SHAPE_ROUNDS, fitFirst = false, aim = false, dense = null, stopConnected = true, rowTight = false, loadBlock = null, saveBlock = null, onBlueprint = null,
   } = opts;
   let handed = null;
-  /** 先交出去一张（onBlueprint），刚交过的不再交 */
-  const handOver = (bp) => {
-    if (bp !== handed) onBlueprint?.(handed = bp, !!dense);
+  /** 先交出去一张（onBlueprint），刚交过的不再交。增产剂的用量先写好，交出去的就是要出的那张 */
+  const handOver = (split, cross, sprayed) => {
+    if (split.crossing.length) labelCrossSpray(cross.blueprint.buildings, sprayed);
+    if (cross.blueprint !== handed) onBlueprint?.(handed = cross.blueprint, !!dense, { cross, sprayed });
   };
   /** 一块的计算器输入：格子够宽的行排紧时（rowTight）带上它在线的哪一侧 */
   const inputOf = (split, part) => (rowTight ? { ...split[part].input, rowSide: part } : split[part].input);
@@ -497,7 +509,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       if (!canJoin) inputs?.push(null);
       const result = canJoin ? join({ k: split.k, crossing: split.crossing, mid, legs, ok, belt, ...lean, sorter, name, icons, crossTop }, sources, finish, inputs) : finish();
       // 两块的排法可以相同，给过的宽度却不同。每轮的定宽记录不进拼接缓存。
-      const sprayed = result.ok && [sources.south, sources.north].map(sprayedItems);
+      const sprayed = result.ok && sprayOf(sources);
       return { ...result, blocks, sprayed, ...(result.cross?.warperNotes?.length ? { warperNotes: result.cross.warperNotes } : null) };
     }
     /** 两边的口数差着、有一边多过三个的接不起来（crossline.js 的 assembleCross），不用拼：返回口多的那块和怎么回事 */
@@ -613,8 +625,8 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     return assess(split, cross, ok);
   }
 
-  /** 两种走法在挑轮、比较留不留高架之前过同一套检查。比宽用内容，查能不能贴用含外伸带子的实际区宽。 */
-  function assess(split, { read, ...cross }, feasible, allMid = false) {
+  /** 两种走法在挑轮、比较留不留高架之前过同一套检查。比宽用内容，查能不能贴用含外伸带子的实际区宽。parts：全从中间过线的才给，两块的排法 */
+  function assess(split, { read, ...cross }, feasible, parts = null) {
     for (const w of cross.warnings) log(`  ! ${w}`);
     for (const e of cross.errors) log(`  ✗ ${e}`);
     if (!cross.blueprint) return { ok: false, why: '西边主干排不开', code: 3 };
@@ -628,13 +640,13 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     const why = !feasible ? '有一块不可行' : tall ? '区太高' : wide ? '区太宽' : cross.errors.length ? '主干有口没接' : null;
     if (why) return { ...result, ok: false, why };
     // 全从中间过线、两区够齐的，查过多半就交它（第一轮查过就停；后面几轮还要分数最低）：剩最后那项检查时先交出去
-    const last = allMid && aim && goodRound({ areas: cross.content, ...crossFrame(cross.content.south, cross.content.north, LINE_468) });
-    const checks = checkCross({ ...cross, read }, split.crossing, seam, last ? () => handOver(cross.blueprint) : null); // read 查完就不留了：各轮的结果要留到最后挑，复用拼接时还要整份复制
-    for (const e of checks.areas.errors.slice(0, 3)) log(`  ✗ 按区检查：${e}`);
+    const last = parts && aim && goodRound({ areas: cross.content, ...crossFrame(cross.content.south, cross.content.north, LINE_468) });
+    const checks = checkCross({ ...cross, read }, split.crossing, seam, last ? () => handOver(split, cross, sprayOf(parts)) : null); // read 查完就不留了：各轮的结果要留到最后挑，复用拼接时还要整份复制
+    if (seam.ok) for (const e of checks.areas.errors.slice(0, 3)) log(`  ✗ 按区检查：${e}`);
     const lanes = checks.ok ? laneShort(read ?? reread(cross.blueprint)) : { short: 0, lack: [] };
     for (const x of lanes.lack) log(`  ! ${x.why}`);
     const at = seam.ok && ['south', 'north'].find((part) => checks.areas.errors.length && checks.areas.errors.every((e) => e.startsWith(BANDS[part].name))); // 全是一块自己的毛病
-    return { ...result, checks, ...(at ? { at } : null), short: lanes.short, lack: lanes.lack, ok: checks.ok, why: checks.ok ? null : checks.areas.errors.length ? '按区检查有错' : !seam.ok ? '接缝有毛病' : checks.chains.bad ? '过线带不通' : '供电不足' };
+    return { ...result, checks, ...(at ? { at } : null), short: lanes.short, lack: lanes.lack, ok: checks.ok, why: checks.ok ? null : !seam.ok ? '接缝有毛病' : checks.areas.errors.length ? '按区检查有错' : checks.chains.bad ? '过线带不通' : '供电不足' };
   }
 
   /** 中间过线：两块排好以后一起接（assembleMid），同 planOne 的返回，多带 mid、west（中间过线、走西边的物品） */
@@ -648,7 +660,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
       const P = r.parts[part];
       if (P.exits.length) log(`  ${sideName(part)}改接到西边：${P.exits.length} 个口（${P.exits.map((e) => `${item(e.itemId).name}${e.kind === 'in' ? '进' : '出'}@${e.y}${e.kept ? `（多留 ${e.kept} 节原来的站线）` : ''}`).join(' ')}），西边让出 ${P.margin} 列，去掉 ${P.removed} 座站，改后 ${P.layout.width}×${P.layout.height}`);
     }
-    return { ...assess(split, r.cross, ok, mid === true && !r.west.length), mid: r.mid, west: r.west };
+    return { ...assess(split, r.cross, ok, mid === true && !r.west.length ? parts : null), mid: r.mid, west: r.west };
   }
 
   /** 先估后排用：这块大概要几座物流站（块间物品不接站） */
@@ -705,8 +717,7 @@ async function planPasses(whole, opts, { log, getBlock, join }) {
     reportCross(cross, checks, log);
     // 没有一轮成了时 pickRound 照样挑一轮没成的（拼出来了但有一块不可行、区太高……）：这些 checkCross 不查，按这轮自己的 ok 算没出
     if (!best.ok) log(`✗ 挑中的这轮没成（${best.result.why ?? '有毛病'}），不出`);
-    if (best.ok && split.crossing.length) labelCrossSpray(cross.blueprint.buildings, best.result.sprayed);
-    if (best.ok && checks.ok) handOver(cross.blueprint); // 前面没先交的，挑定了再交
+    if (best.ok && checks.ok) handOver(split, cross, best.result.sprayed); // 前面没先交的，挑定了再交
     // 拼的时候查的是没压缩的那份（reread），只给交出去的这张出码。压完再解开，要和压之前逐字节一样
     const str = toStr(cross.blueprint);
     const intact = holds(str, cross.blueprint);

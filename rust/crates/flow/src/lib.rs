@@ -12,7 +12,7 @@ mod wheel;
 
 pub use belt::{Belt, Cargo};
 pub use net::{Answer, Goal, Net, Order};
-pub use sim::{run, run_exits, run_plain};
+pub use sim::{run, run_both, run_exits, run_plain};
 
 use net::{End, Fac};
 use wheel::Wheel;

@@ -91,6 +91,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pack"
+version = "0.1.0"
+dependencies = [
+ "golden",
+ "jsmath",
+]
+
+[[package]]
 name = "plan"
 version = "0.1.0"
 dependencies = [
@@ -191,6 +199,7 @@ dependencies = [
  "golden",
  "indexmap",
  "model",
+ "pack",
  "plan",
 ]
 

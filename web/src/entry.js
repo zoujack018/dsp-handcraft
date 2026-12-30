@@ -2,6 +2,7 @@
 // 要在页面把 ?s=、#plan= 从地址里拿掉、把设置存进浏览器之前读，所以单独放一个小文件；发由 telemetry.js 的 trackOpen 做（新版生成器的上报那块晚一点才下）。
 // 不生成认人的编号：玩家浏览器里只存上次来的日子和一共来过几天，发出去的只有第几天来、隔了几天
 const TEST_KEY = 'dsp-handcraft:report-test';
+const OFF_KEY = 'dsphc-notrack';
 
 export function stored(key) {
   try {
@@ -11,9 +12,29 @@ export function stored(key) {
   }
 }
 
-/** 这一页发不发：网站上发，本地文件、localhost 不发（开发时用 report-test 打开） */
+/**
+ * 不想留使用记录的：浏览器里打开一次 dspbp.com/?notrack，这个浏览器以后各页都不发，访问统计也不加载（web/site.js 的 ANALYTICS），自己写的反馈照发；?notrack=0 再发。
+ * 记下就从地址里拿掉，转发链接不会带给别人。回 true 不发了、false 又发了、null 地址里没写，或者浏览器不让存
+ */
+export function askNotrack() {
+  try {
+    const u = new URL(location.href), v = u.searchParams.get('notrack');
+    if (v == null || globalThis.dsphcLeaving) return null; // 正要换去别的语言那一页：那一页再记（ui/lang-boot.js 照带地址参数）
+    if (v === '0') localStorage.removeItem(OFF_KEY);
+    else localStorage.setItem(OFF_KEY, '1');
+    u.searchParams.delete('notrack');
+    history.replaceState(history.state, '', u.href);
+    return v !== '0';
+  } catch {
+    return null;
+  }
+}
+export const notrack = askNotrack(); // 要赶在这一页记「打开」之前
+
+/** 这一页发不发：网站上发，本地文件、localhost、说过不发的（askNotrack）不发（开发时用 report-test 打开） */
 export function reportOn() {
   if (stored(TEST_KEY)) return true;
+  if (stored(OFF_KEY)) return false;
   return location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.hostname.endsWith('.localhost');
 }
 

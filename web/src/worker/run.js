@@ -4,9 +4,10 @@ import { needsGroundLoop } from '../../../src/fractionate/tech.js';
 import { LAT_BANDS } from '../../../src/gamedata.js';
 import { CUT_SECONDS_FROM, HOPE_MS } from '../../../src/plan/big/worth.js';
 import { ahead } from '../../../src/plan/calm.js';
-import { EFFORT_ARRAY, WHOLE_MACHINES } from '../../../src/plan/tuning-live.js';
+import { EFFORT_ARRAY, ROUND_LANES, WHOLE_MACHINES } from '../../../src/plan/tuning-live.js';
 import { BELT_TIME_FACTOR, BELT_TIME_REF_BENCH_MS } from '../limits.js';
 import { sprayOf } from '../line-tech.js';
+import { wholeOrCut } from './beside.js';
 import { bigRun, canRescue, cutHint, ownShape, wantsBig } from './big.js';
 import { fractionOptions, fractionRun } from './fraction.js';
 import { goalsOf } from './goals.js';
@@ -17,6 +18,7 @@ import { lineInput, plannedCalc, zoneOf } from './params.js';
 import { NO_ENGINE, bigReason, lineMachines, plainOf, planetFull } from './planet.js';
 import { cancelled, stageMsg } from './progress.js';
 import { hub } from './state.js';
+import { helperCount, rustNow } from './threads.js';
 import { towerRun } from './tower.js';
 import { drawnOk } from './upgrade.js';
 
@@ -34,19 +36,19 @@ export async function run(p, id = 0) {
     if (targets.length > 1) return { error: launchOnly(frac.ej.goal) };
     return launchRun(frac.ej.goal, targets[0].rate, p);
   }
-  const whole = async (hopeMs = null, q = p) => {
+  const whole = async (hopeMs = null, q = p, low = hopeMs == null) => {
     const calm = q.calm ? null : calmAhead(q, targets, frac);
     if (calm) {
-      const t = performance.now(), d = await whole(hopeMs, { ...q, calm });
+      const t = performance.now(), d = await whole(hopeMs, { ...q, calm }, low);
       if (drawnOk(d) || cancelled.has(id)) return d;
-      const used = performance.now() - t, s = await whole(hopeMs, { ...q, calm: [] }); // 多放了几台排不成的，照原来的台数再排
+      const used = performance.now() - t, s = await whole(hopeMs, { ...q, calm: [] }, low); // 多放了几台排不成的，照原来的台数再排
       return s?.ms > 0 ? { ...s, ms: s.ms + used } : s;
     }
     const draw = async (cap = null) => yieldGuard(await lineRun(q, id, targets, frac, null, hopeMs, cap), q, id, targets, frac);
     const d = await draw();
     if (d.cross || !(d.metrics?.height > MOST_ROWS) || cancelled.has(id)) return d;
-    // 叠带和备选都没压下来。能到点切块的交给下面切，其他的限高再排一次。
-    if (hopeMs == null) {
+    // 叠带和备选都没压下来。能到点切块的大线交给下面切，其他的（low）限高再排一次。
+    if (low) {
       stageMsg(id, '图太高，排矮一点再试');
       const maxWidth = LAT_BANDS[0].cells;
       const s = await draw({ maxHeight: MOST_ROWS, maxWidth });
@@ -94,18 +96,28 @@ export async function run(p, id = 0) {
   // 切得成块的大线，整条排到点还没有一张能用的就不搜了，马上改切块。高纬度的要排好几张，照旧
   const rescue = canRescue(p, targets, frac);
   const machines = rescue && zoneOf(p) !== 'high' ? lineMachines(p, targets, frac) : 0;
-  const hope = machines >= CUT_SECONDS_FROM && !ownShape(p, machines) ? HOPE_MS * (p.effort === 'fine' ? 2 : 1) * slow : null;
-  let d = await whole(hope);
+  const own = ownShape(p, machines); // 玩家定了长宽比、朝向的：整条排到底，排不成才用切块的
+  const large = machines >= CUT_SECONDS_FROM; // 过了点、站又没接上只好退回站列的：大线先切开试，小一点的整条那张就用
+  // 小一点的整条多半排得成，别掐早了：帮手不到 8 个的，搜同样多要久几倍，时限跟着放长；wasm 还没到、照 JS 排的不掐
+  const room = large ? 1 : rustNow() ? Math.max(1, ROUND_LANES / helperCount()) : null;
+  const hope = machines && !own && room ? HOPE_MS * (p.effort === 'fine' ? 2 : 1) * slow * room : null;
+  const past = () => hope != null && performance.now() - t0 > hope;
+  const good = (d) => drawnOk(d) && !d.tall && !(large && past() && d.metrics?.stationFallback);
+  const first = machines ? await wholeOrCut(p, id, () => whole(hope, p, own || !large), good, slow, own) : { d: await whole() };
+  if (first.cut) return { ...first.cut, ms: performance.now() - t0 };
+  let { d } = first;
   const small = rescue ? null : plain(d); // 切得成块的先切开试
   if (small) d = await again(small);
-  const late = hope != null && performance.now() - t0 > hope; // 过了点才交的：多半没搜完
+  const late = past(); // 过了点才交的：多半没搜完
   // 整条排没排成的，切成块再试（十几种成品塞一张图的，整条多半接不上，切开就成）；也不成的照旧报整条排的毛病
   // 高纬度整条排出来高过 50 行、又没跨成线的，那里贴不下，也算没排成
-  // 过了点、站又没接上只好退回站列的，也先切开试
-  if ((drawnOk(d) && !d.tall && !(late && d.metrics?.stationFallback)) || cancelled.has(id) || !rescue) return cutHint(d, p, targets, frac);
+  if (good(d) || cancelled.has(id) || !rescue) {
+    first.side?.quit();
+    return cutHint(d, p, targets, frac);
+  }
   console.info('[dsp-handcraft] 整条线没排成，切成块排');
   stageMsg(id, '', null, true); // drawn：页面别再计时
-  const cut = await instead(() => bigRun(p, id).catch(() => null));
+  const cut = await instead(async () => (await first.side?.finish()) ?? bigRun(p, id).catch(() => null));
   if (cut && (drawnOk(cut) || cancelled.has(id))) return cut;
   if (cut?.full && !drawnOk(d)) return cut; // 切开拼起来才知道一个星球放不下的，说这句，别报整条排的毛病。整条排成了、只是太高的，照旧给那张
   const q = plain(d) ?? (late && !drawnOk(d) ? p : null); // 切块也没排成：换原来的台数；没改过台数的，整条排刚才没搜完就重排

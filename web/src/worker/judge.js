@@ -9,7 +9,7 @@ import { CALM_AGAIN, CALM_BIGGER, CALM_DARK, CALM_DRAW_MS, CALM_DRAWS, CALM_PICK
 import { judgeDense, tighten } from './cross-fold.js';
 import { feeds } from './describe.js';
 import { flowLook, flowOf, flowSteady, lampOf, longer, retryMs } from './flow.js';
-import { foldRun, foldedResult } from './fold.js';
+import { foldRun, foldedResult, workMs } from './fold.js';
 import { lineRun } from './line.js';
 import { goalsOf } from './goals.js';
 import { layoutCost, lineInput, plannedCalc, withExtras } from './params.js';
@@ -246,7 +246,7 @@ export async function yieldGuard(d, p, id, targets, frac) {
   if (!best.flow.ok && hub.engineWant === 'rust' && !p.calcCount) { // 半路关了「Rust 加速」：再排也量不出好坏
     await new Promise((go) => setTimeout(go)); // 没有帮手线程时让取消的消息进得来
     if (cancelled.has(id)) return { error: CANCELLED };
-    const got = await again({ ...p, ...moreFor(p, best.flow, d.cross?.spare) }, RETRY_STAGE, retryMs(d.ms));
+    const got = await again({ ...p, ...moreFor(p, best.flow, d.cross?.spare) }, RETRY_STAGE, retryMs(workMs(d)));
     if (cancelled.has(id)) return { error: CANCELLED };
     console.info(`[dsp-handcraft] 试跑只出到 ${Math.round(best.flow.share * 1000) / 10}%，${RETRY_STAGE}：${got?.flow ? `${Math.round(got.flow.share * 1000) / 10}%` : '不能用'}`);
     if (got?.flow?.ok) best = got;
@@ -258,7 +258,7 @@ export async function yieldGuard(d, p, id, targets, frac) {
     let seen = await flowLook(best.d, p, CALM_UPTO);
     if (cancelled.has(id)) return { error: CANCELLED };
     if (seen && calm) {
-      const how = { calc: (calm) => plannedCalc(lineInput(calm.length ? { ...p, calm } : p, targets, frac), p), again: (calm, k, settled) => again({ ...p, calm, ...(k ? { again: (p.again || 0) + CALM_AGAIN * k } : null) }, settled ? DARK_STAGE : CALM_STAGE, retryMs(d.ms)), used: () => performance.now() - t0, tell: (settled) => stageMsg(id, settled ? DARK_STAGE : CALM_STAGE, est(d.ms + CALM_PICK_MS / 2), true) };
+      const how = { calc: (calm) => plannedCalc(lineInput(calm.length ? { ...p, calm } : p, targets, frac), p), again: (calm, k, settled) => again({ ...p, calm, ...(k ? { again: (p.again || 0) + CALM_AGAIN * k } : null) }, settled ? DARK_STAGE : CALM_STAGE, retryMs(workMs(d))), used: () => performance.now() - t0, tell: (settled) => stageMsg(id, settled ? DARK_STAGE : CALM_STAGE, est(d.ms + CALM_PICK_MS / 2), true) };
       [best, seen] = await calmer(best, seen, p, id, how);
     }
     if (cancelled.has(id)) return { error: CANCELLED };

@@ -14,6 +14,7 @@ import { WHOLE_AIM, WHOLE_CLOSE, WHOLE_ENOUGH, WHOLE_MORE_GAIN, WHOLE_PACKS, WHO
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
 import { part } from '../parts.js';
+import { provePicked } from './block.js';
 import { inspectBlueprint, madeOf } from './describe.js';
 import { zoneInfo } from './params.js';
 import { fullText, wholeLimits } from './planet.js';
@@ -35,8 +36,8 @@ function bandSets(cut, grow) {
   return [[1], [1, 2], all].filter((list) => list.length === 3 || (cut.full * sum(all)) / sum(list) < ROOMY);
 }
 
-/** 照一个产量（原来的 k 倍）排好的块，装箱要的样子：每份要的产能、每种形状的产能，都按原来的总量算几成 */
-const kindsOf = (bins, k) => bins.map(({ n, forms, share = 1 }) => ({ need: Array(n).fill((k * share) / n), forms: forms.map((f) => ({ str: f.str, limits: f.limits, cap: (k * share) / n })) }));
+/** 照一个产量（原来的 k 倍）排好的块，装箱要的样子：每份要的产能、每种形状的产能，都按原来的总量算几成。试跑不够的（bad）产能写 0，挑不中 */
+const kindsOf = (bins, k) => bins.map(({ n, forms, share = 1 }) => ({ need: Array(n).fill((k * share) / n), forms: forms.map((f) => ({ str: f.str, limits: f.limits, cap: f.bad ? 0 : (k * share) / n })) }));
 
 /**
  * 两轮排好的形状混着用，做 k 倍（在两轮的产量中间）：每种块挑几份小的、几份大的，合起来够、占的地最少。
@@ -54,7 +55,7 @@ function blend(lo, hi, k, blocks) {
     return { need, b: { ...b, n: need.length }, forms: [...x.forms.map((f) => [f, x.cap]), ...y.forms.map((f) => [f, y.cap])] };
   });
   return {
-    kinds: out.map(({ need, forms }) => ({ need, forms: forms.map(([f, cap]) => ({ str: f.str, limits: f.limits, cap })) })),
+    kinds: out.map(({ need, forms }) => ({ need, forms: forms.map(([f, cap]) => ({ str: f.str, limits: f.limits, cap: f.bad ? 0 : cap })) })),
     drawn: { cutBlocks: out.map((x) => x.b), bins: out.map(({ need, b, forms }) => ({ b, n: need.length, forms: forms.map(([f]) => f), share: 1 })), short: [] },
   };
 }
@@ -84,14 +85,14 @@ export async function wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks
     }
     const t2 = performance.now();
     say('拼成一整张', from + 1 / rounds);
-    const kinds = kindsOf(drawn.bins, k);
-    let q = null, bands = null;
+    let q = null, bands = null, kinds = kindsOf(drawn.bins, k);
     for (bands of sets) {
       q = await pack(kinds, bands, r > 0); // 第一轮要知道还能多做几成，压到最窄
       if (!probe && q?.full > 1 && q.full < WHOLE_CLOSE) { // 只差一点：多拼一回比整轮重排划算
         const again = await pack(kinds, bands, true, WHOLE_PACKS, 2);
         if (again?.full < q.full) q = again;
       }
+      while (q?.full <= 1 && !cancelled.has(id) && !(await provePicked(q.at, drawn.bins, send))) q = await pack((kinds = kindsOf(drawn.bins, k)), bands, r > 0); // 挑中的有一种试跑不够：不要它，再拼
       if (cancelled.has(id)) return { error: CANCELLED };
       if (q?.full <= 1) break;
     }
@@ -115,14 +116,17 @@ export async function wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks
   const over = missed.filter((x) => x.k > good.k).sort((a, b) => b.k / b.q.full - a.k / a.q.full)[0]; // 最有希望的那轮
   if (over && ![good, over].some((x) => x.drawn.short.length || x.drawn.bins.length !== cut.blocks.length)) {
     const t = performance.now(), low = good, gap = over.k - low.k;
-    const got = await Promise.all(Array.from({ length: WHOLE_PACKS * (high ? 2 : 1) }, async (_, i) => { // 高纬度的拼得快、种子之间差得多，一个产量试两个种子
+    const mix = () => Promise.all(Array.from({ length: WHOLE_PACKS * (high ? 2 : 1) }, async (_, i) => { // 高纬度的拼得快、种子之间差得多，一个产量试两个种子
       const at = low.k + (gap * ((i % WHOLE_PACKS) + 1)) / (WHOLE_PACKS + 1);
       const { kinds, drawn } = blend(low, over, at, big.scaleBlocks(cut.input, cut.blocks, at, wholeLimits(p, high)));
       const q = await packOne(kinds, low.bands, true, i);
       return q?.full <= 1 ? { k: at, q, bands: low.bands, drawn } : null;
     }));
+    const best = async () => (await mix()).reduce((a, x) => (x && x.k > (a ?? good).k ? x : a), null);
+    let x = await best();
+    while (x && !cancelled.has(id) && !(await provePicked(x.q.at, x.drawn.bins, send))) x = await best(); // 挑中的有一种试跑不够：不要它，几个产量重拼
     if (cancelled.has(id)) return { error: CANCELLED };
-    good = got.reduce((a, x) => (x && x.k > a.k ? x : a), good);
+    if (x) good = x;
     log.push({ k: +good.k.toFixed(4), full: +good.q.full.toFixed(4), copies: good.q.at.length, draws: 0, shapes: 0, pack: Math.round(performance.now() - t) });
     console.info(`[dsp-handcraft] 整条带：两轮的形状混着用，产量 ${good.k.toFixed(3)} 倍，占一圈 ${(100 * good.q.full).toFixed(1)}%`);
   }

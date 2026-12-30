@@ -21,7 +21,7 @@ import { phoneBar, blueprintScreen, phone } from '../../ui/phone.js';
 import { revealDetail } from '../../ui/canvas.js';
 import { xmasOn } from '../../ui/season.js';
 import { readHandoff } from '../../../src/handoff.js';
-import { entryNow } from '../../../src/entry.js';
+import { entryNow, notrack } from '../../../src/entry.js';
 import { engineSiteAllowed } from '../../../../src/plan/engine.js';
 import { needsGroundLoop } from '../../../../src/fractionate/tech.js';
 import { FRAC_RECIPE, consumeMode, launchMode, fracMode, pilesOf, foldsOf, CONSUME, CONSUME_TIP, CONSUME_NO, FRAC_TILE, LAUNCH_RECIPE, FUEL_RECIPES, COUNT_DEFAULT, useTarget, fuelOf, gridTarget, energyPer, energyCount, energyStep, LAUNCH_UNIT } from './consume.js';
@@ -2318,6 +2318,7 @@ async function onImproved(d) {
   const im = d.improve ?? {}, secs = ((im.ms ?? took) / 1000).toFixed((im.ms ?? took) < 1e5 ? 1 : 0);
   { const c = reportCtx(shownSeq); rep().then((r) => r.reportImproved(d, c)); }
   if (im.changed) {
+    copiedSeq = 0; // 换成另一张了：再复制照样记一次（同旧版）
     const [w0, h0] = ui.drawn?.size ?? [0, 0];
     const key = improveKey;
     planKey = key;
@@ -2425,3 +2426,4 @@ window.dsphcGenLive = true;
 if (window.dsphcGenEarly) generate();
 // 页面主体已渲染，直接取计算代码。等 window.load 会让慢图标或统计脚本挡住工序图。
 begin();
+if (notrack != null) toast(notrack ? '这个浏览器以后不发使用记录' : '这个浏览器又会发使用记录了', { kind: 'ok' });

@@ -13,6 +13,7 @@ export function helperPool(settings, account = () => null) {
       const idle = [];
       const queue = [];
       let spares = []; // 不一定用得上的活（提前开的下一段搜索，task.spare 是编号）：别的都派完了才派
+      let parts = []; // 大图的一块分出来的活（worker/share-work.js）：{ owner 那一块, n 第几份, task }。别的都没有时才派给闲着的帮手
       const waiting = new Map();
       let seq = 0;
       let paused = false;
@@ -23,12 +24,38 @@ export function helperPool(settings, account = () => null) {
           const w = idle.pop();
           const job = queue.shift() ?? spares.shift();
           waiting.set(job.id, job);
+          job.w = w;
           if (job.limit) {
-            job.w = w;
             job.timer = setTimeout(() => redo(job), job.limit);
           }
           w.postMessage({ type: 'task', id: job.id, task: job.task });
         }
+      };
+      /** 闲着的帮手领一份别的块分出来的活。先派的块先领：费时的块派在前面 */
+      const share = () => {
+        while (!paused && !closed && idle.length && !queue.length && !spares.length && parts.length) {
+          const next = parts.reduce((a, b) => (before(b, a) ? b : a));
+          parts.splice(parts.indexOf(next), 1);
+          const { owner, n, task } = next;
+          const w = owner.w;
+          const tell = (m) => waiting.get(owner.id) === owner && owner.w === w && w.postMessage({ type: 'part', id: owner.id, n, ...m });
+          spares.push({ id: ++seq, task, acc: owner.acc, limit: owner.limit, part: true, resolve: (result) => tell(result === undefined ? { bad: 1 } : { result }), reject: () => tell({ bad: 1 }) });
+          pump();
+        }
+      };
+      const before = (a, b) => (a.task.spare ? 1 : 0) - (b.task.spare ? 1 : 0) < 0 || (!a.task.spare === !b.task.spare && (a.owner.id - b.owner.id || a.n - b.n) < 0);
+      /** 一块说了句话：分出来一份、要一份自己做、哪几份用上了、哪几份不要了 */
+      const partOf = (owner, m) => {
+        const mine = (x) => x.owner === owner;
+        if (m.add) parts.push({ owner, n: m.add, task: m.task });
+        else if (m.on) for (const x of parts) mine(x) && m.on.includes(x.n) && delete x.task.spare;
+        else if (m.off) parts = parts.filter((x) => !(mine(x) && m.off.includes(x.n)));
+        else {
+          const next = parts.find((x) => mine(x) && !x.task.spare);
+          if (next) parts.splice(parts.indexOf(next), 1);
+          owner.w.postMessage({ type: 'part', id: owner.id, give: next?.n ?? null });
+        }
+        share();
       };
       const spawn = () => {
         const { partsBase, defs, engineMsg } = settings();
@@ -38,19 +65,24 @@ export function helperPool(settings, account = () => null) {
         if (engineMsg) w.postMessage(engineMsg);
         w.onmessage = (ev) => {
           if (!workers.includes(w)) return; // 暂停时关掉的线程迟到的回话：那份活已经放回队列了
-          const { id, result, error, progress, eng } = ev.data;
+          const { id, result, error, progress, eng, part } = ev.data;
           const job = waiting.get(id);
           if (!job) return;
+          if (part) return partOf(job, part);
           if (eng) job.acc?.add(eng); // 这份活前后的引擎账（帮手线程算好的差）
           if (progress) {
             // 搜索中途的快照（实时预览），不是任务完成：交给上层转发，活接着等
-            if (!job.gone) mine.onProgress?.(job.task, progress);
+            // 试跑先报一声够不够（told），接着看稳不稳
+            if (job.told) job.told(progress);
+            else if (!job.gone) mine.onProgress?.(job.task, progress);
             return;
           }
           waiting.delete(id);
           if (job.limit) clearTimeout(job.timer);
+          parts = parts.filter((x) => x.owner !== job);
           idle.push(w);
           pump();
+          if (parts.length) setTimeout(share); // 等下一块先派出去，剩下的帮手才来分别人的
           if (error) job.reject(Object.assign(new Error(error), ev.data.partsFailed ? { partsFailed: true } : null));
           else job.resolve(result);
         };
@@ -70,9 +102,11 @@ export function helperPool(settings, account = () => null) {
       const redo = (job) => {
         clearTimeout(job.timer);
         waiting.delete(job.id);
+        parts = parts.filter((x) => x.owner !== job); // 这一块重做，它分出来的都重来
         job.w.terminate();
         workers = workers.filter((x) => x !== job.w);
-        if (job.again) job.resolve(null);
+        if (job.part) job.reject(); // 别的块分出来的：那一块自己做
+        else if (job.again) job.resolve(null);
         else {
           job.again = true;
           queue.unshift(job);
@@ -93,6 +127,7 @@ export function helperPool(settings, account = () => null) {
         idle.length = 0;
         for (const job of waiting.values()) if (job.limit) clearTimeout(job.timer);
         for (const job of [...waiting.values(), ...queue.splice(0), ...spares.splice(0)]) job.reject(why);
+        parts = [];
         waiting.clear();
         if (pool === mine && renew) pool = null; // 下次生成再新开
       };
@@ -100,10 +135,10 @@ export function helperPool(settings, account = () => null) {
       for (let n = 0; n < size; n++) workers.push(spawn());
       const mine = pool = {
         size,
-        // limit：这件活最多做多少毫秒，只有大图的活给（见 redo）
-        run: (task, limit = 0) => new Promise((resolve, reject) => {
+        // limit：这件活最多做多少毫秒，只有大图的活给（见 redo）。told：中途报的话给它
+        run: (task, limit = 0, told = null) => new Promise((resolve, reject) => {
           if (closed) return reject(closed);
-          (task.spare ? spares : queue).push({ id: ++seq, task, resolve, reject, acc: account(), limit });
+          (task.spare ? spares : queue).push({ id: ++seq, task, resolve, reject, acc: account(), limit, told });
           pump();
         }),
         // 提前开的那段用上了：没派出去的转成正经的活
@@ -117,8 +152,32 @@ export function helperPool(settings, account = () => null) {
           spares = spares.filter((job) => job.task.spare !== id);
           for (const job of got) job.reject(new Error('不要了'));
         },
+        // 旁边先开工的那些（切块，worker/beside.js）不要了：一件要做好几秒，做着的不等它，换掉那几个帮手
+        quit: (id) => {
+          const why = new Error('不要了');
+          const its = (job) => job.task.spare === id;
+          const got = [...queue, ...spares, ...waiting.values()].filter(its);
+          queue.splice(0, queue.length, ...queue.filter((job) => !its(job)));
+          spares = spares.filter((job) => !its(job));
+          for (const job of got) {
+            if (waiting.delete(job.id)) {
+              clearTimeout(job.timer);
+              parts = parts.filter((x) => x.owner !== job);
+              job.w.terminate();
+              workers = workers.filter((x) => x !== job.w);
+            }
+            job.reject(why);
+          }
+          try {
+            while (!paused && !closed && workers.length < size) workers.push(spawn());
+          } catch (e) {
+            return close(e, true);
+          }
+          pump();
+        },
         // 热身让路：没派出去的收回，在跑的不等了（那几个线程做完手上这一份就接新活，不用重开）
         clear: (why) => {
+          parts = [];
           for (const job of waiting.values()) job.gone = true; // 它们迟到的快照别画到玩家那张上；不从 waiting 里删，不然线程回话时认不出、收不回来
           for (const job of [...waiting.values(), ...queue.splice(0), ...spares.splice(0)]) job.reject(why);
         },
@@ -138,7 +197,8 @@ export function helperPool(settings, account = () => null) {
           workers = [];
           idle.length = 0;
           for (const job of waiting.values()) if (job.limit) clearTimeout(job.timer);
-          queue.unshift(...[...waiting.values()].sort((a, b) => a.id - b.id));
+          parts = []; // 那几块从头重做，分出来的跟着重来
+          queue.unshift(...[...waiting.values()].filter((job) => !job.part).sort((a, b) => a.id - b.id));
           waiting.clear();
         },
         resume: () => {

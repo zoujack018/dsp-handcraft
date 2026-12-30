@@ -47,11 +47,17 @@ export function capSvg(w, seed = 1, size) {
   return `<svg class="xm xm-cap" data-t="0" style="--k:${thick(0)}" width="${F(w)}" height="1" aria-hidden="true"><path class="s" d="${all}"/><path class="w" d="${lite}"/><path class="o" d="${all}"/></svg>`;
 }
 
-/** 左下角大按钮顶上的雪。col 是那一栏，high 是按钮这块多高（贴着栏底），sel 是点了会抖雪的按钮 */
-export function buttonSnow(col, high, sel) {
+/**
+ * 左下角大按钮顶上的雪。col 是那一栏，foot 是按钮这块多高（贴着栏底），或者就是那一块：里面换成几行，雪都盖在最顶上
+ * （用户 12/30：夹在两行中间「不和谐」）。sel 是点了会抖雪的按钮
+ */
+export function buttonSnow(col, foot, sel) {
   if (!col) return;
-  col.insertAdjacentHTML('beforeend', `<div class="xm xm-go" style="bottom:${high}px" aria-hidden="true">${capSvg(col.clientWidth || 264, 21, { up: 6, drop: 11, over: 6 })}</div>`);
-  const el = col.lastElementChild, cap = el.firstElementChild;
+  col.insertAdjacentHTML('beforeend', `<div class="xm xm-go" aria-hidden="true">${capSvg(col.clientWidth || 264, 21, { up: 6, drop: 11, over: 6 })}</div>`);
+  const el = col.lastElementChild, cap = el.firstElementChild, many = foot.children,
+    put = () => { el.style.bottom = `${many ? [...many].reduce((h, e) => h + e.offsetHeight, 0) : foot}px`; }; // 那一块是 display: contents，自己没有高
+  put();
+  if (many) { new MutationObserver(put).observe(foot, { childList: true }); new ResizeObserver(put).observe(col); }
   grow();
   col.addEventListener('click', (e) => {
     if (!e.target.closest(sel) || !el.offsetParent || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

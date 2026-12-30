@@ -220,13 +220,20 @@ html:not(:lang(zh)) .gn-strip { grid-template-columns: none; grid-auto-columns: 
 .gn .nx-cbar[data-fit~='7'] .nx-cnote,
 .gn .nx-cbar[data-fit~='8'] :is([data-k='尺寸'], [data-k='南块'], [data-k='北块']),
 .gn .nx-cbar[data-fit~='9'] .nx-zoom-v { display: none; }
-/* 左下角（样图 v4 的 G6）：按钮上面一行两个词带小图标，不加框；上面一道分隔线，中间一道细竖线 */
-.gn-tb { position: relative; flex: none; height: 40px; display: flex; align-items: center; padding: 0 var(--pad); border-top: 1px solid var(--divider); background: var(--paper); font-size: var(--fs-body); }
-.gn-tb > button { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink2); transition: color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)), background-color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
+/* 左下角（样图 v4 的 G6）：按钮上面一行两个词带小图标，不加框；上面一道分隔线，中间一道细竖线。
+   左边和「继续优化」对齐，右边和设置那几行对齐（用户 12/30「记得视觉对齐文字」） */
+.gn-tb { position: relative; flex: none; height: 40px; display: flex; align-items: center; border-top: 1px solid var(--divider); background: var(--paper); font-size: var(--fs-body); }
+.gn-tb > button { flex: 1 1 auto; height: 100%; display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ink2); transition: color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)), background-color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }
+.gn-tb > button:first-child { padding-left: calc(var(--pad) - 1px); } /* 图标自己左边空着一点 */
+.gn-tb > button:last-child { padding-right: var(--pad); }
+.gn-tb > button:last-child:not(:only-child) { justify-content: flex-end; }
+.gn-tb .bl { text-box-trim: none; } /* 裁到基线再居中，字会比图标低两像素 */
+.gn-tb svg { translate: 0 -1px; }
 .gn-tb > button:hover { color: var(--ink); background: var(--tint); }
-.gn-tb > i { width: 1px; height: 16px; background: var(--hair); }
-html:not(:lang(zh)) .gn-tb { padding: 0 12px; font-size: 12px; }
-html:not(:lang(zh)) .gn-tb > button { flex: 1 1 auto; white-space: nowrap; }
+.gn-tb > i { flex: none; margin: 0 6px; width: 1px; height: 16px; background: var(--hair); }
+html:not(:lang(zh)) .gn-tb { font-size: 11.5px; }
+html:not(:lang(zh)) .gn-tb > button { gap: 4px; }
+html:is(:lang(en), :lang(de), :lang(es), :lang(ru)) .gn-tb > button:last-child { padding-right: 12px; } /* 这几种的词长 */
 .gn-tbi { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; }
 /* 换配方回到工序图后：「生成蓝图」上面一行回到刚才那张 */
 .gn-back { position: relative; flex: none; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--pad); border-top: 1px solid var(--divider); background: var(--paper); font-size: var(--fs-body); color: var(--ink); text-align: left; transition: background-color var(--dur-2, .15s) var(--ease, cubic-bezier(.22, 1, .36, 1)); }

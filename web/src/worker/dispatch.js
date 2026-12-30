@@ -11,6 +11,7 @@ import { improve } from './improve.js';
 import { altGo, altRun, altStop, altTake, altWaits, moreOn } from './more.js';
 import { cancelRun, cancelled, snapshotPayload, stopped } from './progress.js';
 import { run } from './run.js';
+import { shareReply, shareWork } from './share-work.js';
 import { hub } from './state.js';
 import { patchStation, stationCfg, withEdits, withMonitorIP } from './station.js';
 import { countsDelta, currentPool, engineAccEnd, engineAccStart, engineLoad } from './threads.js';
@@ -52,10 +53,11 @@ export async function dispatch(msg) {
         }
       };
     }
+    if (msg.task.look) msg.task.told = (r) => self.postMessage({ id: msg.id, progress: r }); // 试跑先回够不够，接着看稳不稳
     try {
       // 测速（runBench）：在这个线程里计时，只回毫秒
       const e0 = engineCounts();
-      const result = msg.task.kind === 'ping' ? 'pong' : msg.task.kind === 'bench' ? timeBench(msg.task) : msg.task.kind === 'block' ? await blockTask(msg.task) : msg.task.kind === 'big' ? bigTask(msg.task) : runTask(msg.task);
+      const result = msg.task.kind === 'ping' ? 'pong' : msg.task.kind === 'bench' ? timeBench(msg.task) : msg.task.kind === 'block' ? await blockTask(msg.task, msg.task.share ? shareWork(msg.id) : null) : msg.task.kind === 'big' ? bigTask(msg.task) : runTask(msg.task);
       const eng = countsDelta(e0, engineCounts()); // 这份活在 Rust 里跑了没有、退回了没有（后台线程记到那一次排图上）
       self.postMessage({ id: msg.id, result, ...(eng ? { eng } : {}) });
     } catch (e) {
@@ -63,6 +65,7 @@ export async function dispatch(msg) {
     }
     return;
   }
+  if (msg.type === 'part') return shareReply(msg);
   if (msg.type === 'prefetch') {
     prefetchParts(); // 页面 load 完了：把按需下载的几块先下好
     if (hub.engineWant === 'rust') engineLoad()?.then(warmUp); // 开页时就开着「Rust 加速」：wasm 也先取好、编好

@@ -37,13 +37,18 @@ function footprint(factoryId) {
   return f.pitch * (f.bodyBelow + f.bodyAbove + 1 + 2);
 }
 
-/** 分块用的数：计算器的组（从目标往下排）、每组估的面积、整条线的流（副产物不算） */
+const bases = new WeakMap();
+/** 分块用的数：计算器的组（从目标往下排）、每组估的面积、整条线的流（副产物不算）。挑分法时同一条线要问几十遍，算过的记着；只读 */
 function splitBase(input) {
+  const key = JSON.stringify(input), was = bases.get(input);
+  if (was?.key === key) return was.base;
   const calc = calculateLine(input);
   const units = calc.units;
   const area = new Map(units.map((u) => [u.id, u.count * footprint(u.factoryId)]));
   const total = units.reduce((a, u) => a + area.get(u.id), 0);
-  return { calc, units, real: calc.flows.filter((f) => !f.byproduct), area, total };
+  const base = { calc, units, real: calc.flows.filter((f) => !f.byproduct), area, total };
+  bases.set(input, { key, base });
+  return base;
 }
 
 /** 线北是 north 那几组时块间来往的物品（原料、最终产物不算） */
@@ -185,11 +190,18 @@ export function splitAny(input, { n = DENSE.splits, cap, line = LINE_468 } = {})
     return denseScore(widthOf(needOf(own[0], lanes[0], cap), needOf(own[1], lanes[1], cap), line), cross, line) * (1 + DENSE.waste * waste);
   };
   const seen = new Map();
+  const been = new Set(); // 走到过的几种分法
   const count = units.length;
   for (let k = 1; k < count; k++) {
     const x = units.map((_, i) => (i < k ? 1 : 0));
     let now = score(x);
     for (;;) {
+      const key = x.join('');
+      if (been.has(key)) { // 往后走的和上回一样，都记过了
+        now = Infinity;
+        break;
+      }
+      been.add(key);
       let best = null;
       const look = (...f) => {
         for (const i of f) x[i] ^= 1;
@@ -267,7 +279,7 @@ function splitFrom(input, { calc, units, real, area, total }, k, line) {
  * 后两样不是 0 时，westPorts 把这种物品的口全改接到西边，送去出口、从外部进的那份也跟着过了线（还没分开接）
  */
 export function crossShares(input, split) {
-  const flows = calculateLine(input).flows.filter((f) => !f.byproduct);
+  const flows = splitBase(input).real;
   const north = new Set(split.north.groups);
   const south = new Set(split.south.groups);
   const inside = (id) => north.has(id) || south.has(id);

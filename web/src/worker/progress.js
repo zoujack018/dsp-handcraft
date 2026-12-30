@@ -29,8 +29,9 @@ export function tracked(helpers, id, est, restarts, preview = null) {
     run: (task) => {
       if (cancelled.has(id)) return Promise.reject(new Error(CANCELLED)); // 热身让路以后线程还开着，别再往里派
       const k = n[task.kind];
+      if (task.quiet) task.gen = 0; // 还没轮到的那一份规划（planInTurn）：不算进度，预览也不画
       // 接站拆成两份时不预留的那份（planLineAsync 的 finishSplit）不另算一个候选；别的活（初始解分片、提前重走）不进进度
-      if (!k || task.twin) return helpers.run(task);
+      if (!k || task.twin || task.quiet) return helpers.run(task);
       // 退火完就收尾的（planLineAsync 的 finishEarly）是猜的，领走了（promote）才算一个候选
       if (task.kind === 'finish' && task.spare) {
         const g = { used: false, done: false };
@@ -155,13 +156,22 @@ export function previewer(id, est, restarts, threads, maxMs) {
   return ctl;
 }
 export const stopped = new Set(); // 继续优化点了「停下」的：不再搜，把手里最好的交回去
-export const cancelled = new Set(); // 页面取消了的请求（取消本轮生成）：搜索那边后来再出结果就不发了
+const asked = new Set(); // 页面取消了的请求（取消本轮生成）：搜索那边后来再出结果就不发了
+const quits = new Set(); // 整条线不排了、改用旁边切块那张的（quitRun）
+export const cancelled = { has: (id) => asked.has(id) || quits.has(id), add: (id) => asked.add(id), delete: (id) => asked.delete(id) };
 /** 停掉编号 id 的这一份：正在排、或者暂停着的，帮手线程也停 */
 export function cancelRun(id) {
   cancelled.add(id);
   if (hub.activeId !== id && hub.pausedId !== id) return;
   currentPool()?.stop?.();
   if (hub.pausedId === id) hub.pausedId = null;
+}
+/** 编号 id 的整条线不排了，页面还等着这个编号的图：停掉帮手，等它收手（job）。等的时候页面取消了的照样算取消 */
+export async function quitRun(id, job) {
+  quits.add(id);
+  currentPool()?.stop?.();
+  await job.catch(() => null);
+  quits.delete(id);
 }
 
 export const CANCELLED = '已取消本轮生成。';

@@ -75,7 +75,7 @@ export function frameRounds(frame) {
     pileDown(shortItems(L));
   };
   // 每段搜完报给 onRound（网页的进度条、考卷的逐段记录）：罚分合计、还剩几处毛病、是否太细长只给考卷分析「什么时候该认输」用
-  const roundInfo = () => ({ round: frame.rounds, space: frame.pick.layout.space.space, feasible: !!frame.pick.layout.feasible, target: effectiveTargetSpace, pen: frame.pick.layout.penalties.reduce((a, x) => a + (x.amount ?? 0), 0), faults: hardOf(frame.pick.layout).length, lanky: lanky(frame.pick.layout) });
+  const roundInfo = () => ({ round: frame.rounds, space: frame.pick.layout.space.space, feasible: !!frame.pick.layout.feasible, width: frame.pick.layout.width, height: frame.pick.layout.height, target: effectiveTargetSpace, pen: frame.pick.layout.penalties.reduce((a, x) => a + (x.amount ?? 0), 0), faults: hardOf(frame.pick.layout).length, lanky: lanky(frame.pick.layout) });
   // 头一段因提前重走或裁剪过线且占地里地面带比其余建筑还多，仍按原预算多看一段。
   // 是否多搜看有效目标。未裁的冠军本来就达标的不额外搜。始终保留已经达标的图。
   const beltHeavy = () => {

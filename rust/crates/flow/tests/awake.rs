@@ -1,6 +1,6 @@
 //! 分拣器没事就睡，等人来叫；叫早了不要紧，叫晚了结果就变。随机搭的小网络各跑两遍：照常睡、每帧都看一眼，
 //! 每一叠是几时从哪条带送走的都要一样。再各跑两遍：转圈了就停、一帧帧跑到底，量出来的也要一个不差。
-use flow::{run, run_exits, run_plain, Net, Order};
+use flow::{run, run_both, run_exits, run_plain, Answer, Net, Order};
 use golden::Value;
 
 struct Rng(u64);
@@ -464,4 +464,46 @@ fn lamps_match_counting_every_frame() {
         busy += (a.rates[0] > 0.0) as i32;
     }
     assert!(busy > 20 && parts > 60, "出了成品的 {busy} 张，监测器一直有数的 {parts} 段");
+}
+
+/// 试跑和看稳不稳一趟跑完（run_both）：两样各和单跑的一个不差，先报的和最后给的一样；不够的不接着看
+#[test]
+fn both_in_one_run_match_two_runs() {
+    let all = |a: &Answer| format!("{:?}", (&a.rates, a.share, a.ran, a.full, &a.curve, &a.lows, &a.idle));
+    let (mut early, mut short, mut lap, mut after) = (0, 0, 0, 0);
+    for seed in 0..400u64 {
+        let mut r = Rng(seed * 389 + 5);
+        let (net, order) = draws(&mut r, &[0, 0, 0, 1]);
+        let net = Net::from_v(&net).unwrap();
+        let (mut o, mut look) = (Order::from_v(&order).unwrap(), Order::from_v(&order).unwrap());
+        // 有的够得早，有的量几次才够，有的看完了还没量完
+        o.from = r.one(&[&[2.0, 5.0, 12.0][..], &[3.0], &[9.0, 30.0]]).to_vec();
+        (o.minutes, o.enough) = (r.one(&[1.0, 5.0]), 0.9);
+        (look.from, look.minutes, look.enough) = (vec![0.0], 20.0, 9.0);
+        look.lamps = vec![3600, 2880];
+        let rates: Vec<f64> = o.goals.iter().map(|_| r.one(&[7.0, 45.5, 200.0])).collect();
+        for x in [&mut o, &mut look] {
+            for (g, &rate) in x.goals.iter_mut().zip(&rates) {
+                g.rate = rate;
+            }
+        }
+        let (a, b) = (run(&net, &o), run(&net, &look));
+        let mut told = Vec::new();
+        let (x, y) = run_both(&net, &o, &look, &mut |a| told.push(all(a)));
+        assert_eq!(all(&x), all(&a), "种子 {seed}");
+        assert!(told.is_empty() || told == [all(&a)], "种子 {seed}");
+        early += told.len();
+        match y {
+            Some(y) => {
+                assert_eq!(all(&y), all(&b), "种子 {seed}");
+                lap += (b.ran < 72000) as i32;
+                after += (a.ran > 72000) as i32;
+            }
+            None => {
+                assert!(a.share < o.enough && told.is_empty(), "种子 {seed}：够了却没看");
+                short += 1;
+            }
+        }
+    }
+    assert!(early > 20 && short > 20 && lap > 50 && after > 5, "先报的 {early}，不够的 {short}，转圈的 {lap}，看完还在量的 {after}");
 }

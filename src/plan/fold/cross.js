@@ -6,16 +6,12 @@ import { fromStr, openBlueprint, pack } from '../../vendor/codec/parser.js';
 import { cutSeam, facing, joinSeam, stationsFit } from './seam.js';
 
 /**
- * str 两区的蓝图（还没放信标、监测器的；蓝图码、解开的都行）。
- *   run(task) 派一份活（tasks.js），size 几个帮手, ms 每半最多叠多久, most 一张都没走通时最多多久
- *   check [线南, 线北] 独立检查的选项, watch 成品是哪样（进站那条带给流速监测器留一格）, costOf({ area, belts… }) 挑小的
- *   clear([线南, 线北] 叠好的两半) 接回去隔着线的建筑碰不碰：碰的跳过去，不算试过一对
- *   accept(接好的蓝图, { area, usedCells, belts, saved }) 查、试跑，不行就回一句原因，接着看下一对
- * 返回 { bp, stats, halves: [[宽, 高], [宽, 高]] }；不成的返回 { why }
+ * 头一步：剪开、两半都派出去叠着。选项同 foldCross，cut 是已经剪开的（cutSeam 给的）。
+ * 多半就交的那张可以先派，等它的时候接着检查、出码，挑定了再把返回的交给 foldCross（going）往下做。
+ * 返回 { cut（剪不开的只有它，带 why）, plain 两半平铺的, both 两半各叠成了哪几张（Promise）, lay、seeds、late 再叠一回用的 }
  */
-export async function foldCross(str, { run, sprayed, size = 1, ms = Infinity, most = ms, check = [], watch = null, costOf, clear = () => true, accept }) {
-  const cut = cutSeam(str);
-  if (cut.why) return cut;
+export function layCross(str, { run, sprayed, size = 1, ms = Infinity, most = ms, check = [], watch = null, costOf, cut = cutSeam(str) }) {
+  if (cut.why) return { cut };
   // 第一回叠和头一对不看，后面的重叠、再查一对都要还有时间（没有帮手时两半是一张接一张叠的）
   const late = ((end) => () => performance.now() > end)(performance.now() + most * (size > 1 ? 1 : 2));
   const plain = cut.sides.map(({ bp }) => bp);
@@ -30,7 +26,25 @@ export async function foldCross(str, { run, sprayed, size = 1, ms = Infinity, mo
     return { all, why: got.find((r) => !r.ok)?.why };
   };
   const seeds = Array.from({ length: Math.max(1, Math.min(SEEDS, size >> 1)) }, (_, i) => FOLD_SEED + i);
-  const both = await Promise.all([0, 1].map((a) => lay(a, cut.sides[a].doors, seeds)));
+  const both = Promise.all([0, 1].map((a) => lay(a, cut.sides[a].doors, seeds)));
+  both.catch(() => {}); // 没挑中的、取消了的没人等
+  return { cut, plain, both, lay, seeds, late };
+}
+
+/**
+ * str 两区的蓝图（还没放信标、监测器的；蓝图码、解开的都行）。
+ *   run(task) 派一份活（tasks.js），size 几个帮手, ms 每半最多叠多久, most 一张都没走通时最多多久
+ *   check [线南, 线北] 独立检查的选项, watch 成品是哪样（进站那条带给流速监测器留一格）, costOf({ area, belts… }) 挑小的
+ *   clear([线南, 线北] 叠好的两半) 接回去隔着线的建筑碰不碰：碰的跳过去，不算试过一对
+ *   accept(接好的蓝图, { area, usedCells, belts, saved }) 查、试跑，不行就回一句原因，接着看下一对
+ *   going 先派好的（layCross 给的），不给就现派
+ * 返回 { bp, stats, halves: [[宽, 高], [宽, 高]] }；不成的返回 { why }
+ */
+export async function foldCross(str, { clear = () => true, accept, going = null, ...opts }) {
+  const { cut, plain, lay, seeds, late, both: laid } = going ?? layCross(str, opts);
+  if (cut.why) return cut;
+  const { costOf } = opts;
+  const both = await laid;
   if (both.every((x) => !x.all.length)) return { why: `线南${both[0].why}，线北${both[1].why}` };
   // 过线的高度都没换，叠不成的那半照原样接
   const flat = plain.map((one) => {
@@ -70,9 +84,8 @@ export async function foldCross(str, { run, sprayed, size = 1, ms = Infinity, mo
   }
   return { why };
 }
-/** 两区加起来的占地、占着的格、带子几节，同 foldCross 的 stats */
-export function crossStats(str) {
-  const cut = cutSeam(str.areas ? str : openBlueprint(str));
+/** 两区加起来的占地、占着的格、带子几节，同 foldCross 的 stats。cut 同 layCross */
+export function crossStats(str, cut = cutSeam(str.areas ? str : openBlueprint(str))) {
   if (cut.why) return null;
   const [s, n] = cut.sides.map(({ bp }) => blueprintStats(bp));
   return { area: s.area + n.area, usedCells: s.usedCells + n.usedCells, belts: s.belts + n.belts, beltCells: s.beltCells + n.beltCells };

@@ -68,13 +68,16 @@ export function layBlocks(blocks, { steps = PACK_STEPS, seed = 1 } = {}) {
  * 照 layBlocks 摆好的拼成一张。slot、local、caps 见 join.js（站里每格存多少），title、icons、desc 写进蓝图头。在摆法上再加：
  *   str 蓝图串；h 高；missing 没有翘曲器的是整张里的第几座站（从 0 起），检查只算提醒；errors 独立检查的报错（应该是空的）
  *   free 7 个南北位置里几个贴得下；band 正中对着赤道放，往南、往北各能挪几行 { south, north }，正中就撞的是 null
+ * bare：只拼不查，errors、free、band 没有，另外派一份查（worker/block.js 的 bigTask 带 check）
  */
-export function buildBlocks(blocks, lay, { slot = 20000, local = [], caps = [], title, icons, desc } = {}) {
+export function buildBlocks(blocks, lay, { slot = 20000, local = [], caps = [], title, icons, desc, bare = false } = {}) {
   const at = placedOutlines(blocks, lay.at);
   const bp = joinBlocks({ W: lay.W, at }, { title, icons, desc, slot, local: new Set(local), caps: new Map(caps) });
-  const real = reread(bp); // 坐标按蓝图码里存的单精度查，和解开成品串一样
   const missing = dryStations(at, blocks.map((k) => k.dry));
-  return { ...lay, str: toStr(bp), h: bp.dragBoxSize.y, missing, errors: checkBlueprint(real, { zone: freeZone('equator'), missingWarpers: missing }).errors, ...placesIn(real.buildings) };
+  const made = { ...lay, str: toStr(bp), h: bp.dragBoxSize.y, missing };
+  if (bare) return made;
+  const real = reread(bp); // 坐标按蓝图码里存的单精度查，和解开成品串一样
+  return { ...made, errors: checkBlueprint(real, { zone: freeZone('equator'), missingWarpers: missing }).errors, ...placesIn(real.buildings) };
 }
 
 /** 摆好就拼。摆不了的 str 是 null，errors 写原因 */

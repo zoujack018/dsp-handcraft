@@ -374,6 +374,8 @@ export default {
   '占地少了 {0} 格，用时 {1} 秒': '{0} fewer cells, took {1} s',
   '带子更少了，用时 {0} 秒': 'Fewer belts, took {0} s',
   '再也排不出新样子，这张应该到头了，用时 {0} 秒': 'No new layouts found; this one is probably the limit. Took {0} s',
+  '这个浏览器以后不发使用记录': 'This browser will no longer send usage records',
+  '这个浏览器又会发使用记录了': 'This browser sends usage records again',
   '没找到更紧的，用时 {0} 秒': 'Nothing tighter found, took {0} s',
   '不认识': 'Not recognized',
 

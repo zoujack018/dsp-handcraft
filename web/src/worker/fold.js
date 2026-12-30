@@ -8,7 +8,7 @@ import { isLanky } from '../../../src/metrics/shape.js';
 import { blueprintText } from '../../../src/metrics/space.js';
 import { sprayedItems } from '../../../src/model/layout.js';
 import { shortGoals } from '../../../src/plan/flow-check.js';
-import { rampOf } from './flow.js';
+import { flowOn, rampOf } from './flow.js';
 import { foldByWork } from '../../../src/plan/fold/budget.js';
 import { foldAgain, foldLate, foldSoon } from '../../../src/plan/fold/clock.js';
 import { foldMany } from '../../../src/plan/fold/many.js';
@@ -44,6 +44,8 @@ export const folds = (p, L) => foldable(p) && (!earlyGame(p) || beltStats(L).top
 
 /** 「共享翘曲器」时有几座站接不上翘曲器带、也没有空格自己存（stations.js 记的） */
 const dryStations = (plan) => plan.layout.missingWarpers?.length ?? 0;
+/** 排这张一共花的工夫：几回叠着排的（planOne 的 inTurn），照一回接一回算。叠带、再排的时限照它给，不因为叠着排就变短、图就变差 */
+export const workMs = (d) => Math.max(d.ms, d.spent ?? 0);
 /** 备选重走、裁剪完的样子，点「继续优化」才做（improve）。在 foldRun 外面造：只抓这两样，交了图以后不连带留住 foldRun 手上的备选单子和先做的结果 */
 const readyOf = (plan, cand) => (helpers) => planReadyAsync(plan, cand, helpers);
 // 平铺只差高度的也能试叠，交出去的是叠完重新过了独立检查的那张。
@@ -112,7 +114,7 @@ export async function foldRun(d, p, id, spares, idle) {
   };
   const pool = {
     size: helpers ? helpers.size : 1, now: () => performance.now(), sleep: (ms) => new Promise((go) => setTimeout(go, ms)),
-    run: async (job) => (helpers ? helpers.run(job) : runTask(job)),
+    run: async (job) => (!helpers ? runTask(job) : job.kind === 'flow' && !p.foldBudget ? flowOn(job, p, helpers) : helpers.run(job)),
   };
   if (p.foldBudget) return foldByWork({ from, task }, next, pool, {
     sizeOf: areaOf, costOf, rolls: FOLD_ROLL_RUNS, cap: areaOf(width, height), roof, others: rest.length, budget: p.foldBudget, onPause: helpers?.onPause,
@@ -131,7 +133,7 @@ export async function foldRun(d, p, id, spares, idle) {
   try {
     // 有帮手的：照原大小打磨单独派，和叠带一起做
     const apart = helpers && !task.ground;
-    const { best, near, poors, said } = await foldMany({ from, task: apart ? { ...task, still: false } : task }, next, pool, { plain: apart ? { from, task: { ...task, still: true } } : null, prepare, sizeOf: areaOf, costOf, rolls: helpers ? FOLD_ROLL_RUNS : 0, cap: areaOf(width, height), roof, ms: foldSoon(d.ms), most: foldLate(width * height), grace: FOLD_GRACE, settle: foldAgain, others: rest.length, halted: () => cancelled.has(id), idle: (run) => rest.length || making || idle(run), rival: idle });
+    const { best, near, poors, said } = await foldMany({ from, task: apart ? { ...task, still: false } : task }, next, pool, { plain: apart ? { from, task: { ...task, still: true } } : null, prepare, sizeOf: areaOf, costOf, rolls: helpers ? FOLD_ROLL_RUNS : 0, cap: areaOf(width, height), roof, ms: foldSoon(workMs(d)), most: foldLate(width * height), grace: FOLD_GRACE, settle: foldAgain, others: rest.length, halted: () => cancelled.has(id), idle: (run) => rest.length || making || idle(run), rival: idle });
     console.info(`[dsp-handcraft] 叠带：${width}×${height} → ${said.join('；')}，${((performance.now() - t) / 1000).toFixed(1)} 秒`);
     for (const one of [best, ...poors]) if (one) one.work = made.find((m) => m.from === one.from && m.str === one.r.str)?.work;
     return { best, near, poors };

@@ -29,7 +29,11 @@ export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null,
   if (pool && preview) pool.onProgress = (task, snap) => preview.take(task, snap);
   const helpers = tracked(pool, id, est, restarts, preview);
   // 每搜完一轮（含没达标接着搜的）报一次
-  const onRound = (r) => self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible, target: r.target });
+  const fit = (r) => r.feasible && hub.onFit?.(); // 有能用的图了：旁边的切块不用做了（beside.js）
+  const onRound = (r) => {
+    fit(r);
+    self.postMessage({ type: 'progress', id, round: r.round, best: r.space, feasible: r.feasible, target: r.target });
+  };
   const t0 = performance.now();
   const ctx = { p, targets, frac, calc, helpers, pool, effort, restarts, id, t0, est };
   // 估出来高过 50 行、也压不下来的，不先排整张，直接跨线（heightSearch: false 关掉）。玩家自己设了长宽比的照旧先排整张：跨线图管不到长宽比，
@@ -43,7 +47,8 @@ export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null,
   }
   let d = await planOne(calc, p, helpers, ctx.effort, restarts, onRound, preview, more);
   // 关了「冗余设计」，实际轨距下分拣器还是送不过来的：照快的分拣器摆，出图还是玩家选的那档，产量少多少由试跑量
-  if (p.calcCount && d.feasible === false && d.sorterAdvice && !cancelled.has(id)) d = await planOne(calc, p, helpers, ctx.effort, restarts, null, null, { ...more, sorter: 2014 });
+  if (p.calcCount && d.feasible === false && d.sorterAdvice && !cancelled.has(id)) d = await planOne(calc, p, helpers, ctx.effort, restarts, fit, null, { ...more, sorter: 2014 });
+  fit(d);
   // 实际轨距下仍不够快时（四档都算），只在剩余时限内试一次局部分摊。保留原图直到新图通过全部检查。
   if (!p.calcCount && d.feasible === false && d.sorterAdvice && worthSpreading(d.sorterAdvice, calc.units.length, d.penalties?.map((x) => x.kind)) && !cancelled.has(id) && !(effort.hopeBy < Date.now())) {
     const left = effort.untilTarget.maxMs - (performance.now() - t0);
@@ -52,7 +57,7 @@ export async function lineRun(p, id, targets, frac, maxMs = null, hopeMs = null,
       const next = fitLine(retry, p);
       const first = hub.lastLine;
       stageMsg(id, '分拣器不够快，多放几台工厂再排一张', (performance.now() - t0) / 1000 + (est.search + est.finish) * est.segs);
-      const trial = await planOne(next, p, helpers, { ...effort, untilTarget: { maxMs: left } }, restarts, null, null, more);
+      const trial = await planOne(next, p, helpers, { ...effort, untilTarget: { maxMs: left } }, restarts, fit, null, more);
       if (cancelled.has(id)) return { error: CANCELLED };
       if (trial.feasible && trial.check.ok && trial.validate.ok) {
         d = trial;

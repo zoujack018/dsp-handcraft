@@ -129,6 +129,15 @@ html:not([data-xmas='on']) .xm { display: none; }
 .xm-go i { position: absolute; top: -2px; aspect-ratio: 1; border-radius: 50%; background: #f5f9fc; box-shadow: 0 0 0 1px #10263f; }
 [data-theme='dark'] .xm-go i { background: #c6ccdb; box-shadow: none; }
 @media (width < 1152px) { .xm-go { display: none; } }
+/* 生成器左下角：雪只盖在整块最顶上，大按钮上面那一行（换个排法、换配方，回到刚才的蓝图）和它之间换成细线。
+   那一行的字让开垂下来的雪，在雪和细线正中间 */
+@media (width >= 1152px) {
+  [data-xmas] .gn-tb { height: 44px; border-top: 0; }
+  [data-xmas] .gn-tb > button { padding-top: 5px; }
+  [data-xmas] .gn-tb > i { translate: 0 2.5px; }
+  [data-xmas] .gn-back { border-top: 0; padding-top: 5px; }
+  [data-xmas] .gn-tb + .nx-done > .nx-paste::before { top: 0; height: 1px; background: var(--divider); }
+}
 
 @media (prefers-reduced-motion: reduce) { .xm-scene, .xm-cap path { transition: none; } }
 

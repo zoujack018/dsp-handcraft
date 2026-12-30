@@ -498,6 +498,11 @@ struct Pick<'a> {
     words: usize,
 }
 
+/// 不是 0 的几个字：第几个、是什么
+fn some(v: impl Iterator<Item = u64>) -> Vec<(usize, u64)> {
+    v.enumerate().filter(|&(_, b)| b != 0).collect()
+}
+
 /// 哪几位是 1，从小到大
 fn ones(v: &[u64]) -> impl Iterator<Item = usize> + '_ {
     v.iter().enumerate().flat_map(|(w, &b)| {
@@ -563,6 +568,10 @@ impl Pick<'_> {
             .collect();
         let mut sp = vec![f64::INFINITY; m];
         let mut picked = Vec::new();
+        // 每个位置还能新覆盖几个：一轮只减掉刚盖上的那些
+        let mut gain: Vec<u32> = (cands.clone())
+            .map(|c| self.cov(c).iter().zip(&need.on).map(|(a, b)| (a & b).count_ones()).sum())
+            .collect();
         while need.n > 0 {
             let mut best = None;
             let mut bn = 0;
@@ -570,8 +579,7 @@ impl Pick<'_> {
                 if !ok[k] {
                     continue;
                 }
-                let new = self.cov(base + k).iter().zip(&need.on);
-                let n: u32 = new.map(|(a, b)| (a & b).count_ones()).sum();
+                let n = gain[k];
                 if n > bn || (n == bn && n > 0 && best.is_some_and(|b: usize| sp[k] > sp[b])) {
                     best = Some(k);
                     bn = n;
@@ -579,9 +587,14 @@ impl Pick<'_> {
             }
             let Some(best) = best else { break };
             picked.push(base + best);
+            let gone = some(self.cov(base + best).iter().zip(&need.on).map(|(a, b)| a & b));
             self.take(need, base + best);
             let (bx, by) = (self.spots[base + best].x, self.spots[base + best].y);
             for k in 0..m {
+                if ok[k] {
+                    let cov = self.cov(base + k);
+                    gain[k] -= gone.iter().map(|&(w, b)| (cov[w] & b).count_ones()).sum::<u32>();
+                }
                 let c = &self.spots[base + k];
                 if ok[k] && !self.f.apart(&self.spots[base + best], c) {
                     ok[k] = false;
@@ -734,8 +747,17 @@ impl Pick<'_> {
             }
         }
     }
-    /// 2 换 1：两座各自独占的目标，如果某个空位能全部覆盖，就换成那一座，做到换不动为止；最后再删一次多余的
-    fn merge_pairs(&self, pool: &[usize], nodes: &mut Vec<usize>, fixed: &[usize]) {
+    /// 布局里的位置（头 inner 个，一列一列排着，同一列从下往上）：每一列从第几个开始，末尾多一个总数
+    fn columns(&self, inner: usize, w: f64) -> Vec<usize> {
+        let spots = &self.spots[..inner];
+        (0..=w.max(0.0).ceil() as usize).map(|x| spots.partition_point(|s| s.x < x as f64)).collect()
+    }
+    /// 2 换 1：两座各自独占的目标，如果某个空位能全部覆盖，就换成那一座，做到换不动为止；最后再删一次多余的。
+    /// 先看布局里的空位（头 inner 个，columns 是它们的分列），再看已经放在外沿的几座
+    fn merge_pairs(&self, inner: usize, columns: &[usize], nodes: &mut Vec<usize>, fixed: &[usize]) {
+        let outer: Vec<usize> = nodes.iter().copied().filter(|&n| self.spots[n].side.is_some()).collect();
+        // 单看一维，一个位置最远够得着多远；多留 1 格，够不够得着以 cov 为准
+        let far = self.f.k.map(|k| self.f.cover.abs() / k.abs() + 1.0);
         let mut cnt = self.count(nodes);
         let reach2 = (2.0 * self.f.cover) * (2.0 * self.f.cover);
         let mut only = vec![0u64; self.words];
@@ -752,23 +774,40 @@ impl Pick<'_> {
                     }
                     // 只有这两座覆盖的
                     only.fill(0);
+                    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
                     for c in [na, nb] {
                         for i in ones(self.cov(c)) {
                             let both = self.covers(na, i) as i32 + self.covers(nb, i) as i32;
                             if cnt[i] == both {
                                 only[i / 64] |= 1 << (i % 64);
+                                let t = self.f.targets[i];
+                                lo = [lo[0].min(t[0]), lo[1].min(t[1])];
+                                hi = [hi[0].max(t[0]), hi[1].max(t[1])];
                             }
                         }
                     }
+                    let must = some(only.iter().copied());
                     let fit = |c: usize| {
                         c != na
                             && c != nb
-                            && self.cov(c).iter().zip(&only).all(|(q, o)| o & !q == 0)
+                            && must.iter().all(|&(w, o)| o & !self.cov(c)[w] == 0)
                             && nodes
                                 .iter()
                                 .all(|&n| n == na || n == nb || self.apart(n, c))
                     };
-                    let Some(sub) = pool.iter().copied().find(|&c| fit(c)) else {
+                    // 最靠边的几个目标都够得着的位置只在这一小块里。没有独占的目标时哪里都行，从头看
+                    let (from, to) = ([hi[0] - far[0], hi[1] - far[1]], [lo[0] + far[0], lo[1] + far[1]]);
+                    let near = || {
+                        let x = from[0].max(0.0) as usize..(to[0] + 1.0).clamp(0.0, (columns.len() - 1) as f64) as usize;
+                        x.flat_map(|x| {
+                            let at = columns[x];
+                            let col = &self.spots[at..columns[x + 1]];
+                            at + col.partition_point(|s| s.y < from[1])..at + col.partition_point(|s| s.y <= to[1])
+                        })
+                        .find(|&c| fit(c))
+                    };
+                    let sub = if must.is_empty() { (0..inner).find(|&c| fit(c)) } else { near() };
+                    let Some(sub) = sub.or_else(|| outer.iter().copied().find(|&c| fit(c))) else {
                         continue;
                     };
                     for (c, d) in [(na, -1), (nb, -1), (sub, 1)] {
@@ -1063,10 +1102,7 @@ fn place_nodes(
     }
     let mut cnt = p.count(&nodes);
     p.drop_spare(&mut nodes, &fixed, &mut cnt);
-    let pool: Vec<usize> = (0..inner)
-        .chain(nodes.iter().copied().filter(|&n| p.spots[n].side.is_some()))
-        .collect();
-    p.merge_pairs(&pool, &mut nodes, &fixed);
+    p.merge_pairs(inner, &p.columns(inner, w), &mut nodes, &fixed);
     let mut ext = [0.0f64; 4];
     for &n in &nodes {
         if let Some((sd, e)) = p.spots[n].side {

@@ -9,7 +9,7 @@ export function festive({ root, canvas }) {
   // 右栏生成前是「珍奇」和沉在栏底的「换配方」，站在换配方顶上（没有就站在栏底）；画好后是楼层和用电，站在栏底
   columnSet($('.gn-xside'), 1, () => $('.gn-xside > .nx-scroll'), () => $('.gn-xside > .nx-scroll > header.nx-head:nth-of-type(2)'));
   columnSet($('.gn-rail'), 1, () => $('.gn-rail [role=tabpanel]'));
-  buttonSnow($('.nx-left'), 72, '[data-slot="go"] > :last-child');
+  buttonSnow($('.nx-left'), $('.nx-left > [data-slot="go"]'), '[data-slot="go"] button');
   return () => {
     const g = $('.gn-xg');
     if (g && !g.querySelector('.xm-cap')) cardSnow([...g.querySelectorAll('.gn-xc')]);

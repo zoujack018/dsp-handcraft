@@ -18,7 +18,7 @@ function steps(max, ok) {
   return t;
 }
 /** 配电站不进物流站身外那一圈（gamedata.js 的 STATION_CLEAR、STATION_EW） */
-const RING_STEP = steps(12, (x, d) => !((x <= STATION_CLEAR + 1 && d <= STATION_CLEAR + 1) || (x <= STATION_EW.x + 1 && d <= STATION_EW.y + 1)));
+export const RING_STEP = steps(12, (x, d) => !((x <= STATION_CLEAR + 1 && d <= STATION_CLEAR + 1) || (x <= STATION_EW.x + 1 && d <= STATION_EW.y + 1)));
 /**
  * 和纬度有关的两张表，一条带算一次。
  *   station 两座物流站的中心：赤道上 ≥ STATION_GAP 格，挪到这条带最靠北的那行也要真有 29 m（独立检查用的同一个 stationWorstM；

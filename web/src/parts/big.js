@@ -15,6 +15,7 @@ export { HIGH, HIGH3, LANES } from '../../../src/emit/pack/bands.js';
 export { limitsOf, packWhole, buildWhole, wholeErrors } from '../../../src/emit/pack/whole.js';
 export { layCross, buildCross, crossErrors, CROSS_STEPS, CROSS_CIRCLE, CROSS_ZONES, SOUTH_ROWS } from '../../../src/emit/pack/cross.js';
 export { layBlocks, buildBlocks, placesOf, landsSomewhere, fitsCircle, CIRCLE, packSteps } from '../../../src/emit/pack/index.js';
+export { packWith } from '../../../src/emit/pack/pack.js';
 export { goalsFor } from '../../../src/plan/flow-check.js';
 
 // ---------- 估多宽、要多久 ----------

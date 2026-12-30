@@ -9,7 +9,7 @@ import { stored, reportOn, entryNow, markOpen, sizesOf } from './entry.js';
 export { reportOn };
 /** 旧版界面（网站 /ov/ 下面那套）写给玩家看的版本号，同 web/next/lib/version.js 的 OLD_VERSION（旧版不引新版，测试查两边一样） */
 export const OLD_UI = '4.6.4';
-// 挂在自己的域名上：以前用 workers.dev，国内打不开，国内玩家的记录丢了八成以上（12/30 和 Cloudflare 的访问统计对出来的）
+// 挂在自己的域名上：以前用 workers.dev，国内多半打不开
 export const REPORT_BASE = 'https://report.dspbp.com';
 const URL_KEY = 'dsp-handcraft:report-url';
 export const reportBase = () => stored(URL_KEY) || REPORT_BASE;

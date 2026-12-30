@@ -4,7 +4,7 @@
 // 老解不开的那几对越撞越重，逼着它们分开。解开了就再压，解不开就打乱一点重来。两块撞不撞、撞多深都查 gaps.js 的表。
 //
 // 不看钟，做满多少活就停：同样的候选、种子、步数，哪台机器装出来都一样。一步是 STEP_WORK 份活，一份活大约是一次比大小。
-import { Gaps, FREE } from './gaps.js';
+import { Gaps, FREE, RING_STEP } from './gaps.js';
 
 /** 每次压窄几成 */
 const SQUEEZE = 0.006;
@@ -609,9 +609,37 @@ class Packer {
  */
 export function packSlots(slots, { steps, seed = 1, enough = 0, walls = null, circle = 0 }) {
   const p = new Packer(slots, { steps, seed, enough, walls, circle });
-  p.run();
-  const { W, shape, x, y, size } = p.best;
-  return { W, ...(circle ? { ring: size } : null), at: p.all.map((i) => ({ i, v: p.shapes[shape[i]], x: x[i], y: y[i] })), steps: Math.round((p.work + p.gaps.work) / STEP_WORK), sweeps: p.sweeps, log: p.log, gaps: p.gaps };
+  const got = solver?.(packJob(p, { steps, seed, enough, walls, circle }));
+  if (!got) p.run();
+  const { W, shape, x, y, size } = got ?? p.best;
+  return {
+    W, ...(circle ? { ring: size } : null), at: p.all.map((i) => ({ i, v: p.shapes[shape[i]], x: x[i], y: y[i] })),
+    steps: got?.steps ?? Math.round((p.work + p.gaps.work) / STEP_WORK), sweeps: (got ?? p).sweeps, log: (got ?? p).log, gaps: p.gaps,
+  };
+}
+
+/** 换一份引擎来装（Rust 的，rust/crates/pack）：收 packJob 的活，交 { W, size, shape, x, y, steps, sweeps, log }，做不了交空，照旧用 JS。两边一格不差 */
+let solver = null;
+export const packWith = (fn) => { solver = fn; };
+
+/** 一份活写成纯数字的：轮廓的层、候选、几张间距表；线那边的墙（walls）按行全算好 */
+function packJob(p, { steps, seed, enough, walls, circle }) {
+  const { gaps } = p, { power } = gaps.steps;
+  const wallRows = (s, v) => Array.from({ length: Math.max(0, p.high[v] - p.low[v] + 1) }, (_, k) => {
+    const { from, to } = walls.at(s, p.low[v] + k);
+    return from.flatMap((x, n) => [x, to[n]]);
+  });
+  return {
+    H: p.H, steps, seed, enough, circle, most: walls?.most ?? 0, station: gaps.steps.station, ring: RING_STEP,
+    power: ['2201,2201', '2201,2212', '2212,2201', '2212,2212'].map((k) => power.get(k)),
+    options: p.options.map((o) => Array.from(o)), byArea: p.byArea,
+    shapes: p.shapes.map((s, v) => ({
+      w: s.w, h: s.h, area: s.area, low: p.low[v], high: p.high[v], given: Boolean(s.rows),
+      stations: s.stations.map((q) => [q.x, q.y]), power: s.power.map((q) => [q.id, q.x, q.y]),
+      layers: Object.fromEntries(Object.entries(gaps.layers[v]).map(([k, l]) => [k, l.lo ? { lo: Array.from(l.lo), hi: Array.from(l.hi) } : l])),
+    })),
+    walls: walls && p.shapes.map(wallRows),
+  };
 }
 
 /** 复核一种摆法：出框的份数加上两两撞的对数，应该是 0 */

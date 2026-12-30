@@ -128,6 +128,7 @@ export const LAMP_ROOM = 0.03; // 比例 | 流速监测器的检测线比这张�
 export const LAMP_DIP = 0.5; // 比例 | 最少的那一阵比要的少多少，再低这么多成 | 调低起伏大的图更容易误红
 export const LAMP_LEAST = 0.7; // 比例 | 检测线不低于最少那一阵的这么多 | 调低起伏大的图少出一半多还亮绿灯，调高换个开工先后会误红
 export const CALM_UPTO = 700; // 台 | 工厂多过这么多就不看稳不稳 | 看一次、再排一次都太久
+export const LOOK_KEPT = 48; // 份 | 试跑时顺带看过稳不稳的，最多记着这么多份（一张图 4 份） | 调小：一道题试跑过很多张的，交的那张要重看。调大：多占内存
 export const CALM_AHEAD = [6005]; // 成品 | 头一张就多放几台的只有引力矩阵 | 加别的先量：火箭、宇宙矩阵和一批建筑试过，难排的会白排一张，前期也更晃
 export const CALM_LONG = [14, 20]; // 道 | 中间工序开满这么多道的，头一张就给它们各多放一台 | 下限调低省时间，也会给本来就稳的多放；上限调高没量过
 export const CALM_MOST = 0.1; // 比例 | 头一张最多多放这么多，再多的照原来的台数排，不稳再说 | 调高小线会大一截
@@ -165,6 +166,8 @@ export const FLOW_ENGINE_WAIT_MS = 1000; // 毫秒 | 试跑前等待正在加载
 // @source web/src/worker/plan-one.js 的 planOne
 export const TURN_MOST = 3000; // 格 | 要求横图却排成竖图或方图时，允许换种子再排的最大面积 | 调高会让较大的图也多试几次，增加等待
 export const TURNS = 3; // 次 | 对符合条件的竖图或方图最多换几次种子 | 调大有机会得到横图，仍受 TURN_MOST 和取消信号限制
+export const TURN_ROOM = 2; // 倍 | 换种子再排的几回叠着排，要求时限至少是「各回都照头一回那么久」合计的这么多倍 | 调高会让时限短的更多退回一回接一回，调低则后面几回可能先到点
+export const TURN_GUESS = 3; // 倍 | 头一回还没排完时，照已经用掉的时间乘这么多估它一共要多久（头一次报数多在九段里的第三段） | 只影响时限短时叠不叠着排，调高会更少叠
 export const SIDES_MS = 15000; // 毫秒 | 进出口归边失败后，已用时间超过此值就不再换种子重排，直接照不归边的规矩排一次 | 降低会减少慢题等待，可能减少补救机会
 export const SIDES_WAIT = 1; // 段 | 进出口归边还排不成时，几段没进展就认输 | 调大会多等一会儿才轮到下一种排法，慢题更慢
 // @source src/plan/gather.js
@@ -245,6 +248,7 @@ export const BLOCK_TIMEOUT_S = 120; // 秒 | 发送单块任务的超时下限 |
 export const BLOCK_TIMEOUT_FACTOR = 12; // 倍 | 单块超时相对预估耗时的倍数 | 越大越晚重做，实际还受秒数下限约束
 export const PACK_LIMIT = 120000; // 毫秒 | 单次拼接或整张复查任务的超时 | 调小会更早中断或重做，和块内搜索上限独立
 export const BIG_LANES = 8; // 路 | 同时排块的帮手数上限 | 增加会占用更多内存，实际不超过可用帮手数
+export const SHARE_SIZE = 6; // 份 | 切块的一块把自己的搜索分给闲着的帮手时，最多拆成几份（web/src/worker/share-work.js） | 和 BLOCK_ROUNDS 一样多，一段的几轮正好一人一轮。不到 STARTS_THREADS，几个起点一起搜不会因此打开
 export const BIG_PACKS = 8; // 种子/批 | 赤道每次拼接并试几种种子 | 提高可能拼得更窄，花更多 CPU。和 BIG_LANES 一样多，一轮做完
 export const CROSS_PACKS = 8; // 种子/批 | 高纬拼接每批种子数 | 提高有更多机会找到接通电网的拼法
 export const BIG_TRIES = 3; // 批 | 拼接未合格时最多换几批种子 | 提高会多试，达到可用位置要求或明显放不下会提前停
@@ -344,7 +348,7 @@ export const SPRAY_PLAN = 12; // 次 | Rust 接站且喷涂时最多试几种增
 export const ATTACH_TRIES = 4; // 次 | Rust 接边缘站时额外尝试的接站顺序数，routeOptions.attachTries 优先，跨线接口除外 | 调高可选到更省的排法，增加后处理。0 仅用原顺序，还受 TRY_AREA 限制
 // @mirror TRY_AREA rust/crates/plan/src/finish/mod.rs TRY_AREA
 export const TRY_AREA = 2300; // 格 | 第一次接站后达到该面积就不再比较其他接站顺序 | 调高使更多大图也会换顺序重试。JS 并行派活和 Rust 内部收手必须一致
-export const SPLIT_AREA = 2000; // 格 | 接站前候选面积达到此值，就不把多个接站顺序拆给不同帮手 | 取 2000 格是因为当时量过的这类候选约 85% 接站后已达到 TRY_AREA 的 2300 格。调高会让帮手多做随后要取消的尝试（0e2440cb）
+export const SPLIT_AREA = 2000; // 格 | 接站前候选面积达到此值，先等头一个接站顺序做完，还要比时才把其余的拆给不同帮手 | 取 2000 格是因为当时量过的这类候选约 85% 接站后已达到 TRY_AREA 的 2300 格。调高会让帮手多做随后要取消的尝试（0e2440cb）
 export const SPLIT_THREADS = 4; // 线程 | 允许把 Rust 接站顺序拆开并行所需的最少帮手数 | 调低会在小线程池中也拆分，可能挤占其他候选的执行时间
 export const TWIN_SHARE = 1 / 3; // 比例 | 接站时预留供电位置的方案已有重试且重试占比达到此值，线程够时才同时派发不预留的方案 | 调低减少等第二次接站的机会，也增加未采用方案的 CPU 消耗
 
@@ -570,11 +574,13 @@ export const CROSS_SEAM_SHIFT = 12; // 列 | 接缝检查不过时，线南或�
 // @group 大图 · 何时切成小块
 // @source src/plan/big/worth.js bigWorth、web/src/worker/big.js 的 wantsBig、bigRun。大线切块的样本和权衡见提交 64b3e431。
 export const CUT_MACHINES = 1500; // 台 | 允许切块时，达到此台数就优先切块，不再等耗时估计 | 调低会更早拆分整线。切块失败后是否改回整排由 WHOLE_MACHINES 决定。
-export const CUT_SECONDS_FROM = 500; // 台 | 台数达到此值，才按估计秒数或满带条数决定切块，也才考虑整排等待上限 | 调低让更多中小图参与判断，可能因估时偏高而过早切块。
+export const CUT_SECONDS_FROM = 500; // 台 | 台数达到此值，才按估计秒数或满带条数决定切块；整排过了限时、站又没接上只好退回站列的图，也从这个台数起先切开试 | 调低让更多中小图参与判断，可能因估时偏高而过早切块。
 export const CUT_SECONDS = 20; // 秒 | 达到 CUT_SECONDS_FROM 后，整排的参照机预计用时达到此值就切块 | 调大倾向先整排。此值不限制真实运行时间。
 export const CUT_BELTS = 70; // 条满带 | 达到台数门槛后，赤道上分拣器不能叠货时按总满带数决定是否切块 | 12 月 25 日测到 76 条以上的 22 条线切块全成，整排只成 5 条，64 条以下整排多半更快。70 条是折中，中间区间当时没量过。
 export const HOPE_MS = 16000; // 毫秒 | 非高纬大线的整排限时，按机器测速折算，美观档加倍 | 调小更早转切块，通常仍要等当前搜索段完成。指定形状时可跳过。
 export const RESCUE_FROM = 100; // 台 | 整排失败或过慢时开启切块补救的最低台数，仍需具备切块条件 | 调小让更多小图有补救机会，也可能延长失败后的等待。
+export const BESIDE_MS = 9000; // 毫秒 | 整排过了这么久还没有一张能用的图，就用闲着的帮手在旁边先切块，按机器测速折算 | 玩家记录里能切块、整排排得成的 272 条线，头一张能用的图最晚 7.9 秒出来（12 月 30 日）。调小会拖慢这些线，调大让排不成的多等。
+export const BESIDE_LANES = 2; // 个帮手 | 除去整排搜索用的 ROUND_LANES 路，至少多出这么多帮手才在旁边切块 | 调小会和整排抢线程。
 
 // @group 大图 · 每块的大小与分份
 // @source src/plan/big/cut.js cutLine、copiesOf，src/plan/big/menu.js，web/src/worker/big.js 的切块调用。

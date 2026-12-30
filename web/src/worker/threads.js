@@ -36,6 +36,8 @@ export function engineLoad() {
 }
 /** wasm 到哪一步了（engineStats 带给页面看）：null 没给地址（Node），'idle' 还没去取，'loading'、'ready'、'failed' */
 export const wasmState = () => (!hub.engineWasm ? null : hub.engineGot ? (hub.engineGot.module ? 'ready' : 'failed') : hub.engineReady ? 'loading' : 'idle');
+/** 现在开排的话用不用 Rust：要了、wasm 也编好了（Node 里没有 wasm 地址，要了就是） */
+export const rustNow = () => hub.engineWant === 'rust' && (!hub.engineWasm || !!hub.engineGot?.module);
 /**
  * 开排之前（run、improve）：照页面要的换这个线程和帮手线程的引擎。不等 wasm：要 Rust 时 wasm 还在下载、编译（没去取的这时去取），
  * 这一份照 JS 排、记一次退回「loading」，编好以后的下一份再换成 Rust。

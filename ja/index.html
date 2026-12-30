@@ -19,10 +19,10 @@ document.addEventListener('click', function (e) {
   if (s && n) s.textContent = n;
 }, true);
 </script>
-<link rel="stylesheet" href="/a/ui-G6GLDJX5.css">
-<link rel="stylesheet" href="/a/generator-page-6AJZ7H7H.css">
+<link rel="stylesheet" href="/a/ui-K47OF6QR.css">
+<link rel="stylesheet" href="/a/generator-page-EHZBVAXT.css">
 <link rel="icon" href="/favicon.ico">
-<script>if (location.hostname === 'dspbp.com') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); }</script>
+<script>if (location.hostname === 'dspbp.com') { let off = null; try { off = new URLSearchParams(location.search).get('notrack') ?? localStorage.getItem('dsphc-notrack'); } catch {} if (off == null || off === '0') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); } }</script>
 <meta name="description" content="Dyson Sphere Program（ダイソンスフィアプログラム）の生産ラインを、プレイヤーが手で組んだような設計図に自動配置します。目標製品と毎分の生産量を選んでコピーすれば、そのままゲームに貼り付けられます（無料、ブラウザで動作）。">
 <link rel="canonical" href="https://dspbp.com/ja/">
 <link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/">
@@ -60,7 +60,7 @@ document.addEventListener('click', function (e) {
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/ja/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>DSPツールキット</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">日本語</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="ツール"><a class="nx-tab bl" href="/ja/calc/">量产计算器</a><a class="nx-tab on bl" href="/ja/" aria-current="page">蓝图生成器</a><a class="nx-tab bl" href="/ja/viewer/">蓝图预览器</a><a class="nx-tab bl" href="/ja/seed/">シードファインダー</a><a class="nx-tab bl" href="/en/tips/">游戏资料</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/ja/" data-act="old" title="点了换到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.1.3</span></a><button type="button" data-act="theme"><span class="bl">ダークモード</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">ソースコード</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="/ov/ja/" data-act="old" title="点了换到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.1.4</span></a><button type="button" data-act="theme"><span class="bl">ダークモード</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">ソースコード</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>
 <main class="nx-shell gn" data-look="open">
 <span class="gn-live" data-slot="live" role="status" aria-atomic="true"></span>
@@ -129,16 +129,16 @@ document.addEventListener('click', function (e) {
 </section>
 </div>
 <div class="gn-slot" data-slot="phbar"></div>
-<link rel="modulepreload" href="/a/c-AV4NHMBP.js">
-<link rel="modulepreload" href="/a/c-WGRPPSNT.js">
-<link rel="modulepreload" href="/a/c-6D57JNI3.js">
-<link rel="modulepreload" href="/a/c-GJWCAOLA.js">
-<link rel="modulepreload" href="/a/c-CNANWDQM.js">
+<link rel="modulepreload" href="/a/c-NPQWOWXF.js">
+<link rel="modulepreload" href="/a/c-2VJVD6HL.js">
+<link rel="modulepreload" href="/a/c-IDFCBPSX.js">
+<link rel="modulepreload" href="/a/c-UG7VYVY6.js">
+<link rel="modulepreload" href="/a/c-EQYCKOPC.js">
 <link rel="modulepreload" href="/a/c-LLMA56AI.js">
 <link rel="modulepreload" href="/a/c-OQHGL2KE.js">
 <link rel="modulepreload" href="/a/c-GCJDBKIG.js">
 <link rel="modulepreload" href="/a/c-4KOAKBUZ.js">
-<link rel="modulepreload" href="/a/c-YTQJS4IA.js">
+<link rel="modulepreload" href="/a/c-FNPDGQ4N.js">
 <link rel="modulepreload" href="/a/c-QMYP7RNS.js">
 <link rel="modulepreload" href="/a/c-EVRXOVVV.js">
 <link rel="modulepreload" href="/a/c-V5NTQU6R.js">
@@ -147,19 +147,19 @@ document.addEventListener('click', function (e) {
 <link rel="modulepreload" href="/a/c-75II374R.js">
 <link rel="modulepreload" href="/a/c-DEBCWZ7Q.js">
 <link rel="modulepreload" href="/a/c-ZZETEDEZ.js">
-<link rel="modulepreload" href="/a/c-4YQD6MDS.js">
-<link rel="modulepreload" href="/a/c-ZDYGSZVT.js">
+<link rel="modulepreload" href="/a/c-UP2WS7J5.js">
+<link rel="modulepreload" href="/a/c-XFSF7SOP.js">
 <link rel="modulepreload" href="/a/c-LMSC4CDS.js">
 <link rel="modulepreload" href="/a/c-FEY3JMAD.js">
-<link rel="modulepreload" href="/a/c-YM7UWW5F.js">
+<link rel="modulepreload" href="/a/c-5HQCKRXV.js">
 <link rel="modulepreload" href="/a/c-RRXDNZR2.js">
 <link rel="modulepreload" href="/a/c-HAGGREZ7.js">
 <link rel="modulepreload" href="/a/c-UXYOOXS5.js">
-<link rel="modulepreload" href="/a/c-RY3DT4AT.js">
+<link rel="modulepreload" href="/a/c-WXQMPVTI.js">
 <link rel="modulepreload" href="/a/c-A3BXRSDN.js">
-<link rel="modulepreload" href="/a/c-WM7ZKYXL.js">
+<link rel="modulepreload" href="/a/c-4JWMFFAO.js">
 <link rel="modulepreload" href="/a/c-7D5ONRZJ.js">
 <link rel="modulepreload" href="/a/c-WL5FLTDT.js">
-<script type="module" src="/a/generator-52RTUQLA.js"></script>
+<script type="module" src="/a/generator-V3YJHKVQ.js"></script>
 </body>
 </html>

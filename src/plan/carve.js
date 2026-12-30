@@ -622,7 +622,7 @@ export function carveWinner(original, candidates, choose, lanky, target) {
 
 // 每个候选先重走，再从上一张验证过的图提一刀。过了两检才可以从它继续剪。
 export function carveCandidates(start, opt) {
-  return chain(start, { ...opt, full: new WeakMap() }, true);
+  return drain(chain(start, { ...opt, full: new WeakMap() }, true));
 }
 
 /**
@@ -630,18 +630,29 @@ export function carveCandidates(start, opt) {
  * 这两张有一张没过就退回去一刀一查，交出去的一定查过
  */
 export function carvePick(start, opt, pick) {
+  return drain(carveSteps(start, opt, pick));
+}
+
+/** 同 carvePick，每剪一刀停一下（裁一张要上百毫秒，叠着排的几回靠它给正在等的那回让路，见 planInTurn） */
+export function* carveSteps(start, opt, pick) {
   opt = { ...opt, full: new WeakMap() };
-  const all = chain(start, opt, false);
+  const all = yield* chain(start, opt, false);
   if (!all.length) return pick(all);
   const passed = (c) => certified.has(c.layout) || verify(c.layout, opt.full.get(c.layout), opt);
   if (passed(all.at(-1))) {
     const best = pick(all);
     if (!all.includes(best) || passed(best)) return best;
   }
-  return pick(chain(start, opt, true));
+  return pick(yield* chain(start, opt, true));
 }
 
-function chain(start, opt, check) {
+const drain = (steps) => {
+  let s;
+  do s = steps.next(); while (!s.done);
+  return s.value;
+};
+
+function* chain(start, opt, check) {
   const out = [];
   let current = start.layout;
   for (;;) {
@@ -654,6 +665,7 @@ function chain(start, opt, check) {
     if (!found) return out;
     current = found;
     out.push({ ...start, layout: current, pre: null });
+    yield;
   }
 }
 

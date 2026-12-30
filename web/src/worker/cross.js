@@ -11,8 +11,7 @@ import { fromStr, toStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
 import { part } from '../parts.js';
 import { askedLabels, crossWide, lineParts, madeOf, stretched, surplusOf } from './describe.js';
-import { flatToo, flowDense, keepForFold } from './cross-fold.js';
-import { startFlow } from './flow.js';
+import { keepForFold, workAhead } from './cross-fold.js';
 import { extraOf } from './goals.js';
 import { fitLine, lineInput, routeOf, shareWarpers, stationOf, withExtras, zoneInfo } from './params.js';
 import { CANCELLED, cancelled } from './progress.js';
@@ -64,6 +63,7 @@ export async function crossRun(ctx) {
   }
   const c0 = performance.now();
   const starts = []; // 每轮开始的时刻（毫秒，从跨线开始算）和取块次数
+  let end = null; // 排完用了多久
   const r = await planCross(whole, {
     dense,
     fitFirst: p.fitFirst === true,
@@ -108,7 +108,7 @@ export async function crossRun(ctx) {
       ...(p.frameStop !== false && !split.dense && (split.shape || split.again) && more.rowWidth ? { frameStop: true } : null),
     }),
     name: calc.targets.map((t) => t.name).join('、'),
-    onBlueprint: (bp, big) => (big ? flowDense(bp, p, helpers) : flatToo(p, helpers, bp) && startFlow(bp, p, helpers)),
+    onBlueprint: (bp, big, made) => workAhead(made, { p, calc, helpers, big, spare: end != null, spent: performance.now() - c0 }),
     belt: Number(p.belt),
     sorter: Number(p.sorter),
     seed: p.again > 0 ? 1 + AGAIN_SEED * p.again : 1,
@@ -117,7 +117,7 @@ export async function crossRun(ctx) {
     ...(calc.sideLabSplit && calc.units.length === 2 ? { k: 1, mid: false } : null),
   });
   // 排了哪几轮、各用多久、挑了哪轮（控制台一行，结果里也带着；排查慢和挑法用）
-  const end = performance.now() - c0;
+  end = performance.now() - c0;
   const rounds = r.passes.flatMap((x) => x.balance.rounds.map((q) => ({ pass: x.way, k: q.k, shape: !!q.shape, ok: q.ok, ratio: Number.isFinite(q.ratio) ? Math.round(q.ratio * 100) / 100 : null, bbox: Number.isFinite(q.bbox) ? q.bbox : null, sum: Number.isFinite(q.sum) ? q.sum : null, chosen: q.chosen })));
   rounds.forEach((q, i) => {
     const { start, blocks, reused } = starts[i];

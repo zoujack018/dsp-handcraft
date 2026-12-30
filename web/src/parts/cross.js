@@ -3,5 +3,5 @@ export { crossSeam, seamProbe } from '../../../src/emit/check.js';
 export { crowded } from '../../../src/plan/crossaim.js';
 export { LINE_468 } from '../../../src/plan/crossline.js';
 export { checkCross, planCross } from '../../../src/plan/crossplan.js';
-export { crossStats, foldCross } from '../../../src/plan/fold/cross.js';
-export { flatSeam } from '../../../src/plan/fold/seam.js';
+export { crossStats, foldCross, layCross } from '../../../src/plan/fold/cross.js';
+export { cutSeam, flatSeam } from '../../../src/plan/fold/seam.js';

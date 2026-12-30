@@ -1855,7 +1855,7 @@ const needIn = (res, name) => res.rows.find((row) => row.name === name)?.need ??
 
 // ---------- 发给我们服务器的事件：打开页面、分享、两个生成按钮。这是普通脚本，import 不了 web/src/telemetry.js，照它抄一份：
 // 格式、地址、localStorage 的两个开关、哪儿发哪儿不发都一样（server/report/README.md）。不带个人信息；session 是这次打开页面随手生成的随机串，换一页、刷新就是新的 ----------
-const SITE_VERSION = "5.1.3"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
+const SITE_VERSION = "5.1.4"; // 网页版本：tools/build-web.js 抄进 web/dist 时填上
 const OLD_UI = '4.6.4'; // 玩家看到的版本，同 web/src/telemetry.js 的 OLD_UI
 const REPORT_BASE = 'https://report.dspbp.com';
 function storedReport(key) {
@@ -1865,9 +1865,10 @@ function storedReport(key) {
     return null;
   }
 }
-/** 网站上发，本地文件、localhost 不发（开发时 localStorage 的 dsp-handcraft:report-test 打开） */
+/** 网站上发，本地文件、localhost、说过不发的（entry.js 的 askNotrack）不发（开发时 localStorage 的 dsp-handcraft:report-test 打开） */
 function reportOn() {
   if (storedReport('dsp-handcraft:report-test')) return true;
+  if (storedReport('dsphc-notrack')) return false;
   return location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.hostname.endsWith('.localhost');
 }
 const SESSION = (() => {

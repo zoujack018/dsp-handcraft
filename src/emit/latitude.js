@@ -265,18 +265,25 @@ export function placedClashes(B, { lo, cells }, pad = 0) {
   for (const b of belts) put(b.localOffset[0].x, b.localOffset[0].y, b);
   const what = (a, b) => [latName(a.itemId), latName(b.itemId)].sort().join('|');
   const out = [];
+  const R = BELT_BALL.r / CELL_M;
   for (const s of solids) {
     const [gi, gj] = [Math.floor(s.x / S), Math.floor(s.y / S)];
+    const own = near.get(s.b.index);
+    // 带子的球离它这么远以外一定碰不着（同 eachNear）
+    const x0 = Math.min(...s.boxes.map((a) => a.x0)) - R, x1 = Math.max(...s.boxes.map((a) => a.x1)) + R;
+    const y0 = Math.min(...s.boxes.map((a) => a.y0)) - R, y1 = Math.max(...s.boxes.map((a) => a.y1)) + R;
     for (let di = -1; di <= 1; di++)
       for (let dj = -1; dj <= 1; dj++)
         for (const t of grid.get(`${gi + di},${gj + dj}`) ?? []) {
           if (t.b) {
             if (t.b.index <= s.b.index) continue;
             const need = FACTORY.has(s.b.itemId) && FACTORY.has(t.b.itemId) && !(s.x === t.x && s.y === t.y) ? pad : -EPS;
-            if (s.at.some((a) => t.at.some((c) => boxGap(a, c) < need))) out.push({ a: s.b, b: t.b, what: what(s.b, t.b) });
-          } else if (s.b.itemId !== COATER && !near.get(s.b.index)?.has(t.index) && !atMonitor.has(`${s.b.index} ${t.index}`)) {
+            if (s.at.some((a) => t.at.some((c) => boxGap(a, c, need) < need))) out.push({ a: s.b, b: t.b, what: what(s.b, t.b) });
+          } else if (s.b.itemId !== COATER) {
             const p = t.localOffset[0];
+            if (p.y - s.y < y0 || p.y - s.y > y1) continue;
             const ew = (Math.cos(latOf(p.y)) * 1000) / cells;
+            if ((p.x - s.x) * ew < x0 || (p.x - s.x) * ew > x1 || own?.has(t.index) || atMonitor.has(`${s.b.index} ${t.index}`)) continue;
             if (ballMeets(s, (p.x - s.x) * ew, p.y - s.y, p.z)) out.push({ a: s.b, b: t, what: what(s.b, t) });
           }
         }
@@ -340,7 +347,7 @@ export function bandProbe(B, { cells, ew }, pad = 0, strict = false) {
     const at = (s) => placed.get(s) ?? placed.set(s, boxesAt(s.boxes, latOf(s.y), (s.x * 2 * Math.PI) / cells, s.z)).get(s);
     return pairs.some(([s, t]) => {
       const need = s.x === t.x && s.y === t.y ? -EPS : roomy(s) && roomy(t) ? pad : strict ? TOUCH_M : -EPS;
-      return at(s).some((a) => at(t).some((c) => boxGap(a, c) < need));
+      return at(s).some((a) => at(t).some((c) => boxGap(a, c, need) < need));
     }) || balls.some(([s, p]) => ballMeets(s, (p.x - s.x) * ((Math.cos(latOf(p.y)) * 1000) / cells), p.y - s.y, p.z));
   };
 }

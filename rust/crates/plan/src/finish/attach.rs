@@ -377,6 +377,7 @@ fn lane(s: [i32; 2], slot: u32) -> ([[i32; 3]; 4], u8) {
 }
 
 /// 选中的一条接线
+#[derive(Clone)]
 struct Wire {
     port: usize,
     slot: u32,
@@ -390,6 +391,7 @@ struct Wire {
 }
 
 /// 选中的站位
+#[derive(Clone)]
 struct Best {
     at: [i32; 2],
     wires: Vec<Wire>,
@@ -651,15 +653,41 @@ pub fn attach_seats(
             split: false,
             ..opts.clone()
         };
-        if let (Some(l), _) = run(graph, source, &o, None, Some(sites), false) {
+        if let (Some(l), _) = run(graph, source, &o, None, Some(sites), false, &mut Memo::default()) {
             return Some(l);
         }
     }
     let mut fail = fail;
-    match run(graph, source, opts, fail.as_deref_mut(), None, false) {
-        (None, true) => run(graph, source, opts, fail, None, true).0,
+    let mut memo = Memo::default();
+    match run(graph, source, opts, fail.as_deref_mut(), None, false, &mut memo) {
+        (None, true) => run(graph, source, opts, fail, None, true, &mut memo).0,
         (got, _) => got,
     }
+}
+
+/// 同一份布局、同样的选项接好几回（换先后、不留增产剂的口），做过的不再做：
+/// 整个先后一样的那一回，结果一定一样；开头几组一样的，接到这一组时的样子也一样
+#[derive(Default)]
+struct Memo {
+    /// 没接成的几回：各组的先后（带要不要替增产剂留口），替增产剂带留过口没有，卡在哪一组（一开始就围死的没有）
+    runs: Vec<(bool, Vec<Vec<usize>>, bool, Option<Stop>)>,
+    steps: HashMap<Step, (Option<Best>, u64)>,
+}
+
+/// 卡住的那一组的口，和它们的段头是不是被前面接的线压住了（没要查的是 None）
+#[derive(Clone)]
+struct Stop {
+    ports: Vec<usize>,
+    wired: Option<bool>,
+}
+
+/// 接到哪一步了：已经接好的几组（各要不要替增产剂留口），眼下这一组，塔位让开了没有
+#[derive(PartialEq, Eq, Hash)]
+struct Step {
+    done: Vec<(bool, Vec<usize>)>,
+    ports: Vec<usize>,
+    pro: bool,
+    moved: bool,
 }
 
 /// attachStations0：第二项是这一次有没有替增产剂带留过口
@@ -670,17 +698,18 @@ fn run(
     mut fail: Option<&mut Stuck>,
     est: Option<&[Site]>,
     no_pro: bool,
+    memo: &mut Memo,
 ) -> (Option<(Layout, Vec<Seat>)>, bool) {
     // 就近分组的：有一组被先接的几座堵住时，把这一组排到最前面从头再接（AttachOpts.near），最多 NEAR_TRIES 回
     let mut first: Vec<usize> = Vec::new();
     for left in (0..if o.near { NEAR_TRIES } else { 0 }).rev() {
         let had = first.clone();
-        let got = run_once(graph, source, o, fail.as_deref_mut(), est, no_pro, &mut first);
+        let got = run_once(graph, source, o, fail.as_deref_mut(), est, no_pro, &mut first, memo);
         if got.0.is_some() || first == had || left == 0 {
             return got;
         }
     }
-    run_once(graph, source, o, fail, est, no_pro, &mut first)
+    run_once(graph, source, o, fail, est, no_pro, &mut first, memo)
 }
 
 /// 接不上时最多把卡住的那一组提前几回
@@ -692,10 +721,11 @@ fn run_once(
     graph: &Graph,
     source: &Layout,
     o: &AttachOpts,
-    mut fail: Option<&mut Stuck>,
+    fail: Option<&mut Stuck>,
     est: Option<&[Site]>,
     no_pro: bool,
     first: &mut Vec<usize>,
+    memo: &mut Memo,
 ) -> (Option<(Layout, Vec<Seat>)>, bool) {
     let mut l = source.clone();
     // 四周各留 1 格；左边伸出去的段头、出入口也要在网格里
@@ -851,6 +881,23 @@ fn run_once(
         let rank = |g: &[Item]| g.iter().flat_map(|it| &it.ports).filter_map(|p| first.iter().rposition(|q| q == p)).max().map_or(0, |i| i + 1);
         groups.sort_by_key(|g| std::cmp::Reverse(rank(g)));
     }
+    let order: Vec<Vec<usize>> = (groups.iter())
+        .map(|g| g.iter().flat_map(|it| it.ports.clone()).collect())
+        .collect();
+    let mut stuck = |fail: Option<&mut Stuck>, stop: &Stop| {
+        first.retain(|q| !stop.ports.contains(q));
+        first.extend(&stop.ports);
+        if let (Some(f), Some(w)) = (fail, stop.wired) {
+            f.wired = w;
+        }
+    };
+    if let Some((_, _, kept, stop)) = memo.runs.iter().find(|r| r.0 == no_pro && r.1 == order) {
+        if let Some(stop) = stop {
+            stuck(fail, stop);
+        }
+        return (None, *kept);
+    }
+    let mut done: Vec<(bool, Vec<usize>)> = Vec::new();
     // 这时留着的那组塔
     let shift = |n: &Site| Site {
         x: n.x + dx,
@@ -883,7 +930,32 @@ fn run_once(
             mine,
             later,
         };
-        let mut best = with_finder(|f| a.best_site(f, &ports, &place, need_pro && feeds(&group)));
+        let pro = need_pro && feeds(&group);
+        let mut pick = |a: &mut Attach, place: &Place, moved: bool| {
+            if est.is_some() {
+                return with_finder(|f| a.best_site(f, &ports, place, pro));
+            }
+            let step = Step {
+                done: done.clone(),
+                ports: ports.clone(),
+                pro,
+                moved,
+            };
+            // 出堆的次数照记：剩下的次数不够做完这一步的，照旧从头做，做到哪算哪
+            if let Some((best, n)) = memo.steps.get(&step) {
+                if pops() + n <= a.stop {
+                    a.stop -= n;
+                    return best.clone();
+                }
+            }
+            let from = pops();
+            let best = with_finder(|f| a.best_site(f, &ports, place, pro));
+            if pops() <= a.stop {
+                memo.steps.insert(step, (best.clone(), pops() - from));
+            }
+            best
+        };
+        let mut best = pick(&mut a, &place, false);
         let mut moved = false;
         if best.is_none() && !held.is_empty() && o.towers.is_some() {
             for k in &held {
@@ -893,7 +965,7 @@ fn run_once(
                 reserve: &[],
                 ..place
             };
-            best = with_finder(|f| a.best_site(f, &ports, &place, need_pro && feeds(&group)));
+            best = pick(&mut a, &place, true);
             moved = best.is_some();
             if !moved {
                 a.obs.solid.extend(held.iter().copied());
@@ -905,14 +977,14 @@ fn run_once(
                 gi += 1;
                 continue;
             }
-            for &p in &ports {
-                first.retain(|&q| q != p);
-            }
-            first.extend(&ports);
-            if let (Some(f), Some(w)) = (fail.as_deref_mut(), &wired) {
-                f.wired = ports
-                    .iter()
-                    .any(|&p| a.heads(p, f.levels).iter().any(|c| w.contains(c)));
+            let wired = (fail.as_deref().zip(wired.as_ref())).map(|(f, w)| {
+                let on = |&p: &usize| a.heads(p, f.levels).iter().any(|c| w.contains(c));
+                ports.iter().any(on)
+            });
+            let stop = Stop { ports, wired };
+            stuck(fail, &stop);
+            if est.is_none() {
+                memo.runs.push((no_pro, order, pro_kept, Some(stop)));
             }
             return (None, pro_kept);
         };
@@ -920,6 +992,7 @@ fn run_once(
             need_pro = false;
             pro_kept = true;
         }
+        done.push((pro, ports));
         a.settle(&group, best, wired.as_mut());
         if let Some(t) = o.towers.filter(|_| moved) {
             // 塔位挪开接的：照现在的样子重新选一组，选不出来这一次就不成

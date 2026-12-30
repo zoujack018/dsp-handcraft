@@ -4,10 +4,9 @@
 // 都是盖在上面的一层：图纸本身、复制的蓝图一个字不变，画布上的不接点击。布景只搭在空处，不压图、字和数；里面的东西能点。
 import { draw } from './xmas-set.js';
 import { stage } from './xmas-scene.js';
+import { F, rng } from './xmas-kit.js';
 
 export { buttonSnow, cardSnow } from './xmas-cap.js';
-
-const F = (v) => Math.round(v * 100) / 100;
 
 // ---------- 装上去 ----------
 const box = (host, cls) => { host.insertAdjacentHTML('beforeend', `<div class="xm ${cls}" aria-hidden="true"></div>`); return host.lastElementChild; };
@@ -42,8 +41,8 @@ export function columnSet(col, side, scroll, foot = () => null) {
   let frame = 0;
   const place = () => {
     if (el.parentNode !== col) col.append(el); // 栏里整块重画过：补回去
-    // 栏里有东西正在滑（计算器加目标后，外供那几格换位置）：这会儿量到的是旧位置，等都停了再摆
-    const moving = col.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && !el.contains(a.effect?.target) && a.effect?.getComputedTiming().endTime < 3000);
+    // 栏里有东西正在滑（计算器加目标后，外供那几格换位置）：这会儿量到的是旧位置，等都停了再摆；装饰自己的动画（按钮上抖下来的雪）不用等
+    const moving = col.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && !a.effect?.target?.closest('.xm') && a.effect?.getComputedTiming().endTime < 3000);
     if (moving.length) return Promise.allSettled(moving.map((a) => a.finished)).then(later);
     const at = wide.matches ? room(col, scroll(), foot(), el) : null, H = at ? Math.min(TALL, Math.floor(at[1] - at[0] - AIR)) : 0;
     if (at) { el.style.top = `${F(at[1] - H)}px`; el.style.height = `${Math.max(0, H)}px`; }
@@ -64,15 +63,13 @@ const flake = (x, y, r) => {
   }
   return `<path class="fl" d="${d}"/>`;
 };
-/** 固定种子的随机数：每次打开雪的样子一样 */
-const rng = (seed) => { let q = (seed * 48271 + 11) % 2147483647 || 7; for (let i = 0; i < 3; i++) q = (q * 16807) % 2147483647; return () => (q = (q * 16807) % 2147483647) / 2147483647; };
-
 /** 下雪的三层，由远到近：一块砖的宽、高，圆点几颗、多大，雪花几片、多大。砖的大小都不同，看不出是一块块拼的 */
 const FALL = [[310, 380, 9, 1, 0, 0], [670, 520, 11, 1.7, 3, 4.5], [1090, 640, 6, 2.4, 9, 7]];
 /** 下雪：垫在 host 最底下（图和字都在上面）。每层铺满一种砖，往下走一块砖的高就接上开头（xmas.css 的 xm-snow） */
 export function snowfall(host) {
   const layer = ([w, h, dots, r, flakes, R], i) => {
-    const q = rng(i * 7 + 21), at = () => [F(12 + q() * (w - 24)), F(12 + q() * (h - 24))];
+    const q = rng(i * 7 + 21), // 种子固定，每次打开雪的样子一样
+      at = () => [F(12 + q() * (w - 24)), F(12 + q() * (h - 24))];
     let s = '';
     for (let k = 0; k < dots; k++) { const [x, y] = at(); s += `<circle class="fd" cx="${x}" cy="${y}" r="${F(r * (0.8 + q() * 0.5))}"/>`; }
     for (let k = 0; k < flakes; k++) { const [x, y] = at(); s += flake(x, y, F(R * (0.75 + q() * 0.5))); }

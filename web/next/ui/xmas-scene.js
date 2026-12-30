@@ -2,15 +2,9 @@
 // 它只是装饰：东西画小、远景很淡、只占一边，别抢图纸（用户 12/25「留白，不要喧宾夺主」）。
 // 鼠标在这一栏里挪，各层错开的多少不同，看着有远近；每样东西点一下各有各的反应；白天灯是熄的，天黑了一盏一盏亮起来（用户 12/25「立体一点、有互动感，白天和黑夜应该有区别」）
 import { TOPS, freshPile, land, pilePath, topAt } from './xmas-pile.js';
-import { LIGHTS, SIZE, fit } from './xmas-set.js';
-
-const F = (v) => Math.round(v * 100) / 100;
-const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const rng = (seed) => { let q = (seed * 48271 + 11) % 2147483647 || 7; for (let i = 0; i < 3; i++) q = (q * 16807) % 2147483647; return () => (q = (q * 16807) % 2147483647) / 2147483647; };
-const any = (a, b) => a + Math.random() * (b - a);
-/** 放一段动画；系统要少动画时不放 */
-const play = (el, frames, ms, o = {}) => (el && !still() ? el.animate(frames, { duration: ms, easing: 'cubic-bezier(.3, .7, .3, 1)', ...o }) : null);
+import { LIGHTS, SIZE, fit, yearOn } from './xmas-set.js';
+import { F, any, art, dark, drop, hop, play, rng, still, sway, toss } from './xmas-kit.js';
+import { BODY, YEAR, citySvg, clock, fireworks } from './newyear.js';
 
 // ---------- 画景 ----------
 /** 一道坡：几个点连成的弯线，两头伸出栏外 24（错动时不露边）。返回 [坡顶的线, 填满到底的形状, 某个 x 处坡有多高] */
@@ -22,7 +16,7 @@ function ridge(q, W, H, base, swing, n) {
   return [d, `${d}V${H + 20}H-24Z`, at];
 }
 const fir = (x, y, h) => { const w = h * 0.3; return `M${F(x)} ${F(y - h)}L${F(x + w * 0.62)} ${F(y - h * 0.6)}H${F(x + w * 0.34)}L${F(x + w * 0.86)} ${F(y - h * 0.3)}H${F(x + w * 0.46)}L${F(x + w)} ${F(y + 3)}H${F(x - w)}L${F(x - w * 0.46)} ${F(y - h * 0.3)}H${F(x - w * 0.86)}L${F(x - w * 0.34)} ${F(y - h * 0.6)}H${F(x - w * 0.62)}Z`; };
-/** 远景：树林、雪山、村子三种，都是浅的，越远越淡 */
+/** 远景：树林、雪山、村子三种，跨年那几天是城里的楼（newyear.js）；都是浅的，越远越淡 */
 function farSvg(lot, W, H) {
   const q = rng(lot.seed), [line, fill, at] = ridge(q, W, H, Math.min(28, H * 0.3), 5, 3);
   let back = '', front = '';
@@ -32,7 +26,8 @@ function farSvg(lot, W, H) {
       back += `<path class="p1" d="M${F(c - w)} ${y}L${F(c)} ${F(top)}L${F(c + w)} ${y}Z"/><path class="p2" d="M${F(c)} ${F(top)}L${F(c + dx)} ${F(top + s)}l${F(-dx * 0.4)} -5l${F(-dx * 0.42)} 9l${F(-dx * 0.42)} -8l${F(-dx * 0.4)} 4Z"/>`;
     }
   }
-  if (lot.far === 'village') {
+  if (lot.far === 'city') front = citySvg(q, W, H, at);
+  else if (lot.far === 'village') {
     for (let i = 0, x = 8 + q() * 14; x < W - 20; i++) {
       const w = 10 + q() * 5, h = 8 + q() * 6, y = H - at(x + w / 2) + 5;
       if (i % 3 === 2) { front += `<path class="p1" d="${fir(x + 7, y, 15 + q() * 8)}"/>`; x += 24; continue; }
@@ -56,31 +51,27 @@ const flurry = (q, n, r, W, H, ms) => Array.from({ length: n }, () => `<b class=
 
 // ---------- 摆件 ----------
 const HEART = 'M12 21C5 15 2 11.5 2 7.5A5 5 0 0 1 12 5.5A5 5 0 0 1 22 7.5C22 11.5 19 15 12 21Z';
-/** 白天、夜里各一张叠着，换深浅色时淡过去 */
-const art = (n) => `<u class="im ${n}"></u>`;
 function prop({ name, x, y, w, h }, q) {
-  const lights = (LIGHTS[name] ?? []).map(([a, b, c, d]) => `<b class="lt" style="left:${F(a * 100)}%;top:${F(b * 100)}%;width:${F(c * 100)}%;height:${F(d * 100)}%;--i:${F(q() * 10)};background-size:${F(100 / c)}% ${F(100 / d)}%;background-position:${F((a / (1 - c)) * 100)}% ${F((b / (1 - d)) * 100)}%"></b>`).join('');
-  const in_ = {
+  const lamps = (LIGHTS[name] ?? []).map(([a, b, c, d], i) => `<b class="lt" style="left:${F(a * 100)}%;top:${F(b * 100)}%;width:${F(c * 100)}%;height:${F(d * 100)}%;--i:${F(name === 'sign' ? i * 4 : q() * 10)};background-size:${F(100 / c)}% ${F(100 / d)}%;background-position:${F((a / (1 - c)) * 100)}% ${F((b / (1 - d)) * 100)}%"></b>`), lights = lamps.join('');
+  const in_ = BODY[name]?.(lamps) ?? {
     snowman: `<span class="arm">${art('snowman-a')}</span>${art(name)}`,
     gifts: `<span class="out"></span>${art(name)}<span class="lid">${art('gifts-a')}</span>`,
     jar: `${art(name)}${lights}<span class="lid">${art('jar-a')}</span>`,
     globe: `${art(name)}${lights}<span class="glass">${Array.from({ length: 17 }, (_, i) => `<b style="left:${F(8 + q() * 84)}%;top:${F(i < 9 ? 10 + q() * 48 : 78 + q() * 12)}%"></b>`).join('')}</span>`,
-    tag: `<span class="card">${art(name)}<span class="rev">${art('tag-b')}<b>${year()}</b></span></span>`,
+    tag: `<span class="card">${art(name)}<span class="rev">${art('tag-b')}<b>${yearOn()}</b></span></span>`,
     mug: `<svg class="steam" viewBox="0 0 24 30"><path d="M8 30c-5-6 4-9 0-15s3-8 1-13"/><path d="M15 30c-4-6 4-9 0-15s3-8 1-13"/></svg><svg class="heart" viewBox="0 0 24 24"><path d="${HEART}"/></svg>${art(name)}`,
   }[name] ?? `${art(name)}${lights}`;
   return `<i class="xm-p ${name}" data-p="${name}" style="left:${F(x)}px;bottom:${F(y)}px;width:${F(w)}px;height:${F(h)}px;--w:${F(w)}px"><u class="sh"></u><span class="bd">${in_}<svg class="pile" viewBox="0 0 ${SIZE[name].join(' ')}" preserveAspectRatio="none"><path class="pf"/><path class="pt"/></svg></span></i>`;
 }
-/** 卡片背面写的年份：12 月写来年，元旦那天就是今年 */
-const year = (d = new Date()) => d.getFullYear() + (d.getMonth() === 11 ? 1 : 0);
 
 /** 一整个布景的 HTML；items 是 fit 摆好的 */
 export function sceneHtml(lot, items, W, H) {
   const q = rng(lot.seed + 5), back = items.filter((p) => p.back), small = items.filter((p) => !p.back);
   const lay = (d, s, cls = '') => `<div class="ly ${cls}" data-d="${d}">${s}</div>`;
-  // 日月挂在空着的那一边，淡淡的；地方矮就不挂
-  const top = Math.max(...items.map((p) => p.h)), sky = H < 120 || !back.length ? '' : `<i class="xm-sky" data-p="sky" style="left:${F(W * (lot.at ? 0.13 : 0.87) - 14)}px;bottom:${F(Math.min(H - 38, 14 + top * 0.82))}px"><u class="sun"></u><u class="moon"></u></i>`;
-  const stars = !sky ? '' : Array.from({ length: 7 }, () => `<b class="star" style="left:${F(q() * W)}px;bottom:${F(50 + q() * (Math.min(H, SKY) - 66))}px;--i:${F(q() * 10)}"></b>`).join('');
-  return `${lay(1, stars + sky)}
+  // 日月挂在空着的那一边，淡淡的；地方矮就不挂。灯牌矮而宽，得挂在它的星上面，挂不下就不挂
+  const sign = items[0].name === 'sign', top = Math.max(...items.map((p) => p.h), sign ? 122 : 0), high = H >= 120 && back.length, sky = !high || (sign && H < 150) ? '' : `<i class="xm-sky" data-p="sky" style="left:${F(W * (lot.at ? 0.13 : 0.87) - 14)}px;bottom:${F(Math.min(H - 38, 14 + top * 0.82))}px"><u class="sun"></u><u class="moon"></u></i>`;
+  const stars = !high ? '' : Array.from({ length: 7 }, () => `<b class="star" style="left:${F(q() * W)}px;bottom:${F(50 + q() * (Math.min(H, SKY) - 66))}px;--i:${F(q() * 10)}"></b>`).join('');
+  return `${lay(1, `<div class="fw"></div>${stars}${sky}`)}
 ${H < 96 ? '' : lay(3, svg(W, H, farSvg(lot, W, H)), 'far')}
 <div class="fall">${flurry(q, 6, 2.2, W, Math.min(H, SKY), 15000)}</div>
 ${lay(6, back.map((p) => prop(p, q)).join(''))}
@@ -92,12 +83,6 @@ ${lay(15, svg(W, H, bank(lot.seed + 2, W, H, 7, 2.5, 'g2')), 'bank')}
 const SKY = 190; // 雪从离地多高的地方飘下来
 
 // ---------- 点一下 ----------
-const drop = (host, cls, style = '') => { host.insertAdjacentHTML('beforeend', `<b class="${cls}" style="${style}"></b>`); return host.lastElementChild; };
-/** 临时放出去的一粒东西（烟、雪块、糖）：放完就撤 */
-const toss = (host, cls, style, frames, ms, o) => { if (still()) return; const e = drop(host, cls, style); play(e, frames, ms, { fill: 'both', ...o }).onfinish = () => e.remove(); };
-const sway = (el, deg, ms = 900) => play(el, [0, -1, 0.8, -0.55, 0.35, -0.15, 0].map((k) => ({ transform: `rotate(${F(k * deg)}deg)` })), ms, { easing: 'ease-in-out' });
-const hop = (el, up = 14, ms = 620) => play(el, [{ transform: 'none' }, { transform: 'scale(1.06, .92)', offset: 0.18 }, { transform: `translateY(${-up}px) scale(.97, 1.04)`, offset: 0.5 }, { transform: 'scale(1.05, .94)', offset: 0.82 }, { transform: 'none' }], ms, { easing: 'ease-in-out' });
-
 const ACT = {
   /** 树：抖一抖，枝上的雪掉下来，灯跑一圈 */
   tree(p, bd) {
@@ -164,6 +149,7 @@ const ACT = {
   },
   /** 太阳、月亮：点一下换白天、夜里，和右上角那个按钮一回事 */
   sky() { window.dsphcTheme?.(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); },
+  ...YEAR, // 跨年那九样的
 };
 /** 窗子小，点在边上几个像素也算点中 */
 function near(p, e) {
@@ -202,13 +188,15 @@ export function stage(el, col) {
   col.addEventListener('pointermove', (e) => { if (!now || e.pointerType === 'touch') return; const r = el.getBoundingClientRect(); aim(((e.clientX - r.left) / r.width) * 2 - 1, Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1))); });
   col.addEventListener('pointerleave', () => aim(0, 0));
 
+  const sky = fireworks(el, () => (now && items.some((i) => YEAR[i.name]) ? size : null)); // 跨年那几天天上放烟花
+
   /** 雪地变高：最多五个像素，把脚埋进去一点 */
   const ground = (d) => { rise = Math.min(5, rise + d); for (const g of el.querySelectorAll('.bank > svg')) g.style.transform = `translateY(${F(-rise)}px)`; };
   el.addEventListener('click', (e) => {
     const p = e.target.closest('[data-p]');
     if (!p) return;
     if (TOPS[p.dataset.p] && !(p.dataset.p === 'houses' && near(p, e))) { ground(shed(p) * 1.5); busy[p.dataset.p] = performance.now() + 3700; }
-    ACT[p.dataset.p]?.(p, p.querySelector('.bd'), e);
+    ACT[p.dataset.p]?.(p, p.querySelector('.bd'), e, sky);
   });
 
   /** 放一片雪：多半落在东西上，落到就化进那里的积雪；没碰着东西的落在雪地上。ago：已经飘了几成（刚打开时天上就有雪） */
@@ -243,6 +231,7 @@ export function stage(el, col) {
     if (!put) return;
     for (const p of el.querySelectorAll('.xm-p')) drawPile(p);
     ground(0);
+    clock(el);
     // 现在这套图都下好了再一起淡入，灯跟着一盏盏亮
     const [cls, side] = dark() ? ['night', '::after'] : ['day', '::before'];
     el.classList.add(cls);

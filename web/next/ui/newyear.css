@@ -1,0 +1,69 @@
+/* 跨年那几天的摆件（ui/newyear.js）：画法、深浅色、灯怎么亮都照 xmas.css，这里只写这九样自己的。烟花的四种颜色也在这里 */
+.day .im.sign::before { background-image: url('./xmas/sign.webp'); } .night .im.sign::after { background-image: url('./xmas/sign-n.webp'); }
+.day .im.tower::before { background-image: url('./xmas/tower.webp'); } .night .im.tower::after { background-image: url('./xmas/tower-n.webp'); }
+.day .im.lantern::before { background-image: url('./xmas/lantern.webp'); } .night .im.lantern::after { background-image: url('./xmas/lantern-n.webp'); }
+.day .im.lantern-a::before { background-image: url('./xmas/lantern-a.webp'); } .night .im.lantern-a::after { background-image: url('./xmas/lantern-a-n.webp'); }
+.day .im.wheel::before { background-image: url('./xmas/wheel.webp'); } .night .im.wheel::after { background-image: url('./xmas/wheel-n.webp'); }
+.day .im.wheel-a::before { background-image: url('./xmas/wheel-a.webp'); } .night .im.wheel-a::after { background-image: url('./xmas/wheel-a-n.webp'); }
+.day .im.wheel-b::before { background-image: url('./xmas/wheel-b.webp'); } .night .im.wheel-b::after { background-image: url('./xmas/wheel-b-n.webp'); }
+.day .im.champagne::before { background-image: url('./xmas/champagne.webp'); } .night .im.champagne::after { background-image: url('./xmas/champagne-n.webp'); }
+.day .im.champagne-a::before { background-image: url('./xmas/champagne-a.webp'); } .night .im.champagne-a::after { background-image: url('./xmas/champagne-a-n.webp'); }
+.day .im.rockets::before { background-image: url('./xmas/rockets.webp'); } .night .im.rockets::after { background-image: url('./xmas/rockets-n.webp'); }
+.day .im.rockets-a::before { background-image: url('./xmas/rockets-a.webp'); } .night .im.rockets-a::after { background-image: url('./xmas/rockets-a-n.webp'); }
+.day .im.sparklers::before { background-image: url('./xmas/sparklers.webp'); } .night .im.sparklers::after { background-image: url('./xmas/sparklers-n.webp'); }
+.day .im.calendar::before { background-image: url('./xmas/calendar.webp'); } .night .im.calendar::after { background-image: url('./xmas/calendar-n.webp'); }
+.day .im.calendar-a::before { background-image: url('./xmas/calendar-a.webp'); } .night .im.calendar-a::after { background-image: url('./xmas/calendar-a-n.webp'); }
+.day .im.popper::before { background-image: url('./xmas/popper.webp'); } .night .im.popper::after { background-image: url('./xmas/popper-n.webp'); }
+.day .im.popper-a::before { background-image: url('./xmas/popper-a.webp'); } .night .im.popper-a::after { background-image: url('./xmas/popper-a-n.webp'); }
+
+/* 灯：灯牌四个数字、星，钟楼的窗和钟面，灯笼，摩天轮一圈 */
+.xm-p.sign .lt { background-image: url('./xmas/sign-l.webp'); } .xm-p.tower .lt { background-image: url('./xmas/tower-l.webp'); } .xm-p.lantern .lt { background-image: url('./xmas/lantern-l.webp'); } .xm-p.wheel .lt { inset: 0; background: url('./xmas/wheel-l.webp') center / 100% 100% no-repeat; }
+.xm-p.sign .lt::after { inset: -14% -20%; background: radial-gradient(closest-side, rgb(255 206 110 / .22), transparent); }
+.xm-p.lantern .lt::after { inset: -35%; background: radial-gradient(closest-side, rgb(255 128 84 / .34), transparent); }
+.xm-p.wheel .lt::after { content: none; }
+[data-theme='dark'] .xm-scene.in :is(.sign, .tower, .lantern, .wheel) .sh { inset: auto -10% -12px; height: 26px; transform: none; background: radial-gradient(closest-side, rgb(255 206 110 / .26), transparent); }
+[data-theme='dark'] .xm-scene.in .lantern .sh { background: radial-gradient(closest-side, rgb(255 128 84 / .24), transparent); }
+.xm-p.sign.run .lt { animation: ny-count 3.4s calc(var(--i) * .09s) backwards; }
+@keyframes ny-count { 0% { opacity: 0; } 6%, 80% { opacity: 1; } }
+
+/* 钟面正中在左 49.5%、上 37.2%；指针照 --hh、--mm 转 */
+.xm-p .hands { inset: auto; left: 11.9%; top: 25.5%; width: 75.2%; height: auto; aspect-ratio: 1; }
+.xm-p .hands path { fill: none; stroke: var(--line); stroke-width: 6; stroke-linecap: round; }
+.xm-p .hands .ny-m { stroke-width: 4; transform: rotate(var(--mm)); } .xm-p .hands .ny-h { transform: rotate(var(--hh)); }
+.xm-p .hands circle { fill: var(--line); }
+
+/* 灯笼各绕自己的挂钩晃，轮子绕轴转，吊舱挂在圈上 */
+.xm-p .lan.l { transform-origin: 19.2% 8.2%; clip-path: inset(-20% 55% -20% -30%); } .xm-p .lan.r { transform-origin: 80.8% 8.2%; clip-path: inset(-20% -30% -20% 55%); }
+.xm-p .whl { inset: auto; left: 4.75%; top: 0; width: 90.5%; aspect-ratio: 1; }
+.xm-p .cab { inset: auto; width: 13.4%; aspect-ratio: 184 / 227; margin: -1.5% 0 0 -6.7%; transform-origin: 50% 9%; }
+.xm-p .tube { pointer-events: none; }
+
+/* 仙女棒的火花：天黑了自己烧着，白天点了才着 */
+.xm-p .spk { inset: auto; width: 20px; height: 20px; margin: -10px 0 0 -10px; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.xm-p .spk path { fill: none; stroke: var(--fa); stroke-width: 1.1; stroke-linecap: round; }
+.xm-p.lit .spk, [data-theme='dark'] .xm-scene.in .spk { opacity: 1; animation: ny-spk .9s calc(var(--i) * -.23s) steps(4) infinite; }
+@keyframes ny-spk { 0% { transform: rotate(0) scale(.75); } 50% { transform: rotate(50deg) scale(1.05); } 100% { transform: rotate(100deg) scale(.75); } }
+.xm-p :is(.bit, .foam, .bub, .smoke, .conf) { position: absolute; pointer-events: none; }
+.xm-p .bit { width: 1.6px; height: 1.6px; border-radius: 50%; background: var(--fa); }
+.xm-p .foam { aspect-ratio: 1; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .8px var(--line); }
+.xm-p .bub { width: 2px; height: 2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px var(--line); }
+.xm-p .smoke { width: 8px; height: 8px; border-radius: 50%; background: var(--g1); box-shadow: 0 0 0 1px var(--gh); }
+.xm-p .conf { width: 4px; height: 3px; box-shadow: 0 0 0 .6px var(--line); } .xm-p .conf.r { width: 2px; height: 7px; }
+
+/* 日历上的数字：大的是日，红条上小的是月 */
+.xm-p :is(.pg, .torn) b { position: absolute; text-align: center; font-family: var(--font-num); font-weight: 700; line-height: 1; }
+.xm-p .dy { inset: 34% 12% auto 4%; font-size: calc(var(--w) * .46); color: #10263f; }
+.xm-p .mo { inset: 14.5% 9% auto 3%; font-size: calc(var(--w) * .17); color: #f6ebdd; }
+[data-theme='dark'] .xm-p .dy { color: #111114; } [data-theme='dark'] .xm-p .mo { color: #d6d1d8; }
+.xm-p .torn { transform-origin: 50% 27%; pointer-events: none; }
+
+/* 烟花：细线，不发光 */
+.xm-scene { --fa: #d9a441; --fb: #c8323c; --fc: #de9a9c; --fd: #5b7da6; }
+[data-theme='dark'] .xm-scene { --fa: #f0c56c; --fb: #d9565e; --fc: #dfa6aa; --fd: #8aa6cc; }
+.xm-scene .fw { position: absolute; inset: 0; }
+.xm-scene .fw .ny-tr { position: absolute; width: 1.2px; height: 11px; border-radius: 1px; background: var(--fa); }
+.xm-scene .fw .ny-bm { inset: auto; }
+.xm-scene .ny-bm path { fill: none; stroke: var(--c); stroke-width: 1.1; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.xm-scene .ny-bm circle { fill: var(--c); }
+.ny-bm .fa { --c: var(--fa); } .ny-bm .fb { --c: var(--fb); } .ny-bm .fc { --c: var(--fc); } .ny-bm .fd { --c: var(--fd); }
+@media (prefers-reduced-motion: reduce) { .xm-scene .fw { display: none; } }

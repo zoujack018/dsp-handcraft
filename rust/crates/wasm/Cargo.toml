@@ -17,6 +17,7 @@ flow = { path = "../flow" }
 fold = { path = "../fold" }
 golden = { path = "../golden" }
 model = { path = "../model" }
+pack = { path = "../pack" }
 plan = { path = "../plan" }
 indexmap.workspace = true
 
