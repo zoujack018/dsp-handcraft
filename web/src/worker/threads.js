@@ -1,6 +1,7 @@
 // 网页后台（web/src/worker.js）的一段：帮手线程、搜索引擎（Rust）的取用和记账。
-import { compileEngine, countFallback, engineCounts, setEngine } from '../../../src/plan/rust-engine.js';
+import { countFallback, engineCounts, setEngine } from '../../../src/plan/rust-engine.js';
 import { helperPool } from '../helper-pool.js';
+import { engineFile } from './engine-file.js';
 import { hub } from './state.js';
 
 export const { poolReady, now: currentPool } = helperPool(
@@ -18,7 +19,7 @@ export function engineInit(msg) {
 export function engineLoad() {
   if (!hub.engineWasm) return null;
   if (!hub.engineReady) {
-    hub.engineReady = compileEngine(hub.engineWasm).then(
+    hub.engineReady = engineFile(hub.engineWasm).then(
       (module) => {
         hub.engineGot = { module };
         self.postMessage({ type: 'engineState', state: 'ready' });

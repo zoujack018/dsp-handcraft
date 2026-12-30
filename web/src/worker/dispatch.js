@@ -67,8 +67,10 @@ export async function dispatch(msg) {
   }
   if (msg.type === 'part') return shareReply(msg);
   if (msg.type === 'prefetch') {
-    prefetchParts(); // 页面 load 完了：把按需下载的几块先下好
-    if (hub.engineWant === 'rust') engineLoad()?.then(warmUp); // 开页时就开着「Rust 加速」：wasm 也先取好、编好
+    // 页面空下来了：先取 Rust 引擎、编好，排哪张图都用它；只在某几种排法用到的那几块等它下完再下，不分它的网速
+    const engine = hub.engineWant === 'rust' ? engineLoad() : null;
+    if (!engine) prefetchParts();
+    else engine.then(() => { prefetchParts(); warmUp(); });
     return;
   }
   if (msg.type === 'cancel') {

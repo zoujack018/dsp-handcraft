@@ -206,7 +206,7 @@ let planSeq = 0, shownSeq = 0, copiedSeq = 0, likedSeq = 0, sent = null, seqTop 
 /** 下一张的编号：全球回头看排好的图时 planSeq 会变回那一张的，新的一张从最大的往后数 */
 const nextSeq = () => { planSeq = seqTop = Math.max(seqTop, planSeq) + 1; };
 /** broken：Rust 引擎的 wasm 取不到（页面已经改回 JS），上报时记一次，免得看着像本来就照 JS 排的（同旧版 engineOf） */
-const reportCtx = (seq = planSeq) => ({ seq, benchMs: runBenchMs, params: sent, machines: ui.fc?.machines ?? null, broken: st.rust === '1' && ui.rustOff });
+const reportCtx = (seq = planSeq) => ({ seq, benchMs: runBenchMs, params: sent, machines: ui.fc?.machines ?? null, broken: st.rust === '1' && ranOff });
 const forReport = (params) => reportParams(params, { rust: st.rust === '1' && !ui.rustOff && RUST_SITE, xmas: xmasOn() });
 /** 上报那块（report.js）：与后台代码一起取（不挡首屏），之后上报都等它；取的时候顺便接上「页面脚本出错也报」 */
 let RP = null;
@@ -964,6 +964,7 @@ function sheetPct() {
   return null;
 }
 function startRun(improve, seconds, base = 0) {
+  ranOff = ui.rustOff;
   const est = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
   ui.run = { improve, est, base, t0: performance.now(), best: '', space: null, over: false, timed: !!est, stage: '', search: null, finish: null };
   put('live', improve ? '开始优化' : '开始生成');
@@ -973,6 +974,7 @@ function finishRun() {
   if (ui.run) put('live', ui.run.improve ? '优化结束' : '生成结束');
   ui.run = null;
   cancelAnimationFrame(raf);
+  if (rustBack()) fcLater = true;
   if (fcLater) { fcLater = false; forecast(); }
 }
 /** 预计用时的算法变了（测完速、Rust 引擎加载失败）：重问预告；正在排的先不问（预告会换掉这次在用的那份），排完再问 */
@@ -1037,6 +1039,7 @@ let planIP, lastParams = null; // 交给后台的上一份
 let shown = null; // 上一张排完的（排不成的也算，点了停下的不算）{ params, flow, other }：不留整张图，占内存
 function runPlan(params, { force = false, timed = true, rescue = false, elapsed = 0, swap = false } = {}) {
   dropPaused(); // 暂停着的那一份不接着排了
+  if (rustBack(true)) fcLater = true; // 到时限改切块的，中间没有收尾那一步
   const lean = !!params.calcCount;
   if (!swap && !force) cells = {};
   cutFor = null;
@@ -1120,7 +1123,7 @@ function beltTimeout(id, params, t0, rescue = false) {
   pauseWait = { id, params, why, timer, elapsed: ms, rescue, was };
 }
 /** 停下时的预计和做完几成：「强制继续」接着排时沿用（同旧版） */
-const keepRun = () => { const { base, est, search, finish, stage } = ui.run; return { base, est, search, finish, stage }; };
+const keepRun = () => { const { base, est, search, finish, stage } = ui.run; return { base, est, search, finish, stage, off: ranOff }; };
 /** 后台暂停好了（worker.js 的 pause）：弹窗问，「强制继续」接着排这一份；切得成块的停掉它、同一个种子改切块排，用时接着算 */
 function onPaused(id, up) {
   if (pauseWait?.id !== id) return;
@@ -1156,6 +1159,7 @@ function forceOn() {
     nextSeq();
     reqId = id; // 接着认这一份的进度和结果
     startRun(false, 0, was.base);
+    ranOff = was.off; // 弹窗开着时引擎可能换回来了，这一份还是先前那样排的
     Object.assign(ui.run, was, { t0: ui.run.t0 - (elapsed - was.base) }); // 还是那一份：后台报的预计从它开头算起，已用也从那时算，只扣掉弹窗等的
     engine.send({ type: 'resume', id });
     look('run');
@@ -2333,8 +2337,11 @@ async function onImproved(d) {
 }
 
 // ---------- Rust 引擎：后台的搜索交给它（wasm）。一直开着，左栏没有开关（用户 12/28） ----------
-// 打开时后台马上去取 wasm，生成、继续优化不等它（编好以前照 JS 排）；取不到、编不成（后台回 engineFail）或 60 秒还没编好：这次打开都照 JS 排，不再试
+// 打开时后台马上去取 wasm，生成、继续优化不等它（编好以前照 JS 排）；取不到、编不成（后台回 engineFail）：这次打开都照 JS 排，不再试。
+// 60 秒还没编好：先照 JS 排（等着引擎的大图不能一直等），网慢的后来下完了，从下一张起换回来
 let rustTimer = 0, rustReady = false;
+let rustLate = ''; // 等满 60 秒先关掉的：'wait' 还在下，'ready' 下完了、等手上这张排完再换
+let ranOff = false; // 正在排、刚排完的这张，排的时候引擎关着（上报用：收尾时先换回来再报）
 /** 能跑 Rust 引擎的网址（rust/LICENSE：只许在作者自己的网站上用，名单在 src/plan/engine.js）：名单外的照 JS 排；
  *  地址带 ?engine=rust / ?engine=js 的开页时照它（量 Rust 版用，同旧版） */
 const RUST_SITE = !DSQ && engineSiteAllowed(location.href);
@@ -2347,16 +2354,35 @@ const cutOn = () => RUST_SITE && !ui.rustOff;
 }
 function rustWait(on) {
   clearTimeout(rustTimer);
-  if (on) rustTimer = setTimeout(rustFailed, 60000);
+  if (on) rustTimer = setTimeout(() => { rustOff(); rustLate = 'wait'; }, 60000);
 }
 function rustState(state) {
-  if (ui.rustOff) return;
+  if (ui.rustOff) {
+    if (state !== 'ready' || !rustLate) return;
+    rustLate = 'ready';
+    if (!rustBack()) return;
+    render();
+    return reforecast();
+  }
   if (state === 'ready') rustReady = true;
   rustWait(state === 'loading' && st.rust === '1');
 }
+/** 晚到的引擎换回来；在排的那张不动，排完（finishRun）、排下一张（runPlan，fresh）时再换。换了回 true */
+function rustBack(fresh = false) {
+  if (rustLate !== 'ready' || (ui.run && !fresh)) return false;
+  rustLate = '';
+  ui.rustOff = false;
+  rustReady = true;
+  engine.send({ type: 'useEngine', engine: 'rust' });
+  return true;
+}
 function rustFailed() {
+  rustLate = '';
+  rustOff();
+}
+function rustOff() {
   if (ui.rustOff) return;
-  ui.rustOff = true;
+  ui.rustOff = ranOff = true;
   engine.send({ type: 'useEngine', engine: 'js' });
   rustWait(false);
   render();
@@ -2402,6 +2428,7 @@ function whenNetIdle(fn) {
   tick();
 }
 async function begin() {
+  if (rustLate) { rustLate = ''; ui.rustOff = false; } // 换了后台线程，没下完的跟着没了：重新等
   const start = engine.start();
   doing = null;
   mark(engineGen ? 'idle' : 'open'); // 后台线程换过的不是刚打开

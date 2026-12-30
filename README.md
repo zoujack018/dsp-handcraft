@@ -75,6 +75,7 @@ Layouts are computed in your browser. To learn what needs fixing, the page sends
 
 ## Recent changes
 
+- **5.1.5** On a slow connection the faster Rust engine is no longer lost for the whole visit. If it takes more than a minute to download, blueprints use the older engine only until it arrives, then the next one switches over; before, you had to refresh the page. The engine now downloads ahead of the parts few people need, and is not downloaded again after an update that leaves it unchanged. Layouts are unchanged.
 - **5.1.4** Shorter waits, most of all for big blueprints. Lines too large to lay out in one piece, and Planet blueprints, now take about a third less time. Other lines that take several seconds are roughly a tenth faster. That is on a 12-thread computer; with fewer threads the gain is smaller. Blueprints stay the same size on average, though some come out arranged a little differently. A few lines can take a second or two longer than before. Until January 1, the side panels show a 2027 sign, fireworks and other New Year pieces; click them. The buttons at the bottom left are lined up.
 - **5.1.3** Usage and error reports now go to our own domain, `report.dspbp.com`; the old address could not be reached from mainland China. If the whole generator page crashes, your next visit to it reports which step it was on, what was being generated, and your browser's name and version and operating system. Layouts are unchanged.
 - **5.1.2** Redundancy now works on Gravity Matrix lines. These have a dozen or more steps running flat out, so a machine or two was never enough; each of those steps now gets one extra machine in the first layout. On 158 lines we tested, the average wait fell from 5.6 to 4.3 seconds and full rate came about a minute sooner, with blueprints about 3% larger. When a layout has to be redone to steady its output, a few arrangements are tried instead of one. Other products take about as long as before.
@@ -207,6 +208,7 @@ https://dspbp.com/calc/ 专门算配比：选目标和每分钟产量，列出�
 
 ## 最近更新
 
+- **5.1.5** 网慢的也能用上新引擎。引擎一分钟还没下完的，先用旧的排，下完以后下一张自动换过来，以前要刷新页面才换。引擎先下，不常用的几块代码排在它后面；网站更新了、引擎没变的，不用再下一遍。排出来的图不变。
 - **5.1.4** 等得更少，大图最明显：一整张排不下、要切块拼的大产线和「全球」都少等三分之一左右，别的要等好几秒的产线快一成左右。这是 12 线程的电脑，线程少的省得少一些。蓝图平均一样大，有些排法和以前稍有不同；个别产线会比以前多等一两秒。到 1 月 1 日为止，左右两栏换成 2027 灯牌、烟花这些跨年的小摆件，点一下有反应。左下角的按钮重新对齐了。
 - **5.1.3** 使用和出错记录改发到自己的域名 `report.dspbp.com`，以前那个地址国内多半打不开。生成器整页崩溃的，下次打开时补报崩在哪一步、当时在排什么，并带上浏览器的名字和版本、系统的名字。排出来的图不变。
 - **5.1.2** 「冗余设计」对引力矩阵也管用了：这种产线有十几道工序都正好开满，多放一两台不够，现在头一张就给这些工序各多放一台。试过的 158 道，平均从等 5.6 秒变成 4.3 秒，早一分钟左右满产，图大 3% 左右。产量不稳要再排的，会换几个排法试，不再只试一次。别的产物快慢和以前差不多。

@@ -17,7 +17,7 @@ export const hub = {
   // 换引擎只在开排一份之前（run、improve 里的 engineApply）：正在排的那份照旧用原来的。换时这个线程自己换，再发给每个开着的帮手线程
   // （WebAssembly.Module 能结构化克隆）；帮手线程按收到的先后处理消息，所以下一份活之前就换好了，后开的帮手线程开线程时交过去（makePool 的 spawn）。
   // 开排时 wasm 还没下载、编好的不等它：这一份照 JS 排（记成退回「loading」），编好以后的下一份才交给 Rust。
-  // 用的人很多在网慢的地方，wasm 压缩后也有约 600 KB，刚打开就点「生成蓝图」不能比关着 Rust 慢。
+  // 用的人很多在网慢的地方，wasm 压缩后也有约 1.6 MB，刚打开就点「生成蓝图」不能比关着 Rust 慢。
   // Node 里（命令行、考卷；在 Node 里加载这个文件跑的测时间、网页口径考卷，init 不给 wasm 的地址）只换开关、不发模块：
   // 各线程照旧看环境变量 DSP_ENGINE（没有就是 engine.js 的默认），自己读 wasm 文件（rust-engine.js 的 nodeBytes）
   engineWant: engineMode(), // 页面要哪份：'js' | 'rust'
