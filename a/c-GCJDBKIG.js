@@ -1,1 +1,0 @@
-var r=({south:s,north:c})=>s.x*s.y+c.x*c.y;function a(s){if(!s.cross&&!s.mosaic)return s.metrics?.space?.space??null;let c=s.cross?r(s.cross):s.mosaic.w*s.mosaic.h,e=s.cells?.used;return e>0&&e<=c?e/c:null}export{r as a,a as b};
