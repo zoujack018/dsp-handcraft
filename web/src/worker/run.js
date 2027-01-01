@@ -4,7 +4,7 @@ import { needsGroundLoop } from '../../../src/fractionate/tech.js';
 import { LAT_BANDS } from '../../../src/gamedata.js';
 import { CUT_SECONDS_FROM, HOPE_MS } from '../../../src/plan/big/worth.js';
 import { ahead } from '../../../src/plan/calm.js';
-import { EFFORT_ARRAY, ROUND_LANES, WHOLE_MACHINES } from '../../../src/plan/tuning-live.js';
+import { EFFORT_ARRAY, FRESH_STEP, FRESH_TIMES, FRESH_WITHIN_MS, ROUND_LANES, WHOLE_MACHINES } from '../../../src/plan/tuning-live.js';
 import { BELT_TIME_FACTOR, BELT_TIME_REF_BENCH_MS } from '../limits.js';
 import { sprayOf } from '../line-tech.js';
 import { wholeOrCut } from './beside.js';
@@ -16,7 +16,7 @@ import { launchOnly, launchRun } from './launch.js';
 import { lineRun } from './line.js';
 import { lineInput, plannedCalc, zoneOf } from './params.js';
 import { NO_ENGINE, bigReason, lineMachines, plainOf, planetFull } from './planet.js';
-import { cancelled, stageMsg } from './progress.js';
+import { cancelled, skipped, stageMsg } from './progress.js';
 import { hub } from './state.js';
 import { helperCount, rustNow } from './threads.js';
 import { towerRun } from './tower.js';
@@ -24,7 +24,51 @@ import { drawnOk } from './upgrade.js';
 
 const PLAIN_STAGE = '没排成，换个台数再排一张';
 
+/**
+ * 点「生成蓝图」。没排成、花的时间又不长的，自己换一组随机数再排，最多 FRESH_TIMES 回：同玩家再点一次「生成蓝图」，不用玩家自己点。
+ * 都不成的交头一回那份。排得成的走不到这里，图和用时都不变
+ */
 export async function run(p, id = 0) {
+  const t0 = performance.now(), d = await once(p, id);
+  if (!worthAgain(p, d)) return d;
+  const rest = () => new Promise((go) => setTimeout(go)); // 没有帮手线程的整回占着线程：两回之间让一下，玩家点的「停下」才进得来
+  const { targets, frac } = goalsOf(p), cuts = !p.calcCount && wantsBig(p, targets, frac);
+  await rest();
+  for (let k = 1, took = performance.now() - t0; k <= FRESH_TIMES && performance.now() - t0 <= FRESH_WITHIN_MS && !cancelled.has(id); k++) {
+    const t = performance.now(), before = hub.lastLine;
+    skipped('换随机数', '前面的', '没排成', took);
+    stageMsg(id, '', null, cuts, !cuts); // 页面从现在起计时；先切块的不计时，切不成改排整条时 again 自己会计
+    hub.carried = (t - t0) / 1000;
+    let next;
+    try {
+      next = await once({ ...p, again: (p.again || 0) + FRESH_STEP * k }, id);
+    } catch (e) { // 头一回的结果还在，别让这回的错盖掉
+      if (!cancelled.has(id)) console.warn('[dsp-handcraft] 换随机数再排出错：', e);
+      next = { error: e.message };
+    } finally {
+      hub.carried = 0;
+    }
+    if (cancelled.has(id)) return next;
+    if (drawnOk(next)) return next.ms > 0 ? { ...next, ms: performance.now() - t0 } : next;
+    hub.lastLine = before;
+    if (next.full) return next; // 拼起来才知道一个星球放不下：再换也一样，说这句
+    if (faults(next) === faults(d)) break; // 两回毛病一模一样：分拣器太慢这类，换多少回都一样
+    took = performance.now() - t;
+    await rest();
+  }
+  return d.ms > 0 ? { ...d, ms: performance.now() - t0 } : d;
+}
+/** 换随机数有没有用：只有「整条产线」的有。一个星球放不下的、代码没下下来的、量数用的不再排 */
+function worthAgain(p, d) {
+  if (!d || drawnOk(d) || d.full || d.partsFailed || p.big === '1' || p.whole || p.layout === 'tower' || p.layout === 'flat') return false;
+  const { targets, frac } = goalsOf(p);
+  return !tooWide(p, targets, frac);
+}
+
+const faults = (d) => d.error ?? JSON.stringify([d.penalties?.map((x) => x.msg), d.check?.errors]);
+
+/** 排一回。run 在外面管排不成时换随机数 */
+export async function once(p, id) {
   if (p.calcCount) p = { ...p, even: false, big: '0', kept: { even: p.even, big: p.big } }; // 关了「冗余设计」：台数照量产计算器的（params.js 的 plannedCalc），别的加台、减台都不做；也不切块，切开每块各凑整台，台数反而更多
   const { targets, frac } = goalsOf(p);
   if (p.layout === 'tower') return towerRun(targets, frac, p);
@@ -61,13 +105,14 @@ export async function run(p, id = 0) {
   const t0 = performance.now();
   /** 换一种排法：前面用掉的时间算进预计和用时 */
   const instead = async (job) => {
-    const used = performance.now() - t0;
-    hub.carried = used / 1000;
+    const used = performance.now() - t0, before = hub.carried;
+    hub.carried = before + used / 1000;
+    skipped('换一种排法', '前面的', '没排成', used);
     try {
       const d = await job();
       return d?.ms > 0 ? { ...d, ms: d.ms + used } : d;
     } finally {
-      hub.carried = 0;
+      hub.carried = before;
     }
   };
   /** 要多少出多少改过台数、分带的，排不下时换成原来的台数；没改过的给 null */
@@ -113,6 +158,12 @@ export async function run(p, id = 0) {
   // 高纬度整条排出来高过 50 行、又没跨成线的，那里贴不下，也算没排成
   if (good(d) || cancelled.has(id) || !rescue) {
     first.side?.quit();
+    if (!drawnOk(d) && !cancelled.has(id) && canRescue(p, targets, frac, true)) { // 感应塔、2013 分拣器的平常不切块，整条排不成了拿它兜底
+      console.info('[dsp-handcraft] 整条线没排成，切成块兜底');
+      stageMsg(id, '', null, true); // drawn：页面别再计时
+      const cut = await instead(() => bigRun(p, id).catch(() => null));
+      if (cut && (cut.full || drawnOk(cut) || cancelled.has(id))) return cut; // full：拼起来才知道一个星球放不下，说这句
+    }
     return cutHint(d, p, targets, frac);
   }
   console.info('[dsp-handcraft] 整条线没排成，切成块排');

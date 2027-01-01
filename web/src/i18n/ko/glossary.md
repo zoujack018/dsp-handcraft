@@ -6,6 +6,7 @@
 |---|---|---|
 | 蓝图 | blueprint | 청사진（游戏的叫法） |
 | 蓝图生成器 | Blueprint Generator | 청사진 생성기（页头、信标写 DSP 청사진 생성기） |
+| 戴森球生成器 | Sphere Generator | 스피어 생성기（顶栏标签；全名 다이슨 스피어 생성기） |
 | 量产计算器 | Production Calculator | 생산 계산기 |
 | 生成蓝图 | Generate blueprint | 청사진 생성 |
 | 复制蓝图 | Copy blueprint | 청사진 복사（「复制」游戏叫 복사；「已复制」照游戏的「제조법 복사 완료」写 복사 완료） |

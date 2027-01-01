@@ -19,7 +19,7 @@ export const LEGACY_NEW_ROOT = '/new';
 export const newUrl = (path) => `${NEW_ROOT}${path}`;
 
 /** 每个工具在语言入口下的路径（中文入口在根目录，外语是 /en/ 这样） */
-export const TOOL_PATH = { calc: 'calc/', gen: '', viewer: 'viewer/', seed: 'seed/', tips: 'tips/' };
+export const TOOL_PATH = { calc: 'calc/', gen: '', sphere: 'sphere/', viewer: 'viewer/', seed: 'seed/', tips: 'tips/' };
 
 /** 游戏资料只有这几个入口（同 web/site.js 的 TIPS_LANGS，测试对着查），别的语言去英文那页，同旧版 */
 const TIPS_DIRS = ['', 'zh-hant', 'en'];
@@ -31,8 +31,8 @@ export const toolHref = (tool, lang = '') => {
   return newUrl(`/${dir ? `${dir}/` : ''}${TOOL_PATH[tool] ?? ''}`);
 };
 
-/** 同一个工具旧版的地址（前面加 /ov）；search 是现在地址里的 ?s=… 这类，原样带过去（旧版本来就认分享短码）；path 是工具里的某一页（游戏资料的一章，两版地址一样） */
-export const oldHref = (tool, { lang = '', search = '', path = toolHref(tool, lang) } = {}) => {
+/** 同一个工具旧版的地址（前面加 /ov）；戴森球生成器没有旧版，去旧版的蓝图生成器；search 是现在地址里的 ?s=… 这类，原样带过去（旧版本来就认分享短码）；path 是工具里的某一页（游戏资料的一章，两版地址一样） */
+export const oldHref = (tool, { lang = '', search = '', path = toolHref(tool === 'sphere' ? 'gen' : tool, lang) } = {}) => {
   const p = path.startsWith(`${LEGACY_NEW_ROOT}/`) ? path.slice(LEGACY_NEW_ROOT.length) : path;
   return `${p.startsWith(`${OLD_ROOT}/`) ? '' : OLD_ROOT}${p}${search}`;
 };

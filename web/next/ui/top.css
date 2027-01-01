@@ -40,7 +40,7 @@ html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) {
 @keyframes nx-going { from { transform: scaleX(0); } to { transform: scaleX(.9); } }
 
 .nx-more { display: none; }
-/* 手机（样图 8）：顶栏两行。第一行站名，右边「分享」「更多」（语言、深浅色、源代码、旧版收进「更多」）；第二行五个工具，放不下横着滚 */
+/* 手机（样图 8）：顶栏两行。第一行站名，右边「更多」（语言、深浅色、源代码、旧版收进「更多」）；第二行六个工具，放不下横着滚 */
 @media (max-width: 640px) {
   .nx-top { height: 88px; }
   .nx-top-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px 44px; overflow: visible; }
@@ -55,7 +55,7 @@ html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) {
   .nx-tab { flex: none; }
   .nx-tab.on::after, .nx-ink, .nx-tab.going::before { bottom: -15px; }
 }
-/* 手机窄时把空白让给五个工具，长译名仍能横滚。 */
+/* 手机窄时把空白让给这排工具，长译名仍能横滚。 */
 @media (max-width: 432px) {
   .nx-tabs { padding-inline: 10px; gap: 10px; justify-content: space-between; }
 }
@@ -83,7 +83,7 @@ html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) {
   html:not([lang^='zh']) .nx-top-r > :is([data-act="theme"], a:not(.nx-old)) { display: none; }
   html:not([lang^='zh']) .nx-more { display: flex; }
 }
-/* 还放不下（窄窗口、俄文、法文）：中间五个工具自己横着滑，右边不动。当前那个滑到看得见的地方在 topbar.js */
+/* 还放不下（窄窗口、俄文、法文）：中间这排工具自己横着滑，右边不动。当前那个滑到看得见的地方在 topbar.js */
 @media (width > 640px) {
   .nx-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .nx-tab { flex: none; }
@@ -91,11 +91,11 @@ html.vt-nav::view-transition-old(root), html.vt-nav::view-transition-new(root) {
 @media (1152px <= width < 1500px) {
   html:not([lang^='zh']) .nx-tabs { gap: 16px; }
 }
-/* 俄文、法文、西文的五个工具名最长：窄一点就收右边那两个，间隔也小一点，头尾不被切掉 */
+/* 俄文、法文、西文的工具名最长：窄一点就收右边那两个，间隔也小一点，头尾不被切掉 */
 @media (1400px <= width < 1560px) {
   html:is(:lang(ru), :lang(fr), :lang(es)) .nx-top-r > :is([data-act="theme"], a:not(.nx-old)) { display: none; }
   html:is(:lang(ru), :lang(fr), :lang(es)) .nx-more { display: flex; }
 }
 @media (1152px <= width < 1400px) {
-  html:is(:lang(ru), :lang(fr), :lang(es)) .nx-tabs { gap: 12px; font-size: 13px; }
+  html:is(:lang(ru), :lang(fr), :lang(es)) .nx-tabs { gap: 10px; font-size: 13px; }
 }

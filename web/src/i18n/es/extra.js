@@ -1434,6 +1434,7 @@ export default {
   '要做的东西太多，{0}': 'Demasiado por hacer, {0}',
   '加载中': 'Cargando',
   '排第 {0}/{1} 张': 'Disposición {0}/{1}',
+  '再排第 {0}/{1} 张': 'Disposición {0}/{1}',
   '超时或线程出错': 'Tiempo agotado o error del hilo',
   '「{0}」这一块排不出来。把产量调小一点，或者再点一次「生成蓝图」。': 'No se puede distribuir el bloque "{0}". Baja la producción o pulsa otra vez "Generar plano".',
   '拼图': 'Montaje',

@@ -171,6 +171,105 @@ export const ABOUT_ES = {
     ],
   },
   // 种子查找器
+  sphere: {
+    title: 'Generador de Esferas de Dyson para Dyson Sphere Program',
+    lead: [
+      'Obtén una tanda de esferas de Dyson al azar, elige la que te guste, copia el plano y pégalo en el juego.',
+      'Hay diseños hechos con Caparazones Dyson y otros con velas solares. Puedes cambiar los colores, escribir tu propio texto o poner tus imágenes.',
+      'En cada una se indica cuántas velas solares y cohetes necesita y cuánta energía genera.',
+      'Es gratis y funciona en el navegador, sin instalar nada ni registrarse.',
+    ],
+    faqTitle: 'Preguntas frecuentes',
+    faq: [
+      {
+        q: '¿Cómo pego el plano en el juego?',
+        a: [
+          'Haz clic en "Copiar plano". En el juego, abre el panel de Esfera de Dyson, elige una estrella y, en "Todas", haz clic en "Pegar Código de plano". La esfera no debe tener nodos.',
+          'Para un diseño de una capa, añade antes una capa vacía y pon el radio y los ángulos como indica "Cómo pegarlo", a la derecha. Después selecciona esa capa y haz clic en "Pegar Código de plano".',
+          'Para un diseño de velas solares, haz clic en "Pegar Código de plano" en "Enjambre de Dyson". Sustituye las órbitas actuales. Después elige una órbita en cada Catapulta Electromagnética de Riel.',
+        ],
+      },
+      {
+        q: '¿Puedo pegar solo una capa?',
+        a: ['Sí. A la derecha, en "Cada capa", haz clic en "Copiar". En el juego, selecciona una capa vacía y haz clic en su "Pegar Código de plano".'],
+      },
+      {
+        q: '¿Qué diseños hay?',
+        a: [
+          'Decenas de diseños de Caparazón Dyson: flores, frutas, edificios, figuras geométricas e incluso "Noche estrellada".',
+          '"Velas" usa solo velas solares, "Franjas" rodea únicamente el ecuador, y "Una capa" y "Multicapa" se separan por el número de capas.',
+          'Si no te gusta ninguno, haz clic en "Ver otros": las formas y los colores se vuelven a sortear.',
+        ],
+      },
+      {
+        q: '¿Puedo escribir mi texto o poner mis imágenes?',
+        a: [
+          'Sí, haz clic en "A medida". El texto admite 16 caracteres como máximo.',
+          'Puedes poner una o dos imágenes. Con dos, una va en el frente y otra en el dorso. Una imagen alargada también puede dar la vuelta entera a la esfera.',
+        ],
+      },
+      {
+        q: '¿Puedo cambiar los colores?',
+        a: [
+          'Sí. Elige abajo una combinación de colores o haz clic en una muestra de color para elegirlo tú.',
+          'Diseños como "Calabaza tallada" y "Sandía" tienen algunos colores fijos que no cambian.',
+        ],
+      },
+      {
+        q: '¿Qué nivel de "Sistema de Estrés de Esfera de Dyson" necesito?',
+        a: [
+          'A la derecha se indica el nivel que pide la esfera.',
+          'Cada nivel permite poner nodos 15° más lejos del ecuador. El nivel 6 llega a los polos.',
+          'Con un nivel bajo, elige "Franjas": basta el nivel 1 o 2. Los diseños de velas solares no necesitan esta tecnología.',
+        ],
+      },
+      {
+        q: '¿Cómo se calcula la energía generada?',
+        a: [
+          'Se calcula con todos los cohetes y velas solares ya en su sitio.',
+          'Pon arriba a la izquierda la luminosidad de tu estrella y la energía cambiará con ella. La luminosidad aparece en la información de la estrella en el juego.',
+          'Parte se pierde al bajar al suelo. Lo que puedes usar está a la derecha, en "Llega a la red".',
+        ],
+      },
+      {
+        q: '¿Cabe en mi estrella?',
+        a: [
+          'El tamaño está pensado por defecto para el sistema inicial. "Faro", "Copa dorada" y "Jarrón" son demasiado grandes para él y están hechos para una estrella tipo A.',
+          'A la derecha se indica con qué estrella se ha calculado y cuál es el radio máximo.',
+          'Si un radio no vale, el juego lo mueve solo.',
+        ],
+      },
+      {
+        q: '¿Por qué los colores se ven más oscuros en el juego?',
+        a: [
+          'El Caparazón Dyson solo muestra color en las líneas del dibujo, por eso se ve más oscuro que en la página. Los colores guardados en el plano ya están aclarados.',
+          'Mientras los paneles no estén construidos, el diseño no se ve.',
+        ],
+      },
+      {
+        q: '¿En qué se diferencian los diseños de velas solares y los de Caparazón Dyson?',
+        a: [
+          'Los diseños de velas solares no necesitan cohetes. Una vela solo dura en órbita 90–150 minutos, así que hay que reponerlas sin parar. A la derecha se indica cuántas por minuto.',
+          'En el Caparazón Dyson, primero hay que construir con cohetes los nodos y los marcos. Las velas solares absorbidas por los paneles no desaparecen.',
+        ],
+      },
+      {
+        q: '¿Cómo fabrico cohetes y velas solares en masa?',
+        a: ['Usa el [Generador de planos](../): elige como objetivo Cohete Portador Pequeño o Vela Solar, indica cuántos por minuto y te distribuye un plano.'],
+      },
+      {
+        q: '¿Puedo ver el plano de esfera de otra persona?',
+        a: ['Sí. Pega el código en el [Visor de planos](../viewer/). Puedes girar la esfera y ver cuántos cohetes y velas solares necesita.'],
+      },
+      {
+        q: '¿Recopilan mis datos?',
+        a: [
+          'Registramos qué diseños han salido al azar, y el diseño, los colores y los ajustes de cada plano que copias. Cuando guardas un diseño, sumamos uno a la cuenta de veces que se ha guardado ese diseño. El texto que escribes y tus imágenes no se suben.',
+          'Al abrir la página, registramos también desde qué sitio llegas, cuántos días nos has visitado, el tamaño de la pantalla y de la ventana, un intervalo aproximado del número de hilos del procesador y los errores de la página. Estos registros no incluyen direcciones IP.',
+        ],
+      },
+    ],
+  },
   seed: {
     title: 'Buscador de semillas para Dyson Sphere Program',
     lead: [
@@ -215,7 +314,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿Cómo se lo paso a otra persona?',
-        a: ['Haz clic en "Compartir" para copiar el enlace; quien lo abra verá el mismo cúmulo.'],
+        a: ['Copia la dirección de la barra del navegador y envíala; quien la abra verá el mismo cúmulo.'],
       },
       {
         q: '¿Se suben mis datos a algún sitio?',
@@ -243,6 +342,11 @@ export const SITE_ES = {
     name: 'Visor de planos DSP',
     title: 'Visor de planos DSP · Dyson Sphere Program',
     description: 'Pega un código de plano de Dyson Sphere Program y míralo dibujado en planta, con su producción, las materias primas que necesita, los edificios y el consumo. Cambia el nivel de hornos, ensambladores y cintas de todo el plano y cópialo de vuelta al juego. Gratis, en tu navegador.',
+  },
+  sphere: {
+    name: 'Generador de esferas DSP',
+    title: 'Generador de esferas DSP · Dyson Sphere Program',
+    description: 'Planos de Esfera de Dyson para Dyson Sphere Program: diseños al azar con paneles o velas solares, colores, texto e imágenes, con los cohetes, velas y energía de cada uno. Cópialo y pégalo en el juego. En tu navegador, sin instalar nada.',
   },
   seed: {
     name: 'Buscador de semillas DSP',

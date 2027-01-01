@@ -4,6 +4,11 @@
 // 游戏里的按钮、科技名照游戏自带的文字写（粘贴蓝图代码 / Paste Blueprint Code，批量建造 / Mass Construction），页面上的按钮名照页面写。
 
 const DSQ = 'https://github.com/122474363/DSQ';
+/** 打开生成器、填好一个消耗阵列（写法见 web/src/handoff.js 的 #plan=；相对 /tips/）：只填好，等玩家自己点「生成蓝图」 */
+const arrayLink = (target, recipe, grid) => `../#plan=${encodeURIComponent(JSON.stringify({ targets: [target], recipes: { [target.id]: recipe }, grid, auto: false }))}`;
+const WIND_ARRAY = arrayLink({ id: 2203, rate: 60 }, 9324);
+const SOLAR_ARRAY = arrayLink({ id: 2205, rate: 180 }, 9314, { cols: 25, rows: 20 });
+const EXCHANGER_ARRAY = arrayLink({ id: 2209, rate: 300, n: 6 }, 9315);
 
 export const ABOUT = {
   // 蓝图生成器：/ 和 /en/
@@ -275,6 +280,105 @@ export const ABOUT = {
       ],
     },
   },
+  // 戴森球生成器：/sphere/ 和 /en/sphere/，只有新版有
+  sphere: {
+    zh: {
+      title: '戴森球计划戴森球生成器',
+      lead: [
+        '随机出一批戴森球，挑一颗喜欢的，复制蓝图贴进游戏。',
+        '有戴森壳拼的图案，也有太阳帆排的。颜色能换，也能写自己的字、放自己的图片。',
+        '要多少太阳帆和火箭、能发多少电，都写在上面。',
+        '免费，在浏览器里运行，不用安装也不用注册。',
+      ],
+      faqTitle: '常见问题',
+      faq: [
+        {
+          q: '蓝图怎么贴进游戏？',
+          a: [
+            '点「复制蓝图」。在游戏里打开戴森球面板，选好恒星，在「所有层级」点「粘贴蓝图代码」。球里不能有节点。',
+            '单层的图案要先加一个空的层，半径和角度照右边「怎么贴」填，再选中这一层，点「粘贴蓝图代码」。',
+            '太阳帆的图案在「戴森云」点「粘贴蓝图代码」，原来的轨道会换掉。贴完给每台电磁轨道弹射器选一条轨道。',
+          ],
+        },
+        { q: '能只贴其中一层吗？', a: ['能。在右边「每一层」里点「复制这层」。在游戏里选中一个空的层，点那一层的「粘贴蓝图代码」。'] },
+        {
+          q: '有哪些图案？',
+          a: [
+            '戴森壳的有四百多种：花草、水果、建筑、几何图案，还有《星月夜》。',
+            '「太阳帆」只用太阳帆，「窄带」只绕赤道一圈，「单层」「多层」按层数分。',
+            '都不喜欢就点「换一批」，形状和颜色全部重新随机。',
+          ],
+        },
+        { q: '能写自己的字、放自己的图片吗？', a: ['能，点「定制」。字最多 16 个。', '图片能放一张或两张。两张就正面、背面各一张，一张长图还能绕球一圈。'] },
+        { q: '能换颜色吗？', a: ['能。在底下挑一套配色，或者点色块自己选。', '南瓜灯、西瓜这类图案有几种颜色是固定的，不跟着换。'] },
+        {
+          q: '要研究几级「戴森球应力系统」？',
+          a: ['右边写着这颗球要几级。', '节点能放到的纬度每级多 15 度，6 级到两极。', '级数低就选「窄带」，1 级或 2 级就够。太阳帆的图案不看这项科技。'],
+        },
+        { q: '发电是怎么算的？', a: ['按火箭和太阳帆全部到位算。', '在左上角填你那颗恒星的光度，发电会跟着变。光度写在游戏的恒星信息里。', '传到地面有损耗，实际能用多少看右边「电网收到」。'] },
+        { q: '我的恒星放得下吗？', a: ['大小默认照母星系做。灯塔、金樽、花瓶这类太大，照 A 型恒星做。', '右边写着照哪颗星算的、最大半径多少。', '半径不合适时，游戏会自己挪。'] },
+        { q: '为什么游戏里颜色暗一些？', a: ['戴森壳的颜色只显示在花纹上，所以比网页上暗。写进蓝图的颜色已经调亮过。', '壳没建好时还看不出图案。'] },
+        { q: '太阳帆和戴森壳的图案有什么不同？', a: ['太阳帆的图案不用火箭。帆在轨道上只能用 90～150 分钟，要一直补，每分钟补多少写在右边。', '戴森壳要先用火箭搭好节点和框架。吸进壳里的太阳帆不会消失。'] },
+        { q: '火箭和太阳帆怎么量产？', a: ['用[蓝图生成器](../)：目标选小型运载火箭或太阳帆，填每分钟要多少，现排一张。'] },
+        { q: '能看别人的戴森球蓝图吗？', a: ['能。把代码贴进[蓝图预览器](../viewer/)，能转着看，也写着要多少火箭和太阳帆。'] },
+        {
+          q: '会收集我的数据吗？',
+          a: [
+            '会记随机出现过哪些图案，以及你复制了哪种图案、什么颜色、哪些设置。收藏图案时，那种图案的收藏数加一。你输入的文字和图片不会上传。',
+            '打开页面时，会记从哪个网站来、来过几天、屏幕和窗口大小、处理器线程数的大致范围。页面出错时记下错误信息。这些记录不含 IP 地址。',
+          ],
+        },
+      ],
+    },
+    en: {
+      title: 'Dyson Sphere Program Dyson Sphere Generator',
+      lead: [
+        'Get a random batch of Dyson spheres, pick one you like, copy the blueprint and paste it into the game.',
+        'Some designs are built from Dyson shells, others from solar sails. You can change the colors, add your own text or use your own pictures.',
+        'Each one shows how many sails and rockets it takes and how much power it makes.',
+        'Free, runs in your browser. No install, no account.',
+      ],
+      faqTitle: 'Questions and answers',
+      faq: [
+        {
+          q: 'How do I paste the blueprint into the game?',
+          a: [
+            'Click "Copy blueprint". In the game, open the Dyson Sphere panel, pick a star and click "Paste Blueprint Code" under "All Layers". The sphere must have no nodes.',
+            'For a one-layer design, add an empty layer first and set its radius and angles as shown under "How to paste" on the right. Then select that layer and click "Paste Blueprint Code".',
+            'For a solar sail design, click "Paste Blueprint Code" under "Dyson Swarm". This replaces the current orbits. Then give each EM-Rail Ejector its own orbit.',
+          ],
+        },
+        { q: 'Can I paste just one layer?', a: ['Yes. Under "Each layer" on the right, click "Copy layer". In the game, select an empty layer and click its "Paste Blueprint Code".'] },
+        {
+          q: 'What designs are there?',
+          a: [
+            'More than 400 Dyson shell designs: flowers, fruit, buildings, geometric patterns and even The Starry Night.',
+            '"Solar Sails" uses sails only, "Bands" circles the equator, and "One layer" and "Multilayer" go by the number of layers.',
+            'If you like none of them, click "Shuffle" for new shapes and colors.',
+          ],
+        },
+        { q: 'Can I add my own text or pictures?', a: ['Yes, click "Custom". Text can be up to 16 characters.', 'You can use one or two pictures. Two go on the front and back. One long picture can also wrap all the way around.'] },
+        { q: 'Can I change the colors?', a: ['Yes. Pick a color set at the bottom, or click a color to choose your own.', 'Designs like Jack-o\'-Lantern and Watermelon have some fixed colors that stay the same.'] },
+        {
+          q: 'Which level of Dyson Sphere Stress System do I need?',
+          a: ['The level is shown on the right.', 'Each level lets you place nodes 15° further from the equator. Level 6 reaches the poles.', 'At a low level, choose "Bands": level 1 or 2 is enough. Solar sail designs do not need this tech.'],
+        },
+        { q: 'How is the power worked out?', a: ['It assumes every rocket and sail is in place.', "Enter your star's luminosity at the top left and the power updates. You can find it in the star's info in the game.", 'Some power is lost on the way down. "Reaches the grid" on the right shows what you can use.'] },
+        { q: 'Will it fit my star?', a: ['Spheres are sized for the starting system. Designs like Lighthouse, Golden Goblet and Vase are too big for it, so they are sized for an A type star.', 'The right side shows which star was used and the largest radius.', 'If a radius does not fit, the game moves it.'] },
+        { q: 'Why do the colors look darker in the game?', a: ['Dyson shells only show color on their pattern lines, so they look darker than on this page. The colors in the blueprint are already brightened.', 'You cannot see the design until the shells are built.'] },
+        { q: 'How do solar sail and Dyson shell designs differ?', a: ['Solar sail designs need no rockets. Sails in orbit last only 90–150 minutes, so you have to keep replacing them. The right side shows how many per minute.', 'Dyson shells need rockets first, to build the nodes and frames. Sails absorbed into a shell never expire.'] },
+        { q: 'How do I mass-produce rockets and sails?', a: ['Use the [Blueprint Generator](../): pick Small Carrier Rocket or Solar Sail and a rate per minute, and it lays one out.'] },
+        { q: "Can I view someone else's sphere blueprint?", a: ['Yes. Paste the code into the [Blueprint Viewer](../viewer/). You can rotate the sphere and see how many rockets and sails it takes.'] },
+        {
+          q: 'Do you collect my data?',
+          a: [
+            'We log which designs came up and the design, colors and settings of each blueprint you copy. When you bookmark a design, we add one to its bookmark count. The text you type and the pictures you add are never uploaded.',
+            'When you open the page, we also log the site you came from, how many days you have visited, your screen and window size, a rough range for the processor thread count, and any page errors. These records exclude IP addresses.',
+          ],
+        },
+      ],
+    },
+  },
   // 种子查找器：/seed/ 和 /en/seed/
   seed: {
     zh: {
@@ -300,7 +404,7 @@ export const ABOUT = {
         },
         { q: '怎么找想要的种子？', a: ['在「找种子」里勾条件，点「开始找」。', '它从下一个种子开始试，找到的列在下面，点一下就能看。', '一次最多列 10 个，再点接着找。'] },
         { q: '和游戏里一样吗？', a: ['恒星、行星、有没有珍奇，和游戏算出来的一样。', '矿有多少没算，黑雾没算。'] },
-        { q: '怎么发给别人？', a: ['点「分享」复制链接，别人打开就是同一个星区。'] },
+        { q: '怎么发给别人？', a: ['把地址栏里的网址复制给对方，打开就是同一个星区。'] },
         { q: '数据会上传吗？', a: ['星区在你自己的电脑上算。种子和搜索条件不上传。会记下打开和复制的次数、从哪个网站来、来过几天、屏幕和窗口大小、处理器线程数的大致范围，页面出错时记下错误信息。这些记录不含 IP 地址。'] },
       ],
     },
@@ -327,7 +431,7 @@ export const ABOUT = {
         },
         { q: 'How do I find the seed I want?', a: ['Tick conditions under "Find seeds" and click "Start search".', 'It starts with the next seed and lists the matches below. Click one to view it.', 'Each click lists up to 10. Click again to keep going.'] },
         { q: 'Is it the same as in the game?', a: ['Stars, planets and which rare resources exist match what the game generates.', 'Vein amounts and the Dark Fog are not worked out.'] },
-        { q: 'How do I send it to someone?', a: ['Click "Share" to copy a link. Whoever opens it sees the same cluster.'] },
+        { q: 'How do I send it to someone?', a: ['Copy the address from your browser and send it. Whoever opens it sees the same cluster.'] },
         { q: 'Is anything uploaded?', a: ['Your computer calculates the cluster. Seeds and search conditions stay on your device. We count page opens and copies. We log the referring site, days visited, screen and window sizes, a rough range for the processor thread count and any page errors. These records exclude IP addresses.'] },
       ],
     },
@@ -6118,7 +6222,7 @@ export const TIPS = {
             nav: '风力涡轮机成就要几台',
             a: [
               '在母星建满 200 台风力涡轮机就够了。母星的风能利用率是 100%，每台 300 kW，合起来正好 60 MW。工厂用不完这些电也能拿成就。',
-              '想一次铺好，打开[蓝图生成器的 60 MW 风电阵列](../?s=60r2wind)。按下表填风机座数，再点「生成蓝图」。生成器按 100% 风能估算功率。',
+              `想一次铺好，打开[蓝图生成器的 60 MW 风电阵列](${WIND_ARRAY})。按下表填风机座数，再点「生成蓝图」。生成器按 100% 风能估算功率。`,
               '按星球信息里的「风能利用率」查最少台数。',
               {
                 head: ['星球条件', '风机（台）', '每台功率（kW）'],
@@ -6145,7 +6249,7 @@ export const TIPS = {
             a: [
               '把太阳能板集中铺在一片，让它们同时晒足太阳。同一颗星球上的太阳能板同时能发 180 MW 就够了，分在几个电网也算，工厂用多少电都行。',
               '先看星球信息，挑一颗「地轴倾角」接近 0° 的。如果「光能利用率」是 100%，在赤道附近铺 20 排，每排 25 块。等到当地正午，500 块就能一起发满。',
-              '打开[蓝图生成器的 500 块太阳能板方阵](../?s=180r2solar_25x20grid)，已选好「消耗」里的「太阳能板」。保留 20 排、25 列，直接点「生成蓝图」。显示的约 98.3 MW 是全天平均，正午能发到 180 MW。',
+              `打开[蓝图生成器的 500 块太阳能板方阵](${SOLAR_ARRAY})，已选好「消耗」里的「太阳能板」。保留 20 排、25 列，直接点「生成蓝图」。显示的约 98.3 MW 是全天平均，正午能发到 180 MW。`,
               '同样的 500 块绕赤道铺一整圈，总有一部分在夜面。要是选了潮汐锁定的星球，直接铺在向阳面中央。',
               '整片同时发满时，达到 180 MW 最少要铺多少块？',
               {
@@ -6176,7 +6280,7 @@ export const TIPS = {
               '先备好 6 个「蓄电器（满）」。手头只有空的，就在电力有富余的电网上把一台枢纽设为「充电」，放入空蓄电器，充满后取出。',
               '找块远离工厂电网的空地，手动往每台枢纽里放 1 个满蓄电器，全部切到「放电」，等几秒。这样设置第 6 台时，前几台的电还在。',
               '面板上实际放多少电取决于用电量。即使分在几个电网，只要 6 台同时有电可放就够了，不用特意开机器耗掉 300 MW。',
-              '想长期给工厂供电，打开[蓝图生成器的 300 MW 放电阵列](../?s=300r2exchanger)。链接已选好「消耗」里的「能量枢纽」。点「生成蓝图」，6 台枢纽、物流站和传送带会一起排好。把满蓄电器送进物流站就行。',
+              `想长期给工厂供电，打开[蓝图生成器的 300 MW 放电阵列](${EXCHANGER_ARRAY})。链接已选好「消耗」里的「能量枢纽」。点「生成蓝图」，6 台枢纽、物流站和传送带会一起排好。把满蓄电器送进物流站就行。`,
               '接在工厂里却没拿到成就，先看哪台断了料。满功率时一个满蓄电器只够用 10 秒。用传送带从一个口送满的进去，从另一个口把空的运走。空的攒到 20 个，枢纽用完存电就换不了下一个。',
               '只想建 3 台，可以给满蓄电器[喷增产剂 Mk.III](spray/#exchanger-proliferator)。等 3 台都用上喷过的蓄电器，每台能放 108 MW，合起来也是 324 MW。',
             ],
@@ -12426,7 +12530,7 @@ export const TIPS = {
             nav: '“No coal? No problem!”',
             a: [
               'Build 200 Wind Turbines on your starting planet. Its Wind Energy Ratio is 100%, so each turbine supplies up to 300 kW. That gives you exactly 60 MW, even if your factory uses less.',
-              'Open the [60 MW wind array in the blueprint generator](../?s=60r2wind). Enter the turbine count from the table and click Generate blueprint. The power estimate assumes 100% wind.',
+              `Open the [60 MW wind array in the blueprint generator](${WIND_ARRAY}). Enter the turbine count from the table and click Generate blueprint. The power estimate assumes 100% wind.`,
               'Use the Wind Energy Ratio in the planet info to find the minimum count.',
               {
                 head: ['Planet ratio', 'Turbines', 'Per turbine (kW)'],
@@ -12453,7 +12557,7 @@ export const TIPS = {
             a: [
               'Keep the panels together so they get full sun at the same time. The achievement counts the power all Solar Panels on one planet can supply at that moment, across grids and regardless of demand.',
               'Look for a Planet Obliquity close to 0° in the planet info. At a Solar Energy Ratio of 100%, build 20 rows of 25 panels near the equator. Around local noon, all 500 can reach full output together for 180 MW.',
-              'Open the [500-panel block in the blueprint generator](../?s=180r2solar_25x20grid). Solar Panel is already selected from the Consume tab. Keep 20 rows and 25 columns and click Generate blueprint. The displayed 98.3 MW is the daily average. At noon the block can supply 180 MW.',
+              `Open the [500-panel block in the blueprint generator](${SOLAR_ARRAY}). Solar Panel is already selected from the Consume tab. Keep 20 rows and 25 columns and click Generate blueprint. The displayed 98.3 MW is the daily average. At noon the block can supply 180 MW.`,
               'Spread those 500 panels around the equator and some will always be in the dark. On a tidally locked planet, build in the middle of the sunlit side.',
               'Minimum panel counts for 180 MW in full sun.',
               {
@@ -12484,7 +12588,7 @@ export const TIPS = {
               'Prepare 6 full Accumulators. If yours are empty, set an exchanger to Charge on a grid with spare power. Load the empties and take out the full ones.',
               'Build the six exchangers away from your factory grid. Put one Accumulator (full) into each by hand, set them all to Discharge and wait a few seconds. This keeps the factory from draining the first ones while you set up the rest.',
               'Actual output on the panel follows demand. All six just need to be ready to discharge at the same time, even on separate grids. There is no need to run 300 MW of machinery.',
-              'For continuous power, open the [300 MW discharge array in the blueprint generator](../?s=300r2exchanger). Energy Exchanger is already selected from the Consume tab. Click Generate blueprint to lay out six exchangers, a Logistics Station and belts. Supply the station with full Accumulators.',
+              `For continuous power, open the [300 MW discharge array in the blueprint generator](${EXCHANGER_ARRAY}). Energy Exchanger is already selected from the Consume tab. Click Generate blueprint to lay out six exchangers, a Logistics Station and belts. Supply the station with full Accumulators.`,
               'On a working grid, check for an exchanger that ran dry. At full output an Accumulator lasts just 10 seconds. Belt full ones in through one port and empties out through another. With 20 empties backed up, the exchanger cannot start the next Accumulator once its stored charge runs out.',
               'To save three exchangers, [spray the full Accumulators](spray/#exchanger-proliferator) with Proliferator Mk.III. Once all three exchangers are drawing on sprayed Accumulators, each can supply 108 MW for the same 324 MW total.',
             ],
@@ -12846,6 +12950,7 @@ for (const [lang, [about, tips, site]] of Object.entries(MORE)) {
   ABOUT.calc[lang] = about.calc;
   if (about.view) ABOUT.view[lang] = about.view; // 没写的语言这一页不放简介
   if (about.seed) ABOUT.seed[lang] = about.seed;
+  if (about.sphere) ABOUT.sphere[lang] = about.sphere;
   if (tips) TIPS[lang] = tips;
   SITE_TEXT[lang] = site;
 }

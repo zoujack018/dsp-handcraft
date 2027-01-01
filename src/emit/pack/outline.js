@@ -91,7 +91,7 @@ export function outlineOf(bp, band = EQUATOR) {
 }
 
 /** 把蓝图过一遍：外框、带子和分拣器占的格、每座建筑的盒子、站和供电设施的位置 */
-function scan(bp, ew) {
+export function scan(bp, ew) {
   const { x: bw, y: bh } = bp.dragBoxSize;
   const frame = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
   /** 这一格算在外框里（蓝图自己的框以外的不算） */

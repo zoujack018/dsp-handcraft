@@ -6,6 +6,7 @@
 |---|---|---|
 | 蓝图 | blueprint | 設計図（游戏的叫法） |
 | 蓝图生成器 | Blueprint Generator | 設計図ジェネレーター |
+| 戴森球生成器 | Sphere Generator | スフィアジェネレーター（顶栏标签；全名 ダイソンスフィアジェネレーター） |
 | 量产计算器 | Production Calculator | 生産計算機 |
 | 生成蓝图 | Generate blueprint | 設計図を生成 |
 | 复制蓝图 | Copy blueprint | 設計図をコピー |

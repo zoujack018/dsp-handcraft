@@ -2,7 +2,7 @@
 import { monitorPeriod, monitorSlack } from '../../../src/codec/monitor.js';
 import { emitBlueprint } from '../../../src/emit/blueprint.js';
 import { ITEMS, SPRAY_LEVELS } from '../../../src/gamedata.js';
-import { lookTasks } from '../../../src/plan/calm.js';
+import { lookTasks, unrestOf } from '../../../src/plan/calm.js';
 import { lampFor } from '../../../src/plan/lamp.js';
 import { firstOnly, flowTasks, flowVerdict, fullSure, shareOk, shortGoals, steadyRun } from '../../../src/plan/flow-check.js';
 import { planRough } from '../../../src/plan/index.js';
@@ -16,6 +16,7 @@ import { flowGoals } from './goals.js';
 import { pilerTechOf } from './params.js';
 import { UNLIT, withLamp } from './station.js';
 import { hub } from './state.js';
+import { falls } from '../checks.js';
 import { yieldCurve } from '../yield-curve.js';
 import { engineApply, poolReady } from './threads.js';
 
@@ -99,6 +100,15 @@ export async function flowOf(d, p, cut = (x) => x, run = null) {
   } catch (e) {
     console.info(`[dsp-handcraft] 没试跑产量：${e.message}`);
     return null;
+  }
+}
+/** 没试跑出数的，为什么（checks.js 的 why）：引擎没载上、关着引擎、这张量不了、没跑完 */
+export function noRun(d, p) {
+  if (engineMode() !== 'rust') return hub.engineWant === 'rust' ? 'engine' : 'off';
+  try {
+    return flowJobs(d, p) ? 'cut' : 'kind';
+  } catch {
+    return 'kind'; // 蓝图读不成料怎么流的，也是量不了
   }
 }
 const enoughRuns = (runs) => runs.every(Boolean) && flowVerdict(runs)?.ok === true;
@@ -242,6 +252,9 @@ export async function flowLook(d, p, upto, helpers) {
   }
 }
 
+/** 看过的一张多不稳，0 是稳（calm.js）。为了稳多看过几种开工先后的也只算头几种：两张都照同样的几种比。没看成的是 null */
+export const shakyOf = (seen) => (seen ? unrestOf(seen.runs.slice(0, seen.looks.length), seen.rate, seen.need) : null);
+
 /** 平时那趟够产就停，曲线只到那里；看稳不稳的那几趟（flowLook 的 runs）跑得久，把后面接上，页面和另一头那张比时横轴要长些。开工先后一样的那趟，前面一个数不差，认它 */
 export function longer(flow, runs) {
   const [g] = flow?.curve?.goals ?? [];
@@ -255,7 +268,7 @@ export function longer(flow, runs) {
 
 /** 只有一台流速监测器的图，检测线照它自己的试跑定（src/plan/lamp.js），怎么设都会闪的拿掉。seen 是 flowLook 看过的；返回要改的几项，不用改的是 null */
 export function lampOf(d, seen) {
-  if (seen?.lamps !== 1 || d.flow?.ok === false) return null;
+  if (seen?.lamps !== 1 || falls(d)) return null;
   const lamp = lampFor(seen.runs, seen.rate, seen.spans);
   if (lamp === undefined) return null; // 还没满产，说不准：照原来的
   if (lamp) {

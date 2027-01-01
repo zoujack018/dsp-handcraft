@@ -1,5 +1,6 @@
 // 生成器发的事件里由结果算出来的几项（格式见 server/report/README.md）：ok 的 result、失败以后接着生成的 prev。
 // 只用生成结果已有的数；没有除带利用率时不发这一项。
+import { falls } from './checks.js';
 import { crossArea } from './sheet-area.js';
 import { changedKeys } from './telemetry.js';
 
@@ -17,7 +18,7 @@ const quality = (cells, area) => {
 export function planResult(d) {
   // 跨线图（worker/cross.js 的 crossRun）：宽记线南那块的，长记两块加起来的
   const flow = d.flow ? { flow: Math.round(d.flow.share * 1000) / 1000 } : null;
-  const short = d.flow?.ok === false ? 1 : 0;
+  const short = falls(d) ? 1 : 0;
   if (d.cross && !d.mosaic) {
     const area = crossArea(d.cross);
     return { ...flow, w: num(d.cross.south.x), h: num(d.cross.south.y + d.cross.north.y), util: null, belts: null, ...quality(d.cells, area), area: num(area), stations: Array.isArray(d.stationCfg) ? d.stationCfg.length : null, warn: short, threads: num(d.threads), layout: 'cross' };

@@ -3,8 +3,9 @@
 export const SIZE = {
   tree: [663, 996], snowman: [730, 1003], houses: [974, 828], globe: [635, 862],
   canes: [319, 720], jar: [402, 552], mug: [454, 450], tag: [570, 405], gifts: [310, 404], ginger: [318, 409],
-  // 跨年那几天的（点一下的反应在 newyear.js）
+  // 跨年那几天的（点一下的反应在 newyear.js），再下面是一月「新年愿望」的（wish.js）
   sign: [1437, 753], tower: [310, 994], calendar: [390, 413], lantern: [776, 959], champagne: [586, 583], rockets: [331, 671], sparklers: [329, 674], popper: [284, 664], wheel: [817, 950],
+  ice: [1452, 668], wish: [612, 983], scope: [631, 967], cranes: [762, 928], dandelion: [563, 900], bottle: [250, 407], skylamp: [326, 484],
 };
 /** 会亮的灯：在图上的框 [左, 上, 宽, 高]，占整张的几分之几（和「名字-l.webp」对着，出图时一起量的） */
 export const LIGHTS = {
@@ -16,14 +17,22 @@ export const LIGHTS = {
   sign: [[0.054,0.236,0.17,0.567],[0.29,0.235,0.186,0.571],[0.541,0.236,0.17,0.567],[0.775,0.247,0.173,0.51],[0.824,0,0.104,0.184]],
   tower: [[0.216,0.544,0.187,0.097],[0.587,0.544,0.187,0.097],[0.216,0.671,0.187,0.097],[0.587,0.671,0.187,0.097],[0.119,0.255,0.752,0.234]],
   lantern: [[0.0,0.17,0.387,0.36],[0.615,0.17,0.385,0.36]],
+  // 冰雕：2、0、2、7，也照这个次序亮。天灯：整盏
+  ice: [[0.001,0.0,0.251,0.838],[0.256,0.0,0.237,0.838],[0.495,0.0,0.237,0.838],[0.735,0.0,0.264,0.838]],
+  skylamp: [[0.006,0.004,0.988,0.992]],
 };
-const BIG = ['tree', 'snowman', 'houses', 'globe'], SMALL = ['canes', 'jar', 'mug', 'tag', 'gifts', 'ginger'];
-/** 跨年那几天（12/26 到元旦）只抽这九样。灯牌上的字是画死的，过了 2027 要重画 */
-const NEW_BIG = ['tower', 'lantern', 'wheel'], NEW_SMALL = ['champagne', 'rockets', 'sparklers', 'calendar', 'popper'];
-/** 迎的是哪一年：12 月是来年，元旦那天就是今年 */
+/** 三段各抽哪几样：大的、小的、远景。left 是左栏总摆的那样（计算器只有左栏有布景），上面的 2027 是画死的，过了这一年要重画 */
+const WOODS = ['firs', 'peaks', 'village'], SETS = {
+  xmas: { big: ['tree', 'snowman', 'houses', 'globe'], small: ['canes', 'jar', 'mug', 'tag', 'gifts', 'ginger'], far: WOODS },
+  party: { big: ['tower', 'lantern', 'wheel'], small: ['champagne', 'rockets', 'sparklers', 'calendar', 'popper'], far: ['city', 'city'], left: 'sign' },
+  wish: { big: ['wish', 'scope', 'cranes', 'dandelion'], small: ['bottle', 'skylamp'], far: WOODS, left: 'ice' },
+};
+/** 2027 那两样矮而宽：小件只压住底座一点，不挡数字；日月挂到它上面 */
+export const low = (name) => name === 'sign' || name === 'ice';
+/** 迎的是哪一年：12 月是来年，一月就是今年 */
 export const yearOn = (d = new Date()) => d.getFullYear() + (d.getMonth() === 11 ? 1 : 0);
-/** 是不是跨年那几天。地址带 ?xmas=newyear 不看日期，平时也能看 */
-export const newYear = (d = new Date(), search = globalThis.location?.search ?? '') => /[?&]xmas=newyear\b/.test(search) || (d.getMonth() === 11 ? d.getDate() > 25 : d.getMonth() === 0);
+/** 这会儿摆哪一套：圣诞 xmas、跨年 party（12/26 到 12/31）、新年愿望 wish（整个一月）。地址带 ?xmas=newyear、?xmas=wish 不看日期，平时也能看 */
+export const season = (d = new Date(), search = globalThis.location?.search ?? '') => ({ newyear: 'party', wish: 'wish' })[/[?&]xmas=(\w+)/.exec(search)?.[1]] ?? (d.getMonth() === 0 ? 'wish' : d.getMonth() === 11 && d.getDate() > 25 ? 'party' : 'xmas');
 
 const shuffle = (list, rnd) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 /**
@@ -31,27 +40,26 @@ const shuffle = (list, rnd) => { const a = [...list]; for (let i = a.length - 1;
  * 一份是后面一样大的，前面多半再有一样小的，最多就两样（用户 12/25「留白，不要喧宾夺主」）；side 是小的站大的哪边，at 是靠栏的哪一边（左栏靠左、右栏靠右）；
  * spare 是地方太矮、大的站不下时换上的小的；
  * far、seed 给远景：哪一种（树林、雪山、村子；跨年是城里的楼），坡和树怎么起伏。
- * party 是跨年那几天：左栏总是 2027 灯牌（计算器只有左栏有布景），每栏都有一样小的
+ * set 是哪一套（season）：跨年和一月，左栏总是 2027，每栏都有一样小的
  */
-export function draw(rnd = Math.random, party = newYear(), year = yearOn()) {
-  const far = party ? ['city', 'city'] : shuffle(['firs', 'peaks', 'village'], rnd), small = shuffle(party ? NEW_SMALL : SMALL, rnd);
-  const big = shuffle(party ? NEW_BIG : BIG, rnd);
-  if (party && year === 2027) big.push('sign');
+export function draw(rnd = Math.random, set = season(), year = yearOn()) {
+  const S = SETS[set], far = shuffle(S.far, rnd), small = shuffle(S.small, rnd), big = shuffle(S.big, rnd);
+  if (S.left && year === 2027) big.push(S.left);
   return [0, 1].map((at) => {
     const spare = small.pop();
-    return { at, big: big.pop(), few: !party && rnd() < 0.3 ? null : spare, spare, side: rnd() < 0.5 ? -1 : 1, far: far.pop(), seed: 1 + Math.floor(rnd() * 1e6) };
+    return { at, big: big.pop(), few: set === 'xmas' && rnd() < 0.3 ? null : spare, spare, side: rnd() < 0.5 ? -1 : 1, far: far.pop(), seed: 1 + Math.floor(rnd() * 1e6) };
   });
 }
 
 /** 大的站在后面、高一点，小的站在前面、低一点，也画大一点点：近的大、远的小。左右和栏里的字对齐，只占一边，另一边空着 */
-const PAD = 24, BACK = 17, FRONT = 8, NEAR = 1.12, MAX = 0.12, MIN = 0.085, TOP = 12, LAP = 0.7, SIGN = 0.94; // SIGN：灯牌前面的小件只压住底座一点，不挡数字
+const PAD = 24, BACK = 17, FRONT = 8, NEAR = 1.12, MAX = 0.12, MIN = 0.085, TOP = 12, LAP = 0.7, SIGN = 0.94; // SIGN：2027 前面的小件压得少
 /**
  * 在宽 W、高 H 的一段空处摆：小的压着大的一角（叠起来才有前后）。摆不下就只摆大的，再不行摆小的，还不行就空着（null）。
  * 返回 [{ name, x, y, w, h, back }]，y 是脚离地多高
  */
 export function fit({ at, big, few, spare, side }, W, H) {
   for (const [b, f] of [[big, few], [big, null], [null, spare]]) {
-    const [bw, bh] = SIZE[b] ?? [0, 0], [fw, fh] = SIZE[f] ?? [0, 0], lap = b === 'sign' ? SIGN : LAP, total = bw + fw * NEAR * (b ? lap : 1);
+    const [bw, bh] = SIZE[b] ?? [0, 0], [fw, fh] = SIZE[f] ?? [0, 0], lap = low(b) ? SIGN : LAP, total = bw + fw * NEAR * (b ? lap : 1);
     const k = Math.min(MAX, (W - 2 * PAD) / total, b ? (H - BACK - TOP) / bh : 1, f ? (H - FRONT - TOP) / (NEAR * fh) : 1);
     if (k < MIN) continue;
     const x0 = at ? W - PAD - total * k : PAD, left = side < 0, s = k * NEAR;

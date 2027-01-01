@@ -4,10 +4,11 @@ import { calculate } from '../../../src/calc/calculator.js';
 import { item } from '../../../src/gamedata.js';
 import { engineMode } from '../../../src/plan/rust-engine.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
+import { tested } from '../checks.js';
 import { goalsOf } from './goals.js';
 import { lineInput } from './params.js';
 import { CANCELLED, cancelled } from './progress.js';
-import { run } from './run.js';
+import { once } from './run.js';
 import { hub } from './state.js';
 import { CALM_TIME, withIP } from './station.js';
 import { currentPool, engineAccEnd, engineAccStart, poolReady } from './threads.js';
@@ -33,7 +34,7 @@ function askedUnits(p) {
  * 不是整条产线（阵列、切块拼的大图）、没试跑过的返回 null。
  */
 export function moreOn(d, p) {
-  if (d.error || !d.feasible || !d.blueprint || d.mosaic || d.array || !d.flow) return null;
+  if (d.error || !d.feasible || !d.blueprint || d.mosaic || d.array || !tested(d)) return null;
   const asked = askedUnits(p), here = fromStr(d.blueprint).buildings.filter((b) => b.recipeId > 0);
   const add = (m, k, n) => m.set(k, (m.get(k) ?? 0) + n), all = (m) => [...m.values()].reduce((a, b) => a + b, 0);
   const to = new Map(), made = new Map(), from = new Map(), want = new Map(); // 图里、计算器：各按建筑、按配方
@@ -63,14 +64,17 @@ function hold(p, d) {
 const nowOf = ({ d, line, at }) => (line && line.d !== at ? { ...line.d, engineRun: d.engineRun, ...(d.kept ? { kept: true } : {}) } : d);
 /** 发 bare：data 是不加建筑那张的试跑结果（同页面上那张的 flow）；照那么多台排不出能用的图，data 是 null，页面不画灰线 */
 const bare = (id, d) => {
-  if (!cancelled.has(id) && (d.flow || !drawnOk(d))) self.postMessage({ type: 'bare', id, data: drawnOk(d) ? d.flow : null });
+  if (!cancelled.has(id) && (tested(d) || !drawnOk(d))) self.postMessage({ type: 'bare', id, data: drawnOk(d) ? d.flow : null });
 };
 
 /** 图交出去以后：开着、关了的两张都留着（hold），一台没多放的也留，来回换不丢继续优化过的；有多放的，后台照计算器的台数再排一张（judge.js 的 calcCount），产量给页面画对比线。不拖慢出图，玩家一点别的就让路（altStop） */
 export function altRun(id, d, p, more) {
   owed = null;
-  if (cancelled.has(id) || d.unrun) return; // 没试跑的不留：来回换时引擎多半下完了，重新排
-  if (p.calcCount) return hold(p, d);
+  if (cancelled.has(id)) return;
+  if (p.calcCount) { // 照计算器台数排的、引擎还没载上所以没试跑的不留：来回换时多半下完了，重新排。跨线图没照（judge.js），照留
+    const { carry, run: ran } = d?.checks ?? {};
+    return carry?.why === 'lean' && ran.why === 'engine' ? undefined : hold(p, d);
+  }
   if (!drawnOk(d)) return;
   hold(p, d);
   if (d.cross || !more?.grew) return; // 跨线图多半关了也一样，不自动排
@@ -97,7 +101,7 @@ export function altGo(id = owed?.id) {
       owed = null;
       quit();
     }, ms);
-    const acc = engineAccStart(), alt = await run(lean, ALT_ID);
+    const acc = engineAccStart(), alt = await once(lean, ALT_ID);
     if (cancelled.has(ALT_ID)) return;
     alt.engineRun = engineAccEnd(acc);
     const upgrade = upgradeFor(lean, alt);

@@ -6,6 +6,20 @@ import { renderModel } from '../model.js';
 import { hub } from './state.js';
 import { currentPool } from './threads.js';
 
+const sizeText = (x) => {
+  if (x.cross?.south) return [x.cross.south, x.cross.north].map((s) => `${s.x}×${s.y}`).join('、'); // 南北两块
+  const { width, height, w = width, h = height } = x.metrics ?? x;
+  return w ? `${w}×${h}` : '没排成的';
+};
+const drew = new WeakMap(); // 哪张图玩家等了几毫秒
+/** 记下这张图从开排到能比花了多久，没选上时写进去 */
+export const waited = (d, ms) => (d && drew.set(d, ms), d);
+/**
+ * 没选上的一张：在哪一步（at）、哪张（what：几张，或者一张图、一份排法，写它多大）、为什么（src/plan/pick.js 的 whyNot）、玩家为它等了几毫秒（ms，和别的一起做、说不清的不写）。
+ * 只进控制台和测试集的结果（tools/testset/host.mjs），不上页面
+ */
+export const skipped = (at, what, why, ms = drew.get(what)) => void console.info(`[dsp-handcraft] 没选上：${at} ${typeof what === 'string' ? what : sizeText(what)}，${why}${ms >= 50 ? `，花了 ${(ms / 1000).toFixed(1)} 秒` : ''}`);
+
 /**
  * 给帮手线程池包一层，数搜索的轮数和后处理的候选数，报给页面（type: 'progress'）。
  * 利用率不到目标、加重面积再搜时搜索的总轮数会变多，估算跟着加一段
@@ -120,7 +134,7 @@ export function previewer(id, est, restarts, threads, maxMs) {
     // 轮数多于线程时还有没开跑的轮，按实测的平均每轮时长补上
     const waves = Math.ceil(Math.max(0, restarts - rounds.size) / Math.max(1, threads));
     ctl.liveEst = (now - t0) / 1000 + slowest + waves * (avg / n) + est.finish;
-    self.postMessage({ type: 'progress', id, est: ctl.liveEst, live: true, maxMs });
+    self.postMessage({ type: 'progress', id, est: hub.carried + ctl.liveEst, live: true, maxMs });
   };
   /** 到点了就挑所有轮里最好的那张，比页面上那张好才发 */
   const show = (now) => {

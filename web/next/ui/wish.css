@@ -1,0 +1,39 @@
+/* 一月「新年愿望」的摆件（ui/wish.js）：画法、深浅色、灯怎么亮都照 xmas.css，这里只写这七样自己的 */
+.day .im.ice::before { background-image: url('./xmas/ice.webp'); } .night .im.ice::after { background-image: url('./xmas/ice-n.webp'); }
+.day .im.wish::before { background-image: url('./xmas/wish.webp'); } .night .im.wish::after { background-image: url('./xmas/wish-n.webp'); }
+.day .im.wish-a::before { background-image: url('./xmas/wish-a.webp'); } .night .im.wish-a::after { background-image: url('./xmas/wish-a-n.webp'); }
+.day .im.scope::before { background-image: url('./xmas/scope.webp'); } .night .im.scope::after { background-image: url('./xmas/scope-n.webp'); }
+.day .im.scope-a::before { background-image: url('./xmas/scope-a.webp'); } .night .im.scope-a::after { background-image: url('./xmas/scope-a-n.webp'); }
+.day .im.cranes::before { background-image: url('./xmas/cranes.webp'); } .night .im.cranes::after { background-image: url('./xmas/cranes-n.webp'); }
+.day .im.cranes-a::before { background-image: url('./xmas/cranes-a.webp'); } .night .im.cranes-a::after { background-image: url('./xmas/cranes-a-n.webp'); }
+.day .im.dandelion::before { background-image: url('./xmas/dandelion.webp'); } .night .im.dandelion::after { background-image: url('./xmas/dandelion-n.webp'); }
+.day .im.bottle::before { background-image: url('./xmas/bottle.webp'); } .night .im.bottle::after { background-image: url('./xmas/bottle-n.webp'); }
+.day .im.bottle-a::before { background-image: url('./xmas/bottle-a.webp'); } .night .im.bottle-a::after { background-image: url('./xmas/bottle-a-n.webp'); }
+.day .im.skylamp::before { background-image: url('./xmas/skylamp.webp'); } .night .im.skylamp::after { background-image: url('./xmas/skylamp-n.webp'); }
+
+/* 灯：冰雕四个数字从里面透光，天灯整盏亮 */
+.xm-p.ice .lt { background-image: url('./xmas/ice-l.webp'); } .xm-p.skylamp .lt { background-image: url('./xmas/skylamp-l.webp'); }
+.xm-p.ice .lt::after { inset: -10% -16%; background: radial-gradient(closest-side, rgb(150 190 232 / .2), transparent); }
+.xm-p.skylamp .lt::after { inset: -34% -46%; background: radial-gradient(closest-side, rgb(255 206 110 / .34), transparent); }
+[data-theme='dark'] .xm-p.skylamp .lt::after { animation: xm-twk 3.4s ease-in-out infinite alternate; }
+[data-theme='dark'] .xm-scene.in :is(.ice, .skylamp) .sh { inset: auto -10% -12px; height: 26px; transform: none; background: radial-gradient(closest-side, rgb(255 206 110 / .26), transparent); }
+[data-theme='dark'] .xm-scene.in .ice .sh { background: radial-gradient(closest-side, rgb(150 190 232 / .22), transparent); }
+[data-theme='dark'] .xm-p.ice.run .lt { animation: ny-count 3.4s calc(var(--i) * .09s) backwards; }
+
+/* 能动的零件：树上挂的各绕自己的结，镜筒绕球头，纸鹤一串绕一个钩（转轴写在 wish.js） */
+.xm-p .hg { overflow: hidden; transform-origin: 50% 6%; pointer-events: none; } .xm-p .hg.r { transform-origin: 50% 12%; }
+.xm-p .hg > u { inset: auto; }
+.xm-p .tb { transform-origin: 56.5% 32.4%; }
+.xm-p .str { pointer-events: none; }
+
+/* 飞出去的：流星、纸鹤、种子、星星、冰上的闪光 */
+.xm-scene :is(.met, .crn, .sd, .wst, .glt) { position: absolute; pointer-events: none; background: center / 100% 100% no-repeat; }
+.xm-scene .pre { opacity: 0; width: 1px; height: 1px; }
+.xm-scene .met { aspect-ratio: 473 / 219; background-image: url('./xmas/scope-b.webp'); } [data-theme='dark'] .xm-scene .met { background-image: url('./xmas/scope-b-n.webp'); }
+.xm-scene .crn { aspect-ratio: 107 / 83; background-image: url('./xmas/cranes-b.webp'); } [data-theme='dark'] .xm-scene .crn { background-image: url('./xmas/cranes-b-n.webp'); }
+.xm-scene .crn:not(.pre) { width: 20%; }
+.xm-scene .sd { aspect-ratio: 75 / 83; background-image: url('./xmas/dandelion-b.webp'); } [data-theme='dark'] .xm-scene .sd { background-image: url('./xmas/dandelion-b-n.webp'); }
+.xm-scene .sd:not(.pre) { width: 13%; }
+.xm-scene .wst { width: 9px; height: 9px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.500l2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.8z' fill='%23f5cb74' stroke='%2310263f' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+[data-theme='dark'] .xm-scene .wst { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.500l2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.8z' fill='%23ffd67a' stroke='%23111114' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.xm-scene .glt { width: 12px; height: 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.500C12.700 8.500 15.500 11.300 22.500 12C15.500 12.700 12.700 15.500 12 22.500C11.300 15.500 8.500 12.700 1.500 12C8.500 11.300 11.300 8.500 12 1.500Z' fill='%23fff' stroke='%2310263f' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E"); } [data-theme='dark'] .xm-scene .glt { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.500C12.700 8.500 15.500 11.300 22.500 12C15.500 12.700 12.700 15.500 12 22.500C11.300 15.500 8.500 12.700 1.500 12C8.500 11.300 11.300 8.500 12 1.500Z' fill='%23fff' stroke='%23fff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E"); }

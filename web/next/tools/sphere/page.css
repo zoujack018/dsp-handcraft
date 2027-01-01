@@ -1,0 +1,420 @@
+/* 球体蓝图生成器自己的样式 */
+/* 顶栏几个数平分成几格 */
+.nx-blueprint .nx-stats.short { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+/* 底栏：颜色 */
+.sp-bar { flex: none; background: var(--paper); border-top: 1px solid var(--rule); }
+.sp-seg { display: flex; justify-content: space-between; }
+.sp-seg button { position: relative; min-width: 24px; padding: 2px 0 7px; text-align: center; font-size: var(--fs-body); color: var(--ink3); }
+.sp-seg button:hover { color: var(--ink); }
+.sp-seg button.on { color: var(--ink); font-weight: 600; }
+.sp-seg button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--mark); }
+/* 配色：一行带名字的，横着滑看更多。整条底栏 57 高 */
+.sp-colors { display: flex; align-items: center; gap: 20px; height: 56px; padding: 0 var(--pad); }
+.sp-pals { flex: 1; min-width: 0; height: 42px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; display: flex; gap: 8px; padding: 1px; }
+.sp-pals::-webkit-scrollbar { display: none; }
+.sp-pal { flex: none; width: 60px; display: grid; gap: 3px; font-size: 11px; line-height: 14px; color: var(--ink2); white-space: nowrap; text-align: center; }
+.sp-pal:focus-visible { outline-offset: -2px; }
+.sp-pal b { height: 23px; display: flex; border: 1px solid var(--hair); }
+.sp-pal i { flex: 1; }
+.sp-pal:hover b { border-color: var(--ink3); }
+.sp-pal:hover, .sp-pal.on { color: var(--ink); }
+.sp-pal.on { font-weight: 600; }
+.sp-pal.on b { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+/* 底下的格子同预览器（ui/canvas.css），大格线的交点对着球心。夜里也有，深浅同生成器工序图夜里那份（用户 12/31「黑夜模式还是没有网格啊」） */
+.sp-canvas { --k5: .54; --k1: .48; overflow: hidden; --bx: calc(50% + 60px); --by: calc(50% + 60px); background: var(--marks); }
+[data-theme='dark'] .sp-canvas { --mark5: rgb(255 255 255 / .1); --mark1: rgb(255 255 255 / .042); background: var(--marks), var(--canvas); }
+.sp-cross { position: absolute; top: 50%; left: 50%; width: calc(var(--diameter) + 40px); transform: translateX(-50%); pointer-events: none; opacity: .62; color: var(--ink3); }
+.sp-cross::before, .sp-cross::after { content: ''; position: absolute; top: -6px; width: 13px; height: 13px; background: linear-gradient(currentColor,currentColor) center / 100% 1px no-repeat, linear-gradient(currentColor,currentColor) center / 1px 100% no-repeat; }
+.sp-cross::after { right: 0; }
+.sp-ruler[hidden] + .sp-cross { display: none; }
+.sp-ruler { width: var(--diameter); position: absolute; top: 30px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.sp-ruler[hidden] { display: none; }
+.sp-globe { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; cursor: grab; touch-action: none; }
+.sp-globe.is-panning { cursor: grabbing; }
+.sp-msg { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 380px; text-align: center; font-size: var(--fs-name); line-height: 28px; white-space: pre-line; }
+.sp-kinds { flex: none; padding: 5px var(--pad) 12px; border-bottom: 1px solid var(--hair); }
+.sp-seg.kinds { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; row-gap: 4px; }
+.sp-seg.kinds button { justify-self: start; padding: 4px 0 7px; white-space: nowrap; }
+.sp-how { padding: 0 var(--pad) 24px; counter-reset: n; font-size: var(--fs-label); line-height: 18px; color: var(--ink2); }
+.sp-how li { counter-increment: n; display: flex; gap: 8px; padding: 4px 0; }
+.sp-how li::before { content: counter(n); font-family: var(--font-num); font-weight: 700; color: var(--ink); }
+/* 定制：写字、放图，和滑杆一样接在分类下面 */
+.sp-art { display: grid; gap: 8px; padding: 12px var(--pad); border-bottom: 1px solid var(--hair); }
+.sp-text { width: 100%; height: 36px; border: 1px solid var(--hair); border-radius: 0; background: none; color: var(--ink); padding: 0 10px; font: var(--fs-body) var(--font); outline: none; }
+.sp-text:focus { border-color: var(--ink); }
+.sp-text::placeholder { color: var(--ink3); }
+.sp-file { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px dashed var(--ink3); font-size: var(--fs-label); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-file:hover { border-color: var(--ink); color: var(--ink); }
+/* 裁剪：在主图左边开一栏，球让到右边，拖着就看得到结果。圆多大照这一栏的高来 */
+.sp-stage { flex: 1; min-height: 0; display: flex; container-type: size; }
+.sp-crop { flex: none; width: 268px; padding: 12px 16px; border-right: 1px solid var(--hair); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.sp-crop[hidden] { display: none; }
+.sp-crop figure { margin: 0; display: grid; justify-items: center; gap: 4px; }
+.sp-crop figcaption { width: 100%; display: flex; align-items: baseline; gap: 12px; font-size: var(--fs-label); }
+.sp-crop figcaption b { margin-right: auto; font-size: var(--fs-body); font-weight: 600; }
+.sp-crop figcaption button { color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; }
+.sp-crop figcaption button:hover { color: var(--ink); }
+.sp-crop canvas { width: min(100%, max(120px, calc((100cqh - 200px) / 2))); display: block; cursor: grab; touch-action: none; outline: none; }
+.sp-crop .round canvas { width: 100%; }
+.sp-crop canvas:active { cursor: grabbing; }
+.sp-crop canvas:focus-visible { outline: 1px solid var(--ink); }
+.sp-crop canvas[data-act] { cursor: pointer; opacity: .5; }
+.sp-crop canvas[data-act]:hover { opacity: .8; }
+.sp-crop figure > input { width: 100%; height: 16px; margin: 0; accent-color: var(--ink); }
+.sp-crop small { height: 16px; font-size: 11px; line-height: 16px; color: var(--ink2); }
+.sp-seam { border-top: 1px solid var(--hair); padding-top: 10px; }
+.sp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sp-two .sp-file { border-style: solid; border-color: var(--hair); }
+.sp-bad { font-size: var(--fs-label); color: var(--ink2); }
+/* 四种颜色；窄带和太阳帆的滑杆，接在分类下面，换分类时分类那几个字不挪地方 */
+.sp-wells { flex: none; display: grid; grid-template-columns: repeat(4, 44px); gap: 8px; }
+.sp-wells label { position: relative; display: grid; gap: 3px; text-align: center; font-size: 11px; line-height: 14px; color: var(--ink2); white-space: nowrap; }
+.sp-wells i { height: 23px; border: 1px solid var(--hair); }
+.sp-wells label:hover i { border-color: var(--ink); }
+.sp-wells label:focus-within i { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sp-wells input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sp-wells label.off { opacity: .3; pointer-events: none; }
+.sp-own { flex: none; margin-left: auto; display: grid; justify-items: end; gap: 2px; font-size: var(--fs-label); color: var(--ink3); white-space: nowrap; }
+.sp-own small { font-size: 11px; }
+.sp-swap { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--hair); color: var(--ink); }
+.sp-swap:hover { border-color: var(--ink); }
+.sp-own small { margin-top: -2px; }
+.sp-slides { display: grid; gap: 8px; padding: 10px var(--pad) 12px; border-bottom: 1px solid var(--hair); }
+.sp-slides.two { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); column-gap: 12px; }
+.sp-slides.off { opacity: .35; }
+.sp-slide { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 2px 5px; font-size: var(--fs-label); color: var(--ink2); white-space: nowrap; }
+.sp-slide b { font-size: 16px; line-height: 18px; color: var(--ink); }
+.sp-slide > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html:not(:lang(zh)) .sp-slides.two { column-gap: 10px; }
+html:not(:lang(zh)) .sp-slides.two .sp-slide { column-gap: 3px; letter-spacing: -.02em; }
+html:not(:lang(zh)) .sp-slides.two b { font-size: 15px; }
+.sp-slide input { grid-column: 1 / -1; width: 100%; height: 16px; margin: 0; accent-color: var(--ink); }
+/* 转速差：正中一道短线是出来时的样子，往左反转，往右正转 */
+.sp-slide:has([data-slide=gap]) { position: relative; }
+.sp-slide:has([data-slide=gap])::after { content: ''; position: absolute; left: 50%; bottom: -3px; width: 1px; height: 5px; background: var(--ink2); }
+/* 正在换一批：右栏的字还是上一颗的，先淡一点，不能抄 */
+.nx-right.stale .nx-scroll { opacity: .45; pointer-events: none; }
+html:not(:lang(zh)) .sp-pal { width: auto; min-width: 60px; }
+html:not(:lang(zh)) .sp-crop figcaption { flex-wrap: wrap; row-gap: 2px; }
+html:not(:lang(zh)) .nx-right .nx-row > .nx-kv-v { max-width: 78%; } /* 恒星的名字长：值写全，名字折行 */
+html:lang(ko) :is(.sp-how, .sp-kinds, .sp-th) { word-break: keep-all; }
+
+/* 桌面图鉴与球层表分居两侧，图案、读数、复制对齐在一条横线上 */
+.nx-shell.sp-page { --book: 272px; --notes: 308px; --rule: color-mix(in srgb, var(--ink2) 36%, var(--paper)); --head: 76px; grid-template-columns: var(--book) minmax(0, 1fr) var(--notes); border-top: 1px solid var(--hair); }
+.sp-page::before, .sp-page::after { display: none; }
+.sp-page .nx-left { --pad: 18px; border-right: 1px solid var(--rule); }
+.sp-page .nx-right { --pad: 20px; border-left: 1px solid var(--rule); }
+.sp-page :is(.nx-hot, .sp-headline) { height: var(--head); flex: none; }
+.sp-page :is(.sp-catalog, .sp-pick-layer):not([hidden]) { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.sp-page [hidden] { display: none; }
+.sp-page :is(.sp-library, .sp-controls, .sp-editlead, .sp-bookmark, .sp-lum) svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+
+.sp-library, .sp-cap, .sp-live, .sp-editlead, .sp-editfoot, .sp-lum { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline: var(--pad); }
+.sp-library { min-height: 54px; padding-top: 6px; font-size: 13px; }
+.sp-library button, .sp-editlead button, .sp-controls button, .sp-controls > div { display: flex; align-items: center; gap: 5px; }
+.sp-library button, .sp-controls button { min-height: 34px; }
+.sp-page h2 { font-size: 16px; font-weight: 600; }
+.sp-tabs { display: flex; gap: 21px; }
+.sp-library .sp-tabs button { min-height: 42px; color: var(--ink2); font-size: 16px; font-weight: 600; }
+.sp-tabs button[aria-pressed=true] { color: var(--ink); font-weight: 700; }
+.sp-tabs button[aria-pressed=false]:hover { color: var(--ink); }
+.sp-tabs .num { color: var(--ink2); font-size: 14px; }
+.sp-empty { grid-column: 1 / -1; display: grid; align-content: center; justify-items: center; gap: 6px; color: var(--ink2); font-size: 13px; padding: 14px 0; }
+.sp-empty b { font-size: 15px; color: var(--ink); }
+.sp-empty button { margin-top: 6px; min-height: 34px; border-bottom: 1px solid; color: var(--ink); }
+.sp-kinds[hidden] ~ .sp-strip { border-top: 1px solid var(--rule); }
+.sp-library [data-act=more]:hover, .sp-editlead button:hover, .sp-controls button:hover, .sp-change:hover, .sp-cap button:hover, .sp-actions button:hover, .sp-editfoot button:hover { text-decoration: underline; text-underline-offset: 4px; }
+/* 「换一批」的次数用完了，写着还要等几秒 */
+.sp-page button[data-wait], .sp-page button[data-wait]:hover { color: var(--ink3); cursor: default; text-decoration: none; font-variant-numeric: tabular-nums; }
+/* 下方弹的一句话，过几秒自己走：样子和动法照计算器的 .cl-toast */
+.sp-toast { position: fixed; left: 50%; bottom: 96px; z-index: 70; width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; font-size: 14px; line-height: 20px; text-align: center; color: var(--paper); background: var(--ink); pointer-events: none; opacity: 0; transform: translateX(-50%); translate: 0 8px; transition: opacity var(--dur-2) var(--ease), translate var(--dur-2) var(--ease); }
+.sp-toast.show { opacity: 1; translate: 0 0; transition-duration: var(--dur-3); }
+.sp-strip { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: clamp(112px, 24.4%, 164px); gap: 4px; align-content: start; padding: 8px; scrollbar-width: thin; }
+.sp-tile { position: relative; min-width: 0; min-height: 0; }
+.sp-th { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 30px; padding: 25px 9px 2px; font-size: 13px; line-height: 15px; text-align: left; }
+.sp-th canvas { width: 100%; height: 100%; object-fit: contain; }
+/* 名字靠左，和右上角的书签斜着对上，最多两行；右边比图宽一点，长的单词不用从中间断。收藏的单层，层号跟在最后一个词后面 */
+.sp-th > span { align-self: center; margin-inline: 0 -4px; max-height: 30px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-wrap: balance; overflow-wrap: break-word; }
+.sp-th > .sp-source { display: block; }
+.sp-th .sp-source i { margin-left: 4px; white-space: nowrap; }
+.sp-ident .sp-source { display: flex; gap: 4px; }
+.sp-source b, .sp-source i { font: inherit; }
+.sp-ident .sp-source b { overflow: hidden; text-overflow: ellipsis; }
+.sp-source i { flex: none; }
+.sp-th:hover { background: var(--hover); }
+.sp-th.on { background: var(--tint); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.sp-th.on::before { content: ''; position: absolute; left: 0; top: 0; width: 7px; height: 7px; background: var(--ink); }
+[data-theme=dark] :is(.sp-th, .sp-ly) canvas { mix-blend-mode: screen; }
+.sp-add { position: absolute; right: 8px; bottom: 6px; width: 21px; height: 21px; display: grid; place-items: center; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); }
+.sp-add svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.sp-th:has(.sp-add) > span { margin-right: 25px; }
+.sp-th:is(:hover, :focus-visible) .sp-add { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.sp-bookmark { position: absolute; top: 1px; right: 5px; height: 24px; display: flex; align-items: center; justify-content: end; gap: 5px; padding: 0 3px; color: var(--ink3); font-size: 13px; }
+.sp-bookmark svg { width: 15px; height: 15px; flex: none; }
+.sp-bookmark.large { font-size: 12px; }
+.sp-bookmark:hover, .sp-bookmark[aria-pressed=true] { color: var(--ink); }
+.sp-bookmark[aria-pressed=true] svg { color: #a8610d; }
+[data-theme=dark] .sp-bookmark[aria-pressed=true] svg { color: #ffc573; }
+.sp-page .sp-bookmark[aria-pressed=true] svg { fill: currentColor; }
+.sp-wait { grid-column: 1 / -1; padding: 14px 10px; font-size: 13px; color: var(--ink2); }
+.sp-editlead, .sp-editfoot { color: var(--ink2); font-size: 13px; height: 42px; }
+.sp-editlead { border-bottom: 1px solid var(--hair); }
+.sp-editfoot { border-top: 1px solid var(--hair); height: 56px; }
+.sp-editfoot button { flex: none; color: var(--ink); }
+.sp-editfoot button:disabled { opacity: .48; cursor: default; text-decoration: none; }
+.sp-pick-layer [data-act=finish] { color: var(--ink2); }
+.sp-pick-layer [data-act=finish]:hover { color: var(--ink); }
+
+/* 球名与色样靠在一起，投料和发电各占一栏 */
+.sp-headline { display: grid; grid-template-columns: 26% 1fr; align-items: center; border-bottom: 1px solid var(--rule); }
+.sp-headline [data-slot=title] { padding-inline: var(--pad) 8px; min-width: 0; container-type: inline-size; }
+.sp-headline .nx-stats::after, .sp-page .nx-hot::after { display: none; }
+.sp-headline [data-slot=stats] { position: relative; }
+.sp-headline [data-slot=stats]::before { content: ''; width: 1px; height: 44px; background: var(--hair); position: absolute; top: 14px; }
+.sp-ident, .sp-tone { display: flex; align-items: center; gap: 10px; }
+.sp-tone { margin-bottom: 2px; font-size: 12px; line-height: 18px; color: var(--ink2); }
+.sp-tone > :last-child { flex: none; white-space: nowrap; }
+.sp-tone > :first-child:not(:only-child) { padding-right: 10px; background: linear-gradient(var(--hair),var(--hair)) right center / 1px 11px no-repeat; }
+.sp-tone button { display: flex; align-items: center; gap: 4px; text-decoration: underline; text-underline-offset: 3px; }
+.sp-tone i { font: 16px/18px var(--font); }
+.sp-ident h2 { font-size: 24px; line-height: 30px; font-weight: 600; color: var(--ink); }
+.sp-ident h2, .sp-tone span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sp-ident .sp-source { align-items: center; font-size: min(1em, 13cqi); }
+.sp-ident .sp-source i { font: 600 .8em var(--font-num); }
+.sp-chips { display: flex; flex: none; width: 52px; height: 14px; }
+.sp-chips i { flex: 1; }
+.sp-controls { display: flex; justify-content: space-between; position: absolute; bottom: 16px; inset-inline: 20px; pointer-events: none; color: var(--ink2); font-size: 13px; }
+.sp-controls > * { background: var(--paper); pointer-events: auto; }
+[data-theme=dark] .sp-controls > * { background: transparent; color: #eee; }
+.sp-controls button { justify-content: center; min-width: 32px; padding: 0 8px; }
+.sp-controls .num { font-size: 15px; color: var(--ink); }
+
+/* 右边先复制，再调恒星，下面按半径从小到大逐层看 */
+.sp-page .nx-hot { display: flex; align-items: center; padding: 0 var(--pad); gap: 13px; }
+@media (width >= 1152px) { :root:not([data-theme=dark]) .sp-page .nx-hot { border-bottom: 1px solid var(--rule); } } /* 白底的，和顶栏的线接成一条；窄屏标题和按钮共用一条 */
+.sp-page .nx-hot :is(.nx-hot-t, .nx-hot-s, .nx-copy) { position: static; max-width: none; text-box-trim: none; line-height: 1.35; }
+.sp-page .nx-hot-t { font-size: 19px; }
+.sp-page .nx-hot .nx-copy { margin-left: auto; flex: none; }
+/* 同一列读参数和结果，恒星类型与可编辑的倍率并排。 */
+.sp-lum, .sp-live { font-size: 14px; color: var(--ink2); font-weight: 400; }
+.sp-lum { min-height: 52px; padding-top: 6px; }
+.sp-lum > :first-child { flex-shrink: 0; }
+.sp-star, .sp-factor, .sp-live b { display: flex; align-items: center; }
+.sp-star { justify-content: end; gap: 12px; font-size: 13px; }
+.sp-factor { gap: 3px; min-height: 34px; border-bottom: 1px solid var(--hair); }
+.sp-factor i { font-size: 16px; font-style: normal; }
+.sp-factor svg { margin-left: 6px; width: 14px; height: 14px; }
+.sp-factor input { width: 42px; font-size: 20px; padding: 0; color: var(--ink); background: transparent; border: none; outline: none; }
+@supports (field-sizing: content) {
+  .sp-factor input { field-sizing: content; width: auto; min-width: 1ch; max-width: 8ch; }
+}
+.sp-lum:is(:hover,:focus-within) .sp-factor { border-color: var(--ink); color: var(--ink); }
+.sp-lum:focus-within .sp-factor { box-shadow: 0 1px var(--ink); }
+.sp-live { min-height: 44px; padding-bottom: 8px; }
+.sp-live b { gap: 5px; align-items: baseline; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.sp-live .num { font-size: 18px; color: var(--ink); }
+.sp-cap, .sp-build h2, .sp-howto { border-top: 1px solid var(--rule); }
+.sp-cap { height: 53px; }
+/* 展签：作品名、作者、一件事实，下面两行是学了什么、转起来什么样 */
+.sp-origin { border-top: 1px solid var(--rule); padding: 13px var(--pad) 14px; font-size: 13px; line-height: 20px; color: var(--ink2); }
+.sp-origin h2 { font-size: 15px; line-height: 21px; }
+.sp-origin a { color: var(--ink); text-decoration: underline 1px var(--hair); text-underline-offset: 4px; }
+.sp-origin a:hover { text-decoration-color: currentColor; }
+.sp-origin .sp-by { color: var(--ink); }
+.sp-columns, .sp-actions, .sp-change { font-size: 13px; color: var(--ink2); }
+.sp-layers { padding-bottom: 10px; }
+.sp-layer-row, .sp-actions { display: flex; align-items: center; }
+.sp-columns, .sp-layers li { margin-inline: var(--pad); }
+.sp-columns, .sp-ly { display: grid; align-items: center; text-align: right; grid-template-columns: 1fr 28% 32%; }
+.sp-columns { font-size: 12px; padding: 2px 0 6px; }
+.sp-columns :first-child, .sp-ly span { text-align: left; }
+.sp-ly { flex: 1; min-width: 0; grid-template-columns: 44px 1fr 28% 32%; height: 61px; font-size: 13px; }
+.sp-ly canvas { width: 40px; height: 40px; }
+.sp-ly b { font-size: 18px; }
+.sp-layers li + li { border-top: 1px solid var(--hair); }
+.sp-layers li:is(.watch, .editing, :hover) { background: var(--tint); box-shadow: calc(-1 * var(--pad)) 0 var(--tint), var(--pad) 0 var(--tint); position: relative; }
+.sp-layers li:is(.watch, .editing)::before { content: ''; position: absolute; left: calc(-1 * var(--pad)); height: 100%; width: 3px; background: var(--ink); }
+.sp-change[aria-pressed=true] { font-weight: 600; color: var(--ink); }
+.sp-actions { justify-content: end; gap: 0 14px; flex-wrap: wrap; padding: 0 0 6px; }
+.sp-actions span { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:lang(zh) .sp-actions { flex-wrap: nowrap; }
+.sp-actions button { flex: none; }
+:lang(zh) .sp-actions:has(span) { column-gap: 10px; }
+.sp-actions button { min-height: 34px; font-weight: 500; color: var(--ink); }
+.sp-build h2, .sp-howto summary, .sp-howto h3 { padding: 16px var(--pad); }
+.sp-page .nx-kv { --row-h: 36px; font-size: 14px; color: var(--ink2); }
+.sp-page .nx-kv-v { color: var(--ink); font-weight: 500; }
+.sp-build { padding-bottom: 12px; }
+.sp-howto summary { cursor: pointer; font-weight: 600; }
+.sp-howto h3 { font-size: 14px; padding-block: 0 6px; }
+.sp-page .sp-how { padding-bottom: 16px; }
+
+/* 壳纹沿用球层表的选区。留空的 0 号在复制时抽取。 */
+.sp-shells { background: var(--paper); border-top: 1px solid var(--rule); padding: 13px var(--pad) 12px; }
+.sp-shells h2 { margin-bottom: 11px; }
+.sp-samples { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px 10px; }
+.sp-samples button { min-width: 0; grid-template-columns: minmax(0,1fr); display: grid; gap: 4px; font-size: 13px; line-height: 15px; color: var(--ink2); }
+.sp-samples canvas, .sp-random { width: 100%; height: 38px; object-fit: cover; background: var(--tint); border: 1px solid var(--hair); color: var(--ink2); }
+.sp-random { display: grid; place-items: center; font-size: 12px; }
+html:not(:lang(zh)) .sp-random { font-size: 10px; overflow-wrap: anywhere; }
+.sp-samples [aria-pressed=true] { color: var(--ink); }
+.sp-samples [aria-pressed=true] :is(canvas,.sp-random) { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.sp-samples button:is(:hover,:focus-visible) :is(canvas,.sp-random) { outline: 1px solid var(--ink); outline-offset: 2px; }
+.sp-samples button:focus-visible { outline: none; }
+@media (width < 1152px) {
+  .sp-shells h2, .sp-samples { max-width: 420px; margin-inline: auto; }
+  .sp-samples canvas, .sp-random { height: 44px; }
+  .sp-empty { width: 100%; min-height: 125px; }
+}
+@media (height < 760px) and (width >= 1152px) {
+  .sp-page .sp-ly { height: 54px; }
+  .sp-cap { height: 45px; }
+  .sp-lum { min-height: 48px; }
+  .sp-live { min-height: 39px; }
+  .sp-page .nx-kv { --row-h: 31px; }
+  .sp-build h2 { padding-block: 13px 7px; }
+}
+
+@media (1152px <= width < 1360px) {
+  .sp-page .nx-mid { --pad: 14px; --fs-stat: 24px; }
+  .sp-ident { gap: 6px; }
+  .sp-ident h2 { font-size: 20px; }
+  .sp-colors { gap: 12px; }
+}
+.sp-ly span { white-space: nowrap; }
+.sp-howto { border-color: var(--hair); }
+.sp-ident h2, .sp-tone span, .sp-th span, .sp-page .nx-hot-t { min-width: 0; }
+.sp-th:focus-visible { outline-offset: -3px; }
+.sp-bookmark:focus-visible { outline: 1px solid var(--ink); }
+.sp-layer-row .sp-ly:focus-visible { outline-offset: 0; }
+.sp-page .nx-kv + .nx-kv::before { background: var(--hair); opacity: .75; }
+
+/* 较长的译名在小图下单独占一行，图层操作保留原文 */
+html:not(:lang(zh)) .sp-library { flex-wrap: wrap; font-size: 12px; gap: 1px 4px; }
+html:not(:lang(zh)) .sp-library [data-act=more] { font-size: 12px; }
+html:not(:lang(zh)) .sp-ident { gap: 6px; }
+html:not(:lang(zh)) .sp-ident h2 { font-size: 18px; line-height: 22px; }
+html:not(:lang(zh)) .sp-tone { font-size: 11px; gap: 4px; }
+html:not(:lang(zh)) .sp-chips { width: 32px; height: 11px; }
+@container (width < 190px) {
+  .sp-ident { gap: 7px; }
+  .sp-chips { width: 38px; height: 12px; }
+}
+@container (width < 160px) {
+  .sp-tone { gap: 6px; }
+  .sp-tone > :first-child:not(:only-child) { padding-right: 6px; }
+  .sp-chips { width: 28px; height: 11px; }
+  .sp-page .sp-ident h2 { font-size: 18px; }
+}
+html:not(:lang(zh)) .sp-page .nx-hot { display: grid; grid-template-columns: minmax(0,1fr) auto; align-content: center; gap: 2px; }
+html:not(:lang(zh)) .sp-page .nx-hot-t { font-size: 16px; }
+html:not(:lang(zh)) .sp-page .nx-copy { grid-area: 1 / 2 / 3; }
+html:not(:lang(zh)) :is(.sp-live, .sp-lum, .sp-star) { font-size: 12px; }
+html:not(:lang(zh)) .sp-lum > :first-child { flex-shrink: 1; }
+html:not(:lang(zh)) .sp-star { text-align: right; gap: 8px; }
+html:not(:lang(zh)) .sp-ly span { white-space: normal; }
+html:not(:lang(zh)) .sp-change { font-size: 11px; }
+html:not(:lang(zh)) .sp-ly { grid-template-columns: 34px 1fr 28% 29%; font-size: 11px; }
+html:not(:lang(zh)) .sp-columns { grid-template-columns: 1fr 28% 29%; font-size: 10px; }
+html:not(:lang(zh)) .sp-ly canvas { width: 31px; height: 31px; }
+html:not(:lang(zh)) .sp-ly b { font-size: 15px; }
+html:not(:lang(zh)) .sp-th { font-size: 12px; }
+html:not(:lang(zh)) .sp-seg.kinds { font-size: 12px; }
+html:not(:lang(zh)) .sp-seg.kinds button { white-space: normal; }
+html:not(:lang(zh)) .sp-page .nx-stat-k { white-space: normal; left: 12px; right: 2px; font-size: 11px; line-height: 12px; }
+html:not(:lang(zh)) .sp-page .nx-stat-v { left: 12px; }
+
+@media (width < 1152px) {
+  body.nx-blueprint .nx-shell.sp-page { --head: 64px; display: grid; grid-template-columns: minmax(0,1fr) min(45%, 268px); grid-template-areas: 'title copy' 'stage stage' 'shell shell' 'from from' 'lib lib' 'color color' 'stats stats' 'star star' 'live live' 'layers layers' 'info info' 'how how'; height: auto; }
+  .sp-page .nx-mid, .sp-page .nx-right, .sp-headline { display: contents; }
+  .sp-headline [data-slot=title] { grid-area: title; align-self: center; padding-left: 16px; }
+  .sp-headline [data-slot=stats] { grid-area: stats; border-bottom: 1px solid var(--rule); }
+  .sp-headline [data-slot=stats]::before { display: none; }
+  .sp-page .nx-hot { grid-area: copy; padding-inline: 16px; }
+  .sp-page .sp-info, .sp-info [data-slot=side] { display: contents; }
+  .sp-info [data-slot=top] { grid-area: star; }
+  .sp-info .sp-live { grid-area: live; }
+  .sp-info .sp-origin { grid-area: from; }
+  .sp-info .sp-layers { grid-area: layers; }
+  .sp-info .sp-shells { grid-area: shell; --pad: 16px; }
+  .sp-info .sp-build { grid-area: info; }
+  .sp-info .sp-howto { grid-area: how; }
+  .sp-page .nx-left { grid-area: lib; display: block; --pad: 16px; border: 0; border-top: 1px solid var(--rule); }
+  .sp-page .sp-stage { grid-area: stage; flex-direction: column; container-type: normal; border-top: 1px solid var(--rule); }
+  .sp-bar { grid-area: color; border-bottom: 1px solid var(--rule); }
+  .sp-page .sp-canvas { flex: none; height: min(620px, calc(90vw + 88px)); }
+  .sp-page .sp-library { justify-content: space-between; gap: 12px; min-height: 42px; padding-top: 0; }
+  .sp-seg.kinds { grid-template-columns: repeat(6,auto); }
+  .sp-kinds { padding-block: 0 6px; }
+  .nx-blueprint .sp-strip { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 8px; }
+  .sp-tile { width: clamp(114px, 16vw, 150px); height: clamp(125px, 17vw, 165px); flex: none; scroll-snap-align: start; }
+  .sp-ly { grid-template-columns: 46px 1fr 28% 32%; }
+  .sp-crop { width: auto; flex-flow: row wrap; column-gap: 24px; border-right: 0; border-bottom: 1px solid var(--hair); }
+  .sp-crop figure { flex: 1; min-width: 0; }
+  .sp-crop canvas { width: min(100%, 220px); }
+  .sp-seam { flex: 1 0 100%; }
+  .sp-pick-layer .sp-editlead { height: 36px; }
+  .sp-editfoot { height: 44px; }
+  .sp-cap button, .sp-editfoot button, .sp-editlead button { min-height: 34px; }
+}
+@media (width <= 640px) {
+  .sp-ruler { top: 10px; }
+  .sp-cross { display: none; }
+  .sp-page .nx-hot { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 1px; align-content: center; }
+  .sp-page .nx-hot-t { font-size: 16px; }
+  .sp-page .nx-hot-s { font-size: 12px; }
+  .sp-page .nx-copy { grid-area: 1 / 2 / 3; width: 21px; }
+  .sp-ident h2 { font-size: 20px; line-height: 26px; }
+  .sp-ident { gap: 6px; }
+  .sp-controls { bottom: 5px; inset-inline: 8px; }
+  .sp-colors { flex-wrap: wrap; height: auto; gap: 10px; padding: 10px 14px; }
+  .sp-wells { grid-template-columns: repeat(4,min(12vw,44px)); gap: 6px; }
+  .sp-pals { flex: 1 0 100%; order: 1; }
+  .sp-page .nx-stats { --pad: 12px; --fs-stat: clamp(19px, 5.8vw, 24px); }
+  .sp-page .nx-stats .nx-stat-k { bottom: 41px; }
+  .sp-page .nx-stats .nx-stat-v { bottom: 12px; }
+  .sp-page .nx-stats.short .nx-stat + .nx-stat::before { left: 0; height: 37px; }
+  .sp-ly { height: 57px; }
+  .sp-bookmark { height: 30px; top: 0; }
+  html:not(:lang(zh)) .sp-seg.kinds { grid-template-columns: repeat(3,auto); }
+  html:not(:lang(zh)) .sp-page .sp-swap { max-width: 32vw; font-size: 11px; white-space: normal; }
+  html:not(:lang(zh)) .sp-page .nx-hot { padding-inline: 10px; }
+  html:not(:lang(zh)) .sp-page .nx-hot-t { font-size: 12px; white-space: normal; }
+}
+
+/* DIY（diy-parts.js）：左边挑来源，球上按住小件能拖，右栏一层一层地改 */
+.sp-mark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sp-mark path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 5 4; filter: drop-shadow(0 0 1px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
+.sp-colors[inert] { opacity: .35; }
+.sp-hint { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 7px 14px; background: var(--ink); color: var(--paper); font-size: 13px; line-height: 18px; pointer-events: none; }
+.sp-hint[hidden] { display: none; }
+.sp-seg.groups { display: flex; gap: 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.sp-seg.groups button { padding: 4px 0 6px; white-space: nowrap; }
+.sp-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding-inline: var(--pad); border-bottom: 1px solid var(--hair); font-size: 13px; }
+.sp-note button { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 34px; color: var(--ink); }
+.sp-note button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-note .sp-plain { flex: none; border-bottom: 1px solid; min-height: 0; }
+.sp-note svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.sp-note button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.sp-controls button:disabled { opacity: .4; cursor: default; text-decoration: none; }
+.sp-target { flex: none; width: 74px; display: grid; gap: 1px; font-size: 13px; line-height: 18px; }
+.sp-target small { color: var(--ink2); font-size: 11px; line-height: 14px; }
+.sp-target button { display: flex; gap: 5px; min-width: 0; text-align: left; }
+.sp-target b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-target i { font-style: normal; color: var(--ink2); }
+.sp-desk .sp-cap span { color: var(--ink2); font-size: 12px; }
+.sp-desk .sp-ly span small, .sp-cloud span small { display: block; overflow: hidden; color: var(--ink2); font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.sp-desk .sp-ly span { min-width: 0; }
+.sp-desk .sp-slides { padding: 6px 0 8px; border: 0; }
+.sp-desk .sp-actions { justify-content: space-between; column-gap: 8px; }
+.sp-desk .sp-actions button[aria-pressed=true] { box-shadow: inset 0 -2px var(--ink); }
+.sp-parts { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
+.sp-parts button { min-height: 28px; padding: 0 9px; border: 1px solid var(--hair); font-size: 13px; background: var(--paper); }
+.sp-parts button:hover { border-color: var(--ink); }
+.sp-parts button[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.sp-parts i { margin-left: 3px; font-style: normal; }
+.sp-cloud { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 8px var(--pad) 0; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 13px; }
+.sp-cloud span { margin-right: auto; min-width: 0; }
+.sp-cloud button { min-height: 34px; font-weight: 500; }
+.sp-cloud button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.sp-cloud p { flex: 1 0 100%; margin: 0; color: var(--ink2); font-size: 12px; }

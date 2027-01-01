@@ -233,9 +233,7 @@ export function load(known, linked = false) {
     for (const t of d.targets) {
       if (energyPer(st, d, t)) continue;
       if (launchMode(d, t) && COUNT_DEFAULT[t.id]) { t.rate = Math.max(1, Math.round(Number(t.rate) || 1)); continue; }
-      const rate = rate3(Number(t.rate));
-      if (!rate) st.tiny = true;
-      t.rate = rate || 0.001;
+      t.rate = rate3(Number(t.rate)) || 0.001;
     }
   };
   roundRates(st, st.layout, globeOn(st) ? st.globe : null);
@@ -335,10 +333,10 @@ export function rareAllOn(st) {
   st.gas = false;
 }
 
-/** 别的页面改了全站科技选项：onTech()（设置已经换好）；同旧版只换别人改的那几项。held() 为真时不跟：看着的是别人分享的方案 */
-export function watchTech(st, onTech, held = () => false) {
+/** 别的页面改了全站科技选项：onTech()（设置已经换好）；同旧版只换别人改的那几项 */
+export function watchTech(st, onTech) {
   addEventListener('storage', (e) => {
-    if (e.key !== TECH || held()) return;
+    if (e.key !== TECH) return;
     let was = {};
     try {
       was = JSON.parse(e.oldValue) || {};

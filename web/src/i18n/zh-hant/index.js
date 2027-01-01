@@ -13,4 +13,5 @@ export const toHant = /* @__PURE__ */ makeConverter(DATA);
 export const meta = { name: '繁體中文', html: 'zh-Hant', game: null, style: 'cjk', convert: true, hint: ['此頁是簡體中文。', '切換到繁體中文', '關閉'] }; // game：游戏没有繁体中文；hint 同别的语言（中文入口给浏览器是繁体中文的人看的那条提示）
 export const generator = { convert: DATA };
 export const calc = { convert: DATA };
+export const sphere = { convert: DATA };
 export const beacon = { convert: DATA, site: 'https://dspbp.com/zh-hant/' }; // 蓝图里全息信标上的字：web/src/beacon.js 照中文那份转

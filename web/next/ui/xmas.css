@@ -156,7 +156,8 @@ html:not([data-xmas='on']) .xm { display: none; }
 
 @media (prefers-reduced-motion: reduce) { .xm-fall i, .xm-fall svg { animation: none; } }
 
-/* 顶栏站标的帽子：扣在右上角 */
+/* 顶栏站标的帽子：扣在右上角；一月摘掉（xmas-boot.js 写 data-wish） */
+[data-wish] .xm-logohat { display: none; }
 .xm-logohat { position: absolute; left: 26px; top: 3px; width: 23px; height: 18px; transform: rotate(14deg); background: url('./xmas/hat.webp') center / 100% 100% no-repeat; }
 [data-theme='dark'] .xm-logohat { background-image: url('./xmas/hat-n.webp'); }
 /* 顶栏写版本号的按钮（topbar.js）：圣诞季前面有个红礼物；旧版页面上同一个按钮是线框礼物（tools/old-switch.mjs） */
@@ -167,7 +168,7 @@ html:not([data-xmas='on']) .xm { display: none; }
 .nx-gift .l { fill: var(--xm-red2); }
 .nx-gift .t { fill: #fff; }
 .nx-gift .k { fill: none; stroke: var(--xm-red); stroke-width: 1.5; stroke-linejoin: round; }
-/* 手机上只留图标，和「分享」「更多」排一行 */
+/* 手机上只留图标，和「更多」排一行 */
 @media (max-width: 640px) {
   [data-xmas] .nx-top-r > a.nx-old { display: flex; }
   [data-xmas] .nx-old .bl { display: none; }

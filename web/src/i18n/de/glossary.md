@@ -6,6 +6,7 @@
 |---|---|---|
 | 蓝图 | blueprint | Bauplan（游戏的叫法；复数 Baupläne） |
 | 蓝图生成器 | Blueprint Generator | Bauplan-Generator（页头、信标写 DSP-Bauplan-Generator） |
+| 戴森球生成器 | Sphere Generator | Sphären-Generator（顶栏标签） |
 | 量产计算器 | Production Calculator | Produktionsrechner（「量产量化计算器」也写这个） |
 | 生成蓝图 | Generate blueprint | Bauplan erstellen |
 | 复制蓝图 | Copy blueprint | Bauplan kopieren |

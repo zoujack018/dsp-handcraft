@@ -4,7 +4,7 @@
 // - 中间：顶上一排母星、光度、12 ly 内几颗星、珍奇最远多远；星图（map.js）；底栏看多远、图例、特效、珍奇、连线（样子不变）；
 // - 右栏：复制种子（只复制 8 位号码，开新游戏时填）、选中那颗星的行星（进去看）、珍奇离母星多远（只写数）；
 // - 手机（样图 8）：两页「找种子」「星图」，底栏最右「复制种子」。
-// 地址 # 后面是种子、恒星数、资源倍率（同旧版，分享链接、旧版都认）；点「分享」「复制种子」记一条 share（同旧版上报）
+// 地址 # 后面是种子、恒星数、资源倍率（同旧版，分享链接、旧版都认）；点「复制种子」记一条 share（同旧版上报）
 import { WORKER } from 'nx:seed';
 import { wireTopbar } from '../../ui/topbar.js';
 import { inner } from '../../ui/html.js';
@@ -291,7 +291,7 @@ function sizeMenu(anchor) {
   });
 }
 
-// ---------- 复制种子、分享 ----------
+// ---------- 复制种子 ----------
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -322,9 +322,7 @@ async function copySeed() {
 }
 wireTopbar(undefined, {
   tool: 'seed',
-  shareUrl: () => `${location.origin}${location.pathname}#${formatHash(state)}`,
   oldSearch: () => `#${formatHash(state)}`,
-  onShare: () => events.send('share', { detail: 'link' }),
 });
 addEventListener('hashchange', () => {
   const h = parseHash(location.hash);

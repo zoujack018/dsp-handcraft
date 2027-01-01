@@ -53,8 +53,29 @@ export function rowsOf(s, lane, limits) {
   return lo <= hi ? [lo, hi] : null;
 }
 
-/** 一份在一条带里约占一圈的几成：高过半条带的独占一溜 */
-const shareOf = (list, lane) => Math.min(...list.map((s) => (s.h > lane.H / 2 ? s.w : (s.w * s.h) / lane.H))) / lane.cells;
+/**
+ * 一种形状在三条高纬带里各要占多少格：{ [第几条]: 格 }，放不进的没有。上下叠得了几份按站能站的行算（两座站隔 24 行），叠不满的行空着也算它的。
+ * 站隔不到 24 行的要左右错开，多算一点
+ */
+export function landOf({ str, limits }, bands) {
+  const bp = fromStr(str.trim()), out = {};
+  for (const i of bands) {
+    const lane = LANES[i], one = outlineOf(bp, lane);
+    const wide = Math.min(...[one, turnOutline(one)].map((v) => wideOf(v, rowsOf(v, lane, limits?.[i]))));
+    if (wide < Infinity) out[i] = wide * lane.H;
+  }
+  return out;
+}
+const STATION_ROWS = 24, ASKEW = 1.12;
+/** 一份约占一条带几列：上下叠得了 n 份的，一份摊到 1/n。rows 是它最下面一行能在的 [最南, 最北] */
+function wideOf(v, rows) {
+  if (!rows) return Infinity;
+  const span = rows[1] - rows[0], n = 1 + Math.floor(span / v.h);
+  return (v.w / n) * (n > 1 && v.stations.length && span < STATION_ROWS * (n - 1) ? ASKEW : 1);
+}
+
+/** 一份在一条带里约占一圈的几成 */
+const shareOf = (list, lane) => Math.min(...list.map((s) => wideOf(s, s.rows))) / lane.cells;
 
 /**
  * 每份的候选形状。kinds：[{ need [每份要的产能], forms [{ str, cap 这种形状的产能, limits limitsOf 的, dry }] }]。
@@ -129,7 +150,7 @@ const ROUNDS = 6;
  * 装一回。kinds 见 slotsOf；bands 用哪几条带（从南到北，挨着的）；fill：只问一圈放不放得下，放得下就停；steps 一条带做多少活。
  * 返回 { full 最满的那条带用了一圈的几成（首尾也不碰，≤ 1 才贴得下；装不了是 Infinity）, lanes [{ W 几格宽, ring 最少一圈几格 }], at [{ b, s 第几种形状, turned, lane 第几条, x, y }] 按份的先后, steps }
  */
-export function packWhole(kinds, { bands, fill = false, steps, seed = 1, rounds = ROUNDS }) {
+export function packWhole(kinds, { bands, fill = false, steps, seed = 1, rounds = ROUNDS, quit = Infinity }) {
   const slots = slotsOf(kinds, bands);
   const lanes = bands.map((i) => LANES[i]);
   const cost = slots.map(({ lists }) => lists.map((l, k) => (l.length ? shareOf(l, lanes[k]) : Infinity)));
@@ -156,9 +177,13 @@ export function packWhole(kinds, { bands, fill = false, steps, seed = 1, rounds 
     if (got.length < lanes.length) continue;
     const full = Math.max(...got.map((q, l) => q.ring / lanes[l].cells));
     if (!best || full < best.full) best = { full, got };
-    if (fill && full <= 1) break;
+    if (fill && (full <= 1 || (r && best.full > quit))) break;
     const guess = got.map((q, l) => q.mine.reduce((sum, i) => sum + cost[i][l], 0));
-    gain = gain.map((g, l) => { const real = got[l].ring / lanes[l].cells / guess[l]; return r ? (g + real) / 2 : real; });
+    gain = gain.map((g, l) => {
+      const real = got[l].ring / lanes[l].cells / guess[l];
+      if (fill && got[l].ring <= lanes[l].cells) return Math.min(g, real); // 放得下就停的，多宽是随便摆的，只知道不会更宽
+      return r ? (g + real) / 2 : real;
+    });
   }
   if (!best) return { full: Infinity, lanes: [], at: [], lost: null, steps: used };
   const at = [];

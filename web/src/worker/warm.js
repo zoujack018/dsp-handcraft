@@ -1,7 +1,7 @@
 // 网页后台（web/src/worker.js）的一段：热身。
 import { WARM_MOST } from '../../../src/plan/tuning-live.js';
 import { CANCELLED, cancelled } from './progress.js';
-import { run } from './run.js';
+import { once } from './run.js';
 import { hub } from './state.js';
 import { currentPool } from './threads.js';
 
@@ -27,7 +27,7 @@ export function warmUp() {
   };
   const until = performance.now() + WARM_MOST;
   warming = (async () => {
-    for (const p of WARMS) if (!cancelled.has(WARM_ID) && performance.now() < until) await run(p, WARM_ID);
+    for (const p of WARMS) if (!cancelled.has(WARM_ID) && performance.now() < until) await once(p, WARM_ID);
   })().then(done, done);
 }
 /** 玩家点了生成：热身马上停 */

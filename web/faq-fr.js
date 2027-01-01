@@ -135,6 +135,31 @@ export const ABOUT_FR = {
     ],
   },
   // 种子查找器
+  sphere: {
+    title: 'Générateur de sphères de Dyson pour Dyson Sphere Program',
+    lead: [
+      'Obtenez une série de sphères de Dyson au hasard, choisissez celle qui vous plaît, copiez le plan et collez-le dans le jeu.',
+      'Certains motifs sont faits de boucliers de Dyson, d’autres de voiles solaires. Vous pouvez changer les couleurs, écrire votre texte ou mettre vos images.',
+      'Chacune indique le nombre de voiles solaires et de fusées nécessaires, et l’énergie produite.',
+      'Gratuit et utilisable directement dans le navigateur, sans installation ni inscription.',
+    ],
+    faqTitle: 'Questions fréquentes',
+    faq: [
+      { q: 'Comment coller le plan dans le jeu?', a: ['Cliquez sur «\u00a0Copier le plan\u00a0». Dans le jeu, ouvrez la fenêtre de la sphère de Dyson, choisissez une étoile et cliquez sur «\u00a0Coller le code du plan\u00a0» sous «\u00a0Toutes les couches\u00a0». La sphère ne doit contenir aucun nœud.', 'Pour un motif à une couche, ajoutez d’abord une couche vide et réglez son rayon et ses angles comme indiqué sous «\u00a0Comment coller\u00a0» à droite. Sélectionnez ensuite cette couche et cliquez sur «\u00a0Coller le code du plan\u00a0».', 'Pour un motif en voiles solaires, cliquez sur «\u00a0Coller le code du plan\u00a0» sous «\u00a0Nuée de Dyson\u00a0». Les orbites actuelles sont remplacées. Donnez ensuite une orbite à chaque Déployeur EM.'] },
+      { q: 'Peut-on coller une seule couche?', a: ['Oui. Sous «\u00a0Chaque couche\u00a0» à droite, cliquez sur «\u00a0Copier\u00a0». Dans le jeu, sélectionnez une couche vide et cliquez sur son bouton «\u00a0Coller le code du plan\u00a0».'] },
+      { q: 'Quels motifs y a-t-il?', a: ['Des dizaines de motifs en boucliers de Dyson: fleurs, fruits, bâtiments, formes géométriques et même «\u00a0Nuit étoilée\u00a0».', '«\u00a0Voiles\u00a0» n’utilise que des voiles solaires, «\u00a0Bandes\u00a0» fait seulement le tour de l’équateur, «\u00a01 couche\u00a0» et «\u00a0Multicouche\u00a0» se distinguent par le nombre de couches.', 'Aucun ne vous plaît? Cliquez sur «\u00a0Autre série\u00a0»: les formes et les couleurs sont retirées au hasard.'] },
+      { q: 'Peut-on écrire son texte ou mettre ses images?', a: ['Oui, cliquez sur «\u00a0Perso\u00a0». Le texte compte 16 caractères au plus.', 'Vous pouvez mettre une ou deux images. Avec deux, l’une va devant et l’autre derrière. Une image longue peut aussi faire tout le tour de la sphère.'] },
+      { q: 'Peut-on changer les couleurs?', a: ['Oui. Choisissez une palette en bas, ou cliquez sur une pastille pour choisir vous-même.', 'Des motifs comme «\u00a0Lanterne citrouille\u00a0» et «\u00a0Pastèque\u00a0» ont des couleurs fixes, qui ne changent pas.'] },
+      { q: 'Quel niveau de «\u00a0Système contr. sphère de Dyson\u00a0» faut-il?', a: ['Le niveau requis pour la sphère est indiqué à droite.', 'Chaque niveau permet de placer des nœuds 15° plus loin de l’équateur. Au niveau 6, on atteint les pôles.', 'Avec un niveau bas, choisissez «\u00a0Bandes\u00a0»: le niveau 1 ou 2 suffit. Les motifs en voiles solaires n’ont pas besoin de cette technologie.'] },
+      { q: 'Comment la production d’énergie est-elle calculée?', a: ['Elle suppose que toutes les fusées et les voiles solaires sont en place.', 'Saisissez la luminosité de votre étoile en haut à gauche, et la production suit. La luminosité figure dans les informations de l’étoile dans le jeu.', 'Il y a des pertes en route vers le sol. «\u00a0Reçu par le réseau\u00a0» à droite indique ce que vous pouvez utiliser.'] },
+      { q: 'La sphère tient-elle autour de mon étoile?', a: ["Par défaut, la taille est prévue pour le système natal. «\u00a0Phare\u00a0», «\u00a0Coupe d'or\u00a0» et «\u00a0Vase\u00a0» sont trop grands pour lui et sont prévus pour une étoile de type A.", 'La partie droite indique l’étoile utilisée pour le calcul et le rayon maximal.', 'Si un rayon ne convient pas, le jeu le déplace lui-même.'] },
+      { q: 'Pourquoi les couleurs sont-elles plus sombres dans le jeu?', a: ['Un bouclier de Dyson n’affiche la couleur que sur ses lignes de motif, il paraît donc plus sombre que sur la page. Les couleurs inscrites dans le plan sont déjà éclaircies.', 'Le motif ne se voit pas tant que le bouclier n’est pas construit.'] },
+      { q: 'Quelle différence entre les motifs en voiles solaires et en boucliers?', a: ['Les motifs en voiles solaires ne demandent aucune fusée. Une voile ne tient que 90–150 minutes en orbite: il faut en relancer sans cesse. Le nombre par minute est indiqué à droite.', 'Pour un bouclier de Dyson, il faut d’abord des fusées pour construire les nœuds et les cadres. Les voiles solaires absorbées par le bouclier ne disparaissent pas.'] },
+      { q: 'Comment produire en masse les fusées et les voiles?', a: ['Avec le [Générateur de plans](../): choisissez Petite fusée de transport ou Voile solaire comme cible, indiquez la quantité par minute, et il dispose un plan.'] },
+      { q: 'Peut-on voir le plan de sphère de quelqu’un d’autre?', a: ['Oui. Collez le code dans la [Visionneuse de plans](../viewer/). Vous pouvez faire tourner la sphère et voir combien de fusées et de voiles solaires il faut.'] },
+      { q: 'Collectez-vous mes données?', a: ['Nous enregistrons les motifs apparus au tirage, ainsi que le motif, les couleurs et les réglages de chaque plan que vous copiez. Quand vous enregistrez un motif, nous ajoutons un au compteur d’enregistrements de ce motif. Le texte que vous saisissez et vos images ne sont pas envoyés.', 'À l’ouverture de la page, nous enregistrons aussi le site d’origine, le nombre de jours de visite, la taille de l’écran et de la fenêtre, une fourchette approximative du nombre de threads du processeur et les erreurs de la page. Ces relevés ne contiennent pas d’adresse IP.'] },
+    ],
+  },
   seed: {
     title: 'Chercheur de graines pour Dyson Sphere Program',
     lead: [
@@ -151,7 +176,7 @@ export const ABOUT_FR = {
       { q: 'Quelles sont les huit ressources rares?', a: ['Glace ardente, Kimberlite, Silicium fractal, Cristal organique, Cristal de diffraction, Cristal stalagmite, Aimant unipolaire et Acide sulfurique.'] },
       { q: 'Comment trouver la graine que je veux?', a: ['Cochez les critères dans « Chercher une graine » et cliquez sur « Lancer la recherche ».', 'La recherche commence à la graine suivante. Cliquez sur un résultat pour le voir.', 'Chaque clic en liste 10 au plus. Cliquez encore pour continuer.'] },
       { q: 'Est-ce pareil que dans le jeu?', a: ['Les étoiles, les planètes et les ressources rares présentes sont les mêmes que celles que génère le jeu.', 'La quantité des gisements et la Nuée des ombres ne sont pas calculées.'] },
-      { q: 'Comment l\'envoyer à quelqu\'un?', a: ['Cliquez sur « Partager » pour copier un lien. Celui qui l\'ouvre voit le même amas.'] },
+      { q: 'Comment l\'envoyer à quelqu\'un?', a: ['Copiez l\'adresse affichée dans la barre du navigateur et envoyez-la. Celui qui l\'ouvre voit le même amas.'] },
       { q: 'Des données sont-elles envoyées quelque part?', a: ['Votre ordinateur calcule l’amas. Les graines et les critères de recherche ne sont pas envoyés. Nous comptons les ouvertures de la page et les copies. Nous enregistrons le site d’origine, le nombre de jours de visite, la taille de l’écran et de la fenêtre, une fourchette approximative du nombre de threads du processeur et les erreurs de la page. Ces relevés ne contiennent pas d’adresse IP.'] },
     ],
   },
@@ -175,6 +200,11 @@ export const SITE_FR = {
     name: 'Visionneuse de plans DSP',
     title: 'Visionneuse de plans DSP · Dyson Sphere Program',
     description: "Collez un code de plan Dyson Sphere Program pour voir son plan au sol, sa production, ses matériaux, ses bâtiments et sa consommation. Changez le niveau des fours, assembleurs et convoyeurs de tout le plan, puis copiez-le. Gratuit, en ligne.",
+  },
+  sphere: {
+    name: 'Générateur de sphères DSP',
+    title: 'Générateur de sphères DSP · Dyson Sphere Program',
+    description: 'Générateur de plans de sphère de Dyson pour Dyson Sphere Program: motifs au hasard en boucliers ou voiles solaires, couleurs, texte, images, fusées, voiles et énergie affichées. Copiez et collez en jeu. Dans le navigateur, sans installation.',
   },
   seed: {
     name: 'Chercheur de graines DSP',

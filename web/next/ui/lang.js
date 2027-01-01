@@ -24,12 +24,17 @@ let packP = null;
 /** 这一页的语言包（中文是 null）：{ names, dicts, scoped, style, fallback?, beacon } */
 export const langPack = () => (packP ??= LANG === 'zh' || !PACKS[LANG] ? Promise.resolve(null) : PACKS[LANG]().then((m) => m.default, () => null));
 
+let extra = null;
+/** 一页自己另有一份词典的（球体蓝图生成器），翻之前登记：返回 { dicts, scoped, back }，叠在网站的语言包上面，back 是英文那份（封存的语言缺的拿它补） */
+export const moreWords = (load) => { extra = load; };
+const over = (pack, m) => (!m || pack.convert ? pack : { ...pack, dicts: [...pack.dicts, ...m.dicts], scoped: [...(m.scoped ?? []), ...(pack.scoped ?? [])], fallback: pack.fallback && { ...pack.fallback, dicts: [...pack.fallback.dicts, ...(m.back ?? [])] } });
+
 let started = null;
 /** 翻这一页（只翻一次；之后的改动 page.js 自己跟着翻）；翻好了把先藏着的页面露出来 */
 export const startLang = () => (started ??= translate());
 async function translate() {
-  const pack = await langPack();
-  if (pack) (await import('../../src/i18n/page.js')).translatePage(pack); // 翻法也用到才下：中文页不带
+  const [pack, more] = await Promise.all([langPack(), extra?.().catch(() => null)]);
+  if (pack) (await import('../../src/i18n/page.js')).translatePage(over(pack, more)); // 翻法也用到才下：中文页不带
   document.documentElement.classList.remove('i18n-wait');
 }
 

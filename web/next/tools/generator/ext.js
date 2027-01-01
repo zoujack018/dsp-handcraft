@@ -122,10 +122,10 @@ function graphHtml(d, { ink = false, room = null, was = '' } = {}) {
     const long = count && rate.length + tag.length > 10; // 「28,000 234 台」一行放不下
     const inner = html`${icon({ name: u.name }, 24)}<span class="gn-xt${longName(u.name) ? ' two' : ''}"${wordSize(u.name) ? html` style="font-size:${wordSize(u.name)}px"` : ''}>${u.name}</span><span class="gn-xr${long ? ' long' : from ? ' tag' : ''}"><span class="num">${rate}</span>${count}</span>`;
     const style = `left:${side ? a : b}px;top:${side ? b : a}px;width:${O.w}px;height:${O.h}px`;
-    return pick ? html`<button class="gn-xc ${kind}" type="button" data-act="ext-pick" data-name="${u.name}" style="${style}" title="${kind === 'ext' ? '点了改回在这条线里做' : '点了改成从外面送来'}">${inner}${MARK[kind]}</button>`
-      : html`<div class="gn-xc ${kind}" style="${style}">${inner}</div>`;
+    return pick ? html`<button class="gn-xc ${kind}" type="button" data-act="ext-pick" data-name="${u.name}" data-id="${u.id}" style="${style}" title="${kind === 'ext' ? '点击改回自己做' : '点击改为外部供应'}">${inner}${MARK[kind]}</button>`
+      : html`<div class="gn-xc ${kind}" data-id="${u.id}" style="${style}">${inner}</div>`;
   });
-  return html`<div class="gn-xg${ink ? ' ink' : ''}" data-flow="${flow}" style="width:${width}px;height:${height}px${ink ? ';--ink:0' : ''}"><svg class="gn-xl" width="${width}" height="${height}" aria-hidden="true"><g transform="${side ? `matrix(0 1 -1 0 ${H} 0)` : `translate(0 ${H}) scale(1 -1)`}">${raw(graphLinks(G, L, o))}</g></svg>${cards}</div>`;
+  return html`<div class="gn-xg${ink ? ' ink' : ''}" data-flow="${flow}" style="width:${width}px;height:${height}px${ink ? ';--inked:0' : ''}"><svg class="gn-xl" width="${width}" height="${height}" aria-hidden="true"><g transform="${side ? `matrix(0 1 -1 0 ${H} 0)` : `translate(0 ${H}) scale(1 -1)`}">${raw(graphLinks(G, L, o))}</g></svg>${cards}</div>`;
 }
 
 /** 右栏：珍奇矿、当原矿的几样、别的新配方，一样一行开 / 关。一行就是一个按钮，点哪里都换成另一边，右边一个字亮、一个字暗（用户 12/19 深夜） */

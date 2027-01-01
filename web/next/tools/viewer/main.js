@@ -8,19 +8,20 @@ import { html, inner } from '../../ui/html.js';
 import { xmasOn } from '../../ui/season.js';
 import { blueprintScreen, phone } from '../../ui/phone.js';
 import { createViewer } from '../../../src/viewer.js';
-import { starfield, frameSvg, framePad, PHONE_VIEW_PAD, revealDetail, detailCard, cardHeight, dimFloors, gridVars } from '../../ui/canvas.js';
+import { frameSvg, framePad, PHONE_VIEW_PAD, revealDetail, detailCard, cardHeight, dimFloors, gridVars } from '../../ui/canvas.js';
 import { openMenu, closeMenu } from '../../ui/menu.js';
 import { wheelArea } from '../../ui/wheel.js';
 import { outBlock, infoList, statsOf, barOf, hotOf, rawList, techList, techHead, checkHead, checksOf, msg, EMPTY, linesList } from './parts.js';
 import { FAMILY, FAMILY_OF, TUNES, tunePick, tidy, sprayText, SPRAY_NOTE, sprayOf, pileOf } from './tiers.js';
 import { buildingButtons, directions, nearest, corners } from './keyboard.js';
 import { placeOf } from './place.js';
+import { errorOf } from './errors.js';
 import { num } from '../../lib/format.js';
-import { tracker, catchErrors, trackOpen } from '../../../src/telemetry.js';
+import { DSQ } from '../../lib/links.js';
+import { catchErrors, trackOpen } from '../../../src/telemetry.js';
 import { version } from '../../../../package.json';
 
 catchErrors('view', version); // 页面脚本出错也报（jserror，同旧版）
-const events = tracker('view', version);
 trackOpen('view', version, { sheet: () => document.querySelector('.vw-canvas') }); // 打开了记一条
 const TOO_BIG = 'too-big'; // 带不过来的蓝图只留这个记号（旧版 app.js、viewer-app.js 同一个）
 
@@ -29,24 +30,26 @@ wireTopbar(undefined, {
   // 换旧版：带上贴着的蓝图（同生成器带过来的那份，旧版预览器打开时取走）；存不下只留个记号，旧版说「蓝图太大，带不过来」
   onOld: () => {
     try {
-      if (state.text) sessionStorage.setItem('dsphc-view-bp', state.text);
+      if (state.text && !state.ball) sessionStorage.setItem('dsphc-view-bp', state.text);
       else sessionStorage.removeItem('dsphc-view-bp');
     } catch {
       try { sessionStorage.setItem('dsphc-view-bp', TOO_BIG); } catch { /* 浏览器不让存：不带 */ }
     }
   },
-  onShare: (r) => { if (r === 'copied' || r === 'shared') events.send('share', { detail: 'link' }); },
 });
 
 const $ = (s, r = document) => r.querySelector(s);
 const put = (k, h) => { $(`[data-slot="${k}"]`).innerHTML = inner(h); };
+/** 底栏整条换掉时，大图那个键照现在写 */
+const bigWord = () => { const b = $('[data-act="big"] .bl'); if (b) b.textContent = state.big ? '退出大图' : '大图'; };
+const putBar = (h) => { put('bar', h); bigWord(); };
 const F = (n) => +Number(n).toFixed(2);
-const mod = (v) => ((v % 24) + 24) % 24;
 const canvas = $('.vw-canvas'), cam = $('.vw-cam'), over = $('.vw-over'), lensbox = $('.vw-lensbox'), lay = $('.vw-lay'), tip = $('.vw-tip'), ta = $('.nx-bp'), file = $('.vw-file');
-const side = $('.vw-side'), rmain = $('.vw-rmain');
+const side = $('.vw-side'), rmain = $('.vw-rmain'), rball = $('.vw-rball');
 
 let E = null; // engine.js，第一次要用时下
-const state = { text: '', pick: {}, tune: null, orig: null, data: null, mode: 'empty', card: null, floor: null, checked: undefined, big: false };
+let B = null, ball = null; // 戴森球蓝图那一套（ball.js、ball-parts.js），第一次贴到时下；ball 是画布上那个球
+const state = { text: '', pick: {}, tune: null, orig: null, data: null, ball: null, mode: 'empty', card: null, floor: null, checked: undefined, big: false };
 
 // ---------- 看图：拖动平移、滚轮缩放（web/src/viewer.js），四边留出尺寸线和坐标的地方；点开细节时下面再留给放大镜和小卡片 ----------
 const PH = blueprintScreen();
@@ -72,7 +75,6 @@ const viewer = createViewer({
 });
 new ResizeObserver(() => {
   if (!state.data) return;
-  stars();
   const wasMobile = mobile;
   mobile = phone();
   if (wasMobile !== mobile) returnView = null;
@@ -91,18 +93,13 @@ PH.addEventListener('change', () => {
   });
 });
 
-/** 夜里的星点：比画布大一圈（48），跟着蓝图挪的时候只平移不重画 */
-function stars() {
-  $('.vw-starbox').innerHTML = state.data ? String(starfield(cam.clientWidth + 48, cam.clientHeight + 48, 0, 0)) : '';
-}
-
 /** 蓝图在画布上的位置：一格多少像素（s），外沿左上角在哪（x、y）。视口给出画面位置，键盘选中建筑时才按当前变换算回来 */
 function where(v = placeOf(sheet, cam.clientWidth, surface ?? sheet)) {
   const s = v.s, b = state.data.model.bounds;
   return { s, x: (b.x0 - v.x) * s, y: (b.y0 - v.y) * s, at: ([cx, cy]) => [(cx - v.x) * s, (cy - v.y) * s] };
 }
 
-/** 每次挪、缩放以后：缩放比例、外面一圈尺寸线和坐标、底下格子和星点的位置、放大镜 */
+/** 每次挪、缩放以后：缩放比例、外面一圈尺寸线和坐标、底下格子的位置、放大镜 */
 function overlay(n, view) {
   zoom = n;
   const z = $('.nx-zoom-v');
@@ -112,9 +109,7 @@ function overlay(n, view) {
   let step = 1;
   while (step * s < 6) step *= 5;
   let out = `<g transform="translate(${F(x)} ${F(y)})">${frameSvg(m.bounds.w, m.bounds.h, s, { label: state.data.size, step, gaps: state.data.gaps })}</g>`;
-  gridVars($('.vw-starbox'), { x, y, U: s, H: m.bounds.h });
-  $('.vw-starbox').style.setProperty('--sx', `${F(mod(x) - 24)}px`);
-  $('.vw-starbox').style.setProperty('--sy', `${F(mod(y) - 24)}px`);
+  gridVars($('.vw-grid'), { x, y, U: s, H: m.bounds.h });
   if (cursor && cursor.node === document.activeElement) out += corners(cursor, at([cursor.x, cursor.y]), s);
   over.innerHTML = out;
   if (!PH.matches && state.mode === 'pick' && state.card) lens(at(state.card.at), s);
@@ -148,7 +143,7 @@ function lens([sx, sy], s) {
 if (xmasOn()) import('../../ui/xmas.js').then(({ columnSet, buttonSnow, snowfall }) => {
   snowfall(canvas); // 飘雪（用户 12/25：四页都有），同生成器：垫在画布最底下，图和字都在上面
   columnSet($('.nx-left'), 0, () => $('.vw-left'), () => $('.vw-left > .nx-fill').nextElementSibling);
-  columnSet($('.nx-right'), 1, () => (rmain.hidden ? side : rmain));
+  columnSet($('.nx-right'), 1, () => (state.ball ? rball : rmain.hidden ? side : rmain));
   buttonSnow($('.nx-left'), 72, '.nx-hot, .nx-paste, [data-act="paste"]');
 });
 
@@ -166,7 +161,7 @@ function show(mode) {
   if (mode !== 'pick') state.card = null;
   renderLayer();
   dimFloors(cam, state.floor); // 看某一层：主图上别的层淡下去（独立评审）
-  put('bar', barOf(state.data, state.floor == null ? 'all' : String(state.floor + 1)));
+  putBar(barOf(state.data, state.floor == null ? 'all' : String(state.floor + 1)));
   sideFill();
   if (near && mode !== 'pick') viewer.refresh(); else viewer.fit();
   if (back) {
@@ -277,9 +272,16 @@ function nextInput() {
   clearTimeout(typing);
   return ++inputId;
 }
+/** 两种蓝图换着贴：各用各的画布和右栏（page.css 的 vw-sphere） */
+function sphere(on) {
+  document.body.classList.toggle('vw-sphere', on);
+  rball.hidden = !on;
+  if (!on) { state.ball = null; ball?.clear(); rball.innerHTML = ''; }
+}
 function empty(m = EMPTY, retry = '') {
   state.text = '';
   state.data = null;
+  sphere(false);
   cursor = returnView = null;
   buttons.clear();
   cam.tabIndex = 0;
@@ -290,7 +292,6 @@ function empty(m = EMPTY, retry = '') {
   over.innerHTML = '';
   canvas.dataset.state = state.mode = 'empty';
   renderLayer();
-  stars();
   document.body.classList.add('vw-empty');
   sideFill();
   put('msg', msg(m, { example: m === EMPTY, retry }));
@@ -302,6 +303,7 @@ async function load(raw, id = nextInput()) {
   const text = raw.trim();
   if (!text) return empty();
   if (text === state.text) return;
+  if (!DSQ && text.startsWith('DYBP:')) return loadBall(text, id); // DSQ 那份先不带，要加先问用户
   if (!E) empty(['正在打开蓝图…']);
   let orig, data;
   try {
@@ -313,8 +315,9 @@ async function load(raw, id = nextInput()) {
     if (id !== inputId) return;
     console.error(e);
     if (!E) return empty(['预览代码下载失败', ''], 'retry');
-    return empty(E.errorOf(e));
+    return empty(errorOf(e));
   }
+  sphere(false);
   Object.assign(state, { text, pick: {}, tune: null, orig, data, floor: null, card: null });
   zoom = 100; // 新的一张：从全图看起
   document.body.classList.remove('vw-empty');
@@ -323,6 +326,60 @@ async function load(raw, id = nextInput()) {
   fill();
   show('view');
   checkLater();
+}
+
+/** 戴森球蓝图：中间一个能转的球，右栏一层一行 */
+async function loadBall(text, id) {
+  if (!B) empty(['正在打开蓝图…']);
+  let b;
+  try {
+    [B] = await Promise.all([B ?? Promise.all([import('./ball.js'), import('./ball-parts.js')]).then(([x, y]) => ({ ...x, ...y })), picsReady()]);
+    if (id !== inputId) return;
+    b = B.readBall(text);
+  } catch (e) {
+    if (id !== inputId) return;
+    console.error(e);
+    return B ? empty(errorOf(e)) : empty(['预览代码下载失败', ''], 'retry');
+  }
+  if (!b.far) return empty(['这张蓝图是空的', '只有轨道，还没画节点']);
+  empty(); // 先收掉上一张
+  Object.assign(state, { text, ball: b, floor: null, mode: 'ball' });
+  const count = B.counter(b), done = count(80); // 一般一下就数完，和图一起出来
+  canvas.dataset.state = 'ball';
+  document.body.classList.remove('vw-empty');
+  put('msg', '');
+  sphere(true);
+  put('out', B.ballOut(b));
+  put('info', B.ballInfo(b));
+  put('stats', B.ballStats(b));
+  put('hot', B.ballHot());
+  put('ball', B.ballSide(b));
+  putBar(B.ballBar(b));
+  $('.vw-turn').textContent = b.layers.length > 1 ? '拖动转着看，点层号单看一层' : '拖动转着看';
+  ball ??= B.createBall({
+    cv: $('.vw-ball'), ruler: $('.vw-ruler'), free: () => state.big,
+    onZoom: (n) => { canvas.toggleAttribute('data-near', n > 100); const z = $('.nx-zoom-v'); if (z && z.textContent !== `${n}%`) z.textContent = `${n}%`; },
+  });
+  ball.set(b, rball);
+  // 没数完的先出图，数一小会儿、让一下，数完填上
+  if (!done) setTimeout(function more() {
+    if (state.ball !== b) return;
+    if (!count(14)) return void setTimeout(more);
+    put('out', B.ballOut(b));
+    put('cost', B.ballCost(b));
+    for (const el of rball.querySelectorAll('.vw-ly')) {
+      const l = b.layers[Number(el.dataset.v) - 1];
+      $('.vw-ly-g > b', el).textContent = B.layerPower(l);
+      el.setAttribute('aria-label', B.layerSay(l));
+    }
+  });
+}
+/** 单看第几层；右栏那行再点一下回到全部 */
+function ballFloor(i) {
+  state.floor = i;
+  putBar(B.ballBar(state.ball, i == null ? 'all' : String(i + 1)));
+  for (const el of rball.querySelectorAll('.vw-ly')) el.setAttribute('aria-pressed', String(Number(el.dataset.v) - 1 === i));
+  ball.floor(i);
 }
 
 /** 照现在选的等级重算、重画（图上照原来的大小、位置） */
@@ -360,7 +417,6 @@ function draw(keep) {
   cam.tabIndex = cursor ? -1 : 0;
   cursor?.node.setAttribute('tabindex', '0');
   canvas.toggleAttribute('data-keys', false);
-  stars();
   viewer.attach(sheet, !keep, keep, mounted);
   if (refocus) cursor?.node.focus({ preventScroll: true });
 }
@@ -421,7 +477,7 @@ function fill() {
   put('tech', techList(d, (id) => FAMILY_OF.has(id) || id === 'spray', sprayRow()));
   put('checkhead', checkHead(d ? state.checked : null));
   put('checks', d ? checksOf(state.checked) : '');
-  if (!d) put('bar', barOf(null));
+  if (!d) putBar(barOf(null));
 }
 
 /** 宽松检查：画完再查（大图要一秒多），查的是现在这张（换过等级的） */
@@ -473,7 +529,7 @@ async function openFile(f) {
     return;
   }
   if (id !== inputId) return;
-  if (!text.startsWith('BLUEPRINT:')) return empty(['这不是蓝图文件', '游戏存的蓝图是 .txt，一行 BLUEPRINT: 开头']);
+  if (!(DSQ ? /^BLUEPRINT:/ : /^(BLUEPRINT|DYBP):/).test(text)) return empty(['这不是蓝图文件', DSQ ? '游戏存的蓝图是 .txt，一行 BLUEPRINT: 开头' : '游戏存的蓝图是 .txt，BLUEPRINT: 或 DYBP: 开头']);
   ta.value = text;
   load(text, id);
 }
@@ -493,13 +549,21 @@ document.addEventListener('click', async (e) => {
   else if (act === 'example') example();
   else if (act === 'retry') load(ta.value);
   else if (act === 'close') show(rest());
+  else if (act === 'floor' && state.ball) {
+    const i = a.dataset.v === 'all' ? null : Number(a.dataset.v) - 1;
+    const row = a.classList.contains('vw-ly'), off = row && i === state.floor;
+    ballFloor(off ? null : i);
+    // 窄屏右栏在画布下面：点了一行、画布整个在屏幕外时翻回去看
+    const r = canvas.getBoundingClientRect();
+    if (row && !off && (r.bottom <= 0 || r.top >= innerHeight)) canvas.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
   else if (act === 'floor') {
     state.floor = a.dataset.v === 'all' ? null : Number(a.dataset.v) - 1;
     show(rest());
   }
-  else if (act === 'fit') viewer.fit();
-  else if (act === 'zoom-in') viewer.zoomBy(1.25);
-  else if (act === 'zoom-out') viewer.zoomBy(0.8);
+  else if (act === 'fit') (state.ball ? ball : viewer).fit();
+  else if (act === 'zoom-in') (state.ball ? ball : viewer).zoomBy(1.25);
+  else if (act === 'zoom-out') (state.ball ? ball : viewer).zoomBy(0.8);
   else if (act === 'big') big(!state.big);
   else if (act === 'copy') copy(a);
   else if (act === 'copy-image') copyImage(a);
@@ -517,6 +581,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.key !== 'Escape') return;
   if (state.big) big(false);
+  else if (state.ball) { if (state.floor != null) ballFloor(null); }
   else if (state.mode === 'pick') show(rest());
   else if (state.mode === 'floors') { state.floor = null; show('view'); }
 });
@@ -525,25 +590,28 @@ addEventListener('keydown', (e) => {
 function big(on) {
   state.big = on;
   document.body.classList.toggle('vw-big', on);
-  const b = $('[data-act="big"] .bl');
-  if (b) b.textContent = on ? '退出大图' : '大图';
+  bigWord();
 }
 
 /** 复制图片（独立评审）：照现在的颜色把整张平面图画成 PNG 放进剪贴板，不让写的存成文件；按钮上的字说一下。
  *  大图照整张看那一档画（放大时页面上只有取景框附近的细节）：svgPng 一开头就照页面上算好的颜色拷完，拷完马上还原 */
 async function copyImage(btn) {
-  if (!sheet || !state.data) return;
+  if (!state.ball && (!sheet || !state.data)) return;
   const { svgPng, copyPng } = await import('../../ui/snapshot.js');
+  if (state.ball) return copied(btn, await copyPng(ball.png(), '戴森球.png'));
   const back = mounted?.whole?.();
   let png;
   try { png = svgPng(sheet, { box: viewer.fullBox() }); } finally { back?.(); }
   const r = await copyPng(png, `${(state.data.info[0]?.[1] ?? 'blueprint').replace(/[\\/:*?"<>|]/g, '')}.png`);
+  copied(btn, r);
+}
+function copied(btn, r) {
   const t = btn.querySelector('.bl'), was = '复制图片';
   t.textContent = r === 'copied' ? '已复制' : r === 'saved' ? '存成文件了' : '复制不了';
   setTimeout(() => { t.textContent = was; }, 1800);
 }
 async function copy(btn) {
-  const t = state.data?.cur;
+  const t = state.ball ? state.text : state.data?.cur;
   if (!t) return;
   let ok = true;
   try { await navigator.clipboard.writeText(t); } catch {

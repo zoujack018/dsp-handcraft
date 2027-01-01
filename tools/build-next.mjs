@@ -43,6 +43,7 @@ const PAGES = [
   { name: 'calc', dir: 'web/next/tools/calc', out: 'calc/index.html', tool: 'calc', view: 'calcMain', kind: 'calc' },
   { name: 'generator', dir: 'web/next/tools/generator', out: 'index.html', tool: 'gen', view: 'generatorMain', kind: 'gen' },
   { name: 'seed', dir: 'web/next/tools/seed', out: 'seed/index.html', tool: 'seed', view: 'seedMain', kind: 'seed' },
+  { name: 'sphere', dir: 'web/next/tools/sphere', out: 'sphere/index.html', tool: 'sphere', view: 'sphereMain', kind: 'sphere' },
   { name: 'tips', dir: 'web/next/tools/tips', tool: 'tips', pages: 'tipsPages' },
 ];
 
@@ -115,6 +116,12 @@ const seedWorkerSrc = seedWorker.outputFiles[0].text;
 const seedWorkerName = `seed-worker-${crypto.createHash('sha256').update(seedWorkerSrc).digest('hex').slice(0, 8)}.js`;
 fs.writeFileSync(path.join(NEW, 'a', seedWorkerName), seedWorkerSrc);
 
+// 戴森球生成器的后台线程（web/next/tools/sphere/worker.js）：同样单独一个带哈希的文件，地址是模块 nx:sphere
+const sphereWorker = await esbuild.build({ absWorkingDir: root, entryPoints: ['web/next/tools/sphere/worker.js'], bundle: true, write: false, format: 'iife', platform: 'browser', target: ['es2020'], minify: !dev, legalComments: 'none', logLevel: 'error' });
+const sphereWorkerSrc = sphereWorker.outputFiles[0].text;
+const sphereWorkerName = `sphere-worker-${crypto.createHash('sha256').update(sphereWorkerSrc).digest('hex').slice(0, 8)}.js`;
+fs.writeFileSync(path.join(NEW, 'a', sphereWorkerName), sphereWorkerSrc);
+
 // 计算器的配方和图集格子：打包成一个模块 nx:dsq（DATA、GAME_IDS、ICONS），页面 import 它；dsq-data.js 原样不改
 const dsq = loadDsq(root);
 // 各页 view.js 的 modules() 给的模块（nx:tips 这样）：在 nx 名字空间里叫 v-<名字>，和上面两个分开
@@ -128,6 +135,8 @@ const dsqPlugin = { name: 'nx-dsq', setup(b) {
   b.onLoad({ filter: /^lang\//, namespace: 'nx' }, (a) => ({ contents: langModule(a.path.slice(5)), loader: 'js', resolveDir: path.join(root, 'web/src/i18n') }));
   b.onResolve({ filter: /^nx:seed$/ }, () => ({ path: 'seed', namespace: 'nx' }));
   b.onLoad({ filter: /^seed$/, namespace: 'nx' }, () => ({ contents: `export const WORKER = ${JSON.stringify(newUrl(`/a/${seedWorkerName}`))};`, loader: 'js' }));
+  b.onResolve({ filter: /^nx:sphere$/ }, () => ({ path: 'sphere', namespace: 'nx' }));
+  b.onLoad({ filter: /^sphere$/, namespace: 'nx' }, () => ({ contents: `export const WORKER = ${JSON.stringify(newUrl(`/a/${sphereWorkerName}`))};`, loader: 'js' }));
   b.onLoad({ filter: /^gen$/, namespace: 'nx' }, () => ({ contents: `export const CATALOG = ${JSON.stringify(genCatalog)};\nexport const WORKER = ${JSON.stringify(newUrl(`/a/${workerName}`))}; export const BACKUP = ${backupCode};`, loader: 'js' }));
   b.onLoad({ filter: /^dsq$/, namespace: 'nx' }, () => ({ contents: `export const DATA = ${JSON.stringify(dsq.data)};\nexport const GAME_IDS = ${JSON.stringify(dsq.gameIds)};\nexport const ICONS = ${JSON.stringify(atlas.list)};`, loader: 'js' }));
 } };
@@ -184,7 +193,8 @@ for (const p of PAGES) {
     // 外语页等词典和翻译脚本才显示。两者和各自的静态依赖一起取，避免等入口跑完再逐层下载。
     const preload = new Set(main.imports);
     if (l !== 'zh') {
-      for (const entry of ['nx:lang/' + l, 'web/src/i18n/page.js']) {
+      const own = p.name === 'sphere' && l !== 'zh-hant' ? [...new Set([l, 'en'])].map((k) => `web/src/i18n/${k}/sphere.js`) : []; // 这一页自己的词典（tools/sphere/words.js）
+      for (const entry of ['nx:lang/' + l, 'web/src/i18n/page.js', ...own]) {
         const mod = entryOut(entry);
         preload.add(mod.url);
         for (const u of mod.imports) preload.add(u);
@@ -209,6 +219,7 @@ for (const p of PAGES) {
       html = html.replace('<html lang="zh-CN">', head.html).replace(/<title>[^<]*<\/title>/, `<title>${head.title}${site ? '' : '（新版）'}</title>`);
       html = html.replace('<link rel="icon" href="/favicon.ico">', `<link rel="icon" href="/favicon.ico">\n${head.tags.join('\n')}`);
     } else if (l !== 'zh') html = html.replace('<html lang="zh-CN">', `<html lang="${LANGS[l].html}" data-lang="${l}">`); // 游戏资料的外语页：头上的标签 view.js 给了
+    if (p.name === 'sphere' && l !== 'zh' && l !== 'zh-hant') html = prerender(html, packFor(l, 'sphere')); // 先照它自己的词典，再照公用的
     if (l !== 'zh') html = prerender(html, packFor(l, 'next')); // 外语入口：写死的界面字先翻好，给不跑脚本的抓取器看（运行时照样整页翻）
     // 网站上的：搜索引擎收这一页（canonical 是它自己，hreflang 互相指，Markdown 副本在旁边，sitemap 照旧列根目录的地址）。本地看的照旧 noindex
     const NOINDEX = '<meta name="robots" content="noindex">';
@@ -235,7 +246,7 @@ for (const p of PAGES) {
 fs.writeFileSync(path.join(OUT, '404.html'), notFoundPage());
 if (given < 0) fs.copyFileSync(path.join(root, 'web/dist/favicon.ico'), path.join(OUT, 'favicon.ico'));
 
-const files = [...Object.keys(outputs).map((f) => path.basename(f)), workerName, seedWorkerName].map((f) => `${f} ${(fs.statSync(path.join(NEW, 'a', f)).size / 1024).toFixed(1)} KB`);
+const files = [...Object.keys(outputs).map((f) => path.basename(f)), workerName, seedWorkerName, sphereWorkerName].map((f) => `${f} ${(fs.statSync(path.join(NEW, 'a', f)).size / 1024).toFixed(1)} KB`);
 console.log(`${path.relative(process.cwd(), NEW)}/a：${files.join('、')}`);
 const shown = sizes.filter((x, i) => {
   const same = sizes.filter((y) => y.dir === x.dir);

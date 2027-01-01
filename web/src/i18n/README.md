@@ -17,6 +17,7 @@
 - 生成器：`tools/build-web.js` 的 `genLangEntry` 每种语言打一份语言包（挂在 `window.dsphcPacks` 上），网站上每种语言的入口只内联自己那份（中文一份都不带），嵌进 DSQ 的那份内联全部；`index.js` 照它翻页面。记过别的语言的人打开某个入口，页面开头那段脚本把他送去那种语言的入口。
 - 计算器：`calc-start.js`，`calcLangEntry` 每种语言打一份 `calc-语言.js` 放在计算器旁边，哪个入口都能载。
 - `ja/`、`de/`、`fr/`、`es/`、`ru/`、`ko/`：结构同英文；物品名的官方译名在 `names-game.js`（`tools/i18n/game-names.mjs` 生成，别手改），手补的在 `names.js`；用词表 `glossary.md`；`beacon.js` 是蓝图里全息信标上的字。
+- `sphere.js`（每种语言一份）球体蓝图生成器自己的词典：单独一份就翻得全那一页，页面打开时才载，叠在网站的语言包上（`web/next/ui/lang.js` 的 `moreWords`）。末尾的 `sample` 是还没打字时画在球上的样字。
 - `convert.js` 字形转换（繁体用）：单字默认 + 按词的例外，长的词先配，转两遍和转一遍一样。`core.js` 的 `createTranslator` 见了 `{ convert }` 就走这个，不查词典。
 - `zh-hant/` 繁体中文：`chars.js` 单字默认（`node tools/i18n/zh-hant.mjs --table` 用 macOS 自带的 ICU「Hans-Hant」逐字生成，字形换成台湾的标准字形，别手改），`phrases.js` 一简多繁的字的默认和按词的例外（手写），`reviewed.js` 核对过的字和词（`--accept` 写，只给工具用）。`--icu` 把页面上的字整句拿 ICU 转一遍和我们的比（只在 Mac 上），`--scan web/dist/zh-hant` 扫打包好的页面里还剩的简体专有字形。网站的简介、常见问题、游戏机制页、配方表打包时照简体那份转（`web/faq.js`、`web/site.js`），蓝图里全息信标的字照中文那份转（`web/src/beacon.js`），种子查找器的星名在 `seed-app.js` 里转（星名那块不让整页翻）。
 - `en/` 英文（别的语言照它的键翻）：`index.js` 定两页各用哪几份词典、谁盖谁；`names.js` 物品、建筑、配方名（照游戏的官方英文名），`template.js`、`app.js`、`engine1.js`、`engine2.js` 是生成器页面和规划器的话，`extra.js` 是补遗（盖在前面几份上面，生成器新补的写这里），`calc.js` 是计算器的。`extra.js`、`calc.js` 末尾的 `scoped` 是只在页面某一块里才这么翻的（顶上按钮写短名之类）。

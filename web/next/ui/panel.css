@@ -86,6 +86,7 @@ html:lang(ru) .nx-hot-t { font-size: 16px; }
 .nx-hot-s { position: absolute; left: var(--pad); bottom: 16px; max-width: calc(100% - 2 * var(--pad)); overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-label); color: var(--hot-sub); }
 .nx-hot .nx-go { position: absolute; right: 31px; top: 27px; }
 .nx-hot .nx-copy { top: 22px; }
+.nx-hot .nx-again { right: 30px; top: 25px; }
 /* 放大镜：圈心离右边 44、离顶 33（样图 hot 的 find） */
 .nx-hot .nx-glass { right: 30.5px; top: 24.5px; }
 .nx-hot:hover { background: var(--hot-hover); }
@@ -402,5 +403,11 @@ html:not(:lang(zh)) .nx-row > .bl:first-of-type:not(.nx-val, .nx-kv-v) { font-si
 @media (max-width: 640px) {
   html:not(:lang(zh)) .nx-stat-k { right: 3px; bottom: 37px; font-size: 10.5px; line-height: 11.5px; white-space: normal; overflow-wrap: break-word; hyphens: auto; }
   html:not(:lang(zh)) :is(.nx-stat-t, .nx-stat-sel) { font-size: 14px; }
+  /* 五个字的（产量没核对）：缩到一格放得下，带小箭头的再让 16；两排的格子宽，不用缩。外语折两行 */
+  .nx-stat-long { font-size: min(var(--fs-name), calc((25vw - 20px) / 5)); }
+  .nx-stat-sel.nx-stat-long { font-size: calc((25vw - 36px) / 5); }
+  .nx-stats.short:has(> :nth-child(5)) .nx-stat-long { font-size: var(--fs-name); }
+  html:not(:lang(zh)) .nx-stat .nx-stat-long { right: 3px; bottom: 7px; font-size: 12.5px; line-height: 13px; }
+  html:not(:lang(zh)) .nx-stat .nx-stat-long:is(.bl), html:not(:lang(zh)) .nx-stat .nx-stat-long .bl { white-space: normal; text-box-trim: none; text-align: left; }
 }
 html:not([lang^="zh"]) .nx-seg { gap: 7px; font-size: var(--fs-label); }

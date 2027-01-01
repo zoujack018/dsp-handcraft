@@ -9,7 +9,7 @@
 <link rel="expect" href="#nx-tabs" blocking="render">
 <script>(function(){var r=document.documentElement,n=null,a=function(){r.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},i=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(r.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",i),addEventListener("pagereveal",i),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.target||t.defaultPrevented||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
 <script>/* 特效默认开（main.js）：先铺上夜空的底色，免得打开时先白一下；自己关过的不铺 */(function(){var v=null;try{v=localStorage.getItem('dsphc-fx')}catch(e){}if(v!=='off')document.documentElement.classList.add('sd-fx')})()</script>
-<link rel="stylesheet" href="/a/ui-K47OF6QR.css">
+<link rel="stylesheet" href="/a/ui-PJW2Z6KQ.css">
 <link rel="stylesheet" href="/a/seed-page-SIMF4KB7.css">
 <link rel="icon" href="/favicon.ico">
 <script>if (location.hostname === 'dspbp.com') { let off = null; try { off = new URLSearchParams(location.search).get('notrack') ?? localStorage.getItem('dsphc-notrack'); } catch {} if (off == null || off === '0') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); } }</script>
@@ -49,8 +49,8 @@
 <body class="nx sd-page nx-ph" data-ph="find">
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/ja/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>DSPツールキット</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">日本語</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
-<nav class="nx-tabs" id="nx-tabs" aria-label="ツール"><a class="nx-tab bl" href="/ja/calc/">量产计算器</a><a class="nx-tab bl" href="/ja/">蓝图生成器</a><a class="nx-tab bl" href="/ja/viewer/">蓝图预览器</a><a class="nx-tab on bl" href="/ja/seed/" aria-current="page">シードファインダー</a><a class="nx-tab bl" href="/en/tips/">游戏资料</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/ja/seed/" data-act="old" title="点了换到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.1.5</span></a><button type="button" data-act="theme"><span class="bl">ダークモード</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">ソースコード</span></a><button type="button" data-act="share"><span class="bl">分享</span></button><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
+<nav class="nx-tabs" id="nx-tabs" aria-label="ツール"><a class="nx-tab bl" href="/ja/calc/">量产计算器</a><a class="nx-tab bl" href="/ja/">蓝图生成器</a><a class="nx-tab bl" href="/ja/sphere/">スフィアジェネレーター</a><a class="nx-tab bl" href="/ja/viewer/">蓝图预览器</a><a class="nx-tab on bl" href="/ja/seed/" aria-current="page">シードファインダー</a><a class="nx-tab bl" href="/en/tips/">游戏资料</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/ov/ja/seed/" data-act="old" title="点了换到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.2.0</span></a><button type="button" data-act="theme"><span class="bl">ダークモード</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">ソースコード</span></a><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>
 <main class="nx-shell sd" data-view="conds">
 <aside class="nx-side nx-left" aria-label="种子和找种子">
@@ -108,33 +108,36 @@
 <details><summary>8種類のレア資源とは何ですか？</summary><p>メタンハイドレート、キンバーライト、フラクタルシリコン、有機結晶、光格子結晶、紡錘状石筍結晶、単極磁石、硫酸です。</p></details>
 <details><summary>ほしいシードはどう探しますか？</summary><p>「シードを探す」で条件にチェックを入れ、「検索開始」をクリックします。</p><p>次のシードから順に試します。下の検索結果をクリックすると中身を見られます。</p><p>一度に最大10個まで並べます。もう一度クリックすると続きを探します。</p></details>
 <details><summary>ゲームと同じですか？</summary><p>恒星、惑星、レア資源の有無は、ゲームが生成するものと同じです。</p><p>鉱脈の量とダークフォグは計算していません。</p></details>
-<details><summary>他の人に送るには？</summary><p>「共有」をクリックしてリンクをコピーします。開いた人は同じ星区を見られます。</p></details>
+<details><summary>他の人に送るには？</summary><p>アドレスバーのURLをコピーして送ります。開いた人は同じ星区を見られます。</p></details>
 <details><summary>データはアップロードされますか？</summary><p>星区はお使いのパソコンで計算します。シードや検索条件は送信しません。ページを開いた回数とコピー回数、参照元サイト、訪れた日数、画面とウィンドウの大きさ、プロセッサーのスレッド数のおおよその範囲を記録します。ページでエラーが起きた場合はその内容も記録します。これらの記録にIPアドレスは含まれません。</p></details>
 </div>
 </section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"見つけたシードはどう使いますか？","acceptedAnswer":{"@type":"Answer","text":"新しいゲームを始めるとき、シードをこの8桁の数字にして、恒星の数と資源倍率もここと同じにしてください。"}},{"@type":"Question","name":"何が見られますか？","acceptedAnswer":{"@type":"Answer","text":"各恒星の種類と距離、各惑星の種類と潮汐ロックの有無です。最も近いO型星、青色巨星、ブラックホール、中性子星、白色矮星です。8種類のレア資源それぞれが最も近い恒星です。"}},{"@type":"Question","name":"8種類のレア資源とは何ですか？","acceptedAnswer":{"@type":"Answer","text":"メタンハイドレート、キンバーライト、フラクタルシリコン、有機結晶、光格子結晶、紡錘状石筍結晶、単極磁石、硫酸です。"}},{"@type":"Question","name":"ほしいシードはどう探しますか？","acceptedAnswer":{"@type":"Answer","text":"「シードを探す」で条件にチェックを入れ、「検索開始」をクリックします。次のシードから順に試します。下の検索結果をクリックすると中身を見られます。一度に最大10個まで並べます。もう一度クリックすると続きを探します。"}},{"@type":"Question","name":"ゲームと同じですか？","acceptedAnswer":{"@type":"Answer","text":"恒星、惑星、レア資源の有無は、ゲームが生成するものと同じです。鉱脈の量とダークフォグは計算していません。"}},{"@type":"Question","name":"他の人に送るには？","acceptedAnswer":{"@type":"Answer","text":"「共有」をクリックしてリンクをコピーします。開いた人は同じ星区を見られます。"}},{"@type":"Question","name":"データはアップロードされますか？","acceptedAnswer":{"@type":"Answer","text":"星区はお使いのパソコンで計算します。シードや検索条件は送信しません。ページを開いた回数とコピー回数、参照元サイト、訪れた日数、画面とウィンドウの大きさ、プロセッサーのスレッド数のおおよその範囲を記録します。ページでエラーが起きた場合はその内容も記録します。これらの記録にIPアドレスは含まれません。"}}]}</script></div>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"ja","mainEntity":[{"@type":"Question","name":"見つけたシードはどう使いますか？","acceptedAnswer":{"@type":"Answer","text":"新しいゲームを始めるとき、シードをこの8桁の数字にして、恒星の数と資源倍率もここと同じにしてください。"}},{"@type":"Question","name":"何が見られますか？","acceptedAnswer":{"@type":"Answer","text":"各恒星の種類と距離、各惑星の種類と潮汐ロックの有無です。最も近いO型星、青色巨星、ブラックホール、中性子星、白色矮星です。8種類のレア資源それぞれが最も近い恒星です。"}},{"@type":"Question","name":"8種類のレア資源とは何ですか？","acceptedAnswer":{"@type":"Answer","text":"メタンハイドレート、キンバーライト、フラクタルシリコン、有機結晶、光格子結晶、紡錘状石筍結晶、単極磁石、硫酸です。"}},{"@type":"Question","name":"ほしいシードはどう探しますか？","acceptedAnswer":{"@type":"Answer","text":"「シードを探す」で条件にチェックを入れ、「検索開始」をクリックします。次のシードから順に試します。下の検索結果をクリックすると中身を見られます。一度に最大10個まで並べます。もう一度クリックすると続きを探します。"}},{"@type":"Question","name":"ゲームと同じですか？","acceptedAnswer":{"@type":"Answer","text":"恒星、惑星、レア資源の有無は、ゲームが生成するものと同じです。鉱脈の量とダークフォグは計算していません。"}},{"@type":"Question","name":"他の人に送るには？","acceptedAnswer":{"@type":"Answer","text":"アドレスバーのURLをコピーして送ります。開いた人は同じ星区を見られます。"}},{"@type":"Question","name":"データはアップロードされますか？","acceptedAnswer":{"@type":"Answer","text":"星区はお使いのパソコンで計算します。シードや検索条件は送信しません。ページを開いた回数とコピー回数、参照元サイト、訪れた日数、画面とウィンドウの大きさ、プロセッサーのスレッド数のおおよその範囲を記録します。ページでエラーが起きた場合はその内容も記録します。これらの記録にIPアドレスは含まれません。"}}]}</script></div>
 <div class="sd-slot" data-slot="phbar"><nav class="nx-phbar" aria-label="ページ"><button class="nx-phtab on" type="button" data-act="ph" data-v="find" aria-current="true"><b class="bl">找种子</b><small class="bl">先选条件</small></button><button class="nx-phtab" type="button" data-act="ph" data-v="map" aria-current="false"><b class="bl">星图</b><small class="bl">Lesath</small></button><button class="nx-phhot" type="button" data-act="copy"><b class="bl">シードをコピー</b><small class="bl">87396868</small></button></nav></div>
 <link rel="modulepreload" href="/a/c-XDKW3OST.js">
-<link rel="modulepreload" href="/a/c-GPBOXKOT.js">
+<link rel="modulepreload" href="/a/c-YK7KTLIA.js">
+<link rel="modulepreload" href="/a/c-YZLZV6TU.js">
 <link rel="modulepreload" href="/a/c-V5NTQU6R.js">
-<link rel="modulepreload" href="/a/c-M64F5JBE.js">
-<link rel="modulepreload" href="/a/c-XF4Y2BTQ.js">
+<link rel="modulepreload" href="/a/c-CHODXPE2.js">
 <link rel="modulepreload" href="/a/c-75II374R.js">
-<link rel="modulepreload" href="/a/c-DEBCWZ7Q.js">
-<link rel="modulepreload" href="/a/c-OTPXFUAX.js">
-<link rel="modulepreload" href="/a/c-UP2WS7J5.js">
-<link rel="modulepreload" href="/a/c-XFSF7SOP.js">
+<link rel="modulepreload" href="/a/c-FWN663N3.js">
 <link rel="modulepreload" href="/a/c-LMSC4CDS.js">
-<link rel="modulepreload" href="/a/c-FEY3JMAD.js">
+<link rel="modulepreload" href="/a/c-OTPXFUAX.js">
+<link rel="modulepreload" href="/a/c-XEXGKNH7.js">
+<link rel="modulepreload" href="/a/c-MRBGT7ME.js">
 <link rel="modulepreload" href="/a/c-5HQCKRXV.js">
-<link rel="modulepreload" href="/a/c-RRXDNZR2.js">
+<link rel="modulepreload" href="/a/c-SSPJ4LH3.js">
+<link rel="modulepreload" href="/a/c-I7BNSSJX.js">
 <link rel="modulepreload" href="/a/c-HAGGREZ7.js">
-<link rel="modulepreload" href="/a/c-UXYOOXS5.js">
-<link rel="modulepreload" href="/a/c-WXQMPVTI.js">
+<link rel="modulepreload" href="/a/c-KGMVKYAJ.js">
+<link rel="modulepreload" href="/a/c-VHNSBD2M.js">
+<link rel="modulepreload" href="/a/c-3MXZSPOX.js">
 <link rel="modulepreload" href="/a/c-A3BXRSDN.js">
-<link rel="modulepreload" href="/a/c-4JWMFFAO.js">
-<link rel="modulepreload" href="/a/c-7D5ONRZJ.js">
+<link rel="modulepreload" href="/a/c-2CZFQSFU.js">
+<link rel="modulepreload" href="/a/c-WLRBVPB2.js">
+<link rel="modulepreload" href="/a/c-CX3QGURW.js">
+<link rel="modulepreload" href="/a/c-4JRFLO3G.js">
 <link rel="modulepreload" href="/a/c-WL5FLTDT.js">
-<script type="module" src="/a/seed-EBR5KTJP.js"></script>
+<script type="module" src="/a/seed-DTKQQFQC.js"></script>
 </body>
 </html>

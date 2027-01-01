@@ -28,8 +28,11 @@ export const BEACON = each('beacon'); // 蓝图里全息信标上的字（web/sr
 const nextOf = (p) => p.next ?? (!p.generator?.dicts ? p.generator ?? null : { names: p.generator.names, dicts: [...(p.calc?.dicts ?? []), ...p.generator.dicts], scoped: [...(p.calc?.scoped ?? []), ...(p.generator.scoped ?? [])] });
 export const NEXT = Object.fromEntries(Object.entries(PACKS).map(([l, p]) => [l, nextOf(p)]));
 
+export const SPHERE = each('sphere'); // 球体蓝图生成器自己的词典（<语言>/sphere.js）
+
 const withStyle = (lang, d) => (d ? { ...d, style: META[lang].style } : null); // 中文、没登记的语言是 null
 /** 那种语言蓝图生成器 / 量产计算器的词典（交给 translatePage、createTranslator）；中文或没登记的语言是 null */
 export const generatorDicts = (lang) => withStyle(lang, GENERATOR[lang]);
 export const calcDicts = (lang) => withStyle(lang, CALC[lang]);
 export const nextDicts = (lang) => withStyle(lang, NEXT[lang]);
+export const sphereDicts = (lang) => withStyle(lang, SPHERE[lang]);

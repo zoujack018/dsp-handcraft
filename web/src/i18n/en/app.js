@@ -179,6 +179,7 @@ export default {
   // 图纸标题栏
   '利用率': 'Utilization',
   '检查通过': 'Checks passed',
+  '产量没核对': 'Output unchecked',
   '看下面的「检查」': 'See "Checks" below',
   '需注意 {0} 处': '{0} issues',
   '总览': 'Overview',
@@ -303,6 +304,7 @@ export default {
   '图中字母是各个氢循环（每个接物流站一个出站口、一个进站口）；三角指向分馏塔的产物口。半层的是重氢跨过回程带的那一节，1 层的是增产剂带，分在 L2、L3 查看。': 'The letters in the drawing are the hydrogen loops (each uses one outgoing and one incoming station port); triangles point to the Fractionators\' product ports. The half-level piece is where Deuterium crosses the return belt and the level-1 belts are proliferator belts; view them on L2 and L3.',
   '图中 A~D 是四个氢循环（各接物流站一个出站口）；三角指向分馏塔的产物口。原图的高架有两种高度（0.5 和 1 层），分在 L2、L3 查看。': 'A to D in the drawing are the four hydrogen loops (each uses one outgoing station port); triangles point to the Fractionators\' product ports. The original has elevated belts at two heights (0.5 and 1 level); view them on L2 and L3.',
   '检查通过。': 'Checks passed.',
+  '产量没核对。': 'Output unchecked.',
   '通道里带子太多，分拣器够不着': 'Too many belts in an aisle for the sorters to reach',
   '工厂一侧要接的物品超过分拣器位': 'More items on one side of a factory than sorter positions',
   '有工厂取不到料': 'Some factories can\'t get their inputs',

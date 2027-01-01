@@ -5,12 +5,16 @@
 // 打包时填的「接口号-内容的哈希」（web/engine-build.js）；没打包的（Node 里的测试）没有
 const VERSION = typeof DSP_WASM_VERSION === 'string' ? DSP_WASM_VERSION : '';
 
+/** 没下下来，隔多久再下 */
+const AGAIN_MS = [1500, 4000];
+
 /**
  * 地址带着内容的哈希，浏览器存着的就是要的那份，直接用、不问服务器（force-cache）：
  * GitHub Pages 每次发版都当成新文件，照平常那样问，引擎没变也要重下 1.6 MB。
- * 存着的偏偏是坏的（那次服务器报错、给了半份，刚发版那几分钟给了旧的）：绕开它重下一次，不然这个浏览器以后一直用不上
+ * 存着的偏偏是坏的（那次服务器报错、给了半份，刚发版那几分钟给了旧的）：绕开它重下一次，不然这个浏览器以后一直用不上。
+ * 还是没下下来的，等几秒（waits）再下，一共多下两次：网断一下就好的，不用玩家自己刷新。下下来了编不成的不再下
  */
-export async function engineFile(url, version = VERSION) {
+export async function engineFile(url, version = VERSION, waits = AGAIN_MS) {
   const at = `${url}?v=${version}`;
   if (!version) return compile(at, 'default');
   try {
@@ -18,6 +22,14 @@ export async function engineFile(url, version = VERSION) {
     if (!wrong(module, parseInt(version, 10))) return module;
   } catch {
     /* 下面重下 */
+  }
+  for (const ms of waits) {
+    try {
+      return await compile(at, 'reload');
+    } catch (e) {
+      if (e instanceof WebAssembly.CompileError) throw e; // 下下来了、浏览器编不成：再下也一样
+      await new Promise((ok) => setTimeout(ok, ms));
+    }
   }
   return compile(at, 'reload');
 }

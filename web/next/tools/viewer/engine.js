@@ -22,15 +22,6 @@ export const nameOf = (id) => ITEMS.get(Number(id))?.name ?? (Number(id) === BEA
 /** 物品给图标用：名字和在游戏物品面板里的格子（ui/icon.js 照格子找图集里那一格） */
 export const ref = (id) => ({ name: nameOf(id), grid: GRID.get(Number(id)) ?? 0 });
 
-const ERRORS = {
-  'Invalid start': ['这不是蓝图字符串', '从游戏里复制蓝图字符串，再贴进来'],
-  'Checksum not found': ['蓝图不完整', '复制整段再贴'],
-  'Checksum mismatch': ['蓝图不完整', '复制整段再贴'],
-  'Header too short': ['蓝图不完整', '复制整段再贴'],
-};
-/** 解不开时给页面的两行字 */
-export const errorOf = (e) => ERRORS[e?.message] ?? ['解不开这段蓝图', '复制整段再贴'];
-
 /** 刚贴进来：原样里每类各档几座、出货叠层、物流站换不了的原因（换等级、「调整」要用） */
 export function originals(text) {
   const bp = fromStr(text);

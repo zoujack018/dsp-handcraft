@@ -1,7 +1,7 @@
-// 分享和带过来的方案：这一页的目标和设置编成 ?s= 短码（web/src/share-code.js，新旧两版同一种，老链接照样开）；
-// 打开时读地址里的 ?s=（分享来的：只填好，点了「生成蓝图」才存）和 #plan=（量产计算器「生成蓝图」带过来的，web/src/handoff.js），读完从地址里去掉。
-// 写法照旧版 web/src/app.js 的 sharePlan、shareHandoff、applyHandoff
-import { encodeShare, decodeShare } from '../../../src/share-code.js';
+// 带出去和带过来的方案：换旧版时这一页的目标和设置编成 ?s= 短码（web/src/share-code.js，新旧两版同一种）。以前的分享链接 12/31 起不认，照平常打开；
+// 打开时读地址里的 #plan=（量产计算器「生成蓝图」、资料页的例子带过来的，web/src/handoff.js），读完从地址里去掉。
+// 写法照旧版 web/src/app.js 的 sharePlan、applyHandoff
+import { encodeShare } from '../../../src/share-code.js';
 import { rate3 } from '../../lib/format.js';
 import { readHandoff } from '../../../src/handoff.js';
 import { CHOICES, SPRAY_MODES, mergeLine, paramsOf, sprayParts, sprayValue } from './state.js';
@@ -34,8 +34,8 @@ export function goalsOut(st, fc = null) {
   }).filter((g) => g.id > 0 && g.rate > 0);
 }
 
-/** 只带这份方案的设置，设备仍用计算器自己的。gear：打开别人的分享、还没存，全站那份科技不是这一份，设备跟着方案带过去；是计算器带来的分享方案要回去时，给它带来时的设备，另写明动过哪几项。自动外供和逐道喷法只认当前工序图。 */
-export function calcPlan(st, idOfName, fc, chain, gear = false) {
+/** 只带这份方案的设置，设备仍用计算器自己的。自动外供和逐道喷法只认当前工序图。 */
+export function calcPlan(st, idOfName, fc, chain) {
   const targets = goalsOut(st, fc);
   if (!targets.length) return null;
   const { ext, grid, spray, sprayMode } = sharePlan(st, idOfName);
@@ -47,11 +47,10 @@ export function calcPlan(st, idOfName, fc, chain, gear = false) {
   const rows = st.sprayOf?.at === st.spray ? st.sprayOf : null;
   const sprayOf = chain?.sprayOf ?? rows?.of ?? {};
   const fuel = consumeMode(st) && rows?.of[recipes[targets[0].id]] === 'none' && rows.fuel;
-  return { targets, ext, recipes, rare: st.rare && !st.gas, rareOff: st.rareOff, spray, sprayMode, sprayOf, grid, ...fuel, ...(gear ? { shared: 1, belt: st.belt, assembler: st.assembler, smelter: st.smelter, chemical: st.chemical, lab: st.lab } : null), ...(gear && gear !== true ? { back: GEAR.filter((k) => gear[k] != null && String(gear[k]) !== String(st[k])) } : null) };
+  return { targets, ext, recipes, rare: st.rare && !st.gas, rareOff: st.rareOff, spray, sprayMode, sprayOf, grid, ...fuel };
 }
-const GEAR = ['belt', 'assembler', 'smelter', 'chemical', 'lab'];
 
-/** 「分享」链接带的方案（同旧版 sharePlan）；一样目标都没有给 null。aspect：去旧版时带上旧版自己存着的长宽比（新版没有这一项），分享的不带。
+/** 短码带的方案（同旧版 sharePlan）；一样目标都没有给 null。aspect：旧版自己存着的长宽比（新版没有这一项），换旧版时带上。
  *  acid：这条线的硫酸是默认从外面送来的，写进外部供应。旧版和 5.0.1 以前的链接硫酸默认在产线里做，链接里写着才算外部供应（applyLink） */
 export function sharePlan(st, idOfName, aspect = '', acid = false) {
   // 照交给后台的排法和数量。消耗页可能还记着上次的一塔一物，这次用不上。
@@ -68,26 +67,17 @@ export function sharePlan(st, idOfName, aspect = '', acid = false) {
     fracengine: st.fracengine, piler: st.piler, fold: st.fold, extra: st.extra, rare: st.rare, rareOff: st.rareOff.filter((id) => id !== ACID), autoSorter: st.autoSorter,
   };
 }
-/** 短码（编不出、太长给 null，分享这一页的干净地址） */
+/** 短码（编不出、太长给 null） */
 export function shareCode(st, idOfName, aspect, acid) {
   const p = sharePlan(st, idOfName, aspect, acid);
   return p ? encodeShare(p) : null;
 }
 
-/** 地址里带来的方案：#plan= 为准（同时有 ?s= 也拿掉）；读不出来的当没有。读完从地址里去掉，刷新不再填 */
+/** 地址里带来的方案（#plan=），读不出来的当没有；以前的分享链接（from: 'share'）也当没有。读完从地址里去掉，刷新不再填 */
 export function takeLink(loc = location) {
-  const params = new URLSearchParams(loc.search);
-  let h = null;
-  if (params.has('s')) {
-    const p = decodeShare(params.get('s'));
-    h = p ? readHandoff(`#plan=${encodeURIComponent(JSON.stringify(p))}`) : null;
-    if (h) h.more = { pilertech: p.pilertech, warper: p.warper, beacon: p.beacon, fracengine: p.fracengine, piler: p.piler, fold: p.fold, extra: p.extra, grid: p.grid, lumino: p.lumino, wind: p.wind };
-    params.delete('s');
-  }
-  const plan = readHandoff(loc.hash);
-  if (plan) h = plan;
-  if (h || loc.search.includes('s=') || plan) history.replaceState(null, '', loc.pathname + (params.toString() ? `?${params}` : ''));
-  return h;
+  const h = readHandoff(loc.hash);
+  if (h) history.replaceState(null, '', loc.pathname + loc.search);
+  return h?.share ? null : h;
 }
 
 /** 带过来的方案放进设置（同旧版 applyHandoff）；byId 物品表（外部供应带的是物品编号，这边存名字）。返回认不出的目标几个 */
@@ -95,7 +85,6 @@ export function applyLink(st, h, byId) {
   const known = h.targets.filter((t) => byId.has(t.id));
   if (known.length) {
     st.targets = known.map((t) => ({ ...t }));
-    if (h.more?.grid) Object.assign(st.targets[0], h.more.grid);
     st.sel = 0;
   }
   st.recipes = { ...h.recipes };
@@ -112,8 +101,8 @@ export function applyLink(st, h, byId) {
   const off = known.length === 1 && consumeMode(st) && h.sprayOf?.[st.recipes[known[0].id]] === 'none';
   const fuel = off ? { spray: h.options?.spray, sprayMode: h.sprayMode } : null;
   if (off) st.spray = '0';
-  st.sprayOf = h.sprayOf ? { at: st.spray, of: { ...h.sprayOf }, manual: h.manualSpray, fuel } : null; // 计算器带来的逐行喷法：只管这次打开、增产剂没改过（paramsOf）
-  if (h.share || h.settings?.autoSorter != null) st.autoSorter = h.settings?.autoSorter ?? null;
+  st.sprayOf = h.sprayOf ? { at: st.spray, of: { ...h.sprayOf }, fuel } : null; // 计算器带来的逐行喷法：只管这次打开、增产剂没改过（paramsOf）
+  if (h.settings?.autoSorter != null) st.autoSorter = h.settings.autoSorter;
   if (h.labstack) st.labstack = Math.min(15, Math.max(1, Math.round(h.labstack)));
   for (const k of ['power', 'station', 'effort', 'lat']) if (h.settings?.[k] != null && CHOICES[k].includes(h.settings[k])) st[k] = h.settings[k];
   st.full = h.tower && h.settings?.full === '1' ? '1' : '0';
@@ -121,13 +110,12 @@ export function applyLink(st, h, byId) {
     st.rare = h.rare;
     st.rareOff = [...new Set([...(h.rareOff ?? []), ...(h.ext.includes(ACID) ? [] : [ACID])])];
   }
-  if (h.more) for (const k of ['pilertech', 'warper', 'beacon', 'fracengine', 'piler', 'fold', 'extra']) if (h.more[k] != null && CHOICES[k].includes(String(h.more[k]))) st[k] = String(h.more[k]);
-  st.defs = h.defs ?? null; // 计算器带来的新物品、新配方（同旧版 applyHandoff：分享来的没有，清掉）
+  st.defs = h.defs ?? null; // 计算器带来的新物品、新配方（同旧版 applyHandoff；没带的清掉）
   st.layout = h.beltless ? 'flat' : h.tower ? 'tower' : 'line';
   mergeLine(st);
-  // 计算器带过来的一塔一物是每分钟：折成几带（分享链接带了几带的照它）
+  // 计算器带过来的一塔一物是每分钟：折成几带（写明了几带的照它）
   if (h.tower && st.full === '0') for (const t of st.targets) if (!(t.belts > 0)) t.belts = beltsOf(t.rate, st);
-  syncEnergy(st, st, false, h.more);
+  syncEnergy(st);
   return h.targets.length - known.length;
 }
 
@@ -140,7 +128,7 @@ export function pruneRecipes(st, d) {
   let n = 0;
   for (const k of Object.keys(st.recipes)) {
     const c = choices.get(Number(k));
-    // 计算器里选的普通配方，分享后可能被珍奇配方或直接开采替代。
+    // 计算器里选的普通配方，带过来后可能被珍奇配方或直接开采替代。
     if ((st.gas || st.rare) && ([1117, 1120, 1121].includes(Number(k)) || c?.alts?.some((a) => a.ore && a.main))) continue;
     if (!c || Number(c.def?.id) === Number(st.recipes[k])) {
       delete st.recipes[k];

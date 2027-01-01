@@ -1,5 +1,5 @@
 // 公开网站（发布副本放在 GitHub Pages 上）：每种语言一个入口，中文在根目录，外语在各自的子目录（下面的 LANGS）：
-// 蓝图生成器 /、/en/、/ja/ …，量产计算器 /calc/、/en/calc/ …，蓝图预览器 /viewer/、/en/viewer/ …，种子查找器 /seed/、/en/seed/ …，游戏机制页 /tips/、/en/tips/、/ja/tips/。
+// 蓝图生成器 /、/en/、/ja/ …，量产计算器 /calc/、/en/calc/ …，蓝图预览器 /viewer/、/en/viewer/ …，种子查找器 /seed/、/en/seed/ …，戴森球生成器 /sphere/、/en/sphere/ …（只有新版有），游戏机制页 /tips/、/en/tips/、/ja/tips/。
 // 打包时（tools/build-web.js、发布副本的 web/build.js）给页面头上加搜索引擎和分享卡片看的标签（canonical、互相指的 hreflang、description、Open Graph），
 // 标题换成带游戏名的，默认语言写死成这个入口的（中文入口不跟浏览器语言走：搜索引擎的抓取器自称英文浏览器，跟着走的话 / 和 /en/ 抓到的是同一份英文；
 // 外语浏览器在中文入口看到的是页面开头那段脚本给的一条提示）。页面底下再放一段这个入口语言的简介和常见问题（内容在 web/faq.js，中英以外的在 web/faq-<语言>.js），
@@ -114,6 +114,19 @@ const SEED = toolPages({
     description: 'Enter a Dyson Sphere Program seed to see its star map, the starting system, the nearest O star and black hole, and where the rare resources are. Tick a few conditions to search for seeds that match. Free, in your browser.',
   },
 }, 'seed/', 'seed', GEN);
+// 戴森球生成器：只有新版有（web/next/tools/sphere），没有截图，分享卡片先用生成器的
+const SPHERE = toolPages({
+  zh: {
+    name: '戴森球计划戴森球生成器',
+    title: '戴森球计划戴森球生成器 · 戴森球蓝图',
+    description: '戴森球计划的戴森球蓝图生成器：随机出一批戴森壳和太阳帆的图案，换颜色、写字、放图片，看要多少火箭和太阳帆、能发多少电，复制后贴进游戏。在浏览器里运行，不用安装。',
+  },
+  en: {
+    name: 'DSP Dyson Sphere Generator',
+    title: 'DSP Dyson Sphere Generator · Dyson Sphere Program',
+    description: 'Generate Dyson sphere blueprints for Dyson Sphere Program. Browse shell and solar sail designs, change the colors, add text or a picture, check rockets, sails and power, then paste the blueprint into the game. Free, in your browser.',
+  },
+}, 'sphere/', 'sphere', GEN);
 // 游戏机制实测：单独一页（各语言入口下的 tips/，内容在 web/faq.js 的 TIPS，tipsPage 出整页）。只有中文、繁体中文（照中文转）、英文、日文有（用户 2026/12/06：后加的语言不翻这一页）
 export const TIPS_LANGS = Object.keys(LANGS).filter((l) => TIPS[l]);
 /** 游戏机制页、配方速度表的各语言（langs）：sub 是入口下的子目录，text 是各语言的名字、标题、简介；分享卡片用生成器的 */
@@ -526,10 +539,10 @@ const headTags = (pages, lang) => {
 
 /**
  * 新版页面（web/next，tools/build-next.mjs）的一个入口的头：<html> 标签、标题、搜索引擎和分享卡片的标签（同旧版 headTags），
- * 各语言同一页的地址（从网站根目录起，语言菜单和页面开头那段脚本用）。kind：'gen' | 'calc' | 'view' | 'seed'
+ * 各语言同一页的地址（从网站根目录起，语言菜单和页面开头那段脚本用）。kind：'gen' | 'calc' | 'view' | 'seed' | 'sphere'
  */
 export function nextHead(kind, lang) {
-  const pages = { gen: GEN, calc: NEXT_CALC, view: VIEW, seed: SEED }[kind];
+  const pages = { gen: GEN, calc: NEXT_CALC, view: VIEW, seed: SEED, sphere: SPHERE }[kind];
   return { html: htmlTag(pages, lang, ` data-lang="${lang}"`), title: pages[lang].title, tags: headTags(pages, lang), alt: Object.fromEntries(Object.keys(pages).map((l) => [l, `/${pages[l].path}`])) };
 }
 
@@ -1344,7 +1357,7 @@ export function recipesMarkdown(lang) {
 }
 /** llms.txt 里每组一行：[组名](这组的 index.md): 简介 */
 const tipsGroupLines = (lang) => TIPS_GROUPS.map((id) => `- [${TIPS_GROUP_PAGES[id][lang].name}](${SITE}${TIPS_GROUP_PAGES[id][lang].path}index.md)${colon(lang)}${TIPS_GROUP_PAGES[id][lang].description}`);
-/** 网站根目录的 llms.txt：英文为主（四个工具、两份资料的 Markdown 副本），后面一节中文的 */
+/** 网站根目录的 llms.txt：英文为主（五个工具、两份资料的 Markdown 副本），后面一节中文的 */
 export function llmsTxt() {
   const n = (lang) => tipItems(lang).length;
   const recipes = RECIPES.length;
@@ -1352,15 +1365,15 @@ export function llmsTxt() {
   return [
     '# DSP Blueprint Generator (dspbp.com)',
     '',
-    '> Free browser tools for the game Dyson Sphere Program: a blueprint generator that lays out a whole production line from a product and a rate per minute, a production calculator, a blueprint viewer and a seed finder. The site also has game mechanics notes and a recipe speed table, both as plain Markdown.',
+    '> Free browser tools for the game Dyson Sphere Program: a blueprint generator that lays out a whole production line from a product and a rate per minute, a production calculator, a Dyson sphere generator, a blueprint viewer and a seed finder. The site also has game mechanics notes and a recipe speed table, both as plain Markdown.',
     '',
     '- Everything runs in the browser. No install, no sign-in.',
-    '- English pages are under /en/. Chinese pages are at the site root, Traditional Chinese under /zh-hant/. The four tools also come in French, German, Japanese, Korean, Spanish and Russian (/fr/, /de/, /ja/, /ko/, /es/, /ru/).',
-    '- The generator and the calculator give a blueprint string. Copy it and paste it into the game.',
+    '- English pages are under /en/. Chinese pages are at the site root, Traditional Chinese under /zh-hant/. The five tools also come in French, German, Japanese, Korean, Spanish and Russian (/fr/, /de/, /ja/, /ko/, /es/, /ru/).',
+    '- The two generators and the calculator give a blueprint string. Copy it and paste it into the game.',
     '',
     '## Tools',
     '',
-    ...[GEN, NEXT_CALC, VIEW, SEED].map((pages) => tool(pages, 'en')),
+    ...[GEN, NEXT_CALC, SPHERE, VIEW, SEED].map((pages) => tool(pages, 'en')),
     '',
     '## Game knowledge',
     '',
@@ -1370,7 +1383,7 @@ export function llmsTxt() {
     '',
     '## 中文',
     '',
-    ...[GEN, NEXT_CALC, VIEW, SEED].map((pages) => tool(pages, 'zh')),
+    ...[GEN, NEXT_CALC, SPHERE, VIEW, SEED].map((pages) => tool(pages, 'zh')),
     `- [游戏机制，全部分组](${SITE}${TIPS_PAGES.zh.path}index.md)：${n('zh')} 个问答，分 ${TIPS_GROUPS.length} 组。${TIPS.zh.description}`,
     ...tipsGroupLines('zh'),
     `- [配方速度表](${SITE}${RECIPE_PAGES.zh.path}index.md)：${recipes} 个工厂配方。${RT.zh.description}`,
@@ -1388,7 +1401,7 @@ export const sitemap = () =>
   [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-    ...[GEN, CALC, VIEW, SEED, TIPS_PAGES, ...Object.values(TIPS_GROUP_PAGES), RECIPE_PAGES].flatMap((pages) =>
+    ...[GEN, CALC, VIEW, SEED, SPHERE, TIPS_PAGES, ...Object.values(TIPS_GROUP_PAGES), RECIPE_PAGES].flatMap((pages) =>
       Object.keys(pages).flatMap((l) => ['  <url>', `    <loc>${url(pages, l)}</loc>`, ...alternates(pages, 'xhtml:link').map((x) => `    ${x}`), '  </url>']),
     ),
     '</urlset>',

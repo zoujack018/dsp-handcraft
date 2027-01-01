@@ -5,6 +5,7 @@ import { worthSpreading } from '../../../src/plan/sorter-advice.js';
 import { CROSS_ROWS, CROSS_TIME, SORTER_REMAIN_MS, SQUASH_ASPECT, SQUASH_KEEP, SQUASH_SPREAD } from '../../../src/plan/tuning-live.js';
 import { crossRun } from './cross.js';
 import { estimateSeconds } from './estimate.js';
+import { withLimits } from './heir.js';
 import { aspectCap, beltZoneOf, crossStations, effortOf, fitLine, lineInput, plannedCalc, roundsOf } from './params.js';
 import { planOne } from './plan-one.js';
 import { CANCELLED, cancelled, previewer, stageMsg, tracked } from './progress.js';
@@ -94,7 +95,7 @@ async function tallHigh(d, ctx) {
     const m = s.metrics;
     const why = s.error ? s.error : !s.feasible ? '不可行' : !s.check.ok ? `检查没过：${s.check.errors[0] ?? ''}` : m.height > CROSS_ROWS ? `还有 ${m.height} 行` : Math.max(m.width / m.height, m.height / m.width) > keep ? `长宽比超过 ${keep}` : null;
     console.info(`[dsp-handcraft] 高纬度：图 ${tall.width}×${tall.height} 太高，压到 50 行以内${s.error ? '' : ` 排成 ${m.width}×${m.height}`}，${why ? `不用（${why}）` : '用这张'}`);
-    if (!why) return { ...s, ms: ms(), squash: { from: tall } };
+    if (!why) return { ...withLimits(s, { squash: { from: tall } }), ms: ms() };
     if (first) hub.lastLine = first;
   }
   // 跨线图的两块要接物流站（块间物品之外的原料、产物进出站）；不接站的线不跨
@@ -108,7 +109,7 @@ async function tallHigh(d, ctx) {
       return { ...c, ms: ms(), cross: { ...c.cross, from: tall } };
     }
   }
-  return { ...d, ms: ms(), tall: { rows: tall.height, ...(c?.failed ? { cross: c } : null) } };
+  return { ...withLimits(d, { tall: { rows: tall.height, ...(c?.failed ? { cross: c } : null) } }), ms: ms() };
 }
 
 async function tryCross(ctx) {

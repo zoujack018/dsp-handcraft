@@ -1,5 +1,5 @@
 // 量产计算器怎么算：从旧版 web/calc/calc.js 原样搬来（游戏数据、设置补齐、展开配方解每组工厂、挑喷法、合计、珍奇矿、
-// 一键换科技、选进蓝图、带给蓝图生成器的方案、分享短码的方案），只把页面上的全局变量收进 createCalc 里面。
+// 一键换科技、选进蓝图、带给蓝图生成器的方案、换旧版短码的方案），只把页面上的全局变量收进 createCalc 里面。
 // 旧版是 DSQ（github.com/122474363/DSQ，GPL-3.0）重做的，配方数据是同一份 dsq-data.js（打包时读成 nx:dsq，见 tools/build-next.mjs）。
 // 算的结果要和旧版一字不差（test/next-calc.test.js 照线上那页抄的数对）。存设置、读全站科技选项这些碰浏览器的事在页面里（store.js）
 
@@ -880,9 +880,6 @@ export function createCalc({ data, gameIds, icons }) {
   };
   const BP_KIND = { 制作台: 'assembler', 冶炼设备: 'smelter', 化工设备: 'chemical', 研究站: 'lab' };
 
-  // sprayOf 也会列出自动挑的喷法，只有玩家单独改过的行才需要提醒。
-  const manualSpray = (res) => state.spray.level && [...res.runs.values()].some(({ r, mode }) => state.sprayOf[r.key] && (mode ?? 'none') !== wayMode(r));
-
   function blueprintTargets(goals) {
     const targets = [];
     for (const g of mergeGoals(goals)) if (GAME_IDS[g.name]) {
@@ -908,7 +905,6 @@ export function createCalc({ data, gameIds, icons }) {
     const plan = { from: '量产量化计算器', targets: blueprintTargets(res.goals), ext: [], recipes: {} };
     const grid = handoffGrid(res.goals[0]?.grid, plan.targets);
     if (grid && isLaunch(res.goals[0])) plan.grid = grid;
-    if (state.gear) plan.shared = 1; // 设备是分享带来的：生成器再送回来时也带着
     // 计算器按矿开关，生成器按用这种矿的产物开关。
     plan.rare = true;
     plan.rareOff = [...RARE_ALT].filter(([, alts]) => alts.some(([ore]) => state.rare[ore] === false)).map(([name]) => ids[name]);
@@ -954,7 +950,6 @@ export function createCalc({ data, gameIds, icons }) {
     if (level && runs.length && (runs.some((u) => u.mode) || !res.goals.some(isLaunch))) {
       plan.spray = state.spray.mode === 'speed' ? `${level}|speed` : String(level);
       plan.sprayMode = state.spray.mode;
-      if (manualSpray(res)) plan.manualSpray = true;
       plan.sprayOf = Object.fromEntries(runs.filter((u) => u.r.gameId).map((u) => [u.r.gameId, u.mode ?? 'none']));
     } else plan.spray = '0';
     // 研究站叠层、物流站出货叠几层：新页面不再单独设，照生成器的默认带过去（运输站集装物流 3 级，叠 4 层）
@@ -970,9 +965,8 @@ export function createCalc({ data, gameIds, icons }) {
     delete plan.defs;
     delete plan.rare;
     delete plan.rareOff;
-    delete plan.manualSpray;
-    delete plan.sprayOf; // 分享短码不带逐行的喷法（同旧版）
-    // 逐行关了喷涂时也按收件人读到的全局设置编码，保证分享前后座数一样。
+    delete plan.sprayOf; // 短码不带逐行的喷法（同旧版）
+    // 逐行关了喷涂时也按旧版读到的全局设置编码，保证换过去座数一样。
     for (const t of plan.targets) if (t.n) {
       const recipe = plan.recipes[t.id];
       if (recipe === 9315) {
@@ -999,9 +993,9 @@ export function createCalc({ data, gameIds, icons }) {
   }
 
   /**
-   * 分享链接和生成器带回来的配方、外供和科技，只收认得出的。
+   * 生成器带回来的配方、外供和增产剂，只收认得出的。
    * look.name(物品 ID) → 物品名（不认识为空），look.recipe(物品名, 配方 key) → 这个物品有没有这个配方，look.mined(物品名) → 能不能直接开采。
-   * 返回 recipe：{ 物品名: 配方 key | 'ext' 外部供应 | 'raw' 当原料 }（外部供应盖过配方），tech：全站科技选项的写法（putTech 收，认不出的它不管）
+   * 返回 recipe：{ 物品名: 配方 key | 'ext' 外部供应 | 'raw' 当原料 }（外部供应盖过配方），tech：增产剂，全站科技选项的写法（putTech 收）
    */
   function planExtras(p, look) {
     const recipe = {};
@@ -1016,8 +1010,6 @@ export function createCalc({ data, gameIds, icons }) {
       if (name) recipe[name] = look.mined(name) ? 'raw' : 'ext';
     }
     const tech = {};
-    if (['1', '2', '3'].includes(String(p?.belt))) tech.belt = String(p.belt);
-    for (const k of ['assembler', 'smelter', 'chemical', 'lab']) if (Number.isInteger(Number(p?.[k])) && Number(p[k]) > 0) tech[k] = String(Number(p[k]));
     const m = /^([0-3])(\|speed)?$/.exec(typeof p?.spray === 'string' ? p.spray : '');
     if (m) {
       const level = Number(m[1]);
@@ -1028,11 +1020,10 @@ export function createCalc({ data, gameIds, icons }) {
   }
 
   /**
-   * 「蓝图生成器带回来的目标」「分享链接」：换成一份新设置（同旧版 bringBack，只是不弹提示、不改页面，交回给页面）。
-   * 返回 { state: 新设置, share }；目标计算器里一样都没有返回 { none: true }；和现在的目标一模一样（生成器带回来的）返回 null
+   * 「蓝图生成器带回来的目标」：换成一份新设置（同旧版 bringBack，只是不弹提示、不改页面，交回给页面）。
+   * 返回 { state: 新设置 }；目标计算器里一样都没有返回 { none: true }；和现在的目标一模一样（生成器带回来的）返回 null
    */
   function bringBack(targets, p = {}, site = {}) {
-    const share = p.from === 'share';
     const names = new Map(Object.entries(GAME_IDS).map(([name, id]) => [Number(id), name]));
     const rows = [];
     const recipe = {};
@@ -1040,7 +1031,7 @@ export function createCalc({ data, gameIds, icons }) {
       const name = names.get(Number(t?.id));
       const rate = rate3(Number(t?.rate));
       if (!name || !(rate > 0) || !(PRODUCERS.has(name) || ICON_AT.has(name))) continue;
-      // 阵列的座数不能当成制造同名建筑的产量。旧链接把配方写在目标里，短码写在配方表里。
+      // 阵列的座数不能当成制造同名建筑的产量。配方可能写在目标里，也可能写在配方表里。
       const rid = Number(t.recipe ?? p.recipes?.[t.id]);
       if (launchMode({ recipes: { [t.id]: rid } }, t) && !LAUNCH_KEYS.get(name)?.has(`g${rid}`)) return { unsupportedArray: name };
       const key = `g${Number(t.recipe)}`;
@@ -1050,21 +1041,17 @@ export function createCalc({ data, gameIds, icons }) {
       if (!same && (PRODUCERS.get(name) || []).some((r) => r.key === key)) recipe[name] = key;
     }
     const goals = mergeRates(rows, 'name');
-    if (!goals.length) return { none: true, share };
+    if (!goals.length) return { none: true };
     const extra = planExtras(p, { name: (id) => names.get(id), recipe: (name, key) => (PRODUCERS.get(name) || []).some((r) => r.key === key && !r.source), mined: isRawByNature });
-    // 别人分享的方案（在生成器里打开、直接带过来）：自己旧清单里的勾选、单独换过的型号都不沿用。同一份来回跳的不算，按产量没变认
-    const back = Array.isArray(p.back) && !!state.gear; // 这份分享方案去了趟生成器又回来：back 是在那边动过的几项设备
-    if (back) for (const k of ['belt', ...Object.values(TECH_KIND)]) if (!p.back.includes(k)) delete extra.tech[k]; // 生成器每类设备只选一种，没动过的照这边原来的，单独换过型号的行才留得住
-    const foreign = share || (!!p.shared && !back && !(state.gear && goals.every((g) => state.goals.some((x) => x.name === g.name && x.rate === g.rate))));
-    const same = !foreign && goals.length === state.goals.length && goals.every((g) => state.goals.some((x) => x.name === g.name));
+    const same = goals.length === state.goals.length && goals.every((g) => state.goals.some((x) => x.name === g.name));
     const s = structuredClone(same ? state : BASE);
     s.goals = goals;
     s.recipe = recipe;
     s.kind = { ...state.kind };
-    s.machineOf = foreign ? {} : { ...state.machineOf };
+    s.machineOf = { ...state.machineOf };
     s.spray = { ...state.spray };
     s.belt = state.belt;
-    if (!share && typeof p.rare === 'boolean') {
+    if (typeof p.rare === 'boolean') {
       const off = new Set(Array.isArray(p.rareOff) ? p.rareOff.map(Number) : []);
       s.rare = Object.fromEntries(RARE.map((ore) => [ore, p.rare && !off.has(GAME_IDS[ore])]));
       for (const [name, alts] of RARE_ALT) if (off.has(GAME_IDS[name])) for (const [ore] of alts) s.rare[ore] = false;
@@ -1087,25 +1074,20 @@ export function createCalc({ data, gameIds, icons }) {
       s.spray = { ...BASE.spray };
       putTech(s, { spray: site.spray });
     }
-    // 上一份方案的设备是分享带来的：这份没带设备就换回自己的
-    if (state.gear && !back) putTech(s, { ...site, spray: null });
-    delete s.gear;
-    if (p.shared) s.gear = 1;
     if (Object.keys(extra.tech).length) putTech(s, extra.tech);
     if (extra.tech.spray?.level && p.sprayMode === 'last') s.spray.mode = 'last';
-    if (!share && p.sprayOf && typeof p.sprayOf === 'object' && !Array.isArray(p.sprayOf)) {
+    if (p.sprayOf && typeof p.sprayOf === 'object' && !Array.isArray(p.sprayOf)) {
       s.sprayOf = {};
       for (const [id, mode] of Object.entries(cleanSprayOf(p.sprayOf) ?? {})) {
         const r = BY_KEY.get(`g${id}`);
         if (r && (PICKING.has(s.spray.mode) || mode !== wayMode(r, s))) s.sprayOf[r.key] = mode;
       }
     }
-    if (share && !p.cellSpray) keepDischarge(s);
     syncEnergy(s);
     const grid = handoffGrid(p.grid, goals);
     if (grid && LAUNCH_BY_KEY.has(recipe[goals[0].name])) goals[0].grid = grid;
-    if (!share && JSON.stringify(s) === JSON.stringify(state)) return null;
-    return { state: s, share };
+    if (JSON.stringify(s) === JSON.stringify(state)) return null;
+    return { state: s };
   }
 
   /** 顶栏的喷法给这一行的档：'extra' | 'speed' | 'none'（同 sprayOf，只是不看这一行单独选的；旧版 wayMode） */
@@ -1155,7 +1137,7 @@ export function createCalc({ data, gameIds, icons }) {
     get recipes() { return RECIPES; },
     filled, techOf, putTech, sourceOf, isRawByNature, machineOf, sprayOf, solve, picksFor, pickAuto, totalsOf, setWay, trial,
     unitOf, isLaunch, energyPer, amount, goalAt, syncEnergy, num, rareInUse, rareList, rareUsers, setRare, tuneNow, isDefaultTech, applyTune, pickOf, picked,
-    pickedGoals, blueprintTargets, towerAmount, blueprintPlan, sharePlanOf, manualSpray, planExtras, bringBack, compute, commit, wayMode,
+    pickedGoals, blueprintTargets, towerAmount, blueprintPlan, sharePlanOf, planExtras, bringBack, compute, commit, wayMode,
   };
 
 }

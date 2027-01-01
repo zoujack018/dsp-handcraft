@@ -159,6 +159,105 @@ export const ABOUT_DE = {
     ],
   },
   // 种子查找器
+  sphere: {
+    title: 'Dyson Sphere Program: Sphären-Generator',
+    lead: [
+      'Lass dir eine Reihe zufälliger Dyson-Sphären anzeigen, wähle eine aus, kopiere den Bauplan und füge ihn ins Spiel ein.',
+      'Manche Muster bestehen aus Dyson-Hüllen, andere aus Solarsegeln. Du kannst die Farben ändern, eigenen Text schreiben oder eigene Bilder verwenden.',
+      'Bei jeder steht, wie viele Solarsegel und Raketen sie braucht und wie viel Strom sie erzeugt.',
+      'Kostenlos, läuft im Browser, ohne Installation und ohne Registrierung.',
+    ],
+    faqTitle: 'Häufige Fragen',
+    faq: [
+      {
+        q: 'Wie füge ich den Bauplan ins Spiel ein?',
+        a: [
+          'Klicke auf „Bauplan kopieren“. Öffne im Spiel das Dyson-Sphären-Fenster, wähle den Stern und klicke bei „Alle Schichten“ auf „Bauplan-Code einfügen“. Die Sphäre darf keine Module haben.',
+          'Für ein einlagiges Muster füge zuerst eine leere Schicht hinzu und stelle Radius und Winkel so ein, wie rechts unter „So fügst du ein“ steht. Wähle dann diese Schicht und klicke auf „Bauplan-Code einfügen“.',
+          'Für ein Solarsegel-Muster klicke bei „Dyson-Schwarm“ auf „Bauplan-Code einfügen“. Das ersetzt die bisherigen Umlaufbahnen. Gib danach jedem EM-Werfer eine Umlaufbahn.',
+        ],
+      },
+      {
+        q: 'Kann ich nur eine Schicht einfügen?',
+        a: ['Ja. Klicke rechts unter „Jede Schicht“ auf „Kopieren“. Wähle im Spiel eine leere Schicht und klicke dort auf „Bauplan-Code einfügen“.'],
+      },
+      {
+        q: 'Welche Muster gibt es?',
+        a: [
+          'Dutzende Muster aus Dyson-Hüllen: Blumen, Früchte, Bauwerke, geometrische Formen und sogar „Sternennacht“.',
+          '„Solarsegel“ nutzt nur Solarsegel, „Bänder“ läuft nur um den Äquator, „Einlagig“ und „Mehrlagig“ richten sich nach der Zahl der Schichten.',
+          'Gefällt dir keines, klicke auf „Neu mischen“: Formen und Farben werden neu ausgewürfelt.',
+        ],
+      },
+      {
+        q: 'Kann ich eigenen Text oder eigene Bilder verwenden?',
+        a: [
+          'Ja, klicke auf „Eigene“. Der Text darf höchstens 16 Zeichen lang sein.',
+          'Du kannst ein oder zwei Bilder verwenden. Bei zweien kommt eines nach vorne und eines nach hinten. Ein langes Bild kann auch einmal rund um die Sphäre laufen.',
+        ],
+      },
+      {
+        q: 'Kann ich die Farben ändern?',
+        a: [
+          'Ja. Wähle unten eine Farbkombination oder klicke auf ein Farbfeld, um selbst zu wählen.',
+          'Muster wie „Kürbislaterne“ und „Wassermelone“ haben einige feste Farben, die sich nicht mitändern.',
+        ],
+      },
+      {
+        q: 'Welche Stufe von „Dyson-Sphären-Belastung“ brauche ich?',
+        a: [
+          'Rechts steht, welche Stufe die Sphäre braucht.',
+          'Jede Stufe erlaubt Module 15° weiter vom Äquator entfernt. Stufe 6 reicht bis zu den Polen.',
+          'Bei niedriger Stufe wähle „Bänder“: Stufe 1 oder 2 genügt. Solarsegel-Muster brauchen diese Technologie nicht.',
+        ],
+      },
+      {
+        q: 'Wie wird die Stromerzeugung berechnet?',
+        a: [
+          'Sie geht davon aus, dass alle Raketen und Solarsegel an ihrem Platz sind.',
+          'Trage oben links die Leuchtkraft deines Sterns ein, dann ändert sich die Leistung mit. Die Leuchtkraft steht in den Sterninfos im Spiel.',
+          'Auf dem Weg zum Boden geht Energie verloren. Was du nutzen kannst, steht rechts unter „Kommt im Netz an“.',
+        ],
+      },
+      {
+        q: 'Passt die Sphäre zu meinem Stern?',
+        a: [
+          'Die Größe ist standardmäßig für das Heimatsystem ausgelegt. „Leuchtturm“, „Goldkelch“ und „Vase“ sind dafür zu groß und für einen Stern vom Typ A ausgelegt.',
+          'Rechts steht, für welchen Stern gerechnet wurde und wie groß der maximale Radius ist.',
+          'Passt ein Radius nicht, verschiebt ihn das Spiel selbst.',
+        ],
+      },
+      {
+        q: 'Warum sind die Farben im Spiel dunkler?',
+        a: [
+          'Dyson-Hüllen zeigen Farbe nur auf ihren Musterlinien, deshalb wirken sie dunkler als auf der Seite. Die Farben im Bauplan sind schon aufgehellt.',
+          'Solange die Hüllen nicht gebaut sind, sieht man das Muster noch nicht.',
+        ],
+      },
+      {
+        q: 'Wie unterscheiden sich Muster aus Solarsegeln und aus Dyson-Hüllen?',
+        a: [
+          'Solarsegel-Muster brauchen keine Raketen. Segel halten in der Umlaufbahn nur 90–150 Minuten, du musst also ständig nachliefern. Wie viele pro Minute, steht rechts.',
+          'Für Dyson-Hüllen müssen zuerst Raketen die Module und Rahmen bauen. Solarsegel, die in die Hülle aufgenommen werden, verschwinden nicht.',
+        ],
+      },
+      {
+        q: 'Wie stelle ich Raketen und Solarsegel in Massen her?',
+        a: ['Mit dem [Bauplan-Generator](../): Wähle als Ziel Kleine Trägerrakete oder Solarsegel, gib die Menge pro Minute an, und er ordnet einen Bauplan an.'],
+      },
+      {
+        q: 'Kann ich den Sphären-Bauplan von jemand anderem ansehen?',
+        a: ['Ja. Füge den Code in die [Bauplan-Vorschau](../viewer/) ein. Du kannst die Sphäre drehen und siehst, wie viele Raketen und Solarsegel sie braucht.'],
+      },
+      {
+        q: 'Sammelt ihr meine Daten?',
+        a: [
+          'Wir erfassen, welche Muster beim Würfeln erschienen sind, sowie Muster, Farben und Einstellungen jedes Bauplans, den du kopierst. Wenn du dir ein Muster merkst, erhöhen wir den Merk-Zähler dieses Musters um eins. Dein Text und deine Bilder werden nicht hochgeladen.',
+          'Beim Öffnen der Seite erfassen wir außerdem die Herkunftsseite, die Zahl der Besuchstage, Bildschirm- und Fenstergröße, den ungefähren Bereich der Prozessor-Threadzahl und Fehler auf der Seite. Diese Einträge enthalten keine IP-Adressen.',
+        ],
+      },
+    ],
+  },
   seed: {
     title: 'Dyson Sphere Program: Seed-Finder',
     lead: [
@@ -192,7 +291,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wie schicke ich es jemand anderem?',
-        a: ['Klicke auf „Teilen“, um einen Link zu kopieren. Wer ihn öffnet, sieht denselben Sektor.'],
+        a: ['Kopiere die Adresse aus der Adressleiste und schicke sie weiter. Wer sie öffnet, sieht denselben Sektor.'],
       },
       {
         q: 'Wird etwas hochgeladen?',
@@ -220,6 +319,11 @@ export const SITE_DE = {
     name: 'DSP-Bauplan-Vorschau',
     title: 'DSP-Bauplan-Vorschau · Dyson Sphere Program',
     description: 'Füge einen Bauplan-Code aus Dyson Sphere Program ein und sieh den Grundriss mit Ausgabe, Materialien, Gebäudeliste und Stromverbrauch. Tausche Schmelzöfen, Assemblierer und Fließbänder für den ganzen Bauplan gegen andere Stufen und kopiere ihn zurück ins Spiel. Kostenlos, im Browser.',
+  },
+  sphere: {
+    name: 'DSP-Sphären-Generator',
+    title: 'DSP-Sphären-Generator · Dyson Sphere Program',
+    description: 'Dyson-Sphären-Baupläne für Dyson Sphere Program: Zufallsmuster aus Hüllen oder Solarsegeln, eigene Farben, Text und Bilder, mit Bedarf an Raketen und Segeln und der Leistung. Kopieren und ins Spiel einfügen. Läuft im Browser, ohne Installation.',
   },
   seed: {
     name: 'DSP-Seed-Finder',

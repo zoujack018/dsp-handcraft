@@ -28,6 +28,8 @@ export const smelterArea = (calc, n) => calc.units.reduce((sum, u) => sum + (kin
 
 /** 一份进出站的物品有几种、每分钟一共走多少件（calc 是没分份的，n 分几份） */
 export const extOf = (calc) => new Set(calc.flows.filter((f) => f.from === 'RAW' || f.to === 'OUT').map((f) => f.itemId)).size;
+/** 只做一道、那道一样样料全从外面进，进出满六样的块（宇宙矩阵）：每台都要够着六七条带，一份得放两座站，比照台数估的宽得多 */
+export const crowded = (calc) => calc.units.length === 1 && factory(calc.units[0].factoryId).kind === 'lab' && extOf(calc) >= 6;
 export const flowOf = (calc, n) => calc.flows.reduce((sum, f) => sum + f.rate, 0) / n;
 
 /** 一份大约占几格。calc 是没分份的计算结果，n 分几份，spray 增产剂等级（0 不喷；只喷了一部分配方的，只有喷的那几道多占地） */

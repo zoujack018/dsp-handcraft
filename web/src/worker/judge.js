@@ -1,22 +1,23 @@
 // 网页后台（web/src/worker.js）的一段：出好的一张够不够：叠带、试跑，不够换一张、再排。
 import { MOST_ROWS } from '../../../src/emit/tall.js';
 import { RECIPES } from '../../../src/gamedata.js';
-import { calmPick, chosen, lasting, otherSeeds, plus, unrestOf, weigh } from '../../../src/plan/calm.js';
-import { fairPick, finalists } from '../../../src/plan/flow-check.js';
+import { calmPick, lasting, otherSeeds, plus, unrestOf } from '../../../src/plan/calm.js';
 import { planSpares } from '../../../src/plan/index.js';
-import { engineMode } from '../../../src/plan/rust-engine.js';
-import { CALM_AGAIN, CALM_BIGGER, CALM_DARK, CALM_DRAW_MS, CALM_DRAWS, CALM_PICK_MS, CALM_ROUGH, CALM_SEEDS, CALM_START, CALM_UPTO, CALM_WORTH_MS, CROSS_ROWS, EVEN_SWAP_BELOW, EVEN_SWAP_UPTO, FLOW_TIE, RETRY_HARD, RETRY_SPARE } from '../../../src/plan/tuning-live.js';
+import { chosen, fairBest, finalists, shortOf, tooBigForEven, weigh, whyKeepEven, whyNotCalm, whyNotCalmSize, whyNotEnough, whyNotFair, whyNotHigh } from '../../../src/plan/pick.js';
+import { CALM_AGAIN, CALM_DARK, CALM_DRAW_MS, CALM_DRAWS, CALM_PICK_MS, CALM_ROUGH, CALM_SEEDS, CALM_START, CALM_UPTO, CALM_WORTH_MS, FLOW_TIE, FRESH_STEP, RETRY_HARD, RETRY_SPARE } from '../../../src/plan/tuning-live.js';
+import { mark } from '../checks.js';
 import { judgeDense, tighten } from './cross-fold.js';
 import { feeds } from './describe.js';
-import { flowLook, flowOf, flowSteady, lampOf, longer, retryMs } from './flow.js';
-import { foldRun, foldedResult, workMs } from './fold.js';
+import { flowLook, flowOf, flowSteady, lampOf, longer, noRun, retryMs, shakyOf } from './flow.js';
+import { foldRun, foldedResult, shortPlies, workMs } from './fold.js';
+import { tallAs } from './heir.js';
 import { lineRun } from './line.js';
 import { goalsOf } from './goals.js';
 import { layoutCost, lineInput, plannedCalc, withExtras } from './params.js';
-import { CANCELLED, cancelRun, cancelled, stageMsg } from './progress.js';
+import { CANCELLED, cancelRun, cancelled, skipped, stageMsg, waited } from './progress.js';
 import { runnerUp, shorter } from './runner.js';
 import { hub } from './state.js';
-import { CALM_TIME } from './station.js';
+import { CALM_TIME, SHAKY } from './station.js';
 
 // 用户 12/23：「两招都用」。先换一张，还不够就按多 5% 的量再排（图上写的还是要的数）；都不够就把手上的几张公平地量一遍，交出得多的，页面写实际能产多少。
 // 用户 12/28：「两张图采用相同预热时间、模拟时长和随机种子，以累计产量计算平均值」；差得很少的「视为持平，优先保留布局质量更好的图」
@@ -36,27 +37,35 @@ export async function judged(d, p, id, onStart) {
   const spares = planSpares(line?.plan); // 够了就用不着，在这里放掉
   let going = null;
   const flat = (run) => (going ??= flowOf(d, p, undefined, run));
-  const plies = await foldRun(d, p, id, line && spares, flat);
+  const plies = await foldRun(d, p, id, line && spares, flat, true);
   if (cancelled.has(id)) return { d, flow: null, line };
   const swap = (one) => {
     const x = foldedResult(d, p, one);
     // 备选重走、裁剪完的样子只有「继续优化」用得着（ready），点了再做：现在做要堵住这个线程十来毫秒，叠带、试跑的回话都得等
     return x && { d: x, flow: x.flow, line: line && { ...line, plan: one.from.plan, ready: one.from.ready, d: x } };
   };
+  /** 叠成了不够产的几张都不要了（but 除外）。有够产的一张时 foldRun 说过了 */
+  const told = (but) => plies.best || shortPlies(plies.poors, but);
   const folded = swap(plies.best);
   if (folded) return balanced(folded, d, p, id, line, spares);
   if (!d.cross && d.metrics?.height > MOST_ROWS) {
     const next = line && await shorter(d, p, id, line, spares);
     if (next && !cancelled.has(id)) {
+      told();
       hub.lastLine = next;
       return judged(next.d, p, id, onStart);
     }
     // 只有叠好的贴得下：产量差一点也留下，照常试着多排几台。
-    return swap(plies.near) ?? { d, flow: null, line };
+    const near = swap(plies.near);
+    told(near && plies.near);
+    return near ?? { d, flow: null, line };
   }
   const flow = await (plies.best ? flowOf(d, p) : flat()); // 叠好的图用不上：先派的那几份已经扔了，重新试跑
   const mine = { d, flow, line };
-  if (flow?.ok) return balanced(mine, d, p, id, line, spares);
+  if (flow?.ok) {
+    told();
+    return balanced(mine, d, p, id, line, spares);
+  }
   if (!flow || cancelled.has(id)) return mine;
   let other = null;
   try {
@@ -65,13 +74,19 @@ export async function judged(d, p, id, onStart) {
     if (!cancelled.has(id)) console.warn('[dsp-handcraft] 换一张出错：', e); // 手上这张还在，不能跟着丢
   }
   console.info(`[dsp-handcraft] 试跑只出到 ${Math.round(mine.flow.share * 1000) / 10}%，${OTHER_STAGE}：${other ? '够了' : '没有够的'}`);
-  if (other) return other;
+  if (other) {
+    told();
+    skipped('原来那张', d, shortOf(flow.share));
+    return other;
+  }
   // 怎么换都不够：叠好的几张也留着比
   const poors = (plies.poors ?? (plies.near ? [plies.near] : [])).map((one) => {
     const { w: width, h: height, stats, share } = one.r;
-    return { one, share, cost: layoutCost({ metrics: { width, height, belts: stats.belts }, tall: d.tall && height > CROSS_ROWS }, p) };
+    return { one, share, cost: layoutCost({ metrics: { width, height, belts: stats.belts }, tall: tallAs(d, height) }, p) };
   });
-  return { ...mine, rest: finalists(poors).map((x) => swap(x.one)).filter(Boolean) };
+  const some = finalists(poors);
+  for (const x of poors) if (!some.includes(x)) skipped('叠带', x.one.r, '不够产的太多，没轮到长时间量');
+  return { ...mine, rest: some.map((x) => swap(x.one)).filter(Boolean) };
 }
 
 /**
@@ -80,11 +95,11 @@ export async function judged(d, p, id, onStart) {
  */
 async function balanced(x, d, p, id, line, spares) {
   if (!feeds(p) || !line || cancelled.has(id)) return x;
-  if (line.calc.units.reduce((n, u) => n + (u.labs ?? u.count), 0) > EVEN_SWAP_UPTO) return x;
+  if (tooBigForEven(line.calc.units.reduce((n, u) => n + (u.labs ?? u.count), 0))) return x;
   const q = { ...p, strict: 1 }, now = await flowOf(x.d, q);
   if (!now) return x;
   x.line.least = Math.min(1, now.share); // 继续优化换上的不能比它饿（recheck.js）
-  if (now.ok || now.share >= EVEN_SWAP_BELOW || cancelled.has(id)) return x;
+  if (whyKeepEven(now) || cancelled.has(id)) return x;
   let one = null, least;
   try {
     one = await runnerUp(d, q, id, line, spares, { over: now.share });
@@ -93,12 +108,15 @@ async function balanced(x, d, p, id, line, spares) {
     const fold = one && !cancelled.has(id) && (await foldRun(one.d, { ...p, strict: least * (1 - FLOW_TIE) }, id, null, () => {})).best;
     if (fold) one = { ...one, d: foldedResult(one.d, p, fold) ?? one.d };
     const flow = one && !cancelled.has(id) && await flowOf(one.d, p); // 页面写的照平时那样量
-    one = flow?.ok ? { ...one, flow, line: { ...one.line, d: one.d, least } } : null;
+    const no = one && whyNotEnough(flow);
+    if (no && !cancelled.has(id)) skipped('换一张不饿的', one.d, `平时那样量${no}`);
+    one = one && !no ? { ...one, flow, line: { ...one.line, d: one.d, least } } : null;
   } catch (e) {
     if (!cancelled.has(id)) console.warn('[dsp-handcraft] 换一张不饿的出错：', e);
     one = null;
   }
   console.info(`[dsp-handcraft] 有多少拿多少时最差的一种只有 ${Math.round(now.share * 1000) / 10}%：${one ? '换了一张' : '没有更好的'}`);
+  if (one) skipped('原来那张', x.d, `最差的一种${shortOf(now.share)}`);
   return one ?? x;
 }
 
@@ -109,12 +127,13 @@ async function fairest(list, p, id) {
   const t = performance.now();
   const flows = await flowSteady(all, p, { off: () => cancelled.has(id) });
   if (!flows) return list[0];
-  const got = all.map((x, i) => ({ ...x, flow: flows[i], steady: flows[i].steady }));
-  const good = got.filter((x) => x.flow.ok);
-  const best = fairPick(good.length ? good : got);
-  best.flow.top = Math.max(...got.map((x) => x.steady)); // 差得很少让掉的那点，「继续优化」也照最高的算，不会越换越少
+  const got = all.map(({ cost, ...x }, i) => ({ x: { ...x, flow: flows[i] }, ok: flows[i].ok, share: flows[i].share, steady: flows[i].steady, cost }));
+  const best = fairBest(got), top = Math.max(...got.map((x) => x.steady));
+  best.x.flow.top = top; // 差得很少让掉的那点，「继续优化」也照最高的算，不会越换越少
   console.info(`[dsp-handcraft] ${every.length} 张都不够，挑 ${all.length} 张连着量（${((performance.now() - t) / 1000).toFixed(1)} 秒）：${got.map((x) => `${Math.round(x.steady * 1000) / 10}%`).join('、')}，用第 ${got.indexOf(best) + 1} 张`);
-  return best;
+  for (const x of every) if (!all.some((y) => y.d === x.d)) skipped('都不够产', x.d, '不够产的太多，没轮到长时间量');
+  for (const y of got) if (y !== best) skipped('都不够产', y.x.d, whyNotFair(y, best, top));
+  return best.x;
 }
 
 /**
@@ -146,6 +165,7 @@ async function calmer(best, seen, p, id, how) {
   const dark = (s) => expect && !s.lamps; // 该有却放不下
   let now = { best, seen, adds: p.calm ?? [], k: 0, left: unrestOf(few(seen), rate, seen.need), dark: dark(seen) }; // 手上这张：多放了哪几台，是第几个种子排的
   let lit = now.dark ? null : now, bare = lit ? null : now; // 放得下、放不下监测器的，各留最稳的一张
+  const all = [now]; // 比过的几张
   const settled = () => now.dark && now.left < CALM_START; // 已经稳了，只差监测器
   const rough = () => Math.max(now.left, now.dark ? CALM_DARK : 0);
   let pick, adds, k, tried;
@@ -171,6 +191,7 @@ async function calmer(best, seen, p, id, how) {
       const x = await redrawn(adds, k);
       if (cancelled.has(id)) break;
       const w = x && weigh({ now, lit, bare }, x);
+      if (x) all.push(x);
       say(w ? `${w.how}（${x.left.toFixed(2)}）` : '没用上（不能用）');
       if (w) ({ now, lit, bare } = w);
     }
@@ -178,12 +199,16 @@ async function calmer(best, seen, p, id, how) {
     console.warn('[dsp-handcraft] 没压成产量的波动，用手上这张：', e); // 帮手线程中途坏了也不能把排好的丢了
   }
   const end = chosen(lit, bare);
+  for (const x of all) if (x !== end) skipped('求稳再排', x.best.d, whyNotCalm(x, end));
   return [end.best, end.seen];
   /** 照这么多台、第 k 个种子排一张。手上那张和它都再看四种开工先后，免得碰巧。不能用的返回 null */
   async function redrawn(adds, k) {
     const got = await how.again(adds, k, settled());
-    const look = !cancelled.has(id) && got?.flow?.ok && layoutCost(got.d, p) <= layoutCost(best.d, p) * CALM_BIGGER && await flowLook(got.d, p, CALM_UPTO);
-    if (!look) return null;
+    if (cancelled.has(id) || !got) return null;
+    const no = whyNotEnough(got.flow) ?? whyNotCalmSize(layoutCost(got.d, p), layoutCost(best.d, p));
+    if (no) return void skipped('求稳再排', got.d, no);
+    const look = await flowLook(got.d, p, CALM_UPTO);
+    if (!look) return void (cancelled.has(id) || skipped('求稳再排', got.d, '没看成稳不稳'));
     // 都派给看新图时的那批帮手：看手上这张时的那批，再排的半路可能坏过、换掉了。这回又坏了，只当这个种子没用上
     const both = async (x) => (x.runs.length > x.looks.length ? x.runs : [...x.runs, ...await Promise.all(otherSeeds(x.looks).map(look.run))]);
     const [old, mine] = await Promise.all([now.seen, look].map(both)).catch((e) => (console.warn('[dsp-handcraft] 再排的没看成：', e), []));
@@ -217,8 +242,9 @@ export async function yieldGuard(d, p, id, targets, frac) {
   };
   if (!best.flow) {
     const out = best.d === d ? d : { ...best.d, ms: performance.now() - t0 };
-    // 关了「冗余设计」的靠试跑才知道差多少：引擎还没下完、没试跑的，告诉页面产量没核对
-    return handed(p.calcCount && !out.error && out.feasible && hub.engineWant === 'rust' && engineMode() !== 'rust' ? { ...out, unrun: true } : out);
+    const how = { why: noRun(out, p), lean: p.calcCount };
+    if (hub.lastLine?.id === id) mark(hub.lastLine.d, null, how); // 高过 50 行的，存着的那份是另一个对象（line.js 的 tallHigh）
+    return handed(mark(out, null, how));
   }
   if (p.low) best.flow = (await flowOf(best.d, asked)) ?? best.flow;
   let draws = 0;
@@ -228,15 +254,20 @@ export async function yieldGuard(d, p, id, targets, frac) {
     hub.retry = { id, rid };
     const timer = setTimeout(() => cancelRun(rid), ms * RETRY_HARD);
     stageMsg(id, stage, est(Math.min(d.ms, ms * RETRY_HARD)), true);
-    let got = null;
+    let got = null, next = null;
+    const t = performance.now(), took = () => performance.now() - t;
     try {
-      const next = await lineRun(q, rid, targets, frac, ms);
+      next = await lineRun(q, rid, targets, frac, ms);
       clearTimeout(timer);
-      if (!cancelled.has(rid) && !(next.tall && !d.tall)) got = { ...await judged(next, q, rid), q };
+      const no = whyNotHigh(next.tall, d.tall);
+      if (no && !cancelled.has(rid)) skipped('再排一张', next, no, took());
+      if (!no && !cancelled.has(rid)) got = { ...await judged(next, q, rid), q };
+      waited(got?.d, took());
     } catch (e) {
       if (!cancelled.has(rid)) console.warn('[dsp-handcraft] 再排出错：', e); // 第一张还在，不能跟着丢
     }
     clearTimeout(timer);
+    if (cancelled.has(rid) && !cancelled.has(id)) skipped('再排一张', next ?? '', '到点没做完', took());
     // 取消以后页面可能已经开排下一张：只收自己的
     if (hub.retry?.rid === rid) hub.retry = null;
     if (hub.activeId === rid) hub.activeId = id;
@@ -246,11 +277,18 @@ export async function yieldGuard(d, p, id, targets, frac) {
   if (!best.flow.ok && hub.engineWant === 'rust' && !p.calcCount) { // 半路关了「Rust 加速」：再排也量不出好坏
     await new Promise((go) => setTimeout(go)); // 没有帮手线程时让取消的消息进得来
     if (cancelled.has(id)) return { error: CANCELLED };
-    const got = await again({ ...p, ...moreFor(p, best.flow, d.cross?.spare) }, RETRY_STAGE, retryMs(workMs(d)));
+    const more = { ...p, ...moreFor(p, best.flow, d.cross?.spare) }, ms = retryMs(workMs(d));
+    let got = await again(more, RETRY_STAGE, ms);
+    if (got && !got.d.error && !(got.d.feasible && got.d.check?.ok) && !cancelled.has(id)) got = await again({ ...more, again: (p.again || 0) + FRESH_STEP }, RETRY_STAGE, ms) ?? got; // 排得完、不能用的：换一组随机数再排一回
     if (cancelled.has(id)) return { error: CANCELLED };
     console.info(`[dsp-handcraft] 试跑只出到 ${Math.round(best.flow.share * 1000) / 10}%，${RETRY_STAGE}：${got?.flow ? `${Math.round(got.flow.share * 1000) / 10}%` : '不能用'}`);
-    if (got?.flow?.ok) best = got;
-    else best = await fairest(got?.flow ? [best, got] : [best], p, id);
+    if (got?.flow && !whyNotEnough(got.flow)) {
+      for (const x of [best, ...(best.rest ?? [])]) skipped('原来那张', x.d, shortOf(x.flow.share), x === best ? d.ms : 0);
+      best = got;
+    } else {
+      if (got && !got.flow) skipped('再排一张', got.d, '不能用');
+      best = await fairest(got?.flow ? [best, got] : [best], p, id);
+    }
     if (cancelled.has(id)) return { error: CANCELLED };
   }
   const t1 = performance.now();
@@ -263,11 +301,11 @@ export async function yieldGuard(d, p, id, targets, frac) {
     }
     if (cancelled.has(id)) return { error: CANCELLED };
     best.flow = longer(best.flow, seen?.runs);
-    const lamp = lampOf(best.d, seen);
+    const lamp = lampOf(best.d, seen), left = shakyOf(seen);
+    if (left != null) for (const x of [best.d, best.line?.d]) if (x) x[SHAKY] = left;
     if (lamp) for (const x of new Set([best.d, best.line?.d])) if (x) Object.assign(x, lamp); // 两边的图要是同一串，「继续优化」才接得上
   }
   hub.lastLine = best.line; // 「继续优化」接着页面上这张
-  if (hub.lastLine) hub.lastLine.d.flow = best.flow;
-  const out = { ...best.d, ...(kept ? { kept } : {}), ms: performance.now() - t0, [CALM_TIME]: performance.now() - t1, flow: best.flow };
-  return handed(out);
+  if (hub.lastLine) mark(hub.lastLine.d, best.flow, { lean: p.calcCount });
+  return handed(mark({ ...best.d, ...(kept ? { kept } : {}), ms: performance.now() - t0, [CALM_TIME]: performance.now() - t1 }, best.flow, { lean: p.calcCount }));
 }

@@ -6,7 +6,8 @@ import { icon } from '../../ui/icon.js';
 import { cross, chev, redo } from '../../ui/glyphs.js';
 import { targetBlock, optRow, pickRow, stats, hotButton, rowList, doneBlock, pasteArea, progressBlock } from '../../ui/panel.js';
 import { canvasBar } from '../../ui/canvas.js';
-import { lackNotes, smallRate } from '../../../src/extra-note.js';
+import { OK, falls, thin, untested } from '../../../src/checks.js';
+import { smallRate } from '../../../src/extra-note.js';
 import { num, rateText } from '../../lib/format.js';
 import { DSQ } from '../../lib/links.js';
 import { consumeMode, launchMode, pilesOf, foldsOf, LAUNCH_UNIT, fuelOf, useTarget, gridTarget, GRID_OK, MAX_RING_PANELS, energyPer, energyCount } from './consume.js';
@@ -164,15 +165,15 @@ export function statsTower(fc, st) {
   return [['建筑', say(fc.machines), '台'], ['每分钟', outputRate(rate), '个'], ['工厂满负荷', say(fullPower(fc.power) / 1e6), 'MW'], last];
 }
 export const statsRun = ({ used, eta, best, space }) => [['已用', used, '秒'], ['预计', eta, eta === '—' ? '' : '秒'], ['现在最好', best || '—', best ? '格' : ''], ['空间利用率', space ?? '—', space != null ? '%' : '']];
-/** 出图后试跑产量够不够：不够、没试跑成的写几个字（大图是里面哪一样不够），够的是空串 */
-export const yieldWord = (res) => (res?.flow?.ok === false || res?.mosaic?.short?.some((x) => x.share > 0) ? '产量不够' : res?.mosaic?.short?.length || (res && lackNotes(res, num).length) ? '产量没核对' : '');
+/** 出图后试跑产量够不够：不够、没试跑成的写几个字（大图是里面哪一样不够），够的、不用试跑的是空串 */
+export const yieldWord = (res) => (falls(res) ? '产量不够' : untested(res) || thin(res) ? '产量没核对' : '');
 /** 画好后：尺寸、利用率、工作用电（点了开用电那栏，「用电分布」按钮去掉了）、检查（有事的点了滚到图下面那条牌子；「看条件」样图 v4 去掉了）。
  *  跨线图头两格换成南块、北块各多大（同旧版标题栏）；大图有一样产不够的也写产量不够 */
 export function statsDone(res, size) {
-  const short = res.mosaic?.short?.length ?? 0;
   const flat = res.text != null && res.blueprint == null;
-  const ok = res.feasible !== false && res.check?.ok !== false && !short;
-  const less = yieldWord(res), last = less ? ['检查', less, '', 'to-check']
+  const ok = res.checks?.fit.is === OK;
+  const less = yieldWord(res), card = falls(res) || res.mosaic || thin(res); // card 图下面有牌子说这件事，点了滚过去；只是没试跑的没有（用户 12/30：不出牌子）
+  const last = less ? ['检查', less, '', ...(card ? ['to-check'] : [])]
     : flat ? ['建造步骤', '看图解', '', 'howto']
     : ok ? ['检查', '通过', ''] : ['检查', '有问题', '', 'to-check'];
   const space = spaceOf(res), c = res.cross, full = ['空间利用率', space != null ? Math.round(space * 100) : '—', space != null ? '%' : ''];
@@ -470,6 +471,43 @@ export function barCells(cells, { full = null, curve = false } = {}) {
   li.splice(at < 0 ? li.length : at, 0, ['满产', html`<span class="gn-ab">约</span> ${minuteOf(full)}`, '分', curve ? 'yield' : '', '全部建好、通了电、原料不断，要这么久产量才到顶']);
   return li;
 }
+
+const BROKEN = '程序出错了，再排一次';
+/** 后台报错的原话里玩家看不懂的，写给人看：[认哪句, 换成什么]。上报、控制台里还是原话（用户 12/30 挑的几句） */
+const ERROR_SAY = [
+  [/^(?:要打开「Rust 加速」|排图程序没下载下来，刷新页面再试)。?$/, '排图程序没下载下来，刷新页面再试'],
+  [/^(「[^」]+」)需要.+目前只能排.+外部供应。$/, '$1这里排不了，把它改成外部供应'],
+  [/^无带流生成器认不出这些物品：(.+)$/, '无带产线做不了$1'],
+  [/^无带流生成器不认识「(.+?)」.*$/, '无带产线用不了$1，换一种设备'],
+  [/^增产剂超过一条极速传送带的运量.*$/, '增产剂一条带送不完，把产量改小'],
+  [/^退火排法排不出[^]*$/, '方案 2 排不出这个产量，换方案 1'],
+  [/再点一次「生成蓝图」/, '再排一次'], // 弹窗和牌子上的按钮叫这个
+  [/^(?:喷涂剂排线错误|不认识的生产建筑大类：.*|分拣器槽位不对：.*|分馏阵列模板有 .*)$/, BROKEN],
+];
+/** 报错写在页面上的那句；一个中文字都没有的是程序自己出错，写 broken */
+export function errorSay(msg, broken = BROKEN) {
+  const s = String(msg), hit = ERROR_SAY.find(([re]) => re.test(s));
+  return hit ? s.replace(...hit) : /[\u4e00-\u9fff]/.test(s) ? s : broken;
+}
+/** 分块排要的那几样设置（worker/planet.js 的 bigNeeds）叫什么 */
+const NEED = { station: STATION, belt: BELT, sorter: SORTER, power: POWER };
+/**
+ * 没排出来的说明框写哪几句：{ says 一行一句（排了几秒、为什么、怎么才排得出）, set 按钮替玩家换哪几样设置, ext 改成外部供应的那样, label 按钮的字（没有就没这个按钮） }。
+ * 怎么才排得出只写在真题上试过管用的（docs/decisions.md 12/30）
+ */
+export function lateSay({ sec, why = '', up = null, need = null, ext = null, lean = false, machines = 0, goals = 1 }) {
+  const says = [machines >= LATE_BIG ? `这条线要 ${num(machines)} 台工厂，排了 ${num(sec)} 秒还没排完。` : `排了 ${num(sec)} 秒还没排完。`], ups = upgradesOf(up);
+  if (why) return { says: [`排了 ${num(sec)} 秒，没排出来。`, why], again: true, label: '再排一次' };
+  if (need) return { says: [...says, `这么大的产线，换成${Object.entries(need).map(([k, v]) => NEED[k][v]).join('、')}就好排了。`, ...(ext ? [`还没有这些的，把「${ext.name}」改成外部供应，只剩 ${num(ext.left)} 台。`] : [])], set: need, label: '换好再排' };
+  if (ups.length) return { says: [...says, up.why], set: Object.fromEntries(ups.map((k) => [k, up[k]])), label: upgradeWord(up) };
+  if (lean) return { says: [...says, '打开冗余设计就好排了。'], set: { extra: '1' }, label: '打开冗余设计' };
+  if (machines < LATE_BIG) return { says: [...says, '这条线不大，接着排多半能排出来。'] };
+  if (ext) return { says: [...says, `把「${ext.name}」改成外部供应，只剩 ${num(ext.left)} 台，就好排了。`], ext: ext.name, label: '改成外部供应' };
+  return { says: [...says, goals > 2 ? '一次少做几样，分开生成，就好排了。' : '把每分钟改小，或者把几样中间产物改成外部供应。'] };
+}
+const LATE_BIG = 100; // 台。再小的线到时限没排完多半是电脑忙
+/** 点了生成、没出图的那句；后台没回话、代码没下下来的（请重试）再排一次就行 */
+export const failSay = (msg) => (!msg || msg === '请重试' ? '程序没准备好，再排一次' : errorSay(msg));
 
 /** 一件事：粗的是哪里、出了什么事，后面是为什么、怎么办 */
 const noteLine = (n) => (n.h ? html`<b class="gn-why">${n.h}</b>${n.t}` : n.t);

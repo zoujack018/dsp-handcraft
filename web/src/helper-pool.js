@@ -179,7 +179,9 @@ export function helperPool(settings, account = () => null) {
         clear: (why) => {
           parts = [];
           for (const job of waiting.values()) job.gone = true; // 它们迟到的快照别画到玩家那张上；不从 waiting 里删，不然线程回话时认不出、收不回来
-          for (const job of [...waiting.values(), ...queue.splice(0), ...spares.splice(0)]) job.reject(why);
+          const ping = (job) => job.task.kind === 'ping'; // 刚开的帮手还没回的空活（poolReady）不收：收了就一直当帮手不能用，往后全在一个线程上排
+          for (const job of [...waiting.values(), ...queue, ...spares.splice(0)]) if (!ping(job)) job.reject(why);
+          queue.splice(0, queue.length, ...queue.filter(ping));
         },
         // 发给每个开着的帮手线程（换引擎，engineApply）：排在它们后面的活之前处理
         post: (m) => {

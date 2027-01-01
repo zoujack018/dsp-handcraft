@@ -17,7 +17,7 @@
 //   tower: true 时按一塔一物填（量产计算器只选了目标以外的东西时「生成一塔一物蓝图」）：先不出，目标的几带 = rate ÷ 1 带每分钟多少（带速 × pile）
 //   defs: { items: [{ ID, Name }], recipes: [{ ID, Type, Factories, Name, Items, ItemCounts, Results, ResultCounts, TimeSpend, Proliferator }] }
 //         来源网页自己的物品和配方（写法同 data/Vanilla.json）。配方以那边为准：没有的加进来，数不一样的换成那边的；物品只加没有的（src/gamedata.js 的 addGameData）
-// 下面几项是 4.0.1 的「复制分享链接」加的（蓝图生成器、量产计算器），现在不再生成，但发出去的老链接照旧读；别的网页不带也照旧；值不在列出的范围里的当没写（照页面现在的设置）：
+// 下面几项是 4.0.1 的「复制分享链接」加的（蓝图生成器、量产计算器），现在不再生成。标着 from: 'share' 的老分享链接只有旧版（/ov/）还读，新版 12/31 起当没有；别的网页不带也照旧；值不在列出的范围里的当没写（照页面现在的设置）：
 //   targets 里每项还可以有 recipe: 目标自己的配方 ID（同 recipes 里那一条）、belts: 一塔一物几带（> 0，tower 时照它填，不再用 rate 折）、
 //     stations: 满载模式几座（≥ 1 的整数）
 //   power: 供电 '' 不放 / 'tesla' 电力感应塔 / 'substation' 卫星配电站
@@ -31,10 +31,10 @@
 //   rust: 「Rust 加速」'1' 开 / '0' 关（4.4.0 起；不写的不动打开的人自己的设置）
 //   sprayMode: 喷法 'extra' 全增产 / 'speed' 全加速 / 'machines' 设备最少 / 'power' 用电最少 / 'last' 只喷最后一道（只有生成器有，12/21）（spray 照旧是老写法；新版生成器靠它认设备最少、用电最少，
 //              readHandoff 认不出的给 null）
-//   from: 'share' 是分享链接：只填好、不自动生成（不看 auto），页面上写「分享来的方案，点「生成蓝图」」，不当来源网页的名字
+//   from: 'share' 是分享链接（只有旧版读）：只填好、不自动生成（不看 auto），页面上写「分享来的方案，点「生成蓝图」」，不当来源网页的名字
 //   排列方案不另加字段：无带生成写 beltless: true，一塔一物写 tower: true，都不写是直接生成。
 //   地址的 ?from=share 只给访问统计看来源，页面不看它
-// 分享短码（量产计算器、蓝图生成器右上角「分享」，share-code.js）：https://dspbp.com/…/?s=<短码>。新分享出第 2 版；第 1 版只读（1 + 小写字母打头，先按它读，读不出来再按第 2 版）。
+// 短码（share-code.js）：旧版右上角「分享」和两版互换时用；新版只写不读。https://dspbp.com/…/?s=<短码>。新分享出第 2 版；第 1 版只读（1 + 小写字母打头，先按它读，读不出来再按第 2 版）。
 // 第 2 版（2026/12/09 起）：beltless_60blue-30red_tech-high_belt2_spray-speed3_fine_supply-refinedoil-hydrogen_alt-graphene2
 //   只用小写字母、数字和 - _ .，结尾不是 - _ .；读的时候大小写不论，结尾粘着的 . - _ 和第一个不认识的字以后的去掉。
 //   段之间用 _，按要紧程度排（链接从尾巴断，先丢不要紧的），每段最多一次；一项设置一个词，和默认一样的不写：
@@ -156,7 +156,7 @@ export function readHandoff(hash) {
   const share = p.from === SHARE;
   const sprayMode = SPRAY_MODES.includes(p.sprayMode) ? p.sprayMode : null;
   const grid = handoffGrid(p.grid, targets);
-  return { targets, ext, recipes, ...(grid ? { grid } : {}), options, labstack, sprayMode, sprayOf: cleanSprayOf(p.sprayOf), ...(p.manualSpray === true ? { manualSpray: true } : {}), ...(p.shared ? { shared: true } : {}), defs: readDefs(p.defs), auto: p.auto !== false && !beltless && !tower && !share, from: typeof p.from === 'string' ? p.from.slice(0, 40) : null, beltless, tower, settings, rare, rareOff: rare == null ? null : ids(p.rareOff), share };
+  return { targets, ext, recipes, ...(grid ? { grid } : {}), options, labstack, sprayMode, sprayOf: cleanSprayOf(p.sprayOf), defs: readDefs(p.defs), auto: p.auto !== false && !beltless && !tower && !share, from: typeof p.from === 'string' ? p.from.slice(0, 40) : null, beltless, tower, settings, rare, rareOff: rare == null ? null : ids(p.rareOff), share };
 }
 
 /**

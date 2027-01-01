@@ -1,6 +1,6 @@
 // 量产计算器：挑目标、改每分钟多少，下面清单算出每种物品要几座设备；设备型号、增产剂、配方、珍奇矿、外部供应都能换；
 // 点清单里的一行选进蓝图（它要用的一起做），「生成蓝图」带去蓝图生成器（一样没选就是整条线），「生成一塔一物蓝图」按一塔一物带过去；
-// 「分享」出一个短码链接（和旧版同一种，旧链接照样开）。摆法照 12/25 定稿的画稿 out/layout-1224/v4/（?p=calc）。
+// 换旧版时带一个短码（和旧版同一种）。摆法照 12/25 定稿的画稿 out/layout-1224/v4/（?p=calc）。
 // 怎么算在 engine.js（旧版原样搬来），存设置在 store.js（新旧两版同一份），重画不整块换掉在 morph.js（能接着动）
 import { DATA, GAME_IDS, ICONS } from 'nx:dsq';
 import { wireTopbar } from '../../ui/topbar.js';
@@ -13,7 +13,7 @@ import { rate3, readAmount } from '../../lib/format.js';
 import { toolHref } from '../../lib/links.js';
 import { pileOf, pileNow } from '../../lib/pile.js';
 import { genTech } from '../../lib/gen-tech.js';
-import { encodeShare, decodeShare } from '../../../src/share-code.js';
+import { encodeShare } from '../../../src/share-code.js';
 import { tracker, catchErrors, trackOpen, SESSION } from '../../../src/telemetry.js';
 import { version } from '../../../../package.json';
 import { createCalc } from './engine.js';
@@ -52,30 +52,24 @@ function load() {
   s.pick = s.pick.filter((n) => c.PRODUCERS.has(n));
   const t = readTech();
   c.syncEnergy(s);
-  if (!s.gear) c.putTech(s, t); // gear：设备、增产剂是打开分享带来的，跟着这份方案走，不照全站那份
+  c.putTech(s, t);
   c.syncEnergy(s);
-  const tiny = s.goals.some((g) => g.n == null && !rate3(g.rate));
   for (const g of s.goals) if (g.n == null) g.rate = rate3(g.rate) || 0.001;
   ui.pile = Number(pileNow().pile ?? ui.pile);
-  return { merged: got?.merged ?? 0, tiny };
+  return got?.merged ?? 0;
 }
-const { merged, tiny } = load();
+const merged = load();
 const localTech = c.techOf(c.state);
-// 只看分享时不写存档，也不跟着其他标签页换方案。第一次真改了，连同这份方案的科技一起存。
-let hold = false;
 function edited(tech = false) {
-  if (hold || tech) shareTech(hold || tech !== 'equipment');
+  if (tech) shareTech(tech !== 'equipment');
   else save(c.state);
-  hold = false;
 }
 /** 科技选项改了：写进全站那份（别的页面、蓝图生成器跟着换）；物流站叠几层也记在那份里 */
-let drawn = null; // 上次画出来时的科技选项
 function shareTech(withSpray) {
   const t = c.techOf(c.state);
   c.putTech(c.state, t);
   save(c.state);
   if (!withSpray) delete t.spray; // 只改设备时，来件的喷涂仍只管这一份。
-  if (c.state.gear && drawn) for (const k of Object.keys(t)) if (JSON.stringify(t[k]) === JSON.stringify(drawn[k])) delete t[k]; // 分享带来的设备：只把自己动过的那项记成默认
   writeTech({ ...t, pile: String(ui.pile) });
 }
 
@@ -132,15 +126,13 @@ function draw({ tab = null } = {}) {
 }
 function update() {
   last = c.compute();
-  drawn = c.techOf(c.state);
   draw();
 }
 /** 改设置：改完算不出来就撤回、说一句 */
-function commit(change, { tech = false, quiet = false, draft = false } = {}) {
-  const before = JSON.stringify(c.state);
+function commit(change, { tech = false, quiet = false } = {}) {
   const ok = c.commit(change);
   if (!ok) { if (!quiet) toast('配方互相依赖，已改回。换个配方再试'); }
-  else if (draft && hold) { /* 看着别人的分享打字：先只算，离开这格再存，自己的方案别被冲掉 */ } else if (!hold || before !== JSON.stringify(c.state)) edited(tech);
+  else edited(tech);
   update();
   return ok;
 }
@@ -527,14 +519,13 @@ document.addEventListener('input', (e) => {
   if (!el.matches?.(FIELD)) return;
   if (isBig(el)) el.style.fontSize = `${bigFont(el.value)}px`;
   const goals = goalsFor(el, begin(el));
-  if (goals) setGoals(goals, { quiet: true, draft: true }); // 算不出来的先不说，离开时再说
+  if (goals) setGoals(goals, { quiet: true }); // 算不出来的先不说，离开时再说
 });
 /** 离开这格：不成数的、算不出来的放回原来的 */
 function finish(el) {
   const t = begin(el), was = last;
   typing = null;
-  if (!setGoals(goalsFor(el, t, true) ?? t.goals, { draft: true })) setGoals(t.goals, { quiet: true, draft: true });
-  if (hold && JSON.stringify(t.goals) !== JSON.stringify(c.state.goals)) edited(); // 真改了才存
+  if (!setGoals(goalsFor(el, t, true) ?? t.goals)) setGoals(t.goals, { quiet: true });
   if (last === was && written(el) !== t.text) draw(); // 边打边算过了：只把这格写成规整的数
 }
 document.addEventListener('keydown', (e) => {
@@ -545,35 +536,28 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('focusout', (e) => { if (e.target.matches?.(FIELD)) finish(e.target); });
 
-// ---------- 分享：这一页的地址加 ?s=<短码>（同旧版 copyShare 的写法）；换旧版也带这个短码，旧版照样读（目标、设备、配方、外部供应、喷涂） ----------
-const shareSearch = () => {
+// ---------- 换旧版：带上 ?s=<短码>（同旧版 copyShare 的写法），旧版照样读（目标、设备、配方、外部供应、喷涂） ----------
+const oldSearch = () => {
   const plan = c.sharePlanOf(last);
   const code = plan && encodeShare(plan);
   return code ? `?s=${code}` : '';
 };
 wireTopbar(undefined, {
   tool: 'calc',
-  shareUrl: () => `${location.origin}${location.pathname}${shareSearch()}`,
-  oldSearch: shareSearch,
-  onShare: (r) => {
-    if (r !== 'copied' && r !== 'shared') return;
-    if (c.manualSpray(last)) toast('链接不含单行喷法');
-    events.send('share', { detail: 'link' });
-  },
+  oldSearch,
 });
 
 // ---------- 别的页面改了科技选项、别的标签页存了设置 ----------
 watch({
   onTech: (diff) => {
-    if (hold) return;
     const p = pileOf(diff);
     if (p) ui.pile = Number(p);
-    const changed = !c.state.gear && c.putTech(c.state, diff);
+    const changed = c.putTech(c.state, diff);
     if (changed) c.syncEnergy(c.state);
     if (p || Object.keys(diff).length) update();
     if (changed) save(c.state);
   },
-  onState: () => { if (!hold) { load(); typing = null; closeOpen(); update(); } }, // 别的标签页换了方案：正在打的这格照新的算起
+  onState: () => { load(); typing = null; closeOpen(); update(); }, // 别的标签页换了方案：正在打的这格照新的算起
 });
 // 圣诞装饰（ui/xmas.js，过了季节不下）：左栏底下「生成一塔一物蓝图」上面的空处站几样摆件，每次打开随机挑。
 // 飘雪（用户 12/25：四页都有）垫在右边整块（科技条、读数、表）最底下，表滚动时雪不跟着走
@@ -583,22 +567,17 @@ if (xmasOn()) import('../../ui/xmas.js').then(({ columnSet, buttonSnow, snowfall
   buttonSnow($('.cl-left'), 144, '.cl-hot .hot');
 });
 
-// ---------- 地址里带来的：分享短码 ?s=、蓝图生成器带回来的 #plan=（读完去掉，刷新不再开） ----------
+// ---------- 地址里带来的：蓝图生成器带回来的 #plan=（读完去掉，刷新不再开）；以前的分享链接（from: 'share'）不认 ----------
 function bringBack(targets, p) {
-  const tech = readTech();
-  const r = c.bringBack(targets, p, tech);
+  const r = c.bringBack(targets, p, readTech());
   if (!r) return;
   if (r.unsupportedArray) return toast(`计算器还算不了${P.shown(r.unsupportedArray)}阵列`);
-  if (r.none) { if (!r.share) toast('蓝图生成器的目标计算器里没有，没带回来'); return; }
+  if (r.none) return toast('蓝图生成器的目标计算器里没有，没带回来');
   const before = c.state;
   c.state = r.state;
-  hold = r.share;
-  toast(r.share ? '换成了分享链接里的目标' : '换成了蓝图生成器的目标', () => {
-    // 看分享时改过一下的（edited），那份方案的科技已经写进全站那份：一起换回去
-    if (r.share && !hold) writeTech({ ...c.techOf(before), ...tech });
+  toast('换成了蓝图生成器的目标', () => {
     c.state = before;
     ui.gi = 0;
-    hold = false;
     save(before);
     closeOpen();
     update();
@@ -607,32 +586,20 @@ function bringBack(targets, p) {
   });
 }
 {
-  const params = new URLSearchParams(location.search);
-  if (params.has('s')) {
-    const code = params.get('s');
-    params.delete('s');
-    const rest = params.toString();
-    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
-    const p = decodeShare(code);
-    if (p && !p.tower) bringBack(p.targets, p);
-  }
   const m = /(?:^#|&)plan=([^&]*)/.exec(location.hash);
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
     try {
       const p = JSON.parse(decodeURIComponent(m[1]));
-      if (Array.isArray(p?.targets)) bringBack(p.targets, p);
+      if (Array.isArray(p?.targets) && p.from !== 'share') bringBack(p.targets, p);
     } catch { /* 坏的方案当没有 */ }
   }
 }
 update();
-if (!hold) {
-  // 全站那份里还没有的几项（第一次打开）：照现在的记上
-  const had = readTech();
-  const miss = Object.entries(localTech).filter(([k]) => !(k in had));
-  if (miss.length) writeTech(Object.fromEntries(miss));
-  save(c.state);
-  if (tiny && toastTimer === 0) toast('原产量太小，已调至 0.001');
-  else if (merged && toastTimer === 0) toast('以前的几个页面并成了一页'); // 别盖住带入方案的提示
-}
+// 全站那份里还没有的几项（第一次打开）：照现在的记上
+const had = readTech();
+const miss = Object.entries(localTech).filter(([k]) => !(k in had));
+if (miss.length) writeTech(Object.fromEntries(miss));
+save(c.state);
+if (merged && toastTimer === 0) toast('以前的几个页面并成了一页'); // 别盖住带入方案的提示
 if (!/^zh/.test(LANG)) startLang().then(fitGoals);

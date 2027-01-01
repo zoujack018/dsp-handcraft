@@ -8,6 +8,7 @@ import { EQUATOR } from './bands.js';
 import { outlineOf, pickOutlines, placedOutlines } from './outline.js';
 import { packSlots, countClashes, ringOf } from './pack.js';
 import { dryStations, joinBlocks } from './join.js';
+import { linkTowers } from './link.js';
 
 /** 整张赤道大图高几行 */
 export const { H } = EQUATOR;
@@ -74,6 +75,10 @@ export function buildBlocks(blocks, lay, { slot = 20000, local = [], caps = [], 
   const at = placedOutlines(blocks, lay.at);
   const bp = joinBlocks({ W: lay.W, at }, { title, icons, desc, slot, local: new Set(local), caps: new Map(caps) });
   const missing = dryStations(at, blocks.map((k) => k.dry));
+  if (bp.buildings.some((b) => b.itemId === 2201)) { // 用感应塔的：块和块之间电网断了就补几座；补了反而查出毛病的不补
+    const n = bp.buildings.length;
+    if (linkTowers(bp, EQUATOR).added && checkBlueprint(reread(bp), { zone: freeZone('equator'), missingWarpers: missing }).errors.length) bp.buildings.length = n;
+  }
   const made = { ...lay, str: toStr(bp), h: bp.dragBoxSize.y, missing };
   if (bare) return made;
   const real = reread(bp); // 坐标按蓝图码里存的单精度查，和解开成品串一样

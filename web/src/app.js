@@ -26,6 +26,7 @@ import { tracker, reportBase, SESSION, catchErrors, trackOpen, OLD_UI } from './
 import { coarseMs, sentMs, withSpeedBand } from './estimate-speed.js';
 import { planResult, flatResult, prevOf, improveResult } from './gen-events.js';
 import { forecastProblem } from './forecast.js';
+import { falls, passes, thin, untested } from './checks.js';
 import { extraNote, extraAhead, lackNotes, shortNotes, smallRate } from './extra-note.js';
 import { classify } from '../../src/report-codes.js';
 import { engineSiteAllowed } from '../../src/plan/engine.js';
@@ -2601,7 +2602,7 @@ function showFlat(data, keepView = false) {
   $('sheet-stats').innerHTML =
     (cross ? `<span>线南<b>${size(cross.south)}</b></span><span>线北<b>${size(cross.north)}</b></span>` : `<span><b>${st.width}×${st.height}</b>格</span>`) +
     `<span>工厂<b>${st.factories}</b></span><span>分拣器<b>${st.sorters}</b></span><span>传送带<b>${st.belts}</b></span>` +
-    (cross && (data.flow?.ok === false || lackNotes(data, fmt).length) ? '<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 1 处</span>' : '') +
+    (cross && !mosaic && (falls(data) || thin(data)) ? '<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 1 处</span>' : '') +
     (!mosaic ? '' : warn ? `<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 ${warn} 处</span>` : '<span class="ok">检查通过</span>');
   $('rail-tabs').hidden = false;
   if (cross || mosaic) {
@@ -2907,7 +2908,7 @@ const colorOf = (d, itemId) => routeColor(d.model, itemId);
 
 /** 出图后试跑产不够写实际能产多少（worker/judge.js 的 yieldGuard）；多放了工厂的写几台、为什么 */
 function flowNotes(d) {
-  const li = shortNotes(d.flow, fmt).map((x) => `<li class="err">${esc(x.name)}实际约产 ${x.got}/分，要的是 ${x.rate}。</li>`);
+  const li = shortNotes(d, fmt).map((x) => `<li class="err">${esc(x.name)}实际约产 ${x.got}/分，要的是 ${x.rate}。</li>`);
   li.push(...lackNotes(d, fmt).map((t) => `<li class="err">${esc(t)}</li>`));
   const extra = d.feasible ? extraNote(d.extra, sorterName) : '';
   if (extra) li.push(`<li>${extra}</li>`);
@@ -2917,8 +2918,8 @@ function flowNotes(d) {
 /** 画布标题栏：尺寸、利用率、带数、检查结果，生成完一眼看到 */
 function fillSheetStats(d) {
   const m = d.metrics;
-  const short = d.flow?.ok === false; // 试跑产不够（worker/judge.js 的 yieldGuard）
-  const ok = d.feasible && d.check.ok && !short;
+  const short = falls(d); // 试跑产不够（worker/judge.js 的 yieldGuard）
+  const ok = passes(d);
   const copies = d.array?.plan.engine === 'tower' ? 1 : d.array?.plan.copies;
   const issues = d.check.errors.length + (d.penalties?.length || 0) + d.validate.errors.length + (short ? 1 : 0);
   $('sheet-stats').hidden = false;
@@ -2926,7 +2927,7 @@ function fillSheetStats(d) {
     `<span><b>${m.width}×${m.height}</b>格</span>` +
     `<span>利用率<b>${Math.round((m.space?.space ?? 0) * 100)}%</b></span>` +
     (copies > 1 ? `<span>要贴 ${copies} 张</span>` : `<span>传送带<b>${m.belts}</b></span>`) +
-    (ok ? '<span class="ok">检查通过</span>' : `<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 ${issues || ''} 处</span>`);
+    (ok ? '<span class="ok">检查通过</span>' : untested(d) ? '<span class="warn" role="button" tabindex="0" title="看下面的「检查」">产量没核对</span>' : `<span class="warn" role="button" tabindex="0" title="看下面的「检查」">需注意 ${issues || ''} 处</span>`);
 }
 
 /** 右侧栏两页：楼层（无带蓝图是带子）、用电 */
@@ -3419,7 +3420,8 @@ function fillNotes(d) {
   }
   // 只写玩家要知道、要动手的；规划器自己的过程和来由打到控制台（开发者工具里看），不占页面
   const dev = [];
-  if (d.check.ok && d.feasible && d.flow?.ok !== false && !lackNotes(d, fmt).length) li.push('<li class="ok">检查通过。</li>');
+  if (passes(d)) li.push('<li class="ok">检查通过。</li>');
+  else if (untested(d) && !thin(d)) li.push('<li>产量没核对。</li>');
   li.push(...flowNotes(d));
   dev.push(...d.check.warnings);
   // 排不出可行的图时：图纸上方的红条已经说了怎么办，这里按问题种类合并成几行（几处、举一个例子），明细进控制台。
@@ -3876,6 +3878,7 @@ events.likes().then((v) => {
 });
 function applyHandoff() {
   state.targets = handoff.targets.map((t) => ({ ...t }));
+  if (handoff.grid) Object.assign(state.targets[0], handoff.grid); // 消耗页的「每排几台 × 几排」
   state.legacyTarget = null; // 带过来的目标为准，存着的老写法不再拿来换
   state.recipes = { ...handoff.recipes };
   state.defs = handoff.defs;

@@ -1,16 +1,18 @@
 // 网页后台（web/src/worker.js）的一段：继续优化跨线图。
 // 两块是分头排、再把带子接起来的，不能像普通的图那样接着手上这张搜：换种子整张重排，叠带、试跑都做完，更小、两块没更不齐、产量也不少才换。
 // 5 道一百台上下的题各存 6 个种子，轮流当头一张，接着换另外 5 个：占地加带子平均再小 4%～8%（12/29）
+import { whyNotRedraw, whyNotRun } from '../../../src/plan/pick.js';
 import { CALM_UPTO, IMPROVE_MS, IMPROVE_RESTARTS, MORE_LONG_MS, RETRY_HARD } from '../../../src/plan/tuning-live.js';
 import { CROSS_TOL } from '../../../src/plan/tuning.js';
 import { crossArea, spaceOf } from '../sheet-area.js';
+import { BAD, falls, mark, tested } from '../checks.js';
 import { crossRun } from './cross.js';
 import { crossWide } from './describe.js';
-import { flowLook, lampOf, longer } from './flow.js';
+import { flowLook, lampOf, longer, noRun } from './flow.js';
 import { judged } from './judge.js';
 import { effortOf, layoutCost, roundsOf } from './params.js';
-import { CANCELLED, cancelRun, cancelled, stopped } from './progress.js';
-import { steadyAs } from './recheck.js';
+import { CANCELLED, cancelRun, cancelled, skipped, stopped } from './progress.js';
+import { calmAs, steadyAs } from './recheck.js';
 import { hub } from './state.js';
 import { engineApply, poolReady } from './threads.js';
 
@@ -22,11 +24,11 @@ function frameOf({ south, north }) {
   const wide = north.x * crossWide(), width = Math.max(south.x, wide);
   return { frame: width * (south.y + north.y), uneven: Math.max(width / Math.min(south.x, wide), CROSS_TOL) };
 }
-/** d 比手上的（now）好：占地加带子更小，别的都不许变差。用户要两块一样宽，更不齐的再小也不要（同首次出图的 crossline.js pickRound） */
-function better(d, now, p) {
-  const [a, b] = [d.cross, now.cross], [x, y] = [a, b].map(frameOf), dry = (c) => c.warper?.notes?.length ?? 0;
-  return crossArea(a) <= crossArea(b) && x.frame <= y.frame && x.uneven <= y.uneven && !(a.long && !b.long) && dry(a) <= dry(b) && layoutCost(d, p) < layoutCost(now, p);
-}
+/** 挑图要的几个数（src/plan/pick.js 的 whyNotRedraw） */
+const sizeOf = (d, p) => ({ area: crossArea(d.cross), ...frameOf(d.cross), long: d.cross.long, dry: d.cross.warper?.notes?.length ?? 0, cost: layoutCost(d, p) });
+const runOf = (d) => ({ falls: falls(d), tested: tested(d), lack: d.checks?.carry.is === BAD, share: d.flow?.share });
+/** 这张不换：记一句原因 */
+const pass = (d, why) => skipped('继续优化', d, why);
 
 /** 手上这张（m，judge.js 的 yieldGuard 记的）接着找更小的。同 improve：找到了到 ms 就交，没找到一直找，点「停下」才收；测试给了 ms 的到点就交 */
 export async function redraw(id, ms, m) {
@@ -72,14 +74,21 @@ async function another(m, now, id, halted) {
   try {
     const next = await crossRun({ p: q, targets, frac, pool, effort, restarts: roundsOf(effort, pool), id: rid });
     if (next.failed || cancelled.has(rid)) return;
-    const got = await judged(next, q, rid), { d } = got, held = now.flow;
-    let { flow } = got;
-    if (cancelled.has(rid) || !better(d, now, p)) return;
-    if (flow && !flow.ok && held && !held.ok) flow = await steadyAs(d, flow, held, p, { helpers: pool, off: () => cancelled.has(rid) }); // 都不够：比长时间的产量
-    else if (flow ? !flow.ok : d.cross.lack) return; // 够的不换成不够的；没试跑又算出过线带不够的也不要
-    if (!flow && held) return;
-    const seen = flow?.ok && await flowLook(d, p, CALM_UPTO), { from } = m.d.cross;
-    d.flow = longer(flow, seen?.runs);
+    const { d, flow } = await judged(next, q, rid), lean = p.calcCount;
+    if (cancelled.has(rid)) return;
+    const big = whyNotRedraw(sizeOf(d, p), sizeOf(now, p));
+    if (big) return pass(d, big);
+    mark(d, flow, { why: flow ? '' : noRun(d, q), lean });
+    const no = whyNotRun(runOf(d), runOf(now));
+    if (no) return pass(d, no);
+    if (falls(d)) { // 都不够：比长时间的产量
+      const steady = await steadyAs(d, flow, now.flow, p, { helpers: pool, off: () => cancelled.has(rid) });
+      if (!steady) return;
+      mark(d, steady, { lean });
+    }
+    const seen = tested(d) && !falls(d) && await flowLook(d, p, CALM_UPTO), { from } = m.d.cross;
+    if (cancelled.has(rid) || !calmAs(d, seen, now)) return;
+    if (seen) d.flow = longer(d.flow, seen.runs);
     Object.assign(d, lampOf(d, seen));
     if (cancelled.has(rid)) return;
     return { ...d, ms: m.d.ms, ...(m.d.kept ? { kept: m.d.kept } : null), cross: { ...d.cross, ...(from ? { from } : null) } };

@@ -2,15 +2,15 @@
 import { firstOnly, nextOnly } from '../../../src/plan/flow-check.js';
 import { foldLate, foldSoon } from '../../../src/plan/fold/clock.js';
 import { foldFaults, sameLine } from '../../../src/plan/fold/guard.js';
+import { mostOf, shortOf, whyNotCrossFold, whyNotEnough, whyNotNets } from '../../../src/plan/pick.js';
 import { runTask } from '../../../src/plan/tasks.js';
 import { CROSS_DENSE } from '../../../src/plan/tuning.js';
-import { FOLD_LOOSER } from '../../../src/plan/tuning-live.js';
 import { part } from '../parts.js';
 import { crossWide } from './describe.js';
 import { flowOf, flowOn, putFlow, startFlow, takeFlow } from './flow.js';
 import { foldable } from './fold.js';
 import { earlyGame, withBelts } from './params.js';
-import { CANCELLED, cancelled } from './progress.js';
+import { CANCELLED, cancelled, skipped } from './progress.js';
 import { poolReady } from './threads.js';
 
 /** 帮手有这么多才一边叠一边试跑平铺的那张 */
@@ -89,7 +89,7 @@ export async function judgeDense(d, p, id, onStart) {
       x = await x[LATER].next();
       if (!x || off()) break;
       const one = await judge(x);
-      if (one.flow?.ok) other = one;
+      if (!whyNotEnough(one.flow)) other = one;
       else if (one.flow) rest.push(one);
     }
   } catch (e) {
@@ -97,14 +97,21 @@ export async function judgeDense(d, p, id, onStart) {
   }
   if (off()) return { d, flow: null };
   console.info(`[dsp-handcraft] 试跑只出到 ${Math.round((again ?? first).share * 1000) / 10}%，换备选拼：${other ? '够了' : '没有够的'}`);
-  if (other) return other;
-  const most = rest.length ? rest.reduce((a, b) => (b.flow.share > a.flow.share ? b : a)) : null; // 头一段出得最多的那张再看第二段
+  /** 没选上的几张各说一句 */
+  const told = (list) => list.forEach((x) => skipped('换备选拼', x.d, shortOf(x.flow.share)));
+  if (other) {
+    told([{ d, flow: again ?? first }, ...rest]);
+    return other;
+  }
+  const most = mostOf(rest, (x) => x.flow.share); // 再看第二段
   const [end, more] = await Promise.all([late, most && flowOf(most.d, p, nextOnly)]); // 备选只看过头一段
   if (off()) return { d, flow: null };
   const flow = end ?? (await flowOf(d, p)) ?? again ?? first;
   if (off()) return { d, flow: null };
   // 不够的不在这里比：手上这张量到了底，备选只看了头两段
-  return !flow.ok && more?.ok ? fold(most.d, more) : { d, flow, rest };
+  if (!whyNotEnough(flow) || !more?.ok) return { d, flow, rest };
+  told([{ d, flow }, ...rest.filter((x) => x !== most)]);
+  return fold(most.d, more);
 }
 
 /**
@@ -132,13 +139,13 @@ export async function tighten(d, p, id) {
     const plain = flatSeam(before);
     const accept = async (bp, now) => {
       if (cancelled.has(id)) return CANCELLED;
-      if (costOf(now) >= costOf(was) || frame(bp) > frame(before)) return '没变小';
-      const used = now.usedCells + now.saved; // 打磨省下的带子照占着算
-      if (used / now.area < was.usedCells / was.area - FOLD_LOOSER && now.area - used > was.area - was.usedCells) return '叠完空地多了';
+      const loose = whyNotCrossFold({ cost: costOf(now), frame: frame(bp), area: now.area, used: now.usedCells + now.saved }, { cost: costOf(was), frame: frame(before), area: was.area, used: was.usedCells });
+      if (loose) return loose;
       startFlow(bp, p, helpers, undefined, (t) => flowOn(t, p, helpers)); // 查的工夫先跑着，够产的接着看稳不稳
       const checks = checkCross({ ...r.cross, blueprint: bp, read: null }, r.split.crossing, crossSeam(bp, LINE_468));
       if (!checks.ok) return `检查：${checks.areas.errors[0] ?? checks.seam.problems[0]?.why ?? '过线带或供电不对'}`;
-      if (checks.power.nets > r.checks.power.nets) return '电网断开了';
+      const cut = whyNotNets(checks.power.nets, r.checks.power.nets);
+      if (cut) return cut;
       const laid = flatSeam(bp);
       const fault = foldFaults(laid) ?? sameLine(plain, laid);
       if (fault) return fault;
@@ -148,11 +155,16 @@ export async function tighten(d, p, id) {
       await new Promise((go) => setTimeout(go));
       const x = back ? null : dress({ bp, checks }); // 试跑还没回来：先把交图要的整理好
       const flow = await run;
-      if (!flow?.ok) return flow ? `试跑 ${Math.round(flow.share * 1000) / 10}%` : '产量量不了';
+      const no = whyNotEnough(flow);
+      if (no) return no;
       got = { bp, checks, flow, x };
       return null;
     };
-    const made = await foldCross(before, { going, costOf, clear: ([s, n]) => seamProbe(s, n, LINE_468)(0, 0), accept });
+    const made = await foldCross(before, { going, costOf, clear: ([s, n]) => seamProbe(s, n, LINE_468)(0, 0), accept: async (bp, now) => {
+      const why = await accept(bp, now);
+      if (why && why !== CANCELLED) skipped('跨线图叠带', size(bp), why);
+      return why;
+    } });
     console.info(`[dsp-handcraft] 跨线图叠带：${size(before)} → ${got ? size(got.bp) : made.why}，${((performance.now() - t) / 1000).toFixed(1)} 秒`);
     if (!got) return null;
     const x = got.x ?? dress(got);

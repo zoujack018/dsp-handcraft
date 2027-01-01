@@ -33,7 +33,7 @@ export const hub = {
   carried: 0,
   activeId: 0,
   onFit: null, // 整条线排出头一张能用的时叫一声（beside.js：旁边的切块不用做了）
-  running: null, // 最近开排的那一份 { id, params }：超时问瓶颈用（upgradeFor）
+  running: null, // 最近开排的那一份 { id, params, asked 页面给的原样（喷法还没挑）}：超时问瓶颈、问怎么才排得出用（upgradeFor、cutNeed、extFor）
   pausedId: null, // 排有带的超时暂停着的那一份（页面的 beltTimeout）：页面「强制继续」时接着排，开别的排图、取消时停掉
   retry: null, // 正在再排的那一次 { id 页面的编号, rid 它自己的编号 }：它的进度、预览页面不认，免得盖掉「产量不够…」那句
   tablet: false, // iPad 的浏览器写自己是 Mac，页面照触屏认出来告诉这里（init）

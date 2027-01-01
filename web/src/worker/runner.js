@@ -1,38 +1,49 @@
 // 网页后台（web/src/worker.js）的一段：太高或产量不够时，从没挑中的候选里换一张。
-import { MOST_ROWS } from '../../../src/emit/tall.js';
-import { LAT_BANDS } from '../../../src/gamedata.js';
 import { firstOnly } from '../../../src/plan/flow-check.js';
 import { planReadyAsync } from '../../../src/plan/index.js';
-import { CROSS_ROWS, EVEN_SWAP_GAIN, FLOW_TIE, RUNNERS, RUNNERS_EVEN, RUNNER_MAX, SQUASH_KEEP } from '../../../src/plan/tuning-live.js';
+import { evenFirst, whyNoPlace, whyNotEnough, whyNotEven, whyNotRunner } from '../../../src/plan/pick.js';
+import { RUNNERS, RUNNERS_EVEN } from '../../../src/plan/tuning-live.js';
 import { describePlan } from './describe.js';
 import { flowOf, roughShare } from './flow.js';
-import { aspectCap, beltZoneOf, sizeOf } from './params.js';
-import { cancelled } from './progress.js';
+import { heir, whyNoHeir } from './heir.js';
+import { beltZoneOf, sizeOf } from './params.js';
+import { cancelled, skipped } from './progress.js';
 import { hub } from './state.js';
 import { poolReady } from './threads.js';
 
-/** 换上的那张（x）照第一张（d）的规矩：高纬度不能更贴不下，压到 50 行的不能太长。不合的返回 null */
-function likeFirst(x, d, p) {
-  const { width, height } = x.metrics;
-  if (height > MOST_ROWS) return null;
-  const high = beltZoneOf(p) === 'high' && height > CROSS_ROWS;
-  if (high && !d.tall) return null;
-  if (d.squash && Math.max(width / height, height / width) > (aspectCap(p) ?? SQUASH_KEEP)) return null;
-  return { ...x, ms: d.ms, ...(d.squash ? { squash: d.squash } : null), ...(high ? { tall: { ...d.tall, rows: height } } : null) };
-}
+/** 换上的那张（x）照第一张（d）的限制，用时也还写第一张的。守不住的返回 null，原因看 lostTo */
+const likeFirst = (x, d, p) => heir({ ...x, ms: d.ms }, d, p, { first: true });
+const lostTo = (x, d, p) => whyNoHeir(x, d, p, { first: true });
+
+/** 整张竖过来出的（rotated），控制台里也照出来的样子写宽高 */
+const asOut = (rotated, { width, height }) => (rotated ? { width: height, height: width } : { width, height });
+const broken = (x) => (x.feasible && x.check.ok && x.validate.ok ? null : '检查没过');
 
 /** 手上这张哪里都贴不下，不限备选的面积和产量。裁剪和伸出口会改变高度，照收尾后的样子查。 */
 export async function shorter(d, p, id, line, spares) {
-  const fits = (w, h) => h <= MOST_ROWS && w <= LAT_BANDS[0].cells;
-  const list = spares(Infinity, (L) => line.plan.layout.rotated ? fits(L.height, L.width) : fits(L.width, L.height));
+  const { rotated } = line.plan.layout, at = '换张贴得下的';
+  let tall = 0;
+  const list = spares(Infinity, (L) => {
+    const { width, height } = asOut(rotated, L), no = whyNoPlace(width, height);
+    if (no) tall++;
+    return !no;
+  });
+  if (tall) skipped(at, `${tall} 张`, '还是贴不下');
   if (!list.length) return null;
   const helpers = await poolReady();
-  for (const c of list) {
+  for (const [i, c] of list.entries()) {
     if (cancelled.has(id)) break;
+    const t = performance.now();
     try {
       const plan = await planReadyAsync(line.plan, c, helpers);
-      const x = likeFirst(describePlan(plan, line.calc, line.p, line.effort, d.threads), d, p);
-      if (x?.feasible && x.check.ok && x.validate.ok && fits(x.metrics.width, x.metrics.height)) return { ...line, plan, d: x };
+      const made = describePlan(plan, line.calc, line.p, line.effort, d.threads), x = likeFirst(made, d, p);
+      const no = !x ? lostTo(made, d, p) : broken(x) ?? whyNoPlace(x.metrics.width, x.metrics.height);
+      if (!no) {
+        skipped('原来那张', d, '哪里都贴不下');
+        if (i + 1 < list.length) skipped(at, `${list.length - i - 1} 张`, '前面有一张贴得下了');
+        return { ...line, plan, d: x };
+      }
+      skipped(at, made, no, performance.now() - t);
     } catch (e) {
       if (!cancelled.has(id)) console.warn('[dsp-handcraft] 换的这张没做成，看下一张：', e);
     }
@@ -51,9 +62,16 @@ export async function runnerUp(d, p, id, line, spares, { onStart, over } = {}) {
   const { plan, calc, effort } = line;
   const areaOf = sizeOf(effort, p);
   const size = (L) => areaOf(L.width, L.height) + L.belts;
-  const most = size(plan.layout) * RUNNER_MAX;
+  const was = size(plan.layout);
   const high = beltZoneOf(p) === 'high' && !d.tall; // 高纬度不能换成更贴不下的
-  let cands = spares(p.strict ? RUNNERS_EVEN : RUNNERS, (L) => size(L) <= most && !(high && (plan.layout.rotated ? L.width : L.height) > CROSS_ROWS));
+  const at = p.strict ? '换一张不饿的' : '换备选', out = (L) => asOut(plan.layout.rotated, L);
+  const unfit = new Map(); // 看都不用看的，原因 → 几张
+  let cands = spares(p.strict ? RUNNERS_EVEN : RUNNERS, (L) => {
+    const no = whyNotRunner({ size: size(L), was, high, rows: out(L).height });
+    if (no) unfit.set(no, (unfit.get(no) ?? 0) + 1);
+    return !no;
+  });
+  for (const [why, n] of unfit) skipped(at, `${n} 张`, why);
   if (!cands.length) return null;
   onStart?.();
   const helpers = await poolReady();
@@ -69,20 +87,38 @@ export async function runnerUp(d, p, id, line, spares, { onStart, over } = {}) {
       if (!sent && (await halted())) return null;
       got.set(c, await (sent ? sent[i] : rough(c)));
     }
-    const step = (c) => Math.round(got.get(c) / FLOW_TIE); // 差得很少算一样多，照原来的先后（小的在前）
-    cands = cands.filter((c) => got.get(c) >= Math.min(1, over + EVEN_SWAP_GAIN)).sort((a, b) => step(b) - step(a));
+    cands = cands.filter((c) => {
+      const no = whyNotEven(got.get(c), over);
+      if (no) skipped(at, out(c.layout), no);
+      return !no;
+    }).sort((a, b) => evenFirst(got.get(a), got.get(b)));
     sent = cands.map((c) => got.get(c));
   }
   for (const [i, c] of cands.entries()) {
+    const t = performance.now(), took = () => performance.now() - t;
     if (!sent && (await halted())) return null;
-    if ((await (sent ? sent[i] : rough(c))) < (p.strict ? 0 : 1)) continue;
+    const share = await (sent ? sent[i] : rough(c));
+    const poor = p.strict ? null : whyNotEnough({ ok: share >= 1, share }); // 有多少拿多少的上面筛过了
+    if (poor) {
+      if (!cancelled.has(id)) skipped(at, out(c.layout), poor, took());
+      continue;
+    }
     if (await halted()) return null;
     try {
       const next = await planReadyAsync(plan, c, helpers);
-      if (size(next.layout) > most) continue;
-      const x = likeFirst(describePlan(next, calc, line.p, effort, d.threads), d, p);
+      const big = whyNotRunner({ size: size(next.layout), was });
+      if (big) {
+        skipped(at, out(next.layout), `收尾以后${big}`, took());
+        continue;
+      }
+      const made = describePlan(next, calc, line.p, effort, d.threads), x = likeFirst(made, d, p);
       const flow = x && (await flowOf(x, p, firstOnly)); // 没过检查的不试跑（flowJobs）
-      if (p.strict ? flow?.share >= Math.min(1, over + EVEN_SWAP_GAIN) : flow?.ok) return { d: x, flow, line: { ...line, plan: next, d: x } };
+      const no = !x ? lostTo(made, d, p) : !flow ? broken(x) ?? whyNotEnough(flow) : p.strict ? whyNotEven(flow.share, over) : whyNotEnough(flow);
+      if (!no) {
+        if (i + 1 < cands.length) skipped(at, `${cands.length - i - 1} 张`, '前面有一张行了');
+        return { d: x, flow, line: { ...line, plan: next, d: x } };
+      }
+      if (!cancelled.has(id)) skipped(at, made, no, took());
     } catch (e) {
       if (await halted()) return null;
       console.warn('[dsp-handcraft] 换的这张没做成，看下一张：', e);

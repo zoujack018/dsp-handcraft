@@ -32,7 +32,7 @@
   --line: #10263f;       /* 画布上的线：放大镜的圈、楼层的框 */
   --line-w: 1.5px;
 
-  /* 画布底下：白天 24 一格的细线、120 一格的稍深线；夜里换成星点（canvas.js 的 starfield） */
+  /* 画布底下：白天 24 一格的细线、120 一格的稍深线；夜里的格子很淡，在各页的 page.css */
   --grid: #edf1f4;
   --grid5: #dce4ea;
   --star1: transparent; --star2: transparent; --star3: transparent; --star4: transparent;

@@ -127,6 +127,8 @@ function leastOf(p, targets, frac, most) {
 /** 占满这几条带的一张图摆在哪（docs/globe.md「拼成一张」） */
 const placeOf = (bands, around = 1) => ({ bands, rows: [startIn(bands[0])], around });
 
+/** 高纬度估的「最多」再往上看几倍（从大到小试，头一个放得下的就是）。只多半成的不算：在估法的误差里，试过，有的反而少做 7% */
+const FURTHER = [1.3, 1.25, 1.2, 1.15, 1.1];
 /** 照玩家写的数排：超出最多几倍就不用试了 */
 const LOTS = 2;
 function linePlot(q, targets, frac, fill, mix, known) {
@@ -141,11 +143,16 @@ function linePlot(q, targets, frac, fill, mix, known) {
     bigCut(at(1));
     return fillFactor((k) => bigCut(at(k)).full, sure);
   };
+  /** 高纬度一份就是一圈的好几成，产量一变切法就变，占地忽多忽少：找到的第一个「正好铺满」上面常常还有放得下的，再往上看几档，取最大的。取成两位以后也得放得下：差一点切法又变了 */
+  const further = (base, k) => {
+    const fits = (rates) => bigCut(withRates(rates)).full <= sure;
+    return (k && FURTHER.map((f) => k * f).find((x) => fits(base.map((r) => r * x)) && fits(base.map((r) => roundDown(r * x))))) || k;
+  };
   const rough = targets.map((t) => (t.rate > 0 ? t.rate : 60));
   let base = rough;
   if (fill && !mix && targets.length > 1) base = evenRates(rough.map((r, i) => r * grow(rough, i))).map((r, i) => r || rough[i]); // 没定过比例：每样分一样大的地
   base = base.map((r) => (r * 60) / base[0]); // 从同一个数算起：玩家填多少都得出同一个「最多」
-  const k = grow(base);
+  const k = high ? further(base, grow(base)) : grow(base);
   if (fill && !k) return { error: '要做的东西太多，这一块放不下。少做几样。' };
   const most = known?.length === base.length && fill !== 1 ? known : base.map((r) => roundDown(r * k)); // 拉满的从估的量排起，排到铺满为止
   const rates = fill ? most.map((m) => rateAt(m, fill)) : rough, least = leastOf(p, targets, frac, most);

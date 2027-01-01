@@ -6,7 +6,7 @@
 import { calculateLine } from '../calculate.js';
 import { splitLine } from '../modules.js';
 import { factory, item } from '../../gamedata.js';
-import { estimateArea } from './estimate.js';
+import { crowded, estimateArea } from './estimate.js';
 import { SPILL } from './station-slots.js';
 import {
   CUT_MAX, CUT_ITEMS, CUT_INFLOW, CUT_MAX_EXT as MAX_EXT, CUT_ITEMS_SLACK as ITEMS_SLACK,
@@ -130,16 +130,18 @@ export function cutLine(input, { max = CUT_MAX, items = CUT_ITEMS, inflow = CUT_
 
 /**
  * 切好的块整体做原来的 k 倍（全球里铺满一块地方时反复调）：怎么分块不变，份数和一份的量重算。k 是 1、又不给 area 时和 cutLine 回的一样。
- * area：一份估出来最多占几格（estimateArea，spray 增产剂等级）。研究站、对撞机、精炼厂台数不多、占地大，光看台数切出来的又慢又费地
+ * area：一份估出来最多占几格（estimateArea，spray 增产剂等级）。研究站、对撞机、精炼厂台数不多、占地大，光看台数切出来的又慢又费地。
+ * tight：六七样料全从外面进的那种块（crowded）另用这个上限，不给就和别的一样
  */
-export function scaleBlocks(input, blocks, k, { max = CUT_MAX, inflow = CUT_INFLOW, area = Infinity, spray = 0 } = {}) {
+export function scaleBlocks(input, blocks, k, { max = CUT_MAX, inflow = CUT_INFLOW, area = Infinity, tight = area, spray = 0 } = {}) {
   const { target, rate, targets, raw, even, ...settings } = input;
   return blocks.map((b) => {
     const all = b.targets.map((t) => ({ target: t.target, rate: t.rate * b.n * k }));
     const calc = calculateLine({ ...settings, targets: all, raw: b.raw });
-    let least = 1;
-    while (least < MOST_COPIES && estimateArea(calc, least, spray) > area) least++;
-    const { n, n0, targets: one, machines } = copiesOf({ targets: all, raw: b.raw, calc, machines: machinesOf(calc) }, settings, { max, inflow, least });
+    const small = crowded(calc), most = small ? tight : area, machines0 = machinesOf(calc);
+    let least = 1; // 一份只剩一叠研究站还嫌大的，再分也小不了
+    while (least < MOST_COPIES && estimateArea(calc, least, spray) > most && !(small && least >= machines0)) least++;
+    const { n, n0, targets: one, machines } = copiesOf({ targets: all, raw: b.raw, calc, machines: machines0 }, settings, { max, inflow, least });
     return { ...b, n, n0, targets: one, machines, calc };
   });
 }

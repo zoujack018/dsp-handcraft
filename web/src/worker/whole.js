@@ -10,19 +10,23 @@ import { ITEMS } from '../../../src/gamedata.js';
 import { startIn } from '../../../src/emit/lat-bands.js';
 import { roundDown } from '../../../src/planet/fill.js';
 import { makesOf } from '../../../src/planet/ledger.js';
-import { WHOLE_AIM, WHOLE_CLOSE, WHOLE_ENOUGH, WHOLE_MORE_GAIN, WHOLE_PACKS, WHOLE_ROUNDS, WHOLE_STEPS, WHOLE_STEPS_HIGH } from '../../../src/plan/tuning-live.js';
+import { CUT_INFLOW, WHOLE_AIM, WHOLE_CLOSE, WHOLE_ENOUGH, WHOLE_MORE_GAIN, WHOLE_PACKS, WHOLE_ROUNDS, WHOLE_STEPS, WHOLE_STEPS_HIGH } from '../../../src/plan/tuning-live.js';
 import { fromStr } from '../../../src/vendor/codec/parser.js';
 import { lineOfCalc } from '../beacon.js';
+import { markBig } from '../checks.js';
 import { part } from '../parts.js';
 import { provePicked } from './block.js';
 import { inspectBlueprint, madeOf } from './describe.js';
 import { zoneInfo } from './params.js';
 import { fullText, wholeLimits } from './planet.js';
 import { CANCELLED, cancelled } from './progress.js';
+import { growHigh } from './whole-high.js';
 import { flatEnergy, isStation, stationCfg, withPrefs } from './station.js';
 
 const SPRAY_ITEMS = [0, 1141, 1142, 1143];
 
+/** 高纬度拉满、平均每种不到这么多份的，照赤道那样一轮轮改产量：一份就是三四成，几种大小怎么混都凑不准 */
+const SPARSE = 3.5;
 /** 拉满的头几轮都没放下时最多再试几轮；连着两轮没放下，下一轮只瞄准一圈的几成 */
 const EXTRA_ROUNDS = 2;
 const CAREFUL = 0.95;
@@ -63,7 +67,7 @@ function blend(lo, hi, k, blocks) {
 /** kit：bigMake 备好的 { p, id, t0, cut, high, S 种子, say 报进度, send 派活, drawBlocks, threads } */
 export async function wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks, threads }) {
   const big = part('big'), grow = p.grow === '1', sets = bandSets(cut, grow), log = [];
-  const menusOf = (r) => (high ? [big.WHOLE_MENU_HIGH, big.EXTRA_HIGH] : [r ? [...big.WHOLE_MENU, ...big.WHOLE_MORE] : big.WHOLE_MENU, big.EXTRA]);
+  const menusOf = (r) => (high ? [big.WHOLE_MENU_HIGH, big.EXTRA_HIGH, big.WHOLE_MENU_SIZES] : [r ? [...big.WHOLE_MENU, ...big.WHOLE_MORE] : big.WHOLE_MENU, big.EXTRA]);
   const rounds = grow ? WHOLE_ROUNDS : high ? 1 : 2;
   const packOne = (kinds, whole, fill, i, more = 1) => send({ kind: 'big', whole, kinds, fill, steps: more * (high ? WHOLE_STEPS_HIGH : WHOLE_STEPS), seed: 1 + S * 1000 + i * 10 }, big.PACK_LIMIT);
   /** 几个种子各装一回，取占得最少的。fill：只问一圈放不放得下，放得下就停；from 从第几个种子起，more 步数加到几倍 */
@@ -72,6 +76,18 @@ export async function wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks
     return got.reduce((a, q) => (q && (!a || q.full < a.full) ? q : a), null);
   };
 
+  /** 高纬度：一种块切几种大小一起排，拼的时候挑。have 是照写的产量排、没放下的那几种 */
+  const mixed = async (have = null) => {
+    const { max, area, tight, spray } = wholeLimits(p, high);
+    const scale = (k, f = 1) => big.scaleBlocks(cut.input, cut.blocks, k, { max: max * f, area: area * Math.min(1, f), tight: Math.min(area, tight * f), inflow: CUT_INFLOW * f, spray }).map((b) => ({ ...b, area: big.estimateArea(b.calc, b.n, spray) }));
+    const draw = (blocks, tell) => drawBlocks(blocks, { p: { ...p, stationPrefs: null }, frac: cut.frac, S, send, menus: menusOf(0), tell });
+    const got = await growHigh({ cut, S, say, draw, scale, send: (task) => send(task, big.PACK_LIMIT), prove: (at, bins) => provePicked(at, bins, send), off: () => cancelled.has(id), log, threads, have });
+    if (!got) return { error: CANCELLED };
+    if (got.error || got.full === 0) return got;
+    if (got.full) return { error: fullText(p, got.full), full: true, most: cut.input.targets.map((t) => roundDown(t.rate * got.full)) };
+    return finish(got, { p, id, t0, cut, high, say, send, threads, grow, log });
+  };
+  if (grow && high && cut.blocks.reduce((n, b) => n + b.n, 0) >= SPARSE * cut.blocks.length) return mixed();
   let good = null, last = null, k = 1;
   const missed = [];
   for (let r = 0; r < rounds || (grow && !good && r < rounds + EXTRA_ROUNDS); r++) { // 拉满的不报放不下：几轮都差一点的，多让几成再来
@@ -103,6 +119,14 @@ export async function wholeMake({ p, id, t0, cut, high, S, say, send, drawBlocks
     if (q.full <= 1 && (!good || k > good.k)) good = last;
     if (q.full > 1) missed.push(last);
     if (good === last && (!grow || (!probe && q.full >= WHOLE_ENOUGH))) break;
+    if (high && !grow) { // 照平常切的放不下：别的大小也排上再拼
+      const more = await mixed(drawn);
+      if (more.full !== 0 && !(more.error && !more.full && more.error !== CANCELLED)) return more;
+    }
+    if (!(q.full < 1e6) && grow && high && !good) { // 平常大小的哪条带都进不去：几种大小都试，还不成的照旧说是哪样放不进去
+      const more = await mixed();
+      if (!more.error || more.error === CANCELLED) return more;
+    }
     if (!(q.full < 1e6)) return { error: `「${drawn.bins[q.lost]?.b.name ?? '有一样'}」放不进去。把产量调小一点，或者再点一次「生成蓝图」。` };
     if (!grow) { // 写死的产量不改；差得多的，多排几张也救不回来
       if (q.full > WHOLE_MORE_GAIN) break;
@@ -159,7 +183,7 @@ async function finish({ k, q, bands, drawn }, { p, id, t0, cut, high, say, send,
   const untried = [...new Set(q.at.flatMap(({ b, s }) => bins[b].forms[s].fold?.untried ?? []))].map(name);
   const spill = big.spillOf(cutBlocks, targets).map((x) => ({ name: name(x.item), rate: x.rate }));
   const e = powerDemand(shown, { sorters: placed.filter((b) => b.itemId >= 2011 && b.itemId <= 2014).length }, { sorter: Number(p.sorter) });
-  return {
+  return markBig({
     target: calc.target,
     rate: calc.rate,
     title: calc.targets.map((t) => `${t.name} ${t.rate}/分`).join(' + '),
@@ -201,5 +225,5 @@ async function finish({ k, q, bands, drawn }, { p, id, t0, cut, high, say, send,
       log,
       times: { shapes: log.reduce((n, x) => n + x.shapes, 0), pack: log.reduce((n, x) => n + x.pack, 0) },
     },
-  };
+  }, short);
 }

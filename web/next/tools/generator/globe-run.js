@@ -8,6 +8,7 @@ import * as V from './globe-view.js';
 import { planetMap } from './globe-map.js';
 import { html } from '../../ui/html.js';
 import { consumeMode } from './consume.js';
+import { failSay } from './parts.js';
 import { paramsOf } from './state.js';
 
 const TRIES = 2; // 拉满了排、排不下的，降一点再排几回
@@ -170,7 +171,7 @@ export function createGlobe({ st, ui, ask, start, show, save, snap, back, clear,
     if (mine !== ticket) return; // 停下了
     asking = false;
     if (!fc || fc.error) {
-      shots.set(job.id, { look: 'error', err: { title: '排不了', text: fc?.error ?? '后台没回话' }, fc, chain });
+      shots.set(job.id, { look: 'error', err: { title: '排不了', text: failSay(fc?.error) }, fc, chain });
       return next();
     }
     shown = job.id;

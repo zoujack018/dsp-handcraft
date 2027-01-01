@@ -187,6 +187,7 @@ export default {
   '排图程序没下载下来，刷新页面再试。': 'The layout engine did not download. Refresh the page and try again.',
   '拼成一整张时出错了，请重试。': 'Joining the parts into one blueprint failed. Please try again.',
   '排第 {0}/{1} 张': 'Laying out {0}/{1}',
+  '再排第 {0}/{1} 张': 'Laying out {0}/{1}',
   '拼成一整张': 'Joining the parts',
   '最后检查': 'Final check',
   '加载中': 'Loading',

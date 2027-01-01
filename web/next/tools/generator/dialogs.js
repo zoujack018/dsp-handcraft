@@ -1,6 +1,7 @@
 // 生成器的几个说明和弹窗（样子照样图 11-菜单和小注、15-说明弹窗；字照旧版 web/index.template.html 的小问号）：
 // - 设置标签的小注：排列方案（三种各一张小图）、建设纬度、全息信标、准备翘曲器；
-// - 这条线很大：要几台工厂，建议改用一塔一物（科技换成高科技（黑雾），同旧版 ROUTE_TUNE），或者照样排带子；
+// - 这条线很大（生成前）：要几台工厂，建议改用一塔一物（科技换成高科技（黑雾），同旧版 ROUTE_TUNE），或者照样排带子；
+// - 没排出来（到时限还没排完）：为什么、怎么才排得出。不推荐一塔一物（用户 12/30：「有点像甩锅行为」）；
 // - 无带蓝图怎么用：三步（贴下去、拆掉带子、原地再贴），这次打开页面第一次出无带蓝图时弹一次（同旧版 flatHowto）
 import { html, raw } from '../../ui/html.js';
 import { openDialog } from '../../ui/dialog.js';
@@ -33,10 +34,7 @@ export const HELP = {
  */
 export function bigDialog({ machines, check, many, cut = '', onForce, onTower }) {
   const can = !many && check && !check.error;
-  const why = many ? '一塔一物一次只做一样：只留一个目标才能改。把每分钟改小也会快很多。'
-    : !check ? '一塔一物排不排得了还没算出来。'
-    : check.error ? `一塔一物排不了：${check.error}。把每分钟改小会快很多。`
-    : raw('带子要排很久。<br>改用一塔一物（科技换成高科技（黑雾）），一下就出图。');
+  const why = can ? '要排很久。改用一塔一物会快很多。' : '要排很久。把每分钟改小会快很多。';
   return openDialog({
     title: '这条线很大',
     width: 552,
@@ -51,29 +49,22 @@ export function bigDialog({ machines, check, many, cut = '', onForce, onTower })
 }
 
 /**
- * 排有带的到了时限还没排完（同旧版 app.js 的 timeoutAsk，字照旧版）：why「有带的排了 x 秒还没排完。」；check、many 同 bigDialog。
- * 「强制继续」不管时限排到底（暂停着的那一份接着排），「改用一塔一物」排得了才有；关了不点就是都不要了（onDrop）
- * up：卡在带子、分拣器上的（{ why, label }，后台的 upgrade），橙色按钮换成升级它
+ * 点了生成、没排出来（到时限还没排完，或者分块也没排成）：says 一行一句，照实写没排出来、为什么、怎么才排得出（parts.js 的 lateSay）。
+ * 不推荐一塔一物（用户 12/30：「有点像甩锅行为，应该诚实地说」）。
+ * 「接着排」不管时限排到底（暂停着的那一份接着排）；fix { label, go }：换一样设置就排得出的，橙色按钮替玩家换好、马上重排；关了不点就是都不要了（onDrop）
  */
-export function timeoutDialog({ why, check, many, up = null, onForce, onTower, onUpgrade, onDrop }) {
-  const can = !many && check && !check.error && !check.partsFailed;
-  const notes = many ? ['只留一个目标就能改用一塔一物。']
-    : !check ? []
-    : check.partsFailed ? ['请重试']
-    : check.error ? [`一塔一物也排不了：${check.error}。`, '把每分钟产量调小会快很多。']
-    : ['可以改用一塔一物（科技调到最高），一下就出图。'];
+export function lateDialog({ says, fix = null, onForce, onDrop }) {
   let acted = false;
   return openDialog({
-    title: '还没排完',
+    title: '没排出来',
     width: 552,
-    body: html`<p>${why}</p>${up ? html`<p>${up.why}</p>` : ''}${notes.map((n) => html`<p>${n}</p>`)}`,
-    actions: [{ label: '强制继续', act: 'force' }, ...(can ? [{ label: '改用一塔一物', act: 'tower', hot: !up }] : []), ...(up ? [{ label: up.label, act: 'up', hot: true }] : [])],
+    body: html`${says.map((t) => html`<p>${t}</p>`)}`,
+    actions: [{ label: '接着排', act: 'force', hot: !fix }, ...(fix ? [{ label: fix.label, act: 'fix', hot: true }] : [])],
     onAct: (act, close) => {
       acted = true;
       close();
       if (act === 'force') onForce();
-      else if (act === 'tower') onTower();
-      else if (act === 'up') onUpgrade();
+      else if (act === 'fix') fix.go();
     },
     onClose: () => { if (!acted) onDrop?.(); },
   });
@@ -86,9 +77,9 @@ export function howtoDialog() {
   return openDialog({
     title: '无带蓝图怎么用',
     width: 576,
-    body: html`<div class="gn-steps">${raw([[STEP('', 'o'), '1 贴下去', '等它全部建好'], [STEP(' cut', 'o'), '2 拆掉带子', '只拆带子，别的不动'], [STEP('', 'f'), '3 原地再贴', '分拣器就都连上了']]
-      .map(([svg, t, s]) => `<div class="gn-step-c">${svg}<p><b>${t}</b><br>${s}</p></div>`).join(''))}</div>
-<p class="gn-steps-n">接了物流站的，站和带子之间会断一小段，自己接上。</p>`,
+    body: html`<div class="gn-steps">${raw([[STEP('', 'o'), '1 贴下去，等建好'], [STEP(' cut', 'o'), '2 只拆传送带'], [STEP('', 'f'), '3 原地再贴一次']]
+      .map(([svg, t]) => `<div class="gn-step-c">${svg}<p><b>${t}</b></p></div>`).join(''))}</div>
+<p class="gn-steps-n">物流站旁边断的带子，自己接上。</p>`,
     actions: [{ label: '知道了', act: 'ok', hot: true }],
     onAct: (act, close) => close(),
   });

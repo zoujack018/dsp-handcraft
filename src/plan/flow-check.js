@@ -7,7 +7,7 @@ import { fromStr } from '../vendor/codec/parser.js';
 import {
   FLOW_ENOUGH as ENOUGH, FLOW_SEEDS as SEEDS, FLOW_NEED_OK as NEED_OK, FLOW_FROM as FROM,
   FLOW_FROM_SLOW as FROM_SLOW, FLOW_FEW as FEW, FLOW_MINUTES_MIN, FLOW_MINUTES_MAX as LONGEST,
-  FLOW_SAMPLE, FLOW_TOLERANCE_BELOW, FLOW_WARM, FLOW_LONG, FLOW_TIE, FLOW_FINALISTS,
+  FLOW_SAMPLE, FLOW_TOLERANCE_BELOW, FLOW_WARM, FLOW_LONG,
 } from './tuning.js';
 
 export const FLOW_RUNS = SEEDS.length;
@@ -91,23 +91,6 @@ export function steadyOf(runs, goals) {
 export async function steadyRun(tasks, goals, run) {
   const runs = await Promise.all(steadyTasks(tasks).map(run));
   return runs.every(Boolean) ? steadyOf(runs, goals) : null;
-}
-
-/** 不够的几张（{ share 平时那次出到几成, cost 占地加带子 }）太多时挑几张去公平地量：平时出得最多的一张，再加 cost 最小的，先后不变 */
-export function finalists(list) {
-  if (list.length <= FLOW_FINALISTS) return list;
-  const top = list.reduce((a, b) => (b.share > a.share ? b : a));
-  const small = list.filter((x) => x !== top).sort((a, b) => a.cost - b.cost).slice(0, FLOW_FINALISTS - 1);
-  return list.filter((x) => x === top || small.includes(x));
-}
-
-/** 一张的长时间产量（steadyOf 的 share）比手上最高的低不到 FLOW_TIE 的，算产得一样多 */
-export const asMuch = (share, top) => share >= top - FLOW_TIE;
-
-/** 几张都判不够、都公平量过的图（steady 是长时间产量，cost 是占地加带子）交哪张：产得最多的；算一样多的里面留 cost 小的，还一样留前面的 */
-export function fairPick(list) {
-  const top = Math.max(...list.map((x) => x.steady));
-  return list.filter((x) => asMuch(x.steady, top)).reduce((a, b) => (b.cost < a.cost ? b : a));
 }
 
 /** 哪几种成品没产够：goals 同 flowTasks，rates 是 flowVerdict 给的。产量低的差一个不算，同 Rust 算 share 时（net.rs 的 answer） */

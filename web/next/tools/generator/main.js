@@ -1,7 +1,7 @@
 // 蓝图生成器：挑目标、改每分钟多少和左栏的设置，后台线程（引擎，web/src/worker.js，新旧两版同一份）算出预告：这条线多大、
 // 几条线、每组工厂几台；生成前中间是工序图、右边一栏珍奇和换配方（ext.js，外部供应在图上点）；点「生成蓝图」交给引擎排，进度、目前最好的一张写在页面上，
 // 排好了中间换成布局图（draw.js，用到才下解码），右上角「复制蓝图」；排不了的写清哪里不行。
-// 右上角「分享」出 ?s= 短码链接（share.js，同旧版），打开时读 ?s= 和计算器带过来的 #plan=；设置标签的小注、太大时改用一塔一物、
+// 换旧版时带 ?s= 短码（share.js，同旧版），打开时读计算器带过来的 #plan=；设置标签的小注、太大时改用一塔一物、
 // 第一次出无带蓝图的怎么用（dialogs.js）。画好的图能拖、能缩放、看楼层、看供电范围（board.js），右栏看用电分布；有带的图能「继续优化」。
 // 通知照样图 16 占一会儿底栏。点物流站、工厂、带子，右栏换成详情（样图 12，detail.js 算、parts.js 画）；物流站的设置改了交给后台写进蓝图。
 // 还没接的：往下翻、消耗类目标、分馏塔、一塔一物的满载
@@ -32,6 +32,7 @@ import { scheme } from '../../ui/scheme.js';
 import { aimMenus } from '../../ui/menu-aim.js';
 import * as X from './ext.js';
 import { graphCam } from './graph-cam.js';
+import { graphHover } from './graph-hover.js';
 import { load, save as store, paramsOf, reportParams, writeTech, watchTech, sprayParts, sprayValue, autoSorterOn, canAutoSort, lastUses, saveUses, oldAspect, rareAllOn, FRESH } from './state.js';
 import { forecastProblem } from '../../../src/forecast.js';
 import * as G from './globe.js';
@@ -41,7 +42,7 @@ import { slowPaste } from './globe-view.js';
 import { wirePlotDrag } from './globe-drag.js';
 import { coarseMs } from '../../../src/estimate-speed.js';
 import { ACID, calcPlan, takeLink, applyLink, shareCode, beltsOf, towerRate, pruneRecipes } from './share.js';
-import { HELP, bigDialog, howtoDialog, timeoutDialog } from './dialogs.js';
+import { HELP, bigDialog, howtoDialog, lateDialog } from './dialogs.js';
 import { picsReady } from '../../ui/icon.js';
 import * as P from './parts.js';
 import { num, rate3, readAmount } from '../../lib/format.js';
@@ -65,38 +66,30 @@ const came = entryNow(); // 怎么进来的：地址里的方案拿掉之前读�
 const link = takeLink(); // 地址里带来的方案（先拿出来，读完设置再放进去）
 if (link?.defs) addDefs(link.defs);
 const st = load((id) => byId.has(id) && byId.get(id).status !== 'raw', !!link);
-/** 分享来的方案：点了「生成蓝图」才存（同旧版 holdSettings，免得只是打开看看就把自己的设置换掉） */
-let hold = false;
 /** 换了目标、计算器带过来的：按引擎的建议把要原油精炼厂这类的中间产物先设成外部供应（同旧版 autoSuggest） */
 let suggest = false;
-const save = () => { if (!hold) store(st); };
+const save = () => store(st);
 if (st.defs) addDefs(st.defs);
 let linkNote = !link && location.hash.startsWith('#plan=') ? '带来的目标无效，未换方案' : '';
-/** 带过来的方案（不是分享来的）每样东西的配方都带了：第一次回来的产线里，和默认一样的、只有一种的去掉，只留真正换过的（同旧版 pruned） */
+/** 带过来的方案每样东西的配方都带了：第一次回来的产线里，和默认一样的、只有一种的去掉，只留真正换过的（同旧版 pruned） */
 let prune = false;
 /** 带过来时说了到了就排（auto，DSQ 这样带；计算器带 auto: false）：外部供应补好、预告回来后自动排一次（同旧版 handoff.auto） */
 let autoRun = false;
 if (link) {
   if (G.globeOn(st)) { G.leave(st); st.lat = 'equator'; st.layout = 'line'; } // 带来的是一份普通的目标
   const missing = applyLink(st, link, byId);
-  hold = !!link.share;
-  suggest = prune = !link.share;
+  suggest = prune = true;
   autoRun = !!link.auto && !missing;
   // 没带珍奇设置的（计算器带来的）：这次打开照那边的配方，只把氢、重氢默认改成外部供应（同旧版 rareParams 的 'gas'）；不存，刷新后照自己的
   if (link.rare == null) st.gas = true;
   save();
-  linkNote = missing ? `带过来的目标里有 ${missing} 样这里不认识，请在左上角重新选` : link.share ? '分享来的方案，点「生成蓝图」' : `已按带过来的方案填好目标、配方和设备，${autoRun ? '正在排布…' : '数量可以再改，好了点「生成蓝图」'}`;
+  linkNote = missing ? `带过来的目标里有 ${missing} 样这里不认识，请在左上角重新选` : '';
 }
-/** 这条线的硫酸现在是不是默认从外面送来（分享、去旧版时写明） */
+/** 这条线的硫酸现在是不是默认从外面送来（去旧版时写明） */
 const acidOn = () => (ui.chain?.autoExt ? ui.chain.autoExt.includes('硫酸') : !!st.rare && !st.rareOff.includes(ACID)); // 刚换目标、这条线还没算回来：没关过就照开的写
 const restoreRate = wireBigNumber();
 wireTopbar(undefined, {
   tool: 'gen',
-  onShare: (result) => {
-    if ((result === 'copied' || result === 'shared') && st.sprayOf?.manual && st.sprayOf.at === st.spray) toast('链接不含单行喷法');
-    rep().then((r) => r.events.send('share', { seq: null, detail: 'link' }));
-  },
-  shareUrl: () => { const c = shareCode(st, idOfName, '', acidOn()); return `${location.origin}${location.pathname}${c ? `?s=${c}` : ''}`; },
   oldSearch: () => { const c = shareCode(st, idOfName, oldAspect(), acidOn()); return c ? `?s=${c}` : ''; },
 });
 // 同一个标签页里又带来一份方案（计算器再点了一次「生成蓝图」）：重新打开，照新方案来（同旧版）
@@ -242,7 +235,7 @@ globalThis.dsphcGen = ui;
 const engine = createEngine(onMessage, { engine: () => (st.rust === '1' && !ui.rustOff ? 'rust' : 'js'), benchMs: () => benchMs });
 let catId = 0;
 let fcId = 0, fcTimer = 0, reqId = 0, raf = 0;
-let fcWait = false, chainReady = false, queued = false;
+let fcWait = false, chainReady = false, queued = false, sized = false; // sized：排着队的这一次，太大的线要先问（玩家自己点的「生成蓝图」；弹窗、报错页上替他换好重排的不问）
 /** 预告和产线共用编号。后台刚启动时立即问，连续改数时等 200 毫秒，期间不接旧的外供建议。 */
 function forecast({ immediate = false } = {}) {
   clearTimeout(fcTimer);
@@ -304,7 +297,7 @@ function onMessage(m) {
     autoGo();
   } else if (m.type === 'progress' && m.id === reqId && ui.run) {
     if (m.drawn) clearTimeout(beltTimer); // 已经有一张能用的了，只是产量差一点、在再排（worker/judge.js 的 yieldGuard，自己有时限）
-    // 切块没排成、回头整条排（worker/run.js 的 run）：从这里计时，「强制继续」也别再切；前面用掉的算进说的用时。强制继续的排到底，不再计时（同旧版）
+    // 切块没排成、回头整条排（worker/run.js 的 run）：从这里计时，「接着排」也别再切；前面用掉的算进说的用时。接着排的排到底，不再计时（同旧版）
     if (m.clock && direct() && !forced) startClock(reqId, { ...lastParams, big: '0' }, false, performance.now() - ui.run.t0 + ui.run.base);
     // 后台可能在两帧之间延长估时。先按上一次估时判一次，已经超时就不跳回百分比。
     const r = ui.run;
@@ -354,7 +347,7 @@ function onMessage(m) {
     for (const x of m.list) { byId.set(x.id, x); idOfName.set(x.name, x.id); }
     render();
   } else if (m.type === 'paused') {
-    onPaused(m.id, m.upgrade);
+    onPaused(m.id, { up: m.upgrade, need: m.need, ext: m.ext });
   } else if (m.type === 'doing') {
     setDoing(m.step);
   } else if (m.type === 'bench') {
@@ -399,7 +392,7 @@ function onChain(d) {
       st.ext.push(...add);
       ui.chain = null; // 工序图对不上了（刚补的还没画成虚线框）：等下面再问的那份
       save();
-      toast(`${add.join('、')}先设成外部供应（这里排不了），点工序图上的它能改回`);
+      toast(`${add.join('、')}改成从外面送了`);
       forecast(); // 补好后重问，之前的预告可能还报错
       if (ui.look === 'open') render();
       return;
@@ -418,8 +411,9 @@ const waiting = () => fcWait || suggest || prune || (autoRun && !chainReady);
 const pending = () => engine.ready && waiting() && (!!ui.fc || queued);
 function autoGo() {
   if ((!queued && !autoRun) || waiting() || !ui.fc) return;
-  queued = autoRun = false;
-  if (!ui.fc.error) generate({ checkSize: true });
+  const checkSize = autoRun || sized;
+  queued = autoRun = sized = false;
+  if (!ui.fc.error) generate({ checkSize });
 }
 /** 现在是不是直接生成（太大要先问只管这种，用户 12/19：一塔一物了还问要不要用一塔一物） */
 const direct = () => st.layout === 'line' && !consumeMode(st);
@@ -571,6 +565,7 @@ function renderPlanet() {
   put('msg', broken ? P.graphRetry() : '');
   show('msg', broken);
   put('view', broken ? '' : globe.map());
+  hover.refresh();
   const made = stage === 'whole' || stage === 'apart'; // 用电、运什么排完才写（用户 12/27）
   if (made) put('xside', html`<div class="nx-scroll">${globe.parts()}${globe.mod()}${globe.ledger()}</div>`);
   else putPlanetSide();
@@ -620,6 +615,7 @@ function render() {
       const flip = flipStart();
       put('view', msg ? '' : graphNow()); // 工序图：宽屏横着竖着哪种铺得满用哪种，点一样改成从外面送来；生成中从左往右上墨
       fitExt();
+      hover.refresh();
       flipEnd(flip);
     }
   } else {
@@ -637,6 +633,7 @@ function render() {
       put('view', '');
     }
   }
+  hover.refresh(); // 画布换成蓝图了：指着的卡片没了，鼠标旁那句一起收
   if (whole || pre()) renderNote();
   put('copy', copyCell());
   if (!whole) {
@@ -677,7 +674,7 @@ function goAfter() {
 }
 // 画图失败、改了设置、正在优化时都不能沿用上一张的串。无带图仍按 onResult 的判定。
 /** 预告报的错，后面接着写怎么改（同旧版 forecast.js：改用「整条产线」、换星际站……）；认不出的照原句 */
-const fcError = () => forecastProblem(ui.fc, paramsOf(st)) || ui.fc.error;
+const fcError = () => forecastProblem(ui.fc, paramsOf(st)) || P.errorSay(ui.fc.error, '程序出错了，刷新页面再试');
 const hasResult = () => !ui.run && shownSeq === planSeq && !!ui.drawn && !!ui.str && !!ui.res && !ui.res.error;
 const canCopy = () => ui.look === 'done' && hasResult();
 const canDebug = () => ui.look === 'error' && hasResult() && !ui.flat && (ui.res.feasible === false || ui.res.check?.ok === false);
@@ -997,20 +994,19 @@ function syncProgress() {
   return p;
 }
 function generate({ checkSize = false } = {}) {
-  if (engine.failed || queued || ui.run) return;
+  if (engine.failed || queued || ui.run || (pauseWait && setAt === ranSet)) return; // 最后一样：到了时限、等后台回话，「没排出来」马上就弹（最多 3 秒）
   if (!engine.ready || !ui.fc || waiting()) {
     queued = true;
+    sized = checkSize;
     return render();
   }
   if (globe.on()) {
-    hold = false;
     ui.back = null;
     save();
     return globe.go();
   }
   if (ui.fc?.error) return settingWarning(fcError());
   if (checkSize && P.tooBig(ui.fc, direct())) return askBig();
-  hold = false; // 分享来的方案点了「生成蓝图」才存
   ui.back = null;
   save();
   const params = paramsOf(st);
@@ -1033,7 +1029,7 @@ const anyPrefs = (p) => keyOf({ ...p, stationPrefs: null }); // 画好以后改�
 let versus = null; // 新的一张排好以后拿来比的：「冗余设计」另一头那张的试跑结果
 let cells = {}; // 开着（plain）、关了（lean）「冗余设计」的那张各改过哪几格物流站：{ 第几座站: { 物品: { localRole, remoteRole, max } } }。来回换时交给后台改好再交图
 /** 排这一份（种子 again 已经带好；同旧版 app.js 的 plan）。只有直接生成计时（一塔一物、消耗页的阵列不用搜，无带也不用）：
- *  force 强制继续（种子不换，不计时）；timed 为假：这次真会切成块排的大线（预告的 big.will；ok 只是切得成，切块新标准以后 1000～1499 台多半 ok 而不 will，照整条排、要计时），不计时；rescue：到时限还没排完就改成切块排，不问；
+ *  force 接着排（种子不换，不计时）；timed 为假：这次真会切成块排的大线（预告的 big.will；ok 只是切得成，切块新标准以后 1000～1499 台多半 ok 而不 will，照整条排、要计时），不计时；rescue：到时限还没排完就改成切块排，不问；
  *  elapsed：整条排到时限改来切块排的，前面用掉的毫秒接着算进用时；swap：只动了「冗余设计」，后台多半留着那张、马上就回 */
 let planIP, lastParams = null; // 交给后台的上一份
 let shown = null; // 上一张排完的（排不成的也算，点了停下的不算）{ params, flow, other }：不留整张图，占内存
@@ -1045,6 +1041,7 @@ function runPlan(params, { force = false, timed = true, rescue = false, elapsed 
   cutFor = null;
   forced = force;
   lastParams = params;
+  ranSet = setAt;
   improveKey = null; // 排新的一张：上一张不能再继续优化（后台也放掉了）
   if (!elapsed) runBenchMs = benchMs; // 测速有时比开排晚，只记开排那一刻已有的值。超时改切块沿用原来那份
   sent = { ...forReport(params), ...(globe.plots ? { plots: [...globe.plots] } : {}) }; // 全球里的一张图：写上贴在哪几块
@@ -1066,10 +1063,10 @@ function runPlan(params, { force = false, timed = true, rescue = false, elapsed 
 
 // ---------- 排有带的时限（同旧版 app.js 的 beltTimeout，decisions「引擎和默认值」那条 50 / 100 秒的规矩） ----------
 let beltTimer = 0, benchMs = null, runBenchMs = null;
-let pauseWait = null; // 发了暂停、等后台回话（paused）：{ id, params, why, timer, elapsed, rescue, was }
-let pausedPlan = null; // 暂停着、等「强制继续」接着排的那一份：{ id, params, elapsed, was }；was 是停下时的进度（keepRun）
-let forced = false; // 正在排的这一份是「强制继续」的：排到底，不再计时（同旧版）
-let forcedParams = null; // 暂停不成（后台换掉了）、切块也没排成的：「强制继续」用这组参数、同一个种子从头排
+let pauseWait = null; // 发了暂停、等后台回话（paused）：{ id, params, sec, timer, elapsed, rescue, was }
+let pausedPlan = null; // 暂停着、等「接着排」接着排的那一份：{ id, params, elapsed, was }；was 是停下时的进度（keepRun）
+let forced = false; // 正在排的这一份是「接着排」的：排到底，不再计时（同旧版）
+let forcedParams = null; // 暂停不成（后台换掉了）、切块也没排成的：「接着排」用这组参数、同一个种子从头排
 let cutFor = null; // 整条排到时限、改成切块排的那一次 { params, why, elapsed }：块也没排成就照超时弹窗问；elapsed 算进用时
 const BELT_LIMIT_TEST = 'dsp-handcraft:belt-limit'; // 试超时用（同旧版）：localStorage 里写秒数就按它（两个档位都是），不换算
 /** 这台电脑比用户那台慢几倍：开页测速和用户那台的比，夹在 0.5–4 里；没测成按 1（同旧版 machineFactor） */
@@ -1093,17 +1090,16 @@ function startClock(id, params, rescue = false, before = 0) {
   beltTimer = setTimeout(() => beltTimeout(id, params, t0, rescue), beltTimeLimit(params.effort));
 }
 /**
- * 排有带的到了时限还没排完：上报（记成没排出来，消息里写超时），请后台暂停这一份（帮手线程停下、排图流程原地等，「强制继续」接着排），
- * 回话了就弹窗问改用一塔一物还是强制继续（timeoutAsk）；3 秒没回话（没有帮手线程、卡在一大段同步计算里）就整个换掉后台线程，「强制继续」只能同一个种子从头排。
+ * 排有带的到了时限还没排完：上报（记成没排出来，消息里写超时），请后台暂停这一份（帮手线程停下、排图流程原地等，「接着排」接着排），
+ * 回话了就弹窗说没排出来、为什么、怎么才排得出（lateAsk）；3 秒没回话（没有帮手线程、卡在一大段同步计算里）就整个换掉后台线程，「接着排」只能同一个种子从头排。
  * rescue：这条线切得成块。暂停好了不弹窗，停掉这一份，同一个种子切成块排（worker/big.js 的 bigRun）；块也没排成，或者后台没回话，再弹窗
  */
 function beltTimeout(id, params, t0, rescue = false) {
   if (!ui.run || id !== reqId) return;
   const ms = Math.round(performance.now() - t0), sec = Math.round(ms / 1000);
-  const why = `排了 ${num(sec)} 秒还没排完。`;
   const giveUp = () => {
     const about = coarseMs(ms), c = { ...reportCtx(), ms: about };
-    rep().then((r) => r.reportFail('error', `排有带的超时：${about / 1000} 秒左右没排完（${params.effort}），问改用一塔一物`, [`${navigator.hardwareConcurrency || '?'} 个线程`], c));
+    rep().then((r) => r.reportFail('error', `排有带的超时：${about / 1000} 秒左右没排完（${params.effort}）`, [`${navigator.hardwareConcurrency || '?'} 个线程`], c));
     finishRun();
     look('open');
   };
@@ -1118,39 +1114,52 @@ function beltTimeout(id, params, t0, rescue = false) {
     if (rescue) giveUp();
     forcedParams = params;
     await restartEngine();
-    timeoutAsk(why);
+    lateAsk(sec);
   }, 3000);
-  pauseWait = { id, params, why, timer, elapsed: ms, rescue, was };
+  pauseWait = { id, params, sec, timer, elapsed: ms, rescue, was };
 }
-/** 停下时的预计和做完几成：「强制继续」接着排时沿用（同旧版） */
+/** 停下时的预计和做完几成：「接着排」接着排时沿用（同旧版） */
 const keepRun = () => { const { base, est, search, finish, stage } = ui.run; return { base, est, search, finish, stage, off: ranOff }; };
-/** 后台暂停好了（worker.js 的 pause）：弹窗问，「强制继续」接着排这一份；切得成块的停掉它、同一个种子改切块排，用时接着算 */
-function onPaused(id, up) {
+/** 后台暂停好了（worker.js 的 pause）：弹窗问，「接着排」接着排这一份；切得成块的停掉它、同一个种子改切块排，用时接着算 */
+function onPaused(id, how) {
   if (pauseWait?.id !== id) return;
   clearTimeout(pauseWait.timer);
-  const { params, elapsed, why, rescue, was } = pauseWait;
+  const { params, elapsed, sec, rescue, was } = pauseWait;
   pauseWait = null;
   if (rescue && (!ui.run || id !== reqId)) return;
   pausedPlan = { id, params, elapsed, was };
   forcedParams = null;
   if (rescue) {
     runPlan({ ...params, big: '1' }, { force: true, elapsed }); // 暂停着的那一份在 runPlan 里放掉
-    cutFor = { params, why, elapsed };
+    cutFor = { params, elapsed };
     return;
   }
-  timeoutAsk(why, up);
+  lateAsk(sec, how);
 }
-/** 超时的说明框（同旧版 timeoutAsk）：一塔一物排得了给「改用一塔一物」，排不了写原因；「强制继续」都在。
- *  卡在带子、分拣器上的（up：后台暂停时回的，没有就用预告里的）橙色给升级它，点了丢掉暂停着的那一份、换好重排 */
-async function timeoutAsk(why, up = ui.fc?.upgrade) {
-  const can = P.upgradesOf(up).length > 0;
-  const { many, check, go } = await towerRoute();
+/** 没排出来的说明框：排了几秒、为什么、怎么才排得出（P.lateSay）。能替玩家换好的给一个橙色按钮，点了丢掉暂停着的那一份、换好重排：
+ *  need 换几样设置就能分块排的（worker/big.js 的 cutNeed，带子、分拣器也在里面，排第一）；up 卡在带子、分拣器上的（后台暂停时回的，没有就用预告里的）；关了「冗余设计」才分不了块的打开它；ext 哪样中间产物改成外部供应就小得多（extFor）。why：分块也没排成的原因 */
+function lateAsk(sec, { up = ui.fc?.upgrade, need = null, ext = null, why = '' } = {}) {
   if (ui.run || engine.failed) return;
-  timeoutDialog({ why, check, many, up: can ? { why: up.why, label: P.upgradeTitle(up) } : null, onForce: forceOn, onTower: go, onUpgrade: () => { dropPaused(); upgrade(up); generate(); }, onDrop: dropPaused });
+  if (queued || setAt !== ranSet) return dropPaused(); // 等后台回话时又改了设置：那一份不要了，和排到一半改设置一样
+  const say = P.lateSay({ sec, why, up, need: cutOn() ? need : null, ext, lean: !!lastParams?.calcCount && !!ui.fc?.rescue, machines: ui.fc?.machines ?? 0, goals: st.targets.length });
+  const go = () => {
+    dropPaused();
+    if (say.again) return generate(); // 换一个种子（again 在 generate 里加一）
+    if (say.ext) X.setExt(st, say.ext, true, nameToId);
+    else Object.assign(st, say.set);
+    changed({ tech: Object.keys(say.set ?? {}).filter((k) => SYNCED.has(k)) });
+    generate();
+  };
+  lateDialog({ says: say.says, fix: say.label ? { label: say.label, go } : null, onForce: forceOn, onDrop: dropPaused });
 }
-/** 强制继续：不管时限把有带的排到底，排的时候照常能停下。暂停着的接着排（结果和当时不停一样）；暂停不了、整个换掉了后台线程的，用同一个种子从头排 */
+/** 接着排：不管时限把有带的排到底，排的时候照常能停下。暂停着的接着排（结果和当时不停一样）；暂停不了、整个换掉了后台线程的，用同一个种子从头排 */
 function forceOn() {
   if (ui.run) return;
+  if (engine.failed) return dropPaused(); // 弹窗开着时后台没了：页面上有「重试」
+  if (setAt !== ranSet) { // 弹窗开着时在别的标签页改了科技：照现在的设置排
+    dropPaused();
+    return generate();
+  }
   if (pausedPlan) {
     const { id, params, elapsed, was } = pausedPlan;
     pausedPlan = null;
@@ -1172,7 +1181,7 @@ function forceOn() {
   nextSeq();
   runPlan(p, { force: true });
 }
-/** 不要暂停着的那一份了（排别的、关了说明框没点强制继续）：让后台停掉，放掉它占的内存 */
+/** 不要暂停着的那一份了（排别的、关了说明框没点接着排）：让后台停掉，放掉它占的内存 */
 function dropPaused() {
   if (pauseWait) {
     clearTimeout(pauseWait.timer);
@@ -1215,7 +1224,7 @@ function tick() {
         for (const v of bar.querySelectorAll('.nx-prog-v')) v.firstChild.textContent = String(pct);
       }
     }
-    $('.gn-xg.ink')?.style.setProperty('--ink', (p ?? 1).toFixed(4)); // 工序图上墨到哪（同原来的原理图，用户 12/19：「之前是有的」）
+    $('.gn-xg.ink')?.style.setProperty('--inked', (p ?? 1).toFixed(4)); // 工序图上墨到哪（同原来的原理图，用户 12/19：「之前是有的」）
     if (pct !== phPct) { phPct = pct; renderPhone(); } // 手机底栏的百分比
     if (!planet()) {
       const vals = document.querySelectorAll('[data-slot="stats"] .nx-stat-v, [data-slot="stats"] .nx-stat-t'), cell = (k) => $(`[data-slot="bar"] [data-k="${k}"] .nx-crv`);
@@ -1231,7 +1240,7 @@ function tick() {
 async function onResult(d, { improved = false } = {}) {
   mark('draw');
   const id = reqId;
-  // 时限刚到，后台已交卷、页面先发了暂停：结果一到就撤掉等待，别再弹「强制继续」或换掉线程（同旧版 finish）
+  // 时限刚到，后台已交卷、页面先发了暂停：结果一到就撤掉等待，别再弹「接着排」或换掉线程（同旧版 finish）
   if (pauseWait?.id === reqId) dropPaused();
   const cutRun = cutFor;
   cutFor = null;
@@ -1246,11 +1255,11 @@ async function onResult(d, { improved = false } = {}) {
   ui.str = '';
   if (!d || d.error) {
     if (!improved) { const c = reportCtx(), fl = sent?.layout === 'flat' ? {} : null; rep().then((r) => r.reportResult(d, c, { flat: fl })); }
-    ui.err = d?.upgrade ? { ...P.upgradeSay(d.upgrade), up: d.upgrade } : { title: '排不了', text: d?.error ?? '后台没回结果，再点一次「生成蓝图」', retry: !d?.error || d.error === '请重试' }; // retry：和设置没关系，再排一次就行。改来切块排的也照后台的原句（同旧版 setStatus(d.error)）
+    ui.err = d?.upgrade ? { ...P.upgradeSay(d.upgrade), up: d.upgrade } : { title: '排不了', text: P.failSay(d?.error), retry: !d?.error || d.error === '请重试' }; // retry：和设置没关系，再排一次就行。改来切块排的也照后台说的原因
     look('error');
-    if (cutRun && d && !d.full) { // 块也没排成（一个星球放不下的除外）：照超时弹窗问，「强制继续」同一个种子整条排到底（同旧版 finish）
+    if (cutRun && d && !d.full) { // 块也没排成（一个星球放不下的除外）：照超时弹窗说，「接着排」同一个种子整条排到底（同旧版 finish）
       forcedParams = { ...cutRun.params, big: '0' }; // 刚切过没成：直接整条排到底，别又停下来切（同旧版）
-      timeoutAsk(cutRun.why);
+      lateAsk(Math.round(d.ms / 1000), d.upgrade ? { up: d.upgrade } : { up: null, why: ui.err.text });
     }
     return;
   }
@@ -1289,9 +1298,9 @@ async function onResult(d, { improved = false } = {}) {
   } catch (e) {
     if (id !== reqId || ui.look === 'open') return;
     ui.drawn = null;
-    // 画图的代码是用到才下的：页面开了几天、网站换过版的下不到（Chrome、Firefox、Safari 报的字各不一样）
-    const gone = /dynamically imported module|module script/i.test(e?.message);
-    ui.err = { title: '画不出这张图', retry: true, text: gone ? '刷新页面再试一次' : e?.message || '蓝图解不开' };
+    // 画图的代码是用到才下的：页面开了几天、网站换过版的下不到。别的毛病玩家也只能刷新，原话打到控制台
+    console.error(e);
+    ui.err = { title: '画不出这张图', retry: true, text: '刷新页面再试一次' };
     return look('error');
   }
   ui.str = named;
@@ -1377,7 +1386,10 @@ const globe = createGlobe({
     return seq;
   },
 });
+let setAt = 0, ranSet = 0; // 设置改过几次；开排那一份时是第几次。对不上的那份不接着排（画出来的和左栏对不上）
 function changed({ tech = [] } = {}) {
+  setAt++;
+  if (queued) sized = true; // 替玩家换好、排着队时他又改了设置：太大的照问
   if (ui.note?.settings) ui.note = null;
   ui.back = null; // 改了设置，刚才那张就对不上了
   G.keepEnergy(st);
@@ -1905,6 +1917,7 @@ function sprayMenu(row) {
 // 同一组目标记住读图方式。换页、生成时换上墨层都可能重建滚动层，先记住取景。
 let graph = {};
 const gcam = graphCam(canvas, { on: () => pre() && !narrow.matches && ui.peek === 'plan', onMove: () => renderBar() });
+const hover = graphHover(canvas);
 function saveExt() {
   const cv = $('.gn-xcv');
   if (graph.zoom === 'read' && cv?.clientWidth) graph.scroll = [cv.scrollLeft, cv.scrollTop];
@@ -1927,12 +1940,13 @@ function graphNow() {
 function redrawExt() {
   const g = $('.gn-xg');
   if (g) {
-    const ink = g.style.getPropertyValue('--ink'); // 生成中上到哪了：重画出来的是 0，接着写回去
+    const ink = g.style.getPropertyValue('--inked'); // 生成中上到哪了：重画出来的是 0，接着写回去
     put('view', graphNow());
-    if (ink) $('.gn-xg')?.style.setProperty('--ink', ink);
+    if (ink) $('.gn-xg')?.style.setProperty('--inked', ink);
     paintXmas();
   }
   fitExt();
+  hover.refresh();
 }
 function fitExt() {
   const cv = $('.gn-xcv'), g = $('.gn-xg');
@@ -2004,7 +2018,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a.nx-tab[href]'), path = a ? new URL(a.href, location.href).pathname : '';
   // 「量产计算器」：现在的目标带回去（用户 12/06「把当前的目标产物带回到计算器」，那边能撤销）；点下去这一刻写进地址，浏览器照点完时的 href 跳
   if (/\/(calc\/?|index\.html)$/.test(path)) { // 网站上是 /calc/，DSQ 那份是同目录的 index.html
-    const plan = calcPlan(st, idOfName, pending() ? null : ui.fc, chainReady ? ui.chain : null, hold || (!!link?.shared && link.options));
+    const plan = calcPlan(st, idOfName, pending() ? null : ui.fc, chainReady ? ui.chain : null);
     a.href = path + (plan ? `#plan=${encodeURIComponent(JSON.stringify(plan))}` : '');
     return;
   }
@@ -2037,7 +2051,7 @@ document.addEventListener('contextmenu', (e) => {
 
 // 极小的小数转成数字时就可能变成 0，靠原文区分真的零。
 const tooSmall = (v, text) => roundAmount(v) === 0 && /[1-9]/.test(text);
-/** 每分钟几个和分享短码一样留三位小数，几带、几座留六位 */
+/** 每分钟几个和短码一样留三位小数，几带、几座留六位 */
 const roundAmount = (v) => (goalKey() === 'rate' && st.targets[st.sel] && !energyPer(st, st, st.targets[st.sel]) ? rate3(v) : +v.toFixed(6));
 // 大数字直接改：按回车或者点别处才算（同计算器）
 document.addEventListener('keydown', (e) => {
@@ -2143,8 +2157,8 @@ async function copy(how = '', i = 0) {
     rep().then((r) => r.events.send('copy', { seq, ...(piece ? { result: { globe: piece.what } } : {}) }));
   }
   // 样图 16：复制了说一句，这一张还没点过赞的右边多一个「觉得好用，点个赞」（点之前不露总数，用户 12/10 定的）
-  const split = res?.array?.plan?.engine === 'tower' && P.towerSplit(res.array.plan);
-  toast(piece?.say ?? (split ? `已复制，${split.text}` : ui.flat ? '已复制，进游戏按 O，贴进蓝图库' : '已复制'), {
+  const plan = res?.array?.plan, times = Math.ceil((plan?.copies ?? 1) / (plan?.stack ?? 1)); // 一张放不下的：一塔一物、分馏塔和消耗页的阵列（同 parts.js 的 barNeed）
+  toast(piece?.say ?? (times > 1 ? `已复制，要贴 ${num(times)} 次` : '已复制'), {
     kind: 'ok', guide: !ui.flat && !piece?.aim, ms: 8000, act: DSQ || piece?.aim || likedSeq === seq ? '' : 'like', word: '觉得好用，点个赞',
   });
   if (narrow.matches && !ui.flat && ui.ph !== 'bp') phPage('bp');
@@ -2204,10 +2218,10 @@ function renderPhone() {
     : L === 'error' ? (P.upgradesOf(ui.err?.up).length ? { title: P.upgradeTitle(ui.err.up), act: 'upgrade' } : { title: '再排一次', act: 'regen' }) : { title: '生成蓝图', act: big ? 'too-big' : 'generate', sub: globe.on() ? globe.sub : fc && !fc.error ? `${num(fc.machines)} 台建筑` : '' };
   put('phbar', phoneBar({ pages: [['set', '设置', goal], ['bp', '图纸', sheet]], on: ui.ph, hot }));
 }
-/** 底栏「工序图 / 布局图」：生成中点「布局图」看后台目前最好的那张（preview.js 画），开场时说一句 */
+/** 底栏「工序图 / 布局图」：生成中点「布局图」看后台目前最好的那张（preview.js 画） */
 let PV = null, peekTimer = 0;
 async function peekTo(v) {
-  if (v === 'layout' && ui.look !== 'run') return toast('点「生成蓝图」，生成中就能看目前最好的那张', { kind: 'go' });
+  if (v === 'layout' && ui.look !== 'run') return;
   ui.peek = v === 'layout' ? 'layout' : 'plan';
   if (ui.peek === 'layout') { PV ??= await import('./preview.js'); await picsReady(); }
   render();
@@ -2389,7 +2403,7 @@ function rustOff() {
   reforecast(); // 预计用时 JS、Rust 两套算法，切不切得成块也看它（同旧版）
 }
 
-watchTech(st, () => changed(), () => hold);
+watchTech(st, () => changed());
 // 设置标签的小注：指着、用键盘到带点线的标签时出来，移开就收
 document.addEventListener('pointerover', (e) => { const k = e.target.closest?.('.nx-hk'); if (k) showTip(k, raw(HELP[k.dataset.v] ?? '')); });
 document.addEventListener('pointerout', (e) => { if (e.target.closest?.('.nx-hk') && !e.relatedTarget?.closest?.('.nx-hk')) hideTip(); });
@@ -2409,7 +2423,6 @@ addEventListener('keydown', (e) => {
 });
 render();
 if (linkNote) toast(linkNote, { kind: !link || linkNote.includes('不认识') ? 'warn' : 'go', ms: 6000 });
-else if (st.tiny) toast('原产量太小，已调至 0.001');
 // 网络空下来以后，后台把按需下载的几块先下好，之后用到不用等
 // （同旧版 prefetchWhenIdle；wasm 也先取好、编好）
 function whenNetIdle(fn) {
@@ -2450,7 +2463,7 @@ async function begin() {
 let engineGen = 0;
 // 页面脚本没到时点了「生成蓝图」（index.html 那段记下的）：照点了排
 window.dsphcGenLive = true;
-if (window.dsphcGenEarly) generate();
+if (window.dsphcGenEarly) generate({ checkSize: true });
 // 页面主体已渲染，直接取计算代码。等 window.load 会让慢图标或统计脚本挡住工序图。
 begin();
 if (notrack != null) toast(notrack ? '这个浏览器以后不发使用记录' : '这个浏览器又会发使用记录了', { kind: 'ok' });

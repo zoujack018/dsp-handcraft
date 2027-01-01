@@ -2,9 +2,11 @@
 import { foldBudget } from '../../../src/plan/fold/budget.js';
 import { engineCounts } from '../../../src/plan/rust-engine.js';
 import { runTask } from '../../../src/plan/tasks.js';
+import { sealed } from '../checks.js';
 import { prefetchParts } from '../parts.js';
 import { beltlessRun } from './beltless.js';
 import { runBench, timeBench } from './bench.js';
+import { cutNeed, extFor } from './big.js';
 import { bigTask, blockTask } from './block.js';
 import { goalsOf, withSprayWays } from './goals.js';
 import { improve } from './improve.js';
@@ -24,6 +26,7 @@ export function prepare() {}
 /** 交图。页面要和计算器比台数的（msg.compare，新版才要）带上多放了哪几台（more.js）；edits：玩家在这张上改过的物流站格子（station.js 的 withEdits），只改交出去的这份 */
 function deliver(type, msg, data, p) {
   if (cancelled.has(msg.id)) return null;
+  sealed(data);
   let more = null;
   try {
     if (msg.compare && data && p?.layout === 'line') more = moreOn(data, p);
@@ -98,8 +101,9 @@ export async function dispatch(msg) {
     if ((hub.activeId === msg.id || altWaits(msg.id)) && currentPool()?.pause) {
       currentPool().pause();
       hub.pausedId = msg.id;
-      const upgrade = hub.running?.id === msg.id ? upgradeFor(hub.running.params) : null; // 超时：说得清是带子慢的，弹窗里一起说
-      self.postMessage({ type: 'paused', id: msg.id, ...(upgrade ? { upgrade } : null) });
+      // 超时：说得清是带子慢的、换几样设置就能分块排的、哪样从外面送就小得多的，弹窗里一起说
+      const p = hub.running?.id === msg.id ? hub.running.params : null, upgrade = p && upgradeFor(p), need = p && cutNeed(p), ext = p && extFor(hub.running.asked);
+      self.postMessage({ type: 'paused', id: msg.id, ...(upgrade ? { upgrade } : null), ...(need ? { need } : null), ...(ext ? { ext } : null) });
     }
     return;
   }
@@ -112,6 +116,7 @@ export async function dispatch(msg) {
     return;
   }
   try {
+    const asked = msg.params;
     if (msg.params) msg = { ...msg, params: withSprayWays(msg.params) }; // 设备最少、用电最少：先挑好每道配方的喷法
     if (msg.type === 'patch') self.postMessage({ type: 'patched', id: msg.id, data: patchStation(msg) });
     else if (msg.type === 'beltless') {
@@ -128,7 +133,7 @@ export async function dispatch(msg) {
       } catch (e) {
         data = { error: e.message };
       }
-      self.postMessage({ type: 'inspected', id: msg.id, data });
+      self.postMessage({ type: 'inspected', id: msg.id, data: sealed(data) });
     }
     else if (msg.type === 'improve') {
       await altStop();
@@ -148,7 +153,7 @@ export async function dispatch(msg) {
     } else if (msg.type === 'plan') {
       await warmStop();
       const params = withMonitorIP(msg.params);
-      hub.running = { id: msg.id, params };
+      hub.running = { id: msg.id, params, asked };
       const had = await altTake(msg.id, params, msg.swap);
       if (msg.swap && cancelled.has(msg.id)) return; // 等的时候点了停下
       if (had) return altRun(msg.id, had, params, deliver('result', msg, had, params));

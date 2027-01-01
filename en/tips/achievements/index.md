@@ -159,7 +159,7 @@ Key number: 60 MW
 
 Build 200 Wind Turbines on your starting planet. Its Wind Energy Ratio is 100%, so each turbine supplies up to 300 kW. That gives you exactly 60 MW, even if your factory uses less.
 
-Open the [60 MW wind array in the blueprint generator](https://dspbp.com/en/?s=60r2wind). Enter the turbine count from the table and click Generate blueprint. The power estimate assumes 100% wind.
+Open the [60 MW wind array in the blueprint generator](https://dspbp.com/en/#plan=%7B%22targets%22%3A%5B%7B%22id%22%3A2203%2C%22rate%22%3A60%7D%5D%2C%22recipes%22%3A%7B%222203%22%3A9324%7D%2C%22auto%22%3Afalse%7D). Enter the turbine count from the table and click Generate blueprint. The power estimate assumes 100% wind.
 
 Use the Wind Energy Ratio in the planet info to find the minimum count.
 
@@ -184,7 +184,7 @@ Keep the panels together so they get full sun at the same time. The achievement 
 
 Look for a Planet Obliquity close to 0° in the planet info. At a Solar Energy Ratio of 100%, build 20 rows of 25 panels near the equator. Around local noon, all 500 can reach full output together for 180 MW.
 
-Open the [500-panel block in the blueprint generator](https://dspbp.com/en/?s=180r2solar_25x20grid). Solar Panel is already selected from the Consume tab. Keep 20 rows and 25 columns and click Generate blueprint. The displayed 98.3 MW is the daily average. At noon the block can supply 180 MW.
+Open the [500-panel block in the blueprint generator](https://dspbp.com/en/#plan=%7B%22targets%22%3A%5B%7B%22id%22%3A2205%2C%22rate%22%3A180%7D%5D%2C%22recipes%22%3A%7B%222205%22%3A9314%7D%2C%22grid%22%3A%7B%22cols%22%3A25%2C%22rows%22%3A20%7D%2C%22auto%22%3Afalse%7D). Solar Panel is already selected from the Consume tab. Keep 20 rows and 25 columns and click Generate blueprint. The displayed 98.3 MW is the daily average. At noon the block can supply 180 MW.
 
 Spread those 500 panels around the equator and some will always be in the dark. On a tidally locked planet, build in the middle of the sunlit side.
 
@@ -216,7 +216,7 @@ Build the six exchangers away from your factory grid. Put one Accumulator (full)
 
 Actual output on the panel follows demand. All six just need to be ready to discharge at the same time, even on separate grids. There is no need to run 300 MW of machinery.
 
-For continuous power, open the [300 MW discharge array in the blueprint generator](https://dspbp.com/en/?s=300r2exchanger). Energy Exchanger is already selected from the Consume tab. Click Generate blueprint to lay out six exchangers, a Logistics Station and belts. Supply the station with full Accumulators.
+For continuous power, open the [300 MW discharge array in the blueprint generator](https://dspbp.com/en/#plan=%7B%22targets%22%3A%5B%7B%22id%22%3A2209%2C%22rate%22%3A300%2C%22n%22%3A6%7D%5D%2C%22recipes%22%3A%7B%222209%22%3A9315%7D%2C%22auto%22%3Afalse%7D). Energy Exchanger is already selected from the Consume tab. Click Generate blueprint to lay out six exchangers, a Logistics Station and belts. Supply the station with full Accumulators.
 
 On a working grid, check for an exchanger that ran dry. At full output an Accumulator lasts just 10 seconds. Belt full ones in through one port and empties out through another. With 20 empties backed up, the exchanger cannot start the next Accumulator once its stored charge runs out.
 

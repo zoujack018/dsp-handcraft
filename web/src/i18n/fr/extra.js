@@ -1427,6 +1427,7 @@ export default {
   '要做的东西太多，{0}': 'Trop de choses à faire, {0}',
   '加载中': 'Chargement',
   '排第 {0}/{1} 张': 'Disposition {0}/{1}',
+  '再排第 {0}/{1} 张': 'Disposition {0}/{1}',
   '超时或线程出错': 'Délai dépassé ou erreur de processus',
   '「{0}」这一块排不出来。把产量调小一点，或者再点一次「生成蓝图」。': 'Impossible de disposer le bloc «\u00a0{0}\u00a0». Baissez la production ou cliquez à nouveau sur «\u00a0Générer le plan\u00a0».',
   '拼图': 'Assemblage',

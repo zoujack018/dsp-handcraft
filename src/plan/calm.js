@@ -5,7 +5,7 @@
 // 多排一次要时间，只有真不稳的才做，十张里不到一张。
 import { RECIPES } from '../gamedata.js';
 import { num } from './steady.js';
-import { CALM_ACT, CALM_AHEAD, CALM_FROM, CALM_GAIN, CALM_LASTING, CALM_LONG, CALM_MINUTES, CALM_MOST, CALM_ONCE, CALM_PER_MACHINE, CALM_SHARE, CALM_SOON, CALM_START, CALM_STUCK, CALM_TIGHT, CALM_UPTO } from './tuning.js';
+import { CALM_ACT, CALM_AHEAD, CALM_FROM, CALM_GAIN, CALM_LONG, CALM_MINUTES, CALM_MOST, CALM_ONCE, CALM_PER_MACHINE, CALM_SHARE, CALM_SOON, CALM_STUCK, CALM_TIGHT, CALM_UPTO } from './tuning.js';
 
 const PART = 5; // 分：引擎报 lows 的一段（rust/crates/flow/src/sim.rs 的 PART）
 const BIN = 0.25; // 分：curve 的一格
@@ -138,20 +138,6 @@ export function ahead(calc, item) {
   const full = [...by].filter(([, x]) => !x.last && x.exact / x.n >= CALM_TIGHT), all = [...by.values()].reduce((a, x) => a + x.n, 0);
   return full.length >= CALM_LONG[0] && full.length <= CALM_LONG[1] && full.length <= all * CALM_MOST && all <= CALM_UPTO ? full.map(([id]) => [id, 1]) : null;
 }
-
-/**
- * 新排的一张 x 怎么用。now 是正照着追的，lit、bare 是放得下、放不下流速监测器的里最稳的（可以没有）。每张 { left 多不稳, low 最差的开工先后末尾出几成（lasting）, dark 该有监测器却放不下 }。
- * 有监测器的只和有监测器的比，别因为有张放不下的更稳就不要它。放不下的：还不稳就照它接着追，稳了还照原来那张换种子，看放不放得下。返回新的 { now, lit, bare } 和 how（怎么样，写进控制台）
- */
-export function weigh({ now, lit, bare }, x) {
-  const lasts = (y) => x.low >= Math.min(CALM_LASTING, y.low), better = (y) => x.left <= y.left - CALM_GAIN && lasts(y);
-  if (!x.dark && (lit ? better(lit) : better(now) || (x.left < CALM_START && lasts(now)))) return { now: x, lit: x, bare, how: '能用' };
-  if (x.dark && better(now)) return { now: x.left >= CALM_START ? x : now, lit, bare: bare?.left <= x.left ? bare : x, how: '放不下监测器' };
-  return { now, lit, bare, how: '没用上' };
-}
-
-/** 再排了几回，最后用哪张：lit 是放得下流速监测器里最稳的（可以没有），bare 是放不下的里最稳的。lit 还不稳、bare 的不稳少一半以上，才舍得丢监测器 */
-export const chosen = (lit, bare) => (!lit || (bare && lit.left >= CALM_START && bare.left <= lit.left / 2) ? bare : lit);
 
 /** 稳得够多才值得再排一张 */
 const enough = ({ adds, left }, was) => (adds.length && left <= was - Math.max(CALM_GAIN, was / 4) ? { adds, left } : null);

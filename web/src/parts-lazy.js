@@ -46,16 +46,27 @@ function load(url) {
   if (x.status !== 200) throw new Error(`HTTP ${x.status}`);
   (0, eval)(x.responseText);
 }
+/** 没下下来，隔多久再下。这里是同步下载，只能原地等着；整个跑在主线程上的不等，免得卡住页面 */
+const AGAIN_MS = [1000, 3000];
+function rest(ms) {
+  if (typeof importScripts !== 'function') return;
+  const till = performance.now() + ms;
+  while (performance.now() < till);
+}
 const got = {};
-/** 取一块：{ 函数名: 函数 }；没下载下来报「请重试」（partsFailed，别缓存这个错），下次再取会重下 */
+/** 取一块：{ 函数名: 函数 }；下三次还没下来报「请重试」（partsFailed，别缓存这个错），下次再取会重下 */
 export function part(name) {
   if (got[name]) return got[name];
   if (!have(name)) {
     notify({ type: 'parts', state: 'loading', name });
-    try {
-      load(urlOf(name));
-    } catch (e) {
-      console.warn(`[dsp-handcraft] ${FILES[name]} 下载失败`, e);
+    for (const ms of [0, ...AGAIN_MS]) { // 网断一下就好的，自己再下两次
+      if (ms) rest(ms);
+      try {
+        load(urlOf(name));
+      } catch (e) {
+        console.warn(`[dsp-handcraft] ${FILES[name]} 下载失败`, e);
+      }
+      if (have(name)) break;
     }
     notify({ type: 'parts', state: have(name) ? 'ready' : 'failed', name });
   }

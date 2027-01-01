@@ -1,18 +1,18 @@
 // 大图（1000 台以上的线切成块，拼成一张）里网页后台用到的函数：见 web/src/parts.js。
 // 切块、菜单、站格在 src/plan/big，叠带和它的核对在 src/plan/fold，装箱在 src/emit/pack；怎么串起来在 worker/block.js 的 blockTask、worker/big.js 的 bigRun。
-import { BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR, PACK_LIMIT, WHOLE_MENU, WHOLE_MENU_HIGH, WHOLE_MORE } from '../../../src/plan/tuning.js';
+import { BLOCK_TIMEOUT_S, BLOCK_TIMEOUT_FACTOR, PACK_LIMIT, WHOLE_MENU, WHOLE_MENU_HIGH, WHOLE_MENU_SIZES, WHOLE_MORE, WHOLE_SIZES_HIGH } from '../../../src/plan/tuning.js';
 import { relabelBlueprint } from '../../../src/codec/relabel.js';
 import { H, MENU, MENU_HIGH } from '../../../src/plan/big/menu.js';
 import { LANES, NORTH, SOUTH } from '../../../src/emit/pack/bands.js';
-import { extOf, flowOf, smelterArea } from '../../../src/plan/big/estimate.js';
+import { crowded, extOf, flowOf, smelterArea } from '../../../src/plan/big/estimate.js';
 
 export { cutLine, halve, scaleBlocks, spillOf } from '../../../src/plan/big/cut.js';
-export { estimateArea } from '../../../src/plan/big/estimate.js';
-export { WHOLE_MENU, WHOLE_MENU_HIGH, WHOLE_MORE } from '../../../src/plan/tuning-live.js';
+export { crowded, estimateArea } from '../../../src/plan/big/estimate.js';
+export { WHOLE_MENU, WHOLE_MENU_HIGH, WHOLE_MENU_SIZES, WHOLE_MORE } from '../../../src/plan/tuning-live.js';
 export { MENU, EXTRA, MENU_HIGH, EXTRA_HIGH, HIGH_MAX, STRIP, shapeOptions } from '../../../src/plan/big/menu.js';
 export { slotCaps } from '../../../src/plan/big/station-slots.js';
 export { HIGH, HIGH3, LANES } from '../../../src/emit/pack/bands.js';
-export { limitsOf, packWhole, buildWhole, wholeErrors } from '../../../src/emit/pack/whole.js';
+export { landOf, limitsOf, packWhole, buildWhole, wholeErrors } from '../../../src/emit/pack/whole.js';
 export { layCross, buildCross, crossErrors, CROSS_STEPS, CROSS_CIRCLE, CROSS_ZONES, SOUTH_ROWS } from '../../../src/emit/pack/cross.js';
 export { layBlocks, buildBlocks, placesOf, landsSomewhere, fitsCircle, CIRCLE, packSteps } from '../../../src/emit/pack/index.js';
 export { packWith } from '../../../src/emit/pack/pack.js';
@@ -36,6 +36,8 @@ const sprayedShare = ({ units }) => units.reduce((n, u) => n + (u.spray ? u.coun
  */
 const FIX = { base: -0.122, smelter: 0.23, size: 0.041, most: 4.7 };
 const FIX_HIGH = { base: -0.279, smelter: 0.285, size: 0.321, most: 2.7 };
+/** 高纬度宇宙矩阵那种块（crowded）一叠研究站真要几格：七条带、两座站，照研究站台数估的不准。拿全球 12 道题量的，每份 15～29 叠都差不多；平常大图一份 60～77 叠的也对得上 */
+const CROWDED_CELLS = 140;
 /** 整张大约多宽（格；高纬度是线南几格）。blocks：cutLine 的，带着 area（一份估几格）；fold 叠不叠带 */
 export function guessWidth(blocks, high = false, fold = true) {
   const total = (f) => blocks.reduce((sum, b) => sum + b.n * f(b), 0);
@@ -43,7 +45,8 @@ export function guessWidth(blocks, high = false, fold = true) {
   const fix = high ? FIX_HIGH : FIX;
   const size = Math.min(fix.most, area / total(() => 1) / 3000);
   const folded = total((b) => b.area * (FOLDED - FOLDED_SPRAY * sprayedShare(b.calc)));
-  return (fold ? 1 : FLAT) * (folded / (high ? HIGH_ROWS : H)) * Math.exp(fix.base + (fix.smelter * total((b) => smelterArea(b.calc, b.n))) / area + fix.size * size);
+  const more = high ? total((b) => (crowded(b.calc) ? CROWDED_CELLS * (b.calc.units[0].count / b.n) - b.area : 0)) / area : 0;
+  return (1 + more) * (fold ? 1 : FLAT) * (folded / (high ? HIGH_ROWS : H)) * Math.exp(fix.base + (fix.smelter * total((b) => smelterArea(b.calc, b.n))) / area + fix.size * size);
 }
 /** 全球里整条带都用上的：这些块大约占一圈的几成。同 guessWidth 的估法，地换成赤道 161 行、高纬度三条带 */
 const WHOLE_CELLS = LANES.map((l) => l.H * l.cells);
@@ -51,13 +54,19 @@ const WHOLE_CELLS = LANES.map((l) => l.H * l.cells);
  * 整条带要上下凑满、一圈拼满，和平常一张图差的不一样：喷增产剂的块，进出站的东西越多越费地（每样都要接站、过喷涂机），地上走的货多的反而省一点。
  * 再乘 e 的（底 + 喷的那几份平均几样进出 × 喷 + 每格地每分钟走几件 × 流量）次方。12/28 真排的 49 题（赤道一侧 33、高纬度一侧 16）各拟合一套，差多少见 docs/globe.md
  */
-const WHOLE_FIX = { base: 0.133, spray: 0.0401, flow: -0.0231 };
-const WHOLE_FIX_HIGH = { base: 0.194, spray: 0.0729, flow: -0.0351 };
+const WHOLE_FIX = { base: 0.133, spray: 0.0401, flow: -0.0231, full: 0 };
+/**
+ * 高纬度一侧 2026/12/31 换了排法，拿 124 题重新凑的，多一项 full：一座站五个格子都占满了的块（进出的东西加上要喷的那剂，满五样）占几成地。
+ * 高纬度行少，这种块站边上那几列特别宽，地多用五成。留一验证平均差 14% → 8%。
+ */
+const WHOLE_FIX_HIGH = { base: -0.007, spray: 0.0287, flow: -0.0104, full: 0.42 };
+const fullStation = (b) => extOf(b.calc) + (sprayedShare(b.calc) > 0 ? 1 : 0) >= 5;
 export function guessFull(blocks, high, fold = true) {
   const full = guessWidth(blocks, high, fold) * (high ? HIGH_ROWS / (WHOLE_CELLS[1] + WHOLE_CELLS[2] + WHOLE_CELLS[3]) : H / WHOLE_CELLS[0]);
   const fix = high ? WHOLE_FIX_HIGH : WHOLE_FIX, total = (f) => blocks.reduce((sum, b) => sum + b.n * f(b), 0);
   const spray = total((b) => sprayedShare(b.calc) * extOf(b.calc)) / total(() => 1), flow = total((b) => flowOf(b.calc, b.n)) / total((b) => b.area);
-  return full * Math.exp(fix.base + fix.spray * spray + fix.flow * flow);
+  const crammed = total((b) => (fullStation(b) ? b.area : 0)) / total((b) => b.area);
+  return full * Math.exp(fix.base + fix.spray * spray + fix.flow * flow + fix.full * crammed);
 }
 
 /**
@@ -81,14 +90,16 @@ export function guessSeconds(blocks, lanes, slow = 1, high = false) {
   const sum = each.reduce((a, x) => a + x, 0);
   return slow * (Math.max(sum / lanes, ...each) + (high ? CROSS_PACK_SECONDS : PACK_SECONDS));
 }
-/** 全球里整条带的大约几秒。grow：拉满的要按拼出来的宽改产量，块多半排两遍（六题 14 张里 1 遍 5 张、2 遍 6 张、3 遍 3 张，2026/12/27），赤道一侧第二遍每种多排几张 */
+/** 全球里整条带的大约几秒。grow：拉满的要按拼出来的宽改产量，块多半排两遍（六题 14 张里 1 遍 5 张、2 遍 6 张、3 遍 3 张，2026/12/27），赤道一侧第二遍每种多排几张；高纬度一侧只排一轮，一种块切几种大小 */
 export function guessWholeSeconds(blocks, lanes, slow = 1, high = false, grow = false) {
-  const once = (menu) => {
-    const each = blocks.flatMap((b) => menu.map(() => blockSeconds(b) * (high ? CROSS_SHARE : 1)));
+  const secs = (menu, f = 1) => blocks.flatMap((b) => menu.map(() => blockSeconds({ ...b, area: b.area * f }) * (high ? CROSS_SHARE : 1)));
+  const once = (menu, more = []) => {
+    const each = [...secs(menu), ...more];
     return Math.max(each.reduce((a, x) => a + x, 0) / lanes, ...each) + (high ? CROSS_PACK_SECONDS : WHOLE_PACK_SECONDS);
   };
+  if (high && grow) return slow * once(WHOLE_MENU_HIGH, WHOLE_SIZES_HIGH.filter((f) => f > 1).flatMap((f) => secs(WHOLE_MENU_SIZES, f))); // 只排一轮，几种大小一起
   const first = high ? WHOLE_MENU_HIGH : WHOLE_MENU;
-  return slow * (once(first) + (grow ? once(high ? first : [...first, ...WHOLE_MORE]) : 0));
+  return slow * (once(first) + (grow ? once([...first, ...WHOLE_MORE]) : 0));
 }
 
 // ---------- 拼好以后 ----------

@@ -147,7 +147,7 @@ export const FLOW_TOLERANCE_BELOW = 1000; // 件 | 目标在窗口内少于多�
 // @rust FLOW_CYCLE_PROBES rust/crates/flow/src/cycle.rs PROBES 台 | 完整比对前挑几台工厂快速排除 | 加大会增加初筛成本，不能省略完整状态检查
 
 // @group 试跑 · 不够产后换图和再排
-// @source web/src/worker/runner.js 的 runnerUp、web/src/worker/judge.js 的 yieldGuard、web/src/worker/plan-one.js 的 planOne。触发顺序见 docs/decisions.md 关于产量不够的处理。
+// @source web/src/worker/runner.js 的 runnerUp、web/src/worker/judge.js 的 yieldGuard、web/src/worker/plan-one.js 的 planOne、web/src/worker/run.js 的 run。触发顺序见 docs/decisions.md 关于产量不够的处理。
 export const RUNNERS = 4; // 张 | 从平铺搜索没选中的候选中最多再看几张 | 提高可多找替代图，也会增加后处理和试跑
 export const RUNNERS_EVEN = 8; // 张 | 要多少出多少、有一种饿着时最多看几张（EVEN_SWAP_BELOW） | 候选多半一起饿或者只有一两张不饿，看少了找不着；几张一起派
 export const RUNNER_MAX = 1.1; // 倍 | 换上的图相对原图允许的面积加带子上限 | 提高允许更大的图换取足够产量
@@ -156,6 +156,9 @@ export const RETRY_MIN_MS = 3000; // 毫秒 | 再排搜索至少分配多久 | �
 export const RETRY_MAX_MS = 10000; // 毫秒 | 再排搜索最多分配多久 | 提高会延长慢题，硬取消还要乘 RETRY_HARD
 export const RETRY_FACTOR = 1.5; // 倍 | 首图用时乘此数得到再排预算，再夹到上下限内 | 调高只在未触顶时延长，和硬取消倍率相互独立
 export const RETRY_HARD = 1.5; // 倍 | 含收尾和分块的取消时限相对再排搜索预算的倍数 | 越大越晚取消，已排好的试跑仍会完成
+export const FRESH_TIMES = 2; // 回 | 整条产线没排成时，自己换随机数再排的最多回数，同玩家再点一次「生成蓝图」 | 7 道时成时不成的小线各 3 组随机数，21 次里成 19 次，原来成 10 次（2026/12/31）。调大让真排不成的多等。
+export const FRESH_WITHIN_MS = 30000; // 毫秒 | 从点「生成」算起，花的时间不超过此值才再来一回 | 调大让本来就慢的线排不成时多等一遍
+export const FRESH_STEP = 300; // 次 | 每回换随机数，当成又点了几次「生成」（同 CALM_AGAIN） | 太小会撞上玩家自己再点「生成蓝图」用的那几个
 export const CHECK_RETRIES = 3; // 次 | 搜索达标但出图预检失败时，最多换几次种子 | 增加可能救回更多图，但只用整次搜索的剩余时间
 export const CHECK_REMAIN_MS = 5000; // 毫秒 | 预检失败要严格剩余超过这个时间才重排 | 增大会减少快到时限时的最后尝试
 export const CHECK_SEED_STEP = 4099; // 种子偏移 | 预检失败后第 k 次用原种子加 k 倍偏移 | 改变重排路径，做对照必须固定
@@ -260,6 +263,7 @@ export const RING_SURE = 920; // 格 | 赤道给用户建议的最大产量按�
 export const RING_HOPELESS = 1030; // 格 | 赤道拼图超过此宽度便不再换种子 | 调大给超宽图更多尝试
 export const HIGH_CELLS = 800; // 格 | 高纬线南一圈的几何基数 | 源自星球尺寸，不可单独更改以放宽上限
 export const HIGH_FIT = 784; // 格 | 高纬容量预估能否放下的宽度界线 | 调大后更接近整圈，估算偏差可能导致失败
+export const HIGH_FIT_LABS = 915; // 格 | 同 HIGH_FIT，切出来有宇宙矩阵那种块（料全从外面进）的用这个 | 这种块估宽差得多，784 到 900 之间 63 张里还有 14 张排得成，900 以上真排过的 21 张一张不成（2026/12/31）。调低会拦下排得成的
 export const HIGH_SURE = 670; // 格 | 高纬建议上限按多宽算 | 调高会给出更大的建议产量
 export const HIGH_HOPELESS = 1.07; // 倍 | 高纬拼接超出整圈多少倍就停止换种子 | 调低更早停止尝试超宽图
 export const PLANET_FROM = 1000; // 台 | 赤道达到这个规模才估整星容量 | 调低会更常做预估，影响生成前提示
@@ -612,6 +616,9 @@ export const WHOLE_MENU = [{ key: 'f43', effort: 'f', high: 43, seed: 0 }, { key
 export const WHOLE_MORE = [{ key: 'E46', effort: 'E', high: 46, seed: 1 }, { key: 'E48', effort: 'E', high: 48, seed: 1 }, { key: 'E56', effort: 'E', high: 56, seed: 1 }, { key: 'E44', effort: 'E', high: 44, seed: 1 }, { key: 'E52', effort: 'E', high: 52, seed: 1 }, { key: 'E60', effort: 'E', high: 60, seed: 1 }]; // 方案列表 | 赤道一侧从第二轮起，每种块在 WHOLE_MENU 以外再排的几种 | 上下两份要凑满 80 行，多几种才挑得出合适的一对。叠带还要矮 5 至 7 行，所以限高写 44 至 60。一共排 9 种比 3 种窄 1.7%，18 种 2.1%，27 种 2.6%（宇宙矩阵、小型运载火箭、处理器、太阳帆，2026/12/28）。多一种就多花一份排块的时间。名称不能和 WHOLE_MENU 的重复。
 export const WHOLE_MORE_GAIN = 1.03; // 倍率 | 拉满时，第二轮的产量照第一轮占的几成改，再乘这么多：多排了几种，会窄一点 | 实测窄 0 至 3%。写小了块多的题拼不满，写大了块少的题要多排一轮。
 export const WHOLE_MENU_HIGH = [{ key: 'E50', effort: 'E', high: 50, seed: 1 }, { key: 'E33', effort: 'E', high: 33, seed: 0 }, { key: 'E25', effort: 'E', high: 25, seed: 1 }]; // 方案列表 | 高纬度三条带（50、25、25 行）时每种块都排的几种形状 | 25 行以内的才进得了北边两条带。
+export const WHOLE_MENU_SIZES = [{ key: 'E33', effort: 'E', high: 33, seed: 0 }, { key: 'E25', effort: 'E', high: 25, seed: 1 }]; // 方案列表 | 高纬度拉满时，下面另切的几种大小各排哪几种形状 | 33 行的叠完带正好 25 行，最顶用：去掉它产量少 9%，去掉 25 行的少 4%，再加 50 行的只多 0.6%，张数多三成（16 题各 2 个种子，块不重排只比拼法，2026/12/31）。
+export const WHOLE_SIZES_HIGH = [2, 1.4, 0.7]; // 倍 | 高纬度拉满时，每种块除了照平常切的，另切几种大小一起排，拼的时候挑：一份是平常的几倍大 | 切多大最省地排之前看不出来，练习题里有的翻倍多做七成，有的翻倍少做三成。大的都排，小的帮手排得开才排。
+export const WHOLE_TIGHT = 2000; // 格 | 高纬度铺满时，六七样料全从外面进的那种块（宇宙矩阵）一份估出来最多占几格 | 照 7000 切的多半排不出来，要对半切小重排，拼出来也松。12 道题 1500、2000、2700、3600 比过，2000 做得最多（2026/12/31）。
 export const WHOLE_AREA = 7000; // 格 | 一份估出来最多占几格，大了多分几份 | 研究站、对撞机、精炼厂台数不多、占地大，光看台数切出来一张要排十几到七十几秒。7000 比不限快四分之一、拼出来一样宽，3500 宽 2%（2026/12/27）。
 export const WHOLE_ROUNDS = 3; // 轮 | 拉满时最多按几种产量各排一遍块、各拼一回 | 第一轮照估的量排，后面照拼出来的宽改。多一轮更满，多花一遍排块的时间。
 export const WHOLE_AIM = 0.985; // 比例 | 拉满时下一轮瞄准一圈的几成 | 调高更满，拼不下、多跑一轮的机会也大。

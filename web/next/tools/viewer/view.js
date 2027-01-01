@@ -24,12 +24,14 @@ ${pasteArea({ title: '贴一张新的', sub: raw('点这里，再<span class="vw
 <section class="nx-mid">
 <div class="vw-slot" data-slot="stats">${statsOf(null)}</div>
 <div class="nx-canvas vw-canvas" data-state="empty">
-<div class="vw-starbox nx-grid" aria-hidden="true"></div>
+<div class="vw-grid nx-grid" aria-hidden="true"></div>
 <div class="vw-cam" tabindex="0" aria-label="蓝图平面图：拖动平移，点一下后滚轮缩放"><div class="nx-pan"></div></div>
+<canvas class="vw-ball" tabindex="0" aria-label="戴森球：拖动转着看，点一下后滚轮缩放"></canvas>
+<div class="vw-ruler" aria-hidden="true"></div>
 <svg class="vw-over" aria-hidden="true"></svg>
 <svg class="vw-lensbox nx-sheet" aria-hidden="true"></svg>
 <div class="vw-lay" aria-live="polite"></div>
-${hint(html`<span class="vw-mouse">点建筑看进出料，点层号看单层</span><span class="vw-keys"><b class="vw-key-name"></b><span id="vw-key-help">方向键移图，Shift ＋ 方向键选建筑，回车看进出料</span></span>`)}
+${hint(html`<span class="vw-mouse">点建筑看进出料，点层号看单层</span><span class="vw-keys"><b class="vw-key-name"></b><span id="vw-key-help">方向键移图，Shift ＋ 方向键选建筑，回车看进出料</span></span><span class="vw-turn">拖动转着看，点层号单看一层</span>`)}
 <p class="vw-back bl">Esc 返回建筑</p>
 <div class="vw-slot" data-slot="msg">${msg(EMPTY, { example: true })}</div>
 <p class="vw-tip" role="tooltip" hidden></p>
@@ -39,6 +41,7 @@ ${hint(html`<span class="vw-mouse">点建筑看进出料，点层号看单层</s
 <aside class="nx-side nx-right">
 <div class="vw-slot" data-slot="hot">${hotOf(null)}</div>
 <div class="nx-scroll vw-side" hidden></div>
+<div class="nx-scroll vw-rball" data-slot="ball" hidden></div>
 <div class="nx-scroll vw-rmain">
 <div class="vw-slot" data-slot="lines"></div>
 ${gap()}

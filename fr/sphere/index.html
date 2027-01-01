@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-title-zh="戴森球计划戴森球生成器 · 戴森球蓝图" data-title-zh-hant="戴森球計劃戴森球生成器 · 戴森球藍圖" data-title-en="DSP Dyson Sphere Generator · Dyson Sphere Program" data-title-de="DSP-Sphären-Generator · Dyson Sphere Program" data-title-ja="ダイソンスフィアプログラム ダイソンスフィアジェネレーター · ダイソンスフィア設計図" data-title-ko="다이슨 스피어 프로그램 다이슨 스피어 생성기 · 다이슨 스피어 청사진" data-title-es="Generador de esferas DSP · Dyson Sphere Program" data-title-ru="Генератор сфер Дайсона DSP · Dyson Sphere Program">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Générateur de sphères DSP · Dyson Sphere Program</title>
+<script>(function(){var t="dsphc-theme",r=window;try{window.top.matchMedia&&(r=window.top)}catch(e){}var c=r.matchMedia("(prefers-color-scheme: dark)"),n=null,i=function(){return c.matches?"dark":"light"},o=function(){var e=n;try{e=JSON.parse(localStorage.getItem(t))}catch(d){}return e&&(e.t==="dark"||e.t==="light")?e.t:null},a=function(){document.documentElement.setAttribute("data-theme",o()||i()),dispatchEvent(new Event("themechange"))};window.dsphcTheme=function(e){n=e===i()?null:{t:e};try{n?localStorage.setItem(t,JSON.stringify(n)):localStorage.removeItem(t)}catch(d){}document.startViewTransition&&!matchMedia("(prefers-reduced-motion: reduce)").matches?document.startViewTransition(a):a()},r===window.top&&c.addEventListener("change",function(){window.dsphcTheme(i())}),addEventListener("storage",function(e){e.key===t&&a()}),a()})();</script>
+<script>(function(){var t=new Date().getMonth(),e=location.search,a=document.documentElement;(t===11||t===0||/[?&]xmas\b/.test(e))&&a.setAttribute("data-xmas","on"),(/[?&]xmas=wish\b/.test(e)||t===0&&!/[?&]xmas=newyear\b/.test(e))&&a.setAttribute("data-wish","")})();</script>
+<script>(function(){var i="fr",n={"zh":"/sphere/","zh-hant":"/zh-hant/sphere/","en":"/en/sphere/","fr":"/fr/sphere/","de":"/de/sphere/","ja":"/ja/sphere/","ko":"/ko/sphere/","es":"/es/sphere/","ru":"/ru/sphere/"},c={zh:"zh-CN","zh-hant":"zh-Hant",en:"en",fr:"fr",de:"de",ja:"ja",ko:"ko",es:"es",ru:"ru"};window.dsphcAlt=n,window.dsphcLang=i;for(var p=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||"zh"],m=!1,r=null,l=0;l<p.length;l++){var v=String(p[l]).toLowerCase(),o=v.split("-")[0];o==="zh"&&(m=!0,/^zh-(hant|tw|hk|mo)\b/.test(v)&&(o="zh-hant")),!r&&c[o]&&(r=o)}var a=null;try{a=new URLSearchParams(location.search).get("lang")||localStorage.getItem("dsphc-lang")}catch(e){}var w=!!(a&&c.hasOwnProperty(a)),g=document.documentElement;if(w&&a!==i&&n[a]){var u=new URL(n[a],location.href),L=new URLSearchParams(location.search),d=null;try{d=localStorage.getItem("dsphc-lang")}catch(e){}(!d||d===a)&&L.delete("lang"),u.search=L.toString(),u.hash=location.hash;try{sessionStorage.setItem("dsphc-ref",document.referrer)}catch(e){}window.dsphcLeaving=!0,g.classList.add("i18n-wait"),location.replace(u.href);return}window.dsphcSetLang=function(e){try{localStorage.setItem("dsphc-lang",e)}catch(b){}if(!(!n[e]||e===i)){var t=new URL(n[e],location.href),f=new URLSearchParams(location.search);f.delete("lang"),t.search=f.toString(),t.hash=location.hash,location.href=t.href}},i!=="zh"&&(g.classList.add("i18n-wait"),setTimeout(function(){g.classList.remove("i18n-wait")},1500));var h=r&&r!=="zh"?r:"en",s={"zh-hant":["\u6B64\u9801\u662F\u7C21\u9AD4\u4E2D\u6587\u3002","\u5207\u63DB\u5230\u7E41\u9AD4\u4E2D\u6587","\u95DC\u9589"],en:["This page is in Chinese.","Switch to English","Dismiss"],fr:["Cette page est en chinois.","Passer en fran\xE7ais","Fermer"],de:["Diese Seite ist auf Chinesisch.","Auf Deutsch umschalten","Schlie\xDFen"],ja:["\u3053\u306E\u30DA\u30FC\u30B8\u306F\u4E2D\u56FD\u8A9E\u3067\u3059\u3002","\u65E5\u672C\u8A9E\u306B\u5207\u308A\u66FF\u3048\u308B","\u9589\u3058\u308B"],ko:["\uC774 \uD398\uC774\uC9C0\uB294 \uC911\uAD6D\uC5B4\uC785\uB2C8\uB2E4.","\uD55C\uAD6D\uC5B4\uB85C \uC804\uD658","\uB2EB\uAE30"],es:["Esta p\xE1gina est\xE1 en chino.","Cambiar a espa\xF1ol","Cerrar"],ru:["\u042D\u0442\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043D\u0430 \u043A\u0438\u0442\u0430\u0439\u0441\u043A\u043E\u043C.","\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439","\u0417\u0430\u043A\u0440\u044B\u0442\u044C"]}[h];!w&&i==="zh"&&(!m||r==="zh-hant")&&s&&n[h]&&window.parent===window&&addEventListener("DOMContentLoaded",function(){var e=document.createElement("div");e.className="nx-langhint",e.lang=c[h],e.setAttribute("data-i18n","off"),e.setAttribute("data-nosnippet",""),e.setAttribute("role","region"),e.setAttribute("aria-label","Language"),e.innerHTML='<span></span><button type="button" class="nx-langhint-go"></button><button type="button" class="nx-langhint-x">\xD7</button>';var t=e.getElementsByTagName("button");e.firstChild.textContent=s[0],t[0].textContent=s[1],t[1].setAttribute("aria-label",s[2]),t[1].title=s[2],t[0].onclick=function(){window.dsphcSetLang(h)},t[1].onclick=function(){try{localStorage.setItem("dsphc-lang","zh")}catch(f){}e.remove()},document.body.appendChild(e)})})();</script>
+<link rel="expect" href="#nx-tabs" blocking="render">
+<script>(function(){var r=document.documentElement,n=null,a=function(){r.classList.remove("vt-nav"),n&&n.remove(),n=null;for(var t=document.querySelectorAll(".nx-tab.going"),e=0;e<t.length;e++)t[e].classList.remove("going")},i=function(t){var e=t.viewTransition;if(e){e.ready.catch(function(){}),a();var s=document.querySelector("#nx-tabs .nx-tab.on");s&&(r.classList.add("vt-nav"),n=document.createElement("i"),n.className="nx-ink",n.setAttribute("aria-hidden","true"),s.appendChild(n),e.finished.then(a,a))}};addEventListener("pageswap",i),addEventListener("pagereveal",i),addEventListener("pageshow",function(t){t.persisted&&a()}),document.addEventListener("click",function(t){var e=t.target.closest&&t.target.closest("#nx-tabs .nx-tab[href]");!e||e.target||t.defaultPrevented||e.classList.contains("on")||t.button!==0||t.metaKey||t.ctrlKey||t.shiftKey||t.altKey||(e.classList.add("going"),setTimeout(function(){e.classList.remove("going")},15e3))})})();</script>
+<link rel="stylesheet" href="/a/ui-PJW2Z6KQ.css">
+<link rel="stylesheet" href="/a/sphere-page-XRGYM34Z.css">
+<link rel="icon" href="/favicon.ico">
+<script>if (location.hostname === 'dspbp.com') { let off = null; try { off = new URLSearchParams(location.search).get('notrack') ?? localStorage.getItem('dsphc-notrack'); } catch {} if (off == null || off === '0') { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js'; s.defer = true; s.dataset.cfBeacon = '{"token": "a0dba38430c44c619e12d3b3828e0cca"}'; document.head.append(s); } }</script>
+<meta name="description" content="Générateur de plans de sphère de Dyson pour Dyson Sphere Program: motifs au hasard en boucliers ou voiles solaires, couleurs, texte, images, fusées, voiles et énergie affichées. Copiez et collez en jeu. Dans le navigateur, sans installation.">
+<link rel="canonical" href="https://dspbp.com/fr/sphere/">
+<link rel="alternate" hreflang="zh-CN" href="https://dspbp.com/sphere/">
+<link rel="alternate" hreflang="zh-Hant" href="https://dspbp.com/zh-hant/sphere/">
+<link rel="alternate" hreflang="en" href="https://dspbp.com/en/sphere/">
+<link rel="alternate" hreflang="fr" href="https://dspbp.com/fr/sphere/">
+<link rel="alternate" hreflang="de" href="https://dspbp.com/de/sphere/">
+<link rel="alternate" hreflang="ja" href="https://dspbp.com/ja/sphere/">
+<link rel="alternate" hreflang="ko" href="https://dspbp.com/ko/sphere/">
+<link rel="alternate" hreflang="es" href="https://dspbp.com/es/sphere/">
+<link rel="alternate" hreflang="ru" href="https://dspbp.com/ru/sphere/">
+<link rel="alternate" hreflang="x-default" href="https://dspbp.com/en/sphere/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Générateur de plans DSP">
+<meta property="og:title" content="Générateur de sphères DSP · Dyson Sphere Program">
+<meta property="og:description" content="Générateur de plans de sphère de Dyson pour Dyson Sphere Program: motifs au hasard en boucliers ou voiles solaires, couleurs, texte, images, fusées, voiles et énergie affichées. Copiez et collez en jeu. Dans le navigateur, sans installation.">
+<meta property="og:url" content="https://dspbp.com/fr/sphere/">
+<meta property="og:image" content="https://dspbp.com/img/screenshot-en.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="2880">
+<meta property="og:image:height" content="1800">
+<meta property="og:image:alt" content="The generator with a Gravity Matrix 60/min line">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="ja_JP">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body class="nx nx-long nx-blueprint">
+<header class="nx-top"><div class="nx-top-in">
+<div class="nx-top-l"><a class="nx-brand bl" href="/fr/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>Boîte à outils DSP</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">Français</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
+<nav class="nx-tabs" id="nx-tabs" aria-label="Outils"><a class="nx-tab bl" href="/fr/calc/">Calculateur de production</a><a class="nx-tab bl" href="/fr/">Générateur de plans</a><a class="nx-tab on bl" href="/fr/sphere/" aria-current="page">Générateur de sphères</a><a class="nx-tab bl" href="/fr/viewer/">Visionneuse de plans</a><a class="nx-tab bl" href="/fr/seed/">Chercheur de graines</a><a class="nx-tab bl" href="/en/tips/">Mécanismes du jeu</a></nav>
+<div class="nx-top-r"><a class="nx-old" href="/ov/fr/" data-act="old" title="Cliquer pour passer à 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.2.0</span></a><button type="button" data-act="theme"><span class="bl">Mode sombre</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">Code source</span></a><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">Plus</span></button></div>
+</div></header>
+<main class="nx-shell sp-page">
+<aside class="nx-side nx-left">
+ <div class="sp-catalog">
+  <div class="sp-library" data-slot="library"></div>
+  <div class="sp-kinds" data-slot="kinds"></div><div data-slot="art"></div><div data-slot="band"></div>
+  <div class="nx-scroll sp-strip" data-slot="strip"></div>
+ </div>
+ <section class="sp-pick-layer" data-slot="editor" hidden></section>
+</aside>
+<section class="nx-mid">
+ <div class="sp-headline"><div data-slot="title"></div><div data-slot="stats"><div class="nx-stats short"><div class="nx-stat"><span class="nx-stat-k bl">Voile solaire</span><div class="nx-stat-t bl">–</div></div><div class="nx-stat"><span class="nx-stat-k bl">Petites fusées de transport</span><div class="nx-stat-t bl">–</div></div><div class="nx-stat"><span class="nx-stat-k bl">Production du bouclier</span><div class="nx-stat-t bl">–</div></div></div></div></div>
+ <div class="sp-stage">
+  <div class="sp-crop" data-slot="crop" hidden></div>
+  <div class="nx-canvas sp-canvas">
+   <canvas class="sp-globe" tabindex="0" aria-label="Dyson Sphere: drag to rotate, click then scroll to zoom"></canvas>
+   <div class="sp-ruler" aria-hidden="true" hidden></div><div class="sp-cross" aria-hidden="true"></div><p class="sp-msg" hidden></p>
+   <svg class="sp-mark" aria-hidden="true"><path/></svg><p class="sp-hint" role="status" hidden></p>
+   <div class="sp-controls" data-slot="controls"></div>
+  </div>
+ </div>
+ <div class="sp-bar" data-slot="color"></div>
+</section>
+<aside class="nx-side nx-right">
+ <button class="nx-hot" type="button" data-act="copy" disabled><span class="nx-hot-t bl">Copier le plan</span><span class="nx-hot-s bl">Toutes les couches</span><svg class="nx-g nx-go nx-copy" width="24" height="24" viewBox="-1 -1 24 24" aria-hidden="true"><path d="M6 6h16v16h-16z"/><path d="M1 17h-1v-17h17v1"/></svg></button>
+ <div class="nx-scroll sp-info"><div data-slot="top"></div><div data-slot="side"></div></div>
+</aside><p class="sp-toast" role="status"></p></main>
+<div class="nx-below"><section class="about" lang="fr" data-i18n="off" aria-labelledby="about-title">
+<h1 id="about-title">Générateur de sphères de Dyson pour Dyson Sphere Program</h1>
+<p>Obtenez une série de sphères de Dyson au hasard, choisissez celle qui vous plaît, copiez le plan et collez-le dans le jeu.</p>
+<p>Certains motifs sont faits de boucliers de Dyson, d’autres de voiles solaires. Vous pouvez changer les couleurs, écrire votre texte ou mettre vos images.</p>
+<p>Chacune indique le nombre de voiles solaires et de fusées nécessaires, et l’énergie produite.</p>
+<p>Gratuit et utilisable directement dans le navigateur, sans installation ni inscription.</p>
+<h2>Questions fréquentes</h2>
+<div class="faq">
+<details><summary>Comment coller le plan dans le jeu?</summary><p>Cliquez sur « Copier le plan ». Dans le jeu, ouvrez la fenêtre de la sphère de Dyson, choisissez une étoile et cliquez sur « Coller le code du plan » sous « Toutes les couches ». La sphère ne doit contenir aucun nœud.</p><p>Pour un motif à une couche, ajoutez d’abord une couche vide et réglez son rayon et ses angles comme indiqué sous « Comment coller » à droite. Sélectionnez ensuite cette couche et cliquez sur « Coller le code du plan ».</p><p>Pour un motif en voiles solaires, cliquez sur « Coller le code du plan » sous « Nuée de Dyson ». Les orbites actuelles sont remplacées. Donnez ensuite une orbite à chaque Déployeur EM.</p></details>
+<details><summary>Peut-on coller une seule couche?</summary><p>Oui. Sous « Chaque couche » à droite, cliquez sur « Copier ». Dans le jeu, sélectionnez une couche vide et cliquez sur son bouton « Coller le code du plan ».</p></details>
+<details><summary>Quels motifs y a-t-il?</summary><p>Des dizaines de motifs en boucliers de Dyson: fleurs, fruits, bâtiments, formes géométriques et même « Nuit étoilée ».</p><p>« Voiles » n’utilise que des voiles solaires, « Bandes » fait seulement le tour de l’équateur, « 1 couche » et « Multicouche » se distinguent par le nombre de couches.</p><p>Aucun ne vous plaît? Cliquez sur « Autre série »: les formes et les couleurs sont retirées au hasard.</p></details>
+<details><summary>Peut-on écrire son texte ou mettre ses images?</summary><p>Oui, cliquez sur « Perso ». Le texte compte 16 caractères au plus.</p><p>Vous pouvez mettre une ou deux images. Avec deux, l’une va devant et l’autre derrière. Une image longue peut aussi faire tout le tour de la sphère.</p></details>
+<details><summary>Peut-on changer les couleurs?</summary><p>Oui. Choisissez une palette en bas, ou cliquez sur une pastille pour choisir vous-même.</p><p>Des motifs comme « Lanterne citrouille » et « Pastèque » ont des couleurs fixes, qui ne changent pas.</p></details>
+<details><summary>Quel niveau de « Système contr. sphère de Dyson » faut-il?</summary><p>Le niveau requis pour la sphère est indiqué à droite.</p><p>Chaque niveau permet de placer des nœuds 15° plus loin de l’équateur. Au niveau 6, on atteint les pôles.</p><p>Avec un niveau bas, choisissez « Bandes »: le niveau 1 ou 2 suffit. Les motifs en voiles solaires n’ont pas besoin de cette technologie.</p></details>
+<details><summary>Comment la production d’énergie est-elle calculée?</summary><p>Elle suppose que toutes les fusées et les voiles solaires sont en place.</p><p>Saisissez la luminosité de votre étoile en haut à gauche, et la production suit. La luminosité figure dans les informations de l’étoile dans le jeu.</p><p>Il y a des pertes en route vers le sol. « Reçu par le réseau » à droite indique ce que vous pouvez utiliser.</p></details>
+<details><summary>La sphère tient-elle autour de mon étoile?</summary><p>Par défaut, la taille est prévue pour le système natal. « Phare », « Coupe d'or » et « Vase » sont trop grands pour lui et sont prévus pour une étoile de type A.</p><p>La partie droite indique l’étoile utilisée pour le calcul et le rayon maximal.</p><p>Si un rayon ne convient pas, le jeu le déplace lui-même.</p></details>
+<details><summary>Pourquoi les couleurs sont-elles plus sombres dans le jeu?</summary><p>Un bouclier de Dyson n’affiche la couleur que sur ses lignes de motif, il paraît donc plus sombre que sur la page. Les couleurs inscrites dans le plan sont déjà éclaircies.</p><p>Le motif ne se voit pas tant que le bouclier n’est pas construit.</p></details>
+<details><summary>Quelle différence entre les motifs en voiles solaires et en boucliers?</summary><p>Les motifs en voiles solaires ne demandent aucune fusée. Une voile ne tient que 90–150 minutes en orbite: il faut en relancer sans cesse. Le nombre par minute est indiqué à droite.</p><p>Pour un bouclier de Dyson, il faut d’abord des fusées pour construire les nœuds et les cadres. Les voiles solaires absorbées par le bouclier ne disparaissent pas.</p></details>
+<details><summary>Comment produire en masse les fusées et les voiles?</summary><p>Avec le <a href="../">Générateur de plans</a>: choisissez Petite fusée de transport ou Voile solaire comme cible, indiquez la quantité par minute, et il dispose un plan.</p></details>
+<details><summary>Peut-on voir le plan de sphère de quelqu’un d’autre?</summary><p>Oui. Collez le code dans la <a href="../viewer/">Visionneuse de plans</a>. Vous pouvez faire tourner la sphère et voir combien de fusées et de voiles solaires il faut.</p></details>
+<details><summary>Collectez-vous mes données?</summary><p>Nous enregistrons les motifs apparus au tirage, ainsi que le motif, les couleurs et les réglages de chaque plan que vous copiez. Quand vous enregistrez un motif, nous ajoutons un au compteur d’enregistrements de ce motif. Le texte que vous saisissez et vos images ne sont pas envoyés.</p><p>À l’ouverture de la page, nous enregistrons aussi le site d’origine, le nombre de jours de visite, la taille de l’écran et de la fenêtre, une fourchette approximative du nombre de threads du processeur et les erreurs de la page. Ces relevés ne contiennent pas d’adresse IP.</p></details>
+</div>
+</section>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"fr","mainEntity":[{"@type":"Question","name":"Comment coller le plan dans le jeu?","acceptedAnswer":{"@type":"Answer","text":"Cliquez sur « Copier le plan ». Dans le jeu, ouvrez la fenêtre de la sphère de Dyson, choisissez une étoile et cliquez sur « Coller le code du plan » sous « Toutes les couches ». La sphère ne doit contenir aucun nœud. Pour un motif à une couche, ajoutez d’abord une couche vide et réglez son rayon et ses angles comme indiqué sous « Comment coller » à droite. Sélectionnez ensuite cette couche et cliquez sur « Coller le code du plan ». Pour un motif en voiles solaires, cliquez sur « Coller le code du plan » sous « Nuée de Dyson ». Les orbites actuelles sont remplacées. Donnez ensuite une orbite à chaque Déployeur EM."}},{"@type":"Question","name":"Peut-on coller une seule couche?","acceptedAnswer":{"@type":"Answer","text":"Oui. Sous « Chaque couche » à droite, cliquez sur « Copier ». Dans le jeu, sélectionnez une couche vide et cliquez sur son bouton « Coller le code du plan »."}},{"@type":"Question","name":"Quels motifs y a-t-il?","acceptedAnswer":{"@type":"Answer","text":"Des dizaines de motifs en boucliers de Dyson: fleurs, fruits, bâtiments, formes géométriques et même « Nuit étoilée ». « Voiles » n’utilise que des voiles solaires, « Bandes » fait seulement le tour de l’équateur, « 1 couche » et « Multicouche » se distinguent par le nombre de couches. Aucun ne vous plaît? Cliquez sur « Autre série »: les formes et les couleurs sont retirées au hasard."}},{"@type":"Question","name":"Peut-on écrire son texte ou mettre ses images?","acceptedAnswer":{"@type":"Answer","text":"Oui, cliquez sur « Perso ». Le texte compte 16 caractères au plus. Vous pouvez mettre une ou deux images. Avec deux, l’une va devant et l’autre derrière. Une image longue peut aussi faire tout le tour de la sphère."}},{"@type":"Question","name":"Peut-on changer les couleurs?","acceptedAnswer":{"@type":"Answer","text":"Oui. Choisissez une palette en bas, ou cliquez sur une pastille pour choisir vous-même. Des motifs comme « Lanterne citrouille » et « Pastèque » ont des couleurs fixes, qui ne changent pas."}},{"@type":"Question","name":"Quel niveau de « Système contr. sphère de Dyson » faut-il?","acceptedAnswer":{"@type":"Answer","text":"Le niveau requis pour la sphère est indiqué à droite. Chaque niveau permet de placer des nœuds 15° plus loin de l’équateur. Au niveau 6, on atteint les pôles. Avec un niveau bas, choisissez « Bandes »: le niveau 1 ou 2 suffit. Les motifs en voiles solaires n’ont pas besoin de cette technologie."}},{"@type":"Question","name":"Comment la production d’énergie est-elle calculée?","acceptedAnswer":{"@type":"Answer","text":"Elle suppose que toutes les fusées et les voiles solaires sont en place. Saisissez la luminosité de votre étoile en haut à gauche, et la production suit. La luminosité figure dans les informations de l’étoile dans le jeu. Il y a des pertes en route vers le sol. « Reçu par le réseau » à droite indique ce que vous pouvez utiliser."}},{"@type":"Question","name":"La sphère tient-elle autour de mon étoile?","acceptedAnswer":{"@type":"Answer","text":"Par défaut, la taille est prévue pour le système natal. « Phare », « Coupe d'or » et « Vase » sont trop grands pour lui et sont prévus pour une étoile de type A. La partie droite indique l’étoile utilisée pour le calcul et le rayon maximal. Si un rayon ne convient pas, le jeu le déplace lui-même."}},{"@type":"Question","name":"Pourquoi les couleurs sont-elles plus sombres dans le jeu?","acceptedAnswer":{"@type":"Answer","text":"Un bouclier de Dyson n’affiche la couleur que sur ses lignes de motif, il paraît donc plus sombre que sur la page. Les couleurs inscrites dans le plan sont déjà éclaircies. Le motif ne se voit pas tant que le bouclier n’est pas construit."}},{"@type":"Question","name":"Quelle différence entre les motifs en voiles solaires et en boucliers?","acceptedAnswer":{"@type":"Answer","text":"Les motifs en voiles solaires ne demandent aucune fusée. Une voile ne tient que 90–150 minutes en orbite: il faut en relancer sans cesse. Le nombre par minute est indiqué à droite. Pour un bouclier de Dyson, il faut d’abord des fusées pour construire les nœuds et les cadres. Les voiles solaires absorbées par le bouclier ne disparaissent pas."}},{"@type":"Question","name":"Comment produire en masse les fusées et les voiles?","acceptedAnswer":{"@type":"Answer","text":"Avec le Générateur de plans: choisissez Petite fusée de transport ou Voile solaire comme cible, indiquez la quantité par minute, et il dispose un plan."}},{"@type":"Question","name":"Peut-on voir le plan de sphère de quelqu’un d’autre?","acceptedAnswer":{"@type":"Answer","text":"Oui. Collez le code dans la Visionneuse de plans. Vous pouvez faire tourner la sphère et voir combien de fusées et de voiles solaires il faut."}},{"@type":"Question","name":"Collectez-vous mes données?","acceptedAnswer":{"@type":"Answer","text":"Nous enregistrons les motifs apparus au tirage, ainsi que le motif, les couleurs et les réglages de chaque plan que vous copiez. Quand vous enregistrez un motif, nous ajoutons un au compteur d’enregistrements de ce motif. Le texte que vous saisissez et vos images ne sont pas envoyés. À l’ouverture de la page, nous enregistrons aussi le site d’origine, le nombre de jours de visite, la taille de l’écran et de la fenêtre, une fourchette approximative du nombre de threads du processeur et les erreurs de la page. Ces relevés ne contiennent pas d’adresse IP."}}]}</script></div>
+<link rel="modulepreload" href="/a/c-YZLZV6TU.js">
+<link rel="modulepreload" href="/a/c-V5NTQU6R.js">
+<link rel="modulepreload" href="/a/c-CHODXPE2.js">
+<link rel="modulepreload" href="/a/c-75II374R.js">
+<link rel="modulepreload" href="/a/c-FWN663N3.js">
+<link rel="modulepreload" href="/a/c-OTPXFUAX.js">
+<link rel="modulepreload" href="/a/c-XEXGKNH7.js">
+<link rel="modulepreload" href="/a/c-MRBGT7ME.js">
+<link rel="modulepreload" href="/a/c-5HQCKRXV.js">
+<link rel="modulepreload" href="/a/c-SSPJ4LH3.js">
+<link rel="modulepreload" href="/a/c-I7BNSSJX.js">
+<link rel="modulepreload" href="/a/c-HAGGREZ7.js">
+<link rel="modulepreload" href="/a/c-KGMVKYAJ.js">
+<link rel="modulepreload" href="/a/c-VHNSBD2M.js">
+<link rel="modulepreload" href="/a/c-4ZUQDJ3O.js">
+<link rel="modulepreload" href="/a/c-35Z7AUN4.js">
+<link rel="modulepreload" href="/a/c-A3BXRSDN.js">
+<link rel="modulepreload" href="/a/c-2CZFQSFU.js">
+<link rel="modulepreload" href="/a/c-CX3QGURW.js">
+<link rel="modulepreload" href="/a/c-4JRFLO3G.js">
+<link rel="modulepreload" href="/a/c-WL5FLTDT.js">
+<link rel="modulepreload" href="/a/c-44RKZ6O3.js">
+<link rel="modulepreload" href="/a/c-PBWLNS6B.js">
+<script type="module" src="/a/sphere-RTMU2FQI.js"></script>
+</body>
+</html>

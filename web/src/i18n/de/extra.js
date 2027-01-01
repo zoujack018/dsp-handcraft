@@ -1424,6 +1424,7 @@ export default {
   '要做的东西太多，{0}': 'Zu viel auf einmal, {0}',
   '加载中': 'Wird geladen',
   '排第 {0}/{1} 张': 'Plan {0}/{1}',
+  '再排第 {0}/{1} 张': 'Plan {0}/{1}',
   '超时或线程出错': 'Zeitüberschreitung oder Thread-Fehler',
   '「{0}」这一块排不出来。把产量调小一点，或者再点一次「生成蓝图」。': 'Der Block „{0}“ lässt sich nicht anordnen. Menge senken oder erneut „Bauplan erzeugen“ klicken.',
   '拼图': 'Zusammensetzen',

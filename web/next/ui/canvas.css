@@ -7,7 +7,7 @@
     linear-gradient(to right, var(--mark1) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px),
     linear-gradient(to bottom, var(--mark1) 1px, transparent 1px) var(--bx) var(--by) / var(--b1, 24px) var(--b1, 24px);
 }
-/* 底下的网格（用户 12/25「白纸蓝线」「大小格小格的那个，深一点」，看过真页面又说「浅一点，不要这么深的」）：大格套小格的细线，大格 --mark5、小格 --mark1，--k5、--k1 是缩小以后画几成深。各页画布给 --bx、--by（从哪起）、--b5、--b1（大格、小格多大），再把 --marks 铺上；夜里只有生成器的工序图有（generator/page.css） */
+/* 底下的网格（用户 12/25「白纸蓝线」「大小格小格的那个，深一点」，看过真页面又说「浅一点，不要这么深的」）：大格套小格的细线，大格 --mark5、小格 --mark1，--k5、--k1 是缩小以后画几成深。各页画布给 --bx、--by（从哪起）、--b5、--b1（大格、小格多大），再把 --marks 铺上；夜里只有生成器的工序图、戴森球生成器、预览器有（各自的 page.css） */
 /* 格子单放在星点那一层，移动时不会把变化的样式变量传到图纸里的每一笔。 */
 .nx-grid {
   --bx: var(--gx, 0px); --by: var(--gy, 0px); --b5: var(--g5, 120px); --b1: var(--g1, 24px); --k5: var(--gk5, 1); --k1: var(--gk1, 1);

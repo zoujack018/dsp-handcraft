@@ -3,7 +3,7 @@
 // 都是纯函数：给数据，出 HTML。点了做什么由页面用 data-act 接（一个块一个监听，不给每行挂）
 import { numEm } from './digit.js';
 import { html } from './html.js';
-import { chev, cross, plus, minus, go, copy, find, check } from './glyphs.js';
+import { again, chev, cross, plus, minus, go, copy, find, check } from './glyphs.js';
 import { icon, labelOf } from './icon.js';
 import { num, rateText } from '../lib/format.js';
 
@@ -94,16 +94,17 @@ export const doneBlock = ({ title, sub = '', act = 'more-search', side = '', sid
 /** 还没东西可复制时右上角那块：一行小字，右边一截斜线 */
 export const copySlot = (text = '画好后在这里复制') => html`<div class="nx-wait"><span class="nx-wait-t bl">${text}</span></div>`;
 
-/** 每页唯一的橙色「下一步」；glyph 是右边的小图：go 往前、copy 复制、find 搜索（游戏资料）。low 放在左栏最下面（线在上面）；big 太大的线灰掉（还能点，点了先问） */
-export const hotButton = ({ title, sub = '', act = 'go', glyph = 'go', disabled = false, low = false, big = false, note = '' }) => html`<button class="nx-hot${low ? ' low' : ''}${big ? ' big' : ''}" type="button" data-act="${act}"${disabled ? html` disabled` : ''}${note ? html` data-note="${note}"` : ''}><span class="nx-hot-t bl">${title}</span>${sub ? html`<span class="nx-hot-s bl">${sub}</span>` : ''}${glyph === 'copy' ? copy() : glyph === 'find' ? find() : go()}</button>`;
+/** 每页唯一的橙色「下一步」；glyph 是右边的小图：go 往前、copy 复制、find 搜索（游戏资料）、again 换一批。low 放在左栏最下面（线在上面）；big 太大的线灰掉（还能点，点了先问） */
+export const hotButton = ({ title, sub = '', act = 'go', glyph = 'go', disabled = false, low = false, big = false, note = '' }) => html`<button class="nx-hot${low ? ' low' : ''}${big ? ' big' : ''}" type="button" data-act="${act}"${disabled ? html` disabled` : ''}${note ? html` data-note="${note}"` : ''}><span class="nx-hot-t bl">${title}</span>${sub ? html`<span class="nx-hot-s bl">${sub}</span>` : ''}${glyph === 'copy' ? copy() : glyph === 'find' ? find() : glyph === 'again' ? again() : go()}</button>`;
 
 /** 顶上一排读数：[[小字, 值, 单位, act]]。值是数就用大号数字；不是数的（通过）用粗字；给了 act 的带小箭头、能点开换。
  *  short：格子之间画一小段竖线（预览器）；不给就由页面画整条竖线（计算器的表） */
+const longStat = (v) => (String(v).length > 4 ? ' nx-stat-long' : ''); // 五个字（产量没核对）手机上一格放不下，缩小一点（panel.css）。这里的字都还是中文，外语是画完再翻的
 export const stats = (cells, { short = false } = {}) => html`<div class="nx-stats${short ? ' short' : ''}">${cells.map(([k, v, u, act]) => html`<div class="nx-stat"><span class="nx-stat-k bl">${k}</span>${act
-  ? html`<button class="nx-stat-sel" type="button" data-act="${act}"><span class="bl">${v}${u ? html`<span class="nx-unit">${u}</span>` : ''}</span>${chev()}</button>`
+  ? html`<button class="nx-stat-sel${u ? '' : longStat(v)}" type="button" data-act="${act}"><span class="bl">${v}${u ? html`<span class="nx-unit">${u}</span>` : ''}</span>${chev()}</button>`
   : typeof v === 'number' || /^[\d.,×]+$/.test(v)
     ? html`<div class="nx-stat-v num bl">${typeof v === 'number' ? num(v) : v}${u ? html`<span class="nx-unit"${String(v) === '1' ? html` data-one` : ''}>${u}</span>` : ''}</div>`
-    : html`<div class="nx-stat-t bl">${v}</div>`}</div>`)}</div>`;
+    : html`<div class="nx-stat-t bl${longStat(v)}">${v}</div>`}</div>`)}</div>`;
 
 /** 三选一：options [[值, 字]]，value 选中的值；disabled 里的值灰掉、点不了 */
 export const seg = (options, value, { name = 'seg', disabled = [], key = '' } = {}) => html`<div class="nx-seg" role="radiogroup">${options.map(([v, t]) => html`<button type="button" role="radio" class="${v === value ? 'on' : ''}" aria-checked="${v === value ? 'true' : 'false'}" data-act="${name}" data-v="${v}"${key ? html` data-key="${key}"` : ''}${disabled.includes(v) ? html` disabled` : ''}><span class="bl">${t}</span></button>`)}</div>`;

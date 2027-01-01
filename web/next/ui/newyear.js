@@ -1,4 +1,4 @@
-// 跨年那几天的九样摆件（12/26 到元旦，xmas-set.js 的 newYear）：灯牌、钟楼、灯笼架、摩天轮、香槟、烟花筒、仙女棒、日历、礼花筒。
+// 跨年的九样摆件（12/26 到 12/31，xmas-set.js 的 season）：灯牌、钟楼、灯笼架、摩天轮、香槟、烟花筒、仙女棒、日历、礼花筒。
 // 这里是每样怎么拼、点一下怎么动、天上的烟花、远处的楼；布景本身（雪、坡、错动）还是 xmas-scene.js 那套。样式 newyear.css，图在 ui/xmas/
 import { F, any, art, dark, hop, play, still, sway, toss } from './xmas-kit.js';
 
@@ -7,7 +7,7 @@ const pc = (v) => `${F(v * 100)}%`;
 const TIPS = [[0.029, 0.078], [0.246, 0.026], [0.5, 0.01], [0.754, 0.026], [0.971, 0.078]];
 const TUBES = [[0, 0.328, 0.134], [0.328, 0.67, 0.003], [0.67, 1, 0.211]];
 const SPARK = Array.from({ length: 11 }, (_, i) => { const a = (i * Math.PI * 2) / 11 + 0.2, r = i % 2 ? 9 : 6, at = (k) => `${F(10 + k * Math.sin(a))} ${F(10 - k * Math.cos(a))}`; return `M${at(2.2)}L${at(r)}`; }).join('');
-const today = (d = new Date()) => [d.getMonth() + 1, d.getDate()];
+const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return [d.getMonth() + 1, d.getDate()]; };
 /** 日历上这会儿写的 [月, 日]；给了 to 就改成它 */
 const shown = (p, to) => ['.pg .mo', '.pg .dy'].map((k, i) => { const b = p.querySelector(k); if (to) b.textContent = to[i]; return Number(b.textContent); });
 
@@ -150,9 +150,9 @@ export const YEAR = {
     p.out = setTimeout(() => p.classList.remove('lit'), 6000);
     for (let i = 0; i < 26; i++) { const [x, y] = TIPS[i % 5]; toss(bd, 'bit', `left:${pc(x)};top:${pc(y)}`, [{ transform: 'translate(-50%, -50%)', opacity: 1 }, { transform: `translate(${F(any(-20, 20))}px, ${F(-any(2, 18))}px)`, opacity: 1, offset: 0.4 }, { transform: `translate(${F(any(-26, 26))}px, ${F(any(8, 40))}px)`, opacity: 0 }], any(600, 1100), { delay: 200 + i * 190, easing: 'cubic-bezier(.2, .6, .6, 1)' }); }
   },
-  /** 日历：撕一页，日子往后走一天；撕到元旦放烟花，再点回到今天 */
+  /** 日历：撕一页，日子往后走一天；撕到元旦放烟花，再点回到今天。一月里撕一页看看明天，再点回来 */
   calendar(p, bd, e, sky) {
-    const [m, d] = shown(p), day = m === 12 && d < 31 ? [12, d + 1] : m === 12 ? [1, 1] : today();
+    const [m, d] = shown(p), day = m === 12 && d < 31 ? [12, d + 1] : m === 12 ? [1, 1] : `${[m, d]}` === `${today()}` ? today(1) : today();
     tear(p, day);
     if (day[0] === 1 && day[1] === 1) sky(4);
   },

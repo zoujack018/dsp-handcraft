@@ -418,8 +418,8 @@ html:not(:lang(zh)) .gn-pw-row.gen .gn-pw-n { white-space: normal; line-height: 
   /* 图占满画布以后，画布里没多少「图外」了：鼠标在左右两栏时滚到头就接着滚整页 */
   :is(.nx-left, .gn-rail, .gn-xside) .nx-scroll { overscroll-behavior: auto; }
 }
-/* 生成中：工序图先淡下去，再从左往右上墨（整张一起蒙，底下的格子不受影响；--ink 由页面每帧改） */
-.gn-xg.ink { --ink-at: calc(var(--ink, 0) * 100%); -webkit-mask-image: linear-gradient(to right, #000 var(--ink-at), rgb(0 0 0 / .22) var(--ink-at)); mask-image: linear-gradient(to right, #000 var(--ink-at), rgb(0 0 0 / .22) var(--ink-at)); }
+/* 生成中：工序图先淡下去，再从左往右上墨（整张一起蒙，底下的格子不受影响；--inked 由页面每帧改） */
+.gn-xg.ink { --ink-at: calc(var(--inked, 0) * 100%); -webkit-mask-image: linear-gradient(to right, #000 var(--ink-at), rgb(0 0 0 / .22) var(--ink-at)); mask-image: linear-gradient(to right, #000 var(--ink-at), rgb(0 0 0 / .22) var(--ink-at)); }
 .gn-xl { position: absolute; left: 0; top: 0; overflow: visible; }
 .gn-xl .ln { fill: none; stroke: var(--ink2); stroke-width: 1.5; } /* 比底下的格子线粗、深，看得出是连线 */
 .gn-xl .ln.ext { stroke-dasharray: 3 3; }
@@ -432,14 +432,14 @@ html:not(:lang(zh)) .gn-pw-row.gen .gn-pw-n { white-space: normal; line-height: 
 .gn-xc.by { border: 1px dotted var(--ink3); }
 .gn-xc.ext { border: 1px dashed var(--ink2); background: repeating-linear-gradient(135deg, var(--hover) 0 4px, var(--paper) 4px 8px); }
 /* 工序图的卡片加一道硬影子（同菜单的画法，不然太单薄；用户点头的例外，样图 v4）；夜里影子是黑的 */
-.gn-xc { box-shadow: 3px 3px 0 var(--hair); }
+.gn-xc { --sh: var(--hair); box-shadow: 3px 3px 0 var(--sh); }
 /* 夜里的卡片是黑的（用户 12/25 晚「我不想让它变白，黑色挺好看的」；同一天早些时候在圣诞会话里说过「都得白色」，以晚的为准） */
-[data-theme='dark'] .gn-xc { box-shadow: 3px 3px 0 #000; }
+[data-theme='dark'] .gn-xc { --sh: #000; }
 button.gn-xc:hover { border-color: var(--ink); }
 /* 能点的卡片，鼠标指上去（用户 12/25）：往左上抬 2、硬影子跟着长 2（影子外沿不动），右上角出记号：线上做的红叉＝点了去掉、改成外面送来；
    外面送来的灰色回转箭头＝点了改回线上做。不圆角、不糊、不放大。抬用 translate：改外供后卡片挪位置的动画（main.js flipEnd）占着 transform，两边叠得上。
    只在有鼠标的设备上（触屏点完不留着抬起）；设了少动画的不抬，记号照出；键盘移到卡片上也出记号 */
-button.gn-xc { transition: color var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), translate var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
+.gn-xc { --rise: .24s cubic-bezier(.2, .8, .2, 1); transition: color var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), border-color var(--rise), translate var(--rise), box-shadow var(--rise); }
 .gn-xm { position: absolute; z-index: 1; top: 3px; right: 3px; fill: none; stroke: var(--warn); stroke-width: 1.6; opacity: 0; pointer-events: none; transition: opacity var(--dur-1) var(--ease); }
 .gn-xc.ext > .gn-xm { stroke: var(--ink2); stroke-width: 1.3; }
 button.gn-xc:focus-visible > .gn-xm { opacity: 1; }
@@ -447,9 +447,24 @@ button.gn-xc:focus-visible > .gn-xm { opacity: 1; }
   button.gn-xc:hover > .gn-xm { opacity: 1; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  button.gn-xc:hover { translate: -2px -2px; box-shadow: 5px 5px 0 var(--hair); }
-  [data-theme='dark'] button.gn-xc:hover { box-shadow: 5px 5px 0 #000; }
+  button.gn-xc:hover { translate: -2px -2px; box-shadow: 5px 5px 0 var(--sh); }
 }
+/* 指着一步，亮出它的上游（graph-hover.js，用户 12/30）：上游的卡片一层接一层升起来 4、停住，框变深；别的淡下去；线不变。
+   先快后慢照看板的柱子（用户「就跟我管理员面板里面那个线出来一样丝滑」），比它短，0.24 秒（「响应再快一点」）；--late 是这一层晚多久起来，落下去不用等 */
+.gn-xl path, .gn-xc > :not(.gn-xm) { transition: opacity .24s cubic-bezier(.2, .8, .2, 1); }
+.gn-xg.ink.trace { -webkit-mask-image: none; mask-image: none; } /* 生成中：指着的时候先不盖那层淡，移开再接着上墨 */
+.gn-xg.trace .gn-xl path:not(.up) { opacity: .22; }
+.gn-xg.trace .gn-xc:not(.at, .up) { border-color: var(--hair); }
+.gn-xg.trace .gn-xc:not(.at, .up) > :not(.gn-xm) { opacity: .3; }
+.gn-xg.trace .gn-xc.up { border-color: var(--ink2); }
+.gn-xg.trace .gn-xc.at { border-color: var(--ink); outline: 1.5px solid var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .gn-xg.trace .gn-xc:is(.up, .at) { translate: -4px -4px; box-shadow: 7px 7px 0 var(--sh); }
+  .gn-xg.trace .gn-xc.up { transition-delay: 0s, 0s, var(--late), var(--late), var(--late); }
+  .gn-xg.trace .gn-xc:is(.up, .at)::after { content: ''; position: absolute; inset: 0 -5px -5px 0; z-index: -1; } /* 升起来让出的那一条边也算在卡片上：鼠标停在边上不会一起一落 */
+}
+/* 停半秒，鼠标旁那句：点了会怎样 */
+.gn-xtip { position: fixed; z-index: 40; padding: 6px 10px; border: 1px solid var(--overlay-edge); background: var(--paper); color: var(--ink); font-size: var(--fs-body); line-height: 1.4; white-space: nowrap; pointer-events: none; }
 .gn-xt { max-width: 72px; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .gn-xt.two { white-space: normal; font-size: 10px; line-height: 11px; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; hyphens: auto; }
 html:not(:lang(zh)) .gn-xt.two { -webkit-line-clamp: 3; line-height: 10px; padding-bottom: 2px; margin-bottom: -2px; } /* 外语长词断开要三行 */

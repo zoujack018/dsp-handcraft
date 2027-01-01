@@ -82,6 +82,8 @@ export function patchStation({ str, k, storage = [], set = null }) {
 export const UNLIT = Symbol('unlit');
 /** 结果的 ms 里，有多少是看稳不稳、为了稳再排的（judge.js）。只给后台自己看，不发给页面 */
 export const CALM_TIME = Symbol('calmTime');
+/** 结果上记着它多不稳（flow.js 的 shakyOf，0 是稳），「继续优化」不换成明显更晃的。没看过的没有。只给后台自己看 */
+export const SHAKY = Symbol('shaky');
 export const unlit = (str, line, p, monitors) => (monitors?.length === 1 ? { [UNLIT]: () => withBeacon(str, line, p, { target: null }) } : null);
 
 // 模型画的是平移、旋转前的坐标。一塔一物可能复用上次的模型，不能改它的设备数组。

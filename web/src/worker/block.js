@@ -160,7 +160,7 @@ async function blockSteps(out, p, { shape, goals, fold, foldSeed, retry, only, f
   }
 }
 /**
- * 帮手线程里拼图的一件活：摆一回（{ kind: 'big', blocks, steps, seed }），给 place 的把摆好的那种拼成一张、查一遍（{ blocks, place, local, caps, title, icons }）；带 check 的只把那张整个查一遍（missing：拼图回的那份），回 { errors, free, band }。
+ * 帮手线程里拼图的一件活：摆一回（{ kind: 'big', blocks, steps, seed }），给 place 的把摆好的那种拼成一张、查一遍（{ blocks, place, local, caps, title, icons }）；带 check 的只把那张整个查一遍（missing：拼图回的那份），回 { errors, apart 电网没连成一张, free, band }。
  * 带 whole 的是全球里整条带铺满的（emit/pack/whole.js）：给 place 的把摆好的拼成一张，不给的装一回
  */
 export function bigTask({ kind, check, missing, high, whole, ...task }) {
@@ -170,7 +170,10 @@ export function bigTask({ kind, check, missing, high, whole, ...task }) {
     return check ? { errors: wholeErrors(check, whole, missing) } : task.place ? buildWhole(task.forms, task.place, { bands: whole, ...task.look }) : packWhole(task.kinds, { bands: whole, ...task });
   }
   if (check && high) return { errors: part('big').crossErrors(check, missing) };
-  if (check) return { errors: checkBlueprint(check, { zone: freeZone('equator'), missingWarpers: missing }).errors, ...part('big').placesOf(check) };
+  if (check) {
+    const { errors, warnings } = checkBlueprint(check, { zone: freeZone('equator'), missingWarpers: missing });
+    return { errors, apart: warnings.some((w) => /没有连成一张网/.test(w)), ...part('big').placesOf(check) };
+  }
   const { blocks, place, ...opts } = task;
   const { layBlocks, buildBlocks, layCross, buildCross } = part('big');
   if (place) return (high ? buildCross : buildBlocks)(blocks, place, opts);
