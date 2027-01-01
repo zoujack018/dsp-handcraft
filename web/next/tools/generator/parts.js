@@ -300,7 +300,7 @@ export const techNote = () => html`<p class="gn-note bl">— 排好后才知道�
 export const techFold = ({ open = false, preset = '', list = '', note = false }) => html`<div class="gn-fold${open ? ' open' : ''}"><button class="nx-opt nx-optpick" type="button" data-act="techfold" aria-expanded="${open ? 'true' : 'false'}"><span class="nx-opt-k bl">科技选项</span><span class="nx-opt-v bl">${open ? '收起' : preset}</span>${chev()}</button>${open ? html`<div class="gn-foldbox">${pickRow({ label: '一键换整套', value: preset || '选一套', act: 'tune' })}${list}${note ? techNote() : ''}</div>` : ''}</div>`;
 
 /** 一键换整套（同旧版 TUNES，物流方式照旧版的 logistics）；最高那档叫「黑雾科技」（用户 12/25） */
-const TUNE_LOW = { power: 'tesla', station: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', spray: '0', pilertech: '0', pile: '1', labstack: 3 }; // pile：一塔一物接传送带时，带上叠几层也照它算
+const TUNE_LOW = { power: 'tesla', station: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', pilertech: '0', pile: '1', labstack: 3 }; // 增产剂不在里面：换科技不动它（用户 2027/1/1）。pile：一塔一物接传送带时，带上叠几层也照它算
 export const TUNES = [
   ['低科技', '普通传送带、Mk.I 制造台', TUNE_LOW],
   ['中科技', '高速传送带、Mk.II 制造台', { ...TUNE_LOW, station: 'pls', belt: '2', sorter: '2013', assembler: '2304', labstack: 5 }],

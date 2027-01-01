@@ -67,16 +67,7 @@ export const ABOUT_FR = {
         q: 'Les machines en plus consomment-elles plus de minerai?',
         a: ['Cela dépend de ce que vous prélevez.', 'Quand les produits s’accumulent, les machines s’arrêtent et ne consomment rien de plus.', 'Si vous prélevez tout en continu, la production en plus consomme aussi du minerai.'],
       },
-      {
-        q: 'Collectez-vous mes données?',
-        a: [
-          'Pour améliorer le site, nous enregistrons les tentatives de génération de plans, y compris les échecs, les copies, les mentions « j’aime » et les partages. Ces relevés ne contiennent pas d’adresse IP.',
-          'À l’ouverture d’une page, nous enregistrons aussi le site d’où vous venez, le nombre de jours où vous êtes venu, la taille de l’écran et de la fenêtre, et une fourchette approximative du nombre de threads du processeur. Les relevés de génération contiennent les objectifs et les réglages choisis.',
-          'Quand le calcul est possible, le relevé de génération indique aussi le pourcentage de la surface du plan occupé par les bâtiments, hors convoyeurs.',
-          'Le générateur teste les performances de votre appareil pour estimer le temps de génération. Il transmet uniquement une fourchette approximative du coefficient utilisé pour cette estimation. La durée exacte du test en millisecondes reste sur votre appareil. Cette fourchette sert uniquement à affiner les estimations et à analyser les performances. Elle ne sert pas à identifier les joueurs.',
-          'Si toute la page du générateur plante, sa prochaine ouverture signale à quelle étape cela s’est produit et ce qui était en cours de génération, avec le nom et la version de votre navigateur et le nom de votre système d’exploitation.',
-        ],
-      },
+      { q: 'Collectez-vous mes données?', a: ['Nous enregistrons des données d’utilisation anonymes pour améliorer le site. Nous n’enregistrons pas les adresses IP.'] },
     ],
   },
   // 量产计算器
@@ -101,16 +92,7 @@ export const ABOUT_FR = {
         q: "D'où viennent les données des recettes?",
         a: [`Les données des recettes et l'interface viennent de [DSQ](${DSQ}), un calculateur open source (GPL-3.0) pour Dyson Sphere Program.`],
       },
-      {
-        q: 'Collectez-vous mes données?',
-        a: [
-          'Pour améliorer le site, nous enregistrons les tentatives de génération de plans, y compris les échecs, les copies, les mentions « j’aime » et les partages. Ces relevés ne contiennent pas d’adresse IP.',
-          'À l’ouverture d’une page, nous enregistrons aussi le site d’où vous venez, le nombre de jours où vous êtes venu, la taille de l’écran et de la fenêtre, et une fourchette approximative du nombre de threads du processeur. Les relevés de génération contiennent les objectifs et les réglages choisis.',
-          'Quand le calcul est possible, le relevé de génération indique aussi le pourcentage de la surface du plan occupé par les bâtiments, hors convoyeurs.',
-          'Le générateur teste les performances de votre appareil pour estimer le temps de génération. Il transmet uniquement une fourchette approximative du coefficient utilisé pour cette estimation. La durée exacte du test en millisecondes reste sur votre appareil. Cette fourchette sert uniquement à affiner les estimations et à analyser les performances. Elle ne sert pas à identifier les joueurs.',
-          'Si toute la page du générateur plante, sa prochaine ouverture signale à quelle étape cela s’est produit et ce qui était en cours de génération, avec le nom et la version de votre navigateur et le nom de votre système d’exploitation.',
-        ],
-      },
+      { q: 'Collectez-vous mes données?', a: ['Nous enregistrons des données d’utilisation anonymes pour améliorer le site. Nous n’enregistrons pas les adresses IP.'] },
     ],
   },
   // 蓝图预览器
@@ -157,7 +139,7 @@ export const ABOUT_FR = {
       { q: 'Quelle différence entre les motifs en voiles solaires et en boucliers?', a: ['Les motifs en voiles solaires ne demandent aucune fusée. Une voile ne tient que 90–150 minutes en orbite: il faut en relancer sans cesse. Le nombre par minute est indiqué à droite.', 'Pour un bouclier de Dyson, il faut d’abord des fusées pour construire les nœuds et les cadres. Les voiles solaires absorbées par le bouclier ne disparaissent pas.'] },
       { q: 'Comment produire en masse les fusées et les voiles?', a: ['Avec le [Générateur de plans](../): choisissez Petite fusée de transport ou Voile solaire comme cible, indiquez la quantité par minute, et il dispose un plan.'] },
       { q: 'Peut-on voir le plan de sphère de quelqu’un d’autre?', a: ['Oui. Collez le code dans la [Visionneuse de plans](../viewer/). Vous pouvez faire tourner la sphère et voir combien de fusées et de voiles solaires il faut.'] },
-      { q: 'Collectez-vous mes données?', a: ['Nous enregistrons les motifs apparus au tirage, ainsi que le motif, les couleurs et les réglages de chaque plan que vous copiez. Quand vous enregistrez un motif, nous ajoutons un au compteur d’enregistrements de ce motif. Le texte que vous saisissez et vos images ne sont pas envoyés.', 'À l’ouverture de la page, nous enregistrons aussi le site d’origine, le nombre de jours de visite, la taille de l’écran et de la fenêtre, une fourchette approximative du nombre de threads du processeur et les erreurs de la page. Ces relevés ne contiennent pas d’adresse IP.'] },
+      { q: 'Collectez-vous mes données?', a: ['Nous enregistrons des données d’utilisation anonymes pour améliorer le site. Nous n’enregistrons pas les adresses IP, et votre texte et vos images ne sont pas envoyés.'] },
     ],
   },
   seed: {
@@ -177,7 +159,7 @@ export const ABOUT_FR = {
       { q: 'Comment trouver la graine que je veux?', a: ['Cochez les critères dans « Chercher une graine » et cliquez sur « Lancer la recherche ».', 'La recherche commence à la graine suivante. Cliquez sur un résultat pour le voir.', 'Chaque clic en liste 10 au plus. Cliquez encore pour continuer.'] },
       { q: 'Est-ce pareil que dans le jeu?', a: ['Les étoiles, les planètes et les ressources rares présentes sont les mêmes que celles que génère le jeu.', 'La quantité des gisements et la Nuée des ombres ne sont pas calculées.'] },
       { q: 'Comment l\'envoyer à quelqu\'un?', a: ['Copiez l\'adresse affichée dans la barre du navigateur et envoyez-la. Celui qui l\'ouvre voit le même amas.'] },
-      { q: 'Des données sont-elles envoyées quelque part?', a: ['Votre ordinateur calcule l’amas. Les graines et les critères de recherche ne sont pas envoyés. Nous comptons les ouvertures de la page et les copies. Nous enregistrons le site d’origine, le nombre de jours de visite, la taille de l’écran et de la fenêtre, une fourchette approximative du nombre de threads du processeur et les erreurs de la page. Ces relevés ne contiennent pas d’adresse IP.'] },
+      { q: 'Collectez-vous mes données?', a: ['Nous enregistrons des données d’utilisation anonymes pour améliorer le site. Nous n’enregistrons pas les adresses IP.'] },
     ],
   },
 };

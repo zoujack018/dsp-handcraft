@@ -67,16 +67,7 @@ export const ABOUT_DE = {
         q: 'Verbrauchen die zusätzlichen Anlagen mehr Erz?',
         a: ['Das hängt davon ab, wie viel du abnimmst.', 'Stauen sich die Produkte, halten die Anlagen an und verbrauchen nichts zusätzlich.', 'Nimmst du ständig alles ab, braucht auch die Mehrproduktion Erz.'],
       },
-      {
-        q: 'Sammelt ihr meine Daten?',
-        a: [
-          'Um die Seite zu verbessern, erfassen wir, ob die Erstellung eines Bauplans gelingt. Wir erfassen auch Kopien, Likes und geteilte Links. Diese Einträge enthalten keine IP-Adressen.',
-          'Beim Öffnen einer Seite erfassen wir außerdem, von welcher Website du kommst, an wie vielen Tagen du schon hier warst, die Größe von Bildschirm und Fenster und ungefähr, wie viele Threads dein Prozessor hat. Einträge zur Erstellung enthalten die gewählten Ziele und Einstellungen.',
-          'Wenn möglich, erfassen wir dabei auch, wie viel Prozent der Bauplanfläche die Gebäude ohne Fließbänder belegen.',
-          'Der Generator misst die Leistung auf deinem Gerät, um die Dauer der Erstellung zu schätzen. Er sendet nur den ungefähren Bereich des Zeitfaktors. Die genaue Messdauer in Millisekunden bleibt auf deinem Gerät. Wir verwenden den Bereich nur für bessere Zeitschätzungen und Leistungsanalysen. Wir identifizieren damit keine Spieler.',
-          'Stürzt die ganze Generatorseite ab, wird beim nächsten Öffnen gemeldet, bei welchem Schritt es passiert ist und was gerade erstellt wurde, dazu Name und Version deines Browsers und dein Betriebssystem.',
-        ],
-      },
+      { q: 'Sammelt ihr meine Daten?', a: ['Um die Seite zu verbessern, erfassen wir anonyme Nutzungsdaten. IP-Adressen erfassen wir nicht.'] },
     ],
   },
   // 量产计算器
@@ -101,16 +92,7 @@ export const ABOUT_DE = {
         q: 'Woher stammen die Entwurfsdaten?',
         a: [`Die Entwurfsdaten und die Oberfläche stammen von [DSQ](${DSQ}), einem Open-Source-Produktionsrechner für Dyson Sphere Program (GPL-3.0).`],
       },
-      {
-        q: 'Sammelt ihr meine Daten?',
-        a: [
-          'Um die Seite zu verbessern, erfassen wir, ob die Erstellung eines Bauplans gelingt. Wir erfassen auch Kopien, Likes und geteilte Links. Diese Einträge enthalten keine IP-Adressen.',
-          'Beim Öffnen einer Seite erfassen wir außerdem, von welcher Website du kommst, an wie vielen Tagen du schon hier warst, die Größe von Bildschirm und Fenster und ungefähr, wie viele Threads dein Prozessor hat. Einträge zur Erstellung enthalten die gewählten Ziele und Einstellungen.',
-          'Wenn möglich, erfassen wir dabei auch, wie viel Prozent der Bauplanfläche die Gebäude ohne Fließbänder belegen.',
-          'Der Generator misst die Leistung auf deinem Gerät, um die Dauer der Erstellung zu schätzen. Er sendet nur den ungefähren Bereich des Zeitfaktors. Die genaue Messdauer in Millisekunden bleibt auf deinem Gerät. Wir verwenden den Bereich nur für bessere Zeitschätzungen und Leistungsanalysen. Wir identifizieren damit keine Spieler.',
-          'Stürzt die ganze Generatorseite ab, wird beim nächsten Öffnen gemeldet, bei welchem Schritt es passiert ist und was gerade erstellt wurde, dazu Name und Version deines Browsers und dein Betriebssystem.',
-        ],
-      },
+      { q: 'Sammelt ihr meine Daten?', a: ['Um die Seite zu verbessern, erfassen wir anonyme Nutzungsdaten. IP-Adressen erfassen wir nicht.'] },
     ],
   },
   // 蓝图预览器
@@ -249,13 +231,7 @@ export const ABOUT_DE = {
         q: 'Kann ich den Sphären-Bauplan von jemand anderem ansehen?',
         a: ['Ja. Füge den Code in die [Bauplan-Vorschau](../viewer/) ein. Du kannst die Sphäre drehen und siehst, wie viele Raketen und Solarsegel sie braucht.'],
       },
-      {
-        q: 'Sammelt ihr meine Daten?',
-        a: [
-          'Wir erfassen, welche Muster beim Würfeln erschienen sind, sowie Muster, Farben und Einstellungen jedes Bauplans, den du kopierst. Wenn du dir ein Muster merkst, erhöhen wir den Merk-Zähler dieses Musters um eins. Dein Text und deine Bilder werden nicht hochgeladen.',
-          'Beim Öffnen der Seite erfassen wir außerdem die Herkunftsseite, die Zahl der Besuchstage, Bildschirm- und Fenstergröße, den ungefähren Bereich der Prozessor-Threadzahl und Fehler auf der Seite. Diese Einträge enthalten keine IP-Adressen.',
-        ],
-      },
+      { q: 'Sammelt ihr meine Daten?', a: ['Um die Seite zu verbessern, erfassen wir anonyme Nutzungsdaten. IP-Adressen erfassen wir nicht, und dein Text und deine Bilder werden nicht hochgeladen.'] },
     ],
   },
   seed: {
@@ -293,10 +269,7 @@ export const ABOUT_DE = {
         q: 'Wie schicke ich es jemand anderem?',
         a: ['Kopiere die Adresse aus der Adressleiste und schicke sie weiter. Wer sie öffnet, sieht denselben Sektor.'],
       },
-      {
-        q: 'Wird etwas hochgeladen?',
-        a: ['Dein Rechner berechnet den Sektor. Seeds und Suchbedingungen werden nicht hochgeladen. Wir zählen Seitenaufrufe und Kopiervorgänge. Wir erfassen die Herkunftsseite, die Zahl der Besuchstage, Bildschirm- und Fenstergröße, den ungefähren Bereich der Prozessor-Threadzahl und Fehler auf der Seite. Diese Einträge enthalten keine IP-Adressen.'],
-      },
+      { q: 'Sammelt ihr meine Daten?', a: ['Um die Seite zu verbessern, erfassen wir anonyme Nutzungsdaten. IP-Adressen erfassen wir nicht.'] },
     ],
   },
 };

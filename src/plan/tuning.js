@@ -672,7 +672,7 @@ export const PAGE_DEFAULTS = { targets: [{ id: 6005, rate: 60 }], sel: 0, layout
 // @field PAGE_DEFAULTS.spray 等级及喷法码 | 0 不喷，1 到 3 为增产剂等级。全站记录同步等级，喷法由本页单独管理 | 改变原料、机器、用电和增产剂输送需求，实际喷法另看 sprayWay。
 // @field PAGE_DEFAULTS.sprayWay 模式名 | last 只喷最后一道，另有 extra 全增产、speed 全加速、machines 设备最少、power 用电最少 | 只有 wayPicked 为真且模式有效才沿用存档。不喷时记住选择，启用等级后生效。
 // @field PAGE_DEFAULTS.autoSorter 布尔值或空值 | 是否自动用低一级分拣器。空值依科技判断，手动选择存布尔值 | 只在 canAutoSort 允许时传给后台，换科技预设会重新指定。
-export const TUNE_HIGH = { power: 'substation', station: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', spray: '0', pilertech: '6', pile: '4', labstack: 9 }; // 科技预设 | 选择高科技时批量写入，也用作首访和黑雾科技预设的基础 | 调整会同时影响三个入口。已有全站科技在加载时可以覆盖，手动选择预设时整套生效。
+export const TUNE_HIGH = { power: 'substation', station: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', pilertech: '6', pile: '4', labstack: 9 }; // 科技预设 | 选择高科技时批量写入，也用作首访和黑雾科技预设的基础 | 调整会同时影响三个入口。已有全站科技在加载时可以覆盖，手动选择预设时整套生效。
 // @field TUNE_HIGH.power 设施名 | 高科技预设使用卫星配电站 | 覆盖基础供电方式，改变占位与覆盖半径。
 // @field TUNE_HIGH.station 站型码 | 高科技预设使用星际物流运输站 | 覆盖站型，影响物流输入和接站。
 // @field TUNE_HIGH.belt 等级码 | 高科技预设使用三级极速传送带 | 覆盖带速，影响输送能力和每条生产线所需的带数。
@@ -681,7 +681,6 @@ export const TUNE_HIGH = { power: 'substation', station: 'ils', belt: '3', sorte
 // @field TUNE_HIGH.assembler 建筑编号 | 高科技预设使用制造台 Mk.III | 改变制造步骤的速度和台数，黑雾预设另行覆盖。
 // @field TUNE_HIGH.chemical 建筑编号 | 高科技预设使用量子化工厂 | 改变化工设备数量和用电需求。
 // @field TUNE_HIGH.lab 建筑编号 | 高科技预设使用矩阵研究站 | 改变研究站型号时还要核对叠层，黑雾预设另行覆盖。
-// @field TUNE_HIGH.spray 等级及喷法码 | 高科技预设关闭增产剂 | 不另设 sprayWay。加载时全站记录可恢复其他等级。
 // @field TUNE_HIGH.pilertech 等级码 | 高科技预设使用六级集装分拣器改良 | 相较于旧存档补缺使用的零级，改变集装能力。
 // @field TUNE_HIGH.pile 层数码 | 高科技预设使物流站四层出货 | 影响单条带可以承担的产量，加载时叠层记录可覆盖。
 // @field TUNE_HIGH.labstack 层 | 高科技预设每叠至多九层研究站 | 比旧设置补缺的十五层更早分叠，黑雾预设另行覆盖。

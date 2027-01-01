@@ -67,16 +67,7 @@ export const ABOUT_ES = {
         q: '¿Las máquinas adicionales gastan más mineral?',
         a: ['Depende de cuánto retires.', 'Cuando los productos se acumulan, las máquinas se detienen y no gastan nada más.', 'Si lo retiras todo sin parar, lo que se produce de más también gasta mineral.'],
       },
-      {
-        q: '¿Recopilan mis datos?',
-        a: [
-          'Para mejorar el sitio, registramos los intentos de generar planos, incluidos los fallidos, las copias, los «me gusta» y los enlaces compartidos. Estos registros no incluyen direcciones IP.',
-          'Al abrir una página, también registramos desde qué sitio llegas, cuántos días la has visitado, el tamaño de la pantalla y de la ventana, y un intervalo aproximado del número de hilos del procesador. Los registros de generación incluyen los objetivos y los ajustes elegidos.',
-          'Cuando se puede calcular, el registro de generación incluye el porcentaje de la superficie del plano que ocupan los edificios, sin contar las cintas.',
-          'El generador mide el rendimiento en tu dispositivo para estimar el tiempo de generación. Solo envía un intervalo aproximado del multiplicador de tiempo. La duración exacta de la prueba en milisegundos se queda en tu dispositivo. Solo usamos el intervalo para mejorar las estimaciones y analizar el rendimiento. No lo usamos para identificar a los jugadores.',
-          'Si se bloquea toda la página del generador, la próxima vez que lo abras se envía en qué paso ocurrió y qué se estaba generando, junto con el nombre y la versión del navegador y el nombre del sistema operativo.',
-        ],
-      },
+      { q: '¿Recopilan mis datos?', a: ['Registramos datos de uso anónimos para mejorar el sitio. No registramos direcciones IP.'] },
     ],
   },
   // 量产计算器
@@ -101,16 +92,7 @@ export const ABOUT_ES = {
         q: '¿De dónde salen los datos de las recetas?',
         a: [`Los datos de las recetas y la interfaz vienen de [DSQ](${DSQ}), una calculadora de código abierto (GPL-3.0) para Dyson Sphere Program.`],
       },
-      {
-        q: '¿Recopilan mis datos?',
-        a: [
-          'Para mejorar el sitio, registramos los intentos de generar planos, incluidos los fallidos, las copias, los «me gusta» y los enlaces compartidos. Estos registros no incluyen direcciones IP.',
-          'Al abrir una página, también registramos desde qué sitio llegas, cuántos días la has visitado, el tamaño de la pantalla y de la ventana, y un intervalo aproximado del número de hilos del procesador. Los registros de generación incluyen los objetivos y los ajustes elegidos.',
-          'Cuando se puede calcular, el registro de generación incluye el porcentaje de la superficie del plano que ocupan los edificios, sin contar las cintas.',
-          'El generador mide el rendimiento en tu dispositivo para estimar el tiempo de generación. Solo envía un intervalo aproximado del multiplicador de tiempo. La duración exacta de la prueba en milisegundos se queda en tu dispositivo. Solo usamos el intervalo para mejorar las estimaciones y analizar el rendimiento. No lo usamos para identificar a los jugadores.',
-          'Si se bloquea toda la página del generador, la próxima vez que lo abras se envía en qué paso ocurrió y qué se estaba generando, junto con el nombre y la versión del navegador y el nombre del sistema operativo.',
-        ],
-      },
+      { q: '¿Recopilan mis datos?', a: ['Registramos datos de uso anónimos para mejorar el sitio. No registramos direcciones IP.'] },
     ],
   },
   // 蓝图预览器
@@ -261,13 +243,7 @@ export const ABOUT_ES = {
         q: '¿Puedo ver el plano de esfera de otra persona?',
         a: ['Sí. Pega el código en el [Visor de planos](../viewer/). Puedes girar la esfera y ver cuántos cohetes y velas solares necesita.'],
       },
-      {
-        q: '¿Recopilan mis datos?',
-        a: [
-          'Registramos qué diseños han salido al azar, y el diseño, los colores y los ajustes de cada plano que copias. Cuando guardas un diseño, sumamos uno a la cuenta de veces que se ha guardado ese diseño. El texto que escribes y tus imágenes no se suben.',
-          'Al abrir la página, registramos también desde qué sitio llegas, cuántos días nos has visitado, el tamaño de la pantalla y de la ventana, un intervalo aproximado del número de hilos del procesador y los errores de la página. Estos registros no incluyen direcciones IP.',
-        ],
-      },
+      { q: '¿Recopilan mis datos?', a: ['Registramos datos de uso anónimos para mejorar el sitio. No registramos direcciones IP, y tu texto y tus imágenes no se suben.'] },
     ],
   },
   seed: {
@@ -316,10 +292,7 @@ export const ABOUT_ES = {
         q: '¿Cómo se lo paso a otra persona?',
         a: ['Copia la dirección de la barra del navegador y envíala; quien la abra verá el mismo cúmulo.'],
       },
-      {
-        q: '¿Se suben mis datos a algún sitio?',
-        a: ['Tu ordenador calcula el cúmulo. No se suben las semillas ni los filtros. Contamos las aperturas de la página y las copias. Registramos desde qué sitio llegas, cuántos días nos has visitado, el tamaño de la pantalla y de la ventana, un intervalo aproximado del número de hilos del procesador y los errores de la página. Estos registros no incluyen direcciones IP.'],
-      },
+      { q: '¿Recopilan mis datos?', a: ['Registramos datos de uso anónimos para mejorar el sitio. No registramos direcciones IP.'] },
     ],
   },
 };

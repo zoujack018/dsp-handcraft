@@ -123,7 +123,7 @@ export function planBlueprint(plan, calc, p, checked, onBlueprint) {
 /** 多出来的一直被拿走、几种成品会抢料的：要多少出多少，又不止一种成品 */
 export const feeds = (p) => !!p.even && new Set((p.targets ?? [p]).map((t) => String(t.target))).size > 1;
 
-// 传送带和布局仍按原有低科技条件省料。开关只影响出图时的分拣器，旧方案没有这个字段。
+// 开关只影响出图时的分拣器，旧方案没有这个字段，照低科技默认开。传送带不降档（src/emit/economy.js）。
 export function lineParts(layout, p, graph) {
   const economy = economyOf(p);
   if (!economy && !p.autoSorter) return null;

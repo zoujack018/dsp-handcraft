@@ -677,15 +677,15 @@ const subOf = (name, value) => PILL_SUBS[name]?.find((sub) => sub.values.include
 const subLevels = (option) => [...document.querySelectorAll(`input[name="${option}"][type="radio"]`)].filter((r) => !r.closest('label')?.hidden);
 const PILL_ADDS = { logistics: { field: 'station', values: ['ils', 'pls'] } };
 /**
- * 这排左边固定的「科技」：一档把供电、物流、传送带、分拣器、熔炉、制造台、化工厂、研究站、增产剂一起换掉（用户 2026/12/09 定的四档），
+ * 这排左边固定的「科技」：一档把供电、物流、传送带、分拣器、熔炉、制造台、化工厂、研究站一起换掉（用户 2026/12/09 定的四档；增产剂不动，2027/1/1），
  * 连三项科技等级（用户：「照建议改」）：集装分拣器改良 pilertech（只管集装分拣器，各级只要蓝红黄三种矩阵，高两档给满 6 级）、
  * 运输站集装物流 pile（站出货叠几层，3 级、要宇宙矩阵：中科技未研究 = 1 层，高两档 3 级 = 4 层；低科技不用站，不动）、
  * 垂直建造 labstack（研究站叠几层：未研究 3、1 级 5、3 级 9、6 级 15）。
  * 物流写的是「物流方式」下拉的值（'' 普通物流，pls / ils 物流站）
  */
 const TUNE_LEVELS = ['pilertech', 'pile', 'labstack'];
-const TUNE_LOW = { power: 'tesla', logistics: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', spray: '0', pilertech: '0', labstack: '3' };
-const TUNE_HIGH = { power: 'substation', logistics: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', spray: '0', pilertech: '6', pile: '4', labstack: '9' };
+const TUNE_LOW = { power: 'tesla', logistics: '', belt: '1', sorter: '2012', smelter: '2302', assembler: '2303', chemical: '2309', lab: '2901', pilertech: '0', labstack: '3' };
+const TUNE_HIGH = { power: 'substation', logistics: 'ils', belt: '3', sorter: '2014', smelter: '2315', assembler: '2305', chemical: '2317', lab: '2901', pilertech: '6', pile: '4', labstack: '9' };
 const TUNES = [
   { key: 'low', label: '低科技', note: '普通传送带、Mk.I 制造台', set: TUNE_LOW },
   { key: 'mid', label: '中科技', note: '高速传送带、Mk.II 制造台', set: { ...TUNE_LOW, logistics: 'pls', belt: '2', sorter: '2013', assembler: '2304', pile: '1', labstack: '5' } },

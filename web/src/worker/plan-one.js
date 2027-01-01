@@ -76,7 +76,7 @@ export async function planOne(calc, p, helpers, effort, restarts, onRound = null
       ...(p.aspect ? { aspectTarget: Number(p.aspect) } : {}),
       routeOptions: routeOf(p, p.station ? more : { portSides: true, entryWeight: 300, ...more }), // 不接站：进口都在右边、出口都在左边，条数越少越好
       ...(p.station ? {} : { gather: true, ...(effort.untilTarget ? { untilTarget: { ...effort.untilTarget, patienceInfeasible: SIDES_WAIT } } : {}) }), // 再收成一条挨一条（plan/gather.js）
-      ...(economyOf(p) ? { economy: true } : {}), // 只在收尾和出图选档时用，不改变搜索参数
+      ...(economyOf(p) ? { economy: true } : {}), // 只在收尾时用：几张图里挑带子少的，不改变搜索参数
       ...(p.carve === true ? { carve: true, carveStationPrefs: p.stationPrefs } : {}),
       station: stationOf(p),
       power: p.power || null,

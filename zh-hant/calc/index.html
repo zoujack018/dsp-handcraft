@@ -50,7 +50,7 @@
 <header class="nx-top"><div class="nx-top-in">
 <div class="nx-top-l"><a class="nx-brand bl" href="/zh-hant/"><img class="nx-logo" src="/favicon.ico" width="22" height="22" alt=""><i class="xm xm-logohat" aria-hidden="true"></i>戴森球計劃工具箱</a><button class="nx-lang" type="button" data-act="lang" aria-haspopup="menu" data-i18n="off"><span class="bl">繁體中文</span><svg class="nx-g nx-chev" width="9" height="6" viewBox="-1 -1 9 6" aria-hidden="true"><path d="M0 0l3.5 4l3.5-4"/></svg></button></div>
 <nav class="nx-tabs" id="nx-tabs" aria-label="工具"><a class="nx-tab on bl" href="/zh-hant/calc/" aria-current="page">量產計算器</a><a class="nx-tab bl" href="/zh-hant/">藍圖生成器</a><a class="nx-tab bl" href="/zh-hant/sphere/">戴森球生成器</a><a class="nx-tab bl" href="/zh-hant/viewer/">藍圖預覽器</a><a class="nx-tab bl" href="/zh-hant/seed/">種子查找器</a><a class="nx-tab bl" href="/zh-hant/tips/">遊戲資料</a></nav>
-<div class="nx-top-r"><a class="nx-old" href="/ov/zh-hant/calc/" data-act="old" title="點了換到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.2.0</span></a><button type="button" data-act="theme"><span class="bl">深色模式</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">源代碼</span></a><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
+<div class="nx-top-r"><a class="nx-old" href="/ov/zh-hant/calc/" data-act="old" title="點了換到 4.6.4"><svg class="nx-gift" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="b" d="M2 8H14V15H2Z"/><path class="l" d="M1 5H15V8H1Z"/><path class="t" d="M7 5H9V15H7Z"/><path class="k" d="M8 4.500C7.500 2.200 6.200 1 4.800 1C3.300 1 2.900 2.500 3.900 3.500C4.800 4.300 6.400 4.500 8 4.500C9.600 4.500 11.200 4.300 12.100 3.500C13.100 2.500 12.700 1 11.200 1C9.800 1 8.500 2.200 8 4.500Z"/></svg><span class="bl">5.2.1</span></a><button type="button" data-act="theme"><span class="bl">深色模式</span></button><a href="https://github.com/zoujack018/dsp-handcraft" target="_blank" rel="noopener"><span class="bl">源代碼</span></a><button class="nx-more" type="button" data-act="top-more" aria-haspopup="menu"><span class="bl">更多</span></button></div>
 </div></header>
 <main class="nx-shell cl-shell">
 <aside class="nx-side nx-left cl-left">
@@ -73,10 +73,10 @@
 <details><summary>「外部供應」是什麼意思？</summary><p>清單裡不想自己造的東西，點那一行配方的下拉、選「外部供應」，它就改成從別處運來，不再算它上游的設備和原料。噴塗用的增產劑默認外供。把同級增產劑也選作目標，就在這條線裡做。</p></details>
 <details><summary>算好了怎麼變成藍圖？</summary><p>在清單裡點選要做的物品（可以多選，它要用的東西一起做），點「生成藍圖」，<a href="../">藍圖生成器</a>會在新標籤頁打開並填好這條線。點「生成一塔一物藍圖」出的是一塔一物藍圖：一座物流站只管一種產物，貼一次就能用。</p></details>
 <details><summary>配方數據從哪來？</summary><p>配方數據和界面來自<a href="https://github.com/122474363/DSQ" target="_blank" rel="noopener">戴森球計劃量產量化計算器（DSQ）</a>，開源（GPL-3.0）。</p></details>
-<details><summary>會收集我的數據嗎？</summary><p>為改善體驗，我們會記錄生成藍圖是否成功，以及複製、點讚、分享等操作。這些記錄不含 IP 地址。</p><p>打開頁面時，會記從哪個網站來、來過幾天、屏幕和窗口大小、處理器線程數的大致範圍。生成記錄帶著選的目標和設置。</p><p>生成記錄還會包含能算出的除帶利用率，也就是扣除傳送帶後，設施佔藍圖面積的比例。</p><p>生成器會在本機測速來估算用時。測速結果只上報估時乘數的大致範圍，不發送精確的測速毫秒數。這個範圍只用於改進估時和分析性能，不用於識別玩家。</p><p>如果生成器整頁崩潰，下次打開生成器時會補報崩在哪一步、當時在排什麼，並帶上瀏覽器的名字和版本、系統的名字。</p></details>
+<details><summary>會收集我的數據嗎？</summary><p>會記匿名的使用情況，用來改進網站。不記 IP 地址。</p></details>
 </div>
 </section>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"怎麼按目標產量算原料用量和設備台數？","acceptedAnswer":{"@type":"Answer","text":"在「目標產物」裡選物品，填入每分鐘的產量。生產清單會列出每種中間產物每分鐘要做多少、需要幾台設備。換傳送帶、熔爐或製造台的型號，或者調整增產劑，清單就會重新計算。"}},{"@type":"Question","name":"「外部供應」是什麼意思？","acceptedAnswer":{"@type":"Answer","text":"清單裡不想自己造的東西，點那一行配方的下拉、選「外部供應」，它就改成從別處運來，不再算它上游的設備和原料。噴塗用的增產劑默認外供。把同級增產劑也選作目標，就在這條線裡做。"}},{"@type":"Question","name":"算好了怎麼變成藍圖？","acceptedAnswer":{"@type":"Answer","text":"在清單裡點選要做的物品（可以多選，它要用的東西一起做），點「生成藍圖」，藍圖生成器會在新標籤頁打開並填好這條線。點「生成一塔一物藍圖」出的是一塔一物藍圖：一座物流站只管一種產物，貼一次就能用。"}},{"@type":"Question","name":"配方數據從哪來？","acceptedAnswer":{"@type":"Answer","text":"配方數據和界面來自戴森球計劃量產量化計算器（DSQ），開源（GPL-3.0）。"}},{"@type":"Question","name":"會收集我的數據嗎？","acceptedAnswer":{"@type":"Answer","text":"為改善體驗，我們會記錄生成藍圖是否成功，以及複製、點讚、分享等操作。這些記錄不含 IP 地址。打開頁面時，會記從哪個網站來、來過幾天、屏幕和窗口大小、處理器線程數的大致範圍。生成記錄帶著選的目標和設置。生成記錄還會包含能算出的除帶利用率，也就是扣除傳送帶後，設施佔藍圖面積的比例。生成器會在本機測速來估算用時。測速結果只上報估時乘數的大致範圍，不發送精確的測速毫秒數。這個範圍只用於改進估時和分析性能，不用於識別玩家。如果生成器整頁崩潰，下次打開生成器時會補報崩在哪一步、當時在排什麼，並帶上瀏覽器的名字和版本、系統的名字。"}}]}</script></div>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","inLanguage":"zh-Hant","mainEntity":[{"@type":"Question","name":"怎麼按目標產量算原料用量和設備台數？","acceptedAnswer":{"@type":"Answer","text":"在「目標產物」裡選物品，填入每分鐘的產量。生產清單會列出每種中間產物每分鐘要做多少、需要幾台設備。換傳送帶、熔爐或製造台的型號，或者調整增產劑，清單就會重新計算。"}},{"@type":"Question","name":"「外部供應」是什麼意思？","acceptedAnswer":{"@type":"Answer","text":"清單裡不想自己造的東西，點那一行配方的下拉、選「外部供應」，它就改成從別處運來，不再算它上游的設備和原料。噴塗用的增產劑默認外供。把同級增產劑也選作目標，就在這條線裡做。"}},{"@type":"Question","name":"算好了怎麼變成藍圖？","acceptedAnswer":{"@type":"Answer","text":"在清單裡點選要做的物品（可以多選，它要用的東西一起做），點「生成藍圖」，藍圖生成器會在新標籤頁打開並填好這條線。點「生成一塔一物藍圖」出的是一塔一物藍圖：一座物流站只管一種產物，貼一次就能用。"}},{"@type":"Question","name":"配方數據從哪來？","acceptedAnswer":{"@type":"Answer","text":"配方數據和界面來自戴森球計劃量產量化計算器（DSQ），開源（GPL-3.0）。"}},{"@type":"Question","name":"會收集我的數據嗎？","acceptedAnswer":{"@type":"Answer","text":"會記匿名的使用情況，用來改進網站。不記 IP 地址。"}}]}</script></div>
 </div>
 </div></section>
 </main>
@@ -90,7 +90,7 @@
 <link rel="modulepreload" href="/a/c-FRN47QZ5.js">
 <link rel="modulepreload" href="/a/c-BQJTZ2JL.js">
 <link rel="modulepreload" href="/a/c-EVRXOVVV.js">
-<link rel="modulepreload" href="/a/c-YZLZV6TU.js">
+<link rel="modulepreload" href="/a/c-7V2ZPE4M.js">
 <link rel="modulepreload" href="/a/c-CHODXPE2.js">
 <link rel="modulepreload" href="/a/c-75II374R.js">
 <link rel="modulepreload" href="/a/c-FWN663N3.js">
@@ -108,6 +108,6 @@
 <link rel="modulepreload" href="/a/c-RSHK5QJE.js">
 <link rel="modulepreload" href="/a/c-WL5FLTDT.js">
 <link rel="modulepreload" href="/a/c-4JRFLO3G.js">
-<script type="module" src="/a/calc-56OSFPTQ.js"></script>
+<script type="module" src="/a/calc-XERIQIPZ.js"></script>
 </body>
 </html>

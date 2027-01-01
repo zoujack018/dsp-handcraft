@@ -26,7 +26,7 @@ export const recipeSprays = (p) => (sprayOf(p).level > 0 ? cleanSprayOf(p?.spray
 
 export const starterMachines = (p) => !p.station && (!p.power || p.power === 'tesla') && String(p.smelter) === '2302' && String(p.assembler) === '2303' && !sprayOf(p).level;
 
-// 低科技预设及同等设备的自选组合。只放宽带速和普通分拣器档位，升降、叠货解锁条件不变。
+// 低科技预设及同等设备的自选组合，不看传送带、也放宽普通分拣器档位：收尾挑带子少的图，分拣器默认够用就换低一级。
 export function economyOf(p) {
   return Number(p.chemical) === 2309 && Number(p.lab) === 2901 && [2011, 2012, 2013].includes(Number(p.sorter)) && starterMachines(p);
 }
