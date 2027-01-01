@@ -17,12 +17,13 @@
   --hover: #f5f7f9;      /* 外供节点斜纹 */
 
   /* 线：只用四种（外框、表头下面、块和块之间、行与行之间），另有表格竖线和按钮框用的细线 */
-  --frame: #10263f;  --frame-w: 1.5px;
+  --frame: #bbc4cc;  --frame-w: 1px;   /* 外框：灰细线，和戴森球生成器同一个灰（用户 1/1「戴森球生成器中间的那个灰色好像好看很多」） */
   --rule: #10263f;
   --head-rule: var(--rule);
   --along-ink: var(--ink);
   --scheme-draft: #c3ced8;
-  --overlay-edge: var(--frame);
+  --overlay-edge: #10263f;   /* 浮在上面的菜单、提示、弹窗还是墨线框 */
+  --dlg-edge: 1.5px solid #10263f;
   --divider: #bcc7d1;
   --dot: #a9b7c4;
   --row-dots: linear-gradient(to right, var(--dot) 1px, transparent 1px) 0 0 / 4px 1px repeat-x;
@@ -144,6 +145,7 @@
   --along-ink: var(--dim);
   --scheme-draft: #48484c;
   --overlay-edge: #6e6e73;
+  --dlg-edge: 1px solid #8a8a8f;
   --menu-shade: #000;
   --menu-hover: #2c2c2f;     /* 夜里悬停要看得出来（画稿） */
   --divider: #4a4a4e;
@@ -199,7 +201,7 @@
   --paper: #0b2240; --raised: #0b2240;
   --ink: #eef5ff; --ink2: #b9cde4; --ink3: #93aecb; --big: #eef5ff; --mark: #eef5ff;
   --tint: rgb(230 240 255 / .1); --hover: rgb(230 240 255 / .06); --menu-hover: var(--tint);
-  --hair: rgb(230 240 255 / .22); --glyph: #eef5ff; --line: #eef5ff; --warn: #ff9485;
+  --hair: rgb(230 240 255 / .22); --glyph: #eef5ff; --line: #eef5ff; --warn: #ff9485; --frame: transparent;
   color: var(--ink); background-color: var(--paper);
 }
 :root:not(.sd-fx) .nx-top { background-image: var(--orbits), var(--night-sky); background-repeat: repeat-x; }
@@ -215,7 +217,7 @@ html.sd-fx {
   color-scheme: dark;
   --paper: transparent; --ink: #f0ebe6; --ink2: #d2ccc7; --ink3: #b9b2ac;
   --big: #f8f6f4; --mark: #f8f6f4; --tint: rgb(255 255 255 / .1); --hover: rgb(255 255 255 / .06);
-  --frame: rgb(255 255 255 / .26); --frame-w: 1px; --rule: var(--frame);
+  --frame: rgb(255 255 255 / .26); --frame-w: 1px; --rule: var(--frame); --dlg-edge: 1px solid var(--frame);
   --divider: rgb(255 255 255 / .2); --dot: rgb(255 255 255 / .32); --hair: var(--divider);
   --dim: var(--ink3); --glyph: var(--ink2);
   --hot: transparent; --hot-hover: rgb(255 255 255 / .08); --hot-ink: #e8875f; --hot-sub: var(--ink2); --hot-line: var(--hot-ink);

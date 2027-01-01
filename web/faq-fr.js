@@ -37,7 +37,7 @@ export const ABOUT_FR = {
       },
       {
         q: 'Où peut-on coller le plan sur la planète?',
-        a: ["«\u00a0Équateur\u00a0» convient près de l’équateur. Avec «\u00a0Haute latitude\u00a0», la limite dépend de la largeur et de la hauteur du plan, jusqu’à 64,8° nord ou sud. Une ligne haute avec des stations peut chevaucher la limite de 46,8°. Suivez les indications sous le plan."],
+        a: ["«\u00a0Équateur\u00a0» convient près de l’équateur. Avec «\u00a0Haute latitude\u00a0», la limite dépend de la largeur et de la hauteur du plan, jusqu’à 64,8° nord ou sud. Une ligne haute avec des stations peut chevaucher la limite de 46,8°."],
       },
       {
         q: "Au collage, le jeu affiche «\u00a0Trop d'installations pour la limite technologique\u00a0». Que faire?",

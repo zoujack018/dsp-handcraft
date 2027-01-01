@@ -21,7 +21,7 @@
 .sp-pal.on { font-weight: 600; }
 .sp-pal.on b { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 /* 底下的格子同预览器（ui/canvas.css），大格线的交点对着球心。夜里也有，深浅同生成器工序图夜里那份（用户 12/31「黑夜模式还是没有网格啊」） */
-.sp-canvas { --k5: .54; --k1: .48; overflow: hidden; --bx: calc(50% + 60px); --by: calc(50% + 60px); background: var(--marks); }
+.sp-canvas { overflow: hidden; --bx: calc(50% + 60px); --by: calc(50% + 60px); background: var(--marks); }
 [data-theme='dark'] .sp-canvas { --mark5: rgb(255 255 255 / .1); --mark1: rgb(255 255 255 / .042); background: var(--marks), var(--canvas); }
 .sp-cross { position: absolute; top: 50%; left: 50%; width: calc(var(--diameter) + 40px); transform: translateX(-50%); pointer-events: none; opacity: .62; color: var(--ink3); }
 .sp-cross::before, .sp-cross::after { content: ''; position: absolute; top: -6px; width: 13px; height: 13px; background: linear-gradient(currentColor,currentColor) center / 100% 1px no-repeat, linear-gradient(currentColor,currentColor) center / 1px 100% no-repeat; }

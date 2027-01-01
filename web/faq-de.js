@@ -37,7 +37,7 @@ export const ABOUT_DE = {
       },
       {
         q: 'Wo auf dem Planeten kann ich den Bauplan einfügen?',
-        a: ['„Äquator“ passt nur in Äquatornähe. Bei „Hohe Breiten“ bestimmen Breite und Höhe des Bauplans die Grenze, höchstens 64,8° Nord oder Süd. Hohe Linien mit Stationen können über die 46,8°-Grenze reichen. Beachte die Hinweise unter dem Bauplan.'],
+        a: ['„Äquator“ passt nur in Äquatornähe. Bei „Hohe Breiten“ bestimmen Breite und Höhe des Bauplans die Grenze, höchstens 64,8° Nord oder Süd. Hohe Linien mit Stationen können über die 46,8°-Grenze reichen.'],
       },
       {
         q: 'Beim Einfügen meldet das Spiel „Anzahl der Anlagen übersteigt die technologische Grenze“. Was tun?',

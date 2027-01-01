@@ -1,5 +1,5 @@
 /* 弹窗（dialog.js）：白底、深色外框（白天 1.5、夜里 1），四边留 32；标题 18 号粗；按钮 48 高，橙色的是下一步 */
-.nx-dlg { max-width: calc(100vw - 32px); max-height: calc(100vh - 64px); padding: 0; border: var(--frame-w) solid var(--frame); background: var(--paper); color: var(--ink); }
+.nx-dlg { max-width: calc(100vw - 32px); max-height: calc(100vh - 64px); padding: 0; border: var(--dlg-edge); background: var(--paper); color: var(--ink); }
 .nx-dlg::backdrop { background: rgb(16 38 63 / .18); }
 [data-theme='dark'] .nx-dlg::backdrop { background: rgb(0 0 0 / .45); }
 .nx-dlg-h { position: relative; display: flex; align-items: flex-end; height: 64px; padding: 0 64px 18px 32px; }

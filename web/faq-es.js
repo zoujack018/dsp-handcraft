@@ -37,7 +37,7 @@ export const ABOUT_ES = {
       },
       {
         q: '¿En qué parte del planeta puedo pegar el plano?',
-        a: ['Usa "Ecuador" cerca del ecuador. Con "Latitud alta", el ancho y el alto del plano determinan el límite, hasta 64,8° al norte o al sur. Una línea alta con estaciones puede cruzar el paralelo de 46,8°. Sigue las indicaciones bajo el plano.'],
+        a: ['Usa "Ecuador" cerca del ecuador. Con "Latitud alta", el ancho y el alto del plano determinan el límite, hasta 64,8° al norte o al sur. Una línea alta con estaciones puede cruzar el paralelo de 46,8°.'],
       },
       {
         q: 'Al pegar el plano, el juego dice "La cantidad de instalaciones supera el límite tecnológico". ¿Qué hago?',

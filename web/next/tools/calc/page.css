@@ -11,7 +11,7 @@
   --flash: color-mix(in srgb, #ee8a33 24%, var(--paper));
   --cl-menu-edge: var(--ink); --cl-menu-shadow: var(--hair); --cl-menu-hover: var(--tint);
   --cl-row-hover: color-mix(in srgb, var(--tint) 60%, transparent);
-  --cl-stats-rule: var(--ink); --cl-head-top: var(--ink); --cl-head-bottom: var(--hair); --cl-bar: var(--ink);
+  --cl-stats-rule: var(--frame); --cl-head-top: var(--frame); --cl-head-bottom: var(--hair); --cl-bar: var(--ink);
 }
 /* 夜里照 4.6（用户 12/25「决定：夜里颜色照 4.6」）：顶栏和左栏 #0f0f10，中间 #141415；主按钮实心橙。
    tokens.css 的夜里换好以前先写在这页（合并时收走） */

@@ -45,7 +45,7 @@ export const ABOUT = {
         },
         {
           q: '蓝图能贴在星球的什么位置？',
-          a: ['默认选「赤道」，只能贴在赤道附近。选「高纬度」最远能贴到南北纬 64.8°，具体看图的宽和高。接了物流站的整条产线太高时，可能会跨 46.8° 线排。贴在哪儿看图下提示。'],
+          a: ['默认选「赤道」，只能贴在赤道附近。选「高纬度」最远能贴到南北纬 64.8°，具体看图的宽和高。接了物流站的整条产线太高时，可能会跨 46.8° 线排。'],
         },
         {
           q: '贴的时候游戏说设施数量超了怎么办？',
@@ -113,7 +113,7 @@ export const ABOUT = {
         },
         {
           q: 'Where on the planet can I paste it?',
-          a: ['The default “Equator” setting only fits near the equator. “High latitude” reaches up to 64.8° north or south, depending on the width and height. A tall full line with stations may span the 46.8° line. Check the placement tips below the blueprint.'],
+          a: ['The default “Equator” setting only fits near the equator. “High latitude” reaches up to 64.8° north or south, depending on the width and height. A tall full line with stations may span the 46.8° line.'],
         },
         {
           q: 'The game says the blueprint has too many facilities. What now?',
